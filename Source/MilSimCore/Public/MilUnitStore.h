@@ -58,9 +58,13 @@ struct MILSIMCORE_API FMilUnitStore
 	// Mittelpunkt der Positionen der angegebenen (existierenden) Einheiten; false, wenn keine existiert
 	bool ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& OutCentroid) const;
 
+	// Zu Beginn jedes Simulationsschritts: aktuelle Transforms als "vorherige" sichern (Interpolation der Darstellung)
+	void CapturePreviousTransforms();
+
 	// Array-Zugriff fuer gebuendelte Updates
 	TConstArrayView<FMilUnitIdentity> GetIdentities() const { return Identities; }
 	TConstArrayView<FMilUnitTransform> GetTransforms() const { return Transforms; }
+	TConstArrayView<FMilUnitTransform> GetPreviousTransforms() const { return PreviousTransforms; }
 	TConstArrayView<FMilUnitMovement> GetMovements() const { return Movements; }
 	TConstArrayView<FMilUnitOrderState> GetOrderStates() const { return OrderStates; }
 	TConstArrayView<FMilUnitStats> GetStats() const { return Stats; }
@@ -76,6 +80,10 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitTransform> Transforms;
+
+	// Stand des vorherigen Simulationsschritts (nur Darstellung, nicht gespeichert)
+	UPROPERTY(Transient)
+	TArray<FMilUnitTransform> PreviousTransforms;
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitMovement> Movements;

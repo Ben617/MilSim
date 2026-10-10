@@ -9,8 +9,10 @@ class UMilUnitSubsystem;
 class UMilMovementSubsystem;
 class UMilOrganizationSubsystem;
 
-// Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Ausfuehrung.
-// Spaeter Server-RPC-Punkt; lokale Eingaben veraendern den Weltzustand nie direkt.
+// Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Warteschlange -> Ausfuehrung im naechsten
+// Simulationsschritt (ProcessPendingCommands, aufgerufen vom UMilSimulationSubsystem). Dadurch werden Befehle
+// immer an einer definierten Stelle des festen Takts wirksam (reproduzierbar, spaeter Server-RPC-Punkt).
+// Lokale Eingaben veraendern den Weltzustand nie direkt.
 UCLASS()
 class MILSIMGAME_API UMilCommandSubsystem : public UWorldSubsystem
 {
@@ -21,9 +23,14 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
+	// Prueft und reiht ein. Ergebnis (angenommen/abgelehnt, Befehls-ID) steht sofort fest.
 	FMilCommandResult SubmitRequest(const FMilCommandRequest& Request);
 
-	int32 NumActiveCommands() const { return ActiveCommands.Num(); }
+	// Fuehrt alle eingereihten Befehle aus (erneute Pruefung gegen den aktuellen Zustand)
+	void ProcessPendingCommands();
+
+	// Aktive und noch eingereihte Befehle
+	int32 NumActiveCommands() const { return ActiveCommands.Num() + PendingCommands.Num(); }
 
 	// Typ eines aktiven Befehls (leerer Tag, wenn nicht aktiv)
 	FGameplayTag GetActiveCommandType(FMilCommandId Command) const;
@@ -42,7 +49,14 @@ private:
 	void HandleUnitMovementFinished(FMilUnitId Unit);
 	void HandleUnitRemoved(FMilUnitId Unit);
 
+	struct FPendingCommand
+	{
+		FMilCommandId Id;
+		FMilCommandRequest Request;
+	};
+
 	TMap<FMilCommandId, FActiveCommand> ActiveCommands;
+	TArray<FPendingCommand> PendingCommands;
 	FMilIdAllocator CommandIdAllocator;
 	bool bWarnedNoNavigation = false;
 

@@ -27,6 +27,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;
 
+	// Fester Simulationstakt (Schritte pro Sekunde)
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "5", ClampMax = "120", Units = "Hertz"))
+	float SimulationRate = 20.f;
+
+	// Hoechstens so viele Simulationsschritte pro Frame (Schutz bei Lastspitzen; Rest verfaellt)
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "1", ClampMax = "20"))
+	int32 MaxSimulationStepsPerFrame = 5;
+
+	// Zellgroesse des Raumrasters fuer Nachbarschaftsabfragen
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "100", Units = "Centimeters"))
+	float SpatialGridCellSize = 2000.f;
+
 	// Abstand zwischen Formationsplaetzen bei Gruppenbewegung
 	UPROPERTY(Config, EditAnywhere, Category = "Commands", meta = (ClampMin = "50", Units = "Centimeters"))
 	float FormationSpacing = 250.f;

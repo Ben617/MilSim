@@ -28,6 +28,7 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		double PhaseStart = -1.0;
 		bool bFailed = false;
 		FMilOrgId BlueRoot;
+		FMilCommandId CommandId;
 	};
 	TSharedRef<FState> State = MakeShared<FState>();
 
@@ -109,10 +110,30 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 			}
 		}
 		TestTrue(TEXT("Blauer Zug gefunden"), State->BlueRoot.IsValid());
-		if (State->BlueRoot.IsValid())
+		TestTrue(TEXT("Befehl noch nicht ausgefuehrt (Warteschlange)"), !State->BlueRoot.IsValid() || !Model.FindOrg(State->BlueRoot)->CurrentCommand.IsValid());
+		State->CommandId = Result.CommandId;
+		State->bFailed |= !State->BlueRoot.IsValid();
+		return true;
+	}));
+
+	// 2b) Befehl wird im naechsten Simulationsschritt wirksam: Zug traegt den Auftrag
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, TimedOut]()
+	{
+		if (State->bFailed)
 		{
-			TestEqual(TEXT("Zug traegt den Auftrag"), Model.FindOrg(State->BlueRoot)->CurrentCommand, Result.CommandId);
+			return true;
 		}
+		if (TimedOut(TEXT("Ausfuehrung des Befehls"), this))
+		{
+			return true;
+		}
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		if (Model.FindOrg(State->BlueRoot)->CurrentCommand != State->CommandId)
+		{
+			return false;
+		}
+		State->PhaseStart = -1.0;
 		return true;
 	}));
 

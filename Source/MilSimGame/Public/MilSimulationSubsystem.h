@@ -1,0 +1,44 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "MilSimClock.h"
+#include "MilSpatialGrid.h"
+#include "MilSimulationSubsystem.generated.h"
+
+class UMilUnitSubsystem;
+class UMilCommandSubsystem;
+class UMilMovementSubsystem;
+class UMilRepresentationSubsystem;
+
+// Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
+// Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle, (3) Bewegung, (4) Raumraster.
+// Danach einmal pro Frame: Darstellung interpolieren. Phase 3: Reihenfolge entspricht Mass-Verarbeitungsphasen.
+UCLASS()
+class MILSIMGAME_API UMilSimulationSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+
+	const FMilFixedStepClock& GetClock() const { return Clock; }
+	// Raster ueber Einheitenindizes des Einheitenspeichers (Stand: letzter Simulationsschritt)
+	const FMilSpatialGrid& GetSpatialGrid() const { return SpatialGrid; }
+
+private:
+	void StepSimulation(float StepSeconds);
+
+	FMilFixedStepClock Clock;
+	FMilSpatialGrid SpatialGrid;
+	TArray<FVector> GridPositionsScratch;
+	int32 MaxStepsPerFrame = 5;
+
+	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilCommandSubsystem> CommandSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilMovementSubsystem> MovementSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilRepresentationSubsystem> RepresentationSubsystem;
+};

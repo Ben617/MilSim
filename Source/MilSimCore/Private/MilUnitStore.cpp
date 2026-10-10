@@ -15,6 +15,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	FMilUnitTransform& Transform = Transforms.AddDefaulted_GetRef();
 	Transform.Location = Params.Location;
 	Transform.Yaw = Params.Yaw;
+	PreviousTransforms.Add(Transform);
 
 	Movements.AddDefaulted();
 	Paths.AddDefaulted();
@@ -40,6 +41,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	const int32 LastIndex = Identities.Num() - 1;
 	Identities.RemoveAtSwap(Index, EAllowShrinking::No);
 	Transforms.RemoveAtSwap(Index, EAllowShrinking::No);
+	PreviousTransforms.RemoveAtSwap(Index, EAllowShrinking::No);
 	Movements.RemoveAtSwap(Index, EAllowShrinking::No);
 	Paths.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -56,6 +58,7 @@ void FMilUnitStore::Reset()
 {
 	Identities.Reset();
 	Transforms.Reset();
+	PreviousTransforms.Reset();
 	Movements.Reset();
 	Paths.Reset();
 	OrderStates.Reset();
@@ -142,4 +145,9 @@ const FMilUnitOrderState* FMilUnitStore::FindOrderState(FMilUnitId Id) const
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &OrderStates[Index] : nullptr;
+}
+
+void FMilUnitStore::CapturePreviousTransforms()
+{
+	PreviousTransforms = Transforms;
 }

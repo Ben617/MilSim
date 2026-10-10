@@ -37,6 +37,7 @@ void UMilCommandSubsystem::Deinitialize()
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
 	}
 	ActiveCommands.Reset();
+	PendingCommands.Reset();
 	Super::Deinitialize();
 }
 
@@ -53,18 +54,44 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 	}
 
 	Result.NumUnits = Units.Num();
-	if (Request.CommandType == MilSimTags::Command_Stop)
-	{
-		ExecuteStop(Units);
-		UE_LOG(LogMilSimCommand, Log, TEXT("Stopp fuer %d Einheiten"), Units.Num());
-		return Result;
-	}
-
 	Result.CommandId = CommandIdAllocator.Allocate<FMilCommandId>();
-	ExecuteMove(Result.CommandId, Request, Units);
-	UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
-		*Result.CommandId.ToString(), *Request.CommandType.ToString(), Units.Num(), *Request.TargetLocation.ToCompactString());
+
+	FPendingCommand& Pending = PendingCommands.AddDefaulted_GetRef();
+	Pending.Id = Result.CommandId;
+	Pending.Request = Request;
+	Pending.Request.Units = MoveTemp(Units);
 	return Result;
+}
+
+void UMilCommandSubsystem::ProcessPendingCommands()
+{
+	if (PendingCommands.IsEmpty())
+	{
+		return;
+	}
+	// Austauschen: Ausfuehrung darf (indirekt) neue Befehle einreihen; diese laufen im naechsten Schritt
+	TArray<FPendingCommand> ToExecute = MoveTemp(PendingCommands);
+	PendingCommands.Reset();
+
+	for (const FPendingCommand& Pending : ToExecute)
+	{
+		TArray<FMilUnitId> Units;
+		const EMilCommandRejectReason Reason = MilSim::Commands::Validate(Pending.Request, UnitSubsystem->GetStore(), Units);
+		if (Reason != EMilCommandRejectReason::None)
+		{
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s bei Ausfuehrung verworfen: %s"), *Pending.Id.ToString(), LexToString(Reason));
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Stop)
+		{
+			ExecuteStop(Units);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s Stopp fuer %d Einheiten"), *Pending.Id.ToString(), Units.Num());
+			continue;
+		}
+		ExecuteMove(Pending.Id, Pending.Request, Units);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
+			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
+	}
 }
 
 void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)

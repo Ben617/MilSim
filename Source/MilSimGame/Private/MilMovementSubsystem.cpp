@@ -20,18 +20,12 @@ void UMilMovementSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 }
 
-void UMilMovementSubsystem::Tick(float DeltaTime)
+void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 {
-	Super::Tick(DeltaTime);
-	if (!UnitSubsystem)
-	{
-		return;
-	}
-
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	FinishedScratch.Reset();
 	MilSim::Movement::Step(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
-		Store.GetPathsMutable(), DeltaTime, MilSim::Movement::FStepParams(), FinishedScratch);
+		Store.GetPathsMutable(), StepSeconds, MilSim::Movement::FStepParams(), FinishedScratch);
 
 	if (!FinishedScratch.IsEmpty())
 	{
@@ -46,21 +40,15 @@ void UMilMovementSubsystem::Tick(float DeltaTime)
 			OnUnitMovementFinished.Broadcast(Unit);
 		}
 	}
-
-	if (CVarMilShowPaths.GetValueOnGameThread() != 0)
-	{
-		DrawDebugPaths();
-	}
 }
 
-TStatId UMilMovementSubsystem::GetStatId() const
-{
-	RETURN_QUICK_DECLARE_CYCLE_STAT(UMilMovementSubsystem, STATGROUP_Tickables);
-}
-
-void UMilMovementSubsystem::DrawDebugPaths() const
+void UMilMovementSubsystem::DrawDebug() const
 {
 #if ENABLE_DRAW_DEBUG
+	if (CVarMilShowPaths.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
 	const TConstArrayView<FMilUnitPath> Paths = Store.GetPaths();

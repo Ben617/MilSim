@@ -16,6 +16,7 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | Keine Spiellogik in Widgets | Debug-Panel und HUD lesen nur; Auswahl läuft über `UMilSelectionComponent`, Befehle über das Befehlssubsystem. |
 | Replizierbare Datenmodelle | Alle Zustands-Structs sind `USTRUCT`s mit `UPROPERTY`s (Werte, Tags, IDs, `FPrimaryAssetId` statt Objektzeiger). |
 | Deterministische Logik | Formationszuordnung, Hierarchie-Reihenfolge, Bewegungsschritt sind deterministisch (Gleichstand → ID, stabile Reihenfolgen). |
+| Fester Simulationstakt (P2-M1) | Simulation läuft in festen Schritten (`UMilSimulationSubsystem`); Befehle werden eingereiht und am Schrittbeginn wirksam – Grundlage für Server-Takt, Replays und Lockstep-Optionen. |
 
 ## Später zu erweitern
 
@@ -27,7 +28,7 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | `FMilUnitStore` | Replikation nicht pro Actor, sondern gebündelt: Relevanz je Client (Sichtbereich, eigene Fraktion), Netzwerk-LOD (Positionsquantisierung, seltener für ferne Einheiten), Delta-Kompression (z. B. FastArray/Iris). Abhängig vom Mass-Umstieg (Phase 3, Mass Replication). |
 | `FMilOrganizationModel` | Replikation als eigene, selten geänderte Struktur (Delta bei Umhängen/Entfernen). `IdToIndex`-Maps nach Empfang neu aufbauen. |
 | `UMilRepresentationSubsystem` | Clientseitige Interpolation zwischen Server-Updates statt direkter Übernahme. |
-| `UMilMovementSubsystem` | Server simuliert; Clients nur Darstellung/Interpolation (optional Vorhersage für eigene Einheiten). Feste Simulationsschrittweite für reproduzierbare Ergebnisse. |
+| `UMilMovementSubsystem` | Server simuliert; Clients nur Darstellung/Interpolation (optional Vorhersage für eigene Einheiten). |
 | ID-Vergabe | `FMilIdAllocator` nur auf dem Server; Clients erzeugen keine IDs. |
 | Navigation | Pfadsuche nur auf dem Server; Clients brauchen kein Navmesh. |
 | Speichern/Laden | `SaveGame`-Flags sind gesetzt; Allokatoren nach Laden mit `ReserveUpTo` nachführen. |
@@ -35,5 +36,4 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.
-- Keine feste Simulationsschrittweite (Bewegung nutzt die Frame-Zeit) – vor Multiplayer/Replays auf festen Takt umstellen.
 - Keine Client-Rückmeldung über abgelehnte Befehle außer lokalem HUD-Text.

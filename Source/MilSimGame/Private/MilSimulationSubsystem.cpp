@@ -1,0 +1,64 @@
+#include "MilSimulationSubsystem.h"
+#include "MilCommandSubsystem.h"
+#include "MilMovementSubsystem.h"
+#include "MilRepresentationSubsystem.h"
+#include "MilSimLog.h"
+#include "MilSimSettings.h"
+#include "MilUnitSubsystem.h"
+
+bool UMilSimulationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
+	CommandSubsystem = Collection.InitializeDependency<UMilCommandSubsystem>();
+	RepresentationSubsystem = Collection.InitializeDependency<UMilRepresentationSubsystem>();
+
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	Clock.SetRate(Settings->SimulationRate);
+	MaxStepsPerFrame = FMath::Max(1, Settings->MaxSimulationStepsPerFrame);
+	SpatialGrid.SetCellSize(Settings->SpatialGridCellSize);
+	UE_LOG(LogMilSim, Log, TEXT("Simulationstakt %.1f Hz (%.3f s), max. %d Schritte/Frame, Rasterzelle %.0f cm"),
+		1.f / Clock.GetStepSeconds(), Clock.GetStepSeconds(), MaxStepsPerFrame, SpatialGrid.GetCellSize());
+}
+
+void UMilSimulationSubsystem::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	const int32 Steps = Clock.Advance(DeltaTime, MaxStepsPerFrame);
+	for (int32 Step = 0; Step < Steps; ++Step)
+	{
+		StepSimulation(Clock.GetStepSeconds());
+	}
+
+	RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
+	MovementSubsystem->DrawDebug();
+}
+
+void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	Store.CapturePreviousTransforms();
+
+	CommandSubsystem->ProcessPendingCommands();
+	MovementSubsystem->SimulateStep(StepSeconds);
+
+	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+	GridPositionsScratch.Reset(Transforms.Num());
+	for (const FMilUnitTransform& Transform : Transforms)
+	{
+		GridPositionsScratch.Add(Transform.Location);
+	}
+	SpatialGrid.Rebuild(GridPositionsScratch);
+}
+
+TStatId UMilSimulationSubsystem::GetStatId() const
+{
+	RETURN_QUICK_DECLARE_CYCLE_STAT(UMilSimulationSubsystem, STATGROUP_Tickables);
+}

@@ -9,24 +9,26 @@ class UMilUnitSubsystem;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FMilUnitMovementEvent, FMilUnitId);
 
-// Bewegt alle Einheiten gebuendelt einmal pro Frame entlang ihrer Pfade (MilSim::Movement::Step).
+// Bewegt alle Einheiten gebuendelt entlang ihrer Pfade (MilSim::Movement::Step).
+// Wird vom UMilSimulationSubsystem im festen Takt aufgerufen; tickt nicht selbst.
 // Phase 3: wird zum Mass-Prozessor; Aktualisierungsrate dann abhaengig von Simulations-LOD.
 UCLASS()
-class MILSIMGAME_API UMilMovementSubsystem : public UTickableWorldSubsystem
+class MILSIMGAME_API UMilMovementSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
-	virtual void Tick(float DeltaTime) override;
-	virtual TStatId GetStatId() const override;
+
+	void SimulateStep(float StepSeconds);
+
+	// Debug-Zeichnung (CVar MilSim.Debug.ShowPaths), einmal pro Frame
+	void DrawDebug() const;
 
 	FMilUnitMovementEvent OnUnitMovementFinished;
 
 private:
-	void DrawDebugPaths() const;
-
 	UPROPERTY(Transient)
 	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 

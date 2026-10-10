@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: **Phase 1 abgeschlossen** (M0–M8). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M1** (fester Simulationstakt). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -151,7 +151,28 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.ControlGroups.*` | Zuweisen/Ergänzen/Entfernen, Doppeldruck-Erkennung |
 | `MilSim.Core.UnitStore.Centroid` | Mittelpunkt, unbekannte IDs |
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |
+| `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
+| `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
+
+## Simulationstakt (Phase 2, P2-M1)
+
+`UMilSimulationSubsystem` ist der einzige tickende Simulationsbaustein. Pro festem Schritt (Standard 20 Hz, `UMilSimSettings::SimulationRate`):
+
+1. `FMilUnitStore::CapturePreviousTransforms()` – Stand für die Interpolation sichern
+2. `UMilCommandSubsystem::ProcessPendingCommands()` – eingereihte Befehle ausführen (erneut validiert)
+3. `UMilMovementSubsystem::SimulateStep()` – gebündelte Bewegung
+4. `FMilSpatialGrid::Rebuild()` – Raumraster über Einheitenindizes (Zellgröße `SpatialGridCellSize`)
+
+Danach einmal pro Frame: `UMilRepresentationSubsystem::UpdateRepresentations(Alpha)` interpoliert zwischen vorherigem und aktuellem Schritt (Darstellung läuft max. einen Schritt hinterher). Lastspitzen: höchstens `MaxSimulationStepsPerFrame` Schritte, Rest verfällt.
+
+| Baustein | Aufgabe |
+|---|---|
+| `FMilFixedStepClock` (Core) | Zeitsammler mit fester Schrittweite, Alpha, Schrittzähler/Simulationszeit |
+| `FMilSpatialGrid` (Core) | 2D-Hash-Raster, `QueryRadius` exakt und sortiert (deterministisch) |
+| Befehlswarteschlange | `SubmitRequest` prüft sofort (Rückmeldung fürs HUD) und reiht ein; Wirkung immer am Schrittbeginn |
+
+Bewegungs- und Darstellungs-Subsystem ticken nicht mehr selbst (keine undefinierte Tick-Reihenfolge).
 
 ## Weg zu Mass Entity (Phase 3)
 
@@ -182,7 +203,6 @@ Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Be
 - Kein Ausweichen zwischen Einheiten unterwegs; nur getrennte Zielplätze (Phase 4).
 - Nur Blockformation; keine Formationsarten, kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
 - Befehle: nur Bewegen, schnell Bewegen, Halt.
-- Bewegung auf Frame-Zeit statt festem Simulationstakt.
 - Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel).
 
 ## Leitprinzipien (Phase 1)

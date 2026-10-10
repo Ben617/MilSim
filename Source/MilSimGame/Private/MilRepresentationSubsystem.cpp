@@ -37,18 +37,19 @@ void UMilRepresentationSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void UMilRepresentationSubsystem::Tick(float DeltaTime)
+void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 {
-	Super::Tick(DeltaTime);
 	if (!UnitSubsystem)
 	{
 		return;
 	}
 
-	// Gebuendelte Uebertragung Simulation -> Darstellung
+	// Gebuendelte Uebertragung Simulation -> Darstellung, interpoliert
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const TConstArrayView<FMilUnitIdentity> Identities = Store.GetIdentities();
 	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+	const TConstArrayView<FMilUnitTransform> Previous = Store.GetPreviousTransforms();
+	const float T = FMath::Clamp(Alpha, 0.f, 1.f);
 	for (int32 Index = 0; Index < Identities.Num(); ++Index)
 	{
 		const TWeakObjectPtr<AMilUnitRepresentationActor>* Found = Representations.Find(Identities[Index].Id);
@@ -57,18 +58,13 @@ void UMilRepresentationSubsystem::Tick(float DeltaTime)
 		{
 			continue;
 		}
-		const FVector NewLocation = Transforms[Index].Location;
-		const FRotator NewRotation(0.f, Transforms[Index].Yaw, 0.f);
+		const FVector NewLocation = FMath::Lerp(Previous[Index].Location, Transforms[Index].Location, T);
+		const FRotator NewRotation(0.f, Previous[Index].Yaw + FMath::FindDeltaAngleDegrees(Previous[Index].Yaw, Transforms[Index].Yaw) * T, 0.f);
 		if (!Actor->GetActorLocation().Equals(NewLocation, 0.1f) || !Actor->GetActorRotation().Equals(NewRotation, 0.1f))
 		{
 			Actor->SetActorLocationAndRotation(NewLocation, NewRotation);
 		}
 	}
-}
-
-TStatId UMilRepresentationSubsystem::GetStatId() const
-{
-	RETURN_QUICK_DECLARE_CYCLE_STAT(UMilRepresentationSubsystem, STATGROUP_Tickables);
 }
 
 AMilUnitRepresentationActor* UMilRepresentationSubsystem::FindRepresentation(FMilUnitId Id) const
