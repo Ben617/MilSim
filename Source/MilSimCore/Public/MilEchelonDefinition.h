@@ -8,7 +8,7 @@
 
 // Beschreibt eine Hierarchieebene (Trupp, Gruppe, Zug, ...). Groessen stehen nicht hier,
 // sondern in den Organisations-Templates; hier nur Bezeichnung, Rangfolge und erlaubte Unterebenen.
-UCLASS(BlueprintType, Const)
+UCLASS(BlueprintType)
 class MILSIMCORE_API UMilEchelonDefinition : public UPrimaryDataAsset
 {
 	GENERATED_BODY()

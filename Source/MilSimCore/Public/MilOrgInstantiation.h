@@ -22,6 +22,9 @@ namespace MilSim
 		int32 MaxDepth = 16;
 	};
 
+	// Anzahl der Einheiten, die ein Template insgesamt erzeugt (z. B. fuer die Aufstellung vorab)
+	MILSIMCORE_API int32 CountTemplateUnits(const UMilOrgTemplate& Template, int32 MaxDepth = 16);
+
 	// Legt die Organisation samt Unterverbaenden rekursiv im Modell an und ordnet Einheiten zu.
 	// Liefert die Wurzel-ID oder eine ungueltige ID bei Fehlern (Log in LogMilSimOrg).
 	MILSIMCORE_API FMilOrgId InstantiateOrgTemplate(

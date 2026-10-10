@@ -1,0 +1,114 @@
+#include "MilOrganizationSubsystem.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "MilEchelonDefinition.h"
+#include "MilOrgInstantiation.h"
+#include "MilOrgTemplate.h"
+#include "MilSimLog.h"
+#include "MilSimSettings.h"
+#include "MilUnitSubsystem.h"
+
+bool UMilOrganizationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	Collection.InitializeDependency<UMilUnitSubsystem>();
+
+	TArray<const UMilEchelonDefinition*> Echelons;
+	for (const TSoftObjectPtr<UMilEchelonDefinition>& SoftEchelon : GetDefault<UMilSimSettings>()->EchelonDefinitions)
+	{
+		if (const UMilEchelonDefinition* Echelon = SoftEchelon.LoadSynchronous())
+		{
+			Echelons.Add(Echelon);
+		}
+		else
+		{
+			UE_LOG(LogMilSimOrg, Warning, TEXT("Ebenendefinition %s konnte nicht geladen werden."), *SoftEchelon.ToString());
+		}
+	}
+	Model.SetEchelonRules(UMilEchelonDefinition::BuildRules(Echelons));
+	UE_LOG(LogMilSimOrg, Log, TEXT("%d Ebenendefinitionen geladen."), Echelons.Num());
+}
+
+void UMilOrganizationSubsystem::Deinitialize()
+{
+	Model.Reset();
+	Super::Deinitialize();
+}
+
+FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Template, const FGameplayTag& Faction, const FTransform& Origin, float UnitSpacing)
+{
+	UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	check(Units);
+
+	// Rasteraufstellung, zentriert um Origin, Blickrichtung = Origin-Forward
+	const int32 Total = MilSim::CountTemplateUnits(Template);
+	const int32 Columns = FMath::Max(1, FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Total))));
+	const int32 Rows = FMath::Max(1, FMath::DivideAndRoundUp(Total, Columns));
+	const float Yaw = Origin.Rotator().Yaw;
+	int32 SpawnIndex = 0;
+
+	MilSim::FOrgInstantiationParams Params;
+	Params.Faction = Faction;
+
+	const FMilOrgId Root = MilSim::InstantiateOrgTemplate(Template, Model, Params,
+		[&](const UMilUnitDefinition& Definition, const FGameplayTag& Role, FMilOrgId Org)
+		{
+			const int32 Row = SpawnIndex / Columns;
+			const int32 Column = SpawnIndex % Columns;
+			++SpawnIndex;
+			const FVector Local((Rows - 1) * 0.5f * UnitSpacing - Row * UnitSpacing, Column * UnitSpacing - (Columns - 1) * 0.5f * UnitSpacing, 0.f);
+
+			FMilUnitSpawnParams UnitParams;
+			UnitParams.Faction = Faction;
+			UnitParams.Role = Role;
+			UnitParams.Org = Org;
+			UnitParams.Location = Origin.TransformPosition(Local);
+			UnitParams.Yaw = Yaw;
+			return Units->CreateUnit(Definition, UnitParams);
+		});
+
+	UE_LOG(LogMilSimOrg, Log, TEXT("Template %s erzeugt: Wurzel %s, %d Einheiten, Fraktion %s"),
+		*Template.GetName(), *Root.ToString(), SpawnIndex, *Faction.ToString());
+	return Root;
+}
+
+void UMilOrganizationSubsystem::DumpToLog() const
+{
+	UE_LOG(LogMilSimOrg, Log, TEXT("=== Organisationen: %d, zugeordnete Einheiten: %d ==="), Model.NumOrgs(), Model.NumAssignedUnits());
+	for (const FMilOrgId Root : Model.GetRootOrgs())
+	{
+		DumpOrgRecursive(Root, 0);
+	}
+}
+
+void UMilOrganizationSubsystem::DumpOrgRecursive(FMilOrgId Org, int32 Depth) const
+{
+	const FMilOrgNode* Node = Model.FindOrg(Org);
+	if (!Node)
+	{
+		return;
+	}
+	UE_LOG(LogMilSimOrg, Log, TEXT("%s%s '%s' [%s] %s  Einheiten: %d  Fuehrer: %s"),
+		*FString::ChrN(Depth * 2, TEXT(' ')), *Node->Id.ToString(), *Node->Name, *Node->Echelon.ToString(),
+		*Node->Faction.ToString(), Node->Units.Num(), *Node->Commander.ToString());
+	for (const FMilOrgId Child : Node->Children)
+	{
+		DumpOrgRecursive(Child, Depth + 1);
+	}
+}
+
+static FAutoConsoleCommandWithWorld GMilDumpOrgsCommand(
+	TEXT("MilSim.Debug.DumpOrgs"),
+	TEXT("Schreibt die Organisationshierarchie ins Log."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		if (const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr)
+		{
+			Orgs->DumpToLog();
+		}
+	}));

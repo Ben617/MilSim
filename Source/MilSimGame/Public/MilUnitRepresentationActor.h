@@ -1,0 +1,39 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "MilIds.h"
+#include "MilUnitRepresentationActor.generated.h"
+
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+struct FMilUnitStats;
+
+// Reine Darstellung einer Einheit. PLATZHALTER: Zylinder aus /Engine/BasicShapes in Fraktionsfarbe.
+// Kein Tick, keine Spiellogik; Transform wird gebuendelt vom UMilRepresentationSubsystem gesetzt.
+UCLASS()
+class MILSIMGAME_API AMilUnitRepresentationActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMilUnitRepresentationActor();
+
+	void InitializeRepresentation(FMilUnitId InUnitId, const FMilUnitStats& Stats, const FLinearColor& Color);
+
+	FMilUnitId GetUnitId() const { return UnitId; }
+
+protected:
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<UStaticMeshComponent> Body;
+
+	// Hoehe des Platzhalterkoerpers in cm
+	UPROPERTY(EditDefaultsOnly, Category = "MilSim")
+	float BodyHeight = 180.f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "MilSim")
+	FMilUnitId UnitId;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+};

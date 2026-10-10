@@ -1,0 +1,86 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilIds.h"
+#include "MilUnitData.h"
+#include "MilUnitDefinition.h"
+#include "MilUnitStore.generated.h"
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitSpawnParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.Role"))
+	FGameplayTag Role;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilOrgId Org;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	float Yaw = 0.f;
+};
+
+// Speicher aller simulierten Einheiten als parallele, dichte Arrays (Structure of Arrays).
+// Index i in allen Arrays gehoert zur selben Einheit. Entfernen per Swap -> Indizes sind nicht stabil,
+// nur IDs sind stabil. Gebuendelte Systeme iterieren direkt ueber die Arrays (spaeter: Mass-Chunks).
+// Keine Welt, keine Actors -> ohne Welt testbar.
+USTRUCT()
+struct MILSIMCORE_API FMilUnitStore
+{
+	GENERATED_BODY()
+
+	FMilUnitId Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& Stats, const FMilUnitSpawnParams& Params);
+	bool Remove(FMilUnitId Id);
+	void Reset();
+
+	int32 Num() const { return Identities.Num(); }
+	int32 IndexOf(FMilUnitId Id) const;
+	bool Contains(FMilUnitId Id) const { return IdToIndex.Contains(Id); }
+
+	// Zugriff per ID (nullptr, wenn unbekannt). Zeiger nur kurzfristig verwenden: Add/Remove invalidieren sie.
+	const FMilUnitIdentity* FindIdentity(FMilUnitId Id) const;
+	const FMilUnitTransform* FindTransform(FMilUnitId Id) const;
+	const FMilUnitStats* FindStats(FMilUnitId Id) const;
+	FMilUnitOrderState* FindOrderStateMutable(FMilUnitId Id);
+	FMilUnitMovement* FindMovementMutable(FMilUnitId Id);
+	FMilUnitTransform* FindTransformMutable(FMilUnitId Id);
+
+	// Array-Zugriff fuer gebuendelte Updates
+	TConstArrayView<FMilUnitIdentity> GetIdentities() const { return Identities; }
+	TConstArrayView<FMilUnitTransform> GetTransforms() const { return Transforms; }
+	TConstArrayView<FMilUnitMovement> GetMovements() const { return Movements; }
+	TConstArrayView<FMilUnitOrderState> GetOrderStates() const { return OrderStates; }
+	TConstArrayView<FMilUnitStats> GetStats() const { return Stats; }
+	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
+	TArrayView<FMilUnitMovement> GetMovementsMutable() { return Movements; }
+	TArrayView<FMilUnitOrderState> GetOrderStatesMutable() { return OrderStates; }
+
+private:
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitIdentity> Identities;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitTransform> Transforms;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitMovement> Movements;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitOrderState> OrderStates;
+
+	// Kopie der Definitionswerte je Einheit (spaeter Const-Shared-Fragment)
+	UPROPERTY()
+	TArray<FMilUnitStats> Stats;
+
+	TMap<FMilUnitId, int32> IdToIndex;
+
+	UPROPERTY(SaveGame)
+	FMilIdAllocator IdAllocator;
+};

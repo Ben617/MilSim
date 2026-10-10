@@ -27,7 +27,7 @@ struct MILSIMCORE_API FMilUnitStats
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).
 // Darstellung (Mesh/Actor-Klasse) folgt in M2 getrennt von den Simulationswerten.
-UCLASS(BlueprintType, Const)
+UCLASS(BlueprintType)
 class MILSIMCORE_API UMilUnitDefinition : public UPrimaryDataAsset
 {
 	GENERATED_BODY()

@@ -1,0 +1,61 @@
+# EDITOR_SETUP.md – Editor-Einrichtung
+
+Stand: Phase 1, M2. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+
+## Voraussetzungen
+
+- Unreal Engine 5.7.4 (Launcher) unter `D:\UE_5.7`
+- Projekt gebaut (siehe `CLAUDE.md`, Abschnitt Build)
+- Plugins (in `MilSim.uproject` aktiviert): EnhancedInput, PythonScriptPlugin, EditorScriptingUtilities
+
+## Inhalte erzeugen
+
+Skript: `Scripts/Python/create_phase1_content.py` (idempotent).
+
+Kommandozeile (Editor geschlossen):
+
+```
+"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_phase1_content.py" -unattended -nopause -nosplash
+```
+
+Alternativ im Editor: **Tools > Execute Python Script…** und die Datei wählen.
+
+Verhalten:
+- Data Assets werden angelegt oder mit den Skriptwerten **überschrieben** (Änderungen im Editor an diesen Assets gehen beim erneuten Ausführen verloren – dann die Werte im Skript anpassen).
+- Die Karte wird nur angelegt, wenn sie fehlt (`RECREATE_MAP = True` erzwingt Neuaufbau).
+
+Erzeugte Assets:
+
+| Pfad | Inhalt |
+|---|---|
+| `/Game/MilSim/Data/Echelons/DA_Echelon_*` | Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade, Division, Armee (Rang + erlaubte Unterebene) |
+| `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm |
+| `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
+| `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
+| `/Game/MilSim/Data/Organizations/DA_Org_Platoon` | 1 Zugführer + 3 Gruppen (28 Soldaten) |
+| `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X) |
+
+## Konfiguration (Text)
+
+- `Config/DefaultGame.ini` → `[/Script/MilSimGame.MilSimSettings]`: Ebenendefinitionen, Fraktionsfarben, optionale Darstellungsklasse (Projekteinstellungen > Game > MilSim)
+- `Config/DefaultGame.ini` → `AssetManagerSettings`: Primary-Asset-Typen `MilUnitDefinition`, `MilEchelonDefinition`, `MilOrgTemplate` unter `/Game/MilSim/Data`
+- `Config/DefaultEngine.ini`: Start-/Standardkarte `L_Phase1_Test`, GameMode `MilGameMode`
+- `Config/DefaultGameplayTags.ini`: Projekt-Tags
+
+## Neuen Verband anlegen (ohne Code)
+
+1. Content Browser → `/Game/MilSim/Data/Organizations` → Rechtsklick → *Miscellaneous > Data Asset* → `MilOrgTemplate`.
+2. `Echelon`, `Display Name` setzen; unter `Units` Einheiten-Slots (Definition, Rolle, Anzahl, ggf. `Is Commander`), unter `Children` Unter-Templates mit Anzahl eintragen.
+3. Einen `MilScenarioSpawner` in die Karte ziehen (Place Actors → Suche „MilScenarioSpawner“), `Template` und `Faction` setzen, ausrichten.
+4. Play: Verband erscheint; Hierarchie per Konsole `MilSim.Debug.DumpOrgs` im Log prüfen.
+
+## Debug
+
+- Konsole `MilSim.Debug.DumpOrgs` – Organisationshierarchie ins Log
+- Log-Kategorien: `LogMilSim`, `LogMilSimOrg` (z. B. `Log LogMilSimOrg Verbose`)
+
+Headless-Prüfung der Karte:
+
+```
+"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" /Game/MilSim/Maps/L_Phase1_Test -game -NullRHI -unattended -nosplash -nopause -ExecCmds="MilSim.Debug.DumpOrgs,quit" -log
+```

@@ -67,6 +67,27 @@ namespace MilSim
 		}
 	}
 
+	int32 CountTemplateUnits(const UMilOrgTemplate& Template, int32 MaxDepth)
+	{
+		if (MaxDepth < 0)
+		{
+			return 0;
+		}
+		int32 Count = 0;
+		for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
+		{
+			Count += Slot.Unit ? Slot.Count : 0;
+		}
+		for (const FMilOrgTemplateChild& Child : Template.Children)
+		{
+			if (Child.Template)
+			{
+				Count += Child.Count * CountTemplateUnits(*Child.Template, MaxDepth - 1);
+			}
+		}
+		return Count;
+	}
+
 	FMilOrgId InstantiateOrgTemplate(const UMilOrgTemplate& Template, FMilOrganizationModel& Model,
 		const FOrgInstantiationParams& Params, FCreateUnitFunc CreateUnit)
 	{

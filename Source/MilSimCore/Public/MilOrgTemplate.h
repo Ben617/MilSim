@@ -42,7 +42,7 @@ struct MILSIMCORE_API FMilOrgTemplateUnitSlot
 
 // Bauplan einer Organisationseinheit: Ebene, eigene Einheiten und Unterverbaende.
 // Groesse und Zusammensetzung jeder Ebene sind dadurch vollstaendig datengetrieben.
-UCLASS(BlueprintType, Const)
+UCLASS(BlueprintType)
 class MILSIMCORE_API UMilOrgTemplate : public UPrimaryDataAsset
 {
 	GENERATED_BODY()

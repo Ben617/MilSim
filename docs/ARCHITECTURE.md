@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M1 (Kern-Datenmodell und Hierarchie). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M2 (Einheiten in der Welt). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -30,13 +30,44 @@ Definiert in `MilSimCore/Public/MilSimLog.h`: `LogMilSim`, `LogMilSimOrg`, `LogM
 
 Primary-Asset-Typen: `MilUnitDefinition`, `MilEchelonDefinition`, `MilOrgTemplate` (Registrierung im Asset Manager folgt mit den ersten Assets in M2).
 
+`MilUnitStore.h` (M2): `FMilUnitStore` – parallele dichte Arrays (Identity, Transform, Movement, OrderState, Stats), ID→Index-Map, Entfernen per Swap (nur IDs stabil). Basis für gebündelte Systeme und späteren Mass-Umstieg.
+
+## Welt-Systeme (M2, `MilSimGame`)
+
+```
+AMilScenarioSpawner (Karte, BeginPlay, nur Authority)
+        │ SpawnFromTemplate
+        ▼
+UMilOrganizationSubsystem ── FMilOrganizationModel (Hierarchie)
+        │ CreateUnit (Callback aus InstantiateOrgTemplate)
+        ▼
+UMilUnitSubsystem ── FMilUnitStore (einzige Wahrheit über Einheitenzustand)
+        │ OnUnitCreated / OnUnitRemoved
+        ▼
+UMilRepresentationSubsystem (Tickable) ── AMilUnitRepresentationActor (Platzhalter, kein Tick)
+        überträgt Transforms gebündelt 1×/Frame
+```
+
+| Klasse | Aufgabe |
+|---|---|
+| `UMilSimSettings` | DeveloperSettings (DefaultGame.ini): Ebenendefinitionen, Darstellungsklasse, Fraktionsfarben |
+| `UMilUnitSubsystem` | WorldSubsystem, besitzt `FMilUnitStore`, Delegates für Erzeugen/Entfernen |
+| `UMilOrganizationSubsystem` | WorldSubsystem, besitzt Hierarchie, lädt Ebenenregeln, erzeugt Verbände (Phase 1: Rasteraufstellung), Konsole `MilSim.Debug.DumpOrgs` |
+| `UMilRepresentationSubsystem` | Erzeugt/entfernt Darstellungs-Actors (transient), schreibt Transforms nur bei Änderung. Ansatzpunkt für Darstellungs-LOD in Phase 3 |
+| `AMilUnitRepresentationActor` | Zylinder (Platzhalter) in Fraktionsfarbe, nur Visibility-Trace-Kollision, kennt nur seine `FMilUnitId` |
+| `AMilScenarioSpawner` | Platzierbarer Startpunkt: Template, Fraktion, Abstand |
+| `AMilGameMode` | Standard-GameMode (M2: Zuschauer-Pawn) |
+
+Alle Subsysteme existieren nur in Game/PIE-Welten.
+
 ## Tests
 
 | Testpfad | Prüft |
 |---|---|
 | `MilSim.Smoke.ModulesLoaded` | Module geladen |
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
-| `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates |
+| `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
+| `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
 
 ## Leitprinzipien (Phase 1)
 

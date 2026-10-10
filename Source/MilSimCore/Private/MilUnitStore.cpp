@@ -1,0 +1,104 @@
+#include "MilUnitStore.h"
+#include "MilGameplayTags.h"
+
+FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& InStats, const FMilUnitSpawnParams& Params)
+{
+	const FMilUnitId Id = IdAllocator.Allocate<FMilUnitId>();
+
+	FMilUnitIdentity& Identity = Identities.AddDefaulted_GetRef();
+	Identity.Id = Id;
+	Identity.DefinitionId = DefinitionId;
+	Identity.OrgId = Params.Org;
+	Identity.Faction = Params.Faction;
+	Identity.Role = Params.Role;
+
+	FMilUnitTransform& Transform = Transforms.AddDefaulted_GetRef();
+	Transform.Location = Params.Location;
+	Transform.Yaw = Params.Yaw;
+
+	Movements.AddDefaulted();
+
+	FMilUnitOrderState& Order = OrderStates.AddDefaulted_GetRef();
+	Order.State = MilSimTags::UnitState_Idle;
+	Order.TargetLocation = Params.Location;
+
+	Stats.Add(InStats);
+
+	IdToIndex.Add(Id, Identities.Num() - 1);
+	return Id;
+}
+
+bool FMilUnitStore::Remove(FMilUnitId Id)
+{
+	int32 Index = INDEX_NONE;
+	if (!IdToIndex.RemoveAndCopyValue(Id, Index))
+	{
+		return false;
+	}
+
+	const int32 LastIndex = Identities.Num() - 1;
+	Identities.RemoveAtSwap(Index, EAllowShrinking::No);
+	Transforms.RemoveAtSwap(Index, EAllowShrinking::No);
+	Movements.RemoveAtSwap(Index, EAllowShrinking::No);
+	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
+	Stats.RemoveAtSwap(Index, EAllowShrinking::No);
+
+	if (Index != LastIndex)
+	{
+		IdToIndex[Identities[Index].Id] = Index;
+	}
+	return true;
+}
+
+void FMilUnitStore::Reset()
+{
+	Identities.Reset();
+	Transforms.Reset();
+	Movements.Reset();
+	OrderStates.Reset();
+	Stats.Reset();
+	IdToIndex.Reset();
+	// IdAllocator bleibt: IDs werden nie wiederverwendet.
+}
+
+int32 FMilUnitStore::IndexOf(FMilUnitId Id) const
+{
+	const int32* Index = IdToIndex.Find(Id);
+	return Index ? *Index : INDEX_NONE;
+}
+
+const FMilUnitIdentity* FMilUnitStore::FindIdentity(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Identities[Index] : nullptr;
+}
+
+const FMilUnitTransform* FMilUnitStore::FindTransform(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Transforms[Index] : nullptr;
+}
+
+const FMilUnitStats* FMilUnitStore::FindStats(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Stats[Index] : nullptr;
+}
+
+FMilUnitOrderState* FMilUnitStore::FindOrderStateMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &OrderStates[Index] : nullptr;
+}
+
+FMilUnitMovement* FMilUnitStore::FindMovementMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Movements[Index] : nullptr;
+}
+
+FMilUnitTransform* FMilUnitStore::FindTransformMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Transforms[Index] : nullptr;
+}
