@@ -7,6 +7,8 @@
 #include "MilInputSet.h"
 #include "MilRtsCameraPawn.h"
 #include "MilSelectionComponent.h"
+#include "MilCommandSubsystem.h"
+#include "MilGameplayTags.h"
 #include "MilSimLog.h"
 
 AMilPlayerController::AMilPlayerController()
@@ -59,6 +61,8 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
 	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
 	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
+	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
+	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	for (int32 Index = 0; Index < InputSet->ControlGroups.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->ControlGroups[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnControlGroup, Index);
@@ -253,4 +257,65 @@ void AMilPlayerController::FocusCameraOnSelection()
 	{
 		CameraPawn->FocusOn(Centroid);
 	}
+}
+
+void AMilPlayerController::OnCommand(const FInputActionValue& Value)
+{
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+	float MouseX, MouseY;
+	FHitResult Hit;
+	// Boden unter dem Mauszeiger (WorldStatic: Einheiten-Darstellungen blockieren nur Visibility)
+	if (!GetMousePosition(MouseX, MouseY) || !GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_WorldStatic, false, Hit))
+	{
+		SetCommandFeedback(TEXT("Kein gueltiges Ziel"));
+		return;
+	}
+
+	const bool bFast = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = bFast ? MilSimTags::Command_MoveFast : MilSimTags::Command_Move;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.TargetLocation = Hit.ImpactPoint;
+
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	if (Result.IsAccepted())
+	{
+		SetCommandFeedback(FString::Printf(TEXT("%s: %d Einheiten"), bFast ? TEXT("Schnell bewegen") : TEXT("Bewegen"), Result.NumUnits));
+	}
+	else
+	{
+		SetCommandFeedback(Result.RejectReason == EMilCommandRejectReason::NoUnits
+			? FString(TEXT("Befehl nicht ausfuehrbar: keine eigenen Einheiten ausgewaehlt"))
+			: FString::Printf(TEXT("Befehl abgelehnt (%s)"), LexToString(Result.RejectReason)));
+	}
+}
+
+void AMilPlayerController::OnStop(const FInputActionValue& Value)
+{
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_Stop;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("Halt: %d Einheiten"), Result.NumUnits) : FString(TEXT("Halt nicht ausfuehrbar")));
+}
+
+void AMilPlayerController::SetCommandFeedback(const FString& Text)
+{
+	CommandFeedback = Text;
+	CommandFeedbackTime = GetWorld()->GetRealTimeSeconds();
+}
+
+FString AMilPlayerController::GetCommandFeedback() const
+{
+	constexpr double DisplaySeconds = 3.0;
+	return (CommandFeedbackTime >= 0.0 && GetWorld()->GetRealTimeSeconds() - CommandFeedbackTime < DisplaySeconds) ? CommandFeedback : FString();
 }

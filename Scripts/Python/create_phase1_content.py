@@ -193,11 +193,39 @@ def create_map(squad, platoon):
     log("Karte angelegt: " + MAP_PATH)
 
 
+NAV_BOUNDS_CENTER = unreal.Vector(0, 0, 0)
+NAV_BOUNDS_SIZE = unreal.Vector(20000, 20000, 2000)  # 200 m x 200 m x 20 m
+
+
+def ensure_nav_bounds():
+    """Ergaenzt ein NavMeshBoundsVolume in der Testkarte, falls keines vorhanden ist (auch bei bestehender Karte)."""
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not les.load_level(MAP_PATH):
+        raise RuntimeError("Karte konnte nicht geladen werden: " + MAP_PATH)
+
+    existing = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.NavMeshBoundsVolume)]
+    if existing:
+        log("NavMeshBoundsVolume bereits vorhanden.")
+        return
+
+    volume = unreal.MilSimEditorLibrary.create_nav_mesh_bounds_volume(NAV_BOUNDS_CENTER, NAV_BOUNDS_SIZE)
+    if volume is None:
+        raise RuntimeError("NavMeshBoundsVolume konnte nicht angelegt werden.")
+    origin, extent = volume.get_actor_bounds(False)
+    if extent.x < 1000 or extent.y < 1000:
+        raise RuntimeError("NavMeshBoundsVolume hat keine gueltige Ausdehnung: {}".format(extent))
+    if not les.save_current_level():
+        raise RuntimeError("Karte konnte nicht gespeichert werden.")
+    log("NavMeshBoundsVolume angelegt, Ausdehnung {}".format(extent))
+
+
 def main():
     create_echelons()
     rifleman = create_units()
     squad, platoon = create_templates(rifleman)
     create_map(squad, platoon)
+    ensure_nav_bounds()
     log("Fertig.")
 
 

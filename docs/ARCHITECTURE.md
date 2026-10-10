@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M5 (Kontrollgruppen). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M6 (Befehlskette und Bewegung). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -8,7 +8,8 @@ Stand: Phase 1, Meilenstein M5 (Kontrollgruppen). Wird mit jedem Meilenstein for
 |---|---|---|---|
 | `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
 | `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, MilSimCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Debug-UI. |
-| `MilSimTests` | Editor | MilSimCore, MilSimGame | Automation-Tests unter `MilSim.*`. |
+| `MilSimEditor` | Editor | UnrealEd, NavigationSystem | Editor-Hilfen für Python-Skripte (`UMilSimEditorLibrary`, z. B. NavMeshBoundsVolume mit Brush anlegen). |
+| `MilSimTests` | Editor | MilSimCore, MilSimGame, UnrealEd, NavigationSystem | Automation-Tests unter `MilSim.*`, inkl. PIE-Integrationstest. |
 
 ## Log-Kategorien
 
@@ -87,6 +88,37 @@ Auswahl ist reiner lokaler Zustand und wird nicht repliziert; Befehle übertrage
 | `UMilSelectionComponent` | hält die Gruppen (lokal), entfernt gelöschte Einheiten auch aus Gruppen |
 | `AMilPlayerController` | Strg+Zahl speichern, Shift+Zahl ergänzen, Zahl abrufen, Doppeldruck/Leertaste fokussiert Kamera |
 
+## Befehle und Bewegung (M6)
+
+```
+Rechtsklick (PlayerController)
+   │ FMilCommandRequest {Fraktion, Typ-Tag, Einheiten-IDs, Ziel}      ← spaeter Server-RPC
+   ▼
+UMilCommandSubsystem::SubmitRequest
+   │ MilSim::Commands::Validate  (eigene Fraktion, existierend, Typ, Ziel)
+   │ MilSim::Formation::PlanGroupMove (Blickrichtung, Blockformation, kreuzungsarme Zuordnung)
+   │ Navigationspfad je Einheit (UNavigationSystemV1, Rueckfall: direkte Linie)
+   │ schreibt FMilUnitPath / OrderState / DesiredSpeed (= langsamste Einheit der Gruppe)
+   ▼
+UMilMovementSubsystem::Tick → MilSim::Movement::Step (gebuendelt ueber alle Einheiten)
+   │ OnUnitMovementFinished
+   ▼
+UMilCommandSubsystem: Befehl abgeschlossen, wenn alle Einheiten angekommen sind
+```
+
+| Klasse/Datei | Aufgabe |
+|---|---|
+| `MilCommandTypes.h` (Core) | `FMilCommandRequest`, `FMilCommandResult`, `EMilCommandRejectReason`, `Validate()` |
+| `MilFormation.h` (Core) | Blocklayout (Front ≈ 2× Tiefe), Formationsplätze, deterministische Zuordnung, `PlanGroupMove()` |
+| `MilMovement.h` (Core) | `Step()`: exaktes Folgen der Wegpunkte ohne Überschießen, Drehung begrenzt, Abschlussmeldung — späterer Mass-Prozessor |
+| `FMilUnitPath` (Core) | Wegpunkte je Einheit (neues Array im `FMilUnitStore`) |
+| `UMilCommandSubsystem` | Einziger Befehlseingang, verwaltet aktive Befehle, löst Einheiten bei neuem Befehl/Stopp/Entfernen vom alten Befehl |
+| `UMilMovementSubsystem` | Tickable, ruft `Step()`, meldet Ankünfte; CVar `MilSim.Debug.ShowPaths` |
+| `UMilSimSettings::FormationSpacing` | Abstand der Formationsplätze (Standard 250 cm) |
+
+Unterstützte Befehle Phase 1: `MilSim.Command.Move`, `.MoveFast`, `.Stop`.
+Navigation: `RuntimeGeneration=Dynamic` (DefaultEngine.ini), NavMeshBoundsVolume 200×200 m in der Testkarte.
+
 Alle Subsysteme existieren nur in Game/PIE-Welten.
 
 ## Tests
@@ -97,6 +129,10 @@ Alle Subsysteme existieren nur in Game/PIE-Welten.
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
 | `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
 | `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
+| `MilSim.Core.Commands.Validate` | Fraktionsfilter, Duplikate, unbekannte IDs/Typen, ungültiges Ziel |
+| `MilSim.Core.Commands.Formation` | Layout, Plätze (Abstand, Zentrierung, vorne), Zuordnung links/rechts/vorne/hinten, Determinismus, Gruppenplan |
+| `MilSim.Core.Movement.Step` | Teilschritt, Ecke ohne Verlust, Ankunft ohne Überschießen, Idle, keine Doppelmeldung |
+| `MilSim.Game.Integration.GroupMove` | **Ende-zu-Ende im PIE:** Karte, Navmesh, Befehl über Subsystem, 28 Einheiten erreichen Formationsplätze (Mitte, Mindestabstand, Idle) |
 | `MilSim.Core.ControlGroups.*` | Zuweisen/Ergänzen/Entfernen, Doppeldruck-Erkennung |
 | `MilSim.Core.UnitStore.Centroid` | Mittelpunkt, unbekannte IDs |
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |

@@ -86,4 +86,10 @@ void AMilHUD::DrawSelectionMarkers()
 	{
 		DrawText(TEXT("Gruppen: ") + Groups, FLinearColor::White, 16.f, 34.f);
 	}
+
+	const FString Feedback = PC->GetCommandFeedback();
+	if (!Feedback.IsEmpty())
+	{
+		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
+	}
 }

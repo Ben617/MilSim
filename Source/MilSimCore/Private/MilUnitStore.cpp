@@ -17,6 +17,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Transform.Yaw = Params.Yaw;
 
 	Movements.AddDefaulted();
+	Paths.AddDefaulted();
 
 	FMilUnitOrderState& Order = OrderStates.AddDefaulted_GetRef();
 	Order.State = MilSimTags::UnitState_Idle;
@@ -40,6 +41,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Identities.RemoveAtSwap(Index, EAllowShrinking::No);
 	Transforms.RemoveAtSwap(Index, EAllowShrinking::No);
 	Movements.RemoveAtSwap(Index, EAllowShrinking::No);
+	Paths.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	Stats.RemoveAtSwap(Index, EAllowShrinking::No);
 
@@ -55,6 +57,7 @@ void FMilUnitStore::Reset()
 	Identities.Reset();
 	Transforms.Reset();
 	Movements.Reset();
+	Paths.Reset();
 	OrderStates.Reset();
 	Stats.Reset();
 	IdToIndex.Reset();
@@ -121,4 +124,22 @@ bool FMilUnitStore::ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& 
 	}
 	OutCentroid = Sum / Count;
 	return true;
+}
+
+FMilUnitPath* FMilUnitStore::FindPathMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Paths[Index] : nullptr;
+}
+
+const FMilUnitPath* FMilUnitStore::FindPath(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Paths[Index] : nullptr;
+}
+
+const FMilUnitOrderState* FMilUnitStore::FindOrderState(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &OrderStates[Index] : nullptr;
 }

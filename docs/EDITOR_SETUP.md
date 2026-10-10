@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M5. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 1, M6. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Voraussetzungen
 
@@ -33,7 +33,7 @@ Erzeugte Assets:
 | `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
 | `/Game/MilSim/Data/Organizations/DA_Org_Platoon` | 1 Zugführer + 3 Gruppen (28 Soldaten) |
-| `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X) |
+| `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X), NavMeshBoundsVolume 200×200×20 m (wird auch bei bestehender Karte ergänzt) |
 
 ## Konfiguration (Text)
 
@@ -69,6 +69,9 @@ Erzeugte Assets:
 | Shift + Zahl | Auswahl zur Kontrollgruppe hinzufügen |
 | Zahl | Kontrollgruppe auswählen; zweimal schnell = Kamera dorthin |
 | Leertaste | Kamera auf Auswahl fokussieren |
+| Rechtsklick (mit Auswahl) | Bewegen in Formation |
+| Strg + Rechtsklick | Schnell bewegen |
+| H | Halt (Bewegung abbrechen) |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
 Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.
@@ -77,6 +80,8 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 ## Debug
 
 - Konsole `MilSim.Debug.DumpOrgs` – Organisationshierarchie ins Log
+- Konsole `MilSim.Debug.ShowPaths 1` – Bewegungspfade zeichnen
+- Konsole `show Navigation` (bzw. Taste P im Editor-Viewport) – Navmesh anzeigen; im Spiel wird es zur Laufzeit erzeugt
 - Log-Kategorien: `LogMilSim`, `LogMilSimOrg` (z. B. `Log LogMilSimOrg Verbose`)
 
 Headless-Prüfung der Karte:

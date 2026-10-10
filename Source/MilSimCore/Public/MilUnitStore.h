@@ -51,6 +51,9 @@ struct MILSIMCORE_API FMilUnitStore
 	FMilUnitOrderState* FindOrderStateMutable(FMilUnitId Id);
 	FMilUnitMovement* FindMovementMutable(FMilUnitId Id);
 	FMilUnitTransform* FindTransformMutable(FMilUnitId Id);
+	FMilUnitPath* FindPathMutable(FMilUnitId Id);
+	const FMilUnitPath* FindPath(FMilUnitId Id) const;
+	const FMilUnitOrderState* FindOrderState(FMilUnitId Id) const;
 
 	// Mittelpunkt der Positionen der angegebenen (existierenden) Einheiten; false, wenn keine existiert
 	bool ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& OutCentroid) const;
@@ -61,9 +64,11 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitMovement> GetMovements() const { return Movements; }
 	TConstArrayView<FMilUnitOrderState> GetOrderStates() const { return OrderStates; }
 	TConstArrayView<FMilUnitStats> GetStats() const { return Stats; }
+	TConstArrayView<FMilUnitPath> GetPaths() const { return Paths; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
 	TArrayView<FMilUnitMovement> GetMovementsMutable() { return Movements; }
 	TArrayView<FMilUnitOrderState> GetOrderStatesMutable() { return OrderStates; }
+	TArrayView<FMilUnitPath> GetPathsMutable() { return Paths; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -77,6 +82,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitOrderState> OrderStates;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitPath> Paths;
 
 	// Kopie der Definitionswerte je Einheit (spaeter Const-Shared-Fragment)
 	UPROPERTY()

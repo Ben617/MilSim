@@ -8,6 +8,6 @@ public class MilSimEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.V6;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
-		ExtraModuleNames.AddRange(new string[] { "MilSimCore", "MilSimGame", "MilSimTests" });
+		ExtraModuleNames.AddRange(new string[] { "MilSimCore", "MilSimGame", "MilSimEditor", "MilSimTests" });
 	}
 }

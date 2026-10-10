@@ -18,6 +18,11 @@
 			]
 		},
 		{
+			"Name": "MilSimEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "MilSimTests",
 			"Type": "Editor",
 			"LoadingPhase": "Default"

@@ -26,6 +26,9 @@ public:
 	// Laufender Auswahlrahmen (Bildschirmpixel); false, wenn keiner aktiv ist
 	bool GetActiveSelectionBox(FVector2D& OutStart, FVector2D& OutEnd) const;
 
+	// Rueckmeldung zum letzten Befehl fuer das HUD (leer, wenn abgelaufen)
+	FString GetCommandFeedback() const;
+
 	// Ab dieser Mausstrecke wird aus einem Klick ein Auswahlrahmen
 	UPROPERTY(EditAnywhere, Category = "Selection")
 	float DragSelectThresholdPixels = 6.f;
@@ -56,6 +59,9 @@ private:
 	void OnFocusSelection(const FInputActionValue& Value);
 	void OnControlGroup(int32 Index);
 	void FocusCameraOnSelection();
+	void OnCommand(const FInputActionValue& Value);
+	void OnStop(const FInputActionValue& Value);
+	void SetCommandFeedback(const FString& Text);
 	EMilSelectionMode GetSelectionModeFromModifiers() const;
 
 	UPROPERTY(Transient)
@@ -67,5 +73,7 @@ private:
 	bool bCameraDragging = false;
 	bool bSelectPressed = false;
 	FMilDoubleTapDetector ControlGroupDoubleTap;
+	FString CommandFeedback;
+	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;
 };

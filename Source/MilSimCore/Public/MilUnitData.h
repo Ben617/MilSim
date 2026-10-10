@@ -66,9 +66,29 @@ struct MILSIMCORE_API FMilUnitOrderState
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Command"))
+	FGameplayTag CommandType;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.UnitState"))
 	FGameplayTag State;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FVector TargetLocation = FVector::ZeroVector;
+};
+
+// Aktueller Bewegungspfad (Wegpunkte aus der Navigation). Phase 3: Pfade werden in einen
+// gemeinsamen Puffer ausgelagert, das Fragment haelt dann nur noch Verweis/Index.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitPath
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TArray<FVector> Waypoints;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 NextWaypoint = 0;
+
+	bool HasRemainingWaypoints() const { return Waypoints.IsValidIndex(NextWaypoint); }
+	void Reset() { Waypoints.Reset(); NextWaypoint = 0; }
 };
