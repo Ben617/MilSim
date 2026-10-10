@@ -1,13 +1,14 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M7 (Debug-UI). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: **Phase 1 abgeschlossen** (M0–M8). Wird mit jedem Meilenstein fortgeschrieben.
+Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
 
 | Modul | Typ | Abhängigkeiten | Inhalt |
 |---|---|---|---|
 | `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
-| `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, MilSimCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Debug-UI. |
+| `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, NavigationSystem, MilSimCore; privat Slate, SlateCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Befehle, Bewegung, Debug-UI. |
 | `MilSimEditor` | Editor | UnrealEd, NavigationSystem | Editor-Hilfen für Python-Skripte (`UMilSimEditorLibrary`, z. B. NavMeshBoundsVolume mit Brush anlegen). |
 | `MilSimTests` | Editor | MilSimCore, MilSimGame, UnrealEd, NavigationSystem | Automation-Tests unter `MilSim.*`, inkl. PIE-Integrationstest. |
 
@@ -29,9 +30,9 @@ Definiert in `MilSimCore/Public/MilSimLog.h`: `LogMilSim`, `LogMilSimOrg`, `LogM
 | `MilOrganizationModel.h` | `FMilOrganizationModel`: Baum aus `FMilOrgNode`, Zyklusschutz, Ebenenregeln, Einheit in max. einer Organisation, Befehlshaber immer im eigenen Teilbaum, stabile Reihenfolge |
 | `MilOrgInstantiation.h` | `MilSim::InstantiateOrgTemplate()`: rekursiver Aufbau aus Template; Einheitenerzeugung per Callback (entkoppelt vom Einheiten-Subsystem), Tiefenschutz gegen zyklische Templates |
 
-Primary-Asset-Typen: `MilUnitDefinition`, `MilEchelonDefinition`, `MilOrgTemplate` (Registrierung im Asset Manager folgt mit den ersten Assets in M2).
+Primary-Asset-Typen: `MilUnitDefinition`, `MilEchelonDefinition`, `MilOrgTemplate` (im Asset Manager registriert, `DefaultGame.ini`, Verzeichnis `/Game/MilSim/Data`).
 
-`MilUnitStore.h` (M2): `FMilUnitStore` – parallele dichte Arrays (Identity, Transform, Movement, OrderState, Stats), ID→Index-Map, Entfernen per Swap (nur IDs stabil). Basis für gebündelte Systeme und späteren Mass-Umstieg.
+`MilUnitStore.h` (M2): `FMilUnitStore` – parallele dichte Arrays (Identity, Transform, Movement, OrderState, Path, Stats), ID→Index-Map, Entfernen per Swap (nur IDs stabil). Basis für gebündelte Systeme und späteren Mass-Umstieg.
 
 ## Welt-Systeme (M2, `MilSimGame`)
 
@@ -152,6 +153,38 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
+## Weg zu Mass Entity (Phase 3)
+
+Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
+
+| Phase 1 | Mass (UE 5.7) |
+|---|---|
+| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
+| `FMilUnitStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheitendefinition |
+| `FMilUnitStore` (Arrays + ID→Index) | `FMassEntityManager` / Archetypen; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt als stabile Spiel-ID |
+| `MilSim::Movement::Step` über Arrays | `UMassProcessor` mit `ForEachEntityChunk` |
+| `UMilRepresentationSubsystem` (Actor je Einheit) | Mass Representation / LOD (Actor nah, ISM fern, nichts sehr fern) |
+| `FMilUnitPath::Waypoints` (Array im Fragment) | gemeinsamer Pfadpuffer, Fragment hält Index (Arrays in Fragmenten vermeiden) |
+| Delegates `OnUnitCreated/Removed/MovementFinished` | Mass-Observer bzw. Signale |
+
+Unverändert bleiben: IDs, Befehlsanforderungen/Validierung, Formationsplanung, Organisationsmodell, Auswahl- und UI-Schicht (arbeiten bereits nur mit IDs und Simulationspositionen).
+
+## Performance (Stand Phase 1)
+
+Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Bekannte Kosten, die dann zuerst profiliert werden:
+- Ein Darstellungs-Actor je Einheit (gewollt nur für Phase 1).
+- Pfadsuche synchron je Einheit bei jedem Befehl (`FindPathToLocationSynchronously`).
+- Debug-Panel berechnet Texte je Frame (`CollectUnitsRecursive` je Zeile).
+- Auswahlrahmen projiziert alle Einheiten (O(n), für Tausende unkritisch, aber messen).
+
+## Bekannte Grenzen von Phase 1
+
+- Kein Ausweichen zwischen Einheiten unterwegs; nur getrennte Zielplätze (Phase 4).
+- Nur Blockformation; keine Formationsarten, kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
+- Befehle: nur Bewegen, schnell Bewegen, Halt.
+- Bewegung auf Frame-Zeit statt festem Simulationstakt.
+- Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel).
+
 ## Leitprinzipien (Phase 1)
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).
@@ -165,8 +198,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 ```
 MilSim.uproject
 Config/            Default*.ini (inkl. DefaultGameplayTags.ini)
-Source/            MilSim.Target.cs, MilSimEditor.Target.cs, MilSimCore/, MilSimGame/, MilSimTests/
-Content/MilSim/    Data/, Input/, Maps/, Placeholder/ (ab M2)
-Scripts/Python/    Editor-Skripte zur Asset-Erzeugung (ab M2)
+Source/            MilSim.Target.cs, MilSimEditor.Target.cs, MilSimCore/, MilSimGame/, MilSimEditor/, MilSimTests/
+Content/MilSim/    Data/{Echelons,Units,Organizations}/, Maps/   (per Skript erzeugt, Git LFS)
+Scripts/Python/    create_phase1_content.py (Data Assets, Testkarte, Navmesh-Volumen)
 docs/              VISION, ARCHITECTURE, EDITOR_SETUP, MULTIPLAYER
 ```

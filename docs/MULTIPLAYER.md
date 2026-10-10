@@ -1,0 +1,39 @@
+# MULTIPLAYER.md – Multiplayer-Vorbereitung
+
+Stand: Ende Phase 1. **Es ist kein Multiplayer implementiert.** Dieses Dokument hält fest, welche Entscheidungen
+späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür erweitert werden müssen.
+
+## Bereits vorbereitet
+
+| Prinzip | Umsetzung in Phase 1 |
+|---|---|
+| Stabile IDs statt Actor-Zeiger | `FMilUnitId`, `FMilOrgId`, `FMilCommandId` (uint32, fortlaufend, nie wiederverwendet). UI, Auswahl, Kontrollgruppen und Befehle arbeiten nur mit IDs. |
+| Trennung Anforderung / Ausführung | Eingabe erzeugt `FMilCommandRequest` (nur IDs, Tags, Werte). Einziger Ausführungsweg: `UMilCommandSubsystem::SubmitRequest`. |
+| Server prüft alles | `MilSim::Commands::Validate` filtert nach Fraktion des Anfragenden und Existenz; Clients können nichts „vorbei“ befehlen. |
+| Autoritative Erzeugung | `AMilScenarioSpawner` erzeugt Verbände nur mit `HasAuthority()`. |
+| Simulation ≠ Darstellung | Zustand in `FMilUnitStore` (Subsystem), Actors sind transient und folgen dem Zustand (`UMilRepresentationSubsystem`). |
+| Lokaler Zustand bleibt lokal | Auswahl (`FMilSelectionSet`) und Kontrollgruppen sind Client-Zustand und werden nie repliziert. |
+| Keine Spiellogik in Widgets | Debug-Panel und HUD lesen nur; Auswahl läuft über `UMilSelectionComponent`, Befehle über das Befehlssubsystem. |
+| Replizierbare Datenmodelle | Alle Zustands-Structs sind `USTRUCT`s mit `UPROPERTY`s (Werte, Tags, IDs, `FPrimaryAssetId` statt Objektzeiger). |
+| Deterministische Logik | Formationszuordnung, Hierarchie-Reihenfolge, Bewegungsschritt sind deterministisch (Gleichstand → ID, stabile Reihenfolgen). |
+
+## Später zu erweitern
+
+| System | Nötige Erweiterung |
+|---|---|
+| `AMilPlayerController` | `OnCommand`/`OnStop` rufen statt des Subsystems einen `Server_SubmitCommand(FMilCommandRequest)`-RPC auf. Fraktion des Anfragenden **serverseitig** aus dem PlayerState bestimmen, nicht aus dem Request übernehmen. |
+| `UMilCommandSubsystem` | Läuft nur auf dem Server; Rückmeldung (angenommen/abgelehnt) per Client-RPC. Rate-Limits gegen Befehlsfluten. |
+| `UMilSimSettings::DefaultPlayerFaction` | Ersetzen durch Fraktion/Team im PlayerState (Sandbox-Konfiguration, Phase 7). |
+| `FMilUnitStore` | Replikation nicht pro Actor, sondern gebündelt: Relevanz je Client (Sichtbereich, eigene Fraktion), Netzwerk-LOD (Positionsquantisierung, seltener für ferne Einheiten), Delta-Kompression (z. B. FastArray/Iris). Abhängig vom Mass-Umstieg (Phase 3, Mass Replication). |
+| `FMilOrganizationModel` | Replikation als eigene, selten geänderte Struktur (Delta bei Umhängen/Entfernen). `IdToIndex`-Maps nach Empfang neu aufbauen. |
+| `UMilRepresentationSubsystem` | Clientseitige Interpolation zwischen Server-Updates statt direkter Übernahme. |
+| `UMilMovementSubsystem` | Server simuliert; Clients nur Darstellung/Interpolation (optional Vorhersage für eigene Einheiten). Feste Simulationsschrittweite für reproduzierbare Ergebnisse. |
+| ID-Vergabe | `FMilIdAllocator` nur auf dem Server; Clients erzeugen keine IDs. |
+| Navigation | Pfadsuche nur auf dem Server; Clients brauchen kein Navmesh. |
+| Speichern/Laden | `SaveGame`-Flags sind gesetzt; Allokatoren nach Laden mit `ReserveUpTo` nachführen. |
+
+## Bewusst nicht vorbereitet (Phase 1)
+
+- Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.
+- Keine feste Simulationsschrittweite (Bewegung nutzt die Frame-Zeit) – vor Multiplayer/Replays auf festen Takt umstellen.
+- Keine Client-Rückmeldung über abgelehnte Befehle außer lokalem HUD-Text.

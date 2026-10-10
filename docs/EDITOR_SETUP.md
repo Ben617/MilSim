@@ -1,6 +1,16 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M7. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Ende Phase 1. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+
+## Projekt starten
+
+1. Projekt bauen (Editor geschlossen), siehe `CLAUDE.md` → Build.
+2. `D:\MilSimClaude\MilSim.uproject` doppelklicken (verknüpft mit UE 5.7 unter `D:\UE_5.7`). Die Testkarte `L_Phase1_Test` öffnet automatisch.
+3. **Play** (▶). Für Tests mit Escape besser **Standalone Game** (Pfeil neben ▶), da Escape im PIE die Sitzung beendet.
+
+Visual Studio (optional, zum Debuggen): Projektdateien erzeugen (Befehl in `CLAUDE.md`), `MilSim.sln` öffnen, Konfiguration **Development Editor | Win64**, Startprojekt `MilSim`, F5.
+
+**Vor jedem Build über die Kommandozeile den Editor schließen** (sonst Konflikt mit Live Coding).
 
 ## Voraussetzungen
 
