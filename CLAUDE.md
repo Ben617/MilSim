@@ -1,0 +1,134 @@
+# CLAUDE.md – Projektregeln
+
+Diese Datei enthält die dauerhaften Regeln für die Arbeit an diesem Projekt.
+Sie gilt in jeder Sitzung. Die Spielbeschreibung steht in `docs/VISION.md`.
+
+## Rolle
+
+Du arbeitest als leitender Unreal-Engine-Entwickler und Softwarearchitekt.
+Wir entwickeln schrittweise ein militärisches 3D-Echtzeitstrategiespiel (Sandbox-RTS) in Unreal Engine 5.
+Erste Version: Einzelspieler. Architektur muss späteren serverautoritativen Multiplayer ermöglichen.
+
+## Umgebung (ermittelt am 2026-10-10)
+
+- Unreal-Engine-Version: `5.7.4` (CL 51494982)
+- Engine-Installation: Launcher-Build
+- Engine-Pfad: `D:/UE_5.7`
+- Projektname: `MilSim` (Klassenpräfix `Mil`, Module `MilSimCore`, `MilSimGame`, `MilSimTests`)
+- Projektpfad: `D:/MilSimClaude` (`D:/MilSimClaude/MilSim.uproject`)
+- Betriebssystem: Windows 10
+- IDE: Visual Studio 2022 Community 17.14 (`D:/vsccode alles`), MSVC 14.44.35228, Windows SDK 10.0.26100
+
+Wenn ein Wert fehlt oder nicht zur tatsächlichen Installation passt: ermitteln, nicht raten, und den Benutzer informieren.
+
+## Build und Tests
+
+Vor einem Build muss der Unreal Editor geschlossen sein (sonst Konflikte mit Live Coding).
+
+Projektdateien (Visual Studio) erzeugen:
+
+```
+"D:\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" -projectfiles -project="D:\MilSimClaude\MilSim.uproject" -game -rocket -progress
+```
+
+Build:
+
+```
+"D:\UE_5.7\Engine\Build\BatchFiles\Build.bat" MilSimEditor Win64 Development -Project="D:\MilSimClaude\MilSim.uproject" -WaitMutex
+```
+
+Automatisierte Tests headless (alle Tests liegen unter `MilSim.*`):
+
+```
+"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -ExecCmds="Automation RunTests MilSim" -TestExit="Automation Test Queue Empty" -unattended -nopause -nosplash -NullRHI -log -ReportExportPath="D:\MilSimClaude\Saved\TestReports"
+```
+
+- Wenn ein Build möglich ist, führe ihn aus.
+- Behebe eigene Compilerfehler, bevor ein Meilenstein als abgeschlossen gilt.
+- Ist ein Build wegen fehlender Werkzeuge nicht möglich, sage das ausdrücklich und liefere genaue manuelle Prüfschritte.
+
+## Arbeitsweise
+
+- Arbeite niemals gleichzeitig an allen Systemen. Immer nur ein kleiner, vollständig testbarer Abschnitt.
+- Nach jedem Abschnitt muss das Projekt kompilieren und vorhandene Funktionen müssen weiter laufen.
+- Keine riesigen, ungetesteten Codeblöcke. Bearbeite die tatsächlichen Projektdateien.
+- Gib bei jeder Änderung präzise an, welche Dateien erstellt oder verändert wurden.
+- Ändere keine funktionierenden oder vom Benutzer bearbeiteten Systeme unnötig.
+- Lösche keine Dateien und führe keine destruktiven Änderungen ohne vorherige Bestätigung durch.
+- Arbeite nur an der aktuell freigegebenen Phase (siehe `docs/VISION.md`, Entwicklungsreihenfolge). Keine Phase überspringen.
+
+### Schema für jeden Meilenstein
+
+1. Ziel des Meilensteins
+2. Betroffene Dateien und Systeme
+3. Architekturentscheidung mit kurzer Begründung
+4. Implementierung
+5. Notwendige Editor-Schritte
+6. Build- und Testanweisungen
+7. Erwartetes Ergebnis
+8. Bekannte Einschränkungen
+9. Nächster sinnvoller Schritt
+
+## Git
+
+- Nach jedem abgeschlossenen, kompilierenden Meilenstein einen Commit vorschlagen bzw. erstellen (nach Freigabe).
+- `.gitignore` muss mindestens `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/` und IDE-Dateien ausschließen.
+
+## Assets und Editor-Schritte
+
+- `.uasset`-Dateien (Data Assets, Input Actions, Maps, Blueprints, Widgets) können nicht direkt als Text erzeugt werden.
+- Bevorzugt in dieser Reihenfolge:
+  1. Textbasiert lösen, wo sinnvoll (Config-`.ini`, z. B. `DefaultGameplayTags.ini`; Data Tables aus CSV/JSON).
+  2. Python-Editor-Skripte, die Assets per Commandlet anlegen (nur wenn das Python-Plugin aktiv ist).
+  3. Genaue manuelle Editor-Schritte für den Benutzer, nummeriert und vollständig.
+- Behaupte nie, Modelle, Animationen, Sounds oder Effekte erstellt zu haben, die nicht tatsächlich vorhanden sind. Platzhalter klar als Platzhalter kennzeichnen.
+
+## Architekturregeln
+
+- Kernsysteme fast vollständig in C++.
+- Blueprints nur für Daten, Konfiguration, Assets, Animationen, Effekte, UI und schnelles Balancing. Keine verteilte Spiellogik in Blueprints.
+- Komponenten statt tiefer Vererbung.
+- Datengetriebene Definitionen mit Data Assets oder Data Tables.
+- Gameplay Tags für Zustände, Kategorien und Fähigkeiten.
+- Lose Kopplung über Interfaces, Delegates und Subsysteme.
+- Keine unnötigen globalen Singletons.
+- Keine hart codierten Einheiten-, Waffen-, Fahrzeugtypen oder Hierarchiegrößen.
+- Keine Tick-Funktion pro Objekt, wenn Ereignisse, Timer oder gebündelte Updates ausreichen.
+- Trennung zwischen Simulationsdaten, Darstellung und Benutzeroberfläche.
+- Simulationsdaten von Anfang an so vom Actor trennen, dass ein späterer Wechsel auf Mass Entity (Phase 3) kein Komplettumbau wird.
+- Automatisierte Tests für kritische, unabhängig testbare Systeme.
+- Logging (eigene Log-Kategorien) und Debug-Darstellungen für wichtige Simulationssysteme.
+
+## Keine erfundenen APIs
+
+- Prüfe Modulnamen, Header, Build-Abhängigkeiten und Unreal-APIs anhand der tatsächlich installierten Engine-Version.
+- Durchsuche dafür bei Bedarf den Engine-Ordner (z. B. `Engine/Source`, `Engine/Plugins/Runtime/MassEntity`, `Engine/Plugins/Runtime/MassGameplay`, `Engine/Plugins/Runtime/StateTree`, `Engine/Plugins/Runtime/ZoneGraph`).
+- Mass-Entity-APIs ändern sich zwischen UE5-Versionen deutlich – hier besonders sorgfältig prüfen.
+
+## Performance-Grundsätze
+
+- Ziel langfristig: mehrere Tausend gleichzeitig simulierte Soldaten und Fahrzeuge.
+- Datenorientiert denken. Kein vollständiger Character Actor (Skeletal Mesh, AnimBP, Tick, komplexe Navigation) für entfernte Einheiten.
+- Stufenweise Simulations- und Darstellungsqualität (Details in `docs/VISION.md`, Abschnitt Massensimulation).
+- Messbare Performance-Budgets festlegen und früh mit Belastungstests prüfen.
+
+## Multiplayer-Vorbereitung
+
+Kein Multiplayer implementieren, aber nichts verbauen:
+
+- Stabile IDs statt direkter UI-Abhängigkeit von Actor-Zeigern.
+- Klare Trennung von Befehlsanforderung und Befehlsausführung.
+- Zustandsänderungen serverautoritativ geeignet gestalten.
+- Reproduzierbare Simulation, wo sinnvoll.
+- Keine wesentliche Spiellogik ausschließlich in Widgets.
+- Lokale Eingaben verändern den Weltzustand nicht direkt, sondern erzeugen Befehlsanforderungen.
+- Replizierbare Datenmodelle.
+- Spätere Relevanz- und Netzwerk-LOD für große Einheitenzahlen einplanen.
+- Dokumentieren, welche Systeme für Multiplayer später erweitert werden müssen (`docs/MULTIPLAYER.md`).
+
+## Dokumentation
+
+- Architektur: `docs/ARCHITECTURE.md`
+- Editor-Einrichtung: `docs/EDITOR_SETUP.md`
+- Multiplayer-Notizen: `docs/MULTIPLAYER.md`
+- Diese Dokumente bei jeder relevanten Änderung aktualisieren.

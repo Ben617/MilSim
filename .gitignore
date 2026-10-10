@@ -1,0 +1,26 @@
+# Unreal-Build- und Cache-Ordner
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# IDE
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.code-workspace
+.vsconfig
+
+# Sonstiges
+*.log
+__pycache__/
+*.pyc

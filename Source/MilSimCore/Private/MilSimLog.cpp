@@ -1,0 +1,7 @@
+#include "MilSimLog.h"
+
+DEFINE_LOG_CATEGORY(LogMilSim);
+DEFINE_LOG_CATEGORY(LogMilSimOrg);
+DEFINE_LOG_CATEGORY(LogMilSimCommand);
+DEFINE_LOG_CATEGORY(LogMilSimMovement);
+DEFINE_LOG_CATEGORY(LogMilSimSelection);
