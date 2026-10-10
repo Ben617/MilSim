@@ -11,10 +11,11 @@ class UMilCommandSubsystem;
 class UMilMovementSubsystem;
 class UMilRepresentationSubsystem;
 class UMilFormationSubsystem;
+class UMilCombatSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
 // Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle, (3) Formationszuordnung bei Bedarf,
-// (4) Pfadbewegung (Anker/Einzeleinheiten), (5) Formationsfolgen, (6) Raumraster.
+// (4) Pfadbewegung (Anker/Einzeleinheiten), (5) Formationsfolgen, (6) Kampf, (7) Raumraster.
 // Danach einmal pro Frame: Darstellung interpolieren. Phase 3: Reihenfolge entspricht Mass-Verarbeitungsphasen.
 UCLASS()
 class MILSIMGAME_API UMilSimulationSubsystem : public UTickableWorldSubsystem
@@ -44,4 +45,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilMovementSubsystem> MovementSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilRepresentationSubsystem> RepresentationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilCombatSubsystem> CombatSubsystem;
 };

@@ -1,7 +1,9 @@
 #include "MilUnitStore.h"
 #include "MilGameplayTags.h"
+#include "MilWeaponCycle.h"
 
-FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& InStats, const FMilUnitSpawnParams& Params)
+FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& InStats, const FMilUnitSpawnParams& Params,
+	const FMilWeaponStats* Weapon, int32 MagazineCount)
 {
 	const FMilUnitId Id = IdAllocator.Allocate<FMilUnitId>();
 
@@ -20,6 +22,9 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Movements.AddDefaulted();
 	Paths.AddDefaulted();
 	FormationSlots.AddDefaulted();
+	Health.Add(MilSim::Health::MakeInitialHealth(InStats));
+	WeaponStats.Add(Weapon ? *Weapon : FMilWeaponStats());
+	WeaponStates.Add(Weapon ? MilSim::Weapons::MakeInitialState(*Weapon, MagazineCount) : FMilUnitWeaponState());
 
 	FMilUnitOrderState& Order = OrderStates.AddDefaulted_GetRef();
 	Order.State = MilSimTags::UnitState_Idle;
@@ -46,6 +51,9 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Movements.RemoveAtSwap(Index, EAllowShrinking::No);
 	Paths.RemoveAtSwap(Index, EAllowShrinking::No);
 	FormationSlots.RemoveAtSwap(Index, EAllowShrinking::No);
+	Health.RemoveAtSwap(Index, EAllowShrinking::No);
+	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
+	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	Stats.RemoveAtSwap(Index, EAllowShrinking::No);
 
@@ -64,6 +72,9 @@ void FMilUnitStore::Reset()
 	Movements.Reset();
 	Paths.Reset();
 	FormationSlots.Reset();
+	Health.Reset();
+	WeaponStats.Reset();
+	WeaponStates.Reset();
 	OrderStates.Reset();
 	Stats.Reset();
 	IdToIndex.Reset();
@@ -165,4 +176,40 @@ FMilUnitFormationSlot* FMilUnitStore::FindFormationSlotMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &FormationSlots[Index] : nullptr;
+}
+
+const FMilUnitHealth* FMilUnitStore::FindHealth(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Health[Index] : nullptr;
+}
+
+FMilUnitHealth* FMilUnitStore::FindHealthMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Health[Index] : nullptr;
+}
+
+const FMilUnitWeaponState* FMilUnitStore::FindWeaponState(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &WeaponStates[Index] : nullptr;
+}
+
+FMilUnitWeaponState* FMilUnitStore::FindWeaponStateMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &WeaponStates[Index] : nullptr;
+}
+
+const FMilWeaponStats* FMilUnitStore::FindWeaponStats(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &WeaponStats[Index] : nullptr;
+}
+
+bool FMilUnitStore::CanAct(FMilUnitId Id) const
+{
+	const FMilUnitHealth* H = FindHealth(Id);
+	return H && MilSim::Health::CanAct(*H);
 }

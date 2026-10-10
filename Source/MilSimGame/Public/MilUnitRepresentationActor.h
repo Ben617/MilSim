@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MilIds.h"
+#include "GameplayTagContainer.h"
 #include "MilUnitRepresentationActor.generated.h"
 
 class UStaticMeshComponent;
@@ -21,6 +22,9 @@ public:
 
 	void InitializeRepresentation(FMilUnitId InUnitId, const FMilUnitStats& Stats, const FLinearColor& Color);
 
+	// PLATZHALTER: kampfunfaehig = liegend und abgedunkelt, gefallen = liegend und grau
+	void SetCondition(const FGameplayTag& Condition);
+
 	FMilUnitId GetUnitId() const { return UnitId; }
 
 protected:
@@ -36,4 +40,6 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+
+	FLinearColor BaseColor = FLinearColor::White;
 };

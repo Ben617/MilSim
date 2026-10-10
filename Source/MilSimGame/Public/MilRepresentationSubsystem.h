@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilIds.h"
+#include "GameplayTagContainer.h"
 #include "MilRepresentationSubsystem.generated.h"
 
 class AMilUnitRepresentationActor;
@@ -29,6 +30,7 @@ public:
 private:
 	void HandleUnitCreated(FMilUnitId Id);
 	void HandleUnitRemoved(FMilUnitId Id);
+	void HandleUnitConditionChanged(FMilUnitId Id, const FGameplayTag& Before, const FGameplayTag& After);
 
 	TMap<FMilUnitId, TWeakObjectPtr<AMilUnitRepresentationActor>> Representations;
 

@@ -68,6 +68,6 @@ namespace MilSim::Commands
 	MILSIMCORE_API bool RequiresParameterTag(const FGameplayTag& CommandType);
 
 	// Prueft eine Anforderung gegen den aktuellen Zustand. OutUnits enthaelt die gueltigen Einheiten
-	// (existierend, eigene Fraktion, eindeutig, in Anforderungsreihenfolge).
+	// (existierend, eigene Fraktion, handlungsfaehig, eindeutig, in Anforderungsreihenfolge).
 	MILSIMCORE_API EMilCommandRejectReason Validate(const FMilCommandRequest& Request, const FMilUnitStore& Store, TArray<FMilUnitId>& OutUnits);
 }

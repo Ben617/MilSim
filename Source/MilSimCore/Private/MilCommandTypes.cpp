@@ -19,7 +19,7 @@ namespace MilSim::Commands
 	bool IsSupportedType(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
-			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam;
+			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
@@ -50,7 +50,7 @@ namespace MilSim::Commands
 		for (const FMilUnitId Unit : Request.Units)
 		{
 			const FMilUnitIdentity* Identity = Store.FindIdentity(Unit);
-			if (Identity && Identity->Faction == Request.IssuerFaction)
+			if (Identity && Identity->Faction == Request.IssuerFaction && Store.CanAct(Unit))
 			{
 				OutUnits.AddUnique(Unit);
 			}

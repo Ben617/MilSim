@@ -12,6 +12,7 @@
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
 
 bool UMilCommandSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -28,6 +29,7 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	MovementSubsystem->OnUnitMovementFinished.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	FormationSubsystem->OnUnitFormationSettled.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilCommandSubsystem::HandleUnitRemoved);
+	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilCommandSubsystem::HandleUnitConditionChanged);
 }
 
 void UMilCommandSubsystem::Deinitialize()
@@ -104,6 +106,11 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		if (Pending.Request.CommandType == MilSimTags::Command_FormTeam)
 		{
 			ExecuteFormTeam(Units);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Reload)
+		{
+			ExecuteReload(Units);
 			continue;
 		}
 		ExecuteMove(Pending.Id, Pending.Request, Units);
@@ -332,4 +339,29 @@ FGameplayTag UMilCommandSubsystem::GetActiveCommandType(FMilCommandId Command) c
 {
 	const FActiveCommand* Found = ActiveCommands.Find(Command);
 	return Found ? Found->Type : FGameplayTag();
+}
+
+void UMilCommandSubsystem::ExecuteReload(TConstArrayView<FMilUnitId> Units)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	int32 Started = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		Started += MilSim::Weapons::StartReload(*Store.FindWeaponStateMutable(Unit), *Store.FindWeaponStats(Unit)) ? 1 : 0;
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Nachladen: %d von %d Einheiten"), Started, Units.Num());
+}
+
+void UMilCommandSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
+{
+	if (UnitSubsystem->GetStore().CanAct(Unit))
+	{
+		return;
+	}
+	DetachUnitFromCurrentCommand(Unit, TEXT("Einheit ausgefallen"));
+	if (FMilUnitOrderState* Order = UnitSubsystem->GetStoreMutable().FindOrderStateMutable(Unit))
+	{
+		Order->CurrentCommand = FMilCommandId();
+		Order->CommandType = FGameplayTag();
+	}
 }

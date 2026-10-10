@@ -15,6 +15,7 @@
 #include "MilPlayerController.h"
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
 
 #define LOCTEXT_NAMESPACE "MilOrgTreePanel"
 
@@ -26,6 +27,15 @@ namespace
 		if (Type == MilSimTags::Command_MoveFast) { return LOCTEXT("CmdMoveFast", "Schnell bewegen"); }
 		if (Type == MilSimTags::Command_Stop) { return LOCTEXT("CmdStop", "Halt"); }
 		return Type.IsValid() ? FText::FromName(Type.GetTagName()) : LOCTEXT("CmdNone", "kein Auftrag");
+	}
+
+	FText ConditionDisplayName(const FGameplayTag& Condition)
+	{
+		if (Condition == MilSimTags::Condition_Healthy) { return LOCTEXT("CondHealthy", "einsatzfaehig"); }
+		if (Condition == MilSimTags::Condition_Wounded) { return LOCTEXT("CondWounded", "verwundet"); }
+		if (Condition == MilSimTags::Condition_Incapacitated) { return LOCTEXT("CondIncap", "kampfunfaehig"); }
+		if (Condition == MilSimTags::Condition_Dead) { return LOCTEXT("CondDead", "gefallen"); }
+		return FText::FromName(Condition.GetTagName());
 	}
 
 	FText StateDisplayName(const FGameplayTag& State)
@@ -263,7 +273,7 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	{
 		const FMilUnitIdentity* Identity = Store.FindIdentity(Unit);
 		const FMilUnitOrderState* Order = Store.FindOrderState(Unit);
-		Own += Identity && Identity->Faction == Selection->GetPlayerFaction() ? 1 : 0;
+		Own += Identity && Identity->Faction == Selection->GetPlayerFaction() && Store.CanAct(Unit) ? 1 : 0;
 		Moving += Order && Order->State == MilSimTags::UnitState_Moving ? 1 : 0;
 	}
 
@@ -281,10 +291,34 @@ FText SMilOrgTreePanel::GetDetailsText() const
 			*Unit.ToString(), *Identity->DefinitionId.PrimaryAssetName.ToString(), *LastTagSegment(Identity->Role),
 			*Orgs->GetOrgPath(Orgs->GetModel().GetOrgOfUnit(Unit)),
 			*CommandDisplayName(Order->CommandType).ToString(), *StateDisplayName(Order->State).ToString());
+		if (const FMilUnitHealth* Health = Store.FindHealth(Unit))
+		{
+			Text += FString::Printf(TEXT("\nGesundheit: %s (%.0f/%.0f)"), *ConditionDisplayName(Health->Condition).ToString(), Health->Health, Health->MaxHealth);
+		}
+		if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit); Weapon && Weapon->bHasWeapon)
+		{
+			Text += FString::Printf(TEXT("\nMunition: %d im Magazin, %d Ersatzmagazine, %d gesamt%s"),
+				Weapon->RoundsLoaded(), MilSim::Weapons::SpareMagazines(*Weapon), MilSim::Weapons::TotalRounds(*Weapon),
+				Weapon->IsReloading() ? TEXT(" - laedt nach") : TEXT(""));
+		}
 	}
 	else
 	{
-		Text = FString::Printf(TEXT("%d Einheiten ausgewaehlt (%d in Bewegung)"), Selected.Num(), Moving);
+		int32 Wounded = 0, Down = 0, Rounds = 0;
+		for (const FMilUnitId Unit : Selected)
+		{
+			if (const FMilUnitHealth* Health = Store.FindHealth(Unit))
+			{
+				Wounded += Health->Condition == MilSimTags::Condition_Wounded ? 1 : 0;
+				Down += MilSim::Health::CanAct(*Health) ? 0 : 1;
+			}
+			if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit))
+			{
+				Rounds += MilSim::Weapons::TotalRounds(*Weapon);
+			}
+		}
+		Text = FString::Printf(TEXT("%d Einheiten ausgewaehlt (%d in Bewegung)\nVerwundet: %d, ausgefallen: %d\nMunition gesamt: %d Schuss"),
+			Selected.Num(), Moving, Wounded, Down, Rounds);
 	}
 
 	Text += Own > 0

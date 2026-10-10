@@ -1,0 +1,55 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "MilCombatData.generated.h"
+
+// Kampfbezogener Laufzeitzustand je Einheit (spaetere Mass-Fragmente).
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitHealth
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float Health = 100.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float MaxHealth = 100.f;
+
+	// MilSim.Condition.{Healthy, Wounded, Incapacitated, Dead}
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Condition"))
+	FGameplayTag Condition;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitWeaponState
+{
+	GENERATED_BODY()
+
+	// Patronen je Magazin (tatsaechlicher Bestand, auch teilweise geleerte und leere Magazine)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TArray<int32> Magazines;
+
+	// Index des eingesetzten Magazins (INDEX_NONE = keins)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 LoadedMagazine = INDEX_NONE;
+
+	// Zeit bis zum naechsten moeglichen Schuss
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float CooldownRemaining = 0.f;
+
+	// > 0 waehrend des Nachladens
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float ReloadRemaining = 0.f;
+
+	// Verbleibende Schuesse im laufenden Feuerstoss
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 BurstShotsRemaining = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bHasWeapon = false;
+
+	bool IsReloading() const { return ReloadRemaining > 0.f; }
+	int32 RoundsLoaded() const { return Magazines.IsValidIndex(LoadedMagazine) ? Magazines[LoadedMagazine] : 0; }
+};

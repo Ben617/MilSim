@@ -16,6 +16,7 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	UnitSubsystem->OnUnitCreated.AddUObject(this, &UMilRepresentationSubsystem::HandleUnitCreated);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilRepresentationSubsystem::HandleUnitRemoved);
+	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilRepresentationSubsystem::HandleUnitConditionChanged);
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	RepresentationClass = Settings->UnitRepresentationClass.LoadSynchronous();
@@ -32,6 +33,7 @@ void UMilRepresentationSubsystem::Deinitialize()
 	{
 		UnitSubsystem->OnUnitCreated.RemoveAll(this);
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
+		UnitSubsystem->OnUnitConditionChanged.RemoveAll(this);
 	}
 	Representations.Reset();
 	Super::Deinitialize();
@@ -104,5 +106,13 @@ void UMilRepresentationSubsystem::HandleUnitRemoved(FMilUnitId Id)
 	if (Representations.RemoveAndCopyValue(Id, Actor) && Actor.IsValid())
 	{
 		Actor->Destroy();
+	}
+}
+
+void UMilRepresentationSubsystem::HandleUnitConditionChanged(FMilUnitId Id, const FGameplayTag& Before, const FGameplayTag& After)
+{
+	if (AMilUnitRepresentationActor* Actor = FindRepresentation(Id))
+	{
+		Actor->SetCondition(After);
 	}
 }

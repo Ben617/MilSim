@@ -113,8 +113,31 @@ def create_echelons():
         save(asset)
 
 
+# ---------------------------------------------------------------- Waffen
+def create_weapons():
+    # PLATZHALTER-Werte, keine reale Waffe nachgebildet
+    asset = get_or_create_data_asset(DATA_ROOT + "/Weapons", "DA_Weapon_Rifle", unreal.MilWeaponDefinition)
+    asset.set_editor_property("display_name", unreal.Text("Sturmgewehr (Platzhalter)"))
+    stats = unreal.MilWeaponStats()
+    stats.set_editor_property("ammo_type", make_tag("MilSim.Ammo.Rifle"))
+    stats.set_editor_property("effective_range", 30000.0)
+    stats.set_editor_property("max_range", 60000.0)
+    stats.set_editor_property("dispersion_degrees", 0.4)
+    stats.set_editor_property("rounds_per_minute", 700.0)
+    stats.set_editor_property("burst_length", 3)
+    stats.set_editor_property("burst_pause_seconds", 0.6)
+    stats.set_editor_property("damage", 35.0)
+    stats.set_editor_property("magazine_capacity", 30)
+    stats.set_editor_property("reload_seconds", 2.6)
+    stats.set_editor_property("projectile_threshold_distance", 20000.0)
+    stats.set_editor_property("muzzle_velocity", 90000.0)
+    asset.set_editor_property("stats", stats)
+    save(asset)
+    return asset
+
+
 # ---------------------------------------------------------------- Einheiten
-def create_units():
+def create_units(rifle):
     asset = get_or_create_data_asset(DATA_ROOT + "/Units", "DA_Unit_Rifleman", unreal.MilUnitDefinition)
     asset.set_editor_property("display_name", unreal.Text("Schuetze (Platzhalter)"))
     asset.set_editor_property("category_tags", make_tags(["MilSim.UnitCategory.Infantry"]))
@@ -122,7 +145,12 @@ def create_units():
     stats.set_editor_property("move_speed", 150.0)
     stats.set_editor_property("fast_move_speed", 350.0)
     stats.set_editor_property("radius", 40.0)
+    stats.set_editor_property("max_health", 100.0)
+    stats.set_editor_property("wounded_below_fraction", 0.6)
+    stats.set_editor_property("incapacitated_below_fraction", 0.15)
     asset.set_editor_property("stats", stats)
+    asset.set_editor_property("primary_weapon", rifle)
+    asset.set_editor_property("magazine_count", 7)
     save(asset)
     return asset
 
@@ -248,7 +276,8 @@ def ensure_nav_bounds():
 def main():
     create_formations()
     create_echelons()
-    rifleman = create_units()
+    rifle = create_weapons()
+    rifleman = create_units(rifle)
     squad, platoon = create_templates(rifleman)
     create_map(squad, platoon)
     ensure_nav_bounds()

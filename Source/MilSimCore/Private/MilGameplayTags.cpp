@@ -7,6 +7,12 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Stop, "MilSim.Command.Stop", "Aktuellen Befehl abbrechen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetFormation, "MilSim.Command.SetFormation", "Formation eines Verbandes setzen (Parameter: Formations-Tag)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FormTeam, "MilSim.Command.FormTeam", "Aus den Einheiten einen neuen Trupp bilden");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Reload, "MilSim.Command.Reload", "Nachladen");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Healthy, "MilSim.Condition.Healthy", "Unverletzt / leicht verletzt");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Wounded, "MilSim.Condition.Wounded", "Verwundet, eingeschraenkt handlungsfaehig");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Incapacitated, "MilSim.Condition.Incapacitated", "Kampfunfaehig");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Dead, "MilSim.Condition.Dead", "Gefallen");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Idle, "MilSim.UnitState.Idle", "Einheit ohne aktiven Auftrag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Moving, "MilSim.UnitState.Moving", "Einheit bewegt sich");

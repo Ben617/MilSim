@@ -4,6 +4,8 @@
 #include "MilIds.h"
 #include "MilUnitData.h"
 #include "MilUnitDefinition.h"
+#include "MilCombatData.h"
+#include "MilWeaponDefinition.h"
 #include "MilUnitStore.generated.h"
 
 USTRUCT(BlueprintType)
@@ -36,7 +38,9 @@ struct MILSIMCORE_API FMilUnitStore
 {
 	GENERATED_BODY()
 
-	FMilUnitId Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& Stats, const FMilUnitSpawnParams& Params);
+	// Weapon = nullptr: Einheit ohne Waffe
+	FMilUnitId Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& Stats, const FMilUnitSpawnParams& Params,
+		const FMilWeaponStats* Weapon = nullptr, int32 MagazineCount = 0);
 	bool Remove(FMilUnitId Id);
 	void Reset();
 
@@ -55,6 +59,13 @@ struct MILSIMCORE_API FMilUnitStore
 	const FMilUnitPath* FindPath(FMilUnitId Id) const;
 	const FMilUnitOrderState* FindOrderState(FMilUnitId Id) const;
 	const FMilUnitFormationSlot* FindFormationSlot(FMilUnitId Id) const;
+	const FMilUnitHealth* FindHealth(FMilUnitId Id) const;
+	FMilUnitHealth* FindHealthMutable(FMilUnitId Id);
+	const FMilUnitWeaponState* FindWeaponState(FMilUnitId Id) const;
+	FMilUnitWeaponState* FindWeaponStateMutable(FMilUnitId Id);
+	const FMilWeaponStats* FindWeaponStats(FMilUnitId Id) const;
+	// Handlungsfaehig (existiert und Zustand gesund/verwundet)
+	bool CanAct(FMilUnitId Id) const;
 	FMilUnitFormationSlot* FindFormationSlotMutable(FMilUnitId Id);
 
 	// Mittelpunkt der Positionen der angegebenen (existierenden) Einheiten; false, wenn keine existiert
@@ -72,11 +83,15 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitStats> GetStats() const { return Stats; }
 	TConstArrayView<FMilUnitPath> GetPaths() const { return Paths; }
 	TConstArrayView<FMilUnitFormationSlot> GetFormationSlots() const { return FormationSlots; }
+	TConstArrayView<FMilUnitHealth> GetHealth() const { return Health; }
+	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
+	TConstArrayView<FMilWeaponStats> GetWeaponStats() const { return WeaponStats; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
 	TArrayView<FMilUnitMovement> GetMovementsMutable() { return Movements; }
 	TArrayView<FMilUnitOrderState> GetOrderStatesMutable() { return OrderStates; }
 	TArrayView<FMilUnitPath> GetPathsMutable() { return Paths; }
 	TArrayView<FMilUnitFormationSlot> GetFormationSlotsMutable() { return FormationSlots; }
+	TArrayView<FMilUnitWeaponState> GetWeaponStatesMutable() { return WeaponStates; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -100,6 +115,16 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitFormationSlot> FormationSlots;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitHealth> Health;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitWeaponState> WeaponStates;
+
+	// Kopie der Waffenwerte je Einheit (spaeter Const-Shared-Fragment)
+	UPROPERTY()
+	TArray<FMilWeaponStats> WeaponStats;
 
 	// Kopie der Definitionswerte je Einheit (spaeter Const-Shared-Fragment)
 	UPROPERTY()

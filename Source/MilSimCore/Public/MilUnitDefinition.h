@@ -5,6 +5,8 @@
 #include "GameplayTagContainer.h"
 #include "MilUnitDefinition.generated.h"
 
+class UMilWeaponDefinition;
+
 // Simulationsrelevante Werte eines Einheitentyps. Bewusst als eigenes Struct:
 // wird in Phase 3 1:1 zu einem Mass-Const-Shared-Fragment.
 USTRUCT(BlueprintType)
@@ -23,6 +25,17 @@ struct MILSIMCORE_API FMilUnitStats
 	// Radius fuer Auswahl, Abstand und Formation in cm
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "1", Units = "Centimeters"))
 	float Radius = 40.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health", meta = (ClampMin = "1"))
+	float MaxHealth = 100.f;
+
+	// Unter diesem Anteil der Lebenspunkte: verwundet
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health", meta = (ClampMin = "0", ClampMax = "1"))
+	float WoundedBelowFraction = 0.6f;
+
+	// Unter diesem Anteil: kampfunfaehig
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health", meta = (ClampMin = "0", ClampMax = "1"))
+	float IncapacitatedBelowFraction = 0.15f;
 };
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).
@@ -44,6 +57,13 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
 	FMilUnitStats Stats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
+	TObjectPtr<const UMilWeaponDefinition> PrimaryWeapon;
+
+	// Mitgefuehrte Magazine inklusive des eingesetzten
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0"))
+	int32 MagazineCount = 7;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

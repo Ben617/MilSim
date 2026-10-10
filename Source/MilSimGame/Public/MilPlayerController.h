@@ -23,6 +23,15 @@ class MILSIMGAME_API AMilPlayerController : public APlayerController
 public:
 	AMilPlayerController();
 
+	// --- Debug-Cheats (Konsole), umgehen bewusst das Befehlssystem; nur zum Testen ---
+	// Schaden auf alle ausgewaehlten Einheiten
+	UFUNCTION(Exec)
+	void MilDamageSelection(float Amount);
+
+	// Einen Schuss (ohne Ziel) fuer alle ausgewaehlten Einheiten ausloesen
+	UFUNCTION(Exec)
+	void MilFireSelection();
+
 	UMilSelectionComponent* GetSelectionComponent() const { return SelectionComponent; }
 
 	// Laufender Auswahlrahmen (Bildschirmpixel); false, wenn keiner aktiv ist
@@ -68,6 +77,7 @@ private:
 	void OnToggleDebugUI(const FInputActionValue& Value);
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);
+	void OnReload(const FInputActionValue& Value);
 	void CreateDebugUI();
 	void DestroyDebugUI();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;

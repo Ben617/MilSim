@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M2** (Formationssystem). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M3** (Waffen, Munition, Gesundheit). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -156,6 +156,10 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Formation.FollowStep` | Aufholen, Begrenzung, Einnehmen + Meldung, Bewegung mit fahrendem Anker |
 | `MilSim.Core.Organization.CommonAncestorAndFormation` | Gemeinsamer Vorfahr, oberste abgedeckte Verbände, Formation setzen |
 | `MilSim.Game.Integration.FormationAndTeam` | **PIE:** Ausgangsformation, Wechsel auf Keil, Truppbildung über zwei Trupps – jeweils alle Einheiten auf Sollplatz |
+| `MilSim.Core.Weapons.FireAndReload` | Kadenz, Feuerstoß/Pause, automatisches Nachladen, Teilmagazine bleiben erhalten, Verbrauch bis 0 |
+| `MilSim.Core.Weapons.Health` | Zustandsschwellen, Tote nehmen keinen Schaden |
+| `MilSim.Core.Weapons.StoreAndCommands` | Initialisierung aus Waffenwerten, Befehle filtern ausgefallene Einheiten, Konsistenz nach Entfernen |
+| `MilSim.Game.Integration.LeaderCasualty` | **PIE:** Zugführer fällt → Ersatzanker, niemand folgt dem Gefallenen, alle auf neuem Sollplatz, Gefallener bewegt sich nicht |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -206,14 +210,31 @@ Simulationsschritt jetzt: Befehle → Formationszuordnung (bei Bedarf) → Pfadb
 
 Bewusst später (Phase 4): navmesh-bewusste Folgerplätze (Folger steuern derzeit direkt, ohne Pfadsuche), Formationsabstände nach Gelände/Gefahr, weitere Formationsarten (Reihe, Staffel, Doppelreihe), Formationswechsel in Bewegung mit Übergangsplanung.
 
+## Waffen, Munition, Gesundheit (Phase 2, P2-M3)
+
+| Baustein | Aufgabe |
+|---|---|
+| `UMilWeaponDefinition` (Core, Data Asset) | `FMilWeaponStats`: Munitionsart, wirksame/maximale Reichweite, Streuung, Kadenz, Feuerstoß (Länge, Pause), Schaden, Magazinkapazität, Nachladezeit, **Grenzentfernung für Geschossflug**, Mündungsgeschwindigkeit |
+| `UMilUnitDefinition` | `PrimaryWeapon`, `MagazineCount`; `FMilUnitStats` um MaxHealth und Schwellen (verwundet/kampfunfähig) erweitert |
+| `FMilUnitWeaponState` (Core, Fragment) | einzelne Magazine mit tatsächlichem Bestand (auch teilweise/leer), eingesetztes Magazin, Abklingzeit, Nachladezeit, Feuerstoßzähler |
+| `FMilUnitHealth` (Core, Fragment) | Lebenspunkte, Zustand `MilSim.Condition.{Healthy, Wounded, Incapacitated, Dead}` |
+| `MilWeaponCycle.h` (Core) | `MilSim::Weapons::{MakeInitialState, Tick, TryFire, StartReload, TotalRounds, SpareMagazines}`; `MilSim::Health::{ApplyDamage, ConditionFor, CanAct}` – rein, deterministisch |
+| `UMilCombatSubsystem` | im festen Takt: Waffenzustand fortschreiben (P2-M5: Zielsuche, Feuern, Treffer) |
+| `UMilUnitSubsystem::ApplyDamage` | einziger Weg, Lebenspunkte zu ändern; bei Ausfall Bewegung/Nachladen stoppen; Ereignis `OnUnitConditionChanged` |
+| Befehl `MilSim.Command.Reload` | Nachladen (Taste N); nimmt das Magazin mit den meisten Patronen |
+
+**Ausfall einer Einheit** (`OnUnitConditionChanged`): Befehlssystem löst sie vom Befehl, Formationssystem ordnet neu (Filter: nur handlungsfähige Einheiten → Ersatzanker übernimmt), Darstellung zeigt sie liegend (kampfunfähig: abgedunkelt, gefallen: grau), Befehlsvalidierung filtert sie heraus.
+
+Simulationsschritt: Befehle → Formationszuordnung → Pfadbewegung → Formationsfolgen → **Kampf** → Raster.
+
 ## Weg zu Mass Entity (Phase 3)
 
 Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
 
 | Phase 1 | Mass (UE 5.7) |
 |---|---|
-| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
-| `FMilUnitStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheitendefinition |
+| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot`, `FMilUnitHealth`, `FMilUnitWeaponState` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
+| `FMilUnitStats`, `FMilWeaponStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheiten-/Waffendefinition |
 | `FMilUnitStore` (Arrays + ID→Index) | `FMassEntityManager` / Archetypen; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt als stabile Spiel-ID |
 | `MilSim::Movement::Step` über Arrays | `UMassProcessor` mit `ForEachEntityChunk` |
 | `UMilRepresentationSubsystem` (Actor je Einheit) | Mass Representation / LOD (Actor nah, ISM fern, nichts sehr fern) |

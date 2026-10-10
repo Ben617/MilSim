@@ -13,6 +13,8 @@
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilFormationDefinition.h"
+#include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
 #include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
@@ -78,6 +80,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
 	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
+	Input->BindAction(InputSet->Reload, ETriggerEvent::Started, this, &AMilPlayerController::OnReload);
 	for (int32 Index = 0; Index < InputSet->FormationHotkeys.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->FormationHotkeys[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnFormationHotkey, Index);
@@ -424,4 +427,42 @@ void AMilPlayerController::OnFormTeam(const FInputActionValue& Value)
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("Neuer Trupp aus %d Einheiten"), Result.NumUnits)
 		: FString(TEXT("Trupp bilden nicht moeglich (keine eigenen Einheiten)")));
+}
+
+void AMilPlayerController::OnReload(const FInputActionValue& Value)
+{
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_Reload;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("Nachladen: %d Einheiten"), Result.NumUnits) : FString(TEXT("Nachladen nicht moeglich")));
+}
+
+void AMilPlayerController::MilDamageSelection(float Amount)
+{
+	UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	for (const FMilUnitId Unit : TArray<FMilUnitId>(SelectionComponent->GetSelection().GetUnits()))
+	{
+		Units->ApplyDamage(Unit, Amount);
+	}
+}
+
+void AMilPlayerController::MilFireSelection()
+{
+	FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+	for (const FMilUnitId Unit : SelectionComponent->GetSelection().GetUnits())
+	{
+		FMilUnitWeaponState* Weapon = Store.FindWeaponStateMutable(Unit);
+		if (Weapon && Store.CanAct(Unit))
+		{
+			const EMilFireResult Result = MilSim::Weapons::TryFire(*Weapon, *Store.FindWeaponStats(Unit));
+			UE_LOG(LogMilSim, Log, TEXT("Debug-Schuss %s: %s, Magazin %d, gesamt %d"), *Unit.ToString(), LexToString(Result),
+				Weapon->RoundsLoaded(), MilSim::Weapons::TotalRounds(*Weapon));
+		}
+	}
 }

@@ -4,6 +4,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilUnitDefinition.h"
+#include "MilGameplayTags.h"
 
 AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 {
@@ -42,6 +43,7 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 	{
 		BodyMaterial = Body->CreateDynamicMaterialInstance(0);
 	}
+	BaseColor = Color;
 	if (BodyMaterial)
 	{
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
@@ -50,4 +52,19 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 #if WITH_EDITOR
 	SetActorLabel(FString::Printf(TEXT("Unit_%s"), *UnitId.ToString()));
 #endif
+}
+
+void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
+{
+	const bool bDown = Condition == MilSimTags::Condition_Incapacitated || Condition == MilSimTags::Condition_Dead;
+	// Liegend: Zylinder um 90 Grad kippen, Mitte knapp ueber dem Boden
+	Body->SetRelativeRotation(bDown ? FRotator(90.f, 0.f, 0.f) : FRotator::ZeroRotator);
+	Body->SetRelativeLocation(FVector(0.f, 0.f, bDown ? Body->GetRelativeScale3D().X * 50.f : BodyHeight * 0.5f));
+	if (BodyMaterial)
+	{
+		const FLinearColor Color = Condition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
+			: Condition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
+			: BaseColor;
+		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
 }

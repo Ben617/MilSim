@@ -1,4 +1,5 @@
 #include "MilSimulationSubsystem.h"
+#include "MilCombatSubsystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilMovementSubsystem.h"
@@ -20,6 +21,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CommandSubsystem = Collection.InitializeDependency<UMilCommandSubsystem>();
 	RepresentationSubsystem = Collection.InitializeDependency<UMilRepresentationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
+	CombatSubsystem = Collection.InitializeDependency<UMilCombatSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -52,6 +54,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 	FormationSubsystem->RebuildIfDirty();
 	MovementSubsystem->SimulateStep(StepSeconds);
 	FormationSubsystem->SimulateFollowStep(StepSeconds);
+	CombatSubsystem->SimulateStep(StepSeconds);
 
 	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
 	GridPositionsScratch.Reset(Transforms.Num());

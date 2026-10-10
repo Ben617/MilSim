@@ -39,7 +39,8 @@ Erzeugte Assets:
 | Pfad | Inhalt |
 |---|---|
 | `/Game/MilSim/Data/Echelons/DA_Echelon_*` | Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade, Division, Armee (Rang + erlaubte Unterebene) |
-| `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm |
+| `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm, 100 LP, Sturmgewehr, 7 Magazine |
+| `/Game/MilSim/Data/Weapons/DA_Weapon_Rifle` | Sturmgewehr (PLATZHALTER-Werte): 700 Schuss/min, 3er-Stoß, 30 Schuss/Magazin, 2,6 s Nachladen, 35 Schaden, wirksam 300 m, Geschossflug ab 200 m |
 | `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
 | `/Game/MilSim/Data/Organizations/DA_Org_Platoon` | 1 Zugführer + 3 Gruppen (28 Soldaten) |
@@ -85,6 +86,7 @@ Erzeugte Assets:
 | H | Halt (Bewegung abbrechen) |
 | F1 / F2 / F3 / F4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum) |
 | T | Aus der Auswahl einen neuen Trupp bilden |
+| N | Nachladen |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
@@ -95,6 +97,8 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 
 - Konsole `MilSim.Debug.DumpOrgs` – Organisationshierarchie ins Log
 - Konsole `MilSim.Debug.ShowPaths 1` – Bewegungspfade zeichnen
+- Konsole `MilDamageSelection 30` – (Debug-Cheat) Schaden auf die Auswahl
+- Konsole `MilFireSelection` – (Debug-Cheat) ein Schuss ohne Ziel für die Auswahl (Munitionsverbrauch, Nachladen testen)
 - Konsole `show Navigation` (bzw. Taste P im Editor-Viewport) – Navmesh anzeigen; im Spiel wird es zur Laufzeit erzeugt
 - Log-Kategorien: `LogMilSim`, `LogMilSimOrg` (z. B. `Log LogMilSimOrg Verbose`)
 

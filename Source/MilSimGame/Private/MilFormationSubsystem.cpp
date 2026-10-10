@@ -19,6 +19,7 @@ void UMilFormationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	OrganizationSubsystem->OnHierarchyChanged.AddUObject(this, &UMilFormationSubsystem::MarkDirty);
 	UnitSubsystem->OnUnitRemoved.AddWeakLambda(this, [this](FMilUnitId) { MarkDirty(); });
+	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId, const FGameplayTag&, const FGameplayTag&) { MarkDirty(); });
 
 	for (const TSoftObjectPtr<UMilFormationDefinition>& Soft : GetDefault<UMilSimSettings>()->FormationDefinitions)
 	{
@@ -115,7 +116,7 @@ void UMilFormationSubsystem::RebuildIfDirty()
 		[&Store](FMilUnitId Unit)
 		{
 			const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
-			return Slot && !Slot->bDetached;
+			return Slot && !Slot->bDetached && Store.CanAct(Unit);
 		},
 		Assignments);
 
@@ -165,7 +166,7 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const MilSim::Formation::FOrgFormation Formation = MilSim::Formation::ComputeOrgFormation(OrganizationSubsystem->GetModel(), Org,
 		[this](FMilOrgId InOrg) { return GetParamsForOrg(InOrg); },
-		[&Store](FMilUnitId Unit) { return Store.Contains(Unit); });
+		[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); });
 	if (!Formation.Anchor.IsValid())
 	{
 		return;
