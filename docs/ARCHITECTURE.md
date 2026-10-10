@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M4 (Auswahl). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M5 (Kontrollgruppen). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -78,6 +78,15 @@ UMilRepresentationSubsystem (Tickable) ── AMilUnitRepresentationActor (Platz
 
 Auswahl ist reiner lokaler Zustand und wird nicht repliziert; Befehle übertragen später nur IDs.
 
+## Kontrollgruppen (M5)
+
+| Klasse | Aufgabe |
+|---|---|
+| `MilControlGroups.h` (Core) | `FMilControlGroups` (10 Gruppen, Einheit darf in mehreren Gruppen sein), `FMilDoubleTapDetector` |
+| `FMilUnitStore::ComputeCentroid` | Mittelpunkt von Einheiten (Kamerafokus) |
+| `UMilSelectionComponent` | hält die Gruppen (lokal), entfernt gelöschte Einheiten auch aus Gruppen |
+| `AMilPlayerController` | Strg+Zahl speichern, Shift+Zahl ergänzen, Zahl abrufen, Doppeldruck/Leertaste fokussiert Kamera |
+
 Alle Subsysteme existieren nur in Game/PIE-Welten.
 
 ## Tests
@@ -88,6 +97,8 @@ Alle Subsysteme existieren nur in Game/PIE-Welten.
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
 | `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
 | `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
+| `MilSim.Core.ControlGroups.*` | Zuweisen/Ergänzen/Entfernen, Doppeldruck-Erkennung |
+| `MilSim.Core.UnitStore.Centroid` | Mittelpunkt, unbekannte IDs |
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 

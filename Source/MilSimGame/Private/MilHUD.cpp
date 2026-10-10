@@ -3,6 +3,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "MilPlayerController.h"
+#include "MilControlGroups.h"
 #include "MilSelection.h"
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
@@ -70,4 +71,19 @@ void AMilHUD::DrawSelectionMarkers()
 	}
 
 	DrawText(FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 16.f);
+
+	FString Groups;
+	const FMilControlGroups& ControlGroups = SelectionComp->GetControlGroups();
+	for (int32 Index = 1; Index <= FMilControlGroups::NumGroups; ++Index)
+	{
+		const int32 Key = Index % FMilControlGroups::NumGroups; // Reihenfolge 1..9, 0
+		if (const int32 Num = ControlGroups.Get(Key).Num())
+		{
+			Groups += FString::Printf(TEXT("[%d: %d]  "), Key, Num);
+		}
+	}
+	if (!Groups.IsEmpty())
+	{
+		DrawText(TEXT("Gruppen: ") + Groups, FLinearColor::White, 16.f, 34.f);
+	}
 }

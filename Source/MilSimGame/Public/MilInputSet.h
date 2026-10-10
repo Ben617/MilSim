@@ -32,4 +32,8 @@ public:
 	// Auswahl und Befehle
 	UPROPERTY() TObjectPtr<UInputAction> Select;         // Bool:   linke Maustaste
 	UPROPERTY() TObjectPtr<UInputAction> Cancel;         // Bool:   Escape
+	UPROPERTY() TObjectPtr<UInputAction> FocusSelection; // Bool:   Leertaste
+
+	// Kontrollgruppen, Index = Zahlentaste (0-9)
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> ControlGroups;
 };

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "MilControlGroups.h"
 #include "MilSelection.h"
 #include "MilPlayerController.generated.h"
 
@@ -29,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Selection")
 	float DragSelectThresholdPixels = 6.f;
 
+	// Zeitfenster fuer Doppeldruck einer Kontrollgruppe (Kamera fokussieren)
+	UPROPERTY(EditAnywhere, Category = "Selection", meta = (Units = "Seconds"))
+	float ControlGroupDoubleTapSeconds = 0.35f;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
@@ -48,6 +53,9 @@ private:
 	void OnSelectStarted(const FInputActionValue& Value);
 	void OnSelectCompleted(const FInputActionValue& Value);
 	void OnCancel(const FInputActionValue& Value);
+	void OnFocusSelection(const FInputActionValue& Value);
+	void OnControlGroup(int32 Index);
+	void FocusCameraOnSelection();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;
 
 	UPROPERTY(Transient)
@@ -58,5 +66,6 @@ private:
 
 	bool bCameraDragging = false;
 	bool bSelectPressed = false;
+	FMilDoubleTapDetector ControlGroupDoubleTap;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;
 };

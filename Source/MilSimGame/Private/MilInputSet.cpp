@@ -42,6 +42,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->CameraReset = MakeAction(Set, TEXT("IA_CameraReset"), EInputActionValueType::Boolean);
 	Set->Select = MakeAction(Set, TEXT("IA_Select"), EInputActionValueType::Boolean);
 	Set->Cancel = MakeAction(Set, TEXT("IA_Cancel"), EInputActionValueType::Boolean);
+	Set->FocusSelection = MakeAction(Set, TEXT("IA_FocusSelection"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -70,6 +71,16 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 
 	Map(Context, Set->Select, EKeys::LeftMouseButton);
 	Map(Context, Set->Cancel, EKeys::Escape);
+	Map(Context, Set->FocusSelection, EKeys::SpaceBar);
+
+	const FKey NumberKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(NumberKeys); ++Index)
+	{
+		UInputAction* Action = MakeAction(Set, *FString::Printf(TEXT("IA_ControlGroup%d"), Index), EInputActionValueType::Boolean);
+		Set->ControlGroups.Add(Action);
+		Map(Context, Action, NumberKeys[Index]);
+	}
 
 	return Set;
 }

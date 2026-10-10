@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M4. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 1, M5. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Voraussetzungen
 
@@ -65,6 +65,10 @@ Erzeugte Assets:
 | Linke Maustaste ziehen | Auswahlrahmen (nur eigene Fraktion) |
 | Shift + Klick/Rahmen | Auswahl ergänzen |
 | Strg + Klick/Rahmen | Aus Auswahl entfernen |
+| Strg + Zahl (0–9) | Auswahl als Kontrollgruppe speichern |
+| Shift + Zahl | Auswahl zur Kontrollgruppe hinzufügen |
+| Zahl | Kontrollgruppe auswählen; zweimal schnell = Kamera dorthin |
+| Leertaste | Kamera auf Auswahl fokussieren |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
 Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "MilControlGroups.h"
 #include "MilSelection.h"
 #include "MilSelectionComponent.generated.h"
 
@@ -30,6 +31,16 @@ public:
 	void SetSelection(TConstArrayView<FMilUnitId> Units, EMilSelectionMode Mode);
 	void ClearSelection();
 
+	// Kontrollgruppen: aktuelle Auswahl speichern/ergaenzen bzw. Gruppe auswaehlen
+	void AssignControlGroup(int32 Index);
+	void AddSelectionToControlGroup(int32 Index);
+	// Liefert false, wenn die Gruppe leer ist
+	bool RecallControlGroup(int32 Index, EMilSelectionMode Mode);
+	const FMilControlGroups& GetControlGroups() const { return ControlGroups; }
+
+	// Mittelpunkt der Auswahl (Simulationspositionen)
+	bool GetSelectionCentroid(FVector& OutCentroid) const;
+
 	const FMilSelectionSet& GetSelection() const { return Selection; }
 	const FGameplayTag& GetPlayerFaction() const { return PlayerFaction; }
 
@@ -56,6 +67,9 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Selection")
 	FMilSelectionSet Selection;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Selection")
+	FMilControlGroups ControlGroups;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Selection")
 	FGameplayTag PlayerFaction;

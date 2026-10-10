@@ -2,6 +2,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "InputActionValue.h"
 #include "MilInputSet.h"
 #include "MilRtsCameraPawn.h"
@@ -57,6 +58,11 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Select, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectStarted);
 	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
 	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
+	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
+	for (int32 Index = 0; Index < InputSet->ControlGroups.Num(); ++Index)
+	{
+		Input->BindAction(InputSet->ControlGroups[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnControlGroup, Index);
+	}
 }
 
 UMilInputSet* AMilPlayerController::GetOrCreateInputSet()
@@ -206,5 +212,45 @@ void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 	else
 	{
 		SelectionComponent->ClearSelection();
+	}
+}
+
+void AMilPlayerController::OnFocusSelection(const FInputActionValue& Value)
+{
+	FocusCameraOnSelection();
+}
+
+void AMilPlayerController::OnControlGroup(int32 Index)
+{
+	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+
+	if (bCtrl)
+	{
+		SelectionComponent->AssignControlGroup(Index);
+		ControlGroupDoubleTap.Reset();
+		return;
+	}
+	if (bShift)
+	{
+		SelectionComponent->AddSelectionToControlGroup(Index);
+		ControlGroupDoubleTap.Reset();
+		return;
+	}
+
+	const bool bDoubleTap = ControlGroupDoubleTap.Register(Index, GetWorld()->GetRealTimeSeconds(), ControlGroupDoubleTapSeconds);
+	if (SelectionComponent->RecallControlGroup(Index, EMilSelectionMode::Replace) && bDoubleTap)
+	{
+		FocusCameraOnSelection();
+	}
+}
+
+void AMilPlayerController::FocusCameraOnSelection()
+{
+	FVector Centroid;
+	AMilRtsCameraPawn* CameraPawn = GetCameraPawn();
+	if (CameraPawn && SelectionComponent->GetSelectionCentroid(Centroid))
+	{
+		CameraPawn->FocusOn(Centroid);
 	}
 }

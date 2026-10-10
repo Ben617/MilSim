@@ -102,3 +102,23 @@ FMilUnitTransform* FMilUnitStore::FindTransformMutable(FMilUnitId Id)
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &Transforms[Index] : nullptr;
 }
+
+bool FMilUnitStore::ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& OutCentroid) const
+{
+	FVector Sum = FVector::ZeroVector;
+	int32 Count = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (const FMilUnitTransform* Transform = FindTransform(Unit))
+		{
+			Sum += Transform->Location;
+			++Count;
+		}
+	}
+	if (Count == 0)
+	{
+		return false;
+	}
+	OutCentroid = Sum / Count;
+	return true;
+}

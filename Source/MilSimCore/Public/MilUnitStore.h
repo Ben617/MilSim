@@ -52,6 +52,9 @@ struct MILSIMCORE_API FMilUnitStore
 	FMilUnitMovement* FindMovementMutable(FMilUnitId Id);
 	FMilUnitTransform* FindTransformMutable(FMilUnitId Id);
 
+	// Mittelpunkt der Positionen der angegebenen (existierenden) Einheiten; false, wenn keine existiert
+	bool ComputeCentroid(TConstArrayView<FMilUnitId> Units, FVector& OutCentroid) const;
+
 	// Array-Zugriff fuer gebuendelte Updates
 	TConstArrayView<FMilUnitIdentity> GetIdentities() const { return Identities; }
 	TConstArrayView<FMilUnitTransform> GetTransforms() const { return Transforms; }

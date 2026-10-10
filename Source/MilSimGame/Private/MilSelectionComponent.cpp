@@ -109,8 +109,41 @@ FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition) 
 	return FMilUnitId();
 }
 
+void UMilSelectionComponent::AssignControlGroup(int32 Index)
+{
+	if (ControlGroups.Assign(Index, Selection.GetUnits()))
+	{
+		UE_LOG(LogMilSimSelection, Log, TEXT("Kontrollgruppe %d: %d Einheiten gespeichert"), Index, Selection.Num());
+	}
+}
+
+void UMilSelectionComponent::AddSelectionToControlGroup(int32 Index)
+{
+	if (ControlGroups.AddTo(Index, Selection.GetUnits()))
+	{
+		UE_LOG(LogMilSimSelection, Log, TEXT("Kontrollgruppe %d: jetzt %d Einheiten"), Index, ControlGroups.Get(Index).Num());
+	}
+}
+
+bool UMilSelectionComponent::RecallControlGroup(int32 Index, EMilSelectionMode Mode)
+{
+	const TArray<FMilUnitId>& Units = ControlGroups.Get(Index);
+	if (Units.IsEmpty())
+	{
+		return false;
+	}
+	SetSelection(Units, Mode);
+	return true;
+}
+
+bool UMilSelectionComponent::GetSelectionCentroid(FVector& OutCentroid) const
+{
+	return UnitSubsystem && UnitSubsystem->GetStore().ComputeCentroid(Selection.GetUnits(), OutCentroid);
+}
+
 void UMilSelectionComponent::HandleUnitRemoved(FMilUnitId Unit)
 {
+	ControlGroups.RemoveUnit(Unit);
 	NotifyIfChanged(Selection.Remove(Unit));
 }
 
