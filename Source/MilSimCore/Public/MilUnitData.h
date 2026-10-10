@@ -1,0 +1,74 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "UObject/PrimaryAssetId.h"
+#include "MilIds.h"
+#include "MilUnitData.generated.h"
+
+// Laufzeitzustand einer Einheit, aufgeteilt in kleine, flache Structs.
+// Jedes Struct entspricht einem spaeteren Mass-Fragment (Phase 3, FMassFragment aus
+// MassEntityElementTypes.h). Der Zustand liegt in Subsystem-Arrays, nicht im Actor.
+// Regeln: keine UObject-/Actor-Zeiger, nur IDs, Tags und Werte.
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitIdentity
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId Id;
+
+	// Verweis auf UMilUnitDefinition ueber die stabile Asset-ID (kein Objektzeiger)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FPrimaryAssetId DefinitionId;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilOrgId OrgId;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FGameplayTag Role;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitTransform
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float Yaw = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitMovement
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector Velocity = FVector::ZeroVector;
+
+	// Aktuell gewuenschte Geschwindigkeit in cm/s (abhaengig vom Befehl, z. B. Move/MoveFast)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float DesiredSpeed = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitOrderState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilCommandId CurrentCommand;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.UnitState"))
+	FGameplayTag State;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector TargetLocation = FVector::ZeroVector;
+};

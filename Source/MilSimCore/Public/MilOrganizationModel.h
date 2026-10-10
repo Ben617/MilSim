@@ -1,0 +1,140 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "MilIds.h"
+#include "MilOrganizationModel.generated.h"
+
+UENUM()
+enum class EMilOrgResult : uint8
+{
+	Ok,
+	InvalidId,
+	NotFound,
+	WouldCreateCycle,
+	EchelonNotAllowed,
+	UnitNotInSubtree,
+};
+
+MILSIMCORE_API const TCHAR* LexToString(EMilOrgResult Result);
+
+// Eine Organisationseinheit (Trupp, Gruppe, Zug, ...). Ebene nur als Tag, Bedeutung kommt aus Daten.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilOrgNode
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilOrgId Id;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FString Name;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Echelon"))
+	FGameplayTag Echelon;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilOrgId Parent;
+
+	// Reihenfolge ist stabil (Einfuegereihenfolge) -> deterministische Iteration
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TArray<FMilOrgId> Children;
+
+	// Direkt zugeordnete Einheiten (nicht die der Untereinheiten)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TArray<FMilUnitId> Units;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId Commander;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilCommandId CurrentCommand;
+
+	// Kampf-, Versorgungs- und Einsatzstatus als Tags (MilSim.OrgStatus.*)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgStatus"))
+	FGameplayTagContainer StatusTags;
+};
+
+// Erlaubte Unterebenen je Ebene. Leere Regeln erlauben alles (unkonfiguriert).
+USTRUCT()
+struct MILSIMCORE_API FMilEchelonRules
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TMap<FGameplayTag, FGameplayTagContainer> AllowedChildren;
+
+	bool IsEmpty() const { return AllowedChildren.IsEmpty(); }
+	bool IsChildAllowed(const FGameplayTag& ParentEchelon, const FGameplayTag& ChildEchelon) const;
+};
+
+// Reines Datenmodell der Organisationshierarchie. Keine Welt, keine Actors.
+// Haelt die Konsistenz: Baum ohne Zyklen, jede Einheit hoechstens in einer Organisation,
+// Befehlshaber stets innerhalb des eigenen Teilbaums.
+USTRUCT()
+struct MILSIMCORE_API FMilOrganizationModel
+{
+	GENERATED_BODY()
+
+	void SetEchelonRules(const FMilEchelonRules& InRules) { Rules = InRules; }
+	const FMilEchelonRules& GetEchelonRules() const { return Rules; }
+
+	// Legt eine Organisation an. Ungueltiger Parent -> neue Wurzel.
+	EMilOrgResult AddOrg(const FString& Name, const FGameplayTag& Echelon, FMilOrgId Parent, FMilOrgId& OutId);
+
+	// Entfernt die Organisation samt Teilbaum. Zugeordnete Einheiten werden freigegeben.
+	EMilOrgResult RemoveOrg(FMilOrgId Id, TArray<FMilUnitId>* OutReleasedUnits = nullptr);
+
+	// Haengt eine Organisation um. Ungueltiger NewParent -> wird Wurzel.
+	EMilOrgResult SetParent(FMilOrgId Id, FMilOrgId NewParent);
+
+	// Ordnet eine Einheit zu. Eine bereits zugeordnete Einheit wird verschoben.
+	EMilOrgResult AssignUnit(FMilUnitId Unit, FMilOrgId Org);
+	void UnassignUnit(FMilUnitId Unit);
+
+	// Befehlshaber muss im Teilbaum der Organisation liegen. Ungueltige ID entfernt den Befehlshaber.
+	EMilOrgResult SetCommander(FMilOrgId Org, FMilUnitId Unit);
+
+	EMilOrgResult SetFaction(FMilOrgId Org, const FGameplayTag& Faction, bool bRecursive = true);
+
+	const FMilOrgNode* FindOrg(FMilOrgId Id) const { return Nodes.Find(Id); }
+	FMilOrgId GetOrgOfUnit(FMilUnitId Unit) const;
+	const TArray<FMilOrgId>& GetRootOrgs() const { return Roots; }
+	int32 NumOrgs() const { return Nodes.Num(); }
+	int32 NumAssignedUnits() const { return UnitToOrg.Num(); }
+
+	// true, wenn Ancestor == Descendant oder Ancestor ein Vorfahr ist
+	bool IsInSubtree(FMilOrgId Ancestor, FMilOrgId Descendant) const;
+
+	// Alle Einheiten des Teilbaums, Tiefensuche in stabiler Reihenfolge
+	void CollectUnitsRecursive(FMilOrgId Org, TArray<FMilUnitId>& OutUnits) const;
+	void CollectSubtree(FMilOrgId Org, TArray<FMilOrgId>& OutOrgs) const;
+
+	int32 GetDepth(FMilOrgId Org) const;
+
+	void Reset();
+
+private:
+	FMilOrgNode* FindOrgMutable(FMilOrgId Id) { return Nodes.Find(Id); }
+	void DetachFromParent(FMilOrgNode& Node);
+	// Entfernt Befehlshaber in StartOrg und dessen Vorfahren, die nicht mehr im jeweiligen Teilbaum liegen
+	void ClearInvalidCommanders(FMilOrgId StartOrg);
+
+	UPROPERTY(SaveGame)
+	TMap<FMilOrgId, FMilOrgNode> Nodes;
+
+	UPROPERTY(SaveGame)
+	TMap<FMilUnitId, FMilOrgId> UnitToOrg;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilOrgId> Roots;
+
+	UPROPERTY(SaveGame)
+	FMilIdAllocator OrgIdAllocator;
+
+	UPROPERTY()
+	FMilEchelonRules Rules;
+};

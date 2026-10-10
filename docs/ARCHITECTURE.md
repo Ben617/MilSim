@@ -1,18 +1,42 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M0 (Projektgerüst). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M1 (Kern-Datenmodell und Hierarchie). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
 | Modul | Typ | Abhängigkeiten | Inhalt |
 |---|---|---|---|
-| `MilSimCore` | Runtime | Core, CoreUObject, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. **Keine** Abhängigkeit von `Engine` – ohne Welt testbar. |
+| `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
 | `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, MilSimCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Debug-UI. |
 | `MilSimTests` | Editor | MilSimCore, MilSimGame | Automation-Tests unter `MilSim.*`. |
 
 ## Log-Kategorien
 
 Definiert in `MilSimCore/Public/MilSimLog.h`: `LogMilSim`, `LogMilSimOrg`, `LogMilSimCommand`, `LogMilSimMovement`, `LogMilSimSelection`.
+
+## Kern-Datenmodell (M1, `MilSimCore`)
+
+| Datei | Inhalt |
+|---|---|
+| `MilIds.h` | `FMilUnitId`, `FMilOrgId`, `FMilCommandId` (uint32, 0 = ungültig, nie wiederverwendet), `FMilIdAllocator` |
+| `MilGameplayTags.h/.cpp` | Native Tags nur für im Code ausgewertete Werte: `MilSim.Command.{Move,MoveFast,Stop}`, `MilSim.UnitState.{Idle,Moving}`, Wurzeln `MilSim.Echelon`, `MilSim.Faction` |
+| `Config/DefaultGameplayTags.ini` | Datengetriebene Tags: `MilSim.Echelon.*` (Soldier … Army), `MilSim.Faction.*`, `MilSim.UnitCategory.*`, `MilSim.Role.*`, `MilSim.OrgStatus.*` |
+| `MilUnitData.h` | Laufzeitzustand als flache Structs = spätere Mass-Fragmente: `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState` |
+| `MilUnitDefinition.h` | `UMilUnitDefinition` (PrimaryDataAsset) mit `FMilUnitStats` (= späteres Const-Shared-Fragment) |
+| `MilEchelonDefinition.h` | `UMilEchelonDefinition`: Ebenen-Tag, Name, Rang, erlaubte Unterebenen → `BuildRules()` |
+| `MilOrgTemplate.h` | `UMilOrgTemplate`: Ebene, Einheiten-Slots (Definition, Rolle, Anzahl, Befehlshaber), Unterverbände (Template, Anzahl) |
+| `MilOrganizationModel.h` | `FMilOrganizationModel`: Baum aus `FMilOrgNode`, Zyklusschutz, Ebenenregeln, Einheit in max. einer Organisation, Befehlshaber immer im eigenen Teilbaum, stabile Reihenfolge |
+| `MilOrgInstantiation.h` | `MilSim::InstantiateOrgTemplate()`: rekursiver Aufbau aus Template; Einheitenerzeugung per Callback (entkoppelt vom Einheiten-Subsystem), Tiefenschutz gegen zyklische Templates |
+
+Primary-Asset-Typen: `MilUnitDefinition`, `MilEchelonDefinition`, `MilOrgTemplate` (Registrierung im Asset Manager folgt mit den ersten Assets in M2).
+
+## Tests
+
+| Testpfad | Prüft |
+|---|---|
+| `MilSim.Smoke.ModulesLoaded` | Module geladen |
+| `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
+| `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates |
 
 ## Leitprinzipien (Phase 1)
 

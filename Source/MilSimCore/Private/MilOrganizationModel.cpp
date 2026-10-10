@@ -1,0 +1,340 @@
+#include "MilOrganizationModel.h"
+#include "MilSimLog.h"
+
+const TCHAR* LexToString(EMilOrgResult Result)
+{
+	switch (Result)
+	{
+	case EMilOrgResult::Ok:                return TEXT("Ok");
+	case EMilOrgResult::InvalidId:         return TEXT("InvalidId");
+	case EMilOrgResult::NotFound:          return TEXT("NotFound");
+	case EMilOrgResult::WouldCreateCycle:  return TEXT("WouldCreateCycle");
+	case EMilOrgResult::EchelonNotAllowed: return TEXT("EchelonNotAllowed");
+	case EMilOrgResult::UnitNotInSubtree:  return TEXT("UnitNotInSubtree");
+	}
+	return TEXT("Unknown");
+}
+
+bool FMilEchelonRules::IsChildAllowed(const FGameplayTag& ParentEchelon, const FGameplayTag& ChildEchelon) const
+{
+	if (IsEmpty())
+	{
+		return true;
+	}
+	const FGameplayTagContainer* Allowed = AllowedChildren.Find(ParentEchelon);
+	return Allowed && Allowed->HasTagExact(ChildEchelon);
+}
+
+EMilOrgResult FMilOrganizationModel::AddOrg(const FString& Name, const FGameplayTag& Echelon, FMilOrgId Parent, FMilOrgId& OutId)
+{
+	OutId = FMilOrgId();
+
+	FMilOrgNode* ParentNode = nullptr;
+	if (Parent.IsValid())
+	{
+		ParentNode = FindOrgMutable(Parent);
+		if (!ParentNode)
+		{
+			return EMilOrgResult::NotFound;
+		}
+		if (!Rules.IsChildAllowed(ParentNode->Echelon, Echelon))
+		{
+			return EMilOrgResult::EchelonNotAllowed;
+		}
+	}
+
+	FMilOrgNode Node;
+	Node.Id = OrgIdAllocator.Allocate<FMilOrgId>();
+	Node.Name = Name;
+	Node.Echelon = Echelon;
+	Node.Parent = Parent;
+
+	if (ParentNode)
+	{
+		Node.Faction = ParentNode->Faction;
+		ParentNode->Children.Add(Node.Id); // ParentNode vor dem Einfuegen in Nodes verwenden (Map kann umallozieren)
+	}
+	else
+	{
+		Roots.Add(Node.Id);
+	}
+
+	OutId = Node.Id;
+	Nodes.Add(Node.Id, MoveTemp(Node));
+
+	UE_LOG(LogMilSimOrg, Verbose, TEXT("AddOrg %s '%s' (%s) unter %s"), *OutId.ToString(), *Name, *Echelon.ToString(), *Parent.ToString());
+	return EMilOrgResult::Ok;
+}
+
+EMilOrgResult FMilOrganizationModel::RemoveOrg(FMilOrgId Id, TArray<FMilUnitId>* OutReleasedUnits)
+{
+	FMilOrgNode* Node = FindOrgMutable(Id);
+	if (!Node)
+	{
+		return Id.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+
+	const FMilOrgId FormerParent = Node->Parent;
+	DetachFromParent(*Node);
+
+	TArray<FMilOrgId> Subtree;
+	CollectSubtree(Id, Subtree);
+	for (const FMilOrgId SubId : Subtree)
+	{
+		const FMilOrgNode& Sub = Nodes.FindChecked(SubId);
+		for (const FMilUnitId Unit : Sub.Units)
+		{
+			UnitToOrg.Remove(Unit);
+			if (OutReleasedUnits)
+			{
+				OutReleasedUnits->Add(Unit);
+			}
+		}
+	}
+	for (const FMilOrgId SubId : Subtree)
+	{
+		Nodes.Remove(SubId);
+	}
+	ClearInvalidCommanders(FormerParent);
+	return EMilOrgResult::Ok;
+}
+
+EMilOrgResult FMilOrganizationModel::SetParent(FMilOrgId Id, FMilOrgId NewParent)
+{
+	FMilOrgNode* Node = FindOrgMutable(Id);
+	if (!Node)
+	{
+		return Id.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	if (Node->Parent == NewParent)
+	{
+		return EMilOrgResult::Ok;
+	}
+
+	if (NewParent.IsValid())
+	{
+		const FMilOrgNode* ParentNode = FindOrg(NewParent);
+		if (!ParentNode)
+		{
+			return EMilOrgResult::NotFound;
+		}
+		if (IsInSubtree(Id, NewParent))
+		{
+			return EMilOrgResult::WouldCreateCycle;
+		}
+		if (!Rules.IsChildAllowed(ParentNode->Echelon, Node->Echelon))
+		{
+			return EMilOrgResult::EchelonNotAllowed;
+		}
+	}
+
+	const FMilOrgId FormerParent = Node->Parent;
+	DetachFromParent(*Node);
+	Node->Parent = NewParent;
+	if (NewParent.IsValid())
+	{
+		FindOrgMutable(NewParent)->Children.Add(Id);
+	}
+	else
+	{
+		Roots.Add(Id);
+	}
+
+	// Ehemalige Vorfahren verlieren ggf. ihren Befehlshaber, wenn dieser im umgehaengten Teilbaum lag
+	ClearInvalidCommanders(FormerParent);
+	return EMilOrgResult::Ok;
+}
+
+EMilOrgResult FMilOrganizationModel::AssignUnit(FMilUnitId Unit, FMilOrgId Org)
+{
+	if (!Unit.IsValid() || !Org.IsValid())
+	{
+		return EMilOrgResult::InvalidId;
+	}
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return EMilOrgResult::NotFound;
+	}
+
+	const FMilOrgId Previous = GetOrgOfUnit(Unit);
+	if (Previous == Org)
+	{
+		return EMilOrgResult::Ok;
+	}
+	if (Previous.IsValid())
+	{
+		FindOrgMutable(Previous)->Units.Remove(Unit);
+	}
+
+	Node->Units.Add(Unit);
+	UnitToOrg.Add(Unit, Org);
+
+	if (Previous.IsValid())
+	{
+		ClearInvalidCommanders(Previous);
+	}
+	return EMilOrgResult::Ok;
+}
+
+void FMilOrganizationModel::UnassignUnit(FMilUnitId Unit)
+{
+	FMilOrgId Org;
+	if (!UnitToOrg.RemoveAndCopyValue(Unit, Org))
+	{
+		return;
+	}
+	if (FMilOrgNode* Node = FindOrgMutable(Org))
+	{
+		Node->Units.Remove(Unit);
+	}
+
+	ClearInvalidCommanders(Org);
+}
+
+EMilOrgResult FMilOrganizationModel::SetCommander(FMilOrgId Org, FMilUnitId Unit)
+{
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	if (Unit.IsValid() && !IsInSubtree(Org, GetOrgOfUnit(Unit)))
+	{
+		return EMilOrgResult::UnitNotInSubtree;
+	}
+	Node->Commander = Unit;
+	return EMilOrgResult::Ok;
+}
+
+EMilOrgResult FMilOrganizationModel::SetFaction(FMilOrgId Org, const FGameplayTag& Faction, bool bRecursive)
+{
+	if (!FindOrg(Org))
+	{
+		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	TArray<FMilOrgId> Targets;
+	if (bRecursive)
+	{
+		CollectSubtree(Org, Targets);
+	}
+	else
+	{
+		Targets.Add(Org);
+	}
+	for (const FMilOrgId Id : Targets)
+	{
+		FindOrgMutable(Id)->Faction = Faction;
+	}
+	return EMilOrgResult::Ok;
+}
+
+FMilOrgId FMilOrganizationModel::GetOrgOfUnit(FMilUnitId Unit) const
+{
+	const FMilOrgId* Org = UnitToOrg.Find(Unit);
+	return Org ? *Org : FMilOrgId();
+}
+
+bool FMilOrganizationModel::IsInSubtree(FMilOrgId Ancestor, FMilOrgId Descendant) const
+{
+	if (!Ancestor.IsValid())
+	{
+		return false;
+	}
+	// Tiefe ist durch den Baum begrenzt; Schutz gegen korrupte Daten ueber NumOrgs
+	int32 Guard = Nodes.Num() + 1;
+	for (FMilOrgId Current = Descendant; Current.IsValid() && Guard-- > 0;)
+	{
+		if (Current == Ancestor)
+		{
+			return true;
+		}
+		const FMilOrgNode* Node = FindOrg(Current);
+		Current = Node ? Node->Parent : FMilOrgId();
+	}
+	return false;
+}
+
+void FMilOrganizationModel::CollectUnitsRecursive(FMilOrgId Org, TArray<FMilUnitId>& OutUnits) const
+{
+	TArray<FMilOrgId> Subtree;
+	CollectSubtree(Org, Subtree);
+	for (const FMilOrgId Id : Subtree)
+	{
+		OutUnits.Append(Nodes.FindChecked(Id).Units);
+	}
+}
+
+void FMilOrganizationModel::CollectSubtree(FMilOrgId Org, TArray<FMilOrgId>& OutOrgs) const
+{
+	const FMilOrgNode* Node = FindOrg(Org);
+	if (!Node)
+	{
+		return;
+	}
+	OutOrgs.Add(Org);
+	for (const FMilOrgId Child : Node->Children)
+	{
+		CollectSubtree(Child, OutOrgs);
+	}
+}
+
+int32 FMilOrganizationModel::GetDepth(FMilOrgId Org) const
+{
+	int32 Depth = -1;
+	int32 Guard = Nodes.Num() + 1;
+	for (FMilOrgId Current = Org; Current.IsValid() && Guard-- > 0;)
+	{
+		const FMilOrgNode* Node = FindOrg(Current);
+		if (!Node)
+		{
+			break;
+		}
+		++Depth;
+		Current = Node->Parent;
+	}
+	return Depth;
+}
+
+void FMilOrganizationModel::Reset()
+{
+	Nodes.Reset();
+	UnitToOrg.Reset();
+	Roots.Reset();
+	// OrgIdAllocator bewusst nicht zuruecksetzen: IDs werden nie wiederverwendet.
+}
+
+void FMilOrganizationModel::DetachFromParent(FMilOrgNode& Node)
+{
+	if (Node.Parent.IsValid())
+	{
+		if (FMilOrgNode* ParentNode = FindOrgMutable(Node.Parent))
+		{
+			ParentNode->Children.Remove(Node.Id);
+		}
+	}
+	else
+	{
+		Roots.Remove(Node.Id);
+	}
+	Node.Parent = FMilOrgId();
+}
+
+void FMilOrganizationModel::ClearInvalidCommanders(FMilOrgId StartOrg)
+{
+	int32 Guard = Nodes.Num() + 1;
+	for (FMilOrgId Current = StartOrg; Current.IsValid() && Guard-- > 0;)
+	{
+		FMilOrgNode* Node = FindOrgMutable(Current);
+		if (!Node)
+		{
+			break;
+		}
+		if (Node->Commander.IsValid() && !IsInSubtree(Node->Id, GetOrgOfUnit(Node->Commander)))
+		{
+			UE_LOG(LogMilSimOrg, Verbose, TEXT("Befehlshaber %s von %s entfernt (nicht mehr im Teilbaum)"), *Node->Commander.ToString(), *Node->Id.ToString());
+			Node->Commander = FMilUnitId();
+		}
+		Current = Node->Parent;
+	}
+}

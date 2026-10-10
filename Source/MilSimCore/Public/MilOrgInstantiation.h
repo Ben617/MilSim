@@ -1,0 +1,32 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "MilIds.h"
+
+class UMilOrgTemplate;
+class UMilUnitDefinition;
+struct FMilOrganizationModel;
+
+namespace MilSim
+{
+	// Erzeugt die Simulationseinheit fuer einen Template-Slot und liefert ihre ID.
+	// Wird vom Aufrufer bereitgestellt (z. B. Einheiten-Subsystem in M2, ID-Zaehler in Tests).
+	using FCreateUnitFunc = TFunctionRef<FMilUnitId(const UMilUnitDefinition& Definition, const FGameplayTag& Role, FMilOrgId Org)>;
+
+	struct FOrgInstantiationParams
+	{
+		FMilOrgId Parent;
+		FGameplayTag Faction;
+		// Schutz gegen zyklische Templates
+		int32 MaxDepth = 16;
+	};
+
+	// Legt die Organisation samt Unterverbaenden rekursiv im Modell an und ordnet Einheiten zu.
+	// Liefert die Wurzel-ID oder eine ungueltige ID bei Fehlern (Log in LogMilSimOrg).
+	MILSIMCORE_API FMilOrgId InstantiateOrgTemplate(
+		const UMilOrgTemplate& Template,
+		FMilOrganizationModel& Model,
+		const FOrgInstantiationParams& Params,
+		FCreateUnitFunc CreateUnit);
+}
