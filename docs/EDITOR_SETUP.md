@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M2. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 1, M3. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Voraussetzungen
 
@@ -48,6 +48,22 @@ Erzeugte Assets:
 2. `Echelon`, `Display Name` setzen; unter `Units` Einheiten-Slots (Definition, Rolle, Anzahl, ggf. `Is Commander`), unter `Children` Unter-Templates mit Anzahl eintragen.
 3. Einen `MilScenarioSpawner` in die Karte ziehen (Place Actors → Suche „MilScenarioSpawner“), `Template` und `Faction` setzen, ausrichten.
 4. Play: Verband erscheint; Hierarchie per Konsole `MilSim.Debug.DumpOrgs` im Log prüfen.
+
+## Steuerung (Play)
+
+| Eingabe | Wirkung |
+|---|---|
+| W/A/S/D, Pfeiltasten | Kamera schwenken |
+| Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
+| Mittlere Maustaste halten + ziehen | Kamera schwenken |
+| Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |
+| Mausrad | Zoomen |
+| Q / E | Drehen |
+| R / F | Neigen |
+| Pos1 | Neigung und Zoom zurücksetzen |
+
+Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.
+`DefaultInput.ini`: `bEnableLegacyInputScales=False` (Mauswerte in Pixeln), `DefaultViewportMouseCaptureMode=CaptureDuringMouseDown`.
 
 ## Debug
 

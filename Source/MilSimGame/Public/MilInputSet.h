@@ -1,0 +1,31 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "MilInputSet.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+
+// Alle Input Actions und die Standardbelegung des Spiels.
+// Phase 1: zur Laufzeit in C++ aufgebaut (compilergeprueft; die Mapping-Context-API hat sich in 5.7
+// geaendert, Python-Erzeugung waere fragil). Spaeter fuer Tastenbelegung durch Assets ersetzbar.
+UCLASS()
+class MILSIMGAME_API UMilInputSet : public UObject
+{
+	GENERATED_BODY()
+
+public:
+	static UMilInputSet* CreateDefault(UObject* Outer);
+
+	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
+
+	// Kamera
+	UPROPERTY() TObjectPtr<UInputAction> CameraPan;      // Axis2D: WASD / Pfeiltasten
+	UPROPERTY() TObjectPtr<UInputAction> CameraZoom;     // Axis1D: Mausrad
+	UPROPERTY() TObjectPtr<UInputAction> CameraRotate;   // Axis1D: Q / E
+	UPROPERTY() TObjectPtr<UInputAction> CameraTilt;     // Axis1D: R / F
+	UPROPERTY() TObjectPtr<UInputAction> CameraDrag;     // Bool:   mittlere Maustaste halten
+	UPROPERTY() TObjectPtr<UInputAction> MouseDelta;     // Axis2D: Mausbewegung
+	UPROPERTY() TObjectPtr<UInputAction> CameraReset;    // Bool:   Pos1
+};

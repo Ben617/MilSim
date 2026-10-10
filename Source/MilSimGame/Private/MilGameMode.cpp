@@ -1,7 +1,9 @@
 #include "MilGameMode.h"
-#include "GameFramework/SpectatorPawn.h"
+#include "MilPlayerController.h"
+#include "MilRtsCameraPawn.h"
 
 AMilGameMode::AMilGameMode()
 {
-	DefaultPawnClass = ASpectatorPawn::StaticClass();
+	DefaultPawnClass = AMilRtsCameraPawn::StaticClass();
+	PlayerControllerClass = AMilPlayerController::StaticClass();
 }

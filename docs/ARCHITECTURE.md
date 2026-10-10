@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M2 (Einheiten in der Welt). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M3 (RTS-Kamera). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -56,7 +56,16 @@ UMilRepresentationSubsystem (Tickable) ── AMilUnitRepresentationActor (Platz
 | `UMilRepresentationSubsystem` | Erzeugt/entfernt Darstellungs-Actors (transient), schreibt Transforms nur bei Änderung. Ansatzpunkt für Darstellungs-LOD in Phase 3 |
 | `AMilUnitRepresentationActor` | Zylinder (Platzhalter) in Fraktionsfarbe, nur Visibility-Trace-Kollision, kennt nur seine `FMilUnitId` |
 | `AMilScenarioSpawner` | Platzierbarer Startpunkt: Template, Fraktion, Abstand |
-| `AMilGameMode` | Standard-GameMode (M2: Zuschauer-Pawn) |
+| `AMilGameMode` | Standard-GameMode: `AMilRtsCameraPawn` + `AMilPlayerController` |
+
+## Steuerung (M3, `MilSimGame`)
+
+| Klasse | Aufgabe |
+|---|---|
+| `UMilInputSet` | Input Actions + Mapping Context, zur Laufzeit in C++ aufgebaut (Entscheidung: Mapping-Context-API in 5.7 geändert → C++ compilergeprüft statt Python-Assets; später durch Assets für Tastenbelegung ersetzbar) |
+| `AMilPlayerController` | Maus sichtbar, GameAndUI, bindet Aktionen; verändert keinen Weltzustand |
+| `AMilRtsCameraPawn` | Fokuspunkt am Boden (WorldStatic-Trace), Federarm mit Neigung/Zoom; Eingaben werden gesammelt und einmal pro Frame angewendet |
+| `MilRtsCameraMath.h` | Reine Kamera-Mathematik (Zoom, Schwenkrichtung, Rand-Scrollen, Grenzen), getestet |
 
 Alle Subsysteme existieren nur in Game/PIE-Welten.
 
@@ -68,6 +77,7 @@ Alle Subsysteme existieren nur in Game/PIE-Welten.
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
 | `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
 | `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
+| `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Leitprinzipien (Phase 1)
 
