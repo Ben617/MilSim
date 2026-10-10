@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M1** (fester Simulationstakt). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M2** (Formationssystem). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -151,6 +151,11 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.ControlGroups.*` | Zuweisen/Ergänzen/Entfernen, Doppeldruck-Erkennung |
 | `MilSim.Core.UnitStore.Centroid` | Mittelpunkt, unbekannte IDs |
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |
+| `MilSim.Core.Formation.Shapes` | Linie/Kolonne/Keil/Block, Elemente mit Ausdehnung, Drehung |
+| `MilSim.Core.Formation.Hierarchy` | Anker-Auswahl, Reihenfolge Anker vor Folger, verschachtelte Formation ohne Überlappung, Ersatzanker, Verband ohne direkte Einheiten |
+| `MilSim.Core.Formation.FollowStep` | Aufholen, Begrenzung, Einnehmen + Meldung, Bewegung mit fahrendem Anker |
+| `MilSim.Core.Organization.CommonAncestorAndFormation` | Gemeinsamer Vorfahr, oberste abgedeckte Verbände, Formation setzen |
+| `MilSim.Game.Integration.FormationAndTeam` | **PIE:** Ausgangsformation, Wechsel auf Keil, Truppbildung über zwei Trupps – jeweils alle Einheiten auf Sollplatz |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -174,13 +179,40 @@ Danach einmal pro Frame: `UMilRepresentationSubsystem::UpdateRepresentations(Alp
 
 Bewegungs- und Darstellungs-Subsystem ticken nicht mehr selbst (keine undefinierte Tick-Reihenfolge).
 
+## Formationssystem (Phase 2, P2-M2)
+
+**Grundidee:** Eine Formation ordnet die *Elemente* eines Verbandes an – seine direkten Soldaten und seine Untereinheiten. Jede Einheit folgt einem **Anker** (Führer ihres Verbandes bzw. Führer der Untereinheit) auf einem festen **Versatz** im Formationsrahmen (X vorne, Y rechts). Nur Wurzelanker (oberster Führer eines befehligten Verbandes) und abgekoppelte Einzeleinheiten folgen Navigationspfaden; alle anderen halten ihren Platz – im Stehen und in der Bewegung.
+
+```
+Zug (Linie)            Fuehrer ●───────── Gruppen nebeneinander
+ └ Gruppe (Kolonne)       ● Gruppenfuehrer
+    └ Trupp (Keil)        ▲ Truppfuehrer, Soldaten schraeg dahinter
+```
+
+| Baustein | Aufgabe |
+|---|---|
+| `UMilFormationDefinition` (Core, Data Asset) | Tag (`MilSim.Formation.*`), Name, `FMilFormationParams` (Form Line/Column/Wedge/Block, seitlicher Abstand, Tiefenabstand) |
+| `MilFormationLayout.h` (Core) | `LayoutElements` (Elemente mit Ausdehnung, Ränder halten Abstand), `FindAnchorUnit` (Befehlshaber → erste Einheit → Anker der Untereinheit), `BuildFollowAssignments` (ganze Hierarchie, Anker vor Folgern), `ComputeOrgFormation` (Sollversätze, Ausdehnung, Mittelpunkt) |
+| `FMilUnitFormationSlot` (Core, Fragment) | Anker, Versatz, `bDetached` je Einheit |
+| `MilSim::Movement::FollowStep` (Core) | Folger streben ihren Platz an (Aufholen bis 1,25× schnelle Geschwindigkeit), melden „eingenommen“ bei stehendem Anker |
+| `FMilOrgNode::Formation` | aktive Formation je Verband (leer = Standard der Ebene → `UMilEchelonDefinition::DefaultFormation` → `UMilSimSettings::DefaultFormation`) |
+| `UMilFormationSubsystem` | Zuordnungen bei Änderung neu berechnen (Hierarchie, Formation, Abkopplung, Entfernen), Folgeschritt, Sofortaufstellung (`SnapOrgToFormation`) |
+| Befehl `MilSim.Command.SetFormation` | Parameter-Tag = Formation; wirkt auf die obersten vollständig ausgewählten Verbände (F1… laut `FormationDefinitions`-Reihenfolge) |
+| Befehl `MilSim.Command.FormTeam` | neuer Verband (`TeamEchelon`) unter dem tiefsten gemeinsamen Vorfahren, der die Ebene erlaubt (Taste T) |
+
+**Bewegungsbefehl:** vollständig ausgewählte Verbände bewegen sich als Formation (Pfad nur für ihren Anker, Einheitenschwerpunkt auf dem Ziel, Blickrichtung zum Ziel); übrige Einheiten werden abgekoppelt und laufen einzeln. Ein Befehl ist abgeschlossen, wenn Anker angekommen *und* alle Folger ihren Platz eingenommen haben.
+
+Simulationsschritt jetzt: Befehle → Formationszuordnung (bei Bedarf) → Pfadbewegung → Formationsfolgen → Raster.
+
+Bewusst später (Phase 4): navmesh-bewusste Folgerplätze (Folger steuern derzeit direkt, ohne Pfadsuche), Formationsabstände nach Gelände/Gefahr, weitere Formationsarten (Reihe, Staffel, Doppelreihe), Formationswechsel in Bewegung mit Übergangsplanung.
+
 ## Weg zu Mass Entity (Phase 3)
 
 Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
 
 | Phase 1 | Mass (UE 5.7) |
 |---|---|
-| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
+| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
 | `FMilUnitStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheitendefinition |
 | `FMilUnitStore` (Arrays + ID→Index) | `FMassEntityManager` / Archetypen; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt als stabile Spiel-ID |
 | `MilSim::Movement::Step` über Arrays | `UMassProcessor` mit `ForEachEntityChunk` |
@@ -201,7 +233,7 @@ Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Be
 ## Bekannte Grenzen von Phase 1
 
 - Kein Ausweichen zwischen Einheiten unterwegs; nur getrennte Zielplätze (Phase 4).
-- Nur Blockformation; keine Formationsarten, kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
+- Kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
 - Befehle: nur Bewegen, schnell Bewegen, Halt.
 - Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel).
 

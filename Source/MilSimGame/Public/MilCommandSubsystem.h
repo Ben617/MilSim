@@ -8,6 +8,7 @@
 class UMilUnitSubsystem;
 class UMilMovementSubsystem;
 class UMilOrganizationSubsystem;
+class UMilFormationSubsystem;
 
 // Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Warteschlange -> Ausfuehrung im naechsten
 // Simulationsschritt (ProcessPendingCommands, aufgerufen vom UMilSimulationSubsystem). Dadurch werden Befehle
@@ -44,6 +45,8 @@ private:
 
 	void ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
+	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation);
+	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, const TCHAR* Reason);
 	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
 	void HandleUnitMovementFinished(FMilUnitId Unit);
@@ -68,4 +71,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
 };

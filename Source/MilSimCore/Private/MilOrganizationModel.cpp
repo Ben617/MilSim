@@ -408,3 +408,58 @@ bool FMilOrganizationModel::CollectCovered(FMilOrgId Org, const TSet<FMilUnitId>
 	}
 	return bResult;
 }
+
+void FMilOrganizationModel::FindTopOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const
+{
+	TArray<FMilOrgId> Covered;
+	FindOrgsFullyCovered(Units, Covered);
+	const TSet<FMilOrgId> CoveredSet(Covered);
+	for (const FMilOrgId Org : Covered)
+	{
+		if (!CoveredSet.Contains(FindOrg(Org)->Parent))
+		{
+			OutOrgs.Add(Org);
+		}
+	}
+}
+
+EMilOrgResult FMilOrganizationModel::SetFormation(FMilOrgId Org, const FGameplayTag& Formation)
+{
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	Node->Formation = Formation;
+	return EMilOrgResult::Ok;
+}
+
+FMilOrgId FMilOrganizationModel::FindLowestCommonAncestor(TConstArrayView<FMilUnitId> Units) const
+{
+	TArray<FMilOrgId> Chain; // Vorfahrenkette der ersten Einheit, tiefste zuerst
+	bool bFirst = true;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilOrgId Org = GetOrgOfUnit(Unit);
+		if (!Org.IsValid())
+		{
+			return FMilOrgId();
+		}
+		if (bFirst)
+		{
+			int32 Guard = Nodes.Num() + 1;
+			for (FMilOrgId Current = Org; Current.IsValid() && Guard-- > 0; Current = FindOrg(Current)->Parent)
+			{
+				Chain.Add(Current);
+			}
+			bFirst = false;
+			continue;
+		}
+		// Kette auf die Vorfahren kuerzen, die auch Org enthalten
+		while (!Chain.IsEmpty() && !IsInSubtree(Chain[0], Org))
+		{
+			Chain.RemoveAt(0);
+		}
+	}
+	return Chain.IsEmpty() ? FMilOrgId() : Chain[0];
+}

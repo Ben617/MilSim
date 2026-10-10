@@ -2,6 +2,7 @@
 #include "Components/BillboardComponent.h"
 #include "Components/ArrowComponent.h"
 #include "Engine/World.h"
+#include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
 #include "MilSimLog.h"
@@ -41,5 +42,9 @@ void AMilScenarioSpawner::BeginPlay()
 	if (UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>())
 	{
 		SpawnedOrg = Orgs->SpawnFromTemplate(*Template, Faction, GetActorTransform(), UnitSpacing);
+		if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
+		{
+			Formations->SnapOrgToFormation(SpawnedOrg, GetActorTransform());
+		}
 	}
 }

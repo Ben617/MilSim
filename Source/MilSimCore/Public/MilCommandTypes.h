@@ -37,6 +37,10 @@ struct MILSIMCORE_API FMilCommandRequest
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	FVector TargetLocation = FVector::ZeroVector;
+
+	// Zusatzparameter als Tag (z. B. Formation bei SetFormation)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FGameplayTag ParameterTag;
 };
 
 USTRUCT(BlueprintType)
@@ -61,6 +65,7 @@ namespace MilSim::Commands
 {
 	MILSIMCORE_API bool IsSupportedType(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool RequiresTarget(const FGameplayTag& CommandType);
+	MILSIMCORE_API bool RequiresParameterTag(const FGameplayTag& CommandType);
 
 	// Prueft eine Anforderung gegen den aktuellen Zustand. OutUnits enthaelt die gueltigen Einheiten
 	// (existierend, eigene Fraktion, eindeutig, in Anforderungsreihenfolge).

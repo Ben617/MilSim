@@ -4,6 +4,8 @@
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "MilFormation.h"
+#include "MilFormationLayout.h"
+#include "MilFormationSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilMovementSubsystem.h"
 #include "MilOrganizationSubsystem.h"
@@ -22,7 +24,9 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
+	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
 	MovementSubsystem->OnUnitMovementFinished.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
+	FormationSubsystem->OnUnitFormationSettled.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilCommandSubsystem::HandleUnitRemoved);
 }
 
@@ -31,6 +35,10 @@ void UMilCommandSubsystem::Deinitialize()
 	if (MovementSubsystem)
 	{
 		MovementSubsystem->OnUnitMovementFinished.RemoveAll(this);
+	}
+	if (FormationSubsystem)
+	{
+		FormationSubsystem->OnUnitFormationSettled.RemoveAll(this);
 	}
 	if (UnitSubsystem)
 	{
@@ -88,6 +96,16 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s Stopp fuer %d Einheiten"), *Pending.Id.ToString(), Units.Num());
 			continue;
 		}
+		if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
+		{
+			ExecuteSetFormation(Units, Pending.Request.ParameterTag);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_FormTeam)
+		{
+			ExecuteFormTeam(Units);
+			continue;
+		}
 		ExecuteMove(Pending.Id, Pending.Request, Units);
 		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
 			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
@@ -97,41 +115,105 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
 	const bool bFast = Request.CommandType == MilSimTags::Command_MoveFast;
+	const auto ParamsLookup = [this](FMilOrgId Org) { return FormationSubsystem->GetParamsForOrg(Org); };
+	const auto Exists = [&Store](FMilUnitId Unit) { return Store.Contains(Unit); };
 
 	// Gemeinsame Geschwindigkeit = langsamste Einheit, damit die Gruppe zusammen ankommt
 	float GroupSpeed = TNumericLimits<float>::Max();
+	FVector Centroid = FVector::ZeroVector;
 	for (const FMilUnitId Unit : Units)
 	{
 		const FMilUnitStats* Stats = Store.FindStats(Unit);
 		GroupSpeed = FMath::Min(GroupSpeed, bFast ? Stats->FastMoveSpeed : Stats->MoveSpeed);
+		Centroid += Store.FindTransform(Unit)->Location;
 	}
+	Centroid /= Units.Num();
 
-	const MilSim::Formation::FGroupMovePlan Plan = MilSim::Formation::PlanGroupMove(
-		Store, Units, Request.TargetLocation, GetDefault<UMilSimSettings>()->FormationSpacing);
-
-	for (const MilSim::Formation::FMoveGoal& Goal : Plan.Goals)
+	// Elemente: vollstaendig befehligte Verbaende (bewegen sich in Formation) und einzelne Einheiten
+	struct FMoveElement
 	{
-		DetachUnitFromCurrentCommand(Goal.Unit, TEXT("neuer Befehl"));
+		FMilUnitId Anchor;
+		FVector2D Center = FVector2D::ZeroVector;
+		MilSim::Formation::FExtent Extent;
+	};
+	TArray<FMoveElement> Elements;
+	TArray<FMilUnitId> FormationUnits;
+	TArray<FMilOrgId> TopOrgs;
+	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		const MilSim::Formation::FOrgFormation Formation = MilSim::Formation::ComputeOrgFormation(Model, Org, ParamsLookup, Exists);
+		if (!Formation.Anchor.IsValid())
+		{
+			continue;
+		}
+		Elements.Add({ Formation.Anchor, Formation.Center, Formation.Extent });
+		for (const TPair<FMilUnitId, FVector2D>& Pair : Formation.UnitOffsets)
+		{
+			FormationUnits.Add(Pair.Key);
+		}
 	}
+	TArray<FMilUnitId> FreeUnits;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (!FormationUnits.Contains(Unit))
+		{
+			FreeUnits.Add(Unit);
+			Elements.Add({ Unit });
+		}
+	}
+	FormationSubsystem->SetDetached(FormationUnits, false);
+	FormationSubsystem->SetDetached(FreeUnits, true);
 
+	// Blickrichtung zum Ziel; Elemente nebeneinander, Einheitenschwerpunkt auf dem Ziel
+	const FVector ToTarget = (Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);
+	const float Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : Store.FindTransform(Units[0])->Yaw;
+	TArray<MilSim::Formation::FExtent> Extents;
+	for (const FMoveElement& Element : Elements)
+	{
+		Extents.Add(Element.Extent);
+	}
+	FMilFormationParams GroupParams;
+	GroupParams.Shape = EMilFormationShape::Line;
+	GroupParams.Spacing = GetDefault<UMilSimSettings>()->FormationSpacing;
+	TArray<FVector2D> ElementOffsets;
+	MilSim::Formation::LayoutElements(GroupParams, Extents, ElementOffsets);
+	FVector2D GroupCenter = FVector2D::ZeroVector;
+	for (int32 i = 0; i < Elements.Num(); ++i)
+	{
+		GroupCenter += ElementOffsets[i] + Elements[i].Center;
+	}
+	GroupCenter /= FMath::Max(1, Elements.Num());
+
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, TEXT("neuer Befehl"));
+	}
 	FActiveCommand& Command = ActiveCommands.Add(CommandId);
 	Command.Type = Request.CommandType;
 
-	for (const MilSim::Formation::FMoveGoal& Goal : Plan.Goals)
+	// Alle Einheiten gehoeren zum Befehl; Folger erhalten keinen eigenen Pfad
+	for (const FMilUnitId Unit : Units)
 	{
-		FMilUnitPath* Path = Store.FindPathMutable(Goal.Unit);
-		Path->Reset();
-		BuildPath(Store.FindTransform(Goal.Unit)->Location, Goal.Goal, Path->Waypoints);
-
-		FMilUnitOrderState* Order = Store.FindOrderStateMutable(Goal.Unit);
+		Store.FindPathMutable(Unit)->Reset();
+		FMilUnitOrderState* Order = Store.FindOrderStateMutable(Unit);
 		Order->CurrentCommand = CommandId;
 		Order->CommandType = Request.CommandType;
-		Order->TargetLocation = Goal.Goal;
 		Order->State = MilSimTags::UnitState_Moving;
+		Command.RemainingUnits.Add(Unit);
+	}
 
-		Store.FindMovementMutable(Goal.Unit)->DesiredSpeed = GroupSpeed;
-		Command.RemainingUnits.Add(Goal.Unit);
+	// Anker (Verbandsfuehrer bzw. Einzeleinheiten) bekommen Pfade
+	for (int32 i = 0; i < Elements.Num(); ++i)
+	{
+		const FMilUnitId Anchor = Elements[i].Anchor;
+		const FVector Goal = Request.TargetLocation + MilSim::Formation::RotateOffset(ElementOffsets[i] - GroupCenter, Facing);
+		FMilUnitPath* Path = Store.FindPathMutable(Anchor);
+		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints);
+		Store.FindOrderStateMutable(Anchor)->TargetLocation = Goal;
+		Store.FindMovementMutable(Anchor)->DesiredSpeed = GroupSpeed;
 	}
 
 	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, Command.RemainingUnits);
@@ -140,6 +222,38 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	DrawDebugCircle(GetWorld(), Request.TargetLocation + FVector(0, 0, 10), 150.f, 24, bFast ? FColor::Orange : FColor::Green,
 		false, 1.5f, 0, 6.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 #endif
+}
+
+void UMilCommandSubsystem::ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation)
+{
+	if (!FormationSubsystem->FindDefinition(Formation))
+	{
+		UE_LOG(LogMilSimCommand, Warning, TEXT("Unbekannte Formation %s"), *Formation.ToString());
+		return;
+	}
+	TArray<FMilOrgId> TopOrgs;
+	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		OrganizationSubsystem->SetOrgFormation(Org, Formation);
+		TArray<FMilUnitId> OrgUnits;
+		OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, OrgUnits);
+		FormationSubsystem->SetDetached(OrgUnits, false);
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Formation %s fuer %d Verbaende"), *Formation.ToString(), TopOrgs.Num());
+}
+
+void UMilCommandSubsystem::ExecuteFormTeam(TConstArrayView<FMilUnitId> Units)
+{
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, TEXT("Truppbildung"));
+	}
+	const FMilOrgId NewOrg = OrganizationSubsystem->FormTeam(Units, GetDefault<UMilSimSettings>()->TeamEchelon);
+	if (NewOrg.IsValid())
+	{
+		FormationSubsystem->SetDetached(Units, false);
+	}
 }
 
 void UMilCommandSubsystem::ExecuteStop(TConstArrayView<FMilUnitId> Units)

@@ -12,6 +12,9 @@
 #include "MilSelectionComponent.h"
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilFormationDefinition.h"
+#include "MilFormationSubsystem.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 
 AMilPlayerController::AMilPlayerController()
@@ -74,6 +77,11 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
+	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
+	for (int32 Index = 0; Index < InputSet->FormationHotkeys.Num(); ++Index)
+	{
+		Input->BindAction(InputSet->FormationHotkeys[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnFormationHotkey, Index);
+	}
 	for (int32 Index = 0; Index < InputSet->ControlGroups.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->ControlGroups[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnControlGroup, Index);
@@ -371,4 +379,49 @@ void AMilPlayerController::OnToggleDebugUI(const FInputActionValue& Value)
 		const bool bVisible = DebugPanel->GetVisibility() != EVisibility::Collapsed;
 		DebugPanel->SetVisibility(bVisible ? EVisibility::Collapsed : EVisibility::Visible);
 	}
+}
+
+void AMilPlayerController::OnFormationHotkey(int32 Index)
+{
+	const UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>();
+	const UMilFormationDefinition* Definition = Formations ? Formations->GetHotkeyFormation(Index) : nullptr;
+	if (!Definition || SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+
+	// Rueckmeldung: Formation gilt fuer vollstaendig ausgewaehlte Verbaende
+	TArray<FMilOrgId> TopOrgs;
+	GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().FindTopOrgsFullyCovered(SelectionComponent->GetSelection().GetUnits(), TopOrgs);
+	if (TopOrgs.IsEmpty())
+	{
+		SetCommandFeedback(TEXT("Formation nur fuer vollstaendig ausgewaehlte Verbaende (z. B. Klick im Organisationsbaum)"));
+		return;
+	}
+
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_SetFormation;
+	Request.ParameterTag = Definition->FormationTag;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted()
+		? FString::Printf(TEXT("Formation %s: %d Verband/Verbaende"), *Definition->DisplayName.ToString(), TopOrgs.Num())
+		: FString(TEXT("Formation nicht ausfuehrbar")));
+}
+
+void AMilPlayerController::OnFormTeam(const FInputActionValue& Value)
+{
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_FormTeam;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted()
+		? FString::Printf(TEXT("Neuer Trupp aus %d Einheiten"), Result.NumUnits)
+		: FString(TEXT("Trupp bilden nicht moeglich (keine eigenen Einheiten)")));
 }

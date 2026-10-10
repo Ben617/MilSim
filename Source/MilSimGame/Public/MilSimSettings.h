@@ -6,6 +6,7 @@
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
+class UMilFormationDefinition;
 class AMilUnitRepresentationActor;
 
 // Projektweite MilSim-Einstellungen (Projekteinstellungen > Game > MilSim, gespeichert in DefaultGame.ini).
@@ -38,6 +39,18 @@ public:
 	// Zellgroesse des Raumrasters fuer Nachbarschaftsabfragen
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "100", Units = "Centimeters"))
 	float SpatialGridCellSize = 2000.f;
+
+	// Verfuegbare Formationen; Reihenfolge = Schnelltasten F1, F2, ...
+	UPROPERTY(Config, EditAnywhere, Category = "Formations")
+	TArray<TSoftObjectPtr<UMilFormationDefinition>> FormationDefinitions;
+
+	// Formation, wenn weder Verband noch Hierarchieebene eine vorgeben
+	UPROPERTY(Config, EditAnywhere, Category = "Formations", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag DefaultFormation;
+
+	// Hierarchieebene neu gebildeter Trupps (Taste T)
+	UPROPERTY(Config, EditAnywhere, Category = "Formations", meta = (Categories = "MilSim.Echelon"))
+	FGameplayTag TeamEchelon;
 
 	// Abstand zwischen Formationsplaetzen bei Gruppenbewegung
 	UPROPERTY(Config, EditAnywhere, Category = "Commands", meta = (ClampMin = "50", Units = "Centimeters"))

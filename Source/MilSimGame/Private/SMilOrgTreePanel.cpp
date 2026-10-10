@@ -8,6 +8,8 @@
 #include "Widgets/Views/STableRow.h"
 #include "MilCommandSubsystem.h"
 #include "MilEchelonDefinition.h"
+#include "MilFormationDefinition.h"
+#include "MilFormationSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilPlayerController.h"
@@ -202,6 +204,11 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
 
 	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Units.Num());
+	if (const UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>())
+	{
+		const UMilFormationDefinition* Formation = Formations->FindDefinition(Formations->GetEffectiveFormationTag(Org));
+		Text += FString::Printf(TEXT("  {%s}"), Formation ? *Formation->DisplayName.ToString() : TEXT("-"));
+	}
 	if (Node->CurrentCommand.IsValid())
 	{
 		const UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();

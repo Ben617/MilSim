@@ -92,3 +92,22 @@ struct MILSIMCORE_API FMilUnitPath
 	bool HasRemainingWaypoints() const { return Waypoints.IsValidIndex(NextWaypoint); }
 	void Reset() { Waypoints.Reset(); NextWaypoint = 0; }
 };
+
+// Platz einer Einheit in der Formation ihres Verbandes (wird vom Formationssystem berechnet).
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitFormationSlot
+{
+	GENERATED_BODY()
+
+	// Einheit, der gefolgt wird (ungueltig = folgt niemandem: Wurzelanker oder abgekoppelt)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId Anchor;
+
+	// Sollversatz relativ zum Anker im Formationsrahmen (X vorne, Y rechts)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector2D Offset = FVector2D::ZeroVector;
+
+	// true = Einheit hat einen Einzelbefehl und ist voruebergehend nicht in der Formation
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bDetached = false;
+};

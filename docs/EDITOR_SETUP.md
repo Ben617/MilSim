@@ -43,6 +43,7 @@ Erzeugte Assets:
 | `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
 | `/Game/MilSim/Data/Organizations/DA_Org_Platoon` | 1 Zugführer + 3 Gruppen (28 Soldaten) |
+| `/Game/MilSim/Data/Formations/DA_Formation_*` | Linie, Kolonne, Keil, Block (Abstände 300–400 cm). Ebenenstandard: Trupp = Keil, Gruppe = Kolonne, Zug und höher = Linie |
 | `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X), NavMeshBoundsVolume 200×200×20 m (wird auch bei bestehender Karte ergänzt) |
 
 ## Konfiguration (Text)
@@ -82,6 +83,8 @@ Erzeugte Assets:
 | Rechtsklick (mit Auswahl) | Bewegen in Formation |
 | Strg + Rechtsklick | Schnell bewegen |
 | H | Halt (Bewegung abbrechen) |
+| F1 / F2 / F3 / F4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum) |
+| T | Aus der Auswahl einen neuen Trupp bilden |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 

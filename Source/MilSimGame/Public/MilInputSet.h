@@ -36,6 +36,10 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Command;        // Bool:   rechte Maustaste
 	UPROPERTY() TObjectPtr<UInputAction> Stop;           // Bool:   H
 	UPROPERTY() TObjectPtr<UInputAction> ToggleDebugUI;  // Bool:   Tab
+	UPROPERTY() TObjectPtr<UInputAction> FormTeam;       // Bool:   T
+
+	// Formationen, Index 0 = F1
+	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;
 
 	// Kontrollgruppen, Index = Zahlentaste (0-9)
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> ControlGroups;

@@ -62,29 +62,54 @@ def save(asset):
         raise RuntimeError("Speichern fehlgeschlagen: " + asset.get_path_name())
 
 
+# ---------------------------------------------------------------- Formationen
+# (Asset-Name, Tag, Anzeigename, Form, seitlicher Abstand, Tiefenabstand) - Reihenfolge = Schnelltasten F1..
+FORMATIONS = [
+    ("DA_Formation_Line", "MilSim.Formation.Line", "Linie", "LINE", 400.0, 400.0),
+    ("DA_Formation_Column", "MilSim.Formation.Column", "Kolonne", "COLUMN", 400.0, 400.0),
+    ("DA_Formation_Wedge", "MilSim.Formation.Wedge", "Keil", "WEDGE", 400.0, 300.0),
+    ("DA_Formation_Block", "MilSim.Formation.Block", "Block", "BLOCK", 350.0, 350.0),
+]
+
+
+def create_formations():
+    folder = DATA_ROOT + "/Formations"
+    for asset_name, tag, display, shape, spacing, depth in FORMATIONS:
+        asset = get_or_create_data_asset(folder, asset_name, unreal.MilFormationDefinition)
+        asset.set_editor_property("formation_tag", make_tag(tag))
+        asset.set_editor_property("display_name", unreal.Text(display))
+        params = unreal.MilFormationParams()
+        params.set_editor_property("shape", getattr(unreal.MilFormationShape, shape))
+        params.set_editor_property("spacing", spacing)
+        params.set_editor_property("depth_spacing", depth)
+        asset.set_editor_property("params", params)
+        save(asset)
+
+
 # ---------------------------------------------------------------- Hierarchieebenen
-# (Asset-Name, Tag, Anzeigename, Kurzname, Rang, erlaubte Unterebene)
+# (Asset-Name, Tag, Anzeigename, Kurzname, Rang, erlaubte Unterebene, Standardformation)
 ECHELONS = [
-    ("DA_Echelon_Fireteam", "MilSim.Echelon.Fireteam", "Trupp", "Trp", 1, None),
-    ("DA_Echelon_Squad", "MilSim.Echelon.Squad", "Gruppe", "Grp", 2, "MilSim.Echelon.Fireteam"),
-    ("DA_Echelon_Platoon", "MilSim.Echelon.Platoon", "Zug", "Zg", 3, "MilSim.Echelon.Squad"),
-    ("DA_Echelon_Company", "MilSim.Echelon.Company", "Kompanie", "Kp", 4, "MilSim.Echelon.Platoon"),
-    ("DA_Echelon_Battalion", "MilSim.Echelon.Battalion", "Bataillon", "Btl", 5, "MilSim.Echelon.Company"),
-    ("DA_Echelon_Brigade", "MilSim.Echelon.Brigade", "Brigade", "Brig", 6, "MilSim.Echelon.Battalion"),
-    ("DA_Echelon_Division", "MilSim.Echelon.Division", "Division", "Div", 7, "MilSim.Echelon.Brigade"),
-    ("DA_Echelon_Army", "MilSim.Echelon.Army", "Armee", "Armee", 8, "MilSim.Echelon.Division"),
+    ("DA_Echelon_Fireteam", "MilSim.Echelon.Fireteam", "Trupp", "Trp", 1, None, "MilSim.Formation.Wedge"),
+    ("DA_Echelon_Squad", "MilSim.Echelon.Squad", "Gruppe", "Grp", 2, "MilSim.Echelon.Fireteam", "MilSim.Formation.Column"),
+    ("DA_Echelon_Platoon", "MilSim.Echelon.Platoon", "Zug", "Zg", 3, "MilSim.Echelon.Squad", "MilSim.Formation.Line"),
+    ("DA_Echelon_Company", "MilSim.Echelon.Company", "Kompanie", "Kp", 4, "MilSim.Echelon.Platoon", "MilSim.Formation.Line"),
+    ("DA_Echelon_Battalion", "MilSim.Echelon.Battalion", "Bataillon", "Btl", 5, "MilSim.Echelon.Company", "MilSim.Formation.Line"),
+    ("DA_Echelon_Brigade", "MilSim.Echelon.Brigade", "Brigade", "Brig", 6, "MilSim.Echelon.Battalion", "MilSim.Formation.Line"),
+    ("DA_Echelon_Division", "MilSim.Echelon.Division", "Division", "Div", 7, "MilSim.Echelon.Brigade", "MilSim.Formation.Line"),
+    ("DA_Echelon_Army", "MilSim.Echelon.Army", "Armee", "Armee", 8, "MilSim.Echelon.Division", "MilSim.Formation.Line"),
 ]
 
 
 def create_echelons():
     folder = DATA_ROOT + "/Echelons"
-    for asset_name, tag, display, short, rank, child in ECHELONS:
+    for asset_name, tag, display, short, rank, child, formation in ECHELONS:
         asset = get_or_create_data_asset(folder, asset_name, unreal.MilEchelonDefinition)
         asset.set_editor_property("echelon_tag", make_tag(tag))
         asset.set_editor_property("display_name", unreal.Text(display))
         asset.set_editor_property("short_name", unreal.Text(short))
         asset.set_editor_property("rank", rank)
         asset.set_editor_property("allowed_child_echelons", make_tags([child] if child else []))
+        asset.set_editor_property("default_formation", make_tag(formation))
         save(asset)
 
 
@@ -221,6 +246,7 @@ def ensure_nav_bounds():
 
 
 def main():
+    create_formations()
     create_echelons()
     rifleman = create_units()
     squad, platoon = create_templates(rifleman)

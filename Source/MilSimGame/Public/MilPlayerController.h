@@ -66,6 +66,8 @@ private:
 	void OnStop(const FInputActionValue& Value);
 	void SetCommandFeedback(const FString& Text);
 	void OnToggleDebugUI(const FInputActionValue& Value);
+	void OnFormationHotkey(int32 Index);
+	void OnFormTeam(const FInputActionValue& Value);
 	void CreateDebugUI();
 	void DestroyDebugUI();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;

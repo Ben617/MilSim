@@ -53,6 +53,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
+	// Aktive Formation (leer = Standard der Hierarchieebene)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag Formation;
+
 	// Kampf-, Versorgungs- und Einsatzstatus als Tags (MilSim.OrgStatus.*)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgStatus"))
 	FGameplayTagContainer StatusTags;
@@ -108,6 +112,14 @@ struct MILSIMCORE_API FMilOrganizationModel
 	// Organisationen, deren Teilbaum mindestens eine Einheit hat und deren Einheiten alle in Units enthalten sind.
 	// Reihenfolge: Tiefensuche ab den Wurzeln (deterministisch).
 	void FindOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const;
+
+	// Wie FindOrgsFullyCovered, aber nur die obersten (deren Elternteil nicht vollstaendig abgedeckt ist)
+	void FindTopOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const;
+
+	EMilOrgResult SetFormation(FMilOrgId Org, const FGameplayTag& Formation);
+
+	// Tiefste Organisation, die alle angegebenen Einheiten im Teilbaum enthaelt (ungueltig, wenn keine)
+	FMilOrgId FindLowestCommonAncestor(TConstArrayView<FMilUnitId> Units) const;
 
 	const FMilOrgNode* FindOrg(FMilOrgId Id) const { return Nodes.Find(Id); }
 	FMilOrgId GetOrgOfUnit(FMilUnitId Unit) const;

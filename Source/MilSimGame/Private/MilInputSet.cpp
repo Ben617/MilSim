@@ -46,6 +46,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->Command = MakeAction(Set, TEXT("IA_Command"), EInputActionValueType::Boolean);
 	Set->Stop = MakeAction(Set, TEXT("IA_Stop"), EInputActionValueType::Boolean);
 	Set->ToggleDebugUI = MakeAction(Set, TEXT("IA_ToggleDebugUI"), EInputActionValueType::Boolean);
+	Set->FormTeam = MakeAction(Set, TEXT("IA_FormTeam"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -78,6 +79,15 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->Command, EKeys::RightMouseButton);
 	Map(Context, Set->Stop, EKeys::H);
 	Map(Context, Set->ToggleDebugUI, EKeys::Tab);
+	Map(Context, Set->FormTeam, EKeys::T);
+
+	const FKey FunctionKeys[] = { EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5, EKeys::F6, EKeys::F7, EKeys::F8 };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(FunctionKeys); ++Index)
+	{
+		UInputAction* Action = MakeAction(Set, *FString::Printf(TEXT("IA_Formation%d"), Index + 1), EInputActionValueType::Boolean);
+		Set->FormationHotkeys.Add(Action);
+		Map(Context, Action, FunctionKeys[Index]);
+	}
 
 	const FKey NumberKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };

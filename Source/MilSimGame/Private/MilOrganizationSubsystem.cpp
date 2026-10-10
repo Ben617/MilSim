@@ -148,3 +148,46 @@ FString UMilOrganizationSubsystem::GetOrgPath(FMilOrgId Org) const
 	}
 	return FString::Join(Parts, TEXT(" > "));
 }
+
+void UMilOrganizationSubsystem::SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation)
+{
+	if (Model.SetFormation(Org, Formation) == EMilOrgResult::Ok)
+	{
+		UE_LOG(LogMilSimOrg, Log, TEXT("Formation von %s: %s"), *Org.ToString(), *Formation.ToString());
+		OnHierarchyChanged.Broadcast();
+	}
+}
+
+FMilOrgId UMilOrganizationSubsystem::FormTeam(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Echelon)
+{
+	if (Units.IsEmpty() || !Echelon.IsValid())
+	{
+		return FMilOrgId();
+	}
+	FMilOrgId Parent = Model.FindLowestCommonAncestor(Units);
+	while (Parent.IsValid() && !Model.GetEchelonRules().IsChildAllowed(Model.FindOrg(Parent)->Echelon, Echelon))
+	{
+		Parent = Model.FindOrg(Parent)->Parent;
+	}
+	if (!Parent.IsValid() && !Model.GetEchelonRules().IsEmpty())
+	{
+		UE_LOG(LogMilSimOrg, Log, TEXT("Trupp bilden: kein Vorgesetzter erlaubt die Ebene %s."), *Echelon.ToString());
+		return FMilOrgId();
+	}
+
+	const UMilEchelonDefinition* EchelonDefinition = FindEchelonDefinition(Echelon);
+	const FString BaseName = EchelonDefinition && !EchelonDefinition->DisplayName.IsEmpty() ? EchelonDefinition->DisplayName.ToString() : FString(TEXT("Trupp"));
+	FMilOrgId NewOrg;
+	if (Model.AddOrg(FString::Printf(TEXT("%s (neu %d)"), *BaseName, ++FormedTeamCounter), Echelon, Parent, NewOrg) != EMilOrgResult::Ok)
+	{
+		return FMilOrgId();
+	}
+	for (const FMilUnitId Unit : Units)
+	{
+		Model.AssignUnit(Unit, NewOrg);
+	}
+	Model.SetCommander(NewOrg, Units[0]);
+	UE_LOG(LogMilSimOrg, Log, TEXT("Neuer Verband %s aus %d Einheiten unter %s"), *NewOrg.ToString(), Units.Num(), *Parent.ToString());
+	OnHierarchyChanged.Broadcast();
+	return NewOrg;
+}

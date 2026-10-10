@@ -18,7 +18,13 @@ namespace MilSim::Commands
 {
 	bool IsSupportedType(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop;
+		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
+			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam;
+	}
+
+	bool RequiresParameterTag(const FGameplayTag& CommandType)
+	{
+		return CommandType == MilSimTags::Command_SetFormation;
 	}
 
 	bool RequiresTarget(const FGameplayTag& CommandType)
@@ -34,6 +40,10 @@ namespace MilSim::Commands
 			return EMilCommandRejectReason::UnknownType;
 		}
 		if (RequiresTarget(Request.CommandType) && (Request.TargetLocation.ContainsNaN() || Request.TargetLocation.GetAbsMax() > UE_LARGE_WORLD_MAX))
+		{
+			return EMilCommandRejectReason::InvalidTarget;
+		}
+		if (RequiresParameterTag(Request.CommandType) && !Request.ParameterTag.IsValid())
 		{
 			return EMilCommandRejectReason::InvalidTarget;
 		}

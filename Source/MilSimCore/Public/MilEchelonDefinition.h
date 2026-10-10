@@ -32,6 +32,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Echelon"))
 	FGameplayTagContainer AllowedChildEchelons;
 
+	// Formation, die Verbaende dieser Ebene ohne eigene Vorgabe einnehmen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag DefaultFormation;
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
 	// Baut die Regeln fuer FMilOrganizationModel aus einer Menge von Definitionen

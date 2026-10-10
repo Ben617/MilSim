@@ -19,6 +19,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 
 	Movements.AddDefaulted();
 	Paths.AddDefaulted();
+	FormationSlots.AddDefaulted();
 
 	FMilUnitOrderState& Order = OrderStates.AddDefaulted_GetRef();
 	Order.State = MilSimTags::UnitState_Idle;
@@ -44,6 +45,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	PreviousTransforms.RemoveAtSwap(Index, EAllowShrinking::No);
 	Movements.RemoveAtSwap(Index, EAllowShrinking::No);
 	Paths.RemoveAtSwap(Index, EAllowShrinking::No);
+	FormationSlots.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	Stats.RemoveAtSwap(Index, EAllowShrinking::No);
 
@@ -61,6 +63,7 @@ void FMilUnitStore::Reset()
 	PreviousTransforms.Reset();
 	Movements.Reset();
 	Paths.Reset();
+	FormationSlots.Reset();
 	OrderStates.Reset();
 	Stats.Reset();
 	IdToIndex.Reset();
@@ -150,4 +153,16 @@ const FMilUnitOrderState* FMilUnitStore::FindOrderState(FMilUnitId Id) const
 void FMilUnitStore::CapturePreviousTransforms()
 {
 	PreviousTransforms = Transforms;
+}
+
+const FMilUnitFormationSlot* FMilUnitStore::FindFormationSlot(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &FormationSlots[Index] : nullptr;
+}
+
+FMilUnitFormationSlot* FMilUnitStore::FindFormationSlotMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &FormationSlots[Index] : nullptr;
 }

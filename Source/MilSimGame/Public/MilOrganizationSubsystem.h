@@ -30,6 +30,13 @@ public:
 	void AssignCommandToCoveredOrgs(FMilCommandId Command, TConstArrayView<FMilUnitId> Units);
 	void ClearCommand(FMilCommandId Command);
 
+	// Formation eines Verbandes setzen (leerer Tag = Standard der Ebene)
+	void SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation);
+
+	// Neuen Verband der Ebene Echelon aus den Einheiten bilden, unter dem tiefsten gemeinsamen Vorfahren,
+	// dessen Ebenenregeln das erlauben. Erste Einheit wird Befehlshaber. Liefert ungueltige ID bei Fehler.
+	FMilOrgId FormTeam(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Echelon);
+
 	const UMilEchelonDefinition* FindEchelonDefinition(const FGameplayTag& Echelon) const;
 	// z. B. "Zug > 2. Gruppe > 1. Trupp"
 	FString GetOrgPath(FMilOrgId Org) const;
@@ -48,4 +55,6 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FGameplayTag, TObjectPtr<const UMilEchelonDefinition>> EchelonDefinitions;
+
+	int32 FormedTeamCounter = 0;
 };
