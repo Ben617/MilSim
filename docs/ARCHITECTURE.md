@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M6 (Befehlskette und Bewegung). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M7 (Debug-UI). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -117,9 +117,22 @@ UMilCommandSubsystem: Befehl abgeschlossen, wenn alle Einheiten angekommen sind
 | `UMilSimSettings::FormationSpacing` | Abstand der Formationsplätze (Standard 250 cm) |
 
 Unterstützte Befehle Phase 1: `MilSim.Command.Move`, `.MoveFast`, `.Stop`.
+
+Aufträge an Organisationen: Umfasst ein Befehl alle Einheiten einer Organisation (inkl. Untereinheiten), erhält sie den Befehl als `CurrentCommand` (`FMilOrganizationModel::FindOrgsFullyCovered`). Endet der Befehl, wird er bei allen Organisationen entfernt (`ClearCommand`).
 Navigation: `RuntimeGeneration=Dynamic` (DefaultEngine.ini), NavMeshBoundsVolume 200×200 m in der Testkarte.
 
 Alle Subsysteme existieren nur in Game/PIE-Welten.
+
+## Debug-UI (M7)
+
+| Klasse | Aufgabe |
+|---|---|
+| `SMilOrgTreePanel` (Slate, privat) | Baum der Organisationshierarchie (Name, Ebene, Fraktion, Soldatenzahl, Auftrag), Hervorhebung ausgewählter Verbände (grün = vollständig, gelb = teilweise), Detailbereich zur Auswahl (Einheit, Rolle, Verband als Pfad, Auftrag, Zustand, „Befehle ausführbar“) |
+| `AMilPlayerController` | erzeugt das Panel als Viewport-Widget (Container klick-durchlässig), Tab blendet es ein/aus |
+| `UMilOrganizationSubsystem` | `OnHierarchyChanged` (Baum neu aufbauen), Ebenendefinitionen nachschlagen, Verbandspfad |
+| `UMilSelectionComponent::SelectOrganization` | Klick im Baum wählt alle Einheiten des Verbandes |
+
+Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die Auswahlkomponente aus — keine Spiellogik im Widget. Texte werden über Slate-Attribute je Frame gelesen (für Phase-1-Größen ausreichend; bei großen Verbänden später ereignisbasiert/gecacht).
 
 ## Tests
 
@@ -127,12 +140,13 @@ Alle Subsysteme existieren nur in Game/PIE-Welten.
 |---|---|
 | `MilSim.Smoke.ModulesLoaded` | Module geladen |
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
+| `MilSim.Core.Organization.CommandCoverage` | Vollständig abgedeckte Organisationen (leere Teilbäume, Vorordnung), Auftrag setzen/löschen |
 | `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
 | `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
 | `MilSim.Core.Commands.Validate` | Fraktionsfilter, Duplikate, unbekannte IDs/Typen, ungültiges Ziel |
 | `MilSim.Core.Commands.Formation` | Layout, Plätze (Abstand, Zentrierung, vorne), Zuordnung links/rechts/vorne/hinten, Determinismus, Gruppenplan |
 | `MilSim.Core.Movement.Step` | Teilschritt, Ecke ohne Verlust, Ankunft ohne Überschießen, Idle, keine Doppelmeldung |
-| `MilSim.Game.Integration.GroupMove` | **Ende-zu-Ende im PIE:** Karte, Navmesh, Befehl über Subsystem, 28 Einheiten erreichen Formationsplätze (Mitte, Mindestabstand, Idle) |
+| `MilSim.Game.Integration.GroupMove` | **Ende-zu-Ende im PIE:** Karte, Navmesh, Befehl über Subsystem, Zug trägt Auftrag, 28 Einheiten erreichen Formationsplätze (Mitte, Mindestabstand, Idle), Auftrag danach entfernt |
 | `MilSim.Core.ControlGroups.*` | Zuweisen/Ergänzen/Entfernen, Doppeldruck-Erkennung |
 | `MilSim.Core.UnitStore.Centroid` | Mittelpunkt, unbekannte IDs |
 | `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |

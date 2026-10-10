@@ -6,6 +6,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -26,6 +27,7 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 	{
 		double PhaseStart = -1.0;
 		bool bFailed = false;
+		FMilOrgId BlueRoot;
 	};
 	TSharedRef<FState> State = MakeShared<FState>();
 
@@ -96,6 +98,21 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Befehl angenommen"), Result.IsAccepted());
 		TestEqual(TEXT("Nur eigene Einheiten (blauer Zug: 28)"), Result.NumUnits, 28);
 		State->bFailed |= !Result.IsAccepted();
+
+		// Der ganze Zug ist befehligt -> Organisation traegt den Auftrag
+		const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		for (const FMilOrgId Root : Model.GetRootOrgs())
+		{
+			if (Model.FindOrg(Root)->Faction == Request.IssuerFaction)
+			{
+				State->BlueRoot = Root;
+			}
+		}
+		TestTrue(TEXT("Blauer Zug gefunden"), State->BlueRoot.IsValid());
+		if (State->BlueRoot.IsValid())
+		{
+			TestEqual(TEXT("Zug traegt den Auftrag"), Model.FindOrg(State->BlueRoot)->CurrentCommand, Result.CommandId);
+		}
 		return true;
 	}));
 
@@ -146,6 +163,12 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("28 eigene Einheiten"), Positions.Num(), 28);
 		TestTrue(FString::Printf(TEXT("Gruppenmitte am Ziel (Abweichung %.0f cm)"), FVector::Dist2D(Centroid, Target)), FVector::Dist2D(Centroid, Target) < Spacing);
 		TestTrue(FString::Printf(TEXT("Mindestabstand eingehalten (%.0f cm)"), MinDistance), MinDistance > Spacing * 0.9f);
+
+		const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		if (const FMilOrgNode* Root = Model.FindOrg(State->BlueRoot))
+		{
+			TestFalse(TEXT("Auftrag nach Ankunft entfernt"), Root->CurrentCommand.IsValid());
+		}
 		return true;
 	}));
 

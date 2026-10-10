@@ -35,6 +35,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> FocusSelection; // Bool:   Leertaste
 	UPROPERTY() TObjectPtr<UInputAction> Command;        // Bool:   rechte Maustaste
 	UPROPERTY() TObjectPtr<UInputAction> Stop;           // Bool:   H
+	UPROPERTY() TObjectPtr<UInputAction> ToggleDebugUI;  // Bool:   Tab
 
 	// Kontrollgruppen, Index = Zahlentaste (0-9)
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> ControlGroups;

@@ -8,6 +8,8 @@
 
 class AMilRtsCameraPawn;
 class UMilSelectionComponent;
+class SMilOrgTreePanel;
+class SWidget;
 class UMilInputSet;
 struct FInputActionValue;
 
@@ -39,6 +41,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 
 private:
@@ -62,6 +65,9 @@ private:
 	void OnCommand(const FInputActionValue& Value);
 	void OnStop(const FInputActionValue& Value);
 	void SetCommandFeedback(const FString& Text);
+	void OnToggleDebugUI(const FInputActionValue& Value);
+	void CreateDebugUI();
+	void DestroyDebugUI();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;
 
 	UPROPERTY(Transient)
@@ -73,6 +79,8 @@ private:
 	bool bCameraDragging = false;
 	bool bSelectPressed = false;
 	FMilDoubleTapDetector ControlGroupDoubleTap;
+	TSharedPtr<SMilOrgTreePanel> DebugPanel;
+	TSharedPtr<SWidget> DebugPanelRoot;
 	FString CommandFeedback;
 	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;

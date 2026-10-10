@@ -6,6 +6,7 @@
 #include "MilFormation.h"
 #include "MilGameplayTags.h"
 #include "MilMovementSubsystem.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
@@ -20,6 +21,7 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
+	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	MovementSubsystem->OnUnitMovementFinished.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilCommandSubsystem::HandleUnitRemoved);
 }
@@ -105,6 +107,8 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		Command.RemainingUnits.Add(Goal.Unit);
 	}
 
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, Command.RemainingUnits);
+
 #if ENABLE_DRAW_DEBUG
 	DrawDebugCircle(GetWorld(), Request.TargetLocation + FVector(0, 0, 10), 150.f, 24, bFast ? FColor::Orange : FColor::Green,
 		false, 1.5f, 0, 6.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
@@ -144,6 +148,7 @@ void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, const T
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s beendet (%s)"), *CommandId.ToString(), Reason);
 			ActiveCommands.Remove(CommandId);
+			OrganizationSubsystem->ClearCommand(CommandId);
 		}
 	}
 }
@@ -180,4 +185,10 @@ void UMilCommandSubsystem::HandleUnitMovementFinished(FMilUnitId Unit)
 void UMilCommandSubsystem::HandleUnitRemoved(FMilUnitId Unit)
 {
 	DetachUnitFromCurrentCommand(Unit, TEXT("Einheit entfernt"));
+}
+
+FGameplayTag UMilCommandSubsystem::GetActiveCommandType(FMilCommandId Command) const
+{
+	const FActiveCommand* Found = ActiveCommands.Find(Command);
+	return Found ? Found->Type : FGameplayTag();
 }

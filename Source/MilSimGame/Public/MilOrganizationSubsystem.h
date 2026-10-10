@@ -6,6 +6,9 @@
 #include "MilOrganizationSubsystem.generated.h"
 
 class UMilOrgTemplate;
+class UMilEchelonDefinition;
+
+DECLARE_MULTICAST_DELEGATE(FMilHierarchyChanged);
 
 // Haelt die Organisationshierarchie einer Welt und erzeugt Verbaende aus Templates.
 UCLASS()
@@ -23,6 +26,17 @@ public:
 
 	const FMilOrganizationModel& GetModel() const { return Model; }
 
+	// Auftrag an alle Organisationen haengen, deren Einheiten vollstaendig im Befehl enthalten sind
+	void AssignCommandToCoveredOrgs(FMilCommandId Command, TConstArrayView<FMilUnitId> Units);
+	void ClearCommand(FMilCommandId Command);
+
+	const UMilEchelonDefinition* FindEchelonDefinition(const FGameplayTag& Echelon) const;
+	// z. B. "Zug > 2. Gruppe > 1. Trupp"
+	FString GetOrgPath(FMilOrgId Org) const;
+
+	// Struktur der Hierarchie hat sich geaendert (neue/entfernte Organisationen)
+	FMilHierarchyChanged OnHierarchyChanged;
+
 	// Hierarchie ins Log schreiben (Konsole: MilSim.Debug.DumpOrgs)
 	void DumpToLog() const;
 
@@ -31,4 +45,7 @@ private:
 
 	UPROPERTY()
 	FMilOrganizationModel Model;
+
+	UPROPERTY(Transient)
+	TMap<FGameplayTag, TObjectPtr<const UMilEchelonDefinition>> EchelonDefinitions;
 };

@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M6. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 1, M7. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Voraussetzungen
 
@@ -72,6 +72,7 @@ Erzeugte Assets:
 | Rechtsklick (mit Auswahl) | Bewegen in Formation |
 | Strg + Rechtsklick | Schnell bewegen |
 | H | Halt (Bewegung abbrechen) |
+| Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
 Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.

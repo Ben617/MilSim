@@ -100,6 +100,15 @@ struct MILSIMCORE_API FMilOrganizationModel
 
 	EMilOrgResult SetFaction(FMilOrgId Org, const FGameplayTag& Faction, bool bRecursive = true);
 
+	// Aktueller Auftrag einer Organisation (nur Verweis; der Befehl selbst liegt im Befehlssystem)
+	EMilOrgResult SetCurrentCommand(FMilOrgId Org, FMilCommandId Command);
+	// Entfernt den Auftrag bei allen Organisationen, die ihn tragen
+	void ClearCommand(FMilCommandId Command);
+
+	// Organisationen, deren Teilbaum mindestens eine Einheit hat und deren Einheiten alle in Units enthalten sind.
+	// Reihenfolge: Tiefensuche ab den Wurzeln (deterministisch).
+	void FindOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const;
+
 	const FMilOrgNode* FindOrg(FMilOrgId Id) const { return Nodes.Find(Id); }
 	FMilOrgId GetOrgOfUnit(FMilUnitId Unit) const;
 	const TArray<FMilOrgId>& GetRootOrgs() const { return Roots; }
@@ -120,6 +129,8 @@ struct MILSIMCORE_API FMilOrganizationModel
 private:
 	FMilOrgNode* FindOrgMutable(FMilOrgId Id) { return Nodes.Find(Id); }
 	void DetachFromParent(FMilOrgNode& Node);
+	// Liefert true, wenn der Teilbaum vollstaendig abgedeckt ist; zaehlt Einheiten im Teilbaum
+	bool CollectCovered(FMilOrgId Org, const TSet<FMilUnitId>& Units, TArray<FMilOrgId>& OutOrgs, int32& OutUnitCount) const;
 	// Entfernt Befehlshaber in StartOrg und dessen Vorfahren, die nicht mehr im jeweiligen Teilbaum liegen
 	void ClearInvalidCommanders(FMilOrgId StartOrg);
 

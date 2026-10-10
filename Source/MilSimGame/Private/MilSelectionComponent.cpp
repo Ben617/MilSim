@@ -1,6 +1,7 @@
 #include "MilSelectionComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitRepresentationActor.h"
@@ -63,6 +64,16 @@ void UMilSelectionComponent::SelectInScreenRect(const FVector2D& Start, const FV
 void UMilSelectionComponent::SetSelection(TConstArrayView<FMilUnitId> Units, EMilSelectionMode Mode)
 {
 	NotifyIfChanged(Selection.Apply(Units, Mode));
+}
+
+void UMilSelectionComponent::SelectOrganization(FMilOrgId Org, EMilSelectionMode Mode)
+{
+	if (const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>())
+	{
+		TArray<FMilUnitId> Units;
+		Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+		SetSelection(Units, Mode);
+	}
 }
 
 void UMilSelectionComponent::ClearSelection()

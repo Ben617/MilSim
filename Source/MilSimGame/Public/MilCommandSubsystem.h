@@ -7,6 +7,7 @@
 
 class UMilUnitSubsystem;
 class UMilMovementSubsystem;
+class UMilOrganizationSubsystem;
 
 // Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Ausfuehrung.
 // Spaeter Server-RPC-Punkt; lokale Eingaben veraendern den Weltzustand nie direkt.
@@ -23,6 +24,9 @@ public:
 	FMilCommandResult SubmitRequest(const FMilCommandRequest& Request);
 
 	int32 NumActiveCommands() const { return ActiveCommands.Num(); }
+
+	// Typ eines aktiven Befehls (leerer Tag, wenn nicht aktiv)
+	FGameplayTag GetActiveCommandType(FMilCommandId Command) const;
 
 private:
 	struct FActiveCommand
@@ -47,4 +51,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilMovementSubsystem> MovementSubsystem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 };

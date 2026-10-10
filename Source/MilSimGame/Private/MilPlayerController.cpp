@@ -3,6 +3,9 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/Layout/SBox.h"
+#include "SMilOrgTreePanel.h"
 #include "InputActionValue.h"
 #include "MilInputSet.h"
 #include "MilRtsCameraPawn.h"
@@ -34,7 +37,14 @@ void AMilPlayerController::BeginPlay()
 		{
 			Subsystem->AddMappingContext(GetOrCreateInputSet()->MappingContext, 0);
 		}
+		CreateDebugUI();
 	}
+}
+
+void AMilPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	DestroyDebugUI();
+	Super::EndPlay(EndPlayReason);
 }
 
 void AMilPlayerController::SetupInputComponent()
@@ -63,6 +73,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
+	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
 	for (int32 Index = 0; Index < InputSet->ControlGroups.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->ControlGroups[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnControlGroup, Index);
@@ -318,4 +329,46 @@ FString AMilPlayerController::GetCommandFeedback() const
 {
 	constexpr double DisplaySeconds = 3.0;
 	return (CommandFeedbackTime >= 0.0 && GetWorld()->GetRealTimeSeconds() - CommandFeedbackTime < DisplaySeconds) ? CommandFeedback : FString();
+}
+
+void AMilPlayerController::CreateDebugUI()
+{
+	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	if (!Viewport || DebugPanelRoot.IsValid())
+	{
+		return;
+	}
+	// Vollflaechiger, fuer Klicks durchlaessiger Container; nur das Panel selbst nimmt Mausereignisse an
+	DebugPanelRoot = SNew(SBox)
+		.Visibility(EVisibility::SelfHitTestInvisible)
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Top)
+		.Padding(FMargin(0.f, 16.f, 16.f, 0.f))
+		[
+			SAssignNew(DebugPanel, SMilOrgTreePanel)
+			.PlayerController(this)
+		];
+	Viewport->AddViewportWidgetContent(DebugPanelRoot.ToSharedRef(), 10);
+}
+
+void AMilPlayerController::DestroyDebugUI()
+{
+	if (DebugPanelRoot.IsValid())
+	{
+		if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+		{
+			Viewport->RemoveViewportWidgetContent(DebugPanelRoot.ToSharedRef());
+		}
+	}
+	DebugPanel.Reset();
+	DebugPanelRoot.Reset();
+}
+
+void AMilPlayerController::OnToggleDebugUI(const FInputActionValue& Value)
+{
+	if (DebugPanel.IsValid())
+	{
+		const bool bVisible = DebugPanel->GetVisibility() != EVisibility::Collapsed;
+		DebugPanel->SetVisibility(bVisible ? EVisibility::Collapsed : EVisibility::Visible);
+	}
 }

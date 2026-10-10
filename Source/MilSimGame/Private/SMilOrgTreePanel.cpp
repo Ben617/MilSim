@@ -1,0 +1,289 @@
+#include "SMilOrgTreePanel.h"
+#include "Engine/World.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Views/STableRow.h"
+#include "MilCommandSubsystem.h"
+#include "MilEchelonDefinition.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilPlayerController.h"
+#include "MilSelectionComponent.h"
+#include "MilUnitSubsystem.h"
+
+#define LOCTEXT_NAMESPACE "MilOrgTreePanel"
+
+namespace
+{
+	FText CommandDisplayName(const FGameplayTag& Type)
+	{
+		if (Type == MilSimTags::Command_Move) { return LOCTEXT("CmdMove", "Bewegen"); }
+		if (Type == MilSimTags::Command_MoveFast) { return LOCTEXT("CmdMoveFast", "Schnell bewegen"); }
+		if (Type == MilSimTags::Command_Stop) { return LOCTEXT("CmdStop", "Halt"); }
+		return Type.IsValid() ? FText::FromName(Type.GetTagName()) : LOCTEXT("CmdNone", "kein Auftrag");
+	}
+
+	FText StateDisplayName(const FGameplayTag& State)
+	{
+		if (State == MilSimTags::UnitState_Idle) { return LOCTEXT("StateIdle", "bereit"); }
+		if (State == MilSimTags::UnitState_Moving) { return LOCTEXT("StateMoving", "in Bewegung"); }
+		return FText::FromName(State.GetTagName());
+	}
+
+	FString LastTagSegment(const FGameplayTag& Tag)
+	{
+		FString Name = Tag.ToString();
+		int32 Dot;
+		return Name.FindLastChar(TEXT('.'), Dot) ? Name.RightChop(Dot + 1) : Name;
+	}
+}
+
+void SMilOrgTreePanel::Construct(const FArguments& InArgs)
+{
+	PlayerController = InArgs._PlayerController;
+
+	ChildSlot
+	[
+		SNew(SBox)
+		.WidthOverride(380.f)
+		.HeightOverride(560.f)
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.65f))
+			.Padding(8.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("Title", "Organisation (Debug)  [Tab]"))
+					.ColorAndOpacity(FLinearColor::White)
+				]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SAssignNew(TreeView, STreeView<TSharedPtr<FMilOrgTreeItem>>)
+					.TreeItemsSource(&RootItems)
+					.SelectionMode(ESelectionMode::Single)
+					.OnGenerateRow(this, &SMilOrgTreePanel::GenerateRow)
+					.OnGetChildren(this, &SMilOrgTreePanel::GetTreeChildren)
+					.OnSelectionChanged(this, &SMilOrgTreePanel::OnTreeSelectionChanged)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+				[
+					SNew(STextBlock)
+					.Text(this, &SMilOrgTreePanel::GetDetailsText)
+					.ColorAndOpacity(FLinearColor::White)
+					.AutoWrapText(true)
+				]
+			]
+		]
+	];
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>())
+		{
+			HierarchyChangedHandle = Orgs->OnHierarchyChanged.AddSP(this, &SMilOrgTreePanel::RebuildTree);
+		}
+	}
+	RebuildTree();
+}
+
+SMilOrgTreePanel::~SMilOrgTreePanel()
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>())
+		{
+			Orgs->OnHierarchyChanged.Remove(HierarchyChangedHandle);
+		}
+	}
+}
+
+UWorld* SMilOrgTreePanel::GetWorld() const
+{
+	return PlayerController.IsValid() ? PlayerController->GetWorld() : nullptr;
+}
+
+TSharedPtr<FMilOrgTreeItem> SMilOrgTreePanel::BuildItem(FMilOrgId Org) const
+{
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	TSharedPtr<FMilOrgTreeItem> Item = MakeShared<FMilOrgTreeItem>();
+	Item->Org = Org;
+	if (const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Org))
+	{
+		for (const FMilOrgId Child : Node->Children)
+		{
+			Item->Children.Add(BuildItem(Child));
+		}
+	}
+	return Item;
+}
+
+void SMilOrgTreePanel::RebuildTree()
+{
+	RootItems.Reset();
+	UWorld* World = GetWorld();
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (Orgs)
+	{
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs())
+		{
+			RootItems.Add(BuildItem(Root));
+		}
+	}
+	if (TreeView.IsValid())
+	{
+		TreeView->RequestTreeRefresh();
+		for (const TSharedPtr<FMilOrgTreeItem>& Item : RootItems)
+		{
+			ExpandRecursive(Item);
+		}
+	}
+}
+
+void SMilOrgTreePanel::ExpandRecursive(const TSharedPtr<FMilOrgTreeItem>& Item)
+{
+	TreeView->SetItemExpansion(Item, true);
+	for (const TSharedPtr<FMilOrgTreeItem>& Child : Item->Children)
+	{
+		ExpandRecursive(Child);
+	}
+}
+
+TSharedRef<ITableRow> SMilOrgTreePanel::GenerateRow(TSharedPtr<FMilOrgTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable)
+{
+	const FMilOrgId Org = Item->Org;
+	return SNew(STableRow<TSharedPtr<FMilOrgTreeItem>>, OwnerTable)
+	[
+		SNew(STextBlock)
+		.Text(this, &SMilOrgTreePanel::GetRowText, Org)
+		.ColorAndOpacity(this, &SMilOrgTreePanel::GetRowColor, Org)
+	];
+}
+
+void SMilOrgTreePanel::GetTreeChildren(TSharedPtr<FMilOrgTreeItem> Item, TArray<TSharedPtr<FMilOrgTreeItem>>& OutChildren)
+{
+	OutChildren = Item->Children;
+}
+
+void SMilOrgTreePanel::OnTreeSelectionChanged(TSharedPtr<FMilOrgTreeItem> Item, ESelectInfo::Type SelectInfo)
+{
+	if (!Item.IsValid() || SelectInfo == ESelectInfo::Direct || !PlayerController.IsValid())
+	{
+		return;
+	}
+	if (UMilSelectionComponent* Selection = PlayerController->GetSelectionComponent())
+	{
+		Selection->SelectOrganization(Item->Org, EMilSelectionMode::Replace);
+	}
+	// Baumauswahl nur als Klickziel verwenden; Hervorhebung erfolgt ueber die Zeilenfarbe
+	TreeView->ClearSelection();
+}
+
+FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
+{
+	UWorld* World = GetWorld();
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	const FMilOrgNode* Node = Orgs ? Orgs->GetModel().FindOrg(Org) : nullptr;
+	if (!Node)
+	{
+		return FText::GetEmpty();
+	}
+
+	const UMilEchelonDefinition* Echelon = Orgs->FindEchelonDefinition(Node->Echelon);
+	const FString EchelonName = Echelon && !Echelon->ShortName.IsEmpty() ? Echelon->ShortName.ToString() : LastTagSegment(Node->Echelon);
+
+	TArray<FMilUnitId> Units;
+	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+
+	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Units.Num());
+	if (Node->CurrentCommand.IsValid())
+	{
+		const UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		Text += FString::Printf(TEXT("  -> %s"), *CommandDisplayName(Commands ? Commands->GetActiveCommandType(Node->CurrentCommand) : FGameplayTag()).ToString());
+	}
+	return FText::FromString(Text);
+}
+
+FSlateColor SMilOrgTreePanel::GetRowColor(FMilOrgId Org) const
+{
+	UWorld* World = GetWorld();
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	const UMilSelectionComponent* Selection = PlayerController.IsValid() ? PlayerController->GetSelectionComponent() : nullptr;
+	if (!Orgs || !Selection || Selection->GetSelection().IsEmpty())
+	{
+		return FLinearColor::White;
+	}
+	TArray<FMilUnitId> Units;
+	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+	int32 Selected = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		Selected += Selection->GetSelection().Contains(Unit) ? 1 : 0;
+	}
+	if (Selected == 0 || Units.IsEmpty())
+	{
+		return FLinearColor::White;
+	}
+	return Selected == Units.Num() ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(0.8f, 0.9f, 0.5f);
+}
+
+FText SMilOrgTreePanel::GetDetailsText() const
+{
+	UWorld* World = GetWorld();
+	const UMilSelectionComponent* Selection = PlayerController.IsValid() ? PlayerController->GetSelectionComponent() : nullptr;
+	const UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Selection || !Units || !Orgs)
+	{
+		return FText::GetEmpty();
+	}
+
+	const TArray<FMilUnitId>& Selected = Selection->GetSelection().GetUnits();
+	if (Selected.IsEmpty())
+	{
+		return LOCTEXT("NoSelection", "Keine Auswahl.\nLinksklick/Rahmen: auswaehlen, Klick im Baum: Verband auswaehlen.");
+	}
+
+	const FMilUnitStore& Store = Units->GetStore();
+	int32 Own = 0, Moving = 0;
+	for (const FMilUnitId Unit : Selected)
+	{
+		const FMilUnitIdentity* Identity = Store.FindIdentity(Unit);
+		const FMilUnitOrderState* Order = Store.FindOrderState(Unit);
+		Own += Identity && Identity->Faction == Selection->GetPlayerFaction() ? 1 : 0;
+		Moving += Order && Order->State == MilSimTags::UnitState_Moving ? 1 : 0;
+	}
+
+	FString Text;
+	if (Selected.Num() == 1)
+	{
+		const FMilUnitId Unit = Selected[0];
+		const FMilUnitIdentity* Identity = Store.FindIdentity(Unit);
+		const FMilUnitOrderState* Order = Store.FindOrderState(Unit);
+		if (!Identity || !Order)
+		{
+			return FText::GetEmpty();
+		}
+		Text = FString::Printf(TEXT("Einheit %s (%s)\nRolle: %s\nVerband: %s\nAuftrag: %s\nZustand: %s"),
+			*Unit.ToString(), *Identity->DefinitionId.PrimaryAssetName.ToString(), *LastTagSegment(Identity->Role),
+			*Orgs->GetOrgPath(Orgs->GetModel().GetOrgOfUnit(Unit)),
+			*CommandDisplayName(Order->CommandType).ToString(), *StateDisplayName(Order->State).ToString());
+	}
+	else
+	{
+		Text = FString::Printf(TEXT("%d Einheiten ausgewaehlt (%d in Bewegung)"), Selected.Num(), Moving);
+	}
+
+	Text += Own > 0
+		? FString::Printf(TEXT("\nBefehle ausfuehrbar: ja (%d eigene Einheiten)"), Own)
+		: FString(TEXT("\nBefehle ausfuehrbar: nein (keine eigenen Einheiten)"));
+	return FText::FromString(Text);
+}
+
+#undef LOCTEXT_NAMESPACE

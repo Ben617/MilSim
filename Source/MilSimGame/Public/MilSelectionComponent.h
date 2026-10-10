@@ -29,6 +29,9 @@ public:
 	void SelectInScreenRect(const FVector2D& Start, const FVector2D& End, EMilSelectionMode Mode);
 
 	void SetSelection(TConstArrayView<FMilUnitId> Units, EMilSelectionMode Mode);
+
+	// Alle Einheiten einer Organisation (inkl. Untereinheiten) auswaehlen
+	void SelectOrganization(FMilOrgId Org, EMilSelectionMode Mode);
 	void ClearSelection();
 
 	// Kontrollgruppen: aktuelle Auswahl speichern/ergaenzen bzw. Gruppe auswaehlen

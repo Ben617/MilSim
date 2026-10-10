@@ -45,6 +45,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->FocusSelection = MakeAction(Set, TEXT("IA_FocusSelection"), EInputActionValueType::Boolean);
 	Set->Command = MakeAction(Set, TEXT("IA_Command"), EInputActionValueType::Boolean);
 	Set->Stop = MakeAction(Set, TEXT("IA_Stop"), EInputActionValueType::Boolean);
+	Set->ToggleDebugUI = MakeAction(Set, TEXT("IA_ToggleDebugUI"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -76,6 +77,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->FocusSelection, EKeys::SpaceBar);
 	Map(Context, Set->Command, EKeys::RightMouseButton);
 	Map(Context, Set->Stop, EKeys::H);
+	Map(Context, Set->ToggleDebugUI, EKeys::Tab);
 
 	const FKey NumberKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
 		EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };

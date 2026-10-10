@@ -24,6 +24,7 @@ void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		if (const UMilEchelonDefinition* Echelon = SoftEchelon.LoadSynchronous())
 		{
 			Echelons.Add(Echelon);
+			EchelonDefinitions.Add(Echelon->EchelonTag, Echelon);
 		}
 		else
 		{
@@ -36,6 +37,8 @@ void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UMilOrganizationSubsystem::Deinitialize()
 {
+	OnHierarchyChanged.Clear();
+	EchelonDefinitions.Reset();
 	Model.Reset();
 	Super::Deinitialize();
 }
@@ -74,6 +77,7 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 
 	UE_LOG(LogMilSimOrg, Log, TEXT("Template %s erzeugt: Wurzel %s, %d Einheiten, Fraktion %s"),
 		*Template.GetName(), *Root.ToString(), SpawnIndex, *Faction.ToString());
+	OnHierarchyChanged.Broadcast();
 	return Root;
 }
 
@@ -112,3 +116,35 @@ static FAutoConsoleCommandWithWorld GMilDumpOrgsCommand(
 			Orgs->DumpToLog();
 		}
 	}));
+
+void UMilOrganizationSubsystem::AssignCommandToCoveredOrgs(FMilCommandId Command, TConstArrayView<FMilUnitId> Units)
+{
+	TArray<FMilOrgId> Covered;
+	Model.FindOrgsFullyCovered(Units, Covered);
+	for (const FMilOrgId Org : Covered)
+	{
+		Model.SetCurrentCommand(Org, Command);
+	}
+}
+
+void UMilOrganizationSubsystem::ClearCommand(FMilCommandId Command)
+{
+	Model.ClearCommand(Command);
+}
+
+const UMilEchelonDefinition* UMilOrganizationSubsystem::FindEchelonDefinition(const FGameplayTag& Echelon) const
+{
+	const TObjectPtr<const UMilEchelonDefinition>* Found = EchelonDefinitions.Find(Echelon);
+	return Found ? Found->Get() : nullptr;
+}
+
+FString UMilOrganizationSubsystem::GetOrgPath(FMilOrgId Org) const
+{
+	TArray<FString> Parts;
+	int32 Guard = Model.NumOrgs() + 1;
+	for (const FMilOrgNode* Node = Model.FindOrg(Org); Node && Guard-- > 0; Node = Model.FindOrg(Node->Parent))
+	{
+		Parts.Insert(Node->Name, 0);
+	}
+	return FString::Join(Parts, TEXT(" > "));
+}

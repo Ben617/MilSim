@@ -338,3 +338,73 @@ void FMilOrganizationModel::ClearInvalidCommanders(FMilOrgId StartOrg)
 		Current = Node->Parent;
 	}
 }
+
+EMilOrgResult FMilOrganizationModel::SetCurrentCommand(FMilOrgId Org, FMilCommandId Command)
+{
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	Node->CurrentCommand = Command;
+	return EMilOrgResult::Ok;
+}
+
+void FMilOrganizationModel::ClearCommand(FMilCommandId Command)
+{
+	if (!Command.IsValid())
+	{
+		return;
+	}
+	for (TPair<FMilOrgId, FMilOrgNode>& Pair : Nodes)
+	{
+		if (Pair.Value.CurrentCommand == Command)
+		{
+			Pair.Value.CurrentCommand = FMilCommandId();
+		}
+	}
+}
+
+void FMilOrganizationModel::FindOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const
+{
+	const TSet<FMilUnitId> UnitSet(Units);
+	for (const FMilOrgId Root : Roots)
+	{
+		int32 Count = 0;
+		CollectCovered(Root, UnitSet, OutOrgs, Count);
+	}
+}
+
+bool FMilOrganizationModel::CollectCovered(FMilOrgId Org, const TSet<FMilUnitId>& Units, TArray<FMilOrgId>& OutOrgs, int32& OutUnitCount) const
+{
+	const FMilOrgNode* Node = FindOrg(Org);
+	if (!Node)
+	{
+		return false;
+	}
+	// Platz fuer diese Organisation reservieren, damit die Reihenfolge eine Vorordnung bleibt
+	const int32 SlotIndex = OutOrgs.Add(Org);
+
+	bool bCovered = true;
+	int32 Count = 0;
+	for (const FMilUnitId Unit : Node->Units)
+	{
+		++Count;
+		bCovered &= Units.Contains(Unit);
+	}
+	for (const FMilOrgId Child : Node->Children)
+	{
+		int32 ChildCount = 0;
+		const bool bChildCovered = CollectCovered(Child, Units, OutOrgs, ChildCount);
+		Count += ChildCount;
+		bCovered &= bChildCovered || ChildCount == 0;
+	}
+
+	OutUnitCount = Count;
+	const bool bResult = bCovered && Count > 0;
+	if (!bResult)
+	{
+		OutOrgs.RemoveAt(SlotIndex);
+	}
+	return bResult;
+}
