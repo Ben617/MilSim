@@ -2,9 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "MilSelection.h"
 #include "MilPlayerController.generated.h"
 
 class AMilRtsCameraPawn;
+class UMilSelectionComponent;
 class UMilInputSet;
 struct FInputActionValue;
 
@@ -17,6 +19,15 @@ class MILSIMGAME_API AMilPlayerController : public APlayerController
 
 public:
 	AMilPlayerController();
+
+	UMilSelectionComponent* GetSelectionComponent() const { return SelectionComponent; }
+
+	// Laufender Auswahlrahmen (Bildschirmpixel); false, wenn keiner aktiv ist
+	bool GetActiveSelectionBox(FVector2D& OutStart, FVector2D& OutEnd) const;
+
+	// Ab dieser Mausstrecke wird aus einem Klick ein Auswahlrahmen
+	UPROPERTY(EditAnywhere, Category = "Selection")
+	float DragSelectThresholdPixels = 6.f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -34,9 +45,18 @@ private:
 	void OnCameraDragCompleted(const FInputActionValue& Value);
 	void OnMouseDelta(const FInputActionValue& Value);
 	void OnCameraReset(const FInputActionValue& Value);
+	void OnSelectStarted(const FInputActionValue& Value);
+	void OnSelectCompleted(const FInputActionValue& Value);
+	void OnCancel(const FInputActionValue& Value);
+	EMilSelectionMode GetSelectionModeFromModifiers() const;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilInputSet> InputSet;
 
+	UPROPERTY(VisibleAnywhere, Category = "Selection")
+	TObjectPtr<UMilSelectionComponent> SelectionComponent;
+
 	bool bCameraDragging = false;
+	bool bSelectPressed = false;
+	FVector2D SelectStartPosition = FVector2D::ZeroVector;
 };

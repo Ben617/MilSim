@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1, Meilenstein M3 (RTS-Kamera). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1, Meilenstein M4 (Auswahl). Wird mit jedem Meilenstein fortgeschrieben.
 
 ## Module
 
@@ -67,6 +67,17 @@ UMilRepresentationSubsystem (Tickable) ── AMilUnitRepresentationActor (Platz
 | `AMilRtsCameraPawn` | Fokuspunkt am Boden (WorldStatic-Trace), Federarm mit Neigung/Zoom; Eingaben werden gesammelt und einmal pro Frame angewendet |
 | `MilRtsCameraMath.h` | Reine Kamera-Mathematik (Zoom, Schwenkrichtung, Rand-Scrollen, Grenzen), getestet |
 
+## Auswahl (M4)
+
+| Klasse | Aufgabe |
+|---|---|
+| `MilSelection.h` (Core) | `FMilSelectionSet` (eindeutig, stabile Reihenfolge, Modi Replace/Add/Remove), Bildschirm-Hilfsfunktionen (Rechteck, Klick vs. Rahmen, Treffer im Rechteck, nächster Kandidat) |
+| `UMilSelectionComponent` | Am PlayerController. Klick: Visibility-Trace auf Darstellung → ID, sonst nächste **projizierte Simulationsposition** in Toleranz. Rahmen: projiziert Simulationspositionen (nicht Actors), nur eigene Fraktion. Entfernt gelöschte Einheiten automatisch. Delegate `OnSelectionChanged` |
+| `AMilHUD` | Canvas: Auswahlrahmen, Eckwinkel um ausgewählte Einheiten, Zähler (Platzhalter-Optik) |
+| `UMilSimSettings::DefaultPlayerFaction` | Fraktion des lokalen Spielers (Phase 1: Blau) |
+
+Auswahl ist reiner lokaler Zustand und wird nicht repliziert; Befehle übertragen später nur IDs.
+
 Alle Subsysteme existieren nur in Game/PIE-Welten.
 
 ## Tests
@@ -77,6 +88,7 @@ Alle Subsysteme existieren nur in Game/PIE-Welten.
 | `MilSim.Core.Ids.Allocator` | Eindeutigkeit, Reservierung, Hash |
 | `MilSim.Core.Organization.*` | Hierarchie, Zyklusschutz, Ebenenregeln, Einheiten/Befehlshaber, Entfernen von Teilbäumen, Template-Instanziierung inkl. fehlerhafter Templates, Einheitenzählung |
 | `MilSim.Core.UnitStore.AddRemove` | Parallele Arrays, Swap-Entfernen, ID-Stabilität |
+| `MilSim.Core.Selection.*` | Auswahlmodi, Duplikate, Rechteck-/Klicklogik, Sichtbarkeit |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Leitprinzipien (Phase 1)

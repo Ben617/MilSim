@@ -40,6 +40,8 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->CameraDrag = MakeAction(Set, TEXT("IA_CameraDrag"), EInputActionValueType::Boolean);
 	Set->MouseDelta = MakeAction(Set, TEXT("IA_MouseDelta"), EInputActionValueType::Axis2D);
 	Set->CameraReset = MakeAction(Set, TEXT("IA_CameraReset"), EInputActionValueType::Boolean);
+	Set->Select = MakeAction(Set, TEXT("IA_Select"), EInputActionValueType::Boolean);
+	Set->Cancel = MakeAction(Set, TEXT("IA_Cancel"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -65,6 +67,9 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->CameraDrag, EKeys::MiddleMouseButton);
 	Map(Context, Set->MouseDelta, EKeys::Mouse2D);
 	Map(Context, Set->CameraReset, EKeys::Home);
+
+	Map(Context, Set->Select, EKeys::LeftMouseButton);
+	Map(Context, Set->Cancel, EKeys::Escape);
 
 	return Set;
 }

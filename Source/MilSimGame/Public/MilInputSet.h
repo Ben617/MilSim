@@ -28,4 +28,8 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> CameraDrag;     // Bool:   mittlere Maustaste halten
 	UPROPERTY() TObjectPtr<UInputAction> MouseDelta;     // Axis2D: Mausbewegung
 	UPROPERTY() TObjectPtr<UInputAction> CameraReset;    // Bool:   Pos1
+
+	// Auswahl und Befehle
+	UPROPERTY() TObjectPtr<UInputAction> Select;         // Bool:   linke Maustaste
+	UPROPERTY() TObjectPtr<UInputAction> Cancel;         // Bool:   Escape
 };

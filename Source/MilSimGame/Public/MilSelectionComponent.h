@@ -1,0 +1,65 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
+#include "MilSelection.h"
+#include "MilSelectionComponent.generated.h"
+
+class APlayerController;
+class UMilUnitSubsystem;
+
+DECLARE_MULTICAST_DELEGATE(FMilSelectionChanged);
+
+// Auswahl des lokalen Spielers (am PlayerController). Arbeitet nur mit IDs und Simulationspositionen,
+// nicht mit Actors - funktioniert damit auch mit spaeterer Darstellung ohne Actor (ISM/Mass).
+UCLASS(ClassGroup = (MilSim), meta = (BlueprintSpawnableComponent))
+class MILSIMGAME_API UMilSelectionComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UMilSelectionComponent();
+
+	// Klick: Einheit unter dem Mauszeiger (Trace, sonst naechste projizierte Einheit)
+	void SelectAtScreenPosition(const FVector2D& ScreenPosition, EMilSelectionMode Mode);
+
+	// Auswahlrahmen: nur Einheiten der eigenen Fraktion
+	void SelectInScreenRect(const FVector2D& Start, const FVector2D& End, EMilSelectionMode Mode);
+
+	void SetSelection(TConstArrayView<FMilUnitId> Units, EMilSelectionMode Mode);
+	void ClearSelection();
+
+	const FMilSelectionSet& GetSelection() const { return Selection; }
+	const FGameplayTag& GetPlayerFaction() const { return PlayerFaction; }
+
+	FMilSelectionChanged OnSelectionChanged;
+
+	// Hoehe ueber dem Einheitenursprung, die fuer die Projektion verwendet wird (Koerpermitte)
+	UPROPERTY(EditAnywhere, Category = "Selection", meta = (Units = "Centimeters"))
+	float ProjectionHeightOffset = 90.f;
+
+	// Toleranz fuer Klicks neben eine Einheit
+	UPROPERTY(EditAnywhere, Category = "Selection")
+	float ClickTolerancePixels = 14.f;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const;
+	FMilUnitId TraceUnitAt(const FVector2D& ScreenPosition) const;
+	void HandleUnitRemoved(FMilUnitId Unit);
+	void NotifyIfChanged(bool bChanged);
+	APlayerController* GetPlayerController() const;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Selection")
+	FMilSelectionSet Selection;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Selection")
+	FGameplayTag PlayerFaction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+};

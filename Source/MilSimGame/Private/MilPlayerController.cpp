@@ -5,12 +5,15 @@
 #include "InputActionValue.h"
 #include "MilInputSet.h"
 #include "MilRtsCameraPawn.h"
+#include "MilSelectionComponent.h"
 #include "MilSimLog.h"
 
 AMilPlayerController::AMilPlayerController()
 {
 	bShowMouseCursor = true;
 	DefaultMouseCursor = EMouseCursor::Default;
+
+	SelectionComponent = CreateDefaultSubobject<UMilSelectionComponent>(TEXT("Selection"));
 }
 
 void AMilPlayerController::BeginPlay()
@@ -51,6 +54,9 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->CameraDrag, ETriggerEvent::Completed, this, &AMilPlayerController::OnCameraDragCompleted);
 	Input->BindAction(InputSet->MouseDelta, ETriggerEvent::Triggered, this, &AMilPlayerController::OnMouseDelta);
 	Input->BindAction(InputSet->CameraReset, ETriggerEvent::Started, this, &AMilPlayerController::OnCameraReset);
+	Input->BindAction(InputSet->Select, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectStarted);
+	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
+	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
 }
 
 UMilInputSet* AMilPlayerController::GetOrCreateInputSet()
@@ -127,5 +133,78 @@ void AMilPlayerController::OnCameraReset(const FInputActionValue& Value)
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
 	{
 		CameraPawn->ResetView();
+	}
+}
+
+bool AMilPlayerController::GetActiveSelectionBox(FVector2D& OutStart, FVector2D& OutEnd) const
+{
+	if (!bSelectPressed)
+	{
+		return false;
+	}
+	float MouseX, MouseY;
+	if (!GetMousePosition(MouseX, MouseY))
+	{
+		return false;
+	}
+	OutStart = SelectStartPosition;
+	OutEnd = FVector2D(MouseX, MouseY);
+	return MilSim::Selection::IsDragSelection(OutStart, OutEnd, DragSelectThresholdPixels);
+}
+
+EMilSelectionMode AMilPlayerController::GetSelectionModeFromModifiers() const
+{
+	if (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
+	{
+		return EMilSelectionMode::Remove;
+	}
+	if (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))
+	{
+		return EMilSelectionMode::Add;
+	}
+	return EMilSelectionMode::Replace;
+}
+
+void AMilPlayerController::OnSelectStarted(const FInputActionValue& Value)
+{
+	float MouseX, MouseY;
+	if (GetMousePosition(MouseX, MouseY))
+	{
+		bSelectPressed = true;
+		SelectStartPosition = FVector2D(MouseX, MouseY);
+	}
+}
+
+void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
+{
+	if (!bSelectPressed)
+	{
+		return; // abgebrochen (Escape) oder ausserhalb des Viewports begonnen
+	}
+	bSelectPressed = false;
+
+	float MouseX, MouseY;
+	const FVector2D End = GetMousePosition(MouseX, MouseY) ? FVector2D(MouseX, MouseY) : SelectStartPosition;
+	const EMilSelectionMode Mode = GetSelectionModeFromModifiers();
+	if (MilSim::Selection::IsDragSelection(SelectStartPosition, End, DragSelectThresholdPixels))
+	{
+		SelectionComponent->SelectInScreenRect(SelectStartPosition, End, Mode);
+	}
+	else
+	{
+		SelectionComponent->SelectAtScreenPosition(SelectStartPosition, Mode);
+	}
+}
+
+void AMilPlayerController::OnCancel(const FInputActionValue& Value)
+{
+	// Escape: laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
+	if (bSelectPressed)
+	{
+		bSelectPressed = false;
+	}
+	else
+	{
+		SelectionComponent->ClearSelection();
 	}
 }

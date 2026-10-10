@@ -23,6 +23,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<UMilEchelonDefinition>> EchelonDefinitions;
 
+	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
+	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag DefaultPlayerFaction;
+
 	// Darstellungsklasse fuer Einheiten (Phase 1: Platzhalter-Actor fuer jede Einheit)
 	UPROPERTY(Config, EditAnywhere, Category = "Representation")
 	TSoftClassPtr<AMilUnitRepresentationActor> UnitRepresentationClass;

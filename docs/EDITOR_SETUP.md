@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Phase 1, M3. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 1, M4. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Voraussetzungen
 
@@ -61,6 +61,11 @@ Erzeugte Assets:
 | Q / E | Drehen |
 | R / F | Neigen |
 | Pos1 | Neigung und Zoom zurücksetzen |
+| Linksklick | Einheit auswählen (auch gegnerische, zur Ansicht); Klick ins Leere hebt Auswahl auf |
+| Linke Maustaste ziehen | Auswahlrahmen (nur eigene Fraktion) |
+| Shift + Klick/Rahmen | Auswahl ergänzen |
+| Strg + Klick/Rahmen | Aus Auswahl entfernen |
+| Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
 Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.
 `DefaultInput.ini`: `bEnableLegacyInputScales=False` (Mauswerte in Pixeln), `DefaultViewportMouseCaptureMode=CaptureDuringMouseDown`.
