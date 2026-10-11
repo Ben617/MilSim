@@ -83,6 +83,11 @@ namespace MilSim::Formation
 	// beim Formationswechsel oder nach Ausfaellen laufen Einheiten nicht quer durch die Formation.
 	MILSIMCORE_API void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, FPoseLookup Poses, TArray<FFollowAssignment>& OutAssignments);
 
+	// Wie oben, aber nur fuer die Teilbaeume der angegebenen obersten Verbaende (P5-M0: Teil-Neuberechnung nach Ausfaellen).
+	// Ergebnis fuer diese Wurzeln identisch zum Gesamtaufbau; Reihenfolge der Wurzeln wie im Modell.
+	MILSIMCORE_API void BuildFollowAssignmentsForRoots(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, FPoseLookup Poses,
+		TConstArrayView<FMilOrgId> TopRoots, TArray<FFollowAssignment>& OutAssignments);
+
 	// Gierige Zuordnung Elemente -> Plaetze nach kleinstem Abstand (Gleichstand: kleinerer Element-, dann Platzindex).
 	// OutSlotOfElement[i] = Index in Slots. Rein, fuer Tests oeffentlich.
 	MILSIMCORE_API void AssignNearestSlots(TConstArrayView<FVector2D> ElementPositions, TConstArrayView<FVector2D> Slots, TArray<int32>& OutSlotOfElement);

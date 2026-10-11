@@ -193,7 +193,7 @@ void UMilOrganizationSubsystem::SetOrgFormation(FMilOrgId Org, const FGameplayTa
 	if (Model.SetFormation(Org, Formation) == EMilOrgResult::Ok)
 	{
 		UE_LOG(LogMilSimOrg, Log, TEXT("Formation von %s: %s"), *Org.ToString(), *Formation.ToString());
-		OnHierarchyChanged.Broadcast();
+		OnOrgLayoutChanged.Broadcast(Org);
 	}
 }
 
@@ -258,6 +258,6 @@ void UMilOrganizationSubsystem::TakeCommandOf(FMilOrgId Org)
 	if (bChanged)
 	{
 		UE_LOG(LogMilSimOrg, Verbose, TEXT("%s fuehrt selbststaendig: %d"), *Org.ToString(), bShouldBeIndependent);
-		OnHierarchyChanged.Broadcast();
+		OnOrgLayoutChanged.Broadcast(Org);
 	}
 }

@@ -113,6 +113,17 @@ private:
 	// Ausfall seit der letzten Zuordnung (gebuendelte Neuberechnung)
 	bool bCasualtyDirty = false;
 	int32 CasualtyDeferSteps = 0;
+	// P5-M0: oberste Verbaende, deren Zuordnung sich durch Ausfaelle/Spreizung geaendert hat (Teil-Neuberechnung);
+	// bAllRootsDirty = Aenderung ohne bekannten Verband -> alle
+	TSet<FMilOrgId> CasualtyDirtyRoots;
+	bool bAllRootsDirty = false;
+	void MarkRootDirtyForUnit(FMilUnitId Unit);
+	// Sofort (naechster Schritt) neu zu berechnende oberste Verbaende (Befehle: Abkoppeln, Selbststaendigkeit, Formation)
+	TSet<FMilOrgId> ImmediateDirtyRoots;
+	FMilOrgId FindTopRoot(FMilOrgId Org) const;
+	void MarkRootDirtyNow(FMilOrgId Org);
+	// Neuberechnung: alle (TopRoots leer) oder nur die Teilbaeume der angegebenen obersten Verbaende
+	void RebuildAssignments(TConstArrayView<FMilOrgId> TopRoots);
 	static constexpr int32 CasualtyRebuildInterval = 4;
 
 	// Parameter (Phase 2 fest)

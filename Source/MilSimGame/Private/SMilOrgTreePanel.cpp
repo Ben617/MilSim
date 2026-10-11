@@ -162,6 +162,7 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 		if (UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>())
 		{
 			HierarchyChangedHandle = Orgs->OnHierarchyChanged.AddSP(this, &SMilOrgTreePanel::MarkTreeDirty);
+			OrgLayoutChangedHandle = Orgs->OnOrgLayoutChanged.AddSP(this, &SMilOrgTreePanel::MarkTreeDirtyForOrg);
 		}
 	}
 	RebuildTree();
@@ -174,6 +175,7 @@ SMilOrgTreePanel::~SMilOrgTreePanel()
 		if (UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>())
 		{
 			Orgs->OnHierarchyChanged.Remove(HierarchyChangedHandle);
+			Orgs->OnOrgLayoutChanged.Remove(OrgLayoutChangedHandle);
 		}
 	}
 }

@@ -29,15 +29,16 @@ void UMilFormationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	ClearanceSubsystem = Collection.InitializeDependency<UMilNavClearanceSubsystem>();
 	OrganizationSubsystem->OnHierarchyChanged.AddUObject(this, &UMilFormationSubsystem::MarkDirty);
+	OrganizationSubsystem->OnOrgLayoutChanged.AddUObject(this, &UMilFormationSubsystem::MarkRootDirtyNow);
 	UnitSubsystem->OnUnitRemoved.AddWeakLambda(this, [this](FMilUnitId) { MarkDirty(); });
 	// Nur Ausfaelle aendern die Zuordnung (verwundet bleibt handlungsfaehig); gebuendelt hoechstens jeden 4. Schritt (P3-M6)
-	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId, const FGameplayTag& Before, const FGameplayTag& After)
+	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
 	{
 		const bool bCouldAct = Before != MilSimTags::Condition_Incapacitated && Before != MilSimTags::Condition_Dead;
 		const bool bCanAct = After != MilSimTags::Condition_Incapacitated && After != MilSimTags::Condition_Dead;
 		if (bCouldAct != bCanAct)
 		{
-			bCasualtyDirty = true;
+			MarkRootDirtyForUnit(Unit);
 		}
 	});
 
@@ -60,6 +61,7 @@ void UMilFormationSubsystem::Deinitialize()
 	if (OrganizationSubsystem)
 	{
 		OrganizationSubsystem->OnHierarchyChanged.RemoveAll(this);
+		OrganizationSubsystem->OnOrgLayoutChanged.RemoveAll(this);
 	}
 	if (UnitSubsystem)
 	{
@@ -137,8 +139,13 @@ void UMilFormationSubsystem::UpdateContactSpread()
 	}
 	if (NewSpread.Num() != SpreadRoots.Num() || !NewSpread.Includes(SpreadRoots))
 	{
+		// Abstaende geaendert -> Plaetze der betroffenen Verbaende neu berechnen (gebuendelt wie nach Ausfaellen)
+		for (const FMilOrgId Root : NewSpread.Difference(SpreadRoots).Union(SpreadRoots.Difference(NewSpread)))
+		{
+			CasualtyDirtyRoots.Add(Root);
+		}
+		bCasualtyDirty = true;
 		SpreadRoots = MoveTemp(NewSpread);
-		bCasualtyDirty = true; // Abstaende geaendert -> Plaetze neu berechnen (gebuendelt wie nach Ausfaellen)
 	}
 }
 
@@ -204,64 +211,199 @@ void UMilFormationSubsystem::SetDetached(TConstArrayView<FMilUnitId> Units, bool
 			if (Slot->bDetached != bDetached)
 			{
 				Slot->bDetached = bDetached;
-				bDirty = true;
+				MarkRootDirtyNow(OrganizationSubsystem->GetModel().GetOrgOfUnit(Unit));
 			}
 		}
 	}
 }
 
-void UMilFormationSubsystem::RebuildIfDirty()
+FMilOrgId UMilFormationSubsystem::FindTopRoot(FMilOrgId Org) const
 {
-	// Ausfaelle werden gebuendelt (hoechstens alle CasualtyRebuildInterval Schritte); Befehle/Hierarchie sofort
-	if (bCasualtyDirty && !bDirty && ++CasualtyDeferSteps >= CasualtyRebuildInterval)
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	for (int32 Guard = 0; Guard < 64 && Org.IsValid(); ++Guard)
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node)
+		{
+			return FMilOrgId();
+		}
+		if (!Node->Parent.IsValid())
+		{
+			break;
+		}
+		Org = Node->Parent;
+	}
+	return Org;
+}
+
+void UMilFormationSubsystem::MarkRootDirtyNow(FMilOrgId Org)
+{
+	const FMilOrgId Root = FindTopRoot(Org);
+	if (Root.IsValid())
+	{
+		ImmediateDirtyRoots.Add(Root);
+	}
+	else
 	{
 		bDirty = true;
 	}
-	if (!bDirty)
+}
+
+void UMilFormationSubsystem::MarkRootDirtyForUnit(FMilUnitId Unit)
+{
+	bCasualtyDirty = true;
+	const FMilOrgId Org = FindTopRoot(OrganizationSubsystem->GetModel().GetOrgOfUnit(Unit));
+	if (Org.IsValid())
+	{
+		CasualtyDirtyRoots.Add(Org);
+	}
+	else
+	{
+		bAllRootsDirty = true;
+	}
+}
+
+void UMilFormationSubsystem::RebuildIfDirty()
+{
+	// Ausfaelle werden gebuendelt (hoechstens alle CasualtyRebuildInterval Schritte) und nur fuer die betroffenen obersten
+	// Verbaende neu berechnet (P5-M0); Befehle/Hierarchie sofort und vollstaendig
+	if (bDirty)
+	{
+		bDirty = false;
+		bCasualtyDirty = false;
+		bAllRootsDirty = false;
+		CasualtyDirtyRoots.Reset();
+		ImmediateDirtyRoots.Reset();
+		CasualtyDeferSteps = 0;
+		RebuildAssignments({});
+		return;
+	}
+	const bool bCasualtyDue = bCasualtyDirty && ++CasualtyDeferSteps >= CasualtyRebuildInterval;
+	if (ImmediateDirtyRoots.IsEmpty() && !bCasualtyDue)
 	{
 		return;
 	}
-	bDirty = false;
+	if (bCasualtyDue || bCasualtyDirty)
+	{
+		// Faellige bzw. schon gemeldete Ausfaelle gleich mit erledigen
+		CasualtyDirtyRoots.Append(ImmediateDirtyRoots);
+	}
+	else
+	{
+		CasualtyDirtyRoots = ImmediateDirtyRoots;
+	}
+	ImmediateDirtyRoots.Reset();
 	bCasualtyDirty = false;
 	CasualtyDeferSteps = 0;
-
-	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
-	TArray<MilSim::Formation::FFollowAssignment> Assignments;
-	MilSim::Formation::BuildFollowAssignments(OrganizationSubsystem->GetModel(),
-		[this](FMilOrgId Org) { return GetParamsForOrg(Org); },
-		[&Store](FMilUnitId Unit)
+	TArray<FMilOrgId> Roots;
+	if (!bAllRootsDirty)
+	{
+		// Reihenfolge wie im Modell (reproduzierbar)
+		for (const FMilOrgId Root : OrganizationSubsystem->GetModel().GetRootOrgs())
 		{
-			const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
-			return Slot && !Slot->bDetached && Store.CanAct(Unit);
-		},
-		[&Store](FMilUnitId Unit, FVector2D& OutLocation, float& OutYaw)
-		{
-			const FMilUnitTransform* Transform = Store.FindTransform(Unit);
-			if (!Transform)
+			if (CasualtyDirtyRoots.Contains(Root))
 			{
-				return false;
+				Roots.Add(Root);
 			}
-			OutLocation = FVector2D(Transform->Location);
-			OutYaw = Transform->Yaw;
-			return true;
-		},
-		Assignments);
-
-	// Alle Plaetze zuruecksetzen (Abkopplung bleibt erhalten), dann neu setzen
-	for (FMilUnitFormationSlot& Slot : Store.GetFormationSlotsMutable())
-	{
-		Slot.Anchor = FMilUnitId();
-		Slot.Offset = FVector2D::ZeroVector;
-	}
-	// Laufende Formations-Umwege verwerfen (Zuordnung hat sich geaendert)
-	for (FMilUnitPath& Path : Store.GetPathsMutable())
-	{
-		if (Path.bFormationRoute)
-		{
-			Path.Reset();
 		}
 	}
-	FollowEntries.Reset(Assignments.Num());
+	const bool bAll = bAllRootsDirty || Roots.IsEmpty();
+	bAllRootsDirty = false;
+	CasualtyDirtyRoots.Reset();
+	RebuildAssignments(bAll ? TConstArrayView<FMilOrgId>() : TConstArrayView<FMilOrgId>(Roots));
+}
+
+void UMilFormationSubsystem::RebuildAssignments(TConstArrayView<FMilOrgId> TopRoots)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const bool bPartial = !TopRoots.IsEmpty();
+	const auto Params = [this](FMilOrgId Org) { return GetParamsForOrg(Org); };
+	const auto IsAvailable = [&Store](FMilUnitId Unit)
+	{
+		const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
+		return Slot && !Slot->bDetached && Store.CanAct(Unit);
+	};
+	const auto Pose = [&Store](FMilUnitId Unit, FVector2D& OutLocation, float& OutYaw)
+	{
+		const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+		if (!Transform)
+		{
+			return false;
+		}
+		OutLocation = FVector2D(Transform->Location);
+		OutYaw = Transform->Yaw;
+		return true;
+	};
+	TArray<MilSim::Formation::FFollowAssignment> Assignments;
+	if (bPartial)
+	{
+		MilSim::Formation::BuildFollowAssignmentsForRoots(Model, Params, IsAvailable, Pose, TopRoots, Assignments);
+	}
+	else
+	{
+		MilSim::Formation::BuildFollowAssignments(Model, Params, IsAvailable, Pose, Assignments);
+	}
+
+	// Betroffene Einheiten: alle (voll) bzw. die der neu berechneten Teilbaeume
+	TArray<uint8> Affected;
+	Affected.Init(bPartial ? 0 : 1, Store.Num());
+	if (bPartial)
+	{
+		TArray<FMilUnitId> Units;
+		for (const FMilOrgId Root : TopRoots)
+		{
+			Model.CollectUnitsRecursive(Root, Units);
+		}
+		for (const FMilUnitId Unit : Units)
+		{
+			const int32 Index = Store.IndexOf(Unit);
+			if (Affected.IsValidIndex(Index))
+			{
+				Affected[Index] = 1;
+			}
+		}
+	}
+
+	// Plaetze der betroffenen Einheiten zuruecksetzen (Abkopplung bleibt erhalten), laufende Formations-Umwege verwerfen
+	TArrayView<FMilUnitFormationSlot> Slots = Store.GetFormationSlotsMutable();
+	TArrayView<FMilUnitPath> Paths = Store.GetPathsMutable();
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (!Affected[i])
+		{
+			continue;
+		}
+		Slots[i].Anchor = FMilUnitId();
+		Slots[i].Offset = FVector2D::ZeroVector;
+		if (Paths[i].bFormationRoute)
+		{
+			Paths[i].Reset();
+		}
+	}
+
+	// Unveraenderte Eintraege samt Zustand behalten (Reihenfolge bleibt), danach die neuen anhaengen
+	int32 Kept = 0;
+	if (bPartial)
+	{
+		for (int32 k = 0; k < FollowEntries.Num(); ++k)
+		{
+			if (Affected.IsValidIndex(FollowEntries[k].UnitIndex) && Affected[FollowEntries[k].UnitIndex])
+			{
+				continue;
+			}
+			FollowEntries[Kept] = FollowEntries[k];
+			SlotCorrections[Kept] = SlotCorrections[k];
+			NeedsRoute[Kept] = NeedsRoute[k];
+			StallTimers[Kept] = StallTimers[k];
+			ChainRootIndex[Kept] = ChainRootIndex[k];
+			StallBestDistance[Kept] = StallBestDistance[k];
+			LastValidated[Kept] = LastValidated[k];
+			RouteCheckTimers[Kept] = RouteCheckTimers[k];
+			++Kept;
+		}
+	}
+	FollowEntries.SetNum(Kept);
 	for (const MilSim::Formation::FFollowAssignment& Assignment : Assignments)
 	{
 		FMilUnitFormationSlot* Slot = Store.FindFormationSlotMutable(Assignment.Unit);
@@ -272,18 +414,22 @@ void UMilFormationSubsystem::RebuildIfDirty()
 			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor), Assignment.Offset });
 		}
 	}
-	SlotCorrections.Init(FVector::ZeroVector, FollowEntries.Num());
-	NeedsRoute.Init(0, FollowEntries.Num());
-	StallTimers.Init(0.f, FollowEntries.Num());
+	const int32 Num = FollowEntries.Num();
+	SlotCorrections.SetNum(Num);
+	NeedsRoute.SetNum(Num);
+	StallTimers.SetNum(Num);
+	ChainRootIndex.SetNum(Num);
+	StallBestDistance.SetNum(Num);
+	LastValidated.SetNum(Num);
+	RouteCheckTimers.SetNum(Num);
 	{
-		// Oberster Anker je Kette: Anker-Kette ueber die Folge-Eintraege hinauf bis zu einer Einheit ohne Anker
+		// Oberster Anker je Kette fuer die neuen Eintraege (Ketten liegen vollstaendig in einem Teilbaum)
 		TMap<int32, int32> AnchorOfUnit;
-		for (const MilSim::Movement::FFollowEntry& Entry : FollowEntries)
+		for (int32 k = Kept; k < Num; ++k)
 		{
-			AnchorOfUnit.Add(Entry.UnitIndex, Entry.AnchorIndex);
+			AnchorOfUnit.Add(FollowEntries[k].UnitIndex, FollowEntries[k].AnchorIndex);
 		}
-		ChainRootIndex.SetNumUninitialized(FollowEntries.Num());
-		for (int32 k = 0; k < FollowEntries.Num(); ++k)
+		for (int32 k = Kept; k < Num; ++k)
 		{
 			int32 Root = FollowEntries[k].AnchorIndex;
 			for (int32 Guard = 0; Guard < 64; ++Guard)
@@ -298,19 +444,18 @@ void UMilFormationSubsystem::RebuildIfDirty()
 			ChainRootIndex[k] = Root;
 		}
 	}
-	StallBestDistance.Init(TNumericLimits<float>::Max(), FollowEntries.Num());
-	LastValidated.SetNumUninitialized(FollowEntries.Num());
-	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	for (int32 k = Kept; k < Num; ++k)
 	{
+		SlotCorrections[k] = FVector::ZeroVector;
+		NeedsRoute[k] = 0;
+		StallTimers[k] = 0.f;
+		StallBestDistance[k] = TNumericLimits<float>::Max();
 		LastValidated[k] = Store.GetTransforms()[FollowEntries[k].UnitIndex].Location;
-	}
-	RouteCheckTimers.SetNumUninitialized(FollowEntries.Num());
-	for (int32 k = 0; k < RouteCheckTimers.Num(); ++k)
-	{
 		RouteCheckTimers[k] = (k % 10) * (RouteCheckInterval / 10.f); // Pruefungen staffeln
 	}
 	++AssignmentRevision;
-	UE_LOG(LogMilSimMovement, Verbose, TEXT("Formationen neu berechnet: %d Folger"), FollowEntries.Num());
+	UE_LOG(LogMilSimMovement, Verbose, TEXT("Formationen neu berechnet: %d Folger (%s)"), FollowEntries.Num(),
+		bPartial ? *FString::Printf(TEXT("%d Verbaende"), TopRoots.Num()) : TEXT("alle"));
 }
 
 void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayView<uint8> InFrozen)

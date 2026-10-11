@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). Nächster Schritt: **Phase 5** – Konzept mit Benutzerentscheidungen in `docs/CONCEPT_PHASE5.md`, Start mit P5-M0 nach „ok“.
+Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). **Phase 5 läuft** (freigegeben, `docs/CONCEPT_PHASE5.md`): P5-M0 (Leistungsreserve) umgesetzt.
 
 ---
 
@@ -19,7 +19,7 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
 | 4 – Organisation und Taktik | abgeschlossen (P4-M0 … P4-M9), Budgets gehalten (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`) | `phase-4` |
 
-Tests: **78 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **79 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
@@ -109,7 +109,6 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - Spieltempo x6 bei mehreren Tausend Soldaten kostet Bildrate (6-fache Simulationslast je Sekunde); kein automatisches Herunterregeln.
 - Platzhaltergrafik (Zylinder, Canvas-HUD, Slate-Panel); Animationen für Knien/Liegen fehlen in den Engine-Vorlagen.
 - Keine Trefferzonen/Rüstung/Durchschlag; Geschosse ohne Fallkurve.
-- Budgets Fight (3,94 / 7,90 ms) und Befehlsspitze (Assault 29,5 ms) knapp unter der Grenze – vor Phase 5 Reserve schaffen (z. B. Befehlsketten über mehrere Schritte verteilen, Pfadsuche asynchron).
 - KI: Stärkevergleich nur nach Kopfzahl (keine Bewaffnung/Moral/Deckung), Unterstützung nur auf die Gefahrenkarte der eigenen Fraktion, Patrouille vier feste Punkte; keine Verbandsübergreifende Koordination.
 - Deckung nur an statischen Hindernissen (keine Gebäude-Innenräume, keine Höhenlagen); Gefahrenkarte 2D.
 - GPU-Kosten nur per Sichttest bestätigt (5 000 Soldaten „funktioniert gut“), keine Messwerte; aggregierte Soldaten gleiten an Hindernissen (nur fern vom Gegner); Freiraum-Cache nur 2D (flache Karten).

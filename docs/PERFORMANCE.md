@@ -34,9 +34,9 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 |---|---|---|---|
 | Simulation Assault, Mittel | ≤ 5 ms | **2,95 ms** | ✓ |
 | Simulation Assault, p99 | ≤ 10 ms | **6,45 ms** | ✓ |
-| Simulation Fight, Mittel | ≤ 4 ms | **3,94 ms** | ✓ (knapp) |
-| Simulation Fight, p99 | ≤ 8 ms | **7,90 ms** | ✓ (knapp) |
-| Befehl an 5 000 | ≤ 30 ms | Order **19,3 ms**, Assault (180 Angriffsketten in einem Schritt) **29,5 ms** | ✓ (knapp) |
+| Simulation Fight, Mittel | ≤ 4 ms | **3,94 ms** → P5-M0: **3,43 ms** | ✓ |
+| Simulation Fight, p99 | ≤ 8 ms | **7,90 ms** → P5-M0: **4,92 ms** | ✓ |
+| Befehl an 5 000 | ≤ 30 ms | Order **19,3 ms**, Assault **29,5 ms** → P5-M0: ≤ **10,5 ms** (verteilt) | ✓ |
 | Darstellung Spielthread | ≤ 3 ms | **1,65 ms** (Frame-Lasttest) | ✓ |
 | Speicher Simulationsdaten | ≤ 50 MB | **4,1 MB** | ✓ |
 
@@ -64,6 +64,23 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### P5-M0 – Leistungsreserve (2026-10-11)
+
+| Lastfall 5 040 | Mittel | p95 | p99 | Max | Befehle Max |
+|---|---|---|---|---|---|
+| Idle | 1,92 | 2,33 | 2,40 | 2,49 | – |
+| Move | 2,36 | 2,82 | 3,05 | 6,52 | 3,80 |
+| Fight | **3,43** | 4,28 | **4,92** | 8,70 | 4,33 |
+| Order | 2,47 | 2,98 | 3,68 | 13,74 | 10,07 |
+| Far | 1,82 | 3,06 | 3,50 | 4,44 | 2,28 |
+| Assault | 2,68 | 3,28 | 4,11 | 13,75 | 10,53 |
+
+Vorher (P4-M9): Fight p99 7,90 ms, Assault-Befehlsspitze 29,5 ms. Ziel P5-M0 (Fight p99 < 7 ms, Spitze < 20 ms) erreicht.
+
+- **Formations-Neuberechnung nur für betroffene oberste Verbände** (`BuildFollowAssignmentsForRoots`, `UMilFormationSubsystem::RebuildAssignments`): Ausfälle, Spreizungswechsel, Abkoppeln, Selbstständigkeit und Formationswechsel (`OnOrgLayoutChanged`) rechnen nur ihren obersten Verband neu; unveränderte Folge-Einträge behalten ihren Zustand. Vollständig nur noch bei Strukturänderungen (`OnHierarchyChanged`). FormationAssign im Fight: p99 2,56 → 0,27 ms.
+- **Befehlsausführung verteilt:** höchstens 1 500 befehligte Einheiten je Schritt (mindestens ein Befehl), Rest im nächsten Schritt in gleicher Reihenfolge – zählbasiert, also reproduzierbar.
+
 
 ### P4-M8 / P4-M9 – KI ausgebaut, Abschluss (2026-10-11)
 

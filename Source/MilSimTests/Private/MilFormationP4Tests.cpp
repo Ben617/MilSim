@@ -116,4 +116,55 @@ bool FMilFormationPoseAssignmentTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+// P5-M0: Teil-Neuberechnung je oberstem Verband liefert fuer diese Verbaende dasselbe wie der Gesamtaufbau
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFormationPartialRebuildTest, "MilSim.Core.Formation.PartialRebuild",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilFormationPartialRebuildTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Formation;
+	FMilOrganizationModel Model;
+	TArray<FMilOrgId> Roots;
+	uint32 NextUnit = 1;
+	for (int32 r = 0; r < 3; ++r)
+	{
+		FMilOrgId Root, Team;
+		Model.AddOrg(FString::Printf(TEXT("Gruppe %d"), r), FGameplayTag(), FMilOrgId(), Root);
+		Model.AddOrg(TEXT("Trupp"), FGameplayTag(), Root, Team);
+		const FMilUnitId Leader(NextUnit++);
+		Model.AssignUnit(Leader, Root);
+		Model.SetCommander(Root, Leader);
+		for (int32 i = 0; i < 3; ++i) { Model.AssignUnit(FMilUnitId(NextUnit++), Team); }
+		Roots.Add(Root);
+	}
+	FMilFormationParams LineParams;
+	LineParams.Shape = EMilFormationShape::Line;
+	LineParams.Spacing = 400.f;
+	auto Params = [&LineParams](FMilOrgId) { return LineParams; };
+	auto All = [](FMilUnitId) { return true; };
+	auto Pose = [](FMilUnitId Unit, FVector2D& OutLocation, float& OutYaw)
+	{
+		OutLocation = FVector2D(Unit.Value * 100.0, (Unit.Value % 3) * 250.0);
+		OutYaw = 0.f;
+		return true;
+	};
+	TArray<FFollowAssignment> Full, Partial;
+	BuildFollowAssignments(Model, Params, All, Pose, Full);
+	BuildFollowAssignmentsForRoots(Model, Params, All, Pose, { Roots[1] }, Partial);
+	TArray<FMilUnitId> RootUnits;
+	Model.CollectUnitsRecursive(Roots[1], RootUnits);
+	TestEqual(TEXT("Nur Einheiten des Verbandes"), Partial.Num(), RootUnits.Num());
+	for (const FFollowAssignment& P : Partial)
+	{
+		TestTrue(TEXT("Einheit gehoert zum Verband"), RootUnits.Contains(P.Unit));
+		const FFollowAssignment* F = Full.FindByPredicate([&P](const FFollowAssignment& A) { return A.Unit == P.Unit; });
+		TestTrue(TEXT("Gleich wie Gesamtaufbau"), F && F->Anchor == P.Anchor && F->Offset.Equals(P.Offset, 0.01));
+	}
+	BuildFollowAssignmentsForRoots(Model, Params, All, Pose, { Roots[0], Roots[2] }, Partial);
+	TestEqual(TEXT("Zwei Verbaende"), Partial.Num(), 8);
+	TestEqual(TEXT("Erster Wurzelanker zuerst (Modellreihenfolge)"), Partial[0].Unit, FMilUnitId(1));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

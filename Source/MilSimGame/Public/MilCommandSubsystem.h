@@ -74,6 +74,12 @@ private:
 	};
 
 	TArray<FPendingCommand> PendingCommands;
+	// P5-M0: Befehlsspitzen verteilen - je Schritt hoechstens so viele befehligte Einheiten (mindestens ein Befehl),
+	// der Rest folgt im naechsten Schritt (Reihenfolge bleibt; zaehlbasiert, damit reproduzierbar)
+	static constexpr int32 MaxCommandUnitsPerStep = 1500;
+public:
+	int32 GetNumPendingCommands() const { return PendingCommands.Num(); }
+private:
 	FMilIdAllocator CommandIdAllocator;
 	bool bWarnedNoNavigation = false;
 

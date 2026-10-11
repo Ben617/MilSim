@@ -100,8 +100,28 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 	TArray<FPendingCommand> ToExecute = MoveTemp(PendingCommands);
 	PendingCommands.Reset();
 
-	for (const FPendingCommand& Pending : ToExecute)
+	int32 UnitsThisStep = 0;
+	int32 Executed = 0;
+	ON_SCOPE_EXIT
 	{
+		// Nicht mehr ausgefuehrte Befehle vor die waehrend der Ausfuehrung neu eingereihten stellen
+		if (Executed < ToExecute.Num())
+		{
+			TArray<FPendingCommand> Deferred(ToExecute.GetData() + Executed, ToExecute.Num() - Executed);
+			Deferred.Append(MoveTemp(PendingCommands));
+			PendingCommands = MoveTemp(Deferred);
+		}
+	};
+	for (; Executed < ToExecute.Num(); )
+	{
+		const FPendingCommand& Pending = ToExecute[Executed];
+		if (Executed > 0 && UnitsThisStep + Pending.Request.Units.Num() > MaxCommandUnitsPerStep)
+		{
+			UE_LOG(LogMilSimCommand, Verbose, TEXT("%d Befehle in den naechsten Schritt verschoben"), ToExecute.Num() - Executed);
+			break;
+		}
+		UnitsThisStep += Pending.Request.Units.Num();
+		++Executed;
 		TArray<FMilUnitId> Units;
 		const EMilCommandRejectReason Reason = MilSim::Commands::Validate(Pending.Request, UnitSubsystem->GetStore(), Units);
 		if (Reason != EMilCommandRejectReason::None)

@@ -424,7 +424,8 @@ namespace MilSim::Formation
 		}
 	}
 
-	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments);
+	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments,
+		const TSet<FMilOrgId>* OnlyTopRoots = nullptr);
 
 	void AssignNearestSlots(TConstArrayView<FVector2D> ElementPositions, TConstArrayView<FVector2D> Slots, TArray<int32>& OutSlotOfElement)
 	{
@@ -472,14 +473,25 @@ namespace MilSim::Formation
 		BuildFollowAssignmentsImpl(Model, Params, IsAvailable, &Poses, OutAssignments);
 	}
 
-	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments)
+	void BuildFollowAssignmentsForRoots(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, FPoseLookup Poses,
+		TConstArrayView<FMilOrgId> TopRoots, TArray<FFollowAssignment>& OutAssignments)
+	{
+		const TSet<FMilOrgId> Only(TopRoots);
+		BuildFollowAssignmentsImpl(Model, Params, IsAvailable, &Poses, OutAssignments, &Only);
+	}
+
+	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments,
+		const TSet<FMilOrgId>* OnlyTopRoots)
 	{
 		OutAssignments.Reset();
 		FLayoutBuilder Builder(Model, Params, IsAvailable, Poses);
 		TArray<FMilOrgId> FormationRoots;
 		for (const FMilOrgId Root : Model.GetRootOrgs())
 		{
-			CollectFormationRoots(Model, Root, true, FormationRoots);
+			if (!OnlyTopRoots || OnlyTopRoots->Contains(Root))
+			{
+				CollectFormationRoots(Model, Root, true, FormationRoots);
+			}
 		}
 		for (const FMilOrgId Root : FormationRoots)
 		{

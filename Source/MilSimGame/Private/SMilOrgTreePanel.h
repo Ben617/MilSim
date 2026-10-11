@@ -32,6 +32,7 @@ public:
 	void RebuildTree();
 	// Hierarchieaenderung: Neuaufbau gebuendelt im naechsten Tick (viele Aenderungen je Schritt, z. B. Befehlsketten)
 	void MarkTreeDirty() { bTreeDirty = true; }
+	void MarkTreeDirtyForOrg(FMilOrgId) { bTreeDirty = true; }
 
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
@@ -57,5 +58,6 @@ private:
 	TArray<TSharedPtr<FMilOrgTreeItem>> RootItems;
 	TSharedPtr<STreeView<TSharedPtr<FMilOrgTreeItem>>> TreeView;
 	FDelegateHandle HierarchyChangedHandle;
+	FDelegateHandle OrgLayoutChangedHandle;
 	bool bTreeDirty = false;
 };

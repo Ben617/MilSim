@@ -208,6 +208,7 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Formation.PartialRebuild` | Teilaufbau je oberstem Verband: nur dessen Einheiten, identisch zum Gesamtaufbau, Modellreihenfolge |
 | `MilSim.Core.Simulation.TimeScale` | Schritte je Echtzeitsekunde bei Pause/x0,5/x1/x2/x6, feste Schrittweite, Grenzen 0/16, Stufenwechsel schneller/langsamer inkl. Enden und Zwischenwerte |
 | `MilSim.Core.OrgAI.DecisionsP4` | Patrouille (Punktfolge, nicht unterwegs), Gefecht bei Unterlegenheit, Angriff bei Überlegenheit, Abbruch bei Verstärkung (Halteauftrag), Ausweichen aus dem Angriff, keine Unterstützung nach Ausweichen, Unterstützung auf Bedrohung, abschaltbar |
 | `MilSim.Game.Integration.EnemyAIP4` | **PIE (Testkarte):** roter Trupp patrouilliert (mehrere Marschaufträge, entfernt sich vom Ausgangsort); gegen einen verbliebenen blauen Soldaten überlegen → Angriffsauftrag, Abstand schrumpft; Verluste → Ausweichen |
@@ -422,6 +423,15 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Leistungsreserve (Phase 5, P5-M0)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilSim::Formation::BuildFollowAssignmentsForRoots` (Core) | Folge-Zuordnungen nur für die Teilbäume ausgewählter oberster Verbände (Ergebnis gleich dem Gesamtaufbau) |
+| `UMilFormationSubsystem` | Teil-Neuberechnung: Ausfälle/Spreizung gebündelt (alle 4 Schritte), Abkoppeln/Selbstständigkeit/Formation sofort, jeweils nur der oberste Verband; unveränderte Einträge behalten Platzkorrektur, Stillstands- und Prüfzustand; voll nur bei Strukturänderung |
+| `UMilOrganizationSubsystem::OnOrgLayoutChanged(Org)` | Ereignis für Formation/Selbstständigkeit eines Verbandes (statt globalem `OnHierarchyChanged`) |
+| `UMilCommandSubsystem` | höchstens 1 500 befehligte Einheiten je Schritt (mindestens ein Befehl), Rest folgt im nächsten Schritt |
 
 ## Abnahme Phase 4
 

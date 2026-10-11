@@ -9,6 +9,7 @@ class UMilOrgTemplate;
 class UMilEchelonDefinition;
 
 DECLARE_MULTICAST_DELEGATE(FMilHierarchyChanged);
+DECLARE_MULTICAST_DELEGATE_OneParam(FMilOrgLayoutChanged, FMilOrgId);
 // Befehlshaber eines Verbandes ausgefallen und ersetzt (Verband, bisheriger, neuer - ungueltig, wenn keiner)
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilCommanderLost, FMilOrgId, FMilUnitId, FMilUnitId);
 
@@ -49,6 +50,8 @@ public:
 
 	// Struktur der Hierarchie hat sich geaendert (neue/entfernte Organisationen)
 	FMilHierarchyChanged OnHierarchyChanged;
+	// Formation oder Selbststaendigkeit eines Verbandes geaendert (P5-M0: Empfaenger rechnen nur dessen obersten Verband neu)
+	FMilOrgLayoutChanged OnOrgLayoutChanged;
 	FMilCommanderLost OnCommanderLost;
 
 	// Hierarchie ins Log schreiben (Konsole: MilSim.Debug.DumpOrgs)
