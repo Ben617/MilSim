@@ -208,6 +208,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Vehicle.Kinematics` | Beschleunigung, Höchstgeschwindigkeit, Ankunft, kein seitliches Gleiten, Gierrate ≤ v/R, Untergrundfaktor, Anhalten ohne Fahrer, Kraftstoff (Strecke, Untergrund, Leerlauf, leer), Lärm, Untergrundfaktoren |
+| `MilSim.Game.Integration.VehicleMovementP5` | **PIE:** aufgesessene Gruppe fährt (Marschgeschwindigkeit, Ankunft nebeneinander, Insassen fahren mit, Kraftstoff, Motorgeräusch, Gegner hört), im Schlamm langsam, Fahrbefehl direkt an einen Jeep, abgesessene Gruppe → Jeep mit Fahrer folgt mit Abstand, Jeep ohne Fahrer steht, ohne Kraftstoff kein Fahren |
 | `MilSim.Core.Crew.SeatsAndReplacement` | Sitzverteilung über 2 Jeeps (Führer Kommandant, Fahrer zuerst, kein Sitz doppelt, Überzählige draußen, belegte Sitze bleiben), Fähigkeiten, Nachrücken (Mitfahrer → Fahrer/Schütze, Kommandant → Fahrer), Sitzwechsel, eigene Gruppe (Gruppe/Trupp ja, Nachbar/Vorgesetzter nein) |
 | `MilSim.Game.Integration.CrewP5` | **PIE:** Gruppe (mot.) sitzt auf (9 auf 2 Jeeps, Fahrer, Führer Kommandant, verdeckt/exponiert, am Fahrzeug); Fremder abgelehnt; Bewegungsbefehl ignoriert; Sitzwechsel; Fahrer fällt aus → Nachrücker, Gefallener neben dem Jeep; alle steigen aus, Maske leer, wieder in Formation |
 | `MilSim.Core.Vehicle.StoreAndDefinition` | Definition (Sitze, Bereiche), Speicher (IDs, Kraftstoff, Sitze, Bereiche, Munition, Besatzung, Entfernen ohne Wiederverwendung), Strahl gegen gedrehten Quader |
@@ -430,6 +432,20 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Bodenbewegung (Phase 5, P5-M4)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilVehicleMovement.h` (Core) | kinematisches Modell ohne Physik: Fahrt nur in Blickrichtung, Gierrate ≤ v / Wenderadius, Beschleunigung/Verzögerung, in Kurven langsamer (≥ 25 %), Bremsweg vor dem Ziel, Wegpunkte; `ConsumeFuel` (Strecke × Verbrauch × Untergrund + Leerlauf), `NoiseRange` (aus/Stand/Fahrt × Untergrund), `FindSurfaceFactors` |
+| Navigation | zweiter Navmesh-Agent **„Vehicle“** (Radius 1,5 m, Höhe 2,5 m; `DefaultEngine.ini`, Infanterie-Agent mit bisherigen Werten bleibt Standard); `MilSim::Navigation::FindPathForAgent`/`ProjectForAgent` |
+| `UMilSurfaceSubsystem`, `AMilSurfaceVolume` | Untergrund am Ort: Volumen (Priorität) > Physical Material des Bodens (Zuordnung `UMilSimSettings::SurfaceByPhysicalMaterial`, Raster 10 m zwischengespeichert) > `DefaultSurface` (Gelände); `MilSim.Debug.ShowSurfaces` |
+| `UMilVehicleMovementSubsystem` | je Schritt: fahrbereit (handlungsfähiger Fahrer, Kraftstoff, Antrieb > 0, nicht zerstört), Motor an/aus, Untergrund- und Schadensfaktor (Antrieb unter 50 % langsamer), Kinematik, Bodenhöhe (Spur von oben), Kraftstoff, Hörweite; `ExecuteMove` (mehrere Fahrzeuge nebeneinander, Front zum Ziel, Ordnung nach Seitenlage, Pfad auf dem Fahrzeug-Navmesh), `Stop` |
+| Befehle | Bewegungsbefehle bewegen auch Fahrzeuge: direkt gewählte (`Request.Vehicles`, auch ohne Soldaten), die der eingestiegenen Soldaten (Mehrheit zu Fuß → folgen mit 20 m Abstand) und fahrbereite Fahrzeuge vollständig befohlener Verbände (folgen); Stopp hält sie an |
+| Wahrnehmung | Fahrzeugkontakte in `FMilContactList` (gesehen: Aufklärung prüft gegnerische Fahrzeuge in Sichtweite × Signatur; gehört: Motorgeräusch je fremder Fraktion, ungefährer Ort); Gefahrenkarte nimmt gehörte Fahrzeuge auf |
+| Simulationsschritt | Befehle → Aufträge → **Fahrzeugbewegung** → Besatzung (Insassen mitführen) → … |
+
+Grenzen: Untergrundfaktoren nur für Fahrzeuge (Infanterie unverändert); Fahrzeuge weichen einander und Soldaten nicht aus; Fahraufträge werden nicht im Auftragsmodell verfolgt (Ankunft = kein Pfad mehr).
 
 ## Besatzung (Phase 5, P5-M3)
 

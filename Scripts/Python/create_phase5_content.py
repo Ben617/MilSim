@@ -228,6 +228,23 @@ def add_to_sandbox(squad_mot):
     spawner.set_editor_property("template", squad_mot)
     spawner.set_editor_property("faction", make_tag("MilSim.Faction.Blue"))
     spawner.set_editor_property("spawn_in_automation_tests", False)
+    # Untergrund (P5-M4): Strasse quer durch die Sandbox, Schlammfeld im Sueden (Konsole MilSim.Debug.ShowSurfaces 1)
+    for vlabel, tag, center, extent, priority in [
+        ("Surface_Road", "MilSim.Surface.Road", (0.0, -9000.0, 0.0), (14500.0, 500.0, 500.0), 1),
+        ("Surface_Mud", "MilSim.Surface.Mud", (4000.0, -12500.0, 0.0), (3000.0, 2000.0, 500.0), 2),
+    ]:
+        volume = None
+        for actor in eas.get_all_level_actors():
+            if actor.get_actor_label() == vlabel:
+                volume = actor
+                break
+        if volume is None:
+            volume = eas.spawn_actor_from_class(unreal.MilSurfaceVolume, unreal.Vector(*center), unreal.Rotator(0.0, 0.0, 0.0))
+            volume.set_actor_label(vlabel)
+        volume.set_actor_location(unreal.Vector(*center), False, False)
+        volume.set_editor_property("surface", make_tag(tag))
+        volume.set_editor_property("priority", priority)
+        volume.get_editor_property("box").set_box_extent(unreal.Vector(*extent))
     if not les.save_current_level():
         raise RuntimeError("Sandbox konnte nicht gespeichert werden")
     log("Sandbox: motorisierte Gruppe eingetragen")

@@ -11,6 +11,8 @@
 #include "MilPerceptionSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
@@ -45,6 +47,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
 	VehicleRepresentationSubsystem = Collection.InitializeDependency<UMilVehicleRepresentationSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
@@ -92,6 +95,10 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	CombatSubsystem->DrawDebug();
 	CoverSubsystem->DrawDebug();
 	PerceptionSubsystem->DrawDebug();
+	if (UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
+	{
+		Surfaces->DrawDebug();
+	}
 }
 
 void UMilSimulationSubsystem::SetTimeScale(float TimeScale)
@@ -146,6 +153,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			MILSIM_PROFILE_SCOPE(&Profiler, Commands);
 			CommandSubsystem->ProcessPendingCommands();
 			OrderSubsystem->SimulateStep(StepSeconds);
+			VehicleMovementSubsystem->SimulateStep(StepSeconds); // Fahrzeuge fahren (P5-M4)
 			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)
 		}
 		{

@@ -76,6 +76,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Formations", meta = (Categories = "MilSim.Echelon"))
 	FGameplayTag TeamEchelon;
 
+	// Untergrund (P5-M4): ohne Untergrund-Volumen gilt das Physical Material des Bodens (Zuordnung), sonst der Standard
+	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (Categories = "MilSim.Surface"))
+	FGameplayTag DefaultSurface;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (Categories = "MilSim.Surface"))
+	TMap<TSoftObjectPtr<class UPhysicalMaterial>, FGameplayTag> SurfaceByPhysicalMaterial;
+
 	// Spieltempo-Stufen (Zeitskalierung der Simulation, aufsteigend; 0 = Pause), Tasten Num+/Num-/P und Debug-Panel
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation")
 	TArray<float> TimeScalePresets = { 0.f, 0.5f, 1.f, 2.f, 6.f };

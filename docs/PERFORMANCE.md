@@ -65,6 +65,19 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 
 ## Verlauf
 
+### P5-M2 … P5-M4 – Fahrzeuge, Besatzung, Bodenbewegung (2026-10-12)
+
+| Lastfall 5 040 | Mittel | p95 | p99 | Max |
+|---|---|---|---|---|
+| Idle | 2,15 | 2,67 | 3,46 | 4,12 |
+| Move | 3,02 | 4,37 | 5,67 | 7,51 |
+| Fight | 4,02 | 5,14 | 6,00 | 8,15 |
+| Order | 2,72 | 3,28 | 4,46 | 13,52 |
+| Far | 1,92 | 3,07 | 3,54 | 4,67 |
+| Assault | 2,95 | 3,58 | 4,46 | 14,31 |
+
+Die Lastfälle enthalten noch keine Fahrzeuge (Lastfall „Mech“ folgt in P5-M9). Fight an der Grenze (Wiederholungen nach P5-M2: 3,65 / 3,74 ms → Streuung); zweiter Navmesh-Agent verlängert nur den Kartenstart. Beobachten: Move 2,4 → 3,0 ms.
+
 ### P5-M1 – Wahrnehmung (2026-10-12)
 
 | Lastfall 5 040 | Mittel | p95 | p99 | Max |

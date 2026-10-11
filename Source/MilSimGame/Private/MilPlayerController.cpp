@@ -405,7 +405,7 @@ void AMilPlayerController::UpdateContextPreview()
 {
 	ContextPreview.Reset();
 	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
-	if (Selected.IsEmpty())
+	if (SelectionComponent->IsSelectionEmpty())
 	{
 		return;
 	}
@@ -432,6 +432,7 @@ void AMilPlayerController::UpdateContextPreview()
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
 	Request.CommandType = Context.CommandType;
 	Request.Units = Selected;
+	Request.Vehicles = SelectionComponent->GetSelectedVehicles();
 	Request.TargetLocation = Location;
 	Request.TargetUnit = Unit;
 	TArray<FMilUnitId> Valid;
@@ -444,7 +445,7 @@ void AMilPlayerController::UpdateContextPreview()
 
 void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 {
-	if (SelectionComponent->GetSelection().IsEmpty())
+	if (SelectionComponent->IsSelectionEmpty())
 	{
 		return;
 	}
@@ -463,6 +464,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	Request.TargetLocation = Location;
 	Request.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 	Request.TargetVehicle = Context.bUsesTargetVehicle ? ContextVehicle : FMilVehicleId();
+	Request.Vehicles = SelectionComponent->GetSelectedVehicles(); // Fahrzeuge fahren mit (P5-M4)
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), Context.DisplayName, Result.NumUnits)
@@ -588,7 +590,7 @@ void AMilPlayerController::OnWithdraw(const FInputActionValue& Value)
 
 void AMilPlayerController::OnStop(const FInputActionValue& Value)
 {
-	if (SelectionComponent->GetSelection().IsEmpty())
+	if (SelectionComponent->IsSelectionEmpty())
 	{
 		return;
 	}
@@ -596,6 +598,7 @@ void AMilPlayerController::OnStop(const FInputActionValue& Value)
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
 	Request.CommandType = MilSimTags::Command_Stop;
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.Vehicles = SelectionComponent->GetSelectedVehicles();
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("Halt: %d Einheiten"), Result.NumUnits) : FString(TEXT("Halt nicht ausfuehrbar")));
 }

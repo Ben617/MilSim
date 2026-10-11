@@ -1,5 +1,8 @@
 #include "MilPerceptionSubsystem.h"
 #include "MilCrewSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilVehicleDefinition.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -30,6 +33,8 @@ void UMilPerceptionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
 	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilPerceptionSubsystem::HandleUnitConditionChanged);
 }
 
@@ -206,6 +211,31 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
 		const FVector Eye = ObserverLocation + FVector(0.f, 0.f, 150.f);
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(MilSpotting), false);
+		// Gegnerische Fahrzeuge (P5-M4): wenige Objekte -> alle pruefen, die nicht frisch gesehen sind
+		const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			const FMilVehicleIdentity& VehicleIdentity = VStore.GetIdentities()[v];
+			const FMilContact* KnownVehicle = Known ? Known->FindVehicle(VehicleIdentity.Id) : nullptr;
+			if (VehicleIdentity.Faction == Faction || (KnownVehicle && KnownVehicle->IsSeen(Now, SeenMemorySeconds * 0.5)))
+			{
+				continue;
+			}
+			const FVector VehicleLocation = VStore.GetTransforms()[v].Location;
+			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
+			const float Detection = MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VStore.GetDefinitions()[v]->Perception);
+			if (FVector::Dist(ObserverLocation, VehicleLocation) > Detection)
+			{
+				continue;
+			}
+			FHitResult VehicleHit;
+			++SpotTracesLastStep;
+			const FVector VehicleCenter = VehicleLocation + FVector(0.f, 0.f, VStore.GetDefinitions()[v]->Dimensions.Z * 0.6f);
+			if (!GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
+			{
+				Contacts.FindOrAdd(Faction).ReportVehicleSeen(VehicleIdentity.Id, VehicleLocation, Now);
+			}
+		}
 		for (int32 k = 0; k < Candidates.Num() && k < MaxSpotTraces; ++k)
 		{
 			const int32 j = Candidates[k].Value;
@@ -263,6 +293,40 @@ void UMilPerceptionSubsystem::UpdateHearing()
 		RecentShooterMask[Shooter] = false;
 	}
 	RecentShooters.Reset();
+
+	// Motorgeraeusch (P5-M4): Hoerweite nach Fahrzustand und Untergrund, je fremder Fraktion naechster Verband
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const float NoiseRange = VehicleMovementSubsystem->GetNoiseRange(v);
+		if (NoiseRange <= 0.f)
+		{
+			continue;
+		}
+		const FMilVehicleIdentity& VehicleIdentity = VStore.GetIdentities()[v];
+		const FVector Source = VStore.GetTransforms()[v].Location;
+		TMap<FGameplayTag, float> NearestByFaction;
+		for (int32 r = 0; r < Roots.Num() && r < Inputs.Num(); ++r)
+		{
+			const FMilOrgRelevanceInput& Input = Inputs[r];
+			if (!Input.bValid || Input.Faction == VehicleIdentity.Faction)
+			{
+				continue;
+			}
+			const float EdgeDistance = FMath::Max(0.f, static_cast<float>(FVector2D::Distance(Input.Center, FVector2D(Source))) - Input.Radius);
+			if (EdgeDistance <= NoiseRange)
+			{
+				float& Nearest = NearestByFaction.FindOrAdd(Input.Faction, TNumericLimits<float>::Max());
+				Nearest = FMath::Min(Nearest, EdgeDistance);
+			}
+		}
+		for (const TPair<FGameplayTag, float>& Pair : NearestByFaction)
+		{
+			const float Accuracy = MilSim::Perception::HearingAccuracy(Pair.Value);
+			const uint32 Seed = HashCombine(GetTypeHash(VehicleIdentity.Id) ^ 0x9E3779B9u, static_cast<uint32>(Step));
+			Contacts.FindOrAdd(Pair.Key).ReportVehicleHeard(VehicleIdentity.Id, MilSim::Perception::HeardLocation(Source, Accuracy, Seed), Accuracy, Now, SeenMemorySeconds);
+		}
+	}
 }
 
 void UMilPerceptionSubsystem::DrawDebug() const

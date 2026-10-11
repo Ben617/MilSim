@@ -1,5 +1,7 @@
 #include "MilCommandSubsystem.h"
 #include "MilCrewSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilVehicleSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -30,6 +32,8 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
+	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
@@ -90,6 +94,88 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 	Pending.Request = Request;
 	Pending.Request.Units = MoveTemp(Units);
 	return Result;
+}
+
+void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	auto IsOwn = [&](FMilVehicleId V) { const FMilVehicleIdentity* Identity = VStore.FindIdentity(V); return Identity && Identity->Faction == Request.IssuerFaction; };
+	// Fahren: direkt befohlene Fahrzeuge und die der eingestiegenen Soldaten
+	TArray<FMilVehicleId> Drive;
+	for (const FMilVehicleId Vehicle : Request.Vehicles)
+	{
+		if (IsOwn(Vehicle))
+		{
+			Drive.AddUnique(Vehicle);
+		}
+	}
+	// Fahrzeuge der eingestiegenen Soldaten: fahren zum Ziel; ist die Mehrheit der befohlenen Soldaten zu Fuss,
+	// folgen sie der Gruppe mit Abstand (Fahrzeug als Element der Gruppe)
+	TArray<FMilVehicleId> CrewVehicles;
+	int32 MountedCount = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilVehicleId Vehicle = CrewSubsystem->GetVehicleOf(Unit);
+		if (Vehicle.IsValid())
+		{
+			++MountedCount;
+			if (!Drive.Contains(Vehicle))
+			{
+				CrewVehicles.AddUnique(Vehicle);
+			}
+		}
+	}
+	const bool bGroupOnFoot = Units.Num() - MountedCount > MountedCount;
+	// Folgen: fahrbereite Fahrzeuge vollstaendig befohlener Verbaende (abgesessene Gruppe, Fahrer an Bord)
+	TArray<FMilVehicleId> Follow;
+	TArray<FMilOrgId> TopOrgs;
+	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		TArray<FMilVehicleId> OrgVehicles;
+		Model.CollectVehiclesRecursive(Org, OrgVehicles);
+		for (const FMilVehicleId Vehicle : OrgVehicles)
+		{
+			if (!Drive.Contains(Vehicle) && !CrewVehicles.Contains(Vehicle) && IsOwn(Vehicle) && VehicleMovementSubsystem->CanDrive(Vehicle))
+			{
+				Follow.AddUnique(Vehicle);
+			}
+		}
+	}
+	if (bGroupOnFoot)
+	{
+		Follow.Append(CrewVehicles);
+	}
+	else
+	{
+		Drive.Append(CrewVehicles);
+	}
+	if (Drive.IsEmpty() && Follow.IsEmpty())
+	{
+		return;
+	}
+	if (Request.CommandType == MilSimTags::Command_Stop || !MilSim::Orders::GetTraits(Request.CommandType).bMoves)
+	{
+		VehicleMovementSubsystem->Stop(Drive);
+		VehicleMovementSubsystem->Stop(Follow);
+		return;
+	}
+	FVector Target = Request.TargetLocation;
+	if (Request.TargetUnit.IsValid())
+	{
+		if (const FMilUnitTransform* TargetTransform = UnitSubsystem->GetStore().FindTransform(Request.TargetUnit))
+		{
+			Target = TargetTransform->Location;
+		}
+	}
+	if (Request.CommandType == MilSimTags::Command_Withdraw && Target.IsZero())
+	{
+		Target = ComputeWithdrawTarget(Units, Request.IssuerFaction);
+	}
+	const bool bFast = MilSim::Orders::GetTraits(Request.CommandType).bFast;
+	VehicleMovementSubsystem->ExecuteMove(Drive, Target, bFast);
+	VehicleMovementSubsystem->ExecuteMove(Follow, Target, bFast, UMilVehicleMovementSubsystem::FollowBackOffset);
 }
 
 void UMilCommandSubsystem::ProcessPendingCommands()
@@ -154,9 +240,10 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
-		// Bewegungsbefehle gelten nicht fuer Eingestiegene (Fahrzeug faehrt ab P5-M4); laufende Einstiege enden
+		// Bewegungsbefehle: Fahrzeuge fahren (P5-M4), Eingestiegene fahren mit statt zu laufen; laufende Einstiege enden
 		if (MilSim::Orders::GetTraits(Pending.Request.CommandType).bIsOrder || Pending.Request.CommandType == MilSimTags::Command_Stop)
 		{
+			ExecuteVehicleOrders(Pending.Request, Units);
 			Units.RemoveAll([this](FMilUnitId U) { return CrewSubsystem->IsMounted(U); });
 			CrewSubsystem->CancelTasks(Units);
 			if (Units.IsEmpty())

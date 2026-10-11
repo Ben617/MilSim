@@ -90,6 +90,15 @@ private:
 	TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 
 	UPROPERTY(Transient)
+	TObjectPtr<class UMilVehicleMovementSubsystem> VehicleMovementSubsystem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
+
+	// Fahrbefehle (P5-M4): Fahrzeuge der Anforderung, der eingestiegenen Soldaten und der befohlenen Verbaende
+	void ExecuteVehicleOrders(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMilMovementSubsystem> MovementSubsystem;
 
 	UPROPERTY(Transient)

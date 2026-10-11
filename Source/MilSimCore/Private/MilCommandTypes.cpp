@@ -71,6 +71,7 @@ namespace MilSim::Commands
 				OutUnits.AddUnique(Unit);
 			}
 		}
-		return OutUnits.IsEmpty() ? EMilCommandRejectReason::NoUnits : EMilCommandRejectReason::None;
+		// Befehle nur an Fahrzeuge (P5-M4): Fahrzeug-Pruefung im Spielmodul
+		return OutUnits.IsEmpty() && Request.Vehicles.IsEmpty() ? EMilCommandRejectReason::NoUnits : EMilCommandRejectReason::None;
 	}
 }

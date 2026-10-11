@@ -1,0 +1,61 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "MilSurfaceSubsystem.generated.h"
+
+class UBoxComponent;
+
+// Untergrund-Volumen (P5-M4): Quader in der Karte, der einen Untergrund (MilSim.Surface.*) festlegt, z. B. Strasse,
+// Wald, Schlamm. Hoehere Prioritaet gewinnt bei Ueberlappung. Ohne Volumen gilt das Physical Material des Bodens
+// (Zuordnung in den Projekteinstellungen) bzw. der Standarduntergrund.
+UCLASS()
+class MILSIMGAME_API AMilSurfaceVolume : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMilSurfaceVolume();
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (Categories = "MilSim.Surface"))
+	FGameplayTag Surface;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
+	int32 Priority = 0;
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<UBoxComponent> Box;
+
+	bool ContainsPoint(const FVector& Point) const;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+};
+
+// Untergrund an einem Ort (P5-M4): Volumen > Physical Material (Spurabfrage, Raster 10 m zwischengespeichert) > Standard.
+UCLASS()
+class MILSIMGAME_API UMilSurfaceSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Deinitialize() override;
+
+	FGameplayTag GetSurfaceAt(const FVector& Location);
+	void RegisterVolume(AMilSurfaceVolume* Volume);
+	void UnregisterVolume(AMilSurfaceVolume* Volume);
+	void DrawDebug() const;
+
+	static constexpr float CellSize = 1000.f;
+
+private:
+	FGameplayTag TraceSurface(const FVector& Location) const;
+
+	UPROPERTY(Transient) TArray<TWeakObjectPtr<AMilSurfaceVolume>> Volumes;
+	TMap<FIntPoint, FGameplayTag> CellCache;
+	bool bCollectedVolumes = false;
+};

@@ -23,6 +23,7 @@ class UMilCoverSubsystem;
 class UMilPerceptionSubsystem;
 class UMilVehicleSubsystem;
 class UMilCrewSubsystem;
+class UMilVehicleMovementSubsystem;
 class UMilVehicleRepresentationSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
@@ -93,6 +94,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilPerceptionSubsystem> PerceptionSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCrewSubsystem> CrewSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilVehicleMovementSubsystem> VehicleMovementSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleRepresentationSubsystem> VehicleRepresentationSubsystem;
 	// Je Einheitenindex: von Formationsfolgen/Abstandshaltung ausgenommen (aggregiert oder in Deckung)
 	TArray<uint8> ExcludedMask;

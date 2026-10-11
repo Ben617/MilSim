@@ -29,6 +29,7 @@ struct MILSIMCORE_API FMilPerceptionParams
 struct FMilContact
 {
 	FMilUnitId Unit;
+	FMilVehicleId Vehicle;					// Fahrzeugkontakt (P5-M4), dann Unit ungueltig
 	FVector Location = FVector::ZeroVector;	// gesehen: genauer Ort; gehoert: ungefaehrer Ort
 	float Accuracy = 0.f;					// Unschaerferadius (0 = gesehen)
 	double LastSeenTime = -1.0;				// < 0: nie gesehen
@@ -51,15 +52,24 @@ public:
 	void Remove(FMilUnitId Unit) { Contacts.Remove(Unit); }
 
 	const FMilContact* Find(FMilUnitId Unit) const { return Contacts.Find(Unit); }
+
+	// Fahrzeugkontakte (P5-M4): gleiche Regeln, eigene Liste
+	void ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now);
+	void ReportVehicleHeard(FMilVehicleId Vehicle, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds);
+	void RemoveVehicle(FMilVehicleId Vehicle) { VehicleContacts.Remove(Vehicle); }
+	const FMilContact* FindVehicle(FMilVehicleId Vehicle) const { return VehicleContacts.Find(Vehicle); }
+	int32 NumVehicles() const { return VehicleContacts.Num(); }
+	void GetSortedVehicles(TArray<const FMilContact*>& Out) const;
 	bool IsSeen(FMilUnitId Unit, double Now, double SeenMemorySeconds) const;
 	int32 Num() const { return Contacts.Num(); }
 	int32 NumSeen(double Now, double SeenMemorySeconds) const;
 	// Alle Kontakte nach Einheiten-ID sortiert (deterministische Auswertung)
 	void GetSorted(TArray<const FMilContact*>& Out) const;
-	void Reset() { Contacts.Reset(); }
+	void Reset() { Contacts.Reset(); VehicleContacts.Reset(); }
 
 private:
 	TMap<FMilUnitId, FMilContact> Contacts;
+	TMap<FMilVehicleId, FMilContact> VehicleContacts;
 };
 
 namespace MilSim::Perception

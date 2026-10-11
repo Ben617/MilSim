@@ -32,6 +32,46 @@ void FMilContactList::Prune(double Now, double ForgetSeconds)
 			It.RemoveCurrent();
 		}
 	}
+	for (auto It = VehicleContacts.CreateIterator(); It; ++It)
+	{
+		if (Now - It.Value().LastUpdateTime > ForgetSeconds)
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void FMilContactList::ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now)
+{
+	FMilContact& Contact = VehicleContacts.FindOrAdd(Vehicle);
+	Contact.Vehicle = Vehicle;
+	Contact.Location = Location;
+	Contact.Accuracy = 0.f;
+	Contact.LastSeenTime = Now;
+	Contact.LastUpdateTime = Now;
+}
+
+void FMilContactList::ReportVehicleHeard(FMilVehicleId Vehicle, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds)
+{
+	FMilContact& Contact = VehicleContacts.FindOrAdd(Vehicle);
+	Contact.Vehicle = Vehicle;
+	Contact.LastHeardTime = Now;
+	Contact.LastUpdateTime = Now;
+	if (!Contact.IsSeen(Now, SeenMemorySeconds))
+	{
+		Contact.Location = ApproxLocation;
+		Contact.Accuracy = Accuracy;
+	}
+}
+
+void FMilContactList::GetSortedVehicles(TArray<const FMilContact*>& Out) const
+{
+	Out.Reset(VehicleContacts.Num());
+	for (const TPair<FMilVehicleId, FMilContact>& Pair : VehicleContacts)
+	{
+		Out.Add(&Pair.Value);
+	}
+	Out.Sort([](const FMilContact& A, const FMilContact& B) { return A.Vehicle < B.Vehicle; });
 }
 
 bool FMilContactList::IsSeen(FMilUnitId Unit, double Now, double SeenMemorySeconds) const

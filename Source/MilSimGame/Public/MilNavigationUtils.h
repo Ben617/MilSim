@@ -11,4 +11,13 @@ namespace MilSim::Navigation
 	// Umwege), Standard unbegrenzt. false, wenn kein Navmesh oder kein Pfad.
 	MILSIMGAME_API bool FindPath(UWorld* World, const FVector& Start, const FVector& Goal, TArray<FVector>& OutPoints,
 		double CostLimit = TNumericLimits<double>::Max());
+
+	// Wie FindPath, aber auf dem Navmesh des passenden Agenten (P5-M4: Fahrzeuge, Agent "Vehicle"); faellt auf den
+	// Standard zurueck, wenn es keinen passenden gibt.
+	MILSIMGAME_API bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight,
+		TArray<FVector>& OutPoints);
+
+	// Punkt auf das Navmesh des Agenten projizieren (false, wenn nicht moeglich)
+	MILSIMGAME_API bool ProjectForAgent(UWorld* World, const FVector& Point, float AgentRadius, float AgentHeight, FVector& OutPoint,
+		const FVector& Extent = FVector(500.f, 500.f, 500.f));
 }

@@ -199,6 +199,9 @@ void UMilCoverSubsystem::UpdateThreatMaps(float Seconds)
 				continue;
 			}
 			List->GetSorted(Sorted);
+			TArray<const FMilContact*> SortedVehicles;
+			List->GetSortedVehicles(SortedVehicles);
+			Sorted.Append(SortedVehicles); // Fahrzeuge (P5-M4)
 			for (const FMilContact* Contact : Sorted)
 			{
 				if (!Contact->IsSeen(Perception->GetTime(), UMilPerceptionSubsystem::SeenMemorySeconds)

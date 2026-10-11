@@ -32,4 +32,55 @@ namespace MilSim::Navigation
 		}
 		return true;
 	}
+
+	namespace
+	{
+		const ANavigationData* FindNavData(UWorld* World, float AgentRadius, float AgentHeight)
+		{
+			UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+			if (!Navigation)
+			{
+				return nullptr;
+			}
+			const FNavAgentProperties Props(AgentRadius, AgentHeight);
+			const ANavigationData* NavData = Navigation->GetNavDataForProps(Props);
+			return NavData ? NavData : Navigation->GetDefaultNavDataInstance();
+		}
+	}
+
+	bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight, TArray<FVector>& OutPoints)
+	{
+		OutPoints.Reset();
+		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		const ANavigationData* NavData = FindNavData(World, AgentRadius, AgentHeight);
+		if (!Navigation || !NavData)
+		{
+			return false;
+		}
+		const FPathFindingQuery Query(nullptr, *NavData, Start, Goal, NavData->GetDefaultQueryFilter());
+		const FPathFindingResult Result = Navigation->FindPathSync(Query, EPathFindingMode::Regular);
+		if (!Result.IsSuccessful() || !Result.Path.IsValid() || Result.Path->GetPathPoints().Num() < 2)
+		{
+			return false;
+		}
+		const TArray<FNavPathPoint>& Points = Result.Path->GetPathPoints();
+		for (int32 i = 1; i < Points.Num(); ++i)
+		{
+			OutPoints.Add(Points[i].Location);
+		}
+		return true;
+	}
+
+	bool ProjectForAgent(UWorld* World, const FVector& Point, float AgentRadius, float AgentHeight, FVector& OutPoint, const FVector& Extent)
+	{
+		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		const ANavigationData* NavData = FindNavData(World, AgentRadius, AgentHeight);
+		FNavLocation Location;
+		if (!Navigation || !NavData || !Navigation->ProjectPointToNavigation(Point, Location, Extent, NavData))
+		{
+			return false;
+		}
+		OutPoint = Location.Location;
+		return true;
+	}
 }

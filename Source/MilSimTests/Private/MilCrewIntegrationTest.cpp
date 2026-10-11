@@ -150,7 +150,7 @@ bool FMilCrewIntegrationTest::RunTest(const FString& Parameters)
 		{
 			Hidden += Crew->IsInVehicle(Store.IndexOf(U)) ? 1 : 0;
 			Near += FMath::Min(FVector::Dist2D(Store.FindTransform(U)->Location, VStore.FindTransform(Jeeps[0])->Location),
-				FVector::Dist2D(Store.FindTransform(U)->Location, VStore.FindTransform(Jeeps[1])->Location)) < 1500.f ? 1 : 0; // Fruehere laufen schon in die Formation
+				FVector::Dist2D(Store.FindTransform(U)->Location, VStore.FindTransform(Jeeps[1])->Location)) < 2500.f ? 1 : 0; // Fruehere laufen schon in die Formation (Gruppenausdehnung)
 		}
 		TestEqual(TEXT("Maske leer"), Hidden, 0);
 		TestEqual(TEXT("Ausgestiegene neben den Jeeps"), Near, SquadUnits.Num());
