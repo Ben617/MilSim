@@ -5,6 +5,7 @@
 #include "MilOrgAISubsystem.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -31,6 +32,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrgAISubsystem = Collection.InitializeDependency<UMilOrgAISubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
+	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -99,6 +101,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Commands);
 			CommandSubsystem->ProcessPendingCommands();
+			OrderSubsystem->SimulateStep(StepSeconds);
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, FormationAssign);

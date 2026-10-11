@@ -11,6 +11,7 @@
 #include "MilGameplayTags.h"
 #include "MilMovementSubsystem.h"
 #include "MilOrganizationSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
@@ -29,6 +30,8 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
+	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
+	OrderSubsystem->OnOrderFinished.AddUObject(this, &UMilCommandSubsystem::HandleOrderFinished);
 	MovementSubsystem->OnUnitMovementFinished.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	FormationSubsystem->OnUnitFormationSettled.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilCommandSubsystem::HandleUnitRemoved);
@@ -49,7 +52,10 @@ void UMilCommandSubsystem::Deinitialize()
 	{
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
 	}
-	ActiveCommands.Reset();
+	if (OrderSubsystem)
+	{
+		OrderSubsystem->OnOrderFinished.RemoveAll(this);
+	}
 	PendingCommands.Reset();
 	Super::Deinitialize();
 }
@@ -145,6 +151,15 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	const auto ParamsLookup = [this](FMilOrgId Org) { return FormationSubsystem->GetParamsForOrg(Org); };
 	const auto Exists = [&Store](FMilUnitId Unit) { return Store.Contains(Unit); };
 
+	// Haltungs-Policy (P4-M1): zum Bewegen aufstehen, sofern nicht "Haltung beibehalten" befohlen ist
+	if (Request.Options.PosturePolicy == EMilPosturePolicy::Auto)
+	{
+		for (const FMilUnitId Unit : Units)
+		{
+			MilSim::Posture::Request(*Store.FindPostureMutable(Unit), MilSimTags::Posture_Standing, *Store.FindStats(Unit));
+		}
+	}
+
 	// Gemeinsame Geschwindigkeit = langsamste Einheit, damit die Gruppe zusammen ankommt
 	float GroupSpeed = TNumericLimits<float>::Max();
 	FVector Centroid = FVector::ZeroVector;
@@ -221,10 +236,9 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 
 	for (const FMilUnitId Unit : Units)
 	{
-		DetachUnitFromCurrentCommand(Unit, TEXT("neuer Befehl"));
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
 	}
-	FActiveCommand& Command = ActiveCommands.Add(CommandId);
-	Command.Type = Request.CommandType;
+	OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
 
 	// Alle Einheiten gehoeren zum Befehl; Folger erhalten keinen eigenen Pfad. Ein Bewegungsbefehl hebt Angriffsbefehle auf.
 	for (const FMilUnitId Unit : Units)
@@ -235,7 +249,6 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		Order->CurrentCommand = CommandId;
 		Order->CommandType = Request.CommandType;
 		Order->State = MilSimTags::UnitState_Moving;
-		Command.RemainingUnits.Add(Unit);
 	}
 
 	// Anker (Verbandsfuehrer bzw. Einzeleinheiten) bekommen Pfade
@@ -249,7 +262,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		Store.FindMovementMutable(Anchor)->DesiredSpeed = GroupSpeed;
 	}
 
-	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, Command.RemainingUnits);
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, Units);
 
 #if ENABLE_DRAW_DEBUG
 	DrawDebugCircle(GetWorld(), Request.TargetLocation + FVector(0, 0, 10), 150.f, 24, bFast ? FColor::Orange : FColor::Green,
@@ -280,7 +293,7 @@ void UMilCommandSubsystem::ExecuteFormTeam(TConstArrayView<FMilUnitId> Units)
 {
 	for (const FMilUnitId Unit : Units)
 	{
-		DetachUnitFromCurrentCommand(Unit, TEXT("Truppbildung"));
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
 	}
 	const FMilOrgId NewOrg = OrganizationSubsystem->FormTeam(Units, GetDefault<UMilSimSettings>()->TeamEchelon);
 	if (NewOrg.IsValid())
@@ -291,10 +304,19 @@ void UMilCommandSubsystem::ExecuteFormTeam(TConstArrayView<FMilUnitId> Units)
 
 void UMilCommandSubsystem::ExecuteStop(TConstArrayView<FMilUnitId> Units)
 {
+	StopUnits(Units, EMilOrderExit::Stopped);
+}
+
+void UMilCommandSubsystem::StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrderExit Exit)
+{
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	for (const FMilUnitId Unit : Units)
 	{
-		DetachUnitFromCurrentCommand(Unit, TEXT("Stopp"));
+		if (!Store.Contains(Unit))
+		{
+			continue;
+		}
+		DetachUnitFromCurrentCommand(Unit, Exit);
 		Store.FindPathMutable(Unit)->Reset();
 		FMilUnitMovement* Movement = Store.FindMovementMutable(Unit);
 		Movement->DesiredSpeed = 0.f;
@@ -307,24 +329,27 @@ void UMilCommandSubsystem::ExecuteStop(TConstArrayView<FMilUnitId> Units)
 	}
 }
 
-void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, const TCHAR* Reason)
+void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit)
 {
 	const FMilUnitOrderState* Order = UnitSubsystem->GetStore().FindOrderState(Unit);
-	if (!Order || !Order->CurrentCommand.IsValid())
+	if (Order && Order->CurrentCommand.IsValid())
 	{
-		return;
+		OrderSubsystem->RemoveUnit(Order->CurrentCommand, Unit, Exit);
 	}
-	const FMilCommandId CommandId = Order->CurrentCommand;
-	if (FActiveCommand* Command = ActiveCommands.Find(CommandId))
+}
+
+void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
+{
+	// Abbruch durch Bedingung (Verluste, Zeit, Munition): verbliebene Einheiten anhalten
+	if (Order.Status == EMilOrderStatus::Aborted && !Order.RemainingUnits.IsEmpty())
 	{
-		Command->RemainingUnits.Remove(Unit);
-		if (Command->RemainingUnits.IsEmpty())
-		{
-			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s beendet (%s)"), *CommandId.ToString(), Reason);
-			ActiveCommands.Remove(CommandId);
-			OrganizationSubsystem->ClearCommand(CommandId);
-		}
+		StopUnits(Order.RemainingUnits, EMilOrderExit::Stopped);
 	}
+}
+
+int32 UMilCommandSubsystem::NumActiveCommands() const
+{
+	return OrderSubsystem->NumActiveOrders() + PendingCommands.Num();
 }
 
 void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints)
@@ -346,7 +371,7 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 
 void UMilCommandSubsystem::HandleUnitMovementFinished(FMilUnitId Unit)
 {
-	DetachUnitFromCurrentCommand(Unit, TEXT("alle Einheiten am Ziel"));
+	DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Arrived);
 	if (FMilUnitOrderState* Order = UnitSubsystem->GetStoreMutable().FindOrderStateMutable(Unit))
 	{
 		Order->CurrentCommand = FMilCommandId();
@@ -356,12 +381,12 @@ void UMilCommandSubsystem::HandleUnitMovementFinished(FMilUnitId Unit)
 
 void UMilCommandSubsystem::HandleUnitRemoved(FMilUnitId Unit)
 {
-	DetachUnitFromCurrentCommand(Unit, TEXT("Einheit entfernt"));
+	DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Lost);
 }
 
 FGameplayTag UMilCommandSubsystem::GetActiveCommandType(FMilCommandId Command) const
 {
-	const FActiveCommand* Found = ActiveCommands.Find(Command);
+	const FMilOrder* Found = OrderSubsystem->FindOrder(Command);
 	return Found ? Found->Type : FGameplayTag();
 }
 
@@ -382,7 +407,7 @@ void UMilCommandSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGa
 	{
 		return;
 	}
-	DetachUnitFromCurrentCommand(Unit, TEXT("Einheit ausgefallen"));
+	DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Lost);
 	if (FMilUnitOrderState* Order = UnitSubsystem->GetStoreMutable().FindOrderStateMutable(Unit))
 	{
 		Order->CurrentCommand = FMilCommandId();

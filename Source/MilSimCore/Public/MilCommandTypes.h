@@ -18,6 +18,53 @@ enum class EMilCommandRejectReason : uint8
 
 MILSIMCORE_API const TCHAR* LexToString(EMilCommandRejectReason Reason);
 
+// Haltung beim Bewegen (P4-M1)
+UENUM(BlueprintType)
+enum class EMilPosturePolicy : uint8
+{
+	Auto,   // zum Bewegen aufstehen (spaeter: unter Unterdrueckung kriechen, P4-M6)
+	Keep,   // Haltung beibehalten (langsam im Liegen/Knien)
+};
+
+// Abbruchbedingungen eines Auftrags (P4-M1); Standard: keine
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilOrderAbortConditions
+{
+	GENERATED_BODY()
+
+	// Abbruch, wenn dieser Anteil der Einheiten ausgefallen ist (1 = nie)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	float MaxLossFraction = 1.f;
+
+	// Abbruch nach dieser Zeit in Sekunden Simulationszeit (0 = nie)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0"))
+	float TimeLimitSeconds = 0.f;
+
+	// Abbruch, wenn die Munition unter diesen Anteil des Ausgangsbestands faellt (0 = nie)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	float MinAmmoFraction = 0.f;
+};
+
+// Ausfuehrungsoptionen eines Auftrags (P4-M1); werden mit der Anforderung uebertragen
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilOrderOptions
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	int32 Priority = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	EMilPosturePolicy PosturePolicy = EMilPosturePolicy::Auto;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilOrderAbortConditions Abort;
+
+	// Erlaubtes Verhalten (MilSim.Behavior.*, ab P4-M4/M7 ausgewertet)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FGameplayTagContainer AllowedBehaviors;
+};
+
 // Befehlsanforderung: was ein Spieler (oder spaeter eine KI) moechte. Enthaelt nur IDs und Werte,
 // damit sie spaeter unveraendert als Server-RPC uebertragen werden kann.
 USTRUCT(BlueprintType)
@@ -45,6 +92,10 @@ struct MILSIMCORE_API FMilCommandRequest
 	// Ziel-Einheit (z. B. bei Attack)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	FMilUnitId TargetUnit;
+
+	// Ausfuehrungsoptionen fuer Auftraege (Prioritaet, Haltung, Abbruchbedingungen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilOrderOptions Options;
 };
 
 USTRUCT(BlueprintType)

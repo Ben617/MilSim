@@ -1,0 +1,82 @@
+#include "MilOrder.h"
+#include "MilGameplayTags.h"
+
+const TCHAR* LexToString(EMilOrderStatus Status)
+{
+	switch (Status)
+	{
+	case EMilOrderStatus::Pending: return TEXT("Pending");
+	case EMilOrderStatus::Active: return TEXT("Active");
+	case EMilOrderStatus::Succeeded: return TEXT("Succeeded");
+	case EMilOrderStatus::Failed: return TEXT("Failed");
+	case EMilOrderStatus::Aborted: return TEXT("Aborted");
+	default: return TEXT("?");
+	}
+}
+
+namespace MilSim::Orders
+{
+	FGameplayTag EvaluateAbort(const FMilOrderAbortConditions& Conditions, const FMilOrderProgress& Progress)
+	{
+		if (Conditions.MaxLossFraction < 1.f && Progress.InitialUnits > 0)
+		{
+			const float Losses = 1.f - static_cast<float>(Progress.ActiveUnits) / Progress.InitialUnits;
+			if (Losses >= Conditions.MaxLossFraction - UE_KINDA_SMALL_NUMBER)
+			{
+				return MilSimTags::OrderResult_Losses;
+			}
+		}
+		if (Conditions.TimeLimitSeconds > 0.f && Progress.ElapsedSeconds >= Conditions.TimeLimitSeconds - UE_KINDA_SMALL_NUMBER)
+		{
+			return MilSimTags::OrderResult_Timeout;
+		}
+		if (Conditions.MinAmmoFraction > 0.f && Progress.InitialRounds > 0
+			&& static_cast<float>(Progress.Rounds) / Progress.InitialRounds < Conditions.MinAmmoFraction)
+		{
+			return MilSimTags::OrderResult_Ammo;
+		}
+		return FGameplayTag();
+	}
+
+	void ResolveFinalStatus(int32 Arrived, int32 Superseded, int32 Stopped, int32 Lost, EMilOrderStatus& OutStatus, FGameplayTag& OutResult)
+	{
+		if (Arrived > 0)
+		{
+			OutStatus = EMilOrderStatus::Succeeded;
+			OutResult = MilSimTags::OrderResult_Completed;
+		}
+		else if (Lost > 0 && Superseded == 0 && Stopped == 0)
+		{
+			OutStatus = EMilOrderStatus::Failed;
+			OutResult = MilSimTags::OrderResult_AllUnitsLost;
+		}
+		else if (Stopped >= Superseded)
+		{
+			OutStatus = EMilOrderStatus::Aborted;
+			OutResult = MilSimTags::OrderResult_Stopped;
+		}
+		else
+		{
+			OutStatus = EMilOrderStatus::Aborted;
+			OutResult = MilSimTags::OrderResult_Superseded;
+		}
+	}
+
+	EMilOrderStatus RollUpStatus(TConstArrayView<EMilOrderStatus> Children)
+	{
+		bool bAnySucceeded = false;
+		bool bAnyAborted = false;
+		bool bAnyActive = false;
+		for (const EMilOrderStatus Status : Children)
+		{
+			bAnySucceeded |= Status == EMilOrderStatus::Succeeded;
+			bAnyAborted |= Status == EMilOrderStatus::Aborted;
+			bAnyActive |= Status == EMilOrderStatus::Active || Status == EMilOrderStatus::Pending;
+		}
+		if (Children.IsEmpty() || bAnyActive)
+		{
+			return EMilOrderStatus::Active;
+		}
+		return bAnySucceeded ? EMilOrderStatus::Succeeded : (bAnyAborted ? EMilOrderStatus::Aborted : EMilOrderStatus::Failed);
+	}
+}

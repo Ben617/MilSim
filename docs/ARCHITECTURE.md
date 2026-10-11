@@ -192,6 +192,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSimPerf.Stress.Far_<N>` | **Lasttest:** alle Züge aggregiert und in Bewegung; ≥ 90 % aggregiert, kein Schuss, Bewegung > 10 m |
 | `MilSim.Core.Simulation.SpatialGridGroupsAndSegments` | Gruppen- und Segmentabfrage gegen Brute-Force (je 50 Zufallsabfragen, 2 000 Punkte), ohne Gruppen |
 | `MilSim.Game.Integration.NavClearance` | **PIE (Stress-Karte):** 3 000 Zufallsstrecken im Hindernisfeld – „frei“ ist nie blockiert; Punkt im Gebäude nicht frei, offenes Gelände frei |
+| `MilSim.Core.Orders.StatusAndAbort` | Abbruch nach Verlusten/Zeit/Munition (Grenzen, Vorrang), Endstatus je Austrittsgründen, Status aus Kindern |
+| `MilSim.Game.Integration.Orders` | **PIE (direkte Schritte):** liegender Zug steht zum Marsch auf, Auftrag aktiv → erfüllt (alle angekommen, letzter Auftrag des Zuges); Zeitgrenze 1 s → abgebrochen (Timeout), kein Auftrag/Befehlspfad mehr; Ablösung → Superseded; Policy Keep → bleibt liegen |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -402,6 +404,19 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Auftragsmodell (Phase 4, P4-M1)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilOrder.h` (Core) | `FMilOrder` (ID = Befehls-ID, Eltern/Kinder für Befehlsketten, Typ, Ziel, Optionen, ursprüngliche/verbliebene Einheiten, Verbände, Status, Ergebnis, Dauer, Zähler je Austrittsgrund), `EMilOrderStatus`, `EMilOrderExit`; reine Funktionen `EvaluateAbort` (Verluste → Zeit → Munition), `ResolveFinalStatus`, `RollUpStatus` |
+| `FMilOrderOptions` / `FMilOrderAbortConditions` (Core, in `FMilCommandRequest`) | Priorität, Haltungs-Policy (`Auto` = zum Bewegen aufstehen, `Keep`), Abbruchbedingungen (Verlustanteil, Zeitgrenze, Mindestmunition), erlaubtes Verhalten (`MilSim.Behavior.*`, ab P4-M4) |
+| Tags `MilSim.OrderResult.*` | Completed, Superseded, Stopped, AllUnitsLost, Losses, Timeout, Ammo |
+| `UMilOrderSubsystem` | aktive Aufträge, Fortschreiben im festen Takt direkt nach den Befehlen (Zeit, Abbruchprüfung nur bei gesetzten Bedingungen), Austritt je Einheit, Endstatus, Verlauf (64), letzter Auftrag je Verband, `OnOrderFinished` |
+| `UMilCommandSubsystem` | Bewegungsbefehle erzeugen Aufträge; Ankunft/Ablösung/Stopp/Ausfall melden den Austrittsgrund; bei Abbruch durch Bedingung werden die verbliebenen Einheiten angehalten; Haltungs-Policy `Auto` lässt vor der Bewegung aufstehen (offene Entscheidung aus Phase 2 umgesetzt) |
+| Debug-Panel | Zeile „Verbandsauftrag: Typ – Status (Ergebnis), Dauer, Einheiten“ bzw. „Letzter Auftrag …“ für den obersten vollständig ausgewählten Verband |
+
+Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordnung → … (Rest unverändert). Sofortbefehle (Halt, Formation, Haltung, ROE, Nachladen, Trupp bilden, Feuer auf Ziel) erzeugen keinen Auftrag.
 
 ## Weg zu Mass Entity (Phase 3)
 

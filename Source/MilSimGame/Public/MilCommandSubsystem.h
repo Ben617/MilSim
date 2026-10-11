@@ -3,17 +3,20 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilCommandTypes.h"
+#include "MilOrder.h"
 #include "MilCommandSubsystem.generated.h"
 
 class UMilUnitSubsystem;
 class UMilMovementSubsystem;
 class UMilOrganizationSubsystem;
 class UMilFormationSubsystem;
+class UMilOrderSubsystem;
 
 // Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Warteschlange -> Ausfuehrung im naechsten
 // Simulationsschritt (ProcessPendingCommands, aufgerufen vom UMilSimulationSubsystem). Dadurch werden Befehle
 // immer an einer definierten Stelle des festen Takts wirksam (reproduzierbar, spaeter Server-RPC-Punkt).
-// Lokale Eingaben veraendern den Weltzustand nie direkt.
+// Lokale Eingaben veraendern den Weltzustand nie direkt. Laufende Befehle (Bewegen) sind Auftraege im
+// UMilOrderSubsystem (P4-M1: Status, Ergebnis, Abbruchbedingungen).
 UCLASS()
 class MILSIMGAME_API UMilCommandSubsystem : public UWorldSubsystem
 {
@@ -30,19 +33,13 @@ public:
 	// Fuehrt alle eingereihten Befehle aus (erneute Pruefung gegen den aktuellen Zustand)
 	void ProcessPendingCommands();
 
-	// Aktive und noch eingereihte Befehle
-	int32 NumActiveCommands() const { return ActiveCommands.Num() + PendingCommands.Num(); }
+	// Aktive Auftraege und noch eingereihte Befehle
+	int32 NumActiveCommands() const;
 
 	// Typ eines aktiven Befehls (leerer Tag, wenn nicht aktiv)
 	FGameplayTag GetActiveCommandType(FMilCommandId Command) const;
 
 private:
-	struct FActiveCommand
-	{
-		FGameplayTag Type;
-		TArray<FMilUnitId> RemainingUnits;
-	};
-
 	void ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation);
@@ -52,7 +49,9 @@ private:
 	void ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target);
 	void ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
 	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
-	void DetachUnitFromCurrentCommand(FMilUnitId Unit, const TCHAR* Reason);
+	void DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit);
+	void HandleOrderFinished(const FMilOrder& Order);
+	void StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrderExit Exit);
 	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
 	void HandleUnitMovementFinished(FMilUnitId Unit);
 	void HandleUnitRemoved(FMilUnitId Unit);
@@ -63,7 +62,6 @@ private:
 		FMilCommandRequest Request;
 	};
 
-	TMap<FMilCommandId, FActiveCommand> ActiveCommands;
 	TArray<FPendingCommand> PendingCommands;
 	FMilIdAllocator CommandIdAllocator;
 	bool bWarnedNoNavigation = false;
@@ -79,4 +77,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMilOrderSubsystem> OrderSubsystem;
 };

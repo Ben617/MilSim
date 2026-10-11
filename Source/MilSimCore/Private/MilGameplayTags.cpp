@@ -27,6 +27,14 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Idle, "MilSim.UnitState.Idle", "Einheit ohne aktiven Auftrag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Moving, "MilSim.UnitState.Moving", "Einheit bewegt sich");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Completed, "MilSim.OrderResult.Completed", "Auftrag erfuellt");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Superseded, "MilSim.OrderResult.Superseded", "durch neuen Befehl abgeloest");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Stopped, "MilSim.OrderResult.Stopped", "gestoppt");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_AllUnitsLost, "MilSim.OrderResult.AllUnitsLost", "alle Einheiten ausgefallen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Losses, "MilSim.OrderResult.Losses", "Abbruch: Verlustgrenze erreicht");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Timeout, "MilSim.OrderResult.Timeout", "Abbruch: Zeitgrenze erreicht");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Ammo, "MilSim.OrderResult.Ammo", "Abbruch: Munition unter Grenze");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Echelon, "MilSim.Echelon", "Wurzel der Hierarchieebenen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Faction, "MilSim.Faction", "Wurzel der Fraktionen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Formation, "MilSim.Formation", "Wurzel der Formationen");

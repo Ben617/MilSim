@@ -1,5 +1,6 @@
 #include "SMilOrgTreePanel.h"
 #include "MilSimProfiling.h"
+#include "MilOrderSubsystem.h"
 #include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -33,6 +34,28 @@ namespace
 		if (Type == MilSimTags::Command_MoveFast) { return LOCTEXT("CmdMoveFast", "Schnell bewegen"); }
 		if (Type == MilSimTags::Command_Stop) { return LOCTEXT("CmdStop", "Halt"); }
 		return Type.IsValid() ? FText::FromName(Type.GetTagName()) : LOCTEXT("CmdNone", "kein Auftrag");
+	}
+
+	FString OrderStatusDisplay(const FMilOrder& Order)
+	{
+		const TCHAR* Status = TEXT("?");
+		switch (Order.Status)
+		{
+		case EMilOrderStatus::Pending: Status = TEXT("wartet"); break;
+		case EMilOrderStatus::Active: Status = TEXT("aktiv"); break;
+		case EMilOrderStatus::Succeeded: Status = TEXT("erfuellt"); break;
+		case EMilOrderStatus::Failed: Status = TEXT("fehlgeschlagen"); break;
+		case EMilOrderStatus::Aborted: Status = TEXT("abgebrochen"); break;
+		}
+		FString Result;
+		if (Order.Result.IsValid())
+		{
+			const FString Name = Order.Result.ToString();
+			int32 Dot;
+			Result = FString::Printf(TEXT(" (%s)"), Name.FindLastChar(TEXT('.'), Dot) ? *Name.Mid(Dot + 1) : *Name);
+		}
+		return FString::Printf(TEXT("%s%s, %.0f s, %d/%d Einheiten"), Status, *Result, Order.ElapsedSeconds,
+			Order.IsFinished() ? Order.Arrived : Order.RemainingUnits.Num(), Order.Units.Num());
 	}
 
 	FText ConditionDisplayName(const FGameplayTag& Condition)
@@ -367,6 +390,23 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		}
 		Text = FString::Printf(TEXT("%d Einheiten ausgewaehlt (%d in Bewegung)\nVerwundet: %d, ausgefallen: %d\nMunition gesamt: %d Schuss"),
 			Selected.Num(), Moving, Wounded, Down, Rounds);
+	}
+
+	// Auftrag des obersten vollstaendig ausgewaehlten Verbandes (laufend oder zuletzt beendet)
+	TArray<FMilOrgId> TopOrgs;
+	Orgs->GetModel().FindTopOrgsFullyCovered(Selected, TopOrgs);
+	const UMilOrderSubsystem* OrderSys = World->GetSubsystem<UMilOrderSubsystem>();
+	if (!TopOrgs.IsEmpty() && OrderSys)
+	{
+		const FMilOrgNode* Node = Orgs->GetModel().FindOrg(TopOrgs[0]);
+		if (const FMilOrder* Active = Node ? OrderSys->FindOrder(Node->CurrentCommand) : nullptr)
+		{
+			Text += FString::Printf(TEXT("\nVerbandsauftrag: %s - %s"), *CommandDisplayName(Active->Type).ToString(), *OrderStatusDisplay(*Active));
+		}
+		else if (const FMilOrder* Last = OrderSys->FindLastOrderOfOrg(TopOrgs[0]))
+		{
+			Text += FString::Printf(TEXT("\nLetzter Auftrag: %s - %s"), *CommandDisplayName(Last->Type).ToString(), *OrderStatusDisplay(*Last));
+		}
 	}
 
 	Text += Own > 0
