@@ -28,7 +28,8 @@ public:
 	// werden per Navmesh-Strahl verworfen
 	// DeferredValidation (je Einheitenindex, optional): 1 = Navmesh-Pruefung der Verschiebung uebernimmt die gestaffelte
 	// Folger-Pruefung des Formationssystems (Simulations-LOD), hier keine eigene Pruefung
-	void ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation = {});
+	// Frozen (optional): 1 = starr mitgefuehrt (aggregierter Verband) -> unbeweglich, keine Pruefung
+	void ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation = {}, TConstArrayView<uint8> Frozen = {});
 
 	// Debug-Zeichnung (CVar MilSim.Debug.ShowPaths), einmal pro Frame
 	void DrawDebug() const;

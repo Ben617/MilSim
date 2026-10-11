@@ -27,7 +27,8 @@ public:
 
 	// Simulation (vom UMilSimulationSubsystem): Zuordnungen bei Bedarf neu berechnen, Folger bewegen
 	void RebuildIfDirty();
-	void SimulateFollowStep(float StepSeconds);
+	// Frozen (optional, je Einheitenindex): 1 = starr mitgefuehrt (aggregierter Verband) -> folgt nicht einzeln
+	void SimulateFollowStep(float StepSeconds, TConstArrayView<uint8> Frozen = {});
 	void MarkDirty() { bDirty = true; }
 
 	// Einheiten aus der Formation loesen (Einzelbefehl) bzw. wieder eingliedern
@@ -36,6 +37,11 @@ public:
 	// Stellt einen Verband sofort in Formation auf (Mittelpunkt bei Origin, Blickrichtung = Origin-Yaw)
 	// Je Einheitenindex: 1 = Navmesh-Pruefung erfolgt gestaffelt in der Folger-Pruefung (Simulations-LOD Medium/Low)
 	TConstArrayView<uint8> GetDeferredValidationMask() const { return DeferredValidationMask; }
+
+	// Zaehlt jede Neuberechnung der Formationszuordnung (Aggregation erkennt so Strukturaenderungen)
+	int32 GetAssignmentRevision() const { return AssignmentRevision; }
+	// Folger-Pruefung fuer diese Einheitenindizes ab ihrer aktuellen Position neu beginnen (nach Versetzen)
+	void ResetValidatedPositions(TConstArrayView<int32> UnitIndices);
 
 	void SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin);
 
@@ -79,6 +85,12 @@ private:
 	TArray<FVector> LastValidated;
 	// Je Einheitenindex: 1 = Folger mit gestaffelter Pruefung (Abstandshaltung prueft nicht selbst)
 	TArray<uint8> DeferredValidationMask;
+	int32 AssignmentRevision = 0;
+	// Folge-Eintraege ohne starr mitgefuehrte Einheiten (aggregierte Verbaende) und ihre Platzkorrekturen
+	TArray<MilSim::Movement::FFollowEntry> ActiveEntriesScratch;
+	TArray<FVector> ActiveCorrectionsScratch;
+	// Je Einheitenindex: 1 = starr mitgefuehrt (aggregierter Verband), gilt waehrend SimulateFollowStep
+	TConstArrayView<uint8> CurrentFrozen;
 	TArray<int32> SettledScratch;
 	TArray<float> SpeedFactorScratch;
 	bool bDirty = true;

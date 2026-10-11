@@ -11,6 +11,7 @@ enum class EMilSimSegment : uint8
 	Commands,         // Befehle ausfuehren (inkl. Pfadsuche fuer Anker)
 	FormationAssign,  // Formationszuordnung bei Bedarf
 	SimLOD,           // Gefechtsrelevanz/Simulations-LOD bestimmen
+	Aggregation,      // aggregieren/disaggregieren und Mitglieder nachfuehren
 	Movement,         // Pfadbewegung
 	Follow,           // Formationsfolgen (inkl. Navmesh-Pruefung und Umwege)
 	Separation,       // Abstandshaltung
@@ -42,6 +43,7 @@ enum class EMilSimCounter : uint8
 	SimLODHigh,   // Einheiten je Simulations-LOD-Stufe
 	SimLODMedium,
 	SimLODLow,
+	AggregatedUnits, // starr mitgefuehrte Soldaten aggregierter Verbaende
 	Count
 };
 

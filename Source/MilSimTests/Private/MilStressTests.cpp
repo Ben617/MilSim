@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -64,6 +64,12 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 		case EMilBenchmarkScenario::Idle:
 			TestEqual(TEXT("Leerlauf: kein Kontakt, keine Schuesse"), Result.ShotsFired, 0);
 			TestTrue(FString::Printf(TEXT("Leerlauf: Einheiten stehen (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters < 2.0);
+			break;
+		case EMilBenchmarkScenario::Far:
+			TestEqual(TEXT("Fern: kein Kontakt"), Result.ShotsFired, 0);
+			TestTrue(FString::Printf(TEXT("Fern: fast alle Soldaten aggregiert (%d)"), Result.AggregatedSoldiersAtEnd),
+				Result.AggregatedSoldiersAtEnd >= Result.SpawnedSoldiers * 9 / 10);
+			TestTrue(FString::Printf(TEXT("Fern: Verbaende bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
 			break;
 		case EMilBenchmarkScenario::Fight:
 			TestTrue(FString::Printf(TEXT("Gefecht: Schuesse (%d) und Treffer (%d)"), Result.ShotsFired, Result.EnemyHits), Result.ShotsFired > 0 && Result.EnemyHits > 0);

@@ -1,6 +1,6 @@
 """Legt die Phase-3-Inhalte von MilSim an (idempotent).
 
-- Stress-Karte /Game/MilSim/Maps/L_Phase3_Stress fuer die Belastungstests (P3-M1): 1,6 x 1,6 km Boden,
+- Stress-Karte /Game/MilSim/Maps/L_Phase3_Stress fuer die Belastungstests (P3-M1): 2,4 x 2,4 km Boden (seit P3-M5),
   Hindernisfeld (Gebaeude, Mauern) zwischen den Fronten, Navmesh-Volumen, Navmesh gebaut und gespeichert.
   Keine Spawner: die Verbaende erzeugt UMilBenchmarkSubsystem (MilSim.Bench.Run / MilSim.Bench.Spawn).
 
@@ -8,7 +8,8 @@ Voraussetzung: create_phase1_content.py wurde ausgefuehrt (Data Assets).
 Ausfuehren (Editor geschlossen):
   UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_phase3_content.py" -unattended -nopause -nosplash
 
-Eine bestehende Karte wird NICHT veraendert (RECREATE_MAP = True setzt sie neu auf).
+Eine bestehende Karte wird nicht neu aufgesetzt (RECREATE_MAP = True setzt sie neu auf); Boden und Navmesh-Volumen
+werden aber auf die unten angegebene Groesse gebracht (Erweiterung P3-M5 fuer den Lastfall "Far").
 """
 
 import unreal
@@ -16,10 +17,11 @@ import unreal
 STRESS_MAP_PATH = "/Game/MilSim/Maps/L_Phase3_Stress"
 RECREATE_MAP = False
 
-# Belegter Bereich laut UMilBenchmarkSubsystem: Fronten bei x = -/+180 m, bis 12 Spalten (y +-330 m), bis 8 Reihen
-# nach hinten (|x| <= 530 m) -> Navmesh-Volumen 1 400 m x 900 m
+# Belegter Bereich laut UMilBenchmarkSubsystem: Fronten bei x = -/+180 m (Lastfall Far: -/+650 m), bis 12 Spalten
+# (y +-330 m), bis 8 Reihen nach hinten (|x| <= 1 000 m) -> Navmesh-Volumen 2 200 m x 1 000 m, Boden 2,4 km
+FLOOR_SIZE_M = 2400.0
 NAV_BOUNDS_CENTER = unreal.Vector(0, 0, 0)
-NAV_BOUNDS_SIZE = unreal.Vector(140000, 90000, 2000)
+NAV_BOUNDS_SIZE = unreal.Vector(220000, 100000, 2000)
 
 eal = unreal.EditorAssetLibrary
 
@@ -55,11 +57,11 @@ def create_stress_map():
     if not les.new_level(STRESS_MAP_PATH):
         raise RuntimeError("Stress-Karte konnte nicht angelegt werden")
 
-    # PLATZHALTER-Boden 1,6 km x 1,6 km
+    # PLATZHALTER-Boden
     floor = spawn(eas, unreal.StaticMeshActor, "Floor_Placeholder", unreal.Vector(0, 0, 0))
     floor.static_mesh_component.set_static_mesh(eal.load_asset("/Engine/BasicShapes/Plane"))
     floor.static_mesh_component.set_material(0, eal.load_asset("/Engine/EngineMaterials/WorldGridMaterial"))
-    floor.set_actor_scale3d(unreal.Vector(1600.0, 1600.0, 1.0))
+    floor.set_actor_scale3d(unreal.Vector(FLOOR_SIZE_M, FLOOR_SIZE_M, 1.0))
 
     sun = eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0.0, pitch=-50.0, yaw=30.0))
     sun.set_actor_label("Sun")
@@ -97,6 +99,19 @@ def ensure_nav(map_path):
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     if not les.load_level(map_path):
         raise RuntimeError("Karte konnte nicht geladen werden: " + map_path)
+    actors = eas.get_all_level_actors()
+    # Boden auf Sollgroesse bringen (Erweiterung bestehender Karten)
+    for a in actors:
+        if a.get_actor_label() == "Floor_Placeholder" and a.get_actor_scale3d().x < FLOOR_SIZE_M:
+            a.set_actor_scale3d(unreal.Vector(FLOOR_SIZE_M, FLOOR_SIZE_M, 1.0))
+            log("Boden auf {} m erweitert".format(FLOOR_SIZE_M))
+    # Zu kleines Navmesh-Volumen ersetzen
+    for a in actors:
+        if isinstance(a, unreal.NavMeshBoundsVolume):
+            origin, extent = a.get_actor_bounds(False)
+            if extent.x * 2.0 < NAV_BOUNDS_SIZE.x - 100.0:
+                eas.destroy_actor(a)
+                log("Zu kleines NavMeshBoundsVolume ersetzt")
     if not [a for a in eas.get_all_level_actors() if isinstance(a, unreal.NavMeshBoundsVolume)]:
         volume = unreal.MilSimEditorLibrary.create_nav_mesh_bounds_volume(NAV_BOUNDS_CENTER, NAV_BOUNDS_SIZE)
         if volume is None:

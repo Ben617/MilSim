@@ -17,6 +17,7 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | Replizierbare Datenmodelle | Alle Zustands-Structs sind `USTRUCT`s mit `UPROPERTY`s (Werte, Tags, IDs, `FPrimaryAssetId` statt Objektzeiger). |
 | Deterministische Logik | Formationszuordnung, Hierarchie-Reihenfolge, Bewegungsschritt sind deterministisch (Gleichstand → ID, stabile Reihenfolgen). |
 | Simulations-LOD nach Gefechtsrelevanz (P3-M4) | Stufen nur aus dem Simulationszustand (nicht aus Kameras) → Server und Clients bräuchten keine Kamera; Reproduzierbarkeit inkl. `ResetStepPhase` (Szenariostart) per Test belegt. Netzwerk-LOD (Relevanz je Client) ist davon getrennt zu planen. |
+| Aggregierte Verbände (P3-M5) | Aggregationsentscheidung nur aus dem Simulationszustand; ferne Verbände könnten später als ein Datensatz repliziert werden (Position, Stärke, Kampfwert) statt je Soldat – Grundlage für Netzwerk-LOD. |
 | KI ohne Sonderrechte (P2-M6) | Verbands-KI erteilt Befehle über `SubmitRequest` mit der Fraktion des Verbandes – auf dem Server identisch zu Spielerbefehlen. |
 | Reproduzierbarer Zufall (P2-M5) | Streuung aus einem Zufallsgenerator je Einheit mit festem Startwert, Zustand im Fragment gespeichert. |
 | Fester Simulationstakt (P2-M1) | Simulation läuft in festen Schritten (`UMilSimulationSubsystem`); Befehle werden eingereiht und am Schrittbeginn wirksam – Grundlage für Server-Takt, Replays und Lockstep-Optionen. |

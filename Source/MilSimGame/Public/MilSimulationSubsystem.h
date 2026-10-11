@@ -15,10 +15,11 @@ class UMilFormationSubsystem;
 class UMilCombatSubsystem;
 class UMilOrgAISubsystem;
 class UMilSimLODSubsystem;
+class UMilAggregationSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
 // Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle, (3) Formationszuordnung bei Bedarf,
-// (3b) Simulations-LOD, (4) Pfadbewegung (Anker/Einzeleinheiten/Umwege), (5) Formationsfolgen (navmesh-bewusst), (6) Abstandshaltung,
+// (3b) Simulations-LOD, (3c) Aggregation, (4) Pfadbewegung (+ Mitglieder aggregierter Verbaende nachfuehren) (Anker/Einzeleinheiten/Umwege), (5) Formationsfolgen (navmesh-bewusst), (6) Abstandshaltung,
 // (7) Kampf, (8) Verbands-KI, (9) Raumraster.
 // Danach einmal pro Frame: Darstellung interpolieren. Phase 3: Reihenfolge entspricht Mass-Verarbeitungsphasen.
 UCLASS()
@@ -70,4 +71,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilCombatSubsystem> CombatSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrgAISubsystem> OrgAISubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilAggregationSubsystem> AggregationSubsystem;
 };

@@ -187,6 +187,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.RepresentationLOD` | **PIE (Stress-Karte, 1 000):** Stufenverteilung, Obergrenze, ISM-Anzahl = Instanz-Einheiten, Actor an Simulationsposition; fern → alles verborgen, Actors im Pool; Einheit fällt unbeobachtet → bei Annäherung Actor aus dem Pool für die richtige Einheit |
 | `MilSim.Core.SimLOD.LevelsAndScheduling` | Gegnerabstand Rand zu Rand (eigene/ungültige ignoriert, Überlappung 0), Stufen mit Hysterese, Kontakt, Intervalle, genau ein Termin je Intervall, gleichmäßige Staffelung |
 | `MilSim.Game.Integration.Reproducibility` | **PIE (Stress-Karte):** zwei Gefechtsläufe à 300 Schritte mit Kampf/KI/LOD in neu geladener Welt → gleiche Prüfsummen nach je 50 Schritten und gleiche Schusszahl |
+| `MilSim.Core.Aggregate.RecordAndFollow` | Datensatz (ohne Anker/Ausgefallene, Stärke, Munition, Kampfwert), starres Mitführen bei Drehung, Blickrichtung, Ankergeschwindigkeit, Korrektur, Ausgefallene bleiben liegen, Einzeldaten unverändert |
+| `MilSim.Game.Integration.Aggregation` | **PIE (Stress-Karte):** zwei Züge 1,3 km auseinander → beide aggregiert (Stärke 28); Blau marschiert 450 m: bleibt > 200 m aggregiert, danach beide disaggregiert; Gesundheit/Munition/Haltung unverändert, alle Soldaten auf dem Navmesh, Befehl abgeschlossen |
+| `MilSimPerf.Stress.Far_<N>` | **Lasttest:** alle Züge aggregiert und in Bewegung; ≥ 90 % aggregiert, kein Schuss, Bewegung > 10 m |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -365,6 +368,19 @@ Wechsel ohne Zustandsverlust: Die Darstellung wird bei jedem Stufenwechsel volls
 Relevanz hängt nur vom Simulationszustand ab (keine Kamera) → reproduzierbar und für einen Server geeignet. Bekannte Grenze: Ein Folger mit Low kann bis zu 1 s in ein Hindernis laufen, bevor die Prüfung ihn auf die letzte bestätigte Position zurücksetzt (nur fern vom Gegner).
 
 Simulationsschritt: Befehle → Formationszuordnung → **Simulations-LOD** → Pfadbewegung → Formationsfolgen → Abstandshaltung → Kampf → KI → Raster.
+
+## Aggregierte Verbände (Phase 3, P3-M5)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilAggregate.h` (Core) | `FMilAggregateRecord` (Verband, Anker, Rahmen, Stärke, Munition, Gesundheitsanteil, Kampfwert, Mitglieder mit Lage im Ankerrahmen, Navmesh-Korrektur, Index-Cache), `Build` (nur handlungsfähige Mitglieder; Ausgefallene bleiben liegen), `RefreshSummary`, `FollowAnchor` (starr mitführen, Ankergeschwindigkeit übernehmen), `ComputeCombatValue` (PLATZHALTER: Stärke × Gesundheit × Munitionsfaktor) |
+| `UMilAggregationSubsystem` | je Schritt nach dem Simulations-LOD: Disaggregieren (Gegner < 1 km, Kontakt/High, Anker ausgefallen, Formationszuordnung geändert, abgeschaltet), alle 20 Schritte Kandidaten aggregieren (oberster Verband, Gegner ≥ 1,1 km, geschlossene Formation mit genau einem Anker, keine Abgekoppelten/Umwege); nach der Pfadbewegung Mitglieder nachführen, nach Bewegung gestaffelt aufs Navmesh projizieren, bei Ankunft des Ankers Mitglieder als eingenommen melden (Befehlsabschluss); `GetFrozenMask` |
+| Formation / Abstandshaltung | starr Mitgeführte nehmen nicht am Folgen, an Umwegen, an der Navmesh-Prüfung und an der Abstandshaltung teil (Maske je Einheitenindex); `GetAssignmentRevision`, `ResetValidatedPositions` |
+| CVar | `MilSim.Aggregation.Enabled` (Standard 1) |
+
+**Verlustfrei:** Einzeldaten (Gesundheit, Munition, Haltung, Befehle) bleiben im Einheitenspeicher; beim Disaggregieren werden nur die Positionen aufs Navmesh gelegt und die Folger-Prüfung neu begonnen. Auswahl, Befehle und Darstellung funktionieren unverändert (die Soldaten existieren weiter). Bekannte Grenze: Während der Aggregation folgen die Mitglieder dem Anker starr; an Hindernissen gleiten sie (Projektion) statt Umwege zu laufen – nur fern vom Gegner.
+
+Simulationsschritt: Befehle → Formationszuordnung → Simulations-LOD → **Aggregation** → Pfadbewegung → **Mitglieder nachführen** → Formationsfolgen → Abstandshaltung → Kampf → KI → Raster.
 
 ## Weg zu Mass Entity (Phase 3)
 

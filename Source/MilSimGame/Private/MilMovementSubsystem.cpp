@@ -89,7 +89,7 @@ void UMilMovementSubsystem::DrawDebug() const
 #endif
 }
 
-void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation)
+void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation, TConstArrayView<uint8> Frozen)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const int32 Num = Store.Num();
@@ -99,7 +99,7 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TCons
 	for (int32 i = 0; i < Num; ++i)
 	{
 		RadiusScratch[i] = Store.GetStats()[i].Radius;
-		MobileScratch[i] = MilSim::Health::CanAct(Store.GetHealth()[i]) ? 1 : 0;
+		MobileScratch[i] = MilSim::Health::CanAct(Store.GetHealth()[i]) && !(Frozen.IsValidIndex(i) && Frozen[i]) ? 1 : 0;
 		SeparationBefore[i] = Store.GetTransforms()[i].Location;
 	}
 

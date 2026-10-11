@@ -28,6 +28,20 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P3-M5 – Aggregierte Verbände (2026-10-11)
+
+Neuer Lastfall **Far** (Fronten bei ∓650 m, kein Gegner näher als 1,1 km, alle Züge rücken 100 m vor, Kampf/KI an); Stress-Karte dafür auf 2,4 km Boden und 2,2 × 1,0 km Navmesh erweitert.
+
+| Far, 5 040 Soldaten | Schritt Mittel | Follow | Aggregation | SimLOD |
+|---|---|---|---|---|
+| ohne Aggregation (`MilSim.Aggregation.Enabled 0`) | 2,48 ms | 1,20 | – | 0,36 |
+| mit Aggregation, erste Fassung | 2,06 ms | 0,13 | 0,66 | 0,31 |
+| mit Aggregation, optimiert | **1,38 ms** | 0,12 | 0,26 | 0,08 |
+
+Optimierungen: Rotation einmal je Datensatz (statt je Mitglied), Navmesh-Projektion der Mitglieder nur nach Bewegung > 1 m, Kandidatenprüfung alle 20 Schritte; Simulations-LOD: Mitgliedschaft der obersten Verbände zwischengespeichert (alle 20 Schritte bzw. bei geänderter Einheitenzahl neu), vollständige Neubestimmung der Stufen nur jeden 4. Schritt (Kontaktreaktion ≤ 0,2 s). Dadurch auch Idle 5 040: 2,0 → **1,8 ms**, SimLOD-Anteil überall 0,35 → 0,08 ms.
+
+Hinweis: Wiederholte Läufe derselben Konfiguration streuen um etwa ±10 % (Hintergrundlast, Takt). Vergleiche nur mit Läufen derselben Sitzung.
+
 ### P3-M4 – Simulations-LOD (2026-10-11)
 
 Stufe je oberstem Verband nach Gefechtsrelevanz (Gegnerabstand Rand zu Rand: High ≤ 400 m oder Kontakt, Medium ≤ 1 km, sonst Low; ±10 % Hysterese). Wirkung: (a) Zielsuche nur, wenn ein Gegnerverband innerhalb der Suchreichweite liegen kann (verlustfrei), (b) Navmesh-Prüfung der Folger bei Medium alle 4, bei Low alle 20 Schritte über die gesamte Strecke seit der letzten bestätigten Position (Abstandshaltung überlässt diesen Folgern die Prüfung).

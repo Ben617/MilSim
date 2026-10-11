@@ -6,6 +6,7 @@ DEFINE_STAT(STAT_MilSim_Step);
 DEFINE_STAT(STAT_MilSim_Commands);
 DEFINE_STAT(STAT_MilSim_FormationAssign);
 DEFINE_STAT(STAT_MilSim_SimLOD);
+DEFINE_STAT(STAT_MilSim_Aggregation);
 DEFINE_STAT(STAT_MilSim_Movement);
 DEFINE_STAT(STAT_MilSim_Follow);
 DEFINE_STAT(STAT_MilSim_Separation);

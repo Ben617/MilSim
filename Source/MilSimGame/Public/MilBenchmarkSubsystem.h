@@ -14,6 +14,7 @@ enum class EMilBenchmarkScenario : uint8
 	Move,   // jeder Verband rueckt schnell 100 m vor, Kampf/KI aus (Bewegungskosten)
 	Fight,  // wie Move, aber Kampf/KI an -> Gefecht (Gesamtlast)
 	Order,  // je Fraktion ein einziger Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
+	Far,    // Fronten bei -/+650 m (kein Gegner naeher als 1,1 km): alle Verbaende aggregiert, ruecken 100 m vor, Kampf/KI an
 };
 
 USTRUCT()
@@ -47,6 +48,7 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 EnemyHits = 0;
 	// Mittlere zurueckgelegte Strecke der Soldaten in m (Funktionsnachweis fuer Move/Fight/Order)
 	UPROPERTY() double MeanDistanceMovedMeters = 0.0;
+	UPROPERTY() int32 AggregatedSoldiersAtEnd = 0;
 	UPROPERTY() FString ReportPath;
 };
 
@@ -65,7 +67,7 @@ public:
 
 	// Erzeugt Verbaende (Template aus den Projekteinstellungen) fuer insgesamt Soldiers Soldaten in Reihen hinter der
 	// jeweiligen Front (x = -/+ FrontDistance). Liefert die Zahl erzeugter Soldaten.
-	int32 SpawnForces(int32 Soldiers);
+	int32 SpawnForces(int32 Soldiers, float InFrontDistance = FrontDistance);
 	bool HasSpawnedForces() const { return SpawnedOrgs[0].Num() + SpawnedOrgs[1].Num() > 0; }
 
 	// Befehle des Lastfalls an die erzeugten Verbaende (ueber UMilCommandSubsystem, wirksam im naechsten Schritt)
@@ -84,6 +86,7 @@ public:
 
 	// Abstand der Fronten zur Kartenmitte: Luecke 2 x 180 m > wirksame Reichweite -> im Leerlauf kein Kontakt
 	static constexpr float FrontDistance = 18000.f;
+	static constexpr float FarFrontDistance = 65000.f;
 	static constexpr float AdvanceDistance = 10000.f;
 	static constexpr float ColumnSpacing = 5500.f;
 	static constexpr float RowSpacing = 5000.f;

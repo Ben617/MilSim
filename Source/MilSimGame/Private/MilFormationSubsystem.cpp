@@ -164,11 +164,13 @@ void UMilFormationSubsystem::RebuildIfDirty()
 	{
 		RouteCheckTimers[k] = (k % 10) * (RouteCheckInterval / 10.f); // Pruefungen staffeln
 	}
+	++AssignmentRevision;
 	UE_LOG(LogMilSimMovement, Verbose, TEXT("Formationen neu berechnet: %d Folger"), FollowEntries.Num());
 }
 
-void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds)
+void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayView<uint8> InFrozen)
 {
+	CurrentFrozen = InFrozen;
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	UpdateFollowerRouting(StepSeconds);
 
@@ -188,9 +190,29 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds)
 
 	SettledScratch.Reset();
 	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
+	// Starr mitgefuehrte Einheiten (aggregierte Verbaende) folgen nicht einzeln
+	const TConstArrayView<uint8> Frozen = CurrentFrozen;
+	bool bAnyFrozen = false;
+	for (const MilSim::Movement::FFollowEntry& Entry : FollowEntries)
+	{
+		bAnyFrozen |= Frozen.IsValidIndex(Entry.UnitIndex) && Frozen[Entry.UnitIndex];
+	}
+	if (bAnyFrozen)
+	{
+		ActiveEntriesScratch.Reset();
+		ActiveCorrectionsScratch.Reset();
+		for (int32 k = 0; k < FollowEntries.Num(); ++k)
+		{
+			if (!(Frozen.IsValidIndex(FollowEntries[k].UnitIndex) && Frozen[FollowEntries[k].UnitIndex]))
+			{
+				ActiveEntriesScratch.Add(FollowEntries[k]);
+				ActiveCorrectionsScratch.Add(SlotCorrections[k]);
+			}
+		}
+	}
 	MilSim::Movement::FollowStep(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
-		Store.GetPaths(), Store.GetStats(), FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch,
-		SpeedFactorScratch, SlotCorrections);
+		Store.GetPaths(), Store.GetStats(), bAnyFrozen ? ActiveEntriesScratch : FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch,
+		SpeedFactorScratch, bAnyFrozen ? ActiveCorrectionsScratch : SlotCorrections);
 
 	ValidateFollowerSteps();
 
@@ -255,9 +277,14 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 	int32 RouteBudget = MaxRouteRequestsPerStep;
 	int32 NumProjections = 0, NumRaycasts = 0;
 
+	const TConstArrayView<uint8> Frozen = CurrentFrozen;
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
 		const int32 Unit = FollowEntries[k].UnitIndex;
+		if (Frozen.IsValidIndex(Unit) && Frozen[Unit])
+		{
+			continue;
+		}
 		FMilUnitPath& Path = Store.GetPathsMutable()[Unit];
 		const FVector Location = Store.GetTransforms()[Unit].Location;
 		const FVector RawSlot = ComputeSlotLocation(k);
@@ -322,6 +349,18 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 	MILSIM_PROFILE_COUNT(Profiler, PathQueries, MaxRouteRequestsPerStep - RouteBudget);
 }
 
+void UMilFormationSubsystem::ResetValidatedPositions(TConstArrayView<int32> UnitIndices)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		if (UnitIndices.Contains(FollowEntries[k].UnitIndex) && LastValidated.IsValidIndex(k))
+		{
+			LastValidated[k] = Store.GetTransforms()[FollowEntries[k].UnitIndex].Location;
+		}
+	}
+}
+
 void UMilFormationSubsystem::ValidateFollowerSteps()
 {
 	if (!FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
@@ -336,6 +375,10 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		// Simulations-LOD: High prueft jeden Schritt (ab Position vor dem Folgeschritt), Medium/Low nur wenn faellig -
 		// dann die gesamte Strecke seit der letzten bestaetigten Position (inkl. Verschiebungen der Abstandshaltung)
 		const bool bEveryStep = SimLODSubsystem->GetLevel(Unit) == EMilSimLOD::High;
+		if (CurrentFrozen.IsValidIndex(Unit) && CurrentFrozen[Unit])
+		{
+			continue;
+		}
 		if (!bEveryStep && !SimLODSubsystem->IsDue(Unit))
 		{
 			continue;

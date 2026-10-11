@@ -4,6 +4,7 @@
 #include "MilFormationSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilSimLODSubsystem.h"
+#include "MilAggregationSubsystem.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -29,6 +30,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CombatSubsystem = Collection.InitializeDependency<UMilCombatSubsystem>();
 	OrgAISubsystem = Collection.InitializeDependency<UMilOrgAISubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -107,16 +109,24 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			SimLODSubsystem->UpdateStep(SimulatedSteps);
 		}
 		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Aggregation);
+			AggregationSubsystem->UpdateStep();
+		}
+		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Movement);
 			MovementSubsystem->SimulateStep(StepSeconds);
 		}
 		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Aggregation);
+			AggregationSubsystem->FollowAnchors();
+		}
+		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Follow);
-			FormationSubsystem->SimulateFollowStep(StepSeconds);
+			FormationSubsystem->SimulateFollowStep(StepSeconds, AggregationSubsystem->GetFrozenMask());
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Separation);
-			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask());
+			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask(), AggregationSubsystem->GetFrozenMask());
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
@@ -147,6 +157,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		Profiler.SetCount(EMilSimCounter::SimLODHigh, SimLODSubsystem->NumAt(EMilSimLOD::High));
 		Profiler.SetCount(EMilSimCounter::SimLODMedium, SimLODSubsystem->NumAt(EMilSimLOD::Medium));
 		Profiler.SetCount(EMilSimCounter::SimLODLow, SimLODSubsystem->NumAt(EMilSimLOD::Low));
+		Profiler.SetCount(EMilSimCounter::AggregatedUnits, AggregationSubsystem->NumFrozenUnits());
 	}
 	Profiler.EndStep();
 	++SimulatedSteps;

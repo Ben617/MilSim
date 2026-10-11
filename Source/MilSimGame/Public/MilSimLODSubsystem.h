@@ -51,6 +51,13 @@ private:
 	TArray<float> DistanceScratch;
 	TArray<FMilUnitId> UnitScratch;
 	TArray<TArray<int32>> RootUnitIndices;
+	// Mitgliedschaft (oberste Verbaende -> Einheitenindizes) wird nur periodisch neu gesammelt
+	int32 CachedUnitCount = -1;
+	int64 MembershipBuiltStep = -1;
+	static constexpr int32 MembershipRefreshInterval = 20;
+	// Stufen/Abstaende werden nur jeden n-ten Schritt neu bestimmt (Reaktion auf Kontakt spaetestens nach 0,2 s)
+	static constexpr int32 UpdateInterval = 4;
+	void RebuildMembership();
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
