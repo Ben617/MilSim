@@ -9,6 +9,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimProfiling.h"
+#include "MilSimLODSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -22,6 +23,7 @@ void UMilFormationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
+	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	OrganizationSubsystem->OnHierarchyChanged.AddUObject(this, &UMilFormationSubsystem::MarkDirty);
 	UnitSubsystem->OnUnitRemoved.AddWeakLambda(this, [this](FMilUnitId) { MarkDirty(); });
 	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId, const FGameplayTag&, const FGameplayTag&) { MarkDirty(); });
@@ -152,6 +154,11 @@ void UMilFormationSubsystem::RebuildIfDirty()
 	}
 	SlotCorrections.Init(FVector::ZeroVector, FollowEntries.Num());
 	NeedsRoute.Init(0, FollowEntries.Num());
+	LastValidated.SetNumUninitialized(FollowEntries.Num());
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		LastValidated[k] = Store.GetTransforms()[FollowEntries[k].UnitIndex].Location;
+	}
 	RouteCheckTimers.SetNumUninitialized(FollowEntries.Num());
 	for (int32 k = 0; k < RouteCheckTimers.Num(); ++k)
 	{
@@ -164,6 +171,14 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	UpdateFollowerRouting(StepSeconds);
+
+	// Gestaffelte Pruefung: Folger mit Medium/Low werden nicht jeden Schritt geprueft; die Abstandshaltung ueberlaesst
+	// ihnen die Pruefung (Maske je Einheitenindex)
+	DeferredValidationMask.Init(0, Store.Num());
+	for (const MilSim::Movement::FFollowEntry& Entry : FollowEntries)
+	{
+		DeferredValidationMask[Entry.UnitIndex] = SimLODSubsystem->GetLevel(Entry.UnitIndex) != EMilSimLOD::High ? 1 : 0;
+	}
 
 	PositionsBeforeFollow.SetNumUninitialized(FollowEntries.Num());
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
@@ -318,21 +333,28 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
 		const int32 Unit = FollowEntries[k].UnitIndex;
-		FMilUnitTransform& Transform = Store.GetTransformsMutable()[Unit];
-		const FVector Before = PositionsBeforeFollow[k];
-		if (FVector::DistSquared2D(Before, Transform.Location) < 1.f)
+		// Simulations-LOD: High prueft jeden Schritt (ab Position vor dem Folgeschritt), Medium/Low nur wenn faellig -
+		// dann die gesamte Strecke seit der letzten bestaetigten Position (inkl. Verschiebungen der Abstandshaltung)
+		const bool bEveryStep = SimLODSubsystem->GetLevel(Unit) == EMilSimLOD::High;
+		if (!bEveryStep && !SimLODSubsystem->IsDue(Unit))
 		{
 			continue;
 		}
-		// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
-		FVector Hit;
-		++NumRaycasts;
-		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Before, Transform.Location, Hit))
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[Unit];
+		const FVector Before = bEveryStep ? PositionsBeforeFollow[k] : LastValidated[k];
+		if (FVector::DistSquared2D(Before, Transform.Location) >= 1.f)
 		{
-			Transform.Location = Before;
-			Store.GetMovementsMutable()[Unit].Velocity = FVector::ZeroVector;
-			NeedsRoute[k] = 1;
+			// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
+			FVector Hit;
+			++NumRaycasts;
+			if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Before, Transform.Location, Hit))
+			{
+				Transform.Location = Before;
+				Store.GetMovementsMutable()[Unit].Velocity = FVector::ZeroVector;
+				NeedsRoute[k] = 1;
+			}
 		}
+		LastValidated[k] = Transform.Location;
 	}
 	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), NavRaycasts, NumRaycasts);
 }

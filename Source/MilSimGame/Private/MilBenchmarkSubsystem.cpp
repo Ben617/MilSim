@@ -181,6 +181,7 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	if (!HasSpawnedForces())
 	{
 		const double SpawnStart = FPlatformTime::Seconds();
+		Simulation->ResetStepPhase(); // definierter Szenariostart (reproduzierbar)
 		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers);
 		Result.SpawnMilliseconds = (FPlatformTime::Seconds() - SpawnStart) * 1000.0;
 	}

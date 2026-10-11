@@ -26,7 +26,9 @@ public:
 
 	// Abstandshaltung zwischen Einheiten (nach Pfad- und Formationsbewegung); Verschiebungen ins Hindernis
 	// werden per Navmesh-Strahl verworfen
-	void ResolveSeparation(const FMilSpatialGrid& Grid);
+	// DeferredValidation (je Einheitenindex, optional): 1 = Navmesh-Pruefung der Verschiebung uebernimmt die gestaffelte
+	// Folger-Pruefung des Formationssystems (Simulations-LOD), hier keine eigene Pruefung
+	void ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation = {});
 
 	// Debug-Zeichnung (CVar MilSim.Debug.ShowPaths), einmal pro Frame
 	void DrawDebug() const;

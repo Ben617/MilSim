@@ -16,6 +16,7 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | Keine Spiellogik in Widgets | Debug-Panel und HUD lesen nur; Auswahl läuft über `UMilSelectionComponent`, Befehle über das Befehlssubsystem. |
 | Replizierbare Datenmodelle | Alle Zustands-Structs sind `USTRUCT`s mit `UPROPERTY`s (Werte, Tags, IDs, `FPrimaryAssetId` statt Objektzeiger). |
 | Deterministische Logik | Formationszuordnung, Hierarchie-Reihenfolge, Bewegungsschritt sind deterministisch (Gleichstand → ID, stabile Reihenfolgen). |
+| Simulations-LOD nach Gefechtsrelevanz (P3-M4) | Stufen nur aus dem Simulationszustand (nicht aus Kameras) → Server und Clients bräuchten keine Kamera; Reproduzierbarkeit inkl. `ResetStepPhase` (Szenariostart) per Test belegt. Netzwerk-LOD (Relevanz je Client) ist davon getrennt zu planen. |
 | KI ohne Sonderrechte (P2-M6) | Verbands-KI erteilt Befehle über `SubmitRequest` mit der Fraktion des Verbandes – auf dem Server identisch zu Spielerbefehlen. |
 | Reproduzierbarer Zufall (P2-M5) | Streuung aus einem Zufallsgenerator je Einheit mit festem Startwert, Zustand im Fragment gespeichert. |
 | Fester Simulationstakt (P2-M1) | Simulation läuft in festen Schritten (`UMilSimulationSubsystem`); Befehle werden eingereiht und am Schrittbeginn wirksam – Grundlage für Server-Takt, Replays und Lockstep-Optionen. |

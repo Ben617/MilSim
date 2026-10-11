@@ -28,6 +28,23 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P3-M4 – Simulations-LOD (2026-10-11)
+
+Stufe je oberstem Verband nach Gefechtsrelevanz (Gegnerabstand Rand zu Rand: High ≤ 400 m oder Kontakt, Medium ≤ 1 km, sonst Low; ±10 % Hysterese). Wirkung: (a) Zielsuche nur, wenn ein Gegnerverband innerhalb der Suchreichweite liegen kann (verlustfrei), (b) Navmesh-Prüfung der Folger bei Medium alle 4, bei Low alle 20 Schritte über die gesamte Strecke seit der letzten bestätigten Position (Abstandshaltung überlässt diesen Folgern die Prüfung).
+
+| Lastfall 5 040 | Schritt Mittel vorher → jetzt | p99 | Combat | Follow | Navmesh-Strahlen/Schritt |
+|---|---|---|---|---|---|
+| Idle | 30,90 → **2,00** ms | 2,27 | 29,10 → 0,20 | 1,02 → 0,79 | 0 |
+| Move | 6,17 → **5,88** ms | 10,75 | 0,14 → 0,13 | 5,27 → 4,59 | 4 619 → 2 897 |
+| Fight | 21,30 → **8,45** ms | 12,10 | 15,88 → 3,88 | 3,76 → 2,72 | 4 336 → 2 474 |
+| Order | 4,74 → **3,99** ms | 5,30 | – | 3,72 → 2,64 | 4 915 → 2 680 |
+
+Vollständige Matrix (Mittel ms): Idle 0,18 / 0,38 / 0,98 / 2,00; Move 1,48 / 2,45 / 3,98 / 5,88; Fight 1,61 / 2,78 / 5,23 / 8,45; Order 1,13 / 1,64 / 2,39 / 3,99 (je 504 / 1 008 / 2 520 / 5 040 Soldaten).
+
+Offen für P3-M6: Befehlsspitze (Move 5 040: 25,5 ms Max), Folgeschritt ohne Strahlen (~2–4 ms), Zielsuche im Gefecht (3,9 ms, 226 verschobene Suchen je Schritt), Budget Fight ≤ 4 ms noch verfehlt.
+
+**Reproduzierbarkeit:** `MilSim.Game.Integration.Reproducibility` – zwei Gefechtsläufe (500 Soldaten, Kampf, KI, LOD, 300 Schritte) in neu geladener Welt sind bitgleich (Prüfsummen nach je 50 Schritten). Gefundener Fehler: Entscheidungstakt der KI und LOD-Staffelung zählten ab Weltstart; vor dem Erzeugen laufen je nach Ladezeit unterschiedlich viele leere Schritte → abweichende Phase. Abhilfe: `UMilSimulationSubsystem::ResetStepPhase()` als definierter Szenariostart (Benchmark ruft ihn auf).
+
 ### P3-M3 – Darstellungs-LOD (2026-10-11)
 
 Actor nah (bis 80 m zur Kamera, höchstens 256, aus einem Pool), sonst Instanz in einem ISM je Fraktion und Zustand, ab 3 km nichts. `MilSimPerf.Frame.Fight_<N>` (Spielthread, headless):

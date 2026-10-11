@@ -64,6 +64,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
 
 	TArray<FMilProjectile> Projectiles;
 	TArray<FShotTrace> Traces;

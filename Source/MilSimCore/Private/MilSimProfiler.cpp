@@ -155,6 +155,7 @@ const TCHAR* FMilSimProfiler::GetSegmentName(EMilSimSegment Segment)
 	case EMilSimSegment::Step: return TEXT("Step");
 	case EMilSimSegment::Commands: return TEXT("Commands");
 	case EMilSimSegment::FormationAssign: return TEXT("FormationAssign");
+	case EMilSimSegment::SimLOD: return TEXT("SimLOD");
 	case EMilSimSegment::Movement: return TEXT("Movement");
 	case EMilSimSegment::Follow: return TEXT("Follow");
 	case EMilSimSegment::Separation: return TEXT("Separation");
@@ -184,6 +185,9 @@ const TCHAR* FMilSimProfiler::GetCounterName(EMilSimCounter Counter)
 	case EMilSimCounter::TargetSearchesDeferred: return TEXT("TargetSearchesDeferred");
 	case EMilSimCounter::ActiveUnits: return TEXT("ActiveUnits");
 	case EMilSimCounter::Projectiles: return TEXT("Projectiles");
+	case EMilSimCounter::SimLODHigh: return TEXT("SimLODHigh");
+	case EMilSimCounter::SimLODMedium: return TEXT("SimLODMedium");
+	case EMilSimCounter::SimLODLow: return TEXT("SimLODLow");
 	default: return TEXT("?");
 	}
 }

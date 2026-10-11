@@ -89,7 +89,7 @@ void UMilMovementSubsystem::DrawDebug() const
 #endif
 }
 
-void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid)
+void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const int32 Num = Store.Num();
@@ -118,9 +118,14 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid)
 	{
 		return;
 	}
-	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), NavRaycasts, MovedScratch.Num());
+	int32 NumRaycasts = 0;
 	for (const int32 i : MovedScratch)
 	{
+		if (DeferredValidation.IsValidIndex(i) && DeferredValidation[i])
+		{
+			continue;
+		}
+		++NumRaycasts;
 		FVector Hit;
 		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
 		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), SeparationBefore[i], Transform.Location, Hit))
@@ -128,4 +133,5 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid)
 			Transform.Location = SeparationBefore[i]; // nicht ins Hindernis schieben
 		}
 	}
+	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), NavRaycasts, NumRaycasts);
 }

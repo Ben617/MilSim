@@ -28,6 +28,9 @@ public:
 	// Zustand eines KI-Verbandes (false, wenn der Verband nicht von der KI gefuehrt wird)
 	bool GetOrgState(FMilOrgId Org, EMilOrgAIState& OutState) const;
 
+	// Entscheidungstakt neu beginnen (Szenariostart, siehe UMilSimulationSubsystem::ResetStepPhase)
+	void ResetDecisionTimer() { DecisionTimer = 0.f; }
+
 private:
 	void DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float DeltaSeconds);
 

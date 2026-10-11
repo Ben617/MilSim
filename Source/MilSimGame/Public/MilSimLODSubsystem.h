@@ -1,0 +1,57 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "MilIds.h"
+#include "MilSimLOD.h"
+#include "MilSimLODSubsystem.generated.h"
+
+class UMilUnitSubsystem;
+class UMilOrganizationSubsystem;
+
+// Simulations-LOD (P3-M4): bestimmt je Schritt die Gefechtsrelevanz jedes obersten Verbandes (Abstand zum naechsten
+// Gegnerverband Rand zu Rand, Kontakt) und daraus die Stufe jeder Einheit. Nur aus dem Simulationszustand ->
+// reproduzierbar, kameraunabhaengig. Nutzer: Kampf (Zielsuche nur bei Gegner in Reichweite), Formation/Abstandshaltung
+// (Navmesh-Pruefungen gestaffelt). Einheiten ohne Verband sind immer High.
+UCLASS()
+class MILSIMGAME_API UMilSimLODSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+	// Zu Beginn jedes Schritts (nach Befehlen/Formationszuordnung) aufrufen
+	void UpdateStep(int64 StepIndex);
+
+	// Zugriff je Einheitenindex des Speichers (Stand: aktueller Schritt); ausserhalb des Bereichs: High / 0
+	EMilSimLOD GetLevel(int32 UnitIndex) const { return Levels.IsValidIndex(UnitIndex) ? Levels[UnitIndex] : EMilSimLOD::High; }
+	float GetEnemyDistance(int32 UnitIndex) const { return EnemyDistances.IsValidIndex(UnitIndex) ? EnemyDistances[UnitIndex] : 0.f; }
+	// Faellig fuer teure Pruefungen in diesem Schritt (gestaffelt nach Einheiten-ID)
+	bool IsDue(int32 UnitIndex) const;
+	int64 GetStepIndex() const { return StepIndex; }
+	const FMilSimLODParams& GetParams() const { return Params; }
+
+	// Einheiten je Stufe im aktuellen Schritt (High, Medium, Low)
+	int32 NumAt(EMilSimLOD Level) const { return Counts[static_cast<int32>(Level)]; }
+
+private:
+	FMilSimLODParams Params;
+	int64 StepIndex = 0;
+	TArray<EMilSimLOD> Levels;
+	TArray<float> EnemyDistances;
+	TArray<uint32> Keys;
+	TMap<FMilOrgId, EMilSimLOD> OrgLevels;
+	int32 Counts[3] = {};
+
+	// Puffer
+	TArray<FMilOrgId> RootScratch;
+	TArray<FMilOrgRelevanceInput> InputScratch;
+	TArray<float> DistanceScratch;
+	TArray<FMilUnitId> UnitScratch;
+	TArray<TArray<int32>> RootUnitIndices;
+
+	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+};

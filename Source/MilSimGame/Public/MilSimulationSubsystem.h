@@ -14,10 +14,11 @@ class UMilRepresentationSubsystem;
 class UMilFormationSubsystem;
 class UMilCombatSubsystem;
 class UMilOrgAISubsystem;
+class UMilSimLODSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
 // Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle, (3) Formationszuordnung bei Bedarf,
-// (4) Pfadbewegung (Anker/Einzeleinheiten/Umwege), (5) Formationsfolgen (navmesh-bewusst), (6) Abstandshaltung,
+// (3b) Simulations-LOD, (4) Pfadbewegung (Anker/Einzeleinheiten/Umwege), (5) Formationsfolgen (navmesh-bewusst), (6) Abstandshaltung,
 // (7) Kampf, (8) Verbands-KI, (9) Raumraster.
 // Danach einmal pro Frame: Darstellung interpolieren. Phase 3: Reihenfolge entspricht Mass-Verarbeitungsphasen.
 UCLASS()
@@ -44,11 +45,19 @@ public:
 	// aktualisiert; der Taktgeber laeuft danach normal weiter.
 	void RunStepsImmediately(int32 Steps);
 
+	// Szenariostart: setzt die schrittgebundenen Takte (Schrittzaehler fuer die LOD-Staffelung, Entscheidungstakt der
+	// Verbands-KI) auf 0. Reproduzierbarkeit gilt fuer gleichen Ausgangszustand einschliesslich dieser Takte; ohne Aufruf
+	// zaehlen sie ab Weltstart (dort laufen vor dem Erzeugen je nach Ladezeit unterschiedlich viele leere Schritte).
+	void ResetStepPhase();
+	int64 GetSimulatedSteps() const { return SimulatedSteps; }
+
 private:
 	void StepSimulation(float StepSeconds);
 
 	FMilFixedStepClock Clock;
 	FMilSimProfiler Profiler;
+	// Anzahl ausgefuehrter Simulationsschritte (auch RunStepsImmediately) - Takt fuer den Simulations-LOD
+	int64 SimulatedSteps = 0;
 	FMilSpatialGrid SpatialGrid;
 	TArray<FVector> GridPositionsScratch;
 	int32 MaxStepsPerFrame = 5;
@@ -60,4 +69,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCombatSubsystem> CombatSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrgAISubsystem> OrgAISubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
 };

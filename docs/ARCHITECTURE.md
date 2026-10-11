@@ -185,6 +185,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSimPerf.Mass.Movement.<5000\|20000\|100000>` | **Lasttest:** Vergleich Arrays / Mass / Mass parallel |
 | `MilSim.Core.RepresentationLOD.Levels` | Stufen nach Abstand, Hysterese an beiden Grenzen, Actor-Obergrenze (nächste, Gleichstand nach Index, Bevorzugung bisheriger), Obergrenze 0, kein Betrachter |
 | `MilSim.Game.Integration.RepresentationLOD` | **PIE (Stress-Karte, 1 000):** Stufenverteilung, Obergrenze, ISM-Anzahl = Instanz-Einheiten, Actor an Simulationsposition; fern → alles verborgen, Actors im Pool; Einheit fällt unbeobachtet → bei Annäherung Actor aus dem Pool für die richtige Einheit |
+| `MilSim.Core.SimLOD.LevelsAndScheduling` | Gegnerabstand Rand zu Rand (eigene/ungültige ignoriert, Überlappung 0), Stufen mit Hysterese, Kontakt, Intervalle, genau ein Termin je Intervall, gleichmäßige Staffelung |
+| `MilSim.Game.Integration.Reproducibility` | **PIE (Stress-Karte):** zwei Gefechtsläufe à 300 Schritte mit Kampf/KI/LOD in neu geladener Welt → gleiche Prüfsummen nach je 50 Schritten und gleiche Schusszahl |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -349,6 +351,20 @@ Messwerte und Befunde: `docs/PERFORMANCE.md`.
 | Auswahl/Angriffsziel per Klick | `UMilSelectionComponent::TraceUnitAt`: Strahl gegen Körperzylinder aus den Simulationsdaten (`Ballistics::FindFirstUnitHit`), verdeckt durch `WorldStatic` – unabhängig von der Darstellungsstufe; ISM ohne Kollision |
 
 Wechsel ohne Zustandsverlust: Die Darstellung wird bei jedem Stufenwechsel vollständig aus der Simulation abgeleitet; Ereignisse (Zustandswechsel) aktualisieren nur vorhandene Actors. Ohne Kamera (dedizierter Server) entstehen keine Actors.
+
+## Simulations-LOD (Phase 3, P3-M4)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilSimLOD.h` (Core) | `EMilSimLOD` (High/Medium/Low), `FMilSimLODParams` (400 m / 1 km, Intervalle 4 / 20 Schritte, Hysterese), `ComputeEnemyDistances` (Rand zu Rand je Verband, nur Gegner), `ComputeLevel` (Kontakt → High), `IsDue` (gestaffelt nach Schlüssel und Schrittzähler) |
+| `UMilSimLODSubsystem` | je Schritt nach der Formationszuordnung: Mittelpunkt/Radius/Fraktion/Kontakt je oberstem Verband → Gegnerabstand und Stufe je Einheitenindex; Einheiten ohne Verband High |
+| Kampf | Zielsuche entfällt, wenn der Gegnerabstand des Verbandes größer als die Suchreichweite ist (verlustfrei) |
+| Formation / Abstandshaltung | Navmesh-Prüfung der Folger: High jeden Schritt; Medium/Low nur wenn fällig, dann ab der letzten bestätigten Position (deckt auch Verschiebungen der Abstandshaltung ab); `GetDeferredValidationMask` – Abstandshaltung prüft diese Folger nicht selbst |
+| `UMilSimulationSubsystem` | Schritt „SimLOD“ nach der Formationszuordnung, Schrittzähler `SimulatedSteps`, `ResetStepPhase()` (Szenariostart: Schrittzähler + KI-Entscheidungstakt = 0) |
+
+Relevanz hängt nur vom Simulationszustand ab (keine Kamera) → reproduzierbar und für einen Server geeignet. Bekannte Grenze: Ein Folger mit Low kann bis zu 1 s in ein Hindernis laufen, bevor die Prüfung ihn auf die letzte bestätigte Position zurücksetzt (nur fern vom Gegner).
+
+Simulationsschritt: Befehle → Formationszuordnung → **Simulations-LOD** → Pfadbewegung → Formationsfolgen → Abstandshaltung → Kampf → KI → Raster.
 
 ## Weg zu Mass Entity (Phase 3)
 

@@ -7,6 +7,7 @@
 #include "MilPosture.h"
 #include "MilSimLog.h"
 #include "MilSimProfiling.h"
+#include "MilSimLODSubsystem.h"
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
@@ -29,6 +30,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
+	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -160,11 +162,16 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			break;
 		}
 		UnitCombat.SearchCooldown += SearchInterval;
-		++NumTargetSearches;
 
 		const FMilWeaponStats& Weapon = Store.GetWeaponStats()[i];
-		const FMilUnitId Focus = FocusTargets.FindRef(Model.GetOrgOfUnit(Identities[i].Id));
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
+		// Simulations-LOD: kein Gegnerverband naeher als die Suchreichweite (Rand zu Rand) -> kein Kandidat moeglich
+		if (SimLODSubsystem->GetEnemyDistance(i) > SearchRadius)
+		{
+			continue;
+		}
+		++NumTargetSearches;
+		const FMilUnitId Focus = FocusTargets.FindRef(Model.GetOrgOfUnit(Identities[i].Id));
 
 		// Kandidaten: Gegner, handlungsfaehig, innerhalb der Erkennungsreichweite (Sichtbarkeit nach Haltung)
 		Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);

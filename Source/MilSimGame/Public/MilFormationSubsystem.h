@@ -34,6 +34,9 @@ public:
 	void SetDetached(TConstArrayView<FMilUnitId> Units, bool bDetached);
 
 	// Stellt einen Verband sofort in Formation auf (Mittelpunkt bei Origin, Blickrichtung = Origin-Yaw)
+	// Je Einheitenindex: 1 = Navmesh-Pruefung erfolgt gestaffelt in der Folger-Pruefung (Simulations-LOD Medium/Low)
+	TConstArrayView<uint8> GetDeferredValidationMask() const { return DeferredValidationMask; }
+
 	void SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin);
 
 	// Formationsdaten
@@ -53,6 +56,7 @@ public:
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
 
 	UPROPERTY(Transient)
 	TMap<FGameplayTag, TObjectPtr<const UMilFormationDefinition>> Definitions;
@@ -71,6 +75,10 @@ private:
 	TArray<float> RouteCheckTimers;
 	TArray<uint8> NeedsRoute;
 	TArray<FVector> PositionsBeforeFollow;
+	// Simulations-LOD: zuletzt per Navmesh bestaetigte Position je Folge-Eintrag; Pruefung erst, wenn faellig
+	TArray<FVector> LastValidated;
+	// Je Einheitenindex: 1 = Folger mit gestaffelter Pruefung (Abstandshaltung prueft nicht selbst)
+	TArray<uint8> DeferredValidationMask;
 	TArray<int32> SettledScratch;
 	TArray<float> SpeedFactorScratch;
 	bool bDirty = true;
