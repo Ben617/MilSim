@@ -41,6 +41,9 @@ public:
 
 private:
 	void ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// Auftrag nach Typ-Eigenschaften (MilSim::Orders::GetTraits) ausfuehren (P4-M4)
+	void ExecuteOrder(FMilCommandId CommandId, FMilCommandRequest Request, TConstArrayView<FMilUnitId> Units);
+	FVector ComputeWithdrawTarget(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Faction) const;
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation);
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);

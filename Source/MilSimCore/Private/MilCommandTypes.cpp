@@ -20,7 +20,9 @@ namespace MilSim::Commands
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
 			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload
-			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE;
+			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE
+			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
+			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Withdraw;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
@@ -30,7 +32,8 @@ namespace MilSim::Commands
 
 	bool RequiresTarget(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast;
+		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
+			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend;
 	}
 
 	EMilCommandRejectReason Validate(const FMilCommandRequest& Request, const FMilUnitStore& Store, TArray<FMilUnitId>& OutUnits)

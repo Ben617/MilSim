@@ -30,6 +30,9 @@ public:
 	// Einheit verlaesst den Auftrag; sind alle draussen, wird der Auftrag mit dem passenden Status beendet
 	void RemoveUnit(FMilCommandId Id, FMilUnitId Unit, EMilOrderExit Exit);
 
+	// Einheit hat das Ziel eines dauerhaften Auftrags erreicht (bleibt im Auftrag; zaehlt fuer "erfuellt")
+	void MarkArrived(FMilCommandId Id, FMilUnitId Unit);
+
 	// Im festen Takt nach den Befehlen: Zeit fortschreiben, Abbruchbedingungen pruefen
 	void SimulateStep(float StepSeconds);
 

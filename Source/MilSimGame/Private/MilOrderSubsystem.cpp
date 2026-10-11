@@ -79,6 +79,16 @@ void UMilOrderSubsystem::RemoveUnit(FMilCommandId Id, FMilUnitId Unit, EMilOrder
 	}
 }
 
+void UMilOrderSubsystem::MarkArrived(FMilCommandId Id, FMilUnitId Unit)
+{
+	FMilOrder* Order = ActiveOrders.Find(Id);
+	if (Order && Order->RemainingUnits.Contains(Unit) && !Order->ArrivedUnits.Contains(Unit))
+	{
+		Order->ArrivedUnits.Add(Unit);
+		++Order->Arrived;
+	}
+}
+
 void UMilOrderSubsystem::SimulateStep(float StepSeconds)
 {
 	if (ActiveOrders.IsEmpty())

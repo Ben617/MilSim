@@ -93,6 +93,14 @@ void AMilHUD::DrawSelectionMarkers()
 		DrawText(TEXT("Gruppen: ") + Groups, FLinearColor::White, 16.f, 34.f);
 	}
 
+	// Vorschau des Rechtsklick-Befehls am Mauszeiger (P4-M4)
+	const FString Preview = PC->GetContextPreview();
+	float MouseX, MouseY;
+	if (!Preview.IsEmpty() && PC->GetMousePosition(MouseX, MouseY))
+	{
+		DrawText(Preview, FLinearColor(0.7f, 1.f, 0.7f), MouseX + 18.f, MouseY + 18.f);
+	}
+
 	const FString Feedback = PC->GetCommandFeedback();
 	if (!Feedback.IsEmpty())
 	{

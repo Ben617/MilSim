@@ -44,6 +44,9 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> PostureKneel;   // Bool:   X
 	UPROPERTY() TObjectPtr<UInputAction> PostureProne;   // Bool:   C
 	UPROPERTY() TObjectPtr<UInputAction> ToggleROE;      // Bool:   B
+	UPROPERTY() TObjectPtr<UInputAction> HoldPosition;   // Bool:   G (Stellung halten)
+	UPROPERTY() TObjectPtr<UInputAction> Observe;        // Bool:   O (Beobachten)
+	UPROPERTY() TObjectPtr<UInputAction> Withdraw;       // Bool:   U (Rueckzug)
 
 	// Formationen, Index 0 = Ziffernblock 1
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;

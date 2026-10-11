@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilControlGroups.h"
 #include "MilSelection.h"
+#include "MilContextCommand.h"
 #include "MilPlayerController.generated.h"
 
 class AMilRtsCameraPawn;
@@ -41,6 +42,9 @@ public:
 	// Rueckmeldung zum letzten Befehl fuer das HUD (leer, wenn abgelaufen)
 	FString GetCommandFeedback() const;
 
+	// Vorschau des Rechtsklick-Befehls am Mauszeiger (P4-M4): leer ohne Auswahl
+	FString GetContextPreview() const { return ContextPreview; }
+
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
 	const FGameplayTag& GetDefaultROE() const { return DefaultROE; }
@@ -57,6 +61,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
 
 private:
 	UMilInputSet* GetOrCreateInputSet();
@@ -75,6 +80,14 @@ private:
 	void OnCancel(const FInputActionValue& Value);
 	void OnFocusSelection(const FInputActionValue& Value);
 	void OnSelectParentLevel(const FInputActionValue& Value);
+	void OnHoldPosition(const FInputActionValue& Value);
+	void OnObserve(const FInputActionValue& Value);
+	void OnWithdraw(const FInputActionValue& Value);
+	// Befehl ohne Ziel an die Auswahl (Halten, Beobachten, Rueckzug)
+	void SubmitSelectionOrder(const FGameplayTag& Type);
+	// Kontext unter dem Mauszeiger bestimmen (Ziel-Art, Einheit, Bodenpunkt)
+	bool ResolveCursorContext(FMilContextResult& OutResult, FMilUnitId& OutUnit, FVector& OutLocation) const;
+	void UpdateContextPreview();
 	void OnSelectChildLevel(const FInputActionValue& Value);
 	void OnControlGroup(int32 Index);
 	void FocusCameraOnSelection();
@@ -112,6 +125,7 @@ private:
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	FString CommandFeedback;
+	FString ContextPreview;
 	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;

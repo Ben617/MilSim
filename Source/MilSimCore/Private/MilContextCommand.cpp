@@ -1,0 +1,44 @@
+#include "MilContextCommand.h"
+#include "MilGameplayTags.h"
+
+namespace MilSim::Context
+{
+	FMilContextResult Resolve(const FMilContextInput& Input)
+	{
+		FMilContextResult Result;
+		switch (Input.Target)
+		{
+		case EMilContextTarget::Enemy:
+			Result.bValid = true;
+			Result.bUsesTargetUnit = true;
+			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault) : FGameplayTag(MilSimTags::Command_Attack);
+			break;
+		case EMilContextTarget::Ground:
+		case EMilContextTarget::Friendly:
+			Result.bValid = true;
+			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault)
+				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Defend)
+				: Input.bShift ? FGameplayTag(MilSimTags::Command_MoveFast)
+				: FGameplayTag(MilSimTags::Command_Move);
+			break;
+		default:
+			break;
+		}
+		Result.DisplayName = Result.bValid ? DisplayName(Result.CommandType) : TEXT("kein gueltiges Ziel");
+		return Result;
+	}
+
+	const TCHAR* DisplayName(const FGameplayTag& CommandType)
+	{
+		if (CommandType == MilSimTags::Command_Move) { return TEXT("Bewegen"); }
+		if (CommandType == MilSimTags::Command_MoveFast) { return TEXT("Schnell bewegen"); }
+		if (CommandType == MilSimTags::Command_Attack) { return TEXT("Feuer auf Ziel"); }
+		if (CommandType == MilSimTags::Command_Assault) { return TEXT("Angreifen"); }
+		if (CommandType == MilSimTags::Command_Defend) { return TEXT("Verteidigen"); }
+		if (CommandType == MilSimTags::Command_Hold) { return TEXT("Stellung halten"); }
+		if (CommandType == MilSimTags::Command_Observe) { return TEXT("Beobachten"); }
+		if (CommandType == MilSimTags::Command_Withdraw) { return TEXT("Rueckzug"); }
+		if (CommandType == MilSimTags::Command_Stop) { return TEXT("Halt"); }
+		return TEXT("?");
+	}
+}

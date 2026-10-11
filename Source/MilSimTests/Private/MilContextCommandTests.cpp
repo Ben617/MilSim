@@ -1,0 +1,52 @@
+#include "Misc/AutomationTest.h"
+#include "MilContextCommand.h"
+#include "MilGameplayTags.h"
+#include "MilOrder.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilContextCommandTest, "MilSim.Core.Commands.ContextAndTraits",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilContextCommandTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Context;
+	auto R = [](EMilContextTarget Target, bool bShift, bool bCtrl, bool bAlt)
+	{
+		FMilContextInput Input;
+		Input.Target = Target;
+		Input.bShift = bShift;
+		Input.bCtrl = bCtrl;
+		Input.bAlt = bAlt;
+		return Resolve(Input);
+	};
+
+	TestFalse(TEXT("Kein Ziel -> ungueltig"), R(EMilContextTarget::None, false, false, false).bValid);
+	TestTrue(TEXT("Boden -> Bewegen"), R(EMilContextTarget::Ground, false, false, false).CommandType == MilSimTags::Command_Move);
+	TestTrue(TEXT("Boden + Shift -> schnell"), R(EMilContextTarget::Ground, true, false, false).CommandType == MilSimTags::Command_MoveFast);
+	TestTrue(TEXT("Boden + Strg -> Angreifen"), R(EMilContextTarget::Ground, false, true, false).CommandType == MilSimTags::Command_Assault);
+	TestTrue(TEXT("Boden + Alt -> Verteidigen"), R(EMilContextTarget::Ground, false, false, true).CommandType == MilSimTags::Command_Defend);
+	TestTrue(TEXT("Strg hat Vorrang vor Shift"), R(EMilContextTarget::Ground, true, true, false).CommandType == MilSimTags::Command_Assault);
+	TestTrue(TEXT("Freund wie Boden"), R(EMilContextTarget::Friendly, false, false, false).CommandType == MilSimTags::Command_Move);
+	const FMilContextResult Fire = R(EMilContextTarget::Enemy, false, false, false);
+	TestTrue(TEXT("Gegner -> Feuer auf Ziel, Zieleinheit"), Fire.CommandType == MilSimTags::Command_Attack && Fire.bUsesTargetUnit);
+	const FMilContextResult Assault = R(EMilContextTarget::Enemy, false, true, false);
+	TestTrue(TEXT("Gegner + Strg -> Angreifen auf die Einheit"), Assault.CommandType == MilSimTags::Command_Assault && Assault.bUsesTargetUnit);
+	TestEqual(TEXT("Anzeigename"), FString(Assault.DisplayName), FString(TEXT("Angreifen")));
+
+	using namespace MilSim::Orders;
+	TestFalse(TEXT("Feuer auf Ziel ist Sofortbefehl"), GetTraits(MilSimTags::Command_Attack).bIsOrder);
+	TestFalse(TEXT("Halt ist Sofortbefehl"), GetTraits(MilSimTags::Command_Stop).bIsOrder);
+	const FMilOrderTypeTraits Defend = GetTraits(MilSimTags::Command_Defend);
+	TestTrue(TEXT("Verteidigen: Marsch, dauerhaft, knien, Feuer frei"), Defend.bIsOrder && Defend.bMoves && Defend.bPersistent
+		&& Defend.ArrivalPosture == MilSimTags::Posture_Kneeling && Defend.ROE == MilSimTags::ROE_FireAtWill);
+	const FMilOrderTypeTraits Observe = GetTraits(MilSimTags::Command_Observe);
+	TestTrue(TEXT("Beobachten: kein Marsch, haelt an, liegen, Feuer halten"), Observe.bIsOrder && !Observe.bMoves && Observe.bStopsMovement
+		&& Observe.ArrivalPosture == MilSimTags::Posture_Prone && Observe.ROE == MilSimTags::ROE_HoldFire);
+	TestTrue(TEXT("Halten: dauerhaft ohne Marsch"), GetTraits(MilSimTags::Command_Hold).bPersistent && !GetTraits(MilSimTags::Command_Hold).bMoves);
+	TestTrue(TEXT("Angreifen: Marsch, Ziel fokussieren, nicht dauerhaft"), GetTraits(MilSimTags::Command_Assault).bFocusTargetUnit && !GetTraits(MilSimTags::Command_Assault).bPersistent);
+	TestTrue(TEXT("Rueckzug: schnell"), GetTraits(MilSimTags::Command_Withdraw).bFast);
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

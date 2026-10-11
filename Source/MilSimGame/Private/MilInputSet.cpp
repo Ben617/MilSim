@@ -54,6 +54,9 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->PostureKneel = MakeAction(Set, TEXT("IA_PostureKneel"), EInputActionValueType::Boolean);
 	Set->PostureProne = MakeAction(Set, TEXT("IA_PostureProne"), EInputActionValueType::Boolean);
 	Set->ToggleROE = MakeAction(Set, TEXT("IA_ToggleROE"), EInputActionValueType::Boolean);
+	Set->HoldPosition = MakeAction(Set, TEXT("IA_HoldPosition"), EInputActionValueType::Boolean);
+	Set->Observe = MakeAction(Set, TEXT("IA_Observe"), EInputActionValueType::Boolean);
+	Set->Withdraw = MakeAction(Set, TEXT("IA_Withdraw"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -94,6 +97,9 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->PostureKneel, EKeys::X);
 	Map(Context, Set->PostureProne, EKeys::C);
 	Map(Context, Set->ToggleROE, EKeys::B);
+	Map(Context, Set->HoldPosition, EKeys::G);
+	Map(Context, Set->Observe, EKeys::O);
+	Map(Context, Set->Withdraw, EKeys::U);
 
 	// Ziffernblock statt F-Tasten: F1-F4 sind im Editor (PIE) Ansichtsmodi -> Doppelbelegung
 	const FKey FormationKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,

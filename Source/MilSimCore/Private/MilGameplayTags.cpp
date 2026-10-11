@@ -11,6 +11,11 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetPosture, "MilSim.Command.SetPosture", "Haltung wechseln (Parameter: Haltungs-Tag)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Attack, "MilSim.Command.Attack", "Ziel bekaempfen (TargetUnit)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetROE, "MilSim.Command.SetROE", "Einsatzregel setzen (Parameter: ROE-Tag)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Assault, "MilSim.Command.Assault", "Angreifen: auf Ziel/Ort vorgehen und bekaempfen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Defend, "MilSim.Command.Defend", "Verteidigen: Ort beziehen und halten (dauerhaft)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Hold, "MilSim.Command.Hold", "Stellung halten: anhalten und Position halten (dauerhaft)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Observe, "MilSim.Command.Observe", "Beobachten: liegen, Feuer halten (dauerhaft)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Withdraw, "MilSim.Command.Withdraw", "Rueckzug: schnell vom Gegner absetzen");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_FireAtWill, "MilSim.ROE.FireAtWill", "Feuer frei bei Sicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_HoldFire, "MilSim.ROE.HoldFire", "Feuer halten (nur auf Befehl)");

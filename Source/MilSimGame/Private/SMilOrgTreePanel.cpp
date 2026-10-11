@@ -1,6 +1,7 @@
 #include "SMilOrgTreePanel.h"
 #include "MilSimProfiling.h"
 #include "MilOrderSubsystem.h"
+#include "MilContextCommand.h"
 #include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -33,6 +34,7 @@ namespace
 		if (Type == MilSimTags::Command_Move) { return LOCTEXT("CmdMove", "Bewegen"); }
 		if (Type == MilSimTags::Command_MoveFast) { return LOCTEXT("CmdMoveFast", "Schnell bewegen"); }
 		if (Type == MilSimTags::Command_Stop) { return LOCTEXT("CmdStop", "Halt"); }
+		if (Type.IsValid() && FString(MilSim::Context::DisplayName(Type)) != TEXT("?")) { return FText::FromString(MilSim::Context::DisplayName(Type)); }
 		return Type.IsValid() ? FText::FromName(Type.GetTagName()) : LOCTEXT("CmdNone", "kein Auftrag");
 	}
 

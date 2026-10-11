@@ -201,6 +201,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Formation.ShapesP4` | Staffel rechts/links (Abstände, Randabstand mit Ausdehnung), Doppelkolonne, gierige Platzzuordnung |
 | `MilSim.Core.Formation.PoseAssignment` | ohne Lage feste Reihenfolge; mit Lage tauschen gleich große Trupps ihre Plätze (gleiche Platzmenge) |
 | `MilSim.Game.Integration.FormationsP4` | **PIE:** Feindkontakt → Abstände ~1,5×, nach Haltezeit wieder normal; Wechsel Linie → Staffel rechts im Marsch, Auftrag erfüllt, alle auf Platz; Marsch an den Navmesh-Rand erfüllt, alle auf dem Navmesh |
+| `MilSim.Core.Commands.ContextAndTraits` | Kontextregeln (alle Ziel-/Modifikator-Kombinationen, Vorrang Strg), Auftragseigenschaften |
+| `MilSim.Game.Integration.ContextOrders` | **PIE:** Verteidigen (alle angekommen, knien, Auftrag bleibt), Beobachten löst ab (Verteidigen erfüllt; liegen, Feuer halten), Halten beendet Marsch, Angreifen (Ziel befohlen, Feuer frei, Vorgehen), Rückzug (Abstand wächst) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -446,6 +448,15 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | Plätze außerhalb des Navmesh | Platzkorrektur: Projektion, sonst vom Anker per Navmesh-Strahl bis 1 m vor den Rand zurückziehen; Befehlsziele außerhalb des Navmesh werden projiziert bzw. bis vor den Rand gezogen (`BuildPath`) – Einheiten verlassen das Navmesh nicht mehr |
 | Unerreichbare Plätze | Stillstandserkennung je Folger: steht der oberste Anker der Kette und kommt der Folger nicht näher (10 cm), gilt der Platz nach 3 s (verschobener Platz) bzw. 10 s (Gedränge) als eingenommen – Aufträge enden zuverlässig |
 | Assets/Tasten | `DA_Formation_EchelonLeft/Right`, `DA_Formation_DoubleColumn` (per `create_phase4_content.py`), Ziffernblock 5–7 |
+
+## Kontextbefehle (Phase 4, P4-M4)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilContextCommand.h` (Core) | `Resolve(Ziel unter dem Mauszeiger, Shift/Strg/Alt)`: Gegner → Feuer auf Ziel, Strg → Angreifen auf die Einheit; Boden/Freund → Bewegen, Shift → schnell, Strg → Angreifen auf den Ort, Alt → Verteidigen; `DisplayName` |
+| `FMilOrderTypeTraits` / `GetTraits` (Core, `MilOrder.h`) | Auftragstypen als Daten: Marsch, schnell, dauerhaft, hält an, Haltung bei Ankunft/sofort, Einsatzregel, Ziel fokussieren – Move, MoveFast, **Assault** (Feuer frei, befohlenes Ziel), **Defend** (dauerhaft, knien, Feuer frei), **Hold** (dauerhaft, hält an), **Observe** (dauerhaft, liegen, Feuer halten), **Withdraw** (schnell, Ziel automatisch vom Gegner weg) |
+| `UMilCommandSubsystem::ExecuteOrder` | führt Aufträge nach ihren Eigenschaften aus (Marsch über `ExecuteMove`, sonst anhalten und sofort „angekommen“); Ankunft in dauerhaften Aufträgen zählt (`UMilOrderSubsystem::MarkArrived`), die Einheit bleibt im Auftrag und bezieht die Haltung; Ablösung eines erreichten dauerhaften Auftrags → erfüllt |
+| `AMilPlayerController` | Rechtsklick über `Resolve`; Tasten G (Stellung halten), O (Beobachten), U (Rückzug); Vorschau am Mauszeiger (`GetContextPreview`: Befehl und Zahl ausführbarer Einheiten bzw. Grund) über dieselbe Prüfung wie die Annahme |
 
 ## Weg zu Mass Entity (Phase 3)
 

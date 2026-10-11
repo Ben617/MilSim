@@ -71,6 +71,9 @@ Erzeugte Assets:
 | Shift + W/A/S/D, Pfeiltasten | Kamera schnell schwenken (3-fach, `FastPanMultiplier` am Pawn) |
 | Bild auf / Bild ab | Auswahl auf übergeordneten Verband erweitern / auf Unterverband der ersten ausgewählten Einheit verkleinern |
 | Doppelklick auf Einheit | alle sichtbaren eigenen Einheiten gleichen Typs auswählen |
+| Rechtsklick (Boden) / Shift / Strg / Alt | Bewegen / schnell bewegen / Angreifen (Vorgehen auf den Ort) / Verteidigen – **geändert in P4-M4: schnell bewegen jetzt Shift statt Strg** |
+| Rechtsklick auf Gegner / Strg | Feuer auf Ziel / Angreifen (Vorgehen auf die Einheit) |
+| G / O / U | Stellung halten / Beobachten (liegen, Feuer halten) / Rückzug (vom Gegner weg) |
 | Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
 | Mittlere Maustaste halten + ziehen | Kamera schwenken |
 | Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |
@@ -128,3 +131,4 @@ Headless-Prüfung der Karte:
 - **Aufträge (P4-M1):** Das Debug-Panel zeigt für den ausgewählten Verband den laufenden Auftrag (Status, Dauer, verbliebene Einheiten) bzw. den letzten mit Ergebnis (erfüllt, abgebrochen …). Einheiten stehen zum Marschieren automatisch auf.
 - **Führung (P4-M2):** Fällt ein Befehlshaber, übernimmt automatisch ein Nachfolger (Rollenpriorität unter Projekteinstellungen → MilSim → Organization). Das Panel zeigt je Verband den Führer und „selbstständig“. Kompanie-/Bataillons-Templates: `create_phase4_content.py`.
 - **Formationen (P4-M3):** Ziffernblock 5 = Staffel links, 6 = Staffel rechts, 7 = Doppelkolonne (zusätzlich zu 1–4). Wechsel ist auch während des Marsches möglich (Einheiten nehmen den nächstgelegenen Platz). Im Gefecht spreizt sich die Formation (Faktor am Formations-Asset).
+- **Kontextbefehle (P4-M4):** Neben dem Mauszeiger zeigt eine grüne Vorschau, was ein Rechtsklick jetzt bewirkt und für wie viele Einheiten (bzw. warum nicht).

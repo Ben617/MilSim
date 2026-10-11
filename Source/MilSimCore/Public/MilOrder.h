@@ -54,6 +54,7 @@ struct FMilOrder
 	TArray<FMilUnitId> Units;           // urspruenglich befehligte Einheiten
 	TArray<FMilUnitId> RemainingUnits;  // noch im Auftrag
 	TArray<FMilOrgId> Orgs;             // oberste vollstaendig befehligte Verbaende
+	TArray<FMilUnitId> ArrivedUnits;    // dauerhafte Auftraege: Einheiten, die ihr Ziel erreicht haben
 
 	EMilOrderStatus Status = EMilOrderStatus::Pending;
 	FGameplayTag Result;                // MilSim.OrderResult.*
@@ -67,8 +68,24 @@ struct FMilOrder
 	bool IsFinished() const { return Status == EMilOrderStatus::Succeeded || Status == EMilOrderStatus::Failed || Status == EMilOrderStatus::Aborted; }
 };
 
+// Eigenschaften eines Auftragstyps (P4-M4) - bestimmt die Ausfuehrung im Befehlssystem
+struct FMilOrderTypeTraits
+{
+	bool bIsOrder = false;       // erzeugt einen Auftrag (sonst Sofortbefehl)
+	bool bMoves = false;         // Marsch zum Ziel (Pfad fuer Anker, Formation)
+	bool bFast = false;          // schnelle Marschgeschwindigkeit
+	bool bPersistent = false;    // endet nicht bei Ankunft (Halten/Verteidigen), nur durch Abloesung/Stopp/Abbruch
+	bool bStopsMovement = false; // haelt laufende Bewegung sofort an (Halten/Beobachten)
+	FGameplayTag ArrivalPosture; // Haltung bei Ankunft bzw. sofort (ohne Marsch)
+	FGameplayTag ROE;            // Einsatzregel fuer die Dauer des Auftrags (leer = unveraendert)
+	bool bFocusTargetUnit = false; // Zieleinheit wird befohlenes Ziel aller Einheiten
+};
+
 namespace MilSim::Orders
 {
+	// Eigenschaften je Befehlstyp (MilSim.Command.*); unbekannte/Sofortbefehle: bIsOrder = false
+	MILSIMCORE_API FMilOrderTypeTraits GetTraits(const FGameplayTag& Type);
+
 	// Abbruchbedingung erfuellt? Liefert den Ergebnis-Tag (MilSim.OrderResult.{Losses,Timeout,Ammo}) oder einen leeren Tag
 	MILSIMCORE_API FGameplayTag EvaluateAbort(const FMilOrderAbortConditions& Conditions, const FMilOrderProgress& Progress);
 

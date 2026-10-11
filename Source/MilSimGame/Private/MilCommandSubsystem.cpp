@@ -137,8 +137,8 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			ExecuteSetROE(Units, Pending.Request.ParameterTag);
 			continue;
 		}
-		ExecuteMove(Pending.Id, Pending.Request, Units);
-		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
+		ExecuteOrder(Pending.Id, Pending.Request, Units);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Auftrag %s %s: %d Einheiten, Ziel %s"),
 			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
 	}
 }
@@ -147,7 +147,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
-	const bool bFast = Request.CommandType == MilSimTags::Command_MoveFast;
+	const bool bFast = MilSim::Orders::GetTraits(Request.CommandType).bFast;
 	const auto ParamsLookup = [this](FMilOrgId Org) { return FormationSubsystem->GetParamsForOrg(Org); };
 	const auto Exists = [&Store](FMilUnitId Unit) { return Store.Contains(Unit); };
 
@@ -268,6 +268,103 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	DrawDebugCircle(GetWorld(), Request.TargetLocation + FVector(0, 0, 10), 150.f, 24, bFast ? FColor::Orange : FColor::Green,
 		false, 1.5f, 0, 6.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 #endif
+}
+
+void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequest Request, TConstArrayView<FMilUnitId> Units)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilOrderTypeTraits Traits = MilSim::Orders::GetTraits(Request.CommandType);
+
+	// Ziele ergaenzen: Angriff auf eine Einheit -> deren Ort; Rueckzug ohne Ort -> vom Gegner weg
+	if (Request.TargetUnit.IsValid() && Request.TargetLocation.IsZero())
+	{
+		if (const FMilUnitTransform* Target = Store.FindTransform(Request.TargetUnit))
+		{
+			Request.TargetLocation = Target->Location;
+		}
+	}
+	if (Request.CommandType == MilSimTags::Command_Withdraw && Request.TargetLocation.IsZero())
+	{
+		Request.TargetLocation = ComputeWithdrawTarget(Units, Request.IssuerFaction);
+	}
+
+	if (Traits.bMoves)
+	{
+		ExecuteMove(CommandId, Request, Units);
+	}
+	else
+	{
+		// Auftrag ohne Marsch (Halten, Beobachten): anhalten, Auftrag gilt sofort als erreicht
+		for (const FMilUnitId Unit : Units)
+		{
+			DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+		}
+		TArray<FMilOrgId> TopOrgs;
+		OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+		OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
+		for (const FMilUnitId Unit : Units)
+		{
+			if (Traits.bStopsMovement)
+			{
+				Store.FindPathMutable(Unit)->Reset();
+				Store.FindMovementMutable(Unit)->DesiredSpeed = 0.f;
+				Store.FindMovementMutable(Unit)->Velocity = FVector::ZeroVector;
+			}
+			FMilUnitOrderState* Order = Store.FindOrderStateMutable(Unit);
+			Order->CurrentCommand = CommandId;
+			Order->CommandType = Request.CommandType;
+			Order->State = MilSimTags::UnitState_Idle;
+			Order->TargetLocation = Store.FindTransform(Unit)->Location;
+			OrderSubsystem->MarkArrived(CommandId, Unit);
+			if (Traits.ArrivalPosture.IsValid())
+			{
+				MilSim::Posture::Request(*Store.FindPostureMutable(Unit), Traits.ArrivalPosture, *Store.FindStats(Unit));
+			}
+		}
+		OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, Units);
+	}
+
+	// Einsatzregel und befohlenes Ziel fuer die Dauer des Auftrags
+	if (Traits.ROE.IsValid())
+	{
+		ExecuteSetROE(Units, Traits.ROE);
+	}
+	if (Traits.bFocusTargetUnit && Request.TargetUnit.IsValid() && Store.CanAct(Request.TargetUnit))
+	{
+		for (const FMilUnitId Unit : Units)
+		{
+			FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+			Combat->OrderedTarget = Request.TargetUnit;
+			Combat->SearchCooldown = 0.f;
+		}
+	}
+}
+
+FVector UMilCommandSubsystem::ComputeWithdrawTarget(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Faction) const
+{
+	// Vom Schwerpunkt der Gegner innerhalb von 600 m weg, 100 m weit; ohne Gegner: 100 m entgegen der Blickrichtung
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FVector Center;
+	if (!Store.ComputeCentroid(Units, Center))
+	{
+		return FVector::ZeroVector;
+	}
+	constexpr float SearchRadius = 60000.f;
+	constexpr float Distance = 10000.f;
+	FVector EnemySum = FVector::ZeroVector;
+	int32 Enemies = 0;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (Store.GetIdentities()[i].Faction != Faction && MilSim::Health::CanAct(Store.GetHealth()[i])
+			&& FVector::DistSquared2D(Store.GetTransforms()[i].Location, Center) <= FMath::Square(SearchRadius))
+		{
+			EnemySum += Store.GetTransforms()[i].Location;
+			++Enemies;
+		}
+	}
+	FVector Away = Enemies > 0 ? (Center - EnemySum / Enemies) : -FRotator(0.f, Store.FindTransform(Units[0])->Yaw, 0.f).Vector();
+	Away.Z = 0.f;
+	return Center + Away.GetSafeNormal() * Distance;
 }
 
 void UMilCommandSubsystem::ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation)
@@ -393,6 +490,21 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 
 void UMilCommandSubsystem::HandleUnitMovementFinished(FMilUnitId Unit)
 {
+	// Dauerhafte Auftraege (Verteidigen): Ankunft zaehlt, Einheit bleibt im Auftrag und bezieht die Haltung
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	if (const FMilUnitOrderState* Current = Store.FindOrderState(Unit); Current && Current->CurrentCommand.IsValid())
+	{
+		const FMilOrderTypeTraits Traits = MilSim::Orders::GetTraits(Current->CommandType);
+		if (Traits.bPersistent)
+		{
+			OrderSubsystem->MarkArrived(Current->CurrentCommand, Unit);
+			if (Traits.ArrivalPosture.IsValid() && Store.CanAct(Unit))
+			{
+				MilSim::Posture::Request(*Store.FindPostureMutable(Unit), Traits.ArrivalPosture, *Store.FindStats(Unit));
+			}
+			return;
+		}
+	}
 	DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Arrived);
 	if (FMilUnitOrderState* Order = UnitSubsystem->GetStoreMutable().FindOrderStateMutable(Unit))
 	{

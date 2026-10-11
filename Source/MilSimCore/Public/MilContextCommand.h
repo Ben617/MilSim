@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+
+// Kontextbefehle (P4-M4): was ein Rechtsklick bedeutet, abhaengig vom Ziel unter dem Mauszeiger und den Modifikatoren.
+// Rein (keine Welt), damit Eingabe und HUD-Vorschau dieselbe Regel nutzen.
+enum class EMilContextTarget : uint8
+{
+	None,      // nichts Gueltiges (z. B. Himmel)
+	Ground,
+	Enemy,     // gegnerische, handlungsfaehige Einheit
+	Friendly,  // eigene/verbuendete Einheit
+};
+
+struct FMilContextInput
+{
+	EMilContextTarget Target = EMilContextTarget::None;
+	bool bShift = false;
+	bool bCtrl = false;
+	bool bAlt = false;
+};
+
+struct FMilContextResult
+{
+	bool bValid = false;
+	FGameplayTag CommandType;  // MilSim.Command.*
+	bool bUsesTargetUnit = false; // Einheit unter dem Mauszeiger ist Ziel (sonst Ort)
+	const TCHAR* DisplayName = TEXT("");
+};
+
+namespace MilSim::Context
+{
+	// Regeln:
+	//   Gegner:        Rechtsklick = Feuer auf Ziel (Attack), Strg = Angreifen (Assault, Vorgehen auf das Ziel)
+	//   Boden/Freund:  Rechtsklick = Bewegen, Shift = schnell bewegen, Strg = Angreifen (auf den Ort), Alt = Verteidigen
+	//   sonst:         ungueltig
+	MILSIMCORE_API FMilContextResult Resolve(const FMilContextInput& Input);
+
+	// Anzeigename eines Befehlstyps (Deutsch, fuer HUD/Panel)
+	MILSIMCORE_API const TCHAR* DisplayName(const FGameplayTag& CommandType);
+}

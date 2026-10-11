@@ -16,6 +16,46 @@ const TCHAR* LexToString(EMilOrderStatus Status)
 
 namespace MilSim::Orders
 {
+	FMilOrderTypeTraits GetTraits(const FGameplayTag& Type)
+	{
+		FMilOrderTypeTraits T;
+		if (Type == MilSimTags::Command_Move)
+		{
+			T.bIsOrder = T.bMoves = true;
+		}
+		else if (Type == MilSimTags::Command_MoveFast)
+		{
+			T.bIsOrder = T.bMoves = T.bFast = true;
+		}
+		else if (Type == MilSimTags::Command_Assault)
+		{
+			T.bIsOrder = T.bMoves = true;
+			T.ROE = MilSimTags::ROE_FireAtWill;
+			T.bFocusTargetUnit = true;
+		}
+		else if (Type == MilSimTags::Command_Defend)
+		{
+			T.bIsOrder = T.bMoves = T.bPersistent = true;
+			T.ArrivalPosture = MilSimTags::Posture_Kneeling;
+			T.ROE = MilSimTags::ROE_FireAtWill;
+		}
+		else if (Type == MilSimTags::Command_Hold)
+		{
+			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;
+		}
+		else if (Type == MilSimTags::Command_Observe)
+		{
+			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;
+			T.ArrivalPosture = MilSimTags::Posture_Prone;
+			T.ROE = MilSimTags::ROE_HoldFire;
+		}
+		else if (Type == MilSimTags::Command_Withdraw)
+		{
+			T.bIsOrder = T.bMoves = T.bFast = true;
+		}
+		return T;
+	}
+
 	FGameplayTag EvaluateAbort(const FMilOrderAbortConditions& Conditions, const FMilOrderProgress& Progress)
 	{
 		if (Conditions.MaxLossFraction < 1.f && Progress.InitialUnits > 0)
