@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: **Phase 2 abgeschlossen** (Tags `phase-1`, `phase-2`). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: **Phase 3 abgeschlossen** (Tags `phase-1`, `phase-2`, `phase-3`). Wird mit jedem Meilenstein fortgeschrieben.
 Übergabe/Projektstand: `docs/STATUS.md`. Grobplanung der Phasen 3–7: `docs/ROADMAP.md`.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
@@ -398,6 +398,10 @@ Simulationsschritt: Befehle → Formationszuordnung → Simulations-LOD → **Ag
 | `UMilFormationSubsystem` | Neuberechnung bei Ausfällen gebündelt (höchstens alle 4 Schritte), Verwundung löst keine Neuberechnung aus |
 
 Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navigation (Phase 7) um Höhe erweitern.
+
+## Abnahme Phase 3
+
+VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
 ## Weg zu Mass Entity (Phase 3)
 

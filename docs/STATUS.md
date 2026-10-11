@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 3 – P3-M1 bis P3-M6 umgesetzt**, P3-M7 (Abschluss) wartet auf den Benutzer. Konzept für Phase 4: `docs/CONCEPT_PHASE4.md` (nicht freigegeben).
+Stand: **2026-10-11, Phase 3 abgeschlossen** (Tag `phase-3`). Nächste Phase: **Phase 4 – Organisation und Taktik**, Konzept `docs/CONCEPT_PHASE4.md` (noch nicht freigegeben, offene Entscheidungen §8).
 
 ---
 
@@ -16,7 +16,8 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 |---|---|---|
 | 1 – Technisches Fundament | abgeschlossen (M0–M8) | `phase-1` |
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
-| 3 – Skalierung | P3-M1 … P3-M6 umgesetzt, Budgets erfüllt (`docs/PERFORMANCE.md`); P3-M7 offen | – |
+| 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
+| 4 – Organisation und Taktik | Konzept `docs/CONCEPT_PHASE4.md` | – |
 
 Tests: **58 Automation-Tests** (`MilSim.*`, ~4 min), davon 13 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
@@ -105,17 +106,17 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - Befehlshaber-Nachfolge nur über Ersatzanker der Formation; das Modell behält Gefallene als Befehlshaber.
 - „Selbstständiger Unterverband“ wird im Panel nicht angezeigt.
 - Doppelklick „gleiche Einheiten“, Ebenenwechsel bei der Auswahl fehlen.
-- GPU-Kosten (60 FPS in der Übersicht) nicht gemessen – Sichttest mit `MilSim.Bench.Spawn 5000` auf `L_Phase3_Stress` (`stat unit`).
+- GPU-Kosten nur per Sichttest bestätigt (5 000 Soldaten „funktioniert gut“), keine Messwerte; aggregierte Soldaten gleiten an Hindernissen (nur fern vom Gegner); Freiraum-Cache nur 2D (flache Karten).
 
 ## 9. Nächster Schritt
 
-**P3-M7 (Abschluss Phase 3)** nach Rücksprache mit dem Benutzer: Sichttest (Darstellungs-LOD, Stress-Szenario mit GPU, Aggregation), Budgets endgültig dokumentieren, Profiling-Leitfaden, STATUS/ROADMAP, Tag `phase-3`. Danach Phase 4 nach Freigabe des Konzepts `docs/CONCEPT_PHASE4.md` (offene Entscheidungen §8).
+**Phase 4** beginnt mit der Freigabe des Konzepts `docs/CONCEPT_PHASE4.md` durch den Benutzer (Entscheidungen §8: KI-Form, Moralumfang, automatisches Aufstehen, Deckungspunkte, Rechtsklick-Belegung, Budget, Reihenfolge), dann P4-M1 (Auftragsmodell) nach dem Schema aus `CLAUDE.md`.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
-Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 2 ist abgeschlossen (Tag phase-2).
-Starte Phase 3 (Skalierung) mit Bestandsaufnahme und Plan nach dem Schema aus CLAUDE.md und warte auf meine Freigabe.
+Lies CLAUDE.md, docs/STATUS.md und docs/CONCEPT_PHASE4.md. Phase 3 ist abgeschlossen (Tag phase-3).
+Meine Entscheidungen zu CONCEPT_PHASE4 §8: <1..7>. Starte Phase 4 mit P4-M1 nach dem Schema aus CLAUDE.md.
 ```
 
 Kurzprompt für spätere Meilensteine:

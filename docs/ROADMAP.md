@@ -1,12 +1,12 @@
 # ROADMAP.md – Grobplanung der Phasen 3–7
 
-Stand: Ende Phase 2 (2026-10-11). **Grobplanung, keine Freigabe.** Jede Phase beginnt mit Bestandsaufnahme, Detailplan und Freigabe durch den Benutzer (`CLAUDE.md`). Reihenfolge laut `docs/VISION.md`, Abschnitt 10.
+Stand: Ende Phase 3 (2026-10-11). **Grobplanung, keine Freigabe.** Jede Phase beginnt mit Bestandsaufnahme, Detailplan und Freigabe durch den Benutzer (`CLAUDE.md`). Reihenfolge laut `docs/VISION.md`, Abschnitt 10.
 
 Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede Weltänderung über das Befehlssystem; feste Simulationsschritte; Daten über Data Assets und Gameplay Tags; je Meilenstein Build, Unit-Tests und mindestens ein PIE-Ende-zu-Ende-Test.
 
 ---
 
-## Phase 3 – Skalierung (freigegeben 2026-10-11; P3-M1 … P3-M6 umgesetzt, P3-M7 offen)
+## Phase 3 – Skalierung (abgeschlossen 2026-10-11, Tag `phase-3`)
 
 **Ziel:** mehrere Tausend gleichzeitig simulierte Soldaten mit messbaren Budgets; stufenweise Simulations- und Darstellungsqualität.
 

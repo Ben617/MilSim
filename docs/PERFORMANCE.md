@@ -1,6 +1,6 @@
 # PERFORMANCE.md – Budgets, Messverfahren, Messwerte
 
-Stand: Phase 3. Budgets und Plan: `docs/ROADMAP.md` (Phase 3). Messwerte werden je Meilenstein ergänzt (neueste oben in „Verlauf“).
+Stand: **Phase 3 abgeschlossen** (Tag `phase-3`). Budgets gelten weiter und werden in jeder Phase mit `MilSimPerf.*` geprüft. Messwerte werden je Meilenstein ergänzt (neueste oben in „Verlauf“).
 
 ## Messverfahren
 
@@ -35,9 +35,23 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 | Befehl an 5 000 (Order, ein Befehl je Seite) | ≤ 30 ms | **7,5 ms** (Move, 180 Einzelbefehle: 9,3 ms) | ✓ |
 | Darstellung Spielthread | ≤ 3 ms | **1,59 ms** (Frame-Lasttest) | ✓ |
 | Speicher Simulationsdaten | ≤ 50 MB | **3,4 MB** | ✓ |
-| 60 FPS in der Übersicht | 16,7 ms/Frame | headless 8,9 ms/Frame (Spielthread); **GPU nicht gemessen** – Sichttest | offen |
+| 60 FPS in der Übersicht | 16,7 ms/Frame | headless 8,9 ms/Frame (Spielthread); Sichttest des Benutzers mit 5 040 Soldaten im Gefecht: „funktioniert gut“ (keine GPU-Messwerte erhoben) | ✓ (Sichttest) |
+
+## Profiling-Leitfaden
+
+1. **Erst messen, dann ändern.** Ausgangswert mit `Automation RunTests MilSimPerf.` (headless, ~4 min) oder gezielt `MilSimPerf.Stress.<Lastfall>_<N>`; Ergebnis in `Saved/Benchmarks/summary.csv` und `Bench_*.json` (Abschnitte mit Mittel/p50/p95/p99/Max, Zähler).
+2. **Engpass eingrenzen:** Abschnitt mit dem größten Mittel suchen, dann Zähler daneben ansehen (z. B. hoher `NavRaycasts`/`PathQueries` → Navigation, `TargetSearchesDeferred` > 0 → Sichtlinien-Budget, `CombatTargets` hoch bei wenig `LineOfSightTraces` → Rasterabfrage).
+3. **Tiefer:** Unreal Insights (`-trace=cpu,stats` beim Start, Bereiche `MilSim_<Abschnitt>`), im Spiel `stat MilSim` und `stat unit`; Lastszenario per `L_Phase3_Stress` (Szenario-Actor) oder `MilSim.Bench.Spawn/Orders`.
+4. **Neue Abschnitte/Zähler:** `EMilSimSegment`/`EMilSimCounter` (Core) + Namen + `DECLARE_CYCLE_STAT_EXTERN`/`DEFINE_STAT` (Game) ergänzen, mit `MILSIM_PROFILE_SCOPE`/`MILSIM_PROFILE_COUNT` messen.
+5. **Ergebnis absichern:** Verhalten darf sich durch Optimierungen nicht ändern – Schüsse/Treffer/Strecke im Bericht vergleichen, `MilSim.Game.Integration.Reproducibility` muss bitgleich bleiben; gewollte Verhaltensänderungen dokumentieren.
+6. **Vergleiche nur innerhalb einer Sitzung** (Streuung ±10 %), Werte mit Meilenstein in diesem Dokument festhalten.
+7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### P3-M7 – Abschluss (2026-10-11)
+
+Alle Budgets erfüllt (Tabelle oben). Für den Sichttest: Kamerabereich aus den Navmesh-Volumen der Karte (Stress-Karte 2,4 × 1,2 km), Zoom bis 1,5 km, Szenario-Actor in `L_Phase3_Stress` (5 000 Soldaten, Gefecht beim Spielstart). Sichttest des Benutzers bestanden.
 
 ### P3-M6 – Kampf und Navigation skalieren (2026-10-11)
 

@@ -1,6 +1,6 @@
 # MULTIPLAYER.md – Multiplayer-Vorbereitung
 
-Stand: Ende Phase 2. **Es ist kein Multiplayer implementiert.** Dieses Dokument hält fest, welche Entscheidungen
+Stand: Ende Phase 3. **Es ist kein Multiplayer implementiert.** Dieses Dokument hält fest, welche Entscheidungen
 späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür erweitert werden müssen.
 
 ## Bereits vorbereitet
