@@ -3,22 +3,22 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 2 abgeschlossen** (Tag `phase-2`). Nächste Phase: **Phase 3 – Skalierung** (noch nicht freigegeben, siehe ROADMAP).
+Stand: **2026-10-11, Phase 3 – P3-M1 bis P3-M6 umgesetzt**, P3-M7 (Abschluss) wartet auf den Benutzer. Konzept für Phase 4: `docs/CONCEPT_PHASE4.md` (nicht freigegeben).
 
 ---
 
 ## 1. Kurzüberblick
 
 Militärisches Sandbox-RTS in **Unreal Engine 5.7.4** (Launcher, `D:\UE_5.7`), Projekt `D:\MilSimClaude\MilSim.uproject`, C++-Kern, Platzhaltergrafik.
-Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Gruppe (9 Soldaten, KI); RTS-Kamera, Auswahl, Kontrollgruppen, Befehle, Formationen, Haltungen, Feuergefecht, Gegner-KI, Debug-Panel.
+Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Gruppe (9 Soldaten, KI); RTS-Kamera, Auswahl, Kontrollgruppen, Befehle, Formationen, Haltungen, Feuergefecht, Gegner-KI, Debug-Panel. Stress-Karte `L_Phase3_Stress` mit Lastszenarien bis 5 000 Soldaten (`MilSim.Bench.*`), Darstellungs-/Simulations-LOD, aggregierte ferne Verbände.
 
 | Phase | Stand | Tag |
 |---|---|---|
 | 1 – Technisches Fundament | abgeschlossen (M0–M8) | `phase-1` |
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
-| 3 – Skalierung | Planung in `docs/ROADMAP.md` | – |
+| 3 – Skalierung | P3-M1 … P3-M6 umgesetzt, Budgets erfüllt (`docs/PERFORMANCE.md`); P3-M7 offen | – |
 
-Tests: **47 Automation-Tests** (`MilSim.*`), davon 8 Ende-zu-Ende-Tests im PIE. Alle grün, Build ohne Warnungen.
+Tests: **58 Automation-Tests** (`MilSim.*`, ~4 min), davon 13 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
@@ -31,17 +31,17 @@ Tests: **47 Automation-Tests** (`MilSim.*`), davon 8 Ende-zu-Ende-Tests im PIE. 
 7. **Kampf:** Treffer analytisch gegen Körperzylinder aus Simulationsdaten; Umgebung verdeckt per WorldStatic-Trace; Sofortstrahl bzw. Geschoss-Datensatz ab Grenzentfernung; reproduzierbarer Zufall je Einheit.
 8. **KI:** Zustandsautomat je oberstem Verband (Halten/Gefecht/Ausweichen) als reine Funktion, Befehle über denselben Befehlsweg wie der Spieler.
 9. **Daten:** Einheiten, Waffen, Hierarchieebenen, Organisations-Templates, Formationen, KI-Parameter als Data Assets (per Python-Skript erzeugt); Zustände/Kategorien als Gameplay Tags (`MilSim.*`).
-10. **Mass-Weg:** Tabelle in `ARCHITECTURE.md` → „Weg zu Mass Entity“.
+10. **Skalierung (Phase 3):** Messstatistik je Abschnitt (`FMilSimProfiler`), Darstellungs-LOD (Actor-Pool nah, ISM fern), Simulations-LOD nach Gefechtsrelevanz (kameraunabhängig), aggregierte Verbände, Gruppen-/Segmentraster, Freiraum-Cache für Navmesh-Prüfungen; Mass Entity geprüft und bewusst **nicht** übernommen (Entscheidung B, `PERFORMANCE.md`).
 
 ## 3. Module und wichtigste Dateien
 
 | Modul | Wichtigste Dateien |
 |---|---|
-| `MilSimCore` | `MilIds`, `MilUnitData` (Fragmente), `MilCombatData`, `MilPosture`, `MilUnitStore`, `MilOrganizationModel`, `MilOrgInstantiation`, `MilFormation` (Blockplanung), `MilFormationLayout` (Anker/Versatz), `MilMovement` (Step, FollowStep, ResolveSeparation), `MilBallistics`, `MilWeaponCycle`, `MilCommandTypes`, `MilOrgAI`, `MilSelection`, `MilControlGroups`, `MilSimClock`, `MilSpatialGrid`, Definitionen (`MilUnitDefinition`, `MilWeaponDefinition`, `MilEchelonDefinition`, `MilOrgTemplate`, `MilFormationDefinition`), `MilGameplayTags` |
-| `MilSimGame` | Subsysteme `MilSimulationSubsystem`, `MilUnitSubsystem`, `MilOrganizationSubsystem`, `MilCommandSubsystem`, `MilMovementSubsystem`, `MilFormationSubsystem`, `MilCombatSubsystem`, `MilOrgAISubsystem`, `MilRepresentationSubsystem`; `MilPlayerController`, `MilInputSet` (Eingabe in C++), `MilRtsCameraPawn`, `MilSelectionComponent`, `MilHUD`, `SMilOrgTreePanel` (privat), `MilScenarioSpawner`, `MilSimSettings`, `MilGameMode` |
+| `MilSimCore` | Phase 3: `MilSimProfiler`, `MilRepresentationLOD`, `MilSimLOD`, `MilAggregate`; `MilIds`, `MilUnitData` (Fragmente), `MilCombatData`, `MilPosture`, `MilUnitStore`, `MilOrganizationModel`, `MilOrgInstantiation`, `MilFormation` (Blockplanung), `MilFormationLayout` (Anker/Versatz), `MilMovement` (Step, FollowStep, ResolveSeparation), `MilBallistics`, `MilWeaponCycle`, `MilCommandTypes`, `MilOrgAI`, `MilSelection`, `MilControlGroups`, `MilSimClock`, `MilSpatialGrid`, Definitionen (`MilUnitDefinition`, `MilWeaponDefinition`, `MilEchelonDefinition`, `MilOrgTemplate`, `MilFormationDefinition`), `MilGameplayTags` |
+| `MilSimGame` | Phase 3: `MilBenchmarkSubsystem`, `MilSimLODSubsystem`, `MilAggregationSubsystem`, `MilNavClearanceSubsystem`, `MilNavigationUtils`, `MilSimProfiling`; Subsysteme `MilSimulationSubsystem`, `MilUnitSubsystem`, `MilOrganizationSubsystem`, `MilCommandSubsystem`, `MilMovementSubsystem`, `MilFormationSubsystem`, `MilCombatSubsystem`, `MilOrgAISubsystem`, `MilRepresentationSubsystem`; `MilPlayerController`, `MilInputSet` (Eingabe in C++), `MilRtsCameraPawn`, `MilSelectionComponent`, `MilHUD`, `SMilOrgTreePanel` (privat), `MilScenarioSpawner`, `MilSimSettings`, `MilGameMode` |
 | `MilSimEditor` | `MilSimEditorLibrary` (NavMeshBoundsVolume anlegen, Navigation bauen – aus Python aufrufbar) |
-| `MilSimTests` | 27 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus) |
-| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte) |
+| `MilSimTests` | 35 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus), Mass-Prototyp `MilMassPrototype.h` (nur Tests) |
+| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte); `create_phase3_content.py` die Stress-Karte `L_Phase3_Stress` (2,4 km) |
 
 ## 4. Arbeitsweise (bewährt)
 
@@ -83,6 +83,10 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 | UENUM | braucht `.generated.h`; reine `enum class` ohne Reflection, wenn nicht nötig. |
 | Gleitkomma | Zeitabläufe (Haltungswechsel, Nachladen) enden mit Toleranz `UE_KINDA_SMALL_NUMBER`; Tests mit binär exakten Werten (z. B. 1/64 s). |
 | PIE-Tests | Kampf/KI per `MilTest::SetCombatEnabled/SetAIEnabled` steuern; Gefecht startet sonst sofort. Fremde Aktionen (Eigenbeschuss) machen Tests unzuverlässig → betroffene Seite „Feuer halten“. |
+| Determinismus | Schrittgebundene Takte (KI-Entscheidung, LOD-Staffelung) zählen ab Weltstart; für reproduzierbare Szenarien `UMilSimulationSubsystem::ResetStepPhase()` beim Szenariostart aufrufen (Benchmark tut das). |
+| Testfilter | `RunTests MilSim` (ohne Punkt) startet auch die Lasttests `MilSimPerf.*` (Teilzeichenkette). |
+| Git Bash | Pfade wie `/Game/...` in Kommandozeilen werden umgeschrieben → `MSYS_NO_PATHCONV=1` voranstellen. |
+| Messrauschen | Lastläufe streuen ±10 %; nur Läufe derselben Sitzung vergleichen. |
 | Löschbefehle | `Remove-Item` mit ungewöhnlichen Pfaden wird von der Sicherheitsprüfung blockiert; Berichte werden ohnehin überschrieben. |
 | Header-Includes | `FGameplayTag` in Headern → `GameplayTagContainer.h`; `FOverlapResult` → `Engine/OverlapResult.h`. |
 
@@ -101,11 +105,11 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - Befehlshaber-Nachfolge nur über Ersatzanker der Formation; das Modell behält Gefallene als Befehlshaber.
 - „Selbstständiger Unterverband“ wird im Panel nicht angezeigt.
 - Doppelklick „gleiche Einheiten“, Ebenenwechsel bei der Auswahl fehlen.
-- Keine gemessenen Performance-Budgets (Aufgabe Phase 3).
+- GPU-Kosten (60 FPS in der Übersicht) nicht gemessen – Sichttest mit `MilSim.Bench.Spawn 5000` auf `L_Phase3_Stress` (`stat unit`).
 
 ## 9. Nächster Schritt
 
-Phase 3 beginnt nach `CLAUDE.md`/Startprompt mit **Bestandsaufnahme und Plan** (Mass-APIs in 5.7 prüfen, Belastungstest entwerfen), dann Freigabe durch den Benutzer. Grobplan: `docs/ROADMAP.md`.
+**P3-M7 (Abschluss Phase 3)** nach Rücksprache mit dem Benutzer: Sichttest (Darstellungs-LOD, Stress-Szenario mit GPU, Aggregation), Budgets endgültig dokumentieren, Profiling-Leitfaden, STATUS/ROADMAP, Tag `phase-3`. Danach Phase 4 nach Freigabe des Konzepts `docs/CONCEPT_PHASE4.md` (offene Entscheidungen §8).
 
 **Startprompt für die nächste Sitzung:**
 

@@ -6,7 +6,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ---
 
-## Phase 3 – Skalierung (freigegeben 2026-10-11)
+## Phase 3 – Skalierung (freigegeben 2026-10-11; P3-M1 … P3-M6 umgesetzt, P3-M7 offen)
 
 **Ziel:** mehrere Tausend gleichzeitig simulierte Soldaten mit messbaren Budgets; stufenweise Simulations- und Darstellungsqualität.
 
@@ -37,6 +37,8 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 **Entscheidungen:** Mass → **B** (eigener Store + `ParallelFor`, Begründung in `PERFORMANCE.md`, P3-M2; P3-M2b entfällt). StateTree erst in Phase 4.
 
 ## Phase 4 – Organisation und Taktik
+
+**Ausgearbeitetes Konzept mit Meilensteinen P4-M1 … P4-M9 und offenen Entscheidungen: `docs/CONCEPT_PHASE4.md`** (ersetzt die folgende Grobplanung nach Freigabe).
 
 **Ziel:** vollständig konfigurierbare Hierarchie, Formationen, kontextabhängige Befehle, Befehlsketten, Moral und Einsatzbereitschaft, Deckungs- und Gefahrenbewertung.
 
