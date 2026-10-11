@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). **Sichttest P4-M0…M8 durch den Benutzer steht aus.** Nächster Schritt: Sichttest, danach Konzept Phase 5 (Fahrzeuge) – nicht ohne Freigabe beginnen.
+Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). Nächster Schritt: **Phase 5** – Kurzbeschreibung in `docs/CONCEPT_PHASE5.md`, Benutzer bringt noch Ideen ein; nichts ohne Freigabe beginnen.
 
 ---
 
@@ -19,7 +19,7 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
 | 4 – Organisation und Taktik | abgeschlossen (P4-M0 … P4-M9), Budgets gehalten (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`) | `phase-4` |
 
-Tests: **77 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **78 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
@@ -94,6 +94,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 | Hierarchie-Ereignisse | `OnHierarchyChanged` feuert bei jeder Befehlskette mehrfach → Empfänger nur markieren und gebündelt reagieren (Panel baute sonst je Ereignis neu: 745 ms Spitze). |
 | KI-Befehle | wirken wie Spielerbefehle erst im nächsten Schritt (eingereiht) → in Tests nach dem Zustandswechsel 1–2 Schritte warten. |
 | Aufträge im Test | `FindLastOrderOfOrg` liefert nur **beendete** Aufträge; laufende über `FindOrder(OrderState.CurrentCommand)`. |
+| Takt-Tests | 0,05 s ist nicht binär exakt → Schrittzahlen über Frame-Summen mit ±1 prüfen. |
 | Header-Includes | `FGameplayTag` in Headern → `GameplayTagContainer.h`; `FOverlapResult` → `Engine/OverlapResult.h`. |
 
 ## 7. Git
@@ -104,7 +105,8 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 8. Offene Punkte und bekannte Grenzen (Ende Phase 4)
 
-- **Sichttest P4-M0 … P4-M8 durch den Benutzer steht aus** (Tasten und Abläufe in `EDITOR_SETUP.md`); der Tag `phase-4` lässt sich bei Befunden verschieben.
+- **Formationen** später überarbeiten/erweitern (Benutzerwunsch; derzeit ausreichend).
+- Spieltempo x6 bei mehreren Tausend Soldaten kostet Bildrate (6-fache Simulationslast je Sekunde); kein automatisches Herunterregeln.
 - Platzhaltergrafik (Zylinder, Canvas-HUD, Slate-Panel); Animationen für Knien/Liegen fehlen in den Engine-Vorlagen.
 - Keine Trefferzonen/Rüstung/Durchschlag; Geschosse ohne Fallkurve.
 - Budgets Fight (3,94 / 7,90 ms) und Befehlsspitze (Assault 29,5 ms) knapp unter der Grenze – vor Phase 5 Reserve schaffen (z. B. Befehlsketten über mehrere Schritte verteilen, Pfadsuche asynchron).
@@ -114,13 +116,14 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Sichttest Phase 4** durch den Benutzer (EDITOR_SETUP: Tasten, Kontextvorschau, Befehlsketten im Panel, Unterdrückung, Deckung, Gegner-KI, Lastfall Assault). Danach **Konzept Phase 5 – Fahrzeuge** (`docs/ROADMAP.md`) ausarbeiten und zur Freigabe vorlegen; nichts implementieren ohne „ok“.
+**Phase 5 vorbereiten:** Kurzbeschreibung `docs/CONCEPT_PHASE5.md` (Fahrzeuge). Der Benutzer bringt noch eigene Ideen ein – erst danach ein ausgearbeitetes Konzept (analog `CONCEPT_PHASE4.md`) vorlegen; nichts implementieren ohne „ok“.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
 Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 4 ist abgeschlossen (Tag phase-4).
-Erarbeite ein Konzept fuer Phase 5 (Fahrzeuge) analog zu docs/CONCEPT_PHASE4.md und warte auf meine Freigabe.
+Lies docs/CONCEPT_PHASE5.md (Kurzbeschreibung). Ich bringe Ideen fuer Phase 5 ein; arbeite daraus ein Konzept
+analog zu docs/CONCEPT_PHASE4.md aus und warte auf meine Freigabe.
 ```
 
 Kurzprompt für spätere Meilensteine:

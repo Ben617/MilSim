@@ -129,7 +129,7 @@ Kein Multiplayer implementieren, aber nichts verbauen:
 ## Dokumentation
 
 - Projektstand und Übergabe (bei jeder neuen Sitzung zuerst lesen): `docs/STATUS.md`
-- Grobplanung der nächsten Phasen: `docs/ROADMAP.md` (Phase 4 ausgearbeitet: `docs/CONCEPT_PHASE4.md`)
+- Grobplanung der nächsten Phasen: `docs/ROADMAP.md` (Phase 4 abgeschlossen: `docs/CONCEPT_PHASE4.md`; Phase 5 Skizze: `docs/CONCEPT_PHASE5.md`)
 - Performance-Budgets und Messwerte: `docs/PERFORMANCE.md`
 - Architektur: `docs/ARCHITECTURE.md`
 - Editor-Einrichtung: `docs/EDITOR_SETUP.md`

@@ -76,6 +76,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Formations", meta = (Categories = "MilSim.Echelon"))
 	FGameplayTag TeamEchelon;
 
+	// Spieltempo-Stufen (Zeitskalierung der Simulation, aufsteigend; 0 = Pause), Tasten Num+/Num-/P und Debug-Panel
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation")
+	TArray<float> TimeScalePresets = { 0.f, 0.5f, 1.f, 2.f, 6.f };
+
 	// Abstand zwischen Formationsplaetzen bei Gruppenbewegung
 	UPROPERTY(Config, EditAnywhere, Category = "Commands", meta = (ClampMin = "50", Units = "Centimeters"))
 	float FormationSpacing = 250.f;

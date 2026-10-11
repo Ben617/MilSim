@@ -74,6 +74,7 @@ Erzeugte Assets:
 | Rechtsklick (Boden) / Shift / Strg / Alt | Bewegen / schnell bewegen / Angreifen (Vorgehen auf den Ort) / Verteidigen – **geändert in P4-M4: schnell bewegen jetzt Shift statt Strg** |
 | Rechtsklick auf Gegner / Strg | Feuer auf Ziel / Angreifen (Vorgehen auf die Einheit) |
 | G / O / U | Stellung halten / Beobachten (liegen, Feuer halten) / Rückzug (vom Gegner weg) |
+| Num + / Num − / P | Spieltempo eine Stufe schneller / langsamer, Pause ein/aus (Stufen 0 · 0,5 · 1 · 2 · 6; auch per Buttons im Debug-Panel und Konsole `MilSim.TimeScale <x>`) |
 | Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
 | Mittlere Maustaste halten + ziehen | Kamera schwenken |
 | Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |
@@ -136,3 +137,4 @@ Headless-Prüfung der Karte:
 - **Deckung (P4-M7):** Unter Beschuss oder bei Feindkontakt suchen nicht marschierende Soldaten selbst Deckung an Mauern, Kisten und Gebäuden (bis 15 m) und knien hinter niedriger Deckung; ein Marschbefehl holt sie heraus. Konsole `MilSim.Debug.ShowCover 1` zeigt die Deckungspunkte. Soldaten schießen nicht mehr durch die eigenen Reihen.
 - **Gegner-KI (P4-M8):** Die rote KI greift an, wenn sie mindestens doppelt so viele Soldaten hat wie Gegner erkannt sind (Angriffsauftrag), kämpft sonst aus der Stellung, bricht einen Angriff bei Unterlegenheit ab, rückt ohne eigenen Kontakt auf bekannte Bedrohungen im Umkreis von 300 m vor und weicht nach 50 % Verlusten aus. Patrouille ist im KI-Asset (`DA_OrgAI_Default`, `bPatrol`) abschaltbar/einschaltbar. Zustände im Log `LogMilSimOrg`.
 - **Lastfall Assault (P4-M9):** Auf `L_Phase3_Stress` am Szenario-Actor `Scenario = Assault` wählen (oder Konsole `MilSim.Bench.Spawn 5000`, dann `MilSim.Bench.Orders Assault`): jeder Zug erhält einen Angriffsauftrag, der nach Zugdoktrin auf die Gruppen verteilt wird; Messung mit `MilSim.Bench.Run Assault 5000`.
+- **Spieltempo (Phase-4-Abschluss):** Num +/− wechselt die Stufe, P pausiert (und setzt das vorherige Tempo fort), das Debug-Panel hat eine Button-Zeile „Tempo: II x0.5 x1 x2 x6“. Oben rechts erscheint „PAUSE“ bzw. „Tempo xN“, solange nicht Echtzeit. Kamera, Auswahl und Befehle funktionieren auch in der Pause (Befehle wirken beim Weiterlaufen). Stufen änderbar unter Projekteinstellungen → MilSim → Simulation → Time Scale Presets. Bei x6 mit mehreren Tausend Soldaten sinkt die Bildrate (6-fache Simulationslast je Sekunde).

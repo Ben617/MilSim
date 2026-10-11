@@ -11,6 +11,7 @@
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
+#include "HAL/IConsoleManager.h"
 #include "MilSimProfiling.h"
 #include "NavigationSystem.h"
 #include "MilSimSettings.h"
@@ -66,7 +67,9 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	Profiler.RecordFrameSample(EMilSimSegment::Frame, DeltaTime * 1000.0);
 
-	const int32 Steps = Clock.Advance(DeltaTime, MaxStepsPerFrame);
+	// Hoeheres Tempo -> mehr Schritte je Frame erlaubt (sonst wuerde x6 bei niedriger Bildrate gekappt)
+	const int32 MaxSteps = MaxStepsPerFrame * FMath::Max(1, FMath::CeilToInt(Clock.GetTimeScale()));
+	const int32 Steps = Clock.Advance(DeltaTime, MaxSteps);
 	for (int32 Step = 0; Step < Steps; ++Step)
 	{
 		StepSimulation(Clock.GetStepSeconds());
@@ -80,6 +83,31 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	CombatSubsystem->DrawDebug();
 	CoverSubsystem->DrawDebug();
 }
+
+void UMilSimulationSubsystem::SetTimeScale(float TimeScale)
+{
+	if (!FMath::IsNearlyEqual(TimeScale, Clock.GetTimeScale()))
+	{
+		Clock.SetTimeScale(TimeScale);
+		UE_LOG(LogMilSim, Log, TEXT("Spieltempo x%.2g%s"), Clock.GetTimeScale(), Clock.GetTimeScale() <= 0.f ? TEXT(" (Pause)") : TEXT(""));
+	}
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GMilTimeScaleCommand(
+	TEXT("MilSim.TimeScale"),
+	TEXT("Spieltempo der Simulation: MilSim.TimeScale <0|0.5|1|2|6 ...> (0 = Pause, Grenze 16)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (Simulation && Args.Num() >= 1)
+		{
+			Simulation->SetTimeScale(FCString::Atof(*Args[0]));
+		}
+		else if (Simulation)
+		{
+			UE_LOG(LogMilSim, Display, TEXT("Spieltempo x%.2g"), Simulation->GetTimeScale());
+		}
+	}));
 
 void UMilSimulationSubsystem::RunStepsImmediately(int32 Steps)
 {

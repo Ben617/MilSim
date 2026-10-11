@@ -47,6 +47,12 @@ public:
 
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
+
+	// Spieltempo (Stufen aus UMilSimSettings::TimeScalePresets); Pause merkt sich das vorherige Tempo
+	void SetSimulationSpeed(float TimeScale);
+	void StepSimulationSpeed(int32 Direction);
+	void ToggleSimulationPause();
+	float GetSimulationSpeed() const;
 	const FGameplayTag& GetDefaultROE() const { return DefaultROE; }
 
 	// Ab dieser Mausstrecke wird aus einem Klick ein Auswahlrahmen
@@ -83,6 +89,10 @@ private:
 	void OnHoldPosition(const FInputActionValue& Value);
 	void OnObserve(const FInputActionValue& Value);
 	void OnWithdraw(const FInputActionValue& Value);
+	void OnSpeedUp(const FInputActionValue& Value) { StepSimulationSpeed(1); }
+	void OnSpeedDown(const FInputActionValue& Value) { StepSimulationSpeed(-1); }
+	void OnTogglePause(const FInputActionValue& Value) { ToggleSimulationPause(); }
+	float SpeedBeforePause = 1.f;
 	// Befehl ohne Ziel an die Auswahl (Halten, Beobachten, Rueckzug)
 	void SubmitSelectionOrder(const FGameplayTag& Type);
 	// Kontext unter dem Mauszeiger bestimmen (Ziel-Art, Einheit, Bodenpunkt)

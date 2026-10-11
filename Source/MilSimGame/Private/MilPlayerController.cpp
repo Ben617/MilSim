@@ -17,6 +17,7 @@
 #include "MilUnitSubsystem.h"
 #include "MilUnitRepresentationActor.h"
 #include "MilSimSettings.h"
+#include "MilSimulationSubsystem.h"
 #include "MilWeaponCycle.h"
 #include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
@@ -84,6 +85,9 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->HoldPosition, ETriggerEvent::Started, this, &AMilPlayerController::OnHoldPosition);
 	Input->BindAction(InputSet->Observe, ETriggerEvent::Started, this, &AMilPlayerController::OnObserve);
 	Input->BindAction(InputSet->Withdraw, ETriggerEvent::Started, this, &AMilPlayerController::OnWithdraw);
+	Input->BindAction(InputSet->SpeedUp, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedUp);
+	Input->BindAction(InputSet->SpeedDown, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedDown);
+	Input->BindAction(InputSet->TogglePause, ETriggerEvent::Started, this, &AMilPlayerController::OnTogglePause);
 	Input->BindAction(InputSet->SelectChildLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectChildLevel);
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
@@ -446,6 +450,35 @@ void AMilPlayerController::OnHoldPosition(const FInputActionValue& Value)
 void AMilPlayerController::OnObserve(const FInputActionValue& Value)
 {
 	SubmitSelectionOrder(MilSimTags::Command_Observe);
+}
+
+float AMilPlayerController::GetSimulationSpeed() const
+{
+	const UMilSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+	return Simulation ? Simulation->GetTimeScale() : 1.f;
+}
+
+void AMilPlayerController::SetSimulationSpeed(float TimeScale)
+{
+	// Sitzungseinstellung, kein Weltzustand der Einheiten; im Mehrspieler spaeter Server-RPC (MULTIPLAYER.md)
+	if (UMilSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UMilSimulationSubsystem>() : nullptr)
+	{
+		if (TimeScale <= 0.f && Simulation->GetTimeScale() > 0.f)
+		{
+			SpeedBeforePause = Simulation->GetTimeScale();
+		}
+		Simulation->SetTimeScale(TimeScale);
+	}
+}
+
+void AMilPlayerController::StepSimulationSpeed(int32 Direction)
+{
+	SetSimulationSpeed(MilSim::Clock::StepTimeScale(GetDefault<UMilSimSettings>()->TimeScalePresets, GetSimulationSpeed(), Direction));
+}
+
+void AMilPlayerController::ToggleSimulationPause()
+{
+	SetSimulationSpeed(GetSimulationSpeed() > 0.f ? 0.f : FMath::Max(SpeedBeforePause, 0.1f));
 }
 
 void AMilPlayerController::OnWithdraw(const FInputActionValue& Value)

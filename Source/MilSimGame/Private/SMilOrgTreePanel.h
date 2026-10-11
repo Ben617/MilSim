@@ -47,6 +47,7 @@ private:
 	FText GetDetailsText() const;
 	FText GetDefaultROEText() const;
 	FReply OnDefaultROEClicked();
+	TSharedRef<SWidget> BuildSpeedButtons();
 	FText GetCombatStatsText() const;
 	FText GetPerfStatsText() const;
 

@@ -123,6 +123,10 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
+					BuildSpeedButtons()
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
 					SNew(STextBlock)
 					.Text(this, &SMilOrgTreePanel::GetCombatStatsText)
 					.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.6f))
@@ -465,6 +469,38 @@ FText SMilOrgTreePanel::GetDefaultROEText() const
 {
 	const bool bHold = PlayerController.IsValid() && PlayerController->GetDefaultROE() == MilSimTags::ROE_HoldFire;
 	return FText::FromString(bHold ? TEXT("Eigene Einheiten: FEUER HALTEN (umschalten)") : TEXT("Eigene Einheiten: FEUER FREI bei Sicht (umschalten)"));
+}
+
+TSharedRef<SWidget> SMilOrgTreePanel::BuildSpeedButtons()
+{
+	// Eine Schaltflaeche je Tempostufe; die aktive ist hervorgehoben
+	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("Tempo:")))
+		];
+	for (const float Preset : GetDefault<UMilSimSettings>()->TimeScalePresets)
+	{
+		Row->AddSlot().AutoWidth().Padding(0, 0, 2, 0)
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Preset <= 0.f ? TEXT("II") : TEXT("x") + FString::SanitizeFloat(Preset, 0)))
+			.ButtonColorAndOpacity_Lambda([this, Preset]()
+			{
+				const bool bActive = PlayerController.IsValid() && FMath::IsNearlyEqual(PlayerController->GetSimulationSpeed(), Preset);
+				return bActive ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White;
+			})
+			.OnClicked_Lambda([this, Preset]()
+			{
+				if (PlayerController.IsValid())
+				{
+					PlayerController->SetSimulationSpeed(Preset);
+				}
+				return FReply::Handled();
+			})
+		];
+	}
+	return Row;
 }
 
 FReply SMilOrgTreePanel::OnDefaultROEClicked()

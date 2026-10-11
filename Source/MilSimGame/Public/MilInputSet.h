@@ -47,6 +47,9 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> HoldPosition;   // Bool:   G (Stellung halten)
 	UPROPERTY() TObjectPtr<UInputAction> Observe;        // Bool:   O (Beobachten)
 	UPROPERTY() TObjectPtr<UInputAction> Withdraw;       // Bool:   U (Rueckzug)
+	UPROPERTY() TObjectPtr<UInputAction> SpeedUp;        // Bool:   Num + (Spieltempo hoeher)
+	UPROPERTY() TObjectPtr<UInputAction> SpeedDown;      // Bool:   Num - (Spieltempo niedriger)
+	UPROPERTY() TObjectPtr<UInputAction> TogglePause;    // Bool:   P (Pause ein/aus)
 
 	// Formationen, Index 0 = Ziffernblock 1
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;

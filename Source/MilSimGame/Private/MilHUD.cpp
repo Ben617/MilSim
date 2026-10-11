@@ -106,6 +106,14 @@ void AMilHUD::DrawSelectionMarkers()
 	{
 		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
 	}
+
+	// Spieltempo oben rechts (nur wenn nicht Echtzeit)
+	const float Speed = PC->GetSimulationSpeed();
+	if (!FMath::IsNearlyEqual(Speed, 1.f) && Canvas)
+	{
+		const FString SpeedText = Speed <= 0.f ? TEXT("PAUSE  (P)") : FString::Printf(TEXT("Tempo x%s  (Num +/-)"), *FString::SanitizeFloat(Speed, 0));
+		DrawText(SpeedText, Speed <= 0.f ? FLinearColor(1.f, 0.4f, 0.3f) : FLinearColor(1.f, 0.85f, 0.3f), Canvas->ClipX - 260.f, 16.f, nullptr, 1.4f);
+	}
 }
 
 void AMilHUD::DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color)

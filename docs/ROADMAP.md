@@ -38,7 +38,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Phase 4 – Organisation und Taktik (abgeschlossen 2026-10-11, Tag `phase-4`)
 
-**Freigegeben 2026-10-11; P4-M0 … P4-M9 umgesetzt, Budgets gehalten** (Sichttest des Benutzers steht aus) – mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
+**Freigegeben 2026-10-11; P4-M0 … P4-M9 umgesetzt, Budgets gehalten, Sichttest bestanden;** zusätzlich Spieltempo-Schalter (0 · 0,5 · 1 · 2 · 6). Formationen werden später noch überarbeitet. – mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
 
 **Ziel:** vollständig konfigurierbare Hierarchie, Formationen, kontextabhängige Befehle, Befehlsketten, Moral und Einsatzbereitschaft, Deckungs- und Gefahrenbewertung.
 
@@ -57,6 +57,8 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 **Entscheidungen (getroffen):** eigener datengetriebener Automat statt StateTree; einfaches Moralmodell; automatisches Aufstehen über die Haltungs-Policy des Auftrags; Deckungspunkte zur Laufzeit; Budget Assault ≤ 5 / ≤ 10 ms.
 
 ## Phase 5 – Fahrzeuge
+
+**Stand:** Kurzbeschreibung in `docs/CONCEPT_PHASE5.md`; Ideen des Benutzers stehen noch aus, die Tabelle unten ist die ursprüngliche Grobplanung.
 
 **Ziel:** erweiterbares gemeinsames Fahrzeugsystem, Ein-/Aussteigen, Sitzplätze und Besatzungsrollen, je ein Land-, Wasser- und Luftfahrzeug, Fahrzeugkampf und Schäden.
 

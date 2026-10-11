@@ -39,6 +39,10 @@ public:
 	virtual TStatId GetStatId() const override;
 
 	const FMilFixedStepClock& GetClock() const { return Clock; }
+
+	// Spieltempo (0 = Pause, 1 = Echtzeit, bis 16). Sitzungseinstellung; im Mehrspieler nur auf dem Server (MULTIPLAYER.md).
+	void SetTimeScale(float TimeScale);
+	float GetTimeScale() const { return Clock.GetTimeScale(); }
 	// Raster ueber Einheitenindizes des Einheitenspeichers (Stand: letzter Simulationsschritt)
 	const FMilSpatialGrid& GetSpatialGrid() const { return SpatialGrid; }
 

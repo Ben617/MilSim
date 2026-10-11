@@ -153,4 +153,43 @@ bool FMilSpatialGridGroupsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Spieltempo: Zeitskalierung des Takts und Stufenwechsel (0 / 0,5 / 1 / 2 / 6)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSimClockTimeScaleTest, "MilSim.Core.Simulation.TimeScale",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilSimClockTimeScaleTest::RunTest(const FString& Parameters)
+{
+	FMilFixedStepClock Clock(20.f);
+	const float Frame = 1.f / 64.f; // binaer exakt
+	auto StepsFor = [&](float Scale, int32 Frames)
+	{
+		Clock.SetTimeScale(Scale);
+		int32 Steps = 0;
+		for (int32 i = 0; i < Frames; ++i) { Steps += Clock.Advance(Frame, 100); }
+		return Steps;
+	};
+	TestTrue(TEXT("x1: 64 Frames = 1 s = 20 Schritte (+-1, 0,05 s nicht binaer exakt)"), FMath::Abs(StepsFor(1.f, 64) - 20) <= 1);
+	TestEqual(TEXT("Pause: keine Schritte"), StepsFor(0.f, 64), 0);
+	TestTrue(TEXT("x2: 40 Schritte (+-1, 0,05 s nicht binaer exakt)"), FMath::Abs(StepsFor(2.f, 64) - 40) <= 1);
+	TestTrue(TEXT("x6: 120 Schritte (+-1, 0,05 s nicht binaer exakt)"), FMath::Abs(StepsFor(6.f, 64) - 120) <= 1);
+	TestTrue(TEXT("x0,5: 10 Schritte (+-1, 0,05 s nicht binaer exakt)"), FMath::Abs(StepsFor(0.5f, 64) - 10) <= 1);
+	TestTrue(TEXT("Schrittweite unveraendert"), FMath::IsNearlyEqual(Clock.GetStepSeconds(), 0.05f));
+	Clock.SetTimeScale(-1.f);
+	TestEqual(TEXT("Negativ -> 0"), Clock.GetTimeScale(), 0.f);
+	Clock.SetTimeScale(100.f);
+	TestEqual(TEXT("Grenze 16"), Clock.GetTimeScale(), 16.f);
+
+	const TArray<float> Presets = { 0.f, 0.5f, 1.f, 2.f, 6.f };
+	using MilSim::Clock::StepTimeScale;
+	TestEqual(TEXT("1 -> schneller 2"), StepTimeScale(Presets, 1.f, 1), 2.f);
+	TestEqual(TEXT("2 -> schneller 6"), StepTimeScale(Presets, 2.f, 1), 6.f);
+	TestEqual(TEXT("6 bleibt 6"), StepTimeScale(Presets, 6.f, 1), 6.f);
+	TestEqual(TEXT("1 -> langsamer 0,5"), StepTimeScale(Presets, 1.f, -1), 0.5f);
+	TestEqual(TEXT("0,5 -> langsamer Pause"), StepTimeScale(Presets, 0.5f, -1), 0.f);
+	TestEqual(TEXT("Pause bleibt Pause"), StepTimeScale(Presets, 0.f, -1), 0.f);
+	TestEqual(TEXT("Zwischenwert 3 -> schneller 6"), StepTimeScale(Presets, 3.f, 1), 6.f);
+	TestEqual(TEXT("Zwischenwert 3 -> langsamer 2"), StepTimeScale(Presets, 3.f, -1), 2.f);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
