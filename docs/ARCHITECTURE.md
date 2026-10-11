@@ -1,6 +1,7 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M7b** (Hindernisse und Ausweichen). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: **Phase 2 abgeschlossen** (Tags `phase-1`, `phase-2`). Wird mit jedem Meilenstein fortgeschrieben.
+Übergabe/Projektstand: `docs/STATUS.md`. Grobplanung der Phasen 3–7: `docs/ROADMAP.md`.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -331,21 +332,30 @@ Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausfüh
 
 Unverändert bleiben: IDs, Befehlsanforderungen/Validierung, Formationsplanung, Organisationsmodell, Auswahl- und UI-Schicht (arbeiten bereits nur mit IDs und Simulationspositionen).
 
-## Performance (Stand Phase 1)
+## Performance (Stand Ende Phase 2)
 
-Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Bekannte Kosten, die dann zuerst profiliert werden:
+Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest, siehe ROADMAP P3-M1). Bekannte Kosten, die dann zuerst profiliert werden:
 - Ein Darstellungs-Actor je Einheit (gewollt nur für Phase 1).
 - Pfadsuche synchron je Einheit bei jedem Befehl (`FindPathToLocationSynchronously`).
 - Debug-Panel berechnet Texte je Frame (`CollectUnitsRecursive` je Zeile).
 - Auswahlrahmen projiziert alle Einheiten (O(n), für Tausende unkritisch, aber messen).
+- Zielsuche: Sichtlinien-Traces (Budget 128 je Schritt), Radiusabfrage entlang langer Schüsse.
+- Folger: ein Navmesh-Strahl je bewegtem Folger und Schritt, Umweg-Pfade (Budget 16 je Schritt).
+- Formationszuordnung wird bei jeder Hierarchie-/Zustandsänderung vollständig neu berechnet.
+- Debug-Panel und HUD-Balken je Frame.
 
-## Bekannte Grenzen von Phase 1
+## Bekannte Grenzen (Stand Ende Phase 2)
 
+- Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel); keine Animationen.
 - Kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
-- Befehle: nur Bewegen, schnell Bewegen, Halt.
-- Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel).
+- Kampf ohne Trefferzonen/Rüstung/Durchschlag, Geschosse ohne Fallkurve, keine Feuerdisziplin (Schüsse durch eigene Leute).
+- KI: nur Halten/Gefecht/Ausweichen; kein Angriff, keine Patrouille, keine Deckungssuche.
+- Befehlshaber-Nachfolge nur über Ersatzanker der Formation.
+- Keine gemessenen Performance-Budgets.
 
-## Leitprinzipien (Phase 1)
+Phase-2-Abnahme (VISION, Abschnitt 10): ein Soldatentyp ✓, eine Waffe ✓, Magazine und Nachladen ✓, Lebenspunkte und einfacher Schaden ✓, Stehen/Knien/Liegen ✓, Bewegung und Schießen ✓, Truppbildung ✓ (inkl. zusammenhängendes Handeln in Formation), Gegner-KI ✓, kleine Sandbox-Testkarte ✓.
+
+## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).
 2. **Gebündelte Updates** statt Tick pro Einheit (späterer Mass-Prozessor).
@@ -359,7 +369,7 @@ Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Be
 MilSim.uproject
 Config/            Default*.ini (inkl. DefaultGameplayTags.ini)
 Source/            MilSim.Target.cs, MilSimEditor.Target.cs, MilSimCore/, MilSimGame/, MilSimEditor/, MilSimTests/
-Content/MilSim/    Data/{Echelons,Units,Organizations}/, Maps/   (per Skript erzeugt, Git LFS)
-Scripts/Python/    create_phase1_content.py (Data Assets, Testkarte, Navmesh-Volumen)
-docs/              VISION, ARCHITECTURE, EDITOR_SETUP, MULTIPLAYER
+Content/MilSim/    Data/{AI,Echelons,Formations,Organizations,Units,Weapons}/, Maps/{L_Phase1_Test,L_Phase2_Sandbox}   (per Skript, Git LFS)
+Scripts/Python/    create_phase1_content.py (alle Data Assets, beide Karten, Navmesh-Volumen und -Daten)
+docs/              VISION, STATUS (Übergabe), ROADMAP, ARCHITECTURE, EDITOR_SETUP, MULTIPLAYER
 ```

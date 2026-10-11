@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Ende Phase 1. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Ende Phase 2. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Projekt starten
 

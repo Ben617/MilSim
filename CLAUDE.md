@@ -128,6 +128,8 @@ Kein Multiplayer implementieren, aber nichts verbauen:
 
 ## Dokumentation
 
+- Projektstand und Übergabe (bei jeder neuen Sitzung zuerst lesen): `docs/STATUS.md`
+- Grobplanung der nächsten Phasen: `docs/ROADMAP.md`
 - Architektur: `docs/ARCHITECTURE.md`
 - Editor-Einrichtung: `docs/EDITOR_SETUP.md`
 - Multiplayer-Notizen: `docs/MULTIPLAYER.md`

@@ -1,6 +1,6 @@
 # MULTIPLAYER.md – Multiplayer-Vorbereitung
 
-Stand: Ende Phase 1. **Es ist kein Multiplayer implementiert.** Dieses Dokument hält fest, welche Entscheidungen
+Stand: Ende Phase 2. **Es ist kein Multiplayer implementiert.** Dieses Dokument hält fest, welche Entscheidungen
 späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür erweitert werden müssen.
 
 ## Bereits vorbereitet
@@ -16,6 +16,8 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | Keine Spiellogik in Widgets | Debug-Panel und HUD lesen nur; Auswahl läuft über `UMilSelectionComponent`, Befehle über das Befehlssubsystem. |
 | Replizierbare Datenmodelle | Alle Zustands-Structs sind `USTRUCT`s mit `UPROPERTY`s (Werte, Tags, IDs, `FPrimaryAssetId` statt Objektzeiger). |
 | Deterministische Logik | Formationszuordnung, Hierarchie-Reihenfolge, Bewegungsschritt sind deterministisch (Gleichstand → ID, stabile Reihenfolgen). |
+| KI ohne Sonderrechte (P2-M6) | Verbands-KI erteilt Befehle über `SubmitRequest` mit der Fraktion des Verbandes – auf dem Server identisch zu Spielerbefehlen. |
+| Reproduzierbarer Zufall (P2-M5) | Streuung aus einem Zufallsgenerator je Einheit mit festem Startwert, Zustand im Fragment gespeichert. |
 | Fester Simulationstakt (P2-M1) | Simulation läuft in festen Schritten (`UMilSimulationSubsystem`); Befehle werden eingereiht und am Schrittbeginn wirksam – Grundlage für Server-Takt, Replays und Lockstep-Optionen. |
 
 ## Später zu erweitern
@@ -30,7 +32,8 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | `UMilRepresentationSubsystem` | Clientseitige Interpolation zwischen Server-Updates statt direkter Übernahme. |
 | `UMilMovementSubsystem` | Server simuliert; Clients nur Darstellung/Interpolation (optional Vorhersage für eigene Einheiten). |
 | ID-Vergabe | `FMilIdAllocator` nur auf dem Server; Clients erzeugen keine IDs. |
-| Navigation | Pfadsuche nur auf dem Server; Clients brauchen kein Navmesh. |
+| Navigation | Pfadsuche, Folger-Umwege und Navmesh-Prüfungen nur auf dem Server; Clients brauchen kein Navmesh. |
+| `UMilCombatSubsystem` | Treffer und Schaden nur serverseitig; Clients erhalten Schuss-Ereignisse (Leuchtspuren/Effekte) gebündelt und gedrosselt. |
 | Speichern/Laden | `SaveGame`-Flags sind gesetzt; Allokatoren nach Laden mit `ReserveUpTo` nachführen. |
 
 ## Bewusst nicht vorbereitet (Phase 1)
