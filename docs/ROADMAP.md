@@ -58,7 +58,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Phase 5 – Fahrzeuge
 
-**Stand:** Kurzbeschreibung in `docs/CONCEPT_PHASE5.md`; Ideen des Benutzers stehen noch aus, die Tabelle unten ist die ursprüngliche Grobplanung.
+**Stand:** Konzeptentwurf mit den Ideen des Benutzers in `docs/CONCEPT_PHASE5.md` (wartet auf Freigabe); die Tabelle unten ist die ursprüngliche Grobplanung.
 
 **Ziel:** erweiterbares gemeinsames Fahrzeugsystem, Ein-/Aussteigen, Sitzplätze und Besatzungsrollen, je ein Land-, Wasser- und Luftfahrzeug, Fahrzeugkampf und Schäden.
 
