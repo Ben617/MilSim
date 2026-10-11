@@ -33,6 +33,15 @@ public:
 	// Einheit hat das Ziel eines dauerhaften Auftrags erreicht (bleibt im Auftrag; zaehlt fuer "erfuellt")
 	void MarkArrived(FMilCommandId Id, FMilUnitId Unit);
 
+	// Befehlsketten (P4-M5): Eltern-Auftrag ohne eigene Einheitenbuchfuehrung; Kinder verknuepfen. Der Eltern-Auftrag
+	// endet, wenn alle erforderlichen Kinder fertig sind (Status aus den Kindern); verbliebene Kinder gelten dann als
+	// erfuellt. Endet der Eltern-Auftrag vorher (Abbruch), werden alle Kinder abgebrochen.
+	FMilOrder& CreateChainOrder(FMilCommandId Id, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId Org);
+	void LinkChild(FMilCommandId Parent, FMilCommandId Child, bool bRequired);
+	// Waehrend einer Neuplanung keine Eltern-Pruefung (sonst endet der Eltern-Auftrag zwischen Abloesen und Neuverknuepfen)
+	void SetParentChecksSuspended(FMilCommandId Parent, bool bSuspended);
+	void CheckParent(FMilCommandId Parent);
+
 	// Im festen Takt nach den Befehlen: Zeit fortschreiben, Abbruchbedingungen pruefen
 	void SimulateStep(float StepSeconds);
 
@@ -55,6 +64,7 @@ private:
 	TMap<FMilCommandId, FMilOrder> ActiveOrders;
 	TArray<FMilOrder> History;
 	TMap<FMilOrgId, FMilOrder> LastOrderByOrg;
+	TSet<FMilCommandId> SuspendedParents;
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;

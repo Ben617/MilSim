@@ -3,6 +3,7 @@
 #include "MilSimLog.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilGameplayTags.h"
 
 bool UMilOrderSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -77,6 +78,73 @@ void UMilOrderSubsystem::RemoveUnit(FMilCommandId Id, FMilUnitId Unit, EMilOrder
 		MilSim::Orders::ResolveFinalStatus(Order->Arrived, Order->Superseded, Order->Stopped, Order->Lost, Status, Result);
 		Finish(Id, Status, Result);
 	}
+}
+
+FMilOrder& UMilOrderSubsystem::CreateChainOrder(FMilCommandId Id, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId Org)
+{
+	FMilOrder& Order = CreateOrder(Id, Request, Units, MakeArrayView(&Org, 1));
+	Order.bIsChain = true;
+	Order.RemainingUnits.Reset(); // Einheiten gehoeren zu den Kindern
+	return Order;
+}
+
+void UMilOrderSubsystem::LinkChild(FMilCommandId Parent, FMilCommandId Child, bool bRequired)
+{
+	FMilOrder* ParentOrder = ActiveOrders.Find(Parent);
+	FMilOrder* ChildOrder = ActiveOrders.Find(Child);
+	if (!ParentOrder || !ChildOrder)
+	{
+		return;
+	}
+	ParentOrder->Children.AddUnique(Child);
+	ChildOrder->Parent = Parent;
+	ChildOrder->bRequiredForParent = bRequired;
+}
+
+void UMilOrderSubsystem::SetParentChecksSuspended(FMilCommandId Parent, bool bSuspended)
+{
+	if (bSuspended)
+	{
+		SuspendedParents.Add(Parent);
+	}
+	else
+	{
+		SuspendedParents.Remove(Parent);
+	}
+}
+
+void UMilOrderSubsystem::CheckParent(FMilCommandId Parent)
+{
+	const FMilOrder* ParentOrder = ActiveOrders.Find(Parent);
+	if (!ParentOrder || SuspendedParents.Contains(Parent))
+	{
+		return;
+	}
+	// Status aus den erforderlichen Kindern (beendete stehen im Verlauf)
+	TArray<EMilOrderStatus> Statuses;
+	bool bAnyRequired = false;
+	for (const FMilCommandId Child : ParentOrder->Children)
+	{
+		const FMilOrder* Active = ActiveOrders.Find(Child);
+		const FMilOrder* Done = Active ? nullptr : History.FindByPredicate([Child](const FMilOrder& O) { return O.Id == Child; });
+		const FMilOrder* Order = Active ? Active : Done;
+		if (Order && Order->bRequiredForParent)
+		{
+			bAnyRequired = true;
+			Statuses.Add(Order->Status);
+		}
+	}
+	if (!bAnyRequired)
+	{
+		return;
+	}
+	const EMilOrderStatus Status = MilSim::Orders::RollUpStatus(Statuses);
+	if (Status == EMilOrderStatus::Active)
+	{
+		return;
+	}
+	Finish(Parent, Status, Status == EMilOrderStatus::Succeeded ? FGameplayTag(MilSimTags::OrderResult_Completed)
+		: Status == EMilOrderStatus::Failed ? FGameplayTag(MilSimTags::OrderResult_AllUnitsLost) : FGameplayTag(MilSimTags::OrderResult_Superseded));
 }
 
 void UMilOrderSubsystem::MarkArrived(FMilCommandId Id, FMilUnitId Unit)
@@ -154,6 +222,21 @@ void UMilOrderSubsystem::Finish(FMilCommandId Id, EMilOrderStatus Status, const 
 	}
 	History.Add(Order);
 	OnOrderFinished.Broadcast(Order);
+
+	// Kette: verbliebene Kinder beenden (erfuellt bei erfolgreichem Eltern-Auftrag, sonst abgebrochen)
+	for (const FMilCommandId Child : Order.Children)
+	{
+		if (ActiveOrders.Contains(Child))
+		{
+			Finish(Child, Status == EMilOrderStatus::Succeeded ? EMilOrderStatus::Succeeded : EMilOrderStatus::Aborted,
+				Status == EMilOrderStatus::Succeeded ? FGameplayTag(MilSimTags::OrderResult_Completed) : Result);
+		}
+	}
+	// Eltern-Auftrag pruefen
+	if (Order.Parent.IsValid())
+	{
+		CheckParent(Order.Parent);
+	}
 }
 
 const FMilOrder* UMilOrderSubsystem::FindOrder(FMilCommandId Id) const

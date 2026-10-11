@@ -44,6 +44,11 @@ private:
 	// Auftrag nach Typ-Eigenschaften (MilSim::Orders::GetTraits) ausfuehren (P4-M4)
 	void ExecuteOrder(FMilCommandId CommandId, FMilCommandRequest Request, TConstArrayView<FMilUnitId> Units);
 	FVector ComputeWithdrawTarget(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Faction) const;
+	// Befehlskette (P4-M5): passende Doktrin fuer Auftrag und Verband (nullptr = keine Zerlegung)
+	const class UMilDoctrineDefinition* FindDoctrine(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId& OutOrg) const;
+	void ExecuteChain(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId Org, const class UMilDoctrineDefinition& Doctrine);
+	void Replan(const FMilOrder& FailedChild);
+	TArray<TObjectPtr<const class UMilDoctrineDefinition>> Doctrines;
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation);
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);

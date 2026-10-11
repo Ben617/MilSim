@@ -44,6 +44,8 @@ struct FMilOrder
 	FMilCommandId Id;
 	FMilCommandId Parent;
 	TArray<FMilCommandId> Children;
+	bool bRequiredForParent = true;     // Kind muss fertig sein, bevor der Eltern-Auftrag endet
+	bool bIsChain = false;              // Eltern-Auftrag einer Befehlskette (Status aus den Kindern)
 
 	FGameplayTag Type;          // MilSim.Command.* (spaeter MilSim.Order.*)
 	FGameplayTag IssuerFaction;

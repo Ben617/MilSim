@@ -9,6 +9,7 @@ class UMilEchelonDefinition;
 class UMilFormationDefinition;
 class UMilOrgAIDefinition;
 class UMilOrgTemplate;
+class UMilDoctrineDefinition;
 class AMilUnitRepresentationActor;
 
 // Projektweite MilSim-Einstellungen (Projekteinstellungen > Game > MilSim, gespeichert in DefaultGame.ini).
@@ -29,6 +30,10 @@ public:
 	// Befehlshaber-Nachfolge (P4-M2): Rollen in absteigender Prioritaet (MilSim.Role.*); andere Rollen danach
 	UPROPERTY(Config, EditAnywhere, Category = "Organization", meta = (Categories = "MilSim.Role"))
 	TArray<FGameplayTag> CommanderRolePriority;
+
+	// Befehlsketten (P4-M5): Doktrinen fuer die Zerlegung von Verbandsauftraegen
+	UPROPERTY(Config, EditAnywhere, Category = "Organization")
+	TArray<TSoftObjectPtr<UMilDoctrineDefinition>> DoctrineDefinitions;
 
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))

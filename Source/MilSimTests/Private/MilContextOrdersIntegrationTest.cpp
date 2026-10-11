@@ -13,7 +13,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 // Kontext-Auftraege im PIE (P4-M4), direkte Schritte, Kampf/KI aus:
-// Verteidigen (Ankunft -> knien, Auftrag bleibt aktiv; Abloesung -> erfuellt), Beobachten (liegen, Feuer halten),
+// Auftraege an eine Gruppe (nicht zerlegt). Verteidigen (Ankunft -> knien, Auftrag bleibt aktiv; Abloesung -> erfuellt), Beobachten (liegen, Feuer halten),
 // Stellung halten (Bewegung endet sofort), Angreifen auf eine Einheit (befohlenes Ziel, Vorgehen), Rueckzug (weg vom Gegner).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilContextOrdersIntegrationTest, "MilSim.Game.Integration.ContextOrders",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -48,8 +48,10 @@ bool FMilContextOrdersIntegrationTest::RunTest(const FString& Parameters)
 		{
 			if (Model.FindOrg(Root)->Faction == Blue) { Platoon = Root; }
 		}
+		// Gruppe statt Zug: Auftraege an Zuege werden ab P4-M5 in Befehlsketten zerlegt (eigener Test)
+		const FMilOrgId Squad = Model.FindOrg(Platoon)->Children[0];
 		TArray<FMilUnitId> Units, RedUnits;
-		Model.CollectUnitsRecursive(Platoon, Units);
+		Model.CollectUnitsRecursive(Squad, Units);
 		for (const FMilUnitIdentity& Identity : Store.GetIdentities())
 		{
 			if (Identity.Faction == Red) { RedUnits.Add(Identity.Id); }
@@ -110,7 +112,7 @@ bool FMilContextOrdersIntegrationTest::RunTest(const FString& Parameters)
 		{
 			const FMilUnitId Target = RedUnits[0];
 			// Gemessen am Formationsanker: bei Richtungswechsel laufen Folger zuerst auf die andere Seite des Ankers
-			const FMilUnitId Anchor = Model.FindOrg(Platoon)->Commander;
+			const FMilUnitId Anchor = Model.FindOrg(Squad)->Commander;
 			auto AnchorDistance = [&]() { return FVector::Dist2D(Store.FindTransform(Anchor)->Location, Store.FindTransform(Target)->Location); };
 			const double Before = AnchorDistance();
 			const FMilCommandId Assault = Submit(MilSimTags::Command_Assault, FVector::ZeroVector, Target);

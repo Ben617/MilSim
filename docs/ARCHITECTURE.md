@@ -202,7 +202,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Formation.PoseAssignment` | ohne Lage feste Reihenfolge; mit Lage tauschen gleich große Trupps ihre Plätze (gleiche Platzmenge) |
 | `MilSim.Game.Integration.FormationsP4` | **PIE:** Feindkontakt → Abstände ~1,5×, nach Haltezeit wieder normal; Wechsel Linie → Staffel rechts im Marsch, Auftrag erfüllt, alle auf Platz; Marsch an den Navmesh-Rand erfüllt, alle auf dem Navmesh |
 | `MilSim.Core.Commands.ContextAndTraits` | Kontextregeln (alle Ziel-/Modifikator-Kombinationen, Vorrang Strg), Auftragseigenschaften |
-| `MilSim.Game.Integration.ContextOrders` | **PIE:** Verteidigen (alle angekommen, knien, Auftrag bleibt), Beobachten löst ab (Verteidigen erfüllt; liegen, Feuer halten), Halten beendet Marsch, Angreifen (Ziel befohlen, Feuer frei, Vorgehen), Rückzug (Abstand wächst) |
+| `MilSim.Game.Integration.ContextOrders` | **PIE (Gruppe, nicht zerlegt):** Verteidigen (alle angekommen, knien, Auftrag bleibt), Beobachten löst ab (Verteidigen erfüllt; liegen, Feuer halten), Halten beendet Marsch, Angreifen (Ziel befohlen, Feuer frei, Vorgehen), Rückzug (Abstand wächst) |
+| `MilSim.Core.Tactics.Decompose` | Angriff (Unterstützung = entfernteste, Vorgehen seitlich gestaffelt in Lagereihenfolge), Verteidigung (Abschnitte), weniger Unterverbände als Aufgaben |
+| `MilSim.Game.Integration.CommandChain` | **PIE:** Zug-Angriff → 1 Unterstützung, 2 Vorgehende (25 m gestaffelt), Führung hält; Kette erfüllt, Unterstützung kniet, keine Teilaufträge übrig; Ausfall aller Vorgehenden → Unterstützung greift an, Kette erfüllt |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -457,6 +459,17 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | `FMilOrderTypeTraits` / `GetTraits` (Core, `MilOrder.h`) | Auftragstypen als Daten: Marsch, schnell, dauerhaft, hält an, Haltung bei Ankunft/sofort, Einsatzregel, Ziel fokussieren – Move, MoveFast, **Assault** (Feuer frei, befohlenes Ziel), **Defend** (dauerhaft, knien, Feuer frei), **Hold** (dauerhaft, hält an), **Observe** (dauerhaft, liegen, Feuer halten), **Withdraw** (schnell, Ziel automatisch vom Gegner weg) |
 | `UMilCommandSubsystem::ExecuteOrder` | führt Aufträge nach ihren Eigenschaften aus (Marsch über `ExecuteMove`, sonst anhalten und sofort „angekommen“); Ankunft in dauerhaften Aufträgen zählt (`UMilOrderSubsystem::MarkArrived`), die Einheit bleibt im Auftrag und bezieht die Haltung; Ablösung eines erreichten dauerhaften Auftrags → erfüllt |
 | `AMilPlayerController` | Rechtsklick über `Resolve`; Tasten G (Stellung halten), O (Beobachten), U (Rückzug); Vorschau am Mauszeiger (`GetContextPreview`: Befehl und Zahl ausführbarer Einheiten bzw. Grund) über dieselbe Prüfung wie die Annahme |
+
+## Befehlsketten (Phase 4, P4-M5)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilTactics.h` (Core) | `UMilDoctrineDefinition` (Auftragstyp, Ebenen, Aufgaben `FMilDoctrineTask` mit Rolle SupportByFire/Maneuver/Sector, Anzahl, Teilauftragstyp, erforderlich; seitlicher Abstand), `Decompose` (Unterstützung = vom Ziel entfernteste Unterverbände an eigener Position; Vorgehen/Abschnitte quer zur Annäherungsrichtung, links nach rechts nach Lage – keine Kreuzungen) |
+| Doktrinen (Daten, `create_phase4_content.py`) | Angriff Zug/Kompanie: 1 Unterverband Feuerunterstützung (Verteidigen an eigener Position, nicht erforderlich), Rest Angreifen; Verteidigung Zug/Kompanie: Abschnitte nebeneinander. Liste `UMilSimSettings::DoctrineDefinitions` |
+| `UMilCommandSubsystem::ExecuteChain` | Auftrag an genau einen Verband mit ≥ 2 Unterverbänden und passender Doktrin → Kettenauftrag + Teilaufträge je Unterverband (rekursiv: Kompanie → Züge → Gruppen), direkte Einheiten (Führung) halten; Abbruchbedingungen bleiben am Kettenauftrag |
+| `UMilOrderSubsystem` (Ketten) | `CreateChainOrder`, `LinkChild`, `CheckParent`: Kette endet, wenn alle erforderlichen Teilaufträge fertig sind (`RollUpStatus`); verbliebene Teilaufträge gelten dann als erfüllt bzw. werden mit der Kette abgebrochen |
+| Neuplanung | scheitert ein erforderlicher Teilauftrag (alle Einheiten ausgefallen), gehen die unterstützenden Unterverbände eines Angriffs selbst vor (neuer erforderlicher Teilauftrag, Eltern-Prüfung währenddessen ausgesetzt) |
+| Debug-Panel | Kettenauftrag mit Liste der Teilaufträge (Typ, angekommen/Einheiten, „unterstützend“) |
 
 ## Weg zu Mass Entity (Phase 3)
 

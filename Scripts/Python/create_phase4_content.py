@@ -2,6 +2,7 @@
 
 - Organisations-Templates Kompanie (Fuehrer + 3 Zuege, 85 Soldaten) und Bataillon (Fuehrer + 3 Kompanien, 256 Soldaten)
 - Formationen Staffel links/rechts und Doppelkolonne (P4-M3; Tags in DefaultGameplayTags.ini, Liste in DefaultGame.ini)
+- Doktrinen fuer Befehlsketten (P4-M5): Angriff und Verteidigung je fuer Zug und Kompanie (Liste in DefaultGame.ini)
 
 Voraussetzung: create_phase1_content.py wurde ausgefuehrt (Ebenen, Einheiten, Zug-Template).
 Ausfuehren (Editor geschlossen):
@@ -96,8 +97,51 @@ def create_formations():
             raise RuntimeError("Speichern fehlgeschlagen: " + asset_name)
 
 
+def doctrine_task(role, count, order_type, required):
+    task = unreal.MilDoctrineTask()
+    task.set_editor_property("role", getattr(unreal.MilTaskRole, role))
+    task.set_editor_property("count", count)
+    task.set_editor_property("order_type", make_tag(order_type))
+    task.set_editor_property("required", required)
+    return task
+
+
+def make_tags(names):
+    container = unreal.GameplayTagContainer()
+    for name in names:
+        result = unreal.GameplayTagLibrary.add_gameplay_tag(container, make_tag(name))
+        if result is not None:
+            container = result
+    return container
+
+
+# (Asset-Name, Auftragstyp, Ebene, Aufgaben, seitlicher Abstand) - PLATZHALTER-Doktrinen
+DOCTRINES = [
+    ("DA_Doctrine_Assault_Platoon", "MilSim.Command.Assault", "MilSim.Echelon.Platoon",
+     [("SUPPORT_BY_FIRE", 1, "MilSim.Command.Defend", False), ("MANEUVER", -1, "MilSim.Command.Assault", True)], 2500.0),
+    ("DA_Doctrine_Assault_Company", "MilSim.Command.Assault", "MilSim.Echelon.Company",
+     [("SUPPORT_BY_FIRE", 1, "MilSim.Command.Defend", False), ("MANEUVER", -1, "MilSim.Command.Assault", True)], 6000.0),
+    ("DA_Doctrine_Defend_Platoon", "MilSim.Command.Defend", "MilSim.Echelon.Platoon",
+     [("SECTOR", -1, "MilSim.Command.Defend", True)], 2500.0),
+    ("DA_Doctrine_Defend_Company", "MilSim.Command.Defend", "MilSim.Echelon.Company",
+     [("SECTOR", -1, "MilSim.Command.Defend", True)], 6000.0),
+]
+
+
+def create_doctrines():
+    for asset_name, order_type, echelon, tasks, spacing in DOCTRINES:
+        asset = get_or_create(DATA_ROOT + "/Doctrines", asset_name, unreal.MilDoctrineDefinition)
+        asset.set_editor_property("order_type", make_tag(order_type))
+        asset.set_editor_property("echelons", make_tags([echelon]))
+        asset.set_editor_property("tasks", [doctrine_task(*t) for t in tasks])
+        asset.set_editor_property("lateral_spacing", spacing)
+        if not eal.save_loaded_asset(asset, only_if_is_dirty=False):
+            raise RuntimeError("Speichern fehlgeschlagen: " + asset_name)
+
+
 def main():
     create_formations()
+    create_doctrines()
     rifleman = load(DATA_ROOT + "/Units/DA_Unit_Rifleman")
     platoon = load(DATA_ROOT + "/Organizations/DA_Org_Platoon")
     leader = "MilSim.Role.Leader"

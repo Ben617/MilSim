@@ -409,6 +409,23 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		if (const FMilOrder* Active = Node ? OrderSys->FindOrder(Node->CurrentCommand) : nullptr)
 		{
 			Text += FString::Printf(TEXT("\nVerbandsauftrag: %s - %s"), *CommandDisplayName(Active->Type).ToString(), *OrderStatusDisplay(*Active));
+			if (Active->bIsChain)
+			{
+				// Befehlskette: Teilauftraege mit Typ und Stand
+				int32 Running = 0;
+				FString Parts;
+				for (const FMilCommandId Child : Active->Children)
+				{
+					const FMilOrder* ChildOrder = OrderSys->FindOrder(Child);
+					Running += ChildOrder ? 1 : 0;
+					if (ChildOrder)
+					{
+						Parts += FString::Printf(TEXT("\n   - %s (%d/%d)%s"), *CommandDisplayName(ChildOrder->Type).ToString(),
+							ChildOrder->Arrived, ChildOrder->Units.Num(), ChildOrder->bRequiredForParent ? TEXT("") : TEXT(" [unterstuetzend]"));
+					}
+				}
+				Text += FString::Printf(TEXT("\nTeilauftraege: %d laufend von %d"), Running, Active->Children.Num()) + Parts;
+			}
 		}
 		else if (const FMilOrder* Last = OrderSys->FindLastOrderOfOrg(TopOrgs[0]))
 		{

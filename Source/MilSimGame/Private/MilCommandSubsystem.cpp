@@ -12,6 +12,7 @@
 #include "MilMovementSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilOrderSubsystem.h"
+#include "MilTactics.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
@@ -32,6 +33,13 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
 	OrderSubsystem->OnOrderFinished.AddUObject(this, &UMilCommandSubsystem::HandleOrderFinished);
+	for (const TSoftObjectPtr<UMilDoctrineDefinition>& Soft : GetDefault<UMilSimSettings>()->DoctrineDefinitions)
+	{
+		if (const UMilDoctrineDefinition* Doctrine = Soft.LoadSynchronous())
+		{
+			Doctrines.Add(Doctrine);
+		}
+	}
 	MovementSubsystem->OnUnitMovementFinished.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	FormationSubsystem->OnUnitFormationSettled.AddUObject(this, &UMilCommandSubsystem::HandleUnitMovementFinished);
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilCommandSubsystem::HandleUnitRemoved);
@@ -288,6 +296,14 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 		Request.TargetLocation = ComputeWithdrawTarget(Units, Request.IssuerFaction);
 	}
 
+	// Befehlskette: Auftrag an genau einen Verband mit passender Doktrin -> Teilauftraege fuer die Unterverbaende
+	FMilOrgId ChainOrg;
+	if (const UMilDoctrineDefinition* Doctrine = FindDoctrine(Request, Units, ChainOrg))
+	{
+		ExecuteChain(CommandId, Request, Units, ChainOrg, *Doctrine);
+		return;
+	}
+
 	if (Traits.bMoves)
 	{
 		ExecuteMove(CommandId, Request, Units);
@@ -437,11 +453,192 @@ void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrd
 
 void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 {
-	// Abbruch durch Bedingung (Verluste, Zeit, Munition): verbliebene Einheiten anhalten
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Abbruch (Bedingung, Kette abgebrochen): verbliebene Einheiten anhalten
 	if (Order.Status == EMilOrderStatus::Aborted && !Order.RemainingUnits.IsEmpty())
 	{
 		StopUnits(Order.RemainingUnits, EMilOrderExit::Stopped);
 	}
+	else
+	{
+		// Erfuellt mit verbliebenen Einheiten (dauerhafte Kinder einer Kette): Auftrag an den Einheiten loesen
+		for (const FMilUnitId Unit : Order.RemainingUnits)
+		{
+			FMilUnitOrderState* State = Store.FindOrderStateMutable(Unit);
+			if (State && State->CurrentCommand == Order.Id)
+			{
+				State->CurrentCommand = FMilCommandId();
+				State->CommandType = FGameplayTag();
+			}
+		}
+	}
+	// Neuplanung: ein erforderlicher Teilauftrag ist gescheitert (alle Einheiten ausgefallen)
+	if (Order.Parent.IsValid() && Order.Status == EMilOrderStatus::Failed && Order.bRequiredForParent)
+	{
+		Replan(Order);
+	}
+}
+
+const UMilDoctrineDefinition* UMilCommandSubsystem::FindDoctrine(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId& OutOrg) const
+{
+	if (Doctrines.IsEmpty())
+	{
+		return nullptr;
+	}
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	TArray<FMilOrgId> TopOrgs;
+	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
+	if (TopOrgs.Num() != 1)
+	{
+		return nullptr;
+	}
+	// Alle befohlenen Einheiten gehoeren zu diesem Verband, und er hat mindestens zwei Unterverbaende mit Einheiten
+	TArray<FMilUnitId> OrgUnits;
+	Model.CollectUnitsRecursive(TopOrgs[0], OrgUnits);
+	for (const FMilUnitId Unit : Units)
+	{
+		if (!OrgUnits.Contains(Unit))
+		{
+			return nullptr;
+		}
+	}
+	const FMilOrgNode* Node = Model.FindOrg(TopOrgs[0]);
+	int32 ActiveChildren = 0;
+	for (const FMilOrgId Child : Node->Children)
+	{
+		TArray<FMilUnitId> ChildUnits;
+		Model.CollectUnitsRecursive(Child, ChildUnits);
+		ActiveChildren += ChildUnits.ContainsByPredicate([this](FMilUnitId U) { return UnitSubsystem->GetStore().CanAct(U); }) ? 1 : 0;
+	}
+	if (ActiveChildren < 2)
+	{
+		return nullptr;
+	}
+	for (const UMilDoctrineDefinition* Doctrine : Doctrines)
+	{
+		if (Doctrine->OrderType == Request.CommandType && Doctrine->Echelons.HasTagExact(Node->Echelon))
+		{
+			OutOrg = TopOrgs[0];
+			return Doctrine;
+		}
+	}
+	return nullptr;
+}
+
+void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId Org, const UMilDoctrineDefinition& Doctrine)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+	}
+	OrderSubsystem->CreateChainOrder(CommandId, Request, Units, Org);
+	OrganizationSubsystem->TakeCommandOf(Org);
+	// Verband traegt den Kettenauftrag; Unterverbaende erhalten danach ihre Teilauftraege (ueberschreiben)
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, MakeArrayView(Units.GetData(), Units.Num()));
+
+	// Unterverbaende mit handlungsfaehigen Einheiten (Reihenfolge des Verbandes)
+	TArray<FMilTacticalChild> Children;
+	TMap<FMilOrgId, TArray<FMilUnitId>> ChildUnits;
+	for (const FMilOrgId Child : Model.FindOrg(Org)->Children)
+	{
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Child, Members);
+		Members.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+		FVector Center;
+		if (!Members.IsEmpty() && Store.ComputeCentroid(Members, Center))
+		{
+			Children.Add({ Child, Center });
+			ChildUnits.Add(Child, MoveTemp(Members));
+		}
+	}
+	FVector ParentCenter;
+	Store.ComputeCentroid(Units, ParentCenter);
+	TArray<FMilTacticalTask> Tasks;
+	MilSim::Tactics::Decompose(Children, ParentCenter, Request.TargetLocation, Doctrine.Tasks, Doctrine.LateralSpacing, Tasks);
+
+	OrderSubsystem->SetParentChecksSuspended(CommandId, true);
+	for (const FMilTacticalTask& Task : Tasks)
+	{
+		FMilCommandRequest ChildRequest = Request;
+		ChildRequest.CommandType = Task.OrderType;
+		ChildRequest.Units = ChildUnits.FindRef(Task.Org);
+		ChildRequest.TargetLocation = Task.TargetLocation;
+		ChildRequest.Options.Abort = FMilOrderAbortConditions(); // Abbruchbedingungen gelten fuer den Verbandsauftrag
+		const FMilCommandId ChildId = CommandIdAllocator.Allocate<FMilCommandId>();
+		ExecuteOrder(ChildId, ChildRequest, ChildRequest.Units);
+		OrderSubsystem->LinkChild(CommandId, ChildId, Task.bRequired);
+	}
+	// Direkte Einheiten des Verbandes (Fuehrung): halten bei der Unterstuetzung
+	TArray<FMilUnitId> Direct;
+	for (const FMilUnitId Unit : Model.FindOrg(Org)->Units)
+	{
+		if (Units.Contains(Unit))
+		{
+			Direct.Add(Unit);
+		}
+	}
+	if (!Direct.IsEmpty())
+	{
+		FMilCommandRequest HoldRequest = Request;
+		HoldRequest.CommandType = MilSimTags::Command_Hold;
+		HoldRequest.Units = Direct;
+		HoldRequest.Options.Abort = FMilOrderAbortConditions();
+		const FMilCommandId HoldId = CommandIdAllocator.Allocate<FMilCommandId>();
+		ExecuteOrder(HoldId, HoldRequest, Direct);
+		OrderSubsystem->LinkChild(CommandId, HoldId, false);
+	}
+	OrderSubsystem->SetParentChecksSuspended(CommandId, false);
+	UE_LOG(LogMilSimCommand, Log, TEXT("Befehlskette %s: %s fuer %s in %d Teilauftraege zerlegt"), *CommandId.ToString(),
+		*Request.CommandType.ToString(), *OrganizationSubsystem->GetOrgPath(Org), Tasks.Num());
+}
+
+void UMilCommandSubsystem::Replan(const FMilOrder& FailedChild)
+{
+	const FMilOrder* Parent = OrderSubsystem->FindOrder(FailedChild.Parent);
+	if (!Parent || Parent->Type != MilSimTags::Command_Assault)
+	{
+		return;
+	}
+	// Angriff: Unterstuetzende Unterverbaende gehen selbst auf das Ziel vor (nicht erforderliche, noch aktive Kinder)
+	const FMilCommandId ParentId = Parent->Id;
+	const FMilCommandRequest Template = [&Parent]()
+	{
+		FMilCommandRequest R;
+		R.IssuerFaction = Parent->IssuerFaction;
+		R.TargetLocation = Parent->TargetLocation;
+		R.TargetUnit = Parent->TargetUnit;
+		R.Options = Parent->Options;
+		R.Options.Abort = FMilOrderAbortConditions();
+		return R;
+	}();
+	TArray<TPair<FMilCommandId, TArray<FMilUnitId>>> Supports;
+	for (const FMilCommandId Child : Parent->Children)
+	{
+		const FMilOrder* ChildOrder = OrderSubsystem->FindOrder(Child);
+		if (ChildOrder && !ChildOrder->bRequiredForParent && ChildOrder->Type == MilSimTags::Command_Defend && !ChildOrder->RemainingUnits.IsEmpty())
+		{
+			Supports.Add({ Child, ChildOrder->RemainingUnits });
+		}
+	}
+	if (Supports.IsEmpty())
+	{
+		return;
+	}
+	OrderSubsystem->SetParentChecksSuspended(ParentId, true);
+	for (const TPair<FMilCommandId, TArray<FMilUnitId>>& Support : Supports)
+	{
+		FMilCommandRequest Request = Template;
+		Request.CommandType = MilSimTags::Command_Assault;
+		Request.Units = Support.Value;
+		const FMilCommandId NewId = CommandIdAllocator.Allocate<FMilCommandId>();
+		ExecuteOrder(NewId, Request, Support.Value);
+		OrderSubsystem->LinkChild(ParentId, NewId, true);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Unterstuetzung %s geht vor (%s)"), *ParentId.ToString(), *Support.Key.ToString(), *NewId.ToString());
+	}
+	OrderSubsystem->SetParentChecksSuspended(ParentId, false);
+	OrderSubsystem->CheckParent(ParentId);
 }
 
 int32 UMilCommandSubsystem::NumActiveCommands() const
