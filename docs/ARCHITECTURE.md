@@ -208,6 +208,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Crew.SeatsAndReplacement` | Sitzverteilung über 2 Jeeps (Führer Kommandant, Fahrer zuerst, kein Sitz doppelt, Überzählige draußen, belegte Sitze bleiben), Fähigkeiten, Nachrücken (Mitfahrer → Fahrer/Schütze, Kommandant → Fahrer), Sitzwechsel, eigene Gruppe (Gruppe/Trupp ja, Nachbar/Vorgesetzter nein) |
+| `MilSim.Game.Integration.CrewP5` | **PIE:** Gruppe (mot.) sitzt auf (9 auf 2 Jeeps, Fahrer, Führer Kommandant, verdeckt/exponiert, am Fahrzeug); Fremder abgelehnt; Bewegungsbefehl ignoriert; Sitzwechsel; Fahrer fällt aus → Nachrücker, Gefallener neben dem Jeep; alle steigen aus, Maske leer, wieder in Formation |
 | `MilSim.Core.Vehicle.StoreAndDefinition` | Definition (Sitze, Bereiche), Speicher (IDs, Kraftstoff, Sitze, Bereiche, Munition, Besatzung, Entfernen ohne Wiederverwendung), Strahl gegen gedrehten Quader |
 | `MilSim.Core.Vehicle.OrganizationAndTemplate` | Fahrzeuge im Modell (zuordnen, rekursiv, umhängen, entfernen, mit Organisation gelöst, nicht als Soldaten), Template mit 2 Fahrzeugen, alte Aufrufer ohne Fahrzeuge |
 | `MilSim.Game.Integration.VehiclesP5` | **PIE:** „Gruppe (mot.)“ → 2 Jeeps, zugeordnet, voller Tank, hinter der Gruppe, Actors; Auswahl: Verband mit Fahrzeugen, einzeln/ergänzen/entfernen, Soldat ersetzt, Kontrollgruppe, Mittelpunkt; Entfernen bereinigt Gruppe, Auswahl, Darstellung |
@@ -428,6 +430,16 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Besatzung (Phase 5, P5-M3)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilCrew.h` (Core) | `AssignSeats` (mehrere Fahrzeuge: Führer auf den Kommandantensitz, übrige nach Priorität Fahrer → Schütze → Kommandant → Mitfahrer, Fahrzeug für Fahrzeug), `ComputeReplacements` (Nachrücken auf Fahrer-/Schützensitz: Mitfahrer, dann Kommandant), `HasRole`/`CanOperateStation` (Fähigkeiten nur mit Besatzung), `IsOwnGroup` (führende Organisation des Fahrzeugs oder ihre Unterverbände), `NextFreeSeat` |
+| Befehle | `MilSim.Command.Mount` (Zielfahrzeug oder Fahrzeuge der eigenen Gruppe), `Dismount`, `SwitchSeat` (Rolle oder nächster freier Sitz); `FMilCommandRequest::TargetVehicle`/`Vehicles`; Ablehnungsgründe `NotOwnGroup`, `NoSeat`; Bewegungsbefehle gelten nicht für Eingestiegene (Fahren ab P5-M4), beenden laufende Einstiege |
+| `UMilCrewSubsystem` (Game) | Einsteigen: Sitz reserviert, Soldat läuft (schnell) zum Einstiegspunkt, steigt nach `MountSeconds` ein; Aussteigen nach `MountSeconds` am Ausstiegspunkt, zurück in die Formation; Ausgefallene fallen heraus, Nachrücken (reservierte Sitze zählen als besetzt); Insassen folgen dem Fahrzeug (exponiert über dem Dach); Maske je Einheitenindex (1 verdeckt, 2 exponiert); Vorschau-Prüfung `ValidateMount` |
+| Ausnahmen für Eingestiegene | Formationsfolgen/Abstandshaltung (Maske „ausgenommen“), Deckung, Zielsuche und Feuer (eigene Waffe), Trefferkörper und Erkennung (nur verdeckte), Darstellung und Anklicken (nur verdeckte) |
+| Bedienung | Rechtsklick auf eigenes Fahrzeug = Einsteigen (Vorschau „nicht die eigene Gruppe“ / „kein freier Sitz“), **I** = Aufsitzen auf die Fahrzeuge der eigenen Gruppe, **Shift+I** = Sitz wechseln, **K** = Absitzen (auch Insassen ausgewählter Fahrzeuge); Panel: Sitzbelegung |
 
 ## Fahrzeugspeicher und Daten (Phase 5, P5-M2)
 

@@ -1,4 +1,5 @@
 #include "MilCoverSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilSimSettings.h"
 #include "Components/StaticMeshComponent.h"
@@ -32,6 +33,7 @@ void UMilCoverSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	PointGrid.SetCellSize(2000.f);
@@ -229,7 +231,7 @@ void UMilCoverSubsystem::UpdateUsers(float StepSeconds)
 	for (TPair<FMilUnitId, FCoverUse>& Pair : Users)
 	{
 		const int32 Index = Store.IndexOf(Pair.Key);
-		if (Index == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[Index]))
+		if (Index == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[Index]) || CrewSubsystem->IsInVehicle(Index) || CrewSubsystem->IsBoarding(Pair.Key))
 		{
 			ToRelease.Add(Pair.Key);
 			continue;
@@ -296,7 +298,8 @@ void UMilCoverSubsystem::SeekCover()
 		const FMilUnitIdentity& Identity = Store.GetIdentities()[i];
 		// Gestaffelt (1 Hz je Einheit), nur nahe am Gegner, nicht bereits in Deckung
 		if ((LocalStep + GetTypeHash(Identity.Id)) % DecisionInterval != 0 || SimLODSubsystem->GetLevel(i) != EMilSimLOD::High
-			|| !MilSim::Health::CanAct(Store.GetHealth()[i]) || Users.Contains(Identity.Id) || Store.GetMorale()[i].bBroken)
+			|| !MilSim::Health::CanAct(Store.GetHealth()[i]) || Users.Contains(Identity.Id) || Store.GetMorale()[i].bBroken
+			|| CrewSubsystem->IsInVehicle(i) || CrewSubsystem->IsBoarding(Identity.Id))
 		{
 			continue;
 		}

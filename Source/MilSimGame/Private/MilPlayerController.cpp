@@ -1,4 +1,6 @@
 #include "MilPlayerController.h"
+#include "MilVehicleSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -88,6 +90,8 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->SpeedUp, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedUp);
 	Input->BindAction(InputSet->SpeedDown, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedDown);
 	Input->BindAction(InputSet->TogglePause, ETriggerEvent::Started, this, &AMilPlayerController::OnTogglePause);
+	Input->BindAction(InputSet->Mount, ETriggerEvent::Started, this, &AMilPlayerController::OnMount);
+	Input->BindAction(InputSet->Dismount, ETriggerEvent::Started, this, &AMilPlayerController::OnDismount);
 	Input->BindAction(InputSet->SelectChildLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectChildLevel);
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
@@ -347,9 +351,27 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 		OutResult = MilSim::Context::Resolve(Input);
 		return false;
 	}
-	const FMilUnitId Under = SelectionComponent->TraceUnitAt(FVector2D(MouseX, MouseY));
+	float UnitDistance = TNumericLimits<float>::Max();
+	float VehicleDistance = TNumericLimits<float>::Max();
+	const FMilUnitId Under = SelectionComponent->TraceUnitAt(FVector2D(MouseX, MouseY), &UnitDistance);
+	const FMilVehicleId VehicleUnder = SelectionComponent->TraceVehicleAt(FVector2D(MouseX, MouseY), &VehicleDistance);
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
 	const FMilUnitIdentity* Identity = Store.FindIdentity(Under);
+	ContextVehicle = FMilVehicleId();
+	if (VehicleUnder.IsValid() && (!Identity || VehicleDistance < UnitDistance))
+	{
+		// Eigenes Fahrzeug (P5-M3): Einsteigen
+		const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		const FMilVehicleIdentity* VehicleIdentity = VStore.FindIdentity(VehicleUnder);
+		if (VehicleIdentity && VehicleIdentity->Faction == SelectionComponent->GetPlayerFaction())
+		{
+			Input.Target = EMilContextTarget::OwnVehicle;
+			ContextVehicle = VehicleUnder;
+			OutLocation = VStore.FindTransform(VehicleUnder)->Location;
+			OutResult = MilSim::Context::Resolve(Input);
+			return OutResult.bValid;
+		}
+	}
 	FHitResult Hit;
 	// Boden unter dem Mauszeiger (WorldStatic: Einheiten-Darstellungen blockieren nur Visibility)
 	const bool bGround = GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_WorldStatic, false, Hit);
@@ -395,6 +417,16 @@ void AMilPlayerController::UpdateContextPreview()
 		ContextPreview = TEXT("kein gueltiges Ziel");
 		return;
 	}
+	if (Context.bUsesTargetVehicle)
+	{
+		int32 Count = 0;
+		const EMilCommandRejectReason MountReason = GetWorld()->GetSubsystem<UMilCrewSubsystem>()->ValidateMount(Selected, ContextVehicle, Count);
+		ContextPreview = MountReason == EMilCommandRejectReason::None ? FString::Printf(TEXT("%s (%d)"), Context.DisplayName, Count)
+			: MountReason == EMilCommandRejectReason::NotOwnGroup ? FString::Printf(TEXT("%s: nicht die eigene Gruppe"), Context.DisplayName)
+			: MountReason == EMilCommandRejectReason::NoSeat ? FString::Printf(TEXT("%s: kein freier Sitz"), Context.DisplayName)
+			: FString::Printf(TEXT("%s: nicht moeglich"), Context.DisplayName);
+		return;
+	}
 	// Ausfuehrbarkeit wie bei der Annahme pruefen (gleiche Regel wie SubmitRequest)
 	FMilCommandRequest Request;
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
@@ -430,6 +462,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
 	Request.TargetLocation = Location;
 	Request.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
+	Request.TargetVehicle = Context.bUsesTargetVehicle ? ContextVehicle : FMilVehicleId();
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), Context.DisplayName, Result.NumUnits)
@@ -452,6 +485,61 @@ void AMilPlayerController::SubmitSelectionOrder(const FGameplayTag& Type)
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), MilSim::Context::DisplayName(Type), Result.NumUnits)
 		: FString::Printf(TEXT("%s nicht ausfuehrbar"), MilSim::Context::DisplayName(Type)));
+}
+
+TArray<FMilUnitId> AMilPlayerController::GetSelectedUnitsWithCrews() const
+{
+	TArray<FMilUnitId> Units = SelectionComponent->GetSelection().GetUnits();
+	if (const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+		{
+			if (const FMilVehicleRuntime* Runtime = Vehicles->GetStore().FindRuntime(Vehicle))
+			{
+				for (const FMilUnitId Occupant : Runtime->Seats)
+				{
+					if (Occupant.IsValid())
+					{
+						Units.AddUnique(Occupant);
+					}
+				}
+			}
+		}
+	}
+	return Units;
+}
+
+void AMilPlayerController::OnMount(const FInputActionValue& Value)
+{
+	// I: Aufsitzen auf die Fahrzeuge der eigenen Gruppe; Shift+I: Sitz wechseln (naechster freier Sitz)
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	const TArray<FMilUnitId> Units = bShift ? GetSelectedUnitsWithCrews() : TArray<FMilUnitId>(SelectionComponent->GetSelection().GetUnits());
+	if (Units.IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = bShift ? MilSimTags::Command_SwitchSeat : MilSimTags::Command_Mount;
+	Request.Units = Units;
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: %d Einheiten"), MilSim::Context::DisplayName(Request.CommandType), Result.NumUnits)
+		: FString::Printf(TEXT("%s nicht ausfuehrbar"), MilSim::Context::DisplayName(Request.CommandType)));
+}
+
+void AMilPlayerController::OnDismount(const FInputActionValue& Value)
+{
+	const TArray<FMilUnitId> Units = GetSelectedUnitsWithCrews();
+	if (Units.IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_Dismount;
+	Request.Units = Units;
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("Aussteigen: %d Einheiten"), Result.NumUnits) : FString(TEXT("Aussteigen nicht ausfuehrbar")));
 }
 
 void AMilPlayerController::OnHoldPosition(const FInputActionValue& Value)

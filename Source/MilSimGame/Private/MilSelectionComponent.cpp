@@ -11,6 +11,7 @@
 #include "MilVehicleDefinition.h"
 #include "MilVehicleMath.h"
 #include "MilVehicleSubsystem.h"
+#include "MilCrewSubsystem.h"
 
 UMilSelectionComponent::UMilSelectionComponent()
 {
@@ -328,9 +329,10 @@ void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>&
 	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
 	OutCandidates.Reserve(Identities.Num());
 
+	const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>();
 	for (int32 Index = 0; Index < Identities.Num(); ++Index)
 	{
-		if (bOwnFactionOnly && Identities[Index].Faction != PlayerFaction)
+		if ((bOwnFactionOnly && Identities[Index].Faction != PlayerFaction) || (Crew && Crew->IsHiddenInVehicle(Index)))
 		{
 			continue;
 		}
@@ -371,10 +373,14 @@ FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition, 
 	Bases.Reserve(Num);
 	Radii.Reserve(Num);
 	Heights.Reserve(Num);
+	const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>();
 	for (int32 i = 0; i < Num; ++i)
 	{
 		const FMilUnitStats& Stats = Store.GetStats()[i];
-		Candidates.Add(i);
+		if (!Crew || !Crew->IsHiddenInVehicle(i))
+		{
+			Candidates.Add(i); // Arrays bleiben je Index ausgerichtet
+		}
 		Bases.Add(Store.GetTransforms()[i].Location);
 		Radii.Add(Stats.Radius);
 		Heights.Add(MilSim::Health::CanAct(Store.GetHealth()[i])

@@ -1,4 +1,5 @@
 #include "MilPerceptionSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -28,6 +29,7 @@ void UMilPerceptionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilPerceptionSubsystem::HandleUnitConditionChanged);
 }
 
@@ -185,7 +187,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			for (int32 Try = 0; Try < 3; ++Try)
 			{
 				const int32 j = EnemyMembers[(Round * 3 + Try + r) % EnemyMembers.Num()];
-				if (!Store.GetIdentities().IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j])
+				if (!Store.GetIdentities().IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j]) || CrewSubsystem->IsHiddenInVehicle(j)
 					|| (Known && Known->IsSeen(Store.GetIdentities()[j].Id, Now, SeenMemorySeconds * 0.5)))
 				{
 					continue;

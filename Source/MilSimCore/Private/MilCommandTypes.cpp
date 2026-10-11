@@ -10,6 +10,8 @@ const TCHAR* LexToString(EMilCommandRejectReason Reason)
 	case EMilCommandRejectReason::NoUnits:       return TEXT("NoUnits");
 	case EMilCommandRejectReason::UnknownType:   return TEXT("UnknownType");
 	case EMilCommandRejectReason::InvalidTarget: return TEXT("InvalidTarget");
+	case EMilCommandRejectReason::NotOwnGroup:   return TEXT("NotOwnGroup");
+	case EMilCommandRejectReason::NoSeat:        return TEXT("NoSeat");
 	}
 	return TEXT("Unknown");
 }
@@ -22,7 +24,8 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload
 			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
-			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Withdraw;
+			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Withdraw
+			|| CommandType == MilSimTags::Command_Mount || CommandType == MilSimTags::Command_Dismount || CommandType == MilSimTags::Command_SwitchSeat;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)

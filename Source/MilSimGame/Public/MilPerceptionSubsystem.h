@@ -63,6 +63,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 
 	TMap<FGameplayTag, FMilContactList> Contacts;
 	double Now = 0.0;

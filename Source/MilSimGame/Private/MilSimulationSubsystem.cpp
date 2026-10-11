@@ -10,6 +10,7 @@
 #include "MilCoverSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
@@ -43,6 +44,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleRepresentationSubsystem = Collection.InitializeDependency<UMilVehicleRepresentationSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
@@ -144,6 +146,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			MILSIM_PROFILE_SCOPE(&Profiler, Commands);
 			CommandSubsystem->ProcessPendingCommands();
 			OrderSubsystem->SimulateStep(StepSeconds);
+			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, FormationAssign);
@@ -169,10 +172,12 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			// Ausgenommen: starr Mitgefuehrte (aggregiert) und Einheiten in Deckung (P4-M7)
 			const TConstArrayView<uint8> Frozen = AggregationSubsystem->GetFrozenMask();
 			const TConstArrayView<uint8> InCover = CoverSubsystem->GetCoverMask();
+			const TConstArrayView<uint8> InVehicle = CrewSubsystem->GetMountedMask(); // eingestiegen (P5-M3)
 			ExcludedMask.Init(0, Store.Num());
 			for (int32 i = 0; i < Store.Num(); ++i)
 			{
-				ExcludedMask[i] = (Frozen.IsValidIndex(i) && Frozen[i]) || (InCover.IsValidIndex(i) && InCover[i]) ? 1 : 0;
+				ExcludedMask[i] = (Frozen.IsValidIndex(i) && Frozen[i]) || (InCover.IsValidIndex(i) && InCover[i])
+					|| (InVehicle.IsValidIndex(i) && InVehicle[i]) ? 1 : 0;
 			}
 		}
 		{

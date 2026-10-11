@@ -1,4 +1,5 @@
 #include "MilCommandSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -28,6 +29,7 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
@@ -128,6 +130,39 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s bei Ausfuehrung verworfen: %s"), *Pending.Id.ToString(), LexToString(Reason));
 			continue;
+		}
+		// Besatzung (P5-M3): Ein-/Aussteigen, Sitzwechsel
+		if (Pending.Request.CommandType == MilSimTags::Command_Mount)
+		{
+			for (const FMilUnitId Unit : Units)
+			{
+				DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+			}
+			CrewSubsystem->ExecuteMount(Units, Pending.Request.TargetVehicle);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Dismount)
+		{
+			CrewSubsystem->ExecuteDismount(Units);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_SwitchSeat)
+		{
+			for (const FMilUnitId Unit : Units)
+			{
+				CrewSubsystem->ExecuteSwitchSeat(Unit, Pending.Request.ParameterTag);
+			}
+			continue;
+		}
+		// Bewegungsbefehle gelten nicht fuer Eingestiegene (Fahrzeug faehrt ab P5-M4); laufende Einstiege enden
+		if (MilSim::Orders::GetTraits(Pending.Request.CommandType).bIsOrder || Pending.Request.CommandType == MilSimTags::Command_Stop)
+		{
+			Units.RemoveAll([this](FMilUnitId U) { return CrewSubsystem->IsMounted(U); });
+			CrewSubsystem->CancelTasks(Units);
+			if (Units.IsEmpty())
+			{
+				continue;
+			}
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Stop)
 		{

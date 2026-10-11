@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "MilCommandTypes.h"
+#include "MilIds.h"
+#include "MilCrewSubsystem.generated.h"
+
+class UMilUnitSubsystem;
+class UMilVehicleSubsystem;
+class UMilOrganizationSubsystem;
+class UMilFormationSubsystem;
+
+// Besatzung (Phase 5, P5-M3): Ein-/Aussteigen, Sitzwechsel, Nachruecken, Mitfuehren der Insassen.
+// Einsteigen: Soldat laeuft zum Einstiegspunkt seines Sitzes, steigt nach MountSeconds ein (Sitz bis dahin reserviert).
+// Nur Soldaten der eigenen Gruppe (fuehrende Organisation des Fahrzeugs und ihre Unterverbaende). Eingestiegene Soldaten
+// bleiben im Einheitenspeicher, folgen dem Fahrzeug und sind ueber die Maske von Bewegung, Formation, Abstandshaltung,
+// Deckung, Zielsuche und Darstellung ausgenommen (exponierte Sitze bleiben sichtbar und treffbar).
+UCLASS()
+class MILSIMGAME_API UMilCrewSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	// Befehle (aus UMilCommandSubsystem). Liefert die Zahl der beauftragten Soldaten.
+	// TargetVehicle ungueltig = Aufsitzen auf die Fahrzeuge der jeweils eigenen Gruppe.
+	int32 ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle);
+	int32 ExecuteDismount(TConstArrayView<FMilUnitId> Units);
+	// Rolle angegeben: erster freier Sitz dieser Rolle, sonst naechster freier Sitz
+	bool ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& Role);
+	// Laufende Ein-/Ausstiege abbrechen (neuer Befehl)
+	void CancelTasks(TConstArrayView<FMilUnitId> Units);
+
+	// Pruefung ohne Ausfuehrung (HUD-Vorschau): Zahl der Soldaten, die einsteigen koennten
+	EMilCommandRejectReason ValidateMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle, int32& OutCount) const;
+
+	void SimulateStep(float StepSeconds);
+
+	bool IsMounted(FMilUnitId Unit) const { return Mounted.Contains(Unit); }
+	bool IsBoarding(FMilUnitId Unit) const { return Tasks.Contains(Unit); }
+	FMilVehicleId GetVehicleOf(FMilUnitId Unit, int32* OutSeat = nullptr) const;
+	// Je Einheitenindex: 0 = nicht eingestiegen, 1 = eingestiegen (verdeckt), 2 = eingestiegen auf exponiertem Sitz
+	TConstArrayView<uint8> GetMountedMask() const { return MountedMask; }
+	bool IsHiddenInVehicle(int32 UnitIndex) const { return MountedMask.IsValidIndex(UnitIndex) && MountedMask[UnitIndex] == 1; }
+	bool IsInVehicle(int32 UnitIndex) const { return MountedMask.IsValidIndex(UnitIndex) && MountedMask[UnitIndex] != 0; }
+	// Fahrzeug fahrbereit (handlungsfaehiger Fahrer)?
+	bool CanDrive(FMilVehicleId Vehicle) const;
+
+	// Abstand zum Einstiegspunkt, ab dem der Einstieg beginnt
+	static constexpr float BoardDistance = 250.f;
+
+private:
+	struct FTask
+	{
+		FMilVehicleId Vehicle;
+		int32 Seat = INDEX_NONE;
+		float Timer = 0.f;
+		float RepathTimer = 0.f;
+		bool bDismount = false;
+		bool bAtVehicle = false;
+	};
+
+	FVector GetSeatPoint(FMilVehicleId Vehicle, int32 Seat) const;
+	void SendTo(FMilUnitId Unit, const FVector& Location);
+	void Seat(FMilUnitId Unit, FMilVehicleId Vehicle, int32 SeatIndex);
+	void Unseat(FMilUnitId Unit, bool bPlaceAtExit);
+	bool IsSeatReserved(FMilVehicleId Vehicle, int32 Seat) const;
+	void RebuildMask();
+	void HandleVehicleRemoved(FMilVehicleId Vehicle);
+
+	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
+
+	TMap<FMilUnitId, FTask> Tasks;
+	TMap<FMilUnitId, TPair<FMilVehicleId, int32>> Mounted;
+	TArray<uint8> MountedMask;
+	bool bMaskDirty = true;
+};

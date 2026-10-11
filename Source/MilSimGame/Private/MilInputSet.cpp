@@ -60,6 +60,8 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->SpeedUp = MakeAction(Set, TEXT("IA_SpeedUp"), EInputActionValueType::Boolean);
 	Set->SpeedDown = MakeAction(Set, TEXT("IA_SpeedDown"), EInputActionValueType::Boolean);
 	Set->TogglePause = MakeAction(Set, TEXT("IA_TogglePause"), EInputActionValueType::Boolean);
+	Set->Mount = MakeAction(Set, TEXT("IA_Mount"), EInputActionValueType::Boolean);
+	Set->Dismount = MakeAction(Set, TEXT("IA_Dismount"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -106,6 +108,8 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->SpeedUp, EKeys::Add);
 	Map(Context, Set->SpeedDown, EKeys::Subtract);
 	Map(Context, Set->TogglePause, EKeys::P);
+	Map(Context, Set->Mount, EKeys::I);
+	Map(Context, Set->Dismount, EKeys::K);
 
 	// Ziffernblock statt F-Tasten: F1-F4 sind im Editor (PIE) Ansichtsmodi -> Doppelbelegung
 	const FKey FormationKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,

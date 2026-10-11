@@ -21,6 +21,11 @@ namespace MilSim::Context
 				: Input.bShift ? FGameplayTag(MilSimTags::Command_MoveFast)
 				: FGameplayTag(MilSimTags::Command_Move);
 			break;
+		case EMilContextTarget::OwnVehicle:
+			Result.bValid = true;
+			Result.bUsesTargetVehicle = true;
+			Result.CommandType = MilSimTags::Command_Mount;
+			break;
 		default:
 			break;
 		}
@@ -39,6 +44,9 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Observe) { return TEXT("Beobachten"); }
 		if (CommandType == MilSimTags::Command_Withdraw) { return TEXT("Rueckzug"); }
 		if (CommandType == MilSimTags::Command_Stop) { return TEXT("Halt"); }
+		if (CommandType == MilSimTags::Command_Mount) { return TEXT("Einsteigen"); }
+		if (CommandType == MilSimTags::Command_Dismount) { return TEXT("Aussteigen"); }
+		if (CommandType == MilSimTags::Command_SwitchSeat) { return TEXT("Sitz wechseln"); }
 		return TEXT("?");
 	}
 }

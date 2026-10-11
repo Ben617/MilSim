@@ -89,6 +89,10 @@ private:
 	void OnHoldPosition(const FInputActionValue& Value);
 	void OnObserve(const FInputActionValue& Value);
 	void OnWithdraw(const FInputActionValue& Value);
+	void OnMount(const FInputActionValue& Value);
+	void OnDismount(const FInputActionValue& Value);
+	// Soldaten der Auswahl plus Insassen ausgewaehlter Fahrzeuge
+	TArray<FMilUnitId> GetSelectedUnitsWithCrews() const;
 	void OnSpeedUp(const FInputActionValue& Value) { StepSimulationSpeed(1); }
 	void OnSpeedDown(const FInputActionValue& Value) { StepSimulationSpeed(-1); }
 	void OnTogglePause(const FInputActionValue& Value) { ToggleSimulationPause(); }
@@ -104,6 +108,8 @@ private:
 	void OnCommand(const FInputActionValue& Value);
 	void OnStop(const FInputActionValue& Value);
 	void SetCommandFeedback(const FString& Text);
+	// Fahrzeug unter dem Mauszeiger aus der letzten Kontextbestimmung (P5-M3)
+	mutable FMilVehicleId ContextVehicle;
 	void OnToggleDebugUI(const FInputActionValue& Value);
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);

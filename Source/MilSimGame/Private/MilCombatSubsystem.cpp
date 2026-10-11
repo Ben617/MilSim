@@ -1,5 +1,6 @@
 #include "MilCombatSubsystem.h"
 #include "MilPerceptionSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -34,6 +35,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -110,6 +112,12 @@ void UMilCombatSubsystem::PrepareStepData()
 		Heights[i] = MilSim::Health::CanAct(Store.GetHealth()[i])
 			? MilSim::Posture::FindModifiers(UnitStats, Store.GetPostures()[i].Current).Height
 			: DownedBodyHeight;
+		if (CrewSubsystem->IsHiddenInVehicle(i))
+		{
+			// Verdeckt im Fahrzeug (P5-M3): kein Trefferkoerper (Fahrzeugtreffer folgen in P5-M5)
+			Radii[i] = 0.f;
+			Heights[i] = 0.f;
+		}
 	}
 }
 
@@ -148,7 +156,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 	{
 		FMilUnitCombat& UnitCombat = Combat[i];
 		UnitCombat.SearchCooldown -= StepSeconds;
-		if (UnitCombat.SearchCooldown > 0.f || !MilSim::Health::CanAct(Store.GetHealth()[i]) || !Store.GetWeaponStates()[i].bHasWeapon)
+		if (UnitCombat.SearchCooldown > 0.f || !MilSim::Health::CanAct(Store.GetHealth()[i]) || !Store.GetWeaponStates()[i].bHasWeapon
+			|| CrewSubsystem->IsInVehicle(i))
 		{
 			continue;
 		}
@@ -194,7 +203,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		Candidates.Reset();
 		for (const int32 j : QueryScratch)
 		{
-			if (j >= Identities.Num() || Identities[j].Faction == OwnFaction || !MilSim::Health::CanAct(Store.GetHealth()[j]))
+			if (j >= Identities.Num() || Identities[j].Faction == OwnFaction || !MilSim::Health::CanAct(Store.GetHealth()[j])
+				|| CrewSubsystem->IsHiddenInVehicle(j))
 			{
 				continue;
 			}
@@ -242,7 +252,8 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 	{
 		const FMilUnitCombat& UnitCombat = Store.GetCombat()[i];
 		const int32 Target = Store.IndexOf(UnitCombat.Target);
-		if (Target == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning())
+		if (Target == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning()
+			|| CrewSubsystem->IsInVehicle(i))
 		{
 			continue;
 		}

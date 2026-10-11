@@ -380,6 +380,12 @@ FText SMilOrgTreePanel::GetDetailsText() const
 				Zones += FString::Printf(TEXT("%s %.0f%%  "), *LastTagSegment(Def->Zones[z].Zone), 100.f * Runtime.ZoneHealth[z] / FMath::Max(1.f, Def->Zones[z].MaxHealth));
 			}
 			VehicleText += TEXT("   ") + Zones + TEXT("\n");
+			FString Crew;
+			for (int32 s = 0; s < Def->Seats.Num() && s < Runtime.Seats.Num(); ++s)
+			{
+				Crew += FString::Printf(TEXT("%s: %s  "), *Def->Seats[s].DisplayName.ToString(), Runtime.Seats[s].IsValid() ? *Runtime.Seats[s].ToString() : TEXT("-"));
+			}
+			VehicleText += TEXT("   ") + Crew + TEXT("\n");
 			for (int32 s = 0; s < Def->WeaponStations.Num() && s < Runtime.Stations.Num(); ++s)
 			{
 				FString Ammo;

@@ -87,6 +87,9 @@ private:
 	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 
 	UPROPERTY(Transient)
+	TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMilMovementSubsystem> MovementSubsystem;
 
 	UPROPERTY(Transient)

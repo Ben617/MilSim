@@ -11,6 +11,7 @@ enum class EMilContextTarget : uint8
 	Ground,
 	Enemy,     // gegnerische, handlungsfaehige Einheit
 	Friendly,  // eigene/verbuendete Einheit
+	OwnVehicle, // eigenes Fahrzeug (P5-M3)
 };
 
 struct FMilContextInput
@@ -26,6 +27,7 @@ struct FMilContextResult
 	bool bValid = false;
 	FGameplayTag CommandType;  // MilSim.Command.*
 	bool bUsesTargetUnit = false; // Einheit unter dem Mauszeiger ist Ziel (sonst Ort)
+	bool bUsesTargetVehicle = false; // Fahrzeug unter dem Mauszeiger ist Ziel (P5-M3)
 	const TCHAR* DisplayName = TEXT("");
 };
 
@@ -34,6 +36,7 @@ namespace MilSim::Context
 	// Regeln:
 	//   Gegner:        Rechtsklick = Feuer auf Ziel (Attack), Strg = Angreifen (Assault, Vorgehen auf das Ziel)
 	//   Boden/Freund:  Rechtsklick = Bewegen, Shift = schnell bewegen, Strg = Angreifen (auf den Ort), Alt = Verteidigen
+	//   eigenes Fahrzeug: Rechtsklick = Einsteigen (P5-M3)
 	//   sonst:         ungueltig
 	MILSIMCORE_API FMilContextResult Resolve(const FMilContextInput& Input);
 

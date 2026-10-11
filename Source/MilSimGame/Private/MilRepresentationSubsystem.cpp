@@ -1,4 +1,5 @@
 #include "MilRepresentationSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -126,6 +127,17 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		LevelScratch[i] = Visual ? Visual->Level : EMilRepresentationLevel::Hidden;
 	}
 	MilSim::RepresentationLOD::ComputeLevels(DistanceScratch, LODParams, LevelScratch);
+	// Verdeckt im Fahrzeug (P5-M3): nicht darstellen
+	if (const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
+	{
+		for (int32 i = 0; i < Num; ++i)
+		{
+			if (Crew->IsHiddenInVehicle(i))
+			{
+				LevelScratch[i] = EMilRepresentationLevel::Hidden;
+			}
+		}
+	}
 
 	// 2) Actors freigeben (zuerst, damit der Pool fuer neue Actor-Einheiten bereitsteht)
 	for (int32 i = 0; i < Num; ++i)

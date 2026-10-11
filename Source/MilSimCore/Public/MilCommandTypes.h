@@ -14,6 +14,8 @@ enum class EMilCommandRejectReason : uint8
 	NoUnits,		// keine (eigenen, existierenden) Einheiten
 	UnknownType,	// Befehlstyp nicht unterstuetzt
 	InvalidTarget,	// Ziel fehlt oder ungueltig
+	NotOwnGroup,	// Fahrzeug gehoert nicht zur eigenen Gruppe (P5-M3)
+	NoSeat,			// kein freier Sitz bzw. nicht im Fahrzeug (P5-M3)
 };
 
 MILSIMCORE_API const TCHAR* LexToString(EMilCommandRejectReason Reason);
@@ -96,6 +98,13 @@ struct MILSIMCORE_API FMilCommandRequest
 	// Ziel-Einheit (z. B. bei Attack)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	FMilUnitId TargetUnit;
+
+	// Fahrzeuge (P5-M3): Zielfahrzeug (Einsteigen) bzw. befehligte Fahrzeuge
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilVehicleId TargetVehicle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	TArray<FMilVehicleId> Vehicles;
 
 	// Ausfuehrungsoptionen fuer Auftraege (Prioritaet, Haltung, Abbruchbedingungen)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
