@@ -1,5 +1,6 @@
 #include "MilMovementSubsystem.h"
 #include "MilSimProfiling.h"
+#include "MilNavClearanceSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -22,6 +23,7 @@ void UMilMovementSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	ClearanceSubsystem = Collection.InitializeDependency<UMilNavClearanceSubsystem>();
 }
 
 void UMilMovementSubsystem::SimulateStep(float StepSeconds)
@@ -125,9 +127,13 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TCons
 		{
 			continue;
 		}
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		if (ClearanceSubsystem->IsSegmentClear(SeparationBefore[i], Transform.Location))
+		{
+			continue; // vollstaendig im freien Bereich (P3-M6)
+		}
 		++NumRaycasts;
 		FVector Hit;
-		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
 		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), SeparationBefore[i], Transform.Location, Hit))
 		{
 			Transform.Location = SeparationBefore[i]; // nicht ins Hindernis schieben

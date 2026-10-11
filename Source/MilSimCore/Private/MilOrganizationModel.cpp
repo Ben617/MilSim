@@ -368,8 +368,28 @@ void FMilOrganizationModel::ClearCommand(FMilCommandId Command)
 void FMilOrganizationModel::FindOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const
 {
 	const TSet<FMilUnitId> UnitSet(Units);
+	// Nur Wurzeln durchlaufen, die mindestens eine der Einheiten enthalten (P3-M6: sonst je Abfrage die ganze
+	// Hierarchie); Reihenfolge der Wurzeln bleibt erhalten -> gleiches Ergebnis
+	TSet<FMilOrgId> RelevantRoots;
+	for (const FMilUnitId Unit : Units)
+	{
+		FMilOrgId Org = GetOrgOfUnit(Unit);
+		while (const FMilOrgNode* Node = FindOrg(Org))
+		{
+			if (!Node->Parent.IsValid())
+			{
+				RelevantRoots.Add(Org);
+				break;
+			}
+			Org = Node->Parent;
+		}
+	}
 	for (const FMilOrgId Root : Roots)
 	{
+		if (!RelevantRoots.Contains(Root))
+		{
+			continue;
+		}
 		int32 Count = 0;
 		CollectCovered(Root, UnitSet, OutOrgs, Count);
 	}

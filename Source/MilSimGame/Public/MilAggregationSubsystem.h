@@ -60,4 +60,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilNavClearanceSubsystem> ClearanceSubsystem;
 };

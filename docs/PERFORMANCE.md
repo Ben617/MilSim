@@ -26,7 +26,35 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB.
 
+## Stand der Budgets (nach P3-M6)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
+|---|---|---|---|
+| Simulation Fight, Mittel | ≤ 4 ms | **3,16 ms** | ✓ |
+| Simulation Fight, p99 | ≤ 8 ms | **6,22 ms** | ✓ |
+| Befehl an 5 000 (Order, ein Befehl je Seite) | ≤ 30 ms | **7,5 ms** (Move, 180 Einzelbefehle: 9,3 ms) | ✓ |
+| Darstellung Spielthread | ≤ 3 ms | **1,59 ms** (Frame-Lasttest) | ✓ |
+| Speicher Simulationsdaten | ≤ 50 MB | **3,4 MB** | ✓ |
+| 60 FPS in der Übersicht | 16,7 ms/Frame | headless 8,9 ms/Frame (Spielthread); **GPU nicht gemessen** – Sichttest | offen |
+
 ## Verlauf
+
+### P3-M6 – Kampf und Navigation skalieren (2026-10-11)
+
+| Maßnahme | Wirkung (5 040 Soldaten) |
+|---|---|
+| Raumraster: grobes Raster (100 m) je Fraktion, Zielsuche fragt nur fremde Gruppen ab (`QueryRadiusInGroups`); Schüsse fragen nur Zellen entlang der Schussbahn ab (`QuerySegment`) | Zielsuche Fight 3,51 → 0,37 ms, identische Schüsse/Treffer |
+| Freiraum-Cache (`UMilNavClearanceSubsystem`): je 8-m-Zelle einmalig Abstand zur Navmesh-Wand; Bewegungen/Punkte im freien Kreis brauchen keinen Navmesh-Strahl bzw. keine Projektion | Navmesh-Strahlen Fight 2 474 → 57 je Schritt, Projektionen 784 → 9; Follow 2,9 → 1,0 ms; identisches Ergebnis (Sicherheitstest) |
+| Pfadsuche ohne UObject (`MilSim::Navigation::FindPath` über `FindPathSync`), Umwege mit Kostengrenze | Move: Follow 2,93 → 1,01 ms, Schritt 4,0 → 2,1 ms |
+| Abdeckungsprüfung (`FindOrgsFullyCovered`) nur über betroffene Wurzeln | Befehlsspitze Move 24 → 9 ms, Order 9,5 → 6,7 ms |
+| Formationszuordnung: nur bei Ausfällen (nicht bei Verwundung), gebündelt höchstens alle 4 Schritte | Fight FormationAssign 0,6 → < 0,05 ms |
+| Sichtlinien-Budget 128 → 512 je Schritt | verschobene Zielsuchen 226 → 0 je Schritt (schnellere Reaktion: Schüsse in 30 s 6 150 → 8 507) |
+
+Vollständige Matrix (Schritt Mittel ms, 504 / 1 008 / 2 520 / 5 040): Idle 0,15 / 0,32 / 0,81 / 1,64; Move 0,27 / 0,51 / 1,12 / 2,08; Fight 0,66 / 1,19 / 2,00 / 3,16; Order 0,27 / 0,53 / 1,20 / 2,18; Far 0,16 / 0,31 / 0,74 / 1,56.
+
+Gesamtverlauf Fight 5 040: 21,30 ms (P3-M1) → 8,45 (P3-M4) → **3,16 ms** (P3-M6). Idle 5 040: 30,90 → **1,64 ms**.
+
+**Nicht umgesetzt (bewusst):** `ParallelFor` – die Budgets sind ohne Parallelisierung erfüllt; Parallelisierung brächte Risiken für die Reproduzierbarkeit (Reihenfolge von Traces/Schreibzugriffen) und wird erst bei Bedarf (Phase 7, größere Schlachten) mit Test eingeführt. Asynchrone Traces/Pfade ebenso.
 
 ### P3-M5 – Aggregierte Verbände (2026-10-11)
 

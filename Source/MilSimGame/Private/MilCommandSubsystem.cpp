@@ -1,5 +1,6 @@
 #include "MilCommandSubsystem.h"
 #include "MilSimProfiling.h"
+#include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "NavigationPath.h"
@@ -329,14 +330,11 @@ void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, const T
 void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints)
 {
 	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
-	if (const UNavigationPath* NavPath = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), Start, Goal))
+	TArray<FVector> Points;
+	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points))
 	{
-		if (NavPath->IsValid() && NavPath->PathPoints.Num() >= 2)
-		{
-			// Erster Punkt ist der Start
-			OutWaypoints.Append(&NavPath->PathPoints[1], NavPath->PathPoints.Num() - 1);
-			return;
-		}
+		OutWaypoints.Append(Points); // ohne Startpunkt
+		return;
 	}
 	if (!bWarnedNoNavigation)
 	{

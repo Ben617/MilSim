@@ -87,4 +87,70 @@ bool FMilSpatialGridTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSpatialGridGroupsTest, "MilSim.Core.Simulation.SpatialGridGroupsAndSegments",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilSpatialGridGroupsTest::RunTest(const FString& Parameters)
+{
+	// 2 000 Punkte auf 600 x 600 m, zwei Gruppen; Abgleich mit Brute-Force
+	FRandomStream Random(1234);
+	TArray<FVector> Positions;
+	TArray<uint8> Groups;
+	for (int32 i = 0; i < 2000; ++i)
+	{
+		Positions.Add(FVector(Random.FRandRange(-30000.f, 30000.f), Random.FRandRange(-30000.f, 30000.f), 0.f));
+		Groups.Add(static_cast<uint8>(i % 3 == 0 ? 1 : 0));
+	}
+	FMilSpatialGrid Grid(2000.f);
+	Grid.SetCoarseCellSize(10000.f);
+	Grid.Rebuild(Positions, Groups);
+
+	int32 GroupMismatches = 0;
+	int32 SegmentMismatches = 0;
+	TArray<int32> Result;
+	for (int32 q = 0; q < 50; ++q)
+	{
+		const FVector Center(Random.FRandRange(-30000.f, 30000.f), Random.FRandRange(-30000.f, 30000.f), 0.f);
+		const float Radius = Random.FRandRange(1000.f, 30000.f);
+		const int32 Exclude = q % 2;
+		Grid.QueryRadiusInGroups(Center, Radius, Exclude, Result);
+		TArray<int32> Expected;
+		for (int32 i = 0; i < Positions.Num(); ++i)
+		{
+			if (Groups[i] != Exclude && FVector::DistSquared2D(Positions[i], Center) <= FMath::Square(static_cast<double>(Radius)))
+			{
+				Expected.Add(i);
+			}
+		}
+		GroupMismatches += Result == Expected ? 0 : 1;
+
+		const FVector A(Random.FRandRange(-30000.f, 30000.f), Random.FRandRange(-30000.f, 30000.f), 0.f);
+		const FVector B(Random.FRandRange(-30000.f, 30000.f), Random.FRandRange(-30000.f, 30000.f), 0.f);
+		const float Margin = Random.FRandRange(50.f, 3000.f);
+		Grid.QuerySegment(A, B, Margin, Result);
+		Expected.Reset();
+		for (int32 i = 0; i < Positions.Num(); ++i)
+		{
+			if (FMath::PointDistToSegment(FVector(Positions[i].X, Positions[i].Y, 0.f), FVector(A.X, A.Y, 0.f), FVector(B.X, B.Y, 0.f)) <= Margin)
+			{
+				Expected.Add(i);
+			}
+		}
+		SegmentMismatches += Result == Expected ? 0 : 1;
+	}
+	TestEqual(TEXT("Gruppenabfrage = Brute-Force (50 Abfragen)"), GroupMismatches, 0);
+	TestEqual(TEXT("Segmentabfrage = Brute-Force (50 Abfragen)"), SegmentMismatches, 0);
+
+	// Ohne Gruppen: alle Indizes in Gruppe 0
+	FMilSpatialGrid Plain(2000.f);
+	Plain.Rebuild(Positions);
+	Plain.QueryRadiusInGroups(FVector::ZeroVector, 5000.f, 1, Result);
+	TArray<int32> Expected;
+	Plain.QueryRadius(FVector::ZeroVector, 5000.f, Expected);
+	TestEqual(TEXT("Ohne Gruppen: gleiche Treffer wie QueryRadius"), Result, Expected);
+	Plain.QueryRadiusInGroups(FVector::ZeroVector, 5000.f, 0, Result);
+	TestEqual(TEXT("Ohne Gruppen, Gruppe 0 ausgeschlossen: leer"), Result.Num(), 0);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

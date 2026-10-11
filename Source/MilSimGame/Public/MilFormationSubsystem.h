@@ -63,6 +63,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilNavClearanceSubsystem> ClearanceSubsystem;
 
 	UPROPERTY(Transient)
 	TMap<FGameplayTag, TObjectPtr<const UMilFormationDefinition>> Definitions;
@@ -83,6 +84,7 @@ private:
 	TArray<FVector> PositionsBeforeFollow;
 	// Simulations-LOD: zuletzt per Navmesh bestaetigte Position je Folge-Eintrag; Pruefung erst, wenn faellig
 	TArray<FVector> LastValidated;
+	TArray<FVector> RoutePointsScratch;
 	// Je Einheitenindex: 1 = Folger mit gestaffelter Pruefung (Abstandshaltung prueft nicht selbst)
 	TArray<uint8> DeferredValidationMask;
 	int32 AssignmentRevision = 0;
@@ -94,6 +96,10 @@ private:
 	TArray<int32> SettledScratch;
 	TArray<float> SpeedFactorScratch;
 	bool bDirty = true;
+	// Ausfall seit der letzten Zuordnung (gebuendelte Neuberechnung)
+	bool bCasualtyDirty = false;
+	int32 CasualtyDeferSteps = 0;
+	static constexpr int32 CasualtyRebuildInterval = 4;
 
 	// Parameter (Phase 2 fest)
 	float RouteCheckInterval = 0.5f;

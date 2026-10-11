@@ -10,6 +10,8 @@
 #include "MilSimLog.h"
 #include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
+#include "MilNavClearanceSubsystem.h"
+#include "MilNavigationUtils.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -24,9 +26,19 @@ void UMilFormationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	ClearanceSubsystem = Collection.InitializeDependency<UMilNavClearanceSubsystem>();
 	OrganizationSubsystem->OnHierarchyChanged.AddUObject(this, &UMilFormationSubsystem::MarkDirty);
 	UnitSubsystem->OnUnitRemoved.AddWeakLambda(this, [this](FMilUnitId) { MarkDirty(); });
-	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId, const FGameplayTag&, const FGameplayTag&) { MarkDirty(); });
+	// Nur Ausfaelle aendern die Zuordnung (verwundet bleibt handlungsfaehig); gebuendelt hoechstens jeden 4. Schritt (P3-M6)
+	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId, const FGameplayTag& Before, const FGameplayTag& After)
+	{
+		const bool bCouldAct = Before != MilSimTags::Condition_Incapacitated && Before != MilSimTags::Condition_Dead;
+		const bool bCanAct = After != MilSimTags::Condition_Incapacitated && After != MilSimTags::Condition_Dead;
+		if (bCouldAct != bCanAct)
+		{
+			bCasualtyDirty = true;
+		}
+	});
 
 	for (const TSoftObjectPtr<UMilFormationDefinition>& Soft : GetDefault<UMilSimSettings>()->FormationDefinitions)
 	{
@@ -110,11 +122,18 @@ void UMilFormationSubsystem::SetDetached(TConstArrayView<FMilUnitId> Units, bool
 
 void UMilFormationSubsystem::RebuildIfDirty()
 {
+	// Ausfaelle werden gebuendelt (hoechstens alle CasualtyRebuildInterval Schritte); Befehle/Hierarchie sofort
+	if (bCasualtyDirty && !bDirty && ++CasualtyDeferSteps >= CasualtyRebuildInterval)
+	{
+		bDirty = true;
+	}
 	if (!bDirty)
 	{
 		return;
 	}
 	bDirty = false;
+	bCasualtyDirty = false;
+	CasualtyDeferSteps = 0;
 
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	TArray<MilSim::Formation::FFollowAssignment> Assignments;
@@ -295,8 +314,11 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 		{
 			RouteCheckTimers[k] += RouteCheckInterval;
 			FNavLocation Projected;
-			++NumProjections;
-			if (Navigation->ProjectPointToNavigation(RawSlot, Projected, NavProjectionExtent))
+			if (ClearanceSubsystem->IsPointClear(RawSlot))
+			{
+				SlotCorrections[k] = FVector::ZeroVector; // Platz liegt frei auf dem Navmesh (P3-M6: keine Projektion noetig)
+			}
+			else if (++NumProjections, Navigation->ProjectPointToNavigation(RawSlot, Projected, NavProjectionExtent))
 			{
 				SlotCorrections[k] = FVector(Projected.Location.X - RawSlot.X, Projected.Location.Y - RawSlot.Y, 0.f);
 			}
@@ -311,8 +333,8 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 			if (Path.bFormationRoute && Path.HasRemainingWaypoints())
 			{
 				FVector Hit;
-				++NumRaycasts;
-				const bool bBlocked = UNavigationSystemV1::NavigationRaycast(GetWorld(), Location, Slot, Hit);
+				const bool bBlocked = !ClearanceSubsystem->IsSegmentClear(Location, Slot)
+					&& (++NumRaycasts, UNavigationSystemV1::NavigationRaycast(GetWorld(), Location, Slot, Hit));
 				if (!bBlocked)
 				{
 					Path.Reset(); // direkter Weg wieder frei -> Formationsfolge
@@ -330,11 +352,12 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 			--RouteBudget;
 			NeedsRoute[k] = 0;
 			const FVector Slot = RawSlot + SlotCorrections[k];
-			const UNavigationPath* NavPath = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), Location, Slot);
-			if (NavPath && NavPath->IsValid() && NavPath->PathPoints.Num() >= 2)
+			// Kurzer Umweg: Suche begrenzt (unerreichbare Plaetze durchsuchen sonst das ganze Navmesh)
+			const double CostLimit = FMath::Max(6000.0, 4.0 * FVector::Dist(Location, Slot));
+			if (MilSim::Navigation::FindPath(GetWorld(), Location, Slot, RoutePointsScratch, CostLimit))
 			{
 				Path.Reset();
-				Path.Waypoints.Append(&NavPath->PathPoints[1], NavPath->PathPoints.Num() - 1);
+				Path.Waypoints = RoutePointsScratch;
 				Path.bFormationRoute = true;
 				FMilUnitMovement& Movement = Store.GetMovementsMutable()[Unit];
 				Movement.DesiredSpeed = Store.GetStats()[Unit].FastMoveSpeed;
@@ -385,7 +408,7 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		}
 		FMilUnitTransform& Transform = Store.GetTransformsMutable()[Unit];
 		const FVector Before = bEveryStep ? PositionsBeforeFollow[k] : LastValidated[k];
-		if (FVector::DistSquared2D(Before, Transform.Location) >= 1.f)
+		if (FVector::DistSquared2D(Before, Transform.Location) >= 1.f && !ClearanceSubsystem->IsSegmentClear(Before, Transform.Location))
 		{
 			// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
 			FVector Hit;

@@ -37,6 +37,8 @@ public:
 	FMilUnitMovementEvent OnUnitMovementFinished;
 
 private:
+	UPROPERTY(Transient) TObjectPtr<class UMilNavClearanceSubsystem> ClearanceSubsystem;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 

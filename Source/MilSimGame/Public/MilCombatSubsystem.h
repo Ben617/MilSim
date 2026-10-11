@@ -33,7 +33,8 @@ public:
 	virtual void Deinitialize() override;
 
 	// Grid: Raumraster ueber Einheitenindizes (Stand letzter Schritt; nur Vorauswahl, exakte Tests mit aktuellen Daten)
-	void SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid);
+	// GridGroups (optional, je Einheitenindex): Gruppe im Raster (Fraktion) -> Zielsuche fragt nur fremde Gruppen ab
+	void SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups = {});
 
 	// Debug-Leuchtspuren (CVar MilSim.Debug.ShowShots), einmal pro Frame
 	void DrawDebug() const;
@@ -77,6 +78,7 @@ private:
 	TMap<FMilOrgId, FMilUnitId> FocusTargets;
 	TArray<int32> QueryScratch;
 	int32 LineOfSightBudget = 0;
+	TConstArrayView<uint8> CurrentGridGroups;
 
 	// Zaehler fuer die Messstatistik (je Schritt zurueckgesetzt)
 	mutable int32 NumLineOfSightTraces = 0;
@@ -86,7 +88,8 @@ private:
 
 	// Parameter (Phase 2 fest; spaeter in Einstellungen/Daten)
 	float SearchInterval = 0.5f;
-	int32 MaxLineOfSightTracesPerStep = 128;
+	// P3-M6: 128 -> 512 (mit 5 000 Soldaten wurden ~230 faellige Suchen je Schritt verschoben; Traces kosten ~2 us)
+	int32 MaxLineOfSightTracesPerStep = 512;
 	int32 MaxCandidatesPerSearch = 8;
 	float MovingDispersionFactor = 2.f;
 	float WoundedDispersionFactor = 1.5f;

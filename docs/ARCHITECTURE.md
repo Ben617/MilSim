@@ -190,6 +190,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Aggregate.RecordAndFollow` | Datensatz (ohne Anker/Ausgefallene, Stärke, Munition, Kampfwert), starres Mitführen bei Drehung, Blickrichtung, Ankergeschwindigkeit, Korrektur, Ausgefallene bleiben liegen, Einzeldaten unverändert |
 | `MilSim.Game.Integration.Aggregation` | **PIE (Stress-Karte):** zwei Züge 1,3 km auseinander → beide aggregiert (Stärke 28); Blau marschiert 450 m: bleibt > 200 m aggregiert, danach beide disaggregiert; Gesundheit/Munition/Haltung unverändert, alle Soldaten auf dem Navmesh, Befehl abgeschlossen |
 | `MilSimPerf.Stress.Far_<N>` | **Lasttest:** alle Züge aggregiert und in Bewegung; ≥ 90 % aggregiert, kein Schuss, Bewegung > 10 m |
+| `MilSim.Core.Simulation.SpatialGridGroupsAndSegments` | Gruppen- und Segmentabfrage gegen Brute-Force (je 50 Zufallsabfragen, 2 000 Punkte), ohne Gruppen |
+| `MilSim.Game.Integration.NavClearance` | **PIE (Stress-Karte):** 3 000 Zufallsstrecken im Hindernisfeld – „frei“ ist nie blockiert; Punkt im Gebäude nicht frei, offenes Gelände frei |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -381,6 +383,20 @@ Simulationsschritt: Befehle → Formationszuordnung → **Simulations-LOD** → 
 **Verlustfrei:** Einzeldaten (Gesundheit, Munition, Haltung, Befehle) bleiben im Einheitenspeicher; beim Disaggregieren werden nur die Positionen aufs Navmesh gelegt und die Folger-Prüfung neu begonnen. Auswahl, Befehle und Darstellung funktionieren unverändert (die Soldaten existieren weiter). Bekannte Grenze: Während der Aggregation folgen die Mitglieder dem Anker starr; an Hindernissen gleiten sie (Projektion) statt Umwege zu laufen – nur fern vom Gegner.
 
 Simulationsschritt: Befehle → Formationszuordnung → Simulations-LOD → **Aggregation** → Pfadbewegung → **Mitglieder nachführen** → Formationsfolgen → Abstandshaltung → Kampf → KI → Raster.
+
+## Kampf und Navigation skalieren (Phase 3, P3-M6)
+
+| Baustein | Aufgabe |
+|---|---|
+| `FMilSpatialGrid` (Core) | zusätzlich grobes Raster je Gruppe (`SetCoarseCellSize`, Standard 100 m; `Rebuild(Positions, Groups)`), `QueryRadiusInGroups` (Fernabfrage ohne eigene Gruppe), `QuerySegment` (Indizes nahe einer Strecke) – beide sortiert und gegen Brute-Force getestet |
+| `UMilSimulationSubsystem` | Rastergruppe je Einheit = Fraktion (feste Zuordnung in Reihenfolge des Auftretens), an den Kampf übergeben |
+| `UMilCombatSubsystem` | Zielsuche über `QueryRadiusInGroups`, Schuss-/Geschosstreffer über `QuerySegment`; Sichtlinien-Budget 512 je Schritt |
+| `UMilNavClearanceSubsystem` | Freiraum-Cache je 8-m-Zelle (`FindDistanceToWall` bis 30 m, lazy, Neuaufbau des Navmesh leert ihn); `IsSegmentClear`, `IsPointClear`; genutzt von Folger-Prüfung, Umweg-Prüfung, Platzkorrektur, Abstandshaltung und Aggregation |
+| `MilSim::Navigation::FindPath` | synchrone Pfadsuche ohne UObject, optionale Kostengrenze (Umwege: max(60 m, 4 × Luftlinie)) |
+| `FMilOrganizationModel::FindOrgsFullyCovered` | durchläuft nur Wurzeln mit betroffenen Einheiten (gleiches Ergebnis) |
+| `UMilFormationSubsystem` | Neuberechnung bei Ausfällen gebündelt (höchstens alle 4 Schritte), Verwundung löst keine Neuberechnung aus |
+
+Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navigation (Phase 7) um Höhe erweitern.
 
 ## Weg zu Mass Entity (Phase 3)
 

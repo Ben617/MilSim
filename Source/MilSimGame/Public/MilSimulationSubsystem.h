@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
 #include "MilSimClock.h"
 #include "MilSimProfiler.h"
 #include "MilSpatialGrid.h"
@@ -61,6 +62,9 @@ private:
 	int64 SimulatedSteps = 0;
 	FMilSpatialGrid SpatialGrid;
 	TArray<FVector> GridPositionsScratch;
+	// Rastergruppe je Einheitenindex (Fraktion) und feste Zuordnung Fraktion -> Gruppe (Reihenfolge des Auftretens)
+	TArray<uint8> GridGroups;
+	TMap<FGameplayTag, uint8> FactionGroups;
 	int32 MaxStepsPerFrame = 5;
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;

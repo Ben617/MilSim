@@ -6,6 +6,7 @@
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLODSubsystem.h"
+#include "MilNavClearanceSubsystem.h"
 #include "MilSimLog.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
@@ -35,6 +36,7 @@ void UMilAggregationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	ClearanceSubsystem = Collection.InitializeDependency<UMilNavClearanceSubsystem>();
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilAggregationSubsystem::HandleUnitRemoved);
 }
 
@@ -176,7 +178,11 @@ void UMilAggregationSubsystem::FollowAnchors()
 			{
 				const FVector Raw = MilSim::Aggregate::MemberWorldLocation(Record, Member);
 				FNavLocation Projected;
-				if (Navigation->ProjectPointToNavigation(Raw, Projected, MemberProjectionExtent))
+				if (ClearanceSubsystem->IsPointClear(Raw))
+				{
+					Member.Correction = FVector::ZeroVector;
+				}
+				else if (Navigation->ProjectPointToNavigation(Raw, Projected, MemberProjectionExtent))
 				{
 					Member.Correction = FVector(Projected.Location.X - Raw.X, Projected.Location.Y - Raw.Y, 0.f);
 				}

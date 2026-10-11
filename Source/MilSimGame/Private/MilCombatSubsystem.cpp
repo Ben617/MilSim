@@ -47,8 +47,9 @@ UMilCombatSubsystem::FFactionStats UMilCombatSubsystem::GetFactionStats(const FG
 	return Found ? *Found : FFactionStats();
 }
 
-void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid)
+void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups)
 {
+	CurrentGridGroups = GridGroups;
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 
 	// Waffenzustand (Abklingzeit, Nachladen)
@@ -174,7 +175,15 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		const FMilUnitId Focus = FocusTargets.FindRef(Model.GetOrgOfUnit(Identities[i].Id));
 
 		// Kandidaten: Gegner, handlungsfaehig, innerhalb der Erkennungsreichweite (Sichtbarkeit nach Haltung)
-		Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);
+		// Grobes Raster, nur fremde Gruppen (P3-M6); ohne Gruppen: feines Raster, alle
+		if (CurrentGridGroups.IsValidIndex(i))
+		{
+			Grid.QueryRadiusInGroups(Bases[i], SearchRadius, CurrentGridGroups[i], QueryScratch);
+		}
+		else
+		{
+			Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);
+		}
 		Candidates.Reset();
 		for (const int32 j : QueryScratch)
 		{
@@ -293,8 +302,8 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt)
 {
 	OutBlockedAt = TraceWorld(Origin, Direction, MaxDistance);
-	const float HalfLength = OutBlockedAt * 0.5f;
-	Grid.QueryRadius(Origin + Direction * HalfLength, HalfLength + 300.f, QueryScratch);
+	// Nur Zellen entlang der Schussbahn (Spielraum: Koerperradius + Bewegung seit dem Rasteraufbau)
+	Grid.QuerySegment(Origin, Origin + Direction * OutBlockedAt, 300.f, QueryScratch);
 
 	const MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights, ExcludeIndex);
 	if (!Hit.IsValid())

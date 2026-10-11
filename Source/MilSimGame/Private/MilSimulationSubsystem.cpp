@@ -130,7 +130,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
-			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid);
+			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, AI);
@@ -139,12 +139,20 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Grid);
 			const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+			const TConstArrayView<FMilUnitIdentity> Identities = Store.GetIdentities();
 			GridPositionsScratch.Reset(Transforms.Num());
-			for (const FMilUnitTransform& Transform : Transforms)
+			GridGroups.Reset(Transforms.Num());
+			for (int32 i = 0; i < Transforms.Num(); ++i)
 			{
-				GridPositionsScratch.Add(Transform.Location);
+				GridPositionsScratch.Add(Transforms[i].Location);
+				uint8* Group = FactionGroups.Find(Identities[i].Faction);
+				if (!Group)
+				{
+					Group = &FactionGroups.Add(Identities[i].Faction, static_cast<uint8>(FMath::Min(FactionGroups.Num(), 255)));
+				}
+				GridGroups.Add(*Group);
 			}
-			SpatialGrid.Rebuild(GridPositionsScratch);
+			SpatialGrid.Rebuild(GridPositionsScratch, GridGroups);
 		}
 
 		int32 ActiveUnits = 0;
