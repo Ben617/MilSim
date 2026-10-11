@@ -46,6 +46,7 @@ namespace MilSimTags
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_Losses);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_Timeout);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_Ammo);
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_Morale);
 
 	// Wurzeln fuer Tag-Filter (meta = (Categories = ...)) und Pruefungen
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Echelon);

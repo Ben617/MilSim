@@ -1,4 +1,5 @@
 #include "MilMovementSubsystem.h"
+#include "MilMorale.h"
 #include "MilSimProfiling.h"
 #include "MilNavClearanceSubsystem.h"
 #include "DrawDebugHelpers.h"
@@ -46,7 +47,8 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	const TConstArrayView<FMilUnitStats> Stats = Store.GetStats();
 	for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
 	{
-		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed;
+		// Unterdrueckung bremst (P4-M6)
+		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
 	}
 
 	FinishedScratch.Reset();

@@ -205,6 +205,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.ContextOrders` | **PIE (Gruppe, nicht zerlegt):** Verteidigen (alle angekommen, knien, Auftrag bleibt), Beobachten löst ab (Verteidigen erfüllt; liegen, Feuer halten), Halten beendet Marsch, Angreifen (Ziel befohlen, Feuer frei, Vorgehen), Rückzug (Abstand wächst) |
 | `MilSim.Core.Tactics.Decompose` | Angriff (Unterstützung = entfernteste, Vorgehen seitlich gestaffelt in Lagereihenfolge), Verteidigung (Abschnitte), weniger Unterverbände als Aufgaben |
 | `MilSim.Game.Integration.CommandChain` | **PIE:** Zug-Angriff → 1 Unterstützung, 2 Vorgehende (25 m gestaffelt), Führung hält; Kette erfüllt, Unterstützung kniet, keine Teilaufträge übrig; Ausfall aller Vorgehenden → Unterstützung greift an, Kette erfüllt |
+| `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
+| `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -470,6 +472,17 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | `UMilOrderSubsystem` (Ketten) | `CreateChainOrder`, `LinkChild`, `CheckParent`: Kette endet, wenn alle erforderlichen Teilaufträge fertig sind (`RollUpStatus`); verbliebene Teilaufträge gelten dann als erfüllt bzw. werden mit der Kette abgebrochen |
 | Neuplanung | scheitert ein erforderlicher Teilauftrag (alle Einheiten ausgefallen), gehen die unterstützenden Unterverbände eines Angriffs selbst vor (neuer erforderlicher Teilauftrag, Eltern-Prüfung währenddessen ausgesetzt) |
 | Debug-Panel | Kettenauftrag mit Liste der Teilaufträge (Typ, angekommen/Einheiten, „unterstützend“) |
+
+## Moral, Unterdrückung, Einsatzbereitschaft (Phase 4, P4-M6)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilMorale.h` (Core) | `FMilMoraleParams` (je Einheitentyp in `FMilUnitStats::Morale`), Fragment `FMilUnitMorale` (Moral, Unterdrückung, hingeworfen, gebrochen; im Einheitenspeicher), `ApplyNearMiss` (linear bis 3 m), `ApplyMoraleLoss`, `Tick` (Abbau nach Verzögerung, Erholung nur ohne Unterdrückung, Schwellen mit Hysterese: hinwerfen ≥ 0,6 / aufstehen < 0,25, gebrochen < 0,25 / gesammelt ≥ 0,45), `DispersionMultiplier`, `SpeedMultiplier`, `Readiness` |
+| Kampf | Beinahetreffer: Gegner nahe jeder Schuss-/Geschossbahn (Körpermitte ≤ Radius, aus der vorhandenen Segmentabfrage) werden unterdrückt; Streuung des Schützen × (1 + Unterdrückung × 2) |
+| Bewegung/Formation | Tempo × (1 − Unterdrückung × 0,5); hingeworfene Soldaten kriechen (Haltungstempo) |
+| `UMilMoraleSubsystem` | im Schritt nach dem Kampf: Tick je Einheit, hinwerfen (vorherige Haltung merken) bzw. wieder aufstehen; gebrochene Moral → Auftrag beenden, anhalten, hinlegen (`UMilCommandSubsystem::HaltUnits`); Ausfall eines Kameraden im Umkreis des obersten Verbandes senkt die Moral; Befehlshaberausfall (`UMilOrganizationSubsystem::OnCommanderLost`) senkt die Moral des geführten Verbandes; `ComputeReadiness` |
+| Aufträge | Abbruchbedingung `MinMorale` (mittlere Moral) → Ergebnis `MilSim.OrderResult.Morale` |
+| Debug-Panel | Einheit: Moral, Unterdrückung, „niedergehalten“/„GEBROCHEN“; Verband: Einsatzbereitschaft |
 
 ## Weg zu Mass Entity (Phase 3)
 

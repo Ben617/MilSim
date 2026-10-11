@@ -18,6 +18,7 @@ class UMilOrgAISubsystem;
 class UMilSimLODSubsystem;
 class UMilAggregationSubsystem;
 class UMilOrderSubsystem;
+class UMilMoraleSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
 // Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle + Auftraege fortschreiben, (3) Formationszuordnung bei Bedarf,
@@ -78,4 +79,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilAggregationSubsystem> AggregationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrderSubsystem> OrderSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilMoraleSubsystem> MoraleSubsystem;
 };

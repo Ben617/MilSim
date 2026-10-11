@@ -49,6 +49,10 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P4-M4 … P4-M6 (2026-10-11)
+
+Fight 5 040 nach P4-M6: Mittel **3,52 ms**, p99 **6,53 ms** (Budget erfüllt). Moral-Tick und Beinahetreffer kosten ~0,1 ms; durch Unterdrückung weniger Schüsse in 30 s (8 011 → 5 702) bei etwa gleich vielen Treffern. Move 2,52 / Idle 1,85 / Far 1,76 ms.
+
 ### P4-M1 … P4-M3 (2026-10-11)
 
 Fight 5 040 nach P4-M3: Mittel **3,45 ms**, p99 **7,15 ms** (Budget 4 / 8 ms erfüllt, Reserve kleiner). Mehrkosten durch Formationszuordnung mit Platzzuordnung nach Lage und Spreizung im Gefecht (FormationAssign Mittel 0,41 ms, einzelne Neuberechnung bis 3,1 ms); Spreizung deshalb nur je Sekunde geprüft und mit Ausfall-Neuberechnungen gebündelt. Move/Far unverändert (2,2 / 1,6 ms). Kandidat für später: Neuberechnung je oberstem Verband statt der ganzen Hierarchie.

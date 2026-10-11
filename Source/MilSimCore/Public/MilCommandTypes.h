@@ -43,6 +43,10 @@ struct MILSIMCORE_API FMilOrderAbortConditions
 	// Abbruch, wenn die Munition unter diesen Anteil des Ausgangsbestands faellt (0 = nie)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinAmmoFraction = 0.f;
+
+	// Abbruch, wenn die mittlere Moral der handlungsfaehigen Einheiten unter diesen Wert faellt (0 = nie, P4-M6)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	float MinMorale = 0.f;
 };
 
 // Ausfuehrungsoptionen eines Auftrags (P4-M1); werden mit der Anforderung uebertragen

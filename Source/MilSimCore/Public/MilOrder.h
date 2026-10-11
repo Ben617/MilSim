@@ -37,6 +37,7 @@ struct FMilOrderProgress
 	float ElapsedSeconds = 0.f;
 	int32 InitialRounds = 0;
 	int32 Rounds = 0;
+	float AverageMorale = 1.f;
 };
 
 struct FMilOrder

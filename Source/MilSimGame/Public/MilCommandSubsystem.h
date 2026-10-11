@@ -39,6 +39,9 @@ public:
 	// Typ eines aktiven Befehls (leerer Tag, wenn nicht aktiv)
 	FGameplayTag GetActiveCommandType(FMilCommandId Command) const;
 
+	// Einheiten anhalten und aus ihrem Auftrag loesen (z. B. gebrochene Moral, P4-M6)
+	void HaltUnits(TConstArrayView<FMilUnitId> Units) { StopUnits(Units, EMilOrderExit::Stopped); }
+
 private:
 	void ExecuteMove(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
 	// Auftrag nach Typ-Eigenschaften (MilSim::Orders::GetTraits) ausfuehren (P4-M4)

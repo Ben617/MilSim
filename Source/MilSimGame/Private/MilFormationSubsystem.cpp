@@ -12,6 +12,7 @@
 #include "MilSimLODSubsystem.h"
 #include "MilNavClearanceSubsystem.h"
 #include "MilNavigationUtils.h"
+#include "MilMorale.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -335,6 +336,10 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 
 	SettledScratch.Reset();
 	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
+	for (int32 i = 0; i < SpeedFactorScratch.Num(); ++i)
+	{
+		SpeedFactorScratch[i] *= MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Store.GetStats()[i].Morale); // Unterdrueckung (P4-M6)
+	}
 	// Starr mitgefuehrte Einheiten (aggregierte Verbaende) folgen nicht einzeln
 	const TConstArrayView<uint8> Frozen = CurrentFrozen;
 	bool bAnyFrozen = false;

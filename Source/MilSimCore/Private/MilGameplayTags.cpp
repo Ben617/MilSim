@@ -39,6 +39,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Losses, "MilSim.OrderResult.Losses", "Abbruch: Verlustgrenze erreicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Timeout, "MilSim.OrderResult.Timeout", "Abbruch: Zeitgrenze erreicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Ammo, "MilSim.OrderResult.Ammo", "Abbruch: Munition unter Grenze");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Morale, "MilSim.OrderResult.Morale", "Abbruch: Moral unter Grenze");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Echelon, "MilSim.Echelon", "Wurzel der Hierarchieebenen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Faction, "MilSim.Faction", "Wurzel der Fraktionen");

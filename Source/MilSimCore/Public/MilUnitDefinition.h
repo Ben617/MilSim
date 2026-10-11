@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilPosture.h"
+#include "MilMorale.h"
 #include "MilUnitDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -41,6 +42,10 @@ struct MILSIMCORE_API FMilUnitStats
 	// Wirkung je Haltung (Stehen/Knien/Liegen); fehlende Haltungen gelten neutral
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Posture")
 	TArray<FMilPostureModifiers> Postures;
+
+	// Moral und Unterdrueckung (P4-M6)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Morale")
+	FMilMoraleParams Morale;
 };
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).

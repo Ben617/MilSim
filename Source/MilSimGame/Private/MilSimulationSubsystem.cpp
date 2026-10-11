@@ -6,6 +6,7 @@
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
+#include "MilMoraleSubsystem.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -33,6 +34,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
+	MoraleSubsystem = Collection.InitializeDependency<UMilMoraleSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -134,6 +136,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
 			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
+			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, AI);

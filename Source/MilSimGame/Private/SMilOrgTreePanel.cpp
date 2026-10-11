@@ -2,6 +2,7 @@
 #include "MilSimProfiling.h"
 #include "MilOrderSubsystem.h"
 #include "MilContextCommand.h"
+#include "MilMoraleSubsystem.h"
 #include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -367,6 +368,11 @@ FText SMilOrgTreePanel::GetDetailsText() const
 			Text += FString::Printf(TEXT("\nFeuer: %s%s"), Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("halten") : TEXT("frei"),
 				Combat->Target.IsValid() ? *FString::Printf(TEXT(" - Ziel %s%s"), *Combat->Target.ToString(), Combat->OrderedTarget == Combat->Target ? TEXT(" (befohlen)") : TEXT("")) : TEXT(""));
 		}
+		if (const FMilUnitMorale* Morale = Store.FindMorale(Unit))
+		{
+			Text += FString::Printf(TEXT("\nMoral: %.0f %%, Unterdrueckung: %.0f %%%s"), Morale->Morale * 100.f, Morale->Suppression * 100.f,
+				Morale->bBroken ? TEXT(" - GEBROCHEN") : Morale->bSuppressedProne ? TEXT(" - niedergehalten") : TEXT(""));
+		}
 		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
 		{
 			Text += Posture->IsTransitioning()
@@ -406,6 +412,10 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	if (!TopOrgs.IsEmpty() && OrderSys)
 	{
 		const FMilOrgNode* Node = Orgs->GetModel().FindOrg(TopOrgs[0]);
+		if (const UMilMoraleSubsystem* MoraleSys = World->GetSubsystem<UMilMoraleSubsystem>())
+		{
+			Text += FString::Printf(TEXT("\nEinsatzbereitschaft: %.0f %%"), MoraleSys->ComputeReadiness(TopOrgs[0]) * 100.f);
+		}
 		if (const FMilOrder* Active = Node ? OrderSys->FindOrder(Node->CurrentCommand) : nullptr)
 		{
 			Text += FString::Printf(TEXT("\nVerbandsauftrag: %s - %s"), *CommandDisplayName(Active->Type).ToString(), *OrderStatusDisplay(*Active));

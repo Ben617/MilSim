@@ -9,6 +9,8 @@ class UMilOrgTemplate;
 class UMilEchelonDefinition;
 
 DECLARE_MULTICAST_DELEGATE(FMilHierarchyChanged);
+// Befehlshaber eines Verbandes ausgefallen und ersetzt (Verband, bisheriger, neuer - ungueltig, wenn keiner)
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilCommanderLost, FMilOrgId, FMilUnitId, FMilUnitId);
 
 // Haelt die Organisationshierarchie einer Welt und erzeugt Verbaende aus Templates.
 UCLASS()
@@ -47,6 +49,7 @@ public:
 
 	// Struktur der Hierarchie hat sich geaendert (neue/entfernte Organisationen)
 	FMilHierarchyChanged OnHierarchyChanged;
+	FMilCommanderLost OnCommanderLost;
 
 	// Hierarchie ins Log schreiben (Konsole: MilSim.Debug.DumpOrgs)
 	void DumpToLog() const;

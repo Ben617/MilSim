@@ -170,17 +170,23 @@ void UMilOrderSubsystem::SimulateStep(float StepSeconds)
 		FMilOrder& Order = Pair.Value;
 		Order.ElapsedSeconds += StepSeconds;
 		const FMilOrderAbortConditions& Abort = Order.Options.Abort;
-		if (Abort.MaxLossFraction >= 1.f && Abort.TimeLimitSeconds <= 0.f && Abort.MinAmmoFraction <= 0.f)
+		if (Abort.MaxLossFraction >= 1.f && Abort.TimeLimitSeconds <= 0.f && Abort.MinAmmoFraction <= 0.f && Abort.MinMorale <= 0.f)
 		{
 			continue; // keine Bedingungen (Regelfall) - nichts zu zaehlen
 		}
 		FMilOrderProgress Progress;
 		Progress.InitialUnits = Order.Units.Num();
 		Progress.ElapsedSeconds = Order.ElapsedSeconds;
+		float MoraleSum = 0.f;
 		for (const FMilUnitId Unit : Order.Units)
 		{
-			Progress.ActiveUnits += Store.CanAct(Unit) ? 1 : 0;
+			if (Store.CanAct(Unit))
+			{
+				++Progress.ActiveUnits;
+				MoraleSum += Store.FindMorale(Unit)->Morale;
+			}
 		}
+		Progress.AverageMorale = Progress.ActiveUnits > 0 ? MoraleSum / Progress.ActiveUnits : 1.f;
 		if (Abort.MinAmmoFraction > 0.f)
 		{
 			Progress.InitialRounds = Order.InitialRounds;

@@ -8,6 +8,7 @@
 #include "MilSimLog.h"
 #include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
+#include "MilMorale.h"
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
@@ -261,7 +262,8 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, int32 Target, const FMilSpa
 
 	// Streuung: Waffe x Haltung x Bewegung x Verwundung
 	float Dispersion = Weapon.DispersionDegrees
-		* MilSim::Posture::FindModifiers(Store.GetStats()[Shooter], Store.GetPostures()[Shooter].Current).DispersionFactor;
+		* MilSim::Posture::FindModifiers(Store.GetStats()[Shooter], Store.GetPostures()[Shooter].Current).DispersionFactor
+		* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[Shooter], Store.GetStats()[Shooter].Morale); // Unterdrueckung (P4-M6)
 	if (Store.GetMovements()[Shooter].Velocity.Size2D() > 10.f)
 	{
 		Dispersion *= MovingDispersionFactor;
@@ -306,14 +308,26 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	Grid.QuerySegment(Origin, Origin + Direction * OutBlockedAt, 300.f, QueryScratch);
 
 	const MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights, ExcludeIndex);
+	OutEnd = Origin + Direction * (Hit.IsValid() ? Hit.Distance : OutBlockedAt);
+
+	// Beinahetreffer (P4-M6): Gegner nahe der Flugbahn werden unterdrueckt (Abstand Koerpermitte - Bahn)
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (const int32 j : QueryScratch)
+	{
+		if (j == ExcludeIndex || j == Hit.Index || !Store.GetIdentities().IsValidIndex(j) || Store.GetIdentities()[j].Faction == ShooterFaction
+			|| !MilSim::Health::CanAct(Store.GetHealth()[j]))
+		{
+			continue;
+		}
+		const FVector Body = Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f);
+		const float Distance = FMath::PointDistToSegment(Body, Origin, OutEnd);
+		MilSim::Morale::ApplyNearMiss(Store.GetMoraleMutable()[j], Store.GetStats()[j].Morale, Distance);
+	}
 	if (!Hit.IsValid())
 	{
-		OutEnd = Origin + Direction * OutBlockedAt;
 		return false;
 	}
-	OutEnd = Origin + Direction * Hit.Distance;
 
-	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilUnitId Victim = Store.GetIdentities()[Hit.Index].Id;
 	FFactionStats& FactionStats = Stats.FindOrAdd(ShooterFaction);
 	if (Store.GetIdentities()[Hit.Index].Faction == ShooterFaction)

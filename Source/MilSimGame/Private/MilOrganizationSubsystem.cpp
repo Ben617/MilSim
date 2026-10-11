@@ -63,6 +63,7 @@ void UMilOrganizationSubsystem::ApplySuccession(FMilUnitId Unit)
 			[&Store](FMilUnitId U) { const FMilUnitIdentity* Identity = Store.FindIdentity(U); return Identity ? Identity->Role : FGameplayTag(); },
 			Priority);
 		Model.SetCommander(Org, Successor);
+		OnCommanderLost.Broadcast(Org, Unit, Successor);
 		UE_LOG(LogMilSimOrg, Log, TEXT("%s: Befehlshaber %s ausgefallen, Nachfolger %s"), *GetOrgPath(Org), *Unit.ToString(),
 			Successor.IsValid() ? *Successor.ToString() : TEXT("keiner"));
 	}
@@ -75,6 +76,7 @@ void UMilOrganizationSubsystem::Deinitialize()
 		Units->OnUnitConditionChanged.RemoveAll(this);
 	}
 	OnHierarchyChanged.Clear();
+	OnCommanderLost.Clear();
 	EchelonDefinitions.Reset();
 	Model.Reset();
 	Super::Deinitialize();

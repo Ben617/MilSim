@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 läuft** – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen) umgesetzt. Nächster Meilenstein: **P4-M4 Kontextbefehle** (Konzept `docs/CONCEPT_PHASE4.md`, freigegeben mit allen Empfehlungen).
+Stand: **2026-10-11, Phase 4 läuft** – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung) umgesetzt. Nächster Meilenstein: **P4-M7 Deckung, Gefahr, Feuerdisziplin** (Konzept `docs/CONCEPT_PHASE4.md`, freigegeben mit allen Empfehlungen).
 
 ---
 
@@ -17,9 +17,9 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 1 – Technisches Fundament | abgeschlossen (M0–M8) | `phase-1` |
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
-| 4 – Organisation und Taktik | P4-M0 … P4-M3 umgesetzt, weiter mit P4-M4 (`docs/CONCEPT_PHASE4.md`) | – |
+| 4 – Organisation und Taktik | P4-M0 … P4-M6 umgesetzt, weiter mit P4-M7 (`docs/CONCEPT_PHASE4.md`) | – |
 
-Tests: **67 Automation-Tests** (`MilSim.*`, ~5 min), davon 18 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **73 Automation-Tests** (`MilSim.*`, ~6 min), davon 21 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
@@ -111,13 +111,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**P4-M4 Kontextbefehle** nach `docs/CONCEPT_PHASE4.md` §3.3/§4 (Entscheidung: Rechtsklick auf Gegner = Feuer auf Ziel, Strg+Rechtsklick = Angriff/Vorgehen). Sichttest P4-M0…M3 durch den Benutzer steht aus (Shift+WASD, Bild auf/ab, Doppelklick, Ziffernblock 5–7, Panel: Auftrag/Führer).
+**P4-M7 Deckung, Gefahr, Feuerdisziplin** nach `docs/CONCEPT_PHASE4.md` §3.5/§4 (Deckungspunkte zur Laufzeit). Sichttest P4-M0…M6 durch den Benutzer steht aus (siehe EDITOR_SETUP: Tasten, Kontextvorschau, Befehlsketten im Panel, Unterdrückung).
 
 **Startprompt für die nächste Sitzung:**
 
 ```
-Lies CLAUDE.md, docs/STATUS.md und docs/CONCEPT_PHASE4.md. Phase 4 laeuft, P4-M0..M3 sind umgesetzt.
-Arbeite an P4-M4 (Kontextbefehle) nach dem Schema aus CLAUDE.md.
+Lies CLAUDE.md, docs/STATUS.md und docs/CONCEPT_PHASE4.md. Phase 4 laeuft, P4-M0..M6 sind umgesetzt.
+Arbeite an P4-M7 (Deckung, Gefahr, Feuerdisziplin) nach dem Schema aus CLAUDE.md.
 ```
 
 Kurzprompt für spätere Meilensteine:

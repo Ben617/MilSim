@@ -5,6 +5,7 @@
 #include "MilUnitData.h"
 #include "MilUnitDefinition.h"
 #include "MilCombatData.h"
+#include "MilMorale.h"
 #include "MilWeaponDefinition.h"
 #include "MilUnitStore.generated.h"
 
@@ -80,6 +81,8 @@ struct MILSIMCORE_API FMilUnitStore
 	FMilWeaponStats* FindWeaponStatsMutable(FMilUnitId Id);
 	const FMilUnitCombat* FindCombat(FMilUnitId Id) const;
 	FMilUnitCombat* FindCombatMutable(FMilUnitId Id);
+	const FMilUnitMorale* FindMorale(FMilUnitId Id) const;
+	FMilUnitMorale* FindMoraleMutable(FMilUnitId Id);
 	// Handlungsfaehig (existiert und Zustand gesund/verwundet)
 	bool CanAct(FMilUnitId Id) const;
 	FMilUnitFormationSlot* FindFormationSlotMutable(FMilUnitId Id);
@@ -102,6 +105,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitHealth> GetHealth() const { return Health; }
 	TConstArrayView<FMilUnitPosture> GetPostures() const { return Postures; }
 	TConstArrayView<FMilUnitCombat> GetCombat() const { return Combat; }
+	TConstArrayView<FMilUnitMorale> GetMorale() const { return Morale; }
 	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
 	TConstArrayView<FMilWeaponStats> GetWeaponStats() const { return WeaponStats; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
@@ -112,6 +116,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TArrayView<FMilUnitWeaponState> GetWeaponStatesMutable() { return WeaponStates; }
 	TArrayView<FMilUnitPosture> GetPosturesMutable() { return Postures; }
 	TArrayView<FMilUnitCombat> GetCombatMutable() { return Combat; }
+	TArrayView<FMilUnitMorale> GetMoraleMutable() { return Morale; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -144,6 +149,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitCombat> Combat;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitMorale> Morale;
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitWeaponState> WeaponStates;

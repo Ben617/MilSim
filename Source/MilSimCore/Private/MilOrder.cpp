@@ -75,6 +75,10 @@ namespace MilSim::Orders
 		{
 			return MilSimTags::OrderResult_Ammo;
 		}
+		if (Conditions.MinMorale > 0.f && Progress.ActiveUnits > 0 && Progress.AverageMorale < Conditions.MinMorale)
+		{
+			return MilSimTags::OrderResult_Morale;
+		}
 		return FGameplayTag();
 	}
 
