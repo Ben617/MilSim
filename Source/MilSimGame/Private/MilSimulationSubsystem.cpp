@@ -9,6 +9,8 @@
 #include "MilMoraleSubsystem.h"
 #include "MilCoverSubsystem.h"
 #include "MilPerceptionSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -40,6 +42,8 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	MoraleSubsystem = Collection.InitializeDependency<UMilMoraleSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
+	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	VehicleRepresentationSubsystem = Collection.InitializeDependency<UMilVehicleRepresentationSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -80,6 +84,7 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	{
 		MILSIM_PROFILE_SCOPE(&Profiler, Representation);
 		RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
+		VehicleRepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
 	}
 	MovementSubsystem->DrawDebug();
 	CombatSubsystem->DrawDebug();
@@ -133,6 +138,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		MILSIM_PROFILE_SCOPE(&Profiler, Step);
 		FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 		Store.CapturePreviousTransforms();
+		VehicleSubsystem->GetStoreMutable().CapturePreviousTransforms();
 
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Commands);

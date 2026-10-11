@@ -40,6 +40,19 @@ struct MILSIMCORE_API FMilOrgTemplateUnitSlot
 	bool bIsCommander = false;
 };
 
+// Fahrzeug-Slot (P5-M2): Fahrzeuge der Organisation (von ihren Soldaten besetzt)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilOrgTemplateVehicleSlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
+	TObjectPtr<const class UMilVehicleDefinition> Vehicle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template", meta = (ClampMin = "1"))
+	int32 Count = 1;
+};
+
 // Bauplan einer Organisationseinheit: Ebene, eigene Einheiten und Unterverbaende.
 // Groesse und Zusammensetzung jeder Ebene sind dadurch vollstaendig datengetrieben.
 UCLASS(BlueprintType)
@@ -62,6 +75,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
 	TArray<FMilOrgTemplateChild> Children;
+
+	// Fahrzeuge der Organisation (P5-M2)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
+	TArray<FMilOrgTemplateVehicleSlot> Vehicles;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

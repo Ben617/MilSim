@@ -241,15 +241,27 @@ void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 	}
 	else
 	{
-		// Doppelklick auf dieselbe Einheit: vergleichbare Einheiten (P4-M2)
-		const FMilUnitId Clicked = SelectionComponent->TraceUnitAt(SelectStartPosition);
-		if (Clicked.IsValid() && UnitDoubleClick.Register(static_cast<int32>(GetTypeHash(Clicked)), GetWorld()->GetRealTimeSeconds(), UnitDoubleClickSeconds))
+		// Doppelklick auf dieselbe Einheit bzw. dasselbe Fahrzeug: vergleichbare Einheiten/Fahrzeuge (P4-M2, P5-M2)
+		float UnitDistance = TNumericLimits<float>::Max();
+		float VehicleDistance = TNumericLimits<float>::Max();
+		FMilUnitId Clicked = SelectionComponent->TraceUnitAt(SelectStartPosition, &UnitDistance);
+		const FMilVehicleId ClickedVehicle = SelectionComponent->TraceVehicleAt(SelectStartPosition, &VehicleDistance);
+		const bool bVehicleInFront = ClickedVehicle.IsValid() && (!Clicked.IsValid() || VehicleDistance < UnitDistance);
+		if (bVehicleInFront)
+		{
+			Clicked = FMilUnitId();
+		}
+		if (bVehicleInFront && UnitDoubleClick.Register(static_cast<int32>(HashCombine(GetTypeHash(ClickedVehicle), 0x5EEDu)), GetWorld()->GetRealTimeSeconds(), UnitDoubleClickSeconds))
+		{
+			SelectionComponent->SelectComparableVehicles(ClickedVehicle, Mode);
+		}
+		else if (Clicked.IsValid() && UnitDoubleClick.Register(static_cast<int32>(GetTypeHash(Clicked)), GetWorld()->GetRealTimeSeconds(), UnitDoubleClickSeconds))
 		{
 			SelectionComponent->SelectComparable(Clicked, Mode);
 		}
 		else
 		{
-			if (!Clicked.IsValid())
+			if (!Clicked.IsValid() && !bVehicleInFront)
 			{
 				UnitDoubleClick.Reset();
 			}

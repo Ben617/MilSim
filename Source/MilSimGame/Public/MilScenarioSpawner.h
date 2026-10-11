@@ -27,6 +27,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (ClampMin = "50", Units = "Centimeters"))
 	float UnitSpacing = 250.f;
 
+	// false = in automatisierten Tests nicht erzeugen (z. B. Vorfuehr-Verbaende, die bestehende Testablaeufe stoeren wuerden)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
+	bool bSpawnInAutomationTests = true;
+
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "MilSim")
 	FMilOrgId SpawnedOrg;
 

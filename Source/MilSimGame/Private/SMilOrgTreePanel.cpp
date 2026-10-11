@@ -13,6 +13,8 @@
 #include "MilCombatSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilSimSettings.h"
+#include "MilVehicleSubsystem.h"
+#include "MilVehicleDefinition.h"
 #include "MilPerceptionSubsystem.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilCommandSubsystem.h"
@@ -289,6 +291,12 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
 
 	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Units.Num());
+	TArray<FMilVehicleId> OrgVehicles;
+	Orgs->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
+	if (!OrgVehicles.IsEmpty())
+	{
+		Text += FString::Printf(TEXT(", %d Fahrzeuge"), OrgVehicles.Num());
+	}
 	if (Node->bIndependent)
 	{
 		Text += TEXT("  [selbststaendig]");
@@ -347,6 +355,47 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	}
 
 	const TArray<FMilUnitId>& Selected = Selection->GetSelection().GetUnits();
+	// Fahrzeuge (P5-M2): Typ, Gruppe, Besatzung, Kraftstoff, Bereiche, Munition
+	FString VehicleText;
+	if (const UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		int32 Shown = 0;
+		for (const FMilVehicleId Vehicle : Selection->GetSelectedVehicles())
+		{
+			const int32 Index = VStore.IndexOf(Vehicle);
+			if (Index == INDEX_NONE || ++Shown > 4)
+			{
+				continue;
+			}
+			const UMilVehicleDefinition* Def = VStore.GetDefinitions()[Index];
+			const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[Index];
+			const FMilVehicleState& State = VStore.GetStates()[Index];
+			VehicleText += FString::Printf(TEXT("%s %s  (%s)  Besatzung %d/%d  Kraftstoff %.0f/%.0f l%s\n"), *Def->DisplayName.ToString(), *Vehicle.ToString(),
+				*Orgs->GetOrgPath(VStore.GetIdentities()[Index].Org), VStore.CountOccupants(Vehicle), Def->Seats.Num(), State.Fuel, Def->Fuel.Capacity,
+				State.bDestroyed ? TEXT("  ZERSTOERT") : TEXT(""));
+			FString Zones;
+			for (int32 z = 0; z < Def->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+			{
+				Zones += FString::Printf(TEXT("%s %.0f%%  "), *LastTagSegment(Def->Zones[z].Zone), 100.f * Runtime.ZoneHealth[z] / FMath::Max(1.f, Def->Zones[z].MaxHealth));
+			}
+			VehicleText += TEXT("   ") + Zones + TEXT("\n");
+			for (int32 s = 0; s < Def->WeaponStations.Num() && s < Runtime.Stations.Num(); ++s)
+			{
+				FString Ammo;
+				for (int32 a = 0; a < Def->WeaponStations[s].Ammo.Num() && a < Runtime.Stations[s].Rounds.Num(); ++a)
+				{
+					const UMilAmmoDefinition* AmmoDef = Def->WeaponStations[s].Ammo[a].Ammo;
+					Ammo += FString::Printf(TEXT("%s %d  "), AmmoDef ? *AmmoDef->DisplayName.ToString() : TEXT("?"), Runtime.Stations[s].Rounds[a]);
+				}
+				VehicleText += FString::Printf(TEXT("   %s: %s\n"), *Def->WeaponStations[s].DisplayName.ToString(), *Ammo);
+			}
+		}
+	}
+	if (Selected.IsEmpty() && !VehicleText.IsEmpty())
+	{
+		return FText::FromString(VehicleText);
+	}
 	if (Selected.IsEmpty())
 	{
 		return LOCTEXT("NoSelection", "Keine Auswahl.\nLinksklick/Rahmen: auswaehlen, Klick im Baum: Verband auswaehlen.");

@@ -208,6 +208,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Vehicle.StoreAndDefinition` | Definition (Sitze, Bereiche), Speicher (IDs, Kraftstoff, Sitze, Bereiche, Munition, Besatzung, Entfernen ohne Wiederverwendung), Strahl gegen gedrehten Quader |
+| `MilSim.Core.Vehicle.OrganizationAndTemplate` | Fahrzeuge im Modell (zuordnen, rekursiv, umhängen, entfernen, mit Organisation gelöst, nicht als Soldaten), Template mit 2 Fahrzeugen, alte Aufrufer ohne Fahrzeuge |
+| `MilSim.Game.Integration.VehiclesP5` | **PIE:** „Gruppe (mot.)“ → 2 Jeeps, zugeordnet, voller Tank, hinter der Gruppe, Actors; Auswahl: Verband mit Fahrzeugen, einzeln/ergänzen/entfernen, Soldat ersetzt, Kontrollgruppe, Mittelpunkt; Entfernen bereinigt Gruppe, Auswahl, Darstellung |
 | `MilSim.Core.Perception.ContactsAndDetection` | Erkennungsreichweite (Haltung, Bewegung, Feuer, Optik), gehörter Ort (Unschärfe, reproduzierbar), Kontaktliste (gesehen/gehört, Erinnerung, Vergessen, Sortierung) |
 | `MilSim.Game.Integration.PerceptionP5` | **PIE:** Gegner auf 350 m gesehen, aber kein Ziel (Wirkweite 300 m); auf 470 m nach Ablauf nicht mehr gesehen; liegend feuernd auf 450 m nicht gesehen, aber gehört (Unschärfe, Ort), Bedrohung in der Gefahrenkarte |
 | `MilSim.Core.Formation.PartialRebuild` | Teilaufbau je oberstem Verband: nur dessen Einheiten, identisch zum Gesamtaufbau, Modellreihenfolge |
@@ -425,6 +428,20 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Fahrzeugspeicher und Daten (Phase 5, P5-M2)
+
+| Baustein | Aufgabe |
+|---|---|
+| `FMilVehicleId` (Core, `MilIds.h`) | eigene stabile ID-Folge (`V<n>`), Benutzerentscheidung „eigener Fahrzeugspeicher“ |
+| `MilVehicleDefinition.h` (Core) | `UMilAmmoDefinition` (Art, Schaden, Durchschlag, Splitter, Leuchtspur); `UMilVehicleDefinition`: Kategorie Land/Wasser/Luft, Abmessungen, Bewegung (Höchst-/Marsch-/Rückwärtsgeschwindigkeit, Beschleunigung, Wenderadius, Steigung), Untergrundfaktoren (`MilSim.Surface.*`), Kraftstoff, Lärm (Stand/Fahrt), Wahrnehmung (Sichtweite 1 000 m), Sitze (Rolle `MilSim.SeatRole.*`, Waffenstation, exponiert, Ausstiegspunkt, Dauer), Schadensbereiche (`MilSim.VehicleZone.*`, Lebenspunkte, Trefferanteil), Panzerung je Seite (vorerst nur Minimum ausgewertet), Waffenstationen (Waffe, Richtbereich, Drehgeschwindigkeit, Lafettenhöhe, Munition je Sorte), Laderaum-Platzhalter |
+| `FMilVehicleStore` (Core) | SoA wie `FMilUnitStore`: Identität (Fraktion, führende Gruppe), Definition, Transform (+ vorheriger), Bewegung (Pfad, Sollgeschwindigkeit), Zustand (Kraftstoff, Motor, zerstört), Laufzeit (Sitzbelegung, Bereichs-Lebenspunkte, Stationen mit Munition, Ladung); stabile IDs, `RemoveAtSwap` |
+| `MilSim::VehicleMath` (Core) | Strahl gegen ausgerichteten Fahrzeugquader, lokaler Versatz → Welt (Auswahl, später Treffer) |
+| Organisation | `FMilOrgNode::Vehicles`, `AssignVehicle`/`RemoveVehicle`/`GetOrgOfVehicle`/`CollectVehiclesRecursive`; Fahrzeuge zählen nicht als Soldaten; Templates mit `Vehicles`-Slots, `InstantiateOrgTemplate` mit Fahrzeug-Funktion |
+| `UMilVehicleSubsystem` (Game) | Besitzer des Speichers, hält Definitionen, `CreateVehicle`/`RemoveVehicle`, Ereignisse; `UMilOrganizationSubsystem::SpawnFromTemplate` stellt Fahrzeuge hinter die Aufstellung, entfernte Fahrzeuge werden aus dem Modell ausgetragen |
+| `UMilVehicleRepresentationSubsystem` | PLATZHALTER-Actors (Quader in Fraktionsfarbe, Lauf je Waffenstation), Interpolation je Frame, Zerstört = grau |
+| Auswahl | Fahrzeuge getrennt von Soldaten: Klick (vorderstes Objekt), Rahmen (eigene Fahrzeuge), Doppelklick (gleicher Typ), Verband und Ebenenwechsel (Fahrzeuge vollständig gewählter Verbände), Kontrollgruppen; HUD-Rahmen mit Rumpf- und Kraftstoffbalken; Panel: Fahrzeuge je Verband, Details (Besatzung, Kraftstoff, Bereiche, Munition) |
+| Inhalte | `create_phase5_content.py`: Munition 7,62 mm, Fahrzeug-MG, **Jeep/Humvee** (Fahrer, Beifahrer/Kommandant, MG-Schütze exponiert, 2 Mitfahrer; ungepanzert), Template „Gruppe (mot.)“ (Gruppe + 2 Jeeps), Sandbox-Spawner (nicht in automatisierten Tests: `AMilScenarioSpawner::bSpawnInAutomationTests`) |
 
 ## Wahrnehmung: Sicht- und Wirkweite (Phase 5, P5-M1)
 

@@ -1,4 +1,7 @@
 #include "MilHUD.h"
+#include "MilVehicleSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilGameplayTags.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -76,7 +79,53 @@ void AMilHUD::DrawSelectionMarkers()
 		DrawLine(P.X + H, P.Y + H, P.X + H - L, P.Y + H, C, 2.f); DrawLine(P.X + H, P.Y + H, P.X + H, P.Y + H - L, C, 2.f);
 	}
 
-	DrawText(FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 16.f);
+	// Fahrzeuge (P5-M2): Rahmen um den Quader (Bildschirm-Huelle der acht Ecken), Zustand und Kraftstoff
+	if (const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		for (const FMilVehicleId Vehicle : SelectionComp->GetSelectedVehicles())
+		{
+			const int32 Index = VStore.IndexOf(Vehicle);
+			if (Index == INDEX_NONE)
+			{
+				continue;
+			}
+			const FMilVehicleTransform& T = VStore.GetTransforms()[Index];
+			const FVector D = VStore.GetDefinitions()[Index]->Dimensions;
+			FBox2D Box(ForceInit);
+			for (int32 Corner = 0; Corner < 8; ++Corner)
+			{
+				const FVector Local((Corner & 1 ? 0.5f : -0.5f) * D.X, (Corner & 2 ? 0.5f : -0.5f) * D.Y, Corner & 4 ? D.Z : 0.f);
+				FVector2D P;
+				if (PC->ProjectWorldLocationToScreen(T.Location + FRotator(0.f, T.Yaw, 0.f).RotateVector(Local), P, true))
+				{
+					Box += P;
+				}
+			}
+			if (!Box.bIsValid)
+			{
+				continue;
+			}
+			const FLinearColor& C = SelectionMarkerColor;
+			const FVector2D Min = Box.Min - FVector2D(4.f), Max = Box.Max + FVector2D(4.f);
+			const float CL = FMath::Min(14.f, (Max.X - Min.X) * 0.3f);
+			DrawLine(Min.X, Min.Y, Min.X + CL, Min.Y, C, 2.f); DrawLine(Min.X, Min.Y, Min.X, Min.Y + CL, C, 2.f);
+			DrawLine(Max.X, Min.Y, Max.X - CL, Min.Y, C, 2.f); DrawLine(Max.X, Min.Y, Max.X, Min.Y + CL, C, 2.f);
+			DrawLine(Min.X, Max.Y, Min.X + CL, Max.Y, C, 2.f); DrawLine(Min.X, Max.Y, Min.X, Max.Y - CL, C, 2.f);
+			DrawLine(Max.X, Max.Y, Max.X - CL, Max.Y, C, 2.f); DrawLine(Max.X, Max.Y, Max.X, Max.Y - CL, C, 2.f);
+			// Balken: Rumpf (Zustand), Kraftstoff
+			const UMilVehicleDefinition* Def = VStore.GetDefinitions()[Index];
+			const int32 Hull = Def->FindZone(MilSimTags::VehicleZone_Hull);
+			const float HullFraction = Hull != INDEX_NONE ? VStore.GetRuntimes()[Index].ZoneHealth[Hull] / FMath::Max(1.f, Def->Zones[Hull].MaxHealth) : 1.f;
+			const FVector2D TopLeft((Min.X + Max.X) * 0.5f - BarWidth * 0.5f, Min.Y - 14.f);
+			DrawBar(TopLeft, HullFraction, FLinearColor::LerpUsingHSV(FLinearColor::Red, FLinearColor::Green, HullFraction));
+			DrawBar(TopLeft + FVector2D(0.f, 6.f), VStore.GetStates()[Index].Fuel / FMath::Max(1.f, Def->Fuel.Capacity), FLinearColor(0.9f, 0.6f, 0.1f));
+		}
+	}
+
+	const int32 NumVehicles = SelectionComp->GetSelectedVehicles().Num();
+	DrawText(NumVehicles > 0 ? FString::Printf(TEXT("Ausgewaehlt: %d Soldaten, %d Fahrzeuge"), SelectionComp->GetSelection().Num(), NumVehicles)
+		: FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 16.f);
 
 	FString Groups;
 	const FMilControlGroups& ControlGroups = SelectionComp->GetControlGroups();

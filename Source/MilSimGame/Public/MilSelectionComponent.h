@@ -9,6 +9,7 @@
 
 class APlayerController;
 class UMilUnitSubsystem;
+class UMilVehicleSubsystem;
 
 DECLARE_MULTICAST_DELEGATE(FMilSelectionChanged);
 
@@ -40,6 +41,16 @@ public:
 	// Doppelklick (P4-M2): alle sichtbaren Einheiten gleichen Typs und gleicher Fraktion wie Unit
 	void SelectComparable(FMilUnitId Unit, EMilSelectionMode Mode);
 
+	// Fahrzeuge (P5-M2): getrennt von den Soldaten gefuehrt, Klick/Rahmen/Verband/Kontrollgruppen treffen beide
+	void SelectVehicles(TConstArrayView<FMilVehicleId> Vehicles, EMilSelectionMode Mode);
+	void SelectComparableVehicles(FMilVehicleId Vehicle, EMilSelectionMode Mode);
+	const TArray<FMilVehicleId>& GetSelectedVehicles() const { return SelectedVehicles; }
+	bool IsVehicleSelected(FMilVehicleId Vehicle) const { return SelectedVehicles.Contains(Vehicle); }
+	// Weder Soldaten noch Fahrzeuge ausgewaehlt
+	bool IsSelectionEmpty() const { return Selection.IsEmpty() && SelectedVehicles.IsEmpty(); }
+	// Fahrzeug unter einer Bildschirmposition (Quader aus den Simulationsdaten), OutDistance entlang des Strahls
+	FMilVehicleId TraceVehicleAt(const FVector2D& ScreenPosition, float* OutDistance = nullptr) const;
+
 	// Kontrollgruppen: aktuelle Auswahl speichern/ergaenzen bzw. Gruppe auswaehlen
 	void AssignControlGroup(int32 Index);
 	void AddSelectionToControlGroup(int32 Index);
@@ -65,7 +76,7 @@ public:
 
 	// Einheit unter einer Bildschirmposition: Strahl gegen die Koerperzylinder aus den Simulationsdaten (unabhaengig
 	// von der Darstellungsstufe Actor/Instanz), verdeckt durch statische Geometrie. Ungueltig, wenn keine getroffen.
-	FMilUnitId TraceUnitAt(const FVector2D& ScreenPosition) const;
+	FMilUnitId TraceUnitAt(const FVector2D& ScreenPosition, float* OutDistance = nullptr) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -74,6 +85,14 @@ protected:
 private:
 	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const;
 	void HandleUnitRemoved(FMilUnitId Unit);
+	void HandleVehicleRemoved(FMilVehicleId Vehicle);
+	// Fahrzeugauswahl nach Modus aendern; true, wenn sich etwas geaendert hat
+	bool ApplyVehicles(TConstArrayView<FMilVehicleId> Vehicles, EMilSelectionMode Mode);
+	// Fahrzeuge der vollstaendig ausgewaehlten Verbaende (Ebenenwechsel, Verband)
+	void CollectVehiclesOfCoveredOrgs(TArray<FMilVehicleId>& OutVehicles) const;
+	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
+	TArray<FMilVehicleId> SelectedVehicles;
+	TMap<int32, TArray<FMilVehicleId>> VehicleControlGroups;
 	void NotifyIfChanged(bool bChanged);
 	APlayerController* GetPlayerController() const;
 

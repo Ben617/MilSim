@@ -8,6 +8,9 @@
 #include "MilWeaponCycle.h"
 #include "MilUnitSubsystem.h"
 #include "MilPosture.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleMath.h"
+#include "MilVehicleSubsystem.h"
 
 UMilSelectionComponent::UMilSelectionComponent()
 {
@@ -23,6 +26,11 @@ void UMilSelectionComponent::BeginPlay()
 	{
 		UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilSelectionComponent::HandleUnitRemoved);
 	}
+	VehicleSubsystem = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	if (VehicleSubsystem)
+	{
+		VehicleSubsystem->OnVehicleRemoved.AddUObject(this, &UMilSelectionComponent::HandleVehicleRemoved);
+	}
 }
 
 void UMilSelectionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -31,12 +39,30 @@ void UMilSelectionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
 	}
+	if (VehicleSubsystem)
+	{
+		VehicleSubsystem->OnVehicleRemoved.RemoveAll(this);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void UMilSelectionComponent::SelectAtScreenPosition(const FVector2D& ScreenPosition, EMilSelectionMode Mode)
 {
-	FMilUnitId Hit = TraceUnitAt(ScreenPosition);
+	float UnitDistance = TNumericLimits<float>::Max();
+	float VehicleDistance = TNumericLimits<float>::Max();
+	FMilUnitId Hit = TraceUnitAt(ScreenPosition, &UnitDistance);
+	const FMilVehicleId VehicleHit = TraceVehicleAt(ScreenPosition, &VehicleDistance);
+	if (VehicleHit.IsValid() && (!Hit.IsValid() || VehicleDistance < UnitDistance))
+	{
+		// Fahrzeug liegt vorn (P5-M2)
+		bool bChanged = ApplyVehicles(MakeArrayView(&VehicleHit, 1), Mode);
+		if (Mode == EMilSelectionMode::Replace)
+		{
+			bChanged |= Selection.Clear();
+		}
+		NotifyIfChanged(bChanged);
+		return;
+	}
 	if (!Hit.IsValid())
 	{
 		TArray<FMilScreenCandidate> Candidates;
@@ -59,13 +85,162 @@ void UMilSelectionComponent::SelectInScreenRect(const FVector2D& Start, const FV
 	TArray<FMilScreenCandidate> Candidates;
 	GatherScreenCandidates(Candidates, true);
 	TArray<FMilUnitId> Hits;
-	MilSim::Selection::CollectInRect(Candidates, MilSim::Selection::MakeRect(Start, End), Hits);
-	SetSelection(Hits, Mode);
+	const FBox2D Rect = MilSim::Selection::MakeRect(Start, End);
+	MilSim::Selection::CollectInRect(Candidates, Rect, Hits);
+	// Eigene Fahrzeuge, deren Mitte im Rahmen liegt
+	TArray<FMilVehicleId> VehicleHits;
+	const APlayerController* PC = GetPlayerController();
+	if (VehicleSubsystem && PC)
+	{
+		const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+		for (int32 i = 0; i < Store.Num(); ++i)
+		{
+			if (Store.GetIdentities()[i].Faction != PlayerFaction)
+			{
+				continue;
+			}
+			FVector2D Screen;
+			const FVector Center = Store.GetTransforms()[i].Location + FVector(0.f, 0.f, Store.GetDefinitions()[i]->Dimensions.Z * 0.5f);
+			if (PC->ProjectWorldLocationToScreen(Center, Screen, true) && Rect.IsInside(Screen))
+			{
+				VehicleHits.Add(Store.GetIdentities()[i].Id);
+			}
+		}
+	}
+	bool bChanged = Selection.Apply(Hits, Mode);
+	bChanged |= ApplyVehicles(VehicleHits, Mode);
+	NotifyIfChanged(bChanged);
 }
 
 void UMilSelectionComponent::SetSelection(TConstArrayView<FMilUnitId> Units, EMilSelectionMode Mode)
 {
-	NotifyIfChanged(Selection.Apply(Units, Mode));
+	bool bChanged = Selection.Apply(Units, Mode);
+	if (Mode == EMilSelectionMode::Replace && !SelectedVehicles.IsEmpty())
+	{
+		SelectedVehicles.Reset();
+		bChanged = true;
+	}
+	NotifyIfChanged(bChanged);
+}
+
+void UMilSelectionComponent::SelectVehicles(TConstArrayView<FMilVehicleId> Vehicles, EMilSelectionMode Mode)
+{
+	bool bChanged = ApplyVehicles(Vehicles, Mode);
+	if (Mode == EMilSelectionMode::Replace)
+	{
+		bChanged |= Selection.Clear();
+	}
+	NotifyIfChanged(bChanged);
+}
+
+bool UMilSelectionComponent::ApplyVehicles(TConstArrayView<FMilVehicleId> Vehicles, EMilSelectionMode Mode)
+{
+	const TArray<FMilVehicleId> Before = SelectedVehicles;
+	switch (Mode)
+	{
+	case EMilSelectionMode::Replace:
+		SelectedVehicles.Reset();
+		[[fallthrough]];
+	case EMilSelectionMode::Add:
+		for (const FMilVehicleId Vehicle : Vehicles)
+		{
+			if (Vehicle.IsValid())
+			{
+				SelectedVehicles.AddUnique(Vehicle);
+			}
+		}
+		break;
+	case EMilSelectionMode::Remove:
+		for (const FMilVehicleId Vehicle : Vehicles)
+		{
+			SelectedVehicles.Remove(Vehicle);
+		}
+		break;
+	}
+	return Before != SelectedVehicles;
+}
+
+void UMilSelectionComponent::CollectVehiclesOfCoveredOrgs(TArray<FMilVehicleId>& OutVehicles) const
+{
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	if (!Orgs || Selection.IsEmpty())
+	{
+		return;
+	}
+	TArray<FMilOrgId> Covered;
+	Orgs->GetModel().FindOrgsFullyCovered(Selection.GetUnits(), Covered);
+	for (const FMilOrgId Org : Covered)
+	{
+		if (const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Org))
+		{
+			for (const FMilVehicleId Vehicle : Node->Vehicles)
+			{
+				OutVehicles.AddUnique(Vehicle);
+			}
+		}
+	}
+}
+
+void UMilSelectionComponent::SelectComparableVehicles(FMilVehicleId Vehicle, EMilSelectionMode Mode)
+{
+	const APlayerController* PC = GetPlayerController();
+	if (!VehicleSubsystem || !PC)
+	{
+		return;
+	}
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	const UMilVehicleDefinition* Reference = Store.FindDefinition(Vehicle);
+	const FMilVehicleIdentity* Identity = Store.FindIdentity(Vehicle);
+	if (!Reference || !Identity)
+	{
+		return;
+	}
+	TArray<FMilVehicleId> Comparable;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		FVector2D Screen;
+		if (Store.GetDefinitions()[i] == Reference && Store.GetIdentities()[i].Faction == Identity->Faction && !Store.GetStates()[i].bDestroyed
+			&& PC->ProjectWorldLocationToScreen(Store.GetTransforms()[i].Location, Screen, true))
+		{
+			Comparable.Add(Store.GetIdentities()[i].Id);
+		}
+	}
+	SelectVehicles(Comparable, Mode);
+}
+
+FMilVehicleId UMilSelectionComponent::TraceVehicleAt(const FVector2D& ScreenPosition, float* OutDistance) const
+{
+	const APlayerController* PC = GetPlayerController();
+	FVector Origin, Direction;
+	if (!PC || !VehicleSubsystem || !PC->DeprojectScreenPositionToWorld(ScreenPosition.X, ScreenPosition.Y, Origin, Direction))
+	{
+		return FMilVehicleId();
+	}
+	constexpr float MaxDistance = 2000000.f;
+	float Limit = MaxDistance;
+	FHitResult WorldHit;
+	if (GetWorld()->LineTraceSingleByObjectType(WorldHit, Origin, Origin + Direction * MaxDistance, FCollisionObjectQueryParams(ECC_WorldStatic)))
+	{
+		Limit = WorldHit.Distance + 1.f;
+	}
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	FMilVehicleId Best;
+	float BestDistance = Limit;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const float Distance = MilSim::VehicleMath::IntersectRay(Origin, Direction, BestDistance, Store.GetTransforms()[i].Location,
+			Store.GetTransforms()[i].Yaw, Store.GetDefinitions()[i]->Dimensions);
+		if (Distance >= 0.f && Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Store.GetIdentities()[i].Id;
+		}
+	}
+	if (OutDistance && Best.IsValid())
+	{
+		*OutDistance = BestDistance;
+	}
+	return Best;
 }
 
 void UMilSelectionComponent::SelectOrganization(FMilOrgId Org, EMilSelectionMode Mode)
@@ -74,7 +249,11 @@ void UMilSelectionComponent::SelectOrganization(FMilOrgId Org, EMilSelectionMode
 	{
 		TArray<FMilUnitId> Units;
 		Orgs->GetModel().CollectUnitsRecursive(Org, Units);
-		SetSelection(Units, Mode);
+		TArray<FMilVehicleId> Vehicles;
+		Orgs->GetModel().CollectVehiclesRecursive(Org, Vehicles);
+		bool bChanged = Selection.Apply(Units, Mode);
+		bChanged |= ApplyVehicles(Vehicles, Mode);
+		NotifyIfChanged(bChanged);
 	}
 }
 
@@ -85,6 +264,9 @@ void UMilSelectionComponent::SelectParentLevel()
 		TArray<FMilUnitId> Units;
 		MilSim::Selection::ExpandToParentLevel(Orgs->GetModel(), Selection.GetUnits(), Units);
 		SetSelection(Units, EMilSelectionMode::Replace);
+		TArray<FMilVehicleId> Vehicles;
+		CollectVehiclesOfCoveredOrgs(Vehicles);
+		NotifyIfChanged(ApplyVehicles(Vehicles, EMilSelectionMode::Replace));
 	}
 }
 
@@ -95,6 +277,9 @@ void UMilSelectionComponent::SelectChildLevel()
 		TArray<FMilUnitId> Units;
 		MilSim::Selection::NarrowToChildLevel(Orgs->GetModel(), Selection.GetUnits(), Units);
 		SetSelection(Units, EMilSelectionMode::Replace);
+		TArray<FMilVehicleId> Vehicles;
+		CollectVehiclesOfCoveredOrgs(Vehicles);
+		NotifyIfChanged(ApplyVehicles(Vehicles, EMilSelectionMode::Replace));
 	}
 }
 
@@ -122,7 +307,13 @@ void UMilSelectionComponent::SelectComparable(FMilUnitId Unit, EMilSelectionMode
 
 void UMilSelectionComponent::ClearSelection()
 {
-	NotifyIfChanged(Selection.Clear());
+	bool bChanged = Selection.Clear();
+	if (!SelectedVehicles.IsEmpty())
+	{
+		SelectedVehicles.Reset();
+		bChanged = true;
+	}
+	NotifyIfChanged(bChanged);
 }
 
 void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const
@@ -151,7 +342,7 @@ void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>&
 	}
 }
 
-FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition) const
+FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition, float* OutDistance) const
 {
 	const APlayerController* PC = GetPlayerController();
 	const UMilUnitSubsystem* Units = GetWorld() ? GetWorld()->GetSubsystem<UMilUnitSubsystem>() : nullptr;
@@ -191,11 +382,16 @@ FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition) 
 			: Stats.Radius * 2.f);
 	}
 	const MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, Limit, Candidates, Bases, Radii, Heights, INDEX_NONE);
+	if (OutDistance && Hit.IsValid())
+	{
+		*OutDistance = Hit.Distance;
+	}
 	return Hit.IsValid() ? Store.GetIdentities()[Hit.Index].Id : FMilUnitId();
 }
 
 void UMilSelectionComponent::AssignControlGroup(int32 Index)
 {
+	VehicleControlGroups.Add(Index, SelectedVehicles);
 	if (ControlGroups.Assign(Index, Selection.GetUnits()))
 	{
 		UE_LOG(LogMilSimSelection, Log, TEXT("Kontrollgruppe %d: %d Einheiten gespeichert"), Index, Selection.Num());
@@ -204,6 +400,11 @@ void UMilSelectionComponent::AssignControlGroup(int32 Index)
 
 void UMilSelectionComponent::AddSelectionToControlGroup(int32 Index)
 {
+	TArray<FMilVehicleId>& GroupVehicles = VehicleControlGroups.FindOrAdd(Index);
+	for (const FMilVehicleId Vehicle : SelectedVehicles)
+	{
+		GroupVehicles.AddUnique(Vehicle);
+	}
 	if (ControlGroups.AddTo(Index, Selection.GetUnits()))
 	{
 		UE_LOG(LogMilSimSelection, Log, TEXT("Kontrollgruppe %d: jetzt %d Einheiten"), Index, ControlGroups.Get(Index).Num());
@@ -213,17 +414,53 @@ void UMilSelectionComponent::AddSelectionToControlGroup(int32 Index)
 bool UMilSelectionComponent::RecallControlGroup(int32 Index, EMilSelectionMode Mode)
 {
 	const TArray<FMilUnitId>& Units = ControlGroups.Get(Index);
-	if (Units.IsEmpty())
+	const TArray<FMilVehicleId>* GroupVehicles = VehicleControlGroups.Find(Index);
+	if (Units.IsEmpty() && (!GroupVehicles || GroupVehicles->IsEmpty()))
 	{
 		return false;
 	}
-	SetSelection(Units, Mode);
+	bool bChanged = Selection.Apply(Units, Mode);
+	bChanged |= ApplyVehicles(GroupVehicles ? TConstArrayView<FMilVehicleId>(*GroupVehicles) : TConstArrayView<FMilVehicleId>(), Mode);
+	NotifyIfChanged(bChanged);
 	return true;
 }
 
 bool UMilSelectionComponent::GetSelectionCentroid(FVector& OutCentroid) const
 {
-	return UnitSubsystem && UnitSubsystem->GetStore().ComputeCentroid(Selection.GetUnits(), OutCentroid);
+	FVector Sum = FVector::ZeroVector;
+	int32 Count = 0;
+	FVector UnitCentroid;
+	if (UnitSubsystem && UnitSubsystem->GetStore().ComputeCentroid(Selection.GetUnits(), UnitCentroid))
+	{
+		Sum += UnitCentroid * Selection.Num();
+		Count += Selection.Num();
+	}
+	if (VehicleSubsystem)
+	{
+		for (const FMilVehicleId Vehicle : SelectedVehicles)
+		{
+			if (const FMilVehicleTransform* Transform = VehicleSubsystem->GetStore().FindTransform(Vehicle))
+			{
+				Sum += Transform->Location;
+				++Count;
+			}
+		}
+	}
+	if (Count == 0)
+	{
+		return false;
+	}
+	OutCentroid = Sum / Count;
+	return true;
+}
+
+void UMilSelectionComponent::HandleVehicleRemoved(FMilVehicleId Vehicle)
+{
+	for (TPair<int32, TArray<FMilVehicleId>>& Pair : VehicleControlGroups)
+	{
+		Pair.Value.Remove(Vehicle);
+	}
+	NotifyIfChanged(SelectedVehicles.Remove(Vehicle) > 0);
 }
 
 void UMilSelectionComponent::HandleUnitRemoved(FMilUnitId Unit)

@@ -1,4 +1,5 @@
 #include "MilScenarioSpawner.h"
+#include "Misc/AutomationTest.h"
 #include "Components/BillboardComponent.h"
 #include "Components/ArrowComponent.h"
 #include "Engine/World.h"
@@ -30,7 +31,7 @@ void AMilScenarioSpawner::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!HasAuthority())
+	if (!HasAuthority() || (GIsAutomationTesting && !bSpawnInAutomationTests))
 	{
 		return;
 	}

@@ -9,7 +9,7 @@ namespace MilSim
 	namespace
 	{
 		FMilOrgId InstantiateRecursive(const UMilOrgTemplate& Template, const FString& Name, FMilOrganizationModel& Model,
-			FMilOrgId Parent, int32 Depth, int32 MaxDepth, FCreateUnitFunc CreateUnit)
+			FMilOrgId Parent, int32 Depth, int32 MaxDepth, FCreateUnitFunc CreateUnit, const FCreateVehicleFunc* CreateVehicle)
 		{
 			if (Depth > MaxDepth)
 			{
@@ -47,6 +47,26 @@ namespace MilSim
 				}
 			}
 
+			if (CreateVehicle)
+			{
+				for (const FMilOrgTemplateVehicleSlot& Slot : Template.Vehicles)
+				{
+					if (!Slot.Vehicle)
+					{
+						UE_LOG(LogMilSimOrg, Warning, TEXT("Template %s: Fahrzeug-Slot ohne Definition uebersprungen."), *Template.GetName());
+						continue;
+					}
+					for (int32 Index = 0; Index < Slot.Count; ++Index)
+					{
+						const FMilVehicleId VehicleId = (*CreateVehicle)(*Slot.Vehicle, OrgId);
+						if (VehicleId.IsValid())
+						{
+							Model.AssignVehicle(VehicleId, OrgId);
+						}
+					}
+				}
+			}
+
 			for (const FMilOrgTemplateChild& Child : Template.Children)
 			{
 				if (!Child.Template)
@@ -57,7 +77,7 @@ namespace MilSim
 				for (int32 Index = 0; Index < Child.Count; ++Index)
 				{
 					const FString ChildName = FString::Printf(TEXT("%d. %s"), Index + 1, *Child.Template->DisplayName.ToString());
-					if (!InstantiateRecursive(*Child.Template, ChildName, Model, OrgId, Depth + 1, MaxDepth, CreateUnit).IsValid())
+					if (!InstantiateRecursive(*Child.Template, ChildName, Model, OrgId, Depth + 1, MaxDepth, CreateUnit, CreateVehicle).IsValid())
 					{
 						return FMilOrgId(); // Fehler nach oben weiterreichen; bereits angelegte Teile bleiben bestehen
 					}
@@ -91,7 +111,18 @@ namespace MilSim
 	FMilOrgId InstantiateOrgTemplate(const UMilOrgTemplate& Template, FMilOrganizationModel& Model,
 		const FOrgInstantiationParams& Params, FCreateUnitFunc CreateUnit)
 	{
-		const FMilOrgId Root = InstantiateRecursive(Template, Template.DisplayName.ToString(), Model, Params.Parent, 0, Params.MaxDepth, CreateUnit);
+		const FMilOrgId Root = InstantiateRecursive(Template, Template.DisplayName.ToString(), Model, Params.Parent, 0, Params.MaxDepth, CreateUnit, nullptr);
+		if (Root.IsValid() && Params.Faction.IsValid())
+		{
+			Model.SetFaction(Root, Params.Faction);
+		}
+		return Root;
+	}
+
+	FMilOrgId InstantiateOrgTemplate(const UMilOrgTemplate& Template, FMilOrganizationModel& Model,
+		const FOrgInstantiationParams& Params, FCreateUnitFunc CreateUnit, FCreateVehicleFunc CreateVehicle)
+	{
+		const FMilOrgId Root = InstantiateRecursive(Template, Template.DisplayName.ToString(), Model, Params.Parent, 0, Params.MaxDepth, CreateUnit, &CreateVehicle);
 		if (Root.IsValid() && Params.Faction.IsValid())
 		{
 			Model.SetFaction(Root, Params.Faction);

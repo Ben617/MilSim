@@ -1,0 +1,133 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
+#include "MilIds.h"
+#include "MilVehicleStore.generated.h"
+
+class UMilVehicleDefinition;
+
+// Fahrzeugspeicher (Phase 5, P5-M2): eigener Speicher mit eigener ID (Benutzerentscheidung), gleiches Muster wie
+// FMilUnitStore - parallele Arrays je Fragment, stabile IDs, RemoveAtSwap. Definitionen werden vom Besitzer
+// (UMilVehicleSubsystem) am Leben gehalten.
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleSpawnParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilOrgId Org;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	float Yaw = 0.f;
+
+	// Anteil gefuellter Tank 0..1
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	float FuelFraction = 1.f;
+};
+
+struct FMilVehicleIdentity
+{
+	FMilVehicleId Id;
+	FGameplayTag Faction;
+	FMilOrgId Org;			// fuehrende Gruppe (personengebunden)
+};
+
+struct FMilVehicleTransform
+{
+	FVector Location = FVector::ZeroVector;
+	float Yaw = 0.f;
+};
+
+struct FMilVehicleMotion
+{
+	float Speed = 0.f;			// cm/s entlang der Fahrzeugachse (negativ = rueckwaerts)
+	float DesiredSpeed = 0.f;
+	TArray<FVector> Waypoints;	// Pfad (P5-M4)
+	int32 NextWaypoint = 0;
+	FVector TargetLocation = FVector::ZeroVector;
+};
+
+struct FMilVehicleState
+{
+	float Fuel = 0.f;			// Liter
+	bool bEngineOn = false;
+	bool bDestroyed = false;
+};
+
+struct FMilWeaponStationState
+{
+	float Yaw = 0.f;			// relativ zur Fahrzeugfront
+	TArray<int32, TInlineAllocator<3>> Rounds; // je Munitionssorte der Definition
+	int32 SelectedAmmo = 0;
+};
+
+struct FMilVehicleRuntime
+{
+	TArray<FMilUnitId, TInlineAllocator<10>> Seats;					// Besetzung je Sitz (ungueltig = frei)
+	TArray<float, TInlineAllocator<6>> ZoneHealth;					// je Schadensbereich der Definition
+	TArray<FMilWeaponStationState, TInlineAllocator<2>> Stations;	// je Waffenstation der Definition
+	float CargoKg = 0.f;											// Platzhalter
+};
+
+struct MILSIMCORE_API FMilVehicleStore
+{
+	FMilVehicleId Add(const UMilVehicleDefinition& Definition, const FMilVehicleSpawnParams& Params);
+	bool Remove(FMilVehicleId Id);
+	void Reset();
+
+	int32 Num() const { return Identities.Num(); }
+	int32 IndexOf(FMilVehicleId Id) const;
+	bool Contains(FMilVehicleId Id) const { return IdToIndex.Contains(Id); }
+
+	// Zugriff per ID (nullptr, wenn unbekannt). Zeiger nur kurzfristig verwenden: Add/Remove invalidieren sie.
+	const UMilVehicleDefinition* FindDefinition(FMilVehicleId Id) const;
+	const FMilVehicleIdentity* FindIdentity(FMilVehicleId Id) const;
+	const FMilVehicleTransform* FindTransform(FMilVehicleId Id) const;
+	FMilVehicleTransform* FindTransformMutable(FMilVehicleId Id);
+	const FMilVehicleMotion* FindMotion(FMilVehicleId Id) const;
+	FMilVehicleMotion* FindMotionMutable(FMilVehicleId Id);
+	const FMilVehicleState* FindState(FMilVehicleId Id) const;
+	FMilVehicleState* FindStateMutable(FMilVehicleId Id);
+	const FMilVehicleRuntime* FindRuntime(FMilVehicleId Id) const;
+	FMilVehicleRuntime* FindRuntimeMutable(FMilVehicleId Id);
+
+	TConstArrayView<const UMilVehicleDefinition*> GetDefinitions() const { return Definitions; }
+	TConstArrayView<FMilVehicleIdentity> GetIdentities() const { return Identities; }
+	TConstArrayView<FMilVehicleTransform> GetTransforms() const { return Transforms; }
+	TArrayView<FMilVehicleTransform> GetTransformsMutable() { return Transforms; }
+	TConstArrayView<FMilVehicleTransform> GetPreviousTransforms() const { return PreviousTransforms; }
+	TConstArrayView<FMilVehicleMotion> GetMotions() const { return Motions; }
+	TArrayView<FMilVehicleMotion> GetMotionsMutable() { return Motions; }
+	TConstArrayView<FMilVehicleState> GetStates() const { return States; }
+	TArrayView<FMilVehicleState> GetStatesMutable() { return States; }
+	TConstArrayView<FMilVehicleRuntime> GetRuntimes() const { return Runtimes; }
+	TArrayView<FMilVehicleRuntime> GetRuntimesMutable() { return Runtimes; }
+
+	// Vor jedem Simulationsschritt: Ausgangslage fuer die Interpolation der Darstellung
+	void CapturePreviousTransforms() { PreviousTransforms = Transforms; }
+
+	// Besatzung
+	int32 FindSeatOf(FMilVehicleId Vehicle, FMilUnitId Unit) const;
+	int32 CountOccupants(FMilVehicleId Vehicle) const;
+
+	void SetOrg(FMilVehicleId Id, FMilOrgId Org);
+
+private:
+	TArray<FMilVehicleIdentity> Identities;
+	TArray<const UMilVehicleDefinition*> Definitions;
+	TArray<FMilVehicleTransform> Transforms;
+	TArray<FMilVehicleTransform> PreviousTransforms;
+	TArray<FMilVehicleMotion> Motions;
+	TArray<FMilVehicleState> States;
+	TArray<FMilVehicleRuntime> Runtimes;
+	TMap<FMilVehicleId, int32> IdToIndex;
+	FMilIdAllocator IdAllocator;
+};

@@ -90,6 +90,10 @@ EMilOrgResult FMilOrganizationModel::RemoveOrg(FMilOrgId Id, TArray<FMilUnitId>*
 				OutReleasedUnits->Add(Unit);
 			}
 		}
+		for (const FMilVehicleId Vehicle : Sub.Vehicles)
+		{
+			VehicleToOrg.Remove(Vehicle);
+		}
 	}
 	for (const FMilOrgId SubId : Subtree)
 	{
@@ -229,6 +233,59 @@ EMilOrgResult FMilOrganizationModel::SetFaction(FMilOrgId Org, const FGameplayTa
 	return EMilOrgResult::Ok;
 }
 
+EMilOrgResult FMilOrganizationModel::AssignVehicle(FMilVehicleId Vehicle, FMilOrgId Org)
+{
+	if (!Vehicle.IsValid() || !Org.IsValid())
+	{
+		return EMilOrgResult::InvalidId;
+	}
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return EMilOrgResult::NotFound;
+	}
+	const FMilOrgId Previous = GetOrgOfVehicle(Vehicle);
+	if (Previous == Org)
+	{
+		return EMilOrgResult::Ok;
+	}
+	if (Previous.IsValid())
+	{
+		FindOrgMutable(Previous)->Vehicles.Remove(Vehicle);
+	}
+	Node->Vehicles.Add(Vehicle);
+	VehicleToOrg.Add(Vehicle, Org);
+	return EMilOrgResult::Ok;
+}
+
+void FMilOrganizationModel::RemoveVehicle(FMilVehicleId Vehicle)
+{
+	FMilOrgId Org;
+	if (VehicleToOrg.RemoveAndCopyValue(Vehicle, Org))
+	{
+		if (FMilOrgNode* Node = FindOrgMutable(Org))
+		{
+			Node->Vehicles.Remove(Vehicle);
+		}
+	}
+}
+
+FMilOrgId FMilOrganizationModel::GetOrgOfVehicle(FMilVehicleId Vehicle) const
+{
+	const FMilOrgId* Org = VehicleToOrg.Find(Vehicle);
+	return Org ? *Org : FMilOrgId();
+}
+
+void FMilOrganizationModel::CollectVehiclesRecursive(FMilOrgId Org, TArray<FMilVehicleId>& OutVehicles) const
+{
+	TArray<FMilOrgId> Subtree;
+	CollectSubtree(Org, Subtree);
+	for (const FMilOrgId Id : Subtree)
+	{
+		OutVehicles.Append(Nodes.FindChecked(Id).Vehicles);
+	}
+}
+
 FMilOrgId FMilOrganizationModel::GetOrgOfUnit(FMilUnitId Unit) const
 {
 	const FMilOrgId* Org = UnitToOrg.Find(Unit);
@@ -300,6 +357,7 @@ void FMilOrganizationModel::Reset()
 {
 	Nodes.Reset();
 	UnitToOrg.Reset();
+	VehicleToOrg.Reset();
 	Roots.Reset();
 	// OrgIdAllocator bewusst nicht zuruecksetzen: IDs werden nie wiederverwendet.
 }

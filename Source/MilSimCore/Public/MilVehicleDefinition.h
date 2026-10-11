@@ -1,0 +1,307 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
+#include "MilPerception.h"
+#include "MilVehicleDefinition.generated.h"
+
+class UMilWeaponDefinition;
+
+// Fahrzeuge (Phase 5, P5-M2): datengetriebene Definitionen. Die Simulation laeuft im eigenen Fahrzeugspeicher
+// (FMilVehicleStore); hier stehen nur unveraenderliche Werte je Typ.
+
+// Munitionssorte (Vollmantel, panzerbrechend, Spreng ...)
+UCLASS(BlueprintType)
+class MILSIMCORE_API UMilAmmoDefinition : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	static const FPrimaryAssetType PrimaryAssetType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
+	FText DisplayName;
+
+	// MilSim.Ammo.*
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (Categories = "MilSim.Ammo"))
+	FGameplayTag AmmoType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0"))
+	float Damage = 35.f;
+
+	// Durchschlag gegen Panzerung (abstrahiert, mm Panzerstahl)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0"))
+	float Penetration = 5.f;
+
+	// Splitterwirkung (0 = keine)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SplashRadius = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
+	bool bTracer = false;
+
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override { return FPrimaryAssetId(PrimaryAssetType, GetFName()); }
+};
+
+UENUM(BlueprintType)
+enum class EMilVehicleCategory : uint8
+{
+	Land,
+	Water,
+	Air,
+};
+
+// Sitzplatz
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleSeatDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat")
+	FText DisplayName;
+
+	// MilSim.SeatRole.Driver/Commander/Gunner/Passenger
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat", meta = (Categories = "MilSim.SeatRole"))
+	FGameplayTag Role;
+
+	// Index der bedienten Waffenstation (nur Gunner, sonst -1)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat")
+	int32 WeaponStation = -1;
+
+	// Exponiert (z. B. MG-Schuetze im Dachring): von aussen treffbar
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat")
+	bool bExposed = false;
+
+	// Aus-/Einstiegspunkt relativ zum Fahrzeug (X vorn, Y rechts)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat")
+	FVector2D ExitOffset = FVector2D::ZeroVector;
+
+	// Dauer fuer Ein- bzw. Aussteigen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat", meta = (ClampMin = "0", Units = "Seconds"))
+	float MountSeconds = 2.f;
+};
+
+// Schadensbereich
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleZoneDef
+{
+	GENERATED_BODY()
+
+	// MilSim.VehicleZone.*
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone", meta = (Categories = "MilSim.VehicleZone"))
+	FGameplayTag Zone;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone", meta = (ClampMin = "1"))
+	float MaxHealth = 100.f;
+
+	// Anteil der Treffer, die diesen Bereich treffen (vereinfachtes Modell, P5-M5)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone", meta = (ClampMin = "0"))
+	float HitWeight = 1.f;
+};
+
+// Panzerung je Seite (vorerst wertet die Simulation nur einen Wert aus; Daten fuer spaeteres Modell vorbereitet)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleArmor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Armor", meta = (ClampMin = "0")) float Front = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Armor", meta = (ClampMin = "0")) float Side = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Armor", meta = (ClampMin = "0")) float Rear = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Armor", meta = (ClampMin = "0")) float Top = 0.f;
+
+	// Vereinfachtes Modell: schwaechste Stelle
+	float Minimum() const { return FMath::Min(FMath::Min(Front, Side), FMath::Min(Rear, Top)); }
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilAmmoLoad
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
+	TObjectPtr<const UMilAmmoDefinition> Ammo;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (ClampMin = "0"))
+	int32 Rounds = 0;
+};
+
+// Waffenstation (Lafette, Dachring, Turm)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWeaponStationDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	TObjectPtr<const UMilWeaponDefinition> Weapon;
+
+	// Drehgeschwindigkeit und Richtbereich relativ zur Fahrzeugfront (-180..180 = rundum)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (ClampMin = "0"))
+	float TraverseDegreesPerSecond = 90.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	float MinYaw = -180.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	float MaxYaw = 180.f;
+
+	// Hoehe der Waffe ueber Grund (Schusslinie)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MountHeight = 200.f;
+
+	// Mitgefuehrte Munition je Sorte
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	TArray<FMilAmmoLoad> Ammo;
+};
+
+// Faktoren je Untergrund (P5-M4)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilSurfaceFactors
+{
+	GENERATED_BODY()
+
+	// MilSim.Surface.*
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Surface", meta = (Categories = "MilSim.Surface"))
+	FGameplayTag Surface;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Surface", meta = (ClampMin = "0"))
+	float SpeedFactor = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Surface", meta = (ClampMin = "0"))
+	float FuelFactor = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Surface", meta = (ClampMin = "0"))
+	float NoiseFactor = 1.f;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleMovementParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float MaxSpeed = 2500.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float MaxReverseSpeed = 500.f;
+
+	// Geschwindigkeit bei "Bewegen" (Marsch); "schnell bewegen" nutzt MaxSpeed
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
+	float CruiseSpeed = 1100.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "1"))
+	float Acceleration = 300.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "1"))
+	float Deceleration = 600.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "1", Units = "Centimeters"))
+	float TurnRadius = 750.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", ClampMax = "80"))
+	float MaxSlopeDegrees = 30.f;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleFuelParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuel", meta = (ClampMin = "0"))
+	float Capacity = 95.f;			// Liter
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuel", meta = (ClampMin = "0"))
+	float ConsumptionPerKm = 0.18f;	// Liter je km (Strasse)
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuel", meta = (ClampMin = "0"))
+	float IdlePerHour = 2.f;		// Liter je Stunde bei laufendem Motor
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleNoiseParams
+{
+	GENERATED_BODY()
+
+	// Hoerweite mit laufendem Motor im Stand bzw. in Fahrt (Grundwert 300-800 m)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Noise", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Stationary = 30000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Noise", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Moving = 80000.f;
+};
+
+// Platzhalter fuer Vorraete und Ausruestung (Logistik in Phase 6)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleCargoParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
+	float CapacityKg = 0.f;
+
+	// Vorgemerkte Ladeplaetze (Bezeichnungen, noch ohne Wirkung)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo")
+	TArray<FName> Slots;
+};
+
+// Datengetriebene Definition eines Fahrzeugtyps
+UCLASS(BlueprintType)
+class MILSIMCORE_API UMilVehicleDefinition : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	static const FPrimaryAssetType PrimaryAssetType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	EMilVehicleCategory Category = EMilVehicleCategory::Land;
+
+	// Abmessungen (Laenge X, Breite Y, Hoehe Z) - Trefferkoerper, Darstellung, Formation
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	FVector Dimensions = FVector(490.f, 220.f, 190.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	FMilVehicleMovementParams Movement;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	TArray<FMilSurfaceFactors> Surfaces;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuel")
+	FMilVehicleFuelParams Fuel;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Noise")
+	FMilVehicleNoiseParams Noise;
+
+	// Sichtweite der Besatzung (Grundwert Fahrzeug 1 000 m) und Signatur als Ziel
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
+	FMilPerceptionParams Perception;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crew")
+	TArray<FMilVehicleSeatDef> Seats;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
+	TArray<FMilVehicleZoneDef> Zones;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
+	FMilVehicleArmor Armor;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapons")
+	TArray<FMilWeaponStationDef> WeaponStations;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo")
+	FMilVehicleCargoParams Cargo;
+
+	// Erster Sitz mit der Rolle (INDEX_NONE, wenn keiner)
+	int32 FindSeat(const FGameplayTag& Role) const;
+	int32 CountSeats(const FGameplayTag& Role) const;
+	int32 FindZone(const FGameplayTag& Zone) const;
+
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override { return FPrimaryAssetId(PrimaryAssetType, GetFName()); }
+};

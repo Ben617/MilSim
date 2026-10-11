@@ -28,6 +28,26 @@ struct MILSIMCORE_API FMilUnitId
 	FString ToString() const { return FString::Printf(TEXT("U%u"), Value); }
 };
 
+// Fahrzeug (P5-M2): eigener Speicher, eigene ID-Folge
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleId
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, SaveGame, Category = "MilSim")
+	uint32 Value = 0;
+
+	FMilVehicleId() = default;
+	explicit FMilVehicleId(uint32 InValue) : Value(InValue) {}
+
+	bool IsValid() const { return Value != 0; }
+	bool operator==(const FMilVehicleId& Other) const { return Value == Other.Value; }
+	bool operator!=(const FMilVehicleId& Other) const { return Value != Other.Value; }
+	bool operator<(const FMilVehicleId& Other) const { return Value < Other.Value; }
+	friend uint32 GetTypeHash(const FMilVehicleId& Id) { return ::GetTypeHash(Id.Value); }
+	FString ToString() const { return FString::Printf(TEXT("V%u"), Value); }
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilOrgId
 {

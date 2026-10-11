@@ -23,6 +23,18 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Standing, "MilSim.Posture.Standing", "Stehen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Kneeling, "MilSim.Posture.Kneeling", "Knien");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Prone, "MilSim.Posture.Prone", "Liegen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Driver, "MilSim.SeatRole.Driver", "Fahrer/Pilot: ohne ihn bewegt sich das Fahrzeug nicht");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Commander, "MilSim.SeatRole.Commander", "Kommandant: bessere Sicht");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Gunner, "MilSim.SeatRole.Gunner", "Waffenbediener einer Waffenstation");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Passenger, "MilSim.SeatRole.Passenger", "Mitfahrer");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Mobility, "MilSim.VehicleZone.Mobility", "Antrieb/Fahrwerk");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Weapons, "MilSim.VehicleZone.Weapons", "Bewaffnung");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Hull, "MilSim.VehicleZone.Hull", "Rumpf/Struktur");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Crew, "MilSim.VehicleZone.Crew", "Besatzungsraum");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Fuel, "MilSim.VehicleZone.Fuel", "Kraftstoffanlage");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_Ball, "MilSim.Ammo.Ball", "Vollmantel");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_ArmorPiercing, "MilSim.Ammo.ArmorPiercing", "Panzerbrechend");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_HighExplosive, "MilSim.Ammo.HighExplosive", "Sprengmunition");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Healthy, "MilSim.Condition.Healthy", "Unverletzt / leicht verletzt");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Wounded, "MilSim.Condition.Wounded", "Verwundet, eingeschraenkt handlungsfaehig");

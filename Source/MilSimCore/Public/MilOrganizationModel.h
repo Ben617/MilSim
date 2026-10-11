@@ -47,6 +47,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	TArray<FMilUnitId> Units;
 
+	// Direkt gefuehrte Fahrzeuge (P5-M2, personengebunden; zaehlen nicht als Soldaten)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TArray<FMilVehicleId> Vehicles;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId Commander;
 
@@ -101,6 +105,11 @@ struct MILSIMCORE_API FMilOrganizationModel
 
 	// Ordnet eine Einheit zu. Eine bereits zugeordnete Einheit wird verschoben.
 	EMilOrgResult AssignUnit(FMilUnitId Unit, FMilOrgId Org);
+	// Fahrzeug einer Organisation zuordnen (P5-M2); entfernt es aus der bisherigen
+	EMilOrgResult AssignVehicle(FMilVehicleId Vehicle, FMilOrgId Org);
+	void RemoveVehicle(FMilVehicleId Vehicle);
+	FMilOrgId GetOrgOfVehicle(FMilVehicleId Vehicle) const;
+	void CollectVehiclesRecursive(FMilOrgId Org, TArray<FMilVehicleId>& OutVehicles) const;
 	void UnassignUnit(FMilUnitId Unit);
 
 	// Befehlshaber muss im Teilbaum der Organisation liegen. Ungueltige ID entfernt den Befehlshaber.
@@ -158,6 +167,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TMap<FMilUnitId, FMilOrgId> UnitToOrg;
+
+	UPROPERTY(SaveGame)
+	TMap<FMilVehicleId, FMilOrgId> VehicleToOrg;
 
 	UPROPERTY(SaveGame)
 	TArray<FMilOrgId> Roots;

@@ -1,4 +1,6 @@
 #include "MilOrganizationSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilVehicleDefinition.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "MilEchelonDefinition.h"
@@ -18,6 +20,8 @@ void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Collection.InitializeDependency<UMilUnitSubsystem>()->OnUnitConditionChanged.AddUObject(this, &UMilOrganizationSubsystem::HandleUnitConditionChanged);
+	// Entfernte Fahrzeuge aus dem Modell austragen (P5-M2)
+	Collection.InitializeDependency<UMilVehicleSubsystem>()->OnVehicleRemoved.AddWeakLambda(this, [this](FMilVehicleId Vehicle) { Model.RemoveVehicle(Vehicle); });
 
 	TArray<const UMilEchelonDefinition*> Echelons;
 	for (const TSoftObjectPtr<UMilEchelonDefinition>& SoftEchelon : GetDefault<UMilSimSettings>()->EchelonDefinitions)
@@ -96,6 +100,8 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 
 	MilSim::FOrgInstantiationParams Params;
 	Params.Faction = Faction;
+	UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	int32 VehicleIndex = 0;
 
 	const FMilOrgId Root = MilSim::InstantiateOrgTemplate(Template, Model, Params,
 		[&](const UMilUnitDefinition& Definition, const FGameplayTag& Role, FMilOrgId Org)
@@ -112,6 +118,19 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 			UnitParams.Location = Origin.TransformPosition(Local);
 			UnitParams.Yaw = Yaw;
 			return Units->CreateUnit(Definition, UnitParams);
+		},
+		[&](const UMilVehicleDefinition& Definition, FMilOrgId Org)
+		{
+			// Fahrzeuge (P5-M2) hinter der Aufstellung nebeneinander, gleiche Blickrichtung
+			FMilVehicleSpawnParams VehicleParams;
+			VehicleParams.Faction = Faction;
+			VehicleParams.Org = Org;
+			const float Back = (Rows - 1) * 0.5f * UnitSpacing + 300.f + Definition.Dimensions.X * 0.5f;
+			const float Side = (VehicleIndex % 2 == 0 ? 1.f : -1.f) * ((VehicleIndex + 1) / 2) * (Definition.Dimensions.Y + 400.f);
+			VehicleParams.Location = Origin.TransformPosition(FVector(-Back - (VehicleIndex / 6) * (Definition.Dimensions.X + 500.f), Side, 0.f));
+			VehicleParams.Yaw = Yaw;
+			++VehicleIndex;
+			return Vehicles ? Vehicles->CreateVehicle(Definition, VehicleParams) : FMilVehicleId();
 		});
 
 	UE_LOG(LogMilSimOrg, Log, TEXT("Template %s erzeugt: Wurzel %s, %d Einheiten, Fraktion %s"),
