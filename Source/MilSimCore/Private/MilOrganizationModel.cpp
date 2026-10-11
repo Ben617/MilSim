@@ -463,3 +463,14 @@ FMilOrgId FMilOrganizationModel::FindLowestCommonAncestor(TConstArrayView<FMilUn
 	}
 	return Chain.IsEmpty() ? FMilOrgId() : Chain[0];
 }
+
+EMilOrgResult FMilOrganizationModel::SetIndependent(FMilOrgId Org, bool bIndependent)
+{
+	FMilOrgNode* Node = FindOrgMutable(Org);
+	if (!Node)
+	{
+		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
+	}
+	Node->bIndependent = bIndependent;
+	return EMilOrgResult::Ok;
+}

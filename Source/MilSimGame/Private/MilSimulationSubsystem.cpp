@@ -6,6 +6,7 @@
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
+#include "NavigationSystem.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -31,6 +32,21 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SpatialGrid.SetCellSize(Settings->SpatialGridCellSize);
 	UE_LOG(LogMilSim, Log, TEXT("Simulationstakt %.1f Hz (%.3f s), max. %d Schritte/Frame, Rasterzelle %.0f cm"),
 		1.f / Clock.GetStepSeconds(), Clock.GetStepSeconds(), MaxStepsPerFrame, SpatialGrid.GetCellSize());
+}
+
+void UMilSimulationSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	if (!GetDefault<UMilSimSettings>()->bRebuildNavigationOnBeginPlay)
+	{
+		return;
+	}
+	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&InWorld))
+	{
+		const double Start = FPlatformTime::Seconds();
+		Navigation->Build();
+		UE_LOG(LogMilSimMovement, Log, TEXT("Navmesh beim Spielstart neu gebaut (%.0f ms)."), (FPlatformTime::Seconds() - Start) * 1000.0);
+	}
 }
 
 void UMilSimulationSubsystem::Tick(float DeltaTime)

@@ -37,6 +37,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AI")
 	TSoftObjectPtr<UMilOrgAIDefinition> DefaultOrgAI;
 
+	// Navmesh beim Spielstart einmal synchron neu bauen. Schuetzt vor leeren Navigationsdaten, wenn der Editor
+	// eine Karte wechselt und das PIE waehrend eines laufenden Editor-Neubaus kopiert. Fuer kleine Karten guenstig.
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation")
+	bool bRebuildNavigationOnBeginPlay = true;
+
 	// Fester Simulationstakt (Schritte pro Sekunde)
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "5", ClampMax = "120", Units = "Hertz"))
 	float SimulationRate = 20.f;

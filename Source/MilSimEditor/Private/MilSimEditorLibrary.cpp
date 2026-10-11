@@ -4,6 +4,7 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
+#include "NavigationSystem.h"
 
 AActor* UMilSimEditorLibrary::CreateNavMeshBoundsVolume(FVector Center, FVector Size)
 {
@@ -31,4 +32,16 @@ AActor* UMilSimEditorLibrary::CreateNavMeshBoundsVolume(FVector Center, FVector 
 	Volume->SetActorLabel(TEXT("NavMeshBounds"));
 	Volume->PostEditChange();
 	return Volume;
+}
+
+bool UMilSimEditorLibrary::BuildNavigation()
+{
+	UWorld* World = GEditor ? GEditor->GetEditorWorldContext().World() : nullptr;
+	UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+	if (!Navigation)
+	{
+		return false;
+	}
+	Navigation->Build(); // synchron
+	return true;
 }

@@ -15,4 +15,9 @@ public:
 	// Size = Kantenlaengen in cm. Liefert den Actor oder nullptr.
 	UFUNCTION(BlueprintCallable, Category = "MilSim|Editor")
 	static AActor* CreateNavMeshBoundsVolume(FVector Center, FVector Size);
+
+	// Baut die Navigationsdaten der aktuellen Editor-Welt synchron (RecastNavMesh-Actor wird mit der Karte
+	// gespeichert). Liefert false, wenn die Welt kein Navigationssystem hat.
+	UFUNCTION(BlueprintCallable, Category = "MilSim|Editor")
+	static bool BuildNavigation();
 };

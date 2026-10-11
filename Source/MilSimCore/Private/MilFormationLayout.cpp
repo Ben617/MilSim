@@ -135,6 +135,10 @@ namespace MilSim::Formation
 		}
 		for (const FMilOrgId Child : Node->Children)
 		{
+			if (Model.FindOrg(Child)->bIndependent)
+			{
+				continue;
+			}
 			const FMilUnitId ChildAnchor = FindAnchorUnit(Model, Child, IsAvailable);
 			if (ChildAnchor.IsValid())
 			{
@@ -206,6 +210,10 @@ namespace MilSim::Formation
 				}
 				for (const FMilOrgId Child : Node->Children)
 				{
+					if (Model.FindOrg(Child)->bIndependent)
+					{
+						continue; // eigene Wurzel, siehe BuildFollowAssignments
+					}
 					const FOrgLayout* ChildLayout = Build(Child);
 					if (!ChildLayout || !ChildLayout->Anchor.IsValid())
 					{
@@ -288,11 +296,37 @@ namespace MilSim::Formation
 		};
 	}
 
+	namespace
+	{
+		// Formations-Wurzeln: oberste Verbaende und selbststaendig handelnde Unterverbaende (Vorordnung)
+		void CollectFormationRoots(const FMilOrganizationModel& Model, FMilOrgId Org, bool bIsRoot, TArray<FMilOrgId>& OutRoots)
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Org);
+			if (!Node)
+			{
+				return;
+			}
+			if (bIsRoot || Node->bIndependent)
+			{
+				OutRoots.Add(Org);
+			}
+			for (const FMilOrgId Child : Node->Children)
+			{
+				CollectFormationRoots(Model, Child, false, OutRoots);
+			}
+		}
+	}
+
 	void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, TArray<FFollowAssignment>& OutAssignments)
 	{
 		OutAssignments.Reset();
 		FLayoutBuilder Builder(Model, Params, IsAvailable);
+		TArray<FMilOrgId> FormationRoots;
 		for (const FMilOrgId Root : Model.GetRootOrgs())
+		{
+			CollectFormationRoots(Model, Root, true, FormationRoots);
+		}
+		for (const FMilOrgId Root : FormationRoots)
 		{
 			const FOrgLayout* Layout = Builder.Build(Root);
 			if (Layout && Layout->Anchor.IsValid())

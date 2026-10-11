@@ -15,6 +15,7 @@ import unreal
 
 DATA_ROOT = "/Game/MilSim/Data"
 MAP_PATH = "/Game/MilSim/Maps/L_Phase1_Test"
+SANDBOX_MAP_PATH = "/Game/MilSim/Maps/L_Phase2_Sandbox"
 RECREATE_MAP = False
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -280,27 +281,98 @@ NAV_BOUNDS_CENTER = unreal.Vector(0, 0, 0)
 NAV_BOUNDS_SIZE = unreal.Vector(20000, 20000, 2000)  # 200 m x 200 m x 20 m
 
 
-def ensure_nav_bounds():
-    """Ergaenzt ein NavMeshBoundsVolume in der Testkarte, falls keines vorhanden ist (auch bei bestehender Karte)."""
+def ensure_nav_bounds(map_path=MAP_PATH, size=None):
+    """Ergaenzt ein NavMeshBoundsVolume in der Karte, falls keines vorhanden ist (auch bei bestehender Karte)."""
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    if not les.load_level(MAP_PATH):
-        raise RuntimeError("Karte konnte nicht geladen werden: " + MAP_PATH)
+    if not les.load_level(map_path):
+        raise RuntimeError("Karte konnte nicht geladen werden: " + map_path)
 
     existing = [a for a in eas.get_all_level_actors() if isinstance(a, unreal.NavMeshBoundsVolume)]
     if existing:
         log("NavMeshBoundsVolume bereits vorhanden.")
+        build_and_save_navigation(les, map_path)
         return
 
-    volume = unreal.MilSimEditorLibrary.create_nav_mesh_bounds_volume(NAV_BOUNDS_CENTER, NAV_BOUNDS_SIZE)
+    volume = unreal.MilSimEditorLibrary.create_nav_mesh_bounds_volume(NAV_BOUNDS_CENTER, size or NAV_BOUNDS_SIZE)
     if volume is None:
         raise RuntimeError("NavMeshBoundsVolume konnte nicht angelegt werden.")
     origin, extent = volume.get_actor_bounds(False)
     if extent.x < 1000 or extent.y < 1000:
         raise RuntimeError("NavMeshBoundsVolume hat keine gueltige Ausdehnung: {}".format(extent))
-    if not les.save_current_level():
-        raise RuntimeError("Karte konnte nicht gespeichert werden.")
     log("NavMeshBoundsVolume angelegt, Ausdehnung {}".format(extent))
+    build_and_save_navigation(les, map_path)
+
+
+def build_and_save_navigation(les, map_path):
+    # Navigationsdaten in der Karte speichern: PIE-Welten bekommen so immer einen RecastNavMesh-Actor,
+    # unabhaengig davon, welche Karte der Editor beim Start geladen hat. Zur Laufzeit wird dynamisch aktualisiert.
+    if not unreal.MilSimEditorLibrary.build_navigation():
+        raise RuntimeError("Navigation konnte nicht gebaut werden: " + map_path)
+    if not les.save_current_level():
+        raise RuntimeError("Karte konnte nicht gespeichert werden: " + map_path)
+    log("Navigation gebaut und gespeichert: " + map_path)
+
+
+# ---------------------------------------------------------------- Phase-2-Sandbox (PLATZHALTER-Geometrie)
+def spawn_box(eas, label, center, size_cm, material=None):
+    """Quader aus /Engine/BasicShapes/Cube (100 cm) mit gegebener Groesse; Mittelpunkt in center."""
+    actor = spawn(eas, unreal.StaticMeshActor, label, unreal.Vector(center[0], center[1], center[2]))
+    actor.static_mesh_component.set_static_mesh(eal.load_asset("/Engine/BasicShapes/Cube"))
+    if material:
+        actor.static_mesh_component.set_material(0, material)
+    actor.set_actor_scale3d(unreal.Vector(size_cm[0] / 100.0, size_cm[1] / 100.0, size_cm[2] / 100.0))
+    return actor
+
+
+def create_sandbox_map(squad, platoon):
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if eal.does_asset_exist(SANDBOX_MAP_PATH) and not RECREATE_MAP:
+        log("Sandbox existiert bereits, wird nicht veraendert: " + SANDBOX_MAP_PATH)
+        return
+    if eal.does_asset_exist(SANDBOX_MAP_PATH):
+        eal.delete_asset(SANDBOX_MAP_PATH)
+    if not les.new_level(SANDBOX_MAP_PATH):
+        raise RuntimeError("Sandbox konnte nicht angelegt werden")
+
+    # Boden 300 m x 300 m
+    floor = spawn(eas, unreal.StaticMeshActor, "Floor_Placeholder", unreal.Vector(0, 0, 0))
+    floor.static_mesh_component.set_static_mesh(eal.load_asset("/Engine/BasicShapes/Plane"))
+    floor.static_mesh_component.set_material(0, eal.load_asset("/Engine/EngineMaterials/WorldGridMaterial"))
+    floor.set_actor_scale3d(unreal.Vector(300.0, 300.0, 1.0))
+
+    sun = eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0.0, pitch=-50.0, yaw=30.0))
+    sun.set_actor_label("Sun")
+    spawn(eas, unreal.SkyAtmosphere, "SkyAtmosphere", unreal.Vector(0, 0, 0))
+    sky = spawn(eas, unreal.SkyLight, "SkyLight", unreal.Vector(0, 0, 500))
+    try:
+        sky.light_component.set_editor_property("real_time_capture", True)
+    except Exception as exc:
+        unreal.log_warning("[MilSim] SkyLight real_time_capture nicht gesetzt: {}".format(exc))
+    spawn(eas, unreal.PlayerStart, "PlayerStart", unreal.Vector(-10000, 0, 1500))
+
+    # Gebaeudeblock zwischen den Seiten (verdeckt die Sicht), 15 x 40 x 6 m
+    spawn_box(eas, "Cover_Building", (4500, 0, 300), (1500, 4000, 600))
+    # Lange Mauer im Norden, 30 m x 0,5 m x 2,5 m
+    spawn_box(eas, "Cover_LongWall", (1500, 6000, 125), (3000, 50, 250))
+    # Niedrige Mauern (1 m, Deckung fuer Knien/Liegen)
+    for i, y in enumerate((-3000, 0, 3000)):
+        spawn_box(eas, "Cover_LowWall_{}".format(i), (-1500, y, 50), (40, 800, 100))
+    # Kisten
+    for i, (x, y) in enumerate(((1500, -2000), (1500, 2000), (-4000, 1500), (2500, -500))):
+        spawn_box(eas, "Cover_Crate_{}".format(i), (x, y, 60), (150, 150, 120))
+
+    blue = spawn(eas, unreal.MilScenarioSpawner, "Spawner_Blue_Platoon", unreal.Vector(-7000, 0, 0), 0.0)
+    blue.set_editor_property("template", platoon)
+    blue.set_editor_property("faction", make_tag("MilSim.Faction.Blue"))
+    red = spawn(eas, unreal.MilScenarioSpawner, "Spawner_Red_Squad", unreal.Vector(7000, 0, 0), 180.0)
+    red.set_editor_property("template", squad)
+    red.set_editor_property("faction", make_tag("MilSim.Faction.Red"))
+
+    if not les.save_current_level():
+        raise RuntimeError("Sandbox konnte nicht gespeichert werden.")
+    log("Sandbox angelegt: " + SANDBOX_MAP_PATH)
 
 
 def main():
@@ -312,6 +384,8 @@ def main():
     squad, platoon = create_templates(rifleman)
     create_map(squad, platoon)
     ensure_nav_bounds()
+    create_sandbox_map(squad, platoon)
+    ensure_nav_bounds(SANDBOX_MAP_PATH, unreal.Vector(30000, 30000, 2000))
     log("Fertig.")
 
 

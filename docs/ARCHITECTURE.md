@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M6** (Gegner-KI). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M7** (Sandbox und Anzeigen). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -169,6 +169,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.Firefight` | **PIE:** Feuer frei → Treffer/Munitionsverbrauch/Schaden; Feuer halten beider Seiten → keine Schüsse; Angriffsbefehl mit Geschossflug → Ziel ausgeschaltet |
 | `MilSim.Core.OrgAI.Decisions` | Halten/Gefecht/Ausweichen, Schwelle, nur einmal ausweichen, Kontaktverlust, vernichteter Verband |
 | `MilSim.Game.Integration.EnemyAI` | **PIE:** rote Gruppe erkennt Blau → Gefecht und Knien; nach 50 % Verlusten Ausweichen vom Gegner weg (Abstand wächst), danach Halten |
+| `MilSim.Core.Formation.IndependentSubOrg` | selbstständiger Unterverband ist eigene Wurzel, Vorgesetzter ordnet ohne ihn, Ersatzanker nicht aus ihm |
+| `MilSim.Game.Integration.CoverBlocksSight` | **PIE (Sandbox):** Gebäude verdeckt → 5 s kein Schuss; Gruppe flankiert → Feuergefecht |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -212,6 +214,8 @@ Zug (Linie)            Fuehrer ●───────── Gruppen nebeneinan
 | `UMilFormationSubsystem` | Zuordnungen bei Änderung neu berechnen (Hierarchie, Formation, Abkopplung, Entfernen), Folgeschritt, Sofortaufstellung (`SnapOrgToFormation`) |
 | Befehl `MilSim.Command.SetFormation` | Parameter-Tag = Formation; wirkt auf die obersten vollständig ausgewählten Verbände (F1… laut `FormationDefinitions`-Reihenfolge) |
 | Befehl `MilSim.Command.FormTeam` | neuer Verband (`TeamEchelon`) unter dem tiefsten gemeinsamen Vorfahren, der die Ebene erlaubt (Taste T) |
+
+**Selbstständige Unterverbände:** Erhält ein Unterverband einen eigenen Bewegungsbefehl, löst er sich aus der Formation seines Vorgesetzten (`FMilOrgNode::bIndependent`, `UMilOrganizationSubsystem::TakeCommandOf`) und wird eigene Formations-Wurzel; seine eigenen Unterverbände gliedern sich wieder ein. Wird der Vorgesetzte wieder befehligt, gliedert sich der Unterverband ein.
 
 **Bewegungsbefehl:** vollständig ausgewählte Verbände bewegen sich als Formation (Pfad nur für ihren Anker, Einheitenschwerpunkt auf dem Ziel, Blickrichtung zum Ziel); übrige Einheiten werden abgekoppelt und laufen einzeln. Ein Befehl ist abgeschlossen, wenn Anker angekommen *und* alle Folger ihren Platz eingenommen haben.
 
@@ -283,6 +287,16 @@ Bewusst später: Trefferzonen/Rüstung/Durchschlag (Phase 4/5), Fallkurve und Wi
 | Debug | Panel zeigt `KI: Halten/Gefecht/Ausweichen`; CVar `MilSim.AI.Enabled` |
 
 Keine Entscheidungsbäume pro Soldat: Soldaten handeln über Einsatzregeln und Zielsuche (P2-M5). StateTree wird in Phase 3/4 zusammen mit Mass bewertet; die Schnittstelle (Wahrnehmung → Entscheidung → Befehle) bleibt.
+
+## Sandbox und Anzeigen (Phase 2, P2-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `/Game/MilSim/Maps/L_Phase2_Sandbox` | neue Start-/Standardkarte (PLATZHALTER): 300×300 m, Gebäudeblock (15×40×6 m) zwischen den Seiten (Start außer Sicht), niedrige Mauern (1 m), Kisten, lange Mauer, Navmesh-Volumen; Blau (Zug) West, Rot (Gruppe) Ost |
+| Navigation | Navmesh wird per `UMilSimEditorLibrary::BuildNavigation` in beiden Karten gebaut und gespeichert; zusätzlich baut `UMilSimulationSubsystem::OnWorldBeginPlay` es einmal synchron neu (`bRebuildNavigationOnBeginPlay`) |
+| `AMilHUD::DrawUnitBars` | Lebensbalken (grün→rot) und Magazinbalken (blau, leer beim Nachladen) über ausgewählten Einheiten; Lebensbalken auch über verletzten nicht ausgewählten Einheiten |
+
+**Gefundener Fehler (behoben):** PIE nach einem Kartenwechsel im Editor kopierte die Editor-Welt während eines asynchronen Navmesh-Neubaus → leerer Navmesh im Spiel. Abhilfe: Neubau beim Spielstart (siehe oben).
 
 ## Weg zu Mass Entity (Phase 3)
 

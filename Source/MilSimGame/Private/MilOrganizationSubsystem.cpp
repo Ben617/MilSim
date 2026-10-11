@@ -191,3 +191,34 @@ FMilOrgId UMilOrganizationSubsystem::FormTeam(TConstArrayView<FMilUnitId> Units,
 	OnHierarchyChanged.Broadcast();
 	return NewOrg;
 }
+
+void UMilOrganizationSubsystem::TakeCommandOf(FMilOrgId Org)
+{
+	const FMilOrgNode* Node = Model.FindOrg(Org);
+	if (!Node)
+	{
+		return;
+	}
+	bool bChanged = false;
+	const bool bShouldBeIndependent = Node->Parent.IsValid();
+	if (Node->bIndependent != bShouldBeIndependent)
+	{
+		Model.SetIndependent(Org, bShouldBeIndependent);
+		bChanged = true;
+	}
+	TArray<FMilOrgId> Subtree;
+	Model.CollectSubtree(Org, Subtree);
+	for (const FMilOrgId Sub : Subtree)
+	{
+		if (Sub != Org && Model.FindOrg(Sub)->bIndependent)
+		{
+			Model.SetIndependent(Sub, false);
+			bChanged = true;
+		}
+	}
+	if (bChanged)
+	{
+		UE_LOG(LogMilSimOrg, Verbose, TEXT("%s fuehrt selbststaendig: %d"), *Org.ToString(), bShouldBeIndependent);
+		OnHierarchyChanged.Broadcast();
+	}
+}

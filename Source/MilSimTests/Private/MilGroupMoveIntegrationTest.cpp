@@ -2,6 +2,9 @@
 #include "Engine/World.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
+#include "EngineUtils.h"
+#include "AI/Navigation/NavigationDataInterface.h"
+#include "NavigationData.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilTestHelpers.h"
@@ -60,6 +63,17 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 	{
 		if (TimedOut(TEXT("Einheiten/Navmesh bereit"), this))
 		{
+			// Diagnose fuer den Fehlerfall
+			UWorld* DiagWorld = AutomationCommon::GetAnyGameWorld();
+			UNavigationSystemV1* DiagNav = DiagWorld ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(DiagWorld) : nullptr;
+			int32 NavDataActors = 0;
+			if (DiagWorld)
+			{
+				for (TActorIterator<ANavigationData> It(DiagWorld); It; ++It) { ++NavDataActors; }
+			}
+			AddError(FString::Printf(TEXT("Diagnose: Welt=%s NavSys=%d DefaultNavData=%d BuildInProgress=%d NavDataActors=%d"),
+				DiagWorld ? *DiagWorld->GetName() : TEXT("-"), DiagNav != nullptr, DiagNav && DiagNav->GetDefaultNavDataInstance() != nullptr,
+				DiagNav && DiagNav->IsNavigationBuildInProgress(), NavDataActors));
 			return true;
 		}
 		UWorld* World = AutomationCommon::GetAnyGameWorld();

@@ -53,6 +53,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
+	// true = Verband handelt selbststaendig (eigener Befehl) und ist nicht Teil der Formation seines Vorgesetzten
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bIndependent = false;
+
 	// Aktive Formation (leer = Standard der Hierarchieebene)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Formation"))
 	FGameplayTag Formation;
@@ -117,6 +121,9 @@ struct MILSIMCORE_API FMilOrganizationModel
 	void FindTopOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const;
 
 	EMilOrgResult SetFormation(FMilOrgId Org, const FGameplayTag& Formation);
+
+	// Verband selbststaendig fuehren bzw. wieder in die Formation des Vorgesetzten eingliedern
+	EMilOrgResult SetIndependent(FMilOrgId Org, bool bIndependent);
 
 	// Tiefste Organisation, die alle angegebenen Einheiten im Teilbaum enthaelt (ungueltig, wenn keine)
 	FMilOrgId FindLowestCommonAncestor(TConstArrayView<FMilUnitId> Units) const;

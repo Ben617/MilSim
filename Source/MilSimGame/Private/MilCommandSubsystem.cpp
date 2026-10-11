@@ -169,6 +169,11 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
 	for (const FMilOrgId Org : TopOrgs)
 	{
+		// Befohlener Verband loest sich aus der Formation seines Vorgesetzten, eigene Unterverbaende gliedern sich ein
+		OrganizationSubsystem->TakeCommandOf(Org);
+	}
+	for (const FMilOrgId Org : TopOrgs)
+	{
 		const MilSim::Formation::FOrgFormation Formation = MilSim::Formation::ComputeOrgFormation(Model, Org, ParamsLookup, Exists);
 		if (!Formation.Anchor.IsValid())
 		{

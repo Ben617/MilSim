@@ -7,10 +7,14 @@
 #include "MilSelection.h"
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
+#include "MilPosture.h"
+#include "MilGameplayTags.h"
+#include "MilWeaponCycle.h"
 
 void AMilHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	DrawUnitBars();
 	DrawSelectionMarkers();
 	DrawSelectionBox();
 }
@@ -91,5 +95,49 @@ void AMilHUD::DrawSelectionMarkers()
 	if (!Feedback.IsEmpty())
 	{
 		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
+	}
+}
+
+void AMilHUD::DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color)
+{
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), TopLeft.X - 1.f, TopLeft.Y - 1.f, BarWidth + 2.f, 5.f);
+	DrawRect(Color, TopLeft.X, TopLeft.Y, BarWidth * FMath::Clamp(Fraction, 0.f, 1.f), 3.f);
+}
+
+void AMilHUD::DrawUnitBars()
+{
+	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
+	const UMilSelectionComponent* SelectionComp = PC ? PC->GetSelectionComponent() : nullptr;
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (!SelectionComp || !Units)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = Units->GetStore();
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitHealth& Health = Store.GetHealth()[i];
+		const bool bSelected = SelectionComp->GetSelection().Contains(Store.GetIdentities()[i].Id);
+		const bool bHurt = Health.Health < Health.MaxHealth;
+		if ((!bSelected && !bHurt) || Health.Condition == MilSimTags::Condition_Dead)
+		{
+			continue;
+		}
+		const float Height = MilSim::Posture::FindModifiers(Store.GetStats()[i], Store.GetPostures()[i].Current).Height;
+		FVector2D Screen;
+		if (!PC->ProjectWorldLocationToScreen(Store.GetTransforms()[i].Location + FVector(0.f, 0.f, Height + 40.f), Screen, true))
+		{
+			continue;
+		}
+		const FVector2D TopLeft(Screen.X - BarWidth * 0.5f, Screen.Y);
+		const float HealthFraction = Health.Health / FMath::Max(1.f, Health.MaxHealth);
+		DrawBar(TopLeft, HealthFraction, FLinearColor::LerpUsingHSV(FLinearColor::Red, FLinearColor::Green, HealthFraction));
+
+		const FMilUnitWeaponState& Weapon = Store.GetWeaponStates()[i];
+		if (bSelected && Weapon.bHasWeapon)
+		{
+			const float AmmoFraction = static_cast<float>(Weapon.RoundsLoaded()) / FMath::Max(1, Store.GetWeaponStats()[i].MagazineCapacity);
+			DrawBar(TopLeft + FVector2D(0.f, 6.f), Weapon.IsReloading() ? 0.f : AmmoFraction, FLinearColor(0.3f, 0.6f, 1.f));
+		}
 	}
 }

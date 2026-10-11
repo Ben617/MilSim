@@ -24,7 +24,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float MarkerHalfSize = 10.f;
 
+	// Balkenbreite in Pixeln
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float BarWidth = 28.f;
+
 private:
 	void DrawSelectionBox();
 	void DrawSelectionMarkers();
+	// Lebens-/Munitionsbalken: ausgewaehlte Einheiten immer, uebrige nur wenn verletzt
+	void DrawUnitBars();
+	void DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color);
 };

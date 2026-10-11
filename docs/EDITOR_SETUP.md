@@ -46,6 +46,7 @@ Erzeugte Assets:
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
 | `/Game/MilSim/Data/Organizations/DA_Org_Platoon` | 1 Zugführer + 3 Gruppen (28 Soldaten) |
 | `/Game/MilSim/Data/Formations/DA_Formation_*` | Linie, Kolonne, Keil, Block (Abstände 300–400 cm). Ebenenstandard: Trupp = Keil, Gruppe = Kolonne, Zug und höher = Linie |
+| `/Game/MilSim/Maps/L_Phase2_Sandbox` | **Start-/Standardkarte.** PLATZHALTER-Sandbox 300×300 m: Gebäudeblock zwischen den Seiten (Start außer Sicht), niedrige Mauern, Kisten, lange Mauer, Navmesh (gebaut und gespeichert); Spawner Blau (Zug, West) und Rot (Gruppe, Ost) |
 | `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X), NavMeshBoundsVolume 200×200×20 m (wird auch bei bestehender Karte ergänzt) |
 
 ## Konfiguration (Text)
@@ -103,6 +104,7 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 - Konsole `MilSim.Debug.ShowShots 0/1` – Leuchtspuren aus/an
 - Konsole `MilSim.Combat.Enabled 0/1` – Kampf aus/an
 - Konsole `MilSim.AI.Enabled 0/1` – Gegner-KI aus/an
+- HUD: Lebens- und Magazinbalken über ausgewählten Einheiten, Lebensbalken über verletzten Einheiten
 - Panel: Schaltfläche „Eigene Einheiten: Feuer frei / Feuer halten“ (Standard der eigenen Seite), Schuss-/Trefferstatistik
 - Konsole `MilDamageSelection 30` – (Debug-Cheat) Schaden auf die Auswahl
 - Konsole `MilFireSelection` – (Debug-Cheat) ein Schuss ohne Ziel für die Auswahl (Munitionsverbrauch, Nachladen testen)
