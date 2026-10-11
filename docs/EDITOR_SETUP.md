@@ -89,8 +89,7 @@ Erzeugte Assets:
 | Shift + Zahl | Auswahl zur Kontrollgruppe hinzufügen |
 | Zahl | Kontrollgruppe auswählen; zweimal schnell = Kamera dorthin |
 | Leertaste | Kamera auf Auswahl fokussieren |
-| Rechtsklick (mit Auswahl) | Bewegen in Formation; auf einen Gegner: Angriff |
-| Strg + Rechtsklick | Schnell bewegen |
+| Rechtsklick (mit Auswahl) | Kontextbefehl (siehe unten): Bewegen in Formation; auf einen Gegner: Feuer auf Ziel |
 | H | Halt (Bewegung abbrechen) |
 | Ziffernblock 1 / 2 / 3 / 4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum). Nicht F1–F4: dort liegen im Editor die Ansichtsmodi |
 | T | Aus der Auswahl einen neuen Trupp bilden |
