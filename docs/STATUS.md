@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). Nächster Schritt: **Phase 5** – Kurzbeschreibung in `docs/CONCEPT_PHASE5.md`, Benutzer bringt noch Ideen ein; nichts ohne Freigabe beginnen.
+Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). Nächster Schritt: **Phase 5** – Konzept mit Benutzerentscheidungen in `docs/CONCEPT_PHASE5.md`, Start mit P5-M0 nach „ok“.
 
 ---
 
@@ -116,14 +116,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Phase 5 vorbereiten:** Kurzbeschreibung `docs/CONCEPT_PHASE5.md` (Fahrzeuge). Der Benutzer bringt noch eigene Ideen ein – erst danach ein ausgearbeitetes Konzept (analog `CONCEPT_PHASE4.md`) vorlegen; nichts implementieren ohne „ok“.
+**Phase 5 – Fahrzeuge:** Konzept `docs/CONCEPT_PHASE5.md` (Entscheidungen §8; Annahmen zu Nr. 6 und 8 vom Benutzer zu bestätigen). Start mit P5-M0 (Leistungsreserve) nach „ok“.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
 Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 4 ist abgeschlossen (Tag phase-4).
-Lies docs/CONCEPT_PHASE5.md (Kurzbeschreibung). Ich bringe Ideen fuer Phase 5 ein; arbeite daraus ein Konzept
-analog zu docs/CONCEPT_PHASE4.md aus und warte auf meine Freigabe.
+Lies docs/CONCEPT_PHASE5.md. Phase 5 ist freigegeben; arbeite an P5-M<n> nach dem Schema aus CLAUDE.md.
 ```
 
 Kurzprompt für spätere Meilensteine:
