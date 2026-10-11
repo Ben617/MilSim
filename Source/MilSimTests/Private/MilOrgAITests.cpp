@@ -75,4 +75,132 @@ bool FMilOrgAIDecisionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Ausbau P4-M8: Angriff bei Ueberlegenheit, Abbruch bei Unterlegenheit, Unterstuetzung, Patrouille
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgAIDecisionP4Test, "MilSim.Core.OrgAI.DecisionsP4",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgAIDecisionP4Test::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::OrgAI;
+	FMilOrgAIParams Params;
+	Params.AttackStrengthRatio = 2.f;
+	Params.WithdrawLossFraction = 0.5f;
+	Params.DisengageSeconds = 3.f;
+	Params.bPatrol = true;
+	Params.PatrolRadius = 1000.f;
+
+	FMilOrgAIPerception P;
+	P.InitialUnits = 10;
+	P.ActiveUnits = 10;
+	P.OwnCentroid = FVector(100, 200, 0);
+	P.EnemyCentroid = FVector(5000, 0, 0);
+
+	// Patrouille: ohne Kontakt reihum vier Punkte um den Ausgangsort, nur wenn nicht unterwegs
+	{
+		FMilOrgAIMemory Memory;
+		FMilOrgAIActions A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Patrouille"), Memory.State == EMilOrgAIState::Patrol);
+		TestTrue(TEXT("Marschauftrag"), A.bOrder && A.OrderType == MilSimTags::Command_Move.GetTag());
+		TestTrue(TEXT("Erster Punkt Nord"), A.OrderTarget.Equals(FVector(1100, 200, 0), 0.1));
+		P.bMoving = true;
+		TestFalse(TEXT("Unterwegs: keine neuen Befehle"), Decide(Memory, P, Params, 1.f).HasAny());
+		P.bMoving = false;
+		P.OwnCentroid = FVector(1100, 200, 0); // Ausgangsort bleibt der erste Ort
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Zweiter Punkt Ost"), A.bOrder && A.OrderTarget.Equals(FVector(100, 1200, 0), 0.1));
+		Decide(Memory, P, Params, 1.f);
+		Decide(Memory, P, Params, 1.f);
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Nach vier Punkten wieder Nord"), A.bOrder && A.OrderTarget.Equals(FVector(1100, 200, 0), 0.1));
+		P.OwnCentroid = FVector(100, 200, 0);
+
+		// Kontakt mit ueberlegenem Gegner (10 eigene, 6 erkannt): Gefecht aus der Stellung
+		P.bContact = true;
+		P.KnownEnemies = 6;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Unterlegen -> Gefecht (Verteidigung)"), Memory.State == EMilOrgAIState::Engage);
+		TestFalse(TEXT("Kein Angriffsauftrag"), A.bOrder);
+		TestTrue(TEXT("Gefechtshaltung"), A.bSetPosture);
+
+		// Gegner geschwaecht (3 erkannt): Angriff
+		P.KnownEnemies = 3;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Ueberlegen -> Angriff"), Memory.State == EMilOrgAIState::Attack);
+		TestTrue(TEXT("Angriffsauftrag auf den Gegner"), A.bOrder && A.OrderType == MilSimTags::Command_Assault.GetTag()
+			&& A.OrderTarget.Equals(P.EnemyCentroid, 0.1));
+		TestFalse(TEXT("Im Angriff keine Wiederholung"), Decide(Memory, P, Params, 1.f).HasAny());
+
+		// Gegnerverstaerkung (12 erkannt): Angriff einstellen, halten, Gefechtshaltung
+		P.KnownEnemies = 12;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Unterlegen im Angriff -> Gefecht"), Memory.State == EMilOrgAIState::Engage);
+		TestTrue(TEXT("Halteauftrag"), A.bOrder && A.OrderType == MilSimTags::Command_Hold.GetTag() && A.bSetPosture);
+
+		// Wieder ueberlegen, dann hohe Verluste im Angriff: ausweichen
+		P.KnownEnemies = 2;
+		Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Erneut Angriff"), Memory.State == EMilOrgAIState::Attack);
+		P.ActiveUnits = 5;
+		P.KnownEnemies = 1;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Verluste im Angriff -> Ausweichen"), Memory.State == EMilOrgAIState::Withdraw);
+		TestTrue(TEXT("Schnell absetzen"), A.bMove && A.bMoveFast);
+
+		// Nach dem Ausweichen: keine Unterstuetzung mehr
+		P.bContact = false;
+		P.KnownEnemies = 0;
+		Decide(Memory, P, Params, 1.f);
+		P.bThreatNearby = true;
+		P.ThreatCenter = FVector(0, 8000, 0);
+		Params.bPatrol = false;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Nach Ausweichen keine Unterstuetzung"), Memory.State == EMilOrgAIState::Hold && !A.bOrder);
+		Params.bPatrol = true;
+		P.ActiveUnits = 10;
+		P.bThreatNearby = false;
+	}
+
+	// Unterstuetzung: ohne eigenen Kontakt auf die bekannte Bedrohung vorgehen; Kontakt -> Gefecht/Angriff
+	{
+		FMilOrgAIMemory Memory;
+		P.bThreatNearby = true;
+		P.ThreatCenter = FVector(0, 8000, 0);
+		FMilOrgAIActions A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Unterstuetzung"), Memory.State == EMilOrgAIState::Support);
+		TestTrue(TEXT("Angriffsauftrag auf die Bedrohung"), A.bOrder && A.OrderType == MilSimTags::Command_Assault.GetTag()
+			&& A.OrderTarget.Equals(P.ThreatCenter, 0.1));
+		TestTrue(TEXT("Feuer frei"), A.bSetROE && A.ROE == MilSimTags::ROE_FireAtWill.GetTag());
+		P.bMoving = true;
+		TestFalse(TEXT("Unterwegs: keine neuen Befehle"), Decide(Memory, P, Params, 1.f).HasAny());
+		P.bContact = true;
+		P.KnownEnemies = 2;
+		A = Decide(Memory, P, Params, 1.f);
+		TestTrue(TEXT("Kontakt, ueberlegen -> Angriff"), Memory.State == EMilOrgAIState::Attack && A.bOrder);
+
+		// Ohne Bedrohung und am Ziel: zurueck zu Halten
+		FMilOrgAIMemory Memory2;
+		P.bContact = false;
+		P.KnownEnemies = 0;
+		Decide(Memory2, P, Params, 1.f);
+		P.bThreatNearby = false;
+		P.bMoving = false;
+		Params.bPatrol = false;
+		Decide(Memory2, P, Params, 1.f);
+		TestTrue(TEXT("Unterstuetzung beendet -> Halten"), Memory2.State == EMilOrgAIState::Hold);
+
+		// Abgeschaltet: kein Angriff, keine Unterstuetzung
+		FMilOrgAIParams Passive = Params;
+		Passive.bCanAttack = false;
+		Passive.bCanSupport = false;
+		FMilOrgAIMemory Memory3;
+		P.bThreatNearby = true;
+		TestFalse(TEXT("Unterstuetzung abgeschaltet"), Decide(Memory3, P, Passive, 1.f).HasAny());
+		P.bContact = true;
+		P.KnownEnemies = 1;
+		A = Decide(Memory3, P, Passive, 1.f);
+		TestTrue(TEXT("Angriff abgeschaltet -> Gefecht"), Memory3.State == EMilOrgAIState::Engage && !A.bOrder);
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

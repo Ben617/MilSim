@@ -5,7 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilOrgAI.generated.h"
 
-// KI auf Verbandsebene (Phase 2): kleiner Zustandsautomat, eine Entscheidung je Verband im groben Takt.
+// KI auf Verbandsebene (Phase 2, ausgebaut P4-M8): datengetriebener Zustandsautomat, eine Entscheidung je Verband im groben Takt.
 // Soldaten handeln weiterhin ueber Einsatzregeln/Zielsuche; die KI erteilt nur Befehle ueber das Befehlssystem.
 
 USTRUCT(BlueprintType)
@@ -32,6 +32,27 @@ struct MILSIMCORE_API FMilOrgAIParams
 	// Abstand zwischen zwei Entscheidungen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0.1", Units = "Seconds"))
 	float DecisionInterval = 1.f;
+
+	// Angriff (P4-M8): bei Kontakt angreifen, wenn eigene Staerke >= Verhaeltnis x erkannte Gegner
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
+	bool bCanAttack = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0.5"))
+	float AttackStrengthRatio = 2.f;
+
+	// Unterstuetzung (P4-M8): ohne eigenen Kontakt auf eine bekannte Bedrohung im Umkreis vorgehen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
+	bool bCanSupport = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SupportRadius = 30000.f;
+
+	// Patrouille (P4-M8): ohne Kontakt reihum vier Punkte im Abstand PatrolRadius um den Ausgangsort
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
+	bool bPatrol = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PatrolRadius = 5000.f;
 };
 
 UCLASS(BlueprintType)
@@ -53,6 +74,9 @@ enum class EMilOrgAIState : uint8
 	Hold,		// kein Kontakt: Stellung halten
 	Engage,		// Feindkontakt: Gefechtshaltung, Feuer frei
 	Withdraw,	// hohe Verluste: vom Gegner absetzen
+	Attack,		// ueberlegen: auf den Gegner vorgehen (Angriffsauftrag, P4-M8)
+	Support,	// Bedrohung bei Verbuendeten: zur Unterstuetzung vorgehen (P4-M8)
+	Patrol,		// ohne Kontakt Punkte um den Ausgangsort abgehen (P4-M8)
 };
 
 MILSIMCORE_API const TCHAR* LexToString(EMilOrgAIState State);
@@ -66,6 +90,9 @@ struct FMilOrgAIPerception
 	bool bMoving = false;			// mindestens ein Soldat fuehrt einen Bewegungsbefehl aus
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
+	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
+	bool bThreatNearby = false;		// bekannte Bedrohung der eigenen Fraktion im Unterstuetzungsradius (Gefahrenkarte)
+	FVector ThreatCenter = FVector::ZeroVector;
 };
 
 // Gedaechtnis je Verband
@@ -75,6 +102,9 @@ struct FMilOrgAIMemory
 	bool bHasWithdrawn = false;
 	float SecondsSinceContact = 0.f;
 	int32 InitialUnits = 0;
+	bool bHasHome = false;
+	FVector Home = FVector::ZeroVector;
+	int32 PatrolIndex = 0;
 };
 
 // Befehle, die die KI erteilen moechte
@@ -87,8 +117,12 @@ struct FMilOrgAIActions
 	bool bMove = false;
 	bool bMoveFast = false;
 	FVector MoveTarget = FVector::ZeroVector;
+	// Auftrag (P4-M8): Angreifen, Verteidigen, Bewegen ... (MilSim.Command.*)
+	bool bOrder = false;
+	FGameplayTag OrderType;
+	FVector OrderTarget = FVector::ZeroVector;
 
-	bool HasAny() const { return bSetPosture || bSetROE || bMove; }
+	bool HasAny() const { return bSetPosture || bSetROE || bMove || bOrder; }
 };
 
 namespace MilSim::OrgAI

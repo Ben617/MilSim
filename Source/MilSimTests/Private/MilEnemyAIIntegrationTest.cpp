@@ -96,6 +96,10 @@ bool FMilEnemyAIIntegrationTest::RunTest(const FString& Parameters)
 		UWorld* W = World();
 		const UMilOrganizationSubsystem* Orgs = W ? W->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
 		if (!Orgs || Orgs->GetModel().GetRootOrgs().Num() < 2) { return false; }
+		// Phase-2-Verhalten (Gefecht aus der Stellung, Ausweichen); Angriff/Unterstuetzung prueft MilSim.Game.Integration.EnemyAIP4
+		FMilOrgAIParams& AIParams = W->GetSubsystem<UMilOrgAISubsystem>()->GetParamsMutable();
+		AIParams.bCanAttack = false;
+		AIParams.bCanSupport = false;
 		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs())
 		{
 			if (Orgs->GetModel().FindOrg(Root)->Faction != Blue()) { State->RedRoot = Root; }

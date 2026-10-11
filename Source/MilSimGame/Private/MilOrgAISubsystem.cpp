@@ -1,6 +1,7 @@
 #include "MilOrgAISubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilCommandSubsystem.h"
+#include "MilCoverSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
@@ -22,6 +23,7 @@ void UMilOrgAISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	CommandSubsystem = Collection.InitializeDependency<UMilCommandSubsystem>();
+	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 
 	if (const UMilOrgAIDefinition* Definition = GetDefault<UMilSimSettings>()->DefaultOrgAI.LoadSynchronous())
 	{
@@ -89,6 +91,7 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	FMilOrgAIPerception Perception;
 	Perception.InitialUnits = Memory.InitialUnits;
 	TArray<FMilUnitId> Active;
+	TSet<FMilUnitId> KnownEnemies;
 	int32 EnemyCount = 0;
 	for (const FMilUnitId Unit : Units)
 	{
@@ -105,6 +108,7 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 			Perception.bContact = true;
 			Perception.EnemyCentroid += TargetTransform->Location;
 			++EnemyCount;
+			KnownEnemies.Add(Target);
 		}
 	}
 	Perception.ActiveUnits = Active.Num();
@@ -114,13 +118,20 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	}
 	Perception.OwnCentroid /= Active.Num();
 	Perception.EnemyCentroid = EnemyCount > 0 ? Perception.EnemyCentroid / EnemyCount : Perception.OwnCentroid;
+	Perception.KnownEnemies = KnownEnemies.Num();
+	// Bekannte Bedrohung der eigenen Fraktion (Gefahrenkarte, P4-M7) im Unterstuetzungsradius
+	if (const FMilThreatMap* Threats = CoverSubsystem->FindThreatMap(Node->Faction))
+	{
+		Perception.bThreatNearby = Threats->ThreatCenter(Perception.OwnCentroid, Params.SupportRadius, Perception.ThreatCenter);
+		Perception.ThreatCenter.Z = Perception.OwnCentroid.Z;
+	}
 
 	const EMilOrgAIState Before = Memory.State;
 	const FMilOrgAIActions Actions = MilSim::OrgAI::Decide(Memory, Perception, Params, DeltaSeconds);
 	if (Memory.State != Before)
 	{
-		UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': %s -> %s (aktiv %d/%d)"), *Org.ToString(), *Node->Name,
-			LexToString(Before), LexToString(Memory.State), Perception.ActiveUnits, Perception.InitialUnits);
+		UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': %s -> %s (aktiv %d/%d, Gegner %d)"), *Org.ToString(), *Node->Name,
+			LexToString(Before), LexToString(Memory.State), Perception.ActiveUnits, Perception.InitialUnits, Perception.KnownEnemies);
 	}
 
 	// Befehle ueber den normalen Befehlsweg (Absender = Fraktion des Verbandes)
@@ -145,5 +156,10 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	if (Actions.bMove)
 	{
 		Submit(Actions.bMoveFast ? MilSimTags::Command_MoveFast : MilSimTags::Command_Move, FGameplayTag(), Actions.MoveTarget);
+	}
+	if (Actions.bOrder)
+	{
+		// Auftrag (Angriff, Halten, Bewegen); Verbaende mit Doktrin werden dabei als Befehlskette zerlegt
+		Submit(Actions.OrderType, FGameplayTag(), Actions.OrderTarget);
 	}
 }

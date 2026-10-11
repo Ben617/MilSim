@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 läuft** – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung) umgesetzt. Nächster Meilenstein: **P4-M7 Deckung, Gefahr, Feuerdisziplin** (Konzept `docs/CONCEPT_PHASE4.md`, freigegeben mit allen Empfehlungen).
+Stand: **2026-10-11, Phase 4 läuft** – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut) umgesetzt. Nächster Meilenstein: **P4-M9 Abschluss** (Lastfall Assault, Abnahme) (Konzept `docs/CONCEPT_PHASE4.md`, freigegeben mit allen Empfehlungen).
 
 ---
 
@@ -17,9 +17,9 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 1 – Technisches Fundament | abgeschlossen (M0–M8) | `phase-1` |
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
-| 4 – Organisation und Taktik | P4-M0 … P4-M6 umgesetzt, weiter mit P4-M7 (`docs/CONCEPT_PHASE4.md`) | – |
+| 4 – Organisation und Taktik | P4-M0 … P4-M8 umgesetzt, weiter mit P4-M9 (`docs/CONCEPT_PHASE4.md`) | – |
 
-Tests: **73 Automation-Tests** (`MilSim.*`, ~6 min), davon 21 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **77 Automation-Tests** (`MilSim.*`, ~6 min), davon 21 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 

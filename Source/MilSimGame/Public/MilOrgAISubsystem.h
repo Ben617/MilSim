@@ -7,6 +7,7 @@
 #include "MilOrgAISubsystem.generated.h"
 
 class UMilCommandSubsystem;
+class UMilCoverSubsystem;
 class UMilOrganizationSubsystem;
 class UMilUnitSubsystem;
 
@@ -31,12 +32,17 @@ public:
 	// Entscheidungstakt neu beginnen (Szenariostart, siehe UMilSimulationSubsystem::ResetStepPhase)
 	void ResetDecisionTimer() { DecisionTimer = 0.f; }
 
+	// Parameter (aus DefaultOrgAI); Szenarien und Tests duerfen sie fuer diese Welt anpassen
+	const FMilOrgAIParams& GetParams() const { return Params; }
+	FMilOrgAIParams& GetParamsMutable() { return Params; }
+
 private:
 	void DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float DeltaSeconds);
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCommandSubsystem> CommandSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilCoverSubsystem> CoverSubsystem;
 
 	FMilOrgAIParams Params;
 	TMap<FMilOrgId, FMilOrgAIMemory> Memories;

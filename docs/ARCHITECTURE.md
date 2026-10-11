@@ -169,7 +169,7 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Ballistics.TargetSelection` | Prioritäten der Zielwahl, Gleichstand, keine Sicht |
 | `MilSim.Game.Integration.Firefight` | **PIE:** Feuer frei → Treffer/Munitionsverbrauch/Schaden; Feuer halten beider Seiten → keine Schüsse; Angriffsbefehl mit Geschossflug → Ziel ausgeschaltet |
 | `MilSim.Core.OrgAI.Decisions` | Halten/Gefecht/Ausweichen, Schwelle, nur einmal ausweichen, Kontaktverlust, vernichteter Verband |
-| `MilSim.Game.Integration.EnemyAI` | **PIE:** rote Gruppe erkennt Blau → Gefecht und Knien; nach 50 % Verlusten Ausweichen vom Gegner weg (Abstand wächst), danach Halten |
+| `MilSim.Game.Integration.EnemyAI` | **PIE** (Angriff/Unterstützung abgeschaltet): rote Gruppe erkennt Blau → Gefecht und Knien; nach 50 % Verlusten Ausweichen vom Gegner weg (Abstand wächst), danach Halten |
 | `MilSim.Core.Formation.IndependentSubOrg` | selbstständiger Unterverband ist eigene Wurzel, Vorgesetzter ordnet ohne ihn, Ersatzanker nicht aus ihm |
 | `MilSim.Game.Integration.CoverBlocksSight` | **PIE (Sandbox):** Gebäude verdeckt → 5 s kein Schuss; Gruppe flankiert → Feuergefecht |
 | `MilSim.Core.Avoidance.FormationRoute` | Umweg-Ende ist keine Ankunft, Folgeschritt überspringt Umweg, Platzkorrektur |
@@ -208,6 +208,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.OrgAI.DecisionsP4` | Patrouille (Punktfolge, nicht unterwegs), Gefecht bei Unterlegenheit, Angriff bei Überlegenheit, Abbruch bei Verstärkung (Halteauftrag), Ausweichen aus dem Angriff, keine Unterstützung nach Ausweichen, Unterstützung auf Bedrohung, abschaltbar |
+| `MilSim.Game.Integration.EnemyAIP4` | **PIE (Testkarte):** roter Trupp patrouilliert (mehrere Marschaufträge, entfernt sich vom Ausgangsort); gegen einen verbliebenen blauen Soldaten überlegen → Angriffsauftrag, Abstand schrumpft; Verluste → Ausweichen |
 | `MilSim.Game.Integration.CoverP4` | **PIE (Sandbox):** Deckungspunkte niedrig/hoch; Eigener in der Schussbahn → kein Schuss, kein Eigentreffer, Bahn frei → Schuss; Zug an niedrigen Mauern unterdrückt mit Feindkontakt → verschiedene schützende Punkte, am Punkt, kniend; Marschbefehl → Deckung verlassen |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
@@ -485,6 +487,20 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | `UMilMoraleSubsystem` | im Schritt nach dem Kampf: Tick je Einheit, hinwerfen (vorherige Haltung merken) bzw. wieder aufstehen; gebrochene Moral → Auftrag beenden, anhalten, hinlegen (`UMilCommandSubsystem::HaltUnits`); Ausfall eines Kameraden im Umkreis des obersten Verbandes senkt die Moral; Befehlshaberausfall (`UMilOrganizationSubsystem::OnCommanderLost`) senkt die Moral des geführten Verbandes; `ComputeReadiness` |
 | Aufträge | Abbruchbedingung `MinMorale` (mittlere Moral) → Ergebnis `MilSim.OrderResult.Morale` |
 | Debug-Panel | Einheit: Moral, Unterdrückung, „niedergehalten“/„GEBROCHEN“; Verband: Einsatzbereitschaft |
+
+## KI ausgebaut (Phase 4, P4-M8)
+
+Der Verbands-Automat (`MilSim::OrgAI::Decide`, Core, rein) kennt jetzt sechs Zustände und erteilt **Aufträge** (Angriff, Halten, Marsch) über denselben Befehlsweg wie der Spieler – Verbände mit Doktrin (Zug, Kompanie) werden dabei automatisch als Befehlskette zerlegt.
+
+| Zustand | Übergang | Aktion |
+|---|---|---|
+| Halten / Patrouille | Kontakt, überlegen (aktive Soldaten ≥ `AttackStrengthRatio` × erkannte Gegner) → **Angriff**; Kontakt sonst → **Gefecht**; ohne Kontakt, Bedrohung der eigenen Fraktion im `SupportRadius` (Gefahrenkarte) → **Unterstützung**; sonst bei `bPatrol` und nicht unterwegs → nächster Patrouillenpunkt | Angriffsauftrag auf den Gegnerschwerpunkt / Gefechtshaltung / Angriffsauftrag auf den Bedrohungsschwerpunkt / Marschauftrag (vier Punkte N-O-S-W im `PatrolRadius` um den Ausgangsort) |
+| Gefecht (Verteidigung aus der Stellung) | überlegen → Angriff; Verluste ≥ Schwelle → Ausweichen; Kontaktverlust → Halten | wie Phase 2 |
+| Angriff | unterlegen (aktiv < erkannte Gegner) → Gefecht; Verluste → Ausweichen; ohne Kontakt und am Ziel → Halten | Halteauftrag + Gefechtshaltung |
+| Unterstützung | Kontakt → Angriff/Gefecht; am Ziel ohne Bedrohung → Halten | – |
+| Ausweichen | am Ziel → Halten | wie Phase 2; danach keine Unterstützung mehr |
+
+Wahrnehmung (`UMilOrgAISubsystem`): zusätzlich Zahl der verschiedenen erkannten Gegner (Ziele eigener Soldaten) und Bedrohungsschwerpunkt der Gefahrenkarte (`UMilCoverSubsystem::FindThreatMap`). Neue Parameter in `FMilOrgAIParams`: `bCanAttack`, `AttackStrengthRatio` (2), `bCanSupport`, `SupportRadius` (300 m), `bPatrol` (aus), `PatrolRadius` (50 m); `GetParamsMutable()` erlaubt Szenarien/Tests, sie je Welt anzupassen.
 
 ## Deckung, Gefahr, Feuerdisziplin (Phase 4, P4-M7)
 
