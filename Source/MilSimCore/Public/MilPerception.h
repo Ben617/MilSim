@@ -1,0 +1,76 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilIds.h"
+#include "MilPerception.generated.h"
+
+// Wahrnehmung (P5-M1): begrenzte Sichtweite, Signatur des Ziels, Hoeren und Kontaktlisten je Fraktion.
+// Sichtweite (wer wen erkennt) und Wirkweite (Waffenreichweite, MilWeaponDefinition) sind getrennt.
+
+// Wahrnehmungswerte eines Einheitentyps (Teil von FMilUnitStats; spaeter auch Fahrzeuge)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilPerceptionParams
+{
+	GENERATED_BODY()
+
+	// Sichtweite gegen ein stehendes, ruhendes Ziel mit Sichtbarkeit 1 (Grundwert Soldat 400 m)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SightRange = 40000.f;
+
+	// Signatur dieser Einheit als Ziel: Faktor auf die Erkennungsreichweite, wenn sie sich bewegt bzw. gerade feuert
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
+	float MovingSignatureFactor = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
+	float FiringSignatureFactor = 1.5f;
+};
+
+// Ein bekannter Gegner einer Fraktion
+struct FMilContact
+{
+	FMilUnitId Unit;
+	FVector Location = FVector::ZeroVector;	// gesehen: genauer Ort; gehoert: ungefaehrer Ort
+	float Accuracy = 0.f;					// Unschaerferadius (0 = gesehen)
+	double LastSeenTime = -1.0;				// < 0: nie gesehen
+	double LastHeardTime = -1.0;
+	double LastUpdateTime = 0.0;
+
+	bool IsSeen(double Now, double SeenMemorySeconds) const { return LastSeenTime >= 0.0 && Now - LastSeenTime <= SeenMemorySeconds; }
+};
+
+// Kontaktliste einer Fraktion (Simulationszeit in Sekunden, reproduzierbar)
+class MILSIMCORE_API FMilContactList
+{
+public:
+	// Gesehen: genauer Ort
+	void ReportSeen(FMilUnitId Unit, const FVector& Location, double Now);
+	// Gehoert: ungefaehrer Ort; ueberschreibt keinen frisch gesehenen Kontakt (SeenMemorySeconds)
+	void ReportHeard(FMilUnitId Unit, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds);
+	// Kontakte ohne Meldung seit ForgetSeconds entfernen; ausgefallene Einheiten ueber Remove
+	void Prune(double Now, double ForgetSeconds);
+	void Remove(FMilUnitId Unit) { Contacts.Remove(Unit); }
+
+	const FMilContact* Find(FMilUnitId Unit) const { return Contacts.Find(Unit); }
+	bool IsSeen(FMilUnitId Unit, double Now, double SeenMemorySeconds) const;
+	int32 Num() const { return Contacts.Num(); }
+	int32 NumSeen(double Now, double SeenMemorySeconds) const;
+	// Alle Kontakte nach Einheiten-ID sortiert (deterministische Auswertung)
+	void GetSorted(TArray<const FMilContact*>& Out) const;
+	void Reset() { Contacts.Reset(); }
+
+private:
+	TMap<FMilUnitId, FMilContact> Contacts;
+};
+
+namespace MilSim::Perception
+{
+	// Erkennungsreichweite des Beobachters gegen ein Ziel: Sichtweite x Sichtbarkeit (Haltung) x Signatur (Bewegung/Feuer)
+	MILSIMCORE_API float DetectionRange(float ObserverSightRange, float TargetVisibility, bool bTargetMoving, bool bTargetFiring,
+		const FMilPerceptionParams& TargetParams);
+
+	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
+	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);
+
+	// Unschaerfe eines gehoerten Gerauschs aus der Entfernung zum Hoerer (15 %, mindestens 10 m)
+	inline float HearingAccuracy(float Distance) { return FMath::Max(1000.f, 0.15f * Distance); }
+}

@@ -1,4 +1,6 @@
 #include "MilCoverSubsystem.h"
+#include "MilPerceptionSubsystem.h"
+#include "MilSimSettings.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMeshActor.h"
@@ -175,6 +177,34 @@ void UMilCoverSubsystem::UpdateThreatMaps(float Seconds)
 		if (const FMilUnitTransform* TargetTransform = Store.FindTransform(Target))
 		{
 			ThreatMaps.FindOrAdd(Store.GetIdentities()[i].Faction).Add(TargetTransform->Location, 1.f);
+		}
+	}
+	// Gehoerte Kontakte (P5-M1): ungefaehrer Ort, nur frisch gemeldete; deterministisch nach Fraktion und ID
+	if (const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>())
+	{
+		TArray<FGameplayTag> Factions;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities())
+		{
+			Factions.AddUnique(Identity.Faction);
+		}
+		Factions.Sort([](const FGameplayTag& A, const FGameplayTag& B) { return A.GetTagName().LexicalLess(B.GetTagName()); });
+		TArray<const FMilContact*> Sorted;
+		for (const FGameplayTag& Faction : Factions)
+		{
+			const FMilContactList* List = Perception->FindContacts(Faction);
+			if (!List)
+			{
+				continue;
+			}
+			List->GetSorted(Sorted);
+			for (const FMilContact* Contact : Sorted)
+			{
+				if (!Contact->IsSeen(Perception->GetTime(), UMilPerceptionSubsystem::SeenMemorySeconds)
+					&& Perception->GetTime() - Contact->LastHeardTime <= Seconds + 0.01)
+				{
+					ThreatMaps.FindOrAdd(Faction).Add(Contact->Location, 1.f);
+				}
+			}
 		}
 	}
 }

@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -32,6 +33,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -166,7 +168,11 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		UnitCombat.SearchCooldown += SearchInterval;
 
 		const FMilWeaponStats& Weapon = Store.GetWeaponStats()[i];
+		// Zielsuche nur innerhalb der Wirkweite (Waffe); erkannt wird nach Sichtweite x Sichtbarkeit x Signatur (P5-M1).
+		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
+		const float SightRange = Store.GetStats()[i].Perception.SightRange;
+		const FGameplayTag& OwnFaction = Identities[i].Faction;
 		// Simulations-LOD: kein Gegnerverband naeher als die Suchreichweite (Rand zu Rand) -> kein Kandidat moeglich
 		if (SimLODSubsystem->GetEnemyDistance(i) > SearchRadius)
 		{
@@ -188,16 +194,24 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		Candidates.Reset();
 		for (const int32 j : QueryScratch)
 		{
-			if (j >= Identities.Num() || Identities[j].Faction == Identities[i].Faction || !MilSim::Health::CanAct(Store.GetHealth()[j]))
+			if (j >= Identities.Num() || Identities[j].Faction == OwnFaction || !MilSim::Health::CanAct(Store.GetHealth()[j]))
 			{
 				continue;
 			}
 			const float Distance = FVector::Dist(Bases[i], Bases[j]);
 			const bool bPriority = Identities[j].Id == UnitCombat.OrderedTarget || Identities[j].Id == Focus;
+			// Erkennbar: innerhalb der Erkennungsreichweite (Sichtweite x Sichtbarkeit x Signatur)
 			const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor;
-			if (Distance <= (bPriority ? Weapon.MaxRange : Weapon.EffectiveRange * Visibility))
+			const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
+			const float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j),
+				Store.GetStats()[j].Perception);
+			// Vorrangziele (befohlen, Verbandsziel) bis zur Maximalreichweite, auch ohne eigene Erkennung, wenn die Fraktion
+			// sie gesehen hat; sonst Erkennung und Effektivreichweite
+			const bool bDetectable = Distance <= Detection;
+			const bool bPriorityKnown = bPriority && Distance <= Weapon.MaxRange && (bDetectable || PerceptionSubsystem->IsSeenBy(OwnFaction, Identities[j].Id));
+			if (bPriorityKnown || (bDetectable && Distance <= Weapon.EffectiveRange))
 			{
-				Candidates.Add({ bPriority ? -1.f : Distance, j });
+				Candidates.Add({ bPriorityKnown ? -1.f : Distance, j });
 			}
 		}
 		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
@@ -211,6 +225,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			--LineOfSightBudget;
 			if (HasLineOfSight(Eye, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.6f)))
 			{
+				// Gesehen -> Kontakt der Fraktion
+				PerceptionSubsystem->ReportSeen(OwnFaction, Identities[j].Id, Bases[j]);
 				Visible.Add({ Identities[j].Id, static_cast<float>(FVector::DistSquared(Bases[i], Bases[j])) });
 			}
 		}
@@ -263,6 +279,7 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		const EMilFireResult Result = MilSim::Weapons::TryFire(Store.GetWeaponStatesMutable()[i], Store.GetWeaponStats()[i]);
 		if (Result == EMilFireResult::Fired)
 		{
+			PerceptionSubsystem->NotifyShot(i);
 			ResolveShot(i, Target, Grid);
 		}
 	}

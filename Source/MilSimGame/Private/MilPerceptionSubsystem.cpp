@@ -1,0 +1,310 @@
+#include "MilPerceptionSubsystem.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilPlayerController.h"
+#include "MilSelectionComponent.h"
+#include "MilSimLODSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilPosture.h"
+#include "MilSpatialGrid.h"
+#include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
+
+static TAutoConsoleVariable<int32> CVarMilShowPerception(
+	TEXT("MilSim.Debug.ShowPerception"), 0,
+	TEXT("1 = Sichtweite der ausgewaehlten Einheiten (gruen) und Kontakte der Spielerfraktion (rot gesehen, orange gehoert)."));
+
+bool UMilPerceptionSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UMilPerceptionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
+	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
+	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilPerceptionSubsystem::HandleUnitConditionChanged);
+}
+
+void UMilPerceptionSubsystem::Deinitialize()
+{
+	if (UnitSubsystem)
+	{
+		UnitSubsystem->OnUnitConditionChanged.RemoveAll(this);
+	}
+	Contacts.Reset();
+	Super::Deinitialize();
+}
+
+void UMilPerceptionSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
+{
+	// Ausgefallene Gegner sind keine Kontakte mehr
+	if (After == MilSimTags::Condition_Incapacitated || After == MilSimTags::Condition_Dead)
+	{
+		for (TPair<FGameplayTag, FMilContactList>& Pair : Contacts)
+		{
+			Pair.Value.Remove(Unit);
+		}
+	}
+}
+
+void UMilPerceptionSubsystem::ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location)
+{
+	Contacts.FindOrAdd(ObserverFaction).ReportSeen(Target, Location, Now);
+}
+
+void UMilPerceptionSubsystem::NotifyShot(int32 ShooterIndex)
+{
+	if (ShooterIndex < 0)
+	{
+		return;
+	}
+	if (LastShotTime.Num() <= ShooterIndex)
+	{
+		const int32 OldNum = LastShotTime.Num();
+		LastShotTime.SetNumUninitialized(ShooterIndex + 1);
+		for (int32 i = OldNum; i < LastShotTime.Num(); ++i)
+		{
+			LastShotTime[i] = -1.0;
+		}
+	}
+	LastShotTime[ShooterIndex] = Now;
+	if (RecentShooterMask.Num() <= ShooterIndex)
+	{
+		RecentShooterMask.Add(false, ShooterIndex + 1 - RecentShooterMask.Num());
+	}
+	if (!RecentShooterMask[ShooterIndex])
+	{
+		RecentShooterMask[ShooterIndex] = true;
+		RecentShooters.Add(ShooterIndex);
+	}
+}
+
+bool UMilPerceptionSubsystem::HasFiredRecently(int32 UnitIndex) const
+{
+	return LastShotTime.IsValidIndex(UnitIndex) && LastShotTime[UnitIndex] >= 0.0 && Now - LastShotTime[UnitIndex] <= FiringSignatureSeconds;
+}
+
+bool UMilPerceptionSubsystem::IsSeenBy(const FGameplayTag& Faction, FMilUnitId Unit) const
+{
+	const FMilContactList* List = Contacts.Find(Faction);
+	return List && List->IsSeen(Unit, Now, SeenMemorySeconds);
+}
+
+void UMilPerceptionSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups)
+{
+	Now += StepSeconds;
+	// Takt aus dem Schrittzaehler der Simulation (Szenariostart setzt ihn zurueck -> reproduzierbar)
+	Step = SimLODSubsystem->GetStepIndex();
+	UpdateSpotting(Grid, GridGroups);
+	if (Step % HearingInterval != 0)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	// Bestehende Ziele gelten als weiter gesehen (Sichtlinie bei der Zielwahl geprueft, Ziel noch in Reichweite)
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitId Target = Store.GetCombat()[i].Target;
+		if (Target.IsValid() && MilSim::Health::CanAct(Store.GetHealth()[i]))
+		{
+			if (const FMilUnitTransform* TargetTransform = Store.FindTransform(Target))
+			{
+				ReportSeen(Store.GetIdentities()[i].Faction, Target, TargetTransform->Location);
+			}
+		}
+	}
+	UpdateHearing();
+	for (TPair<FGameplayTag, FMilContactList>& Pair : Contacts)
+	{
+		Pair.Value.Prune(Now, ForgetSeconds);
+	}
+}
+
+void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TConstArrayView<uint8> /*GridGroups*/)
+{
+	SpotTracesLastStep = 0;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
+	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
+	TArray<TPair<float, int32>> Candidates;
+	for (int32 r = 0; r < Roots.Num() && r < Inputs.Num(); ++r)
+	{
+		// Gestaffelt: jeder Verband einmal je SpotInterval Schritte
+		if ((Step + r) % SpotInterval != 0 || !Inputs[r].bValid)
+		{
+			continue;
+		}
+		const TConstArrayView<int32> Members = SimLODSubsystem->GetRootUnitIndices(r);
+		TArray<int32, TInlineAllocator<64>> Active;
+		for (const int32 Index : Members)
+		{
+			if (Store.GetIdentities().IsValidIndex(Index) && MilSim::Health::CanAct(Store.GetHealth()[Index]))
+			{
+				Active.Add(Index);
+			}
+		}
+		if (Active.IsEmpty())
+		{
+			continue;
+		}
+		// Beobachter reihum (alle Positionen des Verbandes kommen nacheinander dran)
+		int32& Round = SpotRound.FindOrAdd(Roots[r]);
+		const int32 Observer = Active[Round % Active.Num()];
+		++Round;
+		const float SightRange = Store.GetStats()[Observer].Perception.SightRange;
+		const float SearchRadius = SightRange * MaxSignatureFactor;
+		if (SimLODSubsystem->GetEnemyDistance(Observer) > SearchRadius)
+		{
+			continue;
+		}
+		const FGameplayTag& Faction = Store.GetIdentities()[Observer].Faction;
+		const FVector ObserverLocation = Store.GetTransforms()[Observer].Location;
+		const FVector2D Observer2D(ObserverLocation);
+		const FMilContactList* Known = Contacts.Find(Faction);
+		// Gegnerische Verbaende in Reichweite (Schwerpunkt/Radius), je Verband reihum drei noch nicht frisch gesehene Soldaten
+		Candidates.Reset();
+		for (int32 e = 0; e < Roots.Num() && e < Inputs.Num(); ++e)
+		{
+			const FMilOrgRelevanceInput& Enemy = Inputs[e];
+			if (!Enemy.bValid || Enemy.Faction == Faction
+				|| FVector2D::Distance(Enemy.Center, Observer2D) - Enemy.Radius > SearchRadius)
+			{
+				continue;
+			}
+			const TConstArrayView<int32> EnemyMembers = SimLODSubsystem->GetRootUnitIndices(e);
+			if (EnemyMembers.IsEmpty())
+			{
+				continue;
+			}
+			for (int32 Try = 0; Try < 3; ++Try)
+			{
+				const int32 j = EnemyMembers[(Round * 3 + Try + r) % EnemyMembers.Num()];
+				if (!Store.GetIdentities().IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j])
+					|| (Known && Known->IsSeen(Store.GetIdentities()[j].Id, Now, SeenMemorySeconds * 0.5)))
+				{
+					continue;
+				}
+				const FMilUnitStats& TargetStats = Store.GetStats()[j];
+				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor;
+				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
+				const float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
+				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
+				if (Distance <= Detection)
+				{
+					Candidates.Add({ Distance, j });
+				}
+			}
+		}
+		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+		const FVector Eye = ObserverLocation + FVector(0.f, 0.f, 150.f);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(MilSpotting), false);
+		for (int32 k = 0; k < Candidates.Num() && k < MaxSpotTraces; ++k)
+		{
+			const int32 j = Candidates[k].Value;
+			const FVector Target = Store.GetTransforms()[j].Location + FVector(0.f, 0.f, 80.f);
+			FHitResult Hit;
+			++SpotTracesLastStep;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
+			{
+				ReportSeen(Faction, Store.GetIdentities()[j].Id, Store.GetTransforms()[j].Location);
+			}
+		}
+	}
+}
+
+void UMilPerceptionSubsystem::UpdateHearing()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
+	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
+	RecentShooters.Sort();
+	for (const int32 Shooter : RecentShooters)
+	{
+		if (!Store.GetIdentities().IsValidIndex(Shooter))
+		{
+			continue;
+		}
+		const FMilUnitIdentity& Identity = Store.GetIdentities()[Shooter];
+		const FVector Source = Store.GetTransforms()[Shooter].Location;
+		const float NoiseRange = Store.GetWeaponStats()[Shooter].ShotNoiseRange;
+		// Je fremder Fraktion: naechster gueltiger Verband innerhalb der Hoerweite (Rand)
+		TMap<FGameplayTag, float> NearestByFaction;
+		for (int32 r = 0; r < Roots.Num() && r < Inputs.Num(); ++r)
+		{
+			const FMilOrgRelevanceInput& Input = Inputs[r];
+			if (!Input.bValid || Input.Faction == Identity.Faction)
+			{
+				continue;
+			}
+			const float EdgeDistance = FMath::Max(0.f, static_cast<float>(FVector2D::Distance(Input.Center, FVector2D(Source))) - Input.Radius);
+			if (EdgeDistance <= NoiseRange)
+			{
+				float& Nearest = NearestByFaction.FindOrAdd(Input.Faction, TNumericLimits<float>::Max());
+				Nearest = FMath::Min(Nearest, EdgeDistance);
+			}
+		}
+		for (const TPair<FGameplayTag, float>& Pair : NearestByFaction)
+		{
+			const float Accuracy = MilSim::Perception::HearingAccuracy(Pair.Value);
+			const uint32 Seed = HashCombine(GetTypeHash(Identity.Id), static_cast<uint32>(Step));
+			Contacts.FindOrAdd(Pair.Key).ReportHeard(Identity.Id, MilSim::Perception::HeardLocation(Source, Accuracy, Seed), Accuracy, Now, SeenMemorySeconds);
+		}
+	}
+	for (const int32 Shooter : RecentShooters)
+	{
+		RecentShooterMask[Shooter] = false;
+	}
+	RecentShooters.Reset();
+}
+
+void UMilPerceptionSubsystem::DrawDebug() const
+{
+#if ENABLE_DRAW_DEBUG
+	if (CVarMilShowPerception.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
+	UWorld* World = GetWorld();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	if (const AMilPlayerController* PC = World ? Cast<AMilPlayerController>(World->GetFirstPlayerController()) : nullptr)
+	{
+		if (const UMilSelectionComponent* Selection = PC->GetSelectionComponent())
+		{
+			int32 Drawn = 0;
+			for (const FMilUnitId Unit : Selection->GetSelection().GetUnits())
+			{
+				const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+				const FMilUnitStats* Stats = Store.FindStats(Unit);
+				if (Transform && Stats && ++Drawn <= 30)
+				{
+					DrawDebugCircle(World, Transform->Location + FVector(0, 0, 30), Stats->Perception.SightRange, 64, FColor(60, 200, 60),
+						false, -1.f, 0, 8.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+				}
+			}
+		}
+	}
+	if (const FMilContactList* List = Contacts.Find(GetDefault<UMilSimSettings>()->DefaultPlayerFaction))
+	{
+		TArray<const FMilContact*> Sorted;
+		List->GetSorted(Sorted);
+		for (const FMilContact* Contact : Sorted)
+		{
+			if (Contact->IsSeen(Now, SeenMemorySeconds))
+			{
+				DrawDebugBox(World, Contact->Location + FVector(0, 0, 220), FVector(40.f), FColor::Red, false, -1.f, 0, 4.f);
+			}
+			else
+			{
+				DrawDebugCircle(World, Contact->Location + FVector(0, 0, 40), FMath::Max(200.f, Contact->Accuracy), 32, FColor::Orange,
+					false, -1.f, 0, 6.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+			}
+		}
+	}
+#endif
+}

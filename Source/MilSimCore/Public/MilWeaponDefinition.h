@@ -54,6 +54,10 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "1", Units = "CentimetersPerSecond"))
 	float MuzzleVelocity = 90000.f;
 
+	// Hoerweite eines Schusses (P5-M1): Gegner im Umkreis erhalten einen ungefaehren Kontakt
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ShotNoiseRange = 50000.f;
+
 	float GetShotInterval() const { return 60.f / FMath::Max(1.f, RoundsPerMinute); }
 };
 

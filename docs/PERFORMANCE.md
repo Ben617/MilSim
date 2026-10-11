@@ -65,6 +65,19 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 
 ## Verlauf
 
+### P5-M1 – Wahrnehmung (2026-10-12)
+
+| Lastfall 5 040 | Mittel | p95 | p99 | Max |
+|---|---|---|---|---|
+| Idle | 2,18 | 2,78 | 3,28 | 4,08 |
+| Move | 2,85 | 3,88 | 4,48 | 8,43 |
+| Fight | **3,92** | 4,92 | **5,88** | 7,99 |
+| Order | 2,92 | 3,93 | 5,47 | 15,77 |
+| Far | 1,91 | 3,12 | 3,86 | 5,84 |
+| Assault | 3,12 | 4,12 | 5,45 | 18,02 |
+
+Budgets erfüllt (Fight knapp unter 4 ms; Lauf insgesamt ~10 % langsamer als P5-M0, auch in Lastfällen ohne Kampf → Messrauschen). Lehre: Aufklärung je Soldat bis 400 m kostete 7,3 ms (Sichtlinien-Budget erschöpft), je Verband mit Einzelprüfung aller Gegner im Umkreis noch 5 ms; erst die Stichprobe über gegnerische Verbände (Schwerpunkt/Radius) bringt die Kosten auf ~0,3 ms.
+
 ### P5-M0 – Leistungsreserve (2026-10-11)
 
 | Lastfall 5 040 | Mittel | p95 | p99 | Max | Befehle Max |

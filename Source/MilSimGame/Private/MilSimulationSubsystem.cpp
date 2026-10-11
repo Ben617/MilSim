@@ -8,6 +8,7 @@
 #include "MilOrderSubsystem.h"
 #include "MilMoraleSubsystem.h"
 #include "MilCoverSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -38,6 +39,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
 	MoraleSubsystem = Collection.InitializeDependency<UMilMoraleSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
+	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -82,6 +84,7 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	MovementSubsystem->DrawDebug();
 	CombatSubsystem->DrawDebug();
 	CoverSubsystem->DrawDebug();
+	PerceptionSubsystem->DrawDebug();
 }
 
 void UMilSimulationSubsystem::SetTimeScale(float TimeScale)
@@ -177,6 +180,8 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
 			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
+			// Kontakte, Aufklaerung, Hoeren (P5-M1)
+			PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
 			CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
 		}

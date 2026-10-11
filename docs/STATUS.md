@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). **Phase 5 läuft** (freigegeben, `docs/CONCEPT_PHASE5.md`): P5-M0 (Leistungsreserve) umgesetzt.
+Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). Sichttest des Benutzers bestanden („passt soweit“); danach Spieltempo-Schalter ergänzt (0 · 0,5 · 1 · 2 · 6). Formationen sollen später noch angepasst/erweitert werden (für jetzt ausreichend). **Phase 5 läuft** (freigegeben, `docs/CONCEPT_PHASE5.md`): P5-M0 (Leistungsreserve), P5-M1 (Wahrnehmung: Sicht-/Wirkweite, Hören, Kontakte) umgesetzt.
 
 ---
 
@@ -19,7 +19,7 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
 | 4 – Organisation und Taktik | abgeschlossen (P4-M0 … P4-M9), Budgets gehalten (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`) | `phase-4` |
 
-Tests: **79 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **81 Automation-Tests** (`MilSim.*`, ~7 min), davon 24 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 

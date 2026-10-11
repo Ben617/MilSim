@@ -39,6 +39,11 @@ public:
 	// Oberster Verband hat Feindkontakt (mindestens ein Soldat mit Ziel; Stand der letzten vollstaendigen Bestimmung)
 	bool IsRootInContact(FMilOrgId Root) const { return ContactRoots.Contains(Root); }
 
+	// Oberste Verbaende mit Schwerpunkt/Radius/Fraktion (Stand der letzten Bestimmung, gleiche Reihenfolge)
+	TConstArrayView<FMilOrgId> GetRoots() const { return RootScratch; }
+	TConstArrayView<FMilOrgRelevanceInput> GetRootInputs() const { return InputScratch; }
+	TConstArrayView<int32> GetRootUnitIndices(int32 RootIndex) const { return RootUnitIndices.IsValidIndex(RootIndex) ? TConstArrayView<int32>(RootUnitIndices[RootIndex]) : TConstArrayView<int32>(); }
+
 private:
 	FMilSimLODParams Params;
 	int64 StepIndex = 0;

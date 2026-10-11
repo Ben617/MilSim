@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilPosture.h"
 #include "MilMorale.h"
+#include "MilPerception.h"
 #include "MilUnitDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -46,6 +47,10 @@ struct MILSIMCORE_API FMilUnitStats
 	// Moral und Unterdrueckung (P4-M6)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Morale")
 	FMilMoraleParams Morale;
+
+	// Sichtweite und Signatur (P5-M1)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
+	FMilPerceptionParams Perception;
 };
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).

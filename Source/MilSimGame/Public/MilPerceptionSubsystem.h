@@ -1,0 +1,76 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "MilIds.h"
+#include "MilPerception.h"
+#include "MilPerceptionSubsystem.generated.h"
+
+class UMilUnitSubsystem;
+class UMilOrganizationSubsystem;
+class UMilSimLODSubsystem;
+class FMilSpatialGrid;
+
+// Wahrnehmung (P5-M1): Kontaktlisten je Fraktion. Gesehene Kontakte meldet die Zielsuche des Kampfsystems (Sichtlinie,
+// innerhalb der Wirkweite) und die Aufklaerung: je oberstem Verband einmal je Sekunde (gestaffelt) blickt ein Beobachter
+// (reihum) bis zur vollen Erkennungsreichweite und prueft wenige noch nicht frisch gesehene Gegner per Sichtlinie.
+// Bestehende Ziele gelten als weiter gesehen. Gehoerte Kontakte: Schuesse sind
+// im Umkreis ShotNoiseRange der Waffe hoerbar - geprueft auf Verbandsebene (Schwerpunkt/Radius der obersten Verbaende
+// aus dem Simulations-LOD), 1 Hz, ohne Traces. Gehoerte Kontakte haben einen ungefaehren Ort und erlauben kein
+// direktes Feuer; sie speisen die Gefahrenkarte. Die Gruppe/Fraktion teilt Kontakte sofort (Funk folgt in Phase 7).
+UCLASS()
+class MILSIMGAME_API UMilPerceptionSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
+
+	// Im festen Takt nach dem Kampf (Raster und Gruppen wie im Kampf)
+	void SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);
+	int32 GetSpotTracesLastStep() const { return SpotTracesLastStep; }
+	void DrawDebug() const;
+
+	// Meldungen des Kampfsystems
+	void ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location);
+	void NotifyShot(int32 ShooterIndex);
+
+	// Signatur: hat die Einheit (Index) innerhalb der letzten FiringSignatureSeconds gefeuert?
+	bool HasFiredRecently(int32 UnitIndex) const;
+	// Gilt der Gegner fuer die Fraktion als gesehen (innerhalb SeenMemorySeconds)?
+	bool IsSeenBy(const FGameplayTag& Faction, FMilUnitId Unit) const;
+	const FMilContactList* FindContacts(const FGameplayTag& Faction) const { return Contacts.Find(Faction); }
+	double GetTime() const { return Now; }
+
+	static constexpr double SeenMemorySeconds = 5.0;	// so lange gilt ein gesehener Kontakt als aktuell (Zielzuweisung)
+	static constexpr double ForgetSeconds = 30.0;		// danach wird ein Kontakt ohne neue Meldung vergessen
+	static constexpr float FiringSignatureSeconds = 2.f;
+
+private:
+	void UpdateHearing();
+	void UpdateSpotting(const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);
+	TMap<FMilOrgId, int32> SpotRound;
+	TArray<int32> SpotQueryScratch;
+	int32 SpotTracesLastStep = 0;
+	static constexpr int32 SpotInterval = 20;		// je Verband einmal je Sekunde
+	static constexpr int32 MaxSpotTraces = 4;		// Sichtlinien je Verband und Durchgang
+	static constexpr float MaxSignatureFactor = 1.8f; // Suchradius = Sichtweite x groesste Signatur (bewegt und feuernd)
+	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
+
+	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
+
+	TMap<FGameplayTag, FMilContactList> Contacts;
+	double Now = 0.0;
+	int64 Step = 0;
+	// Je Einheitenindex: Simulationszeit des letzten Schusses (< 0 = nie)
+	TArray<double> LastShotTime;
+	// Schuetzen seit der letzten Hoerpruefung (Einheitenindizes, eindeutig)
+	TArray<int32> RecentShooters;
+	TBitArray<> RecentShooterMask;
+	static constexpr int32 HearingInterval = 20; // 1 Hz bei 20 Hz
+};

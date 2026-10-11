@@ -13,6 +13,7 @@
 #include "MilCombatSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilSimSettings.h"
+#include "MilPerceptionSubsystem.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilCommandSubsystem.h"
 #include "MilEchelonDefinition.h"
@@ -542,6 +543,17 @@ FText SMilOrgTreePanel::GetCombatStatsText() const
 	const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"), false);
 	const UMilCombatSubsystem::FFactionStats B = Combat->GetFactionStats(Blue);
 	const UMilCombatSubsystem::FFactionStats R = Combat->GetFactionStats(Red);
-	return FText::FromString(FString::Printf(TEXT("Schuesse/Treffer  Blau %d/%d  Rot %d/%d  (Geschosse im Flug: %d)"),
-		B.ShotsFired, B.EnemyHits, R.ShotsFired, R.EnemyHits, Combat->NumProjectilesInFlight()));
+	FString ContactText;
+	if (const UMilPerceptionSubsystem* Perception = World->GetSubsystem<UMilPerceptionSubsystem>())
+	{
+		auto Describe = [Perception](const FGameplayTag& Faction)
+		{
+			const FMilContactList* List = Perception->FindContacts(Faction);
+			const int32 Seen = List ? List->NumSeen(Perception->GetTime(), UMilPerceptionSubsystem::SeenMemorySeconds) : 0;
+			return FString::Printf(TEXT("%d gesehen/%d gehoert"), Seen, List ? List->Num() - Seen : 0);
+		};
+		ContactText = FString::Printf(TEXT("\nKontakte  Blau %s  Rot %s"), *Describe(Blue), *Describe(Red));
+	}
+	return FText::FromString(FString::Printf(TEXT("Schuesse/Treffer  Blau %d/%d  Rot %d/%d  (Geschosse im Flug: %d)%s"),
+		B.ShotsFired, B.EnemyHits, R.ShotsFired, R.EnemyHits, Combat->NumProjectilesInFlight(), *ContactText));
 }

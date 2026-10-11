@@ -1,6 +1,6 @@
 # CONCEPT_PHASE5.md – Konzept Phase 5: Fahrzeuge
 
-Stand: 2026-10-11. **Freigegeben** (Entscheidungen §8, Annahmen 6 und 8 bestätigt). Umgesetzt: P5-M0. Grundlage: Ideen des Benutzers (2026-10-11), `docs/VISION.md` Abschnitt 4 und 10, Ergebnisse Phase 4 (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`).
+Stand: 2026-10-11. **Freigegeben** (Entscheidungen §8, Annahmen 6 und 8 bestätigt). Umgesetzt: P5-M0, P5-M1. Grundlage: Ideen des Benutzers (2026-10-11), `docs/VISION.md` Abschnitt 4 und 10, Ergebnisse Phase 4 (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`).
 
 ## 1. Ziel
 

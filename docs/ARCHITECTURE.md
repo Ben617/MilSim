@@ -208,6 +208,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Perception.ContactsAndDetection` | Erkennungsreichweite (Haltung, Bewegung, Feuer, Optik), gehörter Ort (Unschärfe, reproduzierbar), Kontaktliste (gesehen/gehört, Erinnerung, Vergessen, Sortierung) |
+| `MilSim.Game.Integration.PerceptionP5` | **PIE:** Gegner auf 350 m gesehen, aber kein Ziel (Wirkweite 300 m); auf 470 m nach Ablauf nicht mehr gesehen; liegend feuernd auf 450 m nicht gesehen, aber gehört (Unschärfe, Ort), Bedrohung in der Gefahrenkarte |
 | `MilSim.Core.Formation.PartialRebuild` | Teilaufbau je oberstem Verband: nur dessen Einheiten, identisch zum Gesamtaufbau, Modellreihenfolge |
 | `MilSim.Core.Simulation.TimeScale` | Schritte je Echtzeitsekunde bei Pause/x0,5/x1/x2/x6, feste Schrittweite, Grenzen 0/16, Stufenwechsel schneller/langsamer inkl. Enden und Zwischenwerte |
 | `MilSim.Core.OrgAI.DecisionsP4` | Patrouille (Punktfolge, nicht unterwegs), Gefecht bei Unterlegenheit, Angriff bei Überlegenheit, Abbruch bei Verstärkung (Halteauftrag), Ausweichen aus dem Angriff, keine Unterstützung nach Ausweichen, Unterstützung auf Bedrohung, abschaltbar |
@@ -423,6 +425,19 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Wahrnehmung: Sicht- und Wirkweite (Phase 5, P5-M1)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilPerception.h` (Core) | `FMilPerceptionParams` in `FMilUnitStats` (Sichtweite 400 m, Signatur bewegt ×1,2 / feuernd ×1,5); `DetectionRange` = Sichtweite × Sichtbarkeit (Haltung) × Signatur; `HeardLocation`/`HearingAccuracy` (ungefährer Ort, 15 % der Entfernung, min. 10 m, reproduzierbar); `FMilContactList` (gesehen/gehört, Erinnerung, Vergessen, sortierte Auswertung) |
+| `FMilWeaponStats::ShotNoiseRange` | Hörweite eines Schusses (500 m) |
+| Kampf, Zielsuche | nur innerhalb der **Wirkweite** (Effektivreichweite; befohlene/Verbandsziele bis Maximalreichweite, wenn die Fraktion sie gesehen hat); Kandidat nur, wenn innerhalb der Erkennungsreichweite; sichtbare Kandidaten werden als gesehene Kontakte gemeldet |
+| `UMilPerceptionSubsystem` | Kontaktlisten je Fraktion; **Aufklärung** je oberstem Verband 1 Hz gestaffelt: Beobachter reihum, gegnerische Verbände in Sichtweite × 1,8 (Schwerpunkt/Radius aus dem Simulations-LOD), je Verband reihum drei noch nicht frisch gesehene Soldaten, höchstens 4 Sichtlinien; **Hören** 1 Hz ohne Traces: Schütze → nächster fremder Verband im Umkreis `ShotNoiseRange` → ungefährer Kontakt; bestehende Ziele gelten als gesehen; Ausgefallene werden entfernt; gesehen = 5 s aktuell, Vergessen nach 30 s |
+| Gefahrenkarte | zusätzlich frisch gehörte Kontakte (ungefährer Ort) |
+| Debug | `MilSim.Debug.ShowPerception 1`: Sichtkreise der Auswahl, Kontakte der Spielerfraktion (rot gesehen, orange gehört mit Unschärfe); Panel: Kontakte je Fraktion |
+
+Gehörte Kontakte erlauben kein direktes Feuer. Fahrzeuge (Optik 1 000 m, Motorgeräusch) docken in P5-M2/M4 an dieselbe Kontaktliste an.
 
 ## Leistungsreserve (Phase 5, P5-M0)
 
