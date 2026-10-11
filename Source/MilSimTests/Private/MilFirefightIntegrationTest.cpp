@@ -79,6 +79,7 @@ bool FMilFirefightIntegrationTest::RunTest(const FString& Parameters)
 	};
 
 	MilTest::SetCombatEnabled(true);
+	MilTest::SetAIEnabled(false); // der Test fuehrt beide Seiten selbst
 	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
 	{
 		return false;
@@ -180,6 +181,7 @@ bool FMilFirefightIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); return true; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }

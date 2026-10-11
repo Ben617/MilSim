@@ -136,6 +136,19 @@ def create_weapons():
     return asset
 
 
+# ---------------------------------------------------------------- Verbands-KI
+def create_org_ai():
+    asset = get_or_create_data_asset(DATA_ROOT + "/AI", "DA_OrgAI_Default", unreal.MilOrgAIDefinition)
+    params = unreal.MilOrgAIParams()
+    params.set_editor_property("engage_posture", make_tag("MilSim.Posture.Kneeling"))
+    params.set_editor_property("withdraw_loss_fraction", 0.5)
+    params.set_editor_property("withdraw_distance", 4000.0)
+    params.set_editor_property("disengage_seconds", 8.0)
+    params.set_editor_property("decision_interval", 1.0)
+    asset.set_editor_property("params", params)
+    save(asset)
+
+
 # ---------------------------------------------------------------- Einheiten
 def create_units(rifle):
     asset = get_or_create_data_asset(DATA_ROOT + "/Units", "DA_Unit_Rifleman", unreal.MilUnitDefinition)
@@ -293,6 +306,7 @@ def ensure_nav_bounds():
 def main():
     create_formations()
     create_echelons()
+    create_org_ai()
     rifle = create_weapons()
     rifleman = create_units(rifle)
     squad, platoon = create_templates(rifleman)

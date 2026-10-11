@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M5** (Schießen). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M6** (Gegner-KI). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -167,6 +167,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Ballistics.Dispersion` | alle Richtungen im Kegel, Reproduzierbarkeit bei gleichem Startwert |
 | `MilSim.Core.Ballistics.TargetSelection` | Prioritäten der Zielwahl, Gleichstand, keine Sicht |
 | `MilSim.Game.Integration.Firefight` | **PIE:** Feuer frei → Treffer/Munitionsverbrauch/Schaden; Feuer halten beider Seiten → keine Schüsse; Angriffsbefehl mit Geschossflug → Ziel ausgeschaltet |
+| `MilSim.Core.OrgAI.Decisions` | Halten/Gefecht/Ausweichen, Schwelle, nur einmal ausweichen, Kontaktverlust, vernichteter Verband |
+| `MilSim.Game.Integration.EnemyAI` | **PIE:** rote Gruppe erkennt Blau → Gefecht und Knien; nach 50 % Verlusten Ausweichen vom Gegner weg (Abstand wächst), danach Halten |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -263,6 +265,24 @@ Ablauf je Schritt in `UMilCombatSubsystem::SimulateStep`: Waffenzustand → Gesc
 | Debug | Leuchtspuren (CVar `MilSim.Debug.ShowShots`), Statistik je Fraktion (Schüsse, Treffer, Eigentreffer), CVar `MilSim.Combat.Enabled` (Tests) |
 
 Bewusst später: Trefferzonen/Rüstung/Durchschlag (Phase 4/5), Fallkurve und Wind, Unterdrückung/Moral (Phase 4), Raster-Traversierung (DDA) statt Radiusabfrage für lange Schüsse (Phase 3).
+
+## Gegner-KI auf Verbandsebene (Phase 2, P2-M6)
+
+```
+          Kontakt                    Verluste >= Schwelle (einmalig)
+ Halten ───────────▶ Gefecht ──────────────────────────────▶ Ausweichen
+   ▲                   │  kein Kontakt seit DisengageSeconds        │ angekommen
+   └───────────────────┴────────────────────────────────────────────┘
+```
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilOrgAI.h` (Core) | `FMilOrgAIParams` / `UMilOrgAIDefinition` (Gefechtshaltung, Verlustschwelle, Ausweichstrecke, Wartezeit, Entscheidungstakt), `MilSim::OrgAI::Decide` (rein, testbar): Wahrnehmung + Gedächtnis → Befehlswünsche |
+| `UMilOrgAISubsystem` | führt alle obersten Verbände der nicht vom Spieler geführten Fraktionen; Wahrnehmung aus dem Simulationszustand (aktive Soldaten, Kontakt = ein Soldat hat ein Ziel, Schwerpunkte); erteilt Befehle über `UMilCommandSubsystem` mit der Fraktion des Verbandes als Absender (keine Sonderrechte) |
+| Takt | Entscheidung je ~1 s (Parameter), im Simulationsschritt nach dem Kampf; Befehle wirken im nächsten Schritt |
+| Debug | Panel zeigt `KI: Halten/Gefecht/Ausweichen`; CVar `MilSim.AI.Enabled` |
+
+Keine Entscheidungsbäume pro Soldat: Soldaten handeln über Einsatzregeln und Zielsuche (P2-M5). StateTree wird in Phase 3/4 zusammen mit Mass bewertet; die Schnittstelle (Wahrnehmung → Entscheidung → Befehle) bleibt.
 
 ## Weg zu Mass Entity (Phase 3)
 

@@ -40,6 +40,7 @@ Erzeugte Assets:
 |---|---|
 | `/Game/MilSim/Data/Echelons/DA_Echelon_*` | Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade, Division, Armee (Rang + erlaubte Unterebene) |
 | `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm, 100 LP, Sturmgewehr, 7 Magazine; Haltungen Stehen (180 cm), Knien (120 cm, 50 %), Liegen (45 cm, 15 %) |
+| `/Game/MilSim/Data/AI/DA_OrgAI_Default` | Verbands-KI: Knien bei Kontakt, Ausweichen 40 m nach 50 % Verlusten, Gefecht endet nach 8 s ohne Kontakt, Entscheidung jede Sekunde |
 | `/Game/MilSim/Data/Weapons/DA_Weapon_Rifle` | Sturmgewehr (PLATZHALTER-Werte): 700 Schuss/min, 3er-Stoß, 30 Schuss/Magazin, 2,6 s Nachladen, 35 Schaden, wirksam 300 m, Geschossflug ab 200 m |
 | `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
@@ -101,6 +102,7 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 - Konsole `MilSim.Debug.ShowPaths 1` – Bewegungspfade zeichnen
 - Konsole `MilSim.Debug.ShowShots 0/1` – Leuchtspuren aus/an
 - Konsole `MilSim.Combat.Enabled 0/1` – Kampf aus/an
+- Konsole `MilSim.AI.Enabled 0/1` – Gegner-KI aus/an
 - Panel: Schaltfläche „Eigene Einheiten: Feuer frei / Feuer halten“ (Standard der eigenen Seite), Schuss-/Trefferstatistik
 - Konsole `MilDamageSelection 30` – (Debug-Cheat) Schaden auf die Auswahl
 - Konsole `MilFireSelection` – (Debug-Cheat) ein Schuss ohne Ziel für die Auswahl (Munitionsverbrauch, Nachladen testen)

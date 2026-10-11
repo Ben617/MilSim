@@ -13,4 +13,13 @@ namespace MilTest
 			Var->Set(bEnabled ? 1 : 0, ECVF_SetByCode);
 		}
 	}
+
+	// Verbands-KI ein-/ausschalten (CVar MilSim.AI.Enabled)
+	inline void SetAIEnabled(bool bEnabled)
+	{
+		if (IConsoleVariable* Var = IConsoleManager::Get().FindConsoleVariable(TEXT("MilSim.AI.Enabled")))
+		{
+			Var->Set(bEnabled ? 1 : 0, ECVF_SetByCode);
+		}
+	}
 }

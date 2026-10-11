@@ -7,6 +7,7 @@
 
 class UMilEchelonDefinition;
 class UMilFormationDefinition;
+class UMilOrgAIDefinition;
 class AMilUnitRepresentationActor;
 
 // Projektweite MilSim-Einstellungen (Projekteinstellungen > Game > MilSim, gespeichert in DefaultGame.ini).
@@ -31,6 +32,10 @@ public:
 	// Einsatzregel neu erzeugter Einheiten (beide Seiten); im Spiel ueber das Panel fuer die eigene Seite umschaltbar
 	UPROPERTY(Config, EditAnywhere, Category = "Combat", meta = (Categories = "MilSim.ROE"))
 	FGameplayTag DefaultROE;
+
+	// Verhalten der Verbands-KI (nicht vom Spieler gefuehrte Fraktionen)
+	UPROPERTY(Config, EditAnywhere, Category = "AI")
+	TSoftObjectPtr<UMilOrgAIDefinition> DefaultOrgAI;
 
 	// Fester Simulationstakt (Schritte pro Sekunde)
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "5", ClampMax = "120", Units = "Hertz"))

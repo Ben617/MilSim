@@ -7,6 +7,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Input/SButton.h"
 #include "MilCombatSubsystem.h"
+#include "MilOrgAISubsystem.h"
 #include "MilSimSettings.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilCommandSubsystem.h"
@@ -242,6 +243,11 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	{
 		const UMilFormationDefinition* Formation = Formations->FindDefinition(Formations->GetEffectiveFormationTag(Org));
 		Text += FString::Printf(TEXT("  {%s}"), Formation ? *Formation->DisplayName.ToString() : TEXT("-"));
+	}
+	EMilOrgAIState AIState;
+	if (const UMilOrgAISubsystem* AI = World->GetSubsystem<UMilOrgAISubsystem>(); AI && AI->GetOrgState(Org, AIState))
+	{
+		Text += FString::Printf(TEXT("  KI: %s"), LexToString(AIState));
 	}
 	if (Node->CurrentCommand.IsValid())
 	{
