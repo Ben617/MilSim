@@ -30,6 +30,12 @@ namespace MilSim::Ballistics
 		TConstArrayView<int32> Candidates, TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights,
 		int32 ExcludeIndex);
 
+	// Feuerdisziplin (P4-M7): steht eine Einheit (Filter, z. B. eigene Fraktion) in der Schussbahn Origin -> Aim?
+	// Koerperzylinder um Margin vergroessert (Streuung); Einheiten naeher als MinDistance am Schuetzen zaehlen nicht.
+	MILSIMCORE_API bool IsLineOfFireBlocked(const FVector& Origin, const FVector& Aim, TConstArrayView<int32> Candidates,
+		TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights, float Margin, float MinDistance,
+		TFunctionRef<bool(int32)> Filter);
+
 	struct FTargetCandidate
 	{
 		FMilUnitId Id;

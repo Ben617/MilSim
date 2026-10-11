@@ -207,6 +207,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.CommandChain` | **PIE:** Zug-Angriff → 1 Unterstützung, 2 Vorgehende (25 m gestaffelt), Führung hält; Kette erfüllt, Unterstützung kniet, keine Teilaufträge übrig; Ausfall aller Vorgehenden → Unterstützung greift an, Kette erfüllt |
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
+| `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Game.Integration.CoverP4` | **PIE (Sandbox):** Deckungspunkte niedrig/hoch; Eigener in der Schussbahn → kein Schuss, kein Eigentreffer, Bahn frei → Schuss; Zug an niedrigen Mauern unterdrückt mit Feindkontakt → verschiedene schützende Punkte, am Punkt, kniend; Marschbefehl → Deckung verlassen |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -483,6 +485,19 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | `UMilMoraleSubsystem` | im Schritt nach dem Kampf: Tick je Einheit, hinwerfen (vorherige Haltung merken) bzw. wieder aufstehen; gebrochene Moral → Auftrag beenden, anhalten, hinlegen (`UMilCommandSubsystem::HaltUnits`); Ausfall eines Kameraden im Umkreis des obersten Verbandes senkt die Moral; Befehlshaberausfall (`UMilOrganizationSubsystem::OnCommanderLost`) senkt die Moral des geführten Verbandes; `ComputeReadiness` |
 | Aufträge | Abbruchbedingung `MinMorale` (mittlere Moral) → Ergebnis `MilSim.OrderResult.Morale` |
 | Debug-Panel | Einheit: Moral, Unterdrückung, „niedergehalten“/„GEBROCHEN“; Verband: Einsatzbereitschaft |
+
+## Deckung, Gefahr, Feuerdisziplin (Phase 4, P4-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilCover.h` (Core) | `FMilCoverPoint` (Ort, Schutzrichtung, Höhe niedrig/hoch), `Protects` (Bedrohung innerhalb ~60° der Schutzrichtung), `ChooseCover` (nächste freie schützende Deckung, hohe bevorzugt, deterministisch), `FMilThreatMap` (Raster 50 m, Hinzufügen, Abklingen, gewichteter Bedrohungsschwerpunkt – sortiert, deterministisch) |
+| `MilSim::Ballistics::IsLineOfFireBlocked` (Core) | Feuerdisziplin: Einheit (Filter) in der Schussbahn, Körper um Streuungsrand vergrößert |
+| `UMilCoverSubsystem` | Deckungspunkte beim ersten Schritt mit fertigem Navmesh aus statischen Hindernissen (Ränder alle 2 m, 1 m davor, aufs Navmesh projiziert; Höhe ≥ 1,6 m = hoch; Boden/Kleinteile ausgenommen; Sandbox ~ Dutzende, Stress-Karte ~2 000); Gefahrenkarte je Fraktion (1 Hz, Ziele eigener Soldaten, Abklingen 0,5/s); Deckungssuche je Soldat 1 Hz gestaffelt (Simulations-LOD High, nicht marschierend, unterdrückt > 0,3 oder Ziel vorhanden) im Umkreis 15 m gegen den Bedrohungsschwerpunkt, Reservierung, Weg per Pfadsuche, bei Ankunft hinter niedriger Deckung knien; Verlassen bei Marschbefehl, Ausfall oder 10 s Ruhe; verlorener Weg (Formations-Neuberechnung) wird neu gesucht; Takt aus dem Schrittzähler der Simulation (reproduzierbar) |
+| Kampf | vor jedem schussbereiten Schuss Prüfung der Schussbahn auf Eigene (`FFactionStats::FriendlyBlocked`) |
+| Simulationsschritt | Maske „ausgenommen“ = aggregiert oder in Deckung → kein Formationsfolgen, keine Abstandshaltung |
+| CVars | `MilSim.Cover.Enabled`, `MilSim.Debug.ShowCover` (Punkte: grün niedrig, blau hoch, rot belegt) |
+
+Deckungswirkung entsteht physisch: Schüsse werden von `WorldStatic` verdeckt (kniend hinter 1 m hoher Mauer liegt die Zielmitte darunter).
 
 ## Weg zu Mass Entity (Phase 3)
 

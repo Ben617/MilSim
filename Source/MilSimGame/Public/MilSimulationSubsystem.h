@@ -19,6 +19,7 @@ class UMilSimLODSubsystem;
 class UMilAggregationSubsystem;
 class UMilOrderSubsystem;
 class UMilMoraleSubsystem;
+class UMilCoverSubsystem;
 
 // Taktgeber der Simulation: einziger tickender Simulationsbaustein. Fuehrt pro festem Schritt in fester
 // Reihenfolge aus: (1) vorherige Transforms sichern, (2) eingereihte Befehle + Auftraege fortschreiben, (3) Formationszuordnung bei Bedarf,
@@ -80,4 +81,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilAggregationSubsystem> AggregationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrderSubsystem> OrderSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilMoraleSubsystem> MoraleSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilCoverSubsystem> CoverSubsystem;
+	// Je Einheitenindex: von Formationsfolgen/Abstandshaltung ausgenommen (aggregiert oder in Deckung)
+	TArray<uint8> ExcludedMask;
 };

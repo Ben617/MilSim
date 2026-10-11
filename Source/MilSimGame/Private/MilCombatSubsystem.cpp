@@ -244,6 +244,22 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 			Transform.Yaw = (Bases[Target] - Bases[i]).GetSafeNormal2D().Rotation().Yaw;
 		}
 
+		// Feuerdisziplin (P4-M7): nicht durch eigene Leute schiessen (nur pruefen, wenn die Waffe schussbereit ist)
+		const FMilUnitWeaponState& WeaponState = Store.GetWeaponStates()[i];
+		if (WeaponState.bHasWeapon && !WeaponState.IsReloading() && WeaponState.RoundsLoaded() > 0 && WeaponState.CooldownRemaining <= 0.f)
+		{
+			const FVector Muzzle = Bases[i] + FVector(0.f, 0.f, Heights[i] * 0.85f);
+			const FVector Aim = Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f);
+			Grid.QuerySegment(Muzzle, Aim, 300.f, QueryScratch);
+			const FGameplayTag& OwnFaction = Store.GetIdentities()[i].Faction;
+			const bool bBlocked = MilSim::Ballistics::IsLineOfFireBlocked(Muzzle, Aim, QueryScratch, Bases, Radii, Heights, 30.f, 80.f,
+				[&Store, &OwnFaction, i](int32 j) { return j != i && Store.GetIdentities()[j].Faction == OwnFaction && MilSim::Health::CanAct(Store.GetHealth()[j]); });
+			if (bBlocked)
+			{
+				Stats.FindOrAdd(OwnFaction).FriendlyBlocked++;
+				continue;
+			}
+		}
 		const EMilFireResult Result = MilSim::Weapons::TryFire(Store.GetWeaponStatesMutable()[i], Store.GetWeaponStats()[i]);
 		if (Result == EMilFireResult::Fired)
 		{

@@ -98,6 +98,32 @@ namespace MilSim::Ballistics
 		return Best;
 	}
 
+	bool IsLineOfFireBlocked(const FVector& Origin, const FVector& Aim, TConstArrayView<int32> Candidates,
+		TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights, float Margin, float MinDistance,
+		TFunctionRef<bool(int32)> Filter)
+	{
+		const FVector Delta = Aim - Origin;
+		const float Length = static_cast<float>(Delta.Size());
+		if (Length <= UE_KINDA_SMALL_NUMBER)
+		{
+			return false;
+		}
+		const FVector Direction = Delta / Length;
+		for (const int32 Index : Candidates)
+		{
+			if (!Bases.IsValidIndex(Index) || !Filter(Index))
+			{
+				continue;
+			}
+			const float Distance = IntersectVerticalCylinder(Origin, Direction, Length, Bases[Index], Radii[Index] + Margin, Heights[Index]);
+			if (Distance >= MinDistance && Distance < Length - Radii[Index])
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	FMilUnitId SelectTarget(TConstArrayView<FTargetCandidate> VisibleEnemies, FMilUnitId OrderedTarget,
 		FMilUnitId FocusTarget, FMilUnitId CurrentTarget)
 	{

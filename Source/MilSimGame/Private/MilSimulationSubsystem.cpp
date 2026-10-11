@@ -7,6 +7,7 @@
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
 #include "MilMoraleSubsystem.h"
+#include "MilCoverSubsystem.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
@@ -35,6 +36,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
 	MoraleSubsystem = Collection.InitializeDependency<UMilMoraleSubsystem>();
+	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	Clock.SetRate(Settings->SimulationRate);
@@ -76,6 +78,7 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 	}
 	MovementSubsystem->DrawDebug();
 	CombatSubsystem->DrawDebug();
+	CoverSubsystem->DrawDebug();
 }
 
 void UMilSimulationSubsystem::RunStepsImmediately(int32 Steps)
@@ -126,17 +129,28 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			AggregationSubsystem->FollowAnchors();
 		}
 		{
+			// Ausgenommen: starr Mitgefuehrte (aggregiert) und Einheiten in Deckung (P4-M7)
+			const TConstArrayView<uint8> Frozen = AggregationSubsystem->GetFrozenMask();
+			const TConstArrayView<uint8> InCover = CoverSubsystem->GetCoverMask();
+			ExcludedMask.Init(0, Store.Num());
+			for (int32 i = 0; i < Store.Num(); ++i)
+			{
+				ExcludedMask[i] = (Frozen.IsValidIndex(i) && Frozen[i]) || (InCover.IsValidIndex(i) && InCover[i]) ? 1 : 0;
+			}
+		}
+		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Follow);
-			FormationSubsystem->SimulateFollowStep(StepSeconds, AggregationSubsystem->GetFrozenMask());
+			FormationSubsystem->SimulateFollowStep(StepSeconds, ExcludedMask);
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Separation);
-			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask(), AggregationSubsystem->GetFrozenMask());
+			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask(), ExcludedMask);
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
 			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
+			CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, AI);

@@ -49,6 +49,10 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P4-M7 (2026-10-11)
+
+Fight 5 040: Mittel **3,80 ms**, p99 **6,82 ms** (Budget erfüllt). Deckungssuche mit Pfadsuche (~6 Pfade je Schritt), Feuerdisziplin-Prüfung nur bei schussbereiter Waffe. Stress-Karte: 2 032 Deckungspunkte (Erzeugung einmalig beim Start).
+
 ### P4-M4 … P4-M6 (2026-10-11)
 
 Fight 5 040 nach P4-M6: Mittel **3,52 ms**, p99 **6,53 ms** (Budget erfüllt). Moral-Tick und Beinahetreffer kosten ~0,1 ms; durch Unterdrückung weniger Schüsse in 30 s (8 011 → 5 702) bei etwa gleich vielen Treffern. Move 2,52 / Idle 1,85 / Far 1,76 ms.

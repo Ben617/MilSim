@@ -26,6 +26,7 @@ public:
 		int32 ShotsFired = 0;
 		int32 EnemyHits = 0;
 		int32 FriendlyHits = 0;
+		int32 FriendlyBlocked = 0; // Schuesse unterlassen, weil Eigene in der Schussbahn standen (P4-M7)
 	};
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
