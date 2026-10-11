@@ -73,6 +73,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 	FormationSubsystem->RebuildIfDirty();
 	MovementSubsystem->SimulateStep(StepSeconds);
 	FormationSubsystem->SimulateFollowStep(StepSeconds);
+	MovementSubsystem->ResolveSeparation(SpatialGrid);
 	CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid);
 	OrgAISubsystem->SimulateStep(StepSeconds);
 

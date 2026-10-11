@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M7** (Sandbox und Anzeigen). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M7b** (Hindernisse und Ausweichen). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -171,6 +171,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.EnemyAI` | **PIE:** rote Gruppe erkennt Blau → Gefecht und Knien; nach 50 % Verlusten Ausweichen vom Gegner weg (Abstand wächst), danach Halten |
 | `MilSim.Core.Formation.IndependentSubOrg` | selbstständiger Unterverband ist eigene Wurzel, Vorgesetzter ordnet ohne ihn, Ersatzanker nicht aus ihm |
 | `MilSim.Game.Integration.CoverBlocksSight` | **PIE (Sandbox):** Gebäude verdeckt → 5 s kein Schuss; Gruppe flankiert → Feuergefecht |
+| `MilSim.Core.Avoidance.FormationRoute` | Umweg-Ende ist keine Ankunft, Folgeschritt überspringt Umweg, Platzkorrektur |
+| `MilSim.Core.Avoidance.Separation` | Trennung je zur Hälfte, feste Hindernisse, Gefallene ignoriert, seitliches Ausweichen, Reproduzierbarkeit |
+| `MilSim.Game.Integration.ObstacleAvoidance` | **PIE (Sandbox):** ganzer Zug marschiert um das Gebäude – jeden Frame geprüft: keine Einheit in einem Hindernis; am Ziel keine Überlappung |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -212,7 +215,7 @@ Zug (Linie)            Fuehrer ●───────── Gruppen nebeneinan
 | `MilSim::Movement::FollowStep` (Core) | Folger streben ihren Platz an (Aufholen bis 1,25× schnelle Geschwindigkeit), melden „eingenommen“ bei stehendem Anker |
 | `FMilOrgNode::Formation` | aktive Formation je Verband (leer = Standard der Ebene → `UMilEchelonDefinition::DefaultFormation` → `UMilSimSettings::DefaultFormation`) |
 | `UMilFormationSubsystem` | Zuordnungen bei Änderung neu berechnen (Hierarchie, Formation, Abkopplung, Entfernen), Folgeschritt, Sofortaufstellung (`SnapOrgToFormation`) |
-| Befehl `MilSim.Command.SetFormation` | Parameter-Tag = Formation; wirkt auf die obersten vollständig ausgewählten Verbände (F1… laut `FormationDefinitions`-Reihenfolge) |
+| Befehl `MilSim.Command.SetFormation` | Parameter-Tag = Formation; wirkt auf die obersten vollständig ausgewählten Verbände (Ziffernblock 1… laut `FormationDefinitions`-Reihenfolge; nicht F1–F4, da im Editor-PIE doppelt belegt) |
 | Befehl `MilSim.Command.FormTeam` | neuer Verband (`TeamEchelon`) unter dem tiefsten gemeinsamen Vorfahren, der die Ebene erlaubt (Taste T) |
 
 **Selbstständige Unterverbände:** Erhält ein Unterverband einen eigenen Bewegungsbefehl, löst er sich aus der Formation seines Vorgesetzten (`FMilOrgNode::bIndependent`, `UMilOrganizationSubsystem::TakeCommandOf`) und wird eigene Formations-Wurzel; seine eigenen Unterverbände gliedern sich wieder ein. Wird der Vorgesetzte wieder befehligt, gliedert sich der Unterverband ein.
@@ -221,7 +224,7 @@ Zug (Linie)            Fuehrer ●───────── Gruppen nebeneinan
 
 Simulationsschritt jetzt: Befehle → Formationszuordnung (bei Bedarf) → Pfadbewegung → Formationsfolgen → Raster.
 
-Bewusst später (Phase 4): navmesh-bewusste Folgerplätze (Folger steuern derzeit direkt, ohne Pfadsuche), Formationsabstände nach Gelände/Gefahr, weitere Formationsarten (Reihe, Staffel, Doppelreihe), Formationswechsel in Bewegung mit Übergangsplanung.
+Bewusst später (Phase 4): Formationsabstände nach Gelände/Gefahr, weitere Formationsarten (Reihe, Staffel, Doppelreihe), Formationswechsel in Bewegung mit Übergangsplanung.
 
 ## Waffen, Munition, Gesundheit (Phase 2, P2-M3)
 
@@ -288,6 +291,20 @@ Bewusst später: Trefferzonen/Rüstung/Durchschlag (Phase 4/5), Fallkurve und Wi
 
 Keine Entscheidungsbäume pro Soldat: Soldaten handeln über Einsatzregeln und Zielsuche (P2-M5). StateTree wird in Phase 3/4 zusammen mit Mass bewertet; die Schnittstelle (Wahrnehmung → Entscheidung → Befehle) bleibt.
 
+## Hindernisse und Ausweichen (Phase 2, P2-M7b)
+
+| Baustein | Aufgabe |
+|---|---|
+| Navmesh-bewusste Folger (`UMilFormationSubsystem`) | jeder Folgeschritt wird per Navmesh-Strahl geprüft – Schritt ins Hindernis wird zurückgenommen und ein **Umweg** (`FMilUnitPath::bFormationRoute`) zum Platz angefordert (höchstens 16 Pfade je Schritt); Plätze in Hindernissen werden alle 0,5 s gestaffelt auf das Navmesh projiziert (Platzkorrektur); ist der direkte Weg wieder frei, endet der Umweg |
+| `Movement::Step` | Ende eines Umwegs ist keine „Ankunft“ (kein Befehlsabschluss, Zustand bleibt in Bewegung) |
+| `Movement::FollowStep` | überspringt Einheiten auf Umweg, nimmt Platzkorrekturen je Eintrag an |
+| `Movement::ResolveSeparation` (Core) | Abstandshaltung über das Raumraster, deterministisch; **laufende Einheiten weichen stehenden seitlich aus** (quer zur Laufrichtung) statt zurückgeschoben zu werden; Gefallene blockieren nicht |
+| `UMilMovementSubsystem::ResolveSeparation` | nach Pfad- und Formationsbewegung; Verschiebungen ins Hindernis werden per Navmesh-Strahl verworfen |
+
+Simulationsschritt: Befehle → Formationszuordnung → Pfadbewegung (inkl. Umwege) → Formationsfolgen (navmesh-geprüft) → **Abstandshaltung** → Kampf → KI → Raster.
+
+Kosten: ein Navmesh-Strahl je bewegtem Folger und Schritt, Umweg-Pfade budgetiert – für Phase 2 unkritisch, in Phase 3 mit Simulations-LOD (seltener prüfen für ferne Einheiten) zu messen.
+
 ## Sandbox und Anzeigen (Phase 2, P2-M7)
 
 | Baustein | Aufgabe |
@@ -324,7 +341,6 @@ Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest). Be
 
 ## Bekannte Grenzen von Phase 1
 
-- Kein Ausweichen zwischen Einheiten unterwegs; nur getrennte Zielplätze (Phase 4).
 - Kein Ebenenwechsel bei der Auswahl, kein Doppelklick „gleiche Einheiten“.
 - Befehle: nur Bewegen, schnell Bewegen, Halt.
 - Alles Grafische ist Platzhalter (Zylinder, Canvas-HUD, Slate-Debug-Panel).

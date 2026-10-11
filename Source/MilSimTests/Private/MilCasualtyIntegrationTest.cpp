@@ -4,6 +4,9 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "MilTestHelpers.h"
 #include "MilCommandSubsystem.h"
+#include "MilFormationSubsystem.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 #include "MilFormationLayout.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
@@ -108,6 +111,51 @@ bool FMilCasualtyIntegrationTest::RunTest(const FString& Parameters)
 	// Neuordnung abwarten (Folger bewegen sich zum neuen Anker)
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
 	Wait(TEXT("Formation neu eingenommen"), Settled);
+
+	// Diagnose im Fehlerfall: welche Einheiten kommen nicht zur Ruhe?
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, World, State, BlueUnits]()
+	{
+		if (!State->bFailed) { return true; }
+		const FMilUnitStore& Store = World()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		FString Report;
+		int32 Listed = 0;
+		for (const FMilUnitId Unit : BlueUnits())
+		{
+			if (!Store.CanAct(Unit) || Store.FindOrderState(Unit)->State == MilSimTags::UnitState_Idle || Listed >= 6)
+			{
+				continue;
+			}
+			++Listed;
+			const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
+			float SlotError = -1.f;
+			if (const FMilUnitTransform* Anchor = Store.FindTransform(Slot->Anchor))
+			{
+				SlotError = FVector::Dist2D(Anchor->Location + MilSim::Formation::RotateOffset(Slot->Offset, Anchor->Yaw), Store.FindTransform(Unit)->Location);
+			}
+			Report += FString::Printf(TEXT(" [%s Anker %s Fehler %.0f Pfad %d Umweg %d Cmd %s"), *Unit.ToString(), *Slot->Anchor.ToString(), SlotError,
+				Store.FindPath(Unit)->Waypoints.Num() - Store.FindPath(Unit)->NextWaypoint, Store.FindPath(Unit)->bFormationRoute,
+				*Store.FindOrderState(Unit)->CurrentCommand.ToString());
+			// Navmesh-Befunde fuer stark abweichende Einheiten
+			if (SlotError > 100.f)
+			{
+				const FMilUnitTransform* Anchor = Store.FindTransform(Slot->Anchor);
+				const FVector From = Store.FindTransform(Unit)->Location;
+				const FVector To = Anchor->Location + MilSim::Formation::RotateOffset(Slot->Offset, Anchor->Yaw);
+				UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World());
+				FVector Hit;
+				const bool bRayBlocked = UNavigationSystemV1::NavigationRaycast(World(), From, To, Hit);
+				const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(World(), From, To);
+				FNavLocation PFrom, PTo;
+				const bool bFromOnNav = Nav && Nav->ProjectPointToNavigation(From, PFrom, FVector(300, 300, 300));
+				const bool bToOnNav = Nav && Nav->ProjectPointToNavigation(To, PTo, FVector(300, 300, 300));
+				Report += FString::Printf(TEXT(" von %s nach %s: Strahl blockiert %d (Treffer %s), Pfad gueltig %d, Start auf Navmesh %d, Ziel auf Navmesh %d"),
+					*From.ToCompactString(), *To.ToCompactString(), bRayBlocked, *Hit.ToCompactString(), Path && Path->IsValid(), bFromOnNav, bToOnNav);
+			}
+			Report += TEXT(" | ") + World()->GetSubsystem<UMilFormationSubsystem>()->DescribeFollower(Unit) + TEXT("]");
+		}
+		AddError(FString::Printf(TEXT("Diagnose: aktive Befehle %d;%s"), World()->GetSubsystem<UMilCommandSubsystem>()->NumActiveCommands(), *Report));
+		return true;
+	}));
 
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, World, State, BlueUnits]()
 	{

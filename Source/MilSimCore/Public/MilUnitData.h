@@ -89,8 +89,12 @@ struct MILSIMCORE_API FMilUnitPath
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	int32 NextWaypoint = 0;
 
+	// true = Umweg eines Formations-Folgers um ein Hindernis (kein Befehlspfad; Ende ist keine "Ankunft")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bFormationRoute = false;
+
 	bool HasRemainingWaypoints() const { return Waypoints.IsValidIndex(NextWaypoint); }
-	void Reset() { Waypoints.Reset(); NextWaypoint = 0; }
+	void Reset() { Waypoints.Reset(); NextWaypoint = 0; bFormationRoute = false; }
 };
 
 // Platz einer Einheit in der Formation ihres Verbandes (wird vom Formationssystem berechnet).

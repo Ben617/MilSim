@@ -124,10 +124,18 @@ bool FMilEnemyAIIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	});
 
-	// 3) Verluste zufuegen (5 von 9) -> Ausweichen
+	// 3) Rot haelt ab jetzt das Feuer (sonst Eigenbeschuss im Pulk -> nicht reproduzierbar); Kontakt bleibt bestehen,
+	//    die KI-Entscheidung haengt nur vom Kontakt ab. Dann Verluste zufuegen (5 von 9) -> Ausweichen
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, World, State, Units, Centroid, BlueUnits]()
 	{
 		if (State->bFailed) { return true; }
+		FMilCommandRequest HoldRed;
+		HoldRed.IssuerFaction = World()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().FindOrg(State->RedRoot)->Faction;
+		HoldRed.CommandType = MilSimTags::Command_SetROE;
+		HoldRed.ParameterTag = MilSimTags::ROE_HoldFire;
+		HoldRed.Units = Units(State->RedRoot, true);
+		World()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(HoldRed);
+
 		TArray<FMilUnitId> Red = Units(State->RedRoot, true);
 		TestTrue(TEXT("Mindestens 5 rote Soldaten aktiv"), Red.Num() >= 5);
 		for (int32 i = Red.Num() - 1; i >= 0 && Units(State->RedRoot, true).Num() > 4; --i)
@@ -144,6 +152,7 @@ bool FMilEnemyAIIntegrationTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Units, Centroid, BlueUnits]()
 	{
 		if (State->bFailed) { return true; }
+		if (!TestTrue(TEXT("Rote Einheiten nach dem Ausweichen vorhanden"), !Units(State->RedRoot, true).IsEmpty())) { return true; }
 		const float Distance = FVector::Dist2D(Centroid(Units(State->RedRoot, true)), Centroid(BlueUnits()));
 		TestTrue(FString::Printf(TEXT("Abstand zum Gegner vergroessert (%.0f -> %.0f cm)"), State->DistanceAtWithdraw, Distance),
 			Distance > State->DistanceAtWithdraw + 2500.f);

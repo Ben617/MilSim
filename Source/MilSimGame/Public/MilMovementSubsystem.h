@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilIds.h"
+#include "MilSpatialGrid.h"
 #include "MilMovementSubsystem.generated.h"
 
 class UMilUnitSubsystem;
@@ -23,6 +24,10 @@ public:
 
 	void SimulateStep(float StepSeconds);
 
+	// Abstandshaltung zwischen Einheiten (nach Pfad- und Formationsbewegung); Verschiebungen ins Hindernis
+	// werden per Navmesh-Strahl verworfen
+	void ResolveSeparation(const FMilSpatialGrid& Grid);
+
 	// Debug-Zeichnung (CVar MilSim.Debug.ShowPaths), einmal pro Frame
 	void DrawDebug() const;
 
@@ -34,4 +39,8 @@ private:
 
 	TArray<int32> FinishedScratch;
 	TArray<float> SpeedCapScratch;
+	TArray<FVector> SeparationBefore;
+	TArray<float> RadiusScratch;
+	TArray<uint8> MobileScratch;
+	TArray<int32> MovedScratch;
 };

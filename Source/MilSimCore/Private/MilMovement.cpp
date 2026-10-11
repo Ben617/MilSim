@@ -1,6 +1,7 @@
 #include "MilMovement.h"
 #include "MilGameplayTags.h"
 #include "MilFormationLayout.h"
+#include "MilSpatialGrid.h"
 
 namespace MilSim::Movement
 {
@@ -66,11 +67,16 @@ namespace MilSim::Movement
 
 			if (!Path.HasRemainingWaypoints())
 			{
+				const bool bWasFormationRoute = Path.bFormationRoute;
 				Path.Reset();
 				Movement.Velocity = FVector::ZeroVector;
 				Movement.DesiredSpeed = 0.f;
-				OrderStates[i].State = MilSimTags::UnitState_Idle;
-				OutFinishedIndices.Add(i);
+				if (!bWasFormationRoute)
+				{
+					// Umwege eines Folgers enden nicht mit "angekommen" - danach uebernimmt wieder die Formationsfolge
+					OrderStates[i].State = MilSimTags::UnitState_Idle;
+					OutFinishedIndices.Add(i);
+				}
 			}
 		}
 	}
@@ -88,17 +94,23 @@ namespace MilSim::Movement
 		float DeltaSeconds,
 		const FFollowParams& Params,
 		TArray<int32>& OutSettledIndices,
-		TConstArrayView<float> SpeedFactors)
+		TConstArrayView<float> SpeedFactors,
+		TConstArrayView<FVector> TargetCorrections)
 	{
 		if (DeltaSeconds <= 0.f)
 		{
 			return;
 		}
-		for (const FFollowEntry& Entry : Entries)
+		for (int32 EntryIndex = 0; EntryIndex < Entries.Num(); ++EntryIndex)
 		{
+			const FFollowEntry& Entry = Entries[EntryIndex];
 			if (!Transforms.IsValidIndex(Entry.UnitIndex) || !Transforms.IsValidIndex(Entry.AnchorIndex))
 			{
 				continue;
+			}
+			if (Paths[Entry.UnitIndex].HasRemainingWaypoints())
+			{
+				continue; // laeuft gerade einen Umweg (Pfadschritt bewegt die Einheit)
 			}
 			const FMilUnitTransform& Anchor = Transforms[Entry.AnchorIndex];
 			FMilUnitTransform& Transform = Transforms[Entry.UnitIndex];
@@ -109,6 +121,10 @@ namespace MilSim::Movement
 				|| OrderStates[Entry.AnchorIndex].State == MilSimTags::UnitState_Moving;
 
 			FVector Desired = Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+			if (TargetCorrections.IsValidIndex(EntryIndex))
+			{
+				Desired += TargetCorrections[EntryIndex]; // z. B. Platz aus einem Hindernis auf das Navmesh verschoben
+			}
 			Desired.Z = Anchor.Location.Z;
 
 			const FVector Start = Transform.Location;
@@ -148,6 +164,104 @@ namespace MilSim::Movement
 			else if ((bAnchorMoving || Remaining > Params.SettleTolerance) && Order.State != MilSimTags::UnitState_Moving)
 			{
 				Order.State = MilSimTags::UnitState_Moving;
+			}
+		}
+	}
+}
+
+namespace MilSim::Movement
+{
+	void ResolveSeparation(TArrayView<FMilUnitTransform> Transforms, TConstArrayView<float> Radii, TConstArrayView<uint8> Mobile,
+		const FMilSpatialGrid& Grid, float QueryMargin, TArray<int32>& OutMovedIndices, bool bImmobileAreObstacles,
+		TConstArrayView<FVector> Velocities)
+	{
+		constexpr float MovingSpeed = 10.f; // ab hier gilt eine Einheit als laufend (cm/s)
+		auto IsMoving = [&](int32 Index)
+		{
+			return Velocities.IsValidIndex(Index) && Mobile[Index] && Velocities[Index].SizeSquared2D() > MovingSpeed * MovingSpeed;
+		};
+		// Seitlicher Ausweichschritt der laufenden Einheit Mover um die stehende Einheit Other (quer zur Laufrichtung)
+		auto Sidestep = [&](int32 Mover, int32 Other, float Overlap) -> bool
+		{
+			const FVector Velocity(Velocities[Mover].X, Velocities[Mover].Y, 0.f);
+			const FVector ToOther = Transforms[Other].Location - Transforms[Mover].Location;
+			if (FVector::DotProduct(Velocity, ToOther) <= 0.f)
+			{
+				return false; // Hindernis liegt nicht voraus
+			}
+			const FVector Perpendicular = FVector(-Velocity.Y, Velocity.X, 0.f).GetSafeNormal();
+			const float Side = FVector::DotProduct(Perpendicular, -ToOther) >= 0.f ? 1.f : -1.f; // weg von der Seite des Hindernisses; mittig: rechts
+			Transforms[Mover].Location += Perpendicular * Side * Overlap;
+			return true;
+		};
+		const int32 Num = Transforms.Num();
+		check(Radii.Num() == Num && Mobile.Num() == Num);
+		float MaxRadius = 0.f;
+		for (const float R : Radii)
+		{
+			MaxRadius = FMath::Max(MaxRadius, R);
+		}
+
+		TArray<int32> Candidates;
+		TArray<uint8> Moved;
+		Moved.SetNumZeroed(Num);
+		for (int32 i = 0; i < Num; ++i)
+		{
+			Grid.QueryRadius(Transforms[i].Location, Radii[i] + MaxRadius + QueryMargin, Candidates);
+			for (const int32 j : Candidates)
+			{
+				if (j <= i || j >= Num || (!Mobile[i] && !Mobile[j]))
+				{
+					continue; // jedes Paar einmal; zwei feste Einheiten nie
+				}
+				if (!bImmobileAreObstacles && (!Mobile[i] || !Mobile[j]))
+				{
+					continue;
+				}
+				FVector Delta = Transforms[i].Location - Transforms[j].Location;
+				Delta.Z = 0.f;
+				const float Distance = Delta.Size();
+				const float Overlap = Radii[i] + Radii[j] - Distance;
+				if (Overlap <= 0.f)
+				{
+					continue;
+				}
+				// Richtung; bei identischer Position deterministisch aus den Indizes
+				const FVector Direction = Distance > UE_KINDA_SMALL_NUMBER ? Delta / Distance
+					: FVector(FMath::Cos(i * 2.39996f), FMath::Sin(i * 2.39996f), 0.f);
+				// Laufend gegen stehend: seitlich ausweichen statt zurueckgeschoben zu werden (kein Stillstand im Pulk)
+				const bool bMovingI = IsMoving(i);
+				const bool bMovingJ = IsMoving(j);
+				if (bMovingI && !bMovingJ && Sidestep(i, j, Overlap))
+				{
+					Moved[i] = 1;
+					continue;
+				}
+				if (bMovingJ && !bMovingI && Sidestep(j, i, Overlap))
+				{
+					Moved[j] = 1;
+					continue;
+				}
+
+				const float ShareI = Mobile[i] ? (Mobile[j] ? 0.5f : 1.f) : 0.f;
+				const float ShareJ = Mobile[j] ? (Mobile[i] ? 0.5f : 1.f) : 0.f;
+				if (ShareI > 0.f)
+				{
+					Transforms[i].Location += Direction * Overlap * ShareI;
+					Moved[i] = 1;
+				}
+				if (ShareJ > 0.f)
+				{
+					Transforms[j].Location -= Direction * Overlap * ShareJ;
+					Moved[j] = 1;
+				}
+			}
+		}
+		for (int32 i = 0; i < Num; ++i)
+		{
+			if (Moved[i])
+			{
+				OutMovedIndices.Add(i);
 			}
 		}
 	}

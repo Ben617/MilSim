@@ -6,6 +6,7 @@
 #include "MilPosture.h"
 #include "MilWeaponCycle.h"
 #include "MilUnitSubsystem.h"
+#include "NavigationSystem.h"
 
 static TAutoConsoleVariable<int32> CVarMilShowPaths(
 	TEXT("MilSim.Debug.ShowPaths"), 0,
@@ -85,4 +86,44 @@ void UMilMovementSubsystem::DrawDebug() const
 		}
 	}
 #endif
+}
+
+void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const int32 Num = Store.Num();
+	RadiusScratch.SetNumUninitialized(Num);
+	MobileScratch.SetNumUninitialized(Num);
+	SeparationBefore.SetNumUninitialized(Num);
+	for (int32 i = 0; i < Num; ++i)
+	{
+		RadiusScratch[i] = Store.GetStats()[i].Radius;
+		MobileScratch[i] = MilSim::Health::CanAct(Store.GetHealth()[i]) ? 1 : 0;
+		SeparationBefore[i] = Store.GetTransforms()[i].Location;
+	}
+
+	MovedScratch.Reset();
+	// Spielraum: Bewegung seit dem Rasteraufbau (letzter Schritt), grosszuegig
+	// Gefallene/Kampfunfaehige liegen am Boden und blockieren nicht (sonst unerreichbare Formationsplaetze)
+	TArray<FVector> Velocities;
+	Velocities.Reserve(Num);
+	for (const FMilUnitMovement& Movement : Store.GetMovements())
+	{
+		Velocities.Add(Movement.Velocity);
+	}
+	MilSim::Movement::ResolveSeparation(Store.GetTransformsMutable(), RadiusScratch, MobileScratch, Grid, 100.f, MovedScratch, false, Velocities);
+
+	if (!FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		return;
+	}
+	for (const int32 i : MovedScratch)
+	{
+		FVector Hit;
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), SeparationBefore[i], Transform.Location, Hit))
+		{
+			Transform.Location = SeparationBefore[i]; // nicht ins Hindernis schieben
+		}
+	}
 }

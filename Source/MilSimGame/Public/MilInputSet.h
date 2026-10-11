@@ -43,7 +43,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> PostureProne;   // Bool:   C
 	UPROPERTY() TObjectPtr<UInputAction> ToggleROE;      // Bool:   B
 
-	// Formationen, Index 0 = F1
+	// Formationen, Index 0 = Ziffernblock 1
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;
 
 	// Kontrollgruppen, Index = Zahlentaste (0-9)

@@ -54,7 +54,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "100", Units = "Centimeters"))
 	float SpatialGridCellSize = 2000.f;
 
-	// Verfuegbare Formationen; Reihenfolge = Schnelltasten F1, F2, ...
+	// Verfuegbare Formationen; Reihenfolge = Schnelltasten Ziffernblock 1, 2, ...
 	UPROPERTY(Config, EditAnywhere, Category = "Formations")
 	TArray<TSoftObjectPtr<UMilFormationDefinition>> FormationDefinitions;
 

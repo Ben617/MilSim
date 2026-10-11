@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "MilUnitData.h"
 #include "MilUnitDefinition.h"
+#include "MilSpatialGrid.h"
 
 namespace MilSim::Movement
 {
@@ -56,5 +57,20 @@ namespace MilSim::Movement
 		float DeltaSeconds,
 		const FFollowParams& Params,
 		TArray<int32>& OutSettledIndices,
-		TConstArrayView<float> SpeedFactors = {});	// optional je Einheit: Faktor auf die Aufholgeschwindigkeit (Haltung)
+		TConstArrayView<float> SpeedFactors = {},		// optional je Einheit: Faktor auf die Aufholgeschwindigkeit (Haltung)
+		TConstArrayView<FVector> TargetCorrections = {});	// optional je Eintrag: Verschiebung des Sollplatzes (Welt)
+
+	// Abstandshaltung: ueberlappende Einheiten (2D, Koerperradien) werden auseinandergeschoben. Nicht bewegliche
+	// Einheiten (Mobile = 0) sind feste Hindernisse, wenn bImmobileAreObstacles, sonst werden sie ignoriert
+	// (z. B. Gefallene: am Boden liegend, blockieren nicht). Ein Durchlauf je Aufruf, Paare in Indexreihenfolge
+	// (deterministisch). Grid: Raster ueber dieselben Indizes (Vorauswahl), QueryMargin deckt Bewegung seit dem Aufbau ab.
+	MILSIMCORE_API void ResolveSeparation(
+		TArrayView<FMilUnitTransform> Transforms,
+		TConstArrayView<float> Radii,
+		TConstArrayView<uint8> Mobile,
+		const FMilSpatialGrid& Grid,
+		float QueryMargin,
+		TArray<int32>& OutMovedIndices,
+		bool bImmobileAreObstacles = true,
+		TConstArrayView<FVector> Velocities = {});	// optional: laufende Einheiten weichen stehenden seitlich aus
 }

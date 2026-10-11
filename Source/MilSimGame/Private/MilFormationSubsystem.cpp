@@ -2,7 +2,10 @@
 #include "Engine/World.h"
 #include "MilEchelonDefinition.h"
 #include "MilFormationDefinition.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 #include "MilPosture.h"
+#include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
@@ -127,6 +130,14 @@ void UMilFormationSubsystem::RebuildIfDirty()
 		Slot.Anchor = FMilUnitId();
 		Slot.Offset = FVector2D::ZeroVector;
 	}
+	// Laufende Formations-Umwege verwerfen (Zuordnung hat sich geaendert)
+	for (FMilUnitPath& Path : Store.GetPathsMutable())
+	{
+		if (Path.bFormationRoute)
+		{
+			Path.Reset();
+		}
+	}
 	FollowEntries.Reset(Assignments.Num());
 	for (const MilSim::Formation::FFollowAssignment& Assignment : Assignments)
 	{
@@ -138,16 +149,34 @@ void UMilFormationSubsystem::RebuildIfDirty()
 			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor), Assignment.Offset });
 		}
 	}
+	SlotCorrections.Init(FVector::ZeroVector, FollowEntries.Num());
+	NeedsRoute.Init(0, FollowEntries.Num());
+	RouteCheckTimers.SetNumUninitialized(FollowEntries.Num());
+	for (int32 k = 0; k < RouteCheckTimers.Num(); ++k)
+	{
+		RouteCheckTimers[k] = (k % 10) * (RouteCheckInterval / 10.f); // Pruefungen staffeln
+	}
 	UE_LOG(LogMilSimMovement, Verbose, TEXT("Formationen neu berechnet: %d Folger"), FollowEntries.Num());
 }
 
 void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	UpdateFollowerRouting(StepSeconds);
+
+	PositionsBeforeFollow.SetNumUninitialized(FollowEntries.Num());
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		PositionsBeforeFollow[k] = Store.GetTransforms()[FollowEntries[k].UnitIndex].Location;
+	}
+
 	SettledScratch.Reset();
 	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
 	MilSim::Movement::FollowStep(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
-		Store.GetPaths(), Store.GetStats(), FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch, SpeedFactorScratch);
+		Store.GetPaths(), Store.GetStats(), FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch,
+		SpeedFactorScratch, SlotCorrections);
+
+	ValidateFollowerSteps();
 
 	if (!SettledScratch.IsEmpty())
 	{
@@ -187,4 +216,128 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 	}
 	Store.CapturePreviousTransforms(); // kein Interpolieren vom alten Platz
 	bDirty = true;
+}
+
+FVector UMilFormationSubsystem::ComputeSlotLocation(int32 EntryIndex) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const MilSim::Movement::FFollowEntry& Entry = FollowEntries[EntryIndex];
+	const FMilUnitTransform& Anchor = Store.GetTransforms()[Entry.AnchorIndex];
+	FVector Slot = Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+	Slot.Z = Anchor.Location.Z;
+	return Slot;
+}
+
+void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
+{
+	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (!Navigation)
+	{
+		return; // ohne Navigation: reine Formationsfolge
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	int32 RouteBudget = MaxRouteRequestsPerStep;
+
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		const int32 Unit = FollowEntries[k].UnitIndex;
+		FMilUnitPath& Path = Store.GetPathsMutable()[Unit];
+		const FVector Location = Store.GetTransforms()[Unit].Location;
+		const FVector RawSlot = ComputeSlotLocation(k);
+
+		// Gestaffelte Pruefung: Platz auf das Navmesh verschieben, Umweg noch noetig?
+		RouteCheckTimers[k] -= StepSeconds;
+		if (RouteCheckTimers[k] <= 0.f)
+		{
+			RouteCheckTimers[k] += RouteCheckInterval;
+			FNavLocation Projected;
+			if (Navigation->ProjectPointToNavigation(RawSlot, Projected, NavProjectionExtent))
+			{
+				SlotCorrections[k] = FVector(Projected.Location.X - RawSlot.X, Projected.Location.Y - RawSlot.Y, 0.f);
+			}
+			else
+			{
+				// Platz weit ausserhalb des Navmesh: beim Anker bleiben
+				const FVector AnchorLocation = Store.GetTransforms()[FollowEntries[k].AnchorIndex].Location;
+				SlotCorrections[k] = FVector(AnchorLocation.X - RawSlot.X, AnchorLocation.Y - RawSlot.Y, 0.f);
+			}
+
+			const FVector Slot = RawSlot + SlotCorrections[k];
+			if (Path.bFormationRoute && Path.HasRemainingWaypoints())
+			{
+				FVector Hit;
+				const bool bBlocked = UNavigationSystemV1::NavigationRaycast(GetWorld(), Location, Slot, Hit);
+				if (!bBlocked)
+				{
+					Path.Reset(); // direkter Weg wieder frei -> Formationsfolge
+				}
+				else if (FVector::Dist2D(Path.Waypoints.Last(), Slot) > 400.f)
+				{
+					NeedsRoute[k] = 1; // Platz hat sich deutlich verschoben -> neuer Umweg
+				}
+			}
+		}
+
+		// Umweg anfordern (Budget je Schritt)
+		if (NeedsRoute[k] && RouteBudget > 0)
+		{
+			--RouteBudget;
+			NeedsRoute[k] = 0;
+			const FVector Slot = RawSlot + SlotCorrections[k];
+			const UNavigationPath* NavPath = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), Location, Slot);
+			if (NavPath && NavPath->IsValid() && NavPath->PathPoints.Num() >= 2)
+			{
+				Path.Reset();
+				Path.Waypoints.Append(&NavPath->PathPoints[1], NavPath->PathPoints.Num() - 1);
+				Path.bFormationRoute = true;
+				FMilUnitMovement& Movement = Store.GetMovementsMutable()[Unit];
+				Movement.DesiredSpeed = Store.GetStats()[Unit].FastMoveSpeed;
+				Store.GetOrderStatesMutable()[Unit].State = MilSimTags::UnitState_Moving;
+			}
+		}
+	}
+}
+
+void UMilFormationSubsystem::ValidateFollowerSteps()
+{
+	if (!FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		const int32 Unit = FollowEntries[k].UnitIndex;
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[Unit];
+		const FVector Before = PositionsBeforeFollow[k];
+		if (FVector::DistSquared2D(Before, Transform.Location) < 1.f)
+		{
+			continue;
+		}
+		// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
+		FVector Hit;
+		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Before, Transform.Location, Hit))
+		{
+			Transform.Location = Before;
+			Store.GetMovementsMutable()[Unit].Velocity = FVector::ZeroVector;
+			NeedsRoute[k] = 1;
+		}
+	}
+}
+
+FString UMilFormationSubsystem::DescribeFollower(FMilUnitId Unit) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 UnitIndex = Store.IndexOf(Unit);
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		if (FollowEntries[k].UnitIndex == UnitIndex)
+		{
+			return FString::Printf(TEXT("Eintrag %d: Ankerindex %d (Einheit %s), Versatz %s, Korrektur %s, Umweg angefordert %d, Pruefung in %.2f s"),
+				k, FollowEntries[k].AnchorIndex, Store.GetIdentities().IsValidIndex(FollowEntries[k].AnchorIndex) ? *Store.GetIdentities()[FollowEntries[k].AnchorIndex].Id.ToString() : TEXT("-"),
+				*FollowEntries[k].Offset.ToString(), SlotCorrections.IsValidIndex(k) ? *SlotCorrections[k].ToCompactString() : TEXT("-"),
+				NeedsRoute.IsValidIndex(k) ? NeedsRoute[k] : -1, RouteCheckTimers.IsValidIndex(k) ? RouteCheckTimers[k] : -1.f);
+		}
+	}
+	return TEXT("kein Folge-Eintrag");
 }

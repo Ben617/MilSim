@@ -40,12 +40,15 @@ public:
 	FGameplayTag GetEffectiveFormationTag(FMilOrgId Org) const;
 	FMilFormationParams GetParamsForOrg(FMilOrgId Org) const;
 	const UMilFormationDefinition* FindDefinition(const FGameplayTag& FormationTag) const;
-	// Formation fuer Schnelltaste F1.. (Index 0 = F1); nullptr, wenn nicht belegt
+	// Formation fuer Schnelltaste Ziffernblock 1.. (Index 0 = Num1); nullptr, wenn nicht belegt
 	const UMilFormationDefinition* GetHotkeyFormation(int32 Index) const;
 	int32 NumHotkeyFormations() const { return HotkeyFormations.Num(); }
 
 	// Folger hat seinen Platz bei stehendem Anker erreicht
 	FMilUnitFormationEvent OnUnitFormationSettled;
+
+	// Debug/Tests: interner Folgezustand einer Einheit als Text (leer, wenn sie kein Folger ist)
+	FString DescribeFollower(FMilUnitId Unit) const;
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
@@ -57,8 +60,23 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<const UMilFormationDefinition>> HotkeyFormations;
 
+	// Navmesh-Bewusstsein der Folger: Umwege um Hindernisse, Plaetze aus Hindernissen verschieben,
+	// Schritte ins Hindernis verhindern. Arrays je Folge-Eintrag (Index = FollowEntries).
+	void UpdateFollowerRouting(float StepSeconds);
+	void ValidateFollowerSteps();
+	FVector ComputeSlotLocation(int32 EntryIndex) const;
+
 	TArray<MilSim::Movement::FFollowEntry> FollowEntries;
+	TArray<FVector> SlotCorrections;
+	TArray<float> RouteCheckTimers;
+	TArray<uint8> NeedsRoute;
+	TArray<FVector> PositionsBeforeFollow;
 	TArray<int32> SettledScratch;
 	TArray<float> SpeedFactorScratch;
 	bool bDirty = true;
+
+	// Parameter (Phase 2 fest)
+	float RouteCheckInterval = 0.5f;
+	int32 MaxRouteRequestsPerStep = 16;
+	FVector NavProjectionExtent = FVector(300.f, 300.f, 300.f);
 };

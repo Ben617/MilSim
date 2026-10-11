@@ -91,12 +91,14 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->PostureProne, EKeys::C);
 	Map(Context, Set->ToggleROE, EKeys::B);
 
-	const FKey FunctionKeys[] = { EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5, EKeys::F6, EKeys::F7, EKeys::F8 };
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(FunctionKeys); ++Index)
+	// Ziffernblock statt F-Tasten: F1-F4 sind im Editor (PIE) Ansichtsmodi -> Doppelbelegung
+	const FKey FormationKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,
+		EKeys::NumPadFive, EKeys::NumPadSix, EKeys::NumPadSeven, EKeys::NumPadEight };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(FormationKeys); ++Index)
 	{
 		UInputAction* Action = MakeAction(Set, *FString::Printf(TEXT("IA_Formation%d"), Index + 1), EInputActionValueType::Boolean);
 		Set->FormationHotkeys.Add(Action);
-		Map(Context, Action, FunctionKeys[Index]);
+		Map(Context, Action, FormationKeys[Index]);
 	}
 
 	const FKey NumberKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,

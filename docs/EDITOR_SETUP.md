@@ -86,7 +86,7 @@ Erzeugte Assets:
 | Rechtsklick (mit Auswahl) | Bewegen in Formation; auf einen Gegner: Angriff |
 | Strg + Rechtsklick | Schnell bewegen |
 | H | Halt (Bewegung abbrechen) |
-| F1 / F2 / F3 / F4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum) |
+| Ziffernblock 1 / 2 / 3 / 4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum). Nicht F1–F4: dort liegen im Editor die Ansichtsmodi |
 | T | Aus der Auswahl einen neuen Trupp bilden |
 | N | Nachladen |
 | B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten |
