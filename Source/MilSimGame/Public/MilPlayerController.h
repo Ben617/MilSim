@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "GameplayTagContainer.h"
 #include "MilControlGroups.h"
 #include "MilSelection.h"
 #include "MilPlayerController.generated.h"
@@ -78,6 +79,10 @@ private:
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);
 	void OnReload(const FInputActionValue& Value);
+	void OnPostureStand(const FInputActionValue& Value);
+	void OnPostureKneel(const FInputActionValue& Value);
+	void OnPostureProne(const FInputActionValue& Value);
+	void SubmitPosture(const FGameplayTag& Posture, const TCHAR* Name);
 	void CreateDebugUI();
 	void DestroyDebugUI();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;

@@ -8,6 +8,11 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetFormation, "MilSim.Command.SetFormation", "Formation eines Verbandes setzen (Parameter: Formations-Tag)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FormTeam, "MilSim.Command.FormTeam", "Aus den Einheiten einen neuen Trupp bilden");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Reload, "MilSim.Command.Reload", "Nachladen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetPosture, "MilSim.Command.SetPosture", "Haltung wechseln (Parameter: Haltungs-Tag)");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Standing, "MilSim.Posture.Standing", "Stehen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Kneeling, "MilSim.Posture.Kneeling", "Knien");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Prone, "MilSim.Posture.Prone", "Liegen");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Healthy, "MilSim.Condition.Healthy", "Unverletzt / leicht verletzt");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Wounded, "MilSim.Condition.Wounded", "Verwundet, eingeschraenkt handlungsfaehig");

@@ -4,6 +4,8 @@
 #include "MilSimSettings.h"
 #include "MilUnitRepresentationActor.h"
 #include "MilUnitSubsystem.h"
+#include "MilPosture.h"
+#include "MilGameplayTags.h"
 
 bool UMilRepresentationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -65,6 +67,13 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		if (!Actor->GetActorLocation().Equals(NewLocation, 0.1f) || !Actor->GetActorRotation().Equals(NewRotation, 0.1f))
 		{
 			Actor->SetActorLocationAndRotation(NewLocation, NewRotation);
+		}
+		// Haltung nur bei Aenderung uebertragen
+		const FGameplayTag& Posture = Store.GetPostures()[Index].Current;
+		if (Actor->GetShownPosture() != Posture)
+		{
+			const FMilPostureModifiers Modifiers = MilSim::Posture::FindModifiers(Store.GetStats()[Index], Posture);
+			Actor->SetPosture(Posture, Modifiers.Height, Posture == MilSimTags::Posture_Prone);
 		}
 	}
 }

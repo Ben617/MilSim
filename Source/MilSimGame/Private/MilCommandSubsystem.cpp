@@ -13,6 +13,7 @@
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilPosture.h"
 
 bool UMilCommandSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -113,6 +114,11 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			ExecuteReload(Units);
 			continue;
 		}
+		if (Pending.Request.CommandType == MilSimTags::Command_SetPosture)
+		{
+			ExecuteSetPosture(Units, Pending.Request.ParameterTag);
+			continue;
+		}
 		ExecuteMove(Pending.Id, Pending.Request, Units);
 		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
 			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
@@ -133,7 +139,9 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	for (const FMilUnitId Unit : Units)
 	{
 		const FMilUnitStats* Stats = Store.FindStats(Unit);
-		GroupSpeed = FMath::Min(GroupSpeed, bFast ? Stats->FastMoveSpeed : Stats->MoveSpeed);
+		// Haltung nach Abschluss eines laufenden Wechsels zaehlt (sonst waere die Gruppe waehrend des Wechsels "0")
+		const float PostureFactor = MilSim::Posture::FindModifiers(*Stats, Store.FindPosture(Unit)->Target).SpeedFactor;
+		GroupSpeed = FMath::Min(GroupSpeed, (bFast ? Stats->FastMoveSpeed : Stats->MoveSpeed) * PostureFactor);
 		Centroid += Store.FindTransform(Unit)->Location;
 	}
 	Centroid /= Units.Num();
@@ -364,4 +372,15 @@ void UMilCommandSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGa
 		Order->CurrentCommand = FMilCommandId();
 		Order->CommandType = FGameplayTag();
 	}
+}
+
+void UMilCommandSubsystem::ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Posture)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	int32 Changed = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		Changed += MilSim::Posture::Request(*Store.FindPostureMutable(Unit), Posture, *Store.FindStats(Unit)) ? 1 : 0;
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Haltung %s: %d von %d Einheiten wechseln"), *Posture.ToString(), Changed, Units.Num());
 }

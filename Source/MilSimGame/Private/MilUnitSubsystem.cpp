@@ -22,7 +22,12 @@ void UMilUnitSubsystem::Deinitialize()
 FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, const FMilUnitSpawnParams& Params)
 {
 	const FMilWeaponStats* Weapon = Definition.PrimaryWeapon ? &Definition.PrimaryWeapon->Stats : nullptr;
-	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Definition.Stats, Params, Weapon, Definition.MagazineCount);
+	FMilUnitSpawnParams FinalParams = Params;
+	if (!FinalParams.Posture.IsValid())
+	{
+		FinalParams.Posture = Definition.DefaultPosture;
+	}
+	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Definition.Stats, FinalParams, Weapon, Definition.MagazineCount);
 	UE_LOG(LogMilSim, Verbose, TEXT("Einheit %s erzeugt (%s) bei %s"), *Id.ToString(), *Definition.GetName(), *Params.Location.ToCompactString());
 	OnUnitCreated.Broadcast(Id);
 	return Id;

@@ -59,5 +59,6 @@ private:
 
 	TArray<MilSim::Movement::FFollowEntry> FollowEntries;
 	TArray<int32> SettledScratch;
+	TArray<float> SpeedFactorScratch;
 	bool bDirty = true;
 };

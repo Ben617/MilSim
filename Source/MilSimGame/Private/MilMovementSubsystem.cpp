@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "MilMovement.h"
+#include "MilPosture.h"
+#include "MilWeaponCycle.h"
 #include "MilUnitSubsystem.h"
 
 static TAutoConsoleVariable<int32> CVarMilShowPaths(
@@ -23,9 +25,29 @@ void UMilMovementSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+
+	// Haltungswechsel fortschreiben (nur handlungsfaehige Einheiten)
+	const TArrayView<FMilUnitPosture> Postures = Store.GetPosturesMutable();
+	const TConstArrayView<FMilUnitHealth> Health = Store.GetHealth();
+	for (int32 i = 0; i < Postures.Num(); ++i)
+	{
+		if (MilSim::Health::CanAct(Health[i]))
+		{
+			MilSim::Posture::Tick(Postures[i], StepSeconds);
+		}
+	}
+
+	// Hoechstgeschwindigkeit je Einheit aus Haltung (0 waehrend eines Wechsels)
+	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedCapScratch);
+	const TConstArrayView<FMilUnitStats> Stats = Store.GetStats();
+	for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
+	{
+		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed;
+	}
+
 	FinishedScratch.Reset();
 	MilSim::Movement::Step(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
-		Store.GetPathsMutable(), StepSeconds, MilSim::Movement::FStepParams(), FinishedScratch);
+		Store.GetPathsMutable(), StepSeconds, MilSim::Movement::FStepParams(), FinishedScratch, SpeedCapScratch);
 
 	if (!FinishedScratch.IsEmpty())
 	{

@@ -11,7 +11,8 @@ namespace MilSim::Movement
 		TArrayView<FMilUnitPath> Paths,
 		float DeltaSeconds,
 		const FStepParams& Params,
-		TArray<int32>& OutFinishedIndices)
+		TArray<int32>& OutFinishedIndices,
+		TConstArrayView<float> SpeedCaps)
 	{
 		const int32 Num = Transforms.Num();
 		check(Movements.Num() == Num && OrderStates.Num() == Num && Paths.Num() == Num);
@@ -31,7 +32,8 @@ namespace MilSim::Movement
 			FMilUnitMovement& Movement = Movements[i];
 
 			const FVector Start = Transform.Location;
-			float Remaining = FMath::Max(0.f, Movement.DesiredSpeed) * DeltaSeconds;
+			const float Speed = SpeedCaps.IsValidIndex(i) ? FMath::Min(Movement.DesiredSpeed, SpeedCaps[i]) : Movement.DesiredSpeed;
+			float Remaining = FMath::Max(0.f, Speed) * DeltaSeconds;
 			FVector Location = Start;
 			while (Remaining > 0.f && Path.HasRemainingWaypoints())
 			{
@@ -85,7 +87,8 @@ namespace MilSim::Movement
 		TConstArrayView<FFollowEntry> Entries,
 		float DeltaSeconds,
 		const FFollowParams& Params,
-		TArray<int32>& OutSettledIndices)
+		TArray<int32>& OutSettledIndices,
+		TConstArrayView<float> SpeedFactors)
 	{
 		if (DeltaSeconds <= 0.f)
 		{
@@ -113,7 +116,8 @@ namespace MilSim::Movement
 			const float Distance = ToDesired.Size2D();
 
 			const float AnchorSpeed = Movements[Entry.AnchorIndex].Velocity.Size2D();
-			const float MaxSpeed = Stats[Entry.UnitIndex].FastMoveSpeed * Params.MaxSpeedFactor;
+			const float PostureFactor = SpeedFactors.IsValidIndex(Entry.UnitIndex) ? SpeedFactors[Entry.UnitIndex] : 1.f;
+			const float MaxSpeed = Stats[Entry.UnitIndex].FastMoveSpeed * Params.MaxSpeedFactor * PostureFactor;
 			const float Speed = FMath::Min(MaxSpeed, AnchorSpeed + Distance * Params.CatchUpGain);
 			const float StepLength = FMath::Min(Distance, Speed * DeltaSeconds);
 

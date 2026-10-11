@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilPosture.h"
 #include "MilUnitDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -36,6 +37,10 @@ struct MILSIMCORE_API FMilUnitStats
 	// Unter diesem Anteil: kampfunfaehig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health", meta = (ClampMin = "0", ClampMax = "1"))
 	float IncapacitatedBelowFraction = 0.15f;
+
+	// Wirkung je Haltung (Stehen/Knien/Liegen); fehlende Haltungen gelten neutral
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Posture")
+	TArray<FMilPostureModifiers> Postures;
 };
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).
@@ -60,6 +65,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
 	TObjectPtr<const UMilWeaponDefinition> PrimaryWeapon;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (Categories = "MilSim.Posture"))
+	FGameplayTag DefaultPosture;
 
 	// Mitgefuehrte Magazine inklusive des eingesetzten
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0"))

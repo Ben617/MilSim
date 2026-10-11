@@ -6,6 +6,7 @@
 #include "MilSimSettings.h"
 #include "MilUnitRepresentationActor.h"
 #include "MilUnitSubsystem.h"
+#include "MilPosture.h"
 
 UMilSelectionComponent::UMilSelectionComponent()
 {
@@ -101,7 +102,8 @@ void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>&
 		}
 		FMilScreenCandidate& Candidate = OutCandidates.AddDefaulted_GetRef();
 		Candidate.Id = Identities[Index].Id;
-		const FVector WorldPosition = Transforms[Index].Location + FVector(0.f, 0.f, ProjectionHeightOffset);
+		const float Height = MilSim::Posture::FindModifiers(Store.GetStats()[Index], Store.GetPostures()[Index].Current).Height;
+		const FVector WorldPosition = Transforms[Index].Location + FVector(0.f, 0.f, FMath::Min(ProjectionHeightOffset, Height * 0.5f));
 		Candidate.bOnScreen = PC->ProjectWorldLocationToScreen(WorldPosition, Candidate.ScreenPosition, true);
 	}
 }

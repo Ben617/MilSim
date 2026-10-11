@@ -16,6 +16,7 @@
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilPosture.h"
 
 #define LOCTEXT_NAMESPACE "MilOrgTreePanel"
 
@@ -36,6 +37,14 @@ namespace
 		if (Condition == MilSimTags::Condition_Incapacitated) { return LOCTEXT("CondIncap", "kampfunfaehig"); }
 		if (Condition == MilSimTags::Condition_Dead) { return LOCTEXT("CondDead", "gefallen"); }
 		return FText::FromName(Condition.GetTagName());
+	}
+
+	FText PostureDisplayName(const FGameplayTag& Posture)
+	{
+		if (Posture == MilSimTags::Posture_Standing) { return LOCTEXT("PostStand", "stehend"); }
+		if (Posture == MilSimTags::Posture_Kneeling) { return LOCTEXT("PostKneel", "kniend"); }
+		if (Posture == MilSimTags::Posture_Prone) { return LOCTEXT("PostProne", "liegend"); }
+		return FText::FromName(Posture.GetTagName());
 	}
 
 	FText StateDisplayName(const FGameplayTag& State)
@@ -294,6 +303,12 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		if (const FMilUnitHealth* Health = Store.FindHealth(Unit))
 		{
 			Text += FString::Printf(TEXT("\nGesundheit: %s (%.0f/%.0f)"), *ConditionDisplayName(Health->Condition).ToString(), Health->Health, Health->MaxHealth);
+		}
+		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
+		{
+			Text += Posture->IsTransitioning()
+				? FString::Printf(TEXT("\nHaltung: %s -> %s (%.1f s)"), *PostureDisplayName(Posture->Current).ToString(), *PostureDisplayName(Posture->Target).ToString(), Posture->TransitionRemaining)
+				: FString::Printf(TEXT("\nHaltung: %s"), *PostureDisplayName(Posture->Current).ToString());
 		}
 		if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit); Weapon && Weapon->bHasWeapon)
 		{

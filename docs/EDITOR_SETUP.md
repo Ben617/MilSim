@@ -39,7 +39,7 @@ Erzeugte Assets:
 | Pfad | Inhalt |
 |---|---|
 | `/Game/MilSim/Data/Echelons/DA_Echelon_*` | Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade, Division, Armee (Rang + erlaubte Unterebene) |
-| `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm, 100 LP, Sturmgewehr, 7 Magazine |
+| `/Game/MilSim/Data/Units/DA_Unit_Rifleman` | Schütze (Platzhalter): 150/350 cm/s, Radius 40 cm, 100 LP, Sturmgewehr, 7 Magazine; Haltungen Stehen (180 cm), Knien (120 cm, 50 %), Liegen (45 cm, 15 %) |
 | `/Game/MilSim/Data/Weapons/DA_Weapon_Rifle` | Sturmgewehr (PLATZHALTER-Werte): 700 Schuss/min, 3er-Stoß, 30 Schuss/Magazin, 2,6 s Nachladen, 35 Schaden, wirksam 300 m, Geschossflug ab 200 m |
 | `/Game/MilSim/Data/Organizations/DA_Org_Fireteam` | 1 Truppführer + 3 Schützen |
 | `/Game/MilSim/Data/Organizations/DA_Org_Squad` | 1 Gruppenführer + 2 Trupps (9 Soldaten) |
@@ -87,6 +87,7 @@ Erzeugte Assets:
 | F1 / F2 / F3 / F4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum) |
 | T | Aus der Auswahl einen neuen Trupp bilden |
 | N | Nachladen |
+| Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 

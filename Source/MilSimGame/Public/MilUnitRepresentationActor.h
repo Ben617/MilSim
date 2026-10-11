@@ -25,6 +25,10 @@ public:
 	// PLATZHALTER: kampfunfaehig = liegend und abgedunkelt, gefallen = liegend und grau
 	void SetCondition(const FGameplayTag& Condition);
 
+	// PLATZHALTER: Koerperhoehe nach Haltung; liegend (bLying) = gekippter Zylinder in Fraktionsfarbe
+	void SetPosture(const FGameplayTag& Posture, float Height, bool bLying);
+	const FGameplayTag& GetShownPosture() const { return ShownPosture; }
+
 	FMilUnitId GetUnitId() const { return UnitId; }
 
 protected:
@@ -42,4 +46,8 @@ protected:
 	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 
 	FLinearColor BaseColor = FLinearColor::White;
+	FGameplayTag ShownPosture;
+	FGameplayTag ShownCondition;
+	float StandingRadius = 40.f;
+	void UpdateBodyShape(float Height, bool bLying);
 };

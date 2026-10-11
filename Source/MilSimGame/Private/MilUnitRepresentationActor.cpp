@@ -35,9 +35,8 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 	UnitId = InUnitId;
 
 	// Basiszylinder: 100 cm Durchmesser, 100 cm Hoehe, Pivot in der Mitte -> Unterkante auf Actor-Ursprung
-	const float Diameter = Stats.Radius * 2.f;
-	Body->SetRelativeScale3D(FVector(Diameter / 100.f, Diameter / 100.f, BodyHeight / 100.f));
-	Body->SetRelativeLocation(FVector(0.f, 0.f, BodyHeight * 0.5f));
+	StandingRadius = Stats.Radius;
+	UpdateBodyShape(BodyHeight, false);
 
 	if (!BodyMaterial)
 	{
@@ -56,15 +55,45 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 
 void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 {
+	ShownCondition = Condition;
 	const bool bDown = Condition == MilSimTags::Condition_Incapacitated || Condition == MilSimTags::Condition_Dead;
-	// Liegend: Zylinder um 90 Grad kippen, Mitte knapp ueber dem Boden
-	Body->SetRelativeRotation(bDown ? FRotator(90.f, 0.f, 0.f) : FRotator::ZeroRotator);
-	Body->SetRelativeLocation(FVector(0.f, 0.f, bDown ? Body->GetRelativeScale3D().X * 50.f : BodyHeight * 0.5f));
+	if (bDown)
+	{
+		UpdateBodyShape(BodyHeight, true);
+	}
 	if (BodyMaterial)
 	{
 		const FLinearColor Color = Condition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
 			: Condition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
 			: BaseColor;
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+}
+
+void AMilUnitRepresentationActor::SetPosture(const FGameplayTag& Posture, float Height, bool bLying)
+{
+	ShownPosture = Posture;
+	const bool bDown = ShownCondition == MilSimTags::Condition_Incapacitated || ShownCondition == MilSimTags::Condition_Dead;
+	if (!bDown)
+	{
+		UpdateBodyShape(bLying ? BodyHeight : Height, bLying);
+	}
+}
+
+void AMilUnitRepresentationActor::UpdateBodyShape(float Height, bool bLying)
+{
+	// Basiszylinder: 100 cm Durchmesser, 100 cm Hoehe, Pivot in der Mitte
+	const float Diameter = StandingRadius * 2.f;
+	Body->SetRelativeScale3D(FVector(Diameter / 100.f, Diameter / 100.f, Height / 100.f));
+	if (bLying)
+	{
+		// Um die Querachse gekippt, Laenge entlang der Blickrichtung, Mitte auf Koerperradius
+		Body->SetRelativeRotation(FRotator(90.f, 0.f, 0.f));
+		Body->SetRelativeLocation(FVector(0.f, 0.f, StandingRadius));
+	}
+	else
+	{
+		Body->SetRelativeRotation(FRotator::ZeroRotator);
+		Body->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.5f));
 	}
 }

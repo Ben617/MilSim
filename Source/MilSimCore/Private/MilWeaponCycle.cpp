@@ -74,7 +74,7 @@ namespace MilSim::Weapons
 		if (State.ReloadRemaining > 0.f)
 		{
 			State.ReloadRemaining -= DeltaSeconds;
-			if (State.ReloadRemaining <= 0.f)
+			if (State.ReloadRemaining <= UE_KINDA_SMALL_NUMBER)
 			{
 				State.ReloadRemaining = 0.f;
 				// Altes Magazin bleibt (auch leer) im Bestand, das volleste wird eingesetzt

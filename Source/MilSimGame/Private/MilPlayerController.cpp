@@ -81,6 +81,9 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
 	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
 	Input->BindAction(InputSet->Reload, ETriggerEvent::Started, this, &AMilPlayerController::OnReload);
+	Input->BindAction(InputSet->PostureStand, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureStand);
+	Input->BindAction(InputSet->PostureKneel, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureKneel);
+	Input->BindAction(InputSet->PostureProne, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureProne);
 	for (int32 Index = 0; Index < InputSet->FormationHotkeys.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->FormationHotkeys[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnFormationHotkey, Index);
@@ -465,4 +468,23 @@ void AMilPlayerController::MilFireSelection()
 				Weapon->RoundsLoaded(), MilSim::Weapons::TotalRounds(*Weapon));
 		}
 	}
+}
+
+void AMilPlayerController::OnPostureStand(const FInputActionValue& Value) { SubmitPosture(MilSimTags::Posture_Standing, TEXT("Stehen")); }
+void AMilPlayerController::OnPostureKneel(const FInputActionValue& Value) { SubmitPosture(MilSimTags::Posture_Kneeling, TEXT("Knien")); }
+void AMilPlayerController::OnPostureProne(const FInputActionValue& Value) { SubmitPosture(MilSimTags::Posture_Prone, TEXT("Liegen")); }
+
+void AMilPlayerController::SubmitPosture(const FGameplayTag& Posture, const TCHAR* Name)
+{
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_SetPosture;
+	Request.ParameterTag = Posture;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: %d Einheiten"), Name, Result.NumUnits) : FString(TEXT("Haltungswechsel nicht moeglich")));
 }

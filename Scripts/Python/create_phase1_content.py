@@ -148,9 +148,26 @@ def create_units(rifle):
     stats.set_editor_property("max_health", 100.0)
     stats.set_editor_property("wounded_below_fraction", 0.6)
     stats.set_editor_property("incapacitated_below_fraction", 0.15)
+    # (Haltung, Geschwindigkeit, Hoehe cm, Streuung, Sichtbarkeit, Wechseldauer s) - PLATZHALTER-Werte
+    postures = []
+    for tag, speed, height, dispersion, visibility, transition in [
+        ("MilSim.Posture.Standing", 1.0, 180.0, 1.0, 1.0, 0.8),
+        ("MilSim.Posture.Kneeling", 0.5, 120.0, 0.7, 0.7, 0.6),
+        ("MilSim.Posture.Prone", 0.15, 45.0, 0.45, 0.35, 1.2),
+    ]:
+        m = unreal.MilPostureModifiers()
+        m.set_editor_property("posture", make_tag(tag))
+        m.set_editor_property("speed_factor", speed)
+        m.set_editor_property("height", height)
+        m.set_editor_property("dispersion_factor", dispersion)
+        m.set_editor_property("visibility_factor", visibility)
+        m.set_editor_property("transition_seconds", transition)
+        postures.append(m)
+    stats.set_editor_property("postures", postures)
     asset.set_editor_property("stats", stats)
     asset.set_editor_property("primary_weapon", rifle)
     asset.set_editor_property("magazine_count", 7)
+    asset.set_editor_property("default_posture", make_tag("MilSim.Posture.Standing"))
     save(asset)
     return asset
 

@@ -1,6 +1,7 @@
 #include "MilUnitStore.h"
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
+#include "MilPosture.h"
 
 FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& InStats, const FMilUnitSpawnParams& Params,
 	const FMilWeaponStats* Weapon, int32 MagazineCount)
@@ -23,6 +24,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Paths.AddDefaulted();
 	FormationSlots.AddDefaulted();
 	Health.Add(MilSim::Health::MakeInitialHealth(InStats));
+	Postures.Add(MilSim::Posture::MakeInitial(Params.Posture.IsValid() ? Params.Posture : MilSimTags::Posture_Standing.GetTag()));
 	WeaponStats.Add(Weapon ? *Weapon : FMilWeaponStats());
 	WeaponStates.Add(Weapon ? MilSim::Weapons::MakeInitialState(*Weapon, MagazineCount) : FMilUnitWeaponState());
 
@@ -52,6 +54,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Paths.RemoveAtSwap(Index, EAllowShrinking::No);
 	FormationSlots.RemoveAtSwap(Index, EAllowShrinking::No);
 	Health.RemoveAtSwap(Index, EAllowShrinking::No);
+	Postures.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -73,6 +76,7 @@ void FMilUnitStore::Reset()
 	Paths.Reset();
 	FormationSlots.Reset();
 	Health.Reset();
+	Postures.Reset();
 	WeaponStats.Reset();
 	WeaponStates.Reset();
 	OrderStates.Reset();
@@ -212,4 +216,16 @@ bool FMilUnitStore::CanAct(FMilUnitId Id) const
 {
 	const FMilUnitHealth* H = FindHealth(Id);
 	return H && MilSim::Health::CanAct(*H);
+}
+
+const FMilUnitPosture* FMilUnitStore::FindPosture(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Postures[Index] : nullptr;
+}
+
+FMilUnitPosture* FMilUnitStore::FindPostureMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Postures[Index] : nullptr;
 }

@@ -27,6 +27,10 @@ struct MILSIMCORE_API FMilUnitSpawnParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	float Yaw = 0.f;
+
+	// Anfangshaltung (leer = Stehen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.Posture"))
+	FGameplayTag Posture;
 };
 
 // Speicher aller simulierten Einheiten als parallele, dichte Arrays (Structure of Arrays).
@@ -59,6 +63,8 @@ struct MILSIMCORE_API FMilUnitStore
 	const FMilUnitPath* FindPath(FMilUnitId Id) const;
 	const FMilUnitOrderState* FindOrderState(FMilUnitId Id) const;
 	const FMilUnitFormationSlot* FindFormationSlot(FMilUnitId Id) const;
+	const FMilUnitPosture* FindPosture(FMilUnitId Id) const;
+	FMilUnitPosture* FindPostureMutable(FMilUnitId Id);
 	const FMilUnitHealth* FindHealth(FMilUnitId Id) const;
 	FMilUnitHealth* FindHealthMutable(FMilUnitId Id);
 	const FMilUnitWeaponState* FindWeaponState(FMilUnitId Id) const;
@@ -84,6 +90,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitPath> GetPaths() const { return Paths; }
 	TConstArrayView<FMilUnitFormationSlot> GetFormationSlots() const { return FormationSlots; }
 	TConstArrayView<FMilUnitHealth> GetHealth() const { return Health; }
+	TConstArrayView<FMilUnitPosture> GetPostures() const { return Postures; }
 	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
 	TConstArrayView<FMilWeaponStats> GetWeaponStats() const { return WeaponStats; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
@@ -92,6 +99,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TArrayView<FMilUnitPath> GetPathsMutable() { return Paths; }
 	TArrayView<FMilUnitFormationSlot> GetFormationSlotsMutable() { return FormationSlots; }
 	TArrayView<FMilUnitWeaponState> GetWeaponStatesMutable() { return WeaponStates; }
+	TArrayView<FMilUnitPosture> GetPosturesMutable() { return Postures; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -118,6 +126,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitHealth> Health;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitPosture> Postures;
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitWeaponState> WeaponStates;

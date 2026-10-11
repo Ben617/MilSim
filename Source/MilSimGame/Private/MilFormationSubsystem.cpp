@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "MilEchelonDefinition.h"
 #include "MilFormationDefinition.h"
+#include "MilPosture.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
@@ -144,8 +145,9 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	SettledScratch.Reset();
+	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedFactorScratch);
 	MilSim::Movement::FollowStep(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
-		Store.GetPaths(), Store.GetStats(), FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch);
+		Store.GetPaths(), Store.GetStats(), FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch, SpeedFactorScratch);
 
 	if (!SettledScratch.IsEmpty())
 	{

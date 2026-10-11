@@ -22,7 +22,8 @@ namespace MilSim::Movement
 		TArrayView<FMilUnitPath> Paths,
 		float DeltaSeconds,
 		const FStepParams& Params,
-		TArray<int32>& OutFinishedIndices);
+		TArray<int32>& OutFinishedIndices,
+		TConstArrayView<float> SpeedCaps = {});	// optional je Einheit: Hoechstgeschwindigkeit (z. B. durch Haltung)
 
 	struct FFollowParams
 	{
@@ -54,5 +55,6 @@ namespace MilSim::Movement
 		TConstArrayView<FFollowEntry> Entries,
 		float DeltaSeconds,
 		const FFollowParams& Params,
-		TArray<int32>& OutSettledIndices);
+		TArray<int32>& OutSettledIndices,
+		TConstArrayView<float> SpeedFactors = {});	// optional je Einheit: Faktor auf die Aufholgeschwindigkeit (Haltung)
 }

@@ -33,4 +33,5 @@ private:
 	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 
 	TArray<int32> FinishedScratch;
+	TArray<float> SpeedCapScratch;
 };

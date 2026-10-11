@@ -38,6 +38,9 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> ToggleDebugUI;  // Bool:   Tab
 	UPROPERTY() TObjectPtr<UInputAction> FormTeam;       // Bool:   T
 	UPROPERTY() TObjectPtr<UInputAction> Reload;         // Bool:   N
+	UPROPERTY() TObjectPtr<UInputAction> PostureStand;   // Bool:   Y
+	UPROPERTY() TObjectPtr<UInputAction> PostureKneel;   // Bool:   X
+	UPROPERTY() TObjectPtr<UInputAction> PostureProne;   // Bool:   C
 
 	// Formationen, Index 0 = F1
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;

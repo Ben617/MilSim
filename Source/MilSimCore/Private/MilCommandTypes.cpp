@@ -19,12 +19,13 @@ namespace MilSim::Commands
 	bool IsSupportedType(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
-			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload;
+			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload
+			|| CommandType == MilSimTags::Command_SetPosture;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_SetFormation;
+		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture;
 	}
 
 	bool RequiresTarget(const FGameplayTag& CommandType)

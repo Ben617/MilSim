@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M3** (Waffen, Munition, Gesundheit). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M4** (Haltung). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -160,6 +160,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Weapons.Health` | Zustandsschwellen, Tote nehmen keinen Schaden |
 | `MilSim.Core.Weapons.StoreAndCommands` | Initialisierung aus Waffenwerten, Befehle filtern ausgefallene Einheiten, Konsistenz nach Entfernen |
 | `MilSim.Game.Integration.LeaderCasualty` | **PIE:** Zugführer fällt → Ersatzanker, niemand folgt dem Gefallenen, alle auf neuem Sollplatz, Gefallener bewegt sich nicht |
+| `MilSim.Core.Posture.Transitions` | Wechseldauer, Stillstand im Wechsel, Abbruch zurück, Modifikatoren/Rückfall |
+| `MilSim.Core.Posture.Movement` | Geschwindigkeitsgrenze im Pfadschritt, Folger mit Haltungsfaktor |
+| `MilSim.Core.Posture.StoreAndCommand` | Anfangshaltung, Haltungsbefehl braucht Parameter |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -227,13 +230,26 @@ Bewusst später (Phase 4): navmesh-bewusste Folgerplätze (Folger steuern derzei
 
 Simulationsschritt: Befehle → Formationszuordnung → Pfadbewegung → Formationsfolgen → **Kampf** → Raster.
 
+## Haltung (Phase 2, P2-M4)
+
+| Baustein | Aufgabe |
+|---|---|
+| `FMilPostureModifiers` (Core) | je Haltung (`MilSim.Posture.{Standing, Kneeling, Prone}`): Geschwindigkeitsfaktor, Höhe (Trefferfläche/Silhouette), Streuungsfaktor, Sichtbarkeitsfaktor, Wechseldauer – in `FMilUnitStats::Postures` je Einheitentyp |
+| `FMilUnitPosture` (Core, Fragment) | aktuelle Haltung, Ziel, verbleibende Wechselzeit |
+| `MilPosture.h` (Core) | `Request`, `Tick`, `SpeedFactor` (0 während des Wechsels), `ComputeSpeedFactors` (gebündelt), `FindModifiers` (neutral bei fehlendem Eintrag) |
+| Bewegung | `Movement::Step` mit Geschwindigkeitsgrenze je Einheit, `FollowStep` mit Haltungsfaktor; Gruppengeschwindigkeit eines Befehls berücksichtigt die (Ziel-)Haltung aller Einheiten |
+| Befehl `MilSim.Command.SetPosture` | Parameter-Tag = Haltung (Tasten Y/X/C) |
+| Darstellung | PLATZHALTER: Zylinderhöhe nach Haltung, liegend gekippt in Fraktionsfarbe; Auswahlprojektion auf Körpermitte je Haltung |
+
+Streuungs- und Sichtbarkeitsfaktor werden in P2-M5 (Schießen/Wahrnehmung) wirksam.
+
 ## Weg zu Mass Entity (Phase 3)
 
 Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
 
 | Phase 1 | Mass (UE 5.7) |
 |---|---|
-| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot`, `FMilUnitHealth`, `FMilUnitWeaponState` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
+| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot`, `FMilUnitHealth`, `FMilUnitWeaponState`, `FMilUnitPosture` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
 | `FMilUnitStats`, `FMilWeaponStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheiten-/Waffendefinition |
 | `FMilUnitStore` (Arrays + ID→Index) | `FMassEntityManager` / Archetypen; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt als stabile Spiel-ID |
 | `MilSim::Movement::Step` über Arrays | `UMassProcessor` mit `ForEachEntityChunk` |
