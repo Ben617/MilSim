@@ -5,6 +5,9 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "MilCombatSubsystem.h"
+#include "MilSimSettings.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilCommandSubsystem.h"
 #include "MilEchelonDefinition.h"
@@ -69,8 +72,8 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SBox)
-		.WidthOverride(380.f)
-		.HeightOverride(560.f)
+		.WidthOverride(420.f)
+		.HeightOverride(620.f)
 		[
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -83,6 +86,18 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					SNew(STextBlock)
 					.Text(LOCTEXT("Title", "Organisation (Debug)  [Tab]"))
 					.ColorAndOpacity(FLinearColor::White)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SNew(SButton)
+					.Text(this, &SMilOrgTreePanel::GetDefaultROEText)
+					.OnClicked(this, &SMilOrgTreePanel::OnDefaultROEClicked)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SNew(STextBlock)
+					.Text(this, &SMilOrgTreePanel::GetCombatStatsText)
+					.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.6f))
 				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
@@ -304,6 +319,11 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		{
 			Text += FString::Printf(TEXT("\nGesundheit: %s (%.0f/%.0f)"), *ConditionDisplayName(Health->Condition).ToString(), Health->Health, Health->MaxHealth);
 		}
+		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
+		{
+			Text += FString::Printf(TEXT("\nFeuer: %s%s"), Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("halten") : TEXT("frei"),
+				Combat->Target.IsValid() ? *FString::Printf(TEXT(" - Ziel %s%s"), *Combat->Target.ToString(), Combat->OrderedTarget == Combat->Target ? TEXT(" (befohlen)") : TEXT("")) : TEXT(""));
+		}
 		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
 		{
 			Text += Posture->IsTransitioning()
@@ -343,3 +363,34 @@ FText SMilOrgTreePanel::GetDetailsText() const
 }
 
 #undef LOCTEXT_NAMESPACE
+
+FText SMilOrgTreePanel::GetDefaultROEText() const
+{
+	const bool bHold = PlayerController.IsValid() && PlayerController->GetDefaultROE() == MilSimTags::ROE_HoldFire;
+	return FText::FromString(bHold ? TEXT("Eigene Einheiten: FEUER HALTEN (umschalten)") : TEXT("Eigene Einheiten: FEUER FREI bei Sicht (umschalten)"));
+}
+
+FReply SMilOrgTreePanel::OnDefaultROEClicked()
+{
+	if (PlayerController.IsValid())
+	{
+		PlayerController->ToggleDefaultROE();
+	}
+	return FReply::Handled();
+}
+
+FText SMilOrgTreePanel::GetCombatStatsText() const
+{
+	UWorld* World = GetWorld();
+	const UMilCombatSubsystem* Combat = World ? World->GetSubsystem<UMilCombatSubsystem>() : nullptr;
+	if (!Combat)
+	{
+		return FText::GetEmpty();
+	}
+	const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false);
+	const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"), false);
+	const UMilCombatSubsystem::FFactionStats B = Combat->GetFactionStats(Blue);
+	const UMilCombatSubsystem::FFactionStats R = Combat->GetFactionStats(Red);
+	return FText::FromString(FString::Printf(TEXT("Schuesse/Treffer  Blau %d/%d  Rot %d/%d  (Geschosse im Flug: %d)"),
+		B.ShotsFired, B.EnemyHits, R.ShotsFired, R.EnemyHits, Combat->NumProjectilesInFlight()));
+}

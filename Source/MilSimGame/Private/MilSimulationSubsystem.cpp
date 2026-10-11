@@ -43,6 +43,7 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 
 	RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
 	MovementSubsystem->DrawDebug();
+	CombatSubsystem->DrawDebug();
 }
 
 void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
@@ -54,7 +55,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 	FormationSubsystem->RebuildIfDirty();
 	MovementSubsystem->SimulateStep(StepSeconds);
 	FormationSubsystem->SimulateFollowStep(StepSeconds);
-	CombatSubsystem->SimulateStep(StepSeconds);
+	CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid);
 
 	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
 	GridPositionsScratch.Reset(Transforms.Num());

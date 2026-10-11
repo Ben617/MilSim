@@ -49,6 +49,8 @@ private:
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);
 	void ExecuteReload(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Posture);
+	void ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target);
+	void ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
 	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, const TCHAR* Reason);
 	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);

@@ -20,12 +20,12 @@ namespace MilSim::Commands
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
 			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload
-			|| CommandType == MilSimTags::Command_SetPosture;
+			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture;
+		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_SetROE;
 	}
 
 	bool RequiresTarget(const FGameplayTag& CommandType)
@@ -47,6 +47,15 @@ namespace MilSim::Commands
 		if (RequiresParameterTag(Request.CommandType) && !Request.ParameterTag.IsValid())
 		{
 			return EMilCommandRejectReason::InvalidTarget;
+		}
+		if (Request.CommandType == MilSimTags::Command_Attack)
+		{
+			// Ziel muss existieren, gegnerisch und handlungsfaehig sein
+			const FMilUnitIdentity* Target = Store.FindIdentity(Request.TargetUnit);
+			if (!Target || Target->Faction == Request.IssuerFaction || !Store.CanAct(Request.TargetUnit))
+			{
+				return EMilCommandRejectReason::InvalidTarget;
+			}
 		}
 		for (const FMilUnitId Unit : Request.Units)
 		{

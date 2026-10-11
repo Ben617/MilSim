@@ -28,6 +28,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;
 
+	// Einsatzregel neu erzeugter Einheiten (beide Seiten); im Spiel ueber das Panel fuer die eigene Seite umschaltbar
+	UPROPERTY(Config, EditAnywhere, Category = "Combat", meta = (Categories = "MilSim.ROE"))
+	FGameplayTag DefaultROE;
+
 	// Fester Simulationstakt (Schritte pro Sekunde)
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "5", ClampMax = "120", Units = "Hertz"))
 	float SimulationRate = 20.f;

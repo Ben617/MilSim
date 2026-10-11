@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "MilTestHelpers.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationLayout.h"
 #include "MilGameplayTags.h"
@@ -70,6 +71,7 @@ bool FMilCasualtyIntegrationTest::RunTest(const FString& Parameters)
 		}));
 	};
 
+	MilTest::SetCombatEnabled(false); // reine Bewegungs-/Formationspruefung ohne Feuergefecht
 	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
 	{
 		return false;
@@ -137,6 +139,7 @@ bool FMilCasualtyIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); return true; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }

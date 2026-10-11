@@ -4,6 +4,7 @@
 #include "NavigationSystem.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "MilTestHelpers.h"
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
@@ -48,6 +49,7 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		return false;
 	};
 
+	MilTest::SetCombatEnabled(false); // reine Bewegungs-/Formationspruefung ohne Feuergefecht
 	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(MapPath)))
 	{
 		return false;
@@ -193,6 +195,7 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); return true; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }

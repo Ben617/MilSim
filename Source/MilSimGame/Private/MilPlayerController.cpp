@@ -14,6 +14,8 @@
 #include "MilGameplayTags.h"
 #include "MilFormationDefinition.h"
 #include "MilUnitSubsystem.h"
+#include "MilUnitRepresentationActor.h"
+#include "MilSimSettings.h"
 #include "MilWeaponCycle.h"
 #include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
@@ -31,6 +33,7 @@ void AMilPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
+	DefaultROE = GetDefault<UMilSimSettings>()->DefaultROE;
 	if (IsLocalController())
 	{
 		FInputModeGameAndUI InputMode;
@@ -84,6 +87,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->PostureStand, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureStand);
 	Input->BindAction(InputSet->PostureKneel, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureKneel);
 	Input->BindAction(InputSet->PostureProne, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureProne);
+	Input->BindAction(InputSet->ToggleROE, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleROE);
 	for (int32 Index = 0; Index < InputSet->FormationHotkeys.Num(); ++Index)
 	{
 		Input->BindAction(InputSet->FormationHotkeys[Index], ETriggerEvent::Started, this, &AMilPlayerController::OnFormationHotkey, Index);
@@ -290,6 +294,21 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	{
 		return;
 	}
+	// Rechtsklick auf einen Gegner: Angriff
+	if (const FMilUnitId Enemy = FindEnemyUnderCursor(); Enemy.IsValid())
+	{
+		FMilCommandRequest Attack;
+		Attack.IssuerFaction = SelectionComponent->GetPlayerFaction();
+		Attack.CommandType = MilSimTags::Command_Attack;
+		Attack.TargetUnit = Enemy;
+		Attack.Units = SelectionComponent->GetSelection().GetUnits();
+		const FMilCommandResult AttackResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Attack);
+		SetCommandFeedback(AttackResult.IsAccepted()
+			? FString::Printf(TEXT("Angriff auf %s: %d Einheiten"), *Enemy.ToString(), AttackResult.NumUnits)
+			: FString(TEXT("Angriff nicht ausfuehrbar")));
+		return;
+	}
+
 	float MouseX, MouseY;
 	FHitResult Hit;
 	// Boden unter dem Mauszeiger (WorldStatic: Einheiten-Darstellungen blockieren nur Visibility)
@@ -487,4 +506,66 @@ void AMilPlayerController::SubmitPosture(const FGameplayTag& Posture, const TCHA
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: %d Einheiten"), Name, Result.NumUnits) : FString(TEXT("Haltungswechsel nicht moeglich")));
+}
+
+FMilUnitId AMilPlayerController::FindEnemyUnderCursor() const
+{
+	float MouseX, MouseY;
+	FHitResult Hit;
+	if (!GetMousePosition(MouseX, MouseY) || !GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_Visibility, false, Hit))
+	{
+		return FMilUnitId();
+	}
+	const AMilUnitRepresentationActor* Representation = Cast<AMilUnitRepresentationActor>(Hit.GetActor());
+	if (!Representation)
+	{
+		return FMilUnitId();
+	}
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	const FMilUnitIdentity* Identity = Store.FindIdentity(Representation->GetUnitId());
+	return Identity && Identity->Faction != SelectionComponent->GetPlayerFaction() && Store.CanAct(Identity->Id) ? Identity->Id : FMilUnitId();
+}
+
+void AMilPlayerController::OnToggleROE(const FInputActionValue& Value)
+{
+	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
+	if (Selected.IsEmpty())
+	{
+		return;
+	}
+	// Wenn irgendeine Einheit Feuer frei hat -> Feuer halten, sonst Feuer frei
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	bool bAnyFiring = false;
+	for (const FMilUnitId Unit : Selected)
+	{
+		const FMilUnitCombat* Combat = Store.FindCombat(Unit);
+		bAnyFiring |= Combat && Combat->ROE == MilSimTags::ROE_FireAtWill;
+	}
+	SubmitROE(Selected, bAnyFiring ? MilSimTags::ROE_HoldFire : MilSimTags::ROE_FireAtWill);
+}
+
+void AMilPlayerController::SubmitROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE)
+{
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_SetROE;
+	Request.ParameterTag = ROE;
+	Request.Units = Units;
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	const TCHAR* Name = ROE == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten") : TEXT("Feuer frei");
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: %d Einheiten"), Name, Result.NumUnits) : FString(TEXT("Einsatzregel nicht ausfuehrbar")));
+}
+
+void AMilPlayerController::ToggleDefaultROE()
+{
+	DefaultROE = DefaultROE == MilSimTags::ROE_HoldFire ? MilSimTags::ROE_FireAtWill.GetTag() : MilSimTags::ROE_HoldFire.GetTag();
+	TArray<FMilUnitId> Own;
+	for (const FMilUnitIdentity& Identity : GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore().GetIdentities())
+	{
+		if (Identity.Faction == SelectionComponent->GetPlayerFaction())
+		{
+			Own.Add(Identity.Id);
+		}
+	}
+	SubmitROE(Own, DefaultROE);
 }

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "MilIds.h"
 #include "MilCombatData.generated.h"
 
 // Kampfbezogener Laufzeitzustand je Einheit (spaetere Mass-Fragmente).
@@ -52,4 +53,31 @@ struct MILSIMCORE_API FMilUnitWeaponState
 
 	bool IsReloading() const { return ReloadRemaining > 0.f; }
 	int32 RoundsLoaded() const { return Magazines.IsValidIndex(LoadedMagazine) ? Magazines[LoadedMagazine] : 0; }
+};
+
+// Kampfverhalten je Einheit
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitCombat
+{
+	GENERATED_BODY()
+
+	// Einsatzregel: MilSim.ROE.FireAtWill / HoldFire
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
+	FGameplayTag ROE;
+
+	// Aktuell bekaempftes Ziel
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId Target;
+
+	// Befohlenes Ziel (Angriffsbefehl) - wird auch bei "Feuer halten" bekaempft
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId OrderedTarget;
+
+	// Zeit bis zur naechsten Zielsuche (gestaffelt)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float SearchCooldown = 0.f;
+
+	// Zustand des einheiteneigenen Zufallsgenerators (reproduzierbare Streuung)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 RandomSeed = 0;
 };

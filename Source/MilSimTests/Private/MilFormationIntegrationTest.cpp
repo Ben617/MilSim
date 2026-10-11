@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
+#include "MilTestHelpers.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationLayout.h"
 #include "MilFormationSubsystem.h"
@@ -116,6 +117,7 @@ bool FMilFormationIntegrationTest::RunTest(const FString& Parameters)
 		return World()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	};
 
+	MilTest::SetCombatEnabled(false); // reine Bewegungs-/Formationspruefung ohne Feuergefecht
 	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
 	{
 		return false;
@@ -217,6 +219,7 @@ bool FMilFormationIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); return true; }));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }

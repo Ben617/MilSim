@@ -41,6 +41,9 @@ private:
 	FText GetRowText(FMilOrgId Org) const;
 	FSlateColor GetRowColor(FMilOrgId Org) const;
 	FText GetDetailsText() const;
+	FText GetDefaultROEText() const;
+	FReply OnDefaultROEClicked();
+	FText GetCombatStatsText() const;
 
 	UWorld* GetWorld() const;
 

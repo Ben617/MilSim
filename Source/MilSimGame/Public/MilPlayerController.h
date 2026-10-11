@@ -41,6 +41,10 @@ public:
 	// Rueckmeldung zum letzten Befehl fuer das HUD (leer, wenn abgelaufen)
 	FString GetCommandFeedback() const;
 
+	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
+	void ToggleDefaultROE();
+	const FGameplayTag& GetDefaultROE() const { return DefaultROE; }
+
 	// Ab dieser Mausstrecke wird aus einem Klick ein Auswahlrahmen
 	UPROPERTY(EditAnywhere, Category = "Selection")
 	float DragSelectThresholdPixels = 6.f;
@@ -83,6 +87,10 @@ private:
 	void OnPostureKneel(const FInputActionValue& Value);
 	void OnPostureProne(const FInputActionValue& Value);
 	void SubmitPosture(const FGameplayTag& Posture, const TCHAR* Name);
+	void OnToggleROE(const FInputActionValue& Value);
+	void SubmitROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
+	// Gegnerische, handlungsfaehige Einheit unter dem Mauszeiger (sonst ungueltig)
+	FMilUnitId FindEnemyUnderCursor() const;
 	void CreateDebugUI();
 	void DestroyDebugUI();
 	EMilSelectionMode GetSelectionModeFromModifiers() const;
@@ -99,6 +107,7 @@ private:
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	FString CommandFeedback;
+	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;
 };

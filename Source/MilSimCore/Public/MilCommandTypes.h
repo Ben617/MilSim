@@ -41,6 +41,10 @@ struct MILSIMCORE_API FMilCommandRequest
 	// Zusatzparameter als Tag (z. B. Formation bei SetFormation)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	FGameplayTag ParameterTag;
+
+	// Ziel-Einheit (z. B. bei Attack)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FMilUnitId TargetUnit;
 };
 
 USTRUCT(BlueprintType)

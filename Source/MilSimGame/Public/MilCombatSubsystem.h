@@ -2,25 +2,86 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "MilBallistics.h"
 #include "MilIds.h"
 #include "MilCombatSubsystem.generated.h"
 
+class FMilSpatialGrid;
+class UMilOrganizationSubsystem;
 class UMilUnitSubsystem;
 
-// Kampfsimulation im festen Takt. P2-M3: Waffenzustand fortschreiben (Abklingzeit, Nachladen).
-// P2-M5: Zielsuche, Feuern, Treffer, Geschosse.
+// Kampfsimulation im festen Takt (vom UMilSimulationSubsystem):
+// Waffenzustand -> Zielsuche (gestaffelt, Sichtlinien-Budget) -> Feuern -> Sofortstrahl bzw. Geschoss -> Schaden.
+// Treffer werden analytisch gegen Einheitenzylinder aus Simulationsdaten berechnet (keine Actor-Physik);
+// die Umgebung verdeckt ueber Strahltests gegen die Welt (WorldStatic).
 UCLASS()
 class MILSIMGAME_API UMilCombatSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
+	struct FFactionStats
+	{
+		int32 ShotsFired = 0;
+		int32 EnemyHits = 0;
+		int32 FriendlyHits = 0;
+	};
+
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+	virtual void Deinitialize() override;
 
-	void SimulateStep(float StepSeconds);
+	// Grid: Raumraster ueber Einheitenindizes (Stand letzter Schritt; nur Vorauswahl, exakte Tests mit aktuellen Daten)
+	void SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid);
+
+	// Debug-Leuchtspuren (CVar MilSim.Debug.ShowShots), einmal pro Frame
+	void DrawDebug() const;
+
+	FFactionStats GetFactionStats(const FGameplayTag& Faction) const;
+	int32 NumProjectilesInFlight() const { return Projectiles.Num(); }
 
 private:
-	UPROPERTY(Transient)
-	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	struct FShotTrace
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector End = FVector::ZeroVector;
+		bool bHitUnit = false;
+		double Time = 0.0;
+	};
+
+	void PrepareStepData();
+	void UpdateTargets(float StepSeconds, const FMilSpatialGrid& Grid);
+	void FireWeapons(const FMilSpatialGrid& Grid);
+	void ResolveShot(int32 Shooter, int32 Target, const FMilSpatialGrid& Grid);
+	void StepProjectiles(float StepSeconds, const FMilSpatialGrid& Grid);
+	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
+	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
+		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt);
+	bool HasLineOfSight(const FVector& From, const FVector& To) const;
+	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
+	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
+
+	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+
+	TArray<FMilProjectile> Projectiles;
+	TArray<FShotTrace> Traces;
+	TMap<FGameplayTag, FFactionStats> Stats;
+
+	// Je Schritt aufbereitete Daten (Index = Einheitenindex)
+	TArray<FVector> Bases;
+	TArray<float> Radii;
+	TArray<float> Heights;
+	TMap<FMilOrgId, FMilUnitId> FocusTargets;
+	TArray<int32> QueryScratch;
+	int32 LineOfSightBudget = 0;
+
+	// Parameter (Phase 2 fest; spaeter in Einstellungen/Daten)
+	float SearchInterval = 0.5f;
+	int32 MaxLineOfSightTracesPerStep = 128;
+	int32 MaxCandidatesPerSearch = 8;
+	float MovingDispersionFactor = 2.f;
+	float WoundedDispersionFactor = 1.5f;
+	float DownedBodyHeight = 40.f;
 };

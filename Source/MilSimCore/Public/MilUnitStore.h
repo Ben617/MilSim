@@ -28,6 +28,10 @@ struct MILSIMCORE_API FMilUnitSpawnParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	float Yaw = 0.f;
 
+	// Anfangs-Einsatzregel (leer = Feuer frei)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
+	FGameplayTag ROE;
+
 	// Anfangshaltung (leer = Stehen)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (Categories = "MilSim.Posture"))
 	FGameplayTag Posture;
@@ -70,6 +74,10 @@ struct MILSIMCORE_API FMilUnitStore
 	const FMilUnitWeaponState* FindWeaponState(FMilUnitId Id) const;
 	FMilUnitWeaponState* FindWeaponStateMutable(FMilUnitId Id);
 	const FMilWeaponStats* FindWeaponStats(FMilUnitId Id) const;
+	// Schreibzugriff auf Waffenwerte nur fuer Tests/Debug (Werte stammen aus der Definition)
+	FMilWeaponStats* FindWeaponStatsMutable(FMilUnitId Id);
+	const FMilUnitCombat* FindCombat(FMilUnitId Id) const;
+	FMilUnitCombat* FindCombatMutable(FMilUnitId Id);
 	// Handlungsfaehig (existiert und Zustand gesund/verwundet)
 	bool CanAct(FMilUnitId Id) const;
 	FMilUnitFormationSlot* FindFormationSlotMutable(FMilUnitId Id);
@@ -91,6 +99,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitFormationSlot> GetFormationSlots() const { return FormationSlots; }
 	TConstArrayView<FMilUnitHealth> GetHealth() const { return Health; }
 	TConstArrayView<FMilUnitPosture> GetPostures() const { return Postures; }
+	TConstArrayView<FMilUnitCombat> GetCombat() const { return Combat; }
 	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
 	TConstArrayView<FMilWeaponStats> GetWeaponStats() const { return WeaponStats; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
@@ -100,6 +109,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TArrayView<FMilUnitFormationSlot> GetFormationSlotsMutable() { return FormationSlots; }
 	TArrayView<FMilUnitWeaponState> GetWeaponStatesMutable() { return WeaponStates; }
 	TArrayView<FMilUnitPosture> GetPosturesMutable() { return Postures; }
+	TArrayView<FMilUnitCombat> GetCombatMutable() { return Combat; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -129,6 +139,9 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitPosture> Postures;
+
+	UPROPERTY(SaveGame)
+	TArray<FMilUnitCombat> Combat;
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitWeaponState> WeaponStates;

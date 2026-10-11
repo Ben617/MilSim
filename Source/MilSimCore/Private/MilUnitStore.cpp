@@ -25,6 +25,10 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	FormationSlots.AddDefaulted();
 	Health.Add(MilSim::Health::MakeInitialHealth(InStats));
 	Postures.Add(MilSim::Posture::MakeInitial(Params.Posture.IsValid() ? Params.Posture : MilSimTags::Posture_Standing.GetTag()));
+	FMilUnitCombat& UnitCombat = Combat.AddDefaulted_GetRef();
+	UnitCombat.ROE = Params.ROE.IsValid() ? Params.ROE : MilSimTags::ROE_FireAtWill.GetTag();
+	UnitCombat.RandomSeed = static_cast<int32>(Id.Value * 2654435761u);	// fester Startwert je Einheit
+	UnitCombat.SearchCooldown = (Id.Value % 10) * 0.05f;					// Zielsuche staffeln
 	WeaponStats.Add(Weapon ? *Weapon : FMilWeaponStats());
 	WeaponStates.Add(Weapon ? MilSim::Weapons::MakeInitialState(*Weapon, MagazineCount) : FMilUnitWeaponState());
 
@@ -55,6 +59,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	FormationSlots.RemoveAtSwap(Index, EAllowShrinking::No);
 	Health.RemoveAtSwap(Index, EAllowShrinking::No);
 	Postures.RemoveAtSwap(Index, EAllowShrinking::No);
+	Combat.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -77,6 +82,7 @@ void FMilUnitStore::Reset()
 	FormationSlots.Reset();
 	Health.Reset();
 	Postures.Reset();
+	Combat.Reset();
 	WeaponStats.Reset();
 	WeaponStates.Reset();
 	OrderStates.Reset();
@@ -228,4 +234,22 @@ FMilUnitPosture* FMilUnitStore::FindPostureMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &Postures[Index] : nullptr;
+}
+
+FMilWeaponStats* FMilUnitStore::FindWeaponStatsMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &WeaponStats[Index] : nullptr;
+}
+
+const FMilUnitCombat* FMilUnitStore::FindCombat(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Combat[Index] : nullptr;
+}
+
+FMilUnitCombat* FMilUnitStore::FindCombatMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Combat[Index] : nullptr;
 }

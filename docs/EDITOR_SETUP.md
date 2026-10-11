@@ -81,12 +81,13 @@ Erzeugte Assets:
 | Shift + Zahl | Auswahl zur Kontrollgruppe hinzufügen |
 | Zahl | Kontrollgruppe auswählen; zweimal schnell = Kamera dorthin |
 | Leertaste | Kamera auf Auswahl fokussieren |
-| Rechtsklick (mit Auswahl) | Bewegen in Formation |
+| Rechtsklick (mit Auswahl) | Bewegen in Formation; auf einen Gegner: Angriff |
 | Strg + Rechtsklick | Schnell bewegen |
 | H | Halt (Bewegung abbrechen) |
 | F1 / F2 / F3 / F4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum) |
 | T | Aus der Auswahl einen neuen Trupp bilden |
 | N | Nachladen |
+| B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten |
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
@@ -98,6 +99,9 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 
 - Konsole `MilSim.Debug.DumpOrgs` – Organisationshierarchie ins Log
 - Konsole `MilSim.Debug.ShowPaths 1` – Bewegungspfade zeichnen
+- Konsole `MilSim.Debug.ShowShots 0/1` – Leuchtspuren aus/an
+- Konsole `MilSim.Combat.Enabled 0/1` – Kampf aus/an
+- Panel: Schaltfläche „Eigene Einheiten: Feuer frei / Feuer halten“ (Standard der eigenen Seite), Schuss-/Trefferstatistik
 - Konsole `MilDamageSelection 30` – (Debug-Cheat) Schaden auf die Auswahl
 - Konsole `MilFireSelection` – (Debug-Cheat) ein Schuss ohne Ziel für die Auswahl (Munitionsverbrauch, Nachladen testen)
 - Konsole `show Navigation` (bzw. Taste P im Editor-Viewport) – Navmesh anzeigen; im Spiel wird es zur Laufzeit erzeugt

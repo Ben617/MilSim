@@ -4,6 +4,7 @@
 #include "MilGameplayTags.h"
 #include "MilWeaponDefinition.h"
 #include "MilWeaponCycle.h"
+#include "MilSimSettings.h"
 
 bool UMilUnitSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -26,6 +27,10 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	if (!FinalParams.Posture.IsValid())
 	{
 		FinalParams.Posture = Definition.DefaultPosture;
+	}
+	if (!FinalParams.ROE.IsValid())
+	{
+		FinalParams.ROE = GetDefault<UMilSimSettings>()->DefaultROE;
 	}
 	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Definition.Stats, FinalParams, Weapon, Definition.MagazineCount);
 	UE_LOG(LogMilSim, Verbose, TEXT("Einheit %s erzeugt (%s) bei %s"), *Id.ToString(), *Definition.GetName(), *Params.Location.ToCompactString());

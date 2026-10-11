@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M4** (Haltung). Wird mit jedem Meilenstein fortgeschrieben.
+Stand: Phase 1 abgeschlossen (Tag `phase-1`), **Phase 2 – P2-M5** (Schießen). Wird mit jedem Meilenstein fortgeschrieben.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
 
 ## Module
@@ -163,6 +163,10 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Posture.Transitions` | Wechseldauer, Stillstand im Wechsel, Abbruch zurück, Modifikatoren/Rückfall |
 | `MilSim.Core.Posture.Movement` | Geschwindigkeitsgrenze im Pfadschritt, Folger mit Haltungsfaktor |
 | `MilSim.Core.Posture.StoreAndCommand` | Anfangshaltung, Haltungsbefehl braucht Parameter |
+| `MilSim.Core.Ballistics.CylinderHit` | Strahl/Zylinder (Mitte, vorbei, darüber, liegend, zu kurz, schräg), erster Körper im Weg, Verdeckung |
+| `MilSim.Core.Ballistics.Dispersion` | alle Richtungen im Kegel, Reproduzierbarkeit bei gleichem Startwert |
+| `MilSim.Core.Ballistics.TargetSelection` | Prioritäten der Zielwahl, Gleichstand, keine Sicht |
+| `MilSim.Game.Integration.Firefight` | **PIE:** Feuer frei → Treffer/Munitionsverbrauch/Schaden; Feuer halten beider Seiten → keine Schüsse; Angriffsbefehl mit Geschossflug → Ziel ausgeschaltet |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
@@ -243,13 +247,30 @@ Simulationsschritt: Befehle → Formationszuordnung → Pfadbewegung → Formati
 
 Streuungs- und Sichtbarkeitsfaktor werden in P2-M5 (Schießen/Wahrnehmung) wirksam.
 
+## Schießen (Phase 2, P2-M5)
+
+Ablauf je Schritt in `UMilCombatSubsystem::SimulateStep`: Waffenzustand → Geschosse fortbewegen → Zielsuche → Feuern.
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilBallistics.h` (Core) | `DisperseDirection` (Streukegel, einheiteneigener Zufall), `IntersectVerticalCylinder` (Strahl gegen Körperzylinder), `FindFirstUnitHit` (erster Körper im Weg, deterministisch), `SelectTarget` (befohlen > gemeinsames Ziel des Verbandes > bisheriges > nächstes), `FMilProjectile` |
+| `FMilUnitCombat` (Core, Fragment) | Einsatzregel `MilSim.ROE.{FireAtWill, HoldFire}`, aktuelles Ziel, befohlenes Ziel, Suchabklingzeit (gestaffelt), Zufallszustand |
+| Zielsuche | alle 0,5 s je Einheit (gestaffelt nach ID), Raster-Vorauswahl, Erkennungsreichweite = wirksame Reichweite × Sichtbarkeit der Zielhaltung, höchstens 8 Kandidaten und 128 Sichtlinien-Tests je Schritt (Budget) |
+| Treffer | Mündung → Zielmitte; Streuung = Waffe × Haltung × Bewegung (2×) × Verwundung (1,5×); Umgebung verdeckt (WorldStatic-Strahl), erster Einheitenzylinder im Weg wird getroffen (Eigenbeschuss möglich), Schaden über `UMilUnitSubsystem::ApplyDamage` |
+| Geschossflug | ab `ProjectileThresholdDistance` der Waffe: Datensatz mit Mündungsgeschwindigkeit, je Schritt Segment-Treffertest (Welt + Einheiten); ohne Fallkurve (Phase 2) |
+| Befehle | `MilSim.Command.Attack` (Rechtsklick auf Gegner; wird auch bei „Feuer halten“ bekämpft; Bewegungsbefehl hebt ihn auf), `MilSim.Command.SetROE` (Taste B für die Auswahl; „Feuer halten“ hebt Angriffsbefehle auf) |
+| Standard-Einsatzregel | `UMilSimSettings::DefaultROE` (beide Seiten: Feuer frei); Panel-Schaltfläche schaltet den Standard der eigenen Seite um und wendet ihn auf alle eigenen Einheiten an |
+| Debug | Leuchtspuren (CVar `MilSim.Debug.ShowShots`), Statistik je Fraktion (Schüsse, Treffer, Eigentreffer), CVar `MilSim.Combat.Enabled` (Tests) |
+
+Bewusst später: Trefferzonen/Rüstung/Durchschlag (Phase 4/5), Fallkurve und Wind, Unterdrückung/Moral (Phase 4), Raster-Traversierung (DDA) statt Radiusabfrage für lange Schüsse (Phase 3).
+
 ## Weg zu Mass Entity (Phase 3)
 
 Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
 
 | Phase 1 | Mass (UE 5.7) |
 |---|---|
-| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot`, `FMilUnitHealth`, `FMilUnitWeaponState`, `FMilUnitPosture` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
+| `FMilUnitIdentity`, `FMilUnitTransform`, `FMilUnitMovement`, `FMilUnitOrderState`, `FMilUnitPath`, `FMilUnitFormationSlot`, `FMilUnitHealth`, `FMilUnitWeaponState`, `FMilUnitPosture`, `FMilUnitCombat` | je ein `FMassFragment` (`MassEntityElementTypes.h`, Engine-Modul `MassEntity`) |
 | `FMilUnitStats`, `FMilWeaponStats` (Kopie je Einheit) | `FMassConstSharedFragment` je Einheiten-/Waffendefinition |
 | `FMilUnitStore` (Arrays + ID→Index) | `FMassEntityManager` / Archetypen; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt als stabile Spiel-ID |
 | `MilSim::Movement::Step` über Arrays | `UMassProcessor` mit `ForEachEntityChunk` |

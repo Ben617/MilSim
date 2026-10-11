@@ -51,6 +51,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->PostureStand = MakeAction(Set, TEXT("IA_PostureStand"), EInputActionValueType::Boolean);
 	Set->PostureKneel = MakeAction(Set, TEXT("IA_PostureKneel"), EInputActionValueType::Boolean);
 	Set->PostureProne = MakeAction(Set, TEXT("IA_PostureProne"), EInputActionValueType::Boolean);
+	Set->ToggleROE = MakeAction(Set, TEXT("IA_ToggleROE"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -88,6 +89,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->PostureStand, EKeys::Y);
 	Map(Context, Set->PostureKneel, EKeys::X);
 	Map(Context, Set->PostureProne, EKeys::C);
+	Map(Context, Set->ToggleROE, EKeys::B);
 
 	const FKey FunctionKeys[] = { EKeys::F1, EKeys::F2, EKeys::F3, EKeys::F4, EKeys::F5, EKeys::F6, EKeys::F7, EKeys::F8 };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(FunctionKeys); ++Index)

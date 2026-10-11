@@ -119,6 +119,16 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			ExecuteSetPosture(Units, Pending.Request.ParameterTag);
 			continue;
 		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Attack)
+		{
+			ExecuteAttack(Units, Pending.Request.TargetUnit);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_SetROE)
+		{
+			ExecuteSetROE(Units, Pending.Request.ParameterTag);
+			continue;
+		}
 		ExecuteMove(Pending.Id, Pending.Request, Units);
 		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: %d Einheiten nach %s"),
 			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
@@ -209,9 +219,10 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	FActiveCommand& Command = ActiveCommands.Add(CommandId);
 	Command.Type = Request.CommandType;
 
-	// Alle Einheiten gehoeren zum Befehl; Folger erhalten keinen eigenen Pfad
+	// Alle Einheiten gehoeren zum Befehl; Folger erhalten keinen eigenen Pfad. Ein Bewegungsbefehl hebt Angriffsbefehle auf.
 	for (const FMilUnitId Unit : Units)
 	{
+		Store.FindCombatMutable(Unit)->OrderedTarget = FMilUnitId();
 		Store.FindPathMutable(Unit)->Reset();
 		FMilUnitOrderState* Order = Store.FindOrderStateMutable(Unit);
 		Order->CurrentCommand = CommandId;
@@ -383,4 +394,34 @@ void UMilCommandSubsystem::ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, 
 		Changed += MilSim::Posture::Request(*Store.FindPostureMutable(Unit), Posture, *Store.FindStats(Unit)) ? 1 : 0;
 	}
 	UE_LOG(LogMilSimCommand, Log, TEXT("Haltung %s: %d von %d Einheiten wechseln"), *Posture.ToString(), Changed, Units.Num());
+}
+
+void UMilCommandSubsystem::ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (const FMilUnitId Unit : Units)
+	{
+		FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+		Combat->OrderedTarget = Target;
+		Combat->SearchCooldown = 0.f; // sofort neu bewerten (Sichtlinie)
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Angriff auf %s durch %d Einheiten"), *Target.ToString(), Units.Num());
+}
+
+void UMilCommandSubsystem::ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const bool bHold = ROE == MilSimTags::ROE_HoldFire;
+	for (const FMilUnitId Unit : Units)
+	{
+		FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+		Combat->ROE = ROE;
+		if (bHold)
+		{
+			// Feuer einstellen hebt auch Angriffsbefehle auf
+			Combat->OrderedTarget = FMilUnitId();
+			Combat->Target = FMilUnitId();
+		}
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Einsatzregel %s fuer %d Einheiten"), *ROE.ToString(), Units.Num());
 }
