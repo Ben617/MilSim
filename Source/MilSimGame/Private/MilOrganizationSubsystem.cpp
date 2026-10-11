@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "MilEchelonDefinition.h"
+#include "MilLeadership.h"
 #include "MilOrgInstantiation.h"
 #include "MilOrgTemplate.h"
 #include "MilSimLog.h"
@@ -16,7 +17,7 @@ bool UMilOrganizationSubsystem::DoesSupportWorldType(const EWorldType::Type Worl
 void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	Collection.InitializeDependency<UMilUnitSubsystem>();
+	Collection.InitializeDependency<UMilUnitSubsystem>()->OnUnitConditionChanged.AddUObject(this, &UMilOrganizationSubsystem::HandleUnitConditionChanged);
 
 	TArray<const UMilEchelonDefinition*> Echelons;
 	for (const TSoftObjectPtr<UMilEchelonDefinition>& SoftEchelon : GetDefault<UMilSimSettings>()->EchelonDefinitions)
@@ -35,8 +36,44 @@ void UMilOrganizationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UE_LOG(LogMilSimOrg, Log, TEXT("%d Ebenendefinitionen geladen."), Echelons.Num());
 }
 
+void UMilOrganizationSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
+{
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (Units && !Units->GetStore().CanAct(Unit))
+	{
+		ApplySuccession(Unit);
+	}
+}
+
+void UMilOrganizationSubsystem::ApplySuccession(FMilUnitId Unit)
+{
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (!Units)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = Units->GetStore();
+	TArray<FMilOrgId> Commanded;
+	MilSim::Leadership::FindOrgsCommandedBy(Model, Unit, Commanded);
+	const TArray<FGameplayTag>& Priority = GetDefault<UMilSimSettings>()->CommanderRolePriority;
+	for (const FMilOrgId Org : Commanded)
+	{
+		const FMilUnitId Successor = MilSim::Leadership::SelectSuccessor(Model, Org,
+			[&Store](FMilUnitId U) { return Store.CanAct(U); },
+			[&Store](FMilUnitId U) { const FMilUnitIdentity* Identity = Store.FindIdentity(U); return Identity ? Identity->Role : FGameplayTag(); },
+			Priority);
+		Model.SetCommander(Org, Successor);
+		UE_LOG(LogMilSimOrg, Log, TEXT("%s: Befehlshaber %s ausgefallen, Nachfolger %s"), *GetOrgPath(Org), *Unit.ToString(),
+			Successor.IsValid() ? *Successor.ToString() : TEXT("keiner"));
+	}
+}
+
 void UMilOrganizationSubsystem::Deinitialize()
 {
+	if (UMilUnitSubsystem* Units = GetWorld() ? GetWorld()->GetSubsystem<UMilUnitSubsystem>() : nullptr)
+	{
+		Units->OnUnitConditionChanged.RemoveAll(this);
+	}
 	OnHierarchyChanged.Clear();
 	EchelonDefinitions.Reset();
 	Model.Reset();

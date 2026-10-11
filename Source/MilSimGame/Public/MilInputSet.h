@@ -33,6 +33,8 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Select;         // Bool:   linke Maustaste
 	UPROPERTY() TObjectPtr<UInputAction> Cancel;         // Bool:   Escape
 	UPROPERTY() TObjectPtr<UInputAction> FocusSelection; // Bool:   Leertaste
+	UPROPERTY() TObjectPtr<UInputAction> SelectParentLevel; // Bool: Bild auf (uebergeordneter Verband)
+	UPROPERTY() TObjectPtr<UInputAction> SelectChildLevel;  // Bool: Bild ab (Unterverband)
 	UPROPERTY() TObjectPtr<UInputAction> Command;        // Bool:   rechte Maustaste
 	UPROPERTY() TObjectPtr<UInputAction> Stop;           // Bool:   H
 	UPROPERTY() TObjectPtr<UInputAction> ToggleDebugUI;  // Bool:   Tab

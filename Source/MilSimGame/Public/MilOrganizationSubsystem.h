@@ -51,8 +51,12 @@ public:
 	// Hierarchie ins Log schreiben (Konsole: MilSim.Debug.DumpOrgs)
 	void DumpToLog() const;
 
+	// Befehlshaber-Nachfolge (P4-M2) fuer alle Verbaende, die Unit fuehrt (bei Ausfall automatisch)
+	void ApplySuccession(FMilUnitId Unit);
+
 private:
 	void DumpOrgRecursive(FMilOrgId Org, int32 Depth) const;
+	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 
 	UPROPERTY()
 	FMilOrganizationModel Model;

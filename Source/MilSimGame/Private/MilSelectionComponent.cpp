@@ -78,6 +78,48 @@ void UMilSelectionComponent::SelectOrganization(FMilOrgId Org, EMilSelectionMode
 	}
 }
 
+void UMilSelectionComponent::SelectParentLevel()
+{
+	if (const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>())
+	{
+		TArray<FMilUnitId> Units;
+		MilSim::Selection::ExpandToParentLevel(Orgs->GetModel(), Selection.GetUnits(), Units);
+		SetSelection(Units, EMilSelectionMode::Replace);
+	}
+}
+
+void UMilSelectionComponent::SelectChildLevel()
+{
+	if (const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>())
+	{
+		TArray<FMilUnitId> Units;
+		MilSim::Selection::NarrowToChildLevel(Orgs->GetModel(), Selection.GetUnits(), Units);
+		SetSelection(Units, EMilSelectionMode::Replace);
+	}
+}
+
+void UMilSelectionComponent::SelectComparable(FMilUnitId Unit, EMilSelectionMode Mode)
+{
+	const UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	const FMilUnitIdentity* Reference = UnitSys ? UnitSys->GetStore().FindIdentity(Unit) : nullptr;
+	if (!Reference)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSys->GetStore();
+	const FPrimaryAssetId Definition = Reference->DefinitionId;
+	const FGameplayTag Faction = Reference->Faction;
+	TArray<FMilScreenCandidate> Candidates;
+	GatherScreenCandidates(Candidates, false);
+	TArray<FMilUnitId> Units;
+	MilSim::Selection::CollectComparable(Candidates, [&Store, &Definition, &Faction](FMilUnitId Id)
+	{
+		const FMilUnitIdentity* Identity = Store.FindIdentity(Id);
+		return Identity && Identity->DefinitionId == Definition && Identity->Faction == Faction && Store.CanAct(Id);
+	}, Units);
+	SetSelection(Units, Mode);
+}
+
 void UMilSelectionComponent::ClearSelection()
 {
 	NotifyIfChanged(Selection.Clear());

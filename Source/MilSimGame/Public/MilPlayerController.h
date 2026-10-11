@@ -74,6 +74,8 @@ private:
 	void OnSelectCompleted(const FInputActionValue& Value);
 	void OnCancel(const FInputActionValue& Value);
 	void OnFocusSelection(const FInputActionValue& Value);
+	void OnSelectParentLevel(const FInputActionValue& Value);
+	void OnSelectChildLevel(const FInputActionValue& Value);
 	void OnControlGroup(int32 Index);
 	void FocusCameraOnSelection();
 	void OnCommand(const FInputActionValue& Value);
@@ -104,6 +106,9 @@ private:
 	bool bCameraDragging = false;
 	bool bSelectPressed = false;
 	FMilDoubleTapDetector ControlGroupDoubleTap;
+	// Doppelklick auf eine Einheit (vergleichbare Einheiten auswaehlen)
+	FMilDoubleTapDetector UnitDoubleClick;
+	float UnitDoubleClickSeconds = 0.35f;
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	FString CommandFeedback;

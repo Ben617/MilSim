@@ -79,6 +79,8 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
 	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
 	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
+	Input->BindAction(InputSet->SelectParentLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectParentLevel);
+	Input->BindAction(InputSet->SelectChildLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectChildLevel);
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
@@ -231,8 +233,31 @@ void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 	}
 	else
 	{
-		SelectionComponent->SelectAtScreenPosition(SelectStartPosition, Mode);
+		// Doppelklick auf dieselbe Einheit: vergleichbare Einheiten (P4-M2)
+		const FMilUnitId Clicked = SelectionComponent->TraceUnitAt(SelectStartPosition);
+		if (Clicked.IsValid() && UnitDoubleClick.Register(static_cast<int32>(GetTypeHash(Clicked)), GetWorld()->GetRealTimeSeconds(), UnitDoubleClickSeconds))
+		{
+			SelectionComponent->SelectComparable(Clicked, Mode);
+		}
+		else
+		{
+			if (!Clicked.IsValid())
+			{
+				UnitDoubleClick.Reset();
+			}
+			SelectionComponent->SelectAtScreenPosition(SelectStartPosition, Mode);
+		}
 	}
+}
+
+void AMilPlayerController::OnSelectParentLevel(const FInputActionValue& Value)
+{
+	SelectionComponent->SelectParentLevel();
+}
+
+void AMilPlayerController::OnSelectChildLevel(const FInputActionValue& Value)
+{
+	SelectionComponent->SelectChildLevel();
 }
 
 void AMilPlayerController::OnCancel(const FInputActionValue& Value)

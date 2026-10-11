@@ -269,6 +269,11 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
 
 	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Units.Num());
+	if (Node->bIndependent)
+	{
+		Text += TEXT("  [selbststaendig]");
+	}
+	Text += Node->Commander.IsValid() ? FString::Printf(TEXT("  Fuehrer %s"), *Node->Commander.ToString()) : FString(TEXT("  ohne Fuehrer"));
 	if (const UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>())
 	{
 		const UMilFormationDefinition* Formation = Formations->FindDefinition(Formations->GetEffectiveFormationTag(Org));

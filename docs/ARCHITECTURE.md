@@ -194,6 +194,10 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.NavClearance` | **PIE (Stress-Karte):** 3 000 Zufallsstrecken im Hindernisfeld – „frei“ ist nie blockiert; Punkt im Gebäude nicht frei, offenes Gelände frei |
 | `MilSim.Core.Orders.StatusAndAbort` | Abbruch nach Verlusten/Zeit/Munition (Grenzen, Vorrang), Endstatus je Austrittsgründen, Status aus Kindern |
 | `MilSim.Game.Integration.Orders` | **PIE (direkte Schritte):** liegender Zug steht zum Marsch auf, Auftrag aktiv → erfüllt (alle angekommen, letzter Auftrag des Zuges); Zeitgrenze 1 s → abgebrochen (Timeout), kein Auftrag/Befehlspfad mehr; Ablösung → Superseded; Policy Keep → bleibt liegen |
+| `MilSim.Core.Leadership.Succession` | Nachfolge: Befehlshaber bleibt, Rolle vor Reihenfolge, Gruppenführer übernimmt Zug, Nachfolger des Nachfolgers, eingegliederte vor selbstständigen Unterverbänden, niemand handlungsfähig; Verbände eines Befehlshabers (tiefste zuerst) |
+| `MilSim.Core.Selection.LevelsAndComparable` | Ebenenwechsel Einheit → Trupp → Gruppe → Zug (bleibt oben), zwei Trupps → zwei Gruppen; nach unten Zug → erste Gruppe → Trupp → Fokuseinheit, Fokus in Gruppe 2; vergleichbare sichtbare Einheiten |
+| `MilSim.Game.Integration.Leadership` | **PIE:** Zugführer fällt → Gruppenführer führt den Zug; fällt dieser → Truppführer führt Gruppe und Zug; Zug erfüllt danach einen Marschauftrag |
+| `MilSim.Game.Integration.CompanyMove` | **PIE (Stress-Karte):** Kompanie aus dem Template (85 Soldaten, 4 Ebenen) erfüllt einen Marschauftrag als Formation |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -417,6 +421,17 @@ VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, E
 | Debug-Panel | Zeile „Verbandsauftrag: Typ – Status (Ergebnis), Dauer, Einheiten“ bzw. „Letzter Auftrag …“ für den obersten vollständig ausgewählten Verband |
 
 Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordnung → … (Rest unverändert). Sofortbefehle (Halt, Formation, Haltung, ROE, Nachladen, Trupp bilden, Feuer auf Ziel) erzeugen keinen Auftrag.
+
+## Hierarchie und Führung (Phase 4, P4-M2)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilLeadership.h` (Core) | `SelectSuccessor` (bisheriger Befehlshaber, sonst direkte Einheit nach Rollenpriorität und Reihenfolge, sonst Führer des ersten eingegliederten, dann selbstständigen Unterverbandes – rekursiv), `FindOrgsCommandedBy` (tiefste zuerst) |
+| `UMilOrganizationSubsystem::ApplySuccession` | bei Ausfall eines Befehlshabers für alle von ihm geführten Verbände (Unterverbände zuerst) den Nachfolger setzen; Rollenpriorität `UMilSimSettings::CommanderRolePriority` (Standard: `MilSim.Role.Leader`) |
+| `MilSelection.h` (Core) | `ExpandToParentLevel`, `NarrowToChildLevel` (Ebenenwechsel), `CollectComparable` (Doppelklick) |
+| `UMilSelectionComponent` / `AMilPlayerController` | Bild auf / Bild ab = übergeordneter Verband / Unterverband der ersten ausgewählten Einheit; Doppelklick auf eine Einheit = alle sichtbaren handlungsfähigen Einheiten gleichen Typs und gleicher Fraktion |
+| Templates | `DA_Org_Company` (Führer + 3 Züge = 85), `DA_Org_Battalion` (Führer + 3 Kompanien = 256) per `create_phase4_content.py` |
+| Debug-Panel | Zeile je Verband zusätzlich „[selbststaendig]“ und „Fuehrer U…“ |
 
 ## Weg zu Mass Entity (Phase 3)
 

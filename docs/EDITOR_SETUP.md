@@ -69,6 +69,8 @@ Erzeugte Assets:
 |---|---|
 | W/A/S/D, Pfeiltasten | Kamera schwenken |
 | Shift + W/A/S/D, Pfeiltasten | Kamera schnell schwenken (3-fach, `FastPanMultiplier` am Pawn) |
+| Bild auf / Bild ab | Auswahl auf übergeordneten Verband erweitern / auf Unterverband der ersten ausgewählten Einheit verkleinern |
+| Doppelklick auf Einheit | alle sichtbaren eigenen Einheiten gleichen Typs auswählen |
 | Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
 | Mittlere Maustaste halten + ziehen | Kamera schwenken |
 | Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |
@@ -124,3 +126,4 @@ Headless-Prüfung der Karte:
 - **Lastszenario im Spiel ansehen:** Karte `L_Phase3_Stress` öffnen, PIE starten – der Actor `BenchmarkScenario_Fight5000` erzeugt sofort 5 000 Soldaten und erteilt die Gefechtsbefehle (Soldatenzahl/Lastfall im Details-Panel; in automatisierten Tests inaktiv). Weitere Szenarien per Konsole (`^`): `MilSim.Bench.Spawn <N>`, `MilSim.Bench.Orders <Move|Fight|Order|Far>`; `stat unit`, `stat MilSim`; Messwerte auch im Debug-Panel (Tab). `MilSim.Bench.Report` schreibt die Statistik ins Log.
 - **Kamera:** Bewegungsbereich wird beim Spielstart aus den Navmesh-Volumen der Karte bestimmt (+ 100 m Rand; Stress-Karte 2,4 × 1,2 km, Sandbox 500 × 500 m), Zoom bis 1,5 km.
 - **Aufträge (P4-M1):** Das Debug-Panel zeigt für den ausgewählten Verband den laufenden Auftrag (Status, Dauer, verbliebene Einheiten) bzw. den letzten mit Ergebnis (erfüllt, abgebrochen …). Einheiten stehen zum Marschieren automatisch auf.
+- **Führung (P4-M2):** Fällt ein Befehlshaber, übernimmt automatisch ein Nachfolger (Rollenpriorität unter Projekteinstellungen → MilSim → Organization). Das Panel zeigt je Verband den Führer und „selbstständig“. Kompanie-/Bataillons-Templates: `create_phase4_content.py`.

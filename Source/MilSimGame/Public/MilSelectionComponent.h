@@ -34,6 +34,12 @@ public:
 	void SelectOrganization(FMilOrgId Org, EMilSelectionMode Mode);
 	void ClearSelection();
 
+	// Ebenenwechsel (P4-M2): zum uebergeordneten Verband bzw. zum Unterverband der ersten ausgewaehlten Einheit
+	void SelectParentLevel();
+	void SelectChildLevel();
+	// Doppelklick (P4-M2): alle sichtbaren Einheiten gleichen Typs und gleicher Fraktion wie Unit
+	void SelectComparable(FMilUnitId Unit, EMilSelectionMode Mode);
+
 	// Kontrollgruppen: aktuelle Auswahl speichern/ergaenzen bzw. Gruppe auswaehlen
 	void AssignControlGroup(int32 Index);
 	void AddSelectionToControlGroup(int32 Index);

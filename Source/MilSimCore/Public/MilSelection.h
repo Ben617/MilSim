@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "MilIds.h"
+
+struct FMilOrganizationModel;
 #include "MilSelection.generated.h"
 
 UENUM(BlueprintType)
@@ -55,4 +57,18 @@ namespace MilSim::Selection
 
 	// Naechster sichtbarer Kandidat innerhalb MaxDistancePixels, sonst ungueltige ID
 	MILSIMCORE_API FMilUnitId FindNearest(TConstArrayView<FMilScreenCandidate> Candidates, const FVector2D& Point, float MaxDistancePixels);
+
+	// Vergleichbare Einheiten (Doppelklick, P4-M2): alle sichtbaren Kandidaten, fuer die IsComparable gilt, in
+	// Kandidatenreihenfolge
+	MILSIMCORE_API void CollectComparable(TConstArrayView<FMilScreenCandidate> Candidates, TFunctionRef<bool(FMilUnitId)> IsComparable, TArray<FMilUnitId>& OutUnits);
+
+	// Ebenenwechsel nach oben (P4-M2): oberste vollstaendig ausgewaehlte Verbaende -> ihre Vorgesetzten, einzelne
+	// Einheiten -> ihr Verband. OutUnits = alle Einheiten der neuen Verbaende (Vorordnung); unveraendert, wenn bereits
+	// oberste Ebene.
+	MILSIMCORE_API void ExpandToParentLevel(const FMilOrganizationModel& Model, TConstArrayView<FMilUnitId> Selected, TArray<FMilUnitId>& OutUnits);
+
+	// Ebenenwechsel nach unten (P4-M2): vom obersten vollstaendig ausgewaehlten Verband der Fokuseinheit (erste der
+	// Auswahl) zu dessen Unterverband mit der Fokuseinheit; ist die Fokuseinheit direktes Mitglied (z. B. Fuehrer), zum
+	// ersten Unterverband; ohne Unterverband bzw. ohne vollstaendigen Verband -> nur die Fokuseinheit.
+	MILSIMCORE_API void NarrowToChildLevel(const FMilOrganizationModel& Model, TConstArrayView<FMilUnitId> Selected, TArray<FMilUnitId>& OutUnits);
 }

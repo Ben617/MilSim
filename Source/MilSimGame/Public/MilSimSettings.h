@@ -26,6 +26,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<UMilEchelonDefinition>> EchelonDefinitions;
 
+	// Befehlshaber-Nachfolge (P4-M2): Rollen in absteigender Prioritaet (MilSim.Role.*); andere Rollen danach
+	UPROPERTY(Config, EditAnywhere, Category = "Organization", meta = (Categories = "MilSim.Role"))
+	TArray<FGameplayTag> CommanderRolePriority;
+
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;
