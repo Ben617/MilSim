@@ -49,6 +49,10 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P4-M1 … P4-M3 (2026-10-11)
+
+Fight 5 040 nach P4-M3: Mittel **3,45 ms**, p99 **7,15 ms** (Budget 4 / 8 ms erfüllt, Reserve kleiner). Mehrkosten durch Formationszuordnung mit Platzzuordnung nach Lage und Spreizung im Gefecht (FormationAssign Mittel 0,41 ms, einzelne Neuberechnung bis 3,1 ms); Spreizung deshalb nur je Sekunde geprüft und mit Ausfall-Neuberechnungen gebündelt. Move/Far unverändert (2,2 / 1,6 ms). Kandidat für später: Neuberechnung je oberstem Verband statt der ganzen Hierarchie.
+
 ### P3-M7 – Abschluss (2026-10-11)
 
 Alle Budgets erfüllt (Tabelle oben). Für den Sichttest: Kamerabereich aus den Navmesh-Volumen der Karte (Stress-Karte 2,4 × 1,2 km), Zoom bis 1,5 km, Szenario-Actor in `L_Phase3_Stress` (5 000 Soldaten, Gefecht beim Spielstart). Sichttest des Benutzers bestanden.

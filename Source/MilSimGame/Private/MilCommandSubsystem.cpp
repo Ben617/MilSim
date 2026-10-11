@@ -361,6 +361,28 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		OutWaypoints.Append(Points); // ohne Startpunkt
 		return;
 	}
+	// Ziel nicht auf dem Navmesh (z. B. jenseits des Kartenrands, P4-M3): auf das Navmesh projizieren bzw. vom Start aus
+	// bis kurz vor den Rand zurueckziehen - nie per direkter Linie vom Navmesh herunterlaufen
+	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		FNavLocation Projected;
+		FVector Reachable = Goal;
+		FVector Hit;
+		if (Navigation->ProjectPointToNavigation(Goal, Projected, FVector(1000.f, 1000.f, 500.f)))
+		{
+			Reachable = Projected.Location;
+		}
+		else if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Start, Goal, Hit))
+		{
+			Reachable = Hit + (Start - Hit).GetSafeNormal2D() * FMath::Min(100.f, static_cast<float>(FVector::Dist2D(Start, Hit)));
+		}
+		MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
+		if (MilSim::Navigation::FindPath(GetWorld(), Start, Reachable, Points))
+		{
+			OutWaypoints.Append(Points);
+			return;
+		}
+	}
 	if (!bWarnedNoNavigation)
 	{
 		UE_LOG(LogMilSimMovement, Warning, TEXT("Kein Navigationspfad gefunden (Navmesh fehlt oder wird noch erzeugt) - direkte Linie als Rueckfall."));

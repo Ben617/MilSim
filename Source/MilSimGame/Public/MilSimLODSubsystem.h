@@ -36,6 +36,9 @@ public:
 	// Einheiten je Stufe im aktuellen Schritt (High, Medium, Low)
 	int32 NumAt(EMilSimLOD Level) const { return Counts[static_cast<int32>(Level)]; }
 
+	// Oberster Verband hat Feindkontakt (mindestens ein Soldat mit Ziel; Stand der letzten vollstaendigen Bestimmung)
+	bool IsRootInContact(FMilOrgId Root) const { return ContactRoots.Contains(Root); }
+
 private:
 	FMilSimLODParams Params;
 	int64 StepIndex = 0;
@@ -43,6 +46,7 @@ private:
 	TArray<float> EnemyDistances;
 	TArray<uint32> Keys;
 	TMap<FMilOrgId, EMilSimLOD> OrgLevels;
+	TSet<FMilOrgId> ContactRoots;
 	int32 Counts[3] = {};
 
 	// Puffer

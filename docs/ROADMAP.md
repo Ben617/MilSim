@@ -38,7 +38,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Phase 4 – Organisation und Taktik
 
-**Freigegeben 2026-10-11** mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
+**Freigegeben 2026-10-11; P4-M0 … P4-M3 umgesetzt** – mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
 
 **Ziel:** vollständig konfigurierbare Hierarchie, Formationen, kontextabhängige Befehle, Befehlsketten, Moral und Einsatzbereitschaft, Deckungs- und Gefahrenbewertung.
 

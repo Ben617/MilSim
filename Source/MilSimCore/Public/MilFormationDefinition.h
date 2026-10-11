@@ -25,5 +25,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation")
 	FMilFormationParams Params;
 
+	// Abstaende im Gefecht (Feindkontakt des obersten Verbandes, P4-M3): Faktor auf seitlichen und Tiefenabstand
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "1", ClampMax = "4"))
+	float ContactSpacingFactor = 1.5f;
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

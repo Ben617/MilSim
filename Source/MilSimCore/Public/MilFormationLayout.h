@@ -13,6 +13,9 @@ enum class EMilFormationShape : uint8
 	Column,	// hintereinander
 	Wedge,	// Keil: Fuehrer vorne, Elemente schraeg nach hinten versetzt
 	Block,	// Raster, Fuehrer vorne Mitte
+	EchelonLeft,	// Staffel links: Elemente schraeg nach links hinten (P4-M3)
+	EchelonRight,	// Staffel rechts: Elemente schraeg nach rechts hinten (P4-M3)
+	DoubleColumn,	// Doppelkolonne: Fuehrer vorne, dahinter paarweise links/rechts (P4-M3)
 };
 
 // Geometrische Parameter einer Formation (aus UMilFormationDefinition)
@@ -55,6 +58,8 @@ namespace MilSim::Formation
 	MILSIMCORE_API FVector RotateOffset(const FVector2D& Offset, float YawDegrees);
 
 	using FParamsLookup = TFunctionRef<FMilFormationParams(FMilOrgId)>;
+	// Aktuelle Lage einer Einheit (Welt-XY, Blickrichtung); false = unbekannt
+	using FPoseLookup = TFunctionRef<bool(FMilUnitId, FVector2D& /*OutLocation*/, float& /*OutYaw*/)>;
 	// true = Einheit nimmt an der Formation teil (existiert, ist handlungsfaehig, nicht abgekoppelt)
 	using FUnitFilter = TFunctionRef<bool(FMilUnitId)>;
 
@@ -72,6 +77,15 @@ namespace MilSim::Formation
 	// Folge-Zuordnungen fuer die gesamte Hierarchie. Reihenfolge: Anker immer vor ihren Folgern
 	// (Vorordnung ab den Wurzeln) - so kann ein Folgeschritt in einem Durchlauf rechnen.
 	MILSIMCORE_API void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, TArray<FFollowAssignment>& OutAssignments);
+
+	// Wie oben, aber mit Platzzuordnung nach aktueller Lage (P4-M3): innerhalb jeder Formation erhalten gleich grosse
+	// Elemente (gleiche Ausdehnung) die ihnen naechstgelegenen Plaetze (gierig nach Abstand, Gleichstand nach Index) -
+	// beim Formationswechsel oder nach Ausfaellen laufen Einheiten nicht quer durch die Formation.
+	MILSIMCORE_API void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, FPoseLookup Poses, TArray<FFollowAssignment>& OutAssignments);
+
+	// Gierige Zuordnung Elemente -> Plaetze nach kleinstem Abstand (Gleichstand: kleinerer Element-, dann Platzindex).
+	// OutSlotOfElement[i] = Index in Slots. Rein, fuer Tests oeffentlich.
+	MILSIMCORE_API void AssignNearestSlots(TConstArrayView<FVector2D> ElementPositions, TConstArrayView<FVector2D> Slots, TArray<int32>& OutSlotOfElement);
 
 	struct FOrgFormation
 	{

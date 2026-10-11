@@ -112,8 +112,13 @@ void UMilSimLODSubsystem::UpdateStep(int64 InStepIndex)
 
 	TMap<FMilOrgId, EMilSimLOD> NewOrgLevels;
 	NewOrgLevels.Reserve(RootScratch.Num());
+	ContactRoots.Reset();
 	for (int32 r = 0; r < RootScratch.Num(); ++r)
 	{
+		if (InputScratch[r].bContact)
+		{
+			ContactRoots.Add(RootScratch[r]);
+		}
 		const EMilSimLOD* Previous = OrgLevels.Find(RootScratch[r]);
 		const EMilSimLOD Level = MilSim::SimLOD::ComputeLevel(DistanceScratch[r], InputScratch[r].bContact,
 			Previous ? *Previous : EMilSimLOD::High, Params);

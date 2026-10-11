@@ -76,6 +76,42 @@ namespace MilSim::Formation
 			}
 			break;
 		}
+		case EMilFormationShape::EchelonLeft:
+		case EMilFormationShape::EchelonRight:
+		{
+			// Staffel: jedes Element seitlich (Raender halten S) und um D nach hinten versetzt
+			const float Side = Params.Shape == EMilFormationShape::EchelonRight ? 1.f : -1.f;
+			float Edge = Side > 0.f ? Elements[0].MaxY : Elements[0].MinY;
+			float BackEdge = Elements[0].MinX;
+			for (int32 i = 1; i < Num; ++i)
+			{
+				const float Y = Side > 0.f ? Edge + S - Elements[i].MinY : Edge - S - Elements[i].MaxY;
+				Edge = Y + (Side > 0.f ? Elements[i].MaxY : Elements[i].MinY);
+				const float X = BackEdge - D - Elements[i].MaxX;
+				BackEdge = X + Elements[i].MinX;
+				OutOffsets[i] = FVector2D(X, Y);
+			}
+			break;
+		}
+		case EMilFormationShape::DoubleColumn:
+		{
+			// Fuehrer vorne Mitte, dahinter Paare (links, rechts) in Reihen
+			float MaxAbsX = 0.f, MaxAbsY = 0.f;
+			for (const FExtent& E : Elements)
+			{
+				MaxAbsX = FMath::Max(MaxAbsX, E.MaxAbsX());
+				MaxAbsY = FMath::Max(MaxAbsY, E.MaxAbsY());
+			}
+			const float CellY = 2.f * MaxAbsY + S;
+			const float CellX = 2.f * MaxAbsX + D;
+			for (int32 i = 1; i < Num; ++i)
+			{
+				const int32 Row = (i - 1) / 2;
+				const float Y = ((i - 1) % 2 == 0 ? -0.5f : 0.5f) * CellY;
+				OutOffsets[i] = FVector2D(-(Row + 1) * CellX, Y);
+			}
+			break;
+		}
 		case EMilFormationShape::Block:
 		{
 			float MaxAbsX = 0.f, MaxAbsY = 0.f;
@@ -168,8 +204,8 @@ namespace MilSim::Formation
 		class FLayoutBuilder
 		{
 		public:
-			FLayoutBuilder(const FMilOrganizationModel& InModel, FParamsLookup InParams, FUnitFilter InFilter)
-				: Model(InModel), Params(InParams), IsAvailable(InFilter) {}
+			FLayoutBuilder(const FMilOrganizationModel& InModel, FParamsLookup InParams, FUnitFilter InFilter, const FPoseLookup* InPoses = nullptr)
+				: Model(InModel), Params(InParams), IsAvailable(InFilter), Poses(InPoses) {}
 
 			// Nachordnung: Untereinheiten zuerst, dann eigene Anordnung
 			const FOrgLayout* Build(FMilOrgId Org)
@@ -237,6 +273,10 @@ namespace MilSim::Formation
 
 				TArray<FVector2D> Offsets;
 				LayoutElements(Params(Org), Extents, Offsets);
+				if (Poses)
+				{
+					AssignByPose(Layout.Anchor, Elements, Extents, Offsets);
+				}
 				for (int32 i = 0; i < Elements.Num(); ++i)
 				{
 					Elements[i].Offset = Offsets[i];
@@ -289,9 +329,76 @@ namespace MilSim::Formation
 			}
 
 		private:
+			// Plaetze innerhalb von Gruppen gleicher Ausdehnung nach aktueller Lage zuordnen (ohne Fuehrungselement)
+			void AssignByPose(FMilUnitId Anchor, const TArray<FElement>& Elements, const TArray<FExtent>& Extents, TArray<FVector2D>& InOutOffsets) const
+			{
+				FVector2D AnchorLocation;
+				float AnchorYaw = 0.f;
+				if (!(*Poses)(Anchor, AnchorLocation, AnchorYaw))
+				{
+					return;
+				}
+				const FVector2D Forward = FVector2D(FMath::Cos(FMath::DegreesToRadians(AnchorYaw)), FMath::Sin(FMath::DegreesToRadians(AnchorYaw)));
+				const FVector2D Right(-Forward.Y, Forward.X);
+				auto SameExtent = [](const FExtent& A, const FExtent& B)
+				{
+					return FMath::IsNearlyEqual(A.MinX, B.MinX, 1.f) && FMath::IsNearlyEqual(A.MaxX, B.MaxX, 1.f)
+						&& FMath::IsNearlyEqual(A.MinY, B.MinY, 1.f) && FMath::IsNearlyEqual(A.MaxY, B.MaxY, 1.f);
+				};
+				TArray<bool> Done;
+				Done.Init(false, Elements.Num());
+				for (int32 i = 1; i < Elements.Num(); ++i)
+				{
+					if (Done[i])
+					{
+						continue;
+					}
+					// Gruppe gleicher Ausdehnung
+					TArray<int32> Group;
+					for (int32 j = i; j < Elements.Num(); ++j)
+					{
+						if (!Done[j] && SameExtent(Extents[i], Extents[j]))
+						{
+							Group.Add(j);
+							Done[j] = true;
+						}
+					}
+					if (Group.Num() < 2)
+					{
+						continue;
+					}
+					TArray<FVector2D> Positions, Slots;
+					bool bAllKnown = true;
+					for (const int32 Index : Group)
+					{
+						FVector2D Location;
+						float Yaw;
+						if (!(*Poses)(Elements[Index].Anchor, Location, Yaw))
+						{
+							bAllKnown = false;
+							break;
+						}
+						const FVector2D Delta = Location - AnchorLocation;
+						Positions.Add(FVector2D(FVector2D::DotProduct(Delta, Forward), FVector2D::DotProduct(Delta, Right)));
+						Slots.Add(InOutOffsets[Index]);
+					}
+					if (!bAllKnown)
+					{
+						continue;
+					}
+					TArray<int32> SlotOfElement;
+					AssignNearestSlots(Positions, Slots, SlotOfElement);
+					for (int32 k = 0; k < Group.Num(); ++k)
+					{
+						InOutOffsets[Group[k]] = Slots[SlotOfElement[k]];
+					}
+				}
+			}
+
 			const FMilOrganizationModel& Model;
 			FParamsLookup Params;
 			FUnitFilter IsAvailable;
+			const FPoseLookup* Poses = nullptr;
 			TMap<FMilOrgId, FOrgLayout> Layouts;
 		};
 	}
@@ -317,10 +424,58 @@ namespace MilSim::Formation
 		}
 	}
 
+	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments);
+
+	void AssignNearestSlots(TConstArrayView<FVector2D> ElementPositions, TConstArrayView<FVector2D> Slots, TArray<int32>& OutSlotOfElement)
+	{
+		const int32 Num = FMath::Min(ElementPositions.Num(), Slots.Num());
+		OutSlotOfElement.Init(INDEX_NONE, ElementPositions.Num());
+		struct FPair { double DistSq; int32 Element; int32 Slot; };
+		TArray<FPair> Pairs;
+		Pairs.Reserve(Num * Num);
+		for (int32 e = 0; e < Num; ++e)
+		{
+			for (int32 s = 0; s < Num; ++s)
+			{
+				Pairs.Add({ FVector2D::DistSquared(ElementPositions[e], Slots[s]), e, s });
+			}
+		}
+		Pairs.Sort([](const FPair& A, const FPair& B)
+		{
+			return A.DistSq != B.DistSq ? A.DistSq < B.DistSq : (A.Element != B.Element ? A.Element < B.Element : A.Slot < B.Slot);
+		});
+		TArray<bool> SlotUsed;
+		SlotUsed.Init(false, Num);
+		int32 Assigned = 0;
+		for (const FPair& Pair : Pairs)
+		{
+			if (OutSlotOfElement[Pair.Element] != INDEX_NONE || SlotUsed[Pair.Slot])
+			{
+				continue;
+			}
+			OutSlotOfElement[Pair.Element] = Pair.Slot;
+			SlotUsed[Pair.Slot] = true;
+			if (++Assigned == Num)
+			{
+				break;
+			}
+		}
+	}
+
 	void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, TArray<FFollowAssignment>& OutAssignments)
 	{
+		BuildFollowAssignmentsImpl(Model, Params, IsAvailable, nullptr, OutAssignments);
+	}
+
+	void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, FPoseLookup Poses, TArray<FFollowAssignment>& OutAssignments)
+	{
+		BuildFollowAssignmentsImpl(Model, Params, IsAvailable, &Poses, OutAssignments);
+	}
+
+	void BuildFollowAssignmentsImpl(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, const FPoseLookup* Poses, TArray<FFollowAssignment>& OutAssignments)
+	{
 		OutAssignments.Reset();
-		FLayoutBuilder Builder(Model, Params, IsAvailable);
+		FLayoutBuilder Builder(Model, Params, IsAvailable, Poses);
 		TArray<FMilOrgId> FormationRoots;
 		for (const FMilOrgId Root : Model.GetRootOrgs())
 		{

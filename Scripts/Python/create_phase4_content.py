@@ -1,6 +1,7 @@
 """Legt die Phase-4-Inhalte von MilSim an (idempotent).
 
 - Organisations-Templates Kompanie (Fuehrer + 3 Zuege, 85 Soldaten) und Bataillon (Fuehrer + 3 Kompanien, 256 Soldaten)
+- Formationen Staffel links/rechts und Doppelkolonne (P4-M3; Tags in DefaultGameplayTags.ini, Liste in DefaultGame.ini)
 
 Voraussetzung: create_phase1_content.py wurde ausgefuehrt (Ebenen, Einheiten, Zug-Template).
 Ausfuehren (Editor geschlossen):
@@ -72,7 +73,31 @@ def create_template(name, echelon, display, units, children):
     return asset
 
 
+# (Asset-Name, Tag, Anzeigename, Form, seitlicher Abstand, Tiefenabstand) - Ziffernblock 5..7 (Reihenfolge in DefaultGame.ini)
+FORMATIONS = [
+    ("DA_Formation_EchelonLeft", "MilSim.Formation.EchelonLeft", "Staffel links", "ECHELON_LEFT", 400.0, 300.0),
+    ("DA_Formation_EchelonRight", "MilSim.Formation.EchelonRight", "Staffel rechts", "ECHELON_RIGHT", 400.0, 300.0),
+    ("DA_Formation_DoubleColumn", "MilSim.Formation.DoubleColumn", "Doppelkolonne", "DOUBLE_COLUMN", 400.0, 400.0),
+]
+
+
+def create_formations():
+    for asset_name, tag, display, shape, spacing, depth in FORMATIONS:
+        asset = get_or_create(DATA_ROOT + "/Formations", asset_name, unreal.MilFormationDefinition)
+        asset.set_editor_property("formation_tag", make_tag(tag))
+        asset.set_editor_property("display_name", unreal.Text(display))
+        params = unreal.MilFormationParams()
+        params.set_editor_property("shape", getattr(unreal.MilFormationShape, shape))
+        params.set_editor_property("spacing", spacing)
+        params.set_editor_property("depth_spacing", depth)
+        asset.set_editor_property("params", params)
+        asset.set_editor_property("contact_spacing_factor", 1.5)
+        if not eal.save_loaded_asset(asset, only_if_is_dirty=False):
+            raise RuntimeError("Speichern fehlgeschlagen: " + asset_name)
+
+
 def main():
+    create_formations()
     rifleman = load(DATA_ROOT + "/Units/DA_Unit_Rifleman")
     platoon = load(DATA_ROOT + "/Organizations/DA_Org_Platoon")
     leader = "MilSim.Role.Leader"

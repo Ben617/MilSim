@@ -198,6 +198,9 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Selection.LevelsAndComparable` | Ebenenwechsel Einheit → Trupp → Gruppe → Zug (bleibt oben), zwei Trupps → zwei Gruppen; nach unten Zug → erste Gruppe → Trupp → Fokuseinheit, Fokus in Gruppe 2; vergleichbare sichtbare Einheiten |
 | `MilSim.Game.Integration.Leadership` | **PIE:** Zugführer fällt → Gruppenführer führt den Zug; fällt dieser → Truppführer führt Gruppe und Zug; Zug erfüllt danach einen Marschauftrag |
 | `MilSim.Game.Integration.CompanyMove` | **PIE (Stress-Karte):** Kompanie aus dem Template (85 Soldaten, 4 Ebenen) erfüllt einen Marschauftrag als Formation |
+| `MilSim.Core.Formation.ShapesP4` | Staffel rechts/links (Abstände, Randabstand mit Ausdehnung), Doppelkolonne, gierige Platzzuordnung |
+| `MilSim.Core.Formation.PoseAssignment` | ohne Lage feste Reihenfolge; mit Lage tauschen gleich große Trupps ihre Plätze (gleiche Platzmenge) |
+| `MilSim.Game.Integration.FormationsP4` | **PIE:** Feindkontakt → Abstände ~1,5×, nach Haltezeit wieder normal; Wechsel Linie → Staffel rechts im Marsch, Auftrag erfüllt, alle auf Platz; Marsch an den Navmesh-Rand erfüllt, alle auf dem Navmesh |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -432,6 +435,17 @@ Simulationsschritt: Befehle → **Aufträge fortschreiben** → Formationszuordn
 | `UMilSelectionComponent` / `AMilPlayerController` | Bild auf / Bild ab = übergeordneter Verband / Unterverband der ersten ausgewählten Einheit; Doppelklick auf eine Einheit = alle sichtbaren handlungsfähigen Einheiten gleichen Typs und gleicher Fraktion |
 | Templates | `DA_Org_Company` (Führer + 3 Züge = 85), `DA_Org_Battalion` (Führer + 3 Kompanien = 256) per `create_phase4_content.py` |
 | Debug-Panel | Zeile je Verband zusätzlich „[selbststaendig]“ und „Fuehrer U…“ |
+
+## Formationen ausbauen (Phase 4, P4-M3)
+
+| Baustein | Aufgabe |
+|---|---|
+| `EMilFormationShape` (Core) | neu: `EchelonLeft`, `EchelonRight` (Staffel, Randabstand seitlich + Tiefe je Element), `DoubleColumn` (Führer vorne, Paare dahinter) |
+| `BuildFollowAssignments(…, Poses, …)` / `AssignNearestSlots` (Core) | Platzzuordnung nach aktueller Lage: innerhalb jeder Formation bekommen gleich große Elemente die nächstgelegenen Plätze (gierig, deterministisch) – beim Formationswechsel in der Bewegung und nach Ausfällen läuft niemand quer durch die Formation |
+| `UMilFormationDefinition::ContactSpacingFactor` | Abstände im Gefecht (Standard 1,5×): Formationssystem prüft je Sekunde den Feindkontakt der obersten Verbände (`UMilSimLODSubsystem::IsRootInContact`), Spreizung bleibt 10 s nach dem letzten Kontakt; Neuberechnung gebündelt |
+| Plätze außerhalb des Navmesh | Platzkorrektur: Projektion, sonst vom Anker per Navmesh-Strahl bis 1 m vor den Rand zurückziehen; Befehlsziele außerhalb des Navmesh werden projiziert bzw. bis vor den Rand gezogen (`BuildPath`) – Einheiten verlassen das Navmesh nicht mehr |
+| Unerreichbare Plätze | Stillstandserkennung je Folger: steht der oberste Anker der Kette und kommt der Folger nicht näher (10 cm), gilt der Platz nach 3 s (verschobener Platz) bzw. 10 s (Gedränge) als eingenommen – Aufträge enden zuverlässig |
+| Assets/Tasten | `DA_Formation_EchelonLeft/Right`, `DA_Formation_DoubleColumn` (per `create_phase4_content.py`), Ziffernblock 5–7 |
 
 ## Weg zu Mass Entity (Phase 3)
 

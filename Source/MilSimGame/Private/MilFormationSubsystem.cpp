@@ -90,7 +90,96 @@ FGameplayTag UMilFormationSubsystem::GetEffectiveFormationTag(FMilOrgId Org) con
 FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 {
 	const UMilFormationDefinition* Definition = FindDefinition(GetEffectiveFormationTag(Org));
-	return Definition ? Definition->Params : FMilFormationParams();
+	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();
+	if (Definition && !SpreadRoots.IsEmpty())
+	{
+		// Oberster Verband im Gefecht -> groessere Abstaende
+		const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+		FMilOrgId Root = Org;
+		while (const FMilOrgNode* Node = Model.FindOrg(Root))
+		{
+			if (!Node->Parent.IsValid())
+			{
+				break;
+			}
+			Root = Node->Parent;
+		}
+		if (SpreadRoots.Contains(Root))
+		{
+			Params.Spacing *= Definition->ContactSpacingFactor;
+			Params.DepthSpacing *= Definition->ContactSpacingFactor;
+		}
+	}
+	return Params;
+}
+
+void UMilFormationSubsystem::UpdateContactSpread()
+{
+	// Nur einmal je Sekunde (jede Aenderung kostet eine vollstaendige Neuberechnung der Plaetze)
+	const int64 Step = SimLODSubsystem->GetStepIndex();
+	if (Step % SpreadCheckInterval != 0)
+	{
+		return;
+	}
+	TSet<FMilOrgId> NewSpread;
+	for (const FMilOrgId Root : OrganizationSubsystem->GetModel().GetRootOrgs())
+	{
+		if (SimLODSubsystem->IsRootInContact(Root))
+		{
+			LastContactStep.Add(Root, Step);
+		}
+		const int64* Last = LastContactStep.Find(Root);
+		if (Last && Step - *Last < SpreadHoldSteps && Step >= *Last)
+		{
+			NewSpread.Add(Root);
+		}
+	}
+	if (NewSpread.Num() != SpreadRoots.Num() || !NewSpread.Includes(SpreadRoots))
+	{
+		SpreadRoots = MoveTemp(NewSpread);
+		bCasualtyDirty = true; // Abstaende geaendert -> Plaetze neu berechnen (gebuendelt wie nach Ausfaellen)
+	}
+}
+
+void UMilFormationSubsystem::UpdateStalls(float StepSeconds)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		const MilSim::Movement::FFollowEntry& Entry = FollowEntries[k];
+		FMilUnitOrderState& Order = Store.GetOrderStatesMutable()[Entry.UnitIndex];
+		// Oberster Anker der Kette (Pfadlaeufer) bewegt sich tatsaechlich - Zwischenanker koennen selbst festhaengen und
+		// im Gedraenge hin und her rutschen, ohne voranzukommen
+		const bool bAnchorMoving = Store.GetMovements()[ChainRootIndex[k]].Velocity.SizeSquared2D() > FMath::Square(20.f);
+		// Plaetze, die nachweislich nicht wie geplant erreichbar sind (aufs Navmesh verschoben bzw. zurueckgezogen), gelten
+		// nach StallSeconds als eingenommen; sonst (Gedraenge, das sich meist von selbst loest) erst nach StallSecondsCrowded
+		const bool bSlotCorrected = !SlotCorrections[k].IsNearlyZero(1.f);
+		if (bAnchorMoving || Order.State != MilSimTags::UnitState_Moving || (CurrentFrozen.IsValidIndex(Entry.UnitIndex) && CurrentFrozen[Entry.UnitIndex]))
+		{
+			StallTimers[k] = 0.f;
+			StallBestDistance[k] = TNumericLimits<float>::Max();
+			continue;
+		}
+		const float Distance = static_cast<float>(FVector::Dist2D(Store.GetTransforms()[Entry.UnitIndex].Location, ComputeSlotLocation(k) + SlotCorrections[k]));
+		if (Distance < StallBestDistance[k] - 10.f)
+		{
+			StallBestDistance[k] = Distance;
+			StallTimers[k] = 0.f;
+			continue;
+		}
+		StallTimers[k] += StepSeconds;
+		if (StallTimers[k] >= (bSlotCorrected ? StallSeconds : StallSecondsCrowded))
+		{
+			// Platz nicht erreichbar (Hindernis, Navmesh-Rand, Gedraenge): bestmoegliche Position gilt als eingenommen
+			Order.State = MilSimTags::UnitState_Idle;
+			Store.GetMovementsMutable()[Entry.UnitIndex].Velocity = FVector::ZeroVector;
+			Store.GetPathsMutable()[Entry.UnitIndex].Reset();
+			StallTimers[k] = 0.f;
+			SettledScratch.Add(Entry.UnitIndex);
+			UE_LOG(LogMilSimMovement, Verbose, TEXT("Folger %s: Platz nicht erreichbar, gilt als eingenommen (%.0f cm entfernt)"),
+				*Store.GetIdentities()[Entry.UnitIndex].Id.ToString(), Distance);
+		}
+	}
 }
 
 const UMilFormationDefinition* UMilFormationSubsystem::FindDefinition(const FGameplayTag& FormationTag) const
@@ -144,6 +233,17 @@ void UMilFormationSubsystem::RebuildIfDirty()
 			const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
 			return Slot && !Slot->bDetached && Store.CanAct(Unit);
 		},
+		[&Store](FMilUnitId Unit, FVector2D& OutLocation, float& OutYaw)
+		{
+			const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+			if (!Transform)
+			{
+				return false;
+			}
+			OutLocation = FVector2D(Transform->Location);
+			OutYaw = Transform->Yaw;
+			return true;
+		},
 		Assignments);
 
 	// Alle Plaetze zuruecksetzen (Abkopplung bleibt erhalten), dann neu setzen
@@ -173,6 +273,31 @@ void UMilFormationSubsystem::RebuildIfDirty()
 	}
 	SlotCorrections.Init(FVector::ZeroVector, FollowEntries.Num());
 	NeedsRoute.Init(0, FollowEntries.Num());
+	StallTimers.Init(0.f, FollowEntries.Num());
+	{
+		// Oberster Anker je Kette: Anker-Kette ueber die Folge-Eintraege hinauf bis zu einer Einheit ohne Anker
+		TMap<int32, int32> AnchorOfUnit;
+		for (const MilSim::Movement::FFollowEntry& Entry : FollowEntries)
+		{
+			AnchorOfUnit.Add(Entry.UnitIndex, Entry.AnchorIndex);
+		}
+		ChainRootIndex.SetNumUninitialized(FollowEntries.Num());
+		for (int32 k = 0; k < FollowEntries.Num(); ++k)
+		{
+			int32 Root = FollowEntries[k].AnchorIndex;
+			for (int32 Guard = 0; Guard < 64; ++Guard)
+			{
+				const int32* Next = AnchorOfUnit.Find(Root);
+				if (!Next)
+				{
+					break;
+				}
+				Root = *Next;
+			}
+			ChainRootIndex[k] = Root;
+		}
+	}
+	StallBestDistance.Init(TNumericLimits<float>::Max(), FollowEntries.Num());
 	LastValidated.SetNumUninitialized(FollowEntries.Num());
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
@@ -190,6 +315,7 @@ void UMilFormationSubsystem::RebuildIfDirty()
 void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayView<uint8> InFrozen)
 {
 	CurrentFrozen = InFrozen;
+	UpdateContactSpread();
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	UpdateFollowerRouting(StepSeconds);
 
@@ -234,6 +360,7 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 		SpeedFactorScratch, bAnyFrozen ? ActiveCorrectionsScratch : SlotCorrections);
 
 	ValidateFollowerSteps();
+	UpdateStalls(StepSeconds);
 
 	if (!SettledScratch.IsEmpty())
 	{
@@ -324,9 +451,17 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 			}
 			else
 			{
-				// Platz weit ausserhalb des Navmesh: beim Anker bleiben
+				// Platz ausserhalb des Navmesh (z. B. jenseits des Kartenrands): vom Anker aus bis kurz vor den Rand
+				// zurueckziehen (P4-M3), sonst beim Anker bleiben
 				const FVector AnchorLocation = Store.GetTransforms()[FollowEntries[k].AnchorIndex].Location;
-				SlotCorrections[k] = FVector(AnchorLocation.X - RawSlot.X, AnchorLocation.Y - RawSlot.Y, 0.f);
+				FVector Hit;
+				FVector Target = AnchorLocation;
+				if (UNavigationSystemV1::NavigationRaycast(GetWorld(), AnchorLocation, FVector(RawSlot.X, RawSlot.Y, AnchorLocation.Z), Hit))
+				{
+					const FVector Back = (AnchorLocation - Hit).GetSafeNormal2D();
+					Target = FVector::Dist2D(Hit, AnchorLocation) > 100.f ? Hit + Back * 100.f : AnchorLocation;
+				}
+				SlotCorrections[k] = FVector(Target.X - RawSlot.X, Target.Y - RawSlot.Y, 0.f);
 			}
 
 			const FVector Slot = RawSlot + SlotCorrections[k];

@@ -85,6 +85,20 @@ private:
 	// Simulations-LOD: zuletzt per Navmesh bestaetigte Position je Folge-Eintrag; Pruefung erst, wenn faellig
 	TArray<FVector> LastValidated;
 	TArray<FVector> RoutePointsScratch;
+	// Stillstand je Folge-Eintrag (P4-M3): bei stehendem Anker ohne Fortschritt gilt der Platz nach StallSeconds als eingenommen
+	TArray<float> StallTimers;
+	// Je Folge-Eintrag: Einheitenindex des obersten Ankers der Kette (Pfadlaeufer)
+	TArray<int32> ChainRootIndex;
+	TArray<float> StallBestDistance;
+	static constexpr float StallSeconds = 3.f;
+	static constexpr float StallSecondsCrowded = 10.f;
+	// Spreizung im Gefecht: letzter Schritt mit Feindkontakt je oberstem Verband, aktuell gespreizte Verbaende
+	TMap<FMilOrgId, int64> LastContactStep;
+	TSet<FMilOrgId> SpreadRoots;
+	static constexpr int64 SpreadHoldSteps = 200; // 10 s bei 20 Hz
+	static constexpr int64 SpreadCheckInterval = 20; // 1 s
+	void UpdateContactSpread();
+	void UpdateStalls(float StepSeconds);
 	// Je Einheitenindex: 1 = Folger mit gestaffelter Pruefung (Abstandshaltung prueft nicht selbst)
 	TArray<uint8> DeferredValidationMask;
 	int32 AssignmentRevision = 0;
