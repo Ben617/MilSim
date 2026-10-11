@@ -1,4 +1,5 @@
 #include "SMilOrgTreePanel.h"
+#include "MilSimProfiling.h"
 #include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -99,6 +100,12 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					SNew(STextBlock)
 					.Text(this, &SMilOrgTreePanel::GetCombatStatsText)
 					.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.6f))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SNew(STextBlock)
+					.Text(this, &SMilOrgTreePanel::GetPerfStatsText)
+					.ColorAndOpacity(FLinearColor(0.6f, 0.9f, 0.9f))
 				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
@@ -383,6 +390,22 @@ FReply SMilOrgTreePanel::OnDefaultROEClicked()
 		PlayerController->ToggleDefaultROE();
 	}
 	return FReply::Handled();
+}
+
+FText SMilOrgTreePanel::GetPerfStatsText() const
+{
+	const FMilSimProfiler* Profiler = MilSim::Profiling::Get(GetWorld());
+	if (!Profiler)
+	{
+		return FText::GetEmpty();
+	}
+	const FMilSampleSeries& Step = Profiler->GetSeries(EMilSimSegment::Step);
+	const FMilSampleSeries& Frame = Profiler->GetSeries(EMilSimSegment::Frame);
+	const double FrameMs = Frame.Mean();
+	return FText::FromString(FString::Printf(TEXT("Sim-Schritt %.2f ms (p95 %.2f, max %.2f)  Einheiten %d\nFrame %.1f ms (%.0f FPS)  Darstellung %.2f ms  HUD %.2f ms"),
+		Step.Mean(), Step.Percentile(95.0), Step.Max(), static_cast<int32>(Profiler->GetCounterSeries(EMilSimCounter::ActiveUnits).Last()),
+		FrameMs, FrameMs > 0.0 ? 1000.0 / FrameMs : 0.0,
+		Profiler->GetSeries(EMilSimSegment::Representation).Mean(), Profiler->GetSeries(EMilSimSegment::Hud).Mean()));
 }
 
 FText SMilOrgTreePanel::GetCombatStatsText() const

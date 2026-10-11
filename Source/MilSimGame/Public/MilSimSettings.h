@@ -8,6 +8,7 @@
 class UMilEchelonDefinition;
 class UMilFormationDefinition;
 class UMilOrgAIDefinition;
+class UMilOrgTemplate;
 class AMilUnitRepresentationActor;
 
 // Projektweite MilSim-Einstellungen (Projekteinstellungen > Game > MilSim, gespeichert in DefaultGame.ini).
@@ -81,4 +82,12 @@ public:
 	FLinearColor UnknownFactionColor = FLinearColor(0.6f, 0.6f, 0.6f);
 
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
+
+	// Belastungstest (P3-M1): Verbandsvorlage, aus der die Szenarien aufgebaut werden
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkOrgTemplate;
+
+	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
+	TArray<FGameplayTag> BenchmarkFactions;
 };

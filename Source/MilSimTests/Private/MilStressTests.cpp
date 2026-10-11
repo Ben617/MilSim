@@ -1,0 +1,150 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilBenchmarkSubsystem.h"
+#include "MilSimulationSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Belastungstests (P3-M1) auf der Stress-Karte: je Lastfall und Soldatenzahl ein Lauf mit 600 Schritten (30 s
+// Simulationszeit). Eigenes Praefix "MilSimPerf." -> laufen nicht mit "RunTests MilSim." (Dauer mehrere Minuten).
+// Pruefen die Funktion (Bewegung, Gefecht, kein Kontakt im Leerlauf); die Messwerte stehen im Bericht
+// (Saved/Benchmarks), Budgets werden in docs/PERFORMANCE.md bewertet.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order") })
+	{
+		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
+		{
+			OutBeautifiedNames.Add(FString::Printf(TEXT("%s_%d"), Scenario, Soldiers));
+			OutTestCommands.Add(FString::Printf(TEXT("%s %d"), Scenario, Soldiers));
+		}
+	}
+}
+
+bool FMilStressTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	FMilBenchmarkConfig Config;
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() == 2 && UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario)))
+	{
+		return false;
+	}
+	Config.Soldiers = FCString::Atoi(*Args[1]);
+
+	if (!TestTrue(TEXT("Stress-Karte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase3_Stress"))))
+	{
+		return false;
+	}
+
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Config]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		if (!Bench || !World->GetSubsystem<UMilSimulationSubsystem>())
+		{
+			return false; // Welt noch nicht bereit
+		}
+
+		const FMilBenchmarkResult Result = Bench->Run(Config);
+		if (!TestTrue(TEXT("Lauf gueltig"), Result.bValid))
+		{
+			return true;
+		}
+		TestTrue(FString::Printf(TEXT("Mindestens %d Soldaten erzeugt (%d)"), Config.Soldiers, Result.SpawnedSoldiers), Result.SpawnedSoldiers >= Config.Soldiers);
+		TestFalse(TEXT("Bericht geschrieben"), Result.ReportPath.IsEmpty());
+
+		switch (Config.Scenario)
+		{
+		case EMilBenchmarkScenario::Idle:
+			TestEqual(TEXT("Leerlauf: kein Kontakt, keine Schuesse"), Result.ShotsFired, 0);
+			TestTrue(FString::Printf(TEXT("Leerlauf: Einheiten stehen (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters < 2.0);
+			break;
+		case EMilBenchmarkScenario::Fight:
+			TestTrue(FString::Printf(TEXT("Gefecht: Schuesse (%d) und Treffer (%d)"), Result.ShotsFired, Result.EnemyHits), Result.ShotsFired > 0 && Result.EnemyHits > 0);
+			[[fallthrough]]; // Bewegung ebenfalls pruefen
+		case EMilBenchmarkScenario::Move:
+		case EMilBenchmarkScenario::Order:
+			TestTrue(FString::Printf(TEXT("Einheiten bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
+			break;
+		}
+		AddInfo(FString::Printf(TEXT("%s %d: Bericht %s"), UMilBenchmarkSubsystem::ScenarioName(Config.Scenario), Result.SpawnedSoldiers, *Result.ReportPath));
+		return true;
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Frame-Last (P3-M1): Verbaende erzeugen, Gefechtsbefehle, dann in Echtzeit laufen lassen und Frame-/Darstellungs-
+// zeiten messen. Headless (NullRHI) ohne GPU-Kosten: misst nur den Spielthread (Darstellungs-Actors, HUD).
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilFrameStressTest, "MilSimPerf.Frame",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilFrameStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const int32 Soldiers : { 1000, 5000 })
+	{
+		OutBeautifiedNames.Add(FString::Printf(TEXT("Fight_%d"), Soldiers));
+		OutTestCommands.Add(FString::FromInt(Soldiers));
+	}
+}
+
+bool FMilFrameStressTest::RunTest(const FString& Parameters)
+{
+	const int32 Soldiers = FCString::Atoi(*Parameters);
+	if (!TestTrue(TEXT("Stress-Karte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase3_Stress"))))
+	{
+		return false;
+	}
+	TSharedRef<double> EndTime = MakeShared<double>(0.0);
+
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Soldiers, EndTime]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (!Bench || !Simulation)
+		{
+			return false;
+		}
+		TestTrue(TEXT("Verbaende erzeugt"), Bench->SpawnForces(Soldiers) >= Soldiers);
+		Bench->IssueScenarioOrders(EMilBenchmarkScenario::Fight);
+		Simulation->GetProfiler().Reset();
+		*EndTime = FPlatformTime::Seconds() + 10.0;
+		return true;
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Soldiers, EndTime]()
+	{
+		if (FPlatformTime::Seconds() < *EndTime)
+		{
+			return false;
+		}
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		const FMilSimProfiler& Profiler = World->GetSubsystem<UMilSimulationSubsystem>()->GetProfiler();
+		const FMilSampleSeries& Frame = Profiler.GetSeries(EMilSimSegment::Frame);
+		const FMilSampleSeries& Representation = Profiler.GetSeries(EMilSimSegment::Representation);
+		const FMilSampleSeries& Step = Profiler.GetSeries(EMilSimSegment::Step);
+		TestTrue(TEXT("Frames gemessen"), Frame.Num() > 10);
+		AddInfo(FString::Printf(TEXT("Frame %d Soldaten: Frame Mittel %.2f ms (p95 %.2f), Darstellung Mittel %.2f ms (p95 %.2f, max %.2f), Sim-Schritt Mittel %.2f ms, %d Frames, %lld Schritte"),
+			Soldiers, Frame.Mean(), Frame.Percentile(95.0), Representation.Mean(), Representation.Percentile(95.0), Representation.Max(),
+			Step.Mean(), Frame.Num(), Profiler.GetStepCount()));
+		World->GetSubsystem<UMilBenchmarkSubsystem>()->LogProfilerSummary();
+		return true;
+	}));
+
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

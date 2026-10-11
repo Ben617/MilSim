@@ -59,11 +59,12 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ```
 "D:\UE_5.7\Engine\Build\BatchFiles\Build.bat" MilSimEditor Win64 Development -Project="D:\MilSimClaude\MilSim.uproject" -WaitMutex
-"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -ExecCmds="Automation RunTests MilSim" -TestExit="Automation Test Queue Empty" -unattended -nopause -nosplash -NullRHI -log -ReportExportPath="D:\MilSimClaude\Saved\TestReports"
+"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -ExecCmds="Automation RunTests MilSim." -TestExit="Automation Test Queue Empty" -unattended -nopause -nosplash -NullRHI -log -ReportExportPath="D:\MilSimClaude\Saved\TestReports"
 "D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_phase1_content.py" -unattended -nopause -nosplash
 "D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -game -NullRHI -unattended -nosplash -nopause -ExecCmds="MilSim.Debug.DumpOrgs,quit" -log
 ```
 
+- Lasttests (P3, ~3 min): dieselbe Zeile mit `RunTests MilSimPerf.` und `-ReportExportPath=...\Saved\TestReports\Perf`; Messberichte unter `Saved/Benchmarks` (siehe `docs/PERFORMANCE.md`). Der Filter `MilSim.` (mit Punkt) ist nötig, weil die Suche Teilzeichenketten vergleicht.
 - Testergebnis: `Saved/TestReports/index.json` (Felder `succeeded`, `failed`, je Test `entries` mit Fehlermeldungen). Einzelne Tests: `Automation RunTests MilSim.Game.Integration.GroupMove+MilSim.Core.Avoidance`.
 - Log: `Saved/Logs/MilSim.log` – wird von jedem Editor-/Spiellauf überschrieben (Testlog vor dem Headless-Spiellauf auswerten).
 - Clean-Build: `Clean.bat` mit denselben Argumenten, dann `Build.bat`.

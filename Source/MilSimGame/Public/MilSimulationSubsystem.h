@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilSimClock.h"
+#include "MilSimProfiler.h"
 #include "MilSpatialGrid.h"
 #include "MilSimulationSubsystem.generated.h"
 
@@ -35,10 +36,19 @@ public:
 	// Raster ueber Einheitenindizes des Einheitenspeichers (Stand: letzter Simulationsschritt)
 	const FMilSpatialGrid& GetSpatialGrid() const { return SpatialGrid; }
 
+	// Messstatistik je Schritt/Frame (immer aktiv, Kosten vernachlaessigbar); Anzeige im Panel, Benchmark-Berichte
+	FMilSimProfiler& GetProfiler() { return Profiler; }
+	const FMilSimProfiler& GetProfiler() const { return Profiler; }
+
+	// Fuehrt sofort Steps feste Schritte aus, ohne auf Frame-Zeit zu warten (Benchmark/Tests). Darstellung wird nicht
+	// aktualisiert; der Taktgeber laeuft danach normal weiter.
+	void RunStepsImmediately(int32 Steps);
+
 private:
 	void StepSimulation(float StepSeconds);
 
 	FMilFixedStepClock Clock;
+	FMilSimProfiler Profiler;
 	FMilSpatialGrid SpatialGrid;
 	TArray<FVector> GridPositionsScratch;
 	int32 MaxStepsPerFrame = 5;

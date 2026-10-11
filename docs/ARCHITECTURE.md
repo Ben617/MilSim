@@ -177,6 +177,10 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Game.Integration.ObstacleAvoidance` | **PIE (Sandbox):** ganzer Zug marschiert um das Gebäude – jeden Frame geprüft: keine Einheit in einem Hindernis; am Ziel keine Überlappung |
 | `MilSim.Core.Simulation.FixedStepClock` | Schrittzählung, Framerate-Unabhängigkeit, Alpha, Lastspitzen-Begrenzung |
 | `MilSim.Core.Simulation.SpatialGrid` | Radiusabfrage exakt/sortiert, Neuaufbau, Abgleich mit Brute-Force (500 Punkte) |
+| `MilSim.Core.Profiling.SampleSeries` | Mittel, Perzentile, Max, Ringpuffer-Überschreiben |
+| `MilSim.Core.Profiling.Profiler` | Schritt-Summen, Zähler (Summe/gesetzt), Frame-Proben, Messung nur im Schritt, Scope-Zeitmessung, Reset, Namen |
+| `MilSimPerf.Stress.<Idle\|Move\|Fight\|Order>_<500\|1000\|2500\|5000>` | **Lasttest (eigenes Präfix):** Stress-Karte, 600 Schritte; Funktion (Leerlauf ohne Schuss, Bewegung > 10 m, Gefecht mit Treffern), Bericht in `Saved/Benchmarks` |
+| `MilSimPerf.Frame.Fight_<1000\|5000>` | **Lasttest:** 10 s Echtzeit, Frame- und Darstellungszeiten |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -315,6 +319,21 @@ Kosten: ein Navmesh-Strahl je bewegtem Folger und Schritt, Umweg-Pfade budgetier
 | `AMilHUD::DrawUnitBars` | Lebensbalken (grün→rot) und Magazinbalken (blau, leer beim Nachladen) über ausgewählten Einheiten; Lebensbalken auch über verletzten nicht ausgewählten Einheiten |
 
 **Gefundener Fehler (behoben):** PIE nach einem Kartenwechsel im Editor kopierte die Editor-Welt während eines asynchronen Navmesh-Neubaus → leerer Navmesh im Spiel. Abhilfe: Neubau beim Spielstart (siehe oben).
+
+## Messgrundlage (Phase 3, P3-M1)
+
+| Baustein | Aufgabe |
+|---|---|
+| `FMilSimProfiler`, `FMilSampleSeries` (Core, `MilSimProfiler.h`) | Messstatistik ohne Welt: Abschnittszeiten je Schritt (Summe) bzw. je Frame, Zähler je Schritt, Ringpuffer mit Mittel/Perzentil/Max; `FScope` misst bis Blockende |
+| `MilSimProfiling.h` (Game) | Stat-Gruppe `STATGROUP_MilSim` (`stat MilSim`), Makros `MILSIM_PROFILE_SCOPE(Profiler, Abschnitt)` (eigene Statistik + Zykluszähler + Insights-Bereich) und `MILSIM_PROFILE_COUNT`; `MilSim::Profiling::Get(World)` |
+| `UMilSimulationSubsystem` | hält den Profiler; misst jeden Abschnitt des Schritts, Frame-Zeit und Darstellung; `RunStepsImmediately(N)` für Benchmarks/Tests |
+| Zähler in den Subsystemen | Navmesh-Strahlen/-Projektionen (Formation, Abstandshaltung), Pfadabfragen (Befehle, Umwege), Sichtlinien-/Schuss-Traces, Zielsuchen und verschobene Zielsuchen (Kampf) |
+| `UMilBenchmarkSubsystem` | Lastszenarien Idle/Move/Fight/Order in der aktuellen Karte (Vorlage und Fraktionen aus `UMilSimSettings` → Benchmark), Befehle über das normale Befehlssystem, blockierender Lauf, JSON-Bericht + `summary.csv`; Konsolenbefehle `MilSim.Bench.*` |
+| `FMilUnitStore::GetAllocatedSize` | Speicher der Simulationsdaten |
+| Debug-Panel | Zeile mit Schrittzeit (Mittel/p95/Max), Einheiten, Frame/FPS, Darstellung, HUD |
+| `/Game/MilSim/Maps/L_Phase3_Stress` | Stress-Karte 1,6 × 1,6 km mit Hindernisfeld (per `create_phase3_content.py`), keine Spawner |
+
+Messwerte und Befunde: `docs/PERFORMANCE.md`.
 
 ## Weg zu Mass Entity (Phase 3)
 

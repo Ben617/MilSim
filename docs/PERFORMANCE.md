@@ -1,0 +1,68 @@
+# PERFORMANCE.md – Budgets, Messverfahren, Messwerte
+
+Stand: Phase 3. Budgets und Plan: `docs/ROADMAP.md` (Phase 3). Messwerte werden je Meilenstein ergänzt (neueste oben in „Verlauf“).
+
+## Messverfahren
+
+| Werkzeug | Verwendung |
+|---|---|
+| `FMilSimProfiler` (Core) | immer aktiv; je Simulationsschritt Zeit je Abschnitt (Step, Commands, FormationAssign, Movement, Follow, Separation, Combat → CombatTargets/CombatFire/CombatProjectiles, AI, Grid) und Zähler (NavRaycasts, NavProjections, PathQueries, LineOfSightTraces, ShotTraces, TargetSearches, TargetSearchesDeferred, ActiveUnits, Projectiles); je Frame Frame/Representation/Hud. Mittel, p95, p99, Max über die letzten Proben |
+| Debug-Panel (Tab) | Zeile „Sim-Schritt … / Frame … / Darstellung … / HUD …“ |
+| `stat MilSim` | Konsole im Spiel: Zykluszähler je Abschnitt |
+| Unreal Insights | Bereiche `MilSim_<Abschnitt>` (z. B. `-trace=cpu`) |
+| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
+| `MilSim.Bench.Spawn <Soldaten>`, `MilSim.Bench.Orders <Lastfall>`, `MilSim.Bench.Report` | Lastszenario im laufenden Spiel aufbauen (Sichtprüfung, Darstellung mit GPU), Statistik ins Log |
+| Lasttests | `Automation RunTests MilSimPerf.` (headless, ~3 min): `MilSimPerf.Stress.<Lastfall>_<N>` (16 Läufe à 600 Schritte) und `MilSimPerf.Frame.Fight_<N>` (10 s Echtzeit) |
+
+**Lastfälle** (Karte `L_Phase3_Stress`, Züge à 28 Soldaten, Fronten bei x = ∓180 m, bis 12 Spalten à 55 m, Reihen à 50 m nach hinten, Hindernisfeld zwischen den Fronten):
+- **Idle** – stehen, Kampf/KI an, kein Kontakt (Lücke 360 m > wirksame Reichweite 300 m)
+- **Move** – jeder Zug „schnell“ 100 m vor, Kampf/KI aus
+- **Fight** – wie Move, Kampf/KI an → Gefecht nach ~10 s
+- **Order** – je Seite *ein* Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
+
+Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
+
+## Budgets (bestätigt)
+
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB.
+
+## Verlauf
+
+### P3-M1 – Ausgangsmessung (2026-10-11)
+
+Simulationsschritt in ms (Mittel / p99 / Max) und wichtigste Anteile (Mittel):
+
+| Lastfall | N | Schritt Mittel | p99 | Max | Befehle Max | Follow | Separation | Combat | Navmesh-Strahlen/Schritt | Verschobene Zielsuchen/Schritt | Speicher Store |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Idle | 504 | 1,27 | 1,49 | 1,57 | – | 0,09 | 0,05 | 1,10 | 0 | 0 | 0,3 MB |
+| Idle | 1 008 | 2,98 | 3,33 | 3,63 | – | 0,17 | 0,10 | 2,66 | 0 | 0 | 0,7 MB |
+| Idle | 2 520 | 11,20 | 13,47 | 13,97 | – | 0,53 | 0,23 | 10,28 | 0 | 0 | 1,7 MB |
+| Idle | 5 040 | **30,90** | 32,22 | 33,99 | – | 1,02 | 0,44 | **29,10** | 0 | 0 | 3,3 MB |
+| Move | 504 | 1,41 | 4,77 | 5,43 | 0,93 | 1,32 | 0,05 | 0,01 | 450 | – | 0,4 MB |
+| Move | 1 008 | 2,38 | 6,36 | 7,61 | 3,81 | 2,20 | 0,10 | 0,02 | 914 | – | 0,7 MB |
+| Move | 2 520 | 4,10 | 9,08 | 12,92 | 10,69 | 3,63 | 0,25 | 0,07 | 2 307 | – | 1,8 MB |
+| Move | 5 040 | **6,17** | 10,74 | 33,87 | **28,82** | **5,27** | 0,46 | 0,14 | 4 619 | – | 3,4 MB |
+| Fight | 504 | 1,62 | 2,74 | 3,02 | 1,06 | 0,41 | 0,06 | 1,09 | 316 | 1 | 0,3 MB |
+| Fight | 1 008 | 3,02 | 4,06 | 7,50 | 3,98 | 0,65 | 0,12 | 2,07 | 701 | 25 | 0,7 MB |
+| Fight | 2 520 | 8,58 | 13,53 | 23,30 | 11,06 | 1,69 | 0,27 | 6,14 | 2 042 | 98 | 1,8 MB |
+| Fight | 5 040 | **21,30** | 36,61 | 61,70 | 28,01 | 3,76 | 0,51 | **15,88** | 4 336 | **235** | 3,4 MB |
+| Order | 504 | 1,13 | 3,81 | 4,56 | 1,17 | 1,03 | 0,06 | 0,01 | 472 | – | 0,4 MB |
+| Order | 1 008 | 1,61 | 4,02 | 4,37 | 3,10 | 1,41 | 0,11 | 0,02 | 949 | – | 0,7 MB |
+| Order | 2 520 | 2,40 | 3,29 | 7,40 | 4,83 | 1,93 | 0,29 | 0,06 | 2 386 | – | 1,8 MB |
+| Order | 5 040 | 4,74 | 6,82 | 14,70 | 10,05 | 3,72 | 0,59 | 0,17 | 4 915 | – | 3,4 MB |
+
+Frame-Last (`MilSimPerf.Frame`, Gefecht in Echtzeit, Spielthread ohne GPU):
+
+| N | Darstellung Mittel / p95 / Max | Frame Mittel |
+|---|---|---|
+| 1 000 | 2,92 / 3,40 / 6,24 ms | 9,3 ms |
+| 5 000 | **18,11** / 19,42 / 24,90 ms | 116 ms (Simulation holt bis zu 5 Schritte je Frame nach) |
+
+**Befunde (Ursachen per Abschnitt/Zähler):**
+1. **Zielsuche (CombatTargets) dominiert:** Schon im Leerlauf 29 ms bei 5 000 – ohne eine einzige Sichtlinie. Ursache ist die Kandidatensuche: je fälliger Suche `QueryRadius` mit 300 m auf 20-m-Zellen (~700 Zellen, sortiert, alle eigenen Soldaten werden mitgeprüft). Wächst quadratisch mit der Dichte. → P3-M6 (Fraktionsfilter im Raster/gröbere Suchzellen, Suche je Verband), P3-M4 (Suchrate nach Relevanz).
+2. **Sichtlinien-Budget zu knapp:** 128 Traces je Schritt → im Gefecht mit 5 000 werden 235 fällige Suchen je Schritt verschoben (Reaktionsverzug). → Budget je LOD (P3-M4/M6).
+3. **Formationsfolgen (Follow):** ein Navmesh-Strahl je bewegtem Folger und Schritt (~4 600/Schritt) → 5,3 ms in Move 5 000. → seltener prüfen (P3-M4), Strahl nur bei Hindernisnähe (P3-M6).
+4. **Befehlsspitze:** 28,8 ms bei 90 Einzelbefehlen je Seite (Move 5 000) – über Budget-Grenze knapp; Ein-Befehl-Fall 10 ms. Anteil `FormationUnits.Contains` (quadratisch) und synchrone Pfadsuche. → P3-M6.
+5. **Darstellung:** ein Actor je Soldat → 18 ms Spielthread bei 5 000 (Budget 3 ms). → P3-M3 (ISM).
+6. **Unkritisch:** Pfadbewegung, Abstandshaltung (0,5 ms), KI, Raster, Speicher (3,4 MB bei 5 000).
+7. **Folgerung für Mass (P3-M2):** Die Schleifen über die Arrays (Movement, Separation, Grid) kosten zusammen < 1,1 ms bei 5 000. Die Kosten liegen in Abfragen (Raster-Radius, Navmesh, Traces) und Actors – ein Speicherwechsel auf Mass würde sie nicht senken.

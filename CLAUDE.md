@@ -37,10 +37,10 @@ Build:
 "D:\UE_5.7\Engine\Build\BatchFiles\Build.bat" MilSimEditor Win64 Development -Project="D:\MilSimClaude\MilSim.uproject" -WaitMutex
 ```
 
-Automatisierte Tests headless (alle Tests liegen unter `MilSim.*`):
+Automatisierte Tests headless (alle Tests liegen unter `MilSim.*`; der Punkt im Filter schließt die Lasttests `MilSimPerf.*` aus, die separat mit `RunTests MilSimPerf.` laufen):
 
 ```
-"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -ExecCmds="Automation RunTests MilSim" -TestExit="Automation Test Queue Empty" -unattended -nopause -nosplash -NullRHI -log -ReportExportPath="D:\MilSimClaude\Saved\TestReports"
+"D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -ExecCmds="Automation RunTests MilSim." -TestExit="Automation Test Queue Empty" -unattended -nopause -nosplash -NullRHI -log -ReportExportPath="D:\MilSimClaude\Saved\TestReports"
 ```
 
 - Wenn ein Build möglich ist, führe ihn aus.

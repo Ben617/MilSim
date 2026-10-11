@@ -8,6 +8,7 @@
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
+#include "MilSimProfiling.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
 
@@ -237,6 +238,7 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	int32 RouteBudget = MaxRouteRequestsPerStep;
+	int32 NumProjections = 0, NumRaycasts = 0;
 
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
@@ -251,6 +253,7 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 		{
 			RouteCheckTimers[k] += RouteCheckInterval;
 			FNavLocation Projected;
+			++NumProjections;
 			if (Navigation->ProjectPointToNavigation(RawSlot, Projected, NavProjectionExtent))
 			{
 				SlotCorrections[k] = FVector(Projected.Location.X - RawSlot.X, Projected.Location.Y - RawSlot.Y, 0.f);
@@ -266,6 +269,7 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 			if (Path.bFormationRoute && Path.HasRemainingWaypoints())
 			{
 				FVector Hit;
+				++NumRaycasts;
 				const bool bBlocked = UNavigationSystemV1::NavigationRaycast(GetWorld(), Location, Slot, Hit);
 				if (!bBlocked)
 				{
@@ -296,6 +300,11 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 			}
 		}
 	}
+
+	FMilSimProfiler* Profiler = MilSim::Profiling::Get(GetWorld());
+	MILSIM_PROFILE_COUNT(Profiler, NavProjections, NumProjections);
+	MILSIM_PROFILE_COUNT(Profiler, NavRaycasts, NumRaycasts);
+	MILSIM_PROFILE_COUNT(Profiler, PathQueries, MaxRouteRequestsPerStep - RouteBudget);
 }
 
 void UMilFormationSubsystem::ValidateFollowerSteps()
@@ -305,6 +314,7 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		return;
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	int32 NumRaycasts = 0;
 	for (int32 k = 0; k < FollowEntries.Num(); ++k)
 	{
 		const int32 Unit = FollowEntries[k].UnitIndex;
@@ -316,6 +326,7 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 		}
 		// Schritt ins Hindernis (Navmesh-Strahl blockiert): zuruecksetzen, Umweg anfordern
 		FVector Hit;
+		++NumRaycasts;
 		if (UNavigationSystemV1::NavigationRaycast(GetWorld(), Before, Transform.Location, Hit))
 		{
 			Transform.Location = Before;
@@ -323,6 +334,7 @@ void UMilFormationSubsystem::ValidateFollowerSteps()
 			NeedsRoute[k] = 1;
 		}
 	}
+	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), NavRaycasts, NumRaycasts);
 }
 
 FString UMilFormationSubsystem::DescribeFollower(FMilUnitId Unit) const

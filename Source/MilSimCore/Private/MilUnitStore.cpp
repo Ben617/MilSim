@@ -171,6 +171,28 @@ const FMilUnitOrderState* FMilUnitStore::FindOrderState(FMilUnitId Id) const
 	return Index != INDEX_NONE ? &OrderStates[Index] : nullptr;
 }
 
+SIZE_T FMilUnitStore::GetAllocatedSize() const
+{
+	SIZE_T Size = Identities.GetAllocatedSize() + Transforms.GetAllocatedSize() + PreviousTransforms.GetAllocatedSize()
+		+ Movements.GetAllocatedSize() + OrderStates.GetAllocatedSize() + Paths.GetAllocatedSize()
+		+ FormationSlots.GetAllocatedSize() + Health.GetAllocatedSize() + Postures.GetAllocatedSize()
+		+ Combat.GetAllocatedSize() + WeaponStates.GetAllocatedSize() + WeaponStats.GetAllocatedSize()
+		+ Stats.GetAllocatedSize() + IdToIndex.GetAllocatedSize();
+	for (const FMilUnitPath& Path : Paths)
+	{
+		Size += Path.Waypoints.GetAllocatedSize();
+	}
+	for (const FMilUnitWeaponState& Weapon : WeaponStates)
+	{
+		Size += Weapon.Magazines.GetAllocatedSize();
+	}
+	for (const FMilUnitStats& UnitStats : Stats)
+	{
+		Size += UnitStats.Postures.GetAllocatedSize();
+	}
+	return Size;
+}
+
 void FMilUnitStore::CapturePreviousTransforms()
 {
 	PreviousTransforms = Transforms;

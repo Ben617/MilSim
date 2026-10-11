@@ -1,4 +1,5 @@
 #include "MilMovementSubsystem.h"
+#include "MilSimProfiling.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -117,6 +118,7 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid)
 	{
 		return;
 	}
+	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), NavRaycasts, MovedScratch.Num());
 	for (const int32 i : MovedScratch)
 	{
 		FVector Hit;

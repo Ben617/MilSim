@@ -53,6 +53,8 @@ struct MILSIMCORE_API FMilUnitStore
 	void Reset();
 
 	int32 Num() const { return Identities.Num(); }
+	// Belegter Speicher aller Fragment-Arrays inkl. innerer Arrays (Wegpunkte, Magazine) und ID-Tabelle, in Byte
+	SIZE_T GetAllocatedSize() const;
 	int32 IndexOf(FMilUnitId Id) const;
 	bool Contains(FMilUnitId Id) const { return IdToIndex.Contains(Id); }
 

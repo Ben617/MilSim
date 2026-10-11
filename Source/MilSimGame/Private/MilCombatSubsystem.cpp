@@ -6,6 +6,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilPosture.h"
 #include "MilSimLog.h"
+#include "MilSimProfiling.h"
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
@@ -63,14 +64,29 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	const double Now = GetWorld()->GetTimeSeconds();
 	Traces.RemoveAll([Now](const FShotTrace& T) { return Now - T.Time > 0.15; });
 
+	FMilSimProfiler* Profiler = MilSim::Profiling::Get(GetWorld());
 	PrepareStepData();
-	StepProjectiles(StepSeconds, Grid);
+	{
+		MILSIM_PROFILE_SCOPE(Profiler, CombatProjectiles);
+		StepProjectiles(StepSeconds, Grid);
+	}
 	if (CVarMilCombatEnabled.GetValueOnGameThread() == 0)
 	{
 		return;
 	}
-	UpdateTargets(StepSeconds, Grid);
-	FireWeapons(Grid);
+	{
+		MILSIM_PROFILE_SCOPE(Profiler, CombatTargets);
+		UpdateTargets(StepSeconds, Grid);
+	}
+	{
+		MILSIM_PROFILE_SCOPE(Profiler, CombatFire);
+		FireWeapons(Grid);
+	}
+	MILSIM_PROFILE_COUNT(Profiler, LineOfSightTraces, NumLineOfSightTraces);
+	MILSIM_PROFILE_COUNT(Profiler, ShotTraces, NumShotTraces);
+	MILSIM_PROFILE_COUNT(Profiler, TargetSearches, NumTargetSearches);
+	MILSIM_PROFILE_COUNT(Profiler, TargetSearchesDeferred, NumTargetSearchesDeferred);
+	NumLineOfSightTraces = NumShotTraces = NumTargetSearches = NumTargetSearchesDeferred = 0;
 }
 
 void UMilCombatSubsystem::PrepareStepData()
@@ -132,9 +148,19 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		}
 		if (LineOfSightBudget <= 0)
 		{
-			break; // Rest im naechsten Schritt
+			// Rest im naechsten Schritt; faellige, verschobene Suchen zaehlen (Messgroesse fuer das Budget)
+			// (Einheit i ist bereits faellig; spaetere Einheiten wuerden in diesem Schritt noch um StepSeconds verringert)
+			++NumTargetSearchesDeferred;
+			for (int32 Rest = i + 1; Rest < Combat.Num(); ++Rest)
+			{
+				const bool bDue = Combat[Rest].SearchCooldown - StepSeconds <= 0.f && MilSim::Health::CanAct(Store.GetHealth()[Rest])
+					&& Store.GetWeaponStates()[Rest].bHasWeapon;
+				NumTargetSearchesDeferred += bDue ? 1 : 0;
+			}
+			break;
 		}
 		UnitCombat.SearchCooldown += SearchInterval;
+		++NumTargetSearches;
 
 		const FMilWeaponStats& Weapon = Store.GetWeaponStats()[i];
 		const FMilUnitId Focus = FocusTargets.FindRef(Model.GetOrgOfUnit(Identities[i].Id));
@@ -315,6 +341,7 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 
 bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To) const
 {
+	++NumLineOfSightTraces;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilLineOfSight), false);
 	return !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Params);
@@ -322,6 +349,7 @@ bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To)
 
 float UMilCombatSubsystem::TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const
 {
+	++NumShotTraces;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilShot), false);
 	if (GetWorld()->LineTraceSingleByChannel(Hit, From, From + Direction * MaxDistance, ECC_WorldStatic, Params))

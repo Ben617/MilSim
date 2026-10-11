@@ -44,6 +44,7 @@ private:
 	FText GetDefaultROEText() const;
 	FReply OnDefaultROEClicked();
 	FText GetCombatStatsText() const;
+	FText GetPerfStatsText() const;
 
 	UWorld* GetWorld() const;
 

@@ -77,6 +77,12 @@ private:
 	TArray<int32> QueryScratch;
 	int32 LineOfSightBudget = 0;
 
+	// Zaehler fuer die Messstatistik (je Schritt zurueckgesetzt)
+	mutable int32 NumLineOfSightTraces = 0;
+	mutable int32 NumShotTraces = 0;
+	int32 NumTargetSearches = 0;
+	int32 NumTargetSearchesDeferred = 0;
+
 	// Parameter (Phase 2 fest; spaeter in Einstellungen/Daten)
 	float SearchInterval = 0.5f;
 	int32 MaxLineOfSightTracesPerStep = 128;

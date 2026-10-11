@@ -6,24 +6,35 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ---
 
-## Phase 3 – Skalierung
+## Phase 3 – Skalierung (freigegeben 2026-10-11)
 
 **Ziel:** mehrere Tausend gleichzeitig simulierte Soldaten mit messbaren Budgets; stufenweise Simulations- und Darstellungsqualität.
 
-**Vorschlag Budgets (zu bestätigen):** 5 000 Soldaten, Simulation 20 Hz ≤ 4 ms/Schritt auf dem Entwicklungsrechner, 60 FPS in der Sandbox, Darstellung ≤ 3 ms Spielthread.
+**Budgets (bestätigt, Entwicklungsrechner Ryzen 5 3600 / 32 GB / RX 9060 XT):**
+
+| Größe | Ziel |
+|---|---|
+| Soldaten gleichzeitig (beide Seiten) | 5 000 voll simuliert (mit Fernaggregation P3-M5 deutlich mehr) |
+| Simulation je 20-Hz-Schritt (Lastfall Gefecht) | Mittel ≤ 4 ms, p99 ≤ 8 ms |
+| Einmaliger Befehl an 5 000 Soldaten | ≤ 30 ms Spitze |
+| Darstellung (Spielthread) | ≤ 3 ms je Frame |
+| Bildrate Sandbox, Übersicht mit 5 000 Soldaten | 60 FPS |
+| Speicher Simulationsdaten | Richtwert ≤ 50 MB bei 5 000 |
+
+**Bestandsaufnahme Mass (UE 5.7.4):** `MassEntity` ist Engine-Modul (Plugin seit 5.5 veraltet/leer), nutzbar ohne Welt (`FMassEntityManager(UObject*)`), Prozessoren mit 5.6-API (`ConfigureQueries(const TSharedRef<FMassEntityManager>&)`, `ForEachEntityChunk(Context, Func)`), eigene Ausführung über `FMassRuntimePipeline` + `UE::Mass::Executor::Run` – also aus unserem festen 20-Hz-Schritt. `MassGameplay` (LOD, Representation, Simulation, Spawner), `MassAI`, `ZoneGraph` sind **experimentell**; `UMassSimulationSubsystem` tickt pro Frame mit variabler Zeitschrittweite (passt nicht zum festen Takt). Hauptkosten werden in Navmesh-/Trace-Abfragen und Actors vermutet, nicht in den SoA-Schleifen → erst messen.
 
 | Meilenstein | Inhalt | Nachweis |
 |---|---|---|
-| P3-M1 Messgrundlage | Belastungsszenario (Spawner für N Verbände, z. B. 500/1 000/2 500/5 000), Zeitmessung je Subsystem (`SCOPE_CYCLE_COUNTER`, Unreal Insights, eigene Statistik im Panel), Ausgangsmessung der jetzigen Architektur | Bericht mit Messwerten, automatisierter Lasttest (headless) |
-| P3-M2 Mass-Prototyp | Mass Entity (Engine-Modul `MassEntity`, Plugin `MassGameplay`) einbinden; Fragmente aus `MilUnitData`/`MilCombatData`/`MilPosture`; `FMilUnitId` ↔ `FMassEntityHandle`-Zuordnung bleibt stabile Spiel-ID; zunächst Bewegung (`Movement::Step`) als Mass-Prozessor | gleiche Testergebnisse wie vorher (Integrationstests grün), Vergleichsmessung |
-| P3-M3 Darstellungs-LOD | Mass Representation: Actor nah, ISM (Instanced Static Mesh) mittel/fern, nichts sehr fern; Wechsel ohne Zustandsverlust | Lasttest mit Kamerafahrt, keine sichtbaren Sprünge |
-| P3-M4 Simulations-LOD | Aktualisierungsrate nach Entfernung/Bedeutung (z. B. 20/5/1 Hz), Folgeschritt/Navmesh-Prüfung/Zielsuche seltener für ferne Einheiten | deterministische Übergänge (Test), Messung |
-| P3-M5 Aggregierte Verbände | sehr ferne Verbände als ein Datensatz (Position, Stärke, Bewegung, Kampfwert) statt Einzelsoldaten; Ent-/Aggregation verlustfrei für wichtige Zustände | Test: aggregieren → bewegen → disaggregieren ergibt konsistenten Zustand |
-| P3-M6 Kampf und Navigation skalieren | Raster-Traversierung (DDA) für Schüsse, Sichtlinien-Budget je LOD, ggf. asynchrone Traces; Pfade je Verband teilen; Folger-Navmesh-Prüfung gebündelt | Messung vor/nach |
-| P3-M7 Abschluss | Budgets dokumentiert, Lasttests in der Testsuite, Profiling-Leitfaden | Tag `phase-3` |
+| P3-M1 Messgrundlage | Zeitmessung je Simulationsabschnitt (eigene Statistik `FMilSimProfiler` in Core: Mittel/p95/p99/Max; `stat MilSim`; Insights-Scopes), Zähler (Navmesh-Strahlen, Sichtlinien, Pfade), Benchmark-Subsystem mit Szenarien Idle/Move/Fight/Order und 500/1 000/2 500/5 000 Soldaten, Stress-Karte `L_Phase3_Stress` (1,2 × 1,2 km), Bericht JSON unter `Saved/Benchmarks`, Ausgangsmessung in `docs/PERFORMANCE.md` | Unit-Test Statistik, Lasttests `MilSimPerf.*` (eigenes Präfix, nicht in `RunTests MilSim`), Messbericht |
+| P3-M2 Mass-Prototyp + Entscheidung | eigenständiger `FMassEntityManager` im Testmodul, Bewegung/Waffenstand als Prozessoren über eigene Pipeline, Vergleich mit `FMilUnitStore` (5 000/20 000) → Entscheidung Benutzer: **A** MassEntity als Speicher/Prozessoren mit eigenem Takt ohne MassGameplay, **B** eigener Store + gezielte Optimierung/`ParallelFor`, **C** vollständig Mass inkl. MassGameplay (abgeraten). Bei A: P3-M2b Store-Fassade über Mass, alle Tests grün | Vergleichsmessung, Entscheidung dokumentiert |
+| P3-M3 Darstellungs-LOD | eigene Lösung: Actor nah (Obergrenze, Ausgewählte), ISM je Fraktion/Haltung mittel, fern nichts/Verbandssymbol; Hysterese; Auswahl/HUD unverändert über Simulationspositionen | Unit-Test Stufenberechnung, Messung mit Kamerafahrt, Sichttest |
+| P3-M4 Simulations-LOD | `MilSimLOD` (Core): 20/5/1 Hz nach **Gefechtsrelevanz** (Gegnernähe, Gefecht, befohlen) – nicht nach Kamera (reproduzierbar, servertauglich); Folgen/Navmesh-Prüfung/Zielsuche/Abstand seltener | deterministische Übergänge (Test), Messung |
+| P3-M5 Aggregierte Verbände | `MilAggregate` (Core): Verbandsdatensatz, Aggregieren/Disaggregieren (Navmesh-Projektion der Plätze), Bedingung kein Gegner im Radius | Test: Summe Stärke/Munition konsistent |
+| P3-M6 Kampf und Navigation skalieren | DDA im Raumraster, Sichtlinien-Budget je LOD, geteilte/asynchrone Pfade (Wirkung im festen Schritt), gebündelte Navmesh-Strahlen, `ParallelFor` wo jede Einheit allein schreibt | Messung vorher/nachher, Reproduzierbarkeitstest |
+| P3-M7 Abschluss | Budgets in `PERFORMANCE.md`, Profiling-Leitfaden, STATUS/ROADMAP | Tag `phase-3` |
 
-**Risiken:** Mass-API ändert sich zwischen Versionen (immer im Engine-Quelltext 5.7 prüfen); Determinismus bei Mass-Prozessor-Parallelisierung; Navmesh-Abfragen als Flaschenhals; Darstellungswechsel sichtbar.
-**Offene Entscheidungen:** Mass vollständig vs. eigenes SoA + ISM (Messung in P3-M1/M2 entscheidet); Zielbudgets; ob StateTree hier schon eingeführt wird.
+**Risiken:** Reproduzierbarkeit bei Parallelisierung/asynchronen Abfragen (Ergebnisse erst im nächsten festen Schritt, Reihenfolge nach ID); Navmesh-Abfragen als Hauptengpass; Mass-API-Änderungen; sichtbare Darstellungswechsel; Disaggregieren in Hindernisse.
+**Offene Entscheidungen:** Mass A/B/C (Ende P3-M2); StateTree erst in Phase 4.
 
 ## Phase 4 – Organisation und Taktik
 

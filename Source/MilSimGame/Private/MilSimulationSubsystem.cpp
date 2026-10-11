@@ -6,9 +6,11 @@
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
+#include "MilSimProfiling.h"
 #include "NavigationSystem.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
 
 bool UMilSimulationSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -52,6 +54,7 @@ void UMilSimulationSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 void UMilSimulationSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	Profiler.RecordFrameSample(EMilSimSegment::Frame, DeltaTime * 1000.0);
 
 	const int32 Steps = Clock.Advance(DeltaTime, MaxStepsPerFrame);
 	for (int32 Step = 0; Step < Steps; ++Step)
@@ -59,31 +62,78 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 		StepSimulation(Clock.GetStepSeconds());
 	}
 
-	RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
+	{
+		MILSIM_PROFILE_SCOPE(&Profiler, Representation);
+		RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
+	}
 	MovementSubsystem->DrawDebug();
 	CombatSubsystem->DrawDebug();
 }
 
+void UMilSimulationSubsystem::RunStepsImmediately(int32 Steps)
+{
+	for (int32 Step = 0; Step < Steps; ++Step)
+	{
+		StepSimulation(Clock.GetStepSeconds());
+	}
+}
+
 void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 {
-	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
-	Store.CapturePreviousTransforms();
-
-	CommandSubsystem->ProcessPendingCommands();
-	FormationSubsystem->RebuildIfDirty();
-	MovementSubsystem->SimulateStep(StepSeconds);
-	FormationSubsystem->SimulateFollowStep(StepSeconds);
-	MovementSubsystem->ResolveSeparation(SpatialGrid);
-	CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid);
-	OrgAISubsystem->SimulateStep(StepSeconds);
-
-	const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
-	GridPositionsScratch.Reset(Transforms.Num());
-	for (const FMilUnitTransform& Transform : Transforms)
+	Profiler.BeginStep();
 	{
-		GridPositionsScratch.Add(Transform.Location);
+		MILSIM_PROFILE_SCOPE(&Profiler, Step);
+		FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+		Store.CapturePreviousTransforms();
+
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Commands);
+			CommandSubsystem->ProcessPendingCommands();
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, FormationAssign);
+			FormationSubsystem->RebuildIfDirty();
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Movement);
+			MovementSubsystem->SimulateStep(StepSeconds);
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Follow);
+			FormationSubsystem->SimulateFollowStep(StepSeconds);
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Separation);
+			MovementSubsystem->ResolveSeparation(SpatialGrid);
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
+			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid);
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, AI);
+			OrgAISubsystem->SimulateStep(StepSeconds);
+		}
+		{
+			MILSIM_PROFILE_SCOPE(&Profiler, Grid);
+			const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+			GridPositionsScratch.Reset(Transforms.Num());
+			for (const FMilUnitTransform& Transform : Transforms)
+			{
+				GridPositionsScratch.Add(Transform.Location);
+			}
+			SpatialGrid.Rebuild(GridPositionsScratch);
+		}
+
+		int32 ActiveUnits = 0;
+		for (const FMilUnitHealth& Health : Store.GetHealth())
+		{
+			ActiveUnits += MilSim::Health::CanAct(Health) ? 1 : 0;
+		}
+		Profiler.SetCount(EMilSimCounter::ActiveUnits, ActiveUnits);
+		Profiler.SetCount(EMilSimCounter::Projectiles, CombatSubsystem->NumProjectilesInFlight());
 	}
-	SpatialGrid.Rebuild(GridPositionsScratch);
+	Profiler.EndStep();
 }
 
 TStatId UMilSimulationSubsystem::GetStatId() const

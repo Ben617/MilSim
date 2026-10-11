@@ -10,9 +10,11 @@
 #include "MilPosture.h"
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
+#include "MilSimProfiling.h"
 
 void AMilHUD::DrawHUD()
 {
+	MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), Hud);
 	Super::DrawHUD();
 	DrawUnitBars();
 	DrawSelectionMarkers();

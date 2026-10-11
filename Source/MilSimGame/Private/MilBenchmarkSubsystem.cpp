@@ -1,0 +1,451 @@
+#include "MilBenchmarkSubsystem.h"
+#include "Dom/JsonObject.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/DateTime.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "MilCombatSubsystem.h"
+#include "MilCommandSubsystem.h"
+#include "MilFormationSubsystem.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilSimLog.h"
+#include "MilSimSettings.h"
+#include "MilSimulationSubsystem.h"
+#include "MilUnitSubsystem.h"
+
+namespace
+{
+	// Setzt eine Konsolenvariable fuer die Dauer des Laufs und stellt den vorherigen Wert wieder her
+	struct FScopedCVarInt
+	{
+		FScopedCVarInt(const TCHAR* Name, int32 Value)
+			: Var(IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (Var)
+			{
+				Previous = Var->GetInt();
+				Var->Set(Value, ECVF_SetByCode);
+			}
+		}
+		~FScopedCVarInt()
+		{
+			if (Var)
+			{
+				Var->Set(Previous, ECVF_SetByCode);
+			}
+		}
+		IConsoleVariable* Var;
+		int32 Previous = 0;
+	};
+
+	bool ScenarioUsesCombat(EMilBenchmarkScenario Scenario)
+	{
+		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight;
+	}
+}
+
+bool UMilBenchmarkSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+int32 UMilBenchmarkSubsystem::SpawnForces(int32 Soldiers)
+{
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	const UMilOrgTemplate* Template = Settings->BenchmarkOrgTemplate.LoadSynchronous();
+	if (!Template || Settings->BenchmarkFactions.Num() != 2)
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark: BenchmarkOrgTemplate bzw. zwei BenchmarkFactions in den Projekteinstellungen fehlen."));
+		return 0;
+	}
+	UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>();
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	SideFactions = Settings->BenchmarkFactions;
+
+	const int32 UnitsBefore = Store.Num();
+	const int32 PerSide = FMath::DivideAndRoundUp(FMath::Max(Soldiers, 2), 2);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const float Direction = Side == 0 ? -1.f : 1.f; // Seite 0 im Westen (Blick +X), Seite 1 im Osten (Blick -X)
+		const float Yaw = Side == 0 ? 0.f : 180.f;
+		int32 SideSoldiers = 0;
+		int32 OrgsPerSide = 0;
+		int32 Index = 0;
+		while (SideSoldiers < PerSide)
+		{
+			// Spalten quer zur Front, Reihen nach hinten; erste Reihe an der Front
+			const int32 Column = Index % MaxColumns;
+			const int32 Row = Index / MaxColumns;
+			++Index;
+			// Spaltenzahl der Reihe fuer die Zentrierung erst nach der Verbandsgroesse bekannt -> volle Breite
+			const FVector Location(Direction * (FrontDistance + Row * RowSpacing), (Column - (MaxColumns - 1) * 0.5f) * ColumnSpacing, 0.f);
+			const FTransform Origin(FRotator(0.f, Yaw, 0.f), Location);
+			const int32 Before = Store.Num();
+			const FMilOrgId Org = Orgs->SpawnFromTemplate(*Template, SideFactions[Side], Origin, 250.f);
+			if (!Org.IsValid() || Store.Num() == Before)
+			{
+				UE_LOG(LogMilSim, Error, TEXT("Benchmark: Verband konnte nicht erzeugt werden."));
+				break;
+			}
+			Formations->SnapOrgToFormation(Org, Origin);
+			SpawnedOrgs[Side].Add(Org);
+			SideSoldiers += Store.Num() - Before;
+			++OrgsPerSide;
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Benchmark: %s %d Soldaten in %d Verbaenden"), *SideFactions[Side].ToString(), SideSoldiers, OrgsPerSide);
+	}
+	return Store.Num() - UnitsBefore;
+}
+
+void UMilBenchmarkSubsystem::CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const
+{
+	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	for (const FMilOrgId Org : SpawnedOrgs[Side])
+	{
+		Model.CollectUnitsRecursive(Org, OutUnits);
+	}
+}
+
+void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
+{
+	if (Scenario == EMilBenchmarkScenario::Idle || SideFactions.Num() != 2)
+	{
+		return;
+	}
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+
+	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
+	{
+		if (Units.IsEmpty())
+		{
+			return;
+		}
+		FVector Centroid = FVector::ZeroVector;
+		for (const FMilUnitId Unit : Units)
+		{
+			Centroid += Store.FindTransform(Unit)->Location;
+		}
+		Centroid /= Units.Num();
+		FMilCommandRequest Request;
+		Request.IssuerFaction = SideFactions[Side];
+		Request.CommandType = MilSimTags::Command_MoveFast;
+		Request.Units = Units;
+		Request.TargetLocation = Centroid + FVector(Side == 0 ? AdvanceDistance : -AdvanceDistance, 0.f, 0.f);
+		const FMilCommandResult Result = Commands->SubmitRequest(Request);
+		if (!Result.IsAccepted())
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("Benchmark: Befehl abgelehnt (%d Einheiten)."), Units.Num());
+		}
+	};
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		if (Scenario == EMilBenchmarkScenario::Order)
+		{
+			TArray<FMilUnitId> Units;
+			CollectUnits(Side, Units);
+			Submit(Side, Units);
+			continue;
+		}
+		for (const FMilOrgId Org : SpawnedOrgs[Side])
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			Submit(Side, Units);
+		}
+	}
+}
+
+FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Config)
+{
+	FMilBenchmarkResult Result;
+	Result.Config = Config;
+	UWorld* World = GetWorld();
+	UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+	UMilCombatSubsystem* Combat = World->GetSubsystem<UMilCombatSubsystem>();
+	const FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	if (!Simulation || !Combat)
+	{
+		return Result;
+	}
+
+	if (!HasSpawnedForces())
+	{
+		const double SpawnStart = FPlatformTime::Seconds();
+		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers);
+		Result.SpawnMilliseconds = (FPlatformTime::Seconds() - SpawnStart) * 1000.0;
+	}
+	else
+	{
+		TArray<FMilUnitId> Existing;
+		CollectUnits(0, Existing);
+		CollectUnits(1, Existing);
+		Result.SpawnedSoldiers = Existing.Num();
+	}
+	Result.SpawnedOrgs = SpawnedOrgs[0].Num() + SpawnedOrgs[1].Num();
+	if (Result.SpawnedSoldiers == 0)
+	{
+		return Result;
+	}
+
+	const bool bCombat = ScenarioUsesCombat(Config.Scenario);
+	FScopedCVarInt CombatEnabled(TEXT("MilSim.Combat.Enabled"), bCombat ? 1 : 0);
+	FScopedCVarInt AIEnabled(TEXT("MilSim.AI.Enabled"), bCombat ? 1 : 0);
+
+	Simulation->RunStepsImmediately(FMath::Max(0, Config.WarmupSteps));
+
+	TMap<FMilUnitId, FVector> StartLocations;
+	for (const FMilUnitIdentity& Identity : Store.GetIdentities())
+	{
+		StartLocations.Add(Identity.Id, Store.FindTransform(Identity.Id)->Location);
+	}
+	const UMilCombatSubsystem::FFactionStats StartA = Combat->GetFactionStats(SideFactions[0]);
+	const UMilCombatSubsystem::FFactionStats StartB = Combat->GetFactionStats(SideFactions[1]);
+
+	FMilSimProfiler& Profiler = Simulation->GetProfiler();
+	Profiler.SetCapacity(FMath::Max(1, Config.MeasureSteps));
+	IssueScenarioOrders(Config.Scenario);
+
+	const double RunStart = FPlatformTime::Seconds();
+	Simulation->RunStepsImmediately(FMath::Max(1, Config.MeasureSteps));
+	Result.WallSeconds = FPlatformTime::Seconds() - RunStart;
+
+	double DistanceSum = 0.0;
+	for (const TPair<FMilUnitId, FVector>& Pair : StartLocations)
+	{
+		if (const FMilUnitTransform* Transform = Store.FindTransform(Pair.Key))
+		{
+			DistanceSum += FVector::Dist2D(Pair.Value, Transform->Location);
+		}
+	}
+	Result.MeanDistanceMovedMeters = StartLocations.IsEmpty() ? 0.0 : DistanceSum / StartLocations.Num() / 100.0;
+	const UMilCombatSubsystem::FFactionStats EndA = Combat->GetFactionStats(SideFactions[0]);
+	const UMilCombatSubsystem::FFactionStats EndB = Combat->GetFactionStats(SideFactions[1]);
+	Result.ShotsFired = (EndA.ShotsFired - StartA.ShotsFired) + (EndB.ShotsFired - StartB.ShotsFired);
+	Result.EnemyHits = (EndA.EnemyHits - StartA.EnemyHits) + (EndB.EnemyHits - StartB.EnemyHits);
+	Result.ActiveSoldiersAtEnd = static_cast<int32>(Profiler.GetCounterSeries(EMilSimCounter::ActiveUnits).Last());
+	Result.StoreBytes = static_cast<int64>(Store.GetAllocatedSize());
+	Result.bValid = true;
+	Result.ReportPath = WriteReport(Result);
+
+	const FMilSampleSeries& Step = Profiler.GetSeries(EMilSimSegment::Step);
+	UE_LOG(LogMilSim, Display, TEXT("Benchmark %s %d Soldaten: Schritt Mittel %.2f ms, p95 %.2f, p99 %.2f, max %.2f | Befehle max %.2f ms | %.1f s Echtzeit fuer %d Schritte | Bericht %s"),
+		ScenarioName(Config.Scenario), Result.SpawnedSoldiers, Step.Mean(), Step.Percentile(95.0), Step.Percentile(99.0), Step.Max(),
+		Profiler.GetSeries(EMilSimSegment::Commands).Max(), Result.WallSeconds, Config.MeasureSteps, *Result.ReportPath);
+	LogProfilerSummary();
+	return Result;
+}
+
+FString UMilBenchmarkSubsystem::WriteReport(const FMilBenchmarkResult& Result) const
+{
+	const FMilSimProfiler* Profiler = &GetWorld()->GetSubsystem<UMilSimulationSubsystem>()->GetProfiler();
+
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetStringField(TEXT("scenario"), ScenarioName(Result.Config.Scenario));
+	Root->SetNumberField(TEXT("requestedSoldiers"), Result.Config.Soldiers);
+	Root->SetNumberField(TEXT("soldiers"), Result.SpawnedSoldiers);
+	Root->SetNumberField(TEXT("orgs"), Result.SpawnedOrgs);
+	Root->SetNumberField(TEXT("warmupSteps"), Result.Config.WarmupSteps);
+	Root->SetNumberField(TEXT("measureSteps"), Result.Config.MeasureSteps);
+	Root->SetNumberField(TEXT("stepSeconds"), GetWorld()->GetSubsystem<UMilSimulationSubsystem>()->GetClock().GetStepSeconds());
+	Root->SetNumberField(TEXT("spawnMs"), Result.SpawnMilliseconds);
+	Root->SetNumberField(TEXT("wallSeconds"), Result.WallSeconds);
+	Root->SetNumberField(TEXT("storeBytes"), static_cast<double>(Result.StoreBytes));
+	Root->SetNumberField(TEXT("activeSoldiersAtEnd"), Result.ActiveSoldiersAtEnd);
+	Root->SetNumberField(TEXT("shotsFired"), Result.ShotsFired);
+	Root->SetNumberField(TEXT("enemyHits"), Result.EnemyHits);
+	Root->SetNumberField(TEXT("meanDistanceMovedMeters"), Result.MeanDistanceMovedMeters);
+	Root->SetStringField(TEXT("timestamp"), FDateTime::Now().ToIso8601());
+	Root->SetStringField(TEXT("cpu"), FPlatformMisc::GetCPUBrand().TrimStartAndEnd());
+	Root->SetStringField(TEXT("build"),
+#if UE_BUILD_SHIPPING
+		TEXT("Shipping")
+#elif UE_BUILD_TEST
+		TEXT("Test")
+#elif UE_BUILD_DEBUG
+		TEXT("Debug")
+#else
+		TEXT("Development")
+#endif
+		);
+
+	TSharedRef<FJsonObject> Segments = MakeShared<FJsonObject>();
+	for (int32 i = 0; i < static_cast<int32>(EMilSimSegment::Frame); ++i)
+	{
+		const EMilSimSegment Segment = static_cast<EMilSimSegment>(i);
+		const FMilSampleSeries& Series = Profiler->GetSeries(Segment);
+		TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+		Entry->SetNumberField(TEXT("meanMs"), Series.Mean());
+		Entry->SetNumberField(TEXT("p50Ms"), Series.Percentile(50.0));
+		Entry->SetNumberField(TEXT("p95Ms"), Series.Percentile(95.0));
+		Entry->SetNumberField(TEXT("p99Ms"), Series.Percentile(99.0));
+		Entry->SetNumberField(TEXT("maxMs"), Series.Max());
+		Segments->SetObjectField(FMilSimProfiler::GetSegmentName(Segment), Entry);
+	}
+	Root->SetObjectField(TEXT("segments"), Segments);
+
+	TSharedRef<FJsonObject> Counters = MakeShared<FJsonObject>();
+	for (int32 i = 0; i < static_cast<int32>(EMilSimCounter::Count); ++i)
+	{
+		const EMilSimCounter Counter = static_cast<EMilSimCounter>(i);
+		const FMilSampleSeries& Series = Profiler->GetCounterSeries(Counter);
+		TSharedRef<FJsonObject> Entry = MakeShared<FJsonObject>();
+		Entry->SetNumberField(TEXT("mean"), Series.Mean());
+		Entry->SetNumberField(TEXT("max"), Series.Max());
+		Counters->SetObjectField(FMilSimProfiler::GetCounterName(Counter), Entry);
+	}
+	Root->SetObjectField(TEXT("counters"), Counters);
+
+	FString Json;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
+	FJsonSerializer::Serialize(Root, Writer);
+
+	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Benchmarks"));
+	const FString Path = Directory / FString::Printf(TEXT("Bench_%s_%d_%s.json"), ScenarioName(Result.Config.Scenario),
+		Result.Config.Soldiers, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+	if (!FFileHelper::SaveStringToFile(Json, *Path))
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark: Bericht konnte nicht geschrieben werden: %s"), *Path);
+		return FString();
+	}
+
+	// Sammeltabelle (eine Zeile je Lauf) fuer den Vergleich ueber Laeufe hinweg
+	const FString SummaryPath = Directory / TEXT("summary.csv");
+	const FMilSampleSeries& Step = Profiler->GetSeries(EMilSimSegment::Step);
+	FString Line;
+	if (!FPaths::FileExists(SummaryPath))
+	{
+		Line += TEXT("timestamp;scenario;soldiers;steps;stepMeanMs;stepP95Ms;stepP99Ms;stepMaxMs;commandsMaxMs;followMeanMs;separationMeanMs;combatMeanMs;navRaycastsMean;losTracesMean;deferredSearchesMean;storeKB;shots;hits;movedM;wallS\n");
+	}
+	Line += FString::Printf(TEXT("%s;%s;%d;%d;%.3f;%.3f;%.3f;%.3f;%.3f;%.3f;%.3f;%.3f;%.0f;%.0f;%.0f;%.0f;%d;%d;%.1f;%.1f\n"),
+		*FDateTime::Now().ToIso8601(), ScenarioName(Result.Config.Scenario), Result.SpawnedSoldiers, Result.Config.MeasureSteps,
+		Step.Mean(), Step.Percentile(95.0), Step.Percentile(99.0), Step.Max(),
+		Profiler->GetSeries(EMilSimSegment::Commands).Max(), Profiler->GetSeries(EMilSimSegment::Follow).Mean(),
+		Profiler->GetSeries(EMilSimSegment::Separation).Mean(), Profiler->GetSeries(EMilSimSegment::Combat).Mean(),
+		Profiler->GetCounterSeries(EMilSimCounter::NavRaycasts).Mean(), Profiler->GetCounterSeries(EMilSimCounter::LineOfSightTraces).Mean(),
+		Profiler->GetCounterSeries(EMilSimCounter::TargetSearchesDeferred).Mean(), Result.StoreBytes / 1024.0,
+		Result.ShotsFired, Result.EnemyHits, Result.MeanDistanceMovedMeters, Result.WallSeconds);
+	FFileHelper::SaveStringToFile(Line, *SummaryPath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
+	return Path;
+}
+
+void UMilBenchmarkSubsystem::LogProfilerSummary() const
+{
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	if (!Simulation)
+	{
+		return;
+	}
+	const FMilSimProfiler& Profiler = Simulation->GetProfiler();
+	UE_LOG(LogMilSim, Display, TEXT("%-18s %8s %8s %8s %8s  (ms, %d Proben)"), TEXT("Abschnitt"), TEXT("Mittel"), TEXT("p95"), TEXT("p99"), TEXT("Max"),
+		Profiler.GetSeries(EMilSimSegment::Step).Num());
+	for (int32 i = 0; i < static_cast<int32>(EMilSimSegment::Count); ++i)
+	{
+		const EMilSimSegment Segment = static_cast<EMilSimSegment>(i);
+		const FMilSampleSeries& Series = Profiler.GetSeries(Segment);
+		if (Series.Num() == 0)
+		{
+			continue;
+		}
+		UE_LOG(LogMilSim, Display, TEXT("%-18s %8.3f %8.3f %8.3f %8.3f"), FMilSimProfiler::GetSegmentName(Segment),
+			Series.Mean(), Series.Percentile(95.0), Series.Percentile(99.0), Series.Max());
+	}
+	for (int32 i = 0; i < static_cast<int32>(EMilSimCounter::Count); ++i)
+	{
+		const EMilSimCounter Counter = static_cast<EMilSimCounter>(i);
+		const FMilSampleSeries& Series = Profiler.GetCounterSeries(Counter);
+		UE_LOG(LogMilSim, Display, TEXT("%-22s Mittel %8.1f  Max %8.0f (je Schritt)"), FMilSimProfiler::GetCounterName(Counter), Series.Mean(), Series.Max());
+	}
+}
+
+bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
+{
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order })
+	{
+		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
+		{
+			OutScenario = Scenario;
+			return true;
+		}
+	}
+	return false;
+}
+
+const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario)
+{
+	switch (Scenario)
+	{
+	case EMilBenchmarkScenario::Idle: return TEXT("Idle");
+	case EMilBenchmarkScenario::Move: return TEXT("Move");
+	case EMilBenchmarkScenario::Fight: return TEXT("Fight");
+	case EMilBenchmarkScenario::Order: return TEXT("Order");
+	default: return TEXT("?");
+	}
+}
+
+// ------------------------------------------------------------------------------------------------ Konsolenbefehle
+
+static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
+	TEXT("MilSim.Bench.Run"),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		FMilBenchmarkConfig Config;
+		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			return;
+		}
+		Config.Soldiers = FCString::Atoi(*Args[1]);
+		if (Args.Num() >= 3)
+		{
+			Config.MeasureSteps = FMath::Max(1, FCString::Atoi(*Args[2]));
+		}
+		Bench->Run(Config);
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GMilBenchSpawnCommand(
+	TEXT("MilSim.Bench.Spawn"),
+	TEXT("Erzeugt Belastungsverbaende fuer <Soldaten> (fuer Sichtpruefung/Darstellungsmessung im laufenden Spiel)."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		if (Bench && Args.Num() >= 1)
+		{
+			Bench->SpawnForces(FCString::Atoi(*Args[0]));
+		}
+	}));
+
+static FAutoConsoleCommandWithWorldAndArgs GMilBenchOrdersCommand(
+	TEXT("MilSim.Bench.Orders"),
+	TEXT("Erteilt die Befehle eines Lastfalls an die erzeugten Belastungsverbaende: MilSim.Bench.Orders <Move|Fight|Order>."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		EMilBenchmarkScenario Scenario;
+		if (Bench && Args.Num() >= 1 && UMilBenchmarkSubsystem::ParseScenario(Args[0], Scenario))
+		{
+			Bench->IssueScenarioOrders(Scenario);
+		}
+	}));
+
+static FAutoConsoleCommandWithWorld GMilBenchReportCommand(
+	TEXT("MilSim.Bench.Report"),
+	TEXT("Schreibt die Messstatistik der laufenden Simulation ins Log."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		if (UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr)
+		{
+			Bench->LogProfilerSummary();
+		}
+	}));

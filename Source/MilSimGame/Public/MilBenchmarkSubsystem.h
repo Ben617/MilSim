@@ -1,0 +1,97 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
+#include "MilIds.h"
+#include "MilBenchmarkSubsystem.generated.h"
+
+// Lastfaelle des Belastungstests (Phase 3, P3-M1)
+UENUM()
+enum class EMilBenchmarkScenario : uint8
+{
+	Idle,   // alle stehen, Kampf/KI an, kein Kontakt (Grundlast)
+	Move,   // jeder Verband rueckt schnell 100 m vor, Kampf/KI aus (Bewegungskosten)
+	Fight,  // wie Move, aber Kampf/KI an -> Gefecht (Gesamtlast)
+	Order,  // je Fraktion ein einziger Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
+};
+
+USTRUCT()
+struct FMilBenchmarkConfig
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EMilBenchmarkScenario Scenario = EMilBenchmarkScenario::Fight;
+	// Soldaten gesamt (je Fraktion die Haelfte, aufgerundet auf ganze Verbaende)
+	UPROPERTY() int32 Soldiers = 1000;
+	// Schritte vor der Messung (Formationszuordnung, Raster)
+	UPROPERTY() int32 WarmupSteps = 20;
+	// Gemessene Schritte (600 = 30 s Simulationszeit bei 20 Hz)
+	UPROPERTY() int32 MeasureSteps = 600;
+};
+
+USTRUCT()
+struct FMilBenchmarkResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY() bool bValid = false;
+	UPROPERTY() FMilBenchmarkConfig Config;
+	UPROPERTY() int32 SpawnedSoldiers = 0;
+	UPROPERTY() int32 SpawnedOrgs = 0;
+	UPROPERTY() double SpawnMilliseconds = 0.0;
+	UPROPERTY() double WallSeconds = 0.0;
+	UPROPERTY() int64 StoreBytes = 0;
+	UPROPERTY() int32 ActiveSoldiersAtEnd = 0;
+	UPROPERTY() int32 ShotsFired = 0;
+	UPROPERTY() int32 EnemyHits = 0;
+	// Mittlere zurueckgelegte Strecke der Soldaten in m (Funktionsnachweis fuer Move/Fight/Order)
+	UPROPERTY() double MeanDistanceMovedMeters = 0.0;
+	UPROPERTY() FString ReportPath;
+};
+
+// Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
+// normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
+// Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// MilSim.Bench.Orders, MilSim.Bench.Report.
+UCLASS()
+class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+
+	// Erzeugt Verbaende (Template aus den Projekteinstellungen) fuer insgesamt Soldiers Soldaten in Reihen hinter der
+	// jeweiligen Front (x = -/+ FrontDistance). Liefert die Zahl erzeugter Soldaten.
+	int32 SpawnForces(int32 Soldiers);
+	bool HasSpawnedForces() const { return SpawnedOrgs[0].Num() + SpawnedOrgs[1].Num() > 0; }
+
+	// Befehle des Lastfalls an die erzeugten Verbaende (ueber UMilCommandSubsystem, wirksam im naechsten Schritt)
+	void IssueScenarioOrders(EMilBenchmarkScenario Scenario);
+
+	// Vollstaendiger Lauf (blockierend): ggf. erzeugen, Aufwaermen, Befehle, Messung, Bericht
+	FMilBenchmarkResult Run(const FMilBenchmarkConfig& Config);
+
+	// Schreibt den Bericht (Ergebnis + Statistik je Abschnitt/Zaehler) als JSON; liefert den Pfad
+	FString WriteReport(const FMilBenchmarkResult& Result) const;
+	// Statistik der laufenden Simulation ins Log (auch ohne Benchmark, z. B. im Spiel)
+	void LogProfilerSummary() const;
+
+	static bool ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario);
+	static const TCHAR* ScenarioName(EMilBenchmarkScenario Scenario);
+
+	// Abstand der Fronten zur Kartenmitte: Luecke 2 x 180 m > wirksame Reichweite -> im Leerlauf kein Kontakt
+	static constexpr float FrontDistance = 18000.f;
+	static constexpr float AdvanceDistance = 10000.f;
+	static constexpr float ColumnSpacing = 5500.f;
+	static constexpr float RowSpacing = 5000.f;
+	static constexpr int32 MaxColumns = 12;
+
+private:
+	void CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const;
+
+	TArray<FMilOrgId> SpawnedOrgs[2];
+	TArray<FGameplayTag> SideFactions;
+};
