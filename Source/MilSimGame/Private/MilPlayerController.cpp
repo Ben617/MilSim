@@ -511,18 +511,18 @@ void AMilPlayerController::SubmitPosture(const FGameplayTag& Posture, const TCHA
 FMilUnitId AMilPlayerController::FindEnemyUnderCursor() const
 {
 	float MouseX, MouseY;
-	FHitResult Hit;
-	if (!GetMousePosition(MouseX, MouseY) || !GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_Visibility, false, Hit))
+	if (!GetMousePosition(MouseX, MouseY))
 	{
 		return FMilUnitId();
 	}
-	const AMilUnitRepresentationActor* Representation = Cast<AMilUnitRepresentationActor>(Hit.GetActor());
-	if (!Representation)
+	// Treffer ueber Simulationsdaten (auch fuer instanziert dargestellte Einheiten)
+	const FMilUnitId Under = SelectionComponent->TraceUnitAt(FVector2D(MouseX, MouseY));
+	if (!Under.IsValid())
 	{
 		return FMilUnitId();
 	}
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
-	const FMilUnitIdentity* Identity = Store.FindIdentity(Representation->GetUnitId());
+	const FMilUnitIdentity* Identity = Store.FindIdentity(Under);
 	return Identity && Identity->Faction != SelectionComponent->GetPlayerFaction() && Store.CanAct(Identity->Id) ? Identity->Id : FMilUnitId();
 }
 

@@ -4,7 +4,8 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
-#include "MilUnitRepresentationActor.h"
+#include "MilBallistics.h"
+#include "MilWeaponCycle.h"
 #include "MilUnitSubsystem.h"
 #include "MilPosture.h"
 
@@ -111,15 +112,44 @@ void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>&
 FMilUnitId UMilSelectionComponent::TraceUnitAt(const FVector2D& ScreenPosition) const
 {
 	const APlayerController* PC = GetPlayerController();
-	FHitResult Hit;
-	if (PC && PC->GetHitResultAtScreenPosition(ScreenPosition, ECC_Visibility, false, Hit))
+	const UMilUnitSubsystem* Units = GetWorld() ? GetWorld()->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	FVector Origin, Direction;
+	if (!PC || !Units || !PC->DeprojectScreenPositionToWorld(ScreenPosition.X, ScreenPosition.Y, Origin, Direction))
 	{
-		if (const AMilUnitRepresentationActor* Representation = Cast<AMilUnitRepresentationActor>(Hit.GetActor()))
-		{
-			return Representation->GetUnitId();
-		}
+		return FMilUnitId();
 	}
-	return FMilUnitId();
+
+	// Verdeckung durch statische Geometrie (Boden, Gebaeude)
+	constexpr float MaxDistance = 2000000.f;
+	float Limit = MaxDistance;
+	FHitResult WorldHit;
+	if (GetWorld()->LineTraceSingleByObjectType(WorldHit, Origin, Origin + Direction * MaxDistance, FCollisionObjectQueryParams(ECC_WorldStatic)))
+	{
+		Limit = WorldHit.Distance + 1.f;
+	}
+
+	// Koerperzylinder wie in der Darstellung: Hoehe nach Haltung, ausgefallene Einheiten liegen
+	const FMilUnitStore& Store = Units->GetStore();
+	const int32 Num = Store.Num();
+	TArray<int32> Candidates;
+	TArray<FVector> Bases;
+	TArray<float> Radii, Heights;
+	Candidates.Reserve(Num);
+	Bases.Reserve(Num);
+	Radii.Reserve(Num);
+	Heights.Reserve(Num);
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const FMilUnitStats& Stats = Store.GetStats()[i];
+		Candidates.Add(i);
+		Bases.Add(Store.GetTransforms()[i].Location);
+		Radii.Add(Stats.Radius);
+		Heights.Add(MilSim::Health::CanAct(Store.GetHealth()[i])
+			? MilSim::Posture::FindModifiers(Stats, Store.GetPostures()[i].Current).Height
+			: Stats.Radius * 2.f);
+	}
+	const MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, Limit, Candidates, Bases, Radii, Heights, INDEX_NONE);
+	return Hit.IsValid() ? Store.GetIdentities()[Hit.Index].Id : FMilUnitId();
 }
 
 void UMilSelectionComponent::AssignControlGroup(int32 Index)

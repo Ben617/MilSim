@@ -3,16 +3,20 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilIds.h"
+#include "MilRepresentationLOD.h"
 #include "GameplayTagContainer.h"
 #include "MilRepresentationSubsystem.generated.h"
 
 class AMilUnitRepresentationActor;
+class UInstancedStaticMeshComponent;
 class UMilUnitSubsystem;
+class UStaticMesh;
 
-// Verbindet Simulation und Darstellung: erzeugt/entfernt Actors zu Einheiten und uebertraegt
-// Transforms gebuendelt einmal pro Frame, interpoliert zwischen den letzten beiden Simulationsschritten.
-// Wird vom UMilSimulationSubsystem aufgerufen. Phase 1/2: jede Einheit hat einen Actor.
-// Phase 3: hier setzt Darstellungs-LOD an (Actor nah, ISM fern, nichts sehr fern).
+// Verbindet Simulation und Darstellung, einmal pro Frame, interpoliert zwischen den letzten beiden Simulationsschritten.
+// Darstellungs-LOD (P3-M3): je Einheit eine Stufe nach Abstand zur naechsten Kamera (Core: MilRepresentationLOD) -
+// nah eigener Actor (aus einem Pool, Obergrenze), mittel/fern Instanz in einem Instanced Static Mesh je Fraktion und
+// Zustand, sehr fern nichts. Wechsel ohne Zustandsverlust: Darstellung wird jedes Mal vollstaendig aus der Simulation
+// abgeleitet. Ohne Kamera (z. B. Server) werden keine Actors erzeugt. Wird vom UMilSimulationSubsystem aufgerufen.
 UCLASS()
 class MILSIMGAME_API UMilRepresentationSubsystem : public UWorldSubsystem
 {
@@ -25,18 +29,69 @@ public:
 	// Alpha = Anteil zwischen vorherigem und aktuellem Simulationsschritt (0..1)
 	void UpdateRepresentations(float Alpha);
 
+	// Actor einer Einheit, nur wenn sie gerade in der Stufe "Actor" ist
 	AMilUnitRepresentationActor* FindRepresentation(FMilUnitId Id) const;
+	EMilRepresentationLevel GetLevel(FMilUnitId Id) const;
+
+	struct FStats
+	{
+		int32 Actors = 0;
+		int32 Instances = 0;
+		int32 Hidden = 0;
+		int32 PooledActors = 0;
+	};
+	const FStats& GetStats() const { return Stats; }
+
+	// Tests/Debug: feste Betrachterpositionen statt der Kameras (leer = wieder Kameras)
+	void SetViewerOverride(TArray<FVector> Viewers) { ViewerOverride = MoveTemp(Viewers); bUseViewerOverride = true; }
+	void ClearViewerOverride() { ViewerOverride.Reset(); bUseViewerOverride = false; }
+	int32 GetInstanceCount() const;
 
 private:
-	void HandleUnitCreated(FMilUnitId Id);
+	struct FUnitVisual
+	{
+		EMilRepresentationLevel Level = EMilRepresentationLevel::Hidden;
+		TWeakObjectPtr<AMilUnitRepresentationActor> Actor;
+	};
+
 	void HandleUnitRemoved(FMilUnitId Id);
 	void HandleUnitConditionChanged(FMilUnitId Id, const FGameplayTag& Before, const FGameplayTag& After);
 
-	TMap<FMilUnitId, TWeakObjectPtr<AMilUnitRepresentationActor>> Representations;
+	void GatherViewers(TArray<FVector>& OutViewers) const;
+	AMilUnitRepresentationActor* AcquireActor(int32 StoreIndex);
+	void ReleaseActor(FUnitVisual& Visual);
+	UInstancedStaticMeshComponent* GetOrCreateInstanceComponent(const FGameplayTag& Faction, uint8 ConditionClass);
+	FTransform ComputeBodyTransform(int32 StoreIndex, float Alpha) const;
+
+	TMap<FMilUnitId, FUnitVisual> Visuals;
+	TArray<TWeakObjectPtr<AMilUnitRepresentationActor>> ActorPool;
+	FMilRepresentationLODParams LODParams;
+	FStats Stats;
+
+	// Instanzgruppen: Schluessel = Fraktion + Zustandsklasse (0 handlungsfaehig, 1 kampfunfaehig, 2 gefallen)
+	struct FInstanceGroup
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Component;
+		TArray<FTransform> Transforms;
+	};
+	TMap<TPair<FGameplayTag, uint8>, FInstanceGroup> InstanceGroups;
+
+	// Wiederverwendete Puffer je Frame
+	TArray<float> DistanceScratch;
+	TArray<EMilRepresentationLevel> LevelScratch;
+	TArray<FVector> ViewerScratch;
+	TArray<FVector> ViewerOverride;
+	bool bUseViewerOverride = false;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 
 	UPROPERTY(Transient)
 	TSubclassOf<AMilUnitRepresentationActor> RepresentationClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> InstanceHolder;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> InstanceMesh;
 };

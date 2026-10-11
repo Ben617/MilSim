@@ -81,6 +81,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Representation")
 	FLinearColor UnknownFactionColor = FLinearColor(0.6f, 0.6f, 0.6f);
 
+	// Darstellungs-LOD (P3-M3): bis zu diesem Abstand zur Kamera eigener Actor, sonst Instanz (ISM)
+	UPROPERTY(Config, EditAnywhere, Category = "Representation", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RepresentationActorDistance = 8000.f;
+
+	// Hoechstzahl gleichzeitiger Darstellungs-Actors (die naechsten zur Kamera)
+	UPROPERTY(Config, EditAnywhere, Category = "Representation", meta = (ClampMin = "0"))
+	int32 MaxRepresentationActors = 256;
+
+	// Ab diesem Abstand zur Kamera werden Einheiten nicht gezeichnet
+	UPROPERTY(Config, EditAnywhere, Category = "Representation", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RepresentationHiddenDistance = 300000.f;
+
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 
 	// Belastungstest (P3-M1): Verbandsvorlage, aus der die Szenarien aufgebaut werden

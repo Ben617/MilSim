@@ -57,13 +57,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Selection")
 	float ClickTolerancePixels = 14.f;
 
+	// Einheit unter einer Bildschirmposition: Strahl gegen die Koerperzylinder aus den Simulationsdaten (unabhaengig
+	// von der Darstellungsstufe Actor/Instanz), verdeckt durch statische Geometrie. Ungueltig, wenn keine getroffen.
+	FMilUnitId TraceUnitAt(const FVector2D& ScreenPosition) const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const;
-	FMilUnitId TraceUnitAt(const FVector2D& ScreenPosition) const;
 	void HandleUnitRemoved(FMilUnitId Unit);
 	void NotifyIfChanged(bool bChanged);
 	APlayerController* GetPlayerController() const;

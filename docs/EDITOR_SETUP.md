@@ -1,6 +1,6 @@
 # EDITOR_SETUP.md – Editor-Einrichtung
 
-Stand: Ende Phase 2. Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
+Stand: Phase 3 (P3-M3). Alle Phase-1-Assets werden per Skript erzeugt; manuelle Editor-Arbeit ist derzeit nicht nötig.
 
 ## Projekt starten
 
@@ -116,3 +116,8 @@ Headless-Prüfung der Karte:
 ```
 "D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" /Game/MilSim/Maps/L_Phase1_Test -game -NullRHI -unattended -nosplash -nopause -ExecCmds="MilSim.Debug.DumpOrgs,quit" -log
 ```
+
+## Phase 3: Darstellung und Lasttests
+
+- **Darstellungs-LOD:** Einheiten nahe der Kamera (bis 80 m, höchstens 256) erscheinen als eigener Actor, alle anderen als Instanzen (gleiche Platzhalter-Zylinder), ab 3 km gar nicht. Einstellbar unter Projekteinstellungen → Game → MilSim → Representation. Auswahl und Angriffsziel per Klick funktionieren für beide Stufen.
+- **Lastszenario im Spiel ansehen:** Karte `L_Phase3_Stress` öffnen, PIE starten, Konsole (`^`): `MilSim.Bench.Spawn 5000`, dann `MilSim.Bench.Orders Fight`; `stat unit`, `stat MilSim`; Messwerte auch im Debug-Panel (Tab). `MilSim.Bench.Report` schreibt die Statistik ins Log.

@@ -183,6 +183,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSimPerf.Frame.Fight_<1000\|5000>` | **Lasttest:** 10 s Echtzeit, Frame- und Darstellungszeiten |
 | `MilSim.Core.MassPrototype.MovementParity` | Mass-Prozessor (seriell und parallel) liefert bitgleiche Bewegung wie der Array-Kern |
 | `MilSimPerf.Mass.Movement.<5000\|20000\|100000>` | **Lasttest:** Vergleich Arrays / Mass / Mass parallel |
+| `MilSim.Core.RepresentationLOD.Levels` | Stufen nach Abstand, Hysterese an beiden Grenzen, Actor-Obergrenze (nächste, Gleichstand nach Index, Bevorzugung bisheriger), Obergrenze 0, kein Betrachter |
+| `MilSim.Game.Integration.RepresentationLOD` | **PIE (Stress-Karte, 1 000):** Stufenverteilung, Obergrenze, ISM-Anzahl = Instanz-Einheiten, Actor an Simulationsposition; fern → alles verborgen, Actors im Pool; Einheit fällt unbeobachtet → bei Annäherung Actor aus dem Pool für die richtige Einheit |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -337,6 +339,17 @@ Kosten: ein Navmesh-Strahl je bewegtem Folger und Schritt, Umweg-Pfade budgetier
 
 Messwerte und Befunde: `docs/PERFORMANCE.md`.
 
+## Darstellungs-LOD (Phase 3, P3-M3)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilRepresentationLOD.h` (Core) | `EMilRepresentationLevel` (Hidden/Instanced/Actor), `FMilRepresentationLODParams`, `ComputeLevels` (Abstand → Stufe mit Hysterese ±10 %, Actor-Obergrenze: nächste zuerst, bisherige Actors leicht bevorzugt, deterministisch), `DistanceToNearestViewer` |
+| `UMilRepresentationSubsystem` | je Frame: Betrachter = lokale Kameras (Test: `SetViewerOverride`), Stufen berechnen, Actors freigeben (in Pool, versteckt) bzw. aus dem Pool holen und vollständig aus der Simulation initialisieren (Farbe, Zustand, Haltung), Instanzen je Gruppe (Fraktion × handlungsfähig/kampfunfähig/gefallen) sammeln und gebündelt übertragen (`AddInstances`/`RemoveInstances` am Ende, `BatchUpdateInstancesTransforms`) |
+| `UMilSimSettings` → Representation | `RepresentationActorDistance` (80 m), `MaxRepresentationActors` (256), `RepresentationHiddenDistance` (3 km) |
+| Auswahl/Angriffsziel per Klick | `UMilSelectionComponent::TraceUnitAt`: Strahl gegen Körperzylinder aus den Simulationsdaten (`Ballistics::FindFirstUnitHit`), verdeckt durch `WorldStatic` – unabhängig von der Darstellungsstufe; ISM ohne Kollision |
+
+Wechsel ohne Zustandsverlust: Die Darstellung wird bei jedem Stufenwechsel vollständig aus der Simulation abgeleitet; Ereignisse (Zustandswechsel) aktualisieren nur vorhandene Actors. Ohne Kamera (dedizierter Server) entstehen keine Actors.
+
 ## Weg zu Mass Entity (Phase 3)
 
 Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausführungsschicht ist, kein Umbau der Spiellogik:
@@ -358,7 +371,6 @@ Unverändert bleiben: IDs, Befehlsanforderungen/Validierung, Formationsplanung, 
 ## Performance (Stand Ende Phase 2)
 
 Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest, siehe ROADMAP P3-M1). Bekannte Kosten, die dann zuerst profiliert werden:
-- Ein Darstellungs-Actor je Einheit (gewollt nur für Phase 1).
 - Pfadsuche synchron je Einheit bei jedem Befehl (`FindPathToLocationSynchronously`).
 - Debug-Panel berechnet Texte je Frame (`CollectUnitsRecursive` je Zeile).
 - Auswahlrahmen projiziert alle Einheiten (O(n), für Tausende unkritisch, aber messen).

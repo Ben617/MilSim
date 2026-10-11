@@ -28,6 +28,17 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P3-M3 – Darstellungs-LOD (2026-10-11)
+
+Actor nah (bis 80 m zur Kamera, höchstens 256, aus einem Pool), sonst Instanz in einem ISM je Fraktion und Zustand, ab 3 km nichts. `MilSimPerf.Frame.Fight_<N>` (Spielthread, headless):
+
+| N | Darstellung vorher (P3-M1) | Darstellung jetzt Mittel / p95 / Max | Frame jetzt |
+|---|---|---|---|
+| 1 000 | 2,92 ms | **0,28** / 0,33 / 1,02 ms | 8,5 ms |
+| 5 000 | 18,11 ms | **1,67** / 2,11 / 22,22 ms (Max = Aufbau der Instanzen im ersten Frame) | 20,9 ms (Simulation noch 33 ms/Schritt → P3-M4/M6) |
+
+Budget Darstellung ≤ 3 ms: **erfüllt** (Spielthread). GPU-Kosten nicht gemessen (headless) – Sichtprüfung/`stat unit` im Spiel nötig.
+
 ### P3-M2 – Mass-Prototyp und Entscheidung (2026-10-11)
 
 Prototyp im Testmodul (`MilMassPrototype.h/.cpp`): unsere Core-Fragmente als Mass-Fragmente (Hülle mit gleichem Speicherlayout), eigenständiger `FMassEntityManager` ohne Welt, Prozessor ruft den **unveränderten** Kern `MilSim::Movement::Step` je Chunk auf, Ausführung über `UE::Mass::Executor::RunProcessorsView` aus dem eigenen Takt. Ergebnis **bitgleich** zum Array-Weg, auch bei paralleler Chunk-Verarbeitung (`MilSim.Core.MassPrototype.MovementParity`).
