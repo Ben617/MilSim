@@ -34,7 +34,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 | P3-M7 Abschluss | Budgets in `PERFORMANCE.md`, Profiling-Leitfaden, STATUS/ROADMAP | Tag `phase-3` |
 
 **Risiken:** Reproduzierbarkeit bei Parallelisierung/asynchronen Abfragen (Ergebnisse erst im nächsten festen Schritt, Reihenfolge nach ID); Navmesh-Abfragen als Hauptengpass; Mass-API-Änderungen; sichtbare Darstellungswechsel; Disaggregieren in Hindernisse.
-**Offene Entscheidungen:** Mass A/B/C (Ende P3-M2); StateTree erst in Phase 4.
+**Entscheidungen:** Mass → **B** (eigener Store + `ParallelFor`, Begründung in `PERFORMANCE.md`, P3-M2; P3-M2b entfällt). StateTree erst in Phase 4.
 
 ## Phase 4 – Organisation und Taktik
 

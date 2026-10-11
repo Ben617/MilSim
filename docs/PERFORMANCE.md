@@ -28,6 +28,26 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 ## Verlauf
 
+### P3-M2 – Mass-Prototyp und Entscheidung (2026-10-11)
+
+Prototyp im Testmodul (`MilMassPrototype.h/.cpp`): unsere Core-Fragmente als Mass-Fragmente (Hülle mit gleichem Speicherlayout), eigenständiger `FMassEntityManager` ohne Welt, Prozessor ruft den **unveränderten** Kern `MilSim::Movement::Step` je Chunk auf, Ausführung über `UE::Mass::Executor::RunProcessorsView` aus dem eigenen Takt. Ergebnis **bitgleich** zum Array-Weg, auch bei paralleler Chunk-Verarbeitung (`MilSim.Core.MassPrototype.MovementParity`).
+
+Bewegungsschritt je 20-Hz-Schritt (`MilSimPerf.Mass.Movement`, 200 Schritte):
+
+| Einheiten | Arrays (FMilUnitStore-Layout) | Mass seriell | Mass parallel (`ParallelForEachEntityChunk`) | Mass-Erzeugung |
+|---|---|---|---|---|
+| 5 000 | 0,338 ms | 0,338 ms | 0,112 ms | 2,3 ms |
+| 20 000 | 1,348 ms | 1,345 ms | 0,286 ms | 6,9 ms |
+| 100 000 | 6,869 ms | 6,916 ms | 1,094 ms | 31,9 ms |
+
+**Entscheidung: Variante B** – eigener Store bleibt, gezielte Optimierung der gemessenen Engpässe und `ParallelFor` dort, wo jede Einheit nur ihre eigenen Daten schreibt. Begründung:
+1. Seriell bringt Mass keinen Vorteil (gleiche SoA-Schleifen); der Vorteil im Parallelbetrieb kommt aus der Parallelisierung, die mit `ParallelFor` über unsere Arrays ebenso erreichbar ist.
+2. Die Engpässe (P3-M1) liegen in Raster-Abfragen, Navmesh, Traces und Actors – unabhängig vom Speicher.
+3. Mass bringt Kosten: Fragment-Hüllen bzw. Umbau der Core-Typen, Opt-out für Arrays in Fragmenten, Handle-Lookups statt Indizes für Anker/Ziele, API-Brüche zwischen Versionen (5.6/5.7), MassGameplay experimentell.
+4. Der Weg bleibt offen: Der Prototyp zeigt, dass unsere Kerne unverändert als Mass-Prozessoren laufen; ein späterer Wechsel (z. B. für > 50 000 Einheiten oder Replikation über MassReplication) ist ein Austausch der Speicherschicht.
+
+Gewählt wurde selbstständig nach Freigabe „bis P3-M6 selbstständig“ – kann vom Benutzer revidiert werden.
+
 ### P3-M1 – Ausgangsmessung (2026-10-11)
 
 Simulationsschritt in ms (Mittel / p99 / Max) und wichtigste Anteile (Mittel):

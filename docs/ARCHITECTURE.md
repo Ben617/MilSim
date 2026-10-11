@@ -181,6 +181,8 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Profiling.Profiler` | Schritt-Summen, Zähler (Summe/gesetzt), Frame-Proben, Messung nur im Schritt, Scope-Zeitmessung, Reset, Namen |
 | `MilSimPerf.Stress.<Idle\|Move\|Fight\|Order>_<500\|1000\|2500\|5000>` | **Lasttest (eigenes Präfix):** Stress-Karte, 600 Schritte; Funktion (Leerlauf ohne Schuss, Bewegung > 10 m, Gefecht mit Treffern), Bericht in `Saved/Benchmarks` |
 | `MilSimPerf.Frame.Fight_<1000\|5000>` | **Lasttest:** 10 s Echtzeit, Frame- und Darstellungszeiten |
+| `MilSim.Core.MassPrototype.MovementParity` | Mass-Prozessor (seriell und parallel) liefert bitgleiche Bewegung wie der Array-Kern |
+| `MilSimPerf.Mass.Movement.<5000\|20000\|100000>` | **Lasttest:** Vergleich Arrays / Mass / Mass parallel |
 | `MilSim.Game.Camera.Math` | Zoomgrenzen/-symmetrie, Schwenkrichtung je Yaw, Rand-Scrollen, Bewegungsgrenzen |
 
 ## Simulationstakt (Phase 2, P2-M1)
@@ -350,6 +352,8 @@ Phase 1 ist so geschnitten, dass der Umstieg ein Austausch der Speicher-/Ausfüh
 | Delegates `OnUnitCreated/Removed/MovementFinished` | Mass-Observer bzw. Signale |
 
 Unverändert bleiben: IDs, Befehlsanforderungen/Validierung, Formationsplanung, Organisationsmodell, Auswahl- und UI-Schicht (arbeiten bereits nur mit IDs und Simulationspositionen).
+
+**Stand P3-M2:** Prototyp im Testmodul bestätigt die Abbildung (Hüllen-Fragmente mit gleichem Layout, `FMassEntityManager` ohne Welt, Prozessor mit unverändertem `Movement::Step`, Ausführung aus dem eigenen Takt, bitgleich). Entscheidung **B**: kein Umstieg in Phase 3, da kein Laufzeitvorteil gegenüber dem eigenen Store (Messung in `PERFORMANCE.md`).
 
 ## Performance (Stand Ende Phase 2)
 
