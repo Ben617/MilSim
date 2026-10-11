@@ -68,6 +68,7 @@ Erzeugte Assets:
 | Eingabe | Wirkung |
 |---|---|
 | W/A/S/D, Pfeiltasten | Kamera schwenken |
+| Shift + W/A/S/D, Pfeiltasten | Kamera schnell schwenken (3-fach, `FastPanMultiplier` am Pawn) |
 | Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
 | Mittlere Maustaste halten + ziehen | Kamera schwenken |
 | Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |

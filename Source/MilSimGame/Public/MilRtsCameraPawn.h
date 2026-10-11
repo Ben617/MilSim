@@ -20,7 +20,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	// Eingaben (vom PlayerController)
-	void AddPanInput(const FVector2D& Axis);
+	// bFast: schnelles Schwenken (Shift + WASD/Pfeiltasten), Faktor FastPanMultiplier
+	void AddPanInput(const FVector2D& Axis, bool bFast = false);
 	void AddZoomInput(float Notches);
 	void AddRotateInput(float Axis);
 	void AddTiltInput(float Axis);
@@ -45,6 +46,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Pan", meta = (Units = "CentimetersPerSecond"))
 	float PanSpeedAtMaxZoom = 15000.f;
+
+	// Faktor fuer schnelles Schwenken mit gehaltener Shift-Taste
+	UPROPERTY(EditAnywhere, Category = "Camera|Pan", meta = (ClampMin = "1"))
+	float FastPanMultiplier = 3.f;
 
 	// Weltstrecke pro Mauspixel beim Ziehen, relativ zum Zoomabstand
 	UPROPERTY(EditAnywhere, Category = "Camera|Pan")
@@ -106,6 +111,7 @@ private:
 	void SnapToGround();
 
 	FVector2D PendingPan = FVector2D::ZeroVector;
+	bool bPendingFastPan = false;
 	FVector2D PendingDragPan = FVector2D::ZeroVector;
 	float PendingRotate = 0.f;
 	float PendingTilt = 0.f;

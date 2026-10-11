@@ -1,6 +1,6 @@
 # CONCEPT_PHASE4.md – Konzept Phase 4: Organisation und Taktik
 
-Stand: 2026-10-11, nach P3-M6. **Konzept, keine Freigabe.** Grundlage: `docs/VISION.md` (Abschnitte 5–7, 10), Grobplan in `docs/ROADMAP.md`, Ergebnisse aus Phase 3 (`docs/PERFORMANCE.md`).
+Stand: 2026-10-11. **Freigegeben** mit allen Empfehlungen aus §8 (KI eigener Automat, einfaches Moralmodell, Haltungs-Policy im Auftrag, Deckungspunkte zur Laufzeit, Rechtsklick Gegner = Feuer / Strg+Rechtsklick = Angriff, Budget Assault ≤ 5 / ≤ 10 ms, Reihenfolge wie §4); zusätzlich P4-M0 schnelle Kamerabewegung. Grundlage: `docs/VISION.md` (Abschnitte 5–7, 10), Grobplan in `docs/ROADMAP.md`, Ergebnisse aus Phase 3 (`docs/PERFORMANCE.md`).
 
 ## 1. Ziel
 
@@ -78,6 +78,7 @@ Befehle/Aufträge annehmen → **Aufträge fortschreiben/zerlegen** → Formatio
 
 | Meilenstein | Inhalt | Wichtigste Dateien | Nachweis |
 |---|---|---|---|
+| P4-M0 Kamera | schnelles Schwenken mit Shift + WASD/Pfeiltasten | `MilRtsCameraPawn`, `MilPlayerController` | Sichttest |
 | P4-M1 Auftragsmodell | `FMilOrder`, `UMilOrderSubsystem`, Status/Ergebnis, Abbruchbedingungen, Migration der bestehenden Befehle, Auftragsanzeige im Panel | Core `MilOrder.h`, Game `MilOrderSubsystem`, `MilCommandSubsystem` (Anbindung) | Unit-Tests Statuslogik/Abbruch; alle bisherigen PIE-Tests grün |
 | P4-M2 Hierarchie und Führung | Kompanie/Bataillon-Templates, Ebenenwechsel der Auswahl (Doppelklick = gleiche Einheiten, Taste „übergeordneter Verband“), Befehlshaber-Nachfolge im Modell (Rollenpriorität aus Template), Anzeige „selbstständig“ | Content-Skript, `MilSelection`, `MilOrganizationModel`, Panel | Unit-Tests Nachfolge/Auswahl; PIE: Kompanie bewegen, Führerausfall |
 | P4-M3 Formationen | Reihe, Staffel links/rechts, Doppelreihe; Wechsel in Bewegung mit minimaler Platzneuzuordnung; Abstände nach Gefahr/Gelände (Spreizfaktor) | `MilFormationLayout`, Formation-Assets | Unit-Tests Formen/Zuordnung; PIE: Wechsel während Marsch ohne Durcheinander |

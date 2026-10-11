@@ -116,7 +116,7 @@ void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 {
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
 	{
-		CameraPawn->AddPanInput(Value.Get<FVector2D>());
+		CameraPawn->AddPanInput(Value.Get<FVector2D>(), IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift));
 	}
 }
 

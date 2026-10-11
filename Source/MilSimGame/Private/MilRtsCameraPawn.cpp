@@ -80,7 +80,8 @@ void AMilRtsCameraPawn::Tick(float DeltaSeconds)
 	SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetArmLength, DeltaSeconds, ZoomInterpSpeed);
 
 	// Schwenken (Tasten/Rand + Ziehen)
-	const float Speed = MilSim::Camera::PanSpeedForArmLength(SpringArm->TargetArmLength, MinArmLength, MaxArmLength, PanSpeedAtMinZoom, PanSpeedAtMaxZoom);
+	const float Speed = MilSim::Camera::PanSpeedForArmLength(SpringArm->TargetArmLength, MinArmLength, MaxArmLength, PanSpeedAtMinZoom, PanSpeedAtMaxZoom)
+		* (bPendingFastPan ? FastPanMultiplier : 1.f);
 	FVector Delta = MilSim::Camera::PanDelta(Pan, Yaw, Speed, DeltaSeconds);
 	Delta += MilSim::Camera::PanDelta(PendingDragPan, Yaw, SpringArm->TargetArmLength * DragPanFactor, 1.f);
 	if (!Delta.IsNearlyZero())
@@ -90,14 +91,16 @@ void AMilRtsCameraPawn::Tick(float DeltaSeconds)
 	}
 
 	PendingPan = FVector2D::ZeroVector;
+	bPendingFastPan = false;
 	PendingDragPan = FVector2D::ZeroVector;
 	PendingRotate = 0.f;
 	PendingTilt = 0.f;
 }
 
-void AMilRtsCameraPawn::AddPanInput(const FVector2D& Axis)
+void AMilRtsCameraPawn::AddPanInput(const FVector2D& Axis, bool bFast)
 {
 	PendingPan += Axis;
+	bPendingFastPan |= bFast;
 }
 
 void AMilRtsCameraPawn::AddZoomInput(float Notches)
