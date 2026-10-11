@@ -2,7 +2,8 @@
 
 - Stress-Karte /Game/MilSim/Maps/L_Phase3_Stress fuer die Belastungstests (P3-M1): 2,4 x 2,4 km Boden (seit P3-M5),
   Hindernisfeld (Gebaeude, Mauern) zwischen den Fronten, Navmesh-Volumen, Navmesh gebaut und gespeichert.
-  Keine Spawner: die Verbaende erzeugt UMilBenchmarkSubsystem (MilSim.Bench.Run / MilSim.Bench.Spawn).
+  Verbaende erzeugt UMilBenchmarkSubsystem: beim Spielstart ueber den Szenario-Actor (5 000 Soldaten, Fight; in
+  automatisierten Tests inaktiv) oder per Konsole (MilSim.Bench.Run / MilSim.Bench.Spawn).
 
 Voraussetzung: create_phase1_content.py wurde ausgefuehrt (Data Assets).
 Ausfuehren (Editor geschlossen):
@@ -124,9 +125,25 @@ def ensure_nav(map_path):
     log("Navigation gebaut und gespeichert: " + map_path)
 
 
+def ensure_scenario_actor(map_path):
+    """Szenario-Actor (erzeugt beim Spielstart 5 000 Soldaten im Lastfall Fight; in Tests inaktiv)."""
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not les.load_level(map_path):
+        raise RuntimeError("Karte konnte nicht geladen werden: " + map_path)
+    if [a for a in eas.get_all_level_actors() if isinstance(a, unreal.MilBenchmarkScenarioActor)]:
+        log("Szenario-Actor bereits vorhanden.")
+        return
+    spawn(eas, unreal.MilBenchmarkScenarioActor, "BenchmarkScenario_Fight5000", unreal.Vector(0, 0, 200))
+    if not les.save_current_level():
+        raise RuntimeError("Karte konnte nicht gespeichert werden: " + map_path)
+    log("Szenario-Actor angelegt (5 000 Soldaten, Fight).")
+
+
 def main():
     create_stress_map()
     ensure_nav(STRESS_MAP_PATH)
+    ensure_scenario_actor(STRESS_MAP_PATH)
     log("Fertig.")
 
 

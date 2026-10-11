@@ -56,14 +56,22 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Camera|Pan", meta = (EditCondition = "bEnableEdgeScroll"))
 	float EdgeScrollMarginPixels = 8.f;
 
+	// Rueckfall-Bewegungsbereich, falls die Karte kein Navmesh-Volumen hat (siehe bFitBoundsToLevel)
 	UPROPERTY(EditAnywhere, Category = "Camera|Pan")
 	FBox2D MovementBounds = FBox2D(FVector2D(-20000.f, -20000.f), FVector2D(20000.f, 20000.f));
+
+	// Bewegungsbereich beim Spielstart aus den NavMeshBoundsVolumes der Karte (+ Rand) bestimmen
+	UPROPERTY(EditAnywhere, Category = "Camera|Pan")
+	bool bFitBoundsToLevel = true;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Pan", meta = (EditCondition = "bFitBoundsToLevel", Units = "Centimeters"))
+	float LevelBoundsMargin = 10000.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))
 	float MinArmLength = 1000.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))
-	float MaxArmLength = 30000.f;
+	float MaxArmLength = 150000.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))
 	float DefaultArmLength = 6000.f;

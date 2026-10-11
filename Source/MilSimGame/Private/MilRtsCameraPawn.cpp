@@ -3,7 +3,10 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "EngineUtils.h"
+#include "NavMesh/NavMeshBoundsVolume.h"
 #include "MilRtsCameraMath.h"
+#include "MilSimLog.h"
 
 AMilRtsCameraPawn::AMilRtsCameraPawn()
 {
@@ -25,6 +28,22 @@ AMilRtsCameraPawn::AMilRtsCameraPawn()
 void AMilRtsCameraPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	if (bFitBoundsToLevel)
+	{
+		// Kartengroesse aus den Navmesh-Volumen (Karten unterschiedlicher Groesse ohne Einstellung je Karte)
+		FBox2D LevelBounds(ForceInit);
+		for (TActorIterator<ANavMeshBoundsVolume> It(GetWorld()); It; ++It)
+		{
+			const FBox Box = It->GetComponentsBoundingBox(true);
+			LevelBounds += FVector2D(Box.Min);
+			LevelBounds += FVector2D(Box.Max);
+		}
+		if (LevelBounds.bIsValid)
+		{
+			MovementBounds = LevelBounds.ExpandBy(LevelBoundsMargin);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Kamera-Bewegungsbereich: %.0f x %.0f m"), MovementBounds.GetSize().X / 100.f, MovementBounds.GetSize().Y / 100.f);
+	}
 	Yaw = GetActorRotation().Yaw;
 	ResetView();
 	SetActorRotation(FRotator(0.f, Yaw, 0.f));

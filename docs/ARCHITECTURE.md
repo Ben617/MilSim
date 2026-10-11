@@ -342,7 +342,8 @@ Kosten: ein Navmesh-Strahl je bewegtem Folger und Schritt, Umweg-Pfade budgetier
 | `UMilBenchmarkSubsystem` | Lastszenarien Idle/Move/Fight/Order in der aktuellen Karte (Vorlage und Fraktionen aus `UMilSimSettings` → Benchmark), Befehle über das normale Befehlssystem, blockierender Lauf, JSON-Bericht + `summary.csv`; Konsolenbefehle `MilSim.Bench.*` |
 | `FMilUnitStore::GetAllocatedSize` | Speicher der Simulationsdaten |
 | Debug-Panel | Zeile mit Schrittzeit (Mittel/p95/Max), Einheiten, Frame/FPS, Darstellung, HUD |
-| `/Game/MilSim/Maps/L_Phase3_Stress` | Stress-Karte 1,6 × 1,6 km mit Hindernisfeld (per `create_phase3_content.py`), keine Spawner |
+| `/Game/MilSim/Maps/L_Phase3_Stress` | Stress-Karte (seit P3-M5 2,4 km) mit Hindernisfeld (per `create_phase3_content.py`); `AMilBenchmarkScenarioActor` erzeugt beim Spielstart 5 000 Soldaten im Lastfall Fight (in Tests inaktiv) |
+| `AMilRtsCameraPawn` | Bewegungsbereich aus den NavMeshBoundsVolumes der Karte (+ Rand, `bFitBoundsToLevel`), Zoom bis 1,5 km |
 
 Messwerte und Befunde: `docs/PERFORMANCE.md`.
 
