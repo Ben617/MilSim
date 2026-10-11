@@ -43,6 +43,7 @@ int32 UMilOrderSubsystem::CountRounds(TConstArrayView<FMilUnitId> Units) const
 FMilOrder& UMilOrderSubsystem::CreateOrder(FMilCommandId Id, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilOrgId> Orgs)
 {
 	FMilOrder& Order = ActiveOrders.Add(Id);
+	++CreatedOrderCount;
 	Order.Id = Id;
 	Order.Type = Request.CommandType;
 	Order.IssuerFaction = Request.IssuerFaction;

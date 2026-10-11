@@ -1,6 +1,6 @@
 # PERFORMANCE.md – Budgets, Messverfahren, Messwerte
 
-Stand: **Phase 3 abgeschlossen** (Tag `phase-3`). Budgets gelten weiter und werden in jeder Phase mit `MilSimPerf.*` geprüft. Messwerte werden je Meilenstein ergänzt (neueste oben in „Verlauf“).
+Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werden in jeder Phase mit `MilSimPerf.*` geprüft. Messwerte werden je Meilenstein ergänzt (neueste oben in „Verlauf“).
 
 ## Messverfahren
 
@@ -10,21 +10,37 @@ Stand: **Phase 3 abgeschlossen** (Tag `phase-3`). Budgets gelten weiter und werd
 | Debug-Panel (Tab) | Zeile „Sim-Schritt … / Frame … / Darstellung … / HUD …“ |
 | `stat MilSim` | Konsole im Spiel: Zykluszähler je Abschnitt |
 | Unreal Insights | Bereiche `MilSim_<Abschnitt>` (z. B. `-trace=cpu`) |
-| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
+| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order\|Far\|Assault> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
 | `MilSim.Bench.Spawn <Soldaten>`, `MilSim.Bench.Orders <Lastfall>`, `MilSim.Bench.Report` | Lastszenario im laufenden Spiel aufbauen (Sichtprüfung, Darstellung mit GPU), Statistik ins Log |
-| Lasttests | `Automation RunTests MilSimPerf.` (headless, ~3 min): `MilSimPerf.Stress.<Lastfall>_<N>` (16 Läufe à 600 Schritte) und `MilSimPerf.Frame.Fight_<N>` (10 s Echtzeit) |
+| Lasttests | `Automation RunTests MilSimPerf.` (headless, ~4 min): `MilSimPerf.Stress.<Lastfall>_<N>` (24 Läufe à 600 Schritte) und `MilSimPerf.Frame.Fight_<N>` (10 s Echtzeit) |
 
 **Lastfälle** (Karte `L_Phase3_Stress`, Züge à 28 Soldaten, Fronten bei x = ∓180 m, bis 12 Spalten à 55 m, Reihen à 50 m nach hinten, Hindernisfeld zwischen den Fronten):
 - **Idle** – stehen, Kampf/KI an, kein Kontakt (Lücke 360 m > wirksame Reichweite 300 m)
 - **Move** – jeder Zug „schnell“ 100 m vor, Kampf/KI aus
 - **Fight** – wie Move, Kampf/KI an → Gefecht nach ~10 s
 - **Order** – je Seite *ein* Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
+- **Far** – Fronten bei ∓650 m, alle Verbände aggregiert, rücken 100 m vor, Kampf/KI an (P3-M5)
+- **Assault** – je Zug ein **Angriffsauftrag** 200 m nach vorn, zerlegt nach Zugdoktrin (Befehlsketten), Kampf/KI/Moral/Deckung an; Bericht zusätzlich mit Auftragszahl, Soldaten in Deckung, Unterdrückten (P4-M9)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms.
+
+## Stand der Budgets (Abschluss Phase 4, P4-M9)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
+|---|---|---|---|
+| Simulation Assault, Mittel | ≤ 5 ms | **2,95 ms** | ✓ |
+| Simulation Assault, p99 | ≤ 10 ms | **6,45 ms** | ✓ |
+| Simulation Fight, Mittel | ≤ 4 ms | **3,94 ms** | ✓ (knapp) |
+| Simulation Fight, p99 | ≤ 8 ms | **7,90 ms** | ✓ (knapp) |
+| Befehl an 5 000 | ≤ 30 ms | Order **19,3 ms**, Assault (180 Angriffsketten in einem Schritt) **29,5 ms** | ✓ (knapp) |
+| Darstellung Spielthread | ≤ 3 ms | **1,65 ms** (Frame-Lasttest) | ✓ |
+| Speicher Simulationsdaten | ≤ 50 MB | **4,1 MB** | ✓ |
+
+Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an → zusätzliche Befehlsketten, Moral, Deckung). Reserve für Phase 5 schaffen: siehe „Verlauf P4-M8/M9“.
 
 ## Stand der Budgets (nach P3-M6)
 
@@ -48,6 +64,22 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### P4-M8 / P4-M9 – KI ausgebaut, Abschluss (2026-10-11)
+
+| Lastfall 5 040 | Mittel | p95 | p99 | Max | Befehle Max |
+|---|---|---|---|---|---|
+| Idle | 1,93 | 2,35 | 2,49 | 2,97 | – |
+| Move | 2,37 | 2,85 | 3,46 | 13,04 | 10,30 |
+| Fight | 3,94 | 6,52 | 7,90 | 13,31 | 10,51 |
+| Order | 2,47 | 2,91 | 3,56 | 22,20 | 19,25 |
+| Far | 1,88 | 3,06 | 3,99 | 9,60 | 7,13 |
+| **Assault** | **2,95** | 5,36 | **6,45** | 34,73 | 29,52 |
+
+Assault 5 040 (30 s): 970 Aufträge (Ketten + Teilaufträge + KI-Aufträge), 1 965 Schüsse, 609 Treffer, 47 Soldaten in Deckung und 45 unterdrückt am Ende. Assault 500/1 000/2 500: 0,46 / 0,83 / 1,62 ms Mittel.
+
+**Gefundener Engpass:** Das Debug-Panel (`SMilOrgTreePanel`) baute bei *jeder* Hierarchieänderung den ganzen Organisationsbaum neu auf. Jede Befehlskette macht ihre Unterverbände selbstständig (`TakeCommandOf` → `OnHierarchyChanged`); 180 Ketten in einem Schritt ergaben **745 ms** Befehlsspitze, und die angreifende KI hob im Fight das p99 auf 12,4 ms. Jetzt markiert das Panel nur und baut höchstens einmal je Frame neu auf → Spitze 26–30 ms, Fight p99 6,9–7,9 ms. Lehre: Empfänger von Hierarchie-Ereignissen müssen billig sein (bündeln).
+
 
 ### P4-M7 (2026-10-11)
 

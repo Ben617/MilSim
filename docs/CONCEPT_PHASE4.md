@@ -1,6 +1,6 @@
 # CONCEPT_PHASE4.md – Konzept Phase 4: Organisation und Taktik
 
-Stand: 2026-10-11. **Freigegeben** mit allen Empfehlungen aus §8 (KI eigener Automat, einfaches Moralmodell, Haltungs-Policy im Auftrag, Deckungspunkte zur Laufzeit, Rechtsklick Gegner = Feuer / Strg+Rechtsklick = Angriff, Budget Assault ≤ 5 / ≤ 10 ms, Reihenfolge wie §4); zusätzlich P4-M0 schnelle Kamerabewegung. Grundlage: `docs/VISION.md` (Abschnitte 5–7, 10), Grobplan in `docs/ROADMAP.md`, Ergebnisse aus Phase 3 (`docs/PERFORMANCE.md`).
+Stand: 2026-10-11. **Umgesetzt und abgeschlossen** (P4-M0 … P4-M9, Tag `phase-4`; Abnahme in `ARCHITECTURE.md`, Messwerte in `PERFORMANCE.md`). **Freigegeben** mit allen Empfehlungen aus §8 (KI eigener Automat, einfaches Moralmodell, Haltungs-Policy im Auftrag, Deckungspunkte zur Laufzeit, Rechtsklick Gegner = Feuer / Strg+Rechtsklick = Angriff, Budget Assault ≤ 5 / ≤ 10 ms, Reihenfolge wie §4); zusätzlich P4-M0 schnelle Kamerabewegung. Grundlage: `docs/VISION.md` (Abschnitte 5–7, 10), Grobplan in `docs/ROADMAP.md`, Ergebnisse aus Phase 3 (`docs/PERFORMANCE.md`).
 
 ## 1. Ziel
 

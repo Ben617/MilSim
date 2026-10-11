@@ -157,7 +157,7 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 	{
 		if (UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>())
 		{
-			HierarchyChangedHandle = Orgs->OnHierarchyChanged.AddSP(this, &SMilOrgTreePanel::RebuildTree);
+			HierarchyChangedHandle = Orgs->OnHierarchyChanged.AddSP(this, &SMilOrgTreePanel::MarkTreeDirty);
 		}
 	}
 	RebuildTree();
@@ -194,8 +194,18 @@ TSharedPtr<FMilOrgTreeItem> SMilOrgTreePanel::BuildItem(FMilOrgId Org) const
 	return Item;
 }
 
+void SMilOrgTreePanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+	if (bTreeDirty)
+	{
+		RebuildTree();
+	}
+}
+
 void SMilOrgTreePanel::RebuildTree()
 {
+	bTreeDirty = false;
 	RootItems.Reset();
 	UWorld* World = GetWorld();
 	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;

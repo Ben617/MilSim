@@ -3,34 +3,35 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-11, Phase 4 läuft** – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut) umgesetzt. Nächster Meilenstein: **P4-M9 Abschluss** (Lastfall Assault, Abnahme) (Konzept `docs/CONCEPT_PHASE4.md`, freigegeben mit allen Empfehlungen).
+Stand: **2026-10-11, Phase 4 abgeschlossen** (Tag `phase-4`) – P4-M0 (schnelle Kamera), P4-M1 (Auftragsmodell), P4-M2 (Hierarchie/Führung), P4-M3 (Formationen), P4-M4 (Kontextbefehle), P4-M5 (Befehlsketten), P4-M6 (Moral/Unterdrückung), P4-M7 (Deckung/Feuerdisziplin), P4-M8 (KI ausgebaut), P4-M9 (Lastfall Assault, Abnahme). **Sichttest P4-M0…M8 durch den Benutzer steht aus.** Nächster Schritt: Sichttest, danach Konzept Phase 5 (Fahrzeuge) – nicht ohne Freigabe beginnen.
 
 ---
 
 ## 1. Kurzüberblick
 
 Militärisches Sandbox-RTS in **Unreal Engine 5.7.4** (Launcher, `D:\UE_5.7`), Projekt `D:\MilSimClaude\MilSim.uproject`, C++-Kern, Platzhaltergrafik.
-Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Gruppe (9 Soldaten, KI); RTS-Kamera, Auswahl, Kontrollgruppen, Befehle, Formationen, Haltungen, Feuergefecht, Gegner-KI, Debug-Panel. Stress-Karte `L_Phase3_Stress` mit Lastszenarien bis 5 000 Soldaten (`MilSim.Bench.*`), Darstellungs-/Simulations-LOD, aggregierte ferne Verbände.
+Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Gruppe (9 Soldaten, KI); RTS-Kamera, Auswahl mit Ebenenwechsel, Kontrollgruppen, Kontextbefehle und Aufträge, Befehlsketten, Formationen, Haltungen, Feuergefecht mit Feuerdisziplin, Moral/Unterdrückung, Deckung, angreifende/patrouillierende Gegner-KI, Debug-Panel. Stress-Karte `L_Phase3_Stress` mit Lastszenarien bis 5 000 Soldaten (`MilSim.Bench.*`), Darstellungs-/Simulations-LOD, aggregierte ferne Verbände.
 
 | Phase | Stand | Tag |
 |---|---|---|
 | 1 – Technisches Fundament | abgeschlossen (M0–M8) | `phase-1` |
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
-| 4 – Organisation und Taktik | P4-M0 … P4-M8 umgesetzt, weiter mit P4-M9 (`docs/CONCEPT_PHASE4.md`) | – |
+| 4 – Organisation und Taktik | abgeschlossen (P4-M0 … P4-M9), Budgets gehalten (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`) | `phase-4` |
 
-Tests: **77 Automation-Tests** (`MilSim.*`, ~6 min), davon 21 Ende-zu-Ende-Tests im PIE, plus **25 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **77 Automation-Tests** (`MilSim.*`, ~7 min), davon 23 Ende-zu-Ende-Tests im PIE, plus **29 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
 1. **Simulation ≠ Darstellung:** Der gesamte Einheitenzustand liegt in `FMilUnitStore` (parallele Arrays = spätere Mass-Fragmente) im `UMilUnitSubsystem`; Actors (`AMilUnitRepresentationActor`) sind transiente Platzhalter-Darstellung.
-2. **Fester Takt:** `UMilSimulationSubsystem` tickt als Einziges, 20 Hz. Reihenfolge je Schritt: vorherige Transforms sichern → Befehle → Formationszuordnung → Pfadbewegung → Formationsfolgen (navmesh-geprüft) → Abstandshaltung → Kampf → Verbands-KI → Raumraster. Darstellung interpoliert je Frame.
+2. **Fester Takt:** `UMilSimulationSubsystem` tickt als Einziges, 20 Hz. Reihenfolge je Schritt: vorherige Transforms sichern → Befehle + Auftragsstatus → Formationszuordnung → Simulations-LOD/Aggregation → Pfadbewegung → Formationsfolgen (navmesh-geprüft) → Abstandshaltung → Kampf → Moral → Deckung/Gefahrenkarte → Verbands-KI → Raumraster. Darstellung interpoliert je Frame.
 3. **Befehle:** Eingaben und KI erzeugen `FMilCommandRequest` (nur IDs/Tags/Werte) → `UMilCommandSubsystem::SubmitRequest` prüft und reiht ein → Ausführung am Schrittbeginn. Späterer Server-RPC-Punkt.
 4. **Core vs. Game:** `MilSimCore` = reine Logik ohne Welt (testbar): IDs, Hierarchie, Formationen, Bewegung, Ballistik, Waffen, Haltung, KI-Entscheidung. `MilSimGame` = Subsysteme, Navigation, Traces, Eingabe, UI.
 5. **Hierarchie:** `FMilOrganizationModel` (Baum, Zyklusschutz, Ebenenregeln, Befehlshaber, Aufträge, Formation, `bIndependent`).
 6. **Formationen:** Anker/Versatz-Modell über die ganze Hierarchie (Elemente = Soldaten und Untereinheiten); nur Wurzelanker laufen Pfade, Folger halten ihren Platz, nehmen bei Hindernissen Umwege.
 7. **Kampf:** Treffer analytisch gegen Körperzylinder aus Simulationsdaten; Umgebung verdeckt per WorldStatic-Trace; Sofortstrahl bzw. Geschoss-Datensatz ab Grenzentfernung; reproduzierbarer Zufall je Einheit.
-8. **KI:** Zustandsautomat je oberstem Verband (Halten/Gefecht/Ausweichen) als reine Funktion, Befehle über denselben Befehlsweg wie der Spieler.
+8. **KI:** Zustandsautomat je oberstem Verband (Halten/Patrouille/Gefecht/Angriff/Unterstützung/Ausweichen) als reine Funktion; erteilt Aufträge über denselben Befehlsweg wie der Spieler.
+11. **Taktik (Phase 4):** Aufträge mit Status/Ergebnis (`UMilOrderSubsystem`), Befehlsketten nach Doktrin (`MilTactics`), Kontextbefehle, Führernachfolge, Moral/Unterdrückung (`UMilMoraleSubsystem`), Deckungspunkte und Gefahrenkarte (`UMilCoverSubsystem`), Feuerdisziplin.
 9. **Daten:** Einheiten, Waffen, Hierarchieebenen, Organisations-Templates, Formationen, KI-Parameter als Data Assets (per Python-Skript erzeugt); Zustände/Kategorien als Gameplay Tags (`MilSim.*`).
 10. **Skalierung (Phase 3):** Messstatistik je Abschnitt (`FMilSimProfiler`), Darstellungs-LOD (Actor-Pool nah, ISM fern), Simulations-LOD nach Gefechtsrelevanz (kameraunabhängig), aggregierte Verbände, Gruppen-/Segmentraster, Freiraum-Cache für Navmesh-Prüfungen; Mass Entity geprüft und bewusst **nicht** übernommen (Entscheidung B, `PERFORMANCE.md`).
 
@@ -38,11 +39,11 @@ Tests: **77 Automation-Tests** (`MilSim.*`, ~6 min), davon 21 Ende-zu-Ende-Tests
 
 | Modul | Wichtigste Dateien |
 |---|---|
-| `MilSimCore` | Phase 3: `MilSimProfiler`, `MilRepresentationLOD`, `MilSimLOD`, `MilAggregate`; `MilIds`, `MilUnitData` (Fragmente), `MilCombatData`, `MilPosture`, `MilUnitStore`, `MilOrganizationModel`, `MilOrgInstantiation`, `MilFormation` (Blockplanung), `MilFormationLayout` (Anker/Versatz), `MilMovement` (Step, FollowStep, ResolveSeparation), `MilBallistics`, `MilWeaponCycle`, `MilCommandTypes`, `MilOrgAI`, `MilSelection`, `MilControlGroups`, `MilSimClock`, `MilSpatialGrid`, Definitionen (`MilUnitDefinition`, `MilWeaponDefinition`, `MilEchelonDefinition`, `MilOrgTemplate`, `MilFormationDefinition`), `MilGameplayTags` |
-| `MilSimGame` | Phase 3: `MilBenchmarkSubsystem`, `MilSimLODSubsystem`, `MilAggregationSubsystem`, `MilNavClearanceSubsystem`, `MilNavigationUtils`, `MilSimProfiling`; Subsysteme `MilSimulationSubsystem`, `MilUnitSubsystem`, `MilOrganizationSubsystem`, `MilCommandSubsystem`, `MilMovementSubsystem`, `MilFormationSubsystem`, `MilCombatSubsystem`, `MilOrgAISubsystem`, `MilRepresentationSubsystem`; `MilPlayerController`, `MilInputSet` (Eingabe in C++), `MilRtsCameraPawn`, `MilSelectionComponent`, `MilHUD`, `SMilOrgTreePanel` (privat), `MilScenarioSpawner`, `MilSimSettings`, `MilGameMode` |
+| `MilSimCore` | Phase 4: `MilOrder`, `MilContextCommand`, `MilLeadership`, `MilTactics` (+ `UMilDoctrineDefinition`), `MilMorale`, `MilCover`; Phase 3: `MilSimProfiler`, `MilRepresentationLOD`, `MilSimLOD`, `MilAggregate`; `MilIds`, `MilUnitData` (Fragmente), `MilCombatData`, `MilPosture`, `MilUnitStore`, `MilOrganizationModel`, `MilOrgInstantiation`, `MilFormation` (Blockplanung), `MilFormationLayout` (Anker/Versatz), `MilMovement` (Step, FollowStep, ResolveSeparation), `MilBallistics`, `MilWeaponCycle`, `MilCommandTypes`, `MilOrgAI`, `MilSelection`, `MilControlGroups`, `MilSimClock`, `MilSpatialGrid`, Definitionen (`MilUnitDefinition`, `MilWeaponDefinition`, `MilEchelonDefinition`, `MilOrgTemplate`, `MilFormationDefinition`), `MilGameplayTags` |
+| `MilSimGame` | Phase 4: `MilOrderSubsystem`, `MilMoraleSubsystem`, `MilCoverSubsystem`, `MilBenchmarkScenarioActor`; Phase 3: `MilBenchmarkSubsystem`, `MilSimLODSubsystem`, `MilAggregationSubsystem`, `MilNavClearanceSubsystem`, `MilNavigationUtils`, `MilSimProfiling`; Subsysteme `MilSimulationSubsystem`, `MilUnitSubsystem`, `MilOrganizationSubsystem`, `MilCommandSubsystem`, `MilMovementSubsystem`, `MilFormationSubsystem`, `MilCombatSubsystem`, `MilOrgAISubsystem`, `MilRepresentationSubsystem`; `MilPlayerController`, `MilInputSet` (Eingabe in C++), `MilRtsCameraPawn`, `MilSelectionComponent`, `MilHUD`, `SMilOrgTreePanel` (privat), `MilScenarioSpawner`, `MilSimSettings`, `MilGameMode` |
 | `MilSimEditor` | `MilSimEditorLibrary` (NavMeshBoundsVolume anlegen, Navigation bauen – aus Python aufrufbar) |
-| `MilSimTests` | 35 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus), Mass-Prototyp `MilMassPrototype.h` (nur Tests) |
-| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte); `create_phase3_content.py` die Stress-Karte `L_Phase3_Stress` (2,4 km) |
+| `MilSimTests` | 50 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus), Mass-Prototyp `MilMassPrototype.h` (nur Tests) |
+| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte); `create_phase3_content.py` die Stress-Karte `L_Phase3_Stress` (2,4 km) mit Szenario-Actor; `create_phase4_content.py` Kompanie-/Bataillons-Templates, Formationen Staffel/Doppelkolonne, Doktrinen |
 
 ## 4. Arbeitsweise (bewährt)
 
@@ -66,7 +67,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 "D:\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\MilSimClaude\MilSim.uproject" -game -NullRHI -unattended -nosplash -nopause -ExecCmds="MilSim.Debug.DumpOrgs,quit" -log
 ```
 
-- Lasttests (P3, ~3 min): dieselbe Zeile mit `RunTests MilSimPerf.` und `-ReportExportPath=...\Saved\TestReports\Perf`; Messberichte unter `Saved/Benchmarks` (siehe `docs/PERFORMANCE.md`). Der Filter `MilSim.` (mit Punkt) ist nötig, weil die Suche Teilzeichenketten vergleicht.
+- Lasttests (~4 min): dieselbe Zeile mit `RunTests MilSimPerf.` und `-ReportExportPath=...\Saved\TestReports\Perf`; Messberichte unter `Saved/Benchmarks` (siehe `docs/PERFORMANCE.md`). Der Filter `MilSim.` (mit Punkt) ist nötig, weil die Suche Teilzeichenketten vergleicht.
 - Testergebnis: `Saved/TestReports/index.json` (Felder `succeeded`, `failed`, je Test `entries` mit Fehlermeldungen). Einzelne Tests: `Automation RunTests MilSim.Game.Integration.GroupMove+MilSim.Core.Avoidance`.
 - Log: `Saved/Logs/MilSim.log` – wird von jedem Editor-/Spiellauf überschrieben (Testlog vor dem Headless-Spiellauf auswerten).
 - Clean-Build: `Clean.bat` mit denselben Argumenten, dann `Build.bat`.
@@ -90,34 +91,36 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 | Git Bash | Pfade wie `/Game/...` in Kommandozeilen werden umgeschrieben → `MSYS_NO_PATHCONV=1` voranstellen. |
 | Messrauschen | Lastläufe streuen ±10 %; nur Läufe derselben Sitzung vergleichen. |
 | Löschbefehle | `Remove-Item` mit ungewöhnlichen Pfaden wird von der Sicherheitsprüfung blockiert; Berichte werden ohnehin überschrieben. |
+| Hierarchie-Ereignisse | `OnHierarchyChanged` feuert bei jeder Befehlskette mehrfach → Empfänger nur markieren und gebündelt reagieren (Panel baute sonst je Ereignis neu: 745 ms Spitze). |
+| KI-Befehle | wirken wie Spielerbefehle erst im nächsten Schritt (eingereiht) → in Tests nach dem Zustandswechsel 1–2 Schritte warten. |
+| Aufträge im Test | `FindLastOrderOfOrg` liefert nur **beendete** Aufträge; laufende über `FindOrder(OrderState.CurrentCommand)`. |
 | Header-Includes | `FGameplayTag` in Headern → `GameplayTagContainer.h`; `FOverlapResult` → `Engine/OverlapResult.h`. |
 
 ## 7. Git
 
 - Lokales Repo, **kein Remote** (Benutzerwunsch). Branch `master`. Git LFS für `*.uasset`/`*.umap`.
 - Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
-- Tags: `phase-1`, `phase-2`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
+- Tags: `phase-1` … `phase-4`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
-## 8. Offene Punkte und bekannte Grenzen (Ende Phase 2)
+## 8. Offene Punkte und bekannte Grenzen (Ende Phase 4)
 
+- **Sichttest P4-M0 … P4-M8 durch den Benutzer steht aus** (Tasten und Abläufe in `EDITOR_SETUP.md`); der Tag `phase-4` lässt sich bei Befunden verschieben.
 - Platzhaltergrafik (Zylinder, Canvas-HUD, Slate-Panel); Animationen für Knien/Liegen fehlen in den Engine-Vorlagen.
-- Keine Trefferzonen/Rüstung/Durchschlag; Geschosse ohne Fallkurve; Soldaten schießen durch eigene Leute (Feuerdisziplin → Phase 4).
-- KI greift nicht an, patrouilliert nicht, sucht keine Deckung (Phase 4).
-- Einheiten stehen nicht automatisch auf, wenn sie sich liegend bewegen sollen (bewusst offen, mit Benutzer klären).
-- Befehlshaber-Nachfolge nur über Ersatzanker der Formation; das Modell behält Gefallene als Befehlshaber.
-- „Selbstständiger Unterverband“ wird im Panel nicht angezeigt.
-- Doppelklick „gleiche Einheiten“, Ebenenwechsel bei der Auswahl fehlen.
+- Keine Trefferzonen/Rüstung/Durchschlag; Geschosse ohne Fallkurve.
+- Budgets Fight (3,94 / 7,90 ms) und Befehlsspitze (Assault 29,5 ms) knapp unter der Grenze – vor Phase 5 Reserve schaffen (z. B. Befehlsketten über mehrere Schritte verteilen, Pfadsuche asynchron).
+- KI: Stärkevergleich nur nach Kopfzahl (keine Bewaffnung/Moral/Deckung), Unterstützung nur auf die Gefahrenkarte der eigenen Fraktion, Patrouille vier feste Punkte; keine Verbandsübergreifende Koordination.
+- Deckung nur an statischen Hindernissen (keine Gebäude-Innenräume, keine Höhenlagen); Gefahrenkarte 2D.
 - GPU-Kosten nur per Sichttest bestätigt (5 000 Soldaten „funktioniert gut“), keine Messwerte; aggregierte Soldaten gleiten an Hindernissen (nur fern vom Gegner); Freiraum-Cache nur 2D (flache Karten).
 
 ## 9. Nächster Schritt
 
-**P4-M7 Deckung, Gefahr, Feuerdisziplin** nach `docs/CONCEPT_PHASE4.md` §3.5/§4 (Deckungspunkte zur Laufzeit). Sichttest P4-M0…M6 durch den Benutzer steht aus (siehe EDITOR_SETUP: Tasten, Kontextvorschau, Befehlsketten im Panel, Unterdrückung).
+**Sichttest Phase 4** durch den Benutzer (EDITOR_SETUP: Tasten, Kontextvorschau, Befehlsketten im Panel, Unterdrückung, Deckung, Gegner-KI, Lastfall Assault). Danach **Konzept Phase 5 – Fahrzeuge** (`docs/ROADMAP.md`) ausarbeiten und zur Freigabe vorlegen; nichts implementieren ohne „ok“.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
-Lies CLAUDE.md, docs/STATUS.md und docs/CONCEPT_PHASE4.md. Phase 4 laeuft, P4-M0..M6 sind umgesetzt.
-Arbeite an P4-M7 (Deckung, Gefahr, Feuerdisziplin) nach dem Schema aus CLAUDE.md.
+Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 4 ist abgeschlossen (Tag phase-4).
+Erarbeite ein Konzept fuer Phase 5 (Fahrzeuge) analog zu docs/CONCEPT_PHASE4.md und warte auf meine Freigabe.
 ```
 
 Kurzprompt für spätere Meilensteine:

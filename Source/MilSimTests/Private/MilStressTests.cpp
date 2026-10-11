@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -71,6 +71,12 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 				Result.AggregatedSoldiersAtEnd >= Result.SpawnedSoldiers * 9 / 10);
 			TestTrue(FString::Printf(TEXT("Fern: Verbaende bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
 			break;
+		case EMilBenchmarkScenario::Assault:
+			// Je Verband ein Angriffsauftrag, zerlegt nach Doktrin (Zug -> Gruppen) -> mehr Auftraege als Verbaende
+			TestTrue(FString::Printf(TEXT("Angriff: Befehlsketten (%d Auftraege, %d Verbaende)"), Result.OrdersCreated, Result.SpawnedOrgs),
+				Result.OrdersCreated > Result.SpawnedOrgs);
+			TestTrue(FString::Printf(TEXT("Angriff: Unterdrueckte Soldaten (%d)"), Result.SuppressedSoldiersAtEnd), Result.SuppressedSoldiersAtEnd > 0);
+			[[fallthrough]];
 		case EMilBenchmarkScenario::Fight:
 			TestTrue(FString::Printf(TEXT("Gefecht: Schuesse (%d) und Treffer (%d)"), Result.ShotsFired, Result.EnemyHits), Result.ShotsFired > 0 && Result.EnemyHits > 0);
 			[[fallthrough]]; // Bewegung ebenfalls pruefen

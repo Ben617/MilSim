@@ -422,6 +422,12 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Abnahme Phase 4
+
+VISION, Abschnitt 10: vollständig konfigurierbare Hierarchie ✓ (Templates bis Bataillon, Ebenenwechsel, Führernachfolge), Formationen ✓ (Staffel, Doppelkolonne, Lage-Zuordnung, Spreizung), kontextabhängige Befehle ✓ (Rechtsklick nach Ziel, Vorschau), Befehlsketten ✓ (Doktrinen, Status zurück, Neuplanung), Moral und Einsatzbereitschaft ✓ (Unterdrückung, Bruch, Führerausfall), Deckungs- und Gefahrenbewertung ✓ (Deckungspunkte, Gefahrenkarte, Feuerdisziplin); KI nutzt dieselben Aufträge wie der Spieler ✓ (Angriff, Verteidigung, Unterstützung, Patrouille). Jeweils Core-Tests und PIE-Ende-zu-Ende-Tests; Budgets gehalten (Assault 5 040: 2,95 ms Mittel / 6,45 ms p99, `PERFORMANCE.md`).
+
+Benchmark-Lastfall **Assault** (`EMilBenchmarkScenario::Assault`): je Verband ein Angriffsauftrag 200 m nach vorn (Kette nach Doktrin), Bericht mit `ordersCreated`, `soldiersInCoverAtEnd`, `suppressedSoldiersAtEnd`; `UMilOrderSubsystem::GetCreatedOrderCount()`. Debug-Panel baut den Baum gebündelt (höchstens einmal je Frame) neu auf.
+
 ## Auftragsmodell (Phase 4, P4-M1)
 
 | Baustein | Aufgabe |

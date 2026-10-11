@@ -9,6 +9,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "MilCombatSubsystem.h"
+#include "MilCoverSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilGameplayTags.h"
@@ -46,7 +48,8 @@ namespace
 
 	bool ScenarioUsesCombat(EMilBenchmarkScenario Scenario)
 	{
-		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far;
+		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
+			|| Scenario == EMilBenchmarkScenario::Assault;
 	}
 }
 
@@ -137,9 +140,12 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		Centroid /= Units.Num();
 		FMilCommandRequest Request;
 		Request.IssuerFaction = SideFactions[Side];
-		Request.CommandType = MilSimTags::Command_MoveFast;
+		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
+		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault;
+		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
+		Request.CommandType = bAssault ? MilSimTags::Command_Assault : MilSimTags::Command_MoveFast;
 		Request.Units = Units;
-		Request.TargetLocation = Centroid + FVector(Side == 0 ? AdvanceDistance : -AdvanceDistance, 0.f, 0.f);
+		Request.TargetLocation = Centroid + FVector(Side == 0 ? Advance : -Advance, 0.f, 0.f);
 		const FMilCommandResult Result = Commands->SubmitRequest(Request);
 		if (!Result.IsAccepted())
 		{
@@ -214,6 +220,8 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 
 	FMilSimProfiler& Profiler = Simulation->GetProfiler();
 	Profiler.SetCapacity(FMath::Max(1, Config.MeasureSteps));
+	const UMilOrderSubsystem* Orders = World->GetSubsystem<UMilOrderSubsystem>();
+	const int32 OrdersBefore = Orders ? Orders->GetCreatedOrderCount() : 0;
 	IssueScenarioOrders(Config.Scenario);
 
 	const double RunStart = FPlatformTime::Seconds();
@@ -236,6 +244,18 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	Result.ActiveSoldiersAtEnd = static_cast<int32>(Profiler.GetCounterSeries(EMilSimCounter::ActiveUnits).Last());
 	Result.AggregatedSoldiersAtEnd = static_cast<int32>(Profiler.GetCounterSeries(EMilSimCounter::AggregatedUnits).Last());
 	Result.StoreBytes = static_cast<int64>(Store.GetAllocatedSize());
+	Result.OrdersCreated = Orders ? Orders->GetCreatedOrderCount() - OrdersBefore : 0;
+	if (const UMilCoverSubsystem* Cover = World->GetSubsystem<UMilCoverSubsystem>())
+	{
+		for (const uint8 InCover : Cover->GetCoverMask())
+		{
+			Result.SoldiersInCoverAtEnd += InCover ? 1 : 0;
+		}
+	}
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		Result.SuppressedSoldiersAtEnd += Store.GetMorale()[i].Suppression > 0.3f && Store.CanAct(Store.GetIdentities()[i].Id) ? 1 : 0;
+	}
 	Result.bValid = true;
 	Result.ReportPath = WriteReport(Result);
 
@@ -256,6 +276,9 @@ FString UMilBenchmarkSubsystem::WriteReport(const FMilBenchmarkResult& Result) c
 	Root->SetNumberField(TEXT("requestedSoldiers"), Result.Config.Soldiers);
 	Root->SetNumberField(TEXT("soldiers"), Result.SpawnedSoldiers);
 	Root->SetNumberField(TEXT("orgs"), Result.SpawnedOrgs);
+	Root->SetNumberField(TEXT("ordersCreated"), Result.OrdersCreated);
+	Root->SetNumberField(TEXT("soldiersInCoverAtEnd"), Result.SoldiersInCoverAtEnd);
+	Root->SetNumberField(TEXT("suppressedSoldiersAtEnd"), Result.SuppressedSoldiersAtEnd);
 	Root->SetNumberField(TEXT("warmupSteps"), Result.Config.WarmupSteps);
 	Root->SetNumberField(TEXT("measureSteps"), Result.Config.MeasureSteps);
 	Root->SetNumberField(TEXT("stepSeconds"), GetWorld()->GetSubsystem<UMilSimulationSubsystem>()->GetClock().GetStepSeconds());
@@ -372,7 +395,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -392,6 +415,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Fight: return TEXT("Fight");
 	case EMilBenchmarkScenario::Order: return TEXT("Order");
 	case EMilBenchmarkScenario::Far: return TEXT("Far");
+	case EMilBenchmarkScenario::Assault: return TEXT("Assault");
 	default: return TEXT("?");
 	}
 }
@@ -400,14 +424,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);
@@ -432,7 +456,7 @@ static FAutoConsoleCommandWithWorldAndArgs GMilBenchSpawnCommand(
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchOrdersCommand(
 	TEXT("MilSim.Bench.Orders"),
-	TEXT("Erteilt die Befehle eines Lastfalls an die erzeugten Belastungsverbaende: MilSim.Bench.Orders <Move|Fight|Order>."),
+	TEXT("Erteilt die Befehle eines Lastfalls an die erzeugten Belastungsverbaende: MilSim.Bench.Orders <Move|Fight|Order|Assault>."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;

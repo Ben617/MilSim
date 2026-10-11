@@ -19,7 +19,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (ClampMin = "0"))
 	int32 Soldiers = 5000;
 
-	// Lastfall: Idle = nur aufstellen, Move/Fight/Order/Far = mit Befehlen
+	// Lastfall: Idle = nur aufstellen, Move/Fight/Order/Far/Assault = mit Befehlen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
 	EMilBenchmarkScenario Scenario = EMilBenchmarkScenario::Fight;
 

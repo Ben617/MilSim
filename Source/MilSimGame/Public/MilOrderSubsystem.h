@@ -50,6 +50,8 @@ public:
 	int32 NumActiveOrders() const { return ActiveOrders.Num(); }
 	// Zuletzt beendete Auftraege, neueste zuletzt (hoechstens MaxHistory)
 	const TArray<FMilOrder>& GetHistory() const { return History; }
+	// Zahl aller seit Weltstart angelegten Auftraege (inkl. Teilauftraege; Messung im Benchmark)
+	int32 GetCreatedOrderCount() const { return CreatedOrderCount; }
 
 	// Auftrag beendet (erfolgreich, fehlgeschlagen, abgebrochen). RemainingUnits enthaelt bei Abbruch die Einheiten,
 	// die noch im Auftrag waren.
@@ -63,6 +65,7 @@ private:
 
 	TMap<FMilCommandId, FMilOrder> ActiveOrders;
 	TArray<FMilOrder> History;
+	int32 CreatedOrderCount = 0;
 	TMap<FMilOrgId, FMilOrder> LastOrderByOrg;
 	TSet<FMilCommandId> SuspendedParents;
 

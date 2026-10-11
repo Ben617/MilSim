@@ -36,9 +36,9 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 **Risiken:** Reproduzierbarkeit bei Parallelisierung/asynchronen Abfragen (Ergebnisse erst im nächsten festen Schritt, Reihenfolge nach ID); Navmesh-Abfragen als Hauptengpass; Mass-API-Änderungen; sichtbare Darstellungswechsel; Disaggregieren in Hindernisse.
 **Entscheidungen:** Mass → **B** (eigener Store + `ParallelFor`, Begründung in `PERFORMANCE.md`, P3-M2; P3-M2b entfällt). StateTree erst in Phase 4.
 
-## Phase 4 – Organisation und Taktik
+## Phase 4 – Organisation und Taktik (abgeschlossen 2026-10-11, Tag `phase-4`)
 
-**Freigegeben 2026-10-11; P4-M0 … P4-M6 umgesetzt** – mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
+**Freigegeben 2026-10-11; P4-M0 … P4-M9 umgesetzt, Budgets gehalten** (Sichttest des Benutzers steht aus) – mit allen Empfehlungen aus `docs/CONCEPT_PHASE4.md` §8 und zusätzlichem **P4-M0 (schnelle Kamerabewegung mit Shift + WASD)**. Maßgeblich ist das Konzept; die folgende Tabelle ist die ursprüngliche Grobplanung.
 
 **Ziel:** vollständig konfigurierbare Hierarchie, Formationen, kontextabhängige Befehle, Befehlsketten, Moral und Einsatzbereitschaft, Deckungs- und Gefahrenbewertung.
 
@@ -54,7 +54,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 | P4-M8 Abschluss | Tag `phase-4` |
 
 **Risiken:** Kosten von Deckungs-/Gefahrenbewertung bei vielen Einheiten (nur auf Verbandsebene, LOD); Verständlichkeit für den Spieler (UI-Rückmeldung).
-**Offene Entscheidungen:** StateTree ja/nein; Umfang Moralmodell; automatisches Aufstehen beim Bewegen.
+**Entscheidungen (getroffen):** eigener datengetriebener Automat statt StateTree; einfaches Moralmodell; automatisches Aufstehen über die Haltungs-Policy des Auftrags; Deckungspunkte zur Laufzeit; Budget Assault ≤ 5 / ≤ 10 ms.
 
 ## Phase 5 – Fahrzeuge
 

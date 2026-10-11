@@ -30,6 +30,10 @@ public:
 
 	// Baum aus dem aktuellen Organisationsmodell neu aufbauen
 	void RebuildTree();
+	// Hierarchieaenderung: Neuaufbau gebuendelt im naechsten Tick (viele Aenderungen je Schritt, z. B. Befehlsketten)
+	void MarkTreeDirty() { bTreeDirty = true; }
+
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 private:
 	TSharedRef<ITableRow> GenerateRow(TSharedPtr<FMilOrgTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
@@ -52,4 +56,5 @@ private:
 	TArray<TSharedPtr<FMilOrgTreeItem>> RootItems;
 	TSharedPtr<STreeView<TSharedPtr<FMilOrgTreeItem>>> TreeView;
 	FDelegateHandle HierarchyChangedHandle;
+	bool bTreeDirty = false;
 };
