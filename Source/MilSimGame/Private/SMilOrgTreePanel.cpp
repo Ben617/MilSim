@@ -302,7 +302,10 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	TArray<FMilUnitId> Units;
 	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
 
-	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Units.Num());
+	// Ist/Soll (E-M1)
+	const UMilUnitSubsystem* UnitSys = World->GetSubsystem<UMilUnitSubsystem>();
+	const UMilUnitSubsystem::FStrength Strength = UnitSys ? UnitSys->ComputeStrength(Units) : UMilUnitSubsystem::FStrength();
+	FString Text = FString::Printf(TEXT("%s  [%s, %s]  %d/%d Soldaten"), *Node->Name, *EchelonName, *LastTagSegment(Node->Faction), Strength.Active, Strength.Target);
 	TArray<FMilVehicleId> OrgVehicles;
 	Orgs->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
 	if (!OrgVehicles.IsEmpty())
@@ -332,6 +335,19 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	return FText::FromString(Text);
 }
 
+FLinearColor SMilOrgTreePanel::StrengthColor(TConstArrayView<FMilUnitId> Units) const
+{
+	// Ampel nach Ist/Soll (E-M1): gruen >= 75 %, gelb >= 50 %, rot darunter
+	const UWorld* World = GetWorld();
+	const UMilUnitSubsystem* UnitSys = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	if (!UnitSys || Units.IsEmpty())
+	{
+		return FLinearColor::White;
+	}
+	const float Fraction = UnitSys->ComputeStrength(Units).Fraction();
+	return Fraction >= 0.75f ? FLinearColor(0.85f, 1.f, 0.85f) : Fraction >= 0.5f ? FLinearColor(1.f, 0.9f, 0.4f) : FLinearColor(1.f, 0.45f, 0.4f);
+}
+
 FSlateColor SMilOrgTreePanel::GetRowColor(FMilOrgId Org) const
 {
 	UWorld* World = GetWorld();
@@ -339,7 +355,9 @@ FSlateColor SMilOrgTreePanel::GetRowColor(FMilOrgId Org) const
 	const UMilSelectionComponent* Selection = PlayerController.IsValid() ? PlayerController->GetSelectionComponent() : nullptr;
 	if (!Orgs || !Selection || Selection->GetSelection().IsEmpty())
 	{
-		return FLinearColor::White;
+		TArray<FMilUnitId> All;
+		if (Orgs) { Orgs->GetModel().CollectUnitsRecursive(Org, All); }
+		return StrengthColor(All);
 	}
 	TArray<FMilUnitId> Units;
 	Orgs->GetModel().CollectUnitsRecursive(Org, Units);
@@ -350,7 +368,7 @@ FSlateColor SMilOrgTreePanel::GetRowColor(FMilOrgId Org) const
 	}
 	if (Selected == 0 || Units.IsEmpty())
 	{
-		return FLinearColor::White;
+		return StrengthColor(Units);
 	}
 	return Selected == Units.Num() ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(0.8f, 0.9f, 0.5f);
 }
@@ -522,6 +540,15 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	// Auftrag des obersten vollstaendig ausgewaehlten Verbandes (laufend oder zuletzt beendet)
 	TArray<FMilOrgId> TopOrgs;
 	Orgs->GetModel().FindTopOrgsFullyCovered(Selected, TopOrgs);
+	// Staerke Soll/Ist (E-M1)
+	if (!TopOrgs.IsEmpty())
+	{
+		TArray<FMilUnitId> OrgUnits;
+		for (const FMilOrgId Top : TopOrgs) { Orgs->GetModel().CollectUnitsRecursive(Top, OrgUnits); }
+		const UMilUnitSubsystem::FStrength S = Units->ComputeStrength(OrgUnits);
+		Text += FString::Printf(TEXT("\nStaerke: Ist %d / Soll %d (%.0f %%) - verwundet %d, kampfunfaehig %d, gefallen %d, gefangen %d"),
+			S.Active, S.Target, S.Fraction() * 100.f, S.Wounded, S.Incapacitated, S.Dead, S.Captured);
+	}
 	const UMilOrderSubsystem* OrderSys = World->GetSubsystem<UMilOrderSubsystem>();
 	if (!TopOrgs.IsEmpty() && OrderSys)
 	{

@@ -47,6 +47,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")
 	FMilCloseCombatParams CloseCombat;
 
+	// Trefferzonen und Koerperschutz (E-M2)
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilHitZoneParams HitZones;
+
 	// Taktikkapitel (T-M1): Taktiken (Reihenfolge = Anzeige im Panel)
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<class UMilTacticDefinition>> TacticDefinitions;

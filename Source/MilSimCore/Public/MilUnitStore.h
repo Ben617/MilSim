@@ -64,6 +64,7 @@ struct MILSIMCORE_API FMilUnitStore
 	const FMilUnitIdentity* FindIdentity(FMilUnitId Id) const;
 	const FMilUnitTransform* FindTransform(FMilUnitId Id) const;
 	const FMilUnitStats* FindStats(FMilUnitId Id) const;
+	FMilUnitStats* FindStatsMutable(FMilUnitId Id);
 	FMilUnitOrderState* FindOrderStateMutable(FMilUnitId Id);
 	FMilUnitMovement* FindMovementMutable(FMilUnitId Id);
 	FMilUnitTransform* FindTransformMutable(FMilUnitId Id);

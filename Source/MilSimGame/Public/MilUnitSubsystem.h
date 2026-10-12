@@ -40,6 +40,21 @@ public:
 	// Aufgeben (N-M6): Soldat gilt als gefangen (nicht mehr handlungsfaehig, kein Ziel mehr)
 	void CaptureUnit(FMilUnitId Id);
 
+	// Staerke (E-M1): Soll = alle Einheiten (auch ausgefallene), Ist = handlungsfaehig; Aufteilung der Ausfaelle
+	struct FStrength
+	{
+		int32 Target = 0;		// Soll
+		int32 Active = 0;		// Ist (handlungsfaehig)
+		int32 Wounded = 0;		// davon verwundet
+		int32 Incapacitated = 0;
+		int32 Dead = 0;
+		int32 Captured = 0;
+		float Fraction() const { return Target > 0 ? static_cast<float>(Active) / Target : 0.f; }
+	};
+	FStrength ComputeStrength(TConstArrayView<FMilUnitId> Units) const;
+	// Je Fraktion (Reihenfolge des ersten Auftretens im Speicher)
+	void ComputeFactionStrengths(TArray<TPair<FGameplayTag, FStrength>>& Out) const;
+
 	const FMilUnitStore& GetStore() const { return Store; }
 	// Schreibzugriff nur fuer Simulationssysteme (Bewegung, Befehle), nicht fuer UI
 	FMilUnitStore& GetStoreMutable() { return Store; }

@@ -6,6 +6,7 @@
 #include "MilBallistics.h"
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
+#include "MilBallisticShell.h"
 #include "MilIds.h"
 #include "MilCombatSubsystem.generated.h"
 
@@ -49,6 +50,11 @@ public:
 	// Je Einheitenindex: 1 = im Nahkampf-Ansturm (folgt nicht der Formation, keine Abstandshaltung)
 	TConstArrayView<uint8> GetCloseCombatMask() const { return CloseCombatMask; }
 	int32 NumGrenadesInFlight() const { return Grenades.Num(); }
+	// Flugbahn der Handgranaten im Flug (Darstellung/Tests)
+	void GetGrenadePositions(TArray<FVector>& Out) const { Out.Reset(); for (const FMilGrenade& G : Grenades) { Out.Add(G.Shell.Position); } }
+	// Explosion (E-M4: Effekt in der Darstellung): Ort, Wirkungsradius
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilExplosionEvent, const FVector& /*Location*/, float /*Radius*/);
+	FMilExplosionEvent OnExplosion;
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -83,7 +89,8 @@ private:
 	// Waffenstationen der Fahrzeuge (P5-M5): Bediener, Ziel, Schwenken, Feuer
 	void UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid);
 	// Treffer auf ein Fahrzeug (Index im Fahrzeugspeicher)
-	void ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction);
+	void ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction,
+		const FGameplayTag& WeaponClass = FGameplayTag(), const FVector& ShotDirection = FVector::ZeroVector);
 	// Naechstes Fahrzeug entlang eines Strahls (INDEX_NONE, wenn keins vor MaxDistance)
 	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
 	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
@@ -91,7 +98,7 @@ private:
 	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
-		float Penetration = 5.f, FMilVehicleId ExcludeVehicle = FMilVehicleId());
+		float Penetration = 5.f, FMilVehicleId ExcludeVehicle = FMilVehicleId(), const FGameplayTag& WeaponClass = FGameplayTag());
 	bool HasLineOfSight(const FVector& From, const FVector& To) const;
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
@@ -145,10 +152,11 @@ private:
 	// Handgranaten (N-M4) und Nahkampf (N-M5)
 	struct FMilGrenade
 	{
-		FVector Target = FVector::ZeroVector;
-		float SecondsLeft = 0.f;
+		FVector Target = FVector::ZeroVector;	// Explosionsort (nach dem Aufschlag)
+		float SecondsLeft = 0.f;				// hoechstens so lange im Flug
 		FMilUnitId Thrower;
 		FGameplayTag Faction;
+		MilSim::Shell::FState Shell;			// Flugbahn (E-M3)
 	};
 	TArray<FMilGrenade> Grenades;
 	TArray<uint8> CloseCombatMask;
@@ -157,6 +165,8 @@ private:
 	void Explode(const FMilGrenade& Grenade, const FMilSpatialGrid& Grid);
 	void UpdateCloseCombat(float StepSeconds);
 	void UpdateCloseAssault(const FMilSpatialGrid& Grid);
+	// Schaden nach Trefferzone und Koerperschutz (E-M2); wuerfelt mit dem Zufall des Getroffenen
+	float ProtectDamage(int32 VictimIndex, float Damage, float Penetration, bool bFragment);
 public:
 	// Niederhalten auf einen Ort: Abstand der Schuesse je Soldat; Bereich um ein Ziel ohne Sicht
 	static constexpr float SuppressAreaInterval = 2.5f;

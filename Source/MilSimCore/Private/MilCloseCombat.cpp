@@ -2,6 +2,34 @@
 
 namespace MilSim::CloseCombat
 {
+	EMilHitZone RollHitZone(int32 PostureIndex, bool bFragment, FRandomStream& Random)
+	{
+		// Anteile Kopf / Rumpf (Rest Gliedmassen)
+		static const float Head[] = { 0.12f, 0.15f, 0.30f };
+		static const float Torso[] = { 0.48f, 0.45f, 0.40f };
+		const int32 P = FMath::Clamp(PostureIndex, 0, 2);
+		const float HeadShare = bFragment ? 0.10f : Head[P];
+		const float TorsoShare = bFragment ? 0.60f : Torso[P];
+		const float Roll = Random.FRand();
+		return Roll < HeadShare ? EMilHitZone::Head : Roll < HeadShare + TorsoShare ? EMilHitZone::Torso : EMilHitZone::Limbs;
+	}
+
+	float ProtectedDamage(const FMilHitZoneParams& Params, EMilHitZone Zone, float Damage, float Penetration, float Helmet, float Vest)
+	{
+		if (!Params.bEnabled)
+		{
+			return Damage;
+		}
+		const float ZoneFactor = Zone == EMilHitZone::Head ? Params.HeadFactor : Zone == EMilHitZone::Torso ? Params.TorsoFactor : Params.LimbsFactor;
+		const float Protection = Zone == EMilHitZone::Head ? Helmet : Zone == EMilHitZone::Torso ? Vest : 0.f;
+		float Factor = ZoneFactor;
+		if (Protection > 0.f)
+		{
+			Factor *= Penetration < Protection ? Params.BlockedFactor : 1.f - Params.PenetratedReduction;
+		}
+		return Damage * Factor;
+	}
+
 	float GrenadeDamage(const FMilGrenadeParams& Params, float Distance, bool bCovered, bool bProne)
 	{
 		if (Distance > Params.FragRadius)

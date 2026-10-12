@@ -60,4 +60,5 @@ struct FMilProjectile
 	FMilUnitId Shooter;
 	FMilVehicleId ShooterVehicle;	// abgefeuert von einer Waffenstation (nicht das eigene Fahrzeug treffen)
 	FGameplayTag Faction;
+	FGameplayTag WeaponClass;		// Waffenkategorie (E-M5)
 };

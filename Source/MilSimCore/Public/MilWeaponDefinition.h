@@ -62,6 +62,10 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ballistics", meta = (ClampMin = "0"))
 	float Penetration = 5.f;
 
+	// Waffenkategorie (E-M5, MilSim.WeaponClass.*): bestimmt u. a. den Schadensfaktor gegen Fahrzeuge; leer = Gewehr
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ballistics", meta = (Categories = "MilSim.WeaponClass"))
+	FGameplayTag WeaponClass;
+
 	float GetShotInterval() const { return 60.f / FMath::Max(1.f, RoundsPerMinute); }
 };
 

@@ -43,6 +43,50 @@ struct MILSIMCORE_API FMilGrenadeParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (Units = "Seconds"))
 	float Cooldown = 4.f;
+
+	// Durchschlag der Splitter gegen Koerperschutz (E-M2)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade")
+	float FragmentPenetration = 2.f;
+
+	// Wurf (E-M3): Abwurfwinkel im Bogen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade")
+	float ThrowAngleDegrees = 40.f;
+};
+
+// Trefferzonen (E-M2)
+UENUM(BlueprintType)
+enum class EMilHitZone : uint8
+{
+	Head,
+	Torso,
+	Limbs,
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilHitZoneParams
+{
+	GENERATED_BODY()
+
+	// Abschaltbar (dann wirkt der Schaden unveraendert)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones")
+	bool bEnabled = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones")
+	float HeadFactor = 2.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones")
+	float TorsoFactor = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones")
+	float LimbsFactor = 0.6f;
+
+	// Nicht durchschlagener Schutz: Restschaden (Prellung)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones", meta = (ClampMin = "0", ClampMax = "1"))
+	float BlockedFactor = 0.2f;
+
+	// Durchschlagener Schutz mindert noch um diesen Anteil
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZones", meta = (ClampMin = "0", ClampMax = "1"))
+	float PenetratedReduction = 0.2f;
 };
 
 UENUM(BlueprintType)
@@ -91,6 +135,11 @@ struct MILSIMCORE_API FMilCloseCombatParams
 
 namespace MilSim::CloseCombat
 {
+	// Trefferzone wuerfeln (Haltung: 0 stehend, 1 kniend, 2 liegend; Splitter treffen bevorzugt den Rumpf)
+	MILSIMCORE_API EMilHitZone RollHitZone(int32 PostureIndex, bool bFragment, FRandomStream& Random);
+	// Schaden nach Zone und Schutz (Helm am Kopf, Weste am Rumpf)
+	MILSIMCORE_API float ProtectedDamage(const FMilHitZoneParams& Params, EMilHitZone Zone, float Damage, float Penetration, float Helmet, float Vest);
+
 	// Schaden einer Handgranate in Distance (voll bis LethalRadius, linear bis FragRadius; Deckung/liegend mindern)
 	MILSIMCORE_API float GrenadeDamage(const FMilGrenadeParams& Params, float Distance, bool bCovered, bool bProne);
 	// Unterdrueckung durch eine Explosion in Distance

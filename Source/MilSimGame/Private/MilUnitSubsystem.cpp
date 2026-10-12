@@ -33,7 +33,12 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	{
 		FinalParams.ROE = GetDefault<UMilSimSettings>()->DefaultROE;
 	}
-	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Definition.Stats, FinalParams, Weapon, Definition.MagazineCount);
+	// Gewicht der Schutzausruestung mindert die Geschwindigkeit (E-M2)
+	FMilUnitStats Stats = Definition.Stats;
+	const float WeightFactor = FMath::Clamp(1.f - 0.005f * Stats.Protection.WeightKg, 0.5f, 1.f);
+	Stats.MoveSpeed *= WeightFactor;
+	Stats.FastMoveSpeed *= WeightFactor;
+	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Stats, FinalParams, Weapon, Definition.MagazineCount);
 	// Erfahrung und Handgranaten (N-M1/N-M4)
 	if (const UMilExperienceDefinition* Experience = GetExperienceDefinition())
 	{
@@ -97,6 +102,44 @@ FString UMilUnitSubsystem::GetExperienceName(FMilUnitId Id, bool bShort) const
 		return FString();
 	}
 	return bShort ? Experience->Levels[Unit->Level].ShortName : Experience->Levels[Unit->Level].DisplayName.ToString();
+}
+
+UMilUnitSubsystem::FStrength UMilUnitSubsystem::ComputeStrength(TConstArrayView<FMilUnitId> Units) const
+{
+	FStrength Result;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilUnitHealth* Health = Store.FindHealth(Unit);
+		if (!Health)
+		{
+			continue;
+		}
+		++Result.Target;
+		const FGameplayTag& Condition = Health->Condition;
+		Result.Active += MilSim::Health::CanAct(*Health) ? 1 : 0;
+		Result.Wounded += Condition == MilSimTags::Condition_Wounded ? 1 : 0;
+		Result.Incapacitated += Condition == MilSimTags::Condition_Incapacitated ? 1 : 0;
+		Result.Dead += Condition == MilSimTags::Condition_Dead ? 1 : 0;
+		Result.Captured += Condition == MilSimTags::Condition_Captured ? 1 : 0;
+	}
+	return Result;
+}
+
+void UMilUnitSubsystem::ComputeFactionStrengths(TArray<TPair<FGameplayTag, FStrength>>& Out) const
+{
+	Out.Reset();
+	const TConstArrayView<FMilUnitIdentity> Identities = Store.GetIdentities();
+	const TConstArrayView<FMilUnitHealth> Health = Store.GetHealth();
+	for (int32 i = 0; i < Identities.Num(); ++i)
+	{
+		TPair<FGameplayTag, FStrength>* Entry = Out.FindByPredicate([&](const TPair<FGameplayTag, FStrength>& P) { return P.Key == Identities[i].Faction; });
+		if (!Entry)
+		{
+			Entry = &Out.Add_GetRef({ Identities[i].Faction, FStrength() });
+		}
+		++Entry->Value.Target;
+		Entry->Value.Active += MilSim::Health::CanAct(Health[i]) ? 1 : 0;
+	}
 }
 
 void UMilUnitSubsystem::CaptureUnit(FMilUnitId Id)

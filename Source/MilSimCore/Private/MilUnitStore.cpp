@@ -121,6 +121,12 @@ const FMilUnitStats* FMilUnitStore::FindStats(FMilUnitId Id) const
 	return Index != INDEX_NONE ? &Stats[Index] : nullptr;
 }
 
+FMilUnitStats* FMilUnitStore::FindStatsMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Stats[Index] : nullptr;
+}
+
 FMilUnitOrderState* FMilUnitStore::FindOrderStateMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);

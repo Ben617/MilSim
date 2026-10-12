@@ -45,6 +45,7 @@ private:
 
 	FText GetRowText(FMilOrgId Org) const;
 	FSlateColor GetRowColor(FMilOrgId Org) const;
+	FLinearColor StrengthColor(TConstArrayView<FMilUnitId> Units) const;
 	FText GetDetailsText() const;
 	FText GetDefaultROEText() const;
 	FReply OnDefaultROEClicked();

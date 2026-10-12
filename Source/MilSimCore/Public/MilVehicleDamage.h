@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 
 class UMilVehicleDefinition;
 struct FMilVehicleRuntime;
@@ -26,6 +27,9 @@ namespace MilSim::VehicleDamage
 
 	MILSIMCORE_API FHitOutcome ApplyHit(const UMilVehicleDefinition& Definition, FMilVehicleRuntime& Runtime, FMilVehicleState& State,
 		float Damage, float Penetration, FRandomStream& Random);
+	// E-M5: mit Waffenkategorie (Schadensfaktor der Definition) und Panzerung der getroffenen Seite (bei bArmorRequiresPenetration)
+	MILSIMCORE_API FHitOutcome ApplyHit(const UMilVehicleDefinition& Definition, FMilVehicleRuntime& Runtime, FMilVehicleState& State,
+		float Damage, float Penetration, FRandomStream& Random, const FGameplayTag& WeaponClass, float SideArmor);
 
 	// Waffenstationen bedienbar (Bewaffnung nicht zerstoert, Fahrzeug nicht zerstoert)
 	MILSIMCORE_API bool AreWeaponsOperational(const UMilVehicleDefinition& Definition, const FMilVehicleRuntime& Runtime, const FMilVehicleState& State);

@@ -354,7 +354,8 @@ int32 UMilCombatSubsystem::TraceVehicles(const FVector& Origin, const FVector& D
 	return Best;
 }
 
-void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction)
+void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction,
+	const FGameplayTag& WeaponClass, const FVector& ShotDirection)
 {
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
 	const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[VehicleIndex];
@@ -366,7 +367,12 @@ void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, floa
 	}
 	const FMilVehicleId Vehicle = VStore.GetIdentities()[VehicleIndex].Id;
 	FRandomStream Random(State.RandomSeed);
-	const MilSim::VehicleDamage::FHitOutcome Outcome = MilSim::VehicleDamage::ApplyHit(*Definition, Runtime, State, Damage, Penetration, Random);
+	// Waffenkategorie (leer = Gewehr) und getroffene Seite (E-M5)
+	static const FGameplayTag Rifle = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Rifle"), false);
+	const FVector Local = FRotator(0.f, VStore.GetTransforms()[VehicleIndex].Yaw, 0.f).UnrotateVector(ShotDirection);
+	const float SideArmor = ShotDirection.IsNearlyZero() ? Definition->Armor.Minimum() : Definition->Armor.ForShotDirection(Local);
+	const MilSim::VehicleDamage::FHitOutcome Outcome = MilSim::VehicleDamage::ApplyHit(*Definition, Runtime, State, Damage, Penetration, Random,
+		WeaponClass.IsValid() ? WeaponClass : Rifle, SideArmor);
 	State.RandomSeed = Random.GetCurrentSeed();
 	FFactionStats& FactionStats = Stats.FindOrAdd(ShooterFaction);
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
@@ -568,11 +574,12 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 		Projectile.Shooter = Store.GetIdentities().IsValidIndex(ShooterIndex) ? Store.GetIdentities()[ShooterIndex].Id : FMilUnitId();
 		Projectile.ShooterVehicle = ShooterVehicle;
 		Projectile.Faction = Faction;
+		Projectile.WeaponClass = Weapon.WeaponClass;
 		return;
 	}
 	FVector End;
 	float BlockedAt;
-	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, ShooterIndex, Faction, Damage, Grid, End, BlockedAt, Penetration, ShooterVehicle);
+	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, ShooterIndex, Faction, Damage, Grid, End, BlockedAt, Penetration, ShooterVehicle, Weapon.WeaponClass);
 	AddTrace(Muzzle, End, bHit);
 }
 
@@ -784,7 +791,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 
 bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 	const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
-	float Penetration, FMilVehicleId ExcludeVehicle)
+	float Penetration, FMilVehicleId ExcludeVehicle, const FGameplayTag& WeaponClass)
 {
 	OutBlockedAt = TraceWorld(Origin, Direction, MaxDistance);
 	// Nur Zellen entlang der Schussbahn (Spielraum: Koerperradius + Bewegung seit dem Rasteraufbau)
@@ -821,7 +828,7 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	{
 		if (VehicleSubsystem->GetStore().GetIdentities()[VehicleHit].Faction != ShooterFaction)
 		{
-			ApplyVehicleHit(VehicleHit, Damage, Penetration, ShooterFaction);
+			ApplyVehicleHit(VehicleHit, Damage, Penetration, ShooterFaction, WeaponClass, Direction);
 		}
 		return true;
 	}
@@ -846,7 +853,7 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 			UnitSubsystem->AddExperience(Store.GetIdentities()[ExcludeIndex].Id, Experience->Gain.PerHit);
 		}
 	}
-	UnitSubsystem->ApplyDamage(Victim, Damage);
+	UnitSubsystem->ApplyDamage(Victim, ProtectDamage(Hit.Index, Damage, Penetration, false)); // Trefferzone/Schutz (E-M2)
 	return true;
 }
 
@@ -864,7 +871,7 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 		FVector End;
 		float BlockedAt;
 		const bool bHit = TraceAndHit(Projectile.Location, Direction, SegmentLength, Store.IndexOf(Projectile.Shooter),
-			Projectile.Faction, Projectile.Damage, Grid, End, BlockedAt, Projectile.Penetration, Projectile.ShooterVehicle);
+			Projectile.Faction, Projectile.Damage, Grid, End, BlockedAt, Projectile.Penetration, Projectile.ShooterVehicle, Projectile.WeaponClass);
 		const bool bBlocked = BlockedAt < SegmentLength - 1.f;
 		Projectile.TraveledDistance += SegmentLength;
 		Projectile.Location = End;
@@ -953,9 +960,19 @@ bool UMilCombatSubsystem::ThrowGrenade(int32 ThrowerIndex, const FVector& Target
 	const float Angle = Random.FRandRange(0.f, 2.f * UE_PI);
 	const float Radius = Deviation * Random.FRand();
 	Combat.RandomSeed = Random.GetCurrentSeed();
+	// Wurf im Bogen (E-M3): Abwurf aus Schulterhoehe, Geschwindigkeit fuer den Abwurfwinkel zum (gestreuten) Zielpunkt
+	const FVector Aim = Target + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.f);
+	const FVector Hand = From + FVector(0.f, 0.f, 150.f);
+	FVector Velocity;
+	if (!MilSim::Shell::VelocityForAngle(Hand, Aim, Params.ThrowAngleDegrees, Velocity))
+	{
+		return false;
+	}
 	FMilGrenade& Grenade = Grenades.AddDefaulted_GetRef();
-	Grenade.Target = Target + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.f);
-	Grenade.SecondsLeft = Params.FlightSeconds;
+	Grenade.Target = Aim;
+	Grenade.SecondsLeft = 20.f;
+	Grenade.Shell.Position = Hand;
+	Grenade.Shell.Velocity = Velocity;
 	Grenade.Thrower = Store.GetIdentities()[ThrowerIndex].Id;
 	Grenade.Faction = Faction;
 	--Combat.Grenades;
@@ -973,17 +990,38 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 	{
 		Combat.GrenadeCooldown = FMath::Max(0.f, Combat.GrenadeCooldown - StepSeconds);
 	}
+	// Flug (E-M3): Unterschritte, Aufschlag an Boden bzw. Hindernis (WorldStatic) -> Explosion am Aufschlagpunkt
+	constexpr int32 SubSteps = 4;
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(MilGrenadeFlight), false);
 	for (int32 g = 0; g < Grenades.Num(); )
 	{
-		Grenades[g].SecondsLeft -= StepSeconds;
-		if (Grenades[g].SecondsLeft > 0.f)
+		FMilGrenade& Grenade = Grenades[g];
+		Grenade.SecondsLeft -= StepSeconds;
+		bool bImpact = Grenade.SecondsLeft <= 0.f;
+		for (int32 k = 0; k < SubSteps && !bImpact; ++k)
+		{
+			const FVector Before = Grenade.Shell.Position;
+			MilSim::Shell::Step(Grenade.Shell, StepSeconds / SubSteps);
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Before, Grenade.Shell.Position, ECC_WorldStatic, TraceParams))
+			{
+				Grenade.Target = Hit.ImpactPoint + Hit.ImpactNormal * 20.f;
+				bImpact = true;
+			}
+			else if (Grenade.Shell.Position.Z < Grenade.Target.Z - 2000.f)
+			{
+				Grenade.Target = Grenade.Shell.Position; // kein Boden getroffen (Kartenrand): an Ort und Stelle
+				bImpact = true;
+			}
+		}
+		if (!bImpact)
 		{
 			++g;
 			continue;
 		}
-		const FMilGrenade Grenade = Grenades[g];
+		const FMilGrenade Done = Grenade;
 		Grenades.RemoveAt(g);
-		Explode(Grenade, Grid);
+		Explode(Done, Grid);
 	}
 }
 
@@ -1007,7 +1045,7 @@ void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialG
 		}
 		const bool bCovered = Distance > Params.LethalRadius * 0.5f && !HasLineOfSight(Blast, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f));
 		const bool bProne = Store.GetPostures()[j].Current == MilSimTags::Posture_Prone;
-		const float Damage = MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne);
+		const float Damage = ProtectDamage(j, MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne), Params.FragmentPenetration, true);
 		FMilUnitMorale& Morale = Store.GetMoraleMutable()[j];
 		Morale.Suppression = FMath::Min(1.f, Morale.Suppression + MilSim::CloseCombat::GrenadeSuppression(Params, Distance) * Store.GetExperience()[j].Factors.Suppression);
 		Morale.TimeSinceSuppressed = 0.f;
@@ -1027,6 +1065,20 @@ void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialG
 		}
 	}
 	Stats.FindOrAdd(Grenade.Faction).GrenadeCasualties += Casualties;
+	// Splitter gegen Fahrzeuge im Wirkungsradius (Waffenkategorie Handgranate, E-M5)
+	static const FGameplayTag GrenadeClass = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Grenade"), false);
+	VehicleGrid.QueryRadius(Grenade.Target, Params.FragRadius, VehicleQueryScratch);
+	for (const int32 v : TArray<int32>(VehicleQueryScratch))
+	{
+		const float Distance = static_cast<float>(FVector::Dist2D(VehicleSubsystem->GetStore().GetTransforms()[v].Location, Grenade.Target));
+		const float Damage = MilSim::CloseCombat::GrenadeDamage(Params, Distance, false, false);
+		if (Damage > 0.f && VehicleSubsystem->GetStore().GetIdentities()[v].Faction != Grenade.Faction)
+		{
+			ApplyVehicleHit(v, Damage, Params.FragmentPenetration, Grenade.Faction, GrenadeClass,
+				(VehicleSubsystem->GetStore().GetTransforms()[v].Location - Grenade.Target).GetSafeNormal());
+		}
+	}
+	OnExplosion.Broadcast(Grenade.Target, Params.FragRadius); // Effekt in der Darstellung (E-M4)
 	if (Casualties > 0)
 	{
 		if (const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition())
@@ -1245,4 +1297,24 @@ void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
 			break;
 		}
 	}
+}
+
+// ---------------------------------------------------------------- Trefferzonen und Koerperschutz (E-M2)
+
+float UMilCombatSubsystem::ProtectDamage(int32 VictimIndex, float Damage, float Penetration, bool bFragment)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilHitZoneParams& Params = GetDefault<UMilSimSettings>()->HitZones;
+	if (!Params.bEnabled || Damage <= 0.f || !Store.GetIdentities().IsValidIndex(VictimIndex))
+	{
+		return Damage;
+	}
+	const FGameplayTag& Posture = Store.GetPostures()[VictimIndex].Current;
+	const int32 PostureIndex = Posture == MilSimTags::Posture_Prone ? 2 : Posture == MilSimTags::Posture_Kneeling ? 1 : 0;
+	FMilUnitCombat& Combat = Store.GetCombatMutable()[VictimIndex];
+	FRandomStream Random(Combat.RandomSeed ^ 0x5bd1e995);
+	const EMilHitZone Zone = MilSim::CloseCombat::RollHitZone(PostureIndex, bFragment, Random);
+	Combat.RandomSeed = Random.GetCurrentSeed();
+	const FMilUnitProtection& Protection = Store.GetStats()[VictimIndex].Protection;
+	return MilSim::CloseCombat::ProtectedDamage(Params, Zone, Damage, Penetration, Protection.Helmet, Protection.Vest);
 }

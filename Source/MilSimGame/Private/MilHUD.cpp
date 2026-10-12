@@ -170,6 +170,31 @@ void AMilHUD::DrawSelectionMarkers()
 		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
 	}
 
+	// Staerke je Seite oben Mitte (E-M1): handlungsfaehig / Soll
+	if (Canvas)
+	{
+		if (const UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>())
+		{
+			TArray<TPair<FGameplayTag, UMilUnitSubsystem::FStrength>> Strengths;
+			UnitSys->ComputeFactionStrengths(Strengths);
+			FString StrengthText;
+			for (const TPair<FGameplayTag, UMilUnitSubsystem::FStrength>& Pair : Strengths)
+			{
+				FString Name = Pair.Key.ToString();
+				int32 Dot;
+				if (Name.FindLastChar(TEXT('.'), Dot)) { Name = Name.RightChop(Dot + 1); }
+				Name = Name == TEXT("Blue") ? TEXT("Blau") : Name == TEXT("Red") ? TEXT("Rot") : Name;
+				StrengthText += FString::Printf(TEXT("%s%s %d / %d"), StrengthText.IsEmpty() ? TEXT("") : TEXT("   ·   "), *Name, Pair.Value.Active, Pair.Value.Target);
+			}
+			if (!StrengthText.IsEmpty())
+			{
+				float TextW = 0.f, TextH = 0.f;
+				GetTextSize(StrengthText, TextW, TextH, nullptr, 1.3f);
+				DrawText(StrengthText, FLinearColor::White, (Canvas->ClipX - TextW) * 0.5f, 12.f, nullptr, 1.3f);
+			}
+		}
+	}
+
 	// Spieltempo oben rechts (nur wenn nicht Echtzeit)
 	const float Speed = PC->GetSimulationSpeed();
 	if (!FMath::IsNearlyEqual(Speed, 1.f) && Canvas)

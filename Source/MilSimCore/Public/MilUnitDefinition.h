@@ -12,6 +12,24 @@ class UMilWeaponDefinition;
 
 // Simulationsrelevante Werte eines Einheitentyps. Bewusst als eigenes Struct:
 // wird in Phase 3 1:1 zu einem Mass-Const-Shared-Fragment.
+
+// Koerperschutz (E-M2): Schutzklasse vergleichbar mit dem Durchschlag der Munition (Gewehr 5, Splitter 2); 0 = kein Schutz
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitProtection
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0"))
+	float Helmet = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0"))
+	float Vest = 0.f;
+
+	// Gewicht der Schutzausrüstung (Geschwindigkeit -0,5 % je kg)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0", Units = "Kilograms"))
+	float WeightKg = 0.f;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilUnitStats
 {
@@ -51,6 +69,10 @@ struct MILSIMCORE_API FMilUnitStats
 	// Sichtweite und Signatur (P5-M1)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
 	FMilPerceptionParams Perception;
+
+	// Koerperschutz (E-M2)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection")
+	FMilUnitProtection Protection;
 };
 
 // Datengetriebene Definition eines Einheitentyps (Soldat, spaeter Fahrzeug).

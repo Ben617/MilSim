@@ -29,6 +29,18 @@ namespace MilSim::VehicleDamage
 	}
 
 	FHitOutcome ApplyHit(const UMilVehicleDefinition& Definition, FMilVehicleRuntime& Runtime, FMilVehicleState& State,
+		float Damage, float Penetration, FRandomStream& Random, const FGameplayTag& WeaponClass, float SideArmor)
+	{
+		// Schadensfaktor je Waffenkategorie (ungeschuetzt z. B. Gewehr 0,25, Panzerabwehr 4); geschuetzt zusaetzlich Durchschlag
+		const float Factor = Definition.DamageFactorFor(WeaponClass);
+		if (State.bDestroyed || Factor <= 0.f || (Definition.bArmorRequiresPenetration && Penetration < SideArmor))
+		{
+			return FHitOutcome();
+		}
+		return ApplyHit(Definition, Runtime, State, Damage * Factor, TNumericLimits<float>::Max(), Random);
+	}
+
+	FHitOutcome ApplyHit(const UMilVehicleDefinition& Definition, FMilVehicleRuntime& Runtime, FMilVehicleState& State,
 		float Damage, float Penetration, FRandomStream& Random)
 	{
 		FHitOutcome Outcome;

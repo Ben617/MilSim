@@ -113,6 +113,21 @@ struct MILSIMCORE_API FMilVehicleArmor
 
 	// Vereinfachtes Modell: schwaechste Stelle
 	float Minimum() const { return FMath::Min(FMath::Min(Front, Side), FMath::Min(Rear, Top)); }
+
+	// Getroffene Seite (E-M5): Schussrichtung im Fahrzeugrahmen (X vorn); steil von oben -> Dach
+	float ForShotDirection(const FVector& LocalDirection) const
+	{
+		const FVector D = LocalDirection.GetSafeNormal();
+		if (D.Z < -0.7f)
+		{
+			return Top;
+		}
+		if (FMath::Abs(D.X) >= FMath::Abs(D.Y))
+		{
+			return D.X < 0.f ? Front : Rear; // Schuss nach hinten fliegend trifft die Front
+		}
+		return Side;
+	}
 };
 
 USTRUCT(BlueprintType)
@@ -321,6 +336,23 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
 	FMilVehicleArmor Armor;
+
+	// Schutzklasse (E-M5, MilSim.VehicleProtection.*) und Schadensfaktor je Waffenkategorie (fehlt = 1,0; 0 = immun)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (Categories = "MilSim.VehicleProtection"))
+	FGameplayTag ProtectionClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
+	TMap<FGameplayTag, float> WeaponClassDamageFactors;
+
+	// Geschuetzt: Wirkung nur, wenn der Durchschlag die Panzerung der getroffenen Seite erreicht
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
+	bool bArmorRequiresPenetration = false;
+
+	float DamageFactorFor(const FGameplayTag& WeaponClass) const
+	{
+		const float* Factor = WeaponClassDamageFactors.Find(WeaponClass);
+		return Factor ? *Factor : 1.f;
+	}
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapons")
 	TArray<FMilWeaponStationDef> WeaponStations;
