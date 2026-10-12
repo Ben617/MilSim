@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-12, Phase 5 abgeschlossen** (Tag `phase-5`) – P5-M0 (Leistungsreserve), P5-M1 (Wahrnehmung: Sicht-/Wirkweite, Hören, Kontakte), P5-M2 (Fahrzeugspeicher, Daten, Jeep, Auswahl), P5-M3 (Besatzung: Ein-/Aussteigen, Sitzwechsel, Nachrücken), P5-M4 (Bodenbewegung, Untergrund, Kraftstoff, Lärm, Fahrzeug-Navmesh), P5-M5 (Fahrzeugkampf vereinfacht: Waffenstation mit Bediener, Panzerung/Durchschlag, Schadensbereiche, Zerstörung), P5-M6 (Patrouillenboot, Wasserwege), P5-M7 (Transporthubschrauber, Flugmodell, Landeplatz), P5-M8 (Fahrzeuge in der Verbands-KI), P5-M9 (Lastfall Mech, Abnahme). **Offen:** Mech-Budget im Mittel verfehlt (7,95 statt ≤ 6 ms; p99 11,37 ms erfüllt) – Entscheidung des Benutzers. Sichttest Phase 5 durch den Benutzer steht aus. Phase 4 abgeschlossen (Tag `phase-4`), Spieltempo-Schalter (0 · 0,5 · 1 · 2 · 6).
+Stand: **2026-10-12, Phase 5 abgeschlossen** (Tag `phase-5`) – P5-M0 (Leistungsreserve), P5-M1 (Wahrnehmung: Sicht-/Wirkweite, Hören, Kontakte), P5-M2 (Fahrzeugspeicher, Daten, Jeep, Auswahl), P5-M3 (Besatzung: Ein-/Aussteigen, Sitzwechsel, Nachrücken), P5-M4 (Bodenbewegung, Untergrund, Kraftstoff, Lärm, Fahrzeug-Navmesh), P5-M5 (Fahrzeugkampf vereinfacht: Waffenstation mit Bediener, Panzerung/Durchschlag, Schadensbereiche, Zerstörung), P5-M6 (Patrouillenboot, Wasserwege), P5-M7 (Transporthubschrauber, Flugmodell, Landeplatz), P5-M8 (Fahrzeuge in der Verbands-KI), P5-M9 (Lastfall Mech, Abnahme). **Offen:** Mech-Budget im Mittel verfehlt (7,95 statt ≤ 6 ms; p99 11,37 ms erfüllt) – Entscheidung des Benutzers. Sichttest Phase 5 bestanden („passt soweit“, 2026-10-12). Phase 4 abgeschlossen (Tag `phase-4`), Spieltempo-Schalter (0 · 0,5 · 1 · 2 · 6).
 
 ---
 
@@ -111,7 +111,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 ## 8. Offene Punkte und bekannte Grenzen (Ende Phase 5)
 
 - **Mech-Budget:** 7,95 ms Mittel statt ≤ 6 ms (p99 erfüllt); Ursache vor allem die MG-Schussmenge bei 540 Jeeps – Benutzer entscheidet (akzeptieren / MG-Daten / Budget).
-- **Sichttest Phase 5** durch den Benutzer steht aus.
+- **Sichttest Phase 5** bestanden („passt soweit“).
 - **Formationskapitel** (gesammelt): Infanterieformationen überarbeiten, Fahrzeugformationen Kolonne, 360°-Sicherung (nur im Stand), Gefechtsgliederung; Fahrzeuge folgen bis dahin einfach mit Abstand.
 - Schadensmodell vereinfacht (schwächste Panzerung zählt, Bereiche nach Anteil); Artillerie/Steilfeuer und Panzerabwehrwaffe später.
 - Fahrzeuge weichen einander und Soldaten nicht aus; Wasser ohne Strömung; Hubschrauber ohne Hindernisvermeidung in der Luft.
@@ -126,13 +126,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Nach Phase 5:** Sichttest des Benutzers (`docs/EDITOR_SETUP.md`, Abschnitte P5-M1 … P5-M9), Entscheidung zum Mech-Budget, danach das **Formationskapitel** bzw. **Phase 6 – Logistik** (`docs/ROADMAP.md`) nach Absprache.
+**Nach Phase 5:** Sichttest bestanden; offen ist die Entscheidung zum Mech-Budget, danach das **Formationskapitel** bzw. **Phase 6 – Logistik** (`docs/ROADMAP.md`) nach Absprache.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
 Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 5 ist abgeschlossen (Tag phase-5).
-Offen: Sichttest Phase 5, Entscheidung Mech-Budget, danach Formationskapitel oder Phase 6 nach Absprache.
+Offen: Entscheidung Mech-Budget, danach Formationskapitel oder Phase 6 nach Absprache.
 ```
 
 Kurzprompt für spätere Meilensteine:
