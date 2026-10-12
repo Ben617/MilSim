@@ -1052,6 +1052,10 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 			const FVector Before = Grenade.Shell.Position;
 			MilSim::Shell::Step(Grenade.Shell, StepSeconds / SubSteps);
 			const EMilSecondaryEffect Effect = Grenade.Weapon ? Grenade.Weapon->Secondary.Effect : EMilSecondaryEffect::None;
+			if (Before.Z > Grenade.TraceCeilingZ && Grenade.Shell.Position.Z > Grenade.TraceCeilingZ && Effect != EMilSecondaryEffect::Flare)
+			{
+				continue; // hoch ueber Hindernissen und Fahrzeugen: kein Strahltest
+			}
 			if (Effect == EMilSecondaryEffect::Flare && Grenade.Shell.Velocity.Z < 0.f && Grenade.Shell.Position.Z <= Grenade.Target.Z)
 			{
 				Grenade.Target = Grenade.Shell.Position; // Leuchtkugel zuendet ueber dem Ziel

@@ -81,6 +81,20 @@ struct MILSIMCORE_API FMilOrgAIParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
 	float SuppressSupportRange = 25000.f;
+
+	// Steilfeuer (E-M10): bei Kontakt mit mindestens FireSupportMinEnemies Gegnern, die weiter als FireSupportMinDistance
+	// entfernt sind, Feueranforderung auf ihren Schwerpunkt; hoechstens alle FireSupportInterval Sekunden je Verband
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport")
+	bool bRequestFireSupport = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "1"))
+	int32 FireSupportMinEnemies = 3;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FireSupportMinDistance = 10000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "1", Units = "Seconds"))
+	float FireSupportInterval = 30.f;
 };
 
 UCLASS(BlueprintType)
@@ -119,6 +133,7 @@ struct FMilOrgAIPerception
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
+	int32 EnemiesAtTarget = 0;		// frische Kontakte der Fraktion um den Gegnerschwerpunkt (E-M10, Feueranforderung)
 	int32 NearbyContacts = 0;
 	float ExperienceFactor = 1.f;	// mittlere Kampfkraft nach Erfahrung (1 / Streuung), N-M7		// frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8: Unterlegenheit erkennen)
 	bool bThreatNearby = false;		// bekannte Bedrohung der eigenen Fraktion im Unterstuetzungsradius (Gefahrenkarte)
@@ -146,6 +161,8 @@ struct FMilOrgAIMemory
 	FGameplayTag PendingOrderType;
 	FGameplayTag PendingOrderParameter;
 	FVector PendingOrderTarget = FVector::ZeroVector;
+	// Steilfeuer (E-M10): Zeit bis zur naechsten moeglichen Feueranforderung
+	float FireSupportCooldown = 0.f;
 };
 
 // Befehle, die die KI erteilen moechte
@@ -177,4 +194,8 @@ namespace MilSim::OrgAI
 	// Eine Entscheidung; aktualisiert das Gedaechtnis (DeltaSeconds = Zeit seit der letzten Entscheidung)
 	MILSIMCORE_API FMilOrgAIActions Decide(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception,
 		const FMilOrgAIParams& Params, float DeltaSeconds);
+
+	// Steilfeuer anfordern (E-M10)? Zaehlt die Pause herunter; true -> OutTarget, Pause beginnt neu
+	MILSIMCORE_API bool ShouldRequestFireSupport(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception,
+		const FMilOrgAIParams& Params, float DeltaSeconds, FVector& OutTarget);
 }

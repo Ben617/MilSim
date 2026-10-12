@@ -132,6 +132,11 @@ def create_templates():
     platoon = load(DATA_ROOT + "/Organizations/DA_Org_Platoon")
     template("DA_Org_PlatoonSupport", "Zug mit MG-Trupp", "DA_Org_Platoon", platoon.get_editor_property("units"),
              [child(squad, 3), child(load(DATA_ROOT + "/Organizations/DA_Org_TeamMG"), 1)])
+    # Lastfall Combined (E-M10): gemischter Zug mit Spezialisten und Moerser
+    O = DATA_ROOT + "/Organizations/"
+    template("DA_Org_PlatoonCombined", "Zug (gemischt, mit Moerser)", "DA_Org_Platoon", platoon.get_editor_property("units"),
+             [child(load(O + "DA_Org_SquadMixed"), 2), child(squad, 1), child(load(O + "DA_Org_TeamMG"), 1),
+              child(load(O + "DA_Org_TeamAT"), 1), child(load(O + "DA_Org_TeamMortar"), 1)])
 
 
 def configure_doctrines():

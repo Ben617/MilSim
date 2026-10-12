@@ -188,6 +188,15 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 				[&Store](FMilUnitId Unit) { return Unit.IsValid() && Store.CanAct(Unit); });
 		}
 	}
+	// Steilfeuer (E-M10): Gegner um das Ziel nach den Kontakten der Fraktion (alle Soldaten zielen oft auf ein Verbandsziel)
+	if (Params.bRequestFireSupport && Perception.bContact)
+	{
+		if (const FMilContactList* Contacts = PerceptionSubsystem->FindContacts(Node->Faction))
+		{
+			Perception.EnemiesAtTarget = Contacts->CountNear(Perception.EnemyCentroid, 5000.f, PerceptionSubsystem->GetTime(), 10.0,
+				[&Store](FMilUnitId Unit) { return Unit.IsValid() && Store.CanAct(Unit); });
+		}
+	}
 	// Bekannte Bedrohung der eigenen Fraktion (Gefahrenkarte, P4-M7) im Unterstuetzungsradius
 	if (const FMilThreatMap* Threats = CoverSubsystem->FindThreatMap(Node->Faction))
 	{
@@ -278,5 +287,11 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	{
 		// Auftrag (Angriff, Halten, Bewegen); Verbaende mit Doktrin werden dabei als Befehlskette zerlegt
 		Submit(Actions.OrderType, Actions.OrderParameter, Actions.OrderTarget);
+	}
+	// Steilfeuer (E-M10): Feueranforderung auf erkannte Gegner auf Distanz (Moerser/Geschuetz der Fraktion uebernimmt, falls erreichbar)
+	FVector FireTarget;
+	if (MilSim::OrgAI::ShouldRequestFireSupport(Memory, Perception, Params, DeltaSeconds, FireTarget))
+	{
+		Submit(MilSimTags::Command_FireMission, FGameplayTag(), FireTarget);
 	}
 }

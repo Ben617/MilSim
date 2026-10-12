@@ -18,6 +18,8 @@ enum class EMilBenchmarkScenario : uint8
 	Assault, // Phase 4 (P4-M9): je Verband ein Angriffsauftrag 200 m nach vorn (Befehlsketten nach Doktrin), Kampf/KI/Moral/Deckung an
 	Mech,    // Phase 5 (P5-M9): Zuege mit je einem Jeep pro Gruppe, aufgesessen (soweit Plaetze), schnell 100 m vor, Kampf/KI an
 	Tactics, // Taktikkapitel (T-M9): Seite 0 greift je Verband 200 m nach vorn an (seit N-M8 Taktik Angriff mit Einbruch, gemischte Erfahrung), Seite 1 verteidigt, Kampf/KI an
+	Combined, // Ausruestungskapitel (E-M10): gemischte Zuege (Spezialisten, MG-, Panzerabwehr-, Moersertrupp); Angriff nach Doktrin 200 m vor,
+	          // jeder Verband fordert zu Beginn Moerserfeuer auf die gegnerische Front an; Kampf/KI an
 };
 
 USTRUCT()

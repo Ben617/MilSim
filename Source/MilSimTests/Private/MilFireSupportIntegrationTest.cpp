@@ -14,6 +14,7 @@
 #include "MilUnitSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
+#include "MilOrgAI.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -272,6 +273,91 @@ bool FMilArtilleryIntegrationTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Vier Schuss aus dem Geschuetz"), C.Combat->GetFactionStats(C.Blue).IndirectShots - ShotsBefore, 4);
 		TestEqual(TEXT("Munition verbraucht"), VStore.FindRuntime(Guns[0])->Stations[0].Rounds[0], 36);
 		TestTrue(FString::Printf(TEXT("Wirkung (%.0f -> %.0f)"), RedBefore, C.TotalHealth(C.RedUnits)), C.TotalHealth(C.RedUnits) < RedBefore);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// E-M10: KI-Regel fuer die Feueranforderung (Kontakt, Anzahl, Entfernung, Pause)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAIFireSupportCoreTest, "MilSim.Core.Equipment.AIFireSupport",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilAIFireSupportCoreTest::RunTest(const FString& Parameters)
+{
+	FMilOrgAIParams Params;
+	FMilOrgAIMemory Memory;
+	FMilOrgAIPerception Perception;
+	Perception.bContact = true;
+	Perception.KnownEnemies = 5;
+	Perception.OwnCentroid = FVector::ZeroVector;
+	Perception.EnemyCentroid = FVector(20000.f, 0.f, 0.f);
+	FVector Target;
+	TestTrue(TEXT("Kontakt mit 5 Gegnern auf 200 m: anfordern"), MilSim::OrgAI::ShouldRequestFireSupport(Memory, Perception, Params, 1.f, Target)
+		&& Target.Equals(Perception.EnemyCentroid));
+	TestFalse(TEXT("Pause: nicht sofort erneut"), MilSim::OrgAI::ShouldRequestFireSupport(Memory, Perception, Params, 1.f, Target));
+	TestTrue(TEXT("Nach der Pause wieder"), MilSim::OrgAI::ShouldRequestFireSupport(Memory, Perception, Params, Params.FireSupportInterval, Target));
+	FMilOrgAIMemory Fresh;
+	Perception.EnemyCentroid = FVector(5000.f, 0.f, 0.f);
+	TestFalse(TEXT("Zu nah (50 m): kein Steilfeuer"), MilSim::OrgAI::ShouldRequestFireSupport(Fresh, Perception, Params, 1.f, Target));
+	Perception.EnemyCentroid = FVector(20000.f, 0.f, 0.f);
+	Perception.KnownEnemies = 2;
+	TestFalse(TEXT("Zu wenige Gegner"), MilSim::OrgAI::ShouldRequestFireSupport(Fresh, Perception, Params, 1.f, Target));
+	Perception.KnownEnemies = 5;
+	Params.bRequestFireSupport = false;
+	TestFalse(TEXT("Abgeschaltet"), MilSim::OrgAI::ShouldRequestFireSupport(Fresh, Perception, Params, 1.f, Target));
+	return true;
+}
+
+// E-M10: Rote KI-Gruppe erkennt den blauen Zug auf Distanz und fordert Feuer an; der rote Moersertrupp schiesst
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAIFireSupportIntegrationTest, "MilSim.Game.Integration.AIFireSupport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAIFireSupportIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilFireSupportTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamMortar.DA_Org_TeamMortar"));
+		if (!TestNotNull(TEXT("Moersertrupp"), Template))
+		{
+			return true;
+		}
+		// Roter Moersertrupp 100 m hinter der roten Gruppe; blauer Zug 200 m vor der roten Gruppe, haelt das Feuer
+		const FMilOrgId RedMortar = C.Orgs->SpawnFromTemplate(*Template, C.Red, FTransform(FRotator(0.f, 180.f, 0.f), FVector(20000.f, 0.f, 0.f)), 250.f);
+		C.Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> MortarUnits;
+		C.Orgs->GetModel().CollectUnitsRecursive(RedMortar, MortarUnits);
+		C.Place(C.RedUnits, FVector(10000.f, -300.f, 0.f), 250.f);
+		C.Place(C.BlueUnits, FVector(-10000.f, -1500.f, 0.f), 300.f);
+		for (const FMilUnitId U : C.BlueUnits)
+		{
+			C.Store->FindHealthMutable(U)->Health = 100000.f;
+			C.Store->FindHealthMutable(U)->MaxHealth = 100000.f;
+		}
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, C.BlueUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		MilTest::SetCombatEnabled(true);
+		MilTest::SetAIEnabled(true);
+		const int32 RequestsBefore = C.Combat->GetFactionStats(C.Red).FireMissions;
+		const int32 ShotsBefore = C.Combat->GetFactionStats(C.Red).IndirectShots;
+		const float BlueBefore = C.TotalHealth(C.BlueUnits);
+		int32 Steps = 0;
+		while (C.Combat->GetFactionStats(C.Red).IndirectShots - ShotsBefore < 2 && Steps < 1600) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		C.Simulation->RunStepsImmediately(700); // Flugzeit
+		TestTrue(FString::Printf(TEXT("KI fordert Feuer an (%d)"), C.Combat->GetFactionStats(C.Red).FireMissions - RequestsBefore),
+			C.Combat->GetFactionStats(C.Red).FireMissions > RequestsBefore);
+		TestTrue(FString::Printf(TEXT("Roter Moerser schiesst (%d Schuss nach %d Schritten)"), C.Combat->GetFactionStats(C.Red).IndirectShots - ShotsBefore, Steps),
+			C.Combat->GetFactionStats(C.Red).IndirectShots - ShotsBefore >= 2);
+		TestTrue(FString::Printf(TEXT("Wirkung beim blauen Zug (%.0f -> %.0f)"), BlueBefore, C.TotalHealth(C.BlueUnits)), C.TotalHealth(C.BlueUnits) < BlueBefore);
 		return true;
 	}));
 	Finish();

@@ -157,6 +157,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkMechTemplate;
 
+	// Lastfall Combined (E-M10): gemischter Zug mit Spezialisten, MG-, Panzerabwehr- und Moersertrupp
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkCombinedTemplate;
+
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
 	TArray<FGameplayTag> BenchmarkFactions;

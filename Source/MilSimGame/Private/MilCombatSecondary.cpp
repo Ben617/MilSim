@@ -439,6 +439,8 @@ bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const 
 	Shell.Faction = Faction;
 	Shell.Weapon = &Weapon;
 	Shell.ShooterVehicle = ShooterVehicle;
+	// Leistung (E-M10): Hindernisse und Fahrzeuge nur in Bodennaehe pruefen (bis 30 m ueber Muendung bzw. Ziel)
+	Shell.TraceCeilingZ = static_cast<float>(FMath::Max(Muzzle.Z, Aim.Z)) + 3000.f;
 	OnShellLaunched.Broadcast(Muzzle, Aim);
 	return true;
 }

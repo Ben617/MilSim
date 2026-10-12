@@ -251,4 +251,19 @@ namespace MilSim::OrgAI
 		}
 		return Actions;
 	}
+
+	bool ShouldRequestFireSupport(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception, const FMilOrgAIParams& Params,
+		float DeltaSeconds, FVector& OutTarget)
+	{
+		Memory.FireSupportCooldown = FMath::Max(0.f, Memory.FireSupportCooldown - DeltaSeconds);
+		if (!Params.bRequestFireSupport || Memory.FireSupportCooldown > 0.f || !Perception.bContact
+			|| FMath::Max(Perception.KnownEnemies, Perception.EnemiesAtTarget) < Params.FireSupportMinEnemies
+			|| FVector::Dist2D(Perception.OwnCentroid, Perception.EnemyCentroid) < Params.FireSupportMinDistance)
+		{
+			return false;
+		}
+		Memory.FireSupportCooldown = Params.FireSupportInterval;
+		OutTarget = Perception.EnemyCentroid;
+		return true;
+	}
 }

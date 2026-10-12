@@ -197,6 +197,7 @@ private:
 		const UMilWeaponDefinition* Weapon = nullptr;	// Zusatzwaffe (E-M6); nullptr = Handgranate
 		int32 HitVehicle = INDEX_NONE;			// Volltreffer auf ein Fahrzeug (Index)
 		FMilVehicleId ShooterVehicle;			// abgefeuert von diesem Fahrzeug (Geschuetz): nicht treffbar
+		float TraceCeilingZ = TNumericLimits<float>::Max();	// darueber keine Strahltests (E-M10, hoch fliegende Granaten)
 	};
 	// Gelegte Sprengladung (E-M6): folgt dem Fahrzeug, an dem sie liegt
 	struct FMilCharge
