@@ -1,6 +1,6 @@
 # CONCEPT_EQUIPMENT.md – Kapitel Ausrüstung und Spezialisierung
 
-Stand: 2026-10-12. **Entwurf, wartet auf Freigabe** („ok“; offene Entscheidungen §8). Grundlage: Wünsche des Benutzers (2026-10-12, vor dem Logistikkapitel), `docs/VISION.md` Abschnitte 4 (Soldaten, Waffen, Schutz) und 10, vorhandener Stand bis zum Kapitel Nahkampf und Erfahrung.
+Stand: 2026-10-12. **Entscheidungen getroffen** (§8, Benutzer 2026-10-12), Start mit E-M1 nach „ok“. Grundlage: Wünsche des Benutzers (2026-10-12, vor dem Logistikkapitel), `docs/VISION.md` Abschnitte 4 (Soldaten, Waffen, Schutz) und 10, vorhandener Stand bis zum Kapitel Nahkampf und Erfahrung.
 
 ## 1. Ziel
 
@@ -10,8 +10,8 @@ Soldaten und Fahrzeuge werden vielseitiger und glaubwürdiger. Wünsche des Benu
 |---|---|---|
 | 1 | **Körperschutz** | Trefferzonen Kopf/Rumpf/Gliedmaßen. Helm und Schutzweste mit Schutzklasse; Schaden nach Durchschlag der Munition gegen die Schutzklasse. |
 | 2 | **Eine Zusatzwaffe je Soldat** | Zweiter Waffenplatz, z. B. Panzerfaust, Granatpistole, Signal- bzw. Leuchtpistole, Sprengladung. Eigene Munition, Einsatz automatisch nach Lage oder auf Befehl. |
-| 3 | **Effekt beim Explodieren** | Sichtbare Explosion als Platzhalter: Blitz, wachsender Feuerball, Staubring, kurzes Licht; Rauch bei Rauchmunition. |
-| 4 | **Spezialisierte Soldaten** | Infanterist, Gruppen- bzw. Truppführer, MG-Schütze, Panzerabwehrschütze, Granatpistolenschütze, Pionier, Scharfschütze, Mörser- bzw. Artillerieschütze, Sanitäter (für Phase 6 vorbereitet), … |
+| 3 | **Effekt beim Explodieren** | **Kurzer Ring**, der beim Explodieren erscheint und vergeht, damit man die Explosion sieht (Benutzer); Rauch bei Rauchmunition. |
+| 4 | **Spezialisierte Soldaten** | Infanterist, Gruppen- bzw. Truppführer, MG-Schütze, Panzerabwehrschütze, Granatpistolenschütze, Pionier, Scharfschütze, Mörser- bzw. Artillerieschütze, **Funker, Sanitäter, Hubschrauberpilot, Flugzeugpilot (vorbereitet), Panzerfahrer (vorbereitet)**; Auto fahren kann jeder; weitere später (Benutzer) |
 | 5 | **Spezialisierte Gruppierungen** | MG-Trupp, Panzerabwehrtrupp, Mörsertrupp, Artillerietrupp, Scharfschützentrupp, Pioniertrupp, … als Organisations-Templates mit passenden Rollen und Aufgaben in Doktrin und KI |
 | 6 | **Anzeige** | Lebende Soldaten je Seite (HUD) und Soll-/Ist-Stärke je Verband (Baum, Details) |
 | 7 | **Fahrzeuge je Waffenart** | Ungeschützte Fahrzeuge: gegen Gewehrfeuer widerstandsfähig (geringer Schaden), gegen MG normal, gegen Panzerabwehr sehr anfällig |
@@ -92,9 +92,9 @@ Soldaten und Fahrzeuge werden vielseitiger und glaubwürdiger. Wünsche des Benu
   - automatisch nach Lage: Panzerabwehr gegen Fahrzeuge in Reichweite; Granatpistole gegen Gegner in Deckung jenseits der Handgranatenweite; Rauch beim Ausweichen;
   - auf Befehl: Panel-Abschnitt „Taktik“ bzw. Kontext, Zielklick.
 - **Sprengladung (Pionier):** an ein Ziel heranbringen, legen (Zeit), zünden (Zeitzünder). Wirkt gegen Fahrzeuge und später gegen Hindernisse bzw. Brücken.
-- **Signal- bzw. Leuchtpistole:**
+- **Signal- bzw. Leuchtpistole (beide jetzt, Benutzer):**
   - Signal markiert ein Ziel für Feuerunterstützung (Mörser bzw. Artillerie, §3.7);
-  - Leuchtkugel ist vorbereitet für Nacht (später).
+  - Leuchtkugel: brennt einige Sekunden über einem Ort; Gegner im Umkreis gelten in dieser Zeit als gesehen (Aufklärung), bei Nacht später zusätzlich Ausleuchtung.
 
 ### 3.6 Spezialisierungen (Nr. 4)
 
@@ -112,6 +112,10 @@ Je Spezialisierung eine Einheitendefinition (Data Asset) mit Hauptwaffe, Zusatzw
 | Mörserschütze | Gewehr | – | bedient den Mörser (Trupp-Waffe, §3.7) |
 | Artillerist | Gewehr | – | bedient das Geschütz (Trupp-Waffe, §3.7) |
 | Sanitäter | Gewehr | Sanitätsmaterial | für Phase 6 vorbereitet (Versorgen) |
+| Funker | Gewehr | Funkgerät | Feueranforderung Mörser/Artillerie über größere Entfernung (ohne Funker nur in Ruf-/Sichtweite des Trupps), Meldungen |
+| Hubschrauberpilot | Pistole bzw. Gewehr | – | nur Piloten dürfen den Fahrersitz eines Hubschraubers besetzen (Sitzregel nach Fähigkeit) |
+| Flugzeugpilot | Pistole | – | vorbereitet (Flugzeuge später), Sitzregel |
+| Panzerfahrer | Gewehr | – | vorbereitet (Panzer später): Fahrersitz geschützter Kettenfahrzeuge; Radfahrzeuge fährt jeder |
 
 ### 3.7 Trupp-Waffen: Mörser und Artillerie
 
@@ -132,7 +136,7 @@ Je Spezialisierung eine Einheitendefinition (Data Asset) mit Hauptwaffe, Zusatzw
   - Artillerietrupp (Geschütz + Bedienung);
   - Scharfschützentrupp (Schütze + Beobachter);
   - Pioniertrupp.
-- Die Gruppe enthält künftig gemischte Trupps, z. B. Truppführer, MG-Schütze, Panzerabwehrschütze, Infanteristen (§8 Nr. 5).
+- Gruppen können **homogen oder gemischt** sein (Benutzer): beides als Templates, z. B. Schützengruppe mit Truppführer, MG-Schütze, Panzerabwehrschütze und Infanteristen bzw. reine Spezialistentrupps.
 - **Doktrin und Taktik nutzen die Rollen:**
   - MG-Trupp und Granatpistolen übernehmen Feuerunterstützung bzw. Niederhalten;
   - Panzerabwehr bekämpft Fahrzeuge;
@@ -142,12 +146,12 @@ Je Spezialisierung eine Einheitendefinition (Data Asset) mit Hauptwaffe, Zusatzw
 ### 3.9 Fahrzeugschaden je Waffenart (Nr. 7/8)
 
 - **Schutzklasse je Fahrzeug** (`MilSim.VehicleProtection.*`): ungeschützt, leicht geschützt, geschützt, schwer geschützt.
-- **Tabelle Schutzklasse × Waffenkategorie → Schadensfaktor** (Daten), z. B. ungeschützt:
+- **Tabelle Schutzklasse × Waffenkategorie → Schadensfaktor** (Daten), ungeschützt (Benutzer):
   - Gewehr ×0,25;
   - MG ×1,0;
   - Splitter ×1,0;
   - Panzerabwehr ×4,0;
-  - Artillerie ×2,0.
+  - Artillerie ×4,0.
 - Bei geschützt bzw. schwer geschützt kommt zusätzlich die vorhandene Durchschlagsprüfung hinzu. Gewehr und MG haben dann keine Wirkung, Panzerabwehr nach Durchschlag gegen die getroffene Seite.
 - Die getroffene Seite wird aus der Treffrichtung bestimmt; statt des Minimums gilt die Panzerung dieser Seite.
 
@@ -167,7 +171,7 @@ Je Spezialisierung eine Einheitendefinition (Data Asset) mit Hauptwaffe, Zusatzw
 | E-M4 Explosionseffekt | Effekt-Pool (Blitz, Feuerball, Staub), Rauchwolke als Sichtsperre | Sichttest; PIE: Rauch sperrt die Sicht |
 | E-M5 Fahrzeugschaden | Waffenkategorien, Schutzklassen-Tabelle, getroffene Seite, Durchschlag | Core-Tests (Tabelle, Seite); PIE: Jeep übersteht Gewehrfeuer deutlich länger, MG normal |
 | E-M6 Zusatzwaffe | Zweiter Waffenplatz, Panzerfaust (Hohlladung), Granatpistole, Signalpistole (Rauch/Markierung), Sprengladung; automatischer Einsatz, Befehle | PIE: Panzerabwehrschütze zerstört einen Jeep; Pionier sprengt ein Fahrzeug |
-| E-M7 Spezialisierungen | Einheitendefinitionen (Tabelle §3.6), Waffen-Assets (MG, Präzisionsgewehr, Panzerfaust, Granatpistole), Zielwahl (Scharfschütze, Panzerabwehr) | PIE: MG-Schütze unterdrückt stärker, Scharfschütze trifft auf große Entfernung |
+| E-M7 Spezialisierungen | Einheitendefinitionen (Tabelle §3.6 inkl. Funker, Sanitäter, Piloten, Panzerfahrer), Sitzregel nach Fähigkeit (Hubschrauber nur Piloten), Waffen-Assets (MG, Präzisionsgewehr, Panzerfaust, Granatpistole, Signal-/Leuchtpistole), Zielwahl (Scharfschütze, Panzerabwehr) | PIE: MG-Schütze unterdrückt stärker, Scharfschütze trifft auf große Entfernung |
 | E-M8 Mörser und Artillerie | Trupp-Waffe Mörser (Auf-/Abbau, Feuerauftrag), Geschütz als Waffenstation, Feueranforderung, Einschießen | PIE: Mörsertrupp bekämpft auf Anforderung eine Gruppe hinter Deckung |
 | E-M9 Gruppierungen | Templates (MG-, PzAbw-, Mörser-, Art-, Scharfschützen-, Pioniertrupp), gemischte Gruppe, Doktrin-Rollen | PIE: Zug mit MG-Trupp – MG hält nieder, Gruppen gehen vor |
 | E-M10 KI und Abschluss | KI setzt Spezialisten ein (Feueranforderung, Panzerabwehr, Scharfschütze); Lastfall mit gemischten Verbänden; Doku | Tag `equipment` |
@@ -199,7 +203,20 @@ Je Spezialisierung eine Einheitendefinition (Data Asset) mit Hauptwaffe, Zusatzw
 | Balance (Panzerabwehr zu stark, Scharfschützen zu tödlich) | alle Werte als Daten, Lastfall und Sichttest |
 | Bedienung bei vielen Spezialfähigkeiten | Automatik nach Lage, Befehle nur zum Übersteuern, Panel gruppiert |
 
-## 8. Offene Entscheidungen (vor Freigabe)
+## 8. Entscheidungen (Benutzer, 2026-10-12)
+
+1. Körperschutz wie vorgeschlagen (drei Zonen, Helm und Weste, 20 % Restschaden). *(passt)*
+2. Zusatzwaffen: alle – Panzerfaust, Granatpistole, Signalpistole, **Leuchtpistole**, Sprengladung. *(„immer“)*
+3. Explosionseffekt: **kurzer Ring**, der erscheint, damit man die Explosion sieht.
+4. Spezialisierungen ergänzt: Hubschrauberpilot, Flugzeugpilot, Panzerfahrer, Funker, Sanitäter; Auto fahren kann jeder; weitere später.
+5. Gruppen homogen **oder** gemischt.
+6. Anzeige wie vorgeschlagen.
+7. Fahrzeug-Tabelle ungeschützt: Gewehr ×0,25, MG ×1, Splitter ×1, Panzerabwehr ×4, **Artillerie ×4**.
+8. Ballistik wie vorgeschlagen (Panzerkanone/Bomben mit Panzern bzw. Flugzeugen).
+9. Mörser und Feldgeschütz jetzt, mit Feuerauftrag und Einschießen.
+10. Budget: Entscheidung an Claude übertragen → wie vorgeschlagen (keine Verschlechterung; Lastfall Combined ≤ 6 / ≤ 12 ms).
+
+### Ursprüngliche Fragen
 
 1. **Trefferzonen und Schutz:**
    - drei Zonen (Kopf ×2,5, Rumpf ×1, Gliedmaßen ×0,6);
