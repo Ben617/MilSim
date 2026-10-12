@@ -114,8 +114,15 @@ bool FMilFireSupportMapTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Moerser nimmt an (%s)"), *MortarShooter), MortarShooter.Contains(TEXT("Moerser")));
 		const FString GunShooter = Combat->RequestFireMission(Blue, SniperUnits, FVector(45000.f, 0.f, 0.f), 1);
 		TestTrue(FString::Printf(TEXT("Funker erreicht das Geschuetz (%s)"), *GunShooter), GunShooter.Contains(TEXT("Feldgeschuetz")));
+		TestTrue(FString::Printf(TEXT("Rueckmeldung im HUD (%s)"), *Combat->GetLastFireMissionReport().Text), Combat->GetLastFireMissionReport().Text.Contains(TEXT("uebernimmt")));
+		int32 Launches = 0;
+		const FDelegateHandle LaunchHandle = Combat->OnShellLaunched.AddLambda([&Launches](const FVector&, const FVector&) { ++Launches; });
 		Simulation->RunStepsImmediately(500);
 		TestEqual(TEXT("Moerser und Geschuetz haben gefeuert"), Combat->GetFactionStats(Blue).IndirectShots - ShotsBefore, 2);
+		Combat->OnShellLaunched.Remove(LaunchHandle);
+		TestEqual(TEXT("Abschuss-Ereignisse (gelbe Debug-Markierung)"), Launches, 2);
+		const FString NoWeapon = Combat->RequestFireMission(Red, { Store.GetIdentities()[0].Id }, FVector::ZeroVector);
+		TestTrue(TEXT("Ohne Waffe: Rueckmeldung 'keine'"), NoWeapon.IsEmpty() && Combat->GetLastFireMissionReport().Text.Contains(TEXT("keine")));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

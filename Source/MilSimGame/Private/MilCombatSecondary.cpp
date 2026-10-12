@@ -439,6 +439,7 @@ bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const 
 	Shell.Faction = Faction;
 	Shell.Weapon = &Weapon;
 	Shell.ShooterVehicle = ShooterVehicle;
+	OnShellLaunched.Broadcast(Muzzle, Aim);
 	return true;
 }
 
@@ -531,6 +532,17 @@ void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
 }
 
 FString UMilCombatSubsystem::RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds)
+{
+	const FString Shooter = RequestFireMissionInternal(Faction, Requesters, Target, Rounds);
+	LastFireMissionReport.Faction = Faction;
+	LastFireMissionReport.Time = GetWorld()->GetTimeSeconds();
+	LastFireMissionReport.Text = Shooter.IsEmpty()
+		? FString(TEXT("Feueranforderung: keine Steilfeuerwaffe erreichbar (Reichweite, Bestand, oder ohne Funker ueber 300 m Rufweite)"))
+		: FString::Printf(TEXT("Feueranforderung: %s uebernimmt"), *Shooter);
+	return Shooter;
+}
+
+FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();

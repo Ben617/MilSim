@@ -28,6 +28,10 @@ static TAutoConsoleVariable<int32> CVarMilCombatEnabled(
 	TEXT("MilSim.Combat.Enabled"), 1,
 	TEXT("0 = Zielsuche und Feuern abgeschaltet (z. B. fuer Bewegungstests)."));
 
+static TAutoConsoleVariable<int32> CVarMilShowImpacts(
+	TEXT("MilSim.Debug.ShowImpacts"), 1,
+	TEXT("1 = Einschlaege (gruener Zylinder, mind. 5 m hoch), Abschuesse (gelb) und Geschosse im Flug zeichnen."));
+
 static TAutoConsoleVariable<int32> CVarMilShowShots(
 	TEXT("MilSim.Debug.ShowShots"), 1,
 	TEXT("1 = Schuesse als Leuchtspur-Linien zeichnen."));
@@ -957,6 +961,15 @@ void UMilCombatSubsystem::DrawDebug() const
 		if (Now - Trace.Time <= 0.15)
 		{
 			DrawDebugLine(GetWorld(), Trace.Start, Trace.End, Trace.bHitUnit ? FColor(255, 80, 40) : FColor(255, 220, 90), false, -1.f, 0, 1.5f);
+		}
+	}
+	if (CVarMilShowImpacts.GetValueOnGameThread() != 0)
+	{
+		// Geschosse im Flug (Handgranaten, Moerser, Geschuetz, Zusatzwaffen): leuchtender Punkt mit kurzer Spur
+		for (const FMilGrenade& Grenade : Grenades)
+		{
+			DrawDebugSphere(GetWorld(), Grenade.Shell.Position, 80.f, 8, FColor(120, 255, 120), false, -1.f, 0, 3.f);
+			DrawDebugLine(GetWorld(), Grenade.Shell.Position, Grenade.Shell.Position - Grenade.Shell.Velocity * 0.15f, FColor(120, 255, 120), false, -1.f, 0, 3.f);
 		}
 	}
 #endif

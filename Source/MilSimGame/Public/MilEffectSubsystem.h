@@ -71,6 +71,9 @@ private:
 	void HandleExplosion(const FVector& Location, float Radius);
 	void HandleFlare(const FVector& Location, float Radius, float Seconds);
 	void HandleSignal(const FVector& Location, float Seconds);
-	FDelegateHandle ExplosionHandle, FlareHandle, SignalHandle;
+	// Debug (CVar MilSim.Debug.ShowImpacts): gruener Zylinder um die Einschlagstelle, gelber am Abschussort
+	void HandleShellLaunched(const FVector& Muzzle, const FVector& Aim);
+	void DrawImpactMarker(const FVector& Location, float Radius) const;
+	FDelegateHandle ExplosionHandle, FlareHandle, SignalHandle, LaunchHandle;
 	int32 EffectsSpawned = 0;
 };

@@ -357,6 +357,16 @@ void AMilHUD::DrawSelectionMarkers()
 		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
 	}
 
+	// Rueckmeldung der letzten eigenen Feueranforderung (E-M8), 8 s sichtbar
+	if (const UMilCombatSubsystem* CombatSys = GetWorld()->GetSubsystem<UMilCombatSubsystem>())
+	{
+		const UMilCombatSubsystem::FFireMissionReport& Report = CombatSys->GetLastFireMissionReport();
+		if (Report.Time >= 0.0 && GetWorld()->GetTimeSeconds() - Report.Time < 8.0 && SelectionComp && Report.Faction == SelectionComp->GetPlayerFaction())
+		{
+			DrawText(Report.Text, Report.Text.Contains(TEXT("keine")) ? FLinearColor(1.f, 0.45f, 0.3f) : FLinearColor(0.4f, 1.f, 0.5f), 16.f, 106.f);
+		}
+	}
+
 	// Staerke je Seite oben Mitte (E-M1): handlungsfaehig / Soll
 	if (Canvas)
 	{

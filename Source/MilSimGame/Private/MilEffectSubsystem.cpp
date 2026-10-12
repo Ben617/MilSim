@@ -7,6 +7,17 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilCombatSubsystem.h"
+#include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	bool ShowImpacts()
+	{
+		static const IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(TEXT("MilSim.Debug.ShowImpacts"));
+		return CVar && CVar->GetInt() != 0;
+	}
+}
 
 AMilExplosionRingActor::AMilExplosionRingActor()
 {
@@ -121,6 +132,7 @@ void UMilEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	ExplosionHandle = Combat->OnExplosion.AddUObject(this, &UMilEffectSubsystem::HandleExplosion);
 	FlareHandle = Combat->OnFlare.AddUObject(this, &UMilEffectSubsystem::HandleFlare);
 	SignalHandle = Combat->OnSignal.AddUObject(this, &UMilEffectSubsystem::HandleSignal);
+	LaunchHandle = Combat->OnShellLaunched.AddUObject(this, &UMilEffectSubsystem::HandleShellLaunched);
 }
 
 void UMilEffectSubsystem::Deinitialize()
@@ -130,12 +142,43 @@ void UMilEffectSubsystem::Deinitialize()
 		Combat->OnExplosion.Remove(ExplosionHandle);
 		Combat->OnFlare.Remove(FlareHandle);
 		Combat->OnSignal.Remove(SignalHandle);
+		Combat->OnShellLaunched.Remove(LaunchHandle);
 	}
 	Super::Deinitialize();
 }
 
+void UMilEffectSubsystem::DrawImpactMarker(const FVector& Location, float Radius) const
+{
+#if ENABLE_DRAW_DEBUG
+	// Leuchtend gruener Zylinder (unbeleuchtete Debug-Linien): Wirkungsradius, mindestens 5 m hoch, 10 s sichtbar; Mittelpunkt markiert
+	const float R = FMath::Max(300.f, Radius);
+	const float Height = FMath::Max(500.f, R * 0.5f);
+	const FColor Green(40, 255, 60);
+	DrawDebugCylinder(GetWorld(), Location, Location + FVector(0.f, 0.f, Height), R, 32, Green, false, 10.f, 0, 8.f);
+	DrawDebugCircle(GetWorld(), Location + FVector(0.f, 0.f, Height * 0.5f), R, 32, Green, false, 10.f, 0, 8.f, FVector(0, 1, 0), FVector(1, 0, 0), false);
+	DrawDebugLine(GetWorld(), Location, Location + FVector(0.f, 0.f, Height * 2.f), Green, false, 10.f, 0, 12.f);
+#endif
+}
+
+void UMilEffectSubsystem::HandleShellLaunched(const FVector& Muzzle, const FVector& Aim)
+{
+#if ENABLE_DRAW_DEBUG
+	if (ShowImpacts())
+	{
+		// Abschuss: kleiner gelber Zylinder an der Muendung, Linie in Richtung Ziel (Anfangsstueck)
+		const FColor Yellow(255, 220, 40);
+		DrawDebugCylinder(GetWorld(), Muzzle - FVector(0.f, 0.f, 100.f), Muzzle + FVector(0.f, 0.f, 300.f), 150.f, 16, Yellow, false, 3.f, 0, 4.f);
+		DrawDebugLine(GetWorld(), Muzzle, Muzzle + (Aim - Muzzle).GetSafeNormal() * FMath::Min(3000.0, FVector::Dist(Muzzle, Aim)), Yellow, false, 3.f, 0, 4.f);
+	}
+#endif
+}
+
 void UMilEffectSubsystem::HandleExplosion(const FVector& Location, float Radius)
 {
+	if (ShowImpacts())
+	{
+		DrawImpactMarker(Location, Radius);
+	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AMilExplosionRingActor* Effect = GetWorld()->SpawnActor<AMilExplosionRingActor>(AMilExplosionRingActor::StaticClass(), FTransform(Location), Params))

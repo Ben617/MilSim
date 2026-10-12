@@ -64,6 +64,9 @@ public:
 	// Fahrzeugs) in Reichweite, erreichbar fuer die Anfordernden (Funker oder Rufweite); Rounds <= 0 = Standard der Waffe.
 	// Liefert eine Beschreibung des Schuetzen (leer = keiner)
 	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0);
+	// Letzte Feueranforderung (Anzeige im HUD): Fraktion, Text, Weltzeit
+	struct FFireMissionReport { FGameplayTag Faction; FString Text; double Time = -1.0; };
+	const FFireMissionReport& GetLastFireMissionReport() const { return LastFireMissionReport; }
 	// Passt die Zusatzwaffe zum Ziel (Fahrzeug bzw. Ort) und zur gewuenschten Kategorie (leer = beliebig)?
 	static bool SecondaryFits(const UMilWeaponDefinition& Weapon, bool bVehicleTarget, const FGameplayTag& WeaponClass);
 	TConstArrayView<FMilMarker> GetFlares() const { return Flares; }
@@ -85,6 +88,9 @@ public:
 	// Explosion (E-M4: Effekt in der Darstellung): Ort, Wirkungsradius
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilExplosionEvent, const FVector& /*Location*/, float /*Radius*/);
 	FMilExplosionEvent OnExplosion;
+	// Abschuss eines berechneten Geschosses (Moerser, Geschuetz, Zusatzwaffen): Muendung, Zielpunkt (Debug-Anzeige)
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilShellLaunchEvent, const FVector& /*Muzzle*/, const FVector& /*Aim*/);
+	FMilShellLaunchEvent OnShellLaunched;
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -203,6 +209,7 @@ private:
 		const UMilWeaponDefinition* Weapon = nullptr;
 	};
 	TArray<FMilCharge> Charges;
+	FFireMissionReport LastFireMissionReport;
 	TArray<FMilMarker> Flares;
 	TArray<FMilMarker> SignalMarkers;
 	int32 SecondaryStepCounter = 0;
@@ -211,6 +218,7 @@ private:
 	void UpdateSecondary(float StepSeconds, const FMilSpatialGrid& Grid);
 	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
 	bool FireSecondary(int32 UnitIndex);
+	FString RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds);
 	// Geschoss einer Waffe abfeuern (Streuung DispersionScale x Waffe x Entfernung); false = ausser Reichweite
 	bool LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
 		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId());
