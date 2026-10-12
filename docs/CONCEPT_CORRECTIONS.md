@@ -12,6 +12,7 @@ Stand: 2026-10-13. **Entscheidungen getroffen** (§6, Benutzer 2026-10-13); Kapi
 | K4 | **Leiste zeigt nur mögliche Aktionen** | nur Befehle/Schaltflächen, die die ausgewählten Einheiten tatsächlich ausführen können |
 | K5 | **Feuerauftrag an eine bestimmte Waffe** | Spieler wählt den Mörser bzw. das Geschütz, das die Feueranforderung ausführt |
 | K6 | **Formationswechsel ohne Gewusel** | beim Wechsel laufen die Soldaten heute „ziellos“ herum, weil sie ständig anderen, sich bewegenden Soldaten ausweichen |
+| K7 | **Einsatzregel je Verband mit Vererbung** | verschiedene Verbände/Einheiten können unterschiedliche Feuerregeln haben (nicht nur global „Feuer frei/halten“); grundsätzlich gilt die Regel des übergeordneten Verbandes, solange sie nicht manuell geändert wurde |
 
 ## 2. K1 – Formationen laufen Kurven
 
@@ -80,7 +81,22 @@ Stand: 2026-10-13. **Entscheidungen getroffen** (§6, Benutzer 2026-10-13); Kapi
 
 **Prüfung:** PIE: Zug wechselt Linie → Kolonne → Keil; Wegstrecke je Soldat höchstens ~1,5 × Luftlinie, alle innerhalb weniger Sekunden am Platz, keine Pendelbewegung (Richtungswechsel je Soldat gezählt).
 
-## 7. Weitere Kleinigkeiten (Sammelliste, offen)
+## 7. K7 – Einsatzregel je Verband mit Vererbung
+
+**Ausgangslage:** Die Einsatzregel liegt je Soldat (`FMilUnitCombat::ROE`); der Befehl setzt sie für die übergebenen Soldaten, der Panel-Schalter „Eigene Einheiten: Feuer frei/halten“ für alle Soldaten der Spielerseite. Es gibt keine Regel am Verband und keine Vererbung.
+
+**Vorschlag:**
+- **Regel am Verband:** `FMilOrgNode::ROE` (leer = „übernimmt vom Vorgesetzten“). **Regel am Soldaten:** eigene Einstellung nur, wenn manuell gesetzt (`bROEOverride`).
+- **Wirksame Regel eines Soldaten:** eigene Einstellung, sonst die des nächsten Verbandes darüber mit eigener Regel, sonst der Standard der Fraktion (Einstellungen). Gespeichert bleibt sie wie bisher in `FMilUnitCombat::ROE` (Kampfsystem unverändert); neu berechnet nur bei Änderungen.
+- **Befehl „Einsatzregel“:** Verbände, die die Auswahl vollständig umfasst, erhalten die Regel als eigene; einzeln gewählte Soldaten eine eigene Einstellung. Untergeordnete Verbände und Soldaten **ohne** eigene Regel folgen; manuell geänderte behalten ihre.
+- **„Übernehmen“** (neue Wahl in der Befehlsleiste, Tag `MilSim.ROE.Inherit`): löscht die eigene Regel der Auswahl – sie folgt wieder dem Vorgesetzten.
+- **Spielerseite:** Der bisherige globale Schalter setzt die Regel der obersten eigenen Verbände (alle übernehmen sie, außer manuell geänderten).
+- **Aufträge** mit eigener Regel (Angreifen → Feuer frei, Beobachten → Feuer halten) setzen wie bisher die wirksame Regel ihrer Soldaten für den Auftrag.
+- **Anzeige:** Baum und Befehlsleiste zeigen je Verband „Feuer frei/halten“ und ob übernommen oder eigene.
+
+**Prüfung:** Core-Test der Auflösung (eigene → Verband → Fraktion), PIE: Zug „Feuer halten“, eine Gruppe „Feuer frei“ → nur diese schießt; Zug auf „Feuer frei“ und wieder „halten“ → manuell geänderte Gruppe bleibt „frei“; „Übernehmen“ → sie folgt dem Zug.
+
+## 8. Weitere Kleinigkeiten (Sammelliste, offen)
 
 Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden Sichttests (Taktik- und Nahkampfkapitel) oder bekannten Grenzen (Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Minimap ohne Zoom/ausblenden, Fight-p99 knapp über 8 ms).
 
@@ -90,14 +106,15 @@ Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden
 |---|---|---|
 | K-M1 Kurven | Spur des Ankers, Plätze in Spur-Koordinaten (Nachfolgerprinzip), Glättung, Bremsen in engen Kurven, Übergang in den Stillstand | Core-Test, PIE L-Kurve (kein Element rückwärts/kreuzend), Lastfälle unverändert |
 | K-M2 Formationswechsel | kreuzungsfreie Platzzuordnung, abgeschwächtes Ausweichen unter Kameraden, Halteband (K6) | PIE Wechsel Linie → Kolonne → Keil ohne Pendeln |
-| K-M3 Befehlsleiste | Leiste unten nur bei Auswahl, nur mögliche Aktionen (K4), Tempo oben rechts, Panel rechts entschlackt | Sichttest; Core-/PIE-Test der Verfügbarkeitsprüfung |
-| K-M4 Fahrzeugbaum | Reiter „Verbände | Fahrzeuge“ mit je einem Baum, Fahrzeugzustand, Auswahl, Fokus, Filter | Sichttest, PIE-Test Liste |
-| K-M5 Feuerauftrag an Waffe | Auswahl der Steilfeuerwaffe in der Leiste bzw. per Klick (K5) | PIE: gewählter Mörser feuert |
-| K-M6 Abschluss | weitere Punkte aus §7 nach Absprache, Lastfälle, Doku | Tag `corrections` |
+| K-M3 Einsatzregel je Verband | Regel am Verband, Soldaten-Einstellung, Vererbung, „Übernehmen“, globaler Schalter über die obersten Verbände (K7) | Core-Test Auflösung, PIE Vererbung |
+| K-M4 Befehlsleiste | Leiste unten nur bei Auswahl, nur mögliche Aktionen (K4), Einsatzregel mit „Übernehmen“, Tempo oben rechts, Panel rechts entschlackt | Sichttest; Test der Verfügbarkeitsprüfung |
+| K-M5 Fahrzeugbaum | Reiter „Verbände | Fahrzeuge“ mit je einem Baum, Fahrzeugzustand, Auswahl, Fokus, Filter | Sichttest, PIE-Test Liste |
+| K-M6 Feuerauftrag an Waffe | Auswahl der Steilfeuerwaffe in der Leiste bzw. per Klick (K5) | PIE: gewählter Mörser feuert |
+| K-M7 Abschluss | weitere Punkte aus §8 nach Absprache, Lastfälle, Doku | Tag `corrections` |
 
 **Entscheidungen (Benutzer, 2026-10-13):**
 1. **Zeitpunkt:** vor Phase 6.
 2. **K1:** dynamisches Kurvenlaufen nach dem Nachfolgerprinzip.
 3. **K2:** Leiste nur bei Auswahl.
 4. **K3:** Reiter mit Bäumen darin.
-5. **Weitere Punkte:** K4 (nur mögliche Aktionen), K5 (Waffe für die Feueranforderung wählen), K6 (Formationswechsel ohne Gewusel).
+5. **Weitere Punkte:** K4 (nur mögliche Aktionen), K5 (Waffe für die Feueranforderung wählen), K6 (Formationswechsel ohne Gewusel), K7 (Einsatzregel je Verband mit Vererbung, ergänzt 2026-10-13).
