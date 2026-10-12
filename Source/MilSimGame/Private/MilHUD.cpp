@@ -14,6 +14,9 @@
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
 #include "MilSimProfiling.h"
+#include "MilCombatSubsystem.h"
+#include "MilMinimapSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 
 void AMilHUD::DrawHUD()
 {
@@ -22,6 +25,190 @@ void AMilHUD::DrawHUD()
 	DrawUnitBars();
 	DrawSelectionMarkers();
 	DrawSelectionBox();
+	DrawMinimap();
+}
+
+void AMilHUD::DrawMinimap()
+{
+	MinimapLayout = MilSim::Minimap::FLayout();
+	UMilMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMilMinimapSubsystem>();
+	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
+	const UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (!Canvas || !Minimap || !PC || !UnitSys || MinimapSize <= 0.f)
+	{
+		return;
+	}
+	MinimapLayout = MilSim::Minimap::MakeLayout(Minimap->GetWorldBounds(), FVector2D(Canvas->ClipX, Canvas->ClipY), MinimapSize, 16.f);
+	const MilSim::Minimap::FLayout& L = MinimapLayout;
+	if (!L.IsValid())
+	{
+		return;
+	}
+	// Hintergrund und Hindernisse
+	DrawRect(FLinearColor(0.04f, 0.06f, 0.04f, 0.78f), L.Origin.X, L.Origin.Y, L.Size.X, L.Size.Y);
+	for (const FBox2D& Box : Minimap->GetObstacles())
+	{
+		const FVector2D A = L.WorldToScreen(FVector(Box.Min, 0.0)), B = L.WorldToScreen(FVector(Box.Max, 0.0));
+		const FVector2D Min(FMath::Max(FMath::Min(A.X, B.X), L.Origin.X), FMath::Max(FMath::Min(A.Y, B.Y), L.Origin.Y));
+		const FVector2D Max(FMath::Min(FMath::Max(A.X, B.X), L.Origin.X + L.Size.X), FMath::Min(FMath::Max(A.Y, B.Y), L.Origin.Y + L.Size.Y));
+		if (Max.X > Min.X && Max.Y > Min.Y)
+		{
+			DrawRect(FLinearColor(0.45f, 0.45f, 0.42f, 0.9f), Min.X, Min.Y, FMath::Max(1.0, Max.X - Min.X), FMath::Max(1.0, Max.Y - Min.Y));
+		}
+	}
+
+	// Punkte: je Bildpunkt hoechstens einer je Durchgang (viele Soldaten liegen auf demselben Pixel)
+	const int32 Width = FMath::CeilToInt(L.Size.X) + 1, Height = FMath::CeilToInt(L.Size.Y) + 1;
+	auto Dot = [&](const FVector& World, const FLinearColor& Color, float Half)
+	{
+		const FVector2D P = L.WorldToScreen(World);
+		if (!L.Contains(P))
+		{
+			return;
+		}
+		const int32 Cell = FMath::Clamp(FMath::FloorToInt(P.Y - L.Origin.Y), 0, Height - 1) * Width + FMath::Clamp(FMath::FloorToInt(P.X - L.Origin.X), 0, Width - 1);
+		if (MinimapPixels[Cell])
+		{
+			return;
+		}
+		MinimapPixels[Cell] = true;
+		DrawRect(Color, P.X - Half, P.Y - Half, Half * 2.f, Half * 2.f);
+	};
+	auto ResetPixels = [&]() { MinimapPixels.Init(false, Width * Height); };
+
+	const FMilUnitStore& Store = UnitSys->GetStore();
+	const UMilSelectionComponent* SelectionComp = PC->GetSelectionComponent();
+	const FGameplayTag PlayerFaction = SelectionComp ? SelectionComp->GetPlayerFaction() : FGameplayTag();
+	TSet<FMilUnitId> Selected;
+	if (SelectionComp)
+	{
+		Selected.Append(SelectionComp->GetSelection().GetUnits());
+	}
+	// Bekannte Gegner: gehoert (blass, Unschaerfe) und gesehen (rot, aktueller Ort)
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	const FMilContactList* Contacts = Perception ? Perception->FindContacts(PlayerFaction) : nullptr;
+	ResetPixels();
+	if (Contacts)
+	{
+		TArray<const FMilContact*> Known;
+		Contacts->GetSorted(Known);
+		for (const FMilContact* Contact : Known)
+		{
+			const FMilUnitTransform* T = Store.FindTransform(Contact->Unit);
+			if (!T || !Store.CanAct(Contact->Unit))
+			{
+				continue;
+			}
+			if (Contact->IsSeen(Perception->GetTime(), UMilPerceptionSubsystem::SeenMemorySeconds))
+			{
+				Dot(T->Location, FLinearColor(1.f, 0.2f, 0.15f), 1.5f);
+			}
+			else
+			{
+				Dot(Contact->Location, FLinearColor(1.f, 0.6f, 0.3f, 0.45f), 2.5f);
+			}
+		}
+	}
+	// Eigene Soldaten (Auswahl hervorgehoben, Ausgefallene dunkel)
+	ResetPixels();
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitIdentity& Identity = Store.GetIdentities()[i];
+		if (Identity.Faction != PlayerFaction)
+		{
+			continue;
+		}
+		const bool bAble = MilSim::Health::CanAct(Store.GetHealth()[i]);
+		const FLinearColor Color = !bAble ? FLinearColor(0.25f, 0.25f, 0.3f) : Selected.Contains(Identity.Id) ? FLinearColor(0.3f, 1.f, 0.4f) : FLinearColor(0.35f, 0.6f, 1.f);
+		Dot(Store.GetTransforms()[i].Location, Color, 1.5f);
+	}
+	// Fahrzeuge: eigene, bekannte gegnerische
+	if (const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		ResetPixels();
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			const bool bOwn = VStore.GetIdentities()[v].Faction == PlayerFaction;
+			const FMilContact* Contact = !bOwn && Contacts ? Contacts->FindVehicle(VStore.GetIdentities()[v].Id) : nullptr;
+			if (!bOwn && !Contact)
+			{
+				continue;
+			}
+			const FLinearColor Color = VStore.GetStates()[v].bDestroyed ? FLinearColor(0.2f, 0.2f, 0.2f) : bOwn ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(1.f, 0.35f, 0.2f);
+			Dot(VStore.GetTransforms()[v].Location, Color, 3.f);
+		}
+	}
+	// Leuchtkugeln und Signalmarken der eigenen Seite
+	if (const UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>())
+	{
+		ResetPixels();
+		for (const UMilCombatSubsystem::FMilMarker& Flare : Combat->GetFlares())
+		{
+			const FVector2D P = L.WorldToScreen(Flare.Location);
+			const float R = FMath::Max(3.f, L.WorldToPixels(Flare.Radius));
+			if (L.Contains(P))
+			{
+				DrawRect(FLinearColor(1.f, 1.f, 0.6f, 0.18f), P.X - R, P.Y - R, R * 2.f, R * 2.f);
+			}
+		}
+		for (const UMilCombatSubsystem::FMilMarker& Marker : Combat->GetSignalMarkers())
+		{
+			if (Marker.Faction == PlayerFaction)
+			{
+				Dot(Marker.Location, FLinearColor(0.2f, 1.f, 0.3f), 3.f);
+			}
+		}
+	}
+	DrawMinimapCameraFootprint();
+	// Rahmen
+	const FLinearColor Frame(0.8f, 0.85f, 0.8f, 0.9f);
+	const FVector2D C[] = { L.Origin, L.Origin + FVector2D(L.Size.X, 0.0), L.Origin + L.Size, L.Origin + FVector2D(0.0, L.Size.Y) };
+	for (int32 k = 0; k < 4; ++k)
+	{
+		DrawLine(static_cast<float>(C[k].X), static_cast<float>(C[k].Y), static_cast<float>(C[(k + 1) % 4].X), static_cast<float>(C[(k + 1) % 4].Y), Frame, 1.5f);
+	}
+}
+
+void AMilHUD::DrawMinimapCameraFootprint()
+{
+	// Bildschirmecken auf den Boden (Hoehe des Kamerazentrums) projizieren; Strahlen ueber den Horizont: 1 km voraus
+	const MilSim::Minimap::FLayout& L = MinimapLayout;
+	APlayerController* PC = GetOwningPlayerController();
+	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	if (!PC || !Pawn)
+	{
+		return;
+	}
+	const double GroundZ = Pawn->GetActorLocation().Z;
+	const FVector2D Corners[] = { FVector2D(0.0, 0.0), FVector2D(Canvas->ClipX, 0.0), FVector2D(Canvas->ClipX, Canvas->ClipY), FVector2D(0.0, Canvas->ClipY) };
+	FVector2D Points[4];
+	for (int32 k = 0; k < 4; ++k)
+	{
+		FVector Origin, Direction;
+		if (!PC->DeprojectScreenPositionToWorld(Corners[k].X, Corners[k].Y, Origin, Direction))
+		{
+			return;
+		}
+		FVector Ground;
+		if (Direction.Z < -0.05)
+		{
+			const double T = (GroundZ - Origin.Z) / Direction.Z;
+			Ground = Origin + Direction * FMath::Min(T, 100000.0);
+		}
+		else
+		{
+			Ground = Origin + Direction.GetSafeNormal2D() * 100000.0;
+		}
+		const FVector2D P = L.WorldToScreen(Ground);
+		Points[k] = FVector2D(FMath::Clamp(P.X, L.Origin.X, L.Origin.X + L.Size.X), FMath::Clamp(P.Y, L.Origin.Y, L.Origin.Y + L.Size.Y));
+	}
+	const FLinearColor Color(1.f, 1.f, 1.f, 0.8f);
+	for (int32 k = 0; k < 4; ++k)
+	{
+		DrawLine(static_cast<float>(Points[k].X), static_cast<float>(Points[k].Y), static_cast<float>(Points[(k + 1) % 4].X),
+			static_cast<float>(Points[(k + 1) % 4].Y), Color, 1.f);
+	}
 }
 
 void AMilHUD::DrawSelectionBox()

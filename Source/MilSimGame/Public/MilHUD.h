@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "MilMinimap.h"
 #include "MilHUD.generated.h"
 
 // Canvas-HUD (PLATZHALTER-Optik): Auswahlrahmen und Markierung ausgewaehlter Einheiten.
@@ -28,10 +29,23 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float BarWidth = 28.f;
 
+	// Minimap unten links: laengste Seite in Pixeln (0 = aus)
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float MinimapSize = 280.f;
+
+	// Lage der Minimap im letzten Frame (Klicks im PlayerController)
+	const MilSim::Minimap::FLayout& GetMinimapLayout() const { return MinimapLayout; }
+
 private:
 	void DrawSelectionBox();
 	void DrawSelectionMarkers();
 	// Lebens-/Munitionsbalken: ausgewaehlte Einheiten immer, uebrige nur wenn verletzt
 	void DrawUnitBars();
 	void DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color);
+	// Minimap: Hindernisse, eigene Einheiten/Fahrzeuge, bekannte Gegner (gesehen bzw. gehoert), Leuchtkugeln/Signale,
+	// Blickfeld der Kamera
+	void DrawMinimap();
+	void DrawMinimapCameraFootprint();
+	MilSim::Minimap::FLayout MinimapLayout;
+	TBitArray<> MinimapPixels;
 };

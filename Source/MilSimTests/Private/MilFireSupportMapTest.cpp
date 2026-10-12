@@ -6,6 +6,7 @@
 #include "MilCommandSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilMinimapSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
@@ -72,6 +73,14 @@ bool FMilFireSupportMapTest::RunTest(const FString& Parameters)
 			return true;
 		}
 
+		// Minimap: Ausschnitt = Navmesh-Volumen (1,2 x 0,6 km), Hindernisse (Mauern, Gebaeude, Kisten), nicht der Boden
+		if (UMilMinimapSubsystem* Minimap = World->GetSubsystem<UMilMinimapSubsystem>())
+		{
+			const FBox2D Bounds = Minimap->GetWorldBounds();
+			TestTrue(FString::Printf(TEXT("Minimap-Ausschnitt %.0f x %.0f m"), Bounds.GetSize().X / 100.0, Bounds.GetSize().Y / 100.0),
+				Bounds.bIsValid && FMath::IsNearlyEqual(Bounds.GetSize().X, 120000.0, 2000.0) && FMath::IsNearlyEqual(Bounds.GetSize().Y, 60000.0, 2000.0));
+			TestEqual(TEXT("Minimap-Hindernisse"), Minimap->GetObstacles().Num(), 9);
+		}
 		auto Submit = [&](const FGameplayTag& Type, const TArray<FMilUnitId>& InUnits, const FVector& Target, const FGameplayTag& Param)
 		{
 			FMilCommandRequest Request;

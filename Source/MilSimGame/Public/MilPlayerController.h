@@ -142,6 +142,9 @@ private:
 	void SetCommandFeedback(const FString& Text);
 	// Fahrzeug unter dem Mauszeiger aus der letzten Kontextbestimmung (P5-M3)
 	mutable FMilVehicleId ContextVehicle;
+	// Minimap: Mauszeiger ueber der Karte -> Weltort (Boden); Kamera folgt beim Ziehen mit gedrueckter Taste
+	bool GetMinimapWorldAt(const FVector2D& Screen, FVector& OutWorld) const;
+	bool bMinimapDrag = false;
 	mutable FMilVehicleId CursorEnemyVehicle;	// gegnerisches Fahrzeug unter dem Mauszeiger (Zusatzwaffe, E-M6)
 	void OnToggleDebugUI(const FInputActionValue& Value);
 	void OnFormationHotkey(int32 Index);

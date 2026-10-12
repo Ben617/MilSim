@@ -28,6 +28,8 @@
 #include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
+#include "MilHUD.h"
+#include "MilMinimapSubsystem.h"
 
 AMilPlayerController::AMilPlayerController()
 {
@@ -222,9 +224,35 @@ EMilSelectionMode AMilPlayerController::GetSelectionModeFromModifiers() const
 	return EMilSelectionMode::Replace;
 }
 
+bool AMilPlayerController::GetMinimapWorldAt(const FVector2D& Screen, FVector& OutWorld) const
+{
+	const AMilHUD* Hud = Cast<AMilHUD>(GetHUD());
+	if (!Hud || !Hud->GetMinimapLayout().IsValid() || !Hud->GetMinimapLayout().Contains(Screen))
+	{
+		return false;
+	}
+	OutWorld = Hud->GetMinimapLayout().ScreenToWorld(Screen);
+	if (const UMilMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMilMinimapSubsystem>())
+	{
+		OutWorld.Z = Minimap->GetGroundZ(FVector2D(OutWorld));
+	}
+	return true;
+}
+
 void AMilPlayerController::OnSelectStarted(const FInputActionValue& Value)
 {
 	float MouseX, MouseY;
+	FVector MapPoint;
+	if (GetMousePosition(MouseX, MouseY) && GetMinimapWorldAt(FVector2D(MouseX, MouseY), MapPoint))
+	{
+		// Minimap: Kamera an den Ort, keine Auswahl
+		bMinimapDrag = true;
+		if (AMilRtsCameraPawn* Camera = GetCameraPawn())
+		{
+			Camera->FocusOn(MapPoint);
+		}
+		return;
+	}
 	if (GetMousePosition(MouseX, MouseY))
 	{
 		bSelectPressed = true;
@@ -234,6 +262,7 @@ void AMilPlayerController::OnSelectStarted(const FInputActionValue& Value)
 
 void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 {
+	bMinimapDrag = false;
 	if (!bSelectPressed)
 	{
 		return; // abgebrochen (Escape) oder ausserhalb des Viewports begonnen
@@ -357,6 +386,17 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 	}
 	float UnitDistance = TNumericLimits<float>::Max();
 	float VehicleDistance = TNumericLimits<float>::Max();
+	// Mauszeiger ueber der Minimap: Kartenort als Bodenziel (Bewegen, Feueranforderung usw.)
+	FVector MapPoint;
+	if (GetMinimapWorldAt(FVector2D(MouseX, MouseY), MapPoint))
+	{
+		ContextVehicle = FMilVehicleId();
+		CursorEnemyVehicle = FMilVehicleId();
+		Input.Target = EMilContextTarget::Ground;
+		OutLocation = MapPoint;
+		OutResult = MilSim::Context::Resolve(Input);
+		return OutResult.bValid;
+	}
 	const FMilUnitId Under = SelectionComponent->TraceUnitAt(FVector2D(MouseX, MouseY), &UnitDistance);
 	const FMilVehicleId VehicleUnder = SelectionComponent->TraceVehicleAt(FVector2D(MouseX, MouseY), &VehicleDistance);
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
@@ -408,6 +448,18 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 void AMilPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bMinimapDrag)
+	{
+		float MouseX, MouseY;
+		FVector MapPoint;
+		if (GetMousePosition(MouseX, MouseY) && GetMinimapWorldAt(FVector2D(MouseX, MouseY), MapPoint))
+		{
+			if (AMilRtsCameraPawn* Camera = GetCameraPawn())
+			{
+				Camera->FocusOn(MapPoint);
+			}
+		}
+	}
 	UpdateContextPreview();
 }
 
