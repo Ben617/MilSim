@@ -1,6 +1,6 @@
 # CONCEPT_FORMATIONS.md – Formationskapitel
 
-Stand: 2026-10-12. **Entwurf, wartet auf Freigabe** („ok“; offene Entscheidungen §8). Grundlage: Vorgaben des Benutzers (2026-10-12), Formationssystem aus P2-M2/P4-M3 (`docs/ARCHITECTURE.md`), Fahrzeuge aus Phase 5 (`docs/CONCEPT_PHASE5.md`).
+Stand: 2026-10-12. **Entscheidungen getroffen** (§8), Start mit F-M1 nach „ok“. Grundlage: Vorgaben des Benutzers (2026-10-12), Formationssystem aus P2-M2/P4-M3 (`docs/ARCHITECTURE.md`), Fahrzeuge aus Phase 5 (`docs/CONCEPT_PHASE5.md`).
 
 ## 1. Ziel
 
@@ -8,12 +8,15 @@ Formationen als **taktische Ordnungen je Führungsebene** für Soldaten und Fahr
 
 Vorgaben des Benutzers:
 
-| Ebene | Formationen |
-|---|---|
-| Fahrzeuge | **Kolonne** (hintereinander), **Gefechtsgliederung** (nebeneinander), **360°-Sicherung**, **verteilte Aufstellung**. Kolonne und Gefechtsgliederung im Stand und in Fahrt; 360° und verteilt **nur im Stand** |
-| Trupp | **Keil**, **Schützenreihe**, **Schützenrudel**, **Diamant**, **360°**, **Linie** |
-| Zug | **Kolonne** (3 × x als Block), sonst **hintereinander** und **nebeneinander** |
-| Kompanie | **hintereinander** und **nebeneinander** |
+| Ebene | Formationen (Benutzer, 2026-10-12) | Standardform |
+|---|---|---|
+| Trupp | **Keil**, **Diamant**, **Linie hintereinander**, **Linie nebeneinander**, **360°** | Keil |
+| Gruppe | **Schützenreihe**, **Schützenrudel**, **Linie hintereinander**, **Linie nebeneinander**, **360°** | Schützenreihe |
+| Zug | **Kolonne 3 × x** (Block), **hintereinander**, **nebeneinander** (Gruppen) | nebeneinander |
+| Kompanie und höher | **hintereinander**, **nebeneinander** (Untereinheiten) | nebeneinander |
+| Fahrzeuge | **hintereinander** (Kolonne), **nebeneinander** (Gefechtsgliederung) im Stand und in Fahrt; **360°-Sicherung**, **verteilte Aufstellung** nur im Stand | hintereinander |
+
+Standardform = Form, die ein Verband ohne Befehl einnimmt (beim Erzeugen, ohne Vorgabe, bei nicht erlaubter Form aus alten Daten). Ersatzform in Bewegung für 360°/verteilt: Trupp Keil, Gruppe Schützenreihe, Fahrzeuge hintereinander.
 
 Außerdem:
 - Eine **Anzeige**, welche Formationsarten die ausgewählte Einheit annehmen kann.
@@ -63,12 +66,13 @@ Nicht in diesem Kapitel, aber vorgemerkt: Taktiken und Nahkampf/Erfahrung, siehe
 
 | Form | Aufbau (Formationsrahmen X = vorn) | Standardabstände |
 |---|---|---|
-| **Schützenreihe** | hintereinander, abwechselnd leicht links/rechts versetzt („Zickzack“); Führer vorn, Stellvertreter hinten; Sektor wechselnd | 5 m Tiefe, ±1 m seitlich |
-| **Schützenrudel** | breit, zwei versetzte Reihen; alle nach vorn, die Äußeren sichern seitlich | 6 m seitlich, 4 m Tiefe |
+| **Schützenreihe** | hintereinander, abwechselnd leicht links/rechts versetzt („Zickzack“); **Führer nach dem ersten Drittel** (Benutzer), Stellvertreter hinten; Sektor wechselnd | 5 m Tiefe, ±1 m seitlich |
+| **Schützenrudel** | breit, zwei versetzte Reihen; **Führer in der Mitte** (Benutzer); alle nach vorn, die Äußeren sichern seitlich | 6 m seitlich, 4 m Tiefe |
 | **Keil** (überarbeitet) | Führer vorn, Elemente abwechselnd schräg links/rechts hinten | 5 m / 4 m |
 | **Diamant** | ein Element vorn, je eines links und rechts, eines hinten; bei mehr Elementen ein zweiter Ring | 5 m |
 | **360°** | Ring um den Mittelpunkt, Blick nach außen, gleichmäßig verteilt; Radius nach Anzahl | Bogenabstand 5 m; nur im Stand |
-| **Linie** | nebeneinander (vorhanden) | 5 m |
+| **Linie nebeneinander** | nebeneinander (vorhanden), Führer in der Mitte | 5 m |
+| **Linie hintereinander** | gerade Reihe hintereinander (vorhandene Kolonne), Führer vorn | 5 m |
 | **Zug-Kolonne 3 × x** | alle Soldaten des Zuges in drei Reihen hintereinander als ein Block, Zugführer vorn | 2 m seitlich, 3 m Tiefe |
 | **Hintereinander / Nebeneinander** (Zug, Kompanie) | Untereinheiten hintereinander bzw. nebeneinander, jede in ihrer eigenen Form (vorhandene Kolonne/Linie auf Verbandsebene) | 10 m / 20 m Zwischenraum |
 | **Fz-Kolonne** | Fahrzeuge hintereinander auf dem Pfad des ersten (Spur folgen statt Versatz, damit Kurven gefahren werden) | 25 m |
@@ -110,7 +114,7 @@ Nicht in diesem Kapitel, aber vorgemerkt: Taktiken und Nahkampf/Erfahrung, siehe
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
 | F-M1 Katalog und Daten | `AllowedFormations`/`AllowedVehicleFormations`, Prüfung `FormationNotAllowed`, neue Felder (`bStationaryOnly`, `MovingFormation`, `FacingMode`, `Jitter`, `Domain`), Blickrichtung je Platz, Ersatzform in Bewegung | Core-Tests (Katalog, Ablehnung, Ersatzform, Blickrichtung); bestehende Formationstests grün |
-| F-M2 Trupp-Formen | Keil (überarbeitet), Schützenreihe, Schützenrudel, Diamant, 360°, Linie; Daten-Assets und Katalog Trupp (und Gruppe, §8) | Core-Tests je Form (Plätze, Abstände, Blickrichtung); PIE: Trupp wechselt durch alle Formen, 360° nur im Stand, in Bewegung Schützenreihe |
+| F-M2 Trupp-/Gruppenformen | Trupp: Keil (überarbeitet), Diamant, Linie hintereinander/nebeneinander, 360°; Gruppe: Schützenreihe, Schützenrudel, Linie hintereinander/nebeneinander, 360° (Soldaten beider Trupps gemeinsam geordnet); Daten-Assets und Kataloge | Core-Tests je Form (Plätze, Abstände, Blickrichtung); PIE: Trupp wechselt durch alle Formen, 360° nur im Stand, in Bewegung Schützenreihe |
 | F-M3 Zug und Kompanie | Zug-Kolonne 3 × x (Untereinheiten auflösen), hintereinander/nebeneinander für Zug und Kompanie | Core-Tests; PIE: Zug marschiert als Block, wechselt auf nebeneinander ohne Kreuzungen |
 | F-M4 Fahrzeugformationen | Fz-Kolonne (Spur folgen), Gefechtsgliederung, 360°, verteilt; Fahrbefehle und abgesessene Gruppe nutzen die Form | Core-Tests; PIE: Zug (mot.) fährt in Kolonne, hält und bildet 360°, Gefechtsgliederung beim Anfahren auf den Feind |
 | F-M5 Anzeige | Panel-Abschnitt mit Liste, Hervorhebung, Klick, Tasten nach Katalog, HUD-Zeile | PIE: Anzeige wechselt mit der Auswahl, Klick setzt die Form, nicht erlaubte Form nicht angeboten |
@@ -143,25 +147,25 @@ Nicht in diesem Kapitel, aber vorgemerkt: Taktiken und Nahkampf/Erfahrung, siehe
 
 ## 8. Offene Entscheidungen (vor Freigabe)
 
-1. **Trupp-Formen auch für die Gruppe?**
+1. **Trupp-Formen auch für die Gruppe:** **ja** *(Benutzer)*. Bisherige Überlegung:
    - Schützenreihe und Schützenrudel sind laut Bundeswehr Gruppenformationen.
    - Vorschlag: Die Trupp-Formen gelten für **Trupp und Gruppe**.
    - In der Gruppe werden die Soldaten beider Trupps gemeinsam geordnet („Untereinheiten auflösen“), damit z. B. eine echte Schützenreihe der ganzen Gruppe entsteht.
-2. **Bisherige Formen:**
+2. **Bisherige Formen:** **ja** *(Benutzer)*.
    - Block, Staffel links/rechts und Doppelkolonne werden nicht mehr angeboten.
    - Die Assets bleiben erhalten und werden nicht gelöscht.
    - Vorschlag: so übernehmen.
-3. **Zug-Kolonne 3 × x:**
+3. **Zug-Kolonne 3 × x:** **ja** *(Benutzer)*.
    - Verständnis: alle Soldaten in **drei Reihen** hintereinander als geschlossener Block, Zugführer vorn.
    - Bitte bestätigen oder korrigieren.
-4. **Standardformen:** Vorschlag
+4. **Standardformen:** **wie vorgeschlagen** *(Benutzer)*; Kataloge je Ebene siehe §1 (Trupp ohne Schützenreihe/-rudel, Gruppe ohne Keil/Diamant, beide mit Linie hintereinander/nebeneinander). Vorschlag war
    - Trupp: Keil;
    - Gruppe: Schützenreihe;
    - Zug: nebeneinander;
    - Kompanie: nebeneinander;
    - Fahrzeuge: Kolonne.
-5. **Abstände:** Standardwerte siehe §3.3, je Asset anpassbar. Bitte bestätigen oder Werte nennen.
-6. **Tasten:**
+5. **Abstände:** **ja** *(Benutzer)*. Standardwerte siehe §3.3, je Asset anpassbar. Bitte bestätigen oder Werte nennen.
+6. **Tasten:** **ja** *(Benutzer)*.
    - Ziffernblock nach Katalog der Ebene (1 … n), Shift + Ziffernblock für Fahrzeuge, zusätzlich Klick im Panel.
    - Vorschlag: so übernehmen.
-7. **Wasser:** halbtransparente blaue Fläche plus sandfarbener Uferstreifen. Vorschlag: so übernehmen.
+7. **Wasser:** **ja** *(Benutzer)*. halbtransparente blaue Fläche plus sandfarbener Uferstreifen. Vorschlag: so übernehmen.
