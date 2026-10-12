@@ -108,4 +108,15 @@ struct MILSIMCORE_API FMilUnitCombat
 	// Unterdruecken: verbleibende Dauer; Niederhalten auf einen Ort: Zeit bis zum naechsten Schuss
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	float FireModeSeconds = 0.f;
+
+	// Handgranaten (N-M4): Bestand, Wurfpause
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 Grenades = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float GrenadeCooldown = 0.f;
+
+	// Nahkampf (N-M5): Gegner, auf den der Soldat einstuermt
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilUnitId CloseCombatTarget;
 };

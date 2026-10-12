@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "GameplayTagContainer.h"
+#include "MilCloseCombat.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -34,6 +35,17 @@ public:
 	// Befehlsketten (P4-M5): Doktrinen fuer die Zerlegung von Verbandsauftraegen
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<UMilDoctrineDefinition>> DoctrineDefinitions;
+
+	// Kapitel Nahkampf und Erfahrung (N-M1): Erfahrungsstufen
+	UPROPERTY(Config, EditAnywhere, Category = "Organization")
+	TSoftObjectPtr<class UMilExperienceDefinition> ExperienceDefinition;
+
+	// Handgranaten und Nahkampf (N-M4/N-M5), PLATZHALTER-Werte
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilGrenadeParams Grenade;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilCloseCombatParams CloseCombat;
 
 	// Taktikkapitel (T-M1): Taktiken (Reihenfolge = Anzeige im Panel)
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")

@@ -83,5 +83,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0"))
 	int32 MagazineCount = 7;
 
+	// Erfahrungsstufe beim Erzeugen (Index in UMilExperienceDefinition::Levels; -1 = Standardstufe), N-M1
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
+	int32 StartExperienceLevel = -1;
+
+	// Handgranaten je Soldat (N-M4)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (ClampMin = "0"))
+	int32 GrenadeCount = 2;
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

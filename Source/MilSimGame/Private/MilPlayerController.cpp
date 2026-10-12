@@ -484,9 +484,9 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		const FString Text = GetArmedText();
 		ClearArmedCommand();
-		if (Armed.CommandType == MilSimTags::Command_Neutralize && !Armed.TargetUnit.IsValid())
+		if ((Armed.CommandType == MilSimTags::Command_Neutralize || Armed.CommandType == MilSimTags::Command_CloseCombat) && !Armed.TargetUnit.IsValid())
 		{
-			SetCommandFeedback(TEXT("Unterdruecken: einen erkannten Gegner anklicken"));
+			SetCommandFeedback(FString::Printf(TEXT("%s: einen Gegner anklicken"), *Text));
 			return;
 		}
 		const FMilCommandResult ArmedResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Armed);

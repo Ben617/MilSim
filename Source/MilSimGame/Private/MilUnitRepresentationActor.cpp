@@ -65,6 +65,7 @@ void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 	{
 		const FLinearColor Color = Condition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
 			: Condition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
+			: Condition == MilSimTags::Condition_Captured ? FLinearColor::LerpUsingHSV(BaseColor, FLinearColor::White, 0.7f) // gefangen (N-M6): blass
 			: BaseColor;
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}

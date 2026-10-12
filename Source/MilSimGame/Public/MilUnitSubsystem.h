@@ -28,6 +28,18 @@ public:
 	// Schaden anwenden (einziger Weg, Lebenspunkte zu aendern). Bei Ausfall: Bewegung stoppen, Ereignis senden.
 	void ApplyDamage(FMilUnitId Id, float Damage);
 
+	// Erfahrung (N-M1/N-M3): Definition (Einstellungen), Stufe setzen, Punkte hinzufuegen (true = Aufstieg)
+	const class UMilExperienceDefinition* GetExperienceDefinition() const;
+	void SetExperienceLevel(FMilUnitId Id, int32 Level);
+	bool AddExperience(FMilUnitId Id, float Points);
+	// Anzeige: Stufenname bzw. Kurzzeichen ("" ohne Definition)
+	FString GetExperienceName(FMilUnitId Id, bool bShort = false) const;
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilExperienceEvent, FMilUnitId /*Unit*/, int32 /*NewLevel*/);
+	FMilExperienceEvent OnExperienceLevelUp;
+
+	// Aufgeben (N-M6): Soldat gilt als gefangen (nicht mehr handlungsfaehig, kein Ziel mehr)
+	void CaptureUnit(FMilUnitId Id);
+
 	const FMilUnitStore& GetStore() const { return Store; }
 	// Schreibzugriff nur fuer Simulationssysteme (Bewegung, Befehle), nicht fuer UI
 	FMilUnitStore& GetStoreMutable() { return Store; }
@@ -39,4 +51,8 @@ public:
 private:
 	UPROPERTY()
 	FMilUnitStore Store;
+
+	UPROPERTY(Transient)
+	mutable TObjectPtr<const class UMilExperienceDefinition> ExperienceDefinition;
+	mutable bool bExperienceLoaded = false;
 };

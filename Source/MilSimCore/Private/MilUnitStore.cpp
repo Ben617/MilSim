@@ -26,6 +26,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Health.Add(MilSim::Health::MakeInitialHealth(InStats));
 	Postures.Add(MilSim::Posture::MakeInitial(Params.Posture.IsValid() ? Params.Posture : MilSimTags::Posture_Standing.GetTag()));
 	Morale.AddDefaulted();
+	Experience.AddDefaulted();
 	FMilUnitCombat& UnitCombat = Combat.AddDefaulted_GetRef();
 	UnitCombat.ROE = Params.ROE.IsValid() ? Params.ROE : MilSimTags::ROE_FireAtWill.GetTag();
 	UnitCombat.RandomSeed = static_cast<int32>(Id.Value * 2654435761u);	// fester Startwert je Einheit
@@ -62,6 +63,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Postures.RemoveAtSwap(Index, EAllowShrinking::No);
 	Combat.RemoveAtSwap(Index, EAllowShrinking::No);
 	Morale.RemoveAtSwap(Index, EAllowShrinking::No);
+	Experience.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -86,6 +88,7 @@ void FMilUnitStore::Reset()
 	Postures.Reset();
 	Combat.Reset();
 	Morale.Reset();
+	Experience.Reset();
 	WeaponStats.Reset();
 	WeaponStates.Reset();
 	OrderStates.Reset();
@@ -179,7 +182,7 @@ SIZE_T FMilUnitStore::GetAllocatedSize() const
 	SIZE_T Size = Identities.GetAllocatedSize() + Transforms.GetAllocatedSize() + PreviousTransforms.GetAllocatedSize()
 		+ Movements.GetAllocatedSize() + OrderStates.GetAllocatedSize() + Paths.GetAllocatedSize()
 		+ FormationSlots.GetAllocatedSize() + Health.GetAllocatedSize() + Postures.GetAllocatedSize()
-		+ Combat.GetAllocatedSize() + Morale.GetAllocatedSize() + WeaponStates.GetAllocatedSize() + WeaponStats.GetAllocatedSize()
+		+ Combat.GetAllocatedSize() + Morale.GetAllocatedSize() + Experience.GetAllocatedSize() + WeaponStates.GetAllocatedSize() + WeaponStats.GetAllocatedSize()
 		+ Stats.GetAllocatedSize() + IdToIndex.GetAllocatedSize();
 	for (const FMilUnitPath& Path : Paths)
 	{
@@ -265,6 +268,18 @@ FMilWeaponStats* FMilUnitStore::FindWeaponStatsMutable(FMilUnitId Id)
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &WeaponStats[Index] : nullptr;
+}
+
+const FMilUnitExperience* FMilUnitStore::FindExperience(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Experience[Index] : nullptr;
+}
+
+FMilUnitExperience* FMilUnitStore::FindExperienceMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Index != INDEX_NONE ? &Experience[Index] : nullptr;
 }
 
 const FMilUnitMorale* FMilUnitStore::FindMorale(FMilUnitId Id) const

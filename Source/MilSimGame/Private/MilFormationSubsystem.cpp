@@ -34,8 +34,8 @@ void UMilFormationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	// Nur Ausfaelle aendern die Zuordnung (verwundet bleibt handlungsfaehig); gebuendelt hoechstens jeden 4. Schritt (P3-M6)
 	UnitSubsystem->OnUnitConditionChanged.AddWeakLambda(this, [this](FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
 	{
-		const bool bCouldAct = Before != MilSimTags::Condition_Incapacitated && Before != MilSimTags::Condition_Dead;
-		const bool bCanAct = After != MilSimTags::Condition_Incapacitated && After != MilSimTags::Condition_Dead;
+		const bool bCouldAct = Before == MilSimTags::Condition_Healthy || Before == MilSimTags::Condition_Wounded; // gefangen zaehlt als Ausfall (N-M6)
+		const bool bCanAct = After == MilSimTags::Condition_Healthy || After == MilSimTags::Condition_Wounded;
 		if (bCouldAct != bCanAct)
 		{
 			MarkRootDirtyForUnit(Unit);

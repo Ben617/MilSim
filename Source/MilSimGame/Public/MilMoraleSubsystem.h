@@ -25,6 +25,12 @@ public:
 	virtual void Deinitialize() override;
 
 	void SimulateStep(float StepSeconds);
+	// Aufgeben ohne Ausweg (N-M6): gebrochen, mindestens SurrenderEnemies Gegner naeher als SurrenderEnemyRadius, kein Kamerad
+	// naeher als SurrenderFriendRadius -> ergibt sich (Pruefung je Sekunde)
+	static constexpr float SurrenderEnemyRadius = 1500.f;
+	static constexpr float SurrenderFriendRadius = 3000.f;
+	static constexpr int32 SurrenderEnemies = 2;
+	int32 NumSurrendered() const { return Surrendered; }
 
 	// Einsatzbereitschaft eines Verbandes 0..1 (Staerke, Munition, mittlere Moral)
 	float ComputeReadiness(FMilOrgId Org) const;
@@ -41,4 +47,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCommandSubsystem> CommandSubsystem;
+	void CheckSurrender();
+	float SurrenderAccumulator = 0.f;
+	int32 Surrendered = 0;
 };

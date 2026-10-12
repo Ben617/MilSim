@@ -38,6 +38,7 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
+	CombatSubsystem = Collection.InitializeDependency<UMilCombatSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
 	OrderSubsystem->OnOrderFinished.AddUObject(this, &UMilCommandSubsystem::HandleOrderFinished);
 	for (const TSoftObjectPtr<UMilDoctrineDefinition>& Soft : GetDefault<UMilSimSettings>()->DoctrineDefinitions)
@@ -530,6 +531,41 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 	{
 		ExecuteSetROE(Units, Traits.ROE);
 	}
+	// Handgranate (N-M4): die bis zu zwei naechsten Soldaten mit Handgranaten in Wurfweite werfen
+	if (Request.CommandType == MilSimTags::Command_Grenade)
+	{
+		TArray<TPair<float, int32>> Throwers;
+		for (const FMilUnitId Unit : Units)
+		{
+			const int32 Index = Store.IndexOf(Unit);
+			if (Index != INDEX_NONE && Store.GetCombat()[Index].Grenades > 0)
+			{
+				Throwers.Add({ static_cast<float>(FVector::Dist2D(Store.GetTransforms()[Index].Location, Request.TargetLocation)), Index });
+			}
+		}
+		Throwers.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+		int32 Thrown = 0;
+		for (const TPair<float, int32>& Thrower : Throwers)
+		{
+			Thrown += Thrown < 2 && CombatSubsystem->ThrowGrenade(Thrower.Value, Request.TargetLocation) ? 1 : 0;
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Handgranate auf %s: %d Wuerfe"), *Request.TargetLocation.ToCompactString(), Thrown);
+	}
+	// Nahkampf (N-M5): Soldaten in Sturmentfernung stuermen auf den Gegner ein (aus der Formation geloest)
+	if (Request.CommandType == MilSimTags::Command_CloseCombat)
+	{
+		TArray<FMilUnitId> Charging;
+		const float ChargeDistance = GetDefault<UMilSimSettings>()->CloseCombat.ChargeDistance;
+		for (const FMilUnitId Unit : Units)
+		{
+			if (CombatSubsystem->StartCloseCombat(Store.IndexOf(Unit), Request.TargetUnit, ChargeDistance))
+			{
+				Charging.Add(Unit);
+			}
+		}
+		FormationSubsystem->SetDetached(Charging, true);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Nahkampf gegen %s: %d Soldaten stuermen"), *Request.TargetUnit.ToString(), Charging.Num());
+	}
 	// Niederhalten / Unterdruecken (T-M2)
 	if (Request.CommandType == MilSimTags::Command_Suppress || Request.CommandType == MilSimTags::Command_Neutralize)
 	{
@@ -1017,7 +1053,11 @@ void UMilCommandSubsystem::ExecuteReload(TConstArrayView<FMilUnitId> Units)
 	int32 Started = 0;
 	for (const FMilUnitId Unit : Units)
 	{
-		Started += MilSim::Weapons::StartReload(*Store.FindWeaponStateMutable(Unit), *Store.FindWeaponStats(Unit)) ? 1 : 0;
+		if (MilSim::Weapons::StartReload(*Store.FindWeaponStateMutable(Unit), *Store.FindWeaponStats(Unit)))
+		{
+			Store.FindWeaponStateMutable(Unit)->ReloadRemaining *= Store.FindExperience(Unit)->Factors.Reaction; // Erfahrung (N-M2)
+			++Started;
+		}
 	}
 	UE_LOG(LogMilSimCommand, Log, TEXT("Nachladen: %d von %d Einheiten"), Started, Units.Num());
 }

@@ -67,6 +67,10 @@ struct MILSIMCORE_API FMilTacticPhase
 	// In Reihenfolge geprueft, erste zutreffende gilt
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tactic")
 	TArray<FMilTacticTransition> Transitions;
+
+	// Einbruch (N-M7): Handgranaten auf Gegner in Deckung, Nahkampf auf kurze Distanz
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tactic")
+	bool bCloseAssault = false;
 };
 
 // Taktik als Data Asset (Angriff, ueberschlagend angreifen, Ausweichen, ueberschlagend ausweichen, Verzoegern, Verteidigen)

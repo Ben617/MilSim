@@ -172,7 +172,7 @@ namespace MilSim::Health
 
 	bool ApplyDamage(FMilUnitHealth& Health, float Damage, const FMilUnitStats& Stats)
 	{
-		if (Health.Condition == MilSimTags::Condition_Dead || Damage <= 0.f)
+		if (Health.Condition == MilSimTags::Condition_Dead || Health.Condition == MilSimTags::Condition_Captured || Damage <= 0.f)
 		{
 			return false;
 		}

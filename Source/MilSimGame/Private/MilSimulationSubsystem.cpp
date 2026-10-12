@@ -4,6 +4,7 @@
 #include "MilFormationSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilTacticSubsystem.h"
+#include "MilExperienceSubsystem.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
@@ -41,6 +42,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CombatSubsystem = Collection.InitializeDependency<UMilCombatSubsystem>();
 	OrgAISubsystem = Collection.InitializeDependency<UMilOrgAISubsystem>();
 	TacticSubsystem = Collection.InitializeDependency<UMilTacticSubsystem>();
+	ExperienceSubsystem = Collection.InitializeDependency<UMilExperienceSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -183,11 +185,12 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			const TConstArrayView<uint8> Frozen = AggregationSubsystem->GetFrozenMask();
 			const TConstArrayView<uint8> InCover = CoverSubsystem->GetCoverMask();
 			const TConstArrayView<uint8> InVehicle = CrewSubsystem->GetMountedMask(); // eingestiegen (P5-M3)
+			const TConstArrayView<uint8> InCloseCombat = CombatSubsystem->GetCloseCombatMask(); // Nahkampf-Ansturm (N-M5)
 			ExcludedMask.Init(0, Store.Num());
 			for (int32 i = 0; i < Store.Num(); ++i)
 			{
 				ExcludedMask[i] = (Frozen.IsValidIndex(i) && Frozen[i]) || (InCover.IsValidIndex(i) && InCover[i])
-					|| (InVehicle.IsValidIndex(i) && InVehicle[i]) ? 1 : 0;
+					|| (InVehicle.IsValidIndex(i) && InVehicle[i]) || (InCloseCombat.IsValidIndex(i) && InCloseCombat[i]) ? 1 : 0;
 			}
 		}
 		{
@@ -204,6 +207,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			// Kontakte, Aufklaerung, Hoeren (P5-M1)
 			PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
+			ExperienceSubsystem->SimulateStep(StepSeconds); // Erfahrungsgewinn (N-M3)
 			CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
 		}
 		{

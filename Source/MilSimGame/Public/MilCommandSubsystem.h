@@ -10,6 +10,7 @@ class UMilUnitSubsystem;
 class UMilMovementSubsystem;
 class UMilOrganizationSubsystem;
 class UMilFormationSubsystem;
+class UMilCombatSubsystem;
 class UMilOrderSubsystem;
 
 // Einziger Eingang fuer Befehle: SubmitRequest -> Validierung -> Warteschlange -> Ausfuehrung im naechsten
@@ -113,6 +114,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilCombatSubsystem> CombatSubsystem;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilOrderSubsystem> OrderSubsystem;

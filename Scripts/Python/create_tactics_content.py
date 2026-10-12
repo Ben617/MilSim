@@ -53,13 +53,14 @@ def transition(condition, next_phase, value=0.0):
     return t
 
 
-def phase(name, behavior, transitions, fast=False, roe=""):
+def phase(name, behavior, transitions, fast=False, roe="", close=False):
     p = unreal.MilTacticPhase()
     p.set_editor_property("display_name", unreal.Text(name))
     p.set_editor_property("behavior", getattr(unreal.MilTacticBehavior, behavior))
     p.set_editor_property("fast", fast)
     p.set_editor_property("roe", make_tag(roe))
     p.set_editor_property("transitions", transitions)
+    p.set_editor_property("close_assault", close)  # Einbruch mit Handgranaten/Nahkampf (N-M7)
     return p
 
 
@@ -69,8 +70,8 @@ FIRE = "MilSim.ROE.FireAtWill"
 TACTICS = [
     ("DA_Tactic_Attack", "MilSim.Tactic.Attack", "Angriff", lambda: [
         phase("Annäherung", "MOVE", [transition("ENEMY_CLOSER_THAN", 1, 30000.0), transition("PHASE_COMPLETE", 3)], roe=FIRE),
-        phase("Feuer und Bewegung", "BOUND", [transition("PHASE_COMPLETE", 2)], fast=True, roe=FIRE),
-        phase("Einbruch", "MOVE", [transition("PHASE_COMPLETE", 3)], fast=True, roe=FIRE),
+        phase("Feuer und Bewegung", "BOUND", [transition("ENEMY_CLOSER_THAN", 2, 2500.0), transition("PHASE_COMPLETE", 2)], fast=True, roe=FIRE),  # Einbruch ab 25 m (N-M7)
+        phase("Einbruch", "MOVE", [transition("PHASE_COMPLETE", 3)], fast=True, roe=FIRE, close=True),
         phase("Ziel sichern", "DEFEND", [transition("PHASE_COMPLETE", -1)]),
     ]),
     ("DA_Tactic_BoundingAttack", "MilSim.Tactic.BoundingAttack", "Überschlagend angreifen", lambda: [

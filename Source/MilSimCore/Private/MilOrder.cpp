@@ -59,6 +59,11 @@ namespace MilSim::Orders
 			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;
 			T.bFocusTargetUnit = true;
 		}
+		else if (Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_CloseCombat)
+		{
+			// Handgranate / Nahkampf (N-M4/N-M5): sofort erfuellt, Wurf bzw. Ansturm laeuft im Kampfsystem
+			T.bIsOrder = true;
+		}
 		else if (Type == MilSimTags::Command_Neutralize)
 		{
 			// Unterdruecken (T-M2): Feuerschlag; der Auftrag ist sofort erfuellt, das Feuer laeuft NeutralizeSeconds

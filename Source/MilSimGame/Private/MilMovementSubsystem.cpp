@@ -38,7 +38,7 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	{
 		if (MilSim::Health::CanAct(Health[i]))
 		{
-			MilSim::Posture::Tick(Postures[i], StepSeconds);
+			MilSim::Posture::Tick(Postures[i], StepSeconds / Store.GetExperience()[i].Factors.Reaction); // Reaktion (N-M2)
 		}
 	}
 

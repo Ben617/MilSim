@@ -42,7 +42,7 @@ namespace MilSim::OrgAI
 		// Gegnerstaerke: eigene Ziele; mit Taktiken (T-M8) zusaetzlich die gemeldeten Kontakte im Umkreis
 		const int32 EnemyEstimate = Params.bUseTactics ? FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts) : Perception.KnownEnemies;
 		const bool bSuperior = Params.bCanAttack && Perception.KnownEnemies > 0
-			&& Perception.ActiveUnits >= Params.AttackStrengthRatio * EnemyEstimate;
+			&& Perception.ActiveUnits * Perception.ExperienceFactor >= Params.AttackStrengthRatio * EnemyEstimate; // erfahrene Verbaende greifen eher an (N-M7)
 		const bool bCanWithdraw = !Memory.bHasWithdrawn && Losses >= Params.WithdrawLossFraction;
 
 		// Taktik als Auftrag (T-M8), sonst der bisherige Auftragstyp

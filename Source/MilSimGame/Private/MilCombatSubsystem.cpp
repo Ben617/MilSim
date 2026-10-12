@@ -1,4 +1,8 @@
 #include "MilCombatSubsystem.h"
+#include "MilExperience.h"
+#include "MilCloseCombat.h"
+#include "MilCoverSubsystem.h"
+#include "MilSimSettings.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCrew.h"
@@ -42,6 +46,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -72,7 +77,12 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	{
 		if (MilSim::Health::CanAct(Health[i]))
 		{
+			const bool bWasReloading = Weapons[i].IsReloading();
 			MilSim::Weapons::Tick(Weapons[i], WeaponStats[i], StepSeconds);
+			if (!bWasReloading && Weapons[i].IsReloading())
+			{
+				Weapons[i].ReloadRemaining *= Store.GetExperience()[i].Factors.Reaction; // Nachladen nach Erfahrung (N-M2)
+			}
 		}
 	}
 
@@ -95,6 +105,9 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	}
 	{
 		MILSIM_PROFILE_SCOPE(Profiler, CombatFire);
+		UpdateCloseAssault(Grid);
+		UpdateCloseCombat(StepSeconds);
+		StepGrenades(StepSeconds, Grid);
 		FireWeapons(Grid);
 		UpdateStations(StepSeconds, Grid);
 	}
@@ -205,13 +218,13 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			}
 			break;
 		}
-		UnitCombat.SearchCooldown += SearchInterval;
+		UnitCombat.SearchCooldown += SearchInterval * Store.GetExperience()[i].Factors.Reaction; // Reaktion (N-M2)
 
 		const FMilWeaponStats& Weapon = Store.GetWeaponStats()[i];
 		// Zielsuche nur innerhalb der Wirkweite (Waffe); erkannt wird nach Sichtweite x Sichtbarkeit x Signatur (P5-M1).
 		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
-		const float SightRange = Store.GetStats()[i].Perception.SightRange;
+		const float SightRange = Store.GetStats()[i].Perception.SightRange * Store.GetExperience()[i].Factors.Detection; // Erfahrung (N-M2)
 		const FGameplayTag& OwnFaction = Identities[i].Faction;
 		// Simulations-LOD: kein Gegnerverband naeher als die Suchreichweite (Rand zu Rand) -> kein Kandidat moeglich
 		if (SimLODSubsystem->GetEnemyDistance(i) > SearchRadius)
@@ -519,7 +532,8 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const F
 	// Streuung: Waffe x Haltung x Bewegung x Verwundung
 	float Dispersion = Weapon.DispersionDegrees
 		* MilSim::Posture::FindModifiers(Store.GetStats()[Shooter], Store.GetPostures()[Shooter].Current).DispersionFactor
-		* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[Shooter], Store.GetStats()[Shooter].Morale); // Unterdrueckung (P4-M6)
+		* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[Shooter], Store.GetStats()[Shooter].Morale) // Unterdrueckung (P4-M6)
+		* Store.GetExperience()[Shooter].Factors.Dispersion; // Treffsicherheit nach Erfahrung (N-M2)
 	if (Store.GetMovements()[Shooter].Velocity.Size2D() > 10.f)
 	{
 		Dispersion *= MovingDispersionFactor;
@@ -798,7 +812,10 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 		}
 		const FVector Body = Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f);
 		const float Distance = FMath::PointDistToSegment(Body, Origin, OutEnd);
-		MilSim::Morale::ApplyNearMiss(Store.GetMoraleMutable()[j], Store.GetStats()[j].Morale, Distance);
+		FMilUnitMorale& Morale = Store.GetMoraleMutable()[j];
+		const float Before = Morale.Suppression;
+		MilSim::Morale::ApplyNearMiss(Morale, Store.GetStats()[j].Morale, Distance);
+		Morale.Suppression = FMath::Min(1.f, Before + (Morale.Suppression - Before) * Store.GetExperience()[j].Factors.Suppression); // Erfahrung (N-M2)
 	}
 	if (VehicleHit != INDEX_NONE)
 	{
@@ -822,6 +839,12 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	else
 	{
 		FactionStats.EnemyHits++;
+		// Erfahrung fuer Wirkung (N-M3)
+		const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition();
+		if (Experience && Store.GetIdentities().IsValidIndex(ExcludeIndex))
+		{
+			UnitSubsystem->AddExperience(Store.GetIdentities()[ExcludeIndex].Id, Experience->Gain.PerHit);
+		}
 	}
 	UnitSubsystem->ApplyDamage(Victim, Damage);
 	return true;
@@ -894,4 +917,332 @@ void UMilCombatSubsystem::DrawDebug() const
 		}
 	}
 #endif
+}
+
+// ---------------------------------------------------------------- Handgranaten (N-M4)
+
+bool UMilCombatSubsystem::ThrowGrenade(int32 ThrowerIndex, const FVector& Target)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	if (!Store.GetIdentities().IsValidIndex(ThrowerIndex) || !MilSim::Health::CanAct(Store.GetHealth()[ThrowerIndex]) || CrewSubsystem->IsInVehicle(ThrowerIndex))
+	{
+		return false;
+	}
+	FMilUnitCombat& Combat = Store.GetCombatMutable()[ThrowerIndex];
+	const FMilGrenadeParams& Params = GetDefault<UMilSimSettings>()->Grenade;
+	const FVector From = Store.GetTransforms()[ThrowerIndex].Location;
+	const float Distance = static_cast<float>(FVector::Dist2D(From, Target));
+	if (Combat.Grenades <= 0 || Combat.GrenadeCooldown > 0.f || Distance > Params.Range)
+	{
+		return false;
+	}
+	// Feuerdisziplin: keine Eigenen (auch nicht der Werfer) im Splitterradius des Ziels
+	const FGameplayTag& Faction = Store.GetIdentities()[ThrowerIndex].Faction;
+	const float SafeSq = FMath::Square(Params.FragRadius);
+	for (int32 j = 0; j < Store.Num(); ++j)
+	{
+		if (Store.GetIdentities()[j].Faction == Faction && MilSim::Health::CanAct(Store.GetHealth()[j])
+			&& FVector::DistSquared2D(Store.GetTransforms()[j].Location, Target) < SafeSq)
+		{
+			return false;
+		}
+	}
+	// Wurfstreuung (reproduzierbar je Einheit) nach Weite und Erfahrung
+	FRandomStream Random(Combat.RandomSeed);
+	const float Deviation = Distance / 100.f * Params.DeviationPerMeter * Store.GetExperience()[ThrowerIndex].Factors.Dispersion;
+	const float Angle = Random.FRandRange(0.f, 2.f * UE_PI);
+	const float Radius = Deviation * Random.FRand();
+	Combat.RandomSeed = Random.GetCurrentSeed();
+	FMilGrenade& Grenade = Grenades.AddDefaulted_GetRef();
+	Grenade.Target = Target + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.f);
+	Grenade.SecondsLeft = Params.FlightSeconds;
+	Grenade.Thrower = Store.GetIdentities()[ThrowerIndex].Id;
+	Grenade.Faction = Faction;
+	--Combat.Grenades;
+	Combat.GrenadeCooldown = Params.Cooldown;
+	Stats.FindOrAdd(Faction).GrenadesThrown++;
+	PerceptionSubsystem->NotifyShot(ThrowerIndex);
+	UE_LOG(LogMilSim, Log, TEXT("%s wirft Handgranate (%.0f m, noch %d)"), *Grenade.Thrower.ToString(), Distance / 100.f, Combat.Grenades);
+	return true;
+}
+
+void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid& Grid)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (FMilUnitCombat& Combat : Store.GetCombatMutable())
+	{
+		Combat.GrenadeCooldown = FMath::Max(0.f, Combat.GrenadeCooldown - StepSeconds);
+	}
+	for (int32 g = 0; g < Grenades.Num(); )
+	{
+		Grenades[g].SecondsLeft -= StepSeconds;
+		if (Grenades[g].SecondsLeft > 0.f)
+		{
+			++g;
+			continue;
+		}
+		const FMilGrenade Grenade = Grenades[g];
+		Grenades.RemoveAt(g);
+		Explode(Grenade, Grid);
+	}
+}
+
+void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialGrid& Grid)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilGrenadeParams& Params = GetDefault<UMilSimSettings>()->Grenade;
+	Grid.QueryRadius(Grenade.Target, Params.FragRadius, QueryScratch);
+	TArray<TPair<FMilUnitId, float>> Damages;
+	const FVector Blast = Grenade.Target + FVector(0.f, 0.f, 50.f);
+	for (const int32 j : QueryScratch)
+	{
+		if (!Store.GetIdentities().IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j]) || CrewSubsystem->IsHiddenInVehicle(j))
+		{
+			continue;
+		}
+		const float Distance = static_cast<float>(FVector::Dist2D(Bases[j], Grenade.Target));
+		if (Distance > Params.FragRadius)
+		{
+			continue;
+		}
+		const bool bCovered = Distance > Params.LethalRadius * 0.5f && !HasLineOfSight(Blast, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f));
+		const bool bProne = Store.GetPostures()[j].Current == MilSimTags::Posture_Prone;
+		const float Damage = MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne);
+		FMilUnitMorale& Morale = Store.GetMoraleMutable()[j];
+		Morale.Suppression = FMath::Min(1.f, Morale.Suppression + MilSim::CloseCombat::GrenadeSuppression(Params, Distance) * Store.GetExperience()[j].Factors.Suppression);
+		Morale.TimeSinceSuppressed = 0.f;
+		if (Damage > 0.f)
+		{
+			Damages.Add({ Store.GetIdentities()[j].Id, Damage });
+		}
+	}
+	int32 Casualties = 0;
+	for (const TPair<FMilUnitId, float>& Pair : Damages)
+	{
+		const bool bEnemy = Store.FindIdentity(Pair.Key)->Faction != Grenade.Faction;
+		UnitSubsystem->ApplyDamage(Pair.Key, Pair.Value);
+		if (bEnemy && !Store.CanAct(Pair.Key))
+		{
+			++Casualties;
+		}
+	}
+	Stats.FindOrAdd(Grenade.Faction).GrenadeCasualties += Casualties;
+	if (Casualties > 0)
+	{
+		if (const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition())
+		{
+			UnitSubsystem->AddExperience(Grenade.Thrower, Experience->Gain.PerHit * Casualties);
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Handgranate von %s explodiert bei %s: %d getroffen, %d Gegner ausgeschaltet"),
+		*Grenade.Thrower.ToString(), *Grenade.Target.ToCompactString(), Damages.Num(), Casualties);
+}
+
+// ---------------------------------------------------------------- Nahkampf (N-M5) und Aufgeben (N-M6)
+
+bool UMilCombatSubsystem::StartCloseCombat(int32 AttackerIndex, FMilUnitId Target, float MaxDistance)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const int32 TargetIndex = Store.IndexOf(Target);
+	if (!Store.GetIdentities().IsValidIndex(AttackerIndex) || TargetIndex == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[AttackerIndex])
+		|| !Store.CanAct(Target) || Store.GetIdentities()[TargetIndex].Faction == Store.GetIdentities()[AttackerIndex].Faction
+		|| CrewSubsystem->IsInVehicle(AttackerIndex) || CrewSubsystem->IsInVehicle(TargetIndex)
+		|| FVector::Dist2D(Store.GetTransforms()[AttackerIndex].Location, Store.GetTransforms()[TargetIndex].Location) > MaxDistance)
+	{
+		return false;
+	}
+	Store.GetCombatMutable()[AttackerIndex].CloseCombatTarget = Target;
+	Store.GetPathsMutable()[AttackerIndex].Reset();
+	MilSim::Posture::Request(Store.GetPosturesMutable()[AttackerIndex], MilSimTags::Posture_Standing, Store.GetStats()[AttackerIndex]);
+	return true;
+}
+
+void UMilCombatSubsystem::SetCloseAssault(TConstArrayView<FMilUnitId> Units, bool bEnabled)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	if (CloseAssaultMask.Num() != Store.Num())
+	{
+		CloseAssaultMask.SetNumZeroed(Store.Num());
+	}
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 Index = Store.IndexOf(Unit);
+		if (CloseAssaultMask.IsValidIndex(Index))
+		{
+			CloseAssaultMask[Index] = bEnabled ? 1 : 0;
+		}
+	}
+}
+
+void UMilCombatSubsystem::UpdateCloseAssault(const FMilSpatialGrid& Grid)
+{
+	// Einbruch (N-M7): Gegner auf kurze Distanz -> Nahkampf; Gegner in Deckung in Wurfweite -> Handgranate
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	if (CloseAssaultMask.Num() != Store.Num())
+	{
+		CloseAssaultMask.SetNumZeroed(Store.Num());
+		return;
+	}
+	const FMilGrenadeParams& Grenade = GetDefault<UMilSimSettings>()->Grenade;
+	const FMilCloseCombatParams& Close = GetDefault<UMilSimSettings>()->CloseCombat;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (!CloseAssaultMask[i] || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetCombat()[i].CloseCombatTarget.IsValid()
+			|| Store.GetMorale()[i].Suppression > 0.5f)
+		{
+			continue;
+		}
+		if (CurrentGridGroups.IsValidIndex(i))
+		{
+			Grid.QueryRadiusInGroups(Bases[i], Grenade.Range, CurrentGridGroups[i], QueryScratch);
+		}
+		else
+		{
+			Grid.QueryRadius(Bases[i], Grenade.Range, QueryScratch);
+		}
+		int32 Nearest = INDEX_NONE, Covered = INDEX_NONE;
+		float NearestDist = TNumericLimits<float>::Max(), CoveredDist = TNumericLimits<float>::Max();
+		for (const int32 j : QueryScratch)
+		{
+			if (!Store.GetIdentities().IsValidIndex(j) || Store.GetIdentities()[j].Faction == Store.GetIdentities()[i].Faction
+				|| !MilSim::Health::CanAct(Store.GetHealth()[j]) || CrewSubsystem->IsHiddenInVehicle(j))
+			{
+				continue;
+			}
+			const float Distance = static_cast<float>(FVector::Dist2D(Bases[i], Bases[j]));
+			if (Distance < NearestDist)
+			{
+				NearestDist = Distance;
+				Nearest = j;
+			}
+			const bool bInCover = CoverSubsystem->IsInCover(Store.GetIdentities()[j].Id) || Store.GetPostures()[j].Current == MilSimTags::Posture_Prone;
+			if (bInCover && Distance > Grenade.FragRadius && Distance < CoveredDist)
+			{
+				CoveredDist = Distance;
+				Covered = j;
+			}
+		}
+		if (Nearest != INDEX_NONE && NearestDist <= Close.TriggerDistance)
+		{
+			StartCloseCombat(i, Store.GetIdentities()[Nearest].Id, Close.TriggerDistance);
+		}
+		else if (Covered != INDEX_NONE)
+		{
+			ThrowGrenade(i, Bases[Covered]);
+		}
+	}
+}
+
+void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const int32 Num = Store.Num();
+	CloseCombatMask.Init(0, Num);
+	const FMilCloseCombatParams& Params = GetDefault<UMilSimSettings>()->CloseCombat;
+	// Angreifer je Gegner (Ueberzahl)
+	TMap<FMilUnitId, int32> AttackersOf;
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const FMilUnitId Target = Store.GetCombat()[i].CloseCombatTarget;
+		if (Target.IsValid())
+		{
+			AttackersOf.FindOrAdd(Target)++;
+		}
+	}
+	if (AttackersOf.IsEmpty())
+	{
+		return;
+	}
+	const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition();
+	auto PostureFactor = [&](int32 Index)
+	{
+		const FGameplayTag& Posture = Store.GetPostures()[Index].Current;
+		return Posture == MilSimTags::Posture_Prone ? Params.ProneFactor : Posture == MilSimTags::Posture_Kneeling ? Params.KneelingFactor : 1.f;
+	};
+	for (int32 i = 0; i < Num; ++i)
+	{
+		FMilUnitCombat& Combat = Store.GetCombatMutable()[i];
+		if (!Combat.CloseCombatTarget.IsValid())
+		{
+			continue;
+		}
+		const int32 j = Store.IndexOf(Combat.CloseCombatTarget);
+		if (!MilSim::Health::CanAct(Store.GetHealth()[i]) || j == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[j]))
+		{
+			Combat.CloseCombatTarget = FMilUnitId();
+			continue;
+		}
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		const FVector TargetLocation = Store.GetTransforms()[j].Location;
+		const FVector ToTarget = (TargetLocation - Transform.Location) * FVector(1.f, 1.f, 0.f);
+		const float Distance = static_cast<float>(ToTarget.Size());
+		if (Distance > Params.ChargeDistance * 1.5f)
+		{
+			Combat.CloseCombatTarget = FMilUnitId(); // Gegner entkommen
+			continue;
+		}
+		CloseCombatMask[i] = 1;
+		if (Distance > Params.ResolveDistance)
+		{
+			// Ansturm: direkt auf den Gegner zu (kurze Strecke, ohne Pfad)
+			const float Step = FMath::Min(Distance - Params.ResolveDistance * 0.5f, Store.GetStats()[i].FastMoveSpeed * StepSeconds);
+			Transform.Location += ToTarget / Distance * Step;
+			Transform.Yaw = ToTarget.Rotation().Yaw;
+			Store.GetMovementsMutable()[i].Velocity = ToTarget / Distance * (Step / StepSeconds);
+			continue;
+		}
+		// Aufloesung
+		const FMilUnitMorale& AttackerMorale = Store.GetMorale()[i];
+		const FMilUnitMorale& DefenderMorale = Store.GetMorale()[j];
+		const float Base = MilSim::CloseCombat::Strength(Store.GetExperience()[i].Factors.CloseCombat, AttackerMorale.Morale, AttackerMorale.Suppression, PostureFactor(i));
+		const bool bFlank = MilSim::CloseCombat::IsFlank(Params, Store.GetTransforms()[j].Yaw, TargetLocation, Transform.Location);
+		const float Attacker = MilSim::CloseCombat::AttackerStrength(Params, Base, bFlank, AttackersOf.FindRef(Combat.CloseCombatTarget));
+		const float Defender = MilSim::CloseCombat::Strength(Store.GetExperience()[j].Factors.CloseCombat, DefenderMorale.Morale, DefenderMorale.Suppression, PostureFactor(j));
+		FRandomStream Random(Combat.RandomSeed);
+		const EMilCloseCombatOutcome Outcome = MilSim::CloseCombat::Resolve(Attacker, Defender, Random);
+		Combat.RandomSeed = Random.GetCurrentSeed();
+		const FMilUnitId AttackerId = Store.GetIdentities()[i].Id;
+		const FMilUnitId DefenderId = Store.GetIdentities()[j].Id;
+		const FGameplayTag Faction = Store.GetIdentities()[i].Faction;
+		const bool bDefenderBroken = DefenderMorale.bBroken;
+		Combat.CloseCombatTarget = FMilUnitId();
+		Stats.FindOrAdd(Faction).CloseCombats++;
+		static const TCHAR* Names[] = { TEXT("Gegner ausgeschaltet"), TEXT("beide verwundet"), TEXT("abgewehrt"), TEXT("Angreifer ausgeschaltet") };
+		UE_LOG(LogMilSim, Log, TEXT("Nahkampf %s gegen %s (%.2f : %.2f%s): %s%s"), *AttackerId.ToString(), *DefenderId.ToString(), Attacker, Defender,
+			bFlank ? TEXT(", Flanke") : TEXT(""), Names[static_cast<int32>(Outcome)],
+			Outcome == EMilCloseCombatOutcome::DefenderDown && bDefenderBroken ? TEXT(" - ergibt sich") : TEXT(""));
+		switch (Outcome)
+		{
+		case EMilCloseCombatOutcome::DefenderDown:
+			Stats.FindOrAdd(Faction).CloseCombatWins++;
+			if (bDefenderBroken)
+			{
+				UnitSubsystem->CaptureUnit(DefenderId); // gebrochen: ergibt sich (N-M6)
+				Stats.FindOrAdd(Faction).Surrenders++;
+			}
+			else
+			{
+				UnitSubsystem->ApplyDamage(DefenderId, Store.GetHealth()[j].MaxHealth * 10.f);
+			}
+			if (Experience)
+			{
+				UnitSubsystem->AddExperience(AttackerId, Experience->Gain.PerCloseCombatWin);
+			}
+			break;
+		case EMilCloseCombatOutcome::BothWounded:
+			UnitSubsystem->ApplyDamage(DefenderId, Store.GetHealth()[j].MaxHealth * 0.45f);
+			UnitSubsystem->ApplyDamage(AttackerId, Store.GetHealth()[i].MaxHealth * 0.45f);
+			break;
+		case EMilCloseCombatOutcome::AttackerRepelled:
+			Store.GetMoraleMutable()[i].Suppression = FMath::Max(Store.GetMorale()[i].Suppression, 0.6f);
+			break;
+		case EMilCloseCombatOutcome::AttackerDown:
+			UnitSubsystem->ApplyDamage(AttackerId, Store.GetHealth()[i].MaxHealth * 10.f);
+			if (Experience)
+			{
+				UnitSubsystem->AddExperience(DefenderId, Experience->Gain.PerCloseCombatWin);
+			}
+			break;
+		}
+	}
 }

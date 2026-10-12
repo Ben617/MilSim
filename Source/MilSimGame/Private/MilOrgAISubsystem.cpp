@@ -169,6 +169,16 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		Perception.BoardingUnits += CrewSubsystem->IsBoarding(Unit) && !CrewSubsystem->IsMounted(Unit) ? 1 : 0;
 	}
 	Perception.KnownEnemies = KnownEnemies.Num();
+	// Erfahrung (N-M7): mittlere Kampfkraft 1 / Streuungsfaktor
+	if (!Active.IsEmpty())
+	{
+		float Sum = 0.f;
+		for (const FMilUnitId Unit : Active)
+		{
+			Sum += 1.f / FMath::Max(0.1f, Store.FindExperience(Unit)->Factors.Dispersion);
+		}
+		Perception.ExperienceFactor = Sum / Active.Num();
+	}
 	// Frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8)
 	if (Params.bUseTactics)
 	{

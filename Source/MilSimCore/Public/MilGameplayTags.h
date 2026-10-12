@@ -41,6 +41,10 @@ namespace MilSimTags
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Condition_Wounded);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Condition_Incapacitated);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Condition_Dead);
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Condition_Captured);
+	// Kapitel Nahkampf und Erfahrung (N-M4/N-M5)
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_Grenade);
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_CloseCombat);
 
 	// Fahrzeuge (P5-M2): Sitzrollen, Schadensbereiche, Munitionsarten
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SeatRole_Driver);

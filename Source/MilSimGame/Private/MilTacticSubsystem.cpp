@@ -1,6 +1,7 @@
 #include "MilTacticSubsystem.h"
 #include "Engine/World.h"
 #include "MilCommandSubsystem.h"
+#include "MilCombatSubsystem.h"
 #include "MilCoverSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilOrderSubsystem.h"
@@ -24,6 +25,7 @@ void UMilTacticSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
+	CombatSubsystem = Collection.InitializeDependency<UMilCombatSubsystem>();
 	CommandSubsystem->OnTacticCommand.AddUObject(this, &UMilTacticSubsystem::OnTacticCommand);
 	OrderSubsystem->OnOrderFinished.AddUObject(this, &UMilTacticSubsystem::OnOrderFinished);
 	for (const TSoftObjectPtr<UMilTacticDefinition>& Soft : GetDefault<UMilSimSettings>()->TacticDefinitions)
@@ -122,10 +124,13 @@ void UMilTacticSubsystem::OnTacticCommand(FMilCommandId CommandId, const FMilCom
 		return;
 	}
 	// Laufende Taktiken dieser Einheiten enden
-	Operations.RemoveAll([&Units](const FMilTacticOperation& Op)
+	for (int32 i = Operations.Num() - 1; i >= 0; --i)
 	{
-		return Op.Units.ContainsByPredicate([&Units](FMilUnitId U) { return Units.Contains(U); });
-	});
+		if (Operations[i].Units.ContainsByPredicate([&Units](FMilUnitId U) { return Units.Contains(U); }))
+		{
+			EndOperation(i);
+		}
+	}
 	FMilTacticOperation& Op = Operations.AddDefaulted_GetRef();
 	Op.Id = CommandId;
 	Op.Definition = Definition;
@@ -135,6 +140,15 @@ void UMilTacticSubsystem::OnTacticCommand(FMilCommandId CommandId, const FMilCom
 	Op.Name = OrganizationSubsystem->GetOrgPath(TopOrgs[0]) + (TopOrgs.Num() > 1 ? FString::Printf(TEXT(" (+%d)"), TopOrgs.Num() - 1) : FString());
 	UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s beginnt: %s, Ziel %s"), *Definition->DisplayName.ToString(), *Op.Name, *Op.Target.ToCompactString());
 	StartPhase(Op, 0);
+}
+
+void UMilTacticSubsystem::EndOperation(int32 Index)
+{
+	if (Operations[Index].bCloseAssault)
+	{
+		CombatSubsystem->SetCloseAssault(Operations[Index].Units, false);
+	}
+	Operations.RemoveAt(Index);
 }
 
 void UMilTacticSubsystem::SimulateStep(float StepSeconds)
@@ -159,19 +173,19 @@ void UMilTacticSubsystem::SimulateStep(float StepSeconds)
 		if (ActiveUnits(Op.Units).IsEmpty())
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s ausgefallen"), *Op.Definition->DisplayName.ToString(), *Op.Name);
-			Operations.RemoveAt(i);
+			EndOperation(i);
 			continue;
 		}
 		if (IsCancelled(Op))
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s durch neuen Befehl beendet"), *Op.Definition->DisplayName.ToString(), *Op.Name);
-			Operations.RemoveAt(i);
+			EndOperation(i);
 			continue;
 		}
 		if (!UpdateOperation(Op))
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s abgeschlossen"), *Op.Definition->DisplayName.ToString(), *Op.Name);
-			Operations.RemoveAt(i);
+			EndOperation(i);
 		}
 	}
 	// Erledigte Teilauftraege vergessen, die keine Taktik mehr braucht
@@ -380,6 +394,12 @@ void UMilTacticSubsystem::StartPhase(FMilTacticOperation& Op, int32 PhaseIndex)
 	}
 	const FMilTacticPhase& Phase = Op.Definition->Phases[PhaseIndex];
 	UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s - Phase %s"), *Op.Definition->DisplayName.ToString(), *Op.Name, *Phase.DisplayName.ToString());
+	// Einbruch (N-M7) gilt nur in seiner Phase
+	if (Op.bCloseAssault != Phase.bCloseAssault)
+	{
+		Op.bCloseAssault = Phase.bCloseAssault;
+		CombatSubsystem->SetCloseAssault(Op.Units, Op.bCloseAssault);
+	}
 	switch (Phase.Behavior)
 	{
 	case EMilTacticBehavior::Move:

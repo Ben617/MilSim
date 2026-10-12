@@ -54,6 +54,8 @@ struct FMilTacticOperation
 	FString Role;					// Anzeige: was gerade geschieht
 	// Beobachten: gemeldete Kontakte (Einheiten), Feuer erwidert
 	TSet<FMilUnitId> Reported;
+	// Einbruch aktiv (N-M7)
+	bool bCloseAssault = false;
 };
 
 // Taktikkapitel (T-M1 ... T-M6): fuehrt Taktiken (UMilTacticDefinition) als Phasen aus und erteilt dafuer normale Befehle
@@ -91,6 +93,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilPerceptionSubsystem> PerceptionSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCoverSubsystem> CoverSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilCombatSubsystem> CombatSubsystem;
 	UPROPERTY(Transient) TArray<TObjectPtr<const UMilTacticDefinition>> Definitions;
 
 	TArray<FMilTacticOperation> Operations;
@@ -99,6 +102,7 @@ private:
 
 	void OnTacticCommand(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
 	void OnOrderFinished(const FMilOrder& Order);
+	void EndOperation(int32 Index);
 
 	// Phasen
 	void StartPhase(FMilTacticOperation& Op, int32 Phase);

@@ -119,7 +119,8 @@ struct FMilOrgAIPerception
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
-	int32 NearbyContacts = 0;		// frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8: Unterlegenheit erkennen)
+	int32 NearbyContacts = 0;
+	float ExperienceFactor = 1.f;	// mittlere Kampfkraft nach Erfahrung (1 / Streuung), N-M7		// frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8: Unterlegenheit erkennen)
 	bool bThreatNearby = false;		// bekannte Bedrohung der eigenen Fraktion im Unterstuetzungsradius (Gefahrenkarte)
 	FVector ThreatCenter = FVector::ZeroVector;
 	// Fahrzeuge (P5-M8)

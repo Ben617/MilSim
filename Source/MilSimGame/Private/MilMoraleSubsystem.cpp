@@ -48,6 +48,12 @@ FMilOrgId UMilMoraleSubsystem::RootOf(FMilOrgId Org) const
 
 void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 {
+	SurrenderAccumulator += StepSeconds;
+	if (SurrenderAccumulator >= 1.f)
+	{
+		SurrenderAccumulator = 0.f;
+		CheckSurrender();
+	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	TArray<FMilUnitId, TInlineAllocator<8>> ToHalt;
 	for (int32 i = 0; i < Store.Num(); ++i)
@@ -89,8 +95,8 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 
 void UMilMoraleSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
 {
-	const bool bCouldAct = Before != MilSimTags::Condition_Incapacitated && Before != MilSimTags::Condition_Dead;
-	const bool bCanAct = After != MilSimTags::Condition_Incapacitated && After != MilSimTags::Condition_Dead;
+	const bool bCouldAct = Before == MilSimTags::Condition_Healthy || Before == MilSimTags::Condition_Wounded; // gefangen zaehlt als Ausfall (N-M6)
+	const bool bCanAct = After == MilSimTags::Condition_Healthy || After == MilSimTags::Condition_Wounded;
 	if (!bCouldAct || bCanAct)
 	{
 		return; // nur der Uebergang zu "ausgefallen" zaehlt
@@ -117,7 +123,7 @@ void UMilMoraleSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGam
 		const FMilMoraleParams& Params = Store.GetStats()[Index].Morale;
 		if (FVector::DistSquared2D(Store.GetTransforms()[Index].Location, Where->Location) <= FMath::Square(Params.CasualtyRadius))
 		{
-			MilSim::Morale::ApplyMoraleLoss(Store.GetMoraleMutable()[Index], Params.CasualtyMoraleLoss);
+			MilSim::Morale::ApplyMoraleLoss(Store.GetMoraleMutable()[Index], Params.CasualtyMoraleLoss * Store.GetExperience()[Index].Factors.MoraleLoss);
 		}
 	}
 }
@@ -133,7 +139,7 @@ void UMilMoraleSubsystem::HandleCommanderLost(FMilOrgId Org, FMilUnitId Lost, FM
 		const int32 Index = Store.IndexOf(Member);
 		if (Index != INDEX_NONE && Member != Lost && MilSim::Health::CanAct(Store.GetHealth()[Index]))
 		{
-			MilSim::Morale::ApplyMoraleLoss(Store.GetMoraleMutable()[Index], Store.GetStats()[Index].Morale.LeaderLossMoraleLoss);
+			MilSim::Morale::ApplyMoraleLoss(Store.GetMoraleMutable()[Index], Store.GetStats()[Index].Morale.LeaderLossMoraleLoss * Store.GetExperience()[Index].Factors.MoraleLoss);
 		}
 	}
 }
@@ -168,4 +174,46 @@ float UMilMoraleSubsystem::ComputeReadiness(FMilOrgId Org) const
 	}
 	return Active == 0 ? 0.f : MilSim::Morale::Readiness(static_cast<float>(Active) / Units.Num(),
 		FullRounds > 0 ? static_cast<float>(Rounds) / FullRounds : 1.f, MoraleSum / Active);
+}
+
+void UMilMoraleSubsystem::CheckSurrender()
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	TArray<FMilUnitId> Surrendering;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (!Store.GetMorale()[i].bBroken || !MilSim::Health::CanAct(Store.GetHealth()[i]))
+		{
+			continue;
+		}
+		const FVector Here = Store.GetTransforms()[i].Location;
+		const FGameplayTag& Faction = Store.GetIdentities()[i].Faction;
+		int32 Enemies = 0;
+		bool bFriendNear = false;
+		for (int32 j = 0; j < Store.Num() && !bFriendNear; ++j)
+		{
+			if (j == i || !MilSim::Health::CanAct(Store.GetHealth()[j]))
+			{
+				continue;
+			}
+			const double DistSq = FVector::DistSquared2D(Here, Store.GetTransforms()[j].Location);
+			if (Store.GetIdentities()[j].Faction == Faction)
+			{
+				bFriendNear = DistSq < FMath::Square(SurrenderFriendRadius);
+			}
+			else if (DistSq < FMath::Square(SurrenderEnemyRadius))
+			{
+				++Enemies;
+			}
+		}
+		if (!bFriendNear && Enemies >= SurrenderEnemies)
+		{
+			Surrendering.Add(Store.GetIdentities()[i].Id);
+		}
+	}
+	for (const FMilUnitId Unit : Surrendering)
+	{
+		UnitSubsystem->CaptureUnit(Unit);
+		++Surrendered;
+	}
 }

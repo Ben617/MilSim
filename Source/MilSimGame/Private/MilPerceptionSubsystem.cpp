@@ -51,7 +51,7 @@ void UMilPerceptionSubsystem::Deinitialize()
 void UMilPerceptionSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After)
 {
 	// Ausgefallene Gegner sind keine Kontakte mehr
-	if (After == MilSimTags::Condition_Incapacitated || After == MilSimTags::Condition_Dead)
+	if (After == MilSimTags::Condition_Incapacitated || After == MilSimTags::Condition_Dead || After == MilSimTags::Condition_Captured)
 	{
 		for (TPair<FGameplayTag, FMilContactList>& Pair : Contacts)
 		{
@@ -165,7 +165,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		int32& Round = SpotRound.FindOrAdd(Roots[r]);
 		const int32 Observer = Active[Round % Active.Num()];
 		++Round;
-		const float SightRange = Store.GetStats()[Observer].Perception.SightRange;
+		const float SightRange = Store.GetStats()[Observer].Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection; // Erfahrung (N-M2)
 		const float SearchRadius = SightRange * MaxSignatureFactor;
 		if (SimLODSubsystem->GetEnemyDistance(Observer) > SearchRadius)
 		{

@@ -71,6 +71,7 @@ namespace
 		if (Condition == MilSimTags::Condition_Wounded) { return LOCTEXT("CondWounded", "verwundet"); }
 		if (Condition == MilSimTags::Condition_Incapacitated) { return LOCTEXT("CondIncap", "kampfunfaehig"); }
 		if (Condition == MilSimTags::Condition_Dead) { return LOCTEXT("CondDead", "gefallen"); }
+		if (Condition == MilSimTags::Condition_Captured) { return LOCTEXT("CondCaptured", "gefangen"); }
 		return FText::FromName(Condition.GetTagName());
 	}
 
@@ -446,6 +447,16 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		{
 			Text += FString::Printf(TEXT("\nGesundheit: %s (%.0f/%.0f)"), *ConditionDisplayName(Health->Condition).ToString(), Health->Health, Health->MaxHealth);
 		}
+		// Erfahrung und Handgranaten (N-M1/N-M4)
+		const FString Experience = Units->GetExperienceName(Unit);
+		if (!Experience.IsEmpty())
+		{
+			Text += FString::Printf(TEXT("\nErfahrung: %s (%.0f Punkte)"), *Experience, Store.FindExperience(Unit)->Points);
+		}
+		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
+		{
+			Text += FString::Printf(TEXT("\nHandgranaten: %d%s"), Combat->Grenades, Combat->CloseCombatTarget.IsValid() ? TEXT(" - im Nahkampf") : TEXT(""));
+		}
 		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
 		{
 			Text += FString::Printf(TEXT("\nFeuer: %s%s"), Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("halten") : TEXT("frei"),
@@ -486,6 +497,26 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		}
 		Text = FString::Printf(TEXT("%d Einheiten ausgewaehlt (%d in Bewegung)\nVerwundet: %d, ausgefallen: %d\nMunition gesamt: %d Schuss"),
 			Selected.Num(), Moving, Wounded, Down, Rounds);
+		// Erfahrung: Anzahl je Stufe (N-M1)
+		TMap<FString, int32> ByLevel;
+		TArray<FString> Order;
+		for (const FMilUnitId Unit : Selected)
+		{
+			const FString Name = Units->GetExperienceName(Unit);
+			if (!Name.IsEmpty() && Store.CanAct(Unit))
+			{
+				if (!ByLevel.Contains(Name)) { Order.Add(Name); }
+				ByLevel.FindOrAdd(Name)++;
+			}
+		}
+		if (!Order.IsEmpty())
+		{
+			Text += TEXT("\nErfahrung:");
+			for (const FString& Name : Order)
+			{
+				Text += FString::Printf(TEXT(" %s %d"), *Name, ByLevel[Name]);
+			}
+		}
 	}
 
 	// Auftrag des obersten vollstaendig ausgewaehlten Verbandes (laufend oder zuletzt beendet)
@@ -682,6 +713,8 @@ void SMilOrgTreePanel::RefreshTacticBox()
 	}
 	AddButton(TEXT("Niederhalten"), MilSimTags::Command_Suppress, FGameplayTag());
 	AddButton(TEXT("Unterdruecken"), MilSimTags::Command_Neutralize, FGameplayTag());
+	AddButton(TEXT("Handgranate"), MilSimTags::Command_Grenade, FGameplayTag());
+	AddButton(TEXT("Nahkampf"), MilSimTags::Command_CloseCombat, FGameplayTag());
 	TacticBox->AddSlot().AutoHeight()
 	[
 		Wrap

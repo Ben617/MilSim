@@ -33,7 +33,22 @@ public:
 		int32 VehicleHitsNoEffect = 0; // ohne Durchschlag
 		int32 VehiclesDestroyed = 0;
 		int32 StationShots = 0;    // Schuesse aus Waffenstationen
+		int32 GrenadesThrown = 0;  // N-M4
+		int32 GrenadeCasualties = 0;
+		int32 CloseCombats = 0;    // N-M5: aufgeloeste Nahkaempfe (als Angreifer)
+		int32 CloseCombatWins = 0;
+		int32 Surrenders = 0;      // N-M6: Gegner, die sich ergeben haben
 	};
+
+	// Handgranate werfen (N-M4): Bestand, Wurfpause, Reichweite; nie mit Eigenen (auch dem Werfer) im Splitterradius
+	bool ThrowGrenade(int32 ThrowerIndex, const FVector& Target);
+	// Nahkampf (N-M5): Soldat stuermt auf den Gegner ein (MaxDistance: Befehl bis ChargeDistance, automatisch TriggerDistance)
+	bool StartCloseCombat(int32 AttackerIndex, FMilUnitId Target, float MaxDistance);
+	// Einbruch (N-M7): diese Einheiten werfen Handgranaten auf Gegner in Deckung und gehen auf kurze Distanz in den Nahkampf
+	void SetCloseAssault(TConstArrayView<FMilUnitId> Units, bool bEnabled);
+	// Je Einheitenindex: 1 = im Nahkampf-Ansturm (folgt nicht der Formation, keine Abstandshaltung)
+	TConstArrayView<uint8> GetCloseCombatMask() const { return CloseCombatMask; }
+	int32 NumGrenadesInFlight() const { return Grenades.Num(); }
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -85,6 +100,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilPerceptionSubsystem> PerceptionSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilCoverSubsystem> CoverSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
 
@@ -125,6 +141,22 @@ private:
 
 	// Feuerarten (T-M2)
 	float CurrentStepSeconds = 0.05f;
+
+	// Handgranaten (N-M4) und Nahkampf (N-M5)
+	struct FMilGrenade
+	{
+		FVector Target = FVector::ZeroVector;
+		float SecondsLeft = 0.f;
+		FMilUnitId Thrower;
+		FGameplayTag Faction;
+	};
+	TArray<FMilGrenade> Grenades;
+	TArray<uint8> CloseCombatMask;
+	TArray<uint8> CloseAssaultMask;
+	void StepGrenades(float StepSeconds, const FMilSpatialGrid& Grid);
+	void Explode(const FMilGrenade& Grenade, const FMilSpatialGrid& Grid);
+	void UpdateCloseCombat(float StepSeconds);
+	void UpdateCloseAssault(const FMilSpatialGrid& Grid);
 public:
 	// Niederhalten auf einen Ort: Abstand der Schuesse je Soldat; Bereich um ein Ziel ohne Sicht
 	static constexpr float SuppressAreaInterval = 2.5f;
