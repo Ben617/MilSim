@@ -3,6 +3,7 @@
 #include "Components/BillboardComponent.h"
 #include "Components/ArrowComponent.h"
 #include "Engine/World.h"
+#include "MilCrewSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
@@ -46,6 +47,13 @@ void AMilScenarioSpawner::BeginPlay()
 		if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
 		{
 			Formations->SnapOrgToFormation(SpawnedOrg, GetActorTransform());
+		}
+		if (bMountOnSpawn)
+		{
+			if (UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
+			{
+				Crew->MountImmediately(SpawnedOrg);
+			}
 		}
 	}
 }

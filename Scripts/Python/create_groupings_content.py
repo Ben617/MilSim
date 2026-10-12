@@ -115,6 +115,8 @@ def create_templates():
     template("DA_Org_TeamSniper", "Scharfschuetzentrupp", "DA_Org_Fireteam",
              [unit_slot(unit("DA_Unit_Sniper"), "MilSim.Role.Sniper", 1, True), unit_slot(unit("DA_Unit_Radio"), "MilSim.Role.Radio", 1)],
              [], "MilSim.OrgRole.Recon")
+    template("DA_Org_TeamObserver", "Beobachtungstrupp", "DA_Org_Fireteam",
+             [unit_slot(leader, L, 1, True), unit_slot(unit("DA_Unit_Radio"), "MilSim.Role.Radio", 1)], [], "MilSim.OrgRole.Recon")
     template("DA_Org_TeamPioneer", "Pioniertrupp", "DA_Org_Fireteam",
              [unit_slot(leader, L, 1, True), unit_slot(unit("DA_Unit_Pioneer"), "MilSim.Role.Pioneer", 3)], [], "MilSim.OrgRole.Engineer")
     set_role("DA_Org_TeamMortar", "MilSim.OrgRole.IndirectFire")

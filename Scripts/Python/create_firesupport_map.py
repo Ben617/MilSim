@@ -5,9 +5,9 @@ PLATZHALTER-Geometrie (Wuerfel, Gitter-Material), 1,2 km x 0,6 km, Navmesh ueber
 Blau (Westen, Blick nach Osten):
   - Artillerietrupp mit Feldgeschuetz          x = -450 m   (Ziele ab 200 m, Richtschuetze nur Artillerist)
   - Moersertrupp                                x = -250 m   (Aufbau 15 s, Ziele 80 m ... 2,2 km)
-  - Zug mit MG-Trupp                            x = -150 m
-  - Scharfschuetzentrupp mit Funker             x = -120 m, nordwestlich (Funker: Feueranforderung ohne Rufweite)
-  - Panzerabwehrtrupp, Pioniertrupp, gemischte Gruppe   x = -100 m, im Sueden bzw. Norden
+  - Beobachtungstrupp (Fuehrer mit Signalpistole, Funker)   x = -250 m, Sueden (Funker: Feueranforderung ohne Rufweite;
+    ausserhalb der Gewehrreichweite der Ziele). Keine eigene Infanterie, die die Ziele vorher bekaempft.
+  - Das Geschuetz ist beim Start besetzt (Spawner bMountOnSpawn).
 Rot (Osten, Blick nach Westen):
   - Gruppe hinter einer 6 m hohen Mauer         x = +150 m   (direkt kaum zu treffen -> Moerser)
   - Gruppe im Gebaeude                          x = +250 m, Norden
@@ -15,7 +15,7 @@ Rot (Osten, Blick nach Westen):
   - Gruppe im offenen Gelaende                  x = +450 m   (Feldgeschuetz)
 
 Bedienung im Spiel: Verband waehlen -> Panel "Taktik" -> "Feueranforderung" bzw. Zusatzwaffe -> Rechtsklick auf das Ziel.
-Ohne Funker muss der Anfordernde in Rufweite (300 m) der Waffe stehen; mit dem Scharfschuetzentrupp (Funker) geht es ueberall.
+Ohne Funker muss der Anfordernde in Rufweite (300 m) der Waffe stehen; mit dem Beobachtungstrupp (Funker) geht es ueberall.
 
 Voraussetzung: alle create_*_content.py bis create_groupings_content.py.
 Ausfuehren (Editor geschlossen):
@@ -65,12 +65,13 @@ def spawn_box(eas, label, center, size_cm):
     return actor
 
 
-def spawner(eas, label, template_name, faction, location, yaw, spacing=250.0):
+def spawner(eas, label, template_name, faction, location, yaw, spacing=250.0, mount=False):
     actor = spawn(eas, unreal.MilScenarioSpawner, label, unreal.Vector(location[0], location[1], 0.0), yaw)
     actor.set_editor_property("template", load(DATA_ROOT + "/Organizations/" + template_name))
     actor.set_editor_property("faction", make_tag("MilSim.Faction." + faction))
     actor.set_editor_property("unit_spacing", spacing)
     actor.set_editor_property("spawn_in_automation_tests", True)  # Rauchtest MilSim.Game.Integration.FireSupportMap
+    actor.set_editor_property("mount_on_spawn", mount)
     return actor
 
 
@@ -107,13 +108,10 @@ def create_map():
         spawn_box(eas, "Cover_Crate_{}".format(i), (x, y, 60), (150, 150, 120))
 
     # Blau
-    spawner(eas, "Spawner_Blue_Artillery", "DA_Org_TeamArtillery", "Blue", (-45000, -5000), 0.0)
+    # Nur Steilfeuer und Beobachter: keine eigene Infanterie, die die Ziele vorher bekaempft
+    spawner(eas, "Spawner_Blue_Artillery", "DA_Org_TeamArtillery", "Blue", (-45000, -5000), 0.0, mount=True)
     spawner(eas, "Spawner_Blue_Mortar", "DA_Org_TeamMortar", "Blue", (-25000, 5000), 0.0)
-    spawner(eas, "Spawner_Blue_PlatoonMG", "DA_Org_PlatoonSupport", "Blue", (-15000, 0), 0.0, 300.0)
-    spawner(eas, "Spawner_Blue_Sniper", "DA_Org_TeamSniper", "Blue", (-12000, 18000), 0.0)
-    spawner(eas, "Spawner_Blue_AntiTank", "DA_Org_TeamAT", "Blue", (-10000, -16000), 0.0)
-    spawner(eas, "Spawner_Blue_Pioneer", "DA_Org_TeamPioneer", "Blue", (-12000, -22000), 0.0)
-    spawner(eas, "Spawner_Blue_MixedSquad", "DA_Org_SquadMixed", "Blue", (-10000, 12000), 0.0)
+    spawner(eas, "Spawner_Blue_Observer", "DA_Org_TeamObserver", "Blue", (-25000, -8000), 0.0)
     # Rot
     spawner(eas, "Spawner_Red_BehindWall", "DA_Org_Squad", "Red", (15000, 0), 180.0)
     spawner(eas, "Spawner_Red_Building", "DA_Org_Squad", "Red", (24000, 12000), 180.0)

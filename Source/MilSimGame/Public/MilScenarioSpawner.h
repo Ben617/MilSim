@@ -31,6 +31,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
 	bool bSpawnInAutomationTests = true;
 
+	// true = Soldaten sitzen sofort auf ihren Fahrzeugen auf (z. B. Geschuetzbedienung auf Uebungskarten)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
+	bool bMountOnSpawn = false;
+
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "MilSim")
 	FMilOrgId SpawnedOrg;
 

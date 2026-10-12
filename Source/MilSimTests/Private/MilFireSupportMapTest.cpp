@@ -56,11 +56,11 @@ bool FMilFireSupportMapTest::RunTest(const FString& Parameters)
 			(Node->Faction == Blue ? BlueRoots : RedRoots)++;
 			if (Node->Name.Contains(TEXT("Moersertrupp"))) { MortarTeam = Root; }
 			if (Node->Name.Contains(TEXT("Artillerietrupp"))) { ArtilleryTeam = Root; }
-			if (Node->Name.Contains(TEXT("Scharfschuetzentrupp"))) { SniperTeam = Root; }
+			if (Node->Name.Contains(TEXT("Beobachtungstrupp"))) { SniperTeam = Root; }
 		}
-		TestEqual(TEXT("Sieben blaue Verbaende"), BlueRoots, 7);
+		TestEqual(TEXT("Drei blaue Verbaende (Geschuetz, Moerser, Beobachter)"), BlueRoots, 3);
 		TestEqual(TEXT("Vier rote Verbaende"), RedRoots, 4);
-		if (!TestTrue(TEXT("Moerser-, Artillerie- und Scharfschuetzentrupp"), MortarTeam.IsValid() && ArtilleryTeam.IsValid() && SniperTeam.IsValid()))
+		if (!TestTrue(TEXT("Moerser-, Artillerie- und Beobachtungstrupp"), MortarTeam.IsValid() && ArtilleryTeam.IsValid() && SniperTeam.IsValid()))
 		{
 			return true;
 		}
@@ -100,12 +100,10 @@ bool FMilFireSupportMapTest::RunTest(const FString& Parameters)
 		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { if (Identity.Faction == Blue) { AllBlue.Add(Identity.Id); } }
 		Submit(MilSimTags::Command_SetROE, AllBlue, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
 
-		// Artillerietrupp besetzt das Geschuetz
-		Submit(MilSimTags::Command_Mount, ArtilleryUnits, FVector::ZeroVector, FGameplayTag());
+		// Geschuetz ist beim Start besetzt (Spawner bMountOnSpawn), Richtschuetze ist Artillerist
 		const int32 GunnerSeat = VStore.FindDefinition(Guns[0])->FindSeat(MilSimTags::SeatRole_Gunner);
-		int32 Steps = 0;
-		while (!VStore.FindRuntime(Guns[0])->Seats[GunnerSeat].IsValid() && Steps < 900) { Simulation->RunStepsImmediately(1); ++Steps; }
-		TestTrue(TEXT("Geschuetz besetzt"), VStore.FindRuntime(Guns[0])->Seats[GunnerSeat].IsValid());
+		const FMilUnitId GunGunner = VStore.FindRuntime(Guns[0])->Seats[GunnerSeat];
+		TestTrue(TEXT("Geschuetz beim Start besetzt"), GunGunner.IsValid() && Crew->IsMounted(GunGunner));
 
 		// Moerser: Anforderung aus dem Trupp auf die Gruppe hinter der Mauer (x = +150 m); Geschuetz: Funker auf die Gruppe im Offenen
 		MilTest::SetCombatEnabled(true);
