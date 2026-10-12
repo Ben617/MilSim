@@ -67,6 +67,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 {
 	CurrentGridGroups = GridGroups;
 	CurrentStepSeconds = StepSeconds;
+	UnitGridForBlast = &Grid;
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 
 	// Waffenzustand (Abklingzeit, Nachladen)
@@ -107,6 +108,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 		MILSIM_PROFILE_SCOPE(Profiler, CombatFire);
 		UpdateCloseAssault(Grid);
 		UpdateCloseCombat(StepSeconds);
+		UpdateSecondary(StepSeconds, Grid);	// Zusatzwaffen (E-M6), nach dem Nahkampf (setzt die Ansturm-Maske)
 		StepGrenades(StepSeconds, Grid);
 		FireWeapons(Grid);
 		UpdateStations(StepSeconds, Grid);
@@ -1002,13 +1004,33 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 		{
 			const FVector Before = Grenade.Shell.Position;
 			MilSim::Shell::Step(Grenade.Shell, StepSeconds / SubSteps);
+			const EMilSecondaryEffect Effect = Grenade.Weapon ? Grenade.Weapon->Secondary.Effect : EMilSecondaryEffect::None;
+			if (Effect == EMilSecondaryEffect::Flare && Grenade.Shell.Velocity.Z < 0.f && Grenade.Shell.Position.Z <= Grenade.Target.Z)
+			{
+				Grenade.Target = Grenade.Shell.Position; // Leuchtkugel zuendet ueber dem Ziel
+				bImpact = true;
+				break;
+			}
+			if (Effect == EMilSecondaryEffect::ShapedCharge || (Effect == EMilSecondaryEffect::Fragmentation && !Grenade.Weapon->Secondary.bHighArc))
+			{
+				const FVector Segment = Grenade.Shell.Position - Before;
+				float VehicleDistance = 0.f;
+				const int32 Vehicle = TraceVehicles(Before, Segment.GetSafeNormal(), static_cast<float>(Segment.Size()), FMilVehicleId(), VehicleDistance);
+				if (Vehicle != INDEX_NONE)
+				{
+					Grenade.Target = Before + Segment.GetSafeNormal() * VehicleDistance;
+					Grenade.HitVehicle = Vehicle;
+					bImpact = true;
+					break;
+				}
+			}
 			FHitResult Hit;
 			if (GetWorld()->LineTraceSingleByChannel(Hit, Before, Grenade.Shell.Position, ECC_WorldStatic, TraceParams))
 			{
 				Grenade.Target = Hit.ImpactPoint + Hit.ImpactNormal * 20.f;
 				bImpact = true;
 			}
-			else if (Grenade.Shell.Position.Z < Grenade.Target.Z - 2000.f)
+			else if (Grenade.Shell.Velocity.Z < 0.f && Grenade.Shell.Position.Z < Grenade.Target.Z - 2000.f)
 			{
 				Grenade.Target = Grenade.Shell.Position; // kein Boden getroffen (Kartenrand): an Ort und Stelle
 				bImpact = true;
@@ -1027,18 +1049,44 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 
 void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialGrid& Grid)
 {
-	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
-	const FMilGrenadeParams& Params = GetDefault<UMilSimSettings>()->Grenade;
-	Grid.QueryRadius(Grenade.Target, Params.FragRadius, QueryScratch);
-	TArray<TPair<FMilUnitId, float>> Damages;
-	const FVector Blast = Grenade.Target + FVector(0.f, 0.f, 50.f);
-	for (const int32 j : QueryScratch)
+	if (Grenade.Weapon)
 	{
-		if (!Store.GetIdentities().IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j]) || CrewSubsystem->IsHiddenInVehicle(j))
+		ExplodeSecondary(Grenade, Grid); // Geschoss einer Zusatzwaffe (E-M6)
+		return;
+	}
+	const FMilGrenadeParams& Params = GetDefault<UMilSimSettings>()->Grenade;
+	// Splitter auch gegen Fahrzeuge im Wirkungsradius (Waffenkategorie Handgranate, E-M5)
+	static const FGameplayTag GrenadeClass = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Grenade"), false);
+	int32 Damaged = 0;
+	const int32 Casualties = ApplyBlast(Grenade.Target, Params, Grenade.Faction, GrenadeClass, INDEX_NONE, &Damaged);
+	Stats.FindOrAdd(Grenade.Faction).GrenadeCasualties += Casualties;
+	OnExplosion.Broadcast(Grenade.Target, Params.FragRadius); // Effekt in der Darstellung (E-M4)
+	if (Casualties > 0)
+	{
+		if (const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition())
+		{
+			UnitSubsystem->AddExperience(Grenade.Thrower, Experience->Gain.PerHit * Casualties);
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Handgranate von %s explodiert bei %s: %d getroffen, %d Gegner ausgeschaltet"),
+		*Grenade.Thrower.ToString(), *Grenade.Target.ToCompactString(), Damaged, Casualties);
+}
+
+int32 UMilCombatSubsystem::ApplyBlast(const FVector& Location, const FMilGrenadeParams& Params, const FGameplayTag& Faction, const FGameplayTag& VehicleClass,
+	int32 SkipVehicle, int32* OutDamaged)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	TArray<int32> Candidates;
+	UnitGridForBlast->QueryRadius(Location, Params.FragRadius, Candidates);
+	TArray<TPair<FMilUnitId, float>> Damages;
+	const FVector Blast = Location + FVector(0.f, 0.f, 50.f);
+	for (const int32 j : Candidates)
+	{
+		if (!Store.GetIdentities().IsValidIndex(j) || !Bases.IsValidIndex(j) || !MilSim::Health::CanAct(Store.GetHealth()[j]) || CrewSubsystem->IsHiddenInVehicle(j))
 		{
 			continue;
 		}
-		const float Distance = static_cast<float>(FVector::Dist2D(Bases[j], Grenade.Target));
+		const float Distance = static_cast<float>(FVector::Dist2D(Bases[j], Location));
 		if (Distance > Params.FragRadius)
 		{
 			continue;
@@ -1057,37 +1105,32 @@ void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialG
 	int32 Casualties = 0;
 	for (const TPair<FMilUnitId, float>& Pair : Damages)
 	{
-		const bool bEnemy = Store.FindIdentity(Pair.Key)->Faction != Grenade.Faction;
+		const bool bEnemy = Store.FindIdentity(Pair.Key)->Faction != Faction;
 		UnitSubsystem->ApplyDamage(Pair.Key, Pair.Value);
 		if (bEnemy && !Store.CanAct(Pair.Key))
 		{
 			++Casualties;
 		}
 	}
-	Stats.FindOrAdd(Grenade.Faction).GrenadeCasualties += Casualties;
-	// Splitter gegen Fahrzeuge im Wirkungsradius (Waffenkategorie Handgranate, E-M5)
-	static const FGameplayTag GrenadeClass = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Grenade"), false);
-	VehicleGrid.QueryRadius(Grenade.Target, Params.FragRadius, VehicleQueryScratch);
-	for (const int32 v : TArray<int32>(VehicleQueryScratch))
+	if (VehicleClass.IsValid())
 	{
-		const float Distance = static_cast<float>(FVector::Dist2D(VehicleSubsystem->GetStore().GetTransforms()[v].Location, Grenade.Target));
-		const float Damage = MilSim::CloseCombat::GrenadeDamage(Params, Distance, false, false);
-		if (Damage > 0.f && VehicleSubsystem->GetStore().GetIdentities()[v].Faction != Grenade.Faction)
+		VehicleGrid.QueryRadius(Location, Params.FragRadius + MaxVehicleHalfDiagonal, VehicleQueryScratch);
+		const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+		for (const int32 v : TArray<int32>(VehicleQueryScratch))
 		{
-			ApplyVehicleHit(v, Damage, Params.FragmentPenetration, Grenade.Faction, GrenadeClass,
-				(VehicleSubsystem->GetStore().GetTransforms()[v].Location - Grenade.Target).GetSafeNormal());
+			const float Distance = static_cast<float>(FVector::Dist2D(VStore.GetTransforms()[v].Location, Location));
+			const float Damage = MilSim::CloseCombat::GrenadeDamage(Params, Distance, false, false);
+			if (v != SkipVehicle && Damage > 0.f && VStore.GetIdentities()[v].Faction != Faction)
+			{
+				ApplyVehicleHit(v, Damage, Params.FragmentPenetration, Faction, VehicleClass, (VStore.GetTransforms()[v].Location - Location).GetSafeNormal());
+			}
 		}
 	}
-	OnExplosion.Broadcast(Grenade.Target, Params.FragRadius); // Effekt in der Darstellung (E-M4)
-	if (Casualties > 0)
+	if (OutDamaged)
 	{
-		if (const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition())
-		{
-			UnitSubsystem->AddExperience(Grenade.Thrower, Experience->Gain.PerHit * Casualties);
-		}
+		*OutDamaged = Damages.Num();
 	}
-	UE_LOG(LogMilSim, Log, TEXT("Handgranate von %s explodiert bei %s: %d getroffen, %d Gegner ausgeschaltet"),
-		*Grenade.Thrower.ToString(), *Grenade.Target.ToCompactString(), Damages.Num(), Casualties);
+	return Casualties;
 }
 
 // ---------------------------------------------------------------- Nahkampf (N-M5) und Aufgeben (N-M6)

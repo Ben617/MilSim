@@ -362,8 +362,14 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
 	const FMilUnitIdentity* Identity = Store.FindIdentity(Under);
 	ContextVehicle = FMilVehicleId();
+	CursorEnemyVehicle = FMilVehicleId();
 	if (VehicleUnder.IsValid() && (!Identity || VehicleDistance < UnitDistance))
 	{
+		const FMilVehicleIdentity* UnderIdentity = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindIdentity(VehicleUnder);
+		if (UnderIdentity && UnderIdentity->Faction != SelectionComponent->GetPlayerFaction())
+		{
+			CursorEnemyVehicle = VehicleUnder;
+		}
 		// Eigenes Fahrzeug (P5-M3): Einsteigen
 		const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
 		const FMilVehicleIdentity* VehicleIdentity = VStore.FindIdentity(VehicleUnder);
@@ -482,6 +488,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.Units = SelectionComponent->GetSelection().GetUnits();
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
+		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
 		const FString Text = GetArmedText();
 		ClearArmedCommand();
 		if ((Armed.CommandType == MilSimTags::Command_Neutralize || Armed.CommandType == MilSimTags::Command_CloseCombat) && !Armed.TargetUnit.IsValid())
@@ -554,6 +561,27 @@ bool AMilPlayerController::GetTacticChoices(TArray<TPair<FGameplayTag, FString>>
 	return true;
 }
 
+void AMilPlayerController::GetSecondaryChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const
+{
+	OutChoices.Reset();
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	TMap<FGameplayTag, TPair<FString, int32>> ByClass;
+	for (const FMilUnitId Unit : SelectionComponent->GetSelection().GetUnits())
+	{
+		const FMilUnitSecondary* Secondary = Store.FindSecondary(Unit);
+		if (Secondary && Secondary->Weapon && Store.CanAct(Unit))
+		{
+			TPair<FString, int32>& Entry = ByClass.FindOrAdd(Secondary->Weapon->Stats.WeaponClass, { Secondary->Weapon->DisplayName.ToString(), 0 });
+			Entry.Value += Secondary->Ammo;
+		}
+	}
+	for (const TPair<FGameplayTag, TPair<FString, int32>>& Pair : ByClass)
+	{
+		OutChoices.Add({ Pair.Key, FString::Printf(TEXT("%s (%d)"), *Pair.Value.Key, Pair.Value.Value) });
+	}
+	OutChoices.Sort([](const TPair<FGameplayTag, FString>& A, const TPair<FGameplayTag, FString>& B) { return A.Value < B.Value; });
+}
+
 void AMilPlayerController::ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic)
 {
 	ArmedCommand = Command;
@@ -572,6 +600,13 @@ FString AMilPlayerController::GetArmedText() const
 		const UMilTacticSubsystem* Tactics = GetWorld()->GetSubsystem<UMilTacticSubsystem>();
 		const UMilTacticDefinition* Definition = Tactics ? Tactics->FindDefinition(ArmedTactic) : nullptr;
 		return FString::Printf(TEXT("Taktik %s"), Definition ? *Definition->DisplayName.ToString() : TEXT("?"));
+	}
+	if (ArmedCommand == MilSimTags::Command_Secondary)
+	{
+		TArray<TPair<FGameplayTag, FString>> Choices;
+		GetSecondaryChoices(Choices);
+		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
+		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
 	}
 	return MilSim::Context::DisplayName(ArmedCommand);
 }

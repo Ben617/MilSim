@@ -87,6 +87,8 @@ struct MILSIMCORE_API FMilUnitStore
 	FMilUnitMorale* FindMoraleMutable(FMilUnitId Id);
 	const FMilUnitExperience* FindExperience(FMilUnitId Id) const;
 	FMilUnitExperience* FindExperienceMutable(FMilUnitId Id);
+	const FMilUnitSecondary* FindSecondary(FMilUnitId Id) const;
+	FMilUnitSecondary* FindSecondaryMutable(FMilUnitId Id);
 	// Handlungsfaehig (existiert und Zustand gesund/verwundet)
 	bool CanAct(FMilUnitId Id) const;
 	FMilUnitFormationSlot* FindFormationSlotMutable(FMilUnitId Id);
@@ -111,6 +113,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TConstArrayView<FMilUnitCombat> GetCombat() const { return Combat; }
 	TConstArrayView<FMilUnitMorale> GetMorale() const { return Morale; }
 	TConstArrayView<FMilUnitExperience> GetExperience() const { return Experience; }
+	TConstArrayView<FMilUnitSecondary> GetSecondary() const { return Secondary; }
 	TConstArrayView<FMilUnitWeaponState> GetWeaponStates() const { return WeaponStates; }
 	TConstArrayView<FMilWeaponStats> GetWeaponStats() const { return WeaponStats; }
 	TArrayView<FMilUnitTransform> GetTransformsMutable() { return Transforms; }
@@ -123,6 +126,7 @@ struct MILSIMCORE_API FMilUnitStore
 	TArrayView<FMilUnitCombat> GetCombatMutable() { return Combat; }
 	TArrayView<FMilUnitMorale> GetMoraleMutable() { return Morale; }
 	TArrayView<FMilUnitExperience> GetExperienceMutable() { return Experience; }
+	TArrayView<FMilUnitSecondary> GetSecondaryMutable() { return Secondary; }
 
 private:
 	UPROPERTY(SaveGame)
@@ -159,6 +163,7 @@ private:
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitMorale> Morale;
 	TArray<FMilUnitExperience> Experience;	// Erfahrung (N-M1)
+	TArray<FMilUnitSecondary> Secondary;	// Zusatzwaffe (E-M6)
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitWeaponState> WeaponStates;

@@ -69,6 +69,75 @@ struct MILSIMCORE_API FMilWeaponStats
 	float GetShotInterval() const { return 60.f / FMath::Max(1.f, RoundsPerMinute); }
 };
 
+// Wirkung einer Zusatzwaffe (E-M6)
+UENUM(BlueprintType)
+enum class EMilSecondaryEffect : uint8
+{
+	None,
+	Fragmentation,	// Spreng-/Splittergeschoss (Granatpistole): Wirkung im Radius wie eine Handgranate
+	ShapedCharge,	// Hohlladung (Panzerfaust): Volltreffer auf ein Fahrzeug mit hohem Durchschlag, kleiner Radius
+	Flare,			// Leuchtkugel: brennt ueber dem Ziel; Gegner im Umkreis gelten als gesehen
+	Signal,			// Signal: markiert einen Ort (Feueranforderung spaeter, E-M8)
+	Demolition,		// Sprengladung (Pionier): an das Ziel bringen, legen, Zeitzuender
+};
+
+// Werte einer Zusatzwaffe (E-M6); Reichweite, Streuung, Muendungsgeschwindigkeit, Schaden (Volltreffer), Durchschlag
+// und Waffenkategorie kommen aus FMilWeaponStats. PLATZHALTER-Werte.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilSecondaryWeaponParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary")
+	EMilSecondaryEffect Effect = EMilSecondaryEffect::None;
+
+	// Steile Flugbahn (Bogen), sonst flach
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary")
+	bool bHighArc = false;
+
+	// Sprengwirkung: voller Schaden bis LethalRadius, linear bis BlastRadius
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Centimeters"))
+	float BlastRadius = 600.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Centimeters"))
+	float LethalRadius = 200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0"))
+	float BlastDamage = 80.f;
+
+	// Durchschlag der Splitter gegen Koerperschutz
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0"))
+	float FragmentPenetration = 2.f;
+
+	// Leuchtkugel/Signal: Dauer und Wirkungsradius; die Leuchtkugel brennt in FlareHeight ueber dem Ziel
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Seconds"))
+	float EffectSeconds = 20.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Centimeters"))
+	float EffectRadius = 5000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FlareHeight = 5000.f;
+
+	// Sprengladung: Zeit zum Legen, Zeitzuender
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Seconds"))
+	float PlaceSeconds = 4.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Seconds"))
+	float FuseSeconds = 8.f;
+
+	// Anlegen/Zielen vor dem Schuss, Pause danach
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Seconds"))
+	float ReadySeconds = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary", meta = (ClampMin = "0", Units = "Seconds"))
+	float Cooldown = 4.f;
+
+	// Selbststaendiger Einsatz nach Lage (Panzerfaust gegen Fahrzeuge, Granatpistole gegen Gegner in Deckung)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary")
+	bool bAutoUse = true;
+};
+
 // Datengetriebene Waffe. PLATZHALTER-Werte, keine reale Waffe nachgebildet.
 UCLASS(BlueprintType)
 class MILSIMCORE_API UMilWeaponDefinition : public UPrimaryDataAsset
@@ -83,6 +152,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FMilWeaponStats Stats;
+
+	// Nur fuer Zusatzwaffen (E-M6): Wirkung und Einsatz
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	FMilSecondaryWeaponParams Secondary;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

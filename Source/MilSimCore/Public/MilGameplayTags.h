@@ -45,6 +45,8 @@ namespace MilSimTags
 	// Kapitel Nahkampf und Erfahrung (N-M4/N-M5)
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_Grenade);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_CloseCombat);
+	// Kapitel Ausruestung (E-M6)
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_Secondary);
 
 	// Fahrzeuge (P5-M2): Sitzrollen, Schadensbereiche, Munitionsarten
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SeatRole_Driver);

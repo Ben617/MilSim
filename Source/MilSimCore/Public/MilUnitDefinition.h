@@ -113,5 +113,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (ClampMin = "0"))
 	int32 GrenadeCount = 2;
 
+	// Zusatzwaffe (E-M6): Panzerfaust, Granatpistole, Signal-/Leuchtpistole, Sprengladung; leer = keine
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
+	TObjectPtr<const UMilWeaponDefinition> SecondaryWeapon;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (ClampMin = "0"))
+	int32 SecondaryAmmo = 0;
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

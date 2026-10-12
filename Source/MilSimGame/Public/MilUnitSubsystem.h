@@ -39,6 +39,8 @@ public:
 
 	// Aufgeben (N-M6): Soldat gilt als gefangen (nicht mehr handlungsfaehig, kein Ziel mehr)
 	void CaptureUnit(FMilUnitId Id);
+	// Zusatzwaffe zuweisen (E-M6; nullptr = ablegen), z. B. Ausruestung im Spiel bzw. in Tests
+	bool SetSecondaryWeapon(FMilUnitId Id, const UMilWeaponDefinition* Weapon, int32 Ammo);
 
 	// Staerke (E-M1): Soll = alle Einheiten (auch ausgefallene), Ist = handlungsfaehig; Aufteilung der Ausfaelle
 	struct FStrength

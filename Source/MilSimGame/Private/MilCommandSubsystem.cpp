@@ -551,6 +551,37 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 		}
 		UE_LOG(LogMilSimCommand, Log, TEXT("Handgranate auf %s: %d Wuerfe"), *Request.TargetLocation.ToCompactString(), Thrown);
 	}
+	// Zusatzwaffe (E-M6): der naechste Soldat mit passender Zusatzwaffe und Bestand (Parameter = Waffenkategorie, leer = passend zum Ziel)
+	if (Request.CommandType == MilSimTags::Command_Secondary)
+	{
+		const bool bVehicleTarget = Request.TargetVehicle.IsValid();
+		TArray<TPair<float, int32>> Candidates;
+		for (const FMilUnitId Unit : Units)
+		{
+			const int32 Index = Store.IndexOf(Unit);
+			const FMilUnitSecondary* Secondary = Index != INDEX_NONE ? &Store.GetSecondary()[Index] : nullptr;
+			if (Secondary && Secondary->Weapon && Secondary->Ammo > 0 && UMilCombatSubsystem::SecondaryFits(*Secondary->Weapon, bVehicleTarget, Request.ParameterTag))
+			{
+				Candidates.Add({ static_cast<float>(FVector::Dist2D(Store.GetTransforms()[Index].Location, Request.TargetLocation)), Index });
+			}
+		}
+		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+		FMilUnitId Used;
+		for (const TPair<float, int32>& Candidate : Candidates)
+		{
+			if (CombatSubsystem->OrderSecondary(Candidate.Value, Request.TargetLocation, Request.TargetVehicle))
+			{
+				Used = Store.GetIdentities()[Candidate.Value].Id;
+				break;
+			}
+		}
+		if (Used.IsValid() && Store.FindSecondary(Used)->Phase == EMilSecondaryPhase::Approach)
+		{
+			FormationSubsystem->SetDetached({ Used }, true); // Pionier geht zum Ziel
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Zusatzwaffe (%s) auf %s%s: %s"), Request.ParameterTag.IsValid() ? *Request.ParameterTag.ToString() : TEXT("passend"),
+			*Request.TargetLocation.ToCompactString(), bVehicleTarget ? TEXT(" (Fahrzeug)") : TEXT(""), Used.IsValid() ? *Used.ToString() : TEXT("kein Soldat"));
+	}
 	// Nahkampf (N-M5): Soldaten in Sturmentfernung stuermen auf den Gegner ein (aus der Formation geloest)
 	if (Request.CommandType == MilSimTags::Command_CloseCombat)
 	{

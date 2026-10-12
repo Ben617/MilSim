@@ -64,6 +64,47 @@ enum class EMilFireMode : uint8
 	Neutralize,	// Unterdruecken (Feuerschlag)
 };
 
+// Phasen eines Zusatzwaffen-Auftrags (E-M6)
+enum class EMilSecondaryPhase : uint8
+{
+	None,
+	Aim,		// Anlegen/Zielen (ReadySeconds), dann Schuss
+	Approach,	// Sprengladung: zum Ziel gehen
+	Place,		// Sprengladung: legen (PlaceSeconds)
+	Withdraw,	// Sprengladung: aus dem Wirkungsradius zuruecklaufen
+};
+
+// Zusatzwaffe je Einheit (E-M6): Definition (gemeinsame Werte, wie ein Mass-Const-Shared-Fragment), Bestand, Auftrag
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilUnitSecondary
+{
+	GENERATED_BODY()
+
+	// Data Asset (von der Einheitendefinition gehalten); nullptr = keine Zusatzwaffe
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "MilSim")
+	TObjectPtr<const class UMilWeaponDefinition> Weapon;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 Ammo = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float Cooldown = 0.f;
+
+	// Laufender Auftrag: Ziel (Ort bzw. Fahrzeug), Phase, Restzeit der Phase
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector TargetLocation = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilVehicleId TargetVehicle;
+
+	EMilSecondaryPhase Phase = EMilSecondaryPhase::None;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float PhaseSeconds = 0.f;
+
+	bool IsBusy() const { return Phase != EMilSecondaryPhase::None; }
+};
+
 // Kampfverhalten je Einheit
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilUnitCombat

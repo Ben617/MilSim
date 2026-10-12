@@ -348,6 +348,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage")
 	bool bArmorRequiresPenetration = false;
 
+	// Totalverlust (E-M6): ein einzelner Treffer mit mindestens diesem Schaden (nach Waffenfaktor) zerstoert das Fahrzeug,
+	// z. B. Panzerfaust bzw. Sprengladung gegen einen Jeep; 0 = aus
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0"))
+	float CatastrophicDamage = 0.f;
+
 	float DamageFactorFor(const FGameplayTag& WeaponClass) const
 	{
 		const float* Factor = WeaponClassDamageFactors.Find(WeaponClass);

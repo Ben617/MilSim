@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "MilBallisticShell.h"
 #include "MilCloseCombat.h"
+#include "MilCombatSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilVehicleDamage.h"
 #include "MilVehicleDefinition.h"
@@ -117,6 +118,28 @@ bool FMilEquipmentCoreTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Geschuetzt: Gewehr immun"), HullLoss(Rifle, 40.f, 50.f, 0.f), 0.f);
 	TestEqual(TEXT("MG unter Seitenpanzerung: keine Wirkung"), HullLoss(MG, 40.f, 8.f, 10.f), 0.f);
 	TestTrue(TEXT("MG ueber Seitenpanzerung: Wirkung"), FMath::IsNearlyEqual(HullLoss(MG, 40.f, 12.f, 10.f), 40.f));
+
+	// E-M6: Totalverlust ab Schaden je Treffer (nach Faktor): Panzerfaust 200 x 4 >= 600 zerstoert, MG nicht
+	Def->bArmorRequiresPenetration = false;
+	Def->CatastrophicDamage = 600.f;
+	ApplyHit(*Def, Runtime, State, 140.f, 5.f, Random, AntiTank, 0.f);
+	TestFalse(TEXT("560 Schaden: kein Totalverlust"), State.bDestroyed);
+	Runtime.ZoneHealth[0] = Hull.MaxHealth;
+	const FHitOutcome Catastrophic = ApplyHit(*Def, Runtime, State, 200.f, 300.f, Random, AntiTank, 0.f);
+	TestTrue(TEXT("800 Schaden: Totalverlust"), Catastrophic.bDestroyed && State.bDestroyed && Runtime.ZoneHealth[0] == 0.f);
+
+	// E-M6: Zusatzwaffe passend zum Ziel
+	UMilWeaponDefinition* Panzerfaust = NewObject<UMilWeaponDefinition>();
+	Panzerfaust->Secondary.Effect = EMilSecondaryEffect::ShapedCharge;
+	Panzerfaust->Stats.WeaponClass = AntiTank;
+	UMilWeaponDefinition* Launcher = NewObject<UMilWeaponDefinition>();
+	Launcher->Secondary.Effect = EMilSecondaryEffect::Fragmentation;
+	Launcher->Stats.WeaponClass = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.GrenadeLauncher"));
+	TestTrue(TEXT("Panzerfaust gegen Fahrzeug"), UMilCombatSubsystem::SecondaryFits(*Panzerfaust, true, FGameplayTag()));
+	TestFalse(TEXT("Granatpistole nicht automatisch gegen Fahrzeug"), UMilCombatSubsystem::SecondaryFits(*Launcher, true, FGameplayTag()));
+	TestTrue(TEXT("Granatpistole ausdruecklich gegen Fahrzeug"), UMilCombatSubsystem::SecondaryFits(*Launcher, true, Launcher->Stats.WeaponClass));
+	TestFalse(TEXT("Kategorie passt nicht"), UMilCombatSubsystem::SecondaryFits(*Panzerfaust, false, Launcher->Stats.WeaponClass));
+	TestFalse(TEXT("Keine Wirkung: keine Zusatzwaffe"), UMilCombatSubsystem::SecondaryFits(*NewObject<UMilWeaponDefinition>(), false, FGameplayTag()));
 
 	// Getroffene Seite aus der Schussrichtung (Fahrzeugrahmen, X vorn)
 	FMilVehicleArmor Armor;

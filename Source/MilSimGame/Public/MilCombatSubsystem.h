@@ -11,6 +11,7 @@
 #include "MilCombatSubsystem.generated.h"
 
 class FMilSpatialGrid;
+struct FMilGrenadeParams;
 class UMilOrganizationSubsystem;
 class UMilUnitSubsystem;
 
@@ -39,10 +40,33 @@ public:
 		int32 CloseCombats = 0;    // N-M5: aufgeloeste Nahkaempfe (als Angreifer)
 		int32 CloseCombatWins = 0;
 		int32 Surrenders = 0;      // N-M6: Gegner, die sich ergeben haben
+		int32 SecondaryShots = 0;  // E-M6: Schuesse aus Zusatzwaffen (Panzerfaust, Granatpistole, Signal, Leuchtkugel)
+		int32 ChargesPlaced = 0;   // E-M6: gelegte Sprengladungen
+		int32 SecondaryCasualties = 0;
+	};
+
+	// Leuchtkugel bzw. Signalmarke (E-M6)
+	struct FMilMarker
+	{
+		FVector Location = FVector::ZeroVector;
+		float SecondsLeft = 0.f;
+		float Radius = 0.f;
+		FGameplayTag Faction;
 	};
 
 	// Handgranate werfen (N-M4): Bestand, Wurfpause, Reichweite; nie mit Eigenen (auch dem Werfer) im Splitterradius
 	bool ThrowGrenade(int32 ThrowerIndex, const FVector& Target);
+	// Zusatzwaffe (E-M6): Auftrag an einen Soldaten - Ziel Fahrzeug (Panzerfaust, Sprengladung) bzw. Ort; false, wenn nicht moeglich
+	bool OrderSecondary(int32 UnitIndex, const FVector& Location, FMilVehicleId TargetVehicle);
+	// Passt die Zusatzwaffe zum Ziel (Fahrzeug bzw. Ort) und zur gewuenschten Kategorie (leer = beliebig)?
+	static bool SecondaryFits(const UMilWeaponDefinition& Weapon, bool bVehicleTarget, const FGameplayTag& WeaponClass);
+	TConstArrayView<FMilMarker> GetFlares() const { return Flares; }
+	TConstArrayView<FMilMarker> GetSignalMarkers() const { return SignalMarkers; }
+	int32 NumChargesArmed() const { return Charges.Num(); }
+	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilFlareEvent, const FVector& /*Location*/, float /*Radius*/, float /*Seconds*/);
+	FMilFlareEvent OnFlare;
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilSignalEvent, const FVector& /*Location*/, float /*Seconds*/);
+	FMilSignalEvent OnSignal;
 	// Nahkampf (N-M5): Soldat stuermt auf den Gegner ein (MaxDistance: Befehl bis ChargeDistance, automatisch TriggerDistance)
 	bool StartCloseCombat(int32 AttackerIndex, FMilUnitId Target, float MaxDistance);
 	// Einbruch (N-M7): diese Einheiten werfen Handgranaten auf Gegner in Deckung und gehen auf kurze Distanz in den Nahkampf
@@ -132,6 +156,7 @@ private:
 	float MaxVehicleHalfDiagonal = 0.f;
 	int32 LineOfSightBudget = 0;
 	TConstArrayView<uint8> CurrentGridGroups;
+	const FMilSpatialGrid* UnitGridForBlast = nullptr;	// Raster des laufenden Schritts (Sprengwirkung)
 
 	// Zaehler fuer die Messstatistik (je Schritt zurueckgesetzt)
 	mutable int32 NumLineOfSightTraces = 0;
@@ -157,7 +182,36 @@ private:
 		FMilUnitId Thrower;
 		FGameplayTag Faction;
 		MilSim::Shell::FState Shell;			// Flugbahn (E-M3)
+		const UMilWeaponDefinition* Weapon = nullptr;	// Zusatzwaffe (E-M6); nullptr = Handgranate
+		int32 HitVehicle = INDEX_NONE;			// Volltreffer auf ein Fahrzeug (Index)
 	};
+	// Gelegte Sprengladung (E-M6): folgt dem Fahrzeug, an dem sie liegt
+	struct FMilCharge
+	{
+		FVector Location = FVector::ZeroVector;
+		FMilVehicleId Vehicle;
+		float FuseLeft = 0.f;
+		FMilUnitId Placer;
+		FGameplayTag Faction;
+		const UMilWeaponDefinition* Weapon = nullptr;
+	};
+	TArray<FMilCharge> Charges;
+	TArray<FMilMarker> Flares;
+	TArray<FMilMarker> SignalMarkers;
+	int32 SecondaryStepCounter = 0;
+	static constexpr int32 SecondaryAutoInterval = 10;	// selbststaendige Zielpruefung je Soldat alle 0,5 s
+	static constexpr int32 FlareRevealInterval = 10;		// Leuchtkugel meldet Gegner alle 0,5 s
+	void UpdateSecondary(float StepSeconds, const FMilSpatialGrid& Grid);
+	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
+	bool FireSecondary(int32 UnitIndex);
+	void ExplodeSecondary(const FMilGrenade& Shell, const FMilSpatialGrid& Grid);
+	void DetonateCharge(const FMilCharge& Charge, const FMilSpatialGrid& Grid);
+	// Sprengwirkung auf Soldaten (und Fahrzeuge, wenn VehicleClass gesetzt); Gegner ausgeschaltet bzw. Getroffene
+	int32 ApplyBlast(const FVector& Location, const FMilGrenadeParams& Params, const FGameplayTag& Faction, const FGameplayTag& VehicleClass,
+		int32 SkipVehicle, int32* OutDamaged = nullptr);
+	bool HasFriendlyNear(const FGameplayTag& Faction, const FVector& Location, float Radius, int32 IgnoreIndex) const;
+	// Direkte Bewegung (Nahkampf-Ansturm, Sprengladung): bis Reach an Target heran; true = angekommen
+	bool MoveDirect(int32 UnitIndex, const FVector& Target, float Reach, float StepSeconds);
 	TArray<FMilGrenade> Grenades;
 	TArray<uint8> CloseCombatMask;
 	TArray<uint8> CloseAssaultMask;

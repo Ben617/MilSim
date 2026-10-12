@@ -46,9 +46,26 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 			Definition.StartExperienceLevel >= 0 ? Definition.StartExperienceLevel : Experience->DefaultLevel);
 	}
 	Store.FindCombatMutable(Id)->Grenades = Definition.GrenadeCount;
+	SetSecondaryWeapon(Id, Definition.SecondaryWeapon, Definition.SecondaryAmmo); // E-M6
 	UE_LOG(LogMilSim, Verbose, TEXT("Einheit %s erzeugt (%s) bei %s"), *Id.ToString(), *Definition.GetName(), *Params.Location.ToCompactString());
 	OnUnitCreated.Broadcast(Id);
 	return Id;
+}
+
+bool UMilUnitSubsystem::SetSecondaryWeapon(FMilUnitId Id, const UMilWeaponDefinition* Weapon, int32 Ammo)
+{
+	FMilUnitSecondary* Secondary = Store.FindSecondaryMutable(Id);
+	if (!Secondary)
+	{
+		return false;
+	}
+	*Secondary = FMilUnitSecondary();
+	if (Weapon && Weapon->Secondary.Effect != EMilSecondaryEffect::None)
+	{
+		Secondary->Weapon = Weapon;
+		Secondary->Ammo = FMath::Max(0, Ammo);
+	}
+	return true;
 }
 
 bool UMilUnitSubsystem::RemoveUnit(FMilUnitId Id)

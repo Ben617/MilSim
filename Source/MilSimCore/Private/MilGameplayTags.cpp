@@ -49,6 +49,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Captured, "MilSim.Condition.Captured", "Gefangen (hat sich ergeben, N-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Grenade, "MilSim.Command.Grenade", "Handgranate auf einen Ort werfen (N-M4)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_CloseCombat, "MilSim.Command.CloseCombat", "Nahkampf gegen einen Gegner (N-M5)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secondary, "MilSim.Command.Secondary", "Zusatzwaffe auf Ort bzw. Fahrzeug einsetzen; Parameter = Waffenkategorie (E-M6)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Idle, "MilSim.UnitState.Idle", "Einheit ohne aktiven Auftrag");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Moving, "MilSim.UnitState.Moving", "Einheit bewegt sich");

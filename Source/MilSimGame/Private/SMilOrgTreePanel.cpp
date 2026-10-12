@@ -698,6 +698,13 @@ void SMilOrgTreePanel::RefreshTacticBox()
 	{
 		Signature += TEXT("|") + Tactic.Key.ToString();
 	}
+	// Zusatzwaffen der Auswahl (E-M6), mit Bestand
+	TArray<TPair<FGameplayTag, FString>> Secondaries;
+	PlayerController->GetSecondaryChoices(Secondaries);
+	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
+	{
+		Signature += TEXT("|") + Secondary.Value;
+	}
 	if (Signature == TacticSignature)
 	{
 		return;
@@ -742,6 +749,10 @@ void SMilOrgTreePanel::RefreshTacticBox()
 	AddButton(TEXT("Unterdruecken"), MilSimTags::Command_Neutralize, FGameplayTag());
 	AddButton(TEXT("Handgranate"), MilSimTags::Command_Grenade, FGameplayTag());
 	AddButton(TEXT("Nahkampf"), MilSimTags::Command_CloseCombat, FGameplayTag());
+	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
+	{
+		AddButton(Secondary.Value, MilSimTags::Command_Secondary, Secondary.Key);
+	}
 	TacticBox->AddSlot().AutoHeight()
 	[
 		Wrap

@@ -37,7 +37,20 @@ namespace MilSim::VehicleDamage
 		{
 			return FHitOutcome();
 		}
-		return ApplyHit(Definition, Runtime, State, Damage * Factor, TNumericLimits<float>::Max(), Random);
+		FHitOutcome Outcome = ApplyHit(Definition, Runtime, State, Damage * Factor, TNumericLimits<float>::Max(), Random);
+		if (!State.bDestroyed && Definition.CatastrophicDamage > 0.f && Damage * Factor >= Definition.CatastrophicDamage)
+		{
+			// Totalverlust (E-M6): Rumpf zerstoert
+			const int32 Hull = Definition.FindZone(MilSimTags::VehicleZone_Hull);
+			if (Runtime.ZoneHealth.IsValidIndex(Hull))
+			{
+				Runtime.ZoneHealth[Hull] = 0.f;
+			}
+			State.bDestroyed = true;
+			State.bEngineOn = false;
+			Outcome.bDestroyed = true;
+		}
+		return Outcome;
 	}
 
 	FHitOutcome ApplyHit(const UMilVehicleDefinition& Definition, FMilVehicleRuntime& Runtime, FMilVehicleState& State,

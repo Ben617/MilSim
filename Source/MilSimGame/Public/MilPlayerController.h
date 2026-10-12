@@ -69,6 +69,8 @@ public:
 	// Taktiken (T-M2): erlaubte Taktiken der Auswahl (Tag, Name) und laufende Taktik; Befehl scharf schalten -> naechster
 	// Rechtsklick liefert das Ziel (Command = MilSim.Command.Tactic mit Taktik-Tag, Suppress oder Neutralize)
 	bool GetTacticChoices(TArray<TPair<FGameplayTag, FString>>& OutTactics, FString& OutRunning) const;
+	// Zusatzwaffen der Auswahl (E-M6): Waffenkategorie -> Beschriftung mit Bestand, z. B. "Panzerfaust (2)"
+	void GetSecondaryChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	void ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic = FGameplayTag());
 	void ClearArmedCommand() { ArmedCommand = FGameplayTag(); ArmedTactic = FGameplayTag(); }
 	FString GetArmedText() const;
@@ -140,6 +142,7 @@ private:
 	void SetCommandFeedback(const FString& Text);
 	// Fahrzeug unter dem Mauszeiger aus der letzten Kontextbestimmung (P5-M3)
 	mutable FMilVehicleId ContextVehicle;
+	mutable FMilVehicleId CursorEnemyVehicle;	// gegnerisches Fahrzeug unter dem Mauszeiger (Zusatzwaffe, E-M6)
 	void OnToggleDebugUI(const FInputActionValue& Value);
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);

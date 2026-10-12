@@ -7,6 +7,8 @@
 
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UStaticMeshComponent;
 
 // Explosionseffekt (E-M4, PLATZHALTER): kurzer Ring aus kleinen Wuerfeln, der sich bis zum Wirkungsradius ausdehnt und vergeht.
 // Reine Darstellung (keine Simulation); echte Partikel/Geraeusche spaeter mit Assets.
@@ -17,10 +19,11 @@ class MILSIMGAME_API AMilExplosionRingActor : public AActor
 
 public:
 	AMilExplosionRingActor();
-	void Start(float InRadius);
+	// Farbe von From nach To ueber InDuration (Explosion: gelb -> dunkelrot, 0,6 s; Signal E-M6: gruen, laenger)
+	void Start(float InRadius, const FLinearColor& From = FLinearColor(1.f, 0.85f, 0.2f), const FLinearColor& To = FLinearColor(0.35f, 0.05f, 0.f),
+		float InDuration = 0.6f);
 	virtual void Tick(float DeltaSeconds) override;
 
-	static constexpr float Duration = 0.6f;
 	static constexpr int32 Segments = 24;
 
 private:
@@ -28,7 +31,27 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Material;
 	float Radius = 500.f;
 	float Elapsed = 0.f;
+	float Duration = 0.6f;
+	FLinearColor ColorFrom, ColorTo;
 	void UpdateRing(float Alpha);
+};
+
+// Leuchtkugel (E-M6, PLATZHALTER): helle Kugel mit Punktlicht, sinkt langsam und erlischt nach der Brenndauer
+UCLASS(NotPlaceable, Transient)
+class MILSIMGAME_API AMilFlareActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AMilFlareActor();
+	void Start(float InRadius, float InSeconds);
+	virtual void Tick(float DeltaSeconds) override;
+
+private:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Ball;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> Light;
+	float Seconds = 20.f;
+	float Elapsed = 0.f;
 };
 
 // Bindet sich an das Explosionsereignis des Kampfsystems und erzeugt die Effekte
@@ -46,6 +69,8 @@ public:
 
 private:
 	void HandleExplosion(const FVector& Location, float Radius);
-	FDelegateHandle ExplosionHandle;
+	void HandleFlare(const FVector& Location, float Radius, float Seconds);
+	void HandleSignal(const FVector& Location, float Seconds);
+	FDelegateHandle ExplosionHandle, FlareHandle, SignalHandle;
 	int32 EffectsSpawned = 0;
 };
