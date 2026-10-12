@@ -32,7 +32,7 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
 |---|---|---|---|
-| Simulation Mech, Mittel | ≤ 6 ms | **7,95 ms** | ✗ (offen, Entscheidung des Benutzers) |
+| Simulation Mech, Mittel | ≤ 6 ms | **7,95 ms** | ✗ – vom Benutzer akzeptiert (2026-10-12); darf nicht schlechter werden |
 | Simulation Mech, p99 | ≤ 12 ms | **11,37 ms** | ✓ |
 | Simulation Fight, Mittel | ≤ 4 ms | **4,01 ms** | ≈ (Streuung ±10 %) |
 | Simulation Fight, p99 | ≤ 8 ms | **5,46 ms** | ✓ |
@@ -99,7 +99,7 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 5. Verbands-KI gestaffelt (`DecisionStep`) statt alle Verbände im selben Schritt.
 6. Bodenhöhe der Landfahrzeuge nur nach 2 m Fahrt neu gemessen; Nachrücken nur nach Ausfall geprüft; Fahrzeug-Sichtlinien der Aufklärung begrenzt, Motorgeräusch über die Schritte verteilt.
 
-**Offen:** Der Rest im Mech-Mittel ist vor allem die Schussmenge der 540 MGs (Geschosse, Treffer-, Sichtlinienprüfung). Mögliche Wege: Ergebnis akzeptieren, MG-Feuerrate/Pausen in den Daten senken, Budget anpassen – Entscheidung des Benutzers. Fight 5 040 mit 4,01 ms an der Grenze (Streuung, vorher 3,43–4,02 ms).
+**Entscheidung (2026-10-12):** Benutzer akzeptiert 7,95 ms. Der Rest im Mech-Mittel ist vor allem die Schussmenge der 540 MGs (Geschosse, Treffer-, Sichtlinienprüfung). Mögliche Wege: Ergebnis akzeptieren, MG-Feuerrate/Pausen in den Daten senken, Budget anpassen – Entscheidung des Benutzers. Fight 5 040 mit 4,01 ms an der Grenze (Streuung, vorher 3,43–4,02 ms).
 
 ### P5-M2 … P5-M4 – Fahrzeuge, Besatzung, Bodenbewegung (2026-10-12)
 

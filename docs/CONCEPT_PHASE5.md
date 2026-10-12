@@ -1,6 +1,6 @@
 # CONCEPT_PHASE5.md – Konzept Phase 5: Fahrzeuge
 
-Stand: 2026-10-12. **Abgeschlossen** (Tag `phase-5`; Entscheidungen §8, Annahmen 6 und 8 bestätigt). Umgesetzt: P5-M0 … P5-M9. Offen: Mech-Budget im Mittel verfehlt (§6). Grundlage: Ideen des Benutzers (2026-10-11), `docs/VISION.md` Abschnitt 4 und 10, Ergebnisse Phase 4 (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`).
+Stand: 2026-10-12. **Abgeschlossen** (Tag `phase-5`; Entscheidungen §8, Annahmen 6 und 8 bestätigt). Umgesetzt: P5-M0 … P5-M9. Mech-Budget im Mittel verfehlt, vom Benutzer akzeptiert (§6). Grundlage: Ideen des Benutzers (2026-10-11), `docs/VISION.md` Abschnitt 4 und 10, Ergebnisse Phase 4 (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`).
 
 ## 1. Ziel
 
@@ -204,7 +204,7 @@ Befehle → Formationszuordnung → LOD/Aggregation → Pfadbewegung + **Fahrzeu
   - Lastfall Mech mit 5 000 Soldaten + 500 Fahrzeugen: ≤ 6 ms Mittel / ≤ 12 ms p99
   - Fight und Assault behalten ihre Budgets
   - Befehlsspitze ≤ 30 ms
-- **Ergebnis P5-M9 (5 040 Soldaten, 540 Jeeps):** Mech 7,95 ms Mittel (✗, Ziel ≤ 6) / 11,37 ms p99 (✓); Fight 4,01 / 5,46 ms (Grenze, Streuung); Assault 2,99 / 3,96 ms (✓); Befehlsspitze ≤ 11,4 ms (✓). Rest im Mech-Mittel vor allem Schussmenge der 540 MGs → Entscheidung des Benutzers offen (akzeptieren, MG-Feuerrate senken oder Budget anpassen), Details `docs/PERFORMANCE.md`.
+- **Ergebnis P5-M9 (5 040 Soldaten, 540 Jeeps):** Mech 7,95 ms Mittel (✗, Ziel ≤ 6) / 11,37 ms p99 (✓); Fight 4,01 / 5,46 ms (Grenze, Streuung); Assault 2,99 / 3,96 ms (✓); Befehlsspitze ≤ 11,4 ms (✓). Rest im Mech-Mittel vor allem Schussmenge der 540 MGs → vom Benutzer akzeptiert (2026-10-12), Details `docs/PERFORMANCE.md`.
 
 ## 7. Risiken
 

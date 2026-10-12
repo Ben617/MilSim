@@ -76,6 +76,16 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 **Risiken:** Navigation für Wasser/Luft (eigene Navmesh-Agenten bzw. eigene Lösung); Physik bewusst vermeiden.
 **Offene Entscheidungen:** Detailgrad Schadensmodell; Fahrzeuge in Formationen.
 
+## Formationskapitel (nach Phase 5, vor Phase 6)
+
+**Stand:** Konzept `docs/CONCEPT_FORMATIONS.md` (Entwurf, Freigabe ausstehend). Fahrzeuge: Kolonne, Gefechtsgliederung, 360°-Sicherung, verteilte Aufstellung; Trupp: Keil, Schützenreihe, Schützenrudel, Diamant, 360°, Linie; Zug: Kolonne 3 × x (Block), hintereinander, nebeneinander; Kompanie: hintereinander, nebeneinander; Anzeige der möglichen Formationen; Wasser/Ufer besser kennzeichnen.
+
+## Vorgemerkt für spätere Kapitel (Benutzer, 2026-10-12)
+
+- **Taktikkapitel:** Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten.
+- **Soldatenfähigkeiten:** Nahkampfangriff (u. a.), Erfahrungsstufen.
+- Reihenfolge und Zuordnung zu Phasen nach Absprache.
+
 ## Phase 6 – Logistik
 
 **Ziel:** Versorgungsketten mit realen, mengenmäßig begrenzten Gütern.
