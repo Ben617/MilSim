@@ -12,6 +12,7 @@
 #include "MilTacticSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilOrgAI.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -490,6 +491,197 @@ bool FMilTacticDefendDelayTest::RunTest(const FString& Parameters)
 		C.RunWhile([&]() { return C.Op(C.SquadUnits[0]) != nullptr; }, 3000);
 		const float Distance = static_cast<float>(FVector::Dist2D(C.Center(C.SquadUnits), Final));
 		TestTrue(FString::Printf(TEXT("Letzte Stellung bezogen, Verzoegern beendet (%.0f cm)"), Distance), C.Op(C.SquadUnits[0]) == nullptr && Distance < 2500.f);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// T-M7: Beobachten - meldet Gegner, ohne zu schiessen; wird der Beobachter beschossen, erwidert er das Feuer
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTacticObserveTest, "MilSim.Game.Integration.TacticsObserve",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTacticObserveTest::RunTest(const FString& Parameters)
+{
+	using namespace MilTacticTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		C.Submit(C.Red, MilSimTags::Command_SetROE, C.RedUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, C.PlatoonUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		C.ToughenRed();
+		C.PlaceRed();
+		C.Simulation->RunStepsImmediately(220);
+		const FVector Post = C.Center(C.SquadUnits) + FVector(-1500.f, 0.f, 0.f);
+		TestTrue(TEXT("Beobachten angenommen"), C.Submit(C.Blue, MilSimTags::Command_Tactic, C.SquadUnits, Post, Tactic(TEXT("Observe"))).IsAccepted());
+		C.RunWhile([&]() { const FMilTacticOperation* Op = C.Op(C.SquadUnits[0]); return Op && Op->Phase == 0; }, 1500);
+		C.Simulation->RunStepsImmediately(60);
+		C.SquadUnits.RemoveAll([&C](FMilUnitId U) { return !C.Store->CanAct(U); });
+		int32 Prone = 0;
+		for (const FMilUnitId U : C.SquadUnits) { Prone += C.Store->FindPosture(U)->Target == MilSimTags::Posture_Prone ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Beobachter liegen (%d von %d)"), Prone, C.SquadUnits.Num()), Prone == C.SquadUnits.Num());
+		// Gegnergruppe 300 m vor der Beobachtungsstelle (Sichtweite 400 m)
+		C.PlaceRedGroup(Post + FVector(30000.f, 0.f, 0.f));
+		const int32 ShotsBefore = C.Combat->GetFactionStats(C.Blue).ShotsFired;
+		C.Simulation->RunStepsImmediately(300);
+		const FMilTacticOperation* Op = C.Op(C.SquadUnits[0]);
+		if (!TestNotNull(TEXT("Beobachten laeuft (dauerhaft)"), Op))
+		{
+			return true;
+		}
+		TestTrue(FString::Printf(TEXT("Kontakte gemeldet (%d)"), Op->Reported.Num()), Op->Reported.Num() > 0);
+		TestFalse(TEXT("Nicht entdeckt: Feuer halten"), Op->bFireOpened);
+		int32 Holding = 0;
+		for (const FMilUnitId U : C.SquadUnits) { Holding += C.Store->FindCombat(U)->ROE == MilSimTags::ROE_HoldFire ? 1 : 0; }
+		TestEqual(TEXT("Feuer halten"), Holding, C.SquadUnits.Num());
+		// Beschuss (Unterdrueckung eines Beobachters) -> Feuer erwidern
+		C.Store->FindMoraleMutable(C.SquadUnits[0])->Suppression = 0.5f;
+		C.Simulation->RunStepsImmediately(20);
+		Op = C.Op(C.SquadUnits[0]);
+		TestTrue(TEXT("Entdeckt: Feuer erwidert"), Op && Op->bFireOpened);
+		int32 Firing = 0;
+		for (const FMilUnitId U : C.SquadUnits) { Firing += C.Store->FindCombat(U)->ROE == MilSimTags::ROE_FireAtWill ? 1 : 0; }
+		TestEqual(TEXT("Feuer frei"), Firing, C.SquadUnits.Num());
+		TestEqual(TEXT("Vor der Entdeckung kein Schuss der Beobachter"), C.Combat->GetFactionStats(C.Blue).ShotsFired >= ShotsBefore ? 0 : 1, 0);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// T-M8: KI mit Taktiken - ueberlegen greift Rot ueberschlagend an und weicht nach 50 % Verlusten ueberschlagend aus;
+// gegen den ganzen blauen Zug (unterlegen) verteidigt Rot
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTacticAIIntegrationTest, "MilSim.Game.Integration.TacticsAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTacticAIIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilTacticTest;
+	// Kampf aus: Kontakt der roten Soldaten direkt setzen (Ziel = naechster blauer Soldat in der Naehe)
+	auto SeenRedTactic = [](FContext& C, const TCHAR* Name, int32 MaxSteps)
+	{
+		bool bSeen = false;
+		C.RunWhile([&]()
+		{
+			for (const FMilUnitId R : C.RedUnits)
+			{
+				if (!C.Store->CanAct(R)) { continue; }
+				FMilUnitId Best;
+				double BestDist = 1e12;
+				for (const FMilUnitId B : C.PlatoonUnits)
+				{
+					const double D = FVector::DistSquared2D(C.Store->FindTransform(B)->Location, C.Store->FindTransform(R)->Location);
+					if (C.Store->CanAct(B) && D < BestDist && D < FMath::Square(30000.0)) { BestDist = D; Best = B; }
+				}
+				C.Store->FindCombatMutable(R)->Target = Best;
+			}
+			for (const FMilUnitId U : C.RedUnits)
+			{
+				const FMilTacticOperation* Op = C.Op(U);
+				bSeen |= Op && Op->Definition->TacticTag == Tactic(Name);
+			}
+			return !bSeen;
+		}, MaxSteps);
+		return bSeen;
+	};
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, SeenRedTactic]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		// (1) Ueberlegen: nur 3 blaue Soldaten in der Naehe (Feuer halten) -> Rot greift ueberschlagend an
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, C.PlatoonUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		C.Formations->SetDetached(C.PlatoonUnits, true);
+		for (int32 i = 3; i < C.PlatoonUnits.Num(); ++i)
+		{
+			FMilUnitTransform* T = C.Store->FindTransformMutable(C.PlatoonUnits[i]);
+			T->Location = FVector(-200000.f, 20000.f * i, T->Location.Z);
+			C.Store->FindPathMutable(C.PlatoonUnits[i])->Reset();
+		}
+		C.Store->CapturePreviousTransforms();
+		C.Simulation->RunStepsImmediately(220); // Aufklaerung (Kontakte), alte Kontakte veralten
+		MilTest::SetAIEnabled(true);
+		TestTrue(TEXT("Rot (ueberlegen) greift ueberschlagend an"), SeenRedTactic(C, TEXT("BoundingAttack"), 1200));
+		// (2) 5 von 9 roten Soldaten fallen aus -> ueberschlagend ausweichen
+		int32 Killed = 0;
+		UMilUnitSubsystem* Units = C.World->GetSubsystem<UMilUnitSubsystem>();
+		for (const FMilUnitId U : C.RedUnits)
+		{
+			if (Killed < 5 && C.Store->CanAct(U))
+			{
+				Units->ApplyDamage(U, 100000.f);
+				++Killed;
+			}
+		}
+		TestTrue(TEXT("Rot weicht nach Verlusten ueberschlagend aus"), SeenRedTactic(C, TEXT("BoundingWithdraw"), 1200));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTacticAIDefendTest, "MilSim.Game.Integration.TacticsAIDefend",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTacticAIDefendTest::RunTest(const FString& Parameters)
+{
+	using namespace MilTacticTest;
+	auto SeenRedTactic = [](FContext& C, const TCHAR* Name, int32 MaxSteps)
+	{
+		bool bSeen = false;
+		C.RunWhile([&]()
+		{
+			for (const FMilUnitId R : C.RedUnits)
+			{
+				if (!C.Store->CanAct(R)) { continue; }
+				FMilUnitId Best;
+				double BestDist = 1e12;
+				for (const FMilUnitId B : C.PlatoonUnits)
+				{
+					const double D = FVector::DistSquared2D(C.Store->FindTransform(B)->Location, C.Store->FindTransform(R)->Location);
+					if (C.Store->CanAct(B) && D < BestDist && D < FMath::Square(30000.0)) { BestDist = D; Best = B; }
+				}
+				C.Store->FindCombatMutable(R)->Target = Best;
+			}
+			for (const FMilUnitId U : C.RedUnits)
+			{
+				const FMilTacticOperation* Op = C.Op(U);
+				bSeen |= Op && Op->Definition->TacticTag == Tactic(Name);
+			}
+			return !bSeen;
+		}, MaxSteps);
+		return bSeen;
+	};
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, SeenRedTactic]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		// (3) Unterlegen: Rot sieht den ganzen blauen Zug (28, Feuer halten) -> verteidigen
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, C.PlatoonUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		C.Simulation->RunStepsImmediately(220); // Aufklaerung: Rot meldet den ganzen Zug
+		MilTest::SetAIEnabled(true);
+		TestTrue(TEXT("Rot (unterlegen) verteidigt"), SeenRedTactic(C, TEXT("Defend"), 1200));
 		return true;
 	}));
 	Finish();

@@ -64,6 +64,23 @@ struct MILSIMCORE_API FMilOrgAIParams
 	// Hoechstens so lange auf das Aufsitzen warten, dann zu Fuss
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Seconds"))
 	float MountTimeout = 40.f;
+
+	// Taktiken (Taktikkapitel T-M8): Angriff ueberschlagend, Ausweichen ueberschlagend, bei Unterlegenheit Verteidigen,
+	// Unterstuetzung durch Niederhalten der Bedrohung (innerhalb SuppressSupportRange, sonst Vorgehen)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics")
+	bool bUseTactics = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (Categories = "MilSim.Tactic"))
+	FGameplayTag AttackTactic;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (Categories = "MilSim.Tactic"))
+	FGameplayTag WithdrawTactic;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (Categories = "MilSim.Tactic"))
+	FGameplayTag DefendTactic;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SuppressSupportRange = 25000.f;
 };
 
 UCLASS(BlueprintType)
@@ -102,6 +119,7 @@ struct FMilOrgAIPerception
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
+	int32 NearbyContacts = 0;		// frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8: Unterlegenheit erkennen)
 	bool bThreatNearby = false;		// bekannte Bedrohung der eigenen Fraktion im Unterstuetzungsradius (Gefahrenkarte)
 	FVector ThreatCenter = FVector::ZeroVector;
 	// Fahrzeuge (P5-M8)
@@ -125,6 +143,7 @@ struct FMilOrgAIMemory
 	bool bAwaitingMount = false;
 	float MountWait = 0.f;
 	FGameplayTag PendingOrderType;
+	FGameplayTag PendingOrderParameter;
 	FVector PendingOrderTarget = FVector::ZeroVector;
 };
 
@@ -141,6 +160,7 @@ struct FMilOrgAIActions
 	// Auftrag (P4-M8): Angreifen, Verteidigen, Bewegen ... (MilSim.Command.*)
 	bool bOrder = false;
 	FGameplayTag OrderType;
+	FGameplayTag OrderParameter;		// z. B. Taktik bei MilSim.Command.Tactic (T-M8)
 	FVector OrderTarget = FVector::ZeroVector;
 
 	// Fahrzeuge (P5-M8)

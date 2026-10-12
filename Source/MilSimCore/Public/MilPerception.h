@@ -65,6 +65,10 @@ public:
 	int32 NumSeen(double Now, double SeenMemorySeconds) const;
 	// Alle Kontakte nach Einheiten-ID sortiert (deterministische Auswertung)
 	void GetSorted(TArray<const FMilContact*>& Out) const;
+	// Ohne Sortieren (Taktikkapitel, Leistung): naechster bzw. Anzahl frischer Kontakte (Meldung seit FreshSeconds) im Umkreis,
+	// Filter fuer handlungsfaehige Einheiten; Gleichstand nach Einheiten-ID (reproduzierbar)
+	const FMilContact* FindNearest(const FVector& From, float MaxDistance, double Now, double FreshSeconds, TFunctionRef<bool(FMilUnitId)> Filter) const;
+	int32 CountNear(const FVector& From, float Radius, double Now, double FreshSeconds, TFunctionRef<bool(FMilUnitId)> Filter) const;
 	void Reset() { Contacts.Reset(); VehicleContacts.Reset(); }
 
 private:

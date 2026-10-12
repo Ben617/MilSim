@@ -43,6 +43,7 @@ bool FMilEnemyAIP4IntegrationTest::RunTest(const FString& Parameters)
 		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
 		const UMilOrderSubsystem* Orders = World->GetSubsystem<UMilOrderSubsystem>();
 		UMilOrgAISubsystem* AI = World->GetSubsystem<UMilOrgAISubsystem>();
+		AI->GetParamsMutable().bUseTactics = false; // Phase-4-Verhalten; KI mit Taktiken: MilSim.Game.Integration.TacticsAI
 		const FMilOrganizationModel& Model = Orgs->GetModel();
 		FMilUnitStore& Store = UnitSys->GetStoreMutable();
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));

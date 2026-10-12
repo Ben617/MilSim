@@ -1,7 +1,7 @@
 """Legt die Taktiken des Taktikkapitels an (idempotent, docs/CONCEPT_TACTICS.md).
 
-Angriff, ueberschlagend angreifen, Ausweichen, ueberschlagend ausweichen, Verzoegern, Verteidigen (PLATZHALTER-Werte,
-je Taktik im Asset anpassbar).
+Angriff, ueberschlagend angreifen, Ausweichen, ueberschlagend ausweichen, Verzoegern, Verteidigen, Beobachten (PLATZHALTER-Werte,
+je Taktik im Asset anpassbar); KI-Standard (DA_OrgAI_Default) nutzt die Taktiken (T-M8).
 
 Voraussetzung: create_phase1_content.py.
 Ausfuehren (Editor geschlossen):
@@ -91,6 +91,10 @@ TACTICS = [
     ("DA_Tactic_Defend", "MilSim.Tactic.Defend", "Verteidigen", lambda: [
         phase("Verteidigen", "DEFEND", []),
     ]),
+    ("DA_Tactic_Observe", "MilSim.Tactic.Observe", "Beobachten", lambda: [
+        phase("Beobachtungsstelle beziehen", "MOVE", [transition("PHASE_COMPLETE", 1)], roe="MilSim.ROE.HoldFire"),
+        phase("Beobachten", "OBSERVE", []),
+    ]),
 ]
 
 
@@ -108,8 +112,21 @@ def main():
         asset.set_editor_property("position_spacing", 15000.0)
         asset.set_editor_property("delay_trigger_distance", 20000.0)
         asset.set_editor_property("delay_loss_fraction", 0.25)
+        asset.set_editor_property("observe_range", 60000.0)
         save(asset)
-    log("Taktiken fertig.")
+    # KI nutzt die Taktiken (T-M8)
+    ai = eal.load_asset(DATA_ROOT + "/AI/DA_OrgAI_Default")
+    if ai is None:
+        raise RuntimeError("DA_OrgAI_Default fehlt (zuerst create_phase1_content.py)")
+    params = ai.get_editor_property("params")
+    params.set_editor_property("use_tactics", True)
+    params.set_editor_property("attack_tactic", make_tag("MilSim.Tactic.BoundingAttack"))
+    params.set_editor_property("withdraw_tactic", make_tag("MilSim.Tactic.BoundingWithdraw"))
+    params.set_editor_property("defend_tactic", make_tag("MilSim.Tactic.Defend"))
+    params.set_editor_property("suppress_support_range", 25000.0)
+    ai.set_editor_property("params", params)
+    save(ai)
+    log("Taktiken fertig (KI nutzt Taktiken).")
 
 
 main()

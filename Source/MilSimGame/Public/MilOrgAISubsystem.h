@@ -46,6 +46,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleMovementSubsystem> VehicleMovementSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilPerceptionSubsystem> PerceptionSubsystem;
 
 	FMilOrgAIParams Params;
 	TMap<FMilOrgId, FMilOrgAIMemory> Memories;

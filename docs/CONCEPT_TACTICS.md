@@ -1,6 +1,6 @@
 # CONCEPT_TACTICS.md – Taktikkapitel
 
-Stand: 2026-10-12. **Entwurf, wartet auf Freigabe** („ok“; offene Entscheidungen §8). Grundlage: vorgemerkte Taktiken des Benutzers (2026-10-12): Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten. Vorhandene Grundlagen aus Phase 4 (`docs/CONCEPT_PHASE4.md`) und dem Formationskapitel (`docs/CONCEPT_FORMATIONS.md`).
+Stand: 2026-10-12. **Abgeschlossen** (T-M1 … T-M9, Tag `tactics`; Entscheidungen §8 wie vorgeschlagen freigegeben). Abweichungen: kein zweiter Klick (Stellungen werden berechnet); Alt + Rechtsklick auf den Boden ist jetzt Niederhalten (Verteidigen über das Panel); Stopp löscht auch ein befohlenes Ziel; Überschlagen nur Infanterie; KI wählt Verzögern/Beobachten nicht selbst; Gegnerstärke der KI mit Taktiken aus eigenen Zielen und frischen Kontakten. Grundlage: vorgemerkte Taktiken des Benutzers (2026-10-12): Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten. Vorhandene Grundlagen aus Phase 4 (`docs/CONCEPT_PHASE4.md`) und dem Formationskapitel (`docs/CONCEPT_FORMATIONS.md`).
 
 Nicht in diesem Kapitel, ebenfalls vorgemerkt: **Nahkampfangriff** und **Erfahrungsstufen** (eigenes Kapitel, §8 Nr. 1).
 

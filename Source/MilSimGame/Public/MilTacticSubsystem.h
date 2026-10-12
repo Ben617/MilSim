@@ -52,6 +52,8 @@ struct FMilTacticOperation
 	TSet<FMilCommandId> Issued;
 	int64 LastIssueStep = 0;
 	FString Role;					// Anzeige: was gerade geschieht
+	// Beobachten: gemeldete Kontakte (Einheiten), Feuer erwidert
+	TSet<FMilUnitId> Reported;
 };
 
 // Taktikkapitel (T-M1 ... T-M6): fuehrt Taktiken (UMilTacticDefinition) als Phasen aus und erteilt dafuer normale Befehle
@@ -105,6 +107,12 @@ private:
 	void StartBoundLeg(FMilTacticOperation& Op);
 	void StartDefend(FMilTacticOperation& Op, const FVector& Center, const FVector& Front);
 	void UpdateDefendFire(FMilTacticOperation& Op);
+	void UpdateObserve(FMilTacticOperation& Op);
+public:
+	// Beobachten (T-M7): Meldung neuer Kontakte (Taktik, Kontakt-Einheit, Ort)
+	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilContactReported, FMilCommandId, FMilUnitId, const FVector&);
+	FMilContactReported OnContactReported;
+private:
 
 	// Hilfen
 	FMilCommandId Issue(FMilTacticOperation& Op, const FGameplayTag& Type, TConstArrayView<FMilUnitId> Units, const FVector& Target,

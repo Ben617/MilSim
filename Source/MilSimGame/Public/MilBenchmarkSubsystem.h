@@ -17,6 +17,7 @@ enum class EMilBenchmarkScenario : uint8
 	Far,    // Fronten bei -/+650 m (kein Gegner naeher als 1,1 km): alle Verbaende aggregiert, ruecken 100 m vor, Kampf/KI an
 	Assault, // Phase 4 (P4-M9): je Verband ein Angriffsauftrag 200 m nach vorn (Befehlsketten nach Doktrin), Kampf/KI/Moral/Deckung an
 	Mech,    // Phase 5 (P5-M9): Zuege mit je einem Jeep pro Gruppe, aufgesessen (soweit Plaetze), schnell 100 m vor, Kampf/KI an
+	Tactics, // Taktikkapitel (T-M9): Seite 0 greift je Verband ueberschlagend 200 m nach vorn an, Seite 1 verteidigt (Abschnitte), Kampf/KI an
 };
 
 USTRUCT()
@@ -67,7 +68,7 @@ struct FMilBenchmarkResult
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem

@@ -551,7 +551,8 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 		{
 			FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
 			Combat->OrderedTarget = Request.TargetUnit;
-			Combat->SearchCooldown = 0.f;
+			// Neu bewerten, gestaffelt ueber 0,5 s (Taktiken erteilen solche Auftraege an viele Teile zugleich)
+			Combat->SearchCooldown = FMath::Min(Combat->SearchCooldown, (Unit.Value % 10) * 0.05f);
 		}
 	}
 }

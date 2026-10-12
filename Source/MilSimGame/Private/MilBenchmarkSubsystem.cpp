@@ -51,7 +51,7 @@ namespace
 	bool ScenarioUsesCombat(EMilBenchmarkScenario Scenario)
 	{
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
-			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech;
+			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics;
 	}
 }
 
@@ -148,6 +148,13 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		Request.CommandType = bAssault ? MilSimTags::Command_Assault : MilSimTags::Command_MoveFast;
 		Request.Units = Units;
 		Request.TargetLocation = Centroid + FVector(Side == 0 ? Advance : -Advance, 0.f, 0.f);
+		if (Scenario == EMilBenchmarkScenario::Tactics)
+		{
+			// Taktikkapitel (T-M9): Seite 0 greift ueberschlagend 200 m nach vorn an, Seite 1 verteidigt am Ort
+			Request.CommandType = MilSimTags::Command_Tactic;
+			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.BoundingAttack") : TEXT("MilSim.Tactic.Defend"));
+			Request.TargetLocation = Side == 0 ? Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f) : Centroid;
+		}
 		const FMilCommandResult Result = Commands->SubmitRequest(Request);
 		if (!Result.IsAccepted())
 		{
@@ -442,7 +449,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -464,6 +471,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Far: return TEXT("Far");
 	case EMilBenchmarkScenario::Assault: return TEXT("Assault");
 	case EMilBenchmarkScenario::Mech: return TEXT("Mech");
+	case EMilBenchmarkScenario::Tactics: return TEXT("Tactics");
 	default: return TEXT("?");
 	}
 }
@@ -472,14 +480,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

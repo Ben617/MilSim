@@ -1,4 +1,5 @@
 #include "MilOrgAISubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilCommandSubsystem.h"
 #include "MilCoverSubsystem.h"
@@ -32,6 +33,7 @@ void UMilOrgAISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
+	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 
 	if (const UMilOrgAIDefinition* Definition = GetDefault<UMilSimSettings>()->DefaultOrgAI.LoadSynchronous())
 	{
@@ -167,6 +169,15 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		Perception.BoardingUnits += CrewSubsystem->IsBoarding(Unit) && !CrewSubsystem->IsMounted(Unit) ? 1 : 0;
 	}
 	Perception.KnownEnemies = KnownEnemies.Num();
+	// Frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8)
+	if (Params.bUseTactics)
+	{
+		if (const FMilContactList* Contacts = PerceptionSubsystem->FindContacts(Node->Faction))
+		{
+			Perception.NearbyContacts = Contacts->CountNear(Perception.OwnCentroid, Params.SupportRadius, PerceptionSubsystem->GetTime(), 10.0,
+				[&Store](FMilUnitId Unit) { return Unit.IsValid() && Store.CanAct(Unit); });
+		}
+	}
 	// Bekannte Bedrohung der eigenen Fraktion (Gefahrenkarte, P4-M7) im Unterstuetzungsradius
 	if (const FMilThreatMap* Threats = CoverSubsystem->FindThreatMap(Node->Faction))
 	{
@@ -256,6 +267,6 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	if (Actions.bOrder)
 	{
 		// Auftrag (Angriff, Halten, Bewegen); Verbaende mit Doktrin werden dabei als Befehlskette zerlegt
-		Submit(Actions.OrderType, FGameplayTag(), Actions.OrderTarget);
+		Submit(Actions.OrderType, Actions.OrderParameter, Actions.OrderTarget);
 	}
 }

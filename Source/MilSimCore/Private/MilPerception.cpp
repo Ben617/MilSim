@@ -90,6 +90,39 @@ int32 FMilContactList::NumSeen(double Now, double SeenMemorySeconds) const
 	return Count;
 }
 
+const FMilContact* FMilContactList::FindNearest(const FVector& From, float MaxDistance, double Now, double FreshSeconds, TFunctionRef<bool(FMilUnitId)> Filter) const
+{
+	const FMilContact* Best = nullptr;
+	double BestDistSq = static_cast<double>(MaxDistance) * MaxDistance;
+	for (const TPair<FMilUnitId, FMilContact>& Pair : Contacts)
+	{
+		const FMilContact& Contact = Pair.Value;
+		if (Now - Contact.LastUpdateTime > FreshSeconds)
+		{
+			continue;
+		}
+		const double DistSq = FVector::DistSquared2D(From, Contact.Location);
+		if ((DistSq < BestDistSq || (Best && DistSq == BestDistSq && Contact.Unit < Best->Unit)) && Filter(Contact.Unit))
+		{
+			BestDistSq = DistSq;
+			Best = &Contact;
+		}
+	}
+	return Best;
+}
+
+int32 FMilContactList::CountNear(const FVector& From, float Radius, double Now, double FreshSeconds, TFunctionRef<bool(FMilUnitId)> Filter) const
+{
+	int32 Count = 0;
+	const double RadiusSq = static_cast<double>(Radius) * Radius;
+	for (const TPair<FMilUnitId, FMilContact>& Pair : Contacts)
+	{
+		const FMilContact& Contact = Pair.Value;
+		Count += Now - Contact.LastUpdateTime <= FreshSeconds && FVector::DistSquared2D(From, Contact.Location) <= RadiusSq && Filter(Contact.Unit) ? 1 : 0;
+	}
+	return Count;
+}
+
 void FMilContactList::GetSorted(TArray<const FMilContact*>& Out) const
 {
 	Out.Reset(Contacts.Num());

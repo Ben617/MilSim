@@ -144,13 +144,18 @@ void UMilTacticSubsystem::SimulateStep(float StepSeconds)
 	{
 		Op.SecondsInPhase += StepSeconds;
 	}
-	if (StepIndex % UpdateInterval != 0 || Operations.IsEmpty())
+	if (Operations.IsEmpty())
 	{
 		return;
 	}
 	for (int32 i = Operations.Num() - 1; i >= 0; --i)
 	{
 		FMilTacticOperation& Op = Operations[i];
+		// Gestaffelt: jede Taktik alle UpdateInterval Schritte, verteilt nach ihrer ID (keine Befehlsspitzen)
+		if ((StepIndex + Op.Id.Value) % UpdateInterval != 0)
+		{
+			continue;
+		}
 		if (ActiveUnits(Op.Units).IsEmpty())
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s ausgefallen"), *Op.Definition->DisplayName.ToString(), *Op.Name);
@@ -328,28 +333,17 @@ bool UMilTacticSubsystem::FindNearestContact(const FGameplayTag& Faction, const 
 	{
 		return false;
 	}
+	// Nur frische Kontakte (gesehen bzw. gehoert in den letzten ContactFreshSeconds), handlungsfaehig; ohne Sortieren
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
-	TArray<const FMilContact*> Sorted;
-	Contacts->GetSorted(Sorted);
-	float Best = MaxDistance;
-	bool bFound = false;
-	for (const FMilContact* Contact : Sorted)
+	const FMilContact* Nearest = Contacts->FindNearest(From, FMath::Min(MaxDistance, 1.0e7f), PerceptionSubsystem->GetTime(), ContactFreshSeconds,
+		[&Store](FMilUnitId Unit) { return Unit.IsValid() && Store.CanAct(Unit); });
+	if (!Nearest)
 	{
-		// Nur frische Kontakte (gesehen bzw. gehoert in den letzten ContactFreshSeconds), handlungsfaehig
-		if (!Contact->Unit.IsValid() || !Store.CanAct(Contact->Unit) || PerceptionSubsystem->GetTime() - Contact->LastUpdateTime > ContactFreshSeconds)
-		{
-			continue;
-		}
-		const float Distance = static_cast<float>(FVector::Dist2D(From, Contact->Location));
-		if (Distance < Best)
-		{
-			Best = Distance;
-			OutLocation = Contact->Location;
-			OutUnit = Contact->Unit;
-			bFound = true;
-		}
+		return false;
 	}
-	return bFound;
+	OutLocation = Nearest->Location;
+	OutUnit = Nearest->Unit;
+	return true;
 }
 
 FVector UMilTacticSubsystem::SnapToCover(const FVector& Location, float Radius) const
@@ -441,6 +435,19 @@ void UMilTacticSubsystem::StartPhase(FMilTacticOperation& Op, int32 PhaseIndex)
 			Front = (Enemy - Op.Target) * FVector(1.f, 1.f, 0.f);
 		}
 		StartDefend(Op, Op.Target, Front);
+		break;
+	}
+	case EMilTacticBehavior::Observe:
+	{
+		// Beobachten (T-M7): liegen, Feuer halten (Beobachten-Auftrag), Blick in die Anmarschrichtung
+		Op.Parts.Reset();
+		FMilTacticPart& Part = Op.Parts.AddDefaulted_GetRef();
+		Part.Units = ActiveUnits(Op.Units);
+		Part.Name = TEXT("alle");
+		Part.Command = Issue(Op, MilSimTags::Command_Observe, Part.Units, Op.Target);
+		Op.bFireOpened = false;
+		Op.Reported.Reset();
+		Op.Role = TEXT("beobachtet, Feuer halten");
 		break;
 	}
 	case EMilTacticBehavior::Delay:
@@ -565,6 +572,62 @@ void UMilTacticSubsystem::UpdateDefendFire(FMilTacticOperation& Op)
 	}
 }
 
+void UMilTacticSubsystem::UpdateObserve(FMilTacticOperation& Op)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const TArray<FMilUnitId> Active = ActiveUnits(Op.Units);
+	FVector Center;
+	if (!Centroid(Active, Center))
+	{
+		return;
+	}
+	// Neue Kontakte in Beobachtungsweite melden
+	if (const FMilContactList* Contacts = PerceptionSubsystem->FindContacts(Op.Faction))
+	{
+		TArray<const FMilContact*> Sorted;
+		Contacts->GetSorted(Sorted);
+		for (const FMilContact* Contact : Sorted)
+		{
+			if (Contact->Unit.IsValid() && !Op.Reported.Contains(Contact->Unit) && Store.CanAct(Contact->Unit)
+				&& PerceptionSubsystem->GetTime() - Contact->LastUpdateTime <= ContactFreshSeconds
+				&& FVector::Dist2D(Center, Contact->Location) <= Op.Definition->ObserveRange)
+			{
+				Op.Reported.Add(Contact->Unit);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s meldet Kontakt %s bei %s"), *Op.Definition->DisplayName.ToString(), *Op.Name,
+					*Contact->Unit.ToString(), *Contact->Location.ToCompactString());
+				OnContactReported.Broadcast(Op.Id, Contact->Unit, Contact->Location);
+			}
+		}
+	}
+	if (Op.bFireOpened)
+	{
+		return;
+	}
+	// Entdeckt: unter Beschuss oder ein Gegner hat einen Beobachter als Ziel -> Feuer erwidern
+	bool bDetected = false;
+	for (const FMilUnitId Unit : Active)
+	{
+		bDetected |= Store.FindMorale(Unit)->Suppression > 0.2f;
+	}
+	if (!bDetected)
+	{
+		const TConstArrayView<FMilUnitCombat> Combat = Store.GetCombat();
+		const TConstArrayView<FMilUnitIdentity> Identities = Store.GetIdentities();
+		for (int32 j = 0; j < Combat.Num() && !bDetected; ++j)
+		{
+			bDetected = Identities[j].Faction != Op.Faction && Combat[j].Target.IsValid() && Active.Contains(Combat[j].Target);
+		}
+	}
+	if (bDetected)
+	{
+		Op.bFireOpened = true;
+		Issue(Op, MilSimTags::Command_SetROE, Active, FVector::ZeroVector, FMilUnitId(), MilSimTags::ROE_FireAtWill);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Taktik %s: %s entdeckt - erwidert das Feuer"), *Op.Definition->DisplayName.ToString(), *Op.Name);
+	}
+	Op.Role = FString::Printf(TEXT("%s, %d Kontakte gemeldet"), Op.bFireOpened ? TEXT("entdeckt - erwidert das Feuer") : TEXT("beobachtet, Feuer halten"),
+		Op.Reported.Num());
+}
+
 bool UMilTacticSubsystem::UpdateOperation(FMilTacticOperation& Op)
 {
 	const FMilTacticPhase& Phase = Op.Definition->Phases[Op.Phase];
@@ -614,6 +677,10 @@ bool UMilTacticSubsystem::UpdateOperation(FMilTacticOperation& Op)
 		Op.bPhaseComplete = bAllDone;
 		break;
 	}
+	case EMilTacticBehavior::Observe:
+		UpdateObserve(Op);
+		Op.bPhaseComplete = false; // dauerhaft
+		break;
 	case EMilTacticBehavior::Delay:
 	{
 		if (Op.bDelayMoving)

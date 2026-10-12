@@ -100,6 +100,7 @@ bool FMilEnemyAIIntegrationTest::RunTest(const FString& Parameters)
 		FMilOrgAIParams& AIParams = W->GetSubsystem<UMilOrgAISubsystem>()->GetParamsMutable();
 		AIParams.bCanAttack = false;
 		AIParams.bCanSupport = false;
+		AIParams.bUseTactics = false; // KI mit Taktiken: MilSim.Game.Integration.TacticsAI
 		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs())
 		{
 			if (Orgs->GetModel().FindOrg(Root)->Faction != Blue()) { State->RedRoot = Root; }

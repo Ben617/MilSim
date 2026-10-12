@@ -17,6 +17,7 @@ enum class EMilTacticBehavior : uint8
 	Bound,		// ueberschlagen: zwei Teile im Wechsel - einer ueberwacht/haelt nieder, der andere springt am anderen vorbei
 	Defend,		// Stellungen am Ziel beziehen (Abschnitte quer zur Front, in Deckung), Feuer erst ab Feuereroeffnungsentfernung
 	Delay,		// verzoegern: Stellungsfolge zum Ziel; je Stellung kaempfen, bei Ausloeser auf die naechste ausweichen
+	Observe,	// beobachten (T-M7): liegend, Feuer halten, Kontakte melden; erst bei Entdeckung/Beschuss Feuer erwidern
 };
 
 UENUM(BlueprintType)
@@ -119,6 +120,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tactic", meta = (ClampMin = "0", ClampMax = "1"))
 	float DelayLossFraction = 0.25f;
+
+	// Beobachten: Kontakte in dieser Entfernung werden gemeldet
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Tactic", meta = (Units = "Centimeters"))
+	float ObserveRange = 60000.f;
 };
 
 // Lage einer laufenden Taktik fuer die Wechselbedingungen

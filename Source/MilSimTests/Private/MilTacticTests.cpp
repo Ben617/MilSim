@@ -68,3 +68,74 @@ bool FMilTacticCoreTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+#include "MilOrgAI.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// T-M8: Verbands-KI mit Taktiken (ueberlegen -> ueberschlagend angreifen, unterlegen -> verteidigen, Verluste -> ueberschlagend
+// ausweichen, Unterstuetzung in Reichweite -> niederhalten); ohne Schalter unveraendert
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTacticAITest, "MilSim.Core.Tactics.AI",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilTacticAITest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::OrgAI;
+	auto Tag = [](const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(FName(Name)); };
+	FMilOrgAIParams Params;
+	Params.WithdrawLossFraction = 0.5f;
+	Params.bUseTactics = true;
+	Params.AttackTactic = Tag(TEXT("MilSim.Tactic.BoundingAttack"));
+	Params.WithdrawTactic = Tag(TEXT("MilSim.Tactic.BoundingWithdraw"));
+	Params.DefendTactic = Tag(TEXT("MilSim.Tactic.Defend"));
+	Params.bUseVehicles = false;
+
+	// Ueberlegen -> ueberschlagend angreifen
+	FMilOrgAIMemory Memory;
+	FMilOrgAIPerception P;
+	P.InitialUnits = P.ActiveUnits = 10;
+	P.bContact = true;
+	P.KnownEnemies = 3;
+	P.EnemyCentroid = FVector(10000, 0, 0);
+	FMilOrgAIActions A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Ueberlegen: Taktik ueberschlagend angreifen"), A.bOrder && A.OrderType == MilSimTags::Command_Tactic.GetTag()
+		&& A.OrderParameter == Params.AttackTactic && A.OrderTarget.Equals(P.EnemyCentroid));
+
+	// Unterlegen bei Kontakt -> verteidigen
+	Memory = FMilOrgAIMemory();
+	P.KnownEnemies = 20;
+	A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Unterlegen: Taktik verteidigen"), A.bOrder && A.OrderParameter == Params.DefendTactic && Memory.State == EMilOrgAIState::Engage);
+
+	// Verluste -> ueberschlagend ausweichen
+	P.ActiveUnits = 4;
+	A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Verluste: Taktik ueberschlagend ausweichen"), Memory.State == EMilOrgAIState::Withdraw && A.bOrder
+		&& A.OrderParameter == Params.WithdrawTactic && !A.bMove);
+
+	// Unterstuetzung in Reichweite -> niederhalten
+	Memory = FMilOrgAIMemory();
+	P = FMilOrgAIPerception();
+	P.InitialUnits = P.ActiveUnits = 10;
+	P.bThreatNearby = true;
+	P.ThreatCenter = FVector(20000, 0, 0);
+	A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Unterstuetzung in 200 m: niederhalten"), A.bOrder && A.OrderType == MilSimTags::Command_Suppress.GetTag());
+	Memory = FMilOrgAIMemory();
+	P.ThreatCenter = FVector(29000, 0, 0);
+	A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Unterstuetzung weiter weg: vorgehen"), A.bOrder && A.OrderType == MilSimTags::Command_Assault.GetTag());
+
+	// Ohne Schalter: bisheriges Verhalten
+	Params.bUseTactics = false;
+	Memory = FMilOrgAIMemory();
+	P = FMilOrgAIPerception();
+	P.InitialUnits = P.ActiveUnits = 10;
+	P.bContact = true;
+	P.KnownEnemies = 3;
+	A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Ohne Taktiken: Angriffsauftrag"), A.bOrder && A.OrderType == MilSimTags::Command_Assault.GetTag() && !A.OrderParameter.IsValid());
+	return true;
+}
+
+#endif

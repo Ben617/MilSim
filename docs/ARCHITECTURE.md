@@ -208,6 +208,15 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Tactics.Phases` | Wechselbedingungen (Reihenfolge), Aufteilung nach Seitenlage, Sprungziele (überschlagend, Ziellinie), Stellungsfolge, Abschnitte, Feuerarten als Aufträge, Unterdrücken ohne Ziel abgelehnt |
+| `MilSim.Core.Tactics.AI` | KI mit Taktiken: überlegen → überschlagend angreifen, unterlegen → verteidigen, Verluste → überschlagend ausweichen, Unterstützung in Reichweite → niederhalten, ohne Schalter unverändert |
+| `MilSim.Game.Integration.TacticsFire` | **PIE:** Niederhalten auf einen Ort trotz „Feuer halten“, Gegner unterdrückt; Unterdrücken endet nach seiner Dauer |
+| `MilSim.Game.Integration.TacticsBounding` | **PIE:** überschlagend angreifen – zwei Trupps, mehrere Sprünge im Wechsel, meist nur ein Teil in Bewegung, Ziel gesichert |
+| `MilSim.Game.Integration.TacticsAttack` | **PIE:** Angriff des Zuges: Feuer und Bewegung, Einbruch, Ziel sichern, Gegner niedergekämpft |
+| `MilSim.Game.Integration.TacticsWithdraw` | **PIE:** überschlagend ausweichen (Überwachung hält nieder), Ausweichstellung bezogen; Ausweichen des Zuges |
+| `MilSim.Game.Integration.TacticsDefendDelay` | **PIE:** Verteidigen in drei Abschnitten, Feuer erst bei Gegner in 200 m; Verzögern: Stellungswechsel bei Annäherung, letzte Stellung bezogen |
+| `MilSim.Game.Integration.TacticsObserve` | **PIE:** Beobachter liegen, melden Kontakte ohne zu schießen, erwidern bei Beschuss das Feuer |
+| `MilSim.Game.Integration.TacticsAI` / `TacticsAIDefend` | **PIE:** KI greift überlegen überschlagend an, weicht nach Verlusten überschlagend aus; unterlegen verteidigt sie |
 | `MilSim.Core.Formation.ChapterShapes` | Schützenreihe (Führer nach dem ersten Drittel, Zickzack, Sektoren), Schützenrudel (zwei Reihen, Führer Mitte, Flanken), Diamant, 360° (Ring, Blick nach außen), Kolonne 3 × n, verteilt (reproduzierbar, Mindestabstand) |
 | `MilSim.Core.Formation.Flatten` | Gruppe aufgelöst (alle folgen dem Gruppenführer), Stellvertreter hinten mit Blick nach hinten, Seitensicherung, ohne Auflösen Trupps als Blöcke, Formationskatalog |
 | `MilSim.Game.Integration.FormationsChapter` | **PIE:** Keil für den Zug abgelehnt, Kataloge, Gruppe in Schützenreihe aufgelöst, Zug-Kolonne 3 × n, Gruppe in 360° (Ring, Blick nach außen), in Bewegung Schützenreihe, danach wieder 360° |
@@ -444,6 +453,20 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Taktikkapitel (T-M1 … T-M9)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilTactic.h` (Core) | `UMilTacticDefinition` (Phasen, Ebenen, Sprunglänge, Überwachungsweite, Abschnittsabstand, Deckungssuche, Feuereröffnungsentfernung, Stellungsabstand, Auslöser Verzögern, Beobachtungsweite); `FMilTacticPhase` (Verhalten Move/Bound/Defend/Delay/Observe, schnell, Einsatzregel, Wechselbedingungen); reine Funktionen `FindTransition`, `SplitInTwo`, `ComputeBoundStep`, `ComputeDelayPositions`, `ComputeSectorPositions` |
+| `UMilTacticSubsystem` (Game) | Eingang Befehl `MilSim.Command.Tactic` (Parameter = Taktik, Ziel = Ort) über `UMilCommandSubsystem::OnTacticCommand` (keine Abhängigkeit Befehle → Taktik); je Taktik eine Operation (Teile, Phase, eigene Teilaufträge); Prüfung alle 5 Schritte (0,25 s) nach der Verbands-KI; erteilt normale Befehle (Bewegen, Verteidigen, Halten, Beobachten, Niederhalten, Einsatzregel); Abbruch, sobald die Mehrheit der Einheiten einen fremden Auftrag ausführt; nur frische Kontakte (≤ 10 s) zählen |
+| Verhalten | **Move** (alle zum Ziel); **Bound** (zwei Teile nach Seitenlage: Untereinheiten bzw. Hälften; der bewegte Teil springt am überwachenden vorbei um die Sprunglänge, der überwachende hält den nächsten bekannten Gegner in Überwachungsweite nieder bzw. hält mit Feuer frei; Wechsel bei Ankunft, fertig an der Ziellinie); **Defend** (Abschnitte quer zur Front zum nächsten Kontakt, an Deckungspunkte gerückt, „Feuer halten“ bis Gegner in Feuereröffnungsentfernung oder Unterdrückung > 0,2); **Delay** (Stellungsfolge vom Standort zum Ziel; je Stellung verteidigen; bei Gegner näher als Auslöser oder Verlusten seit Ankunft ≥ Anteil schnell zur nächsten); **Observe** (Beobachten-Auftrag: liegend, Feuer halten; neue Kontakte in Beobachtungsweite melden – Log, `OnContactReported`; bei Unterdrückung oder wenn ein Gegner einen Beobachter als Ziel hat: Feuer frei) |
+| Feuerarten | `FMilUnitCombat::FireMode` (Normal/Suppress/Neutralize), `FireLocation`, `FireRadius`, `FireModeSeconds`; **Niederhalten** (`Command_Suppress`, dauerhaft, hält an): Feuer auf das befohlene Ziel bzw. ohne Sicht auf einen zufälligen Punkt im Bereich (8 m, reproduzierbar je Einheit) alle 2,5 s, auch bei „Feuer halten“; Ort folgt dem Ziel, solange die Fraktion es sieht; **Unterdrücken** (`Command_Neutralize`, Auftrag sofort erfüllt): 8 s Feuerschlag auf ein erkanntes Ziel, Abklingzeit × 0,5; Feuerart endet mit jedem neuen Auftrag bzw. Stopp |
+| KI (`MilOrgAI`) | `FMilOrgAIParams::bUseTactics`, `AttackTactic`/`WithdrawTactic`/`DefendTactic`, `SuppressSupportRange`; Gegnerstärke = max(eigene Ziele, frische Kontakte im Unterstützungsradius); überlegen → überschlagend angreifen, unterlegen bei Kontakt bzw. im Angriff → Verteidigen, Verluste → überschlagend ausweichen, Unterstützung in Reichweite → Niederhalten; Taktik als `OrderType = Command_Tactic` + `OrderParameter` (auch beim Zurückhalten fürs Aufsitzen) |
+| Bedienung | Panel-Abschnitt „Taktik“ (erlaubte Taktiken der Auswahl, Niederhalten, Unterdrücken): scharf schalten, Rechtsklick liefert Ort bzw. Gegner (`AMilPlayerController::ArmCommand`); **Alt + Rechtsklick** = Niederhalten (Gegner) bzw. Feuer auf Ort (Boden); HUD-Zeile „Taktik: …“ (`DescribeOperation`) |
+| Lastfall Tactics | `EMilBenchmarkScenario::Tactics`: Seite 0 greift je Verband überschlagend 200 m nach vorn an, Seite 1 verteidigt am Ort |
+
+Grenzen: ein Zielpunkt je Taktik (Ausweich-/Verzögerungsstellungen werden berechnet, kein zweiter Klick); Überschlagen nur für Infanterie (Fahrzeuge fahren mit ihrer Fahrzeugformation); Abschnitte ohne Gelände-/Sichtfeldbewertung; Beobachten ohne Sichtkegel; KI wählt Verzögern und Beobachten nicht selbst.
 
 ## Formationskapitel (F-M1 … F-M6)
 

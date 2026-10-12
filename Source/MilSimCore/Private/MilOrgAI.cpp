@@ -39,11 +39,25 @@ namespace MilSim::OrgAI
 			Memory.bHasHome = true;
 			Memory.Home = Perception.OwnCentroid;
 		}
+		// Gegnerstaerke: eigene Ziele; mit Taktiken (T-M8) zusaetzlich die gemeldeten Kontakte im Umkreis
+		const int32 EnemyEstimate = Params.bUseTactics ? FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts) : Perception.KnownEnemies;
 		const bool bSuperior = Params.bCanAttack && Perception.KnownEnemies > 0
-			&& Perception.ActiveUnits >= Params.AttackStrengthRatio * Perception.KnownEnemies;
+			&& Perception.ActiveUnits >= Params.AttackStrengthRatio * EnemyEstimate;
 		const bool bCanWithdraw = !Memory.bHasWithdrawn && Losses >= Params.WithdrawLossFraction;
 
-		// Bei Kontakt: angreifen (ueberlegen) oder Gefecht aus der Stellung
+		// Taktik als Auftrag (T-M8), sonst der bisherige Auftragstyp
+		auto OrderTactic = [&](const FGameplayTag& Tactic, const FGameplayTag& Fallback, const FVector& Target)
+		{
+			Actions.bOrder = true;
+			const bool bTactic = Params.bUseTactics && Tactic.IsValid();
+			Actions.OrderType = bTactic ? FGameplayTag(MilSimTags::Command_Tactic) : Fallback;
+			Actions.OrderParameter = bTactic ? Tactic : FGameplayTag();
+			Actions.OrderTarget = Target;
+		};
+		// Unterlegen: mehr bekannte Gegner (eigene Ziele bzw. gemeldete Kontakte im Umkreis) als eigene Soldaten
+		const bool bInferior = EnemyEstimate > 0 && Perception.ActiveUnits < EnemyEstimate;
+
+		// Bei Kontakt: angreifen (ueberlegen) oder Gefecht aus der Stellung (unterlegen mit Taktiken: Verteidigen)
 		auto EnterContact = [&]()
 		{
 			Actions.bSetROE = true;
@@ -51,15 +65,17 @@ namespace MilSim::OrgAI
 			if (bSuperior)
 			{
 				Memory.State = EMilOrgAIState::Attack;
-				Actions.bOrder = true;
-				Actions.OrderType = MilSimTags::Command_Assault;
-				Actions.OrderTarget = Perception.EnemyCentroid;
+				OrderTactic(Params.AttackTactic, MilSimTags::Command_Assault, Perception.EnemyCentroid);
 			}
 			else
 			{
 				Memory.State = EMilOrgAIState::Engage;
 				Actions.bSetPosture = true;
 				Actions.Posture = EngagePosture;
+				if (Params.bUseTactics && bInferior && Params.DefendTactic.IsValid())
+				{
+					OrderTactic(Params.DefendTactic, MilSimTags::Command_Hold, Perception.OwnCentroid);
+				}
 			}
 		};
 		auto PatrolStep = [&]()
@@ -90,6 +106,11 @@ namespace MilSim::OrgAI
 				Actions.bOrder = true;
 				Actions.OrderType = MilSimTags::Command_Assault;
 				Actions.OrderTarget = Perception.ThreatCenter;
+				// Mit Taktiken (T-M8): Bedrohung in Reichweite niederhalten statt vorzugehen
+				if (Params.bUseTactics && FVector::Dist2D(Perception.OwnCentroid, Perception.ThreatCenter) <= Params.SuppressSupportRange)
+				{
+					Actions.OrderType = MilSimTags::Command_Suppress;
+				}
 			}
 			else if (Params.bPatrol && !Perception.bMoving)
 			{
@@ -115,10 +136,9 @@ namespace MilSim::OrgAI
 			}
 			else if (Perception.bContact && Perception.KnownEnemies > 0 && Perception.ActiveUnits < Perception.KnownEnemies)
 			{
-				// Unterlegen: Angriff einstellen, aus der Stellung kaempfen
+				// Unterlegen: Angriff einstellen, aus der Stellung kaempfen (mit Taktiken: Verteidigen)
 				Memory.State = EMilOrgAIState::Engage;
-				Actions.bOrder = true;
-				Actions.OrderType = MilSimTags::Command_Hold;
+				OrderTactic(Params.DefendTactic, MilSimTags::Command_Hold, Perception.OwnCentroid);
 				Actions.bSetPosture = true;
 				Actions.Posture = EngagePosture;
 				break;
@@ -147,9 +167,17 @@ namespace MilSim::OrgAI
 				Away = Away.IsNearlyZero() ? FVector(-1.f, 0.f, 0.f) : Away.GetSafeNormal();
 				Actions.bSetPosture = true;
 				Actions.Posture = MilSimTags::Posture_Standing;
-				Actions.bMove = true;
-				Actions.bMoveFast = true;
-				Actions.MoveTarget = Perception.OwnCentroid + Away * Params.WithdrawDistance;
+				if (Params.bUseTactics && Params.WithdrawTactic.IsValid())
+				{
+					// Ueberschlagend ausweichen (T-M8)
+					OrderTactic(Params.WithdrawTactic, MilSimTags::Command_Withdraw, Perception.OwnCentroid + Away * Params.WithdrawDistance);
+				}
+				else
+				{
+					Actions.bMove = true;
+					Actions.bMoveFast = true;
+					Actions.MoveTarget = Perception.OwnCentroid + Away * Params.WithdrawDistance;
+				}
 			}
 			else if (!Perception.bContact && Memory.SecondsSinceContact >= Params.DisengageSeconds)
 			{
@@ -199,6 +227,7 @@ namespace MilSim::OrgAI
 				Memory.bAwaitingMount = false;
 				Actions.bOrder = true;
 				Actions.OrderType = Memory.PendingOrderType;
+				Actions.OrderParameter = Memory.PendingOrderParameter;
 				Actions.OrderTarget = Memory.PendingOrderTarget;
 			}
 			else
@@ -215,6 +244,7 @@ namespace MilSim::OrgAI
 			Memory.bAwaitingMount = true;
 			Memory.MountWait = 0.f;
 			Memory.PendingOrderType = Actions.OrderType;
+			Memory.PendingOrderParameter = Actions.OrderParameter;
 			Memory.PendingOrderTarget = Actions.OrderTarget;
 			Actions.bOrder = false;
 			Actions.bMount = true;

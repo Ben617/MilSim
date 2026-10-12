@@ -127,7 +127,7 @@ private:
 	float CurrentStepSeconds = 0.05f;
 public:
 	// Niederhalten auf einen Ort: Abstand der Schuesse je Soldat; Bereich um ein Ziel ohne Sicht
-	static constexpr float SuppressAreaInterval = 1.2f;
+	static constexpr float SuppressAreaInterval = 2.5f;
 	static constexpr float SuppressAreaRadius = 800.f;
 	// Unterdruecken: Dauer und Kadenz (Abklingzeit x Faktor)
 	static constexpr float NeutralizeSeconds = 8.f;
