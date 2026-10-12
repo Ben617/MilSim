@@ -1,6 +1,6 @@
 # CONCEPT_CLOSECOMBAT.md – Kapitel Nahkampf und Erfahrung
 
-Stand: 2026-10-12. **Entwurf, wartet auf Freigabe** („ok“; offene Entscheidungen §8). Grundlage: Vormerkung des Benutzers (2026-10-12): „Die Soldaten brauchen einen Nahkampfangriff usw. und Erfahrungsstufen.“ Aufbauend auf dem Taktikkapitel (`docs/CONCEPT_TACTICS.md`), dem Kampfsystem (Phase 2/3) und Moral/Unterdrückung (P4-M6).
+Stand: 2026-10-12. **Abgeschlossen** (N-M1 … N-M8, Tag `closecombat`; Entscheidungen §8 wie vorgeschlagen freigegeben, Aufgeben jetzt umgesetzt). Abweichungen: Befehl „Nahkampf“ mit Ansturm bis 30 m (automatisch ≤ 5 m); Einbruch beginnt bei Gegner näher als 25 m (vorher am Ziel – dort waren keine Würfe mehr möglich); kein HUD-Symbol für die Stufe (Anzeige im Panel); Lastfall Tactics nutzt seit N-M8 die Taktik Angriff mit gemischter Erfahrung. Grundlage: Vormerkung des Benutzers (2026-10-12): „Die Soldaten brauchen einen Nahkampfangriff usw. und Erfahrungsstufen.“ Aufbauend auf dem Taktikkapitel (`docs/CONCEPT_TACTICS.md`), dem Kampfsystem (Phase 2/3) und Moral/Unterdrückung (P4-M6).
 
 ## 1. Ziel
 

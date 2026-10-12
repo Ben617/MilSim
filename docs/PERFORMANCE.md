@@ -28,6 +28,15 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt.
 
+## Stand der Budgets (Abschluss Nahkampf und Erfahrung, N-M8)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Tactics, Mittel / p99 | akzeptiert 6,00 / ≤ 10 ms | **4,43 / 7,88 ms** (Lastfall jetzt mit Angriff/Einbruch und gemischter Erfahrung) |
+| Simulation Fight, Mittel / p99 | akzeptiert 5,41 / ≤ 8 ms | **5,68 / 8,56 ms** |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,98 / 6,40 ms** |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **8,09 / 11,95 ms** |
+
 ## Stand der Budgets (Abschluss Taktikkapitel, T-M9)
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
@@ -96,6 +105,10 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### Nahkampf und Erfahrung N-M1 … N-M8 (2026-10-12)
+
+Erfahrung kostet fast nichts (Faktoren an vorhandenen Stellen, Punkte bei Ereignissen, Gefechtsprüfung 1 Hz); Handgranaten und Nahkampf nur bei Ereignissen bzw. für markierte Soldaten im Einbruch. Lastfall Tactics seit N-M8: Seite 0 mit der Taktik Angriff (Einbruch mit Handgranaten/Nahkampf), Stufen je Verband reihum (Rekrut … Elite). Weitere Werte 5 040: Idle 2,54, Move 2,80, Order 2,91, Far 1,88 ms. Zwischenmessung nach N-M7: Fight 5,49 / 8,19 ms, Tactics 6,06 / 10,06 ms. Abschlussmessung (Wiederholungen): Fight 5,68–6,17 / 8,56–9,80 ms, Mech 8,09–8,29 / 11,95–12,91 ms – **auch die unveränderten Lastfälle Idle/Move/Order liegen in dieser Sitzung 5–8 % höher** (gleiche Schüsse/Treffer wie vorher), daher vermutlich Maschinendrift; **offen:** Fight-p99 über 8 ms und Mech-Mittel über 7,95 ms – in einer frischen Sitzung erneut messen, bei Bestätigung Kampfsystem (Zielsuche) optimieren. Tactics mit Einbruch deutlich besser (4,43 / 7,88 ms, weniger Feuer, Gegner schneller ausgeschaltet).
 
 ### Taktikkapitel T-M1 … T-M9 (2026-10-12)
 

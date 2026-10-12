@@ -152,7 +152,8 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		{
 			// Taktikkapitel (T-M9): Seite 0 greift ueberschlagend 200 m nach vorn an, Seite 1 verteidigt am Ort
 			Request.CommandType = MilSimTags::Command_Tactic;
-			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.BoundingAttack") : TEXT("MilSim.Tactic.Defend"));
+			// N-M8: Angriff mit Einbruch (Handgranaten, Nahkampf)
+			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.Attack") : TEXT("MilSim.Tactic.Defend"));
 			Request.TargetLocation = Side == 0 ? Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f) : Centroid;
 		}
 		const FMilCommandResult Result = Commands->SubmitRequest(Request);
@@ -209,6 +210,24 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 					for (const FMilOrgId Org : SpawnedOrgs[Side])
 					{
 						Result.MountedSoldiersAtStart += Crew->MountImmediately(Org);
+					}
+				}
+			}
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Tactics)
+		{
+			// N-M8: gemischte Erfahrung (Stufe je Verband reihum, reproduzierbar)
+			UMilUnitSubsystem* UnitSys = World->GetSubsystem<UMilUnitSubsystem>();
+			const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				for (int32 o = 0; o < SpawnedOrgs[Side].Num(); ++o)
+				{
+					TArray<FMilUnitId> OrgUnits;
+					Model.CollectUnitsRecursive(SpawnedOrgs[Side][o], OrgUnits);
+					for (const FMilUnitId Unit : OrgUnits)
+					{
+						UnitSys->SetExperienceLevel(Unit, o % 5);
 					}
 				}
 			}

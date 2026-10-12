@@ -208,6 +208,11 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.CloseCombat.Basics` | Erfahrungsstufe aus Punkten, Aufstieg, Faktoren; Handgranatenschaden über Abstand, Deckung/liegend, Unterdrückung; Nahkampfstärke, Flanke, Überzahl, reproduzierbare Auflösung, Veteran gewinnt überwiegend |
+| `MilSim.Game.Integration.Experience` | **PIE:** Startstufe Regulär; Elite wirkt deutlich stärker als Rekruten; überstandenes Gefecht gibt Erfahrung, Aufstieg ab der Schwelle |
+| `MilSim.Game.Integration.Grenades` | **PIE:** zwei Würfe, Bestand sinkt, Wirkung beim Gegner, Eigene unverletzt; kein Wurf mit Eigenen im Splitterradius |
+| `MilSim.Game.Integration.CloseCombat` | **PIE:** Veteranen gegen unterdrückte Rekruten gewinnen überwiegend, gebrochene ergeben sich (gefangen, nicht handlungsfähig); gebrochen ohne Ausweg → ergibt sich |
+| `MilSim.Game.Integration.CloseAssault` | **PIE:** Angriff des Zuges: im Einbruch Handgranaten bzw. Nahkampf |
 | `MilSim.Core.Tactics.Phases` | Wechselbedingungen (Reihenfolge), Aufteilung nach Seitenlage, Sprungziele (überschlagend, Ziellinie), Stellungsfolge, Abschnitte, Feuerarten als Aufträge, Unterdrücken ohne Ziel abgelehnt |
 | `MilSim.Core.Tactics.AI` | KI mit Taktiken: überlegen → überschlagend angreifen, unterlegen → verteidigen, Verluste → überschlagend ausweichen, Unterstützung in Reichweite → niederhalten, ohne Schalter unverändert |
 | `MilSim.Game.Integration.TacticsFire` | **PIE:** Niederhalten auf einen Ort trotz „Feuer halten“, Gegner unterdrückt; Unterdrücken endet nach seiner Dauer |
@@ -453,6 +458,22 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Nahkampf und Erfahrung (N-M1 … N-M8)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilExperience.h` (Core) | `UMilExperienceDefinition` (Stufen mit Schwelle und Faktoren, Standardstufe, Gewinn), `FMilExperienceFactors` (Streuung, Reaktion, Unterdrückung, Moralverlust, Erkennung, Nahkampf), Fragment `FMilUnitExperience` (Punkte, Stufe, Faktoren) im Einheitenspeicher; `LevelForPoints`, `SetLevel`, `AddPoints` |
+| Stufen (Daten `DA_Experience_Default`) | Rekrut (0 Punkte), Regulär (10, alle Faktoren 1,0 = bisheriges Verhalten), Erfahren (30), Veteran (70), Elite (150); Spreizung Rekrut … Elite: Streuung ×1,4 … ×0,6, Reaktion ×1,5 … ×0,7, Unterdrückung/Moralverlust ×1,3 … ×0,6, Erkennung ×0,9 … ×1,1, Nahkampf ×0,7 … ×1,5; Startstufe `UMilUnitDefinition::StartExperienceLevel` (-1 = Standard) |
+| Wirkung (N-M2) | Streuung in `ResolveShot`, Zielsuch-Intervall, Haltungswechsel (Posture-Tick), Nachladen (Dauer beim Start), Zuwachs der Unterdrückung (Beinahetreffer, Explosion), Moralverlust (Ausfälle, Führerverlust), Sichtweite (Zielsuche, Aufklärung) – jeweils an der vorhandenen Stelle, keine neue Schleife |
+| Gewinn (N-M3) | Kampfsystem: Treffer mit Wirkung (1), Handgranaten-Ausfälle, gewonnene Nahkämpfe (4); `UMilExperienceSubsystem` (1 Hz): Zeit unter Beschuss (0,1/s ab Unterdrückung 0,1), überstandenes Gefecht (oberster Verband ≥ 5 s im Kontakt, danach 15 s ruhig: 8 je Überlebendem); `UMilUnitSubsystem::AddExperience` → Aufstieg, `OnExperienceLevelUp` |
+| Handgranaten (N-M4) | `FMilGrenadeParams` (Einstellungen: 30 m, 1,5 s, tödlich 3 m, Splitter 10 m, Schaden 150, Deckung/liegend ×0,5, Unterdrückung 0,8, Wurfpause 4 s); Bestand `FMilUnitCombat::Grenades` aus `UMilUnitDefinition::GrenadeCount` (2); `UMilCombatSubsystem::ThrowGrenade` (Reichweite, Bestand, Pause, **keine Eigenen im Splitterradius**, Wurfstreuung 8 cm/m × Erfahrung, reproduzierbar), Explosion: Rasterabfrage, Schaden nach Abstand, Deckung = Sichtlinie Explosion → Körper blockiert; Befehl `MilSim.Command.Grenade` (die zwei nächsten Soldaten werfen) |
+| Nahkampf (N-M5) | `FMilCloseCombatParams` (automatisch ≤ 5 m, Befehl ≤ 30 m, Auflösung ≤ 1,5 m, Haltung kniend 0,8/liegend 0,5, Flanke ×1,5 ab 100°, je weiterem Angreifer +0,5); `FMilUnitCombat::CloseCombatTarget`; Ansturm direkt auf den Gegner (Maske: keine Formationsfolge/Abstandshaltung), Auflösung `MilSim::CloseCombat::Resolve` mit p = A/(A+D): Gegner aus 0,8 p, beide verwundet 0,2 p, abgewehrt bzw. Angreifer aus je 0,5 (1 − p); Befehl `MilSim.Command.CloseCombat` |
+| Aufgeben (N-M6) | Zustand `MilSim.Condition.Captured` (`UMilUnitSubsystem::CaptureUnit`): nicht handlungsfähig, kein Ziel, kein Schaden mehr, zählt als Ausfall (Formation, Moral, Kontakte); gebrochener Gegner verliert einen Nahkampf → ergibt sich; ohne Ausweg (`UMilMoraleSubsystem`, 1 Hz): gebrochen, ≥ 2 Gegner näher als 15 m, kein Kamerad näher als 30 m; Darstellung blass |
+| Einbruch (N-M7) | `FMilTacticPhase::bCloseAssault` (Angriff: Phase „Einbruch“, beginnt bei Gegner näher als 25 m); markierte Soldaten (`SetCloseAssault`) gehen unter 5 m in den Nahkampf, sonst werfen sie Handgranaten auf Gegner in Deckung bzw. liegend jenseits des Splitterradius; KI: Stärkevergleich × mittlere Kampfkraft nach Erfahrung (1 / Streuung) |
+| Bedienung | Panel-Abschnitt „Taktik“: „Handgranate“ (Rechtsklick Ort), „Nahkampf“ (Rechtsklick Gegner); Details: Erfahrung (Stufe, Punkte), Handgranaten, „im Nahkampf“; bei mehreren Soldaten Anzahl je Stufe |
+
+Grenzen: kein HUD-Symbol für die Stufe (Panel); Nahkampf ohne Animation (Platzhalter: Ansturm, Log); Gefangene bleiben stehen (Bewachung/Abtransport mit der Logistik); Handgranaten ohne Flugbahn-Darstellung.
 
 ## Taktikkapitel (T-M1 … T-M9)
 

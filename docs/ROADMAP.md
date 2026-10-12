@@ -83,10 +83,12 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 ## Vorgemerkt für spätere Kapitel (Benutzer, 2026-10-12)
 
 - **Taktikkapitel:** Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten. **Abgeschlossen** (T-M1 … T-M9, Tag `tactics`, `docs/CONCEPT_TACTICS.md`).
-- **Soldatenfähigkeiten:** Nahkampfangriff (u. a.), Erfahrungsstufen. **Konzept:** `docs/CONCEPT_CLOSECOMBAT.md` (Entwurf, Freigabe ausstehend).
+- **Soldatenfähigkeiten:** Nahkampfangriff (u. a.), Erfahrungsstufen. **Abgeschlossen** (N-M1 … N-M8, Tag `closecombat`, `docs/CONCEPT_CLOSECOMBAT.md`).
 - Reihenfolge und Zuordnung zu Phasen nach Absprache.
 
 ## Phase 6 – Logistik
+
+**Stand:** Konzeptentwurf `docs/CONCEPT_PHASE6.md` (Ideen des Benutzers und Entscheidungen §8 offen); die Tabelle unten ist die ursprüngliche Grobplanung.
 
 **Ziel:** Versorgungsketten mit realen, mengenmäßig begrenzten Gütern.
 
