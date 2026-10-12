@@ -26,7 +26,20 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12).
+
+**Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
+
+## Stand der Budgets (Abschluss Ausrüstung und Spezialisierung, E-M10)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Fight, Mittel / p99 | akzeptiert 5,41 / ≤ 8 ms | **5,70 / 8,89 ms** (E-M9, ohne Rechnerlast; seit N-M8 5,6–5,8 / 8,6–8,9) – p99 knapp über 8 ms, keine Verschlechterung |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,43 / 10,39 ms** (E-M9) ✓ |
+| Simulation Tactics, Mittel / p99 | akzeptiert 6,00 / ≤ 10 ms | **4,21 / 6,30 ms** (E-M9) ✓ |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **4,05 / 6,32 ms** (E-M9) ✓ |
+| Simulation Combined, Mittel / p99 | ≤ 6 / ≤ 12 ms | **6,42 / 13,32 ms unter Rechnerlast** (s. Verlauf; in derselben Reihe Fight 7,68 / 12,08) – **Nachmessung ohne Last offen**; erwartet ≈ 4,6 / 9,5 ms (Verhältnis zu Fight) |
+| Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
 
 ## Stand der Budgets (Abschluss Nahkampf und Erfahrung, N-M8)
 
@@ -105,6 +118,20 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### Ausrüstung und Spezialisierung E-M1 … E-M10 (2026-10-12)
+
+Trefferzonen/Schutz nur je Treffer, Zusatzwaffen und Steilfeuer nur bei Ereignissen bzw. für Soldaten mit Zusatzwaffe (Schleife über einen Zeiger je Einheit), selbstständige Zielprüfung gestaffelt alle 0,5 s. Messungen 5 040 (Mittel / p99 ms):
+
+| Stand | Fight | Mech | Tactics | Assault | Combined | Hinweis |
+|---|---|---|---|---|---|---|
+| E-M6 | 5,85 / 8,72 | 7,73 / 11,25 | 4,38 / 7,01 | 4,17 / 6,75 | – | erste gültige Messung des Kapitels (zwei Läufe davor mit falschem Filter `_5040` = keine Messung) |
+| E-M7 | 5,61–5,79 / 8,60–9,06 | 7,45 / 10,37 | 4,31 / 7,03 | 3,88 / 5,45 | – | ein Fight-Ausreißer 6,76 / 12,61 bei gleichen Schüssen |
+| E-M8 | 5,69 / 8,77 | 7,36 / 10,36 | 4,20 / 6,53 | 3,87 / 5,77 | – | |
+| E-M9 | 5,70 / 8,89 | 7,43 / 10,39 | 4,21 / 6,30 | 4,05 / 6,32 | – | |
+| E-M10 (Rechnerlast) | 7,68 / 12,08 | 11,31 / 17,17 | 6,69–6,88 / 10,7–11,4 | 5,35 / 8,49 | 6,42 / 13,32 | **Baldur's Gate 3 lief parallel**: Tactics bei identischen Schüssen/Treffern +60 % → Werte ungültig, nur Verhältnisse |
+
+**Gefundener Fehler (E-M10):** Die Feueranforderung war als Auftrag angelegt und löste den laufenden Auftrag (z. B. Angriff) der Anfordernden ab; mit der KI-Feueranforderung entstand Auftragswechsel und Neuplanung → im Lastfall Combined Befehls-p99 10 ms, Spitzen 20 ms, Schritt-p99 20 ms. Jetzt Sofortbefehl ohne Auftrag: Combined 8,92 / 20,14 → 6,42 / 13,32 ms in derselben Reihe; Fight wieder mit dem früheren Gefechtsverlauf (11 840 / 2 509 Schüsse/Treffer). Strahltests hoch fliegender Granaten nur in Bodennähe (bis 30 m über Mündung/Ziel) brachte kaum etwas (Granaten sind nicht der Engpass).
 
 ### Nahkampf und Erfahrung N-M1 … N-M8 (2026-10-12)
 

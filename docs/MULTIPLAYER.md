@@ -48,7 +48,9 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | `UMilMovementSubsystem` | Server simuliert; Clients nur Darstellung/Interpolation (optional Vorhersage für eigene Einheiten). |
 | ID-Vergabe | `FMilIdAllocator` nur auf dem Server; Clients erzeugen keine IDs. |
 | Navigation | Pfadsuche, Folger-Umwege und Navmesh-Prüfungen nur auf dem Server; Clients brauchen kein Navmesh. |
-| `UMilCombatSubsystem` | Treffer und Schaden nur serverseitig; Clients erhalten Schuss-Ereignisse (Leuchtspuren/Effekte) gebündelt und gedrosselt. |
+| `UMilCombatSubsystem` | Treffer und Schaden nur serverseitig; Clients erhalten Schuss-Ereignisse (Leuchtspuren/Effekte) gebündelt und gedrosselt. Ausrüstungskapitel: berechnete Geschosse (`FMilGrenade`), gelegte Ladungen, Leuchtkugeln und Signalmarken sind Serverzustand; Clients brauchen nur Abschuss/Einschlag-Ereignisse (`OnShellLaunched`, `OnExplosion`, `OnFlare`, `OnSignal`) und ggf. Bahnpunkte zur Darstellung. Die Rückmeldung der Feueranforderung (`FFireMissionReport`) muss per Client-RPC an den Anfordernden. |
+| `FMilUnitSecondary` | Zusatzwaffe als Fragment (Definition per Asset-ID übertragen, nicht als Zeiger); Bestand und Phase replizieren, Auftrag/Einschießen nur serverseitig. |
+| Minimap | Rein lokal; zeigt Gegner nur aus den Kontakten der eigenen Fraktion – auf Clients müssen diese Kontakte (nicht die wahren Positionen) übertragen werden. |
 | Speichern/Laden | `SaveGame`-Flags sind gesetzt; Allokatoren nach Laden mit `ReserveUpTo` nachführen. |
 
 ## Bewusst nicht vorbereitet (Phase 1)

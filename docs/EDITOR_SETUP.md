@@ -49,6 +49,16 @@ Erzeugte Assets:
 | `/Game/MilSim/Maps/L_Phase2_Sandbox` | **Start-/Standardkarte.** PLATZHALTER-Sandbox 300×300 m: Gebäudeblock zwischen den Seiten (Start außer Sicht), niedrige Mauern, Kisten, lange Mauer, Navmesh (gebaut und gespeichert); Spawner Blau (Zug, West) und Rot (Gruppe, Ost) |
 | `/Game/MilSim/Maps/L_Phase1_Test` | PLATZHALTER-Boden 400×400 m (WorldGrid), Sonne, SkyAtmosphere, SkyLight, PlayerStart, Spawner Blau (Zug, Blick +X) und Rot (Gruppe, Blick −X), NavMeshBoundsVolume 200×200×20 m (wird auch bei bestehender Karte ergänzt) |
 
+### Ausrüstung und Spezialisierung (in dieser Reihenfolge, nach den Phase-/Kapitel-Skripten)
+
+| Skript | Inhalt |
+|---|---|
+| `create_equipment_content.py` | Schutz des Schützen (Helm 3, Weste 4, 6 kg), Waffenkategorien Gewehr/Fahrzeug-MG, Fahrzeugfaktoren (ungeschützt) und Totalverlust 600, Zusatzwaffen `DA_Weapon_{Panzerfaust, GrenadePistol, SignalPistol, FlarePistol, DemolitionCharge}` |
+| `create_specialization_content.py` | Waffen `DA_Weapon_{LMG, PrecisionRifle, Pistol}`, 13 Spezialisierungen `DA_Unit_*` (Kopien des Schützen), Sitzregel Hubschrauber, Luft-Gruppe mit Pilot (`DA_Org_FireteamAir`) |
+| `create_firesupport_content.py` | `DA_Weapon_Mortar`, `DA_Weapon_FieldGun`, `DA_Ammo_HE`, `DA_Vehicle_FieldGun`, Ladeschütze, `DA_Org_TeamMortar`, `DA_Org_TeamArtillery` |
+| `create_groupings_content.py` | Ebenenregel (Zug/Kompanie führen Trupps), `DA_Org_Team{MG, AT, Sniper, Observer, Pioneer}`, gemischte Gruppe, `DA_Org_PlatoonSupport`, `DA_Org_PlatoonCombined` (Lastfall), Doktrin-Rollen der Angriffsdoktrinen. **Nach `create_phase1_content.py` erneut ausführen** (Phase 1 setzt die Ebenenregeln zurück) |
+| `create_firesupport_map.py` | Übungskarte `L_FireSupport_Test` (wird jedes Mal neu angelegt) |
+
 ## Konfiguration (Text)
 
 - `Config/DefaultGame.ini` → `[/Script/MilSimGame.MilSimSettings]`: Ebenendefinitionen, Fraktionsfarben, optionale Darstellungsklasse (Projekteinstellungen > Game > MilSim)
@@ -101,6 +111,9 @@ Erzeugte Assets:
 | B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten |
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
+| Panel „Taktik“ → Zusatzwaffe (z. B. „Panzerfaust (2)“), Rechtsklick | Zusatzwaffe einsetzen (Ort bzw. Feindfahrzeug); Panzerfaust und Granatpistole schießen bei „Feuer frei“ auch selbstständig |
+| Panel „Taktik“ → „Feueranforderung“, Rechtsklick | Mörser/Geschütz der eigenen Seite feuern auf den Ort (Funker im Verband oder ≤ 300 m Rufweite); Rückmeldung links oben |
+| Minimap (unten links): Linksklick/Ziehen, Rechtsklick | Kamera versetzen; Befehl an den Kartenort (auch scharf geschaltete Befehle) |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
 
 Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Editor mit **Shift+F1** freigeben.
@@ -111,6 +124,8 @@ Hinweis: Der Mauszeiger ist im Spielfenster gefangen (für Rand-Scrollen). Im Ed
 - Konsole `MilSim.Debug.DumpOrgs` – Organisationshierarchie ins Log
 - Konsole `MilSim.Debug.ShowPaths 1` – Bewegungspfade zeichnen
 - Konsole `MilSim.Debug.ShowShots 0/1` – Leuchtspuren aus/an
+- Konsole `MilSim.Debug.ShowImpacts 0/1` – Einschläge (grüner Zylinder ≥ 5 m), Abschüsse (gelb), Granaten im Flug (Standard an)
+- HUD oben Mitte: Stärke je Seite (handlungsfähig / Soll); Panel-Baum: Ist/Soll je Verband mit Ampel
 - Konsole `MilSim.Combat.Enabled 0/1` – Kampf aus/an
 - Konsole `MilSim.AI.Enabled 0/1` – Gegner-KI aus/an
 - HUD: Lebens- und Magazinbalken über ausgewählten Einheiten, Lebensbalken über verletzten Einheiten
@@ -153,3 +168,13 @@ Headless-Prüfung der Karte:
 - **Formationskapitel:** Panel-Abschnitt „Formation“ zeigt die erlaubten Formationen der Auswahl (aktive gelb, Klick setzt sie; „– jetzt …“ = Ersatzform in Bewegung), HUD-Zeile „Formation: …“. Trupp: Keil, Diamant, Linie hintereinander/nebeneinander, 360°. Gruppe: Schützenreihe (Standard; Führer nach dem ersten Drittel, Stellvertreter hinten, Seiten gesichert), Schützenrudel (Führer Mitte), Linie hintereinander/nebeneinander, 360° (nur im Stand: in Bewegung Schützenreihe, am Ziel wieder Ring). Zug: Kolonne 3 × n, hintereinander, nebeneinander (Standard); Kompanie und höher: hintereinander, nebeneinander. Fahrzeuge (Strg + Num): Kolonne (Standard, Spur des ersten, ~25 m), Gefechtsgliederung (~50 m), 360° und verteilt (unterwegs Kolonne, am Ziel Plätze, bei 360° Front nach außen). Der See ist als blaue Fläche mit Sandufer sichtbar; Rechtsklick ins Wasser mit Soldaten/Jeeps: „Ziel im Wasser (nicht erreichbar)“.
 - **Taktikkapitel:** Panel-Abschnitt „Taktik“: Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten, dazu Niederhalten und Unterdrücken. Schaltfläche klicken (gelb = scharf), dann Rechtsklick auf das Ziel (Ort; bei Unterdrücken einen Gegner). HUD: „Taktik: <Taktik>: <Phase> – <was geschieht>“. Überschlagen: Trupps (bzw. Gruppen) springen im Wechsel ~40 m, der stehende Teil hält bekannte Gegner nieder. Verteidigen: Abschnitte nebeneinander in Deckung, Feuer erst ab 250 m bzw. unter Beschuss. Verzögern: Stellungen alle 150 m zum Ziel, Wechsel bei Gegner unter 200 m oder 25 % Verlusten. Beobachten: liegen, Feuer halten, Kontakte werden gemeldet (Log), Feuer erst bei Entdeckung. Die Gegner-KI nutzt überschlagend angreifen/ausweichen, Verteidigen und Niederhalten. Lastfall: `MilSim.Bench.Run Tactics 5040`.
 - **Nahkampf und Erfahrung:** Panel-Details zeigen Erfahrung (Rekrut, Regulär, Erfahren, Veteran, Elite; Punkte) und Handgranaten. Panel „Taktik“: „Handgranate“ + Rechtsklick auf einen Ort (die zwei nächsten Soldaten werfen, bis 30 m, nie mit Eigenen im Splitterradius), „Nahkampf“ + Rechtsklick auf einen Gegner (Ansturm bis 30 m, Ergebnis im Log). Im Angriff wirft der Zug ab 25 m Handgranaten auf Gegner in Deckung und stürmt unter 5 m in den Nahkampf. Gebrochene Gegner ergeben sich (blass dargestellt, „gefangen“). Soldaten gewinnen Erfahrung durch Treffer, Zeit unter Beschuss und überstandene Gefechte.
+
+## Sichttest Ausrüstung und Spezialisierung
+
+Karte `L_FireSupport_Test` (Content Browser → `/Game/MilSim/Maps`), Play:
+1. Minimap unten links: Klick versetzt die Kamera; eigene Einheiten blau, erkannte Gegner rot. *(bestätigt)*
+2. Beobachtungstrupp wählen (Tab → Baum) → „Feueranforderung“ → Rechtsklick auf die rote Gruppe hinter der Mauer (+150 m): Rückmeldung „Mörser … übernimmt“, nach ~15 s Aufbau gelbe Abschüsse beim Mörser, grüne Granaten, grüne Einschlag-Zylinder. *(bestätigt)*
+3. Dasselbe auf die Gruppe ganz im Osten (+450 m), während der Mörser beschäftigt ist → Feldgeschütz schießt. *(bestätigt)*
+4. Leuchtpistole/Signalpistole/Panzerfaust/Sprengladung: Verband mit der Spezialisierung wählen (z. B. eigenes Template auf der Sandbox) → Schaltfläche im Panel → Rechtsklick. *(offen)*
+5. HUD-Stärke und Ampel im Baum nach Verlusten. *(offen)*
+

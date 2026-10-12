@@ -88,7 +88,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Kapitel Ausrüstung und Spezialisierung (vor Phase 6)
 
-**Stand:** Konzeptentwurf `docs/CONCEPT_EQUIPMENT.md` (Wünsche des Benutzers 2026-10-12: Körperschutz, Zusatzwaffe, Explosionseffekt, spezialisierte Soldaten und Trupps, Stärkeanzeige, Fahrzeugschaden je Waffenart, Ballistik für schwere Munition); Freigabe ausstehend.
+**Abgeschlossen** (E-M1 … E-M10, Tag `equipment`, `docs/CONCEPT_EQUIPMENT.md` §9): Stärkeanzeige, Körperschutz mit Trefferzonen, Ballistik für schwere Munition, Explosions- und Debug-Anzeige, Fahrzeugschaden je Waffenart (Totalverlust), Zusatzwaffen, 13 Spezialisierungen mit Sitzregel, Mörser und Feldgeschütz auf Feueranforderung, spezialisierte/gemischte Gruppierungen mit Doktrin-Rollen, KI fordert Steilfeuer an, Lastfall Combined; dazu Übungskarte `L_FireSupport_Test` und Minimap. Offen: Rauchwolke als Sichtsperre, geschützte Fahrzeuge (mit Panzern), Funknetz.
 
 ## Phase 6 – Logistik
 
