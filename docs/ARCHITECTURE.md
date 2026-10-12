@@ -208,6 +208,10 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Formation.ChapterShapes` | Schützenreihe (Führer nach dem ersten Drittel, Zickzack, Sektoren), Schützenrudel (zwei Reihen, Führer Mitte, Flanken), Diamant, 360° (Ring, Blick nach außen), Kolonne 3 × n, verteilt (reproduzierbar, Mindestabstand) |
+| `MilSim.Core.Formation.Flatten` | Gruppe aufgelöst (alle folgen dem Gruppenführer), Stellvertreter hinten mit Blick nach hinten, Seitensicherung, ohne Auflösen Trupps als Blöcke, Formationskatalog |
+| `MilSim.Game.Integration.FormationsChapter` | **PIE:** Keil für den Zug abgelehnt, Kataloge, Gruppe in Schützenreihe aufgelöst, Zug-Kolonne 3 × n, Gruppe in 360° (Ring, Blick nach außen), in Bewegung Schützenreihe, danach wieder 360° |
+| `MilSim.Game.Integration.VehicleFormations` | **PIE:** Zug (mot.) in Kolonne (Spur, ~25 m Abstand), 360° im Stand und nach der Fahrt (Ring, Front nach außen), verteilt (Mindestabstand), Gefechtsgliederung |
 | `MilSim.Core.Vehicle.GridPath` | A* auf dem Raster, kein Weg durch Land, Glättung, nächste passierbare Zelle |
 | `MilSim.Core.Vehicle.Flight` | Steigen auf Reiseflughöhe, Flug zum Ziel, Landen, Notlandung ohne Pilot, Landeplatzprüfung |
 | `MilSim.Core.OrgAI.Vehicles` | weite Bewegung → aufsitzen und warten, kurze zu Fuß, Kontakt → absitzen (Besatzung bleibt), ausgefallenes Fahrzeug verlassen, Zeitüberschreitung |
@@ -440,6 +444,24 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Formationskapitel (F-M1 … F-M6)
+
+| Baustein | Aufgabe |
+|---|---|
+| Katalog je Ebene | `UMilEchelonDefinition::AllowedFormations`/`AllowedVehicleFormations` (Reihenfolge = Tasten/Anzeige), `DefaultVehicleFormation`; `UMilFormationSubsystem::GetAllowedFormations`/`IsFormationAllowed`; `SetFormation` wird bei der Annahme abgelehnt (`FormationNotAllowed`), wenn kein gewählter Verband die Form darf; gewählte, aber nicht (mehr) erlaubte Formen → Ebenenstandard (`GetEffectiveFormationTag`) |
+| Definition | `UMilFormationDefinition`: `bVehicleFormation`, `bStationaryOnly`, `MovingFormation` (leer = Ebenenstandard), `Hint`; `FMilFormationParams`: `Facing` (Front/Outward/Sectors/Flanks), `bFlattenSubunits`, `Columns`, `Jitter`, Laufzeit-`Seed` (aus der Verbands-ID) |
+| Neue Formen (`EMilFormationShape`) | `File` (Schützenreihe: Zickzack, Führer nach dem ersten Drittel), `Cluster` (Schützenrudel: zwei versetzte Reihen, Führer Mitte), `Diamond`, `Perimeter` (Ring, ab 5 Elementen Führer in der Mitte), `FileBlock` (Zug-Kolonne 3 × n), `Dispersed` (Raster mit reproduzierbarem Versatz); `LayoutElements(..., OutFacings)` liefert die Blickrichtung je Platz |
+| Untereinheiten auflösen | `bFlattenSubunits`: alle Einheiten des Teilbaums als Einzel-Elemente (Gruppe ordnet beide Trupps gemeinsam, Zug-Kolonne alle Soldaten); Stellvertreter = Führer der letzten Untereinheit, in der Schützenreihe fest hinten (nicht nach Lage getauscht) |
+| Blickrichtung je Platz | `FFollowAssignment`/`FFollowEntry::FacingOffset`; Folger drehen sich im Stand auf Ankerrichtung + Platzrichtung (nur Einzel-Einheiten, Anker behalten die Front); `SnapOrgToFormation` übernimmt sie; wirkt auf die Darstellung, nicht auf Zielwahl/Wahrnehmung |
+| Ersatzform in Bewegung | Formen „nur im Stand“ (360°): Formationswurzeln werden bei der Neuberechnung gesammelt; alle 5 Schritte prüft `UpdateStationaryForms`, ob der Anker einen Pfad läuft → Neuberechnung mit der Ersatzform bzw. nach Ankunft wieder mit der gewählten Form; `GetActiveFormationTag` |
+| Fahrzeugformationen | `FMilVehicleFormationOrder` (Form, Form in Fahrt, nur im Stand) aus `GetVehicleFormationOrder`; `UMilVehicleMovementSubsystem::ExecuteFormationMove` (nur Landfahrzeuge; Boote/Luftfahrzeuge wie bisher nebeneinander): **Kolonne** = vorderstes Fahrzeug führt, die anderen scheren in seine Spur ein (Punkt weiter als 2 Wenderadien) und halten über `FMilVehicleMotion::FollowVehicle` Abstand (unter halbem Abstand Halt); andere Formen fahren Plätze aus `LayoutElements` an (Mittelpunkt aufs Ziel, nächste Plätze) und richten sich am Platz aus (`FinalYaw`, vereinfacht auf der Stelle); Formen „nur im Stand“ fahren in der Ersatzform, `PendingPlacements` stellt sie nach Ankunft auf; Formationswechsel im Stand stellt sofort um |
+| Befehle | Fahrbefehle nutzen die Fahrzeugformation des gemeinsamen Verbandes (`CollectFormationOrgs`); reine Fahrzeugauswahl → gemeinsamer Verband der führenden Gruppen |
+| Anzeige | `AMilPlayerController::GetFormationChoices` (Schnittmenge der Kataloge, aktive Form, Ersatzform), `RequestFormation`; Panel-Abschnitt „Formation“ (Schaltflächen, neu aufgebaut nur bei Änderung), HUD-Zeile; Tasten Ziffernblock 1 … n bzw. Strg + Ziffernblock (Fahrzeuge) |
+| Wasser sichtbar | `AMilSurfaceVolume` mit Untergrund Wasser zeigt eine Wasserfläche (`UMilSimSettings::WaterMaterial`, Platzhalter `M_WaterPlaceholder`, halbtransparent) und einen sandfarbenen Uferstreifen (`ShoreWidth`), ohne Kollision/Navmesh-Einfluss; Ziel im Wasser ohne Boot wird mit Hinweis abgelehnt (`ClassifyWaterTarget`) |
+| Feuerdisziplin | nach „eigene Leute in der Schusslinie“ prüft der Schütze erst nach 10 Schritten (0,5 s) erneut (`FriendlyBlockSteps`) – tiefe Formationen kosteten sonst jeden Schritt eine Segmentabfrage |
+
+Grenzen: Fahrzeuge weichen sich weiter nicht aus (Kolonne hält nur Abstand zum Vorderfahrzeug); Ausrichten am Platz auf der Stelle; Blickrichtung ohne Sichtkegel; keine automatische Formationswahl durch die KI.
 
 ## Wasser und Luft (Phase 5, P5-M6/P5-M7)
 

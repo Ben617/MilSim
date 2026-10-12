@@ -1,6 +1,6 @@
 # CONCEPT_FORMATIONS.md – Formationskapitel
 
-Stand: 2026-10-12. **Entscheidungen getroffen** (§8), Start mit F-M1 nach „ok“. Grundlage: Vorgaben des Benutzers (2026-10-12), Formationssystem aus P2-M2/P4-M3 (`docs/ARCHITECTURE.md`), Fahrzeuge aus Phase 5 (`docs/CONCEPT_PHASE5.md`).
+Stand: 2026-10-12. **Abgeschlossen** (F-M1 … F-M7, Tag `formations`). Abweichungen: Fahrzeugformationen über **Strg** + Ziffernblock (Shift erzeugt unter Windows bei NumLock Navigationstasten); Blickrichtung je Platz wirkt nur auf die Darstellung; Fahrzeuge richten sich am Platz auf der Stelle aus; Fight-Mittel 4,52 ms vom Benutzer akzeptiert. Grundlage: Vorgaben des Benutzers (2026-10-12), Formationssystem aus P2-M2/P4-M3 (`docs/ARCHITECTURE.md`), Fahrzeuge aus Phase 5 (`docs/CONCEPT_PHASE5.md`).
 
 ## 1. Ziel
 

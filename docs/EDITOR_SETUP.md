@@ -93,7 +93,8 @@ Erzeugte Assets:
 | Leertaste | Kamera auf Auswahl fokussieren |
 | Rechtsklick (mit Auswahl) | Kontextbefehl (siehe unten): Bewegen in Formation; auf einen Gegner: Feuer auf Ziel |
 | H | Halt (Bewegung abbrechen) |
-| Ziffernblock 1 / 2 / 3 / 4 | Formation des ausgewählten Verbandes: Linie / Kolonne / Keil / Block (Reihenfolge = `FormationDefinitions` in DefaultGame.ini; Verband vollständig auswählen, z. B. Klick im Baum). Nicht F1–F4: dort liegen im Editor die Ansichtsmodi |
+| Ziffernblock 1 … 5 | Formation des ausgewählten Verbandes in der Reihenfolge seines Katalogs (Formationskapitel; Liste mit Tasten im Panel-Abschnitt „Formation“). Verband vollständig auswählen, z. B. Klick im Baum. Nicht F1–F4: dort liegen im Editor die Ansichtsmodi |
+| Strg + Ziffernblock 1 … 4 | Fahrzeugformation: Kolonne / Gefechtsgliederung / 360° / verteilt (nicht Shift: unter Windows macht Shift bei NumLock aus dem Ziffernblock Navigationstasten) |
 | T | Aus der Auswahl einen neuen Trupp bilden |
 | N | Nachladen |
 | B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten |
@@ -148,3 +149,4 @@ Headless-Prüfung der Karte:
 - **Hubschrauber (P5-M7):** Auf der freien Fläche im Osten steht die „Gruppe (Luft)“. Aufsitzen mit **I**, Rechtsklick auf ein Ziel: der Hubschrauber steigt senkrecht, fliegt in etwa 30 m Höhe, sucht am Ziel einen ebenen freien Platz (bis 75 m daneben) und landet; aussteigen (**K**) nur am Boden.
 - **Fahrzeug-KI (P5-M8):** KI-Gruppen mit Fahrzeugen sitzen für Wege über 150 m auf, fahren und sitzen bei Feindkontakt ab (Fahrer und MG-Schütze bleiben drin, das MG unterstützt). Fällt ein Fahrzeug aus, steigen alle aus.
 - **Lastfall Mech (P5-M9):** Konsole `MilSim.Bench.Run Mech 5040` (Stress-Karte): motorisierte Züge mit je drei Jeeps, aufgesessen; zeigt Last und Verhalten mit rund 540 Fahrzeugen.
+- **Formationskapitel:** Panel-Abschnitt „Formation“ zeigt die erlaubten Formationen der Auswahl (aktive gelb, Klick setzt sie; „– jetzt …“ = Ersatzform in Bewegung), HUD-Zeile „Formation: …“. Trupp: Keil, Diamant, Linie hintereinander/nebeneinander, 360°. Gruppe: Schützenreihe (Standard; Führer nach dem ersten Drittel, Stellvertreter hinten, Seiten gesichert), Schützenrudel (Führer Mitte), Linie hintereinander/nebeneinander, 360° (nur im Stand: in Bewegung Schützenreihe, am Ziel wieder Ring). Zug: Kolonne 3 × n, hintereinander, nebeneinander (Standard); Kompanie und höher: hintereinander, nebeneinander. Fahrzeuge (Strg + Num): Kolonne (Standard, Spur des ersten, ~25 m), Gefechtsgliederung (~50 m), 360° und verteilt (unterwegs Kolonne, am Ziel Plätze, bei 360° Front nach außen). Der See ist als blaue Fläche mit Sandufer sichtbar; Rechtsklick ins Wasser mit Soldaten/Jeeps: „Ziel im Wasser (nicht erreichbar)“.

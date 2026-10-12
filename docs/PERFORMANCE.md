@@ -26,7 +26,18 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt.
+
+## Stand der Budgets (Abschluss Formationskapitel, F-M7)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
+|---|---|---|---|
+| Simulation Fight, Mittel | ≤ 4 ms | **4,52 ms** | ✗ – vom Benutzer akzeptiert (2026-10-12) |
+| Simulation Fight, p99 | ≤ 8 ms | **6,60 ms** | ✓ |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,44 / 4,85 ms** | ✓ |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,27 / 11,36 ms** | ✓ (besser) |
+| Befehl an 5 000 | ≤ 30 ms | ≤ **17,2 ms** (Order) | ✓ |
+| Frame (headless) | – | **9,13 ms**, Darstellung **1,69 ms** | ✓ |
 
 ## Stand der Budgets (Abschluss Phase 5, P5-M9)
 
@@ -76,6 +87,20 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### Formationskapitel F-M1 … F-M6 (2026-10-12)
+
+| Lastfall 5 040 | Mittel | p95 | p99 | Max |
+|---|---|---|---|---|
+| Idle | 2,58 | 3,40 | 3,88 | 4,48 |
+| Move | 2,90 | 3,96 | 4,86 | 7,82 |
+| Fight | 4,52 | 5,68 | 6,60 | 8,90 |
+| Order | 2,98 | 4,10 | 6,95 | 17,19 |
+| Far | 1,83 | 2,31 | 3,08 | 5,36 |
+| Assault | 3,44 | 4,28 | 4,85 | 14,71 |
+| Mech | 7,27 | 9,76 | 11,36 | 14,33 |
+
+Die neue Standardform der Gruppe (Schützenreihe, tief gegliedert) verändert die Gefechtsgeometrie der Lastfälle: Fight stieg zunächst auf 5,07 / 8,80 ms (p99 über Budget). Ursache: hintere Soldaten prüften jeden Schritt „eigene Leute in der Schusslinie“ (Segmentabfrage) → jetzt erst nach 0,5 s erneut (`FriendlyBlockSteps`) → 4,52 / 6,60 ms. Der Rest kommt von mehr Soldaten mit Gegnern in Wirkweite (mehr Zielsuchen/Sichtlinien). Gegenprobe mit „Linie nebeneinander“ als Standard: 5,62 ms (alle schießen, 11 801 statt 8 844 Schüsse) – die Last hängt von der Formation ab. Mech wurde besser (Kolonne statt Fahrzeuge nebeneinander). Idle/Move/Assault leicht höher (Streuung bzw. tiefere Formationen).
 
 ### P5-M5 … P5-M9 – Fahrzeugkampf, Boot, Hubschrauber, Fahrzeug-KI, Lastfall Mech (2026-10-12)
 

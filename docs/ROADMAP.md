@@ -78,11 +78,11 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Formationskapitel (nach Phase 5, vor Phase 6)
 
-**Stand:** Konzept `docs/CONCEPT_FORMATIONS.md` (Entwurf, Freigabe ausstehend). Fahrzeuge: Kolonne, Gefechtsgliederung, 360°-Sicherung, verteilte Aufstellung; Trupp: Keil, Schützenreihe, Schützenrudel, Diamant, 360°, Linie; Zug: Kolonne 3 × x (Block), hintereinander, nebeneinander; Kompanie: hintereinander, nebeneinander; Anzeige der möglichen Formationen; Wasser/Ufer besser kennzeichnen.
+**Stand:** **abgeschlossen** (F-M1 … F-M7, Tag `formations`, `docs/CONCEPT_FORMATIONS.md`). Fahrzeuge: Kolonne, Gefechtsgliederung, 360°-Sicherung, verteilte Aufstellung; Trupp: Keil, Schützenreihe, Schützenrudel, Diamant, 360°, Linie; Zug: Kolonne 3 × x (Block), hintereinander, nebeneinander; Kompanie: hintereinander, nebeneinander; Anzeige der möglichen Formationen; Wasser/Ufer besser kennzeichnen.
 
 ## Vorgemerkt für spätere Kapitel (Benutzer, 2026-10-12)
 
-- **Taktikkapitel:** Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten.
+- **Taktikkapitel:** Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Angriff, überschlagend angreifen, Niederhalten, Unterdrücken, Beobachten. **Konzept:** `docs/CONCEPT_TACTICS.md` (Entwurf, Freigabe ausstehend).
 - **Soldatenfähigkeiten:** Nahkampfangriff (u. a.), Erfahrungsstufen.
 - Reihenfolge und Zuordnung zu Phasen nach Absprache.
 

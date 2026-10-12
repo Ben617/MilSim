@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-12, Phase 5 abgeschlossen** (Tag `phase-5`) – P5-M0 (Leistungsreserve), P5-M1 (Wahrnehmung: Sicht-/Wirkweite, Hören, Kontakte), P5-M2 (Fahrzeugspeicher, Daten, Jeep, Auswahl), P5-M3 (Besatzung: Ein-/Aussteigen, Sitzwechsel, Nachrücken), P5-M4 (Bodenbewegung, Untergrund, Kraftstoff, Lärm, Fahrzeug-Navmesh), P5-M5 (Fahrzeugkampf vereinfacht: Waffenstation mit Bediener, Panzerung/Durchschlag, Schadensbereiche, Zerstörung), P5-M6 (Patrouillenboot, Wasserwege), P5-M7 (Transporthubschrauber, Flugmodell, Landeplatz), P5-M8 (Fahrzeuge in der Verbands-KI), P5-M9 (Lastfall Mech, Abnahme). Mech-Budget im Mittel verfehlt (7,95 statt ≤ 6 ms; p99 11,37 ms erfüllt) – vom Benutzer akzeptiert. **Als Nächstes: Formationskapitel** (`docs/CONCEPT_FORMATIONS.md`, Entwurf wartet auf Freigabe). Sichttest Phase 5 bestanden („passt soweit“, 2026-10-12). Phase 4 abgeschlossen (Tag `phase-4`), Spieltempo-Schalter (0 · 0,5 · 1 · 2 · 6).
+Stand: **2026-10-12, Formationskapitel abgeschlossen** (Tag `formations`, `docs/CONCEPT_FORMATIONS.md`) – Katalog je Ebene, Trupp (Keil, Diamant, Linie hinter-/nebeneinander, 360°), Gruppe (Schützenreihe, Schützenrudel, Linie hinter-/nebeneinander, 360°), Zug (Kolonne 3 × n, hinter-/nebeneinander), Kompanie (hinter-/nebeneinander), Fahrzeuge (Kolonne, Gefechtsgliederung, 360°, verteilt), Anzeige im Panel/HUD, Wasser sichtbar. Fight-Mittel 4,52 ms vom Benutzer akzeptiert. Sichttest Formationskapitel: Checkliste in `docs/EDITOR_SETUP.md`, Rückmeldung des Benutzers steht aus. Davor: Phase 5 abgeschlossen (Tag `phase-5`; Fahrzeuge, Wahrnehmung, Mech-Mittel 7,95 ms akzeptiert), Phase 4 (Tag `phase-4`).
 
 ---
 
@@ -18,9 +18,10 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | 2 – Infanterie-Vertikalschnitt | abgeschlossen (P2-M1 … P2-M8, inkl. P2-M7b) | `phase-2` |
 | 3 – Skalierung | abgeschlossen (P3-M1 … P3-M7), Budgets erfüllt (`docs/PERFORMANCE.md`) | `phase-3` |
 | 4 – Organisation und Taktik | abgeschlossen (P4-M0 … P4-M9), Budgets gehalten (`docs/CONCEPT_PHASE4.md`, `docs/PERFORMANCE.md`) | `phase-4` |
-| 5 – Fahrzeuge | abgeschlossen (P5-M0 … P5-M9), Mech-Mittel offen (`docs/CONCEPT_PHASE5.md`, `docs/PERFORMANCE.md`) | `phase-5` |
+| 5 – Fahrzeuge | abgeschlossen (P5-M0 … P5-M9), Mech-Mittel akzeptiert (`docs/CONCEPT_PHASE5.md`, `docs/PERFORMANCE.md`) | `phase-5` |
+| Formationskapitel | abgeschlossen (F-M1 … F-M7), Fight-Mittel akzeptiert (`docs/CONCEPT_FORMATIONS.md`) | `formations` |
 
-Tests: **96 Automation-Tests** (`MilSim.*`, ~7 min), davon 31 Ende-zu-Ende-Tests im PIE, plus **33 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
+Tests: **100 Automation-Tests** (`MilSim.*`, ~7 min), davon 33 Ende-zu-Ende-Tests im PIE, plus **33 Lasttests** (`MilSimPerf.*`, ~4 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
 ## 2. Architektur in 10 Sätzen
 
@@ -43,8 +44,8 @@ Tests: **96 Automation-Tests** (`MilSim.*`, ~7 min), davon 31 Ende-zu-Ende-Tests
 | `MilSimCore` | Phase 5: `MilPerception`, `MilVehicleDefinition` (+ `UMilAmmoDefinition`), `MilVehicleStore`, `MilVehicleMath`, `MilCrew`, `MilVehicleMovement`, `MilVehicleDamage`, `MilGridPath`, `MilFlight`; Phase 4: `MilOrder`, `MilContextCommand`, `MilLeadership`, `MilTactics` (+ `UMilDoctrineDefinition`), `MilMorale`, `MilCover`; Phase 3: `MilSimProfiler`, `MilRepresentationLOD`, `MilSimLOD`, `MilAggregate`; `MilIds`, `MilUnitData` (Fragmente), `MilCombatData`, `MilPosture`, `MilUnitStore`, `MilOrganizationModel`, `MilOrgInstantiation`, `MilFormation` (Blockplanung), `MilFormationLayout` (Anker/Versatz), `MilMovement` (Step, FollowStep, ResolveSeparation), `MilBallistics`, `MilWeaponCycle`, `MilCommandTypes`, `MilOrgAI`, `MilSelection`, `MilControlGroups`, `MilSimClock`, `MilSpatialGrid`, Definitionen (`MilUnitDefinition`, `MilWeaponDefinition`, `MilEchelonDefinition`, `MilOrgTemplate`, `MilFormationDefinition`), `MilGameplayTags` |
 | `MilSimGame` | Phase 5: `MilPerceptionSubsystem`, `MilVehicleSubsystem`, `MilVehicleRepresentation`, `MilCrewSubsystem`, `MilSurfaceSubsystem` (+ `AMilSurfaceVolume`), `MilVehicleMovementSubsystem`; Phase 4: `MilOrderSubsystem`, `MilMoraleSubsystem`, `MilCoverSubsystem`, `MilBenchmarkScenarioActor`; Phase 3: `MilBenchmarkSubsystem`, `MilSimLODSubsystem`, `MilAggregationSubsystem`, `MilNavClearanceSubsystem`, `MilNavigationUtils`, `MilSimProfiling`; Subsysteme `MilSimulationSubsystem`, `MilUnitSubsystem`, `MilOrganizationSubsystem`, `MilCommandSubsystem`, `MilMovementSubsystem`, `MilFormationSubsystem`, `MilCombatSubsystem`, `MilOrgAISubsystem`, `MilRepresentationSubsystem`; `MilPlayerController`, `MilInputSet` (Eingabe in C++), `MilRtsCameraPawn`, `MilSelectionComponent`, `MilHUD`, `SMilOrgTreePanel` (privat), `MilScenarioSpawner`, `MilSimSettings`, `MilGameMode` |
 | `MilSimEditor` | `MilSimEditorLibrary` (NavMeshBoundsVolume anlegen, Navigation bauen – aus Python aufrufbar) |
-| `MilSimTests` | 66 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus), Mass-Prototyp `MilMassPrototype.h` (nur Tests) |
-| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte); `create_phase3_content.py` die Stress-Karte `L_Phase3_Stress` (2,4 km) mit Szenario-Actor; `create_phase4_content.py` Kompanie-/Bataillons-Templates, Formationen Staffel/Doppelkolonne, Doktrinen; `create_phase5_content.py` Munition, Fahrzeug-MG, Jeep, Patrouillenboot, Transporthubschrauber, Templates Gruppe (mot./Boot/Luft), Zug (mot.), Sandbox-Spawner und Untergrund (Straße, Schlamm, See) |
+| `MilSimTests` | 68 Testdateien, `MilTestHelpers.h` (CVars Kampf/KI ein/aus), Mass-Prototyp `MilMassPrototype.h` (nur Tests) |
+| Inhalte | `Scripts/Python/create_phase1_content.py` erzeugt alles unter `/Game/MilSim/Data/*` und beide Karten (`L_Phase1_Test` für Tests, `L_Phase2_Sandbox` = Startkarte); `create_phase3_content.py` die Stress-Karte `L_Phase3_Stress` (2,4 km) mit Szenario-Actor; `create_phase4_content.py` Kompanie-/Bataillons-Templates, Formationen Staffel/Doppelkolonne, Doktrinen; `create_phase5_content.py` Munition, Fahrzeug-MG, Jeep, Patrouillenboot, Transporthubschrauber, Templates Gruppe (mot./Boot/Luft), Zug (mot.), Sandbox-Spawner und Untergrund (Straße, Schlamm, See); `create_formations_content.py` Formationen, Kataloge je Ebene, Wasser-Material |
 
 ## 4. Arbeitsweise (bewährt)
 
@@ -100,23 +101,26 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 | `UPhysicalMaterial` | liegt im Modul `PhysicsCore` (Abhängigkeit im Spielmodul). |
 | Wasser und Navmesh | Wasser-Volumen müssen das Navmesh schon in `OnConstruction` sperren (Area-Override); erst in `BeginPlay` verzögert der Navmesh-Neubau die Deckungspunkte (CoverP4 rot). |
 | Fahrzeuge in Lasttests | Viele Waffenstationen dominieren die Kosten (Schüsse, Strahlen) – Raumraster für Fahrzeuge und Feuerdisziplin in den Daten sind die wirksamsten Hebel. |
+| Shift + Ziffernblock | Unter Windows erzeugt Shift bei eingeschaltetem NumLock Navigationstasten (Num1 → Ende) – Ziffernblock-Kombinationen mit Strg/Alt belegen. |
+| Fahrzeuge und Wegpunkte | Kinematik ohne Wenden auf der Stelle umkreist nahe Wegpunkte neben dem Fahrzeug → Spur erst ab ~2 Wenderadien Abstand anfahren. |
 | Header-Includes | `FGameplayTag` in Headern → `GameplayTagContainer.h`; `FOverlapResult` → `Engine/OverlapResult.h`. |
 
 ## 7. Git
 
 - Lokales Repo, **kein Remote** (Benutzerwunsch). Branch `master`. Git LFS für `*.uasset`/`*.umap`.
 - Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
-- Tags: `phase-1` … `phase-5`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
+- Tags: `phase-1` … `phase-5`, `formations`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
-## 8. Offene Punkte und bekannte Grenzen (Ende Phase 5)
+## 8. Offene Punkte und bekannte Grenzen (Ende Formationskapitel)
 
 - **Mech-Budget:** 7,95 ms Mittel statt ≤ 6 ms (p99 erfüllt), vom Benutzer akzeptiert; darf nicht schlechter werden.
 - **Sichttest Phase 5** bestanden („passt soweit“).
-- **Formationskapitel** (gesammelt): Infanterieformationen überarbeiten, Fahrzeugformationen Kolonne, 360°-Sicherung (nur im Stand), Gefechtsgliederung; Fahrzeuge folgen bis dahin einfach mit Abstand.
+- **Fight-Budget:** 4,52 ms Mittel statt ≤ 4 ms (p99 6,60 ms erfüllt), vom Benutzer akzeptiert; Ursache Standardform Schützenreihe.
+- **Sichttest Formationskapitel** steht aus (Checkliste `docs/EDITOR_SETUP.md`).
+- Formationen: Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Blickrichtung ohne Sichtkegel, KI wählt keine Formationen.
 - Schadensmodell vereinfacht (schwächste Panzerung zählt, Bereiche nach Anteil); Artillerie/Steilfeuer und Panzerabwehrwaffe später.
 - Fahrzeuge weichen einander und Soldaten nicht aus; Wasser ohne Strömung; Hubschrauber ohne Hindernisvermeidung in der Luft.
 
-- **Formationen** später überarbeiten/erweitern (Benutzerwunsch; derzeit ausreichend).
 - Spieltempo x6 bei mehreren Tausend Soldaten kostet Bildrate (6-fache Simulationslast je Sekunde); kein automatisches Herunterregeln.
 - Platzhaltergrafik (Zylinder, Canvas-HUD, Slate-Panel); Animationen für Knien/Liegen fehlen in den Engine-Vorlagen.
 - Infanterie ohne Trefferzonen/Rüstung; Geschosse ohne Fallkurve.
@@ -126,13 +130,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Formationskapitel:** Konzept `docs/CONCEPT_FORMATIONS.md` (Entscheidungen §8 offen), Start mit F-M1 nach „ok“. Danach Phase 6 bzw. vorgemerkte Kapitel (Taktiken, Nahkampf/Erfahrung, `docs/ROADMAP.md`).
+**Taktikkapitel:** Konzept `docs/CONCEPT_TACTICS.md` (Entwurf, Entscheidungen §8 offen), Start nach „ok“. Danach Phase 6 (Logistik) bzw. weitere vorgemerkte Punkte (`docs/ROADMAP.md`).
 
 **Startprompt für die nächste Sitzung:**
 
 ```
-Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Phase 5 ist abgeschlossen (Tag phase-5).
-Lies docs/CONCEPT_FORMATIONS.md und arbeite am nächsten Meilenstein F-M<n> nach dem Schema aus CLAUDE.md.
+Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Formationskapitel abgeschlossen (Tag formations).
+Lies docs/CONCEPT_TACTICS.md und arbeite am nächsten Meilenstein T-M<n> nach dem Schema aus CLAUDE.md (nach Freigabe).
 ```
 
 Kurzprompt für spätere Meilensteine:
