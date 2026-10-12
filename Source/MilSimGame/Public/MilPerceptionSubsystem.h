@@ -51,6 +51,7 @@ public:
 
 private:
 	void UpdateHearing();
+	void UpdateVehicleHearing();
 	void UpdateSpotting(const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);
 	TMap<FMilOrgId, int32> SpotRound;
 	TArray<int32> SpotQueryScratch;

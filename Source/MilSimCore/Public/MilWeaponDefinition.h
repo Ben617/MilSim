@@ -58,6 +58,10 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ShotNoiseRange = 50000.f;
 
+	// Durchschlag gegen Fahrzeugpanzerung (P5-M5, abstrahiert, mm); Munitionssorten einer Waffenstation ersetzen ihn
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ballistics", meta = (ClampMin = "0"))
+	float Penetration = 5.f;
+
 	float GetShotInterval() const { return 60.f / FMath::Max(1.f, RoundsPerMinute); }
 };
 

@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "MilSimLog.h"
+#include "MilSimSettings.h"
+#include "MilOrgTemplate.h"
 #include "MilSimulationSubsystem.h"
 
 AMilBenchmarkScenarioActor::AMilBenchmarkScenarioActor()
@@ -31,8 +33,9 @@ void AMilBenchmarkScenarioActor::BeginPlay()
 		return;
 	}
 	Simulation->ResetStepPhase();
+	const UMilOrgTemplate* MechTemplate = Scenario == EMilBenchmarkScenario::Mech ? GetDefault<UMilSimSettings>()->BenchmarkMechTemplate.LoadSynchronous() : nullptr;
 	const int32 Spawned = Bench->SpawnForces(Soldiers, Scenario == EMilBenchmarkScenario::Far
-		? UMilBenchmarkSubsystem::FarFrontDistance : UMilBenchmarkSubsystem::FrontDistance);
+		? UMilBenchmarkSubsystem::FarFrontDistance : UMilBenchmarkSubsystem::FrontDistance, MechTemplate);
 	Bench->IssueScenarioOrders(Scenario);
 	UE_LOG(LogMilSim, Log, TEXT("%s: Lastszenario %s mit %d Soldaten erzeugt."), *GetName(), UMilBenchmarkSubsystem::ScenarioName(Scenario), Spawned);
 }

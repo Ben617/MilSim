@@ -109,6 +109,7 @@ void UMilPerceptionSubsystem::SimulateStep(float StepSeconds, const FMilSpatialG
 	// Takt aus dem Schrittzaehler der Simulation (Szenariostart setzt ihn zurueck -> reproduzierbar)
 	Step = SimLODSubsystem->GetStepIndex();
 	UpdateSpotting(Grid, GridGroups);
+	UpdateVehicleHearing();
 	if (Step % HearingInterval != 0)
 	{
 		return;
@@ -213,7 +214,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(MilSpotting), false);
 		// Gegnerische Fahrzeuge (P5-M4): wenige Objekte -> alle pruefen, die nicht frisch gesehen sind
 		const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
-		for (int32 v = 0; v < VStore.Num(); ++v)
+		int32 VehicleTraces = 0;
+		for (int32 v = 0; v < VStore.Num() && VehicleTraces < MaxSpotTraces; ++v)
 		{
 			const FMilVehicleIdentity& VehicleIdentity = VStore.GetIdentities()[v];
 			const FMilContact* KnownVehicle = Known ? Known->FindVehicle(VehicleIdentity.Id) : nullptr;
@@ -230,6 +232,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 			FHitResult VehicleHit;
 			++SpotTracesLastStep;
+			++VehicleTraces;
 			const FVector VehicleCenter = VehicleLocation + FVector(0.f, 0.f, VStore.GetDefinitions()[v]->Dimensions.Z * 0.6f);
 			if (!GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
 			{
@@ -294,10 +297,20 @@ void UMilPerceptionSubsystem::UpdateHearing()
 	}
 	RecentShooters.Reset();
 
+}
+
+void UMilPerceptionSubsystem::UpdateVehicleHearing()
+{
 	// Motorgeraeusch (P5-M4): Hoerweite nach Fahrzustand und Untergrund, je fremder Fraktion naechster Verband
 	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
+	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
 	for (int32 v = 0; v < VStore.Num(); ++v)
 	{
+		if ((v + Step) % HearingInterval != 0)
+		{
+			continue; // gestaffelt: jedes Fahrzeug einmal je Sekunde (P5-M9)
+		}
 		const float NoiseRange = VehicleMovementSubsystem->GetNoiseRange(v);
 		if (NoiseRange <= 0.f)
 		{

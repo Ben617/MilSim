@@ -1,5 +1,6 @@
 #include "MilVehicleStore.h"
 #include "MilVehicleDefinition.h"
+#include "MilWeaponCycle.h"
 
 const FPrimaryAssetType UMilAmmoDefinition::PrimaryAssetType(TEXT("MilAmmoDefinition"));
 const FPrimaryAssetType UMilVehicleDefinition::PrimaryAssetType(TEXT("MilVehicleDefinition"));
@@ -43,6 +44,7 @@ FMilVehicleId FMilVehicleStore::Add(const UMilVehicleDefinition& Definition, con
 
 	FMilVehicleState& State = States.AddDefaulted_GetRef();
 	State.Fuel = Definition.Fuel.Capacity * FMath::Clamp(Params.FuelFraction, 0.f, 1.f);
+	State.RandomSeed = static_cast<int32>(Id.Value * 2246822519u);
 
 	FMilVehicleRuntime& Runtime = Runtimes.AddDefaulted_GetRef();
 	Runtime.Seats.Init(FMilUnitId(), Definition.Seats.Num());
@@ -53,10 +55,20 @@ FMilVehicleId FMilVehicleStore::Add(const UMilVehicleDefinition& Definition, con
 	for (const FMilWeaponStationDef& StationDef : Definition.WeaponStations)
 	{
 		FMilWeaponStationState& Station = Runtime.Stations.AddDefaulted_GetRef();
+		int32 TotalRounds = 0;
 		for (const FMilAmmoLoad& Load : StationDef.Ammo)
 		{
 			Station.Rounds.Add(Load.Rounds);
+			TotalRounds += Load.Rounds;
 		}
+		if (StationDef.Weapon)
+		{
+			Station.Stats = StationDef.Weapon->Stats;
+			// Zyklus ueber Magazine/Gurte der Waffe; Bestand je Munitionssorte zaehlt Rounds
+			Station.Weapon = MilSim::Weapons::MakeInitialState(Station.Stats, FMath::DivideAndRoundUp(TotalRounds, FMath::Max(1, Station.Stats.MagazineCapacity)));
+		}
+		Station.RandomSeed = static_cast<int32>((Id.Value * 31u + Runtime.Stations.Num()) * 2654435761u);
+		Station.SearchCooldown = (Id.Value % 10) * 0.05f;
 	}
 
 	IdToIndex.Add(Id, Identities.Num() - 1);

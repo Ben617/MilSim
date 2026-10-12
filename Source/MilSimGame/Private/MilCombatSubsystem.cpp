@@ -1,6 +1,11 @@
 #include "MilCombatSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilCrewSubsystem.h"
+#include "MilCrew.h"
+#include "MilVehicleMath.h"
+#include "MilVehicleDamage.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -36,6 +41,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -89,6 +95,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	{
 		MILSIM_PROFILE_SCOPE(Profiler, CombatFire);
 		FireWeapons(Grid);
+		UpdateStations(StepSeconds, Grid);
 	}
 	MILSIM_PROFILE_COUNT(Profiler, LineOfSightTraces, NumLineOfSightTraces);
 	MILSIM_PROFILE_COUNT(Profiler, ShotTraces, NumShotTraces);
@@ -99,6 +106,19 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 
 void UMilCombatSubsystem::PrepareStepData()
 {
+	// Fahrzeugraster (P5-M9)
+	{
+		const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+		VehiclePositions.SetNumUninitialized(VStore.Num());
+		MaxVehicleHalfDiagonal = 0.f;
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			VehiclePositions[v] = VStore.GetTransforms()[v].Location;
+			const FVector D = VStore.GetDefinitions()[v]->Dimensions;
+			MaxVehicleHalfDiagonal = FMath::Max(MaxVehicleHalfDiagonal, 0.5f * FMath::Sqrt(D.X * D.X + D.Y * D.Y));
+		}
+		VehicleGrid.Rebuild(VehiclePositions);
+	}
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const int32 Num = Store.Num();
 	Bases.SetNumUninitialized(Num);
@@ -143,6 +163,16 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		if (Store.IndexOf(Combat[i].OrderedTarget) == INDEX_NONE || !Store.CanAct(Combat[i].OrderedTarget))
 		{
 			Combat[i].OrderedTarget = FMilUnitId();
+		}
+		if (Combat[i].TargetVehicle.IsValid())
+		{
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			const int32 V = VStore.IndexOf(Combat[i].TargetVehicle);
+			if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed || Combat[i].Target.IsValid()
+				|| FVector::Dist(Bases[i], VStore.GetTransforms()[V].Location) > Store.GetWeaponStats()[i].MaxRange)
+			{
+				Combat[i].TargetVehicle = FMilVehicleId();
+			}
 		}
 		if (Combat[i].Target.IsValid())
 		{
@@ -241,6 +271,128 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			}
 		}
 		UnitCombat.Target = MilSim::Ballistics::SelectTarget(Visible, UnitCombat.OrderedTarget, Focus, UnitCombat.Target);
+		if (!UnitCombat.Target.IsValid() && LineOfSightBudget > 0)
+		{
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			FMilVehicleId Best;
+			VehicleGrid.QueryRadius(Bases[i], Weapon.EffectiveRange, VehicleQueryScratch);
+			// Erkennbare gegnerische Fahrzeuge in Wirkweite; Sichtlinie nur fuer die zwei naechsten (P5-M9)
+			TArray<TPair<float, int32>, TInlineAllocator<8>> VehicleCandidates;
+			for (const int32 v : VehicleQueryScratch)
+			{
+				const UMilVehicleDefinition* VehicleDef = VStore.GetDefinitions()[v];
+				if (VStore.GetIdentities()[v].Faction == OwnFaction || VStore.GetStates()[v].bDestroyed || Weapon.Penetration < VehicleDef->Armor.Minimum())
+				{
+					continue;
+				}
+				const float Distance = FVector::Dist(Bases[i], VStore.GetTransforms()[v].Location);
+				const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
+				if (Distance <= Weapon.EffectiveRange && Distance <= MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VehicleDef->Perception))
+				{
+					VehicleCandidates.Add({ Distance, v });
+				}
+			}
+			VehicleCandidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+			for (int32 k = 0; k < VehicleCandidates.Num() && k < 2 && LineOfSightBudget > 0 && !Best.IsValid(); ++k)
+			{
+				--LineOfSightBudget;
+				if (HasLineOfSight(Eye, GetVehicleAimPoint(VehicleCandidates[k].Value)))
+				{
+					Best = VStore.GetIdentities()[VehicleCandidates[k].Value].Id;
+				}
+			}
+			UnitCombat.TargetVehicle = Best;
+		}
+	}
+}
+
+FVector UMilCombatSubsystem::GetVehicleAimPoint(int32 VehicleIndex) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	return VStore.GetTransforms()[VehicleIndex].Location + FVector(0.f, 0.f, VStore.GetDefinitions()[VehicleIndex]->Dimensions.Z * 0.5f);
+}
+
+int32 UMilCombatSubsystem::TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	int32 Best = INDEX_NONE;
+	OutDistance = MaxDistance;
+	if (VStore.Num() == 0)
+	{
+		return Best;
+	}
+	// Nur Fahrzeuge nahe der Strecke (Raster), Rand = groesste halbe Diagonale
+	VehicleGrid.QuerySegment(Origin, Origin + Direction * MaxDistance, MaxVehicleHalfDiagonal + 100.f, VehicleQueryScratch);
+	for (const int32 v : VehicleQueryScratch)
+	{
+		if (!VStore.GetIdentities().IsValidIndex(v) || VStore.GetIdentities()[v].Id == Exclude)
+		{
+			continue;
+		}
+		const FMilVehicleTransform& T = VStore.GetTransforms()[v];
+		const float Distance = MilSim::VehicleMath::IntersectRay(Origin, Direction, OutDistance, T.Location, T.Yaw, VStore.GetDefinitions()[v]->Dimensions);
+		if (Distance >= 0.f && Distance < OutDistance)
+		{
+			OutDistance = Distance;
+			Best = v;
+		}
+	}
+	return Best;
+}
+
+void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction)
+{
+	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+	const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[VehicleIndex];
+	FMilVehicleState& State = VStore.GetStatesMutable()[VehicleIndex];
+	FMilVehicleRuntime& Runtime = VStore.GetRuntimesMutable()[VehicleIndex];
+	if (State.bDestroyed)
+	{
+		return; // Wrack: haelt Geschosse auf, nimmt keinen Schaden mehr
+	}
+	const FMilVehicleId Vehicle = VStore.GetIdentities()[VehicleIndex].Id;
+	FRandomStream Random(State.RandomSeed);
+	const MilSim::VehicleDamage::FHitOutcome Outcome = MilSim::VehicleDamage::ApplyHit(*Definition, Runtime, State, Damage, Penetration, Random);
+	State.RandomSeed = Random.GetCurrentSeed();
+	FFactionStats& FactionStats = Stats.FindOrAdd(ShooterFaction);
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Insassen: Unterdrueckung durch den Einschlag
+	for (const FMilUnitId Occupant : Runtime.Seats)
+	{
+		if (FMilUnitMorale* Morale = Store.FindMoraleMutable(Occupant))
+		{
+			Morale->Suppression = FMath::Min(1.f, Morale->Suppression + (Outcome.bPenetrated ? 0.3f : 0.15f));
+			Morale->TimeSinceSuppressed = 0.f;
+		}
+	}
+	if (!Outcome.bPenetrated)
+	{
+		FactionStats.VehicleHitsNoEffect++;
+		return;
+	}
+	FactionStats.VehicleHits++;
+	if (Outcome.CrewDamage > 0.f)
+	{
+		// Ein verdeckter Insasse wird verwundet (reproduzierbar gewaehlt)
+		TArray<FMilUnitId> Inside;
+		for (int32 Seat = 0; Seat < Runtime.Seats.Num(); ++Seat)
+		{
+			if (Runtime.Seats[Seat].IsValid() && Store.CanAct(Runtime.Seats[Seat]) && !(Definition->Seats.IsValidIndex(Seat) && Definition->Seats[Seat].bExposed))
+			{
+				Inside.Add(Runtime.Seats[Seat]);
+			}
+		}
+		if (!Inside.IsEmpty())
+		{
+			UnitSubsystem->ApplyDamage(Inside[Random.RandRange(0, Inside.Num() - 1)], Outcome.CrewDamage);
+			State.RandomSeed = Random.GetCurrentSeed();
+		}
+	}
+	if (Outcome.bDestroyed)
+	{
+		FactionStats.VehiclesDestroyed++;
+		UE_LOG(LogMilSim, Log, TEXT("Fahrzeug %s zerstoert"), *Vehicle.ToString());
+		CrewSubsystem->EjectAll(Vehicle, 50.f); // Insassen steigen verwundet aus
 	}
 }
 
@@ -252,11 +404,13 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 	{
 		const FMilUnitCombat& UnitCombat = Store.GetCombat()[i];
 		const int32 Target = Store.IndexOf(UnitCombat.Target);
-		if (Target == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning()
+		const int32 TargetVehicle = Target == INDEX_NONE ? VehicleSubsystem->GetStore().IndexOf(UnitCombat.TargetVehicle) : INDEX_NONE;
+		if ((Target == INDEX_NONE && TargetVehicle == INDEX_NONE) || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning()
 			|| CrewSubsystem->IsInVehicle(i))
 		{
 			continue;
 		}
+		const FVector AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
 		const bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill
 			|| (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target);
 		if (!bMayFire)
@@ -268,7 +422,7 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
 		if (Store.GetOrderStates()[i].State == MilSimTags::UnitState_Idle)
 		{
-			Transform.Yaw = (Bases[Target] - Bases[i]).GetSafeNormal2D().Rotation().Yaw;
+			Transform.Yaw = (AimPoint - Bases[i]).GetSafeNormal2D().Rotation().Yaw;
 		}
 
 		// Feuerdisziplin (P4-M7): nicht durch eigene Leute schiessen (nur pruefen, wenn die Waffe schussbereit ist)
@@ -276,7 +430,7 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		if (WeaponState.bHasWeapon && !WeaponState.IsReloading() && WeaponState.RoundsLoaded() > 0 && WeaponState.CooldownRemaining <= 0.f)
 		{
 			const FVector Muzzle = Bases[i] + FVector(0.f, 0.f, Heights[i] * 0.85f);
-			const FVector Aim = Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f);
+			const FVector Aim = AimPoint;
 			Grid.QuerySegment(Muzzle, Aim, 300.f, QueryScratch);
 			const FGameplayTag& OwnFaction = Store.GetIdentities()[i].Faction;
 			const bool bBlocked = MilSim::Ballistics::IsLineOfFireBlocked(Muzzle, Aim, QueryScratch, Bases, Radii, Heights, 30.f, 80.f,
@@ -291,12 +445,12 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		if (Result == EMilFireResult::Fired)
 		{
 			PerceptionSubsystem->NotifyShot(i);
-			ResolveShot(i, Target, Grid);
+			ResolveShot(i, AimPoint, Grid);
 		}
 	}
 }
 
-void UMilCombatSubsystem::ResolveShot(int32 Shooter, int32 Target, const FMilSpatialGrid& Grid)
+void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const FMilSpatialGrid& Grid)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilWeaponStats& Weapon = Store.GetWeaponStats()[Shooter];
@@ -318,13 +472,18 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, int32 Target, const FMilSpa
 	}
 
 	const FVector Muzzle = Bases[Shooter] + FVector(0.f, 0.f, Heights[Shooter] * 0.85f);
-	const FVector Aim = Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f);
 	const float Distance = FVector::Dist(Muzzle, Aim);
 
 	FRandomStream Random(UnitCombat.RandomSeed);
 	const FVector Direction = MilSim::Ballistics::DisperseDirection(Aim - Muzzle, Dispersion, Random);
 	UnitCombat.RandomSeed = Random.GetCurrentSeed();
+	FireRound(Muzzle, Direction, Distance, Weapon, Weapon.Damage, Weapon.Penetration, Shooter, FMilVehicleId(), Faction, Grid);
+}
 
+void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direction, float Distance, const FMilWeaponStats& Weapon, float Damage,
+	float Penetration, int32 ShooterIndex, FMilVehicleId ShooterVehicle, const FGameplayTag& Faction, const FMilSpatialGrid& Grid)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	if (Distance >= Weapon.ProjectileThresholdDistance)
 	{
 		FMilProjectile& Projectile = Projectiles.AddDefaulted_GetRef();
@@ -332,26 +491,242 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, int32 Target, const FMilSpa
 		Projectile.Location = Muzzle;
 		Projectile.Velocity = Direction * Weapon.MuzzleVelocity;
 		Projectile.MaxDistance = Weapon.MaxRange;
-		Projectile.Damage = Weapon.Damage;
-		Projectile.Shooter = Store.GetIdentities()[Shooter].Id;
+		Projectile.Damage = Damage;
+		Projectile.Penetration = Penetration;
+		Projectile.Shooter = Store.GetIdentities().IsValidIndex(ShooterIndex) ? Store.GetIdentities()[ShooterIndex].Id : FMilUnitId();
+		Projectile.ShooterVehicle = ShooterVehicle;
 		Projectile.Faction = Faction;
 		return;
 	}
-
 	FVector End;
 	float BlockedAt;
-	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, Shooter, Faction, Weapon.Damage, Grid, End, BlockedAt);
+	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, ShooterIndex, Faction, Damage, Grid, End, BlockedAt, Penetration, ShooterVehicle);
 	AddTrace(Muzzle, End, bHit);
 }
 
+void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid)
+{
+	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		FMilVehicleRuntime& Runtime = VStore.GetRuntimesMutable()[v];
+		const FMilVehicleState& State = VStore.GetStates()[v];
+		const FMilVehicleTransform& Transform = VStore.GetTransforms()[v];
+		const FMilVehicleIdentity& Identity = VStore.GetIdentities()[v];
+		if (!MilSim::VehicleDamage::AreWeaponsOperational(*Definition, Runtime, State))
+		{
+			continue;
+		}
+		for (int32 s = 0; s < Runtime.Stations.Num() && s < Definition->WeaponStations.Num(); ++s)
+		{
+			FMilWeaponStationState& Station = Runtime.Stations[s];
+			const FMilWeaponStationDef& StationDef = Definition->WeaponStations[s];
+			// Bediener: Sitz dieser Station, handlungsfaehig
+			int32 GunnerIndex = INDEX_NONE;
+			for (int32 Seat = 0; Seat < Definition->Seats.Num() && Seat < Runtime.Seats.Num(); ++Seat)
+			{
+				if (Definition->Seats[Seat].WeaponStation == s && Store.CanAct(Runtime.Seats[Seat]))
+				{
+					GunnerIndex = Store.IndexOf(Runtime.Seats[Seat]);
+					break;
+				}
+			}
+			if (GunnerIndex == INDEX_NONE || !Station.Weapon.bHasWeapon)
+			{
+				Station.TargetUnit = FMilUnitId();
+				Station.TargetVehicle = FMilVehicleId();
+				continue;
+			}
+			MilSim::Weapons::Tick(Station.Weapon, Station.Stats, StepSeconds);
+			const FVector Muzzle = Transform.Location + FVector(0.f, 0.f, StationDef.MountHeight);
+			const FGameplayTag& Faction = Identity.Faction;
+			const float SightRange = Definition->Perception.SightRange;
+
+			// Ziel pruefen bzw. suchen (2 Hz): Soldaten zuerst, dann Fahrzeuge (Durchschlag der besten Munition)
+			auto TargetPoint = [&](FVector& OutPoint) -> bool
+			{
+				if (const int32 T = Store.IndexOf(Station.TargetUnit); T != INDEX_NONE && Store.CanAct(Station.TargetUnit) && !CrewSubsystem->IsHiddenInVehicle(T))
+				{
+					OutPoint = Bases[T] + FVector(0.f, 0.f, Heights[T] * 0.5f);
+					return true;
+				}
+				if (const int32 TV = VStore.IndexOf(Station.TargetVehicle); TV != INDEX_NONE && !VStore.GetStates()[TV].bDestroyed)
+				{
+					OutPoint = GetVehicleAimPoint(TV);
+					return true;
+				}
+				return false;
+			};
+			FVector Aim;
+			bool bHasTarget = TargetPoint(Aim) && FVector::Dist(Muzzle, Aim) <= Station.Stats.MaxRange;
+			Station.SearchCooldown -= StepSeconds;
+			if (Station.SearchCooldown <= 0.f && LineOfSightBudget > 0)
+			{
+				// Mit gueltigem Ziel erst nach 2 s erneut suchen (P5-M9), sonst im normalen Takt
+				Station.SearchCooldown += bHasTarget ? 2.f : 1.f;
+				Station.TargetUnit = FMilUnitId();
+				Station.TargetVehicle = FMilVehicleId();
+				if (CurrentGridGroups.IsValidIndex(GunnerIndex))
+				{
+					Grid.QueryRadiusInGroups(Muzzle, Station.Stats.EffectiveRange, CurrentGridGroups[GunnerIndex], QueryScratch);
+				}
+				else
+				{
+					Grid.QueryRadius(Muzzle, Station.Stats.EffectiveRange, QueryScratch);
+				}
+				TArray<TPair<float, int32>> Candidates;
+				for (const int32 j : QueryScratch)
+				{
+					if (!Store.GetIdentities().IsValidIndex(j) || Store.GetIdentities()[j].Faction == Faction || !MilSim::Health::CanAct(Store.GetHealth()[j])
+						|| CrewSubsystem->IsHiddenInVehicle(j))
+					{
+						continue;
+					}
+					const float Distance = FVector::Dist(Muzzle, Bases[j]);
+					const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor;
+					const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
+					if (Distance <= Station.Stats.EffectiveRange
+						&& Distance <= MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j), Store.GetStats()[j].Perception))
+					{
+						// Nur die naechsten MaxCandidatesPerSearch behalten (sortiert einfuegen, statt alle zu sortieren)
+						const TPair<float, int32> Entry(Distance, j);
+						int32 Insert = Candidates.Num();
+						while (Insert > 0 && (Candidates[Insert - 1].Key > Entry.Key || (Candidates[Insert - 1].Key == Entry.Key && Candidates[Insert - 1].Value > Entry.Value)))
+						{
+							--Insert;
+						}
+						if (Insert < MaxCandidatesPerSearch)
+						{
+							Candidates.Insert(Entry, Insert);
+							if (Candidates.Num() > MaxCandidatesPerSearch)
+							{
+								Candidates.Pop(EAllowShrinking::No);
+							}
+						}
+					}
+				}
+				for (int32 k = 0; k < Candidates.Num() && k < MaxCandidatesPerSearch && LineOfSightBudget > 0; ++k)
+				{
+					const int32 j = Candidates[k].Value;
+					--LineOfSightBudget;
+					if (HasLineOfSight(Muzzle, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.6f)))
+					{
+						Station.TargetUnit = Store.GetIdentities()[j].Id;
+						PerceptionSubsystem->ReportSeen(Faction, Station.TargetUnit, Bases[j]);
+						break;
+					}
+				}
+				if (!Station.TargetUnit.IsValid())
+				{
+					float BestPenetration = Station.Stats.Penetration;
+					for (const FMilAmmoLoad& Load : StationDef.Ammo)
+					{
+						BestPenetration = FMath::Max(BestPenetration, Load.Ammo ? Load.Ammo->Penetration : 0.f);
+					}
+					float BestDistance = Station.Stats.EffectiveRange;
+					VehicleGrid.QueryRadius(Muzzle, Station.Stats.EffectiveRange, VehicleQueryScratch);
+					for (const int32 tv : VehicleQueryScratch)
+					{
+						if (VStore.GetIdentities()[tv].Faction == Faction || VStore.GetStates()[tv].bDestroyed
+							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum())
+						{
+							continue;
+						}
+						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
+						if (Distance < BestDistance && LineOfSightBudget > 0)
+						{
+							--LineOfSightBudget;
+							if (HasLineOfSight(Muzzle, GetVehicleAimPoint(tv)))
+							{
+								BestDistance = Distance;
+								Station.TargetVehicle = VStore.GetIdentities()[tv].Id;
+							}
+						}
+					}
+				}
+				bHasTarget = TargetPoint(Aim);
+				if (bHasTarget)
+				{
+					Station.SearchCooldown = FMath::Max(Station.SearchCooldown, 2.f - SearchInterval); // neues Ziel: 2 s halten
+				}
+			}
+			if (!bHasTarget)
+			{
+				continue;
+			}
+			// Schwenken (relativ zur Fahrzeugfront, im Richtbereich)
+			const float DesiredWorldYaw = (Aim - Muzzle).GetSafeNormal2D().Rotation().Yaw;
+			const float DesiredRelative = FMath::Clamp(FMath::FindDeltaAngleDegrees(Transform.Yaw, DesiredWorldYaw), StationDef.MinYaw, StationDef.MaxYaw);
+			const float Turn = FMath::Clamp(FMath::FindDeltaAngleDegrees(Station.Yaw, DesiredRelative), -StationDef.TraverseDegreesPerSecond * StepSeconds,
+				StationDef.TraverseDegreesPerSecond * StepSeconds);
+			Station.Yaw = FRotator::NormalizeAxis(Station.Yaw + Turn);
+			const float AimError = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw + Station.Yaw, DesiredWorldYaw));
+			// Feuer frei des Bedieners; ausgerichtet; Munition der gewaehlten Sorte (Fahrzeug: hoechster Durchschlag, sonst erste Sorte)
+			if (Store.GetCombat()[GunnerIndex].ROE != MilSimTags::ROE_FireAtWill || AimError > 3.f)
+			{
+				continue;
+			}
+			int32 Ammo = INDEX_NONE;
+			for (int32 a = 0; a < Station.Rounds.Num(); ++a)
+			{
+				if (Station.Rounds[a] <= 0)
+				{
+					continue;
+				}
+				const float Pen = StationDef.Ammo.IsValidIndex(a) && StationDef.Ammo[a].Ammo ? StationDef.Ammo[a].Ammo->Penetration : Station.Stats.Penetration;
+				const float BestPen = Ammo != INDEX_NONE && StationDef.Ammo[Ammo].Ammo ? StationDef.Ammo[Ammo].Ammo->Penetration : -1.f;
+				if (Ammo == INDEX_NONE || (Station.TargetVehicle.IsValid() && Pen > BestPen))
+				{
+					Ammo = a;
+				}
+			}
+			if (Ammo == INDEX_NONE)
+			{
+				continue;
+			}
+			Station.SelectedAmmo = Ammo;
+			if (MilSim::Weapons::TryFire(Station.Weapon, Station.Stats) != EMilFireResult::Fired)
+			{
+				continue;
+			}
+			--Station.Rounds[Ammo];
+			++Station.ShotsFired;
+			FFactionStats& FactionStats = Stats.FindOrAdd(Faction);
+			FactionStats.ShotsFired++;
+			FactionStats.StationShots++;
+			PerceptionSubsystem->NotifyShot(GunnerIndex);
+			const UMilAmmoDefinition* AmmoDef = StationDef.Ammo.IsValidIndex(Ammo) ? StationDef.Ammo[Ammo].Ammo.Get() : nullptr;
+			const float Damage = AmmoDef ? AmmoDef->Damage : Station.Stats.Damage;
+			const float Penetration = AmmoDef ? AmmoDef->Penetration : Station.Stats.Penetration;
+			const float Dispersion = Station.Stats.DispersionDegrees * (FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f ? MovingDispersionFactor : 1.f)
+				* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[GunnerIndex], Store.GetStats()[GunnerIndex].Morale);
+			FRandomStream Random(Station.RandomSeed);
+			const FVector Direction = MilSim::Ballistics::DisperseDirection(Aim - Muzzle, Dispersion, Random);
+			Station.RandomSeed = Random.GetCurrentSeed();
+			FireRound(Muzzle, Direction, FVector::Dist(Muzzle, Aim), Station.Stats, Damage, Penetration, GunnerIndex, Identity.Id, Faction, Grid);
+		}
+	}
+}
+
 bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
-	const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt)
+	const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
+	float Penetration, FMilVehicleId ExcludeVehicle)
 {
 	OutBlockedAt = TraceWorld(Origin, Direction, MaxDistance);
 	// Nur Zellen entlang der Schussbahn (Spielraum: Koerperradius + Bewegung seit dem Rasteraufbau)
 	Grid.QuerySegment(Origin, Origin + Direction * OutBlockedAt, 300.f, QueryScratch);
 
-	const MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights, ExcludeIndex);
+	MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights, ExcludeIndex);
+	// Fahrzeuge (P5-M5): Quader vor dem Einheiten- bzw. Welttreffer fangen den Schuss
+	float VehicleDistance = 0.f;
+	const int32 VehicleHit = TraceVehicles(Origin, Direction, Hit.IsValid() ? Hit.Distance : OutBlockedAt, ExcludeVehicle, VehicleDistance);
+	if (VehicleHit != INDEX_NONE)
+	{
+		Hit = MilSim::Ballistics::FUnitHit();
+		OutBlockedAt = VehicleDistance;
+	}
 	OutEnd = Origin + Direction * (Hit.IsValid() ? Hit.Distance : OutBlockedAt);
 
 	// Beinahetreffer (P4-M6): Gegner nahe der Flugbahn werden unterdrueckt (Abstand Koerpermitte - Bahn)
@@ -366,6 +741,14 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 		const FVector Body = Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f);
 		const float Distance = FMath::PointDistToSegment(Body, Origin, OutEnd);
 		MilSim::Morale::ApplyNearMiss(Store.GetMoraleMutable()[j], Store.GetStats()[j].Morale, Distance);
+	}
+	if (VehicleHit != INDEX_NONE)
+	{
+		if (VehicleSubsystem->GetStore().GetIdentities()[VehicleHit].Faction != ShooterFaction)
+		{
+			ApplyVehicleHit(VehicleHit, Damage, Penetration, ShooterFaction);
+		}
+		return true;
 	}
 	if (!Hit.IsValid())
 	{
@@ -400,7 +783,7 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 		FVector End;
 		float BlockedAt;
 		const bool bHit = TraceAndHit(Projectile.Location, Direction, SegmentLength, Store.IndexOf(Projectile.Shooter),
-			Projectile.Faction, Projectile.Damage, Grid, End, BlockedAt);
+			Projectile.Faction, Projectile.Damage, Grid, End, BlockedAt, Projectile.Penetration, Projectile.ShooterVehicle);
 		const bool bBlocked = BlockedAt < SegmentLength - 1.f;
 		Projectile.TraveledDistance += SegmentLength;
 		Projectile.Location = End;

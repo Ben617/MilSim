@@ -5,6 +5,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
+#include "NavAreas/NavArea_Null.h"
+#include "AI/NavigationSystemBase.h"
 #include "MilSimSettings.h"
 
 AMilSurfaceVolume::AMilSurfaceVolume()
@@ -17,9 +19,44 @@ AMilSurfaceVolume::AMilSurfaceVolume()
 	SetRootComponent(Box);
 }
 
+bool AMilSurfaceVolume::ApplyNavigationBlocking()
+{
+	// Wasser (P5-M6): fuer Navmesh gesperrt (Soldaten und Landfahrzeuge planen nicht hinein; Boote nutzen eigene Wege)
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	const bool bBlock = Water.IsValid() && Surface == Water;
+	if (Box->CanEverAffectNavigation() == bBlock)
+	{
+		return false;
+	}
+	Box->bDynamicObstacle = bBlock;
+	if (bBlock)
+	{
+		Box->SetAreaClassOverride(UNavArea_Null::StaticClass());
+		Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+	}
+	else
+	{
+		Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	Box->SetCanEverAffectNavigation(bBlock);
+	return true;
+}
+
+void AMilSurfaceVolume::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyNavigationBlocking(); // beim Platzieren (mit der Karte gespeichert -> Navmesh-Aufbau beim Start beruecksichtigt es)
+}
+
 void AMilSurfaceVolume::BeginPlay()
 {
 	Super::BeginPlay();
+	// Zur Laufzeit erzeugt bzw. geaendert: Navmesh nachziehen
+	if (ApplyNavigationBlocking())
+	{
+		FNavigationSystem::UpdateComponentData(*Box);
+	}
 	if (UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
 	{
 		Surfaces->RegisterVolume(this);

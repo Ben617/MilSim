@@ -33,8 +33,9 @@ namespace MilSim::Crew
 	MILSIMCORE_API void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
 		TArray<FSeatAssignment>& OutAssignments);
 
-	// Nachruecken: belegt freie bzw. von Ausgefallenen belegte Fahrer- und Schuetzensitze mit handlungsfaehigen
-	// Insassen niedrigerer Prioritaet (Mitfahrer zuerst, dann Kommandant). Ergebnis: Paare (vonSitz, nachSitz).
+	// Nachruecken: Fahrer- und Schuetzensitze, deren Insasse ausgefallen ist (besetzt, aber nicht handlungsfaehig), werden
+	// mit handlungsfaehigen Insassen niedrigerer Prioritaet besetzt (Mitfahrer zuerst, dann Kommandant). Freiwillig
+	// geraeumte Sitze bleiben frei. Ergebnis: Paare (vonSitz, nachSitz); der Ausgefallene wechselt auf den Spendersitz.
 	MILSIMCORE_API void ComputeReplacements(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants,
 		TFunctionRef<bool(FMilUnitId)> CanAct, TArray<TPair<int32, int32>>& OutMoves);
 

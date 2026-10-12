@@ -56,9 +56,9 @@ bool FMilCrewRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Fahrersitz nicht neu vergeben"), Out.ContainsByPredicate([](const FSeatAssignment& A) { return A.Seat == 2; }));
 	TestTrue(TEXT("Ohne Fuehrer: erster auf den Schuetzensitz"), Out[0].Unit == FMilUnitId(1) && Out[0].Seat == 3);
 
-	// Faehigkeiten und Nachruecken: Fahrer U10 faellt aus, Mitfahrer U13 rueckt nach; Schuetzensitz leer -> U14
-	TArray<FMilUnitId> Crew = { FMilUnitId(13), FMilUnitId(11), FMilUnitId(10), FMilUnitId(), FMilUnitId(14) };
-	TSet<FMilUnitId> Down = { FMilUnitId(10) };
+	// Faehigkeiten und Nachruecken: Fahrer U10 und Schuetze U12 fallen aus -> Mitfahrer U13 und U14 ruecken nach
+	TArray<FMilUnitId> Crew = { FMilUnitId(13), FMilUnitId(11), FMilUnitId(10), FMilUnitId(12), FMilUnitId(14) };
+	TSet<FMilUnitId> Down = { FMilUnitId(10), FMilUnitId(12) };
 	auto CanAct = [&Down](FMilUnitId U) { return !Down.Contains(U); };
 	TestFalse(TEXT("Ohne faehigen Fahrer nicht fahrbereit"), HasRole(*Jeep, Crew, MilSimTags::SeatRole_Driver, CanAct));
 	TestFalse(TEXT("Station ohne Bediener"), CanOperateStation(*Jeep, Crew, 0, CanAct));
@@ -70,14 +70,18 @@ bool FMilCrewRulesTest::RunTest(const FString& Parameters)
 	for (const TPair<int32, int32>& Move : Moves) { Swap(Crew[Move.Key], Crew[Move.Value]); }
 	TestTrue(TEXT("Danach fahrbereit"), HasRole(*Jeep, Crew, MilSimTags::SeatRole_Driver, CanAct));
 	TestTrue(TEXT("Station bedient"), CanOperateStation(*Jeep, Crew, 0, CanAct));
-	// Nur noch der Kommandant: rueckt auf den Fahrersitz
-	TArray<FMilUnitId> OnlyCommander = { FMilUnitId(), FMilUnitId(11), FMilUnitId(), FMilUnitId(), FMilUnitId() };
+	// Nur noch der Kommandant, Fahrer ausgefallen: Kommandant rueckt auf den Fahrersitz
+	TArray<FMilUnitId> OnlyCommander = { FMilUnitId(), FMilUnitId(11), FMilUnitId(10), FMilUnitId(), FMilUnitId() };
 	ComputeReplacements(*Jeep, OnlyCommander, CanAct, Moves);
 	TestTrue(TEXT("Kommandant -> Fahrer"), Moves.Num() == 1 && Moves[0] == TPair<int32, int32>(1, 2));
+	// Freiwillig geraeumter Fahrersitz bleibt frei
+	TArray<FMilUnitId> Vacated = { FMilUnitId(13), FMilUnitId(11), FMilUnitId(), FMilUnitId(), FMilUnitId() };
+	ComputeReplacements(*Jeep, Vacated, CanAct, Moves);
+	TestEqual(TEXT("Leerer Sitz: kein Nachruecken"), Moves.Num(), 0);
 
 	// Sitzwechsel
-	// Nach dem Nachruecken: [U10 (ausgefallen), U11, U13, U14, frei]
-	TestEqual(TEXT("Naechster freier Sitz"), NextFreeSeat(Crew, 0), 4);
+	// Nach dem Nachruecken: [U10 (ausgefallen), U11, U13, U14, U12 (ausgefallen)] -> kein freier Sitz
+	TestEqual(TEXT("Kein freier Sitz"), NextFreeSeat(Crew, 0), INDEX_NONE);
 	TArray<FMilUnitId> Full = { FMilUnitId(1), FMilUnitId(2), FMilUnitId(3), FMilUnitId(4), FMilUnitId(5) };
 	TestEqual(TEXT("Voll: kein freier Sitz"), NextFreeSeat(Full, 2), INDEX_NONE);
 	TArray<FMilUnitId> OneFree = Full;

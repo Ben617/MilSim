@@ -206,6 +206,32 @@ struct MILSIMCORE_API FMilVehicleMovementParams
 	float MaxSlopeDegrees = 30.f;
 };
 
+// Flug (P5-M7, Hubschrauber): senkrecht starten/landen, Reiseflughoehe, Drehen auf der Stelle
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilVehicleFlightParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CruiseAltitude = 3000.f;		// ueber Grund
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "1", Units = "CentimetersPerSecond"))
+	float ClimbRate = 600.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "1", Units = "CentimetersPerSecond"))
+	float DescentRate = 400.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "1"))
+	float YawRateDegrees = 45.f;
+
+	// Landeplatz: freie Kreisflaeche mit diesem Radius, Hoehenunterschied hoechstens MaxGroundDeviation
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Centimeters"))
+	float LandingRadius = 900.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MaxGroundDeviation = 100.f;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilVehicleFuelParams
 {
@@ -272,6 +298,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
 	TArray<FMilSurfaceFactors> Surfaces;
+
+	// Nur Luftfahrzeuge (P5-M7)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	FMilVehicleFlightParams Flight;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fuel")
 	FMilVehicleFuelParams Fuel;

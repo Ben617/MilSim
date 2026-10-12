@@ -36,6 +36,17 @@ public:
 	float GetNoiseRange(int32 VehicleIndex) const { return NoiseRanges.IsValidIndex(VehicleIndex) ? NoiseRanges[VehicleIndex] : 0.f; }
 	FGameplayTag GetSurface(int32 VehicleIndex) const { return Surfaces.IsValidIndex(VehicleIndex) ? Surfaces[VehicleIndex] : FGameplayTag(); }
 
+	// Wasser (P5-M6): Weg ueber Wasserzellen (Untergrund MilSim.Surface.Water); false, wenn kein Wasserweg
+	bool FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
+	bool IsWater(const FVector& Location);
+	// Naechster Wasserpunkt (Zellmitte) im Umkreis; false, wenn keiner
+	bool FindNearestWater(const FVector& Location, float Radius, FVector& OutLocation);
+	// Luft (P5-M7): Landeplatz am bzw. nahe dem Ziel (freie, ebene Flaeche); false, wenn keiner gefunden
+	bool FindLandingZone(const FVector& Goal, float Radius, float MaxDeviation, FMilVehicleId Ignore, FVector& OutLocation) const;
+	bool IsLandingZoneValid(const FVector& Location, float Radius, float MaxDeviation, FMilVehicleId Ignore, float& OutGroundZ) const;
+
+	static constexpr float WaterCellSize = 500.f;
+
 	// Agent fuer das Fahrzeug-Navmesh (DefaultEngine.ini, SupportedAgents "Vehicle")
 	static constexpr float NavAgentRadius = 150.f;
 	static constexpr float NavAgentHeight = 250.f;
@@ -44,6 +55,7 @@ public:
 
 private:
 	float ComputeMobilityFactor(int32 VehicleIndex) const;
+	float TraceGround(const FVector& Location, float Fallback) const;
 	bool CanDriveIndex(int32 VehicleIndex) const;
 
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
@@ -51,5 +63,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilSurfaceSubsystem> SurfaceSubsystem;
 
 	TArray<float> NoiseRanges;
+	// Ort der letzten Bodenhoehen-Messung je Fahrzeugindex (P5-M9: Spur nur nach 2 m Fahrt)
+	TArray<FVector> LastGroundTrace;
 	TArray<FGameplayTag> Surfaces;
 };

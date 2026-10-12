@@ -4,6 +4,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilBallistics.h"
+#include "MilWeaponDefinition.h"
+#include "MilSpatialGrid.h"
 #include "MilIds.h"
 #include "MilCombatSubsystem.generated.h"
 
@@ -27,6 +29,10 @@ public:
 		int32 EnemyHits = 0;
 		int32 FriendlyHits = 0;
 		int32 FriendlyBlocked = 0; // Schuesse unterlassen, weil Eigene in der Schussbahn standen (P4-M7)
+		int32 VehicleHits = 0;     // Treffer auf gegnerische Fahrzeuge mit Wirkung (P5-M5)
+		int32 VehicleHitsNoEffect = 0; // ohne Durchschlag
+		int32 VehiclesDestroyed = 0;
+		int32 StationShots = 0;    // Schuesse aus Waffenstationen
 	};
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
@@ -55,11 +61,22 @@ private:
 	void PrepareStepData();
 	void UpdateTargets(float StepSeconds, const FMilSpatialGrid& Grid);
 	void FireWeapons(const FMilSpatialGrid& Grid);
-	void ResolveShot(int32 Shooter, int32 Target, const FMilSpatialGrid& Grid);
+	void ResolveShot(int32 Shooter, const FVector& Aim, const FMilSpatialGrid& Grid);
+	// Schuss mit fertiger Streuung abgeben: Sofortstrahl oder Geschoss (Einheiten und Fahrzeuge)
+	void FireRound(const FVector& Muzzle, const FVector& Direction, float Distance, const FMilWeaponStats& Weapon, float Damage, float Penetration,
+		int32 ShooterIndex, FMilVehicleId ShooterVehicle, const FGameplayTag& Faction, const FMilSpatialGrid& Grid);
+	// Waffenstationen der Fahrzeuge (P5-M5): Bediener, Ziel, Schwenken, Feuer
+	void UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid);
+	// Treffer auf ein Fahrzeug (Index im Fahrzeugspeicher)
+	void ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction);
+	// Naechstes Fahrzeug entlang eines Strahls (INDEX_NONE, wenn keins vor MaxDistance)
+	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
+	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
 	void StepProjectiles(float StepSeconds, const FMilSpatialGrid& Grid);
 	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
-		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt);
+		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
+		float Penetration = 5.f, FMilVehicleId ExcludeVehicle = FMilVehicleId());
 	bool HasLineOfSight(const FVector& From, const FVector& To) const;
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
@@ -69,6 +86,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilPerceptionSubsystem> PerceptionSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
 
 	TArray<FMilProjectile> Projectiles;
 	TArray<FShotTrace> Traces;
@@ -80,6 +98,11 @@ private:
 	TArray<float> Heights;
 	TMap<FMilOrgId, FMilUnitId> FocusTargets;
 	TArray<int32> QueryScratch;
+	// Fahrzeuge (P5-M9): Raumraster ueber Fahrzeugindizes (je Schritt), groesste halbe Diagonale als Rand
+	FMilSpatialGrid VehicleGrid = FMilSpatialGrid(5000.f);
+	TArray<FVector> VehiclePositions;
+	mutable TArray<int32> VehicleQueryScratch;
+	float MaxVehicleHalfDiagonal = 0.f;
 	int32 LineOfSightBudget = 0;
 	TConstArrayView<uint8> CurrentGridGroups;
 

@@ -1,5 +1,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilGridPath.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -130,6 +132,22 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 			VehicleParams.Location = Origin.TransformPosition(FVector(-Back - (VehicleIndex / 6) * (Definition.Dimensions.X + 500.f), Side, 0.f));
 			VehicleParams.Yaw = Yaw;
 			++VehicleIndex;
+			if (Definition.Category == EMilVehicleCategory::Water)
+			{
+				// Boote (P5-M6) ins naechste Wasser (Untergrund MilSim.Surface.Water, bis 150 m)
+				if (UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
+				{
+					static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"));
+					const float Cell = 500.f;
+					const FVector From = VehicleParams.Location;
+					FIntPoint Found;
+					if (MilSim::GridPath::FindNearestPassable(FIntPoint(FMath::FloorToInt(From.X / Cell), FMath::FloorToInt(From.Y / Cell)), 30,
+						[&](const FIntPoint& C) { return Surfaces->GetSurfaceAt(FVector((C.X + 0.5f) * Cell, (C.Y + 0.5f) * Cell, From.Z)) == Water; }, Found))
+					{
+						VehicleParams.Location = FVector((Found.X + 0.5f) * Cell, (Found.Y + 0.5f) * Cell, From.Z);
+					}
+				}
+			}
 			return Vehicles ? Vehicles->CreateVehicle(Definition, VehicleParams) : FMilVehicleId();
 		});
 

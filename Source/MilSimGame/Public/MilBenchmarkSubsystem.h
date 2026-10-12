@@ -16,6 +16,7 @@ enum class EMilBenchmarkScenario : uint8
 	Order,  // je Fraktion ein einziger Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
 	Far,    // Fronten bei -/+650 m (kein Gegner naeher als 1,1 km): alle Verbaende aggregiert, ruecken 100 m vor, Kampf/KI an
 	Assault, // Phase 4 (P4-M9): je Verband ein Angriffsauftrag 200 m nach vorn (Befehlsketten nach Doktrin), Kampf/KI/Moral/Deckung an
+	Mech,    // Phase 5 (P5-M9): Zuege mit je einem Jeep pro Gruppe, aufgesessen (soweit Plaetze), schnell 100 m vor, Kampf/KI an
 };
 
 USTRUCT()
@@ -54,13 +55,19 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 OrdersCreated = 0;
 	UPROPERTY() int32 SoldiersInCoverAtEnd = 0;
 	UPROPERTY() int32 SuppressedSoldiersAtEnd = 0;
+	// Phase 5: Fahrzeuge
+	UPROPERTY() int32 SpawnedVehicles = 0;
+	UPROPERTY() int32 MountedSoldiersAtStart = 0;
+	UPROPERTY() int32 VehicleHits = 0;
+	UPROPERTY() int32 VehiclesDestroyed = 0;
+	UPROPERTY() double MeanVehicleDistanceMeters = 0.0;
 	UPROPERTY() FString ReportPath;
 };
 
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem
@@ -72,7 +79,7 @@ public:
 
 	// Erzeugt Verbaende (Template aus den Projekteinstellungen) fuer insgesamt Soldiers Soldaten in Reihen hinter der
 	// jeweiligen Front (x = -/+ FrontDistance). Liefert die Zahl erzeugter Soldaten.
-	int32 SpawnForces(int32 Soldiers, float InFrontDistance = FrontDistance);
+	int32 SpawnForces(int32 Soldiers, float InFrontDistance = FrontDistance, const class UMilOrgTemplate* TemplateOverride = nullptr);
 	bool HasSpawnedForces() const { return SpawnedOrgs[0].Num() + SpawnedOrgs[1].Num() > 0; }
 
 	// Befehle des Lastfalls an die erzeugten Verbaende (ueber UMilCommandSubsystem, wirksam im naechsten Schritt)

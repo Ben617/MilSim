@@ -24,7 +24,7 @@ const TCHAR* LexToString(EMilOrgAIState State)
 
 namespace MilSim::OrgAI
 {
-	FMilOrgAIActions Decide(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception, const FMilOrgAIParams& Params, float DeltaSeconds)
+	static FMilOrgAIActions DecideCore(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception, const FMilOrgAIParams& Params, float DeltaSeconds)
 	{
 		FMilOrgAIActions Actions;
 		if (Perception.ActiveUnits <= 0)
@@ -168,6 +168,56 @@ namespace MilSim::OrgAI
 				Actions.Posture = EngagePosture;
 			}
 			break;
+		}
+		return Actions;
+	}
+
+	FMilOrgAIActions Decide(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception, const FMilOrgAIParams& Params, float DeltaSeconds)
+	{
+		FMilOrgAIActions Actions = DecideCore(Memory, Perception, Params, DeltaSeconds);
+		if (!Params.bUseVehicles || Perception.ActiveUnits <= 0)
+		{
+			return Actions;
+		}
+		const bool bMounted = Perception.MountedUnits * 2 > Perception.ActiveUnits;
+		// Ausgefallene Fahrzeuge verlassen
+		Actions.bDismountDisabled = Perception.bVehicleDisabled;
+		// Kontakt aufgesessen: absitzen (Fahrer/Schuetze bleiben zur Feuerunterstuetzung); laufender Auftrag ohne Aufsitzen
+		if (Perception.bContact && Perception.MountedUnits > 0)
+		{
+			Actions.bDismountKeepCrew = true;
+			Memory.bAwaitingMount = false;
+		}
+		// Warten aufs Aufsitzen: zurueckgehaltenen Auftrag erteilen, sobald aufgesessen (bzw. Zeitgrenze, Kontakt)
+		if (Memory.bAwaitingMount)
+		{
+			Memory.MountWait += DeltaSeconds;
+			// Freigabe, wenn niemand mehr einsteigt (alle Plaetze belegt bzw. alle drin), nach der Zeitgrenze oder bei Kontakt
+			const bool bMountDone = Perception.MountedUnits > 0 && Perception.BoardingUnits == 0 && Memory.MountWait > DeltaSeconds;
+			if (bMountDone || Memory.MountWait >= Params.MountTimeout || Perception.bContact)
+			{
+				Memory.bAwaitingMount = false;
+				Actions.bOrder = true;
+				Actions.OrderType = Memory.PendingOrderType;
+				Actions.OrderTarget = Memory.PendingOrderTarget;
+			}
+			else
+			{
+				Actions.bOrder = false;
+			}
+			return Actions;
+		}
+		// Weite Bewegung zu Fuss, ohne Kontakt, mit fahrbereiten Fahrzeugen: erst aufsitzen, Auftrag zurueckhalten
+		if (Actions.bOrder && !Perception.bContact && !bMounted && Perception.bHasDrivableVehicles
+			&& Actions.OrderType != MilSimTags::Command_Hold
+			&& FVector::Dist2D(Perception.OwnCentroid, Actions.OrderTarget) > Params.MountDistance)
+		{
+			Memory.bAwaitingMount = true;
+			Memory.MountWait = 0.f;
+			Memory.PendingOrderType = Actions.OrderType;
+			Memory.PendingOrderTarget = Actions.OrderTarget;
+			Actions.bOrder = false;
+			Actions.bMount = true;
 		}
 		return Actions;
 	}

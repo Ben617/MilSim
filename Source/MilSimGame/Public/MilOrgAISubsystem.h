@@ -30,7 +30,7 @@ public:
 	bool GetOrgState(FMilOrgId Org, EMilOrgAIState& OutState) const;
 
 	// Entscheidungstakt neu beginnen (Szenariostart, siehe UMilSimulationSubsystem::ResetStepPhase)
-	void ResetDecisionTimer() { DecisionTimer = 0.f; }
+	void ResetDecisionTimer() { DecisionTimer = 0.f; DecisionStep = 0; }
 
 	// Parameter (aus DefaultOrgAI); Szenarien und Tests duerfen sie fuer diese Welt anpassen
 	const FMilOrgAIParams& GetParams() const { return Params; }
@@ -43,8 +43,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCommandSubsystem> CommandSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCoverSubsystem> CoverSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilVehicleMovementSubsystem> VehicleMovementSubsystem;
 
 	FMilOrgAIParams Params;
 	TMap<FMilOrgId, FMilOrgAIMemory> Memories;
 	float DecisionTimer = 0.f;
+	// P5-M9: Entscheidungen je Verband gestaffelt ueber die Schritte (keine Befehlsspitze aller Verbaende zugleich)
+	int64 DecisionStep = 0;
 };

@@ -35,6 +35,10 @@ public:
 	bool ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& Role);
 	// Laufende Ein-/Ausstiege abbrechen (neuer Befehl)
 	void CancelTasks(TConstArrayView<FMilUnitId> Units);
+	// Fahrzeug zerstoert (P5-M5): alle Insassen sofort heraus, jeder erhaelt Damage
+	void EjectAll(FMilVehicleId Vehicle, float Damage);
+	// Szenarioaufbau (P5-M9): Soldaten einer Organisation sofort auf deren Fahrzeuge setzen (ohne Laufen/Einstiegsdauer)
+	int32 MountImmediately(FMilOrgId Org);
 
 	// Pruefung ohne Ausfuehrung (HUD-Vorschau): Zahl der Soldaten, die einsteigen koennten
 	EMilCommandRejectReason ValidateMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle, int32& OutCount) const;
@@ -66,6 +70,11 @@ private:
 	};
 
 	FVector GetSeatPoint(FMilVehicleId Vehicle, int32 Seat) const;
+	// Ein-/Ausstiegspunkt an Land (P5-M6/M7): Sitzpunkt aufs Infanterie-Navmesh projiziert (Boot: Ufer); false, wenn
+	// kein Land erreichbar ist
+	bool GetLandPoint(FMilVehicleId Vehicle, int32 Seat, FVector& OutPoint) const;
+	// Ein-/Aussteigen moeglich: Boot steht, Hubschrauber gelandet (Landfahrzeuge immer)
+	bool CanBoardNow(FMilVehicleId Vehicle) const;
 	void SendTo(FMilUnitId Unit, const FVector& Location);
 	void Seat(FMilUnitId Unit, FMilVehicleId Vehicle, int32 SeatIndex);
 	void Unseat(FMilUnitId Unit, bool bPlaceAtExit);

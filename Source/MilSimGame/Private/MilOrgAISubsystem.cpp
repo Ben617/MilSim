@@ -2,6 +2,11 @@
 #include "HAL/IConsoleManager.h"
 #include "MilCommandSubsystem.h"
 #include "MilCoverSubsystem.h"
+#include "MilVehicleDamage.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilCrewSubsystem.h"
+#include "MilVehicleSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
@@ -24,6 +29,9 @@ void UMilOrgAISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	CommandSubsystem = Collection.InitializeDependency<UMilCommandSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
+	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
 
 	if (const UMilOrgAIDefinition* Definition = GetDefault<UMilSimSettings>()->DefaultOrgAI.LoadSynchronous())
 	{
@@ -57,21 +65,22 @@ void UMilOrgAISubsystem::SimulateStep(float StepSeconds)
 	{
 		return;
 	}
-	DecisionTimer += StepSeconds;
-	if (DecisionTimer < Params.DecisionInterval)
-	{
-		return;
-	}
-	const float Elapsed = DecisionTimer;
-	DecisionTimer = 0.f;
-
+	// Gestaffelt (P5-M9): jeder Verband entscheidet einmal je DecisionInterval, Verbaende auf die Schritte verteilt
+	const int32 IntervalSteps = FMath::Max(1, FMath::RoundToInt(Params.DecisionInterval / FMath::Max(StepSeconds, UE_KINDA_SMALL_NUMBER)));
+	const float Elapsed = IntervalSteps * StepSeconds;
+	++DecisionStep;
 	const FGameplayTag PlayerFaction = GetDefault<UMilSimSettings>()->DefaultPlayerFaction;
-	for (const FMilOrgId Root : OrganizationSubsystem->GetModel().GetRootOrgs())
+	const TArray<FMilOrgId>& Roots = OrganizationSubsystem->GetModel().GetRootOrgs();
+	for (int32 r = 0; r < Roots.Num(); ++r)
 	{
-		const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Root);
+		if ((DecisionStep + r) % IntervalSteps != 0)
+		{
+			continue;
+		}
+		const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Roots[r]);
 		if (Node && Node->Faction.IsValid() && Node->Faction != PlayerFaction)
 		{
-			DecideFor(Root, Memories.FindOrAdd(Root), Elapsed);
+			DecideFor(Roots[r], Memories.FindOrAdd(Roots[r]), Elapsed);
 		}
 	}
 }
@@ -118,6 +127,45 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	}
 	Perception.OwnCentroid /= Active.Num();
 	Perception.EnemyCentroid = EnemyCount > 0 ? Perception.EnemyCentroid / EnemyCount : Perception.OwnCentroid;
+	// Fahrzeuge (P5-M8): Besatzung, fahrbereit, ausgefallen; Ziele der Waffenstationen zaehlen als Kontakt
+	TArray<FMilVehicleId> OrgVehicles;
+	OrganizationSubsystem->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
+	TArray<FMilVehicleId> DisabledVehicles;
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	for (const FMilVehicleId Vehicle : OrgVehicles)
+	{
+		const int32 V = VStore.IndexOf(Vehicle);
+		if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed)
+		{
+			continue;
+		}
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[V];
+		const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[V];
+		const int32 Mobility = Definition->FindZone(MilSimTags::VehicleZone_Mobility);
+		const bool bMobile = Mobility == INDEX_NONE || Runtime.ZoneHealth[Mobility] > 0.f;
+		const bool bArmed = MilSim::VehicleDamage::AreWeaponsOperational(*Definition, Runtime, VStore.GetStates()[V]) || Definition->WeaponStations.IsEmpty();
+		Perception.bHasDrivableVehicles |= bMobile && VStore.GetStates()[V].Fuel > 0.f;
+		Perception.bMoving |= VehicleMovementSubsystem->IsMoving(Vehicle); // Insassen fahren mit
+		if (VStore.CountOccupants(Vehicle) > 0 && (!bMobile || !bArmed))
+		{
+			Perception.bVehicleDisabled = true;
+			DisabledVehicles.Add(Vehicle);
+		}
+		for (const FMilWeaponStationState& Station : Runtime.Stations)
+		{
+			if (const FMilUnitTransform* TargetTransform = Store.FindTransform(Station.TargetUnit))
+			{
+				Perception.bContact = true;
+				KnownEnemies.Add(Station.TargetUnit);
+				Perception.EnemyCentroid = EnemyCount > 0 ? Perception.EnemyCentroid : TargetTransform->Location;
+			}
+		}
+	}
+	for (const FMilUnitId Unit : Active)
+	{
+		Perception.MountedUnits += CrewSubsystem->IsMounted(Unit) ? 1 : 0;
+		Perception.BoardingUnits += CrewSubsystem->IsBoarding(Unit) && !CrewSubsystem->IsMounted(Unit) ? 1 : 0;
+	}
 	Perception.KnownEnemies = KnownEnemies.Num();
 	// Bekannte Bedrohung der eigenen Fraktion (Gefahrenkarte, P4-M7) im Unterstuetzungsradius
 	if (const FMilThreatMap* Threats = CoverSubsystem->FindThreatMap(Node->Faction))
@@ -156,6 +204,54 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	if (Actions.bMove)
 	{
 		Submit(Actions.bMoveFast ? MilSimTags::Command_MoveFast : MilSimTags::Command_Move, FGameplayTag(), Actions.MoveTarget);
+	}
+	if (Actions.bDismountDisabled)
+	{
+		TArray<FMilUnitId> Occupants;
+		for (const FMilVehicleId Vehicle : DisabledVehicles)
+		{
+			for (const FMilUnitId Occupant : VStore.FindRuntime(Vehicle)->Seats)
+			{
+				if (Occupant.IsValid()) { Occupants.Add(Occupant); }
+			}
+		}
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Node->Faction;
+		Request.CommandType = MilSimTags::Command_Dismount;
+		Request.Units = Occupants;
+		CommandSubsystem->SubmitRequest(Request);
+	}
+	if (Actions.bDismountKeepCrew)
+	{
+		// Alle ausser Fahrern und Schuetzen (Feuerunterstuetzung aus dem Fahrzeug)
+		TArray<FMilUnitId> Leaving;
+		for (const FMilUnitId Unit : Active)
+		{
+			int32 Seat = INDEX_NONE;
+			const FMilVehicleId Vehicle = CrewSubsystem->GetVehicleOf(Unit, &Seat);
+			const UMilVehicleDefinition* Definition = VStore.FindDefinition(Vehicle);
+			if (!Definition || !Definition->Seats.IsValidIndex(Seat))
+			{
+				continue;
+			}
+			const FGameplayTag& Role = Definition->Seats[Seat].Role;
+			if (Role != MilSimTags::SeatRole_Driver && Role != MilSimTags::SeatRole_Gunner)
+			{
+				Leaving.Add(Unit);
+			}
+		}
+		if (!Leaving.IsEmpty())
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Node->Faction;
+			Request.CommandType = MilSimTags::Command_Dismount;
+			Request.Units = Leaving;
+			CommandSubsystem->SubmitRequest(Request);
+		}
+	}
+	if (Actions.bMount)
+	{
+		Submit(MilSimTags::Command_Mount, FGameplayTag(), FVector::ZeroVector);
 	}
 	if (Actions.bOrder)
 	{

@@ -609,6 +609,11 @@ FText SMilOrgTreePanel::GetCombatStatsText() const
 		};
 		ContactText = FString::Printf(TEXT("\nKontakte  Blau %s  Rot %s"), *Describe(Blue), *Describe(Red));
 	}
+	if (B.VehicleHits + B.VehicleHitsNoEffect + R.VehicleHits + R.VehicleHitsNoEffect > 0)
+	{
+		ContactText += FString::Printf(TEXT("\nFahrzeugtreffer (Wirkung/ohne/zerstoert)  Blau %d/%d/%d  Rot %d/%d/%d"),
+			B.VehicleHits, B.VehicleHitsNoEffect, B.VehiclesDestroyed, R.VehicleHits, R.VehicleHitsNoEffect, R.VehiclesDestroyed);
+	}
 	return FText::FromString(FString::Printf(TEXT("Schuesse/Treffer  Blau %d/%d  Rot %d/%d  (Geschosse im Flug: %d)%s"),
 		B.ShotsFired, B.EnemyHits, R.ShotsFired, R.EnemyHits, Combat->NumProjectilesInFlight(), *ContactText));
 }

@@ -31,7 +31,10 @@ public:
 	bool ContainsPoint(const FVector& Point) const;
 
 protected:
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
+	// Wasser sperrt das Navmesh; liefert true, wenn sich etwas geaendert hat
+	bool ApplyNavigationBlocking();
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 };
 

@@ -53,6 +53,17 @@ struct MILSIMCORE_API FMilOrgAIParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Centimeters"))
 	float PatrolRadius = 5000.f;
+
+	// Fahrzeuge (P5-M8): Bewegungen weiter als MountDistance aufgesessen, bei Kontakt absitzen (Fahrer/Schuetze bleiben)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI")
+	bool bUseVehicles = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MountDistance = 15000.f;
+
+	// Hoechstens so lange auf das Aufsitzen warten, dann zu Fuss
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Seconds"))
+	float MountTimeout = 40.f;
 };
 
 UCLASS(BlueprintType)
@@ -93,6 +104,11 @@ struct FMilOrgAIPerception
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
 	bool bThreatNearby = false;		// bekannte Bedrohung der eigenen Fraktion im Unterstuetzungsradius (Gefahrenkarte)
 	FVector ThreatCenter = FVector::ZeroVector;
+	// Fahrzeuge (P5-M8)
+	bool bHasDrivableVehicles = false;	// mindestens ein eigenes Fahrzeug fahrbereit bzw. mit freiem Fahrersitz (nicht zerstoert)
+	int32 MountedUnits = 0;				// eingestiegene Soldaten
+	int32 BoardingUnits = 0;			// Soldaten, die gerade einsteigen
+	bool bVehicleDisabled = false;		// besetztes Fahrzeug mit zerstoertem Antrieb oder zerstoerter Bewaffnung
 };
 
 // Gedaechtnis je Verband
@@ -105,6 +121,11 @@ struct FMilOrgAIMemory
 	bool bHasHome = false;
 	FVector Home = FVector::ZeroVector;
 	int32 PatrolIndex = 0;
+	// Fahrzeuge (P5-M8): zurueckgehaltener Auftrag bis zum Aufsitzen
+	bool bAwaitingMount = false;
+	float MountWait = 0.f;
+	FGameplayTag PendingOrderType;
+	FVector PendingOrderTarget = FVector::ZeroVector;
 };
 
 // Befehle, die die KI erteilen moechte
@@ -122,7 +143,12 @@ struct FMilOrgAIActions
 	FGameplayTag OrderType;
 	FVector OrderTarget = FVector::ZeroVector;
 
-	bool HasAny() const { return bSetPosture || bSetROE || bMove || bOrder; }
+	// Fahrzeuge (P5-M8)
+	bool bMount = false;				// auf die Fahrzeuge der eigenen Gruppe aufsitzen
+	bool bDismountKeepCrew = false;		// absitzen, Fahrer und Schuetzen bleiben
+	bool bDismountDisabled = false;		// Insassen ausgefallener Fahrzeuge steigen aus
+
+	bool HasAny() const { return bSetPosture || bSetROE || bMove || bOrder || bMount || bDismountKeepCrew || bDismountDisabled; }
 };
 
 namespace MilSim::OrgAI

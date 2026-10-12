@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilCombatData.h"
+#include "MilWeaponDefinition.h"
 #include "MilVehicleStore.generated.h"
 
 class UMilVehicleDefinition;
@@ -53,6 +55,8 @@ struct FMilVehicleMotion
 	TArray<FVector> Waypoints;	// Pfad (P5-M4)
 	int32 NextWaypoint = 0;
 	FVector TargetLocation = FVector::ZeroVector;
+	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
+	bool bAirborne = false;
 };
 
 struct FMilVehicleState
@@ -60,6 +64,7 @@ struct FMilVehicleState
 	float Fuel = 0.f;			// Liter
 	bool bEngineOn = false;
 	bool bDestroyed = false;
+	int32 RandomSeed = 0;		// reproduzierbarer Zufall fuer Treffer (P5-M5)
 };
 
 struct FMilWeaponStationState
@@ -67,6 +72,14 @@ struct FMilWeaponStationState
 	float Yaw = 0.f;			// relativ zur Fahrzeugfront
 	TArray<int32, TInlineAllocator<3>> Rounds; // je Munitionssorte der Definition
 	int32 SelectedAmmo = 0;
+	// Waffe (P5-M5): Werte der Stationswaffe, Zyklus (Feuerstoss, Abklingzeit, Nachladen), Ziel
+	FMilWeaponStats Stats;
+	FMilUnitWeaponState Weapon;
+	FMilUnitId TargetUnit;
+	FMilVehicleId TargetVehicle;
+	float SearchCooldown = 0.f;
+	int32 RandomSeed = 0;
+	int32 ShotsFired = 0;
 };
 
 struct FMilVehicleRuntime

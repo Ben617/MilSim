@@ -73,6 +73,10 @@ struct MILSIMCORE_API FMilUnitCombat
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId OrderedTarget;
 
+	// Fahrzeug als Ziel (P5-M5), nur wenn kein Soldat bekaempft wird
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilVehicleId TargetVehicle;
+
 	// Zeit bis zur naechsten Zielsuche (gestaffelt)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	float SearchCooldown = 0.f;

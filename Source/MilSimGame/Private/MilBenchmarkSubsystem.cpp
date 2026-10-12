@@ -10,6 +10,8 @@
 #include "Serialization/JsonWriter.h"
 #include "MilCombatSubsystem.h"
 #include "MilCoverSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilCrewSubsystem.h"
 #include "MilOrderSubsystem.h"
 #include "MilCommandSubsystem.h"
 #include "MilFormationSubsystem.h"
@@ -49,7 +51,7 @@ namespace
 	bool ScenarioUsesCombat(EMilBenchmarkScenario Scenario)
 	{
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
-			|| Scenario == EMilBenchmarkScenario::Assault;
+			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech;
 	}
 }
 
@@ -58,10 +60,10 @@ bool UMilBenchmarkSubsystem::DoesSupportWorldType(const EWorldType::Type WorldTy
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
-int32 UMilBenchmarkSubsystem::SpawnForces(int32 Soldiers, float InFrontDistance)
+int32 UMilBenchmarkSubsystem::SpawnForces(int32 Soldiers, float InFrontDistance, const UMilOrgTemplate* TemplateOverride)
 {
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
-	const UMilOrgTemplate* Template = Settings->BenchmarkOrgTemplate.LoadSynchronous();
+	const UMilOrgTemplate* Template = TemplateOverride ? TemplateOverride : Settings->BenchmarkOrgTemplate.LoadSynchronous();
 	if (!Template || Settings->BenchmarkFactions.Num() != 2)
 	{
 		UE_LOG(LogMilSim, Error, TEXT("Benchmark: BenchmarkOrgTemplate bzw. zwei BenchmarkFactions in den Projekteinstellungen fehlen."));
@@ -188,7 +190,22 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	{
 		const double SpawnStart = FPlatformTime::Seconds();
 		Simulation->ResetStepPhase(); // definierter Szenariostart (reproduzierbar)
-		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers, Config.Scenario == EMilBenchmarkScenario::Far ? FarFrontDistance : FrontDistance);
+		const UMilOrgTemplate* MechTemplate = Config.Scenario == EMilBenchmarkScenario::Mech ? GetDefault<UMilSimSettings>()->BenchmarkMechTemplate.LoadSynchronous() : nullptr;
+		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers, Config.Scenario == EMilBenchmarkScenario::Far ? FarFrontDistance : FrontDistance, MechTemplate);
+		if (MechTemplate)
+		{
+			// Mech (P5-M9): aufsitzen, soweit Plaetze frei sind
+			if (UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>())
+			{
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					for (const FMilOrgId Org : SpawnedOrgs[Side])
+					{
+						Result.MountedSoldiersAtStart += Crew->MountImmediately(Org);
+					}
+				}
+			}
+		}
 		Result.SpawnMilliseconds = (FPlatformTime::Seconds() - SpawnStart) * 1000.0;
 	}
 	else
@@ -214,6 +231,17 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	for (const FMilUnitIdentity& Identity : Store.GetIdentities())
 	{
 		StartLocations.Add(Identity.Id, Store.FindTransform(Identity.Id)->Location);
+	}
+	const UMilVehicleSubsystem* VehicleSys = World->GetSubsystem<UMilVehicleSubsystem>();
+	TMap<FMilVehicleId, FVector> VehicleStarts;
+	if (VehicleSys)
+	{
+		const FMilVehicleStore& VStore = VehicleSys->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			VehicleStarts.Add(VStore.GetIdentities()[v].Id, VStore.GetTransforms()[v].Location);
+		}
+		Result.SpawnedVehicles = VStore.Num();
 	}
 	const UMilCombatSubsystem::FFactionStats StartA = Combat->GetFactionStats(SideFactions[0]);
 	const UMilCombatSubsystem::FFactionStats StartB = Combat->GetFactionStats(SideFactions[1]);
@@ -241,6 +269,20 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	const UMilCombatSubsystem::FFactionStats EndB = Combat->GetFactionStats(SideFactions[1]);
 	Result.ShotsFired = (EndA.ShotsFired - StartA.ShotsFired) + (EndB.ShotsFired - StartB.ShotsFired);
 	Result.EnemyHits = (EndA.EnemyHits - StartA.EnemyHits) + (EndB.EnemyHits - StartB.EnemyHits);
+	Result.VehicleHits = (EndA.VehicleHits - StartA.VehicleHits) + (EndB.VehicleHits - StartB.VehicleHits);
+	Result.VehiclesDestroyed = (EndA.VehiclesDestroyed - StartA.VehiclesDestroyed) + (EndB.VehiclesDestroyed - StartB.VehiclesDestroyed);
+	if (VehicleSys && !VehicleStarts.IsEmpty())
+	{
+		double Sum = 0.0;
+		for (const TPair<FMilVehicleId, FVector>& Pair : VehicleStarts)
+		{
+			if (const FMilVehicleTransform* T = VehicleSys->GetStore().FindTransform(Pair.Key))
+			{
+				Sum += FVector::Dist2D(Pair.Value, T->Location);
+			}
+		}
+		Result.MeanVehicleDistanceMeters = Sum / VehicleStarts.Num() / 100.0;
+	}
 	Result.ActiveSoldiersAtEnd = static_cast<int32>(Profiler.GetCounterSeries(EMilSimCounter::ActiveUnits).Last());
 	Result.AggregatedSoldiersAtEnd = static_cast<int32>(Profiler.GetCounterSeries(EMilSimCounter::AggregatedUnits).Last());
 	Result.StoreBytes = static_cast<int64>(Store.GetAllocatedSize());
@@ -277,6 +319,11 @@ FString UMilBenchmarkSubsystem::WriteReport(const FMilBenchmarkResult& Result) c
 	Root->SetNumberField(TEXT("soldiers"), Result.SpawnedSoldiers);
 	Root->SetNumberField(TEXT("orgs"), Result.SpawnedOrgs);
 	Root->SetNumberField(TEXT("ordersCreated"), Result.OrdersCreated);
+	Root->SetNumberField(TEXT("vehicles"), Result.SpawnedVehicles);
+	Root->SetNumberField(TEXT("mountedAtStart"), Result.MountedSoldiersAtStart);
+	Root->SetNumberField(TEXT("vehicleHits"), Result.VehicleHits);
+	Root->SetNumberField(TEXT("vehiclesDestroyed"), Result.VehiclesDestroyed);
+	Root->SetNumberField(TEXT("meanVehicleDistanceMeters"), Result.MeanVehicleDistanceMeters);
 	Root->SetNumberField(TEXT("soldiersInCoverAtEnd"), Result.SoldiersInCoverAtEnd);
 	Root->SetNumberField(TEXT("suppressedSoldiersAtEnd"), Result.SuppressedSoldiersAtEnd);
 	Root->SetNumberField(TEXT("warmupSteps"), Result.Config.WarmupSteps);
@@ -395,7 +442,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -416,6 +463,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Order: return TEXT("Order");
 	case EMilBenchmarkScenario::Far: return TEXT("Far");
 	case EMilBenchmarkScenario::Assault: return TEXT("Assault");
+	case EMilBenchmarkScenario::Mech: return TEXT("Mech");
 	default: return TEXT("?");
 	}
 }
@@ -424,14 +472,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

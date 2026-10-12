@@ -90,7 +90,8 @@ namespace MilSim::Crew
 		{
 			for (int32 Target = 0; Target < Seats.Num(); ++Target)
 			{
-				if (Definition.Seats[Target].Role != Critical || IsAble(Target))
+				// Nur nach Ausfall (Sitz besetzt, Insasse nicht handlungsfaehig)
+				if (Definition.Seats[Target].Role != Critical || !Seats[Target].IsValid() || IsAble(Target))
 				{
 					continue;
 				}

@@ -56,6 +56,8 @@ struct FMilProjectile
 	float TraveledDistance = 0.f;
 	float MaxDistance = 0.f;
 	float Damage = 0.f;
+	float Penetration = 5.f;		// Durchschlag gegen Fahrzeuge (P5-M5)
 	FMilUnitId Shooter;
+	FMilVehicleId ShooterVehicle;	// abgefeuert von einer Waffenstation (nicht das eigene Fahrzeug treffen)
 	FGameplayTag Faction;
 };

@@ -1,5 +1,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilCrew.h"
+#include "MilGridPath.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilFormationSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilNavigationUtils.h"
@@ -59,6 +61,60 @@ bool UMilCrewSubsystem::CanDrive(FMilVehicleId Vehicle) const
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	return Definition && Runtime && MilSim::Crew::HasRole(*Definition, Runtime->Seats, MilSimTags::SeatRole_Driver,
 		[&Store](FMilUnitId U) { return Store.CanAct(U); });
+}
+
+bool UMilCrewSubsystem::GetLandPoint(FMilVehicleId Vehicle, int32 SeatIndex, FVector& OutPoint) const
+{
+	const FVector Seat = GetSeatPoint(Vehicle, SeatIndex);
+	const UMilVehicleDefinition* Definition = VehicleSubsystem->GetStore().FindDefinition(Vehicle);
+	const bool bWater = Definition && Definition->Category == EMilVehicleCategory::Water;
+	if (bWater)
+	{
+		// Boot: naechste Landzelle (Untergrund nicht Wasser) im Umkreis von 20 m, dann aufs Infanterie-Navmesh
+		UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"));
+		const float Cell = 250.f;
+		auto Center = [&](const FIntPoint& C) { return FVector((C.X + 0.5f) * Cell, (C.Y + 0.5f) * Cell, Seat.Z); };
+		FIntPoint LandCell;
+		if (!Surfaces || !MilSim::GridPath::FindNearestPassable(FIntPoint(FMath::FloorToInt(Seat.X / Cell), FMath::FloorToInt(Seat.Y / Cell)), 8,
+			[&](const FIntPoint& C) { return Surfaces->GetSurfaceAt(Center(C)) != Water; }, LandCell))
+		{
+			OutPoint = Seat;
+			return false;
+		}
+		// Etwas landeinwaerts (Zellmitte plus halbe Zelle weg vom Boot)
+		const FVector Land = Center(LandCell);
+		const FVector Inland = Land + (Land - Seat).GetSafeNormal2D() * Cell * 0.5f;
+		if (!MilSim::Navigation::ProjectForAgent(GetWorld(), Inland, 34.f, 144.f, OutPoint, FVector(300.f, 300.f, 1000.f)))
+		{
+			OutPoint = Inland;
+		}
+		return true;
+	}
+	// Infanterie-Agent
+	if (MilSim::Navigation::ProjectForAgent(GetWorld(), Seat, 34.f, 144.f, OutPoint, FVector(400.f, 400.f, 1000.f)))
+	{
+		return true;
+	}
+	OutPoint = Seat;
+	return true;
+}
+
+bool UMilCrewSubsystem::CanBoardNow(FMilVehicleId Vehicle) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const UMilVehicleDefinition* Definition = VStore.FindDefinition(Vehicle);
+	const FMilVehicleMotion* Motion = VStore.FindMotion(Vehicle);
+	if (!Definition || !Motion)
+	{
+		return false;
+	}
+	switch (Definition->Category)
+	{
+	case EMilVehicleCategory::Air:   return !Motion->bAirborne;
+	case EMilVehicleCategory::Water: return FMath::Abs(Motion->Speed) < 50.f;
+	default:                         return true;
+	}
 }
 
 FVector UMilCrewSubsystem::GetSeatPoint(FMilVehicleId Vehicle, int32 SeatIndex) const
@@ -190,7 +246,9 @@ int32 UMilCrewSubsystem::ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVeh
 			Task.Seat = Assignment.Seat;
 			FormationSubsystem->SetDetached({ Assignment.Unit }, true);
 			MilSim::Posture::Request(*Store.FindPostureMutable(Assignment.Unit), MilSimTags::Posture_Standing, *Store.FindStats(Assignment.Unit));
-			SendTo(Assignment.Unit, GetSeatPoint(Task.Vehicle, Task.Seat));
+			FVector Entry;
+			GetLandPoint(Task.Vehicle, Task.Seat, Entry);
+			SendTo(Assignment.Unit, Entry);
 			++Assigned;
 		}
 	}
@@ -244,7 +302,11 @@ int32 UMilCrewSubsystem::ExecuteDismount(TConstArrayView<FMilUnitId> Units)
 			Tasks.Remove(Unit); // laufender Einstieg: abbrechen
 			continue;
 		}
-		const UMilVehicleDefinition* Definition = VStore.FindDefinition(Seat->Key);
+		if (const FTask* Running = Tasks.Find(Unit); Running && Running->bDismount)
+		{
+			++Count; // Ausstieg laeuft bereits (wiederholter Befehl setzt die Dauer nicht zurueck)
+			continue;
+		}
 		FTask& Task = Tasks.FindOrAdd(Unit);
 		Task = FTask();
 		Task.Vehicle = Seat->Key;
@@ -301,6 +363,73 @@ bool UMilCrewSubsystem::ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& R
 	return true;
 }
 
+int32 UMilCrewSubsystem::MountImmediately(FMilOrgId Org)
+{
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	// Je Organisation mit Fahrzeugen: ihre Soldaten (inkl. Unterverbaende ohne eigene Fahrzeuge)
+	TArray<FMilOrgId> Subtree;
+	Model.CollectSubtree(Org, Subtree);
+	int32 Seated = 0;
+	for (const FMilOrgId VehicleOrg : Subtree)
+	{
+		const FMilOrgNode* Node = Model.FindOrg(VehicleOrg);
+		if (!Node || Node->Vehicles.IsEmpty())
+		{
+			continue;
+		}
+		TArray<FMilUnitId> Units;
+		Model.CollectUnitsRecursive(VehicleOrg, Units);
+		Units.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U) || Mounted.Contains(U); });
+		TArray<FMilVehicleId> Vehicles = Node->Vehicles;
+		TArray<MilSim::Crew::FVehicleSeats> Seats;
+		for (const FMilVehicleId Vehicle : Vehicles)
+		{
+			Seats.Add({ VStore.FindDefinition(Vehicle), VStore.FindRuntime(Vehicle)->Seats });
+		}
+		TArray<MilSim::Crew::FSeatAssignment> Assignments;
+		MilSim::Crew::AssignSeats(Seats, Units, Node->Commander, Assignments);
+		for (const MilSim::Crew::FSeatAssignment& Assignment : Assignments)
+		{
+			FormationSubsystem->SetDetached({ Assignment.Unit }, true);
+			Seat(Assignment.Unit, Vehicles[Assignment.VehicleIndex], Assignment.Seat);
+			++Seated;
+		}
+	}
+	RebuildMask();
+	return Seated;
+}
+
+void UMilCrewSubsystem::EjectAll(FMilVehicleId Vehicle, float Damage)
+{
+	TArray<FMilUnitId> Occupants;
+	for (const TPair<FMilUnitId, TPair<FMilVehicleId, int32>>& Pair : Mounted)
+	{
+		if (Pair.Value.Key == Vehicle)
+		{
+			Occupants.Add(Pair.Key);
+		}
+	}
+	Occupants.Sort();
+	for (const FMilUnitId Unit : Occupants)
+	{
+		Unseat(Unit, true);
+		if (Damage > 0.f)
+		{
+			UnitSubsystem->ApplyDamage(Unit, Damage);
+		}
+	}
+	for (auto It = Tasks.CreateIterator(); It; ++It)
+	{
+		if (It.Value().Vehicle == Vehicle)
+		{
+			It.RemoveCurrent();
+		}
+	}
+	RebuildMask();
+}
+
 void UMilCrewSubsystem::CancelTasks(TConstArrayView<FMilUnitId> Units)
 {
 	for (const FMilUnitId Unit : Units)
@@ -344,7 +473,8 @@ void UMilCrewSubsystem::Unseat(FMilUnitId Unit, bool bPlaceAtExit)
 	}
 	if (bPlaceAtExit)
 	{
-		const FVector Exit = GetSeatPoint(Seat.Key, Seat.Value);
+		FVector Exit;
+		GetLandPoint(Seat.Key, Seat.Value, Exit);
 		if (FMilUnitTransform* Transform = Store.FindTransformMutable(Unit))
 		{
 			Transform->Location = FVector(Exit.X, Exit.Y, Transform->Location.Z);
@@ -402,6 +532,17 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 		const float Duration = Definition->Seats.IsValidIndex(Task.Seat) ? Definition->Seats[Task.Seat].MountSeconds : 2.f;
 		if (Task.bDismount)
 		{
+			FVector LandPoint;
+			if (!GetLandPoint(Task.Vehicle, Task.Seat, LandPoint))
+			{
+				UE_LOG(LogMilSim, Log, TEXT("%s: Aussteigen nicht moeglich (kein Ufer erreichbar)"), *Unit.ToString());
+				Tasks.Remove(Unit);
+				continue;
+			}
+			if (!CanBoardNow(Task.Vehicle))
+			{
+				continue; // warten (Hubschrauber in der Luft, Boot in Fahrt)
+			}
 			Task.Timer += StepSeconds;
 			if (Task.Timer >= Duration)
 			{
@@ -410,7 +551,8 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 			}
 			continue;
 		}
-		const FVector Entry = GetSeatPoint(Task.Vehicle, Task.Seat);
+		FVector Entry;
+		GetLandPoint(Task.Vehicle, Task.Seat, Entry);
 		const float Distance = static_cast<float>(FVector::Dist2D(Store.FindTransform(Unit)->Location, Entry));
 		if (!Task.bAtVehicle)
 		{
@@ -434,6 +576,10 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 				continue;
 			}
 		}
+		if (!CanBoardNow(Task.Vehicle))
+		{
+			continue;
+		}
 		Task.Timer += StepSeconds;
 		if (Task.Timer >= Duration)
 		{
@@ -455,24 +601,20 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 		}
 	}
 
-	// 2) Ausgefallene Insassen fallen heraus; Nachruecken auf Fahrer-/Schuetzensitze
-	TArray<FMilUnitId> Fallen;
-	for (const TPair<FMilUnitId, TPair<FMilVehicleId, int32>>& Pair : Mounted)
-	{
-		if (!Store.CanAct(Pair.Key))
-		{
-			Fallen.Add(Pair.Key);
-		}
-	}
-	Fallen.Sort();
-	for (const FMilUnitId Unit : Fallen)
-	{
-		Unseat(Unit, true);
-	}
+	// 2) Nachruecken auf Fahrer-/Schuetzensitze ausgefallener Insassen, danach fallen die Ausgefallenen heraus
 	for (int32 v = 0; v < VStore.Num(); ++v)
 	{
 		FMilVehicleRuntime& Runtime = VStore.GetRuntimesMutable()[v];
 		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		bool bAnyFallen = false;
+		for (const FMilUnitId Occupant : Runtime.Seats)
+		{
+			bAnyFallen |= Occupant.IsValid() && !Store.CanAct(Occupant);
+		}
+		if (!bAnyFallen)
+		{
+			continue; // nur nach Ausfall (P5-M9: spart die Pruefung je Schritt)
+		}
 		// Sitze, auf die gerade jemand einsteigt, gelten als besetzt (kein Nachruecken waehrend des Aufsitzens)
 		const FMilVehicleId VehicleId = VStore.GetIdentities()[v].Id;
 		const FMilUnitId Reserved(MAX_uint32);
@@ -494,12 +636,30 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 			{
 				Entry->Value = Move.Value;
 			}
+			// Der Ausgefallene sitzt jetzt auf dem Spendersitz (wird unten herausgenommen)
+			if (TPair<FMilVehicleId, int32>* FallenEntry = Mounted.Find(Runtime.Seats[Move.Key]))
+			{
+				FallenEntry->Value = Move.Key;
+			}
 			UE_LOG(LogMilSim, Log, TEXT("%s: %s rueckt auf %s nach"), *VStore.GetIdentities()[v].Id.ToString(), *Moving.ToString(),
 				*Definition->Seats[Move.Value].DisplayName.ToString());
 			bMaskDirty = true;
 		}
 	}
 
+	TArray<FMilUnitId> Fallen;
+	for (const TPair<FMilUnitId, TPair<FMilVehicleId, int32>>& Pair : Mounted)
+	{
+		if (!Store.CanAct(Pair.Key))
+		{
+			Fallen.Add(Pair.Key);
+		}
+	}
+	Fallen.Sort();
+	for (const FMilUnitId Unit : Fallen)
+	{
+		Unseat(Unit, true);
+	}
 	// 3) Insassen mit dem Fahrzeug mitfuehren
 	for (const TPair<FMilUnitId, TPair<FMilVehicleId, int32>>& Pair : Mounted)
 	{
