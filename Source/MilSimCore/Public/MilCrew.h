@@ -6,6 +6,7 @@
 
 class UMilVehicleDefinition;
 struct FMilOrganizationModel;
+struct FMilVehicleSeatDef;
 
 // Besatzung (Phase 5, P5-M3): reine Regeln fuer Sitzverteilung, Nachruecken und Zugehoerigkeit.
 namespace MilSim::Crew
@@ -32,12 +33,19 @@ namespace MilSim::Crew
 	// Soldaten ohne freien Sitz bleiben unberuecksichtigt.
 	MILSIMCORE_API void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
 		TArray<FSeatAssignment>& OutAssignments);
+	// Sitzregel (E-M7): CanTake(Einheit, Sitz) - jeder Soldat nimmt den ersten freien Sitz (nach Prioritaet), den er besetzen darf
+	using FCanTakeSeat = TFunctionRef<bool(FMilUnitId, const FMilVehicleSeatDef&)>;
+	MILSIMCORE_API void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
+		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake);
 
 	// Nachruecken: Fahrer- und Schuetzensitze, deren Insasse ausgefallen ist (besetzt, aber nicht handlungsfaehig), werden
 	// mit handlungsfaehigen Insassen niedrigerer Prioritaet besetzt (Mitfahrer zuerst, dann Kommandant). Freiwillig
 	// geraeumte Sitze bleiben frei. Ergebnis: Paare (vonSitz, nachSitz); der Ausgefallene wechselt auf den Spendersitz.
 	MILSIMCORE_API void ComputeReplacements(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants,
 		TFunctionRef<bool(FMilUnitId)> CanAct, TArray<TPair<int32, int32>>& OutMoves);
+	// Mit Sitzregel: nur Spender, die den kritischen Sitz besetzen duerfen (Hubschrauber: nur ein Pilot uebernimmt)
+	MILSIMCORE_API void ComputeReplacements(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants,
+		TFunctionRef<bool(FMilUnitId)> CanAct, TArray<TPair<int32, int32>>& OutMoves, FCanTakeSeat CanTake);
 
 	// Faehigkeiten nur mit passender Besatzung
 	MILSIMCORE_API bool HasRole(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants, const FGameplayTag& Role,

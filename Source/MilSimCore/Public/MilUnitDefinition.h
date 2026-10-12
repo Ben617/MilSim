@@ -92,6 +92,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (Categories = "MilSim.UnitCategory"))
 	FGameplayTagContainer CategoryTags;
 
+	// Faehigkeiten der Spezialisierung (E-M7), z. B. MilSim.Ability.HeliPilot (Sitzregel), MilSim.Ability.Radio
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (Categories = "MilSim.Ability"))
+	FGameplayTagContainer Abilities;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
 	FMilUnitStats Stats;
 

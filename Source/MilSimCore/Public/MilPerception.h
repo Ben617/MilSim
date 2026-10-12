@@ -23,6 +23,10 @@ struct MILSIMCORE_API FMilPerceptionParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
 	float FiringSignatureFactor = 1.5f;
+
+	// Tarnung (E-M7): Faktor auf die Erkennungsreichweite dieser Einheit, z. B. Scharfschuetze 0,5
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
+	float ConcealmentFactor = 1.f;
 };
 
 // Ein bekannter Gegner einer Fraktion

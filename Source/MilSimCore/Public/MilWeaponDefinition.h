@@ -66,6 +66,18 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ballistics", meta = (Categories = "MilSim.WeaponClass"))
 	FGameplayTag WeaponClass;
 
+	// Unterdrueckung durch Beinahetreffer (E-M7): Faktor, z. B. MG 2,0
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0"))
+	float SuppressionFactor = 1.f;
+
+	// Zielwahl (E-M7): Gegner mit diesen Rollen werden bevorzugt (Entfernung zaehlt nur mit PreferredTargetFactor),
+	// z. B. Praezisionsgewehr gegen Fuehrer und MG-Schuetzen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (Categories = "MilSim.Role"))
+	FGameplayTagContainer PreferredTargetRoles;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0", ClampMax = "1"))
+	float PreferredTargetFactor = 0.3f;
+
 	float GetShotInterval() const { return 60.f / FMath::Max(1.f, RoundsPerMinute); }
 };
 

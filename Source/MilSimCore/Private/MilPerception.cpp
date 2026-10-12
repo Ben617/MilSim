@@ -137,7 +137,7 @@ namespace MilSim::Perception
 {
 	float DetectionRange(float ObserverSightRange, float TargetVisibility, bool bTargetMoving, bool bTargetFiring, const FMilPerceptionParams& TargetParams)
 	{
-		float Range = ObserverSightRange * FMath::Max(0.f, TargetVisibility);
+		float Range = ObserverSightRange * FMath::Max(0.f, TargetVisibility) * TargetParams.ConcealmentFactor;
 		if (bTargetMoving)
 		{
 			Range *= TargetParams.MovingSignatureFactor;

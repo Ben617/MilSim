@@ -267,7 +267,9 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			const bool bPriorityKnown = bPriority && Distance <= Weapon.MaxRange && (bDetectable || PerceptionSubsystem->IsSeenBy(OwnFaction, Identities[j].Id));
 			if (bPriorityKnown || (bDetectable && Distance <= Weapon.EffectiveRange))
 			{
-				Candidates.Add({ bPriorityKnown ? -1.f : Distance, j });
+				// Bevorzugte Rollen (E-M7, z. B. Scharfschuetze gegen Fuehrer/MG) zaehlen naeher
+				const bool bPreferred = !Weapon.PreferredTargetRoles.IsEmpty() && Weapon.PreferredTargetRoles.HasTagExact(Identities[j].Role);
+				Candidates.Add({ bPriorityKnown ? -1.f : Distance * (bPreferred ? Weapon.PreferredTargetFactor : 1.f), j });
 			}
 		}
 		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
@@ -283,7 +285,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			{
 				// Gesehen -> Kontakt der Fraktion
 				PerceptionSubsystem->ReportSeen(OwnFaction, Identities[j].Id, Bases[j]);
-				Visible.Add({ Identities[j].Id, static_cast<float>(FVector::DistSquared(Bases[i], Bases[j])) });
+				const bool bPreferred = !Weapon.PreferredTargetRoles.IsEmpty() && Weapon.PreferredTargetRoles.HasTagExact(Identities[j].Role);
+				Visible.Add({ Identities[j].Id, static_cast<float>(FVector::DistSquared(Bases[i], Bases[j])) * (bPreferred ? FMath::Square(Weapon.PreferredTargetFactor) : 1.f) });
 			}
 		}
 		UnitCombat.Target = MilSim::Ballistics::SelectTarget(Visible, UnitCombat.OrderedTarget, Focus, UnitCombat.Target);
@@ -810,8 +813,9 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	}
 	OutEnd = Origin + Direction * (Hit.IsValid() ? Hit.Distance : OutBlockedAt);
 
-	// Beinahetreffer (P4-M6): Gegner nahe der Flugbahn werden unterdrueckt (Abstand Koerpermitte - Bahn)
+	// Beinahetreffer (P4-M6): Gegner nahe der Flugbahn werden unterdrueckt (Abstand Koerpermitte - Bahn); Faktor der Waffe (E-M7)
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const float WeaponSuppression = Store.GetWeaponStats().IsValidIndex(ExcludeIndex) ? Store.GetWeaponStats()[ExcludeIndex].SuppressionFactor : 1.f;
 	for (const int32 j : QueryScratch)
 	{
 		if (j == ExcludeIndex || j == Hit.Index || !Store.GetIdentities().IsValidIndex(j) || Store.GetIdentities()[j].Faction == ShooterFaction
@@ -824,7 +828,7 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 		FMilUnitMorale& Morale = Store.GetMoraleMutable()[j];
 		const float Before = Morale.Suppression;
 		MilSim::Morale::ApplyNearMiss(Morale, Store.GetStats()[j].Morale, Distance);
-		Morale.Suppression = FMath::Min(1.f, Before + (Morale.Suppression - Before) * Store.GetExperience()[j].Factors.Suppression); // Erfahrung (N-M2)
+		Morale.Suppression = FMath::Min(1.f, Before + (Morale.Suppression - Before) * Store.GetExperience()[j].Factors.Suppression * WeaponSuppression); // Erfahrung (N-M2)
 	}
 	if (VehicleHit != INDEX_NONE)
 	{

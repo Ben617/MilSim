@@ -237,7 +237,8 @@ int32 UMilCrewSubsystem::ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVeh
 			Seats.Add({ VStore.FindDefinition(Vehicles[v]), Occupancy[v] });
 		}
 		TArray<MilSim::Crew::FSeatAssignment> Assignments;
-		MilSim::Crew::AssignSeats(Seats, UnitsByOrg[Org], Model.FindOrg(Org)->Commander, Assignments);
+		MilSim::Crew::AssignSeats(Seats, UnitsByOrg[Org], Model.FindOrg(Org)->Commander, Assignments,
+			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); });
 		for (const MilSim::Crew::FSeatAssignment& Assignment : Assignments)
 		{
 			FTask& Task = Tasks.FindOrAdd(Assignment.Unit);
@@ -255,6 +256,11 @@ int32 UMilCrewSubsystem::ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVeh
 	UE_LOG(LogMilSim, Log, TEXT("Einsteigen: %d von %d Soldaten beauftragt%s"), Assigned, Units.Num(),
 		TargetVehicle.IsValid() ? *FString::Printf(TEXT(" (Fahrzeug %s)"), *TargetVehicle.ToString()) : TEXT(" (Fahrzeuge der eigenen Gruppe)"));
 	return Assigned;
+}
+
+bool UMilCrewSubsystem::CanTakeSeat(FMilUnitId Unit, const FMilVehicleSeatDef& SeatDef) const
+{
+	return UnitSubsystem->HasAnyAbility(Unit, SeatDef.RequiredAbilities);
 }
 
 EMilCommandRejectReason UMilCrewSubsystem::ValidateMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle, int32& OutCount) const
@@ -339,7 +345,7 @@ bool UMilCrewSubsystem::ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& R
 	{
 		for (int32 s = 0; s < Runtime->Seats.Num(); ++s)
 		{
-			if (Definition->Seats[s].Role == Role && !Runtime->Seats[s].IsValid() && !IsSeatReserved(Current->Key, s))
+			if (Definition->Seats[s].Role == Role && !Runtime->Seats[s].IsValid() && !IsSeatReserved(Current->Key, s) && CanTakeSeat(Unit, Definition->Seats[s]))
 			{
 				Target = s;
 				break;
@@ -348,7 +354,15 @@ bool UMilCrewSubsystem::ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& R
 	}
 	else
 	{
-		Target = MilSim::Crew::NextFreeSeat(Runtime->Seats, Current->Value);
+		// Naechster freier Sitz (zyklisch), den der Soldat besetzen darf (Sitzregel E-M7)
+		for (int32 Step = 1; Step < Runtime->Seats.Num() && Target == INDEX_NONE; ++Step)
+		{
+			const int32 s = (Current->Value + Step) % Runtime->Seats.Num();
+			if (!Runtime->Seats[s].IsValid() && !IsSeatReserved(Current->Key, s) && CanTakeSeat(Unit, Definition->Seats[s]))
+			{
+				Target = s;
+			}
+		}
 	}
 	if (Target == INDEX_NONE)
 	{
@@ -389,7 +403,8 @@ int32 UMilCrewSubsystem::MountImmediately(FMilOrgId Org)
 			Seats.Add({ VStore.FindDefinition(Vehicle), VStore.FindRuntime(Vehicle)->Seats });
 		}
 		TArray<MilSim::Crew::FSeatAssignment> Assignments;
-		MilSim::Crew::AssignSeats(Seats, Units, Node->Commander, Assignments);
+		MilSim::Crew::AssignSeats(Seats, Units, Node->Commander, Assignments,
+			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); });
 		for (const MilSim::Crew::FSeatAssignment& Assignment : Assignments)
 		{
 			FormationSubsystem->SetDetached({ Assignment.Unit }, true);
@@ -590,8 +605,17 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 			}
 			else if (Runtime)
 			{
-				// Sitz inzwischen belegt: naechster freier Sitz
-				const int32 Other = MilSim::Crew::NextFreeSeat(Runtime->Seats, Task.Seat);
+				// Sitz inzwischen belegt: naechster freier Sitz, den der Soldat besetzen darf
+				int32 Other = INDEX_NONE;
+				const UMilVehicleDefinition* TaskDefinition = VStore.FindDefinition(Task.Vehicle);
+				for (int32 Step = 1; Step < Runtime->Seats.Num() && Other == INDEX_NONE && TaskDefinition; ++Step)
+				{
+					const int32 s = (Task.Seat + Step) % Runtime->Seats.Num();
+					if (!Runtime->Seats[s].IsValid() && CanTakeSeat(Unit, TaskDefinition->Seats[s]))
+					{
+						Other = s;
+					}
+				}
 				if (Other != INDEX_NONE)
 				{
 					Seat(Unit, Task.Vehicle, Other);
@@ -627,7 +651,8 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 			}
 		}
 		TArray<TPair<int32, int32>> Moves;
-		MilSim::Crew::ComputeReplacements(*Definition, Occupancy, [&Store, Reserved](FMilUnitId U) { return U == Reserved || Store.CanAct(U); }, Moves);
+		MilSim::Crew::ComputeReplacements(*Definition, Occupancy, [&Store, Reserved](FMilUnitId U) { return U == Reserved || Store.CanAct(U); }, Moves,
+			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); });
 		for (const TPair<int32, int32>& Move : Moves)
 		{
 			const FMilUnitId Moving = Runtime.Seats[Move.Key];

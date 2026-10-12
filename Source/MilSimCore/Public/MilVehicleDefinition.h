@@ -80,6 +80,10 @@ struct MILSIMCORE_API FMilVehicleSeatDef
 	// Dauer fuer Ein- bzw. Aussteigen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat", meta = (ClampMin = "0", Units = "Seconds"))
 	float MountSeconds = 2.f;
+
+	// Sitzregel (E-M7): nur Soldaten mit einer dieser Faehigkeiten (z. B. Hubschrauber-Pilotensitz); leer = jeder
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Seat", meta = (Categories = "MilSim.Ability"))
+	FGameplayTagContainer RequiredAbilities;
 };
 
 // Schadensbereich

@@ -39,6 +39,7 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	Stats.MoveSpeed *= WeightFactor;
 	Stats.FastMoveSpeed *= WeightFactor;
 	const FMilUnitId Id = Store.Add(Definition.GetPrimaryAssetId(), Stats, FinalParams, Weapon, Definition.MagazineCount);
+	Definitions.FindOrAdd(Definition.GetPrimaryAssetId(), &Definition);
 	// Erfahrung und Handgranaten (N-M1/N-M4)
 	if (const UMilExperienceDefinition* Experience = GetExperienceDefinition())
 	{
@@ -50,6 +51,23 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 	UE_LOG(LogMilSim, Verbose, TEXT("Einheit %s erzeugt (%s) bei %s"), *Id.ToString(), *Definition.GetName(), *Params.Location.ToCompactString());
 	OnUnitCreated.Broadcast(Id);
 	return Id;
+}
+
+const UMilUnitDefinition* UMilUnitSubsystem::FindDefinition(FMilUnitId Id) const
+{
+	const FMilUnitIdentity* Identity = Store.FindIdentity(Id);
+	const TObjectPtr<const UMilUnitDefinition>* Found = Identity ? Definitions.Find(Identity->DefinitionId) : nullptr;
+	return Found ? Found->Get() : nullptr;
+}
+
+bool UMilUnitSubsystem::HasAnyAbility(FMilUnitId Id, const FGameplayTagContainer& Required) const
+{
+	if (Required.IsEmpty())
+	{
+		return true;
+	}
+	const UMilUnitDefinition* Definition = FindDefinition(Id);
+	return Definition && Definition->Abilities.HasAny(Required);
 }
 
 bool UMilUnitSubsystem::SetSecondaryWeapon(FMilUnitId Id, const UMilWeaponDefinition* Weapon, int32 Ammo)

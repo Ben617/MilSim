@@ -41,6 +41,8 @@ public:
 	int32 MountImmediately(FMilOrgId Org);
 
 	// Pruefung ohne Ausfuehrung (HUD-Vorschau): Zahl der Soldaten, die einsteigen koennten
+	// Sitzregel (E-M7): Faehigkeit fuer den Sitz (z. B. Hubschrauber-Pilot)
+	bool CanTakeSeat(FMilUnitId Unit, const struct FMilVehicleSeatDef& SeatDef) const;
 	EMilCommandRejectReason ValidateMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle, int32& OutCount) const;
 
 	void SimulateStep(float StepSeconds);

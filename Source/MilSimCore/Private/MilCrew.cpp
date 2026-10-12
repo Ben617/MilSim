@@ -16,6 +16,12 @@ namespace MilSim::Crew
 	void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
 		TArray<FSeatAssignment>& OutAssignments)
 	{
+		AssignSeats(Vehicles, Units, Leader, OutAssignments, [](FMilUnitId, const FMilVehicleSeatDef&) { return true; });
+	}
+
+	void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
+		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake)
+	{
 		OutAssignments.Reset();
 		// Freie Sitze aller Fahrzeuge, sortiert nach Prioritaet, dann Fahrzeug, dann Sitzindex (deterministisch)
 		struct FFree { int32 Priority; int32 Vehicle; int32 Seat; };
@@ -49,7 +55,8 @@ namespace MilSim::Crew
 		{
 			for (int32 k = 0; k < Free.Num(); ++k)
 			{
-				if (Vehicles[Free[k].Vehicle].Definition->Seats[Free[k].Seat].Role == MilSimTags::SeatRole_Commander)
+				const FMilVehicleSeatDef& SeatDef = Vehicles[Free[k].Vehicle].Definition->Seats[Free[k].Seat];
+				if (SeatDef.Role == MilSimTags::SeatRole_Commander && CanTake(Leader, SeatDef))
 				{
 					OutAssignments.Add({ Leader, Free[k].Vehicle, Free[k].Seat });
 					Used[k] = true;
@@ -58,28 +65,33 @@ namespace MilSim::Crew
 				}
 			}
 		}
-		int32 Next = 0;
 		for (const FMilUnitId Unit : Units)
 		{
 			if (!Unit.IsValid() || (bLeaderPlaced && Unit == Leader))
 			{
 				continue;
 			}
-			while (Next < Free.Num() && Used[Next])
+			// Erster freier Sitz (nach Prioritaet), den dieser Soldat besetzen darf
+			for (int32 k = 0; k < Free.Num(); ++k)
 			{
-				++Next;
+				if (!Used[k] && CanTake(Unit, Vehicles[Free[k].Vehicle].Definition->Seats[Free[k].Seat]))
+				{
+					OutAssignments.Add({ Unit, Free[k].Vehicle, Free[k].Seat });
+					Used[k] = true;
+					break;
+				}
 			}
-			if (Next >= Free.Num())
-			{
-				break;
-			}
-			OutAssignments.Add({ Unit, Free[Next].Vehicle, Free[Next].Seat });
-			Used[Next] = true;
 		}
 	}
 
 	void ComputeReplacements(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants,
 		TFunctionRef<bool(FMilUnitId)> CanAct, TArray<TPair<int32, int32>>& OutMoves)
+	{
+		ComputeReplacements(Definition, Occupants, CanAct, OutMoves, [](FMilUnitId, const FMilVehicleSeatDef&) { return true; });
+	}
+
+	void ComputeReplacements(const UMilVehicleDefinition& Definition, TConstArrayView<FMilUnitId> Occupants,
+		TFunctionRef<bool(FMilUnitId)> CanAct, TArray<TPair<int32, int32>>& OutMoves, FCanTakeSeat CanTake)
 	{
 		OutMoves.Reset();
 		TArray<FMilUnitId> Seats(Occupants.GetData(), Occupants.Num());
@@ -101,7 +113,7 @@ namespace MilSim::Crew
 				{
 					for (int32 s = 0; s < Seats.Num() && Donor == INDEX_NONE; ++s)
 					{
-						if (Definition.Seats[s].Role == From && IsAble(s))
+						if (Definition.Seats[s].Role == From && IsAble(s) && CanTake(Seats[s], Definition.Seats[Target]))
 						{
 							Donor = s;
 						}

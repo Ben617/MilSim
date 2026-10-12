@@ -41,6 +41,9 @@ public:
 	void CaptureUnit(FMilUnitId Id);
 	// Zusatzwaffe zuweisen (E-M6; nullptr = ablegen), z. B. Ausruestung im Spiel bzw. in Tests
 	bool SetSecondaryWeapon(FMilUnitId Id, const UMilWeaponDefinition* Weapon, int32 Ammo);
+	// Spezialisierung (E-M7): Definition der Einheit und ihre Faehigkeiten (Required leer = immer erfuellt)
+	const UMilUnitDefinition* FindDefinition(FMilUnitId Id) const;
+	bool HasAnyAbility(FMilUnitId Id, const FGameplayTagContainer& Required) const;
 
 	// Staerke (E-M1): Soll = alle Einheiten (auch ausgefallene), Ist = handlungsfaehig; Aufteilung der Ausfaelle
 	struct FStrength
@@ -71,5 +74,7 @@ private:
 
 	UPROPERTY(Transient)
 	mutable TObjectPtr<const class UMilExperienceDefinition> ExperienceDefinition;
+	// Erzeugte Einheitentypen (Asset-ID -> Definition), fuer Faehigkeiten und Anzeige
+	UPROPERTY(Transient) TMap<FPrimaryAssetId, TObjectPtr<const UMilUnitDefinition>> Definitions;
 	mutable bool bExperienceLoaded = false;
 };
