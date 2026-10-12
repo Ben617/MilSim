@@ -92,7 +92,11 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Phase 6 – Logistik
 
-**Stand:** Konzeptentwurf `docs/CONCEPT_PHASE6.md` (Ideen des Benutzers und Entscheidungen §8 offen); die Tabelle unten ist die ursprüngliche Grobplanung.
+**Stand:** Konzept nach den Vorgaben des Benutzers (2026-10-13) in `docs/CONCEPT_PHASE6.md`: Munition, Kraftstoff, Instandsetzung, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgungsdepot (Meilensteine P6-M0 … P6-M8, Entscheidungen §9 offen). Die Tabelle unten ist die ursprüngliche Grobplanung.
+
+## Kapitel Pioniere, Feldbefestigung und Sperren (Vorschlag: nach Phase 6)
+
+**Stand:** Konzeptentwurf `docs/CONCEPT_ENGINEERING.md` (Benutzer 2026-10-13): Fähigkeitsprofil der Pioniere, Bauwerke (Schützenloch, Graben, Sandsack-/MG-/Fahrzeugstellung, Bunker, Gebäude, Beobachtungsposten), Sperren (Stacheldraht, Panzersperren, Barrikaden), Minen, IEDs; Meilensteine ENG-M1 … ENG-M7, Entscheidungen §8 offen.
 
 **Ziel:** Versorgungsketten mit realen, mengenmäßig begrenzten Gütern.
 

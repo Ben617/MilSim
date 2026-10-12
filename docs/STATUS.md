@@ -127,7 +127,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel Ausrüstung und Spezialisierung)
 
-- **Messung offen:** Die Abschlussmessung E-M10 lief bei hoher Rechnerlast (Baldur's Gate 3 aktiv) – alle Lastfälle +40–60 %. Vergleich in derselben Reihe: Combined 6,4 / 13,3 ms, Fight 7,7 / 12,1 ms (Combined also günstiger als Fight). Saubere Werte bei E-M9 (ohne Last): Fight 5,70 / 8,89, Mech 7,43 / 10,39, Tactics 4,21 / 6,30, Assault 4,05 / 6,32 ms. **In einer Sitzung ohne andere Last alle Lastfälle inkl. Combined neu messen** (`docs/PERFORMANCE.md`). Fight-p99 liegt seit N-M8 bei 8,6–8,9 ms (Ziel ≤ 8) – Ansatzpunkt Zielsuche im Kampfsystem.
+- **Nachmessung erledigt** (2026-10-13, ohne Rechnerlast): Combined 5,72 / 11,75 ms ✓, Fight 5,84 / 8,72, Mech 7,51–7,57 / 10,85–11,52 ✓, Tactics 4,38 / 6,99 ✓, Assault 3,91 / 5,60 ✓. **Offen:** Fight-p99 liegt seit N-M8 bei 8,6–8,9 ms (Ziel ≤ 8) – Ansatzpunkt Zielsuche im Kampfsystem.
 - Ausrüstung: Explosionen/Leuchtkugel/Signal nur als Platzhalter (Würfelring, Kugel mit Licht, grüner Ring), **keine Rauchwolke als Sichtsperre**; Panzerfaust ohne Vorhalt; Pionier/Ansturm laufen ohne Wegfindung direkt aufs Ziel; ein Mörser je Mörsertrupp; Feldgeschütz ohne Zugmittel und nur flache Bahn; Funker hebt die Rufweite nur für die Anfordernden selbst auf (kein Funknetz); Hindernisse der Minimap als achsenparallele Rechtecke, Minimap ohne Zoom und nicht ausblendbar; geschützte Fahrzeuge (leicht/schwer) nur als Daten vorbereitet, noch kein Fahrzeug damit.
 - Panzerfahrer/Flugzeugpilot nur vorbereitet (keine Panzer/Flugzeuge); Sanitäter ohne Funktion (Phase 6).
 
@@ -152,7 +152,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Phase 6 – Logistik** (`docs/CONCEPT_PHASE6.md`, Entwurf; wartet auf die Ideen des Benutzers: Umfang Munition, Kraftstoff, Sanitätsdienst, Nachschubfahrzeuge, Reparatur …). Vorher bzw. parallel: saubere Nachmessung aller Lastfälle (§8), Sichttests Taktik- und Nahkampfkapitel.
+**Phase 6 – Logistik**: Konzept nach den Vorgaben des Benutzers (2026-10-13) in `docs/CONCEPT_PHASE6.md` – Munition, Kraftstoff, Instandsetzung, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgungsdepot; **Entscheidungen §9 offen**, Start mit P6-M1 nach „ok“. Dazu Konzept **Pioniere, Feldbefestigung und Sperren** `docs/CONCEPT_ENGINEERING.md` (Fähigkeitsprofil, Bauwerke, Sperren, Minen, IEDs; Zeitpunkt offen). Sichttests Taktik- und Nahkampfkapitel stehen aus.
 
 **Startprompt für die nächste Sitzung:**
 

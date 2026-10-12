@@ -176,5 +176,5 @@ Karte `L_FireSupport_Test` (Content Browser → `/Game/MilSim/Maps`), Play:
 2. Beobachtungstrupp wählen (Tab → Baum) → „Feueranforderung“ → Rechtsklick auf die rote Gruppe hinter der Mauer (+150 m): Rückmeldung „Mörser … übernimmt“, nach ~15 s Aufbau gelbe Abschüsse beim Mörser, grüne Granaten, grüne Einschlag-Zylinder. *(bestätigt)*
 3. Dasselbe auf die Gruppe ganz im Osten (+450 m), während der Mörser beschäftigt ist → Feldgeschütz schießt. *(bestätigt)*
 4. Leuchtpistole/Signalpistole/Panzerfaust/Sprengladung: Verband mit der Spezialisierung wählen (z. B. eigenes Template auf der Sandbox) → Schaltfläche im Panel → Rechtsklick. *(offen)*
-5. HUD-Stärke und Ampel im Baum nach Verlusten. *(offen)*
+5. HUD-Stärke und Ampel im Baum nach Verlusten. *(bestätigt: „Stärkeanzeige passt“, 2026-10-13)*
 

@@ -34,11 +34,16 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) |
 |---|---|---|
-| Simulation Fight, Mittel / p99 | akzeptiert 5,41 / ≤ 8 ms | **5,70 / 8,89 ms** (E-M9, ohne Rechnerlast; seit N-M8 5,6–5,8 / 8,6–8,9) – p99 knapp über 8 ms, keine Verschlechterung |
-| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,43 / 10,39 ms** (E-M9) ✓ |
-| Simulation Tactics, Mittel / p99 | akzeptiert 6,00 / ≤ 10 ms | **4,21 / 6,30 ms** (E-M9) ✓ |
-| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **4,05 / 6,32 ms** (E-M9) ✓ |
-| Simulation Combined, Mittel / p99 | ≤ 6 / ≤ 12 ms | **6,42 / 13,32 ms unter Rechnerlast** (s. Verlauf; in derselben Reihe Fight 7,68 / 12,08) – **Nachmessung ohne Last offen**; erwartet ≈ 4,6 / 9,5 ms (Verhältnis zu Fight) |
+Nachmessung ohne Rechnerlast (2026-10-13, Stand `equipment`):
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Combined, Mittel / p99 | ≤ 6 / ≤ 12 ms | **5,72 / 11,75 ms** ✓ (neuer Lastfall) |
+| Simulation Fight, Mittel / p99 | akzeptiert 5,41 / ≤ 8 ms | **5,84 / 8,72 ms** – p99 knapp über 8 ms wie seit N-M8 (5,6–5,8 / 8,6–8,9), keine Verschlechterung |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,51–7,57 / 10,85–11,52 ms** ✓ (ein Ausreißer 8,09 / 13,27; Gefechtsverlauf seit E-M10 etwas anders: 22 542 statt 21 957 Schüsse – KI-Feueranforderungen) |
+| Simulation Tactics, Mittel / p99 | akzeptiert 6,00 / ≤ 10 ms | **4,38 / 6,99 ms** ✓ |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,91 / 5,60 ms** ✓ |
+| Idle / Move / Order / Far (Mittel) | – | 2,46 / 2,70 / 2,83 / 1,86 ms (wie N-M8) |
 | Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
 
 ## Stand der Budgets (Abschluss Nahkampf und Erfahrung, N-M8)
