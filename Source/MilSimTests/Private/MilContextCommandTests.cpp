@@ -25,7 +25,8 @@ bool FMilContextCommandTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Boden -> Bewegen"), R(EMilContextTarget::Ground, false, false, false).CommandType == MilSimTags::Command_Move);
 	TestTrue(TEXT("Boden + Shift -> schnell"), R(EMilContextTarget::Ground, true, false, false).CommandType == MilSimTags::Command_MoveFast);
 	TestTrue(TEXT("Boden + Strg -> Angreifen"), R(EMilContextTarget::Ground, false, true, false).CommandType == MilSimTags::Command_Assault);
-	TestTrue(TEXT("Boden + Alt -> Verteidigen"), R(EMilContextTarget::Ground, false, false, true).CommandType == MilSimTags::Command_Defend);
+	TestTrue(TEXT("Boden + Alt -> Niederhalten (Feuer auf Ort, Taktikkapitel)"), R(EMilContextTarget::Ground, false, false, true).CommandType == MilSimTags::Command_Suppress);
+	TestTrue(TEXT("Gegner + Alt -> Niederhalten"), R(EMilContextTarget::Enemy, false, false, true).CommandType == MilSimTags::Command_Suppress);
 	TestTrue(TEXT("Strg hat Vorrang vor Shift"), R(EMilContextTarget::Ground, true, true, false).CommandType == MilSimTags::Command_Assault);
 	TestTrue(TEXT("Freund wie Boden"), R(EMilContextTarget::Friendly, false, false, false).CommandType == MilSimTags::Command_Move);
 	const FMilContextResult Fire = R(EMilContextTarget::Enemy, false, false, false);

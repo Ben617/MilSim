@@ -133,6 +133,13 @@ void AMilHUD::DrawSelectionMarkers()
 	{
 		DrawText(TEXT("Formation: ") + FormationChoices.Header, FLinearColor(0.7f, 0.9f, 1.f), 16.f, 70.f);
 	}
+	// Laufende Taktik der Auswahl (T-M2)
+	TArray<TPair<FGameplayTag, FString>> Tactics;
+	FString Running;
+	if (PC->GetTacticChoices(Tactics, Running) && !Running.IsEmpty())
+	{
+		DrawText(TEXT("Taktik: ") + Running, FLinearColor(1.f, 0.75f, 0.5f), 16.f, 88.f);
+	}
 
 	FString Groups;
 	const FMilControlGroups& ControlGroups = SelectionComp->GetControlGroups();

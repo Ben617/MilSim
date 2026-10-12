@@ -53,6 +53,18 @@ namespace MilSim::Orders
 		{
 			T.bIsOrder = T.bMoves = T.bFast = true;
 		}
+		else if (Type == MilSimTags::Command_Suppress)
+		{
+			// Niederhalten (T-M2): anhalten, dauerhaft Feuer auf Einheit bzw. Ort (auch bei "Feuer halten")
+			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;
+			T.bFocusTargetUnit = true;
+		}
+		else if (Type == MilSimTags::Command_Neutralize)
+		{
+			// Unterdruecken (T-M2): Feuerschlag; der Auftrag ist sofort erfuellt, das Feuer laeuft NeutralizeSeconds
+			T.bIsOrder = T.bStopsMovement = true;
+			T.bFocusTargetUnit = true;
+		}
 		return T;
 	}
 

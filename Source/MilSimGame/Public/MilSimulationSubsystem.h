@@ -15,6 +15,7 @@ class UMilRepresentationSubsystem;
 class UMilFormationSubsystem;
 class UMilCombatSubsystem;
 class UMilOrgAISubsystem;
+class UMilTacticSubsystem;
 class UMilSimLODSubsystem;
 class UMilAggregationSubsystem;
 class UMilOrderSubsystem;
@@ -86,6 +87,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCombatSubsystem> CombatSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrgAISubsystem> OrgAISubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilTacticSubsystem> TacticSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilAggregationSubsystem> AggregationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrderSubsystem> OrderSubsystem;

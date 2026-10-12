@@ -55,6 +55,15 @@ struct MILSIMCORE_API FMilUnitWeaponState
 	int32 RoundsLoaded() const { return Magazines.IsValidIndex(LoadedMagazine) ? Magazines[LoadedMagazine] : 0; }
 };
 
+// Feuerart je Einheit (T-M2)
+UENUM(BlueprintType)
+enum class EMilFireMode : uint8
+{
+	Normal,		// Feuerdisziplin nach Einsatzregel
+	Suppress,	// Niederhalten
+	Neutralize,	// Unterdruecken (Feuerschlag)
+};
+
 // Kampfverhalten je Einheit
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilUnitCombat
@@ -84,4 +93,19 @@ struct MILSIMCORE_API FMilUnitCombat
 	// Zustand des einheiteneigenen Zufallsgenerators (reproduzierbare Streuung)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	int32 RandomSeed = 0;
+
+	// Feuerarten (Taktikkapitel T-M2): Niederhalten = anhaltendes Feuer auf das befohlene Ziel bzw. einen Ort (FireLocation,
+	// Radius), auch ohne Sicht auf den Gegner; Unterdruecken = Feuerschlag mit erhoehter Kadenz fuer FireModeSeconds
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	EMilFireMode FireMode = EMilFireMode::Normal;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FVector FireLocation = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float FireRadius = 0.f;
+
+	// Unterdruecken: verbleibende Dauer; Niederhalten auf einen Ort: Zeit bis zum naechsten Schuss
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float FireModeSeconds = 0.f;
 };

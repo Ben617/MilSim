@@ -51,6 +51,8 @@ private:
 	TSharedRef<SWidget> BuildSpeedButtons();
 	// Formationsanzeige (F-M5): moegliche Formationen der Auswahl, neu aufgebaut, wenn sich Auswahl/Formation aendert
 	void RefreshFormationBox();
+	// Taktikanzeige (T-M2): erlaubte Taktiken, Niederhalten/Unterdruecken, laufende Taktik
+	void RefreshTacticBox();
 	FText GetCombatStatsText() const;
 	FText GetPerfStatsText() const;
 
@@ -64,4 +66,6 @@ private:
 	bool bTreeDirty = false;
 	TSharedPtr<class SVerticalBox> FormationBox;
 	FString FormationSignature;
+	TSharedPtr<class SVerticalBox> TacticBox;
+	FString TacticSignature;
 };

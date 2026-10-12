@@ -61,6 +61,7 @@ UMilCombatSubsystem::FFactionStats UMilCombatSubsystem::GetFactionStats(const FG
 void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups)
 {
 	CurrentGridGroups = GridGroups;
+	CurrentStepSeconds = StepSeconds;
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 
 	// Waffenzustand (Abklingzeit, Nachladen)
@@ -406,21 +407,60 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 	}
 	for (int32 i = 0; i < Num; ++i)
 	{
+		FMilUnitCombat& UnitCombat = Store.GetCombatMutable()[i];
+		// Unterdruecken (T-M2): Feuerschlag endet nach seiner Dauer (zaehlt auch in Feuerpausen)
+		if (UnitCombat.FireMode == EMilFireMode::Neutralize)
+		{
+			UnitCombat.FireModeSeconds -= CurrentStepSeconds;
+			if (UnitCombat.FireModeSeconds <= 0.f || !Store.CanAct(UnitCombat.OrderedTarget))
+			{
+				UnitCombat.FireMode = EMilFireMode::Normal;
+				UnitCombat.OrderedTarget = FMilUnitId();
+			}
+		}
 		if (FriendlyBlockSteps[i] > 0)
 		{
 			--FriendlyBlockSteps[i];
 			continue; // eigene Leute standen eben noch in der Schusslinie (Feuerpause, siehe unten)
 		}
-		const FMilUnitCombat& UnitCombat = Store.GetCombat()[i];
 		const int32 Target = Store.IndexOf(UnitCombat.Target);
 		const int32 TargetVehicle = Target == INDEX_NONE ? VehicleSubsystem->GetStore().IndexOf(UnitCombat.TargetVehicle) : INDEX_NONE;
-		if ((Target == INDEX_NONE && TargetVehicle == INDEX_NONE) || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning()
+		// Niederhalten ohne sichtbares Ziel (T-M2): Feuer auf den Ort (bzw. den zuletzt gesehenen Ort des befohlenen Ziels)
+		bool bAreaFire = false;
+		if (Target == INDEX_NONE && TargetVehicle == INDEX_NONE && UnitCombat.FireMode == EMilFireMode::Suppress && UnitCombat.FireRadius > 0.f)
+		{
+			const int32 Ordered = Store.IndexOf(UnitCombat.OrderedTarget);
+			if (Ordered != INDEX_NONE && Store.CanAct(UnitCombat.OrderedTarget) && PerceptionSubsystem->IsSeenBy(Store.GetIdentities()[i].Faction, UnitCombat.OrderedTarget))
+			{
+				UnitCombat.FireLocation = Bases[Ordered];
+			}
+			UnitCombat.FireModeSeconds -= CurrentStepSeconds;
+			bAreaFire = UnitCombat.FireModeSeconds <= 0.f;
+			if (!bAreaFire)
+			{
+				continue;
+			}
+		}
+		if ((Target == INDEX_NONE && TargetVehicle == INDEX_NONE && !bAreaFire) || !MilSim::Health::CanAct(Store.GetHealth()[i]) || Store.GetPostures()[i].IsTransitioning()
 			|| CrewSubsystem->IsInVehicle(i))
 		{
 			continue;
 		}
-		const FVector AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
-		const bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill
+		FVector AimPoint;
+		if (bAreaFire)
+		{
+			// Zufaelliger Punkt im Bereich (reproduzierbar je Einheit), etwa Koerpermitte ueber dem Boden
+			FRandomStream Random(UnitCombat.RandomSeed);
+			const float Angle = Random.FRandRange(0.f, 2.f * UE_PI);
+			const float Radius = UnitCombat.FireRadius * FMath::Sqrt(Random.FRand());
+			UnitCombat.RandomSeed = Random.GetCurrentSeed();
+			AimPoint = UnitCombat.FireLocation + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 60.f);
+		}
+		else
+		{
+			AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
+		}
+		const bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill || bAreaFire || UnitCombat.FireMode != EMilFireMode::Normal
 			|| (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target);
 		if (!bMayFire)
 		{
@@ -456,6 +496,14 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		{
 			PerceptionSubsystem->NotifyShot(i);
 			ResolveShot(i, AimPoint, Grid);
+			if (bAreaFire)
+			{
+				Store.GetCombatMutable()[i].FireModeSeconds = SuppressAreaInterval;
+			}
+			else if (UnitCombat.FireMode == EMilFireMode::Neutralize)
+			{
+				Store.GetWeaponStatesMutable()[i].CooldownRemaining *= NeutralizeCadenceFactor; // erhoehte Kadenz
+			}
 		}
 	}
 }

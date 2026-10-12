@@ -18,6 +18,7 @@
 #include "MilFormationDefinition.h"
 #include "MilEchelonDefinition.h"
 #include "MilSurfaceSubsystem.h"
+#include "MilTacticSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilUnitSubsystem.h"
 #include "MilUnitRepresentationActor.h"
@@ -420,6 +421,11 @@ void AMilPlayerController::UpdateContextPreview()
 		ContextPreview = TEXT("kein gueltiges Ziel");
 		return;
 	}
+	if (ArmedCommand.IsValid())
+	{
+		ContextPreview = GetArmedText() + TEXT(" (Rechtsklick: Ziel)");
+		return;
+	}
 	if (Context.bUsesTargetVehicle)
 	{
 		int32 Count = 0;
@@ -466,6 +472,28 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		SetCommandFeedback(TEXT("Kein gueltiges Ziel"));
 		return;
 	}
+	if (ArmedCommand.IsValid())
+	{
+		// Scharf geschaltete Taktik bzw. Feuerart (T-M2): Rechtsklick liefert Ort bzw. Gegner
+		FMilCommandRequest Armed;
+		Armed.IssuerFaction = SelectionComponent->GetPlayerFaction();
+		Armed.CommandType = ArmedCommand;
+		Armed.ParameterTag = ArmedTactic;
+		Armed.Units = SelectionComponent->GetSelection().GetUnits();
+		Armed.TargetLocation = Location;
+		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
+		const FString Text = GetArmedText();
+		ClearArmedCommand();
+		if (Armed.CommandType == MilSimTags::Command_Neutralize && !Armed.TargetUnit.IsValid())
+		{
+			SetCommandFeedback(TEXT("Unterdruecken: einen erkannten Gegner anklicken"));
+			return;
+		}
+		const FMilCommandResult ArmedResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Armed);
+		SetCommandFeedback(ArmedResult.IsAccepted() ? FString::Printf(TEXT("%s: %d Einheiten"), *Text, ArmedResult.NumUnits)
+			: FString::Printf(TEXT("%s abgelehnt (%s)"), *Text, LexToString(ArmedResult.RejectReason)));
+		return;
+	}
 	if (!Context.bUsesTargetUnit && !Context.bUsesTargetVehicle && ClassifyWaterTarget(Location) == 1)
 	{
 		SetCommandFeedback(TEXT("Ziel im Wasser: fuer Soldaten und Landfahrzeuge nicht erreichbar"));
@@ -501,6 +529,51 @@ void AMilPlayerController::SubmitSelectionOrder(const FGameplayTag& Type)
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), MilSim::Context::DisplayName(Type), Result.NumUnits)
 		: FString::Printf(TEXT("%s nicht ausfuehrbar"), MilSim::Context::DisplayName(Type)));
+}
+
+bool AMilPlayerController::GetTacticChoices(TArray<TPair<FGameplayTag, FString>>& OutTactics, FString& OutRunning) const
+{
+	OutTactics.Reset();
+	OutRunning.Reset();
+	const UMilTacticSubsystem* Tactics = GetWorld()->GetSubsystem<UMilTacticSubsystem>();
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	if (!Tactics || !Orgs || SelectionComponent->GetSelection().IsEmpty())
+	{
+		return false;
+	}
+	TArray<FMilOrgId> TopOrgs;
+	Orgs->GetModel().FindTopOrgsFullyCovered(SelectionComponent->GetSelection().GetUnits(), TopOrgs);
+	for (const UMilTacticDefinition* Definition : Tactics->GetTacticsFor(TopOrgs))
+	{
+		OutTactics.Add({ Definition->TacticTag, Definition->DisplayName.ToString() });
+	}
+	if (const FMilTacticOperation* Op = Tactics->FindOperationOfUnit(SelectionComponent->GetSelection().GetUnits()[0]))
+	{
+		OutRunning = Tactics->DescribeOperation(*Op);
+	}
+	return true;
+}
+
+void AMilPlayerController::ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic)
+{
+	ArmedCommand = Command;
+	ArmedTactic = Tactic;
+	SetCommandFeedback(GetArmedText() + TEXT(": Ziel mit Rechtsklick waehlen"));
+}
+
+FString AMilPlayerController::GetArmedText() const
+{
+	if (!ArmedCommand.IsValid())
+	{
+		return FString();
+	}
+	if (ArmedCommand == MilSimTags::Command_Tactic)
+	{
+		const UMilTacticSubsystem* Tactics = GetWorld()->GetSubsystem<UMilTacticSubsystem>();
+		const UMilTacticDefinition* Definition = Tactics ? Tactics->FindDefinition(ArmedTactic) : nullptr;
+		return FString::Printf(TEXT("Taktik %s"), Definition ? *Definition->DisplayName.ToString() : TEXT("?"));
+	}
+	return MilSim::Context::DisplayName(ArmedCommand);
 }
 
 int32 AMilPlayerController::ClassifyWaterTarget(const FVector& Location) const

@@ -122,6 +122,17 @@ private:
 	int32 MaxLineOfSightTracesPerStep = 512;
 	int32 MaxCandidatesPerSearch = 8;
 	float MovingDispersionFactor = 2.f;
+
+	// Feuerarten (T-M2)
+	float CurrentStepSeconds = 0.05f;
+public:
+	// Niederhalten auf einen Ort: Abstand der Schuesse je Soldat; Bereich um ein Ziel ohne Sicht
+	static constexpr float SuppressAreaInterval = 1.2f;
+	static constexpr float SuppressAreaRadius = 800.f;
+	// Unterdruecken: Dauer und Kadenz (Abklingzeit x Faktor)
+	static constexpr float NeutralizeSeconds = 8.f;
+	static constexpr float NeutralizeCadenceFactor = 0.5f;
+private:
 	float WoundedDispersionFactor = 1.5f;
 	float DownedBodyHeight = 40.f;
 };

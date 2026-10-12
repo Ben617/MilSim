@@ -145,6 +145,10 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(FormationBox, SVerticalBox)
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SAssignNew(TacticBox, SVerticalBox)
+				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
 					SAssignNew(TreeView, STreeView<TSharedPtr<FMilOrgTreeItem>>)
@@ -211,6 +215,7 @@ TSharedPtr<FMilOrgTreeItem> SMilOrgTreePanel::BuildItem(FMilOrgId Org) const
 void SMilOrgTreePanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	RefreshFormationBox();
+	RefreshTacticBox();
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	if (bTreeDirty)
 	{
@@ -619,6 +624,68 @@ void SMilOrgTreePanel::RefreshFormationBox()
 	};
 	AddList(Choices.Infantry, false);
 	AddList(Choices.Vehicles, true);
+}
+
+void SMilOrgTreePanel::RefreshTacticBox()
+{
+	if (!TacticBox.IsValid() || !PlayerController.IsValid())
+	{
+		return;
+	}
+	TArray<TPair<FGameplayTag, FString>> Tactics;
+	FString Running;
+	const bool bAny = PlayerController->GetTacticChoices(Tactics, Running);
+	FString Signature = bAny ? Running + PlayerController->GetArmedText() : FString();
+	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
+	{
+		Signature += TEXT("|") + Tactic.Key.ToString();
+	}
+	if (Signature == TacticSignature)
+	{
+		return;
+	}
+	TacticSignature = Signature;
+	TacticBox->ClearChildren();
+	if (!bAny)
+	{
+		return;
+	}
+	TacticBox->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock)
+		.Text(FText::FromString(Running.IsEmpty() ? FString(TEXT("Taktik (danach Rechtsklick auf das Ziel):")) : TEXT("Taktik – ") + Running))
+		.ColorAndOpacity(FLinearColor(1.f, 0.75f, 0.5f))
+		.AutoWrapText(true)
+	];
+	TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2.f, 2.f));
+	auto AddButton = [this, &Wrap](const FString& Label, const FGameplayTag& Command, const FGameplayTag& Tactic)
+	{
+		const bool bArmed = PlayerController->GetArmedText().Contains(Label);
+		Wrap->AddSlot()
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Label))
+			.ButtonColorAndOpacity(bArmed ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White)
+			.OnClicked_Lambda([this, Command, Tactic]()
+			{
+				if (PlayerController.IsValid())
+				{
+					PlayerController->ArmCommand(Command, Tactic);
+				}
+				return FReply::Handled();
+			})
+		];
+	};
+	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
+	{
+		AddButton(Tactic.Value, MilSimTags::Command_Tactic, Tactic.Key);
+	}
+	AddButton(TEXT("Niederhalten"), MilSimTags::Command_Suppress, FGameplayTag());
+	AddButton(TEXT("Unterdruecken"), MilSimTags::Command_Neutralize, FGameplayTag());
+	TacticBox->AddSlot().AutoHeight()
+	[
+		Wrap
+	];
 }
 
 FText SMilOrgTreePanel::GetDefaultROEText() const

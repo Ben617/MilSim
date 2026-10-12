@@ -66,6 +66,13 @@ public:
 	// Formation fuer die Auswahl befehlen (Taste oder Panel-Klick)
 	void RequestFormation(const FGameplayTag& Formation);
 
+	// Taktiken (T-M2): erlaubte Taktiken der Auswahl (Tag, Name) und laufende Taktik; Befehl scharf schalten -> naechster
+	// Rechtsklick liefert das Ziel (Command = MilSim.Command.Tactic mit Taktik-Tag, Suppress oder Neutralize)
+	bool GetTacticChoices(TArray<TPair<FGameplayTag, FString>>& OutTactics, FString& OutRunning) const;
+	void ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic = FGameplayTag());
+	void ClearArmedCommand() { ArmedCommand = FGameplayTag(); ArmedTactic = FGameplayTag(); }
+	FString GetArmedText() const;
+
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
 
@@ -165,6 +172,8 @@ private:
 	TSharedPtr<SWidget> DebugPanelRoot;
 	FString CommandFeedback;
 	FString ContextPreview;
+	FGameplayTag ArmedCommand;
+	FGameplayTag ArmedTactic;
 	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;

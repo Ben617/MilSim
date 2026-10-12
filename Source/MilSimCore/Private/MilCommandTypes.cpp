@@ -26,18 +26,21 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
 			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Withdraw
-			|| CommandType == MilSimTags::Command_Mount || CommandType == MilSimTags::Command_Dismount || CommandType == MilSimTags::Command_SwitchSeat;
+			|| CommandType == MilSimTags::Command_Mount || CommandType == MilSimTags::Command_Dismount || CommandType == MilSimTags::Command_SwitchSeat
+			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_SetROE;
+		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_SetROE
+			|| CommandType == MilSimTags::Command_Tactic;
 	}
 
 	bool RequiresTarget(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
-			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend;
+			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Tactic
+			|| CommandType == MilSimTags::Command_Suppress;
 	}
 
 	EMilCommandRejectReason Validate(const FMilCommandRequest& Request, const FMilUnitStore& Store, TArray<FMilUnitId>& OutUnits)
@@ -54,6 +57,15 @@ namespace MilSim::Commands
 		if (RequiresParameterTag(Request.CommandType) && !Request.ParameterTag.IsValid())
 		{
 			return EMilCommandRejectReason::InvalidTarget;
+		}
+		if (Request.CommandType == MilSimTags::Command_Neutralize)
+		{
+			// Unterdruecken (T-M2): erkanntes, gegnerisches, handlungsfaehiges Ziel
+			const FMilUnitIdentity* Target = Store.FindIdentity(Request.TargetUnit);
+			if (!Target || Target->Faction == Request.IssuerFaction || !Store.CanAct(Request.TargetUnit))
+			{
+				return EMilCommandRejectReason::InvalidTarget;
+			}
 		}
 		if (Request.CommandType == MilSimTags::Command_Attack)
 		{

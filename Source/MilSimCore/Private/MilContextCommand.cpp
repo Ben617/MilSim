@@ -11,13 +11,15 @@ namespace MilSim::Context
 		case EMilContextTarget::Enemy:
 			Result.bValid = true;
 			Result.bUsesTargetUnit = true;
-			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault) : FGameplayTag(MilSimTags::Command_Attack);
+			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault)
+				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Suppress) // Niederhalten (Taktikkapitel T-M2)
+				: FGameplayTag(MilSimTags::Command_Attack);
 			break;
 		case EMilContextTarget::Ground:
 		case EMilContextTarget::Friendly:
 			Result.bValid = true;
 			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault)
-				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Defend)
+				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Suppress) // Feuer auf Ort / Niederhalten (T-M2; Verteidigen: Taktik im Panel)
 				: Input.bShift ? FGameplayTag(MilSimTags::Command_MoveFast)
 				: FGameplayTag(MilSimTags::Command_Move);
 			break;
@@ -47,6 +49,9 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Mount) { return TEXT("Einsteigen"); }
 		if (CommandType == MilSimTags::Command_Dismount) { return TEXT("Aussteigen"); }
 		if (CommandType == MilSimTags::Command_SwitchSeat) { return TEXT("Sitz wechseln"); }
+		if (CommandType == MilSimTags::Command_Suppress) { return TEXT("Niederhalten"); }
+		if (CommandType == MilSimTags::Command_Neutralize) { return TEXT("Unterdruecken"); }
+		if (CommandType == MilSimTags::Command_Tactic) { return TEXT("Taktik"); }
 		return TEXT("?");
 	}
 }

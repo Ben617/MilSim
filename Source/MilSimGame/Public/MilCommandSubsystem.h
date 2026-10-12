@@ -17,12 +17,16 @@ class UMilOrderSubsystem;
 // immer an einer definierten Stelle des festen Takts wirksam (reproduzierbar, spaeter Server-RPC-Punkt).
 // Lokale Eingaben veraendern den Weltzustand nie direkt. Laufende Befehle (Bewegen) sind Auftraege im
 // UMilOrderSubsystem (P4-M1: Status, Ergebnis, Abbruchbedingungen).
+// Taktik-Befehl (T-M1): ausgefuehrt vom UMilTacticSubsystem (bindet sich an; keine Abhaengigkeit Befehle -> Taktik)
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilTacticCommandEvent, FMilCommandId /*CommandId*/, const FMilCommandRequest& /*Request*/, TConstArrayView<FMilUnitId> /*Units*/);
+
 UCLASS()
 class MILSIMGAME_API UMilCommandSubsystem : public UWorldSubsystem
 {
 	GENERATED_BODY()
 
 public:
+	FMilTacticCommandEvent OnTacticCommand;
 	// Verbaende, fuer die eine Formation gilt (F-M1): oberste vollstaendig befohlene Verbaende; reine Fahrzeugauswahl -> gemeinsamer
 	// Verband der fuehrenden Gruppen
 	void CollectFormationOrgs(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, TArray<FMilOrgId>& OutOrgs) const;

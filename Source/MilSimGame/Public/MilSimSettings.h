@@ -35,6 +35,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<UMilDoctrineDefinition>> DoctrineDefinitions;
 
+	// Taktikkapitel (T-M1): Taktiken (Reihenfolge = Anzeige im Panel)
+	UPROPERTY(Config, EditAnywhere, Category = "Organization")
+	TArray<TSoftObjectPtr<class UMilTacticDefinition>> TacticDefinitions;
+
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;

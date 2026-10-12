@@ -1,5 +1,6 @@
 #include "MilCommandSubsystem.h"
 #include "MilCrewSubsystem.h"
+#include "MilCombatSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilSimProfiling.h"
@@ -248,6 +249,12 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			ExecuteSetFormation(Units, Pending.Request.Vehicles, Pending.Request.ParameterTag);
 			continue;
 		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Tactic)
+		{
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Taktik %s fuer %d Einheiten"), *Pending.Id.ToString(), *Pending.Request.ParameterTag.ToString(), Units.Num());
+			OnTacticCommand.Broadcast(Pending.Id, Pending.Request, Units);
+			continue;
+		}
 		// Besatzung (P5-M3): Ein-/Aussteigen, Sitzwechsel
 		if (Pending.Request.CommandType == MilSimTags::Command_Mount)
 		{
@@ -451,6 +458,15 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilOrderTypeTraits Traits = MilSim::Orders::GetTraits(Request.CommandType);
+	// Feuerarten (T-M2) gelten nur fuer ihren Auftrag
+	for (const FMilUnitId Unit : Units)
+	{
+		if (FMilUnitCombat* Combat = Store.FindCombatMutable(Unit))
+		{
+			Combat->FireMode = EMilFireMode::Normal;
+			Combat->FireRadius = 0.f;
+		}
+	}
 
 	// Ziele ergaenzen: Angriff auf eine Einheit -> deren Ort; Rueckzug ohne Ort -> vom Gegner weg
 	if (Request.TargetUnit.IsValid() && Request.TargetLocation.IsZero())
@@ -513,6 +529,21 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 	if (Traits.ROE.IsValid())
 	{
 		ExecuteSetROE(Units, Traits.ROE);
+	}
+	// Niederhalten / Unterdruecken (T-M2)
+	if (Request.CommandType == MilSimTags::Command_Suppress || Request.CommandType == MilSimTags::Command_Neutralize)
+	{
+		const bool bSuppress = Request.CommandType == MilSimTags::Command_Suppress;
+		const FMilUnitTransform* TargetTransform = Store.FindTransform(Request.TargetUnit);
+		for (const FMilUnitId Unit : Units)
+		{
+			FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+			Combat->FireMode = bSuppress ? EMilFireMode::Suppress : EMilFireMode::Neutralize;
+			Combat->FireLocation = TargetTransform ? TargetTransform->Location : Request.TargetLocation;
+			Combat->FireRadius = bSuppress ? UMilCombatSubsystem::SuppressAreaRadius : 0.f;
+			// Erste Schuesse gestaffelt (nicht alle im selben Schritt)
+			Combat->FireModeSeconds = bSuppress ? (Unit.Value % 10) * 0.1f : UMilCombatSubsystem::NeutralizeSeconds;
+		}
 	}
 	if (Traits.bFocusTargetUnit && Request.TargetUnit.IsValid() && Store.CanAct(Request.TargetUnit))
 	{
@@ -693,6 +724,10 @@ void UMilCommandSubsystem::StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrde
 		Order->CommandType = FGameplayTag();
 		Order->State = MilSimTags::UnitState_Idle;
 		Order->TargetLocation = Store.FindTransform(Unit)->Location;
+		FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+		Combat->FireMode = EMilFireMode::Normal; // Niederhalten/Unterdruecken enden (T-M2)
+		Combat->FireRadius = 0.f;
+		Combat->OrderedTarget = FMilUnitId();
 	}
 }
 
