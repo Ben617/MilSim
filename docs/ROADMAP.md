@@ -92,7 +92,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Kapitel Korrekturen (Benutzer 2026-10-13)
 
-**Stand:** Konzeptentwurf `docs/CONCEPT_CORRECTIONS.md`: Formationen laufen Kurven, Befehlsleiste unten statt Bedienelementen im Baum, eigener Verzeichnisbaum für Fahrzeuge; Sammelliste für weitere Kleinigkeiten; Zeitpunkt offen (Vorschlag: vor Phase 6).
+**Stand:** Konzept `docs/CONCEPT_CORRECTIONS.md`, Entscheidungen getroffen, **vor Phase 6**: Kurvenlaufen nach dem Nachfolgerprinzip, Formationswechsel ohne Gewusel, Befehlsleiste unten (nur bei Auswahl, nur mögliche Aktionen), Reiter Verbände/Fahrzeuge, Feuerauftrag an eine gewählte Waffe (K-M1 … K-M6).
 
 ## Phase 6 – Logistik
 
