@@ -1,6 +1,6 @@
 # CONCEPT_ENGINEERING.md – Konzept: Pioniere, Feldbefestigung und Sperren
 
-Stand: 2026-10-13. **Konzeptentwurf** nach den Vorgaben des Benutzers, wartet auf Entscheidungen (§8). Zeitpunkt der Umsetzung offen (Vorschlag: eigenes Kapitel nach Phase 6, siehe `docs/CONCEPT_PHASE6.md` §9 Nr. 10).
+Stand: 2026-10-13. **Konzept, Entscheidungen §8 weitgehend getroffen** (Benutzer 2026-10-13). Umsetzung als eigenes Kapitel **nach Phase 6** (Logistik).
 Vorgaben des Benutzers (2026-10-13): **Fähigkeitsprofil der Pioniere**; erste **Gebäude, Gräben, normale Stellungen, Bunker** usw.; **Minen, Panzersperren, Stacheldraht, IEDs** usw. – jeweils als Konzept.
 
 ## 1. Ziel
@@ -73,7 +73,7 @@ Das Gelände wird **formbar**: Verteidiger graben sich ein und sperren, Angreife
 | **Panzersperre** (Höcker, Igel, Graben) | passierbar | gesperrt (Fahrzeug-Navmesh) | sprengen (Pionier, Zeit), Pionierpanzer später | Punkt/Linie, Fahrzeug-Agent gesperrt |
 | **Baumsperre/Barrikade** | verlangsamt | gesperrt bzw. verlangsamt | sprengen, wegräumen (Zeit) | wie Panzersperre |
 | **Panzerminenfeld** | ungefährlich (Auslösedruck) | Auslösung je Fahrzeug im Feld nach Dichte; Schaden Antrieb/Totalverlust je Fahrzeugklasse | aufklären, Gasse räumen, sprengen; Markierung | Fläche mit Dichte, Auslösewahrscheinlichkeit je Meter |
-| **Schützenminenfeld** (§8 Nr. 4) | Auslösung je Soldat nach Dichte, Splitterwirkung | – | wie oben | wie oben |
+| **Schützenminenfeld** (später, §8 Nr. 4) | Auslösung je Soldat nach Dichte, Splitterwirkung | – | wie oben | wie oben |
 | **IED** (Sprengfalle) | Auslösung durch Annäherung bzw. Fahrzeugkontakt bzw. Fernzündung | starke Sprengwirkung, Totalverlust leichter Fahrzeuge | aufklären (Wahrscheinlichkeit nach Abstand, Geschwindigkeit, Fähigkeit EOD), entschärfen, kontrolliert sprengen | Punkt, verdeckt, Auslöser-Typ |
 
 - **Wissen je Fraktion:** Sperren und Minenfelder sind für den Leger bekannt; der Gegner kennt sie erst nach Aufklärung (Sicht bei offenen Sperren, Auslösung bzw. Aufklären bei Minen/IEDs). Bekannte Minenfelder meidet die Wegfindung der eigenen Seite (Navmesh-Kosten nur für die Fraktion, die sie kennt → Wegfindung je Fraktion: Kostenaufschlag statt Navmesh-Änderung, §6).
@@ -95,17 +95,14 @@ Das Gelände wird **formbar**: Verteidiger graben sich ein und sperren, Angreife
 | ENG-M2 Bauen | Bauauftrag mit Vorschau, Baustelle, Fortschritt, Material; Schützenloch, Graben, Sandsack-/MG-Stellung | PIE: Pioniertrupp baut einen Graben, Infanterie ein Schützenloch |
 | ENG-M3 Bunker und Gebäude | Bunker mit Scharten, Gebäude mit Fensterplätzen und Einsturzstufen; Zerstörung durch Sprengladung/Artillerie | PIE: Bunker hält Steilfeuer, fällt durch Sprengladung |
 | ENG-M4 Sperren | Stacheldraht, Panzersperre, Barrikade (Navmesh-Bereiche je Agent), Überwinden/Beseitigen | PIE: Jeep umfährt Panzersperre bzw. ist gesperrt; Pionier sprengt sie |
-| ENG-M5 Minen | Panzerminenfeld (ggf. Schützenminen), Wissen je Fraktion, Auslösung, Aufklären/Gasse räumen, Markierung | PIE: Fahrzeug fährt auf Minenfeld, Pioniere räumen eine Gasse |
-| ENG-M6 IEDs | verdeckte Sprengfallen, Auslöser, Aufklären/Entschärfen | PIE: IED zerstört Jeep; EOD-Pionier entschärft ein zweites |
+| ENG-M5 Minen | Panzerminenfeld, Wissen je Fraktion, Auslösung, Aufklären/Gasse räumen, Markierung (Schützenminen später) | PIE: Fahrzeug fährt auf Minenfeld, Pioniere räumen eine Gasse |
+| ENG-M6 IEDs | verdeckte Sprengfallen (Szenario/KI), Auslöser, Aufklären/Entschärfen (Legen durch den Spieler später) | PIE: IED zerstört Jeep; EOD-Pionier entschärft ein zweites |
 | ENG-M7 KI und Abschluss | KI baut bei Verteidigung, räumt Sperren im Angriff, meidet bekannte Minen; Lastfall Fortified; Übungskarte; Doku | Tag `engineering` |
 
-## 8. Offene Entscheidungen
+## 8. Entscheidungen (Benutzer, 2026-10-13)
 
-1. **Zeitpunkt:** eigenes Kapitel nach Phase 6 (Vorschlag) oder Teile vorziehen (z. B. Bauwerke/Stellungen vor der Logistik)?
-2. **Fähigkeitsprofil:** Liste §3 passend? Darf jeder Soldat einfache Schützenlöcher bauen?
-3. **Bauwerke:** erste Typen §4.2 passend? Gebäude zunächst nur mit Fenster-/Dachplätzen (ohne begehbare Innenräume)?
-4. **Schützenminen:** aufnehmen (verbreitetes Spielelement) oder nur Panzerminen? (Hinweis: Schützenminen sind durch das Ottawa-Übereinkommen in vielen Staaten geächtet – für eine Simulation trotzdem denkbar.)
-5. **IEDs:** auch für den Spieler legbar oder nur für Szenario/KI?
-6. **Material:** Bauen und Verlegen verbrauchen Güter aus der Logistik (`BuildMaterial`, `Explosives`, Minen) – ja?
-7. **Navigation:** Sperren als echte Navmesh-Änderung (dynamisch, kostet beim Anlegen) – einverstanden?
-8. **Budget:** Lastfall Fortified ≤ 6 / ≤ 12 ms?
+1. **Zeitpunkt:** eigenes Kapitel nach Phase 6.
+2.–3., 6.–7. **Fähigkeitsprofil, Bauwerke, Material aus der Logistik, Sperren als Navmesh-Änderung:** „vorerst passt das“ (wie in §3–§6 beschrieben; jeder Soldat baut einfache Schützenlöcher; Gebäude zunächst ohne begehbare Innenräume).
+4. **Schützenminen:** auf später verschoben (Hinweis: durch das Ottawa-Übereinkommen in vielen Staaten geächtet).
+5. **IEDs für den Spieler:** auf später verschoben (zunächst Szenario/KI).
+8. **Budget:** Lastfall Fortified ≤ 6 / ≤ 12 ms – wie vorgeschlagen, bis auf Widerspruch.

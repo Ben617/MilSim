@@ -1,6 +1,6 @@
 # CONCEPT_PHASE6.md – Konzept Phase 6: Logistik
 
-Stand: 2026-10-13. **Entwurf nach den Vorgaben des Benutzers, wartet auf Freigabe** („ok“; offene Entscheidungen §9).
+Stand: 2026-10-13. **Entscheidungen getroffen** (§9, Benutzer 2026-10-13), Start mit P6-M1 nach „ok“.
 Vorgaben des Benutzers (2026-10-13): Logistik für **Munition und Kraftstoff**, **Instandsetzung von Fahrzeugen**, **Nachschubfahrzeuge**; **Logistiktrupp** und **Instandsetzungstrupp** mit passenden Fahrzeugen; erste Idee eines **Versorgungsdepots**. Pioniere, Feldbefestigungen und Sperren: eigenes Konzept `docs/CONCEPT_ENGINEERING.md`.
 Grundlage: `docs/VISION.md` Abschnitt 8, Grobplanung `docs/ROADMAP.md`, vorhandene Bestände aus Phase 2–5 und dem Ausrüstungskapitel.
 
@@ -18,7 +18,7 @@ Güter sind **real und mengenmäßig begrenzt**: Sie liegen im Depot, werden auf
 | **Instandsetzungstrupp** | Truppführer + 2 Instandsetzer mit Werkstattwagen: repariert beschädigte Fahrzeuge vor Ort, schleppt bewegungsunfähige ab |
 | **Nachschub** | Verbände melden Bedarf (unter Schwelle); Nachschubaufträge mit Priorität, automatisch oder per Befehl |
 
-**Nicht in Phase 6 (Vorschlag, §9):** Sanität/Verwundetentransport, Gefangenentransport, Verpflegung – später; Fernsimulation entfernter Transporte als letzter Meilenstein oder später.
+**Nicht in Phase 6 (Entscheidung §9):** Sanität/Verwundetentransport, Gefangenentransport, Verpflegung, **automatischer Nachschub**, **Abschleppen** – später; Fernsimulation entfernter Transporte mit der großen Karte in **Phase 7**.
 
 ## 2. Ausgangslage
 
@@ -68,12 +68,12 @@ Güter sind **real und mengenmäßig begrenzt**: Sie liegen im Depot, werden auf
 |---|---|---|
 | **Transport-Lkw** | 5 t / 20 m³ | Munition, Ersatzteile, Baumaterial; 2 Sitze vorn, Ladefläche |
 | **Tank-Lkw** | 6 000 l Kraftstoff | gibt Kraftstoff an Fahrzeuge ab (z. B. 20 l/s) |
-| **Werkstattwagen** | 1 t Ersatzteile | Reparatur ×3 schneller, **Abschleppen** eines bewegungsunfähigen Fahrzeugs (Geschwindigkeit begrenzt) |
+| **Werkstattwagen** | 1 t Ersatzteile | Reparatur ×3 schneller (Abschleppen später) |
 
 | Trupp (Template) | Zusammensetzung | Aufgabe |
 |---|---|---|
 | **Logistiktrupp** | Truppführer, 2 Kraftfahrer (Infanterist-Werte); Transport-Lkw, Tank-Lkw | lädt im Depot, versorgt Verbände (Munition, Kraftstoff), kehrt zurück |
-| **Instandsetzungstrupp** | Truppführer, 2 **Instandsetzer** (neue Spezialisierung, Fähigkeit `MilSim.Ability.Repair`); Werkstattwagen | repariert vor Ort, schleppt ab, holt Ersatzteile im Depot |
+| **Instandsetzungstrupp** | Truppführer, 2 **Instandsetzer** (neue Spezialisierung, Fähigkeit `MilSim.Ability.Repair`); Werkstattwagen | repariert vor Ort, holt Ersatzteile im Depot |
 
 - Verbandsrolle `MilSim.OrgRole.Logistics` bzw. `…Maintenance`: gehen bei Doktrin-Aufträgen nicht mit vor (wie Steilfeuer in E-M9).
 
@@ -85,23 +85,23 @@ Güter sind **real und mengenmäßig begrenzt**: Sie liegen im Depot, werden auf
   - Soldaten: Magazine bis Sollbestand, Handgranaten, Zusatzwaffe (je Soldat einige Sekunden);
   - Fahrzeuge: Kraftstoff (l/s), Stationsmunition.
 - Verbrauch aus dem Laderaum; ist er leer, endet die Ausgabe.
-- **Weitergeben im Verband (optional, §9):** Soldaten mit viel Munition geben an Kameraden mit wenig ab (≤ 3 m, Zeit).
+- **Weitergeben im Verband** (Entscheidung: ja): Soldaten mit viel Munition geben an Kameraden mit wenig ab (≤ 3 m, Zeit) – automatisch innerhalb der Gruppe, sobald jemand unter dem Schwellwert liegt.
 
 ### 6.2 Nachschubaufträge
 
 - **Bedarf je oberstem Verband** (1 Hz, gestaffelt): Munition < 40 % des Solls, Kraftstoff < 30 %, beschädigte Fahrzeuge.
 - **Priorität:** im Gefecht vor Ruhe, Munition vor Kraftstoff, nah vor fern.
-- **Zuteilung** an einen freien Logistik- bzw. Instandsetzungstrupp derselben Fraktion; Ablauf als **Auftragskette**: zum Depot → laden (fehlende Güter) → zum Verband fahren (vorhandene Fahrzeugbewegung) → ausgeben → zurück.
-- **Automatik je Verband** schaltbar (Standard an, §9); manuell per Befehl.
+- **Ablauf als Auftragskette** für einen Logistik- bzw. Instandsetzungstrupp: zum Depot → laden (fehlende Güter) → zum Verband fahren (vorhandene Fahrzeugbewegung) → ausgeben → zurück.
+- **Vorerst manuell** (Entscheidung §9): Der Spieler befiehlt „Versorgen“; der Bedarf wird angezeigt (Panel, HUD-Warnung), aber nicht selbst abgearbeitet. Automatische Zuteilung später.
 
 ### 6.3 Instandsetzung und Abschleppen
 
 - **Reparatur:** beschädigter Bereich wird über Zeit wiederhergestellt, verbraucht Ersatzteile:
-  - Besatzung allein: langsam, nur bis 50 % (Behelf), Antrieb nur, wenn nicht 0;
+  - Besatzung allein: langsam, nur bis **25 %** (Behelf, Entscheidung §9), auch ein zerstörter Antrieb (0 %) wird so wieder fahrbereit;
   - Instandsetzer am Fahrzeug: normal, bis 100 %;
   - mit Werkstattwagen bzw. im Depot: ×3.
-- **Totalverlust** (zerstört): nicht reparierbar (Wrack) – Vorschlag §9.
-- **Abschleppen:** Werkstattwagen koppelt ein bewegungsunfähiges Fahrzeug an und zieht es (z. B. zum Depot bzw. zum Instandsetzungstrupp); Insassen steigen vorher aus.
+- **Totalverlust** (zerstört): nicht reparierbar (Wrack).
+- **Abschleppen:** später (Entscheidung §9).
 
 ### 6.4 Befehle (Spieler)
 
@@ -111,18 +111,17 @@ Güter sind **real und mengenmäßig begrenzt**: Sie liegen im Depot, werden auf
 | **Laden / Entladen** | Transport-/Tank-Lkw | Depot (Rechtsklick), Güterauswahl im Panel (Standard: „auffüllen“) |
 | **Auffüllen** | beliebiger Verband | Depot (Rechtsklick): hinfahren/-gehen und auffüllen |
 | **Reparieren** | Instandsetzungstrupp bzw. Besatzung | eigenes Fahrzeug (Rechtsklick) |
-| **Abschleppen** | Werkstattwagen | bewegungsunfähiges eigenes Fahrzeug, dann Zielort |
 
 Alle über den normalen Befehlsweg (`FMilCommandRequest`), Rückmeldung im HUD wie bei der Feueranforderung.
 
 ### 6.5 KI
 
-- KI-Verbände melden Bedarf wie der Spieler (Automatik immer an).
+- KI-Verbände: Die KI befiehlt „Versorgen“ für ihre Verbände selbst (über den Befehlsweg), da es noch keine Automatik gibt.
 - Ohne Munition: Ausweichen bzw. Halten statt Angriff (vorhandener Zustand „Ausweichen“ um Munitionsmangel erweitern).
 
 ## 7. Anzeige
 
-- **Panel:** Versorgungslage je Verband (Munition %, Kraftstoff %, beschädigte Fahrzeuge), Depotbestand, laufende Nachschubaufträge, Automatik ein/aus.
+- **Panel:** Versorgungslage je Verband (Munition %, Kraftstoff %, beschädigte Fahrzeuge), Depotbestand, laufende Nachschubaufträge.
 - **HUD:** Warnsymbole (Munition knapp, Kraftstoff knapp, Fahrzeug beschädigt) über dem Verband bzw. der Einheit (Platzhalter).
 - **Minimap:** Depots, Versorgungsfahrzeuge, laufende Aufträge (Linie Depot → Verband).
 
@@ -134,26 +133,25 @@ Alle über den normalen Befehlsweg (`FMilCommandRequest`), Rückmeldung im HUD w
 | P6-M1 Güter und Bestände | Güterarten (Data Assets), `FMilInventory`, Umrechner Soldat ↔ Güter, Fahrzeug-Laderaum | Core-Tests (Inventar, Gewicht/Volumen, Umrechnung) |
 | P6-M2 Versorgungsdepot | Depotspeicher, `AMilDepotActor`, Ladebereich, Auffüllen von Soldaten/Fahrzeugen im Depot, Einnehmen, Anzeige | PIE: Gruppe ohne Munition füllt im Depot auf; Depot wechselt bei Einnahme |
 | P6-M3 Nachschubfahrzeuge | Transport-Lkw, Tank-Lkw, Werkstattwagen (Platzhalter), Laden/Entladen, Ausgabe im Feld | PIE: Lkw lädt im Depot, versorgt eine Gruppe; Tank-Lkw betankt Jeeps |
-| P6-M4 Logistiktrupp und Nachschubaufträge | Template, Bedarf, Priorität, Auftragskette, Automatik, Befehl „Versorgen“ | PIE: Zug im Gefecht wird automatisch versorgt |
-| P6-M5 Instandsetzung | Instandsetzer, Instandsetzungstrupp, Reparatur (Behelf/Instandsetzer/Werkstatt), Befehl „Reparieren“ | PIE: Jeep mit zerstörtem Antrieb wird repariert und fährt wieder |
-| P6-M6 Abschleppen | Kopplung, Ziehen, Abkoppeln | PIE: liegengebliebener Jeep wird zum Depot geschleppt |
-| P6-M7 KI und Anzeige | KI-Bedarf, Ausweichen bei Munitionsmangel; Panel/HUD/Minimap | PIE: KI-Verband ohne Munition weicht aus und wird versorgt |
-| P6-M8 Abschluss | Lastfall **Supply** (Nachschub im Gefecht, 5 000 Soldaten, Logistiktrupps je Kompanie), Übungskarte Logistik, Doku | Tag `phase-6` |
+| P6-M4 Logistiktrupp und Versorgen | Template, Bedarf je Verband (Anzeige), Befehl „Versorgen“ als Auftragskette (Depot → laden → Verband → ausgeben → zurück), Weitergeben im Verband | PIE: Logistiktrupp versorgt auf Befehl einen Zug im Gefecht; Soldaten tauschen Munition |
+| P6-M5 Instandsetzung | Instandsetzer, Instandsetzungstrupp, Reparatur (Behelf bis 25 % / Instandsetzer / Werkstatt ×3), Befehl „Reparieren“ | PIE: Jeep mit zerstörtem Antrieb wird repariert und fährt wieder |
+| P6-M6 KI und Anzeige | KI befiehlt Versorgen/Reparieren, Ausweichen bei Munitionsmangel; Panel/HUD/Minimap | PIE: KI-Verband ohne Munition weicht aus und wird versorgt |
+| P6-M7 Abschluss | Lastfall **Supply** (Versorgen im Gefecht, 5 000 Soldaten, Logistiktrupps je Kompanie), Übungskarte Logistik, Doku | Tag `phase-6` |
 
-Fernsimulation entfernter Transporte (VISION 8) als **P6-M9** oder mit der großen Karte in Phase 7 (§9).
+Später: automatischer Nachschub, Abschleppen, Sanität; Fernsimulation mit der großen Karte (Phase 7).
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Benutzer, 2026-10-13)
 
-1. **Sanität:** VISION nennt medizinische Versorgung in Phase 6. In diese Phase (eigener Meilenstein) oder später?
-2. **Automatik:** Nachschub standardmäßig automatisch, Spieler kann je Verband abschalten und manuell befehlen?
-3. **Weitergeben im Verband** (Soldaten tauschen Munition): ja oder nur über Fahrzeug/Depot?
-4. **Reparatur:** Totalverlust bleibt Wrack (nicht reparierbar)? Behelfsreparatur durch die Besatzung bis 50 %?
-5. **Abschleppen** in Phase 6 (P6-M6) oder später?
-6. **Depot einnehmen** mit Bestand: ja?
-7. **Fernsimulation:** P6-M9 oder Phase 7?
-8. **Mengen** (Platzhalter): Lkw 5 t, Tank-Lkw 6 000 l, Werkstattwagen 1 t; Depot-Startbestand je Szenario – passt als Anfang?
-9. **Budget:** Lastfall Supply ≤ 6 ms Mittel / ≤ 12 ms p99; übrige Lastfälle nicht schlechter.
-10. **Reihenfolge mit den Pionieren:** Logistik zuerst (Phase 6), danach Kapitel „Pioniere und Feldbefestigung“ (`CONCEPT_ENGINEERING.md`) – oder Teile davon (Pionier-Fähigkeiten, Stellungen bauen) vorziehen?
+1. **Sanität:** später (nicht in Phase 6).
+2. **Automatik:** erstmal **manuell** (Befehl „Versorgen“); automatischer Nachschub später.
+3. **Weitergeben im Verband:** ja.
+4. **Reparatur:** Behelfsreparatur durch die Besatzung bis **25 %**; Totalverlust bleibt Wrack (Vorschlag, nicht widersprochen).
+5. **Abschleppen:** später.
+6. **Depot einnehmen** mit Bestand: ja.
+7. **Fernsimulation:** Phase 7.
+8. **Mengen:** Lkw 5 t, Tank-Lkw 6 000 l, Werkstattwagen 1 t – ja.
+9. **Budget:** wie vorgeschlagen (Lastfall Supply ≤ 6 / ≤ 12 ms, übrige nicht schlechter) – nicht ausdrücklich beantwortet, gilt bis auf Widerspruch.
+10. **Reihenfolge:** erst Logistik (Phase 6), dann Kapitel Pioniere und Feldbefestigung.
 
 ## 10. Teststrategie und Leistung
 
