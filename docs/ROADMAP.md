@@ -86,6 +86,10 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 - **Soldatenfähigkeiten:** Nahkampfangriff (u. a.), Erfahrungsstufen. **Abgeschlossen** (N-M1 … N-M8, Tag `closecombat`, `docs/CONCEPT_CLOSECOMBAT.md`).
 - Reihenfolge und Zuordnung zu Phasen nach Absprache.
 
+## Kapitel Ausrüstung und Spezialisierung (vor Phase 6)
+
+**Stand:** Konzeptentwurf `docs/CONCEPT_EQUIPMENT.md` (Wünsche des Benutzers 2026-10-12: Körperschutz, Zusatzwaffe, Explosionseffekt, spezialisierte Soldaten und Trupps, Stärkeanzeige, Fahrzeugschaden je Waffenart, Ballistik für schwere Munition); Freigabe ausstehend.
+
 ## Phase 6 – Logistik
 
 **Stand:** Konzeptentwurf `docs/CONCEPT_PHASE6.md` (Ideen des Benutzers und Entscheidungen §8 offen); die Tabelle unten ist die ursprüngliche Grobplanung.

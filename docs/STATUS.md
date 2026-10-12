@@ -140,13 +140,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-Sichttests (Formations-, Taktik-, Nahkampfkapitel). **Phase 6 – Logistik:** Konzeptentwurf `docs/CONCEPT_PHASE6.md` (Ideen des Benutzers und Entscheidungen §8 offen), Start mit P6-M0 nach „ok“.
+**Kapitel Ausrüstung und Spezialisierung** (Wunsch des Benutzers vor der Logistik): Konzept `docs/CONCEPT_EQUIPMENT.md` (Entscheidungen §8 offen), Start mit E-M1 nach „ok“. Danach Phase 6 – Logistik (`docs/CONCEPT_PHASE6.md`, Entwurf). Sichttests Taktik- und Nahkampfkapitel stehen aus.
 
 **Startprompt für die nächste Sitzung:**
 
 ```
 Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Kapitel Nahkampf und Erfahrung abgeschlossen (Tag closecombat).
-Lies docs/CONCEPT_PHASE6.md (Entwurf); nach Freigabe am naechsten Meilenstein P6-M<n> nach dem Schema aus CLAUDE.md arbeiten.
+Lies docs/CONCEPT_EQUIPMENT.md und arbeite nach Freigabe am naechsten Meilenstein E-M<n> nach dem Schema aus CLAUDE.md.
 ```
 
 Kurzprompt für spätere Meilensteine:
