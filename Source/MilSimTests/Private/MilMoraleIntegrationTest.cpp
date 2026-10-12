@@ -107,7 +107,8 @@ bool FMilMoraleIntegrationTest::RunTest(const FString& Parameters)
 		{
 			if (!Store.CanAct(U)) { continue; }
 			StillSuppressed += Store.FindMorale(U)->Suppression > 0.25f ? 1 : 0;
-			StillDown += Store.FindMorale(U)->bSuppressedProne ? 1 : 0;
+			// Gebrochene Soldaten bleiben bewusst liegen (Moral erholt sich langsamer als die Unterdrueckung)
+			StillDown += Store.FindMorale(U)->bSuppressedProne && !Store.FindMorale(U)->bBroken ? 1 : 0;
 		}
 		TestEqual(TEXT("Nach Feuerpause keine Unterdrueckung mehr"), StillSuppressed, 0);
 		TestEqual(TEXT("Hingeworfene stehen wieder auf"), StillDown, 0);

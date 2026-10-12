@@ -501,14 +501,14 @@ void FMilOrganizationModel::FindTopOrgsFullyCovered(TConstArrayView<FMilUnitId> 
 	}
 }
 
-EMilOrgResult FMilOrganizationModel::SetFormation(FMilOrgId Org, const FGameplayTag& Formation)
+EMilOrgResult FMilOrganizationModel::SetFormation(FMilOrgId Org, const FGameplayTag& Formation, bool bVehicle)
 {
 	FMilOrgNode* Node = FindOrgMutable(Org);
 	if (!Node)
 	{
 		return Org.IsValid() ? EMilOrgResult::NotFound : EMilOrgResult::InvalidId;
 	}
-	Node->Formation = Formation;
+	(bVehicle ? Node->VehicleFormation : Node->Formation) = Formation;
 	return EMilOrgResult::Ok;
 }
 

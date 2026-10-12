@@ -225,11 +225,11 @@ FString UMilOrganizationSubsystem::GetOrgPath(FMilOrgId Org) const
 	return FString::Join(Parts, TEXT(" > "));
 }
 
-void UMilOrganizationSubsystem::SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation)
+void UMilOrganizationSubsystem::SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation, bool bVehicle)
 {
-	if (Model.SetFormation(Org, Formation) == EMilOrgResult::Ok)
+	if (Model.SetFormation(Org, Formation, bVehicle) == EMilOrgResult::Ok)
 	{
-		UE_LOG(LogMilSimOrg, Log, TEXT("Formation von %s: %s"), *Org.ToString(), *Formation.ToString());
+		UE_LOG(LogMilSimOrg, Log, TEXT("%s von %s: %s"), bVehicle ? TEXT("Fahrzeugformation") : TEXT("Formation"), *Org.ToString(), *Formation.ToString());
 		OnOrgLayoutChanged.Broadcast(Org);
 	}
 }

@@ -34,7 +34,7 @@ public:
 	void ClearCommand(FMilCommandId Command);
 
 	// Formation eines Verbandes setzen (leerer Tag = Standard der Ebene)
-	void SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation);
+	void SetOrgFormation(FMilOrgId Org, const FGameplayTag& Formation, bool bVehicle = false);
 
 	// Verband fuer einen eigenen Befehl aus der Formation des Vorgesetzten loesen und alle eigenen
 	// Unterverbaende wieder eingliedern (oberste Verbaende sind nie "selbststaendig")

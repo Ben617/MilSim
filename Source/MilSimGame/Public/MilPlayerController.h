@@ -45,6 +45,27 @@ public:
 	// Vorschau des Rechtsklick-Befehls am Mauszeiger (P4-M4): leer ohne Auswahl
 	FString GetContextPreview() const { return ContextPreview; }
 
+	// Formationsanzeige (F-M5): moegliche Formationen der Auswahl je Bereich (Soldaten/Fahrzeuge), Reihenfolge = Tasten
+	struct FFormationChoice
+	{
+		FGameplayTag Tag;
+		FString Name;
+		FString Hint;			// z. B. "nur im Stand"
+		bool bActive = false;	// gewaehlte Formation (aller gewaehlten Verbaende)
+		bool bSubstituted = false;	// gewaehlt, aber in Bewegung gilt die Ersatzform
+		FString SubstituteName;
+	};
+	struct FFormationChoices
+	{
+		FString Header;			// z. B. "Gruppe: Schuetzenreihe · Fz: Kolonne"
+		TArray<FFormationChoice> Infantry;
+		TArray<FFormationChoice> Vehicles;
+		bool bMixedEchelons = false;
+	};
+	bool GetFormationChoices(FFormationChoices& OutChoices) const;
+	// Formation fuer die Auswahl befehlen (Taste oder Panel-Klick)
+	void RequestFormation(const FGameplayTag& Formation);
+
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
 
@@ -93,6 +114,8 @@ private:
 	void OnDismount(const FInputActionValue& Value);
 	// Soldaten der Auswahl plus Insassen ausgewaehlter Fahrzeuge
 	TArray<FMilUnitId> GetSelectedUnitsWithCrews() const;
+	// Wasser (F-M6): 0 = kein Sonderfall, 1 = Ziel im Wasser ohne Boot (nicht erreichbar), 2 = Boot mit Ziel an Land (legt am Ufer an)
+	int32 ClassifyWaterTarget(const FVector& Location) const;
 	void OnSpeedUp(const FInputActionValue& Value) { StepSimulationSpeed(1); }
 	void OnSpeedDown(const FInputActionValue& Value) { StepSimulationSpeed(-1); }
 	void OnTogglePause(const FInputActionValue& Value) { ToggleSimulationPause(); }

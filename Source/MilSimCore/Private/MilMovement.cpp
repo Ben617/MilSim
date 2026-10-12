@@ -146,8 +146,9 @@ namespace MilSim::Movement
 			Transform.Location = Location;
 			Movement.Velocity = (Location - Start) / DeltaSeconds;
 
-			// Blickrichtung: in Bewegung zur Bewegungsrichtung, sonst wie der Anker
-			const float TargetYaw = StepLength > 1.f ? FVector(ToDesired.X, ToDesired.Y, 0.f).Rotation().Yaw : Anchor.Yaw;
+			// Blickrichtung: in Bewegung zur Bewegungsrichtung, sonst wie der Anker (im Stand plus Platzrichtung, F-M1)
+			const float TargetYaw = StepLength > 1.f ? FVector(ToDesired.X, ToDesired.Y, 0.f).Rotation().Yaw
+				: Anchor.Yaw + (bAnchorMoving ? 0.f : Entry.FacingOffset);
 			Transform.Yaw = FMath::FixedTurn(Transform.Yaw, TargetYaw, Params.TurnRateDegreesPerSecond * DeltaSeconds);
 
 			const float Remaining = Distance - StepLength;

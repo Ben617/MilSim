@@ -86,6 +86,20 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 		return Result;
 	}
 
+	if (Request.CommandType == MilSimTags::Command_SetFormation)
+	{
+		// Formationskatalog der Ebene (F-M1): mindestens ein Verband muss die Formation einnehmen duerfen
+		TArray<FMilOrgId> Orgs;
+		CollectFormationOrgs(Units, Request.Vehicles, Orgs);
+		if (!Orgs.ContainsByPredicate([&](FMilOrgId Org) { return FormationSubsystem->IsFormationAllowed(Org, Request.ParameterTag); }))
+		{
+			Result.RejectReason = EMilCommandRejectReason::FormationNotAllowed;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s abgelehnt: %s fuer %d Verbaende nicht erlaubt"),
+				*Request.CommandType.ToString(), *Request.ParameterTag.ToString(), Orgs.Num());
+			return Result;
+		}
+	}
+
 	Result.NumUnits = Units.Num();
 	Result.CommandId = CommandIdAllocator.Allocate<FMilCommandId>();
 
@@ -174,6 +188,18 @@ void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Reques
 		Target = ComputeWithdrawTarget(Units, Request.IssuerFaction);
 	}
 	const bool bFast = MilSim::Orders::GetTraits(Request.CommandType).bFast;
+	// Fahrzeugformation des gemeinsamen Verbandes (F-M4)
+	TArray<FMilVehicleId> AllVehicles = Drive;
+	AllVehicles.Append(Follow);
+	TArray<FMilOrgId> FormationOrgs;
+	CollectFormationOrgs({}, AllVehicles, FormationOrgs);
+	FMilVehicleFormationOrder Formation;
+	if (FormationOrgs.Num() == 1 && FormationSubsystem->GetVehicleFormationOrder(FormationOrgs[0], Formation))
+	{
+		VehicleMovementSubsystem->ExecuteFormationMove(Drive, Target, bFast, Formation);
+		VehicleMovementSubsystem->ExecuteFormationMove(Follow, Target, bFast, Formation, UMilVehicleMovementSubsystem::FollowBackOffset);
+		return;
+	}
 	VehicleMovementSubsystem->ExecuteMove(Drive, Target, bFast);
 	VehicleMovementSubsystem->ExecuteMove(Follow, Target, bFast, UMilVehicleMovementSubsystem::FollowBackOffset);
 }
@@ -217,6 +243,11 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s bei Ausfuehrung verworfen: %s"), *Pending.Id.ToString(), LexToString(Reason));
 			continue;
 		}
+		if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
+		{
+			ExecuteSetFormation(Units, Pending.Request.Vehicles, Pending.Request.ParameterTag);
+			continue;
+		}
 		// Besatzung (P5-M3): Ein-/Aussteigen, Sitzwechsel
 		if (Pending.Request.CommandType == MilSimTags::Command_Mount)
 		{
@@ -257,11 +288,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s Stopp fuer %d Einheiten"), *Pending.Id.ToString(), Units.Num());
 			continue;
 		}
-		if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
-		{
-			ExecuteSetFormation(Units, Pending.Request.ParameterTag);
-			continue;
-		}
+
 		if (Pending.Request.CommandType == MilSimTags::Command_FormTeam)
 		{
 			ExecuteFormTeam(Units);
@@ -525,23 +552,108 @@ FVector UMilCommandSubsystem::ComputeWithdrawTarget(TConstArrayView<FMilUnitId> 
 	return Center + Away.GetSafeNormal() * Distance;
 }
 
-void UMilCommandSubsystem::ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation)
+void UMilCommandSubsystem::CollectFormationOrgs(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, TArray<FMilOrgId>& OutOrgs) const
+{
+	OutOrgs.Reset();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	if (!Units.IsEmpty())
+	{
+		Model.FindTopOrgsFullyCovered(Units, OutOrgs);
+		return;
+	}
+	// Nur Fahrzeuge gewaehlt: gemeinsamer Verband der fuehrenden Gruppen
+	FMilOrgId Common;
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const FMilVehicleIdentity* Identity = VehicleSubsystem->GetStore().FindIdentity(Vehicle);
+		if (!Identity || !Identity->Org.IsValid())
+		{
+			continue;
+		}
+		if (!Common.IsValid())
+		{
+			Common = Identity->Org;
+			continue;
+		}
+		// Vorfahren von Common, bis Identity->Org darunter liegt
+		for (int32 Guard = 0; Guard < 64 && Common.IsValid(); ++Guard)
+		{
+			bool bBelow = false;
+			for (FMilOrgId Org = Identity->Org; Org.IsValid(); )
+			{
+				if (Org == Common)
+				{
+					bBelow = true;
+					break;
+				}
+				const FMilOrgNode* Node = Model.FindOrg(Org);
+				Org = Node ? Node->Parent : FMilOrgId();
+			}
+			if (bBelow)
+			{
+				break;
+			}
+			const FMilOrgNode* CommonNode = Model.FindOrg(Common);
+			Common = CommonNode ? CommonNode->Parent : FMilOrgId();
+		}
+	}
+	if (Common.IsValid())
+	{
+		OutOrgs.Add(Common);
+	}
+}
+
+void UMilCommandSubsystem::ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Formation)
 {
 	if (!FormationSubsystem->FindDefinition(Formation))
 	{
 		UE_LOG(LogMilSimCommand, Warning, TEXT("Unbekannte Formation %s"), *Formation.ToString());
 		return;
 	}
+	const bool bVehicle = FormationSubsystem->IsVehicleFormation(Formation);
 	TArray<FMilOrgId> TopOrgs;
-	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	CollectFormationOrgs(Units, Vehicles, TopOrgs);
+	int32 Applied = 0;
 	for (const FMilOrgId Org : TopOrgs)
 	{
-		OrganizationSubsystem->SetOrgFormation(Org, Formation);
-		TArray<FMilUnitId> OrgUnits;
-		OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, OrgUnits);
-		FormationSubsystem->SetDetached(OrgUnits, false);
+		if (!FormationSubsystem->IsFormationAllowed(Org, Formation))
+		{
+			continue; // Ebene erlaubt die Formation nicht (F-M1)
+		}
+		++Applied;
+		OrganizationSubsystem->SetOrgFormation(Org, Formation, bVehicle);
+		if (bVehicle)
+		{
+			// Stehende, fahrbereite Fahrzeuge stellen sich sofort in der neuen Form auf (Front = mittlere Blickrichtung)
+			TArray<FMilVehicleId> OrgVehicles, Standing;
+			OrganizationSubsystem->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
+			FVector Center = FVector::ZeroVector, Facing = FVector::ZeroVector;
+			for (const FMilVehicleId Vehicle : OrgVehicles)
+			{
+				const FMilVehicleTransform* Transform = VehicleSubsystem->GetStore().FindTransform(Vehicle);
+				if (Transform && VehicleMovementSubsystem->CanDrive(Vehicle) && !VehicleMovementSubsystem->IsMoving(Vehicle))
+				{
+					Standing.Add(Vehicle);
+					Center += Transform->Location;
+					Facing += FRotator(0.f, Transform->Yaw, 0.f).Vector();
+				}
+			}
+			FMilVehicleFormationOrder Order;
+			if (!Standing.IsEmpty() && FormationSubsystem->GetVehicleFormationOrder(Org, Order))
+			{
+				Order.bStationaryOnly = false; // steht bereits: Plaetze direkt einnehmen
+				VehicleMovementSubsystem->ExecuteFormationMove(Standing, Center / Standing.Num(), false, Order, 0.f, &Facing);
+			}
+		}
+		else
+		{
+			TArray<FMilUnitId> OrgUnits;
+			OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, OrgUnits);
+			FormationSubsystem->SetDetached(OrgUnits, false);
+		}
 	}
-	UE_LOG(LogMilSimCommand, Log, TEXT("Formation %s fuer %d Verbaende"), *Formation.ToString(), TopOrgs.Num());
+	UE_LOG(LogMilSimCommand, Log, TEXT("%s %s fuer %d von %d Verbaenden"), bVehicle ? TEXT("Fahrzeugformation") : TEXT("Formation"),
+		*Formation.ToString(), Applied, TopOrgs.Num());
 }
 
 void UMilCommandSubsystem::ExecuteFormTeam(TConstArrayView<FMilUnitId> Units)

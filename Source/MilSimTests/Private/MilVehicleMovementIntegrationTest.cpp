@@ -122,8 +122,11 @@ bool FMilVehicleMovementIntegrationTest::RunTest(const FString& Parameters)
 		const UMilVehicleDefinition* Def = VStore.FindDefinition(Jeeps[0]);
 		TestTrue(FString::Printf(TEXT("Marschgeschwindigkeit erreicht (%.0f von %.0f)"), MaxSpeed, Def->Movement.CruiseSpeed),
 			MaxSpeed > Def->Movement.CruiseSpeed * 0.8f && MaxSpeed <= Def->Movement.CruiseSpeed + 1.f);
-		TestTrue(FString::Printf(TEXT("Angekommen nach %d Schritten (%.0f cm vom Ziel)"), Steps, FVector::Dist2D(Loc(Jeeps[0]), Target)),
-			FVector::Dist2D(Loc(Jeeps[0]), Target) < 1500.f && FVector::Dist2D(Loc(Jeeps[1]), Target) < 1500.f);
+		// Fahrzeugformation Kolonne (Standard, F-M4): erstes Fahrzeug am Ziel, zweites ~25 m dahinter
+		const float NearDistance = FMath::Min(FVector::Dist2D(Loc(Jeeps[0]), Target), FVector::Dist2D(Loc(Jeeps[1]), Target));
+		const float FarDistance = FMath::Max(FVector::Dist2D(Loc(Jeeps[0]), Target), FVector::Dist2D(Loc(Jeeps[1]), Target));
+		TestTrue(FString::Printf(TEXT("Angekommen nach %d Schritten (%.0f / %.0f cm vom Ziel, Kolonne)"), Steps, NearDistance, FarDistance),
+			NearDistance < 1500.f && FMath::IsNearlyEqual(FarDistance - NearDistance, 2500.f, 900.f));
 		TestTrue(TEXT("Nebeneinander, nicht uebereinander"), FVector::Dist2D(Loc(Jeeps[0]), Loc(Jeeps[1])) > 300.f);
 		TestEqual(TEXT("Alle noch im Jeep"), CountMounted(), 9);
 		TestTrue(TEXT("Fahrer faehrt mit"), FVector::Dist2D(Store.FindTransform(Driver)->Location, Loc(Jeeps[0])) < 300.f);

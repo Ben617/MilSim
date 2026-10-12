@@ -65,6 +65,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Formation"))
 	FGameplayTag Formation;
 
+	// Aktive Fahrzeugformation (leer = Standard der Hierarchieebene, F-M4)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag VehicleFormation;
+
 	// Kampf-, Versorgungs- und Einsatzstatus als Tags (MilSim.OrgStatus.*)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgStatus"))
 	FGameplayTagContainer StatusTags;
@@ -129,7 +133,7 @@ struct MILSIMCORE_API FMilOrganizationModel
 	// Wie FindOrgsFullyCovered, aber nur die obersten (deren Elternteil nicht vollstaendig abgedeckt ist)
 	void FindTopOrgsFullyCovered(TConstArrayView<FMilUnitId> Units, TArray<FMilOrgId>& OutOrgs) const;
 
-	EMilOrgResult SetFormation(FMilOrgId Org, const FGameplayTag& Formation);
+	EMilOrgResult SetFormation(FMilOrgId Org, const FGameplayTag& Formation, bool bVehicle = false);
 
 	// Verband selbststaendig fuehren bzw. wieder in die Formation des Vorgesetzten eingliedern
 	EMilOrgResult SetIndependent(FMilOrgId Org, bool bIndependent);

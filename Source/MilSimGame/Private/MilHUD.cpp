@@ -127,6 +127,13 @@ void AMilHUD::DrawSelectionMarkers()
 	DrawText(NumVehicles > 0 ? FString::Printf(TEXT("Ausgewaehlt: %d Soldaten, %d Fahrzeuge"), SelectionComp->GetSelection().Num(), NumVehicles)
 		: FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 16.f);
 
+	// Formation der Auswahl (F-M5)
+	AMilPlayerController::FFormationChoices FormationChoices;
+	if (PC->GetFormationChoices(FormationChoices))
+	{
+		DrawText(TEXT("Formation: ") + FormationChoices.Header, FLinearColor(0.7f, 0.9f, 1.f), 16.f, 70.f);
+	}
+
 	FString Groups;
 	const FMilControlGroups& ControlGroups = SelectionComp->GetControlGroups();
 	for (int32 Index = 1; Index <= FMilControlGroups::NumGroups; ++Index)

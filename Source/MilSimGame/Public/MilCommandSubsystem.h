@@ -23,6 +23,9 @@ class MILSIMGAME_API UMilCommandSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	// Verbaende, fuer die eine Formation gilt (F-M1): oberste vollstaendig befohlene Verbaende; reine Fahrzeugauswahl -> gemeinsamer
+	// Verband der fuehrenden Gruppen
+	void CollectFormationOrgs(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, TArray<FMilOrgId>& OutOrgs) const;
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
@@ -53,7 +56,7 @@ private:
 	void Replan(const FMilOrder& FailedChild);
 	TArray<TObjectPtr<const class UMilDoctrineDefinition>> Doctrines;
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
-	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Formation);
+	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Formation);
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);
 	void ExecuteReload(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Posture);

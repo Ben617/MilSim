@@ -155,28 +155,28 @@ bool FMilFormationIntegrationTest::RunTest(const FString& Parameters)
 	{
 		if (State->bFailed) { return true; }
 		CheckSlots(*this, State->BlueRoot, TEXT("Ausgangsformation"));
-		TestEqual(TEXT("Zug startet in Linie (Ebenenstandard)"),
+		TestEqual(TEXT("Zug startet nebeneinander (Ebenenstandard, Formationskapitel)"),
 			World()->GetSubsystem<UMilFormationSubsystem>()->GetEffectiveFormationTag(State->BlueRoot),
-			FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Line")));
+			FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
 
-		// 2) Formationswechsel auf Keil fuer den ganzen Zug
+		// 2) Formationswechsel auf "Kolonne 3 x n" fuer den ganzen Zug (Kolonne 3 x n; Keil ist fuer den Zug nicht mehr erlaubt)
 		TArray<FMilUnitId> Units;
 		World()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().CollectUnitsRecursive(State->BlueRoot, Units);
-		const FMilCommandResult Result = Submit(MilSimTags::Command_SetFormation, Units, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Wedge")));
+		const FMilCommandResult Result = Submit(MilSimTags::Command_SetFormation, Units, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.FileBlock")));
 		TestTrue(TEXT("Formationsbefehl angenommen"), Result.IsAccepted());
 		return true;
 	}));
 
-	Wait(TEXT("Keil eingenommen"), [State]()
+	Wait(TEXT("Kolonne 3 x n eingenommen"), [State]()
 	{
 		const FMilOrgNode* Root = World()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().FindOrg(State->BlueRoot);
-		return Root->Formation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Wedge")) && IsSettled(State->BlueRoot);
+		return Root->Formation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.FileBlock")) && IsSettled(State->BlueRoot);
 	});
 
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Submit]()
 	{
 		if (State->bFailed) { return true; }
-		CheckSlots(*this, State->BlueRoot, TEXT("Keil"));
+		CheckSlots(*this, State->BlueRoot, TEXT("Kolonne 3 x n"));
 
 		// 3) Truppbildung aus Einheiten zweier verschiedener Trupps derselben Gruppe
 		const FMilOrganizationModel& Model = World()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();

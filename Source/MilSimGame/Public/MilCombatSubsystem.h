@@ -98,6 +98,10 @@ private:
 	TArray<float> Heights;
 	TMap<FMilOrgId, FMilUnitId> FocusTargets;
 	TArray<int32> QueryScratch;
+	// Feuerdisziplin (Formationskapitel): nach "eigene Leute in der Schusslinie" erst nach FriendlyBlockSteps erneut pruefen
+	// (tief gegliederte Formationen wie die Schuetzenreihe pruefen sonst jeden Schritt), Zaehler je Einheitenindex
+	TArray<uint8> FriendlyBlockSteps;
+	static constexpr uint8 FriendlyBlockRecheckSteps = 10;
 	// Fahrzeuge (P5-M9): Raumraster ueber Fahrzeugindizes (je Schritt), groesste halbe Diagonale als Rand
 	FMilSpatialGrid VehicleGrid = FMilSpatialGrid(5000.f);
 	TArray<FVector> VehiclePositions;

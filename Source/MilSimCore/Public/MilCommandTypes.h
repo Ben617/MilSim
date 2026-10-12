@@ -16,6 +16,7 @@ enum class EMilCommandRejectReason : uint8
 	InvalidTarget,	// Ziel fehlt oder ungueltig
 	NotOwnGroup,	// Fahrzeug gehoert nicht zur eigenen Gruppe (P5-M3)
 	NoSeat,			// kein freier Sitz bzw. nicht im Fahrzeug (P5-M3)
+	FormationNotAllowed,	// Formation fuer die Ebene des Verbandes nicht erlaubt (F-M1)
 };
 
 MILSIMCORE_API const TCHAR* LexToString(EMilCommandRejectReason Reason);

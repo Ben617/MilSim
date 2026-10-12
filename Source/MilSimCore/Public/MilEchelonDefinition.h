@@ -36,6 +36,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Formation"))
 	FGameplayTag DefaultFormation;
 
+	// Formationskatalog (F-M1): erlaubte Formationen der Soldaten bzw. der Fahrzeuge dieser Ebene, Reihenfolge = Tasten/Anzeige.
+	// Leer = alle (unkonfiguriert).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Formation"))
+	TArray<FGameplayTag> AllowedFormations;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Formation"))
+	TArray<FGameplayTag> AllowedVehicleFormations;
+
+	// Fahrzeugformation ohne eigene Vorgabe (F-M4)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Echelon", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag DefaultVehicleFormation;
+
+	bool AllowsFormation(const FGameplayTag& Formation, bool bVehicle) const
+	{
+		const TArray<FGameplayTag>& Allowed = bVehicle ? AllowedVehicleFormations : AllowedFormations;
+		return Allowed.IsEmpty() || Allowed.Contains(Formation);
+	}
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 
 	// Baut die Regeln fuer FMilOrganizationModel aus einer Menge von Definitionen

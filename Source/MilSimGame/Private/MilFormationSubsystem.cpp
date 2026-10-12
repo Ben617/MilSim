@@ -75,25 +75,198 @@ FGameplayTag UMilFormationSubsystem::GetEffectiveFormationTag(FMilOrgId Org) con
 {
 	if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
 	{
-		if (Node->Formation.IsValid())
+		const UMilEchelonDefinition* Echelon = OrganizationSubsystem->FindEchelonDefinition(Node->Echelon);
+		// Gewaehlte Formation nur, wenn die Ebene sie erlaubt (alte Daten/Szenarien -> Ebenenstandard, F-M1)
+		if (Node->Formation.IsValid() && (!Echelon || Echelon->AllowsFormation(Node->Formation, false)))
 		{
 			return Node->Formation;
 		}
-		if (const UMilEchelonDefinition* Echelon = OrganizationSubsystem->FindEchelonDefinition(Node->Echelon))
+		if (Echelon && Echelon->DefaultFormation.IsValid())
 		{
-			if (Echelon->DefaultFormation.IsValid())
-			{
-				return Echelon->DefaultFormation;
-			}
+			return Echelon->DefaultFormation;
 		}
 	}
 	return GetDefault<UMilSimSettings>()->DefaultFormation;
 }
 
+FGameplayTag UMilFormationSubsystem::GetEffectiveVehicleFormationTag(FMilOrgId Org) const
+{
+	if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
+	{
+		const UMilEchelonDefinition* Echelon = OrganizationSubsystem->FindEchelonDefinition(Node->Echelon);
+		if (Node->VehicleFormation.IsValid() && (!Echelon || Echelon->AllowsFormation(Node->VehicleFormation, true)))
+		{
+			return Node->VehicleFormation;
+		}
+		if (Echelon && Echelon->DefaultVehicleFormation.IsValid())
+		{
+			return Echelon->DefaultVehicleFormation;
+		}
+	}
+	return FGameplayTag();
+}
+
+FGameplayTag UMilFormationSubsystem::GetActiveFormationTag(FMilOrgId Org) const
+{
+	const FGameplayTag Tag = GetEffectiveFormationTag(Org);
+	const UMilFormationDefinition* Definition = FindDefinition(Tag);
+	if (Definition && Definition->bStationaryOnly && IsFormationRootMoving(Org))
+	{
+		return GetMovingFormationTag(Org, *Definition);
+	}
+	return Tag;
+}
+
+FGameplayTag UMilFormationSubsystem::GetMovingFormationTag(FMilOrgId Org, const UMilFormationDefinition& Definition) const
+{
+	if (Definition.MovingFormation.IsValid())
+	{
+		return Definition.MovingFormation;
+	}
+	const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org);
+	const UMilEchelonDefinition* Echelon = Node ? OrganizationSubsystem->FindEchelonDefinition(Node->Echelon) : nullptr;
+	const FGameplayTag Default = Echelon ? (Definition.bVehicleFormation ? Echelon->DefaultVehicleFormation : Echelon->DefaultFormation) : FGameplayTag();
+	const UMilFormationDefinition* DefaultDefinition = FindDefinition(Default);
+	return DefaultDefinition && !DefaultDefinition->bStationaryOnly ? Default : GetDefault<UMilSimSettings>()->DefaultFormation;
+}
+
+TArray<FGameplayTag> UMilFormationSubsystem::GetAllowedFormations(FMilOrgId Org, bool bVehicle) const
+{
+	TArray<FGameplayTag> Result;
+	const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org);
+	const UMilEchelonDefinition* Echelon = Node ? OrganizationSubsystem->FindEchelonDefinition(Node->Echelon) : nullptr;
+	const TArray<FGameplayTag>* Configured = Echelon ? (bVehicle ? &Echelon->AllowedVehicleFormations : &Echelon->AllowedFormations) : nullptr;
+	if (Configured && !Configured->IsEmpty())
+	{
+		for (const FGameplayTag& Tag : *Configured)
+		{
+			const UMilFormationDefinition* Definition = FindDefinition(Tag);
+			if (Definition && Definition->bVehicleFormation == bVehicle)
+			{
+				Result.Add(Tag);
+			}
+		}
+		return Result;
+	}
+	for (const TObjectPtr<const UMilFormationDefinition>& Definition : HotkeyFormations)
+	{
+		if (Definition && Definition->bVehicleFormation == bVehicle)
+		{
+			Result.Add(Definition->FormationTag);
+		}
+	}
+	return Result;
+}
+
+bool UMilFormationSubsystem::IsFormationAllowed(FMilOrgId Org, const FGameplayTag& Formation) const
+{
+	const UMilFormationDefinition* Definition = FindDefinition(Formation);
+	return Definition && GetAllowedFormations(Org, Definition->bVehicleFormation).Contains(Formation);
+}
+
+bool UMilFormationSubsystem::IsVehicleFormation(const FGameplayTag& Formation) const
+{
+	const UMilFormationDefinition* Definition = FindDefinition(Formation);
+	return Definition && Definition->bVehicleFormation;
+}
+
+FMilOrgId UMilFormationSubsystem::FindFormationRoot(FMilOrgId Org) const
+{
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	for (int32 Guard = 0; Guard < 64; ++Guard)
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node || Node->bIndependent || !Node->Parent.IsValid())
+		{
+			break;
+		}
+		Org = Node->Parent;
+	}
+	return Org;
+}
+
+bool UMilFormationSubsystem::IsFormationRootMoving(FMilOrgId Org) const
+{
+	return MovingRoots.Contains(FindFormationRoot(Org));
+}
+
+void UMilFormationSubsystem::UpdateStationaryForms()
+{
+	if (StationaryRoots.IsEmpty() && MovingRoots.IsEmpty())
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const auto IsAvailable = [&Store](FMilUnitId Unit)
+	{
+		const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
+		return Slot && !Slot->bDetached && Store.CanAct(Unit);
+	};
+	TArray<FMilOrgId> Roots = StationaryRoots.Array();
+	for (const FMilOrgId Root : MovingRoots)
+	{
+		Roots.AddUnique(Root);
+	}
+	Roots.Sort([](const FMilOrgId& A, const FMilOrgId& B) { return A.Value < B.Value; }); // reproduzierbar
+	for (const FMilOrgId Root : Roots)
+	{
+		const FMilUnitId Anchor = MilSim::Formation::FindAnchorUnit(Model, Root, IsAvailable);
+		const FMilUnitPath* Path = Anchor.IsValid() ? Store.FindPath(Anchor) : nullptr;
+		const bool bMoving = Path && Path->HasRemainingWaypoints() && !Path->bFormationRoute;
+		if (bMoving != MovingRoots.Contains(Root))
+		{
+			if (bMoving)
+			{
+				MovingRoots.Add(Root);
+			}
+			else
+			{
+				MovingRoots.Remove(Root);
+			}
+			UE_LOG(LogMilSimMovement, Verbose, TEXT("Formation %s: %s"), *Root.ToString(), bMoving ? TEXT("Ersatzform in Bewegung") : TEXT("gewaehlte Form im Stand"));
+			MarkRootDirtyNow(Root);
+		}
+	}
+}
+
+bool UMilFormationSubsystem::GetVehicleFormationOrder(FMilOrgId Org, FMilVehicleFormationOrder& OutOrder) const
+{
+	const UMilFormationDefinition* Definition = FindDefinition(GetEffectiveVehicleFormationTag(Org));
+	if (!Definition)
+	{
+		return false;
+	}
+	OutOrder.Params = Definition->Params;
+	OutOrder.Params.Seed = GetTypeHash(Org);
+	OutOrder.bStationaryOnly = Definition->bStationaryOnly;
+	const UMilFormationDefinition* Moving = Definition->bStationaryOnly ? FindDefinition(GetMovingFormationTag(Org, *Definition)) : Definition;
+	OutOrder.MovingParams = Moving && Moving->bVehicleFormation ? Moving->Params : Definition->Params;
+	if (OutOrder.bStationaryOnly && !(Moving && Moving->bVehicleFormation))
+	{
+		OutOrder.MovingParams.Shape = EMilFormationShape::Column; // ohne passende Ersatzform: Kolonne
+	}
+	return true;
+}
+
 FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 {
 	const UMilFormationDefinition* Definition = FindDefinition(GetEffectiveFormationTag(Org));
+	if (Definition && Definition->bStationaryOnly)
+	{
+		// Nur im Stand (F-M1): Wurzel merken; in Bewegung gilt die Ersatzform
+		const FMilOrgId Root = FindFormationRoot(Org);
+		StationaryRoots.Add(Root);
+		if (MovingRoots.Contains(Root))
+		{
+			if (const UMilFormationDefinition* Moving = FindDefinition(GetMovingFormationTag(Org, *Definition)))
+			{
+				Definition = Moving;
+			}
+		}
+	}
 	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();
+	Params.Seed = GetTypeHash(Org);
 	if (Definition && !SpreadRoots.IsEmpty())
 	{
 		// Oberster Verband im Gefecht -> groessere Abstaende
@@ -336,6 +509,10 @@ void UMilFormationSubsystem::RebuildAssignments(TConstArrayView<FMilOrgId> TopRo
 		return true;
 	};
 	TArray<MilSim::Formation::FFollowAssignment> Assignments;
+	if (!bPartial)
+	{
+		StationaryRoots.Reset(); // werden beim Berechnen der Parameter neu gesammelt
+	}
 	if (bPartial)
 	{
 		MilSim::Formation::BuildFollowAssignmentsForRoots(Model, Params, IsAvailable, Pose, TopRoots, Assignments);
@@ -411,7 +588,7 @@ void UMilFormationSubsystem::RebuildAssignments(TConstArrayView<FMilOrgId> TopRo
 		Slot->Offset = Assignment.Offset;
 		if (Assignment.Anchor.IsValid())
 		{
-			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor), Assignment.Offset });
+			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor), Assignment.Offset, Assignment.FacingOffset });
 		}
 	}
 	const int32 Num = FollowEntries.Num();
@@ -462,6 +639,10 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 {
 	CurrentFrozen = InFrozen;
 	UpdateContactSpread();
+	if (SimLODSubsystem->GetStepIndex() % StationaryCheckInterval == 0)
+	{
+		UpdateStationaryForms();
+	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	UpdateFollowerRouting(StepSeconds);
 
@@ -539,12 +720,13 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 
 	const float Yaw = Origin.Rotator().Yaw;
 	const FVector AnchorLocation = Origin.GetLocation() - MilSim::Formation::RotateOffset(Formation.Center, Yaw);
-	for (const TPair<FMilUnitId, FVector2D>& Pair : Formation.UnitOffsets)
+	for (int32 k = 0; k < Formation.UnitOffsets.Num(); ++k)
 	{
+		const TPair<FMilUnitId, FVector2D>& Pair = Formation.UnitOffsets[k];
 		if (FMilUnitTransform* Transform = Store.FindTransformMutable(Pair.Key))
 		{
 			Transform->Location = AnchorLocation + MilSim::Formation::RotateOffset(Pair.Value, Yaw);
-			Transform->Yaw = Yaw;
+			Transform->Yaw = Yaw + (Formation.UnitFacings.IsValidIndex(k) ? Formation.UnitFacings[k] : 0.f);
 			Store.FindOrderStateMutable(Pair.Key)->TargetLocation = Transform->Location;
 		}
 	}

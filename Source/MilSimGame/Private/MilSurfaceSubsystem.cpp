@@ -8,6 +8,10 @@
 #include "NavAreas/NavArea_Null.h"
 #include "AI/NavigationSystemBase.h"
 #include "MilSimSettings.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 
 AMilSurfaceVolume::AMilSurfaceVolume()
 {
@@ -17,6 +21,78 @@ AMilSurfaceVolume::AMilSurfaceVolume()
 	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Box->SetCanEverAffectNavigation(false);
 	SetRootComponent(Box);
+
+	// Wasser sichtbar (F-M6): Engine-Ebene (100 x 100 cm), skaliert; ohne Kollision, ohne Einfluss auf das Navmesh
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	auto MakePlane = [this](const TCHAR* Name)
+	{
+		UStaticMeshComponent* Plane = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Plane->SetupAttachment(Box);
+		Plane->SetStaticMesh(PlaneMesh.Object);
+		Plane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Plane->SetCanEverAffectNavigation(false);
+		Plane->SetCastShadow(false);
+		Plane->SetVisibility(false);
+		Plane->SetUsingAbsoluteScale(false);
+		return Plane;
+	};
+	WaterPlane = MakePlane(TEXT("WaterPlane"));
+	for (int32 k = 0; k < 4; ++k)
+	{
+		ShorePlanes.Add(MakePlane(*FString::Printf(TEXT("ShorePlane%d"), k)));
+	}
+}
+
+void AMilSurfaceVolume::UpdateWaterVisuals()
+{
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	const bool bWater = Water.IsValid() && Surface == Water;
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	const FVector Extent = Box->GetUnscaledBoxExtent();
+	const float Z = WaterSurfaceHeight;
+	if (WaterPlane)
+	{
+		WaterPlane->SetVisibility(bWater);
+		WaterPlane->SetRelativeLocation(FVector(0.f, 0.f, Z));
+		WaterPlane->SetRelativeScale3D(FVector(Extent.X / 50.f, Extent.Y / 50.f, 1.f));
+		if (bWater)
+		{
+			UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous();
+			if (Base)
+			{
+				WaterPlane->SetMaterial(0, Base);
+			}
+			if (UMaterialInstanceDynamic* Material = WaterPlane->CreateDynamicMaterialInstance(0))
+			{
+				Material->SetVectorParameterValue(TEXT("Color"), Settings->WaterColor);
+				Material->SetScalarParameterValue(TEXT("Opacity"), Settings->WaterColor.A);
+			}
+		}
+	}
+	// Uferstreifen: vorne/hinten ueber die volle Breite, links/rechts dazwischen
+	const float W = Settings->ShoreWidth;
+	const FVector Centers[4] = { FVector(Extent.X + W * 0.5f, 0.f, Z - 3.f), FVector(-Extent.X - W * 0.5f, 0.f, Z - 3.f),
+		FVector(0.f, Extent.Y + W * 0.5f, Z - 3.f), FVector(0.f, -Extent.Y - W * 0.5f, Z - 3.f) };
+	const FVector Scales[4] = { FVector(W / 100.f, (Extent.Y * 2.f + W * 2.f) / 100.f, 1.f), FVector(W / 100.f, (Extent.Y * 2.f + W * 2.f) / 100.f, 1.f),
+		FVector(Extent.X / 50.f, W / 100.f, 1.f), FVector(Extent.X / 50.f, W / 100.f, 1.f) };
+	for (int32 k = 0; k < ShorePlanes.Num(); ++k)
+	{
+		UStaticMeshComponent* Shore = ShorePlanes[k];
+		if (!Shore)
+		{
+			continue;
+		}
+		Shore->SetVisibility(bWater && W > 0.f);
+		Shore->SetRelativeLocation(Centers[k]);
+		Shore->SetRelativeScale3D(Scales[k]);
+		if (bWater)
+		{
+			if (UMaterialInstanceDynamic* Material = Shore->CreateDynamicMaterialInstance(0))
+			{
+				Material->SetVectorParameterValue(TEXT("Color"), Settings->ShoreColor);
+			}
+		}
+	}
 }
 
 bool AMilSurfaceVolume::ApplyNavigationBlocking()
@@ -47,11 +123,13 @@ void AMilSurfaceVolume::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	ApplyNavigationBlocking(); // beim Platzieren (mit der Karte gespeichert -> Navmesh-Aufbau beim Start beruecksichtigt es)
+	UpdateWaterVisuals();
 }
 
 void AMilSurfaceVolume::BeginPlay()
 {
 	Super::BeginPlay();
+	UpdateWaterVisuals();
 	// Zur Laufzeit erzeugt bzw. geaendert: Navmesh nachziehen
 	if (ApplyNavigationBlocking())
 	{

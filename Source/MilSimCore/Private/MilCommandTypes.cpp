@@ -12,6 +12,7 @@ const TCHAR* LexToString(EMilCommandRejectReason Reason)
 	case EMilCommandRejectReason::InvalidTarget: return TEXT("InvalidTarget");
 	case EMilCommandRejectReason::NotOwnGroup:   return TEXT("NotOwnGroup");
 	case EMilCommandRejectReason::NoSeat:        return TEXT("NoSeat");
+	case EMilCommandRejectReason::FormationNotAllowed: return TEXT("FormationNotAllowed");
 	}
 	return TEXT("Unknown");
 }

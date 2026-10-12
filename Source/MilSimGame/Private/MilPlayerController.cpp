@@ -16,6 +16,9 @@
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilFormationDefinition.h"
+#include "MilEchelonDefinition.h"
+#include "MilSurfaceSubsystem.h"
+#include "MilVehicleDefinition.h"
 #include "MilUnitSubsystem.h"
 #include "MilUnitRepresentationActor.h"
 #include "MilSimSettings.h"
@@ -437,8 +440,14 @@ void AMilPlayerController::UpdateContextPreview()
 	Request.TargetUnit = Unit;
 	TArray<FMilUnitId> Valid;
 	const EMilCommandRejectReason Reason = MilSim::Commands::Validate(Request, GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore(), Valid);
+	const int32 Water = Context.bUsesTargetUnit ? 0 : ClassifyWaterTarget(Location);
+	if (Water == 1)
+	{
+		ContextPreview = FString::Printf(TEXT("%s: Ziel im Wasser (nicht erreichbar)"), Context.DisplayName);
+		return;
+	}
 	ContextPreview = Reason == EMilCommandRejectReason::None
-		? FString::Printf(TEXT("%s (%d)"), Context.DisplayName, Valid.Num())
+		? FString::Printf(TEXT("%s (%d)%s"), Context.DisplayName, Valid.Num(), Water == 2 ? TEXT(" - Boot legt am Ufer an") : TEXT(""))
 		: FString::Printf(TEXT("%s: nicht ausfuehrbar (%s)"), Context.DisplayName,
 			Reason == EMilCommandRejectReason::NoUnits ? TEXT("keine eigenen Einheiten") : LexToString(Reason));
 }
@@ -455,6 +464,11 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	if (!ResolveCursorContext(Context, Unit, Location))
 	{
 		SetCommandFeedback(TEXT("Kein gueltiges Ziel"));
+		return;
+	}
+	if (!Context.bUsesTargetUnit && !Context.bUsesTargetVehicle && ClassifyWaterTarget(Location) == 1)
+	{
+		SetCommandFeedback(TEXT("Ziel im Wasser: fuer Soldaten und Landfahrzeuge nicht erreichbar"));
 		return;
 	}
 	FMilCommandRequest Request;
@@ -487,6 +501,39 @@ void AMilPlayerController::SubmitSelectionOrder(const FGameplayTag& Type)
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), MilSim::Context::DisplayName(Type), Result.NumUnits)
 		: FString::Printf(TEXT("%s nicht ausfuehrbar"), MilSim::Context::DisplayName(Type)));
+}
+
+int32 AMilPlayerController::ClassifyWaterTarget(const FVector& Location) const
+{
+	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>();
+	if (!Surfaces || !Vehicles || !Crew)
+	{
+		return 0;
+	}
+	static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	const bool bWater = WaterTag.IsValid() && Surfaces->GetSurfaceAt(Location) == WaterTag;
+	// Boote in der Auswahl: gewaehlte Boote bzw. Boote der eingestiegenen gewaehlten Soldaten
+	auto IsBoat = [&](FMilVehicleId Vehicle)
+	{
+		const UMilVehicleDefinition* Definition = Vehicles->GetStore().FindDefinition(Vehicle);
+		return Definition && Definition->Category == EMilVehicleCategory::Water;
+	};
+	bool bBoat = false;
+	for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+	{
+		bBoat |= IsBoat(Vehicle);
+	}
+	for (const FMilUnitId Unit : SelectionComponent->GetSelection().GetUnits())
+	{
+		bBoat = bBoat || IsBoat(Crew->GetVehicleOf(Unit));
+	}
+	if (bWater && !bBoat)
+	{
+		return 1;
+	}
+	return !bWater && bBoat ? 2 : 0;
 }
 
 TArray<FMilUnitId> AMilPlayerController::GetSelectedUnitsWithCrews() const
@@ -659,31 +706,124 @@ void AMilPlayerController::OnToggleDebugUI(const FInputActionValue& Value)
 
 void AMilPlayerController::OnFormationHotkey(int32 Index)
 {
-	const UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>();
-	const UMilFormationDefinition* Definition = Formations ? Formations->GetHotkeyFormation(Index) : nullptr;
-	if (!Definition || SelectionComponent->GetSelection().IsEmpty())
-	{
-		return;
-	}
-
-	// Rueckmeldung: Formation gilt fuer vollstaendig ausgewaehlte Verbaende
-	TArray<FMilOrgId> TopOrgs;
-	GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().FindTopOrgsFullyCovered(SelectionComponent->GetSelection().GetUnits(), TopOrgs);
-	if (TopOrgs.IsEmpty())
+	// Ziffernblock 1..n = n-te erlaubte Formation der gewaehlten Ebene; mit Strg die Fahrzeugformation (F-M5).
+	// Nicht Shift: unter Windows macht Shift bei NumLock aus Ziffernblock-Tasten Navigationstasten (Num1 -> Ende)
+	FFormationChoices Choices;
+	if (!GetFormationChoices(Choices))
 	{
 		SetCommandFeedback(TEXT("Formation nur fuer vollstaendig ausgewaehlte Verbaende (z. B. Klick im Organisationsbaum)"));
 		return;
 	}
+	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	const TArray<FFormationChoice>& List = bCtrl ? Choices.Vehicles : Choices.Infantry;
+	if (!List.IsValidIndex(Index))
+	{
+		SetCommandFeedback(bCtrl ? TEXT("Keine Fahrzeugformation auf dieser Taste") : TEXT("Keine Formation auf dieser Taste"));
+		return;
+	}
+	RequestFormation(List[Index].Tag);
+}
 
+bool AMilPlayerController::GetFormationChoices(FFormationChoices& OutChoices) const
+{
+	OutChoices = FFormationChoices();
+	const UWorld* World = GetWorld();
+	const UMilFormationSubsystem* Formations = World ? World->GetSubsystem<UMilFormationSubsystem>() : nullptr;
+	const UMilCommandSubsystem* Commands = World ? World->GetSubsystem<UMilCommandSubsystem>() : nullptr;
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Formations || !Commands || !Orgs || !SelectionComponent)
+	{
+		return false;
+	}
+	TArray<FMilOrgId> TopOrgs;
+	Commands->CollectFormationOrgs(SelectionComponent->GetSelection().GetUnits(), SelectionComponent->GetSelectedVehicles(), TopOrgs);
+	if (TopOrgs.IsEmpty())
+	{
+		return false;
+	}
+	const FMilOrganizationModel& Model = Orgs->GetModel();
+	auto BuildList = [&](bool bVehicle, TArray<FFormationChoice>& OutList)
+	{
+		// Schnittmenge der Kataloge aller gewaehlten Verbaende (Reihenfolge des ersten)
+		TArray<FGameplayTag> Allowed = Formations->GetAllowedFormations(TopOrgs[0], bVehicle);
+		for (int32 o = 1; o < TopOrgs.Num(); ++o)
+		{
+			const TArray<FGameplayTag> Other = Formations->GetAllowedFormations(TopOrgs[o], bVehicle);
+			OutChoices.bMixedEchelons |= Other != Allowed;
+			Allowed.RemoveAll([&Other](const FGameplayTag& Tag) { return !Other.Contains(Tag); });
+		}
+		for (const FGameplayTag& Tag : Allowed)
+		{
+			const UMilFormationDefinition* Definition = Formations->FindDefinition(Tag);
+			if (!Definition)
+			{
+				continue;
+			}
+			FFormationChoice& Choice = OutList.AddDefaulted_GetRef();
+			Choice.Tag = Tag;
+			Choice.Name = Definition->DisplayName.ToString();
+			Choice.Hint = Definition->Hint.ToString();
+			Choice.bActive = true;
+			for (const FMilOrgId Org : TopOrgs)
+			{
+				const FGameplayTag Chosen = bVehicle ? Formations->GetEffectiveVehicleFormationTag(Org) : Formations->GetEffectiveFormationTag(Org);
+				Choice.bActive &= Chosen == Tag;
+			}
+			if (Choice.bActive && !bVehicle && Definition->bStationaryOnly && Formations->IsFormationRootMoving(TopOrgs[0]))
+			{
+				const UMilFormationDefinition* Substitute = Formations->FindDefinition(Formations->GetActiveFormationTag(TopOrgs[0]));
+				Choice.bSubstituted = Substitute && Substitute != Definition;
+				Choice.SubstituteName = Substitute ? Substitute->DisplayName.ToString() : FString();
+			}
+		}
+	};
+	BuildList(false, OutChoices.Infantry);
+	// Fahrzeugformationen nur, wenn die gewaehlten Verbaende Fahrzeuge haben
+	bool bHasVehicles = false;
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		TArray<FMilVehicleId> OrgVehicles;
+		Model.CollectVehiclesRecursive(Org, OrgVehicles);
+		bHasVehicles |= !OrgVehicles.IsEmpty();
+	}
+	if (bHasVehicles)
+	{
+		BuildList(true, OutChoices.Vehicles);
+	}
+	// Kopfzeile: Ebene und aktive Formation des ersten Verbandes
+	const FMilOrgNode* Node = Model.FindOrg(TopOrgs[0]);
+	const UMilEchelonDefinition* Echelon = Node ? Orgs->FindEchelonDefinition(Node->Echelon) : nullptr;
+	const UMilFormationDefinition* Active = Formations->FindDefinition(Formations->GetActiveFormationTag(TopOrgs[0]));
+	OutChoices.Header = FString::Printf(TEXT("%s%s: %s"), Echelon ? *Echelon->DisplayName.ToString() : TEXT("Verband"),
+		TopOrgs.Num() > 1 ? *FString::Printf(TEXT(" (+%d)"), TopOrgs.Num() - 1) : TEXT(""), Active ? *Active->DisplayName.ToString() : TEXT("-"));
+	if (bHasVehicles)
+	{
+		const UMilFormationDefinition* Vehicle = Formations->FindDefinition(Formations->GetEffectiveVehicleFormationTag(TopOrgs[0]));
+		OutChoices.Header += FString::Printf(TEXT("  ·  Fz: %s"), Vehicle ? *Vehicle->DisplayName.ToString() : TEXT("-"));
+	}
+	return true;
+}
+
+void AMilPlayerController::RequestFormation(const FGameplayTag& Formation)
+{
+	const UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>();
+	const UMilFormationDefinition* Definition = Formations ? Formations->FindDefinition(Formation) : nullptr;
+	if (!Definition)
+	{
+		return;
+	}
 	FMilCommandRequest Request;
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
 	Request.CommandType = MilSimTags::Command_SetFormation;
-	Request.ParameterTag = Definition->FormationTag;
+	Request.ParameterTag = Formation;
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.Vehicles = SelectionComponent->GetSelectedVehicles();
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
-		? FString::Printf(TEXT("Formation %s: %d Verband/Verbaende"), *Definition->DisplayName.ToString(), TopOrgs.Num())
-		: FString(TEXT("Formation nicht ausfuehrbar")));
+		? FString::Printf(TEXT("%s %s"), Definition->bVehicleFormation ? TEXT("Fahrzeugformation") : TEXT("Formation"), *Definition->DisplayName.ToString())
+		: Result.RejectReason == EMilCommandRejectReason::FormationNotAllowed
+			? FString::Printf(TEXT("%s ist fuer diese Ebene nicht erlaubt"), *Definition->DisplayName.ToString())
+			: FString(TEXT("Formation nicht ausfuehrbar")));
 }
 
 void AMilPlayerController::OnFormTeam(const FInputActionValue& Value)

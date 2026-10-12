@@ -49,6 +49,8 @@ private:
 	FText GetDefaultROEText() const;
 	FReply OnDefaultROEClicked();
 	TSharedRef<SWidget> BuildSpeedButtons();
+	// Formationsanzeige (F-M5): moegliche Formationen der Auswahl, neu aufgebaut, wenn sich Auswahl/Formation aendert
+	void RefreshFormationBox();
 	FText GetCombatStatsText() const;
 	FText GetPerfStatsText() const;
 
@@ -60,4 +62,6 @@ private:
 	FDelegateHandle HierarchyChangedHandle;
 	FDelegateHandle OrgLayoutChangedHandle;
 	bool bTreeDirty = false;
+	TSharedPtr<class SVerticalBox> FormationBox;
+	FString FormationSignature;
 };

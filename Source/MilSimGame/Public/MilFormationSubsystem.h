@@ -46,7 +46,21 @@ public:
 	void SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin);
 
 	// Formationsdaten
+	// Gewaehlte Formation, sofern fuer die Ebene erlaubt, sonst Ebenenstandard (F-M1); ohne Ersatzform in Bewegung
 	FGameplayTag GetEffectiveFormationTag(FMilOrgId Org) const;
+	FGameplayTag GetEffectiveVehicleFormationTag(FMilOrgId Org) const;
+	// Tatsaechlich eingenommene Formation (Ersatzform, solange sich ein Verband mit Formation "nur im Stand" bewegt)
+	FGameplayTag GetActiveFormationTag(FMilOrgId Org) const;
+	// Formationskatalog der Ebene (F-M1); leer konfiguriert = alle bekannten Formationen des Bereichs
+	TArray<FGameplayTag> GetAllowedFormations(FMilOrgId Org, bool bVehicle) const;
+	bool IsFormationAllowed(FMilOrgId Org, const FGameplayTag& Formation) const;
+	bool IsVehicleFormation(const FGameplayTag& Formation) const;
+	// Formationsverband bewegt sich (Anker laeuft einen Pfad) - Grundlage der Ersatzform (F-M1)
+	bool IsFormationRootMoving(FMilOrgId Org) const;
+	// Ersatzform einer Formation "nur im Stand": MovingFormation der Definition, sonst Ebenenstandard (F-M1)
+	FGameplayTag GetMovingFormationTag(FMilOrgId Org, const UMilFormationDefinition& Definition) const;
+	// Fahrzeugformation des Verbandes als Fahrauftrag (F-M4); false, wenn keine konfiguriert ist
+	bool GetVehicleFormationOrder(FMilOrgId Org, FMilVehicleFormationOrder& OutOrder) const;
 	FMilFormationParams GetParamsForOrg(FMilOrgId Org) const;
 	const UMilFormationDefinition* FindDefinition(const FGameplayTag& FormationTag) const;
 	// Formation fuer Schnelltaste Ziffernblock 1.. (Index 0 = Num1); nullptr, wenn nicht belegt
@@ -70,6 +84,14 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<const UMilFormationDefinition>> HotkeyFormations;
+
+	// Ersatzform in Bewegung (F-M1): Formationswurzeln mit einer Formation "nur im Stand" im Teilbaum (bei der Neuberechnung
+	// gesammelt) und die davon gerade bewegten; Pruefung alle StationaryCheckInterval Schritte
+	FMilOrgId FindFormationRoot(FMilOrgId Org) const;
+	void UpdateStationaryForms();
+	mutable TSet<FMilOrgId> StationaryRoots;
+	TSet<FMilOrgId> MovingRoots;
+	static constexpr int64 StationaryCheckInterval = 5;
 
 	// Navmesh-Bewusstsein der Folger: Umwege um Hindernisse, Plaetze aus Hindernissen verschieben,
 	// Schritte ins Hindernis verhindern. Arrays je Folge-Eintrag (Index = FollowEntries).

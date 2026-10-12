@@ -16,6 +16,22 @@ enum class EMilFormationShape : uint8
 	EchelonLeft,	// Staffel links: Elemente schraeg nach links hinten (P4-M3)
 	EchelonRight,	// Staffel rechts: Elemente schraeg nach rechts hinten (P4-M3)
 	DoubleColumn,	// Doppelkolonne: Fuehrer vorne, dahinter paarweise links/rechts (P4-M3)
+	File,			// Schuetzenreihe: hintereinander im Zickzack, Fuehrer nach dem ersten Drittel (Formationskapitel F-M2)
+	Cluster,		// Schuetzenrudel: zwei versetzte Reihen, Fuehrer in der Mitte (F-M2)
+	Diamond,		// Diamant: vorne, rechts, links, hinten (weitere Elemente auf einem zweiten Ring) (F-M2)
+	Perimeter,		// 360-Grad-Sicherung: Ring, Blick nach aussen; ab 5 Elementen Fuehrer in der Mitte (F-M2)
+	FileBlock,		// Kolonne als Block (Zug 3 x n): Fuehrer vorne, dahinter Reihen zu Columns Elementen (F-M3)
+	Dispersed,		// verteilte Aufstellung: Raster mit reproduzierbarem Versatz (Fahrzeuge, F-M4)
+};
+
+// Blickrichtung je Platz (F-M1)
+UENUM(BlueprintType)
+enum class EMilFormationFacing : uint8
+{
+	Front,		// alle wie der Anker
+	Outward,	// vom Mittelpunkt weg (360 Grad, Diamant)
+	Sectors,	// Schuetzenreihe: Erster vorn, Letzter hinten, dazwischen nach der Seite des Platzes
+	Flanks,		// Schuetzenrudel: alle vorn, die Aeussersten seitlich
 };
 
 // Geometrische Parameter einer Formation (aus UMilFormationDefinition)
@@ -34,6 +50,34 @@ struct MILSIMCORE_API FMilFormationParams
 	// Abstand nach hinten
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "50", Units = "Centimeters"))
 	float DepthSpacing = 300.f;
+
+	// Blickrichtung je Platz (F-M1)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation")
+	EMilFormationFacing Facing = EMilFormationFacing::Front;
+
+	// Untereinheiten aufloesen (F-M1): alle Einheiten des Teilbaums werden direkt als Elemente geordnet (z. B. Schuetzenreihe der
+	// ganzen Gruppe statt Trupps als Bloecke); der Fuehrer der letzten Untereinheit gilt als Stellvertreter (Schuetzenreihe: hinten)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation")
+	bool bFlattenSubunits = false;
+
+	// Elemente je Reihe (FileBlock; 0 = 3)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0"))
+	int32 Columns = 0;
+
+	// Seitlicher Versatz im Zickzack (File) bzw. groesster zufaelliger Versatz (Dispersed)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Jitter = 0.f;
+
+	// Zur Laufzeit: Startwert fuer reproduzierbaren Versatz (Dispersed; z. B. aus der Verbands-ID)
+	uint32 Seed = 0;
+};
+
+// Fahrzeugformation fuer einen Fahrbefehl (F-M4): Form am Ziel und Form waehrend der Fahrt (bei "nur im Stand" die Ersatzform)
+struct FMilVehicleFormationOrder
+{
+	FMilFormationParams Params;
+	FMilFormationParams MovingParams;
+	bool bStationaryOnly = false;
 };
 
 // Formationsrahmen: X = vorne, Y = rechts, Ursprung = Anker (Fuehrer).
@@ -52,7 +96,9 @@ namespace MilSim::Formation
 
 	// Ordnet Elemente an. Elements[0] ist das Fuehrungselement und liegt am Ursprung.
 	// Liefert je Element den Versatz seines Ankers.
-	MILSIMCORE_API void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets);
+	// OutFacings (optional): Blickrichtung je Element relativ zur Formationsfront in Grad (F-M1)
+	MILSIMCORE_API void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets,
+		TArray<float>* OutFacings = nullptr);
 
 	// Versatz (Formationsrahmen) -> Weltversatz bei gegebener Blickrichtung
 	MILSIMCORE_API FVector RotateOffset(const FVector2D& Offset, float YawDegrees);
@@ -72,6 +118,7 @@ namespace MilSim::Formation
 		FMilUnitId Unit;
 		FMilUnitId Anchor;		// ungueltig = Wurzelanker (folgt niemandem)
 		FVector2D Offset = FVector2D::ZeroVector;
+		float FacingOffset = 0.f;	// Blickrichtung relativ zum Anker im Stand (F-M1)
 	};
 
 	// Folge-Zuordnungen fuer die gesamte Hierarchie. Reihenfolge: Anker immer vor ihren Folgern
@@ -100,6 +147,8 @@ namespace MilSim::Formation
 		FVector2D Center = FVector2D::ZeroVector;
 		// Sollversatz jeder verfuegbaren Einheit des Teilbaums relativ zum Anker (Anker selbst: 0,0)
 		TArray<TPair<FMilUnitId, FVector2D>> UnitOffsets;
+		// Blickrichtung je Eintrag in UnitOffsets relativ zur Front (F-M1)
+		TArray<float> UnitFacings;
 	};
 
 	MILSIMCORE_API FOrgFormation ComputeOrgFormation(const FMilOrganizationModel& Model, FMilOrgId Org, FParamsLookup Params, FUnitFilter IsAvailable);

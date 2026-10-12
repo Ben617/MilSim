@@ -82,6 +82,7 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 	{
 		return 0;
 	}
+	CancelPlacements(Vehicles);
 	// Reihenfolge nach Seitenlage (wer rechts steht, faehrt rechts) -> keine Kreuzungen
 	Centroid /= Indices.Num();
 	FVector Direction = (Target - Centroid) * FVector(1.f, 1.f, 0.f);
@@ -98,6 +99,8 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		const int32 Index = Indices[k];
 		const FMilVehicleTransform& Transform = Store.GetTransforms()[Index];
 		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
+		Motion.FollowVehicle = FMilVehicleId();
+		Motion.bHasFinalYaw = false;
 		FVector Goal = Target + Right * ((k - (Indices.Num() - 1) * 0.5f) * Spacing) - Direction * BackOffset;
 		FVector Projected;
 		if (Store.GetDefinitions()[Index]->Category == EMilVehicleCategory::Land
@@ -262,12 +265,274 @@ bool UMilVehicleMovementSubsystem::FindLandingZone(const FVector& Goal, float Ra
 
 void UMilVehicleMovementSubsystem::Stop(TConstArrayView<FMilVehicleId> Vehicles)
 {
+	CancelPlacements(Vehicles);
 	for (const FMilVehicleId Vehicle : Vehicles)
 	{
 		if (FMilVehicleMotion* Motion = VehicleSubsystem->GetStoreMutable().FindMotionMutable(Vehicle))
 		{
 			Motion->Waypoints.Reset();
 			Motion->NextWaypoint = 0;
+			Motion->FollowVehicle = FMilVehicleId();
+			Motion->bHasFinalYaw = false;
+		}
+	}
+}
+
+void UMilVehicleMovementSubsystem::CancelPlacements(TConstArrayView<FMilVehicleId> Vehicles)
+{
+	for (FPendingPlacement& Placement : PendingPlacements)
+	{
+		Placement.Vehicles.RemoveAll([&](FMilVehicleId V) { return Vehicles.Contains(V); });
+	}
+	PendingPlacements.RemoveAll([](const FPendingPlacement& P) { return P.Vehicles.IsEmpty(); });
+}
+
+bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints) const
+{
+	FVector Target = Goal;
+	FVector Projected;
+	if (MilSim::Navigation::ProjectForAgent(GetWorld(), Goal, NavAgentRadius, NavAgentHeight, Projected))
+	{
+		Target = Projected;
+	}
+	OutWaypoints.Reset();
+	if (!MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, OutWaypoints) || OutWaypoints.IsEmpty())
+	{
+		OutWaypoints = { Target }; // ohne Navmesh: gerade Linie
+		return false;
+	}
+	return true;
+}
+
+int32 UMilVehicleMovementSubsystem::ExecuteFormationMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast,
+	const FMilVehicleFormationOrder& Formation, float BackOffset, const FVector* Facing)
+{
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	TArray<FMilVehicleId> Others;
+	TArray<FMilVehicleId> LandIds;
+	TArray<int32> Land;
+	FVector Centroid = FVector::ZeroVector;
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 Index = Store.IndexOf(Vehicle);
+		if (Index == INDEX_NONE || Store.GetStates()[Index].bDestroyed || Land.Contains(Index))
+		{
+			continue;
+		}
+		if (Store.GetDefinitions()[Index]->Category != EMilVehicleCategory::Land)
+		{
+			Others.Add(Vehicle);
+			continue;
+		}
+		Land.Add(Index);
+		LandIds.Add(Vehicle);
+		Centroid += Store.GetTransforms()[Index].Location;
+	}
+	int32 Moved = Others.IsEmpty() ? 0 : ExecuteMove(Others, Target, bFast, BackOffset);
+	if (Land.IsEmpty())
+	{
+		return Moved;
+	}
+	CancelPlacements(LandIds);
+	Centroid /= Land.Num();
+	FVector Direction = Facing ? *Facing * FVector(1.f, 1.f, 0.f) : (Target - Centroid) * FVector(1.f, 1.f, 0.f);
+	Direction = Direction.IsNearlyZero(1.f) ? FRotator(0.f, Store.GetTransforms()[Land[0]].Yaw, 0.f).Vector() : Direction.GetSafeNormal();
+	const FVector Goal = Target - Direction * BackOffset;
+	const FMilFormationParams& Travel = Formation.bStationaryOnly ? Formation.MovingParams : Formation.Params;
+	if (Travel.Shape == EMilFormationShape::Column)
+	{
+		DriveColumn(Land, Goal, Direction, Travel.DepthSpacing, bFast);
+	}
+	else
+	{
+		DriveToSlots(Land, Goal, Direction, Travel, bFast, true); // am Platz ausrichten (Front bzw. nach aussen)
+	}
+	if (Formation.bStationaryOnly)
+	{
+		PendingPlacements.Add({ LandIds, Goal, Direction, Formation.Params });
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Fahrzeugformation: %d Fahrzeuge, Form %d%s"), Land.Num(), static_cast<int32>(Travel.Shape),
+		Formation.bStationaryOnly ? TEXT(" (Aufstellung am Ziel)") : TEXT(""));
+	return Moved + Land.Num();
+}
+
+namespace
+{
+	// Weg von hinten um Length kuerzen; false, wenn nichts uebrig bleibt
+	bool TrimPathEnd(TArray<FVector>& Points, float Length)
+	{
+		while (Length > 0.f && Points.Num() >= 2)
+		{
+			const FVector& A = Points[Points.Num() - 2];
+			const FVector& B = Points.Last();
+			const float Segment = FVector::Dist2D(A, B);
+			if (Segment > Length)
+			{
+				Points.Last() = B + (A - B) * (Length / Segment);
+				return true;
+			}
+			Length -= Segment;
+			Points.Pop(EAllowShrinking::No);
+		}
+		return Length <= 0.f && Points.Num() >= 2;
+	}
+}
+
+void UMilVehicleMovementSubsystem::DriveColumn(TConstArrayView<int32> InIndices, const FVector& Goal, const FVector& Direction, float Distance, bool bFast)
+{
+	// Kolonne (F-M4): vorderstes Fahrzeug fuehrt, die anderen fahren in seiner Spur (Weg zum Startpunkt des ersten + dessen Weg),
+	// halten je Platz Distance Abstand und folgen ihrem Vorderfahrzeug mit Abstand
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	TArray<int32> Indices(InIndices);
+	FVector Centroid = FVector::ZeroVector;
+	for (const int32 Index : Indices)
+	{
+		Centroid += Store.GetTransforms()[Index].Location;
+	}
+	Centroid /= Indices.Num();
+	Indices.Sort([&](int32 A, int32 B)
+	{
+		const double DA = FVector::DotProduct(Store.GetTransforms()[A].Location - Centroid, Direction);
+		const double DB = FVector::DotProduct(Store.GetTransforms()[B].Location - Centroid, Direction);
+		return DA != DB ? DA > DB : A < B;
+	});
+	const FVector LeaderStart = Store.GetTransforms()[Indices[0]].Location;
+	TArray<FVector> LeaderPath;
+	PlanLandPath(LeaderStart, Goal, LeaderPath);
+	TArray<FVector> Track = LeaderPath;
+	Track.Insert(LeaderStart, 0);
+	for (int32 k = 0; k < Indices.Num(); ++k)
+	{
+		const int32 Index = Indices[k];
+		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
+		TArray<FVector> Points;
+		if (k == 0)
+		{
+			Points = Track;
+		}
+		else
+		{
+			// In die Spur einscheren: erster Spurpunkt, der weit genug entfernt ist (kein Wenden auf der Stelle -> nahe Punkte
+			// neben dem Fahrzeug wuerden umkreist)
+			const FVector Own = Store.GetTransforms()[Index].Location;
+			const float MinJoin = 2.f * Store.GetDefinitions()[Index]->Movement.TurnRadius + 500.f;
+			int32 Join = Track.Num() - 1;
+			for (int32 j = 1; j < Track.Num(); ++j)
+			{
+				if (FVector::Dist2D(Own, Track[j]) > MinJoin)
+				{
+					Join = j;
+					break;
+				}
+			}
+			TArray<FVector> ToJoin;
+			PlanLandPath(Own, Track[Join], ToJoin);
+			Points = { Own };
+			Points.Append(ToJoin);
+			Points.Append(Track.GetData() + Join + 1, Track.Num() - Join - 1);
+		}
+		const bool bAny = k == 0 ? Points.Num() >= 2 : TrimPathEnd(Points, k * Distance);
+		Motion.Waypoints.Reset();
+		Motion.NextWaypoint = 0;
+		Motion.bHasFinalYaw = false;
+		Motion.FollowVehicle = k > 0 ? Store.GetIdentities()[Indices[k - 1]].Id : FMilVehicleId();
+		Motion.FollowDistance = Distance;
+		if (!bAny)
+		{
+			continue; // Platz liegt hinter dem Fahrzeug: stehen bleiben
+		}
+		Motion.Waypoints.Append(Points.GetData() + 1, Points.Num() - 1);
+		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
+		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
+		Motion.TargetLocation = Motion.Waypoints.Last();
+	}
+}
+
+void UMilVehicleMovementSubsystem::DriveToSlots(TConstArrayView<int32> Indices, const FVector& Center, const FVector& Direction,
+	const FMilFormationParams& Params, bool bFast, bool bAlign)
+{
+	// Plaetze aus der Formationsberechnung (Fahrzeuge als Punkte), Mittelpunkt auf das Ziel, naechste Plaetze zuordnen
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	TArray<MilSim::Formation::FExtent> Points;
+	Points.SetNum(Indices.Num());
+	TArray<FVector2D> Offsets;
+	TArray<float> Facings;
+	MilSim::Formation::LayoutElements(Params, Points, Offsets, &Facings);
+	FVector2D Mean = FVector2D::ZeroVector;
+	for (const FVector2D& O : Offsets)
+	{
+		Mean += O;
+	}
+	Mean /= FMath::Max(1, Offsets.Num());
+	const float Yaw = Direction.Rotation().Yaw;
+	TArray<FVector2D> Slots, Positions;
+	for (int32 k = 0; k < Offsets.Num(); ++k)
+	{
+		Slots.Add(FVector2D(Center + MilSim::Formation::RotateOffset(Offsets[k] - Mean, Yaw)));
+		Positions.Add(FVector2D(Store.GetTransforms()[Indices[k]].Location));
+	}
+	TArray<int32> SlotOf;
+	MilSim::Formation::AssignNearestSlots(Positions, Slots, SlotOf);
+	for (int32 k = 0; k < Indices.Num(); ++k)
+	{
+		const int32 Index = Indices[k];
+		const int32 Slot = SlotOf[k];
+		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
+		const FVector Location = Store.GetTransforms()[Index].Location;
+		const FVector Goal(Slots[Slot].X, Slots[Slot].Y, Location.Z);
+		Motion.FollowVehicle = FMilVehicleId();
+		Motion.bHasFinalYaw = bAlign;
+		Motion.FinalYaw = FRotator::NormalizeAxis(Yaw + Facings[Slot]);
+		Motion.Waypoints.Reset();
+		Motion.NextWaypoint = 0;
+		if (FVector::Dist2D(Location, Goal) < 300.f)
+		{
+			continue; // schon am Platz (nur ausrichten)
+		}
+		PlanLandPath(Location, Goal, Motion.Waypoints);
+		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
+		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
+		Motion.TargetLocation = Motion.Waypoints.Last();
+	}
+}
+
+void UMilVehicleMovementSubsystem::UpdatePendingPlacements()
+{
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	for (int32 p = PendingPlacements.Num() - 1; p >= 0; --p)
+	{
+		FPendingPlacement& Placement = PendingPlacements[p];
+		TArray<int32> Indices;
+		bool bArrived = true;
+		for (const FMilVehicleId Vehicle : Placement.Vehicles)
+		{
+			const int32 Index = Store.IndexOf(Vehicle);
+			if (Index == INDEX_NONE || Store.GetStates()[Index].bDestroyed)
+			{
+				continue;
+			}
+			const FMilVehicleMotion& Motion = Store.GetMotions()[Index];
+			// Fahrzeuge ohne Fahrer bleiben zurueck und halten die Aufstellung nicht auf
+			if (CanDriveIndex(Index) && (Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) || FMath::Abs(Motion.Speed) > 10.f))
+			{
+				bArrived = false;
+				break;
+			}
+			if (CanDriveIndex(Index))
+			{
+				Indices.Add(Index);
+			}
+		}
+		if (!bArrived)
+		{
+			continue;
+		}
+		const FPendingPlacement Done = Placement;
+		PendingPlacements.RemoveAt(p);
+		if (!Indices.IsEmpty())
+		{
+			DriveToSlots(Indices, Done.Center, Done.Direction, Done.Params, false, true);
+			UE_LOG(LogMilSim, Log, TEXT("Fahrzeugformation: %d Fahrzeuge nehmen ihre Plaetze ein"), Indices.Num());
 		}
 	}
 }
@@ -275,6 +540,10 @@ void UMilVehicleMovementSubsystem::Stop(TConstArrayView<FMilVehicleId> Vehicles)
 void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 {
 	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	if (!PendingPlacements.IsEmpty())
+	{
+		UpdatePendingPlacements();
+	}
 	NoiseRanges.SetNumZeroed(Store.Num());
 	Surfaces.SetNum(Store.Num());
 	if (LastGroundTrace.Num() != Store.Num())
@@ -314,7 +583,28 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		const FVector Ahead = Transform.Location + AheadDirection * (Definition->Dimensions.X * 0.5f + FMath::Max(0.f, Motion.Speed) * 0.3f + 100.f);
 		const bool bWaterAhead = IsWater(Ahead);
 		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f) : (bWaterAhead ? 0.f : 1.f);
-		const float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor;
+		float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor;
+		// Kolonne (F-M4): Abstand zum Vorderfahrzeug halten (unter halbem Abstand anhalten)
+		if (Motion.FollowVehicle.IsValid())
+		{
+			const int32 Front = Store.IndexOf(Motion.FollowVehicle);
+			if (Front == INDEX_NONE || !Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
+			{
+				Motion.FollowVehicle = FMilVehicleId();
+			}
+			else
+			{
+				const float Gap = FVector::Dist2D(Transform.Location, Store.GetTransforms()[Front].Location);
+				const float Half = 0.5f * FMath::Max(1.f, Motion.FollowDistance);
+				SpeedFactor *= FMath::Clamp((Gap - Half) / Half, 0.f, 1.f);
+			}
+		}
+		// Ausrichten am Platz (F-M4, z. B. 360 Grad: Front nach aussen) - vereinfacht auf der Stelle
+		if (Motion.bHasFinalYaw && !Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && FMath::Abs(Motion.Speed) < 10.f && bCanDrive)
+		{
+			Transform.Yaw = FMath::FixedTurn(Transform.Yaw, Motion.FinalYaw, AlignYawRate * StepSeconds);
+			Motion.bHasFinalYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, Motion.FinalYaw)) > 0.5f;
+		}
 		if (MediumFactor <= 0.f && Motion.Speed > 0.f)
 		{
 			Motion.Speed = 0.f; // Ufer bzw. Wasserrand: anhalten

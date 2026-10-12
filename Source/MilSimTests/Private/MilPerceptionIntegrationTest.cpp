@@ -66,11 +66,6 @@ bool FMilPerceptionIntegrationTest::RunTest(const FString& Parameters)
 		// Alle roten bis auf R weit weg (ausser Hoer- und Sichtweite), R vor die blaue Gruppe
 		FVector BlueCenter;
 		Store.ComputeCentroid(BlueUnits, BlueCenter);
-		float BlueRadius = 0.f;
-		for (const FMilUnitId U : BlueUnits)
-		{
-			BlueRadius = FMath::Max(BlueRadius, static_cast<float>(FVector::Dist2D(Store.FindTransform(U)->Location, BlueCenter)));
-		}
 		Formations->SetDetached(RedUnits, true);
 		auto Place = [&](FMilUnitId Unit, const FVector& Location)
 		{
@@ -90,7 +85,13 @@ bool FMilPerceptionIntegrationTest::RunTest(const FString& Parameters)
 		{
 			Place(RedUnits[i], BlueCenter + FVector(-200000.f, 20000.f * i, 0.f));
 		}
-		auto Distance = [&](float FromEdge) { return BlueCenter + FVector(BlueRadius + FromEdge, 0.f, 0.f); };
+		// Abstand vom vordersten blauen Soldaten in +X (Formationskapitel: Gruppen in Schuetzenreihe sind tief gegliedert)
+		float FrontX = -TNumericLimits<float>::Max();
+		for (const FMilUnitId U : BlueUnits)
+		{
+			FrontX = FMath::Max(FrontX, static_cast<float>(Store.FindTransform(U)->Location.X));
+		}
+		auto Distance = [&](float FromEdge) { return FVector(FrontX + FromEdge, BlueCenter.Y, BlueCenter.Z); };
 
 		// (1) 350 m vom naechsten blauen Soldaten: gesehen, kein Ziel
 		Place(R, Distance(35000.f));

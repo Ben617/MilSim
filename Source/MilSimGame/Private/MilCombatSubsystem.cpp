@@ -400,8 +400,17 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const int32 Num = Store.Num();
+	if (FriendlyBlockSteps.Num() != Num)
+	{
+		FriendlyBlockSteps.Init(0, Num);
+	}
 	for (int32 i = 0; i < Num; ++i)
 	{
+		if (FriendlyBlockSteps[i] > 0)
+		{
+			--FriendlyBlockSteps[i];
+			continue; // eigene Leute standen eben noch in der Schusslinie (Feuerpause, siehe unten)
+		}
 		const FMilUnitCombat& UnitCombat = Store.GetCombat()[i];
 		const int32 Target = Store.IndexOf(UnitCombat.Target);
 		const int32 TargetVehicle = Target == INDEX_NONE ? VehicleSubsystem->GetStore().IndexOf(UnitCombat.TargetVehicle) : INDEX_NONE;
@@ -438,6 +447,7 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 			if (bBlocked)
 			{
 				Stats.FindOrAdd(OwnFaction).FriendlyBlocked++;
+				FriendlyBlockSteps[i] = FriendlyBlockRecheckSteps;
 				continue;
 			}
 		}

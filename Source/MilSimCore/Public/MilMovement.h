@@ -42,6 +42,7 @@ namespace MilSim::Movement
 		int32 UnitIndex = INDEX_NONE;
 		int32 AnchorIndex = INDEX_NONE;
 		FVector2D Offset = FVector2D::ZeroVector;
+		float FacingOffset = 0.f;	// Blickrichtung im Stand relativ zum Anker (F-M1)
 	};
 
 	// Formationsfolgen: jede Einheit strebt ihren Platz relativ zum (bereits aktualisierten) Anker an.

@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilFormationLayout.h"
 #include "MilVehicleMovementSubsystem.generated.h"
 
 class UMilVehicleSubsystem;
@@ -27,7 +28,14 @@ public:
 	// Fahrzeuge nebeneinander zum Ziel (Front zum Ziel); BackOffset: so weit hinter dem Ziel anhalten (Fahrzeug folgt
 	// der abgesessenen Gruppe). Liefert die Zahl der Fahrzeuge mit Weg.
 	int32 ExecuteMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, float BackOffset = 0.f);
+	// Fahrzeugformation (F-M4, nur Landfahrzeuge; Boote/Luftfahrzeuge wie ExecuteMove): Kolonne faehrt in der Spur des ersten
+	// Fahrzeugs mit Abstand, andere Formen fahren ihre Plaetze an. Formen "nur im Stand" fahren in der Ersatzform und nehmen am
+	// Ziel ihre Plaetze ein (Ausrichten am Platz). Facing: Formationsfront vorgeben (sonst Richtung zum Ziel).
+	int32 ExecuteFormationMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, const FMilVehicleFormationOrder& Formation,
+		float BackOffset = 0.f, const FVector* Facing = nullptr);
 	void Stop(TConstArrayView<FMilVehicleId> Vehicles);
+	// Wartende Aufstellungen (Formen "nur im Stand"), fuer Tests/Anzeige
+	int32 NumPendingPlacements() const { return PendingPlacements.Num(); }
 
 	bool IsMoving(FMilVehicleId Vehicle) const;
 	// Fahrbereit: Fahrer handlungsfaehig, Kraftstoff vorhanden, Antrieb nicht zerstoert, Fahrzeug nicht zerstoert
@@ -66,4 +74,20 @@ private:
 	// Ort der letzten Bodenhoehen-Messung je Fahrzeugindex (P5-M9: Spur nur nach 2 m Fahrt)
 	TArray<FVector> LastGroundTrace;
 	TArray<FGameplayTag> Surfaces;
+
+	// Fahrzeugformationen (F-M4)
+	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints) const;
+	void DriveColumn(TConstArrayView<int32> Indices, const FVector& Goal, const FVector& Direction, float Distance, bool bFast);
+	void DriveToSlots(TConstArrayView<int32> Indices, const FVector& Center, const FVector& Direction, const FMilFormationParams& Params, bool bFast, bool bAlign);
+	void UpdatePendingPlacements();
+	struct FPendingPlacement
+	{
+		TArray<FMilVehicleId> Vehicles;
+		FVector Center = FVector::ZeroVector;
+		FVector Direction = FVector::ForwardVector;
+		FMilFormationParams Params;
+	};
+	TArray<FPendingPlacement> PendingPlacements;
+	void CancelPlacements(TConstArrayView<FMilVehicleId> Vehicles);
+	static constexpr float AlignYawRate = 30.f;
 };

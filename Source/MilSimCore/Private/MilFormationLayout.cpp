@@ -26,7 +26,86 @@ namespace MilSim::Formation
 		return FVector(Offset.X * C - Offset.Y * S, Offset.X * S + Offset.Y * C, 0.f);
 	}
 
-	void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets)
+	namespace
+	{
+		// Plaetze (Formationsrahmen) auf die Elemente verteilen: Element 0 (Fuehrer) auf LeaderSlot, die uebrigen der Reihe nach
+		void AssignSlots(TConstArrayView<FVector2D> Slots, int32 LeaderSlot, TArray<FVector2D>& OutOffsets)
+		{
+			const FVector2D Origin = Slots[LeaderSlot];
+			int32 Next = 0;
+			for (int32 i = 0; i < OutOffsets.Num(); ++i)
+			{
+				if (i == 0)
+				{
+					OutOffsets[0] = FVector2D::ZeroVector;
+					continue;
+				}
+				if (Next == LeaderSlot)
+				{
+					++Next;
+				}
+				OutOffsets[i] = Slots[Next++] - Origin;
+			}
+		}
+
+		// Blickrichtung je Element aus der Lage der Plaetze (F-M1)
+		void ComputeFacings(EMilFormationFacing Facing, TConstArrayView<FVector2D> Offsets, TArray<float>& OutFacings)
+		{
+			const int32 Num = Offsets.Num();
+			OutFacings.Init(0.f, Num);
+			if (Num <= 1 || Facing == EMilFormationFacing::Front)
+			{
+				return;
+			}
+			FVector2D Center = FVector2D::ZeroVector;
+			for (const FVector2D& O : Offsets)
+			{
+				Center += O;
+			}
+			Center /= Num;
+			int32 Front = 0, Back = 0, Left = 0, Right = 0;
+			for (int32 i = 1; i < Num; ++i)
+			{
+				Front = Offsets[i].X > Offsets[Front].X + 1.f ? i : Front;
+				Back = Offsets[i].X < Offsets[Back].X - 1.f ? i : Back;
+				Left = Offsets[i].Y < Offsets[Left].Y - 1.f ? i : Left;
+				Right = Offsets[i].Y > Offsets[Right].Y + 1.f ? i : Right;
+			}
+			for (int32 i = 0; i < Num; ++i)
+			{
+				const FVector2D Delta = Offsets[i] - Center;
+				switch (Facing)
+				{
+				case EMilFormationFacing::Outward:
+					OutFacings[i] = Delta.SizeSquared() > 1.f ? FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)) : 0.f;
+					break;
+				case EMilFormationFacing::Sectors:
+					OutFacings[i] = i == Front ? 0.f : i == Back ? 180.f : (Delta.Y >= 0.f ? 90.f : -90.f);
+					break;
+				case EMilFormationFacing::Flanks:
+					OutFacings[i] = i == Left ? -90.f : i == Right ? 90.f : 0.f;
+					break;
+				default:
+					break;
+				}
+			}
+		}
+
+		void LayoutShape(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets);
+	}
+
+	void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets, TArray<float>* OutFacings)
+	{
+		LayoutShape(Params, Elements, OutOffsets);
+		if (OutFacings)
+		{
+			ComputeFacings(Params.Facing, OutOffsets, *OutFacings);
+		}
+	}
+
+	namespace
+	{
+	void LayoutShape(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets)
 	{
 		const int32 Num = Elements.Num();
 		OutOffsets.Reset(Num);
@@ -37,6 +116,118 @@ namespace MilSim::Formation
 		}
 		const float S = Params.Spacing;
 		const float D = Params.DepthSpacing;
+		// Zellgroesse fuer Raster-/Ringformen: groesste Ausdehnung plus Abstand
+		float MaxAbsX = 0.f, MaxAbsY = 0.f;
+		for (const FExtent& E : Elements)
+		{
+			MaxAbsX = FMath::Max(MaxAbsX, E.MaxAbsX());
+			MaxAbsY = FMath::Max(MaxAbsY, E.MaxAbsY());
+		}
+		const float CellY = 2.f * MaxAbsY + S;
+		const float CellX = 2.f * MaxAbsX + D;
+		TArray<FVector2D, TInlineAllocator<64>> Slots;
+
+		switch (Params.Shape)
+		{
+		case EMilFormationShape::File:
+		{
+			// Hintereinander im Zickzack, Fuehrer nach dem ersten Drittel (Benutzer)
+			for (int32 j = 0; j < Num; ++j)
+			{
+				Slots.Add(FVector2D(-j * CellX, (j % 2 == 0 ? -1.f : 1.f) * Params.Jitter));
+			}
+			AssignSlots(Slots, Num / 3, OutOffsets);
+			return;
+		}
+		case EMilFormationShape::Cluster:
+		{
+			// Zwei versetzte Reihen, Fuehrer in der Mitte (Benutzer)
+			const int32 Others = Num - 1;
+			const int32 FrontCount = (Others + 1) / 2;
+			const int32 BackCount = Others - FrontCount;
+			Slots.Add(FVector2D::ZeroVector);
+			for (int32 k = 0; k < FrontCount; ++k)
+			{
+				Slots.Add(FVector2D(0.5f * CellX, (k - (FrontCount - 1) * 0.5f) * CellY));
+			}
+			const float Stagger = BackCount == FrontCount ? 0.5f * CellY : 0.f;
+			for (int32 k = 0; k < BackCount; ++k)
+			{
+				Slots.Add(FVector2D(-0.5f * CellX, (k - (BackCount - 1) * 0.5f) * CellY + Stagger));
+			}
+			AssignSlots(Slots, 0, OutOffsets);
+			return;
+		}
+		case EMilFormationShape::Diamond:
+		{
+			// Ringe: vorne, rechts, links, hinten; ab dem zweiten Ring zuerst die Diagonalen
+			const float Radius = FMath::Max(CellX, CellY);
+			static const float FirstRing[] = { 0.f, 90.f, -90.f, 180.f };
+			static const float OuterRing[] = { 45.f, -45.f, 135.f, -135.f, 0.f, 90.f, -90.f, 180.f };
+			for (int32 j = 0; Slots.Num() < Num; ++j)
+			{
+				const int32 Ring = j < 4 ? 1 : 2 + (j - 4) / 8;
+				const float Angle = j < 4 ? FirstRing[j] : OuterRing[(j - 4) % 8];
+				const float Rad = FMath::DegreesToRadians(Angle);
+				Slots.Add(FVector2D(FMath::Cos(Rad), FMath::Sin(Rad)) * Radius * Ring);
+			}
+			AssignSlots(Slots, 0, OutOffsets);
+			return;
+		}
+		case EMilFormationShape::Perimeter:
+		{
+			// Ring mit Blick nach aussen; ab 5 Elementen steht der Fuehrer in der Mitte
+			const bool bLeaderCenter = Num >= 5;
+			const int32 OnRing = bLeaderCenter ? Num - 1 : Num;
+			const float Cell = FMath::Max(CellX, CellY);
+			const float Radius = FMath::Max(Cell, OnRing * Cell / (2.f * UE_PI));
+			if (bLeaderCenter)
+			{
+				Slots.Add(FVector2D::ZeroVector);
+			}
+			for (int32 k = 0; k < OnRing; ++k)
+			{
+				const float Rad = 2.f * UE_PI * k / OnRing;
+				Slots.Add(FVector2D(FMath::Cos(Rad), FMath::Sin(Rad)) * Radius);
+			}
+			AssignSlots(Slots, 0, OutOffsets);
+			return;
+		}
+		case EMilFormationShape::FileBlock:
+		{
+			// Fuehrer vorne, dahinter Reihen zu Columns (Zug-Kolonne 3 x n)
+			const int32 Columns = Params.Columns > 0 ? Params.Columns : 3;
+			Slots.Add(FVector2D::ZeroVector);
+			for (int32 i = 1; i < Num; ++i)
+			{
+				const int32 Row = (i - 1) / Columns;
+				const int32 Col = (i - 1) % Columns;
+				const int32 InRow = FMath::Min(Columns, Num - 1 - Row * Columns);
+				Slots.Add(FVector2D(-(Row + 1) * CellX, (Col - (InRow - 1) * 0.5f) * CellY));
+			}
+			AssignSlots(Slots, 0, OutOffsets);
+			return;
+		}
+		case EMilFormationShape::Dispersed:
+		{
+			// Raster mit reproduzierbarem Versatz (Startwert je Verband), Fuehrer vorne Mitte
+			const FBlockLayout Layout = ComputeBlockLayout(Num);
+			FRandomStream Random(static_cast<int32>(Params.Seed));
+			for (int32 Row = 0; Row < Layout.Rows && Slots.Num() < Num; ++Row)
+			{
+				const int32 InRow = FMath::Min(Layout.Columns, Num - Row * Layout.Columns);
+				for (int32 Col = 0; Col < InRow; ++Col)
+				{
+					const FVector2D Jitter(Random.FRandRange(-Params.Jitter, Params.Jitter), Random.FRandRange(-Params.Jitter, Params.Jitter));
+					Slots.Add(FVector2D(-Row * CellX, (Col - (InRow - 1) * 0.5f) * CellY) + Jitter);
+				}
+			}
+			AssignSlots(Slots, (FMath::Min(Layout.Columns, Num) - 1) / 2, OutOffsets);
+			return;
+		}
+		default:
+			break;
+		}
 
 		switch (Params.Shape)
 		{
@@ -96,14 +287,6 @@ namespace MilSim::Formation
 		case EMilFormationShape::DoubleColumn:
 		{
 			// Fuehrer vorne Mitte, dahinter Paare (links, rechts) in Reihen
-			float MaxAbsX = 0.f, MaxAbsY = 0.f;
-			for (const FExtent& E : Elements)
-			{
-				MaxAbsX = FMath::Max(MaxAbsX, E.MaxAbsX());
-				MaxAbsY = FMath::Max(MaxAbsY, E.MaxAbsY());
-			}
-			const float CellY = 2.f * MaxAbsY + S;
-			const float CellX = 2.f * MaxAbsX + D;
 			for (int32 i = 1; i < Num; ++i)
 			{
 				const int32 Row = (i - 1) / 2;
@@ -114,14 +297,6 @@ namespace MilSim::Formation
 		}
 		case EMilFormationShape::Block:
 		{
-			float MaxAbsX = 0.f, MaxAbsY = 0.f;
-			for (const FExtent& E : Elements)
-			{
-				MaxAbsX = FMath::Max(MaxAbsX, E.MaxAbsX());
-				MaxAbsY = FMath::Max(MaxAbsY, E.MaxAbsY());
-			}
-			const float CellY = 2.f * MaxAbsY + S;
-			const float CellX = 2.f * MaxAbsX + D;
 			const FBlockLayout Layout = ComputeBlockLayout(Num);
 
 			// Rasterplaetze: vorne zuerst, seitlich zentriert
@@ -148,7 +323,10 @@ namespace MilSim::Formation
 			}
 			break;
 		}
+		default:
+			break;
 		}
+	}
 	}
 
 	FMilUnitId FindAnchorUnit(const FMilOrganizationModel& Model, FMilOrgId Org, FUnitFilter IsAvailable)
@@ -192,6 +370,7 @@ namespace MilSim::Formation
 			FMilOrgId Org;		// gesetzt bei Untereinheit
 			FMilUnitId Anchor;	// Anker des Elements (Einheit selbst bzw. Anker der Untereinheit)
 			FVector2D Offset = FVector2D::ZeroVector;
+			float Facing = 0.f;	// Blickrichtung im Stand relativ zur Front (nur Einzel-Einheiten, F-M1)
 		};
 
 		struct FOrgLayout
@@ -230,8 +409,34 @@ namespace MilSim::Formation
 				TArray<FElement> Elements;
 				TArray<FExtent> Extents;
 				int32 LeaderElement = INDEX_NONE;
+				const FMilFormationParams OrgParams = Params(Org);
 
-				for (const FMilUnitId Unit : Node->Units)
+				if (OrgParams.bFlattenSubunits)
+				{
+					// Untereinheiten aufloesen (F-M1): alle Einheiten des Teilbaums als Einzel-Elemente
+					TArray<FMilUnitId> Units;
+					CollectFlatUnits(Org, Units);
+					const FMilUnitId Deputy = FindDeputy(*Node, Layout.Anchor);
+					for (const FMilUnitId Unit : Units)
+					{
+						if (Unit == Deputy)
+						{
+							continue;
+						}
+						if (Unit == Layout.Anchor)
+						{
+							LeaderElement = Elements.Num();
+						}
+						Elements.Add({ Unit, FMilOrgId(), Unit });
+						Extents.AddDefaulted();
+					}
+					if (Deputy.IsValid())
+					{
+						Elements.Add({ Deputy, FMilOrgId(), Deputy }); // Stellvertreter zuletzt (Schuetzenreihe: hinten)
+						Extents.AddDefaulted();
+					}
+				}
+				for (const FMilUnitId Unit : OrgParams.bFlattenSubunits ? TArrayView<const FMilUnitId>() : TArrayView<const FMilUnitId>(Node->Units))
 				{
 					if (!IsAvailable(Unit))
 					{
@@ -244,7 +449,7 @@ namespace MilSim::Formation
 					Elements.Add({ Unit, FMilOrgId(), Unit });
 					Extents.AddDefaulted();
 				}
-				for (const FMilOrgId Child : Node->Children)
+				for (const FMilOrgId Child : OrgParams.bFlattenSubunits ? TArrayView<const FMilOrgId>() : TArrayView<const FMilOrgId>(Node->Children))
 				{
 					if (Model.FindOrg(Child)->bIndependent)
 					{
@@ -272,14 +477,18 @@ namespace MilSim::Formation
 				}
 
 				TArray<FVector2D> Offsets;
-				LayoutElements(Params(Org), Extents, Offsets);
+				TArray<float> Facings;
+				LayoutElements(OrgParams, Extents, Offsets, &Facings);
 				if (Poses)
 				{
-					AssignByPose(Layout.Anchor, Elements, Extents, Offsets);
+					// Stellvertreter der Schuetzenreihe bleibt hinten (nicht nach Lage tauschen)
+					const bool bPinLast = OrgParams.bFlattenSubunits && OrgParams.Shape == EMilFormationShape::File && FindDeputy(*Node, Layout.Anchor).IsValid();
+					AssignByPose(Layout.Anchor, Elements, Extents, Offsets, Facings, bPinLast);
 				}
 				for (int32 i = 0; i < Elements.Num(); ++i)
 				{
 					Elements[i].Offset = Offsets[i];
+					Elements[i].Facing = Elements[i].Unit.IsValid() && i > 0 ? Facings[i] : 0.f;
 					Layout.Extent.Include(Extents[i], Offsets[i]);
 				}
 				Layout.Elements = MoveTemp(Elements);
@@ -298,7 +507,7 @@ namespace MilSim::Formation
 				{
 					if (Element.Anchor != Layout->Anchor)
 					{
-						Out.Add({ Element.Anchor, Layout->Anchor, Element.Offset });
+						Out.Add({ Element.Anchor, Layout->Anchor, Element.Offset, Element.Facing });
 					}
 					if (Element.Org.IsValid())
 					{
@@ -308,7 +517,7 @@ namespace MilSim::Formation
 			}
 
 			// Sollversaetze aller Einheiten relativ zum Anker von Org
-			void CollectUnitOffsets(FMilOrgId Org, const FVector2D& Base, TArray<TPair<FMilUnitId, FVector2D>>& Out)
+			void CollectUnitOffsets(FMilOrgId Org, const FVector2D& Base, TArray<TPair<FMilUnitId, FVector2D>>& Out, TArray<float>& OutFacings)
 			{
 				const FOrgLayout* Layout = Layouts.Find(Org);
 				if (!Layout || !Layout->Anchor.IsValid())
@@ -320,17 +529,60 @@ namespace MilSim::Formation
 					if (Element.Unit.IsValid())
 					{
 						Out.Add({ Element.Unit, Base + Element.Offset });
+						OutFacings.Add(Element.Facing);
 					}
 					else
 					{
-						CollectUnitOffsets(Element.Org, Base + Element.Offset, Out);
+						CollectUnitOffsets(Element.Org, Base + Element.Offset, Out, OutFacings);
 					}
 				}
 			}
 
 		private:
+			// Alle verfuegbaren Einheiten des Teilbaums (ohne selbststaendige Unterverbaende), eigene Einheiten zuerst
+			void CollectFlatUnits(FMilOrgId Org, TArray<FMilUnitId>& Out) const
+			{
+				const FMilOrgNode* Node = Model.FindOrg(Org);
+				if (!Node)
+				{
+					return;
+				}
+				for (const FMilUnitId Unit : Node->Units)
+				{
+					if (IsAvailable(Unit))
+					{
+						Out.Add(Unit);
+					}
+				}
+				for (const FMilOrgId Child : Node->Children)
+				{
+					const FMilOrgNode* ChildNode = Model.FindOrg(Child);
+					if (ChildNode && !ChildNode->bIndependent)
+					{
+						CollectFlatUnits(Child, Out);
+					}
+				}
+			}
+
+			// Stellvertreter: Fuehrer der letzten eingegliederten Untereinheit (verfuegbar, nicht der Anker)
+			FMilUnitId FindDeputy(const FMilOrgNode& Node, FMilUnitId Anchor) const
+			{
+				for (int32 c = Node.Children.Num() - 1; c >= 0; --c)
+				{
+					const FMilOrgNode* Child = Model.FindOrg(Node.Children[c]);
+					if (!Child || Child->bIndependent)
+					{
+						continue;
+					}
+					const FMilUnitId Leader = FindAnchorUnit(Model, Node.Children[c], IsAvailable);
+					return Leader != Anchor ? Leader : FMilUnitId();
+				}
+				return FMilUnitId();
+			}
+
 			// Plaetze innerhalb von Gruppen gleicher Ausdehnung nach aktueller Lage zuordnen (ohne Fuehrungselement)
-			void AssignByPose(FMilUnitId Anchor, const TArray<FElement>& Elements, const TArray<FExtent>& Extents, TArray<FVector2D>& InOutOffsets) const
+			void AssignByPose(FMilUnitId Anchor, const TArray<FElement>& Elements, const TArray<FExtent>& Extents, TArray<FVector2D>& InOutOffsets,
+				TArray<float>& InOutFacings, bool bPinLast) const
 			{
 				FVector2D AnchorLocation;
 				float AnchorYaw = 0.f;
@@ -347,6 +599,10 @@ namespace MilSim::Formation
 				};
 				TArray<bool> Done;
 				Done.Init(false, Elements.Num());
+				if (bPinLast)
+				{
+					Done.Last() = true;
+				}
 				for (int32 i = 1; i < Elements.Num(); ++i)
 				{
 					if (Done[i])
@@ -368,6 +624,7 @@ namespace MilSim::Formation
 						continue;
 					}
 					TArray<FVector2D> Positions, Slots;
+					TArray<float> SlotFacings;
 					bool bAllKnown = true;
 					for (const int32 Index : Group)
 					{
@@ -381,6 +638,7 @@ namespace MilSim::Formation
 						const FVector2D Delta = Location - AnchorLocation;
 						Positions.Add(FVector2D(FVector2D::DotProduct(Delta, Forward), FVector2D::DotProduct(Delta, Right)));
 						Slots.Add(InOutOffsets[Index]);
+						SlotFacings.Add(InOutFacings[Index]);
 					}
 					if (!bAllKnown)
 					{
@@ -391,6 +649,7 @@ namespace MilSim::Formation
 					for (int32 k = 0; k < Group.Num(); ++k)
 					{
 						InOutOffsets[Group[k]] = Slots[SlotOfElement[k]];
+						InOutFacings[Group[k]] = SlotFacings[SlotOfElement[k]];
 					}
 				}
 			}
@@ -515,7 +774,7 @@ namespace MilSim::Formation
 		}
 		Result.Anchor = Layout->Anchor;
 		Result.Extent = Layout->Extent;
-		Builder.CollectUnitOffsets(Org, FVector2D::ZeroVector, Result.UnitOffsets);
+		Builder.CollectUnitOffsets(Org, FVector2D::ZeroVector, Result.UnitOffsets, Result.UnitFacings);
 		for (const TPair<FMilUnitId, FVector2D>& Pair : Result.UnitOffsets)
 		{
 			Result.Center += Pair.Value;

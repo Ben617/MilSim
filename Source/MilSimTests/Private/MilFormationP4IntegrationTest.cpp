@@ -16,7 +16,7 @@
 
 // Formationen im PIE (P4-M3), direkte Schritte:
 // (1) Feindkontakt -> Abstaende gespreizt (~1,5x), nach Kontaktende + Haltezeit wieder normal;
-// (2) Formationswechsel waehrend des Marsches (Linie -> Staffel rechts) -> Auftrag erfuellt, alle auf ihrem Platz;
+// (2) Formationswechsel waehrend des Marsches (nebeneinander -> hintereinander, Formationskapitel) -> Auftrag erfuellt, alle auf ihrem Platz;
 // (3) Ziel am Navmesh-Rand (Plaetze teils ausserhalb) -> Auftrag wird trotzdem erfuellt, alle auf dem Navmesh.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFormationP4IntegrationTest, "MilSim.Game.Integration.FormationsP4",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -124,14 +124,14 @@ bool FMilFormationP4IntegrationTest::RunTest(const FString& Parameters)
 		Store.ComputeCentroid(Units, Center);
 		const FMilCommandId March = Submit(MilSimTags::Command_Move, Center + FVector(-5000.f, 2000.f, 0.f), FGameplayTag());
 		Simulation->RunStepsImmediately(40);
-		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.EchelonRight")));
+		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.ColumnOfUnits")));
 		const FMilOrder* MarchOrder = WaitOrder(March, 2000);
 		TestTrue(TEXT("Marsch mit Formationswechsel erfuellt"), MarchOrder && MarchOrder->Status == EMilOrderStatus::Succeeded);
 		Simulation->RunStepsImmediately(20);
-		TestTrue(FString::Printf(TEXT("Staffel rechts eingenommen (max. Abweichung %.0f cm)"), WorstSlotError()), WorstSlotError() < 60.0);
+		TestTrue(FString::Printf(TEXT("Hintereinander eingenommen (max. Abweichung %.0f cm)"), WorstSlotError()), WorstSlotError() < 60.0);
 
 		// (3) Ziel am Navmesh-Rand (Volumen +-100 m): vordere Plaetze ausserhalb
-		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Line")));
+		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
 		const FMilCommandId Edge = Submit(MilSimTags::Command_Move, FVector(0.f, 9900.f, 0.f), FGameplayTag());
 		const FMilOrder* EdgeOrder = WaitOrder(Edge, 3000);
 		if (const FMilOrder* Running = Orders->FindOrder(Edge))

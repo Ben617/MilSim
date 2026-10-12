@@ -57,6 +57,11 @@ struct FMilVehicleMotion
 	FVector TargetLocation = FVector::ZeroVector;
 	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
 	bool bAirborne = false;
+	// Fahrzeugformationen (F-M4): Kolonne - Abstand zum Vorderfahrzeug halten; am Ziel auf FinalYaw ausrichten
+	FMilVehicleId FollowVehicle;
+	float FollowDistance = 0.f;
+	float FinalYaw = 0.f;
+	bool bHasFinalYaw = false;
 };
 
 struct FMilVehicleState

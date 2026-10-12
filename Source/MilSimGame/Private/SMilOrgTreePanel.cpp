@@ -1,4 +1,5 @@
 #include "SMilOrgTreePanel.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "MilSimProfiling.h"
 #include "MilOrderSubsystem.h"
 #include "MilContextCommand.h"
@@ -140,6 +141,10 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					.Text(this, &SMilOrgTreePanel::GetPerfStatsText)
 					.ColorAndOpacity(FLinearColor(0.6f, 0.9f, 0.9f))
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					SAssignNew(FormationBox, SVerticalBox)
+				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
 					SAssignNew(TreeView, STreeView<TSharedPtr<FMilOrgTreeItem>>)
@@ -205,6 +210,7 @@ TSharedPtr<FMilOrgTreeItem> SMilOrgTreePanel::BuildItem(FMilOrgId Org) const
 
 void SMilOrgTreePanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
+	RefreshFormationBox();
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	if (bTreeDirty)
 	{
@@ -522,6 +528,98 @@ FText SMilOrgTreePanel::GetDetailsText() const
 }
 
 #undef LOCTEXT_NAMESPACE
+
+void SMilOrgTreePanel::RefreshFormationBox()
+{
+	if (!FormationBox.IsValid() || !PlayerController.IsValid())
+	{
+		return;
+	}
+	AMilPlayerController::FFormationChoices Choices;
+	const bool bAny = PlayerController->GetFormationChoices(Choices);
+	// Signatur: nur neu aufbauen, wenn sich etwas Sichtbares aendert
+	FString Signature = bAny ? Choices.Header : FString();
+	for (const TArray<AMilPlayerController::FFormationChoice>* List : { &Choices.Infantry, &Choices.Vehicles })
+	{
+		Signature += TEXT("|");
+		for (const AMilPlayerController::FFormationChoice& Choice : *List)
+		{
+			Signature += Choice.Tag.ToString() + (Choice.bActive ? TEXT("*") : TEXT("")) + (Choice.bSubstituted ? TEXT("~") : TEXT(""));
+		}
+	}
+	if (Signature == FormationSignature)
+	{
+		return;
+	}
+	FormationSignature = Signature;
+	FormationBox->ClearChildren();
+	if (!bAny)
+	{
+		FormationBox->AddSlot().AutoHeight()
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("Formation: Verband im Baum anklicken")))
+			.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
+		];
+		return;
+	}
+	FormationBox->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock)
+		.Text(FText::FromString(TEXT("Formation – ") + Choices.Header + (Choices.bMixedEchelons ? TEXT("  (verschiedene Ebenen)") : TEXT(""))))
+		.ColorAndOpacity(FLinearColor(0.7f, 0.9f, 1.f))
+		.AutoWrapText(true)
+	];
+	auto AddList = [this](const TArray<AMilPlayerController::FFormationChoice>& List, bool bVehicle)
+	{
+		if (List.IsEmpty())
+		{
+			return;
+		}
+		TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2.f, 2.f));
+		Wrap->AddSlot()
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(bVehicle ? TEXT("Fz (Strg+Num):") : TEXT("Soldaten (Num):")))
+			.ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.8f))
+		];
+		for (int32 k = 0; k < List.Num(); ++k)
+		{
+			const AMilPlayerController::FFormationChoice& Choice = List[k];
+			FString Label = FString::Printf(TEXT("%d %s"), k + 1, *Choice.Name);
+			if (!Choice.Hint.IsEmpty())
+			{
+				Label += FString::Printf(TEXT(" (%s)"), *Choice.Hint);
+			}
+			if (Choice.bSubstituted)
+			{
+				Label += FString::Printf(TEXT(" – jetzt %s"), *Choice.SubstituteName);
+			}
+			const FGameplayTag Tag = Choice.Tag;
+			const FLinearColor Color = Choice.bSubstituted ? FLinearColor(0.6f, 0.6f, 0.6f) : Choice.bActive ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White;
+			Wrap->AddSlot()
+			[
+				SNew(SButton)
+				.Text(FText::FromString(Label))
+				.ButtonColorAndOpacity(Color)
+				.OnClicked_Lambda([this, Tag]()
+				{
+					if (PlayerController.IsValid())
+					{
+						PlayerController->RequestFormation(Tag);
+					}
+					return FReply::Handled();
+				})
+			];
+		}
+		FormationBox->AddSlot().AutoHeight()
+		[
+			Wrap
+		];
+	};
+	AddList(Choices.Infantry, false);
+	AddList(Choices.Vehicles, true);
+}
 
 FText SMilOrgTreePanel::GetDefaultROEText() const
 {

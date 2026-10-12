@@ -28,6 +28,16 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")
 	TObjectPtr<UBoxComponent> Box;
 
+	// Wasser sichtbar (F-M6): Wasserflaeche in dieser Hoehe ueber dem Volumenmittelpunkt, sandfarbener Uferstreifen ringsum
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (Units = "Centimeters"))
+	float WaterSurfaceHeight = 8.f;
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<class UStaticMeshComponent> WaterPlane;
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TArray<TObjectPtr<class UStaticMeshComponent>> ShorePlanes;
+
 	bool ContainsPoint(const FVector& Point) const;
 
 protected:
@@ -35,6 +45,8 @@ protected:
 	virtual void BeginPlay() override;
 	// Wasser sperrt das Navmesh; liefert true, wenn sich etwas geaendert hat
 	bool ApplyNavigationBlocking();
+	// Wasserflaeche und Uferstreifen an Groesse/Untergrund anpassen (F-M6)
+	void UpdateWaterVisuals();
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 };
 
