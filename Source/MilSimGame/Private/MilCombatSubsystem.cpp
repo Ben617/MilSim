@@ -626,6 +626,36 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			MilSim::Weapons::Tick(Station.Weapon, Station.Stats, StepSeconds);
 			const FVector Muzzle = Transform.Location + FVector(0.f, 0.f, StationDef.MountHeight);
 			const FGameplayTag& Faction = Identity.Faction;
+			if (StationDef.Weapon && StationDef.Weapon->Secondary.bIndirect)
+			{
+				// Geschuetz (E-M8): nur Feuerauftraege, keine eigene Zielsuche
+				FMilFireMission& Mission = Station.Mission;
+				int32 Ammo = INDEX_NONE;
+				for (int32 a = 0; a < Station.Rounds.Num() && Ammo == INDEX_NONE; ++a)
+				{
+					Ammo = Station.Rounds[a] > 0 ? a : INDEX_NONE;
+				}
+				if (!Mission.IsActive() || Ammo == INDEX_NONE || MilSim::Weapons::TryFire(Station.Weapon, Station.Stats) != EMilFireResult::Fired)
+				{
+					continue;
+				}
+				const FMilSecondaryWeaponParams& P = StationDef.Weapon->Secondary;
+				const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[GunnerIndex].Factors.Dispersion;
+				if (!LaunchShell(Muzzle, Mission.Target, *StationDef.Weapon, Dispersion, Station.RandomSeed, Store.GetIdentities()[GunnerIndex].Id, Faction, Identity.Id))
+				{
+					Mission.RoundsLeft = 0;
+					continue;
+				}
+				--Station.Rounds[Ammo];
+				++Station.ShotsFired;
+				--Mission.RoundsLeft;
+				Mission.AdjustFactor = FMath::Max(P.MinAdjust, Mission.AdjustFactor * P.AdjustPerRound);
+				Station.Yaw = FRotator::NormalizeAxis((Mission.Target - Muzzle).GetSafeNormal2D().Rotation().Yaw - Transform.Yaw);
+				Stats.FindOrAdd(Faction).IndirectShots++;
+				PerceptionSubsystem->NotifyShot(GunnerIndex);
+				UE_LOG(LogMilSim, Log, TEXT("%s: Geschuetzfeuer auf %s (noch %d im Auftrag)"), *Identity.Id.ToString(), *Mission.Target.ToCompactString(), Mission.RoundsLeft);
+				continue;
+			}
 			const float SightRange = Definition->Perception.SightRange;
 
 			// Ziel pruefen bzw. suchen (2 Hz): Soldaten zuerst, dann Fahrzeuge (Durchschlag der besten Munition)
@@ -1019,7 +1049,7 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 			{
 				const FVector Segment = Grenade.Shell.Position - Before;
 				float VehicleDistance = 0.f;
-				const int32 Vehicle = TraceVehicles(Before, Segment.GetSafeNormal(), static_cast<float>(Segment.Size()), FMilVehicleId(), VehicleDistance);
+				const int32 Vehicle = TraceVehicles(Before, Segment.GetSafeNormal(), static_cast<float>(Segment.Size()), Grenade.ShooterVehicle, VehicleDistance);
 				if (Vehicle != INDEX_NONE)
 				{
 					Grenade.Target = Before + Segment.GetSafeNormal() * VehicleDistance;

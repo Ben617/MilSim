@@ -47,6 +47,7 @@ namespace MilSimTags
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_CloseCombat);
 	// Kapitel Ausruestung (E-M6)
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_Secondary);
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Command_FireMission);
 
 	// Fahrzeuge (P5-M2): Sitzrollen, Schadensbereiche, Munitionsarten
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(SeatRole_Driver);

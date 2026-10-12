@@ -82,6 +82,7 @@ bool UMilUnitSubsystem::SetSecondaryWeapon(FMilUnitId Id, const UMilWeaponDefini
 	{
 		Secondary->Weapon = Weapon;
 		Secondary->Ammo = FMath::Max(0, Ammo);
+		Secondary->SetupLeft = Weapon->Secondary.SetupSeconds; // Steilfeuerwaffe startet abgebaut (E-M8)
 	}
 	return true;
 }

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilWeaponDefinition.h"
 #include "MilCombatData.generated.h"
 
 // Kampfbezogener Laufzeitzustand je Einheit (spaetere Mass-Fragmente).
@@ -101,6 +102,10 @@ struct MILSIMCORE_API FMilUnitSecondary
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	float PhaseSeconds = 0.f;
+
+	// Steilfeuer (E-M8): Feuerauftrag, Restzeit bis aufgebaut (<= 0 = feuerbereit)
+	FMilFireMission Mission;
+	float SetupLeft = 0.f;
 
 	bool IsBusy() const { return Phase != EMilSecondaryPhase::None; }
 };

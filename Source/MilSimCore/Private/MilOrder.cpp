@@ -59,7 +59,7 @@ namespace MilSim::Orders
 			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;
 			T.bFocusTargetUnit = true;
 		}
-		else if (Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_CloseCombat || Type == MilSimTags::Command_Secondary)
+		else if (Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_CloseCombat || Type == MilSimTags::Command_Secondary || Type == MilSimTags::Command_FireMission)
 		{
 			// Handgranate / Nahkampf (N-M4/N-M5): sofort erfuellt, Wurf bzw. Ansturm laeuft im Kampfsystem
 			T.bIsOrder = true;

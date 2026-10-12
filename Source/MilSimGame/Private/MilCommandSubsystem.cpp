@@ -551,6 +551,13 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 		}
 		UE_LOG(LogMilSimCommand, Log, TEXT("Handgranate auf %s: %d Wuerfe"), *Request.TargetLocation.ToCompactString(), Thrown);
 	}
+	// Feueranforderung (E-M8): naechster Moerser bzw. naechstes Geschuetz der Fraktion, das die Anfordernden erreichen
+	if (Request.CommandType == MilSimTags::Command_FireMission)
+	{
+		const FString Shooter = CombatSubsystem->RequestFireMission(Request.IssuerFaction, Units, Request.TargetLocation);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Feueranforderung auf %s: %s"), *Request.TargetLocation.ToCompactString(),
+			Shooter.IsEmpty() ? TEXT("keine Steilfeuerwaffe erreichbar") : *Shooter);
+	}
 	// Zusatzwaffe (E-M6): der naechste Soldat mit passender Zusatzwaffe und Bestand (Parameter = Waffenkategorie, leer = passend zum Ziel)
 	if (Request.CommandType == MilSimTags::Command_Secondary)
 	{

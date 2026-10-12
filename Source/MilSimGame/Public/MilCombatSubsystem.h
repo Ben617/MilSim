@@ -43,6 +43,8 @@ public:
 		int32 SecondaryShots = 0;  // E-M6: Schuesse aus Zusatzwaffen (Panzerfaust, Granatpistole, Signal, Leuchtkugel)
 		int32 ChargesPlaced = 0;   // E-M6: gelegte Sprengladungen
 		int32 SecondaryCasualties = 0;
+		int32 FireMissions = 0;    // E-M8: angenommene Feueranforderungen
+		int32 IndirectShots = 0;   // E-M8: Schuss aus Moerser bzw. Geschuetz
 	};
 
 	// Leuchtkugel bzw. Signalmarke (E-M6)
@@ -58,6 +60,10 @@ public:
 	bool ThrowGrenade(int32 ThrowerIndex, const FVector& Target);
 	// Zusatzwaffe (E-M6): Auftrag an einen Soldaten - Ziel Fahrzeug (Panzerfaust, Sprengladung) bzw. Ort; false, wenn nicht moeglich
 	bool OrderSecondary(int32 UnitIndex, const FVector& Location, FMilVehicleId TargetVehicle);
+	// Feueranforderung (E-M8): naechste feuerbereite Steilfeuerwaffe der Fraktion (Moerser eines Soldaten bzw. Geschuetz eines
+	// Fahrzeugs) in Reichweite, erreichbar fuer die Anfordernden (Funker oder Rufweite); Rounds <= 0 = Standard der Waffe.
+	// Liefert eine Beschreibung des Schuetzen (leer = keiner)
+	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0);
 	// Passt die Zusatzwaffe zum Ziel (Fahrzeug bzw. Ort) und zur gewuenschten Kategorie (leer = beliebig)?
 	static bool SecondaryFits(const UMilWeaponDefinition& Weapon, bool bVehicleTarget, const FGameplayTag& WeaponClass);
 	TConstArrayView<FMilMarker> GetFlares() const { return Flares; }
@@ -184,6 +190,7 @@ private:
 		MilSim::Shell::FState Shell;			// Flugbahn (E-M3)
 		const UMilWeaponDefinition* Weapon = nullptr;	// Zusatzwaffe (E-M6); nullptr = Handgranate
 		int32 HitVehicle = INDEX_NONE;			// Volltreffer auf ein Fahrzeug (Index)
+		FMilVehicleId ShooterVehicle;			// abgefeuert von diesem Fahrzeug (Geschuetz): nicht treffbar
 	};
 	// Gelegte Sprengladung (E-M6): folgt dem Fahrzeug, an dem sie liegt
 	struct FMilCharge
@@ -204,6 +211,13 @@ private:
 	void UpdateSecondary(float StepSeconds, const FMilSpatialGrid& Grid);
 	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
 	bool FireSecondary(int32 UnitIndex);
+	// Geschoss einer Waffe abfeuern (Streuung DispersionScale x Waffe x Entfernung); false = ausser Reichweite
+	bool LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
+		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId());
+	// Steilfeuer (E-M8): Moerser eines Soldaten bzw. Geschuetz; Streuungsfaktor fuer den naechsten Schuss
+	void UpdateMortar(int32 UnitIndex, float StepSeconds);
+	float MissionDispersion(const FMilFireMission& Mission, const FMilSecondaryWeaponParams& P, const FGameplayTag& Faction) const;
+	bool HasMortarCrew(int32 UnitIndex, const FMilSecondaryWeaponParams& P) const;
 	void ExplodeSecondary(const FMilGrenade& Shell, const FMilSpatialGrid& Grid);
 	void DetonateCharge(const FMilCharge& Charge, const FMilSpatialGrid& Grid);
 	// Sprengwirkung auf Soldaten (und Fahrzeuge, wenn VehicleClass gesetzt); Gegner ausgeschaltet bzw. Getroffene

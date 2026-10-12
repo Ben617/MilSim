@@ -749,6 +749,7 @@ void SMilOrgTreePanel::RefreshTacticBox()
 	AddButton(TEXT("Unterdruecken"), MilSimTags::Command_Neutralize, FGameplayTag());
 	AddButton(TEXT("Handgranate"), MilSimTags::Command_Grenade, FGameplayTag());
 	AddButton(TEXT("Nahkampf"), MilSimTags::Command_CloseCombat, FGameplayTag());
+	AddButton(TEXT("Feueranforderung"), MilSimTags::Command_FireMission, FGameplayTag());
 	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
 	{
 		AddButton(Secondary.Value, MilSimTags::Command_Secondary, Secondary.Key);

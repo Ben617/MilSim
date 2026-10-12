@@ -55,6 +55,7 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Grenade) { return TEXT("Handgranate"); }
 		if (CommandType == MilSimTags::Command_CloseCombat) { return TEXT("Nahkampf"); }
 		if (CommandType == MilSimTags::Command_Secondary) { return TEXT("Zusatzwaffe"); }
+		if (CommandType == MilSimTags::Command_FireMission) { return TEXT("Feueranforderung"); }
 		return TEXT("?");
 	}
 }

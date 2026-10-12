@@ -6,6 +6,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilMorale.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilPosture.h"
 #include "MilSimLog.h"
@@ -258,6 +259,11 @@ void UMilCombatSubsystem::UpdateSecondary(float StepSeconds, const FMilSpatialGr
 			continue;
 		}
 		const FMilSecondaryWeaponParams& P = Secondary.Weapon->Secondary;
+		if (P.bIndirect)
+		{
+			UpdateMortar(i, StepSeconds); // Steilfeuer nur auf Feueranforderung (E-M8)
+			continue;
+		}
 		const int32 Vehicle = VStore.IndexOf(Secondary.TargetVehicle);
 		if (Secondary.TargetVehicle.IsValid() && Vehicle != INDEX_NONE)
 		{
@@ -379,19 +385,35 @@ bool UMilCombatSubsystem::FireSecondary(int32 UnitIndex)
 	{
 		return false;
 	}
-	const FMilWeaponStats& W = Secondary.Weapon->Stats;
-	const FMilSecondaryWeaponParams& P = Secondary.Weapon->Secondary;
 	const FVector Muzzle = Store.GetTransforms()[UnitIndex].Location + FVector(0.f, 0.f, FMath::Max(60.f, Heights[UnitIndex] * 0.85f));
 	const int32 Vehicle = VehicleSubsystem->GetStore().IndexOf(Secondary.TargetVehicle);
-	FVector Aim = Vehicle != INDEX_NONE ? GetVehicleAimPoint(Vehicle) : Secondary.TargetLocation;
-	// Streuung (reproduzierbar je Einheit) nach Entfernung, Waffe und Erfahrung
-	FMilUnitCombat& Combat = Store.GetCombatMutable()[UnitIndex];
-	FRandomStream Random(Combat.RandomSeed);
-	const float Distance = static_cast<float>(FVector::Dist(Muzzle, Aim));
-	const float Deviation = Distance * FMath::Tan(FMath::DegreesToRadians(W.DispersionDegrees)) * Store.GetExperience()[UnitIndex].Factors.Dispersion;
+	const FVector Aim = Vehicle != INDEX_NONE ? GetVehicleAimPoint(Vehicle) : Secondary.TargetLocation;
+	const FMilUnitId Shooter = Store.GetIdentities()[UnitIndex].Id;
+	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
+	if (!LaunchShell(Muzzle, Aim, *Secondary.Weapon, Store.GetExperience()[UnitIndex].Factors.Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
+	{
+		return false; // ausser Reichweite
+	}
+	--Secondary.Ammo;
+	Stats.FindOrAdd(Faction).SecondaryShots++;
+	PerceptionSubsystem->NotifyShot(UnitIndex);
+	UE_LOG(LogMilSim, Log, TEXT("%s feuert %s auf %s (%.0f m, noch %d)"), *Shooter.ToString(), *Secondary.Weapon->GetName(),
+		*Aim.ToCompactString(), FVector::Dist(Muzzle, Aim) / 100.f, Secondary.Ammo);
+	return true;
+}
+
+bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
+	FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle)
+{
+	const FMilWeaponStats& W = Weapon.Stats;
+	const FMilSecondaryWeaponParams& P = Weapon.Secondary;
+	// Streuung (reproduzierbar) nach Entfernung, Waffe und Faktor (Erfahrung, Einschiessen)
+	FRandomStream Random(InOutSeed);
+	const float Distance = static_cast<float>(FVector::Dist2D(Muzzle, Aim));
+	const float Deviation = Distance * FMath::Tan(FMath::DegreesToRadians(W.DispersionDegrees)) * DispersionScale;
 	const float Angle = Random.FRandRange(0.f, 2.f * UE_PI);
 	const float Radius = Deviation * FMath::Sqrt(Random.FRand());
-	Combat.RandomSeed = Random.GetCurrentSeed();
+	InOutSeed = Random.GetCurrentSeed();
 	Aim += FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.f);
 	FVector Velocity;
 	bool bSolved = false;
@@ -406,22 +428,212 @@ bool UMilCombatSubsystem::FireSecondary(int32 UnitIndex)
 	}
 	if (!bSolved)
 	{
-		return false; // ausser Reichweite
+		return false;
 	}
 	FMilGrenade& Shell = Grenades.AddDefaulted_GetRef();
 	Shell.Target = Aim;
-	Shell.SecondsLeft = 60.f;
+	Shell.SecondsLeft = 120.f;
 	Shell.Shell.Position = Muzzle;
 	Shell.Shell.Velocity = Velocity;
-	Shell.Thrower = Store.GetIdentities()[UnitIndex].Id;
-	Shell.Faction = Store.GetIdentities()[UnitIndex].Faction;
-	Shell.Weapon = Secondary.Weapon;
-	--Secondary.Ammo;
-	Stats.FindOrAdd(Shell.Faction).SecondaryShots++;
-	PerceptionSubsystem->NotifyShot(UnitIndex);
-	UE_LOG(LogMilSim, Log, TEXT("%s feuert %s auf %s (%.0f m, noch %d)"), *Shell.Thrower.ToString(), *Secondary.Weapon->GetName(),
-		*Aim.ToCompactString(), Distance / 100.f, Secondary.Ammo);
+	Shell.Thrower = Shooter;
+	Shell.Faction = Faction;
+	Shell.Weapon = &Weapon;
+	Shell.ShooterVehicle = ShooterVehicle;
 	return true;
+}
+
+// ---------------------------------------------------------------- Steilfeuer (E-M8)
+
+float UMilCombatSubsystem::MissionDispersion(const FMilFireMission& Mission, const FMilSecondaryWeaponParams& P, const FGameplayTag& Faction) const
+{
+	// Einschiessen; beobachtet (Signalmarke der eigenen Fraktion am Ziel) genauer
+	float Factor = Mission.AdjustFactor;
+	for (const FMilMarker& Marker : SignalMarkers)
+	{
+		if (Marker.Faction == Faction && FVector::DistSquared2D(Marker.Location, Mission.Target) <= FMath::Square(Marker.Radius))
+		{
+			Factor *= P.ObservedFactor;
+			break;
+		}
+	}
+	return Factor;
+}
+
+bool UMilCombatSubsystem::HasMortarCrew(int32 UnitIndex, const FMilSecondaryWeaponParams& P) const
+{
+	if (P.RequiredCrew <= 1 || !P.CrewAbility.IsValid())
+	{
+		return true;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrgNode* Org = OrganizationSubsystem->GetModel().FindOrg(OrganizationSubsystem->GetModel().GetOrgOfUnit(Store.GetIdentities()[UnitIndex].Id));
+	if (!Org)
+	{
+		return false;
+	}
+	FGameplayTagContainer Required;
+	Required.AddTag(P.CrewAbility);
+	int32 Crew = 0;
+	for (const FMilUnitId Member : Org->Units)
+	{
+		const FMilUnitTransform* T = Store.FindTransform(Member);
+		Crew += T && Store.CanAct(Member) && UnitSubsystem->HasAnyAbility(Member, Required)
+			&& FVector::DistSquared2D(T->Location, Store.GetTransforms()[UnitIndex].Location) < FMath::Square(3000.f) ? 1 : 0;
+	}
+	return Crew >= P.RequiredCrew;
+}
+
+void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	FMilUnitSecondary& Secondary = Store.GetSecondaryMutable()[UnitIndex];
+	const FMilSecondaryWeaponParams& P = Secondary.Weapon->Secondary;
+	// Aufbau: Stillstand fuer SetupSeconds; Bewegung baut ab
+	if (Store.GetMovements()[UnitIndex].Velocity.SizeSquared2D() > FMath::Square(30.f))
+	{
+		Secondary.SetupLeft = P.SetupSeconds;
+	}
+	else
+	{
+		Secondary.SetupLeft = FMath::Max(0.f, Secondary.SetupLeft - StepSeconds);
+	}
+	FMilFireMission& Mission = Secondary.Mission;
+	if (!Mission.IsActive() || Secondary.SetupLeft > 0.f || Secondary.Cooldown > 0.f)
+	{
+		return;
+	}
+	if (Secondary.Ammo <= 0)
+	{
+		Mission.RoundsLeft = 0;
+		return;
+	}
+	if (!HasMortarCrew(UnitIndex, P))
+	{
+		return; // wartet auf Bedienung
+	}
+	const FMilUnitId Shooter = Store.GetIdentities()[UnitIndex].Id;
+	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
+	const FVector Muzzle = Store.GetTransforms()[UnitIndex].Location + FVector(0.f, 0.f, 80.f);
+	const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[UnitIndex].Factors.Dispersion;
+	if (!LaunchShell(Muzzle, Mission.Target, *Secondary.Weapon, Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
+	{
+		Mission.RoundsLeft = 0; // ausser Reichweite
+		return;
+	}
+	--Secondary.Ammo;
+	--Mission.RoundsLeft;
+	Mission.AdjustFactor = FMath::Max(P.MinAdjust, Mission.AdjustFactor * P.AdjustPerRound);
+	Secondary.Cooldown = P.Cooldown;
+	Stats.FindOrAdd(Faction).IndirectShots++;
+	PerceptionSubsystem->NotifyShot(UnitIndex);
+	UE_LOG(LogMilSim, Log, TEXT("%s: Steilfeuer %s auf %s (noch %d im Auftrag, %d Schuss)"), *Shooter.ToString(), *Secondary.Weapon->GetName(),
+		*Mission.Target.ToCompactString(), Mission.RoundsLeft, Secondary.Ammo);
+}
+
+FString UMilCombatSubsystem::RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+	// Anfordernde: handlungsfaehig; mit Funker unbegrenzt, sonst Rufweite
+	FGameplayTagContainer Radio;
+	Radio.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Radio"), false));
+	TArray<FVector> Callers;
+	bool bRadio = false;
+	for (const FMilUnitId Unit : Requesters)
+	{
+		if (const FMilUnitTransform* T = Store.FindTransform(Unit); T && Store.CanAct(Unit))
+		{
+			Callers.Add(T->Location);
+			bRadio |= UnitSubsystem->HasAnyAbility(Unit, Radio);
+		}
+	}
+	if (Callers.IsEmpty())
+	{
+		return FString();
+	}
+	auto Reachable = [&](const FVector& Weapon, const FMilSecondaryWeaponParams& P)
+	{
+		if (bRadio)
+		{
+			return true;
+		}
+		for (const FVector& Caller : Callers)
+		{
+			if (FVector::DistSquared2D(Caller, Weapon) <= FMath::Square(P.CallRange))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	auto InRange = [&](const FVector& Weapon, const UMilWeaponDefinition& Def)
+	{
+		const float Distance = static_cast<float>(FVector::Dist2D(Weapon, Target));
+		return Distance >= Def.Secondary.MinRange && Distance <= Def.Stats.MaxRange;
+	};
+	// Kandidaten: (Entfernung zum Ziel, Soldat bzw. Fahrzeug/Station)
+	struct FCandidate { float Distance; int32 Unit; int32 Vehicle; int32 Station; };
+	TArray<FCandidate> Candidates;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitSecondary& Secondary = Store.GetSecondary()[i];
+		if (!Secondary.Weapon || !Secondary.Weapon->Secondary.bIndirect || Secondary.Ammo <= 0 || Store.GetIdentities()[i].Faction != Faction
+			|| !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i))
+		{
+			continue;
+		}
+		const FVector Location = Store.GetTransforms()[i].Location;
+		if (InRange(Location, *Secondary.Weapon) && Reachable(Location, Secondary.Weapon->Secondary))
+		{
+			Candidates.Add({ static_cast<float>(FVector::Dist2D(Location, Target)), i, INDEX_NONE, INDEX_NONE });
+		}
+	}
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		if (VStore.GetIdentities()[v].Faction != Faction || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		for (int32 s = 0; s < Definition->WeaponStations.Num(); ++s)
+		{
+			const UMilWeaponDefinition* Weapon = Definition->WeaponStations[s].Weapon;
+			const FVector Location = VStore.GetTransforms()[v].Location;
+			if (Weapon && Weapon->Secondary.bIndirect && InRange(Location, *Weapon) && Reachable(Location, Weapon->Secondary))
+			{
+				Candidates.Add({ static_cast<float>(FVector::Dist2D(Location, Target)), INDEX_NONE, v, s });
+			}
+		}
+	}
+	// Bevorzugt: nicht schon im Auftrag, dann naechste zum Ziel
+	auto Busy = [&](const FCandidate& C)
+	{
+		return C.Unit != INDEX_NONE ? Store.GetSecondary()[C.Unit].Mission.IsActive() : VStore.GetRuntimes()[C.Vehicle].Stations[C.Station].Mission.IsActive();
+	};
+	Candidates.Sort([&](const FCandidate& A, const FCandidate& B)
+	{
+		const bool bA = Busy(A), bB = Busy(B);
+		return bA != bB ? !bA : (A.Distance != B.Distance ? A.Distance < B.Distance : (A.Unit != B.Unit ? A.Unit < B.Unit : A.Vehicle < B.Vehicle));
+	});
+	if (Candidates.IsEmpty())
+	{
+		return FString();
+	}
+	const FCandidate& Chosen = Candidates[0];
+	Stats.FindOrAdd(Faction).FireMissions++;
+	if (Chosen.Unit != INDEX_NONE)
+	{
+		FMilUnitSecondary& Secondary = Store.GetSecondaryMutable()[Chosen.Unit];
+		Secondary.Mission.Assign(Target, Rounds > 0 ? Rounds : Secondary.Weapon->Secondary.FireMissionRounds);
+		// Schuetze bleibt stehen (Aufbau)
+		Store.GetPathsMutable()[Chosen.Unit].Reset();
+		Store.GetMovementsMutable()[Chosen.Unit].DesiredSpeed = 0.f;
+		return FString::Printf(TEXT("%s (%s)"), *Store.GetIdentities()[Chosen.Unit].Id.ToString(), *Secondary.Weapon->DisplayName.ToString());
+	}
+	FMilWeaponStationState& Station = VStore.GetRuntimesMutable()[Chosen.Vehicle].Stations[Chosen.Station];
+	const UMilWeaponDefinition* Weapon = VStore.GetDefinitions()[Chosen.Vehicle]->WeaponStations[Chosen.Station].Weapon;
+	Station.Mission.Assign(Target, Rounds > 0 ? Rounds : Weapon->Secondary.FireMissionRounds);
+	return FString::Printf(TEXT("%s (%s)"), *VStore.GetIdentities()[Chosen.Vehicle].Id.ToString(), *Weapon->DisplayName.ToString());
 }
 
 void UMilCombatSubsystem::ExplodeSecondary(const FMilGrenade& Shell, const FMilSpatialGrid& Grid)
@@ -458,7 +670,8 @@ void UMilCombatSubsystem::ExplodeSecondary(const FMilGrenade& Shell, const FMilS
 	}
 	// Hohlladung: Volltreffer mit Durchschlag gegen die getroffene Seite; Splitter im kleinen Radius (Fahrzeuge nur durch den Volltreffer)
 	const bool bShaped = P.Effect == EMilSecondaryEffect::ShapedCharge;
-	if (Shell.HitVehicle != INDEX_NONE && VehicleSubsystem->GetStore().GetIdentities().IsValidIndex(Shell.HitVehicle))
+	if (Shell.HitVehicle != INDEX_NONE && VehicleSubsystem->GetStore().GetIdentities().IsValidIndex(Shell.HitVehicle)
+		&& VehicleSubsystem->GetStore().GetIdentities()[Shell.HitVehicle].Faction != Shell.Faction)
 	{
 		ApplyVehicleHit(Shell.HitVehicle, W.Damage, W.Penetration, Shell.Faction, W.WeaponClass, Shell.Shell.Velocity.GetSafeNormal());
 	}

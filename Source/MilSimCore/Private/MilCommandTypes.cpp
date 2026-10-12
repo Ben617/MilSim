@@ -29,7 +29,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Mount || CommandType == MilSimTags::Command_Dismount || CommandType == MilSimTags::Command_SwitchSeat
 			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_CloseCombat
-			|| CommandType == MilSimTags::Command_Secondary;
+			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
@@ -43,7 +43,7 @@ namespace MilSim::Commands
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Tactic
 			|| CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Grenade
-			|| CommandType == MilSimTags::Command_Secondary;
+			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission;
 	}
 
 	EMilCommandRejectReason Validate(const FMilCommandRequest& Request, const FMilUnitStore& Store, TArray<FMilUnitId>& OutUnits)

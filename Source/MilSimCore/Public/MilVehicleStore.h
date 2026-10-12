@@ -85,6 +85,7 @@ struct FMilWeaponStationState
 	float SearchCooldown = 0.f;
 	int32 RandomSeed = 0;
 	int32 ShotsFired = 0;
+	FMilFireMission Mission;	// Geschuetz (E-M8): Feuerauftrag
 };
 
 struct FMilVehicleRuntime

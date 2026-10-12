@@ -148,6 +148,63 @@ struct MILSIMCORE_API FMilSecondaryWeaponParams
 	// Selbststaendiger Einsatz nach Lage (Panzerfaust gegen Fahrzeuge, Granatpistole gegen Gegner in Deckung)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secondary")
 	bool bAutoUse = true;
+
+	// Steilfeuer auf Feueranforderung (E-M8: Moerser, Geschuetz): Schuss je Auftrag, Mindestschussweite
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport")
+	bool bIndirect = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "1"))
+	int32 FireMissionRounds = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MinRange = 0.f;
+
+	// Aufbau: so lange stillstehen, bevor geschossen werden kann (Bewegung baut ab)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", Units = "Seconds"))
+	float SetupSeconds = 0.f;
+
+	// Bedienung: so viele handlungsfaehige Soldaten mit CrewAbility im eigenen Trupp in der Naehe (inkl. Schuetze)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "1"))
+	int32 RequiredCrew = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (Categories = "MilSim.Ability"))
+	FGameplayTag CrewAbility;
+
+	// Feueranforderung ohne Funker nur aus Ruf-/Sichtweite der Waffe
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CallRange = 30000.f;
+
+	// Einschiessen: Streuung je Schuss auf dasselbe Ziel x AdjustPerRound bis MinAdjust; beobachtet (Signal) x ObservedFactor
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", ClampMax = "1"))
+	float AdjustPerRound = 0.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", ClampMax = "1"))
+	float MinAdjust = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "FireSupport", meta = (ClampMin = "0", ClampMax = "1"))
+	float ObservedFactor = 0.5f;
+};
+
+// Feuerauftrag (E-M8): Ziel, verbleibende Schuss, Einschiessen
+struct FMilFireMission
+{
+	FVector Target = FVector::ZeroVector;
+	FVector LastTarget = FVector(TNumericLimits<float>::Max());
+	int32 RoundsLeft = 0;
+	float AdjustFactor = 1.f;
+	bool IsActive() const { return RoundsLeft > 0; }
+
+	// Neues Ziel: Einschiessen beginnt von vorn, ausser das Ziel liegt nahe am letzten
+	void Assign(const FVector& InTarget, int32 Rounds, float KeepRadius = 5000.f)
+	{
+		if (FVector::DistSquared2D(InTarget, LastTarget) > FMath::Square(KeepRadius))
+		{
+			AdjustFactor = 1.f;
+		}
+		Target = InTarget;
+		LastTarget = InTarget;
+		RoundsLeft = Rounds;
+	}
 };
 
 // Datengetriebene Waffe. PLATZHALTER-Werte, keine reale Waffe nachgebildet.
