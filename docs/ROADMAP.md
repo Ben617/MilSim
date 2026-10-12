@@ -90,6 +90,10 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 **Abgeschlossen** (E-M1 … E-M10, Tag `equipment`, `docs/CONCEPT_EQUIPMENT.md` §9): Stärkeanzeige, Körperschutz mit Trefferzonen, Ballistik für schwere Munition, Explosions- und Debug-Anzeige, Fahrzeugschaden je Waffenart (Totalverlust), Zusatzwaffen, 13 Spezialisierungen mit Sitzregel, Mörser und Feldgeschütz auf Feueranforderung, spezialisierte/gemischte Gruppierungen mit Doktrin-Rollen, KI fordert Steilfeuer an, Lastfall Combined; dazu Übungskarte `L_FireSupport_Test` und Minimap. Offen: Rauchwolke als Sichtsperre, geschützte Fahrzeuge (mit Panzern), Funknetz.
 
+## Kapitel Korrekturen (Benutzer 2026-10-13)
+
+**Stand:** Konzeptentwurf `docs/CONCEPT_CORRECTIONS.md`: Formationen laufen Kurven, Befehlsleiste unten statt Bedienelementen im Baum, eigener Verzeichnisbaum für Fahrzeuge; Sammelliste für weitere Kleinigkeiten; Zeitpunkt offen (Vorschlag: vor Phase 6).
+
 ## Phase 6 – Logistik
 
 **Stand:** Konzept nach den Vorgaben des Benutzers (2026-10-13) in `docs/CONCEPT_PHASE6.md`: Munition, Kraftstoff, Instandsetzung, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgungsdepot (Meilensteine P6-M0 … P6-M7, Entscheidungen §9 getroffen: Nachschub vorerst manuell, Sanität/Abschleppen später, Fernsimulation Phase 7). Die Tabelle unten ist die ursprüngliche Grobplanung.

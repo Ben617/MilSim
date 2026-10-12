@@ -152,7 +152,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Phase 6 – Logistik**: Konzept nach den Vorgaben des Benutzers (2026-10-13) in `docs/CONCEPT_PHASE6.md` – Munition, Kraftstoff, Instandsetzung, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgungsdepot; **Entscheidungen §9 getroffen** (manuell statt Automatik, Weitergeben ja, Behelf 25 %, ohne Abschleppen/Sanität/Fernsimulation), Start mit P6-M1 nach „ok“. Dazu Konzept **Pioniere, Feldbefestigung und Sperren** `docs/CONCEPT_ENGINEERING.md` (Fähigkeitsprofil, Bauwerke, Sperren, Minen, IEDs; Zeitpunkt offen). Sichttests Taktik- und Nahkampfkapitel stehen aus.
+**Phase 6 – Logistik**: Konzept nach den Vorgaben des Benutzers (2026-10-13) in `docs/CONCEPT_PHASE6.md` – Munition, Kraftstoff, Instandsetzung, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgungsdepot; **Entscheidungen §9 getroffen** (manuell statt Automatik, Weitergeben ja, Behelf 25 %, ohne Abschleppen/Sanität/Fernsimulation), Start mit P6-M1 nach „ok“. Dazu Konzept **Pioniere, Feldbefestigung und Sperren** `docs/CONCEPT_ENGINEERING.md` (Fähigkeitsprofil, Bauwerke, Sperren, Minen, IEDs; Zeitpunkt offen). Neu: **Kapitel Korrekturen** `docs/CONCEPT_CORRECTIONS.md` (Kurven, Befehlsleiste unten, Fahrzeugbaum; Zeitpunkt offen, Vorschlag vor Phase 6). Sichttests Taktik- und Nahkampfkapitel stehen aus.
 
 **Startprompt für die nächste Sitzung:**
 
