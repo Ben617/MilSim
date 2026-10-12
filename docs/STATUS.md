@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-12, Kapitel Nahkampf und Erfahrung abgeschlossen** (Tag `closecombat`, `docs/CONCEPT_CLOSECOMBAT.md`) – Erfahrungsstufen (Rekrut … Elite) mit Wirkung und Gewinn, Handgranaten, Nahkampf, Aufgeben (gefangen), Einbruch im Angriff, KI gewichtet Erfahrung. Sichttests Formations-, Taktik- und Nahkampfkapitel stehen aus. Davor: Taktikkapitel (Tag `tactics`, Tactics/Fight-Mittel akzeptiert), Formationskapitel (Tag `formations`), Phase 5 (Tag `phase-5`).
+Stand: **2026-10-12, Kapitel Nahkampf und Erfahrung abgeschlossen** (Tag `closecombat`, `docs/CONCEPT_CLOSECOMBAT.md`) – Erfahrungsstufen (Rekrut … Elite) mit Wirkung und Gewinn, Handgranaten, Nahkampf, Aufgeben (gefangen), Einbruch im Angriff, KI gewichtet Erfahrung. Sichttest Formationskapitel bestanden („sehen so erstmal gut aus“); Sichttests Taktik- und Nahkampfkapitel stehen aus. Davor: Taktikkapitel (Tag `tactics`, Tactics/Fight-Mittel akzeptiert), Formationskapitel (Tag `formations`), Phase 5 (Tag `phase-5`).
 
 ---
 
@@ -122,7 +122,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - **Mech-Budget:** 7,95 ms Mittel statt ≤ 6 ms (p99 erfüllt), vom Benutzer akzeptiert; darf nicht schlechter werden.
 - **Sichttest Phase 5** bestanden („passt soweit“).
 - **Fight-Budget:** 4,52 ms Mittel statt ≤ 4 ms (p99 6,60 ms erfüllt), vom Benutzer akzeptiert; Ursache Standardform Schützenreihe.
-- **Sichttests Formations-, Taktik- und Nahkampfkapitel** stehen aus (Checklisten `docs/EDITOR_SETUP.md`).
+- **Sichttest Formationskapitel:** Benutzer: „Die Formationen sehen so erstmal gut aus“ (2026-10-12). **Sichttests Taktik- und Nahkampfkapitel** stehen aus (Checklisten `docs/EDITOR_SETUP.md`).
 - **Messung offen:** Abschlussmessung N-M8 mit Fight 5,7 / 8,6 ms (p99 über 8) und Mech 8,1 / 12,0 ms (Mittel über akzeptierten 7,95) – auch unveränderte Lastfälle 5–8 % höher (vermutlich Maschinendrift); in frischer Sitzung erneut messen.
 - Nahkampf/Erfahrung: kein HUD-Symbol für die Stufe, Nahkampf ohne Animation, Gefangene ohne Bewachung/Abtransport (Phase 6), Handgranaten ohne Flugbahn-Darstellung.
 - Taktiken: ein Zielpunkt (keine frei gesetzten Stellungen), Überschlagen nur Infanterie, Abschnitte ohne Geländebewertung, KI nutzt Verzögern/Beobachten nicht selbst.
