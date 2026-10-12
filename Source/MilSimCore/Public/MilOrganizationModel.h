@@ -54,6 +54,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId Commander;
 
+	// Rolle in der Doktrin (E-M9, aus dem Template), z. B. MilSim.OrgRole.FireSupport
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTag DoctrineRole;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
@@ -100,6 +104,8 @@ struct MILSIMCORE_API FMilOrganizationModel
 
 	// Legt eine Organisation an. Ungueltiger Parent -> neue Wurzel.
 	EMilOrgResult AddOrg(const FString& Name, const FGameplayTag& Echelon, FMilOrgId Parent, FMilOrgId& OutId);
+	// Rolle in der Doktrin (E-M9)
+	void SetDoctrineRole(FMilOrgId Id, const FGameplayTag& Role) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->DoctrineRole = Role; } }
 
 	// Entfernt die Organisation samt Teilbaum. Zugeordnete Einheiten werden freigegeben.
 	EMilOrgResult RemoveOrg(FMilOrgId Id, TArray<FMilUnitId>* OutReleasedUnits = nullptr);

@@ -36,6 +36,14 @@ struct MILSIMCORE_API FMilDoctrineTask
 	// Teilauftraege dieser Aufgabe muessen fertig sein, bevor der Verbandsauftrag endet
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Doctrine")
 	bool bRequired = true;
+
+	// Verbandsrollen (E-M9): bevorzugt fuer diese Aufgabe (z. B. MG-Trupp fuer die Feuerunterstuetzung) bzw. nie
+	// (z. B. Moerser geht nicht mit vor)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Doctrine", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTagContainer PreferredRoles;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Doctrine", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTagContainer ExcludedRoles;
 };
 
 // Doktrin: wie ein Auftragstyp auf einer Ebene zerlegt wird
@@ -70,6 +78,7 @@ struct FMilTacticalChild
 {
 	FMilOrgId Org;
 	FVector Center = FVector::ZeroVector;
+	FGameplayTag Role;	// Verbandsrolle (E-M9)
 };
 
 // Teilauftrag als Ergebnis der Zerlegung

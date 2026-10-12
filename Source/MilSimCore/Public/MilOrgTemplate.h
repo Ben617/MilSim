@@ -80,5 +80,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
 	TArray<FMilOrgTemplateVehicleSlot> Vehicles;
 
+	// Rolle des Verbandes in der Doktrin (E-M9), z. B. MilSim.OrgRole.FireSupport fuer den MG-Trupp; leer = allgemein
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTag DoctrineRole;
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

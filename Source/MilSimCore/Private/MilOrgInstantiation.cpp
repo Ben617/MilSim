@@ -24,6 +24,7 @@ namespace MilSim
 				UE_LOG(LogMilSimOrg, Error, TEXT("Template %s: Organisation '%s' konnte nicht angelegt werden (%s)."), *Template.GetName(), *Name, LexToString(Result));
 				return FMilOrgId();
 			}
+			Model.SetDoctrineRole(OrgId, Template.DoctrineRole); // E-M9
 
 			for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
 			{

@@ -29,14 +29,22 @@ namespace MilSim::Tactics
 			{
 				break;
 			}
-			const int32 Count = Task.Count < 0 ? Unassigned.Num() : FMath::Min(Task.Count, Unassigned.Num());
+			// Verbandsrollen (E-M9): ausgeschlossene nie, bevorzugte zuerst
+			TArray<int32> Eligible = Unassigned;
+			Eligible.RemoveAll([&](int32 I) { return Children[I].Role.IsValid() && Task.ExcludedRoles.HasTagExact(Children[I].Role); });
+			auto IsPreferred = [&](int32 I) { return Children[I].Role.IsValid() && Task.PreferredRoles.HasTagExact(Children[I].Role); };
+			const int32 Count = Task.Count < 0 ? Eligible.Num() : FMath::Min(Task.Count, Eligible.Num());
 			TArray<int32> Chosen;
 			if (Task.Role == EMilTaskRole::SupportByFire)
 			{
-				// Entfernteste vom Ziel zuerst (Gleichstand: Reihenfolge)
-				TArray<int32> Sorted = Unassigned;
+				// Bevorzugte, dann entfernteste vom Ziel zuerst (Gleichstand: Reihenfolge)
+				TArray<int32> Sorted = Eligible;
 				Sorted.StableSort([&](int32 A, int32 B)
 				{
+					if (IsPreferred(A) != IsPreferred(B))
+					{
+						return IsPreferred(A);
+					}
 					return FVector::DistSquared2D(Children[A].Center, Target) > FVector::DistSquared2D(Children[B].Center, Target);
 				});
 				for (int32 k = 0; k < Count; ++k)
@@ -46,9 +54,11 @@ namespace MilSim::Tactics
 			}
 			else
 			{
+				TArray<int32> Sorted = Eligible;
+				Sorted.StableSort([&](int32 A, int32 B) { return IsPreferred(A) && !IsPreferred(B); });
 				for (int32 k = 0; k < Count; ++k)
 				{
-					Chosen.Add(Unassigned[k]);
+					Chosen.Add(Sorted[k]);
 				}
 			}
 			for (const int32 Index : Chosen)

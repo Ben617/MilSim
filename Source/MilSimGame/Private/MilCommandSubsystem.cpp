@@ -913,7 +913,7 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		FVector Center;
 		if (!Members.IsEmpty() && Store.ComputeCentroid(Members, Center))
 		{
-			Children.Add({ Child, Center });
+			Children.Add({ Child, Center, Model.FindOrg(Child)->DoctrineRole });
 			ChildUnits.Add(Child, MoveTemp(Members));
 		}
 	}
