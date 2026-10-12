@@ -208,6 +208,14 @@ Das Panel liest ausschließlich Zustand (Subsysteme) und löst Auswahl über die
 | `MilSim.Core.Morale.SuppressionAndMorale` | Beinahetreffer nach Abstand, Abbau nach Verzögerung, Hinwerfen/Aufstehen mit Hysterese, Bruch/Erholung/Sammeln, Wirkungen, Einsatzbereitschaft |
 | `MilSim.Game.Integration.Morale` | **PIE:** Beschuss ohne Schaden unterdrückt Rot (≥ 0,6, hinwerfen), nach Feuerpause Abbau und Aufstehen; gebrochene Moral beendet Marsch (kein Auftrag/Pfad, liegt); Abbruch nach Mindestmoral; Führerausfall senkt Moral und Einsatzbereitschaft |
 | `MilSim.Core.Cover.ChooseAndThreat` | Schutzwinkel, Wahl (nächste, hohe bevorzugt, Reservierung, Reichweite, Gegenrichtung), Gefahrenkarte (Zellwert, Schwerpunkt, Radius, Abklingen) |
+| `MilSim.Core.Vehicle.GridPath` | A* auf dem Raster, kein Weg durch Land, Glättung, nächste passierbare Zelle |
+| `MilSim.Core.Vehicle.Flight` | Steigen auf Reiseflughöhe, Flug zum Ziel, Landen, Notlandung ohne Pilot, Landeplatzprüfung |
+| `MilSim.Core.OrgAI.Vehicles` | weite Bewegung → aufsitzen und warten, kurze zu Fuß, Kontakt → absitzen (Besatzung bleibt), ausgefallenes Fahrzeug verlassen, Zeitüberschreitung |
+| `MilSim.Game.Integration.BoatP5` | **PIE:** Boot im Wasser, Gruppe steigt am Ufer ein, fährt nur über Wasser zum anderen Ufer, steigt an Land aus; Ziel tief im Land → Boot bleibt im Wasser; Jeep hält am Wasserrand |
+| `MilSim.Game.Integration.HelicopterP5` | **PIE:** Gruppe steigt ein, Hubschrauber erreicht Reiseflughöhe, landet nahe dem Ziel neben dem Hindernis, Gruppe abgesetzt |
+| `MilSim.Game.Integration.VehicleAIP5` | **PIE:** KI-Gruppe sitzt für einen weiten Weg auf und fährt, bei Kontakt Mitfahrer abgesessen, Fahrer/Schützen bleiben, ausgefallener Jeep wird verlassen |
+| `MilSim.Core.Vehicle.Damage` | Bereichswahl nach Anteil (Verteilung, reproduzierbar), Panzerung/Durchschlag, Besatzungsraum, Kraftstoffanlage, Bewaffnung, Rumpf → zerstört, Wrack |
+| `MilSim.Game.Integration.VehicleCombatP5` | **PIE:** MG schweigt ohne Bediener, mit Bediener schwenkt und feuert es und trifft; Rot zielt auf die Jeeps, Treffer mit Wirkung, Jeep zerstört (Nachrücken des Fahrers vorher), Insassen verwundet draußen, Wrack nicht fahrbereit; Antrieb zerstört → nicht fahrbereit |
 | `MilSim.Core.Vehicle.Kinematics` | Beschleunigung, Höchstgeschwindigkeit, Ankunft, kein seitliches Gleiten, Gierrate ≤ v/R, Untergrundfaktor, Anhalten ohne Fahrer, Kraftstoff (Strecke, Untergrund, Leerlauf, leer), Lärm, Untergrundfaktoren |
 | `MilSim.Game.Integration.VehicleMovementP5` | **PIE:** aufgesessene Gruppe fährt (Marschgeschwindigkeit, Ankunft nebeneinander, Insassen fahren mit, Kraftstoff, Motorgeräusch, Gegner hört), im Schlamm langsam, Fahrbefehl direkt an einen Jeep, abgesessene Gruppe → Jeep mit Fahrer folgt mit Abstand, Jeep ohne Fahrer steht, ohne Kraftstoff kein Fahren |
 | `MilSim.Core.Crew.SeatsAndReplacement` | Sitzverteilung über 2 Jeeps (Führer Kommandant, Fahrer zuerst, kein Sitz doppelt, Überzählige draußen, belegte Sitze bleiben), Fähigkeiten, Nachrücken (Mitfahrer → Fahrer/Schütze, Kommandant → Fahrer), Sitzwechsel, eigene Gruppe (Gruppe/Trupp ja, Nachbar/Vorgesetzter nein) |
@@ -432,6 +440,41 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 ## Abnahme Phase 3
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
+
+## Wasser und Luft (Phase 5, P5-M6/P5-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilGridPath.h` (Core) | A* mit 8 Nachbarn auf einem Zellraster, Passierbarkeit über Rückruf, begrenzt (`MaxNodes`), Glättung über freie Rasterlinien, `FindNearestPassable` (Ringsuche) |
+| Wasser | Untergrund `MilSim.Surface.Water` (`AMilSurfaceVolume`); Wasser-Volumen sperren das Navmesh (NavArea_Null, schon in `OnConstruction`, sonst verzögerte Deckungspunkte) → Soldaten und Landfahrzeuge planen nicht hinein, Landfahrzeuge halten zusätzlich am Wasserrand (Blick voraus) |
+| Boot (`UMilVehicleMovementSubsystem`) | `FindWaterPath` über Wasserzellen (5 m), Ziel an Land → nächster Wasserpunkt (Anlegen am Ufer); fährt nur auf Wasser; beim Erzeugen ins nächste Wasser gesetzt (`UMilOrganizationSubsystem`, bis 150 m) |
+| Ein-/Aussteigen Boot | nur bei Stillstand; Aussteigende werden auf die nächste Landzelle gesetzt, ohne erreichbares Ufer wird abgelehnt (Log) |
+| `MilFlight.h` (Core) | Flugmodell ohne Physik: senkrecht auf Übergangshöhe (halbe Reiseflughöhe), dann Reiseflughöhe zum Ziel (Drehen auf der Stelle, Beschleunigung/Bremsweg), Schweben, senkrecht landen; ohne Pilot/Kraftstoff bzw. zerstört Notlandung; `IsLandingZoneValid` |
+| Daten | `FMilVehicleFlightParams` (Reiseflughöhe 30 m, Steig-/Sinkrate, Gierrate, Landeradius 9 m, max. Bodenabweichung 1 m); `FMilVehicleMotion::Altitude`/`bAirborne` |
+| Landeplatz | `FindLandingZone`: Ziel, sonst Ringe 15–75 m in 8 Richtungen; Bodenproben im Landeradius innerhalb der Abweichung, keine Hindernisse/Fahrzeuge |
+| Ein-/Aussteigen Hubschrauber | nur gelandet; Abgesetzte stehen am Landeplatz |
+
+Grenzen: Wasser nur als Volumen (kein Wellengang, keine Strömung, Ufer = Zellrand); Hubschrauber fliegt gerade Linien in fester Höhe über Grund (keine Hindernisvermeidung in der Luft, kein Beschuss-Ausweichen).
+
+## Fahrzeuge in der Verbands-KI (Phase 5, P5-M8)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilOrgAI` (Core), Fahrzeug-Teil in `Decide` | Bewegung weiter als `MountDistance` (150 m) und Fahrzeug fahrbereit → erst aufsitzen (`bMount`), Bewegung wartet (`bAwaitingMount`) bis niemand mehr einsteigt (`BoardingUnits` = 0) oder `MountTimeout` (40 s); bei Kontakt `bDismountKeepCrew` (Mitfahrer steigen ab, Fahrer und Schützen bleiben); ausgefallenes Fahrzeug → `bDismountDisabled`; abschaltbar über `bUseVehicles` |
+| `UMilOrgAISubsystem` | liefert je Verband Besatzung, Fahrbereitschaft, Ausfall; Ziele der Waffenstationen zählen als Kontakt; Entscheidungen gestaffelt über die Verbände (`DecisionStep`, P5-M9) |
+| Befehle | `FMilCommandRequest::TargetVehicle`/`Vehicles`; reine Fahrzeugbefehle zulässig; Ablehnung `NotOwnGroup`/`NoSeat`; laufende Ausstiege werden durch einen wiederholten Ausstiegsbefehl nicht neu gestartet |
+
+## Fahrzeugkampf (Phase 5, P5-M5) – vereinfacht, erweiterbar
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilVehicleDamage.h` (Core) | `ApplyHit`: Durchschlag ≥ schwächste Panzerung → Wirkung (sonst nur Unterdrückung der Insassen); Bereich nach Trefferanteil (reproduzierbarer Zufall je Fahrzeug); Rumpf 0 → zerstört (Motor aus), Kraftstoffanlage 0 → Tank leer, Besatzungsraum → halber Schaden für einen Insassen, Antrieb 0 → bewegungsunfähig (Bewegung liest den Bereich), Bewaffnung 0 → Stationen aus (`AreWeaponsOperational`); Wrack nimmt keinen Schaden mehr, hält aber Geschosse auf |
+| Daten | `FMilWeaponStats::Penetration` (Gewehr 5 mm); Munitionssorten (`UMilAmmoDefinition`) liefern Schaden/Durchschlag der Stationswaffe; Panzerung je Seite in den Daten, ausgewertet wird vorerst das Minimum |
+| Waffenstation (`UMilCombatSubsystem::UpdateStations`) | feuert nur mit handlungsfähigem Bediener auf dem Stationssitz und intakter Bewaffnung; Einsatzregel des Bedieners; Zielsuche 2 Hz (Soldaten in Wirkweite und Erkennungsreichweite der Fahrzeugsicht, Sichtlinie von der Lafette; sonst gegnerische Fahrzeuge, wenn der beste Durchschlag reicht); Schwenken mit Drehgeschwindigkeit im Richtbereich, Feuer bei ≤ 3° Abweichung; Munitionswahl (gegen Fahrzeuge höchster Durchschlag); Streuung in Fahrt ×2; Bestand je Sorte |
+| Treffer | jeder Schuss (Sofortstrahl und Geschoss) prüft Fahrzeugquader vor Einheiten- und Welttreffer; eigene Station trifft das eigene Fahrzeug nicht; Statistik `VehicleHits`, `VehicleHitsNoEffect`, `VehiclesDestroyed`, `StationShots` |
+| Infanterie gegen Fahrzeuge | ohne sichtbares Soldatenziel wählt ein Schütze ein gegnerisches Fahrzeug (`FMilUnitCombat::TargetVehicle`) in Wirkweite, erkannt, mit Sichtlinie, nur wenn sein Durchschlag die Panzerung schafft |
+| Zerstörung | `UMilCrewSubsystem::EjectAll`: Insassen steigen sofort aus und werden verwundet (50); Wrack grau, nicht fahrbereit |
+| Nachrücken (geändert) | nur noch nach Ausfall eines Fahrers/Schützen; freiwillig geräumte Sitze bleiben frei (sonst übernähme ein Mitfahrer sofort das MG) |
 
 ## Bodenbewegung (Phase 5, P5-M4)
 

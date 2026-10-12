@@ -58,7 +58,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Phase 5 – Fahrzeuge
 
-**Stand:** Konzept mit den Entscheidungen des Benutzers in `docs/CONCEPT_PHASE5.md` (Start nach „ok“; maßgeblich ist das Konzept, die Tabelle unten ist die ursprüngliche Grobplanung). Erstes Fahrzeug Jeep/Humvee, eigener Fahrzeugspeicher, Artillerie und detailliertes Schadensmodell später.
+**Stand:** **abgeschlossen** (P5-M0 … P5-M9, Tag `phase-5`), maßgeblich ist `docs/CONCEPT_PHASE5.md`; die Tabelle unten ist die ursprüngliche Grobplanung. Jeep, Patrouillenboot und Transporthubschrauber spielbar; Mech-Budget im Mittel verfehlt (7,95 statt ≤ 6 ms, p99 erfüllt) – Entscheidung offen. Erstes Fahrzeug Jeep/Humvee, eigener Fahrzeugspeicher, Artillerie und detailliertes Schadensmodell später.
 
 **Formationskapitel (später, gesammelt):** Überarbeitung der Infanterieformationen und Fahrzeugformationen Kolonne, 360°-Sicherung (nur im Stand), Gefechtsgliederung – eigener Abschnitt nach Phase 5 bzw. nach Absprache.
 

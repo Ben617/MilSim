@@ -26,7 +26,19 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms.
+
+## Stand der Budgets (Abschluss Phase 5, P5-M9)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
+|---|---|---|---|
+| Simulation Mech, Mittel | ≤ 6 ms | **7,95 ms** | ✗ (offen, Entscheidung des Benutzers) |
+| Simulation Mech, p99 | ≤ 12 ms | **11,37 ms** | ✓ |
+| Simulation Fight, Mittel | ≤ 4 ms | **4,01 ms** | ≈ (Streuung ±10 %) |
+| Simulation Fight, p99 | ≤ 8 ms | **5,46 ms** | ✓ |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **2,99 / 3,96 ms** | ✓ |
+| Befehl an 5 000 | ≤ 30 ms | ≤ **11,4 ms** (Assault 2 520), Mech **8,9 ms** | ✓ |
+| Frame (headless) | – | **9,00 ms**, Darstellung **1,65 ms** | ✓ |
 
 ## Stand der Budgets (Abschluss Phase 4, P4-M9)
 
@@ -64,6 +76,30 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 7. **Neue Systeme** an den Simulations-LOD koppeln (teure Pruefungen nur High oder gestaffelt), Navmesh-Abfragen über `UMilNavClearanceSubsystem` vorfiltern, Fernabfragen über `QueryRadiusInGroups`/`QuerySegment`.
 
 ## Verlauf
+
+### P5-M5 … P5-M9 – Fahrzeugkampf, Boot, Hubschrauber, Fahrzeug-KI, Lastfall Mech (2026-10-12)
+
+| Lastfall | 504 | 1 008 | 2 520 | 5 040 (Mittel / p95 / p99 / Max) |
+|---|---|---|---|---|
+| Idle | 0,20 | 0,43 | 1,06 | 2,23 / 2,92 / 3,42 / 4,39 |
+| Move | 0,36 | 0,62 | 1,37 | 2,60 / 3,07 / 3,52 / 6,94 |
+| Fight | 0,83 | 1,49 | 2,58 | 4,01 / 4,89 / 5,46 / 7,06 |
+| Order | 0,31 | 0,59 | 1,46 | 2,60 / 3,03 / 3,83 / 12,43 |
+| Far | 0,22 | 0,39 | 1,02 | 1,87 / 2,81 / 3,29 / 4,49 |
+| Assault | 0,55 | 0,93 | 1,73 | 2,99 / 3,66 / 3,96 / 14,08 |
+| **Mech** | 1,52 | 2,64 | 4,60 | **7,95 / 10,27 / 11,37 / 13,70** |
+
+**Lastfall Mech:** Template `DA_Org_PlatoonMot` (Zugführung + 3 Gruppen mit je einem Jeep, `UMilSimSettings::BenchmarkMechTemplate`), beim Start aufgesessen (`MountImmediately`), dann wie Assault (Annäherung, Kontakt, Absitzen, Gefecht). Bei 5 040 Soldaten 540 Jeeps.
+
+**Weg von 36 ms auf 7,95 ms (Mittel):**
+1. Fahrzeug-Raumraster im Kampf (`VehicleGrid`, je Schritt neu): Strahlen prüfen nur Fahrzeuge nahe der Strecke (`QuerySegment`), Zielsuche nur im Umkreis.
+2. Waffenstation: Zielsuche nur in gegnerischen Gruppen (`QueryRadiusInGroups`), nächste Kandidaten ohne Vollsortierung; mit gültigem Ziel nur alle 2 s neu suchen.
+3. MG-Daten: Geschoss-Grenze 600 m, Feuerstoß 5 Schuss, Pause 1,5 s.
+4. Infanterie wählt Fahrzeugziele nur unter den zwei nächsten mit Sichtlinie.
+5. Verbands-KI gestaffelt (`DecisionStep`) statt alle Verbände im selben Schritt.
+6. Bodenhöhe der Landfahrzeuge nur nach 2 m Fahrt neu gemessen; Nachrücken nur nach Ausfall geprüft; Fahrzeug-Sichtlinien der Aufklärung begrenzt, Motorgeräusch über die Schritte verteilt.
+
+**Offen:** Der Rest im Mech-Mittel ist vor allem die Schussmenge der 540 MGs (Geschosse, Treffer-, Sichtlinienprüfung). Mögliche Wege: Ergebnis akzeptieren, MG-Feuerrate/Pausen in den Daten senken, Budget anpassen – Entscheidung des Benutzers. Fight 5 040 mit 4,01 ms an der Grenze (Streuung, vorher 3,43–4,02 ms).
 
 ### P5-M2 … P5-M4 – Fahrzeuge, Besatzung, Bodenbewegung (2026-10-12)
 
