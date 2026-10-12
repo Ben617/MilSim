@@ -3,7 +3,7 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
-Stand: **2026-10-12, Taktikkapitel abgeschlossen** (Tag `tactics`, `docs/CONCEPT_TACTICS.md`) – Taktiken als Phasen (Data Assets): Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten; Feuerarten Niederhalten (auch auf Orte) und Unterdrücken; Gegner-KI nutzt Taktiken; Panel-Abschnitt „Taktik“, Alt + Rechtsklick = Niederhalten; Lastfall Tactics. **Offen:** Tactics-/Fight-Mittel über Budget (Entscheidung des Benutzers). Sichttest Taktikkapitel steht aus. Davor: Formationskapitel (Tag `formations`, Fight-Mittel 4,52 ms akzeptiert), Phase 5 (Tag `phase-5`, Mech-Mittel 7,95 ms akzeptiert).
+Stand: **2026-10-12, Taktikkapitel abgeschlossen** (Tag `tactics`, `docs/CONCEPT_TACTICS.md`) – Taktiken als Phasen (Data Assets): Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten; Feuerarten Niederhalten (auch auf Orte) und Unterdrücken; Gegner-KI nutzt Taktiken; Panel-Abschnitt „Taktik“, Alt + Rechtsklick = Niederhalten; Lastfall Tactics. Tactics-/Fight-Mittel über Budget, vom Benutzer akzeptiert. Sichttest Taktikkapitel steht aus. Davor: Formationskapitel (Tag `formations`, Fight-Mittel 4,52 ms akzeptiert), Phase 5 (Tag `phase-5`, Mech-Mittel 7,95 ms akzeptiert).
 
 ---
 
@@ -122,7 +122,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - **Fight-Budget:** 4,52 ms Mittel statt ≤ 4 ms (p99 6,60 ms erfüllt), vom Benutzer akzeptiert; Ursache Standardform Schützenreihe.
 - **Sichttest Formationskapitel und Taktikkapitel** stehen aus (Checklisten `docs/EDITOR_SETUP.md`).
 - Taktiken: ein Zielpunkt (keine frei gesetzten Stellungen), Überschlagen nur Infanterie, Abschnitte ohne Geländebewertung, KI nutzt Verzögern/Beobachten nicht selbst.
-- **Budgets offen:** Tactics-Mittel 6,0 ms (Ziel ≤ 5, p99 9,9 ms erfüllt), Fight-Mittel 5,4 ms (akzeptiert waren 4,52; p99 7,7 ms erfüllt) – Ursache: Gegner-KI mit Taktiken schießt mehr; Entscheidung des Benutzers.
+- **Budgets akzeptiert:** Tactics-Mittel 6,0 ms (Ziel ≤ 5, p99 9,9 ms erfüllt), Fight-Mittel 5,4 ms (p99 7,7 ms erfüllt) – Ursache: Gegner-KI mit Taktiken schießt mehr; dürfen nicht schlechter werden.
 - **Vorgemerkt:** Nahkampfangriff und Erfahrungsstufen (eigenes Kapitel), danach Phase 6 (Logistik).
 - Formationen: Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Blickrichtung ohne Sichtkegel, KI wählt keine Formationen.
 - Schadensmodell vereinfacht (schwächste Panzerung zählt, Bereiche nach Anteil); Artillerie/Steilfeuer und Panzerabwehrwaffe später.
@@ -137,13 +137,13 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-Sichttests (Formations- und Taktikkapitel). Danach nach Absprache: **Kapitel Nahkampf und Erfahrungsstufen** (vorgemerkt) oder **Phase 6 – Logistik** (`docs/ROADMAP.md`); Konzept zuerst, Start nach „ok“.
+**Kapitel Nahkampf und Erfahrung:** Konzept `docs/CONCEPT_CLOSECOMBAT.md` (Entwurf, Entscheidungen §8 offen), Start mit N-M1 nach „ok“. Sichttests Formations- und Taktikkapitel stehen aus. Danach Phase 6 – Logistik (`docs/ROADMAP.md`).
 
 **Startprompt für die nächste Sitzung:**
 
 ```
 Lies CLAUDE.md, docs/STATUS.md und docs/ROADMAP.md. Taktikkapitel abgeschlossen (Tag tactics).
-Naechstes Kapitel nach Absprache mit dem Benutzer (Nahkampf/Erfahrung oder Phase 6 Logistik): erst Konzept, Start nach "ok".
+Lies docs/CONCEPT_CLOSECOMBAT.md und arbeite am naechsten Meilenstein N-M<n> nach dem Schema aus CLAUDE.md (nach Freigabe).
 ```
 
 Kurzprompt für spätere Meilensteine:

@@ -26,16 +26,16 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms. **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt.
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt.
 
 ## Stand der Budgets (Abschluss Taktikkapitel, T-M9)
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) | Erfüllt |
 |---|---|---|---|
-| Simulation Tactics, Mittel / p99 | ≤ 5 / ≤ 10 ms | **5,997 / 9,870 ms** | ✗ |
-| Simulation Fight, Mittel / p99 | akzeptiert 4,52 / ≤ 8 ms | **5,408 / 7,722 ms** | ✗ |
-| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,730 / 5,526 ms** | ✓ |
-| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,324 / 10,290 ms** | ✓ |
+| Simulation Tactics, Mittel / p99 | ≤ 5 / ≤ 10 ms | **6,00 / 9,87 ms** | Mittel ✗ – vom Benutzer akzeptiert (2026-10-12) |
+| Simulation Fight, Mittel / p99 | akzeptiert 4,52 / ≤ 8 ms | **5,41 / 7,72 ms** | Mittel ✗ – vom Benutzer akzeptiert (2026-10-12) |
+| Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,73 / 5,53 ms** | ✓ |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,32 / 10,29 ms** | ✓ |
 
 ## Stand der Budgets (Abschluss Formationskapitel, F-M7)
 
@@ -99,7 +99,7 @@ Fight und Befehlsspitze liegen nach Phase 4 nahe an der Grenze (KI greift an →
 
 ### Taktikkapitel T-M1 … T-M9 (2026-10-12)
 
-Lastfall **Tactics** 5 040: Mittel 5,997 ms, p95 8,409, p99 9,870, Max 12,222 ms. Erste Messung mit KI-Taktiken: Tactics 6,80 / 19,43 ms, Fight 5,82 / 8,81 ms, Mech 8,10 / 12,72 ms. Maßnahmen: Kontakte ohne Sortieren suchen (`FMilContactList::FindNearest`/`CountNear` statt `GetSorted` je Taktik/KI-Entscheidung), Prüfungen der Taktiken nach ihrer ID über die Schritte verteilt, Neubewertung der Ziele nach Niederhalten/Angriff gestaffelt über 0,5 s (vorher alle Soldaten eines Teils im selben Schritt: bis 311 Zielsuchen, CombatTargets p99 15 ms), Niederhalten auf einen Ort alle 2,5 s statt 1,2 s. Weitere Werte 5 040: Idle 2,34, Move 2,58, Order 2,68, Far 1,74 ms. **Offen:** Tactics-Mittel und Fight-Mittel über dem Budget – die Gegner-KI kämpft mit Taktiken aus Stellungen und schießt mehr (Fight 11 225 statt 8 844 Schüsse); Entscheidung des Benutzers (akzeptieren, KI-Taktiken einschränken oder Zielsuche optimieren).
+Lastfall **Tactics** 5 040: Mittel 5,997 ms, p95 8,409, p99 9,870, Max 12,222 ms. Erste Messung mit KI-Taktiken: Tactics 6,80 / 19,43 ms, Fight 5,82 / 8,81 ms, Mech 8,10 / 12,72 ms. Maßnahmen: Kontakte ohne Sortieren suchen (`FMilContactList::FindNearest`/`CountNear` statt `GetSorted` je Taktik/KI-Entscheidung), Prüfungen der Taktiken nach ihrer ID über die Schritte verteilt, Neubewertung der Ziele nach Niederhalten/Angriff gestaffelt über 0,5 s (vorher alle Soldaten eines Teils im selben Schritt: bis 311 Zielsuchen, CombatTargets p99 15 ms), Niederhalten auf einen Ort alle 2,5 s statt 1,2 s. Weitere Werte 5 040: Idle 2,34, Move 2,58, Order 2,68, Far 1,74 ms. Tactics-Mittel und Fight-Mittel über dem Budget – die Gegner-KI kämpft mit Taktiken aus Stellungen und schießt mehr (Fight 11 225 statt 8 844 Schüsse); **vom Benutzer akzeptiert (2026-10-12)**, Werte dürfen nicht schlechter werden.
 
 ### Formationskapitel F-M1 … F-M6 (2026-10-12)
 
