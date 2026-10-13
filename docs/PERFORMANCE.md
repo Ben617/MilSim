@@ -33,6 +33,25 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (Abschluss Kapitel Leistung, L-M5, 2026-10-13)
+
+Mittel / p99 in ms je Simulationsschritt (Abschlusslauf aller Lastfälle; Ausgang = Lauf zu L-M1 in derselben Sitzung):
+
+| Lastfall (5 040) | Ausgang L-M1 | Abschluss L-M5 | Einzelläufe dazwischen | Ziel | Schüsse/Treffer |
+|---|---|---|---|---|---|
+| Idle | 2,79 | **2,48** | 2,50–2,72 | – | – |
+| Move | 3,23 | 3,19 | 3,08–3,13 | – | – |
+| Fight | 6,35 / 9,36 | **5,95 / 9,28** | 5,51–5,63 | ≤ 5,4 | 12 760 → 12 562 (−1,6 %), Treffer −0,7 % |
+| Combined | 6,85 / 14,72 | **6,22 / 12,85** | 6,00–6,13 | ≤ 6 | 9 133 → 8 879 (−2,8 %), Treffer −1,4 % |
+| Supply | 6,77 / 10,86 | **6,40 / 10,52** | – | ≤ 6 | – |
+| Mech | 8,53 / 12,99 | **8,03 / 12,82** | 7,71 | ≤ 7,5 | 21 330 → 21 310 |
+| Tactics | 4,80 / 7,33 | **4,64 / 7,86** | 4,32 | ≤ 5 (akz. 6,0) | 5 095 → 5 427 (+6,5 %), Treffer +3,4 % |
+| Assault | 4,29 / 7,42 | **4,05 / 6,54** | – | ≤ 5 | – |
+| Fortified | 3,83 / 5,89 | **3,55 / 5,29** | – | ≤ 6 | – |
+| Order / Far | 3,84 / 2,20 | 3,60 / 2,23 | – | – | – |
+
+Neue Messabschnitte (L-M1): `Perception`, `Morale`, `Cover`, `Logistics`, `Engineering`, `CombatStations`, `CombatSecondary`, `FollowTrails`, `FollowRouting`, `FollowValidate` – im Bericht unter `segments`. Hinweis: Die Kampflastfälle streuen zwischen Läufen um ±5 % bei identischen Schusszahlen; nur innerhalb eines Laufs vergleichen. Details und weitere Hebel: `docs/CONCEPT_PERFORMANCE_CHAPTER.md` §7.
+
 ## Stand der Budgets (Abschluss Kapitel Pioniere, ENG-M7, 2026-10-13)
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) |

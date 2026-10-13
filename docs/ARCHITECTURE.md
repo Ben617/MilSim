@@ -459,6 +459,15 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel Leistung (L-M1 … L-M5)
+
+| Baustein | Aufgabe |
+|---|---|
+| Profiler | zusätzliche Abschnitte je System (Wahrnehmung, Moral, Deckung, Logistik, Pioniere, Waffenstationen, Zusatzwaffen, Spur, Umwegplanung, Folge-Prüfung) |
+| Zielsuche | `FMilUnitCombat::RetainedSearches`, `UMilCombatSubsystem::MaxRetainedSearches`, Konsolenvariable `MilSim.Combat.RetainTargets`; Teilauswahl der besten Kandidaten |
+| `FMilSpatialGrid` | flache Speicherung: `FEntry` (Zellschlüssel, Index) nach (Zelle, Index) sortiert, Einfügesortierung ab dem zweiten Aufbau, `FRange` je Zelle in einer Map mit gemischtem Hash; Abfragen unverändert (aufsteigend sortiert) |
+| Formationsfolge | Umwegplanung berechnet Plätze nur bei Bedarf |
+
 ## Pioniere, Feldbefestigung und Sperren (ENG-M1 … ENG-M7)
 
 | Baustein | Aufgabe |

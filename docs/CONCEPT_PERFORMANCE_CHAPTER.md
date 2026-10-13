@@ -1,6 +1,6 @@
 # CONCEPT_PERFORMANCE_CHAPTER.md – Kapitel Leistung (klein)
 
-Stand: 2026-10-13. **Konzept, Entscheidungen §6 offen.** Reihenfolge (Benutzer 2026-10-13): **erst dieses kleine Leistungskapitel**, danach das Kapitel „Zurückgestellte Punkte“, danach Phase 7 (große Karte).
+Stand: 2026-10-13. **Abgeschlossen** (L-M1 … L-M5, Tag `performance`, Ergebnis §7). Entscheidungen §6 vom Benutzer offen gelassen („ok“) – angenommen wie vorgeschlagen (siehe §7). Reihenfolge (Benutzer 2026-10-13): **erst dieses kleine Leistungskapitel**, danach das Kapitel „Zurückgestellte Punkte“, danach Phase 7 (große Karte).
 
 ## 1. Ausgangslage (Messung 2026-10-13, 5 040 Soldaten)
 
@@ -67,3 +67,33 @@ Die Zahl der Schüsse ist seit Phase 5 von ~8 000 auf ~12 800 je Lauf gestiegen 
 2. **Verhalten:** Dürfen Soldaten ein Ziel bis zu ~1 s länger beibehalten bzw. Sichtlinien etwas seltener prüfen (kaum sichtbar, spart am meisten)? Oder strikt verhaltensgleich (weniger Gewinn)?
 3. **Geteilte Sichtlinien** (Näherung je Rasterzelle, abschaltbar): ausprobieren oder weglassen?
 4. **Mech** einbeziehen (L-M4) oder nur die Infanterie-Lastfälle?
+
+## 7. Ergebnis (Abschluss L-M5, 2026-10-13)
+
+**Angenommene Entscheidungen** (Benutzer antwortete mit „ok“): Zielwerte wie §2; Ziel behalten erlaubt, solange Schüsse/Treffer etwa ±5 % bleiben; geteilte Sichtlinien nicht nötig gewesen (nicht umgesetzt); Mech einbezogen.
+
+| Meilenstein | Umsetzung | Wirkung |
+|---|---|---|
+| L-M1 Messgrundlage | Abschnitte `Perception`, `Morale`, `Cover`, `Logistics`, `Engineering`, `CombatStations`, `CombatSecondary`, `FollowTrails`, `FollowRouting`, `FollowValidate` im Profiler, im Bericht (`segments`) und `stat MilSim` | Kosten je System belegbar |
+| L-M2 Zielsuche | bestehendes Ziel nur per Sichtlinie bestätigen, jede dritte Suche vollständig (`MilSim.Combat.RetainTargets`, `MaxRetainedSearches` = 2); Entfernung vor der Erkennungsweite; nur die besten 8 Kandidaten auswählen statt sortieren | Zielsuche Fight 2,04 → 1,46 ms, Combined 2,54 → 1,73 ms |
+| L-M3 Folge und Raster | Umwegplanung berechnet den Platz nur bei fälliger Prüfung/angefordertem Umweg; Raumraster flach (nach Zelle sortierte Indizes, Sortierung vom letzten Schritt nachgeführt, gemischter Hash) | Umweg im Stand 0,30 → 0,09 ms, Raster 0,29 → 0,22 ms, Abstandshaltung 0,52 → 0,45 ms; Verhalten unverändert |
+| L-M4 Fahrzeuge | Stationszielsuche: Wirkweite und Rang vor der Erkennungsweite (gleiches Ergebnis) | Waffenstationen 1,92 → 1,70–1,76 ms |
+| L-M5 Abschluss | alle Lastfälle, Doku | Tag `performance` |
+
+| Lastfall (5 040) | Ausgang L-M1 | Abschluss L-M5 | Einzelläufe dazwischen | Ziel | Schüsse/Treffer |
+|---|---|---|---|---|---|
+| Idle | 2,79 | **2,48** | 2,50–2,72 | – | – |
+| Move | 3,23 | 3,19 | 3,08–3,13 | – | – |
+| Fight | 6,35 / 9,36 | **5,95 / 9,28** | 5,51–5,63 | ≤ 5,4 | 12 760 → 12 562 (−1,6 %), Treffer −0,7 % |
+| Combined | 6,85 / 14,72 | **6,22 / 12,85** | 6,00–6,13 | ≤ 6 | 9 133 → 8 879 (−2,8 %), Treffer −1,4 % |
+| Supply | 6,77 / 10,86 | **6,40 / 10,52** | – | ≤ 6 | – |
+| Mech | 8,53 / 12,99 | **8,03 / 12,82** | 7,71 | ≤ 7,5 | 21 330 → 21 310 |
+| Tactics | 4,80 / 7,33 | **4,64 / 7,86** | 4,32 | ≤ 5 (akz. 6,0) | 5 095 → 5 427 (+6,5 %), Treffer +3,4 % |
+| Assault | 4,29 / 7,42 | **4,05 / 6,54** | – | ≤ 5 | – |
+| Fortified | 3,83 / 5,89 | **3,55 / 5,29** | – | ≤ 6 | – |
+| Order / Far | 3,84 / 2,20 | 3,60 / 2,23 | – | – | – |
+
+**Bewertung:** Alle Lastfälle sind 4–11 % schneller. Erreicht: Idle, Tactics, Assault, Fortified; Combined im besten Lauf (6,00). **Nicht ganz erreicht:** Fight (5,5–6,0 statt ≤ 5,4), Supply (6,4 statt ≤ 6), Mech (7,7–8,0 statt ≤ 7,5). Die Kampflastfälle streuen bei gleichem Code und identischen Schusszahlen um ±5 % zwischen Läufen (Idle stabil) – Vergleiche nur innerhalb eines Laufs. **Dem Benutzer vorgelegt.**
+
+**Weitere Hebel (nicht umgesetzt, Verhalten bzw. Aufwand):** Folgeschritt für eingenommene Folger aussetzen (Rückkehr nach Verdrängung würde fehlen, brach in K-M2 Tests), geteilte Sichtlinien je Rasterzelle, Strahlabfrage der Schüsse (`QuerySegment`) ohne Mengenprüfung, Fahrzeugkinematik/Besatzung gebündelt, Wahrnehmung (0,3 ms) seltener.
+

@@ -26,6 +26,7 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | Kapitel Korrekturen | abgeschlossen (K-M1 … K-M7): Kurven, Formationswechsel, Einsatzregel je Verband, Befehlsleiste, Fahrzeugbaum, Waffenwahl (`docs/CONCEPT_CORRECTIONS.md`) | `corrections` |
 | 6 – Logistik | abgeschlossen (P6-M1 … P6-M7), Lastfall Supply (`docs/CONCEPT_PHASE6.md`) | `phase-6` |
 | Pioniere, Feldbefestigung, Sperren | abgeschlossen (ENG-M1 … ENG-M7), Lastfall Fortified (`docs/CONCEPT_ENGINEERING.md`) | `engineering` |
+| Kapitel Leistung | abgeschlossen (L-M1 … L-M5): Messabschnitte, Zielsuche, Raster, Folge, Stationen (`docs/CONCEPT_PERFORMANCE_CHAPTER.md`) | `performance` |
 
 Tests: **''' + TESTS + ''' Automation-Tests** (`MilSim.*`, ~25 min), davon rund 78 Ende-zu-Ende-Tests im PIE, plus **49 Lasttests** (`MilSimPerf.*`, ~12 min; 11 Lastfälle × 4 Größen + Frame). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
@@ -126,7 +127,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 - Lokales Repo, **kein Remote** (Benutzerwunsch). Branch `master`. Git LFS für `*.uasset`/`*.umap`.
 - Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
-- Tags: `phase-1` … `phase-6`, `formations`, `tactics`, `closecombat`, `equipment`, `corrections`, `engineering`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
+- Tags: `phase-1` … `phase-6`, `formations`, `tactics`, `closecombat`, `equipment`, `corrections`, `engineering`, `performance`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel Pioniere)
 
@@ -166,7 +167,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung (`docs/CONCEPT_PERFORMANCE_CHAPTER.md`, Konzept, Entscheidungen offen), 2. Kapitel Zurückgestellte Punkte, 3. **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
+**Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung – **abgeschlossen** (Tag `performance`; Fight 5,5–6,0, Combined 6,0–6,2, Supply 6,4, Mech 7,7–8,0 ms – knapp über den Zielen, vorgelegt), 2. **Kapitel Zurückgestellte Punkte** (nächstes, Konzept folgt), 3. **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
 
 **Startprompt für die nächste Sitzung:**
 
