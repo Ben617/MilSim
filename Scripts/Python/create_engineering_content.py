@@ -83,6 +83,13 @@ STRUCTURES = [
     ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Unterstand/Bunker", (300, 400), 220,
      [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
      ["MilSim.Ability.Fortify"]),
+    # Sperren (ENG-M4): keine Plaetze, kein Schutz; Wirkung ueber das Navmesh
+    ("DA_Structure_Wire", "MilSim.Structure.Wire", "Stacheldraht (10 m)", (60, 500), 80, [], (1.0, 1.0, 1.0, 1.0), 1.0, 100, 120, 2,
+     ["MilSim.Ability.Obstacle"]),
+    ("DA_Structure_TankTrap", "MilSim.Structure.TankTrap", "Panzersperre (Hoecker, 10 m)", (75, 500), 120, [], (1.0, 1.0, 1.0, 1.0), 1.0, 600,
+     600, 10, ["MilSim.Ability.Obstacle"]),
+    ("DA_Structure_Barricade", "MilSim.Structure.Barricade", "Barrikade (8 m)", (100, 400), 150, [], (0.5, 0.6, 1.0, 1.0), 1.0, 300,
+     240, 4, []),
     # Gebaeude (Platzhalter, nur Szenario): Fenster-/Dachplaetze an der Vorderseite und den Seiten, Innenraum als Zone
     ("DA_Structure_Building", "MilSim.Structure.Building", "Gebaeude (Platzhalter)", (600, 800), 600,
      [slot(550, -500), slot(550, 0), slot(550, 500), slot(0, -750, -90), slot(0, 750, 90), slot(-550, 0, 180)],
@@ -98,6 +105,16 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_MGNest": ((0.0, 0.05, 0.3, 3.0), 0.0),
     "DA_Structure_Bunker": ((0.0, 0.0, 0.2, 30.0), 0.6),        # haelt Steilfeuer, faellt durch eine Sprengladung
     "DA_Structure_Building": ((0.0, 0.05, 0.6, 10.0), 0.5),     # Einsturz nach Artillerie/Sprengung
+    "DA_Structure_Wire": ((0.0, 0.5, 1.0, 5.0), 0.0),           # Handgranaten/Sprengung zerreissen den Draht
+    "DA_Structure_TankTrap": ((0.0, 0.0, 0.1, 5.0), 0.0),       # eine Sprengladung (150 x 5 = 750 > 600)
+    "DA_Structure_Barricade": ((0.0, 0.1, 0.5, 5.0), 0.0),
+}
+
+
+OBSTACLE_NAV = {
+    "DA_Structure_Wire": unreal.MilObstacleNav.COSTLY,
+    "DA_Structure_TankTrap": unreal.MilObstacleNav.VEHICLE_BLOCKED,
+    "DA_Structure_Barricade": unreal.MilObstacleNav.VEHICLE_BLOCKED,
 }
 
 
@@ -118,6 +135,7 @@ def main():
         damage, collapse = STRUCTURE_DAMAGE.get(name, ((0.0, 0.1, 1.0, 2.0), 0.0))
         asset.set_editor_property("structure_damage", protection(*damage))
         asset.set_editor_property("collapse_damage_fraction", collapse)
+        asset.set_editor_property("obstacle_nav", OBSTACLE_NAV.get(name, unreal.MilObstacleNav.NONE))
         save(asset)
         log("Bauwerk {} ({})".format(name, display))
     pioneer = eal.load_asset(DATA_ROOT + "/Units/DA_Unit_Pioneer")

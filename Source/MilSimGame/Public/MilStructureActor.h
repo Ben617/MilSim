@@ -7,6 +7,7 @@
 
 class UMilStructureDefinition;
 class UStaticMeshComponent;
+class UBoxComponent;
 
 // Bauwerk im Szenario (ENG-M1, PLATZHALTER-Darstellung): flacher Wuerfel in der Groesse des Grundrisses. Meldet sich beim
 // Pioniersystem an; Schutz, Plaetze und Zustand leben dort. Kein Takt.
@@ -40,6 +41,14 @@ protected:
 
 private:
 	void UpdateMesh();
+	// Sperre (ENG-M4): Navmesh-Flaeche ein/aus; liefert true, wenn sich etwas geaendert hat
+	bool ApplyNavigation(bool bActive);
+public:
+	// vom Pioniersystem: Sperre fertig bzw. zerstoert -> Navmesh neu
+	void SetObstacleActive(bool bActive);
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
+	TObjectPtr<UBoxComponent> NavBox;
 
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Mesh;

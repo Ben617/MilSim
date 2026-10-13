@@ -177,6 +177,7 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
 		{
 			Actor->SetDestroyedVisual();
+			Actor->SetObstacleActive(false); // Sperre beseitigt (ENG-M4)
 		}
 		UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s zerstoert"), *Structure.Definition->DisplayName.ToString(), *Structure.Location.ToCompactString());
 		OnStructureDestroyed.Broadcast(s);
@@ -362,6 +363,10 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 		UpdateActorVisual(Task.Structure);
 		if (Structure.BuildProgress >= 1.f)
 		{
+			if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+			{
+				Actor->SetObstacleActive(true); // Sperre wirkt ab Fertigstellung (ENG-M4)
+			}
 			UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s fertig"), *Definition.DisplayName.ToString());
 			BuildTasks.RemoveAt(t);
 		}

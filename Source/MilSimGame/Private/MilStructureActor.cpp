@@ -1,5 +1,8 @@
 #include "MilStructureActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
+#include "NavigationSystem.h"
+#include "MilNavAreas.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
@@ -19,12 +22,54 @@ AMilStructureActor::AMilStructureActor()
 	// Soldaten stehen im Bauwerk: keine Kollision mit Einheiten/Navigation (Navmesh-Sperren erst bei Sperren, ENG-M4)
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
+	NavBox = CreateDefaultSubobject<UBoxComponent>(TEXT("NavBox"));
+	NavBox->SetupAttachment(Mesh);
+	NavBox->SetAbsolute(false, false, true); // Groesse unabhaengig von der Mesh-Skalierung
+	NavBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	NavBox->SetCanEverAffectNavigation(false);
+}
+
+bool AMilStructureActor::ApplyNavigation(bool bActive)
+{
+	const bool bNav = bActive && Definition && Definition->ObstacleNav != EMilObstacleNav::None;
+	if (NavBox->CanEverAffectNavigation() == bNav)
+	{
+		return false;
+	}
+	NavBox->bDynamicObstacle = bNav;
+	if (bNav)
+	{
+		NavBox->SetBoxExtent(FVector(Definition->HalfExtent.X, Definition->HalfExtent.Y, FMath::Max(Definition->Height, 100.f)));
+		switch (Definition->ObstacleNav)
+		{
+		case EMilObstacleNav::VehicleBlocked: NavBox->SetAreaClassOverride(UMilNavArea_VehicleBlocked::StaticClass()); break;
+		case EMilObstacleNav::Costly: NavBox->SetAreaClassOverride(UMilNavArea_Wire::StaticClass()); break;
+		default: NavBox->SetAreaClassOverride(UNavArea_Null::StaticClass()); break;
+		}
+		NavBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		NavBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	}
+	else
+	{
+		NavBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	NavBox->SetCanEverAffectNavigation(bNav);
+	return true;
+}
+
+void AMilStructureActor::SetObstacleActive(bool bActive)
+{
+	if (ApplyNavigation(bActive))
+	{
+		FNavigationSystem::UpdateComponentData(*NavBox);
+	}
 }
 
 void AMilStructureActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	UpdateMesh();
+	ApplyNavigation(BuildProgress >= 1.f); // Szenario: fertige Sperre wirkt schon beim Navmesh-Aufbau
 }
 
 void AMilStructureActor::UpdateMesh()

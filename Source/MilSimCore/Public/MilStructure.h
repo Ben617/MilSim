@@ -18,6 +18,16 @@ enum class EMilStructureThreat : uint8
 	AntiTank,	// Panzerfaust, Sprengladung
 };
 
+// Wirkung auf das Navmesh (ENG-M4, Sperren): das Spielmodul bildet sie auf Navmesh-Flaechen je Agent ab
+UENUM(BlueprintType)
+enum class EMilObstacleNav : uint8
+{
+	None,			// Stellung: keine Wirkung
+	VehicleBlocked,	// Panzersperre, Barrikade: Fahrzeuge gesperrt, Infanterie passiert
+	Costly,			// Stacheldraht: alle meiden die Flaeche (hohe Kosten), passierbar
+	Blocked,		// fuer alle gesperrt
+};
+
 // Schadensfaktor fuer Soldaten in Stellung je Bedrohung (1 = kein Schutz, 0 = voller Schutz)
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilStructureProtection
@@ -111,6 +121,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (Categories = "MilSim.Ability"))
 	FGameplayTagContainer RequiredAbilities;
+
+	// Sperre (ENG-M4): Wirkung auf das Navmesh, sobald fertig gebaut; zerstoert = keine Wirkung
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Obstacle")
+	EMilObstacleNav ObstacleNav = EMilObstacleNav::None;
 
 	// Ab diesem Baufortschritt bietet das Bauwerk Schutz (anteilig)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "0", ClampMax = "1"))

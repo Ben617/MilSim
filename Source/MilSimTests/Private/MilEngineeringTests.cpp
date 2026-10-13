@@ -16,6 +16,8 @@
 #include "MilStructureActor.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilNavigationUtils.h"
+#include "NavigationSystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -370,6 +372,117 @@ bool FMilBunkerIntegrationTest::RunTest(const FString& Parameters)
 		for (const FMilUnitId U : Crew) { CrewHealthAfter += Store.FindHealth(U)->Health; }
 		TestTrue(FString::Printf(TEXT("Einsturz trifft die Besatzung (%.0f -> %.0f)"), CrewHealthBefore, CrewHealthAfter), CrewHealthAfter < CrewHealthBefore);
 		TestEqual(TEXT("Kein Schutz mehr"), Engineering->DamageFactor(Store.IndexOf(Crew[0]), EMilStructureThreat::Indirect), 1.f, 0.001f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ENG-M4: Panzersperre sperrt Fahrzeuge (Umweg), Infanterie passiert; nach dem Sprengen faehrt der Jeep wieder gerade
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilObstacleNavIntegrationTest, "MilSim.Game.Integration.TankTrap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+namespace MilObstacleTest
+{
+	struct FState
+	{
+		int32 Structure = INDEX_NONE;
+		int32 Frames = 0;
+	};
+
+	double PathLength(const FVector& From, const TArray<FVector>& Points)
+	{
+		double Length = 0.0;
+		FVector Previous = From;
+		for (const FVector& P : Points)
+		{
+			Length += FVector::Dist2D(Previous, P);
+			Previous = P;
+		}
+		return Length;
+	}
+
+	bool NavigationReady(UWorld* World)
+	{
+		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		return Navigation && !Navigation->IsNavigationBuildInProgress();
+	}
+}
+
+bool FMilObstacleNavIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilObstacleTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	TSharedRef<FState> State = MakeShared<FState>();
+	const FVector From(-4000.f, 0.f, 0.f), To(4000.f, 0.f, 0.f);
+	// 1) Panzersperre (80 m quer) als fertiges Bauwerk aufstellen
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0 || !NavigationReady(World))
+		{
+			return false;
+		}
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		const UMilStructureDefinition* Base = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.TankTrap")));
+		if (!TestNotNull(TEXT("Panzersperre-Definition"), Base))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Panzersperre sperrt Fahrzeuge"), Base->ObstacleNav == EMilObstacleNav::VehicleBlocked);
+		UMilStructureDefinition* Line = DuplicateObject<UMilStructureDefinition>(Base, GetTransientPackage());
+		Line->HalfExtent = FVector2D(100.f, 4000.f);
+		AMilStructureActor* Actor = World->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), FTransform(FVector::ZeroVector));
+		Actor->Definition = Line;
+		Actor->Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		Actor->FinishSpawning(FTransform(FVector::ZeroVector));
+		State->Structure = Actor->GetStructureIndex();
+		return true;
+	}));
+	// 2) Navmesh neu gebaut: Fahrzeugpfad mit Umweg, Infanteriepfad gerade
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, From, To]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		if (++State->Frames < 5 || !NavigationReady(World))
+		{
+			return false;
+		}
+		State->Frames = 0;
+		TArray<FVector> Vehicle, Infantry;
+		const bool bVehicle = MilSim::Navigation::FindPathForAgent(World, From, To, 150.f, 250.f, Vehicle);
+		MilSim::Navigation::FindPath(World, From, To, Infantry);
+		const double Straight = FVector::Dist2D(From, To);
+		const double VehicleLength = bVehicle ? PathLength(From, Vehicle) : TNumericLimits<double>::Max();
+		AddInfo(FString::Printf(TEXT("Mit Sperre: Fahrzeug %.0f m (%s), Infanterie %.0f m, Luftlinie %.0f m"), VehicleLength / 100.0,
+			bVehicle ? TEXT("Pfad") : TEXT("kein Pfad"), PathLength(From, Infantry) / 100.0, Straight / 100.0));
+		TestTrue(TEXT("Fahrzeug muss umfahren (oder kein Weg)"), VehicleLength > 1.5 * Straight);
+		TestTrue(TEXT("Infanterie geht gerade durch"), PathLength(From, Infantry) < 1.2 * Straight);
+		// Pionier sprengt die Sperre (Sprengschaden einer Ladung)
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		Engineering->ApplyExplosion(FVector(0.f, 0.f, 0.f), 1000.f, 150.f, EMilStructureThreat::AntiTank);
+		TestTrue(TEXT("Sperre durch eine Sprengladung zerstoert"), Engineering->GetStructures()[State->Structure].bDestroyed);
+		return true;
+	}));
+	// 3) Navmesh ohne Sperre: Fahrzeug faehrt wieder gerade
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, From, To]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		if (++State->Frames < 5 || !NavigationReady(World))
+		{
+			return false;
+		}
+		TArray<FVector> Vehicle;
+		const bool bVehicle = MilSim::Navigation::FindPathForAgent(World, From, To, 150.f, 250.f, Vehicle);
+		const double Straight = FVector::Dist2D(From, To);
+		AddInfo(FString::Printf(TEXT("Nach dem Sprengen: Fahrzeug %.0f m"), bVehicle ? PathLength(From, Vehicle) / 100.0 : -1.0));
+		TestTrue(TEXT("Fahrzeug faehrt wieder gerade"), bVehicle && PathLength(From, Vehicle) < 1.2 * Straight);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
