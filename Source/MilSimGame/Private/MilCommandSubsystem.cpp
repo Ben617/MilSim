@@ -282,7 +282,9 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		// Feueranforderung (E-M8): Sofortbefehl ohne eigenen Auftrag - die Anfordernden behalten ihren laufenden Auftrag (E-M10)
 		if (Pending.Request.CommandType == MilSimTags::Command_FireMission)
 		{
-			const FString Shooter = CombatSubsystem->RequestFireMission(Pending.Request.IssuerFaction, Units, Pending.Request.TargetLocation);
+			// Gewaehlte Waffe (K-M6): TargetUnit = Moerserschuetze bzw. TargetVehicle = Geschuetzfahrzeug, sonst automatisch
+			const FString Shooter = CombatSubsystem->RequestFireMission(Pending.Request.IssuerFaction, Units, Pending.Request.TargetLocation, 0,
+				Pending.Request.TargetUnit, Pending.Request.TargetVehicle);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Feueranforderung auf %s: %s"), *Pending.Request.TargetLocation.ToCompactString(),
 				Shooter.IsEmpty() ? TEXT("keine Steilfeuerwaffe erreichbar") : *Shooter);
 			continue;
@@ -327,7 +329,14 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_SetROE)
 		{
-			ExecuteSetROE(Units, Pending.Request.ParameterTag);
+			if (Pending.Request.bTemporaryROE)
+			{
+				ExecuteSetROE(Units, Pending.Request.ParameterTag);
+			}
+			else
+			{
+				ExecuteROECommand(Units, Pending.Request.ParameterTag);
+			}
 			continue;
 		}
 		ExecuteOrder(Pending.Id, Pending.Request, Units);
@@ -1136,6 +1145,189 @@ void UMilCommandSubsystem::ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMil
 		Combat->SearchCooldown = 0.f; // sofort neu bewerten (Sichtlinie)
 	}
 	UE_LOG(LogMilSimCommand, Log, TEXT("Angriff auf %s durch %d Einheiten"), *Target.ToString(), Units.Num());
+}
+
+void UMilCommandSubsystem::ExecuteROECommand(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	FMilOrganizationModel& Model = OrganizationSubsystem->GetModelMutable();
+	const bool bInherit = ROE == MilSimTags::ROE_Inherit;
+	TArray<FMilOrgId> Covered;
+	Model.FindTopOrgsFullyCovered(Units, Covered);
+	TSet<FMilUnitId> InCovered;
+	TArray<FMilUnitId> Affected;
+	for (const FMilOrgId Org : Covered)
+	{
+		Model.SetOrgROE(Org, bInherit ? FGameplayTag() : ROE);
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Org, Members);
+		InCovered.Append(Members);
+		Affected.Append(Members);
+	}
+	// Einzeln gewaehlte Soldaten (nicht in einem vollstaendig gewaehlten Verband): eigene Einstellung
+	for (const FMilUnitId Unit : Units)
+	{
+		if (InCovered.Contains(Unit))
+		{
+			// Teil eines gewaehlten Verbandes: eigene Einstellungen darunter (Unterverband oder Soldat) bleiben, bis sie mit
+			// "Uebernehmen" geloescht werden
+			continue;
+		}
+		if (FMilUnitCombat* Combat = Store.FindCombatMutable(Unit))
+		{
+			Combat->bROEOverride = !bInherit;
+			if (!bInherit)
+			{
+				Combat->ROE = ROE;
+			}
+			Affected.Add(Unit);
+		}
+	}
+	RefreshROE(Affected);
+	UE_LOG(LogMilSimCommand, Log, TEXT("Einsatzregel %s: %d Verbaende, %d Soldaten betroffen"), *ROE.ToString(), Covered.Num(), Affected.Num());
+}
+
+void UMilCommandSubsystem::RefreshROE(TConstArrayView<FMilUnitId> Units)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FGameplayTag Fallback = GetDefault<UMilSimSettings>()->DefaultROE.IsValid() ? GetDefault<UMilSimSettings>()->DefaultROE : MilSimTags::ROE_FireAtWill.GetTag();
+	TArray<FMilUnitId, TInlineAllocator<64>> Hold, Free;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilUnitCombat* Combat = Store.FindCombat(Unit);
+		if (!Combat)
+		{
+			continue;
+		}
+		const FGameplayTag Effective = Combat->bROEOverride ? Combat->ROE : Model.ResolveROE(Model.GetOrgOfUnit(Unit), Fallback);
+		(Effective == MilSimTags::ROE_HoldFire ? Hold : Free).Add(Unit);
+	}
+	if (!Hold.IsEmpty())
+	{
+		ExecuteSetROE(Hold, MilSimTags::ROE_HoldFire);
+	}
+	if (!Free.IsEmpty())
+	{
+		ExecuteSetROE(Free, MilSimTags::ROE_FireAtWill);
+	}
+}
+
+void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles,
+	FGameplayTagContainer& OutCommands) const
+{
+	OutCommands.Reset();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	bool bAnySoldier = false, bOnFoot = false, bMounted = false, bGrenade = false, bSecondary = false;
+	TArray<FMilUnitId> Acting;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 Index = Store.IndexOf(Unit);
+		if (Index == INDEX_NONE || Store.GetIdentities()[Index].Faction != Faction || !Store.CanAct(Unit))
+		{
+			continue;
+		}
+		Acting.Add(Unit);
+		bAnySoldier = true;
+		const bool bInVehicle = CrewSubsystem->IsInVehicle(Index);
+		bMounted |= bInVehicle;
+		bOnFoot |= !bInVehicle;
+		bGrenade |= !bInVehicle && Store.GetCombat()[Index].Grenades > 0;
+		const FMilUnitSecondary& Secondary = Store.GetSecondary()[Index];
+		bSecondary |= !bInVehicle && Secondary.Weapon && Secondary.Ammo > 0 && !Secondary.Weapon->Secondary.bIndirect;
+	}
+	bool bOwnVehicle = false, bOccupied = false;
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 Index = VStore.IndexOf(Vehicle);
+		if (Index == INDEX_NONE || VStore.GetIdentities()[Index].Faction != Faction || VStore.GetStates()[Index].bDestroyed)
+		{
+			continue;
+		}
+		bOwnVehicle = true;
+		for (const FMilUnitId Occupant : VStore.GetRuntimes()[Index].Seats)
+		{
+			if (Occupant.IsValid() && Store.CanAct(Occupant))
+			{
+				bOccupied = true;
+				Acting.AddUnique(Occupant);
+			}
+		}
+	}
+	if (!bAnySoldier && !bOwnVehicle)
+	{
+		return;
+	}
+	// Bewegung und Auftraege: Soldaten oder Fahrzeuge
+	for (const FGameplayTag Tag : { MilSimTags::Command_Move.GetTag(), MilSimTags::Command_MoveFast.GetTag(), MilSimTags::Command_Stop.GetTag(),
+		MilSimTags::Command_Assault.GetTag(), MilSimTags::Command_Defend.GetTag(), MilSimTags::Command_Hold.GetTag(), MilSimTags::Command_Observe.GetTag(),
+		MilSimTags::Command_Withdraw.GetTag() })
+	{
+		OutCommands.AddTag(Tag);
+	}
+	if (bAnySoldier || bOccupied)
+	{
+		for (const FGameplayTag Tag : { MilSimTags::Command_Attack.GetTag(), MilSimTags::Command_SetROE.GetTag(), MilSimTags::Command_Suppress.GetTag(),
+			MilSimTags::Command_Neutralize.GetTag() })
+		{
+			OutCommands.AddTag(Tag);
+		}
+	}
+	if (bAnySoldier)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Reload);
+		OutCommands.AddTag(MilSimTags::Command_FormTeam);
+	}
+	if (bOnFoot)
+	{
+		OutCommands.AddTag(MilSimTags::Command_SetPosture);
+		OutCommands.AddTag(MilSimTags::Command_CloseCombat);
+		OutCommands.AddTag(MilSimTags::Command_Mount);
+	}
+	if (bGrenade)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Grenade);
+	}
+	if (bSecondary)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Secondary);
+	}
+	if (bMounted || bOccupied)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Dismount);
+		OutCommands.AddTag(MilSimTags::Command_SwitchSeat);
+	}
+	TArray<FMilOrgId> FormationOrgs;
+	CollectFormationOrgs(Units, Vehicles, FormationOrgs);
+	if (!FormationOrgs.IsEmpty())
+	{
+		OutCommands.AddTag(MilSimTags::Command_SetFormation);
+	}
+	TArray<UMilCombatSubsystem::FFireSupportOption> FireSupport;
+	CombatSubsystem->CollectFireSupport(Faction, Acting, nullptr, FireSupport);
+	if (!FireSupport.IsEmpty())
+	{
+		OutCommands.AddTag(MilSimTags::Command_FireMission);
+	}
+}
+
+FString UMilCommandSubsystem::DescribeROE(FMilUnitId Unit) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitCombat* Combat = Store.FindCombat(Unit);
+	if (!Combat)
+	{
+		return FString();
+	}
+	const TCHAR* Name = Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten") : TEXT("Feuer frei");
+	if (Combat->bROEOverride)
+	{
+		return FString::Printf(TEXT("%s (eigene)"), Name);
+	}
+	const FMilOrgNode* Node = Model.FindOrg(Model.GetOrgOfUnit(Unit));
+	return FString::Printf(TEXT("%s (%s)"), Name, Node && Node->ROE.IsValid() ? TEXT("Verband") : TEXT("uebernommen"));
 }
 
 void UMilCommandSubsystem::ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE)

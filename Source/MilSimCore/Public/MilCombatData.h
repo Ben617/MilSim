@@ -165,4 +165,8 @@ struct MILSIMCORE_API FMilUnitCombat
 	// Nahkampf (N-M5): Gegner, auf den der Soldat einstuermt
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId CloseCombatTarget;
+
+	// Einsatzregel manuell fuer diesen Soldaten gesetzt (K-M3); sonst gilt die seines Verbandes (Vererbung)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bROEOverride = false;
 };

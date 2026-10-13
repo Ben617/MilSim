@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Views/STreeView.h"
 #include "MilIds.h"
+#include "MilVehicleList.h"
 
 class AMilPlayerController;
 class ITableRow;
@@ -13,6 +14,15 @@ struct FMilOrgTreeItem
 {
 	FMilOrgId Org;
 	TArray<TSharedPtr<FMilOrgTreeItem>> Children;
+};
+
+// Fahrzeugbaum (K-M5): Gruppe (Fraktion, oberster Verband) oder Fahrzeug
+struct FMilVehicleTreeItem
+{
+	FString Text;
+	FLinearColor Color = FLinearColor::White;
+	FMilVehicleId Vehicle;		// ungueltig = Gruppe
+	TArray<TSharedPtr<FMilVehicleTreeItem>> Children;
 };
 
 // Debug-Oberflaeche (Phase 1, PLATZHALTER-Optik): Organisationshierarchie als Baum und Details zur Auswahl.
@@ -47,14 +57,15 @@ private:
 	FSlateColor GetRowColor(FMilOrgId Org) const;
 	FLinearColor StrengthColor(TConstArrayView<FMilUnitId> Units) const;
 	FText GetDetailsText() const;
-	FText GetDefaultROEText() const;
-	FReply OnDefaultROEClicked();
-	TSharedRef<SWidget> BuildSpeedButtons();
-	// Formationsanzeige (F-M5): moegliche Formationen der Auswahl, neu aufgebaut, wenn sich Auswahl/Formation aendert
-	void RefreshFormationBox();
-	// Taktikanzeige (T-M2): erlaubte Taktiken, Niederhalten/Unterdruecken, laufende Taktik
-	void RefreshTacticBox();
 	FText GetCombatStatsText() const;
+	// Reiter "Verbaende | Fahrzeuge" (K-M5)
+	TSharedRef<SWidget> BuildTabButton(int32 Tab, const TCHAR* Label);
+	TSharedRef<SWidget> BuildVehicleTab();
+	void RefreshVehicleTree();
+	TSharedRef<ITableRow> GenerateVehicleRow(TSharedPtr<FMilVehicleTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
+	void GetVehicleChildren(TSharedPtr<FMilVehicleTreeItem> Item, TArray<TSharedPtr<FMilVehicleTreeItem>>& OutChildren);
+	void OnVehicleSelectionChanged(TSharedPtr<FMilVehicleTreeItem> Item, ESelectInfo::Type SelectInfo);
+	void OnVehicleDoubleClick(TSharedPtr<FMilVehicleTreeItem> Item);
 	FText GetPerfStatsText() const;
 
 	UWorld* GetWorld() const;
@@ -65,8 +76,11 @@ private:
 	FDelegateHandle HierarchyChangedHandle;
 	FDelegateHandle OrgLayoutChangedHandle;
 	bool bTreeDirty = false;
-	TSharedPtr<class SVerticalBox> FormationBox;
-	FString FormationSignature;
-	TSharedPtr<class SVerticalBox> TacticBox;
-	FString TacticSignature;
+	int32 ActiveTab = 0;
+	EMilVehicleListFilter VehicleFilter = EMilVehicleListFilter::Own;
+	TArray<TSharedPtr<FMilVehicleTreeItem>> VehicleRoots;
+	TMap<FMilVehicleId, TSharedPtr<FMilVehicleTreeItem>> VehicleItems;
+	TSharedPtr<STreeView<TSharedPtr<FMilVehicleTreeItem>>> VehicleTree;
+	FString VehicleSignature;
+	double NextVehicleRefresh = 0.0;
 };

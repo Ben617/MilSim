@@ -9,6 +9,15 @@
 #include "MilPlayerController.generated.h"
 
 class AMilRtsCameraPawn;
+
+// Steilfeuerwaffe zur Auswahl in der Befehlsleiste (K-M6)
+struct FMilFireSupportChoice
+{
+	FMilUnitId Unit;
+	FMilVehicleId Vehicle;
+	FString Label;		// z. B. "Moerser 60 mm – 350 m, 12 Schuss, bereit"
+	bool bChosen = false;
+};
 class UMilSelectionComponent;
 class SMilOrgTreePanel;
 class SWidget;
@@ -78,6 +87,20 @@ public:
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
 
+	// Befehlsleiste (K-M4): verfuegbare Befehle der Auswahl (gleiche Regel wie im Befehlssystem), Kopfzeile, Sofortbefehle
+	void GetAvailableCommands(FGameplayTagContainer& OutCommands) const;
+	FString GetSelectionSummary() const;
+	// Sofortbefehl aus der Leiste (Halt, Halten, Beobachten, Rueckzug, Nachladen, Trupp, Auf-/Absitzen, Sitzwechsel, Haltung, Einsatzregel)
+	void SubmitBarCommand(const FGameplayTag& Command, const FGameplayTag& Parameter = FGameplayTag());
+	bool IsSelectionEmpty() const;
+	void FocusCameraOnSelection();
+	FGameplayTag GetArmedCommand() const { return ArmedCommand; }
+	// Feueranforderung an eine gewaehlte Waffe (K-M6): erreichbare Steilfeuerwaffen der Auswahl; Wahl gilt fuer den naechsten Feuerauftrag
+	void GetFireSupportChoices(TArray<struct FMilFireSupportChoice>& OutChoices) const;
+	void SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle);
+	FMilUnitId GetChosenFireUnit() const { return ChosenFireUnit; }
+	FMilVehicleId GetChosenFireVehicle() const { return ChosenFireVehicle; }
+
 	// Spieltempo (Stufen aus UMilSimSettings::TimeScalePresets); Pause merkt sich das vorherige Tempo
 	void SetSimulationSpeed(float TimeScale);
 	void StepSimulationSpeed(int32 Direction);
@@ -136,7 +159,6 @@ private:
 	void UpdateContextPreview();
 	void OnSelectChildLevel(const FInputActionValue& Value);
 	void OnControlGroup(int32 Index);
-	void FocusCameraOnSelection();
 	void OnCommand(const FInputActionValue& Value);
 	void OnStop(const FInputActionValue& Value);
 	void SetCommandFeedback(const FString& Text);
@@ -176,10 +198,13 @@ private:
 	float UnitDoubleClickSeconds = 0.35f;
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
+	TSharedPtr<SWidget> CommandBarRoot;	// Befehlsleiste unten (K-M4)
 	FString CommandFeedback;
 	FString ContextPreview;
 	FGameplayTag ArmedCommand;
 	FGameplayTag ArmedTactic;
+	FMilUnitId ChosenFireUnit;			// K-M6: gewaehlte Steilfeuerwaffe (ungueltig = automatisch)
+	FMilVehicleId ChosenFireVehicle;
 	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;
 	FVector2D SelectStartPosition = FVector2D::ZeroVector;

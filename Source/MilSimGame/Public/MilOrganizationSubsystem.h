@@ -28,6 +28,7 @@ public:
 	FMilOrgId SpawnFromTemplate(const UMilOrgTemplate& Template, const FGameplayTag& Faction, const FTransform& Origin, float UnitSpacing);
 
 	const FMilOrganizationModel& GetModel() const { return Model; }
+	FMilOrganizationModel& GetModelMutable() { return Model; }
 
 	// Auftrag an alle Organisationen haengen, deren Einheiten vollstaendig im Befehl enthalten sind
 	void AssignCommandToCoveredOrgs(FMilCommandId Command, TConstArrayView<FMilUnitId> Units);

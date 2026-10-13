@@ -63,7 +63,23 @@ public:
 	// Feueranforderung (E-M8): naechste feuerbereite Steilfeuerwaffe der Fraktion (Moerser eines Soldaten bzw. Geschuetz eines
 	// Fahrzeugs) in Reichweite, erreichbar fuer die Anfordernden (Funker oder Rufweite); Rounds <= 0 = Standard der Waffe.
 	// Liefert eine Beschreibung des Schuetzen (leer = keiner)
-	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0);
+	// Gewaehlte Waffe (K-M6): PreferredUnit (Moerserschuetze) bzw. PreferredVehicle (Geschuetz) - nur diese, wenn gueltig
+	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0,
+		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId());
+	// Steilfeuerwaffen der Fraktion, die die Anfordernden erreichen (Funker oder Rufweite), mit Bestand (K-M4/K-M6);
+	// mit Target nur solche in Reichweite, sortiert wie bei der Vergabe (frei vor beschaeftigt, dann naechste zum Ziel)
+	struct FFireSupportOption
+	{
+		FMilUnitId Unit;			// Moerserschuetze (sonst ungueltig)
+		FMilVehicleId Vehicle;		// Geschuetzfahrzeug (sonst ungueltig)
+		int32 Station = INDEX_NONE;
+		FString Name;				// z. B. "Moerser 60 mm"
+		float Distance = 0.f;		// zum Ziel (ohne Ziel: zum ersten Anfordernden)
+		bool bBusy = false;			// schon im Feuerauftrag
+		int32 Ammo = 0;
+		int32 UnitIndex = INDEX_NONE, VehicleIndex = INDEX_NONE; // intern
+	};
+	void CollectFireSupport(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector* Target, TArray<FFireSupportOption>& OutOptions) const;
 	// Letzte Feueranforderung (Anzeige im HUD): Fraktion, Text, Weltzeit
 	struct FFireMissionReport { FGameplayTag Faction; FString Text; double Time = -1.0; };
 	const FFireMissionReport& GetLastFireMissionReport() const { return LastFireMissionReport; }
@@ -219,7 +235,8 @@ private:
 	void UpdateSecondary(float StepSeconds, const FMilSpatialGrid& Grid);
 	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
 	bool FireSecondary(int32 UnitIndex);
-	FString RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds);
+	FString RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
+		FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle);
 	// Geschoss einer Waffe abfeuern (Streuung DispersionScale x Waffe x Entfernung); false = ausser Reichweite
 	bool LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
 		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId());

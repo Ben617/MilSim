@@ -148,6 +148,8 @@ void UMilTacticSubsystem::EndOperation(int32 Index)
 	{
 		CombatSubsystem->SetCloseAssault(Operations[Index].Units, false);
 	}
+	// Einsatzregel nach der Taktik wieder aus Verband bzw. eigener Einstellung (K-M3)
+	CommandSubsystem->RefreshROE(Operations[Index].Units);
 	Operations.RemoveAt(Index);
 }
 
@@ -249,6 +251,7 @@ FMilCommandId UMilTacticSubsystem::Issue(FMilTacticOperation& Op, const FGamepla
 	Request.TargetLocation = Target;
 	Request.TargetUnit = TargetUnit;
 	Request.ParameterTag = Parameter;
+	Request.bTemporaryROE = true; // Taktik setzt die Einsatzregel nur voruebergehend (K-M3)
 	if (Request.Units.IsEmpty())
 	{
 		return FMilCommandId();

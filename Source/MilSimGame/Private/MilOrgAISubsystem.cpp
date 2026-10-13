@@ -221,6 +221,7 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		Request.ParameterTag = Parameter;
 		Request.TargetLocation = Target;
 		Request.Units = Active;
+		Request.bTemporaryROE = true; // KI setzt die Einsatzregel nur voruebergehend (K-M3)
 		CommandSubsystem->SubmitRequest(Request);
 	};
 	if (Actions.bSetROE)

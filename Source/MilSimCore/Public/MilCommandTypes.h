@@ -110,6 +110,10 @@ struct MILSIMCORE_API FMilCommandRequest
 	// Ausfuehrungsoptionen fuer Auftraege (Prioritaet, Haltung, Abbruchbedingungen)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	FMilOrderOptions Options;
+
+	// Einsatzregel nur voruebergehend (K-M3, Taktik/KI): setzt die wirksame Regel ohne eigene Einstellung von Verband oder Soldat
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	bool bTemporaryROE = false;
 };
 
 USTRUCT(BlueprintType)

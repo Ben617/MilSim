@@ -58,6 +58,10 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgRole"))
 	FGameplayTag DoctrineRole;
 
+	// Eigene Einsatzregel (K-M3); leer = uebernimmt die des Vorgesetzten
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
+	FGameplayTag ROE;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
@@ -106,6 +110,26 @@ struct MILSIMCORE_API FMilOrganizationModel
 	EMilOrgResult AddOrg(const FString& Name, const FGameplayTag& Echelon, FMilOrgId Parent, FMilOrgId& OutId);
 	// Rolle in der Doktrin (E-M9)
 	void SetDoctrineRole(FMilOrgId Id, const FGameplayTag& Role) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->DoctrineRole = Role; } }
+	// Einsatzregel (K-M3): eigene Regel setzen (leer = uebernehmen); wirksame Regel = eigene oder die des naechsten Vorgesetzten
+	// mit eigener Regel, sonst Fallback
+	void SetOrgROE(FMilOrgId Id, const FGameplayTag& ROE) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->ROE = ROE; } }
+	FGameplayTag ResolveROE(FMilOrgId Org, const FGameplayTag& Fallback) const
+	{
+		for (int32 Guard = 0; Guard < 64 && Org.IsValid(); ++Guard)
+		{
+			const FMilOrgNode* Node = Nodes.Find(Org);
+			if (!Node)
+			{
+				break;
+			}
+			if (Node->ROE.IsValid())
+			{
+				return Node->ROE;
+			}
+			Org = Node->Parent;
+		}
+		return Fallback;
+	}
 
 	// Entfernt die Organisation samt Teilbaum. Zugeordnete Einheiten werden freigegeben.
 	EMilOrgResult RemoveOrg(FMilOrgId Id, TArray<FMilUnitId>* OutReleasedUnits = nullptr);

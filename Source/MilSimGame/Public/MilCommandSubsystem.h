@@ -46,6 +46,11 @@ public:
 
 	// Typ eines aktiven Befehls (leerer Tag, wenn nicht aktiv)
 	FGameplayTag GetActiveCommandType(FMilCommandId Command) const;
+	// Verfuegbare Befehle (K-M4): Befehle, die mindestens eine Einheit der Auswahl tatsaechlich ausfuehren kann
+	// (Auf-/Absitzen, Handgranate/Nahkampf nur Infanterie zu Fuss mit Bestand, Zusatzwaffe mit Bestand, Feueranforderung nur mit
+	// erreichbarer Steilfeuerwaffe, Formation nur mit vollstaendig gewaehltem Verband). Taktiken: Taktiksystem
+	void GetAvailableCommands(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles,
+		FGameplayTagContainer& OutCommands) const;
 
 	// Einheiten anhalten und aus ihrem Auftrag loesen (z. B. gebrochene Moral, P4-M6)
 	void HaltUnits(TConstArrayView<FMilUnitId> Units) { StopUnits(Units, EMilOrderExit::Stopped); }
@@ -67,6 +72,15 @@ private:
 	void ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Posture);
 	void ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target);
 	void ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
+	// Befehl Einsatzregel (K-M3): vollstaendig gewaehlte Verbaende erhalten die Regel als eigene, einzeln gewaehlte Soldaten eine
+	// eigene Einstellung; MilSim.ROE.Inherit loescht sie. Danach wirksame Regel der betroffenen Soldaten neu bestimmen
+	void ExecuteROECommand(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
+public:
+	// Wirksame Regel der Soldaten neu bestimmen (eigene Einstellung, sonst Verband aufwaerts, sonst Standard), z. B. nach einer Taktik
+	void RefreshROE(TConstArrayView<FMilUnitId> Units);
+	// Anzeige (K-M3/K-M4): wirksame Regel und Herkunft einer Einheit ("eigene", "Verband", "uebernommen")
+	FString DescribeROE(FMilUnitId Unit) const;
+private:
 	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit);
 	void HandleOrderFinished(const FMilOrder& Order);

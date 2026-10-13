@@ -1,0 +1,119 @@
+#include "MilVehicleList.h"
+#include "Engine/World.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
+
+FString FMilVehicleListEntry::Describe() const
+{
+	if (bDestroyed)
+	{
+		return FString::Printf(TEXT("%s  WRACK"), *Name);
+	}
+	FString Roles;
+	if (bDriver) { Roles += TEXT("F"); }
+	if (bGunner) { Roles += Roles.IsEmpty() ? TEXT("S") : TEXT(", S"); }
+	FString Text = FString::Printf(TEXT("%s  Besatzung %d/%d%s  Kraftstoff %.0f %%"), *Name, Crew, Seats,
+		Roles.IsEmpty() ? TEXT(" (ohne Fahrer)") : *FString::Printf(TEXT(" (%s)"), *Roles), FuelFraction * 100.f);
+	if (Ammo > 0)
+	{
+		Text += FString::Printf(TEXT("  Munition %d"), Ammo);
+	}
+	if (HealthFraction < 0.999f)
+	{
+		Text += FString::Printf(TEXT("  Schaden %.0f %%"), (1.f - HealthFraction) * 100.f);
+	}
+	if (bImmobile)
+	{
+		Text += TEXT("  bewegungsunfaehig");
+	}
+	Text += bMoving ? TEXT("  faehrt") : TEXT("");
+	return Text;
+}
+
+namespace MilSim::VehicleList
+{
+	void Build(const UWorld* World, EMilVehicleListFilter Filter, const FGameplayTag& PlayerFaction, TArray<FMilVehicleListEntry>& OutEntries)
+	{
+		OutEntries.Reset();
+		const UMilVehicleSubsystem* Vehicles = World ? World->GetSubsystem<UMilVehicleSubsystem>() : nullptr;
+		const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+		if (!Vehicles || !Orgs)
+		{
+			return;
+		}
+		const FMilVehicleStore& Store = Vehicles->GetStore();
+		const FMilOrganizationModel& Model = Orgs->GetModel();
+		for (int32 v = 0; v < Store.Num(); ++v)
+		{
+			const FMilVehicleIdentity& Identity = Store.GetIdentities()[v];
+			if (Filter != EMilVehicleListFilter::All && Identity.Faction != PlayerFaction)
+			{
+				continue;
+			}
+			const UMilVehicleDefinition* Definition = Store.GetDefinitions()[v];
+			const FMilVehicleRuntime& Runtime = Store.GetRuntimes()[v];
+			const FMilVehicleState& State = Store.GetStates()[v];
+			FMilVehicleListEntry Entry;
+			Entry.Id = Identity.Id;
+			Entry.Faction = Identity.Faction;
+			// Oberster Verband der fuehrenden Gruppe
+			FMilOrgId Org = Identity.Org;
+			for (int32 Guard = 0; Guard < 32 && Org.IsValid(); ++Guard)
+			{
+				const FMilOrgNode* Node = Model.FindOrg(Org);
+				if (!Node)
+				{
+					break;
+				}
+				Entry.TopOrg = Org;
+				Entry.TopOrgName = Node->Name;
+				Org = Node->Parent;
+			}
+			Entry.Name = FString::Printf(TEXT("%s %s"), Definition ? *Definition->DisplayName.ToString() : TEXT("Fahrzeug"), *Identity.Id.ToString());
+			Entry.Seats = Runtime.Seats.Num();
+			for (int32 s = 0; s < Runtime.Seats.Num(); ++s)
+			{
+				if (!Runtime.Seats[s].IsValid())
+				{
+					continue;
+				}
+				++Entry.Crew;
+				const FGameplayTag Role = Definition && Definition->Seats.IsValidIndex(s) ? Definition->Seats[s].Role : FGameplayTag();
+				Entry.bDriver |= Role == MilSimTags::SeatRole_Driver;
+				Entry.bGunner |= Role == MilSimTags::SeatRole_Gunner;
+			}
+			const float Capacity = Definition ? Definition->Fuel.Capacity : 0.f;
+			Entry.FuelFraction = Capacity > 0.f ? FMath::Clamp(State.Fuel / Capacity, 0.f, 1.f) : 0.f;
+			for (const FMilWeaponStationState& Station : Runtime.Stations)
+			{
+				for (const int32 Rounds : Station.Rounds)
+				{
+					Entry.Ammo += Rounds;
+				}
+			}
+			float Health = 0.f, MaxHealth = 0.f;
+			for (int32 z = 0; Definition && z < Definition->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+			{
+				Health += FMath::Max(0.f, Runtime.ZoneHealth[z]);
+				MaxHealth += Definition->Zones[z].MaxHealth;
+				Entry.bImmobile |= Definition->Zones[z].Zone == MilSimTags::VehicleZone_Mobility && Runtime.ZoneHealth[z] <= 0.f;
+			}
+			Entry.HealthFraction = MaxHealth > 0.f ? Health / MaxHealth : 1.f;
+			Entry.bDestroyed = State.bDestroyed;
+			Entry.bMoving = FMath::Abs(Store.GetMotions()[v].Speed) > 50.f;
+			if ((Filter == EMilVehicleListFilter::Ready && !Entry.IsReady()) || (Filter == EMilVehicleListFilter::Damaged && !Entry.IsDamaged()))
+			{
+				continue;
+			}
+			OutEntries.Add(MoveTemp(Entry));
+		}
+		OutEntries.Sort([](const FMilVehicleListEntry& A, const FMilVehicleListEntry& B)
+		{
+			if (A.Faction != B.Faction) { return A.Faction.ToString() < B.Faction.ToString(); }
+			if (A.TopOrgName != B.TopOrgName) { return A.TopOrgName < B.TopOrgName; }
+			return A.Id.Value < B.Id.Value;
+		});
+	}
+}

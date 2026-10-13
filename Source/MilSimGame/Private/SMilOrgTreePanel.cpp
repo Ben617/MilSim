@@ -1,5 +1,8 @@
 #include "SMilOrgTreePanel.h"
 #include "Widgets/Layout/SWrapBox.h"
+#include "Widgets/Layout/SExpandableArea.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Framework/Application/SlateApplication.h"
 #include "MilSimProfiling.h"
 #include "MilOrderSubsystem.h"
 #include "MilContextCommand.h"
@@ -116,48 +119,63 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("Title", "Organisation (Debug)  [Tab]"))
-					.ColorAndOpacity(FLinearColor::White)
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)
+					[
+						BuildTabButton(0, TEXT("Verbaende"))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+					[
+						BuildTabButton(1, TEXT("Fahrzeuge"))
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("Title", "[Tab] ein/aus"))
+						.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
+					]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
-					SNew(SButton)
-					.Text(this, &SMilOrgTreePanel::GetDefaultROEText)
-					.OnClicked(this, &SMilOrgTreePanel::OnDefaultROEClicked)
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-				[
-					BuildSpeedButtons()
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-				[
-					SNew(STextBlock)
-					.Text(this, &SMilOrgTreePanel::GetCombatStatsText)
-					.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.6f))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-				[
-					SNew(STextBlock)
-					.Text(this, &SMilOrgTreePanel::GetPerfStatsText)
-					.ColorAndOpacity(FLinearColor(0.6f, 0.9f, 0.9f))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-				[
-					SAssignNew(FormationBox, SVerticalBox)
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-				[
-					SAssignNew(TacticBox, SVerticalBox)
+					// Statistik und Leistungswerte einklappbar (K-M4); Befehle stehen in der Leiste unten
+					SNew(SExpandableArea)
+					.AreaTitle(FText::FromString(TEXT("Debug-Werte")))
+					.InitiallyCollapsed(true)
+					.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.f))
+					.BodyContent()
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							SNew(STextBlock)
+							.Text(this, &SMilOrgTreePanel::GetCombatStatsText)
+							.ColorAndOpacity(FLinearColor(0.9f, 0.9f, 0.6f))
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock)
+							.Text(this, &SMilOrgTreePanel::GetPerfStatsText)
+							.ColorAndOpacity(FLinearColor(0.6f, 0.9f, 0.9f))
+						]
+					]
 				]
 				+ SVerticalBox::Slot().FillHeight(1.f)
 				[
-					SAssignNew(TreeView, STreeView<TSharedPtr<FMilOrgTreeItem>>)
-					.TreeItemsSource(&RootItems)
-					.SelectionMode(ESelectionMode::Single)
-					.OnGenerateRow(this, &SMilOrgTreePanel::GenerateRow)
-					.OnGetChildren(this, &SMilOrgTreePanel::GetTreeChildren)
-					.OnSelectionChanged(this, &SMilOrgTreePanel::OnTreeSelectionChanged)
+					SNew(SWidgetSwitcher)
+					.WidgetIndex_Lambda([this]() { return ActiveTab; })
+					+ SWidgetSwitcher::Slot()
+					[
+						SAssignNew(TreeView, STreeView<TSharedPtr<FMilOrgTreeItem>>)
+						.TreeItemsSource(&RootItems)
+						.SelectionMode(ESelectionMode::Single)
+						.OnGenerateRow(this, &SMilOrgTreePanel::GenerateRow)
+						.OnGetChildren(this, &SMilOrgTreePanel::GetTreeChildren)
+						.OnSelectionChanged(this, &SMilOrgTreePanel::OnTreeSelectionChanged)
+					]
+					+ SWidgetSwitcher::Slot()
+					[
+						BuildVehicleTab()
+					]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 				[
@@ -215,12 +233,16 @@ TSharedPtr<FMilOrgTreeItem> SMilOrgTreePanel::BuildItem(FMilOrgId Org) const
 
 void SMilOrgTreePanel::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
-	RefreshFormationBox();
-	RefreshTacticBox();
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	if (bTreeDirty)
 	{
 		RebuildTree();
+	}
+	// Fahrzeugbaum (K-M5): nur sichtbar aktualisiert, zweimal je Sekunde
+	if (ActiveTab == 1 && InCurrentTime >= NextVehicleRefresh)
+	{
+		NextVehicleRefresh = InCurrentTime + 0.5;
+		RefreshVehicleTree();
 	}
 }
 
@@ -321,6 +343,13 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 	{
 		const UMilFormationDefinition* Formation = Formations->FindDefinition(Formations->GetEffectiveFormationTag(Org));
 		Text += FString::Printf(TEXT("  {%s}"), Formation ? *Formation->DisplayName.ToString() : TEXT("-"));
+	}
+	// Einsatzregel des Verbandes (K-M3): eigene oder uebernommen
+	{
+		const FGameplayTag Setting = GetDefault<UMilSimSettings>()->DefaultROE;
+		const FGameplayTag Effective = Orgs->GetModel().ResolveROE(Org, Setting.IsValid() ? Setting : MilSimTags::ROE_FireAtWill.GetTag());
+		Text += FString::Printf(TEXT("  %s%s"), Effective == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten") : TEXT("Feuer frei"),
+			Node->ROE.IsValid() ? TEXT(" (eigene)") : TEXT(""));
 	}
 	EMilOrgAIState AIState;
 	if (const UMilOrgAISubsystem* AI = World->GetSubsystem<UMilOrgAISubsystem>(); AI && AI->GetOrgState(Org, AIState))
@@ -590,222 +619,203 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	return FText::FromString(Text);
 }
 
-#undef LOCTEXT_NAMESPACE
-
-void SMilOrgTreePanel::RefreshFormationBox()
+TSharedRef<SWidget> SMilOrgTreePanel::BuildTabButton(int32 Tab, const TCHAR* Label)
 {
-	if (!FormationBox.IsValid() || !PlayerController.IsValid())
-	{
-		return;
-	}
-	AMilPlayerController::FFormationChoices Choices;
-	const bool bAny = PlayerController->GetFormationChoices(Choices);
-	// Signatur: nur neu aufbauen, wenn sich etwas Sichtbares aendert
-	FString Signature = bAny ? Choices.Header : FString();
-	for (const TArray<AMilPlayerController::FFormationChoice>* List : { &Choices.Infantry, &Choices.Vehicles })
-	{
-		Signature += TEXT("|");
-		for (const AMilPlayerController::FFormationChoice& Choice : *List)
+	return SNew(SButton)
+		.Text(FText::FromString(Label))
+		.ButtonColorAndOpacity_Lambda([this, Tab]() { return ActiveTab == Tab ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White; })
+		.OnClicked_Lambda([this, Tab]()
 		{
-			Signature += Choice.Tag.ToString() + (Choice.bActive ? TEXT("*") : TEXT("")) + (Choice.bSubstituted ? TEXT("~") : TEXT(""));
-		}
-	}
-	if (Signature == FormationSignature)
+			ActiveTab = Tab;
+			NextVehicleRefresh = 0.0;
+			return FReply::Handled();
+		});
+}
+
+TSharedRef<SWidget> SMilOrgTreePanel::BuildVehicleTab()
+{
+	TSharedRef<SHorizontalBox> Filters = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 4, 0)
+		[
+			SNew(STextBlock).Text(LOCTEXT("VehicleFilter", "Filter:")).ColorAndOpacity(FLinearColor(0.75f, 0.75f, 0.75f))
+		];
+	const TPair<EMilVehicleListFilter, const TCHAR*> Options[] = {
+		{ EMilVehicleListFilter::Own, TEXT("eigene") }, { EMilVehicleListFilter::Ready, TEXT("einsatzbereit") },
+		{ EMilVehicleListFilter::Damaged, TEXT("beschaedigt") }, { EMilVehicleListFilter::All, TEXT("alle") } };
+	for (const TPair<EMilVehicleListFilter, const TCHAR*>& Option : Options)
 	{
-		return;
+		const EMilVehicleListFilter Filter = Option.Key;
+		Filters->AddSlot().AutoWidth().Padding(0, 0, 2, 0)
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Option.Value))
+			.ButtonColorAndOpacity_Lambda([this, Filter]() { return VehicleFilter == Filter ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White; })
+			.OnClicked_Lambda([this, Filter]()
+			{
+				VehicleFilter = Filter;
+				NextVehicleRefresh = 0.0;
+				return FReply::Handled();
+			})
+		];
 	}
-	FormationSignature = Signature;
-	FormationBox->ClearChildren();
-	if (!bAny)
-	{
-		FormationBox->AddSlot().AutoHeight()
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+		[
+			Filters
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 		[
 			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("Formation: Verband im Baum anklicken")))
+			.Text(LOCTEXT("VehicleHint", "Klick waehlt (Shift/Strg mehrere), Doppelklick fokussiert"))
 			.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SAssignNew(VehicleTree, STreeView<TSharedPtr<FMilVehicleTreeItem>>)
+			.TreeItemsSource(&VehicleRoots)
+			.SelectionMode(ESelectionMode::Multi)
+			.OnGenerateRow(this, &SMilOrgTreePanel::GenerateVehicleRow)
+			.OnGetChildren(this, &SMilOrgTreePanel::GetVehicleChildren)
+			.OnSelectionChanged(this, &SMilOrgTreePanel::OnVehicleSelectionChanged)
+			.OnMouseButtonDoubleClick(this, &SMilOrgTreePanel::OnVehicleDoubleClick)
 		];
+}
+
+void SMilOrgTreePanel::RefreshVehicleTree()
+{
+	if (!VehicleTree.IsValid() || !PlayerController.IsValid())
+	{
 		return;
 	}
-	FormationBox->AddSlot().AutoHeight()
-	[
-		SNew(STextBlock)
-		.Text(FText::FromString(TEXT("Formation – ") + Choices.Header + (Choices.bMixedEchelons ? TEXT("  (verschiedene Ebenen)") : TEXT(""))))
-		.ColorAndOpacity(FLinearColor(0.7f, 0.9f, 1.f))
-		.AutoWrapText(true)
-	];
-	auto AddList = [this](const TArray<AMilPlayerController::FFormationChoice>& List, bool bVehicle)
+	TArray<FMilVehicleListEntry> Entries;
+	MilSim::VehicleList::Build(GetWorld(), VehicleFilter, PlayerController->GetSelectionComponent()->GetPlayerFaction(), Entries);
+	FString Signature = FString::Printf(TEXT("%d|"), static_cast<int32>(VehicleFilter));
+	for (const FMilVehicleListEntry& Entry : Entries)
 	{
-		if (List.IsEmpty())
+		Signature += FString::Printf(TEXT("%u:%u,"), Entry.Id.Value, Entry.TopOrg.Value);
+	}
+	auto ColorOf = [](const FMilVehicleListEntry& Entry)
+	{
+		// Ampel: Wrack/bewegungsunfaehig rot, beschaedigt oder ohne Fahrer/Kraftstoff gelb, sonst gruen
+		return Entry.bDestroyed || Entry.bImmobile ? FLinearColor(1.f, 0.45f, 0.4f)
+			: Entry.HealthFraction < 0.75f || !Entry.IsReady() ? FLinearColor(1.f, 0.9f, 0.4f) : FLinearColor(0.85f, 1.f, 0.85f);
+	};
+	if (Signature != VehicleSignature)
+	{
+		// Zusammensetzung geaendert: neu aufbauen (Fraktion -> oberster Verband -> Fahrzeug)
+		VehicleSignature = Signature;
+		VehicleRoots.Reset();
+		VehicleItems.Reset();
+		TSharedPtr<FMilVehicleTreeItem> FactionItem, OrgItem;
+		FGameplayTag CurrentFaction;
+		FMilOrgId CurrentOrg;
+		for (const FMilVehicleListEntry& Entry : Entries)
 		{
-			return;
+			if (!FactionItem.IsValid() || Entry.Faction != CurrentFaction)
+			{
+				CurrentFaction = Entry.Faction;
+				FactionItem = MakeShared<FMilVehicleTreeItem>();
+				FactionItem->Text = LastTagSegment(Entry.Faction);
+				VehicleRoots.Add(FactionItem);
+				OrgItem.Reset();
+			}
+			if (!OrgItem.IsValid() || Entry.TopOrg != CurrentOrg)
+			{
+				CurrentOrg = Entry.TopOrg;
+				OrgItem = MakeShared<FMilVehicleTreeItem>();
+				OrgItem->Text = Entry.TopOrgName.IsEmpty() ? FString(TEXT("ohne Verband")) : Entry.TopOrgName;
+				FactionItem->Children.Add(OrgItem);
+			}
+			TSharedPtr<FMilVehicleTreeItem> Item = MakeShared<FMilVehicleTreeItem>();
+			Item->Vehicle = Entry.Id;
+			OrgItem->Children.Add(Item);
+			VehicleItems.Add(Entry.Id, Item);
 		}
-		TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2.f, 2.f));
-		Wrap->AddSlot()
+		for (const TSharedPtr<FMilVehicleTreeItem>& Root : VehicleRoots)
+		{
+			VehicleTree->SetItemExpansion(Root, true);
+			for (const TSharedPtr<FMilVehicleTreeItem>& Child : Root->Children)
+			{
+				VehicleTree->SetItemExpansion(Child, true);
+			}
+		}
+		VehicleTree->RequestTreeRefresh();
+	}
+	// Zustaende in die vorhandenen Eintraege (Zeilen lesen Text/Farbe direkt)
+	for (const FMilVehicleListEntry& Entry : Entries)
+	{
+		if (const TSharedPtr<FMilVehicleTreeItem>* Item = VehicleItems.Find(Entry.Id))
+		{
+			(*Item)->Text = Entry.Describe();
+			(*Item)->Color = ColorOf(Entry);
+		}
+	}
+	for (const TSharedPtr<FMilVehicleTreeItem>& Root : VehicleRoots)
+	{
+		int32 Count = 0;
+		for (const TSharedPtr<FMilVehicleTreeItem>& Org : Root->Children)
+		{
+			Count += Org->Children.Num();
+		}
+		const int32 Space = Root->Text.Find(TEXT("  ("));
+		Root->Text = (Space == INDEX_NONE ? Root->Text : Root->Text.Left(Space)) + FString::Printf(TEXT("  (%d Fahrzeuge)"), Count);
+	}
+}
+
+TSharedRef<ITableRow> SMilOrgTreePanel::GenerateVehicleRow(TSharedPtr<FMilVehicleTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable)
+{
+	return SNew(STableRow<TSharedPtr<FMilVehicleTreeItem>>, OwnerTable)
 		[
 			SNew(STextBlock)
-			.Text(FText::FromString(bVehicle ? TEXT("Fz (Strg+Num):") : TEXT("Soldaten (Num):")))
-			.ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.8f))
+			.Text_Lambda([Item]() { return FText::FromString(Item->Text); })
+			.ColorAndOpacity_Lambda([Item]() { return FSlateColor(Item->Color); })
 		];
-		for (int32 k = 0; k < List.Num(); ++k)
+}
+
+void SMilOrgTreePanel::GetVehicleChildren(TSharedPtr<FMilVehicleTreeItem> Item, TArray<TSharedPtr<FMilVehicleTreeItem>>& OutChildren)
+{
+	OutChildren = Item->Children;
+}
+
+void SMilOrgTreePanel::OnVehicleSelectionChanged(TSharedPtr<FMilVehicleTreeItem> Item, ESelectInfo::Type SelectInfo)
+{
+	if (SelectInfo == ESelectInfo::Direct || !PlayerController.IsValid())
+	{
+		return;
+	}
+	// Gewaehlte Fahrzeuge (Gruppe = alle Fahrzeuge darunter) -> Fahrzeugauswahl wie im Gelaende
+	TArray<FMilVehicleId> Vehicles;
+	TFunction<void(const TSharedPtr<FMilVehicleTreeItem>&)> Collect = [&](const TSharedPtr<FMilVehicleTreeItem>& Node)
+	{
+		if (Node->Vehicle.IsValid())
 		{
-			const AMilPlayerController::FFormationChoice& Choice = List[k];
-			FString Label = FString::Printf(TEXT("%d %s"), k + 1, *Choice.Name);
-			if (!Choice.Hint.IsEmpty())
-			{
-				Label += FString::Printf(TEXT(" (%s)"), *Choice.Hint);
-			}
-			if (Choice.bSubstituted)
-			{
-				Label += FString::Printf(TEXT(" – jetzt %s"), *Choice.SubstituteName);
-			}
-			const FGameplayTag Tag = Choice.Tag;
-			const FLinearColor Color = Choice.bSubstituted ? FLinearColor(0.6f, 0.6f, 0.6f) : Choice.bActive ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White;
-			Wrap->AddSlot()
-			[
-				SNew(SButton)
-				.Text(FText::FromString(Label))
-				.ButtonColorAndOpacity(Color)
-				.OnClicked_Lambda([this, Tag]()
-				{
-					if (PlayerController.IsValid())
-					{
-						PlayerController->RequestFormation(Tag);
-					}
-					return FReply::Handled();
-				})
-			];
+			Vehicles.AddUnique(Node->Vehicle);
 		}
-		FormationBox->AddSlot().AutoHeight()
-		[
-			Wrap
-		];
+		for (const TSharedPtr<FMilVehicleTreeItem>& Child : Node->Children)
+		{
+			Collect(Child);
+		}
 	};
-	AddList(Choices.Infantry, false);
-	AddList(Choices.Vehicles, true);
+	for (const TSharedPtr<FMilVehicleTreeItem>& Selected : VehicleTree->GetSelectedItems())
+	{
+		Collect(Selected);
+	}
+	if (!Vehicles.IsEmpty())
+	{
+		PlayerController->GetSelectionComponent()->SelectVehicles(Vehicles, EMilSelectionMode::Replace);
+	}
 }
 
-void SMilOrgTreePanel::RefreshTacticBox()
+void SMilOrgTreePanel::OnVehicleDoubleClick(TSharedPtr<FMilVehicleTreeItem> Item)
 {
-	if (!TacticBox.IsValid() || !PlayerController.IsValid())
+	if (Item.IsValid() && PlayerController.IsValid())
 	{
-		return;
+		OnVehicleSelectionChanged(Item, ESelectInfo::OnMouseClick);
+		PlayerController->FocusCameraOnSelection();
 	}
-	TArray<TPair<FGameplayTag, FString>> Tactics;
-	FString Running;
-	const bool bAny = PlayerController->GetTacticChoices(Tactics, Running);
-	FString Signature = bAny ? Running + PlayerController->GetArmedText() : FString();
-	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
-	{
-		Signature += TEXT("|") + Tactic.Key.ToString();
-	}
-	// Zusatzwaffen der Auswahl (E-M6), mit Bestand
-	TArray<TPair<FGameplayTag, FString>> Secondaries;
-	PlayerController->GetSecondaryChoices(Secondaries);
-	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
-	{
-		Signature += TEXT("|") + Secondary.Value;
-	}
-	if (Signature == TacticSignature)
-	{
-		return;
-	}
-	TacticSignature = Signature;
-	TacticBox->ClearChildren();
-	if (!bAny)
-	{
-		return;
-	}
-	TacticBox->AddSlot().AutoHeight()
-	[
-		SNew(STextBlock)
-		.Text(FText::FromString(Running.IsEmpty() ? FString(TEXT("Taktik (danach Rechtsklick auf das Ziel):")) : TEXT("Taktik – ") + Running))
-		.ColorAndOpacity(FLinearColor(1.f, 0.75f, 0.5f))
-		.AutoWrapText(true)
-	];
-	TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2.f, 2.f));
-	auto AddButton = [this, &Wrap](const FString& Label, const FGameplayTag& Command, const FGameplayTag& Tactic)
-	{
-		const bool bArmed = PlayerController->GetArmedText().Contains(Label);
-		Wrap->AddSlot()
-		[
-			SNew(SButton)
-			.Text(FText::FromString(Label))
-			.ButtonColorAndOpacity(bArmed ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White)
-			.OnClicked_Lambda([this, Command, Tactic]()
-			{
-				if (PlayerController.IsValid())
-				{
-					PlayerController->ArmCommand(Command, Tactic);
-				}
-				return FReply::Handled();
-			})
-		];
-	};
-	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
-	{
-		AddButton(Tactic.Value, MilSimTags::Command_Tactic, Tactic.Key);
-	}
-	AddButton(TEXT("Niederhalten"), MilSimTags::Command_Suppress, FGameplayTag());
-	AddButton(TEXT("Unterdruecken"), MilSimTags::Command_Neutralize, FGameplayTag());
-	AddButton(TEXT("Handgranate"), MilSimTags::Command_Grenade, FGameplayTag());
-	AddButton(TEXT("Nahkampf"), MilSimTags::Command_CloseCombat, FGameplayTag());
-	AddButton(TEXT("Feueranforderung"), MilSimTags::Command_FireMission, FGameplayTag());
-	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
-	{
-		AddButton(Secondary.Value, MilSimTags::Command_Secondary, Secondary.Key);
-	}
-	TacticBox->AddSlot().AutoHeight()
-	[
-		Wrap
-	];
 }
 
-FText SMilOrgTreePanel::GetDefaultROEText() const
-{
-	const bool bHold = PlayerController.IsValid() && PlayerController->GetDefaultROE() == MilSimTags::ROE_HoldFire;
-	return FText::FromString(bHold ? TEXT("Eigene Einheiten: FEUER HALTEN (umschalten)") : TEXT("Eigene Einheiten: FEUER FREI bei Sicht (umschalten)"));
-}
-
-TSharedRef<SWidget> SMilOrgTreePanel::BuildSpeedButtons()
-{
-	// Eine Schaltflaeche je Tempostufe; die aktive ist hervorgehoben
-	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
-		[
-			SNew(STextBlock).Text(FText::FromString(TEXT("Tempo:")))
-		];
-	for (const float Preset : GetDefault<UMilSimSettings>()->TimeScalePresets)
-	{
-		Row->AddSlot().AutoWidth().Padding(0, 0, 2, 0)
-		[
-			SNew(SButton)
-			.Text(FText::FromString(Preset <= 0.f ? TEXT("II") : TEXT("x") + FString::SanitizeFloat(Preset, 0)))
-			.ButtonColorAndOpacity_Lambda([this, Preset]()
-			{
-				const bool bActive = PlayerController.IsValid() && FMath::IsNearlyEqual(PlayerController->GetSimulationSpeed(), Preset);
-				return bActive ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White;
-			})
-			.OnClicked_Lambda([this, Preset]()
-			{
-				if (PlayerController.IsValid())
-				{
-					PlayerController->SetSimulationSpeed(Preset);
-				}
-				return FReply::Handled();
-			})
-		];
-	}
-	return Row;
-}
-
-FReply SMilOrgTreePanel::OnDefaultROEClicked()
-{
-	if (PlayerController.IsValid())
-	{
-		PlayerController->ToggleDefaultROE();
-	}
-	return FReply::Handled();
-}
+#undef LOCTEXT_NAMESPACE
 
 FText SMilOrgTreePanel::GetPerfStatsText() const
 {
