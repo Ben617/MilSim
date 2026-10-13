@@ -43,6 +43,29 @@ struct FMilMinefieldState
 	TWeakObjectPtr<AActor> Actor;
 };
 
+// Sprengfalle/IED (ENG-M6): verdeckt; Ausloeser Annaeherung (Soldaten/Fahrzeuge) bzw. nur Fahrzeuge
+enum class EMilIEDTrigger : uint8
+{
+	Proximity,	// Gegner (Soldat oder Fahrzeug) im Ausloeseradius
+	Vehicle,	// nur Fahrzeuge (Druckplatte)
+};
+
+struct FMilIEDState
+{
+	FVector Location = FVector::ZeroVector;
+	FGameplayTag Faction;
+	EMilIEDTrigger Trigger = EMilIEDTrigger::Vehicle;
+	float TriggerRadius = 300.f;
+	float BlastDamage = 400.f;			// Sprengwirkung auf Soldaten (wie Handgranate)
+	float LethalRadius = 400.f;
+	float FragRadius = 1500.f;
+	float VehicleDamage = 1500.f;		// Fahrzeug ueber/neben der Ladung
+	float VehiclePenetration = 200.f;
+	TSet<FGameplayTag> KnownBy;
+	bool bActive = true;
+	TWeakObjectPtr<AActor> Actor;
+};
+
 // Pioniere/Feldbefestigung (Kapitel Pioniere): Bauwerksspeicher, Zuordnung Soldat -> Bauwerk (in Stellung), Schutzfaktor bei
 // Treffern/Explosionen, Plaetze als Deckungspunkte. Zuordnung gebuendelt alle 0,5 s ueber das Raumraster.
 UCLASS()
@@ -86,6 +109,20 @@ public:
 	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilMineTriggered, int32 /*Field*/, FMilVehicleId /*Vehicle*/, const FVector& /*Location*/);
 	FMilMineTriggered OnMineTriggered;
 	static constexpr float MineDetectRange = 1500.f;
+
+	// IEDs (ENG-M6): Gegner im Umkreis erkennen sie mit Wahrscheinlichkeit (EOD-Faehigkeit vierfach, im Fahrzeug bzw. schnell
+	// seltener); bekannte koennen Soldaten mit EOD entschaerfen (DefuseSeconds am Ort, sie loesen dabei nicht aus)
+	int32 RegisterIED(const FMilIEDState& IED);
+	TConstArrayView<FMilIEDState> GetIEDs() const { return IEDs; }
+	bool IsIEDKnownBy(int32 IED, const FGameplayTag& Faction) const;
+	bool StartDefuse(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction);
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilIEDEvent, int32 /*IED*/, const FVector& /*Location*/);
+	FMilIEDEvent OnIEDDetonated;
+	FMilIEDEvent OnIEDDefused;
+	static constexpr float IEDDetectRange = 2000.f;
+	static constexpr float IEDDetectChance = 0.05f;		// je Pruefung (0,5 s) und Soldat
+	static constexpr float DefuseSeconds = 20.f;
+	static constexpr float DefuseRange = 250.f;
 	static constexpr float LaneMetersPerSecond = 0.5f;	// je Pionier
 
 	// Bauen (ENG-M2): Baustelle anlegen (Fortschritt 0), die Soldaten gehen hin und arbeiten. Arbeit je Soldat und Sekunde 1,
@@ -126,6 +163,11 @@ private:
 	TArray<FBuildTask> BuildTasks;
 	void UpdateMinefields();
 	TArray<FMilMinefieldState> Minefields;
+	void UpdateIEDs();
+	void DetonateIED(int32 IED);
+	TArray<FMilIEDState> IEDs;
+	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };
+	TArray<FDefuseTask> DefuseTasks;
 	TMap<FMilVehicleId, FVector> LastVehicleLocation;
 	struct FLaneTask { int32 Field = INDEX_NONE; int32 Lane = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; float SinceMove = 0.f; };
 	TArray<FLaneTask> LaneTasks;

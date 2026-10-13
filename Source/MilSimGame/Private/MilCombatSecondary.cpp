@@ -533,6 +533,17 @@ void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
 		*Mission.Target.ToCompactString(), Mission.RoundsLeft, Secondary.Ammo);
 }
 
+int32 UMilCombatSubsystem::DetonateAt(const FVector& Location, float BlastDamage, float LethalRadius, float FragRadius, const FGameplayTag& Faction)
+{
+	FMilGrenadeParams Params;
+	Params.Damage = BlastDamage;
+	Params.LethalRadius = LethalRadius;
+	Params.FragRadius = FMath::Max(FragRadius, LethalRadius + 1.f);
+	const int32 Casualties = ApplyBlast(Location, Params, Faction, FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive"), false), INDEX_NONE);
+	OnExplosion.Broadcast(Location, Params.FragRadius);
+	return Casualties;
+}
+
 FString UMilCombatSubsystem::RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
 	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle)
 {

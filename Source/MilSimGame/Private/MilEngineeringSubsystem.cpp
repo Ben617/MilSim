@@ -62,7 +62,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 
 void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 {
-	if (Structures.IsEmpty() && Minefields.IsEmpty())
+	if (Structures.IsEmpty() && Minefields.IsEmpty() && IEDs.IsEmpty())
 	{
 		return;
 	}
@@ -75,6 +75,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	UpdateOccupancy();
 	UpdateConstruction();
 	UpdateMinefields();
+	UpdateIEDs();
 }
 
 void UMilEngineeringSubsystem::UpdateOccupancy()
@@ -593,6 +594,196 @@ void UMilEngineeringSubsystem::UpdateMinefields()
 					Commands->SubmitRequest(Move);
 				}
 			}
+		}
+	}
+}
+
+int32 UMilEngineeringSubsystem::RegisterIED(const FMilIEDState& IED)
+{
+	const int32 Index = IEDs.Add(IED);
+	IEDs[Index].KnownBy.Add(IED.Faction);
+	UE_LOG(LogMilSim, Log, TEXT("IED %d bei %s (%s, %s)"), Index, *IED.Location.ToCompactString(), *IED.Faction.ToString(),
+		IED.Trigger == EMilIEDTrigger::Vehicle ? TEXT("Fahrzeug") : TEXT("Annaeherung"));
+	return Index;
+}
+
+bool UMilEngineeringSubsystem::IsIEDKnownBy(int32 IED, const FGameplayTag& Faction) const
+{
+	return IEDs.IsValidIndex(IED) && IEDs[IED].KnownBy.Contains(Faction);
+}
+
+bool UMilEngineeringSubsystem::StartDefuse(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction)
+{
+	FGameplayTagContainer EOD;
+	EOD.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.EOD"), false));
+	TArray<FMilUnitId> Workers;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (const FMilUnitId Unit : Units)
+	{
+		if (Store.CanAct(Unit) && UnitSubsystem->HasAnyAbility(Unit, EOD))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	// naechste bekannte, aktive Sprengfalle am Ziel (10 m)
+	int32 Best = INDEX_NONE;
+	double BestDistance = FMath::Square(1000.0);
+	for (int32 k = 0; k < IEDs.Num(); ++k)
+	{
+		const double Distance = FVector::DistSquared2D(IEDs[k].Location, Target);
+		if (IEDs[k].bActive && IEDs[k].KnownBy.Contains(Faction) && Distance < BestDistance)
+		{
+			Best = k;
+			BestDistance = Distance;
+		}
+	}
+	if (Workers.IsEmpty() || Best == INDEX_NONE)
+	{
+		return false;
+	}
+	// ein Entschaerfer genuegt (die anderen bleiben zurueck)
+	Workers.SetNum(1);
+	DefuseTasks.RemoveAll([Best](const FDefuseTask& T) { return T.IED == Best; });
+	FDefuseTask& Task = DefuseTasks.AddDefaulted_GetRef();
+	Task.IED = Best;
+	Task.Workers = Workers;
+	Task.Faction = Faction;
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = Workers;
+		Move.TargetLocation = IEDs[Best].Location;
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("IED %d: Entschaerfen durch %s"), Best, *Workers[0].ToString());
+	return true;
+}
+
+void UMilEngineeringSubsystem::DetonateIED(int32 IED)
+{
+	FMilIEDState& Device = IEDs[IED];
+	Device.bActive = false;
+	DefuseTasks.RemoveAll([IED](const FDefuseTask& T) { return T.IED == IED; });
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	if (Vehicles && Combat)
+	{
+		// Fahrzeuge ueber/neben der Ladung: schwerer Treffer von unten
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			if (!VStore.GetStates()[v].bDestroyed && FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Device.Location) <= FMath::Square(Device.TriggerRadius + 200.f))
+			{
+				Combat->ApplyMineHit(v, Device.VehicleDamage, Device.VehiclePenetration, Device.Faction);
+			}
+		}
+	}
+	const int32 Casualties = Combat ? Combat->DetonateAt(Device.Location, Device.BlastDamage, Device.LethalRadius, Device.FragRadius, Device.Faction) : 0;
+	UE_LOG(LogMilSim, Log, TEXT("IED %d detoniert bei %s: %d Ausfaelle"), IED, *Device.Location.ToCompactString(), Casualties);
+	OnIEDDetonated.Broadcast(IED, Device.Location);
+}
+
+void UMilEngineeringSubsystem::UpdateIEDs()
+{
+	if (IEDs.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	const bool bGrid = Simulation && Simulation->GetSpatialGrid().Num() == Store.Num();
+	FGameplayTagContainer EOD;
+	EOD.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.EOD"), false));
+	// Entschaerfer schuetzen ihre Sprengfalle vor dem eigenen Ausloesen
+	TSet<FMilUnitId> Defusers;
+	for (const FDefuseTask& Task : DefuseTasks)
+	{
+		Defusers.Append(Task.Workers);
+	}
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	for (int32 k = 0; k < IEDs.Num(); ++k)
+	{
+		FMilIEDState& Device = IEDs[k];
+		if (!Device.bActive)
+		{
+			continue;
+		}
+		// Ausloesen: Fahrzeuge (beide Arten), Soldaten zu Fuss (nur Annaeherung)
+		bool bTrigger = false;
+		if (Vehicles)
+		{
+			const FMilVehicleStore& VStore = Vehicles->GetStore();
+			for (int32 v = 0; v < VStore.Num() && !bTrigger; ++v)
+			{
+				bTrigger = VStore.GetIdentities()[v].Faction != Device.Faction && !VStore.GetStates()[v].bDestroyed && !VStore.GetMotions()[v].bAirborne
+					&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Device.Location) <= FMath::Square(Device.TriggerRadius);
+			}
+		}
+		TArray<int32> Near;
+		if (bGrid)
+		{
+			Simulation->GetSpatialGrid().QueryRadius(Device.Location, IEDDetectRange, Near);
+		}
+		for (const int32 i : Near)
+		{
+			if (bTrigger)
+			{
+				break;
+			}
+			const FGameplayTag& Faction = Store.GetIdentities()[i].Faction;
+			if (Faction == Device.Faction || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i))
+			{
+				continue;
+			}
+			const FMilUnitId Unit = Store.GetIdentities()[i].Id;
+			const double Distance = FVector::DistSquared2D(Store.GetTransforms()[i].Location, Device.Location);
+			if (Device.Trigger == EMilIEDTrigger::Proximity && Distance <= FMath::Square(Device.TriggerRadius) && !Defusers.Contains(Unit))
+			{
+				bTrigger = true;
+				break;
+			}
+			// Aufklaeren: Wahrscheinlichkeit je Pruefung, EOD vierfach, laufend halbiert (reproduzierbar ueber den Zufall des Soldaten)
+			if (!Device.KnownBy.Contains(Faction))
+			{
+				const bool bEOD = UnitSubsystem->HasAnyAbility(Unit, EOD);
+				const bool bMoving = Store.GetMovements()[i].Velocity.SizeSquared2D() > FMath::Square(200.f);
+				const float Chance = IEDDetectChance * (bEOD ? 4.f : 1.f) * (bMoving ? 0.5f : 1.f);
+				FRandomStream Random(Store.GetCombat()[i].RandomSeed ^ (0x51ed270b + k));
+				if (Random.FRand() < Chance)
+				{
+					Device.KnownBy.Add(Faction);
+					UE_LOG(LogMilSim, Log, TEXT("IED %d von %s erkannt (%s)"), k, *Unit.ToString(), bEOD ? TEXT("EOD") : TEXT("Zufall"));
+				}
+				Store.GetCombatMutable()[i].RandomSeed = Random.GetCurrentSeed();
+			}
+		}
+		if (bTrigger)
+		{
+			DetonateIED(k);
+		}
+	}
+	// Entschaerfen: Arbeiter am Ort sammeln Zeit
+	for (int32 t = DefuseTasks.Num() - 1; t >= 0; --t)
+	{
+		FDefuseTask& Task = DefuseTasks[t];
+		if (!IEDs.IsValidIndex(Task.IED) || !IEDs[Task.IED].bActive)
+		{
+			DefuseTasks.RemoveAt(t);
+			continue;
+		}
+		const FMilUnitTransform* T = Store.FindTransform(Task.Workers[0]);
+		if (T && Store.CanAct(Task.Workers[0]) && FVector::DistSquared2D(T->Location, IEDs[Task.IED].Location) <= FMath::Square(DefuseRange))
+		{
+			Task.Progress += UpdateSeconds;
+		}
+		if (Task.Progress >= DefuseSeconds)
+		{
+			IEDs[Task.IED].bActive = false;
+			UE_LOG(LogMilSim, Log, TEXT("IED %d entschaerft"), Task.IED);
+			OnIEDDefused.Broadcast(Task.IED, IEDs[Task.IED].Location);
+			DefuseTasks.RemoveAt(t);
 		}
 	}
 }

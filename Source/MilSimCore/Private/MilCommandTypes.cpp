@@ -32,7 +32,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
 			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
 			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build
-			|| CommandType == MilSimTags::Command_ClearLane;
+			|| CommandType == MilSimTags::Command_ClearLane || CommandType == MilSimTags::Command_Defuse;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)

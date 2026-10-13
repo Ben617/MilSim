@@ -183,6 +183,22 @@ void AMilHUD::DrawMinimap()
 			}
 		}
 	}
+	// Bekannte Sprengfallen der Gegenseite (ENG-M6): orange Raute
+	if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+	{
+		for (int32 k = 0; k < Engineering->GetIEDs().Num(); ++k)
+		{
+			const FMilIEDState& Device = Engineering->GetIEDs()[k];
+			if (Device.bActive && Device.Faction != PlayerFaction && Engineering->IsIEDKnownBy(k, PlayerFaction))
+			{
+				const FVector2D P = L.WorldToScreen(Device.Location);
+				if (L.Contains(P))
+				{
+					DrawRect(FLinearColor(1.f, 0.5f, 0.f), P.X - 3.f, P.Y - 3.f, 6.f, 6.f);
+				}
+			}
+		}
+	}
 	// Depots (P6-M2): Ladebereich als Rahmen, Kern in Fraktionsfarbe
 	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
 	{

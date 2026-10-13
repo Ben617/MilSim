@@ -282,6 +282,14 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
+		// Entschaerfen (ENG-M6)
+		if (Pending.Request.CommandType == MilSimTags::Command_Defuse)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			const bool bStarted = Engineering && Engineering->StartDefuse(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Entschaerfen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"));
+			continue;
+		}
 		// Gasse raeumen (ENG-M5)
 		if (Pending.Request.CommandType == MilSimTags::Command_ClearLane)
 		{
@@ -1369,6 +1377,12 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Clearing); }))
 		{
 			OutCommands.AddTag(MilSimTags::Command_ClearLane);
+		}
+		FGameplayTagContainer EOD;
+		EOD.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.EOD"), false));
+		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, EOD); }))
+		{
+			OutCommands.AddTag(MilSimTags::Command_Defuse);
 		}
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))

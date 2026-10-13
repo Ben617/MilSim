@@ -63,6 +63,8 @@ public:
 	// Feueranforderung (E-M8): naechste feuerbereite Steilfeuerwaffe der Fraktion (Moerser eines Soldaten bzw. Geschuetz eines
 	// Fahrzeugs) in Reichweite, erreichbar fuer die Anfordernden (Funker oder Rufweite); Rounds <= 0 = Standard der Waffe.
 	// Liefert eine Beschreibung des Schuetzen (leer = keiner)
+	// Sprengfalle (ENG-M6): Sprengwirkung am Ort (Soldaten, Fahrzeuge im Radius, Bauwerke) mit Effekt; liefert die Ausfaelle
+	int32 DetonateAt(const FVector& Location, float BlastDamage, float LethalRadius, float FragRadius, const FGameplayTag& Faction);
 	// Mine/Sprengfalle (ENG-M5): Treffer von unten auf ein Fahrzeug ueber das Schadensmodell
 	void ApplyMineHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& LayerFaction)
 	{

@@ -606,4 +606,114 @@ bool FMilMinefieldIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ENG-M6: IED zerstoert/beschaedigt einen Jeep; ein EOD-Pionier erkennt eine zweite Sprengfalle (Annaeherung) und entschaerft sie
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilIEDIntegrationTest, "MilSim.Game.Integration.IED",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilIEDIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		const FMilUnitStore& Store = Units->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilVehicleDefinition* JeepDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Jeep.DA_Vehicle_Jeep"));
+		if (!TestNotNull(TEXT("Jeep"), JeepDef))
+		{
+			return true;
+		}
+		int32 Detonations = 0, Defused = 0;
+		Engineering->OnIEDDetonated.AddLambda([&Detonations](int32, const FVector&) { ++Detonations; });
+		Engineering->OnIEDDefused.AddLambda([&Defused](int32, const FVector&) { ++Defused; });
+
+		// 1) Druckplatten-IED auf der Fahrstrecke
+		FMilIEDState Road;
+		Road.Location = FVector(2000.f, -6000.f, 0.f);
+		Road.Faction = Red;
+		Road.Trigger = EMilIEDTrigger::Vehicle;
+		const int32 RoadIED = Engineering->RegisterIED(Road);
+		TestFalse(TEXT("Blau kennt die Sprengfalle nicht"), Engineering->IsIEDKnownBy(RoadIED, Blue));
+		FMilVehicleSpawnParams Params;
+		Params.Faction = Blue;
+		Params.Location = FVector(-2000.f, -6000.f, 0.f);
+		const FMilVehicleId Jeep = Vehicles->CreateVehicle(*JeepDef, Params);
+		Simulation->RunStepsImmediately(12);
+		auto Health = [&](FMilVehicleId V) { float Sum = 0.f; for (const float H : VStore.FindRuntime(V)->ZoneHealth) { Sum += H; } return Sum; };
+		const float Before = Health(Jeep);
+		for (int32 k = 0; k <= 80; ++k)
+		{
+			VStore.FindTransformMutable(Jeep)->Location = FMath::Lerp(FVector(-2000.f, -6000.f, 0.f), FVector(6000.f, -6000.f, 0.f), k / 80.f);
+			Simulation->RunStepsImmediately(1);
+		}
+		Simulation->RunStepsImmediately(12);
+		TestEqual(TEXT("IED detoniert"), Detonations, 1);
+		TestTrue(TEXT("Jeep schwer getroffen"), VStore.FindState(Jeep)->bDestroyed || Health(Jeep) < 0.7f * Before);
+
+		// 2) Annaeherungs-IED; Pioniertrupp naehert sich, erkennt sie und entschaerft sie
+		FMilIEDState Trap;
+		Trap.Location = FVector(2000.f, 6000.f, 0.f);
+		Trap.Faction = Red;
+		Trap.Trigger = EMilIEDTrigger::Proximity;
+		const int32 TrapIED = Engineering->RegisterIED(Trap);
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(500.f, 6000.f, 0.f)), 150.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Team, Pioneers);
+		int32 Steps = 0;
+		for (; Steps < 400 && !Engineering->IsIEDKnownBy(TrapIED, Blue); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Sprengfalle nach %.1f s erkannt"), Steps / 20.f));
+		if (!TestTrue(TEXT("Pioniere erkennen die Sprengfalle (15 m)"), Engineering->IsIEDKnownBy(TrapIED, Blue)))
+		{
+			return true;
+		}
+		FMilCommandRequest Defuse;
+		Defuse.IssuerFaction = Blue;
+		Defuse.CommandType = MilSimTags::Command_Defuse;
+		Defuse.Units = Pioneers;
+		Defuse.TargetLocation = Trap.Location;
+		TestTrue(TEXT("Entschaerfen angenommen"), Commands->SubmitRequest(Defuse).IsAccepted());
+		Steps = 0;
+		for (; Steps < 1500 && Engineering->GetIEDs()[TrapIED].bActive; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Entschaerft nach %.0f s"), Steps / 20.f));
+		TestEqual(TEXT("Sprengfalle entschaerft"), Defused, 1);
+		TestEqual(TEXT("Keine weitere Detonation"), Detonations, 1);
+		int32 Alive = 0;
+		for (const FMilUnitId U : Pioneers) { Alive += Store.CanAct(U) ? 1 : 0; }
+		TestEqual(TEXT("Alle Pioniere unversehrt handlungsfaehig"), Alive, Pioneers.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif
