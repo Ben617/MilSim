@@ -281,6 +281,13 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
+		// Versorgen (P6-M4): Ablauf im Logistiksystem (Aufsitzen, Depot, Verband, Rueckkehr ueber normale Fahrbefehle)
+		if (Pending.Request.CommandType == MilSimTags::Command_Resupply)
+		{
+			const bool bStarted = LogisticsSubsystem->StartResupply(Units, Pending.Request.Vehicles, Pending.Request.TargetUnit, Pending.Request.IssuerFaction);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Versorgen %s"), *Pending.Id.ToString(), bStarted ? TEXT("gestartet") : TEXT("nicht moeglich (kein Trupp mit Nachschubfahrzeug)"));
+			continue;
+		}
 		// Laden/Entladen im Depot (P6-M3): Sofortbefehl an die befohlenen Fahrzeuge
 		if (Pending.Request.CommandType == MilSimTags::Command_Load || Pending.Request.CommandType == MilSimTags::Command_Unload)
 		{
@@ -1319,6 +1326,10 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (!FormationOrgs.IsEmpty())
 	{
 		OutCommands.AddTag(MilSimTags::Command_SetFormation);
+	}
+	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))
+	{
+		OutCommands.AddTag(MilSimTags::Command_Resupply);
 	}
 	// Laden/Entladen (P6-M3): Fahrzeug mit Laderaum im Ladebereich eines eigenen Depots
 	for (const FMilVehicleId Vehicle : Vehicles)

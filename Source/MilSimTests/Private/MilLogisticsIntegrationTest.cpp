@@ -8,6 +8,8 @@
 #include "MilGameplayTags.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilCrewSubsystem.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitDefinition.h"
@@ -263,6 +265,141 @@ bool FMilSupplyVehicleIntegrationTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Jeep A voll"), VStore.FindState(JeepA)->Fuel, JeepDef->Fuel.Capacity, 1.f);
 		TestEqual(TEXT("Jeep B voll"), VStore.FindState(JeepB)->Fuel, JeepDef->Fuel.Capacity, 1.f);
 		TestEqual(TEXT("Tank-Lkw abgegeben"), VStore.FindRuntime(Tanker)->Cargo.Get(Fuel), TankerFuel - 2.f * JeepDef->Fuel.Capacity, 2.f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// P6-M4: Logistiktrupp versorgt auf Befehl einen Zug (Aufsitzen -> Depot -> laden -> Zug -> ausgeben -> zurueck);
+// Soldaten geben Munition im Verband weiter
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilResupplyIntegrationTest, "MilSim.Game.Integration.Resupply",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilResupplyIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Rifle = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle"));
+		FMilOrgId Platoon;
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs()) { if (Orgs->GetModel().FindOrg(Root)->Faction == Blue) { Platoon = Root; } }
+		TArray<FMilUnitId> PlatoonUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Platoon, PlatoonUnits);
+
+		// Weitergeben im Verband: Soldat ohne Munition neben einem Kameraden derselben Gruppe
+		{
+			const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Orgs->GetModel().GetOrgOfUnit(PlatoonUnits.Last()));
+			if (TestTrue(TEXT("Gruppe mit mindestens zwei Soldaten"), Node && Node->Units.Num() >= 2))
+			{
+				const FMilUnitId Empty = Node->Units[0], Donor = Node->Units[1];
+				World->GetSubsystem<UMilFormationSubsystem>()->SetDetached({ Empty, Donor }, true);
+				Store.FindTransformMutable(Donor)->Location = Store.FindTransform(Empty)->Location + FVector(200.f, 0.f, 0.f);
+				Store.FindPathMutable(Empty)->Reset();
+				Store.FindPathMutable(Donor)->Reset();
+				for (int32& R : Store.FindWeaponStateMutable(Empty)->Magazines) { R = 0; }
+				Store.CapturePreviousTransforms();
+				int32 DonorBefore = 0;
+				for (const int32 R : Store.FindWeaponState(Donor)->Magazines) { DonorBefore += R; }
+				Simulation->RunStepsImmediately(60); // 3 s
+				int32 Received = 0, DonorAfter = 0;
+				for (const int32 R : Store.FindWeaponState(Empty)->Magazines) { Received += R; }
+				for (const int32 R : Store.FindWeaponState(Donor)->Magazines) { DonorAfter += R; }
+				TestTrue(FString::Printf(TEXT("Munition weitergegeben (%d Patronen)"), Received), Received > 0);
+				TestEqual(TEXT("Spender gibt genau das ab"), DonorBefore - DonorAfter, Received);
+				World->GetSubsystem<UMilFormationSubsystem>()->SetDetached({ Empty, Donor }, false);
+			}
+		}
+
+		// Zug fast ohne Munition (10 %)
+		for (const FMilUnitId U : PlatoonUnits)
+		{
+			FMilUnitWeaponState* Weapon = Store.FindWeaponStateMutable(U);
+			for (int32 m = 0; m < Weapon->Magazines.Num(); ++m) { Weapon->Magazines[m] = m == 0 ? 20 : 0; }
+		}
+		const FMilOrgSupplyStatus Before = Logistics->GetOrgSupplyStatus(Platoon);
+		TestTrue(FString::Printf(TEXT("Zug meldet Munitionsbedarf (%.0f %%)"), Before.AmmoFraction * 100.f), Before.bNeedsAmmo);
+
+		// Depot 60 m westlich, Logistiktrupp daneben mit leerem Lkw
+		const FVector DepotLocation(-6000.f, -5000.f, 0.f);
+		const AMilDepotActor* DepotActor = MilLogisticsTest::SpawnDepot(World, Blue, DepotLocation, { { Rifle, 20000.f } });
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamLogistics.DA_Org_TeamLogistics"));
+		if (!TestNotNull(TEXT("Template Logistiktrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, DepotLocation + FVector(-2500.f, 0.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> TeamUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Team, TeamUnits);
+		TArray<FMilVehicleId> TeamVehicles;
+		Orgs->GetModel().CollectVehiclesRecursive(Team, TeamVehicles);
+		TestEqual(TEXT("Logistiktrupp mit 3 Soldaten"), TeamUnits.Num(), 3);
+		TestEqual(TEXT("Logistiktrupp mit 2 Fahrzeugen"), TeamVehicles.Num(), 2);
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		FMilVehicleId Truck;
+		for (const FMilVehicleId V : TeamVehicles)
+		{
+			if (VStore.FindDefinition(V)->Cargo.AllowsSupply(Rifle)) { Truck = V; VStore.FindRuntimeMutable(V)->Cargo = FMilInventory(); }
+		}
+		if (!TestTrue(TEXT("Transport-Lkw im Trupp"), Truck.IsValid()))
+		{
+			return true;
+		}
+		FGameplayTagContainer Available;
+		Commands->GetAvailableCommands(Blue, TeamUnits, {}, Available);
+		TestTrue(TEXT("Versorgen verfuegbar"), Available.HasTagExact(MilSimTags::Command_Resupply));
+
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Blue;
+		Request.CommandType = MilSimTags::Command_Resupply;
+		Request.Units = TeamUnits;
+		Request.TargetUnit = PlatoonUnits[0];
+		TestTrue(TEXT("Versorgen angenommen"), Commands->SubmitRequest(Request).IsAccepted());
+		Simulation->RunStepsImmediately(1);
+		TestTrue(TEXT("Auftrag laeuft"), Logistics->GetResupplyPhase(Team) != EMilResupplyPhase::None);
+		TSet<EMilResupplyPhase> Seen;
+		int32 Steps = 0;
+		for (; Steps < 8000 && Logistics->GetResupplyPhase(Team) != EMilResupplyPhase::None; ++Steps)
+		{
+			Seen.Add(Logistics->GetResupplyPhase(Team));
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Auftrag nach %.0f s beendet"), Steps / 20.f));
+		FVector PlatoonCenter;
+		Store.ComputeCentroid(PlatoonUnits, PlatoonCenter);
+		for (const FMilVehicleId V : TeamVehicles)
+		{
+			AddInfo(FString::Printf(TEXT("%s bei %.0f m vom Zug, Tempo %.0f, Fahrer %d"), *V.ToString(),
+				FVector::Dist2D(VStore.FindTransform(V)->Location, PlatoonCenter) / 100.f, VStore.FindMotion(V)->Speed,
+				World->GetSubsystem<UMilCrewSubsystem>()->CanDrive(V) ? 1 : 0));
+		}
+		TestTrue(TEXT("Zum Depot gefahren und geladen"), Seen.Contains(EMilResupplyPhase::ToDepot) && Seen.Contains(EMilResupplyPhase::Loading));
+		TestTrue(TEXT("Beim Zug ausgegeben"), Seen.Contains(EMilResupplyPhase::Issuing));
+		TestTrue(TEXT("Zurueckgekehrt"), Seen.Contains(EMilResupplyPhase::Return));
+		TestEqual(TEXT("Auftrag beendet"), Logistics->GetResupplyPhase(Team), EMilResupplyPhase::None);
+		const FMilOrgSupplyStatus After = Logistics->GetOrgSupplyStatus(Platoon);
+		TestTrue(FString::Printf(TEXT("Zug versorgt (%.0f %% -> %.0f %%)"), Before.AmmoFraction * 100.f, After.AmmoFraction * 100.f), After.AmmoFraction >= 0.95f);
+		TestTrue(TEXT("Depotbestand gesunken"), Logistics->GetDepots()[DepotActor->GetDepotIndex()].Stock.Get(Rifle) < 20000.f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

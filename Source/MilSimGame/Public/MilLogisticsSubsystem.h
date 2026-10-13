@@ -11,6 +11,30 @@ class UMilUnitSubsystem;
 class UMilVehicleSubsystem;
 class UMilCrewSubsystem;
 class AMilDepotActor;
+class UMilOrganizationSubsystem;
+
+// Versorgungslage eines Verbandes (P6-M4, Anzeige und Bedarf)
+struct FMilOrgSupplyStatus
+{
+	float AmmoFraction = 1.f;		// Patronen der Soldaten im Verhaeltnis zum Soll
+	float FuelFraction = 1.f;		// Kraftstoff der Fahrzeuge im Verhaeltnis zur Tankgroesse
+	int32 DamagedVehicles = 0;
+	bool bNeedsAmmo = false;		// < AmmoNeedFraction
+	bool bNeedsFuel = false;		// < FuelNeedFraction
+};
+
+// Ablauf "Versorgen" (P6-M4)
+enum class EMilResupplyPhase : uint8
+{
+	None,
+	Mount,		// Trupp sitzt auf
+	ToDepot,	// faehrt zum Depot (Ladung unter der Haelfte des Solls)
+	Loading,
+	ToTarget,	// faehrt zum Verband
+	Issuing,	// gibt aus (Ausgabebereich vergroessert)
+	Return,		// zurueck zum Ausgangsort
+};
+MILSIMGAME_API const TCHAR* LexToString(EMilResupplyPhase Phase);
 
 // Versorgungsdepot (P6-M2): Simulationsdaten; der Actor ist nur Anker und Darstellung
 struct FMilDepotState
@@ -22,6 +46,23 @@ struct FMilDepotState
 	float CapacityKg = 0.f;			// 0 = unbegrenzt
 	FMilInventory Stock;
 	TWeakObjectPtr<AMilDepotActor> Actor;
+};
+
+// Laufender Auftrag "Versorgen" (P6-M4)
+struct FResupplyTask
+{
+	FMilOrgId Team;
+	FMilOrgId Target;
+	FGameplayTag Faction;
+	TArray<FMilUnitId> Units;			// Trupp
+	TArray<FMilVehicleId> Vehicles;		// Fahrzeuge des Trupps
+	TArray<FMilVehicleId> SupplyVehicles;
+	EMilResupplyPhase Phase = EMilResupplyPhase::None;
+	FVector Home = FVector::ZeroVector;
+	FVector Destination = FVector::ZeroVector;
+	float PhaseSeconds = 0.f;
+	float SinceMove = 0.f;
+	int32 Depot = INDEX_NONE;
 };
 
 // Logistik (Phase 6): Gueterkatalog, Depots, Auffuellen im Ladebereich, Einnehmen. Spaeter (P6-M3 ff.) Laden/Ausgeben ueber
@@ -53,6 +94,17 @@ public:
 	// Kann das Fahrzeug hier laden (Laderaum, eigenes Depot in Reichweite)?
 	bool CanLoadAt(FMilVehicleId Vehicle) const;
 
+	// Versorgen (P6-M4): Trupp der Einheiten (bzw. der Fahrzeuge) versorgt den obersten Verband der Zieleinheit
+	bool StartResupply(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, FMilUnitId TargetUnit, const FGameplayTag& Faction);
+	EMilResupplyPhase GetResupplyPhase(FMilOrgId Team) const;
+	// Verband (Units/Fahrzeuge) mit Nachschubfahrzeugen? (Verfuegbarkeit des Befehls)
+	bool HasSupplyVehicles(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles) const;
+
+	// Versorgungslage eines Verbandes (inkl. Unterverbaende)
+	FMilOrgSupplyStatus GetOrgSupplyStatus(FMilOrgId Org) const;
+	static constexpr float AmmoNeedFraction = 0.4f;
+	static constexpr float FuelNeedFraction = 0.3f;
+
 	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilDepotCaptured, int32 /*Depot*/, const FGameplayTag& /*OldFaction*/, const FGameplayTag& /*NewFaction*/);
 	FMilDepotCaptured OnDepotCaptured;
 
@@ -66,16 +118,29 @@ public:
 	static constexpr float FieldIssueRadius = 1500.f;
 	// Laden/Entladen: kg je Sekunde (5 t in 50 s)
 	static constexpr float LoadKgPerSecond = 100.f;
+	// Ausgabe waehrend "Versorgen": groesserer Bereich (Verband ist verteilt)
+	static constexpr float TaskIssueRadius = 4000.f;
+	static constexpr float IssueTimeoutSeconds = 90.f;
+	// Weitergeben im Verband (Entscheidung §9): Soldat unter ShareLowFraction erhaelt ein Magazin von einem Kameraden ueber
+	// ShareDonorFraction in ShareRange, alle ShareSeconds
+	static constexpr float ShareSeconds = 2.f;
+	static constexpr float ShareRange = 400.f;
+	static constexpr float ShareLowFraction = 0.25f;
+	static constexpr float ShareDonorFraction = 0.6f;
 
 private:
 	// Auffuellen aus einem Bestand (Depot oder Laderaum) im Umkreis; ExcludeVehicle = der Versorger selbst
 	void ResupplyArea(FMilInventory& Stock, const FGameplayTag& Faction, const FVector& Location, float Radius, int32 ExcludeVehicle);
 	void UpdateLoading();
+	void UpdateResupplyTasks();
+	void ShareAmmoInOrgs();
+	void SubmitMove(const struct FResupplyTask& Task, const FVector& Destination);
 	void UpdateCapture(int32 DepotIndex);
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCrewSubsystem> CrewSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
 
 	// Gueterarten aus den Einstellungen (beim ersten Zugriff geladen)
 	mutable FMilSupplyCatalog Catalog;
@@ -90,5 +155,8 @@ private:
 		bool bUnload = false;
 	};
 	TArray<FLoadTask> LoadTasks;
+	TArray<struct FResupplyTask> ResupplyTasks;
+	TSet<FMilVehicleId> IssuingVehicles;	// Ausgabebereich vergroessert (Versorgen)
+	float ShareAccumulator = 0.f;
 	float Accumulator = 0.f;
 };

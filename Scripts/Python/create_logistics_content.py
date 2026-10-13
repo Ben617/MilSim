@@ -150,6 +150,57 @@ def create_supply_vehicles():
         log("Nachschubfahrzeug {} ({} kg)".format(asset_name, kg))
 
 
+def unit_slot(unit_asset, role, count, commander):
+    slot = unreal.MilOrgTemplateUnitSlot()
+    slot.set_editor_property("unit", unit_asset)
+    slot.set_editor_property("role", make_tag(role))
+    slot.set_editor_property("count", count)
+    slot.set_editor_property("is_commander", commander)
+    return slot
+
+
+def create_units_and_teams():
+    """P6-M4/P6-M5: Kraftfahrer, Instandsetzer (Faehigkeit Repair); Logistiktrupp und Instandsetzungstrupp mit Fahrzeugen."""
+    U = DATA_ROOT + "/Units/"
+    units = {}
+    for name, display, abilities in [("DA_Unit_Driver", "Kraftfahrer", []), ("DA_Unit_Repairer", "Instandsetzer", ["MilSim.Ability.Repair"])]:
+        path = U + name
+        if not eal.does_asset_exist(path):
+            log("Erzeuge " + path)
+            eal.duplicate_asset(U + "DA_Unit_Rifleman", path)
+        unit = eal.load_asset(path)
+        unit.set_editor_property("display_name", unreal.Text(display))
+        unit.set_editor_property("abilities", make_tags(abilities))
+        unit.set_editor_property("magazine_count", 4)
+        unit.set_editor_property("grenade_count", 0)
+        unit.set_editor_property("secondary_weapon", None)
+        unit.set_editor_property("secondary_ammo", 0)
+        save(unit)
+        units[name] = unit
+    leader = eal.load_asset(U + "DA_Unit_Leader")
+    fireteam = eal.load_asset(DATA_ROOT + "/Organizations/DA_Org_Fireteam")
+    V = DATA_ROOT + "/Vehicles/"
+    for name, display, member, role, vehicles, doctrine in [
+        ("DA_Org_TeamLogistics", "Logistiktrupp", units["DA_Unit_Driver"], "MilSim.Role.Driver", ["DA_Vehicle_SupplyTruck", "DA_Vehicle_FuelTruck"], "MilSim.OrgRole.Logistics"),
+        ("DA_Org_TeamMaintenance", "Instandsetzungstrupp", units["DA_Unit_Repairer"], "MilSim.Role.Repairer", ["DA_Vehicle_Workshop"], "MilSim.OrgRole.Maintenance"),
+    ]:
+        asset = get_or_create(DATA_ROOT + "/Organizations", name, unreal.MilOrgTemplate)
+        asset.set_editor_property("echelon", fireteam.get_editor_property("echelon"))
+        asset.set_editor_property("display_name", unreal.Text(display))
+        asset.set_editor_property("units", [unit_slot(leader, "MilSim.Role.Leader", 1, True), unit_slot(member, role, 2, False)])
+        asset.set_editor_property("children", [])
+        slots = []
+        for vehicle in vehicles:
+            slot = unreal.MilOrgTemplateVehicleSlot()
+            slot.set_editor_property("vehicle", eal.load_asset(V + vehicle))
+            slot.set_editor_property("count", 1)
+            slots.append(slot)
+        asset.set_editor_property("vehicles", slots)
+        asset.set_editor_property("doctrine_role", make_tag(doctrine))
+        save(asset)
+        log("Template {} ({})".format(name, display))
+
+
 def main():
     for asset_name, tag, name, unit, kg, m3, ammo, classes in SUPPLIES:
         asset = get_or_create(SUPPLY_FOLDER, asset_name, unreal.MilSupplyDefinition)
@@ -163,6 +214,7 @@ def main():
         save(asset)
         log("Gueterart {}: {} ({} kg/{})".format(asset_name, tag, kg, unit))
     create_supply_vehicles()
+    create_units_and_teams()
     log("Logistik-Inhalte (P6-M1/P6-M3) fertig")
 
 

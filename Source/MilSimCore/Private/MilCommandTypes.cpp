@@ -30,7 +30,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_CloseCombat
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
-			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload;
+			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
@@ -67,6 +67,15 @@ namespace MilSim::Commands
 			// Unterdruecken (T-M2): erkanntes, gegnerisches, handlungsfaehiges Ziel
 			const FMilUnitIdentity* Target = Store.FindIdentity(Request.TargetUnit);
 			if (!Target || Target->Faction == Request.IssuerFaction || !Store.CanAct(Request.TargetUnit))
+			{
+				return EMilCommandRejectReason::InvalidTarget;
+			}
+		}
+		if (Request.CommandType == MilSimTags::Command_Resupply)
+		{
+			// Versorgen (P6-M4): Ziel ist eine eigene, handlungsfaehige Einheit (ihr Verband wird versorgt)
+			const FMilUnitIdentity* Target = Store.FindIdentity(Request.TargetUnit);
+			if (!Target || Target->Faction != Request.IssuerFaction || !Store.CanAct(Request.TargetUnit))
 			{
 				return EMilCommandRejectReason::InvalidTarget;
 			}

@@ -360,6 +360,24 @@ FText SMilOrgTreePanel::GetRowText(FMilOrgId Org) const
 		Text += FString::Printf(TEXT("  %s%s"), Effective == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten") : TEXT("Feuer frei"),
 			Node->ROE.IsValid() ? TEXT(" (eigene)") : TEXT(""));
 	}
+	// Versorgungslage (P6-M4): Munition/Kraftstoff, Warnung unter der Bedarfsschwelle; laufender Versorgungsauftrag
+	if (const UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		const FMilOrgSupplyStatus Supply = Logistics->GetOrgSupplyStatus(Org);
+		Text += FString::Printf(TEXT("  Mun %.0f %%%s"), Supply.AmmoFraction * 100.f, Supply.bNeedsAmmo ? TEXT("!") : TEXT(""));
+		if (!OrgVehicles.IsEmpty())
+		{
+			Text += FString::Printf(TEXT(" Kst %.0f %%%s"), Supply.FuelFraction * 100.f, Supply.bNeedsFuel ? TEXT("!") : TEXT(""));
+		}
+		if (Supply.DamagedVehicles > 0)
+		{
+			Text += FString::Printf(TEXT(" %d beschaedigt"), Supply.DamagedVehicles);
+		}
+		if (const EMilResupplyPhase Phase = Logistics->GetResupplyPhase(Org); Phase != EMilResupplyPhase::None)
+		{
+			Text += FString::Printf(TEXT("  [Versorgen: %s]"), LexToString(Phase));
+		}
+	}
 	EMilOrgAIState AIState;
 	if (const UMilOrgAISubsystem* AI = World->GetSubsystem<UMilOrgAISubsystem>(); AI && AI->GetOrgState(Org, AIState))
 	{

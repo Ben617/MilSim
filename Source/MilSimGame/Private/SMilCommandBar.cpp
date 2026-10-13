@@ -406,6 +406,7 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Grenade, TEXT("Handgranate"));
 	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
 	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));
+	AddIf(MilSimTags::Command_Resupply, TEXT("Versorgen"));
 	if (Available.HasTagExact(MilSimTags::Command_Secondary))
 	{
 		for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)

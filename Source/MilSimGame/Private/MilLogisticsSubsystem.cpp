@@ -1,6 +1,8 @@
 #include "MilLogisticsSubsystem.h"
 #include "Engine/World.h"
 #include "MilCrewSubsystem.h"
+#include "MilCommandSubsystem.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
@@ -21,6 +23,21 @@ void UMilLogisticsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
+	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
+}
+
+const TCHAR* LexToString(EMilResupplyPhase Phase)
+{
+	switch (Phase)
+	{
+	case EMilResupplyPhase::Mount: return TEXT("sitzt auf");
+	case EMilResupplyPhase::ToDepot: return TEXT("faehrt zum Depot");
+	case EMilResupplyPhase::Loading: return TEXT("laedt");
+	case EMilResupplyPhase::ToTarget: return TEXT("faehrt zum Verband");
+	case EMilResupplyPhase::Issuing: return TEXT("gibt aus");
+	case EMilResupplyPhase::Return: return TEXT("kehrt zurueck");
+	default: return TEXT("-");
+	}
 }
 
 const FMilSupplyCatalog& UMilLogisticsSubsystem::GetCatalog() const
@@ -79,6 +96,13 @@ void UMilLogisticsSubsystem::SimulateStep(float StepSeconds)
 		ResupplyArea(Depot.Stock, Depot.Faction, Depot.Location, Depot.Radius, INDEX_NONE);
 	}
 	UpdateLoading();
+	UpdateResupplyTasks();
+	ShareAccumulator += UpdateSeconds;
+	if (ShareAccumulator >= ShareSeconds)
+	{
+		ShareAccumulator -= ShareSeconds;
+		ShareAmmoInOrgs();
+	}
 	// Ausgabe im Feld: stehende Nachschubfahrzeuge mit Ladung (nicht waehrend Laden/Entladen)
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
 	for (int32 v = 0; v < VStore.Num(); ++v)
@@ -90,7 +114,8 @@ void UMilLogisticsSubsystem::SimulateStep(float StepSeconds)
 		{
 			continue;
 		}
-		ResupplyArea(Runtime.Cargo, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location, FieldIssueRadius, v);
+		const bool bTask = IssuingVehicles.Contains(VStore.GetIdentities()[v].Id);
+		ResupplyArea(Runtime.Cargo, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location, bTask ? TaskIssueRadius : FieldIssueRadius, v);
 	}
 }
 
@@ -188,6 +213,402 @@ void UMilLogisticsSubsystem::UpdateLoading()
 			UE_LOG(LogMilSim, Log, TEXT("%s: %s beendet (Ladung %.0f kg)"), *Task.Vehicle.ToString(), Task.bUnload ? TEXT("Entladen") : TEXT("Laden"),
 				Supplies.WeightOf(Cargo));
 			LoadTasks.RemoveAt(t);
+		}
+	}
+}
+
+bool UMilLogisticsSubsystem::HasSupplyVehicles(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	auto IsSupply = [&](FMilVehicleId V) { const UMilVehicleDefinition* D = VStore.FindDefinition(V); return D && D->Cargo.CapacityKg > 0.f && !D->Cargo.InitialCargo.IsEmpty(); };
+	for (const FMilVehicleId V : Vehicles)
+	{
+		if (IsSupply(V))
+		{
+			return true;
+		}
+	}
+	TArray<FMilOrgId> Covered;
+	Model.FindTopOrgsFullyCovered(Units, Covered);
+	for (const FMilOrgId Org : Covered)
+	{
+		TArray<FMilVehicleId> OrgVehicles;
+		Model.CollectVehiclesRecursive(Org, OrgVehicles);
+		if (OrgVehicles.ContainsByPredicate(IsSupply))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMilLogisticsSubsystem::StartResupply(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, FMilUnitId TargetUnit,
+	const FGameplayTag& Faction)
+{
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	// Trupp: vollstaendig gewaehlter Verband bzw. fuehrende Gruppe des gewaehlten Fahrzeugs
+	FMilOrgId Team;
+	TArray<FMilOrgId> Covered;
+	Model.FindTopOrgsFullyCovered(Units, Covered);
+	if (!Covered.IsEmpty())
+	{
+		Team = Covered[0];
+	}
+	else if (!Vehicles.IsEmpty())
+	{
+		const FMilVehicleIdentity* Identity = VStore.FindIdentity(Vehicles[0]);
+		Team = Identity ? Identity->Org : FMilOrgId();
+	}
+	// Ziel: oberster Verband der Zieleinheit
+	FMilOrgId Target = Model.GetOrgOfUnit(TargetUnit);
+	while (Target.IsValid() && Model.FindOrg(Target) && Model.FindOrg(Target)->Parent.IsValid())
+	{
+		Target = Model.FindOrg(Target)->Parent;
+	}
+	if (!Team.IsValid() || !Target.IsValid() || Team == Target)
+	{
+		return false;
+	}
+	FResupplyTask Task;
+	Task.Team = Team;
+	Task.Target = Target;
+	Task.Faction = Faction;
+	Model.CollectUnitsRecursive(Team, Task.Units);
+	Model.CollectVehiclesRecursive(Team, Task.Vehicles);
+	for (const FMilVehicleId V : Task.Vehicles)
+	{
+		const UMilVehicleDefinition* D = VStore.FindDefinition(V);
+		if (D && D->Cargo.CapacityKg > 0.f && !D->Cargo.InitialCargo.IsEmpty() && !VStore.FindState(V)->bDestroyed)
+		{
+			Task.SupplyVehicles.Add(V);
+		}
+	}
+	if (Task.SupplyVehicles.IsEmpty())
+	{
+		return false;
+	}
+	Task.Home = VStore.FindTransform(Task.SupplyVehicles[0])->Location;
+	Task.Phase = EMilResupplyPhase::Mount;
+	ResupplyTasks.RemoveAll([&](const FResupplyTask& Other) { return Other.Team == Team; });
+	// Aufsitzen auf die Fahrzeuge des Trupps (normaler Befehlsweg)
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Mount;
+		Mount.IssuerFaction = Faction;
+		Mount.CommandType = MilSimTags::Command_Mount;
+		Mount.Units = Task.Units;
+		Commands->SubmitRequest(Mount);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Versorgen: %s -> %s (%d Nachschubfahrzeuge)"), *Model.FindOrg(Team)->Name, *Model.FindOrg(Target)->Name, Task.SupplyVehicles.Num());
+	ResupplyTasks.Add(MoveTemp(Task));
+	return true;
+}
+
+EMilResupplyPhase UMilLogisticsSubsystem::GetResupplyPhase(FMilOrgId Team) const
+{
+	const FResupplyTask* Task = ResupplyTasks.FindByPredicate([&](const FResupplyTask& T) { return T.Team == Team; });
+	return Task ? Task->Phase : EMilResupplyPhase::None;
+}
+
+void UMilLogisticsSubsystem::SubmitMove(const FResupplyTask& Task, const FVector& Destination)
+{
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Task.Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = Task.Units;
+		Move.Vehicles = Task.Vehicles;
+		Move.TargetLocation = Destination;
+		Commands->SubmitRequest(Move);
+	}
+}
+
+FMilOrgSupplyStatus UMilLogisticsSubsystem::GetOrgSupplyStatus(FMilOrgId Org) const
+{
+	FMilOrgSupplyStatus Status;
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Members;
+	Model.CollectUnitsRecursive(Org, Members);
+	int64 Rounds = 0, Target = 0;
+	for (const FMilUnitId Unit : Members)
+	{
+		const int32 Index = Store.IndexOf(Unit);
+		const UMilUnitDefinition* Definition = Index != INDEX_NONE ? UnitSubsystem->FindDefinition(Unit) : nullptr;
+		if (!Definition || !MilSim::Health::CanAct(Store.GetHealth()[Index]) || !Store.GetWeaponStates()[Index].bHasWeapon)
+		{
+			continue;
+		}
+		for (const int32 R : Store.GetWeaponStates()[Index].Magazines)
+		{
+			Rounds += FMath::Max(0, R);
+		}
+		Target += static_cast<int64>(Definition->MagazineCount) * Store.GetWeaponStats()[Index].MagazineCapacity;
+	}
+	Status.AmmoFraction = Target > 0 ? static_cast<float>(static_cast<double>(Rounds) / Target) : 1.f;
+	TArray<FMilVehicleId> OrgVehicles;
+	Model.CollectVehiclesRecursive(Org, OrgVehicles);
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	float Fuel = 0.f, Capacity = 0.f;
+	for (const FMilVehicleId V : OrgVehicles)
+	{
+		const int32 v = VStore.IndexOf(V);
+		if (v == INDEX_NONE || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		Fuel += VStore.GetStates()[v].Fuel;
+		Capacity += VStore.GetDefinitions()[v]->Fuel.Capacity;
+		const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[v];
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		for (int32 z = 0; z < Definition->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+		{
+			if (Runtime.ZoneHealth[z] < Definition->Zones[z].MaxHealth * 0.999f)
+			{
+				++Status.DamagedVehicles;
+				break;
+			}
+		}
+	}
+	Status.FuelFraction = Capacity > 0.f ? Fuel / Capacity : 1.f;
+	Status.bNeedsAmmo = Status.AmmoFraction < AmmoNeedFraction;
+	Status.bNeedsFuel = Status.FuelFraction < FuelNeedFraction;
+	return Status;
+}
+
+void UMilLogisticsSubsystem::UpdateResupplyTasks()
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilSupplyCatalog& Supplies = GetCatalog();
+	// Angekommen: alle Nachschubfahrzeuge stehen, mindestens eines im Radius (Kolonne haelt mit Abstand)
+	auto Arrived = [&](const FResupplyTask& Task, const FVector& Destination, float Radius)
+	{
+		bool bAnyNear = false;
+		for (const FMilVehicleId V : Task.SupplyVehicles)
+		{
+			const int32 v = VStore.IndexOf(V);
+			if (v == INDEX_NONE || VStore.GetStates()[v].bDestroyed)
+			{
+				continue;
+			}
+			if (FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f)
+			{
+				return false; // Kolonne noch in Fahrt
+			}
+			bAnyNear |= FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Destination) <= FMath::Square(Radius);
+		}
+		return bAnyNear;
+	};
+	auto TargetCenter = [&](const FResupplyTask& Task, FVector& Out)
+	{
+		TArray<FMilUnitId> Members;
+		OrganizationSubsystem->GetModel().CollectUnitsRecursive(Task.Target, Members);
+		return Store.ComputeCentroid(Members, Out);
+	};
+	for (int32 t = ResupplyTasks.Num() - 1; t >= 0; --t)
+	{
+		FResupplyTask& Task = ResupplyTasks[t];
+		Task.PhaseSeconds += UpdateSeconds;
+		Task.SinceMove += UpdateSeconds;
+		Task.SupplyVehicles.RemoveAll([&](FMilVehicleId V) { const int32 v = VStore.IndexOf(V); return v == INDEX_NONE || VStore.GetStates()[v].bDestroyed; });
+		if (Task.SupplyVehicles.IsEmpty())
+		{
+			ResupplyTasks.RemoveAt(t);
+			continue;
+		}
+		auto Enter = [&](EMilResupplyPhase Phase)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Versorgen %u: %s"), Task.Team.Value, LexToString(Phase));
+			Task.Phase = Phase;
+			Task.PhaseSeconds = 0.f;
+			Task.SinceMove = 1000.f; // sofort Fahrbefehl
+		};
+		switch (Task.Phase)
+		{
+		case EMilResupplyPhase::Mount:
+		{
+			// Warten, bis niemand mehr einsteigt (ein Fahrbefehl wuerde das Einsteigen abbrechen); hoechstens 60 s
+			bool bBoarding = false;
+			for (const FMilUnitId U : Task.Units)
+			{
+				bBoarding |= Store.CanAct(U) && CrewSubsystem->IsBoarding(U);
+			}
+			if ((bBoarding || Task.PhaseSeconds < 1.f) && Task.PhaseSeconds < 60.f)
+			{
+				break;
+			}
+			// Ein Nachschubfahrzeug unter der Haelfte seines Solls und ein eigenes Depot vorhanden -> zuerst laden
+			bool bNeedsLoad = false;
+			for (const FMilVehicleId V : Task.SupplyVehicles)
+			{
+				const UMilVehicleDefinition* D = VStore.FindDefinition(V);
+				FMilInventory Profile;
+				for (const FMilInventoryItem& Item : D->Cargo.InitialCargo) { Profile.Add(Item.Supply, Item.Amount); }
+				bNeedsLoad |= Supplies.WeightOf(VStore.FindRuntime(V)->Cargo) < 0.5f * Supplies.WeightOf(Profile);
+			}
+			Task.Depot = INDEX_NONE;
+			double Best = TNumericLimits<double>::Max();
+			for (int32 d = 0; d < Depots.Num(); ++d)
+			{
+				const double Distance = FVector::DistSquared2D(Depots[d].Location, Task.Home);
+				if (Depots[d].Faction == Task.Faction && Distance < Best)
+				{
+					Best = Distance;
+					Task.Depot = d;
+				}
+			}
+			Enter(bNeedsLoad && Task.Depot != INDEX_NONE ? EMilResupplyPhase::ToDepot : EMilResupplyPhase::ToTarget);
+			break;
+		}
+		case EMilResupplyPhase::ToDepot:
+		{
+			const FMilDepotState& Depot = Depots[Task.Depot];
+			if (Arrived(Task, Depot.Location, Depot.Radius * 0.9f))
+			{
+				for (const FMilVehicleId V : Task.SupplyVehicles)
+				{
+					StartLoading(V, false);
+				}
+				Enter(EMilResupplyPhase::Loading);
+			}
+			else if (Task.SinceMove > 10.f)
+			{
+				Task.SinceMove = 0.f;
+				SubmitMove(Task, Depot.Location);
+			}
+			break;
+		}
+		case EMilResupplyPhase::Loading:
+			if (!Task.SupplyVehicles.ContainsByPredicate([&](FMilVehicleId V) { return IsLoading(V); }))
+			{
+				Enter(EMilResupplyPhase::ToTarget);
+			}
+			break;
+		case EMilResupplyPhase::ToTarget:
+		{
+			FVector Center;
+			if (!TargetCenter(Task, Center))
+			{
+				Enter(EMilResupplyPhase::Return);
+				break;
+			}
+			// Angekommen: ein Nachschubfahrzeug am Verband, alle stehen (Kolonne haelt mit Abstand)
+			bool bAnyNear = false, bAllStopped = true;
+			for (const FMilVehicleId V : Task.SupplyVehicles)
+			{
+				const int32 v = VStore.IndexOf(V);
+				bAnyNear |= FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Center) <= FMath::Square(2500.f);
+				bAllStopped &= FMath::Abs(VStore.GetMotions()[v].Speed) <= 50.f;
+			}
+			if (bAnyNear && bAllStopped)
+			{
+				for (const FMilVehicleId V : Task.SupplyVehicles) { IssuingVehicles.Add(V); }
+				Enter(EMilResupplyPhase::Issuing);
+			}
+			else if (Task.SinceMove > 5.f && (Task.SinceMove > 500.f || FVector::DistSquared2D(Center, Task.Destination) > FMath::Square(1500.f)))
+			{
+				// Fahrbefehl neu, wenn der Verband sich bewegt hat
+				Task.SinceMove = 0.f;
+				Task.Destination = Center;
+				SubmitMove(Task, Center);
+			}
+			break;
+		}
+		case EMilResupplyPhase::Issuing:
+		{
+			const FMilOrgSupplyStatus Status = GetOrgSupplyStatus(Task.Target);
+			const bool bEmpty = !Task.SupplyVehicles.ContainsByPredicate([&](FMilVehicleId V) { return !VStore.FindRuntime(V)->Cargo.IsEmpty(); });
+			if ((Status.AmmoFraction >= 0.98f && Status.FuelFraction >= 0.98f) || bEmpty || Task.PhaseSeconds > IssueTimeoutSeconds)
+			{
+				for (const FMilVehicleId V : Task.SupplyVehicles) { IssuingVehicles.Remove(V); }
+				UE_LOG(LogMilSim, Log, TEXT("Versorgen %u: Ausgabe beendet (Munition %.0f %%, Kraftstoff %.0f %%)"), Task.Team.Value,
+					Status.AmmoFraction * 100.f, Status.FuelFraction * 100.f);
+				Enter(EMilResupplyPhase::Return);
+			}
+			break;
+		}
+		case EMilResupplyPhase::Return:
+			if (Arrived(Task, Task.Home, 4000.f))
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Versorgen %u: zurueck, Auftrag beendet"), Task.Team.Value);
+				ResupplyTasks.RemoveAt(t);
+			}
+			else if (Task.SinceMove > 10.f)
+			{
+				Task.SinceMove = 0.f;
+				SubmitMove(Task, Task.Home);
+			}
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void UMilLogisticsSubsystem::ShareAmmoInOrgs()
+{
+	// Weitergeben im Verband: nur Soldaten mit wenig Munition suchen in ihrer eigenen Gruppe einen nahen Spender
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (!MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i))
+		{
+			continue;
+		}
+		const FMilUnitId Unit = Store.GetIdentities()[i].Id;
+		const UMilUnitDefinition* Definition = UnitSubsystem->FindDefinition(Unit);
+		const FMilWeaponStats& Stats = Store.GetWeaponStats()[i];
+		FMilUnitWeaponState& Weapon = Store.GetWeaponStatesMutable()[i];
+		if (!Definition || !Weapon.bHasWeapon || MilSim::Supply::RoundsFraction(Weapon, Stats.MagazineCapacity, Definition->MagazineCount) >= ShareLowFraction)
+		{
+			continue;
+		}
+		const FMilOrgNode* Node = Model.FindOrg(Model.GetOrgOfUnit(Unit));
+		if (!Node)
+		{
+			continue;
+		}
+		for (const FMilUnitId Donor : Node->Units)
+		{
+			const int32 d = Store.IndexOf(Donor);
+			if (d == INDEX_NONE || d == i || !MilSim::Health::CanAct(Store.GetHealth()[d]) || CrewSubsystem->IsInVehicle(d)
+				|| FVector::DistSquared2D(Store.GetTransforms()[d].Location, Store.GetTransforms()[i].Location) > FMath::Square(ShareRange))
+			{
+				continue;
+			}
+			const UMilUnitDefinition* DonorDef = UnitSubsystem->FindDefinition(Donor);
+			const FMilWeaponStats& DonorStats = Store.GetWeaponStats()[d];
+			FMilUnitWeaponState& DonorWeapon = Store.GetWeaponStatesMutable()[d];
+			if (!DonorDef || DonorStats.AmmoType != Stats.AmmoType || DonorStats.MagazineCapacity != Stats.MagazineCapacity
+				|| MilSim::Supply::RoundsFraction(DonorWeapon, DonorStats.MagazineCapacity, DonorDef->MagazineCount) <= ShareDonorFraction)
+			{
+				continue;
+			}
+			// Volles Reservemagazin des Spenders abgeben
+			int32 Spare = INDEX_NONE;
+			for (int32 m = 0; m < DonorWeapon.Magazines.Num(); ++m)
+			{
+				if (m != DonorWeapon.LoadedMagazine && (Spare == INDEX_NONE || DonorWeapon.Magazines[m] > DonorWeapon.Magazines[Spare]))
+				{
+					Spare = m;
+				}
+			}
+			if (Spare == INDEX_NONE || DonorWeapon.Magazines[Spare] <= 0)
+			{
+				continue;
+			}
+			const int32 Given = MilSim::Supply::RefillMagazines(Weapon, Stats.MagazineCapacity, Definition->MagazineCount, DonorWeapon.Magazines[Spare]);
+			DonorWeapon.Magazines[Spare] -= Given;
+			if (Given > 0)
+			{
+				UE_LOG(LogMilSim, Verbose, TEXT("%s gibt %d Patronen an %s"), *Donor.ToString(), Given, *Unit.ToString());
+				break;
+			}
 		}
 	}
 }

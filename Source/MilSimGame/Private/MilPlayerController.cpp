@@ -453,6 +453,7 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 	else if (Identity)
 	{
 		Input.Target = EMilContextTarget::Friendly;
+		OutUnit = Under; // eigene Einheit unter dem Mauszeiger (Versorgen, P6-M4); Bewegen nutzt nur den Ort
 		OutLocation = Store.FindTransform(Under)->Location;
 	}
 	else if (bGround)
@@ -560,6 +561,18 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
+		if (Armed.CommandType == MilSimTags::Command_Resupply)
+		{
+			// Versorgen (P6-M4): eigene Einheit anklicken; Fahrzeuge der Auswahl gehoeren zum Trupp
+			Armed.TargetUnit = Unit;
+			Armed.Vehicles = SelectionComponent->GetSelectedVehicles();
+			if (!Unit.IsValid())
+			{
+				SetCommandFeedback(TEXT("Versorgen: einen eigenen Verband anklicken"));
+				ClearArmedCommand();
+				return;
+			}
+		}
 		if (Armed.CommandType == MilSimTags::Command_FireMission)
 		{
 			// Feueranforderung (K-M6): Ziel ist der Ort; TargetUnit/TargetVehicle tragen die gewaehlte Waffe (leer = automatisch)
@@ -855,6 +868,10 @@ FString AMilPlayerController::GetArmedText() const
 		GetSecondaryChoices(Choices);
 		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
 		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
+	}
+	if (ArmedCommand == MilSimTags::Command_Resupply)
+	{
+		return TEXT("Versorgen");
 	}
 	return MilSim::Context::DisplayName(ArmedCommand);
 }
