@@ -46,6 +46,13 @@ public:
 	// Naechstes Depot der Fraktion, in dessen Ladebereich Location liegt (INDEX_NONE = keins)
 	int32 FindDepotAt(const FVector& Location, const FGameplayTag& Faction) const;
 
+	// Laden/Entladen (P6-M3): Fahrzeug muss im Ladebereich eines eigenen Depots stehen; Laden fuellt bis zur Sollbeladung
+	// (Startladung der Definition), soweit Depotbestand und Laderaum reichen. false, wenn nicht moeglich
+	bool StartLoading(FMilVehicleId Vehicle, bool bUnload);
+	bool IsLoading(FMilVehicleId Vehicle) const;
+	// Kann das Fahrzeug hier laden (Laderaum, eigenes Depot in Reichweite)?
+	bool CanLoadAt(FMilVehicleId Vehicle) const;
+
 	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilDepotCaptured, int32 /*Depot*/, const FGameplayTag& /*OldFaction*/, const FGameplayTag& /*NewFaction*/);
 	FMilDepotCaptured OnDepotCaptured;
 
@@ -55,9 +62,15 @@ public:
 	static constexpr int32 RoundsPerUpdate = 60;
 	static constexpr float FuelLitersPerSecond = 20.f;
 	static constexpr int32 StationRoundsPerUpdate = 50;
+	// Ausgabe im Feld (P6-M3): stehendes Nachschubfahrzeug mit Ladung versorgt Eigene im Umkreis
+	static constexpr float FieldIssueRadius = 1500.f;
+	// Laden/Entladen: kg je Sekunde (5 t in 50 s)
+	static constexpr float LoadKgPerSecond = 100.f;
 
 private:
-	void ResupplyAtDepot(FMilDepotState& Depot);
+	// Auffuellen aus einem Bestand (Depot oder Laderaum) im Umkreis; ExcludeVehicle = der Versorger selbst
+	void ResupplyArea(FMilInventory& Stock, const FGameplayTag& Faction, const FVector& Location, float Radius, int32 ExcludeVehicle);
+	void UpdateLoading();
 	void UpdateCapture(int32 DepotIndex);
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
@@ -70,5 +83,12 @@ private:
 	UPROPERTY(Transient) mutable TArray<TObjectPtr<const UMilSupplyDefinition>> LoadedDefinitions;
 
 	TArray<FMilDepotState> Depots;
+	struct FLoadTask
+	{
+		FMilVehicleId Vehicle;
+		int32 Depot = INDEX_NONE;
+		bool bUnload = false;
+	};
+	TArray<FLoadTask> LoadTasks;
 	float Accumulator = 0.f;
 };

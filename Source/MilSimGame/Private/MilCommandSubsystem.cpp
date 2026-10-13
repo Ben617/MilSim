@@ -3,6 +3,7 @@
 #include "MilCombatSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilLogisticsSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -35,6 +36,7 @@ void UMilCommandSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	LogisticsSubsystem = Collection.InitializeDependency<UMilLogisticsSubsystem>();
 	MovementSubsystem = Collection.InitializeDependency<UMilMovementSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	FormationSubsystem = Collection.InitializeDependency<UMilFormationSubsystem>();
@@ -277,6 +279,20 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			{
 				CrewSubsystem->ExecuteSwitchSeat(Unit, Pending.Request.ParameterTag);
 			}
+			continue;
+		}
+		// Laden/Entladen im Depot (P6-M3): Sofortbefehl an die befohlenen Fahrzeuge
+		if (Pending.Request.CommandType == MilSimTags::Command_Load || Pending.Request.CommandType == MilSimTags::Command_Unload)
+		{
+			int32 Started = 0;
+			for (const FMilVehicleId Vehicle : Pending.Request.Vehicles)
+			{
+				const FMilVehicleIdentity* Identity = VehicleSubsystem->GetStore().FindIdentity(Vehicle);
+				Started += Identity && Identity->Faction == Pending.Request.IssuerFaction
+					&& LogisticsSubsystem->StartLoading(Vehicle, Pending.Request.CommandType == MilSimTags::Command_Unload) ? 1 : 0;
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s fuer %d von %d Fahrzeugen"), *Pending.Id.ToString(), *Pending.Request.CommandType.ToString(),
+				Started, Pending.Request.Vehicles.Num());
 			continue;
 		}
 		// Feueranforderung (E-M8): Sofortbefehl ohne eigenen Auftrag - die Anfordernden behalten ihren laufenden Auftrag (E-M10)
@@ -1303,6 +1319,17 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (!FormationOrgs.IsEmpty())
 	{
 		OutCommands.AddTag(MilSimTags::Command_SetFormation);
+	}
+	// Laden/Entladen (P6-M3): Fahrzeug mit Laderaum im Ladebereich eines eigenen Depots
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const FMilVehicleIdentity* Identity = VStore.FindIdentity(Vehicle);
+		if (Identity && Identity->Faction == Faction && LogisticsSubsystem->CanLoadAt(Vehicle))
+		{
+			OutCommands.AddTag(MilSimTags::Command_Load);
+			OutCommands.AddTag(MilSimTags::Command_Unload);
+			break;
+		}
 	}
 	TArray<UMilCombatSubsystem::FFireSupportOption> FireSupport;
 	CombatSubsystem->CollectFireSupport(Faction, Acting, nullptr, FireSupport);

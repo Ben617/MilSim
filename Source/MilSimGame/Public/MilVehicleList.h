@@ -33,6 +33,8 @@ struct MILSIMGAME_API FMilVehicleListEntry
 	bool bImmobile = false;		// Antrieb zerstoert
 	bool bDestroyed = false;
 	bool bMoving = false;
+	float CargoKg = 0.f;		// Ladung (P6-M3)
+	float CargoCapacityKg = 0.f;
 
 	bool IsReady() const { return !bDestroyed && !bImmobile && bDriver && FuelFraction > 0.f; }
 	bool IsDamaged() const { return bDestroyed || bImmobile || HealthFraction < 0.999f; }

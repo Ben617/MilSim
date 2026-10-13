@@ -11,6 +11,8 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetPosture, "MilSim.Command.SetPosture", "Haltung wechseln (Parameter: Haltungs-Tag)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Attack, "MilSim.Command.Attack", "Ziel bekaempfen (TargetUnit)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetROE, "MilSim.Command.SetROE", "Einsatzregel setzen (Parameter: ROE-Tag)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Load, "MilSim.Command.Load", "Nachschubfahrzeug im Depot beladen (P6-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Unload, "MilSim.Command.Unload", "Nachschubfahrzeug im Depot entladen (P6-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Assault, "MilSim.Command.Assault", "Angreifen: auf Ziel/Ort vorgehen und bekaempfen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Defend, "MilSim.Command.Defend", "Verteidigen: Ort beziehen und halten (dauerhaft)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Hold, "MilSim.Command.Hold", "Stellung halten: anhalten und Position halten (dauerhaft)");

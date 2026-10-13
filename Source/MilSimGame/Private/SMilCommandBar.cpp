@@ -237,6 +237,8 @@ void SMilCommandBar::AddCommandRow(const FGameplayTagContainer& Available)
 	Add(MilSimTags::Command_Mount, TEXT("Aufsitzen [I]"));
 	Add(MilSimTags::Command_SwitchSeat, TEXT("Sitz wechseln [Shift+I]"));
 	Add(MilSimTags::Command_Dismount, TEXT("Absitzen [K]"));
+	Add(MilSimTags::Command_Load, TEXT("Laden (Depot)"));
+	Add(MilSimTags::Command_Unload, TEXT("Entladen (Depot)"));
 	Row->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(STextBlock)

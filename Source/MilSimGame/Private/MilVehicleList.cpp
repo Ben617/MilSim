@@ -4,6 +4,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
+#include "MilLogisticsSubsystem.h"
 
 FString FMilVehicleListEntry::Describe() const
 {
@@ -23,6 +24,10 @@ FString FMilVehicleListEntry::Describe() const
 	if (HealthFraction < 0.999f)
 	{
 		Text += FString::Printf(TEXT("  Schaden %.0f %%"), (1.f - HealthFraction) * 100.f);
+	}
+	if (CargoCapacityKg > 0.f)
+	{
+		Text += FString::Printf(TEXT("  Ladung %.0f/%.0f kg"), CargoKg, CargoCapacityKg);
 	}
 	if (bImmobile)
 	{
@@ -103,6 +108,11 @@ namespace MilSim::VehicleList
 			Entry.HealthFraction = MaxHealth > 0.f ? Health / MaxHealth : 1.f;
 			Entry.bDestroyed = State.bDestroyed;
 			Entry.bMoving = FMath::Abs(Store.GetMotions()[v].Speed) > 50.f;
+			if (const UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>(); Logistics && Definition)
+			{
+				Entry.CargoCapacityKg = Definition->Cargo.CapacityKg;
+				Entry.CargoKg = Logistics->GetCatalog().WeightOf(Runtime.Cargo);
+			}
 			if ((Filter == EMilVehicleListFilter::Ready && !Entry.IsReady()) || (Filter == EMilVehicleListFilter::Damaged && !Entry.IsDamaged()))
 			{
 				continue;

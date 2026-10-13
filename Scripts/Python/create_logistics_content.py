@@ -69,6 +69,87 @@ SUPPLIES = [
 ]
 
 
+def seat(name, role, exit_offset=(0.0, 0.0), seconds=2.0):
+    s = unreal.MilVehicleSeatDef()
+    s.set_editor_property("display_name", unreal.Text(name))
+    s.set_editor_property("role", make_tag(role))
+    s.set_editor_property("weapon_station", -1)
+    s.set_editor_property("exit_offset", unreal.Vector2D(exit_offset[0], exit_offset[1]))
+    s.set_editor_property("mount_seconds", seconds)
+    return s
+
+
+def zone(tag, health, weight):
+    z = unreal.MilVehicleZoneDef()
+    z.set_editor_property("zone", make_tag(tag))
+    z.set_editor_property("max_health", health)
+    z.set_editor_property("hit_weight", weight)
+    return z
+
+
+def item(tag, amount):
+    i = unreal.MilInventoryItem()
+    i.set_editor_property("supply", make_tag(tag))
+    i.set_editor_property("amount", float(amount))
+    return i
+
+
+# (Asset, Name, Laderaum kg, m^3, zulaessige Gueter, Sollbeladung)
+SUPPLY_VEHICLES = [
+    ("DA_Vehicle_SupplyTruck", "Transport-Lkw (Platzhalter)", 5000.0, 20.0,
+     ["MilSim.Supply.Ammo.Rifle", "MilSim.Supply.Ammo.VehicleMG", "MilSim.Supply.Ammo.Grenade", "MilSim.Supply.Ammo.AntiTank",
+      "MilSim.Supply.Ammo.Launcher", "MilSim.Supply.Ammo.Mortar", "MilSim.Supply.Ammo.Artillery", "MilSim.Supply.SpareParts",
+      "MilSim.Supply.Explosives", "MilSim.Supply.BuildMaterial"],
+     [("MilSim.Supply.Ammo.Rifle", 30000), ("MilSim.Supply.Ammo.VehicleMG", 8000), ("MilSim.Supply.Ammo.Grenade", 200),
+      ("MilSim.Supply.Ammo.AntiTank", 40), ("MilSim.Supply.Ammo.Launcher", 200), ("MilSim.Supply.Ammo.Mortar", 120),
+      ("MilSim.Supply.SpareParts", 40)]),
+    ("DA_Vehicle_FuelTruck", "Tank-Lkw (Platzhalter)", 5100.0, 6.0, ["MilSim.Supply.Fuel"], [("MilSim.Supply.Fuel", 6000)]),
+    ("DA_Vehicle_Workshop", "Werkstattwagen (Platzhalter)", 1000.0, 6.0, ["MilSim.Supply.SpareParts"], [("MilSim.Supply.SpareParts", 100)]),
+]
+
+
+def create_supply_vehicles():
+    """Nachschubfahrzeuge (P6-M3) aus dem Jeep abgeleitet: Lkw-Abmessungen, zwei Sitze, keine Bewaffnung, Laderaum."""
+    jeep_path = DATA_ROOT + "/Vehicles/DA_Vehicle_Jeep"
+    for asset_name, name, kg, m3, allowed, profile in SUPPLY_VEHICLES:
+        path = DATA_ROOT + "/Vehicles/" + asset_name
+        if not eal.does_asset_exist(path):
+            log("Erzeuge " + path)
+            eal.duplicate_asset(jeep_path, path)
+        vehicle = eal.load_asset(path)
+        vehicle.set_editor_property("display_name", unreal.Text(name))
+        vehicle.set_editor_property("dimensions", unreal.Vector(800.0, 250.0, 300.0))
+        movement = vehicle.get_editor_property("movement")
+        movement.set_editor_property("max_speed", 2200.0)       # ~80 km/h
+        movement.set_editor_property("cruise_speed", 1000.0)
+        movement.set_editor_property("acceleration", 200.0)
+        movement.set_editor_property("turn_radius", 1100.0)
+        vehicle.set_editor_property("movement", movement)
+        fuel = vehicle.get_editor_property("fuel")
+        fuel.set_editor_property("capacity", 200.0)
+        fuel.set_editor_property("consumption_per_km", 0.3)
+        vehicle.set_editor_property("fuel", fuel)
+        vehicle.set_editor_property("seats", [
+            seat("Kraftfahrer", "MilSim.SeatRole.Driver", exit_offset=(150.0, -250.0)),
+            seat("Beifahrer", "MilSim.SeatRole.Commander", exit_offset=(150.0, 250.0)),
+        ])
+        vehicle.set_editor_property("zones", [
+            zone("MilSim.VehicleZone.Mobility", 200.0, 3.0),
+            zone("MilSim.VehicleZone.Hull", 400.0, 5.0),
+            zone("MilSim.VehicleZone.Crew", 100.0, 1.0),
+            zone("MilSim.VehicleZone.Fuel", 80.0, 1.0),
+        ])
+        vehicle.set_editor_property("weapon_stations", [])
+        cargo = unreal.MilVehicleCargoParams()
+        cargo.set_editor_property("capacity_kg", kg)
+        cargo.set_editor_property("capacity_m3", m3)
+        cargo.set_editor_property("allowed_supplies", make_tags(allowed))
+        cargo.set_editor_property("initial_cargo", [item(t, a) for t, a in profile])
+        vehicle.set_editor_property("cargo", cargo)
+        save(vehicle)
+        log("Nachschubfahrzeug {} ({} kg)".format(asset_name, kg))
+
+
 def main():
     for asset_name, tag, name, unit, kg, m3, ammo, classes in SUPPLIES:
         asset = get_or_create(SUPPLY_FOLDER, asset_name, unreal.MilSupplyDefinition)
@@ -81,7 +162,8 @@ def main():
         asset.set_editor_property("weapon_classes", make_tags(classes))
         save(asset)
         log("Gueterart {}: {} ({} kg/{})".format(asset_name, tag, kg, unit))
-    log("Logistik-Inhalte (P6-M1) fertig")
+    create_supply_vehicles()
+    log("Logistik-Inhalte (P6-M1/P6-M3) fertig")
 
 
 main()

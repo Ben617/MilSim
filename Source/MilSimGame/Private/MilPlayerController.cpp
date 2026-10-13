@@ -773,6 +773,17 @@ void AMilPlayerController::SubmitBarCommand(const FGameplayTag& Command, const F
 			: FString::Printf(TEXT("%s nicht ausfuehrbar"), MilSim::Context::DisplayName(Command)));
 		return;
 	}
+	if (Command == MilSimTags::Command_Load || Command == MilSimTags::Command_Unload)
+	{
+		FMilCommandRequest Request;
+		Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+		Request.CommandType = Command;
+		Request.Vehicles = SelectionComponent->GetSelectedVehicles();
+		const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+		SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: %d Fahrzeuge"), Command == MilSimTags::Command_Load ? TEXT("Laden") : TEXT("Entladen"),
+			Request.Vehicles.Num()) : FString(TEXT("Laden/Entladen nicht moeglich")));
+		return;
+	}
 	if (Command == MilSimTags::Command_SetPosture)
 	{
 		SubmitPosture(Parameter, Parameter == MilSimTags::Posture_Standing ? TEXT("Stehen") : Parameter == MilSimTags::Posture_Kneeling ? TEXT("Knien") : TEXT("Liegen"));

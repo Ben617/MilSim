@@ -154,4 +154,120 @@ bool FMilDepotIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// P6-M3: Transport-Lkw laedt im Depot und versorgt eine Gruppe im Feld; Tank-Lkw betankt Jeeps
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSupplyVehicleIntegrationTest, "MilSim.Game.Integration.SupplyVehicles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSupplyVehicleIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>();
+		UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Rifle = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle"));
+		const FGameplayTag Grenade = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Grenade"));
+		const FGameplayTag Fuel = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Fuel"));
+		const UMilVehicleDefinition* TruckDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_SupplyTruck.DA_Vehicle_SupplyTruck"));
+		const UMilVehicleDefinition* TankerDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_FuelTruck.DA_Vehicle_FuelTruck"));
+		const UMilVehicleDefinition* JeepDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Jeep.DA_Vehicle_Jeep"));
+		if (!TestNotNull(TEXT("Transport-Lkw"), TruckDef) || !TestNotNull(TEXT("Tank-Lkw"), TankerDef) || !TestNotNull(TEXT("Jeep"), JeepDef))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Lkw: 5 t Laderaum"), FMath::IsNearlyEqual(TruckDef->Cargo.CapacityKg, 5000.f));
+		TestTrue(TEXT("Tank-Lkw nur Kraftstoff"), TankerDef->Cargo.AllowsSupply(Fuel) && !TankerDef->Cargo.AllowsSupply(Rifle));
+
+		// Depot und leerer Lkw im Ladebereich: Befehl Laden
+		const FVector DepotLocation(-20000.f, 0.f, 0.f);
+		AMilDepotActor* DepotActor = MilLogisticsTest::SpawnDepot(World, Blue, DepotLocation, { { Rifle, 3000.f }, { Grenade, 50.f } });
+		const int32 DepotIndex = DepotActor->GetDepotIndex();
+		auto Spawn = [&](const UMilVehicleDefinition* Def, const FVector& Location, float FuelFraction)
+		{
+			FMilVehicleSpawnParams Params;
+			Params.Faction = Blue;
+			Params.Location = Location;
+			Params.FuelFraction = FuelFraction;
+			return Vehicles->CreateVehicle(*Def, Params);
+		};
+		const FMilVehicleId Truck = Spawn(TruckDef, DepotLocation + FVector(1000.f, 0.f, 0.f), 1.f);
+		TestTrue(TEXT("Lkw startet mit Sollbeladung"), VStore.FindRuntime(Truck)->Cargo.Get(Rifle) > 0.f);
+		VStore.FindRuntimeMutable(Truck)->Cargo = FMilInventory();
+		FGameplayTagContainer Available;
+		Commands->GetAvailableCommands(Blue, {}, { Truck }, Available);
+		TestTrue(TEXT("Laden im Ladebereich verfuegbar"), Available.HasTagExact(MilSimTags::Command_Load));
+		FMilCommandRequest Load;
+		Load.IssuerFaction = Blue;
+		Load.CommandType = MilSimTags::Command_Load;
+		Load.Vehicles = { Truck };
+		TestTrue(TEXT("Laden angenommen"), Commands->SubmitRequest(Load).IsAccepted());
+		Simulation->RunStepsImmediately(1);
+		TestTrue(TEXT("Laedt"), Logistics->IsLoading(Truck));
+		Simulation->RunStepsImmediately(600); // 30 s
+		const FMilInventory& Cargo = VStore.FindRuntime(Truck)->Cargo;
+		TestFalse(TEXT("Laden beendet"), Logistics->IsLoading(Truck));
+		TestEqual(TEXT("Depotbestand Munition komplett geladen (Soll 30 000 > Bestand)"), Cargo.Get(Rifle), 3000.f, 1.f);
+		TestEqual(TEXT("Handgranaten geladen"), Cargo.Get(Grenade), 50.f, 0.5f);
+		TestEqual(TEXT("Depot leer"), Logistics->GetDepots()[DepotIndex].Stock.Get(Rifle), 0.f, 1.f);
+
+		// Lkw faehrt (versetzt) zu einer Gruppe ohne Munition weit weg vom Depot und haelt: Ausgabe im Feld
+		const FVector Field(5000.f, 8000.f, 0.f);
+		VStore.FindTransformMutable(Truck)->Location = Field;
+		TArray<FMilUnitId> Squad;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { if (Identity.Faction == Blue && Squad.Num() < 4) { Squad.Add(Identity.Id); } }
+		Formations->SetDetached(Squad, true);
+		for (int32 k = 0; k < Squad.Num(); ++k)
+		{
+			Store.FindTransformMutable(Squad[k])->Location = Field + FVector(300.f * k, 600.f, 0.f);
+			Store.FindPathMutable(Squad[k])->Reset();
+			for (int32& Rounds : Store.FindWeaponStateMutable(Squad[k])->Magazines) { Rounds = 0; }
+		}
+		Store.CapturePreviousTransforms();
+		const float CargoBefore = Cargo.Get(Rifle);
+		Simulation->RunStepsImmediately(300);
+		int32 Refilled = 0;
+		for (const FMilUnitId U : Squad)
+		{
+			int32 Rounds = 0;
+			for (const int32 R : Store.FindWeaponState(U)->Magazines) { Rounds += R; }
+			Refilled += Rounds == Units->FindDefinition(U)->MagazineCount * Store.FindWeaponStats(U)->MagazineCapacity ? 1 : 0;
+		}
+		TestEqual(TEXT("Gruppe im Feld aufgefuellt"), Refilled, Squad.Num());
+		TestTrue(FString::Printf(TEXT("Ladung verbraucht (%.0f -> %.0f)"), CargoBefore, Cargo.Get(Rifle)), Cargo.Get(Rifle) < CargoBefore);
+
+		// Tank-Lkw neben zwei Jeeps mit leerem Tank
+		const FVector Park(-5000.f, -9000.f, 0.f);
+		const FMilVehicleId Tanker = Spawn(TankerDef, Park, 1.f);
+		const FMilVehicleId JeepA = Spawn(JeepDef, Park + FVector(600.f, 0.f, 0.f), 0.f);
+		const FMilVehicleId JeepB = Spawn(JeepDef, Park + FVector(-600.f, 300.f, 0.f), 0.f);
+		const float TankerFuel = VStore.FindRuntime(Tanker)->Cargo.Get(Fuel);
+		TestEqual(TEXT("Tank-Lkw mit 6000 l"), TankerFuel, 6000.f, 1.f);
+		Simulation->RunStepsImmediately(300); // 15 s, 20 l/s je Jeep
+		TestEqual(TEXT("Jeep A voll"), VStore.FindState(JeepA)->Fuel, JeepDef->Fuel.Capacity, 1.f);
+		TestEqual(TEXT("Jeep B voll"), VStore.FindState(JeepB)->Fuel, JeepDef->Fuel.Capacity, 1.f);
+		TestEqual(TEXT("Tank-Lkw abgegeben"), VStore.FindRuntime(Tanker)->Cargo.Get(Fuel), TankerFuel - 2.f * JeepDef->Fuel.Capacity, 2.f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif
