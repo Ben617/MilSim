@@ -44,6 +44,8 @@ public:
 
 	// Punkte (neu) erzeugen; liefert die Anzahl
 	int32 GeneratePoints();
+	// Zusaetzliche Deckungspunkte (Plaetze von Bauwerken, ENG-M1); bleiben bei Neuerzeugung erhalten
+	void AddPoints(TConstArrayView<FMilCoverPoint> NewPoints);
 
 	static constexpr float SearchRadius = 1500.f;
 	static constexpr float ThreatRadius = 60000.f;
@@ -65,6 +67,7 @@ private:
 	void Release(FMilUnitId Unit);
 
 	TArray<FMilCoverPoint> Points;
+	TArray<FMilCoverPoint> ExtraPoints;
 	TArray<uint8> Reserved;
 	FMilSpatialGrid PointGrid;
 	bool bGenerated = false;

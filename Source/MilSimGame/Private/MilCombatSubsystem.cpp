@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilExperience.h"
 #include "MilCloseCombat.h"
 #include "MilCoverSubsystem.h"
@@ -50,6 +51,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	PerceptionSubsystem = Collection.InitializeDependency<UMilPerceptionSubsystem>();
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
+	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 }
 
@@ -893,7 +895,9 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 			UnitSubsystem->AddExperience(Store.GetIdentities()[ExcludeIndex].Id, Experience->Gain.PerHit);
 		}
 	}
-	UnitSubsystem->ApplyDamage(Victim, ProtectDamage(Hit.Index, Damage, Penetration, false)); // Trefferzone/Schutz (E-M2)
+	// Trefferzone/Schutz (E-M2), Stellung (ENG-M1)
+	const float StructureFactor = EngineeringSubsystem->DamageFactor(Hit.Index, MilSim::Structure::ThreatFor(WeaponClass, false));
+	UnitSubsystem->ApplyDamage(Victim, ProtectDamage(Hit.Index, Damage, Penetration, false) * StructureFactor);
 	return true;
 }
 
@@ -1144,7 +1148,8 @@ int32 UMilCombatSubsystem::ApplyBlast(const FVector& Location, const FMilGrenade
 		}
 		const bool bCovered = Distance > Params.LethalRadius * 0.5f && !HasLineOfSight(Blast, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f));
 		const bool bProne = Store.GetPostures()[j].Current == MilSimTags::Posture_Prone;
-		const float Damage = ProtectDamage(j, MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne), Params.FragmentPenetration, true);
+		const float Damage = ProtectDamage(j, MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne), Params.FragmentPenetration, true)
+			* EngineeringSubsystem->DamageFactor(j, MilSim::Structure::ThreatFor(VehicleClass, true), &Location); // Stellung (ENG-M1)
 		FMilUnitMorale& Morale = Store.GetMoraleMutable()[j];
 		Morale.Suppression = FMath::Min(1.f, Morale.Suppression + MilSim::CloseCombat::GrenadeSuppression(Params, Distance) * Store.GetExperience()[j].Factors.Suppression);
 		Morale.TimeSinceSuppressed = 0.f;

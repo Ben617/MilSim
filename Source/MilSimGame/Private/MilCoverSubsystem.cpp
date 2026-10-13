@@ -101,6 +101,7 @@ int32 UMilCoverSubsystem::GeneratePoints()
 			}
 		}
 	}
+	Points.Append(ExtraPoints); // Plaetze von Bauwerken (ENG-M1)
 	Reserved.Init(0, Points.Num());
 	TArray<FVector> Locations;
 	for (const FMilCoverPoint& Point : Points)
@@ -111,6 +112,23 @@ int32 UMilCoverSubsystem::GeneratePoints()
 	bGenerated = true;
 	UE_LOG(LogMilSimMovement, Log, TEXT("Deckung: %d Deckungspunkte erzeugt"), Points.Num());
 	return Points.Num();
+}
+
+void UMilCoverSubsystem::AddPoints(TConstArrayView<FMilCoverPoint> NewPoints)
+{
+	ExtraPoints.Append(NewPoints.GetData(), NewPoints.Num());
+	if (!bGenerated)
+	{
+		return; // kommen mit GeneratePoints hinzu
+	}
+	Points.Append(NewPoints.GetData(), NewPoints.Num());
+	Reserved.SetNumZeroed(Points.Num());
+	TArray<FVector> Locations;
+	for (const FMilCoverPoint& Point : Points)
+	{
+		Locations.Add(Point.Location);
+	}
+	PointGrid.Rebuild(Locations);
 }
 
 int32 UMilCoverSubsystem::GetCoverPointOf(FMilUnitId Unit) const

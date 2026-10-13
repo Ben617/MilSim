@@ -6,6 +6,7 @@
 #include "MilTacticSubsystem.h"
 #include "MilExperienceSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
@@ -45,6 +46,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	TacticSubsystem = Collection.InitializeDependency<UMilTacticSubsystem>();
 	ExperienceSubsystem = Collection.InitializeDependency<UMilExperienceSubsystem>();
 	LogisticsSubsystem = Collection.InitializeDependency<UMilLogisticsSubsystem>();
+	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -205,6 +207,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
+			EngineeringSubsystem->SimulateStep(StepSeconds); // Soldaten in Stellung (ENG-M1)
 			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 			// Kontakte, Aufklaerung, Hoeren (P5-M1)
 			PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());

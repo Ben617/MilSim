@@ -1,0 +1,181 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilCombatSubsystem.h"
+#include "MilCover.h"
+#include "MilCoverSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilFormationSubsystem.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilSimulationSubsystem.h"
+#include "MilStructure.h"
+#include "MilStructureActor.h"
+#include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel Pioniere, ENG-M1: Schutz je Bedrohung, Grundriss, Plaetze, anteiliger Schutz im Bau
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilStructureCoreTest, "MilSim.Core.Engineering.Structure",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilStructureCoreTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Structure;
+	TestTrue(TEXT("Moerser -> Steilfeuer"), ThreatFor(FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Mortar")), true) == EMilStructureThreat::Indirect);
+	TestTrue(TEXT("Sprengladung -> Panzerabwehr"), ThreatFor(FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive")), true) == EMilStructureThreat::AntiTank);
+	TestTrue(TEXT("Handgranate -> Splitter"), ThreatFor(FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Grenade")), true) == EMilStructureThreat::Fragment);
+	TestTrue(TEXT("Gewehr -> Gewehr"), ThreatFor(FGameplayTag(), false) == EMilStructureThreat::Rifle);
+
+	const FVector Center(1000.f, 0.f, 0.f);
+	TestTrue(TEXT("Punkt im Grundriss"), Contains(Center, 0.f, FVector2D(100.f, 500.f), FVector(1050.f, 400.f, 0.f)));
+	TestFalse(TEXT("Punkt ausserhalb"), Contains(Center, 0.f, FVector2D(100.f, 500.f), FVector(1200.f, 0.f, 0.f)));
+	TestTrue(TEXT("Gedreht: 90 Grad"), Contains(Center, 90.f, FVector2D(100.f, 500.f), FVector(1400.f, 50.f, 0.f)));
+	FMilStructureSlot Slot;
+	Slot.Offset = FVector2D(0.f, 200.f);
+	TestTrue(TEXT("Platz gedreht"), SlotLocation(Center, 90.f, Slot).Equals(FVector(800.f, 0.f, 0.f), 0.1f));
+
+	UMilStructureDefinition* Trench = NewObject<UMilStructureDefinition>();
+	Trench->Protection.Indirect = 0.3f;
+	Trench->UsableFraction = 0.5f;
+	TestEqual(TEXT("Fertig: voller Schutz"), DamageFactor(*Trench, EMilStructureThreat::Indirect, 1.f), 0.3f, 0.001f);
+	TestEqual(TEXT("Halb gebaut: halber Schutz"), DamageFactor(*Trench, EMilStructureThreat::Indirect, 0.5f), 0.65f, 0.001f);
+	TestEqual(TEXT("Unter der Nutzungsgrenze: kein Schutz"), DamageFactor(*Trench, EMilStructureThreat::Indirect, 0.3f), 1.f, 0.001f);
+	TestEqual(TEXT("Gewehr ungeschuetzt (Standard 1)"), DamageFactor(*Trench, EMilStructureThreat::Rifle, 1.f), 1.f, 0.001f);
+	return true;
+}
+
+// ENG-M1: Gruppe im Graben ueberlebt Moerserfeuer deutlich besser als eine Gruppe im offenen Gelaende (gleiche Entfernung)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchIntegrationTest, "MilSim.Game.Integration.Trench",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilCombatSubsystem* Combat = World->GetSubsystem<UMilCombatSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Graben (Testdefinition): 3 m x 12 m, Schutz gegen Steilfeuer/Splitter 0,3
+		UMilStructureDefinition* Trench = NewObject<UMilStructureDefinition>();
+		Trench->DisplayName = FText::FromString(TEXT("Testgraben"));
+		Trench->HalfExtent = FVector2D(150.f, 600.f);
+		Trench->Height = 40.f;
+		Trench->Protection.Rifle = 0.2f;
+		Trench->Protection.Fragment = 0.3f;
+		Trench->Protection.Indirect = 0.3f;
+		Trench->DirectHitRadius = 50.f; // Volltreffer selten (stabiler Vergleich)
+		for (int32 k = 0; k < 4; ++k)
+		{
+			FMilStructureSlot& Slot = Trench->Slots.AddDefaulted_GetRef();
+			Slot.Offset = FVector2D(0.f, -450.f + 300.f * k);
+		}
+		const FVector TrenchCenter(6000.f, -3000.f, 0.f), OpenCenter(6000.f, 3000.f, 0.f);
+		const int32 StructureIndex = Engineering->RegisterStructure(*Trench, TrenchCenter, 0.f, Red);
+		TestTrue(TEXT("Bauwerk angemeldet"), Engineering->GetStructures().IsValidIndex(StructureIndex));
+
+		// Zwei rote Gruppen zu je 8 Soldaten (zaeh), eine im Graben, eine offen; gleiche Entfernung zum Moerser
+		TArray<FMilUnitId> RedUnits;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { if (Identity.Faction == Red) { RedUnits.Add(Identity.Id); } }
+		if (!TestTrue(TEXT("Mindestens 8 rote Soldaten"), RedUnits.Num() >= 8))
+		{
+			return true;
+		}
+		TArray<FMilUnitId> InTrench, InOpen;
+		Formations->SetDetached(RedUnits, true);
+		for (int32 k = 0; k < 8; ++k)
+		{
+			const bool bTrench = k < 4;
+			(bTrench ? InTrench : InOpen).Add(RedUnits[k]);
+			const FVector Base = bTrench ? TrenchCenter : OpenCenter;
+			FMilUnitTransform* T = Store.FindTransformMutable(RedUnits[k]);
+			T->Location = FVector(Base.X, Base.Y - 450.f + 300.f * (k % 4), T->Location.Z);
+			Store.FindPathMutable(RedUnits[k])->Reset();
+			Store.FindHealthMutable(RedUnits[k])->Health = Store.FindHealthMutable(RedUnits[k])->MaxHealth = 100000.f;
+		}
+		for (int32 k = 8; k < RedUnits.Num(); ++k)
+		{
+			Store.FindTransformMutable(RedUnits[k])->Location = FVector(-9000.f, 9000.f + 200.f * k, 0.f);
+		}
+		Store.CapturePreviousTransforms();
+		Simulation->RunStepsImmediately(12);
+		int32 Occupied = 0;
+		for (const FMilUnitId U : InTrench) { Occupied += Engineering->GetStructureOfUnit(Store.IndexOf(U)) == StructureIndex ? 1 : 0; }
+		TestEqual(TEXT("Vier Soldaten in Stellung"), Occupied, 4);
+		TestEqual(TEXT("Offene Gruppe nicht in Stellung"), Engineering->GetStructureOfUnit(Store.IndexOf(InOpen[0])), INDEX_NONE);
+		const FVector SlotWorld = MilSim::Structure::SlotLocation(TrenchCenter, 0.f, Trench->Slots[0]);
+		TestTrue(TEXT("Plaetze als Deckungspunkte"), World->GetSubsystem<UMilCoverSubsystem>()->GetCoverPoints().ContainsByPredicate(
+			[&](const FMilCoverPoint& P) { return FVector::Dist2D(P.Location, SlotWorld) < 10.f; }));
+
+		// Blauer Moersertrupp; je ein Feuerauftrag mit 12 Schuss auf beide Gruppen (offen zuerst)
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamMortar.DA_Org_TeamMortar"));
+		if (!TestNotNull(TEXT("Moersertrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(-12000.f, 0.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> TeamUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Team, TeamUnits);
+		// Alle halten das Feuer (nur das Steilfeuer wirkt; sonst schiessen die zaehen roten Soldaten den Moersertrupp ab)
+		for (FMilUnitCombat& UnitCombat : Store.GetCombatMutable())
+		{
+			UnitCombat.ROE = MilSimTags::ROE_HoldFire;
+			UnitCombat.Target = FMilUnitId();
+		}
+		MilTest::SetCombatEnabled(true);
+		auto Health = [&](const TArray<FMilUnitId>& Group) { float Sum = 0.f; for (const FMilUnitId U : Group) { Sum += Store.FindHealth(U)->Health; } return Sum; };
+		auto FireOn = [&](const FVector& Target)
+		{
+			const float Before = Health(InTrench) + Health(InOpen);
+			for (const FMilUnitId U : TeamUnits)
+			{
+				const FMilUnitSecondary* S = Store.FindSecondary(U);
+				if (S && S->Weapon)
+				{
+					AddInfo(FString::Printf(TEXT("Moerser %s: Bestand %d, Auftrag %d, handlungsfaehig %d, Ort %s"), *U.ToString(), S->Ammo,
+						S->Mission.RoundsLeft, Store.CanAct(U) ? 1 : 0, *Store.FindTransform(U)->Location.ToCompactString()));
+				}
+			}
+			TestFalse(TEXT("Feuerauftrag angenommen"), Combat->RequestFireMission(Blue, TeamUnits, Target, 12).IsEmpty());
+			Simulation->RunStepsImmediately(1400); // Aufbau 15 s + 12 Schuss
+			return Before;
+		};
+		const float OpenBefore = Health(InOpen);
+		FireOn(OpenCenter);
+		const float OpenLoss = OpenBefore - Health(InOpen);
+		const float TrenchBefore = Health(InTrench);
+		FireOn(TrenchCenter);
+		const float TrenchLoss = TrenchBefore - Health(InTrench);
+		AddInfo(FString::Printf(TEXT("Schaden offen %.0f, im Graben %.0f"), OpenLoss, TrenchLoss));
+		TestTrue(TEXT("Offene Gruppe getroffen"), OpenLoss > 0.f);
+		TestTrue(FString::Printf(TEXT("Graben schuetzt deutlich (%.0f < 0,6 x %.0f)"), TrenchLoss, OpenLoss), TrenchLoss < 0.6f * OpenLoss);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+#endif
