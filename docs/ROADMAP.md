@@ -115,6 +115,12 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 **Risiken:** UI-Komplexität; Balance.
 
+## Reihenfolge nach dem Pionierkapitel (Benutzer 2026-10-13)
+
+1. **Kapitel Leistung (klein)** – `docs/CONCEPT_PERFORMANCE_CHAPTER.md`: Zielsuche, Formationsfolge, Fahrzeuge; Ziel Fight ≤ 5,4, Combined/Supply ≤ 6, Mech ≤ 7,5 ms (L-M1 … L-M5, Tag `performance`).
+2. **Kapitel Zurückgestellte Punkte** – Sanität und Verwundetentransport, Abschleppen, automatischer Nachschub für die Spielerseite, Panzer (Kettenfahrzeuge, geschützte Klassen), Rauch als Sichtsperre, Minen verlegen/Schützenminen/IEDs für den Spieler, Bauvorschau (Konzept folgt nach dem Leistungskapitel).
+3. **Phase 7 – Große Sandbox** (unten).
+
 ## Phase 7 – Große Sandbox
 
 **Ziel:** große zusammenhängende Karte mit Land, Küste und Meer; kombinierte Kräfte; Sandbox-Konfiguration; Speichern/Laden.

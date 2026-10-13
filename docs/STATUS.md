@@ -166,7 +166,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Nach Absprache:** laut `docs/ROADMAP.md` folgt **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
+**Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung (`docs/CONCEPT_PERFORMANCE_CHAPTER.md`, Konzept, Entscheidungen offen), 2. Kapitel Zurückgestellte Punkte, 3. **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
 
 **Startprompt für die nächste Sitzung:**
 
