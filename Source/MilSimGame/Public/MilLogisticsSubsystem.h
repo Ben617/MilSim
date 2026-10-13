@@ -100,6 +100,21 @@ public:
 	// Verband (Units/Fahrzeuge) mit Nachschubfahrzeugen? (Verfuegbarkeit des Befehls)
 	bool HasSupplyVehicles(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles) const;
 
+	// Instandsetzung (P6-M5): Soldaten setzen ein eigenes Fahrzeug instand. Besatzung/Soldaten ohne Faehigkeit Repair nur
+	// behelfsmaessig bis RepairBehelfFraction je Bereich; Instandsetzer bis 100 % (mit Ersatzteilen aus Werkstattwagen bzw. Depot),
+	// Werkstattwagen in der Naehe oder Depot: RepairWorkshopFactor. Wrack nicht reparierbar. false, wenn nicht moeglich
+	bool StartRepair(TConstArrayView<FMilUnitId> Units, FMilVehicleId Vehicle, const FGameplayTag& Faction);
+	bool IsRepairing(FMilVehicleId Vehicle) const;
+	// Liegt ein Fahrzeug mit Schaden vor, das (noch) repariert werden kann?
+	bool IsRepairable(FMilVehicleId Vehicle) const;
+	static constexpr float RepairBehelfFraction = 0.25f;
+	static constexpr float RepairHPPerSecondBehelf = 1.f;		// je Soldat
+	static constexpr float RepairHPPerSecond = 1.5f;				// je Instandsetzer
+	static constexpr float RepairWorkshopFactor = 3.f;
+	static constexpr float RepairRange = 800.f;					// Abstand zum Fahrzeug
+	static constexpr float WorkshopRange = 2000.f;
+	static constexpr float HPPerSparePart = 50.f;
+
 	// Versorgungslage eines Verbandes (inkl. Unterverbaende)
 	FMilOrgSupplyStatus GetOrgSupplyStatus(FMilOrgId Org) const;
 	static constexpr float AmmoNeedFraction = 0.4f;
@@ -134,6 +149,8 @@ private:
 	void UpdateLoading();
 	void UpdateResupplyTasks();
 	void ShareAmmoInOrgs();
+	void UpdateRepairs();
+	void UpdateAILogistics();
 	void SubmitMove(const struct FResupplyTask& Task, const FVector& Destination);
 	void UpdateCapture(int32 DepotIndex);
 
@@ -158,5 +175,20 @@ private:
 	TArray<struct FResupplyTask> ResupplyTasks;
 	TSet<FMilVehicleId> IssuingVehicles;	// Ausgabebereich vergroessert (Versorgen)
 	float ShareAccumulator = 0.f;
+	struct FRepairTask
+	{
+		FMilVehicleId Vehicle;
+		FGameplayTag Faction;
+		TArray<FMilUnitId> Workers;
+		float PartsCredit = 0.f;	// bereits bezahlte HP (Ersatzteile)
+		float IdleSeconds = 0.f;
+	};
+	TArray<FRepairTask> RepairTasks;
+	float AIAccumulator = 0.f;
+public:
+	static constexpr float AILogisticsSeconds = 5.f;
+	// Anzeige (Minimap): laufende Versorgungsauftraege (Trupp-Fahrzeuge und Ziel)
+	TConstArrayView<FResupplyTask> GetResupplyTasks() const { return ResupplyTasks; }
+private:
 	float Accumulator = 0.f;
 };

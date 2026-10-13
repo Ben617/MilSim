@@ -203,4 +203,35 @@ bool FMilOrgAIDecisionP4Test::RunTest(const FString& Parameters)
 	return true;
 }
 
+// P6-M6: Munitionsmangel im Gefecht -> Ausweichen; mit wenig Munition kein Angriff trotz Ueberlegenheit
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgAILowAmmoTest, "MilSim.Core.OrgAI.LowAmmo",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgAILowAmmoTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::OrgAI;
+	FMilOrgAIParams Params;
+	Params.EngagePosture = MilSimTags::Posture_Prone;
+	Params.WithdrawDistance = 1000.f;
+	FMilOrgAIMemory Memory;
+	FMilOrgAIPerception P;
+	P.InitialUnits = 10;
+	P.ActiveUnits = 10;
+	P.EnemyCentroid = FVector(5000, 0, 0);
+	P.bContact = true;
+	P.KnownEnemies = 2; // klar ueberlegen
+	P.AmmoFraction = 0.1f;
+	Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Wenig Munition: kein Angriff trotz Ueberlegenheit"), Memory.State != EMilOrgAIState::Attack);
+	const FMilOrgAIActions A = Decide(Memory, P, Params, 1.f);
+	TestTrue(TEXT("Munitionsmangel im Gefecht -> Ausweichen"), Memory.State == EMilOrgAIState::Withdraw);
+	TestTrue(TEXT("Ausweichen vom Gegner weg"), A.bMove && A.MoveTarget.X < 0.f);
+	// Genug Munition: Angriff
+	FMilOrgAIMemory Fresh;
+	P.AmmoFraction = 0.8f;
+	Decide(Fresh, P, Params, 1.f);
+	TestTrue(TEXT("Genug Munition: Angriff"), Fresh.State == EMilOrgAIState::Attack);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

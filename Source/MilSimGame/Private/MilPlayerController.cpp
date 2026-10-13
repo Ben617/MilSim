@@ -561,6 +561,18 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
+		if (Armed.CommandType == MilSimTags::Command_Repair)
+		{
+			// Instandsetzen (P6-M5): eigenes Fahrzeug anklicken; Insassen gewaehlter Fahrzeuge arbeiten mit
+			Armed.TargetVehicle = ContextVehicle;
+			Armed.Units = GetSelectedUnitsWithCrews();
+			if (!ContextVehicle.IsValid())
+			{
+				SetCommandFeedback(TEXT("Instandsetzen: ein eigenes Fahrzeug anklicken"));
+				ClearArmedCommand();
+				return;
+			}
+		}
 		if (Armed.CommandType == MilSimTags::Command_Resupply)
 		{
 			// Versorgen (P6-M4): eigene Einheit anklicken; Fahrzeuge der Auswahl gehoeren zum Trupp
@@ -872,6 +884,10 @@ FString AMilPlayerController::GetArmedText() const
 	if (ArmedCommand == MilSimTags::Command_Resupply)
 	{
 		return TEXT("Versorgen");
+	}
+	if (ArmedCommand == MilSimTags::Command_Repair)
+	{
+		return TEXT("Instandsetzen");
 	}
 	return MilSim::Context::DisplayName(ArmedCommand);
 }

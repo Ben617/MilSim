@@ -1,6 +1,7 @@
 #include "MilHUD.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilGameplayTags.h"
 #include "Engine/Canvas.h"
@@ -138,6 +139,24 @@ void AMilHUD::DrawMinimap()
 			}
 			const FLinearColor Color = VStore.GetStates()[v].bDestroyed ? FLinearColor(0.2f, 0.2f, 0.2f) : bOwn ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(1.f, 0.35f, 0.2f);
 			Dot(VStore.GetTransforms()[v].Location, Color, 3.f);
+		}
+	}
+	// Laufende Versorgungsauftraege der eigenen Seite (P6-M6): Linie Versorger -> Verband
+	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		for (const FResupplyTask& Task : Logistics->GetResupplyTasks())
+		{
+			TArray<FMilUnitId> Members;
+			Model.CollectUnitsRecursive(Task.Target, Members);
+			FVector Center;
+			const FMilVehicleTransform* From = Task.Faction == PlayerFaction && !Task.SupplyVehicles.IsEmpty() ? VStore.FindTransform(Task.SupplyVehicles[0]) : nullptr;
+			if (From && UnitSys->GetStore().ComputeCentroid(Members, Center))
+			{
+				const FVector2D A = L.WorldToScreen(From->Location), B = L.WorldToScreen(Center);
+				DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.9f, 0.8f, 0.2f), 1.5f);
+			}
 		}
 	}
 	// Depots (P6-M2): Ladebereich als Rahmen, Kern in Fraktionsfarbe
@@ -381,6 +400,38 @@ void AMilHUD::DrawSelectionMarkers()
 		if (Report.Time >= 0.0 && GetWorld()->GetTimeSeconds() - Report.Time < 8.0 && SelectionComp && Report.Faction == SelectionComp->GetPlayerFaction())
 		{
 			DrawText(Report.Text, Report.Text.Contains(TEXT("keine")) ? FLinearColor(1.f, 0.45f, 0.3f) : FLinearColor(0.4f, 1.f, 0.5f), 16.f, 106.f);
+		}
+	}
+
+	// Versorgungswarnung (P6-M6): eigene oberste Verbaende unter der Bedarfsschwelle (gedrosselt, 1 Hz)
+	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>(); Logistics && SelectionComp)
+	{
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		if (Now - SupplyWarningTime > 1.0)
+		{
+			SupplyWarningTime = Now;
+			SupplyWarning.Reset();
+			const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+			for (const FMilOrgId Root : Model.GetRootOrgs())
+			{
+				const FMilOrgNode* Node = Model.FindOrg(Root);
+				if (!Node || Node->Faction != SelectionComp->GetPlayerFaction())
+				{
+					continue;
+				}
+				const FMilOrgSupplyStatus Status = Logistics->GetOrgSupplyStatus(Root);
+				if (Status.bNeedsAmmo || Status.bNeedsFuel)
+				{
+					SupplyWarning += FString::Printf(TEXT("%s%s: %s%s%s"), SupplyWarning.IsEmpty() ? TEXT("Versorgung knapp - ") : TEXT(", "), *Node->Name,
+						Status.bNeedsAmmo ? *FString::Printf(TEXT("Munition %.0f %%"), Status.AmmoFraction * 100.f) : TEXT(""),
+						Status.bNeedsAmmo && Status.bNeedsFuel ? TEXT(" / ") : TEXT(""),
+						Status.bNeedsFuel ? *FString::Printf(TEXT("Kraftstoff %.0f %%"), Status.FuelFraction * 100.f) : TEXT(""));
+				}
+			}
+		}
+		if (!SupplyWarning.IsEmpty())
+		{
+			DrawText(SupplyWarning, FLinearColor(1.f, 0.6f, 0.2f), 16.f, 124.f);
 		}
 	}
 

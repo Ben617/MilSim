@@ -6,6 +6,7 @@
 #include "MilGameplayTags.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
+#include "HAL/IConsoleManager.h"
 #include "MilUnitDefinition.h"
 #include "MilUnitSubsystem.h"
 #include "MilVehicleDefinition.h"
@@ -97,6 +98,13 @@ void UMilLogisticsSubsystem::SimulateStep(float StepSeconds)
 	}
 	UpdateLoading();
 	UpdateResupplyTasks();
+	UpdateRepairs();
+	AIAccumulator += UpdateSeconds;
+	if (AIAccumulator >= AILogisticsSeconds)
+	{
+		AIAccumulator -= AILogisticsSeconds;
+		UpdateAILogistics();
+	}
 	ShareAccumulator += UpdateSeconds;
 	if (ShareAccumulator >= ShareSeconds)
 	{
@@ -529,6 +537,28 @@ void UMilLogisticsSubsystem::UpdateResupplyTasks()
 					Status.AmmoFraction * 100.f, Status.FuelFraction * 100.f);
 				Enter(EMilResupplyPhase::Return);
 			}
+			else if (Task.SinceMove > 15.f)
+			{
+				// Nachruecken: zum Schwerpunkt der noch nicht versorgten Soldaten, wenn er weiter als 20 m entfernt ist
+				Task.SinceMove = 0.f;
+				TArray<FMilUnitId> Members, Needy;
+				OrganizationSubsystem->GetModel().CollectUnitsRecursive(Task.Target, Members);
+				for (const FMilUnitId U : Members)
+				{
+					const int32 i = Store.IndexOf(U);
+					const UMilUnitDefinition* D = i != INDEX_NONE ? UnitSubsystem->FindDefinition(U) : nullptr;
+					if (D && Store.CanAct(U) && MilSim::Supply::RoundsFraction(Store.GetWeaponStates()[i], Store.GetWeaponStats()[i].MagazineCapacity, D->MagazineCount) < 0.95f)
+					{
+						Needy.Add(U);
+					}
+				}
+				FVector Center;
+				const FMilVehicleTransform* Lead = VStore.FindTransform(Task.SupplyVehicles[0]);
+				if (Lead && Store.ComputeCentroid(Needy, Center) && FVector::DistSquared2D(Center, Lead->Location) > FMath::Square(2000.f))
+				{
+					SubmitMove(Task, Center);
+				}
+			}
 			break;
 		}
 		case EMilResupplyPhase::Return:
@@ -545,6 +575,308 @@ void UMilLogisticsSubsystem::UpdateResupplyTasks()
 			break;
 		default:
 			break;
+		}
+	}
+}
+
+bool UMilLogisticsSubsystem::IsRepairable(FMilVehicleId Vehicle) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const int32 v = VStore.IndexOf(Vehicle);
+	if (v == INDEX_NONE || VStore.GetStates()[v].bDestroyed)
+	{
+		return false;
+	}
+	const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+	const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[v];
+	for (int32 z = 0; z < Definition->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+	{
+		if (Runtime.ZoneHealth[z] < Definition->Zones[z].MaxHealth - 0.01f)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMilLogisticsSubsystem::IsRepairing(FMilVehicleId Vehicle) const
+{
+	return RepairTasks.ContainsByPredicate([&](const FRepairTask& Task) { return Task.Vehicle == Vehicle; });
+}
+
+bool UMilLogisticsSubsystem::StartRepair(TConstArrayView<FMilUnitId> Units, FMilVehicleId Vehicle, const FGameplayTag& Faction)
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilVehicleIdentity* Identity = VStore.FindIdentity(Vehicle);
+	if (!Identity || Identity->Faction != Faction || !IsRepairable(Vehicle) || Units.IsEmpty())
+	{
+		return false;
+	}
+	FRepairTask* Task = RepairTasks.FindByPredicate([&](const FRepairTask& T) { return T.Vehicle == Vehicle; });
+	if (!Task)
+	{
+		Task = &RepairTasks.AddDefaulted_GetRef();
+		Task->Vehicle = Vehicle;
+		Task->Faction = Faction;
+	}
+	for (const FMilUnitId Unit : Units)
+	{
+		Task->Workers.AddUnique(Unit);
+	}
+	// Soldaten zu Fuss weiter weg gehen zum Fahrzeug (normaler Befehlsweg)
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FVector Location = VStore.FindTransform(Vehicle)->Location;
+	TArray<FMilUnitId> Walk;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && !CrewSubsystem->IsInVehicle(i) && FVector::DistSquared2D(Store.GetTransforms()[i].Location, Location) > FMath::Square(RepairRange))
+		{
+			Walk.Add(Unit);
+		}
+	}
+	if (!Walk.IsEmpty())
+	{
+		if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+		{
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.Units = Walk;
+			Move.TargetLocation = Location;
+			Commands->SubmitRequest(Move);
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Instandsetzung %s: %d Soldaten"), *Vehicle.ToString(), Task->Workers.Num());
+	return true;
+}
+
+void UMilLogisticsSubsystem::UpdateRepairs()
+{
+	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FGameplayTag SpareParts = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.SpareParts"), false);
+	FGameplayTagContainer RepairAbility;
+	RepairAbility.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Repair"), false));
+	for (int32 t = RepairTasks.Num() - 1; t >= 0; --t)
+	{
+		FRepairTask& Task = RepairTasks[t];
+		const int32 v = VStore.IndexOf(Task.Vehicle);
+		if (v == INDEX_NONE || VStore.GetStates()[v].bDestroyed || !IsRepairable(Task.Vehicle))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Instandsetzung %s beendet"), *Task.Vehicle.ToString());
+			RepairTasks.RemoveAt(t);
+			continue;
+		}
+		const FVector Location = VStore.GetTransforms()[v].Location;
+		const FMilVehicleId Self = Task.Vehicle;
+		// Arbeitende: handlungsfaehig, am Fahrzeug bzw. darin
+		int32 Behelf = 0, Experts = 0;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const int32 i = Store.IndexOf(Unit);
+			if (i == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]))
+			{
+				continue;
+			}
+			const bool bAtVehicle = CrewSubsystem->IsInVehicle(i) ? CrewSubsystem->GetVehicleOf(Unit) == Self
+				: FVector::DistSquared2D(Store.GetTransforms()[i].Location, Location) <= FMath::Square(RepairRange);
+			if (!bAtVehicle)
+			{
+				continue;
+			}
+			// Instandsetzer arbeiten zu Fuss; Besatzung im Fahrzeug nur behelfsmaessig
+			const bool bExpert = !CrewSubsystem->IsInVehicle(i) && UnitSubsystem->HasAnyAbility(Unit, RepairAbility);
+			(bExpert ? Experts : Behelf) += 1;
+		}
+		if (Behelf + Experts == 0)
+		{
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.IdleSeconds > 120.f)
+			{
+				RepairTasks.RemoveAt(t); // niemand kommt an
+			}
+			continue;
+		}
+		Task.IdleSeconds = 0.f;
+		// Werkstatt: Werkstattwagen (Laderaum mit Ersatzteilen) in der Naehe oder eigenes Depot
+		FMilInventory* Parts = nullptr;
+		bool bWorkshop = FindDepotAt(Location, Task.Faction) != INDEX_NONE;
+		if (bWorkshop)
+		{
+			Parts = &Depots[FindDepotAt(Location, Task.Faction)].Stock;
+		}
+		for (int32 w = 0; w < VStore.Num() && !(bWorkshop && Parts && Parts->Get(SpareParts) > 0.f); ++w)
+		{
+			const UMilVehicleDefinition* WD = VStore.GetDefinitions()[w];
+			if (w == v || VStore.GetIdentities()[w].Faction != Task.Faction || VStore.GetStates()[w].bDestroyed || !WD->Cargo.AllowsSupply(SpareParts)
+				|| WD->Cargo.AllowedSupplies.Num() != 1 || VStore.GetRuntimes()[w].Cargo.Get(SpareParts) <= 0.f
+				|| FVector::DistSquared2D(VStore.GetTransforms()[w].Location, Location) > FMath::Square(WorkshopRange))
+			{
+				continue;
+			}
+			bWorkshop = true;
+			Parts = &VStore.GetRuntimesMutable()[w].Cargo;
+		}
+		const bool bHaveParts = Parts && Parts->Get(SpareParts) > 0.f;
+		const float Factor = bWorkshop ? RepairWorkshopFactor : 1.f;
+		// Instandsetzer ohne Ersatzteile arbeiten nur behelfsmaessig
+		const float ExpertHP = bHaveParts ? Experts * RepairHPPerSecond * Factor * UpdateSeconds : 0.f;
+		const float BehelfHP = (Behelf + (bHaveParts ? 0 : Experts)) * RepairHPPerSecondBehelf * Factor * UpdateSeconds;
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		FMilVehicleRuntime& Runtime = VStore.GetRuntimesMutable()[v];
+		// Schlechtester Bereich zuerst (Anteil)
+		auto RepairPass = [&](float HP, float Limit)
+		{
+			while (HP > 0.f)
+			{
+				int32 Worst = INDEX_NONE;
+				float WorstFraction = Limit;
+				for (int32 z = 0; z < Definition->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+				{
+					const float Fraction = Runtime.ZoneHealth[z] / FMath::Max(1.f, Definition->Zones[z].MaxHealth);
+					if (Fraction < WorstFraction - 0.0001f)
+					{
+						WorstFraction = Fraction;
+						Worst = z;
+					}
+				}
+				if (Worst == INDEX_NONE)
+				{
+					return 0.f;
+				}
+				const float Room = Limit * Definition->Zones[Worst].MaxHealth - Runtime.ZoneHealth[Worst];
+				const float Add = FMath::Min(HP, Room);
+				Runtime.ZoneHealth[Worst] += Add;
+				HP -= Add;
+				if (Add <= 0.f)
+				{
+					break;
+				}
+			}
+			return HP;
+		};
+		if (ExpertHP > 0.f)
+		{
+			// Ersatzteile: 1 je HPPerSparePart, vorab bezahlt
+			while (Task.PartsCredit < ExpertHP && Parts->Remove(SpareParts, 1.f) >= 1.f)
+			{
+				Task.PartsCredit += HPPerSparePart;
+			}
+			const float Paid = FMath::Min(ExpertHP, Task.PartsCredit);
+			const float Left = RepairPass(Paid, 1.f);
+			Task.PartsCredit -= Paid - Left;
+		}
+		if (BehelfHP > 0.f)
+		{
+			RepairPass(BehelfHP, RepairBehelfFraction);
+		}
+		// Nur Behelf moeglich und alle Bereiche ueber der Behelfsgrenze -> fertig
+		if (Experts == 0 || !bHaveParts)
+		{
+			bool bBelowBehelf = false;
+			for (int32 z = 0; z < Definition->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+			{
+				bBelowBehelf |= Runtime.ZoneHealth[z] < RepairBehelfFraction * Definition->Zones[z].MaxHealth - 0.01f;
+			}
+			if (!bBelowBehelf && Task.PartsCredit <= 0.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Instandsetzung %s: Behelf abgeschlossen (bis %.0f %%)"), *Task.Vehicle.ToString(), RepairBehelfFraction * 100.f);
+				RepairTasks.RemoveAt(t);
+			}
+		}
+	}
+}
+
+void UMilLogisticsSubsystem::UpdateAILogistics()
+{
+	// Nur bei aktiver KI und nicht fuer die Spielerseite (der Spieler befiehlt selbst, Entscheidung §9: Nachschub manuell)
+	const IConsoleVariable* AIEnabled = IConsoleManager::Get().FindConsoleVariable(TEXT("MilSim.AI.Enabled"));
+	if (AIEnabled && AIEnabled->GetInt() == 0)
+	{
+		return;
+	}
+	const FGameplayTag PlayerFaction = GetDefault<UMilSimSettings>()->DefaultPlayerFaction;
+	const FGameplayTag LogisticsRole = FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Logistics"), false);
+	const FGameplayTag MaintenanceRole = FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Maintenance"), false);
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	auto TeamUnits = [&](FMilOrgId Team)
+	{
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Team, Members);
+		Members.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		return Members;
+	};
+	auto Busy = [&](FMilOrgId Team)
+	{
+		return GetResupplyPhase(Team) != EMilResupplyPhase::None
+			|| RepairTasks.ContainsByPredicate([&](const FRepairTask& T) { return T.Workers.ContainsByPredicate([&](FMilUnitId W) { return Model.GetOrgOfUnit(W) == Team; }); });
+	};
+	// Trupps je Rolle (alle Ebenen; Trupps sind oft Unterverbaende)
+	TArray<FMilOrgId> LogisticsTeams, MaintenanceTeams, Targets;
+	TArray<FMilOrgId> Stack(Model.GetRootOrgs());
+	while (!Stack.IsEmpty())
+	{
+		const FMilOrgId Org = Stack.Pop(EAllowShrinking::No);
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node || Node->Faction == PlayerFaction)
+		{
+			continue;
+		}
+		if (Node->DoctrineRole == LogisticsRole)
+		{
+			LogisticsTeams.Add(Org);
+			continue;
+		}
+		if (Node->DoctrineRole == MaintenanceRole)
+		{
+			MaintenanceTeams.Add(Org);
+			continue;
+		}
+		if (!Node->Parent.IsValid())
+		{
+			Targets.Add(Org);
+		}
+		Stack.Append(Node->Children);
+	}
+	// Versorgen: Verband mit Bedarf (Munition vor Kraftstoff), freier Logistiktrupp der Fraktion
+	for (const FMilOrgId Target : Targets)
+	{
+		const FMilOrgSupplyStatus Status = GetOrgSupplyStatus(Target);
+		if (!Status.bNeedsAmmo && !Status.bNeedsFuel)
+		{
+			continue;
+		}
+		if (ResupplyTasks.ContainsByPredicate([&](const FResupplyTask& T) { return T.Target == Target; }))
+		{
+			continue;
+		}
+		const FMilOrgNode* TargetNode = Model.FindOrg(Target);
+		TArray<FMilUnitId> TargetMembers;
+		Model.CollectUnitsRecursive(Target, TargetMembers);
+		const FMilUnitId* Anchor = TargetMembers.FindByPredicate([&](FMilUnitId U) { return Store.CanAct(U); });
+		const FMilOrgId* Team = LogisticsTeams.FindByPredicate([&](FMilOrgId T) { return Model.FindOrg(T)->Faction == TargetNode->Faction && !Busy(T); });
+		if (Anchor && Team && StartResupply(TeamUnits(*Team), {}, *Anchor, TargetNode->Faction))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Logistik-KI: %s versorgt %s (Munition %.0f %%, Kraftstoff %.0f %%)"), *Model.FindOrg(*Team)->Name, *TargetNode->Name,
+				Status.AmmoFraction * 100.f, Status.FuelFraction * 100.f);
+		}
+	}
+	// Instandsetzen: beschaedigtes, reparierbares Fahrzeug ohne laufende Instandsetzung, freier Instandsetzungstrupp der Fraktion
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const FMilVehicleId Vehicle = VStore.GetIdentities()[v].Id;
+		const FGameplayTag& Faction = VStore.GetIdentities()[v].Faction;
+		if (Faction == PlayerFaction || IsRepairing(Vehicle) || !IsRepairable(Vehicle))
+		{
+			continue;
+		}
+		const FMilOrgId* Team = MaintenanceTeams.FindByPredicate([&](FMilOrgId T) { return Model.FindOrg(T)->Faction == Faction && !Busy(T); });
+		if (Team && StartRepair(TeamUnits(*Team), Vehicle, Faction))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Logistik-KI: %s setzt %s instand"), *Model.FindOrg(*Team)->Name, *Vehicle.ToString());
 		}
 	}
 }

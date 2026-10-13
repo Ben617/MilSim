@@ -41,9 +41,11 @@ namespace MilSim::OrgAI
 		}
 		// Gegnerstaerke: eigene Ziele; mit Taktiken (T-M8) zusaetzlich die gemeldeten Kontakte im Umkreis
 		const int32 EnemyEstimate = Params.bUseTactics ? FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts) : Perception.KnownEnemies;
-		const bool bSuperior = Params.bCanAttack && Perception.KnownEnemies > 0
+		const bool bLowAmmo = Perception.AmmoFraction < Params.WithdrawAmmoFraction; // P6-M6
+		const bool bSuperior = !bLowAmmo && Params.bCanAttack && Perception.KnownEnemies > 0
 			&& Perception.ActiveUnits * Perception.ExperienceFactor >= Params.AttackStrengthRatio * EnemyEstimate; // erfahrene Verbaende greifen eher an (N-M7)
-		const bool bCanWithdraw = !Memory.bHasWithdrawn && Losses >= Params.WithdrawLossFraction;
+		// Ausweichen: hohe Verluste oder Munitionsmangel im Gefecht (einmalig)
+		const bool bCanWithdraw = !Memory.bHasWithdrawn && (Losses >= Params.WithdrawLossFraction || (bLowAmmo && Perception.bContact));
 
 		// Taktik als Auftrag (T-M8), sonst der bisherige Auftragstyp
 		auto OrderTactic = [&](const FGameplayTag& Tactic, const FGameplayTag& Fallback, const FVector& Target)

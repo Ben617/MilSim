@@ -21,6 +21,10 @@ struct MILSIMCORE_API FMilOrgAIParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", ClampMax = "1"))
 	float WithdrawLossFraction = 0.5f;
 
+	// Munitionsmangel (P6-M6): unter diesem Anteil weicht der Verband aus und greift nicht an
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", ClampMax = "1"))
+	float WithdrawAmmoFraction = 0.15f;
+
 	// Ausweichstrecke vom Gegner weg
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (ClampMin = "0", Units = "Centimeters"))
 	float WithdrawDistance = 4000.f;
@@ -130,6 +134,7 @@ struct FMilOrgAIPerception
 	int32 ActiveUnits = 0;
 	bool bContact = false;			// mindestens ein Soldat hat ein Ziel
 	bool bMoving = false;			// mindestens ein Soldat fuehrt einen Bewegungsbefehl aus
+	float AmmoFraction = 1.f;		// Munition im Verhaeltnis zum Soll (P6-M6)
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)

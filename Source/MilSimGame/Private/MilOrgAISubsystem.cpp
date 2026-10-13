@@ -1,4 +1,5 @@
 #include "MilOrgAISubsystem.h"
+#include "MilLogisticsSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilCommandSubsystem.h"
@@ -80,7 +81,10 @@ void UMilOrgAISubsystem::SimulateStep(float StepSeconds)
 			continue;
 		}
 		const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Roots[r]);
-		if (Node && Node->Faction.IsValid() && Node->Faction != PlayerFaction)
+		// Logistik-/Instandsetzungstrupps fuehrt die Logistik-KI (P6-M6), nicht der Gefechtsautomat
+		if (Node && Node->Faction.IsValid() && Node->Faction != PlayerFaction
+			&& Node->DoctrineRole != FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Logistics"), false)
+			&& Node->DoctrineRole != FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Maintenance"), false))
 		{
 			DecideFor(Roots[r], Memories.FindOrAdd(Roots[r]), Elapsed);
 		}
@@ -126,6 +130,10 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	if (Active.IsEmpty())
 	{
 		return;
+	}
+	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		Perception.AmmoFraction = Logistics->GetOrgSupplyStatus(Org).AmmoFraction; // P6-M6
 	}
 	Perception.OwnCentroid /= Active.Num();
 	Perception.EnemyCentroid = EnemyCount > 0 ? Perception.EnemyCentroid / EnemyCount : Perception.OwnCentroid;

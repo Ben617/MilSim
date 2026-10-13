@@ -33,6 +33,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float MinimapSize = 280.f;
 
+	// Versorgungswarnung (P6-M6), einmal je Sekunde neu bestimmt
+	FString SupplyWarning;
+	double SupplyWarningTime = -10.0;
+
 	// Lage der Minimap im letzten Frame (Klicks im PlayerController)
 	const MilSim::Minimap::FLayout& GetMinimapLayout() const { return MinimapLayout; }
 

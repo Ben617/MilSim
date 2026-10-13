@@ -30,7 +30,8 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_CloseCombat
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
-			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply;
+			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
+			|| CommandType == MilSimTags::Command_Repair;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)

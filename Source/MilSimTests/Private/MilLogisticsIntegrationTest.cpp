@@ -407,4 +407,179 @@ bool FMilResupplyIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// P6-M5: Jeep mit zerstoertem Antrieb - Behelf durch Soldaten bis 25 % (faehrt wieder), Instandsetzungstrupp mit
+// Werkstattwagen bis 100 %; Wrack nicht reparierbar
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRepairIntegrationTest, "MilSim.Game.Integration.Repair",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRepairIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const UMilVehicleDefinition* JeepDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Jeep.DA_Vehicle_Jeep"));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamMaintenance.DA_Org_TeamMaintenance"));
+		if (!TestNotNull(TEXT("Jeep"), JeepDef) || !TestNotNull(TEXT("Template Instandsetzungstrupp"), Template))
+		{
+			return true;
+		}
+		const int32 Mobility = JeepDef->FindZone(MilSimTags::VehicleZone_Mobility);
+		const float MaxMobility = JeepDef->Zones[Mobility].MaxHealth;
+		const FVector Site(-4000.f, 6000.f, 0.f);
+		FMilVehicleSpawnParams Params;
+		Params.Faction = Blue;
+		Params.Location = Site;
+		const FMilVehicleId Jeep = Vehicles->CreateVehicle(*JeepDef, Params);
+		VStore.FindRuntimeMutable(Jeep)->ZoneHealth[Mobility] = 0.f;
+		TestTrue(TEXT("Beschaedigt: reparierbar"), Logistics->IsRepairable(Jeep));
+
+		// Behelf: zwei Schuetzen am Fahrzeug
+		TArray<FMilUnitId> Crew;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { if (Identity.Faction == Blue && Crew.Num() < 2) { Crew.Add(Identity.Id); } }
+		World->GetSubsystem<UMilFormationSubsystem>()->SetDetached(Crew, true);
+		for (int32 k = 0; k < Crew.Num(); ++k)
+		{
+			Store.FindTransformMutable(Crew[k])->Location = Site + FVector(0.f, 400.f + 150.f * k, 0.f);
+			Store.FindPathMutable(Crew[k])->Reset();
+		}
+		Store.CapturePreviousTransforms();
+		FMilCommandRequest Repair;
+		Repair.IssuerFaction = Blue;
+		Repair.CommandType = MilSimTags::Command_Repair;
+		Repair.Units = Crew;
+		Repair.TargetVehicle = Jeep;
+		TestTrue(TEXT("Instandsetzen angenommen"), Commands->SubmitRequest(Repair).IsAccepted());
+		Simulation->RunStepsImmediately(1);
+		TestTrue(TEXT("Instandsetzung laeuft"), Logistics->IsRepairing(Jeep));
+		Simulation->RunStepsImmediately(1200); // 60 s: 2 Soldaten x 1 HP/s -> 37,5 HP Behelf in ~19 s
+		const float AfterBehelf = VStore.FindRuntime(Jeep)->ZoneHealth[Mobility];
+		TestEqual(TEXT("Behelf: Antrieb bis 25 %"), AfterBehelf, 0.25f * MaxMobility, 0.5f);
+		TestFalse(TEXT("Behelf abgeschlossen"), Logistics->IsRepairing(Jeep));
+		TestTrue(TEXT("Jeep wieder fahrbereit (Antrieb > 0)"), AfterBehelf > 0.f);
+
+		// Instandsetzungstrupp mit Werkstattwagen daneben: bis 100 %
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, Site + FVector(600.f, -300.f, 0.f)), 200.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> TeamUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Team, TeamUnits);
+		TArray<FMilVehicleId> TeamVehicles;
+		Orgs->GetModel().CollectVehiclesRecursive(Team, TeamVehicles);
+		TestEqual(TEXT("Werkstattwagen im Trupp"), TeamVehicles.Num(), 1);
+		const float PartsBefore = TeamVehicles.Num() > 0 ? VStore.FindRuntime(TeamVehicles[0])->Cargo.Get(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.SpareParts"))) : 0.f;
+		Repair.Units = TeamUnits;
+		TestTrue(TEXT("Instandsetzen durch Trupp angenommen"), Commands->SubmitRequest(Repair).IsAccepted());
+		int32 Steps = 0;
+		Simulation->RunStepsImmediately(1);
+		for (; Steps < 2400 && Logistics->IsRepairing(Jeep); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Instandsetzung nach %.0f s"), Steps / 20.f));
+		TestEqual(TEXT("Antrieb voll"), VStore.FindRuntime(Jeep)->ZoneHealth[Mobility], MaxMobility, 0.5f);
+		TestFalse(TEXT("Nicht mehr reparierbar (unbeschaedigt)"), Logistics->IsRepairable(Jeep));
+		if (TeamVehicles.Num() > 0)
+		{
+			const float PartsAfter = VStore.FindRuntime(TeamVehicles[0])->Cargo.Get(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.SpareParts")));
+			TestTrue(FString::Printf(TEXT("Ersatzteile verbraucht (%.0f -> %.0f)"), PartsBefore, PartsAfter), PartsAfter < PartsBefore);
+		}
+
+		// Wrack: nicht reparierbar
+		VStore.FindStateMutable(Jeep)->bDestroyed = true;
+		VStore.FindRuntimeMutable(Jeep)->ZoneHealth[Mobility] = 0.f;
+		TestFalse(TEXT("Wrack nicht reparierbar"), Logistics->IsRepairable(Jeep));
+		TestFalse(TEXT("Instandsetzen am Wrack nicht moeglich"), Logistics->StartRepair(TeamUnits, Jeep, Blue));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// P6-M6: Logistik-KI - roter Verband mit Munitionsbedarf wird ohne Spielerbefehl vom roten Logistiktrupp versorgt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAILogisticsIntegrationTest, "MilSim.Game.Integration.AILogistics",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAILogisticsIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		FMilOrgId RedOrg;
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs()) { if (Orgs->GetModel().FindOrg(Root)->Faction == Red) { RedOrg = Root; } }
+		TArray<FMilUnitId> RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(RedOrg, RedUnits);
+		for (const FMilUnitId U : RedUnits)
+		{
+			FMilUnitWeaponState* Weapon = Store.FindWeaponStateMutable(U);
+			for (int32 m = 0; m < Weapon->Magazines.Num(); ++m) { Weapon->Magazines[m] = m == 0 ? 10 : 0; }
+		}
+		TestTrue(TEXT("Roter Verband meldet Bedarf"), Logistics->GetOrgSupplyStatus(RedOrg).bNeedsAmmo);
+		// Roter Logistiktrupp mit voll beladenen Fahrzeugen in der Naehe (Navmesh der Testkarte)
+		FVector RedCenter;
+		Store.ComputeCentroid(RedUnits, RedCenter);
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamLogistics.DA_Org_TeamLogistics"));
+		if (!TestNotNull(TEXT("Template Logistiktrupp"), Template))
+		{
+			return true;
+		}
+		const FVector TeamLocation(RedCenter.X - 3000.f, RedCenter.Y + 3000.f, 0.f);
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Red, FTransform(FRotator::ZeroRotator, TeamLocation), 250.f);
+		Simulation->RunStepsImmediately(2);
+		bool bStarted = false;
+		int32 Steps = 0;
+		for (; Steps < 6000; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			bStarted |= Logistics->GetResupplyPhase(Team) != EMilResupplyPhase::None;
+			if (bStarted && Logistics->GetResupplyPhase(Team) == EMilResupplyPhase::None)
+			{
+				break;
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Versorgung nach %.0f s beendet"), Steps / 20.f));
+		TestTrue(TEXT("KI hat Versorgen befohlen"), bStarted);
+		const float After = Logistics->GetOrgSupplyStatus(RedOrg).AmmoFraction;
+		TestTrue(FString::Printf(TEXT("Roter Verband versorgt (%.0f %%)"), After * 100.f), After >= 0.9f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif

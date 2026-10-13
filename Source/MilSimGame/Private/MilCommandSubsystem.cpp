@@ -281,6 +281,13 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
+		// Instandsetzen (P6-M5): Soldaten der Auswahl am Zielfahrzeug
+		if (Pending.Request.CommandType == MilSimTags::Command_Repair)
+		{
+			const bool bStarted = LogisticsSubsystem->StartRepair(Units, Pending.Request.TargetVehicle, Pending.Request.IssuerFaction);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Instandsetzen %s"), *Pending.Id.ToString(), bStarted ? TEXT("gestartet") : TEXT("nicht moeglich"));
+			continue;
+		}
 		// Versorgen (P6-M4): Ablauf im Logistiksystem (Aufsitzen, Depot, Verband, Rueckkehr ueber normale Fahrbefehle)
 		if (Pending.Request.CommandType == MilSimTags::Command_Resupply)
 		{
@@ -1326,6 +1333,10 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (!FormationOrgs.IsEmpty())
 	{
 		OutCommands.AddTag(MilSimTags::Command_SetFormation);
+	}
+	if (bAnySoldier)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Repair); // Ziel: eigenes beschaedigtes Fahrzeug (Rechtsklick)
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))
 	{
