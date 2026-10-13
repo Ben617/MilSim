@@ -1,6 +1,6 @@
 # CONCEPT_FORCES.md – Kapitel nach Z-M7: Teilstreitkräfte, Führung, reale Modelle, Menü
 
-Stand: 2026-10-13. **Grobkonzept, Entscheidungen §8 offen.** Vorgabe des Benutzers (2026-10-13): nach dem Kapitel „Zurückgestellte Punkte“ (Z-M1 … Z-M7) folgen sechs neue Kapitel:
+Stand: 2026-10-13. **Grobkonzept, Entscheidungen §9 getroffen** (Benutzer 2026-10-13). Vorgabe des Benutzers (2026-10-13): nach dem Kapitel „Zurückgestellte Punkte“ (Z-M1 … Z-M7) folgen sechs neue Kapitel:
 
 1. weitere Fahrzeugtypen der **Landstreitkräfte**
 2. Fahrzeuge der **See**
@@ -107,3 +107,14 @@ Begründung: See und Jets brauchen die große Karte; höhere Führung lohnt sich
 5. **Kommandostrukturen:** Befehlsverzug und Funk (Realismus) oder sofortige Befehle wie bisher (Bedienbarkeit)? Taktische Zeichen auf der Karte – ja?
 6. **Reale Modelle:** welche Nationen zuerst (z. B. Deutschland, USA, Russland)? Gegenwart (Kalter Krieg später)?
 7. **Menü:** erst mit dem echten UI (Phase 7) oder ganz am Ende?
+
+## 9. Entscheidungen (Benutzer, 2026-10-13)
+
+1. **Reihenfolge:** Z-Kapitel → **A Landstreitkräfte** → **B See** → **D Kommandostrukturen** → **C Luft** → **Phase 7** (große Karte) → **Phase 8**: **E reale Modelle** zusammen mit **F Menü**.
+2. **Sanität und Abschleppen** werden in Kapitel A erledigt (Sanitätsfahrzeug, Bergepanzer).
+3. **Lenkflugkörper und Drohnen:** ja (A bzw. C).
+4. **U-Boote und Jagdflugzeuge:** ja (B bzw. C); Hinweis: auf der heutigen Kartengröße stark vereinfacht, volle Wirkung erst mit der großen Karte (Phase 7).
+5. **Befehlsverzug/Funk und taktische Zeichen:** später entscheiden (im Detailkonzept zu Kapitel D).
+6. **Reale Modelle:** Gegenwart; Nationen später festlegen (Detailkonzept Phase 8).
+7. **Menü:** später, in **Phase 8** zusammen mit den realen Fahrzeugen.
+
