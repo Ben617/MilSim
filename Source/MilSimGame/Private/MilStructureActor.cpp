@@ -38,6 +38,15 @@ void AMilStructureActor::UpdateMesh()
 	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, FMath::Max(Definition->Height, 10.f) * Visible / 100.f));
 }
 
+void AMilStructureActor::SetDestroyedVisual()
+{
+	if (Definition)
+	{
+		Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 0.15f));
+	}
+	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.1f, 0.1f, 0.1f));
+}
+
 void AMilStructureActor::SetVisualProgress(float Progress)
 {
 	BuildProgress = Progress;

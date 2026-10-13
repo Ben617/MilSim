@@ -129,7 +129,59 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 			return 1.f; // Volltreffer
 		}
 	}
-	return MilSim::Structure::DamageFactor(*Structure.Definition, Threat, Structure.BuildProgress);
+	return MilSim::Structure::DamageFactor(*Structure.Definition, Threat, Structure.BuildProgress,
+		Structure.Health / FMath::Max(Structure.Definition->MaxHealth, 1.f));
+}
+
+int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Radius, float BlastDamage, EMilStructureThreat Threat)
+{
+	int32 Hit = 0;
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		FMilStructureState& Structure = Structures[s];
+		if (Structure.bDestroyed || !Structure.Definition
+			|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, Radius * 0.5f))
+		{
+			continue;
+		}
+		const float Damage = BlastDamage * Structure.Definition->StructureDamage.For(Threat);
+		if (Damage <= 0.f)
+		{
+			continue;
+		}
+		++Hit;
+		Structure.Health -= Damage;
+		if (Structure.Health > 0.f)
+		{
+			continue;
+		}
+		// Zerstoert: Einsturz trifft die Soldaten darin, Schutz entfaellt
+		Structure.Health = 0.f;
+		Structure.bDestroyed = true;
+		if (Structure.Definition->CollapseDamageFraction > 0.f)
+		{
+			const FMilUnitStore& Store = UnitSubsystem->GetStore();
+			for (int32 i = 0; i < StructureOfUnit.Num() && i < Store.Num(); ++i)
+			{
+				if (StructureOfUnit[i] == s && MilSim::Health::CanAct(Store.GetHealth()[i]))
+				{
+					UnitSubsystem->ApplyDamage(Store.GetIdentities()[i].Id, Store.GetHealth()[i].MaxHealth * Structure.Definition->CollapseDamageFraction);
+				}
+			}
+		}
+		for (int32& Owner : StructureOfUnit)
+		{
+			Owner = Owner == s ? INDEX_NONE : Owner;
+		}
+		BuildTasks.RemoveAll([s](const FBuildTask& Task) { return Task.Structure == s; });
+		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+		{
+			Actor->SetDestroyedVisual();
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s zerstoert"), *Structure.Definition->DisplayName.ToString(), *Structure.Location.ToCompactString());
+		OnStructureDestroyed.Broadcast(s);
+	}
+	return Hit;
 }
 
 TConstArrayView<const UMilStructureDefinition*> UMilEngineeringSubsystem::GetBuildableDefinitions() const

@@ -50,6 +50,12 @@ public:
 	// Zuordnung sofort neu bestimmen (Tests, Szenariostart)
 	void UpdateOccupancy();
 
+	// Explosion (ENG-M3): Bauwerke, deren Grundriss im Wirkungsradius liegt, verlieren BlastDamage x StructureDamage(Bedrohung);
+	// bei 0 zerstoert (kein Schutz, Einsturzschaden fuer Soldaten darin, Darstellung flach). Liefert die Zahl getroffener Bauwerke
+	int32 ApplyExplosion(const FVector& Location, float Radius, float BlastDamage, EMilStructureThreat Threat);
+	DECLARE_MULTICAST_DELEGATE_OneParam(FMilStructureDestroyed, int32 /*Structure*/);
+	FMilStructureDestroyed OnStructureDestroyed;
+
 	// Bauen (ENG-M2): Baustelle anlegen (Fortschritt 0), die Soldaten gehen hin und arbeiten. Arbeit je Soldat und Sekunde 1,
 	// mit Faehigkeit Fortify BuildRateFortify; verlangt die Definition Faehigkeiten, arbeiten nur Soldaten damit. Material
 	// (MilSim.Supply.BuildMaterial) anteilig aus Laderaum bzw. Depot im Umkreis von MaterialRange. Liefert den Bauwerksindex.

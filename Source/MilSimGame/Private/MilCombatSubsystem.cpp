@@ -1158,6 +1158,8 @@ int32 UMilCombatSubsystem::ApplyBlast(const FVector& Location, const FMilGrenade
 			Damages.Add({ Store.GetIdentities()[j].Id, Damage });
 		}
 	}
+	// Bauwerke im Wirkungsradius (ENG-M3)
+	EngineeringSubsystem->ApplyExplosion(Location, Params.FragRadius, Params.Damage, MilSim::Structure::ThreatFor(VehicleClass, true));
 	int32 Casualties = 0;
 	for (const TPair<FMilUnitId, float>& Pair : Damages)
 	{

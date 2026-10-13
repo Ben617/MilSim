@@ -41,9 +41,17 @@ namespace MilSim::Structure
 		return Center + FRotator(0.f, YawDegrees, 0.f).RotateVector(FVector(Slot.Offset.X, Slot.Offset.Y, 0.f));
 	}
 
-	float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress)
+	float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress, float HealthFraction)
 	{
-		const float Full = Definition.Protection.For(Threat);
+		if (HealthFraction <= 0.f)
+		{
+			return 1.f;
+		}
+		float Full = Definition.Protection.For(Threat);
+		if (HealthFraction < 0.5f)
+		{
+			Full = FMath::Lerp(Full, 1.f, 0.5f); // beschaedigt
+		}
 		if (BuildProgress < Definition.UsableFraction)
 		{
 			return 1.f;

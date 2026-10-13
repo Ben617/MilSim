@@ -83,7 +83,22 @@ STRUCTURES = [
     ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Unterstand/Bunker", (300, 400), 220,
      [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
      ["MilSim.Ability.Fortify"]),
+    # Gebaeude (Platzhalter, nur Szenario): Fenster-/Dachplaetze an der Vorderseite und den Seiten, Innenraum als Zone
+    ("DA_Structure_Building", "MilSim.Structure.Building", "Gebaeude (Platzhalter)", (600, 800), 600,
+     [slot(550, -500), slot(550, 0), slot(550, 500), slot(0, -750, -90), slot(0, 750, 90), slot(-550, 0, 180)],
+     (0.3, 0.3, 0.5, 0.8), 0.7, 3000, 99999, 9999, ["MilSim.Ability.Fortify"]),
 ]
+
+
+# Schaden am Bauwerk je Bedrohung (Faktor auf den Sprengschaden) und Einsturz (ENG-M3)
+STRUCTURE_DAMAGE = {
+    "DA_Structure_Foxhole": ((0.0, 0.02, 0.2, 3.0), 0.0),
+    "DA_Structure_Trench": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_Sandbag": ((0.0, 0.05, 0.3, 3.0), 0.0),
+    "DA_Structure_MGNest": ((0.0, 0.05, 0.3, 3.0), 0.0),
+    "DA_Structure_Bunker": ((0.0, 0.0, 0.2, 30.0), 0.6),        # haelt Steilfeuer, faellt durch eine Sprengladung
+    "DA_Structure_Building": ((0.0, 0.05, 0.6, 10.0), 0.5),     # Einsturz nach Artillerie/Sprengung
+}
 
 
 def main():
@@ -100,6 +115,9 @@ def main():
         asset.set_editor_property("build_work", float(work))
         asset.set_editor_property("build_material", float(material))
         asset.set_editor_property("required_abilities", make_tags(abilities))
+        damage, collapse = STRUCTURE_DAMAGE.get(name, ((0.0, 0.1, 1.0, 2.0), 0.0))
+        asset.set_editor_property("structure_damage", protection(*damage))
+        asset.set_editor_property("collapse_damage_fraction", collapse)
         save(asset)
         log("Bauwerk {} ({})".format(name, display))
     pioneer = eal.load_asset(DATA_ROOT + "/Units/DA_Unit_Pioneer")

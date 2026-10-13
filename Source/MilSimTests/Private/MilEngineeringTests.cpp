@@ -87,6 +87,8 @@ bool FMilTrenchIntegrationTest::RunTest(const FString& Parameters)
 		Trench->Protection.Fragment = 0.3f;
 		Trench->Protection.Indirect = 0.3f;
 		Trench->DirectHitRadius = 50.f; // Volltreffer selten (stabiler Vergleich)
+		Trench->MaxHealth = 800.f;
+		Trench->StructureDamage.Indirect = 0.1f; // Feldbefestigung: Steilfeuer beschaedigt kaum (ENG-M3)
 		for (int32 k = 0; k < 4; ++k)
 		{
 			FMilStructureSlot& Slot = Trench->Slots.AddDefaulted_GetRef();
@@ -268,6 +270,106 @@ bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
 		int32 InTrench = 0;
 		for (const FMilUnitId U : Pioneers) { InTrench += Engineering->GetStructureOfUnit(Store.IndexOf(U)) == TrenchIndex ? 1 : 0; }
 		TestTrue(FString::Printf(TEXT("Pioniere stehen im Graben (%d)"), InTrench), InTrench > 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ENG-M3: Bunker haelt Steilfeuer, faellt durch eine Sprengladung des Pioniers; Einsturz trifft die Besatzung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBunkerIntegrationTest, "MilSim.Game.Integration.Bunker",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBunkerIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilStructureDefinition* BunkerDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Bunker")));
+		if (!TestNotNull(TEXT("Bunker-Definition"), BunkerDef))
+		{
+			return true;
+		}
+		const FVector BunkerCenter(4000.f, -4000.f, 0.f);
+		const int32 Bunker = Engineering->RegisterStructure(*BunkerDef, BunkerCenter, 180.f, Red);
+		// Vier rote Soldaten im Bunker, alle halten das Feuer
+		TArray<FMilUnitId> Crew;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { if (Identity.Faction == Red && Crew.Num() < 4) { Crew.Add(Identity.Id); } }
+		Formations->SetDetached(Crew, true);
+		for (int32 k = 0; k < Crew.Num(); ++k)
+		{
+			Store.FindTransformMutable(Crew[k])->Location = BunkerCenter + FVector(0.f, -150.f + 100.f * k, 0.f);
+			Store.FindPathMutable(Crew[k])->Reset();
+		}
+		for (FMilUnitCombat& UnitCombat : Store.GetCombatMutable())
+		{
+			UnitCombat.ROE = MilSimTags::ROE_HoldFire;
+			UnitCombat.Target = FMilUnitId();
+		}
+		Store.CapturePreviousTransforms();
+		Simulation->RunStepsImmediately(12);
+		TestEqual(TEXT("Besatzung im Bunker"), Engineering->GetStructureOfUnit(Store.IndexOf(Crew[0])), Bunker);
+		const float Factor = Engineering->DamageFactor(Store.IndexOf(Crew[0]), EMilStructureThreat::Indirect);
+		TestTrue(FString::Printf(TEXT("Starker Schutz gegen Steilfeuer (%.2f)"), Factor), Factor <= 0.2f);
+
+		// 30 Moerser-Einschlaege am Bunker (Sprengschaden 150): Bunker haelt
+		for (int32 k = 0; k < 30; ++k)
+		{
+			Engineering->ApplyExplosion(BunkerCenter + FVector(100.f * (k % 3), 0.f, 0.f), 1500.f, 150.f, EMilStructureThreat::Indirect);
+		}
+		TestFalse(TEXT("Bunker haelt 30 Moersergranaten"), Engineering->GetStructures()[Bunker].bDestroyed);
+
+		// Pioniertrupp legt eine Sprengladung an den Bunker
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, BunkerCenter + FVector(-3500.f, 0.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Team, Pioneers);
+		FMilCommandRequest Charge;
+		Charge.IssuerFaction = Blue;
+		Charge.CommandType = MilSimTags::Command_Secondary;
+		Charge.ParameterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive"));
+		Charge.Units = Pioneers;
+		Charge.TargetLocation = BunkerCenter + FVector(-350.f, 0.f, 0.f); // an der Scharte (Vorderseite nach Westen)
+		TestTrue(TEXT("Sprengladung befohlen"), Commands->SubmitRequest(Charge).IsAccepted());
+		MilTest::SetCombatEnabled(true);
+		float CrewHealthBefore = 0.f;
+		for (const FMilUnitId U : Crew) { CrewHealthBefore += Store.FindHealth(U)->Health; }
+		int32 Steps = 0;
+		for (; Steps < 1600 && !Engineering->GetStructures()[Bunker].bDestroyed; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Bunker nach %.0f s zerstoert"), Steps / 20.f));
+		TestTrue(TEXT("Bunker durch Sprengladung zerstoert"), Engineering->GetStructures()[Bunker].bDestroyed);
+		float CrewHealthAfter = 0.f;
+		for (const FMilUnitId U : Crew) { CrewHealthAfter += Store.FindHealth(U)->Health; }
+		TestTrue(FString::Printf(TEXT("Einsturz trifft die Besatzung (%.0f -> %.0f)"), CrewHealthBefore, CrewHealthAfter), CrewHealthAfter < CrewHealthBefore);
+		TestEqual(TEXT("Kein Schutz mehr"), Engineering->DamageFactor(Store.IndexOf(Crew[0]), EMilStructureThreat::Indirect), 1.f, 0.001f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

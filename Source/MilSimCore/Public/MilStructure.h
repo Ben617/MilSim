@@ -30,13 +30,14 @@ struct MILSIMCORE_API FMilStructureProtection
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0", ClampMax = "1"))
 	float Fragment = 1.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0"))
 	float Indirect = 1.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Protection", meta = (ClampMin = "0"))
 	float AntiTank = 1.f;
 
 	float For(EMilStructureThreat Threat) const;
+	static FMilStructureProtection DefaultStructureDamage() { FMilStructureProtection P; P.Rifle = 0.f; P.Fragment = 0.1f; P.Indirect = 1.f; P.AntiTank = 2.f; return P; }
 };
 
 // Platz in einem Bauwerk (relativ zum Mittelpunkt, X vorn)
@@ -92,6 +93,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "1"))
 	float MaxHealth = 500.f;
 
+	// Schaden am Bauwerk (ENG-M3): Faktor auf den Sprengschaden einer Explosion je Bedrohung (Gewehr wirkt nicht)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
+	FMilStructureProtection StructureDamage = FMilStructureProtection::DefaultStructureDamage();
+
+	// Unter halber Lebensdauer "beschaedigt": Schutz nur noch zur Haelfte; zerstoert: kein Schutz
+	// Einsturz (Gebaeude, Bunker): Soldaten darin erhalten diesen Anteil ihrer Hoechstgesundheit als Schaden
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", ClampMax = "1"))
+	float CollapseDamageFraction = 0.f;
+
 	// Bauen (ENG-M2): Arbeit in Soldaten-Sekunden, Material, wer bauen darf (leer = jeder)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "0"))
 	float BuildWork = 60.f;
@@ -120,6 +130,7 @@ namespace MilSim::Structure
 	// Platz in Weltkoordinaten
 	MILSIMCORE_API FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot);
 
-	// Wirksamer Schadensfaktor: Schutz anteilig nach Baufortschritt (unter UsableFraction kein Schutz, darueber linear bis voll)
-	MILSIMCORE_API float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress);
+	// Wirksamer Schadensfaktor: Schutz anteilig nach Baufortschritt (unter UsableFraction kein Schutz, darueber linear bis voll);
+	// HealthFraction (ENG-M3): unter 0,5 nur noch halber Schutz, 0 = zerstoert (kein Schutz)
+	MILSIMCORE_API float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress, float HealthFraction = 1.f);
 }

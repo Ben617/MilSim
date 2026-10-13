@@ -31,6 +31,8 @@ public:
 	int32 GetStructureIndex() const { return StructureIndex; }
 	// Baustelle (ENG-M2): Hoehe der Darstellung nach Fortschritt (mindestens 10 %)
 	void SetVisualProgress(float Progress);
+	// Zerstoert (ENG-M3): flach, dunkel (Truemmer-Platzhalter)
+	void SetDestroyedVisual();
 
 protected:
 	virtual void BeginPlay() override;
