@@ -756,11 +756,17 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 					{
 						continue;
 					}
-					const float Distance = FVector::Dist(Muzzle, Bases[j]);
+					// Guenstige Pruefung zuerst (L-M4): Wirkweite und Rang unter den naechsten Kandidaten vor der Erkennungsweite
+					const float DistanceSquared = static_cast<float>(FVector::DistSquared(Muzzle, Bases[j]));
+					if (DistanceSquared > FMath::Square(Station.Stats.EffectiveRange)
+						|| (Candidates.Num() >= MaxCandidatesPerSearch && DistanceSquared > FMath::Square(Candidates.Last().Key)))
+					{
+						continue;
+					}
+					const float Distance = FMath::Sqrt(DistanceSquared);
 					const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor;
 					const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
-					if (Distance <= Station.Stats.EffectiveRange
-						&& Distance <= MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j), Store.GetStats()[j].Perception))
+					if (Distance <= MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, PerceptionSubsystem->HasFiredRecently(j), Store.GetStats()[j].Perception))
 					{
 						// Nur die naechsten MaxCandidatesPerSearch behalten (sortiert einfuegen, statt alle zu sortieren)
 						const TPair<float, int32> Entry(Distance, j);
