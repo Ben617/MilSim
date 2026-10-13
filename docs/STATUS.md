@@ -167,7 +167,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 ## 9. Nächster Schritt
 
-**Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung – **abgeschlossen** (Tag `performance`; Fight 5,5–6,0, Combined 6,0–6,2, Supply 6,4, Mech 7,7–8,0 ms – knapp über den Zielen, vorgelegt), 2. **Kapitel Zurückgestellte Punkte** (nächstes, Konzept folgt), 3. **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
+**Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung – **abgeschlossen** (Tag `performance`; Fight 5,5–6,0, Combined 6,0–6,2, Supply 6,4, Mech 7,7–8,0 ms – knapp über den Zielen, vorgelegt), 2. **Kapitel Zurückgestellte Punkte** (nächstes, Konzept `docs/CONCEPT_DEFERRED.md`, Entscheidungen offen), 3. **Phase 7 – Große Sandbox** (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
 
 **Startprompt für die nächste Sitzung:**
 

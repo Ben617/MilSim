@@ -118,7 +118,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 ## Reihenfolge nach dem Pionierkapitel (Benutzer 2026-10-13)
 
 1. **Kapitel Leistung (klein)** – **abgeschlossen** (L-M1 … L-M5, Tag `performance`, `docs/CONCEPT_PERFORMANCE_CHAPTER.md` §7): alle Lastfälle 4–11 % schneller; Fight 5,5–6,0, Supply 6,4, Mech 7,7–8,0 ms knapp über den Zielen (dem Benutzer vorgelegt).
-2. **Kapitel Zurückgestellte Punkte** – Sanität und Verwundetentransport, Abschleppen, automatischer Nachschub für die Spielerseite, Panzer (Kettenfahrzeuge, geschützte Klassen), Rauch als Sichtsperre, Minen verlegen/Schützenminen/IEDs für den Spieler, Bauvorschau (Konzept folgt nach dem Leistungskapitel).
+2. **Kapitel Zurückgestellte Punkte** – `docs/CONCEPT_DEFERRED.md` (Konzept, Entscheidungen offen): Auswahl des Benutzers Panzer, Rauch als Sichtsperre, Minen verlegen/Schützenminen/IEDs für den Spieler, Bauvorschau (Z-M1 … Z-M7, Tag `deferred`). Weiter zurückgestellt: Sanität/Verwundetentransport, Abschleppen, automatischer Nachschub für die Spielerseite.
 3. **Phase 7 – Große Sandbox** (unten).
 
 ## Phase 7 – Große Sandbox
