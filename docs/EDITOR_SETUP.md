@@ -59,6 +59,13 @@ Erzeugte Assets:
 | `create_groupings_content.py` | Ebenenregel (Zug/Kompanie führen Trupps), `DA_Org_Team{MG, AT, Sniper, Observer, Pioneer}`, gemischte Gruppe, `DA_Org_PlatoonSupport`, `DA_Org_PlatoonCombined` (Lastfall), Doktrin-Rollen der Angriffsdoktrinen. **Nach `create_phase1_content.py` erneut ausführen** (Phase 1 setzt die Ebenenregeln zurück) |
 | `create_firesupport_map.py` | Übungskarte `L_FireSupport_Test` (wird jedes Mal neu angelegt) |
 
+### Logistik (Phase 6, nach den Skripten oben)
+
+| Skript | Inhalt |
+|---|---|
+| `create_logistics_content.py` | Güterarten `/Game/MilSim/Data/Supply/DA_Supply_*` (11), Nachschubfahrzeuge `DA_Vehicle_{SupplyTruck, FuelTruck, Workshop}` (Kopien des Jeeps), Einheiten `DA_Unit_{Driver, Repairer}`, Templates `DA_Org_TeamLogistics`, `DA_Org_TeamMaintenance` |
+| `create_logistics_map.py` | Übungskarte `L_Logistics_Test` (Depots Blau/Rot, Logistik- und Instandsetzungstrupp, Zug, Gruppe mot., rote Gruppen und roter Logistiktrupp; wird jedes Mal neu angelegt) |
+
 ## Konfiguration (Text)
 
 - `Config/DefaultGame.ini` → `[/Script/MilSimGame.MilSimSettings]`: Ebenendefinitionen, Fraktionsfarben, optionale Darstellungsklasse (Projekteinstellungen > Game > MilSim)
@@ -112,6 +119,9 @@ Erzeugte Assets:
 | **Befehlsleiste unten** (nur bei Auswahl) | Kopfzeile (Verband/Anzahl, Stärke, Einsatzregel „eigene/Verband/übernommen“, scharf geschalteter Befehl); Befehle, Haltung, Einsatzregel inkl. **„Übernehmen“**, Formation, Taktik/Feuer, Versorgen/Instandsetzen/Laden – nur was die Auswahl ausführen kann (Korrekturen K-M4) |
 | **Kopfleiste oben rechts** | „Alle: Feuer frei/halten“ (oberste eigene Verbände; manuell geänderte behalten ihre Regel), Tempo-Stufen |
 | Panel: Reiter **Verbände / Fahrzeuge** | Fahrzeugbaum mit Zustand und Filter (eigene/einsatzbereit/beschädigt/alle); Klick wählt, Doppelklick fokussiert die Kamera (K-M5) |
+| Leiste „Versorgen“, Rechtsklick auf eigene Einheit | Logistiktrupp (bzw. sein Fahrzeug) versorgt deren obersten Verband: Aufsitzen, ggf. Depot und Laden, Fahrt, Ausgabe, Rückkehr; Ablauf im Baum „[Versorgen: …]“ (P6-M4) |
+| Leiste „Laden“ / „Entladen“ | Nachschubfahrzeug im Ladebereich eines eigenen Depots bis zur Sollbeladung beladen bzw. entladen (P6-M3) |
+| Leiste „Instandsetzen“, Rechtsklick auf eigenes Fahrzeug | Soldaten gehen zum Fahrzeug und reparieren: ohne Instandsetzer bis 25 %, mit Instandsetzer und Ersatzteilen bis 100 %, Werkstattwagen/Depot ×3 (P6-M5) |
 | Feueranforderung scharf → Zeile „Waffe“ | Mörser/Geschütz wählen (oder im Gelände anklicken), dann Rechtsklick auf das Ziel; „automatisch“ = nächste freie Waffe (K-M6) |
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
@@ -172,6 +182,16 @@ Headless-Prüfung der Karte:
 - **Formationskapitel:** Panel-Abschnitt „Formation“ zeigt die erlaubten Formationen der Auswahl (aktive gelb, Klick setzt sie; „– jetzt …“ = Ersatzform in Bewegung), HUD-Zeile „Formation: …“. Trupp: Keil, Diamant, Linie hintereinander/nebeneinander, 360°. Gruppe: Schützenreihe (Standard; Führer nach dem ersten Drittel, Stellvertreter hinten, Seiten gesichert), Schützenrudel (Führer Mitte), Linie hintereinander/nebeneinander, 360° (nur im Stand: in Bewegung Schützenreihe, am Ziel wieder Ring). Zug: Kolonne 3 × n, hintereinander, nebeneinander (Standard); Kompanie und höher: hintereinander, nebeneinander. Fahrzeuge (Strg + Num): Kolonne (Standard, Spur des ersten, ~25 m), Gefechtsgliederung (~50 m), 360° und verteilt (unterwegs Kolonne, am Ziel Plätze, bei 360° Front nach außen). Der See ist als blaue Fläche mit Sandufer sichtbar; Rechtsklick ins Wasser mit Soldaten/Jeeps: „Ziel im Wasser (nicht erreichbar)“.
 - **Taktikkapitel:** Panel-Abschnitt „Taktik“: Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten, dazu Niederhalten und Unterdrücken. Schaltfläche klicken (gelb = scharf), dann Rechtsklick auf das Ziel (Ort; bei Unterdrücken einen Gegner). HUD: „Taktik: <Taktik>: <Phase> – <was geschieht>“. Überschlagen: Trupps (bzw. Gruppen) springen im Wechsel ~40 m, der stehende Teil hält bekannte Gegner nieder. Verteidigen: Abschnitte nebeneinander in Deckung, Feuer erst ab 250 m bzw. unter Beschuss. Verzögern: Stellungen alle 150 m zum Ziel, Wechsel bei Gegner unter 200 m oder 25 % Verlusten. Beobachten: liegen, Feuer halten, Kontakte werden gemeldet (Log), Feuer erst bei Entdeckung. Die Gegner-KI nutzt überschlagend angreifen/ausweichen, Verteidigen und Niederhalten. Lastfall: `MilSim.Bench.Run Tactics 5040`.
 - **Nahkampf und Erfahrung:** Panel-Details zeigen Erfahrung (Rekrut, Regulär, Erfahren, Veteran, Elite; Punkte) und Handgranaten. Panel „Taktik“: „Handgranate“ + Rechtsklick auf einen Ort (die zwei nächsten Soldaten werfen, bis 30 m, nie mit Eigenen im Splitterradius), „Nahkampf“ + Rechtsklick auf einen Gegner (Ansturm bis 30 m, Ergebnis im Log). Im Angriff wirft der Zug ab 25 m Handgranaten auf Gegner in Deckung und stürmt unter 5 m in den Nahkampf. Gebrochene Gegner ergeben sich (blass dargestellt, „gefangen“). Soldaten gewinnen Erfahrung durch Treffer, Zeit unter Beschuss und überstandene Gefechte.
+
+## Sichttest Logistik
+
+Karte `L_Logistics_Test`, Play:
+1. Depot Blau (Würfel mit Beschriftung) und Depot Rot sichtbar, auf der Minimap als Quadrate mit Ladebereich; Panel zeigt die Bestände.
+2. Zug gegen die rote Gruppe kämpfen lassen, bis der Baum „Mun …%!“ zeigt; oben links erscheint „Versorgung knapp“.
+3. Logistiktrupp wählen → „Versorgen“ → Rechtsklick auf den Zug: Trupp sitzt auf, fährt zum Zug (gelbe Linie auf der Minimap), gibt aus, kehrt zurück; Baum zeigt die Phasen.
+4. Transport-Lkw wählen, im Depot „Entladen“, dann „Laden“: Ladung in der Fahrzeugliste ändert sich.
+5. Jeep der Gruppe mot. beschädigen (Gefecht) → Instandsetzungstrupp → „Instandsetzen“ → Rechtsklick auf den Jeep.
+6. Rote Seite: roter Verband mit wenig Munition wird vom roten Logistiktrupp selbst versorgt; mit eigenen Soldaten im roten Depot (ohne rote Verteidiger) wird es blau.
 
 ## Sichttest Korrekturen
 

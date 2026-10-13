@@ -6,6 +6,7 @@
 #include "MilGameplayTags.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
+#include "MilSimulationSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilUnitDefinition.h"
 #include "MilUnitSubsystem.h"
@@ -953,10 +954,20 @@ void UMilLogisticsSubsystem::ResupplyArea(FMilInventory& Stock, const FGameplayT
 	const FGameplayTag GrenadeSupply = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Grenade"), false);
 	const FGameplayTag FuelSupply = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Fuel"), false);
 	const double RadiusSquared = FMath::Square(Radius);
-	// Soldaten zu Fuss im Ladebereich: je Durchgang ein Anteil
-	for (int32 i = 0; i < Store.Num(); ++i)
+	// Soldaten zu Fuss im Ladebereich: je Durchgang ein Anteil. Kandidaten ueber das Raumraster der Simulation (Indizes = Einheiten)
+	TArray<int32> Candidates;
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	if (Simulation && Simulation->GetSpatialGrid().Num() == Store.Num())
 	{
-		if (Store.GetIdentities()[i].Faction != Faction || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i)
+		Simulation->GetSpatialGrid().QueryRadius(Location, Radius, Candidates);
+	}
+	else
+	{
+		for (int32 i = 0; i < Store.Num(); ++i) { Candidates.Add(i); }
+	}
+	for (const int32 i : Candidates)
+	{
+		if (!Store.GetIdentities().IsValidIndex(i) || Store.GetIdentities()[i].Faction != Faction || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i)
 			|| FVector::DistSquared2D(Store.GetTransforms()[i].Location, Location) > RadiusSquared)
 		{
 			continue;
@@ -1049,9 +1060,19 @@ void UMilLogisticsSubsystem::UpdateCapture(int32 DepotIndex)
 	const double RadiusSquared = FMath::Square(Depot.Radius);
 	int32 Defenders = 0;
 	TMap<FGameplayTag, int32> Attackers;
-	for (int32 i = 0; i < Store.Num(); ++i)
+	TArray<int32> Candidates;
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	if (Simulation && Simulation->GetSpatialGrid().Num() == Store.Num())
 	{
-		if (!MilSim::Health::CanAct(Store.GetHealth()[i]) || FVector::DistSquared2D(Store.GetTransforms()[i].Location, Depot.Location) > RadiusSquared)
+		Simulation->GetSpatialGrid().QueryRadius(Depot.Location, Depot.Radius, Candidates);
+	}
+	else
+	{
+		for (int32 i = 0; i < Store.Num(); ++i) { Candidates.Add(i); }
+	}
+	for (const int32 i : Candidates)
+	{
+		if (!Store.GetIdentities().IsValidIndex(i) || !MilSim::Health::CanAct(Store.GetHealth()[i]) || FVector::DistSquared2D(Store.GetTransforms()[i].Location, Depot.Location) > RadiusSquared)
 		{
 			continue;
 		}

@@ -53,6 +53,11 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 | Minimap | Rein lokal; zeigt Gegner nur aus den Kontakten der eigenen Fraktion – auf Clients müssen diese Kontakte (nicht die wahren Positionen) übertragen werden. |
 | Speichern/Laden | `SaveGame`-Flags sind gesetzt; Allokatoren nach Laden mit `ReserveUpTo` nachführen. |
 
+## Logistik (Phase 6)
+
+- Bestände (Depots, Laderaum, Soldaten) ändern sich nur im Simulationsschritt über Befehle (`Load`, `Unload`, `Resupply`, `Repair`) und Ereignisse – serverautoritativ geeignet. Replizieren später: Depotbestände und Fraktion (selten), Laderaum je Fahrzeug, Phase laufender Versorgungsaufträge (Anzeige).
+- `FMilInventory` ist ein USTRUCT mit `SaveGame` – speicher- und replizierbar.
+
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.

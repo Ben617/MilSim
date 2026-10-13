@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -70,6 +70,12 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Fern: fast alle Soldaten aggregiert (%d)"), Result.AggregatedSoldiersAtEnd),
 				Result.AggregatedSoldiersAtEnd >= Result.SpawnedSoldiers * 9 / 10);
 			TestTrue(FString::Printf(TEXT("Fern: Verbaende bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
+			break;
+		case EMilBenchmarkScenario::Supply:
+			// P6-M7: Gefecht und Logistik (Versorger fahren), Depots und Logistiktrupps erzeugt
+			TestTrue(FString::Printf(TEXT("Supply: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
+			TestTrue(FString::Printf(TEXT("Supply: Nachschubfahrzeuge (%d)"), Result.SpawnedVehicles), Result.SpawnedVehicles >= 4);
+			TestTrue(FString::Printf(TEXT("Supply: Versorger fahren (%.1f m)"), Result.MeanVehicleDistanceMeters), Result.MeanVehicleDistanceMeters > 5.0);
 			break;
 		case EMilBenchmarkScenario::Mech:
 			// Je Gruppe ein Jeep (3 je Zug), aufgesessen soweit Plaetze, Fahrzeuge fahren

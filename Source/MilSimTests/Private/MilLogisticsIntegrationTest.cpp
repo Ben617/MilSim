@@ -582,4 +582,74 @@ bool FMilAILogisticsIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// P6-M7: Uebungskarte Logistik - Depots, Trupps, Fahrzeuge vorhanden; blauer Logistiktrupp versorgt den Zug auf Befehl
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLogisticsMapTest, "MilSim.Game.Integration.LogisticsMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilLogisticsMapTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Uebungskarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Logistics_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		TestEqual(TEXT("Zwei Depots"), Logistics->GetDepots().Num(), 2);
+		FMilOrgId Logistic, Maintenance, Platoon;
+		for (const FMilOrgId Root : Model.GetRootOrgs())
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Root);
+			if (Node->Faction != Blue) { continue; }
+			if (Node->DoctrineRole == FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Logistics"))) { Logistic = Root; }
+			else if (Node->DoctrineRole == FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Maintenance"))) { Maintenance = Root; }
+			else if (Node->Name.Contains(TEXT("Zug"))) { Platoon = Root; }
+		}
+		if (!TestTrue(TEXT("Blau: Logistiktrupp, Instandsetzungstrupp, Zug"), Logistic.IsValid() && Maintenance.IsValid() && Platoon.IsValid()))
+		{
+			return true;
+		}
+		TArray<FMilUnitId> PlatoonUnits, TeamUnits;
+		Model.CollectUnitsRecursive(Platoon, PlatoonUnits);
+		Model.CollectUnitsRecursive(Logistic, TeamUnits);
+		for (const FMilUnitId U : PlatoonUnits)
+		{
+			FMilUnitWeaponState* Weapon = Store.FindWeaponStateMutable(U);
+			for (int32 m = 1; m < Weapon->Magazines.Num(); ++m) { Weapon->Magazines[m] = 0; }
+		}
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Blue;
+		Request.CommandType = MilSimTags::Command_Resupply;
+		Request.Units = TeamUnits;
+		Request.TargetUnit = PlatoonUnits[0];
+		TestTrue(TEXT("Versorgen angenommen"), Commands->SubmitRequest(Request).IsAccepted());
+		int32 Steps = 0;
+		Simulation->RunStepsImmediately(2);
+		for (; Steps < 6000 && Logistics->GetResupplyPhase(Logistic) != EMilResupplyPhase::None; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Versorgung nach %.0f s"), Steps / 20.f));
+		TestTrue(FString::Printf(TEXT("Zug versorgt (%.0f %%)"), Logistics->GetOrgSupplyStatus(Platoon).AmmoFraction * 100.f),
+			Logistics->GetOrgSupplyStatus(Platoon).AmmoFraction >= 0.9f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif

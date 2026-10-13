@@ -22,6 +22,8 @@
 #include "MilSimSettings.h"
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
+#include "MilDepotActor.h"
+#include "MilLogisticsSubsystem.h"
 
 namespace
 {
@@ -52,7 +54,7 @@ namespace
 	{
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
-			|| Scenario == EMilBenchmarkScenario::Combined;
+			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply;
 	}
 }
 
@@ -108,6 +110,64 @@ int32 UMilBenchmarkSubsystem::SpawnForces(int32 Soldiers, float InFrontDistance,
 		UE_LOG(LogMilSim, Log, TEXT("Benchmark: %s %d Soldaten in %d Verbaenden"), *SideFactions[Side].ToString(), SideSoldiers, OrgsPerSide);
 	}
 	return Store.Num() - UnitsBefore;
+}
+
+void UMilBenchmarkSubsystem::SpawnLogistics()
+{
+	// Lastfall Supply (P6-M7): Munition aller Soldaten auf 35 %, je Seite ein Depot hinter dem letzten Glied und ein
+	// Logistiktrupp je vier Zuege neben dem Depot
+	UWorld* World = GetWorld();
+	const UMilOrgTemplate* Template = GetDefault<UMilSimSettings>()->BenchmarkLogisticsTemplate.LoadSynchronous();
+	if (!Template)
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark Supply: BenchmarkLogisticsTemplate fehlt in den Projekteinstellungen."));
+		return;
+	}
+	UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+	FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+	const FMilOrganizationModel& Model = Orgs->GetModel();
+	const FGameplayTag Rifle = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle"), false);
+	const FGameplayTag Grenade = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Grenade"), false);
+	const FGameplayTag Fuel = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Fuel"), false);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const float Direction = Side == 0 ? -1.f : 1.f;
+		float Rear = FrontDistance;
+		for (const FMilOrgId Org : SpawnedOrgs[Side])
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			for (const FMilUnitId Unit : Units)
+			{
+				Rear = FMath::Max(Rear, static_cast<float>(FMath::Abs(Store.FindTransform(Unit)->Location.X)));
+				FMilUnitWeaponState* Weapon = Store.FindWeaponStateMutable(Unit);
+				const int32 Keep = FMath::Max(1, Weapon->Magazines.Num() * 35 / 100);
+				for (int32 m = 0; m < Weapon->Magazines.Num(); ++m)
+				{
+					Weapon->Magazines[m] = m < Keep ? Weapon->Magazines[m] : 0;
+				}
+			}
+		}
+		const FVector DepotLocation(Direction * (Rear + 6000.f), 0.f, 0.f);
+		AMilDepotActor* Depot = World->SpawnActorDeferred<AMilDepotActor>(AMilDepotActor::StaticClass(), FTransform(DepotLocation));
+		Depot->DepotName = FString::Printf(TEXT("Depot %d"), Side);
+		Depot->Faction = SideFactions[Side];
+		Depot->Radius = 4000.f;
+		Depot->StartStock = { { Rifle, 500000.f }, { Grenade, 5000.f }, { Fuel, 50000.f } };
+		Depot->FinishSpawning(FTransform(DepotLocation));
+		const int32 Teams = FMath::Max(1, FMath::DivideAndRoundUp(SpawnedOrgs[Side].Num(), 4));
+		for (int32 t = 0; t < Teams; ++t)
+		{
+			const FVector Location = DepotLocation + FVector(Direction * 3000.f, (t - (Teams - 1) * 0.5f) * 2500.f, 0.f);
+			const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, SideFactions[Side], FTransform(FRotator(0.f, Side == 0 ? 0.f : 180.f, 0.f), Location), 250.f);
+			if (Team.IsValid())
+			{
+				LogisticsTeams[Side].Add(Team);
+			}
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Benchmark Supply: %s Depot bei x = %.0f m, %d Logistiktrupps"), *SideFactions[Side].ToString(), DepotLocation.X / 100.f,
+			LogisticsTeams[Side].Num());
+	}
 }
 
 void UMilBenchmarkSubsystem::CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const
@@ -174,6 +234,30 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		}
 	};
 
+	// Lastfall Supply (P6-M7): jeder Logistiktrupp versorgt zu Beginn einen Zug seiner Seite (jeden vierten)
+	if (Scenario == EMilBenchmarkScenario::Supply)
+	{
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			for (int32 t = 0; t < LogisticsTeams[Side].Num(); ++t)
+			{
+				const int32 TargetIndex = FMath::Min(t * 4, SpawnedOrgs[Side].Num() - 1);
+				TArray<FMilUnitId> TeamUnits, TargetUnits;
+				Model.CollectUnitsRecursive(LogisticsTeams[Side][t], TeamUnits);
+				Model.CollectUnitsRecursive(SpawnedOrgs[Side][TargetIndex], TargetUnits);
+				if (TeamUnits.IsEmpty() || TargetUnits.IsEmpty())
+				{
+					continue;
+				}
+				FMilCommandRequest Resupply;
+				Resupply.IssuerFaction = SideFactions[Side];
+				Resupply.CommandType = MilSimTags::Command_Resupply;
+				Resupply.Units = TeamUnits;
+				Resupply.TargetUnit = TargetUnits[0];
+				Commands->SubmitRequest(Resupply);
+			}
+		}
+	}
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		if (Scenario == EMilBenchmarkScenario::Order)
@@ -226,6 +310,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 					}
 				}
 			}
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Supply)
+		{
+			SpawnLogistics();
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Tactics)
 		{
@@ -481,7 +569,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -505,6 +593,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Mech: return TEXT("Mech");
 	case EMilBenchmarkScenario::Tactics: return TEXT("Tactics");
 	case EMilBenchmarkScenario::Combined: return TEXT("Combined");
+	case EMilBenchmarkScenario::Supply: return TEXT("Supply");
 	default: return TEXT("?");
 	}
 }
@@ -513,14 +602,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

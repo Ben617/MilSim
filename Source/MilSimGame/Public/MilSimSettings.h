@@ -165,6 +165,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkCombinedTemplate;
 
+	// Lastfall Supply (P6-M7): Logistiktrupp
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkLogisticsTemplate;
+
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
 	TArray<FGameplayTag> BenchmarkFactions;

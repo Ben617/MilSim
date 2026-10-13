@@ -129,7 +129,7 @@ Kein Multiplayer implementieren, aber nichts verbauen:
 ## Dokumentation
 
 - Projektstand und Übergabe (bei jeder neuen Sitzung zuerst lesen): `docs/STATUS.md`
-- Grobplanung der nächsten Phasen: `docs/ROADMAP.md` (Phase 4 abgeschlossen: `docs/CONCEPT_PHASE4.md`; Phase 5 abgeschlossen: `docs/CONCEPT_PHASE5.md`; Formationskapitel abgeschlossen: `docs/CONCEPT_FORMATIONS.md`; Taktikkapitel abgeschlossen: `docs/CONCEPT_TACTICS.md`; Nahkampf/Erfahrung abgeschlossen: `docs/CONCEPT_CLOSECOMBAT.md`; Ausrüstung/Spezialisierung abgeschlossen: `docs/CONCEPT_EQUIPMENT.md`; Phase 6 Konzept: `docs/CONCEPT_PHASE6.md`; Pioniere/Feldbefestigung/Sperren Konzept: `docs/CONCEPT_ENGINEERING.md`; Kapitel Korrekturen Konzept: `docs/CONCEPT_CORRECTIONS.md`)
+- Grobplanung der nächsten Phasen: `docs/ROADMAP.md` (Phase 4 abgeschlossen: `docs/CONCEPT_PHASE4.md`; Phase 5 abgeschlossen: `docs/CONCEPT_PHASE5.md`; Formationskapitel abgeschlossen: `docs/CONCEPT_FORMATIONS.md`; Taktikkapitel abgeschlossen: `docs/CONCEPT_TACTICS.md`; Nahkampf/Erfahrung abgeschlossen: `docs/CONCEPT_CLOSECOMBAT.md`; Ausrüstung/Spezialisierung abgeschlossen: `docs/CONCEPT_EQUIPMENT.md`; Kapitel Korrekturen abgeschlossen: `docs/CONCEPT_CORRECTIONS.md`; Phase 6 abgeschlossen: `docs/CONCEPT_PHASE6.md`; Pioniere/Feldbefestigung/Sperren in Arbeit: `docs/CONCEPT_ENGINEERING.md`)
 - Performance-Budgets und Messwerte: `docs/PERFORMANCE.md`
 - Architektur: `docs/ARCHITECTURE.md`
 - Editor-Einrichtung: `docs/EDITOR_SETUP.md`

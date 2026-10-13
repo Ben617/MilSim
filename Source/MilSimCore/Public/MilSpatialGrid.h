@@ -34,6 +34,7 @@ public:
 	void QuerySegment(const FVector& A, const FVector& B, float Margin, TArray<int32>& OutIndices) const;
 
 	int32 NumCells() const { return Cells.Num(); }
+	int32 Num() const { return CachedPositions.Num(); }	// Zahl der eingetragenen Punkte (P6-M7)
 
 private:
 	FIntPoint CellOf(const FVector& Position) const;

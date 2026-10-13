@@ -20,6 +20,8 @@ enum class EMilBenchmarkScenario : uint8
 	Tactics, // Taktikkapitel (T-M9): Seite 0 greift je Verband 200 m nach vorn an (seit N-M8 Taktik Angriff mit Einbruch, gemischte Erfahrung), Seite 1 verteidigt, Kampf/KI an
 	Combined, // Ausruestungskapitel (E-M10): gemischte Zuege (Spezialisten, MG-, Panzerabwehr-, Moersertrupp); Angriff nach Doktrin 200 m vor,
 	          // jeder Verband fordert zu Beginn Moerserfeuer auf die gegnerische Front an; Kampf/KI an
+	Supply,   // Phase 6 (P6-M7): wie Fight mit 35 % Munition; je Seite ein Depot hinter der Front und ein Logistiktrupp je vier Zuege,
+	          // der zu Beginn einen Zug versorgt; Weitergeben im Verband und Logistik-KI laufen mit; Kampf/KI an
 };
 
 USTRUCT()
@@ -70,7 +72,7 @@ struct FMilBenchmarkResult
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem
@@ -109,6 +111,10 @@ public:
 
 private:
 	void CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const;
+
+	// Lastfall Supply: Depots und Logistiktrupps je Seite
+	void SpawnLogistics();
+	TArray<FMilOrgId> LogisticsTeams[2];
 
 	TArray<FMilOrgId> SpawnedOrgs[2];
 	TArray<FGameplayTag> SideFactions;

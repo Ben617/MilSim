@@ -21,14 +21,25 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Order** – je Seite *ein* Befehl an alle Soldaten (Spitzenlast Befehlsverarbeitung), Kampf/KI aus
 - **Far** – Fronten bei ∓650 m, alle Verbände aggregiert, rücken 100 m vor, Kampf/KI an (P3-M5)
 - **Assault** – je Zug ein **Angriffsauftrag** 200 m nach vorn, zerlegt nach Zugdoktrin (Befehlsketten), Kampf/KI/Moral/Deckung an; Bericht zusätzlich mit Auftragszahl, Soldaten in Deckung, Unterdrückten (P4-M9)
+- **Mech**, **Tactics**, **Combined** – siehe Phase 5, Taktik- und Ausrüstungskapitel
+- **Supply** – wie Fight mit 35 % Munition, Depots und Logistiktrupps (P6-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch).
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
+
+## Stand der Budgets (Abschluss Phase 6, P6-M7, 2026-10-13)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Supply, Mittel / p99 | ≤ 6 / ≤ 12 ms | **''' + SUPPLY + '''** – Mittel über dem Ziel, aber nur ~0,4 ms über Fight im selben Lauf (6,22 / 9,29); **dem Benutzer vorgelegt** |
+| übrige Lastfälle | nicht schlechter als K-M7 | Gesamtlauf aller Fälle (2026-10-13, ~5 % Drift, auch Idle 2,79 statt 2,65 bei gleichen Schusszahlen): Idle 2,79, Move 3,09, Order 3,54, Far 2,10, Assault 4,31 / 6,82, Fight 6,33 / 9,58, Mech 8,63 / 14,09, Tactics 4,67 / 7,23, Combined 6,84 / 13,70, Supply 6,58 / 10,45; Einzelläufe davor: Combined 6,51 / 12,08, Mech 7,78 / 10,88 |
+
+**Lastfall Supply** (P6-M7): wie Fight, alle Soldaten starten mit 35 % Munition; je Seite ein Depot hinter dem letzten Glied (Ladebereich 40 m) und ein Logistiktrupp je vier Züge (23 je Seite bei 5 040), der zu Beginn einen Zug versorgt; Weitergeben im Verband und Logistik-KI laufen mit. Das Auffüllen sucht Kandidaten über das Raumraster der Simulation (vorher alle Soldaten je Versorger).
 
 ## Stand der Budgets (Abschluss Kapitel Korrekturen, K-M7, 2026-10-13)
 

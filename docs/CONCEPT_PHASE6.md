@@ -1,6 +1,6 @@
 # CONCEPT_PHASE6.md – Konzept Phase 6: Logistik
 
-Stand: 2026-10-13. **Entscheidungen getroffen** (§9, Benutzer 2026-10-13), Start mit P6-M1 nach „ok“.
+Stand: 2026-10-13. **Abgeschlossen** (P6-M1 … P6-M7, Tag `phase-6`, Ergebnis §12). Entscheidungen §9 (Benutzer 2026-10-13).
 Vorgaben des Benutzers (2026-10-13): Logistik für **Munition und Kraftstoff**, **Instandsetzung von Fahrzeugen**, **Nachschubfahrzeuge**; **Logistiktrupp** und **Instandsetzungstrupp** mit passenden Fahrzeugen; erste Idee eines **Versorgungsdepots**. Pioniere, Feldbefestigungen und Sperren: eigenes Konzept `docs/CONCEPT_ENGINEERING.md`.
 Grundlage: `docs/VISION.md` Abschnitt 8, Grobplanung `docs/ROADMAP.md`, vorhandene Bestände aus Phase 2–5 und dem Ausrüstungskapitel.
 
@@ -168,3 +168,22 @@ Später: automatischer Nachschub, Abschleppen, Sanität; Fernsimulation mit der 
 | Doppelte Datenhaltung Soldat ↔ Güter | Umrechner statt zweitem Speicher |
 | Viele Versorgungsfahrten kosten Leistung | gestaffelte Prüfung, Lastfall früh, Fernsimulation |
 | Balance (zu viel/zu wenig Nachschub) | Mengen und Zeiten als Daten, Szenario-Startbestände |
+
+## 12. Ergebnis (Abschluss P6-M7, 2026-10-13)
+
+| Meilenstein | Umsetzung | Tests |
+|---|---|---|
+| P6-M1 Güter | `UMilSupplyDefinition` (11 Güterarten `MilSim.Supply.*`, Gewicht/Volumen, Zuordnung Munitionsart bzw. Waffenkategorie), `FMilInventory`, `FMilSupplyCatalog` (`MaxAddable`), `MilSim::Supply` (Bedarf je Soldat, Magazine auffüllen); Laderaum `FMilVehicleCargoParams` (kg, m³, zulässige Güter, Sollbeladung = Startladung), `FMilVehicleRuntime::Cargo` | Core `MilSim.Core.Logistics.Supply` |
+| P6-M2 Depot | `UMilLogisticsSubsystem` (0,5-s-Takt), `FMilDepotState`, `AMilDepotActor`; Auffüllen im Ladebereich (Soldaten je Durchgang 60 Patronen, 1 Handgranate, 1 Zusatzmunition; Fahrzeuge 20 l/s, Stationsmunition), Einnehmen samt Bestand, Minimap, Panel | PIE `Depot` |
+| P6-M3 Nachschubfahrzeuge | Transport-Lkw (5 t/20 m³), Tank-Lkw (6 000 l), Werkstattwagen (1 t Ersatzteile); `MilSim.Command.Load/Unload` (100 kg/s); Ausgabe im Feld durch stehende Versorger (15 m) | PIE `SupplyVehicles` |
+| P6-M4 Logistiktrupp | Templates Logistik-/Instandsetzungstrupp; `MilSim.Command.Resupply` als Ablauf (Aufsitzen → Depot/Laden → Verband → Ausgabe 40 m mit Nachrücken → Rückkehr); Versorgungslage je Verband (Bedarf < 40 % Munition bzw. < 30 % Kraftstoff); Weitergeben im Verband | PIE `Resupply` |
+| P6-M5 Instandsetzung | `MilSim.Command.Repair`: Behelf bis 25 % (1 HP/s je Soldat), Instandsetzer bis 100 % (1,5 HP/s, 1 Ersatzteil je 50 HP), Werkstattwagen/Depot ×3, Wrack nicht reparierbar | PIE `Repair` |
+| P6-M6 KI und Anzeige | Org-KI: Ausweichen bei Munitionsmangel (< 15 %) im Gefecht, kein Angriff; Logistik-KI (5 s) befiehlt Versorgen/Instandsetzen für KI-Seiten; HUD-Warnung, Minimap-Linie, Baum zeigt Versorgungslage | Core `OrgAI.LowAmmo`, PIE `AILogistics` |
+| P6-M7 Abschluss | Lastfall **Supply**, Übungskarte `L_Logistics_Test`, Doku | `MilSimPerf.Stress.Supply_*`, PIE `LogisticsMap` |
+
+**Lastfall Supply** (5 040 Soldaten, 46 Logistiktrupps, 2 Depots): 6,64 / 10,40 ms (Ziel ≤ 6 / ≤ 12 ms). Das Mittel liegt über dem Ziel, aber nur ~0,4 ms über Fight im selben Lauf (6,22 ms): die Logistik selbst (Auffüllen über das Raumraster, Versorgungsabläufe, 92 Nachschubfahrzeuge) kostet wenig; der Grund ist der seit dem Kapitel Korrekturen höhere Fight-Grundwert. **Dem Benutzer vorgelegt.**
+
+**Grenzen:** Raten und Mengen sind Platzhalter; Versorger kennen keine Gefahr (fahren auch ins Gefecht); kein Abschleppen, keine Sanität, kein automatischer Nachschub für die Spielerseite (Entscheidung §9); Werkstattwagen = Fahrzeug mit Laderaum nur für Ersatzteile; Verfügbarkeit „Instandsetzen“ immer, wenn Soldaten gewählt sind (das Ziel prüft erst der Befehl); Kolonnen der Versorger halten mit Abstand (Ankunft gilt, sobald ein Versorger am Ziel steht).
+
+**Sichttest:** Checkliste in `docs/EDITOR_SETUP.md` („Sichttest Logistik“).
+

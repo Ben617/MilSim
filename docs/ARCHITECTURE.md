@@ -459,6 +459,20 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Logistik (Phase 6, P6-M1 … P6-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilSupply.h` (Core) | `UMilSupplyDefinition`, `FMilInventory`/`FMilInventoryItem`, `FMilSupplyCatalog` (Gewicht, Volumen, `ForAmmo`, `ForWeaponClass`, `MaxAddable`), `MilSim::Supply::SoldierNeed`/`RefillMagazines`/`RoundsFraction` |
+| Laderaum | `FMilVehicleCargoParams` (`CapacityKg`, `CapacityM3`, `AllowedSupplies`, `InitialCargo` = Sollbeladung), `FMilVehicleRuntime::Cargo` |
+| `UMilLogisticsSubsystem` | Katalog aus `UMilSimSettings::SupplyDefinitions`; Depots (`RegisterDepot`, `FindDepotAt`, `OnDepotCaptured`); `ResupplyArea` (Kandidaten über das Raumraster der Simulation); Laden/Entladen (`StartLoading`); Versorgen (`StartResupply`, `FResupplyTask`, Phasen `EMilResupplyPhase`); Instandsetzen (`StartRepair`, `UpdateRepairs`); Versorgungslage (`GetOrgSupplyStatus`); Weitergeben (`ShareAmmoInOrgs`, 2 s); Logistik-KI (`UpdateAILogistics`, 5 s, nur KI-Seiten); Takt 0,5 s im Kampfblock des Simulationsschritts |
+| `AMilDepotActor` | Szenario-Anker (Name, Fraktion, Ladebereich, Startbestand), Platzhalter-Würfel, Beschriftung bei Einnahme (Ereignis, kein Tick) |
+| Befehle | `MilSim.Command.{Load, Unload, Resupply, Repair}` über den normalen Befehlsweg; Verfügbarkeit in `GetAvailableCommands` |
+| Org-KI | `FMilOrgAIPerception::AmmoFraction`, `FMilOrgAIParams::WithdrawAmmoFraction`; Logistik-/Instandsetzungstrupps (Doktrin-Rolle) nicht im Gefechtsautomaten |
+| Anzeige | Baum (Mun/Kst/beschädigt, laufender Auftrag), Depotabschnitt im Panel, Fahrzeugliste mit Ladung, HUD-Warnung, Minimap (Depots, Linie Versorger → Verband) |
+
+Tests: Core `MilSim.Core.Logistics.Supply`, `MilSim.Core.OrgAI.LowAmmo`; PIE `MilSim.Game.Integration.{Depot, SupplyVehicles, Resupply, Repair, AILogistics, LogisticsMap}`; Lasttest `MilSimPerf.Stress.Supply_*`.
+
 ## Kapitel Korrekturen (K-M1 … K-M7)
 
 | Baustein | Aufgabe |
