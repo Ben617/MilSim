@@ -1,5 +1,6 @@
 #include "MilHUD.h"
 #include "MilVehicleSubsystem.h"
+#include "MilLogisticsSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilGameplayTags.h"
 #include "Engine/Canvas.h"
@@ -137,6 +138,22 @@ void AMilHUD::DrawMinimap()
 			}
 			const FLinearColor Color = VStore.GetStates()[v].bDestroyed ? FLinearColor(0.2f, 0.2f, 0.2f) : bOwn ? FLinearColor(0.5f, 0.75f, 1.f) : FLinearColor(1.f, 0.35f, 0.2f);
 			Dot(VStore.GetTransforms()[v].Location, Color, 3.f);
+		}
+	}
+	// Depots (P6-M2): Ladebereich als Rahmen, Kern in Fraktionsfarbe
+	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		for (const FMilDepotState& Depot : Logistics->GetDepots())
+		{
+			const FVector2D P = L.WorldToScreen(Depot.Location);
+			if (!L.Contains(P))
+			{
+				continue;
+			}
+			const FLinearColor Color = Depot.Faction == PlayerFaction ? FLinearColor(0.3f, 0.6f, 1.f) : FLinearColor(1.f, 0.35f, 0.3f);
+			const float R = FMath::Max(4.f, L.WorldToPixels(Depot.Radius));
+			DrawRect(FLinearColor(Color.R, Color.G, Color.B, 0.15f), P.X - R, P.Y - R, R * 2.f, R * 2.f);
+			DrawRect(Color, P.X - 4.f, P.Y - 4.f, 8.f, 8.f);
 		}
 	}
 	// Leuchtkugeln und Signalmarken der eigenen Seite

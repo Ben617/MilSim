@@ -5,6 +5,7 @@
 #include "MilOrgAISubsystem.h"
 #include "MilTacticSubsystem.h"
 #include "MilExperienceSubsystem.h"
+#include "MilLogisticsSubsystem.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
@@ -43,6 +44,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	OrgAISubsystem = Collection.InitializeDependency<UMilOrgAISubsystem>();
 	TacticSubsystem = Collection.InitializeDependency<UMilTacticSubsystem>();
 	ExperienceSubsystem = Collection.InitializeDependency<UMilExperienceSubsystem>();
+	LogisticsSubsystem = Collection.InitializeDependency<UMilLogisticsSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -208,6 +210,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
 			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
 			ExperienceSubsystem->SimulateStep(StepSeconds); // Erfahrungsgewinn (N-M3)
+			LogisticsSubsystem->SimulateStep(StepSeconds); // Depots: Auffuellen, Einnehmen (P6-M2)
 			CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
 		}
 		{

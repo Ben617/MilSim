@@ -31,6 +31,7 @@
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilLogisticsSubsystem.h"
 #include "MilPosture.h"
 
 #define LOCTEXT_NAMESPACE "MilOrgTreePanel"
@@ -176,6 +177,14 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					[
 						BuildVehicleTab()
 					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+				[
+					SNew(STextBlock)
+					.Text(this, &SMilOrgTreePanel::GetDepotText)
+					.ColorAndOpacity(FLinearColor(0.75f, 0.9f, 0.75f))
+					.AutoWrapText(true)
+					.Visibility_Lambda([this]() { return GetDepotText().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 				[
@@ -813,6 +822,28 @@ void SMilOrgTreePanel::OnVehicleDoubleClick(TSharedPtr<FMilVehicleTreeItem> Item
 		OnVehicleSelectionChanged(Item, ESelectInfo::OnMouseClick);
 		PlayerController->FocusCameraOnSelection();
 	}
+}
+
+FText SMilOrgTreePanel::GetDepotText() const
+{
+	const UWorld* World = GetWorld();
+	const UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr;
+	if (!Logistics || Logistics->GetDepots().IsEmpty())
+	{
+		return FText::GetEmpty();
+	}
+	const FMilSupplyCatalog& Catalog = Logistics->GetCatalog();
+	FString Text;
+	for (const FMilDepotState& Depot : Logistics->GetDepots())
+	{
+		Text += FString::Printf(TEXT("%sDepot %s (%s, %.0f m):"), Text.IsEmpty() ? TEXT("") : TEXT("\n"), *Depot.Name, *LastTagSegment(Depot.Faction), Depot.Radius / 100.f);
+		for (const FMilInventoryItem& Item : Depot.Stock.Items)
+		{
+			const UMilSupplyDefinition* Definition = Catalog.Find(Item.Supply);
+			Text += FString::Printf(TEXT("  %s %.0f"), Definition ? *Definition->DisplayName.ToString() : *LastTagSegment(Item.Supply), Item.Amount);
+		}
+	}
+	return FText::FromString(Text);
 }
 
 #undef LOCTEXT_NAMESPACE

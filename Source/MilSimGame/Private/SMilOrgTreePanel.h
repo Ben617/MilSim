@@ -58,6 +58,8 @@ private:
 	FLinearColor StrengthColor(TConstArrayView<FMilUnitId> Units) const;
 	FText GetDetailsText() const;
 	FText GetCombatStatsText() const;
+	// Depots (P6-M2): Fraktion, Ladebereich, Bestand je Gut
+	FText GetDepotText() const;
 	// Reiter "Verbaende | Fahrzeuge" (K-M5)
 	TSharedRef<SWidget> BuildTabButton(int32 Tab, const TCHAR* Label);
 	TSharedRef<SWidget> BuildVehicleTab();
