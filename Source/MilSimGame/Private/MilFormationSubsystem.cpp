@@ -644,7 +644,10 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 		UpdateStationaryForms();
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
-	UpdateTrails(); // Kurvenlaufen (K-M1): vor den Platzpruefungen und dem Folgeschritt
+	{
+		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowTrails);
+		UpdateTrails(); // Kurvenlaufen (K-M1): vor den Platzpruefungen und dem Folgeschritt
+	}
 	UpdateFollowerRouting(StepSeconds);
 
 	// Gestaffelte Pruefung: Folger mit Medium/Low werden nicht jeden Schritt geprueft; die Abstandshaltung ueberlaesst

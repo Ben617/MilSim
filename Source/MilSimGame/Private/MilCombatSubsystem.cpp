@@ -112,12 +112,18 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	}
 	{
 		MILSIM_PROFILE_SCOPE(Profiler, CombatFire);
-		UpdateCloseAssault(Grid);
-		UpdateCloseCombat(StepSeconds);
-		UpdateSecondary(StepSeconds, Grid);	// Zusatzwaffen (E-M6), nach dem Nahkampf (setzt die Ansturm-Maske)
-		StepGrenades(StepSeconds, Grid);
+		{
+			MILSIM_PROFILE_SCOPE(Profiler, CombatSecondary);
+			UpdateCloseAssault(Grid);
+			UpdateCloseCombat(StepSeconds);
+			UpdateSecondary(StepSeconds, Grid);	// Zusatzwaffen (E-M6), nach dem Nahkampf (setzt die Ansturm-Maske)
+			StepGrenades(StepSeconds, Grid);
+		}
 		FireWeapons(Grid);
-		UpdateStations(StepSeconds, Grid);
+		{
+			MILSIM_PROFILE_SCOPE(Profiler, CombatStations);
+			UpdateStations(StepSeconds, Grid);
+		}
 	}
 	MILSIM_PROFILE_COUNT(Profiler, LineOfSightTraces, NumLineOfSightTraces);
 	MILSIM_PROFILE_COUNT(Profiler, ShotTraces, NumShotTraces);

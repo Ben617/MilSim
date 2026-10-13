@@ -7,6 +7,7 @@
 #include "MilExperienceSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
 #include "MilOrderSubsystem.h"
@@ -207,14 +208,29 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);
-			EngineeringSubsystem->SimulateStep(StepSeconds); // Soldaten in Stellung (ENG-M1)
+			{
+				MILSIM_PROFILE_SCOPE(&Profiler, Engineering);
+				EngineeringSubsystem->SimulateStep(StepSeconds); // Soldaten in Stellung (ENG-M1)
+			}
 			CombatSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
-			// Kontakte, Aufklaerung, Hoeren (P5-M1)
-			PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
-			MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
-			ExperienceSubsystem->SimulateStep(StepSeconds); // Erfahrungsgewinn (N-M3)
-			LogisticsSubsystem->SimulateStep(StepSeconds); // Depots: Auffuellen, Einnehmen (P6-M2)
-			CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
+			{
+				// Kontakte, Aufklaerung, Hoeren (P5-M1)
+				MILSIM_PROFILE_SCOPE(&Profiler, Perception);
+				PerceptionSubsystem->SimulateStep(StepSeconds, SpatialGrid, GridGroups.Num() == Store.Num() ? TConstArrayView<uint8>(GridGroups) : TConstArrayView<uint8>());
+			}
+			{
+				MILSIM_PROFILE_SCOPE(&Profiler, Morale);
+				MoraleSubsystem->SimulateStep(StepSeconds); // Moral/Unterdrueckung nach dem Kampf (P4-M6)
+				ExperienceSubsystem->SimulateStep(StepSeconds); // Erfahrungsgewinn (N-M3)
+			}
+			{
+				MILSIM_PROFILE_SCOPE(&Profiler, Logistics);
+				LogisticsSubsystem->SimulateStep(StepSeconds); // Depots: Auffuellen, Einnehmen (P6-M2)
+			}
+			{
+				MILSIM_PROFILE_SCOPE(&Profiler, Cover);
+				CoverSubsystem->SimulateStep(StepSeconds);  // Gefahrenkarte, Deckung suchen/verlassen (P4-M7)
+			}
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, AI);

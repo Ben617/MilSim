@@ -166,6 +166,14 @@ const TCHAR* FMilSimProfiler::GetSegmentName(EMilSimSegment Segment)
 	case EMilSimSegment::CombatProjectiles: return TEXT("CombatProjectiles");
 	case EMilSimSegment::AI: return TEXT("AI");
 	case EMilSimSegment::Grid: return TEXT("Grid");
+	case EMilSimSegment::Perception: return TEXT("Perception");
+	case EMilSimSegment::Morale: return TEXT("Morale");
+	case EMilSimSegment::Cover: return TEXT("Cover");
+	case EMilSimSegment::Logistics: return TEXT("Logistics");
+	case EMilSimSegment::Engineering: return TEXT("Engineering");
+	case EMilSimSegment::CombatStations: return TEXT("CombatStations");
+	case EMilSimSegment::CombatSecondary: return TEXT("CombatSecondary");
+	case EMilSimSegment::FollowTrails: return TEXT("FollowTrails");
 	case EMilSimSegment::Frame: return TEXT("Frame");
 	case EMilSimSegment::Representation: return TEXT("Representation");
 	case EMilSimSegment::Hud: return TEXT("Hud");

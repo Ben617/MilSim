@@ -21,6 +21,15 @@ enum class EMilSimSegment : uint8
 	CombatProjectiles,//   davon Geschossflug
 	AI,               // Verbands-KI
 	Grid,             // Raumraster
+	// Kapitel Leistung (L-M1): Systeme im Kampfblock und Unterabschnitte
+	Perception,       // Wahrnehmung (Kontakte, Aufklaerung, Hoeren)
+	Morale,           // Moral und Erfahrung
+	Cover,            // Deckung und Gefahrenkarte
+	Logistics,        // Logistik
+	Engineering,      // Pioniere (Stellungen, Minen, IEDs)
+	CombatStations,   // Waffenstationen der Fahrzeuge
+	CombatSecondary,  // Nahkampf, Zusatzwaffen, Handgranaten
+	FollowTrails,     // Spur je Anker (Kurvenlaufen)
 	// je Frame
 	Frame,            // Frame-Zeit (DeltaTime)
 	Representation,   // Darstellung interpolieren

@@ -16,6 +16,14 @@ DEFINE_STAT(STAT_MilSim_CombatFire);
 DEFINE_STAT(STAT_MilSim_CombatProjectiles);
 DEFINE_STAT(STAT_MilSim_AI);
 DEFINE_STAT(STAT_MilSim_Grid);
+DEFINE_STAT(STAT_MilSim_Perception);
+DEFINE_STAT(STAT_MilSim_Morale);
+DEFINE_STAT(STAT_MilSim_Cover);
+DEFINE_STAT(STAT_MilSim_Logistics);
+DEFINE_STAT(STAT_MilSim_Engineering);
+DEFINE_STAT(STAT_MilSim_CombatStations);
+DEFINE_STAT(STAT_MilSim_CombatSecondary);
+DEFINE_STAT(STAT_MilSim_FollowTrails);
 DEFINE_STAT(STAT_MilSim_Representation);
 DEFINE_STAT(STAT_MilSim_Hud);
 
