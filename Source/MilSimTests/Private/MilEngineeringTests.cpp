@@ -716,4 +716,152 @@ bool FMilIEDIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ENG-M7: Wegfindung meidet bekannte Minenfelder; KI graebt sich im Halten ein; KI-Pioniere sprengen eine gegnerische Sperre
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilEngineeringAIIntegrationTest, "MilSim.Game.Integration.EngineeringAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilEngineeringAIIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// 1) Umweg um ein bekanntes Minenfeld (unbekannt: gerader Weg)
+		FMilMinefieldState Field;
+		Field.Location = FVector(0.f, -7000.f, 0.f);
+		Field.HalfExtent = FVector2D(500.f, 1500.f);
+		Field.Faction = Red;
+		const int32 Minefield = Engineering->RegisterMinefield(Field);
+		TArray<FVector> Path = { FVector(3000.f, -7000.f, 0.f) };
+		Engineering->AvoidKnownMinefields(Blue, FVector(-3000.f, -7000.f, 0.f), Path);
+		TestEqual(TEXT("Unbekanntes Feld: kein Umweg"), Path.Num(), 1);
+		Path = { FVector(3000.f, -7000.f, 0.f) };
+		Engineering->AvoidKnownMinefields(Red, FVector(-3000.f, -7000.f, 0.f), Path);
+		TestEqual(TEXT("Bekanntes Feld: zwei Umwegpunkte"), Path.Num(), 3);
+		bool bOutside = true;
+		for (const FVector& P : Path)
+		{
+			bOutside &= !MilSim::Structure::Contains(Field.Location, 0.f, Field.HalfExtent, P);
+		}
+		TestTrue(TEXT("Umwegpunkte ausserhalb des Feldes"), bOutside);
+		TestTrue(TEXT("Feld bleibt aktiv"), Engineering->GetMinefields()[Minefield].Mines > 0);
+
+		// 2) Rote Gruppe haelt (KI an, Kampf aus) -> graebt sich ein
+		FMilOrgId RedOrg;
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs()) { if (Orgs->GetModel().FindOrg(Root)->Faction == Red) { RedOrg = Root; } }
+		const int32 Before = Engineering->GetStructures().Num();
+		Simulation->RunStepsImmediately(700); // > 2 KI-Takte (10 s)
+		bool bRedFoxhole = false;
+		for (int32 s = Before; s < Engineering->GetStructures().Num(); ++s)
+		{
+			bRedFoxhole |= Engineering->GetStructures()[s].Faction == Red;
+		}
+		TestTrue(TEXT("Rote Gruppe graebt ein Schuetzenloch"), bRedFoxhole);
+
+		// 3) Roter Pioniertrupp neben einer blauen Panzersperre -> Sprengladung, Sperre zerstoert
+		const UMilStructureDefinition* TrapDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.TankTrap")));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Panzersperre"), TrapDef) || !TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const int32 Trap = Engineering->RegisterStructure(*TrapDef, FVector(-5000.f, 6000.f, 0.f), 90.f, Blue);
+		const FMilOrgId RedTeam = Orgs->SpawnFromTemplate(*Template, Red, FTransform(FRotator::ZeroRotator, FVector(-1500.f, 6000.f, 0.f)), 200.f);
+		// Anmarsch und Legen der Ladung laufen im Kampfsystem: Kampf an, alle halten das Feuer
+		Simulation->RunStepsImmediately(1);
+		for (FMilUnitCombat& UnitCombat : Units->GetStoreMutable().GetCombatMutable())
+		{
+			UnitCombat.ROE = MilSimTags::ROE_HoldFire;
+			UnitCombat.Target = FMilUnitId();
+		}
+		MilTest::SetCombatEnabled(true);
+		TArray<FMilUnitId> RedPioneers;
+		Orgs->GetModel().CollectUnitsRecursive(RedTeam, RedPioneers);
+		int32 Steps = 0;
+		for (; Steps < 1600 && !Engineering->GetStructures()[Trap].bDestroyed; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			if (Steps % 200 == 0)
+			{
+				for (const FMilUnitId U : RedPioneers)
+				{
+					const FMilUnitSecondary* S = Units->GetStore().FindSecondary(U);
+					AddInfo(FString::Printf(TEXT("%.0f s %s: Phase %d, Bestand %d, Ort %s, Auftrag %s"), Steps / 20.f, *U.ToString(), S ? static_cast<int32>(S->Phase) : -1,
+						S ? S->Ammo : -1, *Units->GetStore().FindTransform(U)->Location.ToCompactString(), *Units->GetStore().FindOrderState(U)->CurrentCommand.ToString()));
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Sperre nach %.0f s gesprengt"), Steps / 20.f));
+		TestTrue(TEXT("KI-Pioniere sprengen die gegnerische Sperre"), Engineering->GetStructures()[Trap].bDestroyed);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ENG-M7: Uebungskarte Pioniere - Bauwerke, Sperren, Minenfeld, IEDs und Verbaende vorhanden; Besatzung im Bunker geschuetzt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilEngineeringMapTest, "MilSim.Game.Integration.EngineeringMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilEngineeringMapTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Uebungskarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Engineering_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		const FMilUnitStore& Store = Units->GetStore();
+		Simulation->RunStepsImmediately(12);
+		TestEqual(TEXT("Bauwerke und Sperren (Draht 2, Panzersperre, Bunker, Graeben 2, Gebaeude)"), Engineering->GetStructures().Num(), 7);
+		TestEqual(TEXT("Ein Minenfeld"), Engineering->GetMinefields().Num(), 1);
+		TestEqual(TEXT("Zwei IEDs"), Engineering->GetIEDs().Num(), 2);
+		int32 Bunker = INDEX_NONE;
+		for (int32 s = 0; s < Engineering->GetStructures().Num(); ++s)
+		{
+			if (Engineering->GetStructures()[s].Definition->StructureType == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Bunker")))
+			{
+				Bunker = s;
+			}
+		}
+		int32 InBunker = 0;
+		for (int32 i = 0; i < Store.Num(); ++i)
+		{
+			InBunker += Engineering->GetStructureOfUnit(i) == Bunker ? 1 : 0;
+		}
+		TestTrue(FString::Printf(TEXT("Rote Soldaten im Bunker (%d)"), InBunker), InBunker >= 1);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif

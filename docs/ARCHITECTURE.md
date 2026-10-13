@@ -459,6 +459,19 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Pioniere, Feldbefestigung und Sperren (ENG-M1 … ENG-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilStructure.h` (Core) | `UMilStructureDefinition`, `FMilStructureProtection` (Schutz bzw. Bauwerksschaden je `EMilStructureThreat`), `FMilStructureSlot`, `EMilObstacleNav`; `MilSim::Structure::ThreatFor`/`Contains`/`SlotLocation`/`DamageFactor`/`MineTriggerChance` |
+| `UMilEngineeringSubsystem` | Bauwerke (`RegisterStructure`, `UpdateOccupancy`, `DamageFactor`, `ApplyExplosion`, `OnStructureDestroyed`), Bauen (`StartBuild`, `FBuildTask`, Material), Minenfelder (`RegisterMinefield`, Auslösung, Aufklären, `StartClearLane`, `IsInClearedLane`), IEDs (`RegisterIED`, Auslösung, Erkennen, `StartDefuse`), Wegfindung (`AvoidKnownMinefields` in `UMilVehicleMovementSubsystem`), Pionier-KI (`UpdateAIEngineering`, 10 s); Takt 0,5 s vor dem Kampf |
+| Actors | `AMilStructureActor` (Darstellung, Navmesh-Box für Sperren), `AMilMinefieldActor`, `AMilIEDActor` (unsichtbare Szenario-Anker) |
+| Navmesh | `UMilNavArea_VehicleBlocked` (nur Agent Vehicle), `UMilNavArea_Wire` (teuer); Laufzeit-Navmesh `Dynamic` |
+| Kampf | Schutzfaktor in Treffer- und Sprengwirkung, `ApplyExplosion` an Bauwerken, `ApplyMineHit`, `DetonateAt` |
+| Befehle | `MilSim.Command.{Build, ClearLane, Defuse}`; Sprengen über die vorhandene Zusatzwaffe (Sprengladung an einen Ort) |
+
+Tests: Core `MilSim.Core.Engineering.Structure`; PIE `MilSim.Game.Integration.{Trench, Build, Bunker, TankTrap, Minefield, IED, EngineeringAI, EngineeringMap}`; Lasttest `MilSimPerf.Stress.Fortified_*`.
+
 ## Logistik (Phase 6, P6-M1 … P6-M7)
 
 | Baustein | Aufgabe |

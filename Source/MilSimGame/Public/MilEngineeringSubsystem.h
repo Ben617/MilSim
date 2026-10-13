@@ -119,6 +119,13 @@ public:
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilIEDEvent, int32 /*IED*/, const FVector& /*Location*/);
 	FMilIEDEvent OnIEDDetonated;
 	FMilIEDEvent OnIEDDefused;
+	// KI und Wegfindung (ENG-M7): Pfad um bekannte Minenfelder herumfuehren (Umweg ueber die naehere Seite)
+	void AvoidKnownMinefields(const FGameplayTag& Faction, const FVector& From, TArray<FVector>& InOutWaypoints) const;
+	static constexpr float MinefieldAvoidMargin = 800.f;
+	// KI-Seiten: haltende Verbaende graben sich ein (Schuetzenloch), Pioniere sprengen gegnerische Sperren in AIBreachRange
+	static constexpr float AIEngineeringSeconds = 10.f;
+	static constexpr float AIBreachRange = 6000.f;
+
 	static constexpr float IEDDetectRange = 2000.f;
 	static constexpr float IEDDetectChance = 0.05f;		// je Pruefung (0,5 s) und Soldat
 	static constexpr float DefuseSeconds = 20.f;
@@ -164,6 +171,9 @@ private:
 	void UpdateMinefields();
 	TArray<FMilMinefieldState> Minefields;
 	void UpdateIEDs();
+	void UpdateAIEngineering();
+	float AIAccumulator = 0.f;
+	TSet<int32> AIBreachTargets;
 	void DetonateIED(int32 IED);
 	TArray<FMilIEDState> IEDs;
 	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };

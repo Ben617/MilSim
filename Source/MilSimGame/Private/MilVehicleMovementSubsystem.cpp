@@ -1,4 +1,6 @@
 #include "MilVehicleMovementSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "Misc/ScopeExit.h"
 #include "Engine/World.h"
 #include "MilCrewSubsystem.h"
 #include "MilGameplayTags.h"
@@ -131,10 +133,17 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 			}
 			Motion.Waypoints = { Goal };
 		}
-		else if (!MilSim::Navigation::FindPathForAgent(GetWorld(), Transform.Location, Goal, NavAgentRadius, NavAgentHeight, Motion.Waypoints)
-			|| Motion.Waypoints.IsEmpty())
+		else
 		{
-			Motion.Waypoints = { Goal }; // ohne Navmesh: gerade Linie
+			if (!MilSim::Navigation::FindPathForAgent(GetWorld(), Transform.Location, Goal, NavAgentRadius, NavAgentHeight, Motion.Waypoints)
+				|| Motion.Waypoints.IsEmpty())
+			{
+				Motion.Waypoints = { Goal }; // ohne Navmesh: gerade Linie
+			}
+			if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+			{
+				Engineering->AvoidKnownMinefields(Store.GetIdentities()[Index].Faction, Transform.Location, Motion.Waypoints); // ENG-M7
+			}
 		}
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Goal;
@@ -287,8 +296,15 @@ void UMilVehicleMovementSubsystem::CancelPlacements(TConstArrayView<FMilVehicleI
 	PendingPlacements.RemoveAll([](const FPendingPlacement& P) { return P.Vehicles.IsEmpty(); });
 }
 
-bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints) const
+bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction) const
 {
+	ON_SCOPE_EXIT
+	{
+		if (const UMilEngineeringSubsystem* Engineering = Faction.IsValid() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
+		{
+			Engineering->AvoidKnownMinefields(Faction, From, OutWaypoints); // bekannte Minenfelder umfahren (ENG-M7)
+		}
+	};
 	FVector Target = Goal;
 	FVector Projected;
 	if (MilSim::Navigation::ProjectForAgent(GetWorld(), Goal, NavAgentRadius, NavAgentHeight, Projected))
@@ -398,7 +414,7 @@ void UMilVehicleMovementSubsystem::DriveColumn(TConstArrayView<int32> InIndices,
 	});
 	const FVector LeaderStart = Store.GetTransforms()[Indices[0]].Location;
 	TArray<FVector> LeaderPath;
-	PlanLandPath(LeaderStart, Goal, LeaderPath);
+	PlanLandPath(LeaderStart, Goal, LeaderPath, Store.GetIdentities()[Indices[0]].Faction);
 	TArray<FVector> Track = LeaderPath;
 	Track.Insert(LeaderStart, 0);
 	for (int32 k = 0; k < Indices.Num(); ++k)
@@ -489,7 +505,7 @@ void UMilVehicleMovementSubsystem::DriveToSlots(TConstArrayView<int32> Indices, 
 		{
 			continue; // schon am Platz (nur ausrichten)
 		}
-		PlanLandPath(Location, Goal, Motion.Waypoints);
+		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction);
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Motion.Waypoints.Last();

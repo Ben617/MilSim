@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -70,6 +70,10 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Fern: fast alle Soldaten aggregiert (%d)"), Result.AggregatedSoldiersAtEnd),
 				Result.AggregatedSoldiersAtEnd >= Result.SpawnedSoldiers * 9 / 10);
 			TestTrue(FString::Printf(TEXT("Fern: Verbaende bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
+			break;
+		case EMilBenchmarkScenario::Fortified:
+			// ENG-M7: Angriff auf Graeben - Gefecht findet statt
+			TestTrue(FString::Printf(TEXT("Fortified: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
 			break;
 		case EMilBenchmarkScenario::Supply:
 			// P6-M7: Gefecht und Logistik (Versorger fahren), Depots und Logistiktrupps erzeugt

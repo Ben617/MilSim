@@ -15,6 +15,9 @@
 #include "MilVehicleSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilCombatSubsystem.h"
+#include "MilOrgAISubsystem.h"
+#include "MilOrganizationSubsystem.h"
+#include "HAL/IConsoleManager.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -76,6 +79,12 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	UpdateConstruction();
 	UpdateMinefields();
 	UpdateIEDs();
+	AIAccumulator += UpdateSeconds;
+	if (AIAccumulator >= AIEngineeringSeconds)
+	{
+		AIAccumulator -= AIEngineeringSeconds;
+		UpdateAIEngineering();
+	}
 }
 
 void UMilEngineeringSubsystem::UpdateOccupancy()
@@ -784,6 +793,150 @@ void UMilEngineeringSubsystem::UpdateIEDs()
 			UE_LOG(LogMilSim, Log, TEXT("IED %d entschaerft"), Task.IED);
 			OnIEDDefused.Broadcast(Task.IED, IEDs[Task.IED].Location);
 			DefuseTasks.RemoveAt(t);
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::AvoidKnownMinefields(const FGameplayTag& Faction, const FVector& From, TArray<FVector>& InOutWaypoints) const
+{
+	for (int32 f = 0; f < Minefields.Num(); ++f)
+	{
+		const FMilMinefieldState& Field = Minefields[f];
+		if (Field.Mines <= 0 || !Field.KnownBy.Contains(Faction))
+		{
+			continue;
+		}
+		const FRotator ToLocal(0.f, -Field.Yaw, 0.f);
+		const FVector2D Half = Field.HalfExtent + FVector2D(MinefieldAvoidMargin, MinefieldAvoidMargin);
+		const FBox Box(FVector(-Field.HalfExtent.X, -Field.HalfExtent.Y, -1.f), FVector(Field.HalfExtent.X, Field.HalfExtent.Y, 1.f));
+		auto Local = [&](const FVector& World) { const FVector L = ToLocal.RotateVector((World - Field.Location) * FVector(1.f, 1.f, 0.f)); return L; };
+		for (int32 k = 0; k < InOutWaypoints.Num(); ++k)
+		{
+			const FVector A = Local(k == 0 ? From : InOutWaypoints[k - 1]);
+			const FVector B = Local(InOutWaypoints[k]);
+			// Ziel bzw. Start im Feld: nicht umleiten (bewusst hinein bzw. heraus)
+			if (Box.IsInsideXY(A) || Box.IsInsideXY(B))
+			{
+				continue;
+			}
+			FVector HitLocation, HitNormal;
+			float HitTime;
+			if (!FMath::LineExtentBoxIntersection(Box, A, B, FVector::ZeroVector, HitLocation, HitNormal, HitTime))
+			{
+				continue;
+			}
+			// Umweg ueber die Seite (lokal +/-Y bzw. +/-X), die der Strecke naeher liegt, zwei Ecken in Fahrtrichtung
+			const FVector Mid = (A + B) * 0.5f;
+			const FVector Dir = (B - A).GetSafeNormal2D();
+			const bool bAlongX = FMath::Abs(Dir.X) >= FMath::Abs(Dir.Y);
+			FVector C1, C2;
+			if (bAlongX)
+			{
+				const float Side = Mid.Y >= 0.f ? Half.Y : -Half.Y;
+				C1 = FVector(-Half.X, Side, 0.f);
+				C2 = FVector(Half.X, Side, 0.f);
+				if (Dir.X < 0.f) { Swap(C1, C2); }
+			}
+			else
+			{
+				const float Side = Mid.X >= 0.f ? Half.X : -Half.X;
+				C1 = FVector(Side, -Half.Y, 0.f);
+				C2 = FVector(Side, Half.Y, 0.f);
+				if (Dir.Y < 0.f) { Swap(C1, C2); }
+			}
+			const FRotator ToWorld(0.f, Field.Yaw, 0.f);
+			const float Z = InOutWaypoints[k].Z;
+			const FVector W1 = Field.Location + ToWorld.RotateVector(C1), W2 = Field.Location + ToWorld.RotateVector(C2);
+			InOutWaypoints.Insert({ FVector(W1.X, W1.Y, Z), FVector(W2.X, W2.Y, Z) }, k);
+			UE_LOG(LogMilSim, Verbose, TEXT("Umweg um Minenfeld %d"), f);
+			k += 2;
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::UpdateAIEngineering()
+{
+	const IConsoleVariable* AIEnabled = IConsoleManager::Get().FindConsoleVariable(TEXT("MilSim.AI.Enabled"));
+	if (AIEnabled && AIEnabled->GetInt() == 0)
+	{
+		return;
+	}
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	const UMilOrgAISubsystem* AI = GetWorld()->GetSubsystem<UMilOrgAISubsystem>();
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	if (!Orgs || !AI || !Commands)
+	{
+		return;
+	}
+	const FGameplayTag PlayerFaction = GetDefault<UMilSimSettings>()->DefaultPlayerFaction;
+	const FMilOrganizationModel& Model = Orgs->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const UMilStructureDefinition* Foxhole = FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Foxhole"), false));
+	FGameplayTagContainer Breaching;
+	Breaching.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Breaching"), false));
+	for (const FMilOrgId Root : Model.GetRootOrgs())
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Root);
+		if (!Node || Node->Faction == PlayerFaction)
+		{
+			continue;
+		}
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Root, Members);
+		Members.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		FVector Center;
+		if (Members.IsEmpty() || !Store.ComputeCentroid(Members, Center))
+		{
+			continue;
+		}
+		// Sperren beseitigen: Pioniere mit Sprengladung gegen gegnerische Sperren in der Naehe
+		TArray<FMilUnitId> Breachers = Members.FilterByPredicate([&](FMilUnitId U)
+		{
+			const FMilUnitSecondary* Secondary = Store.FindSecondary(U);
+			return UnitSubsystem->HasAnyAbility(U, Breaching) && Secondary && Secondary->Weapon && Secondary->Ammo > 0;
+		});
+		// Pioniere schon beim Sprengen: kein Eingraben (ein Fahrbefehl wuerde den Anmarsch abbrechen)
+		const bool bBreaching = Breachers.ContainsByPredicate([&](FMilUnitId U) { return Store.FindSecondary(U)->Phase != EMilSecondaryPhase::None; });
+		bool bBreachOrdered = false;
+		for (int32 s = 0; s < Structures.Num() && !Breachers.IsEmpty() && !bBreaching; ++s)
+		{
+			const FMilStructureState& Obstacle = Structures[s];
+			if (Obstacle.bDestroyed || !Obstacle.Definition || Obstacle.Definition->ObstacleNav == EMilObstacleNav::None || Obstacle.Faction == Node->Faction
+				|| AIBreachTargets.Contains(s) || FVector::DistSquared2D(Obstacle.Location, Center) > FMath::Square(AIBreachRange))
+			{
+				continue;
+			}
+			FMilCommandRequest Charge;
+			Charge.IssuerFaction = Node->Faction;
+			Charge.CommandType = MilSimTags::Command_Secondary;
+			Charge.ParameterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive"), false);
+			Charge.Units = Breachers;
+			Charge.TargetLocation = Obstacle.Location;
+			if (Commands->SubmitRequest(Charge).IsAccepted())
+			{
+				AIBreachTargets.Add(s);
+				bBreachOrdered = true;
+				UE_LOG(LogMilSim, Log, TEXT("Pionier-KI: %s sprengt %s"), *Node->Name, *Obstacle.Definition->DisplayName.ToString());
+			}
+			break;
+		}
+		if (bBreaching || bBreachOrdered)
+		{
+			continue;
+		}
+		// Eingraben (wenn nicht gesprengt wird): Verband haelt (kein Auftrag, kein Kontakt), keine eigene Stellung bzw. Baustelle in 20 m
+		EMilOrgAIState State;
+		const bool bIdle = !Members.ContainsByPredicate([&](FMilUnitId U) { return Store.FindOrderState(U)->CurrentCommand.IsValid(); });
+		if (Foxhole && AI->GetOrgState(Root, State) && State == EMilOrgAIState::Hold && bIdle
+			&& !Structures.ContainsByPredicate([&](const FMilStructureState& S) { return !S.bDestroyed && S.Faction == Node->Faction
+				&& FVector::DistSquared2D(S.Location, Center) <= FMath::Square(2000.f); }))
+		{
+			const FMilUnitTransform* Leader = Store.FindTransform(Node->Commander.IsValid() ? Node->Commander : Members[0]);
+			const float Yaw = Leader ? Leader->Yaw : 0.f;
+			if (StartBuild(Members, *Foxhole, Center + FRotator(0.f, Yaw, 0.f).Vector() * 300.f, Yaw, Node->Faction) != INDEX_NONE)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Pionier-KI: %s graebt sich ein"), *Node->Name);
+			}
 		}
 	}
 }

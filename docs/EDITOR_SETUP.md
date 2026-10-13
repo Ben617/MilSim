@@ -59,6 +59,13 @@ Erzeugte Assets:
 | `create_groupings_content.py` | Ebenenregel (Zug/Kompanie führen Trupps), `DA_Org_Team{MG, AT, Sniper, Observer, Pioneer}`, gemischte Gruppe, `DA_Org_PlatoonSupport`, `DA_Org_PlatoonCombined` (Lastfall), Doktrin-Rollen der Angriffsdoktrinen. **Nach `create_phase1_content.py` erneut ausführen** (Phase 1 setzt die Ebenenregeln zurück) |
 | `create_firesupport_map.py` | Übungskarte `L_FireSupport_Test` (wird jedes Mal neu angelegt) |
 
+### Pioniere (nach den Logistik-Skripten)
+
+| Skript | Inhalt |
+|---|---|
+| `create_engineering_content.py` | Bauwerke `/Game/MilSim/Data/Structures/DA_Structure_*` (Schützenloch, Graben, Sandsack-/MG-Stellung, Bunker, Gebäude, Stacheldraht, Panzersperre, Barrikade), Fähigkeitsprofil des Pioniers |
+| `create_engineering_map.py` | Übungskarte `L_Engineering_Test` (Pioniertrupp, Zug, Gruppe mot.; Draht, Panzersperre, Minenfeld, IEDs; roter Bunker, Gräben, Gebäude; wird jedes Mal neu angelegt) |
+
 ### Logistik (Phase 6, nach den Skripten oben)
 
 | Skript | Inhalt |
@@ -121,6 +128,10 @@ Erzeugte Assets:
 | Panel: Reiter **Verbände / Fahrzeuge** | Fahrzeugbaum mit Zustand und Filter (eigene/einsatzbereit/beschädigt/alle); Klick wählt, Doppelklick fokussiert die Kamera (K-M5) |
 | Leiste „Versorgen“, Rechtsklick auf eigene Einheit | Logistiktrupp (bzw. sein Fahrzeug) versorgt deren obersten Verband: Aufsitzen, ggf. Depot und Laden, Fahrt, Ausgabe, Rückkehr; Ablauf im Baum „[Versorgen: …]“ (P6-M4) |
 | Leiste „Laden“ / „Entladen“ | Nachschubfahrzeug im Ladebereich eines eigenen Depots bis zur Sollbeladung beladen bzw. entladen (P6-M3) |
+| Leiste „Bauen“ → Bauwerk, Rechtsklick | Baustelle am Ort (Front vom Schwerpunkt der Bauenden weg); Graben, Bunker, Sperren nur mit Pionieren (ENG-M2) |
+| Leiste „Gasse räumen“, Rechtsklick hinter ein bekanntes Minenfeld | Pioniere räumen eine Gasse (grün auf der Minimap) (ENG-M5) |
+| Leiste „Entschärfen“, Rechtsklick auf eine bekannte Sprengfalle | ein EOD-Pionier entschärft sie (20 s) (ENG-M6) |
+| Zusatzwaffe „Sprengladung“, Rechtsklick auf Bunker/Sperre | Pionier legt die Ladung, geht zurück, Zündung – zerstört Bunker, Panzersperre, Draht |
 | Leiste „Instandsetzen“, Rechtsklick auf eigenes Fahrzeug | Soldaten gehen zum Fahrzeug und reparieren: ohne Instandsetzer bis 25 %, mit Instandsetzer und Ersatzteilen bis 100 %, Werkstattwagen/Depot ×3 (P6-M5) |
 | Feueranforderung scharf → Zeile „Waffe“ | Mörser/Geschütz wählen (oder im Gelände anklicken), dann Rechtsklick auf das Ziel; „automatisch“ = nächste freie Waffe (K-M6) |
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
@@ -182,6 +193,17 @@ Headless-Prüfung der Karte:
 - **Formationskapitel:** Panel-Abschnitt „Formation“ zeigt die erlaubten Formationen der Auswahl (aktive gelb, Klick setzt sie; „– jetzt …“ = Ersatzform in Bewegung), HUD-Zeile „Formation: …“. Trupp: Keil, Diamant, Linie hintereinander/nebeneinander, 360°. Gruppe: Schützenreihe (Standard; Führer nach dem ersten Drittel, Stellvertreter hinten, Seiten gesichert), Schützenrudel (Führer Mitte), Linie hintereinander/nebeneinander, 360° (nur im Stand: in Bewegung Schützenreihe, am Ziel wieder Ring). Zug: Kolonne 3 × n, hintereinander, nebeneinander (Standard); Kompanie und höher: hintereinander, nebeneinander. Fahrzeuge (Strg + Num): Kolonne (Standard, Spur des ersten, ~25 m), Gefechtsgliederung (~50 m), 360° und verteilt (unterwegs Kolonne, am Ziel Plätze, bei 360° Front nach außen). Der See ist als blaue Fläche mit Sandufer sichtbar; Rechtsklick ins Wasser mit Soldaten/Jeeps: „Ziel im Wasser (nicht erreichbar)“.
 - **Taktikkapitel:** Panel-Abschnitt „Taktik“: Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten, dazu Niederhalten und Unterdrücken. Schaltfläche klicken (gelb = scharf), dann Rechtsklick auf das Ziel (Ort; bei Unterdrücken einen Gegner). HUD: „Taktik: <Taktik>: <Phase> – <was geschieht>“. Überschlagen: Trupps (bzw. Gruppen) springen im Wechsel ~40 m, der stehende Teil hält bekannte Gegner nieder. Verteidigen: Abschnitte nebeneinander in Deckung, Feuer erst ab 250 m bzw. unter Beschuss. Verzögern: Stellungen alle 150 m zum Ziel, Wechsel bei Gegner unter 200 m oder 25 % Verlusten. Beobachten: liegen, Feuer halten, Kontakte werden gemeldet (Log), Feuer erst bei Entdeckung. Die Gegner-KI nutzt überschlagend angreifen/ausweichen, Verteidigen und Niederhalten. Lastfall: `MilSim.Bench.Run Tactics 5040`.
 - **Nahkampf und Erfahrung:** Panel-Details zeigen Erfahrung (Rekrut, Regulär, Erfahren, Veteran, Elite; Punkte) und Handgranaten. Panel „Taktik“: „Handgranate“ + Rechtsklick auf einen Ort (die zwei nächsten Soldaten werfen, bis 30 m, nie mit Eigenen im Splitterradius), „Nahkampf“ + Rechtsklick auf einen Gegner (Ansturm bis 30 m, Ergebnis im Log). Im Angriff wirft der Zug ab 25 m Handgranaten auf Gegner in Deckung und stürmt unter 5 m in den Nahkampf. Gebrochene Gegner ergeben sich (blass dargestellt, „gefangen“). Soldaten gewinnen Erfahrung durch Treffer, Zeit unter Beschuss und überstandene Gefechte.
+
+## Sichttest Pioniere
+
+Karte `L_Engineering_Test`, Play:
+1. Roter Bunker, Gräben, Gebäude, Draht und Panzersperre als Würfel sichtbar; Minenfeld und Sprengfallen unsichtbar.
+2. Gruppe mot. auf die Straße (Süden) nach Osten schicken: die Jeeps umfahren die Panzersperre; auf der Strasse detoniert eine Sprengfalle bzw. ein Jeep löst im Minenfeld aus (danach rot auf der Minimap).
+3. Pioniertrupp → Zusatzwaffe Sprengladung → Rechtsklick auf die Panzersperre: Sperre fällt, Jeeps fahren gerade.
+4. Pioniertrupp → „Gasse räumen“ → Rechtsklick hinter das Minenfeld: grüne Gasse, Jeeps können hindurch.
+5. Zug nach Norden: Pioniere erkennen die Sprengfalle (orange Raute) → „Entschärfen“.
+6. Pioniertrupp → „Bauen“ → Graben → Rechtsklick: Baustelle wächst; Zug → „Bauen“ → Schützenloch.
+7. Mörser/Feueranforderung auf den Bunker: hält; Sprengladung an den Bunker: fällt (flach), Besatzung verwundet.
 
 ## Sichttest Logistik
 

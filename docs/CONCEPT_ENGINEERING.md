@@ -1,6 +1,6 @@
 # CONCEPT_ENGINEERING.md – Konzept: Pioniere, Feldbefestigung und Sperren
 
-Stand: 2026-10-13. **Konzept, Entscheidungen §8 weitgehend getroffen** (Benutzer 2026-10-13). Umsetzung als eigenes Kapitel **nach Phase 6** (Logistik).
+Stand: 2026-10-13. **Abgeschlossen** (ENG-M1 … ENG-M7, Tag `engineering`, Ergebnis §9). Entscheidungen §8 (Benutzer 2026-10-13); Kapitel nach Phase 6.
 Vorgaben des Benutzers (2026-10-13): **Fähigkeitsprofil der Pioniere**; erste **Gebäude, Gräben, normale Stellungen, Bunker** usw.; **Minen, Panzersperren, Stacheldraht, IEDs** usw. – jeweils als Konzept.
 
 ## 1. Ziel
@@ -106,3 +106,22 @@ Das Gelände wird **formbar**: Verteidiger graben sich ein und sperren, Angreife
 4. **Schützenminen:** auf später verschoben (Hinweis: durch das Ottawa-Übereinkommen in vielen Staaten geächtet).
 5. **IEDs für den Spieler:** auf später verschoben (zunächst Szenario/KI).
 8. **Budget:** Lastfall Fortified ≤ 6 / ≤ 12 ms – wie vorgeschlagen, bis auf Widerspruch.
+
+## 9. Ergebnis (Abschluss ENG-M7, 2026-10-13)
+
+| Meilenstein | Umsetzung | Tests |
+|---|---|---|
+| ENG-M1 Bauwerksmodell | `UMilStructureDefinition` (Grundriss, Plätze, Schutz je Bedrohung, Volltreffer, Tarnung, LP, Bauarbeit, Material, Fähigkeiten), `UMilEngineeringSubsystem` (Bauwerksspeicher, Soldat → Bauwerk alle 0,5 s über das Raumraster), Schutzfaktor bei Treffern und Explosionen im Kampfsystem, Plätze als hohe Deckungspunkte, `AMilStructureActor`; Fähigkeitsprofil Pionier (Fortify, Obstacle, MineLaying, MineClearing, Breaching, EOD) | Core `Engineering.Structure`, PIE `Trench` (Graben 44 % des Schadens im Freien) |
+| ENG-M2 Bauen | `MilSim.Command.Build`: Baustelle, Arbeit je Soldat 1/s bzw. 2,5/s mit Fortify, Pflicht-Fähigkeiten, Material aus Laderaum/Depot, Darstellung wächst; Zeile „Bauen“ in der Befehlsleiste | PIE `Build` |
+| ENG-M3 Bunker und Gebäude | Bauwerksschaden durch Explosionen je Bedrohung, Schadensstufe (halber Schutz), Zerstörung mit Einsturzschaden; Bunker hält Steilfeuer, fällt durch eine Sprengladung; Gebäude als Platzhalter | PIE `Bunker` |
+| ENG-M4 Sperren | Stacheldraht (teure Navmesh-Fläche), Panzersperre und Barrikade (Navmesh nur für Fahrzeuge gesperrt, `UMilNavArea_VehicleBlocked`), Wirkung ab Fertigstellung, beseitigt durch Sprengung | PIE `TankTrap` |
+| ENG-M5 Minen | Panzerminenfelder (Szenario), Auslösung nach Dichte beim Durchfahren, Wissen je Fraktion, Aufklären durch Pioniere, `MilSim.Command.ClearLane` (Gasse), Minimap | PIE `Minefield` |
+| ENG-M6 IEDs | Sprengfallen (Druckplatte/Annäherung, Szenario), Erkennen mit Wahrscheinlichkeit (EOD vierfach), `MilSim.Command.Defuse` | PIE `IED` |
+| ENG-M7 KI und Abschluss | Fahrzeugpfade umfahren bekannte Minenfelder; KI gräbt sich im Halten ein (Schützenloch), KI-Pioniere sprengen gegnerische Sperren in 60 m; Org-KI entscheidet nicht neu, während eine Sprengladung gelegt wird; Lastfall **Fortified**, Übungskarte `L_Engineering_Test` | PIE `EngineeringAI`, `EngineeringMap`, `MilSimPerf.Stress.Fortified_*` |
+
+**Lastfall Fortified** (5 040 Soldaten, Seite 1 in Grabenabschnitten je Unterverband, Seite 0 greift nach Doktrin an): 3,52 / 5,08 ms ✓ (Ziel ≤ 6 / ≤ 12 ms); Assault im selben Lauf 4,13 / 6,44 ms.
+
+**Grenzen:** Platzhalter-Darstellung (Würfel); Gebäude ohne begehbare Innenräume; keine Bauvorschau (Rechtsklick setzt die Baustelle sofort, Ausrichtung vom Schwerpunkt der Bauenden zum Ziel); Minen nur aus dem Szenario (Verlegen durch Pioniere und Schützenminen später, §8); IEDs nur Szenario/KI, keine Fernzündung; Stacheldraht verlangsamt nicht (nur Wegkosten); Umweg um Minenfelder über zwei Eckpunkte ohne erneute Navmesh-Suche; KI baut nur Schützenlöcher und sprengt nur Sperren in der Nähe.
+
+**Sichttest:** Checkliste in `docs/EDITOR_SETUP.md` („Sichttest Pioniere“).
+

@@ -76,7 +76,7 @@ private:
 	TArray<FGameplayTag> Surfaces;
 
 	// Fahrzeugformationen (F-M4)
-	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints) const;
+	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag()) const;
 	void DriveColumn(TConstArrayView<int32> Indices, const FVector& Goal, const FVector& Direction, float Distance, bool bFast);
 	void DriveToSlots(TConstArrayView<int32> Indices, const FVector& Center, const FVector& Direction, const FMilFormationParams& Params, bool bFast, bool bAlign);
 	void UpdatePendingPlacements();

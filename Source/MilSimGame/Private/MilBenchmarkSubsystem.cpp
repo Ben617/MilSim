@@ -23,6 +23,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
 #include "MilDepotActor.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 
 namespace
@@ -54,7 +55,7 @@ namespace
 	{
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
-			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply;
+			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified;
 	}
 }
 
@@ -170,6 +171,41 @@ void UMilBenchmarkSubsystem::SpawnLogistics()
 	}
 }
 
+void UMilBenchmarkSubsystem::SpawnFortifications()
+{
+	// Lastfall Fortified (ENG-M7): je Unterverband der Seite 1 ein Grabenabschnitt am Schwerpunkt, Front nach Westen
+	UWorld* World = GetWorld();
+	UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+	const UMilStructureDefinition* Trench = Engineering ? Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Trench"), false)) : nullptr;
+	if (!Trench)
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark Fortified: Graben-Definition fehlt (StructureDefinitions)."));
+		return;
+	}
+	const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	int32 Count = 0;
+	for (const FMilOrgId Org : SpawnedOrgs[1])
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		TArray<FMilOrgId> Parts = Node && !Node->Children.IsEmpty() ? Node->Children : TArray<FMilOrgId>({ Org });
+		for (const FMilOrgId Part : Parts)
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Part, Units);
+			FVector Center;
+			if (Store.ComputeCentroid(Units, Center))
+			{
+				// Graben quer zur Front (Laengsachse Y): Yaw 180 = Front nach Westen
+				Engineering->RegisterStructure(*Trench, Center, 180.f, SideFactions[1]);
+				++Count;
+			}
+		}
+	}
+	Engineering->UpdateOccupancy();
+	UE_LOG(LogMilSim, Log, TEXT("Benchmark Fortified: %d Grabenabschnitte"), Count);
+}
+
 void UMilBenchmarkSubsystem::CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const
 {
 	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
@@ -191,7 +227,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 
 	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
 	{
-		if (Units.IsEmpty())
+		if (Units.IsEmpty() || (Scenario == EMilBenchmarkScenario::Fortified && Side == 1))
 		{
 			return;
 		}
@@ -204,7 +240,8 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		FMilCommandRequest Request;
 		Request.IssuerFaction = SideFactions[Side];
 		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
-		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined;
+		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined
+			|| (Scenario == EMilBenchmarkScenario::Fortified && Side == 0);
 		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
 		Request.CommandType = bAssault ? MilSimTags::Command_Assault : MilSimTags::Command_MoveFast;
 		Request.Units = Units;
@@ -314,6 +351,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		if (Config.Scenario == EMilBenchmarkScenario::Supply)
 		{
 			SpawnLogistics();
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Fortified)
+		{
+			SpawnFortifications();
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Tactics)
 		{
@@ -569,7 +610,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -594,6 +635,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Tactics: return TEXT("Tactics");
 	case EMilBenchmarkScenario::Combined: return TEXT("Combined");
 	case EMilBenchmarkScenario::Supply: return TEXT("Supply");
+	case EMilBenchmarkScenario::Fortified: return TEXT("Fortified");
 	default: return TEXT("?");
 	}
 }
@@ -602,14 +644,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

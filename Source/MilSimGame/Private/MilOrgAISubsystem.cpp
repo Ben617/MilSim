@@ -131,6 +131,12 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	{
 		return;
 	}
+	// Pioniere beim Sprengen (ENG-M7): keine neue Entscheidung, die den Anmarsch abbricht
+	if (Active.ContainsByPredicate([&](FMilUnitId U) { const FMilUnitSecondary* S = Store.FindSecondary(U); return S && S->Phase != EMilSecondaryPhase::None
+		&& S->Weapon && S->Weapon->Secondary.Effect == EMilSecondaryEffect::Demolition; }))
+	{
+		return;
+	}
 	if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
 	{
 		Perception.AmmoFraction = Logistics->GetOrgSupplyStatus(Org).AmmoFraction; // P6-M6

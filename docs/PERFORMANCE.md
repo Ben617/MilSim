@@ -23,14 +23,24 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Assault** – je Zug ein **Angriffsauftrag** 200 m nach vorn, zerlegt nach Zugdoktrin (Befehlsketten), Kampf/KI/Moral/Deckung an; Bericht zusätzlich mit Auftragszahl, Soldaten in Deckung, Unterdrückten (P4-M9)
 - **Mech**, **Tactics**, **Combined** – siehe Phase 5, Taktik- und Ausrüstungskapitel
 - **Supply** – wie Fight mit 35 % Munition, Depots und Logistiktrupps (P6-M7)
+- **Fortified** – Verteidiger in Gräben, Angreifer nach Doktrin (ENG-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8).
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
+
+## Stand der Budgets (Abschluss Kapitel Pioniere, ENG-M7, 2026-10-13)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Fortified, Mittel / p99 | ≤ 6 / ≤ 12 ms | **''' + FORT + '''** |
+| Assault / Fight (Vergleich im selben Lauf) | nicht schlechter | ''' + ASSAULT + ''' / ''' + FIGHT + ''' |
+
+**Lastfall Fortified** (ENG-M7): Seite 1 in Grabenabschnitten (einer je Unterverband, Front nach Westen) ohne Befehl, Seite 0 greift je Zug nach Doktrin 200 m an; Kampf/KI an. Ohne Bauwerke kostet das Pioniersystem nichts (frühe Rückkehr); mit Bauwerken eine Rasterabfrage je Bauwerk alle 0,5 s.
 
 ## Stand der Budgets (Abschluss Phase 6, P6-M7, 2026-10-13)
 

@@ -98,9 +98,9 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 **Abgeschlossen** (P6-M1 … P6-M7, Tag `phase-6`, `docs/CONCEPT_PHASE6.md` §12): Güter, Depots, Nachschubfahrzeuge, Logistik- und Instandsetzungstrupp, Versorgen als Ablauf, Instandsetzung, Logistik-KI, Lastfall Supply, Übungskarte `L_Logistics_Test`. Offen für später: Sanität, Abschleppen, automatischer Nachschub für die Spielerseite, Fernsimulation (Phase 7). Die Tabelle unten ist die ursprüngliche Grobplanung.
 
-## Kapitel Pioniere, Feldbefestigung und Sperren (nach Phase 6, laufend)
+## Kapitel Pioniere, Feldbefestigung und Sperren (nach Phase 6)
 
-**Stand:** in Arbeit ab ENG-M1 (Benutzer 2026-10-13). Konzept `docs/CONCEPT_ENGINEERING.md` (Benutzer 2026-10-13): Fähigkeitsprofil der Pioniere, Bauwerke (Schützenloch, Graben, Sandsack-/MG-/Fahrzeugstellung, Bunker, Gebäude, Beobachtungsposten), Sperren (Stacheldraht, Panzersperren, Barrikaden), Minen, IEDs; Meilensteine ENG-M1 … ENG-M7; Entscheidungen §8: nach Phase 6, Schützenminen und IEDs für den Spieler später.
+**Abgeschlossen** (ENG-M1 … ENG-M7, Tag `engineering`, `docs/CONCEPT_ENGINEERING.md` §9): Bauwerke mit Schutz, Bauen, Bunker/Gebäude, Sperren, Minen, IEDs, Pionier-KI, Lastfall Fortified, Übungskarte `L_Engineering_Test`. Konzept `docs/CONCEPT_ENGINEERING.md` (Benutzer 2026-10-13): Fähigkeitsprofil der Pioniere, Bauwerke (Schützenloch, Graben, Sandsack-/MG-/Fahrzeugstellung, Bunker, Gebäude, Beobachtungsposten), Sperren (Stacheldraht, Panzersperren, Barrikaden), Minen, IEDs; Meilensteine ENG-M1 … ENG-M7; Entscheidungen §8: nach Phase 6, Schützenminen und IEDs für den Spieler später.
 
 **Ziel:** Versorgungsketten mit realen, mengenmäßig begrenzten Gütern.
 

@@ -58,6 +58,10 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Bestände (Depots, Laderaum, Soldaten) ändern sich nur im Simulationsschritt über Befehle (`Load`, `Unload`, `Resupply`, `Repair`) und Ereignisse – serverautoritativ geeignet. Replizieren später: Depotbestände und Fraktion (selten), Laderaum je Fahrzeug, Phase laufender Versorgungsaufträge (Anzeige).
 - `FMilInventory` ist ein USTRUCT mit `SaveGame` – speicher- und replizierbar.
 
+## Pioniere (Kapitel Pioniere)
+
+- Bauwerke, Minenfelder und Sprengfallen liegen im `UMilEngineeringSubsystem` (Server); Änderungen über Befehle (`Build`, `ClearLane`, `Defuse`, Sprengladung) und Explosionen. Replizieren später: Bauwerke (Typ, Ort, Fraktion, Fortschritt, Zustand), **Wissen je Fraktion** (Minenfelder/IEDs nur an die wissende Seite senden – sonst Informationsleck), Navmesh-Änderungen auf allen Rechnern aus dem Bauwerkszustand ableiten.
+
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.
