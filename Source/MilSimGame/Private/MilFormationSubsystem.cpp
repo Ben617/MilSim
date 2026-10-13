@@ -648,7 +648,10 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowTrails);
 		UpdateTrails(); // Kurvenlaufen (K-M1): vor den Platzpruefungen und dem Folgeschritt
 	}
-	UpdateFollowerRouting(StepSeconds);
+	{
+		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowRouting);
+		UpdateFollowerRouting(StepSeconds);
+	}
 
 	// Gestaffelte Pruefung: Folger mit Medium/Low werden nicht jeden Schritt geprueft; die Abstandshaltung ueberlaesst
 	// ihnen die Pruefung (Maske je Einheitenindex)
@@ -720,7 +723,10 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 	MilSim::Movement::FollowStep(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
 		Store.GetPaths(), Store.GetStats(), bAnyFrozen ? ActiveEntriesScratch : FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch,
 		SpeedFactorScratch, bAnyFrozen ? ActiveCorrectionsScratch : SlotCorrections, bAnyMarching ? &TrailSlots : nullptr, FollowRemaining);
-	ValidateFollowerSteps();
+	{
+		MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), FollowValidate);
+		ValidateFollowerSteps();
+	}
 	UpdateStalls(StepSeconds);
 
 	if (!SettledScratch.IsEmpty())
@@ -896,13 +902,17 @@ void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)
 		{
 			continue;
 		}
+		// Gestaffelte Pruefung: Platz auf das Navmesh verschieben, Umweg noch noetig? Platz nur berechnen, wenn er gebraucht wird (L-M3)
+		RouteCheckTimers[k] -= StepSeconds;
+		const bool bCheckDue = RouteCheckTimers[k] <= 0.f;
+		if (!bCheckDue && !(NeedsRoute[k] && RouteBudget > 0))
+		{
+			continue;
+		}
 		FMilUnitPath& Path = Store.GetPathsMutable()[Unit];
 		const FVector Location = Store.GetTransforms()[Unit].Location;
 		const FVector RawSlot = ComputeSlotLocation(k);
-
-		// Gestaffelte Pruefung: Platz auf das Navmesh verschieben, Umweg noch noetig?
-		RouteCheckTimers[k] -= StepSeconds;
-		if (RouteCheckTimers[k] <= 0.f)
+		if (bCheckDue)
 		{
 			RouteCheckTimers[k] += RouteCheckInterval;
 			FNavLocation Projected;

@@ -30,57 +30,79 @@ FIntPoint FMilSpatialGrid::CellOf(const FVector& Position) const
 void FMilSpatialGrid::Reset()
 {
 	Cells.Reset();
+	CellIndices.Reset();
+	FineEntries.Reset();
 	CoarseCells.Reset();
+	CoarseIndices.Reset();
+	CoarseEntries.Reset();
+	NumGroups = 0;
 	CachedPositions.Reset();
+}
+
+template <typename MapType>
+void FMilSpatialGrid::SortAndIndex(TArray<FEntry>& Entries, TArray<int32>& OutIndices, MapType& OutRanges, bool bFullSort)
+{
+	// Erster Aufbau: vollstaendig sortieren; danach Einfuegesortierung (nach dem letzten Schritt fast sortiert -> nahezu linear)
+	if (bFullSort)
+	{
+		Entries.Sort();
+	}
+	for (int32 i = 1; i < Entries.Num() && !bFullSort; ++i)
+	{
+		const FEntry Value = Entries[i];
+		int32 j = i - 1;
+		while (j >= 0 && Value < Entries[j])
+		{
+			Entries[j + 1] = Entries[j];
+			--j;
+		}
+		Entries[j + 1] = Value;
+	}
+	OutIndices.SetNumUninitialized(Entries.Num());
+	OutRanges.Reset();
+	for (int32 i = 0; i < Entries.Num(); ++i)
+	{
+		OutIndices[i] = Entries[i].Index;
+		if (i == 0 || Entries[i].Key != Entries[i - 1].Key)
+		{
+			OutRanges.Add(Entries[i].Key, FRange{ i, 1 });
+		}
+		else
+		{
+			++OutRanges.FindChecked(Entries[i].Key).Count;
+		}
+	}
 }
 
 void FMilSpatialGrid::Rebuild(TConstArrayView<FVector> Positions, TConstArrayView<uint8> Groups)
 {
-	// Zellen behalten ihren Speicher; leere Zellen werden entfernt
-	for (TPair<FIntPoint, TArray<int32>>& Pair : Cells)
-	{
-		Pair.Value.Reset();
-	}
 	CachedPositions = Positions;
-	for (int32 Index = 0; Index < Positions.Num(); ++Index)
+	const int32 Num = Positions.Num();
+	// Neue Anzahl: Reihenfolge neu (Indizes aufsteigend); sonst Reihenfolge des letzten Aufbaus behalten
+	const bool bFresh = FineEntries.Num() != Num;
+	if (bFresh)
 	{
-		Cells.FindOrAdd(CellOf(Positions[Index])).Add(Index);
-	}
-	for (auto It = Cells.CreateIterator(); It; ++It)
-	{
-		if (It.Value().IsEmpty())
+		FineEntries.SetNumUninitialized(Num);
+		CoarseEntries.SetNumUninitialized(Num);
+		for (int32 i = 0; i < Num; ++i)
 		{
-			It.RemoveCurrent();
+			FineEntries[i].Index = i;
+			CoarseEntries[i].Index = i;
 		}
 	}
-
-	// Grobes Raster je Gruppe
-	for (TMap<FIntPoint, TArray<int32>>& GroupCells : CoarseCells)
+	NumGroups = 0;
+	for (FEntry& Entry : FineEntries)
 	{
-		for (TPair<FIntPoint, TArray<int32>>& Pair : GroupCells)
-		{
-			Pair.Value.Reset();
-		}
+		Entry.Key = PackCell(CellOf(Positions[Entry.Index]));
 	}
-	for (int32 Index = 0; Index < Positions.Num(); ++Index)
+	for (FEntry& Entry : CoarseEntries)
 	{
-		const int32 Group = Groups.IsValidIndex(Index) ? Groups[Index] : 0;
-		if (CoarseCells.Num() <= Group)
-		{
-			CoarseCells.SetNum(Group + 1);
-		}
-		CoarseCells[Group].FindOrAdd(CoarseCellOf(Positions[Index])).Add(Index);
+		const int32 Group = Groups.IsValidIndex(Entry.Index) ? Groups[Entry.Index] : 0;
+		NumGroups = FMath::Max(NumGroups, Group + 1);
+		Entry.Key = PackCell(CoarseCellOf(Positions[Entry.Index]), Group);
 	}
-	for (TMap<FIntPoint, TArray<int32>>& GroupCells : CoarseCells)
-	{
-		for (auto It = GroupCells.CreateIterator(); It; ++It)
-		{
-			if (It.Value().IsEmpty())
-			{
-				It.RemoveCurrent();
-			}
-		}
-	}
+	SortAndIndex(FineEntries, CellIndices, Cells, bFresh);
+	SortAndIndex(CoarseEntries, CoarseIndices, CoarseCells, bFresh);
 }
 
 void FMilSpatialGrid::QueryRadiusInGroups(const FVector& Center, float Radius, int32 ExcludeGroup, TArray<int32>& OutIndices) const
@@ -93,9 +115,9 @@ void FMilSpatialGrid::QueryRadiusInGroups(const FVector& Center, float Radius, i
 	const FIntPoint Min = CoarseCellOf(Center - FVector(Radius, Radius, 0.f));
 	const FIntPoint Max = CoarseCellOf(Center + FVector(Radius, Radius, 0.f));
 	const double RadiusSq = FMath::Square(static_cast<double>(Radius));
-	for (int32 Group = 0; Group < CoarseCells.Num(); ++Group)
+	for (int32 Group = 0; Group < NumGroups; ++Group)
 	{
-		if (Group == ExcludeGroup || CoarseCells[Group].IsEmpty())
+		if (Group == ExcludeGroup)
 		{
 			continue;
 		}
@@ -103,10 +125,11 @@ void FMilSpatialGrid::QueryRadiusInGroups(const FVector& Center, float Radius, i
 		{
 			for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
 			{
-				if (const TArray<int32>* Cell = CoarseCells[Group].Find(FIntPoint(X, Y)))
+				if (const FRange* Cell = FindCoarse(FIntPoint(X, Y), Group))
 				{
-					for (const int32 Index : *Cell)
+					for (int32 k = Cell->Start; k < Cell->Start + Cell->Count; ++k)
 					{
+						const int32 Index = CoarseIndices[k];
 						if (FVector::DistSquared2D(CachedPositions[Index], Center) <= RadiusSq)
 						{
 							OutIndices.Add(Index);
@@ -147,13 +170,14 @@ void FMilSpatialGrid::QuerySegment(const FVector& A, const FVector& B, float Mar
 					continue;
 				}
 				Visited.Add(Key);
-				const TArray<int32>* Cell = Cells.Find(Key);
+				const FRange* Cell = FindCell(Key);
 				if (!Cell)
 				{
 					continue;
 				}
-				for (const int32 Index : *Cell)
+				for (int32 k = Cell->Start; k < Cell->Start + Cell->Count; ++k)
 				{
+					const int32 Index = CellIndices[k];
 					// Abstand Punkt-Strecke (2D)
 					const FVector2D Q(CachedPositions[Index]);
 					const double T = Length > UE_KINDA_SMALL_NUMBER ? FMath::Clamp(FVector2D::DotProduct(Q - A2, Delta) / (Length * Length), 0.0, 1.0) : 0.0;
@@ -183,10 +207,11 @@ void FMilSpatialGrid::QueryRadius(const FVector& Center, float Radius, TArray<in
 	{
 		for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
 		{
-			if (const TArray<int32>* Cell = Cells.Find(FIntPoint(X, Y)))
+			if (const FRange* Cell = FindCell(FIntPoint(X, Y)))
 			{
-				for (const int32 Index : *Cell)
+				for (int32 k = Cell->Start; k < Cell->Start + Cell->Count; ++k)
 				{
+					const int32 Index = CellIndices[k];
 					if (FVector::DistSquared2D(CachedPositions[Index], Center) <= RadiusSq)
 					{
 						OutIndices.Add(Index);

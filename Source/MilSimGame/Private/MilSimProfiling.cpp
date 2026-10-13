@@ -24,6 +24,8 @@ DEFINE_STAT(STAT_MilSim_Engineering);
 DEFINE_STAT(STAT_MilSim_CombatStations);
 DEFINE_STAT(STAT_MilSim_CombatSecondary);
 DEFINE_STAT(STAT_MilSim_FollowTrails);
+DEFINE_STAT(STAT_MilSim_FollowRouting);
+DEFINE_STAT(STAT_MilSim_FollowValidate);
 DEFINE_STAT(STAT_MilSim_Representation);
 DEFINE_STAT(STAT_MilSim_Hud);
 

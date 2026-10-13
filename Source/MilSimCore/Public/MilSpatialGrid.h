@@ -40,10 +40,49 @@ private:
 	FIntPoint CellOf(const FVector& Position) const;
 	FIntPoint CoarseCellOf(const FVector& Position) const;
 
+	// Flache Speicherung (Kapitel Leistung, L-M3): Indizes nach (Zelle, Index) sortiert, je Zelle ein Bereich.
+	// Die Sortierung vom letzten Neuaufbau wird uebernommen und nur nachsortiert (Einheiten bewegen sich je Schritt wenig).
+	struct FRange
+	{
+		int32 Start = 0;
+		int32 Count = 0;
+	};
+	struct FEntry
+	{
+		int64 Key = 0;		// (Gruppe,) Zelle
+		int32 Index = 0;
+		bool operator<(const FEntry& Other) const { return Key != Other.Key ? Key < Other.Key : Index < Other.Index; }
+	};
+	static int64 PackCell(const FIntPoint& Cell, int32 Group = 0)
+	{
+		return (static_cast<int64>(Group) << 52) | ((static_cast<int64>(Cell.X) & 0x3FFFFFF) << 26) | (static_cast<int64>(Cell.Y) & 0x3FFFFFF);
+	}
+	// Eintraege mit neuen Schluesseln versehen und (fast sortiert) nachsortieren; Bereiche je Zelle in die Map
+	template <typename MapType>
+	static void SortAndIndex(TArray<FEntry>& Entries, TArray<int32>& OutIndices, MapType& OutRanges, bool bFullSort);
+	const FRange* FindCell(const FIntPoint& Cell) const { return Cells.Find(PackCell(Cell)); }
+	const FRange* FindCoarse(const FIntPoint& Cell, int32 Group) const { return CoarseCells.Find(PackCell(Cell, Group)); }
+
+	// Gut gemischter Hash fuer die gepackten Zellschluessel (der Standard-Hash fuer int64 verteilt benachbarte Zellen schlecht)
+	struct FCellKeyFuncs : TDefaultMapHashableKeyFuncs<int64, FRange, false>
+	{
+		static uint32 GetKeyHash(int64 Key)
+		{
+			uint64 X = static_cast<uint64>(Key);
+			X ^= X >> 33; X *= 0xff51afd7ed558ccdULL; X ^= X >> 33; X *= 0xc4ceb9fe1a85ec53ULL; X ^= X >> 33;
+			return static_cast<uint32>(X);
+		}
+	};
+	using FCellMap = TMap<int64, FRange, FDefaultSetAllocator, FCellKeyFuncs>;
 	float CellSize = 2000.f;
 	float CoarseCellSize = 10000.f;
-	TMap<FIntPoint, TArray<int32>> Cells;
-	// Je Gruppe: grobe Zelle -> Indizes
-	TArray<TMap<FIntPoint, TArray<int32>>> CoarseCells;
+	FCellMap Cells;
+	TArray<int32> CellIndices;
+	TArray<FEntry> FineEntries;
+	// Grob je Gruppe: Schluessel enthaelt die Gruppe
+	FCellMap CoarseCells;
+	TArray<int32> CoarseIndices;
+	TArray<FEntry> CoarseEntries;
+	int32 NumGroups = 0;
 	TArray<FVector> CachedPositions;
 };

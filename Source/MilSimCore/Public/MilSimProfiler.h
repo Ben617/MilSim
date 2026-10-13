@@ -29,7 +29,10 @@ enum class EMilSimSegment : uint8
 	Engineering,      // Pioniere (Stellungen, Minen, IEDs)
 	CombatStations,   // Waffenstationen der Fahrzeuge
 	CombatSecondary,  // Nahkampf, Zusatzwaffen, Handgranaten
-	FollowTrails,     // Spur je Anker (Kurvenlaufen)
+	FollowTrails,
+	FollowRouting,	// Umwegplanung der Folger
+	FollowValidate,	// Navmesh-Pruefung der Folgeschritte
+	//     // Spur je Anker (Kurvenlaufen)
 	// je Frame
 	Frame,            // Frame-Zeit (DeltaTime)
 	Representation,   // Darstellung interpolieren

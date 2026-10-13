@@ -174,6 +174,8 @@ const TCHAR* FMilSimProfiler::GetSegmentName(EMilSimSegment Segment)
 	case EMilSimSegment::CombatStations: return TEXT("CombatStations");
 	case EMilSimSegment::CombatSecondary: return TEXT("CombatSecondary");
 	case EMilSimSegment::FollowTrails: return TEXT("FollowTrails");
+	case EMilSimSegment::FollowRouting: return TEXT("FollowRouting");
+	case EMilSimSegment::FollowValidate: return TEXT("FollowValidate");
 	case EMilSimSegment::Frame: return TEXT("Frame");
 	case EMilSimSegment::Representation: return TEXT("Representation");
 	case EMilSimSegment::Hud: return TEXT("Hud");
