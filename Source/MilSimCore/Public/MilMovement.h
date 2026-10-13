@@ -45,6 +45,14 @@ namespace MilSim::Movement
 		float FacingOffset = 0.f;	// Blickrichtung im Stand relativ zum Anker (F-M1)
 	};
 
+	// Platzberechnung (K-M1): ersetzt die starre Formel Anker + Versatz gedreht um die Ankerblickrichtung, z. B. durch
+	// Plaetze auf der Spur des Ankers (Nachfolgerprinzip)
+	struct ISlotProvider
+	{
+		virtual ~ISlotProvider() = default;
+		virtual FVector SlotOf(const FFollowEntry& Entry, const FMilUnitTransform& Anchor, bool bAnchorMoving) const = 0;
+	};
+
 	// Formationsfolgen: jede Einheit strebt ihren Platz relativ zum (bereits aktualisierten) Anker an.
 	// Entries muessen Anker vor Folgern enthalten. Einheiten, die ihren Platz bei stehendem Anker erreichen,
 	// wechseln auf Idle und landen in OutSettledIndices.
@@ -59,7 +67,9 @@ namespace MilSim::Movement
 		const FFollowParams& Params,
 		TArray<int32>& OutSettledIndices,
 		TConstArrayView<float> SpeedFactors = {},		// optional je Einheit: Faktor auf die Aufholgeschwindigkeit (Haltung)
-		TConstArrayView<FVector> TargetCorrections = {});	// optional je Eintrag: Verschiebung des Sollplatzes (Welt)
+		TConstArrayView<FVector> TargetCorrections = {},	// optional je Eintrag: Verschiebung des Sollplatzes (Welt)
+		const ISlotProvider* SlotProvider = nullptr,		// optional: eigene Platzberechnung (K-M1)
+		TArrayView<float> OutRemaining = {});				// optional je Einheit: Restweg zum Platz (K-M2, Vorrang beim Ausweichen)
 
 	// Abstandshaltung: ueberlappende Einheiten (2D, Koerperradien) werden auseinandergeschoben. Nicht bewegliche
 	// Einheiten (Mobile = 0) sind feste Hindernisse, wenn bImmobileAreObstacles, sonst werden sie ignoriert
@@ -73,5 +83,6 @@ namespace MilSim::Movement
 		float QueryMargin,
 		TArray<int32>& OutMovedIndices,
 		bool bImmobileAreObstacles = true,
-		TConstArrayView<FVector> Velocities = {});	// optional: laufende Einheiten weichen stehenden seitlich aus
+		TConstArrayView<FVector> Velocities = {},	// optional: laufende Einheiten weichen stehenden seitlich aus
+		TConstArrayView<float> Remaining = {});		// optional (K-M2): zwei laufende - wer naeher am Ziel ist, hat Vorrang, der andere weicht seitlich aus
 }

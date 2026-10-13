@@ -178,7 +178,14 @@ bool FMilCasualtyIntegrationTest::RunTest(const FString& Parameters)
 			}
 			const FMilUnitTransform* Anchor = Store.FindTransform(Slot->Anchor);
 			const FVector Expected = Anchor->Location + MilSim::Formation::RotateOffset(Slot->Offset, Anchor->Yaw);
-			WorstError = FMath::Max(WorstError, static_cast<float>(FVector::Dist2D(Expected, Store.FindTransform(Unit)->Location)));
+			const float Error = static_cast<float>(FVector::Dist2D(Expected, Store.FindTransform(Unit)->Location));
+			if (Error > 40.f)
+			{
+				AddInfo(FString::Printf(TEXT("Diagnose %s@%s erwartet %s, Anker %s@%s Yaw %.0f, Versatz %s | %s"), *Unit.ToString(), *Store.FindTransform(Unit)->Location.ToCompactString(),
+					*Expected.ToCompactString(), *Slot->Anchor.ToString(), *Anchor->Location.ToCompactString(), Anchor->Yaw, *Slot->Offset.ToString(),
+					*World()->GetSubsystem<UMilFormationSubsystem>()->DescribeFollower(Unit)));
+			}
+			WorstError = FMath::Max(WorstError, Error);
 		}
 		TestEqual(TEXT("Genau ein Ersatz-Wurzelanker"), RootAnchors, 1);
 		TestTrue(FString::Printf(TEXT("Alle auf neuem Sollplatz (max. %.1f cm)"), WorstError), WorstError <= 40.f);

@@ -128,6 +128,22 @@ bool FMilFormationP4IntegrationTest::RunTest(const FString& Parameters)
 		const FMilOrder* MarchOrder = WaitOrder(March, 2000);
 		TestTrue(TEXT("Marsch mit Formationswechsel erfuellt"), MarchOrder && MarchOrder->Status == EMilOrderStatus::Succeeded);
 		Simulation->RunStepsImmediately(20);
+		if (WorstSlotError() >= 60.0)
+		{
+			for (const FMilUnitId Unit : Units)
+			{
+				const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit);
+				const FMilUnitTransform* Anchor = Slot->Anchor.IsValid() ? Store.FindTransform(Slot->Anchor) : nullptr;
+				const double Error = Anchor ? FVector::Dist2D(Store.FindTransform(Unit)->Location, Anchor->Location + MilSim::Formation::RotateOffset(Slot->Offset, Anchor->Yaw)) : 0.0;
+				if (Error >= 60.0)
+				{
+					const FMilUnitPath* Path = Store.FindPath(Unit);
+					AddInfo(FString::Printf(TEXT("Diagnose %s@%s Anker %s@%s Versatz %s Fehler %.0f state=%s wp=%d/%d route=%d detached=%d"), *Unit.ToString(),
+						*Store.FindTransform(Unit)->Location.ToCompactString(), *Slot->Anchor.ToString(), *Anchor->Location.ToCompactString(), *Slot->Offset.ToString(), Error,
+						*Store.FindOrderState(Unit)->State.ToString(), Path->NextWaypoint, Path->Waypoints.Num(), Path->bFormationRoute ? 1 : 0, Slot->bDetached ? 1 : 0));
+				}
+			}
+		}
 		TestTrue(FString::Printf(TEXT("Hintereinander eingenommen (max. Abweichung %.0f cm)"), WorstSlotError()), WorstSlotError() < 60.0);
 
 		// (3) Ziel am Navmesh-Rand (Volumen +-100 m): vordere Plaetze ausserhalb

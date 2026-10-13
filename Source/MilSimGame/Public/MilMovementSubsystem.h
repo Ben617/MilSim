@@ -29,7 +29,9 @@ public:
 	// DeferredValidation (je Einheitenindex, optional): 1 = Navmesh-Pruefung der Verschiebung uebernimmt die gestaffelte
 	// Folger-Pruefung des Formationssystems (Simulations-LOD), hier keine eigene Pruefung
 	// Frozen (optional): 1 = starr mitgefuehrt (aggregierter Verband) -> unbeweglich, keine Pruefung
-	void ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation = {}, TConstArrayView<uint8> Frozen = {});
+	// FollowRemaining (optional, K-M2): Restweg der Folger zum Platz -> Vorrang beim Ausweichen zweier laufender Einheiten
+	void ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation = {}, TConstArrayView<uint8> Frozen = {},
+		TConstArrayView<float> FollowRemaining = {});
 
 	// Debug-Zeichnung (CVar MilSim.Debug.ShowPaths), einmal pro Frame
 	void DrawDebug() const;
@@ -46,6 +48,7 @@ private:
 	TArray<float> SpeedCapScratch;
 	TArray<FVector> SeparationBefore;
 	TArray<float> RadiusScratch;
+	TArray<float> RemainingScratch;
 	TArray<uint8> MobileScratch;
 	TArray<int32> MovedScratch;
 };

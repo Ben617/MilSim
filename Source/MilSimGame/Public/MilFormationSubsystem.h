@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilFormationLayout.h"
 #include "MilMovement.h"
+#include "MilFormationTrail.h"
 #include "MilFormationSubsystem.generated.h"
 
 class UMilFormationDefinition;
@@ -98,6 +99,29 @@ private:
 	void UpdateFollowerRouting(float StepSeconds);
 	void ValidateFollowerSteps();
 	FVector ComputeSlotLocation(int32 EntryIndex) const;
+	// Kurvenlaufen (K-M1): Spur je Anker (Einheitenindex), laeuft der Anker? Vor dem Folgeschritt fortgeschrieben
+	void UpdateTrails();
+	bool IsAnchorMoving(int32 AnchorIndex) const;
+	FVector SlotFor(const MilSim::Movement::FFollowEntry& Entry, const FMilUnitTransform& Anchor, bool bAnchorMoving) const;
+	// Spur je Einheitenindex (Leistung: kein Hash); Owner erkennt einen Indexwechsel (Entfernen tauscht Indizes)
+	struct FTrailState
+	{
+		FMilUnitId Owner;
+		MilSim::Formation::FTrail Trail;
+		bool bWasMoving = false;
+	};
+	TArray<FTrailState> TrailOfUnit;
+	TArray<int32> TrailOfIndex;					// Einheitenindex -> Index in TrailPointers (oder INDEX_NONE)
+	TArray<uint8> MarchingOfIndex;				// Einheitenindex (Anker) -> 1, wenn der oberste Anker seiner Kette einen Pfad ablaeuft
+	// Zuletzt berechneter Platz je Einheitenindex (Folgeschritt) -> Platzpruefungen nutzen ihn (Leistung, K-M1)
+	mutable TArray<FVector> CachedSlotOfIndex;
+	mutable TArray<uint8> CachedSlotValid;			// Einheitenindex -> Formationsrichtung (Wurzel: Blickrichtung; sonst Richtung des Ankers + Platzrichtung)
+	TArray<const MilSim::Formation::FTrail*> TrailPointers;
+public:
+	// Restweg je Einheitenindex zum Formationsplatz aus dem letzten Folgeschritt (-1 = kein Folger), K-M2
+	TConstArrayView<float> GetFollowRemaining() const { return FollowRemaining; }
+private:
+	TArray<float> FollowRemaining;
 
 	TArray<MilSim::Movement::FFollowEntry> FollowEntries;
 	TArray<FVector> SlotCorrections;

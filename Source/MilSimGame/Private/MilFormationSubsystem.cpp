@@ -644,6 +644,7 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 		UpdateStationaryForms();
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	UpdateTrails(); // Kurvenlaufen (K-M1): vor den Platzpruefungen und dem Folgeschritt
 	UpdateFollowerRouting(StepSeconds);
 
 	// Gestaffelte Pruefung: Folger mit Medium/Low werden nicht jeden Schritt geprueft; die Abstandshaltung ueberlaesst
@@ -686,10 +687,36 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 			}
 		}
 	}
+	struct FTrailSlots final : MilSim::Movement::ISlotProvider
+	{
+		const UMilFormationSubsystem* Owner = nullptr;
+		virtual FVector SlotOf(const MilSim::Movement::FFollowEntry& Entry, const FMilUnitTransform& Anchor, bool bAnchorMoving) const override
+		{
+			const FVector Slot = Owner->SlotFor(Entry, Anchor, bAnchorMoving);
+			if (Owner->CachedSlotOfIndex.IsValidIndex(Entry.UnitIndex))
+			{
+				Owner->CachedSlotOfIndex[Entry.UnitIndex] = Slot;
+				Owner->CachedSlotValid[Entry.UnitIndex] = 1;
+			}
+			return Slot;
+		}
+	} TrailSlots;
+	TrailSlots.Owner = this;
+	// Leistung: eigene Platzberechnung nur, wenn ein Verband marschiert (sonst starre Formel im Folgeschritt wie bisher)
+	const bool bAnyMarching = !TrailPointers.IsEmpty();
+	if (bAnyMarching)
+	{
+		CachedSlotOfIndex.SetNumUninitialized(Store.Num());
+		CachedSlotValid.Init(0, Store.Num());
+	}
+	else
+	{
+		CachedSlotValid.Reset();
+	}
+	FollowRemaining.Init(-1.f, Store.Num());
 	MilSim::Movement::FollowStep(Store.GetTransformsMutable(), Store.GetMovementsMutable(), Store.GetOrderStatesMutable(),
 		Store.GetPaths(), Store.GetStats(), bAnyFrozen ? ActiveEntriesScratch : FollowEntries, StepSeconds, MilSim::Movement::FFollowParams(), SettledScratch,
-		SpeedFactorScratch, bAnyFrozen ? ActiveCorrectionsScratch : SlotCorrections);
-
+		SpeedFactorScratch, bAnyFrozen ? ActiveCorrectionsScratch : SlotCorrections, bAnyMarching ? &TrailSlots : nullptr, FollowRemaining);
 	ValidateFollowerSteps();
 	UpdateStalls(StepSeconds);
 
@@ -739,9 +766,112 @@ FVector UMilFormationSubsystem::ComputeSlotLocation(int32 EntryIndex) const
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const MilSim::Movement::FFollowEntry& Entry = FollowEntries[EntryIndex];
 	const FMilUnitTransform& Anchor = Store.GetTransforms()[Entry.AnchorIndex];
-	FVector Slot = Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+	// Auf dem Marsch: Platz aus dem letzten Folgeschritt (Spur-Abfragen nur einmal je Schritt)
+	const bool bMarching = MarchingOfIndex.IsValidIndex(Entry.AnchorIndex) && MarchingOfIndex[Entry.AnchorIndex];
+	if (bMarching && CachedSlotValid.IsValidIndex(Entry.UnitIndex) && CachedSlotValid[Entry.UnitIndex])
+	{
+		FVector Cached = CachedSlotOfIndex[Entry.UnitIndex];
+		Cached.Z = Anchor.Location.Z;
+		return Cached;
+	}
+	FVector Slot = SlotFor(Entry, Anchor, IsAnchorMoving(Entry.AnchorIndex));
 	Slot.Z = Anchor.Location.Z;
 	return Slot;
+}
+
+bool UMilFormationSubsystem::IsAnchorMoving(int32 AnchorIndex) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	return Store.GetPaths().IsValidIndex(AnchorIndex)
+		&& (Store.GetPaths()[AnchorIndex].HasRemainingWaypoints() || Store.GetOrderStates()[AnchorIndex].State == MilSimTags::UnitState_Moving);
+}
+
+FVector UMilFormationSubsystem::SlotFor(const MilSim::Movement::FFollowEntry& Entry, const FMilUnitTransform& Anchor, bool bAnchorMoving) const
+{
+	// In Bewegung: Platz auf der Spur des Ankers (Nachfolgerprinzip, K-M1); im Stand: starre Aufstellung zur Ankerblickrichtung
+	// Nur auf dem Marsch (oberster Anker laeuft einen Pfad); Umgliedern und Einschwenken nach der Ankunft: starre Aufstellung
+	const int32 Trail = TrailOfIndex.IsValidIndex(Entry.AnchorIndex) ? TrailOfIndex[Entry.AnchorIndex] : INDEX_NONE;
+	const bool bMarching = MarchingOfIndex.IsValidIndex(Entry.AnchorIndex) && MarchingOfIndex[Entry.AnchorIndex];
+	if (bAnchorMoving && bMarching && TrailPointers.IsValidIndex(Trail) && !TrailPointers[Trail]->IsEmpty())
+	{
+		const MilSim::Formation::FTrail& AnchorTrail = *TrailPointers[Trail];
+		if (AnchorTrail.bStraight)
+		{
+			return Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, AnchorTrail.HeadingYaw); // gerade Spur: einfache Formel
+		}
+		return MilSim::Formation::TrailSlot(AnchorTrail, Anchor.Location, Entry.Offset);
+	}
+	// Ausserhalb des Marsches: starre Aufstellung zur Blickrichtung des Ankers (wie bisher)
+	return Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+}
+
+void UMilFormationSubsystem::UpdateTrails()
+{
+	// Spur je Anker, nur auf dem Marsch (oberster Anker laeuft einen Pfad): beim Losgehen entlang der Marschrichtung vorbelegt,
+	// dann fortgeschrieben. Leistung: Feld je Einheitenindex statt Hash, Geradheit gestaffelt jeden vierten Schritt.
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 Num = Store.Num();
+	TrailOfIndex.Init(INDEX_NONE, Num);
+	MarchingOfIndex.Init(0, Num);
+	TrailPointers.Reset();
+	if (TrailOfUnit.Num() != Num)
+	{
+		TrailOfUnit.SetNum(Num);
+	}
+	for (int32 k = 0; k < FollowEntries.Num(); ++k)
+	{
+		const MilSim::Movement::FFollowEntry& Entry = FollowEntries[k];
+		const int32 A = Entry.AnchorIndex;
+		if (!Store.GetIdentities().IsValidIndex(A) || TrailOfIndex[A] != INDEX_NONE)
+		{
+			continue;
+		}
+		TrailOfIndex[A] = -2; // besucht
+		FTrailState& State = TrailOfUnit[A];
+		const FMilUnitId Anchor = Store.GetIdentities()[A].Id;
+		if (State.Owner != Anchor)
+		{
+			State = FTrailState();
+			State.Owner = Anchor;
+		}
+		const int32 Root = ChainRootIndex.IsValidIndex(k) ? ChainRootIndex[k] : A;
+		const bool bMarching = Store.GetPaths().IsValidIndex(Root) && Store.GetPaths()[Root].HasRemainingWaypoints();
+		if (!bMarching)
+		{
+			State.bWasMoving = false;
+			continue;
+		}
+		MarchingOfIndex[A] = 1;
+		const FMilUnitTransform& Transform = Store.GetTransforms()[A];
+		const bool bMoving = IsAnchorMoving(A);
+		if (bMoving && (!State.bWasMoving || State.Trail.IsEmpty()))
+		{
+			// Beim Losgehen richtet sich die Formation auf die Marschrichtung aus (erste Pfadrichtung des obersten Ankers);
+			// danach folgt sie in Kurven der Spur
+			float SeedYaw = Transform.Yaw;
+			const FMilUnitPath& RootPath = Store.GetPaths()[Root];
+			if (RootPath.Waypoints.IsValidIndex(RootPath.NextWaypoint))
+			{
+				const FVector ToWaypoint = RootPath.Waypoints[RootPath.NextWaypoint] - Store.GetTransforms()[Root].Location;
+				if (ToWaypoint.SizeSquared2D() > FMath::Square(100.f))
+				{
+					SeedYaw = ToWaypoint.Rotation().Yaw;
+				}
+			}
+			State.Trail.Reset(Transform.Location, SeedYaw);
+			State.Trail.UpdateStraightness(Transform.Location);
+		}
+		if (bMoving)
+		{
+			State.Trail.Record(Transform.Location);
+		}
+		if ((SimLODSubsystem->GetStepIndex() + A) % 4 == 0) // Takt der Simulation (reproduzierbar ab Szenariostart)
+		{
+			State.Trail.UpdateStraightness(Transform.Location);
+		}
+		State.bWasMoving = bMoving;
+		TrailOfIndex[A] = TrailPointers.Add(&State.Trail);
+	}
 }
 
 void UMilFormationSubsystem::UpdateFollowerRouting(float StepSeconds)

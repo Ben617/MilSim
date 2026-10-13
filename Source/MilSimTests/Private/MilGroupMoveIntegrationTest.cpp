@@ -198,6 +198,18 @@ bool FMilGroupMoveIntegrationTest::RunTest(const FString& Parameters)
 		}
 		Centroid /= FMath::Max(1, Positions.Num());
 		TestEqual(TEXT("28 eigene Einheiten"), Positions.Num(), 28);
+		if (FVector::Dist2D(Centroid, Target) >= Spacing)
+		{
+			for (int32 i = 0; i < Store.Num(); ++i)
+			{
+				if (Store.GetIdentities()[i].Faction != Faction) { continue; }
+				const FMilUnitFormationSlot& Slot = Store.GetFormationSlots()[i];
+				const int32 A = Store.IndexOf(Slot.Anchor);
+				AddInfo(FString::Printf(TEXT("Diagnose %s@%s Yaw %.0f Anker %s Yaw %.0f Versatz %s"), *Store.GetIdentities()[i].Id.ToString(), *Store.GetTransforms()[i].Location.ToCompactString(),
+					Store.GetTransforms()[i].Yaw, *Slot.Anchor.ToString(), A != INDEX_NONE ? Store.GetTransforms()[A].Yaw : -1.f, *Slot.Offset.ToString()));
+			}
+			AddInfo(FString::Printf(TEXT("Ziel %s, Mitte %s"), *Target.ToCompactString(), *Centroid.ToCompactString()));
+		}
 		TestTrue(FString::Printf(TEXT("Gruppenmitte am Ziel (Abweichung %.0f cm)"), FVector::Dist2D(Centroid, Target)), FVector::Dist2D(Centroid, Target) < Spacing);
 		TestTrue(FString::Printf(TEXT("Mindestabstand eingehalten (%.0f cm)"), MinDistance), MinDistance > Spacing * 0.9f);
 

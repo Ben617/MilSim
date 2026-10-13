@@ -720,6 +720,34 @@ namespace MilSim::Formation
 				break;
 			}
 		}
+		// Verbesserung (K-M2): Paare tauschen, wenn die Summe der Wege kuerzer wird - gekreuzte Wege verschwinden dabei
+		// (Dreiecksungleichung); begrenzte Durchlaeufe, deterministische Reihenfolge
+		auto Dist = [&](int32 e, int32 s) { return FVector2D::Distance(ElementPositions[e], Slots[s]); };
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			bool bImproved = false;
+			for (int32 a = 0; a < Num; ++a)
+			{
+				for (int32 b = a + 1; b < Num; ++b)
+				{
+					const int32 Sa = OutSlotOfElement[a], Sb = OutSlotOfElement[b];
+					if (Sa == INDEX_NONE || Sb == INDEX_NONE)
+					{
+						continue;
+					}
+					if (Dist(a, Sb) + Dist(b, Sa) < Dist(a, Sa) + Dist(b, Sb) - 1.0)
+					{
+						OutSlotOfElement[a] = Sb;
+						OutSlotOfElement[b] = Sa;
+						bImproved = true;
+					}
+				}
+			}
+			if (!bImproved)
+			{
+				break;
+			}
+		}
 	}
 
 	void BuildFollowAssignments(const FMilOrganizationModel& Model, FParamsLookup Params, FUnitFilter IsAvailable, TArray<FFollowAssignment>& OutAssignments)

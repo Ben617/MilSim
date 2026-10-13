@@ -93,7 +93,8 @@ void UMilMovementSubsystem::DrawDebug() const
 #endif
 }
 
-void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation, TConstArrayView<uint8> Frozen)
+void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TConstArrayView<uint8> DeferredValidation, TConstArrayView<uint8> Frozen,
+	TConstArrayView<float> FollowRemaining)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const int32 Num = Store.Num();
@@ -116,7 +117,15 @@ void UMilMovementSubsystem::ResolveSeparation(const FMilSpatialGrid& Grid, TCons
 	{
 		Velocities.Add(Movement.Velocity);
 	}
-	MilSim::Movement::ResolveSeparation(Store.GetTransformsMutable(), RadiusScratch, MobileScratch, Grid, 100.f, MovedScratch, false, Velocities);
+	// Restweg je Einheit (K-M2): Folger aus dem Folgeschritt, Pfadgaenger bis zum Pfadende
+	RemainingScratch.SetNumUninitialized(Num);
+	for (int32 i = 0; i < Num; ++i)
+	{
+		const FMilUnitPath& Path = Store.GetPaths()[i];
+		RemainingScratch[i] = FollowRemaining.IsValidIndex(i) && FollowRemaining[i] >= 0.f ? FollowRemaining[i]
+			: Path.HasRemainingWaypoints() ? static_cast<float>(FVector::Dist2D(Store.GetTransforms()[i].Location, Path.Waypoints.Last())) : 0.f;
+	}
+	MilSim::Movement::ResolveSeparation(Store.GetTransformsMutable(), RadiusScratch, MobileScratch, Grid, 100.f, MovedScratch, false, Velocities, RemainingScratch);
 
 	if (!FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
 	{

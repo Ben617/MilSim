@@ -199,7 +199,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Separation);
-			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask(), ExcludedMask);
+			MovementSubsystem->ResolveSeparation(SpatialGrid, FormationSubsystem->GetDeferredValidationMask(), ExcludedMask, FormationSubsystem->GetFollowRemaining());
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Combat);

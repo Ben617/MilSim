@@ -95,7 +95,9 @@ namespace MilSim::Movement
 		const FFollowParams& Params,
 		TArray<int32>& OutSettledIndices,
 		TConstArrayView<float> SpeedFactors,
-		TConstArrayView<FVector> TargetCorrections)
+		TConstArrayView<FVector> TargetCorrections,
+		const ISlotProvider* SlotProvider,
+		TArrayView<float> OutRemaining)
 	{
 		if (DeltaSeconds <= 0.f)
 		{
@@ -120,7 +122,8 @@ namespace MilSim::Movement
 			const bool bAnchorMoving = Paths[Entry.AnchorIndex].HasRemainingWaypoints()
 				|| OrderStates[Entry.AnchorIndex].State == MilSimTags::UnitState_Moving;
 
-			FVector Desired = Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+			FVector Desired = SlotProvider ? SlotProvider->SlotOf(Entry, Anchor, bAnchorMoving)
+				: Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
 			if (TargetCorrections.IsValidIndex(EntryIndex))
 			{
 				Desired += TargetCorrections[EntryIndex]; // z. B. Platz aus einem Hindernis auf das Navmesh verschoben
@@ -152,6 +155,10 @@ namespace MilSim::Movement
 			Transform.Yaw = FMath::FixedTurn(Transform.Yaw, TargetYaw, Params.TurnRateDegreesPerSecond * DeltaSeconds);
 
 			const float Remaining = Distance - StepLength;
+			if (OutRemaining.IsValidIndex(Entry.UnitIndex))
+			{
+				OutRemaining[Entry.UnitIndex] = Remaining;
+			}
 			if (!bAnchorMoving && Remaining <= Params.SettleTolerance)
 			{
 				Movement.Velocity = FVector::ZeroVector;
@@ -174,7 +181,7 @@ namespace MilSim::Movement
 {
 	void ResolveSeparation(TArrayView<FMilUnitTransform> Transforms, TConstArrayView<float> Radii, TConstArrayView<uint8> Mobile,
 		const FMilSpatialGrid& Grid, float QueryMargin, TArray<int32>& OutMovedIndices, bool bImmobileAreObstacles,
-		TConstArrayView<FVector> Velocities)
+		TConstArrayView<FVector> Velocities, TConstArrayView<float> Remaining)
 	{
 		constexpr float MovingSpeed = 10.f; // ab hier gilt eine Einheit als laufend (cm/s)
 		auto IsMoving = [&](int32 Index)
@@ -242,6 +249,17 @@ namespace MilSim::Movement
 				{
 					Moved[j] = 1;
 					continue;
+				}
+				// Zwei laufende (K-M2): wer naeher am Ziel ist, hat Vorrang; der andere weicht seitlich aus (kein Gegeneinanderschieben)
+				if (bMovingI && bMovingJ && Remaining.IsValidIndex(i) && Remaining.IsValidIndex(j))
+				{
+					const bool bIYields = Remaining[i] > Remaining[j] || (Remaining[i] == Remaining[j] && i > j);
+					const int32 Yielder = bIYields ? i : j;
+					if (Sidestep(Yielder, bIYields ? j : i, Overlap))
+					{
+						Moved[Yielder] = 1;
+						continue;
+					}
 				}
 
 				const float ShareI = Mobile[i] ? (Mobile[j] ? 0.5f : 1.f) : 0.f;

@@ -490,6 +490,15 @@ bool FMilTacticDefendDelayTest::RunTest(const FString& Parameters)
 		C.PlaceRed(); // Gegner bleibt zurueck
 		C.RunWhile([&]() { return C.Op(C.SquadUnits[0]) != nullptr; }, 3000);
 		const float Distance = static_cast<float>(FVector::Dist2D(C.Center(C.SquadUnits), Final));
+		if (C.Op(C.SquadUnits[0]) != nullptr)
+		{
+			for (const FMilUnitId U : C.SquadUnits)
+			{
+				const FMilUnitFormationSlot* Slot = C.Store->FindFormationSlot(U);
+				AddInfo(FString::Printf(TEXT("Diagnose %s@%s state=%s anker=%s vel=%.0f"), *U.ToString(), *C.Store->FindTransform(U)->Location.ToCompactString(),
+					*C.Store->FindOrderState(U)->State.ToString(), Slot ? *Slot->Anchor.ToString() : TEXT("-"), C.Store->FindMovementMutable(U)->Velocity.Size2D()));
+			}
+		}
 		TestTrue(FString::Printf(TEXT("Letzte Stellung bezogen, Verzoegern beendet (%.0f cm)"), Distance), C.Op(C.SquadUnits[0]) == nullptr && Distance < 2500.f);
 		return true;
 	}));
