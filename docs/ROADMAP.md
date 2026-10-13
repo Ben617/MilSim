@@ -92,7 +92,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 
 ## Kapitel Korrekturen (Benutzer 2026-10-13)
 
-**Stand:** Konzept `docs/CONCEPT_CORRECTIONS.md`, Entscheidungen getroffen, **vor Phase 6**: Kurvenlaufen nach dem Nachfolgerprinzip, Formationswechsel ohne Gewusel, Befehlsleiste unten (nur bei Auswahl, nur mögliche Aktionen), Reiter Verbände/Fahrzeuge, Feuerauftrag an eine gewählte Waffe, Einsatzregel je Verband mit Vererbung (K-M1 … K-M7).
+**Abgeschlossen** (K-M1 … K-M7, Tag `corrections`, `docs/CONCEPT_CORRECTIONS.md` §9); Combined-Mittel 6,51 ms dem Benutzer vorgelegt. Inhalt: Kurvenlaufen nach dem Nachfolgerprinzip, Formationswechsel ohne Gewusel, Befehlsleiste unten (nur bei Auswahl, nur mögliche Aktionen), Reiter Verbände/Fahrzeuge, Feuerauftrag an eine gewählte Waffe, Einsatzregel je Verband mit Vererbung (K-M1 … K-M7).
 
 ## Phase 6 – Logistik
 

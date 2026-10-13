@@ -1,6 +1,6 @@
 # CONCEPT_CORRECTIONS.md – Kapitel Korrekturen
 
-Stand: 2026-10-13. **Entscheidungen getroffen** (§6, Benutzer 2026-10-13); Kapitel **vor Phase 6**, Start mit K-M1 nach „ok“. Sammelkapitel für Kleinigkeiten, die korrigiert bzw. ergänzt werden (Benutzer 2026-10-13). Weitere Punkte können jederzeit ergänzt werden (§5).
+Stand: 2026-10-13. **Abgeschlossen** (K-M1 … K-M7, Tag `corrections`, Ergebnis §9). Entscheidungen §6 (Benutzer 2026-10-13); Kapitel vor Phase 6. Sammelkapitel für Kleinigkeiten, die korrigiert bzw. ergänzt werden (Benutzer 2026-10-13). Weitere Punkte können jederzeit ergänzt werden (§5).
 
 ## 1. Punkte des Benutzers
 
@@ -118,3 +118,20 @@ Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden
 3. **K2:** Leiste nur bei Auswahl.
 4. **K3:** Reiter mit Bäumen darin.
 5. **Weitere Punkte:** K4 (nur mögliche Aktionen), K5 (Waffe für die Feueranforderung wählen), K6 (Formationswechsel ohne Gewusel), K7 (Einsatzregel je Verband mit Vererbung, ergänzt 2026-10-13).
+
+## 9. Ergebnis (Abschluss K-M7, 2026-10-13)
+
+| Meilenstein | Umsetzung | Tests |
+|---|---|---|
+| K-M1 Kurven | `MilSim::Formation::FTrail` (Spur je Anker: Punkte alle 1 m, höchstens 200, beim Losgehen 60 m entlang der Marschrichtung vorbelegt), `TrailSlot` (Plätze in Spur-Koordinaten, Querrichtung über den doppelten Seitenabstand geglättet, Innenflügel auf 80 % des Kurvenradius begrenzt, Elemente vor dem Anker geradlinig); `ISlotProvider` im `FollowStep`, Spur nur auf dem Marsch (Wurzel läuft einen Pfad), gerade Spur → einfache Formel (Leistung); im Stand starre Aufstellung | Core `MilSim.Core.Corrections.FormationTrail`, PIE `MilSim.Game.Integration.FormationCurve` (Rückwärtsanteil < 5 %) |
+| K-M2 Formationswechsel | Platzzuordnung mit Paartausch (Summe der Wege minimal, kreuzungsfrei), Vorrang nach Restweg beim Ausweichen zweier laufender Soldaten (der mit mehr Restweg weicht seitlich aus) | PIE `MilSim.Game.Integration.FormationChange` (Wegverhältnis Mittel < 1,3) |
+| K-M3 Einsatzregel je Verband | `FMilOrgNode::ROE` (leer = übernimmt), `FMilUnitCombat::bROEOverride`, `FMilOrganizationModel::ResolveROE`; Befehl: vollständig gewählte Verbände erhalten die Regel als eigene, einzeln gewählte Soldaten eine eigene Einstellung, `MilSim.ROE.Inherit` („Übernehmen“) löscht sie; manuell geänderte Unterverbände behalten ihre Regel; Taktik/KI setzen die Regel nur vorübergehend (`FMilCommandRequest::bTemporaryROE`), nach einer Taktik `RefreshROE`; Anzeige „eigene / Verband / übernommen“ | PIE `MilSim.Game.Integration.ROEInheritance` |
+| K-M4 Befehlsleiste | `SMilCommandBar` (unten rechts neben der Minimap, nur bei Auswahl), nur verfügbare Befehle (`UMilCommandSubsystem::GetAvailableCommands`), Haltung, Einsatzregel mit „Übernehmen“, Formation, Taktik/Feuer; `SMilTopBar` oben rechts (alle Feuer frei/halten, Tempo); Panel: Statistik/Leistung einklappbar, Einsatzregel je Verband im Baum | PIE `MilSim.Game.Integration.CommandAvailability` |
+| K-M5 Fahrzeugbaum | Reiter „Verbände | Fahrzeuge“, `MilSim::VehicleList::Build` (Zustand je Fahrzeug: Besatzung, Fahrer/Schütze, Kraftstoff, Munition, Schaden, bewegungsunfähig, Wrack; Filter eigene/einsatzbereit/beschädigt/alle), Klick wählt, Doppelklick fokussiert | PIE `MilSim.Game.Integration.VehicleList` |
+| K-M6 Feuerauftrag an Waffe | `UMilCombatSubsystem::CollectFireSupport` (erreichbare Steilfeuerwaffen, gleiche Reihenfolge wie die Vergabe), Wahl in der Leiste bzw. Klick auf Mörser/Geschütz; der Befehl trägt die Waffe in `TargetUnit`/`TargetVehicle` | PIE in `CommandAvailability` (gewählter, entfernterer Mörser feuert) |
+
+**Lastfälle** (5 040 Soldaten, nach K-M6): Combined 6,51 / 12,08 ms, Fight 6,01 / 8,73, Mech 7,78 / 10,88, Tactics 4,60 / 7,10, Move 3,10 ms (`docs/PERFORMANCE.md`). Combined liegt im Mittel knapp über dem Ziel 6 ms (vorher 5,72): Formationsfolge mit Spur (+0,35 ms) und veränderter Gefechtsverlauf; **dem Benutzer vorgelegt**.
+
+**Grenzen:** Plätze außerhalb des Navmesh lassen Soldaten an der Kante pendeln; die Verfügbarkeitsprüfung steuert nur die Anzeige (die Befehlsannahme lehnt nicht ab, um Taktiken/KI nicht zu brechen); Leiste ohne Tastenbelegung für neue Schaltflächen; Fahrzeugbaum ohne Sortierung.
+
+**Sichttest:** Checkliste in `docs/EDITOR_SETUP.md` („Sichttest Korrekturen“).

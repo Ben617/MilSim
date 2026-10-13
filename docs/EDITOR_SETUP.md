@@ -108,7 +108,11 @@ Erzeugte Assets:
 | Strg + Ziffernblock 1 … 4 | Fahrzeugformation: Kolonne / Gefechtsgliederung / 360° / verteilt (nicht Shift: unter Windows macht Shift bei NumLock aus dem Ziffernblock Navigationstasten) |
 | T | Aus der Auswahl einen neuen Trupp bilden |
 | N | Nachladen |
-| B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten |
+| B | Einsatzregel der Auswahl umschalten: Feuer frei / Feuer halten (ganzer Verband gewählt → Regel des Verbandes, Unterverbände ohne eigene Regel übernehmen sie; einzelne Soldaten → eigene Einstellung) |
+| **Befehlsleiste unten** (nur bei Auswahl) | Kopfzeile (Verband/Anzahl, Stärke, Einsatzregel „eigene/Verband/übernommen“, scharf geschalteter Befehl); Befehle, Haltung, Einsatzregel inkl. **„Übernehmen“**, Formation, Taktik/Feuer, Versorgen/Instandsetzen/Laden – nur was die Auswahl ausführen kann (Korrekturen K-M4) |
+| **Kopfleiste oben rechts** | „Alle: Feuer frei/halten“ (oberste eigene Verbände; manuell geänderte behalten ihre Regel), Tempo-Stufen |
+| Panel: Reiter **Verbände / Fahrzeuge** | Fahrzeugbaum mit Zustand und Filter (eigene/einsatzbereit/beschädigt/alle); Klick wählt, Doppelklick fokussiert die Kamera (K-M5) |
+| Feueranforderung scharf → Zeile „Waffe“ | Mörser/Geschütz wählen (oder im Gelände anklicken), dann Rechtsklick auf das Ziel; „automatisch“ = nächste freie Waffe (K-M6) |
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Panel „Taktik“ → Zusatzwaffe (z. B. „Panzerfaust (2)“), Rechtsklick | Zusatzwaffe einsetzen (Ort bzw. Feindfahrzeug); Panzerfaust und Granatpistole schießen bei „Feuer frei“ auch selbstständig |
@@ -168,6 +172,16 @@ Headless-Prüfung der Karte:
 - **Formationskapitel:** Panel-Abschnitt „Formation“ zeigt die erlaubten Formationen der Auswahl (aktive gelb, Klick setzt sie; „– jetzt …“ = Ersatzform in Bewegung), HUD-Zeile „Formation: …“. Trupp: Keil, Diamant, Linie hintereinander/nebeneinander, 360°. Gruppe: Schützenreihe (Standard; Führer nach dem ersten Drittel, Stellvertreter hinten, Seiten gesichert), Schützenrudel (Führer Mitte), Linie hintereinander/nebeneinander, 360° (nur im Stand: in Bewegung Schützenreihe, am Ziel wieder Ring). Zug: Kolonne 3 × n, hintereinander, nebeneinander (Standard); Kompanie und höher: hintereinander, nebeneinander. Fahrzeuge (Strg + Num): Kolonne (Standard, Spur des ersten, ~25 m), Gefechtsgliederung (~50 m), 360° und verteilt (unterwegs Kolonne, am Ziel Plätze, bei 360° Front nach außen). Der See ist als blaue Fläche mit Sandufer sichtbar; Rechtsklick ins Wasser mit Soldaten/Jeeps: „Ziel im Wasser (nicht erreichbar)“.
 - **Taktikkapitel:** Panel-Abschnitt „Taktik“: Angriff, überschlagend angreifen, Ausweichen, überschlagend ausweichen, Verzögern, Verteidigen, Beobachten, dazu Niederhalten und Unterdrücken. Schaltfläche klicken (gelb = scharf), dann Rechtsklick auf das Ziel (Ort; bei Unterdrücken einen Gegner). HUD: „Taktik: <Taktik>: <Phase> – <was geschieht>“. Überschlagen: Trupps (bzw. Gruppen) springen im Wechsel ~40 m, der stehende Teil hält bekannte Gegner nieder. Verteidigen: Abschnitte nebeneinander in Deckung, Feuer erst ab 250 m bzw. unter Beschuss. Verzögern: Stellungen alle 150 m zum Ziel, Wechsel bei Gegner unter 200 m oder 25 % Verlusten. Beobachten: liegen, Feuer halten, Kontakte werden gemeldet (Log), Feuer erst bei Entdeckung. Die Gegner-KI nutzt überschlagend angreifen/ausweichen, Verteidigen und Niederhalten. Lastfall: `MilSim.Bench.Run Tactics 5040`.
 - **Nahkampf und Erfahrung:** Panel-Details zeigen Erfahrung (Rekrut, Regulär, Erfahren, Veteran, Elite; Punkte) und Handgranaten. Panel „Taktik“: „Handgranate“ + Rechtsklick auf einen Ort (die zwei nächsten Soldaten werfen, bis 30 m, nie mit Eigenen im Splitterradius), „Nahkampf“ + Rechtsklick auf einen Gegner (Ansturm bis 30 m, Ergebnis im Log). Im Angriff wirft der Zug ab 25 m Handgranaten auf Gegner in Deckung und stürmt unter 5 m in den Nahkampf. Gebrochene Gegner ergeben sich (blass dargestellt, „gefangen“). Soldaten gewinnen Erfahrung durch Treffer, Zeit unter Beschuss und überstandene Gefechte.
+
+## Sichttest Korrekturen
+
+Karte `L_Phase2_Sandbox` bzw. `L_FireSupport_Test`, Play:
+1. Zug wählen, 40 m geradeaus und während der Fahrt ein Ziel zur Seite: die Formation biegt nach dem Nachfolgerprinzip ab (kein Kreisen um den Führer).
+2. Formation wechseln (Linie → Kolonne → Block): kurze Wege, kein Umherirren.
+3. Zug „Feuer halten“, eine Gruppe „Feuer frei“ → nur sie schießt; Zug „frei“, dann „halten“ → die Gruppe bleibt „frei“; Gruppe „Übernehmen“ → folgt dem Zug. Baum zeigt „(eigene)“.
+4. Befehlsleiste erscheint nur bei Auswahl und zeigt nur Mögliches (z. B. Absitzen nur mit Eingestiegenen, Feueranforderung nur mit erreichbarem Mörser).
+5. Reiter „Fahrzeuge“: Zustände, Filter, Klick/Doppelklick.
+6. `L_FireSupport_Test`: Beobachtungstrupp → Feueranforderung → in der Zeile „Waffe“ das Feldgeschütz wählen → Rechtsklick: das Geschütz feuert, nicht der Mörser.
 
 ## Sichttest Ausrüstung und Spezialisierung
 

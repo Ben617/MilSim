@@ -23,6 +23,7 @@ Spielbar (PIE): Sandbox-Karte, blauer Zug (28 Soldaten, Spieler) gegen rote Grup
 | Taktikkapitel | abgeschlossen (T-M1 … T-M9), Lastfall Tactics (`docs/CONCEPT_TACTICS.md`) | `tactics` |
 | Nahkampf und Erfahrung | abgeschlossen (N-M1 … N-M8) (`docs/CONCEPT_CLOSECOMBAT.md`) | `closecombat` |
 | Ausrüstung und Spezialisierung | abgeschlossen (E-M1 … E-M10), Lastfall Combined (`docs/CONCEPT_EQUIPMENT.md`) | `equipment` |
+| Kapitel Korrekturen | abgeschlossen (K-M1 … K-M7): Kurven, Formationswechsel, Einsatzregel je Verband, Befehlsleiste, Fahrzeugbaum, Waffenwahl (`docs/CONCEPT_CORRECTIONS.md`) | `corrections` |
 
 Tests: **133 Automation-Tests** (`MilSim.*`, ~8 min), davon 58 Ende-zu-Ende-Tests im PIE, plus **41 Lasttests** (`MilSimPerf.*`, ~5 min). Alle grün, Build ohne Warnungen. Wichtig: Filter `RunTests MilSim.` **mit Punkt**.
 
@@ -123,7 +124,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 
 - Lokales Repo, **kein Remote** (Benutzerwunsch). Branch `master`. Git LFS für `*.uasset`/`*.umap`.
 - Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
-- Tags: `phase-1` … `phase-5`, `formations`, `tactics`, `closecombat`, `equipment`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
+- Tags: `phase-1` … `phase-5`, `formations`, `tactics`, `closecombat`, `equipment`, `corrections`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel Ausrüstung und Spezialisierung)
 

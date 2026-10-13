@@ -459,6 +459,19 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel Korrekturen (K-M1 … K-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| Kurvenlaufen (K-M1) | `MilFormationTrail.h` (Core): `FTrail` (Spur, `Record`, `PointAt` per Binärsuche, `UpdateStraightness` mit 10°-Grenze), `TrailSlot`; `UMilFormationSubsystem::UpdateTrails` (Spur je Anker, Wurzel = `ChainRootIndex`, nur auf dem Marsch), `SlotFor` als `MilSim::Movement::ISlotProvider` im `FollowStep` |
+| Formationswechsel (K-M2) | `AssignNearestSlots` mit Paartausch; `ResolveSeparation(…, Remaining)`: zwei laufende Soldaten – der mit größerem Restweg weicht aus; Restweg aus `FollowStep(OutRemaining)` bzw. bis zum Pfadende |
+| Einsatzregel (K-M3) | `FMilOrgNode::ROE`, `FMilOrganizationModel::SetOrgROE`/`ResolveROE`, `FMilUnitCombat::bROEOverride`; `UMilCommandSubsystem::ExecuteROECommand`/`RefreshROE`/`DescribeROE`; `FMilCommandRequest::bTemporaryROE` (Taktik, KI) |
+| Befehlsleiste (K-M4) | `SMilCommandBar`, `SMilTopBar` (privat, Slate); `UMilCommandSubsystem::GetAvailableCommands`; `AMilPlayerController::GetSelectionSummary`/`SubmitBarCommand` |
+| Fahrzeugbaum (K-M5) | `MilVehicleList.h` (`FMilVehicleListEntry`, `MilSim::VehicleList::Build`, Filter); Reiter im `SMilOrgTreePanel` |
+| Feuerauftrag an Waffe (K-M6) | `UMilCombatSubsystem::CollectFireSupport`/`FFireSupportOption`, `RequestFireMission(…, PreferredUnit, PreferredVehicle)`; `AMilPlayerController::GetFireSupportChoices`/`SelectFireSupport` |
+
+Tests: Core `MilSim.Core.Corrections.FormationTrail`; PIE `MilSim.Game.Integration.{FormationCurve, FormationChange, ROEInheritance, CommandAvailability, VehicleList}`.
+
 ## Ausrüstung und Spezialisierung (E-M1 … E-M10)
 
 | Baustein | Aufgabe |

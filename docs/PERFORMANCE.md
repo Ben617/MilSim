@@ -30,6 +30,18 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (Abschluss Kapitel Korrekturen, K-M7, 2026-10-13)
+
+| Budget | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Simulation Combined, Mittel / p99 | ≤ 6 / ≤ 12 ms | **6,51 / 12,08 ms** – knapp über dem Ziel (vorher 5,72 / 11,75): Formationsfolge mit Spur (K-M1, +0,35 ms) und veränderter Gefechtsverlauf (+0,25 ms Kampf); **dem Benutzer vorgelegt** |
+| Simulation Fight, Mittel / p99 | akzeptiert 5,41 / ≤ 8 ms | **6,01 / 8,73 ms** (Folge wie Combined) |
+| Simulation Mech, Mittel / p99 | akzeptiert 7,95 / ≤ 12 ms | **7,78 / 10,88 ms** ✓ |
+| Simulation Tactics, Mittel / p99 | akzeptiert 6,00 / ≤ 10 ms | **4,60 / 7,10 ms** ✓ |
+| Move (Mittel) | – | 3,10 ms (vorher 2,70: Spur und Vorrang beim Ausweichen) |
+
+Befehlsleiste, Fahrzeugbaum und Waffenwahl kosten im Simulationsschritt nichts (Darstellung/Eingabe).
+
 ## Stand der Budgets (Abschluss Ausrüstung und Spezialisierung, E-M10)
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) |
