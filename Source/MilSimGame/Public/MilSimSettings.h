@@ -55,6 +55,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TArray<TSoftObjectPtr<class UMilTacticDefinition>> TacticDefinitions;
 
+	// Logistik (P6-M1): Gueterarten (MilSim.Supply.*)
+	UPROPERTY(Config, EditAnywhere, Category = "Logistics")
+	TArray<TSoftObjectPtr<class UMilSupplyDefinition>> SupplyDefinitions;
+
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;

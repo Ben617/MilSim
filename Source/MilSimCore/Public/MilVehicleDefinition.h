@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilPerception.h"
+#include "MilSupply.h"
 #include "MilVehicleDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -287,6 +288,20 @@ struct MILSIMCORE_API FMilVehicleCargoParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
 	float CapacityKg = 0.f;
+
+	// Volumen des Laderaums (m^3, P6-M1); 0 = nur Gewicht begrenzt
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
+	float CapacityM3 = 0.f;
+
+	// Zulaessige Gueterarten (leer = alle), z. B. Tank-Lkw nur MilSim.Supply.Fuel
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (Categories = "MilSim.Supply"))
+	FGameplayTagContainer AllowedSupplies;
+
+	// Ladung beim Erzeugen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo")
+	TArray<FMilInventoryItem> InitialCargo;
+
+	bool AllowsSupply(const FGameplayTag& Supply) const { return AllowedSupplies.IsEmpty() || AllowedSupplies.HasTagExact(Supply); }
 
 	// Vorgemerkte Ladeplaetze (Bezeichnungen, noch ohne Wirkung)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo")

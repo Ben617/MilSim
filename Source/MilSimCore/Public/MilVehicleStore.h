@@ -5,6 +5,7 @@
 #include "MilIds.h"
 #include "MilCombatData.h"
 #include "MilWeaponDefinition.h"
+#include "MilSupply.h"
 #include "MilVehicleStore.generated.h"
 
 class UMilVehicleDefinition;
@@ -93,7 +94,7 @@ struct FMilVehicleRuntime
 	TArray<FMilUnitId, TInlineAllocator<10>> Seats;					// Besetzung je Sitz (ungueltig = frei)
 	TArray<float, TInlineAllocator<6>> ZoneHealth;					// je Schadensbereich der Definition
 	TArray<FMilWeaponStationState, TInlineAllocator<2>> Stations;	// je Waffenstation der Definition
-	float CargoKg = 0.f;											// Platzhalter
+	FMilInventory Cargo;											// Laderaum (P6-M1)
 };
 
 struct MILSIMCORE_API FMilVehicleStore

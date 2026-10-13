@@ -48,6 +48,14 @@ FMilVehicleId FMilVehicleStore::Add(const UMilVehicleDefinition& Definition, con
 
 	FMilVehicleRuntime& Runtime = Runtimes.AddDefaulted_GetRef();
 	Runtime.Seats.Init(FMilUnitId(), Definition.Seats.Num());
+	// Startladung (P6-M1)
+	for (const FMilInventoryItem& Item : Definition.Cargo.InitialCargo)
+	{
+		if (Definition.Cargo.AllowsSupply(Item.Supply))
+		{
+			Runtime.Cargo.Add(Item.Supply, Item.Amount);
+		}
+	}
 	for (const FMilVehicleZoneDef& Zone : Definition.Zones)
 	{
 		Runtime.ZoneHealth.Add(Zone.MaxHealth);
