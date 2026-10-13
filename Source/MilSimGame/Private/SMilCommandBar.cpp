@@ -163,6 +163,13 @@ FString SMilCommandBar::BuildSignature() const
 	{
 		Result += Secondary.Value;
 	}
+	TArray<TPair<FGameplayTag, FString>> Builds;
+	PC->GetBuildChoices(Builds);
+	for (const TPair<FGameplayTag, FString>& Build : Builds)
+	{
+		Result += Build.Value;
+	}
+	Result += PC->GetArmedText();
 	if (PC->GetArmedCommand() == MilSimTags::Command_FireMission)
 	{
 		TArray<FMilFireSupportChoice> Choices;
@@ -203,6 +210,36 @@ void SMilCommandBar::Rebuild()
 	AddFormationRows();
 	AddTacticRows(Available);
 	AddFireSupportRow();
+	// Bauen (ENG-M2): Bauwerke, die die Auswahl bauen darf; danach Rechtsklick auf den Bauort
+	if (Available.HasTagExact(MilSimTags::Command_Build))
+	{
+		TArray<TPair<FGameplayTag, FString>> Choices;
+		PlayerController->GetBuildChoices(Choices);
+		if (!Choices.IsEmpty())
+		{
+			TSharedRef<SWrapBox> Row = MakeRow(TEXT("Bauen:"));
+			const FString Armed = PlayerController->GetArmedText();
+			for (const TPair<FGameplayTag, FString>& Choice : Choices)
+			{
+				const FGameplayTag StructureTag = Choice.Key;
+				Row->AddSlot()
+				[
+					SNew(SButton)
+					.Text(FText::FromString(Choice.Value))
+					.ButtonColorAndOpacity(Armed.Contains(Choice.Value) ? ActiveColor : FLinearColor::White)
+					.OnClicked_Lambda([this, StructureTag]()
+					{
+						if (PlayerController.IsValid())
+						{
+							PlayerController->ArmCommand(MilSimTags::Command_Build, StructureTag);
+						}
+						return FReply::Handled();
+					})
+				];
+			}
+			Content->AddSlot().AutoHeight()[Row];
+		}
+	}
 }
 
 void SMilCommandBar::AddCommandRow(const FGameplayTagContainer& Available)

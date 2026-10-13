@@ -98,6 +98,8 @@ public:
 	// Feueranforderung an eine gewaehlte Waffe (K-M6): erreichbare Steilfeuerwaffen der Auswahl; Wahl gilt fuer den naechsten Feuerauftrag
 	void GetFireSupportChoices(TArray<struct FMilFireSupportChoice>& OutChoices) const;
 	void SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle);
+	// Bauen (ENG-M2): Bauwerke, die die Auswahl bauen darf (Tag, Name)
+	void GetBuildChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	FMilUnitId GetChosenFireUnit() const { return ChosenFireUnit; }
 	FMilVehicleId GetChosenFireVehicle() const { return ChosenFireVehicle; }
 

@@ -7,6 +7,13 @@
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilCommandSubsystem.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilStructureActor.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
+#include "MilGameplayTags.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -65,6 +72,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	}
 	Accumulator -= UpdateSeconds;
 	UpdateOccupancy();
+	UpdateConstruction();
 }
 
 void UMilEngineeringSubsystem::UpdateOccupancy()
@@ -123,3 +131,196 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 	}
 	return MilSim::Structure::DamageFactor(*Structure.Definition, Threat, Structure.BuildProgress);
 }
+
+TConstArrayView<const UMilStructureDefinition*> UMilEngineeringSubsystem::GetBuildableDefinitions() const
+{
+	if (!bBuildableLoaded)
+	{
+		bBuildableLoaded = true;
+		for (const TSoftObjectPtr<UMilStructureDefinition>& Soft : GetDefault<UMilSimSettings>()->StructureDefinitions)
+		{
+			if (const UMilStructureDefinition* Definition = Soft.LoadSynchronous())
+			{
+				Buildable.Add(Definition);
+				KeepDefinitions.AddUnique(Definition);
+			}
+		}
+	}
+	return Buildable;
+}
+
+const UMilStructureDefinition* UMilEngineeringSubsystem::FindDefinition(const FGameplayTag& StructureType) const
+{
+	for (const UMilStructureDefinition* Definition : GetBuildableDefinitions())
+	{
+		if (Definition->StructureType == StructureType)
+		{
+			return Definition;
+		}
+	}
+	return nullptr;
+}
+
+bool UMilEngineeringSubsystem::CanBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (const FMilUnitId Unit : Units)
+	{
+		if (Store.CanAct(Unit) && (Definition.RequiredAbilities.IsEmpty() || UnitSubsystem->HasAnyAbility(Unit, Definition.RequiredAbilities)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMilEngineeringSubsystem::IsUnderConstruction(int32 Structure) const
+{
+	return BuildTasks.ContainsByPredicate([&](const FBuildTask& Task) { return Task.Structure == Structure; });
+}
+
+int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
+	const FGameplayTag& Faction)
+{
+	if (!CanBuild(Units, Definition))
+	{
+		return INDEX_NONE;
+	}
+	// Baustelle mit Darstellung (Hoehe waechst mit dem Fortschritt)
+	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), Location));
+	int32 Index = INDEX_NONE;
+	if (Actor)
+	{
+		Actor->Definition = &Definition;
+		Actor->Faction = Faction;
+		Actor->BuildProgress = 0.f;
+		Actor->FinishSpawning(FTransform(FRotator(0.f, Yaw, 0.f), Location));
+		Index = Actor->GetStructureIndex();
+	}
+	if (Index == INDEX_NONE)
+	{
+		Index = RegisterStructure(Definition, Location, Yaw, Faction, 0.f);
+	}
+	FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
+	Task.Structure = Index;
+	// Arbeiter: hoechstens zwei je Platz (mindestens zwei), mit Faehigkeit zuerst
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 MaxWorkers = FMath::Max(2, Definition.Slots.Num() * MaxWorkersPerSlot);
+	FGameplayTagContainer Fortify;
+	Fortify.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
+	TArray<FMilUnitId> Sorted(Units.GetData(), Units.Num());
+	Sorted.StableSort([&](FMilUnitId A, FMilUnitId B) { return UnitSubsystem->HasAnyAbility(A, Fortify) && !UnitSubsystem->HasAnyAbility(B, Fortify); });
+	for (const FMilUnitId Unit : Sorted)
+	{
+		if (Task.Workers.Num() < MaxWorkers && Store.CanAct(Unit)
+			&& (Definition.RequiredAbilities.IsEmpty() || UnitSubsystem->HasAnyAbility(Unit, Definition.RequiredAbilities)))
+		{
+			Task.Workers.Add(Unit);
+		}
+	}
+	// Arbeiter gehen zur Baustelle (normaler Befehlsweg)
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = Task.Workers;
+		Move.TargetLocation = Location;
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Baustelle %s bei %s: %d Arbeiter"), *Definition.DisplayName.ToString(), *Location.ToCompactString(), Task.Workers.Num());
+	return Index;
+}
+
+void UMilEngineeringSubsystem::UpdateConstruction()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FGameplayTagContainer Fortify;
+	Fortify.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
+	const FGameplayTag Material = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"), false);
+	for (int32 t = BuildTasks.Num() - 1; t >= 0; --t)
+	{
+		FBuildTask& Task = BuildTasks[t];
+		if (!Structures.IsValidIndex(Task.Structure) || Structures[Task.Structure].bDestroyed)
+		{
+			BuildTasks.RemoveAt(t);
+			continue;
+		}
+		FMilStructureState& Structure = Structures[Task.Structure];
+		const UMilStructureDefinition& Definition = *Structure.Definition;
+		float Rate = 0.f;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const int32 i = Store.IndexOf(Unit);
+			if (i == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i)
+				|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Definition.HalfExtent, Store.GetTransforms()[i].Location, WorkRange))
+			{
+				continue;
+			}
+			Rate += UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f;
+		}
+		if (Rate <= 0.f)
+		{
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.IdleSeconds > 180.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Baustelle %d aufgegeben (keine Arbeiter)"), Task.Structure);
+				BuildTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		Task.IdleSeconds = 0.f;
+		float Progress = Rate * UpdateSeconds / FMath::Max(Definition.BuildWork, 1.f);
+		// Material anteilig: bis zum neuen Fortschritt muss Fortschritt x Bedarf bezahlt sein (Laderaum, sonst Depot in der Naehe)
+		if (Definition.BuildMaterial > 0.f)
+		{
+			const float Needed = FMath::Min(Structure.BuildProgress + Progress, 1.f) * Definition.BuildMaterial - Task.MaterialPaid;
+			float Paid = 0.f;
+			UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+			if (Vehicles && Needed > 0.f)
+			{
+				FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+				for (int32 v = 0; v < VStore.Num() && Paid < Needed; ++v)
+				{
+					if (VStore.GetIdentities()[v].Faction == Structure.Faction && !VStore.GetStates()[v].bDestroyed
+						&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Structure.Location) <= FMath::Square(MaterialRange))
+					{
+						Paid += VStore.GetRuntimesMutable()[v].Cargo.Remove(Material, Needed - Paid);
+					}
+				}
+			}
+			UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>();
+			if (Logistics && Paid < Needed)
+			{
+				const int32 Depot = Logistics->FindDepotAt(Structure.Location, Structure.Faction);
+				if (FMilDepotState* State = Logistics->GetDepotMutable(Depot); State
+					&& FVector::DistSquared2D(State->Location, Structure.Location) <= FMath::Square(State->Radius + MaterialRange))
+				{
+					Paid += State->Stock.Remove(Material, Needed - Paid);
+				}
+			}
+			Task.MaterialPaid += Paid;
+			if (Paid < Needed)
+			{
+				// Fortschritt nur, soweit Material bezahlt ist
+				Progress = FMath::Max(0.f, Task.MaterialPaid / Definition.BuildMaterial - Structure.BuildProgress);
+			}
+		}
+		Structure.BuildProgress = FMath::Min(1.f, Structure.BuildProgress + Progress);
+		UpdateActorVisual(Task.Structure);
+		if (Structure.BuildProgress >= 1.f)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s fertig"), *Definition.DisplayName.ToString());
+			BuildTasks.RemoveAt(t);
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::UpdateActorVisual(int32 Structure)
+{
+	if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structures[Structure].Actor.Get()))
+	{
+		Actor->SetVisualProgress(Structures[Structure].BuildProgress);
+	}
+}
+

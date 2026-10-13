@@ -31,12 +31,13 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_CloseCombat
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
 			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
-			|| CommandType == MilSimTags::Command_Repair;
+			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_SetROE
+			|| CommandType == MilSimTags::Command_Build
 			|| CommandType == MilSimTags::Command_Tactic;
 	}
 

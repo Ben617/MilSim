@@ -2,6 +2,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "SMilCommandBar.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -847,6 +848,24 @@ void AMilPlayerController::GetFireSupportChoices(TArray<FMilFireSupportChoice>& 
 	}
 }
 
+void AMilPlayerController::GetBuildChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const
+{
+	OutChoices.Reset();
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (!Engineering)
+	{
+		return;
+	}
+	const TArray<FMilUnitId>& Units = SelectionComponent->GetSelection().GetUnits();
+	for (const UMilStructureDefinition* Definition : Engineering->GetBuildableDefinitions())
+	{
+		if (Engineering->CanBuild(Units, *Definition))
+		{
+			OutChoices.Add({ Definition->StructureType, Definition->DisplayName.ToString() });
+		}
+	}
+}
+
 void AMilPlayerController::SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle)
 {
 	ChosenFireUnit = Unit;
@@ -888,6 +907,12 @@ FString AMilPlayerController::GetArmedText() const
 	if (ArmedCommand == MilSimTags::Command_Repair)
 	{
 		return TEXT("Instandsetzen");
+	}
+	if (ArmedCommand == MilSimTags::Command_Build)
+	{
+		const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		const UMilStructureDefinition* Definition = Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
+		return FString::Printf(TEXT("Bauen: %s"), Definition ? *Definition->DisplayName.ToString() : TEXT("?"));
 	}
 	return MilSim::Context::DisplayName(ArmedCommand);
 }

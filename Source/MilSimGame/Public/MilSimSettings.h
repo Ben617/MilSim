@@ -59,6 +59,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Logistics")
 	TArray<TSoftObjectPtr<class UMilSupplyDefinition>> SupplyDefinitions;
 
+	// Kapitel Pioniere (ENG-M2): baubare Bauwerke (Reihenfolge = Befehlsleiste)
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TArray<TSoftObjectPtr<class UMilStructureDefinition>> StructureDefinitions;
+
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;

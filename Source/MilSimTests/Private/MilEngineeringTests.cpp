@@ -3,6 +3,7 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilCombatSubsystem.h"
+#include "MilCommandSubsystem.h"
 #include "MilCover.h"
 #include "MilCoverSubsystem.h"
 #include "MilEngineeringSubsystem.h"
@@ -171,6 +172,102 @@ bool FMilTrenchIntegrationTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Schaden offen %.0f, im Graben %.0f"), OpenLoss, TrenchLoss));
 		TestTrue(TEXT("Offene Gruppe getroffen"), OpenLoss > 0.f);
 		TestTrue(FString::Printf(TEXT("Graben schuetzt deutlich (%.0f < 0,6 x %.0f)"), TrenchLoss, OpenLoss), TrenchLoss < 0.6f * OpenLoss);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ENG-M2: Pioniertrupp baut einen Graben (nur Pioniere, schneller), eine Gruppe ein Schuetzenloch (jeder); danach Schutz
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildIntegrationTest, "MilSim.Game.Integration.Build",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		const FMilUnitStore& Store = Units->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const UMilStructureDefinition* TrenchDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Trench")));
+		const UMilStructureDefinition* FoxholeDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Foxhole")));
+		if (!TestNotNull(TEXT("Graben-Definition"), TrenchDef) || !TestNotNull(TEXT("Schuetzenloch-Definition"), FoxholeDef))
+		{
+			return true;
+		}
+		// Gruppe aus dem Zug (ohne Pioniere): darf kein Graben bauen, aber ein Schuetzenloch
+		FMilOrgId Platoon;
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs()) { if (Orgs->GetModel().FindOrg(Root)->Faction == Blue) { Platoon = Root; } }
+		TArray<FMilUnitId> Squad;
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->GetModel().FindOrg(Platoon)->Children[0], Squad);
+		TestFalse(TEXT("Gruppe ohne Pioniere: kein Graben"), Engineering->CanBuild(Squad, *TrenchDef));
+		TestTrue(TEXT("Gruppe: Schuetzenloch"), Engineering->CanBuild(Squad, *FoxholeDef));
+		// Pioniertrupp
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(-3000.f, 5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Team, Pioneers);
+		TestTrue(TEXT("Pioniertrupp darf Graben bauen"), Engineering->CanBuild(Pioneers, *TrenchDef));
+
+		auto Build = [&](const TArray<FMilUnitId>& Builders, const FGameplayTag& Type, const FVector& Where)
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Blue;
+			Request.CommandType = MilSimTags::Command_Build;
+			Request.ParameterTag = Type;
+			Request.Units = Builders;
+			Request.TargetLocation = Where;
+			TestTrue(FString::Printf(TEXT("Bauen %s angenommen"), *Type.ToString()), Commands->SubmitRequest(Request).IsAccepted());
+		};
+		const int32 Before = Engineering->GetStructures().Num();
+		Build(Pioneers, TrenchDef->StructureType, FVector(-1000.f, 6000.f, 0.f));
+		Build(Squad, FoxholeDef->StructureType, FVector(2000.f, -3000.f, 0.f));
+		Simulation->RunStepsImmediately(1);
+		if (!TestEqual(TEXT("Zwei Baustellen"), Engineering->GetStructures().Num(), Before + 2))
+		{
+			return true;
+		}
+		const int32 TrenchIndex = Before, FoxholeIndex = Before + 1;
+		TestTrue(TEXT("Graben im Bau (Fortschritt 0)"), Engineering->IsUnderConstruction(TrenchIndex) && Engineering->GetStructures()[TrenchIndex].BuildProgress < 0.01f);
+		int32 Steps = 0, FoxholeDone = -1;
+		for (; Steps < 4000 && (Engineering->IsUnderConstruction(TrenchIndex) || Engineering->IsUnderConstruction(FoxholeIndex)); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			if (FoxholeDone < 0 && !Engineering->IsUnderConstruction(FoxholeIndex))
+			{
+				FoxholeDone = Steps;
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Schuetzenloch nach %.0f s, Graben nach %.0f s"), FoxholeDone / 20.f, Steps / 20.f));
+		TestEqual(TEXT("Graben fertig"), Engineering->GetStructures()[TrenchIndex].BuildProgress, 1.f, 0.001f);
+		TestEqual(TEXT("Schuetzenloch fertig"), Engineering->GetStructures()[FoxholeIndex].BuildProgress, 1.f, 0.001f);
+		TestTrue(TEXT("Graben in angemessener Zeit (< 150 s)"), Steps < 3000);
+		// Schutz: ein Pionier im fertigen Graben
+		Engineering->UpdateOccupancy();
+		int32 InTrench = 0;
+		for (const FMilUnitId U : Pioneers) { InTrench += Engineering->GetStructureOfUnit(Store.IndexOf(U)) == TrenchIndex ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Pioniere stehen im Graben (%d)"), InTrench), InTrench > 0);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

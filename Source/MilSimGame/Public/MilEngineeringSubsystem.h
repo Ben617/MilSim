@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilStructure.h"
+#include "MilIds.h"
 #include "MilEngineeringSubsystem.generated.h"
 
 class UMilUnitSubsystem;
@@ -49,13 +50,44 @@ public:
 	// Zuordnung sofort neu bestimmen (Tests, Szenariostart)
 	void UpdateOccupancy();
 
+	// Bauen (ENG-M2): Baustelle anlegen (Fortschritt 0), die Soldaten gehen hin und arbeiten. Arbeit je Soldat und Sekunde 1,
+	// mit Faehigkeit Fortify BuildRateFortify; verlangt die Definition Faehigkeiten, arbeiten nur Soldaten damit. Material
+	// (MilSim.Supply.BuildMaterial) anteilig aus Laderaum bzw. Depot im Umkreis von MaterialRange. Liefert den Bauwerksindex.
+	int32 StartBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
+		const FGameplayTag& Faction);
+	bool IsUnderConstruction(int32 Structure) const;
+	// Bauwerksarten aus den Einstellungen; Suche nach Tag
+	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
+	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;
+	// Darf mindestens einer der Soldaten das Bauwerk bauen?
+	bool CanBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition) const;
+
+	static constexpr float BuildRateFortify = 2.5f;
+	static constexpr float WorkRange = 600.f;
+	static constexpr float MaterialRange = 3000.f;
+	static constexpr int32 MaxWorkersPerSlot = 2;
+
 	static constexpr float UpdateSeconds = 0.5f;
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilCoverSubsystem> CoverSubsystem;
-	UPROPERTY(Transient) TArray<TObjectPtr<const UMilStructureDefinition>> KeepDefinitions;
+	UPROPERTY(Transient) mutable TArray<TObjectPtr<const UMilStructureDefinition>> KeepDefinitions;
+
+	void UpdateConstruction();
+	void UpdateActorVisual(int32 Structure);
+
+	struct FBuildTask
+	{
+		int32 Structure = INDEX_NONE;
+		TArray<FMilUnitId> Workers;
+		float MaterialPaid = 0.f;	// bereits verbrauchtes Material (Einheiten)
+		float IdleSeconds = 0.f;
+	};
+	TArray<FBuildTask> BuildTasks;
+	mutable TArray<const UMilStructureDefinition*> Buildable;
+	mutable bool bBuildableLoaded = false;
 
 	TArray<FMilStructureState> Structures;
 	TArray<int32> StructureOfUnit;

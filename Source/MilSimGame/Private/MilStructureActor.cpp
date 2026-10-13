@@ -34,7 +34,14 @@ void AMilStructureActor::UpdateMesh()
 		return;
 	}
 	// PLATZHALTER: Wuerfel 1 m -> Grundriss x Hoehe, auf dem Boden
-	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, FMath::Max(Definition->Height, 10.f) / 100.f));
+	const float Visible = FMath::Clamp(BuildProgress, 0.1f, 1.f);
+	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, FMath::Max(Definition->Height, 10.f) * Visible / 100.f));
+}
+
+void AMilStructureActor::SetVisualProgress(float Progress)
+{
+	BuildProgress = Progress;
+	UpdateMesh();
 }
 
 void AMilStructureActor::BeginPlay()

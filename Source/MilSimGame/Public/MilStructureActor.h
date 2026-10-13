@@ -29,6 +29,8 @@ public:
 	float BuildProgress = 1.f;
 
 	int32 GetStructureIndex() const { return StructureIndex; }
+	// Baustelle (ENG-M2): Hoehe der Darstellung nach Fortschritt (mindestens 10 %)
+	void SetVisualProgress(float Progress);
 
 protected:
 	virtual void BeginPlay() override;

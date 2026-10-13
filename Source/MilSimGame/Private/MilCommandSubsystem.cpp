@@ -4,6 +4,7 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -279,6 +280,20 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			{
 				CrewSubsystem->ExecuteSwitchSeat(Unit, Pending.Request.ParameterTag);
 			}
+			continue;
+		}
+		// Bauen (ENG-M2): Baustelle am Zielort, Ausrichtung vom Schwerpunkt der Soldaten zum Ziel (Front zeigt vom Bauenden weg)
+		if (Pending.Request.CommandType == MilSimTags::Command_Build)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			const UMilStructureDefinition* Definition = Engineering ? Engineering->FindDefinition(Pending.Request.ParameterTag) : nullptr;
+			FVector Centroid = Pending.Request.TargetLocation;
+			UnitSubsystem->GetStore().ComputeCentroid(Units, Centroid);
+			const FVector Facing = (Pending.Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);
+			const float Yaw = Facing.SizeSquared() > 1.f ? static_cast<float>(Facing.Rotation().Yaw) : 0.f;
+			const int32 Structure = Definition ? Engineering->StartBuild(Units, *Definition, Pending.Request.TargetLocation, Yaw, Pending.Request.IssuerFaction) : INDEX_NONE;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Bauen %s %s"), *Pending.Id.ToString(), *Pending.Request.ParameterTag.ToString(),
+				Structure != INDEX_NONE ? TEXT("begonnen") : TEXT("nicht moeglich"));
 			continue;
 		}
 		// Instandsetzen (P6-M5): Soldaten der Auswahl am Zielfahrzeug
@@ -1337,6 +1352,10 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bAnySoldier)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Repair); // Ziel: eigenes beschaedigtes Fahrzeug (Rechtsklick)
+	}
+	if (bOnFoot)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Build); // Bauwerke je nach Faehigkeit: GetBuildChoices im PlayerController
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))
 	{
