@@ -141,6 +141,9 @@ namespace MilSim::Structure
 	// Liegt Point im (gedrehten) Grundriss um Center? Margin vergroessert den Grundriss
 	MILSIMCORE_API bool Contains(const FVector& Center, float YawDegrees, const FVector2D& HalfExtent, const FVector& Point, float Margin = 0.f);
 
+	// Minenfeld (ENG-M5): Wahrscheinlichkeit, auf Distance cm im Feld mindestens eine Mine auszuloesen (Dichte je Meter)
+	MILSIMCORE_API float MineTriggerChance(float DensityPerMeter, float DistanceCm);
+
 	// Platz in Weltkoordinaten
 	MILSIMCORE_API FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot);
 

@@ -36,6 +36,12 @@ namespace MilSim::Structure
 		return FMath::Abs(Local.X) <= HalfExtent.X + Margin && FMath::Abs(Local.Y) <= HalfExtent.Y + Margin;
 	}
 
+	float MineTriggerChance(float DensityPerMeter, float DistanceCm)
+	{
+		const float P = FMath::Clamp(DensityPerMeter, 0.f, 1.f);
+		return 1.f - FMath::Pow(1.f - P, FMath::Max(0.f, DistanceCm) / 100.f);
+	}
+
 	FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot)
 	{
 		return Center + FRotator(0.f, YawDegrees, 0.f).RotateVector(FVector(Slot.Offset.X, Slot.Offset.Y, 0.f));

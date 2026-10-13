@@ -908,6 +908,10 @@ FString AMilPlayerController::GetArmedText() const
 	{
 		return TEXT("Instandsetzen");
 	}
+	if (ArmedCommand == MilSimTags::Command_ClearLane)
+	{
+		return TEXT("Gasse raeumen");
+	}
 	if (ArmedCommand == MilSimTags::Command_Build)
 	{
 		const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();

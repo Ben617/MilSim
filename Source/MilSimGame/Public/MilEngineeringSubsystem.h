@@ -25,6 +25,24 @@ struct FMilStructureState
 	bool bDestroyed = false;
 };
 
+// Panzerminenfeld (ENG-M5): Flaeche mit Dichte; bekannt fuer den Leger, fuer andere nach Ausloesung bzw. Aufklaerung
+struct FMilMinefieldState
+{
+	FVector Location = FVector::ZeroVector;
+	FVector2D HalfExtent = FVector2D(1000.f, 1000.f);
+	float Yaw = 0.f;
+	FGameplayTag Faction;					// Leger
+	float DensityPerMeter = 0.1f;			// Ausloesewahrscheinlichkeit je Meter Fahrt im Feld
+	int32 Mines = 20;						// Restbestand (jede Ausloesung verbraucht eine)
+	float Damage = 800.f;
+	float Penetration = 150.f;
+	TSet<FGameplayTag> KnownBy;
+	// Gassen: geraeumte Streifen (Mitte, Richtung, halbe Breite, Laenge)
+	struct FLane { FVector Start; FVector End; float HalfWidth = 250.f; float Progress = 0.f; };
+	TArray<FLane> Lanes;
+	TWeakObjectPtr<AActor> Actor;
+};
+
 // Pioniere/Feldbefestigung (Kapitel Pioniere): Bauwerksspeicher, Zuordnung Soldat -> Bauwerk (in Stellung), Schutzfaktor bei
 // Treffern/Explosionen, Plaetze als Deckungspunkte. Zuordnung gebuendelt alle 0,5 s ueber das Raumraster.
 UCLASS()
@@ -55,6 +73,20 @@ public:
 	int32 ApplyExplosion(const FVector& Location, float Radius, float BlastDamage, EMilStructureThreat Threat);
 	DECLARE_MULTICAST_DELEGATE_OneParam(FMilStructureDestroyed, int32 /*Structure*/);
 	FMilStructureDestroyed OnStructureDestroyed;
+
+	// Minen (ENG-M5): Feld anmelden; Fahrzeuge loesen beim Durchfahren nach Dichte aus (reproduzierbar ueber den Zufall des
+	// Fahrzeugs), die betroffene Fraktion kennt das Feld danach. Pioniere (MineClearing) klaeren es in MineDetectRange auf
+	// und raeumen auf Befehl eine Gasse (Fahrzeuge in der Gasse loesen nichts aus)
+	int32 RegisterMinefield(const FMilMinefieldState& Field);
+	TConstArrayView<FMilMinefieldState> GetMinefields() const { return Minefields; }
+	bool IsMinefieldKnownBy(int32 Field, const FGameplayTag& Faction) const;
+	// Gasse vom Ort der Pioniere bis zum Ziel durch das Feld; liefert false ohne Pioniere/Feld
+	bool StartClearLane(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction);
+	bool IsInClearedLane(int32 Field, const FVector& Location) const;
+	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilMineTriggered, int32 /*Field*/, FMilVehicleId /*Vehicle*/, const FVector& /*Location*/);
+	FMilMineTriggered OnMineTriggered;
+	static constexpr float MineDetectRange = 1500.f;
+	static constexpr float LaneMetersPerSecond = 0.5f;	// je Pionier
 
 	// Bauen (ENG-M2): Baustelle anlegen (Fortschritt 0), die Soldaten gehen hin und arbeiten. Arbeit je Soldat und Sekunde 1,
 	// mit Faehigkeit Fortify BuildRateFortify; verlangt die Definition Faehigkeiten, arbeiten nur Soldaten damit. Material
@@ -92,6 +124,11 @@ private:
 		float IdleSeconds = 0.f;
 	};
 	TArray<FBuildTask> BuildTasks;
+	void UpdateMinefields();
+	TArray<FMilMinefieldState> Minefields;
+	TMap<FMilVehicleId, FVector> LastVehicleLocation;
+	struct FLaneTask { int32 Field = INDEX_NONE; int32 Lane = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; float SinceMove = 0.f; };
+	TArray<FLaneTask> LaneTasks;
 	mutable TArray<const UMilStructureDefinition*> Buildable;
 	mutable bool bBuildableLoaded = false;
 

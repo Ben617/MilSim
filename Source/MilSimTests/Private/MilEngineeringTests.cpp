@@ -16,6 +16,8 @@
 #include "MilStructureActor.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
 #include "MilNavigationUtils.h"
 #include "NavigationSystem.h"
 
@@ -483,6 +485,120 @@ bool FMilObstacleNavIntegrationTest::RunTest(const FString& Parameters)
 		const double Straight = FVector::Dist2D(From, To);
 		AddInfo(FString::Printf(TEXT("Nach dem Sprengen: Fahrzeug %.0f m"), bVehicle ? PathLength(From, Vehicle) / 100.0 : -1.0));
 		TestTrue(TEXT("Fahrzeug faehrt wieder gerade"), bVehicle && PathLength(From, Vehicle) < 1.2 * Straight);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// ENG-M5: Jeep loest im Minenfeld aus (Feld danach bekannt); Pioniere raeumen eine Gasse, ein zweiter Jeep faehrt hindurch
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMinefieldIntegrationTest, "MilSim.Game.Integration.Minefield",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilMinefieldIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilVehicleDefinition* JeepDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Jeep.DA_Vehicle_Jeep"));
+		if (!TestNotNull(TEXT("Jeep"), JeepDef))
+		{
+			return true;
+		}
+		FMilMinefieldState Field;
+		Field.Location = FVector(2000.f, 0.f, 0.f);
+		Field.HalfExtent = FVector2D(500.f, 2000.f);
+		Field.Faction = Red;
+		Field.DensityPerMeter = 0.5f;
+		const int32 Minefield = Engineering->RegisterMinefield(Field);
+		TestTrue(TEXT("Leger kennt das Feld"), Engineering->IsMinefieldKnownBy(Minefield, Red));
+		TestFalse(TEXT("Blau kennt das Feld nicht"), Engineering->IsMinefieldKnownBy(Minefield, Blue));
+		int32 Triggers = 0;
+		Engineering->OnMineTriggered.AddLambda([&Triggers](int32, FMilVehicleId, const FVector&) { ++Triggers; });
+
+		// Jeep quert das Feld (versetzt, 1 m je Schritt)
+		auto Cross = [&](FMilVehicleId Vehicle, const FVector& From, const FVector& To)
+		{
+			for (int32 k = 0; k <= 60; ++k)
+			{
+				if (FMilVehicleTransform* T = VStore.FindTransformMutable(Vehicle))
+				{
+					T->Location = FMath::Lerp(From, To, k / 60.f);
+				}
+				Simulation->RunStepsImmediately(1);
+			}
+			Simulation->RunStepsImmediately(12);
+		};
+		FMilVehicleSpawnParams Params;
+		Params.Faction = Blue;
+		Params.Location = FVector(-1000.f, -500.f, 0.f);
+		const FMilVehicleId JeepA = Vehicles->CreateVehicle(*JeepDef, Params);
+		Simulation->RunStepsImmediately(12);
+		auto Health = [&](FMilVehicleId V) { float Sum = 0.f; for (const float H : VStore.FindRuntime(V)->ZoneHealth) { Sum += H; } return Sum; };
+		const float HealthBefore = Health(JeepA);
+		Cross(JeepA, FVector(-1000.f, -500.f, 0.f), FVector(5000.f, -500.f, 0.f));
+		TestTrue(FString::Printf(TEXT("Mine ausgeloest (%d)"), Triggers), Triggers >= 1);
+		TestTrue(TEXT("Jeep beschaedigt"), VStore.FindState(JeepA)->bDestroyed || Health(JeepA) < HealthBefore);
+		TestTrue(TEXT("Blau kennt das Feld nach der Ausloesung"), Engineering->IsMinefieldKnownBy(Minefield, Blue));
+
+		// Pioniertrupp raeumt eine Gasse bei y = +10 m
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(-1500.f, 1000.f, 0.f)), 150.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Team, Pioneers);
+		FMilCommandRequest Lane;
+		Lane.IssuerFaction = Blue;
+		Lane.CommandType = MilSimTags::Command_ClearLane;
+		Lane.Units = Pioneers;
+		Lane.TargetLocation = FVector(4000.f, 1000.f, 0.f);
+		TestTrue(TEXT("Gasse raeumen angenommen"), Commands->SubmitRequest(Lane).IsAccepted());
+		int32 Steps = 0;
+		Simulation->RunStepsImmediately(2);
+		for (; Steps < 3000 && (Engineering->GetMinefields()[Minefield].Lanes.IsEmpty() || Engineering->GetMinefields()[Minefield].Lanes[0].Progress < 1.f); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		if (!TestFalse(TEXT("Gasse angelegt"), Engineering->GetMinefields()[Minefield].Lanes.IsEmpty()))
+		{
+			return true;
+		}
+		const FMilMinefieldState::FLane& Cleared = Engineering->GetMinefields()[Minefield].Lanes[0];
+		AddInfo(FString::Printf(TEXT("Gasse nach %.0f s geraeumt (%s -> %s)"), Steps / 20.f, *Cleared.Start.ToCompactString(), *Cleared.End.ToCompactString()));
+		TestEqual(TEXT("Gasse vollstaendig"), Cleared.Progress, 1.f, 0.001f);
+		TestTrue(TEXT("Feldmitte der Gasse geraeumt"), Engineering->IsInClearedLane(Minefield, FMath::Lerp(Cleared.Start, Cleared.End, 0.5f)));
+
+		// Zweiter Jeep faehrt durch die Gasse: keine Ausloesung
+		Params.Location = Cleared.Start;
+		const FMilVehicleId JeepB = Vehicles->CreateVehicle(*JeepDef, Params);
+		Simulation->RunStepsImmediately(12);
+		const int32 TriggersBefore = Triggers;
+		Cross(JeepB, Cleared.Start, Cleared.End);
+		TestEqual(TEXT("Durch die Gasse ohne Ausloesung"), Triggers, TriggersBefore);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

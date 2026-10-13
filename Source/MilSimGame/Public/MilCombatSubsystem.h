@@ -63,6 +63,12 @@ public:
 	// Feueranforderung (E-M8): naechste feuerbereite Steilfeuerwaffe der Fraktion (Moerser eines Soldaten bzw. Geschuetz eines
 	// Fahrzeugs) in Reichweite, erreichbar fuer die Anfordernden (Funker oder Rufweite); Rounds <= 0 = Standard der Waffe.
 	// Liefert eine Beschreibung des Schuetzen (leer = keiner)
+	// Mine/Sprengfalle (ENG-M5): Treffer von unten auf ein Fahrzeug ueber das Schadensmodell
+	void ApplyMineHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& LayerFaction)
+	{
+		ApplyVehicleHit(VehicleIndex, Damage, Penetration, LayerFaction, FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive"), false),
+			FVector(0.f, 0.f, 1.f));
+	}
 	// Gewaehlte Waffe (K-M6): PreferredUnit (Moerserschuetze) bzw. PreferredVehicle (Geschuetz) - nur diese, wenn gueltig
 	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0,
 		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId());

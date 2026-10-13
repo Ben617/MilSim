@@ -14,6 +14,7 @@
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilCombatSubsystem.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -61,7 +62,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 
 void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 {
-	if (Structures.IsEmpty())
+	if (Structures.IsEmpty() && Minefields.IsEmpty())
 	{
 		return;
 	}
@@ -73,6 +74,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	Accumulator -= UpdateSeconds;
 	UpdateOccupancy();
 	UpdateConstruction();
+	UpdateMinefields();
 }
 
 void UMilEngineeringSubsystem::UpdateOccupancy()
@@ -378,6 +380,220 @@ void UMilEngineeringSubsystem::UpdateActorVisual(int32 Structure)
 	if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structures[Structure].Actor.Get()))
 	{
 		Actor->SetVisualProgress(Structures[Structure].BuildProgress);
+	}
+}
+
+int32 UMilEngineeringSubsystem::RegisterMinefield(const FMilMinefieldState& Field)
+{
+	const int32 Index = Minefields.Add(Field);
+	Minefields[Index].KnownBy.Add(Field.Faction); // der Leger kennt sein Feld
+	UE_LOG(LogMilSim, Log, TEXT("Minenfeld %d bei %s (%s, %d Minen)"), Index, *Field.Location.ToCompactString(), *Field.Faction.ToString(), Field.Mines);
+	return Index;
+}
+
+bool UMilEngineeringSubsystem::IsMinefieldKnownBy(int32 Field, const FGameplayTag& Faction) const
+{
+	return Minefields.IsValidIndex(Field) && Minefields[Field].KnownBy.Contains(Faction);
+}
+
+bool UMilEngineeringSubsystem::IsInClearedLane(int32 Field, const FVector& Location) const
+{
+	if (!Minefields.IsValidIndex(Field))
+	{
+		return false;
+	}
+	for (const FMilMinefieldState::FLane& Lane : Minefields[Field].Lanes)
+	{
+		// geraeumter Teil: vom Start bis Start + Progress x (Ende - Start)
+		const FVector Cleared = FMath::Lerp(Lane.Start, Lane.End, Lane.Progress);
+		const FVector Closest = FMath::ClosestPointOnSegment(Location * FVector(1.f, 1.f, 0.f), Lane.Start * FVector(1.f, 1.f, 0.f), Cleared * FVector(1.f, 1.f, 0.f));
+		if (Lane.Progress > 0.f && FVector::DistSquared2D(Closest, Location) <= FMath::Square(Lane.HalfWidth))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMilEngineeringSubsystem::StartClearLane(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction)
+{
+	FGameplayTagContainer Clearing;
+	Clearing.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineClearing"), false));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Workers;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (Store.CanAct(Unit) && UnitSubsystem->HasAnyAbility(Unit, Clearing))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	FVector From;
+	if (Workers.IsEmpty() || !Store.ComputeCentroid(Workers, From))
+	{
+		return false;
+	}
+	// Feld, durch das die Strecke Pioniere -> Ziel fuehrt (Ziel im Feld oder dahinter)
+	for (int32 f = 0; f < Minefields.Num(); ++f)
+	{
+		FMilMinefieldState& Field = Minefields[f];
+		const float Reach = static_cast<float>(Field.HalfExtent.Size());
+		if (FMath::PointDistToSegment(Field.Location, From, Target) > Reach)
+		{
+			continue;
+		}
+		// Gasse ueber die ganze Tiefe: vom Feldrand vor den Pionieren bis zum Rand dahinter
+		const FVector Direction = (Target - From).GetSafeNormal2D();
+		const FVector Center = Field.Location;
+		const FVector Start = Center - Direction * (Reach + 200.f);
+		const FVector End = Center + Direction * (Reach + 200.f);
+		FMilMinefieldState::FLane Lane;
+		Lane.Start = FVector(Start.X, Start.Y, Field.Location.Z);
+		Lane.End = FVector(End.X, End.Y, Field.Location.Z);
+		// Gasse quer verschoben auf die Linie der Pioniere
+		const FVector Side(-Direction.Y, Direction.X, 0.f);
+		const float Offset = static_cast<float>(FVector::DotProduct(From - Field.Location, Side));
+		Lane.Start += Side * Offset;
+		Lane.End += Side * Offset;
+		const int32 LaneIndex = Field.Lanes.Add(Lane);
+		Field.KnownBy.Add(Faction); // wer raeumt, kennt das Feld
+		FLaneTask& Task = LaneTasks.AddDefaulted_GetRef();
+		Task.Field = f;
+		Task.Lane = LaneIndex;
+		Task.Workers = Workers;
+		Task.Faction = Faction;
+		if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+		{
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.Units = Workers;
+			Move.TargetLocation = Lane.Start;
+			Commands->SubmitRequest(Move);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Gasse durch Minenfeld %d: %d Pioniere"), f, Workers.Num());
+		return true;
+	}
+	return false;
+}
+
+void UMilEngineeringSubsystem::UpdateMinefields()
+{
+	if (Minefields.IsEmpty())
+	{
+		return;
+	}
+	UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	// Fahrzeuge im Feld: Strecke seit der letzten Pruefung -> Ausloesung nach Dichte (nicht in geraeumten Gassen)
+	if (Vehicles && Combat)
+	{
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
+			const FVector Location = VStore.GetTransforms()[v].Location;
+			FVector& Last = LastVehicleLocation.FindOrAdd(Id, Location);
+			const float Distance = static_cast<float>(FVector::Dist2D(Last, Location));
+			Last = Location;
+			if (Distance < 1.f || VStore.GetStates()[v].bDestroyed || VStore.GetMotions()[v].bAirborne)
+			{
+				continue;
+			}
+			for (int32 f = 0; f < Minefields.Num(); ++f)
+			{
+				FMilMinefieldState& Field = Minefields[f];
+				if (Field.Mines <= 0 || !MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location) || IsInClearedLane(f, Location))
+				{
+					continue;
+				}
+				int32& Seed = VStore.GetStatesMutable()[v].RandomSeed;
+				FRandomStream Random(Seed ^ 0x2545f491);
+				const bool bTrigger = Random.FRand() < MilSim::Structure::MineTriggerChance(Field.DensityPerMeter, Distance);
+				Seed = Random.GetCurrentSeed();
+				if (!bTrigger)
+				{
+					continue;
+				}
+				--Field.Mines;
+				Field.KnownBy.Add(VStore.GetIdentities()[v].Faction);
+				Combat->ApplyMineHit(v, Field.Damage, Field.Penetration, Field.Faction);
+				Combat->OnExplosion.Broadcast(Location, 300.f);
+				UE_LOG(LogMilSim, Log, TEXT("Mine im Feld %d trifft %s"), f, *Id.ToString());
+				OnMineTriggered.Broadcast(f, Id, Location);
+				break;
+			}
+		}
+	}
+	// Aufklaeren: Soldaten mit MineClearing nahe einem Feld lernen es kennen
+	FGameplayTagContainer Clearing;
+	Clearing.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineClearing"), false));
+	for (int32 f = 0; f < Minefields.Num(); ++f)
+	{
+		FMilMinefieldState& Field = Minefields[f];
+		const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+		if (!Simulation || Simulation->GetSpatialGrid().Num() != Store.Num())
+		{
+			break;
+		}
+		TArray<int32> Near;
+		Simulation->GetSpatialGrid().QueryRadius(Field.Location, static_cast<float>(Field.HalfExtent.Size()) + MineDetectRange, Near);
+		for (const int32 i : Near)
+		{
+			const FGameplayTag& Faction = Store.GetIdentities()[i].Faction;
+			if (!Field.KnownBy.Contains(Faction) && MilSim::Health::CanAct(Store.GetHealth()[i])
+				&& MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Store.GetTransforms()[i].Location, MineDetectRange)
+				&& UnitSubsystem->HasAnyAbility(Store.GetIdentities()[i].Id, Clearing))
+			{
+				Field.KnownBy.Add(Faction);
+				UE_LOG(LogMilSim, Log, TEXT("Minenfeld %d von %s aufgeklaert"), f, *Faction.ToString());
+			}
+		}
+	}
+	// Gassen raeumen: Pioniere am Gassenanfang bzw. in der Gasse arbeiten sich vor
+	for (int32 t = LaneTasks.Num() - 1; t >= 0; --t)
+	{
+		FLaneTask& Task = LaneTasks[t];
+		if (!Minefields.IsValidIndex(Task.Field) || !Minefields[Task.Field].Lanes.IsValidIndex(Task.Lane))
+		{
+			LaneTasks.RemoveAt(t);
+			continue;
+		}
+		FMilMinefieldState::FLane& Lane = Minefields[Task.Field].Lanes[Task.Lane];
+		const FVector Front = FMath::Lerp(Lane.Start, Lane.End, Lane.Progress);
+		int32 Working = 0;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const FMilUnitTransform* T = Store.FindTransform(Unit);
+			Working += T && Store.CanAct(Unit) && FVector::DistSquared2D(T->Location, Front) <= FMath::Square(1500.f) ? 1 : 0;
+		}
+		const float Length = FMath::Max(100.f, static_cast<float>(FVector::Dist2D(Lane.Start, Lane.End)));
+		Lane.Progress = FMath::Min(1.f, Lane.Progress + Working * LaneMetersPerSecond * 100.f * UpdateSeconds / Length);
+		if (Lane.Progress >= 1.f)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Gasse durch Minenfeld %d geraeumt"), Task.Field);
+			LaneTasks.RemoveAt(t);
+		}
+		else
+		{
+			// Pioniere folgen der Raeumfront: alle 3 s, wenn ihr Schwerpunkt weiter als 5 m vor der Front liegt
+			Task.SinceMove += UpdateSeconds;
+			FVector Center;
+			if (Task.SinceMove >= 3.f && Store.ComputeCentroid(Task.Workers, Center) && FVector::DistSquared2D(Center, Front) > FMath::Square(500.f))
+			{
+				Task.SinceMove = 0.f;
+				if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+				{
+					FMilCommandRequest Move;
+					Move.IssuerFaction = Task.Faction;
+					Move.CommandType = MilSimTags::Command_Move;
+					Move.Units = Task.Workers;
+					Move.TargetLocation = Front;
+					Commands->SubmitRequest(Move);
+				}
+			}
+		}
 	}
 }
 

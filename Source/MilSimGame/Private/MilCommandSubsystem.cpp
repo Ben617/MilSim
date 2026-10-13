@@ -282,6 +282,14 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
+		// Gasse raeumen (ENG-M5)
+		if (Pending.Request.CommandType == MilSimTags::Command_ClearLane)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			const bool bStarted = Engineering && Engineering->StartClearLane(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gasse raeumen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"));
+			continue;
+		}
 		// Bauen (ENG-M2): Baustelle am Zielort, Ausrichtung vom Schwerpunkt der Soldaten zum Ziel (Front zeigt vom Bauenden weg)
 		if (Pending.Request.CommandType == MilSimTags::Command_Build)
 		{
@@ -1356,6 +1364,12 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bOnFoot)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Build); // Bauwerke je nach Faehigkeit: GetBuildChoices im PlayerController
+		FGameplayTagContainer Clearing;
+		Clearing.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineClearing"), false));
+		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Clearing); }))
+		{
+			OutCommands.AddTag(MilSimTags::Command_ClearLane);
+		}
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))
 	{

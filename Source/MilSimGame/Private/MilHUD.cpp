@@ -1,6 +1,7 @@
 #include "MilHUD.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilGameplayTags.h"
@@ -156,6 +157,29 @@ void AMilHUD::DrawMinimap()
 			{
 				const FVector2D A = L.WorldToScreen(From->Location), B = L.WorldToScreen(Center);
 				DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.9f, 0.8f, 0.2f), 1.5f);
+			}
+		}
+	}
+	// Bekannte Minenfelder der Spielerseite (ENG-M5): Flaeche rot, Gassen gruen
+	if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+	{
+		for (int32 f = 0; f < Engineering->GetMinefields().Num(); ++f)
+		{
+			const FMilMinefieldState& Field = Engineering->GetMinefields()[f];
+			if (!Engineering->IsMinefieldKnownBy(f, PlayerFaction))
+			{
+				continue;
+			}
+			const FVector2D P = L.WorldToScreen(Field.Location);
+			const float W = FMath::Max(3.f, L.WorldToPixels(static_cast<float>(Field.HalfExtent.Size())));
+			if (L.Contains(P))
+			{
+				DrawRect(FLinearColor(1.f, 0.1f, 0.1f, 0.35f), P.X - W, P.Y - W, W * 2.f, W * 2.f);
+			}
+			for (const FMilMinefieldState::FLane& Lane : Field.Lanes)
+			{
+				const FVector2D A = L.WorldToScreen(Lane.Start), B = L.WorldToScreen(FMath::Lerp(Lane.Start, Lane.End, Lane.Progress));
+				DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.2f, 1.f, 0.3f), 2.f);
 			}
 		}
 	}
