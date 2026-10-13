@@ -169,6 +169,10 @@ void UMilCombatSubsystem::PrepareStepData()
 	}
 }
 
+// Kapitel Leistung (L-M2): Ziel behalten - nur die Sichtlinie des bisherigen Ziels pruefen (0 = immer vollstaendig suchen)
+static TAutoConsoleVariable<int32> CVarMilRetainTargets(TEXT("MilSim.Combat.RetainTargets"), 1,
+	TEXT("Zielsuche: bisheriges Ziel bestaetigen statt neu suchen (jede dritte Suche vollstaendig)"), ECVF_Default);
+
 void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid& Grid)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
@@ -247,6 +251,23 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		}
 		++NumTargetSearches;
 		const FMilUnitId Focus = FocusTargets.FindRef(Model.GetOrgOfUnit(Identities[i].Id));
+		const FVector Eye = Bases[i] + FVector(0.f, 0.f, Heights[i] * 0.9f);
+
+		// Ziel behalten (L-M2): bisheriges Ziel weiter gueltig und kein anderes Vorrangziel -> nur dessen Sichtlinie pruefen;
+		// jede (MaxRetainedSearches + 1)-te Suche vollstaendig (naehere Bedrohungen)
+		if (CVarMilRetainTargets.GetValueOnGameThread() != 0 && UnitCombat.Target.IsValid() && UnitCombat.RetainedSearches < MaxRetainedSearches
+			&& (!UnitCombat.OrderedTarget.IsValid() || UnitCombat.OrderedTarget == UnitCombat.Target) && (!Focus.IsValid() || Focus == UnitCombat.Target))
+		{
+			const int32 TargetIndex = Store.IndexOf(UnitCombat.Target);
+			--LineOfSightBudget;
+			if (TargetIndex != INDEX_NONE && HasLineOfSight(Eye, Bases[TargetIndex] + FVector(0.f, 0.f, Heights[TargetIndex] * 0.6f)))
+			{
+				PerceptionSubsystem->ReportSeen(OwnFaction, UnitCombat.Target, Bases[TargetIndex]);
+				++UnitCombat.RetainedSearches;
+				continue;
+			}
+		}
+		UnitCombat.RetainedSearches = 0;
 
 		// Kandidaten: Gegner, handlungsfaehig, innerhalb der Erkennungsreichweite (Sichtbarkeit nach Haltung)
 		// Grobes Raster, nur fremde Gruppen (P3-M6); ohne Gruppen: feines Raster, alle
@@ -259,6 +280,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);
 		}
 		Candidates.Reset();
+		const float EffectiveSquared = FMath::Square(Weapon.EffectiveRange);
+		const float MaxSquared = FMath::Square(Weapon.MaxRange);
 		for (const int32 j : QueryScratch)
 		{
 			if (j >= Identities.Num() || Identities[j].Faction == OwnFaction || !MilSim::Health::CanAct(Store.GetHealth()[j])
@@ -266,8 +289,14 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			{
 				continue;
 			}
-			const float Distance = FVector::Dist(Bases[i], Bases[j]);
+			// Guenstige Pruefung zuerst (L-M2): ausserhalb der Wirkweite nur Vorrangziele bis zur Maximalreichweite
 			const bool bPriority = Identities[j].Id == UnitCombat.OrderedTarget || Identities[j].Id == Focus;
+			const float DistanceSquared = static_cast<float>(FVector::DistSquared(Bases[i], Bases[j]));
+			if (DistanceSquared > (bPriority ? MaxSquared : EffectiveSquared))
+			{
+				continue;
+			}
+			const float Distance = FMath::Sqrt(DistanceSquared);
 			// Erkennbar: innerhalb der Erkennungsreichweite (Sichtweite x Sichtbarkeit x Signatur)
 			const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor;
 			const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
@@ -284,11 +313,28 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 				Candidates.Add({ bPriorityKnown ? -1.f : Distance * (bPreferred ? Weapon.PreferredTargetFactor : 1.f), j });
 			}
 		}
-		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+		// Nur die besten MaxCandidatesPerSearch brauchen eine Reihenfolge (L-M2): Teilauswahl statt vollstaendiger Sortierung
+		auto Less = [](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; };
+		if (Candidates.Num() > MaxCandidatesPerSearch)
+		{
+			for (int32 k = 0; k < MaxCandidatesPerSearch; ++k)
+			{
+				int32 Best = k;
+				for (int32 m = k + 1; m < Candidates.Num(); ++m)
+				{
+					Best = Less(Candidates[m], Candidates[Best]) ? m : Best;
+				}
+				Candidates.Swap(k, Best);
+			}
+			Candidates.SetNum(MaxCandidatesPerSearch, EAllowShrinking::No);
+		}
+		else
+		{
+			Candidates.Sort(Less);
+		}
 
 		// Sichtlinie fuer die naechsten Kandidaten (Budget)
 		Visible.Reset();
-		const FVector Eye = Bases[i] + FVector(0.f, 0.f, Heights[i] * 0.9f);
 		for (int32 k = 0; k < Candidates.Num() && k < MaxCandidatesPerSearch && LineOfSightBudget > 0; ++k)
 		{
 			const int32 j = Candidates[k].Value;

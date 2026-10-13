@@ -206,6 +206,8 @@ private:
 	// P3-M6: 128 -> 512 (mit 5 000 Soldaten wurden ~230 faellige Suchen je Schritt verschoben; Traces kosten ~2 us)
 	int32 MaxLineOfSightTracesPerStep = 512;
 	int32 MaxCandidatesPerSearch = 8;
+	// Kapitel Leistung (L-M2): so viele Suchen in Folge nur das bisherige Ziel bestaetigen, dann vollstaendig
+	static constexpr uint8 MaxRetainedSearches = 2;
 	float MovingDispersionFactor = 2.f;
 
 	// Feuerarten (T-M2)

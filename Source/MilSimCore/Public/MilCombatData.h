@@ -166,6 +166,9 @@ struct MILSIMCORE_API FMilUnitCombat
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId CloseCombatTarget;
 
+	// Kapitel Leistung (L-M2): Zahl der Suchen in Folge, in denen nur das bisherige Ziel bestaetigt wurde
+	uint8 RetainedSearches = 0;
+
 	// Einsatzregel manuell fuer diesen Soldaten gesetzt (K-M3); sonst gilt die seines Verbandes (Vererbung)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	bool bROEOverride = false;
