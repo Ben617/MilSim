@@ -1,6 +1,6 @@
 # CONCEPT_FORCES.md – Kapitel nach Z-M7: Teilstreitkräfte, Führung, reale Modelle, Menü
 
-Stand: 2026-10-13. **Grobkonzept, Entscheidungen §9 getroffen** (Benutzer 2026-10-13). Vorgabe des Benutzers (2026-10-13): nach dem Kapitel „Zurückgestellte Punkte“ (Z-M1 … Z-M7) folgen sechs neue Kapitel:
+Stand: 2026-10-15. **Grobkonzept, Entscheidungen §9 getroffen** (Benutzer 2026-10-13); **ergänzt um Kapitel G Funk, H Strukturen, I Gliederungen** (Benutzer 2026-10-15, §10–§13, Einordnung offen). Vorgabe des Benutzers (2026-10-13): nach dem Kapitel „Zurückgestellte Punkte“ (Z-M1 … Z-M7) folgen sechs neue Kapitel:
 
 1. weitere Fahrzeugtypen der **Landstreitkräfte**
 2. Fahrzeuge der **See**
@@ -117,4 +117,71 @@ Begründung: See und Jets brauchen die große Karte; höhere Führung lohnt sich
 5. **Befehlsverzug/Funk und taktische Zeichen:** später entscheiden (im Detailkonzept zu Kapitel D).
 6. **Reale Modelle:** Gegenwart; Nationen später festlegen (Detailkonzept Phase 8).
 7. **Menü:** später, in **Phase 8** zusammen mit den realen Fahrzeugen.
+
+## 10. Kapitel G – Funkkonzept (neu, Benutzer 2026-10-15)
+
+Vom Benutzer als „Phase D: Funkkonzept ändern“ genannt; hier als **Kapitel G**, weil D bereits die Kommandostrukturen bezeichnet.
+
+**Ausgangslage:** Funk ist nur eine Fähigkeit (`MilSim.Ability.Radio`): Ein Funker im anfordernden Verband hebt die Rufweite (300 m) der Feueranforderung auf. Es gibt keine Funkgeräte, keine Netze, keine Reichweiten; Befehle und das Lagebild wirken sofort und überall.
+
+**Vorschlag:**
+- **Funkgeräte als Ausrüstung:** Handfunkgerät (Trupp/Gruppe, kurze Reichweite), Tornisterfunkgerät (Funker, mittlere Reichweite), Fahrzeugfunk (große Reichweite), Gefechtsstandfunk (Kapitel D). Reichweite je Gerät, Gelände und Gebäude dämpfen (vereinfacht), Daten in einer Funkgeräte-Definition.
+- **Funknetze je Verband:** Gruppen-, Zug-, Kompanie-, Bataillonsnetz; ein Verband ist **verbunden**, wenn eine Kette von Funkgeräten über die Netze bis zur nächsthöheren Führung reicht (Relais über Fahrzeuge und Gefechtsstände).
+- **Wirkung der Verbindung:**
+  - **Befehle:** verbundene Verbände erhalten Befehle sofort; nicht verbundene verzögert (Melder: Laufzeit nach Entfernung) oder gar nicht – hier fällt die Entscheidung zum Befehlsverzug (§9 Nr. 5 „später“).
+  - **Lagebild:** Kontakte werden nur über verbundene Wege geteilt (sonst kennt nur der eigene Verband seine Kontakte).
+  - **Feueranforderung, Luftnahunterstützung, Versorgen:** nur über eine Verbindung zur Waffe bzw. zum Logistiktrupp (ersetzt die heutige Rufweite-Regel).
+  - **Meldungen nach oben:** Lage, Verluste, Munition (Anzeige je Verband).
+- **Ausfälle:** Funker gefallen, Funkgerät oder Fahrzeug zerstört → Netz unterbrochen; Wiederherstellen durch Ersatz (ein anderer Soldat nimmt das Gerät auf) bzw. Relais.
+- **Später:** elektronische Kampfführung (Stören, Peilen von Sendern), Fernmeldezug (Kapitel I) mit Relaisstationen.
+- **Anzeige:** Verbindungsstatus im Baum und auf der Karte (Linien zwischen Gefechtsstand und Verbänden), Warnung „keine Verbindung“.
+- **Leistung:** Verbindungen nur bei Änderungen neu berechnen (Graph über die Funkgeräte, gestaffelt 1 Hz), nicht je Schritt.
+
+## 11. Kapitel H – Strukturen: Gebäude usw. festlegen und erweitern (neu)
+
+Vom Benutzer als „Phase E“ genannt; hier **Kapitel H**. Baut auf dem Pionierkapitel auf (Bauwerksmodell mit Schutz, Plätzen, Zerstörung; Gebäude bisher nur Platzhalter ohne Innenräume).
+
+**Vorschlag:**
+- **Gebäudekatalog:** Wohnhaus (1–3 Geschosse), Reihenhaus, Hochhaus, Lagerhalle, Bauernhof und Scheune, Kirche (Turm als Beobachtungsposten), Industrieanlage, Tankstelle (Kraftstoff, kann explodieren), Brücken (Straße/Fußgänger, sprengbar), Mauern, Zäune, Hecken, Waldstücke (Sicht- und Deckungswirkung).
+- **Innenräume und Geschosse:** begehbare Räume und Treppen (mehrstöckige Navigation), Plätze an Fenstern, Türen und auf dem Dach je Geschoss, Sicht- und Schusslinien durch Öffnungen.
+- **Häuserkampf:** Befehl „Gebäude besetzen“ verteilt einen Verband auf die Plätze, „Gebäude räumen“ Raum für Raum; Handgranaten in Räume, Nahkampf in Räumen.
+- **Zerstörung:** Schadensstufen je Gebäude (beschädigt, teilweise eingestürzt, Trümmer), Trümmer als Deckung und Sperre (Navmesh), Brand später.
+- **Ortschaften als Bausteine:** vorgefertigte Ortsteile (Straßenzug, Dorf, Kreuzung) für Karten und den Szenario-Editor (Phase 7).
+- **Wirkung auf Fahrzeuge:** Straßen schneller, enge Gassen für große Fahrzeuge gesperrt, Brücken mit Traglast.
+- **Darstellung:** weiterhin Platzhalter (Würfel bzw. modulare Wände), echte Modelle später (Phase 8).
+- **Leistung:** Lastfall **Urban** (Kampf in einer Ortschaft).
+
+## 12. Kapitel I – Gliederungen der Einheiten festlegen (neu)
+
+Vom Benutzer als „Phase F“ genannt; hier **Kapitel I**. Ziel: **Templates für alle üblichen Strukturen**, so dass jede Ebene und Truppengattung vollständig aufgestellt werden kann.
+
+**Beispiele des Benutzers:**
+- **Infanteriebataillon:** 1 Stabs- und Versorgungskompanie, 3 Kampfkompanien, 1 schwere Kompanie.
+- **Unterstützungsteile:** Fernmeldezug, Logistikkompanie, Instandsetzung (o. ä.).
+
+**Vorschlag:**
+- **Katalog je Truppengattung und Ebene** (Trupp → Gruppe → Zug → Kompanie → Bataillon → Brigade; Division später):
+  - Infanterie/Jäger, Panzergrenadiere (mit Schützenpanzer aus Kapitel A), Panzer, Aufklärung, Artillerie (Mörser, Panzerhaubitze, Raketenartillerie), Pioniere, Flugabwehr, Logistik, Instandsetzung, Sanität, Fernmelde (Kapitel G), Stab und Führung.
+  - **Bataillon**, z. B.: Stabs- und Versorgungskompanie (Stab, Fernmeldezug, Versorgungszug, Instandsetzungszug, Sanitätstrupp), 3 Kampfkompanien, schwere Kompanie (Mörser, Panzerabwehr, Aufklärung/Scharfschützen).
+  - **Kompanie**, z. B.: Kompanietrupp (Führung, Funk), 3 Züge, ggf. schwerer Zug; je nach Gattung mit Fahrzeugen.
+  - **Brigade:** Stab, mehrere Kampfbataillone, Artillerie-, Pionier-, Logistik- und Aufklärungsteile.
+- **Datenmodell:** vorhandene Organisations-Templates (Einheiten mit Rollen, Kinder, Fahrzeuge, Doktrin-Rolle), erweitert um **Gattung**, **Soll-Ausstattung** (Funkgeräte, Güter) und Kurzbezeichnung (z. B. „StVersKp“, „FmZg“).
+- **Erzeugung aus einer Tabelle:** Gliederungen als CSV/JSON („Organigramm“) → ein Python-Skript legt die Templates an (statt jedes Template einzeln im Skript); leicht änderbar und später je Nation (Phase 8).
+- **Prüfung:** Ebenenregeln (wer darf wen führen), Soll-Stärke, fehlende Rollen (z. B. Kompanie ohne Funker) als Testfall.
+- **Anzeige:** Gliederungsbaum mit Kurzbezeichnungen und taktischen Zeichen (Kapitel D).
+- **Bezug zu D:** Doktrinen und Befehle höherer Ebene nutzen diese Gliederungen; Unterstellen und Kampfgruppen ändern sie zur Laufzeit.
+
+## 13. Einordnung der neuen Kapitel (Vorschlag, Entscheidung offen)
+
+Bisherige Reihenfolge (§9): Z → A Land → B See → D Kommandostrukturen → C Luft → Phase 7 → Phase 8 (E + F).
+
+**Vorschlag mit den neuen Kapiteln:** Z → A Land → B See → **I Gliederungen** → **G Funk** → D Kommandostrukturen → C Luft → **H Strukturen** → Phase 7 → Phase 8 (E reale Modelle + F Menü).
+
+Begründung: Gliederungen brauchen die Fahrzeugtypen aus A und B (Panzergrenadiere, Logistik, Instandsetzung, Sanität); Funk und Gliederungen sind die Grundlage der höheren Führung (D); Gebäude und Ortschaften werden vor der großen Karte (Phase 7) gebraucht, die sie als Bausteine nutzt.
+
+**Offene Fragen:**
+1. Einordnung wie vorgeschlagen? (Alternativ: Funk direkt als Teil von D.)
+2. **Funk:** Befehle ohne Verbindung verzögert (Melder) oder gar nicht ausführbar? Lagebild nur über Verbindungen – ja?
+3. **Strukturen:** begehbare Innenräume mit mehreren Geschossen (aufwendig: mehrstöckige Navigation) oder zunächst nur Fenster- und Dachplätze von außen?
+4. **Gliederungen:** an welchem Vorbild orientieren (z. B. Bundeswehr für die erste Nation, weitere in Phase 8)? Division mit aufnehmen?
 
