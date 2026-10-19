@@ -20,6 +20,13 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Detonate, "MilSim.Command.Detonate", "Eigene ferngezuendete Sprengfalle zuenden (Sicht oder Funker) (Z-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Occupy, "MilSim.Command.Occupy", "Gebaeude besetzen: Verband verteilt sich auf Fenster/Dach/Innenplaetze (H-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_ClearBuilding, "MilSim.Command.ClearBuilding", "Gebaeude raeumen: geschossweise mit Handgranaten und Nahkampf (H-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DrawMeasure, "MilSim.Command.DrawMeasure", "Steuerungsmittel zeichnen (Bedienung, D-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DeleteMeasure, "MilSim.Command.DeleteMeasure", "Steuerungsmittel loeschen (Bedienung, D-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_PhaseLine, "MilSim.ControlMeasure.PhaseLine", "Phasenlinie");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_Boundary, "MilSim.ControlMeasure.Boundary", "Angriffs-/Verteidigungsstreifen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_Objective, "MilSim.ControlMeasure.Objective", "Ziel");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_Assembly, "MilSim.ControlMeasure.Assembly", "Verfuegungsraum");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_Rally, "MilSim.ControlMeasure.Rally", "Sammelpunkt");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Pressure, "MilSim.IEDTrigger.Pressure", "Sprengfalle: Druckplatte (nur Fahrzeuge)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Proximity, "MilSim.IEDTrigger.Proximity", "Sprengfalle: Annaeherung (Soldaten und Fahrzeuge)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Remote, "MilSim.IEDTrigger.Remote", "Sprengfalle: Fernzuendung auf Befehl");

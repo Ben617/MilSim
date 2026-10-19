@@ -4,6 +4,8 @@
 #include "MilCombatSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilBuildPreviewActor.h"
+#include "MilControlMeasureSubsystem.h"
+#include "DrawDebugHelpers.h"
 #include "SMilCommandBar.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -147,6 +149,17 @@ void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 
 void AMilPlayerController::OnCameraZoom(const FInputActionValue& Value)
 {
+	// Steuerungsmittel (D-M1): Strg + Mausrad aendert Breite bzw. Radius
+	if (ArmedCommand == MilSimTags::Command_DrawMeasure && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
+	{
+		const EMilControlMeasureType Type = ArmedTactic == MilSimTags::Measure_Boundary ? EMilControlMeasureType::Boundary
+			: ArmedTactic == MilSimTags::Measure_Objective ? EMilControlMeasureType::Objective : ArmedTactic == MilSimTags::Measure_Assembly ? EMilControlMeasureType::Assembly
+			: EMilControlMeasureType::Rally;
+		const float Current = DrawSize > 0.f ? DrawSize : MilSim::ControlMeasures::DefaultSize(Type);
+		DrawSize = FMath::Clamp(Current * (Value.Get<float>() > 0.f ? 1.15f : 0.87f), 1000.f, 200000.f);
+		SetCommandFeedback(FString::Printf(TEXT("Groesse %.0f m"), DrawSize / 100.f));
+		return;
+	}
 	// Bauvorschau (Z-M1): Strg + Mausrad dreht das Bauwerk statt zu zoomen
 	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
 	{
@@ -350,6 +363,7 @@ void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 	if (ArmedCommand.IsValid())
 	{
 		ClearArmedCommand();
+		DrawPoints.Reset();
 		bPreviewHasLast = false;
 		SetCommandFeedback(TEXT("Befehl abgebrochen"));
 	}
@@ -496,6 +510,17 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 	}
 	UpdateContextPreview();
 	UpdateBuildPreview();
+	// Steuerungsmittel (D-M1): Linie vom ersten Punkt zum Mauszeiger (Platzhalter)
+	if (ArmedCommand == MilSimTags::Command_DrawMeasure && DrawPoints.Num() == 1)
+	{
+		FMilContextResult Context;
+		FMilUnitId Unit;
+		FVector Cursor;
+		if (ResolveCursorContext(Context, Unit, Cursor))
+		{
+			DrawDebugLine(GetWorld(), FVector(DrawPoints[0], Cursor.Z + 80.f), Cursor + FVector(0.f, 0.f, 80.f), FColor::Orange, false, -1.f, 0, 40.f);
+		}
+	}
 }
 
 void AMilPlayerController::UpdateContextPreview()
@@ -559,7 +584,7 @@ void AMilPlayerController::UpdateContextPreview()
 
 void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 {
-	if (SelectionComponent->IsSelectionEmpty())
+	if (SelectionComponent->IsSelectionEmpty() && ArmedCommand != MilSimTags::Command_DrawMeasure && ArmedCommand != MilSimTags::Command_DeleteMeasure)
 	{
 		return;
 	}
@@ -569,6 +594,11 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	if (!ResolveCursorContext(Context, Unit, Location))
 	{
 		SetCommandFeedback(TEXT("Kein gueltiges Ziel"));
+		return;
+	}
+	if (ArmedCommand == MilSimTags::Command_DrawMeasure || ArmedCommand == MilSimTags::Command_DeleteMeasure)
+	{
+		HandleMeasureClick(Location); // Steuerungsmittel (D-M1), unabhaengig von der Auswahl
 		return;
 	}
 	if (ArmedCommand.IsValid())
@@ -892,6 +922,40 @@ void AMilPlayerController::GetFireSupportChoices(TArray<FMilFireSupportChoice>& 
 	}
 }
 
+void AMilPlayerController::HandleMeasureClick(const FVector& Location)
+{
+	UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+	const FGameplayTag Faction = SelectionComponent->GetPlayerFaction();
+	if (!Measures)
+	{
+		return;
+	}
+	if (ArmedCommand == MilSimTags::Command_DeleteMeasure)
+	{
+		const int32 Id = Measures->FindNearest(FVector2D(Location), Faction, 3000.f);
+		SetCommandFeedback(Id != 0 && Measures->Remove(Id) ? TEXT("Steuerungsmittel geloescht") : TEXT("kein Steuerungsmittel in der Naehe"));
+		return;
+	}
+	const EMilControlMeasureType Type = ArmedTactic == MilSimTags::Measure_PhaseLine ? EMilControlMeasureType::PhaseLine
+		: ArmedTactic == MilSimTags::Measure_Boundary ? EMilControlMeasureType::Boundary : ArmedTactic == MilSimTags::Measure_Objective ? EMilControlMeasureType::Objective
+		: ArmedTactic == MilSimTags::Measure_Assembly ? EMilControlMeasureType::Assembly : EMilControlMeasureType::Rally;
+	DrawPoints.Add(FVector2D(Location));
+	if (DrawPoints.Num() < MilSim::ControlMeasures::RequiredPoints(Type))
+	{
+		SetCommandFeedback(GetArmedText() + TEXT(": zweiten Punkt mit Rechtsklick"));
+		return;
+	}
+	const int32 Id = Measures->Add(Type, Faction, DrawPoints, DrawSize);
+	DrawPoints.Reset();
+	const FMilControlMeasure* Measure = Measures->Find(Id);
+	SetCommandFeedback(Measure ? FString::Printf(TEXT("%s angelegt"), *Measure->Name) : FString(TEXT("Steuerungsmittel nicht angelegt")));
+	// Shift: weiter zeichnen
+	if (!IsInputKeyDown(EKeys::LeftShift) && !IsInputKeyDown(EKeys::RightShift))
+	{
+		ClearArmedCommand();
+	}
+}
+
 bool AMilPlayerController::GetBuildPreview(FVector& OutLocation, float& OutYaw, bool& bOutValid, FString& OutReason) const
 {
 	OutLocation = PreviewLocation;
@@ -1033,6 +1097,17 @@ FString AMilPlayerController::GetArmedText() const
 		GetSecondaryChoices(Choices);
 		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
 		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
+	}
+	if (ArmedCommand == MilSimTags::Command_DrawMeasure)
+	{
+		const TCHAR* Names[] = { TEXT("Phasenlinie"), TEXT("Streifen"), TEXT("Ziel"), TEXT("Verfuegungsraum"), TEXT("Sammelpunkt") };
+		const int32 Index = ArmedTactic == MilSimTags::Measure_PhaseLine ? 0 : ArmedTactic == MilSimTags::Measure_Boundary ? 1 : ArmedTactic == MilSimTags::Measure_Objective ? 2
+			: ArmedTactic == MilSimTags::Measure_Assembly ? 3 : 4;
+		return FString::Printf(TEXT("%s zeichnen (%s)"), Names[Index], DrawPoints.IsEmpty() ? (Index <= 1 ? TEXT("Anfang") : TEXT("Mitte")) : TEXT("Ende"));
+	}
+	if (ArmedCommand == MilSimTags::Command_DeleteMeasure)
+	{
+		return TEXT("Steuerungsmittel loeschen");
 	}
 	if (ArmedCommand == MilSimTags::Command_PlaceIED)
 	{

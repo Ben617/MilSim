@@ -1,0 +1,94 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilControlMeasure.h"
+#include "MilControlMeasureSubsystem.h"
+#include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel D Kommandostrukturen (D-M1 ff.)
+
+// D-M1: Steuerungsmittel - Geometrie (Streifen, Kreis, Phasenlinie, Teilstreifen, Namen)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilControlMeasureCoreTest, "MilSim.Core.ControlMeasures",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilControlMeasureCoreTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::ControlMeasures;
+	FMilControlMeasure Lane;
+	Lane.Type = EMilControlMeasureType::Boundary;
+	Lane.Points = { FVector2D(0.f, 0.f), FVector2D(20000.f, 0.f) };
+	Lane.Size = 10000.f;
+	TestTrue(TEXT("Punkt im Streifen"), Contains(Lane, FVector2D(5000.f, 4000.f)));
+	TestFalse(TEXT("Punkt neben dem Streifen"), Contains(Lane, FVector2D(5000.f, 6000.f)));
+	TestFalse(TEXT("Punkt hinter dem Streifen"), Contains(Lane, FVector2D(-100.f, 0.f)));
+	// Zwei Teilstreifen: links (Lane 0) bei -Y, rechts bei +Y (Achse nach +X; UE: Y rechts)
+	const FVector2D Left = LanePoint(Lane, 1.f, 0, 2), Right = LanePoint(Lane, 1.f, 1, 2);
+	TestTrue(TEXT("Teilstreifen am Ende, links und rechts"), Left.Equals(FVector2D(20000.f, -2500.f), 1.f) && Right.Equals(FVector2D(20000.f, 2500.f), 1.f));
+	FMilControlMeasure Line;
+	Line.Type = EMilControlMeasureType::PhaseLine;
+	Line.Points = { FVector2D(10000.f, -5000.f), FVector2D(10000.f, 5000.f) };
+	TestTrue(TEXT("Phasenlinie: Seiten verschieden"), SignedSide(Line, FVector2D(0.f, 0.f)) * SignedSide(Line, FVector2D(20000.f, 0.f)) < 0.f);
+	TestEqual(TEXT("Abstand zur Phasenlinie"), Distance(Line, FVector2D(9000.f, 0.f)), 1000.f, 1.f);
+	FMilControlMeasure Objective;
+	Objective.Type = EMilControlMeasureType::Objective;
+	Objective.Points = { FVector2D(0.f, 0.f) };
+	Objective.Size = DefaultSize(EMilControlMeasureType::Objective);
+	TestTrue(TEXT("Ziel enthaelt Mitte"), Contains(Objective, FVector2D(100.f, 100.f)));
+	TArray<FVector2D> Outline;
+	MilSim::ControlMeasures::Outline(Lane, Outline);
+	TestEqual(TEXT("Streifen: geschlossenes Rechteck"), Outline.Num(), 5);
+	TestEqual(TEXT("Namen der Phasenlinien"), DefaultName(EMilControlMeasureType::PhaseLine, 2), FString(TEXT("PL ROT")));
+	TestEqual(TEXT("Zwei Punkte fuer Linien"), RequiredPoints(EMilControlMeasureType::PhaseLine), 2);
+	return true;
+}
+
+// D-M1: Steuerungsmittel im PIE - anlegen, Darstellung (nur eigene Fraktion), Groesse aendern, naechstes finden, loeschen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilControlMeasureIntegrationTest, "MilSim.Game.Integration.ControlMeasures",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilControlMeasureIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilControlMeasureSubsystem* Measures = World->GetSubsystem<UMilControlMeasureSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		auto CountActors = [World]() { int32 N = 0; for (TActorIterator<AMilControlMeasureActor> It(World); It; ++It) { ++N; } return N; };
+		const int32 PL = Measures->Add(EMilControlMeasureType::PhaseLine, Blue, { FVector2D(5000.f, -5000.f), FVector2D(5000.f, 5000.f) });
+		const int32 Lane = Measures->Add(EMilControlMeasureType::Boundary, Blue, { FVector2D(-5000.f, 0.f), FVector2D(10000.f, 0.f) });
+		const int32 Objective = Measures->Add(EMilControlMeasureType::Objective, Blue, { FVector2D(9000.f, 0.f) });
+		const int32 RedLine = Measures->Add(EMilControlMeasureType::PhaseLine, Red, { FVector2D(0.f, 0.f), FVector2D(0.f, 1000.f) });
+		TestTrue(TEXT("Angelegt"), PL != 0 && Lane != 0 && Objective != 0 && RedLine != 0);
+		TestEqual(TEXT("Name der ersten Phasenlinie"), Measures->Find(PL)->Name, FString(TEXT("PL BLAU")));
+		TestEqual(TEXT("Darstellung nur der eigenen Planung"), CountActors(), 3);
+		TestTrue(TEXT("Groesse aendern"), Measures->SetSize(Lane, 30000.f) && FMath::IsNearlyEqual(Measures->Find(Lane)->Size, 30000.f));
+		TestEqual(TEXT("Naechstes: Phasenlinie"), Measures->FindNearest(FVector2D(5200.f, 1000.f), Blue, 1000.f, EMilControlMeasureType::PhaseLine), PL);
+		TestEqual(TEXT("Rote Planung nicht fuer Blau"), Measures->FindNearest(FVector2D(0.f, 500.f), Blue, 500.f, EMilControlMeasureType::PhaseLine), 0);
+		TestEqual(TEXT("Zu wenige Punkte abgelehnt"), Measures->Add(EMilControlMeasureType::PhaseLine, Blue, { FVector2D(0.f, 0.f) }), 0);
+		TestTrue(TEXT("Loeschen"), Measures->Remove(PL) && !Measures->Find(PL));
+		TestEqual(TEXT("Darstellung entfernt"), CountActors(), 2);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+#endif

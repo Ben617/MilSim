@@ -95,6 +95,7 @@ public:
 	bool IsSelectionEmpty() const;
 	void FocusCameraOnSelection();
 	FGameplayTag GetArmedCommand() const { return ArmedCommand; }
+	FGameplayTag GetArmedTactic() const { return ArmedTactic; }
 	// Feueranforderung an eine gewaehlte Waffe (K-M6): erreichbare Steilfeuerwaffen der Auswahl; Wahl gilt fuer den naechsten Feuerauftrag
 	void GetFireSupportChoices(TArray<struct FMilFireSupportChoice>& OutChoices) const;
 	void SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle);
@@ -208,6 +209,10 @@ private:
 	FGameplayTag ArmedCommand;
 	FGameplayTag ArmedTactic;
 	FMilUnitId ChosenFireUnit;			// K-M6: gewaehlte Steilfeuerwaffe (ungueltig = automatisch)
+	// Steuerungsmittel zeichnen (D-M1): gesetzte Punkte, Groesse (Strg+Mausrad), Art aus ArmedTactic
+	TArray<FVector2D> DrawPoints;
+	float DrawSize = -1.f;
+	void HandleMeasureClick(const FVector& Location);
 	// Bauvorschau (Z-M1)
 	void UpdateBuildPreview();
 	UPROPERTY(Transient)

@@ -59,6 +59,37 @@ void SMilTopBar::Construct(const FArguments& InArgs)
 		[
 			SNew(STextBlock).Text(FText::FromString(TEXT("Tempo [P, +/-]:"))).ColorAndOpacity(FLinearColor::White)
 		];
+	// Planung (D-M1): Steuerungsmittel zeichnen bzw. loeschen, unabhaengig von der Auswahl
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 4, 0)
+	[
+		SNew(STextBlock).Text(FText::FromString(TEXT("Planung:"))).ColorAndOpacity(FLinearColor::White)
+	];
+	const TPair<FGameplayTag, const TCHAR*> Planning[] = { { MilSimTags::Measure_PhaseLine, TEXT("PL") }, { MilSimTags::Measure_Boundary, TEXT("Streifen") },
+		{ MilSimTags::Measure_Objective, TEXT("Ziel") }, { MilSimTags::Measure_Assembly, TEXT("VR") }, { MilSimTags::Measure_Rally, TEXT("SP") }, { FGameplayTag(), TEXT("Loeschen") } };
+	for (const TPair<FGameplayTag, const TCHAR*>& Entry : Planning)
+	{
+		const FGameplayTag Type = Entry.Key;
+		Row->AddSlot().AutoWidth().Padding(0, 0, 2, 0)
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Entry.Value))
+			.ButtonColorAndOpacity_Lambda([this, Type]()
+			{
+				const bool bActive = PlayerController.IsValid() && (Type.IsValid()
+					? PlayerController->GetArmedCommand() == MilSimTags::Command_DrawMeasure && PlayerController->GetArmedTactic() == Type
+					: PlayerController->GetArmedCommand() == MilSimTags::Command_DeleteMeasure);
+				return bActive ? ActiveColor : FLinearColor::White;
+			})
+			.OnClicked_Lambda([this, Type]()
+			{
+				if (PlayerController.IsValid())
+				{
+					PlayerController->ArmCommand(Type.IsValid() ? MilSimTags::Command_DrawMeasure : MilSimTags::Command_DeleteMeasure, Type);
+				}
+				return FReply::Handled();
+			})
+		];
+	}
 	for (const float Preset : GetDefault<UMilSimSettings>()->TimeScalePresets)
 	{
 		Row->AddSlot().AutoWidth().Padding(0, 0, 2, 0)
