@@ -53,7 +53,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 	const int32 Index = Structures.Add(State);
 	// Plaetze als Deckungspunkte (hoch: Soldat in Stellung ist auch stehend geschuetzt), Schutzrichtung = Blickrichtung des Platzes
 	TArray<FMilCoverPoint> Points;
-	for (const FMilStructureSlot& Slot : Definition.Slots)
+	for (const FMilStructureSlot& Slot : Definition.Floors > 0 ? TConstArrayView<FMilStructureSlot>() : TConstArrayView<FMilStructureSlot>(Definition.Slots))
 	{
 		FMilCoverPoint& Point = Points.AddDefaulted_GetRef();
 		Point.Location = MilSim::Structure::SlotLocation(Location, Yaw, Slot);

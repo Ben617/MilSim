@@ -1,6 +1,8 @@
 #include "MilStructureActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "NavigationSystem.h"
 #include "MilNavAreas.h"
 #include "Engine/StaticMesh.h"
@@ -27,11 +29,21 @@ AMilStructureActor::AMilStructureActor()
 	NavBox->SetAbsolute(false, false, true); // Groesse unabhaengig von der Mesh-Skalierung
 	NavBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	NavBox->SetCanEverAffectNavigation(false);
+	Openings = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Openings"));
+	Openings->SetupAttachment(Mesh);
+	Openings->SetAbsolute(false, false, true);
+	if (Cube.Succeeded())
+	{
+		Openings->SetStaticMesh(Cube.Object);
+	}
+	Openings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Openings->SetCanEverAffectNavigation(false);
+	Openings->SetCastShadow(false);
 }
 
 bool AMilStructureActor::ApplyNavigation(bool bActive)
 {
-	const bool bNav = bActive && Definition && Definition->ObstacleNav != EMilObstacleNav::None;
+	const bool bNav = bActive && Definition && (Definition->ObstacleNav != EMilObstacleNav::None || Definition->bSolid);
 	if (NavBox->CanEverAffectNavigation() == bNav)
 	{
 		return false;
@@ -39,8 +51,8 @@ bool AMilStructureActor::ApplyNavigation(bool bActive)
 	NavBox->bDynamicObstacle = bNav;
 	if (bNav)
 	{
-		NavBox->SetBoxExtent(FVector(Definition->HalfExtent.X, Definition->HalfExtent.Y, FMath::Max(Definition->Height, 100.f)));
-		switch (Definition->ObstacleNav)
+		NavBox->SetBoxExtent(FVector(Definition->HalfExtent.X, Definition->HalfExtent.Y, FMath::Max(Definition->GetTotalHeight(), 100.f)));
+		switch (Definition->bSolid ? EMilObstacleNav::Blocked : Definition->ObstacleNav)
 		{
 		case EMilObstacleNav::VehicleBlocked: NavBox->SetAreaClassOverride(UMilNavArea_VehicleBlocked::StaticClass()); break;
 		case EMilObstacleNav::Costly: NavBox->SetAreaClassOverride(UMilNavArea_Wire::StaticClass()); break;
@@ -80,7 +92,30 @@ void AMilStructureActor::UpdateMesh()
 	}
 	// PLATZHALTER: Wuerfel 1 m -> Grundriss x Hoehe, auf dem Boden
 	const float Visible = FMath::Clamp(BuildProgress, 0.1f, 1.f);
-	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, FMath::Max(Definition->Height, 10.f) * Visible / 100.f));
+	const float TotalHeight = FMath::Max(Definition->GetTotalHeight(), 10.f);
+	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, TotalHeight * Visible / 100.f));
+	// Gebaeude (H-M1): Waende sperren Sicht und Schuesse (WorldStatic-Abfragen), keine Physik
+	if (Definition->bSolid)
+	{
+		Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	}
+	// Marken an Fenstern/Tueren (relativ zum Mittelpunkt des Wuerfels, Weltmassstab)
+	Openings->ClearInstances();
+	if (Definition->Floors > 0)
+	{
+		for (const FMilStructureSlot& Slot : Definition->Slots)
+		{
+			if (Slot.Kind != EMilSlotKind::Window && Slot.Kind != EMilSlotKind::Door)
+			{
+				continue;
+			}
+			const FVector Local(Slot.Offset.X, Slot.Offset.Y, Slot.Floor * Definition->FloorHeight + (Slot.Kind == EMilSlotKind::Door ? 100.f : 150.f) - TotalHeight * 0.5f);
+			const FVector Size = Slot.Kind == EMilSlotKind::Door ? FVector(0.3f, 1.0f, 2.0f) : FVector(0.3f, 0.9f, 0.9f);
+			Openings->AddInstance(FTransform(FRotator(0.f, Slot.Yaw, 0.f), Local, Size));
+		}
+		Openings->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.05f, 0.05f, 0.08f));
+	}
 }
 
 void AMilStructureActor::SetDestroyedVisual()
@@ -88,6 +123,7 @@ void AMilStructureActor::SetDestroyedVisual()
 	if (Definition)
 	{
 		Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 0.15f));
+		Openings->ClearInstances();
 	}
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.1f, 0.1f, 0.1f));
 }
@@ -104,7 +140,7 @@ void AMilStructureActor::BeginPlay()
 	UpdateMesh();
 	if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && Definition)
 	{
-		const FVector Ground = GetActorLocation() - FVector(0.f, 0.f, FMath::Max(Definition->Height, 10.f) * 0.5f);
+		const FVector Ground = GetActorLocation() - FVector(0.f, 0.f, FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f);
 		StructureIndex = Engineering->RegisterStructure(*Definition, Ground, GetActorRotation().Yaw, Faction, BuildProgress, this);
 	}
 }

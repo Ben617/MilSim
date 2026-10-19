@@ -8,6 +8,7 @@
 class UMilStructureDefinition;
 class UStaticMeshComponent;
 class UBoxComponent;
+class UInstancedStaticMeshComponent;
 
 // Bauwerk im Szenario (ENG-M1, PLATZHALTER-Darstellung): flacher Wuerfel in der Groesse des Grundrisses. Meldet sich beim
 // Pioniersystem an; Schutz, Plaetze und Zustand leben dort. Kein Takt.
@@ -52,6 +53,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	// Gebaeude (H-M1, PLATZHALTER): dunkle Marken an Fenstern und Tueren, Geschossbaender
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
+	TObjectPtr<UInstancedStaticMeshComponent> Openings;
 
 	int32 StructureIndex = INDEX_NONE;
 };

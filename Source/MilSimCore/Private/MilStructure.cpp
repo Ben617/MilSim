@@ -47,6 +47,11 @@ namespace MilSim::Structure
 		return Center + FRotator(0.f, YawDegrees, 0.f).RotateVector(FVector(Slot.Offset.X, Slot.Offset.Y, 0.f));
 	}
 
+	FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot, float FloorHeight)
+	{
+		return SlotLocation(Center, YawDegrees, Slot) + FVector(0.f, 0.f, Slot.Floor * FloorHeight);
+	}
+
 	float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress, float HealthFraction)
 	{
 		if (HealthFraction <= 0.f)
