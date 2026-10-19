@@ -51,4 +51,6 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AMilSmokeActor>> Actors;
 	int32 NextId = 1;
+	int32 StepCounter = 0;
+	static constexpr int32 VisualUpdateSteps = 4;
 };

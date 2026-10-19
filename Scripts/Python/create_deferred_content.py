@@ -5,6 +5,7 @@
 - Z-M4: Turm mit Kanone (Spreng- und Panzergranate, Fahrzeuge zuerst, Ladeschuetze) und Koax-MG, Panzerung je Seite
   (Panzerfaust nur von Seite/Heck), Nebelwurfanlage; Template "Panzerzug" (4 Panzer)
 - Z-M5: Gueter Panzer- und Schuetzenminen; Transport-Lkw fuehrt Minen mit
+- Z-M7: Template "Zug (gepanzert)" fuer den Lastfall Armor (drei motorisierte Gruppen und eine Panzerbesatzung)
 
 Voraussetzung: create_phase5_content.py, create_specialization_content.py.
 Ausfuehren (Editor geschlossen):
@@ -308,12 +309,30 @@ def create_mine_supplies():
     save(truck)
 
 
+def create_armor_platoon(crew):
+    mot = load(DATA_ROOT + "/Organizations/DA_Org_PlatoonMot")
+    asset = get_or_create(DATA_ROOT + "/Organizations", "DA_Org_PlatoonArmor", unreal.MilOrgTemplate)
+    asset.set_editor_property("echelon", mot.get_editor_property("echelon"))
+    asset.set_editor_property("display_name", unreal.Text("Zug (gepanzert)"))
+    asset.set_editor_property("units", mot.get_editor_property("units"))
+    children = list(mot.get_editor_property("children"))
+    entry = unreal.MilOrgTemplateChild()
+    entry.set_editor_property("template", crew)
+    entry.set_editor_property("count", 1)
+    children.append(entry)
+    asset.set_editor_property("children", children)
+    asset.set_editor_property("vehicles", [])
+    save(asset)
+    return asset
+
+
 def main():
     cannon, he, ap = create_tank_weapons()
     tank = create_tank(cannon, he, ap)
     crew = create_tank_crew(tank)
     create_tank_platoon(crew)
     create_mine_supplies()
+    create_armor_platoon(crew)
     log("Kapitel Z: Inhalte angelegt.")
 
 

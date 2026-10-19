@@ -178,6 +178,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkLogisticsTemplate;
 
+	// Lastfall Armor (Z-M7): Zug mit drei motorisierten Gruppen und einer Panzerbesatzung
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkArmorTemplate;
+
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
 	TArray<FGameplayTag> BenchmarkFactions;

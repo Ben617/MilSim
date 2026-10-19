@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -87,6 +87,14 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Mech: aufgesessen (%d)"), Result.MountedSoldiersAtStart), Result.MountedSoldiersAtStart >= Result.SpawnedVehicles * 4);
 			TestTrue(FString::Printf(TEXT("Mech: Fahrzeuge bewegen sich (%.1f m)"), Result.MeanVehicleDistanceMeters), Result.MeanVehicleDistanceMeters > 10.0);
 			TestTrue(FString::Printf(TEXT("Mech: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
+			break;
+		case EMilBenchmarkScenario::Armor:
+			// Z-M7: drei Jeeps und ein Panzer je Zug, aufgesessen, Nebelwaende, Gefecht
+			TestTrue(FString::Printf(TEXT("Armor: Fahrzeuge (%d)"), Result.SpawnedVehicles), Result.SpawnedVehicles >= Result.SpawnedOrgs * 4);
+			TestTrue(FString::Printf(TEXT("Armor: aufgesessen (%d)"), Result.MountedSoldiersAtStart), Result.MountedSoldiersAtStart >= Result.SpawnedVehicles * 3);
+			TestTrue(FString::Printf(TEXT("Armor: Nebelwaende (%d)"), Result.SmokeCloudsAtStart), Result.SmokeCloudsAtStart >= Result.SpawnedOrgs / 2);
+			TestTrue(FString::Printf(TEXT("Armor: Fahrzeuge bewegen sich (%.1f m)"), Result.MeanVehicleDistanceMeters), Result.MeanVehicleDistanceMeters > 10.0);
+			TestTrue(FString::Printf(TEXT("Armor: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
 			break;
 		case EMilBenchmarkScenario::Tactics:
 			// Taktiken: ueberschlagender Angriff gegen Verteidigung (Teilauftraege der Taktiken)

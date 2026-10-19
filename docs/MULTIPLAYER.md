@@ -62,6 +62,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 
 - Bauwerke, Minenfelder und Sprengfallen liegen im `UMilEngineeringSubsystem` (Server); Änderungen über Befehle (`Build`, `ClearLane`, `Defuse`, Sprengladung) und Explosionen. Replizieren später: Bauwerke (Typ, Ort, Fraktion, Fortschritt, Zustand), **Wissen je Fraktion** (Minenfelder/IEDs nur an die wissende Seite senden – sonst Informationsleck), Navmesh-Änderungen auf allen Rechnern aus dem Bauwerkszustand ableiten.
 
+## Kapitel Zurückgestellte Punkte
+
+- Bauvorschau ist rein lokal (Actor nur beim Spieler); entscheidend ist der Befehl mit Ort und Ausrichtung (`bHasTargetYaw`), den der Server erneut prüft (`CanPlaceStructure`).
+- Nebelwolken sind Serverzustand (Ort, Radius, Alter); Clients brauchen nur Entstehung und Wind, die Ausbreitung ist deterministisch (`MilSim::Smoke::Advance`). Szenario-Einstellungen (Wind, Schützenminen) einmal beim Start übertragen.
+- Minenfelder und Sprengfallen der Spieler wie die des Szenarios nur an die wissende Seite senden; Verlegen/Legen/Zünden laufen über Befehle.
+
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.

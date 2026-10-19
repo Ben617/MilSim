@@ -459,6 +459,24 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel Zurückgestellte Punkte (Z-M1 … Z-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| Bauvorschau | `AMilBuildPreviewActor` (Platzhalter, Material `M_WaterPlaceholder` mit Color/Opacity), `AMilPlayerController::UpdateBuildPreview` (Ort am Mauszeiger, Ausrichtung vom Schwerpunkt bzw. Strg+Mausrad, Linienbau mit Shift), `UMilEngineeringSubsystem::CanPlaceStructure`/`CanPlaceArea`; `FMilCommandRequest::bHasTargetYaw`/`TargetYaw` |
+| `MilSmoke.h` (Core) | `FMilSmokeParams` (in `UMilSimSettings::Smoke`), `MilSim::Smoke::FCloud`, `Advance` (Wachsen, Wind, Ausdünnen), `BlocksSegment` (2D-Abstand Strecke–Mitte, Höhe) |
+| `UMilSmokeSubsystem` | Wolken (`AddCloud`, `SimulateStep` im Pionierabschnitt, `BlocksSight`), Darstellung `AMilSmokeActor` (5 Kugeln, 5 Hz); Wind aus `AMilScenarioSettingsActor` (ohne Actor 1 m/s nach +X) |
+| Sichtsperre | `UMilCombatSubsystem::HasLineOfSight(From, To, bSmokeBlocks = true)` (Splitterdeckung ohne Rauch), Wahrnehmung (`UMilPerceptionSubsystem`) vor dem Welt-Strahl, Fernzündung |
+| Nebel | `FMilUnitCombat::SmokeGrenades` (aus `UMilUnitDefinition::SmokeGrenadeCount`), `ThrowSmoke`, `FMilGrenade::bSmoke`, `FMilFireMission::bSmoke` (Parameter `MilSim.Ammo.Smoke`), Befehl `MilSim.Command.Smoke` |
+| Kettenfahrzeug | `FMilVehicleMovementParams::bTracked/PivotYawRateDegrees/PivotHeadingDegrees` in `MilSim::VehicleMovement::Step`; `UMilEngineeringSubsystem::UpdateCrushing` (Draht = `EMilObstacleNav::Costly`), `DestroyStructure` |
+| Panzer | `FMilWeaponStationDef::bPreferVehicles/GunnerFromStation/bNeedsLoader/NoLoaderCycleFactor`, Sitzrolle `MilSim.SeatRole.Loader`, Sprenggranate über `UMilAmmoDefinition::SplashRadius` (`ApplyBlast` am Einschlag), `UMilVehicleDefinition::SmokeLauncherSalvos` + `FMilVehicleRuntime::SmokeSalvosUsed` (in `ApplyVehicleHit`), Waffenkategorie `MilSim.WeaponClass.Cannon` (Bauwerksbedrohung wie Panzerabwehr) |
+| Minen verlegen | `UMilEngineeringSubsystem::StartLayMines` (`FLayTask`, `UpdateLaying`), `TakeSupply`/`HasSupplyNear`, Schützenminen `UpdateAntiPersonnelMines` (Raster um das Feld, Leger ausgenommen), `AntiPersonnelMinesAllowed`; Befehl `MilSim.Command.LayMines` (Parameter = Gut) |
+| Sprengfallen | `EMilIEDTrigger::Remote`, `StartPlaceIED` (`FPlaceTask`, `UpdatePlacing`), `DetonateRemote`, `HasRemoteIEDs`; Befehle `MilSim.Command.PlaceIED` (Parameter `MilSim.IEDTrigger.*`), `MilSim.Command.Detonate` |
+| Pionier-KI | Minenfeld vor der Stellung (`AIMineOrgs`), vor dem Eingraben; läuft auch ohne Bauwerke, höchstens `AIBuildsPerUpdate` neue Aufträge je Prüfung |
+| Lastfall | `EMilBenchmarkScenario::Armor`, `UMilSimSettings::BenchmarkArmorTemplate` (`DA_Org_PlatoonArmor`), `SpawnSmokeScreens` |
+
+Tests: Core `MilSim.Core.Smoke`; PIE `MilSim.Game.Integration.{BuildPlacement, Smoke, TrackedVehicle, Tank, LayMines, PlayerIED, AIMines, DeferredMap}`; Lasttest `MilSimPerf.Stress.Armor_*`.
+
 ## Kapitel Leistung (L-M1 … L-M5)
 
 | Baustein | Aufgabe |

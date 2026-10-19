@@ -118,9 +118,11 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 ## Reihenfolge nach dem Pionierkapitel (Benutzer 2026-10-13)
 
 1. **Kapitel Leistung (klein)** – **abgeschlossen** (L-M1 … L-M5, Tag `performance`, `docs/CONCEPT_PERFORMANCE_CHAPTER.md` §7): alle Lastfälle 4–11 % schneller; Fight 5,5–6,0, Supply 6,4, Mech 7,7–8,0 ms knapp über den Zielen (dem Benutzer vorgelegt).
-2. **Kapitel Zurückgestellte Punkte** – `docs/CONCEPT_DEFERRED.md` (Konzept, Entscheidungen offen): Auswahl des Benutzers Panzer, Rauch als Sichtsperre, Minen verlegen/Schützenminen/IEDs für den Spieler, Bauvorschau (Z-M1 … Z-M7, Tag `deferred`). Weiter zurückgestellt: Sanität/Verwundetentransport, Abschleppen, automatischer Nachschub für die Spielerseite.
+2. **Kapitel Zurückgestellte Punkte** – **abgeschlossen** (Z-M1 … Z-M7, Tag `deferred`, `docs/CONCEPT_DEFERRED.md` §8; Lastfall Armor 7,19 / 11,02 ms): Auswahl des Benutzers Panzer, Rauch als Sichtsperre, Minen verlegen/Schützenminen/IEDs für den Spieler, Bauvorschau (Z-M1 … Z-M7, Tag `deferred`). Weiter zurückgestellt: Sanität/Verwundetentransport, Abschleppen, automatischer Nachschub für die Spielerseite.
 3. **Kapitel nach Z-M7** (Benutzer 2026-10-13) – Grobkonzept `docs/CONCEPT_FORCES.md`: A weitere Fahrzeugtypen der Landstreitkräfte, B See, C Luft, D höhere Kommandostrukturen, E Spezifizierung auf reale Modelle (z. B. Leopard 2, M1 Abrams), F Menü (ganz spät). **Reihenfolge (Entscheidung):** A → B → D → C → Phase 7 → Phase 8 (E reale Modelle + F Menü). **Ergänzt (Benutzer 2026-10-15):** G Funkkonzept, H Strukturen (Gebäude, Ortschaften, Häuserkampf), I Gliederungen (Templates aller Strukturen, z. B. Infanteriebataillon mit StVersKp, 3 Kampfkompanien, schwerer Kompanie); Einordnung vorgeschlagen: A → B → I → G → D → C → H → Phase 7 → Phase 8 (offen).
 4. **Phase 7 – Große Sandbox** (unten; Einordnung siehe 3).
+
+**Nach Kapitel Z (Benutzer 2026-10-19):** zuerst **Kapitel H Strukturen** (`docs/CONCEPT_STRUCTURES.md`: Gebäudekatalog mit Geschossen, Besetzen/Räumen, Schadensstufen, Verkehr/Brücken/Wald, Ortschaftsbausteine, Lastfall Urban), dann **Kapitel D Kommandostrukturen** (`docs/CONCEPT_COMMAND.md`: Steuerungsmittel, Aufträge Kompanie bis Brigade, Gefechtsstände und Befehlsverzug, Unterstellen, Meldungen und taktische Zeichen, Gegner-KI höherer Ebene, Lastfall Brigade). Detailkonzepte mit Fahrzeugtypen für A Land, B See, C Luft: `docs/CONCEPT_LAND.md`, `docs/CONCEPT_SEA.md`, `docs/CONCEPT_AIR.md` (Fragen offen).
 
 ## Phase 7 – Große Sandbox
 

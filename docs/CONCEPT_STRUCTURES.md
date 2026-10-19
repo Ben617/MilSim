@@ -1,6 +1,6 @@
 # CONCEPT_STRUCTURES.md – Kapitel H: Strukturen (Gebäude, Ortschaften, Häuserkampf)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §10 offen – Umsetzung erst nach Freigabe.** Grundlage: `docs/CONCEPT_FORCES.md` §11 (Kapitel H) und §13 Frage 3 (Innenräume ja/nein).
+Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „mache … alle von H“) mit den Vorschlägen zu §13: Stufe 1 (Plätze je Geschoss), Brand später, vier Schadensstufen, feste Brücken in H (Brückenleger in A), Wald als Struktur, Übungskarte „Ortschaft“. Grundlage: `docs/CONCEPT_FORCES.md` §11 (Kapitel H) und §13 Frage 3 (Innenräume ja/nein).
 
 ## 1. Ausgangslage
 

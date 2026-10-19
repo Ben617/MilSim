@@ -511,4 +511,50 @@ bool FMilAIMinesIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Z-M7: Uebungskarte Zurueckgestellte Punkte - Verbaende, Panzer, Szenario-Einstellungen (Wind, Schuetzenminen), Lauf ohne Fehler
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilDeferredMapTest, "MilSim.Game.Integration.DeferredMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilDeferredMapTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	MilTest::SetCombatEnabled(true);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Uebungskarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Deferred_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilVehicleStore& VStore = C.Vehicles->GetStore();
+		int32 BlueTanks = 0, RedTanks = 0;
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			if (VStore.GetDefinitions()[v]->Movement.bTracked)
+			{
+				(VStore.GetIdentities()[v].Faction == C.Blue ? BlueTanks : RedTanks)++;
+			}
+		}
+		TestEqual(TEXT("Blauer Panzerzug"), BlueTanks, 4);
+		TestEqual(TEXT("Roter Panzer"), RedTanks, 1);
+		const AMilScenarioSettingsActor* Scenario = AMilScenarioSettingsActor::Find(C.World);
+		if (TestNotNull(TEXT("Szenario-Einstellungen"), Scenario))
+		{
+			TestEqual(TEXT("Wind 2 m/s"), Scenario->WindSpeed, 2.f, 0.01f);
+			TestTrue(TEXT("Schuetzenminen erlaubt"), UMilEngineeringSubsystem::AntiPersonnelMinesAllowed(C.World));
+		}
+		TestTrue(TEXT("Stacheldraht vorhanden"), C.Engineering->GetStructures().Num() >= 4);
+		C.Simulation->RunStepsImmediately(400);
+		TestTrue(TEXT("Nach 20 s noch Einheiten"), C.Units->GetStore().Num() > 0);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif

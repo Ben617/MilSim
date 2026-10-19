@@ -1,6 +1,6 @@
 # CONCEPT_COMMAND.md – Kapitel D: Höhere Kommandostrukturen
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §9 offen – Umsetzung erst nach Freigabe.** Grundlage: `docs/CONCEPT_FORCES.md` §5, §9 Nr. 5 (Befehlsverzug/Funk und taktische Zeichen hier entscheiden), §10 (Kapitel G Funk), §12 (Kapitel I Gliederungen).
+Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „mache … alle von D“) mit den Vorschlägen zu §14: Befehlsverzug als Szenario-Einstellung (Standard „Sofort“), taktische Zeichen angelehnt an NATO/APP-6 als eigene Platzhalterzeichnung, führbar bis Brigade (Division als Rahmen), Halt an Phasenlinien aus, Durchgriff mit summiertem Verzug, Taktik-Nacharbeit vor D-M2. Grundlage: `docs/CONCEPT_FORCES.md` §5, §9 Nr. 5 (Befehlsverzug/Funk und taktische Zeichen hier entscheiden), §10 (Kapitel G Funk), §12 (Kapitel I Gliederungen).
 
 ## 1. Ausgangslage
 

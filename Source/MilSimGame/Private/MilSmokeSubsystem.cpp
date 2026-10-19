@@ -108,6 +108,7 @@ void UMilSmokeSubsystem::SimulateStep(float StepSeconds)
 	}
 	const FMilSmokeParams& Params = GetDefault<UMilSimSettings>()->Smoke;
 	const FVector Wind = GetWindVelocity();
+	++StepCounter;
 	for (int32 c = Clouds.Num() - 1; c >= 0; --c)
 	{
 		if (!MilSim::Smoke::Advance(Clouds[c], StepSeconds, Wind, Params))
@@ -120,7 +121,8 @@ void UMilSmokeSubsystem::SimulateStep(float StepSeconds)
 			Actors.RemoveAt(c);
 			continue;
 		}
-		if (Actors[c])
+		// Darstellung mit 5 Hz, gestaffelt nach Wolke (Simulation weiter mit 20 Hz)
+		if (Actors[c] && (StepCounter + Clouds[c].Id) % VisualUpdateSteps == 0)
 		{
 			Actors[c]->UpdateCloud(Clouds[c]);
 		}

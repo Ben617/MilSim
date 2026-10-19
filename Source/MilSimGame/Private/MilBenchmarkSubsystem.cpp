@@ -1,4 +1,5 @@
 #include "MilBenchmarkSubsystem.h"
+#include "MilSmokeSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -55,7 +56,8 @@ namespace
 	{
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
-			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified;
+			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
+			|| Scenario == EMilBenchmarkScenario::Armor;
 	}
 }
 
@@ -206,6 +208,31 @@ void UMilBenchmarkSubsystem::SpawnFortifications()
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Fortified: %d Grabenabschnitte"), Count);
 }
 
+void UMilBenchmarkSubsystem::SpawnSmokeScreens()
+{
+	UMilSmokeSubsystem* Smoke = GetWorld()->GetSubsystem<UMilSmokeSubsystem>();
+	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	if (!Smoke)
+	{
+		return;
+	}
+	// Nebelwand 60 m vor der Front jedes zweiten Verbandes (Seite 0 nach Osten, Seite 1 nach Westen)
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (int32 o = 0; o < SpawnedOrgs[Side].Num(); o += 2)
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(SpawnedOrgs[Side][o], Units);
+			FVector Center;
+			if (Store.ComputeCentroid(Units, Center))
+			{
+				Smoke->AddCloud(Center + FVector(Side == 0 ? 6000.f : -6000.f, 0.f, 0.f), GetDefault<UMilSimSettings>()->Smoke.ShellRadius);
+			}
+		}
+	}
+}
+
 void UMilBenchmarkSubsystem::CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const
 {
 	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
@@ -330,7 +357,8 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	{
 		const double SpawnStart = FPlatformTime::Seconds();
 		Simulation->ResetStepPhase(); // definierter Szenariostart (reproduzierbar)
-		const UMilOrgTemplate* MechTemplate = Config.Scenario == EMilBenchmarkScenario::Mech ? GetDefault<UMilSimSettings>()->BenchmarkMechTemplate.LoadSynchronous() : nullptr;
+		const UMilOrgTemplate* MechTemplate = Config.Scenario == EMilBenchmarkScenario::Mech ? GetDefault<UMilSimSettings>()->BenchmarkMechTemplate.LoadSynchronous()
+			: Config.Scenario == EMilBenchmarkScenario::Armor ? GetDefault<UMilSimSettings>()->BenchmarkArmorTemplate.LoadSynchronous() : nullptr;
 		const UMilOrgTemplate* CombinedTemplate = Config.Scenario == EMilBenchmarkScenario::Combined ? GetDefault<UMilSimSettings>()->BenchmarkCombinedTemplate.LoadSynchronous() : nullptr;
 		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers, Config.Scenario == EMilBenchmarkScenario::Far ? FarFrontDistance : FrontDistance,
 			CombinedTemplate ? CombinedTemplate : MechTemplate);
@@ -355,6 +383,14 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		if (Config.Scenario == EMilBenchmarkScenario::Fortified)
 		{
 			SpawnFortifications();
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Armor)
+		{
+			SpawnSmokeScreens();
+			if (const UMilSmokeSubsystem* Smoke = World->GetSubsystem<UMilSmokeSubsystem>())
+			{
+				Result.SmokeCloudsAtStart = Smoke->GetClouds().Num();
+			}
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Tactics)
 		{
@@ -610,7 +646,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -636,6 +672,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Combined: return TEXT("Combined");
 	case EMilBenchmarkScenario::Supply: return TEXT("Supply");
 	case EMilBenchmarkScenario::Fortified: return TEXT("Fortified");
+	case EMilBenchmarkScenario::Armor: return TEXT("Armor");
 	default: return TEXT("?");
 	}
 }
@@ -644,14 +681,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);
