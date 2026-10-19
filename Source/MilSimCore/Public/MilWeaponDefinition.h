@@ -192,6 +192,7 @@ struct FMilFireMission
 	FVector LastTarget = FVector(TNumericLimits<float>::Max());
 	int32 RoundsLeft = 0;
 	float AdjustFactor = 1.f;
+	bool bSmoke = false;	// Z-M2: Nebelgeschosse statt Spreng
 	bool IsActive() const { return RoundsLeft > 0; }
 
 	// Neues Ziel: Einschiessen beginnt von vorn, ausser das Ziel liegt nahe am letzten

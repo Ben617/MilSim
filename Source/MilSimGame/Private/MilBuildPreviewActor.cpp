@@ -1,6 +1,7 @@
 #include "MilBuildPreviewActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilStructure.h"
@@ -14,6 +15,11 @@ AMilBuildPreviewActor::AMilBuildPreviewActor()
 	if (Cube.Succeeded())
 	{
 		Mesh->SetStaticMesh(Cube.Object);
+	}
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Translucent(TEXT("/Game/MilSim/Materials/M_WaterPlaceholder.M_WaterPlaceholder"));
+	if (Translucent.Succeeded())
+	{
+		Mesh->SetMaterial(0, Translucent.Object);
 	}
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
@@ -30,6 +36,7 @@ void AMilBuildPreviewActor::ShowAt(const UMilStructureDefinition& Definition, co
 	if (Material)
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), bValid ? FLinearColor(0.1f, 0.9f, 0.2f) : FLinearColor(0.95f, 0.1f, 0.1f));
+		Material->SetScalarParameterValue(TEXT("Opacity"), 0.45f);
 	}
 	const float Height = FMath::Clamp(Definition.Height, 20.f, 120.f);
 	Mesh->SetRelativeScale3D(FVector(Definition.HalfExtent.X * 2.f / 100.f, Definition.HalfExtent.Y * 2.f / 100.f, Height / 100.f));

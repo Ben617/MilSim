@@ -162,6 +162,10 @@ struct MILSIMCORE_API FMilUnitCombat
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	float GrenadeCooldown = 0.f;
 
+	// Nebelhandgranaten (Z-M2)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 SmokeGrenades = 0;
+
 	// Nahkampf (N-M5): Gegner, auf den der Soldat einstuermt
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilUnitId CloseCombatTarget;

@@ -47,6 +47,7 @@ FMilUnitId UMilUnitSubsystem::CreateUnit(const UMilUnitDefinition& Definition, c
 			Definition.StartExperienceLevel >= 0 ? Definition.StartExperienceLevel : Experience->DefaultLevel);
 	}
 	Store.FindCombatMutable(Id)->Grenades = Definition.GrenadeCount;
+	Store.FindCombatMutable(Id)->SmokeGrenades = Definition.SmokeGrenadeCount;
 	SetSecondaryWeapon(Id, Definition.SecondaryWeapon, Definition.SecondaryAmmo); // E-M6
 	UE_LOG(LogMilSim, Verbose, TEXT("Einheit %s erzeugt (%s) bei %s"), *Id.ToString(), *Definition.GetName(), *Params.Location.ToCompactString());
 	OnUnitCreated.Broadcast(Id);

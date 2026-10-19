@@ -117,6 +117,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (ClampMin = "0"))
 	int32 GrenadeCount = 2;
 
+	// Nebelhandgranaten je Soldat (Z-M2)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (ClampMin = "0"))
+	int32 SmokeGrenadeCount = 1;
+
 	// Zusatzwaffe (E-M6): Panzerfaust, Granatpistole, Signal-/Leuchtpistole, Sprengladung; leer = keine
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
 	TObjectPtr<const UMilWeaponDefinition> SecondaryWeapon;

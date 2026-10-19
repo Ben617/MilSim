@@ -351,7 +351,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		{
 			// Gewaehlte Waffe (K-M6): TargetUnit = Moerserschuetze bzw. TargetVehicle = Geschuetzfahrzeug, sonst automatisch
 			const FString Shooter = CombatSubsystem->RequestFireMission(Pending.Request.IssuerFaction, Units, Pending.Request.TargetLocation, 0,
-				Pending.Request.TargetUnit, Pending.Request.TargetVehicle);
+				Pending.Request.TargetUnit, Pending.Request.TargetVehicle, Pending.Request.ParameterTag == MilSimTags::Ammo_Smoke);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Feueranforderung auf %s: %s"), *Pending.Request.TargetLocation.ToCompactString(),
 				Shooter.IsEmpty() ? TEXT("keine Steilfeuerwaffe erreichbar") : *Shooter);
 			continue;
@@ -634,6 +634,26 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 			Thrown += Thrown < 2 && CombatSubsystem->ThrowGrenade(Thrower.Value, Request.TargetLocation) ? 1 : 0;
 		}
 		UE_LOG(LogMilSimCommand, Log, TEXT("Handgranate auf %s: %d Wuerfe"), *Request.TargetLocation.ToCompactString(), Thrown);
+	}
+	// Nebelhandgranate (Z-M2): der dem Ziel naechste Soldat mit Nebelhandgranate wirft
+	if (Request.CommandType == MilSimTags::Command_Smoke)
+	{
+		TArray<TPair<float, int32>> Throwers;
+		for (const FMilUnitId Unit : Units)
+		{
+			const int32 Index = Store.IndexOf(Unit);
+			if (Index != INDEX_NONE && Store.GetCombat()[Index].SmokeGrenades > 0)
+			{
+				Throwers.Add({ static_cast<float>(FVector::Dist2D(Store.GetTransforms()[Index].Location, Request.TargetLocation)), Index });
+			}
+		}
+		Throwers.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
+		bool bThrown = false;
+		for (int32 t = 0; t < Throwers.Num() && !bThrown; ++t)
+		{
+			bThrown = CombatSubsystem->ThrowSmoke(Throwers[t].Value, Request.TargetLocation);
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Nebelgranate auf %s: %s"), *Request.TargetLocation.ToCompactString(), bThrown ? TEXT("geworfen") : TEXT("niemand kann werfen"));
 	}
 	// Zusatzwaffe (E-M6): der naechste Soldat mit passender Zusatzwaffe und Bestand (Parameter = Waffenkategorie, leer = passend zum Ziel)
 	if (Request.CommandType == MilSimTags::Command_Secondary)
@@ -1286,7 +1306,7 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	OutCommands.Reset();
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
-	bool bAnySoldier = false, bOnFoot = false, bMounted = false, bGrenade = false, bSecondary = false;
+	bool bAnySoldier = false, bOnFoot = false, bMounted = false, bGrenade = false, bSmoke = false, bSecondary = false;
 	TArray<FMilUnitId> Acting;
 	for (const FMilUnitId Unit : Units)
 	{
@@ -1301,6 +1321,7 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		bMounted |= bInVehicle;
 		bOnFoot |= !bInVehicle;
 		bGrenade |= !bInVehicle && Store.GetCombat()[Index].Grenades > 0;
+		bSmoke |= !bInVehicle && Store.GetCombat()[Index].SmokeGrenades > 0;
 		const FMilUnitSecondary& Secondary = Store.GetSecondary()[Index];
 		bSecondary |= !bInVehicle && Secondary.Weapon && Secondary.Ammo > 0 && !Secondary.Weapon->Secondary.bIndirect;
 	}
@@ -1355,6 +1376,10 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bGrenade)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Grenade);
+	}
+	if (bSmoke)
+	{
+		OutCommands.AddTag(MilSimTags::Command_Smoke);
 	}
 	if (bSecondary)
 	{

@@ -4,6 +4,7 @@
 #include "Engine/DeveloperSettings.h"
 #include "GameplayTagContainer.h"
 #include "MilCloseCombat.h"
+#include "MilSmoke.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -50,6 +51,10 @@ public:
 	// Trefferzonen und Koerperschutz (E-M2)
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")
 	FMilHitZoneParams HitZones;
+
+	// Rauch als Sichtsperre (Z-M2), PLATZHALTER-Werte
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilSmokeParams Smoke;
 
 	// Taktikkapitel (T-M1): Taktiken (Reihenfolge = Anzeige im Panel)
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")

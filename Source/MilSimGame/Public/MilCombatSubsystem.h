@@ -58,6 +58,8 @@ public:
 
 	// Handgranate werfen (N-M4): Bestand, Wurfpause, Reichweite; nie mit Eigenen (auch dem Werfer) im Splitterradius
 	bool ThrowGrenade(int32 ThrowerIndex, const FVector& Target);
+	// Nebelhandgranate (Z-M2): Bestand, Wurfpause; weiter entfernte Ziele so weit wie moeglich in Zielrichtung; keine Feuerdisziplin noetig
+	bool ThrowSmoke(int32 ThrowerIndex, const FVector& Target);
 	// Zusatzwaffe (E-M6): Auftrag an einen Soldaten - Ziel Fahrzeug (Panzerfaust, Sprengladung) bzw. Ort; false, wenn nicht moeglich
 	bool OrderSecondary(int32 UnitIndex, const FVector& Location, FMilVehicleId TargetVehicle);
 	// Feueranforderung (E-M8): naechste feuerbereite Steilfeuerwaffe der Fraktion (Moerser eines Soldaten bzw. Geschuetz eines
@@ -73,7 +75,7 @@ public:
 	}
 	// Gewaehlte Waffe (K-M6): PreferredUnit (Moerserschuetze) bzw. PreferredVehicle (Geschuetz) - nur diese, wenn gueltig
 	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0,
-		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId());
+		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId(), bool bSmoke = false);
 	// Steilfeuerwaffen der Fraktion, die die Anfordernden erreichen (Funker oder Rufweite), mit Bestand (K-M4/K-M6);
 	// mit Target nur solche in Reichweite, sortiert wie bei der Vergabe (frei vor beschaeftigt, dann naechste zum Ziel)
 	struct FFireSupportOption
@@ -159,7 +161,8 @@ private:
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
 		float Penetration = 5.f, FMilVehicleId ExcludeVehicle = FMilVehicleId(), const FGameplayTag& WeaponClass = FGameplayTag());
-	bool HasLineOfSight(const FVector& From, const FVector& To) const;
+	// Sichtlinie gegen die Welt; Rauch (Z-M2) sperrt sie zusaetzlich, ausser bSmokeBlocks = false (Splitterdeckung)
+	bool HasLineOfSight(const FVector& From, const FVector& To, bool bSmokeBlocks = true) const;
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
 
@@ -171,6 +174,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilEngineeringSubsystem> EngineeringSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilSmokeSubsystem> SmokeSubsystem;
 
 	TArray<FMilProjectile> Projectiles;
 	TArray<FShotTrace> Traces;
@@ -225,6 +229,7 @@ private:
 		int32 HitVehicle = INDEX_NONE;			// Volltreffer auf ein Fahrzeug (Index)
 		FMilVehicleId ShooterVehicle;			// abgefeuert von diesem Fahrzeug (Geschuetz): nicht treffbar
 		float TraceCeilingZ = TNumericLimits<float>::Max();	// darueber keine Strahltests (E-M10, hoch fliegende Granaten)
+		bool bSmoke = false;					// Z-M2: Nebelhandgranate bzw. Nebelgeschoss
 	};
 	// Gelegte Sprengladung (E-M6): folgt dem Fahrzeug, an dem sie liegt
 	struct FMilCharge
@@ -247,10 +252,10 @@ private:
 	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
 	bool FireSecondary(int32 UnitIndex);
 	FString RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-		FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle);
+		FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke);
 	// Geschoss einer Waffe abfeuern (Streuung DispersionScale x Waffe x Entfernung); false = ausser Reichweite
 	bool LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
-		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId());
+		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId(), bool bSmoke = false);
 	// Steilfeuer (E-M8): Moerser eines Soldaten bzw. Geschuetz; Streuungsfaktor fuer den naechsten Schuss
 	void UpdateMortar(int32 UnitIndex, float StepSeconds);
 	float MissionDispersion(const FMilFireMission& Mission, const FMilSecondaryWeaponParams& P, const FGameplayTag& Faction) const;

@@ -12,6 +12,7 @@
 #include "MilSelectionComponent.h"
 #include "MilSimLODSubsystem.h"
 #include "MilSimSettings.h"
+#include "MilSmokeSubsystem.h"
 #include "MilPosture.h"
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
@@ -35,6 +36,7 @@ void UMilPerceptionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CrewSubsystem = Collection.InitializeDependency<UMilCrewSubsystem>();
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	VehicleMovementSubsystem = Collection.InitializeDependency<UMilVehicleMovementSubsystem>();
+	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
 	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilPerceptionSubsystem::HandleUnitConditionChanged);
 }
 
@@ -234,7 +236,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			++SpotTracesLastStep;
 			++VehicleTraces;
 			const FVector VehicleCenter = VehicleLocation + FVector(0.f, 0.f, VStore.GetDefinitions()[v]->Dimensions.Z * 0.6f);
-			if (!GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
+			if (!SmokeSubsystem->BlocksSight(Eye, VehicleCenter) && !GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
 			{
 				Contacts.FindOrAdd(Faction).ReportVehicleSeen(VehicleIdentity.Id, VehicleLocation, Now);
 			}
@@ -245,7 +247,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			const FVector Target = Store.GetTransforms()[j].Location + FVector(0.f, 0.f, 80.f);
 			FHitResult Hit;
 			++SpotTracesLastStep;
-			if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
+			if (!SmokeSubsystem->BlocksSight(Eye, Target) && !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 			{
 				ReportSeen(Faction, Store.GetIdentities()[j].Id, Store.GetTransforms()[j].Location);
 			}

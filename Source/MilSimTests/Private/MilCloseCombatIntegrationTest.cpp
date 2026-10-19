@@ -14,6 +14,9 @@
 #include "MilTacticSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilScenarioSettingsActor.h"
+#include "MilSimSettings.h"
+#include "MilSmokeSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -407,6 +410,134 @@ bool FMilCloseAssaultIntegrationTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("Einbruch mit Handgranaten bzw. Nahkampf (%d Wuerfe, %d Nahkaempfe)"), Grenades, CloseCombats), Grenades + CloseCombats > 0);
 		// Abschluss des Angriffs prueft MilSim.Game.Integration.TacticsAttack (hier sind die Roten fast unverwundbar)
 		AddInfo(FString::Printf(TEXT("Angriff nach %d Schritten %s"), Steps, Tactics->FindOperationOfUnit(C.PlatoonUnits[0]) ? TEXT("noch aktiv") : TEXT("abgeschlossen")));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Z-M2: Rauch als Sichtsperre - Wolke wachsen/aufloesen, Sicht durch die Wolke gesperrt (Zahlen ohne Welt)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSmokeCoreTest, "MilSim.Core.Smoke",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSmokeCoreTest::RunTest(const FString& Parameters)
+{
+	FMilSmokeParams Params;
+	MilSim::Smoke::FCloud Cloud;
+	Cloud.MaxRadius = 1000.f;
+	MilSim::Smoke::Advance(Cloud, 0.f, FVector::ZeroVector, Params);
+	TestTrue(TEXT("Anfangs klein und duenn"), Cloud.Radius < 500.f && Cloud.Density < Params.BlockingDensity + 0.01f);
+	MilSim::Smoke::Advance(Cloud, Params.GrowSeconds, FVector(100.f, 0.f, 0.f), Params);
+	TestEqual(TEXT("Nach dem Wachsen voller Radius"), Cloud.Radius, 1000.f, 1.f);
+	TestEqual(TEXT("Wind treibt die Wolke"), Cloud.Center.X, 100.0 * Params.GrowSeconds, 1.0);
+	const FVector Mid = Cloud.Center;
+	TestTrue(TEXT("Strecke durch die Wolke gesperrt"), MilSim::Smoke::BlocksSegment(Cloud, Mid + FVector(-5000, 300, 150), Mid + FVector(5000, -300, 80), Params));
+	TestFalse(TEXT("Strecke daneben frei"), MilSim::Smoke::BlocksSegment(Cloud, Mid + FVector(-5000, 1500, 150), Mid + FVector(5000, 1500, 80), Params));
+	TestFalse(TEXT("Strecke hoch darueber frei"), MilSim::Smoke::BlocksSegment(Cloud, Mid + FVector(-5000, 0, 5000), Mid + FVector(5000, 0, 5000), Params));
+	TestTrue(TEXT("Ziel in der Wolke gesperrt"), MilSim::Smoke::BlocksSegment(Cloud, Mid + FVector(-5000, 0, 150), Mid + FVector(0, 0, 80), Params));
+	TestTrue(TEXT("Waehrend der Dauer vorhanden"), MilSim::Smoke::Advance(Cloud, Params.DurationSeconds - Params.GrowSeconds - 1.f, FVector::ZeroVector, Params));
+	TestFalse(TEXT("Am Ende duenn: sperrt nicht mehr"), MilSim::Smoke::BlocksSegment(Cloud, Mid + FVector(-5000, 0, 150), Mid + FVector(5000, 0, 80), Params));
+	TestFalse(TEXT("Nach der Dauer aufgeloest"), MilSim::Smoke::Advance(Cloud, 2.f, FVector::ZeroVector, Params));
+	return true;
+}
+
+// Z-M2: Gruppe hinter Nebel wird nicht beschossen, nach dem Aufloesen wieder; Nebel per Feueranforderung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSmokeIntegrationTest, "MilSim.Game.Integration.Smoke",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSmokeIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCloseCombatTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilSmokeSubsystem* Smoke = C.World->GetSubsystem<UMilSmokeSubsystem>();
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->WindSpeed = 0.f; // Wolke bleibt zwischen den Gruppen
+		TArray<FMilUnitId> Squad = C.SquadUnits(0);
+		TArray<FMilUnitId> Others = C.PlatoonUnits;
+		Others.RemoveAll([&](FMilUnitId U) { return Squad.Contains(U); });
+		C.Place(Others, FVector(-150000.f, 0.f, 0.f));
+		C.Place(Squad, FVector(-3000.f, -9300.f, 0.f));
+		C.Place(C.RedUnits, FVector(5000.f, -9300.f, 0.f));
+		for (const FMilUnitId U : C.RedUnits)
+		{
+			C.Store->FindHealthMutable(U)->Health = 100000.f;
+			C.Store->FindHealthMutable(U)->MaxHealth = 100000.f;
+		}
+		C.Submit(C.Red, MilSimTags::Command_SetROE, C.RedUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		int32 SmokeBefore = 0;
+		for (const FMilUnitId U : Squad) { SmokeBefore += C.Store->FindCombat(U)->SmokeGrenades; }
+		TestTrue(TEXT("Gruppe hat Nebelhandgranaten"), SmokeBefore > 0);
+		// Blau haelt das Feuer, bis die Wolke steht (Granatflug laeuft im Kampfsystem)
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, Squad, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		MilTest::SetCombatEnabled(true);
+		TestTrue(TEXT("Nebelgranate angenommen"), C.Submit(C.Blue, MilSimTags::Command_Smoke, Squad, FVector(1000.f, -9000.f, 0.f)).IsAccepted());
+		C.Simulation->RunStepsImmediately(80);
+		int32 SmokeAfter = 0;
+		for (const FMilUnitId U : Squad) { SmokeAfter += C.Store->FindCombat(U)->SmokeGrenades; }
+		TestEqual(TEXT("Eine Nebelhandgranate verbraucht"), SmokeAfter, SmokeBefore - 1);
+		if (!TestEqual(TEXT("Eine Nebelwolke"), Smoke->GetClouds().Num(), 1))
+		{
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Wolke bei %s, Radius %.0f m"), *Smoke->GetClouds()[0].Center.ToCompactString(), Smoke->GetClouds()[0].Radius / 100.f));
+		int32 Blocked = 0, Pairs = 0;
+		for (const FMilUnitId B : Squad)
+		{
+			for (const FMilUnitId R : C.RedUnits)
+			{
+				++Pairs;
+				Blocked += Smoke->BlocksSight(C.Store->FindTransform(B)->Location + FVector(0, 0, 150), C.Store->FindTransform(R)->Location + FVector(0, 0, 80)) ? 1 : 0;
+			}
+		}
+		TestEqual(FString::Printf(TEXT("Alle Sichtlinien gesperrt (%d/%d)"), Blocked, Pairs), Blocked, Pairs);
+		// Feuer frei: hinter dem Nebel keine Treffer
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, Squad, FVector::ZeroVector, MilSimTags::ROE_FireAtWill);
+		const int32 HitsBefore = C.Combat->GetFactionStats(C.Blue).EnemyHits;
+		C.Simulation->RunStepsImmediately(400);
+		const int32 HitsSmoke = C.Combat->GetFactionStats(C.Blue).EnemyHits;
+		TestEqual(TEXT("Keine Treffer durch den Nebel"), HitsSmoke, HitsBefore);
+		// Wolke loest sich auf -> Gefecht beginnt
+		C.Simulation->RunStepsImmediately(600);
+		TestEqual(TEXT("Wolke aufgeloest"), Smoke->GetClouds().Num(), 0);
+		const int32 HitsAfter = C.Combat->GetFactionStats(C.Blue).EnemyHits;
+		TestTrue(FString::Printf(TEXT("Nach dem Aufloesen Treffer (%d)"), HitsAfter - HitsSmoke), HitsAfter > HitsSmoke);
+
+		// Feueranforderung Nebel: Moerser legt Nebel ins Ziel
+		MilTest::SetCombatEnabled(false);
+		C.Place(C.RedUnits, FVector(-300000.f, 0.f, 0.f));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamMortar.DA_Org_TeamMortar"));
+		if (!TestNotNull(TEXT("Moerser-Trupp"), Template))
+		{
+			return true;
+		}
+		const FMilOrgId Mortar = C.Orgs->SpawnFromTemplate(*Template, C.Blue, FTransform(FRotator::ZeroRotator, FVector(-6000.f, 3000.f, 0.f)), 250.f);
+		C.Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> MortarUnits;
+		C.Orgs->GetModel().CollectUnitsRecursive(Mortar, MortarUnits);
+		MilTest::SetCombatEnabled(true);
+		const FVector Target(6000.f, 3000.f, 0.f);
+		C.Submit(C.Blue, MilSimTags::Command_FireMission, MortarUnits, Target, MilSimTags::Ammo_Smoke);
+		int32 Steps = 0;
+		for (; Steps < 1600 && Smoke->GetClouds().IsEmpty(); ++Steps)
+		{
+			C.Simulation->RunStepsImmediately(1);
+		}
+		if (TestTrue(FString::Printf(TEXT("Nebelgeschoss gelandet (%.1f s)"), Steps / 20.f), !Smoke->GetClouds().IsEmpty()))
+		{
+			const MilSim::Smoke::FCloud& Cloud = Smoke->GetClouds()[0];
+			TestTrue(FString::Printf(TEXT("Nebel nahe am Ziel (%.0f m)"), FVector::Dist2D(Cloud.Center, Target) / 100.f), FVector::Dist2D(Cloud.Center, Target) < 6000.f);
+			TestEqual(TEXT("Grosse Wolke (Geschoss)"), Cloud.MaxRadius, GetDefault<UMilSimSettings>()->Smoke.ShellRadius, 1.f);
+		}
 		return true;
 	}));
 	Finish();

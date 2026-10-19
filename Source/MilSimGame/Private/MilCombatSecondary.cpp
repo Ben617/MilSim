@@ -403,7 +403,7 @@ bool UMilCombatSubsystem::FireSecondary(int32 UnitIndex)
 }
 
 bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
-	FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle)
+	FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle, bool bSmoke)
 {
 	const FMilWeaponStats& W = Weapon.Stats;
 	const FMilSecondaryWeaponParams& P = Weapon.Secondary;
@@ -439,6 +439,7 @@ bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const 
 	Shell.Faction = Faction;
 	Shell.Weapon = &Weapon;
 	Shell.ShooterVehicle = ShooterVehicle;
+	Shell.bSmoke = bSmoke;
 	// Leistung (E-M10): Hindernisse und Fahrzeuge nur in Bodennaehe pruefen (bis 30 m ueber Muendung bzw. Ziel)
 	Shell.TraceCeilingZ = static_cast<float>(FMath::Max(Muzzle.Z, Aim.Z)) + 3000.f;
 	OnShellLaunched.Broadcast(Muzzle, Aim);
@@ -518,7 +519,7 @@ void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
 	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
 	const FVector Muzzle = Store.GetTransforms()[UnitIndex].Location + FVector(0.f, 0.f, 80.f);
 	const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[UnitIndex].Factors.Dispersion;
-	if (!LaunchShell(Muzzle, Mission.Target, *Secondary.Weapon, Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
+	if (!LaunchShell(Muzzle, Mission.Target, *Secondary.Weapon, Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction, FMilVehicleId(), Mission.bSmoke))
 	{
 		Mission.RoundsLeft = 0; // ausser Reichweite
 		return;
@@ -545,9 +546,9 @@ int32 UMilCombatSubsystem::DetonateAt(const FVector& Location, float BlastDamage
 }
 
 FString UMilCombatSubsystem::RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle)
+	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke)
 {
-	const FString Shooter = RequestFireMissionInternal(Faction, Requesters, Target, Rounds, PreferredUnit, PreferredVehicle);
+	const FString Shooter = RequestFireMissionInternal(Faction, Requesters, Target, Rounds, PreferredUnit, PreferredVehicle, bSmoke);
 	LastFireMissionReport.Faction = Faction;
 	LastFireMissionReport.Time = GetWorld()->GetTimeSeconds();
 	LastFireMissionReport.Text = Shooter.IsEmpty()
@@ -663,7 +664,7 @@ void UMilCombatSubsystem::CollectFireSupport(const FGameplayTag& Faction, TConst
 }
 
 FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle)
+	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke)
 {
 	TArray<FFireSupportOption> Candidates;
 	CollectFireSupport(Faction, Requesters, &Target, Candidates);
@@ -687,6 +688,7 @@ FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Fact
 	{
 		FMilUnitSecondary& Secondary = Store.GetSecondaryMutable()[Chosen.UnitIndex];
 		Secondary.Mission.Assign(Target, Rounds > 0 ? Rounds : Secondary.Weapon->Secondary.FireMissionRounds);
+		Secondary.Mission.bSmoke = bSmoke;
 		// Schuetze bleibt stehen (Aufbau)
 		Store.GetPathsMutable()[Chosen.UnitIndex].Reset();
 		Store.GetMovementsMutable()[Chosen.UnitIndex].DesiredSpeed = 0.f;
@@ -695,6 +697,7 @@ FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Fact
 	FMilWeaponStationState& Station = VStore.GetRuntimesMutable()[Chosen.VehicleIndex].Stations[Chosen.Station];
 	const UMilWeaponDefinition* Weapon = VStore.GetDefinitions()[Chosen.VehicleIndex]->WeaponStations[Chosen.Station].Weapon;
 	Station.Mission.Assign(Target, Rounds > 0 ? Rounds : Weapon->Secondary.FireMissionRounds);
+	Station.Mission.bSmoke = bSmoke;
 	return FString::Printf(TEXT("%s (%s)"), *VStore.GetIdentities()[Chosen.VehicleIndex].Id.ToString(), *Weapon->DisplayName.ToString());
 }
 

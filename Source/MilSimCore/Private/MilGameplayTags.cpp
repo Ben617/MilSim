@@ -49,6 +49,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_Ball, "MilSim.Ammo.Ball", "Vollmantel");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_ArmorPiercing, "MilSim.Ammo.ArmorPiercing", "Panzerbrechend");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_HighExplosive, "MilSim.Ammo.HighExplosive", "Sprengmunition");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ammo_Smoke, "MilSim.Ammo.Smoke", "Nebel (Z-M2: Feueranforderung mit Nebelgeschossen)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Healthy, "MilSim.Condition.Healthy", "Unverletzt / leicht verletzt");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Wounded, "MilSim.Condition.Wounded", "Verwundet, eingeschraenkt handlungsfaehig");
@@ -56,6 +57,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Dead, "MilSim.Condition.Dead", "Gefallen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Condition_Captured, "MilSim.Condition.Captured", "Gefangen (hat sich ergeben, N-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Grenade, "MilSim.Command.Grenade", "Handgranate auf einen Ort werfen (N-M4)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Smoke, "MilSim.Command.Smoke", "Nebelhandgranate auf einen Ort werfen (Z-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_CloseCombat, "MilSim.Command.CloseCombat", "Nahkampf gegen einen Gegner (N-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FireMission, "MilSim.Command.FireMission", "Feueranforderung Moerser/Geschuetz auf einen Ort (E-M8)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secondary, "MilSim.Command.Secondary", "Zusatzwaffe auf Ort bzw. Fahrzeug einsetzen; Parameter = Waffenkategorie (E-M6)");

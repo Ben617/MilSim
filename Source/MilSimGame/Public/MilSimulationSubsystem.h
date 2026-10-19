@@ -19,6 +19,7 @@ class UMilTacticSubsystem;
 class UMilExperienceSubsystem;
 class UMilLogisticsSubsystem;
 class UMilEngineeringSubsystem;
+class UMilSmokeSubsystem;
 class UMilSimLODSubsystem;
 class UMilAggregationSubsystem;
 class UMilOrderSubsystem;
@@ -94,6 +95,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilExperienceSubsystem> ExperienceSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilLogisticsSubsystem> LogisticsSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilEngineeringSubsystem> EngineeringSubsystem;
+	UPROPERTY(Transient) TObjectPtr<UMilSmokeSubsystem> SmokeSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilAggregationSubsystem> AggregationSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrderSubsystem> OrderSubsystem;

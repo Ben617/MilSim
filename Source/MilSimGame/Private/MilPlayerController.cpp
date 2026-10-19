@@ -1024,6 +1024,10 @@ FString AMilPlayerController::GetArmedText() const
 		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
 		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
 	}
+	if (ArmedCommand == MilSimTags::Command_FireMission && ArmedTactic == MilSimTags::Ammo_Smoke)
+	{
+		return TEXT("Feueranforderung Nebel");
+	}
 	if (ArmedCommand == MilSimTags::Command_Resupply)
 	{
 		return TEXT("Versorgen");

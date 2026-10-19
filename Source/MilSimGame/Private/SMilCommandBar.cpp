@@ -441,8 +441,14 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Suppress, TEXT("Niederhalten"));
 	AddIf(MilSimTags::Command_Neutralize, TEXT("Unterdruecken"));
 	AddIf(MilSimTags::Command_Grenade, TEXT("Handgranate"));
+	AddIf(MilSimTags::Command_Smoke, TEXT("Nebelgranate"));
 	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
 	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));
+	if (Available.HasTagExact(MilSimTags::Command_FireMission))
+	{
+		MakeButton(Fire, TEXT("Feuer Nebel"), MilSimTags::Command_FireMission, MilSimTags::Ammo_Smoke); // Z-M2
+		++Buttons;
+	}
 	AddIf(MilSimTags::Command_Resupply, TEXT("Versorgen"));
 	AddIf(MilSimTags::Command_Repair, TEXT("Instandsetzen"));
 	AddIf(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"));

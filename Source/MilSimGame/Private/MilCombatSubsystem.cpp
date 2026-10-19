@@ -4,6 +4,7 @@
 #include "MilCloseCombat.h"
 #include "MilCoverSubsystem.h"
 #include "MilSimSettings.h"
+#include "MilSmokeSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCrew.h"
@@ -53,6 +54,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	VehicleSubsystem = Collection.InitializeDependency<UMilVehicleSubsystem>();
 	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
+	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -699,7 +701,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				}
 				const FMilSecondaryWeaponParams& P = StationDef.Weapon->Secondary;
 				const float Dispersion = MissionDispersion(Mission, P, Faction) * Store.GetExperience()[GunnerIndex].Factors.Dispersion;
-				if (!LaunchShell(Muzzle, Mission.Target, *StationDef.Weapon, Dispersion, Station.RandomSeed, Store.GetIdentities()[GunnerIndex].Id, Faction, Identity.Id))
+				if (!LaunchShell(Muzzle, Mission.Target, *StationDef.Weapon, Dispersion, Station.RandomSeed, Store.GetIdentities()[GunnerIndex].Id, Faction, Identity.Id, Mission.bSmoke))
 				{
 					Mission.RoundsLeft = 0;
 					continue;
@@ -986,8 +988,12 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 	}
 }
 
-bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To) const
+bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To, bool bSmokeBlocks) const
 {
+	if (bSmokeBlocks && SmokeSubsystem && SmokeSubsystem->BlocksSight(From, To))
+	{
+		return false; // Nebel (Z-M2): vor dem Welt-Strahl
+	}
 	++NumLineOfSightTraces;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilLineOfSight), false);
@@ -1094,6 +1100,48 @@ bool UMilCombatSubsystem::ThrowGrenade(int32 ThrowerIndex, const FVector& Target
 	return true;
 }
 
+bool UMilCombatSubsystem::ThrowSmoke(int32 ThrowerIndex, const FVector& Target)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	if (!Store.GetIdentities().IsValidIndex(ThrowerIndex) || !MilSim::Health::CanAct(Store.GetHealth()[ThrowerIndex]) || CrewSubsystem->IsInVehicle(ThrowerIndex))
+	{
+		return false;
+	}
+	FMilUnitCombat& Combat = Store.GetCombatMutable()[ThrowerIndex];
+	const FMilGrenadeParams& Params = GetDefault<UMilSimSettings>()->Grenade;
+	const FMilSmokeParams& Smoke = GetDefault<UMilSimSettings>()->Smoke;
+	if (Combat.SmokeGrenades <= 0 || Combat.GrenadeCooldown > 0.f)
+	{
+		return false;
+	}
+	const FVector From = Store.GetTransforms()[ThrowerIndex].Location;
+	FVector Aim = Target;
+	const FVector Offset = (Target - From) * FVector(1.f, 1.f, 0.f);
+	if (Offset.Size() > Smoke.ThrowRange)
+	{
+		Aim = From + Offset.GetSafeNormal() * Smoke.ThrowRange;
+		Aim.Z = FMath::Lerp(From.Z, Target.Z, Smoke.ThrowRange / Offset.Size());
+	}
+	const FVector Hand = From + FVector(0.f, 0.f, 150.f);
+	FVector Velocity;
+	if (!MilSim::Shell::VelocityForAngle(Hand, Aim, Params.ThrowAngleDegrees, Velocity))
+	{
+		return false;
+	}
+	FMilGrenade& Grenade = Grenades.AddDefaulted_GetRef();
+	Grenade.Target = Aim;
+	Grenade.SecondsLeft = 20.f;
+	Grenade.Shell.Position = Hand;
+	Grenade.Shell.Velocity = Velocity;
+	Grenade.Thrower = Store.GetIdentities()[ThrowerIndex].Id;
+	Grenade.Faction = Store.GetIdentities()[ThrowerIndex].Faction;
+	Grenade.bSmoke = true;
+	--Combat.SmokeGrenades;
+	Combat.GrenadeCooldown = Params.Cooldown;
+	UE_LOG(LogMilSim, Log, TEXT("%s wirft Nebelhandgranate (%.0f m, noch %d)"), *Grenade.Thrower.ToString(), FVector::Dist2D(From, Aim) / 100.f, Combat.SmokeGrenades);
+	return true;
+}
+
 void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid& Grid)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
@@ -1162,6 +1210,16 @@ void UMilCombatSubsystem::StepGrenades(float StepSeconds, const FMilSpatialGrid&
 
 void UMilCombatSubsystem::Explode(const FMilGrenade& Grenade, const FMilSpatialGrid& Grid)
 {
+	if (Grenade.bSmoke)
+	{
+		// Nebel (Z-M2): Wolke am Aufschlagpunkt, keine Splitterwirkung
+		const FMilSmokeParams& Smoke = GetDefault<UMilSimSettings>()->Smoke;
+		if (SmokeSubsystem)
+		{
+			SmokeSubsystem->AddCloud(Grenade.Target, Grenade.Weapon ? Smoke.ShellRadius : Smoke.HandGrenadeRadius);
+		}
+		return;
+	}
 	if (Grenade.Weapon)
 	{
 		ExplodeSecondary(Grenade, Grid); // Geschoss einer Zusatzwaffe (E-M6)
@@ -1204,7 +1262,7 @@ int32 UMilCombatSubsystem::ApplyBlast(const FVector& Location, const FMilGrenade
 		{
 			continue;
 		}
-		const bool bCovered = Distance > Params.LethalRadius * 0.5f && !HasLineOfSight(Blast, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f));
+		const bool bCovered = Distance > Params.LethalRadius * 0.5f && !HasLineOfSight(Blast, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.5f), false);
 		const bool bProne = Store.GetPostures()[j].Current == MilSimTags::Posture_Prone;
 		const float Damage = ProtectDamage(j, MilSim::CloseCombat::GrenadeDamage(Params, Distance, bCovered, bProne), Params.FragmentPenetration, true)
 			* EngineeringSubsystem->DamageFactor(j, MilSim::Structure::ThreatFor(VehicleClass, true), &Location); // Stellung (ENG-M1)
