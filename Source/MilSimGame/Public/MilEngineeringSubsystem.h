@@ -94,6 +94,8 @@ public:
 	// Explosion (ENG-M3): Bauwerke, deren Grundriss im Wirkungsradius liegt, verlieren BlastDamage x StructureDamage(Bedrohung);
 	// bei 0 zerstoert (kein Schutz, Einsturzschaden fuer Soldaten darin, Darstellung flach). Liefert die Zahl getroffener Bauwerke
 	int32 ApplyExplosion(const FVector& Location, float Radius, float BlastDamage, EMilStructureThreat Threat);
+	// Bauwerk zerstoeren (Einsturz trifft die Besatzung, Sperre beseitigt)
+	void DestroyStructure(int32 Structure);
 	DECLARE_MULTICAST_DELEGATE_OneParam(FMilStructureDestroyed, int32 /*Structure*/);
 	FMilStructureDestroyed OnStructureDestroyed;
 
@@ -173,6 +175,8 @@ private:
 	void UpdateMinefields();
 	TArray<FMilMinefieldState> Minefields;
 	void UpdateIEDs();
+	// Kettenfahrzeuge walzen Stacheldraht nieder (Z-M3)
+	void UpdateCrushing();
 	void UpdateAIEngineering();
 	float AIAccumulator = 0.f;
 	TSet<int32> AIBreachTargets;

@@ -224,6 +224,17 @@ struct MILSIMCORE_API FMilVehicleMovementParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", ClampMax = "80"))
 	float MaxSlopeDegrees = 30.f;
+
+	// Kettenfahrzeug (Z-M3): dreht auf der Stelle (PivotYawRateDegrees), bei grosser Richtungsabweichung erst wenden, dann fahren;
+	// walzt Stacheldraht beim Ueberfahren nieder
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	bool bTracked = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "1", EditCondition = "bTracked"))
+	float PivotYawRateDegrees = 35.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", ClampMax = "180", EditCondition = "bTracked"))
+	float PivotHeadingDegrees = 45.f;
 };
 
 // Flug (P5-M7, Hubschrauber): senkrecht starten/landen, Reiseflughoehe, Drehen auf der Stelle

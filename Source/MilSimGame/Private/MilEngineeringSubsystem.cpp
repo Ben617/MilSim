@@ -81,6 +81,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	UpdateConstruction();
 	UpdateMinefields();
 	UpdateIEDs();
+	UpdateCrushing();
 	AIAccumulator += UpdateSeconds;
 	if (AIAccumulator >= AIEngineeringSeconds)
 	{
@@ -169,6 +170,19 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		{
 			continue;
 		}
+		DestroyStructure(s);
+	}
+	return Hit;
+}
+
+void UMilEngineeringSubsystem::DestroyStructure(int32 s)
+{
+	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed || !Structures[s].Definition)
+	{
+		return;
+	}
+	FMilStructureState& Structure = Structures[s];
+	{
 		// Zerstoert: Einsturz trifft die Soldaten darin, Schutz entfaellt
 		Structure.Health = 0.f;
 		Structure.bDestroyed = true;
@@ -196,7 +210,35 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s zerstoert"), *Structure.Definition->DisplayName.ToString(), *Structure.Location.ToCompactString());
 		OnStructureDestroyed.Broadcast(s);
 	}
-	return Hit;
+}
+
+void UMilEngineeringSubsystem::UpdateCrushing()
+{
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	if (!Vehicles)
+	{
+		return;
+	}
+	const FMilVehicleStore& VStore = Vehicles->GetStore();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		if (!Definition || !Definition->Movement.bTracked || VStore.GetStates()[v].bDestroyed || FMath::Abs(VStore.GetMotions()[v].Speed) < 50.f)
+		{
+			continue;
+		}
+		const FVector Location = VStore.GetTransforms()[v].Location;
+		for (int32 s = 0; s < Structures.Num(); ++s)
+		{
+			const FMilStructureState& Structure = Structures[s];
+			if (!Structure.bDestroyed && Structure.Definition && Structure.Definition->ObstacleNav == EMilObstacleNav::Costly
+				&& MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, Definition->Dimensions.X * 0.5f))
+			{
+				UE_LOG(LogMilSim, Log, TEXT("%s walzt %s nieder"), *VStore.GetIdentities()[v].Id.ToString(), *Structure.Definition->DisplayName.ToString());
+				DestroyStructure(s);
+			}
+		}
+	}
 }
 
 TConstArrayView<const UMilStructureDefinition*> UMilEngineeringSubsystem::GetBuildableDefinitions() const

@@ -11,6 +11,7 @@ namespace MilSim::VehicleMovement
 		const bool bHasPath = Motion.Waypoints.IsValidIndex(Motion.NextWaypoint);
 		float TargetSpeed = 0.f;
 		float DesiredYaw = Transform.Yaw;
+		bool bSteering = false;
 		if (bCanDrive && bHasPath)
 		{
 			// Wegpunkte weiterschalten (nicht den letzten)
@@ -32,10 +33,16 @@ namespace MilSim::VehicleMovement
 			else
 			{
 				DesiredYaw = ToTarget.Rotation().Yaw;
+				bSteering = true;
 				const float HeadingError = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, DesiredYaw));
 				// In Kurven langsamer (mindestens 25 %), vor dem Ziel abbremsen (Bremsweg v^2 / 2a)
 				const float CurveFactor = FMath::Clamp(FMath::Cos(FMath::DegreesToRadians(FMath::Min(HeadingError, 89.f))), 0.25f, 1.f);
 				TargetSpeed = FMath::Max(0.f, Motion.DesiredSpeed) * FMath::Clamp(SpeedFactor, 0.f, 1.f) * CurveFactor;
+				// Kette (Z-M3): bei grosser Abweichung zuerst auf der Stelle wenden
+				if (Params.bTracked && HeadingError > Params.PivotHeadingDegrees)
+				{
+					TargetSpeed = 0.f;
+				}
 				if (bLast)
 				{
 					const float BrakeSpeed = FMath::Sqrt(2.f * Params.Deceleration * FMath::Max(0.f, DistanceToTarget - ArriveRadius * 0.5f));
@@ -51,7 +58,11 @@ namespace MilSim::VehicleMovement
 			Motion.Speed = 0.f;
 		}
 		// Drehen: Gierrate = v / Wenderadius (nur in Fahrt, kein Drehen auf der Stelle)
-		const float MaxYawRate = FMath::RadiansToDegrees(FMath::Abs(Motion.Speed) / FMath::Max(1.f, Params.TurnRadius));
+		float MaxYawRate = FMath::RadiansToDegrees(FMath::Abs(Motion.Speed) / FMath::Max(1.f, Params.TurnRadius));
+		if (Params.bTracked && bSteering)
+		{
+			MaxYawRate = FMath::Max(MaxYawRate, Params.PivotYawRateDegrees); // Kette: Drehen auf der Stelle
+		}
 		const float Delta = FMath::FindDeltaAngleDegrees(Transform.Yaw, DesiredYaw);
 		Transform.Yaw = FRotator::NormalizeAxis(Transform.Yaw + FMath::Clamp(Delta, -MaxYawRate * DeltaSeconds, MaxYawRate * DeltaSeconds));
 		// Vorwaerts in Blickrichtung

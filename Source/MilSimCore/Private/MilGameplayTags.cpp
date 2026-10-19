@@ -41,6 +41,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Commander, "MilSim.SeatRole.Commander", "Kommandant: bessere Sicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Gunner, "MilSim.SeatRole.Gunner", "Waffenbediener einer Waffenstation");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Passenger, "MilSim.SeatRole.Passenger", "Mitfahrer");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(SeatRole_Loader, "MilSim.SeatRole.Loader", "Ladeschuetze: ohne ihn laedt die Kanone langsamer (Z-M4)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Mobility, "MilSim.VehicleZone.Mobility", "Antrieb/Fahrwerk");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Weapons, "MilSim.VehicleZone.Weapons", "Bewaffnung");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(VehicleZone_Hull, "MilSim.VehicleZone.Hull", "Rumpf/Struktur");
