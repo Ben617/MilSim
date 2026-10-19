@@ -61,6 +61,8 @@ public:
 	virtual void Deinitialize() override;
 
 	FGameplayTag GetSurfaceAt(const FVector& Location);
+	// Gibt es ein Volumen mit diesem Untergrund (A-M2: Schnee fuer Infanterie nur pruefen, wenn vorhanden)?
+	bool HasVolumeWith(const FGameplayTag& Surface);
 	void RegisterVolume(AMilSurfaceVolume* Volume);
 	void UnregisterVolume(AMilSurfaceVolume* Volume);
 	void DrawDebug() const;

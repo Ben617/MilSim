@@ -46,15 +46,30 @@ AMilSurfaceVolume::AMilSurfaceVolume()
 void AMilSurfaceVolume::UpdateWaterVisuals()
 {
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
 	const bool bWater = Water.IsValid() && Surface == Water;
+	const bool bSnow = Snow.IsValid() && Surface == Snow;
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const FVector Extent = Box->GetUnscaledBoxExtent();
 	const float Z = WaterSurfaceHeight;
 	if (WaterPlane)
 	{
-		WaterPlane->SetVisibility(bWater);
-		WaterPlane->SetRelativeLocation(FVector(0.f, 0.f, Z));
+		// Schnee (A-M2): dieselbe Ebene, weiss und knapp ueber dem Boden
+		WaterPlane->SetVisibility(bWater || bSnow);
+		WaterPlane->SetRelativeLocation(FVector(0.f, 0.f, bSnow ? 3.f : Z));
 		WaterPlane->SetRelativeScale3D(FVector(Extent.X / 50.f, Extent.Y / 50.f, 1.f));
+		if (bSnow)
+		{
+			if (UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous())
+			{
+				WaterPlane->SetMaterial(0, Base);
+			}
+			if (UMaterialInstanceDynamic* Material = WaterPlane->CreateDynamicMaterialInstance(0))
+			{
+				Material->SetVectorParameterValue(TEXT("Color"), Settings->SnowColor);
+				Material->SetScalarParameterValue(TEXT("Opacity"), 1.f);
+			}
+		}
 		if (bWater)
 		{
 			UMaterialInterface* Base = Settings->WaterMaterial.LoadSynchronous();
@@ -205,6 +220,19 @@ void UMilSurfaceSubsystem::RegisterVolume(AMilSurfaceVolume* Volume)
 void UMilSurfaceSubsystem::UnregisterVolume(AMilSurfaceVolume* Volume)
 {
 	Volumes.Remove(Volume);
+}
+
+bool UMilSurfaceSubsystem::HasVolumeWith(const FGameplayTag& Surface)
+{
+	GetSurfaceAt(FVector::ZeroVector); // Volumen einsammeln
+	for (const TWeakObjectPtr<AMilSurfaceVolume>& Weak : Volumes)
+	{
+		if (Weak.IsValid() && Weak->Surface == Surface)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 FGameplayTag UMilSurfaceSubsystem::GetSurfaceAt(const FVector& Location)

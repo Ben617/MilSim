@@ -130,6 +130,13 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (Units = "Centimeters"))
 	float ShoreWidth = 500.f;
 
+	// Schnee (A-M2): Geschwindigkeitsfaktor der Infanterie und Farbe der Schneeflaeche
+	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float InfantrySnowSpeedFactor = 0.6f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Surface")
+	FLinearColor SnowColor = FLinearColor(0.92f, 0.94f, 0.97f, 1.f);
+
 	// Spieltempo-Stufen (Zeitskalierung der Simulation, aufsteigend; 0 = Pause), Tasten Num+/Num-/P und Debug-Panel
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation")
 	TArray<float> TimeScalePresets = { 0.f, 0.5f, 1.f, 2.f, 6.f };

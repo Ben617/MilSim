@@ -46,6 +46,9 @@ private:
 
 	TArray<int32> FinishedScratch;
 	TArray<float> SpeedCapScratch;
+	// Untergrund der Infanterie (A-M2, Schnee): Faktor je Einheit, gestaffelt 1 Hz aufgefrischt, nur wenn es Schnee gibt
+	TArray<float> SurfaceFactors;
+	int64 SurfaceStep = 0;
 	TArray<FVector> SeparationBefore;
 	TArray<float> RadiusScratch;
 	TArray<float> RemainingScratch;

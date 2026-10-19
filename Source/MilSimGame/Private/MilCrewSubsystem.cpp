@@ -1,4 +1,5 @@
 #include "MilCrewSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
 #include "MilCrew.h"
 #include "MilGridPath.h"
 #include "MilSurfaceSubsystem.h"
@@ -253,6 +254,31 @@ int32 UMilCrewSubsystem::ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVeh
 			++Assigned;
 		}
 	}
+	// A-M3: unterstuetzende Fahrzeuge der Aufsitzenden fahren ihnen entgegen (bis auf 15 m an den Schwerpunkt)
+	{
+		TArray<FMilVehicleId> Toward;
+		for (const TPair<FMilVehicleId, FSupport>& Pair : Supports)
+		{
+			if (UnitsByOrg.Contains(Pair.Value.Org))
+			{
+				Toward.Add(Pair.Key);
+			}
+		}
+		for (const FMilVehicleId Vehicle : Toward)
+		{
+			FVector Center;
+			const FMilVehicleTransform* T = VStore.FindTransform(Vehicle);
+			if (T && Store.ComputeCentroid(UnitsByOrg[Supports[Vehicle].Org], Center) && FVector::Dist2D(Center, T->Location) > 2500.f)
+			{
+				const FVector Target = Center + (T->Location - Center).GetSafeNormal2D() * 1500.f;
+				if (UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+				{
+					Movement->ExecuteMove({ Vehicle }, Target, false);
+				}
+			}
+			Supports.Remove(Vehicle);
+		}
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Einsteigen: %d von %d Soldaten beauftragt%s"), Assigned, Units.Num(),
 		TargetVehicle.IsValid() ? *FString::Printf(TEXT(" (Fahrzeug %s)"), *TargetVehicle.ToString()) : TEXT(" (Fahrzeuge der eigenen Gruppe)"));
 	return Assigned;
@@ -299,6 +325,24 @@ EMilCommandRejectReason UMilCrewSubsystem::ValidateMount(TConstArrayView<FMilUni
 int32 UMilCrewSubsystem::ExecuteDismount(TConstArrayView<FMilUnitId> Units)
 {
 	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	static const FGameplayTag DismountCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Dismount"), false);
+	auto IsCrewSeat = [&VStore](FMilVehicleId Vehicle, int32 SeatIndex)
+	{
+		const UMilVehicleDefinition* Def = VStore.FindDefinition(Vehicle);
+		const FGameplayTag Role = Def && Def->Seats.IsValidIndex(SeatIndex) ? Def->Seats[SeatIndex].Role : FGameplayTag();
+		return Role == MilSimTags::SeatRole_Driver || Role == MilSimTags::SeatRole_Gunner;
+	};
+	// Fahrzeuge mit Absitzenden im Befehl: Besatzung (Fahrer, Richtschuetze) bleibt, ausser es wurde nur die Besatzung gewaehlt
+	TSet<FMilVehicleId> KeepCrew;
+	for (const FMilUnitId Unit : Units)
+	{
+		const TPair<FMilVehicleId, int32>* Seat = Mounted.Find(Unit);
+		const UMilVehicleDefinition* Def = Seat ? VStore.FindDefinition(Seat->Key) : nullptr;
+		if (Def && DismountCap.IsValid() && Def->HasCapability(DismountCap) && !IsCrewSeat(Seat->Key, Seat->Value))
+		{
+			KeepCrew.Add(Seat->Key);
+		}
+	}
 	int32 Count = 0;
 	for (const FMilUnitId Unit : Units)
 	{
@@ -306,6 +350,10 @@ int32 UMilCrewSubsystem::ExecuteDismount(TConstArrayView<FMilUnitId> Units)
 		if (!Seat)
 		{
 			Tasks.Remove(Unit); // laufender Einstieg: abbrechen
+			continue;
+		}
+		if (KeepCrew.Contains(Seat->Key) && IsCrewSeat(Seat->Key, Seat->Value))
+		{
 			continue;
 		}
 		if (const FTask* Running = Tasks.Find(Unit); Running && Running->bDismount)
@@ -322,7 +370,20 @@ int32 UMilCrewSubsystem::ExecuteDismount(TConstArrayView<FMilUnitId> Units)
 		Task.Timer = 0.f;
 		++Count;
 	}
-	UE_LOG(LogMilSim, Log, TEXT("Aussteigen: %d Soldaten"), Count);
+	// Unterstuetzung: Fahrzeug folgt der abgesessenen Gruppe
+	for (const FMilVehicleId Vehicle : KeepCrew)
+	{
+		const FMilVehicleIdentity* Identity = VStore.FindIdentity(Vehicle);
+		const FMilVehicleTransform* T = VStore.FindTransform(Vehicle);
+		if (Identity && T)
+		{
+			FSupport& Support = Supports.FindOrAdd(Vehicle);
+			Support = FSupport();
+			Support.Org = Identity->Org;
+			Support.Forward = FRotator(0.f, T->Yaw, 0.f).Vector();
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Aussteigen: %d Soldaten%s"), Count, KeepCrew.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(", %d Fahrzeuge unterstuetzen"), KeepCrew.Num()));
 	return Count;
 }
 
@@ -525,10 +586,70 @@ void UMilCrewSubsystem::HandleVehicleRemoved(FMilVehicleId Vehicle)
 	}
 }
 
+void UMilCrewSubsystem::UpdateSupports(float StepSeconds)
+{
+	SupportTimer += StepSeconds;
+	if (Supports.IsEmpty() || SupportTimer < 1.f)
+	{
+		return;
+	}
+	SupportTimer = 0.f;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	TArray<FMilVehicleId> Keys;
+	Supports.GetKeys(Keys);
+	Keys.Sort();
+	for (const FMilVehicleId Vehicle : Keys)
+	{
+		FSupport& Support = Supports[Vehicle];
+		const FMilVehicleTransform* T = VStore.FindTransform(Vehicle);
+		const FMilVehicleState* S = VStore.FindState(Vehicle);
+		TArray<FMilUnitId> Members;
+		OrganizationSubsystem->GetModel().CollectUnitsRecursive(Support.Org, Members);
+		if (Members.ContainsByPredicate([&](FMilUnitId U) { return Tasks.Contains(U); }))
+		{
+			continue; // Aus-/Einstieg laeuft noch
+		}
+		Members.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U) || Mounted.Contains(U); });
+		FVector Center;
+		if (!T || !S || S->bDestroyed || !CanDrive(Vehicle) || Members.IsEmpty() || !Store.ComputeCentroid(Members, Center))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Unterstuetzung %s beendet (fahrbereit %d, Abgesessene %d)"), *Vehicle.ToString(), CanDrive(Vehicle) ? 1 : 0, Members.Num());
+			Supports.Remove(Vehicle);
+			continue;
+		}
+		// Bewegungsrichtung der Gruppe (ab 2 m Weg), sonst bisherige
+		if (Support.bHasCenter && FVector::Dist2D(Center, Support.LastCenter) > 200.f)
+		{
+			Support.Forward = (Center - Support.LastCenter).GetSafeNormal2D();
+			Support.bHasDirection = true;
+		}
+		Support.LastCenter = Center;
+		Support.bHasCenter = true;
+		if (!Support.bHasDirection)
+		{
+			continue; // Gruppe steht: Fahrzeug bleibt, wo es abgesetzt hat
+		}
+		// Nur nachruecken (nicht zurueck), neu planen, wenn sich der Platz um mehr als 20 m verschoben hat
+		const FVector Desired = Center - Support.Forward * SupportDistance;
+		const bool bAhead = FVector::DotProduct(Desired - T->Location, Support.Forward) > 0.f;
+		if (Movement && bAhead && FVector::Dist2D(Desired, T->Location) > 3000.f
+			&& (!Support.bOrdered || FVector::Dist2D(Desired, Support.LastOrder) > 2000.f || !Movement->IsMoving(Vehicle)))
+		{
+			const int32 Moved = Movement->ExecuteMove({ Vehicle }, Desired, false);
+			UE_LOG(LogMilSim, Verbose, TEXT("Unterstuetzung %s: nachruecken nach %s (%d)"), *Vehicle.ToString(), *Desired.ToCompactString(), Moved);
+			Support.LastOrder = Desired;
+			Support.bOrdered = true;
+		}
+	}
+}
+
 void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+	UpdateSupports(StepSeconds);
 
 	// 1) Ein-/Ausstiege (sortiert nach Einheit, reproduzierbar)
 	TArray<FMilUnitId> TaskUnits;

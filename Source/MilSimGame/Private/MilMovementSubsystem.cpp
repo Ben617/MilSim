@@ -1,4 +1,6 @@
 #include "MilMovementSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilMorale.h"
 #include "MilSimProfiling.h"
 #include "MilNavClearanceSubsystem.h"
@@ -49,6 +51,31 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	{
 		// Unterdrueckung bremst (P4-M6)
 		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
+	}
+	// Schnee bremst die Infanterie (A-M2); Pruefung nur bei vorhandenen Schneeflaechen, je Einheit einmal je Sekunde
+	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
+	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	++SurfaceStep;
+	if (Snow.IsValid() && Surfaces && (SurfaceStep % 20 == 1 ? Surfaces->HasVolumeWith(Snow) : !SurfaceFactors.IsEmpty()))
+	{
+		const float SnowFactor = GetDefault<UMilSimSettings>()->InfantrySnowSpeedFactor;
+		if (SurfaceFactors.Num() != SpeedCapScratch.Num())
+		{
+			SurfaceFactors.Init(1.f, SpeedCapScratch.Num());
+		}
+		const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+		for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
+		{
+			if ((i + SurfaceStep) % 20 == 0)
+			{
+				SurfaceFactors[i] = Surfaces->GetSurfaceAt(Transforms[i].Location) == Snow ? SnowFactor : 1.f;
+			}
+			SpeedCapScratch[i] *= SurfaceFactors[i];
+		}
+	}
+	else if (SurfaceStep % 20 == 1)
+	{
+		SurfaceFactors.Reset();
 	}
 
 	FinishedScratch.Reset();

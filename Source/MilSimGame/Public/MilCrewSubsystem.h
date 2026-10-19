@@ -66,6 +66,13 @@ public:
 	// Abstand zum Einstiegspunkt, ab dem der Einstieg beginnt
 	static constexpr float BoardDistance = 250.f;
 
+	// Absitzen unter Feuerschutz (A-M3): Fahrzeuge mit Faehigkeit Dismount behalten Fahrer und Richtschuetzen, die Absitzenden
+	// steigen hinten aus; danach folgt das Fahrzeug der abgesessenen Gruppe als Unterstuetzung (SupportDistance dahinter) und
+	// faehrt ihr beim Aufsitzen entgegen
+	bool IsSupporting(FMilVehicleId Vehicle) const { return Supports.Contains(Vehicle); }
+	void StopSupporting(FMilVehicleId Vehicle) { Supports.Remove(Vehicle); }
+	static constexpr float SupportDistance = 6000.f;
+
 private:
 	struct FTask
 	{
@@ -96,6 +103,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilFormationSubsystem> FormationSubsystem;
 
 	TMap<FMilUnitId, FTask> Tasks;
+	// A-M3: unterstuetzende Fahrzeuge (Gruppe, Bewegungsrichtung, letzter Schwerpunkt)
+	struct FSupport { FMilOrgId Org; FVector Forward = FVector::ForwardVector; FVector LastCenter = FVector::ZeroVector; FVector LastOrder = FVector::ZeroVector; bool bHasCenter = false; bool bHasDirection = false; bool bOrdered = false; };
+	TMap<FMilVehicleId, FSupport> Supports;
+	float SupportTimer = 0.f;
+	void UpdateSupports(float StepSeconds);
 	TMap<FMilUnitId, TPair<FMilVehicleId, int32>> Mounted;
 	TArray<uint8> MountedMask;
 	bool bMaskDirty = true;

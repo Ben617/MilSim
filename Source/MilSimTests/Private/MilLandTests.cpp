@@ -1,4 +1,18 @@
 #include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Components/BoxComponent.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilCommandSubsystem.h"
+#include "MilCrewSubsystem.h"
+#include "MilFormationSubsystem.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilSimulationSubsystem.h"
+#include "MilSurfaceSubsystem.h"
+#include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+#include "MilVehicleSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleDamage.h"
 #include "MilVehicleMovement.h"
@@ -15,7 +29,146 @@ namespace MilLandTest
 	{
 		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
 	}
+
+	struct FContext
+	{
+		UWorld* World = nullptr;
+		UMilSimulationSubsystem* Simulation = nullptr;
+		UMilCommandSubsystem* Commands = nullptr;
+		UMilUnitSubsystem* Units = nullptr;
+		UMilOrganizationSubsystem* Orgs = nullptr;
+		UMilVehicleSubsystem* Vehicles = nullptr;
+		UMilCrewSubsystem* Crew = nullptr;
+		UMilFormationSubsystem* Formations = nullptr;
+		FGameplayTag Blue, Red;
+
+		bool Init()
+		{
+			World = AutomationCommon::GetAnyGameWorld();
+			Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+			if (!Units || Units->GetStore().Num() == 0)
+			{
+				return false;
+			}
+			Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+			Commands = World->GetSubsystem<UMilCommandSubsystem>();
+			Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+			Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+			Crew = World->GetSubsystem<UMilCrewSubsystem>();
+			Formations = World->GetSubsystem<UMilFormationSubsystem>();
+			Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+			Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+			ClearMap();
+			return true;
+		}
+
+		FMilOrgId Spawn(const TCHAR* TemplateName, const FGameplayTag& Faction, const FVector& Location, float Yaw = 0.f, bool bMount = false)
+		{
+			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), TemplateName, TemplateName));
+			if (!Template)
+			{
+				return FMilOrgId();
+			}
+			const FMilOrgId Org = Orgs->SpawnFromTemplate(*Template, Faction, FTransform(FRotator(0.f, Yaw, 0.f), Location), 250.f);
+			if (bMount)
+			{
+				Crew->MountImmediately(Org);
+			}
+			Simulation->RunStepsImmediately(2);
+			return Org;
+		}
+
+		TArray<FMilUnitId> UnitsOf(FMilOrgId Org) const
+		{
+			TArray<FMilUnitId> Result;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Result);
+			return Result;
+		}
+
+		TArray<FMilVehicleId> VehiclesOf(FMilOrgId Org) const
+		{
+			TArray<FMilVehicleId> Result;
+			Orgs->GetModel().CollectVehiclesRecursive(Org, Result);
+			return Result;
+		}
+
+		FMilCommandResult Submit(const FGameplayTag& Faction, const FGameplayTag& Type, const TArray<FMilUnitId>& InUnits, const FVector& Target = FVector::ZeroVector,
+			const TArray<FMilVehicleId>& InVehicles = {}, const FGameplayTag& Param = FGameplayTag(), FMilUnitId TargetUnit = FMilUnitId(), FMilVehicleId TargetVehicle = FMilVehicleId())
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Faction;
+			Request.CommandType = Type;
+			Request.Units = InUnits;
+			Request.Vehicles = InVehicles;
+			Request.TargetLocation = Target;
+			Request.ParameterTag = Param;
+			Request.TargetUnit = TargetUnit;
+			Request.TargetVehicle = TargetVehicle;
+			const FMilCommandResult Result = Commands->SubmitRequest(Request);
+			Simulation->RunStepsImmediately(1);
+			return Result;
+		}
+
+		// Alle vorhandenen Einheiten weit weg versetzen (Testkarte: blauer Zug und rote Gruppe am Ursprung)
+		void ClearMap()
+		{
+			FMilUnitStore& Store = Units->GetStoreMutable();
+			TArray<FMilUnitId> All;
+			for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { All.Add(Identity.Id); }
+			Formations->SetDetached(All, true);
+			for (int32 i = 0; i < All.Num(); ++i)
+			{
+				FMilUnitTransform* T = Store.FindTransformMutable(All[i]);
+				T->Location = FVector(-300000.f - i * 300.f, 300000.f, T->Location.Z);
+				Store.FindPathMutable(All[i])->Reset();
+			}
+			Store.CapturePreviousTransforms();
+			FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+			for (int32 v = 0; v < VStore.Num(); ++v)
+			{
+				VStore.GetTransformsMutable()[v].Location = FVector(-300000.f - v * 1500.f, 320000.f, 0.f);
+			}
+		}
+
+		FVector VehicleLocation(FMilVehicleId Vehicle) const
+		{
+			const FMilVehicleTransform* T = Vehicles->GetStore().FindTransform(Vehicle);
+			return T ? T->Location : FVector::ZeroVector;
+		}
+
+		FVector CenterOf(FMilOrgId Org) const
+		{
+			FVector Center = FVector::ZeroVector;
+			Units->GetStore().ComputeCentroid(UnitsOf(Org), Center);
+			return Center;
+		}
+
+		AMilSurfaceVolume* AddSurface(const TCHAR* SurfaceTag, const FVector& Center, const FVector& Extent)
+		{
+			AMilSurfaceVolume* Volume = World->SpawnActorDeferred<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), FTransform(Center));
+			Volume->Surface = FGameplayTag::RequestGameplayTag(SurfaceTag);
+			Volume->Priority = 20;
+			Volume->Box->SetBoxExtent(Extent);
+			Volume->FinishSpawning(FTransform(Center));
+			World->GetSubsystem<UMilSurfaceSubsystem>()->RegisterVolume(Volume);
+			return Volume;
+		}
+	};
+
+	bool OpenMap(FAutomationTestBase& Test, bool bCombat)
+	{
+		MilTest::SetCombatEnabled(bCombat);
+		MilTest::SetAIEnabled(false);
+		return Test.TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test")));
+	}
+
+	void Finish()
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	}
 }
+
 
 // A-M1: alle Fahrzeugtypen vorhanden (Rolle, Schutzklasse, Fahrer ausser Anhaenger), Schutzklasse wirkt, Schnee bremst
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLandCatalogTest, "MilSim.Core.Land.Catalog",
@@ -87,6 +240,144 @@ bool FMilLandCatalogTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Schnee Kette"), MilSim::VehicleMovement::FindSurfaceFactors(*Tank, Snow).SpeedFactor, 0.7f);
 		TestEqual(TEXT("Schnee Ueberschnee"), MilSim::VehicleMovement::FindSurfaceFactors(*OverSnow, Snow).SpeedFactor, 1.f);
 	}
+	return true;
+}
+
+// A-M2: leichte Fahrzeuge - Verbaende mit Humvee, Motorrad, Quad, Spezialkraefte-, Ueberschneefahrzeug; Schnee bremst Infanterie und
+// Radfahrzeuge, Motorradfahrer sitzen offen (als Soldaten treffbar)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLightVehiclesTest, "MilSim.Game.Integration.LightVehicles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilLightVehiclesTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		// Verbaende und Fahrzeuge
+		const TPair<const TCHAR*, int32> Entries[] = { { TEXT("DA_Org_SquadProtected"), 2 }, { TEXT("DA_Org_SquadOverSnow"), 1 },
+			{ TEXT("DA_Org_TeamMotorcycle"), 2 }, { TEXT("DA_Org_TeamQuad"), 1 }, { TEXT("DA_Org_TeamSpecialForces"), 1 } };
+		for (const TPair<const TCHAR*, int32>& Entry : Entries)
+		{
+			const FMilOrgId Org = C.Spawn(Entry.Key, C.Blue, FVector(0.f, -9000.f, 0.f), 0.f, true);
+			TestEqual(FString::Printf(TEXT("%s: Fahrzeuge"), Entry.Key), C.VehiclesOf(Org).Num(), Entry.Value);
+			int32 Mounted = 0;
+			for (const FMilUnitId U : C.UnitsOf(Org)) { Mounted += C.Crew->IsMounted(U) ? 1 : 0; }
+			TestEqual(FString::Printf(TEXT("%s: alle aufgesessen"), Entry.Key), Mounted, C.UnitsOf(Org).Num());
+		}
+		C.ClearMap();
+
+		// Schneeflaeche y 1500 .. 4500
+		C.AddSurface(TEXT("MilSim.Surface.Snow"), FVector(0.f, 3000.f, 0.f), FVector(9000.f, 1500.f, 400.f));
+		// Infanterie: Trupp im Schnee gegen Trupp auf normalem Boden
+		const FMilOrgId InSnow = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-6000.f, 3000.f, 0.f));
+		const FMilOrgId OnGround = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-6000.f, -3000.f, 0.f));
+		const float SnowStart = static_cast<float>(C.CenterOf(InSnow).X), GroundStart = static_cast<float>(C.CenterOf(OnGround).X);
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(InSnow), FVector(4000.f, 3000.f, 0.f));
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(OnGround), FVector(4000.f, -3000.f, 0.f));
+		C.Simulation->RunStepsImmediately(120);
+		const float SnowWay = static_cast<float>(C.CenterOf(InSnow).X) - SnowStart, GroundWay = static_cast<float>(C.CenterOf(OnGround).X) - GroundStart;
+		TestTrue(FString::Printf(TEXT("Infanterie im Schnee langsamer (%.0f / %.0f)"), SnowWay, GroundWay), GroundWay > 500.f && SnowWay < GroundWay * 0.8f);
+		C.ClearMap();
+
+		// Motorraeder: im Schnee gegen normal; Fahrer offen
+		const FMilOrgId BikesSnow = C.Spawn(TEXT("DA_Org_TeamMotorcycle"), C.Blue, FVector(-7000.f, 3000.f, 0.f), 0.f, true);
+		const FMilOrgId BikesGround = C.Spawn(TEXT("DA_Org_TeamMotorcycle"), C.Blue, FVector(-7000.f, -3000.f, 0.f), 0.f, true);
+		const TArray<FMilVehicleId> VSnow = C.VehiclesOf(BikesSnow), VGround = C.VehiclesOf(BikesGround);
+		if (!TestTrue(TEXT("Motorraeder"), VSnow.Num() == 2 && VGround.Num() == 2))
+		{
+			return true;
+		}
+		const FMilUnitId Rider = C.UnitsOf(BikesGround)[0];
+		int32 Seat = INDEX_NONE;
+		const FMilVehicleId RiderBike = C.Crew->GetVehicleOf(Rider, &Seat);
+		const UMilVehicleDefinition* BikeDef = C.Vehicles->GetStore().FindDefinition(RiderBike);
+		TestTrue(TEXT("Motorradsitz offen"), BikeDef && BikeDef->Seats.IsValidIndex(Seat) && BikeDef->Seats[Seat].bExposed);
+		const float BikeSnowStart = static_cast<float>(C.VehicleLocation(VSnow[0]).X), BikeGroundStart = static_cast<float>(C.VehicleLocation(VGround[0]).X);
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(BikesSnow), FVector(6000.f, 3000.f, 0.f));
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, C.UnitsOf(BikesGround), FVector(6000.f, -3000.f, 0.f));
+		C.Simulation->RunStepsImmediately(200);
+		const float BikeSnow = static_cast<float>(C.VehicleLocation(VSnow[0]).X) - BikeSnowStart;
+		const float BikeGround = static_cast<float>(C.VehicleLocation(VGround[0]).X) - BikeGroundStart;
+		TestTrue(FString::Printf(TEXT("Motorrad im Schnee langsamer (%.0f / %.0f)"), BikeSnow, BikeGround), BikeGround > 1000.f && BikeSnow < BikeGround * 0.7f);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M3: Panzergrenadiergruppe sitzt hinten ab, Fahrer und Richtschuetze bleiben; der Schuetzenpanzer folgt der vorgehenden Gruppe
+// als Unterstuetzung (dahinter) und faehrt ihr beim Aufsitzen entgegen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilDismountCoverTest, "MilSim.Game.Integration.DismountCover",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilDismountCoverTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Squad = C.Spawn(TEXT("DA_Org_SquadIFV"), C.Blue, FVector(-6000.f, 0.f, 0.f), 0.f, true);
+		const TArray<FMilVehicleId> Vehicles = C.VehiclesOf(Squad);
+		const TArray<FMilUnitId> Members = C.UnitsOf(Squad);
+		if (!TestTrue(TEXT("SPz mit 9 Soldaten"), Vehicles.Num() == 1 && Members.Num() == 9))
+		{
+			return true;
+		}
+		const FMilVehicleId IFV = Vehicles[0];
+		const UMilVehicleDefinition* Def = C.Vehicles->GetStore().FindDefinition(IFV);
+		TestTrue(TEXT("Maschinenkanone und Koax"), Def && Def->WeaponStations.Num() == 2);
+		const float VehicleX = static_cast<float>(C.VehicleLocation(IFV).X);
+		C.Submit(C.Blue, MilSimTags::Command_Dismount, Members);
+		C.Simulation->RunStepsImmediately(120);
+		TArray<FMilUnitId> Out;
+		int32 Inside = 0;
+		for (const FMilUnitId U : Members)
+		{
+			if (C.Crew->IsMounted(U)) { ++Inside; } else { Out.Add(U); }
+		}
+		TestEqual(TEXT("Fahrer und Richtschuetze bleiben"), Inside, 2);
+		TestEqual(TEXT("Sieben sitzen ab"), Out.Num(), 7);
+		TestTrue(TEXT("Fahrzeug unterstuetzt"), C.Crew->IsSupporting(IFV));
+		FVector OutCenter = FVector::ZeroVector;
+		C.Units->GetStore().ComputeCentroid(Out, OutCenter);
+		TestTrue(FString::Printf(TEXT("hinten abgesessen (%.0f < %.0f)"), OutCenter.X, VehicleX), OutCenter.X < VehicleX);
+
+		// Gruppe geht 150 m vor: der SPz folgt, bleibt dahinter
+		C.Submit(C.Blue, MilSimTags::Command_MoveFast, Out, FVector(8000.f, 0.f, 0.f));
+		C.Simulation->RunStepsImmediately(900);
+		C.Units->GetStore().ComputeCentroid(Out, OutCenter);
+		const FVector VehicleNow = C.VehicleLocation(IFV);
+		AddInfo(FString::Printf(TEXT("Gruppe %s, SPz %s"), *OutCenter.ToCompactString(), *VehicleNow.ToCompactString()));
+		TestTrue(FString::Printf(TEXT("SPz folgt (%.0f -> %.0f)"), VehicleX, VehicleNow.X), VehicleNow.X > VehicleX + 2000.f);
+		TestTrue(FString::Printf(TEXT("SPz hinter der Gruppe (%.0f < %.0f)"), VehicleNow.X, OutCenter.X), VehicleNow.X < OutCenter.X - 2000.f);
+
+		// Aufsitzen: Fahrzeug faehrt entgegen, alle wieder drin
+		C.Submit(C.Blue, MilSimTags::Command_Mount, Out);
+		C.Simulation->RunStepsImmediately(600);
+		int32 Mounted = 0;
+		for (const FMilUnitId U : Members) { Mounted += C.Crew->IsMounted(U) ? 1 : 0; }
+		TestEqual(TEXT("alle aufgesessen"), Mounted, 9);
+		TestFalse(TEXT("Unterstuetzung beendet"), C.Crew->IsSupporting(IFV));
+		return true;
+	}));
+	Finish();
 	return true;
 }
 
