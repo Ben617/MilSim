@@ -1,6 +1,6 @@
 # CONCEPT_LAND.md – Kapitel A: Landstreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §8 offen.** Grundlage: `docs/CONCEPT_FORCES.md` §2 und §9 (Sanität und Abschleppen hier, Lenkflugkörper ja). Voraussetzung: Kapitel Z (Kettenfahrzeug, Turm/Kanone, Rauch).
+Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „ok“ zu den Vorschlägen in §8, dazu Ergänzungsliste: Jeep, Humvee, Kampf-/Schützen-/Berge-/Minenräum-/Brückenlegepanzer, gepanzerter Mannschaftstransporter, Spähpanzer, Artillerie, Panzerartillerie, Mörser, Mörserfahrzeuge, Raketenartillerie, Lkw, Sanitätsfahrzeug, Antenne, Satellitenschüssel, Radar, Radar-Anhänger, ELOKA, Flugabwehr-Starter, Kommando-Lkw, Überschnee-Kettenfahrzeug, Spezialkräfte-Fahrzeug, Motorrad, Quad – eingearbeitet in §1.4, §1.5, §2.10–§2.13 und §5). Grundlage: `docs/CONCEPT_FORCES.md` §2 und §9 (Sanität und Abschleppen hier, Lenkflugkörper ja). Voraussetzung: Kapitel Z (Kettenfahrzeug, Turm/Kanone, Rauch).
 
 Alle Typen sind **generisch** (Spielwerte, Platzhalterdarstellung). Reale Modelle folgen in Phase 8 (Kapitel E) als Ableitungen dieser Typen.
 
@@ -15,7 +15,8 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 | Kampfpanzer | K | S | 4 / – | Kanone (Panzer-/Sprenggranate), Koax-MG, Nebelwurf | aus Z-M4 übernommen |
 | Schützenpanzer | K | M | 3 / 6 | Maschinenkanone (Panzerbrand-/Sprengmunition, Feuerstoß), Koax-MG, Panzerabwehr-Lenkflugkörper (2 Startbehälter), Nebelwurf | Panzergrenadiere transportieren, Absitzen unter Feuerschutz |
 | Transportpanzer (Rad) | R (8×8) | L–M | 2 / 8–10 | fernbedientes MG bzw. Granatmaschinenwaffe | geschützter Transport |
-| Leichtes geschütztes Fahrzeug | R (4×4) | L | 2 / 2–3 | MG | Führung, Verbindung, Aufklärung (Jeep geschützt) |
+| Geländewagen (Jeep) | R (4×4) | – | 1 / 3 | optional MG | vorhanden (Phase 5); ungeschützt |
+| Leichtes geschütztes Fahrzeug (Humvee-Klasse) | R (4×4) | L | 2 / 2–3 | MG bzw. Granatmaschinenwaffe auf Ringlafette | Führung, Verbindung, Aufklärung, Begleitschutz |
 | Spähpanzer | R (4×4/6×6) | L | 3–4 / – | MG bzw. leichte MK | Aufklärung: große Sichtweite, Optik am Mast, leise Fahrt |
 | Raketenjagdpanzer | R oder K | L–M | 3 / – | Lenkflugkörper (Werfer, 8–12 Flugkörper) | Panzerabwehr auf große Entfernung |
 
@@ -23,11 +24,12 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 
 | Typ | Fahrwerk | Schutz | Besatzung | Bewaffnung / Gerät | Rolle |
 |---|---|---|---|---|---|
-| Panzermörser | K oder R | L | 4 | 120-mm-Mörser im Fahrzeug | Steilfeuer, kurzer Stellungswechsel |
+| Mörser (Trupp) / Feldgeschütz (gezogen) | – / Anhänger | – | 3–6 | 81/120-mm-Mörser bzw. Geschütz | vorhanden (Ausrüstungskapitel); Geschütz künftig als Anhänger am Lkw (§2.10) |
+| Panzermörser (Mörserfahrzeug) | K oder R | L | 4 | 120-mm-Mörser im Fahrzeug | Steilfeuer, kurzer Stellungswechsel |
 | Panzerhaubitze | K | M | 5 | 155-mm-Haubitze | Steilfeuer große Reichweite, Feuerkommando mit Salven |
 | Raketenartillerie | K oder R | L | 3 | Raketenwerfer (12 Raketen je Salve, lange Nachladezeit) | Flächenfeuer |
 | Flugabwehrpanzer (Kanone) | K | M | 3 | Zwillings-Maschinenkanone, Suchradar | Luftziele nah (Kapitel C) |
-| Flugabwehrsystem (Flugkörper) | R | L | 3 | Flugabwehr-Flugkörper | Luftziele mittlere Entfernung |
+| Flugabwehrsystem (Flugkörper) | R | L | 3 | Flugabwehr-Flugkörper | Luftziele mittlere Entfernung; als **System** aus Feuerleit-/Kommandofahrzeug, Radar(-Anhänger) und abgesetzten **Startern** (§1.5) |
 | Pionierpanzer | K | S | 3 | Räumschild, Baggerarm, MG | Sperren räumen, Gräben ausheben (schneller als Trupp), Minengasse |
 | Minenräumpanzer | K | S | 2 | Minenpflug/-walze | Gasse durch Minenfeld in Fahrt |
 | Brückenlegepanzer | K | M | 2 | Faltbrücke (Spannweite ~25 m) | Gewässer/Gräben überbrücken (Bauwerk Brücke) |
@@ -41,8 +43,27 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 | Lkw Truppentransport | R | – | 1 / 12 | – | vorhanden (Ausbau) |
 | Lkw Versorgung / Tankwagen | R | – | 1 | Laderaum bzw. Kraftstofftank | vorhanden (Phase 6) |
 | Wechselladerfahrzeug | R | L | 2 | Ladeflächen tauschen (Container absetzen = Depot) | schnelles Depot |
-| Führungsfahrzeug | R oder K | L–M | 2 / 4 | Fahrzeugfunk großer Reichweite | Gefechtsstand mobil (Kapitel D/G) |
+| Führungsfahrzeug / Kommando-Lkw | R oder K | L–M | 2 / 4 | Fahrzeugfunk großer Reichweite, Arbeitsplätze | Gefechtsstand mobil (Kapitel D/G): Gefechtsstand des Verbandes sitzt im Fahrzeug, Ausfall wie Führerverlust (D-M4) |
 | Pionier-Lkw | R | – | 1 / 4 | Baumaterial, Minen | vorhanden als Logistik, Ausbau |
+
+### 1.4 Leichte und Sonderfahrzeuge (Ergänzung)
+
+| Typ | Fahrwerk | Schutz | Besatzung / Plätze | Bewaffnung | Rolle |
+|---|---|---|---|---|---|
+| Motorrad | R (2) | – | 1 / 1 | – (Fahrer mit Handwaffe) | Melder, Aufklärung; sehr schnell auf Straße, Fahrer ungeschützt |
+| Quad | R (4) | – | 1 / 1 | – | leichter Transport im Gelände, kleine Zuladung (Munition, Material) |
+| Spezialkräfte-Fahrzeug | R (4×4) | – bis L | 2 / 3 | mehrere MG/Granatmaschinenwaffe offen | schnell, leise, große Reichweite; nur Spezialkräfte-Templates |
+| Überschnee-Kettenfahrzeug | K (Gliederzug) | – bis L | 2 / 10 | optional MG | fährt auf Schnee/Sumpf ohne Einbußen, schwimmfähig (langsam) – braucht Untergrund **Schnee** (§2.11) |
+
+### 1.5 Sensoren, Fernmelde, Elektronische Kampfführung (Ergänzung)
+
+| Typ | Fahrwerk | Schutz | Besatzung | Gerät | Rolle |
+|---|---|---|---|---|---|
+| Fernmeldefahrzeug mit Antennenmast | R | – bis L | 2 | Mast (Aufbau ~2 min), Funk großer Reichweite | Funkknoten/Relais (Wirkung mit Kapitel G); nur aufgebaut wirksam, vor dem Fahren abbauen |
+| Satellitenfahrzeug (Schüssel) | R | – | 2 | Satellitenantenne (Aufbau ~5 min) | Verbindung ohne Reichweitengrenze (Kapitel G) |
+| Radarfahrzeug / Radar-Anhänger | R / Anhänger | – | 2 / – | Luftraum- bzw. Artillerieortungsradar | Luftlagebild für die Flugabwehr; Artillerieortung: feuernde gegnerische Geschütze/Mörser werden als Kontakt gemeldet (Gegenbatterie) |
+| ELOKA-Fahrzeug | R | L | 3 | Peiler und Störsender | **Peilen**: sendende gegnerische Gefechtsstände werden ungefähr geortet (Kontakt mit Unschärfe); **Stören**: Befehlsverzug des Gegners im Umkreis länger (volle Wirkung mit Kapitel G) |
+| Flugabwehr-Starter | R | – bis L | 2 | Startbehälter (4 Flugkörper), kein eigenes Radar | feuert nur mit Zielzuweisung durch Radar/Feuerleitung im Umkreis |
 
 ## 2. Neue Systeme
 
@@ -85,11 +106,26 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 ### 2.9 Aufklärung
 - Spähpanzer: Sichtweite × 1,5, Mast-Optik (Sicht über Hecken/niedrige Deckung, Höhe +3 m), **leise Fahrt** (Erkennbarkeit verringert), Meldung von Kontakten an die übergeordnete Führung (Lagebild; mit Kapitel G nur über Funk).
 
+### 2.10 Anhänger (Ergänzung)
+- Fahrzeuge ohne Antrieb (Radar-Anhänger, Feldgeschütz, Wasser-/Kraftstoffanhänger) koppeln an ein Zugfahrzeug (Lkw, geschütztes Fahrzeug): gemeinsamer Mechanismus „Deichsel“ mit dem Abschleppen (§2.7); das Zuggewicht verringert die Geschwindigkeit.
+- Abkoppeln am Ziel, das Gerät geht in Stellung (Aufbauzeit); ein abgekoppeltes Gerät bewegt sich nicht.
+
+### 2.11 Schnee (Ergänzung)
+- Neuer Untergrund `MilSim.Surface.Snow`: Radfahrzeuge 0,4, Kettenfahrzeuge 0,7, Überschnee-Kettenfahrzeug 1,0, Infanterie 0,6 (Faktoren je Fahrzeugdefinition wie bisher je Untergrund).
+
+### 2.12 Sensoren und ELOKA (Ergänzung)
+- Radar, Peiler und Artillerieortung erzeugen **Kontakte** in der Kontaktliste der Fraktion (wie Hören, mit Unschärfe) – kein eigener Sichtpfad; gestaffelte Prüfung (1 Hz).
+- Aufbauzustand je Gerät (abgebaut / im Aufbau / betriebsbereit); Sensoren und Masten wirken nur betriebsbereit, ein Fahrbefehl baut zuerst ab.
+- Stören verlängert im Umkreis den Befehlsverzug gegnerischer Verbände (D-M4), später ihre Verbindung (Kapitel G); der Störer ist selbst peilbar, solange er sendet.
+
+### 2.13 Leichte Fahrzeuge (Ergänzung)
+- Motorrad/Quad: Fahrer „offen“ – Treffer können ihn direkt verwunden; Umkippen nicht simuliert. Spezialkräfte-Fahrzeug: geringer Geräuschfaktor (wie Spähpanzer, §2.9).
+
 ## 3. Datenmodell
 
 - `UMilVehicleDefinition` erweitern statt neuer Klassen: `Role`-Tag (`MilSim.VehicleRole.IFV`, `.APC`, `.Recon`, `.ATGM`, `.SPG`, `.MLRS`, `.AirDefense`, `.Engineer`, `.Bridge`, `.Recovery`, `.Medical`, `.Command`), `ProtectionClass`, `bTracked`, `MastHeight`, `NoiseFactor`.
 - Waffen: Stationen wie vorhanden, neue Waffenarten `Autocannon`, `ATGM`, `AAGun`, `SAM`, `Howitzer`, `RocketLauncher` als Waffen-Definitionen (Daten-Assets), Munitionsarten als Güter (Phase 6).
-- Fähigkeiten-Tags für Fahrzeuge: `CanBridge`, `CanTow`, `CanClearObstacles`, `CanClearMines`, `MedicalTransport`.
+- Fähigkeiten-Tags für Fahrzeuge: `CanBridge`, `CanTow`, `CanClearObstacles`, `CanClearMines`, `MedicalTransport`, `Trailer` (ohne Antrieb), `Sensor.Radar`, `Sensor.CounterBattery`, `EW.DirectionFinding`, `EW.Jamming`, `Comms.Mast`, `Comms.Satellite`; dazu `SetupSeconds` (Aufbauzeit) und Rollen `.Motorcycle`, `.Quad`, `.SpecialForces`, `.OverSnow`, `.Radar`, `.EW`, `.Comms`, `.SAMLauncher`.
 - Templates: Panzergrenadierzug (3–4 Schützenpanzer + 3 Gruppen), Spähtrupp, Panzerabwehrzug, Batterie (Panzerhaubitze/Raketenartillerie), Flugabwehrzug, Pionierpanzerzug, Instandsetzungs- und Sanitätstrupp (Gliederungen vollständig in Kapitel I).
 
 ## 4. KI
@@ -103,15 +139,19 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
-| A-M1 Fahrzeugrollen und Datenmodell | Rollen-Tags, Schutzklassen, neue Waffenarten als Daten, Platzhaltermodelle | Test: Definitionen vollständig, Schutzklasse wirkt |
-| A-M2 Schützenpanzer und Absitzen | Maschinenkanone, Absitzen/Aufsitzen unter Feuerschutz, Panzergrenadierzug | PIE: Gruppe sitzt ab, SPz deckt |
-| A-M3 Lenkflugkörper | gelenkte Geschosse, Raketenjagdpanzer, PzAbw-Trupp, Nebel bricht Lenkung | PIE: Flugkörper trifft Panzer, Nebel lässt ihn fehlgehen |
-| A-M4 Transport- und Spähpanzer | Rad-Transportpanzer, Spähpanzer (Mast, leise) | PIE: Spähpanzer erkennt früher, wird später erkannt |
-| A-M5 Fahrzeugartillerie | Panzermörser, Panzerhaubitze, Raketenartillerie, Stellungswechsel | PIE: Salve, Stellungswechsel |
-| A-M6 Flugabwehr | Luftziel-Wahrnehmung, Kanone und Flugkörper gegen Hubschrauber | PIE: Hubschrauber wird abgeschossen |
-| A-M7 Pionierfahrzeuge und Brücken | Pionierpanzer, Minenräumpanzer, Brückenlegepanzer, Brücke als Bauwerk | PIE: Fahrzeuge überqueren Gewässer über die Brücke |
-| A-M8 Bergen und Sanität | Bergepanzer/Abschleppen, Verwundung (Schalter), Sanitätsfahrzeug, Verbandsplatz | PIE: Fahrzeug abgeschleppt, Verwundeter versorgt |
-| A-M9 Abschluss | Führungsfahrzeug, Lastfall **Mech2** (gemischter mechanisierter Verband), Übungskarte, Doku | Tag `land` |
+| A-M1 Fahrzeugrollen und Datenmodell | Rollen-Tags, Schutzklassen, Fähigkeiten, neue Waffenarten als Daten, Platzhaltermodelle, Untergrund Schnee | Test: Definitionen vollständig, Schutzklasse wirkt, Schnee bremst |
+| A-M2 Leichte Fahrzeuge | Humvee-Klasse, Motorrad, Quad, Spezialkräfte-Fahrzeug, Überschnee-Kettenfahrzeug | PIE: Fahrzeuge fahren mit ihren Untergrundfaktoren, offener Fahrer verwundbar |
+| A-M3 Schützenpanzer und Absitzen | Maschinenkanone, Absitzen/Aufsitzen unter Feuerschutz, Panzergrenadierzug | PIE: Gruppe sitzt ab, SPz deckt |
+| A-M4 Lenkflugkörper | gelenkte Geschosse, Raketenjagdpanzer, PzAbw-Trupp, Nebel bricht Lenkung | PIE: Flugkörper trifft Panzer, Nebel lässt ihn fehlgehen |
+| A-M5 Transport- und Spähpanzer | gepanzerter Mannschaftstransporter (Rad), Spähpanzer (Mast, leise) | PIE: Spähpanzer erkennt früher, wird später erkannt |
+| A-M6 Anhänger und Fahrzeugartillerie | Deichsel, Feldgeschütz/Radar-Anhänger am Lkw, Panzermörser, Panzerhaubitze, Raketenartillerie, Stellungswechsel | PIE: Lkw zieht Geschütz in Stellung; Salve, Stellungswechsel |
+| A-M7 Sensoren und Flugabwehr | Aufbauzustand, Radar (Luftlage, Artillerieortung), Flugabwehrkanone, Flugabwehrsystem mit abgesetzten Startern | PIE: Hubschrauber wird abgeschossen; feuernder Mörser wird geortet |
+| A-M8 Fernmelde, ELOKA, Kommando-Lkw | Antennenmast, Satellitenfahrzeug, ELOKA (Peilen, Stören), Kommando-Lkw als Gefechtsstand | PIE: Störer verlängert gegnerischen Verzug, Peiler meldet Gefechtsstand |
+| A-M9 Pionierfahrzeuge und Brücken | Pionierpanzer, Minenräumpanzer, Brückenlegepanzer (legen/aufnehmen), Sprengen fester Brücken | PIE: Fahrzeuge überqueren Gewässer über die gelegte Brücke |
+| A-M10 Bergen und Sanität | Bergepanzer/Abschleppen (Deichsel), Verwundung (Schalter, Standard aus), Sanitätsfahrzeug, Verbandsplatz | PIE: Fahrzeug abgeschleppt, Verwundeter versorgt |
+| A-M11 Abschluss | Lastfall **Mech2** (gemischter mechanisierter Verband), Übungskarte, Doku | Tag `land` |
+
+Hinweis: Fernmelde und ELOKA (A-M8) wirken vor Kapitel G über den Befehlsverzug (D-M4) bzw. als Kontakte; die volle Funkwirkung kommt mit G.
 
 ## 6. Leistung
 
@@ -125,7 +165,11 @@ Spalten: Fahrwerk (R = Rad, K = Kette), Schutzklasse (L = leicht: Gewehr/Splitte
 - Reale Modelle, Nationen: Phase 8. Gliederungen vollständig: Kapitel I. Funkknoten des Führungsfahrzeugs wirkt erst mit Kapitel G.
 - Wärmebild/Nacht: mit Tag/Nacht später.
 
-## 8. Offene Entscheidungen
+## 8. Entscheidungen (Benutzer 2026-10-19: „ok“ zu den Vorschlägen)
+
+Freigegeben: 1. alle Typen, Wechsellader später; 2. Drahtlenkung als Standard, Feuern und Vergessen für einzelne Typen; 3. Verwundung standardmäßig **aus**, Sterbezeit 10 min; 4. Stellungswechsel automatisch, je Verband abschaltbar; 5. feste Brücken seit Kapitel H vorhanden – in A nur Brückenlegepanzer und Sprengen; 6. Reihenfolge wie §5 (ergänzt).
+
+Ursprüngliche Fragen:
 
 1. **Typenumfang:** alle Typen aus §1 oder zunächst ohne Raketenartillerie, Minenräumpanzer, Wechsellader?
 2. **Lenkflugkörper:** Drahtlenkung (Schütze muss Sicht halten) als Standard, Feuern und Vergessen nur für einzelne Typen – ja?
