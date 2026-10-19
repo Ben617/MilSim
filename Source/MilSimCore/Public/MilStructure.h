@@ -159,6 +159,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	bool bSolid = false;
 
+	// Gelaende (H-M5): sperrt nur die Sicht (Hecke, hohe Mauer ohne bSolid), Bewegung nach ObstacleNav
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain")
+	bool bBlocksSight = false;
+
+	// Fahrzeuge im Grundriss langsamer (Wald; Kette halb so stark betroffen)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float VehicleSpeedFactor = 1.f;
+
+	// Bruecke (H-M5): Traglast in Tonnen (> 0 = Bruecke ueber Wasser; schwerere Fahrzeuge halten davor), sprengbar
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain", meta = (ClampMin = "0"))
+	float BridgeLoadTons = 0.f;
+
+	// Platzhalterfarbe (A > 0: gesetzt), z. B. Wald gruen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain")
+	FLinearColor PlaceholderColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	TArray<FVector2D> Entrances;
 

@@ -51,6 +51,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 	State.BuildProgress = FMath::Clamp(BuildProgress, 0.f, 1.f);
 	State.Actor = Actor;
 	KeepDefinitions.AddUnique(&Definition);
+	NumSlowingStructures += Definition.VehicleSpeedFactor < 1.f ? 1 : 0;
 	const int32 Index = Structures.Add(State);
 	// Plaetze als Deckungspunkte (hoch: Soldat in Stellung ist auch stehend geschuetzt), Schutzrichtung = Blickrichtung des Platzes
 	TArray<FMilCoverPoint> Points;
@@ -2066,5 +2067,48 @@ void UMilEngineeringSubsystem::UpdateDamageStage(int32 s)
 		}
 	}
 	LeaveBuildings(Displaced);
+}
+
+float UMilEngineeringSubsystem::ConcealmentFactor(int32 UnitIndex) const
+{
+	const int32 s = GetStructureOfUnit(UnitIndex);
+	if (!Structures.IsValidIndex(s) || !Structures[s].Definition || Structures[s].bDestroyed)
+	{
+		return 1.f;
+	}
+	return FMath::Clamp(Structures[s].Definition->ConcealmentFactor, 0.f, 1.f);
+}
+
+float UMilEngineeringSubsystem::VehicleSpeedFactorAt(const FVector& Location, bool bTracked) const
+{
+	float Factor = 1.f;
+	if (NumSlowingStructures == 0)
+	{
+		return Factor;
+	}
+	for (const FMilStructureState& Structure : Structures)
+	{
+		if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->VehicleSpeedFactor >= 1.f
+			|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location))
+		{
+			continue;
+		}
+		const float F = Structure.Definition->VehicleSpeedFactor;
+		Factor = FMath::Min(Factor, bTracked ? FMath::Lerp(F, 1.f, 0.5f) : F);
+	}
+	return Factor;
+}
+
+float UMilEngineeringSubsystem::BridgeLoadAt(const FVector& Location) const
+{
+	for (const FMilStructureState& Structure : Structures)
+	{
+		if (!Structure.bDestroyed && Structure.Definition && Structure.Definition->BridgeLoadTons > 0.f && Structure.BuildProgress >= 1.f
+			&& MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 100.f))
+		{
+			return Structure.Definition->BridgeLoadTons;
+		}
+	}
+	return -1.f;
 }
 

@@ -15,6 +15,11 @@
 #include "MilOrgTemplate.h"
 #include "MilSimulationSubsystem.h"
 #include "MilNavigationUtils.h"
+#include "MilSurfaceSubsystem.h"
+#include "Components/BoxComponent.h"
+#include "MilVehicleSubsystem.h"
+#include "MilCrewSubsystem.h"
+#include "MilVehicleDefinition.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -426,6 +431,124 @@ bool FMilBuildingDamageIntegrationTest::RunTest(const FString& Parameters)
 		int32 Charges = 0;
 		for (; Charges < 40 && !Engineering->GetStructures()[Station].bDestroyed; ++Charges) { Engineering->ApplyExplosion(FuelAt, 300.f, 150.f, EMilStructureThreat::AntiTank); }
 		TestTrue(FString::Printf(TEXT("Tankstelle zerstoert (%d Ladungen)"), Charges), Engineering->GetStructures()[Station].bDestroyed);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// H-M5: Gelaende - Hecke sperrt Sicht (passierbar), hohe Mauer sperrt alles, Wald tarnt und bremst Fahrzeuge; Bruecke traegt den Jeep
+// ueber Wasser, der Panzer (zu schwer) haelt davor; gesprengte Bruecke traegt nicht mehr
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTerrainIntegrationTest, "MilSim.Game.Integration.Terrain",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTerrainIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStructuresTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	TSharedRef<int32> Frames = MakeShared<int32>(0);
+	const FVector HedgeAt(-6000.f, -3000.f, 0.f), WallAt(-6000.f, 3000.f, 0.f);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, HedgeAt, WallAt]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0 || !NavigationReady(World))
+		{
+			return false;
+		}
+		const UMilStructureDefinition* Hedge = LoadBuilding(TEXT("DA_Terrain_Hedge"));
+		const UMilStructureDefinition* Wall = LoadBuilding(TEXT("DA_Terrain_WallHigh"));
+		if (!TestNotNull(TEXT("Hecke"), Hedge) || !TestNotNull(TEXT("Mauer"), Wall))
+		{
+			return true;
+		}
+		SpawnBuilding(World, *Hedge, HedgeAt, 0.f, FGameplayTag());
+		SpawnBuilding(World, *Wall, WallAt, 0.f, FGameplayTag());
+		FHitResult Hit;
+		TestTrue(TEXT("Hecke sperrt die Sicht"), World->LineTraceSingleByChannel(Hit, HedgeAt + FVector(-1000.f, 0.f, 150.f), HedgeAt + FVector(1000.f, 0.f, 150.f), ECC_WorldStatic));
+		TestTrue(TEXT("Mauer sperrt die Sicht"), World->LineTraceSingleByChannel(Hit, WallAt + FVector(-1000.f, 0.f, 150.f), WallAt + FVector(1000.f, 0.f, 150.f), ECC_WorldStatic));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Frames, HedgeAt, WallAt]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		if (++(*Frames) < 5 || !NavigationReady(World))
+		{
+			return false;
+		}
+		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+		FNavLocation Projected;
+		TestTrue(TEXT("Hecke passierbar"), Navigation->ProjectPointToNavigation(HedgeAt, Projected, FVector(30.f, 30.f, 300.f)));
+		TestFalse(TEXT("Mauer nicht passierbar"), Navigation->ProjectPointToNavigation(WallAt, Projected, FVector(10.f, 10.f, 300.f)));
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilUnitSubsystem* Units = World->GetSubsystem<UMilUnitSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		// Wald: Tarnung und Fahrzeugbremse
+		const UMilStructureDefinition* Woods = LoadBuilding(TEXT("DA_Terrain_Woods"));
+		if (!TestNotNull(TEXT("Wald"), Woods))
+		{
+			return true;
+		}
+		const FVector WoodsAt(4000.f, 5000.f, 0.f);
+		SpawnBuilding(World, *Woods, WoodsAt, 0.f, FGameplayTag());
+		const UMilOrgTemplate* TeamTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*TeamTemplate, Blue, FTransform(WoodsAt), 250.f);
+		Simulation->RunStepsImmediately(15);
+		TArray<FMilUnitId> TeamUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Team, TeamUnits);
+		TestEqual(TEXT("Tarnung im Wald"), Engineering->ConcealmentFactor(Units->GetStore().IndexOf(TeamUnits[0])), Woods->ConcealmentFactor, 0.01f);
+		TestTrue(TEXT("Radfahrzeuge im Wald langsamer"), Engineering->VehicleSpeedFactorAt(WoodsAt, false) < 0.5f);
+		TestTrue(TEXT("Kette weniger gebremst"), Engineering->VehicleSpeedFactorAt(WoodsAt, true) > Engineering->VehicleSpeedFactorAt(WoodsAt, false));
+		// Bruecke ueber einen Wasserstreifen (Ost-West, bei y = -8000)
+		const FVector River(0.f, -8000.f, 0.f);
+		FActorSpawnParameters Params;
+		AMilSurfaceVolume* Water = World->SpawnActor<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), FTransform(River), Params);
+		Water->Surface = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"));
+		Water->Priority = 10;
+		Water->Box->SetBoxExtent(FVector(6000.f, 600.f, 500.f));
+		World->GetSubsystem<UMilSurfaceSubsystem>()->RegisterVolume(Water);
+		const UMilStructureDefinition* Bridge = LoadBuilding(TEXT("DA_Terrain_Bridge"));
+		const int32 BridgeIndex = SpawnBuilding(World, *Bridge, FVector(-2000.f, -8000.f, 0.f), 90.f, FGameplayTag());
+		TestEqual(TEXT("Traglast der Bruecke"), Engineering->BridgeLoadAt(FVector(-2000.f, -8000.f, 0.f)), 30.f, 0.01f);
+		auto DriveAcross = [&](const TCHAR* TemplateName, float X) -> float
+		{
+			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), TemplateName, TemplateName));
+			const FMilOrgId Org = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator(0.f, -90.f, 0.f), FVector(X, -4000.f, 0.f)), 250.f);
+			Simulation->RunStepsImmediately(2);
+			TArray<FMilUnitId> OrgUnits;
+			Orgs->GetModel().CollectUnitsRecursive(Org, OrgUnits);
+			const FMilVehicleId Vehicle = Orgs->GetModel().FindOrg(Org)->Vehicles[0];
+			FMilCommandRequest Mount;
+			Mount.IssuerFaction = Blue;
+			Mount.CommandType = MilSimTags::Command_Mount;
+			Mount.Units = OrgUnits;
+			Commands->SubmitRequest(Mount);
+			for (int32 k = 0; k < 600 && !Crew->CanDrive(Vehicle); ++k) { Simulation->RunStepsImmediately(1); }
+			FMilVehicleMotion& Motion = Vehicles->GetStoreMutable().GetMotionsMutable()[Vehicles->GetStore().IndexOf(Vehicle)];
+			Motion.Waypoints = { FVector(-2000.f, -4000.f, 0.f), FVector(-2000.f, -11000.f, 0.f) };
+			Motion.NextWaypoint = 0;
+			Motion.DesiredSpeed = 800.f;
+			Simulation->RunStepsImmediately(500);
+			return static_cast<float>(Vehicles->GetStore().FindTransform(Vehicle)->Location.Y);
+		};
+		const float JeepY = DriveAcross(TEXT("DA_Org_SquadMot"), -4000.f);
+		TestTrue(FString::Printf(TEXT("Jeep ueber die Bruecke (y = %.0f m)"), JeepY / 100.f), JeepY < -8700.f);
+		const float TankY = DriveAcross(TEXT("DA_Org_TankCrew"), -1000.f);
+		TestTrue(FString::Printf(TEXT("Panzer haelt vor der Bruecke (y = %.0f m)"), TankY / 100.f), TankY > -7500.f);
+		// Bruecke gesprengt: traegt nicht mehr
+		Engineering->DestroyStructure(BridgeIndex);
+		TestTrue(TEXT("Gesprengte Bruecke traegt nicht"), Engineering->BridgeLoadAt(FVector(-2000.f, -8000.f, 0.f)) < 0.f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

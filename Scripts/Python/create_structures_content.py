@@ -4,6 +4,9 @@ Je Gebaeude ein UMilStructureDefinition-Asset unter /Game/MilSim/Data/Structures
 Waende (bSolid: sperren Sicht, Schuesse, Bewegung), Eingaenge, Plaetze je Geschoss (Fenster rundum im Abstand von etwa 4 m,
 Tueren an den Eingaengen, Dachplaetze, Innenplaetze), Schutz nach Wandmaterial, Lebenspunkte, Einsturz.
 
+H-M5: Gelaende und Verkehr (DA_Terrain_*): niedrige/hohe Mauer, Zaun, Hecke, Wald, Strassen- und Fussgaengerbruecke;
+Fahrzeuggewichte fuer die Brueckentraglast.
+
 Ausfuehren (Editor geschlossen):
   UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_structures_content.py" -unattended -nopause -nosplash
 """
@@ -132,6 +135,60 @@ def protection(values):
     return p
 
 
+# (Asset, Tag, Name, halbe Ausdehnung m, Hoehe m, ObstacleNav, Sichtsperre, Wand (bSolid), Schutz, Tarnung, Fahrzeugfaktor, Traglast t,
+#  Farbe, Deckungsplaetze je Seite, Lebenspunkte)
+N = unreal.MilObstacleNav
+TERRAIN = [
+    ("DA_Terrain_WallLow", "MilSim.Structure.WallLow", "Mauer (niedrig)", (0.25, 5.0), 1.0, N.VEHICLE_BLOCKED, False, False, (0.4, 0.4, 0.8, 1.0), 0.8, 1.0, 0.0, None, 3, 800.0),
+    ("DA_Terrain_WallHigh", "MilSim.Structure.WallHigh", "Mauer (hoch)", (0.25, 5.0), 3.0, N.NONE, True, True, (1.0, 1.0, 1.0, 1.0), 1.0, 1.0, 0.0, None, 0, 1200.0),
+    ("DA_Terrain_Fence", "MilSim.Structure.Fence", "Zaun", (0.1, 5.0), 1.8, N.COSTLY, False, False, (1.0, 1.0, 1.0, 1.0), 1.0, 1.0, 0.0, (0.5, 0.5, 0.5), 0, 200.0),
+    ("DA_Terrain_Hedge", "MilSim.Structure.Hedge", "Hecke", (0.6, 5.0), 2.5, N.NONE, True, False, (1.0, 0.9, 1.0, 1.0), 0.6, 1.0, 0.0, (0.15, 0.4, 0.12), 0, 300.0),
+    ("DA_Terrain_Woods", "MilSim.Structure.Woods", "Waldstueck", (25.0, 15.0), 8.0, N.NONE, False, False, (0.85, 0.8, 0.9, 1.0), 0.5, 0.4, 0.0, (0.1, 0.3, 0.08), 0, 100000.0),
+    ("DA_Terrain_Bridge", "MilSim.Structure.Bridge", "Strassenbruecke (30 t)", (12.0, 3.0), 0.5, N.NONE, False, False, (1.0, 1.0, 1.0, 1.0), 1.0, 1.0, 30.0, (0.45, 0.4, 0.35), 0, 3000.0),
+    ("DA_Terrain_Footbridge", "MilSim.Structure.Footbridge", "Fussgaengerbruecke", (12.0, 1.0), 0.3, N.NONE, False, False, (1.0, 1.0, 1.0, 1.0), 1.0, 1.0, 0.5, (0.5, 0.35, 0.2), 0, 800.0),
+]
+
+WEIGHTS = {"DA_Vehicle_Jeep": 3.0, "DA_Vehicle_SupplyTruck": 12.0, "DA_Vehicle_FuelTruck": 14.0, "DA_Vehicle_Workshop": 10.0,
+           "DA_Vehicle_Tank": 60.0, "DA_Vehicle_PatrolBoat": 5.0, "DA_Vehicle_TransportHeli": 8.0, "DA_Vehicle_FieldGun": 3.0}
+
+
+def create_terrain():
+    K = unreal.MilSlotKind
+    for name, tag, display, half, height, nav, sight, solid, prot, conceal, speed, load, color, cover, health in TERRAIN:
+        asset = get_or_create(FOLDER, name, unreal.MilStructureDefinition)
+        hx, hy = half[0] * 100.0, half[1] * 100.0
+        asset.set_editor_property("structure_type", make_tag(tag))
+        asset.set_editor_property("display_name", unreal.Text(display))
+        asset.set_editor_property("half_extent", unreal.Vector2D(hx, hy))
+        asset.set_editor_property("height", height * 100.0)
+        asset.set_editor_property("floors", 0)
+        asset.set_editor_property("solid", solid)
+        asset.set_editor_property("blocks_sight", sight)
+        asset.set_editor_property("obstacle_nav", nav)
+        asset.set_editor_property("protection", protection(prot))
+        asset.set_editor_property("concealment_factor", conceal)
+        asset.set_editor_property("vehicle_speed_factor", speed)
+        asset.set_editor_property("bridge_load_tons", load)
+        asset.set_editor_property("placeholder_color", unreal.LinearColor(color[0], color[1], color[2], 1.0) if color else unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+        slots = []
+        for i, y in enumerate(wall_positions(2 * hy, cover)):
+            slots.append(slot(hx + 60.0, y, 0.0, 0, K.OPEN))
+            slots.append(slot(-hx - 60.0, y, 180.0, 0, K.OPEN))
+        asset.set_editor_property("slots", slots)
+        asset.set_editor_property("max_health", health)
+        asset.set_editor_property("build_work", 0.0)
+        asset.set_editor_property("usable_fraction", 0.0)
+        save(asset)
+        log("Gelaende {}".format(display))
+    for name, tons in WEIGHTS.items():
+        path = DATA_ROOT + "/Vehicles/" + name
+        if eal.does_asset_exist(path):
+            vehicle = eal.load_asset(path)
+            vehicle.set_editor_property("weight_tons", tons)
+            save(vehicle)
+            log("Gewicht {}: {} t".format(name, tons))
+
+
 def main():
     for name, tag, display, half, floors, floor_h, material, health, collapse, roof, interior, entrances, max_windows in BUILDINGS:
         asset = get_or_create(FOLDER, name, unreal.MilStructureDefinition)
@@ -152,9 +209,13 @@ def main():
         asset.set_editor_property("direct_hit_radius", 300.0)
         asset.set_editor_property("build_work", 0.0)
         asset.set_editor_property("usable_fraction", 0.0)
+        # Tankstelle (H-M4): explodiert bei Zerstoerung
+        asset.set_editor_property("explosion_radius", 2000.0 if tag == "MilSim.Structure.FuelStation" else 0.0)
+        asset.set_editor_property("explosion_damage", 300.0 if tag == "MilSim.Structure.FuelStation" else 0.0)
         save(asset)
         log("Gebaeude {}: {} Geschosse, {} Plaetze".format(display, floors, len(asset.get_editor_property("slots"))))
     log("Gebaeudekatalog (H-M1) fertig")
+    create_terrain()
 
 
 main()

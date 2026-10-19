@@ -203,6 +203,13 @@ public:
 	// Truemmer (H-M4): Schadensfaktor fuer Soldaten darin (Deckung); Plaetze eines Geschosses nutzbar?
 	static FMilStructureProtection RubbleProtection() { FMilStructureProtection P; P.Rifle = 0.6f; P.Fragment = 0.6f; P.Indirect = 0.8f; P.AntiTank = 1.f; return P; }
 	bool IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const;
+	// Gelaende (H-M5): Tarnfaktor auf die Erkennungsweite eines Soldaten (Bauwerk/Wald, in dem er steht; 1 = keiner)
+	float ConcealmentFactor(int32 UnitIndex) const;
+	// Fahrzeuggeschwindigkeit am Ort (Wald), Kette weniger betroffen
+	float VehicleSpeedFactorAt(const FVector& Location, bool bTracked) const;
+	int32 NumSlowingStructures = 0; // Bauwerke mit VehicleSpeedFactor < 1 (ohne sie keine Pruefung)
+	// Traglast der intakten Bruecke am Ort in Tonnen, -1 = keine Bruecke
+	float BridgeLoadAt(const FVector& Location) const;
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
 	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag

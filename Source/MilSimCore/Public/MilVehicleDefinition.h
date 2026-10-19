@@ -398,6 +398,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0"))
 	float CatastrophicDamage = 0.f;
 
+	// Gewicht (H-M5): Brueckentraglast
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0"))
+	float WeightTons = 5.f;
+
 	// Nebelwurfanlage (Z-M4): bei Beschuss automatisch eine Nebelwand zwischen Fahrzeug und Schuetzen (Salven)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0"))
 	int32 SmokeLauncherSalvos = 0;

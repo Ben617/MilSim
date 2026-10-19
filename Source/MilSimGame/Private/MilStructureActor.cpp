@@ -95,10 +95,15 @@ void AMilStructureActor::UpdateMesh()
 	const float TotalHeight = FMath::Max(Definition->GetTotalHeight(), 10.f);
 	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, TotalHeight * Visible / 100.f));
 	// Gebaeude (H-M1): Waende sperren Sicht und Schuesse (WorldStatic-Abfragen), keine Physik
-	if (Definition->bSolid)
+	if (Definition->bSolid || Definition->bBlocksSight)
 	{
 		Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Mesh->SetCanEverAffectNavigation(false); // Navmesh nur ueber die NavBox (bSolid bzw. ObstacleNav)
+	}
+	if (Definition->PlaceholderColor.A > 0.f)
+	{
+		Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B));
 	}
 	// Marken an Fenstern/Tueren (relativ zum Mittelpunkt des Wuerfels, Weltmassstab)
 	Openings->ClearInstances();

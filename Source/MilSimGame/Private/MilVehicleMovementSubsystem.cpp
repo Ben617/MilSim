@@ -597,9 +597,17 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			AheadDirection = ToWaypoint.IsNearlyZero() ? AheadDirection : ToWaypoint.GetSafeNormal();
 		}
 		const FVector Ahead = Transform.Location + AheadDirection * (Definition->Dimensions.X * 0.5f + FMath::Max(0.f, Motion.Speed) * 0.3f + 100.f);
-		const bool bWaterAhead = IsWater(Ahead);
+		bool bWaterAhead = IsWater(Ahead);
+		const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		if (bWaterAhead && Engineering && Definition->Category == EMilVehicleCategory::Land)
+		{
+			// Bruecke (H-M5): traegt Fahrzeuge bis zur Traglast
+			const float Load = Engineering->BridgeLoadAt(Ahead);
+			bWaterAhead = !(Load >= 0.f && Definition->WeightTons <= Load);
+		}
 		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f) : (bWaterAhead ? 0.f : 1.f);
-		float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor;
+		float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
+			* (Engineering && Definition->Category == EMilVehicleCategory::Land ? Engineering->VehicleSpeedFactorAt(Transform.Location, Definition->Movement.bTracked) : 1.f);
 		// Kolonne (F-M4): Abstand zum Vorderfahrzeug halten (unter halbem Abstand anhalten)
 		if (Motion.FollowVehicle.IsValid())
 		{

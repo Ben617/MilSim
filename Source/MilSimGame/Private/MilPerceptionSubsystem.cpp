@@ -13,6 +13,7 @@
 #include "MilSimLODSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilSmokeSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilPosture.h"
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
@@ -201,7 +202,9 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 					continue;
 				}
 				const FMilUnitStats& TargetStats = Store.GetStats()[j];
-				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor;
+				const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor
+					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f); // Tarnung (H-M5)
 				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
 				const float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
 				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
