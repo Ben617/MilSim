@@ -610,4 +610,82 @@ bool FMilTowArtilleryTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A-M7: Sensoren und Flugabwehr - Flugabwehrkanonenpanzer bekaempft einen Hubschrauber; Starter feuert nur mit Radar der Feuerleitung;
+// Radar meldet den Hubschrauber als Kontakt; Artillerieortung meldet einen feuernden Moerser ohne Sichtlinie
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirDefenseTest, "MilSim.Game.Integration.AirDefense",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirDefenseTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = C.World->GetSubsystem<UMilCombatSubsystem>();
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		// Blau: Feuerleitung (Radar), Starter daneben, Artillerieortungsradar; Aufbau abwarten (Feuerleitung 120 s, Ortung 180 s)
+		const FMilOrgId Command = C.Spawn(TEXT("DA_Org_SAMCommandCrew"), C.Blue, FVector(-8000.f, -4000.f, 0.f), 0.f, true);
+		const FMilOrgId Launcher = C.Spawn(TEXT("DA_Org_SAMLauncherCrew"), C.Blue, FVector(-8000.f, 0.f, 0.f), 0.f, true);
+		const FMilOrgId CounterRadar = C.Spawn(TEXT("DA_Org_RadarTruckCrew"), C.Blue, FVector(-8000.f, 4000.f, 0.f), 0.f, true);
+		const FMilVehicleId LauncherId = C.VehiclesOf(Launcher)[0];
+		C.Simulation->RunStepsImmediately(100);
+		TestFalse(TEXT("ohne betriebsbereites Radar keine Feuerleitung"), Systems->HasRadarCoverage(C.Blue, C.VehicleLocation(LauncherId)));
+		C.Simulation->RunStepsImmediately(190 * 20);
+		TestTrue(TEXT("Feuerleitung betriebsbereit"), Systems->IsOperational(C.VehiclesOf(Command)[0]) && Systems->HasRadarCoverage(C.Blue, C.VehicleLocation(LauncherId)));
+		TestTrue(TEXT("Ortungsradar betriebsbereit"), Systems->IsOperational(C.VehiclesOf(CounterRadar)[0]));
+
+		// Roter Hubschrauber fliegt ueber die Stellung
+		const FMilOrgId Heli = C.Spawn(TEXT("DA_Org_SquadAir"), C.Red, FVector(9000.f, 0.f, 0.f), 180.f, true);
+		const FMilVehicleId HeliId = C.VehiclesOf(Heli)[0];
+		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(Heli), FVector(-40000.f, 0.f, 0.f));
+		bool bRadarContact = false, bLaunched = false;
+		int32 Steps = 0;
+		const int32 HitsBefore = Combat->GetFactionStats(C.Blue).VehicleHits;
+		while (Steps < 1600 && Combat->GetFactionStats(C.Blue).VehicleHits == HitsBefore)
+		{
+			C.Simulation->RunStepsImmediately(1);
+			++Steps;
+			const FMilContactList* Contacts = Perception->FindContacts(C.Blue);
+			const FMilContact* Contact = Contacts ? Contacts->FindVehicle(HeliId) : nullptr;
+			bRadarContact |= Contact && Contact->IsSeen(Perception->GetTime(), 5.0) && C.Vehicles->GetStore().FindMotion(HeliId)->bAirborne;
+			bLaunched |= Combat->NumGuidedInFlight() > 0;
+		}
+		TestTrue(TEXT("Radar meldet den Hubschrauber"), bRadarContact);
+		TestTrue(TEXT("Starter feuert mit Radar"), bLaunched);
+		TestTrue(FString::Printf(TEXT("Hubschrauber getroffen (%d Schritte)"), Steps), Combat->GetFactionStats(C.Blue).VehicleHits > HitsBefore);
+
+		// Artillerieortung: roter Moerser feuert 1 km entfernt (ohne Sichtlinie zum Radar)
+		const FMilOrgId Mortar = C.Spawn(TEXT("DA_Org_TeamMortar"), C.Red, FVector(100000.f, 60000.f, 0.f), 180.f);
+		C.Submit(C.Red, MilSimTags::Command_FireMission, C.UnitsOf(Mortar), FVector(60000.f, 60000.f, 0.f));
+		const int32 DetectionsBefore = Systems->NumCounterBatteryDetections();
+		Steps = 0;
+		while (Steps < 1200 && Systems->NumCounterBatteryDetections() == DetectionsBefore) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Moerser geortet (%d Schritte)"), Steps), Systems->NumCounterBatteryDetections() > DetectionsBefore);
+		bool bMortarKnown = false;
+		for (const FMilUnitId U : C.UnitsOf(Mortar)) { bMortarKnown |= Perception->IsSeenBy(C.Blue, U); }
+		TestTrue(TEXT("Feuerstellung als Kontakt"), bMortarKnown);
+		C.ClearMap();
+
+		// Flugabwehrkanonenpanzer allein gegen einen zweiten Hubschrauber
+		const FMilOrgId AAGun = C.Spawn(TEXT("DA_Org_AAGunCrew"), C.Blue, FVector(-8000.f, 0.f, 0.f), 0.f, true);
+		const FMilOrgId Heli2 = C.Spawn(TEXT("DA_Org_SquadAir"), C.Red, FVector(9000.f, 3000.f, 0.f), 180.f, true);
+		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(Heli2), FVector(-40000.f, 3000.f, 0.f));
+		const int32 StationShotsBefore = C.Vehicles->GetStore().FindRuntime(C.VehiclesOf(AAGun)[0])->Stations[0].ShotsFired;
+		C.Simulation->RunStepsImmediately(800);
+		TestTrue(TEXT("Flugabwehrkanone feuert auf den Hubschrauber"), C.Vehicles->GetStore().FindRuntime(C.VehiclesOf(AAGun)[0])->Stations[0].ShotsFired > StationShotsBefore);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

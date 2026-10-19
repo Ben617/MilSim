@@ -155,6 +155,9 @@ public:
 	int32 NumGuidedInFlight() const { return Missiles.Num(); }
 	TConstArrayView<FGuidedMissile> GetGuidedMissiles() const { return Missiles; }
 	int32 NumGuidanceLost() const { return GuidanceLost; }
+	// Artillerieortung (A-M7): Abschuesse von Steilfeuerwaffen im letzten Schritt
+	struct FIndirectLaunch { FVector Muzzle = FVector::ZeroVector; FGameplayTag Faction; FMilUnitId Shooter; FMilVehicleId ShooterVehicle; };
+	TConstArrayView<FIndirectLaunch> GetRecentLaunches() const { return RecentLaunches; }
 
 private:
 	struct FShotTrace
@@ -187,6 +190,7 @@ private:
 	void StepGuided(float StepSeconds);
 	TArray<FGuidedMissile> Missiles;
 	int32 GuidanceLost = 0;
+	TArray<FIndirectLaunch> RecentLaunches;
 	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,

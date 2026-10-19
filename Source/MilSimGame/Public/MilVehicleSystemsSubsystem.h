@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "GameplayTagContainer.h"
 #include "MilIds.h"
 #include "MilVehicleSystemsSubsystem.generated.h"
 
@@ -38,10 +39,15 @@ public:
 	bool IsRelocateEnabled(FMilOrgId Org) const { return !NoRelocate.Contains(Org); }
 	int32 NumRelocations() const { return Relocations; }
 
+	// Sensoren (A-M7): eigene betriebsbereite Radare (Feuerleitbereich), Ortungen der Artillerieortung
+	bool HasRadarCoverage(const FGameplayTag& Faction, const FVector& Location) const;
+	int32 NumCounterBatteryDetections() const { return CounterBatteryDetections; }
+
 private:
 	void UpdateTows(float StepSeconds);
 	void UpdateSetups(float StepSeconds);
 	void UpdateRelocation();
+	void UpdateSensors();
 	FVector HitchPoint(FMilVehicleId Tractor, FMilVehicleId Trailer) const;
 
 	TMap<FMilVehicleId, FMilVehicleId> Tows;			// Anhaenger -> Zugfahrzeug
@@ -52,4 +58,9 @@ private:
 	TMap<FMilVehicleId, FVector> ActiveMissions;		// Fahrzeug mit laufendem Feuerauftrag -> Ziel
 	float RelocationTimer = 0.f;
 	int32 Relocations = 0;
+	struct FRadar { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bAir = false; bool bCounterBattery = false; };
+	TArray<FRadar> Radars;
+	int32 CounterBatteryDetections = 0;
+	double LastCounterBatteryReport = -1000.0;
+	double SensorTime = 0.0;
 };

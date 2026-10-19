@@ -181,6 +181,14 @@ def create_weapons():
                               rounds_per_minute=120.0, magazine_capacity=12, reload_seconds=300.0, penetration=20.0, shot_noise_range=500000.0),
                          {"high_arc": False, "blast_radius": 2200.0, "lethal_radius": 600.0, "blast_damage": 150.0, "fragment_penetration": 4.0,
                           "fire_mission_rounds": 12, "min_range": 30000.0, "required_crew": 1, "call_range": 30000.0})
+    # A-M7: Flugabwehr-Flugkoerper (Feuern und Vergessen, nur Luftziele, Feuerleitung durch Radar)
+    w["sam_ammo"] = ammo("DA_Ammo_SAM", "Flugabwehr-Flugkoerper (Platzhalter)", "MilSim.Ammo.SAM", 700.0, 200.0, splash=600.0, tracer=False)
+    w["sam"] = guided("DA_Weapon_SAM", "Flugabwehr-Flugkoerper (Platzhalter)", 700.0, 200.0, 500000.0, 600000.0, 8.0, 60000.0, 3000.0, fire_and_forget=True)
+    sam_stats = w["sam"].get_editor_property("stats")
+    sam_stats.set_editor_property("weapon_class", make_tag("MilSim.WeaponClass.SAM"))
+    sam_stats.set_editor_property("ammo_type", make_tag("MilSim.Ammo.SAM"))
+    w["sam"].set_editor_property("stats", sam_stats)
+    save(w["sam"])
     w["he"] = load(DATA_ROOT + "/Ammo/DA_Ammo_HE")
     w["mg"] = load(DATA_ROOT + "/Weapons/DA_Weapon_VehicleMG")
     w["ball762"] = load(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball")
@@ -350,6 +358,19 @@ def create_vehicles(w):
     hmg = lambda h: station("Schweres MG (Ringlafette)", w["hmg"], [(w["ball127"], 600)], h, 90.0)
     gmg = lambda h: station("Granatmaschinenwaffe", w["gmg"], [(w["he40"], 160)], h, 90.0)
 
+    def aa_cannon():
+        st = ac()
+        st.set_editor_property("prefer_air", True)
+        st.set_editor_property("display_name", unreal.Text("Zwillings-Maschinenkanone (Flugabwehr)"))
+        return st
+
+    def sam_launcher():
+        st = station("Startbehaelter", w["sam"], [(w["sam_ammo"], 4)], 300.0, 60.0)
+        st.set_editor_property("air_only", True)
+        st.set_editor_property("needs_radar", True)
+        st.set_editor_property("vehicles_only", True)
+        return st
+
     def artillery(weapon_key, rounds, h):
         return station("Steilfeuer", w[weapon_key], [(w["he"], rounds)], h, 20.0)
 
@@ -419,13 +440,13 @@ def create_vehicles(w):
             protection="Light", armor=(15, 10, 10, 5), stations=[artillery("mlrs", 12, 310.0)], weight=22.0, fuel=(400.0, 1.0))
     vehicle("DA_Vehicle_AAGun", "Flugabwehrkanonenpanzer", "AAGun", (750, 340, 400), 1800, 900,
             [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
-            protection="Medium", armor=(60, 30, 20, 15), tracked=True, caps=["Sensor.Radar"], stations=[ac()],
+            protection="Medium", armor=(60, 30, 20, 15), tracked=True, caps=["Sensor.Radar"], stations=[aa_cannon()],
             weight=40.0, fuel=(900.0, 3.0), sight=150000.0)
     vehicle("DA_Vehicle_SAMCommand", "Flugabwehr Feuerleitung", "SAM", (800, 260, 320), 2400, 1100,
             [("Fahrer", D, -1, False), ("Feuerleitoffizier", C, -1, False), ("Bediener", P, -1, False)],
             protection="Light", armor=(10, 10, 5, 5), caps=["Sensor.Radar"], weight=16.0, setup=120.0)
     vehicle("DA_Vehicle_SAMLauncher", "Flugabwehr-Starter", "SAMLauncher", (800, 260, 300), 2400, 1100,
-            [("Fahrer", D, -1, False), ("Bediener", P, -1, False)], weight=15.0, setup=60.0)
+            [("Fahrer", D, -1, False), ("Bediener", G, 0, False)], stations=[sam_launcher()], weight=15.0, setup=60.0)
     vehicle("DA_Vehicle_RadarTruck", "Radarfahrzeug", "Radar", (800, 260, 330), 2400, 1100,
             [("Fahrer", D, -1, False), ("Radarbediener", P, -1, False)], caps=["Sensor.Radar", "Sensor.CounterBattery"],
             weight=14.0, setup=180.0)
@@ -622,3 +643,21 @@ def create_artillery_templates():
 
 create_artillery_templates()
 log("Kapitel A: Anhaenger und Fahrzeugartillerie angelegt (A-M6)")
+
+
+# ---------------------------------------------------------------- A-M7 Sensoren und Flugabwehr
+
+def create_air_defense_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    lead = unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True)
+    drv = unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)
+    rif = lambda n: unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", n, False)
+    template("DA_Org_AAGunCrew", "Flugabwehrkanonenpanzer-Besatzung", "DA_Org_Fireteam", [lead, drv, rif(1)], [vehicle_slot(V("AAGun"), 1)])
+    template("DA_Org_SAMCommandCrew", "Flugabwehr-Feuerleitung", "DA_Org_Fireteam", [lead, drv, rif(1)], [vehicle_slot(V("SAMCommand"), 1)])
+    template("DA_Org_SAMLauncherCrew", "Flugabwehr-Starter", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("SAMLauncher"), 1)])
+    template("DA_Org_RadarTruckCrew", "Radartrupp (Artillerieortung)", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("RadarTruck"), 1)])
+
+
+create_air_defense_templates()
+log("Kapitel A: Sensoren und Flugabwehr angelegt (A-M7)")

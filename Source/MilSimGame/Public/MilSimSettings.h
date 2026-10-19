@@ -138,6 +138,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Fire Support", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ArtilleryRelocateDistance = 20000.f;
 
+	// Sensoren (A-M7): Luftraumradar (Luftziele werden Kontakte, ohne Sichtlinie), Feuerleitbereich fuer Flugabwehr-Starter,
+	// Artillerieortung (feuernde gegnerische Steilfeuerwaffen werden Kontakte)
+	UPROPERTY(Config, EditAnywhere, Category = "Sensors", meta = (ClampMin = "0", Units = "Centimeters"))
+	float AirRadarRange = 800000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Sensors", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FireControlRange = 300000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Sensors", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CounterBatteryRange = 1500000.f;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Surface")
 	FLinearColor SnowColor = FLinearColor(0.92f, 0.94f, 0.97f, 1.f);
 

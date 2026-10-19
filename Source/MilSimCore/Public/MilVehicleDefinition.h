@@ -185,6 +185,16 @@ struct MILSIMCORE_API FMilWeaponStationDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
 	bool bVehiclesOnly = false;
 
+	// Flugabwehr (A-M7): Luftziele zuerst bzw. nur Luftziele; Feuer nur mit eigener betriebsbereiter Radarabdeckung (Starter ohne Radar)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bPreferAir = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bAirOnly = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bNeedsRadar = false;
+
 	// Bedient vom Schuetzen einer anderen Station (Koax-MG: Richtschuetze der Kanone); -1 = eigener Sitz
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
 	int32 GunnerFromStation = -1;

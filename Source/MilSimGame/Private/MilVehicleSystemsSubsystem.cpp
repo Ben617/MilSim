@@ -1,4 +1,7 @@
 #include "MilVehicleSystemsSubsystem.h"
+#include "MilCombatSubsystem.h"
+#include "MilPerceptionSubsystem.h"
+#include "MilReportSubsystem.h"
 #include "Engine/World.h"
 #include "MilGameplayTags.h"
 #include "MilSimLog.h"
@@ -32,11 +35,48 @@ void UMilVehicleSystemsSubsystem::SimulateStep(float StepSeconds)
 {
 	UpdateTows(StepSeconds);
 	UpdateSetups(StepSeconds);
+	SensorTime += StepSeconds;
 	RelocationTimer += StepSeconds;
 	if (RelocationTimer >= 1.f)
 	{
 		RelocationTimer = 0.f;
 		UpdateRelocation();
+		UpdateSensors();
+	}
+	// Artillerieortung je Schritt (Abschuesse des letzten Schritts)
+	if (!Radars.IsEmpty())
+	{
+		const UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+		UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+		const float Range = GetDefault<UMilSimSettings>()->CounterBatteryRange;
+		for (const UMilCombatSubsystem::FIndirectLaunch& Launch : Combat ? Combat->GetRecentLaunches() : TConstArrayView<UMilCombatSubsystem::FIndirectLaunch>())
+		{
+			for (const FRadar& Radar : Radars)
+			{
+				if (!Radar.bCounterBattery || Radar.Faction == Launch.Faction || FVector::DistSquared2D(Radar.Location, Launch.Muzzle) > FMath::Square(Range))
+				{
+					continue;
+				}
+				if (Launch.ShooterVehicle.IsValid())
+				{
+					Perception->ReportVehicleSeen(Radar.Faction, Launch.ShooterVehicle, Launch.Muzzle);
+				}
+				else if (Launch.Shooter.IsValid())
+				{
+					Perception->ReportSeen(Radar.Faction, Launch.Shooter, Launch.Muzzle);
+				}
+				++CounterBatteryDetections;
+				if (SensorTime - LastCounterBatteryReport > 30.0)
+				{
+					LastCounterBatteryReport = SensorTime;
+					if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+					{
+						Reports->AddReport(Radar.Faction, FString::Printf(TEXT("Artillerieortung: Feuerstellung bei %s"), *Launch.Muzzle.ToCompactString()), Launch.Muzzle);
+					}
+				}
+				break;
+			}
+		}
 	}
 }
 
@@ -258,6 +298,55 @@ void UMilVehicleSystemsSubsystem::SetRelocate(FMilOrgId Org, bool bEnabled)
 		NoRelocate.Add(Org);
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Stellungswechsel %s: %s"), *Org.ToString(), bEnabled ? TEXT("an") : TEXT("aus"));
+}
+
+bool UMilVehicleSystemsSubsystem::HasRadarCoverage(const FGameplayTag& Faction, const FVector& Location) const
+{
+	const float Range = GetDefault<UMilSimSettings>()->FireControlRange;
+	return Radars.ContainsByPredicate([&](const FRadar& R) { return R.bAir && R.Faction == Faction && FVector::DistSquared2D(R.Location, Location) <= FMath::Square(Range); });
+}
+
+void UMilVehicleSystemsSubsystem::UpdateSensors()
+{
+	static const FGameplayTag AirRadar = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.Radar"), false);
+	static const FGameplayTag CounterBattery = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.CounterBattery"), false);
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	Radars.Reset();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Def = VStore.GetDefinitions()[v];
+		if (!Def || VStore.GetStates()[v].bDestroyed || !(Def->HasCapability(AirRadar) || Def->HasCapability(CounterBattery)))
+		{
+			continue;
+		}
+		const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
+		if (IsOperational(Id))
+		{
+			Radars.Add({ Id, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location, Def->HasCapability(AirRadar), Def->HasCapability(CounterBattery) });
+		}
+	}
+	if (Radars.IsEmpty())
+	{
+		return;
+	}
+	// Luftlage: gegnerische Luftfahrzeuge in der Luft werden Kontakte (ohne Sichtlinie)
+	UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	const float Range = GetDefault<UMilSimSettings>()->AirRadarRange;
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		if (!VStore.GetMotions()[v].bAirborne || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		const FVector Location = VStore.GetTransforms()[v].Location;
+		for (const FRadar& Radar : Radars)
+		{
+			if (Radar.bAir && Radar.Faction != VStore.GetIdentities()[v].Faction && FVector::DistSquared2D(Radar.Location, Location) <= FMath::Square(Range))
+			{
+				Perception->ReportVehicleSeen(Radar.Faction, VStore.GetIdentities()[v].Id, Location);
+			}
+		}
+	}
 }
 
 void UMilVehicleSystemsSubsystem::UpdateRelocation()

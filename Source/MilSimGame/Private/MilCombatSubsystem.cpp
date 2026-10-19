@@ -77,6 +77,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	CurrentGridGroups = GridGroups;
 	CurrentStepSeconds = StepSeconds;
 	UnitGridForBlast = &Grid;
+	RecentLaunches.Reset();
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 
 	// Waffenzustand (Abklingzeit, Nachladen)
@@ -800,10 +801,12 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			continue;
 		}
 		// Gezogen bzw. noch nicht aufgebaut (A-M6): keine Waffenwirkung
-		if (const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>(); Systems && !Systems->IsOperational(Identity.Id))
+		const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		if (Systems && !Systems->IsOperational(Identity.Id))
 		{
 			continue;
 		}
+		const bool bRadarCovered = Systems && Systems->HasRadarCoverage(Identity.Faction, Transform.Location);
 		for (int32 s = 0; s < Runtime.Stations.Num() && s < Definition->WeaponStations.Num(); ++s)
 		{
 			FMilWeaponStationState& Station = Runtime.Stations[s];
@@ -819,7 +822,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 					break;
 				}
 			}
-			if (GunnerIndex == INDEX_NONE || !Station.Weapon.bHasWeapon)
+			if (GunnerIndex == INDEX_NONE || !Station.Weapon.bHasWeapon || (StationDef.bNeedsRadar && !bRadarCovered))
 			{
 				Station.TargetUnit = FMilUnitId();
 				Station.TargetVehicle = FMilVehicleId();
@@ -895,7 +898,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				Station.SearchCooldown += bHasTarget ? 2.f : 1.f;
 				Station.TargetUnit = FMilUnitId();
 				Station.TargetVehicle = FMilVehicleId();
-				auto SearchVehicles = [&]()
+				auto SearchVehicles = [&](bool bAirTargets)
 				{
 					float BestPenetration = Station.Stats.Penetration;
 					for (const FMilAmmoLoad& Load : StationDef.Ammo)
@@ -907,7 +910,8 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 					for (const int32 tv : VehicleQueryScratch)
 					{
 						if (VStore.GetIdentities()[tv].Faction == Faction || VStore.GetStates()[tv].bDestroyed
-							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum())
+							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum()
+							|| (bAirTargets && !VStore.GetMotions()[tv].bAirborne))
 						{
 							continue;
 						}
@@ -923,12 +927,16 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						}
 					}
 				};
-				if (StationDef.bPreferVehicles || StationDef.bVehiclesOnly)
+				if (StationDef.bAirOnly || StationDef.bPreferAir)
 				{
-					SearchVehicles(); // Kanone (Z-M4): Fahrzeuge zuerst; Lenkflugkoerper (A-M4): nur Fahrzeuge
+					SearchVehicles(true); // Flugabwehr (A-M7): Luftziele zuerst
+				}
+				if (!Station.TargetVehicle.IsValid() && !StationDef.bAirOnly && (StationDef.bPreferVehicles || StationDef.bVehiclesOnly))
+				{
+					SearchVehicles(false); // Kanone (Z-M4): Fahrzeuge zuerst; Lenkflugkoerper (A-M4): nur Fahrzeuge
 				}
 				QueryScratch.Reset();
-				if (StationDef.bVehiclesOnly)
+				if (StationDef.bVehiclesOnly || StationDef.bAirOnly)
 				{
 					// keine Soldaten
 				}
@@ -989,9 +997,9 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						break;
 					}
 				}
-				if (!Station.TargetUnit.IsValid() && !StationDef.bPreferVehicles)
+				if (!Station.TargetUnit.IsValid() && !Station.TargetVehicle.IsValid() && !StationDef.bPreferVehicles && !StationDef.bAirOnly)
 				{
-					SearchVehicles();
+					SearchVehicles(false);
 				}
 				bHasTarget = TargetPoint(Aim);
 				if (bHasTarget)

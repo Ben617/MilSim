@@ -36,6 +36,8 @@ public:
 
 	// Meldungen des Kampfsystems
 	void ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location);
+	// Sensoren (A-M7): Fahrzeug als gesehen melden (Radar, Artillerieortung)
+	void ReportVehicleSeen(const FGameplayTag& ObserverFaction, FMilVehicleId Target, const FVector& Location) { Contacts.FindOrAdd(ObserverFaction).ReportVehicleSeen(Target, Location, Now); }
 	void NotifyShot(int32 ShooterIndex);
 
 	// Signatur: hat die Einheit (Index) innerhalb der letzten FiringSignatureSeconds gefeuert?
