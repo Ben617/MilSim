@@ -340,4 +340,39 @@ bool FMilPzGrenKpIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// I-M3: Unterstuetzung - Sollstaerken und Ebenenregeln (Aufklaerung, Artillerie, Pioniere, Flugabwehr)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgSupportTroopsTest, "MilSim.Core.Organizations.SupportTroops",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgSupportTroopsTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	const FMilEchelonRules Rules = LoadRules();
+	auto Role = [](const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.VehicleRole.%s"), Name)); };
+	struct FExpect { const TCHAR* Template; const TCHAR* Vehicle; int32 Min; int32 Max; };
+	const FExpect Expectations[] = {
+		{ TEXT("DA_Org_AufklKp"), TEXT("Recon"), 6, 6 }, { TEXT("DA_Org_AufklBtl"), TEXT("Recon"), 15, 15 },
+		{ TEXT("DA_Org_PzArtBttr"), TEXT("SPG"), 6, 6 }, { TEXT("DA_Org_ArtBtl"), TEXT("SPG"), 12, 12 }, { TEXT("DA_Org_ArtBtl"), TEXT("MLRS"), 2, 2 },
+		{ TEXT("DA_Org_ArtBtl"), TEXT("Radar"), 1, 2 },
+		{ TEXT("DA_Org_PiKp"), TEXT("Engineer"), 1, 1 }, { TEXT("DA_Org_PiKp"), TEXT("MineClearing"), 1, 1 }, { TEXT("DA_Org_PiKp"), TEXT("Bridge"), 1, 1 },
+		{ TEXT("DA_Org_PiBtl"), TEXT("Truck"), 12, 12 },
+		{ TEXT("DA_Org_FlaBttr"), TEXT("SAMLauncher"), 4, 4 }, { TEXT("DA_Org_FlaBttr"), TEXT("SAM"), 1, 1 }, { TEXT("DA_Org_FlaBttr"), TEXT("AAGun"), 2, 2 } };
+	for (const FExpect& E : Expectations)
+	{
+		const UMilOrgTemplate* T = LoadTemplate(E.Template);
+		if (!TestNotNull(E.Template, T))
+		{
+			continue;
+		}
+		CheckTree(*this, *T, Rules);
+		int32 Soldiers = 0;
+		TMap<FGameplayTag, int32> Vehicles;
+		Count(*T, 1, Soldiers, Vehicles);
+		const int32 N = Vehicles.FindRef(Role(E.Vehicle));
+		TestTrue(FString::Printf(TEXT("%s: %s %d (Soll %d..%d)"), E.Template, E.Vehicle, N, E.Min, E.Max), N >= E.Min && N <= E.Max);
+		TestTrue(FString::Printf(TEXT("%s im Katalog"), E.Template), T->bCatalog);
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
