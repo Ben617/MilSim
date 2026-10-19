@@ -232,6 +232,8 @@ public:
 	static constexpr int32 MaxWorkersPerSlot = 2;
 
 	static constexpr float UpdateSeconds = 0.5f;
+	// Pionierpanzer (A-M9): Sperre in Reichweite ist nach dieser Zeit geraeumt
+	static constexpr float VehicleObstacleClearSeconds = 8.f;
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
@@ -283,6 +285,9 @@ private:
 	void UpdateLaying();
 	void UpdateAntiPersonnelMines();
 	struct FLaneTask { int32 Field = INDEX_NONE; int32 Lane = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; float SinceMove = 0.f; };
+	// A-M9: Raeumfortschritt der Pionierpanzer je Sperre; laufende Gasse je Minenraeumfahrzeug und Feld
+	TMap<int32, float> ObstacleClearProgress;
+	TMap<TPair<FMilVehicleId, int32>, int32> VehicleLanes;
 	TArray<FLaneTask> LaneTasks;
 	mutable TArray<const UMilStructureDefinition*> Buildable;
 	mutable bool bBuildableLoaded = false;

@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilStructure.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilScenarioSettingsActor.h"
 #include "MilSimSettings.h"
 #include "MilVehicleSystemsSubsystem.h"
@@ -755,6 +757,87 @@ bool FMilCommsEWTest::RunTest(const FString& Parameters)
 		C.Vehicles->GetStoreMutable().FindStateMutable(C.VehiclesOf(Team)[0])->bDestroyed = true;
 		C.Simulation->RunStepsImmediately(60);
 		TestTrue(TEXT("Kommando-Lkw zerstoert: Gefechtsstand ausgefallen"), C.Commands->IsCommandPostOut(Company));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M9: Brueckenlegepanzer legt eine Bruecke (70 t) ueber einen Fluss und nimmt sie wieder auf; Minenraeumpanzer faehrt unbeschaedigt
+// durch ein Panzerminenfeld und hinterlaesst eine Gasse; Pionierpanzer raeumt eine Panzersperre; feste Bruecke wird gesprengt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilEngineerVehiclesTest, "MilSim.Game.Integration.EngineerVehicles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilEngineerVehiclesTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		UMilEngineeringSubsystem* Engineering = C.World->GetSubsystem<UMilEngineeringSubsystem>();
+		// Fluss quer bei x = 0 (16 m breit)
+		C.AddSurface(TEXT("MilSim.Surface.Water"), FVector(0.f, 0.f, 0.f), FVector(800.f, 4000.f, 300.f));
+		TestTrue(TEXT("ohne Bruecke keine Traglast"), Engineering->BridgeLoadAt(FVector::ZeroVector) < 0.f);
+		const FMilOrgId Layer = C.Spawn(TEXT("DA_Org_BridgeLayerCrew"), C.Blue, FVector(-7000.f, 0.f, 0.f), 0.f, true);
+		const FMilVehicleId LayerId = C.VehiclesOf(Layer)[0];
+		C.Submit(C.Blue, MilSimTags::Command_LayBridge, C.UnitsOf(Layer), FVector(0.f, 0.f, 0.f));
+		int32 Steps = 0;
+		while (Systems->GetLaidBridge(LayerId) == INDEX_NONE && Steps < 2400) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Bruecke gelegt (%d Schritte)"), Steps), Systems->GetLaidBridge(LayerId) != INDEX_NONE);
+		TestTrue(FString::Printf(TEXT("Traglast 70 t (%.0f)"), Engineering->BridgeLoadAt(FVector::ZeroVector)), Engineering->BridgeLoadAt(FVector::ZeroVector) >= 60.f);
+		C.Submit(C.Blue, MilSimTags::Command_RecoverBridge, C.UnitsOf(Layer));
+		Steps = 0;
+		while (Systems->GetLaidBridge(LayerId) != INDEX_NONE && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(TEXT("Bruecke aufgenommen"), Systems->GetLaidBridge(LayerId) == INDEX_NONE && Engineering->BridgeLoadAt(FVector::ZeroVector) < 0.f);
+		C.ClearMap();
+
+		// Minenraeumpanzer durch ein Panzerminenfeld (dichte Verlegung)
+		FMilMinefieldState Field;
+		Field.Location = FVector(0.f, 8000.f, 0.f);
+		Field.HalfExtent = FVector2D(1500.f, 1500.f);
+		Field.Faction = C.Red;
+		Field.DensityPerMeter = 1.f;
+		Field.Mines = 30;
+		const int32 FieldIndex = Engineering->RegisterMinefield(Field);
+		const FMilOrgId Clearer = C.Spawn(TEXT("DA_Org_MineClearerCrew"), C.Blue, FVector(-6000.f, 8000.f, 0.f), 0.f, true);
+		const FMilVehicleId ClearerId = C.VehiclesOf(Clearer)[0];
+		C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Clearer), FVector(5000.f, 8000.f, 0.f));
+		C.Simulation->RunStepsImmediately(900);
+		TestFalse(TEXT("Minenraeumpanzer unbeschaedigt"), C.Vehicles->GetStore().FindState(ClearerId)->bDestroyed);
+		TestEqual(TEXT("keine Mine ausgeloest"), Engineering->GetMinefields()[FieldIndex].Mines, 30);
+		TestTrue(TEXT("Gasse durch das Feld"), Engineering->IsInClearedLane(FieldIndex, FVector(0.f, C.VehicleLocation(ClearerId).Y, 0.f)));
+		C.ClearMap();
+
+		// Pionierpanzer raeumt eine Panzersperre
+		const UMilStructureDefinition* Trap = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Structure_TankTrap.DA_Structure_TankTrap"));
+		if (TestNotNull(TEXT("Panzersperre"), Trap))
+		{
+			const int32 TrapIndex = Engineering->RegisterStructure(*Trap, FVector(0.f, -8000.f, 0.f), 0.f, C.Red);
+			const FMilOrgId Engineer = C.Spawn(TEXT("DA_Org_EngineerTankCrew"), C.Blue, FVector(-900.f, -8000.f, 0.f), 0.f, true);
+			C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Engineer), FVector(-700.f, -8000.f, 0.f));
+			C.Simulation->RunStepsImmediately(500);
+			AddInfo(FString::Printf(TEXT("Pionierpanzer bei %s"), *C.VehicleLocation(C.VehiclesOf(Engineer)[0]).ToCompactString()));
+			TestTrue(TEXT("Sperre geraeumt"), Engineering->GetStructures()[TrapIndex].bDestroyed);
+		}
+
+		// Feste Bruecke sprengen
+		const UMilStructureDefinition* Fixed = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Terrain_Bridge.DA_Terrain_Bridge"));
+		if (TestNotNull(TEXT("feste Bruecke"), Fixed))
+		{
+			Engineering->RegisterStructure(*Fixed, FVector(0.f, 20000.f, 0.f), 0.f, FGameplayTag());
+			TestTrue(TEXT("feste Bruecke traegt"), Engineering->BridgeLoadAt(FVector(0.f, 20000.f, 0.f)) > 0.f);
+			for (int32 k = 0; k < 10; ++k) { Engineering->ApplyExplosion(FVector(0.f, 20000.f, 0.f), 1500.f, 2000.f, EMilStructureThreat::AntiTank); }
+			TestTrue(TEXT("gesprengt: keine Traglast"), Engineering->BridgeLoadAt(FVector(0.f, 20000.f, 0.f)) < 0.f);
+		}
 		return true;
 	}));
 	Finish();

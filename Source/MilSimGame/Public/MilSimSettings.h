@@ -169,6 +169,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DirectionFindingAccuracy = 1500.f;
 
+	// Brueckenlegepanzer (A-M9): Bauwerk der gelegten Bruecke
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TSoftObjectPtr<class UMilStructureDefinition> BridgeLayerStructure;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Surface")
 	FLinearColor SnowColor = FLinearColor(0.92f, 0.94f, 0.97f, 1.f);
 

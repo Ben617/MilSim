@@ -47,6 +47,13 @@ public:
 	float GetCommandDelayFactor(const FGameplayTag& Faction, const FVector& Location) const;
 	int32 NumDirectionFindings() const { return DirectionFindings; }
 
+	// Brueckenlegepanzer (A-M9): faehrt vor das Gewaesser, legt die Bruecke (Bauwerk mit Traglast) quer davor bzw. nimmt sie wieder auf
+	bool StartLayBridge(FMilVehicleId Vehicle, const FVector& Target, FString* OutReason = nullptr);
+	bool StartRecoverBridge(FMilVehicleId Vehicle, FString* OutReason = nullptr);
+	int32 GetLaidBridge(FMilVehicleId Vehicle) const { const int32* S = LaidBridges.Find(Vehicle); return S ? *S : INDEX_NONE; }
+	bool IsBridgeBusy(FMilVehicleId Vehicle) const { return BridgeTasks.Contains(Vehicle); }
+	static constexpr float BridgeSeconds = 30.f;
+
 private:
 	void UpdateTows(float StepSeconds);
 	void UpdateSetups(float StepSeconds);
@@ -71,6 +78,10 @@ private:
 	float DirectionFindingTimer = 0.f;
 	double LastDirectionFindingReport = -1000.0;
 	void UpdateDirectionFinding();
+	struct FBridgeTask { FVector Target = FVector::ZeroVector; FVector Approach = FVector::ZeroVector; float Yaw = 0.f; float Timer = 0.f; bool bRecover = false; };
+	TMap<FMilVehicleId, FBridgeTask> BridgeTasks;
+	TMap<FMilVehicleId, int32> LaidBridges;
+	void UpdateBridges(float StepSeconds);
 	int32 CounterBatteryDetections = 0;
 	double LastCounterBatteryReport = -1000.0;
 	double SensorTime = 0.0;

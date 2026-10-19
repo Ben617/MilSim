@@ -370,7 +370,8 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		}
 		// Fahrzeugsysteme (A-M6): Anhaengen, Abkoppeln, Stellungswechsel
 		if (Pending.Request.CommandType == MilSimTags::Command_Tow || Pending.Request.CommandType == MilSimTags::Command_Unhitch
-			|| Pending.Request.CommandType == MilSimTags::Command_ToggleRelocate)
+			|| Pending.Request.CommandType == MilSimTags::Command_ToggleRelocate || Pending.Request.CommandType == MilSimTags::Command_LayBridge
+			|| Pending.Request.CommandType == MilSimTags::Command_RecoverBridge)
 		{
 			UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
 			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
@@ -398,6 +399,15 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				FString TowReason = TEXT("kein Zugfahrzeug");
 				const bool bStarted = Tractor && Systems->StartTow(*Tractor, Pending.Request.TargetVehicle, &TowReason);
 				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Anhaengen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : *TowReason);
+			}
+			else if (Systems && (Pending.Request.CommandType == MilSimTags::Command_LayBridge || Pending.Request.CommandType == MilSimTags::Command_RecoverBridge))
+			{
+				static const FGameplayTag BridgeCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Bridge"), false);
+				const FMilVehicleId* Layer = Own.FindByPredicate([&](FMilVehicleId V) { return VStore.FindDefinition(V)->HasCapability(BridgeCap); });
+				FString BridgeReason = TEXT("kein Brueckenlegepanzer");
+				const bool bStarted = Layer && (Pending.Request.CommandType == MilSimTags::Command_LayBridge
+					? Systems->StartLayBridge(*Layer, Pending.Request.TargetLocation, &BridgeReason) : Systems->StartRecoverBridge(*Layer, &BridgeReason));
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s %s"), *Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), bStarted ? TEXT("begonnen") : *BridgeReason);
 			}
 			else if (Systems && Pending.Request.CommandType == MilSimTags::Command_Unhitch)
 			{
@@ -1644,6 +1654,12 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 			{
 				OutCommands.AddTag(MilSimTags::Command_Tow);
 				OutCommands.AddTag(MilSimTags::Command_Unhitch);
+			}
+			static const FGameplayTag BridgeCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Bridge"), false);
+			if (Def->HasCapability(BridgeCap))
+			{
+				OutCommands.AddTag(MilSimTags::Command_LayBridge);
+				OutCommands.AddTag(MilSimTags::Command_RecoverBridge);
 			}
 			if (Def->FindSeat(MilSimTags::SeatRole_Driver) != INDEX_NONE
 				&& Def->WeaponStations.ContainsByPredicate([](const FMilWeaponStationDef& S) { return S.Weapon && S.Weapon->Secondary.bIndirect; }))

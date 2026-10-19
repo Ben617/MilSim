@@ -65,6 +65,8 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Tow) { return TEXT("Anhaengen"); }
 		if (CommandType == MilSimTags::Command_Unhitch) { return TEXT("Abkoppeln"); }
 		if (CommandType == MilSimTags::Command_ToggleRelocate) { return TEXT("Stellungswechsel an/aus"); }
+		if (CommandType == MilSimTags::Command_LayBridge) { return TEXT("Bruecke legen"); }
+		if (CommandType == MilSimTags::Command_RecoverBridge) { return TEXT("Bruecke aufnehmen"); }
 		if (CommandType == MilSimTags::Command_AttachOrg) { return TEXT("Unterstellen"); }
 		if (CommandType == MilSimTags::Command_FormTaskForce) { return TEXT("Kampfgruppe bilden"); }
 		if (CommandType == MilSimTags::Command_RestoreOrg) { return TEXT("Rueckfuehren"); }

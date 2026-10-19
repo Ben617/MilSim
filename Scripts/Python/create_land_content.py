@@ -679,3 +679,31 @@ def create_comms_templates():
 
 create_comms_templates()
 log("Kapitel A: Fernmelde, ELOKA und Kommando-Lkw angelegt (A-M8)")
+
+
+# ---------------------------------------------------------------- A-M9 Pionierfahrzeuge und Bruecken
+
+def create_engineer_vehicle_content():
+    path = DATA_ROOT + "/Structures/DA_Terrain_BridgeAVLB"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(DATA_ROOT + "/Structures/DA_Terrain_Bridge", path)
+    bridge = load(path)
+    bridge.set_editor_property("structure_type", make_tag("MilSim.Structure.BridgeAVLB"))
+    bridge.set_editor_property("display_name", unreal.Text("Faltbruecke (Brueckenlegepanzer, 70 t)"))
+    bridge.set_editor_property("half_extent", unreal.Vector2D(1300.0, 220.0))
+    bridge.set_editor_property("height", 60.0)
+    bridge.set_editor_property("bridge_load_tons", 70.0)
+    bridge.set_editor_property("placeholder_color", unreal.LinearColor(0.25, 0.3, 0.2, 1.0))
+    save(bridge)
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    lead = unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True)
+    drv = unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)
+    pio = unit_slot(U("Pioneer"), "MilSim.Role.Pioneer", 1, False)
+    template("DA_Org_BridgeLayerCrew", "Brueckenlegepanzer-Besatzung", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("BridgeLayer"), 1)])
+    template("DA_Org_EngineerTankCrew", "Pionierpanzer-Besatzung", "DA_Org_Fireteam", [lead, drv, pio], [vehicle_slot(V("EngineerTank"), 1)])
+    template("DA_Org_MineClearerCrew", "Minenraeumpanzer-Besatzung", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("MineClearer"), 1)])
+
+
+create_engineer_vehicle_content()
+log("Kapitel A: Pionierfahrzeuge und Faltbruecke angelegt (A-M9)")

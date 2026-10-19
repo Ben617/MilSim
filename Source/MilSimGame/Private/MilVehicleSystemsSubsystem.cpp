@@ -1,4 +1,7 @@
 #include "MilVehicleSystemsSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilStructure.h"
+#include "MilStructureActor.h"
 #include "MilCommandDelay.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilPerception.h"
@@ -39,6 +42,7 @@ void UMilVehicleSystemsSubsystem::SimulateStep(float StepSeconds)
 {
 	UpdateTows(StepSeconds);
 	UpdateSetups(StepSeconds);
+	UpdateBridges(StepSeconds);
 	SensorTime += StepSeconds;
 	RelocationTimer += StepSeconds;
 	if (RelocationTimer >= 1.f)
@@ -389,6 +393,131 @@ void UMilVehicleSystemsSubsystem::UpdateDirectionFinding()
 				Reports->AddReport(Finder.Faction, FString::Printf(TEXT("Peilung: %d Sender, u. a. bei %s"), Found, *First.ToCompactString()), First);
 			}
 		}
+	}
+}
+
+bool UMilVehicleSystemsSubsystem::StartLayBridge(FMilVehicleId Vehicle, const FVector& Target, FString* OutReason)
+{
+	static const FGameplayTag BridgeCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Bridge"), false);
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const UMilVehicleDefinition* Def = VStore.FindDefinition(Vehicle);
+	const UMilStructureDefinition* Bridge = GetDefault<UMilSimSettings>()->BridgeLayerStructure.LoadSynchronous();
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	if (!Def || !Def->HasCapability(BridgeCap) || !Bridge)
+	{
+		return Fail(TEXT("kein Brueckenlegepanzer"));
+	}
+	if (LaidBridges.Contains(Vehicle))
+	{
+		return Fail(TEXT("Bruecke liegt bereits"));
+	}
+	const FVector From = VStore.FindTransform(Vehicle)->Location;
+	const FVector Direction = (Target - From).GetSafeNormal2D();
+	FBridgeTask& Task = BridgeTasks.Add(Vehicle);
+	Task.Target = Target;
+	Task.Yaw = Direction.Rotation().Yaw;
+	Task.Approach = Target - Direction * (Bridge->HalfExtent.X + Def->Dimensions.X * 0.5f + 200.f);
+	if (UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+	{
+		Movement->ExecuteMove({ Vehicle }, Task.Approach, false);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Bruecke legen: %s bei %s"), *Vehicle.ToString(), *Target.ToCompactString());
+	return true;
+}
+
+bool UMilVehicleSystemsSubsystem::StartRecoverBridge(FMilVehicleId Vehicle, FString* OutReason)
+{
+	const int32* Laid = LaidBridges.Find(Vehicle);
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (!Laid || !Engineering || !Engineering->GetStructures().IsValidIndex(*Laid))
+	{
+		if (OutReason) { *OutReason = TEXT("keine eigene Bruecke"); }
+		return false;
+	}
+	const FMilStructureState& Structure = Engineering->GetStructures()[*Laid];
+	const FVector From = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindTransform(Vehicle)->Location;
+	const FVector Direction = (Structure.Location - From).GetSafeNormal2D();
+	const UMilVehicleDefinition* Def = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindDefinition(Vehicle);
+	FBridgeTask& Task = BridgeTasks.Add(Vehicle);
+	Task.Target = Structure.Location;
+	Task.bRecover = true;
+	Task.Approach = Structure.Location - Direction * (Structure.Definition->HalfExtent.X + Def->Dimensions.X * 0.5f + 200.f);
+	if (UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+	{
+		Movement->ExecuteMove({ Vehicle }, Task.Approach, false);
+	}
+	return true;
+}
+
+void UMilVehicleSystemsSubsystem::UpdateBridges(float StepSeconds)
+{
+	if (BridgeTasks.IsEmpty())
+	{
+		return;
+	}
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	TArray<FMilVehicleId> Keys;
+	BridgeTasks.GetKeys(Keys);
+	Keys.Sort();
+	for (const FMilVehicleId Vehicle : Keys)
+	{
+		FBridgeTask& Task = BridgeTasks[Vehicle];
+		const FMilVehicleTransform* T = VStore.FindTransform(Vehicle);
+		if (!T || VStore.FindState(Vehicle)->bDestroyed || !Engineering)
+		{
+			BridgeTasks.Remove(Vehicle);
+			continue;
+		}
+		// am Ufer angekommen und stehend: legen bzw. aufnehmen dauert BridgeSeconds
+		if (FVector::Dist2D(T->Location, Task.Approach) > 1500.f || (Movement && Movement->IsMoving(Vehicle)))
+		{
+			Task.Timer = 0.f;
+			continue;
+		}
+		Task.Timer += StepSeconds;
+		if (Task.Timer < BridgeSeconds)
+		{
+			continue;
+		}
+		if (Task.bRecover)
+		{
+			if (const int32* Laid = LaidBridges.Find(Vehicle))
+			{
+				if (Engineering->GetStructures().IsValidIndex(*Laid))
+				{
+					if (AActor* Actor = Engineering->GetStructures()[*Laid].Actor.Get())
+					{
+						Actor->Destroy();
+					}
+					Engineering->DestroyStructure(*Laid);
+				}
+				LaidBridges.Remove(Vehicle);
+				UE_LOG(LogMilSim, Log, TEXT("Bruecke aufgenommen: %s"), *Vehicle.ToString());
+			}
+		}
+		else if (const UMilStructureDefinition* Bridge = GetDefault<UMilSimSettings>()->BridgeLayerStructure.LoadSynchronous())
+		{
+			const FTransform Where(FRotator(0.f, Task.Yaw, 0.f), Task.Target);
+			AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
+			int32 Index = INDEX_NONE;
+			if (Actor)
+			{
+				Actor->Definition = Bridge;
+				Actor->Faction = VStore.FindIdentity(Vehicle)->Faction;
+				Actor->BuildProgress = 1.f;
+				Actor->FinishSpawning(Where);
+				Index = Actor->GetStructureIndex();
+			}
+			if (Index == INDEX_NONE)
+			{
+				Index = Engineering->RegisterStructure(*Bridge, Task.Target, Task.Yaw, VStore.FindIdentity(Vehicle)->Faction);
+			}
+			LaidBridges.Add(Vehicle, Index);
+			UE_LOG(LogMilSim, Log, TEXT("Bruecke gelegt: %s bei %s (%.0f t)"), *Vehicle.ToString(), *Task.Target.ToCompactString(), Bridge->BridgeLoadTons);
+		}
+		BridgeTasks.Remove(Vehicle);
 	}
 }
 

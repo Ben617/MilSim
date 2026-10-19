@@ -293,6 +293,34 @@ void UMilEngineeringSubsystem::UpdateCrushing()
 		return;
 	}
 	const FMilVehicleStore& VStore = Vehicles->GetStore();
+	// Pionierpanzer (A-M9): Sperren (auch Panzersperren, Barrikaden) in Reichweite werden geraeumt
+	static const FGameplayTag ClearObstacles = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.ClearObstacles"), false);
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		if (!Definition || !ClearObstacles.IsValid() || !Definition->HasCapability(ClearObstacles) || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		const FVector Location = VStore.GetTransforms()[v].Location;
+		for (int32 s = 0; s < Structures.Num(); ++s)
+		{
+			const FMilStructureState& Structure = Structures[s];
+			if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->ObstacleNav == EMilObstacleNav::None || Structure.Definition->Floors > 0
+				|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, Definition->Dimensions.X * 0.5f + 400.f))
+			{
+				continue;
+			}
+			float& Progress = ObstacleClearProgress.FindOrAdd(s);
+			Progress += UpdateSeconds;
+			if (Progress >= VehicleObstacleClearSeconds)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("%s raeumt %s"), *VStore.GetIdentities()[v].Id.ToString(), *Structure.Definition->DisplayName.ToString());
+				ObstacleClearProgress.Remove(s);
+				DestroyStructure(s);
+			}
+		}
+	}
 	for (int32 v = 0; v < VStore.Num(); ++v)
 	{
 		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
@@ -601,15 +629,36 @@ void UMilEngineeringSubsystem::UpdateMinefields()
 			const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
 			const FVector Location = VStore.GetTransforms()[v].Location;
 			FVector& Last = LastVehicleLocation.FindOrAdd(Id, Location);
+			const FVector Previous = Last;
 			const float Distance = static_cast<float>(FVector::Dist2D(Last, Location));
 			Last = Location;
 			if (Distance < 1.f || VStore.GetStates()[v].bDestroyed || VStore.GetMotions()[v].bAirborne)
 			{
 				continue;
 			}
+			static const FGameplayTag ClearMines = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.ClearMines"), false);
+			const UMilVehicleDefinition* VehicleDef = VStore.GetDefinitions()[v];
+			const bool bClearer = ClearMines.IsValid() && VehicleDef && VehicleDef->HasCapability(ClearMines);
 			for (int32 f = 0; f < Minefields.Num(); ++f)
 			{
 				FMilMinefieldState& Field = Minefields[f];
+				if (bClearer && MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location, VehicleDef->Dimensions.X * 0.5f))
+				{
+					// Minenraeumpanzer (A-M9): Pflug raeumt eine Gasse entlang der Fahrspur (Panzer- und Schuetzenminen), ohne Ausloesung
+					int32& LaneIndex = VehicleLanes.FindOrAdd({ Id, f }, INDEX_NONE);
+					if (!Field.Lanes.IsValidIndex(LaneIndex) || FVector::Dist2D(Field.Lanes[LaneIndex].End, Previous) > 200.f)
+					{
+						FMilMinefieldState::FLane Lane;
+						Lane.Start = Previous;
+						Lane.HalfWidth = FMath::Max(250.f, VehicleDef->Dimensions.Y * 0.5f + 50.f);
+						Lane.Progress = 1.f;
+						LaneIndex = Field.Lanes.Add(Lane);
+						UE_LOG(LogMilSim, Log, TEXT("%s raeumt eine Gasse durch Minenfeld %d"), *Id.ToString(), f);
+					}
+					Field.Lanes[LaneIndex].End = Location;
+					Field.KnownBy.Add(VStore.GetIdentities()[v].Faction);
+					continue;
+				}
 				if (Field.Mines <= 0 || Field.bAntiPersonnel || !MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location) || IsInClearedLane(f, Location))
 				{
 					continue;
