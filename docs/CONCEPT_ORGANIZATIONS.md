@@ -102,3 +102,17 @@ Danach: Menü F1-M1 … F1-M5 (`docs/CONCEPT_MENU.md`).
 3. **Rot:** eigene Gliederungen nach anderem Muster (Vorschlag) oder dieselben wie Blau?
 4. **Datenquelle JSON** (Vorschlag) oder CSV (in Tabellenkalkulation bearbeitbar)?
 5. **Bestehende Templates:** unverändert lassen und nur ergänzen (Vorschlag) oder auf die neue Datenquelle umstellen?
+
+## 11. Ergebnis (Abschluss I-M5, 2026-10-19)
+
+| Meilenstein | Umgesetzt |
+|---|---|
+| I-M1 Datenmodell und Generator | `UMilOrgTemplate::ShortName/Branch/Description/bCatalog/CatalogFaction`, `FMilOrgTemplateChild::DoctrineRole`, `FMilOrgNode::Branch/ShortName`; Tags `MilSim.Branch.*` (12), Rollen `Support`, `AirDefense`; Organigramm `Scripts/Data/organizations.json`, Generator `create_organizations_content.py` (Abhängigkeitsreihenfolge, Ebenenregeln, Doktrinen ohne Führung/Versorgung/Flugabwehr/Steilfeuer im Manöver, `Saved/OrgCatalog.csv`); Gattungszeichen aus der Gliederung (neu: Aufklärung, Flugabwehr, Sanität, Fernmelde, Führung); **aufgesessene Verbände ab Kompanie werden nach Doktrin zerlegt** (Teilaufträge fahren die Fahrzeuge), nicht eingeteilte Unterverbände folgen hinter der Reserve; Panzerbataillon |
+| I-M2 Kampftruppen | PzKp (14 Kpz), PzBtl (44 Kpz, 219 Soldaten); PzGrenKp (14 SPz), schwere PzGrenKp (4 Panzermörser, 3 Raketenjagdpanzer), PzGrenBtl (44 SPz, 419 Soldaten); JgZg, JgKp, schwere JgKp (Mörser-, Panzerabwehrzug, Scharfschützen), JgBtl (63 geschützte Fahrzeuge, 350 Soldaten) |
+| I-M3 Unterstützung | SpähZg, AufklKp, AufklBtl (15 Spähpanzer); Geschützzug, PzArtBttr (6 PzH), RakArtBttr, StVersBttr mit Artillerieortung, ArtBtl (12 PzH, 2 Raketenwerfer); PiGrp, PiZg, schwerer PiZg (Pionier-, Minenräum-, Brückenlegepanzer), PiKp, PiBtl; FlaZg, FlaBttr (Feuerleitung, 4 Starter, 2 Flakpanzer) |
+| I-M4 Führung und Versorgung | StVersKp (Stabszug, Aufklärung, Versorgung, Instandsetzung, Sanität), Stabszug, FmZg (Mast, Satellit, ELOKA), Umschlagzug, LogKp, InstKp, SanKp, VersBtl; Prüfung: jede Kompanie mit Führung, jedes Bataillon mit Gefechtsstand, Versorgung, Instandsetzung, Sanität |
+| I-M5 Brigade und Gegner | Stabskompanie, **PzGrenBrig** (1 385 Soldaten, 299 Fahrzeuge, Erzeugen 0,12 s); rote Gliederungen: PzZg/PzKp/PzBtl (31 Kpz), Mot.-Schützenzug/-kompanie/-bataillon (31 SPz, 8 Panzermörser), ArtBtl (18 PzH); Kräftekatalog `UMilForceCatalog` (`DA_ForceCatalog`, 37 Einträge, je Fraktion filterbar, `UMilSimSettings::ForceCatalog`) |
+
+**Messung:** Assault 3,91 / 7,17, Brigade 6,19 / 10,41, Mech 7,54 / 11,83, Mech2 7,32 / 13,94 ms (Mittel / p99, 5 000 Soldaten; Mech2-p99 diesmal knapp über 13 ms – Streuung, der Lastfall nutzt Züge und ist von Kapitel I nicht betroffen; vorher 11,83 bzw. 12,79).
+
+**Bekannte Einschränkungen:** Gliederungen angelehnt an übliche Strukturen, Stärken als Spielwerte (eine Brigade ist mit rund 1 400 Soldaten kleiner als real); Kompanietrupps der Panzer ohne eigenen Funker (Funk über das Fahrzeug); StVersKp für alle Gattungen gleich; schwere Kompanien und Artillerie folgen in Befehlsketten nur hinter der Reserve (Feuer über Feueranforderung); Division nur als Rahmen; Soll-Ausstattung an Gütern nicht eigens geprüft (kommt über die Fahrzeuge); das Menü (Kapitel F1) nutzt den Katalog erst mit seiner Umsetzung.

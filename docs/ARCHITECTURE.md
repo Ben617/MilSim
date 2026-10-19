@@ -459,6 +459,19 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel I Gliederungen (I-M1 … I-M5)
+
+| Baustein | Aufgabe |
+|---|---|
+| Template | `UMilOrgTemplate::ShortName/Branch/Description/bCatalog/CatalogFaction`, `FMilOrgTemplateChild::DoctrineRole` (Rolle im Elternverband) |
+| Organisation | `FMilOrgNode::Branch/ShortName`, `FMilOrganizationModel::SetTemplateInfo`, gesetzt in `MilOrgInstantiation` |
+| Organigramm | `Scripts/Data/organizations.json` → `Scripts/Python/create_organizations_content.py` (Templates, Ebenenregeln, Doktrin-Ausschlüsse, Katalog, `Saved/OrgCatalog.csv`) |
+| Katalog | `UMilForceCatalog` (`DA_ForceCatalog`, `GetEntriesFor(Fraktion)`), `UMilSimSettings::ForceCatalog` |
+| Befehlskette | aufgesessene Verbände ab Kompanie: `ProcessPendingCommands` zerlegt nach Doktrin statt Fahrzeugpulk; `ExecuteOrder` gibt Teilaufträgen an Aufgesessene Fahrbefehle; nicht eingeteilte Unterverbände folgen hinter der Reserve (`ExecuteChain`) |
+| Gattungszeichen | `UMilReportSubsystem::GetBranch` aus `FMilOrgNode::Branch`, HUD-Zeichen für Aufklärung, Flugabwehr, Sanität, Fernmelde, Führung |
+
+Tests: Core `MilSim.Core.Organizations.{Catalog, CombatTroops, SupportTroops, CommandSupply, BrigadeCatalog}`; PIE `MilSim.Game.Integration.{PzBtl, PzGrenKp, BrigadeSpawn}`.
+
 ## Kapitel A Landstreitkräfte (A-M1 … A-M11)
 
 | Baustein | Aufgabe |
