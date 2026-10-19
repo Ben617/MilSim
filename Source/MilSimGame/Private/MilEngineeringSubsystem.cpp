@@ -14,6 +14,8 @@
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilSurfaceSubsystem.h"
+#include "NavigationSystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilOrganizationSubsystem.h"
@@ -939,5 +941,61 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 			}
 		}
 	}
+}
+
+bool UMilEngineeringSubsystem::CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason) const
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	const FRotator Rotation(0.f, Yaw, 0.f);
+	const FVector2D& Half = Definition.HalfExtent;
+	const FVector Points[] = { Location,
+		Location + Rotation.RotateVector(FVector(Half.X, Half.Y, 0.f)), Location + Rotation.RotateVector(FVector(Half.X, -Half.Y, 0.f)),
+		Location + Rotation.RotateVector(FVector(-Half.X, Half.Y, 0.f)), Location + Rotation.RotateVector(FVector(-Half.X, -Half.Y, 0.f)) };
+	// Wasser
+	if (const UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
+	{
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		if (Water.IsValid() && const_cast<UMilSurfaceSubsystem*>(Surfaces)->GetSurfaceAt(Location) == Water)
+		{
+			return Fail(TEXT("im Wasser"));
+		}
+	}
+	// Navmesh (Infanterie): Mitte und Ecken
+	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		for (const FVector& Point : Points)
+		{
+			FNavLocation Projected;
+			if (!Navigation->ProjectPointToNavigation(Point, Projected, FVector(80.f, 80.f, 400.f)))
+			{
+				return Fail(TEXT("ausserhalb des begehbaren Gelaendes"));
+			}
+		}
+	}
+	// Ueberlappung mit vorhandenen Bauwerken (Ecken bzw. Mitte im anderen Grundriss)
+	for (const FMilStructureState& Other : Structures)
+	{
+		if (Other.bDestroyed || !Other.Definition)
+		{
+			continue;
+		}
+		bool bOverlap = MilSim::Structure::Contains(Other.Location, Other.Yaw, Other.Definition->HalfExtent, Location, 10.f)
+			|| MilSim::Structure::Contains(Location, Yaw, Half, Other.Location, 10.f);
+		for (const FVector& Point : Points)
+		{
+			bOverlap |= MilSim::Structure::Contains(Other.Location, Other.Yaw, Other.Definition->HalfExtent, Point, -10.f);
+		}
+		const FRotator OtherRotation(0.f, Other.Yaw, 0.f);
+		const FVector2D& OH = Other.Definition->HalfExtent;
+		for (const FVector& Corner : { FVector(OH.X, OH.Y, 0.f), FVector(OH.X, -OH.Y, 0.f), FVector(-OH.X, OH.Y, 0.f), FVector(-OH.X, -OH.Y, 0.f) })
+		{
+			bOverlap |= MilSim::Structure::Contains(Location, Yaw, Half, Other.Location + OtherRotation.RotateVector(Corner), -10.f);
+		}
+		if (bOverlap)
+		{
+			return Fail(TEXT("ueberlappt ein Bauwerk"));
+		}
+	}
+	return true;
 }
 

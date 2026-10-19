@@ -100,6 +100,8 @@ public:
 	void SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle);
 	// Bauen (ENG-M2): Bauwerke, die die Auswahl bauen darf (Tag, Name)
 	void GetBuildChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
+	// Bauvorschau (Z-M1): Ort, Ausrichtung und Gueltigkeit der aktuellen Vorschau (false, wenn keine)
+	bool GetBuildPreview(FVector& OutLocation, float& OutYaw, bool& bOutValid, FString& OutReason) const;
 	FMilUnitId GetChosenFireUnit() const { return ChosenFireUnit; }
 	FMilVehicleId GetChosenFireVehicle() const { return ChosenFireVehicle; }
 
@@ -206,6 +208,19 @@ private:
 	FGameplayTag ArmedCommand;
 	FGameplayTag ArmedTactic;
 	FMilUnitId ChosenFireUnit;			// K-M6: gewaehlte Steilfeuerwaffe (ungueltig = automatisch)
+	// Bauvorschau (Z-M1)
+	void UpdateBuildPreview();
+	UPROPERTY(Transient)
+	TObjectPtr<class AMilBuildPreviewActor> BuildPreview;
+	float PreviewYawOffset = 0.f;		// Strg + Mausrad dreht in 15-Grad-Schritten
+	bool bPreviewHasLast = false;		// Shift: naechster Abschnitt schliesst an den letzten an (Linienbau)
+	FVector PreviewLastLocation = FVector::ZeroVector;
+	float PreviewLastYaw = 0.f;
+	FVector PreviewLocation = FVector::ZeroVector;
+	float PreviewYaw = 0.f;
+	bool bPreviewValid = false;
+	bool bPreviewActive = false;
+	FString PreviewReason;
 	FMilVehicleId ChosenFireVehicle;
 	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;

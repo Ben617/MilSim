@@ -281,6 +281,84 @@ bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Z-M1: Bauplatzpruefung der Bauvorschau (frei gueltig, Ueberlappung und ausserhalb des Gelaendes ungueltig) und Bauen mit Ausrichtung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildPlacementIntegrationTest, "MilSim.Game.Integration.BuildPlacement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBuildPlacementIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const UMilStructureDefinition* TrenchDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Trench")));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamPioneer.DA_Org_TeamPioneer"));
+		if (!TestNotNull(TEXT("Graben-Definition"), TrenchDef) || !TestNotNull(TEXT("Pioniertrupp"), Template))
+		{
+			return true;
+		}
+		const FVector Site(-1000.f, 6000.f, 0.f);
+		FString Reason;
+		TestTrue(TEXT("Freier Platz gueltig"), Engineering->CanPlaceStructure(*TrenchDef, Site, 30.f, &Reason));
+		Reason.Reset();
+		TestFalse(TEXT("Ausserhalb des Gelaendes ungueltig"), Engineering->CanPlaceStructure(*TrenchDef, FVector(20000.f, 0.f, 0.f), 0.f, &Reason));
+		AddInfo(FString::Printf(TEXT("Grund ausserhalb: %s"), *Reason));
+
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(-3000.f, 5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Team, Pioneers);
+		auto Build = [&](const FVector& Where, float Yaw)
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Blue;
+			Request.CommandType = MilSimTags::Command_Build;
+			Request.ParameterTag = TrenchDef->StructureType;
+			Request.Units = Pioneers;
+			Request.TargetLocation = Where;
+			Request.bHasTargetYaw = true;
+			Request.TargetYaw = Yaw;
+			Commands->SubmitRequest(Request);
+			Simulation->RunStepsImmediately(1);
+		};
+		const int32 Before = Engineering->GetStructures().Num();
+		Build(Site, 30.f);
+		if (!TestEqual(TEXT("Baustelle angelegt"), Engineering->GetStructures().Num(), Before + 1))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Ausrichtung aus der Vorschau"), Engineering->GetStructures()[Before].Yaw, 30.f, 0.5f);
+		Reason.Reset();
+		TestFalse(TEXT("Ueberlappung ungueltig"), Engineering->CanPlaceStructure(*TrenchDef, Site + FVector(100.f, 50.f, 0.f), 120.f, &Reason));
+		AddInfo(FString::Printf(TEXT("Grund Ueberlappung: %s"), *Reason));
+		// Anschluss im Linienbau: naechster Abschnitt entlang der Laengsachse ist gueltig
+		const FVector Along = FRotator(0.f, 30.f + 90.f, 0.f).Vector() * (2.f * TrenchDef->HalfExtent.Y + 20.f);
+		TestTrue(TEXT("Anschlussabschnitt gueltig"), Engineering->CanPlaceStructure(*TrenchDef, Site + Along, 30.f));
+		// Ungueltiger Platz per Befehl: keine Baustelle
+		Build(Site + FVector(50.f, 0.f, 0.f), 0.f);
+		TestEqual(TEXT("Ueberlappender Befehl legt keine Baustelle an"), Engineering->GetStructures().Num(), Before + 1);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 // ENG-M3: Bunker haelt Steilfeuer, faellt durch eine Sprengladung des Pioniers; Einsturz trifft die Besatzung
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBunkerIntegrationTest, "MilSim.Game.Integration.Bunker",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

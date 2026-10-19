@@ -138,6 +138,8 @@ public:
 	int32 StartBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
 		const FGameplayTag& Faction);
 	bool IsUnderConstruction(int32 Structure) const;
+	// Bauplatz pruefen (Z-M1): Mitte und Ecken auf dem Navmesh, kein Wasser, keine Ueberlappung mit Bauwerken; Grund in OutReason
+	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
 	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
 	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;

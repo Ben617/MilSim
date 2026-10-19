@@ -114,6 +114,13 @@ struct MILSIMCORE_API FMilCommandRequest
 	// Einsatzregel nur voruebergehend (K-M3, Taktik/KI): setzt die wirksame Regel ohne eigene Einstellung von Verband oder Soldat
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	bool bTemporaryROE = false;
+
+	// Ausrichtung des Ziels (Z-M1, z. B. Bauwerk aus der Bauvorschau); sonst bestimmt der Befehl sie selbst
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	bool bHasTargetYaw = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	float TargetYaw = 0.f;
 };
 
 USTRUCT(BlueprintType)

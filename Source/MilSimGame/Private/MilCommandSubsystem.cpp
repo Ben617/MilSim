@@ -306,8 +306,14 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			FVector Centroid = Pending.Request.TargetLocation;
 			UnitSubsystem->GetStore().ComputeCentroid(Units, Centroid);
 			const FVector Facing = (Pending.Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);
-			const float Yaw = Facing.SizeSquared() > 1.f ? static_cast<float>(Facing.Rotation().Yaw) : 0.f;
-			const int32 Structure = Definition ? Engineering->StartBuild(Units, *Definition, Pending.Request.TargetLocation, Yaw, Pending.Request.IssuerFaction) : INDEX_NONE;
+			const float Yaw = Pending.Request.bHasTargetYaw ? Pending.Request.TargetYaw : Facing.SizeSquared() > 1.f ? static_cast<float>(Facing.Rotation().Yaw) : 0.f;
+			FString PlaceReason;
+			const bool bPlaceable = Definition && Engineering->CanPlaceStructure(*Definition, Pending.Request.TargetLocation, Yaw, &PlaceReason);
+			if (Definition && !bPlaceable)
+			{
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Bauplatz ungueltig (%s)"), *Pending.Id.ToString(), *PlaceReason);
+			}
+			const int32 Structure = bPlaceable ? Engineering->StartBuild(Units, *Definition, Pending.Request.TargetLocation, Yaw, Pending.Request.IssuerFaction) : INDEX_NONE;
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Bauen %s %s"), *Pending.Id.ToString(), *Pending.Request.ParameterTag.ToString(),
 				Structure != INDEX_NONE ? TEXT("begonnen") : TEXT("nicht moeglich"));
 			continue;

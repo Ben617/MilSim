@@ -3,6 +3,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilBuildPreviewActor.h"
 #include "SMilCommandBar.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -146,6 +147,12 @@ void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 
 void AMilPlayerController::OnCameraZoom(const FInputActionValue& Value)
 {
+	// Bauvorschau (Z-M1): Strg + Mausrad dreht das Bauwerk statt zu zoomen
+	if (ArmedCommand == MilSimTags::Command_Build && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
+	{
+		PreviewYawOffset = FRotator::NormalizeAxis(PreviewYawOffset + (Value.Get<float>() > 0.f ? 15.f : -15.f));
+		return;
+	}
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
 	{
 		CameraPawn->AddZoomInput(Value.Get<float>());
@@ -339,8 +346,14 @@ void AMilPlayerController::OnSelectChildLevel(const FInputActionValue& Value)
 
 void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 {
-	// Escape: laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
-	if (bSelectPressed)
+	// Escape: scharf geschalteten Befehl (z. B. Bauvorschau) abbrechen, laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
+	if (ArmedCommand.IsValid())
+	{
+		ClearArmedCommand();
+		bPreviewHasLast = false;
+		SetCommandFeedback(TEXT("Befehl abgebrochen"));
+	}
+	else if (bSelectPressed)
 	{
 		bSelectPressed = false;
 	}
@@ -482,6 +495,7 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	UpdateContextPreview();
+	UpdateBuildPreview();
 }
 
 void AMilPlayerController::UpdateContextPreview()
@@ -498,6 +512,12 @@ void AMilPlayerController::UpdateContextPreview()
 	if (!ResolveCursorContext(Context, Unit, Location))
 	{
 		ContextPreview = TEXT("kein gueltiges Ziel");
+		return;
+	}
+	if (ArmedCommand == MilSimTags::Command_Build && bPreviewActive)
+	{
+		ContextPreview = GetArmedText() + (bPreviewValid ? FString(TEXT(" - Rechtsklick: bauen, Strg+Mausrad: drehen, Shift: weiter"))
+			: FString::Printf(TEXT(" - ungueltig: %s"), *PreviewReason));
 		return;
 	}
 	if (ArmedCommand.IsValid())
@@ -562,6 +582,30 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
+		if (Armed.CommandType == MilSimTags::Command_Build)
+		{
+			// Bauvorschau (Z-M1): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
+			if (!bPreviewActive || !bPreviewValid)
+			{
+				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s"), *PreviewReason));
+				return;
+			}
+			Armed.TargetLocation = PreviewLocation;
+			Armed.bHasTargetYaw = true;
+			Armed.TargetYaw = PreviewYaw;
+			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+			const FMilCommandResult BuildResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Armed);
+			SetCommandFeedback(BuildResult.IsAccepted() ? FString::Printf(TEXT("%s: Baustelle angelegt"), *GetArmedText()) : FString::Printf(TEXT("%s abgelehnt"), *GetArmedText()));
+			// Shift: weiterbauen, naechster Abschnitt schliesst an (Linienbau fuer Graben/Draht)
+			bPreviewHasLast = bShift;
+			PreviewLastLocation = PreviewLocation;
+			PreviewLastYaw = PreviewYaw;
+			if (!bShift)
+			{
+				ClearArmedCommand();
+			}
+			return;
+		}
 		if (Armed.CommandType == MilSimTags::Command_Repair)
 		{
 			// Instandsetzen (P6-M5): eigenes Fahrzeug anklicken; Insassen gewaehlter Fahrzeuge arbeiten mit
@@ -845,6 +889,86 @@ void AMilPlayerController::GetFireSupportChoices(TArray<FMilFireSupportChoice>& 
 		const TCHAR* State = Option.bBusy ? TEXT("feuert") : Secondary && Secondary->SetupLeft > 0.f ? TEXT("baut auf") : TEXT("bereit");
 		Choice.Label = FString::Printf(TEXT("%s – %.0f m, %d Schuss, %s"), *Option.Name, Option.Distance / 100.f, Option.Ammo, State);
 		Choice.bChosen = (Option.Unit.IsValid() && Option.Unit == ChosenFireUnit) || (Option.Vehicle.IsValid() && Option.Vehicle == ChosenFireVehicle);
+	}
+}
+
+bool AMilPlayerController::GetBuildPreview(FVector& OutLocation, float& OutYaw, bool& bOutValid, FString& OutReason) const
+{
+	OutLocation = PreviewLocation;
+	OutYaw = PreviewYaw;
+	bOutValid = bPreviewValid;
+	OutReason = PreviewReason;
+	return bPreviewActive;
+}
+
+void AMilPlayerController::UpdateBuildPreview()
+{
+	bPreviewActive = false;
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	const UMilStructureDefinition* Definition = ArmedCommand == MilSimTags::Command_Build && Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
+	if (!Definition)
+	{
+		if (BuildPreview)
+		{
+			BuildPreview->HidePreview();
+		}
+		if (!ArmedCommand.IsValid())
+		{
+			PreviewYawOffset = 0.f;
+			bPreviewHasLast = false;
+		}
+		return;
+	}
+	FMilContextResult Context;
+	FMilUnitId Unit;
+	FVector Cursor;
+	if (!ResolveCursorContext(Context, Unit, Cursor))
+	{
+		if (BuildPreview)
+		{
+			BuildPreview->HidePreview();
+		}
+		return;
+	}
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	if (bShift && bPreviewHasLast)
+	{
+		// Linienbau: Laengsachse (Y) des Bauwerks zeigt zum Mauszeiger, Abschnitt schliesst an den letzten an
+		FVector Direction = (Cursor - PreviewLastLocation).GetSafeNormal2D();
+		if (Direction.IsNearlyZero())
+		{
+			Direction = FRotator(0.f, PreviewLastYaw + 90.f, 0.f).Vector();
+		}
+		PreviewYaw = FRotator::NormalizeAxis(static_cast<float>(Direction.Rotation().Yaw) - 90.f);
+		PreviewLocation = PreviewLastLocation + Direction * (2.f * Definition->HalfExtent.Y);
+		PreviewLocation.Z = Cursor.Z;
+	}
+	else
+	{
+		// Front vom Schwerpunkt der Bauenden weg, gedreht um den eingestellten Versatz
+		FVector Centroid = Cursor;
+		UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+		if (UnitSys)
+		{
+			UnitSys->GetStore().ComputeCentroid(SelectionComponent->GetSelection().GetUnits(), Centroid);
+		}
+		const FVector Facing = (Cursor - Centroid) * FVector(1.f, 1.f, 0.f);
+		const float BaseYaw = Facing.SizeSquared() > 1.f ? static_cast<float>(Facing.Rotation().Yaw) : 0.f;
+		PreviewYaw = FRotator::NormalizeAxis(BaseYaw + PreviewYawOffset);
+		PreviewLocation = Cursor;
+	}
+	PreviewReason.Reset();
+	bPreviewValid = Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason);
+	bPreviewActive = true;
+	if (!BuildPreview)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		BuildPreview = GetWorld()->SpawnActor<AMilBuildPreviewActor>(AMilBuildPreviewActor::StaticClass(), FTransform::Identity, Params);
+	}
+	if (BuildPreview)
+	{
+		BuildPreview->ShowAt(*Definition, PreviewLocation, PreviewYaw, bPreviewValid);
 	}
 }
 

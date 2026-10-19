@@ -1,0 +1,43 @@
+#include "MilBuildPreviewActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+#include "MilStructure.h"
+
+AMilBuildPreviewActor::AMilBuildPreviewActor()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	RootComponent = Mesh;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (Cube.Succeeded())
+	{
+		Mesh->SetStaticMesh(Cube.Object);
+	}
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetCastShadow(false);
+	SetActorHiddenInGame(true);
+}
+
+void AMilBuildPreviewActor::ShowAt(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, bool bValid)
+{
+	if (!Material)
+	{
+		Material = Mesh->CreateDynamicMaterialInstance(0);
+	}
+	if (Material)
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), bValid ? FLinearColor(0.1f, 0.9f, 0.2f) : FLinearColor(0.95f, 0.1f, 0.1f));
+	}
+	const float Height = FMath::Clamp(Definition.Height, 20.f, 120.f);
+	Mesh->SetRelativeScale3D(FVector(Definition.HalfExtent.X * 2.f / 100.f, Definition.HalfExtent.Y * 2.f / 100.f, Height / 100.f));
+	SetActorLocationAndRotation(Location + FVector(0.f, 0.f, Height * 0.5f), FRotator(0.f, Yaw, 0.f));
+	SetActorHiddenInGame(false);
+}
+
+void AMilBuildPreviewActor::HidePreview()
+{
+	SetActorHiddenInGame(true);
+}
