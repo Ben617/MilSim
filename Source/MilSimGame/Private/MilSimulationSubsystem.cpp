@@ -8,6 +8,7 @@
 #include "MilLogisticsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilSmokeSubsystem.h"
+#include "MilReportSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
@@ -50,6 +51,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LogisticsSubsystem = Collection.InitializeDependency<UMilLogisticsSubsystem>();
 	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
+	ReportSubsystem = Collection.InitializeDependency<UMilReportSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -241,6 +243,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			MILSIM_PROFILE_SCOPE(&Profiler, AI);
 			OrgAISubsystem->SimulateStep(StepSeconds);
 			TacticSubsystem->SimulateStep(StepSeconds); // Taktiken: Phasen pruefen, Teilauftraege erteilen (T-M1)
+			ReportSubsystem->SimulateStep(StepSeconds); // Meldungen 1 Hz (D-M6)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Grid);

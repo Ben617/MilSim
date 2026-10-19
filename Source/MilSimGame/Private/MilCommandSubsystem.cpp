@@ -1,4 +1,5 @@
 #include "MilCommandSubsystem.h"
+#include "MilReportSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
@@ -1061,6 +1062,14 @@ void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 			}
 		}
 	}
+	// Meldung (D-M6): Auftrag erfuellt
+	if (Order.Status == EMilOrderStatus::Succeeded && !Order.Orgs.IsEmpty())
+	{
+		if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+		{
+			Reports->ReportOrg(Order.Orgs[0], TEXT("Auftrag erfuellt"));
+		}
+	}
 	// Neuplanung: ein erforderlicher Teilauftrag ist gescheitert (alle Einheiten ausgefallen)
 	if (Order.Parent.IsValid() && Order.Status == EMilOrderStatus::Failed && Order.bRequiredForParent)
 	{
@@ -1735,6 +1744,10 @@ void UMilCommandSubsystem::UpdateChains()
 				Child.bDone = true;
 				const FVector Back = Child.Target - Chain.Forward * (Chain.ReserveDistance * 2.f);
 				Issue(Child.Org, MilSimTags::Command_Delay, Back);
+				if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+				{
+					Reports->ReportOrg(Child.Org, TEXT("weicht aus"));
+				}
 				UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: %s weicht aus (%.0f %%)"), *Chain.Parent.ToString(),
 					*OrganizationSubsystem->GetOrgPath(Child.Org), Strength * 100.f);
 				continue;
@@ -1752,6 +1765,10 @@ void UMilCommandSubsystem::UpdateChains()
 				Reserve->Role = Child.Role;
 				const FGameplayTag Type = Child.Role == EMilTaskRole::Sector ? MilSimTags::Command_Defend : MilSimTags::Command_Assault;
 				Issue(Reserve->Org, Type, Child.Target);
+				if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+				{
+					Reports->ReportOrg(Reserve->Org, FString::Printf(TEXT("Reserve eingesetzt fuer %s"), *OrganizationSubsystem->GetOrgPath(Child.Org)));
+				}
 				UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Reserve %s uebernimmt fuer %s (%.0f %%)"), *Chain.Parent.ToString(),
 					*OrganizationSubsystem->GetOrgPath(Reserve->Org), *OrganizationSubsystem->GetOrgPath(Child.Org), Strength * 100.f);
 			}
@@ -1799,6 +1816,10 @@ void UMilCommandSubsystem::CommitReserve(FMilCommandId ParentId, const FVector& 
 	++Replans;
 	UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Reserve %s uebernimmt fuer %s"), *ParentId.ToString(),
 		*OrganizationSubsystem->GetOrgPath(Reserve->Org), *OrganizationSubsystem->GetOrgPath(Child->Org));
+	if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+	{
+		Reports->ReportOrg(Reserve->Org, FString::Printf(TEXT("Reserve eingesetzt fuer %s"), *OrganizationSubsystem->GetOrgPath(Child->Org)));
+	}
 }
 
 bool UMilCommandSubsystem::IsOrgInOutage(FMilOrgId Org) const
@@ -1890,6 +1911,10 @@ void UMilCommandSubsystem::UpdateCommandPosts()
 			OutageUntil.Add(Org, CommandStep + FMath::CeilToInt(Outage * 20.f));
 			UE_LOG(LogMilSimCommand, Log, TEXT("Gefechtsstand %s ausgefallen (%.0f s, Stellvertreter %s)"), *OrganizationSubsystem->GetOrgPath(Org), Outage,
 				*Node->Commander.ToString());
+			if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+			{
+				Reports->ReportOrg(Org, FString::Printf(TEXT("Gefechtsstand ausgefallen, Stellvertreter fuehrt (%.0f s)"), Outage));
+			}
 		}
 		Last = Node->Commander;
 	}

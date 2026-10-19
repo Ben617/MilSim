@@ -29,6 +29,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float BarWidth = 28.f;
 
+	// Taktische Zeichen (D-M6) ab dieser Kameraentfernung (Zug); Kompanie ab dem 2,5-fachen, Bataillon ab dem 5-fachen (0 = aus)
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float TacticalSymbolArmLength = 15000.f;
+
+	// Meldungen oben rechts: Anzeigedauer in Sekunden und Hoechstzahl
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float ReportDisplaySeconds = 30.f;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	int32 MaxReportLines = 6;
+
 	// Minimap unten links: laengste Seite in Pixeln (0 = aus)
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float MinimapSize = 280.f;
@@ -50,6 +61,10 @@ private:
 	// Blickfeld der Kamera
 	void DrawMinimap();
 	void DrawMinimapCameraFootprint();
+	// Meldungen der eigenen Fraktion (D-M6)
+	void DrawReports();
+	// Taktische Zeichen je Zoomstufe: eigene Verbaende blau (Rechteck), erkannte Gegner rot (Raute), Gattung im Zeichen, Groesse darueber
+	void DrawTacticalSymbols();
 	MilSim::Minimap::FLayout MinimapLayout;
 	TBitArray<> MinimapPixels;
 };

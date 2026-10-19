@@ -5,6 +5,7 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "MilControlMeasure.h"
 #include "MilControlMeasureSubsystem.h"
+#include "MilReportSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 #include "MilTactics.h"
@@ -536,6 +537,76 @@ bool FMilAttachIntegrationTest::RunTest(const FString& Parameters)
 		Submit(MilSimTags::Command_RestoreOrg, C.UnitsOf(PlatoonA));
 		TestFalse(TEXT("Kampfgruppe aufgeloest"), Model.FindOrg(TaskForce) != nullptr);
 		TestFalse(TEXT("Zug wieder selbststaendig"), Model.FindOrg(PlatoonA)->Parent.IsValid());
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// D-M6: Meldung beim Ueberschreiten einer Phasenlinie, Verlustmeldung, Lagemeldung, taktische Zeichen (Ebene, Gattung)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilReportIntegrationTest, "MilSim.Game.Integration.Reports",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilReportIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilReportSubsystem* Reports = C.World->GetSubsystem<UMilReportSubsystem>();
+		UMilControlMeasureSubsystem* Measures = C.World->GetSubsystem<UMilControlMeasureSubsystem>();
+		if (!TestNotNull(TEXT("Meldesystem"), Reports) || !TestNotNull(TEXT("Fuehrungsmittel"), Measures))
+		{
+			return true;
+		}
+		const FMilOrgId Platoon = C.Spawn(TEXT("DA_Org_Platoon"), FVector(-3000.f, 0.f, 0.f));
+		const FMilOrgId Tanks = C.Spawn(TEXT("DA_Org_TankPlatoon"), FVector(-3000.f, -6000.f, 0.f));
+		Measures->Add(EMilControlMeasureType::PhaseLine, C.Blue, { FVector2D(0.f, -4000.f), FVector2D(0.f, 4000.f) }, -1.f, TEXT("PL TEST"));
+		auto Has = [&](const TCHAR* Text)
+		{
+			for (const FMilReport& Report : Reports->GetAll())
+			{
+				if (Report.Text.Contains(Text))
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		C.Simulation->RunStepsImmediately(40);
+		TestTrue(TEXT("Vorgehen angenommen"), C.Order(MilSimTags::Command_Move, Platoon, FVector(3000.f, 0.f, 0.f)));
+		for (int32 k = 0; k < 60 && !Has(TEXT("erreicht PL TEST")); ++k)
+		{
+			C.Simulation->RunStepsImmediately(40);
+		}
+		TestTrue(TEXT("Meldung Phasenlinie erreicht"), Has(TEXT("erreicht PL TEST")));
+		// Lagemeldung voll, dann Verluste
+		const FMilSituation Full = Reports->GetSituation(Platoon);
+		TestTrue(TEXT("Zug voll einsatzbereit"), Full.Total > 0 && Full.Strength > 0.99f && Full.Ammo > 0.9f);
+		C.Wound(Platoon, 0.6f);
+		C.Simulation->RunStepsImmediately(40);
+		TestTrue(TEXT("Verlustmeldung"), Has(TEXT("Verluste")));
+		const FMilSituation Hit = Reports->GetSituation(Platoon);
+		TestTrue(TEXT("Staerke gesunken"), Hit.Strength < 0.5f && Hit.Active < Full.Active);
+		// Zeichen: Zugebene enthaelt beide Zuege; Gattung Infanterie bzw. Panzer; Groessenzeichen
+		TArray<FMilSymbol> Symbols;
+		Reports->CollectSymbols(C.Blue, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")), Symbols);
+		const FMilSymbol* Inf = Symbols.FindByPredicate([&](const FMilSymbol& S) { return S.Org == Platoon; });
+		const FMilSymbol* Armor = Symbols.FindByPredicate([&](const FMilSymbol& S) { return S.Org == Tanks; });
+		TestTrue(TEXT("Zeichen Infanteriezug"), Inf && Inf->Branch == EMilBranch::Infantry && Inf->Strength < 0.5f);
+		TestTrue(TEXT("Zeichen Panzerzug"), Armor && Armor->Branch == EMilBranch::Armor);
+		TestEqual(TEXT("Groessenzeichen Zug"), UMilReportSubsystem::EchelonMark(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon"))), FString(TEXT("ooo")));
+		// Fremde Sicht: ohne Aufklaerung keine Zeichen
+		Reports->CollectSymbols(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red")), FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")), Symbols);
+		TestFalse(TEXT("Gegner sieht nichts"), Symbols.ContainsByPredicate([&](const FMilSymbol& S) { return S.Org == Platoon || S.Org == Tanks; }));
 		return true;
 	}));
 	Finish();
