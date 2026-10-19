@@ -1,4 +1,5 @@
 #include "MilSurfaceSubsystem.h"
+#include "MilRoadActor.h"
 #include "Components/BoxComponent.h"
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
@@ -222,6 +223,16 @@ void UMilSurfaceSubsystem::UnregisterVolume(AMilSurfaceVolume* Volume)
 	Volumes.Remove(Volume);
 }
 
+void UMilSurfaceSubsystem::RegisterRoad(AMilRoadActor* Road)
+{
+	Roads.AddUnique(Road);
+}
+
+void UMilSurfaceSubsystem::UnregisterRoad(AMilRoadActor* Road)
+{
+	Roads.Remove(Road);
+}
+
 bool UMilSurfaceSubsystem::HasVolumeWith(const FGameplayTag& Surface)
 {
 	GetSurfaceAt(FVector::ZeroVector); // Volumen einsammeln
@@ -244,6 +255,15 @@ FGameplayTag UMilSurfaceSubsystem::GetSurfaceAt(const FVector& Location)
 		for (TActorIterator<AMilSurfaceVolume> It(GetWorld()); It; ++It)
 		{
 			Volumes.AddUnique(*It);
+		}
+	}
+	// Strassen (H2-M1) vor den Volumen (ausser Wasser mit hoeherer Prioritaet: Bruecken regeln das Pioniersystem)
+	static const FGameplayTag RoadTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
+	for (const TWeakObjectPtr<AMilRoadActor>& Road : Roads)
+	{
+		if (Road.IsValid() && Road->Contains(Location))
+		{
+			return RoadTag;
 		}
 	}
 	const AMilSurfaceVolume* Best = nullptr;

@@ -1,8 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Templates/SubclassOf.h"
 
 class UWorld;
+
+class UNavigationQueryFilter;
 
 namespace MilSim::Navigation
 {
@@ -14,8 +17,10 @@ namespace MilSim::Navigation
 
 	// Wie FindPath, aber auf dem Navmesh des passenden Agenten (P5-M4: Fahrzeuge, Agent "Vehicle"); faellt auf den
 	// Standard zurueck, wenn es keinen passenden gibt.
+	// FilterClass (H2-M1): z. B. UMilNavFilter_Vehicle (Strassenvorzug); nullptr = Standardfilter
 	MILSIMGAME_API bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight,
-		TArray<FVector>& OutPoints);
+		TArray<FVector>& OutPoints,
+		TSubclassOf<UNavigationQueryFilter> FilterClass = nullptr);
 
 	// Punkt auf das Navmesh des Agenten projizieren (false, wenn nicht moeglich)
 	MILSIMGAME_API bool ProjectForAgent(UWorld* World, const FVector& Point, float AgentRadius, float AgentHeight, FVector& OutPoint,

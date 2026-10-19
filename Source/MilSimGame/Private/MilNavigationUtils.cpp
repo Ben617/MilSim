@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "NavFilters/NavigationQueryFilter.h"
 
 namespace MilSim::Navigation
 {
@@ -48,7 +49,8 @@ namespace MilSim::Navigation
 		}
 	}
 
-	bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight, TArray<FVector>& OutPoints)
+	bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight, TArray<FVector>& OutPoints,
+		TSubclassOf<UNavigationQueryFilter> FilterClass)
 	{
 		OutPoints.Reset();
 		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
@@ -57,7 +59,8 @@ namespace MilSim::Navigation
 		{
 			return false;
 		}
-		const FPathFindingQuery Query(nullptr, *NavData, Start, Goal, NavData->GetDefaultQueryFilter());
+		const FSharedConstNavQueryFilter Filter = FilterClass ? UNavigationQueryFilter::GetQueryFilter(*NavData, FilterClass) : NavData->GetDefaultQueryFilter();
+		const FPathFindingQuery Query(nullptr, *NavData, Start, Goal, Filter ? Filter : NavData->GetDefaultQueryFilter());
 		const FPathFindingResult Result = Navigation->FindPathSync(Query, EPathFindingMode::Regular);
 		if (!Result.IsSuccessful() || !Result.Path.IsValid() || Result.Path->GetPathPoints().Num() < 2)
 		{

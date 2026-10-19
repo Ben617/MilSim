@@ -8,6 +8,8 @@
 
 class UBoxComponent;
 
+class AMilRoadActor;
+
 // Untergrund-Volumen (P5-M4): Quader in der Karte, der einen Untergrund (MilSim.Surface.*) festlegt, z. B. Strasse,
 // Wald, Schlamm. Hoehere Prioritaet gewinnt bei Ueberlappung. Ohne Volumen gilt das Physical Material des Bodens
 // (Zuordnung in den Projekteinstellungen) bzw. der Standarduntergrund.
@@ -63,6 +65,10 @@ public:
 	FGameplayTag GetSurfaceAt(const FVector& Location);
 	// Gibt es ein Volumen mit diesem Untergrund (A-M2: Schnee fuer Infanterie nur pruefen, wenn vorhanden)?
 	bool HasVolumeWith(const FGameplayTag& Surface);
+	// Strassen (H2-M1): Linienzuege mit Untergrund Strasse
+	void RegisterRoad(AMilRoadActor* Road);
+	void UnregisterRoad(AMilRoadActor* Road);
+	int32 NumRoads() const { return Roads.Num(); }
 	void RegisterVolume(AMilSurfaceVolume* Volume);
 	void UnregisterVolume(AMilSurfaceVolume* Volume);
 	void DrawDebug() const;
@@ -73,6 +79,7 @@ private:
 	FGameplayTag TraceSurface(const FVector& Location) const;
 
 	UPROPERTY(Transient) TArray<TWeakObjectPtr<AMilSurfaceVolume>> Volumes;
+	UPROPERTY(Transient) TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TMap<FIntPoint, FGameplayTag> CellCache;
 	bool bCollectedVolumes = false;
 };

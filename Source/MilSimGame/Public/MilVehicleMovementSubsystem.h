@@ -61,6 +61,13 @@ public:
 	// Abstand, mit dem Fahrzeuge einer abgesessenen Gruppe folgen
 	static constexpr float FollowBackOffset = 2000.f;
 
+	// Wegplanung an Land (H2-M1: Strassenvorzug ueber UMilNavFilter_Vehicle; WeightTons: nur Bruecken mit ausreichender Traglast, 0 = alle)
+	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag(), float WeightTons = 0.f) const;
+	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
+	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
+	// Wegfilter der Landfahrzeuge: Strassenvorzug (UMilNavFilter_Vehicle), sobald die Karte Strassen hat (H2-M1)
+	TSubclassOf<class UNavigationQueryFilter> GetPathFilter() const;
+
 private:
 	float ComputeMobilityFactor(int32 VehicleIndex) const;
 	float TraceGround(const FVector& Location, float Fallback) const;
@@ -76,7 +83,6 @@ private:
 	TArray<FGameplayTag> Surfaces;
 
 	// Fahrzeugformationen (F-M4)
-	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag()) const;
 	void DriveColumn(TConstArrayView<int32> Indices, const FVector& Goal, const FVector& Direction, float Distance, bool bFast);
 	void DriveToSlots(TConstArrayView<int32> Indices, const FVector& Center, const FVector& Direction, const FMilFormationParams& Params, bool bFast, bool bAlign);
 	void UpdatePendingPlacements();

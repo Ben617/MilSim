@@ -1,4 +1,6 @@
 #include "MilVehicleMovementSubsystem.h"
+#include "MilStructure.h"
+#include "MilNavAreas.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "Misc/ScopeExit.h"
@@ -139,15 +141,8 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		}
 		else
 		{
-			if (!MilSim::Navigation::FindPathForAgent(GetWorld(), Transform.Location, Goal, NavAgentRadius, NavAgentHeight, Motion.Waypoints)
-				|| Motion.Waypoints.IsEmpty())
-			{
-				Motion.Waypoints = { Goal }; // ohne Navmesh: gerade Linie
-			}
-			if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
-			{
-				Engineering->AvoidKnownMinefields(Store.GetIdentities()[Index].Faction, Transform.Location, Motion.Waypoints); // ENG-M7
-			}
+			// H2-M1: Strassenvorzug und Flussquerung ueber tragfaehige Bruecken (inkl. bekannter Minenfelder, ENG-M7)
+			PlanLandPath(Transform.Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Definition->WeightTons);
 		}
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Goal;
@@ -300,7 +295,72 @@ void UMilVehicleMovementSubsystem::CancelPlacements(TConstArrayView<FMilVehicleI
 	PendingPlacements.RemoveAll([](const FPendingPlacement& P) { return P.Vehicles.IsEmpty(); });
 }
 
-bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction) const
+TSubclassOf<UNavigationQueryFilter> UMilVehicleMovementSubsystem::GetPathFilter() const
+{
+	// Strassenvorzug nur, wenn die Karte Strassen hat: ohne Strassen plant die Suche ohne Filter (genau, wenige Knoten)
+	const UMilSurfaceSubsystem* RoadSurfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	return RoadSurfaces && RoadSurfaces->NumRoads() > 0 ? UMilNavFilter_Vehicle::StaticClass() : nullptr;
+}
+
+bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const
+{
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (!Engineering)
+	{
+		return false;
+	}
+	auto Length = [](const FVector& Start, const TArray<FVector>& Path)
+	{
+		double Sum = 0.0;
+		FVector Last = Start;
+		for (const FVector& P : Path) { Sum += FVector::Dist2D(Last, P); Last = P; }
+		return Sum;
+	};
+	double Best = TNumericLimits<double>::Max();
+	for (const FMilStructureState& S : Engineering->GetStructures())
+	{
+		if (S.bDestroyed || !S.Definition || S.Definition->BridgeLoadTons <= 0.f || S.BuildProgress < 1.f || (WeightTons > 0.f && WeightTons > S.Definition->BridgeLoadTons))
+		{
+			continue;
+		}
+		// Bruecke laeuft entlang ihrer lokalen X-Achse; Auffahrten je 3 m hinter den Enden
+		const FVector Axis = FRotator(0.f, S.Yaw, 0.f).Vector();
+		const FVector EndA = S.Location - Axis * (S.Definition->HalfExtent.X + 300.f);
+		const FVector EndB = S.Location + Axis * (S.Definition->HalfExtent.X + 300.f);
+		for (int32 Direction = 0; Direction < 2; ++Direction)
+		{
+			const FVector In = Direction == 0 ? EndA : EndB, Out = Direction == 0 ? EndB : EndA;
+			TArray<FVector> First, Second;
+			FVector InProjected = In, OutProjected = Out;
+			MilSim::Navigation::ProjectForAgent(GetWorld(), In, NavAgentRadius, NavAgentHeight, InProjected);
+			MilSim::Navigation::ProjectForAgent(GetWorld(), Out, NavAgentRadius, NavAgentHeight, OutProjected);
+			// Teilwege (enden vor dem Ziel, z. B. am Ufer) zaehlen nicht
+			const bool bFirst = MilSim::Navigation::FindPathForAgent(GetWorld(), From, InProjected, NavAgentRadius, NavAgentHeight, First, GetPathFilter())
+				&& !First.IsEmpty() && FVector::Dist2D(First.Last(), InProjected) <= 500.f;
+			const bool bSecond = bFirst && MilSim::Navigation::FindPathForAgent(GetWorld(), OutProjected, Goal, NavAgentRadius, NavAgentHeight, Second, GetPathFilter())
+				&& !Second.IsEmpty() && FVector::Dist2D(Second.Last(), Goal) <= 500.f;
+			if (!bFirst || !bSecond)
+			{
+				continue;
+			}
+			const double Cost = Length(From, First) + FVector::Dist2D(InProjected, OutProjected) + Length(OutProjected, Second);
+			if (Cost < Best)
+			{
+				Best = Cost;
+				OutWaypoints = First;
+				OutWaypoints.Add(FVector(In.X, In.Y, InProjected.Z)); // genau auf der Brueckenachse auffahren
+				OutWaypoints.Add(S.Location);
+				OutWaypoints.Add(FVector(Out.X, Out.Y, OutProjected.Z));
+				OutWaypoints.Add(OutProjected);
+				OutWaypoints.Append(Second);
+			}
+		}
+	}
+	return Best < TNumericLimits<double>::Max();
+}
+
+bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction,
+	float WeightTons) const
 {
 	ON_SCOPE_EXIT
 	{
@@ -316,10 +376,52 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		Target = Projected;
 	}
 	OutWaypoints.Reset();
-	if (!MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, OutWaypoints) || OutWaypoints.IsEmpty())
+	// Weg fuehrt durch Wasser ohne tragfaehige Bruecke (z. B. Navmesh noch ohne Sperre)? -> wie kein Weg behandeln
+	auto CrossesWater = [&](const FVector& Start, const TArray<FVector>& Path)
+	{
+		UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+		const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		if (!Surfaces || !Water.IsValid() || !Surfaces->HasVolumeWith(Water))
+		{
+			return false;
+		}
+		FVector Last = Start;
+		for (const FVector& P : Path)
+		{
+			const int32 Samples = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(Last, P) / 400.f));
+			for (int32 k = 1; k <= Samples; ++k)
+			{
+				const FVector Sample = FMath::Lerp(Last, P, static_cast<float>(k) / Samples);
+				if (Surfaces->GetSurfaceAt(Sample) == Water)
+				{
+					const float Load = Engineering ? Engineering->BridgeLoadAt(Sample) : -1.f;
+					if (Load < 0.f || (WeightTons > 0.f && WeightTons > Load))
+					{
+						return true;
+					}
+				}
+			}
+			Last = P;
+		}
+		return false;
+	};
+	const bool bDirect = MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, OutWaypoints, GetPathFilter());
+	if (!bDirect || OutWaypoints.IsEmpty())
 	{
 		OutWaypoints = { Target }; // ohne Navmesh: gerade Linie
 		return false;
+	}
+	// Teilweg, der vor Wasser endet (Ufer), bzw. Weg durch Wasser ohne tragfaehige Bruecke (H2-M1): ueber eine tragfaehige Bruecke;
+	// andere Teilwege (Ziel im Hindernis) bleiben wie bisher
+	const bool bShore = FVector::Dist2D(OutWaypoints.Last(), Target) > 500.f && CrossesWater(OutWaypoints.Last(), { Target });
+	if (bShore || CrossesWater(From, OutWaypoints))
+	{
+		TArray<FVector> Via;
+		if (PlanViaBridge(From, Target, WeightTons, Via))
+		{
+			OutWaypoints = MoveTemp(Via);
+		}
 	}
 	return true;
 }
@@ -418,7 +520,9 @@ void UMilVehicleMovementSubsystem::DriveColumn(TConstArrayView<int32> InIndices,
 	});
 	const FVector LeaderStart = Store.GetTransforms()[Indices[0]].Location;
 	TArray<FVector> LeaderPath;
-	PlanLandPath(LeaderStart, Goal, LeaderPath, Store.GetIdentities()[Indices[0]].Faction);
+	float ColumnWeight = 0.f; // die schwerste Kolonne bestimmt die Bruecke (H2-M1)
+	for (const int32 Index : Indices) { ColumnWeight = FMath::Max(ColumnWeight, Store.GetDefinitions()[Index]->WeightTons); }
+	PlanLandPath(LeaderStart, Goal, LeaderPath, Store.GetIdentities()[Indices[0]].Faction, ColumnWeight);
 	TArray<FVector> Track = LeaderPath;
 	Track.Insert(LeaderStart, 0);
 	for (int32 k = 0; k < Indices.Num(); ++k)
@@ -509,7 +613,7 @@ void UMilVehicleMovementSubsystem::DriveToSlots(TConstArrayView<int32> Indices, 
 		{
 			continue; // schon am Platz (nur ausrichten)
 		}
-		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction);
+		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Store.GetDefinitions()[Index]->WeightTons);
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Motion.Waypoints.Last();
@@ -608,6 +712,20 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			// Bruecke (H-M5): traegt Fahrzeuge bis zur Traglast
 			const float Load = Engineering->BridgeLoadAt(Ahead);
 			bWaterAhead = !(Load >= 0.f && Definition->WeightTons <= Load);
+			// H2-M1: geplante Wege laufen am Ufer entlang bzw. ueber Bruecken - anhalten nur, wenn die Strecke zum naechsten Wegpunkt
+			// durch Wasser ohne tragfaehige Bruecke fuehrt
+			if (bWaterAhead && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
+			{
+				const FVector& Next = Motion.Waypoints[Motion.NextWaypoint];
+				const int32 Samples = FMath::Clamp(FMath::CeilToInt(FVector::Dist2D(Transform.Location, Next) / 200.f), 1, 100);
+				bWaterAhead = false;
+				for (int32 k = 1; k <= Samples && !bWaterAhead; ++k)
+				{
+					const FVector Sample = FMath::Lerp(Transform.Location, Next, static_cast<float>(k) / Samples);
+					const float SampleLoad = IsWater(Sample) ? Engineering->BridgeLoadAt(Sample) : 0.f;
+					bWaterAhead = IsWater(Sample) && !(SampleLoad >= 0.f && Definition->WeightTons <= SampleLoad);
+				}
+			}
 		}
 		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f) : (bWaterAhead ? 0.f : 1.f);
 		float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
