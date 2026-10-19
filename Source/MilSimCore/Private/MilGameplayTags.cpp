@@ -22,6 +22,9 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_ClearBuilding, "MilSim.Command.ClearBuilding", "Gebaeude raeumen: geschossweise mit Handgranaten und Nahkampf (H-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DrawMeasure, "MilSim.Command.DrawMeasure", "Steuerungsmittel zeichnen (Bedienung, D-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Assembly, "MilSim.Command.Assembly", "Bereitstellen im Verfuegungsraum (D-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_AttachOrg, "MilSim.Command.AttachOrg", "Verband unterstellen: Ziel = Einheit des aufnehmenden Verbandes (D-M5)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FormTaskForce, "MilSim.Command.FormTaskForce", "Kampfgruppe aus den gewaehlten Verbaenden bilden (D-M5)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_RestoreOrg, "MilSim.Command.RestoreOrg", "Unterstellung aufheben bzw. Kampfgruppe aufloesen (D-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secure, "MilSim.Command.Secure", "Sichern: Posten beziehen, beobachten, Feuer frei (D-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Delay, "MilSim.Command.Delay", "Verzoegern: Linie halten, bei Verlusten hinter die naechste Linie ausweichen (D-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DeleteMeasure, "MilSim.Command.DeleteMeasure", "Steuerungsmittel loeschen (Bedienung, D-M1)");

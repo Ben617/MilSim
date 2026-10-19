@@ -27,6 +27,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
 			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Withdraw
 			|| CommandType == MilSimTags::Command_Assembly || CommandType == MilSimTags::Command_Secure || CommandType == MilSimTags::Command_Delay
+			|| CommandType == MilSimTags::Command_AttachOrg || CommandType == MilSimTags::Command_FormTaskForce || CommandType == MilSimTags::Command_RestoreOrg
 			|| CommandType == MilSimTags::Command_Mount || CommandType == MilSimTags::Command_Dismount || CommandType == MilSimTags::Command_SwitchSeat
 			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke || CommandType == MilSimTags::Command_CloseCombat

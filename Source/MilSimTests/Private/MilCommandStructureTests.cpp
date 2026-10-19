@@ -473,4 +473,73 @@ bool FMilCommandDelayIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// D-M5: Unterstellen (Panzerzug an Kompanie), Ebenenregel, Rueckfuehren; Kampfgruppe aus zwei Zuegen bilden und aufloesen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAttachIntegrationTest, "MilSim.Game.Integration.AttachTaskForce",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAttachIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Company = C.Spawn(TEXT("DA_Org_Company"), FVector(-6000.f, 0.f, 0.f));
+		const FMilOrgId Tanks = C.Spawn(TEXT("DA_Org_TankPlatoon"), FVector(-6000.f, -6000.f, 0.f));
+		const FMilOrganizationModel& Model = C.Orgs->GetModel();
+		auto Submit = [&](const FGameplayTag& Type, const TArray<FMilUnitId>& Units, FMilUnitId Target = FMilUnitId())
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = C.Blue;
+			Request.CommandType = Type;
+			Request.Units = Units;
+			Request.TargetUnit = Target;
+			Request.TargetLocation = Target.IsValid() ? C.Units->GetStore().FindTransform(Target)->Location : FVector::ZeroVector;
+			const bool bAccepted = C.Commands->SubmitRequest(Request).IsAccepted();
+			C.Simulation->RunStepsImmediately(1);
+			return bAccepted;
+		};
+		// Panzerzug an die Kompanie (Ziel: irgendein Soldat der Kompanie -> aufwaerts bis zur Kompanie)
+		const FMilUnitId Rifleman = C.UnitsOf(Company).Last();
+		TestTrue(TEXT("Unterstellen angenommen"), Submit(MilSimTags::Command_AttachOrg, C.UnitsOf(Tanks), Rifleman));
+		TestEqual(TEXT("Panzerzug unter der Kompanie"), Model.FindOrg(Tanks)->Parent, Company);
+		TestEqual(TEXT("Kompanie hat vier Zuege"), Model.FindOrg(Company)->Children.Num(), 4);
+		TestTrue(TEXT("Herkunft gemerkt"), C.Orgs->IsAttached(Tanks));
+		// Ebenenregel: Kompanie nicht unter einen Zug
+		const FMilOrgId FirstPlatoon = Model.FindOrg(Company)->Children[0];
+		TestFalse(TEXT("Kompanie nicht unter einem Zug"), C.Orgs->AttachOrg(Company, FirstPlatoon) == EMilOrgResult::Ok);
+		// Rueckfuehren
+		TestTrue(TEXT("Rueckfuehren angenommen"), Submit(MilSimTags::Command_RestoreOrg, C.UnitsOf(Tanks)));
+		TestFalse(TEXT("Panzerzug wieder selbststaendig"), Model.FindOrg(Tanks)->Parent.IsValid());
+		TestEqual(TEXT("Kompanie wieder drei Zuege"), Model.FindOrg(Company)->Children.Num(), 3);
+		// Kampfgruppe aus zwei selbststaendigen Zuegen
+		const FMilOrgId PlatoonA = C.Spawn(TEXT("DA_Org_Platoon"), FVector(3000.f, -4000.f, 0.f));
+		TArray<FMilUnitId> Both = C.UnitsOf(PlatoonA);
+		Both.Append(C.UnitsOf(Tanks));
+		TestTrue(TEXT("Kampfgruppe angenommen"), Submit(MilSimTags::Command_FormTaskForce, Both));
+		const FMilOrgId TaskForce = Model.FindOrg(PlatoonA)->Parent;
+		if (!TestTrue(TEXT("Kampfgruppe gebildet"), TaskForce.IsValid() && C.Orgs->IsTaskForce(TaskForce)))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Kampfgruppe mit zwei Zuegen"), Model.FindOrg(TaskForce)->Children.Num(), 2);
+		TestEqual(TEXT("Kampfgruppe auf Kompanieebene"), Model.FindOrg(TaskForce)->Echelon, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company")));
+		// Auftrag an die Kampfgruppe laeuft als Befehlskette
+		TestTrue(TEXT("Angriff der Kampfgruppe"), Submit(MilSimTags::Command_Assault, Both, FMilUnitId()));
+		Submit(MilSimTags::Command_RestoreOrg, C.UnitsOf(PlatoonA));
+		TestFalse(TEXT("Kampfgruppe aufgeloest"), Model.FindOrg(TaskForce) != nullptr);
+		TestFalse(TEXT("Zug wieder selbststaendig"), Model.FindOrg(PlatoonA)->Parent.IsValid());
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif

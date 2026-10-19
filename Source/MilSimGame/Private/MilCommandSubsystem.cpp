@@ -286,7 +286,8 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		// Gebaeude (H-M2): Bewegungsauftraege holen Besetzer am Eingang heraus; Feuer, Haltung, Halten u. a. nicht
 		{
 			const FGameplayTag& Type = Pending.Request.CommandType;
-			const bool bStays = Type == MilSimTags::Command_Occupy || Type == MilSimTags::Command_ClearBuilding || Type == MilSimTags::Command_SetROE || Type == MilSimTags::Command_SetPosture
+			const bool bStays = Type == MilSimTags::Command_Occupy || Type == MilSimTags::Command_ClearBuilding || Type == MilSimTags::Command_SetROE
+				|| Type == MilSimTags::Command_AttachOrg || Type == MilSimTags::Command_FormTaskForce || Type == MilSimTags::Command_RestoreOrg || Type == MilSimTags::Command_SetPosture
 				|| Type == MilSimTags::Command_SetFormation || Type == MilSimTags::Command_Suppress || Type == MilSimTags::Command_Neutralize
 				|| Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_Smoke || Type == MilSimTags::Command_Secondary
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
@@ -298,6 +299,32 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 					Engineering->LeaveBuildings(Units, Pending.Id);
 				}
 			}
+		}
+		// Unterstellen, Kampfgruppe, Rueckfuehren (D-M5): oberste vollstaendig gewaehlte Verbaende
+		if (Pending.Request.CommandType == MilSimTags::Command_AttachOrg || Pending.Request.CommandType == MilSimTags::Command_FormTaskForce
+			|| Pending.Request.CommandType == MilSimTags::Command_RestoreOrg)
+		{
+			TArray<FMilOrgId> TopOrgs;
+			OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+			int32 Done = 0;
+			if (Pending.Request.CommandType == MilSimTags::Command_FormTaskForce)
+			{
+				Done = OrganizationSubsystem->FormTaskForce(TopOrgs).IsValid() ? TopOrgs.Num() : 0;
+			}
+			for (const FMilOrgId Org : Pending.Request.CommandType == MilSimTags::Command_FormTaskForce ? TArray<FMilOrgId>() : TopOrgs)
+			{
+				if (Pending.Request.CommandType == MilSimTags::Command_RestoreOrg)
+				{
+					// Mitglied einer Kampfgruppe gewaehlt: die Kampfgruppe aufloesen
+					const FMilOrgId Parent = OrganizationSubsystem->GetModel().FindOrg(Org)->Parent;
+					Done += OrganizationSubsystem->RestoreOrg(OrganizationSubsystem->IsTaskForce(Org) || !OrganizationSubsystem->IsTaskForce(Parent) ? Org : Parent) ? 1 : 0;
+					continue;
+				}
+				const FMilOrgId NewParent = OrganizationSubsystem->FindAttachParent(Org, Pending.Request.TargetUnit);
+				Done += NewParent.IsValid() && OrganizationSubsystem->AttachOrg(Org, NewParent) == EMilOrgResult::Ok ? 1 : 0;
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s fuer %d von %d Verbaenden"), *Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Done, TopOrgs.Num());
+			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_ClearBuilding)
 		{
@@ -1516,6 +1543,12 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bOnFoot)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Occupy); // H-M2
+		OutCommands.AddTag(MilSimTags::Command_AttachOrg); // D-M5
+		OutCommands.AddTag(MilSimTags::Command_FormTaskForce);
+		OutCommands.AddTag(MilSimTags::Command_RestoreOrg);
+		OutCommands.AddTag(MilSimTags::Command_Assembly); // D-M3
+		OutCommands.AddTag(MilSimTags::Command_Secure);
+		OutCommands.AddTag(MilSimTags::Command_Delay);
 		OutCommands.AddTag(MilSimTags::Command_ClearBuilding); // H-M3
 		OutCommands.AddTag(MilSimTags::Command_SetPosture);
 		OutCommands.AddTag(MilSimTags::Command_CloseCombat);

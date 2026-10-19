@@ -308,6 +308,8 @@ void SMilCommandBar::AddCommandRow(const FGameplayTagContainer& Available)
 	Add(MilSimTags::Command_Dismount, TEXT("Absitzen [K]"));
 	Add(MilSimTags::Command_Load, TEXT("Laden (Depot)"));
 	Add(MilSimTags::Command_Unload, TEXT("Entladen (Depot)"));
+	Add(MilSimTags::Command_FormTaskForce, TEXT("Kampfgruppe bilden"));
+	Add(MilSimTags::Command_RestoreOrg, TEXT("Rueckfuehren"));
 	Row->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(STextBlock)
@@ -476,6 +478,10 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Smoke, TEXT("Nebelgranate"));
 	AddIf(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"));
 	AddIf(MilSimTags::Command_ClearBuilding, TEXT("Gebaeude raeumen"));
+	AddIf(MilSimTags::Command_AttachOrg, TEXT("Unterstellen"));
+	AddIf(MilSimTags::Command_Assembly, TEXT("Bereitstellen"));
+	AddIf(MilSimTags::Command_Secure, TEXT("Sichern"));
+	AddIf(MilSimTags::Command_Delay, TEXT("Verzoegern"));
 	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
 	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));
 	if (Available.HasTagExact(MilSimTags::Command_FireMission))

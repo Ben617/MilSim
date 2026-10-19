@@ -1,4 +1,5 @@
 #include "MilOrganizationSubsystem.h"
+#include "Algo/AllOf.h"
 #include "MilVehicleSubsystem.h"
 #include "MilGridPath.h"
 #include "MilSurfaceSubsystem.h"
@@ -298,3 +299,143 @@ void UMilOrganizationSubsystem::TakeCommandOf(FMilOrgId Org)
 		OnOrgLayoutChanged.Broadcast(Org);
 	}
 }
+
+EMilOrgResult UMilOrganizationSubsystem::AttachOrg(FMilOrgId Org, FMilOrgId NewParent)
+{
+	const FMilOrgNode* Node = Model.FindOrg(Org);
+	if (!Node)
+	{
+		return EMilOrgResult::NotFound;
+	}
+	const FMilOrgId OldParent = Node->Parent;
+	const EMilOrgResult Result = Model.SetParent(Org, NewParent);
+	if (Result != EMilOrgResult::Ok)
+	{
+		UE_LOG(LogMilSimOrg, Log, TEXT("Unterstellen von %s abgelehnt: %s"), *GetOrgPath(Org), LexToString(Result));
+		return Result;
+	}
+	if (!OriginalParents.Contains(Org))
+	{
+		OriginalParents.Add(Org, OldParent);
+	}
+	else if (OriginalParents[Org] == NewParent)
+	{
+		OriginalParents.Remove(Org); // wieder an der Herkunft
+	}
+	UE_LOG(LogMilSimOrg, Log, TEXT("%s unterstellt"), *GetOrgPath(Org));
+	OnHierarchyChanged.Broadcast();
+	OnOrgLayoutChanged.Broadcast(Org);
+	return Result;
+}
+
+FMilOrgId UMilOrganizationSubsystem::FindAttachParent(FMilOrgId Org, FMilUnitId TargetUnit) const
+{
+	const FMilOrgNode* Node = Model.FindOrg(Org);
+	if (!Node)
+	{
+		return FMilOrgId();
+	}
+	for (FMilOrgId Candidate = Model.GetOrgOfUnit(TargetUnit); Candidate.IsValid(); )
+	{
+		const FMilOrgNode* Parent = Model.FindOrg(Candidate);
+		if (!Parent)
+		{
+			break;
+		}
+		if (Candidate != Org && !Model.IsInSubtree(Org, Candidate) && Model.GetEchelonRules().IsChildAllowed(Parent->Echelon, Node->Echelon))
+		{
+			return Candidate;
+		}
+		Candidate = Parent->Parent;
+	}
+	return FMilOrgId();
+}
+
+FMilOrgId UMilOrganizationSubsystem::FormTaskForce(TConstArrayView<FMilOrgId> Orgs, const FString& Name)
+{
+	if (Orgs.Num() < 2)
+	{
+		return FMilOrgId();
+	}
+	// Ebene: die niedrigste, die alle Mitglieder als Unterverbaende aufnehmen darf
+	static const TCHAR* Levels[] = { TEXT("MilSim.Echelon.Platoon"), TEXT("MilSim.Echelon.Company"), TEXT("MilSim.Echelon.Battalion"), TEXT("MilSim.Echelon.Brigade"),
+		TEXT("MilSim.Echelon.Division") };
+	FGameplayTag Echelon;
+	for (const TCHAR* Level : Levels)
+	{
+		const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(Level, false);
+		if (Tag.IsValid() && Algo::AllOf(Orgs, [&](FMilOrgId O) { const FMilOrgNode* N = Model.FindOrg(O); return N && Model.GetEchelonRules().IsChildAllowed(Tag, N->Echelon); }))
+		{
+			Echelon = Tag;
+			break;
+		}
+	}
+	const FMilOrgNode* First = Model.FindOrg(Orgs[0]);
+	if (!Echelon.IsValid() || !First)
+	{
+		return FMilOrgId();
+	}
+	// Elternverband: gemeinsamer Elternverband der Mitglieder (sonst keiner = oberster Verband), wenn er die neue Ebene aufnehmen darf
+	FMilOrgId Parent = First->Parent;
+	for (const FMilOrgId O : Orgs)
+	{
+		Parent = Model.FindOrg(O) && Model.FindOrg(O)->Parent == Parent ? Parent : FMilOrgId();
+	}
+	if (Parent.IsValid() && !Model.GetEchelonRules().IsChildAllowed(Model.FindOrg(Parent)->Echelon, Echelon))
+	{
+		Parent = FMilOrgId();
+	}
+	FMilOrgId TaskForce;
+	const FString TFName = Name.IsEmpty() ? FString::Printf(TEXT("Kampfgruppe %d"), ++TaskForceCounter) : Name;
+	if (Model.AddOrg(TFName, Echelon, Parent, TaskForce) != EMilOrgResult::Ok)
+	{
+		return FMilOrgId();
+	}
+	Model.SetFaction(TaskForce, First->Faction, false);
+	TaskForces.Add(TaskForce);
+	for (const FMilOrgId O : Orgs)
+	{
+		AttachOrg(O, TaskForce);
+	}
+	if (First->Commander.IsValid())
+	{
+		Model.SetCommander(TaskForce, First->Commander);
+	}
+	UE_LOG(LogMilSimOrg, Log, TEXT("%s gebildet (%d Verbaende)"), *GetOrgPath(TaskForce), Orgs.Num());
+	OnHierarchyChanged.Broadcast();
+	return TaskForce;
+}
+
+bool UMilOrganizationSubsystem::RestoreOrg(FMilOrgId Org)
+{
+	if (TaskForces.Contains(Org))
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		const TArray<FMilOrgId> Members = Node ? Node->Children : TArray<FMilOrgId>();
+		for (const FMilOrgId Member : Members)
+		{
+			RestoreOrg(Member);
+		}
+		TaskForces.Remove(Org);
+		Model.RemoveOrg(Org);
+		UE_LOG(LogMilSimOrg, Log, TEXT("Kampfgruppe %s aufgeloest"), *Org.ToString());
+		OnHierarchyChanged.Broadcast();
+		return true;
+	}
+	const FMilOrgId* Original = OriginalParents.Find(Org);
+	if (!Original)
+	{
+		return false;
+	}
+	const FMilOrgId Target = *Original;
+	if (Model.SetParent(Org, Target) != EMilOrgResult::Ok)
+	{
+		return false;
+	}
+	OriginalParents.Remove(Org);
+	UE_LOG(LogMilSimOrg, Log, TEXT("%s zurueckgefuehrt"), *GetOrgPath(Org));
+	OnHierarchyChanged.Broadcast();
+	OnOrgLayoutChanged.Broadcast(Org);
+	return true;
+}
+

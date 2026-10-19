@@ -48,6 +48,17 @@ public:
 	const UMilEchelonDefinition* FindEchelonDefinition(const FGameplayTag& Echelon) const;
 	// z. B. "Zug > 2. Gruppe > 1. Trupp"
 	FString GetOrgPath(FMilOrgId Org) const;
+	// Unterstellen und Kampfgruppen (Kapitel D, D-M5): Herkunft wird gemerkt; Rueckfuehren stellt sie wieder her
+	EMilOrgResult AttachOrg(FMilOrgId Org, FMilOrgId NewParent);
+	// Unterstellen unter den Verband einer Einheit: von deren Verband aufwaerts der erste, der Org als Unterverband aufnehmen darf
+	FMilOrgId FindAttachParent(FMilOrgId Org, FMilUnitId TargetUnit) const;
+	// Kampfgruppe: neuer Verband eine Ebene ueber den Mitgliedern unter deren gemeinsamem Elternverband; liefert ihn (ungueltig = nicht moeglich)
+	FMilOrgId FormTaskForce(TConstArrayView<FMilOrgId> Orgs, const FString& Name = FString());
+	// Rueckfuehren: Kampfgruppe aufloesen bzw. unterstellten Verband zur Herkunft zurueck
+	bool RestoreOrg(FMilOrgId Org);
+	bool IsTaskForce(FMilOrgId Org) const { return TaskForces.Contains(Org); }
+	FMilOrgId GetOriginalParent(FMilOrgId Org) const { const FMilOrgId* P = OriginalParents.Find(Org); return P ? *P : FMilOrgId(); }
+	bool IsAttached(FMilOrgId Org) const { return OriginalParents.Contains(Org); }
 
 	// Struktur der Hierarchie hat sich geaendert (neue/entfernte Organisationen)
 	FMilHierarchyChanged OnHierarchyChanged;
@@ -72,4 +83,8 @@ private:
 	TMap<FGameplayTag, TObjectPtr<const UMilEchelonDefinition>> EchelonDefinitions;
 
 	int32 FormedTeamCounter = 0;
+	// D-M5: Herkunft unterstellter Verbaende, Kampfgruppen
+	TMap<FMilOrgId, FMilOrgId> OriginalParents;
+	TSet<FMilOrgId> TaskForces;
+	int32 TaskForceCounter = 0;
 };
