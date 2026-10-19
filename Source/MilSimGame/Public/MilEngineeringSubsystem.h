@@ -210,6 +210,8 @@ public:
 	int32 NumSlowingStructures = 0; // Bauwerke mit VehicleSpeedFactor < 1 (ohne sie keine Pruefung)
 	// Traglast der intakten Bruecke am Ort in Tonnen, -1 = keine Bruecke
 	float BridgeLoadAt(const FVector& Location) const;
+	// Ortschaftsbaustein (H-M6) zur Laufzeit setzen: Bauwerke (Actors) und Strassen (Untergrund); liefert die Bauwerksindizes
+	TArray<int32> SpawnSettlementBlock(const class UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction = FGameplayTag());
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
 	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag

@@ -22,6 +22,8 @@
 #include "HAL/IConsoleManager.h"
 #include "MilScenarioSettingsActor.h"
 #include "MilFormationSubsystem.h"
+#include "MilSettlement.h"
+#include "Components/BoxComponent.h"
 #include "MilSmokeSubsystem.h"
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
@@ -2110,5 +2112,50 @@ float UMilEngineeringSubsystem::BridgeLoadAt(const FVector& Location) const
 		}
 	}
 	return -1.f;
+}
+
+TArray<int32> UMilEngineeringSubsystem::SpawnSettlementBlock(const UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction)
+{
+	TArray<int32> Indices;
+	for (const FMilSettlementEntry& Entry : Block.Entries)
+	{
+		if (!Entry.Structure)
+		{
+			continue;
+		}
+		FTransform Transform = MilSim::Settlement::EntryTransform(Origin, Yaw, Entry.Offset, Entry.Yaw);
+		Transform.AddToTranslation(FVector(0.f, 0.f, FMath::Max(Entry.Structure->GetTotalHeight(), 10.f) * 0.5f));
+		AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+		if (!Actor)
+		{
+			continue;
+		}
+		Actor->Definition = Entry.Structure;
+		Actor->Faction = Faction;
+		Actor->FinishSpawning(Transform);
+		if (Actor->GetStructureIndex() != INDEX_NONE)
+		{
+			Indices.Add(Actor->GetStructureIndex());
+		}
+	}
+	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	static const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
+	for (const FMilSettlementRoad& Strip : Block.Roads)
+	{
+		const FTransform Transform = MilSim::Settlement::EntryTransform(Origin, Yaw, Strip.Offset, Strip.Yaw);
+		AMilSurfaceVolume* Volume = GetWorld()->SpawnActor<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), Transform);
+		if (Volume && Road.IsValid())
+		{
+			Volume->Surface = Road;
+			Volume->Priority = 1;
+			Volume->Box->SetBoxExtent(FVector(Strip.HalfExtent.X, Strip.HalfExtent.Y, 300.f));
+			if (Surfaces)
+			{
+				Surfaces->RegisterVolume(Volume);
+			}
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Ortschaftsbaustein %s bei %s: %d Bauwerke, %d Strassen"), *Block.DisplayName.ToString(), *Origin.ToCompactString(), Indices.Num(), Block.Roads.Num());
+	return Indices;
 }
 

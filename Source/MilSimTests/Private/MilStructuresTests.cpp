@@ -16,6 +16,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilNavigationUtils.h"
 #include "MilSurfaceSubsystem.h"
+#include "MilSettlement.h"
 #include "Components/BoxComponent.h"
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
@@ -553,6 +554,96 @@ bool FMilTerrainIntegrationTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// H-M6: Ortschaftsbaustein zur Laufzeit setzen (Bauwerke angemeldet, Strasse als Untergrund)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSettlementBlockIntegrationTest, "MilSim.Game.Integration.SettlementBlock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSettlementBlockIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStructuresTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilSettlementBlock* Street = LoadObject<UMilSettlementBlock>(nullptr, TEXT("/Game/MilSim/Data/Settlements/DA_Settlement_Street.DA_Settlement_Street"));
+		if (!TestNotNull(TEXT("Strassenzug"), Street))
+		{
+			return true;
+		}
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		const FVector Origin(0.f, -6000.f, 0.f);
+		const TArray<int32> Indices = Engineering->SpawnSettlementBlock(*Street, Origin, 90.f);
+		TestEqual(TEXT("Alle Bauwerke angemeldet"), Indices.Num(), Street->Entries.Num());
+		int32 Buildings = 0;
+		for (const int32 i : Indices) { Buildings += Engineering->GetStructures()[i].Definition->Floors > 0 ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Gebaeude im Strassenzug (%d)"), Buildings), Buildings >= 6);
+		// Strasse laengs X des Bausteins -> nach der Drehung um 90 Grad laengs Y
+		const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"));
+		TestTrue(TEXT("Strasse im Baustein"), World->GetSubsystem<UMilSurfaceSubsystem>()->GetSurfaceAt(Origin + FVector(0.f, 2000.f, 0.f)) == Road);
+		const FTransform First = MilSim::Settlement::EntryTransform(Origin, 90.f, Street->Entries[0].Offset, Street->Entries[0].Yaw);
+		TestTrue(TEXT("Lage des ersten Gebaeudes gedreht"), FVector::Dist2D(First.GetLocation(), Engineering->GetStructures()[Indices[0]].Location) < 10.f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// H-M6: Uebungskarte Ortschaft - Gebaeude, Bruecken ueber dem Fluss, beide Seiten
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSettlementMapTest, "MilSim.Game.Integration.SettlementMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSettlementMapTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(true);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Ortschaft geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Settlement_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		int32 Buildings = 0, Bridges = 0;
+		for (const FMilStructureState& S : Engineering->GetStructures())
+		{
+			Buildings += S.Definition && S.Definition->Floors > 0 ? 1 : 0;
+			Bridges += S.Definition && S.Definition->BridgeLoadTons > 0.f ? 1 : 0;
+		}
+		TestTrue(FString::Printf(TEXT("Rund 30 Gebaeude (%d)"), Buildings), Buildings >= 25);
+		TestEqual(TEXT("Zwei Bruecken"), Bridges, 2);
+		TestTrue(TEXT("Strassenbruecke ueber den Fluss"), Engineering->BridgeLoadAt(FVector(-15000.f, 0.f, 0.f)) >= 30.f);
+		const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"));
+		TestTrue(TEXT("Fluss"), World->GetSubsystem<UMilSurfaceSubsystem>()->GetSurfaceAt(FVector(-15000.f, -20000.f, 0.f)) == Water);
+		int32 Blue = 0, Red = 0;
+		for (const FMilUnitIdentity& Identity : Units->GetStore().GetIdentities())
+		{
+			(Identity.Faction == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue")) ? Blue : Red)++;
+		}
+		TestTrue(FString::Printf(TEXT("Beide Seiten (%d/%d)"), Blue, Red), Blue > 20 && Red > 10);
+		World->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(400);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }
 
