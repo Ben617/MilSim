@@ -55,7 +55,7 @@ Kurzbezeichnungen deutsch; Ebenen Trupp (Trp) – Gruppe (Grp) – Zug (Zg) – 
 | **Logistik / Sanität** | VersZg, InstZg, SanZg | LogKp (VersZg ×2, Umschlagzug), InstKp, SanKp | VersBtl (LogKp + InstKp + SanKp) |
 | **Führung / Fernmelde** | Stabszug, FmZg (Mast, Satellit), ELOKA-Trp | StVersKp (je Gattung leicht verschieden) | – |
 
-**Brigade (Vorschlag PzGrenBrig):** Stab/Stabskompanie (Gefechtsstand, FmZg, ELOKA), 2 PzGrenBtl, 1 PzBtl, AufklKp, PiKp, FlaBttr, ArtBtl, VersBtl – rund 4 500 Soldaten, 400 Fahrzeuge (als Menüauswahl mit Hinweis auf Leistung). **Division** nur als Rahmen (mehrere Brigaden), kein eigenes Template.
+**Brigade (Vorschlag PzGrenBrig):** Stab/Stabskompanie (Gefechtsstand, FmZg, ELOKA), 2 PzGrenBtl, 1 PzBtl, AufklKp, PiKp, FlaBttr, ArtBtl, VersBtl – rund 1 400 Soldaten, 300 Fahrzeuge (als Menüauswahl mit Hinweis auf Leistung). **Division** nur als Rahmen (mehrere Brigaden), kein eigenes Template.
 
 **Rot (Gegner):** Vorschlag eigene Gliederungen nach anderem Muster (z. B. Mot.-Schützenbataillon mit 3 Kp à 10 SPz, Panzerbataillon mit 31 Kpz, Artilleriebataillon mit 18 Geschützen) aus denselben Fahrzeugtypen, damit die Seiten sich unterscheiden (Entscheidung §10 Nr. 3).
 

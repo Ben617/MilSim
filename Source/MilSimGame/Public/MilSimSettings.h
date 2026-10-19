@@ -188,6 +188,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "0", Units = "Centimeters"))
 	float MedicalPickupRange = 1500.f;
 
+	// Kraeftekatalog (I-M5): waehlbare Gliederungen fuer das Menue
+	UPROPERTY(Config, EditAnywhere, Category = "Organizations")
+	TSoftObjectPtr<class UMilForceCatalog> ForceCatalog;
+
 	// Brueckenlegepanzer (A-M9): Bauwerk der gelegten Bruecke
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> BridgeLayerStructure;

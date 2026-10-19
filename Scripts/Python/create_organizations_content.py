@@ -214,7 +214,15 @@ def main():
             out.write("{};{};{};{};{};{};{}\n".format(e["name"], t.get_editor_property("short_name"), tag_name(t.get_editor_property("echelon")),
                                                      tag_name(t.get_editor_property("branch")), t.get_editor_property("catalog"), s,
                                                      ", ".join("{} {}".format(k, n) for n, k in sorted(v.items()))))
-    log("Gliederungen: {} Eintraege, Katalog {}".format(len(entries), CATALOG_OUT))
+    # Kraeftekatalog fuer das Menue (I-M5): alle Katalog-Templates nach Fraktion, Gattung, Ebene
+    rank = {"Platoon": 0, "Company": 1, "Battalion": 2, "Brigade": 3}
+    catalog_entries = [built[e["name"]] for e in entries if e.get("catalog")]
+    catalog_entries.sort(key=lambda t: (tag_name(t.get_editor_property("catalog_faction")), tag_name(t.get_editor_property("branch")),
+                                        rank.get(tag_name(t.get_editor_property("echelon")).split(".")[-1], 9), t.get_editor_property("short_name")))
+    catalog = get_or_create(DATA_ROOT, "DA_ForceCatalog", unreal.MilForceCatalog)
+    catalog.set_editor_property("entries", catalog_entries)
+    save(catalog)
+    log("Gliederungen: {} Eintraege, Katalog {} ({} im Menue)".format(len(entries), CATALOG_OUT, len(catalog_entries)))
 
 
 main()

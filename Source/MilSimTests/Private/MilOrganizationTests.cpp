@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilSimSettings.h"
+#include "MilForceCatalog.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -372,6 +374,152 @@ bool FMilOrgSupportTroopsTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: %s %d (Soll %d..%d)"), E.Template, E.Vehicle, N, E.Min, E.Max), N >= E.Min && N <= E.Max);
 		TestTrue(FString::Printf(TEXT("%s im Katalog"), E.Template), T->bCatalog);
 	}
+	return true;
+}
+
+// I-M4: Fuehrung und Versorgung - jede Kompanie/Batterie hat eine Fuehrung (Fuehrer bzw. Kompanietrupp), jedes Bataillon Gefechtsstand
+// (Kommando-Lkw), Versorgung, Instandsetzung und Sanitaet; Versorgungsbataillon vollstaendig
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgCommandSupplyTest, "MilSim.Core.Organizations.CommandSupply",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgCommandSupplyTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	const FMilEchelonRules Rules = LoadRules();
+	auto Role = [](const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.VehicleRole.%s"), Name)); };
+	const FGameplayTag Company = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company"));
+	const FGameplayTag Battalion = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Battalion"));
+	const FGameplayTag Support = FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Support"));
+	TArray<FString> Names;
+	for (const TCHAR* N : { TEXT("DA_Org_PzKp"), TEXT("DA_Org_PzGrenKp"), TEXT("DA_Org_JgKp"), TEXT("DA_Org_SchwPzGrenKp"), TEXT("DA_Org_SchwJgKp"), TEXT("DA_Org_AufklKp"),
+		TEXT("DA_Org_PzArtBttr"), TEXT("DA_Org_RakArtBttr"), TEXT("DA_Org_PiKp"), TEXT("DA_Org_FlaBttr"), TEXT("DA_Org_StVersKp"), TEXT("DA_Org_LogKp"), TEXT("DA_Org_InstKp"),
+		TEXT("DA_Org_SanKp"), TEXT("DA_Org_PzBtl"), TEXT("DA_Org_PzGrenBtl"), TEXT("DA_Org_JgBtl"), TEXT("DA_Org_AufklBtl"), TEXT("DA_Org_ArtBtl"), TEXT("DA_Org_PiBtl"),
+		TEXT("DA_Org_VersBtl") })
+	{
+		Names.Add(N);
+	}
+	for (const FString& Name : Names)
+	{
+		const UMilOrgTemplate* T = LoadTemplate(Name);
+		if (!TestNotNull(*Name, T))
+		{
+			continue;
+		}
+		CheckTree(*this, *T, Rules);
+		// Fuehrung: eigener Befehlshaber oder ein Unterverband als Fuehrungsteil (Kompanietrupp, Gefechtsstandtrupp, Rolle Unterstuetzung)
+		const bool bLeader = T->Units.ContainsByPredicate([](const FMilOrgTemplateUnitSlot& S) { return S.bIsCommander; })
+			|| T->Children.ContainsByPredicate([&](const FMilOrgTemplateChild& C)
+				{ return C.Template && (C.DoctrineRole == Support || C.Template->ShortName == TEXT("KpTrp") || C.Template->ShortName == TEXT("GefStdTrp")
+					|| C.Template->ShortName == TEXT("BtlFue")); });
+		TestTrue(FString::Printf(TEXT("%s: Fuehrung"), *Name), bLeader);
+		if (T->Echelon == Battalion)
+		{
+			int32 Soldiers = 0;
+			TMap<FGameplayTag, int32> Vehicles;
+			Count(*T, 1, Soldiers, Vehicles);
+			TestTrue(FString::Printf(TEXT("%s: Gefechtsstand"), *Name), Vehicles.FindRef(Role(TEXT("Command"))) >= 1);
+			TestTrue(FString::Printf(TEXT("%s: Versorgung"), *Name), Vehicles.FindRef(Role(TEXT("Supply"))) >= 2);
+			TestTrue(FString::Printf(TEXT("%s: Instandsetzung"), *Name), Vehicles.FindRef(Role(TEXT("Workshop"))) >= 1);
+			TestTrue(FString::Printf(TEXT("%s: Sanitaet"), *Name), Vehicles.FindRef(Role(TEXT("Medical"))) >= 2);
+		}
+		TestTrue(FString::Printf(TEXT("%s im Katalog"), *Name), T->bCatalog || T->Echelon == Company);
+	}
+	const UMilOrgTemplate* Vers = LoadTemplate(TEXT("DA_Org_VersBtl"));
+	if (TestNotNull(TEXT("VersBtl"), Vers))
+	{
+		int32 Soldiers = 0;
+		TMap<FGameplayTag, int32> Vehicles;
+		Count(*Vers, 1, Soldiers, Vehicles);
+		TestTrue(TEXT("VersBtl: ELOKA und Fernmelde"), Vehicles.FindRef(Role(TEXT("EW"))) >= 1 && Vehicles.FindRef(Role(TEXT("Comms"))) >= 2);
+		TestTrue(TEXT("VersBtl: 4 Sanitaetsfahrzeuge"), Vehicles.FindRef(Role(TEXT("Medical"))) >= 4);
+	}
+	return true;
+}
+
+// I-M5: Brigade und Gegner - Sollstaerken der Panzergrenadierbrigade und der roten Gliederungen, Kraeftekatalog je Fraktion
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgBrigadeCatalogTest, "MilSim.Core.Organizations.BrigadeCatalog",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgBrigadeCatalogTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	const FMilEchelonRules Rules = LoadRules();
+	auto Role = [](const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.VehicleRole.%s"), Name)); };
+	struct FExpect { const TCHAR* Template; const TCHAR* Vehicle; int32 Min; int32 Max; };
+	const FExpect Expectations[] = {
+		{ TEXT("DA_Org_PzGrenBrig"), TEXT("IFV"), 88, 88 }, { TEXT("DA_Org_PzGrenBrig"), TEXT("MBT"), 44, 44 }, { TEXT("DA_Org_PzGrenBrig"), TEXT("SPG"), 12, 12 },
+		{ TEXT("DA_Org_PzGrenBrig"), TEXT("SAMLauncher"), 4, 4 }, { TEXT("DA_Org_RedPzBtl"), TEXT("MBT"), 31, 31 }, { TEXT("DA_Org_RedMotSchtzBtl"), TEXT("IFV"), 31, 31 },
+		{ TEXT("DA_Org_RedMotSchtzBtl"), TEXT("Mortar"), 8, 8 }, { TEXT("DA_Org_RedArtBtl"), TEXT("SPG"), 18, 18 } };
+	for (const FExpect& E : Expectations)
+	{
+		const UMilOrgTemplate* T = LoadTemplate(E.Template);
+		if (!TestNotNull(E.Template, T))
+		{
+			continue;
+		}
+		CheckTree(*this, *T, Rules);
+		int32 Soldiers = 0;
+		TMap<FGameplayTag, int32> Vehicles;
+		Count(*T, 1, Soldiers, Vehicles);
+		const int32 N = Vehicles.FindRef(Role(E.Vehicle));
+		TestTrue(FString::Printf(TEXT("%s: %s %d (Soll %d..%d)"), E.Template, E.Vehicle, N, E.Min, E.Max), N >= E.Min && N <= E.Max);
+		if (FCString::Strcmp(E.Template, TEXT("DA_Org_PzGrenBrig")) == 0)
+		{
+			TestTrue(FString::Printf(TEXT("Brigade: rund 1 400 Soldaten (%d)"), Soldiers), Soldiers >= 1200 && Soldiers <= 1600);
+		}
+	}
+	// Kraeftekatalog
+	const UMilForceCatalog* Catalog = GetDefault<UMilSimSettings>()->ForceCatalog.LoadSynchronous();
+	if (TestNotNull(TEXT("Kraeftekatalog"), Catalog))
+	{
+		TestTrue(FString::Printf(TEXT("Katalog umfangreich (%d)"), Catalog->Entries.Num()), Catalog->Entries.Num() >= 30);
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue")), Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		TArray<const UMilOrgTemplate*> ForBlue, ForRed;
+		Catalog->GetEntriesFor(Blue, ForBlue);
+		Catalog->GetEntriesFor(Red, ForRed);
+		TestTrue(TEXT("Blau ohne rote Gliederungen"), !ForBlue.ContainsByPredicate([&](const UMilOrgTemplate* T) { return T->CatalogFaction == Red; }));
+		TestTrue(TEXT("Rot mit eigenen Gliederungen"), ForRed.ContainsByPredicate([&](const UMilOrgTemplate* T) { return T->GetName() == TEXT("DA_Org_RedMotSchtzBtl"); }));
+		for (const UMilOrgTemplate* T : Catalog->Entries)
+		{
+			TestTrue(FString::Printf(TEXT("%s: Katalogeintrag vollstaendig"), *GetNameSafe(T)), T && T->bCatalog && !T->ShortName.IsEmpty() && T->Branch.IsValid()
+				&& !T->Description.IsEmpty());
+		}
+	}
+	return true;
+}
+
+// I-M5: Panzergrenadierbrigade im Spiel erzeugen (Dauer, Umfang)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBrigadeSpawnTest, "MilSim.Game.Integration.BrigadeSpawn",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBrigadeSpawnTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const double Start = FPlatformTime::Seconds();
+		const FMilOrgId Brig = C.Spawn(TEXT("DA_Org_PzGrenBrig"), FVector(-20000.f, 0.f, 0.f));
+		const double Seconds = FPlatformTime::Seconds() - Start;
+		const TArray<FMilUnitId> Units = C.UnitsOf(Brig);
+		TArray<FMilVehicleId> Vehicles;
+		C.Orgs->GetModel().CollectVehiclesRecursive(Brig, Vehicles);
+		AddInfo(FString::Printf(TEXT("Brigade: %d Soldaten, %d Fahrzeuge in %.2f s erzeugt"), Units.Num(), Vehicles.Num(), Seconds));
+		TestTrue(FString::Printf(TEXT("Brigade erzeugt (%d Soldaten)"), Units.Num()), Units.Num() >= 1200);
+		TestTrue(FString::Printf(TEXT("Fahrzeuge (%d)"), Vehicles.Num()), Vehicles.Num() >= 250);
+		TestTrue(FString::Printf(TEXT("Erzeugen unter 10 s (%.2f s)"), Seconds), Seconds < 10.0);
+		C.Simulation->RunStepsImmediately(40);
+		return true;
+	}));
+	Finish();
 	return true;
 }
 
