@@ -19,6 +19,8 @@ Jedes Kapitel bekommt vor dem Start ein eigenes Detailkonzept (`docs/CONCEPT_<KA
 
 ## 2. Kapitel A – Landstreitkräfte: weitere Fahrzeugtypen
 
+**Detailkonzept (2026-10-19):** `docs/CONCEPT_LAND.md` (Typenkatalog, Systeme, Meilensteine, offene Fragen).
+
 **Ziel:** die Typenvielfalt eines mechanisierten Verbandes – zunächst als **generische Typen** (Kapitel E macht daraus reale Modelle).
 
 | Typ | Rolle | Besonderheiten (neu gegenüber vorhandenen Systemen) |
@@ -39,6 +41,8 @@ Jedes Kapitel bekommt vor dem Start ein eigenes Detailkonzept (`docs/CONCEPT_<KA
 
 ## 3. Kapitel B – Seestreitkräfte
 
+**Detailkonzept (2026-10-19):** `docs/CONCEPT_SEA.md` (Typenkatalog, Systeme, Meilensteine, offene Fragen).
+
 **Ziel:** Kampf und Transport auf dem Wasser; braucht Küste und Meer (Phase 7, große Karte) bzw. eine eigene Übungskarte mit großem See.
 
 | Typ | Rolle | Besonderheiten |
@@ -52,6 +56,8 @@ Jedes Kapitel bekommt vor dem Start ein eigenes Detailkonzept (`docs/CONCEPT_<KA
 **Systeme:** Wasser-Navigation (vorhanden in Ansätzen: Wasserweg, Anlegen), Seegang (optional), Schiffsschaden (Abteilungen, Sinken), Laden/Entladen von Fahrzeugen, Feuerunterstützung von See, Radar.
 
 ## 4. Kapitel C – Luftstreitkräfte
+
+**Detailkonzept (2026-10-19):** `docs/CONCEPT_AIR.md` (Typenkatalog, Systeme, Meilensteine, offene Fragen).
 
 **Ziel:** Hubschrauber und Flugzeuge mit eigener Wahrnehmung, Flugabwehr als Gegenspieler.
 
@@ -68,6 +74,8 @@ Jedes Kapitel bekommt vor dem Start ein eigenes Detailkonzept (`docs/CONCEPT_<KA
 **Systeme:** Flugmodelle (Hubschrauber vorhanden, Flugzeug neu: Mindestgeschwindigkeit, Kurvenradius), Luftziele für Wahrnehmung/Flugabwehr, Höhenstufen, Luftnahunterstützung als Anforderung, Flugplätze/Landezonen, Drohnensteuerung.
 
 ## 5. Kapitel D – Höhere Kommandostrukturen
+
+**Detailkonzept (2026-10-19):** `docs/CONCEPT_COMMAND.md` (Typenkatalog, Systeme, Meilensteine, offene Fragen).
 
 **Ziel:** Kompanie bis Brigade/Division führbar machen – der Spieler befiehlt auf hoher Ebene, die Untergliederung führt selbst.
 
@@ -138,6 +146,8 @@ Vom Benutzer als „Phase D: Funkkonzept ändern“ genannt; hier als **Kapitel 
 - **Leistung:** Verbindungen nur bei Änderungen neu berechnen (Graph über die Funkgeräte, gestaffelt 1 Hz), nicht je Schritt.
 
 ## 11. Kapitel H – Strukturen: Gebäude usw. festlegen und erweitern (neu)
+
+**Detailkonzept (2026-10-19):** `docs/CONCEPT_STRUCTURES.md` (Typenkatalog, Systeme, Meilensteine, offene Fragen).
 
 Vom Benutzer als „Phase E“ genannt; hier **Kapitel H**. Baut auf dem Pionierkapitel auf (Bauwerksmodell mit Schutz, Plätzen, Zerstörung; Gebäude bisher nur Platzhalter ohne Innenräume).
 
