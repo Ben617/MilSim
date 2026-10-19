@@ -9,6 +9,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilSurfaceSubsystem.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilCommandDelay.h"
 #include "MilScenarioSettingsActor.h"
@@ -1382,6 +1383,28 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 	TArray<FVector> Points;
 	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points))
 	{
+		// Gewaesser (H2-M2): Weg endet am Ufer -> ueber Bruecke/Furt oder schwimmend (langsam), je nachdem was schneller ist
+		if (!Points.IsEmpty() && FVector::Dist2D(Points.Last(), Goal) > 500.f)
+		{
+			const double Swim = WaterDistance(Points.Last(), Goal);
+			if (Swim > 0.0)
+			{
+				double PathLength = 0.0;
+				FVector Last = Start;
+				for (const FVector& P : Points) { PathLength += FVector::Dist2D(Last, P); Last = P; }
+				const double SwimCost = PathLength + FVector::Dist2D(Last, Goal) + Swim * (1.0 / GetDefault<UMilSimSettings>()->InfantrySwimSpeedFactor - 1.0);
+				TArray<FVector> Crossing;
+				double CrossingCost = 0.0;
+				const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+				if (Engineering && Engineering->PlanViaCrossing(Start, Goal, InfantryAgentRadius, InfantryAgentHeight, 0.f, nullptr, Crossing, &CrossingCost)
+					&& CrossingCost < SwimCost)
+				{
+					OutWaypoints.Append(Crossing);
+					return;
+				}
+				Points.Add(Goal); // schwimmend ans Ziel
+			}
+		}
 		OutWaypoints.Append(Points); // ohne Startpunkt
 		return;
 	}
@@ -1413,6 +1436,24 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		bWarnedNoNavigation = true;
 	}
 	OutWaypoints.Add(Goal);
+}
+
+double UMilCommandSubsystem::WaterDistance(const FVector& A, const FVector& B) const
+{
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	if (!Water.IsValid() || !Surfaces || !Surfaces->HasVolumeWith(Water))
+	{
+		return 0.0;
+	}
+	const double Length = FVector::Dist2D(A, B);
+	const int32 Samples = FMath::Clamp(FMath::CeilToInt(Length / 200.0), 1, 500);
+	int32 Wet = 0;
+	for (int32 k = 1; k <= Samples; ++k)
+	{
+		Wet += Surfaces->GetSurfaceAt(FMath::Lerp(A, B, static_cast<float>(k) / Samples)) == Water ? 1 : 0;
+	}
+	return Length * Wet / Samples;
 }
 
 void UMilCommandSubsystem::HandleUnitMovementFinished(FMilUnitId Unit)

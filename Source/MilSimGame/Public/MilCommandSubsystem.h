@@ -100,6 +100,10 @@ private:
 	void HandleOrderFinished(const FMilOrder& Order);
 	void StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrderExit Exit);
 	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
+	// Strecke (2D) im Wasser zwischen A und B (H2-M2), 0 = keine
+	double WaterDistance(const FVector& A, const FVector& B) const;
+	static constexpr float InfantryAgentRadius = 34.f;
+	static constexpr float InfantryAgentHeight = 144.f;
 	void HandleUnitMovementFinished(FMilUnitId Unit);
 	void HandleUnitRemoved(FMilUnitId Unit);
 

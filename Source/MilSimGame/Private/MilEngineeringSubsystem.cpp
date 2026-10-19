@@ -27,6 +27,7 @@
 #include "MilSmokeSubsystem.h"
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
+#include "MilNavigationUtils.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -2194,15 +2195,83 @@ float UMilEngineeringSubsystem::VehicleSpeedFactorAt(const FVector& Location, bo
 
 float UMilEngineeringSubsystem::BridgeLoadAt(const FVector& Location) const
 {
+	const FMilStructureState* Crossing = FindCrossingAt(Location);
+	return !Crossing ? -1.f : Crossing->Definition->bFord ? FordLoadTons : Crossing->Definition->BridgeLoadTons;
+}
+
+const FMilStructureState* UMilEngineeringSubsystem::FindCrossingAt(const FVector& Location) const
+{
 	for (const FMilStructureState& Structure : Structures)
 	{
-		if (!Structure.bDestroyed && Structure.Definition && Structure.Definition->BridgeLoadTons > 0.f && Structure.BuildProgress >= 1.f
-			&& MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 100.f))
+		if (!Structure.bDestroyed && Structure.Definition && (Structure.Definition->BridgeLoadTons > 0.f || Structure.Definition->bFord)
+			&& Structure.BuildProgress >= 1.f && MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 100.f))
 		{
-			return Structure.Definition->BridgeLoadTons;
+			return &Structure;
 		}
 	}
-	return -1.f;
+	return nullptr;
+}
+
+bool UMilEngineeringSubsystem::PlanViaCrossing(const FVector& From, const FVector& Goal, float AgentRadius, float AgentHeight, float WeightTons,
+	TSubclassOf<UNavigationQueryFilter> FilterClass, TArray<FVector>& OutWaypoints, double* OutCost) const
+{
+	auto Length = [](const FVector& Start, const TArray<FVector>& Path)
+	{
+		double Sum = 0.0;
+		FVector Last = Start;
+		for (const FVector& P : Path) { Sum += FVector::Dist2D(Last, P); Last = P; }
+		return Sum;
+	};
+	double Best = TNumericLimits<double>::Max();
+	for (const FMilStructureState& S : Structures)
+	{
+		if (S.bDestroyed || !S.Definition || S.BuildProgress < 1.f)
+		{
+			continue;
+		}
+		const bool bFord = S.Definition->bFord;
+		if (!bFord && (S.Definition->BridgeLoadTons <= 0.f || (WeightTons > 0.f && WeightTons > S.Definition->BridgeLoadTons)))
+		{
+			continue;
+		}
+		// Querung laeuft entlang ihrer lokalen X-Achse; Auffahrten je 3 m hinter den Enden
+		const FVector Axis = FRotator(0.f, S.Yaw, 0.f).Vector();
+		const FVector EndA = S.Location - Axis * (S.Definition->HalfExtent.X + 300.f);
+		const FVector EndB = S.Location + Axis * (S.Definition->HalfExtent.X + 300.f);
+		for (int32 Direction = 0; Direction < 2; ++Direction)
+		{
+			const FVector In = Direction == 0 ? EndA : EndB, Out = Direction == 0 ? EndB : EndA;
+			TArray<FVector> First, Second;
+			FVector InProjected = In, OutProjected = Out;
+			MilSim::Navigation::ProjectForAgent(GetWorld(), In, AgentRadius, AgentHeight, InProjected);
+			MilSim::Navigation::ProjectForAgent(GetWorld(), Out, AgentRadius, AgentHeight, OutProjected);
+			// Teilwege (enden vor dem Ziel, z. B. am Ufer) zaehlen nicht
+			const bool bFirst = MilSim::Navigation::FindPathForAgent(GetWorld(), From, InProjected, AgentRadius, AgentHeight, First, FilterClass)
+				&& !First.IsEmpty() && FVector::Dist2D(First.Last(), InProjected) <= 500.f;
+			const bool bSecond = bFirst && MilSim::Navigation::FindPathForAgent(GetWorld(), OutProjected, Goal, AgentRadius, AgentHeight, Second, FilterClass)
+				&& !Second.IsEmpty() && FVector::Dist2D(Second.Last(), Goal) <= 500.f;
+			if (!bFirst || !bSecond)
+			{
+				continue;
+			}
+			const double Cost = Length(From, First) + FVector::Dist2D(InProjected, OutProjected) + Length(OutProjected, Second);
+			if (Cost < Best)
+			{
+				Best = Cost;
+				OutWaypoints = First;
+				OutWaypoints.Add(FVector(In.X, In.Y, InProjected.Z)); // genau auf der Achse auffahren
+				OutWaypoints.Add(S.Location);
+				OutWaypoints.Add(FVector(Out.X, Out.Y, OutProjected.Z));
+				OutWaypoints.Add(OutProjected);
+				OutWaypoints.Append(Second);
+			}
+		}
+	}
+	if (OutCost)
+	{
+		*OutCost = Best;
+	}
+	return Best < TNumericLimits<double>::Max();
 }
 
 TArray<int32> UMilEngineeringSubsystem::SpawnSettlementBlock(const UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction)

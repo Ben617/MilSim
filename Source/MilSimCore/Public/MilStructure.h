@@ -171,6 +171,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain", meta = (ClampMin = "0"))
 	float BridgeLoadTons = 0.f;
 
+	// Furt (H2-M2): Wasser im Grundriss fuer Infanterie (langsam, InfantryFordSpeedFactor) und Landfahrzeuge jeder Last (VehicleSpeedFactor)
+	// passierbar; Querung entlang der lokalen X-Achse wie eine Bruecke
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain")
+	bool bFord = false;
+
 	// Platzhalterfarbe (A > 0: gesetzt), z. B. Wald gruen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Terrain")
 	FLinearColor PlaceholderColor = FLinearColor(0.f, 0.f, 0.f, 0.f);

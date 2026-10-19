@@ -134,6 +134,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
 	float InfantrySnowSpeedFactor = 0.6f;
 
+	// Gewaesser (H2-M2): Infanterie schwimmend bzw. in einer Furt (Faktor auf die Geschwindigkeit); Wegplanung waehlt Schwimmen nur, wenn
+	// die Strecke durchs Wasser, mit 1/Faktor gewichtet, kuerzer ist als der Weg ueber Bruecke oder Furt
+	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float InfantrySwimSpeedFactor = 0.25f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float InfantryFordSpeedFactor = 0.6f;
+
 	// Stellungswechsel der Fahrzeugartillerie nach einem Feuerauftrag (A-M6); 0 = aus
 	UPROPERTY(Config, EditAnywhere, Category = "Fire Support", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ArtilleryRelocateDistance = 20000.f;

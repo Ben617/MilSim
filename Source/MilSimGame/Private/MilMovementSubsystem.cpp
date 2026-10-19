@@ -1,6 +1,7 @@
 #include "MilMovementSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilSurfaceSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilMorale.h"
 #include "MilSimProfiling.h"
 #include "MilNavClearanceSubsystem.h"
@@ -52,13 +53,31 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 		// Unterdrueckung bremst (P4-M6)
 		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
 	}
-	// Schnee bremst die Infanterie (A-M2); Pruefung nur bei vorhandenen Schneeflaechen, je Einheit einmal je Sekunde
+	// Schnee (A-M2) und Wasser (H2-M2: schwimmend, in der Furt; Bruecke nicht) bremsen die Infanterie; Pruefung nur bei vorhandenen
+	// Schnee- bzw. Wasserflaechen, je Einheit einmal je Sekunde
 	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
 	++SurfaceStep;
-	if (Snow.IsValid() && Surfaces && (SurfaceStep % 20 == 1 ? Surfaces->HasVolumeWith(Snow) : !SurfaceFactors.IsEmpty()))
+	if (Snow.IsValid() && Surfaces && (SurfaceStep % 20 == 1 ? Surfaces->HasVolumeWith(Snow) || Surfaces->HasVolumeWith(Water) : !SurfaceFactors.IsEmpty()))
 	{
-		const float SnowFactor = GetDefault<UMilSimSettings>()->InfantrySnowSpeedFactor;
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		const float SnowFactor = Settings->InfantrySnowSpeedFactor;
+		const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		auto FactorAt = [&](const FVector& Location)
+		{
+			const FGameplayTag Surface = Surfaces->GetSurfaceAt(Location);
+			if (Surface == Snow)
+			{
+				return SnowFactor;
+			}
+			if (Water.IsValid() && Surface == Water)
+			{
+				const FMilStructureState* Crossing = Engineering ? Engineering->FindCrossingAt(Location) : nullptr;
+				return !Crossing ? Settings->InfantrySwimSpeedFactor : Crossing->Definition->bFord ? Settings->InfantryFordSpeedFactor : 1.f;
+			}
+			return 1.f;
+		};
 		if (SurfaceFactors.Num() != SpeedCapScratch.Num())
 		{
 			SurfaceFactors.Init(1.f, SpeedCapScratch.Num());
@@ -68,7 +87,7 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 		{
 			if ((i + SurfaceStep) % 20 == 0)
 			{
-				SurfaceFactors[i] = Surfaces->GetSurfaceAt(Transforms[i].Location) == Snow ? SnowFactor : 1.f;
+				SurfaceFactors[i] = FactorAt(Transforms[i].Location);
 			}
 			SpeedCapScratch[i] *= SurfaceFactors[i];
 		}

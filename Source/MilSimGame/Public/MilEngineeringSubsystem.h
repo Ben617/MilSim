@@ -8,6 +8,7 @@
 #include "MilEngineeringSubsystem.generated.h"
 
 class UMilUnitSubsystem;
+class UNavigationQueryFilter;
 class UMilCrewSubsystem;
 class UMilCoverSubsystem;
 class AActor;
@@ -214,8 +215,15 @@ public:
 	// Fahrzeuggeschwindigkeit am Ort (Wald), Kette weniger betroffen
 	float VehicleSpeedFactorAt(const FVector& Location, bool bTracked) const;
 	int32 NumSlowingStructures = 0; // Bauwerke mit VehicleSpeedFactor < 1 (ohne sie keine Pruefung)
-	// Traglast der intakten Bruecke am Ort in Tonnen, -1 = keine Bruecke
+	// Traglast der intakten Bruecke am Ort in Tonnen, -1 = keine Bruecke (Furt: jede Last, H2-M2)
 	float BridgeLoadAt(const FVector& Location) const;
+	static constexpr float FordLoadTons = 1000.f;
+	// Querung am Ort (H2-M2): intakte Bruecke oder Furt, nullptr = keine
+	const FMilStructureState* FindCrossingAt(const FVector& Location) const;
+	// Weg ueber die guenstigste Querung (Bruecke mit ausreichender Traglast oder Furt; H2-M1/M2), wenn kein durchgehender Weg besteht:
+	// Teilwege zur und von der Querung zaehlen nicht, Wegpunkte auf der Achse der Querung; OutCost = Weglaenge (2D)
+	bool PlanViaCrossing(const FVector& From, const FVector& Goal, float AgentRadius, float AgentHeight, float WeightTons,
+		TSubclassOf<UNavigationQueryFilter> FilterClass, TArray<FVector>& OutWaypoints, double* OutCost = nullptr) const;
 	// Ortschaftsbaustein (H-M6) zur Laufzeit setzen: Bauwerke (Actors) und Strassen (Untergrund); liefert die Bauwerksindizes
 	TArray<int32> SpawnSettlementBlock(const class UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction = FGameplayTag());
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
