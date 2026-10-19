@@ -99,6 +99,37 @@ struct MILSIMCORE_API FMilOrgAIParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "1", Units = "Seconds"))
 	float FireSupportInterval = 30.f;
+
+	// Fuehrungs-KI (Kapitel D, D-M7): oberste Verbaende ab Bataillon planen als Ganzes (Angriff mit Schwerpunkt, Verteidigung,
+	// Verzoegerung) und erteilen einen Verbandsauftrag, den die Doktrin in Teilauftraege mit Reserve zerlegt
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command")
+	bool bCommandAI = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "1", Units = "Seconds"))
+	float CommandInterval = 30.f;
+
+	// Angriff ab diesem Kraefteverhaeltnis (eigene handlungsfaehige Soldaten : bekannte Gegner im Lageraum)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "0"))
+	float AttackRatio = 2.f;
+
+	// Verzoegern unter diesem Anteil handlungsfaehiger Soldaten
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "0", ClampMax = "1"))
+	float DelayStrength = 0.5f;
+
+	// Lageraum (Radius um den eigenen Schwerpunkt) und Zellgroesse der Feindgruppen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CommandRadius = 40000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "100", Units = "Centimeters"))
+	float ClusterSize = 4000.f;
+
+	// Neuer Auftrag nur bei anderem Modus oder Zielwechsel ueber diese Strecke
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RetargetDistance = 5000.f;
+
+	// Ausweichstrecke beim Verzoegern
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Command", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DelayDistance = 6000.f;
 };
 
 UCLASS(BlueprintType)
@@ -194,8 +225,41 @@ struct FMilOrgAIActions
 	bool HasAny() const { return bSetPosture || bSetROE || bMove || bOrder || bMount || bDismountKeepCrew || bDismountDisabled; }
 };
 
+// Fuehrungs-KI (D-M7)
+enum class EMilCommandAIMode : uint8 { None, Defend, Attack, Delay };
+MILSIMCORE_API const TCHAR* LexToString(EMilCommandAIMode Mode);
+
+// Feindgruppe (Zelle der Kontaktliste)
+struct FMilEnemyGroup
+{
+	FVector Location = FVector::ZeroVector;
+	int32 Count = 0;
+};
+
+struct FMilCommandAIPerception
+{
+	FVector OwnCentroid = FVector::ZeroVector;
+	int32 ActiveUnits = 0;
+	int32 InitialUnits = 0;
+	TArray<FMilEnemyGroup> Enemies;	// im Lageraum
+	bool bHasObjective = false;			// Angriffsziel des Szenarios (Fuehrungsmittel Ziel der Fraktion)
+	FVector Objective = FVector::ZeroVector;
+};
+
+struct FMilCommandAIDecision
+{
+	EMilCommandAIMode Mode = EMilCommandAIMode::None;
+	FVector Target = FVector::ZeroVector;
+};
+
 namespace MilSim::OrgAI
 {
+	// Fuehrungs-KI (D-M7): Verzoegern bei Schwaeche; Angriff bei Ueberlegenheit auf den Schwerpunkt (schwaechste nahe Feindgruppe)
+	// bzw. das Szenarioziel ohne Feindlage; sonst Verteidigen am eigenen Ort
+	MILSIMCORE_API FMilCommandAIDecision DecideCommand(const FMilCommandAIPerception& Perception, const FMilOrgAIParams& Params);
+	// Kontakte in Zellen buendeln (deterministisch nach Zellindex)
+	MILSIMCORE_API void GroupEnemies(TConstArrayView<FVector> Locations, float CellSize, TArray<FMilEnemyGroup>& Out);
+
 	// Eine Entscheidung; aktualisiert das Gedaechtnis (DeltaSeconds = Zeit seit der letzten Entscheidung)
 	MILSIMCORE_API FMilOrgAIActions Decide(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception,
 		const FMilOrgAIParams& Params, float DeltaSeconds);

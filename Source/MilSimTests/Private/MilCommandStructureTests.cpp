@@ -6,6 +6,8 @@
 #include "MilControlMeasure.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilReportSubsystem.h"
+#include "MilOrgAISubsystem.h"
+#include "MilOrgAI.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 #include "MilTactics.h"
@@ -607,6 +609,96 @@ bool FMilReportIntegrationTest::RunTest(const FString& Parameters)
 		// Fremde Sicht: ohne Aufklaerung keine Zeichen
 		Reports->CollectSymbols(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red")), FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")), Symbols);
 		TestFalse(TEXT("Gegner sieht nichts"), Symbols.ContainsByPredicate([&](const FMilSymbol& S) { return S.Org == Platoon || S.Org == Tanks; }));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// D-M7: Fuehrungs-KI - Entscheidung (Verzoegern, Angriff auf den Schwerpunkt, Szenarioziel, Verteidigen), Feindgruppen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommandAICoreTest, "MilSim.Core.CommandAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommandAICoreTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::OrgAI;
+	FMilOrgAIParams Params;
+	FMilCommandAIPerception P;
+	P.InitialUnits = 100;
+	P.ActiveUnits = 100;
+	TestEqual(TEXT("Ohne Feind und Ziel verteidigen"), DecideCommand(P, Params).Mode, EMilCommandAIMode::Defend);
+	P.bHasObjective = true;
+	P.Objective = FVector(20000.f, 0.f, 0.f);
+	const FMilCommandAIDecision ToObjective = DecideCommand(P, Params);
+	TestTrue(TEXT("Angriff auf das Szenarioziel"), ToObjective.Mode == EMilCommandAIMode::Attack && ToObjective.Target.Equals(P.Objective));
+	// Feindgruppen: 30 bei (10000, 0) und 5 bei (12000, 8000)
+	TArray<FVector> Contacts;
+	for (int32 k = 0; k < 30; ++k) { Contacts.Add(FVector(10000.f + k, 0.f, 0.f)); }
+	for (int32 k = 0; k < 5; ++k) { Contacts.Add(FVector(12000.f, 8000.f + k, 0.f)); }
+	GroupEnemies(Contacts, Params.ClusterSize, P.Enemies);
+	TestEqual(TEXT("Zwei Feindgruppen"), P.Enemies.Num(), 2);
+	const FMilCommandAIDecision Main = DecideCommand(P, Params);
+	TestTrue(TEXT("Schwerpunkt auf der schwachen Gruppe"), Main.Mode == EMilCommandAIMode::Attack && FVector::Dist2D(Main.Target, FVector(12000.f, 8000.f, 0.f)) < 100.f);
+	P.ActiveUnits = 60;
+	TestEqual(TEXT("Unterlegen: verteidigen"), DecideCommand(P, Params).Mode, EMilCommandAIMode::Defend);
+	P.ActiveUnits = 40;
+	const FMilCommandAIDecision Delay = DecideCommand(P, Params);
+	TestTrue(TEXT("Geschwaecht: verzoegern vom Feind weg"), Delay.Mode == EMilCommandAIMode::Delay && Delay.Target.X < 0.f);
+	return true;
+}
+
+// D-M7: gegnerisches Bataillon erkennt einen Zug, greift mit zwei Kompanien an (Reserve folgt) und weicht nach Verlusten aus
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommandAIIntegrationTest, "MilSim.Game.Integration.CommandAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommandAIIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		MilTest::SetAIEnabled(true);
+		UMilOrgAISubsystem* AI = C.World->GetSubsystem<UMilOrgAISubsystem>();
+		AI->GetParamsMutable().CommandInterval = 1.f;
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Battalion.DA_Org_Battalion"));
+		const FMilOrgId Battalion = Template ? C.Orgs->SpawnFromTemplate(*Template, Red, FTransform(FRotator(0.f, 180.f, 0.f), FVector(6000.f, 0.f, 0.f)), 250.f) : FMilOrgId();
+		const FMilOrgId Platoon = C.Spawn(TEXT("DA_Org_Platoon"), FVector(-2000.f, 0.f, 0.f));
+		if (!TestTrue(TEXT("Verbaende"), Battalion.IsValid() && Platoon.IsValid()))
+		{
+			return true;
+		}
+		FMilCommandAIDecision State;
+		for (int32 k = 0; k < 30 && !(AI->GetCommandState(Battalion, State) && State.Mode == EMilCommandAIMode::Attack); ++k)
+		{
+			C.Simulation->RunStepsImmediately(20);
+		}
+		TestEqual(TEXT("Bataillon greift an"), State.Mode, EMilCommandAIMode::Attack);
+		TestTrue(TEXT("Ziel beim Zug"), FVector::Dist2D(State.Target, C.CenterOf(Platoon)) < 4000.f);
+		C.Simulation->RunStepsImmediately(40);
+		const UMilOrderSubsystem* Orders = C.World->GetSubsystem<UMilOrderSubsystem>();
+		int32 Assaulting = 0;
+		for (const FMilOrgId Child : C.Orgs->GetModel().FindOrg(Battalion)->Children)
+		{
+			const FMilOrder* O = Orders->FindOrder(C.Orgs->GetModel().FindOrg(Child)->CurrentCommand);
+			Assaulting += O && O->Type == MilSimTags::Command_Assault ? 1 : 0;
+		}
+		TestEqual(TEXT("Zwei Kompanien greifen an, eine Reserve"), Assaulting, 2);
+		// Verluste: Bataillon weicht aus
+		C.Wound(Battalion, 0.6f);
+		for (int32 k = 0; k < 30 && !(AI->GetCommandState(Battalion, State) && State.Mode == EMilCommandAIMode::Delay); ++k)
+		{
+			C.Simulation->RunStepsImmediately(20);
+		}
+		TestEqual(TEXT("Bataillon verzoegert"), State.Mode, EMilCommandAIMode::Delay);
 		return true;
 	}));
 	Finish();

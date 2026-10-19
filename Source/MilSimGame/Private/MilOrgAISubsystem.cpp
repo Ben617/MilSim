@@ -1,4 +1,5 @@
 #include "MilOrgAISubsystem.h"
+#include "MilControlMeasureSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "HAL/IConsoleManager.h"
@@ -49,6 +50,7 @@ void UMilOrgAISubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UMilOrgAISubsystem::Deinitialize()
 {
 	Memories.Reset();
+	CommandMemories.Reset();
 	Super::Deinitialize();
 }
 
@@ -86,9 +88,121 @@ void UMilOrgAISubsystem::SimulateStep(float StepSeconds)
 			&& Node->DoctrineRole != FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Logistics"), false)
 			&& Node->DoctrineRole != FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Maintenance"), false))
 		{
+			if (Params.bCommandAI && IsCommandEchelon(Node->Echelon))
+			{
+				continue; // Grossverbaende fuehrt die Fuehrungs-KI (eigener Takt)
+			}
 			DecideFor(Roots[r], Memories.FindOrAdd(Roots[r]), Elapsed);
 		}
 	}
+	// Fuehrungs-KI (D-M7): Grossverbaende ab Bataillon, gestaffelt im CommandInterval (neue Verbaende sofort)
+	if (Params.bCommandAI)
+	{
+		const int32 CommandSteps = FMath::Max(1, FMath::RoundToInt(Params.CommandInterval / FMath::Max(StepSeconds, UE_KINDA_SMALL_NUMBER)));
+		for (int32 r = 0; r < Roots.Num(); ++r)
+		{
+			if ((DecisionStep + r * 7) % CommandSteps != 0 && CommandMemories.Contains(Roots[r]))
+			{
+				continue;
+			}
+			const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Roots[r]);
+			if (Node && Node->Faction.IsValid() && Node->Faction != PlayerFaction && IsCommandEchelon(Node->Echelon))
+			{
+				DecideCommandFor(Roots[r]);
+			}
+		}
+	}
+}
+
+bool UMilOrgAISubsystem::IsCommandEchelon(const FGameplayTag& Echelon) const
+{
+	const FString Name = Echelon.ToString();
+	return Name.EndsWith(TEXT(".Battalion")) || Name.EndsWith(TEXT(".Brigade")) || Name.EndsWith(TEXT(".Division"));
+}
+
+bool UMilOrgAISubsystem::GetCommandState(FMilOrgId Org, FMilCommandAIDecision& OutDecision) const
+{
+	if (const FCommandMemory* Memory = CommandMemories.Find(Org))
+	{
+		OutDecision = Memory->Decision;
+		return true;
+	}
+	return false;
+}
+
+void UMilOrgAISubsystem::DecideCommandFor(FMilOrgId Org)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org);
+	TArray<FMilUnitId> Units;
+	OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, Units);
+	FCommandMemory& Memory = CommandMemories.FindOrAdd(Org);
+	if (Memory.InitialUnits == 0)
+	{
+		Memory.InitialUnits = Units.Num();
+	}
+	Units.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+	FMilCommandAIPerception Perception;
+	Perception.InitialUnits = Memory.InitialUnits;
+	Perception.ActiveUnits = Units.Num();
+	if (Units.IsEmpty() || !Store.ComputeCentroid(Units, Perception.OwnCentroid))
+	{
+		return;
+	}
+	// Feindlage aus der Kontaktliste der Fraktion (frische Kontakte im Lageraum)
+	if (const FMilContactList* Contacts = PerceptionSubsystem->FindContacts(Node->Faction))
+	{
+		TArray<const FMilContact*> Sorted;
+		Contacts->GetSorted(Sorted);
+		TArray<FVector> Locations;
+		const double Now = PerceptionSubsystem->GetTime();
+		for (const FMilContact* Contact : Sorted)
+		{
+			if (Now - Contact->LastUpdateTime <= 60.0 && Store.CanAct(Contact->Unit)
+				&& FVector::DistSquared2D(Contact->Location, Perception.OwnCentroid) <= FMath::Square(Params.CommandRadius))
+			{
+				Locations.Add(Contact->Location);
+			}
+		}
+		MilSim::OrgAI::GroupEnemies(Locations, Params.ClusterSize, Perception.Enemies);
+	}
+	// Szenarioziel: naechstes Fuehrungsmittel "Ziel" der Fraktion
+	if (const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>())
+	{
+		float Best = TNumericLimits<float>::Max();
+		for (const FMilControlMeasure& Measure : Measures->GetAll())
+		{
+			if (Measure.Type == EMilControlMeasureType::Objective && Measure.Faction == Node->Faction)
+			{
+				const FVector2D C = MilSim::ControlMeasures::Center(Measure);
+				const float D = FVector2D::DistSquared(C, FVector2D(Perception.OwnCentroid));
+				if (D < Best)
+				{
+					Best = D;
+					Perception.bHasObjective = true;
+					Perception.Objective = FVector(C, Perception.OwnCentroid.Z);
+				}
+			}
+		}
+	}
+	const FMilCommandAIDecision Decision = MilSim::OrgAI::DecideCommand(Perception, Params);
+	if (Decision.Mode == EMilCommandAIMode::None
+		|| (Decision.Mode == Memory.Decision.Mode && FVector::DistSquared2D(Decision.Target, Memory.Decision.Target) < FMath::Square(Params.RetargetDistance)))
+	{
+		return;
+	}
+	// Verteidigung am selben Ort nicht neu befehlen, solange der Verband dort steht
+	UE_LOG(LogMilSimOrg, Log, TEXT("Fuehrungs-KI '%s': %s -> %s auf %s (aktiv %d/%d, Feindgruppen %d)"), *Node->Name, LexToString(Memory.Decision.Mode),
+		LexToString(Decision.Mode), *Decision.Target.ToCompactString(), Perception.ActiveUnits, Perception.InitialUnits, Perception.Enemies.Num());
+	Memory.Decision = Decision;
+	++CommandDecisions;
+	FMilCommandRequest Request;
+	Request.IssuerFaction = Node->Faction;
+	Request.CommandType = Decision.Mode == EMilCommandAIMode::Attack ? MilSimTags::Command_Assault
+		: Decision.Mode == EMilCommandAIMode::Delay ? MilSimTags::Command_Delay : MilSimTags::Command_Defend;
+	Request.TargetLocation = Decision.Target;
+	Request.Units = Units;
+	CommandSubsystem->SubmitRequest(Request);
 }
 
 void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float DeltaSeconds)

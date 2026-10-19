@@ -29,6 +29,10 @@ public:
 	// Zustand eines KI-Verbandes (false, wenn der Verband nicht von der KI gefuehrt wird)
 	bool GetOrgState(FMilOrgId Org, EMilOrgAIState& OutState) const;
 
+	// Fuehrungs-KI (D-M7): aktueller Modus und Ziel eines Grossverbandes (false, wenn nicht von ihr gefuehrt)
+	bool GetCommandState(FMilOrgId Org, FMilCommandAIDecision& OutDecision) const;
+	int32 NumCommandDecisions() const { return CommandDecisions; }
+
 	// Entscheidungstakt neu beginnen (Szenariostart, siehe UMilSimulationSubsystem::ResetStepPhase)
 	void ResetDecisionTimer() { DecisionTimer = 0.f; DecisionStep = 0; }
 
@@ -38,6 +42,12 @@ public:
 
 private:
 	void DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float DeltaSeconds);
+	// Fuehrungs-KI (D-M7)
+	bool IsCommandEchelon(const FGameplayTag& Echelon) const;
+	void DecideCommandFor(FMilOrgId Org);
+	struct FCommandMemory { FMilCommandAIDecision Decision; int32 InitialUnits = 0; };
+	TMap<FMilOrgId, FCommandMemory> CommandMemories;
+	int32 CommandDecisions = 0;
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;

@@ -22,8 +22,102 @@ const TCHAR* LexToString(EMilOrgAIState State)
 	return TEXT("?");
 }
 
+const TCHAR* LexToString(EMilCommandAIMode Mode)
+{
+	switch (Mode)
+	{
+	case EMilCommandAIMode::Defend: return TEXT("Verteidigen");
+	case EMilCommandAIMode::Attack: return TEXT("Angriff");
+	case EMilCommandAIMode::Delay: return TEXT("Verzoegern");
+	default: return TEXT("-");
+	}
+}
+
 namespace MilSim::OrgAI
 {
+	void GroupEnemies(TConstArrayView<FVector> Locations, float CellSize, TArray<FMilEnemyGroup>& Out)
+	{
+		Out.Reset();
+		TMap<FIntPoint, int32> Cells;
+		TArray<FIntPoint> Keys;
+		TArray<FVector> Sums;
+		for (const FVector& L : Locations)
+		{
+			const FIntPoint Key(FMath::FloorToInt(L.X / CellSize), FMath::FloorToInt(L.Y / CellSize));
+			int32& Index = Cells.FindOrAdd(Key, INDEX_NONE);
+			if (Index == INDEX_NONE)
+			{
+				Index = Out.Num();
+				Out.AddDefaulted();
+				Keys.Add(Key);
+				Sums.Add(FVector::ZeroVector);
+			}
+			Sums[Index] += L;
+			++Out[Index].Count;
+		}
+		for (int32 k = 0; k < Out.Num(); ++k)
+		{
+			Out[k].Location = Sums[k] / Out[k].Count;
+		}
+		// deterministisch: nach Zelle sortieren
+		TArray<int32> Order;
+		for (int32 k = 0; k < Out.Num(); ++k) { Order.Add(k); }
+		Order.Sort([&Keys](int32 A, int32 B) { return Keys[A].X != Keys[B].X ? Keys[A].X < Keys[B].X : Keys[A].Y < Keys[B].Y; });
+		TArray<FMilEnemyGroup> Sorted;
+		for (const int32 k : Order) { Sorted.Add(Out[k]); }
+		Out = MoveTemp(Sorted);
+	}
+
+	FMilCommandAIDecision DecideCommand(const FMilCommandAIPerception& Perception, const FMilOrgAIParams& Params)
+	{
+		FMilCommandAIDecision Decision;
+		if (Perception.ActiveUnits <= 0)
+		{
+			return Decision;
+		}
+		int32 EnemyCount = 0;
+		FVector EnemySum = FVector::ZeroVector;
+		for (const FMilEnemyGroup& Group : Perception.Enemies)
+		{
+			EnemyCount += Group.Count;
+			EnemySum += Group.Location * Group.Count;
+		}
+		const float Strength = Perception.InitialUnits > 0 ? static_cast<float>(Perception.ActiveUnits) / Perception.InitialUnits : 1.f;
+		if (Strength < Params.DelayStrength && EnemyCount > 0)
+		{
+			// vom Gegner weg ausweichen
+			const FVector Away = (Perception.OwnCentroid - EnemySum / EnemyCount).GetSafeNormal2D();
+			Decision.Mode = EMilCommandAIMode::Delay;
+			Decision.Target = Perception.OwnCentroid + (Away.IsNearlyZero() ? FVector(-1.f, 0.f, 0.f) : Away) * Params.DelayDistance;
+			return Decision;
+		}
+		if (EnemyCount == 0)
+		{
+			Decision.Mode = Perception.bHasObjective && Strength >= 0.75f ? EMilCommandAIMode::Attack : EMilCommandAIMode::Defend;
+			Decision.Target = Decision.Mode == EMilCommandAIMode::Attack ? Perception.Objective : Perception.OwnCentroid;
+			return Decision;
+		}
+		if (Perception.ActiveUnits >= Params.AttackRatio * EnemyCount)
+		{
+			// Schwerpunkt: schwaechste Gruppe, naehere bevorzugt (Gruppenstaerke + Entfernung je ClusterSize)
+			float Best = TNumericLimits<float>::Max();
+			for (const FMilEnemyGroup& Group : Perception.Enemies)
+			{
+				const float Score = Group.Count + FVector::Dist2D(Group.Location, Perception.OwnCentroid) / FMath::Max(1.f, Params.ClusterSize);
+				if (Score < Best)
+				{
+					Best = Score;
+					Decision.Target = Group.Location;
+				}
+			}
+			Decision.Mode = EMilCommandAIMode::Attack;
+			return Decision;
+		}
+		Decision.Mode = EMilCommandAIMode::Defend;
+		Decision.Target = Perception.OwnCentroid;
+		return Decision;
+	}
+
 	static FMilOrgAIActions DecideCore(FMilOrgAIMemory& Memory, const FMilOrgAIPerception& Perception, const FMilOrgAIParams& Params, float DeltaSeconds)
 	{
 		FMilOrgAIActions Actions;
