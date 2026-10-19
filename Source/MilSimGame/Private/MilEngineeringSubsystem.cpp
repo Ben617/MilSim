@@ -20,6 +20,8 @@
 #include "MilOrgAISubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "HAL/IConsoleManager.h"
+#include "MilScenarioSettingsActor.h"
+#include "MilSpatialGrid.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -82,6 +84,8 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	UpdateMinefields();
 	UpdateIEDs();
 	UpdateCrushing();
+	UpdateLaying();
+	UpdateAntiPersonnelMines();
 	AIAccumulator += UpdateSeconds;
 	if (AIAccumulator >= AIEngineeringSeconds)
 	{
@@ -384,30 +388,7 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 		if (Definition.BuildMaterial > 0.f)
 		{
 			const float Needed = FMath::Min(Structure.BuildProgress + Progress, 1.f) * Definition.BuildMaterial - Task.MaterialPaid;
-			float Paid = 0.f;
-			UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
-			if (Vehicles && Needed > 0.f)
-			{
-				FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
-				for (int32 v = 0; v < VStore.Num() && Paid < Needed; ++v)
-				{
-					if (VStore.GetIdentities()[v].Faction == Structure.Faction && !VStore.GetStates()[v].bDestroyed
-						&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Structure.Location) <= FMath::Square(MaterialRange))
-					{
-						Paid += VStore.GetRuntimesMutable()[v].Cargo.Remove(Material, Needed - Paid);
-					}
-				}
-			}
-			UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>();
-			if (Logistics && Paid < Needed)
-			{
-				const int32 Depot = Logistics->FindDepotAt(Structure.Location, Structure.Faction);
-				if (FMilDepotState* State = Logistics->GetDepotMutable(Depot); State
-					&& FVector::DistSquared2D(State->Location, Structure.Location) <= FMath::Square(State->Radius + MaterialRange))
-				{
-					Paid += State->Stock.Remove(Material, Needed - Paid);
-				}
-			}
+			const float Paid = Needed > 0.f ? TakeSupply(Structure.Location, Structure.Faction, Material, Needed) : 0.f;
 			Task.MaterialPaid += Paid;
 			if (Paid < Needed)
 			{
@@ -558,7 +539,7 @@ void UMilEngineeringSubsystem::UpdateMinefields()
 			for (int32 f = 0; f < Minefields.Num(); ++f)
 			{
 				FMilMinefieldState& Field = Minefields[f];
-				if (Field.Mines <= 0 || !MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location) || IsInClearedLane(f, Location))
+				if (Field.Mines <= 0 || Field.bAntiPersonnel || !MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location) || IsInClearedLane(f, Location))
 				{
 					continue;
 				}
@@ -987,9 +968,13 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 
 bool UMilEngineeringSubsystem::CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason) const
 {
+	return CanPlaceArea(Definition.HalfExtent, Location, Yaw, true, OutReason);
+}
+
+bool UMilEngineeringSubsystem::CanPlaceArea(const FVector2D& Half, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason) const
+{
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
 	const FRotator Rotation(0.f, Yaw, 0.f);
-	const FVector2D& Half = Definition.HalfExtent;
 	const FVector Points[] = { Location,
 		Location + Rotation.RotateVector(FVector(Half.X, Half.Y, 0.f)), Location + Rotation.RotateVector(FVector(Half.X, -Half.Y, 0.f)),
 		Location + Rotation.RotateVector(FVector(-Half.X, Half.Y, 0.f)), Location + Rotation.RotateVector(FVector(-Half.X, -Half.Y, 0.f)) };
@@ -1015,7 +1000,7 @@ bool UMilEngineeringSubsystem::CanPlaceStructure(const UMilStructureDefinition& 
 		}
 	}
 	// Ueberlappung mit vorhandenen Bauwerken (Ecken bzw. Mitte im anderen Grundriss)
-	for (const FMilStructureState& Other : Structures)
+	for (const FMilStructureState& Other : bCheckStructures ? TConstArrayView<FMilStructureState>(Structures) : TConstArrayView<FMilStructureState>())
 	{
 		if (Other.bDestroyed || !Other.Definition)
 		{
@@ -1039,5 +1024,206 @@ bool UMilEngineeringSubsystem::CanPlaceStructure(const UMilStructureDefinition& 
 		}
 	}
 	return true;
+}
+
+float UMilEngineeringSubsystem::TakeSupply(const FVector& Location, const FGameplayTag& Faction, const FGameplayTag& Supply, float Amount)
+{
+	float Paid = 0.f;
+	if (UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+		for (int32 v = 0; v < VStore.Num() && Paid < Amount; ++v)
+		{
+			if (VStore.GetIdentities()[v].Faction == Faction && !VStore.GetStates()[v].bDestroyed
+				&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Location) <= FMath::Square(MaterialRange))
+			{
+				Paid += VStore.GetRuntimesMutable()[v].Cargo.Remove(Supply, Amount - Paid);
+			}
+		}
+	}
+	UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>();
+	if (Logistics && Paid < Amount)
+	{
+		const int32 Depot = Logistics->FindDepotAt(Location, Faction);
+		if (FMilDepotState* State = Logistics->GetDepotMutable(Depot); State
+			&& FVector::DistSquared2D(State->Location, Location) <= FMath::Square(State->Radius + MaterialRange))
+		{
+			Paid += State->Stock.Remove(Supply, Amount - Paid);
+		}
+	}
+	return Paid;
+}
+
+bool UMilEngineeringSubsystem::AntiPersonnelMinesAllowed(const UWorld* World)
+{
+	const AMilScenarioSettingsActor* Settings = AMilScenarioSettingsActor::Find(World);
+	return Settings && Settings->bAntiPersonnelMines;
+}
+
+bool UMilEngineeringSubsystem::IsLayingMines(int32 Field) const
+{
+	return LayTasks.ContainsByPredicate([Field](const FLayTask& Task) { return Task.Field == Field; });
+}
+
+int32 UMilEngineeringSubsystem::StartLayMines(TConstArrayView<FMilUnitId> Units, const FVector& Location, float Yaw, const FGameplayTag& Faction,
+	bool bAntiPersonnel, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Minen verlegen: %s"), Reason); return INDEX_NONE; };
+	if (bAntiPersonnel && !AntiPersonnelMinesAllowed(GetWorld()))
+	{
+		return Fail(TEXT("Schuetzenminen im Szenario nicht erlaubt"));
+	}
+	FGameplayTagContainer Laying;
+	Laying.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineLaying"), false));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Workers;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (Store.CanAct(Unit) && UnitSubsystem->HasAnyAbility(Unit, Laying))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	if (Workers.IsEmpty())
+	{
+		return Fail(TEXT("keine Pioniere mit Faehigkeit Minen verlegen"));
+	}
+	FMilMinefieldState Field;
+	Field.Location = Location;
+	Field.HalfExtent = MineFieldHalfExtent();
+	Field.Yaw = Yaw;
+	Field.Faction = Faction;
+	Field.bAntiPersonnel = bAntiPersonnel;
+	Field.Mines = 0;
+	Field.MinesTarget = bAntiPersonnel ? AntiPersonnelMinesPerField : AntiTankMinesPerField;
+	Field.FullDensityPerMeter = bAntiPersonnel ? 0.15f : 0.1f;
+	Field.DensityPerMeter = 0.f;
+	if (bAntiPersonnel)
+	{
+		Field.Damage = 120.f;
+		Field.Penetration = 3.f;
+	}
+	Field.RandomSeed = static_cast<int32>(GetTypeHash(Location)) ^ Minefields.Num();
+	Field.KnownBy.Add(Faction);
+	const int32 Index = RegisterMinefield(Field);
+	FLayTask& Task = LayTasks.AddDefaulted_GetRef();
+	Task.Field = Index;
+	Task.Workers = Workers;
+	Task.Faction = Faction;
+	Task.Supply = FGameplayTag::RequestGameplayTag(bAntiPersonnel ? TEXT("MilSim.Supply.Mines.AntiPersonnel") : TEXT("MilSim.Supply.Mines.AntiTank"), false);
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = Workers;
+		Move.TargetLocation = Location;
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("%s verlegen bei %s: %d Pioniere"), bAntiPersonnel ? TEXT("Schuetzenminen") : TEXT("Panzerminen"),
+		*Location.ToCompactString(), Workers.Num());
+	return Index;
+}
+
+void UMilEngineeringSubsystem::UpdateLaying()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (int32 t = LayTasks.Num() - 1; t >= 0; --t)
+	{
+		FLayTask& Task = LayTasks[t];
+		if (!Minefields.IsValidIndex(Task.Field))
+		{
+			LayTasks.RemoveAt(t);
+			continue;
+		}
+		FMilMinefieldState& Field = Minefields[Task.Field];
+		int32 Working = 0;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const int32 i = Store.IndexOf(Unit);
+			Working += i != INDEX_NONE && MilSim::Health::CanAct(Store.GetHealth()[i]) && !CrewSubsystem->IsInVehicle(i)
+				&& MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Store.GetTransforms()[i].Location, WorkRange) ? 1 : 0;
+		}
+		if (Working == 0)
+		{
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.IdleSeconds > 180.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Minenfeld %d: Verlegen aufgegeben (keine Pioniere), %d Minen"), Task.Field, Field.Mines);
+				LayTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		Task.IdleSeconds = 0.f;
+		Task.Work += Working * UpdateSeconds;
+		bool bOutOfSupply = false;
+		while (Task.Work >= LaySecondsPerMine && Field.Mines < Field.MinesTarget)
+		{
+			if (TakeSupply(Field.Location, Task.Faction, Task.Supply, 1.f) < 1.f)
+			{
+				bOutOfSupply = true;
+				break;
+			}
+			Task.Work -= LaySecondsPerMine;
+			++Field.Mines;
+			Field.DensityPerMeter = Field.FullDensityPerMeter * Field.Mines / FMath::Max(1, Field.MinesTarget);
+		}
+		if (bOutOfSupply || Field.Mines >= Field.MinesTarget)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Minenfeld %d %s: %d von %d Minen"), Task.Field, bOutOfSupply ? TEXT("ohne Nachschub beendet") : TEXT("fertig"),
+				Field.Mines, Field.MinesTarget);
+			LayTasks.RemoveAt(t);
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::UpdateAntiPersonnelMines()
+{
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	if (!Simulation || !Combat || Simulation->GetSpatialGrid().Num() != Store.Num())
+	{
+		return;
+	}
+	TArray<int32> Near;
+	for (int32 f = 0; f < Minefields.Num(); ++f)
+	{
+		FMilMinefieldState& Field = Minefields[f];
+		if (!Field.bAntiPersonnel || Field.Mines <= 0)
+		{
+			continue;
+		}
+		Simulation->GetSpatialGrid().QueryRadius(Field.Location, static_cast<float>(Field.HalfExtent.Size()), Near);
+		Near.Sort();
+		for (const int32 i : Near)
+		{
+			const FVector Location = Store.GetTransforms()[i].Location;
+			const float Moved = static_cast<float>(Store.GetMovements()[i].Velocity.Size2D()) * UpdateSeconds;
+			if (Moved < 10.f || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i)
+				|| !MilSim::Structure::Contains(Field.Location, Field.Yaw, Field.HalfExtent, Location) || IsInClearedLane(f, Location))
+			{
+				continue;
+			}
+			// Leger beim Verlegen loesen nicht aus
+			const FMilUnitId Unit = Store.GetIdentities()[i].Id;
+			if (LayTasks.ContainsByPredicate([f, Unit](const FLayTask& Task) { return Task.Field == f && Task.Workers.Contains(Unit); }))
+			{
+				continue;
+			}
+			FRandomStream Random(Field.RandomSeed);
+			const bool bTrigger = Random.FRand() < MilSim::Structure::MineTriggerChance(Field.DensityPerMeter, Moved);
+			Field.RandomSeed = Random.GetCurrentSeed();
+			if (!bTrigger)
+			{
+				continue;
+			}
+			--Field.Mines;
+			Field.KnownBy.Add(Store.GetIdentities()[i].Faction);
+			UE_LOG(LogMilSim, Log, TEXT("Schuetzenmine im Feld %d trifft %s"), f, *Unit.ToString());
+			Combat->DetonateAt(Location, Field.Damage, 150.f, 500.f, Field.Faction);
+			break; // je Feld und Pruefung hoechstens eine Ausloesung
+		}
+	}
 }
 

@@ -29,6 +29,11 @@ AMilBuildPreviewActor::AMilBuildPreviewActor()
 
 void AMilBuildPreviewActor::ShowAt(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, bool bValid)
 {
+	ShowArea(Definition.HalfExtent, FMath::Clamp(Definition.Height, 20.f, 120.f), Location, Yaw, bValid);
+}
+
+void AMilBuildPreviewActor::ShowArea(const FVector2D& HalfExtent, float Height, const FVector& Location, float Yaw, bool bValid)
+{
 	if (!Material)
 	{
 		Material = Mesh->CreateDynamicMaterialInstance(0);
@@ -38,8 +43,7 @@ void AMilBuildPreviewActor::ShowAt(const UMilStructureDefinition& Definition, co
 		Material->SetVectorParameterValue(TEXT("Color"), bValid ? FLinearColor(0.1f, 0.9f, 0.2f) : FLinearColor(0.95f, 0.1f, 0.1f));
 		Material->SetScalarParameterValue(TEXT("Opacity"), 0.45f);
 	}
-	const float Height = FMath::Clamp(Definition.Height, 20.f, 120.f);
-	Mesh->SetRelativeScale3D(FVector(Definition.HalfExtent.X * 2.f / 100.f, Definition.HalfExtent.Y * 2.f / 100.f, Height / 100.f));
+	Mesh->SetRelativeScale3D(FVector(HalfExtent.X * 2.f / 100.f, HalfExtent.Y * 2.f / 100.f, Height / 100.f));
 	SetActorLocationAndRotation(Location + FVector(0.f, 0.f, Height * 0.5f), FRotator(0.f, Yaw, 0.f));
 	SetActorHiddenInGame(false);
 }

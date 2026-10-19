@@ -290,6 +290,20 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Entschaerfen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"));
 			continue;
 		}
+		// Minen verlegen (Z-M5): Ausrichtung aus der Vorschau, sonst vom Schwerpunkt zum Ziel
+		if (Pending.Request.CommandType == MilSimTags::Command_LayMines)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FVector Centroid = Pending.Request.TargetLocation;
+			UnitSubsystem->GetStore().ComputeCentroid(Units, Centroid);
+			const FVector Facing = (Pending.Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);
+			const float Yaw = Pending.Request.bHasTargetYaw ? Pending.Request.TargetYaw : Facing.SizeSquared() > 1.f ? static_cast<float>(Facing.Rotation().Yaw) : 0.f;
+			const bool bAntiPersonnel = Pending.Request.ParameterTag.MatchesTagExact(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiPersonnel"), false));
+			FString LayReason;
+			const int32 Field = Engineering ? Engineering->StartLayMines(Units, Pending.Request.TargetLocation, Yaw, Pending.Request.IssuerFaction, bAntiPersonnel, &LayReason) : INDEX_NONE;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Minen verlegen %s %s"), *Pending.Id.ToString(), Field != INDEX_NONE ? TEXT("begonnen") : TEXT("nicht moeglich"), *LayReason);
+			continue;
+		}
 		// Gasse raeumen (ENG-M5)
 		if (Pending.Request.CommandType == MilSimTags::Command_ClearLane)
 		{
@@ -1408,6 +1422,12 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Clearing); }))
 		{
 			OutCommands.AddTag(MilSimTags::Command_ClearLane);
+		}
+		FGameplayTagContainer Laying;
+		Laying.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineLaying"), false));
+		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Laying); }))
+		{
+			OutCommands.AddTag(MilSimTags::Command_LayMines);
 		}
 		FGameplayTagContainer EOD;
 		EOD.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.EOD"), false));

@@ -36,6 +36,11 @@ struct FMilMinefieldState
 	int32 Mines = 20;						// Restbestand (jede Ausloesung verbraucht eine)
 	float Damage = 800.f;
 	float Penetration = 150.f;
+	// Z-M5: Schuetzenminen (Soldaten loesen aus, Splitter; Fahrzeuge nicht), Zielbestand beim Verlegen, Zufall des Feldes
+	bool bAntiPersonnel = false;
+	int32 MinesTarget = 0;
+	float FullDensityPerMeter = 0.1f;
+	int32 RandomSeed = 0;
 	TSet<FGameplayTag> KnownBy;
 	// Gassen: geraeumte Streifen (Mitte, Richtung, halbe Breite, Laenge)
 	struct FLane { FVector Start; FVector End; float HalfWidth = 250.f; float Progress = 0.f; };
@@ -108,6 +113,19 @@ public:
 	// Gasse vom Ort der Pioniere bis zum Ziel durch das Feld; liefert false ohne Pioniere/Feld
 	bool StartClearLane(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction);
 	bool IsInClearedLane(int32 Field, const FVector& Location) const;
+	// Minen verlegen (Z-M5): Pioniere (MineLaying) verlegen ein Feld (MineFieldHalfExtent) am Ort; jede Mine kostet LaySecondsPerMine
+	// Arbeit und ein Stueck des Guts aus Laderaum bzw. Depot im Umkreis von MaterialRange. Schuetzenminen nur, wenn das Szenario
+	// sie erlaubt. Liefert den Feldindex (INDEX_NONE mit Grund)
+	int32 StartLayMines(TConstArrayView<FMilUnitId> Units, const FVector& Location, float Yaw, const FGameplayTag& Faction, bool bAntiPersonnel,
+		FString* OutReason = nullptr);
+	bool IsLayingMines(int32 Field) const;
+	static bool AntiPersonnelMinesAllowed(const UWorld* World);
+	static constexpr float LaySecondsPerMine = 4.f;
+	static constexpr int32 AntiTankMinesPerField = 12;
+	static constexpr int32 AntiPersonnelMinesPerField = 24;
+	static FVector2D MineFieldHalfExtent() { return FVector2D(500.f, 1000.f); }
+	// Gut aus Laderaum eigener Fahrzeuge bzw. eigenem Depot im Umkreis von MaterialRange entnehmen; liefert die entnommene Menge
+	float TakeSupply(const FVector& Location, const FGameplayTag& Faction, const FGameplayTag& Supply, float Amount);
 	DECLARE_MULTICAST_DELEGATE_ThreeParams(FMilMineTriggered, int32 /*Field*/, FMilVehicleId /*Vehicle*/, const FVector& /*Location*/);
 	FMilMineTriggered OnMineTriggered;
 	static constexpr float MineDetectRange = 1500.f;
@@ -142,6 +160,8 @@ public:
 	bool IsUnderConstruction(int32 Structure) const;
 	// Bauplatz pruefen (Z-M1): Mitte und Ecken auf dem Navmesh, kein Wasser, keine Ueberlappung mit Bauwerken; Grund in OutReason
 	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr) const;
+	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
+	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
 	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
 	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;
@@ -185,6 +205,10 @@ private:
 	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };
 	TArray<FDefuseTask> DefuseTasks;
 	TMap<FMilVehicleId, FVector> LastVehicleLocation;
+	struct FLayTask { int32 Field = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; FGameplayTag Supply; float Work = 0.f; float IdleSeconds = 0.f; };
+	TArray<FLayTask> LayTasks;
+	void UpdateLaying();
+	void UpdateAntiPersonnelMines();
 	struct FLaneTask { int32 Field = INDEX_NONE; int32 Lane = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; float SinceMove = 0.f; };
 	TArray<FLaneTask> LaneTasks;
 	mutable TArray<const UMilStructureDefinition*> Buildable;

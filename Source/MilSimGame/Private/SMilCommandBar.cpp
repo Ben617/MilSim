@@ -8,6 +8,7 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 #include "MilGameplayTags.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilPlayerController.h"
 #include "MilSelectionComponent.h"
 #include "MilUnitSubsystem.h"
@@ -453,6 +454,17 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Repair, TEXT("Instandsetzen"));
 	AddIf(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"));
 	AddIf(MilSimTags::Command_Defuse, TEXT("Entschaerfen"));
+	if (Available.HasTagExact(MilSimTags::Command_LayMines))
+	{
+		// Minen verlegen (Z-M5): Schuetzenminen nur, wenn das Szenario sie erlaubt
+		MakeButton(Fire, TEXT("Panzerminen"), MilSimTags::Command_LayMines, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiTank")));
+		++Buttons;
+		if (UMilEngineeringSubsystem::AntiPersonnelMinesAllowed(PlayerController->GetWorld()))
+		{
+			MakeButton(Fire, TEXT("Schuetzenminen"), MilSimTags::Command_LayMines, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiPersonnel")));
+			++Buttons;
+		}
+	}
 	if (Available.HasTagExact(MilSimTags::Command_Secondary))
 	{
 		for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)

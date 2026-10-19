@@ -148,7 +148,7 @@ void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 void AMilPlayerController::OnCameraZoom(const FInputActionValue& Value)
 {
 	// Bauvorschau (Z-M1): Strg + Mausrad dreht das Bauwerk statt zu zoomen
-	if (ArmedCommand == MilSimTags::Command_Build && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
+	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
 	{
 		PreviewYawOffset = FRotator::NormalizeAxis(PreviewYawOffset + (Value.Get<float>() > 0.f ? 15.f : -15.f));
 		return;
@@ -514,7 +514,7 @@ void AMilPlayerController::UpdateContextPreview()
 		ContextPreview = TEXT("kein gueltiges Ziel");
 		return;
 	}
-	if (ArmedCommand == MilSimTags::Command_Build && bPreviewActive)
+	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && bPreviewActive)
 	{
 		ContextPreview = GetArmedText() + (bPreviewValid ? FString(TEXT(" - Rechtsklick: bauen, Strg+Mausrad: drehen, Shift: weiter"))
 			: FString::Printf(TEXT(" - ungueltig: %s"), *PreviewReason));
@@ -582,9 +582,9 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
-		if (Armed.CommandType == MilSimTags::Command_Build)
+		if (Armed.CommandType == MilSimTags::Command_Build || Armed.CommandType == MilSimTags::Command_LayMines)
 		{
-			// Bauvorschau (Z-M1): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
+			// Bauvorschau (Z-M1), auch fuer Minenfelder (Z-M5): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
 			if (!bPreviewActive || !bPreviewValid)
 			{
 				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s"), *PreviewReason));
@@ -595,7 +595,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 			Armed.TargetYaw = PreviewYaw;
 			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 			const FMilCommandResult BuildResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Armed);
-			SetCommandFeedback(BuildResult.IsAccepted() ? FString::Printf(TEXT("%s: Baustelle angelegt"), *GetArmedText()) : FString::Printf(TEXT("%s abgelehnt"), *GetArmedText()));
+			SetCommandFeedback(BuildResult.IsAccepted() ? FString::Printf(TEXT("%s: angeordnet"), *GetArmedText()) : FString::Printf(TEXT("%s abgelehnt"), *GetArmedText()));
 			// Shift: weiterbauen, naechster Abschnitt schliesst an (Linienbau fuer Graben/Draht)
 			bPreviewHasLast = bShift;
 			PreviewLastLocation = PreviewLocation;
@@ -906,7 +906,9 @@ void AMilPlayerController::UpdateBuildPreview()
 	bPreviewActive = false;
 	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 	const UMilStructureDefinition* Definition = ArmedCommand == MilSimTags::Command_Build && Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
-	if (!Definition)
+	const bool bMines = ArmedCommand == MilSimTags::Command_LayMines && Engineering; // Minenfeld (Z-M5)
+	const FVector2D Half = bMines ? UMilEngineeringSubsystem::MineFieldHalfExtent() : Definition ? Definition->HalfExtent : FVector2D::ZeroVector;
+	if (!Definition && !bMines)
 	{
 		if (BuildPreview)
 		{
@@ -940,7 +942,7 @@ void AMilPlayerController::UpdateBuildPreview()
 			Direction = FRotator(0.f, PreviewLastYaw + 90.f, 0.f).Vector();
 		}
 		PreviewYaw = FRotator::NormalizeAxis(static_cast<float>(Direction.Rotation().Yaw) - 90.f);
-		PreviewLocation = PreviewLastLocation + Direction * (2.f * Definition->HalfExtent.Y);
+		PreviewLocation = PreviewLastLocation + Direction * (2.f * Half.Y);
 		PreviewLocation.Z = Cursor.Z;
 	}
 	else
@@ -958,7 +960,8 @@ void AMilPlayerController::UpdateBuildPreview()
 		PreviewLocation = Cursor;
 	}
 	PreviewReason.Reset();
-	bPreviewValid = Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason);
+	bPreviewValid = bMines ? Engineering->CanPlaceArea(Half, PreviewLocation, PreviewYaw, false, &PreviewReason)
+		: Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason);
 	bPreviewActive = true;
 	if (!BuildPreview)
 	{
@@ -968,7 +971,14 @@ void AMilPlayerController::UpdateBuildPreview()
 	}
 	if (BuildPreview)
 	{
-		BuildPreview->ShowAt(*Definition, PreviewLocation, PreviewYaw, bPreviewValid);
+		if (bMines)
+		{
+			BuildPreview->ShowArea(Half, 20.f, PreviewLocation, PreviewYaw, bPreviewValid);
+		}
+		else
+		{
+			BuildPreview->ShowAt(*Definition, PreviewLocation, PreviewYaw, bPreviewValid);
+		}
 	}
 }
 
@@ -1023,6 +1033,10 @@ FString AMilPlayerController::GetArmedText() const
 		GetSecondaryChoices(Choices);
 		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
 		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
+	}
+	if (ArmedCommand == MilSimTags::Command_LayMines)
+	{
+		return ArmedTactic.ToString().EndsWith(TEXT("AntiPersonnel")) ? TEXT("Schuetzenminen verlegen") : TEXT("Panzerminen verlegen");
 	}
 	if (ArmedCommand == MilSimTags::Command_FireMission && ArmedTactic == MilSimTags::Ammo_Smoke)
 	{

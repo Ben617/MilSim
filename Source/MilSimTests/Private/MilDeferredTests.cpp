@@ -17,6 +17,8 @@
 #include "MilVehicleDamage.h"
 #include "MilCombatSubsystem.h"
 #include "MilSmokeSubsystem.h"
+#include "MilScenarioSettingsActor.h"
+#include "MilFormationSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -269,6 +271,104 @@ bool FMilTankIntegrationTest::RunTest(const FString& Parameters)
 		C.World->GetSubsystem<UMilCombatSubsystem>()->DetonateAt(VStore.FindTransform(Tank)->Location + FVector(400.f, 0.f, 0.f), 150.f, 100.f, 800.f, C.Red);
 		TestEqual(TEXT("Nebelwurfanlage ausgeloest"), VStore.FindRuntime(Tank)->SmokeSalvosUsed, 1);
 		TestEqual(TEXT("Nebelwand steht"), Smoke->GetClouds().Num(), CloudsBefore + 1);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Z-M5: Pioniere verlegen ein Panzerminenfeld aus dem Lkw, gegnerischer Jeep loest aus; Schuetzenminen nur mit Szenario-Erlaubnis
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLayMinesIntegrationTest, "MilSim.Game.Integration.LayMines",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilLayMinesIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FGameplayTag MinesAT = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiTank"));
+		const FGameplayTag MinesAP = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiPersonnel"));
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_TeamPioneer"), C.Blue, FVector(-3000.f, -7500.f, 0.f));
+		const TArray<FMilUnitId> Pioneers = C.UnitsOf(Team);
+		const UMilVehicleDefinition* TruckDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_SupplyTruck.DA_Vehicle_SupplyTruck"));
+		if (!TestNotNull(TEXT("Transport-Lkw"), TruckDef) || !TestTrue(TEXT("Pioniere"), !Pioneers.IsEmpty()))
+		{
+			return true;
+		}
+		FMilVehicleSpawnParams TruckParams;
+		TruckParams.Faction = C.Blue;
+		TruckParams.Location = FVector(-5000.f, -6500.f, 0.f);
+		const FMilVehicleId Truck = C.Vehicles->CreateVehicle(*TruckDef, TruckParams);
+		C.Simulation->RunStepsImmediately(1);
+		FMilInventory& Cargo = C.Vehicles->GetStoreMutable().FindRuntimeMutable(Truck)->Cargo;
+		TestTrue(TEXT("Lkw fuehrt Panzerminen"), Cargo.Get(MinesAT) >= 12.f);
+		const float AtBefore = Cargo.Get(MinesAT);
+
+		// Schuetzenminen ohne Szenario-Erlaubnis abgelehnt
+		FString Reason;
+		TestEqual(TEXT("Schuetzenminen standardmaessig aus"), C.Engineering->StartLayMines(Pioneers, FVector(5500.f, -6500.f, 0.f), 0.f, C.Blue, true, &Reason), INDEX_NONE);
+
+		// Panzerminenfeld verlegen (Befehl mit Ausrichtung)
+		FMilCommandRequest Request;
+		Request.IssuerFaction = C.Blue;
+		Request.CommandType = MilSimTags::Command_LayMines;
+		Request.Units = Pioneers;
+		Request.TargetLocation = FVector(-6000.f, -4000.f, 0.f);
+		Request.ParameterTag = MinesAT;
+		Request.bHasTargetYaw = true;
+		Request.TargetYaw = 0.f;
+		TestTrue(TEXT("Minen verlegen angenommen"), C.Commands->SubmitRequest(Request).IsAccepted());
+		C.Simulation->RunStepsImmediately(1);
+		const int32 Field = C.Engineering->GetMinefields().Num() - 1;
+		if (!TestTrue(TEXT("Feld angelegt"), Field >= 0 && C.Engineering->IsLayingMines(Field)))
+		{
+			return true;
+		}
+		const int32 LaySteps = C.RunUntil([&]() { return !C.Engineering->IsLayingMines(Field); }, 3000);
+		const FMilMinefieldState& Mines = C.Engineering->GetMinefields()[Field];
+		AddInfo(FString::Printf(TEXT("Feld verlegt in %.1f s: %d Minen"), LaySteps / 20.f, Mines.Mines));
+		TestEqual(TEXT("Zwoelf Panzerminen verlegt"), Mines.Mines, 12);
+		TestEqual(TEXT("Aus dem Lkw entnommen"), Cargo.Get(MinesAT), AtBefore - 12.f, 0.01f);
+		TestTrue(TEXT("Leger kennt das Feld"), C.Engineering->IsMinefieldKnownBy(Field, C.Blue) && !C.Engineering->IsMinefieldKnownBy(Field, C.Red));
+
+		// Gegnerische motorisierte Gruppe faehrt hindurch
+		const FMilOrgId RedOrg = C.Spawn(TEXT("DA_Org_SquadMot"), C.Red, FVector(-6000.f, 5000.f, 0.f), 270.f);
+		const TArray<FMilUnitId> RedUnits = C.UnitsOf(RedOrg);
+		const TArray<FMilVehicleId> Jeeps = C.Orgs->GetModel().FindOrg(RedOrg)->Vehicles;
+		C.Submit(C.Red, MilSimTags::Command_Mount, RedUnits);
+		C.RunUntil([&]() { int32 N = 0; for (const FMilUnitId U : RedUnits) { N += C.Crew->IsMounted(U) ? 1 : 0; } return N == RedUnits.Num(); }, 900);
+		C.Submit(C.Red, MilSimTags::Command_Move, RedUnits, FVector(-6000.f, -9000.f, 0.f), Jeeps);
+		const int32 DriveSteps = C.RunUntil([&]() { return C.Engineering->GetMinefields()[Field].Mines < 12; }, 1200);
+		TestTrue(FString::Printf(TEXT("Gegnerischer Jeep loest eine Mine aus (%.1f s)"), DriveSteps / 20.f), C.Engineering->GetMinefields()[Field].Mines < 12);
+		TestTrue(TEXT("Rot kennt das Feld danach"), C.Engineering->IsMinefieldKnownBy(Field, C.Red));
+
+		// Schuetzenminen mit Erlaubnis: Feld verlegen, gegnerische Soldaten loesen aus
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->bAntiPersonnelMines = true;
+		FMilVehicleSpawnParams Truck2Params = TruckParams;
+		Truck2Params.Location = FVector(4000.f, -8500.f, 0.f); // zweiter Lkw nahe dem Schuetzenminenfeld
+		C.Vehicles->CreateVehicle(*TruckDef, Truck2Params);
+		const int32 ApField = C.Engineering->StartLayMines(Pioneers, FVector(5500.f, -6500.f, 0.f), 0.f, C.Blue, true, &Reason);
+		if (!TestTrue(FString::Printf(TEXT("Schuetzenminen erlaubt (%s)"), *Reason), ApField != INDEX_NONE))
+		{
+			return true;
+		}
+		C.RunUntil([&]() { return !C.Engineering->IsLayingMines(ApField); }, 3000);
+		const int32 ApMines = C.Engineering->GetMinefields()[ApField].Mines;
+		TestTrue(FString::Printf(TEXT("Schuetzenminen verlegt (%d)"), ApMines), ApMines > 0);
+		const FMilOrgId RedTeam = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(5500.f, -3500.f, 0.f), 270.f);
+		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(RedTeam), FVector(5500.f, -9300.f, 0.f));
+		const int32 WalkSteps = C.RunUntil([&]() { return C.Engineering->GetMinefields()[ApField].Mines < ApMines; }, 1200);
+		TestTrue(FString::Printf(TEXT("Soldat loest Schuetzenmine aus (%.1f s)"), WalkSteps / 20.f), C.Engineering->GetMinefields()[ApField].Mines < ApMines);
 		return true;
 	}));
 	Finish();

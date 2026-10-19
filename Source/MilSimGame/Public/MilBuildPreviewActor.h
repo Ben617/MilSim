@@ -19,6 +19,8 @@ public:
 	AMilBuildPreviewActor();
 
 	void ShowAt(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, bool bValid);
+	// Flaeche ohne Bauwerk (Z-M5: Minenfeld)
+	void ShowArea(const FVector2D& HalfExtent, float Height, const FVector& Location, float Yaw, bool bValid);
 	void HidePreview();
 
 private:

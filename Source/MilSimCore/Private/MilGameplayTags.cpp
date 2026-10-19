@@ -15,6 +15,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Unload, "MilSim.Command.Unload", "Nachschubfahrzeug im Depot entladen (P6-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Defuse, "MilSim.Command.Defuse", "Bekannte Sprengfalle entschaerfen (ENG-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_ClearLane, "MilSim.Command.ClearLane", "Gasse durch ein Minenfeld raeumen (ENG-M5)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_LayMines, "MilSim.Command.LayMines", "Minenfeld verlegen, Parameter = Gut (Panzer-/Schuetzenminen) (Z-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Build, "MilSim.Command.Build", "Bauwerk errichten (Parameter: MilSim.Structure.*, ENG-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Repair, "MilSim.Command.Repair", "Eigenes Fahrzeug instand setzen (P6-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Resupply, "MilSim.Command.Resupply", "Logistiktrupp versorgt einen eigenen Verband (P6-M4)");
