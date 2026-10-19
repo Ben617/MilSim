@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "MilCommandTypes.h"
 #include "MilOrder.h"
+#include "MilTactics.h"
 #include "MilCommandSubsystem.generated.h"
 
 class UMilUnitSubsystem;
@@ -64,6 +65,19 @@ private:
 	const class UMilDoctrineDefinition* FindDoctrine(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId& OutOrg) const;
 	void ExecuteChain(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId Org, const class UMilDoctrineDefinition& Doctrine);
 	void Replan(const FMilOrder& FailedChild);
+	// Neuplanung (D-M3): laufende Befehlsketten alle 2 s - vorderer Teil unter 50 % Staerke -> Reserve uebernimmt seinen Auftrag;
+	// Verzoegern: Teil mit 25 % Verlust weicht hinter die naechste Linie aus
+	struct FChainChild { FMilOrgId Org; EMilTaskRole Role = EMilTaskRole::Maneuver; FVector Target = FVector::ZeroVector; int32 Initial = 0; bool bDone = false; };
+	struct FChainInfo { FMilCommandId Parent; FMilCommandRequest Template; FVector Forward = FVector::ForwardVector; float ReserveDistance = 15000.f; TArray<FChainChild> Children; };
+	TArray<FChainInfo> Chains;
+	int32 ChainStepCounter = 0;
+	void UpdateChains();
+	void CommitReserve(FMilCommandId ParentId, const FVector& ChildTarget);
+	int32 CountActive(FMilOrgId Org) const;
+public:
+	int32 NumReplans() const { return Replans; }
+private:
+	int32 Replans = 0;
 	TArray<TObjectPtr<const class UMilDoctrineDefinition>> Doctrines;
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Formation);

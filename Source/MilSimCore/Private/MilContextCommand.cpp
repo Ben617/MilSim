@@ -59,6 +59,9 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Detonate) { return TEXT("Zuenden"); }
 		if (CommandType == MilSimTags::Command_Occupy) { return TEXT("Gebaeude besetzen"); }
 		if (CommandType == MilSimTags::Command_ClearBuilding) { return TEXT("Gebaeude raeumen"); }
+		if (CommandType == MilSimTags::Command_Assembly) { return TEXT("Bereitstellen"); }
+		if (CommandType == MilSimTags::Command_Secure) { return TEXT("Sichern"); }
+		if (CommandType == MilSimTags::Command_Delay) { return TEXT("Verzoegern"); }
 		if (CommandType == MilSimTags::Command_CloseCombat) { return TEXT("Nahkampf"); }
 		if (CommandType == MilSimTags::Command_Secondary) { return TEXT("Zusatzwaffe"); }
 		if (CommandType == MilSimTags::Command_FireMission) { return TEXT("Feueranforderung"); }

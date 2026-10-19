@@ -21,6 +21,9 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Occupy, "MilSim.Command.Occupy", "Gebaeude besetzen: Verband verteilt sich auf Fenster/Dach/Innenplaetze (H-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_ClearBuilding, "MilSim.Command.ClearBuilding", "Gebaeude raeumen: geschossweise mit Handgranaten und Nahkampf (H-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DrawMeasure, "MilSim.Command.DrawMeasure", "Steuerungsmittel zeichnen (Bedienung, D-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Assembly, "MilSim.Command.Assembly", "Bereitstellen im Verfuegungsraum (D-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secure, "MilSim.Command.Secure", "Sichern: Posten beziehen, beobachten, Feuer frei (D-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Delay, "MilSim.Command.Delay", "Verzoegern: Linie halten, bei Verlusten hinter die naechste Linie ausweichen (D-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_DeleteMeasure, "MilSim.Command.DeleteMeasure", "Steuerungsmittel loeschen (Bedienung, D-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_PhaseLine, "MilSim.ControlMeasure.PhaseLine", "Phasenlinie");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Measure_Boundary, "MilSim.ControlMeasure.Boundary", "Angriffs-/Verteidigungsstreifen");

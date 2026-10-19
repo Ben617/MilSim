@@ -39,6 +39,26 @@ namespace MilSim::Orders
 			T.ArrivalPosture = MilSimTags::Posture_Kneeling;
 			T.ROE = MilSimTags::ROE_FireAtWill;
 		}
+		else if (Type == MilSimTags::Command_Delay)
+		{
+			// Verzoegern (D-M3): wie Verteidigen; das Ausweichen steuert die Befehlskette
+			T.bIsOrder = T.bMoves = T.bPersistent = true;
+			T.ArrivalPosture = MilSimTags::Posture_Kneeling;
+			T.ROE = MilSimTags::ROE_FireAtWill;
+		}
+		else if (Type == MilSimTags::Command_Secure)
+		{
+			// Sichern (D-M3): Posten beziehen, liegend beobachten, Feuer frei
+			T.bIsOrder = T.bMoves = T.bPersistent = true;
+			T.ArrivalPosture = MilSimTags::Posture_Prone;
+			T.ROE = MilSimTags::ROE_FireAtWill;
+		}
+		else if (Type == MilSimTags::Command_Assembly)
+		{
+			// Bereitstellen (D-M3): in den Verfuegungsraum, dort knien
+			T.bIsOrder = T.bMoves = true;
+			T.ArrivalPosture = MilSimTags::Posture_Kneeling;
+		}
 		else if (Type == MilSimTags::Command_Hold)
 		{
 			T.bIsOrder = T.bPersistent = T.bStopsMovement = true;

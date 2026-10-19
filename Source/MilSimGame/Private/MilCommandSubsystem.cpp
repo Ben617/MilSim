@@ -212,6 +212,11 @@ void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Reques
 
 void UMilCommandSubsystem::ProcessPendingCommands()
 {
+	if (++ChainStepCounter >= 40 && !Chains.IsEmpty())
+	{
+		ChainStepCounter = 0;
+		UpdateChains(); // Neuplanung (D-M3)
+	}
 	if (PendingCommands.IsEmpty())
 	{
 		return;
@@ -1005,6 +1010,11 @@ void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 	{
 		Replan(Order);
 	}
+	// Neuplanung (D-M3): erforderlicher Teilauftrag endet mit mehr als halben Verlusten -> Reserve uebernimmt, bevor der Verbandsauftrag endet
+	if (Order.Parent.IsValid() && Order.bRequiredForParent)
+	{
+		CommitReserve(Order.Parent, Order.TargetLocation);
+	}
 }
 
 const UMilDoctrineDefinition* UMilCommandSubsystem::FindDoctrine(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units, FMilOrgId& OutOrg) const
@@ -1113,6 +1123,16 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 	MilSim::Tactics::Decompose(Children, ParentCenter, Target, Doctrine.Tasks, Doctrine.LateralSpacing, Doctrine.ReserveDistance, Lane, Tasks);
 
 	OrderSubsystem->SetParentChecksSuspended(CommandId, true);
+	// Kette fuer die Neuplanung merken (D-M3)
+	FChainInfo& Chain = Chains.AddDefaulted_GetRef();
+	Chain.Parent = CommandId;
+	Chain.Template = Request;
+	Chain.Forward = ((Target - ParentCenter) * FVector(1.f, 1.f, 0.f)).GetSafeNormal();
+	Chain.ReserveDistance = Doctrine.ReserveDistance;
+	for (const FMilTacticalTask& Task : Tasks)
+	{
+		Chain.Children.Add({ Task.Org, Task.Role, Task.TargetLocation, ChildUnits.FindRef(Task.Org).Num(), false });
+	}
 	for (const FMilTacticalTask& Task : Tasks)
 	{
 		FMilCommandRequest ChildRequest = Request;
@@ -1588,3 +1608,129 @@ void UMilCommandSubsystem::ExecuteSetROE(TConstArrayView<FMilUnitId> Units, cons
 	}
 	UE_LOG(LogMilSimCommand, Log, TEXT("Einsatzregel %s fuer %d Einheiten"), *ROE.ToString(), Units.Num());
 }
+
+int32 UMilCommandSubsystem::CountActive(FMilOrgId Org) const
+{
+	TArray<FMilUnitId> Members;
+	OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, Members);
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	int32 Count = 0;
+	for (const FMilUnitId U : Members)
+	{
+		Count += Store.CanAct(U) ? 1 : 0;
+	}
+	return Count;
+}
+
+void UMilCommandSubsystem::UpdateChains()
+{
+	for (int32 c = Chains.Num() - 1; c >= 0; --c)
+	{
+		FChainInfo& Chain = Chains[c];
+		const FMilOrder* Parent = OrderSubsystem->FindOrder(Chain.Parent);
+		if (!Parent || (Parent->Status != EMilOrderStatus::Active && Parent->Status != EMilOrderStatus::Pending))
+		{
+			Chains.RemoveAt(c);
+			continue;
+		}
+		const bool bDelay = Chain.Template.CommandType == MilSimTags::Command_Delay;
+		for (FChainChild& Child : Chain.Children)
+		{
+			if (Child.bDone || Child.Initial <= 0 || (Child.Role != EMilTaskRole::Maneuver && Child.Role != EMilTaskRole::Sector))
+			{
+				continue;
+			}
+			const float Strength = static_cast<float>(CountActive(Child.Org)) / Child.Initial;
+			auto Issue = [&](FMilOrgId Org, const FGameplayTag& Type, const FVector& Where)
+			{
+				TArray<FMilUnitId> Members;
+				OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, Members);
+				const FMilUnitStore& Store = UnitSubsystem->GetStore();
+				Members.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+				if (Members.IsEmpty())
+				{
+					return;
+				}
+				FMilCommandRequest Request = Chain.Template;
+				Request.CommandType = Type;
+				Request.Units = Members;
+				Request.TargetLocation = Where;
+				Request.LaneWidth = 0.f;
+				Request.Options.Abort = FMilOrderAbortConditions();
+				const FMilCommandId Id = CommandIdAllocator.Allocate<FMilCommandId>();
+				ExecuteOrder(Id, Request, Members);
+				OrderSubsystem->LinkChild(Chain.Parent, Id, false);
+				++Replans;
+			};
+			if (bDelay && Strength < 0.75f)
+			{
+				// Verzoegern: hinter die naechste Linie (Reserve) ausweichen und dort wieder verteidigen
+				Child.bDone = true;
+				const FVector Back = Child.Target - Chain.Forward * (Chain.ReserveDistance * 2.f);
+				Issue(Child.Org, MilSimTags::Command_Delay, Back);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: %s weicht aus (%.0f %%)"), *Chain.Parent.ToString(),
+					*OrganizationSubsystem->GetOrgPath(Child.Org), Strength * 100.f);
+				continue;
+			}
+			if (!bDelay && Strength < 0.5f)
+			{
+				// Reserve uebernimmt den Auftrag des geschwaechten Teils
+				FChainChild* Reserve = Chain.Children.FindByPredicate([](const FChainChild& C) { return C.Role == EMilTaskRole::Reserve && !C.bDone; });
+				if (!Reserve)
+				{
+					continue;
+				}
+				Child.bDone = true;
+				Reserve->bDone = true;
+				Reserve->Role = Child.Role;
+				const FGameplayTag Type = Child.Role == EMilTaskRole::Sector ? MilSimTags::Command_Defend : MilSimTags::Command_Assault;
+				Issue(Reserve->Org, Type, Child.Target);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Reserve %s uebernimmt fuer %s (%.0f %%)"), *Chain.Parent.ToString(),
+					*OrganizationSubsystem->GetOrgPath(Reserve->Org), *OrganizationSubsystem->GetOrgPath(Child.Org), Strength * 100.f);
+			}
+		}
+	}
+}
+
+void UMilCommandSubsystem::CommitReserve(FMilCommandId ParentId, const FVector& ChildTarget)
+{
+	FChainInfo* Chain = Chains.FindByPredicate([ParentId](const FChainInfo& C) { return C.Parent == ParentId; });
+	if (!Chain || Chain->Template.CommandType == MilSimTags::Command_Delay)
+	{
+		return;
+	}
+	FChainChild* Child = Chain->Children.FindByPredicate([&](const FChainChild& C)
+		{ return !C.bDone && (C.Role == EMilTaskRole::Maneuver || C.Role == EMilTaskRole::Sector) && FVector::DistSquared2D(C.Target, ChildTarget) < FMath::Square(100.f); });
+	FChainChild* Reserve = Chain->Children.FindByPredicate([](const FChainChild& C) { return C.Role == EMilTaskRole::Reserve && !C.bDone; });
+	if (!Child || !Reserve || Child->Initial <= 0 || static_cast<float>(CountActive(Child->Org)) / Child->Initial >= 0.5f)
+	{
+		return;
+	}
+	TArray<FMilUnitId> Members;
+	OrganizationSubsystem->GetModel().CollectUnitsRecursive(Reserve->Org, Members);
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	Members.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+	if (Members.IsEmpty())
+	{
+		return;
+	}
+	Child->bDone = true;
+	Reserve->bDone = true;
+	Reserve->Role = Child->Role;
+	FMilCommandRequest Request = Chain->Template;
+	Request.CommandType = Child->Role == EMilTaskRole::Sector ? MilSimTags::Command_Defend : MilSimTags::Command_Assault;
+	Request.Units = Members;
+	Request.TargetLocation = Child->Target;
+	Request.LaneWidth = 0.f;
+	Request.Options.Abort = FMilOrderAbortConditions();
+	OrderSubsystem->SetParentChecksSuspended(ParentId, true);
+	const FMilCommandId Id = CommandIdAllocator.Allocate<FMilCommandId>();
+	ExecuteOrder(Id, Request, Members);
+	OrderSubsystem->LinkChild(ParentId, Id, true);
+	OrderSubsystem->SetParentChecksSuspended(ParentId, false);
+	OrderSubsystem->CheckParent(ParentId);
+	++Replans;
+	UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Reserve %s uebernimmt fuer %s"), *ParentId.ToString(),
+		*OrganizationSubsystem->GetOrgPath(Reserve->Org), *OrganizationSubsystem->GetOrgPath(Child->Org));
+}
+

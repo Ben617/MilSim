@@ -13,6 +13,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
 #include "MilSimulationSubsystem.h"
+#include "MilOrderSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -200,6 +201,205 @@ bool FMilCompanyMissionIntegrationTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+namespace MilCommandTest
+{
+	struct FContext
+	{
+		UWorld* World = nullptr;
+		UMilSimulationSubsystem* Simulation = nullptr;
+		UMilOrganizationSubsystem* Orgs = nullptr;
+		UMilCommandSubsystem* Commands = nullptr;
+		UMilUnitSubsystem* Units = nullptr;
+		FGameplayTag Blue;
+
+		bool Init()
+		{
+			World = AutomationCommon::GetAnyGameWorld();
+			Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+			if (!Units || Units->GetStore().Num() == 0)
+			{
+				return false;
+			}
+			Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+			Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+			Commands = World->GetSubsystem<UMilCommandSubsystem>();
+			Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+			// vorhandene Einheiten der Testkarte weit weg
+			FMilUnitStore& Store = Units->GetStoreMutable();
+			for (int32 i = 0; i < Store.Num(); ++i)
+			{
+				Store.GetTransformsMutable()[i].Location = FVector(-300000.f - i * 300.f, 300000.f, 0.f);
+				Store.GetPathsMutable()[i].Reset();
+			}
+			Store.CapturePreviousTransforms();
+			return true;
+		}
+
+		FMilOrgId Spawn(const TCHAR* Name, const FVector& At)
+		{
+			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), Name, Name));
+			const FMilOrgId Org = Template ? Orgs->SpawnFromTemplate(*Template, Blue, FTransform(At), 250.f) : FMilOrgId();
+			Simulation->RunStepsImmediately(2);
+			return Org;
+		}
+
+		TArray<FMilUnitId> UnitsOf(FMilOrgId Org) const
+		{
+			TArray<FMilUnitId> Result;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Result);
+			return Result;
+		}
+
+		FVector CenterOf(FMilOrgId Org) const
+		{
+			FVector Center = FVector::ZeroVector;
+			Units->GetStore().ComputeCentroid(UnitsOf(Org), Center);
+			return Center;
+		}
+
+		bool Order(const FGameplayTag& Type, FMilOrgId Org, const FVector& Target)
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Blue;
+			Request.CommandType = Type;
+			Request.Units = UnitsOf(Org);
+			Request.TargetLocation = Target;
+			return Commands->SubmitRequest(Request).IsAccepted();
+		}
+
+		void Wound(FMilOrgId Org, float Fraction)
+		{
+			TArray<FMilUnitId> Members = UnitsOf(Org);
+			const int32 Count = FMath::CeilToInt(Members.Num() * Fraction);
+			for (int32 k = 0; k < Count && k < Members.Num(); ++k)
+			{
+				Units->ApplyDamage(Members[k], 100000.f);
+			}
+		}
+	};
+
+	bool OpenMap(FAutomationTestBase& Test)
+	{
+		MilTest::SetCombatEnabled(false);
+		MilTest::SetAIEnabled(false);
+		return Test.TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test")));
+	}
+
+	void Finish()
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	}
+}
+
+// D-M3: Bataillon greift ueber mehrere Ebenen an (zwei Kompanien vorn, Reserve folgt); Reserve uebernimmt bei Verlusten
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBattalionMissionIntegrationTest, "MilSim.Game.Integration.BattalionMission",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBattalionMissionIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Battalion = C.Spawn(TEXT("DA_Org_Battalion"), FVector(-8000.f, 0.f, 0.f));
+		if (!TestTrue(TEXT("Bataillon"), Battalion.IsValid()))
+		{
+			return true;
+		}
+		const FVector Start = C.CenterOf(Battalion);
+		TestTrue(TEXT("Angriff angenommen"), C.Order(MilSimTags::Command_Assault, Battalion, Start + FVector(14000.f, 0.f, 0.f)));
+		C.Simulation->RunStepsImmediately(200);
+		// Auftraege der Kompanien: zwei greifen an (eigene Befehlskette), eine folgt als Reserve
+		const UMilOrderSubsystem* Orders = C.World->GetSubsystem<UMilOrderSubsystem>();
+		auto TypeOf = [&](FMilOrgId Org) { const FMilOrder* O = Orders->FindOrder(C.Orgs->GetModel().FindOrg(Org)->CurrentCommand); return O ? O->Type : FGameplayTag(); };
+		TArray<FMilOrgId> Attackers;
+		FMilOrgId Reserve;
+		for (const FMilOrgId Child : C.Orgs->GetModel().FindOrg(Battalion)->Children)
+		{
+			if (TypeOf(Child) == MilSimTags::Command_Assault) { Attackers.Add(Child); } else { Reserve = Child; }
+		}
+		TestEqual(TEXT("Zwei Kompanien greifen an"), Attackers.Num(), 2);
+		if (!TestTrue(TEXT("Eine Kompanie in Reserve"), Reserve.IsValid() && TypeOf(Reserve) == MilSimTags::Command_Move) || Attackers.IsEmpty())
+		{
+			return true;
+		}
+		// Vordere Kompanie verliert 60 %: Reserve uebernimmt den Angriff
+		const int32 ReplansBefore = C.Commands->NumReplans();
+		const float ReserveX = static_cast<float>(C.CenterOf(Reserve).X);
+		C.Wound(Attackers[0], 0.6f);
+		C.Simulation->RunStepsImmediately(100);
+		TestTrue(FString::Printf(TEXT("Neuplanung (%d)"), C.Commands->NumReplans() - ReplansBefore), C.Commands->NumReplans() > ReplansBefore);
+		C.Simulation->RunStepsImmediately(800);
+		TestTrue(FString::Printf(TEXT("Reserve greift an (%.0f m vor)"), (C.CenterOf(Reserve).X - ReserveX) / 100.f), C.CenterOf(Reserve).X > ReserveX + 800.f);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// D-M3: Verzoegern (Teil mit Verlusten weicht hinter die naechste Linie aus) und Bereitstellen im Verfuegungsraum
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilDelayAssemblyIntegrationTest, "MilSim.Game.Integration.DelayAssembly",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilDelayAssemblyIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		// Verzoegern
+		const FMilOrgId Company = C.Spawn(TEXT("DA_Org_Company"), FVector(-6000.f, -2000.f, 0.f));
+		const FVector Start = C.CenterOf(Company);
+		TestTrue(TEXT("Verzoegern angenommen"), C.Order(MilSimTags::Command_Delay, Company, Start + FVector(4000.f, 0.f, 0.f)));
+		C.Simulation->RunStepsImmediately(600);
+		TArray<TPair<float, FMilOrgId>> Platoons;
+		for (const FMilOrgId Child : C.Orgs->GetModel().FindOrg(Company)->Children)
+		{
+			Platoons.Add({ static_cast<float>(C.CenterOf(Child).X), Child });
+		}
+		Platoons.Sort([](const TPair<float, FMilOrgId>& A, const TPair<float, FMilOrgId>& B) { return A.Key > B.Key; });
+		const FMilOrgId Front = Platoons[0].Value;
+		const float FrontX = Platoons[0].Key;
+		const int32 ReplansBefore = C.Commands->NumReplans();
+		C.Wound(Front, 0.3f);
+		C.Simulation->RunStepsImmediately(800);
+		TestTrue(TEXT("Neuplanung: vordere Linie weicht aus"), C.Commands->NumReplans() > ReplansBefore);
+		TestTrue(FString::Printf(TEXT("Vorderer Zug zurueckgegangen (%.0f m)"), (FrontX - C.CenterOf(Front).X) / 100.f), C.CenterOf(Front).X < FrontX - 3000.f);
+		// Bereitstellen
+		const FMilOrgId Second = C.Spawn(TEXT("DA_Org_Company"), FVector(-6000.f, 6000.f, 0.f));
+		const FVector Area(3000.f, 6000.f, 0.f);
+		TestTrue(TEXT("Bereitstellen angenommen"), C.Order(MilSimTags::Command_Assembly, Second, Area));
+		C.Simulation->RunStepsImmediately(1600);
+		int32 Inside = 0, Total = 0;
+		for (const FMilUnitId U : C.UnitsOf(Second))
+		{
+			++Total;
+			Inside += FVector::Dist2D(C.Units->GetStore().FindTransform(U)->Location, Area) < 10000.f ? 1 : 0; // Verfuegungsraum 100 m
+		}
+		TestTrue(FString::Printf(TEXT("Im Verfuegungsraum (%d von %d)"), Inside, Total), Inside >= Total * 0.8f);
+		return true;
+	}));
+	Finish();
 	return true;
 }
 
