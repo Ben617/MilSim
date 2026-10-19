@@ -10,7 +10,7 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 | Debug-Panel (Tab) | Zeile „Sim-Schritt … / Frame … / Darstellung … / HUD …“ |
 | `stat MilSim` | Konsole im Spiel: Zykluszähler je Abschnitt |
 | Unreal Insights | Bereiche `MilSim_<Abschnitt>` (z. B. `-trace=cpu`) |
-| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order\|Far\|Assault\|Mech\|Tactics\|Combined\|Supply\|Fortified\|Armor> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
+| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order\|Far\|Assault\|Mech\|Tactics\|Combined\|Supply\|Fortified\|Armor\|Urban> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
 | `MilSim.Bench.Spawn <Soldaten>`, `MilSim.Bench.Orders <Lastfall>`, `MilSim.Bench.Report` | Lastszenario im laufenden Spiel aufbauen (Sichtprüfung, Darstellung mit GPU), Statistik ins Log |
 | Lasttests | `Automation RunTests MilSimPerf.` (headless, ~4 min): `MilSimPerf.Stress.<Lastfall>_<N>` (24 Läufe à 600 Schritte) und `MilSimPerf.Frame.Fight_<N>` (10 s Echtzeit) |
 
@@ -24,15 +24,22 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Mech**, **Tactics**, **Combined** – siehe Phase 5, Taktik- und Ausrüstungskapitel
 - **Supply** – wie Fight mit 35 % Munition, Depots und Logistiktrupps (P6-M7)
 - **Fortified** – Verteidiger in Gräben, Angreifer nach Doktrin (ENG-M7)
+- **Urban** – je Zug der Seite 1 ein Mehrfamilien- und ein Wohnhaus 15 m hinter der Front (Front nach Westen), der Zug besetzt das erste; Seite 0 greift nach Doktrin 200 m an, die Ortskampf-KI räumt; Kampf/KI an (H-M7)
 - **Armor** – Züge mit drei motorisierten Gruppen und einer Panzerbesatzung (aufgesessen, 4 Fahrzeuge je Zug), je zwei Züge eine Nebelwolke 60 m vor der Front, alle schnell 100 m vor; Kampf/KI an (Z-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11).
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
+
+## Stand der Budgets (Abschluss Kapitel H Strukturen, H-M7, 2026-10-19)
+
+Alle 13 Lastfälle mit 5 040 Soldaten bestanden (Mittel / p99 in ms): Urban **3,35 / 4,65** (neu, Ziel ≤ 8 / ≤ 12), Armor 6,99 / 10,52, Fight 5,32 / 8,71, Combined 5,46 / 11,53, Supply 5,93 / 10,25, Mech 7,58 / 10,86, Tactics 4,15 / 8,39, Assault 3,66 / 5,60, Fortified 3,18 / 4,48, Order 3,45 / 5,75, Move 2,85 / 3,78, Idle 2,30 / 2,88, Far 1,96 / 2,99.
+
+**Korrektur:** Der Lastfall Idle schlug seit Z-M6 fehl (die Pionier-KI gräbt sich seither auch ohne vorhandene Bauwerke ein; die Verbände rückten 3 m vor und kamen in MG-Reichweite: 99 Schüsse, 2,9 m Bewegung). In den Läufen zu Z-M6/Z-M7 wurden nur die Messzeilen gelesen, nicht das Prüfergebnis. Behebung: Idle misst ohne Pionier-KI (`MilSim.AI.Engineering 0`, nur in diesem Lastfall). Seit H-M7 wird `Result={Success}` je Lasttest geprüft.
 
 ## Stand der Budgets (Abschluss Kapitel Zurückgestellte Punkte, Z-M7, 2026-10-19)
 

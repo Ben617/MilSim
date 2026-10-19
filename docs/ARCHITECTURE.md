@@ -459,6 +459,24 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel H Strukturen (H-M1 … H-M7)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilStructure.h` (Core) | `EMilSlotKind`, `FMilStructureSlot::Floor/Kind`, `UMilStructureDefinition::Floors/FloorHeight/bSolid/Entrances/ExplosionRadius/ExplosionDamage/bBlocksSight/VehicleSpeedFactor/BridgeLoadTons/PlaceholderColor`, `GetTotalHeight`, `SlotLocation(..., FloorHeight)` |
+| `MilSettlement.h` (Core) | `UMilSettlementBlock` (Einträge, Straßen), `MilSim::Settlement::EntryTransform` |
+| `AMilStructureActor` | Wände (WorldStatic-Abfragen) bei `bSolid`/`bBlocksSight`, Navmesh-Loch bei `bSolid`, Fenster-/Türmarken, `SetRubble` (Fahrzeugsperre), `SetStandingFloors` |
+| Besetzen | `UMilEngineeringSubsystem::StartOccupy`, `FOccupant` (Platz, drinnen, Anmarschauftrag), `UpdateBuildingOccupants`, `LeaveBuildings` (vor Bewegungsaufträgen im Befehlssystem), `GetBuildingMask` (Ausnahme in Folge/Abstand), verdeckte Innenplätze über `UMilCrewSubsystem::SetBuildingHidden` |
+| Räumen | `StartClearing`, `FClearTask`, `UpdateClearing` (Handgranaten, `UMilCombatSubsystem::ResolveCloseCombat`), Durchbruch (`FMilStructureState::Breaches`) in `ApplyExplosion` |
+| Schäden | `FMilStructureState::DamageStage/StandingFloors`, `UpdateDamageStage`, `IsSlotUsable`, `RubbleProtection`, Explosion bei Zerstörung |
+| Gelände | `ConcealmentFactor` (Zielsuche, Stationen, Wahrnehmung), `VehicleSpeedFactorAt`, `BridgeLoadAt` (Fahrzeugbewegung: Wasser voraus nur ohne tragende Brücke), `UMilVehicleDefinition::WeightTons` |
+| Ortschaften | `SpawnSettlementBlock` (Actors + Straßen-Untergrund) |
+| Ortskampf-KI | in `UpdateAIEngineering`: `FindFreeBuildingNear`/`FindEnemyBuildingNear`; Konsolenvariable `MilSim.AI.Engineering` |
+| Befehle | `MilSim.Command.{Occupy, ClearBuilding}` |
+| Lastfall | `EMilBenchmarkScenario::Urban`, `UMilSimSettings::BenchmarkUrbanBuildings`, `SpawnUrban` |
+
+Tests: Core `MilSim.Core.Structures.Catalog`; PIE `MilSim.Game.Integration.{BuildingSolid, Occupy, ClearBuilding, BuildingDamage, Terrain, SettlementBlock, SettlementMap, UrbanAI}`; Lasttest `MilSimPerf.Stress.Urban_*`.
+
 ## Kapitel Zurückgestellte Punkte (Z-M1 … Z-M7)
 
 | Baustein | Aufgabe |

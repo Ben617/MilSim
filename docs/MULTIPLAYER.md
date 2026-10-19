@@ -68,6 +68,11 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Nebelwolken sind Serverzustand (Ort, Radius, Alter); Clients brauchen nur Entstehung und Wind, die Ausbreitung ist deterministisch (`MilSim::Smoke::Advance`). Szenario-Einstellungen (Wind, Schützenminen) einmal beim Start übertragen.
 - Minenfelder und Sprengfallen der Spieler wie die des Szenarios nur an die wissende Seite senden; Verlegen/Legen/Zünden laufen über Befehle.
 
+## Kapitel H Strukturen
+
+- Besetzung, Räumen, Schadensstufen, Durchbrüche und Brücken sind Serverzustand im Pioniersystem; Clients brauchen je Gebäude Stufe, stehende Geschosse, Durchbrüche und je Besetzer den Platz (Darstellung an Fenster/Dach). Navmesh-Änderungen (Trümmer) folgen auf allen Rechnern aus dem Gebäudezustand.
+- Innenplätze sind verdeckt: Positionen dieser Soldaten nicht an die Gegenseite senden.
+
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.

@@ -1,6 +1,6 @@
 # CONCEPT_STRUCTURES.md – Kapitel H: Strukturen (Gebäude, Ortschaften, Häuserkampf)
 
-Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „mache … alle von H“) mit den Vorschlägen zu §13: Stufe 1 (Plätze je Geschoss), Brand später, vier Schadensstufen, feste Brücken in H (Brückenleger in A), Wald als Struktur, Übungskarte „Ortschaft“. Grundlage: `docs/CONCEPT_FORCES.md` §11 (Kapitel H) und §13 Frage 3 (Innenräume ja/nein).
+Stand: 2026-10-19. **Abgeschlossen** (H-M1 … H-M7, Tag `structures`, Ergebnis §14). **Freigegeben** (Benutzer 2026-10-19: „mache … alle von H“) mit den Vorschlägen zu §13: Stufe 1 (Plätze je Geschoss), Brand später, vier Schadensstufen, feste Brücken in H (Brückenleger in A), Wald als Struktur, Übungskarte „Ortschaft“. Grundlage: `docs/CONCEPT_FORCES.md` §11 (Kapitel H) und §13 Frage 3 (Innenräume ja/nein).
 
 ## 1. Ausgangslage
 
@@ -125,3 +125,20 @@ Zwei Ausbaustufen:
 4. **Brücken:** feste Kartenbrücken in H, Brückenlegepanzer in A – so aufteilen?
 5. **Wald als Struktur** (Fläche mit Tarnwirkung) in H oder als Teil des Untergrunds (Untergrund-Subsystem)?
 6. **Übungskarte „Ortschaft“** neu (Dorf mit ~30 Gebäuden, Fluss, Brücke) – ja?
+
+## 14. Ergebnis (Abschluss H-M7, 2026-10-19)
+
+| Meilenstein | Umgesetzt |
+|---|---|
+| H-M1 Gebäudekatalog und Geschosse | `EMilSlotKind` (Open/Window/Door/Roof/Interior), `FMilStructureSlot::Floor`, `UMilStructureDefinition::Floors/FloorHeight/bSolid/Entrances`, Wände als WorldStatic-Kollision (Sicht, Schüsse) und Navmesh-Loch, Fenstermarken; zehn Gebäude (`DA_Building_*`); Fensterplätze 40 cm vor der Wand |
+| H-M2 Besetzen | Befehl „Gebäude besetzen“: Plätze nach Feindrichtung (vom Schwerpunkt weg), MG/Panzerabwehr an die besten Fenster, dann innen, dann Rückseite; Eintritt am Eingang (bzw. angehalten nahe dem Gebäude), Platz mit Geschosshöhe, aus Bewegung/Formation genommen, Innenplätze verdeckt; Bewegungsaufträge holen heraus |
+| H-M3 Räumen und Durchbruch | Befehl „Gebäude räumen“: geschossweise Handgranaten und Nahkampf (`ResolveCloseCombat`, Verteidiger ×1,5), danach besetzen; Sprengung/Panzerfaust an der Wand = neuer Eingang, Verteidiger unten niedergehalten |
+| H-M4 Schadensstufen | beschädigt (jedes dritte Fenster verschüttet), teilweise eingestürzt (obere Hälfte der Geschosse fällt, Besatzung verletzt/hinaus), Trümmer (Sicht frei, Deckung, Fahrzeuge gesperrt, Infanterie passiert); Tankstelle explodiert (20 m) |
+| H-M5 Verkehr und Gelände | niedrige/hohe Mauer, Zaun (Panzer walzen), Hecke (nur Sichtsperre), Wald (Tarnung 0,5, Radfahrzeuge 0,4/Kette 0,7), Straßen- (30 t) und Fußgängerbrücke (0,5 t), Fahrzeuggewichte; Tarnfaktor der Bauwerke wirkt jetzt in Zielsuche, Stationen und Wahrnehmung |
+| H-M6 Ortschaftsbausteine | `UMilSettlementBlock` (Bauwerke + Straßen), `SpawnSettlementBlock`; sechs Bausteine; Übungskarte `L_Settlement_Test` (rund 30 Gebäude, Fluss, zwei Brücken) |
+| H-M7 Abschluss | Ortskampf-KI (Halten → Gebäude besetzen, Angriff/Gefecht → besetztes Gebäude räumen), Lastfall **Urban**, Doku |
+
+**Messung (5 040 Soldaten, Mittel / p99 in ms):** Urban **3,35 / 4,65** (Ziel ≤ 8 / ≤ 12); alle 13 Lastfälle bestanden: Idle 2,30, Move 2,85, Fight 5,32 / 8,71, Order 3,45, Far 1,96, Assault 3,66 / 5,60, Mech 7,58 / 10,86, Tactics 4,15 / 8,39, Combined 5,46 / 11,53, Supply 5,93 / 10,25, Fortified 3,18 / 4,48, Armor 6,99 / 10,52.
+
+**Bekannte Einschränkungen:** Stufe 1 – Soldaten werden am Eingang logisch auf ihre Plätze gesetzt (kein Laufen im Gebäude, Sprung sichtbar); Räumen ist abstrakt (Geschoss als Einheit, Angreifer bleiben am Eingang); Brand nicht umgesetzt; der Pfadplaner bevorzugt Straßen nicht; schwere Fahrzeuge halten vor zu schwachen Brücken, statt umzuplanen; Wasser ist nur Untergrund (Soldaten können durch Flüsse gehen, wie bisher); Ortskampf-KI-Räumen im Test nicht eigens belegt (die Besatzung fiel vorher durch Feuer); Idle-Lastfall misst ohne Pionier-KI (`MilSim.AI.Engineering 0`).
+
