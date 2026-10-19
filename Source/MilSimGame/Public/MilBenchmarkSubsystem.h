@@ -25,6 +25,8 @@ enum class EMilBenchmarkScenario : uint8
 	Fortified, // Kapitel Pioniere (ENG-M7): Seite 1 in Graeben (ein Grabenabschnitt je Unterverband), Seite 0 greift nach Doktrin 200 m an; Kampf/KI an
 	Armor,     // Kapitel Z (Z-M7): Zuege mit drei motorisierten Gruppen und einer Panzerbesatzung (aufgesessen), Nebelwaende zwischen den Fronten,
 	           // schnell 100 m vor; Kampf/KI an
+	Urban,     // Kapitel Strukturen (H-M7): Seite 1 besetzt je Zug ein Mehrfamilien- und ein Wohnhaus an ihrer Front, Seite 0 greift nach
+	           // Doktrin 200 m an (Ortskampf-KI raeumt); Kampf/KI an
 };
 
 USTRUCT()
@@ -70,13 +72,15 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 VehiclesDestroyed = 0;
 	UPROPERTY() double MeanVehicleDistanceMeters = 0.0;
 	UPROPERTY() int32 SmokeCloudsAtStart = 0;
+	UPROPERTY() int32 BuildingsAtStart = 0;
+	UPROPERTY() int32 OccupiedAtStart = 0;
 	UPROPERTY() FString ReportPath;
 };
 
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem
@@ -122,6 +126,8 @@ private:
 	void SpawnFortifications();
 	// Lastfall Armor: je zwei Verbaende eine Nebelwolke vor der eigenen Front
 	void SpawnSmokeScreens();
+	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen
+	void SpawnUrban(struct FMilBenchmarkResult& Result);
 	TArray<FMilOrgId> LogisticsTeams[2];
 
 	TArray<FMilOrgId> SpawnedOrgs[2];

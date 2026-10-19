@@ -16,7 +16,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor"), TEXT("Urban") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -87,6 +87,12 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Mech: aufgesessen (%d)"), Result.MountedSoldiersAtStart), Result.MountedSoldiersAtStart >= Result.SpawnedVehicles * 4);
 			TestTrue(FString::Printf(TEXT("Mech: Fahrzeuge bewegen sich (%.1f m)"), Result.MeanVehicleDistanceMeters), Result.MeanVehicleDistanceMeters > 10.0);
 			TestTrue(FString::Printf(TEXT("Mech: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
+			break;
+		case EMilBenchmarkScenario::Urban:
+			// H-M7: Gebaeude je Verteidigerzug, besetzt; Angriff nach Doktrin, Gefecht
+			TestTrue(FString::Printf(TEXT("Urban: Gebaeude (%d)"), Result.BuildingsAtStart), Result.BuildingsAtStart >= Result.SpawnedOrgs / 2);
+			TestTrue(FString::Printf(TEXT("Urban: besetzt (%d)"), Result.OccupiedAtStart), Result.OccupiedAtStart >= Result.SpawnedSoldiers / 4);
+			TestTrue(FString::Printf(TEXT("Urban: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
 			break;
 		case EMilBenchmarkScenario::Armor:
 			// Z-M7: drei Jeeps und ein Panzer je Zug, aufgesessen, Nebelwaende, Gefecht

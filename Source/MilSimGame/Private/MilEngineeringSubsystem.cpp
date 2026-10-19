@@ -949,10 +949,13 @@ void UMilEngineeringSubsystem::AvoidKnownMinefields(const FGameplayTag& Faction,
 	}
 }
 
+static TAutoConsoleVariable<int32> CVarMilAIEngineering(TEXT("MilSim.AI.Engineering"), 1,
+	TEXT("Pionier- und Ortskampf-KI (Eingraben, Minen, Gebaeude besetzen/raeumen): 1 = an, 0 = aus (Lastfall Idle)"));
+
 void UMilEngineeringSubsystem::UpdateAIEngineering()
 {
 	const IConsoleVariable* AIEnabled = IConsoleManager::Get().FindConsoleVariable(TEXT("MilSim.AI.Enabled"));
-	if (AIEnabled && AIEnabled->GetInt() == 0)
+	if ((AIEnabled && AIEnabled->GetInt() == 0) || CVarMilAIEngineering.GetValueOnGameThread() == 0)
 	{
 		return;
 	}
@@ -1023,6 +1026,37 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 		// Eingraben (wenn nicht gesprengt wird): Verband haelt (kein Auftrag, kein Kontakt), keine eigene Stellung bzw. Baustelle in 20 m
 		EMilOrgAIState State;
 		const bool bIdle = !Members.ContainsByPredicate([&](FMilUnitId U) { return Store.FindOrderState(U)->CurrentCommand.IsValid(); });
+		// H-M7 Ortskampf: Halten -> freies Gebaeude in der Naehe besetzen; Angriff/Gefecht -> gegnerisch besetztes Gebaeude raeumen
+		const bool bInBuilding = Members.ContainsByPredicate([&](FMilUnitId U) { return Occupants.Contains(U); });
+		const bool bClearing = ClearTasks.ContainsByPredicate([&](const FClearTask& Task)
+			{ return Task.Attackers.ContainsByPredicate([&](FMilUnitId U) { return Members.Contains(U); }); });
+		if (BuildsStarted < AIBuildsPerUpdate && !bInBuilding && !bClearing && AI->GetOrgState(Root, State))
+		{
+			if (State == EMilOrgAIState::Hold && bIdle)
+			{
+				const int32 Free = FindFreeBuildingNear(Center, AIOccupyRange, Node->Faction, FMath::Max(1, Members.Num() / 2));
+				if (Free != INDEX_NONE && StartOccupy(Members, Structures[Free].Location, Node->Faction) > 0)
+				{
+					++BuildsStarted;
+					UE_LOG(LogMilSim, Log, TEXT("Ortskampf-KI: %s besetzt %s"), *Node->Name, *Structures[Free].Definition->DisplayName.ToString());
+					continue;
+				}
+			}
+			else if (State == EMilOrgAIState::Attack || State == EMilOrgAIState::Engage)
+			{
+				const int32 Enemy = FindEnemyBuildingNear(Center, AIClearRange, Node->Faction);
+				if (Enemy != INDEX_NONE && StartClearing(Members, Structures[Enemy].Location, Node->Faction))
+				{
+					++BuildsStarted;
+					UE_LOG(LogMilSim, Log, TEXT("Ortskampf-KI: %s raeumt %s"), *Node->Name, *Structures[Enemy].Definition->DisplayName.ToString());
+					continue;
+				}
+			}
+		}
+		if (bInBuilding || bClearing)
+		{
+			continue; // im Gebaeude bzw. beim Raeumen: kein Minenfeld, kein Eingraben
+		}
 		// Z-M6 (vor dem Eingraben): haltende Verbaende mit Minenlegern legen einmal ein Panzerminenfeld 25 m vor ihrer Stellung, wenn Minen in der Naehe sind
 		FGameplayTagContainer Laying;
 		Laying.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineLaying"), false));
@@ -2157,5 +2191,56 @@ TArray<int32> UMilEngineeringSubsystem::SpawnSettlementBlock(const UMilSettlemen
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Ortschaftsbaustein %s bei %s: %d Bauwerke, %d Strassen"), *Block.DisplayName.ToString(), *Origin.ToCompactString(), Indices.Num(), Block.Roads.Num());
 	return Indices;
+}
+
+int32 UMilEngineeringSubsystem::FindFreeBuildingNear(const FVector& Location, float Range, const FGameplayTag& Faction, int32 MinSlots) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = FMath::Square(static_cast<double>(Range));
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		const FMilStructureState& Structure = Structures[s];
+		if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->Floors <= 0 || CountEnemyOccupants(s, Faction) > 0)
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(Structure.Location, Location);
+		if (Distance >= BestDistance)
+		{
+			continue;
+		}
+		int32 Free = 0;
+		for (int32 k = 0; k < Structure.Definition->Slots.Num(); ++k)
+		{
+			Free += IsSlotUsable(Structure, k) ? 1 : 0;
+		}
+		if (Free - CountOccupants(s, false) >= MinSlots)
+		{
+			Best = s;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::FindEnemyBuildingNear(const FVector& Location, float Range, const FGameplayTag& Faction) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = FMath::Square(static_cast<double>(Range));
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		const FMilStructureState& Structure = Structures[s];
+		if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->Floors <= 0 || IsClearing(s))
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(Structure.Location, Location);
+		if (Distance < BestDistance && CountEnemyOccupants(s, Faction) > 0)
+		{
+			Best = s;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
 }
 

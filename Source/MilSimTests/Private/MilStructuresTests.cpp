@@ -647,4 +647,87 @@ bool FMilSettlementMapTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// H-M7: Ortskampf-KI - haltende rote Gruppe besetzt ein Haus in der Naehe; rote Gruppe im Gefecht raeumt ein von Blau besetztes Haus
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilUrbanAIIntegrationTest, "MilSim.Game.Integration.UrbanAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilUrbanAIIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStructuresTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0 || !NavigationReady(World))
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		FMilUnitStore& Store = Units->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		const UMilOrgTemplate* TeamTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House) || !TestNotNull(TEXT("Gruppe"), SquadTemplate) || !TestNotNull(TEXT("Trupp"), TeamTemplate))
+		{
+			return true;
+		}
+		// Testkarte leeren: vorhandene Einheiten weit weg
+		{
+			for (int32 i = 0; i < Store.Num(); ++i)
+			{
+				Store.GetTransformsMutable()[i].Location = FVector(-300000.f - i * 300.f, 300000.f, 0.f);
+				Store.GetPathsMutable()[i].Reset();
+			}
+			Store.CapturePreviousTransforms();
+		}
+		// 1) Rote Gruppe haelt 30 m neben einem Haus -> besetzt es
+		const FVector HouseA(-6000.f, -5000.f, 0.f);
+		const int32 BuildingA = SpawnBuilding(World, *House, HouseA, 0.f, FGameplayTag());
+		Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(FRotator(0.f, 180.f, 0.f), HouseA + FVector(0.f, 3000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		MilTest::SetAIEnabled(true);
+		int32 Steps = 0;
+		for (; Steps < 1200 && Engineering->CountOccupants(BuildingA) == 0; ++Steps) { Simulation->RunStepsImmediately(1); }
+		for (int32 k = 0; k < 400 && Engineering->CountOccupants(BuildingA) < 5; ++k) { Simulation->RunStepsImmediately(1); }
+		TestTrue(FString::Printf(TEXT("Rote Gruppe besetzt das Haus (%d nach %.1f s)"), Engineering->CountOccupants(BuildingA), Steps / 20.f),
+			Engineering->CountOccupants(BuildingA) >= 5);
+		// 2) Blauer Trupp besetzt ein zweites Haus, rote Gruppe im Gefecht in der Naehe -> raeumt
+		const FVector HouseB(4000.f, -5000.f, 0.f);
+		const int32 BuildingB = SpawnBuilding(World, *House, HouseB, 0.f, FGameplayTag());
+		MilTest::SetAIEnabled(false);
+		const FMilOrgId BlueTeam = Orgs->SpawnFromTemplate(*TeamTemplate, Blue, FTransform(HouseB + FVector(-2000.f, 0.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> BlueUnits;
+		Orgs->GetModel().CollectUnitsRecursive(BlueTeam, BlueUnits);
+		Engineering->StartOccupy(BlueUnits, HouseB, Blue);
+		for (int32 k = 0; k < 600 && Engineering->CountOccupants(BuildingB) < BlueUnits.Num(); ++k) { Simulation->RunStepsImmediately(1); }
+		TestEqual(TEXT("Blau im zweiten Haus"), Engineering->CountOccupants(BuildingB), BlueUnits.Num());
+		for (const FMilUnitId U : BlueUnits) { Store.FindCombatMutable(U)->ROE = MilSimTags::ROE_HoldFire; }
+		const FMilOrgId Attackers = Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(FRotator(0.f, 180.f, 0.f), HouseB + FVector(4000.f, 0.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		MilTest::SetCombatEnabled(true);
+		MilTest::SetAIEnabled(true);
+		for (Steps = 0; Steps < 2400 && !Engineering->IsClearing(BuildingB) && Engineering->CountEnemyOccupants(BuildingB, Red) > 0; ++Steps) { Simulation->RunStepsImmediately(1); }
+		TestTrue(FString::Printf(TEXT("Rote KI raeumt das Haus (nach %.1f s)"), Steps / 20.f), Engineering->IsClearing(BuildingB) || Engineering->CountEnemyOccupants(BuildingB, Red) == 0);
+		for (int32 k = 0; k < 2400 && Engineering->CountEnemyOccupants(BuildingB, Red) > 0; ++k) { Simulation->RunStepsImmediately(1); }
+		TestEqual(TEXT("Blaue Besatzung ausgeschaltet bzw. gefangen"), Engineering->CountEnemyOccupants(BuildingB, Red), 0);
+		(void)Attackers;
+		MilTest::SetAIEnabled(false);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif

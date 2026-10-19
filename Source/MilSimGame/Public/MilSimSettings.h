@@ -182,6 +182,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkArmorTemplate;
 
+	// Lastfall Urban (H-M7): Gebaeude je Zug der Verteidiger (das erste wird besetzt)
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TArray<TSoftObjectPtr<class UMilStructureDefinition>> BenchmarkUrbanBuildings;
+
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
 	TArray<FGameplayTag> BenchmarkFactions;

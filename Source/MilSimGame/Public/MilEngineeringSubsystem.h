@@ -166,6 +166,12 @@ public:
 	static constexpr float AIEngineeringSeconds = 10.f;
 	static constexpr float AIBreachRange = 6000.f;
 	static constexpr int32 AIBuildsPerUpdate = 8;
+	// Ortskampf-KI (H-M7): haltende Verbaende besetzen ein freies Gebaeude in AIOccupyRange, angreifende raeumen gegnerisch besetzte
+	// Gebaeude in AIClearRange
+	static constexpr float AIOccupyRange = 6000.f;
+	static constexpr float AIClearRange = 8000.f;
+	int32 FindFreeBuildingNear(const FVector& Location, float Range, const FGameplayTag& Faction, int32 MinSlots) const;
+	int32 FindEnemyBuildingNear(const FVector& Location, float Range, const FGameplayTag& Faction) const;
 
 	static constexpr float IEDDetectRange = 2000.f;
 	static constexpr float IEDDetectChance = 0.05f;		// je Pruefung (0,5 s) und Soldat
