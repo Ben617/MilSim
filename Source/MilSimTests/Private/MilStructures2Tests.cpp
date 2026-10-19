@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilBuildingLayout.h"
 #include "MilGameplayTags.h"
 #include "MilCommandSubsystem.h"
 #include "Engine/World.h"
@@ -265,6 +266,71 @@ bool FMilFordTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// H2-M3: Gebaeudegenerator - gueltige Grundrisse (Raeume decken den Grundriss, alles vom Eingang erreichbar, Treppenhaus je Geschoss),
+// Raumfolge ueber Treppen, Halle als ein Raum, alle Gebaeudetypen als Vorgaben
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildingGeneratorTest, "MilSim.Core.Structures2.BuildingGenerator",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBuildingGeneratorTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	// Wohnhaus 10 x 8 m, 3 Geschosse, Eingang hinten
+	FMilBuildingParams Params;
+	Params.RoomSize = 400.f;
+	Params.InteriorPerFloor = 3;
+	Params.RoofSlots = 2;
+	FMilBuildingLayout Layout;
+	const TArray<FVector2D> Entrances = { FVector2D(-500.f, 0.f) };
+	MilSim::Building::Generate(FVector2D(500.f, 400.f), 3, Entrances, Params, Layout);
+	FString Error;
+	TestTrue(FString::Printf(TEXT("Grundriss gueltig (%s)"), *Error), MilSim::Building::Validate(Layout, FVector2D(500.f, 400.f), &Error));
+	TestEqual(TEXT("3 x 2 Raeume je Geschoss"), Layout.Rooms.Num(), 18);
+	TestEqual(TEXT("Treppen: 2 Geschosse + Dach"), Layout.Stairs.Num(), 3);
+	TestEqual(TEXT("Innenplaetze"), Layout.Slots.FilterByPredicate([](const FMilStructureSlot& S) { return S.Kind == EMilSlotKind::Interior; }).Num(), 9);
+	TestEqual(TEXT("Dachplaetze"), Layout.Slots.FilterByPredicate([](const FMilStructureSlot& S) { return S.Kind == EMilSlotKind::Roof && S.Floor == 3; }).Num(), 2);
+	TestTrue(TEXT("kein Fenster vor der Tuer"), !Layout.Openings.ContainsByPredicate([](const FMilBuildingOpening& O)
+		{ return O.Kind == EMilSlotKind::Window && O.Floor == 0 && FVector2D::Distance(O.Position, FVector2D(-500.f, 0.f)) < 150.f; }));
+	// vom Eingang in den hintersten Raum des Dachgeschosses: ueber die Treppenhaeuser
+	const int32 Entry = Layout.RoomAt(0, FVector2D(-450.f, 0.f));
+	const int32 Far = Layout.RoomAt(2, FVector2D(450.f, 350.f));
+	TArray<int32> Way;
+	TestTrue(TEXT("Raumfolge gefunden"), MilSim::Building::FindRoomPath(Layout, Entry, Far, Way));
+	TestTrue(FString::Printf(TEXT("Raumfolge fuehrt durch die Treppenhaeuser (%d Raeume)"), Way.Num()),
+		Way.Num() >= 5 && Way.ContainsByPredicate([&](int32 R) { return Layout.Rooms[R].bStairwell && Layout.Rooms[R].Floor == 1; }));
+	// ohne Tueren im Obergeschoss nicht gueltig
+	FMilBuildingLayout Broken = Layout;
+	Broken.Doors.RemoveAll([&](const FMilBuildingDoor& D) { return Broken.Rooms[D.RoomA].Floor == 2; });
+	TestFalse(TEXT("Grundriss ohne Tueren ungueltig"), MilSim::Building::Validate(Broken, FVector2D(500.f, 400.f)));
+	// Halle: ein Raum je Geschoss
+	Params.bOpenPlan = true;
+	const TArray<FVector2D> HallEntrances = { FVector2D(-2000.f, 0.f) };
+	MilSim::Building::Generate(FVector2D(2000.f, 1000.f), 1, HallEntrances, Params, Layout);
+	TestEqual(TEXT("Halle: ein Raum"), Layout.Rooms.Num(), 1);
+	Error.Reset();
+	TestTrue(FString::Printf(TEXT("Halle gueltig (%s)"), *Error), MilSim::Building::Validate(Layout, FVector2D(2000.f, 1000.f), &Error));
+
+	// Alle Gebaeudetypen als Vorgaben des Generators
+	const TCHAR* Buildings[] = { TEXT("DA_Building_House"), TEXT("DA_Building_Rowhouse"), TEXT("DA_Building_Apartment"), TEXT("DA_Building_Highrise"),
+		TEXT("DA_Building_Warehouse"), TEXT("DA_Building_Farmhouse"), TEXT("DA_Building_Barn"), TEXT("DA_Building_Church"), TEXT("DA_Building_Industry"),
+		TEXT("DA_Building_FuelStation") };
+	for (const TCHAR* Name : Buildings)
+	{
+		const UMilStructureDefinition* Definition = LoadStructure(Name);
+		if (!TestNotNull(Name, Definition))
+		{
+			continue;
+		}
+		const FMilBuildingLayout& L = Definition->GetLayout();
+		Error.Reset();
+		TestTrue(FString::Printf(TEXT("%s: Grundriss gueltig (%s)"), Name, *Error), MilSim::Building::Validate(L, Definition->HalfExtent, &Error));
+		TestTrue(FString::Printf(TEXT("%s: Raeume je Geschoss (%d)"), Name, L.Rooms.Num()), L.Rooms.Num() >= Definition->Floors);
+		TestTrue(FString::Printf(TEXT("%s: Fenster vorhanden"), Name), L.Openings.ContainsByPredicate([](const FMilBuildingOpening& O) { return O.Kind == EMilSlotKind::Window; }));
+		AddInfo(FString::Printf(TEXT("%s: %d Raeume, %d Tueren, %d Treppen, %d Oeffnungen, %d Plaetze"), Name, L.Rooms.Num(), L.Doors.Num(), L.Stairs.Num(),
+			L.Openings.Num(), L.Slots.Num()));
+	}
 	return true;
 }
 

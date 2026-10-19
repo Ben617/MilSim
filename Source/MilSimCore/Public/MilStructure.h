@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilStructureSlot.h"
+#include "MilBuildingLayout.h"
 #include "MilStructure.generated.h"
 
 // Feldbefestigung (Kapitel Pioniere, ENG-M1): Bauwerke als Daten (Schuetzenloch, Graben, Stellungen, Bunker ...).
@@ -48,38 +50,6 @@ struct MILSIMCORE_API FMilStructureProtection
 
 	float For(EMilStructureThreat Threat) const;
 	static FMilStructureProtection DefaultStructureDamage() { FMilStructureProtection P; P.Rifle = 0.f; P.Fragment = 0.1f; P.Indirect = 1.f; P.AntiTank = 2.f; return P; }
-};
-
-// Art eines Platzes (Kapitel Strukturen, H-M1): Feldbefestigung offen; Gebaeude Fenster/Tuer/Dach (Sicht nach aussen) bzw. innen (verdeckt)
-UENUM(BlueprintType)
-enum class EMilSlotKind : uint8
-{
-	Open,		// Stellung im Gelaende (Graben, Schuetzenloch)
-	Window,		// Fenster: Sicht und Feuer nach aussen im Schussfeld
-	Door,		// Tuer/Eingang
-	Roof,		// Dach: Rundumsicht
-	Interior,	// innen: verdeckt, nicht beschiessbar (ausser Steilfeuer/Einsturz)
-};
-
-// Platz in einem Bauwerk (relativ zum Mittelpunkt, X vorn)
-USTRUCT(BlueprintType)
-struct MILSIMCORE_API FMilStructureSlot
-{
-	GENERATED_BODY()
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot")
-	FVector2D Offset = FVector2D::ZeroVector;
-
-	// Blickrichtung relativ zum Bauwerk (Grad)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot")
-	float Yaw = 0.f;
-
-	// Geschoss (0 = Erdgeschoss; Dachplaetze liegen auf Floors) und Art (H-M1)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot", meta = (ClampMin = "0"))
-	int32 Floor = 0;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot")
-	EMilSlotKind Kind = EMilSlotKind::Open;
 };
 
 UCLASS(BlueprintType)
@@ -183,6 +153,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	TArray<FVector2D> Entrances;
 
+	// Gebaeudegenerator (H2-M3): Raumraster, Treppenhaus, Fenster, Plaetze; Ergebnis ueber GetLayout (beim ersten Aufruf erzeugt)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
+	FMilBuildingParams Generator;
+
 	// Explosion bei Zerstoerung (H-M4, z. B. Tankstelle): Radius und Sprengschaden; 0 = keine
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ExplosionRadius = 0.f;
@@ -194,7 +168,19 @@ public:
 	float GetTotalHeight() const { return Floors > 0 ? Floors * FloorHeight : Height; }
 	int32 CountSlots(EMilSlotKind Kind) const { int32 N = 0; for (const FMilStructureSlot& S : Slots) { N += S.Kind == Kind ? 1 : 0; } return N; }
 
+	// Grundriss aus dem Generator (H2-M3; nur Gebaeude mit Geschossen sinnvoll), zwischengespeichert
+	const FMilBuildingLayout& GetLayout() const;
+	// Plaetze aus dem Generator uebernehmen (Inhaltsskript, neue Gebaeudetypen)
+	UFUNCTION(BlueprintCallable, Category = "Building")
+	void ApplyGeneratedSlots();
+#if WITH_EDITOR
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
+
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override { return FPrimaryAssetId(PrimaryAssetType, GetFName()); }
+
+private:
+	mutable TOptional<FMilBuildingLayout> CachedLayout;
 };
 
 namespace MilSim::Structure

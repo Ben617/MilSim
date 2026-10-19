@@ -2,6 +2,31 @@
 
 const FPrimaryAssetType UMilStructureDefinition::PrimaryAssetType(TEXT("MilStructureDefinition"));
 
+const FMilBuildingLayout& UMilStructureDefinition::GetLayout() const
+{
+	if (!CachedLayout.IsSet())
+	{
+		FMilBuildingLayout Layout;
+		MilSim::Building::Generate(HalfExtent, Floors, Entrances, Generator, Layout);
+		CachedLayout = MoveTemp(Layout);
+	}
+	return CachedLayout.GetValue();
+}
+
+void UMilStructureDefinition::ApplyGeneratedSlots()
+{
+	CachedLayout.Reset();
+	Slots = GetLayout().Slots;
+}
+
+#if WITH_EDITOR
+void UMilStructureDefinition::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+	CachedLayout.Reset();
+}
+#endif
+
 float FMilStructureProtection::For(EMilStructureThreat Threat) const
 {
 	switch (Threat)
