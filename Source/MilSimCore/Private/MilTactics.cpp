@@ -1,4 +1,5 @@
 #include "MilTactics.h"
+#include "MilControlMeasure.h"
 
 const FPrimaryAssetType UMilDoctrineDefinition::PrimaryAssetType(TEXT("MilDoctrineDefinition"));
 
@@ -11,6 +12,12 @@ namespace MilSim::Tactics
 {
 	void Decompose(TConstArrayView<FMilTacticalChild> Children, const FVector& ParentCenter, const FVector& Target,
 		TConstArrayView<FMilDoctrineTask> Tasks, float LateralSpacing, TArray<FMilTacticalTask>& OutTasks)
+	{
+		Decompose(Children, ParentCenter, Target, Tasks, LateralSpacing, 15000.f, FMilTacticalLane(), OutTasks);
+	}
+
+	void Decompose(TConstArrayView<FMilTacticalChild> Children, const FVector& ParentCenter, const FVector& Target,
+		TConstArrayView<FMilDoctrineTask> Tasks, float LateralSpacing, float ReserveDistance, const FMilTacticalLane& Lane, TArray<FMilTacticalTask>& OutTasks)
 	{
 		OutTasks.Reset();
 		FVector Forward = (Target - ParentCenter) * FVector(1.f, 1.f, 0.f);
@@ -74,11 +81,43 @@ namespace MilSim::Tactics
 				}
 				continue;
 			}
+			if (Task.Role == EMilTaskRole::Reserve)
+			{
+				// Reserve: hinter dem Ziel (bzw. bei kurzer Strecke am eigenen Schwerpunkt), seitlich nebeneinander
+				const float Distance = static_cast<float>(FVector::Dist2D(ParentCenter, Target));
+				const FVector Behind = ParentCenter + Forward * FMath::Max(0.f, Distance - ReserveDistance);
+				for (int32 k = 0; k < Chosen.Num(); ++k)
+				{
+					const float Lateral = (k - (Chosen.Num() - 1) * 0.5f) * LateralSpacing * 0.5f;
+					OutTasks.Add({ Children[Chosen[k]].Org, Task.Role, Task.OrderType, FVector(Behind.X, Behind.Y, Target.Z) + Right * Lateral, false });
+				}
+				continue;
+			}
 			// Vorgehen/Abschnitte: links -> rechts nach seitlicher Lage, Ziele quer zur Annaeherungsrichtung
 			Chosen.StableSort([&](int32 A, int32 B)
 			{
 				return FVector::DotProduct(Children[A].Center - ParentCenter, Right) < FVector::DotProduct(Children[B].Center - ParentCenter, Right);
 			});
+			if (Lane.bValid && (Lane.End - Lane.Start).SizeSquared() > 1.0)
+			{
+				// Streifen (D-M2): je Unterverband ein Teilstreifen (links -> rechts), Ziel auf Hoehe des Auftragsziels
+				FMilControlMeasure Measure;
+				Measure.Type = EMilControlMeasureType::Boundary;
+				Measure.Points = { Lane.Start, Lane.End };
+				Measure.Size = Lane.Width;
+				const FVector2D AB = Lane.End - Lane.Start;
+				const float Along = FMath::Clamp(static_cast<float>(FVector2D::DotProduct(FVector2D(Target) - Lane.Start, AB) / AB.SizeSquared()), 0.f, 1.f);
+				for (int32 k = 0; k < Chosen.Num(); ++k)
+				{
+					const FVector2D Point = MilSim::ControlMeasures::LanePoint(Measure, Along, k, Chosen.Num());
+					FMilTacticalTask& Out = OutTasks.Add_GetRef({ Children[Chosen[k]].Org, Task.Role, Task.OrderType, FVector(Point, Target.Z), Task.bRequired });
+					Out.Lane.bValid = true;
+					Out.Lane.Start = MilSim::ControlMeasures::LanePoint(Measure, 0.f, k, Chosen.Num());
+					Out.Lane.End = MilSim::ControlMeasures::LanePoint(Measure, 1.f, k, Chosen.Num());
+					Out.Lane.Width = Lane.Width / Chosen.Num();
+				}
+				continue;
+			}
 			for (int32 k = 0; k < Chosen.Num(); ++k)
 			{
 				const float Lateral = (k - (Chosen.Num() - 1) * 0.5f) * LateralSpacing;

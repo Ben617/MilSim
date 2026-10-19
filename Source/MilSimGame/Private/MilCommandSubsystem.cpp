@@ -5,6 +5,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilControlMeasureSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -1082,8 +1083,34 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 	}
 	FVector ParentCenter;
 	Store.ComputeCentroid(Units, ParentCenter);
+	// Steuerungsmittel (D-M2): Streifen aus dem Auftrag bzw. Streifen der Fraktion, in dem das Ziel liegt; Ziel der Fraktion -> dessen Mitte
+	FVector Target = Request.TargetLocation;
+	FMilTacticalLane Lane;
+	if (Request.LaneWidth > 0.f)
+	{
+		Lane = { true, Request.LaneStart, Request.LaneEnd, Request.LaneWidth };
+	}
+	else if (const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>())
+	{
+		for (const FMilControlMeasure& Measure : Measures->GetAll())
+		{
+			if (Measure.Faction != Request.IssuerFaction || !MilSim::ControlMeasures::Contains(Measure, FVector2D(Request.TargetLocation)))
+			{
+				continue;
+			}
+			if (Measure.Type == EMilControlMeasureType::Boundary && !Lane.bValid)
+			{
+				Lane = { true, Measure.Points[0], Measure.Points[1], Measure.Size };
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehlskette %s: Streifen %s"), *CommandId.ToString(), *Measure.Name);
+			}
+			else if (Measure.Type == EMilControlMeasureType::Objective)
+			{
+				Target = FVector(MilSim::ControlMeasures::Center(Measure), Request.TargetLocation.Z);
+			}
+		}
+	}
 	TArray<FMilTacticalTask> Tasks;
-	MilSim::Tactics::Decompose(Children, ParentCenter, Request.TargetLocation, Doctrine.Tasks, Doctrine.LateralSpacing, Tasks);
+	MilSim::Tactics::Decompose(Children, ParentCenter, Target, Doctrine.Tasks, Doctrine.LateralSpacing, Doctrine.ReserveDistance, Lane, Tasks);
 
 	OrderSubsystem->SetParentChecksSuspended(CommandId, true);
 	for (const FMilTacticalTask& Task : Tasks)
@@ -1092,6 +1119,9 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		ChildRequest.CommandType = Task.OrderType;
 		ChildRequest.Units = ChildUnits.FindRef(Task.Org);
 		ChildRequest.TargetLocation = Task.TargetLocation;
+		ChildRequest.LaneWidth = Task.Lane.bValid ? Task.Lane.Width : 0.f; // Teilstreifen fuer die naechste Ebene (D-M2)
+		ChildRequest.LaneStart = Task.Lane.Start;
+		ChildRequest.LaneEnd = Task.Lane.End;
 		ChildRequest.Options.Abort = FMilOrderAbortConditions(); // Abbruchbedingungen gelten fuer den Verbandsauftrag
 		const FMilCommandId ChildId = CommandIdAllocator.Allocate<FMilCommandId>();
 		ExecuteOrder(ChildId, ChildRequest, ChildRequest.Units);

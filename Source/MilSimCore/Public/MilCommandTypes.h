@@ -121,6 +121,16 @@ struct MILSIMCORE_API FMilCommandRequest
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	float TargetYaw = 0.f;
+
+	// Streifen des Auftrags (D-M2): Achse und Breite; Breite 0 = keiner (dann gilt ein Streifen der Fraktion, in dem das Ziel liegt)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FVector2D LaneStart = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	FVector2D LaneEnd = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	float LaneWidth = 0.f;
 };
 
 USTRUCT(BlueprintType)

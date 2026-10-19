@@ -15,6 +15,7 @@ enum class EMilTaskRole : uint8
 	SupportByFire,	// bleibt (an eigener Position), unterstuetzt mit Feuer; die vom Ziel entferntesten Unterverbaende
 	Maneuver,		// geht auf das Ziel vor, seitlich gestaffelt quer zur Annaeherungsrichtung
 	Sector,			// bezieht einen Abschnitt nebeneinander quer zur Front (Verteidigung)
+	Reserve,		// D-M2: folgt hinter der Front (ReserveDistance vor dem Ziel), nicht erforderlich; fuer Neuplanung (D-M3)
 };
 
 USTRUCT(BlueprintType)
@@ -71,6 +72,19 @@ public:
 	// Seitlicher Abstand der Ziele vorgehender/verteidigender Unterverbaende
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Doctrine", meta = (Units = "Centimeters"))
 	float LateralSpacing = 3000.f;
+
+	// Reserve (D-M2): Abstand hinter dem Ziel bzw. der Front
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Doctrine", meta = (Units = "Centimeters"))
+	float ReserveDistance = 15000.f;
+};
+
+// Streifen eines Auftrags (D-M2): Achse (Anfang -> Ende) und Breite; ungueltig = kein Streifen
+struct FMilTacticalLane
+{
+	bool bValid = false;
+	FVector2D Start = FVector2D::ZeroVector;
+	FVector2D End = FVector2D::ZeroVector;
+	float Width = 0.f;
 };
 
 // Unterverband als Eingabe der Zerlegung
@@ -89,6 +103,7 @@ struct FMilTacticalTask
 	FGameplayTag OrderType;
 	FVector TargetLocation = FVector::ZeroVector;
 	bool bRequired = true;
+	FMilTacticalLane Lane;	// D-M2: Teilstreifen fuer die naechste Ebene
 };
 
 namespace MilSim::Tactics
@@ -99,4 +114,7 @@ namespace MilSim::Tactics
 	// seitlichen Lage der Unterverbaende (keine Kreuzungen). Deterministisch.
 	MILSIMCORE_API void Decompose(TConstArrayView<FMilTacticalChild> Children, const FVector& ParentCenter, const FVector& Target,
 		TConstArrayView<FMilDoctrineTask> Tasks, float LateralSpacing, TArray<FMilTacticalTask>& OutTasks);
+	// D-M2: mit Streifen (Vorgehen/Abschnitte je Teilstreifen, Ziel auf Hoehe des Auftragsziels) und Reserve (ReserveDistance hinter dem Ziel)
+	MILSIMCORE_API void Decompose(TConstArrayView<FMilTacticalChild> Children, const FVector& ParentCenter, const FVector& Target,
+		TConstArrayView<FMilDoctrineTask> Tasks, float LateralSpacing, float ReserveDistance, const FMilTacticalLane& Lane, TArray<FMilTacticalTask>& OutTasks);
 }
