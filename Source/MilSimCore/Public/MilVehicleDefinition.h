@@ -181,6 +181,10 @@ struct MILSIMCORE_API FMilWeaponStationDef
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
 	bool bPreferVehicles = false;
 
+	// Nur Fahrzeuge bekaempfen (A-M4, Lenkflugkoerper-Werfer)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bVehiclesOnly = false;
+
 	// Bedient vom Schuetzen einer anderen Station (Koax-MG: Richtschuetze der Kanone); -1 = eigener Sitz
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
 	int32 GunnerFromStation = -1;

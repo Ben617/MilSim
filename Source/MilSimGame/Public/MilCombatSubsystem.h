@@ -134,6 +134,28 @@ public:
 	FFactionStats GetFactionStats(const FGameplayTag& Faction) const;
 	int32 NumProjectilesInFlight() const { return Projectiles.Num(); }
 
+	// Lenkflugkoerper (A-M4)
+	struct FGuidedMissile
+	{
+		FVector Location = FVector::ZeroVector;
+		FVector Aim = FVector::ZeroVector;
+		FMilVehicleId TargetVehicle;
+		FMilUnitId Shooter;
+		FMilVehicleId ShooterVehicle;
+		FGameplayTag Faction;
+		FGameplayTag WeaponClass;
+		float Speed = 20000.f;
+		float Damage = 0.f;
+		float Penetration = 0.f;
+		float Remaining = 0.f;		// hoechstens noch so weit
+		bool bGuided = true;
+		bool bFireAndForget = false;
+		int32 Seed = 0;
+	};
+	int32 NumGuidedInFlight() const { return Missiles.Num(); }
+	TConstArrayView<FGuidedMissile> GetGuidedMissiles() const { return Missiles; }
+	int32 NumGuidanceLost() const { return GuidanceLost; }
+
 private:
 	struct FShotTrace
 	{
@@ -159,6 +181,12 @@ private:
 	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
 	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
 	void StepProjectiles(float StepSeconds, const FMilSpatialGrid& Grid);
+	// Lenkflugkoerper (A-M4)
+	bool LaunchGuided(const FVector& Muzzle, const FMilWeaponStats& Weapon, float Damage, float Penetration, int32 ShooterIndex, FMilVehicleId ShooterVehicle,
+		FMilVehicleId Target, const FGameplayTag& Faction);
+	void StepGuided(float StepSeconds);
+	TArray<FGuidedMissile> Missiles;
+	int32 GuidanceLost = 0;
 	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,

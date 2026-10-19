@@ -99,6 +99,34 @@ def weapon(name, display, wclass, ammo_tag, damage, penetration, eff, maxr, rpm,
     return w
 
 
+def guided(name, display, damage, penetration, eff, maxr, reload, speed, min_range, fire_and_forget=False):
+    w = get_or_create(DATA_ROOT + "/Weapons", name, unreal.MilWeaponDefinition)
+    w.set_editor_property("display_name", unreal.Text(display))
+    stats = unreal.MilWeaponStats()
+    stats.set_editor_property("ammo_type", make_tag("MilSim.Ammo.ATGM"))
+    stats.set_editor_property("weapon_class", make_tag("MilSim.WeaponClass.ATGM"))
+    stats.set_editor_property("effective_range", eff)
+    stats.set_editor_property("max_range", maxr)
+    stats.set_editor_property("dispersion_degrees", 0.0)
+    stats.set_editor_property("rounds_per_minute", 6.0)
+    stats.set_editor_property("burst_length", 1)
+    stats.set_editor_property("burst_pause_seconds", 0.0)
+    stats.set_editor_property("damage", damage)
+    stats.set_editor_property("penetration", penetration)
+    stats.set_editor_property("magazine_capacity", 1)
+    stats.set_editor_property("reload_seconds", reload)
+    stats.set_editor_property("projectile_threshold_distance", 1000000.0)
+    stats.set_editor_property("muzzle_velocity", speed)
+    stats.set_editor_property("shot_noise_range", 150000.0)
+    stats.set_editor_property("guided", True)
+    stats.set_editor_property("guided_speed", speed)
+    stats.set_editor_property("fire_and_forget", fire_and_forget)
+    stats.set_editor_property("min_range", min_range)
+    w.set_editor_property("stats", stats)
+    save(w)
+    return w
+
+
 def create_weapons():
     w = {}
     w["ap30"] = ammo("DA_Ammo_30_AP", "30 mm Panzerbrand (Platzhalter)", "MilSim.Ammo.Autocannon.AP", 140.0, 90.0)
@@ -112,6 +140,10 @@ def create_weapons():
                       "MilSim.Ammo.Grenade40", 60.0, 8.0, 100000.0, 150000.0, 300.0, 4, 1.5, 32, 6.0, 24000.0, 90000.0, 0.5)
     w["hmg"] = weapon("DA_Weapon_HMG127", "Schweres MG 12,7 mm (Platzhalter)", "MilSim.WeaponClass.HeavyMachineGun",
                       "MilSim.Ammo.HeavyBall", 70.0, 22.0, 120000.0, 180000.0, 550.0, 6, 0.8, 100, 6.0, 89000.0, 120000.0, 0.25)
+    # A-M4: Lenkflugkoerper - Drahtlenkung (Fahrzeug 4 km, Trupp 2,5 km), Durchschlag reicht fuer die Kampfpanzer-Front
+    w["atgm_ammo"] = ammo("DA_Ammo_ATGM", "Panzerabwehr-Lenkflugkoerper (Platzhalter)", "MilSim.Ammo.ATGM", 900.0, 900.0, splash=300.0, tracer=False)
+    w["atgm"] = guided("DA_Weapon_ATGM", "Lenkflugkoerper-Werfer (Platzhalter)", 900.0, 900.0, 380000.0, 400000.0, 12.0, 25000.0, 6500.0)
+    w["atgm_inf"] = guided("DA_Weapon_ATGMInfantry", "Lenkflugkoerper tragbar (Platzhalter)", 900.0, 900.0, 240000.0, 250000.0, 20.0, 20000.0, 6500.0)
     w["mg"] = load(DATA_ROOT + "/Weapons/DA_Weapon_VehicleMG")
     w["ball762"] = load(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball")
     return w
@@ -181,7 +213,7 @@ SURF_TRACK = [("Road", 1.0, 1.0, 1.0), ("Terrain", 0.85, 1.3, 1.1), ("Forest", 0
 
 def vehicle(name, display, role, dims, speed, cruise, seats, protection="None", armor=(0, 0, 0, 0), tracked=False, caps=(),
             stations=(), weight=5.0, fuel=(150.0, 0.3), noise=(30000.0, 80000.0), sight=100000.0, smoke=0, setup=0.0,
-            mast=0.0, surfaces=None, cargo_kg=0.0, accel=None, turn=None):
+            mast=0.0, surfaces=None, cargo_kg=0.0, accel=None, turn=None, conceal=1.0):
     v = get_or_create(DATA_ROOT + "/Vehicles", name, unreal.MilVehicleDefinition)
     v.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
     v.set_editor_property("category", unreal.MilVehicleCategory.LAND)
@@ -218,6 +250,7 @@ def vehicle(name, display, role, dims, speed, cruise, seats, protection="None", 
     p.set_editor_property("sight_range", sight)
     p.set_editor_property("moving_signature_factor", 1.3)
     p.set_editor_property("firing_signature_factor", 1.5)
+    p.set_editor_property("concealment_factor", conceal)  # A-M5: Spaehfahrzeuge werden spaeter erkannt
     v.set_editor_property("perception", p)
     half = dims[1] * 0.5 + 80.0
     seat_defs = []
@@ -278,6 +311,11 @@ def create_vehicles(w):
     coax = lambda st: station("Koax-MG", w["mg"], [(w["ball762"], 1500)], 260.0, 50.0, gunner_from=st)
     hmg = lambda h: station("Schweres MG (Ringlafette)", w["hmg"], [(w["ball127"], 600)], h, 90.0)
     gmg = lambda h: station("Granatmaschinenwaffe", w["gmg"], [(w["he40"], 160)], h, 90.0)
+
+    def atgm(rounds, gunner_from=-1, h=250.0):
+        st = station("Lenkflugkoerper-Werfer", w["atgm"], [(w["atgm_ammo"], rounds)], h, 40.0, gunner_from=gunner_from)
+        st.set_editor_property("vehicles_only", True)
+        return st
     mg = lambda h: station("MG", w["mg"], [(w["ball762"], 1000)], h, 90.0)
 
     # Bestand: Rollen und Faehigkeiten
@@ -304,7 +342,7 @@ def create_vehicles(w):
             surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.8, 1.2, 1.0), ("Forest", 0.5, 1.4, 1.0), ("Mud", 0.5, 1.6, 1.1), ("Snow", 0.6, 1.4, 1.0)])
     vehicle("DA_Vehicle_SpecialForces", "Spezialkraefte-Fahrzeug", "SpecialForces", (520, 220, 200), 3200, 1500,
             [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("MG-Schuetze", G, 0, True), ("GMW-Schuetze", G, 1, True), ("Mitfahrer", P, -1, True)],
-            stations=[hmg(220.0), gmg(200.0)], weight=4.0, fuel=(200.0, 0.25), noise=(12000.0, 45000.0), sight=120000.0,
+            stations=[hmg(220.0), gmg(200.0)], weight=4.0, fuel=(200.0, 0.25), noise=(12000.0, 45000.0), sight=120000.0, conceal=0.7,
             surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.75, 1.3, 0.9), ("Forest", 0.4, 1.6, 1.0), ("Mud", 0.4, 1.8, 1.1), ("Snow", 0.45, 1.5, 1.0)])
     vehicle("DA_Vehicle_OverSnow", "Ueberschnee-Kettenfahrzeug", "OverSnow", (850, 190, 220), 1800, 1000,
             [("Fahrer", D, -1, False), ("Kommandant", C, -1, False)] + passengers(8), tracked=True, caps=["Amphibious"],
@@ -314,7 +352,7 @@ def create_vehicles(w):
     # 1.1 Kampf- und Schuetzenfahrzeuge
     vehicle("DA_Vehicle_IFV", "Schuetzenpanzer", "IFV", (740, 340, 300), 1900, 900,
             [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)] + passengers(6),
-            protection="Medium", armor=(120, 45, 30, 25), tracked=True, caps=["Dismount"], stations=[ac(), coax(0)],
+            protection="Medium", armor=(120, 45, 30, 25), tracked=True, caps=["Dismount"], stations=[ac(), coax(0), atgm(2, gunner_from=0, h=300.0)],
             weight=32.0, fuel=(800.0, 2.5), noise=(35000.0, 100000.0), sight=150000.0, smoke=2)
     vehicle("DA_Vehicle_APC", "Gepanzerter Mannschaftstransporter", "APC", (790, 300, 240), 2800, 1300,
             [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("Bediener FLW", G, 0, False)] + passengers(8),
@@ -323,10 +361,10 @@ def create_vehicles(w):
     vehicle("DA_Vehicle_Recon", "Spaehpanzer", "Recon", (580, 260, 230), 2800, 1100,
             [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False), ("Beobachter", P, -1, False)],
             protection="Light", armor=(25, 20, 15, 10), stations=[hmg(250.0)], weight=12.0, fuel=(300.0, 0.6),
-            noise=(10000.0, 40000.0), sight=225000.0, mast=300.0, smoke=1)
+            noise=(10000.0, 40000.0), sight=225000.0, mast=300.0, smoke=1, conceal=0.6)
     vehicle("DA_Vehicle_ATGMCarrier", "Raketenjagdpanzer", "ATGM", (600, 260, 240), 2500, 1100,
-            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
-            protection="Light", armor=(30, 20, 15, 10), stations=[mg(240.0)], weight=14.0, fuel=(300.0, 0.7), sight=180000.0, smoke=1)
+            [("Kommandant", G, 1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
+            protection="Light", armor=(30, 20, 15, 10), stations=[atgm(10), mg(240.0)], weight=14.0, fuel=(300.0, 0.7), sight=180000.0, smoke=1)
 
     # 1.2 Unterstuetzung (Sonderwaffen folgen in A-M6/A-M7)
     vehicle("DA_Vehicle_MortarCarrier", "Panzermoerser", "Mortar", (650, 280, 230), 1900, 900,
@@ -409,12 +447,12 @@ def vehicle_slot(vehicle_asset, count):
     return slot
 
 
-def template(name, display, echelon_from, units, vehicles):
+def template(name, display, echelon_from, units, vehicles, children=None):
     t = get_or_create(DATA_ROOT + "/Organizations", name, unreal.MilOrgTemplate)
     t.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/" + echelon_from).get_editor_property("echelon"))
     t.set_editor_property("display_name", unreal.Text(display))
     t.set_editor_property("units", units)
-    t.set_editor_property("children", [])
+    t.set_editor_property("children", list(children or []))
     t.set_editor_property("vehicles", vehicles)
     save(t)
     return t
@@ -423,9 +461,12 @@ def template(name, display, echelon_from, units, vehicles):
 def create_light_templates():
     U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
     V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
-    squad_units = list(load(DATA_ROOT + "/Organizations/DA_Org_SquadMot").get_editor_property("units"))
-    template("DA_Org_SquadProtected", "Gruppe (geschuetzt)", "DA_Org_Squad", squad_units, [vehicle_slot(V("Humvee"), 2)])
-    template("DA_Org_SquadOverSnow", "Gruppe (Ueberschnee)", "DA_Org_Squad", squad_units, [vehicle_slot(V("OverSnow"), 1)])
+    # Gruppe wie die motorisierte Gruppe: Fahrer als Einheit, Trupps als Unterverbaende
+    squad_mot = load(DATA_ROOT + "/Organizations/DA_Org_SquadMot")
+    squad_units = list(squad_mot.get_editor_property("units"))
+    squad_children = list(squad_mot.get_editor_property("children"))
+    template("DA_Org_SquadProtected", "Gruppe (geschuetzt)", "DA_Org_Squad", squad_units, [vehicle_slot(V("Humvee"), 2)], squad_children)
+    template("DA_Org_SquadOverSnow", "Gruppe (Ueberschnee)", "DA_Org_Squad", squad_units, [vehicle_slot(V("OverSnow"), 1)], squad_children)
     template("DA_Org_TeamMotorcycle", "Kradtrupp", "DA_Org_Fireteam",
              [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 3, False)],
              [vehicle_slot(V("Motorcycle"), 2)])
@@ -465,3 +506,56 @@ def create_ifv_templates():
 
 create_ifv_templates()
 log("Kapitel A: Panzergrenadiere angelegt (A-M3)")
+
+
+# ---------------------------------------------------------------- A-M4 Panzerabwehr mit Lenkflugkoerpern
+
+def create_atgm_team():
+    weapon_asset = load(DATA_ROOT + "/Weapons/DA_Weapon_ATGMInfantry")
+    path = DATA_ROOT + "/Units/DA_Unit_ATGM"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(DATA_ROOT + "/Units/DA_Unit_AntiTank", path)
+    unit = load(path)
+    unit.set_editor_property("display_name", unreal.Text("Lenkflugkoerper-Schuetze (Platzhalter)"))
+    unit.set_editor_property("primary_weapon", weapon_asset)
+    unit.set_editor_property("magazine_count", 3)
+    unit.set_editor_property("secondary_weapon", None)
+    unit.set_editor_property("secondary_ammo", 0)
+    save(unit)
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    template("DA_Org_TeamATGM", "Panzerabwehrtrupp (Lenkflugkoerper)", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(unit, "MilSim.Role.AntiTank", 1, False),
+              unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 1, False)], [])
+    crew = get_or_create(DATA_ROOT + "/Organizations", "DA_Org_ATGMCarrierCrew", unreal.MilOrgTemplate)
+    crew.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/DA_Org_Fireteam").get_editor_property("echelon"))
+    crew.set_editor_property("display_name", unreal.Text("Raketenjagdpanzer-Besatzung"))
+    crew.set_editor_property("units", [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 1, False),
+                                       unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)])
+    crew.set_editor_property("children", [])
+    crew.set_editor_property("vehicles", [vehicle_slot(load(DATA_ROOT + "/Vehicles/DA_Vehicle_ATGMCarrier"), 1)])
+    save(crew)
+
+
+create_atgm_team()
+log("Kapitel A: Panzerabwehr mit Lenkflugkoerpern angelegt (A-M4)")
+
+
+# ---------------------------------------------------------------- A-M5 Spaehtrupp und Transportpanzergruppe
+
+def create_recon_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    template("DA_Org_TeamRecon", "Spaehtrupp", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False),
+              unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 2, False)],
+             [vehicle_slot(load(DATA_ROOT + "/Vehicles/DA_Vehicle_Recon"), 1)])
+    squad_mot = load(DATA_ROOT + "/Organizations/DA_Org_SquadMot")
+    template("DA_Org_SquadAPC", "Gruppe (Transportpanzer)", "DA_Org_Squad", list(squad_mot.get_editor_property("units")),
+             [vehicle_slot(load(DATA_ROOT + "/Vehicles/DA_Vehicle_APC"), 1)], list(squad_mot.get_editor_property("children")))
+    template("DA_Org_TeamJeep", "Jeeptrupp", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False),
+              unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 2, False)],
+             [vehicle_slot(load(DATA_ROOT + "/Vehicles/DA_Vehicle_Jeep"), 1)])
+
+
+create_recon_templates()
+log("Kapitel A: Spaehtrupp und Transportpanzergruppe angelegt (A-M5)")

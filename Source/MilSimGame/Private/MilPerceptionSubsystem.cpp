@@ -168,7 +168,17 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		int32& Round = SpotRound.FindOrAdd(Roots[r]);
 		const int32 Observer = Active[Round % Active.Num()];
 		++Round;
-		const float SightRange = Store.GetStats()[Observer].Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection; // Erfahrung (N-M2)
+		float SightRange = Store.GetStats()[Observer].Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection; // Erfahrung (N-M2)
+		// Aufgesessen (A-M5): Optik des Fahrzeugs (Sichtweite der Definition) und Augenhoehe ueber dem Dach bzw. Mast
+		float EyeHeight = 150.f;
+		{
+			const FMilVehicleId ObserverVehicle = CrewSubsystem->GetVehicleOf(Store.GetIdentities()[Observer].Id);
+			if (const UMilVehicleDefinition* VehicleDef = ObserverVehicle.IsValid() ? VehicleSubsystem->GetStore().FindDefinition(ObserverVehicle) : nullptr)
+			{
+				SightRange = FMath::Max(SightRange, VehicleDef->Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection);
+				EyeHeight = VehicleDef->Dimensions.Z + VehicleDef->MastHeight;
+			}
+		}
 		const float SearchRadius = SightRange * MaxSignatureFactor;
 		if (SimLODSubsystem->GetEnemyDistance(Observer) > SearchRadius)
 		{
@@ -215,7 +225,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 		}
 		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key < B.Key : A.Value < B.Value; });
-		const FVector Eye = ObserverLocation + FVector(0.f, 0.f, 150.f);
+		const FVector Eye = ObserverLocation + FVector(0.f, 0.f, EyeHeight);
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(MilSpotting), false);
 		// Gegnerische Fahrzeuge (P5-M4): wenige Objekte -> alle pruefen, die nicht frisch gesehen sind
 		const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();

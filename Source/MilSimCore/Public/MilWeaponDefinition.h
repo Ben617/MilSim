@@ -66,6 +66,20 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ballistics", meta = (Categories = "MilSim.WeaponClass"))
 	FGameplayTag WeaponClass;
 
+	// Lenkflugkoerper (A-M4): gelenktes Geschoss mit GuidedSpeed; nur Fahrzeuge als Ziel; Drahtlenkung (Schuetze braucht Sicht und
+	// darf nicht niedergehalten sein, Nebel bricht die Lenkung) oder Feuern und Vergessen; Mindestschussweite MinRange
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided")
+	bool bGuided = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided", meta = (ClampMin = "100", Units = "CentimetersPerSecond", EditCondition = "bGuided"))
+	float GuidedSpeed = 20000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided", meta = (EditCondition = "bGuided"))
+	bool bFireAndForget = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided", meta = (ClampMin = "0", Units = "Centimeters", EditCondition = "bGuided"))
+	float MinRange = 0.f;
+
 	// Unterdrueckung durch Beinahetreffer (E-M7): Faktor, z. B. MG 2,0
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0"))
 	float SuppressionFactor = 1.f;

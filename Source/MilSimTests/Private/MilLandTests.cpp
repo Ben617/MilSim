@@ -1,4 +1,8 @@
 #include "Misc/AutomationTest.h"
+#include "MilPerception.h"
+#include "MilPerceptionSubsystem.h"
+#include "MilSmokeSubsystem.h"
+#include "MilCombatSubsystem.h"
 #include "Engine/World.h"
 #include "Components/BoxComponent.h"
 #include "Tests/AutomationCommon.h"
@@ -342,7 +346,7 @@ bool FMilDismountCoverTest::RunTest(const FString& Parameters)
 		}
 		const FMilVehicleId IFV = Vehicles[0];
 		const UMilVehicleDefinition* Def = C.Vehicles->GetStore().FindDefinition(IFV);
-		TestTrue(TEXT("Maschinenkanone und Koax"), Def && Def->WeaponStations.Num() == 2);
+		TestTrue(TEXT("Maschinenkanone, Koax und Lenkflugkoerper"), Def && Def->WeaponStations.Num() == 3);
 		const float VehicleX = static_cast<float>(C.VehicleLocation(IFV).X);
 		C.Submit(C.Blue, MilSimTags::Command_Dismount, Members);
 		C.Simulation->RunStepsImmediately(120);
@@ -375,6 +379,146 @@ bool FMilDismountCoverTest::RunTest(const FString& Parameters)
 		for (const FMilUnitId U : Members) { Mounted += C.Crew->IsMounted(U) ? 1 : 0; }
 		TestEqual(TEXT("alle aufgesessen"), Mounted, 9);
 		TestFalse(TEXT("Unterstuetzung beendet"), C.Crew->IsSupporting(IFV));
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M4: Lenkflugkoerper - Trupp trifft einen Kampfpanzer frontal; Nebel zwischen Schuetze und Ziel bricht die Lenkung;
+// Raketenjagdpanzer und Schuetzenpanzer tragen Werfer (nur Fahrzeuge als Ziel)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilGuidedMissileTest, "MilSim.Game.Integration.GuidedMissile",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilGuidedMissileTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = C.World->GetSubsystem<UMilCombatSubsystem>();
+		UMilSmokeSubsystem* Smoke = C.World->GetSubsystem<UMilSmokeSubsystem>();
+		const UMilVehicleDefinition* Carrier = LoadVehicle(TEXT("DA_Vehicle_ATGMCarrier"));
+		const UMilVehicleDefinition* IFV = LoadVehicle(TEXT("DA_Vehicle_IFV"));
+		TestTrue(TEXT("Raketenjagdpanzer: Werfer nur gegen Fahrzeuge"), Carrier && Carrier->WeaponStations.Num() == 2 && Carrier->WeaponStations[0].bVehiclesOnly
+			&& Carrier->WeaponStations[0].Weapon && Carrier->WeaponStations[0].Weapon->Stats.bGuided);
+		TestTrue(TEXT("SPz mit Lenkflugkoerper"), IFV && IFV->WeaponStations.Num() == 3 && IFV->WeaponStations[2].bVehiclesOnly);
+
+		// Trupp gegen Kampfpanzer (frontal, 180 m)
+		// Panzer mit Besatzung (gegnerischer Verband), aber ohne Munition: schiesst nicht zurueck
+		auto EmptyTank = [&](const FVector& At)
+		{
+			const FMilOrgId Crew = C.Spawn(TEXT("DA_Org_TankCrew"), C.Red, At, 180.f, true);
+			const FMilVehicleId Tank = C.VehiclesOf(Crew)[0];
+			for (FMilWeaponStationState& Station : C.Vehicles->GetStoreMutable().FindRuntimeMutable(Tank)->Stations)
+			{
+				for (int32& Rounds : Station.Rounds) { Rounds = 0; }
+			}
+			return Tank;
+		};
+		EmptyTank(FVector(9000.f, 0.f, 0.f));
+		C.Spawn(TEXT("DA_Org_TeamATGM"), C.Blue, FVector(-9000.f, 0.f, 0.f));
+		int32 Steps = 0;
+		while (Combat->GetFactionStats(C.Blue).VehicleHits == 0 && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Lenkflugkoerper trifft den Panzer (%d Schritte)"), Steps), Combat->GetFactionStats(C.Blue).VehicleHits > 0);
+		C.ClearMap();
+		C.Simulation->RunStepsImmediately(40);
+
+		// Zweiter Panzer: nach dem Abschuss Nebel in die Flugbahn -> Lenkung verloren
+		EmptyTank(FVector(9000.f, 6000.f, 0.f));
+		C.Spawn(TEXT("DA_Org_TeamATGM"), C.Blue, FVector(-9000.f, 6000.f, 0.f));
+		const int32 LostBefore = Combat->NumGuidanceLost();
+		Steps = 0;
+		while (Combat->NumGuidedInFlight() == 0 && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		if (!TestTrue(TEXT("zweiter Abschuss"), Combat->NumGuidedInFlight() > 0))
+		{
+			return true;
+		}
+		const FVector MissileAt = Combat->GetGuidedMissiles()[0].Location;
+		Smoke->AddCloud(FVector((MissileAt.X + 9000.f) * 0.5f, 6000.f, 0.f), 1500.f);
+		Smoke->SimulateStep(3.f); // Wolke sofort voll (waechst sonst ueber 3 s)
+		C.Simulation->RunStepsImmediately(60);
+		TestTrue(TEXT("Nebel bricht die Lenkung"), Combat->NumGuidanceLost() > LostBefore);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M5: Spaehpanzer erkennt Soldaten auf 1300 m (Fahrzeugoptik), ein Jeep nicht; der Spaehpanzer wird auf 300 m nicht erkannt
+// (Tarnfaktor), ein Jeep schon; Transportpanzergruppe sitzt hinten ab
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilReconTest, "MilSim.Game.Integration.Recon",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilReconTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		// Blau: Spaehtrupp und Jeeptrupp nebeneinander; Rot: Trupp 1300 m vor dem Spaehtrupp, zweiter Trupp 300 m vor beiden
+		const FMilOrgId Recon = C.Spawn(TEXT("DA_Org_TeamRecon"), C.Blue, FVector(-65000.f, -2000.f, 0.f), 0.f, true);
+		const FMilOrgId Jeep = C.Spawn(TEXT("DA_Org_TeamJeep"), C.Blue, FVector(-65000.f, 250000.f, 0.f), 0.f, true);
+		const FMilOrgId FarRed = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(65000.f, -2000.f, 0.f), 180.f);
+		const FMilOrgId FarRed2 = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(65000.f, 250000.f, 0.f), 180.f);
+		C.Simulation->RunStepsImmediately(200);
+		auto Seen = [&](const FGameplayTag& Faction, FMilOrgId Org)
+		{
+			for (const FMilUnitId U : C.UnitsOf(Org)) { if (Perception->IsSeenBy(Faction, U)) { return true; } }
+			return false;
+		};
+		TestTrue(TEXT("Spaehpanzer erkennt auf 1300 m"), Seen(C.Blue, FarRed));
+		TestFalse(TEXT("Jeep erkennt auf 1300 m nicht"), Seen(C.Blue, FarRed2));
+		C.ClearMap();
+
+		// Erkannt werden: roter Trupp 300 m vor Spaehpanzer bzw. Jeep (Fahrzeuge stehen)
+		const FMilOrgId Recon2 = C.Spawn(TEXT("DA_Org_TeamRecon"), C.Blue, FVector(-15000.f, -2000.f, 0.f), 0.f, true);
+		const FMilOrgId Jeep2 = C.Spawn(TEXT("DA_Org_TeamJeep"), C.Blue, FVector(-15000.f, 40000.f, 0.f), 0.f, true);
+		C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(15000.f, -2000.f, 0.f), 180.f);
+		C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(15000.f, 40000.f, 0.f), 180.f);
+		C.Simulation->RunStepsImmediately(200);
+		const FMilContactList* RedContacts = Perception->FindContacts(C.Red);
+		auto VehicleSeen = [&](FMilOrgId Org)
+		{
+			const TArray<FMilVehicleId> V = C.VehiclesOf(Org);
+			const FMilContact* Contact = RedContacts && V.Num() > 0 ? RedContacts->FindVehicle(V[0]) : nullptr;
+			return Contact && Contact->IsSeen(Perception->GetTime(), 10.0);
+		};
+		TestFalse(TEXT("Spaehpanzer auf 300 m nicht erkannt"), VehicleSeen(Recon2));
+		TestTrue(TEXT("Jeep auf 300 m erkannt"), VehicleSeen(Jeep2));
+		C.ClearMap();
+
+		// Transportpanzer: Gruppe sitzt hinten ab
+		const FMilOrgId Squad = C.Spawn(TEXT("DA_Org_SquadAPC"), C.Blue, FVector(-3000.f, 0.f, 0.f), 0.f, true);
+		const TArray<FMilVehicleId> APC = C.VehiclesOf(Squad);
+		if (TestEqual(TEXT("ein Transportpanzer"), APC.Num(), 1))
+		{
+			const float VehicleX = static_cast<float>(C.VehicleLocation(APC[0]).X);
+			C.Submit(C.Blue, MilSimTags::Command_Dismount, C.UnitsOf(Squad));
+			C.Simulation->RunStepsImmediately(120);
+			TArray<FMilUnitId> Out;
+			for (const FMilUnitId U : C.UnitsOf(Squad)) { if (!C.Crew->IsMounted(U)) { Out.Add(U); } }
+			FVector Center = FVector::ZeroVector;
+			C.Units->GetStore().ComputeCentroid(Out, Center);
+			TestTrue(FString::Printf(TEXT("abgesessen hinter dem Fahrzeug (%d, %.0f < %.0f)"), Out.Num(), Center.X, VehicleX), Out.Num() >= 7 && Center.X < VehicleX);
+		}
 		return true;
 	}));
 	Finish();

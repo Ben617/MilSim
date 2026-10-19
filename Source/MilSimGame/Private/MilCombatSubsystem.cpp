@@ -103,6 +103,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 	{
 		MILSIM_PROFILE_SCOPE(Profiler, CombatProjectiles);
 		StepProjectiles(StepSeconds, Grid);
+		StepGuided(StepSeconds);
 	}
 	if (CVarMilCombatEnabled.GetValueOnGameThread() == 0)
 	{
@@ -281,6 +282,11 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		{
 			Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);
 		}
+		if (Weapon.bGuided)
+		{
+			QueryScratch.Reset(); // Lenkflugkoerper (A-M4): nur Fahrzeuge
+			UnitCombat.Target = FMilUnitId();
+		}
 		Candidates.Reset();
 		const float EffectiveSquared = FMath::Square(Weapon.EffectiveRange);
 		const float MaxSquared = FMath::Square(Weapon.MaxRange);
@@ -366,6 +372,10 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 					continue;
 				}
 				const float Distance = FVector::Dist(Bases[i], VStore.GetTransforms()[v].Location);
+				if (Distance < Weapon.MinRange)
+				{
+					continue;
+				}
 				const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
 				if (Distance <= Weapon.EffectiveRange && Distance <= MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VehicleDef->Perception))
 				{
@@ -634,6 +644,11 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const F
 	const FVector Muzzle = Bases[Shooter] + FVector(0.f, 0.f, Heights[Shooter] * 0.85f);
 	const float Distance = FVector::Dist(Muzzle, Aim);
 
+	if (Weapon.bGuided)
+	{
+		LaunchGuided(Muzzle, Weapon, Weapon.Damage, Weapon.Penetration, Shooter, FMilVehicleId(), UnitCombat.TargetVehicle, Faction);
+		return;
+	}
 	FRandomStream Random(UnitCombat.RandomSeed);
 	const FVector Direction = MilSim::Ballistics::DisperseDirection(Aim - Muzzle, Dispersion, Random);
 	UnitCombat.RandomSeed = Random.GetCurrentSeed();
@@ -663,6 +678,109 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 	float BlockedAt;
 	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, ShooterIndex, Faction, Damage, Grid, End, BlockedAt, Penetration, ShooterVehicle, Weapon.WeaponClass);
 	AddTrace(Muzzle, End, bHit);
+}
+
+bool UMilCombatSubsystem::LaunchGuided(const FVector& Muzzle, const FMilWeaponStats& Weapon, float Damage, float Penetration, int32 ShooterIndex,
+	FMilVehicleId ShooterVehicle, FMilVehicleId Target, const FGameplayTag& Faction)
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const int32 TV = VStore.IndexOf(Target);
+	if (TV == INDEX_NONE)
+	{
+		return false;
+	}
+	FGuidedMissile& Missile = Missiles.AddDefaulted_GetRef();
+	Missile.Location = Muzzle;
+	Missile.Aim = GetVehicleAimPoint(TV);
+	Missile.TargetVehicle = Target;
+	Missile.Shooter = UnitSubsystem->GetStore().GetIdentities().IsValidIndex(ShooterIndex) ? UnitSubsystem->GetStore().GetIdentities()[ShooterIndex].Id : FMilUnitId();
+	Missile.ShooterVehicle = ShooterVehicle;
+	Missile.Faction = Faction;
+	Missile.WeaponClass = Weapon.WeaponClass;
+	Missile.Speed = Weapon.GuidedSpeed;
+	Missile.Damage = Damage;
+	Missile.Penetration = Penetration;
+	Missile.Remaining = Weapon.MaxRange * 1.1f;
+	Missile.bFireAndForget = Weapon.bFireAndForget;
+	Missile.Seed = static_cast<int32>(Target.Value * 2654435761u) ^ Missiles.Num();
+	if (ShooterIndex != INDEX_NONE)
+	{
+		PerceptionSubsystem->NotifyShot(ShooterIndex);
+	}
+	OnShellLaunched.Broadcast(Muzzle, Missile.Aim);
+	UE_LOG(LogMilSim, Log, TEXT("Lenkflugkoerper auf Fahrzeug %s (%.0f m)"), *Target.ToString(), FVector::Dist(Muzzle, Missile.Aim) / 100.f);
+	return true;
+}
+
+void UMilCombatSubsystem::StepGuided(float StepSeconds)
+{
+	if (Missiles.IsEmpty())
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	for (int32 m = Missiles.Num() - 1; m >= 0; --m)
+	{
+		FGuidedMissile& Missile = Missiles[m];
+		const int32 TV = VStore.IndexOf(Missile.TargetVehicle);
+		if (Missile.bGuided)
+		{
+			// Lenkung: Ziel vorhanden; Drahtlenkung zusaetzlich Schuetze handlungsfaehig, nicht niedergehalten, Sicht frei (Nebel sperrt)
+			bool bKeep = TV != INDEX_NONE && !VStore.GetStates()[TV].bDestroyed;
+			if (bKeep && !Missile.bFireAndForget)
+			{
+				const int32 S = Store.IndexOf(Missile.Shooter);
+				bKeep = S != INDEX_NONE && Store.CanAct(Missile.Shooter) && Store.GetMorale()[S].Suppression < 0.7f;
+				if (bKeep)
+				{
+					const int32 SV = VStore.IndexOf(Missile.ShooterVehicle);
+					const FVector Eye = SV != INDEX_NONE ? GetVehicleAimPoint(SV) + FVector(0.f, 0.f, 50.f)
+						: Bases.IsValidIndex(S) ? Bases[S] + FVector(0.f, 0.f, Heights[S] * 0.9f) : Store.GetTransforms()[S].Location;
+					bKeep = HasLineOfSight(Eye, GetVehicleAimPoint(TV));
+				}
+			}
+			if (bKeep)
+			{
+				Missile.Aim = GetVehicleAimPoint(TV);
+			}
+			else
+			{
+				// Lenkung verloren: fliegt am Ziel vorbei (seitlich 15-30 m), schlaegt am Ende auf
+				Missile.bGuided = false;
+				++GuidanceLost;
+				FRandomStream Random(Missile.Seed);
+				const FVector Dir = (Missile.Aim - Missile.Location).GetSafeNormal2D();
+				const FVector Side(-Dir.Y, Dir.X, 0.f);
+				Missile.Aim += Side * (Random.FRandRange(1500.f, 3000.f) * (Random.FRand() < 0.5f ? -1.f : 1.f)) + Dir * Random.FRandRange(0.f, 3000.f);
+				Missile.Aim.Z = Missile.Location.Z - 150.f;
+				UE_LOG(LogMilSim, Log, TEXT("Lenkflugkoerper: Lenkung verloren (Ziel %s)"), *Missile.TargetVehicle.ToString());
+			}
+		}
+		const FVector ToAim = Missile.Aim - Missile.Location;
+		const float Distance = static_cast<float>(ToAim.Size());
+		const float Step = Missile.Speed * StepSeconds;
+		Missile.Remaining -= Step;
+		if (Distance > Step && Missile.Remaining > 0.f)
+		{
+			Missile.Location += ToAim / Distance * Step;
+			continue;
+		}
+		// Einschlag
+		const FVector Impact = Missile.Aim;
+		if (Missile.bGuided && TV != INDEX_NONE)
+		{
+			ApplyVehicleHit(TV, Missile.Damage, Missile.Penetration, Missile.Faction, Missile.WeaponClass, ToAim.GetSafeNormal());
+		}
+		FMilGrenadeParams Blast;
+		Blast.Damage = 60.f;
+		Blast.LethalRadius = 150.f;
+		Blast.FragRadius = 500.f;
+		ApplyBlast(Impact, Blast, Missile.Faction, FGameplayTag(), TV);
+		OnExplosion.Broadcast(Impact, 500.f);
+		AddTrace(Missile.Location, Impact, Missile.bGuided);
+		Missiles.RemoveAt(m);
+	}
 }
 
 void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid)
@@ -788,7 +906,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 							continue;
 						}
 						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
-						if (Distance < BestDistance && LineOfSightBudget > 0)
+						if (Distance < BestDistance && Distance >= Station.Stats.MinRange && LineOfSightBudget > 0)
 						{
 							--LineOfSightBudget;
 							if (HasLineOfSight(Muzzle, GetVehicleAimPoint(tv)))
@@ -799,12 +917,16 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						}
 					}
 				};
-				if (StationDef.bPreferVehicles)
+				if (StationDef.bPreferVehicles || StationDef.bVehiclesOnly)
 				{
-					SearchVehicles(); // Kanone (Z-M4): Fahrzeuge zuerst
+					SearchVehicles(); // Kanone (Z-M4): Fahrzeuge zuerst; Lenkflugkoerper (A-M4): nur Fahrzeuge
 				}
 				QueryScratch.Reset();
-				if (!Station.TargetVehicle.IsValid() && CurrentGridGroups.IsValidIndex(GunnerIndex))
+				if (StationDef.bVehiclesOnly)
+				{
+					// keine Soldaten
+				}
+				else if (!Station.TargetVehicle.IsValid() && CurrentGridGroups.IsValidIndex(GunnerIndex))
 				{
 					Grid.QueryRadiusInGroups(Muzzle, Station.Stats.EffectiveRange, CurrentGridGroups[GunnerIndex], QueryScratch);
 				}
@@ -921,6 +1043,11 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			const float Penetration = AmmoDef ? AmmoDef->Penetration : Station.Stats.Penetration;
 			const float Dispersion = Station.Stats.DispersionDegrees * (FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f ? MovingDispersionFactor : 1.f)
 				* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[GunnerIndex], Store.GetStats()[GunnerIndex].Morale);
+			if (Station.Stats.bGuided)
+			{
+				LaunchGuided(Muzzle, Station.Stats, Damage, Penetration, GunnerIndex, Identity.Id, Station.TargetVehicle, Faction);
+				continue;
+			}
 			FRandomStream Random(Station.RandomSeed);
 			const FVector Direction = MilSim::Ballistics::DisperseDirection(Aim - Muzzle, Dispersion, Random);
 			Station.RandomSeed = Random.GetCurrentSeed();
