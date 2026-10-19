@@ -1,6 +1,6 @@
 # CONCEPT_MENU.md – Kapitel F1: Gefechtsaufstellung (Menü zum Auswählen von Kräften, Gegnern und Karte)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §9 offen.** Auftrag des Benutzers (2026-10-19): „Konzipiere ein Menü, von dem man – nachdem die Konzepte für Strukturen entwickelt wurden – diese auswählen kann und diese dann mit ausgewählten Gegnern auf einer ausgewählten Karte erscheinen.“ Reihenfolge laut Benutzer: 1. dieses Konzept, 2. Vorlagen der Einheiten (`docs/CONCEPT_ORGANIZATIONS.md`, Kapitel I), danach Umsetzung des Menüs, 3. Strukturen (`docs/CONCEPT_STRUCTURES2.md`), 4. Weltbau und Weltgenerierung (`docs/CONCEPT_WORLD.md`).
+Stand: 2026-10-19. **Zur Umsetzung freigegeben** (Benutzer 2026-10-19: „Danach implementiere das Menü“, im Anschluss an Kapitel H2) mit den Erweiterungen in §10 und den Vorschlägen in §9. Auftrag des Benutzers (2026-10-19): „Konzipiere ein Menü, von dem man – nachdem die Konzepte für Strukturen entwickelt wurden – diese auswählen kann und diese dann mit ausgewählten Gegnern auf einer ausgewählten Karte erscheinen.“ Reihenfolge laut Benutzer: 1. dieses Konzept, 2. Vorlagen der Einheiten (`docs/CONCEPT_ORGANIZATIONS.md`, Kapitel I), danach Umsetzung des Menüs, 3. Strukturen (`docs/CONCEPT_STRUCTURES2.md`), 4. Weltbau und Weltgenerierung (`docs/CONCEPT_WORLD.md`).
 
 Das Menü zieht einen Teil von Kapitel F (Menü, bisher Phase 8) und P7-M2 (Sandbox-Konfiguration) vor: Es ist der Einstieg ins Spiel, solange es noch kein vollständiges Hauptmenü gibt.
 
@@ -69,11 +69,37 @@ Voraussetzung: Kapitel I (Gliederungen und Katalog).
 | F1-M4 Aufstellen | Draufsicht mit Räumen, Ziehen/Ausrichten, automatisches Aufstellen | Test + Sichttest |
 | F1-M5 Optionen und Ende | Optionen, Siegbedingungen, Ergebnisbildschirm, Schnellstart | Tag `menu` |
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Vorschläge gelten, soweit §10 nichts anderes sagt)
 
-1. **Technik:** UMG/CommonUI (Vorschlag) oder Slate?
+1. **Technik:** ~~UMG/CommonUI~~ → **Slate** (geändert 2026-10-19): wie die vorhandene Oberfläche, keine Widget-Assets nötig, vollständig in C++ und damit prüfbar; Bildschirme als Stapel von Slate-Widgets.
 2. **Karten:** nur eigens vorbereitete „Gefechtskarten“ mit Aufstellungsräumen (Vorschlag: zunächst `L_Land_Test`, `L_Command_Test`, `L_Settlement_Test`, `L_Phase2_Sandbox`), später generierte Karten – ja?
 3. **Mehr als zwei Seiten** (z. B. zwei KI-Seiten gegeneinander, Spieler als Beobachter) – jetzt oder später? Vorschlag: zwei Seiten, Beobachtermodus (beide KI) als Option.
-4. **Anpassen der Verbände** (Unterverbände entfernen, Fahrzeuge tauschen) schon im ersten Wurf oder nur fertige Gliederungen? Vorschlag: zunächst nur Anzahl und Erfahrung.
+4. **Anpassen der Verbände:** entschieden durch §10 – fertige Gliederungen aus der Liste **oder selbst gebaute** (Baukasten).
 5. **Punktwerte und Obergrenze** – gewünscht?
 6. **Siegbedingungen** – gewünscht, oder reines Sandbox-Gefecht?
+
+## 10. Erweiterungen des Benutzers (2026-10-19)
+
+> „Man soll dort praktisch einen Map-Editor haben (zukünftig), aus bestehenden Maps auswählen können. Dann soll man aus einer bestehenden Liste Einheitenstrukturen auswählen (oder selber bauen können). Wenn man im Menü startet, sollen die Einheiten gespawnt werden, eine initiale Phase für das Platzieren soll es geben (später), zunächst einfach zusammenhängend, bzw. später Standardformationen.“
+
+| Punkt | Umsetzung |
+|---|---|
+| **Karteneditor** (zukünftig) | Eintrag „Karteneditor“ im Startbildschirm, zunächst ausgegraut mit Hinweis; Umsetzung mit Kapitel W (`docs/CONCEPT_WORLD.md`, Weltbau und -generierung). Das Datenmodell (`UMilMapInfo`, Aufstellungsräume) ist so angelegt, dass der Editor es später schreibt. |
+| **Bestehende Karten wählen** | Kartenwahl aus allen `UMilMapInfo`-Assets (F1-M2). |
+| **Einheitenstrukturen aus Liste** | Kräftekatalog `UMilForceCatalog` (Kapitel I, 37 Einträge) als Liste/Baum je Seite (F1-M3). |
+| **Eigene Strukturen bauen** | **Baukasten** (neu, F1-M4): neuer Verband = Name, Kurzname, Gattung, Ebene + Unterverbände aus dem Katalog (z. B. Kampfgruppe aus 2 PzGrenKp, 1 PzKp, StVersKp) mit Rollen; Prüfung gegen die Ebenenregeln; gespeichert als JSON unter `Saved/MilSim/CustomForces/` und zur Laufzeit als transientes `UMilOrgTemplate` erzeugt (keine Assets). Feinere Anpassungen (Fahrzeug tauschen, einzelne Trupps) später. |
+| **Spawnen beim Start** | `UMilScenarioBuilder` erzeugt alle Kräfte beim Laden der Karte (F1-M1). |
+| **Platzieren** | **Zunächst automatisch zusammenhängend:** die Verbände einer Seite werden nebeneinander im Aufstellungsraum gesetzt (Reihen quer zur Ausrichtung, Abstand nach Verbandsgröße, Navmesh-Prüfung, aufgesessen wenn Fahrzeuge vorhanden). **Später:** Standardformationen je Ebene (Kompanie in Keil/Linie, Bataillon mit Reserve hinten, Gefechtsstand/Versorgung hinten) und eine **Platzierungsphase** vor dem Start (Spiel pausiert, Verbände im eigenen Raum verschieben/ausrichten, „Start“ beendet die Phase). |
+
+**Angepasste Meilensteine** (ersetzen §8):
+
+| Meilenstein | Inhalt | Abnahme |
+|---|---|---|
+| F1-M1 Szenariobeschreibung und Aufbau | `FMilScenarioSetup` (JSON), `UMilMapInfo` mit Aufstellungsräumen für die vorhandenen Karten, `UMilScenarioBuilder`: Kräfte spawnen, **zusammenhängend im Raum aufstellen**, aufsitzen, KI-Auftrag, Optionen | Test: Setup → Verbände zusammenhängend im Raum, KI greift an |
+| F1-M2 Menügerüst | Menükarte `L_MainMenu`, Startbildschirm (Neues Gefecht, Laden, Schnellstart, Karteneditor ausgegraut, Beenden), Kartenwahl, Übergabe über `UMilGameInstance`, Pausemenü | Sichttest: Karte wählen → Gefecht startet |
+| F1-M3 Kräfteauswahl | Katalogliste/-baum nach Gattung und Ebene, Suche, Anzahl, Vorschau (Gliederung, Stärke, Punkte), beide Seiten, KI-Auftrag | Sichttest |
+| F1-M4 Baukasten | eigene Verbände aus Katalogeinträgen zusammensetzen, Ebenenprüfung, Speichern/Laden, Auswahl wie Katalogeinträge | Test (JSON → Template → Spawn) + Sichttest |
+| F1-M5 Optionen und Ende | Optionen, Siegbedingungen, Ergebnisbildschirm, Schnellstart, Doku | Tag `menu` |
+| später F1-M6 | Standardformationen beim Aufstellen, Platzierungsphase vor dem Start | – |
+| später | Karteneditor (mit Kapitel W) | – |
+
