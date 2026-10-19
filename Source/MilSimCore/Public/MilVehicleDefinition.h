@@ -349,6 +349,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	EMilVehicleCategory Category = EMilVehicleCategory::Land;
 
+	// Rolle (Kapitel A, A-M1): MilSim.VehicleRole.* (Kampfpanzer, Schuetzenpanzer, Radar ...); steuert Darstellung, KI, Gattung
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (Categories = "MilSim.VehicleRole"))
+	FGameplayTag VehicleRole;
+
+	// Faehigkeiten (A-M1): MilSim.VehicleCapability.* (Ziehen, Anhaenger, Bruecke, Radar, Stoeren ...)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (Categories = "MilSim.VehicleCapability"))
+	FGameplayTagContainer Capabilities;
+
+	// Aufbauzeit fuer Geraete (Mast, Radar, Schuessel, Geschuetz in Stellung); 0 = sofort betriebsbereit
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (ClampMin = "0", Units = "Seconds"))
+	float SetupSeconds = 0.f;
+
+	// Optik-/Antennenmast (Spaehpanzer, Fernmelde): Augenhoehe der Besatzung ueber dem Fahrzeug fuer Sichtpruefungen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MastHeight = 0.f;
+
+	bool HasCapability(const FGameplayTag& Capability) const { return Capabilities.HasTag(Capability); }
+
 	// Abmessungen (Laenge X, Breite Y, Hoehe Z) - Trefferkoerper, Darstellung, Formation
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	FVector Dimensions = FVector(490.f, 220.f, 190.f);

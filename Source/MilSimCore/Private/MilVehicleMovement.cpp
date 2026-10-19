@@ -103,6 +103,13 @@ namespace MilSim::VehicleMovement
 		}
 		FMilSurfaceFactors Neutral;
 		Neutral.Surface = Surface;
+		// Schnee (A-M1) ohne eigenen Eintrag: Rad 0,4, Kette 0,7, hoeherer Verbrauch
+		static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
+		if (Snow.IsValid() && Surface == Snow)
+		{
+			Neutral.SpeedFactor = Definition.Movement.bTracked ? 0.7f : 0.4f;
+			Neutral.FuelFactor = 1.5f;
+		}
 		return Neutral;
 	}
 }

@@ -1,0 +1,467 @@
+"""Legt die Fahrzeugtypen des Kapitels A Landstreitkraefte an (idempotent, PLATZHALTER-Werte).
+
+A-M1: Munition und Waffen (Maschinenkanone 30 mm, Granatmaschinenwaffe 40 mm, schweres MG 12,7 mm), Rollen und
+Faehigkeiten an den vorhandenen Fahrzeugen, alle neuen Fahrzeugtypen des Katalogs (docs/CONCEPT_LAND.md §1) als Daten:
+Bewegung, Schutz, Sitze, einfache Bewaffnung. Sonderwaffen (Lenkflugkoerper, Haubitze, Raketen, Flugabwehr) und
+Sondersysteme ergaenzen die folgenden Meilensteine in diesem Skript.
+
+Voraussetzung: create_phase5_content.py, create_logistics_content.py, create_deferred_content.py, create_firesupport_content.py.
+Ausfuehren (Editor geschlossen):
+  UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_land_content.py" -unattended -nopause -nosplash
+"""
+
+import unreal
+
+DATA_ROOT = "/Game/MilSim/Data"
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+eal = unreal.EditorAssetLibrary
+
+
+def log(msg):
+    unreal.log("[MilSim] " + msg)
+
+
+def make_tag(name):
+    tag = unreal.GameplayTag()
+    tag.import_text('(TagName="{}")'.format(name))
+    if not unreal.GameplayTagLibrary.is_gameplay_tag_valid(tag):
+        raise RuntimeError("Gameplay Tag nicht gefunden: " + name)
+    return tag
+
+
+def make_tags(names):
+    container = unreal.GameplayTagContainer()
+    for name in names:
+        result = unreal.GameplayTagLibrary.add_gameplay_tag(container, make_tag(name))
+        if result is not None:
+            container = result
+    return container
+
+
+def load(path):
+    asset = eal.load_asset(path)
+    if asset is None:
+        raise RuntimeError("Asset fehlt: " + path)
+    return asset
+
+
+def get_or_create(folder, name, cls):
+    path = "{}/{}".format(folder, name)
+    if eal.does_asset_exist(path):
+        log("Aktualisiere " + path)
+        return eal.load_asset(path)
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", cls)
+    log("Erzeuge " + path)
+    return asset_tools.create_asset(name, folder, cls, factory)
+
+
+def save(asset):
+    if not eal.save_loaded_asset(asset, only_if_is_dirty=False):
+        raise RuntimeError("Speichern fehlgeschlagen: " + asset.get_name())
+
+
+# ---------------------------------------------------------------- Munition und Waffen
+
+def ammo(name, display, tag, damage, penetration, splash=0.0, tracer=True):
+    a = get_or_create(DATA_ROOT + "/Ammo", name, unreal.MilAmmoDefinition)
+    a.set_editor_property("display_name", unreal.Text(display))
+    a.set_editor_property("ammo_type", make_tag(tag))
+    a.set_editor_property("damage", damage)
+    a.set_editor_property("penetration", penetration)
+    a.set_editor_property("splash_radius", splash)
+    a.set_editor_property("tracer", tracer)
+    save(a)
+    return a
+
+
+def weapon(name, display, wclass, ammo_tag, damage, penetration, eff, maxr, rpm, burst, pause, mag, reload, velocity, noise, dispersion):
+    w = get_or_create(DATA_ROOT + "/Weapons", name, unreal.MilWeaponDefinition)
+    w.set_editor_property("display_name", unreal.Text(display))
+    stats = unreal.MilWeaponStats()
+    stats.set_editor_property("ammo_type", make_tag(ammo_tag))
+    stats.set_editor_property("weapon_class", make_tag(wclass))
+    stats.set_editor_property("effective_range", eff)
+    stats.set_editor_property("max_range", maxr)
+    stats.set_editor_property("dispersion_degrees", dispersion)
+    stats.set_editor_property("rounds_per_minute", rpm)
+    stats.set_editor_property("burst_length", burst)
+    stats.set_editor_property("burst_pause_seconds", pause)
+    stats.set_editor_property("damage", damage)
+    stats.set_editor_property("penetration", penetration)
+    stats.set_editor_property("magazine_capacity", mag)
+    stats.set_editor_property("reload_seconds", reload)
+    stats.set_editor_property("projectile_threshold_distance", 20000.0)
+    stats.set_editor_property("muzzle_velocity", velocity)
+    stats.set_editor_property("shot_noise_range", noise)
+    w.set_editor_property("stats", stats)
+    save(w)
+    return w
+
+
+def create_weapons():
+    w = {}
+    w["ap30"] = ammo("DA_Ammo_30_AP", "30 mm Panzerbrand (Platzhalter)", "MilSim.Ammo.Autocannon.AP", 140.0, 90.0)
+    w["he30"] = ammo("DA_Ammo_30_HE", "30 mm Spreng (Platzhalter)", "MilSim.Ammo.Autocannon.HE", 70.0, 12.0, splash=250.0)
+    w["he40"] = ammo("DA_Ammo_40_HE", "40-mm-Granate (Platzhalter)", "MilSim.Ammo.Grenade40", 60.0, 8.0, splash=400.0, tracer=False)
+    w["ball127"] = ammo("DA_Ammo_127_Ball", "12,7 mm (Platzhalter)", "MilSim.Ammo.HeavyBall", 70.0, 22.0)
+    # Maschinenkanone: Feuerstoss 3, Panzerbrand gegen Fahrzeuge (leicht/mittel; schwer nur Seite/Heck nah), Spreng gegen Infanterie
+    w["autocannon"] = weapon("DA_Weapon_Autocannon30", "Maschinenkanone 30 mm (Platzhalter)", "MilSim.WeaponClass.Autocannon",
+                             "MilSim.Ammo.Autocannon.AP", 140.0, 90.0, 150000.0, 250000.0, 200.0, 3, 1.2, 100, 5.0, 110000.0, 150000.0, 0.12)
+    w["gmg"] = weapon("DA_Weapon_GMG40", "Granatmaschinenwaffe 40 mm (Platzhalter)", "MilSim.WeaponClass.GrenadeMachineGun",
+                      "MilSim.Ammo.Grenade40", 60.0, 8.0, 100000.0, 150000.0, 300.0, 4, 1.5, 32, 6.0, 24000.0, 90000.0, 0.5)
+    w["hmg"] = weapon("DA_Weapon_HMG127", "Schweres MG 12,7 mm (Platzhalter)", "MilSim.WeaponClass.HeavyMachineGun",
+                      "MilSim.Ammo.HeavyBall", 70.0, 22.0, 120000.0, 180000.0, 550.0, 6, 0.8, 100, 6.0, 89000.0, 120000.0, 0.25)
+    w["mg"] = load(DATA_ROOT + "/Weapons/DA_Weapon_VehicleMG")
+    w["ball762"] = load(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball")
+    return w
+
+
+# ---------------------------------------------------------------- Bausteine Fahrzeug
+
+def seat(name, role, station=-1, exposed=False, exit_offset=(0.0, 0.0), seconds=2.0):
+    s = unreal.MilVehicleSeatDef()
+    s.set_editor_property("display_name", unreal.Text(name))
+    s.set_editor_property("role", make_tag("MilSim.SeatRole." + role))
+    s.set_editor_property("weapon_station", station)
+    s.set_editor_property("exposed", exposed)
+    s.set_editor_property("exit_offset", unreal.Vector2D(exit_offset[0], exit_offset[1]))
+    s.set_editor_property("mount_seconds", seconds)
+    return s
+
+
+def zone(tag, health, weight):
+    z = unreal.MilVehicleZoneDef()
+    z.set_editor_property("zone", make_tag("MilSim.VehicleZone." + tag))
+    z.set_editor_property("max_health", health)
+    z.set_editor_property("hit_weight", weight)
+    return z
+
+
+def surface(tag, speed, fuel, noise):
+    f = unreal.MilSurfaceFactors()
+    f.set_editor_property("surface", make_tag("MilSim.Surface." + tag))
+    f.set_editor_property("speed_factor", speed)
+    f.set_editor_property("fuel_factor", fuel)
+    f.set_editor_property("noise_factor", noise)
+    return f
+
+
+def station(name, weapon_asset, loads, height, traverse=60.0, prefer_vehicles=False, gunner_from=-1):
+    st = unreal.MilWeaponStationDef()
+    st.set_editor_property("display_name", unreal.Text(name))
+    st.set_editor_property("weapon", weapon_asset)
+    st.set_editor_property("traverse_degrees_per_second", traverse)
+    st.set_editor_property("min_yaw", -180.0)
+    st.set_editor_property("max_yaw", 180.0)
+    st.set_editor_property("mount_height", height)
+    entries = []
+    for a, rounds in loads:
+        e = unreal.MilAmmoLoad()
+        e.set_editor_property("ammo", a)
+        e.set_editor_property("rounds", rounds)
+        entries.append(e)
+    st.set_editor_property("ammo", entries)
+    st.set_editor_property("prefer_vehicles", prefer_vehicles)
+    st.set_editor_property("gunner_from_station", gunner_from)
+    return st
+
+
+ZONES = {  # Mobilitaet, Bewaffnung, Rumpf, Besatzung, Kraftstoff
+    "None": (150, 100, 300, 150, 100),
+    "Light": (250, 150, 500, 220, 150),
+    "Medium": (350, 250, 900, 320, 250),
+    "Heavy": (400, 300, 1200, 400, 300),
+}
+CATASTROPHIC = {"None": 400.0, "Light": 700.0, "Medium": 1200.0, "Heavy": 1500.0}
+
+SURF_WHEEL = [("Road", 1.0, 1.0, 1.0), ("Terrain", 0.6, 1.4, 1.1), ("Forest", 0.3, 1.8, 1.2), ("Mud", 0.3, 2.0, 1.3), ("Snow", 0.4, 1.6, 1.1)]
+SURF_TRACK = [("Road", 1.0, 1.0, 1.0), ("Terrain", 0.85, 1.3, 1.1), ("Forest", 0.5, 1.6, 1.2), ("Mud", 0.6, 1.8, 1.2), ("Snow", 0.7, 1.5, 1.1)]
+
+
+def vehicle(name, display, role, dims, speed, cruise, seats, protection="None", armor=(0, 0, 0, 0), tracked=False, caps=(),
+            stations=(), weight=5.0, fuel=(150.0, 0.3), noise=(30000.0, 80000.0), sight=100000.0, smoke=0, setup=0.0,
+            mast=0.0, surfaces=None, cargo_kg=0.0, accel=None, turn=None):
+    v = get_or_create(DATA_ROOT + "/Vehicles", name, unreal.MilVehicleDefinition)
+    v.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
+    v.set_editor_property("category", unreal.MilVehicleCategory.LAND)
+    v.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole." + role))
+    v.set_editor_property("capabilities", make_tags(["MilSim.VehicleCapability." + c for c in caps]))
+    v.set_editor_property("setup_seconds", setup)
+    v.set_editor_property("mast_height", mast)
+    v.set_editor_property("dimensions", unreal.Vector(*dims))
+    m = unreal.MilVehicleMovementParams()
+    m.set_editor_property("max_speed", speed)
+    m.set_editor_property("max_reverse_speed", min(600.0, speed * 0.3))
+    m.set_editor_property("cruise_speed", cruise)
+    m.set_editor_property("acceleration", accel or (220.0 if tracked else 300.0))
+    m.set_editor_property("deceleration", 600.0)
+    m.set_editor_property("turn_radius", turn or (900.0 if tracked else max(300.0, dims[0] * 1.4)))
+    m.set_editor_property("max_slope_degrees", 35.0 if tracked else 30.0)
+    m.set_editor_property("tracked", tracked)
+    if tracked:
+        m.set_editor_property("pivot_yaw_rate_degrees", 35.0)
+        m.set_editor_property("pivot_heading_degrees", 45.0)
+    v.set_editor_property("movement", m)
+    table = surfaces or (SURF_TRACK if tracked else SURF_WHEEL)
+    v.set_editor_property("surfaces", [surface(*row) for row in table])
+    f = unreal.MilVehicleFuelParams()
+    f.set_editor_property("capacity", fuel[0])
+    f.set_editor_property("consumption_per_km", fuel[1])
+    f.set_editor_property("idle_per_hour", fuel[1] * 8.0)
+    v.set_editor_property("fuel", f)
+    n = unreal.MilVehicleNoiseParams()
+    n.set_editor_property("stationary", noise[0])
+    n.set_editor_property("moving", noise[1])
+    v.set_editor_property("noise", n)
+    p = unreal.MilPerceptionParams()
+    p.set_editor_property("sight_range", sight)
+    p.set_editor_property("moving_signature_factor", 1.3)
+    p.set_editor_property("firing_signature_factor", 1.5)
+    v.set_editor_property("perception", p)
+    half = dims[1] * 0.5 + 80.0
+    seat_defs = []
+    for k, (label, seat_role, st, exposed) in enumerate(seats):
+        side = half if k % 2 == 0 else -half
+        exit_offset = (-dims[0] * 0.25, side)
+        if seat_role == P:
+            # Absitzende hinten heraus (A-M3: feindabgewandt, wenn das Fahrzeug zum Feind steht)
+            exit_offset = (-dims[0] * 0.5 - 150.0, (60.0 + 60.0 * (k // 2)) * (1 if k % 2 == 0 else -1))
+        seat_defs.append(seat(label, seat_role, station=st, exposed=exposed, exit_offset=exit_offset, seconds=3.0 if tracked else 2.0))
+    v.set_editor_property("seats", seat_defs)
+    zh = ZONES[protection]
+    v.set_editor_property("zones", [zone("Mobility", zh[0], 3.0), zone("Weapons", zh[1], 2.0), zone("Hull", zh[2], 4.0),
+                                    zone("Crew", zh[3], 1.5), zone("Fuel", zh[4], 1.0)])
+    a = unreal.MilVehicleArmor()
+    a.set_editor_property("front", float(armor[0]))
+    a.set_editor_property("side", float(armor[1]))
+    a.set_editor_property("rear", float(armor[2]))
+    a.set_editor_property("top", float(armor[3]))
+    v.set_editor_property("armor", a)
+    v.set_editor_property("protection_class", make_tag("MilSim.VehicleProtection." + protection))
+    v.set_editor_property("armor_requires_penetration", protection != "None")
+    v.set_editor_property("catastrophic_damage", CATASTROPHIC[protection])
+    factors = {make_tag("MilSim.WeaponClass.AntiTank"): 2.0, make_tag("MilSim.WeaponClass.Explosive"): 2.0}
+    if protection == "None":
+        # ungeschuetzt wie der Jeep: Handwaffen wirken abgeschwaecht
+        factors[make_tag("MilSim.WeaponClass.Rifle")] = 0.25
+        factors[make_tag("MilSim.WeaponClass.MachineGun")] = 0.5
+    v.set_editor_property("weapon_class_damage_factors", factors)
+    v.set_editor_property("weight_tons", weight)
+    v.set_editor_property("smoke_launcher_salvos", smoke)
+    v.set_editor_property("weapon_stations", list(stations))
+    if cargo_kg > 0.0:
+        c = v.get_editor_property("cargo")
+        c.set_editor_property("capacity_kg", cargo_kg)
+        v.set_editor_property("cargo", c)
+    save(v)
+    return v
+
+
+def set_role(name, role, caps=()):
+    v = load(DATA_ROOT + "/Vehicles/" + name)
+    v.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole." + role))
+    if caps:
+        v.set_editor_property("capabilities", make_tags(["MilSim.VehicleCapability." + c for c in caps]))
+    save(v)
+
+
+D, C, G, P = "Driver", "Commander", "Gunner", "Passenger"
+
+
+def passengers(n):
+    return [("Absitzender {}".format(k + 1), P, -1, False) for k in range(n)]
+
+
+def create_vehicles(w):
+    ac = lambda: station("Maschinenkanone (Turm)", w["autocannon"], [(w["he30"], 200), (w["ap30"], 150)], 260.0, 50.0, prefer_vehicles=True)
+    coax = lambda st: station("Koax-MG", w["mg"], [(w["ball762"], 1500)], 260.0, 50.0, gunner_from=st)
+    hmg = lambda h: station("Schweres MG (Ringlafette)", w["hmg"], [(w["ball127"], 600)], h, 90.0)
+    gmg = lambda h: station("Granatmaschinenwaffe", w["gmg"], [(w["he40"], 160)], h, 90.0)
+    mg = lambda h: station("MG", w["mg"], [(w["ball762"], 1000)], h, 90.0)
+
+    # Bestand: Rollen und Faehigkeiten
+    set_role("DA_Vehicle_Jeep", "Utility", ["Tow"])
+    set_role("DA_Vehicle_Tank", "MBT")
+    set_role("DA_Vehicle_SupplyTruck", "Supply", ["Tow"])
+    set_role("DA_Vehicle_FuelTruck", "Fuel", ["Tow"])
+    set_role("DA_Vehicle_Workshop", "Workshop", ["Tow"])
+    set_role("DA_Vehicle_PatrolBoat", "Boat")
+    set_role("DA_Vehicle_TransportHeli", "Helicopter")
+    set_role("DA_Vehicle_FieldGun", "TowedGun", ["Trailer"])
+
+    # 1.4 Leichte und Sonderfahrzeuge
+    vehicle("DA_Vehicle_Humvee", "Leichtes geschuetztes Fahrzeug", "ProtectedUtility", (490, 220, 190), 3000, 1300,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("MG-Schuetze", G, 0, True)] + passengers(2),
+            protection="Light", armor=(15, 12, 10, 8), caps=["Tow"], stations=[hmg(230.0)], weight=6.5, fuel=(95.0, 0.25))
+    vehicle("DA_Vehicle_Motorcycle", "Motorrad", "Motorcycle", (210, 80, 110), 3500, 1500,
+            [("Fahrer", D, -1, True), ("Sozius", P, -1, True)], caps=["OpenDriver"], weight=0.25, fuel=(18.0, 0.06),
+            noise=(15000.0, 50000.0), sight=80000.0, accel=500.0, turn=250.0,
+            surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.5, 1.4, 1.1), ("Forest", 0.35, 1.6, 1.1), ("Mud", 0.2, 2.0, 1.2), ("Snow", 0.25, 1.6, 1.1)])
+    vehicle("DA_Vehicle_Quad", "Quad", "Quad", (200, 120, 120), 2200, 1100,
+            [("Fahrer", D, -1, True), ("Mitfahrer", P, -1, True)], caps=["OpenDriver"], weight=0.4, fuel=(20.0, 0.08),
+            noise=(15000.0, 45000.0), sight=80000.0, cargo_kg=200.0, turn=250.0,
+            surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.8, 1.2, 1.0), ("Forest", 0.5, 1.4, 1.0), ("Mud", 0.5, 1.6, 1.1), ("Snow", 0.6, 1.4, 1.0)])
+    vehicle("DA_Vehicle_SpecialForces", "Spezialkraefte-Fahrzeug", "SpecialForces", (520, 220, 200), 3200, 1500,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("MG-Schuetze", G, 0, True), ("GMW-Schuetze", G, 1, True), ("Mitfahrer", P, -1, True)],
+            stations=[hmg(220.0), gmg(200.0)], weight=4.0, fuel=(200.0, 0.25), noise=(12000.0, 45000.0), sight=120000.0,
+            surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.75, 1.3, 0.9), ("Forest", 0.4, 1.6, 1.0), ("Mud", 0.4, 1.8, 1.1), ("Snow", 0.45, 1.5, 1.0)])
+    vehicle("DA_Vehicle_OverSnow", "Ueberschnee-Kettenfahrzeug", "OverSnow", (850, 190, 220), 1800, 1000,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False)] + passengers(8), tracked=True, caps=["Amphibious"],
+            weight=4.5, fuel=(250.0, 0.5),
+            surfaces=[("Road", 1.0, 1.0, 1.0), ("Terrain", 0.9, 1.2, 1.0), ("Forest", 0.5, 1.4, 1.1), ("Mud", 0.9, 1.3, 1.0), ("Snow", 1.0, 1.0, 1.0)])
+
+    # 1.1 Kampf- und Schuetzenfahrzeuge
+    vehicle("DA_Vehicle_IFV", "Schuetzenpanzer", "IFV", (740, 340, 300), 1900, 900,
+            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)] + passengers(6),
+            protection="Medium", armor=(120, 45, 30, 25), tracked=True, caps=["Dismount"], stations=[ac(), coax(0)],
+            weight=32.0, fuel=(800.0, 2.5), noise=(35000.0, 100000.0), sight=150000.0, smoke=2)
+    vehicle("DA_Vehicle_APC", "Gepanzerter Mannschaftstransporter", "APC", (790, 300, 240), 2800, 1300,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("Bediener FLW", G, 0, False)] + passengers(8),
+            protection="Medium", armor=(45, 30, 25, 15), caps=["Dismount"], stations=[hmg(260.0)], weight=24.0,
+            fuel=(500.0, 1.2), noise=(30000.0, 90000.0), sight=120000.0, smoke=1)
+    vehicle("DA_Vehicle_Recon", "Spaehpanzer", "Recon", (580, 260, 230), 2800, 1100,
+            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False), ("Beobachter", P, -1, False)],
+            protection="Light", armor=(25, 20, 15, 10), stations=[hmg(250.0)], weight=12.0, fuel=(300.0, 0.6),
+            noise=(10000.0, 40000.0), sight=225000.0, mast=300.0, smoke=1)
+    vehicle("DA_Vehicle_ATGMCarrier", "Raketenjagdpanzer", "ATGM", (600, 260, 240), 2500, 1100,
+            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
+            protection="Light", armor=(30, 20, 15, 10), stations=[mg(240.0)], weight=14.0, fuel=(300.0, 0.7), sight=180000.0, smoke=1)
+
+    # 1.2 Unterstuetzung (Sonderwaffen folgen in A-M6/A-M7)
+    vehicle("DA_Vehicle_MortarCarrier", "Panzermoerser", "Mortar", (650, 280, 230), 1900, 900,
+            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False), ("Moerserbedienung", P, -1, False), ("Ladeschuetze", P, -1, False)],
+            protection="Light", armor=(30, 20, 15, 10), tracked=True, stations=[mg(230.0)], weight=18.0, fuel=(400.0, 1.6))
+    vehicle("DA_Vehicle_SPG", "Panzerhaubitze", "SPG", (1100, 360, 340), 1700, 800,
+            [("Kommandant", C, -1, False), ("Richtschuetze", P, -1, False), ("Fahrer", D, -1, False), ("Ladeschuetze 1", P, -1, False), ("Ladeschuetze 2", P, -1, False)],
+            protection="Medium", armor=(60, 30, 20, 15), tracked=True, stations=[mg(320.0)], weight=55.0, fuel=(1000.0, 3.5))
+    vehicle("DA_Vehicle_MLRS", "Raketenartillerie", "MLRS", (900, 290, 310), 2400, 1100,
+            [("Kommandant", C, -1, False), ("Richtschuetze", P, -1, False), ("Fahrer", D, -1, False)],
+            protection="Light", armor=(15, 10, 10, 5), weight=22.0, fuel=(400.0, 1.0))
+    vehicle("DA_Vehicle_AAGun", "Flugabwehrkanonenpanzer", "AAGun", (750, 340, 400), 1800, 900,
+            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
+            protection="Medium", armor=(60, 30, 20, 15), tracked=True, caps=["Sensor.Radar"], stations=[ac()],
+            weight=40.0, fuel=(900.0, 3.0), sight=150000.0)
+    vehicle("DA_Vehicle_SAMCommand", "Flugabwehr Feuerleitung", "SAM", (800, 260, 320), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Feuerleitoffizier", C, -1, False), ("Bediener", P, -1, False)],
+            protection="Light", armor=(10, 10, 5, 5), caps=["Sensor.Radar"], weight=16.0, setup=120.0)
+    vehicle("DA_Vehicle_SAMLauncher", "Flugabwehr-Starter", "SAMLauncher", (800, 260, 300), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Bediener", P, -1, False)], weight=15.0, setup=60.0)
+    vehicle("DA_Vehicle_RadarTruck", "Radarfahrzeug", "Radar", (800, 260, 330), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Radarbediener", P, -1, False)], caps=["Sensor.Radar", "Sensor.CounterBattery"],
+            weight=14.0, setup=180.0)
+    vehicle("DA_Vehicle_RadarTrailer", "Radar-Anhaenger", "Radar", (450, 220, 280), 2400, 1100, [],
+            caps=["Trailer", "Sensor.Radar"], weight=3.0, fuel=(0.0, 0.0), noise=(0.0, 0.0), setup=120.0)
+    vehicle("DA_Vehicle_EngineerTank", "Pionierpanzer", "Engineer", (900, 360, 280), 1700, 800,
+            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False), ("Pionier", G, 0, False)],
+            protection="Heavy", armor=(300, 150, 100, 60), tracked=True, caps=["ClearObstacles", "Tow"], stations=[mg(270.0)],
+            weight=50.0, fuel=(1100.0, 4.0))
+    vehicle("DA_Vehicle_MineClearer", "Minenraeumpanzer", "MineClearing", (950, 360, 260), 1500, 700,
+            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False)],
+            protection="Heavy", armor=(300, 150, 100, 60), tracked=True, caps=["ClearMines"], weight=55.0, fuel=(1100.0, 4.0))
+    vehicle("DA_Vehicle_BridgeLayer", "Brueckenlegepanzer", "Bridge", (1100, 400, 400), 1600, 800,
+            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False)],
+            protection="Medium", armor=(150, 60, 40, 30), tracked=True, caps=["Bridge"], weight=48.0, fuel=(1100.0, 4.0))
+    vehicle("DA_Vehicle_Recovery", "Bergepanzer", "Recovery", (900, 360, 270), 1700, 800,
+            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False), ("Mechaniker", G, 0, False)],
+            protection="Heavy", armor=(300, 150, 100, 60), tracked=True, caps=["Tow"], stations=[mg(260.0)],
+            weight=54.0, fuel=(1100.0, 4.0))
+    vehicle("DA_Vehicle_Ambulance", "Sanitaetsfahrzeug", "Medical", (650, 250, 280), 2500, 1200,
+            [("Fahrer", D, -1, False), ("Sanitaeter", P, -1, False)] + passengers(4),
+            protection="Light", armor=(15, 12, 10, 8), caps=["MedicalTransport"], weight=12.0)
+
+    # 1.3 / 1.5 Logistik, Fuehrung, Fernmelde, ELOKA
+    vehicle("DA_Vehicle_Truck", "Lkw Truppentransport", "Truck", (850, 250, 320), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Beifahrer", C, -1, False)] + passengers(12), caps=["Tow"], weight=10.0,
+            fuel=(300.0, 0.4), cargo_kg=2000.0)
+    vehicle("DA_Vehicle_CommandTruck", "Kommando-Lkw", "Command", (850, 250, 330), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False)] + passengers(3),
+            protection="Light", armor=(10, 10, 5, 5), caps=["CommandPost", "Tow"], weight=12.0, setup=60.0)
+    vehicle("DA_Vehicle_CommsMast", "Fernmeldefahrzeug mit Antennenmast", "Comms", (700, 250, 300), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Fernmelder", P, -1, False)], caps=["Comms.Mast"], weight=9.0, setup=120.0, mast=1500.0)
+    vehicle("DA_Vehicle_Satcom", "Satellitenfahrzeug", "Satcom", (650, 240, 320), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Fernmelder", P, -1, False)], caps=["Comms.Satellite"], weight=8.0, setup=300.0)
+    vehicle("DA_Vehicle_EW", "ELOKA-Fahrzeug", "EW", (750, 260, 330), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Kommandant", C, -1, False), ("Bediener", P, -1, False)],
+            protection="Light", armor=(15, 10, 10, 5), caps=["EW.DirectionFinding", "EW.Jamming"], weight=14.0, setup=120.0)
+
+
+w = create_weapons()
+create_vehicles(w)
+log("Kapitel A: Fahrzeugtypen angelegt")
+
+
+# ---------------------------------------------------------------- A-M2 Verbaende mit leichten Fahrzeugen
+
+def unit_slot(unit_asset, role, count, commander):
+    slot = unreal.MilOrgTemplateUnitSlot()
+    slot.set_editor_property("unit", unit_asset)
+    slot.set_editor_property("role", make_tag(role))
+    slot.set_editor_property("count", count)
+    slot.set_editor_property("is_commander", commander)
+    return slot
+
+
+def vehicle_slot(vehicle_asset, count):
+    slot = unreal.MilOrgTemplateVehicleSlot()
+    slot.set_editor_property("vehicle", vehicle_asset)
+    slot.set_editor_property("count", count)
+    return slot
+
+
+def template(name, display, echelon_from, units, vehicles):
+    t = get_or_create(DATA_ROOT + "/Organizations", name, unreal.MilOrgTemplate)
+    t.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/" + echelon_from).get_editor_property("echelon"))
+    t.set_editor_property("display_name", unreal.Text(display))
+    t.set_editor_property("units", units)
+    t.set_editor_property("children", [])
+    t.set_editor_property("vehicles", vehicles)
+    save(t)
+    return t
+
+
+def create_light_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    squad_units = list(load(DATA_ROOT + "/Organizations/DA_Org_SquadMot").get_editor_property("units"))
+    template("DA_Org_SquadProtected", "Gruppe (geschuetzt)", "DA_Org_Squad", squad_units, [vehicle_slot(V("Humvee"), 2)])
+    template("DA_Org_SquadOverSnow", "Gruppe (Ueberschnee)", "DA_Org_Squad", squad_units, [vehicle_slot(V("OverSnow"), 1)])
+    template("DA_Org_TeamMotorcycle", "Kradtrupp", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 3, False)],
+             [vehicle_slot(V("Motorcycle"), 2)])
+    template("DA_Org_TeamQuad", "Quadtrupp", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 1, False)],
+             [vehicle_slot(V("Quad"), 1)])
+    template("DA_Org_TeamSpecialForces", "Spezialkraeftetrupp", "DA_Org_Fireteam",
+             [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 2, False),
+              unit_slot(U("MachineGunner"), "MilSim.Role.MachineGunner", 1, False), unit_slot(U("Grenadier"), "MilSim.Role.Grenadier", 1, False)],
+             [vehicle_slot(V("SpecialForces"), 1)])
+
+
+create_light_templates()
+log("Kapitel A: Verbaende mit leichten Fahrzeugen angelegt (A-M2)")
+
+
+# ---------------------------------------------------------------- A-M3 Panzergrenadiere
+
+def create_ifv_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    squad = template("DA_Org_SquadIFV", "Panzergrenadiergruppe", "DA_Org_Squad",
+                     [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False),
+                      unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 5, False), unit_slot(U("MachineGunner"), "MilSim.Role.MachineGunner", 1, False),
+                      unit_slot(U("AntiTank"), "MilSim.Role.AntiTank", 1, False)],
+                     [vehicle_slot(load(DATA_ROOT + "/Vehicles/DA_Vehicle_IFV"), 1)])
+    platoon = get_or_create(DATA_ROOT + "/Organizations", "DA_Org_PlatoonIFV", unreal.MilOrgTemplate)
+    platoon.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/DA_Org_Platoon").get_editor_property("echelon"))
+    platoon.set_editor_property("display_name", unreal.Text("Panzergrenadierzug"))
+    platoon.set_editor_property("units", [])
+    child = unreal.MilOrgTemplateChild()
+    child.set_editor_property("template", squad)
+    child.set_editor_property("count", 4)
+    platoon.set_editor_property("children", [child])
+    platoon.set_editor_property("vehicles", [])
+    save(platoon)
+
+
+create_ifv_templates()
+log("Kapitel A: Panzergrenadiere angelegt (A-M3)")
