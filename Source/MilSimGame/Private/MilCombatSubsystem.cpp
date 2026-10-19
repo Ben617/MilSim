@@ -1471,12 +1471,6 @@ void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
 	{
 		return;
 	}
-	const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition();
-	auto PostureFactor = [&](int32 Index)
-	{
-		const FGameplayTag& Posture = Store.GetPostures()[Index].Current;
-		return Posture == MilSimTags::Posture_Prone ? Params.ProneFactor : Posture == MilSimTags::Posture_Kneeling ? Params.KneelingFactor : 1.f;
-	};
 	for (int32 i = 0; i < Num; ++i)
 	{
 		FMilUnitCombat& Combat = Store.GetCombatMutable()[i];
@@ -1510,12 +1504,30 @@ void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
 			continue;
 		}
 		// Aufloesung
+		const bool bFlank = MilSim::CloseCombat::IsFlank(Params, Store.GetTransforms()[j].Yaw, TargetLocation, Transform.Location);
+		const int32 AttackerCount = AttackersOf.FindRef(Combat.CloseCombatTarget);
+		Combat.CloseCombatTarget = FMilUnitId();
+		ResolveCloseCombat(i, j, AttackerCount, bFlank);
+	}
+}
+
+int32 UMilCombatSubsystem::ResolveCloseCombat(int32 i, int32 j, int32 Attackers, bool bFlank, float DefenderFactor)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilCloseCombatParams& Params = GetDefault<UMilSimSettings>()->CloseCombat;
+	const UMilExperienceDefinition* Experience = UnitSubsystem->GetExperienceDefinition();
+	auto PostureFactor = [&](int32 Index)
+	{
+		const FGameplayTag& Posture = Store.GetPostures()[Index].Current;
+		return Posture == MilSimTags::Posture_Prone ? Params.ProneFactor : Posture == MilSimTags::Posture_Kneeling ? Params.KneelingFactor : 1.f;
+	};
+	FMilUnitCombat& Combat = Store.GetCombatMutable()[i];
+	{
 		const FMilUnitMorale& AttackerMorale = Store.GetMorale()[i];
 		const FMilUnitMorale& DefenderMorale = Store.GetMorale()[j];
 		const float Base = MilSim::CloseCombat::Strength(Store.GetExperience()[i].Factors.CloseCombat, AttackerMorale.Morale, AttackerMorale.Suppression, PostureFactor(i));
-		const bool bFlank = MilSim::CloseCombat::IsFlank(Params, Store.GetTransforms()[j].Yaw, TargetLocation, Transform.Location);
-		const float Attacker = MilSim::CloseCombat::AttackerStrength(Params, Base, bFlank, AttackersOf.FindRef(Combat.CloseCombatTarget));
-		const float Defender = MilSim::CloseCombat::Strength(Store.GetExperience()[j].Factors.CloseCombat, DefenderMorale.Morale, DefenderMorale.Suppression, PostureFactor(j));
+		const float Attacker = MilSim::CloseCombat::AttackerStrength(Params, Base, bFlank, FMath::Max(1, Attackers));
+		const float Defender = DefenderFactor * MilSim::CloseCombat::Strength(Store.GetExperience()[j].Factors.CloseCombat, DefenderMorale.Morale, DefenderMorale.Suppression, PostureFactor(j));
 		FRandomStream Random(Combat.RandomSeed);
 		const EMilCloseCombatOutcome Outcome = MilSim::CloseCombat::Resolve(Attacker, Defender, Random);
 		Combat.RandomSeed = Random.GetCurrentSeed();
@@ -1523,7 +1535,6 @@ void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
 		const FMilUnitId DefenderId = Store.GetIdentities()[j].Id;
 		const FGameplayTag Faction = Store.GetIdentities()[i].Faction;
 		const bool bDefenderBroken = DefenderMorale.bBroken;
-		Combat.CloseCombatTarget = FMilUnitId();
 		Stats.FindOrAdd(Faction).CloseCombats++;
 		static const TCHAR* Names[] = { TEXT("Gegner ausgeschaltet"), TEXT("beide verwundet"), TEXT("abgewehrt"), TEXT("Angreifer ausgeschaltet") };
 		UE_LOG(LogMilSim, Log, TEXT("Nahkampf %s gegen %s (%.2f : %.2f%s): %s%s"), *AttackerId.ToString(), *DefenderId.ToString(), Attacker, Defender,
@@ -1562,6 +1573,7 @@ void UMilCombatSubsystem::UpdateCloseCombat(float StepSeconds)
 			}
 			break;
 		}
+		return static_cast<int32>(Outcome);
 	}
 }
 

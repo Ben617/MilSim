@@ -251,4 +251,85 @@ bool FMilOccupyIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// H-M3: Gebaeude raeumen (Handgranaten, Nahkampf geschossweise, danach besetzen) und Durchbruch durch Sprengung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilClearBuildingIntegrationTest, "MilSim.Game.Integration.ClearBuilding",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilClearBuildingIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStructuresTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0 || !NavigationReady(World))
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		const FMilUnitStore& Store = Units->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		const UMilOrgTemplate* TeamTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House) || !TestNotNull(TEXT("Gruppe"), SquadTemplate) || !TestNotNull(TEXT("Trupp"), TeamTemplate))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, -5000.f, 0.f);
+		const int32 Building = SpawnBuilding(World, *House, Center, 0.f, FGameplayTag());
+		// Rot (Trupp) besetzt das Haus
+		const FMilOrgId RedTeam = Orgs->SpawnFromTemplate(*TeamTemplate, Red, FTransform(FRotator(0.f, 180.f, 0.f), FVector(-1500.f, -5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(RedTeam, RedUnits);
+		TestTrue(TEXT("Rot besetzt"), Engineering->StartOccupy(RedUnits, Center, Red) == RedUnits.Num());
+		int32 Steps = 0;
+		for (; Steps < 1200 && Engineering->CountOccupants(Building) < RedUnits.Num(); ++Steps) { Simulation->RunStepsImmediately(1); }
+		if (!TestEqual(TEXT("Rot im Haus"), Engineering->CountOccupants(Building), RedUnits.Num()))
+		{
+			return true;
+		}
+		// Durchbruch: Sprengladung an die Westwand
+		Engineering->ApplyExplosion(Center + FVector(-House->HalfExtent.X - 50.f, 0.f, 0.f), 300.f, 150.f, EMilStructureThreat::AntiTank);
+		TestEqual(TEXT("Durchbruch als neuer Eingang"), Engineering->GetStructures()[Building].Breaches.Num(), 1);
+		// Blau (Gruppe) raeumt
+		const FMilOrgId BlueSquad = Orgs->SpawnFromTemplate(*SquadTemplate, Blue, FTransform(FRotator::ZeroRotator, FVector(-6500.f, -5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> BlueUnits;
+		Orgs->GetModel().CollectUnitsRecursive(BlueSquad, BlueUnits);
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Blue;
+		Request.CommandType = MilSimTags::Command_ClearBuilding;
+		Request.Units = BlueUnits;
+		Request.TargetLocation = Center;
+		TestTrue(TEXT("Raeumen angenommen"), Commands->SubmitRequest(Request).IsAccepted());
+		Simulation->RunStepsImmediately(1);
+		TestTrue(TEXT("Raeumen laeuft"), Engineering->IsClearing(Building));
+		for (Steps = 0; Steps < 2400 && Engineering->IsClearing(Building); ++Steps) { Simulation->RunStepsImmediately(1); }
+		int32 RedAlive = 0;
+		for (const FMilUnitId U : RedUnits) { RedAlive += Store.CanAct(U) ? 1 : 0; }
+		int32 BlueAlive = 0;
+		for (const FMilUnitId U : BlueUnits) { BlueAlive += Store.CanAct(U) ? 1 : 0; }
+		AddInfo(FString::Printf(TEXT("Raeumen nach %.1f s beendet: Rot %d von %d handlungsfaehig, Blau %d von %d"), Steps / 20.f, RedAlive, RedUnits.Num(), BlueAlive, BlueUnits.Num()));
+		TestEqual(TEXT("Keine Verteidiger mehr"), Engineering->CountEnemyOccupants(Building, Blue), 0);
+		Simulation->RunStepsImmediately(400);
+		TestTrue(FString::Printf(TEXT("Blau besetzt das Haus (%d)"), Engineering->CountOccupants(Building)), Engineering->CountOccupants(Building) > 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif

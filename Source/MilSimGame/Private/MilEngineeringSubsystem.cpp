@@ -82,6 +82,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	if (!Structures.IsEmpty() || !Minefields.IsEmpty() || !IEDs.IsEmpty())
 	{
 		UpdateBuildingOccupants();
+		UpdateClearing();
 		UpdateOccupancy();
 		UpdateConstruction();
 		UpdateMinefields();
@@ -180,6 +181,31 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		if (Damage <= 0.f)
 		{
 			continue;
+		}
+		// Durchbruch (H-M3): Panzerabwehr/Sprengladung an der Wand eines Gebaeudes -> neuer Eingang, Verteidiger unten niedergehalten
+		if (Threat == EMilStructureThreat::AntiTank && Structure.Definition->Floors > 0 && !Structure.bDestroyed)
+		{
+			const FVector Local = FRotator(0.f, -Structure.Yaw, 0.f).RotateVector((Location - Structure.Location) * FVector(1.f, 1.f, 0.f));
+			const FVector2D& H = Structure.Definition->HalfExtent;
+			FVector Edge(FMath::Clamp(Local.X, -H.X, H.X), FMath::Clamp(Local.Y, -H.Y, H.Y), 0.f);
+			const bool bAlongX = H.X - FMath::Abs(Edge.X) < H.Y - FMath::Abs(Edge.Y);
+			if (bAlongX) { Edge.X = FMath::Sign(Edge.X == 0.f ? 1.f : Edge.X) * (H.X + 120.f); } else { Edge.Y = FMath::Sign(Edge.Y == 0.f ? 1.f : Edge.Y) * (H.Y + 120.f); }
+			const FVector Breach = Structure.Location + FRotator(0.f, Structure.Yaw, 0.f).RotateVector(Edge);
+			if (!Structure.Breaches.ContainsByPredicate([&](const FVector& B) { return FVector::DistSquared2D(B, Breach) < FMath::Square(300.f); }))
+			{
+				Structure.Breaches.Add(Breach);
+				UE_LOG(LogMilSim, Log, TEXT("Durchbruch in %s bei %s"), *Structure.Definition->DisplayName.ToString(), *Breach.ToCompactString());
+			}
+			FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+			for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+			{
+				const int32 i = Store.IndexOf(Pair.Key);
+				if (i != INDEX_NONE && Pair.Value.Structure == s && Pair.Value.bInside && Structure.Definition->Slots[Pair.Value.Slot].Floor == 0)
+				{
+					Store.GetMoraleMutable()[i].Suppression = 1.f;
+					Store.GetMoraleMutable()[i].TimeSinceSuppressed = 0.f;
+				}
+			}
 		}
 		++Hit;
 		Structure.Health -= Damage;
@@ -1529,6 +1555,15 @@ FVector UMilEngineeringSubsystem::NearestEntrance(const FMilStructureState& Stru
 			BestDistance = Distance;
 		}
 	}
+	for (const FVector& Breach : Structure.Breaches)
+	{
+		const double Distance = FVector::DistSquared2D(Breach, From);
+		if (Distance < BestDistance)
+		{
+			Best = Breach;
+			BestDistance = Distance;
+		}
+	}
 	return Best;
 }
 
@@ -1759,5 +1794,199 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 		Occupants.Remove(Unit);
 	}
 	CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
+}
+
+int32 UMilEngineeringSubsystem::CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	int32 Count = 0;
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		const int32 i = Store.IndexOf(Pair.Key);
+		Count += i != INDEX_NONE && Pair.Value.Structure == Structure && Pair.Value.bInside && Store.GetIdentities()[i].Faction != Faction
+			&& MilSim::Health::CanAct(Store.GetHealth()[i]) ? 1 : 0;
+	}
+	return Count;
+}
+
+bool UMilEngineeringSubsystem::IsClearing(int32 Structure) const
+{
+	return ClearTasks.ContainsByPredicate([Structure](const FClearTask& Task) { return Task.Structure == Structure; });
+}
+
+bool UMilEngineeringSubsystem::StartClearing(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Gebaeude raeumen: %s"), Reason); return false; };
+	const int32 s = FindBuildingAt(Location);
+	if (s == INDEX_NONE)
+	{
+		return Fail(TEXT("kein Gebaeude am Ziel"));
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Attackers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i))
+		{
+			Attackers.Add(Unit);
+		}
+	}
+	if (Attackers.IsEmpty())
+	{
+		return Fail(TEXT("keine Soldaten zu Fuss"));
+	}
+	LeaveBuildings(Attackers);
+	ClearTasks.RemoveAll([s](const FClearTask& T) { return T.Structure == s; });
+	FClearTask& Task = ClearTasks.AddDefaulted_GetRef();
+	Task.Structure = s;
+	Task.Attackers = Attackers;
+	Task.Faction = Faction;
+	Task.RandomSeed = static_cast<int32>(GetTypeHash(Structures[s].Location)) ^ Attackers.Num();
+	FVector Centroid = Structures[s].Location;
+	Store.ComputeCentroid(Attackers, Centroid);
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_MoveFast;
+		Move.Units = Attackers;
+		Move.TargetLocation = NearestEntrance(Structures[s], Centroid);
+		Task.Approach = Commands->SubmitRequest(Move).CommandId;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Gebaeude %s (%d): %d Soldaten raeumen (%d Verteidiger)"), *Structures[s].Definition->DisplayName.ToString(), s, Attackers.Num(),
+		CountEnemyOccupants(s, Faction));
+	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateClearing()
+{
+	if (ClearTasks.IsEmpty())
+	{
+		return;
+	}
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilGrenadeParams& GrenadeParams = GetDefault<UMilSimSettings>()->Grenade;
+	for (int32 t = ClearTasks.Num() - 1; t >= 0; --t)
+	{
+		FClearTask& Task = ClearTasks[t];
+		if (!Structures.IsValidIndex(Task.Structure) || Structures[Task.Structure].bDestroyed || !Combat)
+		{
+			ClearTasks.RemoveAt(t);
+			continue;
+		}
+		const FMilStructureState& Structure = Structures[Task.Structure];
+		const UMilStructureDefinition& Definition = *Structure.Definition;
+		Task.Attackers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		if (Task.Attackers.IsEmpty())
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Raeumen von %d gescheitert (keine Angreifer)"), Task.Structure);
+			ClearTasks.RemoveAt(t);
+			continue;
+		}
+		// Angreifer am Eingang (wie beim Besetzen: an der Tuer bzw. angehalten nahe dem Gebaeude)
+		TArray<int32> AtDoor;
+		for (const FMilUnitId U : Task.Attackers)
+		{
+			const int32 i = Store.IndexOf(U);
+			const FVector Location = Store.GetTransforms()[i].Location;
+			const bool bStopped = (Task.WaitSeconds >= 2.f && !Store.GetPaths()[i].HasRemainingWaypoints()) || Task.WaitSeconds > 10.f;
+			if (FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange)
+				|| MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Definition.HalfExtent, Location, bStopped ? 1500.f : 300.f))
+			{
+				AtDoor.Add(i);
+			}
+		}
+		Task.WaitSeconds += UpdateSeconds;
+		if (AtDoor.IsEmpty())
+		{
+			if (Task.WaitSeconds > 180.f)
+			{
+				ClearTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		// Verteidiger im aktuellen Geschoss (Dach zaehlt zum obersten)
+		TArray<int32> Defenders;
+		for (; Task.Floor <= Definition.Floors; ++Task.Floor, Task.bGrenadesThrown = false)
+		{
+			Defenders.Reset();
+			for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+			{
+				const int32 j = Store.IndexOf(Pair.Key);
+				if (j == INDEX_NONE || Pair.Value.Structure != Task.Structure || !Pair.Value.bInside || Store.GetIdentities()[j].Faction == Task.Faction
+					|| !MilSim::Health::CanAct(Store.GetHealth()[j]))
+				{
+					continue;
+				}
+				const int32 Floor = FMath::Min(Definition.Slots[Pair.Value.Slot].Floor, FMath::Max(0, Definition.Floors - 1));
+				if (Floor == FMath::Min(Task.Floor, FMath::Max(0, Definition.Floors - 1)))
+				{
+					Defenders.Add(j);
+				}
+			}
+			Defenders.Sort();
+			if (!Defenders.IsEmpty())
+			{
+				break;
+			}
+		}
+		if (Defenders.IsEmpty())
+		{
+			// geraeumt: Angreifer besetzen das Gebaeude
+			UE_LOG(LogMilSim, Log, TEXT("Gebaeude %s (%d) geraeumt"), *Definition.DisplayName.ToString(), Task.Structure);
+			const TArray<FMilUnitId> Attackers = Task.Attackers;
+			const FVector Target = Structure.Location;
+			const FGameplayTag Faction = Task.Faction;
+			ClearTasks.RemoveAt(t);
+			StartOccupy(Attackers, Target, Faction);
+			continue;
+		}
+		FRandomStream Random(Task.RandomSeed);
+		if (!Task.bGrenadesThrown)
+		{
+			// Handgranaten in das Geschoss: je Angreifer am Eingang (hoechstens drei) eine, Splitter auf einen Verteidiger
+			Task.bGrenadesThrown = true;
+			int32 Thrown = 0;
+			for (const int32 i : AtDoor)
+			{
+				FMilUnitCombat& AttackerCombat = Store.GetCombatMutable()[i];
+				if (Thrown >= 3 || AttackerCombat.Grenades <= 0)
+				{
+					continue;
+				}
+				--AttackerCombat.Grenades;
+				++Thrown;
+				const int32 Victim = Defenders[Random.RandRange(0, Defenders.Num() - 1)];
+				const float Damage = MilSim::CloseCombat::GrenadeDamage(GrenadeParams, Random.FRandRange(100.f, 400.f), false, false);
+				UnitSubsystem->ApplyDamage(Store.GetIdentities()[Victim].Id, Damage);
+				Store.GetMoraleMutable()[Victim].Suppression = FMath::Max(Store.GetMorale()[Victim].Suppression, 0.8f);
+			}
+			UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: %d Handgranaten in Geschoss %d (%d Verteidiger)"), Task.Structure, Thrown, Task.Floor, Defenders.Num());
+			Task.Timer = 0.f;
+			Task.RandomSeed = Random.GetCurrentSeed();
+			continue;
+		}
+		Task.Timer += UpdateSeconds;
+		if (Task.Timer < ClearRoundSeconds)
+		{
+			continue;
+		}
+		Task.Timer = 0.f;
+		// Nahkampfrunde: Angreifer reihum gegen die Verteidiger des Geschosses (Ueberzahl je Verteidiger)
+		const int32 Attackers = AtDoor.Num();
+		for (int32 k = 0; k < Attackers; ++k)
+		{
+			const int32 Defender = Defenders[k % Defenders.Num()];
+			if (!MilSim::Health::CanAct(Store.GetHealth()[AtDoor[k]]) || !MilSim::Health::CanAct(Store.GetHealth()[Defender]))
+			{
+				continue;
+			}
+			const int32 PerDefender = FMath::Max(1, Attackers / Defenders.Num());
+			Combat->ResolveCloseCombat(AtDoor[k], Defender, PerDefender, false, ClearDefenderFactor); // Verteidiger in vorbereiteten Raeumen
+		}
+		Task.RandomSeed = Random.GetCurrentSeed();
+	}
 }
 

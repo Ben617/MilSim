@@ -104,6 +104,8 @@ public:
 	FMilSignalEvent OnSignal;
 	// Nahkampf (N-M5): Soldat stuermt auf den Gegner ein (MaxDistance: Befehl bis ChargeDistance, automatisch TriggerDistance)
 	bool StartCloseCombat(int32 AttackerIndex, FMilUnitId Target, float MaxDistance);
+	// Nahkampf zwischen zwei Soldaten aufloesen (N-M5; H-M3 Haeuserkampf): Staerken, Ueberzahl, Folgen (Ausfall, Gefangennahme, Wunden)
+	int32 ResolveCloseCombat(int32 AttackerIndex, int32 DefenderIndex, int32 Attackers, bool bFlank, float DefenderFactor = 1.f);
 	// Einbruch (N-M7): diese Einheiten werfen Handgranaten auf Gegner in Deckung und gehen auf kurze Distanz in den Nahkampf
 	void SetCloseAssault(TConstArrayView<FMilUnitId> Units, bool bEnabled);
 	// Je Einheitenindex: 1 = im Nahkampf-Ansturm (folgt nicht der Formation, keine Abstandshaltung)

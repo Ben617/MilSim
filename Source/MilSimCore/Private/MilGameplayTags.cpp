@@ -19,6 +19,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_PlaceIED, "MilSim.Command.PlaceIED", "Sprengfalle legen, Parameter = Ausloeser (Z-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Detonate, "MilSim.Command.Detonate", "Eigene ferngezuendete Sprengfalle zuenden (Sicht oder Funker) (Z-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Occupy, "MilSim.Command.Occupy", "Gebaeude besetzen: Verband verteilt sich auf Fenster/Dach/Innenplaetze (H-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_ClearBuilding, "MilSim.Command.ClearBuilding", "Gebaeude raeumen: geschossweise mit Handgranaten und Nahkampf (H-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Pressure, "MilSim.IEDTrigger.Pressure", "Sprengfalle: Druckplatte (nur Fahrzeuge)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Proximity, "MilSim.IEDTrigger.Proximity", "Sprengfalle: Annaeherung (Soldaten und Fahrzeuge)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Remote, "MilSim.IEDTrigger.Remote", "Sprengfalle: Fernzuendung auf Befehl");

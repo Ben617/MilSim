@@ -34,7 +34,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build
 			|| CommandType == MilSimTags::Command_ClearLane || CommandType == MilSimTags::Command_Defuse || CommandType == MilSimTags::Command_LayMines
 			|| CommandType == MilSimTags::Command_PlaceIED || CommandType == MilSimTags::Command_Detonate
-			|| CommandType == MilSimTags::Command_Occupy;
+			|| CommandType == MilSimTags::Command_Occupy || CommandType == MilSimTags::Command_ClearBuilding;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
