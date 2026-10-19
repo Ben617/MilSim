@@ -27,6 +27,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	bool bCommandDelay = false;
 
+	// Verwundung (A-M10): ein Teil der toedlichen Treffer verwundet schwer; Erste Hilfe, Sanitaetsfahrzeug, Verbandsplatz (Standard aus)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bWounding = false;
+
 	// Wind als Geschwindigkeit in cm/s
 	FVector GetWindVelocity() const { return FRotator(0.f, WindDirectionYaw, 0.f).Vector() * WindSpeed * 100.f; }
 

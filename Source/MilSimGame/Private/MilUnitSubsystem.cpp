@@ -1,4 +1,5 @@
 #include "MilUnitSubsystem.h"
+#include "MilMedicalSubsystem.h"
 #include "MilUnitDefinition.h"
 #include "MilSimLog.h"
 #include "MilGameplayTags.h"
@@ -209,11 +210,21 @@ void UMilUnitSubsystem::ApplyDamage(FMilUnitId Id, float Damage)
 		return;
 	}
 	const FGameplayTag Before = Health->Condition;
+	// Verwundung (A-M10): ein toedlicher Treffer laesst den Soldaten mit Szenario-Schalter u. U. schwer verwundet zurueck
+	UMilMedicalSubsystem* Medical = GetWorld() ? GetWorld()->GetSubsystem<UMilMedicalSubsystem>() : nullptr;
+	if (Medical && Before != MilSimTags::Condition_Dead && Damage >= Health->Health && Health->Health > 1.f && Medical->ShouldSurvive(Id))
+	{
+		Damage = Health->Health - 1.f;
+	}
 	if (!MilSim::Health::ApplyDamage(*Health, Damage, *Stats))
 	{
 		return;
 	}
 	const FGameplayTag After = Health->Condition;
+	if (Medical && After == MilSimTags::Condition_Incapacitated && Medical->IsEnabled())
+	{
+		Medical->AddCasualty(Id);
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Einheit %s: %s -> %s (%.0f/%.0f)"), *Id.ToString(), *Before.ToString(), *After.ToString(), Health->Health, Health->MaxHealth);
 
 	if (!MilSim::Health::CanAct(*Health))

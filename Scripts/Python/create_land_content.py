@@ -707,3 +707,20 @@ def create_engineer_vehicle_content():
 
 create_engineer_vehicle_content()
 log("Kapitel A: Pionierfahrzeuge und Faltbruecke angelegt (A-M9)")
+
+
+# ---------------------------------------------------------------- A-M10 Bergen und Sanitaet
+
+def create_medical_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    lead = unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True)
+    drv = unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)
+    template("DA_Org_RecoveryCrew", "Bergepanzer-Besatzung", "DA_Org_Fireteam", [lead, drv, unit_slot(U("Repairer"), "MilSim.Role.Repairer", 1, False)],
+             [vehicle_slot(V("Recovery"), 1)])
+    template("DA_Org_MedicalTeam", "Sanitaetstrupp", "DA_Org_Fireteam", [lead, drv, unit_slot(U("Medic"), "MilSim.Role.Medic", 1, False)],
+             [vehicle_slot(V("Ambulance"), 1)])
+
+
+create_medical_templates()
+log("Kapitel A: Bergepanzer und Sanitaetstrupp angelegt (A-M10)")

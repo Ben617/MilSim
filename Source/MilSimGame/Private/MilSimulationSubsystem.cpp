@@ -10,6 +10,7 @@
 #include "MilSmokeSubsystem.h"
 #include "MilReportSubsystem.h"
 #include "MilVehicleSystemsSubsystem.h"
+#include "MilMedicalSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
@@ -54,6 +55,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
 	ReportSubsystem = Collection.InitializeDependency<UMilReportSubsystem>();
 	VehicleSystemsSubsystem = Collection.InitializeDependency<UMilVehicleSystemsSubsystem>();
+	MedicalSubsystem = Collection.InitializeDependency<UMilMedicalSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -247,6 +249,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			OrgAISubsystem->SimulateStep(StepSeconds);
 			TacticSubsystem->SimulateStep(StepSeconds); // Taktiken: Phasen pruefen, Teilauftraege erteilen (T-M1)
 			ReportSubsystem->SimulateStep(StepSeconds); // Meldungen 1 Hz (D-M6)
+			MedicalSubsystem->SimulateStep(StepSeconds); // Verwundete, Erste Hilfe, Sanitaetsfahrzeuge (A-M10)
 		}
 		{
 			MILSIM_PROFILE_SCOPE(&Profiler, Grid);

@@ -118,9 +118,14 @@ bool UMilVehicleSystemsSubsystem::StartTow(FMilVehicleId Tractor, FMilVehicleId 
 	{
 		return Fail(TEXT("kein Zugfahrzeug"));
 	}
-	if (!TrailerDef || !TrailerDef->HasCapability(TrailerCap()))
+	// Bergepanzer (A-M10): auch bewegungsunfaehige (bzw. fahrerlose) Fahrzeuge abschleppen
+	static const FGameplayTag RecoveryRole = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.Recovery"), false);
+	const UMilVehicleMovementSubsystem* MovementCheck = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	const bool bRecovery = TractorDef->VehicleRole == RecoveryRole && TrailerDef && MovementCheck && !MovementCheck->CanDrive(Trailer)
+		&& TrailerDef->Category == EMilVehicleCategory::Land;
+	if (!TrailerDef || (!TrailerDef->HasCapability(TrailerCap()) && !bRecovery))
 	{
-		return Fail(TEXT("kein Anhaenger"));
+		return Fail(TEXT("kein Anhaenger bzw. nicht bewegungsunfaehig"));
 	}
 	if (VStore.FindIdentity(Tractor)->Faction != VStore.FindIdentity(Trailer)->Faction || VStore.FindState(Trailer)->bDestroyed)
 	{

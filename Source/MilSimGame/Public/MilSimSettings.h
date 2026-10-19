@@ -169,6 +169,25 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DirectionFindingAccuracy = 1500.f;
 
+	// Sanitaet (A-M10, nur mit Szenario-Schalter Verwundung)
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "0", ClampMax = "1"))
+	float WoundSurvivalChance = 0.6f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "1", Units = "Seconds"))
+	float BleedOutSeconds = 600.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "1", Units = "Seconds"))
+	float FirstAidSeconds = 20.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "1", Units = "Seconds"))
+	float WoundRecoverSeconds = 120.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MedicRange = 3000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Medical", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MedicalPickupRange = 1500.f;
+
 	// Brueckenlegepanzer (A-M9): Bauwerk der gelegten Bruecke
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> BridgeLayerStructure;

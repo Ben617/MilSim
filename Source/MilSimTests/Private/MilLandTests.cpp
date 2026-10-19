@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilMedicalSubsystem.h"
 #include "MilStructure.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilScenarioSettingsActor.h"
@@ -838,6 +840,115 @@ bool FMilEngineerVehiclesTest::RunTest(const FString& Parameters)
 			for (int32 k = 0; k < 10; ++k) { Engineering->ApplyExplosion(FVector(0.f, 20000.f, 0.f), 1500.f, 2000.f, EMilStructureThreat::AntiTank); }
 			TestTrue(TEXT("gesprengt: keine Traglast"), Engineering->BridgeLoadAt(FVector(0.f, 20000.f, 0.f)) < 0.f);
 		}
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M10: Bergepanzer schleppt einen bewegungsunfaehigen Jeep ab; Verwundung (Szenario-Schalter): toedliche Treffer verwunden teils schwer,
+// Sanitaeter stabilisiert, ohne Versorgung stirbt der Verwundete, Sanitaetsfahrzeug bringt ihn zum Verbandsplatz (Depot), dort genesen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRecoveryMedicalTest, "MilSim.Game.Integration.RecoveryMedical",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRecoveryMedicalTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		UMilMedicalSubsystem* Medical = C.World->GetSubsystem<UMilMedicalSubsystem>();
+		// Bewegungsunfaehiger Jeep
+		const FMilOrgId JeepTeam = C.Spawn(TEXT("DA_Org_TeamJeep"), C.Blue, FVector(0.f, -6000.f, 0.f), 0.f, true);
+		const FMilVehicleId Jeep = C.VehiclesOf(JeepTeam)[0];
+		{
+			FMilVehicleRuntime& Runtime = *C.Vehicles->GetStoreMutable().FindRuntimeMutable(Jeep);
+			const int32 Mobility = C.Vehicles->GetStore().FindDefinition(Jeep)->FindZone(MilSimTags::VehicleZone_Mobility);
+			Runtime.ZoneHealth[Mobility] = 0.f;
+		}
+		const FMilOrgId Recovery = C.Spawn(TEXT("DA_Org_RecoveryCrew"), C.Blue, FVector(-6000.f, -6000.f, 0.f), 0.f, true);
+		C.Submit(C.Blue, MilSimTags::Command_Tow, C.UnitsOf(Recovery), FVector::ZeroVector, {}, FGameplayTag(), FMilUnitId(), Jeep);
+		int32 Steps = 0;
+		while (!Systems->IsTowed(Jeep) && Steps < 1600) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Jeep angehaengt (%d Schritte)"), Steps), Systems->IsTowed(Jeep));
+		const FVector JeepStart = C.VehicleLocation(Jeep);
+		C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Recovery), FVector(-6000.f, -9000.f, 0.f));
+		C.Simulation->RunStepsImmediately(400);
+		TestTrue(TEXT("Jeep wird abgeschleppt"), FVector::Dist2D(C.VehicleLocation(Jeep), JeepStart) > 1000.f);
+		C.ClearMap();
+
+		// Ohne Schalter: toedlich ist toedlich
+		const FMilOrgId Plain = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-3000.f, 4000.f, 0.f));
+		C.Units->ApplyDamage(C.UnitsOf(Plain)[0], 100000.f);
+		TestFalse(TEXT("ohne Schalter keine Verwundeten"), Medical->NumCasualties() > 0);
+		C.ClearMap();
+
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->bWounding = true;
+		UMilSimSettings* Settings = GetMutableDefault<UMilSimSettings>();
+		const float OldBleed = Settings->BleedOutSeconds, OldRecover = Settings->WoundRecoverSeconds;
+		Settings->BleedOutSeconds = 30.f;
+		Settings->WoundRecoverSeconds = 10.f;
+		auto Wound = [&](FMilOrgId Org)
+		{
+			for (const FMilUnitId U : C.UnitsOf(Org))
+			{
+				C.Units->ApplyDamage(U, 100000.f);
+				if (Medical->IsCasualty(U)) { return U; }
+			}
+			return FMilUnitId();
+		};
+		// Verwundeter mit Sanitaeter in der Naehe
+		const FMilOrgId TeamA = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-3000.f, 0.f, 0.f));
+		const FMilUnitId Casualty = Wound(TeamA);
+		if (!TestTrue(TEXT("schwer verwundet statt tot"), Casualty.IsValid()))
+		{
+			Settings->BleedOutSeconds = OldBleed; Settings->WoundRecoverSeconds = OldRecover;
+			return true;
+		}
+		TestFalse(TEXT("Verwundeter kampfunfaehig"), C.Units->GetStore().CanAct(Casualty));
+		const FMilOrgId Medics = C.Spawn(TEXT("DA_Org_MedicalTeam"), C.Blue, FVector(-5000.f, 0.f, 0.f));
+		Steps = 0;
+		while (!Medical->IsStabilized(Casualty) && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Sanitaeter stabilisiert (%d Schritte)"), Steps), Medical->IsStabilized(Casualty));
+
+		// Verwundeter ohne Hilfe stirbt
+		const FMilOrgId TeamB = C.Spawn(TEXT("DA_Org_Fireteam"), C.Blue, FVector(-3000.f, 60000.f, 0.f));
+		FMilUnitId Lonely = Wound(TeamB);
+		for (const FMilUnitId U : C.UnitsOf(TeamB)) { if (U != Lonely) { C.Units->ApplyDamage(U, 100000.f); C.Units->ApplyDamage(U, 100000.f); } }
+		const int32 BledBefore = Medical->NumBledOut();
+		C.Simulation->RunStepsImmediately(35 * 20);
+		TestTrue(TEXT("ohne Versorgung gestorben"), !Lonely.IsValid() || Medical->NumBledOut() > BledBefore);
+
+		// Sanitaetsfahrzeug: Fahrzeug faehrt zum Verwundeten, nimmt auf, bringt ihn zum Depot
+		UMilLogisticsSubsystem* Logistics = C.World->GetSubsystem<UMilLogisticsSubsystem>();
+		FMilDepotState Depot;
+		Depot.Name = TEXT("Verbandsplatz");
+		Depot.Faction = C.Blue;
+		Depot.Location = FVector(-8000.f, 6000.f, 0.f);
+		Depot.Radius = 2500.f;
+		Logistics->RegisterDepot(Depot);
+		const FMilOrgId Ambulance = C.Spawn(TEXT("DA_Org_MedicalTeam"), C.Blue, FVector(-7000.f, 0.f, 0.f), 0.f, true);
+		C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Ambulance), C.Units->GetStore().FindTransform(Casualty)->Location + FVector(-600.f, 0.f, 0.f));
+		Steps = 0;
+		while (!Medical->IsEvacuated(Casualty) && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("aufgenommen (%d Schritte)"), Steps), Medical->IsEvacuated(Casualty));
+		const int32 RecoveredBefore = Medical->NumRecovered();
+		C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Ambulance), Depot.Location);
+		Steps = 0;
+		while (Medical->NumRecovered() == RecoveredBefore && Steps < 2000) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("am Verbandsplatz genesen (%d Schritte)"), Steps), Medical->NumRecovered() > RecoveredBefore && C.Units->GetStore().CanAct(Casualty));
+		Settings->BleedOutSeconds = OldBleed;
+		Settings->WoundRecoverSeconds = OldRecover;
 		return true;
 	}));
 	Finish();
