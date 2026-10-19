@@ -119,6 +119,7 @@ private:
 public:
 	// Restverzug eines wartenden Befehls an Einheiten des Verbandes in Sekunden (0 = keiner); Ausfall des Gefechtsstands
 	float GetPendingDelaySeconds(FMilOrgId Org) const;
+	TSet<FMilVehicleId> LostCommandPosts;	// A-M8: bereits gemeldete zerstoerte Kommandofahrzeuge
 	bool IsCommandPostOut(FMilOrgId Org) const { return IsOrgInOutage(Org); }
 private:
 

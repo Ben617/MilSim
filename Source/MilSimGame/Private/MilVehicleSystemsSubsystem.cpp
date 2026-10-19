@@ -1,4 +1,8 @@
 #include "MilVehicleSystemsSubsystem.h"
+#include "MilCommandDelay.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilPerception.h"
+#include "MilUnitSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilReportSubsystem.h"
@@ -42,6 +46,12 @@ void UMilVehicleSystemsSubsystem::SimulateStep(float StepSeconds)
 		RelocationTimer = 0.f;
 		UpdateRelocation();
 		UpdateSensors();
+		DirectionFindingTimer += 1.f;
+		if (DirectionFindingTimer >= 10.f)
+		{
+			DirectionFindingTimer = 0.f;
+			UpdateDirectionFinding();
+		}
 	}
 	// Artillerieortung je Schritt (Abschuesse des letzten Schritts)
 	if (!Radars.IsEmpty())
@@ -300,6 +310,88 @@ void UMilVehicleSystemsSubsystem::SetRelocate(FMilOrgId Org, bool bEnabled)
 	UE_LOG(LogMilSim, Log, TEXT("Stellungswechsel %s: %s"), *Org.ToString(), bEnabled ? TEXT("an") : TEXT("aus"));
 }
 
+float UMilVehicleSystemsSubsystem::GetCommandDelayFactor(const FGameplayTag& Faction, const FVector& Location) const
+{
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	float Factor = 1.f;
+	bool bJammed = false, bRelay = false;
+	for (const FEmitter& E : Emitters)
+	{
+		const float DistSq = static_cast<float>(FVector::DistSquared2D(E.Location, Location));
+		bJammed |= E.bJammer && E.Faction != Faction && DistSq <= FMath::Square(Settings->JamRange);
+		bRelay |= E.Faction == Faction && (E.bSatellite || (E.bMast && DistSq <= FMath::Square(Settings->MastRelayRange)));
+	}
+	Factor *= bJammed ? Settings->JamDelayFactor : 1.f;
+	Factor *= bRelay ? Settings->CommsRelayFactor : 1.f;
+	return Factor;
+}
+
+void UMilVehicleSystemsSubsystem::UpdateDirectionFinding()
+{
+	// Peilen: gegnerische Gefechtsstaende (Fuehrer ab Kompanie) und Stoersender im Umkreis -> ungefaehrer Kontakt
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	if (!Orgs || !Units || !Perception)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = Units->GetStore();
+	const FMilOrganizationModel& Model = Orgs->GetModel();
+	for (const FEmitter& Finder : Emitters)
+	{
+		if (!Finder.bFinder)
+		{
+			continue;
+		}
+		auto Approx = [&](const FVector& Location, uint32 Seed)
+		{
+			return MilSim::Perception::HeardLocation(Location, Settings->DirectionFindingAccuracy, Seed);
+		};
+		FVector First = FVector::ZeroVector;
+		int32 Found = 0;
+		TArray<FMilOrgId> Stack(Model.GetRootOrgs());
+		while (!Stack.IsEmpty())
+		{
+			const FMilOrgId Org = Stack.Pop(EAllowShrinking::No);
+			const FMilOrgNode* Node = Model.FindOrg(Org);
+			if (!Node)
+			{
+				continue;
+			}
+			Stack.Append(Node->Children);
+			if (Node->Faction == Finder.Faction || MilSim::CommandDelay::OutageSeconds(Node->Echelon) <= 0.f || !Store.CanAct(Node->Commander))
+			{
+				continue;
+			}
+			const FVector Location = Store.FindTransform(Node->Commander)->Location;
+			if (FVector::DistSquared2D(Location, Finder.Location) <= FMath::Square(Settings->DirectionFindingRange))
+			{
+				Perception->ReportUnitHeard(Finder.Faction, Node->Commander, Approx(Location, GetTypeHash(Node->Commander) ^ static_cast<uint32>(SensorTime)), Settings->DirectionFindingAccuracy);
+				First = Found++ == 0 ? Location : First;
+			}
+		}
+		for (const FEmitter& Other : Emitters)
+		{
+			if (Other.bJammer && Other.Faction != Finder.Faction && FVector::DistSquared2D(Other.Location, Finder.Location) <= FMath::Square(Settings->DirectionFindingRange))
+			{
+				Perception->ReportVehicleHeard(Finder.Faction, Other.Vehicle, Approx(Other.Location, GetTypeHash(Other.Vehicle)), Settings->DirectionFindingAccuracy);
+				First = Found++ == 0 ? Other.Location : First;
+			}
+		}
+		DirectionFindings += Found;
+		if (Found > 0 && SensorTime - LastDirectionFindingReport > 30.0)
+		{
+			LastDirectionFindingReport = SensorTime;
+			if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+			{
+				Reports->AddReport(Finder.Faction, FString::Printf(TEXT("Peilung: %d Sender, u. a. bei %s"), Found, *First.ToCompactString()), First);
+			}
+		}
+	}
+}
+
 bool UMilVehicleSystemsSubsystem::HasRadarCoverage(const FGameplayTag& Faction, const FVector& Location) const
 {
 	const float Range = GetDefault<UMilSimSettings>()->FireControlRange;
@@ -310,12 +402,27 @@ void UMilVehicleSystemsSubsystem::UpdateSensors()
 {
 	static const FGameplayTag AirRadar = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.Radar"), false);
 	static const FGameplayTag CounterBattery = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.CounterBattery"), false);
+	static const FGameplayTag Jamming = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.EW.Jamming"), false);
+	static const FGameplayTag Finding = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.EW.DirectionFinding"), false);
+	static const FGameplayTag Mast = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Comms.Mast"), false);
+	static const FGameplayTag Satellite = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Comms.Satellite"), false);
 	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
 	Radars.Reset();
+	Emitters.Reset();
 	for (int32 v = 0; v < VStore.Num(); ++v)
 	{
 		const UMilVehicleDefinition* Def = VStore.GetDefinitions()[v];
-		if (!Def || VStore.GetStates()[v].bDestroyed || !(Def->HasCapability(AirRadar) || Def->HasCapability(CounterBattery)))
+		if (!Def || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		if ((Def->HasCapability(Jamming) || Def->HasCapability(Finding) || Def->HasCapability(Mast) || Def->HasCapability(Satellite))
+			&& IsOperational(VStore.GetIdentities()[v].Id))
+		{
+			Emitters.Add({ VStore.GetIdentities()[v].Id, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location,
+				Def->HasCapability(Jamming), Def->HasCapability(Finding), Def->HasCapability(Mast), Def->HasCapability(Satellite) });
+		}
+		if (!(Def->HasCapability(AirRadar) || Def->HasCapability(CounterBattery)))
 		{
 			continue;
 		}

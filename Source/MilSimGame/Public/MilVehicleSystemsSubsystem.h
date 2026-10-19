@@ -43,6 +43,10 @@ public:
 	bool HasRadarCoverage(const FGameplayTag& Faction, const FVector& Location) const;
 	int32 NumCounterBatteryDetections() const { return CounterBatteryDetections; }
 
+	// Fernmelde und ELOKA (A-M8): Faktor auf den Befehlsverzug der Fraktion am Ort (Stoeren x JamDelayFactor, Relais x CommsRelayFactor)
+	float GetCommandDelayFactor(const FGameplayTag& Faction, const FVector& Location) const;
+	int32 NumDirectionFindings() const { return DirectionFindings; }
+
 private:
 	void UpdateTows(float StepSeconds);
 	void UpdateSetups(float StepSeconds);
@@ -60,6 +64,13 @@ private:
 	int32 Relocations = 0;
 	struct FRadar { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bAir = false; bool bCounterBattery = false; };
 	TArray<FRadar> Radars;
+	// A-M8: betriebsbereite Fernmelde-/ELOKA-Geraete
+	struct FEmitter { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bJammer = false; bool bFinder = false; bool bMast = false; bool bSatellite = false; };
+	TArray<FEmitter> Emitters;
+	int32 DirectionFindings = 0;
+	float DirectionFindingTimer = 0.f;
+	double LastDirectionFindingReport = -1000.0;
+	void UpdateDirectionFinding();
 	int32 CounterBatteryDetections = 0;
 	double LastCounterBatteryReport = -1000.0;
 	double SensorTime = 0.0;

@@ -38,6 +38,15 @@ public:
 	void ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location);
 	// Sensoren (A-M7): Fahrzeug als gesehen melden (Radar, Artillerieortung)
 	void ReportVehicleSeen(const FGameplayTag& ObserverFaction, FMilVehicleId Target, const FVector& Location) { Contacts.FindOrAdd(ObserverFaction).ReportVehicleSeen(Target, Location, Now); }
+	// Peilung (A-M8): ungefaehrer Ort mit Unschaerfe
+	void ReportUnitHeard(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& ApproxLocation, float Accuracy)
+	{
+		Contacts.FindOrAdd(ObserverFaction).ReportHeard(Target, ApproxLocation, Accuracy, Now, SeenMemorySeconds);
+	}
+	void ReportVehicleHeard(const FGameplayTag& ObserverFaction, FMilVehicleId Target, const FVector& ApproxLocation, float Accuracy)
+	{
+		Contacts.FindOrAdd(ObserverFaction).ReportVehicleHeard(Target, ApproxLocation, Accuracy, Now, SeenMemorySeconds);
+	}
 	void NotifyShot(int32 ShooterIndex);
 
 	// Signatur: hat die Einheit (Index) innerhalb der letzten FiringSignatureSeconds gefeuert?

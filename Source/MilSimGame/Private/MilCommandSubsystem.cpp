@@ -1939,6 +1939,12 @@ float UMilCommandSubsystem::ComputeDelaySeconds(const FMilCommandRequest& Reques
 		}
 		Delay = FMath::Max(Delay, MilSim::CommandDelay::PathSeconds(Echelons) + Outage);
 	}
+	// Fernmelde und ELOKA (A-M8): Stoeren verlaengert, Relais (Mast, Satellit) verkuerzt
+	FVector Center;
+	if (const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>(); Systems && UnitSubsystem->GetStore().ComputeCentroid(Units, Center))
+	{
+		Delay *= Systems->GetCommandDelayFactor(Request.IssuerFaction, Center);
+	}
 	return Delay;
 }
 
@@ -1989,6 +1995,34 @@ void UMilCommandSubsystem::UpdateCommandPosts()
 			}
 		}
 		Last = Node->Commander;
+	}
+	// Gefechtsstand im Fahrzeug (A-M8, Kommando-Lkw): zerstoert -> Ausfall des naechsthoeheren Gefechtsstands
+	static const FGameplayTag PostCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.CommandPost"), false);
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Def = VStore.GetDefinitions()[v];
+		const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
+		if (!Def || !Def->HasCapability(PostCap) || !VStore.GetStates()[v].bDestroyed || LostCommandPosts.Contains(Id))
+		{
+			continue;
+		}
+		LostCommandPosts.Add(Id);
+		for (FMilOrgId Org = VStore.GetIdentities()[v].Org; Org.IsValid(); Org = Model.FindOrg(Org) ? Model.FindOrg(Org)->Parent : FMilOrgId())
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Org);
+			const float Outage = Node ? MilSim::CommandDelay::OutageSeconds(Node->Echelon) : 0.f;
+			if (Outage > 0.f)
+			{
+				OutageUntil.Add(Org, CommandStep + FMath::CeilToInt(Outage * 20.f));
+				UE_LOG(LogMilSimCommand, Log, TEXT("Gefechtsstand %s ausgefallen: Kommandofahrzeug %s zerstoert (%.0f s)"), *OrganizationSubsystem->GetOrgPath(Org), *Id.ToString(), Outage);
+				if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+				{
+					Reports->ReportOrg(Org, FString::Printf(TEXT("Kommandofahrzeug zerstoert, Gefechtsstand ausgefallen (%.0f s)"), Outage));
+				}
+				break;
+			}
+		}
 	}
 }
 

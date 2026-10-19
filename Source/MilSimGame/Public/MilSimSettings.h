@@ -149,6 +149,26 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Sensors", meta = (ClampMin = "0", Units = "Centimeters"))
 	float CounterBatteryRange = 1500000.f;
 
+	// Fernmelde und ELOKA (A-M8, vor Kapitel G ueber den Befehlsverzug): Stoeren im Umkreis verlaengert den Verzug, eigener Mast
+	// (im Umkreis) bzw. Satellit (ueberall) verkuerzt ihn; Peilen ortet gegnerische Gefechtsstaende und Stoersender ungefaehr
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
+	float JamRange = 500000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "1"))
+	float JamDelayFactor = 2.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0.1", ClampMax = "1"))
+	float CommsRelayFactor = 0.75f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
+	float MastRelayRange = 1000000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DirectionFindingRange = 1000000.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Electronic Warfare", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DirectionFindingAccuracy = 1500.f;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Surface")
 	FLinearColor SnowColor = FLinearColor(0.92f, 0.94f, 0.97f, 1.f);
 

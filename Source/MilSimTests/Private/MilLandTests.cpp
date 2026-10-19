@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilScenarioSettingsActor.h"
 #include "MilSimSettings.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilPerception.h"
@@ -682,6 +683,78 @@ bool FMilAirDefenseTest::RunTest(const FString& Parameters)
 		const int32 StationShotsBefore = C.Vehicles->GetStore().FindRuntime(C.VehiclesOf(AAGun)[0])->Stations[0].ShotsFired;
 		C.Simulation->RunStepsImmediately(800);
 		TestTrue(TEXT("Flugabwehrkanone feuert auf den Hubschrauber"), C.Vehicles->GetStore().FindRuntime(C.VehiclesOf(AAGun)[0])->Stations[0].ShotsFired > StationShotsBefore);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M8: Fernmelde und ELOKA ueber den Befehlsverzug - gegnerischer Stoersender verdoppelt den Verzug einer Kompanie, eigener Mast
+// verkuerzt ihn; Peiler ortet einen gegnerischen Kompaniegefechtsstand ungefaehr; zerstoerter Kommando-Lkw laesst den Gefechtsstand ausfallen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommsEWTest, "MilSim.Game.Integration.CommsEW",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommsEWTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->bCommandDelay = true;
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		const FMilOrgId Company = C.Spawn(TEXT("DA_Org_Company"), C.Blue, FVector(-6000.f, 0.f, 0.f));
+		auto DelayOf = [&]()
+		{
+			C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Company), C.CenterOf(Company) + FVector(500.f, 0.f, 0.f));
+			const float Seconds = C.Commands->GetPendingDelaySeconds(Company);
+			C.Simulation->RunStepsImmediately(FMath::CeilToInt(Seconds * 20.f) + 20);
+			return Seconds;
+		};
+		const float Normal = DelayOf();
+		TestTrue(FString::Printf(TEXT("Verzug Kompanie (%.1f s)"), Normal), Normal > 8.f && Normal < 11.f);
+
+		// Roter Stoersender 300 m entfernt, Aufbau 120 s
+		C.Spawn(TEXT("DA_Org_EWCrew"), C.Red, FVector(25000.f, 0.f, 0.f), 180.f, true);
+		C.Simulation->RunStepsImmediately(125 * 20);
+		const float Jammed = DelayOf();
+		TestTrue(FString::Printf(TEXT("gestoert doppelt (%.1f s)"), Jammed), Jammed > Normal * 1.8f);
+
+		// Eigener Mast (Aufbau 120 s): Relais verkuerzt
+		C.Spawn(TEXT("DA_Org_CommsCrew"), C.Blue, FVector(-12000.f, 3000.f, 0.f), 0.f, true);
+		C.Simulation->RunStepsImmediately(125 * 20);
+		const float Relayed = DelayOf();
+		TestTrue(FString::Printf(TEXT("Mast verkuerzt (%.1f s)"), Relayed), Relayed < Jammed * 0.8f);
+
+		// Peilen: blauer ELOKA-Trupp, rote Kompanie 2 km entfernt (ausser Sicht)
+		const FMilOrgId RedCompany = C.Spawn(TEXT("DA_Org_Company"), C.Red, FVector(190000.f, 30000.f, 0.f), 180.f);
+		C.Spawn(TEXT("DA_Org_EWCrew"), C.Blue, FVector(-8000.f, -4000.f, 0.f), 0.f, true);
+		const int32 FindingsBefore = Systems->NumDirectionFindings();
+		C.Simulation->RunStepsImmediately(140 * 20);
+		TestTrue(TEXT("Peilungen"), Systems->NumDirectionFindings() > FindingsBefore);
+		const FMilContactList* Contacts = Perception->FindContacts(C.Blue);
+		const FMilUnitId RedCommander = C.Orgs->GetModel().FindOrg(RedCompany)->Commander;
+		const FMilContact* Found = Contacts ? Contacts->Find(RedCommander) : nullptr;
+		AddInfo(FString::Printf(TEXT("Fuehrer %s handlungsfaehig %d, Kontakte %d"), *RedCommander.ToString(), C.Units->GetStore().CanAct(RedCommander) ? 1 : 0, Contacts ? Contacts->Num() : -1));
+		TestTrue(TEXT("Gefechtsstand der roten Kompanie gepeilt"), Found != nullptr && Found->Accuracy > 0.f);
+
+		// Kommando-Lkw der blauen Kompanie: zerstoert -> Gefechtsstand faellt aus
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_CommandTeam"), C.Blue, FVector(-9000.f, 4000.f, 0.f), 0.f, true);
+		TestTrue(TEXT("Gefechtsstandtrupp unterstellt"), C.Orgs->AttachOrg(Team, Company) == EMilOrgResult::Ok);
+		C.Simulation->RunStepsImmediately(20);
+		TestFalse(TEXT("Gefechtsstand arbeitet"), C.Commands->IsCommandPostOut(Company));
+		C.Vehicles->GetStoreMutable().FindStateMutable(C.VehiclesOf(Team)[0])->bDestroyed = true;
+		C.Simulation->RunStepsImmediately(60);
+		TestTrue(TEXT("Kommando-Lkw zerstoert: Gefechtsstand ausgefallen"), C.Commands->IsCommandPostOut(Company));
 		return true;
 	}));
 	Finish();

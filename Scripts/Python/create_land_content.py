@@ -661,3 +661,21 @@ def create_air_defense_templates():
 
 create_air_defense_templates()
 log("Kapitel A: Sensoren und Flugabwehr angelegt (A-M7)")
+
+
+# ---------------------------------------------------------------- A-M8 Fernmelde, ELOKA, Kommando-Lkw
+
+def create_comms_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    lead = unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True)
+    drv = unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)
+    radio = unit_slot(U("Radio"), "MilSim.Role.Radio", 1, False)
+    template("DA_Org_EWCrew", "ELOKA-Trupp", "DA_Org_Fireteam", [lead, drv, radio], [vehicle_slot(V("EW"), 1)])
+    template("DA_Org_CommsCrew", "Fernmeldetrupp (Mast)", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("CommsMast"), 1)])
+    template("DA_Org_SatcomCrew", "Fernmeldetrupp (Satellit)", "DA_Org_Fireteam", [lead, drv], [vehicle_slot(V("Satcom"), 1)])
+    template("DA_Org_CommandTeam", "Gefechtsstandtrupp (Kommando-Lkw)", "DA_Org_Fireteam", [lead, drv, radio], [vehicle_slot(V("CommandTruck"), 1)])
+
+
+create_comms_templates()
+log("Kapitel A: Fernmelde, ELOKA und Kommando-Lkw angelegt (A-M8)")
