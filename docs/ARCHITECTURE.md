@@ -459,6 +459,23 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel D Kommandostrukturen (D-M1 … D-M8)
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilControlMeasure.h` (Core) | `EMilControlMeasureType`, `FMilControlMeasure`, `MilSim::ControlMeasures::{RequiredPoints, DefaultSize, Center, Outline, Contains, SignedSide, Distance, LanePoint, DefaultName}` |
+| `UMilControlMeasureSubsystem` | Steuerungsmittel je Fraktion (`Add/Remove/SetSize/Find/FindNearest/GetAll`), `AMilControlMeasureActor` (Darstellung nur für die Spielerfraktion) |
+| Aufträge | `EMilTaskRole::Reserve`, `FMilTacticalLane`, `MilSim::Tactics::Decompose` mit Reserveabstand und Streifen; `FMilCommandRequest::LaneStart/LaneEnd/LaneWidth`; Befehle `MilSim.Command.{Assembly, Secure, Delay}` |
+| Kettenüberwachung | `UMilCommandSubsystem::FChainInfo`, `UpdateChains` (alle 40 Schritte: Verzögern, Neuplanung), `CommitReserve` (in `HandleOrderFinished`), `NumReplans` |
+| Befehlsverzug | `MilCommandDelay.h` (Core: Sekunden je Ebene, Ausfallzeiten, Pfad), `FPendingCommand::ExecuteAtStep`, `UpdateCommandPosts`, `IsCommandPostOut`, `GetPendingDelaySeconds`; Schalter `AMilScenarioSettingsActor::bCommandDelay` |
+| Unterstellen | `UMilOrganizationSubsystem::{AttachOrg, FindAttachParent, FormTaskForce, RestoreOrg, IsTaskForce, IsAttached, GetOriginalParent}`; Befehle `MilSim.Command.{AttachOrg, FormTaskForce, RestoreOrg}` |
+| Meldungen | `UMilReportSubsystem` (1 Hz im Simulationsschritt nach den Taktiken): `AddReport`, `ReportOrg` (Hooks im Befehlssystem), `GetRecent`, `GetSituation`, `GetBranch`, `CollectSymbols`, `EchelonMark` |
+| Darstellung | `AMilHUD::DrawReports` (oben rechts), `DrawTacticalSymbols` (je Kameraabstand `TacticalSymbolArmLength` ×1/×2,5/×5) |
+| Führungs-KI | `MilSim::OrgAI::{DecideCommand, GroupEnemies}`, `FMilOrgAIParams::{bCommandAI, CommandInterval, AttackRatio, DelayStrength, CommandRadius, ClusterSize, RetargetDistance, DelayDistance}`, `UMilOrgAISubsystem::DecideCommandFor`, `GetCommandState`; Verbände ab Bataillon laufen nicht mehr durch den Zustandsautomaten |
+| Lastfall | `EMilBenchmarkScenario::Brigade`, `UMilSimSettings::BenchmarkBrigadeTemplate` (Bataillon), Abstand ×3 (`BrigadeSpacingScale`), Ergebnisfelder `CommandAIDecisions`, `Reports` |
+
+Tests: Core `MilSim.Core.{ControlMeasures, Missions.Decompose, CommandDelay, CommandAI}`; PIE `MilSim.Game.Integration.{ControlMeasures, CompanyMission, BattalionMission, DelayAssembly, CommandDelay, AttachTaskForce, Reports, CommandAI, CommandMap}`; Lasttest `MilSimPerf.Stress.Brigade_*`.
+
 ## Kapitel H Strukturen (H-M1 … H-M7)
 
 | Baustein | Aufgabe |

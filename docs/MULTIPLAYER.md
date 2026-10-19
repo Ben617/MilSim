@@ -73,6 +73,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Besetzung, Räumen, Schadensstufen, Durchbrüche und Brücken sind Serverzustand im Pioniersystem; Clients brauchen je Gebäude Stufe, stehende Geschosse, Durchbrüche und je Besetzer den Platz (Darstellung an Fenster/Dach). Navmesh-Änderungen (Trümmer) folgen auf allen Rechnern aus dem Gebäudezustand.
 - Innenplätze sind verdeckt: Positionen dieser Soldaten nicht an die Gegenseite senden.
 
+## Kapitel D Kommandostrukturen
+
+- Steuerungsmittel sind Serverzustand je Fraktion und gehen nur an diese Fraktion (Gegner sehen sie nicht); Zeichnen und Löschen werden später zu Befehlsanforderungen (heute direkter Aufruf im PlayerController).
+- Befehlsverzug läuft im Server (`ExecuteAtStep` in der Warteschlange); Clients brauchen nur „unterwegs (n s)“ als Rückmeldung.
+- Unterstellen und Kampfgruppen ändern den Organisationsbaum: Baumänderungen an alle Clients der Fraktion.
+- Meldungen je Fraktion nur an deren Spieler; taktische Zeichen fremder Verbände nur aus den eigenen Kontakten bilden (wie heute `CollectSymbols` mit `IsSeenBy`).
+
 ## Bewusst nicht vorbereitet (Phase 1)
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.
