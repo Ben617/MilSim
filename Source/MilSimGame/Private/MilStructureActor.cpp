@@ -144,3 +144,46 @@ void AMilStructureActor::BeginPlay()
 		StructureIndex = Engineering->RegisterStructure(*Definition, Ground, GetActorRotation().Yaw, Faction, BuildProgress, this);
 	}
 }
+
+void AMilStructureActor::SetRubble()
+{
+	if (!Definition)
+	{
+		return;
+	}
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 1.2f));
+	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.25f, 0.22f, 0.2f));
+	Openings->ClearInstances();
+	NavBox->bDynamicObstacle = true;
+	NavBox->SetBoxExtent(FVector(Definition->HalfExtent.X * 1.1f, Definition->HalfExtent.Y * 1.1f, 200.f));
+	NavBox->SetAreaClassOverride(UMilNavArea_VehicleBlocked::StaticClass());
+	NavBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	NavBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	NavBox->SetCanEverAffectNavigation(true);
+	FNavigationSystem::UpdateComponentData(*NavBox);
+}
+
+void AMilStructureActor::SetStandingFloors(int32 Floors)
+{
+	if (!Definition || Definition->Floors <= 0)
+	{
+		return;
+	}
+	// Wuerfel auf die stehenden Geschosse kuerzen (Mittelpunkt sinkt mit), Marken oben entfernen
+	const float Full = Definition->GetTotalHeight();
+	const float Standing = FMath::Clamp(Floors, 1, Definition->Floors) * Definition->FloorHeight;
+	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, Standing / 100.f));
+	AddActorWorldOffset(FVector(0.f, 0.f, -(Full - Standing) * 0.5f));
+	Openings->ClearInstances();
+	for (const FMilStructureSlot& Slot : Definition->Slots)
+	{
+		if ((Slot.Kind == EMilSlotKind::Window || Slot.Kind == EMilSlotKind::Door) && Slot.Floor < Floors)
+		{
+			const FVector Local(Slot.Offset.X, Slot.Offset.Y, Slot.Floor * Definition->FloorHeight + (Slot.Kind == EMilSlotKind::Door ? 100.f : 150.f) - Standing * 0.5f);
+			const FVector Size = Slot.Kind == EMilSlotKind::Door ? FVector(0.3f, 1.0f, 2.0f) : FVector(0.3f, 0.9f, 0.9f);
+			Openings->AddInstance(FTransform(FRotator(0.f, Slot.Yaw, 0.f), Local, Size));
+		}
+	}
+}
+

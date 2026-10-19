@@ -24,6 +24,11 @@ struct FMilStructureState
 	TWeakObjectPtr<AActor> Actor;
 	bool bDestroyed = false;
 	TArray<FVector> Breaches;		// H-M3: zusaetzliche Eingaenge durch Sprengung (Weltkoordinaten am Boden)
+	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
+	uint8 DamageStage = 0;
+	int32 StandingFloors = -1;
+	int32 GetStandingFloors() const { return StandingFloors >= 0 ? StandingFloors : (Definition ? Definition->Floors : 0); }
+	bool IsRubble() const { return bDestroyed && Definition && Definition->Floors > 0; }
 };
 
 // Panzerminenfeld (ENG-M5): Flaeche mit Dichte; bekannt fuer den Leger, fuer andere nach Ausloesung bzw. Aufklaerung
@@ -195,6 +200,9 @@ public:
 	int32 CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const;
 	static constexpr float ClearRoundSeconds = 2.f;
 	static constexpr float ClearDefenderFactor = 1.5f;
+	// Truemmer (H-M4): Schadensfaktor fuer Soldaten darin (Deckung); Plaetze eines Geschosses nutzbar?
+	static FMilStructureProtection RubbleProtection() { FMilStructureProtection P; P.Rifle = 0.6f; P.Fragment = 0.6f; P.Indirect = 0.8f; P.AntiTank = 1.f; return P; }
+	bool IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const;
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
 	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
@@ -246,6 +254,7 @@ private:
 		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0; };
 	TArray<FClearTask> ClearTasks;
 	void UpdateClearing();
+	void UpdateDamageStage(int32 Structure);
 	TArray<uint8> BuildingMask;
 	void UpdateBuildingOccupants();
 	void PlaceOccupant(int32 UnitIndex, const FMilStructureState& Structure, const FMilStructureSlot& Slot);

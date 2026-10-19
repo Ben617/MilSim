@@ -118,7 +118,7 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 	for (int32 s = 0; s < Structures.Num(); ++s)
 	{
 		const FMilStructureState& Structure = Structures[s];
-		if (Structure.bDestroyed || !Structure.Definition)
+		if ((Structure.bDestroyed && !Structure.IsRubble()) || !Structure.Definition)
 		{
 			continue;
 		}
@@ -148,6 +148,10 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThreat Threat, const FVector* Impact) const
 {
 	const int32 s = GetStructureOfUnit(UnitIndex);
+	if (Structures.IsValidIndex(s) && Structures[s].IsRubble())
+	{
+		return RubbleProtection().For(Threat); // Truemmer (H-M4)
+	}
 	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed || !Structures[s].Definition)
 	{
 		return 1.f;
@@ -211,6 +215,7 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		Structure.Health -= Damage;
 		if (Structure.Health > 0.f)
 		{
+			UpdateDamageStage(s);
 			continue;
 		}
 		DestroyStructure(s);
@@ -256,6 +261,21 @@ void UMilEngineeringSubsystem::DestroyStructure(int32 s)
 		{
 			Actor->SetDestroyedVisual();
 			Actor->SetObstacleActive(false); // Sperre beseitigt (ENG-M4)
+			if (Structure.Definition->Floors > 0)
+			{
+				Actor->SetRubble(); // Truemmer (H-M4): Infanterie passiert, Fahrzeuge gesperrt
+			}
+		}
+		Structure.DamageStage = 3;
+		if (Structure.Definition->ExplosionRadius > 0.f)
+		{
+			// Explosion (H-M4, Tankstelle): trifft Soldaten, Fahrzeuge und Bauwerke im Umkreis
+			if (UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>())
+			{
+				const float Radius = Structure.Definition->ExplosionRadius;
+				UE_LOG(LogMilSim, Log, TEXT("%s explodiert (%.0f m)"), *Structure.Definition->DisplayName.ToString(), Radius / 100.f);
+				Combat->DetonateAt(Structure.Location, Structure.Definition->ExplosionDamage, Radius * 0.3f, Radius, FGameplayTag());
+			}
 		}
 		UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s zerstoert"), *Structure.Definition->DisplayName.ToString(), *Structure.Location.ToCompactString());
 		OnStructureDestroyed.Broadcast(s);
@@ -1610,7 +1630,7 @@ int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, c
 	for (int32 k = 0; k < Definition.Slots.Num(); ++k)
 	{
 		const FMilStructureSlot& Slot = Definition.Slots[k];
-		if (Taken.Contains(k))
+		if (Taken.Contains(k) || !IsSlotUsable(Structure, k))
 		{
 			continue;
 		}
@@ -1988,5 +2008,63 @@ void UMilEngineeringSubsystem::UpdateClearing()
 		}
 		Task.RandomSeed = Random.GetCurrentSeed();
 	}
+}
+
+bool UMilEngineeringSubsystem::IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const
+{
+	if (!Structure.Definition || !Structure.Definition->Slots.IsValidIndex(SlotIndex) || Structure.bDestroyed)
+	{
+		return false;
+	}
+	const FMilStructureSlot& Slot = Structure.Definition->Slots[SlotIndex];
+	if (Slot.Floor >= Structure.GetStandingFloors() && Structure.DamageStage >= 2)
+	{
+		return false; // eingestuerztes Geschoss bzw. Dach
+	}
+	// beschaedigt: jedes dritte Fenster verschuettet
+	return !(Structure.DamageStage >= 1 && Slot.Kind == EMilSlotKind::Window && SlotIndex % 3 == 2);
+}
+
+void UMilEngineeringSubsystem::UpdateDamageStage(int32 s)
+{
+	FMilStructureState& Structure = Structures[s];
+	const UMilStructureDefinition* Definition = Structure.Definition;
+	if (!Definition || Definition->Floors <= 0 || Structure.bDestroyed)
+	{
+		return;
+	}
+	const float Fraction = Structure.Health / FMath::Max(Definition->MaxHealth, 1.f);
+	const uint8 Stage = Fraction > 0.66f ? 0 : Fraction > 0.33f ? 1 : 2;
+	if (Stage <= Structure.DamageStage)
+	{
+		return;
+	}
+	Structure.DamageStage = Stage;
+	UE_LOG(LogMilSim, Log, TEXT("%s (%d): %s"), *Definition->DisplayName.ToString(), s, Stage == 1 ? TEXT("beschaedigt") : TEXT("teilweise eingestuerzt"));
+	TArray<FMilUnitId> Displaced;
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	if (Stage >= 2)
+	{
+		// obere Haelfte der Geschosse stuerzt ein: Besatzung dort verletzt bzw. verschuettet, muss hinaus
+		Structure.StandingFloors = FMath::Max(1, Definition->Floors / 2);
+		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+		{
+			Actor->SetStandingFloors(Structure.StandingFloors);
+		}
+	}
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		if (Pair.Value.Structure != s || IsSlotUsable(Structure, Pair.Value.Slot))
+		{
+			continue;
+		}
+		Displaced.Add(Pair.Key);
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i != INDEX_NONE && Pair.Value.bInside && Stage >= 2 && Definition->CollapseDamageFraction > 0.f)
+		{
+			UnitSubsystem->ApplyDamage(Pair.Key, Store.GetHealth()[i].MaxHealth * Definition->CollapseDamageFraction);
+		}
+	}
+	LeaveBuildings(Displaced);
 }
 

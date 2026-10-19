@@ -35,6 +35,10 @@ public:
 	void SetVisualProgress(float Progress);
 	// Zerstoert (ENG-M3): flach, dunkel (Truemmer-Platzhalter)
 	void SetDestroyedVisual();
+	// Gebaeude (H-M4): Truemmerhaufen - keine Waende mehr (Sicht frei), Navmesh fuer Fahrzeuge gesperrt, Infanterie passiert
+	void SetRubble();
+	// Gebaeude (H-M4): teilweise eingestuerzt - nur noch Floors Geschosse
+	void SetStandingFloors(int32 Floors);
 
 protected:
 	virtual void BeginPlay() override;

@@ -162,6 +162,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	TArray<FVector2D> Entrances;
 
+	// Explosion bei Zerstoerung (H-M4, z. B. Tankstelle): Radius und Sprengschaden; 0 = keine
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ExplosionRadius = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0"))
+	float ExplosionDamage = 0.f;
+
 	// Hoehe des Bauwerks: Geschosse x Geschosshoehe bzw. Height
 	float GetTotalHeight() const { return Floors > 0 ? Floors * FloorHeight : Height; }
 	int32 CountSlots(EMilSlotKind Kind) const { int32 N = 0; for (const FMilStructureSlot& S : Slots) { N += S.Kind == Kind ? 1 : 0; } return N; }
