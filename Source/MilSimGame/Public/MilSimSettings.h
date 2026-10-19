@@ -182,6 +182,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkArmorTemplate;
 
+	// Lastfall Brigade (D-M8): Bataillon
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkBrigadeTemplate;
+
 	// Lastfall Urban (H-M7): Gebaeude je Zug der Verteidiger (das erste wird besetzt)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TArray<TSoftObjectPtr<class UMilStructureDefinition>> BenchmarkUrbanBuildings;

@@ -27,6 +27,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // schnell 100 m vor; Kampf/KI an
 	Urban,     // Kapitel Strukturen (H-M7): Seite 1 besetzt je Zug ein Mehrfamilien- und ein Wohnhaus an ihrer Front, Seite 0 greift nach
 	           // Doktrin 200 m an (Ortskampf-KI raeumt); Kampf/KI an
+	Brigade,   // Kapitel Kommandostrukturen (D-M8): Bataillone je Seite; Seite 0 greift je Bataillon nach Doktrin an (Ketten bis zur Gruppe),
+	           // Seite 1 fuehrt die Fuehrungs-KI (Verteidigen/Angriff mit Schwerpunkt, Reserve); Meldungen laufen mit; Kampf/KI an
 };
 
 USTRUCT()
@@ -74,13 +76,16 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 SmokeCloudsAtStart = 0;
 	UPROPERTY() int32 BuildingsAtStart = 0;
 	UPROPERTY() int32 OccupiedAtStart = 0;
+	// D-M8: Entscheidungen der Fuehrungs-KI und Meldungen waehrend der Messung
+	UPROPERTY() int32 CommandAIDecisions = 0;
+	UPROPERTY() int32 Reports = 0;
 	UPROPERTY() FString ReportPath;
 };
 
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem
@@ -92,7 +97,7 @@ public:
 
 	// Erzeugt Verbaende (Template aus den Projekteinstellungen) fuer insgesamt Soldiers Soldaten in Reihen hinter der
 	// jeweiligen Front (x = -/+ FrontDistance). Liefert die Zahl erzeugter Soldaten.
-	int32 SpawnForces(int32 Soldiers, float InFrontDistance = FrontDistance, const class UMilOrgTemplate* TemplateOverride = nullptr);
+	int32 SpawnForces(int32 Soldiers, float InFrontDistance = FrontDistance, const class UMilOrgTemplate* TemplateOverride = nullptr, float SpacingScale = 1.f);
 	bool HasSpawnedForces() const { return SpawnedOrgs[0].Num() + SpawnedOrgs[1].Num() > 0; }
 
 	// Befehle des Lastfalls an die erzeugten Verbaende (ueber UMilCommandSubsystem, wirksam im naechsten Schritt)
@@ -116,6 +121,8 @@ public:
 	static constexpr float ColumnSpacing = 5500.f;
 	static constexpr float RowSpacing = 5000.f;
 	static constexpr int32 MaxColumns = 12;
+	// Lastfall Brigade: Bataillone brauchen mehr Raum (Spalten-/Reihenabstand x3, 6 Spalten)
+	static constexpr float BrigadeSpacingScale = 3.f;
 
 private:
 	void CollectUnits(int32 Side, TArray<FMilUnitId>& OutUnits) const;

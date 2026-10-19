@@ -705,4 +705,46 @@ bool FMilCommandAIIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// D-M8: Uebungskarte Kommandostrukturen - beide Bataillone, rotes Bataillon von der Fuehrungs-KI gefuehrt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommandMapTest, "MilSim.Game.Integration.CommandMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommandMapTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(true);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Uebungskarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Command_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		int32 Blue = 0, Red = 0;
+		for (const FMilUnitIdentity& Identity : Units->GetStore().GetIdentities())
+		{
+			(Identity.Faction == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue")) ? Blue : Red)++;
+		}
+		TestTrue(FString::Printf(TEXT("Beide Seiten in Bataillonsstaerke (%d/%d)"), Blue, Red), Blue > 200 && Red > 200);
+		World->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(100);
+		const UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		const UMilOrgAISubsystem* AI = World->GetSubsystem<UMilOrgAISubsystem>();
+		int32 Led = 0;
+		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs())
+		{
+			FMilCommandAIDecision Decision;
+			Led += AI->GetCommandState(Root, Decision) && Decision.Mode != EMilCommandAIMode::None ? 1 : 0;
+		}
+		TestEqual(TEXT("Rotes Bataillon von der Fuehrungs-KI gefuehrt"), Led, 1);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
 #endif
