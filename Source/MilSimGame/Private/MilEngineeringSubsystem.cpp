@@ -21,6 +21,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilScenarioSettingsActor.h"
+#include "MilFormationSubsystem.h"
 #include "MilSmokeSubsystem.h"
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
@@ -80,6 +81,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	// Ohne Bauwerke, Minen und Sprengfallen nur die Pionier-KI (Z-M6: sie kann die ersten anlegen)
 	if (!Structures.IsEmpty() || !Minefields.IsEmpty() || !IEDs.IsEmpty())
 	{
+		UpdateBuildingOccupants();
 		UpdateOccupancy();
 		UpdateConstruction();
 		UpdateMinefields();
@@ -101,6 +103,14 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 {
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	StructureOfUnit.Init(INDEX_NONE, Store.Num());
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i != INDEX_NONE && Pair.Value.bInside)
+		{
+			StructureOfUnit[i] = Pair.Value.Structure; // Gebaeude (H-M2)
+		}
+	}
 	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
 	const bool bGrid = Simulation && Simulation->GetSpatialGrid().Num() == Store.Num();
 	TArray<int32> Candidates;
@@ -208,6 +218,13 @@ void UMilEngineeringSubsystem::DestroyStructure(int32 s)
 		{
 			Owner = Owner == s ? INDEX_NONE : Owner;
 		}
+		// Gebaeude (H-M2): Besetzer stehen in den Truemmern
+		TArray<FMilUnitId> Inside;
+		for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+		{
+			if (Pair.Value.Structure == s) { Inside.Add(Pair.Key); }
+		}
+		LeaveBuildings(Inside);
 		BuildTasks.RemoveAll([s](const FBuildTask& Task) { return Task.Structure == s; });
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
 		{
@@ -1459,5 +1476,288 @@ int32 UMilEngineeringSubsystem::DetonateRemote(TConstArrayView<FMilUnitId> Units
 	}
 	DetonateIED(Best);
 	return Best;
+}
+
+int32 UMilEngineeringSubsystem::FindBuildingAt(const FVector& Location, float Margin) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		const FMilStructureState& Structure = Structures[s];
+		if (Structure.bDestroyed || !Structure.Definition || Structure.Definition->Floors <= 0
+			|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, Margin))
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(Structure.Location, Location);
+		if (Distance < BestDistance)
+		{
+			Best = s;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::CountOccupants(int32 Structure, bool bInsideOnly) const
+{
+	int32 Count = 0;
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		Count += Pair.Value.Structure == Structure && (Pair.Value.bInside || !bInsideOnly) ? 1 : 0;
+	}
+	return Count;
+}
+
+FVector UMilEngineeringSubsystem::NearestEntrance(const FMilStructureState& Structure, const FVector& From) const
+{
+	const UMilStructureDefinition& Definition = *Structure.Definition;
+	FVector Best = Structure.Location + FRotator(0.f, Structure.Yaw, 0.f).RotateVector(FVector(-Definition.HalfExtent.X - 150.f, 0.f, 0.f));
+	double BestDistance = TNumericLimits<double>::Max();
+	for (const FMilStructureSlot& Slot : Definition.Slots)
+	{
+		if (Slot.Kind != EMilSlotKind::Door)
+		{
+			continue;
+		}
+		const FVector Door = MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot);
+		const double Distance = FVector::DistSquared2D(Door, From);
+		if (Distance < BestDistance)
+		{
+			Best = Door;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Gebaeude besetzen: %s"), Reason); return 0; };
+	const int32 s = FindBuildingAt(Location);
+	if (s == INDEX_NONE)
+	{
+		return Fail(TEXT("kein Gebaeude am Ziel"));
+	}
+	const FMilStructureState& Structure = Structures[s];
+	const UMilStructureDefinition& Definition = *Structure.Definition;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Soldiers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i))
+		{
+			Soldiers.Add(Unit);
+		}
+	}
+	if (Soldiers.IsEmpty())
+	{
+		return Fail(TEXT("keine Soldaten zu Fuss"));
+	}
+	LeaveBuildings(Soldiers); // aus einem anderen Gebaeude heraus
+	// Feindrichtung: vom Schwerpunkt der Soldaten durch das Gebaeude
+	FVector Centroid = Structure.Location;
+	Store.ComputeCentroid(Soldiers, Centroid);
+	FVector EnemyDirection = (Structure.Location - Centroid).GetSafeNormal2D();
+	if (EnemyDirection.IsNearlyZero())
+	{
+		EnemyDirection = FRotator(0.f, Structure.Yaw, 0.f).Vector();
+	}
+	// Freie Plaetze bewerten
+	TSet<int32> Taken;
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		if (Pair.Value.Structure == s) { Taken.Add(Pair.Value.Slot); }
+	}
+	TArray<TPair<float, int32>> Front, Interior, Back;
+	for (int32 k = 0; k < Definition.Slots.Num(); ++k)
+	{
+		const FMilStructureSlot& Slot = Definition.Slots[k];
+		if (Taken.Contains(k))
+		{
+			continue;
+		}
+		if (Slot.Kind == EMilSlotKind::Interior)
+		{
+			Interior.Add({ static_cast<float>(-Slot.Floor), k }); // unten zuerst
+			continue;
+		}
+		const float Facing = static_cast<float>(FVector::DotProduct(FRotator(0.f, Structure.Yaw + Slot.Yaw, 0.f).Vector(), EnemyDirection))
+			+ (Slot.Kind == EMilSlotKind::Roof ? 0.2f : 0.f) + Slot.Floor * 0.05f;
+		(Facing > -0.2f ? Front : Back).Add({ Facing, k });
+	}
+	auto ByScore = [](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key != B.Key ? A.Key > B.Key : A.Value < B.Value; };
+	Front.Sort(ByScore);
+	Interior.Sort(ByScore);
+	Back.Sort(ByScore);
+	TArray<int32> Order;
+	for (const TPair<float, int32>& P : Front) { Order.Add(P.Value); }
+	for (const TPair<float, int32>& P : Interior) { Order.Add(P.Value); }
+	for (const TPair<float, int32>& P : Back) { Order.Add(P.Value); }
+	// MG-Schuetzen und Panzerabwehr zuerst an die besten Fenster
+	static const FGameplayTag MachineGunner = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.MachineGunner"), false);
+	static const FGameplayTag AntiTank = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.AntiTank"), false);
+	Soldiers.StableSort([&](FMilUnitId A, FMilUnitId B)
+	{
+		const FGameplayTag& RA = Store.GetIdentities()[Store.IndexOf(A)].Role;
+		const FGameplayTag& RB = Store.GetIdentities()[Store.IndexOf(B)].Role;
+		return (RA == MachineGunner || RA == AntiTank) && !(RB == MachineGunner || RB == AntiTank);
+	});
+	int32 Assigned = 0;
+	TArray<FMilUnitId> Movers;
+	FMilCommandId ApproachId;
+	for (int32 n = 0; n < Soldiers.Num() && n < Order.Num(); ++n)
+	{
+		FOccupant& Occupant = Occupants.Add(Soldiers[n]);
+		Occupant.Structure = s;
+		Occupant.Slot = Order[n];
+		Movers.Add(Soldiers[n]);
+		++Assigned;
+	}
+	if (Movers.IsEmpty())
+	{
+		return Fail(TEXT("keine freien Plaetze"));
+	}
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = Movers;
+		Move.TargetLocation = NearestEntrance(Structure, Centroid);
+		ApproachId = Commands->SubmitRequest(Move).CommandId;
+	}
+	for (const FMilUnitId Unit : Movers)
+	{
+		Occupants[Unit].Approach = ApproachId;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Gebaeude %s (%d): %d Soldaten besetzen (%d Plaetze frei gewesen)"), *Definition.DisplayName.ToString(), s, Assigned, Order.Num());
+	return Assigned;
+}
+
+void UMilEngineeringSubsystem::PlaceOccupant(int32 UnitIndex, const FMilStructureState& Structure, const FMilStructureSlot& Slot)
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	FMilUnitTransform& Transform = Store.GetTransformsMutable()[UnitIndex];
+	Transform.Location = MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Structure.Definition->FloorHeight);
+	Transform.Yaw = Structure.Yaw + Slot.Yaw;
+	Store.GetPathsMutable()[UnitIndex].Reset();
+	Store.GetMovementsMutable()[UnitIndex].Velocity = FVector::ZeroVector;
+	Store.GetMovementsMutable()[UnitIndex].DesiredSpeed = 0.f;
+}
+
+void UMilEngineeringSubsystem::LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except)
+{
+	if (Occupants.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	TArray<FMilUnitId> Released;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FOccupant* Occupant = Occupants.Find(Unit);
+		if (!Occupant || (Except.IsValid() && Occupant->Approach == Except)) // eigener Anmarsch holt niemanden heraus
+		{
+			continue;
+		}
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Occupant->bInside && Structures.IsValidIndex(Occupant->Structure))
+		{
+			// am naechsten Eingang auf den Boden
+			const FMilStructureState& Structure = Structures[Occupant->Structure];
+			const FVector From = Store.GetTransforms()[i].Location;
+			FVector Door = Structure.Definition ? NearestEntrance(Structure, From) : From;
+			Door.Z = Structure.Location.Z;
+			Store.GetTransformsMutable()[i].Location = Door;
+			Store.GetPathsMutable()[i].Reset();
+		}
+		Occupants.Remove(Unit);
+		Released.Add(Unit);
+	}
+	if (!Released.IsEmpty())
+	{
+		if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
+		{
+			Formations->SetDetached(Released, false);
+		}
+		Store.CapturePreviousTransforms();
+	}
+}
+
+void UMilEngineeringSubsystem::UpdateBuildingOccupants()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<uint8> Hidden;
+	BuildingMask.Init(0, Store.Num());
+	Hidden.Init(0, Store.Num());
+	if (Occupants.IsEmpty())
+	{
+		CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
+		return;
+	}
+	TArray<FMilUnitId> Lost, Entered;
+	for (TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		FOccupant& Occupant = Pair.Value;
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i == INDEX_NONE || !Structures.IsValidIndex(Occupant.Structure) || Structures[Occupant.Structure].bDestroyed
+			|| !MilSim::Health::CanAct(Store.GetHealth()[i]))
+		{
+			Lost.Add(Pair.Key);
+			continue;
+		}
+		const FMilStructureState& Structure = Structures[Occupant.Structure];
+		const FMilStructureSlot& Slot = Structure.Definition->Slots[Occupant.Slot];
+		if (!Occupant.bInside)
+		{
+			// Eintreten am Eingang (bzw. dicht am Gebaeude); wer nach 3 min nicht ankommt, gibt auf
+			const FVector Location = Store.GetTransforms()[i].Location;
+			// angehalten (nicht gleich nach dem Befehl) bzw. nach 10 s Anmarsch (Formationsplatz im Gebaeude) genuegt die Naehe
+			const bool bStopped = (Occupant.WaitSeconds >= 2.f && !Store.GetPaths()[i].HasRemainingWaypoints()
+				&& Store.GetMovements()[i].Velocity.SizeSquared2D() < FMath::Square(30.f)) || Occupant.WaitSeconds > 10.f;
+			const bool bAtDoor = FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange)
+				|| MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, bStopped ? 2500.f : 300.f);
+			Occupant.WaitSeconds += UpdateSeconds;
+			if (bAtDoor)
+			{
+				Occupant.bInside = true;
+				Entered.Add(Pair.Key);
+				PlaceOccupant(i, Structure, Slot);
+			}
+			else if (Occupant.WaitSeconds > 180.f)
+			{
+				Lost.Add(Pair.Key);
+			}
+			continue;
+		}
+		BuildingMask[i] = Slot.Kind == EMilSlotKind::Interior ? 2 : 1;
+		Hidden[i] = Slot.Kind == EMilSlotKind::Interior ? 1 : 0;
+		// Platz halten (Bewegung und Formation sind fuer Besetzer aus)
+		if (!Store.GetTransforms()[i].Location.Equals(MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Structure.Definition->FloorHeight), 5.f))
+		{
+			PlaceOccupant(i, Structure, Slot);
+		}
+	}
+	if (!Entered.IsEmpty())
+	{
+		if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
+		{
+			Formations->SetDetached(Entered, true);
+		}
+		for (const FMilUnitId Unit : Entered)
+		{
+			const int32 i = Store.IndexOf(Unit);
+			BuildingMask[i] = Structures[Occupants[Unit].Structure].Definition->Slots[Occupants[Unit].Slot].Kind == EMilSlotKind::Interior ? 2 : 1;
+			Hidden[i] = BuildingMask[i] == 2 ? 1 : 0;
+		}
+	}
+	for (const FMilUnitId Unit : Lost)
+	{
+		Occupants.Remove(Unit);
+	}
+	CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
 }
 

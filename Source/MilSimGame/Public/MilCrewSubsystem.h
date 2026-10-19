@@ -52,7 +52,13 @@ public:
 	FMilVehicleId GetVehicleOf(FMilUnitId Unit, int32* OutSeat = nullptr) const;
 	// Je Einheitenindex: 0 = nicht eingestiegen, 1 = eingestiegen (verdeckt), 2 = eingestiegen auf exponiertem Sitz
 	TConstArrayView<uint8> GetMountedMask() const { return MountedMask; }
-	bool IsHiddenInVehicle(int32 UnitIndex) const { return MountedMask.IsValidIndex(UnitIndex) && MountedMask[UnitIndex] == 1; }
+	// Verdeckt: im Fahrzeug (nicht exponiert) bzw. auf einem Innenplatz eines Gebaeudes (H-M2, vom Pioniersystem gesetzt)
+	bool IsHiddenInVehicle(int32 UnitIndex) const
+	{
+		return (MountedMask.IsValidIndex(UnitIndex) && MountedMask[UnitIndex] == 1) || (BuildingHidden.IsValidIndex(UnitIndex) && BuildingHidden[UnitIndex] != 0);
+	}
+	void SetBuildingHidden(TArray<uint8>&& Mask) { BuildingHidden = MoveTemp(Mask); }
+	TArray<uint8> BuildingHidden;
 	bool IsInVehicle(int32 UnitIndex) const { return MountedMask.IsValidIndex(UnitIndex) && MountedMask[UnitIndex] != 0; }
 	// Fahrzeug fahrbereit (handlungsfaehiger Fahrer)?
 	bool CanDrive(FMilVehicleId Vehicle) const;

@@ -175,6 +175,18 @@ public:
 	bool IsUnderConstruction(int32 Structure) const;
 	// Bauplatz pruefen (Z-M1): Mitte und Ecken auf dem Navmesh, kein Wasser, keine Ueberlappung mit Bauwerken; Grund in OutReason
 	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr) const;
+	// Gebaeude besetzen (H-M2): Gebaeude am Ort (mit Geschossen, nicht zerstoert); Plaetze nach Feindrichtung (vom Schwerpunkt der
+	// Soldaten weg) - Fenster/Dach zur Feindseite zuerst (MG-Schuetzen vorn), dann Innenplaetze, dann die uebrigen Fenster. Die Soldaten
+	// gehen zum naechsten Eingang und werden dort auf ihren Platz (mit Geschosshoehe) gesetzt. Liefert die Zahl zugewiesener Soldaten
+	int32 StartOccupy(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	// Besetzer verlassen ihr Gebaeude am naechsten Eingang (vor Bewegungsauftraegen); Anmarschierende geben auf, ausser der Auftrag
+	// ist ihr eigener Anmarsch (Except)
+	void LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except = FMilCommandId());
+	int32 FindBuildingAt(const FVector& Location, float Margin = 300.f) const;
+	int32 CountOccupants(int32 Structure, bool bInsideOnly = true) const;
+	// je Einheitenindex: 0 nicht im Gebaeude, 1 Fenster/Tuer/Dach, 2 innen (verdeckt)
+	TConstArrayView<uint8> GetBuildingMask() const { return BuildingMask; }
+	static constexpr float EnterRange = 1000.f;
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
 	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
@@ -220,6 +232,12 @@ private:
 	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };
 	struct FPlaceTask { int32 IED = INDEX_NONE; FMilUnitId Worker; float Progress = 0.f; float IdleSeconds = 0.f; bool bExplosivesTaken = false; };
 	TArray<FPlaceTask> PlaceTasks;
+	struct FOccupant { int32 Structure = INDEX_NONE; int32 Slot = INDEX_NONE; bool bInside = false; float WaitSeconds = 0.f; FMilCommandId Approach; };
+	TMap<FMilUnitId, FOccupant> Occupants;
+	TArray<uint8> BuildingMask;
+	void UpdateBuildingOccupants();
+	void PlaceOccupant(int32 UnitIndex, const FMilStructureState& Structure, const FMilStructureSlot& Slot);
+	FVector NearestEntrance(const FMilStructureState& Structure, const FVector& From) const;
 	void UpdatePlacing();
 	TSet<FMilOrgId> AIMineOrgs;
 	TArray<FDefuseTask> DefuseTasks;

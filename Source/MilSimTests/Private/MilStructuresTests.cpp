@@ -8,6 +8,12 @@
 #include "MilStructureActor.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilCombatSubsystem.h"
+#include "MilCommandSubsystem.h"
+#include "MilGameplayTags.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilSimulationSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -129,6 +135,115 @@ bool FMilBuildingIntegrationTest::RunTest(const FString& Parameters)
 		FNavLocation Projected;
 		TestFalse(TEXT("Kein Navmesh im Gebaeude"), Navigation->ProjectPointToNavigation(Center, Projected, FVector(50.f, 50.f, 300.f)));
 		TestTrue(TEXT("Navmesh vor der Tuer"), Navigation->ProjectPointToNavigation(Center + FVector(-800.f, 0.f, 0.f), Projected, FVector(100.f, 100.f, 300.f)));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// H-M2: Gebaeude besetzen - Fenster zur Feindseite zuerst, Soldaten auf Geschosshoehe, Feuer aus den Fenstern, Verlassen beim Bewegen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOccupyIntegrationTest, "MilSim.Game.Integration.Occupy",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOccupyIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStructuresTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0 || !NavigationReady(World))
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilCombatSubsystem* Combat = World->GetSubsystem<UMilCombatSubsystem>();
+		const FMilUnitStore& Store = Units->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House) || !TestNotNull(TEXT("Gruppe"), SquadTemplate))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, -5000.f, 0.f);
+		const int32 Building = SpawnBuilding(World, *House, Center, 0.f, FGameplayTag());
+		const FMilOrgId BlueSquad = Orgs->SpawnFromTemplate(*SquadTemplate, Blue, FTransform(FRotator::ZeroRotator, FVector(-6000.f, -5000.f, 0.f)), 250.f);
+		const FMilOrgId RedSquad = Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(FRotator(0.f, 180.f, 0.f), FVector(5000.f, -5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> BlueUnits, RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(BlueSquad, BlueUnits);
+		Orgs->GetModel().CollectUnitsRecursive(RedSquad, RedUnits);
+		auto Submit = [&](const FGameplayTag& Faction, const FGameplayTag& Type, const TArray<FMilUnitId>& InUnits, const FVector& Target, const FGameplayTag& Param = FGameplayTag())
+		{
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Faction;
+			Request.CommandType = Type;
+			Request.Units = InUnits;
+			Request.TargetLocation = Target;
+			Request.ParameterTag = Param;
+			const bool bAccepted = Commands->SubmitRequest(Request).IsAccepted();
+			Simulation->RunStepsImmediately(1);
+			return bAccepted;
+		};
+		// Feuer halten beim Anmarsch (Gefecht erst aus dem Haus)
+		TArray<FMilUnitId> AllBlue, AllRed;
+		for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { (Identity.Faction == Blue ? AllBlue : AllRed).Add(Identity.Id); }
+		Submit(Blue, MilSimTags::Command_SetROE, AllBlue, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		Submit(Red, MilSimTags::Command_SetROE, AllRed, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
+		TestTrue(TEXT("Besetzen angenommen"), Submit(Blue, MilSimTags::Command_Occupy, BlueUnits, Center));
+		int32 Steps = 0;
+		for (; Steps < 1200 && Engineering->CountOccupants(Building) < BlueUnits.Num(); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("%d von %d im Haus nach %.1f s"), Engineering->CountOccupants(Building), BlueUnits.Num(), Steps / 20.f));
+		if (!TestEqual(TEXT("Gruppe im Haus"), Engineering->CountOccupants(Building), BlueUnits.Num()))
+		{
+			return true;
+		}
+		int32 Upstairs = 0, WestSide = 0, Hidden = 0;
+		for (const FMilUnitId U : BlueUnits)
+		{
+			const FVector L = Store.FindTransform(U)->Location;
+			Upstairs += L.Z > 200.f ? 1 : 0;
+			WestSide += L.X < Center.X - House->HalfExtent.X ? 1 : 0;
+			Hidden += Engineering->GetBuildingMask().IsValidIndex(Store.IndexOf(U)) && Engineering->GetBuildingMask()[Store.IndexOf(U)] == 2 ? 1 : 0;
+		}
+		TestTrue(FString::Printf(TEXT("Soldaten oben bzw. auf dem Dach (%d)"), Upstairs), Upstairs > 0);
+		TestEqual(TEXT("Keiner an der Rueckseite (Westen)"), WestSide, 0);
+		AddInfo(FString::Printf(TEXT("Innenplaetze belegt: %d"), Hidden));
+		// Feuer frei aus den Fenstern
+		MilTest::SetCombatEnabled(true);
+		for (const FMilUnitId U : RedUnits)
+		{
+			Units->GetStoreMutable().FindHealthMutable(U)->Health = 100000.f;
+			Units->GetStoreMutable().FindHealthMutable(U)->MaxHealth = 100000.f;
+		}
+		const int32 HitsBefore = Combat->GetFactionStats(Blue).EnemyHits;
+		Submit(Blue, MilSimTags::Command_SetROE, BlueUnits, FVector::ZeroVector, MilSimTags::ROE_FireAtWill);
+		Simulation->RunStepsImmediately(400);
+		TestTrue(FString::Printf(TEXT("Treffer aus den Fenstern (%d)"), Combat->GetFactionStats(Blue).EnemyHits - HitsBefore),
+			Combat->GetFactionStats(Blue).EnemyHits > HitsBefore);
+		TestEqual(TEXT("Beim Feuern im Haus geblieben"), Engineering->CountOccupants(Building), BlueUnits.Num());
+		// Bewegungsbefehl: am Eingang heraus
+		MilTest::SetCombatEnabled(false);
+		Submit(Blue, MilSimTags::Command_Move, BlueUnits, FVector(-7000.f, -5000.f, 0.f));
+		TestEqual(TEXT("Alle draussen"), Engineering->CountOccupants(Building, false), 0);
+		bool bGround = true;
+		for (const FMilUnitId U : BlueUnits) { bGround &= Store.FindTransform(U)->Location.Z < 100.f; }
+		TestTrue(TEXT("Auf dem Boden"), bGround);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

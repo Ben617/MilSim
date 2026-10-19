@@ -193,11 +193,13 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			const TConstArrayView<uint8> InCover = CoverSubsystem->GetCoverMask();
 			const TConstArrayView<uint8> InVehicle = CrewSubsystem->GetMountedMask(); // eingestiegen (P5-M3)
 			const TConstArrayView<uint8> InCloseCombat = CombatSubsystem->GetCloseCombatMask(); // Nahkampf-Ansturm (N-M5)
+			const TConstArrayView<uint8> InBuilding = EngineeringSubsystem->GetBuildingMask(); // Gebaeude besetzt (H-M2)
 			ExcludedMask.Init(0, Store.Num());
 			for (int32 i = 0; i < Store.Num(); ++i)
 			{
 				ExcludedMask[i] = (Frozen.IsValidIndex(i) && Frozen[i]) || (InCover.IsValidIndex(i) && InCover[i])
-					|| (InVehicle.IsValidIndex(i) && InVehicle[i]) || (InCloseCombat.IsValidIndex(i) && InCloseCombat[i]) ? 1 : 0;
+					|| (InVehicle.IsValidIndex(i) && InVehicle[i]) || (InCloseCombat.IsValidIndex(i) && InCloseCombat[i])
+					|| (InBuilding.IsValidIndex(i) && InBuilding[i]) ? 1 : 0;
 			}
 		}
 		{

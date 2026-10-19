@@ -248,6 +248,30 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s bei Ausfuehrung verworfen: %s"), *Pending.Id.ToString(), LexToString(Reason));
 			continue;
 		}
+		// Gebaeude (H-M2): Bewegungsauftraege holen Besetzer am Eingang heraus; Feuer, Haltung, Halten u. a. nicht
+		{
+			const FGameplayTag& Type = Pending.Request.CommandType;
+			const bool bStays = Type == MilSimTags::Command_Occupy || Type == MilSimTags::Command_SetROE || Type == MilSimTags::Command_SetPosture
+				|| Type == MilSimTags::Command_SetFormation || Type == MilSimTags::Command_Suppress || Type == MilSimTags::Command_Neutralize
+				|| Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_Smoke || Type == MilSimTags::Command_Secondary
+				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
+				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate;
+			if (!bStays)
+			{
+				if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+				{
+					Engineering->LeaveBuildings(Units, Pending.Id);
+				}
+			}
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Occupy)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FString OccupyReason;
+			const int32 Count = Engineering ? Engineering->StartOccupy(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &OccupyReason) : 0;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gebaeude besetzen %d %s"), *Pending.Id.ToString(), Count, *OccupyReason);
+			continue;
+		}
 		if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
 		{
 			ExecuteSetFormation(Units, Pending.Request.Vehicles, Pending.Request.ParameterTag);
@@ -1403,6 +1427,7 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	}
 	if (bOnFoot)
 	{
+		OutCommands.AddTag(MilSimTags::Command_Occupy); // H-M2
 		OutCommands.AddTag(MilSimTags::Command_SetPosture);
 		OutCommands.AddTag(MilSimTags::Command_CloseCombat);
 		OutCommands.AddTag(MilSimTags::Command_Mount);

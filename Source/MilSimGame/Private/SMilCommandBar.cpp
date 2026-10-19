@@ -443,6 +443,7 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Neutralize, TEXT("Unterdruecken"));
 	AddIf(MilSimTags::Command_Grenade, TEXT("Handgranate"));
 	AddIf(MilSimTags::Command_Smoke, TEXT("Nebelgranate"));
+	AddIf(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"));
 	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
 	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));
 	if (Available.HasTagExact(MilSimTags::Command_FireMission))
