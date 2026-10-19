@@ -98,6 +98,9 @@ Stand: 2026-10-13. **Abgeschlossen** (K-M1 … K-M7, Tag `corrections`, Ergebnis
 
 ## 8. Weitere Kleinigkeiten (Sammelliste, offen)
 
+- **Sichtbarkeit Logistik und Nahkampf** (Sichttest 2026-10-19: „kann ich nicht sehen“): Beladung/Ausgabe/Instandsetzung als Symbole oder Text über Fahrzeugen und Verbänden, Ereignismeldungen im HUD (z. B. „Logistiktrupp versorgt Zug 1“), Fortschrittsbalken; Nahkampf: Markierung des Ansturms (Linie Angreifer → Ziel), Ergebnis als kurze Einblendung.
+- **Taktik nacharbeiten** (Sichttest 2026-10-19: „Ansatz ist gut, muss später nachgearbeitet werden“) – Details beim Benutzer erfragen.
+
 Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden Sichttests (Taktik- und Nahkampfkapitel) oder bekannten Grenzen (Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Minimap ohne Zoom/ausblenden, Fight-p99 knapp über 8 ms).
 
 ## 6. Meilensteine und offene Entscheidungen

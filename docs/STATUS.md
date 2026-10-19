@@ -132,7 +132,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel Pioniere)
 
 - Pioniere: Platzhalter-Darstellung, Gebäude ohne Innenräume, keine Bauvorschau, Minen/IEDs nur aus dem Szenario (Verlegen durch Pioniere, Schützenminen, IEDs für den Spieler später), Draht ohne Verlangsamung, Umweg um Minenfelder ohne erneute Navmesh-Suche. Lastfall Fortified: ''' + FORT + '''.
-- **Sichttests offen:** Pioniere, Logistik, Korrekturen, Taktik, Nahkampf (Checklisten `docs/EDITOR_SETUP.md`).
+- **Sichttests (Benutzer 2026-10-19):** Pioniere „passt“; Korrekturen „sieht besser aus“; Taktik „Ansatz ist gut, muss später nachgearbeitet werden“; **Logistik und Nahkampf „kann ich nicht sehen“** – die Abläufe laufen nur in der Simulation, sichtbar sind sie kaum (Versorger fahren, Auffüllen, Nahkampf ohne Animation). **Offen:** sichtbare Rückmeldung für Logistik (Beladung, Ausgabe, Instandsetzung als Symbole/Text über den Fahrzeugen bzw. Verbänden, Ereignismeldungen) und Nahkampf (Ansturm-Markierung, Ergebnis als Text/Symbol) – als Korrekturpunkt vorgemerkt (`docs/CONCEPT_CORRECTIONS.md` §8).
 
 ## 8a. Offene Punkte (Ende Phase 6)
 
