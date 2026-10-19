@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilExperience.h"
 #include "MilCloseCombat.h"
@@ -795,6 +796,11 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 		const FMilVehicleTransform& Transform = VStore.GetTransforms()[v];
 		const FMilVehicleIdentity& Identity = VStore.GetIdentities()[v];
 		if (!MilSim::VehicleDamage::AreWeaponsOperational(*Definition, Runtime, State))
+		{
+			continue;
+		}
+		// Gezogen bzw. noch nicht aufgebaut (A-M6): keine Waffenwirkung
+		if (const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>(); Systems && !Systems->IsOperational(Identity.Id))
 		{
 			continue;
 		}

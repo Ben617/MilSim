@@ -1,4 +1,5 @@
 #include "MilVehicleMovementSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/World.h"
@@ -41,7 +42,10 @@ float UMilVehicleMovementSubsystem::ComputeMobilityFactor(int32 VehicleIndex) co
 	{
 		return 0.f;
 	}
-	return Fraction >= 0.5f ? 1.f : FMath::Lerp(0.3f, 1.f, Fraction / 0.5f);
+	const float Factor = Fraction >= 0.5f ? 1.f : FMath::Lerp(0.3f, 1.f, Fraction / 0.5f);
+	// Anhaenger (A-M6): Zuggewicht bremst
+	const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
+	return Systems ? Factor * Systems->GetTowSpeedFactor(Store.GetIdentities()[VehicleIndex].Id) : Factor;
 }
 
 bool UMilVehicleMovementSubsystem::CanDriveIndex(int32 VehicleIndex) const

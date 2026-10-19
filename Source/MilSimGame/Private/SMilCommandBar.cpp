@@ -310,6 +310,8 @@ void SMilCommandBar::AddCommandRow(const FGameplayTagContainer& Available)
 	Add(MilSimTags::Command_Unload, TEXT("Entladen (Depot)"));
 	Add(MilSimTags::Command_FormTaskForce, TEXT("Kampfgruppe bilden"));
 	Add(MilSimTags::Command_RestoreOrg, TEXT("Rueckfuehren"));
+	Add(MilSimTags::Command_Unhitch, TEXT("Abkoppeln"));
+	Add(MilSimTags::Command_ToggleRelocate, TEXT("Stellungswechsel an/aus"));
 	Row->AddSlot().VAlign(VAlign_Center)
 	[
 		SNew(STextBlock)
@@ -479,6 +481,7 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"));
 	AddIf(MilSimTags::Command_ClearBuilding, TEXT("Gebaeude raeumen"));
 	AddIf(MilSimTags::Command_AttachOrg, TEXT("Unterstellen"));
+	AddIf(MilSimTags::Command_Tow, TEXT("Anhaengen"));
 	AddIf(MilSimTags::Command_Assembly, TEXT("Bereitstellen"));
 	AddIf(MilSimTags::Command_Secure, TEXT("Sichern"));
 	AddIf(MilSimTags::Command_Delay, TEXT("Verzoegern"));

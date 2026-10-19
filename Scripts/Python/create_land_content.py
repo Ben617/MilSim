@@ -127,6 +127,26 @@ def guided(name, display, damage, penetration, eff, maxr, reload, speed, min_ran
     return w
 
 
+def indirect(name, display, wclass, ammo_tag, stats_values, secondary_values):
+    w = get_or_create(DATA_ROOT + "/Weapons", name, unreal.MilWeaponDefinition)
+    w.set_editor_property("display_name", unreal.Text(display))
+    stats = unreal.MilWeaponStats()
+    stats.set_editor_property("weapon_class", make_tag("MilSim.WeaponClass." + wclass))
+    stats.set_editor_property("ammo_type", make_tag(ammo_tag))
+    for key, value in stats_values.items():
+        stats.set_editor_property(key, value)
+    w.set_editor_property("stats", stats)
+    sec = unreal.MilSecondaryWeaponParams()
+    sec.set_editor_property("effect", unreal.MilSecondaryEffect.FRAGMENTATION)
+    sec.set_editor_property("indirect", True)
+    sec.set_editor_property("auto_use", False)
+    for key, value in secondary_values.items():
+        sec.set_editor_property(key, value)
+    w.set_editor_property("secondary", sec)
+    save(w)
+    return w
+
+
 def create_weapons():
     w = {}
     w["ap30"] = ammo("DA_Ammo_30_AP", "30 mm Panzerbrand (Platzhalter)", "MilSim.Ammo.Autocannon.AP", 140.0, 90.0)
@@ -144,6 +164,24 @@ def create_weapons():
     w["atgm_ammo"] = ammo("DA_Ammo_ATGM", "Panzerabwehr-Lenkflugkoerper (Platzhalter)", "MilSim.Ammo.ATGM", 900.0, 900.0, splash=300.0, tracer=False)
     w["atgm"] = guided("DA_Weapon_ATGM", "Lenkflugkoerper-Werfer (Platzhalter)", 900.0, 900.0, 380000.0, 400000.0, 12.0, 25000.0, 6500.0)
     w["atgm_inf"] = guided("DA_Weapon_ATGMInfantry", "Lenkflugkoerper tragbar (Platzhalter)", 900.0, 900.0, 240000.0, 250000.0, 20.0, 20000.0, 6500.0)
+    # A-M6: Fahrzeugartillerie (Steilfeuer ueber Feueranforderung; Stationen wie das Feldgeschuetz)
+    common_stats = {"burst_length": 1, "burst_pause_seconds": 0.0, "damage": 0.0}
+    w["mortar120"] = indirect("DA_Weapon_Mortar120", "Moerser 120 mm im Fahrzeug (Platzhalter)", "Mortar", "MilSim.Ammo.Mortar",
+                              dict(common_stats, effective_range=550000.0, max_range=600000.0, dispersion_degrees=1.0, muzzle_velocity=25000.0,
+                                   rounds_per_minute=12.0, magazine_capacity=60, reload_seconds=5.0, penetration=12.0, shot_noise_range=200000.0),
+                              {"high_arc": True, "blast_radius": 2000.0, "lethal_radius": 500.0, "blast_damage": 130.0, "fragment_penetration": 3.5,
+                               "fire_mission_rounds": 6, "min_range": 10000.0, "required_crew": 1, "call_range": 30000.0})
+    w["howitzer"] = indirect("DA_Weapon_Howitzer155", "Haubitze 155 mm (Platzhalter)", "Howitzer", "MilSim.Ammo.HE",
+                             dict(common_stats, effective_range=2000000.0, max_range=2500000.0, dispersion_degrees=0.3, muzzle_velocity=60000.0,
+                                  rounds_per_minute=6.0, magazine_capacity=40, reload_seconds=8.0, penetration=25.0, shot_noise_range=400000.0),
+                             {"high_arc": False, "blast_radius": 3000.0, "lethal_radius": 800.0, "blast_damage": 180.0, "fragment_penetration": 5.0,
+                              "fire_mission_rounds": 3, "min_range": 20000.0, "required_crew": 1, "call_range": 30000.0})
+    w["mlrs"] = indirect("DA_Weapon_MLRS", "Raketenwerfer (Platzhalter)", "RocketArtillery", "MilSim.Ammo.HE",
+                         dict(common_stats, effective_range=1500000.0, max_range=2000000.0, dispersion_degrees=2.0, muzzle_velocity=50000.0,
+                              rounds_per_minute=120.0, magazine_capacity=12, reload_seconds=300.0, penetration=20.0, shot_noise_range=500000.0),
+                         {"high_arc": False, "blast_radius": 2200.0, "lethal_radius": 600.0, "blast_damage": 150.0, "fragment_penetration": 4.0,
+                          "fire_mission_rounds": 12, "min_range": 30000.0, "required_crew": 1, "call_range": 30000.0})
+    w["he"] = load(DATA_ROOT + "/Ammo/DA_Ammo_HE")
     w["mg"] = load(DATA_ROOT + "/Weapons/DA_Weapon_VehicleMG")
     w["ball762"] = load(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball")
     return w
@@ -312,6 +350,9 @@ def create_vehicles(w):
     hmg = lambda h: station("Schweres MG (Ringlafette)", w["hmg"], [(w["ball127"], 600)], h, 90.0)
     gmg = lambda h: station("Granatmaschinenwaffe", w["gmg"], [(w["he40"], 160)], h, 90.0)
 
+    def artillery(weapon_key, rounds, h):
+        return station("Steilfeuer", w[weapon_key], [(w["he"], rounds)], h, 20.0)
+
     def atgm(rounds, gunner_from=-1, h=250.0):
         st = station("Lenkflugkoerper-Werfer", w["atgm"], [(w["atgm_ammo"], rounds)], h, 40.0, gunner_from=gunner_from)
         st.set_editor_property("vehicles_only", True)
@@ -368,14 +409,14 @@ def create_vehicles(w):
 
     # 1.2 Unterstuetzung (Sonderwaffen folgen in A-M6/A-M7)
     vehicle("DA_Vehicle_MortarCarrier", "Panzermoerser", "Mortar", (650, 280, 230), 1900, 900,
-            [("Kommandant", C, -1, False), ("Fahrer", D, -1, False), ("Moerserbedienung", P, -1, False), ("Ladeschuetze", P, -1, False)],
-            protection="Light", armor=(30, 20, 15, 10), tracked=True, stations=[mg(230.0)], weight=18.0, fuel=(400.0, 1.6))
+            [("Kommandant", G, 1, False), ("Fahrer", D, -1, False), ("Moerserbedienung", G, 0, False), ("Ladeschuetze", P, -1, False)],
+            protection="Light", armor=(30, 20, 15, 10), tracked=True, stations=[artillery("mortar120", 60, 230.0), mg(230.0)], weight=18.0, fuel=(400.0, 1.6))
     vehicle("DA_Vehicle_SPG", "Panzerhaubitze", "SPG", (1100, 360, 340), 1700, 800,
-            [("Kommandant", C, -1, False), ("Richtschuetze", P, -1, False), ("Fahrer", D, -1, False), ("Ladeschuetze 1", P, -1, False), ("Ladeschuetze 2", P, -1, False)],
-            protection="Medium", armor=(60, 30, 20, 15), tracked=True, stations=[mg(320.0)], weight=55.0, fuel=(1000.0, 3.5))
+            [("Kommandant", G, 1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False), ("Ladeschuetze 1", P, -1, False), ("Ladeschuetze 2", P, -1, False)],
+            protection="Medium", armor=(60, 30, 20, 15), tracked=True, stations=[artillery("howitzer", 40, 320.0), mg(320.0)], weight=55.0, fuel=(1000.0, 3.5))
     vehicle("DA_Vehicle_MLRS", "Raketenartillerie", "MLRS", (900, 290, 310), 2400, 1100,
-            [("Kommandant", C, -1, False), ("Richtschuetze", P, -1, False), ("Fahrer", D, -1, False)],
-            protection="Light", armor=(15, 10, 10, 5), weight=22.0, fuel=(400.0, 1.0))
+            [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
+            protection="Light", armor=(15, 10, 10, 5), stations=[artillery("mlrs", 12, 310.0)], weight=22.0, fuel=(400.0, 1.0))
     vehicle("DA_Vehicle_AAGun", "Flugabwehrkanonenpanzer", "AAGun", (750, 340, 400), 1800, 900,
             [("Kommandant", C, -1, False), ("Richtschuetze", G, 0, False), ("Fahrer", D, -1, False)],
             protection="Medium", armor=(60, 30, 20, 15), tracked=True, caps=["Sensor.Radar"], stations=[ac()],
@@ -389,7 +430,7 @@ def create_vehicles(w):
             [("Fahrer", D, -1, False), ("Radarbediener", P, -1, False)], caps=["Sensor.Radar", "Sensor.CounterBattery"],
             weight=14.0, setup=180.0)
     vehicle("DA_Vehicle_RadarTrailer", "Radar-Anhaenger", "Radar", (450, 220, 280), 2400, 1100, [],
-            caps=["Trailer", "Sensor.Radar"], weight=3.0, fuel=(0.0, 0.0), noise=(0.0, 0.0), setup=120.0)
+            caps=["Trailer", "Sensor.Radar"], weight=3.0, fuel=(0.0, 0.0), noise=(0.0, 0.0), setup=60.0)
     vehicle("DA_Vehicle_EngineerTank", "Pionierpanzer", "Engineer", (900, 360, 280), 1700, 800,
             [("Kommandant", C, -1, False), ("Fahrer", D, -1, False), ("Pionier", G, 0, False)],
             protection="Heavy", armor=(300, 150, 100, 60), tracked=True, caps=["ClearObstacles", "Tow"], stations=[mg(270.0)],
@@ -559,3 +600,25 @@ def create_recon_templates():
 
 create_recon_templates()
 log("Kapitel A: Spaehtrupp und Transportpanzergruppe angelegt (A-M5)")
+
+
+# ---------------------------------------------------------------- A-M6 Anhaenger und Fahrzeugartillerie
+
+def create_artillery_templates():
+    U = lambda n: load(DATA_ROOT + "/Units/DA_Unit_" + n)
+    V = lambda n: load(DATA_ROOT + "/Vehicles/DA_Vehicle_" + n)
+    crew3 = [unit_slot(U("Leader"), "MilSim.Role.Leader", 1, True), unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False),
+             unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 1, False)]
+    template("DA_Org_RadarTowed", "Radartrupp (Anhaenger)", "DA_Org_Fireteam", crew3, [vehicle_slot(V("Truck"), 1), vehicle_slot(V("RadarTrailer"), 1)])
+    gun_units = list(load(DATA_ROOT + "/Organizations/DA_Org_TeamArtillery").get_editor_property("units"))
+    template("DA_Org_GunTowed", "Geschuetztrupp (gezogen)", "DA_Org_Fireteam", gun_units + [unit_slot(U("Driver"), "MilSim.Role.Driver", 1, False)],
+             [vehicle_slot(V("Truck"), 1), vehicle_slot(V("FieldGun"), 1)])
+    template("DA_Org_MortarCarrierCrew", "Panzermoerser-Besatzung", "DA_Org_Fireteam",
+             crew3 + [unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 1, False)], [vehicle_slot(V("MortarCarrier"), 1)])
+    template("DA_Org_SPGCrew", "Panzerhaubitzen-Besatzung", "DA_Org_Fireteam",
+             crew3 + [unit_slot(U("Rifleman"), "MilSim.Role.Rifleman", 2, False)], [vehicle_slot(V("SPG"), 1)])
+    template("DA_Org_MLRSCrew", "Raketenwerfer-Besatzung", "DA_Org_Fireteam", crew3, [vehicle_slot(V("MLRS"), 1)])
+
+
+create_artillery_templates()
+log("Kapitel A: Anhaenger und Fahrzeugartillerie angelegt (A-M6)")

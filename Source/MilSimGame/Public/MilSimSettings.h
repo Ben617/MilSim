@@ -134,6 +134,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
 	float InfantrySnowSpeedFactor = 0.6f;
 
+	// Stellungswechsel der Fahrzeugartillerie nach einem Feuerauftrag (A-M6); 0 = aus
+	UPROPERTY(Config, EditAnywhere, Category = "Fire Support", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ArtilleryRelocateDistance = 20000.f;
+
 	UPROPERTY(Config, EditAnywhere, Category = "Surface")
 	FLinearColor SnowColor = FLinearColor(0.92f, 0.94f, 0.97f, 1.f);
 

@@ -9,6 +9,7 @@
 #include "MilEngineeringSubsystem.h"
 #include "MilSmokeSubsystem.h"
 #include "MilReportSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilSimProfiling.h"
 #include "MilSimLODSubsystem.h"
 #include "MilAggregationSubsystem.h"
@@ -52,6 +53,7 @@ void UMilSimulationSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
 	ReportSubsystem = Collection.InitializeDependency<UMilReportSubsystem>();
+	VehicleSystemsSubsystem = Collection.InitializeDependency<UMilVehicleSystemsSubsystem>();
 	SimLODSubsystem = Collection.InitializeDependency<UMilSimLODSubsystem>();
 	AggregationSubsystem = Collection.InitializeDependency<UMilAggregationSubsystem>();
 	OrderSubsystem = Collection.InitializeDependency<UMilOrderSubsystem>();
@@ -167,6 +169,7 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			CommandSubsystem->ProcessPendingCommands();
 			OrderSubsystem->SimulateStep(StepSeconds);
 			VehicleMovementSubsystem->SimulateStep(StepSeconds); // Fahrzeuge fahren (P5-M4)
+			VehicleSystemsSubsystem->SimulateStep(StepSeconds); // Anhaenger, Aufbau, Stellungswechsel (A-M6)
 			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)
 		}
 		{

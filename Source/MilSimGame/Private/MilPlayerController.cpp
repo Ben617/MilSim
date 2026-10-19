@@ -636,6 +636,19 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 			}
 			return;
 		}
+		if (Armed.CommandType == MilSimTags::Command_Tow)
+		{
+			// Anhaengen (A-M6): eigenen Anhaenger anklicken; Fahrzeuge der Auswahl ziehen
+			Armed.TargetVehicle = ContextVehicle;
+			Armed.Vehicles = SelectionComponent->GetSelectedVehicles();
+			Armed.Units = GetSelectedUnitsWithCrews();
+			if (!ContextVehicle.IsValid())
+			{
+				SetCommandFeedback(TEXT("Anhaengen: einen eigenen Anhaenger anklicken"));
+				ClearArmedCommand();
+				return;
+			}
+		}
 		if (Armed.CommandType == MilSimTags::Command_Repair)
 		{
 			// Instandsetzen (P6-M5): eigenes Fahrzeug anklicken; Insassen gewaehlter Fahrzeuge arbeiten mit

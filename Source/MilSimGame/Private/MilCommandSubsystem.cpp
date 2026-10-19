@@ -1,4 +1,7 @@
 #include "MilCommandSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilWeaponDefinition.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilReportSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
@@ -292,7 +295,8 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				|| Type == MilSimTags::Command_SetFormation || Type == MilSimTags::Command_Suppress || Type == MilSimTags::Command_Neutralize
 				|| Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_Smoke || Type == MilSimTags::Command_Secondary
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
-				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate;
+				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate
+				|| Type == MilSimTags::Command_Unhitch || Type == MilSimTags::Command_ToggleRelocate;
 			if (!bStays)
 			{
 				if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
@@ -362,6 +366,49 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
 			}
 			CrewSubsystem->ExecuteMount(Units, Pending.Request.TargetVehicle);
+			continue;
+		}
+		// Fahrzeugsysteme (A-M6): Anhaengen, Abkoppeln, Stellungswechsel
+		if (Pending.Request.CommandType == MilSimTags::Command_Tow || Pending.Request.CommandType == MilSimTags::Command_Unhitch
+			|| Pending.Request.CommandType == MilSimTags::Command_ToggleRelocate)
+		{
+			UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+			TArray<FMilVehicleId> Own(Pending.Request.Vehicles);
+			TSet<FMilOrgId> Orgs;
+			for (const FMilUnitId Unit : Units)
+			{
+				Own.AddUnique(CrewSubsystem->GetVehicleOf(Unit));
+				for (FMilOrgId Org = Model.GetOrgOfUnit(Unit); Org.IsValid(); Org = Model.FindOrg(Org)->Parent)
+				{
+					if (!Model.FindOrg(Org)->Vehicles.IsEmpty())
+					{
+						Orgs.Add(Org);
+						for (const FMilVehicleId V : Model.FindOrg(Org)->Vehicles) { Own.AddUnique(V); }
+						break;
+					}
+				}
+			}
+			Own.RemoveAll([&VStore](FMilVehicleId V) { return !VStore.Contains(V); });
+			static const FGameplayTag TowCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Tow"), false);
+			if (Systems && Pending.Request.CommandType == MilSimTags::Command_Tow)
+			{
+				const FMilVehicleId* Tractor = Own.FindByPredicate([&](FMilVehicleId V) { return VStore.FindDefinition(V)->HasCapability(TowCap) && !Systems->GetTrailerOf(V).IsValid(); });
+				FString TowReason = TEXT("kein Zugfahrzeug");
+				const bool bStarted = Tractor && Systems->StartTow(*Tractor, Pending.Request.TargetVehicle, &TowReason);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Anhaengen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : *TowReason);
+			}
+			else if (Systems && Pending.Request.CommandType == MilSimTags::Command_Unhitch)
+			{
+				int32 Count = 0;
+				for (const FMilVehicleId V : Own) { Count += Systems->Unhitch(V) ? 1 : 0; }
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %d Anhaenger abgekoppelt"), *Pending.Id.ToString(), Count);
+			}
+			else if (Systems)
+			{
+				for (const FMilOrgId Org : Orgs) { Systems->SetRelocate(Org, !Systems->IsRelocateEnabled(Org)); }
+			}
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Dismount)
@@ -1579,6 +1626,31 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	{
 		OutCommands.AddTag(MilSimTags::Command_Dismount);
 		OutCommands.AddTag(MilSimTags::Command_SwitchSeat);
+	}
+	// Fahrzeugsysteme (A-M6): Zugfahrzeug bzw. Fahrzeugartillerie in der Auswahl
+	{
+		static const FGameplayTag TowCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Tow"), false);
+		const FMilVehicleStore& SystemStore = VehicleSubsystem->GetStore();
+		TArray<FMilVehicleId> Selected(Vehicles);
+		for (const FMilUnitId Unit : Units) { Selected.AddUnique(CrewSubsystem->GetVehicleOf(Unit)); }
+		for (const FMilVehicleId V : Selected)
+		{
+			const UMilVehicleDefinition* Def = SystemStore.FindDefinition(V);
+			if (!Def)
+			{
+				continue;
+			}
+			if (Def->HasCapability(TowCap))
+			{
+				OutCommands.AddTag(MilSimTags::Command_Tow);
+				OutCommands.AddTag(MilSimTags::Command_Unhitch);
+			}
+			if (Def->FindSeat(MilSimTags::SeatRole_Driver) != INDEX_NONE
+				&& Def->WeaponStations.ContainsByPredicate([](const FMilWeaponStationDef& S) { return S.Weapon && S.Weapon->Secondary.bIndirect; }))
+			{
+				OutCommands.AddTag(MilSimTags::Command_ToggleRelocate);
+			}
+		}
 	}
 	TArray<FMilOrgId> FormationOrgs;
 	CollectFormationOrgs(Units, Vehicles, FormationOrgs);

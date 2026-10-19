@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilSimSettings.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilPerception.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilSmokeSubsystem.h"
@@ -519,6 +521,89 @@ bool FMilReconTest::RunTest(const FString& Parameters)
 			C.Units->GetStore().ComputeCentroid(Out, Center);
 			TestTrue(FString::Printf(TEXT("abgesessen hinter dem Fahrzeug (%d, %.0f < %.0f)"), Out.Num(), Center.X, VehicleX), Out.Num() >= 7 && Center.X < VehicleX);
 		}
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// A-M6: Lkw koppelt den Radar-Anhaenger an und zieht ihn (dahinter, langsamer); abgekoppelt baut das Radar auf;
+// Panzerhaubitze feuert einen Auftrag und wechselt danach die Stellung (vom Ziel weg); Raketenwerfer feuert die Salve
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTowArtilleryTest, "MilSim.Game.Integration.TowArtillery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTowArtilleryTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilVehicleSystemsSubsystem* Systems = C.World->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		const FMilOrgId Radar = C.Spawn(TEXT("DA_Org_RadarTowed"), C.Blue, FVector(-6000.f, 0.f, 0.f), 0.f, true);
+		const TArray<FMilVehicleId> Vehicles = C.VehiclesOf(Radar);
+		const FMilVehicleId* Truck = Vehicles.FindByPredicate([&](FMilVehicleId V) { return C.Vehicles->GetStore().FindDefinition(V)->Seats.Num() > 0; });
+		const FMilVehicleId* Trailer = Vehicles.FindByPredicate([&](FMilVehicleId V) { return C.Vehicles->GetStore().FindDefinition(V)->Seats.Num() == 0; });
+		if (!TestTrue(TEXT("Lkw und Radar-Anhaenger"), Systems && Truck && Trailer))
+		{
+			return true;
+		}
+		C.Submit(C.Blue, MilSimTags::Command_Tow, C.UnitsOf(Radar), FVector::ZeroVector, {}, FGameplayTag(), FMilUnitId(), *Trailer);
+		int32 Steps = 0;
+		while (!Systems->IsTowed(*Trailer) && Steps < 1200) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("angekoppelt (%d Schritte)"), Steps), Systems->IsTowed(*Trailer));
+		TestTrue(TEXT("Zuggewicht bremst"), Systems->GetTowSpeedFactor(*Truck) < 1.f);
+		TestFalse(TEXT("gezogen nicht betriebsbereit"), Systems->IsOperational(*Trailer));
+		C.Submit(C.Blue, MilSimTags::Command_Move, C.UnitsOf(Radar), FVector(4000.f, 0.f, 0.f));
+		C.Simulation->RunStepsImmediately(400);
+		const FMilVehicleTransform* TruckT = C.Vehicles->GetStore().FindTransform(*Truck);
+		const FVector TrailerAt = C.VehicleLocation(*Trailer);
+		const FVector Forward = FRotator(0.f, TruckT->Yaw, 0.f).Vector();
+		TestTrue(FString::Printf(TEXT("Anhaenger folgt hinter dem Lkw (%.0f)"), FVector::DotProduct(TrailerAt - TruckT->Location, Forward)),
+			FVector::DotProduct(TrailerAt - TruckT->Location, Forward) < -500.f && FVector::Dist2D(TrailerAt, TruckT->Location) < 1500.f);
+		C.Submit(C.Blue, MilSimTags::Command_Unhitch, C.UnitsOf(Radar));
+		TestFalse(TEXT("abgekoppelt"), Systems->IsTowed(*Trailer));
+		C.Simulation->RunStepsImmediately(40 * 20);
+		TestTrue(FString::Printf(TEXT("baut auf (%.0f %%)"), Systems->GetSetupProgress(*Trailer) * 100.f), Systems->GetSetupProgress(*Trailer) > 0.3f && !Systems->IsOperational(*Trailer));
+		C.Simulation->RunStepsImmediately(30 * 20);
+		TestTrue(TEXT("Radar betriebsbereit"), Systems->IsOperational(*Trailer));
+		C.ClearMap();
+
+		// Panzerhaubitze: Feuerauftrag, danach Stellungswechsel vom Ziel weg (Abstand fuer die Testkarte verkuerzt)
+		UMilSimSettings* Settings = GetMutableDefault<UMilSimSettings>();
+		const float OldDistance = Settings->ArtilleryRelocateDistance;
+		Settings->ArtilleryRelocateDistance = 4000.f;
+		const FMilOrgId SPG = C.Spawn(TEXT("DA_Org_SPGCrew"), C.Blue, FVector(-6000.f, 3000.f, 0.f), 0.f, true);
+		const FMilVehicleId Gun = C.VehiclesOf(SPG)[0];
+		const FVector GunStart = C.VehicleLocation(Gun);
+		const int32 RelocationsBefore = Systems->NumRelocations();
+		C.Submit(C.Blue, MilSimTags::Command_FireMission, C.UnitsOf(SPG), FVector(80000.f, 3000.f, 0.f));
+		Steps = 0;
+		while (Systems->NumRelocations() == RelocationsBefore && Steps < 2400) { C.Simulation->RunStepsImmediately(1); ++Steps; }
+		TestTrue(FString::Printf(TEXT("Feuerauftrag (%d Schuss)"), C.Vehicles->GetStore().FindRuntime(Gun)->Stations[0].ShotsFired),
+			C.Vehicles->GetStore().FindRuntime(Gun)->Stations[0].ShotsFired >= 3);
+		TestTrue(TEXT("Stellungswechsel befohlen"), Systems->NumRelocations() > RelocationsBefore);
+		C.Simulation->RunStepsImmediately(400);
+		const FVector GunNow = C.VehicleLocation(Gun);
+		TestTrue(FString::Printf(TEXT("vom Ziel weg (%.0f -> %.0f)"), GunStart.X, GunNow.X), GunNow.X < GunStart.X - 1500.f);
+		Settings->ArtilleryRelocateDistance = OldDistance;
+
+		// Stellungswechsel abschalten: Raketenwerfer feuert die Salve und bleibt stehen
+		const FMilOrgId MLRS = C.Spawn(TEXT("DA_Org_MLRSCrew"), C.Blue, FVector(-6000.f, -3000.f, 0.f), 0.f, true);
+		const FMilVehicleId Launcher = C.VehiclesOf(MLRS)[0];
+		C.Submit(C.Blue, MilSimTags::Command_ToggleRelocate, C.UnitsOf(MLRS));
+		const FVector LauncherStart = C.VehicleLocation(Launcher);
+		C.Submit(C.Blue, MilSimTags::Command_FireMission, C.UnitsOf(MLRS), FVector(80000.f, -3000.f, 0.f));
+		C.Simulation->RunStepsImmediately(400);
+		TestEqual(TEXT("Salve 12 Raketen"), C.Vehicles->GetStore().FindRuntime(Launcher)->Stations[0].ShotsFired, 12);
+		TestTrue(TEXT("ohne Stellungswechsel stehen geblieben"), FVector::Dist2D(C.VehicleLocation(Launcher), LauncherStart) < 300.f);
 		return true;
 	}));
 	Finish();

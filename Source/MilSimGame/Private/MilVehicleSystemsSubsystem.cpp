@@ -1,0 +1,319 @@
+#include "MilVehicleSystemsSubsystem.h"
+#include "Engine/World.h"
+#include "MilGameplayTags.h"
+#include "MilSimLog.h"
+#include "MilSimSettings.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilWeaponDefinition.h"
+
+namespace
+{
+	const FGameplayTag& TowCap() { static const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Tow"), false); return Tag; }
+	const FGameplayTag& TrailerCap() { static const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Trailer"), false); return Tag; }
+}
+
+bool UMilVehicleSystemsSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UMilVehicleSystemsSubsystem::Deinitialize()
+{
+	Tows.Reset();
+	PendingHitch.Reset();
+	Setups.Reset();
+	ActiveMissions.Reset();
+	Super::Deinitialize();
+}
+
+void UMilVehicleSystemsSubsystem::SimulateStep(float StepSeconds)
+{
+	UpdateTows(StepSeconds);
+	UpdateSetups(StepSeconds);
+	RelocationTimer += StepSeconds;
+	if (RelocationTimer >= 1.f)
+	{
+		RelocationTimer = 0.f;
+		UpdateRelocation();
+	}
+}
+
+FVector UMilVehicleSystemsSubsystem::HitchPoint(FMilVehicleId Tractor, FMilVehicleId Trailer) const
+{
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const FMilVehicleTransform* T = VStore.FindTransform(Trailer);
+	const UMilVehicleDefinition* TractorDef = VStore.FindDefinition(Tractor);
+	const UMilVehicleDefinition* TrailerDef = VStore.FindDefinition(Trailer);
+	if (!T || !TractorDef || !TrailerDef)
+	{
+		return FVector::ZeroVector;
+	}
+	// vor der Deichsel des Anhaengers, Zugfahrzeug in dessen Richtung
+	return T->Location + FRotator(0.f, T->Yaw, 0.f).Vector() * (TrailerDef->Dimensions.X * 0.5f + TractorDef->Dimensions.X * 0.5f + 150.f);
+}
+
+bool UMilVehicleSystemsSubsystem::StartTow(FMilVehicleId Tractor, FMilVehicleId Trailer, FString* OutReason)
+{
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const UMilVehicleDefinition* TractorDef = VStore.FindDefinition(Tractor);
+	const UMilVehicleDefinition* TrailerDef = VStore.FindDefinition(Trailer);
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	if (!TractorDef || !TractorDef->HasCapability(TowCap()))
+	{
+		return Fail(TEXT("kein Zugfahrzeug"));
+	}
+	if (!TrailerDef || !TrailerDef->HasCapability(TrailerCap()))
+	{
+		return Fail(TEXT("kein Anhaenger"));
+	}
+	if (VStore.FindIdentity(Tractor)->Faction != VStore.FindIdentity(Trailer)->Faction || VStore.FindState(Trailer)->bDestroyed)
+	{
+		return Fail(TEXT("fremder oder zerstoerter Anhaenger"));
+	}
+	if (Tows.Contains(Trailer) || GetTrailerOf(Tractor).IsValid())
+	{
+		return Fail(TEXT("bereits gekoppelt"));
+	}
+	PendingHitch.Add(Tractor, Trailer);
+	if (UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+	{
+		Movement->ExecuteMove({ Tractor }, HitchPoint(Tractor, Trailer), false);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Anhaengen: %s faehrt zu %s"), *Tractor.ToString(), *Trailer.ToString());
+	return true;
+}
+
+bool UMilVehicleSystemsSubsystem::Unhitch(FMilVehicleId Tractor)
+{
+	PendingHitch.Remove(Tractor);
+	const FMilVehicleId Trailer = GetTrailerOf(Tractor);
+	if (!Trailer.IsValid())
+	{
+		return false;
+	}
+	Tows.Remove(Trailer);
+	Setups.Remove(Trailer); // Aufbau beginnt neu
+	UE_LOG(LogMilSim, Log, TEXT("Abkoppeln: %s von %s"), *Trailer.ToString(), *Tractor.ToString());
+	return true;
+}
+
+FMilVehicleId UMilVehicleSystemsSubsystem::GetTrailerOf(FMilVehicleId Tractor) const
+{
+	for (const TPair<FMilVehicleId, FMilVehicleId>& Pair : Tows)
+	{
+		if (Pair.Value == Tractor)
+		{
+			return Pair.Key;
+		}
+	}
+	return FMilVehicleId();
+}
+
+float UMilVehicleSystemsSubsystem::GetTowSpeedFactor(FMilVehicleId Tractor) const
+{
+	if (Tows.IsEmpty())
+	{
+		return 1.f;
+	}
+	const FMilVehicleId Trailer = GetTrailerOf(Tractor);
+	if (!Trailer.IsValid())
+	{
+		return 1.f;
+	}
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const UMilVehicleDefinition* TractorDef = VStore.FindDefinition(Tractor);
+	const UMilVehicleDefinition* TrailerDef = VStore.FindDefinition(Trailer);
+	return TractorDef && TrailerDef ? FMath::Clamp(1.f - TrailerDef->WeightTons / FMath::Max(0.5f, 2.f * TractorDef->WeightTons), 0.5f, 1.f) : 1.f;
+}
+
+void UMilVehicleSystemsSubsystem::UpdateTows(float StepSeconds)
+{
+	if (Tows.IsEmpty() && PendingHitch.IsEmpty())
+	{
+		return;
+	}
+	FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStoreMutable();
+	UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	// Ankoppeln, sobald das Zugfahrzeug am Kupplungspunkt steht
+	TArray<FMilVehicleId> Tractors;
+	PendingHitch.GetKeys(Tractors);
+	Tractors.Sort();
+	for (const FMilVehicleId Tractor : Tractors)
+	{
+		const FMilVehicleId Trailer = PendingHitch[Tractor];
+		const FMilVehicleTransform* T = VStore.FindTransform(Tractor);
+		if (!T || !VStore.FindTransform(Trailer) || VStore.FindState(Tractor)->bDestroyed)
+		{
+			PendingHitch.Remove(Tractor);
+			continue;
+		}
+		const FVector Hitch = HitchPoint(Tractor, Trailer);
+		if (FVector::Dist2D(T->Location, Hitch) <= 1200.f)
+		{
+			PendingHitch.Remove(Tractor);
+			Tows.Add(Trailer, Tractor);
+			Setups.Remove(Trailer);
+			UE_LOG(LogMilSim, Log, TEXT("Anhaengen: %s an %s gekoppelt"), *Trailer.ToString(), *Tractor.ToString());
+		}
+		else if (Movement && !Movement->IsMoving(Tractor))
+		{
+			Movement->ExecuteMove({ Tractor }, Hitch, false);
+		}
+	}
+	// Gekoppelte Anhaenger folgen starr hinter dem Zugfahrzeug
+	TArray<FMilVehicleId> Trailers;
+	Tows.GetKeys(Trailers);
+	for (const FMilVehicleId Trailer : Trailers)
+	{
+		const FMilVehicleId Tractor = Tows[Trailer];
+		const FMilVehicleTransform* T = VStore.FindTransform(Tractor);
+		FMilVehicleTransform* TT = VStore.FindTransformMutable(Trailer);
+		const UMilVehicleDefinition* TractorDef = VStore.FindDefinition(Tractor);
+		const UMilVehicleDefinition* TrailerDef = VStore.FindDefinition(Trailer);
+		if (!T || !TT || !TractorDef || !TrailerDef || VStore.FindState(Tractor)->bDestroyed)
+		{
+			Tows.Remove(Trailer);
+			continue;
+		}
+		const FVector Forward = FRotator(0.f, T->Yaw, 0.f).Vector();
+		TT->Location = T->Location - Forward * (TractorDef->Dimensions.X * 0.5f + TrailerDef->Dimensions.X * 0.5f + 150.f);
+		TT->Location.Z = T->Location.Z;
+		TT->Yaw = T->Yaw;
+	}
+}
+
+void UMilVehicleSystemsSubsystem::UpdateSetups(float StepSeconds)
+{
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Def = VStore.GetDefinitions()[v];
+		if (!Def || Def->SetupSeconds <= 0.f)
+		{
+			continue;
+		}
+		const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
+		FSetup& Setup = Setups.FindOrAdd(Id);
+		const bool bMoving = Tows.Contains(Id) || (Movement && Movement->IsMoving(Id)) || FMath::Abs(VStore.GetMotions()[v].Speed) > 20.f;
+		if (bMoving || VStore.GetStates()[v].bDestroyed)
+		{
+			// Fahrt: abgebaut (Abbauen ohne eigene Dauer)
+			if (Setup.bReady)
+			{
+				UE_LOG(LogMilSim, Verbose, TEXT("%s abgebaut"), *Id.ToString());
+			}
+			Setup = FSetup();
+			continue;
+		}
+		Setup.Still += StepSeconds;
+		if (Setup.Still >= 2.f && !Setup.bReady)
+		{
+			Setup.Timer += StepSeconds;
+			if (Setup.Timer >= Def->SetupSeconds)
+			{
+				Setup.bReady = true;
+				UE_LOG(LogMilSim, Log, TEXT("%s (%s) betriebsbereit"), *Id.ToString(), *Def->DisplayName.ToString());
+			}
+		}
+	}
+}
+
+bool UMilVehicleSystemsSubsystem::IsOperational(FMilVehicleId Vehicle) const
+{
+	if (Tows.Contains(Vehicle))
+	{
+		return false;
+	}
+	const UMilVehicleDefinition* Def = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindDefinition(Vehicle);
+	if (!Def || Def->SetupSeconds <= 0.f)
+	{
+		return true;
+	}
+	const FSetup* Setup = Setups.Find(Vehicle);
+	return Setup && Setup->bReady;
+}
+
+float UMilVehicleSystemsSubsystem::GetSetupProgress(FMilVehicleId Vehicle) const
+{
+	const UMilVehicleDefinition* Def = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindDefinition(Vehicle);
+	if (!Def || Def->SetupSeconds <= 0.f)
+	{
+		return IsOperational(Vehicle) ? 1.f : 0.f;
+	}
+	const FSetup* Setup = Setups.Find(Vehicle);
+	return Setup ? (Setup->bReady ? 1.f : FMath::Clamp(Setup->Timer / Def->SetupSeconds, 0.f, 1.f)) : 0.f;
+}
+
+void UMilVehicleSystemsSubsystem::SetRelocate(FMilOrgId Org, bool bEnabled)
+{
+	if (bEnabled)
+	{
+		NoRelocate.Remove(Org);
+	}
+	else
+	{
+		NoRelocate.Add(Org);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Stellungswechsel %s: %s"), *Org.ToString(), bEnabled ? TEXT("an") : TEXT("aus"));
+}
+
+void UMilVehicleSystemsSubsystem::UpdateRelocation()
+{
+	const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	const float Distance = GetDefault<UMilSimSettings>()->ArtilleryRelocateDistance;
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Def = VStore.GetDefinitions()[v];
+		if (!Def || Def->FindSeat(MilSimTags::SeatRole_Driver) == INDEX_NONE)
+		{
+			continue;
+		}
+		const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[v];
+		bool bIndirect = false, bActive = false;
+		FVector Target = FVector::ZeroVector;
+		for (int32 s = 0; s < Runtime.Stations.Num() && s < Def->WeaponStations.Num(); ++s)
+		{
+			const UMilWeaponDefinition* Weapon = Def->WeaponStations[s].Weapon;
+			if (Weapon && Weapon->Secondary.bIndirect)
+			{
+				bIndirect = true;
+				if (Runtime.Stations[s].Mission.IsActive())
+				{
+					bActive = true;
+					Target = Runtime.Stations[s].Mission.Target;
+				}
+			}
+		}
+		if (!bIndirect)
+		{
+			continue;
+		}
+		const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
+		if (bActive)
+		{
+			ActiveMissions.Add(Id, Target);
+			continue;
+		}
+		FVector LastTarget;
+		if (!ActiveMissions.RemoveAndCopyValue(Id, LastTarget))
+		{
+			continue;
+		}
+		// Feuerauftrag beendet: Stellungswechsel vom Ziel weg (Gegenbatterie), ausser abgeschaltet
+		const FMilVehicleTransform& T = VStore.GetTransforms()[v];
+		if (Movement && Distance > 0.f && IsRelocateEnabled(VStore.GetIdentities()[v].Org) && !VStore.GetStates()[v].bDestroyed)
+		{
+			const FVector Away = (T.Location - LastTarget).GetSafeNormal2D();
+			const FVector NewPosition = T.Location + (Away.IsNearlyZero() ? -FRotator(0.f, T.Yaw, 0.f).Vector() : Away) * Distance;
+			if (Movement->ExecuteMove({ Id }, NewPosition, true) > 0)
+			{
+				++Relocations;
+				UE_LOG(LogMilSim, Log, TEXT("%s: Stellungswechsel nach %s"), *Id.ToString(), *NewPosition.ToCompactString());
+			}
+		}
+	}
+}
