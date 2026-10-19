@@ -1034,6 +1034,11 @@ FString AMilPlayerController::GetArmedText() const
 		const TPair<FGameplayTag, FString>* Choice = Choices.FindByPredicate([this](const TPair<FGameplayTag, FString>& C) { return C.Key == ArmedTactic; });
 		return Choice ? Choice->Value : FString(TEXT("Zusatzwaffe"));
 	}
+	if (ArmedCommand == MilSimTags::Command_PlaceIED)
+	{
+		return ArmedTactic == MilSimTags::IEDTrigger_Remote ? TEXT("Sprengfalle (Fern) legen")
+			: ArmedTactic == MilSimTags::IEDTrigger_Proximity ? TEXT("Sprengfalle (Annaeherung) legen") : TEXT("Sprengfalle (Druck) legen");
+	}
 	if (ArmedCommand == MilSimTags::Command_LayMines)
 	{
 		return ArmedTactic.ToString().EndsWith(TEXT("AntiPersonnel")) ? TEXT("Schuetzenminen verlegen") : TEXT("Panzerminen verlegen");

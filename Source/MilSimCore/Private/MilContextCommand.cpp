@@ -55,6 +55,8 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Grenade) { return TEXT("Handgranate"); }
 		if (CommandType == MilSimTags::Command_Smoke) { return TEXT("Nebelgranate"); }
 		if (CommandType == MilSimTags::Command_LayMines) { return TEXT("Minen verlegen"); }
+		if (CommandType == MilSimTags::Command_PlaceIED) { return TEXT("Sprengfalle legen"); }
+		if (CommandType == MilSimTags::Command_Detonate) { return TEXT("Zuenden"); }
 		if (CommandType == MilSimTags::Command_CloseCombat) { return TEXT("Nahkampf"); }
 		if (CommandType == MilSimTags::Command_Secondary) { return TEXT("Zusatzwaffe"); }
 		if (CommandType == MilSimTags::Command_FireMission) { return TEXT("Feueranforderung"); }

@@ -21,6 +21,8 @@
 #include "MilOrganizationSubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilScenarioSettingsActor.h"
+#include "MilSmokeSubsystem.h"
+#include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -69,23 +71,24 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 
 void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 {
-	if (Structures.IsEmpty() && Minefields.IsEmpty() && IEDs.IsEmpty())
-	{
-		return;
-	}
 	Accumulator += StepSeconds;
 	if (Accumulator < UpdateSeconds)
 	{
 		return;
 	}
 	Accumulator -= UpdateSeconds;
-	UpdateOccupancy();
-	UpdateConstruction();
-	UpdateMinefields();
-	UpdateIEDs();
-	UpdateCrushing();
-	UpdateLaying();
-	UpdateAntiPersonnelMines();
+	// Ohne Bauwerke, Minen und Sprengfallen nur die Pionier-KI (Z-M6: sie kann die ersten anlegen)
+	if (!Structures.IsEmpty() || !Minefields.IsEmpty() || !IEDs.IsEmpty())
+	{
+		UpdateOccupancy();
+		UpdateConstruction();
+		UpdateMinefields();
+		UpdateIEDs();
+		UpdateCrushing();
+		UpdateLaying();
+		UpdateAntiPersonnelMines();
+		UpdatePlacing();
+	}
 	AIAccumulator += UpdateSeconds;
 	if (AIAccumulator >= AIEngineeringSeconds)
 	{
@@ -637,7 +640,7 @@ int32 UMilEngineeringSubsystem::RegisterIED(const FMilIEDState& IED)
 	const int32 Index = IEDs.Add(IED);
 	IEDs[Index].KnownBy.Add(IED.Faction);
 	UE_LOG(LogMilSim, Log, TEXT("IED %d bei %s (%s, %s)"), Index, *IED.Location.ToCompactString(), *IED.Faction.ToString(),
-		IED.Trigger == EMilIEDTrigger::Vehicle ? TEXT("Fahrzeug") : TEXT("Annaeherung"));
+		IED.Trigger == EMilIEDTrigger::Vehicle ? TEXT("Fahrzeug") : IED.Trigger == EMilIEDTrigger::Remote ? TEXT("Fernzuendung") : TEXT("Annaeherung"));
 	return Index;
 }
 
@@ -726,6 +729,7 @@ void UMilEngineeringSubsystem::UpdateIEDs()
 		return;
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Z-M6: Sprengfallen im Legen sind noch nicht scharf (bActive = false bis fertig)
 	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
 	const bool bGrid = Simulation && Simulation->GetSpatialGrid().Num() == Store.Num();
 	FGameplayTagContainer EOD;
@@ -751,7 +755,7 @@ void UMilEngineeringSubsystem::UpdateIEDs()
 			const FMilVehicleStore& VStore = Vehicles->GetStore();
 			for (int32 v = 0; v < VStore.Num() && !bTrigger; ++v)
 			{
-				bTrigger = VStore.GetIdentities()[v].Faction != Device.Faction && !VStore.GetStates()[v].bDestroyed && !VStore.GetMotions()[v].bAirborne
+				bTrigger = Device.Trigger != EMilIEDTrigger::Remote && VStore.GetIdentities()[v].Faction != Device.Faction && !VStore.GetStates()[v].bDestroyed && !VStore.GetMotions()[v].bAirborne
 					&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Device.Location) <= FMath::Square(Device.TriggerRadius);
 			}
 		}
@@ -899,6 +903,7 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 	const UMilStructureDefinition* Foxhole = FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Foxhole"), false));
 	FGameplayTagContainer Breaching;
 	Breaching.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Breaching"), false));
+	int32 BuildsStarted = 0; // Z-M6: hoechstens AIBuildsPerUpdate neue Stellungen/Minenfelder je Pruefung (keine Lastspitze)
 	for (const FMilOrgId Root : Model.GetRootOrgs())
 	{
 		const FMilOrgNode* Node = Model.FindOrg(Root);
@@ -952,6 +957,35 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 		// Eingraben (wenn nicht gesprengt wird): Verband haelt (kein Auftrag, kein Kontakt), keine eigene Stellung bzw. Baustelle in 20 m
 		EMilOrgAIState State;
 		const bool bIdle = !Members.ContainsByPredicate([&](FMilUnitId U) { return Store.FindOrderState(U)->CurrentCommand.IsValid(); });
+		// Z-M6 (vor dem Eingraben): haltende Verbaende mit Minenlegern legen einmal ein Panzerminenfeld 25 m vor ihrer Stellung, wenn Minen in der Naehe sind
+		FGameplayTagContainer Laying;
+		Laying.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.MineLaying"), false));
+		const FGameplayTag MinesAT = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiTank"), false);
+		if (BuildsStarted >= AIBuildsPerUpdate)
+		{
+			break;
+		}
+		if (!AIMineOrgs.Contains(Root) && AI->GetOrgState(Root, State) && State == EMilOrgAIState::Hold && bIdle
+			&& Members.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Laying); }))
+		{
+			const FMilUnitTransform* Leader = Store.FindTransform(Node->Commander.IsValid() ? Node->Commander : Members[0]);
+			const float Yaw = Leader ? Leader->Yaw : 0.f;
+			const FVector Site = Center + FRotator(0.f, Yaw, 0.f).Vector() * 2500.f;
+			if (HasSupplyNear(Site, Node->Faction, MinesAT) && CanPlaceArea(MineFieldHalfExtent(), Site, Yaw + 90.f, false))
+			{
+				AIMineOrgs.Add(Root);
+				if (StartLayMines(Members, Site, Yaw + 90.f, Node->Faction, false) != INDEX_NONE)
+				{
+					++BuildsStarted;
+					UE_LOG(LogMilSim, Log, TEXT("Pionier-KI: %s legt ein Minenfeld vor der Stellung"), *Node->Name);
+				}
+			}
+		}
+		if (AIMineOrgs.Contains(Root) && LayTasks.ContainsByPredicate([&](const FLayTask& Task)
+			{ return Task.Workers.ContainsByPredicate([&](FMilUnitId U) { return Members.Contains(U); }); }))
+		{
+			continue; // erst verlegen, dann eingraben
+		}
 		if (Foxhole && AI->GetOrgState(Root, State) && State == EMilOrgAIState::Hold && bIdle
 			&& !Structures.ContainsByPredicate([&](const FMilStructureState& S) { return !S.bDestroyed && S.Faction == Node->Faction
 				&& FVector::DistSquared2D(S.Location, Center) <= FMath::Square(2000.f); }))
@@ -960,6 +994,7 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 			const float Yaw = Leader ? Leader->Yaw : 0.f;
 			if (StartBuild(Members, *Foxhole, Center + FRotator(0.f, Yaw, 0.f).Vector() * 300.f, Yaw, Node->Faction) != INDEX_NONE)
 			{
+				++BuildsStarted;
 				UE_LOG(LogMilSim, Log, TEXT("Pionier-KI: %s graebt sich ein"), *Node->Name);
 			}
 		}
@@ -1225,5 +1260,204 @@ void UMilEngineeringSubsystem::UpdateAntiPersonnelMines()
 			break; // je Feld und Pruefung hoechstens eine Ausloesung
 		}
 	}
+}
+
+bool UMilEngineeringSubsystem::HasSupplyNear(const FVector& Location, const FGameplayTag& Faction, const FGameplayTag& Supply) const
+{
+	if (const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			if (VStore.GetIdentities()[v].Faction == Faction && !VStore.GetStates()[v].bDestroyed && VStore.GetRuntimes()[v].Cargo.Get(Supply) >= 1.f
+				&& FVector::DistSquared2D(VStore.GetTransforms()[v].Location, Location) <= FMath::Square(MaterialRange))
+			{
+				return true;
+			}
+		}
+	}
+	if (UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		const int32 Depot = Logistics->FindDepotAt(Location, Faction);
+		if (const FMilDepotState* State = Logistics->GetDepotMutable(Depot); State && State->Stock.Get(Supply) >= 1.f
+			&& FVector::DistSquared2D(State->Location, Location) <= FMath::Square(State->Radius + MaterialRange))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UMilEngineeringSubsystem::IsPlacingIED(int32 IED) const
+{
+	return PlaceTasks.ContainsByPredicate([IED](const FPlaceTask& Task) { return Task.IED == IED; });
+}
+
+bool UMilEngineeringSubsystem::HasRemoteIEDs(const FGameplayTag& Faction) const
+{
+	return IEDs.ContainsByPredicate([&](const FMilIEDState& D) { return D.bActive && D.Trigger == EMilIEDTrigger::Remote && D.Faction == Faction; });
+}
+
+int32 UMilEngineeringSubsystem::StartPlaceIED(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, EMilIEDTrigger Trigger,
+	FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Sprengfalle legen: %s"), Reason); return INDEX_NONE; };
+	FGameplayTagContainer Demolition;
+	Demolition.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Demolition"), false));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FGameplayTag Explosives = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Explosives"), false);
+	// Leger: naechster Soldat mit Demolition, der eine Sprengladung traegt oder Sprengmittel in der Naehe hat
+	FMilUnitId Worker;
+	double Best = TNumericLimits<double>::Max();
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilUnitSecondary* Secondary = Store.FindSecondary(Unit);
+		const bool bCharge = Secondary && Secondary->Weapon && Secondary->Weapon->Secondary.Effect == EMilSecondaryEffect::Demolition && Secondary->Ammo > 0;
+		if (!Store.CanAct(Unit) || !UnitSubsystem->HasAnyAbility(Unit, Demolition) || (!bCharge && !HasSupplyNear(Location, Faction, Explosives)))
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(Store.FindTransform(Unit)->Location, Location);
+		if (Distance < Best)
+		{
+			Best = Distance;
+			Worker = Unit;
+		}
+	}
+	if (!Worker.IsValid())
+	{
+		return Fail(TEXT("kein Soldat mit Sprengausbildung und Sprengmittel"));
+	}
+	FMilIEDState Device;
+	Device.Location = Location;
+	Device.Faction = Faction;
+	Device.Trigger = Trigger;
+	Device.bActive = false; // erst nach dem Legen scharf
+	Device.Placer = Worker;
+	const int32 Index = RegisterIED(Device);
+	FPlaceTask& Task = PlaceTasks.AddDefaulted_GetRef();
+	Task.IED = Index;
+	Task.Worker = Worker;
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.Units = { Worker };
+		Move.TargetLocation = Location;
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Sprengfalle %d: %s legt sie bei %s"), Index, *Worker.ToString(), *Location.ToCompactString());
+	return Index;
+}
+
+void UMilEngineeringSubsystem::UpdatePlacing()
+{
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FGameplayTag Explosives = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Explosives"), false);
+	for (int32 t = PlaceTasks.Num() - 1; t >= 0; --t)
+	{
+		FPlaceTask& Task = PlaceTasks[t];
+		if (!IEDs.IsValidIndex(Task.IED) || !Store.CanAct(Task.Worker))
+		{
+			PlaceTasks.RemoveAt(t);
+			continue;
+		}
+		FMilIEDState& Device = IEDs[Task.IED];
+		const FMilUnitTransform* T = Store.FindTransform(Task.Worker);
+		if (!T || FVector::DistSquared2D(T->Location, Device.Location) > FMath::Square(DefuseRange))
+		{
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.IdleSeconds > 120.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Sprengfalle %d: Legen aufgegeben"), Task.IED);
+				PlaceTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		if (!Task.bExplosivesTaken)
+		{
+			// Sprengmittel: eigene Sprengladung, sonst aus Laderaum/Depot
+			FMilUnitSecondary* Secondary = Store.FindSecondaryMutable(Task.Worker);
+			if (Secondary && Secondary->Weapon && Secondary->Weapon->Secondary.Effect == EMilSecondaryEffect::Demolition && Secondary->Ammo > 0)
+			{
+				--Secondary->Ammo;
+				Task.bExplosivesTaken = true;
+			}
+			else
+			{
+				Task.bExplosivesTaken = TakeSupply(Device.Location, Device.Faction, Explosives, PlaceIEDExplosives) >= PlaceIEDExplosives - 0.01f;
+			}
+			if (!Task.bExplosivesTaken)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Sprengfalle %d: keine Sprengmittel"), Task.IED);
+				PlaceTasks.RemoveAt(t);
+				continue;
+			}
+		}
+		Task.Progress += UpdateSeconds;
+		if (Task.Progress >= PlaceIEDSeconds)
+		{
+			Device.bActive = true;
+			UE_LOG(LogMilSim, Log, TEXT("Sprengfalle %d gelegt (%s)"), Task.IED,
+				Device.Trigger == EMilIEDTrigger::Remote ? TEXT("Fernzuendung") : Device.Trigger == EMilIEDTrigger::Vehicle ? TEXT("Druckplatte") : TEXT("Annaeherung"));
+			PlaceTasks.RemoveAt(t);
+		}
+	}
+}
+
+int32 UMilEngineeringSubsystem::DetonateRemote(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Zuenden: %s"), Reason); return INDEX_NONE; };
+	int32 Best = INDEX_NONE;
+	double BestDistance = FMath::Square(1500.0);
+	for (int32 k = 0; k < IEDs.Num(); ++k)
+	{
+		const double Distance = FVector::DistSquared2D(IEDs[k].Location, Target);
+		if (IEDs[k].bActive && IEDs[k].Trigger == EMilIEDTrigger::Remote && IEDs[k].Faction == Faction && Distance < BestDistance)
+		{
+			Best = k;
+			BestDistance = Distance;
+		}
+	}
+	if (Best == INDEX_NONE)
+	{
+		return Fail(TEXT("keine eigene ferngezuendete Sprengfalle am Ziel"));
+	}
+	// Ausloesen: Funker in der Auswahl oder Sicht auf die Sprengfalle (Welt und Rauch)
+	FGameplayTagContainer Radio;
+	Radio.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Radio"), false));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const UMilSmokeSubsystem* Smoke = GetWorld()->GetSubsystem<UMilSmokeSubsystem>();
+	const FVector Point = IEDs[Best].Location + FVector(0.f, 0.f, 30.f);
+	bool bCanTrigger = false;
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilUnitTransform* T = Store.FindTransform(Unit);
+		if (!T || !Store.CanAct(Unit))
+		{
+			continue;
+		}
+		if (UnitSubsystem->HasAnyAbility(Unit, Radio))
+		{
+			bCanTrigger = true;
+			break;
+		}
+		const FVector Eye = T->Location + FVector(0.f, 0.f, 150.f);
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(MilIEDSight), false);
+		if (FVector::Dist(Eye, Point) <= RemoteSightRange && !(Smoke && Smoke->BlocksSight(Eye, Point))
+			&& !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Point, ECC_WorldStatic, Params))
+		{
+			bCanTrigger = true;
+			break;
+		}
+	}
+	if (!bCanTrigger)
+	{
+		return Fail(TEXT("keine Sicht auf die Sprengfalle und kein Funker"));
+	}
+	DetonateIED(Best);
+	return Best;
 }
 

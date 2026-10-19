@@ -304,6 +304,26 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Minen verlegen %s %s"), *Pending.Id.ToString(), Field != INDEX_NONE ? TEXT("begonnen") : TEXT("nicht moeglich"), *LayReason);
 			continue;
 		}
+		// Sprengfalle legen / zuenden (Z-M6)
+		if (Pending.Request.CommandType == MilSimTags::Command_PlaceIED || Pending.Request.CommandType == MilSimTags::Command_Detonate)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FString IEDReason;
+			int32 Device = INDEX_NONE;
+			if (Engineering && Pending.Request.CommandType == MilSimTags::Command_PlaceIED)
+			{
+				const EMilIEDTrigger Trigger = Pending.Request.ParameterTag == MilSimTags::IEDTrigger_Remote ? EMilIEDTrigger::Remote
+					: Pending.Request.ParameterTag == MilSimTags::IEDTrigger_Proximity ? EMilIEDTrigger::Proximity : EMilIEDTrigger::Vehicle;
+				Device = Engineering->StartPlaceIED(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, Trigger, &IEDReason);
+			}
+			else if (Engineering)
+			{
+				Device = Engineering->DetonateRemote(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &IEDReason);
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s %s %s"), *Pending.Id.ToString(), *Pending.Request.CommandType.ToString(),
+				Device != INDEX_NONE ? TEXT("ausgefuehrt") : TEXT("nicht moeglich"), *IEDReason);
+			continue;
+		}
 		// Gasse raeumen (ENG-M5)
 		if (Pending.Request.CommandType == MilSimTags::Command_ClearLane)
 		{
@@ -1428,6 +1448,16 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Laying); }))
 		{
 			OutCommands.AddTag(MilSimTags::Command_LayMines);
+		}
+		FGameplayTagContainer Demolition;
+		Demolition.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Demolition"), false));
+		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Demolition); }))
+		{
+			OutCommands.AddTag(MilSimTags::Command_PlaceIED);
+		}
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && Engineering->HasRemoteIEDs(Faction))
+		{
+			OutCommands.AddTag(MilSimTags::Command_Detonate);
 		}
 		FGameplayTagContainer EOD;
 		EOD.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.EOD"), false));

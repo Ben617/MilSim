@@ -454,6 +454,15 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Repair, TEXT("Instandsetzen"));
 	AddIf(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"));
 	AddIf(MilSimTags::Command_Defuse, TEXT("Entschaerfen"));
+	if (Available.HasTagExact(MilSimTags::Command_PlaceIED))
+	{
+		// Sprengfallen (Z-M6)
+		MakeButton(Fire, TEXT("Sprengfalle (Druck)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Pressure);
+		MakeButton(Fire, TEXT("Sprengfalle (Annaeherung)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Proximity);
+		MakeButton(Fire, TEXT("Sprengfalle (Fern)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Remote);
+		Buttons += 3;
+	}
+	AddIf(MilSimTags::Command_Detonate, TEXT("Zuenden"));
 	if (Available.HasTagExact(MilSimTags::Command_LayMines))
 	{
 		// Minen verlegen (Z-M5): Schuetzenminen nur, wenn das Szenario sie erlaubt

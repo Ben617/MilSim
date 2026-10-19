@@ -19,6 +19,7 @@
 #include "MilSmokeSubsystem.h"
 #include "MilScenarioSettingsActor.h"
 #include "MilFormationSubsystem.h"
+#include "MilOrgAISubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -35,6 +36,7 @@ namespace MilDeferredTest
 		UMilVehicleSubsystem* Vehicles = nullptr;
 		UMilCrewSubsystem* Crew = nullptr;
 		UMilEngineeringSubsystem* Engineering = nullptr;
+		UMilFormationSubsystem* Formations = nullptr;
 		FGameplayTag Blue, Red;
 
 		bool Init()
@@ -51,6 +53,7 @@ namespace MilDeferredTest
 			Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
 			Crew = World->GetSubsystem<UMilCrewSubsystem>();
 			Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+			Formations = World->GetSubsystem<UMilFormationSubsystem>();
 			Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
 			Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
 			return true;
@@ -88,6 +91,22 @@ namespace MilDeferredTest
 			const FMilCommandResult Result = Commands->SubmitRequest(Request);
 			Simulation->RunStepsImmediately(1);
 			return Result;
+		}
+
+		// Alle vorhandenen Einheiten weit weg versetzen (Testkarte: blauer Zug und rote Gruppe am Ursprung)
+		void ClearMap()
+		{
+			FMilUnitStore& Store = Units->GetStoreMutable();
+			TArray<FMilUnitId> All;
+			for (const FMilUnitIdentity& Identity : Store.GetIdentities()) { All.Add(Identity.Id); }
+			Formations->SetDetached(All, true);
+			for (int32 i = 0; i < All.Num(); ++i)
+			{
+				FMilUnitTransform* T = Store.FindTransformMutable(All[i]);
+				T->Location = FVector(-300000.f - i * 300.f, 300000.f, T->Location.Z);
+				Store.FindPathMutable(All[i])->Reset();
+			}
+			Store.CapturePreviousTransforms();
 		}
 
 		int32 RunUntil(TFunction<bool()> Condition, int32 MaxSteps)
@@ -369,6 +388,123 @@ bool FMilLayMinesIntegrationTest::RunTest(const FString& Parameters)
 		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(RedTeam), FVector(5500.f, -9300.f, 0.f));
 		const int32 WalkSteps = C.RunUntil([&]() { return C.Engineering->GetMinefields()[ApField].Mines < ApMines; }, 1200);
 		TestTrue(FString::Printf(TEXT("Soldat loest Schuetzenmine aus (%.1f s)"), WalkSteps / 20.f), C.Engineering->GetMinefields()[ApField].Mines < ApMines);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Z-M6: Spieler-Sprengfalle mit Fernzuendung (ohne Sicht/Funker abgelehnt), Gegner loest sie nicht selbst aus
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPlayerIEDIntegrationTest, "MilSim.Game.Integration.PlayerIED",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPlayerIEDIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_TeamPioneer"), C.Blue, FVector(-3000.f, -6000.f, 0.f));
+		const TArray<FMilUnitId> Pioneers = C.UnitsOf(Team);
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, Pioneers, FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+		const FVector Site(2000.f, -6000.f, 0.f);
+		TestTrue(TEXT("Sprengfalle legen angenommen"), C.Submit(C.Blue, MilSimTags::Command_PlaceIED, Pioneers, Site, {}, MilSimTags::IEDTrigger_Remote).IsAccepted());
+		const int32 Device = C.Engineering->GetIEDs().Num() - 1;
+		if (!TestTrue(TEXT("Sprengfalle angelegt"), Device >= 0 && C.Engineering->IsPlacingIED(Device)))
+		{
+			return true;
+		}
+		TestFalse(TEXT("Beim Legen nicht scharf"), C.Engineering->GetIEDs()[Device].bActive);
+		const int32 PlaceSteps = C.RunUntil([&]() { return !C.Engineering->IsPlacingIED(Device); }, 2400);
+		TestTrue(FString::Printf(TEXT("Gelegt und scharf (%.1f s)"), PlaceSteps / 20.f), C.Engineering->GetIEDs()[Device].bActive);
+		TestTrue(TEXT("Fuer den Gegner verdeckt"), !C.Engineering->IsIEDKnownBy(Device, C.Red));
+		// Pioniere zurueck, ohne Sicht durch Nebel: Zuenden abgelehnt
+		C.Submit(C.Blue, MilSimTags::Command_Move, Pioneers, FVector(-3000.f, -6000.f, 0.f));
+		C.Simulation->RunStepsImmediately(400);
+		UMilSmokeSubsystem* Smoke = C.World->GetSubsystem<UMilSmokeSubsystem>();
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->WindSpeed = 0.f;
+		Smoke->AddCloud(FVector(-500.f, -6000.f, 0.f), 1500.f);
+		C.Simulation->RunStepsImmediately(80);
+		FString Reason;
+		TestEqual(TEXT("Ohne Sicht und Funker abgelehnt"), C.Engineering->DetonateRemote(Pioneers, Site, C.Blue, &Reason), INDEX_NONE);
+		AddInfo(Reason);
+		C.RunUntil([&]() { return Smoke->GetClouds().IsEmpty(); }, 1200);
+		// Gegner kommt vorbei: loest nicht selbst aus; Zuenden mit Sicht trifft ihn
+		const FMilOrgId RedTeam = C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(2000.f, -2000.f, 0.f), 270.f);
+		const TArray<FMilUnitId> Red = C.UnitsOf(RedTeam);
+		// Alle halten das Feuer (die Testkarte hat einen blauen Zug am Ursprung)
+		TArray<FMilUnitId> AllBlue, AllRed;
+		for (const FMilUnitIdentity& Identity : C.Units->GetStore().GetIdentities()) { (Identity.Faction == C.Blue ? AllBlue : AllRed).Add(Identity.Id); }
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, AllBlue, FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+		C.Submit(C.Red, MilSimTags::Command_SetROE, AllRed, FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+		MilTest::SetCombatEnabled(true);
+		C.Submit(C.Red, MilSimTags::Command_Move, Red, FVector(2000.f, -9000.f, 0.f));
+		const int32 Approach = C.RunUntil([&]()
+		{
+			for (const FMilUnitId U : Red) { if (FVector::Dist2D(C.Units->GetStore().FindTransform(U)->Location, Site) < 400.f) { return true; } }
+			return false;
+		}, 1200);
+		TestTrue(FString::Printf(TEXT("Gegner an der Sprengfalle (%.1f s)"), Approach / 20.f), Approach < 1200);
+		TestTrue(TEXT("Gegner loest Fernzuendung nicht aus"), C.Engineering->GetIEDs()[Device].bActive);
+		float RedHealth = 0.f;
+		for (const FMilUnitId U : Red) { RedHealth += C.Units->GetStore().FindHealth(U)->Health; }
+		TestTrue(TEXT("Zuenden angenommen"), C.Submit(C.Blue, MilSimTags::Command_Detonate, Pioneers, Site).IsAccepted());
+		TestFalse(TEXT("Sprengfalle gezuendet"), C.Engineering->GetIEDs()[Device].bActive);
+		float RedAfter = 0.f;
+		for (const FMilUnitId U : Red) { RedAfter += C.Units->GetStore().FindHealth(U)->Health; }
+		TestTrue(FString::Printf(TEXT("Gegner getroffen (%.0f -> %.0f)"), RedHealth, RedAfter), RedAfter < RedHealth);
+
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Z-M6: Pionier-KI - haltender Pioniertrupp mit Minen in der Naehe legt ein Panzerminenfeld vor seiner Stellung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAIMinesIntegrationTest, "MilSim.Game.Integration.AIMines",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAIMinesIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		C.ClearMap();
+		C.Simulation->RunStepsImmediately(2);
+		// Pionier-KI (rot): haltender Pioniertrupp mit Lkw legt ein Minenfeld vor der Stellung
+		const UMilVehicleDefinition* TruckDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_SupplyTruck.DA_Vehicle_SupplyTruck"));
+		FMilVehicleSpawnParams TruckParams;
+		TruckParams.Faction = C.Red;
+		TruckParams.Location = FVector(-6400.f, 4000.f, 0.f); // beim Trupp: Feld 25 m vor der Stellung in Reichweite
+		C.Vehicles->CreateVehicle(*TruckDef, TruckParams);
+		const FMilOrgId RedPioneers = C.Spawn(TEXT("DA_Org_TeamPioneer"), C.Red, FVector(-6000.f, 4000.f, 0.f), 270.f);
+		const int32 FieldsBefore = C.Engineering->GetMinefields().Num();
+		MilTest::SetAIEnabled(true);
+		const int32 AISteps = C.RunUntil([&]()
+		{
+			for (int32 f = FieldsBefore; f < C.Engineering->GetMinefields().Num(); ++f) { if (C.Engineering->GetMinefields()[f].Faction == C.Red) { return true; } }
+			return false;
+		}, 1200);
+		TestTrue(FString::Printf(TEXT("KI legt ein Minenfeld (%.1f s)"), AISteps / 20.f), AISteps < 1200);
+		MilTest::SetAIEnabled(false);
 		return true;
 	}));
 	Finish();

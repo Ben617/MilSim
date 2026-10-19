@@ -53,6 +53,7 @@ enum class EMilIEDTrigger : uint8
 {
 	Proximity,	// Gegner (Soldat oder Fahrzeug) im Ausloeseradius
 	Vehicle,	// nur Fahrzeuge (Druckplatte)
+	Remote,		// Fernzuendung auf Befehl (Z-M6)
 };
 
 struct FMilIEDState
@@ -69,6 +70,7 @@ struct FMilIEDState
 	TSet<FGameplayTag> KnownBy;
 	bool bActive = true;
 	TWeakObjectPtr<AActor> Actor;
+	FMilUnitId Placer;			// Z-M6: Leger (Spieler-Sprengfalle)
 };
 
 // Pioniere/Feldbefestigung (Kapitel Pioniere): Bauwerksspeicher, Zuordnung Soldat -> Bauwerk (in Stellung), Schutzfaktor bei
@@ -136,6 +138,18 @@ public:
 	TConstArrayView<FMilIEDState> GetIEDs() const { return IEDs; }
 	bool IsIEDKnownBy(int32 IED, const FGameplayTag& Faction) const;
 	bool StartDefuse(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction);
+	// Sprengfalle legen (Z-M6): ein Soldat mit Faehigkeit Demolition geht hin und legt sie in PlaceIEDSeconds; Sprengmittel aus seiner
+	// Sprengladung (Zusatzwaffe) bzw. PlaceIEDExplosives kg aus Laderaum/Depot. Liefert den Index (INDEX_NONE mit Grund)
+	int32 StartPlaceIED(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, EMilIEDTrigger Trigger, FString* OutReason = nullptr);
+	bool IsPlacingIED(int32 IED) const;
+	// Fernzuendung (Z-M6): naechste eigene, gelegte Sprengfalle (Fern) am Ziel; einer der Soldaten muss sie sehen (SightRange, Rauch
+	// sperrt) oder Funker sein. Liefert den Index der gezuendeten Sprengfalle (INDEX_NONE mit Grund)
+	int32 DetonateRemote(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	bool HasRemoteIEDs(const FGameplayTag& Faction) const;
+	static constexpr float PlaceIEDSeconds = 15.f;
+	static constexpr float PlaceIEDExplosives = 10.f;
+	static constexpr float RemoteSightRange = 40000.f;
+	bool HasSupplyNear(const FVector& Location, const FGameplayTag& Faction, const FGameplayTag& Supply) const;
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilIEDEvent, int32 /*IED*/, const FVector& /*Location*/);
 	FMilIEDEvent OnIEDDetonated;
 	FMilIEDEvent OnIEDDefused;
@@ -145,6 +159,7 @@ public:
 	// KI-Seiten: haltende Verbaende graben sich ein (Schuetzenloch), Pioniere sprengen gegnerische Sperren in AIBreachRange
 	static constexpr float AIEngineeringSeconds = 10.f;
 	static constexpr float AIBreachRange = 6000.f;
+	static constexpr int32 AIBuildsPerUpdate = 8;
 
 	static constexpr float IEDDetectRange = 2000.f;
 	static constexpr float IEDDetectChance = 0.05f;		// je Pruefung (0,5 s) und Soldat
@@ -203,6 +218,10 @@ private:
 	void DetonateIED(int32 IED);
 	TArray<FMilIEDState> IEDs;
 	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };
+	struct FPlaceTask { int32 IED = INDEX_NONE; FMilUnitId Worker; float Progress = 0.f; float IdleSeconds = 0.f; bool bExplosivesTaken = false; };
+	TArray<FPlaceTask> PlaceTasks;
+	void UpdatePlacing();
+	TSet<FMilOrgId> AIMineOrgs;
 	TArray<FDefuseTask> DefuseTasks;
 	TMap<FMilVehicleId, FVector> LastVehicleLocation;
 	struct FLayTask { int32 Field = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; FGameplayTag Supply; float Work = 0.f; float IdleSeconds = 0.f; };
