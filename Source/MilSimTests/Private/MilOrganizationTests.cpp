@@ -250,4 +250,94 @@ bool FMilPzBtlIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// I-M2: Kampftruppen - Sollstaerken und Ebenenregeln (Panzergrenadiere, Jaeger), Panzergrenadierkompanie greift aufgesessen nach Doktrin an
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgCombatTroopsTest, "MilSim.Core.Organizations.CombatTroops",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgCombatTroopsTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	const FMilEchelonRules Rules = LoadRules();
+	auto Role = [](const TCHAR* Name) { return FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.VehicleRole.%s"), Name)); };
+	struct FExpect { const TCHAR* Template; const TCHAR* Vehicle; int32 Min; int32 Max; };
+	const FExpect Expectations[] = {
+		{ TEXT("DA_Org_PzGrenKp"), TEXT("IFV"), 14, 14 }, { TEXT("DA_Org_PzGrenBtl"), TEXT("IFV"), 44, 44 }, { TEXT("DA_Org_PzGrenBtl"), TEXT("Mortar"), 4, 4 },
+		{ TEXT("DA_Org_PzGrenBtl"), TEXT("ATGM"), 3, 3 }, { TEXT("DA_Org_JgZg"), TEXT("ProtectedUtility"), 7, 7 }, { TEXT("DA_Org_JgBtl"), TEXT("ProtectedUtility"), 63, 63 },
+		{ TEXT("DA_Org_JgBtl"), TEXT("Command"), 6, 12 } };
+	for (const FExpect& E : Expectations)
+	{
+		const UMilOrgTemplate* T = LoadTemplate(E.Template);
+		if (!TestNotNull(E.Template, T))
+		{
+			continue;
+		}
+		CheckTree(*this, *T, Rules);
+		int32 Soldiers = 0;
+		TMap<FGameplayTag, int32> Vehicles;
+		Count(*T, 1, Soldiers, Vehicles);
+		const int32 N = Vehicles.FindRef(Role(E.Vehicle));
+		TestTrue(FString::Printf(TEXT("%s: %s %d (Soll %d..%d)"), E.Template, E.Vehicle, N, E.Min, E.Max), N >= E.Min && N <= E.Max);
+	}
+	for (const TCHAR* Name : { TEXT("DA_Org_PzGrenBtl"), TEXT("DA_Org_JgBtl"), TEXT("DA_Org_PzGrenKp"), TEXT("DA_Org_JgKp"), TEXT("DA_Org_JgZg"), TEXT("DA_Org_PlatoonIFV") })
+	{
+		const UMilOrgTemplate* T = LoadTemplate(Name);
+		TestTrue(FString::Printf(TEXT("%s im Katalog"), Name), T && T->bCatalog);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPzGrenKpIntegrationTest, "MilSim.Game.Integration.PzGrenKp",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPzGrenKpIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Kp = C.Spawn(TEXT("DA_Org_PzGrenKp"), FVector(-8000.f, 0.f, 0.f));
+		const FMilOrganizationModel& Model = C.Orgs->GetModel();
+		if (!TestTrue(TEXT("PzGrenKp erzeugt"), Model.FindOrg(Kp) != nullptr))
+		{
+			return true;
+		}
+		TArray<FMilVehicleId> Vehicles;
+		Model.CollectVehiclesRecursive(Kp, Vehicles);
+		TestEqual(TEXT("14 Schuetzenpanzer"), Vehicles.Num(), 14);
+		FMilCommandRequest Request;
+		Request.IssuerFaction = C.Blue;
+		Request.CommandType = MilSimTags::Command_Assault;
+		Request.Units = C.UnitsOf(Kp);
+		FVector Center;
+		C.Units->GetStore().ComputeCentroid(Request.Units, Center);
+		Request.TargetLocation = Center + FVector(12000.f, 0.f, 0.f);
+		TestTrue(TEXT("Angriff angenommen"), C.Commands->SubmitRequest(Request).IsAccepted());
+		C.Simulation->RunStepsImmediately(300);
+		const UMilOrderSubsystem* Orders = C.World->GetSubsystem<UMilOrderSubsystem>();
+		int32 Assaulting = 0;
+		for (const FMilOrgId Child : Model.FindOrg(Kp)->Children)
+		{
+			const FMilOrder* O = Orders->FindOrder(Model.FindOrg(Child)->CurrentCommand);
+			Assaulting += O && O->Type == MilSimTags::Command_Assault && Model.FindOrg(Child)->ShortName == TEXT("PzGrenZg") ? 1 : 0;
+		}
+		TestEqual(TEXT("zwei Zuege greifen an"), Assaulting, 2);
+		// Fahrzeuge fahren nach vorn
+		float Moved = 0.f;
+		const FMilVehicleStore& VStore = C.World->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		for (const FMilVehicleId V : Vehicles) { Moved += static_cast<float>(VStore.FindTransform(V)->Location.X - Center.X); }
+		TestTrue(FString::Printf(TEXT("Schuetzenpanzer fahren vor (%.0f)"), Moved / Vehicles.Num()), Moved / Vehicles.Num() > 500.f);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
