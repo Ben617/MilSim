@@ -724,3 +724,25 @@ def create_medical_templates():
 
 create_medical_templates()
 log("Kapitel A: Bergepanzer und Sanitaetstrupp angelegt (A-M10)")
+
+
+# ---------------------------------------------------------------- A-M11 Lastfall Mech2
+
+def create_mech2_platoon():
+    platoon = get_or_create(DATA_ROOT + "/Organizations", "DA_Org_PlatoonMech2", unreal.MilOrgTemplate)
+    platoon.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/DA_Org_Platoon").get_editor_property("echelon"))
+    platoon.set_editor_property("display_name", unreal.Text("Zug (mechanisiert, Lastfall Mech2)"))
+    platoon.set_editor_property("units", [])
+    squads = unreal.MilOrgTemplateChild()
+    squads.set_editor_property("template", load(DATA_ROOT + "/Organizations/DA_Org_SquadIFV"))
+    squads.set_editor_property("count", 3)
+    tank = unreal.MilOrgTemplateChild()
+    tank.set_editor_property("template", load(DATA_ROOT + "/Organizations/DA_Org_TankCrew"))
+    tank.set_editor_property("count", 1)
+    platoon.set_editor_property("children", [squads, tank])
+    platoon.set_editor_property("vehicles", [])
+    save(platoon)
+
+
+create_mech2_platoon()
+log("Kapitel A: Lastfall-Zug Mech2 angelegt (A-M11)")

@@ -955,4 +955,44 @@ bool FMilRecoveryMedicalTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// A-M11: Uebungskarte Landstreitkraefte - beide Seiten, Fahrzeugvielfalt, Fluss mit fester Bruecke, Schnee, Minenfeld, Verwundung an
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLandMapTest, "MilSim.Game.Integration.LandMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilLandMapTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(true);
+	MilTest::SetAIEnabled(true);
+	if (!TestTrue(TEXT("Uebungskarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const FMilVehicleStore& VStore = World->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		TSet<FGameplayTag> Roles;
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			Roles.Add(VStore.GetDefinitions()[v]->VehicleRole);
+		}
+		TestTrue(FString::Printf(TEXT("Fahrzeugvielfalt (%d Rollen, %d Fahrzeuge)"), Roles.Num(), VStore.Num()), Roles.Num() >= 25);
+		const UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		TestTrue(TEXT("feste Bruecke"), Engineering->BridgeLoadAt(FVector(0.f, -40000.f, 0.f)) > 0.f);
+		TestTrue(TEXT("Minenfeld"), Engineering->GetMinefields().Num() >= 1);
+		TestTrue(TEXT("Schneefeld"), World->GetSubsystem<UMilSurfaceSubsystem>()->GetSurfaceAt(FVector(-55000.f, 45000.f, 0.f))
+			== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow")));
+		TestTrue(TEXT("Verwundung an"), World->GetSubsystem<UMilMedicalSubsystem>()->IsEnabled());
+		World->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(400);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

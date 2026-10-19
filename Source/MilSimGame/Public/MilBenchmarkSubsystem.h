@@ -29,6 +29,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // Doktrin 200 m an (Ortskampf-KI raeumt); Kampf/KI an
 	Brigade,   // Kapitel Kommandostrukturen (D-M8): Bataillone je Seite; Seite 0 greift je Bataillon nach Doktrin an (Ketten bis zur Gruppe),
 	           // Seite 1 fuehrt die Fuehrungs-KI (Verteidigen/Angriff mit Schwerpunkt, Reserve); Meldungen laufen mit; Kampf/KI an
+	Mech2,     // Kapitel Land (A-M11): Panzergrenadierzuege (drei Gruppen mit Schuetzenpanzer, eine Panzerbesatzung), aufgesessen, Angriff nach
+	           // Doktrin 200 m vor; Maschinenkanonen, Lenkflugkoerper, Absitzen; Kampf/KI an
 };
 
 USTRUCT()
@@ -85,7 +87,7 @@ struct FMilBenchmarkResult
 // Belastungstest: erzeugt grosse Verbaende in der aktuellen Karte, erteilt szenariogemaesse Befehle ueber das
 // normale Befehlssystem und fuehrt eine feste Zahl von Simulationsschritten sofort aus (entkoppelt von der
 // Echtzeit, headless faehig). Ergebnis aus der Messstatistik des Simulations-Subsystems, Bericht als JSON unter
-// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade> <Soldaten> [Schritte], MilSim.Bench.Spawn,
+// Saved/Benchmarks. Konsole: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2> <Soldaten> [Schritte], MilSim.Bench.Spawn,
 // MilSim.Bench.Orders, MilSim.Bench.Report.
 UCLASS()
 class MILSIMGAME_API UMilBenchmarkSubsystem : public UWorldSubsystem

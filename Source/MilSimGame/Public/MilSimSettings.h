@@ -247,6 +247,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkArmorTemplate;
 
+	// Lastfall Mech2 (A-M11): gemischter mechanisierter Zug (Schuetzenpanzer, Kampfpanzer)
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	TSoftObjectPtr<UMilOrgTemplate> BenchmarkMech2Template;
+
 	// Lastfall Brigade (D-M8): Bataillon
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TSoftObjectPtr<UMilOrgTemplate> BenchmarkBrigadeTemplate;
