@@ -122,6 +122,23 @@ EMilBranch UMilReportSubsystem::GetBranch(FMilOrgId Org) const
 		return EMilBranch::Infantry;
 	}
 	const FMilOrganizationModel& Model = Orgs->GetModel();
+	// Gliederung (I-M1): Gattung aus dem Template, Ableitung nur als Rueckfall
+	if (const FMilOrgNode* BranchNode = Model.FindOrg(Org); BranchNode && BranchNode->Branch.IsValid())
+	{
+		static const TPair<const TCHAR*, EMilBranch> Map[] = { { TEXT("Armor"), EMilBranch::Armor }, { TEXT("Mechanized"), EMilBranch::Mechanized },
+			{ TEXT("Infantry"), EMilBranch::Infantry }, { TEXT("Recon"), EMilBranch::Recon }, { TEXT("Artillery"), EMilBranch::Artillery },
+			{ TEXT("Engineer"), EMilBranch::Engineer }, { TEXT("AirDefense"), EMilBranch::AirDefense }, { TEXT("Logistics"), EMilBranch::Logistics },
+			{ TEXT("Maintenance"), EMilBranch::Logistics }, { TEXT("Medical"), EMilBranch::Medical }, { TEXT("Signals"), EMilBranch::Signals },
+			{ TEXT("Command"), EMilBranch::Command } };
+		const FString Name = BranchNode->Branch.ToString();
+		for (const TPair<const TCHAR*, EMilBranch>& Entry : Map)
+		{
+			if (Name.EndsWith(FString(TEXT(".")) + Entry.Key))
+			{
+				return Entry.Value;
+			}
+		}
+	}
 	TArray<FMilVehicleId> OrgVehicles;
 	Model.CollectVehiclesRecursive(Org, OrgVehicles);
 	int32 Tracked = 0, Wheeled = 0, Cargo = 0;

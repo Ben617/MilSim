@@ -123,6 +123,17 @@ void AMilHUD::DrawTacticalSymbols()
 		case EMilBranch::Artillery: DrawRect(Line, P.X - 3.f, P.Y - 3.f, 6.f, 6.f); break;
 		case EMilBranch::Engineer: L(-W * 0.5, -H * 0.4, W * 0.5, -H * 0.4); L(-W * 0.5, -H * 0.4, -W * 0.5, H * 0.3); L(0, -H * 0.4, 0, H * 0.3); L(W * 0.5, -H * 0.4, W * 0.5, H * 0.3); break;
 		case EMilBranch::Logistics: L(-W, H * 0.5, W, H * 0.5); break;
+		case EMilBranch::Recon: L(-W, H, W, -H); break;
+		case EMilBranch::AirDefense:
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const double A0 = PI * k / 8, A1 = PI * (k + 1) / 8;
+				L(-FMath::Cos(A0) * W * 0.8, H - FMath::Sin(A0) * H * 0.9, -FMath::Cos(A1) * W * 0.8, H - FMath::Sin(A1) * H * 0.9);
+			}
+			break;
+		case EMilBranch::Medical: L(-W * 0.6, 0, W * 0.6, 0, 3.f); L(0, -H * 0.7, 0, H * 0.7, 3.f); break;
+		case EMilBranch::Signals: L(-W, -H, 0, H * 0.3); L(0, H * 0.3, 0, -H * 0.3); L(0, -H * 0.3, W, H); break;
+		case EMilBranch::Command: L(-W, -H * 0.3, W, -H * 0.3); L(-W, H * 0.3, W, H * 0.3); break;
 		}
 		const FString Mark = UMilReportSubsystem::EchelonMark(Symbol.Echelon);
 		float TW = 0.f, TH = 0.f;

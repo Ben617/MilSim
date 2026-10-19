@@ -58,6 +58,13 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.OrgRole"))
 	FGameplayTag DoctrineRole;
 
+	// Gliederung (I-M1): Gattung (MilSim.Branch.*) und Kurzbezeichnung aus dem Template
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.Branch"))
+	FGameplayTag Branch;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FString ShortName;
+
 	// Eigene Einsatzregel (K-M3); leer = uebernimmt die des Vorgesetzten
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
 	FGameplayTag ROE;
@@ -110,6 +117,11 @@ struct MILSIMCORE_API FMilOrganizationModel
 	EMilOrgResult AddOrg(const FString& Name, const FGameplayTag& Echelon, FMilOrgId Parent, FMilOrgId& OutId);
 	// Rolle in der Doktrin (E-M9)
 	void SetDoctrineRole(FMilOrgId Id, const FGameplayTag& Role) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->DoctrineRole = Role; } }
+	// Gliederung (I-M1): Gattung und Kurzbezeichnung aus dem Template
+	void SetTemplateInfo(FMilOrgId Id, const FGameplayTag& Branch, const FString& ShortName)
+	{
+		if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->Branch = Branch; Node->ShortName = ShortName; }
+	}
 	// Einsatzregel (K-M3): eigene Regel setzen (leer = uebernehmen); wirksame Regel = eigene oder die des naechsten Vorgesetzten
 	// mit eigener Regel, sonst Fallback
 	void SetOrgROE(FMilOrgId Id, const FGameplayTag& ROE) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->ROE = ROE; } }

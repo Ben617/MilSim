@@ -543,7 +543,14 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			continue;
 		}
 		// Bewegungsbefehle: Fahrzeuge fahren (P5-M4), Eingestiegene fahren mit statt zu laufen; laufende Einstiege enden
-		if (MilSim::Orders::GetTraits(Pending.Request.CommandType).bIsOrder || Pending.Request.CommandType == MilSimTags::Command_Stop)
+		// Gliederungen (I-M1): aufgesessene Verbaende mit Doktrin (Kompanie und hoeher) zuerst nach Doktrin zerlegen; die Teilauftraege
+		// fahren dann die Fahrzeuge (ExecuteOrder), statt dass der ganze Verband als ein Fahrzeugpulk faehrt
+		FMilOrgId MountedChainOrg;
+		const bool bMountedChain = MilSim::Orders::GetTraits(Pending.Request.CommandType).bIsOrder
+			&& Units.ContainsByPredicate([this](FMilUnitId U) { return CrewSubsystem->IsMounted(U); })
+			&& FindDoctrine(Pending.Request, Units, MountedChainOrg) != nullptr
+			&& MilSim::CommandDelay::EchelonSeconds(OrganizationSubsystem->GetModel().FindOrg(MountedChainOrg)->Echelon) >= 10.f;
+		if (!bMountedChain && (MilSim::Orders::GetTraits(Pending.Request.CommandType).bIsOrder || Pending.Request.CommandType == MilSimTags::Command_Stop))
 		{
 			ExecuteVehicleOrders(Pending.Request, Units);
 			Units.RemoveAll([this](FMilUnitId U) { return CrewSubsystem->IsMounted(U); });
@@ -760,6 +767,11 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 		return;
 	}
 
+	// Teilauftrag einer Befehlskette an aufgesessene Soldaten (I-M1): ihre Fahrzeuge fahren
+	if (Traits.bIsOrder && Units.ContainsByPredicate([this](FMilUnitId U) { return CrewSubsystem->IsMounted(U); }))
+	{
+		ExecuteVehicleOrders(Request, Units);
+	}
 	if (Traits.bMoves)
 	{
 		ExecuteMove(CommandId, Request, Units);
@@ -1269,6 +1281,24 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		const FMilCommandId ChildId = CommandIdAllocator.Allocate<FMilCommandId>();
 		ExecuteOrder(ChildId, ChildRequest, ChildRequest.Units);
 		OrderSubsystem->LinkChild(CommandId, ChildId, Task.bRequired);
+	}
+	// Nicht eingeteilte Unterverbaende (I-M1: Fuehrung, StVersKp, Flugabwehr, Steilfeuer): folgen hinter der Reserve
+	for (const FMilTacticalChild& Child : Children)
+	{
+		if (Tasks.ContainsByPredicate([&](const FMilTacticalTask& Task) { return Task.Org == Child.Org; }))
+		{
+			continue;
+		}
+		FMilCommandRequest FollowRequest = Request;
+		FollowRequest.CommandType = MilSimTags::Command_Move;
+		FollowRequest.Units = ChildUnits.FindRef(Child.Org);
+		const FVector Behind = Target - Chain.Forward * (Doctrine.ReserveDistance * 1.5f);
+		FollowRequest.TargetLocation = FVector::DistSquared2D(ParentCenter, Target) > FVector::DistSquared2D(Behind, Target) ? Behind : Child.Center;
+		FollowRequest.LaneWidth = 0.f;
+		FollowRequest.Options.Abort = FMilOrderAbortConditions();
+		const FMilCommandId FollowId = CommandIdAllocator.Allocate<FMilCommandId>();
+		ExecuteOrder(FollowId, FollowRequest, FollowRequest.Units);
+		OrderSubsystem->LinkChild(CommandId, FollowId, false);
 	}
 	// Direkte Einheiten des Verbandes (Fuehrung): halten bei der Unterstuetzung
 	TArray<FMilUnitId> Direct;

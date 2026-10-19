@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilSimulationSubsystem.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -108,8 +109,13 @@ bool FMilCasualtyIntegrationTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
-	// Neuordnung abwarten (Folger bewegen sich zum neuen Anker)
-	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(0.5f));
+	// Neuordnung abwarten (Folger bewegen sich zum neuen Anker): feste Zahl Simulationsschritte statt Echtzeit (nach schweren Karten
+	// vergingen in 0,5 s zu wenige Schritte, die Formation galt als eingenommen, bevor die Neuordnung begann)
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([World]()
+	{
+		World()->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(10);
+		return true;
+	}));
 	Wait(TEXT("Formation neu eingenommen"), Settled);
 
 	// Diagnose im Fehlerfall: welche Einheiten kommen nicht zur Ruhe?

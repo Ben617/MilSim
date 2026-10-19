@@ -18,6 +18,10 @@ struct MILSIMCORE_API FMilOrgTemplateChild
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template", meta = (ClampMin = "1"))
 	int32 Count = 1;
+
+	// Rolle dieses Unterverbandes in der Doktrin des Elternverbandes (I-M1), ueberschreibt die des Templates; leer = die des Templates
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTag DoctrineRole;
 };
 
 USTRUCT(BlueprintType)
@@ -83,6 +87,23 @@ public:
 	// Rolle des Verbandes in der Doktrin (E-M9), z. B. MilSim.OrgRole.FireSupport fuer den MG-Trupp; leer = allgemein
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template", meta = (Categories = "MilSim.OrgRole"))
 	FGameplayTag DoctrineRole;
+
+	// Gliederungen (Kapitel I, I-M1): Kurzbezeichnung (z. B. "PzKp"), Gattung (MilSim.Branch.*), Beschreibung, im Kraeftekatalog des Menues
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog")
+	FString ShortName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (Categories = "MilSim.Branch"))
+	FGameplayTag Branch;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (MultiLine = "true"))
+	FText Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog")
+	bool bCatalog = false;
+
+	// Fraktionsvorgabe fuer den Katalog (z. B. MilSim.Faction.Red fuer gegnerische Gliederungen); leer = beide
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag CatalogFaction;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

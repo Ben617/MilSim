@@ -1,6 +1,6 @@
 # CONCEPT_ORGANIZATIONS.md – Kapitel I: Gliederungen der Einheiten (Vorlagen)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §10 offen.** Auftrag des Benutzers (2026-10-19): „Erarbeite die Vorlagen für Einheiten (siehe Beispiel PzBtl), sodass du danach das Menü machen kannst.“ Grundlage: `docs/CONCEPT_FORCES.md` §12 (Kapitel I), Fahrzeugtypen aus Kapitel A (`docs/CONCEPT_LAND.md`), Führung aus Kapitel D. Verwendung: Kräftekatalog des Menüs (`docs/CONCEPT_MENU.md`).
+Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „Implementiere nun die Struktur der Einheiten“) mit den Vorschlägen in §10: Bundeswehr-ähnlich für Blau, alle Gattungen bis Bataillon plus Brigade, eigene rote Gliederungen, JSON, bestehende Templates nur ergänzen. Auftrag des Benutzers (2026-10-19): „Erarbeite die Vorlagen für Einheiten (siehe Beispiel PzBtl), sodass du danach das Menü machen kannst.“ Grundlage: `docs/CONCEPT_FORCES.md` §12 (Kapitel I), Fahrzeugtypen aus Kapitel A (`docs/CONCEPT_LAND.md`), Führung aus Kapitel D. Verwendung: Kräftekatalog des Menüs (`docs/CONCEPT_MENU.md`).
 
 Alle Gliederungen sind **generische Platzhalter angelehnt an übliche Strukturen** (Vorschlag: Bundeswehr für Blau); Stärken und Ausstattung sind Spielwerte, keine Nachbildung bestimmter realer Verbände.
 

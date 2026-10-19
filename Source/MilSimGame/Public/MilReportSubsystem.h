@@ -16,6 +16,11 @@ enum class EMilBranch : uint8
 	Artillery,
 	Engineer,
 	Logistics,
+	Recon,		// Kapitel I: aus der Gattung des Templates
+	AirDefense,
+	Medical,
+	Signals,
+	Command,
 };
 
 // Meldung (D-M6): Text, Ort (Klick springt dorthin), Zeit

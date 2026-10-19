@@ -1,6 +1,6 @@
 # CONCEPT_STRUCTURES2.md – Kapitel H2: Strukturen weiterentwickeln (Gebäude, Ortschaften, Gelände)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §9 offen.** Auftrag des Benutzers (2026-10-19): „Strukturen, wie Gebäude“ – als dritter Schritt nach Menü-Konzept und Einheitenvorlagen. Baut auf Kapitel H (`docs/CONCEPT_STRUCTURES.md`, Tag `structures`) auf und schließt dessen bekannte Einschränkungen (§14 dort). Die Bausteine werden vom Weltbau und der Weltgenerierung (`docs/CONCEPT_WORLD.md`) genutzt.
+Stand: 2026-10-19. **Freigegeben** (Benutzer 2026-10-19: „Implementiere danach Strukturen weiter“) mit den Vorschlägen in §9: Raumgraph für begehbare Gebäude, Brand, Gewässer als Hindernis, Straßenvorzug über Navmesh-Kosten, Straßen/Gewässer vor Gebäuden. Auftrag des Benutzers (2026-10-19): „Strukturen, wie Gebäude“ – als dritter Schritt nach Menü-Konzept und Einheitenvorlagen. Baut auf Kapitel H (`docs/CONCEPT_STRUCTURES.md`, Tag `structures`) auf und schließt dessen bekannte Einschränkungen (§14 dort). Die Bausteine werden vom Weltbau und der Weltgenerierung (`docs/CONCEPT_WORLD.md`) genutzt.
 
 ## 1. Ausgangslage (Ende Kapitel H)
 

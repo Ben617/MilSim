@@ -1,0 +1,253 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilCommandSubsystem.h"
+#include "MilCrewSubsystem.h"
+#include "MilEchelonDefinition.h"
+#include "MilFormationSubsystem.h"
+#include "MilGameplayTags.h"
+#include "MilOrderSubsystem.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilReportSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel I Gliederungen (docs/CONCEPT_ORGANIZATIONS.md)
+
+namespace MilOrgTest
+{
+	const UMilOrgTemplate* LoadTemplate(const FString& Name)
+	{
+		return LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), *Name, *Name));
+	}
+
+	// Soldaten und Fahrzeuge je Rolle (rekursiv)
+	void Count(const UMilOrgTemplate& T, int32 Factor, int32& Soldiers, TMap<FGameplayTag, int32>& Vehicles)
+	{
+		for (const FMilOrgTemplateUnitSlot& Slot : T.Units) { Soldiers += Slot.Count * Factor; }
+		for (const FMilOrgTemplateVehicleSlot& Slot : T.Vehicles)
+		{
+			if (Slot.Vehicle) { Vehicles.FindOrAdd(Slot.Vehicle->VehicleRole) += Slot.Count * Factor; }
+		}
+		for (const FMilOrgTemplateChild& Child : T.Children)
+		{
+			if (Child.Template) { Count(*Child.Template, Factor * Child.Count, Soldiers, Vehicles); }
+		}
+	}
+
+	FMilEchelonRules LoadRules()
+	{
+		TArray<const UMilEchelonDefinition*> Definitions;
+		for (const TCHAR* Name : { TEXT("Soldier"), TEXT("Fireteam"), TEXT("Squad"), TEXT("Platoon"), TEXT("Company"), TEXT("Battalion"), TEXT("Brigade"), TEXT("Division") })
+		{
+			if (const UMilEchelonDefinition* D = LoadObject<UMilEchelonDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Echelons/DA_Echelon_%s.DA_Echelon_%s"), Name, Name)))
+			{
+				Definitions.Add(D);
+			}
+		}
+		return UMilEchelonDefinition::BuildRules(Definitions);
+	}
+
+	// Rekursiv: Kinder nach Ebenenregel erlaubt, jedes Template mit Kurzname und Gattung
+	void CheckTree(FAutomationTestBase& Test, const UMilOrgTemplate& T, const FMilEchelonRules& Rules)
+	{
+		Test.TestFalse(FString::Printf(TEXT("%s: Kurzname"), *T.GetName()), T.ShortName.IsEmpty());
+		Test.TestTrue(FString::Printf(TEXT("%s: Gattung"), *T.GetName()), T.Branch.IsValid());
+		for (const FMilOrgTemplateChild& Child : T.Children)
+		{
+			if (!Test.TestNotNull(FString::Printf(TEXT("%s: Unterverband"), *T.GetName()), Child.Template.Get()))
+			{
+				continue;
+			}
+			const FGameplayTagContainer* Allowed = Rules.AllowedChildren.Find(T.Echelon);
+			Test.TestTrue(FString::Printf(TEXT("%s (%s) darf %s (%s) fuehren"), *T.GetName(), *T.Echelon.ToString(), *Child.Template->GetName(),
+				*Child.Template->Echelon.ToString()), Allowed && Allowed->HasTagExact(Child.Template->Echelon));
+			CheckTree(Test, *Child.Template, Rules);
+		}
+	}
+}
+
+// I-M1: Katalogfelder, Ebenenregeln, Sollstaerke des Panzerbataillons
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilOrgCatalogTest, "MilSim.Core.Organizations.Catalog",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilOrgCatalogTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	const FMilEchelonRules Rules = LoadRules();
+	const UMilOrgTemplate* PzBtl = LoadTemplate(TEXT("DA_Org_PzBtl"));
+	if (!TestNotNull(TEXT("PzBtl"), PzBtl))
+	{
+		return true;
+	}
+	TestTrue(TEXT("PzBtl im Katalog"), PzBtl->bCatalog && PzBtl->ShortName == TEXT("PzBtl"));
+	CheckTree(*this, *PzBtl, Rules);
+	int32 Soldiers = 0;
+	TMap<FGameplayTag, int32> Vehicles;
+	Count(*PzBtl, 1, Soldiers, Vehicles);
+	TestEqual(TEXT("PzBtl: 44 Kampfpanzer"), Vehicles.FindRef(FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.MBT"))), 44);
+	TestTrue(FString::Printf(TEXT("PzBtl: rund 220 Soldaten (%d)"), Soldiers), Soldiers >= 200 && Soldiers <= 260);
+	TestTrue(TEXT("PzBtl: Gefechtsstand"), Vehicles.FindRef(FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.Command"))) >= 2);
+	TestTrue(TEXT("PzBtl: Sanitaet"), Vehicles.FindRef(FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.Medical"))) >= 2);
+	TestTrue(TEXT("PzBtl: Bergepanzer"), Vehicles.FindRef(FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.Recovery"))) >= 1);
+	return true;
+}
+
+namespace MilOrgTest
+{
+	struct FContext
+	{
+		UWorld* World = nullptr;
+		UMilSimulationSubsystem* Simulation = nullptr;
+		UMilOrganizationSubsystem* Orgs = nullptr;
+		UMilCommandSubsystem* Commands = nullptr;
+		UMilUnitSubsystem* Units = nullptr;
+		FGameplayTag Blue;
+
+		bool Init()
+		{
+			World = AutomationCommon::GetAnyGameWorld();
+			Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+			if (!Units || Units->GetStore().Num() == 0)
+			{
+				return false;
+			}
+			Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+			Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+			Commands = World->GetSubsystem<UMilCommandSubsystem>();
+			Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+			FMilUnitStore& Store = Units->GetStoreMutable();
+			for (int32 i = 0; i < Store.Num(); ++i)
+			{
+				Store.GetTransformsMutable()[i].Location = FVector(-300000.f - i * 300.f, 300000.f, 0.f);
+				Store.GetPathsMutable()[i].Reset();
+			}
+			Store.CapturePreviousTransforms();
+			return true;
+		}
+
+		FMilOrgId Spawn(const TCHAR* Name, const FVector& At, bool bMount = true)
+		{
+			const UMilOrgTemplate* Template = LoadTemplate(Name);
+			const FMilOrgId Org = Template ? Orgs->SpawnFromTemplate(*Template, Blue, FTransform(At), 250.f) : FMilOrgId();
+			if (bMount && Org.IsValid())
+			{
+				World->GetSubsystem<UMilCrewSubsystem>()->MountImmediately(Org);
+			}
+			Simulation->RunStepsImmediately(2);
+			return Org;
+		}
+
+		TArray<FMilUnitId> UnitsOf(FMilOrgId Org) const
+		{
+			TArray<FMilUnitId> Result;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Result);
+			return Result;
+		}
+	};
+
+	bool OpenMap(FAutomationTestBase& Test)
+	{
+		MilTest::SetCombatEnabled(false);
+		MilTest::SetAIEnabled(false);
+		return Test.TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test")));
+	}
+
+	void Finish()
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	}
+}
+
+// I-M1: Panzerbataillon im Spiel - Gattung/Kurzname im Baum, 44 Kampfpanzer, Gattungszeichen Panzer; Angriff nach Doktrin:
+// zwei Panzerkompanien greifen an, eine folgt als Reserve, Fuehrung und StVersKp nehmen nicht teil
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPzBtlIntegrationTest, "MilSim.Game.Integration.PzBtl",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPzBtlIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilOrgTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		const FMilOrgId Btl = C.Spawn(TEXT("DA_Org_PzBtl"), FVector(-8000.f, 0.f, 0.f));
+		const FMilOrganizationModel& Model = C.Orgs->GetModel();
+		const FMilOrgNode* Node = Model.FindOrg(Btl);
+		if (!TestTrue(TEXT("PzBtl erzeugt"), Node != nullptr))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Kurzname"), Node->ShortName, FString(TEXT("PzBtl")));
+		TestEqual(TEXT("Gattung"), Node->Branch, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Armor")));
+		TArray<FMilVehicleId> Vehicles;
+		Model.CollectVehiclesRecursive(Btl, Vehicles);
+		int32 Tanks = 0;
+		const FGameplayTag MBT = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.MBT"));
+		for (const FMilVehicleId V : Vehicles)
+		{
+			Tanks += C.World->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindDefinition(V)->VehicleRole == MBT ? 1 : 0;
+		}
+		TestEqual(TEXT("44 Kampfpanzer"), Tanks, 44);
+		TestEqual(TEXT("Gattungszeichen Panzer"), C.World->GetSubsystem<UMilReportSubsystem>()->GetBranch(Btl), EMilBranch::Armor);
+		// StVersKp: Gattung Fuehrung, Rolle Unterstuetzung
+		FMilOrgId StVers;
+		for (const FMilOrgId Child : Node->Children)
+		{
+			if (Model.FindOrg(Child)->ShortName == TEXT("StVersKp")) { StVers = Child; }
+		}
+		TestTrue(TEXT("StVersKp mit Rolle Unterstuetzung"), StVers.IsValid()
+			&& Model.FindOrg(StVers)->DoctrineRole == FGameplayTag::RequestGameplayTag(TEXT("MilSim.OrgRole.Support")));
+		TestEqual(TEXT("Gattungszeichen Fuehrung"), C.World->GetSubsystem<UMilReportSubsystem>()->GetBranch(StVers), EMilBranch::Command);
+
+		// Angriff des Bataillons (Befehlskette nach Doktrin)
+		FMilCommandRequest Request;
+		Request.IssuerFaction = C.Blue;
+		Request.CommandType = MilSimTags::Command_Assault;
+		Request.Units = C.UnitsOf(Btl);
+		FVector Center;
+		C.Units->GetStore().ComputeCentroid(Request.Units, Center);
+		Request.TargetLocation = Center + FVector(14000.f, 0.f, 0.f);
+		TestTrue(TEXT("Angriff angenommen"), C.Commands->SubmitRequest(Request).IsAccepted());
+		C.Simulation->RunStepsImmediately(200);
+		const UMilOrderSubsystem* Orders = C.World->GetSubsystem<UMilOrderSubsystem>();
+		int32 Assaulting = 0, Reserve = 0, Support = 0;
+		for (const FMilOrgId Child : Node->Children)
+		{
+			const FMilOrgNode* ChildNode = Model.FindOrg(Child);
+			const FMilOrder* O = Orders->FindOrder(ChildNode->CurrentCommand);
+			if (ChildNode->ShortName == TEXT("PzKp"))
+			{
+				Assaulting += O && O->Type == MilSimTags::Command_Assault ? 1 : 0;
+				Reserve += O && O->Type == MilSimTags::Command_Move ? 1 : 0;
+			}
+			else
+			{
+				Support += O && (O->Type == MilSimTags::Command_Assault) ? 1 : 0;
+			}
+		}
+		TestEqual(TEXT("zwei Panzerkompanien greifen an"), Assaulting, 2);
+		TestEqual(TEXT("eine Panzerkompanie in Reserve"), Reserve, 1);
+		TestEqual(TEXT("Fuehrung und StVersKp nicht im Angriff"), Support, 0);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

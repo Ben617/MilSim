@@ -25,6 +25,7 @@ namespace MilSim
 				return FMilOrgId();
 			}
 			Model.SetDoctrineRole(OrgId, Template.DoctrineRole); // E-M9
+			Model.SetTemplateInfo(OrgId, Template.Branch, Template.ShortName); // I-M1
 
 			for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
 			{
@@ -78,9 +79,14 @@ namespace MilSim
 				for (int32 Index = 0; Index < Child.Count; ++Index)
 				{
 					const FString ChildName = FString::Printf(TEXT("%d. %s"), Index + 1, *Child.Template->DisplayName.ToString());
-					if (!InstantiateRecursive(*Child.Template, ChildName, Model, OrgId, Depth + 1, MaxDepth, CreateUnit, CreateVehicle).IsValid())
+					const FMilOrgId ChildId = InstantiateRecursive(*Child.Template, ChildName, Model, OrgId, Depth + 1, MaxDepth, CreateUnit, CreateVehicle);
+					if (!ChildId.IsValid())
 					{
 						return FMilOrgId(); // Fehler nach oben weiterreichen; bereits angelegte Teile bleiben bestehen
+					}
+					if (Child.DoctrineRole.IsValid())
+					{
+						Model.SetDoctrineRole(ChildId, Child.DoctrineRole); // Rolle im Elternverband (I-M1)
 					}
 				}
 			}
