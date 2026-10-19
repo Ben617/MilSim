@@ -95,6 +95,7 @@ struct FMilVehicleRuntime
 	TArray<float, TInlineAllocator<6>> ZoneHealth;					// je Schadensbereich der Definition
 	TArray<FMilWeaponStationState, TInlineAllocator<2>> Stations;	// je Waffenstation der Definition
 	FMilInventory Cargo;											// Laderaum (P6-M1)
+	int32 SmokeSalvosUsed = 0;										// Nebelwurfanlage (Z-M4)
 };
 
 struct MILSIMCORE_API FMilVehicleStore

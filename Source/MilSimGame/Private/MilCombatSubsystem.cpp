@@ -441,6 +441,22 @@ void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, floa
 	State.RandomSeed = Random.GetCurrentSeed();
 	FFactionStats& FactionStats = Stats.FindOrAdd(ShooterFaction);
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Nebelwurfanlage (Z-M4): Nebelwand in Richtung des Schuetzen, wenn dort noch keine Wolke steht
+	if (Runtime.SmokeSalvosUsed < Definition->SmokeLauncherSalvos && SmokeSubsystem && !ShotDirection.IsNearlyZero() && !Outcome.bDestroyed)
+	{
+		const FVector Wall = VStore.GetTransforms()[VehicleIndex].Location - ShotDirection.GetSafeNormal2D() * 1500.f;
+		bool bCovered = false;
+		for (const MilSim::Smoke::FCloud& Cloud : SmokeSubsystem->GetClouds())
+		{
+			bCovered |= FVector::Dist2D(Cloud.Center, Wall) < Cloud.MaxRadius;
+		}
+		if (!bCovered)
+		{
+			++Runtime.SmokeSalvosUsed;
+			SmokeSubsystem->AddCloud(Wall, GetDefault<UMilSimSettings>()->Smoke.ShellRadius);
+			UE_LOG(LogMilSim, Log, TEXT("%s: Nebelwurfanlage (noch %d)"), *Vehicle.ToString(), Definition->SmokeLauncherSalvos - Runtime.SmokeSalvosUsed);
+		}
+	}
 	// Insassen: Unterdrueckung durch den Einschlag
 	for (const FMilUnitId Occupant : Runtime.Seats)
 	{
@@ -669,9 +685,10 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			const FMilWeaponStationDef& StationDef = Definition->WeaponStations[s];
 			// Bediener: Sitz dieser Station, handlungsfaehig
 			int32 GunnerIndex = INDEX_NONE;
+			const int32 SeatStation = StationDef.GunnerFromStation >= 0 ? StationDef.GunnerFromStation : s; // Koax-MG (Z-M4)
 			for (int32 Seat = 0; Seat < Definition->Seats.Num() && Seat < Runtime.Seats.Num(); ++Seat)
 			{
-				if (Definition->Seats[Seat].WeaponStation == s && Store.CanAct(Runtime.Seats[Seat]))
+				if (Definition->Seats[Seat].WeaponStation == SeatStation && Store.CanAct(Runtime.Seats[Seat]))
 				{
 					GunnerIndex = Store.IndexOf(Runtime.Seats[Seat]);
 					break;
@@ -683,7 +700,18 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				Station.TargetVehicle = FMilVehicleId();
 				continue;
 			}
-			MilSim::Weapons::Tick(Station.Weapon, Station.Stats, StepSeconds);
+			float CycleSeconds = StepSeconds;
+			if (StationDef.bNeedsLoader)
+			{
+				// Ladeschuetze (Z-M4): ohne handlungsfaehigen Ladeschuetzen laeuft das Nachladen langsamer
+				bool bLoader = false;
+				for (int32 Seat = 0; Seat < Definition->Seats.Num() && Seat < Runtime.Seats.Num() && !bLoader; ++Seat)
+				{
+					bLoader = Definition->Seats[Seat].Role == MilSimTags::SeatRole_Loader && Store.CanAct(Runtime.Seats[Seat]);
+				}
+				CycleSeconds *= bLoader ? 1.f : StationDef.NoLoaderCycleFactor;
+			}
+			MilSim::Weapons::Tick(Station.Weapon, Station.Stats, CycleSeconds);
 			const FVector Muzzle = Transform.Location + FVector(0.f, 0.f, StationDef.MountHeight);
 			const FGameplayTag& Faction = Identity.Faction;
 			if (StationDef.Weapon && StationDef.Weapon->Secondary.bIndirect)
@@ -742,11 +770,44 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				Station.SearchCooldown += bHasTarget ? 2.f : 1.f;
 				Station.TargetUnit = FMilUnitId();
 				Station.TargetVehicle = FMilVehicleId();
-				if (CurrentGridGroups.IsValidIndex(GunnerIndex))
+				auto SearchVehicles = [&]()
+				{
+					float BestPenetration = Station.Stats.Penetration;
+					for (const FMilAmmoLoad& Load : StationDef.Ammo)
+					{
+						BestPenetration = FMath::Max(BestPenetration, Load.Ammo ? Load.Ammo->Penetration : 0.f);
+					}
+					float BestDistance = Station.Stats.EffectiveRange;
+					VehicleGrid.QueryRadius(Muzzle, Station.Stats.EffectiveRange, VehicleQueryScratch);
+					for (const int32 tv : VehicleQueryScratch)
+					{
+						if (VStore.GetIdentities()[tv].Faction == Faction || VStore.GetStates()[tv].bDestroyed
+							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum())
+						{
+							continue;
+						}
+						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
+						if (Distance < BestDistance && LineOfSightBudget > 0)
+						{
+							--LineOfSightBudget;
+							if (HasLineOfSight(Muzzle, GetVehicleAimPoint(tv)))
+							{
+								BestDistance = Distance;
+								Station.TargetVehicle = VStore.GetIdentities()[tv].Id;
+							}
+						}
+					}
+				};
+				if (StationDef.bPreferVehicles)
+				{
+					SearchVehicles(); // Kanone (Z-M4): Fahrzeuge zuerst
+				}
+				QueryScratch.Reset();
+				if (!Station.TargetVehicle.IsValid() && CurrentGridGroups.IsValidIndex(GunnerIndex))
 				{
 					Grid.QueryRadiusInGroups(Muzzle, Station.Stats.EffectiveRange, CurrentGridGroups[GunnerIndex], QueryScratch);
 				}
-				else
+				else if (!Station.TargetVehicle.IsValid())
 				{
 					Grid.QueryRadius(Muzzle, Station.Stats.EffectiveRange, QueryScratch);
 				}
@@ -798,33 +859,9 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						break;
 					}
 				}
-				if (!Station.TargetUnit.IsValid())
+				if (!Station.TargetUnit.IsValid() && !StationDef.bPreferVehicles)
 				{
-					float BestPenetration = Station.Stats.Penetration;
-					for (const FMilAmmoLoad& Load : StationDef.Ammo)
-					{
-						BestPenetration = FMath::Max(BestPenetration, Load.Ammo ? Load.Ammo->Penetration : 0.f);
-					}
-					float BestDistance = Station.Stats.EffectiveRange;
-					VehicleGrid.QueryRadius(Muzzle, Station.Stats.EffectiveRange, VehicleQueryScratch);
-					for (const int32 tv : VehicleQueryScratch)
-					{
-						if (VStore.GetIdentities()[tv].Faction == Faction || VStore.GetStates()[tv].bDestroyed
-							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum())
-						{
-							continue;
-						}
-						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
-						if (Distance < BestDistance && LineOfSightBudget > 0)
-						{
-							--LineOfSightBudget;
-							if (HasLineOfSight(Muzzle, GetVehicleAimPoint(tv)))
-							{
-								BestDistance = Distance;
-								Station.TargetVehicle = VStore.GetIdentities()[tv].Id;
-							}
-						}
-					}
+					SearchVehicles();
 				}
 				bHasTarget = TargetPoint(Aim);
 				if (bHasTarget)
@@ -886,6 +923,18 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			const FVector Direction = MilSim::Ballistics::DisperseDirection(Aim - Muzzle, Dispersion, Random);
 			Station.RandomSeed = Random.GetCurrentSeed();
 			FireRound(Muzzle, Direction, FVector::Dist(Muzzle, Aim), Station.Stats, Damage, Penetration, GunnerIndex, Identity.Id, Faction, Grid);
+			if (AmmoDef && AmmoDef->SplashRadius > 0.f && !Station.TargetVehicle.IsValid())
+			{
+				// Sprenggranate (Z-M4): Splitter am Einschlag (Hindernis bzw. Zielpunkt)
+				const float AimDistance = static_cast<float>(FVector::Dist(Muzzle, Aim));
+				const FVector Impact = Muzzle + Direction * FMath::Min(TraceWorld(Muzzle, Direction, AimDistance + 200.f), AimDistance);
+				FMilGrenadeParams Blast;
+				Blast.Damage = Damage;
+				Blast.LethalRadius = AmmoDef->SplashRadius * 0.3f;
+				Blast.FragRadius = AmmoDef->SplashRadius;
+				ApplyBlast(Impact, Blast, Faction, Station.Stats.WeaponClass, INDEX_NONE); // inkl. Bauwerke
+				OnExplosion.Broadcast(Impact, AmmoDef->SplashRadius);
+			}
 		}
 	}
 }

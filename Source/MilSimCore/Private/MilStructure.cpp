@@ -23,7 +23,7 @@ namespace MilSim::Structure
 		{
 			return EMilStructureThreat::Indirect;
 		}
-		if (Name.EndsWith(TEXT(".AntiTank")) || Name.EndsWith(TEXT(".Explosive")))
+		if (Name.EndsWith(TEXT(".AntiTank")) || Name.EndsWith(TEXT(".Explosive")) || Name.EndsWith(TEXT(".Cannon"))) // Panzerkanone (Z-M4)
 		{
 			return EMilStructureThreat::AntiTank;
 		}

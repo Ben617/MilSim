@@ -176,6 +176,21 @@ struct MILSIMCORE_API FMilWeaponStationDef
 	// Mitgefuehrte Munition je Sorte
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
 	TArray<FMilAmmoLoad> Ammo;
+
+	// Turm (Z-M4): Fahrzeuge vor Soldaten bekaempfen (Kanone); Soldaten uebernimmt das Koax-MG
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bPreferVehicles = false;
+
+	// Bedient vom Schuetzen einer anderen Station (Koax-MG: Richtschuetze der Kanone); -1 = eigener Sitz
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	int32 GunnerFromStation = -1;
+
+	// Ladeschuetze (Sitz MilSim.SeatRole.Loader) noetig; ohne ihn laeuft der Waffenzyklus (Nachladen) mit NoLoaderCycleFactor
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station")
+	bool bNeedsLoader = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Station", meta = (ClampMin = "0.05", ClampMax = "1", EditCondition = "bNeedsLoader"))
+	float NoLoaderCycleFactor = 0.5f;
 };
 
 // Faktoren je Untergrund (P5-M4)
@@ -382,6 +397,10 @@ public:
 	// z. B. Panzerfaust bzw. Sprengladung gegen einen Jeep; 0 = aus
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0"))
 	float CatastrophicDamage = 0.f;
+
+	// Nebelwurfanlage (Z-M4): bei Beschuss automatisch eine Nebelwand zwischen Fahrzeug und Schuetzen (Salven)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0"))
+	int32 SmokeLauncherSalvos = 0;
 
 	float DamageFactorFor(const FGameplayTag& WeaponClass) const
 	{
