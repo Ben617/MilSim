@@ -10,7 +10,7 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 | Debug-Panel (Tab) | Zeile „Sim-Schritt … / Frame … / Darstellung … / HUD …“ |
 | `stat MilSim` | Konsole im Spiel: Zykluszähler je Abschnitt |
 | Unreal Insights | Bereiche `MilSim_<Abschnitt>` (z. B. `-trace=cpu`) |
-| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order\|Far\|Assault\|Mech\|Tactics\|Combined\|Supply\|Fortified\|Armor\|Urban\|Brigade> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
+| `MilSim.Bench.Run <Idle\|Move\|Fight\|Order\|Far\|Assault\|Mech\|Tactics\|Combined\|Supply\|Fortified\|Armor\|Urban\|Brigade\|Mech2> <Soldaten> [Schritte]` | blockierender Lauf in der aktuellen Karte; Bericht `Saved/Benchmarks/Bench_*.json`, Sammeltabelle `Saved/Benchmarks/summary.csv` |
 | `MilSim.Bench.Spawn <Soldaten>`, `MilSim.Bench.Orders <Lastfall>`, `MilSim.Bench.Report` | Lastszenario im laufenden Spiel aufbauen (Sichtprüfung, Darstellung mit GPU), Statistik ins Log |
 | Lasttests | `Automation RunTests MilSimPerf.` (headless, ~4 min): `MilSimPerf.Stress.<Lastfall>_<N>` (24 Läufe à 600 Schritte) und `MilSimPerf.Frame.Fight_<N>` (10 s Echtzeit) |
 
@@ -26,15 +26,20 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Fortified** – Verteidiger in Gräben, Angreifer nach Doktrin (ENG-M7)
 - **Urban** – je Zug der Seite 1 ein Mehrfamilien- und ein Wohnhaus 15 m hinter der Front (Front nach Westen), der Zug besetzt das erste; Seite 0 greift nach Doktrin 200 m an, die Ortskampf-KI räumt; Kampf/KI an (H-M7)
 - **Brigade** – Bataillone (256 Soldaten) je Seite mit dreifachem Abstand; Seite 0 greift je Bataillon nach Doktrin 200 m an (Ketten Bataillon → Kompanie → Zug → Gruppe), Seite 1 führt die Führungs-KI (Verteidigen, Angriff mit Schwerpunkt, Verzögern); Meldungen laufen mit; Kampf/KI an (D-M8)
+- **Mech2** – Züge aus drei Panzergrenadiergruppen (Schützenpanzer) und einer Panzerbesatzung, aufgesessen, Angriff nach Doktrin 200 m vor; Maschinenkanonen, Lenkflugkörper; Kampf/KI an (A-M11)
 - **Armor** – Züge mit drei motorisierten Gruppen und einer Panzerbesatzung (aufgesessen, 4 Fahrzeuge je Zug), je zwei Züge eine Nebelwolke 60 m vor der Front, alle schnell 100 m vor; Kampf/KI an (Z-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6).
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
+
+## Stand der Budgets (Abschluss Kapitel A Landstreitkräfte, A-M11, 2026-10-19)
+
+Alle 15 Lastfälle mit 5 000 Soldaten bestanden (`Result={Success}` geprüft; Mittel / p99 in ms): Mech2 **7,35 / 12,79** (neu, Ziel ≤ 9 / ≤ 13); Mech 7,70 / 11,14, Armor 7,38 / 10,79, Supply 6,12 / 11,04, Brigade 6,05 / 10,41, Combined 5,52 / 11,44, Fight 5,44 / 9,29, Assault 4,49 / 7,78, Tactics 4,10 / 6,08, Urban 3,54 / 6,24, Fortified 3,52 / 6,03, Order 3,43 / 5,45, Move 3,10 / 5,10, Idle 2,48 / 3,93, Far 2,12 / 3,66. Fahrzeugsysteme, Sensoren und Sanität laufen 1 Hz bzw. nur bei vorhandenen Geräten/Verwundeten; die Fahrzeugoptik aufgesessener Beobachter (A-M5) ändert die Erkennung in Mech/Armor.
 
 ## Stand der Budgets (Abschluss Kapitel D Kommandostrukturen, D-M8, 2026-10-19)
 

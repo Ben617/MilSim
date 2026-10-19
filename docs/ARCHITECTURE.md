@@ -459,6 +459,23 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel A Landstreitkräfte (A-M1 … A-M11)
+
+| Baustein | Aufgabe |
+|---|---|
+| Datenmodell | `UMilVehicleDefinition::VehicleRole/Capabilities/SetupSeconds/MastHeight/HasCapability`; Station `bVehiclesOnly/bPreferAir/bAirOnly/bNeedsRadar`; Waffe `bGuided/GuidedSpeed/bFireAndForget/MinRange`; Schnee-Rückfall in `MilSim::VehicleMovement::FindSurfaceFactors` |
+| Schnee (Infanterie) | `UMilMovementSubsystem::SurfaceFactors` (1 Hz gestaffelt, nur mit `UMilSurfaceSubsystem::HasVolumeWith(Snow)`), `UMilSimSettings::InfantrySnowSpeedFactor` |
+| Absitzen unter Feuerschutz | `UMilCrewSubsystem::ExecuteDismount` (Fahrer/Richtschütze bleiben bei Fähigkeit `Dismount`), `FSupport`/`UpdateSupports`, Entgegenfahren in `ExecuteMount` |
+| Lenkflugkörper | `UMilCombatSubsystem::LaunchGuided/StepGuided`, `FGuidedMissile`, `NumGuidanceLost`; Zielwahl nur Fahrzeuge (Soldat und Station) |
+| Fahrzeugoptik | `UMilPerceptionSubsystem::UpdateSpotting`: aufgesessene Beobachter mit Sichtweite und Augenhöhe des Fahrzeugs (+ Mast) |
+| Fahrzeugsysteme | `UMilVehicleSystemsSubsystem` (nach der Fahrzeugbewegung): Deichsel (`StartTow/Unhitch/GetTowSpeedFactor`), Aufbau (`IsOperational/GetSetupProgress`), Stellungswechsel (`SetRelocate`), Sensoren (`HasRadarCoverage`, Artillerieortung über `UMilCombatSubsystem::GetRecentLaunches`), Fernmelde/ELOKA (`GetCommandDelayFactor`, Peilen), Brücken (`StartLayBridge/StartRecoverBridge`) |
+| Pioniersystem | `UpdateCrushing` (Pionierpanzer räumt Sperren), `UpdateMinefields` (Minenräumpanzer legt Gassen entlang der Fahrspur) |
+| Befehlssystem | Faktor aus Fernmelde/ELOKA im Befehlsverzug, Kommando-Lkw als Gefechtsstand (`LostCommandPosts`); Befehle `MilSim.Command.{Tow, Unhitch, ToggleRelocate, LayBridge, RecoverBridge}` |
+| Sanität | `UMilMedicalSubsystem` (Verwundete, Erste Hilfe, Sanitätsfahrzeuge, Verbandsplatz), Eingriff in `UMilUnitSubsystem::ApplyDamage`; Szenario `bWounding` |
+| Lastfall | `EMilBenchmarkScenario::Mech2`, `UMilSimSettings::BenchmarkMech2Template` |
+
+Tests: Core `MilSim.Core.Land.Catalog`; PIE `MilSim.Game.Integration.{LightVehicles, DismountCover, GuidedMissile, Recon, TowArtillery, AirDefense, CommsEW, EngineerVehicles, RecoveryMedical, LandMap}`; Lasttest `MilSimPerf.Stress.Mech2_*`.
+
 ## Kapitel D Kommandostrukturen (D-M1 … D-M8)
 
 | Baustein | Aufgabe |

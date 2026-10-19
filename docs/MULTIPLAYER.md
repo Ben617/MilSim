@@ -73,6 +73,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Besetzung, Räumen, Schadensstufen, Durchbrüche und Brücken sind Serverzustand im Pioniersystem; Clients brauchen je Gebäude Stufe, stehende Geschosse, Durchbrüche und je Besetzer den Platz (Darstellung an Fenster/Dach). Navmesh-Änderungen (Trümmer) folgen auf allen Rechnern aus dem Gebäudezustand.
 - Innenplätze sind verdeckt: Positionen dieser Soldaten nicht an die Gegenseite senden.
 
+## Kapitel A Landstreitkräfte
+
+- Deichsel, Aufbauzustand, Brückenaufträge und Stellungswechsel sind Serverzustand (`UMilVehicleSystemsSubsystem`); Clients brauchen je Fahrzeug Zustand (gekoppelt, im Aufbau, betriebsbereit) und die gelegten Brücken (Bauwerke).
+- Lenkflugkörper sind wenige Serverobjekte; Clients brauchen Start, Flugbahn (Ort je Netzschritt) und Einschlag.
+- Radar-, Ortungs- und Peilkontakte nur an die eigene Fraktion; Stören/Relais wirken serverseitig über den Befehlsverzug.
+- Verwundete: Zustand (verwundet, stabilisiert, aufgenommen) je Soldat an die eigene Fraktion; der Gegner sieht nur „ausgefallen“.
+
 ## Kapitel D Kommandostrukturen
 
 - Steuerungsmittel sind Serverzustand je Fraktion und gehen nur an diese Fraktion (Gegner sehen sie nicht); Zeichnen und Löschen werden später zu Befehlsanforderungen (heute direkter Aufruf im PlayerController).
