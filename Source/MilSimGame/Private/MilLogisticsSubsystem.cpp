@@ -328,6 +328,7 @@ void UMilLogisticsSubsystem::SubmitMove(const FResupplyTask& Task, const FVector
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Task.Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Task.Units;
 		Move.Vehicles = Task.Vehicles;
 		Move.TargetLocation = Destination;
@@ -643,6 +644,7 @@ bool UMilLogisticsSubsystem::StartRepair(TConstArrayView<FMilUnitId> Units, FMil
 			FMilCommandRequest Move;
 			Move.IssuerFaction = Faction;
 			Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 			Move.Units = Walk;
 			Move.TargetLocation = Location;
 			Commands->SubmitRequest(Move);

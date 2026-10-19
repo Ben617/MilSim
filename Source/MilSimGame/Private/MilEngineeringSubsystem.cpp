@@ -406,6 +406,7 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Task.Workers;
 		Move.TargetLocation = Location;
 		Commands->SubmitRequest(Move);
@@ -571,6 +572,7 @@ bool UMilEngineeringSubsystem::StartClearLane(TConstArrayView<FMilUnitId> Units,
 			FMilCommandRequest Move;
 			Move.IssuerFaction = Faction;
 			Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 			Move.Units = Workers;
 			Move.TargetLocation = Lane.Start;
 			Commands->SubmitRequest(Move);
@@ -692,6 +694,7 @@ void UMilEngineeringSubsystem::UpdateMinefields()
 					FMilCommandRequest Move;
 					Move.IssuerFaction = Task.Faction;
 					Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 					Move.Units = Task.Workers;
 					Move.TargetLocation = Front;
 					Commands->SubmitRequest(Move);
@@ -756,6 +759,7 @@ bool UMilEngineeringSubsystem::StartDefuse(TConstArrayView<FMilUnitId> Units, co
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Workers;
 		Move.TargetLocation = IEDs[Best].Location;
 		Commands->SubmitRequest(Move);
@@ -1251,6 +1255,7 @@ int32 UMilEngineeringSubsystem::StartLayMines(TConstArrayView<FMilUnitId> Units,
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Workers;
 		Move.TargetLocation = Location;
 		Commands->SubmitRequest(Move);
@@ -1443,6 +1448,7 @@ int32 UMilEngineeringSubsystem::StartPlaceIED(TConstArrayView<FMilUnitId> Units,
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = { Worker };
 		Move.TargetLocation = Location;
 		Commands->SubmitRequest(Move);
@@ -1717,6 +1723,7 @@ int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, c
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Movers;
 		Move.TargetLocation = NearestEntrance(Structure, Centroid);
 		ApproachId = Commands->SubmitRequest(Move).CommandId;
@@ -1907,6 +1914,7 @@ bool UMilEngineeringSubsystem::StartClearing(TConstArrayView<FMilUnitId> Units, 
 		FMilCommandRequest Move;
 		Move.IssuerFaction = Faction;
 		Move.CommandType = MilSimTags::Command_MoveFast;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
 		Move.Units = Attackers;
 		Move.TargetLocation = NearestEntrance(Structures[s], Centroid);
 		Task.Approach = Commands->SubmitRequest(Move).CommandId;

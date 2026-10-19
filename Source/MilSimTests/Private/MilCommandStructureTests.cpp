@@ -14,6 +14,8 @@
 #include "MilOrgTemplate.h"
 #include "MilSimulationSubsystem.h"
 #include "MilOrderSubsystem.h"
+#include "MilCommandDelay.h"
+#include "MilScenarioSettingsActor.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -397,6 +399,74 @@ bool FMilDelayAssemblyIntegrationTest::RunTest(const FString& Parameters)
 			Inside += FVector::Dist2D(C.Units->GetStore().FindTransform(U)->Location, Area) < 10000.f ? 1 : 0; // Verfuegungsraum 100 m
 		}
 		TestTrue(FString::Printf(TEXT("Im Verfuegungsraum (%d von %d)"), Inside, Total), Inside >= Total * 0.8f);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// D-M4: Befehlsverzug ueber die Ebenen (Kern)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommandDelayCoreTest, "MilSim.Core.CommandDelay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommandDelayCoreTest::RunTest(const FString& Parameters)
+{
+	const FGameplayTag Battalion = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Battalion"));
+	const FGameplayTag Company = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company"));
+	const FGameplayTag Squad = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Squad"));
+	TestEqual(TEXT("Kompanie 10 s"), MilSim::CommandDelay::PathSeconds({ Company }), 10.f, 0.01f);
+	TestEqual(TEXT("Durchgriff Bataillon -> Kompanie -> Gruppe summiert"), MilSim::CommandDelay::PathSeconds({ Battalion, Company, Squad }), 40.f, 0.01f);
+	TestEqual(TEXT("Ausfall Bataillon 3 min"), MilSim::CommandDelay::OutageSeconds(Battalion), 180.f, 0.01f);
+	return true;
+}
+
+// D-M4: Befehlsverzug im Szenario und Ausfall des Gefechtsstands
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCommandDelayIntegrationTest, "MilSim.Game.Integration.CommandDelay",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCommandDelayIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilCommandTest;
+	if (!OpenMap(*this))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		AMilScenarioSettingsActor* Scenario = C.World->SpawnActor<AMilScenarioSettingsActor>();
+		Scenario->bCommandDelay = true;
+		const FMilOrgId Company = C.Spawn(TEXT("DA_Org_Company"), FVector(-6000.f, 0.f, 0.f));
+		auto Moving = [&]()
+		{
+			int32 N = 0;
+			for (const FMilUnitId U : C.UnitsOf(Company)) { N += C.Units->GetStore().FindPath(U)->HasRemainingWaypoints() || C.Units->GetStoreMutable().FindMovementMutable(U)->Velocity.SizeSquared2D() > 100.f ? 1 : 0; }
+			return N;
+		};
+		const FVector Start = C.CenterOf(Company);
+		TestTrue(TEXT("Befehl angenommen"), C.Order(MilSimTags::Command_Move, Company, Start + FVector(4000.f, 0.f, 0.f)));
+		C.Simulation->RunStepsImmediately(140);
+		TestEqual(TEXT("Nach 7 s noch unterwegs (Kompanie 10 s)"), Moving(), 0);
+		TestTrue(TEXT("Restverzug angezeigt"), C.Commands->GetPendingDelaySeconds(Company) > 0.f);
+		C.Simulation->RunStepsImmediately(80);
+		TestTrue(TEXT("Nach 11 s in Bewegung"), Moving() > 0);
+		C.Simulation->RunStepsImmediately(600);
+		// Kompaniefuehrer faellt: Gefechtsstand 60 s aus, Befehle zusaetzlich verzoegert
+		const FMilUnitId Leader = C.Orgs->GetModel().FindOrg(Company)->Commander;
+		C.Units->ApplyDamage(Leader, 100000.f);
+		C.Simulation->RunStepsImmediately(40);
+		TestTrue(TEXT("Gefechtsstand ausgefallen"), C.Commands->IsCommandPostOut(Company));
+		TestTrue(TEXT("Zweiter Befehl angenommen"), C.Order(MilSimTags::Command_Move, Company, Start));
+		const float BeforeX = static_cast<float>(C.CenterOf(Company).X);
+		C.Simulation->RunStepsImmediately(600);
+		TestTrue(FString::Printf(TEXT("Nach 30 s noch nicht zurueck (%.0f m)"), (BeforeX - C.CenterOf(Company).X) / 100.f), C.CenterOf(Company).X > BeforeX - 1000.f);
+		C.Simulation->RunStepsImmediately(1500);
+		TestTrue(FString::Printf(TEXT("Nach 105 s zurueckgegangen (%.0f m)"), (BeforeX - C.CenterOf(Company).X) / 100.f), C.CenterOf(Company).X < BeforeX - 1500.f);
+		TestFalse(TEXT("Stellvertreter fuehrt"), C.Commands->IsCommandPostOut(Company));
 		return true;
 	}));
 	Finish();

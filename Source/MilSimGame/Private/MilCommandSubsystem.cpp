@@ -6,6 +6,8 @@
 #include "MilLogisticsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilControlMeasureSubsystem.h"
+#include "MilCommandDelay.h"
+#include "MilScenarioSettingsActor.h"
 #include "MilSimProfiling.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
@@ -112,6 +114,13 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 	FPendingCommand& Pending = PendingCommands.AddDefaulted_GetRef();
 	Pending.Id = Result.CommandId;
 	Pending.Request = Request;
+	// Befehlsverzug (D-M4): ueber den Befehlsweg bis zum befohlenen Verband, plus ausgefallene Gefechtsstaende
+	const float Delay = ComputeDelaySeconds(Request, Units);
+	Pending.ExecuteAtStep = CommandStep + FMath::CeilToInt(Delay * 20.f);
+	if (Delay > 0.f)
+	{
+		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s %s: unterwegs (%.0f s)"), *Result.CommandId.ToString(), *Request.CommandType.ToString(), Delay);
+	}
 	Pending.Request.Units = MoveTemp(Units);
 	return Result;
 }
@@ -212,6 +221,11 @@ void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Reques
 
 void UMilCommandSubsystem::ProcessPendingCommands()
 {
+	++CommandStep;
+	if (CommandStep % 20 == 0)
+	{
+		UpdateCommandPosts(); // Gefechtsstaende (D-M4)
+	}
 	if (++ChainStepCounter >= 40 && !Chains.IsEmpty())
 	{
 		ChainStepCounter = 0;
@@ -224,6 +238,21 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 	// Austauschen: Ausfuehrung darf (indirekt) neue Befehle einreihen; diese laufen im naechsten Schritt
 	TArray<FPendingCommand> ToExecute = MoveTemp(PendingCommands);
 	PendingCommands.Reset();
+	// Befehlsverzug (D-M4): noch nicht faellige Befehle bleiben in der Warteschlange (Reihenfolge erhalten)
+	TArray<FPendingCommand> NotDue;
+	for (int32 k = ToExecute.Num() - 1; k >= 0; --k)
+	{
+		if (ToExecute[k].ExecuteAtStep > CommandStep)
+		{
+			NotDue.Insert(ToExecute[k], 0);
+			ToExecute.RemoveAt(k);
+		}
+	}
+	ON_SCOPE_EXIT
+	{
+		NotDue.Append(MoveTemp(PendingCommands));
+		PendingCommands = MoveTemp(NotDue);
+	};
 
 	int32 UnitsThisStep = 0;
 	int32 Executed = 0;
@@ -1126,6 +1155,7 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 	// Kette fuer die Neuplanung merken (D-M3)
 	FChainInfo& Chain = Chains.AddDefaulted_GetRef();
 	Chain.Parent = CommandId;
+	Chain.Org = Org;
 	Chain.Template = Request;
 	Chain.Forward = ((Target - ParentCenter) * FVector(1.f, 1.f, 0.f)).GetSafeNormal();
 	Chain.ReserveDistance = Doctrine.ReserveDistance;
@@ -1634,6 +1664,10 @@ void UMilCommandSubsystem::UpdateChains()
 			continue;
 		}
 		const bool bDelay = Chain.Template.CommandType == MilSimTags::Command_Delay;
+		if (IsOrgInOutage(Chain.Org))
+		{
+			continue; // Gefechtsstand ausgefallen (D-M4): die Teile fuehren den letzten Auftrag weiter
+		}
 		for (FChainChild& Child : Chain.Children)
 		{
 			if (Child.bDone || Child.Initial <= 0 || (Child.Role != EMilTaskRole::Maneuver && Child.Role != EMilTaskRole::Sector))
@@ -1695,7 +1729,7 @@ void UMilCommandSubsystem::UpdateChains()
 void UMilCommandSubsystem::CommitReserve(FMilCommandId ParentId, const FVector& ChildTarget)
 {
 	FChainInfo* Chain = Chains.FindByPredicate([ParentId](const FChainInfo& C) { return C.Parent == ParentId; });
-	if (!Chain || Chain->Template.CommandType == MilSimTags::Command_Delay)
+	if (!Chain || Chain->Template.CommandType == MilSimTags::Command_Delay || IsOrgInOutage(Chain->Org))
 	{
 		return;
 	}
@@ -1732,5 +1766,99 @@ void UMilCommandSubsystem::CommitReserve(FMilCommandId ParentId, const FVector& 
 	++Replans;
 	UE_LOG(LogMilSimCommand, Log, TEXT("Neuplanung %s: Reserve %s uebernimmt fuer %s"), *ParentId.ToString(),
 		*OrganizationSubsystem->GetOrgPath(Reserve->Org), *OrganizationSubsystem->GetOrgPath(Child->Org));
+}
+
+bool UMilCommandSubsystem::IsOrgInOutage(FMilOrgId Org) const
+{
+	const int32* Until = OutageUntil.Find(Org);
+	return Until && *Until > CommandStep;
+}
+
+float UMilCommandSubsystem::ComputeDelaySeconds(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units) const
+{
+	const AMilScenarioSettingsActor* Scenario = AMilScenarioSettingsActor::Find(GetWorld());
+	if (!Scenario || !Scenario->bCommandDelay || Request.bImmediate || Request.IssuerFaction != GetDefault<UMilSimSettings>()->DefaultPlayerFaction)
+	{
+		return 0.f;
+	}
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	TArray<FMilOrgId> TopOrgs;
+	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
+	if (TopOrgs.IsEmpty())
+	{
+		for (const FMilUnitId Unit : Units)
+		{
+			TopOrgs.AddUnique(Model.GetOrgOfUnit(Unit));
+		}
+	}
+	float Delay = 0.f;
+	for (const FMilOrgId Top : TopOrgs)
+	{
+		// Befehlsweg von der Wurzel bis zum befohlenen Verband; ausgefallene Gefechtsstaende verlaengern
+		TArray<FGameplayTag> Echelons;
+		float Outage = 0.f;
+		for (FMilOrgId Org = Top; Org.IsValid(); )
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Org);
+			if (!Node)
+			{
+				break;
+			}
+			Echelons.Insert(Node->Echelon, 0);
+			if (const int32* Until = OutageUntil.Find(Org); Until && *Until > CommandStep)
+			{
+				Outage = FMath::Max(Outage, (*Until - CommandStep) / 20.f);
+			}
+			Org = Node->Parent;
+		}
+		Delay = FMath::Max(Delay, MilSim::CommandDelay::PathSeconds(Echelons) + Outage);
+	}
+	return Delay;
+}
+
+float UMilCommandSubsystem::GetPendingDelaySeconds(FMilOrgId Org) const
+{
+	TArray<FMilUnitId> Members;
+	OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, Members);
+	float Seconds = 0.f;
+	for (const FPendingCommand& Pending : PendingCommands)
+	{
+		if (Pending.ExecuteAtStep > CommandStep && Pending.Request.Units.ContainsByPredicate([&](FMilUnitId U) { return Members.Contains(U); }))
+		{
+			Seconds = FMath::Max(Seconds, (Pending.ExecuteAtStep - CommandStep) / 20.f);
+		}
+	}
+	return Seconds;
+}
+
+void UMilCommandSubsystem::UpdateCommandPosts()
+{
+	// Fuehrerwechsel erkennen: der bisherige Fuehrer ist ausgefallen -> Gefechtsstand faellt fuer OutageSeconds aus
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilOrgId> Stack(Model.GetRootOrgs());
+	while (!Stack.IsEmpty())
+	{
+		const FMilOrgId Org = Stack.Pop(EAllowShrinking::No);
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node)
+		{
+			continue;
+		}
+		Stack.Append(Node->Children);
+		const float Outage = MilSim::CommandDelay::OutageSeconds(Node->Echelon);
+		if (Outage <= 0.f)
+		{
+			continue;
+		}
+		FMilUnitId& Last = LastCommanders.FindOrAdd(Org, Node->Commander);
+		if (Last.IsValid() && Last != Node->Commander && !Store.CanAct(Last))
+		{
+			OutageUntil.Add(Org, CommandStep + FMath::CeilToInt(Outage * 20.f));
+			UE_LOG(LogMilSimCommand, Log, TEXT("Gefechtsstand %s ausgefallen (%.0f s, Stellvertreter %s)"), *OrganizationSubsystem->GetOrgPath(Org), Outage,
+				*Node->Commander.ToString());
+		}
+		Last = Node->Commander;
+	}
 }
 

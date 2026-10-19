@@ -131,6 +131,10 @@ struct MILSIMCORE_API FMilCommandRequest
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	float LaneWidth = 0.f;
+
+	// D-M4: ohne Befehlsverzug (interne Befehle der Systeme, z. B. Anmarsch zum Gebaeude)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	bool bImmediate = false;
 };
 
 USTRUCT(BlueprintType)

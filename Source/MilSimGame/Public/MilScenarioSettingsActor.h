@@ -23,6 +23,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	bool bAntiPersonnelMines = false;
 
+	// Befehlsverzug (D-M4): Befehle des Spielers laufen ueber die Ebenen (Zug 5 s ... Brigade 60 s); aus = sofort (Standard)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bCommandDelay = false;
+
 	// Wind als Geschwindigkeit in cm/s
 	FVector GetWindVelocity() const { return FRotator(0.f, WindDirectionYaw, 0.f).Vector() * WindSpeed * 100.f; }
 
