@@ -39,6 +39,22 @@ AMilStructureActor::AMilStructureActor()
 	Openings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Openings->SetCanEverAffectNavigation(false);
 	Openings->SetCastShadow(false);
+	// H2-M4/M6: Grundriss (Schnittansicht) und Flammen von Anfang an (unsichtbar) - Komponenten zur Laufzeit anzumelden stoert das Navmesh
+	FloorPlan = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FloorPlan"));
+	Flames = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flames"));
+	for (UStaticMeshComponent* Extra : { static_cast<UStaticMeshComponent*>(FloorPlan), Flames.Get() })
+	{
+		Extra->SetupAttachment(Mesh);
+		Extra->SetAbsolute(false, false, true);
+		if (Cube.Succeeded())
+		{
+			Extra->SetStaticMesh(Cube.Object);
+		}
+		Extra->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Extra->SetCanEverAffectNavigation(false);
+		Extra->SetCastShadow(false);
+		Extra->SetVisibility(false);
+	}
 }
 
 bool AMilStructureActor::ApplyNavigation(bool bActive)
@@ -199,17 +215,9 @@ void AMilStructureActor::SetCutaway(bool bCut)
 		return;
 	}
 	bCutaway = bCut;
-	if (bCut && !FloorPlan)
+	if (bCut && FloorPlan->GetInstanceCount() == 0)
 	{
 		// Grundriss des Erdgeschosses (Generator H2-M3): je Raum vier niedrige Wandstuecke (PLATZHALTER)
-		FloorPlan = NewObject<UInstancedStaticMeshComponent>(this, TEXT("FloorPlan"), RF_Transient);
-		FloorPlan->SetupAttachment(Mesh);
-		FloorPlan->SetAbsolute(false, false, true);
-		FloorPlan->SetStaticMesh(Mesh->GetStaticMesh());
-		FloorPlan->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		FloorPlan->SetCanEverAffectNavigation(false);
-		FloorPlan->SetCastShadow(false);
-		FloorPlan->RegisterComponent();
 		const float Bottom = -Mesh->GetRelativeScale3D().Z * 50.f;
 		constexpr float WallHeight = 120.f, Thickness = 20.f;
 		for (const FMilBuildingRoom& Room : Definition->GetLayout().Rooms)
@@ -231,34 +239,17 @@ void AMilStructureActor::SetCutaway(bool bCut)
 	// Wuerfel nur unsichtbar (Kollision fuer Sicht und Schuss bleibt), Marken mit
 	Mesh->SetVisibility(!bCut, false);
 	Openings->SetVisibility(!bCut);
-	if (FloorPlan)
-	{
-		FloorPlan->SetVisibility(bCut);
-	}
+	FloorPlan->SetVisibility(bCut);
 }
 
 void AMilStructureActor::SetFireVisual(float Intensity)
 {
 	if (Intensity <= 0.f)
 	{
-		if (Flames)
-		{
-			Flames->SetVisibility(false);
-		}
+		Flames->SetVisibility(false);
 		return;
 	}
-	if (!Flames)
-	{
-		Flames = NewObject<UStaticMeshComponent>(this, TEXT("Flames"), RF_Transient);
-		Flames->SetupAttachment(Mesh);
-		Flames->SetAbsolute(false, false, true);
-		Flames->SetStaticMesh(Mesh->GetStaticMesh());
-		Flames->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Flames->SetCanEverAffectNavigation(false);
-		Flames->SetCastShadow(false);
-		Flames->RegisterComponent();
-		Flames->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(1.f, 0.35f, 0.05f));
-	}
+	Flames->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(1.f, 0.35f, 0.05f));
 	const FVector2D Half = Definition ? Definition->HalfExtent : FVector2D(100.f);
 	const float Height = 100.f + 300.f * Intensity;
 	Flames->SetVisibility(true);

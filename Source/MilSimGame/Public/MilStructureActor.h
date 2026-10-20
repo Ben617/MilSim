@@ -67,10 +67,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UInstancedStaticMeshComponent> Openings;
 
-	UPROPERTY(Transient)
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UInstancedStaticMeshComponent> FloorPlan;
 
-	UPROPERTY(Transient)
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Flames;
 	bool bCutaway = false;
 

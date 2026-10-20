@@ -28,6 +28,7 @@
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
 #include "MilNavigationUtils.h"
+#include "MilRoadActor.h"
 
 bool UMilEngineeringSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -2775,21 +2776,17 @@ TArray<int32> UMilEngineeringSubsystem::SpawnSettlementBlock(const UMilSettlemen
 			Indices.Add(Actor->GetStructureIndex());
 		}
 	}
-	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
-	static const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
+	// Ortschaftsbausteine 2.0 (H2-M8): Strassenstreifen als Strassen des Strassennetzes (Navmesh-Vorzug fuer Fahrzeuge, Untergrund Strasse);
+	// die Enden der Streifen sind die Anschlusspunkte an das Strassennetz der Karte
 	for (const FMilSettlementRoad& Strip : Block.Roads)
 	{
 		const FTransform Transform = MilSim::Settlement::EntryTransform(Origin, Yaw, Strip.Offset, Strip.Yaw);
-		AMilSurfaceVolume* Volume = GetWorld()->SpawnActor<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), Transform);
-		if (Volume && Road.IsValid())
+		if (AMilRoadActor* RoadActor = GetWorld()->SpawnActorDeferred<AMilRoadActor>(AMilRoadActor::StaticClass(), Transform))
 		{
-			Volume->Surface = Road;
-			Volume->Priority = 1;
-			Volume->Box->SetBoxExtent(FVector(Strip.HalfExtent.X, Strip.HalfExtent.Y, 300.f));
-			if (Surfaces)
-			{
-				Surfaces->RegisterVolume(Volume);
-			}
+			RoadActor->Points = { FVector(-Strip.HalfExtent.X, 0.f, 0.f), FVector(Strip.HalfExtent.X, 0.f, 0.f) };
+			RoadActor->RoadClass = EMilRoadClass::Town;
+			RoadActor->Width = Strip.HalfExtent.Y * 2.f;
+			RoadActor->FinishSpawning(Transform);
 		}
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Ortschaftsbaustein %s bei %s: %d Bauwerke, %d Strassen"), *Block.DisplayName.ToString(), *Origin.ToCompactString(), Indices.Num(), Block.Roads.Num());

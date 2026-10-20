@@ -31,6 +31,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // Seite 1 fuehrt die Fuehrungs-KI (Verteidigen/Angriff mit Schwerpunkt, Reserve); Meldungen laufen mit; Kampf/KI an
 	Mech2,     // Kapitel Land (A-M11): Panzergrenadierzuege (drei Gruppen mit Schuetzenpanzer, eine Panzerbesatzung), aufgesessen, Angriff nach
 	           // Doktrin 200 m vor; Maschinenkanonen, Lenkflugkoerper, Absitzen; Kampf/KI an
+	Urban2,    // Kapitel H2 (H2-M8): wie Urban mit begehbaren Gebaeuden (Laufwege), Seite 0 raeumt das gegenueberliegende Gebaeude Raum fuer
+	           // Raum; Gebaeude aus BenchmarkUrban2Buildings (Plattenbau, Schule, Scheune - Brand moeglich); Kampf/KI an
 };
 
 USTRUCT()
@@ -136,7 +138,8 @@ private:
 	// Lastfall Armor: je zwei Verbaende eine Nebelwolke vor der eigenen Front
 	void SpawnSmokeScreens();
 	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen
-	void SpawnUrban(struct FMilBenchmarkResult& Result);
+	void SpawnUrban(struct FMilBenchmarkResult& Result, bool bUrban2 = false);
+	TArray<FVector> UrbanTargets; // Urban2: besetzte Gebaeude der Seite 1 (Ziele des Raeumens)
 	TArray<FMilOrgId> LogisticsTeams[2];
 
 	TArray<FMilOrgId> SpawnedOrgs[2];

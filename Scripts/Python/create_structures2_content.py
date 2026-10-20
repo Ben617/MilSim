@@ -6,6 +6,8 @@ H2-M3: Gebaeudegenerator - Vorgaben (Raumgroesse, Halle, Fenster, Innen-/Dachpla
 H2-M6: Brand - Entzuendlichkeit je Gebaeude- bzw. Gelaendetyp (Holz hoch, Beton niedrig).
 H2-M7: neue Typen - Gebaeude aus dem Generator (Schule, Bahnhof, Plattenbau, Kirchturm, Schutzraum, Hangar, Silo, Gewaechshaus, Ruine) und
        Gelaende/Infrastruktur (Bahndamm, Graben, Boeschung, Masten, Allee, Stein-/Holzhaufen, Wrack, Kontrollpunkt).
+H2-M8: Ortschaftsbausteine 2.0 - Platz, Plattenbausiedlung, Bahnhof, Ortseingang (Strassenstreifen werden zur Laufzeit zu Strassen des
+       Strassennetzes, AMilRoadActor).
 
 Voraussetzung: create_structures_content.py (DA_Terrain_Bridge).
 Ausfuehren (Editor geschlossen):
@@ -265,12 +267,79 @@ def create_new_terrain():
         log("Gelaende {}".format(display))
 
 
+# ---------------------------------------------------------------- H2-M8 Ortschaftsbausteine 2.0
+
+SETTLEMENTS = DATA_ROOT + "/Settlements"
+
+
+def entry(structure, x, y, yaw=0.0):
+    e = unreal.MilSettlementEntry()
+    e.set_editor_property("structure", load(DATA_ROOT + "/Structures/" + structure))
+    e.set_editor_property("offset", unreal.Vector2D(x * 100.0, y * 100.0))
+    e.set_editor_property("yaw", yaw)
+    return e
+
+
+def road(x, y, hx, hy, yaw=0.0):
+    r = unreal.MilSettlementRoad()
+    r.set_editor_property("offset", unreal.Vector2D(x * 100.0, y * 100.0))
+    r.set_editor_property("half_extent", unreal.Vector2D(hx * 100.0, hy * 100.0))
+    r.set_editor_property("yaw", yaw)
+    return r
+
+
+# (Name, halbe Ausdehnung m, Eintraege, Strassen) - Ort in m, X vorn
+BLOCKS2 = {
+    "DA_Settlement_Square": ("Marktplatz", (45.0, 45.0),
+        [("DA_Building_School", 0, 30, 180), ("DA_Building_ChurchTower", -25, -25, 0), ("DA_Building_Church", 5, -30, 0),
+         ("DA_Building_Rowhouse", -32, 5, 90), ("DA_Building_Rowhouse", -32, 15, 90), ("DA_Building_House", 32, 8, -90),
+         ("DA_Building_Ruin", 32, -12, -90), ("DA_Terrain_Wreck", 8, 6, 30), ("DA_Terrain_Avenue", 0, -8, 90)],
+        [(0, 0, 45, 4), (0, 0, 4, 45, 0)]),
+    "DA_Settlement_Plattenbau": ("Plattenbausiedlung", (60.0, 50.0),
+        [("DA_Building_Plattenbau", -30, -30, 90), ("DA_Building_Plattenbau", 30, -30, 90), ("DA_Building_Plattenbau", -30, 30, 90),
+         ("DA_Building_School", 30, 32, 0), ("DA_Building_Shelter", 0, 0, 0), ("DA_Terrain_PowerPole", 15, 12, 0),
+         ("DA_Terrain_PowerPole", -15, 12, 0)],
+        [(0, 12, 60, 4), (0, -12, 60, 4)]),
+    "DA_Settlement_Station": ("Bahnhof", (60.0, 35.0),
+        [("DA_Building_Station", 0, -14, 0), ("DA_Terrain_RailEmbankment", 0, 8, 90), ("DA_Terrain_RailEmbankment", 42, 8, 90),
+         ("DA_Terrain_RailEmbankment", -42, 8, 90), ("DA_Building_Warehouse", 38, -20, 0), ("DA_Terrain_WoodPile", -30, -6, 0),
+         ("DA_Building_Silo", -45, -22, 0)],
+        [(0, -28, 60, 3)]),
+    "DA_Settlement_Checkpoint": ("Ortseingang mit Kontrollpunkt", (30.0, 20.0),
+        [("DA_Terrain_Checkpoint", 0, 6, 90), ("DA_Terrain_Checkpoint", 0, -6, 90), ("DA_Terrain_Wreck", 14, 9, 20),
+         ("DA_Building_House", -18, 14, 0), ("DA_Building_Greenhouse", -16, -14, 90), ("DA_Terrain_Ditch", 10, -16, 90),
+         ("DA_Terrain_Embankment", 20, 14, 90)],
+        [(0, 0, 30, 3)]),
+}
+
+
+def get_or_create_in(folder, name, cls):
+    path = "{}/{}".format(folder, name)
+    if eal.does_asset_exist(path):
+        return eal.load_asset(path)
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", cls)
+    return asset_tools.create_asset(name, folder, cls, factory)
+
+
+def create_settlements2():
+    for name, (display, half, entries, roads) in BLOCKS2.items():
+        asset = get_or_create_in(SETTLEMENTS, name, unreal.MilSettlementBlock)
+        asset.set_editor_property("display_name", unreal.Text(display))
+        asset.set_editor_property("entries", [entry(*e) for e in entries])
+        asset.set_editor_property("roads", [road(*r) for r in roads])
+        asset.set_editor_property("half_extent", unreal.Vector2D(half[0] * 100.0, half[1] * 100.0))
+        save(asset)
+        log("Ortschaftsbaustein {} ({} Bauwerke)".format(display, len(entries)))
+
+
 def main():
     create_ford()
     create_building_presets()
     set_flammability()
     create_new_buildings()
     create_new_terrain()
+    create_settlements2()
 
 
 main()

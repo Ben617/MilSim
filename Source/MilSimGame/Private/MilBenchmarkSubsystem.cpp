@@ -61,7 +61,7 @@ namespace
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
-			|| Scenario == EMilBenchmarkScenario::Armor || Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2;
+			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2;
 	}
 }
 
@@ -213,13 +213,14 @@ void UMilBenchmarkSubsystem::SpawnFortifications()
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Fortified: %d Grabenabschnitte"), Count);
 }
 
-void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result)
+void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result, bool bUrban2)
 {
+	UrbanTargets.Reset();
 	UWorld* World = GetWorld();
 	UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	TArray<const UMilStructureDefinition*> Types;
-	for (const TSoftObjectPtr<UMilStructureDefinition>& Soft : Settings->BenchmarkUrbanBuildings)
+	for (const TSoftObjectPtr<UMilStructureDefinition>& Soft : bUrban2 ? Settings->BenchmarkUrban2Buildings : Settings->BenchmarkUrbanBuildings)
 	{
 		if (const UMilStructureDefinition* Definition = Soft.LoadSynchronous())
 		{
@@ -262,6 +263,7 @@ void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result)
 		if (First != INDEX_NONE)
 		{
 			Result.OccupiedAtStart += Engineering->StartOccupy(Units, Engineering->GetStructures()[First].Location, SideFactions[1]);
+			UrbanTargets.Add(Engineering->GetStructures()[First].Location);
 		}
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Urban: %d Gebaeude, %d Soldaten besetzen"), Result.BuildingsAtStart, Result.OccupiedAtStart);
@@ -313,7 +315,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 
 	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
 	{
-		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
+		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
 		{
 			return;
 		}
@@ -328,7 +330,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
 		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Brigade
 			|| Scenario == EMilBenchmarkScenario::Mech2
-			|| ((Scenario == EMilBenchmarkScenario::Fortified || Scenario == EMilBenchmarkScenario::Urban) && Side == 0);
+			|| ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2)) && Side == 0);
 		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
 		Request.CommandType = bAssault ? MilSimTags::Command_Assault : MilSimTags::Command_MoveFast;
 		Request.Units = Units;
@@ -340,6 +342,15 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 			// N-M8: Angriff mit Einbruch (Handgranaten, Nahkampf)
 			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.Attack") : TEXT("MilSim.Tactic.Defend"));
 			Request.TargetLocation = Side == 0 ? Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f) : Centroid;
+		}
+		if (Scenario == EMilBenchmarkScenario::Urban2 && Side == 0 && !UrbanTargets.IsEmpty())
+		{
+			// H2-M8: das gegenueberliegende besetzte Gebaeude Raum fuer Raum raeumen
+			const FVector Ahead = Centroid + FVector(Advance, 0.f, 0.f);
+			FVector Best = UrbanTargets[0];
+			for (const FVector& T : UrbanTargets) { Best = FVector::DistSquared2D(T, Ahead) < FVector::DistSquared2D(Best, Ahead) ? T : Best; }
+			Request.CommandType = MilSimTags::Command_ClearBuilding;
+			Request.TargetLocation = Best;
 		}
 		const FMilCommandResult Result = Commands->SubmitRequest(Request);
 		if (!Result.IsAccepted())
@@ -446,9 +457,9 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		{
 			SpawnFortifications();
 		}
-		if (Config.Scenario == EMilBenchmarkScenario::Urban)
+		if (Config.Scenario == EMilBenchmarkScenario::Urban || Config.Scenario == EMilBenchmarkScenario::Urban2)
 		{
-			SpawnUrban(Result);
+			SpawnUrban(Result, Config.Scenario == EMilBenchmarkScenario::Urban2);
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Armor)
 		{
@@ -723,7 +734,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2 })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2 })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -753,6 +764,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Urban: return TEXT("Urban");
 	case EMilBenchmarkScenario::Brigade: return TEXT("Brigade");
 	case EMilBenchmarkScenario::Mech2: return TEXT("Mech2");
+	case EMilBenchmarkScenario::Urban2: return TEXT("Urban2");
 	default: return TEXT("?");
 	}
 }
@@ -761,14 +773,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

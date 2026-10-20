@@ -459,6 +459,20 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel H2 Strukturen (H2-M1 … H2-M8)
+
+| Baustein | Aufgabe |
+|---|---|
+| Straßen | `AMilRoadActor` (Linienzug → Navmesh-Fläche `UMilNavArea_Road`, Platzhalter-Fläche, Anmeldung beim `UMilSurfaceSubsystem`); `UMilNavFilter_Vehicle` über `UMilVehicleMovementSubsystem::GetPathFilter` (nur mit Straßen) |
+| Querungen | `UMilEngineeringSubsystem::FindCrossingAt/BridgeLoadAt/PlanViaCrossing` (Brücke mit Traglast, Furt `bFord`); Fahrzeuge `PlanLandPath`/`PlanViaBridge`, Infanterie `UMilCommandSubsystem::BuildPath` + `WaterDistance` (Schwimmen) |
+| Grundriss | `MilBuildingLayout.h` (MilSimCore): `MilSim::Building::Generate/Validate/FindRoomPath`, `UMilStructureDefinition::GetLayout` (zwischengespeichert), `MilStructureSlot.h` (Platz) |
+| Begehbar | `UMilEngineeringSubsystem::BuildIndoorRoute/UpdateIndoorWalkers` (Besetzer laufen über den Raumgraphen), Schnittansicht `AMilStructureActor::SetCutaway` + `AMilRtsCameraPawn::UpdateCutaway` |
+| Räumen | `StepRoomClearing` (Raumfolge, Türaufstellung, Handgranate/Nahkampf je Raum, Treppe als Engstelle), `GetClearedRooms/GetClearingRoom` |
+| Brand | `Ignite/UpdateFires` (Wachstum, Schaden, Räumen, Ausbreitung im Wind, Rauch über `UMilSmokeSubsystem`), `AMilStructureActor::SetFireVisual` |
+| Inhalte | `Scripts/Python/create_structures2_content.py` (Furt, Generator-Vorgaben, Entzündlichkeit, neue Typen, Bausteine 2.0), `create_structures2_map.py` (`L_Structures2_Test`) |
+
+Tests: Core `MilSim.Core.Structures2.{BuildingGenerator, Catalog}`; PIE `MilSim.Game.Integration.{RoadsBridges, Ford, WalkableBuilding, RoomClearing, Fire, Structures2Map}`; Lastfall `MilSimPerf.Stress.Urban2_*`.
+
 ## Kapitel I Gliederungen (I-M1 … I-M5)
 
 | Baustein | Aufgabe |
