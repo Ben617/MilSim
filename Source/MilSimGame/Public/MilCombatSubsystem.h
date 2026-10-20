@@ -19,6 +19,24 @@ class UMilUnitSubsystem;
 // Waffenzustand -> Zielsuche (gestaffelt, Sichtlinien-Budget) -> Feuern -> Sofortstrahl bzw. Geschoss -> Schaden.
 // Treffer werden analytisch gegen Einheitenzylinder aus Simulationsdaten berechnet (keine Actor-Physik);
 // die Umgebung verdeckt ueber Strahltests gegen die Welt (WorldStatic).
+// Loesen einer Luft-Boden-Waffe (C-M2): Munition, Anzahl und Abstand der Reihe, Loeseort und Anflugachse, Ziel (Punkt bzw. Fahrzeug),
+// markiert (Laser), Fraktion
+struct FMilAirRelease
+{
+	const class UMilAirMunitionDefinition* Munition = nullptr;
+	int32 Count = 1;
+	float Spacing = 2000.f;			// Abstand in der Reihe (Stock)
+	FVector ReleaseLocation = FVector::ZeroVector;
+	FVector Direction = FVector(1.f, 0.f, 0.f);
+	float Speed = 0.f;				// Geschwindigkeit des Traegers
+	FVector Target = FVector::ZeroVector;
+	FMilVehicleId TargetVehicle;
+	FMilUnitId Shooter;
+	bool bMarked = false;			// Ziel mit Laser markiert
+	FGameplayTag Faction;
+	int32 Seed = 0;
+};
+
 UCLASS()
 class MILSIMGAME_API UMilCombatSubsystem : public UWorldSubsystem
 {
@@ -34,6 +52,7 @@ public:
 		int32 VehicleHits = 0;     // Treffer auf gegnerische Fahrzeuge mit Wirkung (P5-M5)
 		int32 VehicleHitsNoEffect = 0; // ohne Durchschlag
 		int32 VehiclesDestroyed = 0;
+		int32 AirStrikeCasualties = 0;	// durch Luft-Boden-Waffen (C-M2)
 		int32 StationShots = 0;    // Schuesse aus Waffenstationen
 		int32 GrenadesThrown = 0;  // N-M4
 		int32 GrenadeCasualties = 0;
@@ -180,6 +199,10 @@ private:
 	// Waffenstationen der Fahrzeuge (P5-M5): Bediener, Ziel, Schwenken, Feuer
 	void UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid);
 public:
+	// Luft-Boden-Waffen (C-M2): eine Reihe bzw. Salve loesen; liefert die Zahl der geloesten Waffen
+	int32 ReleaseAirMunition(const struct FMilAirRelease& Release);
+	int32 NumAirMunitionsInFlight() const { return AirMunitions.Num(); }
+
 	// Treffer auf ein Fahrzeug (Index im Fahrzeugspeicher); auch fuer Luft-Boden-Waffen und Tests
 	void ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction,
 		const FGameplayTag& WeaponClass = FGameplayTag(), const FVector& ShotDirection = FVector::ZeroVector);
@@ -307,6 +330,24 @@ private:
 	bool HasFriendlyNear(const FGameplayTag& Faction, const FVector& Location, float Radius, int32 IgnoreIndex) const;
 	// Direkte Bewegung (Nahkampf-Ansturm, Sprengladung): bis Reach an Target heran; true = angekommen
 	bool MoveDirect(int32 UnitIndex, const FVector& Target, float Reach, float StepSeconds);
+	// Luft-Boden-Waffe im Flug (C-M2)
+	struct FMilAirWeapon
+	{
+		const class UMilAirMunitionDefinition* Munition = nullptr;
+		FVector Location = FVector::ZeroVector;
+		FVector Target = FVector::ZeroVector;
+		FMilVehicleId TargetVehicle;
+		FMilUnitId Shooter;
+		FGameplayTag Faction;
+		float SecondsLeft = 0.f;
+		float TotalSeconds = 1.f;
+		float Progress = 0.f;
+		int32 Seed = 0;
+	};
+	TArray<FMilAirWeapon> AirMunitions;
+	void StepAirMunitions(float StepSeconds, const FMilSpatialGrid& Grid);
+	void ExplodeAirMunition(const FMilAirWeapon& Weapon, const FMilSpatialGrid& Grid);
+
 	TArray<FMilGrenade> Grenades;
 	TArray<uint8> CloseCombatMask;
 	TArray<uint8> CloseAssaultMask;

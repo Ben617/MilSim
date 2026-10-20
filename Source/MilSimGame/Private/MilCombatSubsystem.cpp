@@ -107,6 +107,7 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 		MILSIM_PROFILE_SCOPE(Profiler, CombatProjectiles);
 		StepProjectiles(StepSeconds, Grid);
 		StepGuided(StepSeconds);
+		StepAirMunitions(StepSeconds, Grid); // Luft-Boden-Waffen (C-M2): geloeste Waffen fliegen weiter, auch mit abgeschaltetem Kampf
 	}
 	if (CVarMilCombatEnabled.GetValueOnGameThread() == 0)
 	{

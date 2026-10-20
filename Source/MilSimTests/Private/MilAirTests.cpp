@@ -3,6 +3,9 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilAir.h"
+#include "MilAirMunition.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilStructure.h"
 #include "MilCombatSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilOrganizationSubsystem.h"
@@ -32,6 +35,16 @@ namespace MilAirTest
 	const UMilWeaponDefinition* LoadWeapon(const TCHAR* Name)
 	{
 		return LoadObject<UMilWeaponDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Weapons/%s.%s"), Name, Name));
+	}
+
+	const UMilAirMunitionDefinition* LoadMunition(const TCHAR* Name)
+	{
+		return LoadObject<UMilAirMunitionDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/AirMunitions/%s.%s"), Name, Name));
+	}
+
+	const UMilAirLoadout* LoadLoadout(const TCHAR* Name)
+	{
+		return LoadObject<UMilAirLoadout>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/AirMunitions/%s.%s"), Name, Name));
 	}
 }
 
@@ -166,6 +179,193 @@ bool FMilAirAltitudeTest::RunTest(const FString& Parameters)
 			Simulation->RunStepsImmediately(2000);
 			AddInfo(FString::Printf(TEXT("Hoehe nach der Notlandung: %.0f cm"), Store.GetMotions()[Index].Altitude));
 			TestFalse(TEXT("am Boden"), Store.GetMotions()[Index].bAirborne);
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M2: Raketen und Bomben - Streuung nach Abwurfhoehe und Lenkung, Abwurfreihe, Submunition mit Blindgaengern (rein)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirMunitionTest, "MilSim.Core.Air.Munition",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirMunitionTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	const UMilAirMunitionDefinition* Bomb = LoadMunition(TEXT("DA_AirMunition_Bomb500"));
+	const UMilAirMunitionDefinition* Laser = LoadMunition(TEXT("DA_AirMunition_LGB500"));
+	const UMilAirMunitionDefinition* Cluster = LoadMunition(TEXT("DA_AirMunition_Cluster"));
+	const UMilAirMunitionDefinition* Bunker = LoadMunition(TEXT("DA_AirMunition_BunkerBuster"));
+	if (!TestTrue(TEXT("Munition vorhanden"), Bomb && Laser && Cluster && Bunker))
+	{
+		return false;
+	}
+	// Streuung: ungelenkt waechst sie mit der Abwurfhoehe, gelenkt bleibt sie klein
+	const float LowDrop = MilSim::AirMunition::Dispersion(*Bomb, 10000.f, 10000.f, false);
+	const float HighDrop = MilSim::AirMunition::Dispersion(*Bomb, 100000.f, 10000.f, false);
+	const float Fast = MilSim::AirMunition::Dispersion(*Bomb, 10000.f, 30000.f, false);
+	AddInfo(FString::Printf(TEXT("Freifallbombe: 100 m -> %.0f m, 1000 m -> %.0f m, schnell -> %.0f m"), LowDrop / 100.f, HighDrop / 100.f, Fast / 100.f));
+	TestTrue(TEXT("hoeher geworfen streut mehr"), HighDrop > LowDrop * 2.f);
+	TestTrue(TEXT("schneller geworfen streut mehr"), Fast > LowDrop);
+	const float Marked = MilSim::AirMunition::Dispersion(*Laser, 100000.f, 30000.f, true);
+	const float Unmarked = MilSim::AirMunition::Dispersion(*Laser, 100000.f, 30000.f, false);
+	AddInfo(FString::Printf(TEXT("Gelenkte Bombe: markiert %.0f m, ohne Markierung %.0f m"), Marked / 100.f, Unmarked / 100.f));
+	TestTrue(TEXT("markiert sehr genau"), Marked <= Laser->BaseDispersion && Marked < HighDrop * 0.2f);
+	TestTrue(TEXT("ohne Markierung deutlich ungenauer"), Unmarked > Marked * 5.f);
+	// Abwurfreihe: Punkte entlang der Anflugachse, Mitte auf dem Ziel
+	TArray<FVector> Stick;
+	MilSim::AirMunition::StickPoints(FVector(1000.f, 2000.f, 0.f), FVector(1.f, 0.f, 0.f), 4, 3000.f, Stick);
+	TestEqual(TEXT("vier Punkte in der Reihe"), Stick.Num(), 4);
+	TestTrue(TEXT("Reihe laeuft entlang der Achse"), FMath::IsNearlyEqual(Stick[1].X - Stick[0].X, 3000.f, 1.f) && FMath::IsNearlyEqual(Stick[0].Y, 2000.f, 1.f));
+	TestTrue(TEXT("Mitte auf dem Ziel"), FMath::IsNearlyEqual((Stick[0].X + Stick[3].X) * 0.5f, 1000.f, 1.f));
+	// Submunition: Wirkteile in der Flaeche, einige Blindgaenger
+	FRandomStream Random(99);
+	TArray<FVector> Live, Duds;
+	const int32 LiveCount = MilSim::AirMunition::SubmunitionPoints(*Cluster, FVector::ZeroVector, Random, Live, Duds);
+	AddInfo(FString::Printf(TEXT("Streubombe: %d scharf, %d Blindgaenger"), LiveCount, Duds.Num()));
+	TestEqual(TEXT("alle Wirkteile verteilt"), LiveCount + Duds.Num(), Cluster->Submunitions);
+	TestTrue(TEXT("einige Blindgaenger"), Duds.Num() > 0 && Duds.Num() < Cluster->Submunitions / 2);
+	bool bInside = true;
+	for (const FVector& Point : Live) { bInside &= FVector::Dist2D(Point, FVector::ZeroVector) <= Cluster->SubmunitionRadius + 1.f; }
+	TestTrue(TEXT("Wirkteile in der Flaeche"), bInside);
+	// Katalog: bunkerbrechend mit hohem Durchschlag, Beladungen vollstaendig
+	TestTrue(TEXT("bunkerbrechend: Durchschlag und Bauwerksfaktor"), Bunker->Penetration > 500.f && Bunker->StructureDamageFactor > 2.f);
+	const UMilAirLoadout* AntiTank = LoadLoadout(TEXT("DA_AirLoadout_AntiTank"));
+	const UMilAirLoadout* Carpet = LoadLoadout(TEXT("DA_AirLoadout_CarpetBombing"));
+	TestTrue(TEXT("Beladung Panzerjagd"), AntiTank && AntiTank->TotalRounds() == 8);
+	TestTrue(TEXT("Beladung Bombenteppich"), Carpet && Carpet->TotalRounds() >= 20);
+	return true;
+}
+
+// C-M2: im Spiel - Abwurfreihe trifft die Flaeche, gelenkte Bombe trifft das markierte Ziel, Streubombe hinterlaesst Blindgaenger,
+// bunkerbrechende Bombe zerstoert ein Gebaeude, Brand moeglich
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirStrikeTest, "MilSim.Game.Integration.AirStrike",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirStrikeTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = W->GetSubsystem<UMilCombatSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Freifallbomben in Reihe auf eine rote Gruppe
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		const UMilAirMunitionDefinition* Bomb = LoadMunition(TEXT("DA_AirMunition_Bomb500"));
+		if (!TestTrue(TEXT("Gruppe und Bombe"), SquadTemplate && Bomb))
+		{
+			return true;
+		}
+		const FVector TargetAt(-4000.f, 4000.f, 0.f);
+		const FMilOrgId RedSquad = Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(TargetAt), 150.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(RedSquad, RedUnits);
+		int32 AliveBefore = 0;
+		for (const FMilUnitId U : RedUnits) { AliveBefore += Store.CanAct(U) ? 1 : 0; }
+		FMilAirRelease Release;
+		Release.Munition = Bomb;
+		Release.Count = 4;
+		Release.Spacing = 2000.f;
+		Release.ReleaseLocation = TargetAt + FVector(-12000.f, 0.f, 20000.f);
+		Release.Direction = FVector(1.f, 0.f, 0.f);
+		Release.Speed = 15000.f;
+		Release.Target = TargetAt;
+		Release.Faction = Blue;
+		Release.Seed = 4711;
+		TestEqual(TEXT("vier Bomben geloest"), Combat->ReleaseAirMunition(Release), 4);
+		TestTrue(TEXT("Bomben im Flug"), Combat->NumAirMunitionsInFlight() == 4);
+		Simulation->RunStepsImmediately(200);
+		TestEqual(TEXT("alle eingeschlagen"), Combat->NumAirMunitionsInFlight(), 0);
+		int32 AliveAfter = 0;
+		for (const FMilUnitId U : RedUnits) { AliveAfter += Store.CanAct(U) ? 1 : 0; }
+		AddInfo(FString::Printf(TEXT("Bombenreihe: %d von %d Soldaten ausgefallen"), AliveBefore - AliveAfter, AliveBefore));
+		TestTrue(TEXT("Bombenreihe wirkt"), AliveAfter < AliveBefore);
+
+		// Gelenkte Bombe auf ein markiertes Fahrzeug: Volltreffer
+		const UMilVehicleDefinition* TankDef = LoadVehicle(TEXT("DA_Vehicle_Tank"));
+		const UMilAirMunitionDefinition* Laser = LoadMunition(TEXT("DA_AirMunition_ATGM"));
+		if (TestTrue(TEXT("Panzer und Flugkoerper"), TankDef && Laser))
+		{
+			FMilVehicleSpawnParams Params;
+			Params.Faction = Red;
+			Params.Location = FVector(4000.f, -4000.f, 0.f);
+			const FMilVehicleId Tank = W->GetSubsystem<UMilVehicleSubsystem>()->CreateVehicle(*TankDef, Params);
+			const int32 Before = Combat->GetFactionStats(Blue).VehicleHits;
+			FMilAirRelease Guided;
+			Guided.Munition = Laser;
+			Guided.Count = 1;
+			Guided.ReleaseLocation = Params.Location + FVector(-8000.f, 0.f, 10000.f);
+			Guided.Direction = FVector(1.f, 0.f, 0.f);
+			Guided.Speed = 8000.f;
+			Guided.Target = Params.Location;
+			Guided.TargetVehicle = Tank;
+			Guided.bMarked = true;
+			Guided.Faction = Blue;
+			Guided.Seed = 23;
+			Combat->ReleaseAirMunition(Guided);
+			Simulation->RunStepsImmediately(200);
+			TestTrue(TEXT("gelenkter Flugkoerper trifft das markierte Fahrzeug"), Combat->GetFactionStats(Blue).VehicleHits > Before);
+		}
+
+		// Streubombe: Blindgaenger bleiben als Gefahr liegen
+		const UMilAirMunitionDefinition* Cluster = LoadMunition(TEXT("DA_AirMunition_Cluster"));
+		if (TestNotNull(TEXT("Streubombe"), Cluster))
+		{
+			const int32 FieldsBefore = Engineering->GetMinefields().Num();
+			FMilAirRelease Area;
+			Area.Munition = Cluster;
+			Area.Count = 1;
+			Area.ReleaseLocation = FVector(0.f, -8000.f, 15000.f);
+			Area.Target = FVector(0.f, -8000.f, 0.f);
+			Area.Speed = 12000.f;
+			Area.Faction = Blue;
+			Area.Seed = 77;
+			Combat->ReleaseAirMunition(Area);
+			Simulation->RunStepsImmediately(200);
+			TestTrue(TEXT("Blindgaenger als Gefahr liegen geblieben"), Engineering->GetMinefields().Num() > FieldsBefore);
+		}
+
+		// Bunkerbrechende Bombe auf eine Scheune: zerstoert sie (und kann sie entzuenden)
+		const UMilStructureDefinition* Barn = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Building_Barn.DA_Building_Barn"));
+		const UMilAirMunitionDefinition* Bunker = LoadMunition(TEXT("DA_AirMunition_BunkerBuster"));
+		if (TestTrue(TEXT("Scheune und bunkerbrechende Bombe"), Barn && Bunker))
+		{
+			const FVector BarnAt(6000.f, 6000.f, 0.f);
+			const int32 Index = Engineering->RegisterStructure(*Barn, BarnAt, 0.f, Red);
+			FMilAirRelease Heavy;
+			Heavy.Munition = Bunker;
+			Heavy.Count = 1;
+			Heavy.ReleaseLocation = BarnAt + FVector(-6000.f, 0.f, 12000.f);
+			Heavy.Target = BarnAt;
+			Heavy.bMarked = true;
+			Heavy.Speed = 10000.f;
+			Heavy.Faction = Blue;
+			Heavy.Seed = 5;
+			Combat->ReleaseAirMunition(Heavy);
+			Simulation->RunStepsImmediately(300);
+			const FMilStructureState& State = Engineering->GetStructures()[Index];
+			AddInfo(FString::Printf(TEXT("Scheune nach dem Treffer: Zustand %.0f, zerstoert %d, Brand %.2f"), State.Health, State.bDestroyed, State.Fire));
+			TestTrue(TEXT("Scheune schwer getroffen"), State.bDestroyed || State.Health < Barn->MaxHealth * 0.5f);
 		}
 		return true;
 	}));
