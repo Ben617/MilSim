@@ -5,9 +5,10 @@
 namespace MilSim::Flight
 {
 	FStepResult Step(FMilVehicleTransform& Transform, FMilVehicleMotion& Motion, const FMilVehicleMovementParams& Movement,
-		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds)
+		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds, float CruiseOverride)
 	{
 		FStepResult Result;
+		const float Cruise = CruiseOverride > 0.f ? CruiseOverride : Flight.CruiseAltitude; // Hoehenstufe (C-M1)
 		const bool bHasPath = Motion.Waypoints.IsValidIndex(Motion.NextWaypoint);
 		float TargetAltitude = 0.f;
 		float TargetSpeed = 0.f;
@@ -37,10 +38,10 @@ namespace MilSim::Flight
 			}
 			else
 			{
-				TargetAltitude = Flight.CruiseAltitude;
+				TargetAltitude = Cruise;
 				DesiredYaw = Distance > 1.f ? ToTarget.Rotation().Yaw : Transform.Yaw;
 				// Erst ab Uebergangshoehe vorwaerts, in Kurven langsamer, vor dem Ziel abbremsen
-				if (Motion.Altitude >= Flight.CruiseAltitude * 0.5f)
+				if (Motion.Altitude >= Cruise * 0.5f)
 				{
 					const float HeadingError = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, DesiredYaw));
 					const float CurveFactor = FMath::Clamp(FMath::Cos(FMath::DegreesToRadians(FMath::Min(HeadingError, 89.f))), 0.f, 1.f);
@@ -58,7 +59,8 @@ namespace MilSim::Flight
 		}
 		else
 		{
-			TargetAltitude = Motion.bAirborne ? Motion.Altitude : 0.f; // ohne Auftrag: schweben bzw. am Boden bleiben
+			// ohne Auftrag: auf der befohlenen Hoehenstufe schweben (C-M1) bzw. am Boden bleiben
+			TargetAltitude = Motion.bAirborne ? (CruiseOverride > 0.f ? CruiseOverride : Motion.Altitude) : 0.f;
 		}
 
 		// Gieren (auf der Stelle moeglich, nur in der Luft)

@@ -150,11 +150,13 @@ public:
 		float Remaining = 0.f;		// hoechstens noch so weit
 		bool bGuided = true;
 		bool bFireAndForget = false;
+		bool bDecoyChecked = false;	// Taeuschkoerper (C-M1): einmal je Flugkoerper
 		int32 Seed = 0;
 	};
 	int32 NumGuidedInFlight() const { return Missiles.Num(); }
 	TConstArrayView<FGuidedMissile> GetGuidedMissiles() const { return Missiles; }
 	int32 NumGuidanceLost() const { return GuidanceLost; }
+	int32 NumDecoyedMissiles() const { return DecoyedMissiles; }	// durch Taeuschkoerper abgelenkt (C-M1)
 	// Artillerieortung (A-M7): Abschuesse von Steilfeuerwaffen im letzten Schritt
 	struct FIndirectLaunch { FVector Muzzle = FVector::ZeroVector; FGameplayTag Faction; FMilUnitId Shooter; FMilVehicleId ShooterVehicle; };
 	TConstArrayView<FIndirectLaunch> GetRecentLaunches() const { return RecentLaunches; }
@@ -177,9 +179,11 @@ private:
 		int32 ShooterIndex, FMilVehicleId ShooterVehicle, const FGameplayTag& Faction, const FMilSpatialGrid& Grid);
 	// Waffenstationen der Fahrzeuge (P5-M5): Bediener, Ziel, Schwenken, Feuer
 	void UpdateStations(float StepSeconds, const FMilSpatialGrid& Grid);
-	// Treffer auf ein Fahrzeug (Index im Fahrzeugspeicher)
+public:
+	// Treffer auf ein Fahrzeug (Index im Fahrzeugspeicher); auch fuer Luft-Boden-Waffen und Tests
 	void ApplyVehicleHit(int32 VehicleIndex, float Damage, float Penetration, const FGameplayTag& ShooterFaction,
 		const FGameplayTag& WeaponClass = FGameplayTag(), const FVector& ShotDirection = FVector::ZeroVector);
+private:
 	// Naechstes Fahrzeug entlang eines Strahls (INDEX_NONE, wenn keins vor MaxDistance)
 	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
 	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
@@ -190,6 +194,7 @@ private:
 	void StepGuided(float StepSeconds);
 	TArray<FGuidedMissile> Missiles;
 	int32 GuidanceLost = 0;
+	int32 DecoyedMissiles = 0;
 	TArray<FIndirectLaunch> RecentLaunches;
 	// Einheit entlang eines Strahls treffen; liefert true bei Einheitentreffer
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,

@@ -1,6 +1,7 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilStructure.h"
 #include "MilNavAreas.h"
+#include "MilSimSettings.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "Misc/ScopeExit.h"
@@ -640,8 +641,10 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		{
 			// Hubschrauber (P5-M7): Flugmodell, Boden unter dem Luftfahrzeug
 			const float GroundZ = TraceGround(Transform.Location, Transform.Location.Z - Motion.Altitude);
+			// Notlandung (C-M1): schwer beschaedigt geht das Luftfahrzeug zu Boden und bleibt dort
+			const bool bCanFly = bCanDrive && ComputeMobilityFactor(i) > 0.f && !State.bForcedLanding;
 			const MilSim::Flight::FStepResult Flight = MilSim::Flight::Step(Transform, Motion, Definition->Movement, Definition->Flight,
-				bCanDrive && ComputeMobilityFactor(i) > 0.f, GroundZ, StepSeconds);
+				bCanFly, GroundZ, StepSeconds, GetBandAltitude(Motion.Band));
 			MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Flight.Distance, 1.f, StepSeconds);
 			NoiseRanges[i] = MilSim::VehicleMovement::NoiseRange(Definition->Noise, State.bEngineOn, Motion.bAirborne, 1.f);
 			continue;
@@ -723,4 +726,30 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Result.Distance, Factors.FuelFactor, StepSeconds);
 		NoiseRanges[i] = MilSim::VehicleMovement::NoiseRange(Definition->Noise, State.bEngineOn, FMath::Abs(Motion.Speed) > 50.f, Factors.NoiseFactor);
 	}
+}
+
+float UMilVehicleMovementSubsystem::GetBandAltitude(EMilAltitudeBand Band) const
+{
+	return MilSim::Air::BandAltitude(Band, GetDefault<UMilSimSettings>()->AirBands);
+}
+
+int32 UMilVehicleMovementSubsystem::SetAltitudeBand(TConstArrayView<FMilVehicleId> Vehicles, EMilAltitudeBand Band)
+{
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	int32 Changed = 0;
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 Index = Store.IndexOf(Vehicle);
+		if (Index == INDEX_NONE || Store.GetStates()[Index].bDestroyed || Store.GetDefinitions()[Index]->Category != EMilVehicleCategory::Air)
+		{
+			continue;
+		}
+		Store.GetMotionsMutable()[Index].Band = Band;
+		++Changed;
+	}
+	if (Changed > 0)
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Hoehenstufe: %d Luftfahrzeuge auf %s"), Changed, *UEnum::GetValueAsString(Band));
+	}
+	return Changed;
 }

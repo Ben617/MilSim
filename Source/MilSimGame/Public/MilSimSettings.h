@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilCloseCombat.h"
 #include "MilSmoke.h"
+#include "MilAir.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -199,6 +200,10 @@ public:
 	// Kraeftekatalog (I-M5): waehlbare Gliederungen fuer das Menue
 	UPROPERTY(Config, EditAnywhere, Category = "Organizations")
 	TSoftObjectPtr<class UMilForceCatalog> ForceCatalog;
+
+	// Luftstreitkraefte (C-M1): Hoehen der Stufen ueber Grund
+	UPROPERTY(Config, EditAnywhere, Category = "Air")
+	FMilAirBands AirBands;
 
 	// Menue (F1-M2): spielbare Karten (Karteninfos mit Aufstellungsraeumen) in der Reihenfolge der Kartenwahl
 	UPROPERTY(Config, EditAnywhere, Category = "Menu")

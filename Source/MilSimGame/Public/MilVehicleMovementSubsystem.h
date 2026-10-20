@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
 #include "MilFormationLayout.h"
+#include "MilAir.h"
 #include "MilVehicleMovementSubsystem.generated.h"
 
 class UMilVehicleSubsystem;
@@ -65,6 +66,10 @@ public:
 	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag(), float WeightTons = 0.f) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
+	// Hoehenstufe der Luftfahrzeuge (C-M1); liefert die Zahl der umgestellten Luftfahrzeuge
+	int32 SetAltitudeBand(TConstArrayView<FMilVehicleId> Vehicles, EMilAltitudeBand Band);
+	// Hoehe ueber Grund der befohlenen Stufe (0 = am Boden)
+	float GetBandAltitude(EMilAltitudeBand Band) const;
 	// Wegfilter der Landfahrzeuge: Strassenvorzug (UMilNavFilter_Vehicle), sobald die Karte Strassen hat (H2-M1)
 	TSubclassOf<class UNavigationQueryFilter> GetPathFilter() const;
 

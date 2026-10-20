@@ -293,7 +293,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			const FGameplayTag& Type = Pending.Request.CommandType;
 			const bool bStays = Type == MilSimTags::Command_Occupy || Type == MilSimTags::Command_ClearBuilding || Type == MilSimTags::Command_SetROE
 				|| Type == MilSimTags::Command_AttachOrg || Type == MilSimTags::Command_FormTaskForce || Type == MilSimTags::Command_RestoreOrg || Type == MilSimTags::Command_SetPosture
-				|| Type == MilSimTags::Command_SetFormation || Type == MilSimTags::Command_Suppress || Type == MilSimTags::Command_Neutralize
+				|| Type == MilSimTags::Command_SetFormation || Type == MilSimTags::Command_SetAltitude || Type == MilSimTags::Command_Suppress || Type == MilSimTags::Command_Neutralize
 				|| Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_Smoke || Type == MilSimTags::Command_Secondary
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
 				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate
@@ -348,7 +348,11 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gebaeude besetzen %d %s"), *Pending.Id.ToString(), Count, *OccupyReason);
 			continue;
 		}
-		if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
+		if (Pending.Request.CommandType == MilSimTags::Command_SetAltitude)
+		{
+			ExecuteSetAltitude(Units, Pending.Request.Vehicles, Pending.Request.ParameterTag);
+		}
+		else if (Pending.Request.CommandType == MilSimTags::Command_SetFormation)
 		{
 			ExecuteSetFormation(Units, Pending.Request.Vehicles, Pending.Request.ParameterTag);
 			continue;
@@ -1745,6 +1749,27 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	{
 		OutCommands.AddTag(MilSimTags::Command_SetFormation);
 	}
+	// Hoehenstufe (C-M1): sobald ein Luftfahrzeug dabei ist (ausgewaehlt oder vom Verband gefuehrt)
+	{
+		const FMilVehicleStore& AirStore = VehicleSubsystem->GetStore();
+		TArray<FMilVehicleId> AirCandidates(Vehicles);
+		for (const FMilUnitId Unit : Units)
+		{
+			if (const FMilVehicleId Mounted = CrewSubsystem->GetVehicleOf(Unit); Mounted.IsValid())
+			{
+				AirCandidates.AddUnique(Mounted);
+			}
+		}
+		for (const FMilVehicleId Vehicle : AirCandidates)
+		{
+			const int32 Index = AirStore.IndexOf(Vehicle);
+			if (Index != INDEX_NONE && AirStore.GetDefinitions()[Index]->Category == EMilVehicleCategory::Air)
+			{
+				OutCommands.AddTag(MilSimTags::Command_SetAltitude);
+				break;
+			}
+		}
+	}
 	if (bAnySoldier)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Repair); // Ziel: eigenes beschaedigtes Fahrzeug (Rechtsklick)
@@ -2113,3 +2138,20 @@ void UMilCommandSubsystem::UpdateCommandPosts()
 	}
 }
 
+void UMilCommandSubsystem::ExecuteSetAltitude(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Altitude)
+{
+	// Hoehenstufe (C-M1): ausgewaehlte Luftfahrzeuge und die Fahrzeuge der ausgewaehlten Besatzungen
+	static const FGameplayTag Nap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Altitude.NapOfEarth"), false);
+	static const FGameplayTag High = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Altitude.High"), false);
+	const EMilAltitudeBand Band = Altitude == Nap ? EMilAltitudeBand::NapOfEarth : Altitude == High ? EMilAltitudeBand::High : EMilAltitudeBand::Low;
+	TArray<FMilVehicleId> Targets(Vehicles);
+	for (const FMilUnitId Unit : Units)
+	{
+		if (const FMilVehicleId Mounted = CrewSubsystem->GetVehicleOf(Unit); Mounted.IsValid())
+		{
+			Targets.AddUnique(Mounted);
+		}
+	}
+	const int32 Changed = VehicleMovementSubsystem->SetAltitudeBand(Targets, Band);
+	UE_LOG(LogMilSimCommand, Log, TEXT("Hoehenstufe %s: %d Luftfahrzeuge"), *Altitude.ToString(), Changed);
+}

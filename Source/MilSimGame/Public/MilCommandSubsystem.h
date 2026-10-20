@@ -80,6 +80,7 @@ private:
 	int32 Replans = 0;
 	TArray<TObjectPtr<const class UMilDoctrineDefinition>> Doctrines;
 	void ExecuteStop(TConstArrayView<FMilUnitId> Units);
+	void ExecuteSetAltitude(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Altitude);
 	void ExecuteSetFormation(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles, const FGameplayTag& Formation);
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);
 	void ExecuteReload(TConstArrayView<FMilUnitId> Units);

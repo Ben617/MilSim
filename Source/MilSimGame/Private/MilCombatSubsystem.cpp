@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilAir.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilExperience.h"
@@ -507,6 +508,32 @@ void UMilCombatSubsystem::ApplyVehicleHit(int32 VehicleIndex, float Damage, floa
 		FactionStats.VehiclesDestroyed++;
 		UE_LOG(LogMilSim, Log, TEXT("Fahrzeug %s zerstoert"), *Vehicle.ToString());
 		CrewSubsystem->EjectAll(Vehicle, 50.f); // Insassen steigen verwundet aus
+		return;
+	}
+	// Luftfahrzeug (C-M1): schwer getroffen geht es zu Boden - Drehfluegler notlanden, Starrfluegler stuerzen ab (Besatzung kann aussteigen)
+	if (Definition->Category == EMilVehicleCategory::Air && VStore.GetMotions()[VehicleIndex].bAirborne && !State.bForcedLanding)
+	{
+		float Total = 0.f, Maximum = 0.f;
+		for (int32 z = 0; z < Runtime.ZoneHealth.Num() && z < Definition->Zones.Num(); ++z)
+		{
+			Total += Runtime.ZoneHealth[z];
+			Maximum += Definition->Zones[z].MaxHealth;
+		}
+		const float Fraction = Maximum > 0.f ? Total / Maximum : 1.f;
+		if (MilSim::Air::CanForceLand(Definition->Flight.bRotaryWing, Fraction))
+		{
+			State.bForcedLanding = true;
+			VStore.GetMotionsMutable()[VehicleIndex].Waypoints.Reset();
+			VStore.GetMotionsMutable()[VehicleIndex].NextWaypoint = 0;
+			UE_LOG(LogMilSim, Log, TEXT("Luftfahrzeug %s geht zur Notlandung (%.0f %% Zustand)"), *Vehicle.ToString(), Fraction * 100.f);
+		}
+		else if (!Definition->Flight.bRotaryWing && Fraction < MilSim::Air::ForceLandHealthFraction)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Luftfahrzeug %s abgestuerzt"), *Vehicle.ToString());
+			State.bDestroyed = true;
+			FactionStats.VehiclesDestroyed++;
+			CrewSubsystem->EjectAll(Vehicle, 60.f); // Besatzung kann den Absturz ueberleben
+		}
 	}
 }
 
@@ -759,6 +786,21 @@ void UMilCombatSubsystem::StepGuided(float StepSeconds)
 				UE_LOG(LogMilSim, Log, TEXT("Lenkflugkoerper: Lenkung verloren (Ziel %s)"), *Missile.TargetVehicle.ToString());
 			}
 		}
+		// Taeuschkoerper (C-M1): das angeflogene Luftfahrzeug wirft Flares/Chaff, der Flugkoerper kann das Ziel verlieren
+		if (Missile.bGuided && TV != INDEX_NONE && VStore.GetMotions()[TV].bAirborne && !Missile.bDecoyChecked)
+		{
+			Missile.bDecoyChecked = true;
+			FMilVehicleRuntime& TargetRuntime = VehicleSubsystem->GetStoreMutable().GetRuntimesMutable()[TV];
+			FRandomStream Random(Missile.Seed ^ 0x5bf03635);
+			if (MilSim::Air::DefeatsMissile(TargetRuntime.Countermeasures, VStore.GetDefinitions()[TV]->Flight.CountermeasureChance, Random))
+			{
+				Missile.bGuided = false;
+				++DecoyedMissiles;
+				const FVector Away = (Missile.Aim - Missile.Location).GetSafeNormal();
+				Missile.Aim = Missile.Location + Away * 2000.f + FVector(0.f, 0.f, 1500.f);
+				UE_LOG(LogMilSim, Log, TEXT("Taeuschkoerper: Flugkoerper verliert %s"), *Missile.TargetVehicle.ToString());
+			}
+		}
 		const FVector ToAim = Missile.Aim - Missile.Location;
 		const float Distance = static_cast<float>(ToAim.Size());
 		const float Step = Missile.Speed * StepSeconds;
@@ -912,6 +954,12 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						if (VStore.GetIdentities()[tv].Faction == Faction || VStore.GetStates()[tv].bDestroyed
 							|| BestPenetration < VStore.GetDefinitions()[tv]->Armor.Minimum()
 							|| (bAirTargets && !VStore.GetMotions()[tv].bAirborne))
+						{
+							continue;
+						}
+						// Hoehenstufe (C-M1): die Waffe muss so hoch wirken
+						if (VStore.GetMotions()[tv].bAirborne && !MilSim::Air::CanReach(StationDef.Weapon ? StationDef.Weapon->Stats.AirReach : EMilAirReach::None,
+							VStore.GetMotions()[tv].Band))
 						{
 							continue;
 						}

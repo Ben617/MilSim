@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilPerception.h"
+#include "MilAir.h"
 #include "MilSupply.h"
 #include "MilVehicleDefinition.generated.h"
 
@@ -290,6 +291,21 @@ struct MILSIMCORE_API FMilVehicleFlightParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Centimeters"))
 	float MaxGroundDeviation = 100.f;
+
+	// Luftstreitkraefte (C-M1): Drehfluegler koennen schweben und notlanden, Starrfluegler nicht
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight")
+	bool bRotaryWing = true;
+
+	// Hoehenstufe beim Erzeugen bzw. ohne Befehl
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight")
+	EMilAltitudeBand DefaultBand = EMilAltitudeBand::Low;
+
+	// Taeuschkoerper (Flares/Chaff): Saetze und Wahrscheinlichkeit, dass ein Flugkoerper das Ziel verliert
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0"))
+	int32 Countermeasures = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", ClampMax = "1"))
+	float CountermeasureChance = 0.5f;
 };
 
 USTRUCT(BlueprintType)

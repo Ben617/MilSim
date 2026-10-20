@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilAir.h"
 #include "MilWeaponDefinition.generated.h"
 
 // Simulationswerte einer Waffe (spaeter Mass-Const-Shared-Fragment).
@@ -68,6 +69,10 @@ struct MILSIMCORE_API FMilWeaponStats
 
 	// Lenkflugkoerper (A-M4): gelenktes Geschoss mit GuidedSpeed; nur Fahrzeuge als Ziel; Drahtlenkung (Schuetze braucht Sicht und
 	// darf nicht niedergehalten sein, Nebel bricht die Lenkung) oder Feuern und Vergessen; Mindestschussweite MinRange
+	// Luftziele (C-M1): bis zu welcher Hoehenstufe die Waffe wirkt (None = gar nicht)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	EMilAirReach AirReach = EMilAirReach::None;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided")
 	bool bGuided = false;
 

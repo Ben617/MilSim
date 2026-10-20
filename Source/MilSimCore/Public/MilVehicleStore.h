@@ -6,6 +6,7 @@
 #include "MilCombatData.h"
 #include "MilWeaponDefinition.h"
 #include "MilSupply.h"
+#include "MilAir.h"
 #include "MilVehicleStore.generated.h"
 
 class UMilVehicleDefinition;
@@ -58,6 +59,7 @@ struct FMilVehicleMotion
 	FVector TargetLocation = FVector::ZeroVector;
 	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
 	bool bAirborne = false;
+	EMilAltitudeBand Band = EMilAltitudeBand::Low;	// Luftfahrzeuge (C-M1): befohlene Hoehenstufe
 	// Fahrzeugformationen (F-M4): Kolonne - Abstand zum Vorderfahrzeug halten; am Ziel auf FinalYaw ausrichten
 	FMilVehicleId FollowVehicle;
 	float FollowDistance = 0.f;
@@ -70,6 +72,7 @@ struct FMilVehicleState
 	float Fuel = 0.f;			// Liter
 	bool bEngineOn = false;
 	bool bDestroyed = false;
+	bool bForcedLanding = false;	// Luftfahrzeug (C-M1): schwer beschaedigt, geht zu Boden und bleibt dort
 	int32 RandomSeed = 0;		// reproduzierbarer Zufall fuer Treffer (P5-M5)
 };
 
@@ -96,6 +99,7 @@ struct FMilVehicleRuntime
 	TArray<FMilWeaponStationState, TInlineAllocator<2>> Stations;	// je Waffenstation der Definition
 	FMilInventory Cargo;											// Laderaum (P6-M1)
 	int32 SmokeSalvosUsed = 0;										// Nebelwurfanlage (Z-M4)
+	int32 Countermeasures = 0;										// Taeuschkoerper (C-M1): Restsaetze, beim Erzeugen gesetzt
 };
 
 struct MILSIMCORE_API FMilVehicleStore

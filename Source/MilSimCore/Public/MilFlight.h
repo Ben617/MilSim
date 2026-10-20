@@ -19,8 +19,9 @@ namespace MilSim::Flight
 		bool bLanded = false;	// am Boden
 	};
 
+	// CruiseOverride (C-M1, Hoehenstufe): > 0 ersetzt FMilVehicleFlightParams::CruiseAltitude
 	MILSIMCORE_API FStepResult Step(FMilVehicleTransform& Transform, FMilVehicleMotion& Motion, const FMilVehicleMovementParams& Movement,
-		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds);
+		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds, float CruiseOverride = 0.f);
 
 	// Landeplatz geeignet: alle Bodenhoehen (Mitte und Kreis) innerhalb MaxDeviation der Mitte, keine Probe ohne Boden
 	MILSIMCORE_API bool IsLandingZoneValid(TConstArrayView<float> GroundHeights, float CenterHeight, float MaxDeviation);

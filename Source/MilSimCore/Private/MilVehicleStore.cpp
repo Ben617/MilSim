@@ -41,12 +41,14 @@ FMilVehicleId FMilVehicleStore::Add(const UMilVehicleDefinition& Definition, con
 
 	FMilVehicleMotion& Motion = Motions.AddDefaulted_GetRef();
 	Motion.TargetLocation = Params.Location;
+	Motion.Band = Definition.Flight.DefaultBand; // Luftfahrzeuge (C-M1)
 
 	FMilVehicleState& State = States.AddDefaulted_GetRef();
 	State.Fuel = Definition.Fuel.Capacity * FMath::Clamp(Params.FuelFraction, 0.f, 1.f);
 	State.RandomSeed = static_cast<int32>(Id.Value * 2246822519u);
 
 	FMilVehicleRuntime& Runtime = Runtimes.AddDefaulted_GetRef();
+	Runtime.Countermeasures = Definition.Flight.Countermeasures; // Taeuschkoerper (C-M1)
 	Runtime.Seats.Init(FMilUnitId(), Definition.Seats.Num());
 	// Startladung (P6-M1)
 	for (const FMilInventoryItem& Item : Definition.Cargo.InitialCargo)
