@@ -2175,6 +2175,20 @@ void UMilEngineeringSubsystem::UpdateClearing()
 			}
 			continue;
 		}
+		// H2-M5: Gebaeude mit Grundriss Raum fuer Raum
+		if (Definition.Floors > 0 && !Definition.GetLayout().Rooms.IsEmpty())
+		{
+			if (StepRoomClearing(Task, AtDoor, *Combat))
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Gebaeude %s (%d) geraeumt (%d Raeume)"), *Definition.DisplayName.ToString(), Task.Structure, Task.RoomsCleared);
+				const TArray<FMilUnitId> Attackers = Task.Attackers;
+				const FVector Target = Structure.Location;
+				const FGameplayTag Faction = Task.Faction;
+				ClearTasks.RemoveAt(t);
+				StartOccupy(Attackers, Target, Faction);
+			}
+			continue;
+		}
 		// Verteidiger im aktuellen Geschoss (Dach zaehlt zum obersten)
 		TArray<int32> Defenders;
 		for (; Task.Floor <= Definition.Floors; ++Task.Floor, Task.bGrenadesThrown = false)
@@ -2256,6 +2270,190 @@ void UMilEngineeringSubsystem::UpdateClearing()
 		}
 		Task.RandomSeed = Random.GetCurrentSeed();
 	}
+}
+
+int32 UMilEngineeringSubsystem::RoomOfSlot(const UMilStructureDefinition& Definition, const FMilStructureSlot& Slot) const
+{
+	const FMilBuildingLayout& Layout = Definition.GetLayout();
+	const FVector2D Half = Definition.HalfExtent - FVector2D(1.f);
+	const FVector2D Inside(FMath::Clamp(Slot.Offset.X, -Half.X, Half.X), FMath::Clamp(Slot.Offset.Y, -Half.Y, Half.Y)); // Fenster/Tuer liegen vor der Wand
+	return Layout.RoomAt(FMath::Clamp(Slot.Floor, 0, FMath::Max(0, Layout.Floors - 1)), Inside); // Dach zaehlt zum obersten Geschoss
+}
+
+bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<int32>& AtDoor, UMilCombatSubsystem& Combat)
+{
+	const FMilStructureState& Structure = Structures[Task.Structure];
+	const UMilStructureDefinition& Definition = *Structure.Definition;
+	const FMilBuildingLayout& Layout = Definition.GetLayout();
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FTransform Frame(FRotator(0.f, Structure.Yaw, 0.f), Structure.Location);
+	auto ToWorld = [&](const FVector2D& P, int32 Floor) { return Frame.TransformPosition(FVector(P.X, P.Y, Floor * Definition.FloorHeight)); };
+	if (Task.RoomOrder.IsEmpty())
+	{
+		// Reihenfolge: Breitensuche vom Eingangsraum nahe den Angreifern; RoomVia = Raum, aus dem der Raum betreten wird
+		FVector Centroid = FVector::ZeroVector;
+		for (const int32 i : AtDoor) { Centroid += Store.GetTransforms()[i].Location; }
+		Centroid /= AtDoor.Num();
+		const FVector LocalCentroid = Frame.InverseTransformPosition(Centroid);
+		int32 Entry = INDEX_NONE;
+		double Best = TNumericLimits<double>::Max();
+		for (const FMilBuildingDoor& Door : Layout.Doors)
+		{
+			const double D = FVector2D::DistSquared(Door.Position, FVector2D(LocalCentroid.X, LocalCentroid.Y));
+			if (Door.RoomB == INDEX_NONE && D < Best)
+			{
+				Best = D;
+				Entry = Door.RoomA;
+			}
+		}
+		Entry = Entry == INDEX_NONE ? 0 : Entry;
+		Task.RoomOrder = { Entry };
+		Task.RoomVia = { INDEX_NONE };
+		TArray<int32> Neighbors;
+		for (int32 Head = 0; Head < Task.RoomOrder.Num(); ++Head)
+		{
+			Layout.GetNeighbors(Task.RoomOrder[Head], Neighbors);
+			for (const int32 N : Neighbors)
+			{
+				if (N != INDEX_NONE && !Task.RoomOrder.Contains(N))
+				{
+					Task.RoomOrder.Add(N);
+					Task.RoomVia.Add(Task.RoomOrder[Head]);
+				}
+			}
+		}
+		Task.RoomStep = 0;
+		Task.RoomSeconds = 0.f;
+		Task.bGrenadesThrown = false;
+		if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
+		{
+			Formations->SetDetached(Task.Attackers, true);
+		}
+	}
+	// Verteidiger: alle noch im Gebaeude bzw. die im aktuellen Raum
+	TArray<int32> Defenders;
+	int32 Remaining = 0;
+	const int32 Room = Task.RoomOrder.IsValidIndex(Task.RoomStep) ? Task.RoomOrder[Task.RoomStep] : INDEX_NONE;
+	for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+	{
+		const int32 j = Store.IndexOf(Pair.Key);
+		if (j == INDEX_NONE || Pair.Value.Structure != Task.Structure || !Pair.Value.bInside || Store.GetIdentities()[j].Faction == Task.Faction
+			|| !MilSim::Health::CanAct(Store.GetHealth()[j]))
+		{
+			continue;
+		}
+		++Remaining;
+		if (RoomOfSlot(Definition, Definition.Slots[Pair.Value.Slot]) == Room)
+		{
+			Defenders.Add(j);
+		}
+	}
+	Defenders.Sort();
+	if (Remaining == 0 || Room == INDEX_NONE)
+	{
+		return true;
+	}
+	// Tueraufstellung: Angreifer stehen an der Tuer bzw. Treppe zum aktuellen Raum (bzw. im Raum, sobald er leer ist)
+	const FMilBuildingRoom& Target = Layout.Rooms[Room];
+	const int32 Via = Task.RoomVia[Task.RoomStep];
+	FVector2D Stack = Target.Center();
+	int32 StackFloor = Target.Floor;
+	const bool bStairs = Via != INDEX_NONE && Layout.Rooms[Via].Floor != Target.Floor;
+	if (Via != INDEX_NONE && !bStairs)
+	{
+		if (const FMilBuildingDoor* Door = Layout.Doors.FindByPredicate([&](const FMilBuildingDoor& D) { return (D.RoomA == Via && D.RoomB == Room) || (D.RoomB == Via && D.RoomA == Room); }))
+		{
+			Stack = Door->Position;
+		}
+	}
+	else if (bStairs)
+	{
+		Stack = Layout.Rooms[Via].Center();
+		StackFloor = Layout.Rooms[Via].Floor;
+	}
+	else if (const FMilBuildingDoor* Door = Layout.Doors.FindByPredicate([&](const FMilBuildingDoor& D) { return D.RoomA == Room && D.RoomB == INDEX_NONE; }))
+	{
+		Stack = Door->Position;
+	}
+	for (int32 k = 0; k < AtDoor.Num(); ++k)
+	{
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[AtDoor[k]];
+		const FVector2D Offset(FMath::Cos(k * 2.1f) * 60.f * (1 + k / 3), FMath::Sin(k * 2.1f) * 60.f * (1 + k / 3));
+		Transform.Location = ToWorld(Stack + (Defenders.IsEmpty() ? FVector2D::ZeroVector : Offset), Defenders.IsEmpty() ? Target.Floor : StackFloor);
+		Store.GetPathsMutable()[AtDoor[k]].Reset();
+		Store.GetMovementsMutable()[AtDoor[k]].Velocity = FVector::ZeroVector;
+	}
+	Task.RoomSeconds += UpdateSeconds;
+	if (Defenders.IsEmpty())
+	{
+		// leerer Raum: kurz durchsuchen, dann weiter
+		if (Task.RoomSeconds >= ClearEmptyRoomSeconds)
+		{
+			++Task.RoomsCleared;
+			++Task.RoomStep;
+			Task.RoomSeconds = 0.f;
+			Task.bGrenadesThrown = false;
+		}
+		return false;
+	}
+	FRandomStream Random(Task.RandomSeed);
+	const FMilGrenadeParams& GrenadeParams = GetDefault<UMilSimSettings>()->Grenade;
+	if (!Task.bGrenadesThrown)
+	{
+		// Handgranate in den Raum (hoechstens zwei), Splitter auf Verteidiger im Raum
+		Task.bGrenadesThrown = true;
+		int32 Thrown = 0;
+		for (const int32 i : AtDoor)
+		{
+			FMilUnitCombat& AttackerCombat = Store.GetCombatMutable()[i];
+			if (Thrown >= 2 || AttackerCombat.Grenades <= 0)
+			{
+				continue;
+			}
+			--AttackerCombat.Grenades;
+			++Thrown;
+			const int32 Victim = Defenders[Random.RandRange(0, Defenders.Num() - 1)];
+			UnitSubsystem->ApplyDamage(Store.GetIdentities()[Victim].Id, MilSim::CloseCombat::GrenadeDamage(GrenadeParams, Random.FRandRange(100.f, 300.f), false, false));
+			Store.GetMoraleMutable()[Victim].Suppression = FMath::Max(Store.GetMorale()[Victim].Suppression, 0.8f);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: Raum %d (Geschoss %d), %d Handgranaten, %d Verteidiger%s"), Task.Structure, Room, Target.Floor, Thrown, Defenders.Num(),
+			bStairs ? TEXT(", Treppe") : TEXT(""));
+		Task.Timer = 0.f;
+		Task.RandomSeed = Random.GetCurrentSeed();
+		return false;
+	}
+	Task.Timer += UpdateSeconds;
+	if (Task.Timer < ClearRoundSeconds)
+	{
+		return false;
+	}
+	Task.Timer = 0.f;
+	// Nahkampfrunde im Raum; an der Treppe nur wenige Angreifer gleichzeitig (Engstelle), Verteidiger staerker
+	const int32 Attackers = bStairs ? FMath::Min(AtDoor.Num(), ClearStairAttackers) : AtDoor.Num();
+	const float DefenderFactor = bStairs ? ClearStairDefenderFactor : ClearDefenderFactor;
+	for (int32 k = 0; k < Attackers; ++k)
+	{
+		const int32 Defender = Defenders[k % Defenders.Num()];
+		if (!MilSim::Health::CanAct(Store.GetHealth()[AtDoor[k]]) || !MilSim::Health::CanAct(Store.GetHealth()[Defender]))
+		{
+			continue;
+		}
+		Combat.ResolveCloseCombat(AtDoor[k], Defender, FMath::Max(1, Attackers / Defenders.Num()), false, DefenderFactor);
+	}
+	Task.RandomSeed = Random.GetCurrentSeed();
+	return false;
+}
+
+int32 UMilEngineeringSubsystem::GetClearedRooms(int32 Structure) const
+{
+	const FClearTask* Task = ClearTasks.FindByPredicate([Structure](const FClearTask& T) { return T.Structure == Structure; });
+	return Task ? Task->RoomsCleared : 0;
+}
+
+int32 UMilEngineeringSubsystem::GetClearingRoom(int32 Structure) const
+{
+	const FClearTask* Task = ClearTasks.FindByPredicate([Structure](const FClearTask& T) { return T.Structure == Structure; });
+	return Task && Task->RoomOrder.IsValidIndex(Task->RoomStep) ? Task->RoomOrder[Task->RoomStep] : INDEX_NONE;
 }
 
 bool UMilEngineeringSubsystem::IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const

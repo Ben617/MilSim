@@ -211,6 +211,14 @@ public:
 	int32 CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const;
 	static constexpr float ClearRoundSeconds = 2.f;
 	static constexpr float ClearDefenderFactor = 1.5f;
+	// Raum fuer Raum (H2-M5): leerer Raum ist nach dieser Zeit durchsucht; Treppe nach oben als Engstelle (hoechstens zwei Angreifer,
+	// staerkerer Verteidigervorteil)
+	static constexpr float ClearEmptyRoomSeconds = 1.f;
+	static constexpr float ClearStairDefenderFactor = 2.5f;
+	static constexpr int32 ClearStairAttackers = 2;
+	// Stand des Raeumens (Test, Anzeige): geraeumte Raeume, aktueller Raum (INDEX_NONE = keiner)
+	int32 GetClearedRooms(int32 Structure) const;
+	int32 GetClearingRoom(int32 Structure) const;
 	// Truemmer (H-M4): Schadensfaktor fuer Soldaten darin (Deckung); Plaetze eines Geschosses nutzbar?
 	static FMilStructureProtection RubbleProtection() { FMilStructureProtection P; P.Rifle = 0.6f; P.Fragment = 0.6f; P.Indirect = 0.8f; P.AntiTank = 1.f; return P; }
 	bool IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const;
@@ -281,9 +289,14 @@ private:
 		TArray<FVector> Route; int32 RouteIndex = 0; }; // Route: Laufweg im Gebaeude (H2-M4)
 	TMap<FMilUnitId, FOccupant> Occupants;
 	struct FClearTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Attackers; FGameplayTag Faction; int32 Floor = 0; bool bAtDoor = false;
-		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0; };
+		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0;
+		// Raum fuer Raum (H2-M5): Reihenfolge der Raeume (Breitensuche vom Eingang), aktueller Raum, geraeumte Raeume
+		TArray<int32> RoomOrder; TArray<int32> RoomVia; int32 RoomStep = 0; int32 RoomsCleared = 0; float RoomSeconds = 0.f; };
 	TArray<FClearTask> ClearTasks;
 	void UpdateClearing();
+	// Raum fuer Raum (H2-M5): true = Gebaeude geraeumt
+	bool StepRoomClearing(FClearTask& Task, const TArray<int32>& AtDoor, class UMilCombatSubsystem& Combat);
+	int32 RoomOfSlot(const UMilStructureDefinition& Definition, const FMilStructureSlot& Slot) const;
 	void UpdateDamageStage(int32 Structure);
 	TArray<uint8> BuildingMask;
 	void UpdateBuildingOccupants();

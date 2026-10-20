@@ -417,4 +417,86 @@ bool FMilWalkableBuildingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// H2-M5: Raeumen Raum fuer Raum - Gruppe raeumt ein besetztes Wohnhaus: Raeume nacheinander (auch im Obergeschoss ueber die Treppe),
+// Dauer je Raum, Verteidiger fallen aus
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRoomClearingTest, "MilSim.Game.Integration.RoomClearing",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRoomClearingTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		ClearMap(W);
+		const UMilStructureDefinition* House = LoadStructure(TEXT("DA_Building_House"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, -5000.f, 0.f);
+		const FTransform Transform(FRotator::ZeroRotator, Center + FVector(0.f, 0.f, House->GetTotalHeight() * 0.5f));
+		AMilStructureActor* Actor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+		Actor->Definition = House;
+		Actor->FinishSpawning(Transform);
+		const int32 Building = Actor->GetStructureIndex();
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		// Rot (Trupp) besetzt das Haus
+		const UMilOrgTemplate* TeamTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FMilOrgId RedTeam = Orgs->SpawnFromTemplate(*TeamTemplate, Red, FTransform(FVector(-1500.f, -5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> RedUnits, BlueUnits;
+		Orgs->GetModel().CollectUnitsRecursive(RedTeam, RedUnits);
+		Engineering->StartOccupy(RedUnits, Center, Red);
+		for (int32 k = 0; k < 1800 && (Engineering->CountOccupants(Building) < RedUnits.Num() || Engineering->NumIndoorWalkers() > 0); ++k) { Simulation->RunStepsImmediately(1); }
+		if (!TestEqual(TEXT("Rot im Haus"), Engineering->CountOccupants(Building), RedUnits.Num()))
+		{
+			return true;
+		}
+		// Blau (Gruppe) raeumt
+		Orgs->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_Squad"), FVector(-6500.f, -5000.f, 0.f), false), BlueUnits);
+		TestTrue(TEXT("Raeumen gestartet"), Engineering->StartClearing(BlueUnits, Center, Blue));
+		TSet<int32> Visited;
+		bool bUpstairs = false;
+		int32 Steps = 0;
+		for (; Steps < 3600 && Engineering->IsClearing(Building); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			const int32 Room = Engineering->GetClearingRoom(Building);
+			if (Room != INDEX_NONE)
+			{
+				Visited.Add(Room);
+				bUpstairs |= House->GetLayout().Rooms[Room].Floor > 0;
+			}
+		}
+		int32 RedAlive = 0;
+		for (const FMilUnitId U : RedUnits) { RedAlive += Store.CanAct(U) ? 1 : 0; }
+		AddInfo(FString::Printf(TEXT("Raeumen: %d Raeume besucht, %.1f s, Rot uebrig %d"), Visited.Num(), Steps / 20.f, RedAlive));
+		TestFalse(TEXT("Raeumen beendet"), Engineering->IsClearing(Building));
+		TestTrue(FString::Printf(TEXT("Raum fuer Raum (%d Raeume)"), Visited.Num()), Visited.Num() >= 3);
+		TestTrue(TEXT("Obergeschoss ueber die Treppe geraeumt"), bUpstairs);
+		TestTrue(FString::Printf(TEXT("Raeumen dauert (%.1f s)"), Steps / 20.f), Steps >= 3 * 20 * UMilEngineeringSubsystem::ClearEmptyRoomSeconds);
+		TestTrue(FString::Printf(TEXT("Verteidiger ausgefallen (%d von %d uebrig)"), RedAlive, RedUnits.Num()), RedAlive < RedUnits.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
