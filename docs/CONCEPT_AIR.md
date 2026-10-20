@@ -1,6 +1,6 @@
 # CONCEPT_AIR.md – Kapitel C: Luftstreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §8 offen.** Grundlage: `docs/CONCEPT_FORCES.md` §4 und §9 (Drohnen ja, Jagdflugzeuge ja, stark vereinfacht bis Phase 7). Vorhanden: Transporthubschrauber (Flugmodell schwebend, Landezonen, Ein-/Aussteigen). Gegenspieler: Flugabwehr aus Kapitel A (§2.5) und B (§2.4).
+Stand: 2026-10-20. **Detailkonzept, Entscheidungen §9 offen.** Grundlage: `docs/CONCEPT_FORCES.md` §4 und §9 (Drohnen ja, Jagdflugzeuge ja, stark vereinfacht bis Phase 7). Typenliste erweitert nach Vorgabe des Benutzers (2026-10-20): Flugzeuge Radar, Kommando, Transport, Kampf, Bomber, Erdkampf, taktischer und strategischer Bomber, Aufklärung, Seeaufklärung; Hubschrauber Transport, Kampf, kleiner Spezialkräftehubschrauber, schwerer Transporthubschrauber (Chinook-Klasse). **Schwerpunkt: Raketen und Bomben (§3).** Vorhanden: Transporthubschrauber (Flugmodell schwebend, Landezonen, Ein-/Aussteigen), Lenkflugkörper (A-M3), Flugabwehr und Radar (A-M7), Explosionen mit Bauwerksschaden, Trümmern und Brand (H-M4, H2-M6).
 
 Alle Typen generisch, Platzhalterdarstellung.
 
@@ -10,44 +10,55 @@ Alle Typen generisch, Platzhalterdarstellung.
 
 | Typ | Besatzung / Plätze | Bewaffnung / Gerät | Rolle |
 |---|---|---|---|
-| Leichter Mehrzweckhubschrauber | 2 / 6 | Türschützen-MG | Verbindung, Verwundetentransport (Kapitel A Sanität), Beobachtung |
-| Transporthubschrauber (mittel) | 3 / 12–16 | 2 Türschützen-MG | vorhanden; Luftlandung |
-| Schwerer Transporthubschrauber | 4 / 30 oder Außenlast | MG | Lasten am Haken (leichte Fahrzeuge, Geschütze, Material) |
-| Kampfhubschrauber | 2 | Bordkanone, Panzerabwehr-Lenkflugkörper (8), Raketen, Luft-Luft-Flugkörper (2) | Panzerabwehr, Luftnahunterstützung, Deckungsflug |
-| Aufklärungs-/Verbindungshubschrauber | 2 | MG, Mastvisier | Aufklärung, Zielzuweisung |
-| Bordhubschrauber (Marine) | 3 | Torpedo, Sonarboje | U-Jagd (Kapitel B) |
+| Leichter Mehrzweck-/Verbindungshubschrauber | 2 / 6 | Türschützen-MG | Verbindung, Verwundetentransport (Kapitel A Sanität), Beobachtung |
+| **Spezialkräftehubschrauber (klein)** | 2 / 6–8 | 2 Miniguns | schnelles, tiefes Absetzen kleiner Trupps; wendig, schwer zu erfassen |
+| Transporthubschrauber (mittel) | 3 / 12–16 | 2 Türschützen-MG | vorhanden; Luftlandung eines Zuges |
+| **Schwerer Transporthubschrauber (Chinook-Klasse)** | 4 / 30–44 oder Außenlast bis 10 t | 2–3 MG | Kompanie in zwei Wellen, Geschütze und leichte Fahrzeuge am Haken, Nachschub |
+| Kampfhubschrauber | 2 | Bordkanone, 8–16 Panzerabwehr-Lenkflugkörper, 2 Raketenbehälter, 2 Luft-Luft-Flugkörper (kurz) | Panzerabwehr, Luftnahunterstützung, Deckungsflug |
+| **Sturmhubschrauber (Kampf + Transport)** | 3 / 8 | Bordkanone, Panzerabwehr-Flugkörper, Raketenbehälter | begleitet und setzt ab; schwerer und träger als der reine Kampfhubschrauber |
+| Aufklärungs-/Verbindungshubschrauber | 2 | MG, Mastvisier (Laser) | Aufklärung, **Zielmarkierung für gelenkte Bomben und Flugkörper** |
+| Bordhubschrauber (Marine) | 3 | Torpedo, Sonarboje, Seeziel-Flugkörper | U-Jagd (Kapitel B) |
 
 ### 1.2 Drohnen
 
 | Typ | Reichweite / Dauer | Gerät | Rolle |
 |---|---|---|---|
 | Kleindrohne (Trupp) | 2 km / 30 min | Kamera | Aufklärung auf Gruppen-/Zugebene, Start aus der Hand |
-| Aufklärungsdrohne (taktisch) | gesamte Karte / 4 h | Tag-/Nachtkamera, Zielmarkierung | Aufklärung für Bataillon/Artillerie |
-| Kampfdrohne | gesamte Karte / 6 h | 2–4 Lenkflugkörper | Präzisionsschlag, Aufklärung |
+| Aufklärungsdrohne (taktisch) | gesamte Karte / 4 h | Tag-/Nachtkamera, Laser-Zielmarkierung | Aufklärung für Bataillon/Artillerie, markiert Ziele |
+| Kampfdrohne | gesamte Karte / 6 h | 2–4 Lenkflugkörper, kleine gelenkte Bomben | Präzisionsschlag, Aufklärung |
 | Loitering Munition (Kamikazedrohne) | 10 km / 30 min | Gefechtskopf | kreist, greift zugewiesenes oder selbst erkanntes Ziel an |
 | FPV-Drohne | 3 km / 10 min | Gefechtskopf klein | Einzelziel, vom Bediener gesteuert (Trupp) |
 
 ### 1.3 Flugzeuge
 
-| Typ | Besatzung | Bewaffnung | Rolle |
+| Typ | Besatzung | Bewaffnung / Gerät | Rolle |
 |---|---|---|---|
-| Erdkampfflugzeug | 1 | Bordkanone, Bomben, Raketen, Lenkflugkörper | Luftnahunterstützung (Anforderung) |
-| Mehrzweckkampfflugzeug | 1–2 | Luft-Luft-Flugkörper, gelenkte Bomben | Luftüberlegenheit, Abriegelung |
-| Transportflugzeug | 3 / 60 Fallschirmjäger oder Lasten | – | Fallschirmabsprung, Versorgungsabwurf |
-| Aufklärungsflugzeug (optional) | 2 | Sensoren | großflächige Aufklärung |
+| **Erdkampfflugzeug** | 1 | Bordkanone (groß), Raketenbehälter, Freifall- und Streubomben, Panzerabwehr-Flugkörper | Luftnahunterstützung auf Anforderung, Panzerjagd; langsam, gepanzert, hält Treffer aus |
+| **Kampfflugzeug (Jagd/Mehrzweck)** | 1–2 | Luft-Luft kurz (IR) und mittel (Radar), Bordkanone, gelenkte Bomben | Luftüberlegenheit, Abriegelung; bekämpft gegnerische Luftfahrzeuge |
+| **Taktischer Bomber (Jagdbomber)** | 2 | 6–12 gelenkte bzw. Freifallbomben, Gleitbomben, Anti-Radar-Flugkörper | Stellungen, Brücken, Gefechtsstände; bekämpft auch Flugabwehr (SEAD) |
+| **Strategischer Bomber** | 4–5 | Bombenteppich (20–60 Freifallbomben), Marschflugkörper, schwere bunkerbrechende Bomben | Flächen- und Punktziele weit hinten; sehr selten, hoher Wert, lange Anflugzeit |
+| **Bomber (mittel)** | 3–4 | Freifall- und gelenkte Bomben | Zwischenstufe: größere Last als der taktische, kein strategischer Auftrag |
+| **Radarflugzeug (Luftraumüberwachung)** | 4 + Operateure | Großraumradar, Datenverbindung | sieht alle Luftziele der Karte, warnt vor Anflügen, weist Jägern Ziele zu; kreist weit hinten, sehr hoher Wert |
+| **Führungsflugzeug (Kommando)** | 4 + Stab | Funk- und Datenrelais, Lagebild | Gefechtsstand in der Luft: senkt den Befehlsverzug (Kapitel D/G) großflächig, ersetzt ausgefallene Gefechtsstände |
+| **Transportflugzeug** | 3 / 60 Fallschirmjäger oder Lasten | – | Fallschirmabsprung, Versorgungsabwurf |
+| **Aufklärungsflugzeug** | 2 | Optik, Seitensichtradar (SAR), Signalaufklärung | großflächige Aufklärung, Zielerfassung für Artillerie |
+| **Seeaufklärer** | 6 | Seeraumradar, Sonarbojen, Torpedo, Seeziel-Flugkörper | Seeraumüberwachung und U-Jagd (Kapitel B) |
+| Tankflugzeug (weitere) | 3 | – | verlängert die Verweildauer (abstrakt: mehr Einsätze bzw. längere Kreiszeit) |
+| Flugzeug für elektronische Kampfführung (weitere) | 2 | Störsender, Anti-Radar-Flugkörper | Flugabwehr niederhalten, Funk stören (Kapitel G) |
 
 ## 2. Neue Systeme
 
 ### 2.1 Flugmodelle
 - **Hubschrauber** (vorhanden) erweitert: Höhenstufen **Tiefflug** (Geländefolge, 15–30 m, schwer zu erfassen, hinter Deckung verborgen), **Normal** (100 m), **hoch** (500 m, außerhalb leichter Waffen, sichtbar für Radar); „Pop-up“-Angriff (aus der Deckung steigen, feuern, absinken).
 - **Flugzeug** neu: Mindestgeschwindigkeit, Kurvenradius, kein Schweben; Bahnen als **Anflug – Waffeneinsatz – Abflug**; startet und landet außerhalb der Karte (Kartenrand = Flugplatz), da die Karte für Startbahnen zu klein ist.
+- **Kreisende Flugzeuge** (Radar, Kommando, Aufklärung, Tanker): bleiben über einem Punkt bzw. einer Rennbahn in großer Höhe und wirken von dort, bis sie abgerufen werden oder der Kraftstoff endet.
 - **Drohne:** langsam, Kreisbahn über einem Punkt, sehr leise/klein (geringe Erfassbarkeit), Bediener am Boden (Verbindung: mit Kapitel G Reichweite).
 
 ### 2.2 Luftziele in Wahrnehmung und Kampf
 - Eigene Liste der Luftfahrzeuge (wenige) mit Höhe; Sichtlinien aus der Höhe (weit), Erfassung durch Bodenverbände nach Höhe, Geschwindigkeit, Geräusch.
 - Waffen gegen Luftziele: Handwaffen (nur Hubschrauber/Drohnen tief, geringe Wirkung), MG, Flugabwehr (Kapitel A), tragbare Flugabwehr-Flugkörper (Infanterie, neuer Trupp).
 - Schaden: Hubschrauber/Flugzeug mit Abteilungen (Triebwerk, Rotor, Waffen); schwerer Schaden → Notlandung (Hubschrauber) bzw. Absturz (Besatzung kann aussteigen, später).
-- **Täuschkörper** (Flares/Chaff): Anzahl je Luftfahrzeug, verringern die Trefferwahrscheinlichkeit von Flugkörpern.
+- **Täuschkörper** (Flares gegen IR, Chaff gegen Radar): Anzahl je Luftfahrzeug, verringern die Trefferwahrscheinlichkeit von Flugkörpern.
 
 ### 2.3 Luftnahunterstützung (CAS)
 - **Anforderung** wie Feueranforderung (K-M6), Ziel = Ort oder markiertes Ziel (Rauch, Laser durch Aufklärer/Drohne), Verfügbarkeit je Szenario (z. B. 3 Einsätze), Anflugzeit (z. B. 60 s), Gefahr durch Flugabwehr im Zielgebiet.
@@ -63,43 +74,95 @@ Alle Typen generisch, Platzhalterdarstellung.
 - Transportflugzeug: Absprung über Absprungzone (Fallschirmjäger verteilen sich mit Streuung, sammeln sich am Boden), Versorgungsabwurf (Gut landet als Depot).
 
 ### 2.6 Luftkampf (vereinfacht)
-- Jagdflugzeuge: Luft-Luft-Flugkörper auf große Entfernung, Bordkanone nah; auf der heutigen Karte ein „Luftraum“ über der Karte mit Lufthoheit je Seite (Abstrakt: bei gegnerischer Lufthoheit sind CAS-Einsätze gefährdet).
+- Jagdflugzeuge: Luft-Luft-Flugkörper auf große Entfernung, Bordkanone nah; auf der heutigen Karte ein „Luftraum“ über der Karte mit Lufthoheit je Seite (abstrakt: bei gegnerischer Lufthoheit sind CAS-Einsätze gefährdet).
+- Radarflugzeug hebt die eigene Erfassung (alle Luftziele sichtbar), Jäger greifen zugewiesene Ziele an.
 
-## 3. Datenmodell
+### 2.7 Wirkung in der Tiefe (Radar, Kommando, Aufklärung)
+- **Radarflugzeug:** alle gegnerischen Luftfahrzeuge werden Kontakte, Vorwarnzeit vor Anflügen; Ausfall = Rückfall auf Bodenradar (A-M7).
+- **Führungsflugzeug:** Befehlsverzug im Umkreis deutlich kleiner, Meldungen laufen auch ohne Gefechtsstand (Kapitel D/G).
+- **Aufklärungsflugzeug/Seeaufklärer:** Streifenflug erzeugt Kontakte in einem Streifen; Ergebnisse gehen ins Lagebild und an die Artillerie.
 
-- `UMilVehicleDefinition` mit `Domain = Air`, Rolle (`MilSim.VehicleRole.UtilityHelo`, `.TransportHelo`, `.HeavyHelo`, `.AttackHelo`, `.ScoutHelo`, `.NavalHelo`, `.SmallUAV`, `.ReconUAV`, `.CombatUAV`, `.LoiteringMunition`, `.FPV`, `.CAS`, `.Fighter`, `.Transport`), `FlightModel` (Hover/FixedWing/Drone), `MinSpeed`, `TurnRadius`, `AltitudeBands`, `Countermeasures`, `Endurance`.
-- Szenario: verfügbare Luftunterstützung (Art, Anzahl Einsätze, Anflugzeit), Lufthoheit.
-- Infanterietrupps: Flugabwehrtrupp (tragbare Flugkörper), Drohnentrupp (Kleindrohne/FPV).
+## 3. Raketen und Bomben (Schwerpunkt)
 
-## 4. KI
+Alle Luft-Boden-Waffen sind **Daten** (`UMilAirMunitionDefinition`) und nutzen die vorhandene Wirkung: Explosion mit Splittern, Bauwerksschaden, Trümmer, Brand (H2-M6) und Krater. Neu ist der Weg von der Aufhängung bis zum Einschlag.
+
+### 3.1 Typen
+
+| Waffe | Lenkung | Wirkung | Einsatz |
+|---|---|---|---|
+| **Freifallbombe** 250 / 500 / 1000 kg | keine | großer Splitter- und Druckradius, zerstört Gebäude und Stellungen | Abwurf einzeln oder in Reihe (Stock); Streuung nach Abwurfhöhe und Geschwindigkeit |
+| **Bombenteppich** | keine | 20–60 Bomben entlang einer Linie | strategischer Bomber auf Flächenziele |
+| **Gelenkte Bombe (Laser)** | Laser, Ziel muss markiert sein | Punktziel, sehr genau | Gefechtsstand, Brücke, Bunker; Markierung durch Aufklärer, Drohne, Hubschrauber |
+| **Gelenkte Bombe (Koordinate)** | Zielpunkt (Satellit/Trägheit) | Punktziel, genau, ohne Sicht | feste Ziele, auch bei Nebel und Rauch |
+| **Gleitbombe** | Koordinate/Laser, langer Gleitweg | wie gelenkte Bombe | Abwurf weit außerhalb der Flugabwehr (Abstandswaffe) |
+| **Streubombe (Submunition)** | keine/Koordinate | viele kleine Wirkteile über einer Fläche | Infanterie im Freien, Fahrzeugkolonnen, leichte Ziele; **Blindgänger** bleiben als Gefahr liegen (optional, wie Minen) |
+| **Bunkerbrechende Bombe** | Laser/Koordinate | hohe Durchschlagsleistung, geringer Splitterradius | Bunker, Schutzraum, tiefe Stellungen (Kapitel H2 Schutzraum) |
+| **Ungelenkte Rakete (Behälter)** | keine | Salve von 7–19 Raketen, mittlerer Splitterradius, Streuung | Infanterie und leichte Fahrzeuge; Kampfhubschrauber, Erdkampfflugzeug |
+| **Panzerabwehr-Flugkörper (Luft-Boden)** | Laser bzw. Feuer-und-vergiss | hohe Durchschlagsleistung, kleiner Radius | Kampfpanzer; vorhanden aus A-M3 |
+| **Anti-Radar-Flugkörper** | fliegt auf die Radarstrahlung | zerstört den Strahler | gegen Flugabwehrradar; Gegenmittel: **Radar abschalten** (dann verliert der Flugkörper das Ziel) |
+| **Marschflugkörper** | Koordinate, lange Flugzeit | schwerer Gefechtskopf auf einen Punkt | strategischer Bomber, Schiffe (Kapitel B); fliegt tief und langsam, kann abgefangen werden |
+| **Luft-Luft kurz (IR)** | Infrarot | gegen Luftziele nah | Flares wirken dagegen |
+| **Luft-Luft mittel (Radar)** | Radar | gegen Luftziele weit | Chaff und Abdrehen wirken dagegen |
+
+### 3.2 Aufhängung und Beladung
+- Je Luftfahrzeug **Aufhängepunkte** (Stationen) mit Tragfähigkeit; eine **Beladung** (Loadout) ist eine benannte Zusammenstellung, z. B. „Panzerjagd“ (8 Panzerabwehr-Flugkörper), „Erdkampf“ (2 Raketenbehälter, 4 Bomben 250 kg), „Abriegelung“ (4 gelenkte Bomben), „Flugabwehrbekämpfung“ (2 Anti-Radar, 2 gelenkte Bomben).
+- Die Beladung wird bei der Anforderung bzw. im Menü (Kapitel F1) gewählt; die Munitionsmenge begrenzt die Angriffe je Einsatz.
+- Nachladen nur außerhalb der Karte (neuer Einsatz), bei Hubschraubern am Feldflugplatz/Depot (Kapitel P6 Logistik).
+
+### 3.3 Weg der Waffe
+1. **Zielzuweisung:** Punkt, Einheit, Fahrzeug, Bauwerk oder markiertes Ziel (Laser); bei Koordinatenwaffen der Punkt zum Zeitpunkt des Abwurfs.
+2. **Anflug:** Anflugachse und Abwurfhöhe aus dem Profil des Flugzeugs (tief und schnell = ungenauer, aber schwerer zu treffen; hoch = genauer, aber Flugabwehr).
+3. **Lösen:** Reihe (Anzahl, Abstand) bzw. Salve; je Geschoss eine **Streuung** aus Grundstreuung der Waffe, Höhe, Geschwindigkeit und (bei Lenkung) Markierungsqualität.
+4. **Flug:** Freifall als berechnete Flugbahn (vorhanden aus Kapitel E für schwere Munition), Lenkwaffen mit Flugzeit und Abdrehmöglichkeit des Ziels; Täuschkörper und Radar-Abschalten wirken hier.
+5. **Einschlag:** vorhandene Explosionswirkung (Splitter, Druck, Bauwerksschaden, Einsturz, Brand), zusätzlich **Durchschlag** bei bunkerbrechenden Waffen und **Krater** (später Gelände, Kapitel W).
+
+### 3.4 Gegenmaßnahmen
+- Flugabwehr bekämpft das Trägerflugzeug vor dem Abwurf (deshalb lohnt sich SEAD und die Abstandswaffe).
+- Täuschkörper gegen Lenkflugkörper; Rauch und Nebel verhindern Laser-Markierung (Koordinatenwaffen nicht).
+- Radar abschalten gegen Anti-Radar-Flugkörper (kostet die eigene Erfassung).
+- Marschflugkörper und langsame Drohnen lassen sich von Flugabwehr und Jägern abfangen.
+
+## 4. Datenmodell
+
+- `UMilVehicleDefinition` mit `Domain = Air`, Rolle (`MilSim.VehicleRole.UtilityHelo`, `.SpecOpsHelo`, `.TransportHelo`, `.HeavyHelo`, `.AttackHelo`, `.AssaultHelo`, `.ScoutHelo`, `.NavalHelo`, `.SmallUAV`, `.ReconUAV`, `.CombatUAV`, `.LoiteringMunition`, `.FPV`, `.CAS`, `.Fighter`, `.TacticalBomber`, `.Bomber`, `.StrategicBomber`, `.AEW` (Radar), `.AirborneCommand`, `.Transport`, `.ReconPlane`, `.MaritimePatrol`, `.Tanker`, `.ElectronicWarfare`), `FlightModel` (Hover/FixedWing/Drone), `MinSpeed`, `TurnRadius`, `AltitudeBands`, `Countermeasures`, `Endurance`, `Hardpoints`.
+- **Neu** `UMilAirMunitionDefinition`: Art (Bombe, Streubombe, Rakete, Lenkflugkörper, Marschflugkörper, Luft-Luft), Lenkung (keine, Laser, Koordinate, IR, Radar, Anti-Radar), Masse, Gefechtskopf (Splitter, Druck, Durchschlag), Grundstreuung, Submunition (Anzahl, Fläche), Flugzeit bzw. Geschwindigkeit, Brandwirkung.
+- **Neu** `UMilAirLoadout`: benannte Beladung = Liste aus Munition und Anzahl, gültig für bestimmte Rollen.
+- Szenario: verfügbare Luftunterstützung (Art, Beladung, Anzahl Einsätze, Anflugzeit), Lufthoheit; im Menü (F1) wählbar.
+- Infanterietrupps: Flugabwehrtrupp (tragbare Flugkörper), Drohnentrupp (Kleindrohne/FPV), **Fliegerleittrupp** (markiert Ziele mit Laser, fordert CAS an).
+
+## 5. KI
 
 - Kampfhubschrauber: Deckungsflug, Pop-up-Angriff auf Fahrzeuge, Rückzug bei Flugabwehr-Erfassung.
 - Drohnen: Aufklärungsrouten über vermuteten Feind; Kampfdrohnen greifen Fahrzeuge an.
-- Gegner fordert CAS an, wenn er unter Druck ist und Einsätze hat.
+- Gegner fordert CAS an, wenn er unter Druck ist und Einsätze hat; wählt die Beladung nach Zielart (Panzer → Panzerabwehr, Infanterie → Streubombe/Raketen, Bunker → bunkerbrechend).
+- Flugabwehrbekämpfung: erkennt strahlende Radare und setzt Anti-Radar-Flugkörper ein.
 
-## 5. Meilensteine (Vorschlag)
+## 6. Meilensteine (Vorschlag)
 
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
-| C-M1 Luftziele und Höhenstufen | Liste der Luftfahrzeuge, Höhenstufen, Erfassung/Bekämpfung von Luftzielen, Schaden/Notlandung | PIE: MG trifft tieffliegenden Hubschrauber, nicht den hohen |
-| C-M2 Kampfhubschrauber | Bordkanone, Lenkflugkörper (aus A-M3), Deckungsflug, Pop-up, Täuschkörper | PIE: Kampfhubschrauber zerstört Panzer aus der Deckung |
-| C-M3 Drohnen Aufklärung | Kleindrohne, taktische Drohne, Kreisbahn, Meldung ins Lagebild | PIE: Drohne deckt Gegner auf |
-| C-M4 Kampfdrohnen | Kampfdrohne, Loitering Munition, FPV, Zielzuweisung, Freigabe nach ROE | PIE: Loitering Munition trifft Fahrzeug |
-| C-M5 Flugzeuge und CAS | Flugmodell Flugzeug, Anflug vom Kartenrand, CAS-Anforderung, Verfügbarkeit | PIE: CAS-Einsatz auf markiertes Ziel |
-| C-M6 Lasten und Fallschirm | Außenlast, schwerer Hubschrauber, Transportflugzeug, Absprung, Versorgungsabwurf | PIE: Jeep als Außenlast, Fallschirmjäger sammeln sich |
-| C-M7 Luftkampf und Abschluss | Jagdflugzeug, Lufthoheit (vereinfacht), Lastfall **Air** (Luft-Boden-Gefecht mit Flugabwehr), Doku | Tag `air` |
+| C-M1 Luftziele und Höhenstufen | Liste der Luftfahrzeuge, Höhenstufen, Erfassung/Bekämpfung von Luftzielen, Schaden/Notlandung, Täuschkörper | PIE: MG trifft tieffliegenden Hubschrauber, nicht den hohen |
+| C-M2 Raketen und Bomben (Kern) | `UMilAirMunitionDefinition`, `UMilAirLoadout`, Abwurf/Salve mit Streuung, Lenkung (Laser, Koordinate), Wirkung über die vorhandene Explosion (Bauwerke, Trümmer, Brand), Streubomben, bunkerbrechend | Test: Streuung nach Höhe, gelenkte Bombe trifft markiertes Ziel, Scheune brennt |
+| C-M3 Kampfhubschrauber | Bordkanone, Panzerabwehr-Flugkörper (A-M3), Raketenbehälter, Deckungsflug, Pop-up | PIE: Kampfhubschrauber zerstört Panzer aus der Deckung |
+| C-M4 Erdkampf und CAS | Flugmodell Flugzeug, Anflug vom Kartenrand, CAS-Anforderung mit Beladung, Verfügbarkeit, Fliegerleittrupp | PIE: CAS-Einsatz auf markiertes Ziel |
+| C-M5 Drohnen | Kleindrohne, taktische Drohne, Kampfdrohne, Loitering Munition, FPV, Zielzuweisung, Freigabe nach ROE | PIE: Drohne deckt auf, Loitering Munition trifft |
+| C-M6 Bomber und Abstandswaffen | taktischer, mittlerer und strategischer Bomber, Bombenteppich, Gleitbombe, Marschflugkörper, Anti-Radar-Flugkörper und SEAD (Radar abschalten) | Test: Teppich deckt die Fläche, Anti-Radar verliert das abgeschaltete Radar |
+| C-M7 Lasten und Fallschirm | Außenlast, schwerer Transporthubschrauber (Chinook-Klasse), Spezialkräftehubschrauber, Transportflugzeug, Absprung, Versorgungsabwurf | PIE: Jeep als Außenlast, Fallschirmjäger sammeln sich |
+| C-M8 Radar, Kommando, Aufklärung | Radarflugzeug (Luftlage), Führungsflugzeug (Befehlsverzug), Aufklärungsflugzeug, Seeaufklärer (Grundlage Kapitel B) | PIE: Radarflugzeug sieht den Anflug, Führungsflugzeug senkt den Verzug |
+| C-M9 Luftkampf und Abschluss | Kampfflugzeug, Luft-Luft kurz/mittel, Lufthoheit (vereinfacht), Lastfall **Air**, Doku | Tag `air` |
 
-## 6. Leistung
+## 7. Leistung
 
 - Luftfahrzeuge sind wenige (≤ 50); Abfragen Boden → Luft über die kleine Liste, nicht übers Raster.
+- Fliegende Munition: eigene kleine Liste (Bomben, Flugkörper in der Luft), Schritt im Simulationstakt; ein Bombenteppich sind bis zu 60 Flugkörper gleichzeitig – Wirkung erst beim Einschlag.
 - Sichtlinien aus großer Höhe: gestaffelt (2 Hz), Erkennung über den vorhandenen Wahrnehmungsablauf.
 - Budget-Vorschlag: Lastfall **Air** ≤ 8 / ≤ 12 ms.
 
-## 7. Abgrenzung
+## 8. Abgrenzung
 
-- Flugplätze, Startbahnen, echte Luftkriegsführung über große Räume: Phase 7. Bordhubschrauber (Marine) braucht Kapitel B.
+- Flugplätze, Startbahnen, echte Luftkriegsführung über große Räume: Phase 7 bzw. Kapitel W (große Karte). Bordhubschrauber und Seeaufklärer entfalten ihren Zweck erst mit Kapitel B.
 
-## 8. Offene Entscheidungen
+## 9. Offene Entscheidungen
 
 1. **Flugzeuge vom Kartenrand** (kein Flugplatz auf der Karte) – ja?
 2. **FPV-Drohnen** direkt steuerbar (eigene Steuerung, viel Aufwand) oder nur als „Ziel zuweisen“ wie Loitering Munition?
@@ -107,3 +170,7 @@ Alle Typen generisch, Platzhalterdarstellung.
 4. **Luftkampf:** abstrakt (Lufthoheit als Szenario-Wert) bis Phase 7 – ja?
 5. **Tragbare Flugabwehr** für Infanterie (neuer Trupp) in C aufnehmen?
 6. **Abstürze:** Besatzung kann überleben/aussteigen oder Totalverlust?
+7. **Reihenfolge:** Raketen und Bomben (C-M2) direkt nach den Grundlagen, also vor Kampfhubschrauber und CAS (Vorschlag) – ja?
+8. **Strategischer Bomber und Marschflugkörper** auf der heutigen Kartengröße (20 × 40 km) sinnvoll, oder erst mit größeren Karten?
+9. **Blindgänger** der Streubomben als bleibende Gefahr (wie Minen) – ja oder weglassen?
+10. **Spielerführung:** Flugzeuge nur über Anforderung (Anflug, Wirkung, Abflug) und Hubschrauber/Drohnen direkt unter Befehl (Vorschlag) – ja?

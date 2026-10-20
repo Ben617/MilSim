@@ -26,6 +26,16 @@ public:
 	bool BuildScenario(const FMilScenarioSetup& Setup, const UMilMapInfo& Map, FString* OutError = nullptr);
 
 	bool IsBuilt() const { return bBuilt; }
+	// Platzierungsphase (F1-M6): Simulation haelt an (Spieltempo 0), der Spieler versetzt seine Verbaende im eigenen Raum
+	void BeginPlacementPhase();
+	void EndPlacementPhase();
+	bool IsPlacementPhase() const { return bPlacementPhase; }
+	// Verband des Spielers im eigenen Raum versetzen (Ort und Blickrichtung); false = nicht sein Verband bzw. ausserhalb des Raums
+	bool MoveForce(FMilOrgId Org, const FVector& Location, float Yaw, FString* OutReason = nullptr);
+	// Oberster Verband der Aufstellung, zu dem die Einheit gehoert (INDEX_NONE-Ersatz: ungueltige Id)
+	FMilOrgId FindForceOf(FMilUnitId Unit, int32* OutSide = nullptr) const;
+	const TArray<FMilDeploymentZone>& GetZones() const { return Zones; }
+	const FMilDeploymentZone* FindZone(int32 Side) const { return Zones.FindByPredicate([Side](const FMilDeploymentZone& Z) { return Z.Side == Side; }); }
 	const FMilScenarioSetup& GetSetup() const { return Setup; }
 	const TArray<FMilOrgId>& GetSideOrgs(int32 Side) const { return SideOrgs[FMath::Clamp(Side, 0, 1)]; }
 	int32 GetInitialStrength(int32 Side) const { return InitialStrength[FMath::Clamp(Side, 0, 1)]; }
@@ -46,6 +56,8 @@ private:
 	TArray<FMilOrgId> SideOrgs[2];
 	int32 InitialStrength[2] = { 0, 0 };
 	UPROPERTY(Transient) TArray<TObjectPtr<UMilOrgTemplate>> CustomTemplates;
+	TArray<FMilDeploymentZone> Zones;
+	bool bPlacementPhase = false;
 	float Elapsed = 0.f;
 	float VictoryTimer = 0.f;
 	bool bDecided = false;

@@ -104,6 +104,10 @@ struct MILSIMGAME_API FMilScenarioForce
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	bool bMounted = true;
+
+	// Aufstellungsformation (F1-M6); leer = Standard der Ebene (MilSim::Scenario::DeploymentFormation)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Formation"))
+	FGameplayTag Formation;
 };
 
 USTRUCT(BlueprintType)
@@ -151,6 +155,10 @@ struct MILSIMGAME_API FMilScenarioOptions
 	// Gegner zerschlagen: unter diesem Anteil der Anfangsstaerke (kampffaehige Soldaten)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
 	float VictoryStrengthFraction = 0.2f;
+
+	// Platzierungsphase vor dem Start (F1-M6): Simulation haelt an, der Spieler versetzt seine Verbaende im eigenen Raum
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bPlacementPhase = true;
 };
 
 USTRUCT(BlueprintType)
@@ -240,11 +248,18 @@ namespace MilSim::Scenario
 
 	// Staerke eines Templates (rekursiv): Soldaten, Fahrzeuge je Rolle, Punkte (Soldat 1, Fahrzeug 5 + Gewicht in t)
 	MILSIMGAME_API FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template);
+	// Reihenfolge beim Aufstellen (F1-M6, klein = weiter vorn): Kampftruppen, Pioniere, Steilfeuer/Flugabwehr, Fuehrung, Versorgung
+	MILSIMGAME_API int32 DeploymentOrder(const UMilOrgTemplate& Template);
+	// Standardformation beim Aufstellen je Ebene (F1-M6): Zug und darunter Keil, Kompanie und darueber Unterverbaende nebeneinander
+	MILSIMGAME_API FGameplayTag DeploymentFormation(const FGameplayTag& Echelon);
 	// Platzbedarf eines Verbandes (Tiefe X, Breite Y in cm): etwa 25 m^2 je Soldat, 200 m^2 je Fahrzeug, mindestens 20 m
 	MILSIMGAME_API FVector2D Footprint(const FMilForceStrength& Strength);
-	// Zusammenhaengend aufstellen (F1-M1): Verbaende nebeneinander quer zur Front, Reihe fuer Reihe nach hinten; liefert je Verband die
-	// Mitte (Welt, Z = 0) - Verbaende, die nicht mehr in den Raum passen, werden hinter dem Raum weiter gereiht
-	MILSIMGAME_API void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters);
+	// Zusammenhaengend aufstellen (F1-M1): Verbaende nebeneinander quer zur Front, Reihe fuer Reihe nach hinten, verankert am hinteren
+	// Rand des Raums (Abstand zum Gegner); liefert je Verband die Mitte (Welt, Z = 0). Verbaende, die nicht mehr in den Raum passen,
+	// werden hinter dem Raum weiter gereiht. RowGroups (F1-M6, optional): bei Wechsel des Wertes beginnt eine neue Reihe
+	// (Kampftruppen vorn, Fuehrung und Versorgung dahinter).
+	MILSIMGAME_API void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters,
+		TConstArrayView<int32> RowGroups = {});
 	// Template einer Aufstellung bzw. eigenen Gliederung (eigene: transientes Template unter Outer, F1-M4); nullptr = fehlt
 	MILSIMGAME_API const UMilOrgTemplate* ResolveTemplate(const FMilScenarioForce& Force, UObject* Outer, FString* OutError = nullptr);
 	MILSIMGAME_API UMilOrgTemplate* BuildCustomTemplate(const FMilCustomForce& Force, UObject* Outer, FString* OutError = nullptr);

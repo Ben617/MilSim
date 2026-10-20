@@ -43,13 +43,14 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	UWorld* World = GetWorld();
 	UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
 	UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>();
-	UMilFormationSubsystem* Formations = World->GetSubsystem<UMilFormationSubsystem>();
+	UMilFormationSubsystem* FormationSubsystem = World->GetSubsystem<UMilFormationSubsystem>();
 	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
 	if (!Orgs)
 	{
 		return Fail(TEXT("Organisationssystem fehlt"));
 	}
 	Setup = InSetup;
+	Zones = Map.Zones;
 	ApplyOptions(Setup.Options);
 	int32 Spawned = 0;
 	for (int32 Side = 0; Side < 2; ++Side)
@@ -61,34 +62,62 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		{
 			return Fail(FString::Printf(TEXT("Karte %s ohne Aufstellungsraum fuer Seite %d"), *Map.DisplayName.ToString(), Side));
 		}
-		// Templates (Anzahl ausgerollt) und Platzbedarf
+		// Templates (Anzahl ausgerollt) und Platzbedarf; Reihenfolge nach Gattung (F1-M6): Kampftruppen vorn, Versorgung hinten
 		TArray<const UMilOrgTemplate*> Templates;
 		TArray<bool> Mounted;
 		TArray<FVector2D> Footprints;
+		TArray<FGameplayTag> Formations;
+		TArray<int32> RowGroups;
+		TArray<const FMilScenarioForce*> Sorted;
 		for (const FMilScenarioForce& Force : SideSetup.Forces)
 		{
+			Sorted.Add(&Force);
+		}
+		TMap<const FMilScenarioForce*, const UMilOrgTemplate*> Resolved;
+		for (const FMilScenarioForce* Force : Sorted)
+		{
 			FString Error;
-			const UMilOrgTemplate* Template = MilSim::Scenario::ResolveTemplate(Force, this, &Error);
-			if (!Template)
+			if (const UMilOrgTemplate* Template = MilSim::Scenario::ResolveTemplate(*Force, this, &Error))
+			{
+				Resolved.Add(Force, Template);
+				if (Template->HasAnyFlags(RF_Transient))
+				{
+					CustomTemplates.Add(const_cast<UMilOrgTemplate*>(Template));
+				}
+			}
+			else
 			{
 				UE_LOG(LogMilSim, Warning, TEXT("Szenario: %s"), *Error);
+			}
+		}
+		Sorted.StableSort([&Resolved](const FMilScenarioForce& A, const FMilScenarioForce& B)
+		{
+			const UMilOrgTemplate* const* TA = Resolved.Find(&A);
+			const UMilOrgTemplate* const* TB = Resolved.Find(&B);
+			return (TA ? MilSim::Scenario::DeploymentOrder(**TA) : 9) < (TB ? MilSim::Scenario::DeploymentOrder(**TB) : 9);
+		});
+		for (const FMilScenarioForce* Force : Sorted)
+		{
+			const UMilOrgTemplate* const* Found = Resolved.Find(Force);
+			if (!Found)
+			{
 				continue;
 			}
-			if (Template->HasAnyFlags(RF_Transient))
-			{
-				CustomTemplates.Add(const_cast<UMilOrgTemplate*>(Template));
-			}
+			const UMilOrgTemplate* Template = *Found;
 			const FVector2D Footprint = MilSim::Scenario::Footprint(MilSim::Scenario::ComputeStrength(*Template));
-			for (int32 k = 0; k < FMath::Max(1, Force.Count); ++k)
+			const FGameplayTag Formation = Force->Formation.IsValid() ? Force->Formation : MilSim::Scenario::DeploymentFormation(Template->Echelon);
+			for (int32 k = 0; k < FMath::Max(1, Force->Count); ++k)
 			{
 				Templates.Add(Template);
-				Mounted.Add(Force.bMounted);
+				Mounted.Add(Force->bMounted);
 				Footprints.Add(Footprint);
+				Formations.Add(Formation);
+				RowGroups.Add(MilSim::Scenario::DeploymentOrder(*Template));
 			}
 		}
 		// zusammenhaengend im Raum (F1-M1; Standardformationen und Platzierungsphase spaeter)
 		TArray<FVector> Centers;
-		MilSim::Scenario::LayoutContiguous(*Zone, Footprints, Centers);
+		MilSim::Scenario::LayoutContiguous(*Zone, Footprints, Centers, RowGroups);
 		for (int32 k = 0; k < Templates.Num(); ++k)
 		{
 			FVector At = Centers[k];
@@ -103,9 +132,13 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			{
 				continue;
 			}
-			if (Formations)
+			if (Formations[k].IsValid()) // Standardformation beim Aufstellen (F1-M6)
 			{
-				Formations->SnapOrgToFormation(Org, Transform);
+				Orgs->GetModelMutable().SetFormation(Org, Formations[k]);
+			}
+			if (FormationSubsystem)
+			{
+				FormationSubsystem->SnapOrgToFormation(Org, Transform);
 			}
 			if (Mounted[k] && Crew)
 			{
@@ -127,6 +160,10 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	IssueAIOrders(Map);
 	UE_LOG(LogMilSim, Log, TEXT("Szenario aufgebaut: %s, %d Verbaende (Blau %d Soldaten, Rot %d Soldaten)"), *Map.DisplayName.ToString(), Spawned,
 		InitialStrength[0], InitialStrength[1]);
+	if (Setup.Options.bPlacementPhase)
+	{
+		BeginPlacementPhase();
+	}
 	return true;
 }
 
@@ -187,6 +224,101 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 	}
 }
 
+void UMilScenarioSubsystem::BeginPlacementPhase()
+{
+	if (bPlacementPhase || !bBuilt)
+	{
+		return;
+	}
+	bPlacementPhase = true;
+	if (UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>())
+	{
+		Simulation->SetTimeScale(0.f); // Simulation haelt an, die Kamera bleibt bedienbar
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Aufstellungsphase: Verbaende koennen im eigenen Raum versetzt werden"));
+}
+
+void UMilScenarioSubsystem::EndPlacementPhase()
+{
+	if (!bPlacementPhase)
+	{
+		return;
+	}
+	bPlacementPhase = false;
+	if (UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>())
+	{
+		Simulation->SetTimeScale(1.f);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Aufstellungsphase beendet, Gefecht beginnt"));
+}
+
+FMilOrgId UMilScenarioSubsystem::FindForceOf(FMilUnitId Unit, int32* OutSide) const
+{
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	if (!Orgs)
+	{
+		return FMilOrgId();
+	}
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (const FMilOrgId Org : SideOrgs[Side])
+		{
+			TArray<FMilUnitId> Units;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+			if (Units.Contains(Unit))
+			{
+				if (OutSide)
+				{
+					*OutSide = Side;
+				}
+				return Org;
+			}
+		}
+	}
+	return FMilOrgId();
+}
+
+bool UMilScenarioSubsystem::MoveForce(FMilOrgId Org, const FVector& Location, float Yaw, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	if (!bPlacementPhase)
+	{
+		return Fail(TEXT("keine Aufstellungsphase"));
+	}
+	const int32 Side = SideOrgs[0].Contains(Org) ? 0 : SideOrgs[1].Contains(Org) ? 1 : INDEX_NONE;
+	if (Side != 0)
+	{
+		return Fail(TEXT("kein eigener Verband der Aufstellung"));
+	}
+	const FMilDeploymentZone* Zone = FindZone(0);
+	if (!Zone)
+	{
+		return Fail(TEXT("kein Aufstellungsraum"));
+	}
+	const FTransform Frame(FRotator(0.f, Zone->FacingYaw, 0.f), FVector(Zone->Center.X, Zone->Center.Y, 0.f));
+	const FVector Local = Frame.InverseTransformPosition(Location);
+	if (FMath::Abs(Local.X) > Zone->HalfExtent.X || FMath::Abs(Local.Y) > Zone->HalfExtent.Y)
+	{
+		return Fail(TEXT("ausserhalb des eigenen Aufstellungsraums"));
+	}
+	FVector At = Location;
+	FNavLocation Projected;
+	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		Navigation && Navigation->ProjectPointToNavigation(Location, Projected, FVector(3000.f, 3000.f, 5000.f)))
+	{
+		At = Projected.Location;
+	}
+	if (UMilFormationSubsystem* FormationSubsystem = GetWorld()->GetSubsystem<UMilFormationSubsystem>())
+	{
+		FormationSubsystem->SnapOrgToFormation(Org, FTransform(FRotator(0.f, Yaw, 0.f), At));
+	}
+	if (UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
+	{
+		Crew->MountImmediately(Org); // Besatzungen und Aufgesessene stehen wieder an ihren Fahrzeugen
+	}
+	return true;
+}
+
 int32 UMilScenarioSubsystem::GetCurrentStrength(int32 Side) const
 {
 	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
@@ -210,7 +342,7 @@ int32 UMilScenarioSubsystem::GetCurrentStrength(int32 Side) const
 
 void UMilScenarioSubsystem::Tick(float DeltaTime)
 {
-	if (!bBuilt || bDecided || GetWorld()->IsPaused())
+	if (!bBuilt || bDecided || bPlacementPhase || GetWorld()->IsPaused())
 	{
 		return;
 	}

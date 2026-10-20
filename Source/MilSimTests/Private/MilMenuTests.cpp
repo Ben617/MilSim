@@ -338,4 +338,98 @@ bool FMilCustomForceScenarioTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// F1-M6: Standardformationen und Reihenfolge beim Aufstellen (Kampftruppen vorn, Versorgung hinten) sowie Platzierungsphase
+// (Simulation haelt an, eigene Verbaende lassen sich im eigenen Raum versetzen, fremde nicht)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPlacementPhaseTest, "MilSim.Game.Integration.PlacementPhase",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPlacementPhaseTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	// Reihenfolge und Standardformation (rein, ohne Welt)
+	auto Order = [this](const TCHAR* Name)
+	{
+		const UMilOrgTemplate* T = LoadObject<UMilOrgTemplate>(nullptr, *OrgPath(Name));
+		return T ? MilSim::Scenario::DeploymentOrder(*T) : -1;
+	};
+	TestTrue(TEXT("Kampftruppen vor der Versorgung"), Order(TEXT("DA_Org_PzGrenKp")) < Order(TEXT("DA_Org_VersBtl")));
+	TestTrue(TEXT("Artillerie hinter den Kampftruppen"), Order(TEXT("DA_Org_PzKp")) < Order(TEXT("DA_Org_ArtBtl")));
+	TestTrue(TEXT("Zug im Keil"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")))
+		== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Wedge")));
+	TestTrue(TEXT("Kompanie mit Unterverbaenden nebeneinander"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company")))
+		== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
+
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilMapInfo* Map = MakeTestMap();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		// Versorgung zuerst eingetragen - beim Aufstellen muss sie trotzdem hinter die Kampftruppe kommen
+		Setup.Sides[0].Forces = { Force(TEXT("DA_Org_TeamLogistics"), 1, false), Force(TEXT("DA_Org_Platoon"), 1, false) };
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Squad"), 1, false) };
+		Setup.Sides[1].AIOrder = EMilScenarioAIOrder::None;
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		const FMilOrganizationModel& Model = W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Aufbau (%s)"), *Error), Scenario->BuildScenario(Setup, *Map, &Error)))
+		{
+			return true;
+		}
+		// Platzierungsphase laeuft, Simulation steht
+		TestTrue(TEXT("Platzierungsphase aktiv"), Scenario->IsPlacementPhase());
+		TestEqual(TEXT("Spieltempo 0 (Simulation haelt an)"), Simulation->GetTimeScale(), 0.f);
+		// Reihenfolge: Zug (Kampftruppe) steht vor dem Logistiktrupp (Front = +X im Raum der Seite 0)
+		auto CentroidOf = [&](FMilOrgId Org)
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			FVector Centroid = FVector::ZeroVector;
+			Store.ComputeCentroid(Units, Centroid);
+			return Centroid;
+		};
+		if (TestEqual(TEXT("Blau: zwei Verbaende"), Scenario->GetSideOrgs(0).Num(), 2))
+		{
+			const FVector First = CentroidOf(Scenario->GetSideOrgs(0)[0]);
+			const FVector Second = CentroidOf(Scenario->GetSideOrgs(0)[1]);
+			TestTrue(FString::Printf(TEXT("Kampftruppe vor der Versorgung (%.0f vor %.0f)"), First.X, Second.X), First.X > Second.X);
+		}
+		// Versetzen: eigener Verband in den eigenen Raum, ausserhalb abgelehnt, fremder Verband abgelehnt
+		const FMilOrgId Own = Scenario->GetSideOrgs(0)[0];
+		const FVector Before = CentroidOf(Own);
+		const FVector Target(-5000.f, 3000.f, 0.f);
+		TestTrue(FString::Printf(TEXT("eigenen Verband versetzt (%s)"), *Error), Scenario->MoveForce(Own, Target, 0.f, &Error));
+		const FVector After = CentroidOf(Own);
+		TestTrue(FString::Printf(TEXT("steht am neuen Ort (%s -> %s)"), *Before.ToCompactString(), *After.ToCompactString()),
+			FVector::Dist2D(After, Target) < 2000.f);
+		TestFalse(TEXT("ausserhalb des eigenen Raums abgelehnt"), Scenario->MoveForce(Own, FVector(6000.f, 0.f, 0.f), 0.f, &Error));
+		TestFalse(TEXT("fremder Verband abgelehnt"), Scenario->MoveForce(Scenario->GetSideOrgs(1)[0], Target, 0.f, &Error));
+		// Zuordnung Einheit -> Verband der Aufstellung
+		TArray<FMilUnitId> OwnUnits;
+		Model.CollectUnitsRecursive(Own, OwnUnits);
+		int32 Side = INDEX_NONE;
+		TestTrue(TEXT("Einheit gehoert zum eigenen Verband"), Scenario->FindForceOf(OwnUnits[0], &Side) == Own && Side == 0);
+		// Phase beenden: Simulation laeuft wieder
+		Scenario->EndPlacementPhase();
+		TestFalse(TEXT("Platzierungsphase beendet"), Scenario->IsPlacementPhase());
+		TestEqual(TEXT("Spieltempo wieder 1"), Simulation->GetTimeScale(), 1.f);
+		TestFalse(TEXT("nach der Phase kein Versetzen mehr"), Scenario->MoveForce(Own, Target, 0.f, &Error));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

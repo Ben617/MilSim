@@ -467,6 +467,7 @@ VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, E
 | Aufbau | `UMilScenarioSubsystem` (Tickable World Subsystem): `BuildScenario`, KI-Aufträge, Optionen, Siegbedingung (`EvaluateVictory` 1 Hz, `GetResultText`) |
 | Übergabe | `UMilGameInstance` (`GameInstanceClass`): `StartScenario` (merkt „Letzte“, öffnet die Karte), `RestartScenario`, `ReturnToMenu`, `ShouldBuildIn`; `AMilGameMode::StartPlay` baut auf; `AMilScenarioSpawner` bleibt aus |
 | Oberfläche | `L_MainMenu` mit `AMilMenuGameMode`/`AMilMenuPlayerController` → `SMilMainMenu` (Slate, Bildschirmstapel per `SWidgetSwitcher`); im Spiel `SMilPauseMenu` (F10, `AMilPlayerController::TogglePauseMenu/ShowPauseMenu`), Ergebnis bei entschiedener Siegbedingung |
+| Aufstellungsphase (F1-M6) | `UMilScenarioSubsystem::BeginPlacementPhase/EndPlacementPhase/MoveForce/FindForceOf` (Spieltempo 0), `SMilPlacementBar`, `AMilPlayerController::HandlePlacementClick`; Reihenfolge und Formation aus `MilSim::Scenario::DeploymentOrder/DeploymentFormation` |
 | Inhalte | `Scripts/Python/create_menu_content.py` (Karteninfos `DA_Map_*`, Menükarte), `UMilSimSettings::MenuMaps` |
 
 ## Kapitel H2 Strukturen (H2-M1 … H2-M8)

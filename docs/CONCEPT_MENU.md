@@ -100,7 +100,7 @@ Voraussetzung: Kapitel I (Gliederungen und Katalog).
 | F1-M3 Kräfteauswahl | Katalogliste/-baum nach Gattung und Ebene, Suche, Anzahl, Vorschau (Gliederung, Stärke, Punkte), beide Seiten, KI-Auftrag | Sichttest |
 | F1-M4 Baukasten | eigene Verbände aus Katalogeinträgen zusammensetzen, Ebenenprüfung, Speichern/Laden, Auswahl wie Katalogeinträge | Test (JSON → Template → Spawn) + Sichttest |
 | F1-M5 Optionen und Ende | Optionen, Siegbedingungen, Ergebnisbildschirm, Schnellstart, Doku | Tag `menu` |
-| später F1-M6 | Standardformationen beim Aufstellen, Platzierungsphase vor dem Start | – |
+| F1-M6 Formationen und Platzierungsphase | **umgesetzt** – Standardformation je Ebene (Zug und darunter Keil, Kompanie und darüber Unterverbände nebeneinander, je Verband überschreibbar), Reihenfolge nach Gattung (Kampftruppen vorn, Pioniere, Steilfeuer/Flugabwehr, Führung, Versorgung – jede Gattung in eigener Reihe), Platzierungsphase vor dem Start (Simulation hält an, eigene Verbände mit der rechten Maustaste im eigenen Raum versetzen, Umschalt richtet nur aus) | Test `MilSim.Game.Integration.PlacementPhase` + Sichttest |
 | später | Karteneditor (mit Kapitel W) | – |
 
 ## 11. Ergebnis (Abschluss F1-M5, 2026-10-20)
@@ -117,4 +117,4 @@ Tests: Core `MilSim.Core.Menu.ScenarioSetup` (JSON, Stärke/Punkte, zusammenhän
 
 **Sichttest (Benutzer):** `L_MainMenu` öffnen und Play (oder Standalone): Neues Gefecht → Karte „Ortschaft 2“ → Blau z. B. PzGrenKp + PzKp, Rot RedMotSchtzKp (Angreifen) → Optionen → Gefecht starten; im Spiel F10 (Pausemenü), „Zurück zum Menü“; Baukasten: Kampfgruppe speichern und in der Liste als [Eigen] wählen.
 
-**Bekannte Einschränkungen:** Platzhalter-Optik (Slate ohne Bilder, keine Minikarten-Vorschau der Karte); Aufstellen nur automatisch zusammenhängend (Standardformationen und Platzierungsphase: F1-M6, später); Karteneditor folgt mit Kapitel W; Aufstellungsräume als feste Rechtecke je Karte (eigene Räume später im Editor); Punkte grob (Soldat 1, Fahrzeug 5 + Gewicht); Anpassen einzelner Fahrzeuge/Trupps im Baukasten noch nicht; Zeitlimit zählt ab Kartenstart; Ergebnis ohne Statistik je Verband; Spieler immer Blau (kein Seitenwechsel, kein Beobachtermodus).
+**Bekannte Einschränkungen:** Platzhalter-Optik (Slate ohne Bilder, keine Minikarten-Vorschau der Karte); in der Platzierungsphase lassen sich nur ganze Verbände der Aufstellung versetzen (keine einzelnen Unterverbände, kein Ziehen mit der Maus, keine Draufsicht); Karteneditor folgt mit Kapitel W; Aufstellungsräume als feste Rechtecke je Karte (eigene Räume später im Editor); Punkte grob (Soldat 1, Fahrzeug 5 + Gewicht); Anpassen einzelner Fahrzeuge/Trupps im Baukasten noch nicht; Zeitlimit zählt ab Kartenstart; Ergebnis ohne Statistik je Verband; Spieler immer Blau (kein Seitenwechsel, kein Beobachtermodus).

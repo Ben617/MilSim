@@ -148,6 +148,26 @@ namespace MilSim::Scenario
 		return ListJson(CustomForceDirectory());
 	}
 
+	int32 DeploymentOrder(const UMilOrgTemplate& Template)
+	{
+		// Gattung bestimmt die Reihe: Kampftruppen vorn, Versorgung hinten (die Reihen fuellen sich von vorn)
+		static const TMap<FName, int32> ByBranch = {
+			{ TEXT("MilSim.Branch.Armor"), 0 }, { TEXT("MilSim.Branch.Mechanized"), 0 }, { TEXT("MilSim.Branch.Infantry"), 0 },
+			{ TEXT("MilSim.Branch.Recon"), 0 }, { TEXT("MilSim.Branch.Engineer"), 1 }, { TEXT("MilSim.Branch.Artillery"), 2 },
+			{ TEXT("MilSim.Branch.AirDefense"), 2 }, { TEXT("MilSim.Branch.Command"), 3 }, { TEXT("MilSim.Branch.Signals"), 3 },
+			{ TEXT("MilSim.Branch.Logistics"), 4 }, { TEXT("MilSim.Branch.Maintenance"), 4 }, { TEXT("MilSim.Branch.Medical"), 4 } };
+		const int32* Found = Template.Branch.IsValid() ? ByBranch.Find(Template.Branch.GetTagName()) : nullptr;
+		return Found ? *Found : 1;
+	}
+
+	FGameplayTag DeploymentFormation(const FGameplayTag& Echelon)
+	{
+		const FString Name = Echelon.ToString();
+		// Zug und darunter: Keil; Kompanie und darueber: Unterverbaende nebeneinander (breite Front, Fuehrung/Versorgung dahinter)
+		const bool bSmall = Name.EndsWith(TEXT("Fireteam")) || Name.EndsWith(TEXT("Squad")) || Name.EndsWith(TEXT("Platoon"));
+		return FGameplayTag::RequestGameplayTag(bSmall ? TEXT("MilSim.Formation.Wedge") : TEXT("MilSim.Formation.LineOfUnits"), false);
+	}
+
 	FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template)
 	{
 		FMilForceStrength Strength;
@@ -163,7 +183,7 @@ namespace MilSim::Scenario
 		return FVector2D(Side / 1.5, Side * 1.5) * 100.0; // flach und breit (quer zur Front)
 	}
 
-	void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters)
+	void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters, TConstArrayView<int32> RowGroups)
 	{
 		OutCenters.Reset();
 		const FTransform Frame(FRotator(0.f, Zone.FacingYaw, 0.f), FVector(Zone.Center.X, Zone.Center.Y, 0.f));
@@ -178,7 +198,9 @@ namespace MilSim::Scenario
 			FRow& Row = Rows.AddDefaulted_GetRef();
 			Row.First = Index;
 			int32 End = Index;
-			while (End < Footprints.Num() && (End == Index || Row.Width + Gap + Footprints[End].Y <= Width))
+			const int32 Group = RowGroups.IsValidIndex(Index) ? RowGroups[Index] : 0;
+			while (End < Footprints.Num() && (End == Index || (Row.Width + Gap + Footprints[End].Y <= Width
+				&& (!RowGroups.IsValidIndex(End) || RowGroups[End] == Group))))
 			{
 				Row.Width += (End == Index ? 0.0 : Gap) + Footprints[End].Y;
 				Row.Depth = FMath::Max(Row.Depth, static_cast<double>(Footprints[End].X));

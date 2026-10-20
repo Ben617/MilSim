@@ -651,6 +651,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildOptions()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Schuetzenminen erlaubt"), &FMilScenarioOptions::bAntiPersonnelMines)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windrichtung (Grad)"), &FMilScenarioOptions::WindDirectionYaw, 0.f, 359.f)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windstaerke (m/s)"), &FMilScenarioOptions::WindSpeed, 0.f, 20.f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Aufstellungsphase vor dem Start (Verbaende selbst versetzen)"), &FMilScenarioOptions::bPlacementPhase)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
 		[
 			SNew(SButton).OnClicked_Lambda([this]()

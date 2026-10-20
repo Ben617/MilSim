@@ -1,6 +1,7 @@
 #include "MilPlayerController.h"
 #include "MilScenarioSubsystem.h"
 #include "SMilPauseMenu.h"
+#include "SMilPlacementBar.h"
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
@@ -65,6 +66,7 @@ void AMilPlayerController::BeginPlay()
 			Subsystem->AddMappingContext(GetOrCreateInputSet()->MappingContext, 0);
 		}
 		CreateDebugUI();
+		UpdatePlacementBar(); // Aufstellungsphase (F1-M6), falls das Szenario eine verlangt
 	}
 }
 
@@ -606,6 +608,12 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	if (!ResolveCursorContext(Context, Unit, Location))
 	{
 		SetCommandFeedback(TEXT("Kein gueltiges Ziel"));
+		return;
+	}
+	// Aufstellungsphase (F1-M6): die rechte Maustaste versetzt den gewaehlten Verband statt einen Befehl zu geben
+	if (UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>(); Scenario && Scenario->IsPlacementPhase())
+	{
+		HandlePlacementClick(Location);
 		return;
 	}
 	if (ArmedCommand == MilSimTags::Command_DrawMeasure || ArmedCommand == MilSimTags::Command_DeleteMeasure)
@@ -1691,5 +1699,68 @@ void AMilPlayerController::HidePauseMenu()
 		}
 		PauseRoot.Reset();
 		SetPause(false);
+	}
+}
+
+void AMilPlayerController::UpdatePlacementBar()
+{
+	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+	const bool bWanted = Scenario && Scenario->IsPlacementPhase();
+	if (!Viewport || bWanted == PlacementRoot.IsValid())
+	{
+		return;
+	}
+	if (bWanted)
+	{
+		PlacementRoot = SNew(SMilPlacementBar).PlayerController(this);
+		Viewport->AddViewportWidgetContent(PlacementRoot.ToSharedRef(), 25);
+	}
+	else
+	{
+		Viewport->RemoveViewportWidgetContent(PlacementRoot.ToSharedRef());
+		PlacementRoot.Reset();
+	}
+}
+
+void AMilPlayerController::HandlePlacementClick(const FVector& Location)
+{
+	UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>();
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (!Scenario || !Orgs || !Units || SelectionComponent->IsSelectionEmpty())
+	{
+		return;
+	}
+	// Verband der Aufstellung, zu dem die Auswahl gehoert
+	const FMilOrgId Force = Scenario->FindForceOf(SelectionComponent->GetSelection().GetUnits()[0]);
+	if (!Force.IsValid())
+	{
+		SetCommandFeedback(TEXT("Aufstellung: nur eigene Verbaende der Aufstellung lassen sich versetzen"));
+		return;
+	}
+	TArray<FMilUnitId> ForceUnits;
+	Orgs->GetModel().CollectUnitsRecursive(Force, ForceUnits);
+	FVector Centroid;
+	const bool bHasCentroid = Units->GetStore().ComputeCentroid(ForceUnits, Centroid);
+	// Umschalt: nur ausrichten (Blickrichtung zum Mauszeiger), sonst versetzen mit Blick nach vorn (Front des Raums)
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	const FMilDeploymentZone* Zone = Scenario->FindZone(0);
+	float Yaw = Zone ? Zone->FacingYaw : 0.f;
+	FVector Target = Location;
+	if (bShift && bHasCentroid)
+	{
+		Target = Centroid;
+		const FVector Delta = (Location - Centroid) * FVector(1.f, 1.f, 0.f);
+		Yaw = Delta.SizeSquared() > 1.f ? static_cast<float>(Delta.Rotation().Yaw) : Yaw;
+	}
+	FString Reason;
+	if (Scenario->MoveForce(Force, Target, Yaw, &Reason))
+	{
+		SetCommandFeedback(bShift ? TEXT("Aufstellung: ausgerichtet") : TEXT("Aufstellung: versetzt"));
+	}
+	else
+	{
+		SetCommandFeedback(FString::Printf(TEXT("Aufstellung: %s"), *Reason));
 	}
 }

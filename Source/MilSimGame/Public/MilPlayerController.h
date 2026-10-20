@@ -88,6 +88,9 @@ public:
 	void ToggleDefaultROE();
 	// Pausemenue (F1-M2, F10) bzw. Ergebnisbildschirm (F1-M5, sobald die Siegbedingung entschieden ist)
 	void TogglePauseMenu();
+	// Aufstellungsphase (F1-M6): Leiste oben zeigen bzw. entfernen (je nach UMilScenarioSubsystem::IsPlacementPhase)
+	void UpdatePlacementBar();
+	void HandlePlacementClick(const FVector& Location);
 	void ShowPauseMenu(bool bResult);
 	void HidePauseMenu();
 	bool IsPauseMenuOpen() const { return PauseRoot.IsValid(); }
@@ -210,6 +213,7 @@ private:
 	TSharedPtr<SWidget> DebugPanelRoot;
 	TSharedPtr<SWidget> CommandBarRoot;	// Befehlsleiste unten (K-M4)
 	TSharedPtr<SWidget> PauseRoot;		// Pausemenue bzw. Ergebnis (F1-M2/M5)
+	TSharedPtr<SWidget> PlacementRoot;	// Leiste der Aufstellungsphase (F1-M6)
 	bool bResultShown = false;
 	FString CommandFeedback;
 	FString ContextPreview;
