@@ -33,6 +33,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // Doktrin 200 m vor; Maschinenkanonen, Lenkflugkoerper, Absitzen; Kampf/KI an
 	Urban2,    // Kapitel H2 (H2-M8): wie Urban mit begehbaren Gebaeuden (Laufwege), Seite 0 raeumt das gegenueberliegende Gebaeude Raum fuer
 	           // Raum; Gebaeude aus BenchmarkUrban2Buildings (Plattenbau, Schule, Scheune - Brand moeglich); Kampf/KI an
+	Air,       // Kapitel C (C-M9): wie Mech, dazu Luftkrieg - je Seite Kampfhubschrauber im Deckungsflug und Drohnen, Seite 0 fordert
+	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
 };
 
 USTRUCT()
@@ -78,6 +80,7 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 VehiclesDestroyed = 0;
 	UPROPERTY() double MeanVehicleDistanceMeters = 0.0;
 	UPROPERTY() int32 SmokeCloudsAtStart = 0;
+	UPROPERTY() int32 AircraftAtStart = 0;		// Lastfall Air (C-M9)
 	UPROPERTY() int32 BuildingsAtStart = 0;
 	UPROPERTY() int32 OccupiedAtStart = 0;
 	// D-M8: Entscheidungen der Fuehrungs-KI und Meldungen waehrend der Messung
@@ -137,6 +140,8 @@ private:
 	void SpawnFortifications();
 	// Lastfall Armor: je zwei Verbaende eine Nebelwolke vor der eigenen Front
 	void SpawnSmokeScreens();
+	// Lastfall Air (C-M9): Hubschrauber, Drohnen und Luftunterstuetzung je Seite
+	void SpawnAirWar(struct FMilBenchmarkResult& Result);
 	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen
 	void SpawnUrban(struct FMilBenchmarkResult& Result, bool bUrban2 = false);
 	TArray<FVector> UrbanTargets; // Urban2: besetzte Gebaeude der Seite 1 (Ziele des Raeumens)

@@ -8,6 +8,7 @@
 #include "MilUnitSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 
 // Luft-Boden-Waffen (Kapitel C, C-M2): Loesen (Reihe bzw. Salve mit Streuung), Flug (Freifall bzw. gelenkt) und Einschlag.
 // Die Wirkung laeuft ueber die vorhandene Sprengwirkung (Soldaten, Fahrzeuge, Bauwerke, Truemmer, Brand).
@@ -71,6 +72,18 @@ void UMilCombatSubsystem::StepAirMunitions(float StepSeconds, const FMilSpatialG
 	for (int32 m = AirMunitions.Num() - 1; m >= 0; --m)
 	{
 		FMilAirWeapon& Weapon = AirMunitions[m];
+		// Anti-Radar-Flugkoerper (C-M6): nur ein strahlendes Radar bleibt Ziel; abgeschaltet verliert er die Lenkung
+		if (Weapon.Munition->Guidance == EMilAirGuidance::AntiRadiation && Weapon.TargetVehicle.IsValid())
+		{
+			const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
+			if (Systems && !Systems->IsRadarActive(Weapon.TargetVehicle))
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Anti-Radar-Flugkoerper verliert das abgeschaltete Radar %s"), *Weapon.TargetVehicle.ToString());
+				Weapon.TargetVehicle = FMilVehicleId();
+				FRandomStream Random(Weapon.Seed ^ 0x3f21a7);
+				Weapon.Target = MilSim::AirMunition::ScatterPoint(Weapon.Target, 8000.f, Random); // schlaegt daneben ein
+			}
+		}
 		// Gelenkt auf ein Fahrzeug: dem Ziel folgen, solange es lebt
 		if (const int32 TV = VStore.IndexOf(Weapon.TargetVehicle); TV != INDEX_NONE && !VStore.GetStates()[TV].bDestroyed)
 		{

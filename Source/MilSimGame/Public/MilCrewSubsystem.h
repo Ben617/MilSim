@@ -92,7 +92,11 @@ private:
 	bool CanBoardNow(FMilVehicleId Vehicle) const;
 	void SendTo(FMilUnitId Unit, const FVector& Location);
 	void Seat(FMilUnitId Unit, FMilVehicleId Vehicle, int32 SeatIndex);
+public:
+	// Sofort aus dem Fahrzeug nehmen (kein Aussteigen ueber Zeit); bPlaceAtExit = am Ausstiegspunkt absetzen.
+	// Fuer den Fallschirmabsprung (C-M7): die Springer setzt der Lufttransport selbst ab.
 	void Unseat(FMilUnitId Unit, bool bPlaceAtExit);
+private:
 	bool IsSeatReserved(FMilVehicleId Vehicle, int32 Seat) const;
 	void RebuildMask();
 	void HandleVehicleRemoved(FMilVehicleId Vehicle);

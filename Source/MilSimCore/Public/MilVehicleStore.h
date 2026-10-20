@@ -76,6 +76,7 @@ struct FMilVehicleState
 	bool bDestroyed = false;
 	bool bForcedLanding = false;	// Luftfahrzeug (C-M1): schwer beschaedigt, geht zu Boden und bleibt dort
 	bool bAutonomous = false;		// vom System gefuehrt (C-M4: Einsatzflugzeug der Luftunterstuetzung, keine modellierte Besatzung)
+	bool bRadarActive = true;		// Radar strahlt (C-M6): abgeschaltet erfasst es nichts, ist aber fuer Anti-Radar-Flugkoerper unsichtbar
 	int32 RandomSeed = 0;		// reproduzierbarer Zufall fuer Treffer (P5-M5)
 };
 

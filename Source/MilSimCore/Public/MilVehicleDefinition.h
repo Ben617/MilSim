@@ -464,6 +464,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone")
 	FMilDroneParams Drone;
 
+	// Lasthaken (C-M7): Tragfaehigkeit der Aussenlast in kg (0 = kein Haken)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Kilograms"))
+	float SlingLoadCapacityKg = 0.f;
+
+	// Radarflugzeug (C-M8): eigene Radarreichweite; 0 = Wert aus den Projekteinstellungen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SensorRangeOverride = 0.f;
+
+	// Fuehrungsflugzeug (C-M8): eigene Reichweite des Funkrelais; 0 = Wert aus den Projekteinstellungen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (ClampMin = "0", Units = "Centimeters"))
+	float RelayRangeOverride = 0.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crew")
 	TArray<FMilVehicleSeatDef> Seats;
 

@@ -328,7 +328,8 @@ float UMilVehicleSystemsSubsystem::GetCommandDelayFactor(const FGameplayTag& Fac
 	{
 		const float DistSq = static_cast<float>(FVector::DistSquared2D(E.Location, Location));
 		bJammed |= E.bJammer && E.Faction != Faction && DistSq <= FMath::Square(Settings->JamRange);
-		bRelay |= E.Faction == Faction && (E.bSatellite || (E.bMast && DistSq <= FMath::Square(Settings->MastRelayRange)));
+		const float RelayRange = E.RelayRange > 0.f ? E.RelayRange : Settings->MastRelayRange; // Fuehrungsflugzeug (C-M8)
+		bRelay |= E.Faction == Faction && (E.bSatellite || (E.bMast && DistSq <= FMath::Square(RelayRange)));
 	}
 	Factor *= bJammed ? Settings->JamDelayFactor : 1.f;
 	Factor *= bRelay ? Settings->CommsRelayFactor : 1.f;
@@ -554,16 +555,18 @@ void UMilVehicleSystemsSubsystem::UpdateSensors()
 			&& IsOperational(VStore.GetIdentities()[v].Id))
 		{
 			Emitters.Add({ VStore.GetIdentities()[v].Id, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location,
-				Def->HasCapability(Jamming), Def->HasCapability(Finding), Def->HasCapability(Mast), Def->HasCapability(Satellite) });
+				Def->HasCapability(Jamming), Def->HasCapability(Finding), Def->HasCapability(Mast), Def->HasCapability(Satellite),
+				Def->RelayRangeOverride });
 		}
 		if (!(Def->HasCapability(AirRadar) || Def->HasCapability(CounterBattery)))
 		{
 			continue;
 		}
 		const FMilVehicleId Id = VStore.GetIdentities()[v].Id;
-		if (IsOperational(Id))
+		if (IsOperational(Id) && VStore.GetStates()[v].bRadarActive) // abgeschaltetes Radar erfasst nichts (C-M6)
 		{
-			Radars.Add({ Id, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location, Def->HasCapability(AirRadar), Def->HasCapability(CounterBattery) });
+			Radars.Add({ Id, VStore.GetIdentities()[v].Faction, VStore.GetTransforms()[v].Location, Def->HasCapability(AirRadar),
+				Def->HasCapability(CounterBattery), Def->SensorRangeOverride });
 		}
 	}
 	if (Radars.IsEmpty())
@@ -572,7 +575,7 @@ void UMilVehicleSystemsSubsystem::UpdateSensors()
 	}
 	// Luftlage: gegnerische Luftfahrzeuge in der Luft werden Kontakte (ohne Sichtlinie)
 	UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
-	const float Range = GetDefault<UMilSimSettings>()->AirRadarRange;
+	const float DefaultRange = GetDefault<UMilSimSettings>()->AirRadarRange;
 	for (int32 v = 0; v < VStore.Num(); ++v)
 	{
 		if (!VStore.GetMotions()[v].bAirborne || VStore.GetStates()[v].bDestroyed)
@@ -582,6 +585,7 @@ void UMilVehicleSystemsSubsystem::UpdateSensors()
 		const FVector Location = VStore.GetTransforms()[v].Location;
 		for (const FRadar& Radar : Radars)
 		{
+			const float Range = Radar.Range > 0.f ? Radar.Range : DefaultRange; // Radarflugzeug sieht weiter (C-M8)
 			if (Radar.bAir && Radar.Faction != VStore.GetIdentities()[v].Faction && FVector::DistSquared2D(Radar.Location, Location) <= FMath::Square(Range))
 			{
 				Perception->ReportVehicleSeen(Radar.Faction, VStore.GetIdentities()[v].Id, Location);
@@ -646,4 +650,39 @@ void UMilVehicleSystemsSubsystem::UpdateRelocation()
 			}
 		}
 	}
+}
+
+void UMilVehicleSystemsSubsystem::SetRadarActive(FMilVehicleId Vehicle, bool bActive)
+{
+	FMilVehicleStore& Store = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStoreMutable();
+	const int32 Index = Store.IndexOf(Vehicle);
+	if (Index == INDEX_NONE || Store.GetStates()[Index].bRadarActive == bActive)
+	{
+		return;
+	}
+	Store.GetStatesMutable()[Index].bRadarActive = bActive;
+	UE_LOG(LogMilSim, Log, TEXT("Radar %s %s"), *Vehicle.ToString(), bActive ? TEXT("eingeschaltet") : TEXT("abgeschaltet"));
+}
+
+bool UMilVehicleSystemsSubsystem::IsRadarActive(FMilVehicleId Vehicle) const
+{
+	const FMilVehicleStore& Store = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+	const int32 Index = Store.IndexOf(Vehicle);
+	return Index != INDEX_NONE && Store.GetStates()[Index].bRadarActive && !Store.GetStates()[Index].bDestroyed;
+}
+
+FMilVehicleId UMilVehicleSystemsSubsystem::FindEmittingRadar(const FGameplayTag& AttackerFaction, const FVector& From, float MaxRange) const
+{
+	FMilVehicleId Best;
+	double BestDistance = FMath::Square(static_cast<double>(MaxRange));
+	for (const FRadar& Radar : Radars)
+	{
+		const double Distance = FVector::DistSquared2D(Radar.Location, From);
+		if (Radar.Faction != AttackerFaction && Distance <= BestDistance)
+		{
+			BestDistance = Distance;
+			Best = Radar.Vehicle;
+		}
+	}
+	return Best;
 }

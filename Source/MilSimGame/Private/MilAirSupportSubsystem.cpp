@@ -5,9 +5,11 @@
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilUnitSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "NavigationSystem.h"
 #include "NavMesh/NavMeshBoundsVolume.h"
 #include "EngineUtils.h"
@@ -94,8 +96,9 @@ int32 UMilAirSupportSubsystem::RequestStrike(const FGameplayTag& Faction, const 
 	Mission.Target = Target;
 	Mission.TargetVehicle = TargetVehicle;
 	Mission.State = EMilAirMissionState::Approaching;
+	Mission.Kind = Stock->Kind;
 	Mission.StateSeconds = Stock->ApproachSeconds;
-	Mission.StationLeft = Stock->StationSeconds;
+	Mission.StationLeft = Stock->StationSeconds * (HasTanker(Faction) ? TankerStationBonus : 1.f); // Tanker (C-M8)
 	Mission.RoundsLeft = Loadout->TotalRounds();
 	Mission.Entry = MapEdgePoint(Target);
 	// Das Flugzeug erscheint erst am Ende des Anflugs (bis dahin ist es ausserhalb der Karte)
@@ -178,6 +181,7 @@ void UMilAirSupportSubsystem::SimulateStep(float StepSeconds)
 		if (Mission.State != EMilAirMissionState::Finished)
 		{
 			UpdateMission(Mission, StepSeconds);
+			UpdateInterception(Mission, StepSeconds); // Jagdschutz der Gegenseite (C-M9)
 		}
 	}
 	Missions.RemoveAll([](const FMilAirMission& M) { return M.State == EMilAirMissionState::Finished && !M.Aircraft.IsValid(); });
@@ -251,6 +255,40 @@ void UMilAirSupportSubsystem::UpdateMission(FMilAirMission& Mission, float StepS
 			return;
 		}
 		const FVector Location = Vehicles->GetStore().GetTransforms()[Index].Location;
+		// Aufklaerung, Luftraumueberwachung, Fuehrung und Tanker wirken, solange sie oben sind: sie kreisen ueber dem Zielraum
+		if (Mission.Kind != EMilAirMissionKind::Strike)
+		{
+			FMilVehicleMotion& StationMotion = Vehicles->GetStoreMutable().GetMotionsMutable()[Index];
+			if (!StationMotion.Waypoints.IsValidIndex(StationMotion.NextWaypoint)
+				|| FVector::Dist2D(StationMotion.Waypoints.Last(), Mission.Target) > 40000.f)
+			{
+				// Rennbahn ueber dem Zielraum
+				StationMotion.Waypoints = { Mission.Target + FVector(20000.f, 0.f, 0.f), Mission.Target + FVector(-20000.f, 0.f, 0.f) };
+				StationMotion.NextWaypoint = 0;
+			}
+			else if (!StationMotion.Waypoints.IsValidIndex(StationMotion.NextWaypoint + 1))
+			{
+				StationMotion.NextWaypoint = 0; // Rennbahn von vorn
+			}
+			if (Mission.Kind == EMilAirMissionKind::Recon)
+			{
+				Mission.ScanSeconds -= StepSeconds;
+				if (Mission.ScanSeconds <= 0.f)
+				{
+					Mission.ScanSeconds = 0.5f;
+					ScanFromAircraft(Mission);
+				}
+			}
+			Mission.StationLeft -= StepSeconds;
+			if (Mission.StationLeft <= 0.f)
+			{
+				Mission.State = EMilAirMissionState::Departing;
+				StationMotion.Waypoints = { Mission.Entry };
+				StationMotion.NextWaypoint = 0;
+				UE_LOG(LogMilSim, Log, TEXT("Luftunterstuetzung %d: Rueckflug (Auftrag beendet)"), Mission.Id);
+			}
+			return;
+		}
 		// Ziel nachfuehren (Fahrzeug) und loesen, sobald das Flugzeug nah genug ist
 		if (const int32 TV = Vehicles->GetStore().IndexOf(Mission.TargetVehicle); TV != INDEX_NONE)
 		{
@@ -277,9 +315,13 @@ void UMilAirSupportSubsystem::UpdateMission(FMilAirMission& Mission, float StepS
 			// Loesen im Anflug: in Loeseweite oder am naechsten Punkt der Bahn (ein Starrfluegler kann das Ziel nicht genau treffen)
 			const float Distance = static_cast<float>(FVector::Dist2D(Location, Mission.Target));
 			const bool bPastClosest = Mission.LastDistance > 0.f && Distance > Mission.LastDistance && Distance < ReleaseRange * 4.f;
-			// Tiefangriff: im Anflug sinkt das Flugzeug auf die normale Hoehe (genauer, dafuer in Reichweite der Flugabwehr)
-			Motion.Band = Distance <= AttackRunRange ? EMilAltitudeBand::Low : EMilAltitudeBand::High;
-			if (Distance <= ReleaseRange || bPastClosest)
+			// Abstandswaffen (C-M6) werden weit vor dem Ziel geloest; der Traeger bleibt dann oben und ausserhalb der Flugabwehr
+			const float Standoff = Mission.Loadout && Mission.Loadout->Entries.IsValidIndex(Mission.NextEntry)
+				&& Mission.Loadout->Entries[Mission.NextEntry].Munition
+				? Mission.Loadout->Entries[Mission.NextEntry].Munition->StandoffRange : 0.f;
+			// Tiefangriff nur ohne Abstandswaffe
+			Motion.Band = Standoff <= 0.f && Distance <= AttackRunRange ? EMilAltitudeBand::Low : EMilAltitudeBand::High;
+			if (Distance <= FMath::Max(ReleaseRange, Standoff) || bPastClosest)
 			{
 				ReleaseOnTarget(Mission);
 				Mission.bAttackPending = false;
@@ -355,6 +397,20 @@ void UMilAirSupportSubsystem::ReleaseOnTarget(FMilAirMission& Mission)
 	Release.Target = Mission.Target;
 	Release.TargetVehicle = Mission.TargetVehicle;
 	Release.bMarked = IsMarked(Mission.Faction, Mission.Target, Mission.TargetVehicle);
+	// Anti-Radar-Flugkoerper suchen sich das naechste strahlende Radar selbst
+	if (Entry.Munition->Guidance == EMilAirGuidance::AntiRadiation)
+	{
+		if (const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>())
+		{
+			if (const FMilVehicleId Radar = Systems->FindEmittingRadar(Mission.Faction, Transform.Location, 500000.f); Radar.IsValid())
+			{
+				Release.TargetVehicle = Radar;
+				const int32 RadarIndex = Vehicles->GetStore().IndexOf(Radar);
+				Release.Target = Vehicles->GetStore().GetTransforms()[RadarIndex].Location;
+				UE_LOG(LogMilSim, Log, TEXT("Anti-Radar-Flugkoerper auf das strahlende Radar %s"), *Radar.ToString());
+			}
+		}
+	}
 	Release.Faction = Mission.Faction;
 	Release.Seed = Mission.Id * 7919;
 	const int32 Released = Combat->ReleaseAirMunition(Release);
@@ -362,4 +418,136 @@ void UMilAirSupportSubsystem::ReleaseOnTarget(FMilAirMission& Mission)
 	++Mission.NextEntry;
 	UE_LOG(LogMilSim, Log, TEXT("Luftunterstuetzung %d: %d x %s geloest%s (noch %d Waffen)"), Mission.Id, Released, *Entry.Munition->GetName(),
 		Release.bMarked ? TEXT(", Ziel markiert") : TEXT(""), Mission.RoundsLeft);
+}
+
+bool UMilAirSupportSubsystem::HasTanker(const FGameplayTag& Faction) const
+{
+	return Missions.ContainsByPredicate([&](const FMilAirMission& M)
+	{
+		return M.Faction == Faction && M.Kind == EMilAirMissionKind::Tanker && M.State == EMilAirMissionState::OnStation;
+	});
+}
+
+void UMilAirSupportSubsystem::ScanFromAircraft(FMilAirMission& Mission)
+{
+	// Aufklaerungsflugzeug (C-M8): was es von oben sieht, wird Kontakt der eigenen Seite
+	UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	const int32 Index = Vehicles ? Vehicles->GetStore().IndexOf(Mission.Aircraft) : INDEX_NONE;
+	if (!Perception || !Units || Index == INDEX_NONE)
+	{
+		return;
+	}
+	const float Range = Vehicles->GetStore().GetDefinitions()[Index]->Perception.SightRange;
+	const FVector Eye = Vehicles->GetStore().GetTransforms()[Index].Location;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilAirRecon), false);
+	const FMilUnitStore& Store = Units->GetStore();
+	// Leistung: je Durchgang nur ein Ausschnitt (Sichtlinien sind teuer)
+	int32 Traces = ScanTraceBudget;
+	const int32 Num = Store.Num();
+	for (int32 Step = 0; Step < Num && Traces > 0; ++Step)
+	{
+		const int32 i = (Mission.ScanCursor + Step) % Num;
+		Mission.ScanCursor = (i + 1) % Num;
+		if (Store.GetIdentities()[i].Faction == Mission.Faction || !Store.CanAct(Store.GetIdentities()[i].Id))
+		{
+			continue;
+		}
+		const FVector Target = Store.GetTransforms()[i].Location + FVector(0.f, 0.f, 80.f);
+		if (FVector::DistSquared(Eye, Target) > FMath::Square(Range))
+		{
+			continue;
+		}
+		FHitResult Hit;
+		--Traces;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
+		{
+			Perception->ReportSeen(Mission.Faction, Store.GetIdentities()[i].Id, Store.GetTransforms()[i].Location);
+			++ReconContacts;
+		}
+	}
+	const FMilVehicleStore& VStore = Vehicles->GetStore();
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		if (VStore.GetIdentities()[v].Faction == Mission.Faction || VStore.GetStates()[v].bDestroyed)
+		{
+			continue;
+		}
+		const FVector Target = VStore.GetTransforms()[v].Location + FVector(0.f, 0.f, VStore.GetDefinitions()[v]->Dimensions.Z * 0.5f);
+		if (FVector::DistSquared(Eye, Target) > FMath::Square(Range))
+		{
+			continue;
+		}
+		FHitResult Hit;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
+		{
+			Perception->ReportVehicleSeen(Mission.Faction, VStore.GetIdentities()[v].Id, VStore.GetTransforms()[v].Location);
+			++ReconContacts;
+		}
+	}
+}
+
+bool UMilAirSupportSubsystem::HasAirPatrol(const FGameplayTag& Faction) const
+{
+	return Missions.ContainsByPredicate([&](const FMilAirMission& M)
+	{
+		return M.Faction == Faction && M.Kind == EMilAirMissionKind::AirPatrol && M.State == EMilAirMissionState::OnStation;
+	});
+}
+
+int32 UMilAirSupportSubsystem::GetAirSuperiority(const FGameplayTag& Faction) const
+{
+	bool bOwn = false, bEnemy = false;
+	for (const FMilAirMission& Mission : Missions)
+	{
+		if (Mission.Kind != EMilAirMissionKind::AirPatrol || Mission.State != EMilAirMissionState::OnStation)
+		{
+			continue;
+		}
+		(Mission.Faction == Faction ? bOwn : bEnemy) = true;
+	}
+	if (bOwn == bEnemy)
+	{
+		return 0; // beide oben (umstritten) bzw. keiner
+	}
+	return bOwn ? 1 : -1;
+}
+
+void UMilAirSupportSubsystem::UpdateInterception(FMilAirMission& Mission, float StepSeconds)
+{
+	// Jagdschutz (C-M9): wer den Luftraum beherrscht, faengt gegnerische Einsaetze ab - Jagdschutz selbst wird nicht abgefangen
+	if (Mission.Kind == EMilAirMissionKind::AirPatrol || Mission.State != EMilAirMissionState::OnStation || !Mission.Aircraft.IsValid())
+	{
+		return;
+	}
+	bool bEnemyPatrol = false;
+	for (const FMilAirMission& Other : Missions)
+	{
+		bEnemyPatrol |= Other.Kind == EMilAirMissionKind::AirPatrol && Other.State == EMilAirMissionState::OnStation
+			&& Other.Faction != Mission.Faction;
+	}
+	if (!bEnemyPatrol || HasAirPatrol(Mission.Faction)) // eigener Jagdschutz haelt den Gegner ab
+	{
+		return;
+	}
+	if (InterceptRandom.FRand() >= InterceptChancePerSecond * StepSeconds)
+	{
+		return;
+	}
+	++Interceptions;
+	UE_LOG(LogMilSim, Log, TEXT("Luftkampf: Einsatz %d vom gegnerischen Jagdschutz abgefangen"), Mission.Id);
+	// Abgefangen: das Flugzeug bricht ab und fliegt zurueck
+	Mission.State = EMilAirMissionState::Departing;
+	Mission.bAttackPending = false;
+	if (UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		if (const int32 Index = Vehicles->GetStore().IndexOf(Mission.Aircraft); Index != INDEX_NONE)
+		{
+			FMilVehicleMotion& Motion = Vehicles->GetStoreMutable().GetMotionsMutable()[Index];
+			Motion.Waypoints = { Mission.Entry };
+			Motion.NextWaypoint = 0;
+			Motion.Band = EMilAltitudeBand::High;
+		}
+	}
 }

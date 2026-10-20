@@ -32,6 +32,11 @@ public:
 
 	// Aufbau (A-M6/A-M7): Geraet betriebsbereit (ohne Aufbauzeit: immer, ausser gezogen); Fortschritt 0..1
 	bool IsOperational(FMilVehicleId Vehicle) const;
+	// Radar ein-/ausschalten (C-M6, SEAD): abgeschaltet erfasst es nichts, verliert aber den Anti-Radar-Flugkoerper
+	void SetRadarActive(FMilVehicleId Vehicle, bool bActive);
+	bool IsRadarActive(FMilVehicleId Vehicle) const;
+	// Naechstes strahlendes Radar einer anderen Seite (Ziel fuer Anti-Radar-Flugkoerper)
+	FMilVehicleId FindEmittingRadar(const FGameplayTag& AttackerFaction, const FVector& From, float MaxRange) const;
 	float GetSetupProgress(FMilVehicleId Vehicle) const;
 
 	// Stellungswechsel (A-M6): nach jedem Feuerauftrag automatisch, je Verband abschaltbar
@@ -69,10 +74,12 @@ private:
 	TMap<FMilVehicleId, FVector> ActiveMissions;		// Fahrzeug mit laufendem Feuerauftrag -> Ziel
 	float RelocationTimer = 0.f;
 	int32 Relocations = 0;
-	struct FRadar { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bAir = false; bool bCounterBattery = false; };
+	struct FRadar { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bAir = false; bool bCounterBattery = false;
+		float Range = 0.f; }; // C-M8: eigene Reichweite (0 = Projekteinstellung)
 	TArray<FRadar> Radars;
 	// A-M8: betriebsbereite Fernmelde-/ELOKA-Geraete
-	struct FEmitter { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bJammer = false; bool bFinder = false; bool bMast = false; bool bSatellite = false; };
+	struct FEmitter { FMilVehicleId Vehicle; FGameplayTag Faction; FVector Location = FVector::ZeroVector; bool bJammer = false; bool bFinder = false; bool bMast = false; bool bSatellite = false;
+		float RelayRange = 0.f; }; // C-M8: eigene Reichweite des Relais (0 = Projekteinstellung)
 	TArray<FEmitter> Emitters;
 	int32 DirectionFindings = 0;
 	float DirectionFindingTimer = 0.f;

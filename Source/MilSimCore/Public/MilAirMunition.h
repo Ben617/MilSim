@@ -86,6 +86,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Munition", meta = (ClampMin = "0.1"))
 	float StructureDamageFactor = 1.f;
 
+	// Abstandswaffe (C-M6): wird schon aus dieser Entfernung geloest (0 = erst ueber dem Ziel); haelt den Traeger aus der Flugabwehr
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Munition", meta = (ClampMin = "0", Units = "Centimeters"))
+	float StandoffRange = 0.f;
+
 	bool IsGuided() const { return Guidance != EMilAirGuidance::None; }
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override { return FPrimaryAssetId(PrimaryAssetType, GetFName()); }
 };

@@ -9,6 +9,10 @@ C-M3: Kampfhubschrauber (DA_Vehicle_AttackHeli) mit Bordkanone und Panzerabwehr-
 C-M4: Erdkampfflugzeug (DA_Vehicle_CAS, Starrfluegler) und Fliegerleittrupp (DA_Unit_ForwardAirController, DA_Org_TeamFAC).
 C-M5: Drohnen (Kleindrohne, Aufklaerungs- und Kampfdrohne, Loitering Munition, FPV) und der Drohnentrupp (DA_Org_TeamUAV).
 C-M6: Bomber (taktisch, mittel, strategisch) und Abstandswaffen (Loeseweite der Gleitbombe und des Marschflugkoerpers).
+C-M7: schwerer Transporthubschrauber (Chinook-Klasse) mit Lasthaken, Spezialkraeftehubschrauber, Transportflugzeug.
+C-M8: Radarflugzeug, Fuehrungsflugzeug, Aufklaerungsflugzeug, Seeaufklaerer und Tankflugzeug (wirken ueber Faehigkeiten und
+      Reichweiten, nicht ueber Waffen).
+C-M9: Kampfflugzeug (Jagdschutz) mit Luft-Luft-Flugkoerpern und die Beladung dafuer.
 
 Voraussetzung: create_phase5_content.py (DA_Vehicle_TransportHeli), create_land_content.py (Flugabwehr).
 Ausfuehren (Editor geschlossen):
@@ -174,6 +178,7 @@ LOADOUTS = [
     ("DA_AirLoadout_Standoff", "Abstandswaffen", [("DA_AirMunition_Cruise", 4), ("DA_AirMunition_Glide", 4)], ["StrategicBomber"]),
     ("DA_AirLoadout_AreaAttack", "Flaechenangriff", [("DA_AirMunition_Cluster", 4)], ["CAS", "TacticalBomber"]),
     ("DA_AirLoadout_Bunker", "Bunkerbekaempfung", [("DA_AirMunition_BunkerBuster", 2)], ["TacticalBomber", "StrategicBomber"]),
+    ("DA_AirLoadout_AirPatrol", "Jagdschutz", [("DA_AirMunition_AAMMedium", 4), ("DA_AirMunition_AAMShort", 2)], ["Fighter"]),
 ]
 
 
@@ -519,6 +524,184 @@ def create_bombers():
         log("Bomber {}".format(display))
 
 
+# ---------------------------------------------------------------- C-M7 Lasten und Fallschirm
+
+def passenger_seats(count, start=0):
+    seats = []
+    for k in range(count):
+        seats.append(seat("Mitfahrer {}".format(start + k + 1), "MilSim.SeatRole.Passenger",
+                          exit_offset=(-200.0 + 40.0 * (k % 10), -350.0 if k % 2 else 350.0)))
+    return seats
+
+
+def create_transport_aircraft():
+    V = DATA_ROOT + "/Vehicles"
+    mg = load(DATA_ROOT + "/Weapons/DA_Weapon_VehicleMG")
+    ammo = load(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball") if eal.does_asset_exist(DATA_ROOT + "/Ammo/DA_Ammo_762_Ball") else None
+    # Schwerer Transporthubschrauber (Chinook-Klasse): 30 Mitfahrer oder 10 t am Haken
+    path = V + "/DA_Vehicle_HeavyHeli"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_TransportHeli", path)
+    heavy = load(path)
+    heavy.set_editor_property("display_name", unreal.Text("Schwerer Transporthubschrauber (Platzhalter)"))
+    heavy.set_editor_property("dimensions", unreal.Vector(3000.0, 500.0, 570.0))
+    heavy.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.HeavyHelo"))
+    heavy.set_editor_property("sling_load_capacity_kg", 10000.0)
+    flight = heavy.get_editor_property("flight")
+    flight.set_editor_property("rotary_wing", True)
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.LOW)
+    flight.set_editor_property("countermeasures", 6)
+    heavy.set_editor_property("flight", flight)
+    heavy.set_editor_property("seats", [
+        seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(700.0, -350.0), abilities=["MilSim.Ability.HeliPilot"]),
+        seat("Kopilot", "MilSim.SeatRole.Commander", exit_offset=(700.0, 350.0)),
+        seat("Bordschuetze", "MilSim.SeatRole.Gunner", station=0, exposed=True, exit_offset=(300.0, 350.0))] + passenger_seats(30))
+    heavy.set_editor_property("weapon_stations", [station_def("Tuer-MG", mg, ammo, 1500, 250.0, 20.0, 160.0)])
+    cargo = unreal.MilVehicleCargoParams()
+    cargo.set_editor_property("capacity_kg", 8000.0)
+    heavy.set_editor_property("cargo", cargo)
+    save(heavy)
+    log("Schwerer Transporthubschrauber angelegt")
+    # Spezialkraeftehubschrauber: klein, schnell, 8 Mitfahrer
+    path = V + "/DA_Vehicle_SpecOpsHeli"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_TransportHeli", path)
+    spec = load(path)
+    spec.set_editor_property("display_name", unreal.Text("Spezialkraeftehubschrauber (Platzhalter)"))
+    spec.set_editor_property("dimensions", unreal.Vector(1000.0, 250.0, 300.0))
+    spec.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.SpecOpsHelo"))
+    movement = spec.get_editor_property("movement")
+    movement.set_editor_property("max_speed", 7500.0)
+    movement.set_editor_property("cruise_speed", 6500.0)
+    spec.set_editor_property("movement", movement)
+    flight = spec.get_editor_property("flight")
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.NAP_OF_EARTH)
+    flight.set_editor_property("countermeasures", 4)
+    spec.set_editor_property("flight", flight)
+    spec.set_editor_property("seats", [
+        seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(300.0, -200.0), abilities=["MilSim.Ability.HeliPilot"]),
+        seat("Bordschuetze links", "MilSim.SeatRole.Gunner", station=0, exposed=True, exit_offset=(150.0, -200.0))] + passenger_seats(8))
+    spec.set_editor_property("weapon_stations", [station_def("Minigun", mg, ammo, 2000, 200.0, 30.0, 150.0)])
+    save(spec)
+    log("Spezialkraeftehubschrauber angelegt")
+    # Transportflugzeug: Fallschirmjaeger und Lastenabwurf
+    path = V + "/DA_Vehicle_TransportPlane"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_CAS", path)
+    plane = load(path)
+    plane.set_editor_property("display_name", unreal.Text("Transportflugzeug (Platzhalter)"))
+    plane.set_editor_property("dimensions", unreal.Vector(3000.0, 4000.0, 1200.0))
+    plane.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.TransportPlane"))
+    movement = plane.get_editor_property("movement")
+    movement.set_editor_property("max_speed", 16000.0)
+    movement.set_editor_property("cruise_speed", 12000.0)
+    movement.set_editor_property("turn_radius", 120000.0)
+    plane.set_editor_property("movement", movement)
+    flight = plane.get_editor_property("flight")
+    flight.set_editor_property("rotary_wing", False)
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.LOW)
+    flight.set_editor_property("countermeasures", 8)
+    plane.set_editor_property("flight", flight)
+    plane.set_editor_property("seats", [
+        seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(500.0, 0.0), abilities=["MilSim.Ability.AircraftPilot"]),
+        seat("Ladungsmeister", "MilSim.SeatRole.Commander", exit_offset=(400.0, 200.0))] + passenger_seats(60))
+    plane.set_editor_property("weapon_stations", [])
+    cargo = unreal.MilVehicleCargoParams()
+    cargo.set_editor_property("capacity_kg", 20000.0)
+    plane.set_editor_property("cargo", cargo)
+    save(plane)
+    log("Transportflugzeug angelegt")
+
+
+# ---------------------------------------------------------------- C-M8 Radar, Fuehrung, Aufklaerung, Tanker
+
+def capabilities(asset, tags):
+    container = unreal.GameplayTagContainer()
+    for t in tags:
+        result = unreal.GameplayTagLibrary.add_gameplay_tag(container, make_tag(t))
+        if result is not None:
+            container = result
+    asset.set_editor_property("capabilities", container)
+
+
+# (Asset, Name, Rolle, Laenge/Breite/Hoehe cm, Reise cm/s, Kurvenradius cm, Sichtweite cm, Faehigkeiten, Radarreichweite cm,
+#  Relaisreichweite cm, Taeuschkoerper)
+SUPPORT_AIRCRAFT = [
+    ("DA_Vehicle_AEW", "Radarflugzeug", "AEW", (4600.0, 4500.0, 1200.0), 20000.0, 250000.0, 400000.0,
+     ["MilSim.VehicleCapability.Sensor.Radar"], 4000000.0, 0.0, 12),
+    ("DA_Vehicle_AirborneCommand", "Fuehrungsflugzeug", "AirborneCommand", (4600.0, 4500.0, 1200.0), 20000.0, 250000.0, 300000.0,
+     ["MilSim.VehicleCapability.Comms.Mast", "MilSim.VehicleCapability.CommandPost"], 0.0, 3000000.0, 12),
+    ("DA_Vehicle_ReconPlane", "Aufklaerungsflugzeug", "ReconPlane", (2000.0, 1700.0, 500.0), 22000.0, 120000.0, 500000.0,
+     [], 0.0, 0.0, 10),
+    ("DA_Vehicle_MaritimePatrol", "Seeaufklaerer", "MaritimePatrol", (3600.0, 3200.0, 1100.0), 18000.0, 200000.0, 600000.0,
+     ["MilSim.VehicleCapability.Sensor.Radar"], 2000000.0, 0.0, 8),
+    ("DA_Vehicle_Tanker", "Tankflugzeug", "Tanker", (4800.0, 4800.0, 1300.0), 19000.0, 300000.0, 200000.0,
+     [], 0.0, 0.0, 6),
+]
+
+
+def create_fighter():
+    V = DATA_ROOT + "/Vehicles"
+    path = V + "/DA_Vehicle_Fighter"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_CAS", path)
+    fighter = load(path)
+    fighter.set_editor_property("display_name", unreal.Text("Kampfflugzeug (Platzhalter)"))
+    fighter.set_editor_property("dimensions", unreal.Vector(1900.0, 1100.0, 450.0))
+    fighter.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.Fighter"))
+    movement = fighter.get_editor_property("movement")
+    movement.set_editor_property("max_speed", 60000.0)   # 600 m/s
+    movement.set_editor_property("cruise_speed", 35000.0)
+    movement.set_editor_property("turn_radius", 80000.0)
+    fighter.set_editor_property("movement", movement)
+    flight = fighter.get_editor_property("flight")
+    flight.set_editor_property("rotary_wing", False)
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.HIGH)
+    flight.set_editor_property("countermeasures", 16)
+    flight.set_editor_property("countermeasure_chance", 0.6)
+    fighter.set_editor_property("flight", flight)
+    cannon = load(DATA_ROOT + "/Weapons/DA_Weapon_Autocannon30")
+    ammo_he = load(DATA_ROOT + "/Ammo/DA_Ammo_30_HE")
+    fighter.set_editor_property("weapon_stations", [station_def("Bordkanone", cannon, ammo_he, 500, 150.0, -8.0, 8.0, prefer_air=True)])
+    fighter.set_editor_property("seats", [seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(400.0, 0.0),
+                                               abilities=["MilSim.Ability.AircraftPilot"])])
+    save(fighter)
+    log("Kampfflugzeug angelegt")
+
+
+def create_support_aircraft():
+    V = DATA_ROOT + "/Vehicles"
+    for name, display, role, dims, speed, turn, sight, caps, radar, relay, counter in SUPPORT_AIRCRAFT:
+        path = V + "/" + name
+        if not eal.does_asset_exist(path):
+            eal.duplicate_asset(V + "/DA_Vehicle_CAS", path)
+        plane = load(path)
+        plane.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
+        plane.set_editor_property("dimensions", unreal.Vector(*dims))
+        plane.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole." + role))
+        movement = plane.get_editor_property("movement")
+        movement.set_editor_property("max_speed", speed * 1.2)
+        movement.set_editor_property("cruise_speed", speed)
+        movement.set_editor_property("turn_radius", turn)
+        plane.set_editor_property("movement", movement)
+        flight = plane.get_editor_property("flight")
+        flight.set_editor_property("rotary_wing", False)
+        flight.set_editor_property("default_band", unreal.MilAltitudeBand.HIGH)
+        flight.set_editor_property("countermeasures", counter)
+        plane.set_editor_property("flight", flight)
+        perception = plane.get_editor_property("perception")
+        perception.set_editor_property("sight_range", sight)
+        plane.set_editor_property("perception", perception)
+        capabilities(plane, caps)
+        plane.set_editor_property("sensor_range_override", radar)
+        plane.set_editor_property("relay_range_override", relay)
+        plane.set_editor_property("weapon_stations", [])
+        plane.set_editor_property("seats", [seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(500.0, 0.0),
+                                                 abilities=["MilSim.Ability.AircraftPilot"])])
+        save(plane)
+        log("Unterstuetzungsflugzeug {}".format(display))
+
+
 def main():
     set_air_reach()
     set_flight()
@@ -529,6 +712,9 @@ def main():
     create_fac()
     create_drones()
     create_bombers()
+    create_transport_aircraft()
+    create_support_aircraft()
+    create_fighter()
 
 
 main()

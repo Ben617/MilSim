@@ -28,6 +28,11 @@
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
 #include "MilDepotActor.h"
+#include "MilVehicleDefinition.h"
+#include "MilDroneSubsystem.h"
+#include "MilAirSupportSubsystem.h"
+#include "MilAirMunition.h"
+#include "MilVehicleMovementSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 
@@ -61,7 +66,8 @@ namespace
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
-			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2;
+			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
+			|| Scenario == EMilBenchmarkScenario::Air;
 	}
 }
 
@@ -329,6 +335,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		Request.IssuerFaction = SideFactions[Side];
 		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
 		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Brigade
+			|| Scenario == EMilBenchmarkScenario::Air
 			|| Scenario == EMilBenchmarkScenario::Mech2
 			|| ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2)) && Side == 0);
 		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
@@ -460,6 +467,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		if (Config.Scenario == EMilBenchmarkScenario::Urban || Config.Scenario == EMilBenchmarkScenario::Urban2)
 		{
 			SpawnUrban(Result, Config.Scenario == EMilBenchmarkScenario::Urban2);
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Air)
+		{
+			SpawnAirWar(Result);
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Armor)
 		{
@@ -734,7 +745,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2 })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Air })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -765,6 +776,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Brigade: return TEXT("Brigade");
 	case EMilBenchmarkScenario::Mech2: return TEXT("Mech2");
 	case EMilBenchmarkScenario::Urban2: return TEXT("Urban2");
+	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	default: return TEXT("?");
 	}
 }
@@ -773,14 +785,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);
@@ -826,3 +838,113 @@ static FAutoConsoleCommandWithWorld GMilBenchReportCommand(
 			Bench->LogProfilerSummary();
 		}
 	}));
+
+void UMilBenchmarkSubsystem::SpawnAirWar(FMilBenchmarkResult& Result)
+{
+	// Lastfall Air (C-M9): je Seite Kampfhubschrauber im Deckungsflug und Aufklaerungsdrohnen ueber der gegnerischen Front,
+	// dazu zwei Luftnahunterstuetzungen fuer Seite 0. Zeigt die Kosten von Luftzielen, Drohnenmeldungen und Waffen im Flug.
+	UWorld* World = GetWorld();
+	UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+	UMilVehicleMovementSubsystem* Movement = World->GetSubsystem<UMilVehicleMovementSubsystem>();
+	UMilDroneSubsystem* Drones = World->GetSubsystem<UMilDroneSubsystem>();
+	UMilAirSupportSubsystem* AirSupport = World->GetSubsystem<UMilAirSupportSubsystem>();
+	const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	const UMilVehicleDefinition* AttackHeli = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_AttackHeli.DA_Vehicle_AttackHeli"));
+	const UMilVehicleDefinition* ReconUAV = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_ReconUAV.DA_Vehicle_ReconUAV"));
+	const UMilVehicleDefinition* Cas = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_CAS.DA_Vehicle_CAS"));
+	const UMilAirLoadout* Loadout = LoadObject<UMilAirLoadout>(nullptr, TEXT("/Game/MilSim/Data/AirMunitions/DA_AirLoadout_GroundAttack.DA_AirLoadout_GroundAttack"));
+	if (!Vehicles || !Movement || !Drones || !AirSupport || !AttackHeli || !ReconUAV || !Cas || !Loadout)
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark Air: Luftfahrzeuge fehlen."));
+		return;
+	}
+	for (int32 Side = 0; Side < 2 && Side < SideFactions.Num(); ++Side)
+	{
+		// Schwerpunkt der eigenen Seite und der Gegenseite
+		FVector Own = FVector::ZeroVector, Enemy = FVector::ZeroVector;
+		int32 OwnCount = 0, EnemyCount = 0;
+		for (int32 s = 0; s < 2; ++s)
+		{
+			for (const FMilOrgId Org : SpawnedOrgs[s])
+			{
+				TArray<FMilUnitId> Units;
+				Model.CollectUnitsRecursive(Org, Units);
+				FVector Center;
+				if (Store.ComputeCentroid(Units, Center))
+				{
+					(s == Side ? Own : Enemy) += Center;
+					(s == Side ? OwnCount : EnemyCount) += 1;
+				}
+			}
+		}
+		if (OwnCount == 0 || EnemyCount == 0)
+		{
+			continue;
+		}
+		Own /= OwnCount;
+		Enemy /= EnemyCount;
+		// Vier Kampfhubschrauber im Deckungsflug hinter der eigenen Front
+		for (int32 k = 0; k < 4; ++k)
+		{
+			FMilVehicleSpawnParams Params;
+			Params.Faction = SideFactions[Side];
+			Params.Location = Own + FVector(Side == 0 ? -6000.f : 6000.f, (k - 1.5f) * 4000.f, 0.f);
+			Params.FuelFraction = 1.f;
+			const FMilVehicleId Heli = Vehicles->CreateVehicle(*AttackHeli, Params);
+			const int32 Index = Vehicles->GetStore().IndexOf(Heli);
+			if (Index == INDEX_NONE)
+			{
+				continue;
+			}
+			FMilVehicleStore& VStore = Vehicles->GetStoreMutable();
+			VStore.GetStatesMutable()[Index].bAutonomous = true;	// ohne modellierte Besatzung
+			FMilVehicleMotion& Motion = VStore.GetMotionsMutable()[Index];
+			Motion.bAirborne = true;
+			Motion.Altitude = Movement->GetBandAltitude(EMilAltitudeBand::NapOfEarth);
+			Motion.Band = EMilAltitudeBand::NapOfEarth;
+			Motion.BaseBand = EMilAltitudeBand::NapOfEarth;
+			Motion.Waypoints = { Enemy };
+			Motion.NextWaypoint = 0;
+			Motion.DesiredSpeed = AttackHeli->Movement.CruiseSpeed;
+			++Result.AircraftAtStart;
+		}
+		// Zwei Aufklaerungsdrohnen kreisen ueber der gegnerischen Front
+		TArray<FMilUnitId> AnyUnits;
+		for (const FMilOrgId Org : SpawnedOrgs[Side])
+		{
+			Model.CollectUnitsRecursive(Org, AnyUnits);
+			if (!AnyUnits.IsEmpty())
+			{
+				break;
+			}
+		}
+		for (int32 k = 0; k < 2 && !AnyUnits.IsEmpty(); ++k)
+		{
+			FMilVehicleSpawnParams Params;
+			Params.Faction = SideFactions[Side];
+			Params.Location = Own + FVector(0.f, (k - 0.5f) * 8000.f, 0.f);
+			Params.FuelFraction = 1.f;
+			const FMilVehicleId Drone = Vehicles->CreateVehicle(*ReconUAV, Params);
+			if (Drones->Deploy(Drone, AnyUnits[0]))
+			{
+				Drones->Loiter(Drone, Enemy + FVector(0.f, (k - 0.5f) * 10000.f, 0.f));
+				++Result.AircraftAtStart;
+			}
+		}
+		// Seite 0 fordert Luftnahunterstuetzung an
+		if (Side == 0)
+		{
+			FMilAirSupportStock Stock;
+			Stock.Faction = SideFactions[0];
+			Stock.Aircraft = Cas;
+			Stock.Loadout = Loadout;
+			Stock.Missions = 2;
+			Stock.ApproachSeconds = 20.f;
+			Stock.StationSeconds = 120.f;
+			AirSupport->SetStock(Stock);
+			AirSupport->RequestStrike(SideFactions[0], Enemy);
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Benchmark Air: %d Luftfahrzeuge, Luftunterstuetzung angefordert"), Result.AircraftAtStart);
+}

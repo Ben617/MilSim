@@ -14,6 +14,18 @@ class UMilVehicleDefinition;
 // wirkt im Zielgebiet und fliegt ab. Das Erdkampfflugzeug bleibt dazwischen ueber dem Gefechtsfeld und nimmt weitere Ziele an
 // (Entscheidung des Benutzers 2026-10-20: "Erdkampf: Anforderung, danach direkt").
 
+// Art des Einsatzes (C-M8): Angriff, Aufklaerung, Luftraumueberwachung, Fuehrung in der Luft, Tanker
+UENUM(BlueprintType)
+enum class EMilAirMissionKind : uint8
+{
+	Strike,			// Waffeneinsatz gegen ein Ziel (C-M4/M6)
+	Recon,			// Aufklaerungsstreifen: meldet, was das Flugzeug sieht
+	EarlyWarning,	// Radarflugzeug: Luftlage (ueber die Radarfaehigkeit des Flugzeugs)
+	Command,		// Fuehrungsflugzeug: senkt den Befehlsverzug im Umkreis (Funkrelais)
+	Tanker,			// verlaengert die Verweildauer spaeterer Einsaetze
+	AirPatrol,		// Jagdschutz (C-M9): bekaempft gegnerische Luftfahrzeuge im Raum
+};
+
 UENUM(BlueprintType)
 enum class EMilAirMissionState : uint8
 {
@@ -49,6 +61,10 @@ struct MILSIMGAME_API FMilAirSupportStock
 	// Verweildauer ueber dem Gefechtsfeld (Erdkampf); 0 = einmal wirken und abfliegen (Bomber)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport", meta = (ClampMin = "0", Units = "Seconds"))
 	float StationSeconds = 120.f;
+
+	// Art des Einsatzes (C-M8)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport")
+	EMilAirMissionKind Kind = EMilAirMissionKind::Strike;
 };
 
 // Laufender Einsatz
@@ -63,6 +79,9 @@ struct FMilAirMission
 	EMilAirMissionState State = EMilAirMissionState::Approaching;
 	float StateSeconds = 0.f;		// Restzeit der Phase
 	float StationLeft = 0.f;
+	EMilAirMissionKind Kind = EMilAirMissionKind::Strike;
+	float ScanSeconds = 0.f;		// Aufklaerung: bis zur naechsten Meldung
+	int32 ScanCursor = 0;			// Leistung: je Durchgang nur ein Ausschnitt der Einheiten
 	int32 RoundsLeft = 0;			// Waffen an Bord
 	int32 NextEntry = 0;			// naechster Eintrag der Beladung
 	bool bAttackPending = false;	// Ziel zugewiesen, wartet auf den Anflug
@@ -102,6 +121,19 @@ public:
 	const FMilAirMission* FindMission(int32 MissionId) const;
 	TConstArrayView<FMilAirMission> GetMissions() const { return Missions; }
 	int32 NumActiveMissions() const;
+	// Tankflugzeug (C-M8): verlaengert die Verweildauer der Einsaetze dieser Seite
+	bool HasTanker(const FGameplayTag& Faction) const;
+	// Jagdschutz (C-M9): eigene Kampfflugzeuge im Raum
+	bool HasAirPatrol(const FGameplayTag& Faction) const;
+	// Lufthoheit (C-M9): 1 = eigene Seite beherrscht den Luftraum, -1 = der Gegner, 0 = umstritten bzw. niemand oben.
+	// Sie entscheidet, ob Einsaetze der Gegenseite abgefangen werden.
+	int32 GetAirSuperiority(const FGameplayTag& Faction) const;
+	int32 NumInterceptions() const { return Interceptions; }
+	// Abfangen: Wahrscheinlichkeit je Sekunde, dass ein Jagdschutz einen gegnerischen Einsatz abfaengt
+	static constexpr float InterceptChancePerSecond = 0.25f;
+	int32 NumReconContacts() const { return ReconContacts; }
+	static constexpr float TankerStationBonus = 1.5f;
+	static constexpr int32 ScanTraceBudget = 24;	// Sichtlinien je Durchgang (Leistung, C-M9)
 
 	// Ziel mit Laser markieren (Fliegerleittrupp, Faehigkeit MilSim.Ability.ForwardAirControl); Dauer in Sekunden
 	bool MarkTarget(FMilUnitId Marker, const FVector& Location, FMilVehicleId Vehicle, float Seconds, FString* OutReason = nullptr);
@@ -117,6 +149,11 @@ private:
 	TArray<FMilAirMission> Missions;
 	TArray<FMilAirMark> Marks;
 	int32 NextMissionId = 1;
+	int32 ReconContacts = 0;
+	int32 Interceptions = 0;
+	void UpdateInterception(FMilAirMission& Mission, float StepSeconds);
+	FRandomStream InterceptRandom = FRandomStream(20261020);
+	void ScanFromAircraft(FMilAirMission& Mission);
 	void UpdateMission(FMilAirMission& Mission, float StepSeconds);
 	void ReleaseOnTarget(FMilAirMission& Mission);
 	FVector MapEdgePoint(const FVector& Target) const;

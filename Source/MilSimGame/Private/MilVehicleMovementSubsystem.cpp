@@ -3,6 +3,7 @@
 #include "MilNavAreas.h"
 #include "MilSimSettings.h"
 #include "MilPerceptionSubsystem.h"
+#include "MilAirLift.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "Misc/ScopeExit.h"
@@ -616,6 +617,10 @@ void UMilVehicleMovementSubsystem::UpdatePendingPlacements()
 void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 {
 	UpdatePopUp(StepSeconds); // Kampfhubschrauber (C-M3): Deckungsflug und Pop-up
+	if (UMilAirLiftSubsystem* AirLift = GetWorld()->GetSubsystem<UMilAirLiftSubsystem>())
+	{
+		AirLift->SimulateStep(StepSeconds); // Aussenlast haengt unter dem Traeger (C-M7)
+	}
 	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
 	if (!PendingPlacements.IsEmpty())
 	{
@@ -645,6 +650,11 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			const float GroundZ = TraceGround(Transform.Location, Transform.Location.Z - Motion.Altitude);
 			// Notlandung (C-M1): schwer beschaedigt geht das Luftfahrzeug zu Boden und bleibt dort
 			const bool bCanFly = bCanDrive && ComputeMobilityFactor(i) > 0.f && !State.bForcedLanding;
+			// Aussenlast (C-M7): der Traeger fliegt langsamer
+			if (const UMilAirLiftSubsystem* AirLift = GetWorld()->GetSubsystem<UMilAirLiftSubsystem>())
+			{
+				Motion.DesiredSpeed *= AirLift->GetSpeedFactor(Store.GetIdentities()[i].Id);
+			}
 			const MilSim::Flight::FStepResult Flight = Definition->Flight.bRotaryWing
 				? MilSim::Flight::Step(Transform, Motion, Definition->Movement, Definition->Flight, bCanFly, GroundZ, StepSeconds, GetBandAltitude(Motion.Band))
 				: MilSim::Flight::StepFixedWing(Transform, Motion, Definition->Movement, Definition->Flight, bCanFly, GroundZ, StepSeconds,

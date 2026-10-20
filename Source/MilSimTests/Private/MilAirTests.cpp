@@ -1,4 +1,7 @@
 #include "Misc/AutomationTest.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilAirLift.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilDroneSubsystem.h"
 #include "MilAirSupportSubsystem.h"
 #include "MilStructureActor.h"
@@ -694,6 +697,498 @@ bool FMilDroneTest::RunTest(const FString& Parameters)
 		}
 		AddInfo(FString::Printf(TEXT("Kleindrohne kehrt nach %.1f s zurueck"), Steps / 20.f));
 		TestTrue(TEXT("ohne Verbindung kehrt die Kleindrohne zurueck"), Drones->Find(Small) && Drones->Find(Small)->Task == EMilDroneTask::Returning);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M6: Bomber und Abstandswaffen - Bombenteppich deckt eine Flaeche, Abstandswaffen werden weit vor dem Ziel geloest,
+// Anti-Radar-Flugkoerper trifft das strahlende Radar und verliert das abgeschaltete
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBomberTest, "MilSim.Game.Integration.Bomber",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBomberTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	// Katalog und Abstandsweiten (rein)
+	const UMilAirMunitionDefinition* Glide = LoadMunition(TEXT("DA_AirMunition_Glide"));
+	const UMilAirMunitionDefinition* Cruise = LoadMunition(TEXT("DA_AirMunition_Cruise"));
+	const UMilAirMunitionDefinition* Arm = LoadMunition(TEXT("DA_AirMunition_ARM"));
+	const UMilAirMunitionDefinition* Bomb = LoadMunition(TEXT("DA_AirMunition_Bomb500"));
+	if (!TestTrue(TEXT("Munition vorhanden"), Glide && Cruise && Arm && Bomb))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Gleitbombe als Abstandswaffe"), Glide->StandoffRange > 500000.f);
+	TestTrue(TEXT("Marschflugkoerper mit grosser Abstandsweite"), Cruise->StandoffRange > Glide->StandoffRange);
+	TestEqual(TEXT("Freifallbombe ohne Abstandsweite"), Bomb->StandoffRange, 0.f);
+	for (const TCHAR* Name : { TEXT("DA_Vehicle_TacticalBomber"), TEXT("DA_Vehicle_Bomber"), TEXT("DA_Vehicle_StrategicBomber") })
+	{
+		const UMilVehicleDefinition* Definition = LoadVehicle(Name);
+		TestTrue(FString::Printf(TEXT("%s: Starrfluegler mit Taeuschkoerpern"), Name), Definition && !Definition->Flight.bRotaryWing
+			&& Definition->Flight.Countermeasures > 0);
+	}
+
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = W->GetSubsystem<UMilCombatSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		UMilVehicleSystemsSubsystem* Systems = W->GetSubsystem<UMilVehicleSystemsSubsystem>();
+		UMilAirSupportSubsystem* AirSupport = W->GetSubsystem<UMilAirSupportSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Bombenteppich: 24 Bomben in einer Reihe decken eine lange Flaeche
+		const UMilAirMunitionDefinition* Bomb500 = LoadMunition(TEXT("DA_AirMunition_Bomb500"));
+		const FVector CarpetAt(0.f, -20000.f, 0.f);
+		FMilAirRelease Carpet;
+		Carpet.Munition = Bomb500;
+		Carpet.Count = 24;
+		Carpet.Spacing = 2000.f;
+		Carpet.ReleaseLocation = CarpetAt + FVector(-30000.f, 0.f, 50000.f);
+		Carpet.Direction = FVector(1.f, 0.f, 0.f);
+		Carpet.Speed = 24000.f;
+		Carpet.Target = CarpetAt;
+		Carpet.Faction = Blue;
+		Carpet.Seed = 1234;
+		TestEqual(TEXT("24 Bomben geloest"), Combat->ReleaseAirMunition(Carpet), 24);
+		Simulation->RunStepsImmediately(300);
+		TestEqual(TEXT("Teppich eingeschlagen"), Combat->NumAirMunitionsInFlight(), 0);
+
+		// Anti-Radar-Flugkoerper gegen ein strahlendes Radar
+		const UMilVehicleDefinition* RadarDef = LoadVehicle(TEXT("DA_Vehicle_RadarTruck"));
+		const UMilAirMunitionDefinition* Arm = LoadMunition(TEXT("DA_AirMunition_ARM"));
+		if (!TestTrue(TEXT("Radarfahrzeug und Anti-Radar-Flugkoerper"), RadarDef && Arm))
+		{
+			return true;
+		}
+		// Radarfahrzeug mit Besatzung: es muss erst aufbauen (SetupSeconds), bevor es strahlt
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const UMilOrgTemplate* RadarCrew = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_RadarTruckCrew.DA_Org_RadarTruckCrew"));
+		if (!TestNotNull(TEXT("Radarbesatzung"), RadarCrew))
+		{
+			return true;
+		}
+		const FVector RadarAt(30000.f, -20000.f, 0.f);
+		const FMilOrgId RadarOrg = Orgs->SpawnFromTemplate(*RadarCrew, Red, FTransform(RadarAt), 250.f);
+		W->GetSubsystem<UMilCrewSubsystem>()->MountImmediately(RadarOrg);
+		TArray<FMilVehicleId> RadarVehicles;
+		Orgs->GetModel().CollectVehiclesRecursive(RadarOrg, RadarVehicles);
+		if (!TestTrue(TEXT("Radarfahrzeug erzeugt"), !RadarVehicles.IsEmpty()))
+		{
+			return true;
+		}
+		const FMilVehicleId Radar = RadarVehicles[0];
+		FMilVehicleSpawnParams RadarParams;
+		RadarParams.Faction = Red;
+		RadarParams.Location = RadarAt;
+		Simulation->RunStepsImmediately(200 * 20); // Aufbau abwarten
+		TestTrue(TEXT("Radar strahlt"), Systems->IsRadarActive(Radar));
+		TestEqual(TEXT("strahlendes Radar gefunden"), Systems->FindEmittingRadar(Blue, RadarParams.Location + FVector(-50000.f, 0.f, 0.f), 500000.f), Radar);
+		const int32 HitsBefore = Combat->GetFactionStats(Blue).VehicleHits;
+		FMilAirRelease Sead;
+		Sead.Munition = Arm;
+		Sead.Count = 1;
+		Sead.ReleaseLocation = RadarParams.Location + FVector(-40000.f, 0.f, 40000.f);
+		Sead.Direction = FVector(1.f, 0.f, 0.f);
+		Sead.Target = RadarParams.Location;
+		Sead.TargetVehicle = Radar;
+		Sead.Faction = Blue;
+		Sead.Seed = 7;
+		Combat->ReleaseAirMunition(Sead);
+		Simulation->RunStepsImmediately(200);
+		TestTrue(TEXT("Anti-Radar-Flugkoerper trifft das strahlende Radar"), Combat->GetFactionStats(Blue).VehicleHits > HitsBefore);
+
+		// Radar abgeschaltet: der naechste Flugkoerper verliert es
+		const FMilVehicleId Radar2 = Radar;
+		Systems->SetRadarActive(Radar2, false);
+		Simulation->RunStepsImmediately(40);
+		TestFalse(TEXT("abgeschaltetes Radar strahlt nicht"), Systems->IsRadarActive(Radar2));
+		TestFalse(TEXT("abgeschaltetes Radar ist kein Ziel mehr"), Systems->FindEmittingRadar(Blue, RadarParams.Location + FVector(-50000.f, 0.f, 0.f), 500000.f) == Radar2);
+		const int32 HitsBefore2 = Combat->GetFactionStats(Blue).VehicleHits;
+		Sead.TargetVehicle = Radar2;
+		Sead.Seed = 11;
+		Combat->ReleaseAirMunition(Sead);
+		Simulation->RunStepsImmediately(200);
+		TestEqual(TEXT("Flugkoerper verliert das abgeschaltete Radar"), Combat->GetFactionStats(Blue).VehicleHits, HitsBefore2);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M7: Lasten und Fallschirm - schwerer Hubschrauber traegt einen Jeep am Haken (langsamer) und setzt ihn ab,
+// Transportflugzeug wirft Fallschirmjaeger ab (Streuung) und Versorgungsgut als Depot
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirLiftTest, "MilSim.Game.Integration.AirLift",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirLiftTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilVehicleDefinition* HeavyDef = LoadVehicle(TEXT("DA_Vehicle_HeavyHeli"));
+		const UMilVehicleDefinition* PlaneDef = LoadVehicle(TEXT("DA_Vehicle_TransportPlane"));
+		const UMilVehicleDefinition* JeepDef = LoadVehicle(TEXT("DA_Vehicle_Jeep"));
+		const UMilVehicleDefinition* TankDef = LoadVehicle(TEXT("DA_Vehicle_Tank"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		if (!TestTrue(TEXT("Luftfahrzeuge, Jeep, Panzer, Gruppe"), HeavyDef && PlaneDef && JeepDef && TankDef && SquadTemplate))
+		{
+			return true;
+		}
+		TestTrue(TEXT("schwerer Hubschrauber mit Lasthaken"), HeavyDef->SlingLoadCapacityKg >= 5000.f);
+		UMilAirLiftSubsystem* AirLift = W->GetSubsystem<UMilAirLiftSubsystem>();
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+
+		// Aussenlast: Jeep am Haken, Panzer zu schwer
+		const FVector LiftAt(-20000.f, 10000.f, 0.f);
+		FMilVehicleSpawnParams Params;
+		Params.Faction = Blue;
+		Params.Location = LiftAt;
+		Params.FuelFraction = 1.f;
+		const FMilVehicleId Heli = Vehicles->CreateVehicle(*HeavyDef, Params);
+		const FMilVehicleId Jeep = Vehicles->CreateVehicle(*JeepDef, Params);
+		const FMilVehicleId Tank = Vehicles->CreateVehicle(*TankDef, Params);
+		FString Reason;
+		TestFalse(TEXT("Panzer zu schwer fuer den Haken"), AirLift->Hook(Heli, Tank, &Reason));
+		TestTrue(FString::Printf(TEXT("Jeep am Haken (%s)"), *Reason), AirLift->Hook(Heli, Jeep, &Reason));
+		TestTrue(TEXT("Traeger fliegt langsamer"), AirLift->GetSpeedFactor(Heli) < 1.f);
+		// Steigen: die Last haengt darunter
+		FMilVehicleStore& Store = Vehicles->GetStoreMutable();
+		const int32 HeliIndex = Store.IndexOf(Heli);
+		Store.GetMotionsMutable()[HeliIndex].bAirborne = true;
+		Store.GetStatesMutable()[HeliIndex].bAutonomous = true;	// ohne Besatzung im Test
+		Store.GetMotionsMutable()[HeliIndex].Altitude = 500.f;
+		Simulation->RunStepsImmediately(100);
+		const int32 JeepIndex = Store.IndexOf(Jeep);
+		const FVector HeliAt = Store.GetTransforms()[HeliIndex].Location;
+		const FVector JeepAt = Store.GetTransforms()[JeepIndex].Location;
+		AddInfo(FString::Printf(TEXT("Traeger %s, Last %s"), *HeliAt.ToCompactString(), *JeepAt.ToCompactString()));
+		TestTrue(TEXT("Last haengt unter dem Traeger"), FVector::Dist2D(HeliAt, JeepAt) < 500.f && JeepAt.Z < HeliAt.Z + 1.f);
+		TestFalse(TEXT("zu hoch zum Absetzen"), AirLift->Release(Heli, &Reason));
+		Store.GetMotionsMutable()[HeliIndex].Altitude = 800.f; // tief gehen
+		TestTrue(FString::Printf(TEXT("Last abgesetzt (%s)"), *Reason), AirLift->Release(Heli, &Reason));
+		TestEqual(TEXT("kein Haken mehr belegt"), AirLift->NumSlingLoads(), 0);
+
+		// Fallschirmabsprung: das Transportflugzeug gehoert der Gruppe (nur eigene Fahrzeuge werden bestiegen)
+		const FMilOrgId SquadOrg = Orgs->SpawnFromTemplate(*SquadTemplate, Blue, FTransform(LiftAt), 150.f);
+		TArray<FMilUnitId> Squad;
+		Orgs->GetModel().CollectUnitsRecursive(SquadOrg, Squad);
+		Simulation->RunStepsImmediately(2);
+		FMilVehicleSpawnParams PlaneParams = Params;
+		PlaneParams.Org = SquadOrg;
+		const FMilVehicleId Plane = Vehicles->CreateVehicle(*PlaneDef, PlaneParams);
+		Orgs->GetModelMutable().AssignVehicle(Plane, SquadOrg); // das Flugzeug gehoert zur Gruppe
+		const int32 PlaneIndex = Store.IndexOf(Plane);
+		Store.GetStatesMutable()[PlaneIndex].bAutonomous = true;
+		// Gruppe einsteigen lassen (Mitfahrerplaetze)
+		UMilCrewSubsystem* CrewSubsystem = W->GetSubsystem<UMilCrewSubsystem>();
+		const int32 Boarded = CrewSubsystem->MountImmediately(SquadOrg); // sofort einsteigen (das Einsteigen selbst prueft P5-M3)
+		auto OnBoard = [&]()
+		{
+			int32 Count = 0;
+			for (const FMilUnitId Unit : Squad) { Count += CrewSubsystem->GetVehicleOf(Unit) == Plane ? 1 : 0; }
+			return Count;
+		};
+		Simulation->RunStepsImmediately(4);
+		AddInfo(FString::Printf(TEXT("%d von %d Soldaten an Bord"), OnBoard(), Boarded));
+		TestTrue(FString::Printf(TEXT("Gruppe an Bord (%d)"), OnBoard()), OnBoard() > 0);
+		const FVector DropZone(0.f, 10000.f, 0.f);
+		Store.GetMotionsMutable()[PlaneIndex].bAirborne = true;
+		Store.GetMotionsMutable()[PlaneIndex].Altitude = 1000.f;
+		TestEqual(TEXT("zu niedrig: kein Absprung"), AirLift->DropParatroopers(Plane, DropZone, &Reason), 0);
+		Store.GetMotionsMutable()[PlaneIndex].Altitude = 20000.f;
+		const int32 Jumped = AirLift->DropParatroopers(Plane, DropZone, &Reason);
+		AddInfo(FString::Printf(TEXT("Absprung: %d Springer (%s)"), Jumped, *Reason));
+		TestTrue(TEXT("Springer abgesetzt"), Jumped > 0);
+		Simulation->RunStepsImmediately(4);
+		const FMilUnitStore& UnitStore = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		int32 Landed = 0;
+		float MaxScatter = 0.f;
+		for (const FMilUnitId Unit : Squad)
+		{
+			const FVector At = UnitStore.FindTransform(Unit)->Location;
+			const float Distance = static_cast<float>(FVector::Dist2D(At, DropZone));
+			if (Distance < UMilAirLiftSubsystem::ParachuteScatter + 3000.f)
+			{
+				++Landed;
+				MaxScatter = FMath::Max(MaxScatter, Distance);
+			}
+		}
+		AddInfo(FString::Printf(TEXT("%d Springer in der Absprungzone, groesste Streuung %.0f m"), Landed, MaxScatter / 100.f));
+		TestTrue(TEXT("Springer sammeln sich in der Absprungzone"), Landed >= Jumped);
+		TestTrue(TEXT("mit Streuung"), MaxScatter > 500.f);
+
+		// Versorgungsabwurf: Gut landet als Depot
+		UMilLogisticsSubsystem* Logistics = W->GetSubsystem<UMilLogisticsSubsystem>();
+		const int32 DepotsBefore = Logistics->GetDepots().Num();
+		TArray<FMilInventoryItem> Supplies;
+		FMilInventoryItem Ammo;
+		Ammo.Supply = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle"), false);
+		Ammo.Amount = 500.f;
+		Supplies.Add(Ammo);
+		const FVector SupplyZone(0.f, 14000.f, 0.f);
+		TestTrue(TEXT("Versorgungsabwurf"), AirLift->DropSupplies(Plane, SupplyZone, Blue, Supplies, &Reason) > 0);
+		TestEqual(TEXT("Depot entstanden"), Logistics->GetDepots().Num(), DepotsBefore + 1);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M8: Radar-, Fuehrungs-, Aufklaerungs- und Tankflugzeug - sie wirken ueber Fahigkeiten und Verweildauer, nicht ueber Waffen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirSupportAircraftTest, "MilSim.Game.Integration.AirSupportAircraft",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirSupportAircraftTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	// Katalog
+	const UMilVehicleDefinition* Aew = LoadVehicle(TEXT("DA_Vehicle_AEW"));
+	const UMilVehicleDefinition* Command = LoadVehicle(TEXT("DA_Vehicle_AirborneCommand"));
+	const UMilVehicleDefinition* Recon = LoadVehicle(TEXT("DA_Vehicle_ReconPlane"));
+	const UMilVehicleDefinition* Patrol = LoadVehicle(TEXT("DA_Vehicle_MaritimePatrol"));
+	const UMilVehicleDefinition* Tanker = LoadVehicle(TEXT("DA_Vehicle_Tanker"));
+	if (!TestTrue(TEXT("Unterstuetzungsflugzeuge vorhanden"), Aew && Command && Recon && Patrol && Tanker))
+	{
+		return false;
+	}
+	const FGameplayTag RadarCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Sensor.Radar"));
+	const FGameplayTag MastCap = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.Comms.Mast"));
+	TestTrue(TEXT("Radarflugzeug: Radar mit grosser Reichweite"), Aew->HasCapability(RadarCap) && Aew->SensorRangeOverride > 1000000.f);
+	TestTrue(TEXT("Fuehrungsflugzeug: Funkrelais mit grosser Reichweite"), Command->HasCapability(MastCap) && Command->RelayRangeOverride > 1000000.f);
+	TestTrue(TEXT("Aufklaerungsflugzeug sieht weit"), Recon->Perception.SightRange >= 400000.f);
+	TestTrue(TEXT("Seeaufklaerer mit Radar"), Patrol->HasCapability(RadarCap));
+	TestTrue(TEXT("alle ohne Bewaffnung"), Aew->WeaponStations.IsEmpty() && Command->WeaponStations.IsEmpty() && Tanker->WeaponStations.IsEmpty());
+
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilAirSupportSubsystem* AirSupport = W->GetSubsystem<UMilAirSupportSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilPerceptionSubsystem* Perception = W->GetSubsystem<UMilPerceptionSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		if (!TestNotNull(TEXT("Gruppe"), SquadTemplate))
+		{
+			return true;
+		}
+		// Rote Gruppe weit weg, ohne eigene Aufklaerung unentdeckt
+		const FVector EnemyAt(40000.f, -30000.f, 0.f);
+		TArray<FMilUnitId> RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(EnemyAt), 150.f), RedUnits);
+		Simulation->RunStepsImmediately(4);
+
+		// Aufklaerungsflugzeug anfordern: es kreist ueber dem Raum und meldet den Gegner
+		FMilAirSupportStock Stock;
+		Stock.Faction = Blue;
+		Stock.Aircraft = LoadVehicle(TEXT("DA_Vehicle_ReconPlane"));
+		Stock.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack")); // Beladung ohne Bedeutung fuer die Aufklaerung
+		Stock.Missions = 2;
+		Stock.ApproachSeconds = 2.f;
+		Stock.StationSeconds = 60.f;
+		Stock.Kind = EMilAirMissionKind::Recon;
+		AirSupport->SetStock(Stock);
+		const int32 Before = AirSupport->NumReconContacts();
+		FString Reason;
+		const int32 Mission = AirSupport->RequestStrike(Blue, EnemyAt, FMilVehicleId(), &Reason);
+		if (!TestTrue(FString::Printf(TEXT("Aufklaerungseinsatz angenommen (%s)"), *Reason), Mission != INDEX_NONE))
+		{
+			return true;
+		}
+		int32 Steps = 0;
+		for (; Steps < 2400 && AirSupport->NumReconContacts() == Before; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Aufklaerungsflugzeug meldet nach %.1f s (%d Kontakte)"), Steps / 20.f, AirSupport->NumReconContacts() - Before));
+		TestTrue(TEXT("Aufklaerungsflugzeug deckt den Gegner auf"), AirSupport->NumReconContacts() > Before);
+		const FMilContactList* Known = Perception->FindContacts(Blue);
+		TestTrue(TEXT("Gegner im Lagebild"), Known && Known->Find(RedUnits[0]) != nullptr);
+		TestTrue(TEXT("kein Waffeneinsatz"), AirSupport->FindMission(Mission) == nullptr
+			|| AirSupport->FindMission(Mission)->RoundsLeft == AirSupport->FindMission(Mission)->Loadout->TotalRounds());
+
+		// Tankflugzeug: laengere Verweildauer der folgenden Einsaetze
+		FMilAirSupportStock TankerStock;
+		TankerStock.Faction = Red;
+		TankerStock.Aircraft = LoadVehicle(TEXT("DA_Vehicle_Tanker"));
+		TankerStock.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		TankerStock.Missions = 1;
+		TankerStock.ApproachSeconds = 1.f;
+		TankerStock.StationSeconds = 300.f;
+		TankerStock.Kind = EMilAirMissionKind::Tanker;
+		AirSupport->SetStock(TankerStock);
+		const int32 TankerMission = AirSupport->RequestStrike(Red, FVector(-40000.f, -30000.f, 0.f), FMilVehicleId(), &Reason);
+		TestTrue(TEXT("Tankflugzeug angefordert"), TankerMission != INDEX_NONE);
+		for (Steps = 0; Steps < 400 && !AirSupport->HasTanker(Red); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		TestTrue(TEXT("Tankflugzeug ueber dem Gefechtsfeld"), AirSupport->HasTanker(Red));
+		FMilAirSupportStock RedStrike;
+		RedStrike.Faction = Red;
+		RedStrike.Aircraft = LoadVehicle(TEXT("DA_Vehicle_CAS"));
+		RedStrike.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		RedStrike.Missions = 1;
+		RedStrike.ApproachSeconds = 1.f;
+		RedStrike.StationSeconds = 100.f;
+		RedStrike.Kind = EMilAirMissionKind::Strike;
+		// Tanker bleibt aktiv: der neue Einsatz bekommt mehr Verweildauer
+		AirSupport->SetStock(RedStrike);
+		const int32 Strike = AirSupport->RequestStrike(Red, FVector(0.f, -30000.f, 0.f), FMilVehicleId(), &Reason);
+		if (TestTrue(TEXT("Angriffseinsatz angenommen"), Strike != INDEX_NONE))
+		{
+			const FMilAirMission* Active = AirSupport->FindMission(Strike);
+			AddInfo(FString::Printf(TEXT("Verweildauer mit Tanker: %.0f s (ohne %.0f s)"), Active ? Active->StationLeft : 0.f, RedStrike.StationSeconds));
+			TestTrue(TEXT("Tanker verlaengert die Verweildauer"), Active && Active->StationLeft > RedStrike.StationSeconds);
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M9: Luftkampf - Jagdschutz verschafft Lufthoheit und faengt gegnerische Einsaetze ab; eigener Jagdschutz schuetzt davor
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirSuperiorityTest, "MilSim.Game.Integration.AirSuperiority",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirSuperiorityTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	const UMilVehicleDefinition* Fighter = LoadVehicle(TEXT("DA_Vehicle_Fighter"));
+	const UMilAirLoadout* Patrol = LoadLoadout(TEXT("DA_AirLoadout_AirPatrol"));
+	if (!TestTrue(TEXT("Kampfflugzeug und Jagdschutz-Beladung"), Fighter && Patrol))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Kampfflugzeug schnell und mit vielen Taeuschkoerpern"), Fighter->Movement.MaxSpeed > 40000.f && Fighter->Flight.Countermeasures >= 12);
+	TestTrue(TEXT("Jagdschutz traegt Luft-Luft-Flugkoerper"), Patrol->Entries.ContainsByPredicate([](const FMilAirLoadoutEntry& E)
+		{ return E.Munition && E.Munition->Kind == EMilAirMunitionKind::AirToAir; }));
+
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilAirSupportSubsystem* AirSupport = W->GetSubsystem<UMilAirSupportSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		FString Reason;
+
+		TestEqual(TEXT("ohne Jagdschutz keine Lufthoheit"), AirSupport->GetAirSuperiority(Blue), 0);
+		// Blau stellt Jagdschutz
+		FMilAirSupportStock BluePatrol;
+		BluePatrol.Faction = Blue;
+		BluePatrol.Aircraft = LoadVehicle(TEXT("DA_Vehicle_Fighter"));
+		BluePatrol.Loadout = LoadLoadout(TEXT("DA_AirLoadout_AirPatrol"));
+		BluePatrol.Missions = 2;
+		BluePatrol.ApproachSeconds = 1.f;
+		BluePatrol.StationSeconds = 600.f;
+		BluePatrol.Kind = EMilAirMissionKind::AirPatrol;
+		AirSupport->SetStock(BluePatrol);
+		TestTrue(TEXT("Jagdschutz angefordert"), AirSupport->RequestStrike(Blue, FVector(0.f, 0.f, 0.f), FMilVehicleId(), &Reason) != INDEX_NONE);
+		int32 Steps = 0;
+		for (; Steps < 400 && !AirSupport->HasAirPatrol(Blue); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		TestTrue(TEXT("Jagdschutz oben"), AirSupport->HasAirPatrol(Blue));
+		TestEqual(TEXT("Blau hat die Lufthoheit"), AirSupport->GetAirSuperiority(Blue), 1);
+		TestEqual(TEXT("Rot hat sie nicht"), AirSupport->GetAirSuperiority(Red), -1);
+
+		// Roter Angriffseinsatz wird abgefangen
+		FMilAirSupportStock RedStrike;
+		RedStrike.Faction = Red;
+		RedStrike.Aircraft = LoadVehicle(TEXT("DA_Vehicle_CAS"));
+		RedStrike.Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		RedStrike.Missions = 1;
+		RedStrike.ApproachSeconds = 1.f;
+		RedStrike.StationSeconds = 300.f;
+		AirSupport->SetStock(RedStrike);
+		const int32 RedMission = AirSupport->RequestStrike(Red, FVector(20000.f, 20000.f, 0.f), FMilVehicleId(), &Reason);
+		const int32 InterceptionsBefore = AirSupport->NumInterceptions();
+		for (Steps = 0; Steps < 1200 && AirSupport->NumInterceptions() == InterceptionsBefore; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Abgefangen nach %.1f s"), Steps / 20.f));
+		TestTrue(TEXT("gegnerischer Einsatz abgefangen"), AirSupport->NumInterceptions() > InterceptionsBefore);
+		const FMilAirMission* Red1 = AirSupport->FindMission(RedMission);
+		TestTrue(TEXT("der abgefangene Einsatz dreht ab"), Red1 == nullptr || Red1->State != EMilAirMissionState::OnStation);
+
+		// Mit eigenem Jagdschutz ist der Luftraum umstritten: kein Abfangen mehr
+		FMilAirSupportStock RedPatrol = BluePatrol;
+		RedPatrol.Faction = Red;
+		RedPatrol.Missions = 1;
+		AirSupport->SetStock(RedPatrol);
+		TestTrue(TEXT("roter Jagdschutz angefordert"), AirSupport->RequestStrike(Red, FVector(0.f, 0.f, 0.f), FMilVehicleId(), &Reason) != INDEX_NONE);
+		for (Steps = 0; Steps < 400 && !AirSupport->HasAirPatrol(Red); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		TestTrue(TEXT("beide Seiten mit Jagdschutz"), AirSupport->HasAirPatrol(Red) && AirSupport->HasAirPatrol(Blue));
+		TestEqual(TEXT("Luftraum umstritten"), AirSupport->GetAirSuperiority(Blue), 0);
+		AirSupport->SetStock(RedStrike);
+		const int32 Protected = AirSupport->RequestStrike(Red, FVector(20000.f, 20000.f, 0.f), FMilVehicleId(), &Reason);
+		const int32 Before = AirSupport->NumInterceptions();
+		for (Steps = 0; Steps < 1200; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Abfangversuche unter eigenem Jagdschutz: %d"), AirSupport->NumInterceptions() - Before));
+		TestEqual(TEXT("eigener Jagdschutz schuetzt den Einsatz"), AirSupport->NumInterceptions(), Before);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

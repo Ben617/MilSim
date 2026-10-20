@@ -459,6 +459,21 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel C Luftstreitkräfte (C-M1 … C-M9)
+
+| Baustein | Aufgabe |
+|---|---|
+| Höhen und Reichweiten | `MilAir.h` (MilSimCore): `EMilAltitudeBand`, `EMilAirReach`, `FMilAirBands`, `MilSim::Air::{BandAltitude, BandOfAltitude, CanReach, DetectionFactor, DefeatsMissile, CanForceLand}` |
+| Waffen | `MilAirMunition.h` (MilSimCore): `UMilAirMunitionDefinition`, `UMilAirLoadout`, `MilSim::AirMunition::{Dispersion, ScatterPoint, StickPoints, SubmunitionPoints}`; Flug und Einschlag in `MilCombatAir.cpp` (`ReleaseAirMunition`, `StepAirMunitions`, `ExplodeAirMunition`) |
+| Flugmodell | `MilSim::Flight::Step` (Drehflügler, Höhenstufe) und `StepFixedWing` (Starrflügler); Pop-up in `UMilVehicleMovementSubsystem::UpdatePopUp`, Höhenstufe über `SetAltitudeBand` und `MilSim.Command.SetAltitude` |
+| Luftunterstützung | `UMilAirSupportSubsystem`: Vorrat (`FMilAirSupportStock`, Einsatzart), Einsatz (`FMilAirMission`: Anflug, über dem Gefechtsfeld, Rückflug), Laser-Markierung, Aufklärungsstreifen, Tanker, Jagdschutz und Lufthoheit |
+| Drohnen | `UMilDroneSubsystem`: `Deploy/Loiter/AssignTarget`, Kreisbahn, Aufklärungsmeldung mit Sichtlinienbudget, Verbindung zum Bediener |
+| Lufttransport | `UMilAirLiftSubsystem`: `Hook/Release` (Außenlast, Geschwindigkeitsfaktor), `DropParatroopers`, `DropSupplies` |
+| Radar und Funk | `UMilVehicleSystemsSubsystem`: `SetRadarActive/IsRadarActive/FindEmittingRadar` (SEAD), Reichweiten je Fahrzeug (`SensorRangeOverride`, `RelayRangeOverride`) |
+| Inhalte | `Scripts/Python/create_air_content.py` (Munition, Beladungen, Hubschrauber, Drohnen, Bomber, Transport- und Unterstützungsflugzeuge, Fliegerleittrupp) |
+
+Tests: Core `MilSim.Core.Air.{Bands, Munition}`; PIE `MilSim.Game.Integration.{AirAltitude, AirStrike, AttackHelicopter, CloseAirSupport, Drones, Bomber, AirLift, AirSupportAircraft, AirSuperiority}`; Lastfall `MilSimPerf.Stress.Air_*`.
+
 ## Kapitel F1 Menü „Gefechtsaufstellung“ (F1-M1 … F1-M5)
 
 | Baustein | Aufgabe |

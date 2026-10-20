@@ -31,6 +31,7 @@ struct FMilDroneState
 	FMilVehicleId TargetVehicle;
 	float Angle = 0.f;				// Lage auf der Kreisbahn
 	float ScanSeconds = 0.f;		// bis zur naechsten Aufklaerungsmeldung
+	int32 ScanCursor = 0;			// Leistung: je Durchgang nur ein Ausschnitt der Einheiten
 	int32 RoundsLeft = 0;			// Waffen der Kampfdrohne
 	float AttackCooldown = 0.f;
 	bool bExpendable = false;		// Loitering Munition / FPV: stuerzt sich ins Ziel
@@ -62,11 +63,13 @@ public:
 	static constexpr float AttackRange = 4000.f;		// ab hier loest die Kampfdrohne aus
 	static constexpr float ImpactRange = 800.f;			// Loitering Munition schlaegt ein
 	static constexpr float AttackCooldownSeconds = 8.f;
+	// Leistung (C-M9): hoechstens so viele Sichtlinien je Drohne und Durchgang; der Rest folgt im naechsten
+	static constexpr int32 ScanTraceBudget = 24;
 
 private:
 	TArray<FMilDroneState> Drones;
 	int32 ContactsReported = 0;
 	void UpdateDrone(FMilDroneState& State, float StepSeconds);
-	void Scan(const FMilDroneState& State);
+	void Scan(FMilDroneState& State);
 	bool HasLink(const FMilDroneState& State) const;
 };

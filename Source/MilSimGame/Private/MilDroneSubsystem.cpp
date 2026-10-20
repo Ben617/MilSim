@@ -262,7 +262,7 @@ void UMilDroneSubsystem::UpdateDrone(FMilDroneState& State, float StepSeconds)
 	}
 }
 
-void UMilDroneSubsystem::Scan(const FMilDroneState& State)
+void UMilDroneSubsystem::Scan(FMilDroneState& State)
 {
 	// Aufklaerung: was die Drohne von oben sieht, wird Kontakt der eigenen Seite
 	UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
@@ -277,8 +277,13 @@ void UMilDroneSubsystem::Scan(const FMilDroneState& State)
 	const FVector Eye = Vehicles->GetStore().GetTransforms()[Index].Location;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilDroneScan), false);
 	const FMilUnitStore& Store = Units->GetStore();
-	for (int32 i = 0; i < Store.Num(); ++i)
+	// Leistung: je Durchgang nur ein Ausschnitt (Sichtlinien sind teuer); der Zeiger wandert reihum weiter
+	int32 Traces = ScanTraceBudget;
+	const int32 Num = Store.Num();
+	for (int32 Step = 0; Step < Num && Traces > 0; ++Step)
 	{
+		const int32 i = (State.ScanCursor + Step) % Num;
+		State.ScanCursor = (i + 1) % Num;
 		if (Store.GetIdentities()[i].Faction == State.Faction || !MilSim::Health::CanAct(Store.GetHealth()[i]))
 		{
 			continue;
@@ -289,6 +294,7 @@ void UMilDroneSubsystem::Scan(const FMilDroneState& State)
 			continue;
 		}
 		FHitResult Hit;
+		--Traces;
 		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 		{
 			Perception->ReportSeen(State.Faction, Store.GetIdentities()[i].Id, Store.GetTransforms()[i].Location);
