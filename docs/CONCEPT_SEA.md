@@ -1,8 +1,8 @@
 # CONCEPT_SEA.md – Kapitel B: Seestreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-21. **Detailkonzept, Entscheidungen 7–10 getroffen (§9), Fragen 1–6 offen (§8).** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
+Stand: 2026-10-21. **Detailkonzept, alle Entscheidungen getroffen (§9); umsetzungsreif.** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
 
-**Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B braucht eine **Küstenübungskarte** (Meer ~4×4 km, Strand, Hafen, Flussmündung). Die volle Wirkung (Fregatten, U-Boote) erst mit der großen Karte (Phase 7). Alle Typen generisch und als Platzhalter.
+**Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B bekommt eine eigene **Küstenübungskarte** mit **4 × 4 km** Seeraum, Strand, Hafen und Flussmündung (Entscheidung §9 Nr. 1, B-M1). Die volle Wirkung (U-Boote, weite Seewege) erst mit der großen Karte (Kapitel W / Phase 7). Alle Typen generisch und als Platzhalter.
 
 ## 1. Typenkatalog
 
@@ -91,7 +91,10 @@ Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegebe
 ### 2.1 Bewegung auf dem Wasser
 - Eigenes Bewegungsmodell **Schiff**: Trägheit, großer Wendekreis (abhängig von der Länge), Mindesttiefe (Tiefgang gegen eine Tiefenkarte; vereinfacht: Wasserflächen als „flach“/„tief“ markiert), Höchstgeschwindigkeit, kein Rückwärts nennenswert.
 - Navigation: eigenes Navmesh-Profil (Agent „Ship“) bzw. Rasterpfad über Wasserflächen; Kleinfahrzeuge nutzen Flüsse.
-- Seegang optional (Skalierung der Geschwindigkeit und Trefferlage) – zunächst aus.
+- **Seegang in drei Stufen** je Szenario (Entscheidung §9 Nr. 2): `Calm`, `Moderate`, `Rough` – wie Wind und Tageszeit eine
+  Szenario-Einstellung. Wirkung: Geschwindigkeitsfaktor (1,0 / 0,85 / 0,6), Streuungsaufschlag der Schiffsgeschütze und
+  Bordwaffen (1,0 / 1,3 / 2,0), Kleinfahrzeuge stärker betroffen als große Schiffe (Faktor nach Länge), Anlanden bei `Rough`
+  nur an geschützten Abschnitten. Keine Wellendarstellung, kein Rollen des Rumpfes (reine Rechengröße).
 
 ### 2.2 Anlanden
 - Befehl „Anlanden“: Ziel ist ein **Strandabschnitt** (Uferlinie mit flachem Wasser); Boot fährt auf, öffnet die Rampe, Fahrzeuge und Soldaten verlassen es (wie Absitzen), Boot legt wieder ab.
@@ -99,7 +102,12 @@ Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegebe
 - Hafen: Anlegen an Kais, Laden/Entladen wie Depot.
 
 ### 2.3 Schiffsschaden
-- Abteilungen statt einer Panzerungshülle: Treffer schaden **Antrieb**, **Waffen**, **Sensoren**, **Rumpf** (Wassereinbruch). Rumpfschaden → Krängung, Geschwindigkeit sinkt, über Schwelle **sinkt** das Schiff (Zeit) – Besatzung geht in Rettungsinseln (Soldaten im Wasser, später).
+- Abteilungen statt einer Panzerungshülle: Treffer schaden **Antrieb**, **Waffen**, **Sensoren**, **Rumpf** (Wassereinbruch). Rumpfschaden → Krängung, Geschwindigkeit sinkt, über Schwelle **sinkt** das Schiff (Zeit).
+- **Besatzung im Wasser** (Entscheidung §9 Nr. 3): Beim Sinken verlässt die Besatzung das Schiff – die Soldaten werden am Ort
+  abgesetzt, schwimmen (Zustand `InWater`: keine Waffenwirkung, langsam, Ermüdung), treiben mit und gelten nach einer Frist
+  als ausgefallen, wenn sie niemand aufnimmt. Jedes Schiff und Boot kann Schiffbrüchige aufnehmen (wie Aufsitzen),
+  Hubschrauber mit Winde ebenso (Kapitel C); das Bergungs- und das Hospitalschiff (§1.7) sind dafuer gedacht. Verluste
+  zählen wie Gefallene, Gerettete bleiben dem Verband erhalten.
 - Leckabwehr: Besatzung verringert Wassereinbruch über Zeit (Anteil der Besatzung gebunden).
 
 ### 2.4 Waffen
@@ -112,9 +120,15 @@ Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegebe
 - **Radar:** Erkennung von Schiffen und Luftzielen über große Entfernung unabhängig von Sicht (Erdkrümmung vernachlässigt; Gelände/Inseln verdecken).
 - **Sonar:** erkennt U-Boote/Seeminen nur aus der Nähe, laut fahrende Schiffe weiter; eigenes Wahrnehmungsmodell (Geräusch statt Sicht).
 - **U-Boot getaucht:** für Sicht und Radar unsichtbar, nur Sonar; Periskoptiefe = kleine Radarsignatur; Auftauchen zum Laden/Fahren schnell.
+  **Erst mit der großen Karte** (Entscheidung §9 Nr. 5): Die Übungskarte mit 4 × 4 km Seeraum ist für U-Boot-Krieg zu klein.
+  In der ersten Stufe wird nur vorbereitet – Tauchtiefe als Feld, Sonar als Sensorart, Torpedo als Waffe; die Jagd-U-Boote
+  selbst kommen mit Kapitel W/Phase 7 (B-M13).
 
-### 2.6 Seeminen (optional)
-- Ankertau-/Grundminen als Minenfeld auf dem Wasser (Pionierkapitel: Wissen, Auslösung, Räumen), Minenjagdboot räumt.
+### 2.6 Seeminen
+Aufgenommen (Entscheidung §9 Nr. 4): Ankertau- und Grundminen als Minenfeld auf dem Wasser – dasselbe Modell wie die
+Landminen aus dem Pionierkapitel (Wissen um das Feld, Auslösewahrscheinlichkeit je Durchfahrt, Räumen, Gassen), nur mit
+Tiefgang statt Bodendruck: Grundminen treffen nur Schiffe mit großem Tiefgang, Ankertauminen jedes Schiff. Gelegt werden sie
+in der ersten Stufe von Booten und Hubschraubern (B-M7), der Minenleger und das Minenjagdboot folgen in B-M10.
 
 ## 3. Datenmodell
 
@@ -139,8 +153,8 @@ Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegebe
 | B-M4 Schiffsschaden und Geschütz | Abteilungen, Sinken, Leckabwehr, Schiffsgeschütz direkt und Feueranforderung an Land | PIE: Korvette beschießt Küstenstellung; Schnellboot sinkt nach Treffern |
 | B-M5 Flugkörper und Radar | Seezielflugkörper, Radar, Nahbereichsabwehr, Täuschkörper | PIE: Flugkörperduell Korvette gegen Schnellboot |
 | B-M6 Landungsschiff und Fregatte | Landungsschiff (Landungsboote, Deck), Fregatte mit Flugabwehr und Bordhubschrauber | PIE: Landungswelle aus dem Landungsschiff |
-| B-M7 U-Boot und Sonar | Tauchen, Sonar-Wahrnehmung, Torpedo, U-Jagd durch Fregatte | PIE: U-Boot versenkt ungeschütztes Schiff, wird von Fregatte gefunden |
-| B-M8 Abschluss der ersten Stufe | Seeminen (optional), Lastfall **Naval** (Landung mit Schiffsunterstützung), Doku | Tag `sea` |
+| B-M7 Seeminen und Sonar | Seeminenfelder auf dem Wasser (legen, auslösen, räumen, Gassen), Sonar als Sensorart, Torpedo als Waffe (Vorbereitung U-Boot) | PIE: Boot läuft auf eine Sperre, geräumte Gasse ist sicher |
+| B-M8 Abschluss der ersten Stufe | Seegangsstufen im Szenario, Lastfall **Naval** (Landung mit Schiffsunterstützung bei mittlerem Seegang), Doku | Tag `sea` |
 
 Zweite Stufe (Entscheidung §9 Nr. 8), erst nach B-M8:
 
@@ -150,6 +164,7 @@ Zweite Stufe (Entscheidung §9 Nr. 8), erst nach B-M8:
 | B-M10 Minenkrieg | Minenleger, Minenjagdboot, Seeminen auf dem Wasser, Räumen | PIE: Sperre vor dem Hafen wird geräumt |
 | B-M11 Träger | Hubschrauber-, Drohnen- und leichter Flugzeugträger als Schiffe; Start und Landung binden an Kapitel C | PIE: Hubschrauberwelle startet vom Hubschrauberträger |
 | B-M12 Hilfsschiffe | Versorger, Werkstatt-, Hospital-, Bergungsschiff, Aufklärungsschiff an Kapitel P6 | PIE: Fregatte betankt auf See, Verwundete auf das Hospitalschiff |
+| B-M13 U-Boote (mit der großen Karte) | Tauchen, Sonar-Wahrnehmung, U-Jagd durch Fregatte und Geleitboot; erst mit großem Seeraum (Kapitel W / Phase 7) | PIE: U-Boot versenkt ein ungeschütztes Schiff und wird gejagt |
 
 ## 6. Leistung
 
@@ -163,21 +178,21 @@ Zweite Stufe (Entscheidung §9 Nr. 8), erst nach B-M8:
 
 ## 8. Offene Entscheidungen
 
-1. **Küstenübungskarte** neu anlegen (Python-Skript, Landschaft mit Meer) – ja? Größe 4×4 km ausreichend?
-2. **Seegang:** weglassen oder als einfache Stufe (ruhig/mittel/rau je Szenario)?
-3. **Schiffe sinken lassen** mit Besatzung im Wasser (Rettung) oder nur „Totalverlust“ wie Fahrzeuge?
-4. **Seeminen** aufnehmen?
-5. **U-Boot** auf der Übungskarte sinnvoll (sehr klein für ein U-Boot) oder erst mit Phase 7, hier nur vorbereitet?
-6. **Fregatte/Korvette:** beide oder zunächst eine (Korvette passt besser zur Kartengröße)?
-Die Fragen 7–10 sind am 2026-10-21 entschieden – siehe §9.
+Keine mehr – alle zehn Fragen sind beantwortet (§9).
 
 ## 9. Getroffene Entscheidungen (2026-10-21)
 
 | Nr. | Frage | Entscheidung | Folge im Konzept |
 |---|---|---|---|
+| 1 | Küstenübungskarte | **Ja**, eigene Karte mit 4 × 4 km Seeraum, Strand, Hafen, Flussmündung. | B-M1 |
+| 2 | Seegang | **Drei Stufen** je Szenario (ruhig/mittel/rau): Geschwindigkeits- und Streuungsfaktor, Kleinfahrzeuge stärker betroffen; keine Wellendarstellung. | §2.1, B-M1/B-M8 |
+| 3 | Sinkende Schiffe | **Ja**, mit Besatzung im Wasser: Schiffbrüchige schwimmen, können von Schiffen und Hubschraubern aufgenommen werden, sonst Ausfall nach einer Frist. | §2.3, B-M4 |
+| 4 | Seeminen | **Ja**, als Minenfeld auf dem Wasser nach dem Modell der Landminen (Tiefgang statt Bodendruck). | §2.6, B-M7, B-M10 |
+| 5 | U-Boot | **Erst mit der großen Karte** – 4 × 4 km sind zu klein. In der ersten Stufe nur vorbereitet (Tauchtiefe, Sonar, Torpedo), Boote als **B-M13**. | §2.5, §5 |
+| 6 | Fregatte und Korvette | **Beide** – Korvette küstennah mit Feuerunterstützung, Fregatte mit Flugabwehr und Bordhubschrauber. | §1.3, B-M4/B-M6 |
 | 7 | Historische Klassen | **Weglassen**, keine Epochen-Erweiterung. Aber: alte Schiffe stehen real noch im Dienst (USS *Missouri* im Golfkrieg 1991). Daher **Generation** (`Modern`/`ColdWar`/`Veteran`) als Eigenschaft jeder Klasse und ein **reaktiviertes Großkampfschiff** als Variante des Feuerunterstützungsschiffs. | §1.8 neu gefasst, §3 Feld `Generation`, B-M9 |
-| 8 | Umfang der ersten Stufe | **Ja:** B-M1 … B-M8 wie in §5. Zerstörer, Kreuzer, Träger, Minenkrieg, Hilfsschiffe und das reaktivierte Großkampfschiff erst als **B-M9 ff.** | §5 um B-M9 … B-M12 ergänzt |
+| 8 | Umfang der ersten Stufe | **Ja:** B-M1 … B-M8 wie in §5. Zerstörer, Kreuzer, Träger, Minenkrieg, Hilfsschiffe und das reaktivierte Großkampfschiff erst als **B-M9 ff.** | §5 um B-M9 … B-M13 ergänzt |
 | 9 | Träger | **Kapitel B**, soweit sie im Wasser liegen: Hubschrauber-, Drohnen- und leichter Flugzeugträger sind Schiffe in Kapitel B, ihre Luftfahrzeuge sind Kapitel C. Der Flottenflugzeugträger bleibt außerhalb der Karte und damit reine Quelle der Luftunterstützung (Kapitel C). | §1.5, §7, B-M11 |
 | 10 | Hilfsschiffe | **Ja**, Versorger, Werkstatt- und Hospitalschiff docken an Kapitel P6 (Logistik) an: schwimmendes Depot, Betankung auf See, Instandsetzungsplatz, Verwundetensammelstelle. | §1.7, B-M12 |
 
-**Offen bleiben die Fragen 1–6 in §8** (Küstenübungskarte, Seegang, Sinken mit Besatzung im Wasser, Seeminen, U-Boot jetzt oder später, Fregatte und Korvette beide).
+Damit ist Kapitel B entschieden und umsetzungsreif; die erste Stufe umfasst B-M1 … B-M8, die zweite B-M9 … B-M13.
