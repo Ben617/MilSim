@@ -1,6 +1,6 @@
 # CONCEPT_SEA.md – Kapitel B: Seestreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-20. **Detailkonzept, Entscheidungen §8 offen.** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
+Stand: 2026-10-21. **Detailkonzept, Entscheidungen 7–10 getroffen (§9), Fragen 1–6 offen (§8).** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
 
 **Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B braucht eine **Küstenübungskarte** (Meer ~4×4 km, Strand, Hafen, Flussmündung). Die volle Wirkung (Fregatten, U-Boote) erst mit der großen Karte (Phase 7). Alle Typen generisch und als Platzhalter.
 
@@ -76,9 +76,15 @@ Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegebe
 | Netzleger (AN) | Hafensperre aus Netzen gegen U-Boote und Kampfschwimmer | – |
 | Zivile Schiffe (Kulisse) | Frachter, Fähre, Fischerboot, Ponton, Bagger-, Lotsen-, Feuer-, Forschungsschiff, Eisbrecher, Seenotrettungskreuzer: Ziele, Hindernisse und Leben im Hafen (Kapitel W Weltbau) | alle übrigen Arbeitsschiffe |
 
-### 1.8 Geparkt: historische Klassen (Epochen-Erweiterung)
+### 1.8 Historische Klassen: nicht aufgenommen – aber reaktivierte Veteranen als Variante
 
-Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC), Monitor, Küstenpanzerschiff, schwimmende Batterie, Panzerkreuzer (CA), geschützter und ungeschützter Kreuzer, Torpedokreuzer, Dynamitkanonenkreuzer, Auslands-, Kolonial- und Hilfskreuzer, Sperrbrecher, Minenkreuzer. Sie brauchen ein anderes Gefechtsbild (Artillerieduell auf Sicht, Panzerdeck, keine Flugkörper) und passen nicht zum heutigen Regelwerk. Vorschlag: **nicht in Kapitel B**, sondern später als eigene Epoche, falls gewünscht (§8, Frage 7). Das Feuerunterstützungsschiff in §1.3 deckt den Monitor-Gedanken modern ab.
+**Entscheidung (2026-10-21):** Reine Epochenklassen – Linienschiff, Panzerschiff (Ironclad), Schlachtkreuzer (BC), Monitor, Küstenpanzerschiff, schwimmende Batterie, Panzerkreuzer (CA), geschützter und ungeschützter Kreuzer, Torpedo-, Dynamitkanonen-, Auslands-, Kolonial- und Hilfskreuzer, Sperrbrecher, Minenkreuzer – **entfallen**. Sie brauchen ein anderes Gefechtsbild (Artillerieduell auf Sicht, Panzerdeck, keine Flugkörper) und passen nicht zum Regelwerk. Keine Epochen-Erweiterung geplant.
+
+**Einschränkung des Benutzers (2026-10-21):** Alte Schiffe stehen durchaus noch im Einsatz – das bekannteste Beispiel ist das 1944 in Dienst gestellte Schlachtschiff USS *Missouri*, das im Zweiten Golfkrieg 1991 mit 406-mm-Geschützen und Marschflugkörpern Küstenziele bekämpfte; ebenso fahren weltweit alte Zerstörer, Fregatten, Minenjagd- und Landungsboote weiter. Das Konzept bildet das so ab:
+
+- **Alter als Eigenschaft, nicht als eigene Klasse.** Jede Klasse aus §1.1–1.7 bekommt in `UMilVehicleDefinition` eine **Generation** (`Modern`, `ColdWar`, `Veteran`). Die Generation ändert Werte, nicht Systeme: älteres Radar (kürzere Reichweite, schlechtere Zielzuweisung), weniger oder keine Senkrechtstartzellen, mehr Rohrartillerie, größere Besatzung, höherer Instandsetzungsbedarf, dafür dickere Panzerung (höhere Trefferschwelle der Abteilungen).
+- **Reaktiviertes Großkampfschiff** als Rollenvariante des **Feuerunterstützungsschiffs** (§1.3), Generation `Veteran`: 270 m, schwere Rohrartillerie (3 Geschützgruppen, sehr große Reichweite, große Streuung), nachgerüstete Marschflugkörper und Nahbereichsabwehr, sehr hohe Trefferschwelle, langsam und träge, große Besatzung. Das ist der *Missouri*-Fall – gleiche Systeme wie jedes andere Schiff, nur andere Zahlen. Umsetzung erst in **B-M9** (§5), nicht in der ersten Stufe.
+- Damit entfällt der Monitor endgültig als eigene Klasse: flacher Tiefgang mit schwerer Rohrartillerie ist das Feuerunterstützungsschiff, die Zähigkeit ist die Generation `Veteran`.
 
 ## 2. Neue Systeme
 
@@ -112,7 +118,7 @@ Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC)
 
 ## 3. Datenmodell
 
-- `UMilVehicleDefinition` mit `Domain` (`Land`, `Water`, `Air`), Rolle (`MilSim.VehicleRole.Boat`, `.FastAttack`, `.MineCountermeasure`, `.LandingCraft`, `.LandingShip`, `.Corvette`, `.Frigate`, `.Submarine`, `.Amphibious`), `Draft` (Tiefgang), `TurnRadius`, `Compartments` (Liste mit Trefferanteil und Wirkung).
+- `UMilVehicleDefinition` mit `Domain` (`Land`, `Water`, `Air`), Rolle (`MilSim.VehicleRole.Boat`, `.FastAttack`, `.MineCountermeasure`, `.LandingCraft`, `.LandingShip`, `.Corvette`, `.Frigate`, `.Submarine`, `.Amphibious`), `Draft` (Tiefgang), `TurnRadius`, `Compartments` (Liste mit Trefferanteil und Wirkung), `Generation` (`Modern`/`ColdWar`/`Veteran`, §1.8: ändert Sensorreichweite, Waffenmischung, Besatzungsstärke und Trefferschwelle).
 - Laderaum für Fahrzeuge: `VehicleBays` (Anzahl/Gewichtsklasse), Hubschrauberdeck als Landeplatz.
 - Sensoren als Komponenten-Daten: Radar (Reichweite, Luft/See), Sonar (Reichweite aktiv/passiv), Signaturen (Radarquerschnitt, Geräusch) je Fahrzeug.
 
@@ -134,7 +140,16 @@ Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC)
 | B-M5 Flugkörper und Radar | Seezielflugkörper, Radar, Nahbereichsabwehr, Täuschkörper | PIE: Flugkörperduell Korvette gegen Schnellboot |
 | B-M6 Landungsschiff und Fregatte | Landungsschiff (Landungsboote, Deck), Fregatte mit Flugabwehr und Bordhubschrauber | PIE: Landungswelle aus dem Landungsschiff |
 | B-M7 U-Boot und Sonar | Tauchen, Sonar-Wahrnehmung, Torpedo, U-Jagd durch Fregatte | PIE: U-Boot versenkt ungeschütztes Schiff, wird von Fregatte gefunden |
-| B-M8 Abschluss | Seeminen (optional), Lastfall **Naval** (Landung mit Schiffsunterstützung), Doku | Tag `sea` |
+| B-M8 Abschluss der ersten Stufe | Seeminen (optional), Lastfall **Naval** (Landung mit Schiffsunterstützung), Doku | Tag `sea` |
+
+Zweite Stufe (Entscheidung §9 Nr. 8), erst nach B-M8:
+
+| Meilenstein | Inhalt | Abnahme |
+|---|---|---|
+| B-M9 Großkampfschiffe | Zerstörer und Kreuzer (Senkrechtstartanlage, Flottenluftverteidigung), **Generation** `Modern`/`ColdWar`/`Veteran`, reaktiviertes Großkampfschiff als Feuerunterstützung (§1.8) | PIE: Kreuzer hält einen Flugabwehrschirm; Veteran beschießt die Küste |
+| B-M10 Minenkrieg | Minenleger, Minenjagdboot, Seeminen auf dem Wasser, Räumen | PIE: Sperre vor dem Hafen wird geräumt |
+| B-M11 Träger | Hubschrauber-, Drohnen- und leichter Flugzeugträger als Schiffe; Start und Landung binden an Kapitel C | PIE: Hubschrauberwelle startet vom Hubschrauberträger |
+| B-M12 Hilfsschiffe | Versorger, Werkstatt-, Hospital-, Bergungsschiff, Aufklärungsschiff an Kapitel P6 | PIE: Fregatte betankt auf See, Verwundete auf das Hospitalschiff |
 
 ## 6. Leistung
 
@@ -144,7 +159,7 @@ Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC)
 
 ## 7. Abgrenzung
 
-- Große Seegebiete, Hochsee: Phase 7. Flottenflugzeugträger nur außerhalb der Karte (Quelle der Luftunterstützung); Hubschrauber- und Drohnenträger sind spielbar, weil sie zur Landung gehören. Bordhubschrauber nutzt Kapitel C (Reihenfolge B vor C: zunächst vorhandener Transporthubschrauber als Platzhalter).
+- Große Seegebiete, Hochsee: Phase 7. Flottenflugzeugträger nur außerhalb der Karte (Quelle der Luftunterstützung, Kapitel C); Hubschrauber-, Drohnen- und leichter Flugzeugträger sind als Schiffe spielbar und gehören zu Kapitel B (Entscheidung §9 Nr. 9), ihre Luftfahrzeuge zu Kapitel C; Umsetzung in B-M11. Bordhubschrauber nutzt Kapitel C (Reihenfolge B vor C: zunächst vorhandener Transporthubschrauber als Platzhalter).
 
 ## 8. Offene Entscheidungen
 
@@ -154,7 +169,15 @@ Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC)
 4. **Seeminen** aufnehmen?
 5. **U-Boot** auf der Übungskarte sinnvoll (sehr klein für ein U-Boot) oder erst mit Phase 7, hier nur vorbereitet?
 6. **Fregatte/Korvette:** beide oder zunächst eine (Korvette passt besser zur Kartengröße)?
-7. **Historische Klassen** (§1.8: Schlachtschiff, Panzerkreuzer, Monitor …) später als eigene Epoche – oder ganz weglassen?
-8. **Umfang der ersten Stufe:** B-M1 … B-M8 bringen Kleinfahrzeuge, Landung, Korvette/Fregatte und U-Boot; Zerstörer, Kreuzer, Träger, Minenkrieg und Hilfsschiffe folgen als B-M9 ff. – einverstanden?
-9. **Träger:** Hubschrauber- und Drohnenträger in Kapitel B (Vorschlag) oder zusammen mit Kapitel C?
-10. **Hilfsschiffe:** Versorger, Werkstatt- und Hospitalschiff an Kapitel P6 (Logistik) anschließen – ja?
+Die Fragen 7–10 sind am 2026-10-21 entschieden – siehe §9.
+
+## 9. Getroffene Entscheidungen (2026-10-21)
+
+| Nr. | Frage | Entscheidung | Folge im Konzept |
+|---|---|---|---|
+| 7 | Historische Klassen | **Weglassen**, keine Epochen-Erweiterung. Aber: alte Schiffe stehen real noch im Dienst (USS *Missouri* im Golfkrieg 1991). Daher **Generation** (`Modern`/`ColdWar`/`Veteran`) als Eigenschaft jeder Klasse und ein **reaktiviertes Großkampfschiff** als Variante des Feuerunterstützungsschiffs. | §1.8 neu gefasst, §3 Feld `Generation`, B-M9 |
+| 8 | Umfang der ersten Stufe | **Ja:** B-M1 … B-M8 wie in §5. Zerstörer, Kreuzer, Träger, Minenkrieg, Hilfsschiffe und das reaktivierte Großkampfschiff erst als **B-M9 ff.** | §5 um B-M9 … B-M12 ergänzt |
+| 9 | Träger | **Kapitel B**, soweit sie im Wasser liegen: Hubschrauber-, Drohnen- und leichter Flugzeugträger sind Schiffe in Kapitel B, ihre Luftfahrzeuge sind Kapitel C. Der Flottenflugzeugträger bleibt außerhalb der Karte und damit reine Quelle der Luftunterstützung (Kapitel C). | §1.5, §7, B-M11 |
+| 10 | Hilfsschiffe | **Ja**, Versorger, Werkstatt- und Hospitalschiff docken an Kapitel P6 (Logistik) an: schwimmendes Depot, Betankung auf See, Instandsetzungsplatz, Verwundetensammelstelle. | §1.7, B-M12 |
+
+**Offen bleiben die Fragen 1–6 in §8** (Küstenübungskarte, Seegang, Sinken mit Besatzung im Wasser, Seeminen, U-Boot jetzt oder später, Fregatte und Korvette beide).
