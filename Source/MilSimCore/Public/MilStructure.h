@@ -153,6 +153,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	TArray<FVector2D> Entrances;
 
+	// Neue Typen (H2-M7): Anfangszustand als Anteil der Lebenspunkte (Ruinen < 1: beschaedigt bzw. teilweise eingestuerzt)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0.01", ClampMax = "1"))
+	float InitialHealthFraction = 1.f;
+
 	// Brand (H2-M6): Entzuendlichkeit 0..1 (Holz/Scheune hoch, Beton niedrig) - Entzuendung durch Sprengtreffer und Ausbreitung im Wind
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0", ClampMax = "1"))
 	float Flammability = 0.f;

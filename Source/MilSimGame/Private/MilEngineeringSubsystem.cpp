@@ -50,12 +50,16 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 	State.Location = Location;
 	State.Yaw = Yaw;
 	State.Faction = Faction;
-	State.Health = Definition.MaxHealth;
+	State.Health = Definition.MaxHealth * Definition.InitialHealthFraction; // H2-M7: Ruinen vorbeschaedigt
 	State.BuildProgress = FMath::Clamp(BuildProgress, 0.f, 1.f);
 	State.Actor = Actor;
 	KeepDefinitions.AddUnique(&Definition);
 	NumSlowingStructures += Definition.VehicleSpeedFactor < 1.f ? 1 : 0;
 	const int32 Index = Structures.Add(State);
+	if (Definition.InitialHealthFraction < 1.f)
+	{
+		UpdateDamageStage(Index);
+	}
 	// Plaetze als Deckungspunkte (hoch: Soldat in Stellung ist auch stehend geschuetzt), Schutzrichtung = Blickrichtung des Platzes
 	TArray<FMilCoverPoint> Points;
 	for (const FMilStructureSlot& Slot : Definition.Floors > 0 ? TConstArrayView<FMilStructureSlot>() : TConstArrayView<FMilStructureSlot>(Definition.Slots))

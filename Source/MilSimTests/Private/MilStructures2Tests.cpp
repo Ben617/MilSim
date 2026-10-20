@@ -579,4 +579,57 @@ bool FMilFireTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// H2-M7: neue Typen - Katalog vollstaendig (Gebaeude aus dem Generator mit gueltigem Grundriss und Plaetzen, Gelaende/Infrastruktur)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilStructures2CatalogTest, "MilSim.Core.Structures2.Catalog",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilStructures2CatalogTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	const TCHAR* Buildings[] = { TEXT("DA_Building_School"), TEXT("DA_Building_Station"), TEXT("DA_Building_Plattenbau"), TEXT("DA_Building_ChurchTower"),
+		TEXT("DA_Building_Shelter"), TEXT("DA_Building_Hangar"), TEXT("DA_Building_Silo"), TEXT("DA_Building_Greenhouse"), TEXT("DA_Building_Ruin") };
+	for (const TCHAR* Name : Buildings)
+	{
+		const UMilStructureDefinition* Definition = LoadStructure(Name);
+		if (!TestNotNull(Name, Definition))
+		{
+			continue;
+		}
+		FString Error;
+		TestTrue(FString::Printf(TEXT("%s: Typ gesetzt"), Name), Definition->StructureType.IsValid());
+		TestTrue(FString::Printf(TEXT("%s: Grundriss gueltig (%s)"), Name, *Error), MilSim::Building::Validate(Definition->GetLayout(), Definition->HalfExtent, &Error));
+		TestTrue(FString::Printf(TEXT("%s: Plaetze aus dem Generator (%d)"), Name, Definition->Slots.Num()), Definition->Slots.Num() > 0
+			&& Definition->CountSlots(EMilSlotKind::Door) == Definition->Entrances.Num());
+	}
+	const UMilStructureDefinition* Tower = LoadStructure(TEXT("DA_Building_ChurchTower"));
+	const UMilStructureDefinition* Silo = LoadStructure(TEXT("DA_Building_Silo"));
+	TestTrue(TEXT("Kirchturm und Silo: Beobachtung vom Dach"), Tower && Silo && Tower->CountSlots(EMilSlotKind::Roof) > 0 && Silo->CountSlots(EMilSlotKind::Roof) > 0
+		&& Silo->GetTotalHeight() >= 2000.f);
+	const UMilStructureDefinition* Plattenbau = LoadStructure(TEXT("DA_Building_Plattenbau"));
+	TestTrue(TEXT("Plattenbau mit 5 bis 8 Geschossen"), Plattenbau && Plattenbau->Floors >= 5 && Plattenbau->Floors <= 8);
+	const UMilStructureDefinition* Greenhouse = LoadStructure(TEXT("DA_Building_Greenhouse"));
+	TestTrue(TEXT("Gewaechshaus ohne Deckung"), Greenhouse && Greenhouse->Protection.Rifle >= 0.99f);
+	const UMilStructureDefinition* Shelter = LoadStructure(TEXT("DA_Building_Shelter"));
+	TestTrue(TEXT("Schutzraum schuetzt stark"), Shelter && Shelter->Protection.Indirect <= 0.2f);
+	const UMilStructureDefinition* Ruin = LoadStructure(TEXT("DA_Building_Ruin"));
+	TestTrue(TEXT("Ruine vorbeschaedigt"), Ruin && Ruin->InitialHealthFraction < 0.5f);
+
+	const TCHAR* Terrain[] = { TEXT("DA_Terrain_RailEmbankment"), TEXT("DA_Terrain_Ditch"), TEXT("DA_Terrain_Embankment"), TEXT("DA_Terrain_Pylon"),
+		TEXT("DA_Terrain_PowerPole"), TEXT("DA_Terrain_Avenue"), TEXT("DA_Terrain_RockPile"), TEXT("DA_Terrain_WoodPile"), TEXT("DA_Terrain_Wreck"),
+		TEXT("DA_Terrain_Checkpoint") };
+	for (const TCHAR* Name : Terrain)
+	{
+		const UMilStructureDefinition* Definition = LoadStructure(Name);
+		if (TestNotNull(Name, Definition))
+		{
+			TestTrue(FString::Printf(TEXT("%s: Typ gesetzt, keine Geschosse"), Name), Definition->StructureType.IsValid() && Definition->Floors == 0);
+		}
+	}
+	const UMilStructureDefinition* Rail = LoadStructure(TEXT("DA_Terrain_RailEmbankment"));
+	TestTrue(TEXT("Bahndamm sperrt Fahrzeuge, bietet Deckung"), Rail && Rail->ObstacleNav == EMilObstacleNav::VehicleBlocked && Rail->CountSlots(EMilSlotKind::Open) > 0);
+	const UMilStructureDefinition* Ditch = LoadStructure(TEXT("DA_Terrain_Ditch"));
+	TestTrue(TEXT("Graben bremst Fahrzeuge"), Ditch && Ditch->VehicleSpeedFactor < 0.5f);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
