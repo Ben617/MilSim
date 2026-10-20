@@ -22,6 +22,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilAirSupportSubsystem.h"
+#include "MilDroneSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
@@ -175,6 +176,10 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			if (UMilAirSupportSubsystem* AirSupport = GetWorld()->GetSubsystem<UMilAirSupportSubsystem>())
 			{
 				AirSupport->SimulateStep(StepSeconds); // Luftunterstuetzung (C-M4)
+			}
+			if (UMilDroneSubsystem* Drones = GetWorld()->GetSubsystem<UMilDroneSubsystem>())
+			{
+				Drones->SimulateStep(StepSeconds); // Drohnen (C-M5)
 			}
 			VehicleSystemsSubsystem->SimulateStep(StepSeconds); // Anhaenger, Aufbau, Stellungswechsel (A-M6)
 			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)

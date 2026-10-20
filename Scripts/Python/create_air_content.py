@@ -7,6 +7,8 @@ C-M2: Luft-Boden-Waffen (DA_AirMunition_*) - Freifall-, Streu-, gelenkte, Gleit-
 C-M3: Kampfhubschrauber (DA_Vehicle_AttackHeli) mit Bordkanone und Panzerabwehr-Flugkoerpern, Deckungsflug und Pop-up-Angriff;
       Besatzung als Gliederung (DA_Org_AttackHeliCrew).
 C-M4: Erdkampfflugzeug (DA_Vehicle_CAS, Starrfluegler) und Fliegerleittrupp (DA_Unit_ForwardAirController, DA_Org_TeamFAC).
+C-M5: Drohnen (Kleindrohne, Aufklaerungs- und Kampfdrohne, Loitering Munition, FPV) und der Drohnentrupp (DA_Org_TeamUAV).
+C-M6: Bomber (taktisch, mittel, strategisch) und Abstandswaffen (Loeseweite der Gleitbombe und des Marschflugkoerpers).
 
 Voraussetzung: create_phase5_content.py (DA_Vehicle_TransportHeli), create_land_content.py (Flugabwehr).
 Ausfuehren (Editor geschlossen):
@@ -120,6 +122,8 @@ def blast(damage, lethal_m, frag_m, suppression=0.9):
 
 # (Asset, Name, Art, Lenkung, Masse kg, Schaden, toedlich m, Splitter m, Durchschlag, Waffenkategorie, Grundstreuung m,
 #  Submunition, Submunitionsradius m, Blindgaengeranteil, Geschwindigkeit m/s, Bauwerksfaktor)
+# Abstandsweiten (C-M6): ab dieser Entfernung wird geloest, der Traeger bleibt ausserhalb der Flugabwehr
+STANDOFF = {"DA_AirMunition_Glide": 1200000.0, "DA_AirMunition_Cruise": 2500000.0, "DA_AirMunition_ARM": 600000.0}
 MUNITIONS = [
     ("DA_AirMunition_Bomb250", "Freifallbombe 250 kg", K.BOMB, GD.NONE, 250.0, 400.0, 15.0, 45.0, 120.0, "Explosive", 30.0, 0, 0.0, 0.0, 0.0, 1.0),
     ("DA_AirMunition_Bomb500", "Freifallbombe 500 kg", K.BOMB, GD.NONE, 500.0, 700.0, 22.0, 65.0, 180.0, "Explosive", 35.0, 0, 0.0, 0.0, 0.0, 1.0),
@@ -155,6 +159,7 @@ def create_munitions():
         asset.set_editor_property("dud_fraction", duds)
         asset.set_editor_property("speed", speed)
         asset.set_editor_property("structure_damage_factor", structure)
+        asset.set_editor_property("standoff_range", STANDOFF.get(name, 0.0))
         save(asset)
         log("Luftmunition {}".format(display))
 
@@ -385,6 +390,135 @@ def create_fac():
     log("Fliegerleittrupp angelegt")
 
 
+# ---------------------------------------------------------------- C-M5 Drohnen
+
+# (Asset, Name, Rolle, Laenge/Breite/Hoehe cm, Reisegeschwindigkeit cm/s, Sichtweite cm, Verbindung cm, Dauer min, Munition,
+#  Waffen, verbraucht sich, Geraeusch stehend/fahrend)
+DRONES = [
+    ("DA_Vehicle_SmallUAV", "Kleindrohne (Trupp)", "SmallUAV", (40.0, 40.0, 20.0), 1200.0, 60000.0, 30000.0, 30.0, None, 0, False, 2000.0),
+    ("DA_Vehicle_ReconUAV", "Aufklaerungsdrohne", "ReconUAV", (600.0, 1000.0, 150.0), 3000.0, 250000.0, 0.0, 240.0, None, 0, False, 6000.0),
+    ("DA_Vehicle_CombatUAV", "Kampfdrohne", "CombatUAV", (900.0, 1600.0, 250.0), 3500.0, 250000.0, 0.0, 360.0, "DA_AirMunition_ATGM", 4, False, 8000.0),
+    ("DA_Vehicle_LoiteringMunition", "Loitering Munition", "LoiteringMunition", (120.0, 150.0, 30.0), 2500.0, 80000.0, 1000000.0, 30.0, "DA_AirMunition_ATGM", 1, True, 3000.0),
+    ("DA_Vehicle_FPV", "FPV-Drohne", "FPV", (40.0, 40.0, 20.0), 3000.0, 40000.0, 300000.0, 10.0, "DA_AirMunition_ATGM", 1, True, 1500.0),
+]
+
+
+def create_drones():
+    V = DATA_ROOT + "/Vehicles"
+    for name, display, role, dims, speed, sight, control, endurance, munition, rounds, expendable, noise in DRONES:
+        path = V + "/" + name
+        if not eal.does_asset_exist(path):
+            eal.duplicate_asset(V + "/DA_Vehicle_TransportHeli", path)
+        drone = load(path)
+        drone.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
+        drone.set_editor_property("dimensions", unreal.Vector(*dims))
+        drone.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole." + role))
+        movement = drone.get_editor_property("movement")
+        movement.set_editor_property("max_speed", speed * 1.3)
+        movement.set_editor_property("cruise_speed", speed)
+        movement.set_editor_property("turn_radius", 500.0)
+        drone.set_editor_property("movement", movement)
+        flight = drone.get_editor_property("flight")
+        flight.set_editor_property("rotary_wing", True)   # Drohnen koennen stehen bleiben (Kreisbahn)
+        flight.set_editor_property("default_band", unreal.MilAltitudeBand.LOW)
+        flight.set_editor_property("pop_up_attack", False)
+        flight.set_editor_property("countermeasures", 0)
+        flight.set_editor_property("climb_rate", 600.0)
+        flight.set_editor_property("descent_rate", 600.0)
+        drone.set_editor_property("flight", flight)
+        perception = drone.get_editor_property("perception")
+        perception.set_editor_property("sight_range", sight)
+        drone.set_editor_property("perception", perception)
+        params = unreal.MilDroneParams()
+        params.set_editor_property("is_drone", True)
+        params.set_editor_property("control_range", control)
+        params.set_editor_property("endurance_minutes", endurance)
+        if munition:
+            params.set_editor_property("munition", load(DATA_ROOT + "/AirMunitions/" + munition))
+        params.set_editor_property("rounds", rounds)
+        params.set_editor_property("expendable", expendable)
+        drone.set_editor_property("drone", params)
+        drone.set_editor_property("seats", [])
+        drone.set_editor_property("weapon_stations", [])
+        drone.set_editor_property("zones", [
+            zone("MilSim.VehicleZone.Mobility", 20.0, 3.0), zone("MilSim.VehicleZone.Hull", 30.0, 4.0)])
+        noise_params = unreal.MilVehicleNoiseParams()
+        noise_params.set_editor_property("stationary", noise * 0.5)
+        noise_params.set_editor_property("moving", noise)
+        drone.set_editor_property("noise", noise_params)
+        cargo = unreal.MilVehicleCargoParams()
+        cargo.set_editor_property("capacity_kg", 0.0)
+        drone.set_editor_property("cargo", cargo)
+        save(drone)
+        log("Drohne {}".format(display))
+    # Drohnentrupp: Bediener mit Kleindrohne und FPV-Drohne
+    team_path = DATA_ROOT + "/Organizations/DA_Org_TeamUAV"
+    if not eal.does_asset_exist(team_path):
+        eal.duplicate_asset(DATA_ROOT + "/Organizations/DA_Org_Fireteam", team_path)
+    team = load(team_path)
+    team.set_editor_property("display_name", unreal.Text("Drohnentrupp"))
+    team.set_editor_property("short_name", "DrohnTrp")
+    team.set_editor_property("branch", make_tag("MilSim.Branch.Recon"))
+    leader = unreal.MilOrgTemplateUnitSlot()
+    leader.set_editor_property("unit", load(DATA_ROOT + "/Units/DA_Unit_Leader"))
+    leader.set_editor_property("role", make_tag("MilSim.Role.Leader"))
+    leader.set_editor_property("count", 1)
+    leader.set_editor_property("is_commander", True)
+    rifleman = unreal.MilOrgTemplateUnitSlot()
+    rifleman.set_editor_property("unit", load(DATA_ROOT + "/Units/DA_Unit_Rifleman"))
+    rifleman.set_editor_property("role", make_tag("MilSim.Role.Rifleman"))
+    rifleman.set_editor_property("count", 2)
+    team.set_editor_property("units", [leader, rifleman])
+    team.set_editor_property("children", [])
+    small = unreal.MilOrgTemplateVehicleSlot()
+    small.set_editor_property("vehicle", load(DATA_ROOT + "/Vehicles/DA_Vehicle_SmallUAV"))
+    small.set_editor_property("count", 1)
+    fpv = unreal.MilOrgTemplateVehicleSlot()
+    fpv.set_editor_property("vehicle", load(DATA_ROOT + "/Vehicles/DA_Vehicle_FPV"))
+    fpv.set_editor_property("count", 2)
+    team.set_editor_property("vehicles", [small, fpv])
+    save(team)
+    log("Drohnentrupp angelegt")
+
+
+# ---------------------------------------------------------------- C-M6 Bomber
+
+# (Asset, Name, Rolle, Laenge/Breite/Hoehe cm, Reise cm/s, Kurvenradius cm, Taeuschkoerper, Sichtweite cm)
+BOMBERS = [
+    ("DA_Vehicle_TacticalBomber", "Taktischer Bomber", "TacticalBomber", (2200.0, 1400.0, 500.0), 22000.0, 90000.0, 16, 300000.0),
+    ("DA_Vehicle_Bomber", "Bomber (mittel)", "Bomber", (3500.0, 3500.0, 900.0), 20000.0, 150000.0, 12, 300000.0),
+    ("DA_Vehicle_StrategicBomber", "Strategischer Bomber", "StrategicBomber", (5000.0, 5600.0, 1400.0), 24000.0, 300000.0, 20, 400000.0),
+]
+
+
+def create_bombers():
+    V = DATA_ROOT + "/Vehicles"
+    for name, display, role, dims, speed, turn, counter, sight in BOMBERS:
+        path = V + "/" + name
+        if not eal.does_asset_exist(path):
+            eal.duplicate_asset(V + "/DA_Vehicle_CAS", path)
+        bomber = load(path)
+        bomber.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
+        bomber.set_editor_property("dimensions", unreal.Vector(*dims))
+        bomber.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole." + role))
+        movement = bomber.get_editor_property("movement")
+        movement.set_editor_property("max_speed", speed * 1.2)
+        movement.set_editor_property("cruise_speed", speed)
+        movement.set_editor_property("turn_radius", turn)
+        bomber.set_editor_property("movement", movement)
+        flight = bomber.get_editor_property("flight")
+        flight.set_editor_property("rotary_wing", False)
+        flight.set_editor_property("default_band", unreal.MilAltitudeBand.HIGH)
+        flight.set_editor_property("countermeasures", counter)
+        bomber.set_editor_property("flight", flight)
+        perception = bomber.get_editor_property("perception")
+        perception.set_editor_property("sight_range", sight)
+        bomber.set_editor_property("perception", perception)
+        bomber.set_editor_property("weapon_stations", [])   # Bomber tragen nur die Beladung
+        save(bomber)
+        log("Bomber {}".format(display))
+
+
 def main():
     set_air_reach()
     set_flight()
@@ -393,6 +527,8 @@ def main():
     create_attack_helo()
     create_cas_aircraft()
     create_fac()
+    create_drones()
+    create_bombers()
 
 
 main()

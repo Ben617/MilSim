@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilDroneSubsystem.h"
 #include "MilAirSupportSubsystem.h"
 #include "MilStructureActor.h"
 #include "MilPerceptionSubsystem.h"
@@ -589,6 +590,110 @@ bool FMilCloseAirSupportTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("zweiter Einsatz moeglich"), AirSupport->RequestStrike(Blue, TargetAt) != INDEX_NONE);
 		TestEqual(TEXT("Vorrat leer"), AirSupport->GetMissionsLeft(Blue), 0);
 		TestEqual(TEXT("ohne Vorrat keine Anforderung"), AirSupport->RequestStrike(Blue, TargetAt, FMilVehicleId(), &Reason), INDEX_NONE);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M5: Drohnen - Aufklaerungsdrohne kreist und deckt den Gegner auf, Loitering Munition stuerzt sich ins Ziel,
+// ohne Verbindung kehrt die Drohne zurueck
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilDroneTest, "MilSim.Game.Integration.Drones",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilDroneTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilVehicleDefinition* ReconDef = LoadVehicle(TEXT("DA_Vehicle_ReconUAV"));
+		const UMilVehicleDefinition* LoiterDef = LoadVehicle(TEXT("DA_Vehicle_LoiteringMunition"));
+		const UMilVehicleDefinition* SmallDef = LoadVehicle(TEXT("DA_Vehicle_SmallUAV"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		const UMilVehicleDefinition* TankDef = LoadVehicle(TEXT("DA_Vehicle_Tank"));
+		if (!TestTrue(TEXT("Drohnen, Gruppe, Panzer"), ReconDef && LoiterDef && SmallDef && SquadTemplate && TankDef))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Drohnenwerte gesetzt"), ReconDef->Drone.bIsDrone && LoiterDef->Drone.bExpendable && SmallDef->Drone.ControlRange > 0.f);
+		UMilDroneSubsystem* Drones = W->GetSubsystem<UMilDroneSubsystem>();
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilPerceptionSubsystem* Perception = W->GetSubsystem<UMilPerceptionSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Bediener (blau) und ein rotes Ziel weit weg
+		const FVector OperatorAt(-30000.f, 20000.f, 0.f), EnemyAt(20000.f, 20000.f, 0.f);
+		TArray<FMilUnitId> Crew, RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->SpawnFromTemplate(*SquadTemplate, Blue, FTransform(OperatorAt), 150.f), Crew);
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(EnemyAt), 150.f), RedUnits);
+		Simulation->RunStepsImmediately(2);
+
+		// Aufklaerungsdrohne (ohne Verbindungsgrenze) kreist ueber dem Gegner und deckt ihn auf
+		FMilVehicleSpawnParams Params;
+		Params.Faction = Blue;
+		Params.Location = OperatorAt;
+		Params.FuelFraction = 1.f;
+		const FMilVehicleId Recon = Vehicles->CreateVehicle(*ReconDef, Params);
+		FString Reason;
+		TestTrue(FString::Printf(TEXT("Drohne in Betrieb (%s)"), *Reason), Drones->Deploy(Recon, Crew[0], &Reason));
+		TestTrue(TEXT("Aufklaerungsauftrag"), Drones->Loiter(Recon, EnemyAt, &Reason));
+		const int32 Before = Drones->NumContactsReported();
+		int32 Steps = 0;
+		for (; Steps < 2400 && Drones->NumContactsReported() == Before; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Drohne meldet nach %.1f s (%d Kontakte)"), Steps / 20.f, Drones->NumContactsReported() - Before));
+		TestTrue(TEXT("Drohne deckt den Gegner auf"), Drones->NumContactsReported() > Before);
+		const FMilContactList* Known = Perception->FindContacts(Blue);
+		TestTrue(TEXT("Gegner im Lagebild"), Known && Known->Find(RedUnits[0]) != nullptr);
+		TestTrue(TEXT("Drohne kreist"), Drones->Find(Recon) && Drones->Find(Recon)->Task == EMilDroneTask::Loiter);
+
+		// Loitering Munition stuerzt sich in einen Panzer
+		FMilVehicleSpawnParams TankParams;
+		TankParams.Faction = Red;
+		TankParams.Location = EnemyAt + FVector(3000.f, 0.f, 0.f);
+		const FMilVehicleId Tank = Vehicles->CreateVehicle(*TankDef, TankParams);
+		Params.Location = OperatorAt + FVector(0.f, 2000.f, 0.f);
+		const FMilVehicleId Loiter = Vehicles->CreateVehicle(*LoiterDef, Params);
+		TestTrue(TEXT("Loitering Munition in Betrieb"), Drones->Deploy(Loiter, Crew[0], &Reason));
+		TestTrue(TEXT("Ziel zugewiesen"), Drones->AssignTarget(Loiter, TankParams.Location, Tank, &Reason));
+		const int32 HitsBefore = W->GetSubsystem<UMilCombatSubsystem>()->GetFactionStats(Blue).VehicleHits;
+		for (Steps = 0; Steps < 4000 && Vehicles->GetStore().IndexOf(Loiter) != INDEX_NONE; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Loitering Munition schlaegt nach %.1f s ein"), Steps / 20.f));
+		TestEqual(TEXT("Loitering Munition verbraucht sich"), Vehicles->GetStore().IndexOf(Loiter), INDEX_NONE);
+		Simulation->RunStepsImmediately(100);
+		TestTrue(TEXT("Treffer auf den Panzer"), W->GetSubsystem<UMilCombatSubsystem>()->GetFactionStats(Blue).VehicleHits > HitsBefore);
+
+		// Kleindrohne mit kurzer Verbindung: ausser Reichweite kehrt sie zurueck
+		Params.Location = OperatorAt;
+		const FMilVehicleId Small = Vehicles->CreateVehicle(*SmallDef, Params);
+		TestTrue(TEXT("Kleindrohne in Betrieb"), Drones->Deploy(Small, Crew[0], &Reason));
+		Drones->Loiter(Small, EnemyAt, &Reason); // 500 m weg, die Verbindung der Kleindrohne reicht nur 300 m
+		for (Steps = 0; Steps < 3000 && Drones->Find(Small) && Drones->Find(Small)->Task != EMilDroneTask::Returning; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Kleindrohne kehrt nach %.1f s zurueck"), Steps / 20.f));
+		TestTrue(TEXT("ohne Verbindung kehrt die Kleindrohne zurueck"), Drones->Find(Small) && Drones->Find(Small)->Task == EMilDroneTask::Returning);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

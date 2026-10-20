@@ -319,6 +319,34 @@ struct MILSIMCORE_API FMilVehicleFlightParams
 	float PopUpRange = 400000.f;
 };
 
+// Drohne (Kapitel C, C-M5): vom Bediener gefuehrt, Verbindung begrenzt die Reichweite
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilDroneParams
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone")
+	bool bIsDrone = false;
+
+	// Reichweite der Verbindung zum Bediener (0 = unbegrenzt, z. B. Satellitenverbindung)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ControlRange = 200000.f;
+
+	// Einsatzdauer in Minuten (Anzeige; Kraftstoff bildet sie ab)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone", meta = (ClampMin = "0"))
+	float EnduranceMinutes = 30.f;
+
+	// Bewaffnung: Munition und Anzahl; bExpendable = die Drohne selbst ist die Waffe (Loitering Munition, FPV)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone")
+	TObjectPtr<const class UMilAirMunitionDefinition> Munition;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone", meta = (ClampMin = "0"))
+	int32 Rounds = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone")
+	bool bExpendable = false;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilVehicleFuelParams
 {
@@ -431,6 +459,10 @@ public:
 	// Sichtweite der Besatzung (Grundwert Fahrzeug 1 000 m) und Signatur als Ziel
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")
 	FMilPerceptionParams Perception;
+
+	// Drohne (C-M5): Verbindung, Einsatzdauer, Bewaffnung
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Drone")
+	FMilDroneParams Drone;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Crew")
 	TArray<FMilVehicleSeatDef> Seats;
