@@ -1,6 +1,6 @@
 # CONCEPT_MENU.md – Kapitel F1: Gefechtsaufstellung (Menü zum Auswählen von Kräften, Gegnern und Karte)
 
-Stand: 2026-10-19. **Zur Umsetzung freigegeben** (Benutzer 2026-10-19: „Danach implementiere das Menü“, im Anschluss an Kapitel H2) mit den Erweiterungen in §10 und den Vorschlägen in §9. Auftrag des Benutzers (2026-10-19): „Konzipiere ein Menü, von dem man – nachdem die Konzepte für Strukturen entwickelt wurden – diese auswählen kann und diese dann mit ausgewählten Gegnern auf einer ausgewählten Karte erscheinen.“ Reihenfolge laut Benutzer: 1. dieses Konzept, 2. Vorlagen der Einheiten (`docs/CONCEPT_ORGANIZATIONS.md`, Kapitel I), danach Umsetzung des Menüs, 3. Strukturen (`docs/CONCEPT_STRUCTURES2.md`), 4. Weltbau und Weltgenerierung (`docs/CONCEPT_WORLD.md`).
+Stand: 2026-10-20. **Umgesetzt** (F1-M1 … F1-M5, Tag `menu`, Ergebnis §11; Sichttest durch den Benutzer offen). **Zur Umsetzung freigegeben** (Benutzer 2026-10-19: „Danach implementiere das Menü“, im Anschluss an Kapitel H2) mit den Erweiterungen in §10 und den Vorschlägen in §9. Auftrag des Benutzers (2026-10-19): „Konzipiere ein Menü, von dem man – nachdem die Konzepte für Strukturen entwickelt wurden – diese auswählen kann und diese dann mit ausgewählten Gegnern auf einer ausgewählten Karte erscheinen.“ Reihenfolge laut Benutzer: 1. dieses Konzept, 2. Vorlagen der Einheiten (`docs/CONCEPT_ORGANIZATIONS.md`, Kapitel I), danach Umsetzung des Menüs, 3. Strukturen (`docs/CONCEPT_STRUCTURES2.md`), 4. Weltbau und Weltgenerierung (`docs/CONCEPT_WORLD.md`).
 
 Das Menü zieht einen Teil von Kapitel F (Menü, bisher Phase 8) und P7-M2 (Sandbox-Konfiguration) vor: Es ist der Einstieg ins Spiel, solange es noch kein vollständiges Hauptmenü gibt.
 
@@ -103,3 +103,18 @@ Voraussetzung: Kapitel I (Gliederungen und Katalog).
 | später F1-M6 | Standardformationen beim Aufstellen, Platzierungsphase vor dem Start | – |
 | später | Karteneditor (mit Kapitel W) | – |
 
+## 11. Ergebnis (Abschluss F1-M5, 2026-10-20)
+
+| Meilenstein | Umgesetzt |
+|---|---|
+| F1-M1 Szenariobeschreibung und Aufbau | `FMilScenarioSetup` (Karte, zwei Seiten mit Kräften/KI-Auftrag, Optionen, Siegbedingung) als JSON unter `Saved/MilSim/Setups`; `UMilMapInfo` (Karte, Größe, Aufstellungsräume je Seite mit Front); `UMilScenarioSubsystem::BuildScenario`: Kräfte **zusammenhängend** im Raum (Reihen quer zur Front, Platzbedarf nach Stärke), Navmesh-Projektion, Formation, aufsitzen, KI-Aufträge (Angriff auf den Raum des Gegners bzw. Verteidigen), Szenario-Optionen in `AMilScenarioSettingsActor`; `UMilGameInstance` (Start, Neustart, Rückkehr, Spawner der Karte aus) |
+| F1-M2 Menügerüst | Menükarte `L_MainMenu` (`AMilMenuGameMode`, `AMilMenuPlayerController`), Slate-Menü `SMilMainMenu`: Start (Neues Gefecht, Laden, Schnellstart, Karteneditor ausgegraut, Beenden), Kartenwahl aus `UMilSimSettings::MenuMaps` (6 Karten: Ortschaft 2, Ortschaft, Land, Kommando, Sandbox, Testgelände); Pausemenü im Spiel (**F10**: Fortsetzen, Neu starten, Aufstellung speichern, Zurück zum Menü, Beenden); Startkarte des Spiels `L_MainMenu` |
+| F1-M3 Kräfteauswahl | beide Seiten: Kräftekatalog je Fraktion mit Suche, Vorschau (Soldaten, Fahrzeuge je Rolle, Punkte), Hinzufügen (auch Doppelklick), Anzahl, auf-/abgesessen, Entfernen, Punktsumme je Seite, KI-Auftrag je Seite |
+| F1-M4 Baukasten | eigene Verbände (Name, Kurzname, Ebene Kompanie/Bataillon/Brigade, Gattung, Seite) aus Katalogeinträgen mit Anzahl; Prüfung gegen die Ebenenregeln; JSON unter `Saved/MilSim/CustomForces`; zur Laufzeit transientes `UMilOrgTemplate`; in der Kräfteliste als „[Eigen]“ |
+| F1-M5 Optionen und Ende | Befehlsverzug, Verwundung, Schützenminen, Wind; Siegbedingung keine/Gegner zerschlagen (unter 20 %)/Zeitlimit; Ergebnisbildschirm (Sieg/Niederlage/Unentschieden, Zeit, Stärken); Speichern/Laden; Schnellstart (letzte gestartete Aufstellung „Letzte“) |
+
+Tests: Core `MilSim.Core.Menu.ScenarioSetup` (JSON, Stärke/Punkte, zusammenhängendes Aufstellen, Baukasten-Prüfung); PIE `MilSim.Game.Integration.{ScenarioBuilder, MenuFlow, CustomForceScenario}` (Aufbau im Raum, aufgesessen, KI-Auftrag, Optionen, Sieg; Menükarte → Start → Karte mit Aufstellung ohne Karten-Spawner; eigener Verband, Zeitlimit).
+
+**Sichttest (Benutzer):** `L_MainMenu` öffnen und Play (oder Standalone): Neues Gefecht → Karte „Ortschaft 2“ → Blau z. B. PzGrenKp + PzKp, Rot RedMotSchtzKp (Angreifen) → Optionen → Gefecht starten; im Spiel F10 (Pausemenü), „Zurück zum Menü“; Baukasten: Kampfgruppe speichern und in der Liste als [Eigen] wählen.
+
+**Bekannte Einschränkungen:** Platzhalter-Optik (Slate ohne Bilder, keine Minikarten-Vorschau der Karte); Aufstellen nur automatisch zusammenhängend (Standardformationen und Platzierungsphase: F1-M6, später); Karteneditor folgt mit Kapitel W; Aufstellungsräume als feste Rechtecke je Karte (eigene Räume später im Editor); Punkte grob (Soldat 1, Fahrzeug 5 + Gewicht); Anpassen einzelner Fahrzeuge/Trupps im Baukasten noch nicht; Zeitlimit zählt ab Kartenstart; Ergebnis ohne Statistik je Verband; Spieler immer Blau (kein Seitenwechsel, kein Beobachtermodus).

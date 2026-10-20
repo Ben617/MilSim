@@ -91,3 +91,8 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 
 - Kein PlayerState mit Fraktion/Team, keine Sitzungs-/Lobby-Logik.
 - Keine Client-Rückmeldung über abgelehnte Befehle außer lokalem HUD-Text.
+
+## Kapitel F1 Menü (2026-10-20)
+
+- Die Aufstellung (`FMilScenarioSetup`) ist reine Daten und wird serverseitig im `UMilScenarioSubsystem` aufgebaut; für Multiplayer muss sie vom Host an die Clients bzw. aus einer Lobby kommen (heute: `UMilGameInstance` lokal).
+- Seitenwahl (Spieler je Fraktion), Lobby und Bereitschaft fehlen; Pausemenü pausiert lokal (`SetPause`) – im Mehrspieler nur durch den Host.

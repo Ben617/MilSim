@@ -459,6 +459,16 @@ Grenze des Freiraum-Caches: 2D-Prüfung (flache Karten); bei mehrstöckiger Navi
 
 VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, Entscheidung B), Simulations-LOD ✓, Darstellungs-LOD ✓, aggregierte entfernte Verbände ✓, Belastungstests mit steigender Einheitenzahl ✓ (`MilSimPerf.*`, 500–5 000), Profiling und Optimierung ✓ (Gefecht 5 040: 21,3 → 3,2 ms; Budgets in `PERFORMANCE.md`).
 
+## Kapitel F1 Menü „Gefechtsaufstellung“ (F1-M1 … F1-M5)
+
+| Baustein | Aufgabe |
+|---|---|
+| Daten | `MilScenarioSetup.h`: `FMilScenarioSetup` (Seiten, Kräfte, Optionen, Siegbedingung), `UMilMapInfo` (Aufstellungsräume), `FMilCustomForce` (Baukasten); `MilSim::Scenario::` JSON speichern/laden, `ComputeStrength`, `Footprint`, `LayoutContiguous`, `ResolveTemplate`/`BuildCustomTemplate`/`ValidateCustomForce` |
+| Aufbau | `UMilScenarioSubsystem` (Tickable World Subsystem): `BuildScenario`, KI-Aufträge, Optionen, Siegbedingung (`EvaluateVictory` 1 Hz, `GetResultText`) |
+| Übergabe | `UMilGameInstance` (`GameInstanceClass`): `StartScenario` (merkt „Letzte“, öffnet die Karte), `RestartScenario`, `ReturnToMenu`, `ShouldBuildIn`; `AMilGameMode::StartPlay` baut auf; `AMilScenarioSpawner` bleibt aus |
+| Oberfläche | `L_MainMenu` mit `AMilMenuGameMode`/`AMilMenuPlayerController` → `SMilMainMenu` (Slate, Bildschirmstapel per `SWidgetSwitcher`); im Spiel `SMilPauseMenu` (F10, `AMilPlayerController::TogglePauseMenu/ShowPauseMenu`), Ergebnis bei entschiedener Siegbedingung |
+| Inhalte | `Scripts/Python/create_menu_content.py` (Karteninfos `DA_Map_*`, Menükarte), `UMilSimSettings::MenuMaps` |
+
 ## Kapitel H2 Strukturen (H2-M1 … H2-M8)
 
 | Baustein | Aufgabe |
