@@ -41,6 +41,8 @@ public:
 	void SetStandingFloors(int32 Floors);
 	// Begehbare Gebaeude (H2-M4): Schnittansicht beim Hineinzoomen - Wuerfel ausgeblendet, Grundriss des Erdgeschosses als niedrige Waende
 	void SetCutaway(bool bCut);
+	// Brand (H2-M6, PLATZHALTER): orangefarbener Flammenquader auf dem Dach, Groesse nach Intensitaet (0 = aus)
+	void SetFireVisual(float Intensity);
 	bool IsCutaway() const { return bCutaway; }
 
 protected:
@@ -67,6 +69,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> FloorPlan;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Flames;
 	bool bCutaway = false;
 
 	int32 StructureIndex = INDEX_NONE;

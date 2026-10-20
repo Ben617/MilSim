@@ -499,4 +499,84 @@ bool FMilRoomClearingTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// H2-M6: Brand - Scheune brennt (Besatzung raeumt sie), brennt aus (Truemmer), die Nachbarscheune im Wind faengt Feuer; Betonbau entzuendet sich nicht
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFireTest, "MilSim.Game.Integration.Fire",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilFireTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		ClearMap(W);
+		const UMilStructureDefinition* Barn = LoadStructure(TEXT("DA_Building_Barn"));
+		const UMilStructureDefinition* Highrise = LoadStructure(TEXT("DA_Building_Highrise"));
+		if (!TestTrue(TEXT("Scheune entzuendlich, Hochhaus kaum"), Barn && Highrise && Barn->Flammability > 0.4f && Highrise->Flammability < 0.1f))
+		{
+			return true;
+		}
+		auto SpawnAt = [&](const UMilStructureDefinition& Definition, const FVector& At)
+		{
+			const FTransform Transform(FRotator::ZeroRotator, At + FVector(0.f, 0.f, Definition.GetTotalHeight() * 0.5f));
+			AMilStructureActor* Actor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+			Actor->Definition = &Definition;
+			Actor->FinishSpawning(Transform);
+			return Actor->GetStructureIndex();
+		};
+		// Wind (Standard 1 m/s nach +X): Scheune A, Nachbarscheune B windabwaerts 25 m
+		const FVector AAt(-6000.f, 6000.f, 0.f);
+		const int32 A = SpawnAt(*Barn, AAt);
+		const int32 B = SpawnAt(*Barn, AAt + FVector(2500.f, 0.f, 0.f));
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+		// Trupp besetzt Scheune A
+		TArray<FMilUnitId> Team;
+		W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_Fireteam"), AAt - FVector(2000.f, 0.f, 0.f), false), Team);
+		Engineering->StartOccupy(Team, AAt, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue")));
+		for (int32 k = 0; k < 1800 && (Engineering->CountOccupants(A) < Team.Num() || Engineering->NumIndoorWalkers() > 0); ++k) { Simulation->RunStepsImmediately(1); }
+		TestEqual(TEXT("Trupp in der Scheune"), Engineering->CountOccupants(A), Team.Num());
+		TestTrue(TEXT("Brand gelegt"), Engineering->Ignite(A, 0.2f));
+		bool bEvacuated = false, bSpread = false;
+		int32 Steps = 0;
+		for (; Steps < 6000 && !(Engineering->GetStructures()[A].bDestroyed && bSpread); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			bEvacuated |= Engineering->IsBurning(A) && Engineering->CountOccupants(A, false) == 0;
+			bSpread |= Engineering->IsBurning(B) || Engineering->GetStructures()[B].bDestroyed;
+		}
+		AddInfo(FString::Printf(TEXT("Brand: %.0f s, A zerstoert %d, B brennt %d"), Steps / 20.f, Engineering->GetStructures()[A].bDestroyed, bSpread));
+		TestTrue(TEXT("Besatzung hat die brennende Scheune verlassen"), bEvacuated);
+		TestTrue(TEXT("Scheune ausgebrannt (Truemmer)"), Engineering->GetStructures()[A].bDestroyed);
+		TestTrue(TEXT("Nachbarscheune im Wind faengt Feuer"), bSpread);
+		int32 Alive = 0;
+		for (const FMilUnitId U : Team) { Alive += Store.CanAct(U) ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Trupp ueberlebt den Brand (%d)"), Alive), Alive > 0);
+		// Hochhaus (Beton): Sprengtreffer entzuenden es praktisch nie
+		const int32 H = SpawnAt(*Highrise, FVector(6000.f, -6000.f, 0.f));
+		int32 Ignited = 0;
+		for (int32 k = 0; k < 20; ++k)
+		{
+			Engineering->ApplyExplosion(FVector(6000.f, -6000.f - Highrise->HalfExtent.Y - 50.f, 0.f), 300.f, 1.f, EMilStructureThreat::Indirect);
+			Ignited += Engineering->IsBurning(H) ? 1 : 0;
+		}
+		TestTrue(FString::Printf(TEXT("Betonbau brennt selten (%d)"), Ignited), Ignited <= 10);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

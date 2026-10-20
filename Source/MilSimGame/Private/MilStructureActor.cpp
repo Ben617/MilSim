@@ -236,3 +236,32 @@ void AMilStructureActor::SetCutaway(bool bCut)
 		FloorPlan->SetVisibility(bCut);
 	}
 }
+
+void AMilStructureActor::SetFireVisual(float Intensity)
+{
+	if (Intensity <= 0.f)
+	{
+		if (Flames)
+		{
+			Flames->SetVisibility(false);
+		}
+		return;
+	}
+	if (!Flames)
+	{
+		Flames = NewObject<UStaticMeshComponent>(this, TEXT("Flames"), RF_Transient);
+		Flames->SetupAttachment(Mesh);
+		Flames->SetAbsolute(false, false, true);
+		Flames->SetStaticMesh(Mesh->GetStaticMesh());
+		Flames->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Flames->SetCanEverAffectNavigation(false);
+		Flames->SetCastShadow(false);
+		Flames->RegisterComponent();
+		Flames->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(1.f, 0.35f, 0.05f));
+	}
+	const FVector2D Half = Definition ? Definition->HalfExtent : FVector2D(100.f);
+	const float Height = 100.f + 300.f * Intensity;
+	Flames->SetVisibility(true);
+	Flames->SetRelativeScale3D(FVector(Half.X * 1.6f * Intensity / 100.f, Half.Y * 1.6f * Intensity / 100.f, Height / 100.f));
+	Flames->SetWorldLocation(Mesh->Bounds.Origin + FVector(0.f, 0.f, Mesh->Bounds.BoxExtent.Z + Height * 0.5f)); // Dach (Elternskalierung umgehen)
+}

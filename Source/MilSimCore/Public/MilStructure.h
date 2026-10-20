@@ -153,6 +153,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	TArray<FVector2D> Entrances;
 
+	// Brand (H2-M6): Entzuendlichkeit 0..1 (Holz/Scheune hoch, Beton niedrig) - Entzuendung durch Sprengtreffer und Ausbreitung im Wind
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building", meta = (ClampMin = "0", ClampMax = "1"))
+	float Flammability = 0.f;
+
 	// Gebaeudegenerator (H2-M3): Raumraster, Treppenhaus, Fenster, Plaetze; Ergebnis ueber GetLayout (beim ersten Aufruf erzeugt)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Building")
 	FMilBuildingParams Generator;

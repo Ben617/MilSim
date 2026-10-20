@@ -3,6 +3,7 @@
 H2-M2: Furt (DA_Terrain_Ford) - Wasser im Grundriss fuer Infanterie und Landfahrzeuge passierbar (langsam).
 H2-M3: Gebaeudegenerator - Vorgaben (Raumgroesse, Halle, Fenster, Innen-/Dachplaetze) fuer die zehn vorhandenen Gebaeudetypen; ihre Plaetze
        bleiben wie von create_structures_content.py erzeugt.
+H2-M6: Brand - Entzuendlichkeit je Gebaeude- bzw. Gelaendetyp (Holz hoch, Beton niedrig).
 
 Voraussetzung: create_structures_content.py (DA_Terrain_Bridge).
 Ausfuehren (Editor geschlossen):
@@ -97,9 +98,27 @@ def create_building_presets():
         log("Generator-Vorgabe {}".format(name))
 
 
+# ---------------------------------------------------------------- H2-M6 Brand
+
+FLAMMABILITY = {
+    "DA_Building_House": 0.25, "DA_Building_Rowhouse": 0.25, "DA_Building_Apartment": 0.08, "DA_Building_Highrise": 0.03,
+    "DA_Building_Warehouse": 0.2, "DA_Building_Farmhouse": 0.35, "DA_Building_Barn": 0.7, "DA_Building_Church": 0.1,
+    "DA_Building_Industry": 0.1, "DA_Building_FuelStation": 0.6, "DA_Terrain_Woods": 0.3, "DA_Terrain_Hedge": 0.2,
+}
+
+
+def set_flammability():
+    for name, value in FLAMMABILITY.items():
+        asset = load(DATA_ROOT + "/Structures/" + name)
+        asset.set_editor_property("flammability", value)
+        save(asset)
+        log("Entzuendlichkeit {}: {}".format(name, value))
+
+
 def main():
     create_ford()
     create_building_presets()
+    set_flammability()
 
 
 main()

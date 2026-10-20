@@ -87,6 +87,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	if (!Structures.IsEmpty() || !Minefields.IsEmpty() || !IEDs.IsEmpty())
 	{
 		UpdateBuildingOccupants();
+		UpdateFires();
 		UpdateClearing();
 		UpdateOccupancy();
 		UpdateConstruction();
@@ -217,6 +218,12 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 			}
 		}
 		++Hit;
+		// Brand (H2-M6): Sprengtreffer entzuenden je nach Entzuendlichkeit
+		if (Structure.Definition->Flammability > 0.f && Threat != EMilStructureThreat::Rifle && Structure.Fire <= 0.f
+			&& FireRandom.FRand() < FireIgniteChance * Structure.Definition->Flammability)
+		{
+			Ignite(s);
+		}
 		Structure.Health -= Damage;
 		if (Structure.Health > 0.f)
 		{
@@ -226,6 +233,121 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		DestroyStructure(s);
 	}
 	return Hit;
+}
+
+bool UMilEngineeringSubsystem::Ignite(int32 s, float Intensity)
+{
+	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed || !Structures[s].Definition || Structures[s].Fire > 0.f)
+	{
+		return false;
+	}
+	Structures[s].Fire = FMath::Clamp(Intensity, 0.01f, 1.f);
+	Structures[s].FireSmokeTimer = 0.f;
+	Burning.AddUnique(s);
+	UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) bei %s"), *Structures[s].Definition->DisplayName.ToString(), s, *Structures[s].Location.ToCompactString());
+	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateFires()
+{
+	if (Burning.IsEmpty())
+	{
+		return;
+	}
+	const float Dt = UpdateSeconds;
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const UMilSmokeSubsystem* SmokeConst = GetWorld()->GetSubsystem<UMilSmokeSubsystem>();
+	UMilSmokeSubsystem* Smoke = GetWorld()->GetSubsystem<UMilSmokeSubsystem>();
+	const FVector Wind = SmokeConst ? SmokeConst->GetWindVelocity() * FVector(1.f, 1.f, 0.f) : FVector::ZeroVector;
+	const FVector WindDirection = Wind.GetSafeNormal();
+	const float WindStrength = FMath::Clamp(static_cast<float>(Wind.Size()) / 500.f, 0.f, 1.f); // 5 m/s = voller Windeinfluss
+	TArray<int32> Current = Burning;
+	for (const int32 s : Current)
+	{
+		FMilStructureState& Structure = Structures[s];
+		if (Structure.bDestroyed || Structure.Fire <= 0.f)
+		{
+			Structure.Fire = 0.f;
+			Burning.Remove(s);
+			if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+			{
+				Actor->SetFireVisual(0.f);
+			}
+			continue;
+		}
+		Structure.Fire = FMath::Min(1.f, Structure.Fire + FireGrowthPerSecond * Dt);
+		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+		{
+			Actor->SetFireVisual(Structure.Fire);
+		}
+		// Rauch als Sichtsperre (Wolke treibt mit dem Wind)
+		Structure.FireSmokeTimer -= Dt;
+		if (Smoke && Structure.Fire >= FireEvacuate && Structure.FireSmokeTimer <= 0.f)
+		{
+			Structure.FireSmokeTimer = FireSmokeSeconds;
+			Smoke->AddCloud(Structure.Location + FVector(0.f, 0.f, Structure.Definition->GetTotalHeight()), Structure.Definition->HalfExtent.GetMax() * 1.5f);
+		}
+		// Besatzung: Schaden, ab FireEvacuate verlassen sie das Gebaeude
+		TArray<FMilUnitId> Evacuate;
+		for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+		{
+			const int32 i = Store.IndexOf(Pair.Key);
+			if (i == INDEX_NONE || Pair.Value.Structure != s || !MilSim::Health::CanAct(Store.GetHealth()[i]))
+			{
+				continue;
+			}
+			UnitSubsystem->ApplyDamage(Pair.Key, FireOccupantDamagePerSecond * Structure.Fire * Dt);
+			if (Structure.Fire >= FireEvacuate)
+			{
+				Evacuate.Add(Pair.Key);
+			}
+		}
+		if (!Evacuate.IsEmpty())
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Brand: %d Soldaten verlassen %s"), Evacuate.Num(), *Structure.Definition->DisplayName.ToString());
+			LeaveBuildings(Evacuate);
+		}
+		// Ausbreitung auf Nachbarn (Abstand der Grundrisse, mit dem Wind staerker)
+		for (int32 t = 0; t < Structures.Num(); ++t)
+		{
+			const FMilStructureState& Other = Structures[t];
+			if (t == s || Other.bDestroyed || !Other.Definition || Other.Definition->Flammability <= 0.f || Other.Fire > 0.f)
+			{
+				continue;
+			}
+			const FVector Delta = (Other.Location - Structure.Location) * FVector(1.f, 1.f, 0.f);
+			const float Gap = static_cast<float>(Delta.Size()) - (Structure.Definition->HalfExtent.GetMax() + Other.Definition->HalfExtent.GetMax()) * 0.7f;
+			if (Gap >= FireSpreadRange)
+			{
+				continue;
+			}
+			const float WindFactor = 1.f + 2.f * WindStrength * FMath::Max(0.f, static_cast<float>(FVector::DotProduct(Delta.GetSafeNormal(), WindDirection)));
+			const float Chance = FireSpreadChancePerSecond * Structure.Fire * Other.Definition->Flammability * WindFactor
+				* FMath::Clamp(1.f - FMath::Max(0.f, Gap) / FireSpreadRange, 0.f, 1.f) * Dt;
+			if (FireRandom.FRand() < Chance)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Brand greift ueber: %d -> %d"), s, t);
+				Ignite(t, 0.1f);
+			}
+		}
+		// Ausbrennen: Schaden am Gebaeude bis zum Einsturz
+		Structure.Health -= Structure.Definition->MaxHealth * FireStructureDamagePerSecond * Structure.Fire * Dt;
+		if (Structure.Health <= 0.f)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) ausgebrannt"), *Structure.Definition->DisplayName.ToString(), s);
+			Structure.Fire = 0.f;
+			Burning.Remove(s);
+			if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+			{
+				Actor->SetFireVisual(0.f);
+			}
+			DestroyStructure(s);
+		}
+		else
+		{
+			UpdateDamageStage(s);
+		}
+	}
 }
 
 void UMilEngineeringSubsystem::DestroyStructure(int32 s)

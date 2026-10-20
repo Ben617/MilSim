@@ -28,6 +28,8 @@ struct FMilStructureState
 	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
 	uint8 DamageStage = 0;
 	int32 StandingFloors = -1;
+	float Fire = 0.f;				// H2-M6: Brand 0 = keiner, bis 1 = Vollbrand
+	float FireSmokeTimer = 0.f;
 	int32 GetStandingFloors() const { return StandingFloors >= 0 ? StandingFloors : (Definition ? Definition->Floors : 0); }
 	bool IsRubble() const { return bDestroyed && Definition && Definition->Floors > 0; }
 };
@@ -211,6 +213,19 @@ public:
 	int32 CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const;
 	static constexpr float ClearRoundSeconds = 2.f;
 	static constexpr float ClearDefenderFactor = 1.5f;
+	// Brand (H2-M6): Entzuenden (Intensitaet 0..1), brennt?; Wachstum, Schaden am Gebaeude (Anteil der Lebenspunkte je Sekunde bei Vollbrand),
+	// an der Besatzung, Raeumen ab FireEvacuate, Ausbreitung auf Nachbarn (Abstand der Grundrisse, Wind), Rauchwolke
+	bool Ignite(int32 Structure, float Intensity = 0.2f);
+	bool IsBurning(int32 Structure) const { return Structures.IsValidIndex(Structure) && Structures[Structure].Fire > 0.f; }
+	int32 NumBurning() const { return Burning.Num(); }
+	static constexpr float FireGrowthPerSecond = 0.05f;
+	static constexpr float FireStructureDamagePerSecond = 0.015f;
+	static constexpr float FireOccupantDamagePerSecond = 5.f;
+	static constexpr float FireEvacuate = 0.3f;
+	static constexpr float FireSpreadRange = 2000.f;
+	static constexpr float FireSpreadChancePerSecond = 0.2f;
+	static constexpr float FireIgniteChance = 0.5f;
+	static constexpr float FireSmokeSeconds = 8.f;
 	// Raum fuer Raum (H2-M5): leerer Raum ist nach dieser Zeit durchsucht; Treppe nach oben als Engstelle (hoechstens zwei Angreifer,
 	// staerkerer Verteidigervorteil)
 	static constexpr float ClearEmptyRoomSeconds = 1.f;
@@ -304,6 +319,9 @@ private:
 	// Begehbare Gebaeude (H2-M4): Raumgraph des Grundrisses (Generator H2-M3) -> Wegpunkte in Weltkoordinaten; false = kein Grundriss
 	bool BuildIndoorRoute(const FMilStructureState& Structure, const FVector& From, const FMilStructureSlot& Slot, TArray<FVector>& OutRoute) const;
 	void UpdateIndoorWalkers(float StepSeconds);
+	void UpdateFires();
+	TArray<int32> Burning;
+	FRandomStream FireRandom = FRandomStream(4711);
 	TArray<FMilUnitId> IndoorWalkers;
 	FVector NearestEntrance(const FMilStructureState& Structure, const FVector& From) const;
 	void UpdatePlacing();
