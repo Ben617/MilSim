@@ -1,0 +1,272 @@
+#include "MilScenarioSetup.h"
+#include "HAL/FileManager.h"
+#include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "MilEchelonDefinition.h"
+#include "MilOrgTemplate.h"
+#include "MilSimSettings.h"
+#include "MilVehicleDefinition.h"
+
+FMilScenarioSetup FMilScenarioSetup::MakeDefault(const FString& MapInfoPath)
+{
+	FMilScenarioSetup Setup;
+	Setup.MapInfo = MapInfoPath;
+	Setup.Sides.SetNum(2);
+	Setup.Sides[0].Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+	Setup.Sides[1].Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+	Setup.Sides[1].AIOrder = EMilScenarioAIOrder::Attack;
+	return Setup;
+}
+
+namespace MilSim::Scenario
+{
+	namespace
+	{
+		FString SafeName(const FString& Name)
+		{
+			FString Result = FPaths::MakeValidFileName(Name.TrimStartAndEnd());
+			return Result.IsEmpty() ? TEXT("Unbenannt") : Result;
+		}
+
+		TArray<FString> ListJson(const FString& Directory)
+		{
+			TArray<FString> Files;
+			IFileManager::Get().FindFiles(Files, *(Directory / TEXT("*.json")), true, false);
+			for (FString& File : Files)
+			{
+				File = FPaths::GetBaseFilename(File);
+			}
+			Files.Sort();
+			return Files;
+		}
+
+		const FMilEchelonRules& Rules()
+		{
+			static FMilEchelonRules Cached;
+			static bool bLoaded = false;
+			if (!bLoaded)
+			{
+				bLoaded = true;
+				TArray<const UMilEchelonDefinition*> Definitions;
+				for (const TSoftObjectPtr<UMilEchelonDefinition>& Soft : GetDefault<UMilSimSettings>()->EchelonDefinitions)
+				{
+					if (const UMilEchelonDefinition* Definition = Soft.LoadSynchronous())
+					{
+						Definitions.Add(Definition);
+					}
+				}
+				Cached = UMilEchelonDefinition::BuildRules(Definitions);
+			}
+			return Cached;
+		}
+
+		void Accumulate(const UMilOrgTemplate& Template, int32 Factor, FMilForceStrength& Out, int32 Depth)
+		{
+			if (Depth > 12)
+			{
+				return; // Schutz gegen Zyklen
+			}
+			for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
+			{
+				Out.Soldiers += Slot.Count * Factor;
+			}
+			for (const FMilOrgTemplateVehicleSlot& Slot : Template.Vehicles)
+			{
+				if (Slot.Vehicle)
+				{
+					Out.Vehicles += Slot.Count * Factor;
+					Out.VehiclesByRole.FindOrAdd(Slot.Vehicle->VehicleRole) += Slot.Count * Factor;
+					Out.Points += (5.f + Slot.Vehicle->WeightTons) * Slot.Count * Factor;
+				}
+			}
+			for (const FMilOrgTemplateChild& Child : Template.Children)
+			{
+				if (Child.Template)
+				{
+					Accumulate(*Child.Template, Factor * Child.Count, Out, Depth + 1);
+				}
+			}
+		}
+	}
+
+	bool ToJson(const FMilScenarioSetup& Setup, FString& OutJson)
+	{
+		return FJsonObjectConverter::UStructToJsonObjectString(Setup, OutJson);
+	}
+
+	bool FromJson(const FString& Json, FMilScenarioSetup& OutSetup)
+	{
+		OutSetup = FMilScenarioSetup();
+		return FJsonObjectConverter::JsonObjectStringToUStruct(Json, &OutSetup) && OutSetup.IsValid();
+	}
+
+	FString SetupDirectory()
+	{
+		return FPaths::ProjectSavedDir() / TEXT("MilSim/Setups");
+	}
+
+	FString CustomForceDirectory()
+	{
+		return FPaths::ProjectSavedDir() / TEXT("MilSim/CustomForces");
+	}
+
+	bool SaveSetup(const FMilScenarioSetup& Setup, const FString& Name)
+	{
+		FString Json;
+		return ToJson(Setup, Json) && FFileHelper::SaveStringToFile(Json, *(SetupDirectory() / SafeName(Name) + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8);
+	}
+
+	bool LoadSetup(const FString& Name, FMilScenarioSetup& OutSetup)
+	{
+		FString Json;
+		return FFileHelper::LoadFileToString(Json, *(SetupDirectory() / SafeName(Name) + TEXT(".json"))) && FromJson(Json, OutSetup);
+	}
+
+	TArray<FString> ListSetups()
+	{
+		return ListJson(SetupDirectory());
+	}
+
+	bool SaveCustomForce(const FMilCustomForce& Force)
+	{
+		FString Json;
+		return FJsonObjectConverter::UStructToJsonObjectString(Force, Json)
+			&& FFileHelper::SaveStringToFile(Json, *(CustomForceDirectory() / SafeName(Force.Name) + TEXT(".json")), FFileHelper::EEncodingOptions::ForceUTF8);
+	}
+
+	bool LoadCustomForce(const FString& Name, FMilCustomForce& OutForce)
+	{
+		FString Json;
+		OutForce = FMilCustomForce();
+		return FFileHelper::LoadFileToString(Json, *(CustomForceDirectory() / SafeName(Name) + TEXT(".json")))
+			&& FJsonObjectConverter::JsonObjectStringToUStruct(Json, &OutForce);
+	}
+
+	TArray<FString> ListCustomForces()
+	{
+		return ListJson(CustomForceDirectory());
+	}
+
+	FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template)
+	{
+		FMilForceStrength Strength;
+		Accumulate(Template, 1, Strength, 0);
+		Strength.Points += Strength.Soldiers;
+		return Strength;
+	}
+
+	FVector2D Footprint(const FMilForceStrength& Strength)
+	{
+		const double Area = Strength.Soldiers * 25.0 + Strength.Vehicles * 200.0; // m^2
+		const double Side = FMath::Max(20.0, FMath::Sqrt(Area));
+		return FVector2D(Side / 1.5, Side * 1.5) * 100.0; // flach und breit (quer zur Front)
+	}
+
+	void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters)
+	{
+		OutCenters.Reset();
+		const FTransform Frame(FRotator(0.f, Zone.FacingYaw, 0.f), FVector(Zone.Center.X, Zone.Center.Y, 0.f));
+		const double Width = Zone.HalfExtent.Y * 2.0;
+		constexpr double Gap = 1000.0; // 10 m zwischen den Verbaenden
+		// Reihen von vorn (Front, +X) nach hinten; je Reihe von links nach rechts, die Reihe mittig
+		double RowFront = Zone.HalfExtent.X;
+		int32 Index = 0;
+		while (Index < Footprints.Num())
+		{
+			double RowWidth = 0.0, RowDepth = 0.0;
+			int32 End = Index;
+			while (End < Footprints.Num() && (End == Index || RowWidth + Gap + Footprints[End].Y <= Width))
+			{
+				RowWidth += (End == Index ? 0.0 : Gap) + Footprints[End].Y;
+				RowDepth = FMath::Max(RowDepth, static_cast<double>(Footprints[End].X));
+				++End;
+			}
+			double Left = -RowWidth * 0.5;
+			for (int32 k = Index; k < End; ++k)
+			{
+				const FVector Local(RowFront - RowDepth * 0.5, Left + Footprints[k].Y * 0.5, 0.0);
+				OutCenters.Add(Frame.TransformPosition(Local));
+				Left += Footprints[k].Y + Gap;
+			}
+			RowFront -= RowDepth + Gap;
+			Index = End;
+		}
+	}
+
+	bool ValidateCustomForce(const FMilCustomForce& Force, FString* OutError)
+	{
+		auto Fail = [OutError](const FString& Message) { if (OutError) { *OutError = Message; } return false; };
+		if (Force.Name.TrimStartAndEnd().IsEmpty() || Force.ShortName.TrimStartAndEnd().IsEmpty())
+		{
+			return Fail(TEXT("Name und Kurzname fehlen"));
+		}
+		if (!Force.Echelon.IsValid())
+		{
+			return Fail(TEXT("Ebene fehlt"));
+		}
+		if (Force.Children.IsEmpty())
+		{
+			return Fail(TEXT("kein Unterverband"));
+		}
+		for (const FMilCustomForceChild& Child : Force.Children)
+		{
+			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *Child.Template);
+			if (!Template)
+			{
+				return Fail(FString::Printf(TEXT("Unterverband fehlt: %s"), *Child.Template));
+			}
+			if (!Rules().IsEmpty() && !Rules().IsChildAllowed(Force.Echelon, Template->Echelon))
+			{
+				return Fail(FString::Printf(TEXT("%s (%s) passt nicht unter %s"), *Template->ShortName, *Template->Echelon.ToString(), *Force.Echelon.ToString()));
+			}
+		}
+		return true;
+	}
+
+	UMilOrgTemplate* BuildCustomTemplate(const FMilCustomForce& Force, UObject* Outer, FString* OutError)
+	{
+		if (!ValidateCustomForce(Force, OutError))
+		{
+			return nullptr;
+		}
+		UMilOrgTemplate* Template = NewObject<UMilOrgTemplate>(Outer ? Outer : GetTransientPackage(), NAME_None, RF_Transient);
+		Template->Echelon = Force.Echelon;
+		Template->DisplayName = FText::FromString(Force.Name);
+		Template->ShortName = Force.ShortName;
+		Template->Branch = Force.Branch;
+		Template->CatalogFaction = Force.Faction;
+		Template->Description = FText::FromString(TEXT("Eigene Gliederung (Baukasten)"));
+		for (const FMilCustomForceChild& Child : Force.Children)
+		{
+			FMilOrgTemplateChild& Entry = Template->Children.AddDefaulted_GetRef();
+			Entry.Template = LoadObject<UMilOrgTemplate>(nullptr, *Child.Template);
+			Entry.Count = FMath::Max(1, Child.Count);
+			Entry.DoctrineRole = Child.Role;
+		}
+		return Template;
+	}
+
+	const UMilOrgTemplate* ResolveTemplate(const FMilScenarioForce& Force, UObject* Outer, FString* OutError)
+	{
+		if (!Force.CustomForce.IsEmpty())
+		{
+			FMilCustomForce Custom;
+			if (!LoadCustomForce(Force.CustomForce, Custom))
+			{
+				if (OutError)
+				{
+					*OutError = FString::Printf(TEXT("eigene Gliederung fehlt: %s"), *Force.CustomForce);
+				}
+				return nullptr;
+			}
+			return BuildCustomTemplate(Custom, Outer, OutError);
+		}
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *Force.Template);
+		if (!Template && OutError)
+		{
+			*OutError = FString::Printf(TEXT("Template fehlt: %s"), *Force.Template);
+		}
+		return Template;
+	}
+}

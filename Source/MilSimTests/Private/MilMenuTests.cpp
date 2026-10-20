@@ -1,0 +1,200 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilCrewSubsystem.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilScenarioSettingsActor.h"
+#include "MilScenarioSetup.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel F1 Menue "Gefechtsaufstellung" (docs/CONCEPT_MENU.md)
+
+namespace MilMenuTest
+{
+	FString OrgPath(const TCHAR* Name) { return FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), Name, Name); }
+
+	FMilScenarioForce Force(const TCHAR* Name, int32 Count, bool bMounted = true)
+	{
+		FMilScenarioForce F;
+		F.Template = OrgPath(Name);
+		F.Count = Count;
+		F.bMounted = bMounted;
+		return F;
+	}
+
+	// Testkarte L_Phase1_Test: Navmesh etwa +-100 m; Blau im Westen (Front nach Osten), Rot im Osten
+	UMilMapInfo* MakeTestMap()
+	{
+		UMilMapInfo* Map = NewObject<UMilMapInfo>(GetTransientPackage(), NAME_None, RF_Transient);
+		Map->DisplayName = FText::FromString(TEXT("Testkarte"));
+		Map->MapPackage = TEXT("/Game/MilSim/Maps/L_Phase1_Test");
+		FMilDeploymentZone& Blue = Map->Zones.AddDefaulted_GetRef();
+		Blue.Name = TEXT("West"); Blue.Side = 0; Blue.Center = FVector2D(-6000.f, 0.f); Blue.HalfExtent = FVector2D(2500.f, 7000.f); Blue.FacingYaw = 0.f;
+		FMilDeploymentZone& Red = Map->Zones.AddDefaulted_GetRef();
+		Red.Name = TEXT("Ost"); Red.Side = 1; Red.Center = FVector2D(6000.f, 0.f); Red.HalfExtent = FVector2D(2500.f, 7000.f); Red.FacingYaw = 180.f;
+		return Map;
+	}
+}
+
+// F1-M1: Szenariobeschreibung - JSON hin und zurueck, Staerke/Punkte, zusammenhaengendes Aufstellen, Baukasten-Pruefung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilScenarioSetupTest, "MilSim.Core.Menu.ScenarioSetup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilScenarioSetupTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT("/Game/MilSim/Data/Maps/DA_Map_Land.DA_Map_Land"));
+	Setup.Sides[0].Forces = { Force(TEXT("DA_Org_PzGrenKp"), 2), Force(TEXT("DA_Org_PzKp"), 1) };
+	Setup.Sides[1].Forces = { Force(TEXT("DA_Org_RedMotSchtzBtl"), 1) };
+	Setup.Options.bWounding = true;
+	Setup.Options.Victory = EMilVictoryCondition::TimeLimit;
+	FString Json;
+	TestTrue(TEXT("JSON geschrieben"), MilSim::Scenario::ToJson(Setup, Json));
+	FMilScenarioSetup Back;
+	TestTrue(TEXT("JSON gelesen"), MilSim::Scenario::FromJson(Json, Back));
+	TestTrue(TEXT("Aufstellung unveraendert"), Back.MapInfo == Setup.MapInfo && Back.Sides.Num() == 2 && Back.Sides[0].Forces.Num() == 2
+		&& Back.Sides[0].Forces[0].Count == 2 && Back.Sides[1].AIOrder == EMilScenarioAIOrder::Attack && Back.Options.bWounding
+		&& Back.Options.Victory == EMilVictoryCondition::TimeLimit && Back.Sides[1].Faction == Setup.Sides[1].Faction);
+	// Staerke und Punkte
+	const UMilOrgTemplate* PzBtl = LoadObject<UMilOrgTemplate>(nullptr, *OrgPath(TEXT("DA_Org_PzBtl")));
+	if (TestNotNull(TEXT("PzBtl"), PzBtl))
+	{
+		const FMilForceStrength Strength = MilSim::Scenario::ComputeStrength(*PzBtl);
+		const int32 Tanks = Strength.VehiclesByRole.FindRef(FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleRole.MBT")));
+		TestEqual(TEXT("PzBtl: 44 Kampfpanzer"), Tanks, 44);
+		TestTrue(FString::Printf(TEXT("PzBtl: Soldaten %d, Punkte %.0f"), Strength.Soldiers, Strength.Points), Strength.Soldiers > 150 && Strength.Points > Strength.Soldiers);
+	}
+	// Zusammenhaengend: drei Verbaende im Raum, nebeneinander, ohne Ueberlappung
+	FMilDeploymentZone Zone;
+	Zone.Center = FVector2D(1000.f, 2000.f);
+	Zone.HalfExtent = FVector2D(10000.f, 20000.f);
+	Zone.FacingYaw = 90.f;
+	const TArray<FVector2D> Footprints = { FVector2D(4000.f, 9000.f), FVector2D(4000.f, 9000.f), FVector2D(3000.f, 6000.f) };
+	TArray<FVector> Centers;
+	MilSim::Scenario::LayoutContiguous(Zone, Footprints, Centers);
+	TestEqual(TEXT("je Verband ein Ort"), Centers.Num(), 3);
+	bool bInside = true, bApart = true;
+	for (int32 i = 0; i < Centers.Num(); ++i)
+	{
+		bInside &= FMath::Abs(Centers[i].X - Zone.Center.X) <= Zone.HalfExtent.Y && FMath::Abs(Centers[i].Y - Zone.Center.Y) <= Zone.HalfExtent.X;
+		for (int32 j = i + 1; j < Centers.Num(); ++j)
+		{
+			bApart &= FVector::Dist2D(Centers[i], Centers[j]) >= (Footprints[i].Y + Footprints[j].Y) * 0.5f;
+		}
+	}
+	TestTrue(TEXT("im Raum"), bInside);
+	TestTrue(TEXT("nebeneinander ohne Ueberlappung"), bApart);
+	// Baukasten: Kampfgruppe aus zwei PzGrenKp und einer PzKp gueltig, Kompanie unter Kompanie ungueltig
+	FMilCustomForce Custom;
+	Custom.Name = TEXT("Test-Kampfgruppe");
+	Custom.ShortName = TEXT("KpfGrp T");
+	Custom.Branch = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Mechanized"), false);
+	Custom.Echelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Battalion"));
+	Custom.Children = { { OrgPath(TEXT("DA_Org_PzGrenKp")), 2, FGameplayTag() }, { OrgPath(TEXT("DA_Org_PzKp")), 1, FGameplayTag() } };
+	FString Error;
+	TestTrue(FString::Printf(TEXT("Kampfgruppe gueltig (%s)"), *Error), MilSim::Scenario::ValidateCustomForce(Custom, &Error));
+	const UMilOrgTemplate* Built = MilSim::Scenario::BuildCustomTemplate(Custom, GetTransientPackage());
+	TestTrue(TEXT("Template aus dem Baukasten"), Built && Built->Children.Num() == 2 && Built->ShortName == Custom.ShortName);
+	FMilCustomForce Wrong = Custom;
+	Wrong.Echelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company"));
+	TestFalse(TEXT("Kompanie unter Kompanie ungueltig"), MilSim::Scenario::ValidateCustomForce(Wrong));
+	return true;
+}
+
+// F1-M1: Aufbau im Spiel - Kraefte zusammenhaengend im Raum, aufgesessen, KI-Auftrag, Optionen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilScenarioBuilderTest, "MilSim.Game.Integration.ScenarioBuilder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilScenarioBuilderTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilMapInfo* Map = MakeTestMap();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		Setup.Sides[0].Forces = { Force(TEXT("DA_Org_Platoon"), 2), Force(TEXT("DA_Org_TankPlatoon"), 1) };
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Squad"), 2) };
+		Setup.Options.bWounding = true;
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Aufbau (%s)"), *Error), Scenario->BuildScenario(Setup, *Map, &Error)))
+		{
+			return true;
+		}
+		W->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(2);
+		TestEqual(TEXT("Blau: drei Verbaende"), Scenario->GetSideOrgs(0).Num(), 3);
+		TestEqual(TEXT("Rot: zwei Verbaende"), Scenario->GetSideOrgs(1).Num(), 2);
+		const FMilOrganizationModel& Model = W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		// zusammenhaengend im eigenen Raum
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const FMilDeploymentZone& Zone = *Map->FindZone(Side);
+			int32 Outside = 0, Total = 0;
+			for (const FMilOrgId Org : Scenario->GetSideOrgs(Side))
+			{
+				TArray<FMilUnitId> Units;
+				Model.CollectUnitsRecursive(Org, Units);
+				for (const FMilUnitId U : Units)
+				{
+					const FVector L = Store.FindTransform(U)->Location;
+					++Total;
+					Outside += FMath::Abs(L.X - Zone.Center.X) > Zone.HalfExtent.X + 1500.f || FMath::Abs(L.Y - Zone.Center.Y) > Zone.HalfExtent.Y + 1500.f ? 1 : 0;
+				}
+			}
+			TestTrue(FString::Printf(TEXT("Seite %d im Aufstellungsraum (%d von %d ausserhalb)"), Side, Outside, Total), Total > 0 && Outside == 0);
+		}
+		// Panzerzug aufgesessen
+		TArray<FMilUnitId> TankCrews;
+		Model.CollectUnitsRecursive(Scenario->GetSideOrgs(0)[2], TankCrews);
+		int32 Mounted = 0;
+		for (const FMilUnitId U : TankCrews) { Mounted += W->GetSubsystem<UMilCrewSubsystem>()->IsMounted(U) ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Panzerzug aufgesessen (%d/%d)"), Mounted, TankCrews.Num()), TankCrews.Num() > 0 && Mounted == TankCrews.Num());
+		// KI greift an: Rot hat Auftraege
+		int32 WithOrder = 0, RedUnits = 0;
+		for (const FMilOrgId Org : Scenario->GetSideOrgs(1))
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			for (const FMilUnitId U : Units) { ++RedUnits; WithOrder += Store.FindOrderState(U)->CurrentCommand.IsValid() ? 1 : 0; }
+		}
+		TestTrue(FString::Printf(TEXT("Rot hat Angriffsauftraege (%d/%d)"), WithOrder, RedUnits), WithOrder > 0);
+		const AMilScenarioSettingsActor* Settings = AMilScenarioSettingsActor::Find(W);
+		TestTrue(TEXT("Optionen uebernommen (Verwundung)"), Settings && Settings->bWounding);
+		// Siegbedingung: Rot ausgeschaltet -> Sieg
+		TestTrue(TEXT("Anfangsstaerke erfasst"), Scenario->GetInitialStrength(0) > 0 && Scenario->GetInitialStrength(1) > 0);
+		for (const FMilOrgId Org : Scenario->GetSideOrgs(1))
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			for (const FMilUnitId U : Units) { W->GetSubsystem<UMilUnitSubsystem>()->ApplyDamage(U, 1000.f); }
+		}
+		W->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(2);
+		Scenario->EvaluateVictory();
+		TestTrue(FString::Printf(TEXT("Sieg erkannt (%s)"), *Scenario->GetResultText()), Scenario->IsDecided() && Scenario->GetWinner() == 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

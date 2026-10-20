@@ -1,0 +1,253 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
+#include "MilScenarioSetup.generated.h"
+
+class UMilOrgTemplate;
+class UWorld;
+
+// Gefechtsaufstellung (Kapitel F1, docs/CONCEPT_MENU.md): Szenariobeschreibung als Daten - Karte, zwei Seiten mit Kraeften und KI-Auftrag,
+// Optionen, Siegbedingung. Wird vom Menue erzeugt, als JSON gespeichert (Saved/MilSim/Setups) und beim Laden der Karte vom
+// UMilScenarioSubsystem aufgebaut. Spaeter auch vom Szenario-Editor bzw. der Weltgenerierung (Kapitel W) erzeugt.
+
+// Aufstellungsraum einer Karte (Rechteck, Blickrichtung = Front)
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilDeploymentZone
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString Name;
+
+	// 0 = Seite Blau (Spieler), 1 = Seite Rot
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
+	int32 Side = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FVector2D Center = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FVector2D HalfExtent = FVector2D(10000.f, 10000.f);
+
+	// Blickrichtung der Front (Grad wie Yaw); Raum: X = Tiefe (vorn = Front), Y = Breite
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	float FacingYaw = 0.f;
+};
+
+// Spielbare Karte fuer das Menue (je Karte ein Data Asset)
+UCLASS(BlueprintType)
+class MILSIMGAME_API UMilMapInfo : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	// Paket der Karte, z. B. /Game/MilSim/Maps/L_Land_Test
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
+	FString MapPackage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map", meta = (MultiLine = "true"))
+	FText Description;
+
+	// Groesse in Metern (Anzeige)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
+	FVector2D SizeMeters = FVector2D(1000.f, 1000.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
+	TArray<FMilDeploymentZone> Zones;
+
+	// Spawner der Karte beim Aufbau aus einer Aufstellung auslassen (Standard: ja - die Aufstellung bestimmt die Kraefte)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map")
+	bool bSuppressMapSpawners = true;
+
+	const FMilDeploymentZone* FindZone(int32 Side) const { return Zones.FindByPredicate([Side](const FMilDeploymentZone& Z) { return Z.Side == Side; }); }
+};
+
+// KI-Auftrag einer Seite
+UENUM(BlueprintType)
+enum class EMilScenarioAIOrder : uint8
+{
+	None,		// keine KI (Spieler bzw. ruhend)
+	Defend,		// verteidigen im eigenen Raum
+	Attack,		// angreifen auf den Raum des Gegners
+};
+
+// Siegbedingung (F1-M5)
+UENUM(BlueprintType)
+enum class EMilVictoryCondition : uint8
+{
+	None,			// reines Sandbox-Gefecht
+	Annihilate,		// Gegner zerschlagen: Seite unter VictoryStrengthFraction ihrer Anfangsstaerke
+	TimeLimit,		// Zeitlimit: danach gewinnt, wer weniger Verluste (Anteil) hat
+};
+
+// Kraefteeintrag: Katalogeintrag (Template) bzw. eigene Gliederung aus dem Baukasten (CustomForce), Anzahl, aufgesessen
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilScenarioForce
+{
+	GENERATED_BODY()
+
+	// Pfad des Templates, z. B. /Game/MilSim/Data/Organizations/DA_Org_PzBtl.DA_Org_PzBtl
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString Template;
+
+	// Name einer eigenen Gliederung (Baukasten, F1-M4); gesetzt = Vorrang vor Template
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString CustomForce;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "1"))
+	int32 Count = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bMounted = true;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilScenarioSide
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	EMilScenarioAIOrder AIOrder = EMilScenarioAIOrder::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	TArray<FMilScenarioForce> Forces;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilScenarioOptions
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bCommandDelay = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bWounding = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bAntiPersonnelMines = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	float WindDirectionYaw = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	float WindSpeed = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	EMilVictoryCondition Victory = EMilVictoryCondition::Annihilate;
+
+	// Zeitlimit in Minuten (Siegbedingung TimeLimit)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "1"))
+	float TimeLimitMinutes = 30.f;
+
+	// Gegner zerschlagen: unter diesem Anteil der Anfangsstaerke (kampffaehige Soldaten)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
+	float VictoryStrengthFraction = 0.2f;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilScenarioSetup
+{
+	GENERATED_BODY()
+
+	// Pfad des UMilMapInfo, z. B. /Game/MilSim/Data/Maps/DA_Map_Land.DA_Map_Land
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString MapInfo;
+
+	// genau zwei Seiten: 0 = Spieler (Blau), 1 = Gegner (Rot, KI)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	TArray<FMilScenarioSide> Sides;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FMilScenarioOptions Options;
+
+	bool IsValid() const { return !MapInfo.IsEmpty() && Sides.Num() == 2; }
+	// Standardaufstellung: Blau Spieler, Rot KI greift an, keine Kraefte
+	static FMilScenarioSetup MakeDefault(const FString& MapInfoPath);
+};
+
+// Eigene Gliederung (Baukasten, F1-M4): Name, Kurzname, Gattung, Ebene, Unterverbaende aus dem Katalog mit Anzahl und Rolle
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilCustomForceChild
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString Template;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "1"))
+	int32 Count = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.OrgRole"))
+	FGameplayTag Role;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilCustomForce
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString Name;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString ShortName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Branch"))
+	FGameplayTag Branch;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Echelon"))
+	FGameplayTag Echelon;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Faction"))
+	FGameplayTag Faction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	TArray<FMilCustomForceChild> Children;
+};
+
+// Staerke eines Verbandes (Vorschau im Menue): Soldaten, Fahrzeuge je Rolle, Punktwert
+struct MILSIMGAME_API FMilForceStrength
+{
+	int32 Soldiers = 0;
+	int32 Vehicles = 0;
+	TMap<FGameplayTag, int32> VehiclesByRole;
+	float Points = 0.f;
+};
+
+namespace MilSim::Scenario
+{
+	// JSON (FJsonObjectConverter): Aufstellung bzw. eigene Gliederung speichern/laden
+	MILSIMGAME_API bool ToJson(const FMilScenarioSetup& Setup, FString& OutJson);
+	MILSIMGAME_API bool FromJson(const FString& Json, FMilScenarioSetup& OutSetup);
+	MILSIMGAME_API bool SaveSetup(const FMilScenarioSetup& Setup, const FString& Name);
+	MILSIMGAME_API bool LoadSetup(const FString& Name, FMilScenarioSetup& OutSetup);
+	MILSIMGAME_API TArray<FString> ListSetups();
+	MILSIMGAME_API FString SetupDirectory();
+
+	MILSIMGAME_API bool SaveCustomForce(const FMilCustomForce& Force);
+	MILSIMGAME_API bool LoadCustomForce(const FString& Name, FMilCustomForce& OutForce);
+	MILSIMGAME_API TArray<FString> ListCustomForces();
+	MILSIMGAME_API FString CustomForceDirectory();
+
+	// Staerke eines Templates (rekursiv): Soldaten, Fahrzeuge je Rolle, Punkte (Soldat 1, Fahrzeug 5 + Gewicht in t)
+	MILSIMGAME_API FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template);
+	// Platzbedarf eines Verbandes (Tiefe X, Breite Y in cm): etwa 25 m^2 je Soldat, 200 m^2 je Fahrzeug, mindestens 20 m
+	MILSIMGAME_API FVector2D Footprint(const FMilForceStrength& Strength);
+	// Zusammenhaengend aufstellen (F1-M1): Verbaende nebeneinander quer zur Front, Reihe fuer Reihe nach hinten; liefert je Verband die
+	// Mitte (Welt, Z = 0) - Verbaende, die nicht mehr in den Raum passen, werden hinter dem Raum weiter gereiht
+	MILSIMGAME_API void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters);
+	// Template einer Aufstellung bzw. eigenen Gliederung (eigene: transientes Template unter Outer, F1-M4); nullptr = fehlt
+	MILSIMGAME_API const UMilOrgTemplate* ResolveTemplate(const FMilScenarioForce& Force, UObject* Outer, FString* OutError = nullptr);
+	MILSIMGAME_API UMilOrgTemplate* BuildCustomTemplate(const FMilCustomForce& Force, UObject* Outer, FString* OutError = nullptr);
+	// Pruefung einer eigenen Gliederung gegen die Ebenenregeln (Unterebenen erlaubt), Name/Kurzname, mindestens ein Unterverband
+	MILSIMGAME_API bool ValidateCustomForce(const FMilCustomForce& Force, FString* OutError = nullptr);
+}

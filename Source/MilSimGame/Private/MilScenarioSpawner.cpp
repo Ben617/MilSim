@@ -8,6 +8,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
 #include "MilSimLog.h"
+#include "MilScenarioSubsystem.h"
 
 AMilScenarioSpawner::AMilScenarioSpawner()
 {
@@ -33,6 +34,12 @@ void AMilScenarioSpawner::BeginPlay()
 	Super::BeginPlay();
 
 	if (!HasAuthority() || (GIsAutomationTesting && !bSpawnInAutomationTests))
+	{
+		return;
+	}
+	// Gefechtsaufstellung aus dem Menue (F1-M1): die Aufstellung bestimmt die Kraefte
+	bool bSuppress = false;
+	if (const UMilGameInstance* GameInstance = Cast<UMilGameInstance>(GetGameInstance()); GameInstance && GameInstance->ShouldBuildIn(GetWorld(), &bSuppress) && bSuppress)
 	{
 		return;
 	}

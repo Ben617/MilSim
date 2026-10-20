@@ -12,4 +12,6 @@ class MILSIMGAME_API AMilGameMode : public AGameModeBase
 
 public:
 	AMilGameMode();
+	// Gefechtsaufstellung (F1-M1): vom Menue vorgemerkte Aufstellung fuer diese Karte aufbauen
+	virtual void StartPlay() override;
 };

@@ -1,0 +1,80 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Engine/GameInstance.h"
+#include "MilIds.h"
+#include "MilScenarioSetup.h"
+#include "MilScenarioSubsystem.generated.h"
+
+class UMilOrgTemplate;
+
+// Szenarioaufbau (Kapitel F1, F1-M1): baut eine Gefechtsaufstellung in der geladenen Karte auf - Kraefte je Seite zusammenhaengend im
+// Aufstellungsraum (spaeter Standardformationen und Platzierungsphase, F1-M6), aufsitzen, KI-Auftraege, Szenario-Optionen; danach
+// Siegbedingung (F1-M5). Reine Daten -> Simulation, ohne Oberflaeche testbar.
+UCLASS()
+class MILSIMGAME_API UMilScenarioSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UMilScenarioSubsystem, STATGROUP_Tickables); }
+	virtual void Tick(float DeltaTime) override;
+
+	bool BuildScenario(const FMilScenarioSetup& Setup, FString* OutError = nullptr);
+	bool BuildScenario(const FMilScenarioSetup& Setup, const UMilMapInfo& Map, FString* OutError = nullptr);
+
+	bool IsBuilt() const { return bBuilt; }
+	const FMilScenarioSetup& GetSetup() const { return Setup; }
+	const TArray<FMilOrgId>& GetSideOrgs(int32 Side) const { return SideOrgs[FMath::Clamp(Side, 0, 1)]; }
+	int32 GetInitialStrength(int32 Side) const { return InitialStrength[FMath::Clamp(Side, 0, 1)]; }
+	// kampffaehige Soldaten einer Seite (aus der Aufstellung)
+	int32 GetCurrentStrength(int32 Side) const;
+
+	// Siegbedingung (F1-M5): Ergebnis, sobald entschieden (Winner = INDEX_NONE: unentschieden bzw. noch offen)
+	bool IsDecided() const { return bDecided; }
+	int32 GetWinner() const { return Winner; }
+	float GetElapsedSeconds() const { return Elapsed; }
+	FString GetResultText() const;
+	// Pruefung sofort (Tests), sonst je Sekunde im Tick
+	void EvaluateVictory();
+
+private:
+	FMilScenarioSetup Setup;
+	bool bBuilt = false;
+	TArray<FMilOrgId> SideOrgs[2];
+	int32 InitialStrength[2] = { 0, 0 };
+	UPROPERTY(Transient) TArray<TObjectPtr<UMilOrgTemplate>> CustomTemplates;
+	float Elapsed = 0.f;
+	float VictoryTimer = 0.f;
+	bool bDecided = false;
+	int32 Winner = INDEX_NONE;
+	void ApplyOptions(const FMilScenarioOptions& Options);
+	void IssueAIOrders(const UMilMapInfo& Map);
+};
+
+// Spielinstanz (F1-M1/M2): haelt die Aufstellung vom Menue bis zum Aufbau in der Karte; Start, Neustart, Rueckkehr ins Menue
+UCLASS()
+class MILSIMGAME_API UMilGameInstance : public UGameInstance
+{
+	GENERATED_BODY()
+
+public:
+	// Aufstellung merken (auch als "Letzte" fuer den Schnellstart) und die Karte oeffnen
+	bool StartScenario(const FMilScenarioSetup& InSetup, FString* OutError = nullptr);
+	bool RestartScenario();
+	void ReturnToMenu();
+	bool HasPendingSetup() const { return bHasSetup; }
+	const FMilScenarioSetup& GetPendingSetup() const { return PendingSetup; }
+	void ClearPendingSetup() { bHasSetup = false; }
+	// Aufstellung fuer diese Karte vorgemerkt (und die Karte laesst ihre Spawner aus)?
+	bool ShouldBuildIn(const UWorld* World, bool* bOutSuppressSpawners = nullptr) const;
+
+	static constexpr const TCHAR* MenuMap = TEXT("/Game/MilSim/Maps/L_MainMenu");
+	static constexpr const TCHAR* LastSetupName = TEXT("Letzte");
+
+private:
+	FMilScenarioSetup PendingSetup;
+	bool bHasSetup = false;
+};
