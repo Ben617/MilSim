@@ -73,6 +73,10 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	EMilAirReach AirReach = EMilAirReach::None;
 
+	// Drohnenabwehr (A-M12): Kleinzielradar bzw. Luftsprenggeschoss - die Waffe trifft auch kleine, langsame Luftziele
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	bool bSmallTargetCapable = false;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided")
 	bool bGuided = false;
 

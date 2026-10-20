@@ -210,6 +210,11 @@ private:
 	// Naechstes Fahrzeug entlang eines Strahls (INDEX_NONE, wenn keins vor MaxDistance)
 	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
 	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
+	// Flugabwehr (A-M12): Kann die Waffe das Fahrzeug als Luftziel ueberhaupt bekaempfen (Hoehenstufe) und wird es auf
+	// dieser Entfernung erkannt (Hoehenstufe und Zielgroesse)? Fahrzeuge am Boden gehen unveraendert durch.
+	bool CanEngageAirTarget(int32 VehicleIndex, EMilAirReach Reach, float Distance, float SightRange) const;
+	// Streuungsaufschlag gegen kleine Luftziele (A-M12); 1 gegen Bodenziele
+	float AirTargetDispersion(FMilVehicleId Target, bool bSmallTargetCapable) const;
 	void StepProjectiles(float StepSeconds, const FMilSpatialGrid& Grid);
 	// Lenkflugkoerper (A-M4)
 	bool LaunchGuided(const FVector& Muzzle, const FMilWeaponStats& Weapon, float Damage, float Penetration, int32 ShooterIndex, FMilVehicleId ShooterVehicle,

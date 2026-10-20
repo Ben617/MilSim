@@ -52,6 +52,31 @@ namespace MilSim::Air
 		}
 	}
 
+	float SizeDetectionFactor(EMilAirTargetSize Size)
+	{
+		switch (Size)
+		{
+		case EMilAirTargetSize::Micro: return 0.12f;	// Kleindrohne/FPV: erst auf wenige hundert Meter
+		case EMilAirTargetSize::Small: return 0.35f;
+		case EMilAirTargetSize::Medium: return 0.8f;
+		default: return 1.f;
+		}
+	}
+
+	float SizeDispersionFactor(EMilAirTargetSize Size, bool bSmallTargetFireControl)
+	{
+		float Factor = 1.f;
+		switch (Size)
+		{
+		case EMilAirTargetSize::Micro: Factor = 6.f; break;
+		case EMilAirTargetSize::Small: Factor = 3.f; break;
+		case EMilAirTargetSize::Medium: Factor = 1.5f; break;
+		default: Factor = 1.f; break;
+		}
+		// Kleinzielfeuerleitung (Kleinzielradar, Luftsprenggeschoss): der Aufschlag bleibt klein
+		return bSmallTargetFireControl ? 1.f + (Factor - 1.f) * 0.15f : Factor;
+	}
+
 	bool DefeatsMissile(int32& Remaining, float Chance, FRandomStream& Random)
 	{
 		if (Remaining <= 0 || Chance <= 0.f)

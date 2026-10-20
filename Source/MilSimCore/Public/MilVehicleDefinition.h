@@ -300,6 +300,10 @@ struct MILSIMCORE_API FMilVehicleFlightParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight")
 	EMilAltitudeBand DefaultBand = EMilAltitudeBand::Low;
 
+	// Zielgroesse fuer die Flugabwehr (A-M12): bestimmt Erfassbarkeit und Treffbarkeit
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight")
+	EMilAirTargetSize AirSize = EMilAirTargetSize::Medium;
+
 	// Taeuschkoerper (Flares/Chaff): Saetze und Wahrscheinlichkeit, dass ein Flugkoerper das Ziel verliert
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0"))
 	int32 Countermeasures = 0;

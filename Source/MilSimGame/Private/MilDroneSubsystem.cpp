@@ -1,5 +1,6 @@
 #include "MilDroneSubsystem.h"
 #include "Engine/World.h"
+#include "MilAirDefenseSubsystem.h"
 #include "MilAirMunition.h"
 #include "MilCombatSubsystem.h"
 #include "MilWeaponCycle.h"
@@ -105,6 +106,14 @@ bool UMilDroneSubsystem::HasLink(const FMilDroneState& State) const
 	{
 		return false;
 	}
+	// Stoergeraet der Gegenseite (A-M12): im Wirkradius bricht die Funkverbindung, auch bei Satellitenverbindung
+	if (const UMilAirDefenseSubsystem* AirDefense = GetWorld()->GetSubsystem<UMilAirDefenseSubsystem>())
+	{
+		if (AirDefense->IsJammed(State.Faction, Vehicles->GetStore().GetTransforms()[Index].Location))
+		{
+			return false;
+		}
+	}
 	const float Range = Vehicles->GetStore().GetDefinitions()[Index]->Drone.ControlRange;
 	if (Range <= 0.f)
 	{
@@ -151,6 +160,10 @@ void UMilDroneSubsystem::UpdateDrone(FMilDroneState& State, float StepSeconds)
 	if (!HasLink(State) && State.Task != EMilDroneTask::Returning)
 	{
 		State.Task = EMilDroneTask::Returning;
+		if (UMilAirDefenseSubsystem* AirDefense = GetWorld()->GetSubsystem<UMilAirDefenseSubsystem>())
+		{
+			AirDefense->NotifyLinkBroken();	// A-M12: Zaehler fuer die Abnahme
+		}
 		UE_LOG(LogMilSim, Log, TEXT("Drohne %s: Verbindung verloren, kehrt zurueck"), *State.Drone.ToString());
 	}
 	// Ziel nachfuehren

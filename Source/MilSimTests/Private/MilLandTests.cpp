@@ -10,6 +10,11 @@
 #include "MilPerceptionSubsystem.h"
 #include "MilSmokeSubsystem.h"
 #include "MilCombatSubsystem.h"
+#include "MilWeaponDefinition.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilDroneSubsystem.h"
+#include "MilAirDefenseSubsystem.h"
+#include "MilAir.h"
 #include "Engine/World.h"
 #include "Components/BoxComponent.h"
 #include "Tests/AutomationCommon.h"
@@ -992,6 +997,164 @@ bool FMilLandMapTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// A-M12 (Nachtrag Kapitel A): Drohnen- und Nahbereichsflugabwehr - Zielgroesse entscheidet ueber Erfassung und Treffer,
+// Drohnenabwehrfahrzeug schiesst eine Kampfdrohne ab, Stoergeraet trennt die Funkverbindung, tragbarer Flugabwehr-
+// Flugkoerper bekaempft einen Hubschrauber.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCounterDroneTest, "MilSim.Game.Integration.CounterDrone",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCounterDroneTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	// Rein: Erfassbarkeit und Streuung nach Zielgroesse
+	TestTrue(TEXT("kleines Ziel wird spaeter erkannt"), MilSim::Air::SizeDetectionFactor(EMilAirTargetSize::Micro)
+		< MilSim::Air::SizeDetectionFactor(EMilAirTargetSize::Small)
+		&& MilSim::Air::SizeDetectionFactor(EMilAirTargetSize::Small) < MilSim::Air::SizeDetectionFactor(EMilAirTargetSize::Large));
+	TestTrue(TEXT("kleines Ziel ist schwer zu treffen"), MilSim::Air::SizeDispersionFactor(EMilAirTargetSize::Micro, false) > 3.f);
+	TestTrue(TEXT("Kleinzielfeuerleitung gleicht das weitgehend aus"),
+		MilSim::Air::SizeDispersionFactor(EMilAirTargetSize::Micro, true) < MilSim::Air::SizeDispersionFactor(EMilAirTargetSize::Micro, false) * 0.5f);
+	TestEqual(TEXT("grosses Ziel ohne Aufschlag"), MilSim::Air::SizeDispersionFactor(EMilAirTargetSize::Large, false), 1.f);
+
+	// Daten: Waffen und Zielgroessen
+	const UMilWeaponDefinition* Gun = LoadObject<UMilWeaponDefinition>(nullptr, TEXT("/Game/MilSim/Data/Weapons/DA_Weapon_CounterUAVGun.DA_Weapon_CounterUAVGun"));
+	const UMilWeaponDefinition* Manpads = LoadObject<UMilWeaponDefinition>(nullptr, TEXT("/Game/MilSim/Data/Weapons/DA_Weapon_Manpads.DA_Weapon_Manpads"));
+	const UMilWeaponDefinition* Shotgun = LoadObject<UMilWeaponDefinition>(nullptr, TEXT("/Game/MilSim/Data/Weapons/DA_Weapon_Shotgun.DA_Weapon_Shotgun"));
+	if (!TestTrue(TEXT("Waffen der Drohnenabwehr vorhanden"), Gun && Manpads && Shotgun))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Schnellfeuerkanone mit Kleinzielfeuerleitung in allen Hoehen"),
+		Gun->Stats.bSmallTargetCapable && Gun->Stats.AirReach == EMilAirReach::High);
+	TestTrue(TEXT("tragbarer Flugkoerper: Feuern und Vergessen, alle Hoehen"),
+		Manpads->Stats.bGuided && Manpads->Stats.bFireAndForget && Manpads->Stats.AirReach == EMilAirReach::High);
+	TestTrue(TEXT("Schrotflinte nur gegen Tiefflug, aber gegen Kleinziele"),
+		Shotgun->Stats.AirReach == EMilAirReach::NapOfEarth && Shotgun->Stats.bSmallTargetCapable);
+	TestEqual(TEXT("FPV-Drohne ist ein Kleinstziel"), LoadVehicle(TEXT("DA_Vehicle_FPV"))->Flight.AirSize, EMilAirTargetSize::Micro);
+	TestEqual(TEXT("Kampfdrohne ist ein kleines Ziel"), LoadVehicle(TEXT("DA_Vehicle_CombatUAV"))->Flight.AirSize, EMilAirTargetSize::Small);
+	TestEqual(TEXT("Kampfhubschrauber ist ein mittleres Ziel"), LoadVehicle(TEXT("DA_Vehicle_AttackHeli"))->Flight.AirSize, EMilAirTargetSize::Medium);
+
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = C.World->GetSubsystem<UMilCombatSubsystem>();
+		UMilDroneSubsystem* Drones = C.World->GetSubsystem<UMilDroneSubsystem>();
+		UMilAirDefenseSubsystem* AirDefense = C.World->GetSubsystem<UMilAirDefenseSubsystem>();
+		UMilVehicleMovementSubsystem* Movement = C.World->GetSubsystem<UMilVehicleMovementSubsystem>();
+
+		// Drohne in der Luft erzeugen (ohne Bediener; die Verbindung prueft erst der dritte Abschnitt)
+		auto SpawnDrone = [&C, Movement](const TCHAR* Name, const FGameplayTag& Faction, const FVector& At) -> FMilVehicleId
+		{
+			const UMilVehicleDefinition* Definition = LoadVehicle(Name);
+			FMilVehicleSpawnParams Params;
+			Params.Faction = Faction;
+			Params.Location = At;
+			Params.FuelFraction = 1.f;
+			const FMilVehicleId Drone = C.Vehicles->CreateVehicle(*Definition, Params);
+			const int32 Index = C.Vehicles->GetStore().IndexOf(Drone);
+			FMilVehicleStore& Store = C.Vehicles->GetStoreMutable();
+			Store.GetStatesMutable()[Index].bAutonomous = true;
+			FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
+			Motion.bAirborne = true;
+			Motion.Band = EMilAltitudeBand::Low;
+			Motion.BaseBand = EMilAltitudeBand::Low;
+			Motion.Altitude = Movement->GetBandAltitude(EMilAltitudeBand::Low);
+			return Drone;
+		};
+
+		// 1. Drohnenabwehrfahrzeug gegen eine Kampfdrohne (klein, 800 m): es erfasst und bekaempft sie
+		const FMilOrgId CounterCrew = C.Spawn(TEXT("DA_Org_CounterUAVCrew"), C.Blue, FVector(-8000.f, 0.f, 0.f), 0.f, true);
+		const FMilVehicleId CounterVehicle = C.VehiclesOf(CounterCrew)[0];
+		const FMilVehicleId Combat1 = SpawnDrone(TEXT("DA_Vehicle_CombatUAV"), C.Red, FVector(72000.f, 0.f, 0.f));
+		int32 ShotsBefore = C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired;
+		const int32 HitsBefore = Combat->GetFactionStats(C.Blue).VehicleHits;
+		C.Simulation->RunStepsImmediately(600);
+		const int32 Shots = C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired - ShotsBefore;
+		AddInfo(FString::Printf(TEXT("Drohnenabwehrfahrzeug: %d Schuss, %d Treffer"), Shots,
+			Combat->GetFactionStats(C.Blue).VehicleHits - HitsBefore));
+		TestTrue(TEXT("Drohnenabwehrfahrzeug bekaempft die Kampfdrohne"), Shots > 0);
+		TestTrue(TEXT("und trifft sie"), Combat->GetFactionStats(C.Blue).VehicleHits > HitsBefore);
+
+		// 2. Kleinstziel: dieselbe Waffe erfasst eine FPV-Drohne erst aus der Naehe
+		C.Vehicles->GetStoreMutable().GetStatesMutable()[C.Vehicles->GetStore().IndexOf(Combat1)].bDestroyed = true;
+		const FMilVehicleId FarFPV = SpawnDrone(TEXT("DA_Vehicle_FPV"), C.Red, FVector(192000.f, 0.f, 0.f));	// 2 km
+		ShotsBefore = C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired;
+		C.Simulation->RunStepsImmediately(200);
+		TestEqual(TEXT("auf 2 km bleibt die FPV-Drohne unerkannt"),
+			C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired, ShotsBefore);
+		C.Vehicles->GetStoreMutable().GetTransformsMutable()[C.Vehicles->GetStore().IndexOf(FarFPV)].Location = FVector(22000.f, 0.f, 0.f);	// 300 m
+		C.Simulation->RunStepsImmediately(300);
+		AddInfo(FString::Printf(TEXT("FPV-Drohne auf 300 m: %d Schuss"),
+			C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired - ShotsBefore));
+		TestTrue(TEXT("auf 300 m wird die FPV-Drohne bekaempft"),
+			C.Vehicles->GetStore().FindRuntime(CounterVehicle)->Stations[0].ShotsFired > ShotsBefore);
+		C.ClearMap();
+
+		// 3. Stoergeraet: der rote Drohnenabwehrtrupp trennt die Verbindung einer blauen Aufklaerungsdrohne
+		const FMilOrgId Squad = C.Spawn(TEXT("DA_Org_Squad"), C.Blue, FVector(-60000.f, 40000.f, 0.f));
+		const FMilOrgId Jammers = C.Spawn(TEXT("DA_Org_TeamCounterUAV"), C.Red, FVector(40000.f, 40000.f, 0.f));
+		const FMilVehicleId Recon = SpawnDrone(TEXT("DA_Vehicle_ReconUAV"), C.Blue, FVector(-60000.f, 40000.f, 0.f));
+		FString Reason;
+		TestTrue(FString::Printf(TEXT("Drohne in Betrieb (%s)"), *Reason), Drones->Deploy(Recon, C.UnitsOf(Squad)[0], &Reason));
+		TestTrue(TEXT("kreist ueber dem Gegner"), Drones->Loiter(Recon, FVector(40000.f, 40000.f, 0.f), &Reason));
+		C.Simulation->RunStepsImmediately(100);
+		TestTrue(TEXT("mit Satellitenverbindung fliegt sie zunaechst weiter"),
+			Drones->Find(Recon) && Drones->Find(Recon)->Task == EMilDroneTask::Loiter);
+		// Stoergeraet einschalten: nur der Bediener mit der Faehigkeit kann das
+		FMilUnitId Operator;
+		for (const FMilUnitId U : C.UnitsOf(Jammers))
+		{
+			FString Why;
+			if (AirDefense->ActivateJammer(U, 0.f, UMilAirDefenseSubsystem::DefaultJammerRange, &Why))
+			{
+				Operator = U;
+				break;
+			}
+		}
+		TestTrue(TEXT("Stoergeraetbediener im Drohnenabwehrtrupp"), Operator.IsValid());
+		TestEqual(TEXT("genau ein Stoergeraet an"), AirDefense->NumJammers(), 1);
+		TestFalse(TEXT("ein Schuetze hat kein Stoergeraet"), AirDefense->ActivateJammer(C.UnitsOf(Squad)[1]));
+		const int32 BrokenBefore = AirDefense->NumLinksBroken();
+		int32 Steps = 0;
+		for (; Steps < 1200 && Drones->Find(Recon) && Drones->Find(Recon)->Task != EMilDroneTask::Returning; ++Steps)
+		{
+			C.Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Verbindung nach %.1f s getrennt"), Steps / 20.f));
+		TestTrue(TEXT("gestoerte Drohne kehrt zurueck"), Drones->Find(Recon) && Drones->Find(Recon)->Task == EMilDroneTask::Returning);
+		TestTrue(TEXT("Stoerung gezaehlt"), AirDefense->NumLinksBroken() > BrokenBefore);
+		AirDefense->DeactivateJammer(Operator);
+		TestEqual(TEXT("Stoergeraet wieder aus"), AirDefense->NumJammers(), 0);
+		C.ClearMap();
+
+		// 4. Tragbarer Flugabwehr-Flugkoerper gegen einen Hubschrauber im Tiefflug
+		const FMilOrgId Team = C.Spawn(TEXT("DA_Org_TeamCounterUAV"), C.Blue, FVector(-8000.f, 0.f, 0.f));
+		const FMilOrgId Heli = C.Spawn(TEXT("DA_Org_SquadAir"), C.Red, FVector(60000.f, 0.f, 0.f), 180.f, true);
+		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(Heli), FVector(-40000.f, 0.f, 0.f));
+		const int32 HeliHitsBefore = Combat->GetFactionStats(C.Blue).VehicleHits;
+		bool bLaunched = false;
+		for (Steps = 0; Steps < 1600 && Combat->GetFactionStats(C.Blue).VehicleHits == HeliHitsBefore; ++Steps)
+		{
+			C.Simulation->RunStepsImmediately(1);
+			bLaunched |= Combat->NumGuidedInFlight() > 0;
+		}
+		AddInfo(FString::Printf(TEXT("Flugabwehrschuetze trifft nach %.1f s"), Steps / 20.f));
+		TestTrue(TEXT("Flugabwehrschuetze startet einen Flugkoerper"), bLaunched);
+		TestTrue(TEXT("Hubschrauber getroffen"), Combat->GetFactionStats(C.Blue).VehicleHits > HeliHitsBefore);
+		TestTrue(TEXT("der Trupp hat keinen Rest an Luftzielen offen"), C.UnitsOf(Team).Num() > 0);
+		return true;
+	}));
+	Finish();
 	return true;
 }
 

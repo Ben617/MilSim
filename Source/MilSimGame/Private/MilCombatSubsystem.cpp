@@ -381,6 +381,11 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 					continue;
 				}
 				const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
+				// Flugabwehr (A-M12): Hoehenstufe und Zielgroesse entscheiden, ob der Soldat das Luftziel bekaempfen kann
+				if (!CanEngageAirTarget(v, Weapon.AirReach, Distance, SightRange))
+				{
+					continue;
+				}
 				if (Distance <= Weapon.EffectiveRange && Distance <= MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VehicleDef->Perception))
 				{
 					VehicleCandidates.Add({ Distance, v });
@@ -398,6 +403,36 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			UnitCombat.TargetVehicle = Best;
 		}
 	}
+}
+
+bool UMilCombatSubsystem::CanEngageAirTarget(int32 VehicleIndex, EMilAirReach Reach, float Distance, float SightRange) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const FMilVehicleMotion& Motion = VStore.GetMotions()[VehicleIndex];
+	if (!Motion.bAirborne)
+	{
+		return true;
+	}
+	// Hoehenstufe (C-M1): die Waffe muss so hoch wirken
+	if (!MilSim::Air::CanReach(Reach, Motion.Band))
+	{
+		return false;
+	}
+	// Erfassbarkeit (A-M12): Tiefflug deckt, Hoehe zeigt - und eine Kleindrohne faellt erst dicht vor dem Posten auf
+	const float Range = SightRange * MilSim::Air::DetectionFactor(Motion.Band)
+		* MilSim::Air::SizeDetectionFactor(VStore.GetDefinitions()[VehicleIndex]->Flight.AirSize);
+	return Distance <= Range;
+}
+
+float UMilCombatSubsystem::AirTargetDispersion(FMilVehicleId Target, bool bSmallTargetCapable) const
+{
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const int32 Index = VStore.IndexOf(Target);
+	if (Index == INDEX_NONE || !VStore.GetMotions()[Index].bAirborne)
+	{
+		return 1.f;
+	}
+	return MilSim::Air::SizeDispersionFactor(VStore.GetDefinitions()[Index]->Flight.AirSize, bSmallTargetCapable);
 }
 
 FVector UMilCombatSubsystem::GetVehicleAimPoint(int32 VehicleIndex) const
@@ -670,6 +705,7 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const F
 	{
 		Dispersion *= WoundedDispersionFactor;
 	}
+	Dispersion *= AirTargetDispersion(UnitCombat.TargetVehicle, Weapon.bSmallTargetCapable);	// A-M12: kleines Luftziel
 
 	const FVector Muzzle = Bases[Shooter] + FVector(0.f, 0.f, Heights[Shooter] * 0.85f);
 	const float Distance = FVector::Dist(Muzzle, Aim);
@@ -958,13 +994,12 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						{
 							continue;
 						}
-						// Hoehenstufe (C-M1): die Waffe muss so hoch wirken
-						if (VStore.GetMotions()[tv].bAirborne && !MilSim::Air::CanReach(StationDef.Weapon ? StationDef.Weapon->Stats.AirReach : EMilAirReach::None,
-							VStore.GetMotions()[tv].Band))
+						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
+						// Hoehenstufe (C-M1) und Erfassbarkeit nach Zielgroesse (A-M12)
+						if (!CanEngageAirTarget(tv, StationDef.Weapon ? StationDef.Weapon->Stats.AirReach : EMilAirReach::None, Distance, SightRange))
 						{
 							continue;
 						}
-						const float Distance = FVector::Dist(Muzzle, VStore.GetTransforms()[tv].Location);
 						if (Distance < BestDistance && Distance >= Station.Stats.MinRange && LineOfSightBudget > 0)
 						{
 							--LineOfSightBudget;
@@ -1105,7 +1140,8 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			const float Damage = AmmoDef ? AmmoDef->Damage : Station.Stats.Damage;
 			const float Penetration = AmmoDef ? AmmoDef->Penetration : Station.Stats.Penetration;
 			const float Dispersion = Station.Stats.DispersionDegrees * (FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f ? MovingDispersionFactor : 1.f)
-				* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[GunnerIndex], Store.GetStats()[GunnerIndex].Morale);
+				* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[GunnerIndex], Store.GetStats()[GunnerIndex].Morale)
+				* AirTargetDispersion(Station.TargetVehicle, Station.Stats.bSmallTargetCapable);	// A-M12: kleines Luftziel
 			if (Station.Stats.bGuided)
 			{
 				LaunchGuided(Muzzle, Station.Stats, Damage, Penetration, GunnerIndex, Identity.Id, Station.TargetVehicle, Faction);

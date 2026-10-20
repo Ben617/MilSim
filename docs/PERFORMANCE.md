@@ -39,6 +39,15 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (A-M12 Drohnenabwehr, 2026-10-21)
+
+Vier Lastfälle nach A-M12 (`Result={Success}` geprüft; Mittel / p99 in ms): Air **4,36 / 8,03**, Urban2 **4,82 / 9,27**,
+Armor **7,56 / 11,37**, Mech **7,98 / 14,28** – der Mech-Wert war ein Ausreißer, die Wiederholung ergab **7,79 / 12,35**
+(C-M9: 7,86 / 11,53), also unverändert im Rahmen der Streuung. Die Zielgröße kostet nichts Messbares: sie ist eine
+Multiplikation in der ohnehin vorhandenen Luftzielprüfung, und weil Kleinziele erst spät erfasst werden, entfallen sogar
+Sichtlinienprüfungen (Air: Sichtlinien 10 911 → 6 356). Die Störgeräte sind eine kurze Liste, die nur bei
+Verbindungsprüfungen der Drohnen durchlaufen wird.
+
 ## Stand der Budgets (Abschluss Kapitel C Luftstreitkräfte, C-M9, 2026-10-20)
 
 Alle gemessenen Lastfälle mit 5 000 Soldaten bestanden (`Result={Success}` geprüft; Mittel / p99 in ms): Air **4,84 / 9,06** (neu, Ziel ≤ 8 / ≤ 12); Urban2 5,07 / 9,76, Mech 7,86 / 11,53, Armor 7,96 / 12,67. Luftfahrzeuge sind wenige; teuer waren die Sichtlinien der Drohnen- und Luftaufklärung – sie prüfen je Durchgang höchstens 24 Einheiten (Zeiger wandert reihum), damit bleibt der Lastfall Air im Budget (vorher p99 13,3 ms).

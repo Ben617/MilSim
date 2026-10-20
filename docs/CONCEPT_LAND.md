@@ -198,7 +198,7 @@ Ursprüngliche Fragen:
 
 **Bekannte Einschränkungen:** Platzhalter-Darstellung (Quader je Abmessung, keine Modelle je Typ); Lenkflugkörper ohne eigenes Geschoss-Modell (Spur in der Debug-Anzeige, Explosion); Abbauen ohne eigene Dauer; Anhänger starr hinter dem Zugfahrzeug (keine Kurvenkinematik, kein Kollisionsweg); Fahrzeugartillerie feuert je Auftrag mit einem Fahrzeug (keine Batteriesalve); Radar/Flugabwehr gegen Hubschrauber (Flugzeuge/Drohnen mit Kapitel C); Fernmelde/ELOKA nur über den Befehlsverzug (KI-Seite hat keinen Verzug, Stören wirkt daher nur gegen den Spieler; volle Funkwirkung mit Kapitel G); Peilung meldet Führer ab Kompanie dauerhaft als „sendend“; Pionierpanzer baut nicht schneller; Instandsetzung nach dem Abschleppen ohne Beschleunigung; Verwundete ohne Moralwirkung und ohne eigene Darstellung (liegen wie Ausgefallene), Sanitätsfahrzeug nimmt Verwundete im Umkreis selbsttätig auf (kein eigener Befehl); Wechsellader nicht umgesetzt (Entscheidung); eingesessene Beobachter nutzen die Fahrzeugsicht aller Fahrzeuge (auch Jeep 1 000 m).
 
-## 10. Nachtrag: Flugabwehr gegen Drohnen und Kleinziele (Benutzer 2026-10-20, offen)
+## 10. Nachtrag: Flugabwehr gegen Drohnen und Kleinziele (A-M12, abgeschlossen 2026-10-21)
 
 Zusammen mit Kapitel C (Luftstreitkräfte) kommt eine **eigene Flugabwehr im Nahbereich** hinzu, die gegen Drohnen, Loitering Munition und tief fliegende Hubschrauber kämpft – die vorhandenen Systeme aus A-M7 (Flakpanzer, Starter, Feuerleitung) zielen auf Flugzeuge und Hubschrauber, nicht auf kleine, langsame Ziele.
 
@@ -209,5 +209,50 @@ Zusammen mit Kapitel C (Luftstreitkräfte) kommt eine **eigene Flugabwehr im Nah
 | Erkennung | Kleinziele haben geringe Erfassbarkeit: eigene Reichweite je Zielgröße, Geräusch als zweiter Weg |
 | Wirkung | hohe Trefferwahrscheinlichkeit gegen Drohnen, geringe gegen schnelle Flugzeuge – der Gegenspieler zu C-M5 (Drohnen) |
 
-Umsetzung als **A-M12** nach bzw. zusammen mit C-M5; die Gliederungen (Kapitel I) bekommen dann einen Drohnenabwehrzug.
+Umsetzung als **A-M12** nach Kapitel C; die Gliederungen (Kapitel I) bekommen einen Drohnenabwehrzug.
+
+### 10.1 Ergebnis A-M12 (2026-10-21)
+
+**Zielgröße als neue Eigenschaft.** `EMilAirTargetSize` (`Micro`, `Small`, `Medium`, `Large`) in `MilAir.h`, am Luftfahrzeug
+als `FMilVehicleFlightParams::AirSize`. Zwei Faktoren daraus:
+
+- `SizeDetectionFactor`: 0,12 / 0,35 / 0,8 / 1,0 auf die Erfassungsweite, multipliziert mit `DetectionFactor` der Höhenstufe.
+  Ein Kleinzielradar mit 4 km Grundreichweite sieht eine FPV-Drohne im Tiefflug also erst auf rund 300 m, einen
+  Kampfhubschrauber dagegen auf mehrere Kilometer.
+- `SizeDispersionFactor`: Aufschlag auf die Streuung (6 / 3 / 1,5 / 1,0). Eine Waffe mit **Kleinzielfeuerleitung**
+  (`FMilWeaponStats::bSmallTargetCapable`: Kleinzielradar, Luftsprenggeschoss) behält nur 15 % dieses Aufschlags.
+
+Beide Faktoren wirken an der Waffenstation **und** beim Soldaten; Soldaten prüfen seit A-M12 ebenfalls `CanReach`, ein
+Gewehr schießt also nicht mehr auf ein Flugzeug in großer Höhe.
+
+**Störgerät.** `UMilAirDefenseSubsystem` führt die eingeschalteten Störgeräte (`ActivateJammer`/`DeactivateJammer`,
+Bediener mit `MilSim.Ability.DroneJammer`, Wirkradius 1,5 km, wahlweise mit Laufzeit). `IsJammed` fragt das Drohnensystem
+(C-M5) in `HasLink` ab: im Wirkradius bricht die Verbindung auch bei Satellitenverbindung, die Drohne kehrt um. Fällt der
+Bediener aus, geht das Gerät aus. Das Subsystem läuft im Takt vor den Drohnen.
+
+**Neue Inhalte** (`Scripts/Python/create_counterdrone_content.py`):
+
+| Asset | Inhalt |
+|---|---|
+| `DA_Weapon_CounterUAVGun` | Schnellfeuerkanone 35 mm mit Luftsprenggeschoss und Kleinzielradar, 3 km, alle Höhen, Kleinzielfeuerleitung |
+| `DA_Weapon_Manpads` | Tragbarer Flugabwehr-Flugkörper, Feuern und Vergessen, 4 km, alle Höhen, ohne Kleinzielfeuerleitung |
+| `DA_Weapon_Shotgun` | Schrotflinte gegen FPV-Drohnen, 70 m, nur Tiefflug, Kleinzielfeuerleitung |
+| `DA_Vehicle_CounterUAV` | Drohnenabwehrfahrzeug mit dieser Kanone, Kleinzielradar (Sichtweite 4 km), Luftziele zuerst |
+| `DA_Unit_AirDefenseGunner`, `DA_Unit_DroneJammer`, `DA_Unit_CounterDroneShooter` | Flugabwehrschütze, Störgerätbediener, Drohnenabwehrschütze |
+| `DA_Org_TeamCounterUAV`, `DA_Org_CounterUAVCrew`, `DA_Org_CounterUAVZg` | Drohnenabwehrtrupp (2 Flugabwehrschützen, Störgerät, Schrotflinte), Fahrzeugbesatzung, Drohnenabwehrzug (2 Fahrzeuge, 2 Trupps) |
+
+Dazu ist die Zielgröße an allen 16 vorhandenen Luftfahrzeugen gesetzt (Klein-/FPV-Drohne `Micro`, übrige Drohnen `Small`,
+Hubschrauber und Kampf-/Erdkampfflugzeuge `Medium`, Transport- und Großflugzeuge `Large`).
+
+**Abnahme:** `MilSim.Game.Integration.CounterDrone` – das Drohnenabwehrfahrzeug bekämpft und trifft eine Kampfdrohne auf
+800 m, erfasst eine FPV-Drohne auf 2 km **nicht**, auf 300 m aber sehr wohl; das Störgerät des roten Drohnenabwehrtrupps
+trennt die Verbindung einer blauen Aufklärungsdrohne mit Satellitenverbindung (Umkehr nach 0,1 s), ein Schütze ohne
+Gerät kann es nicht einschalten; der Flugabwehrschütze startet einen Flugkörper und trifft einen Hubschrauber nach 4,8 s.
+231 Tests grün.
+
+**Bekannte Einschränkungen:** das Störgerät verrät sich noch nicht durch seine Abstrahlung (Peilung erst mit Kapitel G)
+und wirkt nicht auf Funk und Feueranforderung; Geräusch als zweiter Erfassungsweg gegen Kleinziele fehlt (nur Sicht- und
+Radarreichweite); die KI schaltet das Störgerät nicht von sich aus ein und weist Drohnenabwehrfahrzeuge keinem
+Luftverteidigungsraum zu; keine eigene Darstellung von Luftsprengpunkten; die Flugabwehr wirkt über die normale Zielsuche,
+ohne Feuerleitverbund zwischen mehreren Fahrzeugen.
 
