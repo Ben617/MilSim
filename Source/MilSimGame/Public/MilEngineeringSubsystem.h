@@ -197,6 +197,10 @@ public:
 	void LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except = FMilCommandId());
 	int32 FindBuildingAt(const FVector& Location, float Margin = 300.f) const;
 	int32 CountOccupants(int32 Structure, bool bInsideOnly = true) const;
+	// Begehbare Gebaeude (H2-M4): Laufweg eines Besetzers vom Eingang ueber Tueren und Treppen zu seinem Platz (leer = am Platz)
+	bool GetIndoorRoute(FMilUnitId Unit, TArray<FVector>& OutRoute) const;
+	int32 NumIndoorWalkers() const { return IndoorWalkers.Num(); }
+	static constexpr float IndoorWalkSpeed = 150.f;
 	// je Einheitenindex: 0 nicht im Gebaeude, 1 Fenster/Tuer/Dach, 2 innen (verdeckt)
 	TConstArrayView<uint8> GetBuildingMask() const { return BuildingMask; }
 	static constexpr float EnterRange = 1000.f;
@@ -273,7 +277,8 @@ private:
 	struct FDefuseTask { int32 IED = INDEX_NONE; TArray<FMilUnitId> Workers; float Progress = 0.f; FGameplayTag Faction; };
 	struct FPlaceTask { int32 IED = INDEX_NONE; FMilUnitId Worker; float Progress = 0.f; float IdleSeconds = 0.f; bool bExplosivesTaken = false; };
 	TArray<FPlaceTask> PlaceTasks;
-	struct FOccupant { int32 Structure = INDEX_NONE; int32 Slot = INDEX_NONE; bool bInside = false; float WaitSeconds = 0.f; FMilCommandId Approach; };
+	struct FOccupant { int32 Structure = INDEX_NONE; int32 Slot = INDEX_NONE; bool bInside = false; float WaitSeconds = 0.f; FMilCommandId Approach;
+		TArray<FVector> Route; int32 RouteIndex = 0; }; // Route: Laufweg im Gebaeude (H2-M4)
 	TMap<FMilUnitId, FOccupant> Occupants;
 	struct FClearTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Attackers; FGameplayTag Faction; int32 Floor = 0; bool bAtDoor = false;
 		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0; };
@@ -283,6 +288,10 @@ private:
 	TArray<uint8> BuildingMask;
 	void UpdateBuildingOccupants();
 	void PlaceOccupant(int32 UnitIndex, const FMilStructureState& Structure, const FMilStructureSlot& Slot);
+	// Begehbare Gebaeude (H2-M4): Raumgraph des Grundrisses (Generator H2-M3) -> Wegpunkte in Weltkoordinaten; false = kein Grundriss
+	bool BuildIndoorRoute(const FMilStructureState& Structure, const FVector& From, const FMilStructureSlot& Slot, TArray<FVector>& OutRoute) const;
+	void UpdateIndoorWalkers(float StepSeconds);
+	TArray<FMilUnitId> IndoorWalkers;
 	FVector NearestEntrance(const FMilStructureState& Structure, const FVector& From) const;
 	void UpdatePlacing();
 	TSet<FMilOrgId> AIMineOrgs;

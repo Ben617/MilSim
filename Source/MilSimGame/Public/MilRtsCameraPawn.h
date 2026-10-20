@@ -32,6 +32,13 @@ public:
 
 	float GetCurrentArmLength() const;
 
+	// Begehbare Gebaeude (H2-M4): unter diesem Zoomabstand werden Gebaeude nahe dem Fokus aufgeschnitten (0 = aus)
+	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))
+	float CutawayArmLength = 4000.f;
+
+	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))
+	float CutawayRadius = 3500.f;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -118,4 +125,8 @@ private:
 	float TargetArmLength = 0.f;
 	float Yaw = 0.f;
 	float Pitch = 0.f;
+private:
+	void UpdateCutaway(float DeltaSeconds);
+	float CutawayTimer = 0.f;
+	TArray<TWeakObjectPtr<class AMilStructureActor>> CutActors;
 };

@@ -1,4 +1,6 @@
 #include "MilRtsCameraPawn.h"
+#include "MilStructureActor.h"
+#include "EngineUtils.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -53,6 +55,7 @@ void AMilRtsCameraPawn::BeginPlay()
 void AMilRtsCameraPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateCutaway(DeltaSeconds);
 
 	// Kartenrand-Scrollen
 	FVector2D Pan = PendingPan;
@@ -163,4 +166,35 @@ void AMilRtsCameraPawn::SnapToGround()
 	{
 		SetActorLocation(FVector(Location.X, Location.Y, Hit.ImpactPoint.Z));
 	}
+}
+
+void AMilRtsCameraPawn::UpdateCutaway(float DeltaSeconds)
+{
+	CutawayTimer -= DeltaSeconds;
+	if (CutawayTimer > 0.f)
+	{
+		return;
+	}
+	CutawayTimer = 0.25f;
+	TArray<TWeakObjectPtr<AMilStructureActor>> Cut;
+	if (CutawayArmLength > 0.f && GetCurrentArmLength() < CutawayArmLength)
+	{
+		const FVector Focus = GetActorLocation();
+		for (TActorIterator<AMilStructureActor> It(GetWorld()); It; ++It)
+		{
+			if (FVector::DistSquared2D(It->GetActorLocation(), Focus) < FMath::Square(CutawayRadius))
+			{
+				It->SetCutaway(true);
+				Cut.Add(*It);
+			}
+		}
+	}
+	for (const TWeakObjectPtr<AMilStructureActor>& Actor : CutActors)
+	{
+		if (Actor.IsValid() && !Cut.Contains(Actor))
+		{
+			Actor->SetCutaway(false);
+		}
+	}
+	CutActors = MoveTemp(Cut);
 }

@@ -211,7 +211,8 @@ bool FMilOccupyIntegrationTest::RunTest(const FString& Parameters)
 		Submit(Red, MilSimTags::Command_SetROE, AllRed, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
 		TestTrue(TEXT("Besetzen angenommen"), Submit(Blue, MilSimTags::Command_Occupy, BlueUnits, Center));
 		int32 Steps = 0;
-		for (; Steps < 1200 && Engineering->CountOccupants(Building) < BlueUnits.Num(); ++Steps)
+		// H2-M4: bis alle im Haus sind und ihre Plaetze erreicht haben (Laufwege ueber Tueren und Treppe)
+		for (; Steps < 1800 && (Engineering->CountOccupants(Building) < BlueUnits.Num() || Engineering->NumIndoorWalkers() > 0); ++Steps)
 		{
 			Simulation->RunStepsImmediately(1);
 		}
@@ -381,7 +382,7 @@ bool FMilBuildingDamageIntegrationTest::RunTest(const FString& Parameters)
 		TArray<FMilUnitId> RedUnits;
 		Orgs->GetModel().CollectUnitsRecursive(RedSquad, RedUnits);
 		Engineering->StartOccupy(RedUnits, Center, Red);
-		for (int32 Steps = 0; Steps < 1200 && Engineering->CountOccupants(*Building) < RedUnits.Num(); ++Steps) { Simulation->RunStepsImmediately(1); }
+		for (int32 Steps = 0; Steps < 1800 && (Engineering->CountOccupants(*Building) < RedUnits.Num() || Engineering->NumIndoorWalkers() > 0); ++Steps) { Simulation->RunStepsImmediately(1); }
 		const int32 Inside = Engineering->CountOccupants(*Building);
 		int32 Upstairs = 0;
 		for (const FMilUnitId U : RedUnits) { Upstairs += Store.FindTransform(U)->Location.Z > 200.f ? 1 : 0; }

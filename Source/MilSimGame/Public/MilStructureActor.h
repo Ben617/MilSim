@@ -39,6 +39,9 @@ public:
 	void SetRubble();
 	// Gebaeude (H-M4): teilweise eingestuerzt - nur noch Floors Geschosse
 	void SetStandingFloors(int32 Floors);
+	// Begehbare Gebaeude (H2-M4): Schnittansicht beim Hineinzoomen - Wuerfel ausgeblendet, Grundriss des Erdgeschosses als niedrige Waende
+	void SetCutaway(bool bCut);
+	bool IsCutaway() const { return bCutaway; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -61,6 +64,10 @@ private:
 	// Gebaeude (H-M1, PLATZHALTER): dunkle Marken an Fenstern und Tueren, Geschossbaender
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UInstancedStaticMeshComponent> Openings;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> FloorPlan;
+	bool bCutaway = false;
 
 	int32 StructureIndex = INDEX_NONE;
 };

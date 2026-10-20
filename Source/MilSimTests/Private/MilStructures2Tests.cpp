@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilStructureActor.h"
 #include "MilBuildingLayout.h"
 #include "MilGameplayTags.h"
 #include "MilCommandSubsystem.h"
@@ -331,6 +332,88 @@ bool FMilBuildingGeneratorTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("%s: %d Raeume, %d Tueren, %d Treppen, %d Oeffnungen, %d Plaetze"), Name, L.Rooms.Num(), L.Doors.Num(), L.Stairs.Num(),
 			L.Openings.Num(), L.Slots.Num()));
 	}
+	return true;
+}
+
+// H2-M4: begehbare Gebaeude - Gruppe besetzt ein Wohnhaus, laeuft vom Eingang ueber Tueren und die Treppe zu ihren Plaetzen (auch im
+// Obergeschoss und auf dem Dach), kommt nach und nach an; Schnittansicht schaltet die Darstellung um
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWalkableBuildingTest, "MilSim.Game.Integration.WalkableBuilding",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWalkableBuildingTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		ClearMap(W);
+		const UMilStructureDefinition* House = LoadStructure(TEXT("DA_Building_House"));
+		if (!TestTrue(TEXT("Wohnhaus mit zwei Geschossen"), House && House->Floors == 2))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, 5000.f, 0.f);
+		const FTransform Transform(FRotator::ZeroRotator, Center + FVector(0.f, 0.f, House->GetTotalHeight() * 0.5f));
+		AMilStructureActor* Actor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+		Actor->Definition = House;
+		Actor->FinishSpawning(Transform);
+		const int32 Building = Actor->GetStructureIndex();
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+		TArray<FMilUnitId> Squad;
+		W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_Squad"), FVector(-6000.f, 5000.f, 0.f), false), Squad);
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const int32 Accepted = Engineering->StartOccupy(Squad, Center, Blue);
+		TestTrue(FString::Printf(TEXT("Besetzen angenommen (%d)"), Accepted), Accepted > 0);
+		// Eintreten abwarten: Laufwege im Gebaeude
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		bool bUpstairsRoute = false, bWalked = false;
+		float MaxWalkers = 0.f;
+		for (int32 Step = 0; Step < 2400; ++Step)
+		{
+			Simulation->RunStepsImmediately(1);
+			MaxWalkers = FMath::Max(MaxWalkers, static_cast<float>(Engineering->NumIndoorWalkers()));
+			for (const FMilUnitId U : Squad)
+			{
+				TArray<FVector> Route;
+				if (Engineering->GetIndoorRoute(U, Route))
+				{
+					bWalked = true;
+					bUpstairsRoute |= Route.ContainsByPredicate([&](const FVector& P) { return P.Z > Center.Z + House->FloorHeight * 0.9f; });
+				}
+			}
+			if (Step > 200 && Engineering->NumIndoorWalkers() == 0 && Engineering->CountOccupants(Building) == Accepted)
+			{
+				break;
+			}
+		}
+		TestTrue(TEXT("Soldaten laufen im Gebaeude zu ihren Plaetzen"), bWalked);
+		TestTrue(TEXT("Laufweg fuehrt die Treppe hinauf"), bUpstairsRoute);
+		TestTrue(FString::Printf(TEXT("mehrere gleichzeitig unterwegs (%.0f)"), MaxWalkers), MaxWalkers >= 2.f);
+		TestEqual(TEXT("alle angekommen"), Engineering->NumIndoorWalkers(), 0);
+		TestEqual(TEXT("alle im Gebaeude"), Engineering->CountOccupants(Building), Accepted);
+		int32 Upstairs = 0;
+		for (const FMilUnitId U : Squad) { Upstairs += Store.FindTransform(U)->Location.Z > Center.Z + House->FloorHeight * 0.9f ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Plaetze im Obergeschoss bzw. auf dem Dach besetzt (%d)"), Upstairs), Upstairs > 0);
+		// Schnittansicht
+		Actor->SetCutaway(true);
+		TestTrue(TEXT("Schnittansicht an"), Actor->IsCutaway());
+		Actor->SetCutaway(false);
+		TestFalse(TEXT("Schnittansicht aus"), Actor->IsCutaway());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }
 

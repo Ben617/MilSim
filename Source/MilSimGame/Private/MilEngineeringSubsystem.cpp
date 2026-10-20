@@ -76,6 +76,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 
 void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 {
+	UpdateIndoorWalkers(StepSeconds); // jeden Schritt (fluessige Bewegung), nur Soldaten auf dem Weg zum Platz
 	Accumulator += StepSeconds;
 	if (Accumulator < UpdateSeconds)
 	{
@@ -1797,6 +1798,145 @@ void UMilEngineeringSubsystem::PlaceOccupant(int32 UnitIndex, const FMilStructur
 	Store.GetMovementsMutable()[UnitIndex].DesiredSpeed = 0.f;
 }
 
+bool UMilEngineeringSubsystem::BuildIndoorRoute(const FMilStructureState& Structure, const FVector& From, const FMilStructureSlot& Slot, TArray<FVector>& OutRoute) const
+{
+	OutRoute.Reset();
+	const UMilStructureDefinition& Definition = *Structure.Definition;
+	if (Definition.Floors <= 0 || Structure.GetStandingFloors() < Definition.Floors)
+	{
+		return false; // Feldbefestigung bzw. teilweise eingestuerzt: direkt an den Platz
+	}
+	const FMilBuildingLayout& Layout = Definition.GetLayout();
+	if (Layout.Rooms.IsEmpty())
+	{
+		return false;
+	}
+	const FTransform Frame(FRotator(0.f, Structure.Yaw, 0.f), Structure.Location);
+	auto ToWorld = [&](const FVector2D& P, float Floor) { return Frame.TransformPosition(FVector(P.X, P.Y, Floor * Definition.FloorHeight)); };
+	const FVector2D Half = Definition.HalfExtent - FVector2D(1.f);
+	auto Clamp = [&](const FVector2D& P) { return FVector2D(FMath::Clamp(P.X, -Half.X, Half.X), FMath::Clamp(P.Y, -Half.Y, Half.Y)); };
+	// Eingangsraum: naechste Tuer nach aussen (Durchbruch bzw. ohne Tuer: Raum am Eintrittsort)
+	const FVector Local3 = Frame.InverseTransformPosition(From);
+	const FVector2D Local(Local3.X, Local3.Y);
+	int32 Entry = INDEX_NONE;
+	FVector2D EntryPoint = Clamp(Local);
+	double Best = FMath::Square(600.0);
+	for (const FMilBuildingDoor& Door : Layout.Doors)
+	{
+		const double D = FVector2D::DistSquared(Door.Position, Local);
+		if (Door.RoomB == INDEX_NONE && D < Best)
+		{
+			Best = D;
+			Entry = Door.RoomA;
+			EntryPoint = Door.Position;
+		}
+	}
+	if (Entry == INDEX_NONE)
+	{
+		Entry = Layout.RoomAt(0, EntryPoint);
+	}
+	// Zielraum: Raum des Platzes; Dach = Treppenhaus im obersten Geschoss
+	int32 Goal = INDEX_NONE;
+	if (Slot.Floor >= Layout.Floors)
+	{
+		const FMilBuildingStair* Roof = Layout.Stairs.FindByPredicate([](const FMilBuildingStair& S) { return S.UpperRoom == INDEX_NONE; });
+		Goal = Roof ? Roof->LowerRoom : Layout.RoomAt(Layout.Floors - 1, Clamp(Slot.Offset));
+	}
+	else
+	{
+		Goal = Layout.RoomAt(Slot.Floor, Clamp(Slot.Offset));
+	}
+	TArray<int32> Rooms;
+	if (Entry == INDEX_NONE || Goal == INDEX_NONE || !MilSim::Building::FindRoomPath(Layout, Entry, Goal, Rooms))
+	{
+		return false;
+	}
+	OutRoute.Add(ToWorld(EntryPoint, 0.f));
+	OutRoute.Add(ToWorld(Layout.Rooms[Rooms[0]].Center(), Layout.Rooms[Rooms[0]].Floor));
+	for (int32 k = 1; k < Rooms.Num(); ++k)
+	{
+		const FMilBuildingRoom& Prev = Layout.Rooms[Rooms[k - 1]];
+		const FMilBuildingRoom& Room = Layout.Rooms[Rooms[k]];
+		if (Prev.Floor == Room.Floor)
+		{
+			// durch die Tuer
+			const FMilBuildingDoor* Door = Layout.Doors.FindByPredicate([&](const FMilBuildingDoor& D)
+				{ return (D.RoomA == Rooms[k - 1] && D.RoomB == Rooms[k]) || (D.RoomB == Rooms[k - 1] && D.RoomA == Rooms[k]); });
+			if (Door)
+			{
+				OutRoute.Add(ToWorld(Door->Position, Room.Floor));
+			}
+		}
+		// Treppe: von Treppenhaus zu Treppenhaus als Rampe (Mittelpunkt zu Mittelpunkt)
+		OutRoute.Add(ToWorld(Room.Center(), Room.Floor));
+	}
+	if (Slot.Floor >= Layout.Floors)
+	{
+		OutRoute.Add(ToWorld(Layout.Rooms[Goal].Center(), static_cast<float>(Layout.Floors))); // Treppe aufs Dach
+	}
+	OutRoute.Add(MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Definition.FloorHeight));
+	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateIndoorWalkers(float StepSeconds)
+{
+	if (IndoorWalkers.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (int32 k = IndoorWalkers.Num() - 1; k >= 0; --k)
+	{
+		FOccupant* Occupant = Occupants.Find(IndoorWalkers[k]);
+		const int32 i = Store.IndexOf(IndoorWalkers[k]);
+		if (!Occupant || i == INDEX_NONE || Occupant->Route.IsEmpty() || !Structures.IsValidIndex(Occupant->Structure) || Structures[Occupant->Structure].bDestroyed
+			|| !MilSim::Health::CanAct(Store.GetHealth()[i]))
+		{
+			if (Occupant)
+			{
+				Occupant->Route.Reset();
+			}
+			IndoorWalkers.RemoveAtSwap(k, EAllowShrinking::No);
+			continue;
+		}
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		float Budget = IndoorWalkSpeed * StepSeconds;
+		while (Budget > 0.f && Occupant->Route.IsValidIndex(Occupant->RouteIndex))
+		{
+			const FVector Delta = Occupant->Route[Occupant->RouteIndex] - Transform.Location;
+			const float Distance = static_cast<float>(Delta.Size());
+			if (Distance <= Budget)
+			{
+				Transform.Location = Occupant->Route[Occupant->RouteIndex++];
+				Budget -= Distance;
+			}
+			else
+			{
+				Transform.Location += Delta / Distance * Budget;
+				Transform.Yaw = Delta.Rotation().Yaw;
+				Budget = 0.f;
+			}
+		}
+		Store.GetPathsMutable()[i].Reset();
+		Store.GetMovementsMutable()[i].Velocity = FVector::ZeroVector;
+		Store.GetMovementsMutable()[i].DesiredSpeed = 0.f;
+		if (!Occupant->Route.IsValidIndex(Occupant->RouteIndex))
+		{
+			Occupant->Route.Reset();
+			const FMilStructureState& Structure = Structures[Occupant->Structure];
+			PlaceOccupant(i, Structure, Structure.Definition->Slots[Occupant->Slot]);
+			IndoorWalkers.RemoveAtSwap(k, EAllowShrinking::No);
+		}
+	}
+}
+
+bool UMilEngineeringSubsystem::GetIndoorRoute(FMilUnitId Unit, TArray<FVector>& OutRoute) const
+{
+	const FOccupant* Occupant = Occupants.Find(Unit);
+	OutRoute = Occupant ? Occupant->Route : TArray<FVector>();
+	return !OutRoute.IsEmpty();
+}
+
 void UMilEngineeringSubsystem::LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except)
 {
 	if (Occupants.IsEmpty())
@@ -1874,7 +2014,20 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 			{
 				Occupant.bInside = true;
 				Entered.Add(Pair.Key);
-				PlaceOccupant(i, Structure, Slot);
+				// H2-M4: ueber Tueren und Treppen zum Platz laufen (ohne Grundriss wie bisher direkt an den Platz)
+				Occupant.Route.Reset();
+				Occupant.RouteIndex = 0;
+				if (BuildIndoorRoute(Structure, Location, Slot, Occupant.Route))
+				{
+					IndoorWalkers.AddUnique(Pair.Key);
+					UnitSubsystem->GetStoreMutable().GetPathsMutable()[i].Reset();
+					UnitSubsystem->GetStoreMutable().GetMovementsMutable()[i].Velocity = FVector::ZeroVector;
+					UnitSubsystem->GetStoreMutable().GetMovementsMutable()[i].DesiredSpeed = 0.f;
+				}
+				else
+				{
+					PlaceOccupant(i, Structure, Slot);
+				}
 			}
 			else if (Occupant.WaitSeconds > 180.f)
 			{
@@ -1884,8 +2037,8 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 		}
 		BuildingMask[i] = Slot.Kind == EMilSlotKind::Interior ? 2 : 1;
 		Hidden[i] = Slot.Kind == EMilSlotKind::Interior ? 1 : 0;
-		// Platz halten (Bewegung und Formation sind fuer Besetzer aus)
-		if (!Store.GetTransforms()[i].Location.Equals(MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Structure.Definition->FloorHeight), 5.f))
+		// Platz halten (Bewegung und Formation sind fuer Besetzer aus); unterwegs zum Platz laeuft UpdateIndoorWalkers
+		if (Occupant.Route.IsEmpty() && !Store.GetTransforms()[i].Location.Equals(MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Structure.Definition->FloorHeight), 5.f))
 		{
 			PlaceOccupant(i, Structure, Slot);
 		}

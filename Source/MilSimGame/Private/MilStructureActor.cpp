@@ -192,3 +192,47 @@ void AMilStructureActor::SetStandingFloors(int32 Floors)
 	}
 }
 
+void AMilStructureActor::SetCutaway(bool bCut)
+{
+	if (bCutaway == bCut || !Definition || Definition->Floors <= 0)
+	{
+		return;
+	}
+	bCutaway = bCut;
+	if (bCut && !FloorPlan)
+	{
+		// Grundriss des Erdgeschosses (Generator H2-M3): je Raum vier niedrige Wandstuecke (PLATZHALTER)
+		FloorPlan = NewObject<UInstancedStaticMeshComponent>(this, TEXT("FloorPlan"), RF_Transient);
+		FloorPlan->SetupAttachment(Mesh);
+		FloorPlan->SetAbsolute(false, false, true);
+		FloorPlan->SetStaticMesh(Mesh->GetStaticMesh());
+		FloorPlan->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FloorPlan->SetCanEverAffectNavigation(false);
+		FloorPlan->SetCastShadow(false);
+		FloorPlan->RegisterComponent();
+		const float Bottom = -Mesh->GetRelativeScale3D().Z * 50.f;
+		constexpr float WallHeight = 120.f, Thickness = 20.f;
+		for (const FMilBuildingRoom& Room : Definition->GetLayout().Rooms)
+		{
+			if (Room.Floor != 0)
+			{
+				continue;
+			}
+			const FVector2D Size = Room.Max - Room.Min;
+			const FVector2D C = Room.Center();
+			const float Z = Bottom + WallHeight * 0.5f;
+			FloorPlan->AddInstance(FTransform(FRotator::ZeroRotator, FVector(C.X, Room.Min.Y, Z), FVector(Size.X, Thickness, WallHeight) / 100.f));
+			FloorPlan->AddInstance(FTransform(FRotator::ZeroRotator, FVector(C.X, Room.Max.Y, Z), FVector(Size.X, Thickness, WallHeight) / 100.f));
+			FloorPlan->AddInstance(FTransform(FRotator::ZeroRotator, FVector(Room.Min.X, C.Y, Z), FVector(Thickness, Size.Y, WallHeight) / 100.f));
+			FloorPlan->AddInstance(FTransform(FRotator::ZeroRotator, FVector(Room.Max.X, C.Y, Z), FVector(Thickness, Size.Y, WallHeight) / 100.f));
+		}
+		FloorPlan->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B) * 0.8f);
+	}
+	// Wuerfel nur unsichtbar (Kollision fuer Sicht und Schuss bleibt), Marken mit
+	Mesh->SetVisibility(!bCut, false);
+	Openings->SetVisibility(!bCut);
+	if (FloorPlan)
+	{
+		FloorPlan->SetVisibility(bCut);
+	}
+}
