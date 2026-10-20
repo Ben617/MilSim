@@ -1,37 +1,84 @@
 # CONCEPT_SEA.md – Kapitel B: Seestreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §8 offen.** Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
+Stand: 2026-10-20. **Detailkonzept, Entscheidungen §8 offen.** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
 
 **Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B braucht eine **Küstenübungskarte** (Meer ~4×4 km, Strand, Hafen, Flussmündung). Die volle Wirkung (Fregatten, U-Boote) erst mit der großen Karte (Phase 7). Alle Typen generisch und als Platzhalter.
 
 ## 1. Typenkatalog
 
+Der Benutzer hat (2026-10-20) eine umfangreiche Liste von Schiffstypen vorgegeben (Boote, U-Boote, Minenfahrzeuge, Kampfschiffe, Kreuzer, Panzer-/Großkampfschiffe, Träger, Zerstörer, Hilfsschiffe, Landungsfahrzeuge, Spezial-/Arbeitsschiffe) mit dem Hinweis „fasse gerne zusammen“. Daraus wird der folgende Katalog: **verwandte Typen sind zu einer generischen Klasse mit Rollenvarianten zusammengefasst**, rein historische Klassen (Linienschiff, Panzerschiff, Panzer-/Torpedo-/Hilfs-/Kolonialkreuzer, Monitor, Sperrbrecher, Dynamitkanonenkreuzer …) stehen unter §1.8 als Epochen-Erweiterung. Alles generisch, Platzhalterdarstellung.
+
 ### 1.1 Kleinfahrzeuge (Fluss, Küste)
 
-| Typ | Länge | Besatzung / Plätze | Bewaffnung | Rolle |
+| Typ | Länge | Besatzung / Plätze | Bewaffnung | Rolle | fasst zusammen |
+|---|---|---|---|---|---|
+| Schlauchboot | 5 m | 1 / 6 | – | Infanterie übersetzen, Kommandoeinsatz (leise) | – |
+| Sturmboot | 8 m | 2 / 10 | MG | schnelles Übersetzen, Flusskampf | – |
+| Patrouillenboot (PB) | 15 m | 4 | MK + MG | vorhanden; Küstensicherung, Flussüberwachung | Lotsen- und Festmacherboot als zivile Variante |
+| Schnellboot (P) | 40 m | 20 | Geschütz 76 mm, 4 Seezielflugkörper **oder** 4 Torpedos | Seezielbekämpfung küstennah | Flugkörperschnellboot, Torpedoboot, Kanonenboot (Bewaffnungsvariante) |
+| Luftkissenboot | 25 m | 5 / 1 Fahrzeug | MG | sehr schnell, fährt über Strand und Watt | Gleitflächen- und Tragflügelboot (Antriebsvariante: schnell, seegangsempfindlich) |
+| Geleitboot | 60 m | 40 | Geschütz 57 mm, Wasserbomben, Sonar | Begleitschutz, U-Jagd im Flachwasser | Aviso, Flottendienstboot (Sensorvariante) |
+
+### 1.2 Minenkriegführung
+
+| Typ | Länge | Besatzung | Gerät | Rolle | fasst zusammen |
+|---|---|---|---|---|---|
+| Minenleger (ML) | 70 m | 40 | Minenschacht (bis 100 Seeminen) | Minensperren legen (Hafeneinfahrt, Fahrrinne) | Minenkreuzer |
+| Minenjagdboot (MSW) | 50 m | 30 | Sonar, Räumdrohne, Räumgerät | Seeminen suchen, jagen und räumen | Minensuch- und Minenräumboot, Minenabwehrfahrzeug |
+
+### 1.3 Kampfschiffe (Überwasser)
+
+| Typ | Länge | Besatzung | Bewaffnung / Sensoren | Rolle | fasst zusammen |
+|---|---|---|---|---|---|
+| Korvette | 90 m | 60 | Geschütz 76 mm, Seezielflugkörper, Nahbereichsabwehr, Radar | Küstengewässer, Feuerunterstützung an Land | – |
+| Fregatte | 140 m | 150 | Geschütz 127 mm, Seeziel- und Flugabwehrflugkörper, Bordhubschrauber, Sonar | Luftverteidigung, U-Jagd, Feuerunterstützung | Geleitzerstörer (DE) |
+| Zerstörer (DD/DDG/DDH) | 160 m | 250 | Geschütz 127 mm, Flugabwehr- und Seezielflugkörper in Senkrechtstartanlage, 2 Bordhubschrauber, Sonar | Flottenluftverteidigung, Landzielbeschuss, U-Jagd | Lenkwaffenzerstörer, Zerstörer mit Hubschrauber, Großzerstörer |
+| Kreuzer | 180 m | 400 | wie Zerstörer, mehr Startzellen; Rollenvariante **Luftabwehr** (CLAA) oder **Mehrzweck** (CG) | schwimmender Flugabwehrschirm, Marschflugkörper gegen Landziele | Lenkwaffen-, Flak-, Flotten-, Aufklärungskreuzer, leichter und schwerer Kreuzer |
+| Feuerunterstützungsschiff | 100 m | 80 | 2 Geschütze 155 mm, Raketenwerfer, flacher Tiefgang | Artillerie für die Landung dicht unter Land | Monitor, Küstenpanzerschiff, schwimmende Batterie (moderne Lesart) |
+
+### 1.4 U-Boote
+
+| Typ | Länge | Besatzung | Bewaffnung / Sensoren | Rolle | fasst zusammen |
+|---|---|---|---|---|---|
+| Jagd-U-Boot (konventionell) | 60 m | 30 | Torpedos, Seezielflugkörper (getaucht startbar), Sonar | verdeckte Seekriegsführung, Aufklärung, Kommandotrupps absetzen | U-Boot-Klasse X |
+| Atom-Jagd-U-Boot (SSN) | 100 m | 100 | mehr Torpedos, Marschflugkörper gegen Landziele | lange Verweildauer, schnell; Landzielangriff aus der Tiefe | U-Kreuzer |
+| Strategisches U-Boot (SSBN) | 150 m | 130 | ballistische Flugkörper | **nicht spielbar auf der Karte**: nur Szenariomittel (Abschuss von außerhalb) bzw. Hintergrund | – |
+
+### 1.5 Träger und Luftfahrzeugschiffe
+
+| Typ | Länge | Besatzung | Luftfahrzeuge | Rolle | fasst zusammen |
+|---|---|---|---|---|---|
+| Hubschrauberträger / amphibisches Angriffsschiff (LPH/LHD) | 230 m | 1 000 / 800 Soldaten | 12–20 Hubschrauber, Landungsboote im Dock | Kern der Landung: Luftlandung und Anlandung aus einer Hand (Kapitel C) | Flugdeckkreuzer, Flugzeugmutterschiff |
+| Leichter Flugzeugträger (CVL) | 200 m | 700 | 10–15 Kampfflugzeuge (Senkrechtstarter) bzw. Hubschrauber | begrenzte Luftunterstützung von See | Geleitflugzeugträger (CVE) |
+| Drohnenträger (UXV) | 150 m | 200 | 20–40 Drohnen | Aufklärung und Kampfdrohnen von See (Kapitel C) | – |
+| Flottenflugzeugträger (CV/CVN) | 330 m | 5 000 | 60–80 Luftfahrzeuge | **außerhalb der Karte** als Quelle der Luftunterstützung (Anforderung, Kapitel C) | – |
+
+### 1.6 Landungsfahrzeuge
+
+| Typ | Besatzung / Laderaum | Bewaffnung | Rolle | fasst zusammen |
 |---|---|---|---|---|
-| Schlauchboot | 5 m | 1 / 6 | – | Infanterie übersetzen, Kommandoeinsatz (leise) |
-| Sturmboot | 8 m | 2 / 10 | MG | schnelles Übersetzen, Flusskampf (Ausbau des Patrouillenboots) |
-| Patrouillenboot | 15 m | 4 | MK + MG | vorhanden; Küstensicherung |
-| Schnellboot | 40 m | 20 | Schiffsgeschütz 76 mm, Seezielflugkörper (4) | Seezielbekämpfung küstennah |
-| Minenjagdboot | 50 m | 30 | MG | Seeminen suchen und räumen (Sonar, Drohne) |
+| Landungsboot (LCU/LCI/LCT) | 3 / 1 Fahrzeug oder 30 Soldaten | MG | Anlanden über Bugrampe am Strand | – |
+| Landungsfahrzeug Luftkissen (LCAC) | 5 / 1 Kampfpanzer oder 3 leichte Fahrzeuge | MG | schnell, fährt aufs Land | Fahrzeuglandungsschiff (LSV) |
+| Docklandungsschiff (LSD/LPD) | 300 / 10 Fahrzeuge, 4 Landungsboote, Hubschrauberdeck | MK, Flugabwehr | Anlanden in Wellen, schwimmender Stützpunkt (Depot) | Landungsschiff, amphibischer Transporter (LPA/APA) |
+| Amphibisches Führungsschiff (LCC) | 400 / Stab | Flugabwehr | Gefechtsstand der Landung: senkt den Befehlsverzug (Kapitel D/G) | – |
+| Landungsunterstützungsschiff (LSSL) | 60 | Raketenwerfer, MK | Feuerschlag auf den Strand unmittelbar vor dem Anlanden | LSM-R |
+| Amphibisches Kettenfahrzeug | 3 / 12 | MG/Granatmaschinenwaffe | schwimmt selbst ans Ufer (Kapitel A) | – |
 
-### 1.2 Amphibische Fahrzeuge
+### 1.7 Hilfs- und Spezialschiffe
 
-| Typ | Besatzung / Laderaum | Bewaffnung | Rolle |
-|---|---|---|---|
-| Landungsboot (klein) | 3 / 1 Fahrzeug oder 30 Soldaten | MG | Anlanden über Bugrampe am Strand |
-| Landungsfahrzeug (Luftkissen) | 5 / 1 Kampfpanzer oder 3 leichte Fahrzeuge | MG | schnell, fährt aufs Land |
-| Landungsschiff | 60 / 10 Fahrzeuge, 2 Landungsboote, Hubschrauberdeck | MK, Flugabwehr | Anlanden in Wellen, schwimmender Stützpunkt (Depot) |
-| Amphibisches Kettenfahrzeug | 3 / 12 | MG/Granatmaschinenwaffe | schwimmt selbst ans Ufer |
+| Typ | Rolle | fasst zusammen |
+|---|---|---|
+| Versorgungsschiff (AK/AO) | Nachschub auf See und an Land (Kapitel P6: schwimmendes Depot, Betankung) | Bunkerschiff, Truppentransporter (AP) als Variante |
+| Werkstattschiff (AR) | Instandsetzung von Schiffen und Fahrzeugen (Kapitel P6) | U-Boot-, Schnellboot- und Räumbootbegleitschiff |
+| Hospitalschiff (AH) | Verwundetensammelstelle auf See (Kapitel A Sanität) | – |
+| Bergungsschiff / Schlepper | havarierte Schiffe schleppen, Wracks bergen | Festmacherboot, Schubboot |
+| Aufklärungsschiff | Funk- und Radaraufklärung (Kapitel G) | Flottendienstboot, Nachtjagdleitschiff |
+| Netzleger (AN) | Hafensperre aus Netzen gegen U-Boote und Kampfschwimmer | – |
+| Zivile Schiffe (Kulisse) | Frachter, Fähre, Fischerboot, Ponton, Bagger-, Lotsen-, Feuer-, Forschungsschiff, Eisbrecher, Seenotrettungskreuzer: Ziele, Hindernisse und Leben im Hafen (Kapitel W Weltbau) | alle übrigen Arbeitsschiffe |
 
-### 1.3 Kampfschiffe
+### 1.8 Geparkt: historische Klassen (Epochen-Erweiterung)
 
-| Typ | Länge | Besatzung | Bewaffnung / Sensoren | Rolle |
-|---|---|---|---|---|
-| Korvette | 90 m | 60 | Geschütz 76 mm, Seezielflugkörper, Nahbereichsabwehr, Radar | Küstengewässer, Feuerunterstützung an Land |
-| Fregatte | 140 m | 150 | Geschütz 127 mm, Seeziel- und Flugabwehrflugkörper, Bordhubschrauber, Sonar | Luftverteidigung, U-Jagd, Feuerunterstützung |
-| U-Boot | 60 m | 30 | Torpedos, Seezielflugkörper (getaucht startbar) | verdeckte Seekriegsführung |
+Linienschiff, Panzerschiff (Ironclad), Schlachtschiff (BB), Schlachtkreuzer (BC), Monitor, Küstenpanzerschiff, schwimmende Batterie, Panzerkreuzer (CA), geschützter und ungeschützter Kreuzer, Torpedokreuzer, Dynamitkanonenkreuzer, Auslands-, Kolonial- und Hilfskreuzer, Sperrbrecher, Minenkreuzer. Sie brauchen ein anderes Gefechtsbild (Artillerieduell auf Sicht, Panzerdeck, keine Flugkörper) und passen nicht zum heutigen Regelwerk. Vorschlag: **nicht in Kapitel B**, sondern später als eigene Epoche, falls gewünscht (§8, Frage 7). Das Feuerunterstützungsschiff in §1.3 deckt den Monitor-Gedanken modern ab.
 
 ## 2. Neue Systeme
 
@@ -97,7 +144,7 @@ Stand: 2026-10-19. **Detailkonzept, Entscheidungen §8 offen.** Grundlage: `docs
 
 ## 7. Abgrenzung
 
-- Große Seegebiete, Hochsee: Phase 7. Flugzeugträger nicht vorgesehen (passt nicht zur Kartengröße). Bordhubschrauber nutzt Kapitel C (Reihenfolge B vor C: zunächst vorhandener Transporthubschrauber als Platzhalter).
+- Große Seegebiete, Hochsee: Phase 7. Flottenflugzeugträger nur außerhalb der Karte (Quelle der Luftunterstützung); Hubschrauber- und Drohnenträger sind spielbar, weil sie zur Landung gehören. Bordhubschrauber nutzt Kapitel C (Reihenfolge B vor C: zunächst vorhandener Transporthubschrauber als Platzhalter).
 
 ## 8. Offene Entscheidungen
 
@@ -107,3 +154,7 @@ Stand: 2026-10-19. **Detailkonzept, Entscheidungen §8 offen.** Grundlage: `docs
 4. **Seeminen** aufnehmen?
 5. **U-Boot** auf der Übungskarte sinnvoll (sehr klein für ein U-Boot) oder erst mit Phase 7, hier nur vorbereitet?
 6. **Fregatte/Korvette:** beide oder zunächst eine (Korvette passt besser zur Kartengröße)?
+7. **Historische Klassen** (§1.8: Schlachtschiff, Panzerkreuzer, Monitor …) später als eigene Epoche – oder ganz weglassen?
+8. **Umfang der ersten Stufe:** B-M1 … B-M8 bringen Kleinfahrzeuge, Landung, Korvette/Fregatte und U-Boot; Zerstörer, Kreuzer, Träger, Minenkrieg und Hilfsschiffe folgen als B-M9 ff. – einverstanden?
+9. **Träger:** Hubschrauber- und Drohnenträger in Kapitel B (Vorschlag) oder zusammen mit Kapitel C?
+10. **Hilfsschiffe:** Versorger, Werkstatt- und Hospitalschiff an Kapitel P6 (Logistik) anschließen – ja?
