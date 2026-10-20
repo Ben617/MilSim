@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "HAL/FileManager.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -8,6 +9,8 @@
 #include "MilScenarioSettingsActor.h"
 #include "MilScenarioSetup.h"
 #include "MilScenarioSubsystem.h"
+#include "MilMenuGameMode.h"
+#include "GameFramework/GameModeBase.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
@@ -190,6 +193,135 @@ bool FMilScenarioBuilderTest::RunTest(const FString& Parameters)
 		W->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(2);
 		Scenario->EvaluateVictory();
 		TestTrue(FString::Printf(TEXT("Sieg erkannt (%s)"), *Scenario->GetResultText()), Scenario->IsDecided() && Scenario->GetWinner() == 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// F1-M2: Menuekarte (Spielmodus, Menue) und Ablauf Menue -> Gefecht: Start oeffnet die Karte, die Aufstellung wird aufgebaut, die Spawner
+// der Karte bleiben aus
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMenuFlowTest, "MilSim.Game.Integration.MenuFlow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilMenuFlowTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Menuekarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_MainMenu"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (!PC)
+		{
+			return false;
+		}
+		TestTrue(TEXT("Menue-Spielmodus"), W->GetAuthGameMode() && W->GetAuthGameMode()->IsA<AMilMenuGameMode>());
+		TestTrue(TEXT("Menue-Steuerung"), PC->IsA<AMilMenuPlayerController>());
+		UMilGameInstance* GameInstance = Cast<UMilGameInstance>(W->GetGameInstance());
+		if (!TestNotNull(TEXT("Spielinstanz UMilGameInstance"), GameInstance))
+		{
+			return true;
+		}
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT("/Game/MilSim/Data/Maps/DA_Map_Test.DA_Map_Test"));
+		Setup.Sides[0].Forces = { Force(TEXT("DA_Org_Platoon"), 1) };
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Squad"), 1) };
+		Setup.Sides[1].AIOrder = EMilScenarioAIOrder::Defend;
+		FString Error;
+		TestTrue(FString::Printf(TEXT("Gefecht gestartet (%s)"), *Error), GameInstance->StartScenario(Setup, &Error));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Frames = MakeShared<int32>(0)]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		const UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		if (++(*Frames) < 600 && !(Scenario && Scenario->IsBuilt()))
+		{
+			return false;
+		}
+		if (!TestTrue(TEXT("Aufstellung in der Testkarte aufgebaut"), Scenario && Scenario->IsBuilt()))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Testkarte geladen"), W->GetMapName().Contains(TEXT("L_Phase1_Test")));
+		const int32 Built = Scenario->GetInitialStrength(0) + Scenario->GetInitialStrength(1);
+		const int32 All = W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num();
+		TestEqual(TEXT("nur die Kraefte der Aufstellung (Spawner der Karte aus)"), All, Built);
+		TestEqual(TEXT("Blau: ein Zug"), Scenario->GetSideOrgs(0).Num(), 1);
+		if (UMilGameInstance* GameInstance = Cast<UMilGameInstance>(W->GetGameInstance()))
+		{
+			GameInstance->ClearPendingSetup();
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// F1-M4/M5: eigene Gliederung aus dem Baukasten im Gefecht (JSON -> Template -> Verband mit Unterverbaenden), Siegbedingung Zeitlimit
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCustomForceScenarioTest, "MilSim.Game.Integration.CustomForceScenario",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCustomForceScenarioTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		// eigene Gliederung: Zug-Kompanie aus zwei Zuegen und einem Panzerzug
+		FMilCustomForce Custom;
+		Custom.Name = TEXT("Testverband Baukasten");
+		Custom.ShortName = TEXT("TstKp");
+		Custom.Branch = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Infantry"));
+		Custom.Echelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company"));
+		Custom.Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		Custom.Children = { { OrgPath(TEXT("DA_Org_Platoon")), 2, FGameplayTag() }, { OrgPath(TEXT("DA_Org_TankPlatoon")), 1, FGameplayTag() } };
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Baukasten gueltig (%s)"), *Error), MilSim::Scenario::ValidateCustomForce(Custom, &Error))
+			|| !TestTrue(TEXT("gespeichert"), MilSim::Scenario::SaveCustomForce(Custom)))
+		{
+			return true;
+		}
+		TestTrue(TEXT("in der Liste der eigenen Gliederungen"), MilSim::Scenario::ListCustomForces().Contains(Custom.Name));
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		FMilScenarioForce Own;
+		Own.CustomForce = Custom.Name;
+		Setup.Sides[0].Forces = { Own };
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Squad"), 1) };
+		Setup.Sides[1].AIOrder = EMilScenarioAIOrder::None;
+		Setup.Options.Victory = EMilVictoryCondition::TimeLimit;
+		Setup.Options.TimeLimitMinutes = 1.f;
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		TestTrue(TEXT("Aufbau"), Scenario->BuildScenario(Setup, *MakeTestMap(), &Error));
+		const FMilOrganizationModel& Model = W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		if (TestEqual(TEXT("eigener Verband erzeugt"), Scenario->GetSideOrgs(0).Num(), 1))
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Scenario->GetSideOrgs(0)[0]);
+			TestTrue(FString::Printf(TEXT("drei Unterverbaende (%d)"), Node ? Node->Children.Num() : -1), Node && Node->Children.Num() == 3);
+			TestEqual(TEXT("Kurzname aus dem Baukasten"), Node ? Node->ShortName : FString(), Custom.ShortName);
+		}
+		// Zeitlimit 1 min: danach entschieden (keine Verluste -> unentschieden)
+		W->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(1250);
+		Scenario->EvaluateVictory();
+		TestTrue(FString::Printf(TEXT("Zeitlimit entschieden (%s)"), *Scenario->GetResultText()), Scenario->IsDecided());
+		IFileManager::Get().Delete(*(MilSim::Scenario::CustomForceDirectory() / Custom.Name + TEXT(".json"))); // Testdatei entfernen
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

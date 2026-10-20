@@ -1,0 +1,743 @@
+#include "SMilMainMenu.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SSpinBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Views/STableRow.h"
+#include "MilForceCatalog.h"
+#include "MilOrgTemplate.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSimSettings.h"
+
+namespace
+{
+	const FLinearColor TitleColor(1.f, 0.85f, 0.4f);
+	const FLinearColor TextColor(0.85f, 0.85f, 0.85f);
+	const FLinearColor DimColor(0.55f, 0.55f, 0.55f);
+
+	TSharedRef<SWidget> Title(const FString& Text, int32 Size = 18)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Text)).Font(FCoreStyle::GetDefaultFontStyle("Bold", Size)).ColorAndOpacity(TitleColor);
+	}
+
+	TSharedRef<SWidget> Label(const FString& Text, FLinearColor Color = TextColor)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Text)).ColorAndOpacity(Color).AutoWrapText(true);
+	}
+
+	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> OnClick, float MinWidth = 220.f)
+	{
+		return SNew(SButton)
+			.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
+			[
+				SNew(SBox).MinDesiredWidth(MinWidth).Padding(FMargin(6.f, 3.f))
+				[
+					SNew(STextBlock).Text(FText::FromString(Text))
+				]
+			];
+	}
+
+	FString EchelonName(const FGameplayTag& Tag)
+	{
+		const FString Name = Tag.ToString();
+		return Name.EndsWith(TEXT("Company")) ? TEXT("Kompanie") : Name.EndsWith(TEXT("Battalion")) ? TEXT("Bataillon") : Name.EndsWith(TEXT("Brigade")) ? TEXT("Brigade")
+			: Name.EndsWith(TEXT("Platoon")) ? TEXT("Zug") : Name.EndsWith(TEXT("Squad")) ? TEXT("Gruppe") : Name.EndsWith(TEXT("Fireteam")) ? TEXT("Trupp") : Name;
+	}
+
+	const TCHAR* Branches[] = { TEXT("Mechanized"), TEXT("Armor"), TEXT("Infantry"), TEXT("Recon"), TEXT("Artillery"), TEXT("Engineer"), TEXT("AirDefense"),
+		TEXT("Logistics"), TEXT("Command") };
+	const TCHAR* Echelons[] = { TEXT("Company"), TEXT("Battalion"), TEXT("Brigade") };
+}
+
+void SMilMainMenu::Construct(const FArguments& InArgs)
+{
+	GameInstance = InArgs._GameInstance;
+	PlayerController = InArgs._PlayerController;
+	LoadMaps();
+	Setup = FMilScenarioSetup::MakeDefault(MapPaths.IsEmpty() ? FString() : MapPaths[0]);
+	SelectedMap = MapPaths.IsEmpty() ? INDEX_NONE : 0;
+	Draft.Echelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Battalion"));
+	Draft.Branch = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Mechanized"));
+	Draft.Faction = Setup.Sides[0].Faction;
+	Draft.Name = TEXT("Kampfgruppe");
+	Draft.ShortName = TEXT("KpfGrp");
+	RefreshCatalog();
+
+	ChildSlot
+	[
+		SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.04f, 0.05f, 0.06f, 0.97f))
+		.Padding(FMargin(32.f, 24.f))
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().FillHeight(1.f)
+			[
+				SAssignNew(Switcher, SWidgetSwitcher)
+				+ SWidgetSwitcher::Slot()[BuildStart()]
+				+ SWidgetSwitcher::Slot()[BuildMap()]
+				+ SWidgetSwitcher::Slot()[BuildForces()]
+				+ SWidgetSwitcher::Slot()[BuildBuilder()]
+				+ SWidgetSwitcher::Slot()[BuildOptions()]
+				+ SWidgetSwitcher::Slot()[BuildLoad()]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+			[
+				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Status); }).ColorAndOpacity(FLinearColor(1.f, 0.6f, 0.3f))
+			]
+		]
+	];
+	Show(EScreen::Start);
+}
+
+void SMilMainMenu::Show(EScreen Screen)
+{
+	if (Screen == EScreen::Map && MapBox.IsValid())
+	{
+		// Auswahl neu zeichnen
+		MapBox->ClearChildren();
+		for (int32 i = 0; i < Maps.Num(); ++i)
+		{
+			const UMilMapInfo* Map = Maps[i].Get();
+			if (!Map)
+			{
+				continue;
+			}
+			MapBox->AddSlot().AutoHeight().Padding(0, 2)
+			[
+				Button(FString::Printf(TEXT("%s%s  (%.0f x %.0f m)"), i == SelectedMap ? TEXT("> ") : TEXT("   "), *Map->DisplayName.ToString(), Map->SizeMeters.X, Map->SizeMeters.Y),
+					[this, i]() { SelectedMap = i; Setup.MapInfo = MapPaths[i]; Show(EScreen::Map); }, 420.f)
+			];
+		}
+	}
+	if (Screen == EScreen::Forces)
+	{
+		RefreshForces(0);
+		RefreshForces(1);
+	}
+	if (Screen == EScreen::Builder)
+	{
+		RefreshBuilder();
+	}
+	if (Screen == EScreen::Load)
+	{
+		RefreshLoad();
+	}
+	Switcher->SetActiveWidgetIndex(static_cast<int32>(Screen));
+}
+
+void SMilMainMenu::LoadMaps()
+{
+	Maps.Reset();
+	MapPaths.Reset();
+	for (const TSoftObjectPtr<UMilMapInfo>& Soft : GetDefault<UMilSimSettings>()->MenuMaps)
+	{
+		if (const UMilMapInfo* Map = Soft.LoadSynchronous())
+		{
+			Maps.Add(Map);
+			MapPaths.Add(Soft.ToSoftObjectPath().ToString());
+		}
+	}
+}
+
+const UMilMapInfo* SMilMainMenu::SelectedMapInfo() const
+{
+	return Maps.IsValidIndex(SelectedMap) ? Maps[SelectedMap].Get() : nullptr;
+}
+
+// ------------------------------------------------------------------------------------------------ Start
+
+TSharedRef<SWidget> SMilMainMenu::BuildStart()
+{
+	FMilScenarioSetup Last;
+	const bool bHasLast = MilSim::Scenario::LoadSetup(UMilGameInstance::LastSetupName, Last);
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24)[Title(TEXT("MilSim - Gefechtsaufstellung"), 28)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Neues Gefecht"), [this]() { SetStatus(TEXT("")); Show(EScreen::Map); })]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Aufstellung laden"), [this]() { SetStatus(TEXT("")); Show(EScreen::Load); })]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
+		[
+			SNew(SBox)[Button(TEXT("Schnellstart (letzte Aufstellung)"), [this]()
+			{
+				FMilScenarioSetup Loaded;
+				if (MilSim::Scenario::LoadSetup(UMilGameInstance::LastSetupName, Loaded))
+				{
+					StartBattle(Loaded);
+				}
+				else
+				{
+					SetStatus(TEXT("Noch keine letzte Aufstellung vorhanden."));
+				}
+			})]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
+		[
+			SNew(SBox).IsEnabled(false).ToolTipText(FText::FromString(TEXT("Folgt mit Kapitel W (Weltbau und Weltgenerierung)")))
+			[
+				Button(TEXT("Karteneditor (folgt)"), []() {})
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Beenden"), [this]()
+		{
+			if (PlayerController.IsValid())
+			{
+				UKismetSystemLibrary::QuitGame(PlayerController.Get(), PlayerController.Get(), EQuitPreference::Quit, false);
+			}
+		})]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 24, 0, 0)
+		[
+			Label(bHasLast ? TEXT("Schnellstart: letzte gestartete Aufstellung.") : TEXT("Tipp: Eine gestartete Aufstellung steht danach als Schnellstart bereit."), DimColor)
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Karte
+
+TSharedRef<SWidget> SMilMainMenu::BuildMap()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[Title(TEXT("Karte waehlen"))]
+		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(MapBox, SVerticalBox)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)
+		[
+			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(TextColor).Text_Lambda([this]()
+			{
+				const UMilMapInfo* Map = SelectedMapInfo();
+				if (!Map)
+				{
+					return FText::FromString(TEXT("Keine Karte gewaehlt."));
+				}
+				FString Zones;
+				for (const FMilDeploymentZone& Zone : Map->Zones)
+				{
+					Zones += FString::Printf(TEXT("\n  %s: %s (%.0f x %.0f m)"), Zone.Side == 0 ? TEXT("Blau") : TEXT("Rot"), *Zone.Name, Zone.HalfExtent.X / 50.f, Zone.HalfExtent.Y / 50.f);
+				}
+				return FText::FromString(Map->Description.ToString() + TEXT("\nAufstellungsraeume:") + Zones);
+			})
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Kraefte"), [this]()
+			{
+				if (!SelectedMapInfo())
+				{
+					SetStatus(TEXT("Bitte eine Karte waehlen."));
+					return;
+				}
+				Setup.MapInfo = MapPaths[SelectedMap];
+				SetStatus(TEXT(""));
+				Show(EScreen::Forces);
+			}, 160.f)]
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Kraefte
+
+void SMilMainMenu::RefreshCatalog()
+{
+	const UMilForceCatalog* Catalog = GetDefault<UMilSimSettings>()->ForceCatalog.LoadSynchronous();
+	TArray<FString> Customs = MilSim::Scenario::ListCustomForces();
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		AllEntries[Side].Reset();
+		TArray<const UMilOrgTemplate*> Templates;
+		if (Catalog)
+		{
+			Catalog->GetEntriesFor(Setup.Sides[Side].Faction, Templates);
+		}
+		for (const UMilOrgTemplate* Template : Templates)
+		{
+			TSharedPtr<FMilMenuEntry> Entry = MakeShared<FMilMenuEntry>();
+			Entry->Template = FSoftObjectPath(Template).ToString();
+			Entry->Label = FString::Printf(TEXT("%s  -  %s (%s)"), *Template->ShortName, *Template->DisplayName.ToString(), *EchelonName(Template->Echelon));
+			Entry->Search = (Template->ShortName + TEXT(" ") + Template->DisplayName.ToString() + TEXT(" ") + Template->Branch.ToString()).ToLower();
+			Entry->Strength = MilSim::Scenario::ComputeStrength(*Template);
+			Entry->Echelon = Template->Echelon;
+			AllEntries[Side].Add(Entry);
+		}
+		for (const FString& Name : Customs)
+		{
+			FMilCustomForce Custom;
+			if (!MilSim::Scenario::LoadCustomForce(Name, Custom) || (Custom.Faction.IsValid() && Custom.Faction != Setup.Sides[Side].Faction))
+			{
+				continue;
+			}
+			const UMilOrgTemplate* Built = MilSim::Scenario::BuildCustomTemplate(Custom, GetTransientPackage());
+			if (!Built)
+			{
+				continue;
+			}
+			TSharedPtr<FMilMenuEntry> Entry = MakeShared<FMilMenuEntry>();
+			Entry->Custom = Custom.Name;
+			Entry->Label = FString::Printf(TEXT("[Eigen] %s  -  %s (%s)"), *Custom.ShortName, *Custom.Name, *EchelonName(Custom.Echelon));
+			Entry->Search = (Custom.ShortName + TEXT(" ") + Custom.Name + TEXT(" eigen")).ToLower();
+			Entry->Strength = MilSim::Scenario::ComputeStrength(*Built);
+			Entry->Echelon = Custom.Echelon;
+			AllEntries[Side].Add(Entry);
+		}
+		Filtered[Side] = AllEntries[Side].FilterByPredicate([&](const TSharedPtr<FMilMenuEntry>& E) { return Filter[Side].IsEmpty() || E->Search.Contains(Filter[Side].ToLower()); });
+		if (Lists[Side].IsValid())
+		{
+			Lists[Side]->RequestListRefresh();
+		}
+	}
+}
+
+FText SMilMainMenu::StrengthText(const FMilForceStrength& Strength) const
+{
+	FString Vehicles;
+	for (const TPair<FGameplayTag, int32>& Pair : Strength.VehiclesByRole)
+	{
+		FString Role = Pair.Key.ToString();
+		Role.RemoveFromStart(TEXT("MilSim.VehicleRole."));
+		Vehicles += FString::Printf(TEXT("%s%d %s"), Vehicles.IsEmpty() ? TEXT("") : TEXT(", "), Pair.Value, *Role);
+	}
+	return FText::FromString(FString::Printf(TEXT("%d Soldaten, %d Fahrzeuge%s%s%s - %.0f Punkte"), Strength.Soldiers, Strength.Vehicles,
+		Vehicles.IsEmpty() ? TEXT("") : TEXT(" ("), *Vehicles, Vehicles.IsEmpty() ? TEXT("") : TEXT(")"), Strength.Points));
+}
+
+FString SMilMainMenu::LabelFor(const FMilScenarioForce& Force) const
+{
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (const TSharedPtr<FMilMenuEntry>& Entry : AllEntries[Side])
+		{
+			if ((!Force.CustomForce.IsEmpty() && Entry->Custom == Force.CustomForce) || (Force.CustomForce.IsEmpty() && Entry->Template == Force.Template))
+			{
+				return Entry->Label;
+			}
+		}
+	}
+	return Force.CustomForce.IsEmpty() ? Force.Template : Force.CustomForce;
+}
+
+float SMilMainMenu::SidePoints(int32 Side) const
+{
+	float Points = 0.f;
+	for (const FMilScenarioForce& Force : Setup.Sides[Side].Forces)
+	{
+		for (const TSharedPtr<FMilMenuEntry>& Entry : AllEntries[Side])
+		{
+			if ((!Force.CustomForce.IsEmpty() && Entry->Custom == Force.CustomForce) || (Force.CustomForce.IsEmpty() && Entry->Template == Force.Template))
+			{
+				Points += Entry->Strength.Points * Force.Count;
+				break;
+			}
+		}
+	}
+	return Points;
+}
+
+void SMilMainMenu::RefreshForces(int32 Side)
+{
+	if (!ForceBoxes[Side].IsValid())
+	{
+		return;
+	}
+	ForceBoxes[Side]->ClearChildren();
+	TArray<FMilScenarioForce>& Forces = Setup.Sides[Side].Forces;
+	for (int32 i = 0; i < Forces.Num(); ++i)
+	{
+		ForceBoxes[Side]->AddSlot().AutoHeight().Padding(0, 1)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Label(FString::Printf(TEXT("%d x %s"), Forces[i].Count, *LabelFor(Forces[i])))]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("-"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Max(1, F[i].Count - 1); } RefreshForces(Side); }, 24.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("+"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Min(20, F[i].Count + 1); } RefreshForces(Side); }, 24.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(Forces[i].bMounted ? TEXT("aufges.") : TEXT("abges."), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].bMounted = !F[i].bMounted; } RefreshForces(Side); }, 60.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("X"), [this, Side, i]() { auto& F = Setup.Sides[Side].Forces; if (F.IsValidIndex(i)) { F.RemoveAt(i); } RefreshForces(Side); }, 24.f)]
+		];
+	}
+	if (Forces.IsEmpty())
+	{
+		ForceBoxes[Side]->AddSlot().AutoHeight()[Label(TEXT("(noch keine Kraefte)"), DimColor)];
+	}
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildSide(int32 Side)
+{
+	const bool bRed = Side == 1;
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Title(bRed ? TEXT("Rot (Gegner)") : TEXT("Blau (Spieler)"), 16)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+		[
+			SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Suche: Kurzname, Name, Gattung (z. B. PzBtl)")))
+			.OnTextChanged_Lambda([this, Side](const FText& Text)
+			{
+				Filter[Side] = Text.ToString();
+				RefreshCatalog();
+			})
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SNew(SBox).MinDesiredHeight(220.f)
+			[
+				SAssignNew(Lists[Side], SListView<TSharedPtr<FMilMenuEntry>>)
+				.ListItemsSource(&Filtered[Side])
+				.SelectionMode(ESelectionMode::Single)
+				.OnGenerateRow_Lambda([](TSharedPtr<FMilMenuEntry> Item, const TSharedRef<STableViewBase>& Owner)
+				{
+					return SNew(STableRow<TSharedPtr<FMilMenuEntry>>, Owner)[SNew(STextBlock).Text(FText::FromString(Item->Label))];
+				})
+				.OnSelectionChanged_Lambda([this, Side](TSharedPtr<FMilMenuEntry> Item, ESelectInfo::Type) { Selected[Side] = Item; })
+				.OnMouseButtonDoubleClick_Lambda([this, Side](TSharedPtr<FMilMenuEntry> Item)
+				{
+					if (Item.IsValid())
+					{
+						FMilScenarioForce Force;
+						Force.Template = Item->Template;
+						Force.CustomForce = Item->Custom;
+						Setup.Sides[Side].Forces.Add(Force);
+						RefreshForces(Side);
+					}
+				})
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+		[
+			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text_Lambda([this, Side]()
+			{
+				return Selected[Side].IsValid() ? StrengthText(Selected[Side]->Strength) : FText::FromString(TEXT("Eintrag waehlen fuer die Vorschau (Doppelklick: hinzufuegen)"));
+			})
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+		[
+			Button(TEXT("Hinzufuegen"), [this, Side]()
+			{
+				if (!Selected[Side].IsValid())
+				{
+					SetStatus(TEXT("Bitte erst einen Verband in der Liste waehlen."));
+					return;
+				}
+				FMilScenarioForce Force;
+				Force.Template = Selected[Side]->Template;
+				Force.CustomForce = Selected[Side]->Custom;
+				Setup.Sides[Side].Forces.Add(Force);
+				RefreshForces(Side);
+			})
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
+		[
+			SNew(STextBlock).ColorAndOpacity(TitleColor).Text_Lambda([this, Side]() { return FText::FromString(FString::Printf(TEXT("Aufstellung (%.0f Punkte)"), SidePoints(Side))); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MaxDesiredHeight(180.f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(ForceBoxes[Side], SVerticalBox)]]]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
+		[
+			SNew(SButton)
+			.OnClicked_Lambda([this, Side]()
+			{
+				EMilScenarioAIOrder& Order = Setup.Sides[Side].AIOrder;
+				Order = Order == EMilScenarioAIOrder::None ? EMilScenarioAIOrder::Attack : Order == EMilScenarioAIOrder::Attack ? EMilScenarioAIOrder::Defend : EMilScenarioAIOrder::None;
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Text_Lambda([this, Side]()
+				{
+					const EMilScenarioAIOrder Order = Setup.Sides[Side].AIOrder;
+					return FText::FromString(FString::Printf(TEXT("KI-Auftrag: %s"), Order == EMilScenarioAIOrder::Attack ? TEXT("Angreifen") : Order == EMilScenarioAIOrder::Defend ? TEXT("Verteidigen") : TEXT("keiner (Spieler fuehrt)")));
+				})
+			]
+		];
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildForces()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Kraefte zusammenstellen"))]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 16, 0)[BuildSide(0)]
+			+ SHorizontalBox::Slot().FillWidth(1.f)[BuildSide(1)]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Map); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Baukasten: eigener Verband"), [this]() { Show(EScreen::Builder); })]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Optionen"), [this]()
+			{
+				if (Setup.Sides[0].Forces.IsEmpty() || Setup.Sides[1].Forces.IsEmpty())
+				{
+					SetStatus(TEXT("Beide Seiten brauchen mindestens einen Verband."));
+					return;
+				}
+				SetStatus(TEXT(""));
+				Show(EScreen::Options);
+			}, 160.f)]
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Baukasten
+
+void SMilMainMenu::RefreshBuilder()
+{
+	BuilderEntries = AllEntries[DraftSide].FilterByPredicate([](const TSharedPtr<FMilMenuEntry>& E) { return E->Custom.IsEmpty(); });
+	if (BuilderList.IsValid())
+	{
+		BuilderList->RequestListRefresh();
+	}
+	if (!BuilderChildren.IsValid())
+	{
+		return;
+	}
+	BuilderChildren->ClearChildren();
+	for (int32 i = 0; i < Draft.Children.Num(); ++i)
+	{
+		FString Name = Draft.Children[i].Template;
+		for (const TSharedPtr<FMilMenuEntry>& Entry : BuilderEntries)
+		{
+			Name = Entry->Template == Draft.Children[i].Template ? Entry->Label : Name;
+		}
+		BuilderChildren->AddSlot().AutoHeight().Padding(0, 1)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Label(FString::Printf(TEXT("%d x %s"), Draft.Children[i].Count, *Name))]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("-"), [this, i]() { if (Draft.Children.IsValidIndex(i)) { Draft.Children[i].Count = FMath::Max(1, Draft.Children[i].Count - 1); } RefreshBuilder(); }, 24.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("+"), [this, i]() { if (Draft.Children.IsValidIndex(i)) { Draft.Children[i].Count = FMath::Min(9, Draft.Children[i].Count + 1); } RefreshBuilder(); }, 24.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("X"), [this, i]() { if (Draft.Children.IsValidIndex(i)) { Draft.Children.RemoveAt(i); } RefreshBuilder(); }, 24.f)]
+		];
+	}
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildBuilder()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Baukasten: eigener Verband"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)[Label(TEXT("Name"))]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 12, 0)[SNew(SEditableTextBox).Text_Lambda([this]() { return FText::FromString(Draft.Name); }).OnTextChanged_Lambda([this](const FText& T) { Draft.Name = T.ToString(); })]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)[Label(TEXT("Kurzname"))]
+			+ SHorizontalBox::Slot().FillWidth(0.5f)[SNew(SEditableTextBox).Text_Lambda([this]() { return FText::FromString(Draft.ShortName); }).OnTextChanged_Lambda([this](const FText& T) { Draft.ShortName = T.ToString(); })]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+			[
+				SNew(SButton).OnClicked_Lambda([this]()
+				{
+					int32 Index = 0;
+					for (int32 k = 0; k < UE_ARRAY_COUNT(Echelons); ++k) { Index = Draft.Echelon.ToString().EndsWith(Echelons[k]) ? k : Index; }
+					Draft.Echelon = FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.Echelon.%s"), Echelons[(Index + 1) % UE_ARRAY_COUNT(Echelons)]));
+					return FReply::Handled();
+				})
+				[SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(TEXT("Ebene: ") + EchelonName(Draft.Echelon)); })]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+			[
+				SNew(SButton).OnClicked_Lambda([this]()
+				{
+					int32 Index = 0;
+					for (int32 k = 0; k < UE_ARRAY_COUNT(Branches); ++k) { Index = Draft.Branch.ToString().EndsWith(Branches[k]) ? k : Index; }
+					Draft.Branch = FGameplayTag::RequestGameplayTag(*FString::Printf(TEXT("MilSim.Branch.%s"), Branches[(Index + 1) % UE_ARRAY_COUNT(Branches)]));
+					return FReply::Handled();
+				})
+				[SNew(STextBlock).Text_Lambda([this]() { FString B = Draft.Branch.ToString(); B.RemoveFromStart(TEXT("MilSim.Branch.")); return FText::FromString(TEXT("Gattung: ") + B); })]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SButton).OnClicked_Lambda([this]()
+				{
+					DraftSide = 1 - DraftSide;
+					Draft.Faction = Setup.Sides[DraftSide].Faction;
+					Draft.Children.Reset();
+					RefreshBuilder();
+					return FReply::Handled();
+				})
+				[SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(DraftSide == 0 ? TEXT("Seite: Blau") : TEXT("Seite: Rot")); })]
+			]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f).Padding(0, 6)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 16, 0)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Label(TEXT("Unterverbaende aus dem Katalog (Doppelklick: hinzufuegen)"), DimColor)]
+				+ SVerticalBox::Slot().FillHeight(1.f)
+				[
+					SAssignNew(BuilderList, SListView<TSharedPtr<FMilMenuEntry>>)
+					.ListItemsSource(&BuilderEntries)
+					.SelectionMode(ESelectionMode::Single)
+					.OnGenerateRow_Lambda([](TSharedPtr<FMilMenuEntry> Item, const TSharedRef<STableViewBase>& Owner)
+					{
+						return SNew(STableRow<TSharedPtr<FMilMenuEntry>>, Owner)[SNew(STextBlock).Text(FText::FromString(Item->Label))];
+					})
+					.OnSelectionChanged_Lambda([this](TSharedPtr<FMilMenuEntry> Item, ESelectInfo::Type) { BuilderSelected = Item; })
+					.OnMouseButtonDoubleClick_Lambda([this](TSharedPtr<FMilMenuEntry> Item)
+					{
+						if (Item.IsValid())
+						{
+							Draft.Children.Add({ Item->Template, 1, FGameplayTag() });
+							RefreshBuilder();
+						}
+					})
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Label(TEXT("Gliederung"), TitleColor)]
+				+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(BuilderChildren, SVerticalBox)]]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Forces); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Pruefen und speichern"), [this]()
+			{
+				FString Error;
+				if (!MilSim::Scenario::ValidateCustomForce(Draft, &Error))
+				{
+					SetStatus(TEXT("Nicht gueltig: ") + Error);
+					return;
+				}
+				if (!MilSim::Scenario::SaveCustomForce(Draft))
+				{
+					SetStatus(TEXT("Speichern fehlgeschlagen."));
+					return;
+				}
+				SetStatus(FString::Printf(TEXT("Gespeichert: %s (in der Kraefteliste als [Eigen])"), *Draft.Name));
+				RefreshCatalog();
+				RefreshBuilder();
+			})]
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Optionen
+
+TSharedRef<SWidget> SMilMainMenu::BuildOptions()
+{
+	auto Check = [this](const FString& Text, bool FMilScenarioOptions::* Member) -> TSharedRef<SWidget>
+	{
+		return SNew(SCheckBox)
+			.IsChecked_Lambda([this, Member]() { return (Setup.Options.*Member) ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([this, Member](ECheckBoxState State) { Setup.Options.*Member = State == ECheckBoxState::Checked; })
+			[Label(Text)];
+	};
+	auto Spin = [this](const FString& Text, float FMilScenarioOptions::* Member, float Min, float Max) -> TSharedRef<SWidget>
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[SNew(SBox).MinDesiredWidth(200.f)[Label(Text)]]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).MinDesiredWidth(120.f)
+				[
+					SNew(SSpinBox<float>).MinValue(Min).MaxValue(Max)
+					.Value_Lambda([this, Member]() { return Setup.Options.*Member; })
+					.OnValueChanged_Lambda([this, Member](float V) { Setup.Options.*Member = V; })
+				]
+			];
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Optionen"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Befehlsverzug (Gefechtsstaende, Funk)"), &FMilScenarioOptions::bCommandDelay)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Verwundung und Sanitaet"), &FMilScenarioOptions::bWounding)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Schuetzenminen erlaubt"), &FMilScenarioOptions::bAntiPersonnelMines)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windrichtung (Grad)"), &FMilScenarioOptions::WindDirectionYaw, 0.f, 359.f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windstaerke (m/s)"), &FMilScenarioOptions::WindSpeed, 0.f, 20.f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
+		[
+			SNew(SButton).OnClicked_Lambda([this]()
+			{
+				EMilVictoryCondition& V = Setup.Options.Victory;
+				V = V == EMilVictoryCondition::None ? EMilVictoryCondition::Annihilate : V == EMilVictoryCondition::Annihilate ? EMilVictoryCondition::TimeLimit : EMilVictoryCondition::None;
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Text_Lambda([this]()
+				{
+					const EMilVictoryCondition V = Setup.Options.Victory;
+					return FText::FromString(FString::Printf(TEXT("Siegbedingung: %s"), V == EMilVictoryCondition::Annihilate ? TEXT("Gegner zerschlagen (unter 20 %)")
+						: V == EMilVictoryCondition::TimeLimit ? TEXT("Zeitlimit (weniger Verluste gewinnt)") : TEXT("keine (Sandbox)")));
+				})
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Zeitlimit (Minuten)"), &FMilScenarioOptions::TimeLimitMinutes, 1.f, 240.f)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 2)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[Label(TEXT("Aufstellung speichern als"))]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[SNew(SBox).MinDesiredWidth(220.f)[SNew(SEditableTextBox).Text_Lambda([this]() { return FText::FromString(SaveName); }).OnTextChanged_Lambda([this](const FText& T) { SaveName = T.ToString(); })]]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Speichern"), [this]()
+			{
+				SetStatus(MilSim::Scenario::SaveSetup(Setup, SaveName) ? FString::Printf(TEXT("Gespeichert: %s"), *SaveName) : FString(TEXT("Speichern fehlgeschlagen.")));
+			}, 100.f)]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)[SNullWidget::NullWidget]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Forces); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Gefecht starten"), [this]() { StartBattle(Setup); }, 200.f)]
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Laden
+
+void SMilMainMenu::RefreshLoad()
+{
+	if (!LoadBox.IsValid())
+	{
+		return;
+	}
+	LoadBox->ClearChildren();
+	const TArray<FString> Names = MilSim::Scenario::ListSetups();
+	for (const FString& Name : Names)
+	{
+		LoadBox->AddSlot().AutoHeight().Padding(0, 2)
+		[
+			Button(Name, [this, Name]()
+			{
+				FMilScenarioSetup Loaded;
+				if (!MilSim::Scenario::LoadSetup(Name, Loaded))
+				{
+					SetStatus(TEXT("Laden fehlgeschlagen: ") + Name);
+					return;
+				}
+				Setup = Loaded;
+				SelectedMap = MapPaths.IndexOfByKey(Setup.MapInfo);
+				SaveName = Name;
+				RefreshCatalog();
+				SetStatus(FString::Printf(TEXT("Geladen: %s"), *Name));
+				Show(EScreen::Forces);
+			}, 360.f)
+		];
+	}
+	if (Names.IsEmpty())
+	{
+		LoadBox->AddSlot().AutoHeight()[Label(TEXT("(keine gespeicherten Aufstellungen)"), DimColor)];
+	}
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildLoad()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Aufstellung laden"))]
+		+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(LoadBox, SVerticalBox)]]
+		+ SVerticalBox::Slot().AutoHeight()[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)];
+}
+
+void SMilMainMenu::StartBattle(const FMilScenarioSetup& ToStart)
+{
+	FString Error;
+	if (!GameInstance.IsValid() || !GameInstance->StartScenario(ToStart, &Error))
+	{
+		SetStatus(TEXT("Start nicht moeglich: ") + (Error.IsEmpty() ? FString(TEXT("Spielinstanz fehlt (GameInstanceClass)")) : Error));
+	}
+}

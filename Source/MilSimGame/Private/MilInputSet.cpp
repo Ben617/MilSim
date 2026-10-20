@@ -42,6 +42,8 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->CameraReset = MakeAction(Set, TEXT("IA_CameraReset"), EInputActionValueType::Boolean);
 	Set->Select = MakeAction(Set, TEXT("IA_Select"), EInputActionValueType::Boolean);
 	Set->Cancel = MakeAction(Set, TEXT("IA_Cancel"), EInputActionValueType::Boolean);
+	Set->PauseMenu = MakeAction(Set, TEXT("IA_PauseMenu"), EInputActionValueType::Boolean);
+	Set->PauseMenu->bTriggerWhenPaused = true; // schliesst das Menue auch im pausierten Spiel
 	Set->FocusSelection = MakeAction(Set, TEXT("IA_FocusSelection"), EInputActionValueType::Boolean);
 	Set->SelectParentLevel = MakeAction(Set, TEXT("IA_SelectParentLevel"), EInputActionValueType::Boolean);
 	Set->SelectChildLevel = MakeAction(Set, TEXT("IA_SelectChildLevel"), EInputActionValueType::Boolean);
@@ -90,6 +92,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 
 	Map(Context, Set->Select, EKeys::LeftMouseButton);
 	Map(Context, Set->Cancel, EKeys::Escape);
+	Map(Context, Set->PauseMenu, EKeys::F10);
 	Map(Context, Set->FocusSelection, EKeys::SpaceBar);
 	Map(Context, Set->SelectParentLevel, EKeys::PageUp);
 	Map(Context, Set->SelectChildLevel, EKeys::PageDown);

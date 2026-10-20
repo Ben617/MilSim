@@ -86,6 +86,11 @@ public:
 
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden
 	void ToggleDefaultROE();
+	// Pausemenue (F1-M2, F10) bzw. Ergebnisbildschirm (F1-M5, sobald die Siegbedingung entschieden ist)
+	void TogglePauseMenu();
+	void ShowPauseMenu(bool bResult);
+	void HidePauseMenu();
+	bool IsPauseMenuOpen() const { return PauseRoot.IsValid(); }
 
 	// Befehlsleiste (K-M4): verfuegbare Befehle der Auswahl (gleiche Regel wie im Befehlssystem), Kopfzeile, Sofortbefehle
 	void GetAvailableCommands(FGameplayTagContainer& OutCommands) const;
@@ -204,6 +209,8 @@ private:
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	TSharedPtr<SWidget> CommandBarRoot;	// Befehlsleiste unten (K-M4)
+	TSharedPtr<SWidget> PauseRoot;		// Pausemenue bzw. Ergebnis (F1-M2/M5)
+	bool bResultShown = false;
 	FString CommandFeedback;
 	FString ContextPreview;
 	FGameplayTag ArmedCommand;

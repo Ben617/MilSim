@@ -200,6 +200,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Organizations")
 	TSoftObjectPtr<class UMilForceCatalog> ForceCatalog;
 
+	// Menue (F1-M2): spielbare Karten (Karteninfos mit Aufstellungsraeumen) in der Reihenfolge der Kartenwahl
+	UPROPERTY(Config, EditAnywhere, Category = "Menu")
+	TArray<TSoftObjectPtr<class UMilMapInfo>> MenuMaps;
+
 	// Brueckenlegepanzer (A-M9): Bauwerk der gelegten Bruecke
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> BridgeLayerStructure;

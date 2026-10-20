@@ -1,4 +1,6 @@
 #include "MilPlayerController.h"
+#include "MilScenarioSubsystem.h"
+#include "SMilPauseMenu.h"
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
@@ -95,6 +97,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Select, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectStarted);
 	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
 	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
+	Input->BindAction(InputSet->PauseMenu, ETriggerEvent::Started, this, &AMilPlayerController::TogglePauseMenu);
 	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
 	Input->BindAction(InputSet->SelectParentLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectParentLevel);
 	Input->BindAction(InputSet->HoldPosition, ETriggerEvent::Started, this, &AMilPlayerController::OnHoldPosition);
@@ -496,6 +499,15 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 void AMilPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	// Siegbedingung entschieden (F1-M5): Ergebnisbildschirm einmal zeigen
+	if (!bResultShown && IsLocalController())
+	{
+		if (const UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>(); Scenario && Scenario->IsDecided())
+		{
+			bResultShown = true;
+			ShowPauseMenu(true);
+		}
+	}
 	if (bMinimapDrag)
 	{
 		float MouseX, MouseY;
@@ -1642,4 +1654,42 @@ void AMilPlayerController::ToggleDefaultROE()
 		}
 	}
 	SubmitROE(Own, DefaultROE);
+}
+
+void AMilPlayerController::TogglePauseMenu()
+{
+	if (PauseRoot.IsValid())
+	{
+		HidePauseMenu();
+	}
+	else
+	{
+		ShowPauseMenu(false);
+	}
+}
+
+void AMilPlayerController::ShowPauseMenu(bool bResult)
+{
+	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+	if (!Viewport)
+	{
+		return;
+	}
+	HidePauseMenu();
+	PauseRoot = SNew(SMilPauseMenu).PlayerController(this).bResult(bResult);
+	Viewport->AddViewportWidgetContent(PauseRoot.ToSharedRef(), 30);
+	SetPause(true);
+}
+
+void AMilPlayerController::HidePauseMenu()
+{
+	if (PauseRoot.IsValid())
+	{
+		if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+		{
+			Viewport->RemoveViewportWidgetContent(PauseRoot.ToSharedRef());
+		}
+		PauseRoot.Reset();
+		SetPause(false);
+	}
 }
