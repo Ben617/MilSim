@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-19. **Detailkonzept, Entscheidungen §9 offen.** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-20. **Entscheidungen getroffen (§9, Benutzer 2026-10-20)**, Umsetzung nach Absprache. Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -51,7 +51,7 @@ Pipeline aus Schritten, jeder mit eigenem Startwert-Zweig (reproduzierbar, einze
 7. **Spielinformation:** zwei gegenüberliegende Aufstellungsräume (erreichbar, offen, nicht in Ortschaften), Ziele (Siedlungen, Brücken, Höhen), Kartenname aus Silben.
 8. **Bauen und Prüfen:** Weltbauer erzeugt die Karte; Validierung wie §4; bei Fehlern neuer Teil-Startwert für den betroffenen Schritt.
 
-- **Ort der Generierung:** Vorschlag **im Editor bzw. als Commandlet** (Ergebnis wird als Karte gespeichert, Navmesh vorgebaut) – Generieren zur Laufzeit aus dem Menü braucht Navmesh zur Laufzeit (dynamisches Navmesh, mehrere Minuten bei 8 km) und ist eine spätere Stufe.
+- **Ort der Generierung (entschieden: beides von Anfang an):** derselbe Generator (MilSimCore, reine Daten aus Startwert und Parametern) läuft **im Editor bzw. als Commandlet** (Karte wird gespeichert) **und zur Laufzeit aus dem Menü** („Karte generieren“: Startwert/Parameter → Weltbeschreibung → Aufbau in einer leeren Grundkarte). Für die Laufzeit-Variante und die Kartengröße wird das Navmesh **dynamisch um die Einheiten** erzeugt (Navigation Invokers, gekachelt je Agent) statt vorgebaut.
 - **Werkzeuge:** Rechenschritte in C++ (`MilSimCore`, ohne Welt – testbar), Platzierung im Editor über PCG-Graphen (Bewuchs, Kleinobjekte) bzw. eigene Spawner; Landscape aus dem Höhenbild.
 
 ## 6. Auswirkungen auf die Simulation
@@ -59,8 +59,8 @@ Pipeline aus Schritten, jeder mit eigenem Startwert-Zweig (reproduzierbar, einze
 - **Höhenrelief:** Sichtlinien über Gelände (Landscape-Kollision ist WorldStatic – Traces treffen sie bereits), Freiraum-Cache und Formationsprüfung mit Höhe (heute 2D), Fahrzeugsteigung (MaxSlope vorhanden), Hinterhangstellungen; Artillerie über Höhen (berechnete Flugbahnen vorhanden).
 - **Untergrund aus der Flächenkarte:** schnelle Abfrage je Zelle statt Volumensuche (wichtig für Infanterie-Schnee/-Schlamm auf großen Karten).
 - **World Partition und Streaming:** Simulation bleibt vollständig (alle Einheiten simuliert, Simulations-LOD wie bisher), nur Darstellung und Bauwerks-Actors werden gestreamt; Bauwerkszustand liegt im Pioniersystem (unabhängig vom Actor).
-- **Navmesh:** gekachelt, je Agent (Infanterie, Rad, Kette); Bauzeit für 8 km messen; Sperren/Trümmer ändern Kacheln zur Laufzeit wie bisher.
-- **Leistung:** neue Lastfälle auf einer generierten 8-km-Karte (Bewegung über Relief, Gefecht in Ortschaft und Wald).
+- **Navmesh:** gekachelt, je Agent (Infanterie, Rad, Kette), **dynamisch um die Einheiten** (Navigation Invokers; 20 × 40 km lassen sich nicht vollständig vorbauen); Wegplanung über weite Strecken zuerst auf einem groben Straßen-/Rastergraphen, Navmesh nur für die Nähe; Sperren/Trümmer ändern Kacheln zur Laufzeit wie bisher.
+- **Leistung:** neue Lastfälle auf einer generierten Brigade-Karte 20 × 40 km (Anmarsch über Relief, Gefecht in Ortschaft und Wald, Verbände weit verteilt).
 
 ## 7. Meilensteine (Vorschlag)
 
@@ -70,23 +70,39 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 |---|---|---|
 | W-M1 Weltbeschreibung und Weltbauer | `UMilWorldDescription`, Weltbauer (Landscape aus Höhenfeld, Flächenkarte, Straßen, Bauwerke, Navmesh, MapInfo); bisherige Testkarte als Beschreibung nachgebaut | Test: Beschreibung → spielbare Karte |
 | W-M2 Relief in der Simulation | Höhe im Freiraum-Cache und in Formationen, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | Test: Hinterhang verdeckt, Steigung bremst |
-| W-M3 Große Karte | World Partition, Streaming der Darstellung, gekacheltes Navmesh je Agent, 8 × 8 km Hand-Karte | Lastfall auf großer Karte |
+| W-M3 Große Karte | World Partition, Streaming der Darstellung, dynamisches Navmesh je Agent (Invokers), grobe Fernwegplanung, **20 × 40 km** Hand-Karte (Brigade) | Lastfall auf großer Karte |
 | W-M4 Weltbau-Werkzeuge | Editor-Werkzeuge (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Räume/Ziele), Validierung, Vorschaubild | Sichttest: Karte bauen |
 | W-M5 Generator: Relief und Wasser | Rauschen, Erosion, Flüsse, Seen, Furten (Core, Startwert) | Test: reproduzierbar, Flüsse fließen bergab |
 | W-M6 Generator: Siedlungen und Straßen | Orte, Straßennetz mit Brücken, Bebauung | Test: alle Orte verbunden, Brücken an Kreuzungen |
 | W-M7 Generator: Landnutzung und Spielinfo | Wald, Felder, Hecken, Schnee; Aufstellungsräume und Ziele; Validierung | Test: Räume erreichbar |
-| W-M8 Abschluss | „Karte generieren“ im Menü (Commandlet im Hintergrund bzw. vorbereitete Startwerte), Lastfall auf generierter Karte, Doku | Tag `world` |
+| W-M8 Generierung zur Laufzeit | „Karte generieren“ im Menü: Startwert und Parameter (Größe, Geländeart, Besiedlung, Wald) → Aufbau in leerer Grundkarte zur Ladezeit, dynamisches Navmesh; dieselbe Pipeline wie im Commandlet | Test: gleicher Startwert = gleiche Karte (Editor und Laufzeit) |
+| W-M9 Abschluss | Karteneditor im Menü (Werkzeuge aus W-M4 zur Laufzeit), Lastfall auf generierter Brigade-Karte, Doku | Tag `world` |
 
 ## 8. Leistung und Umfang
 
-- 8 × 8 km bei 2 m Höhenraster = 4 000 × 4 000 Werte (32 MB als 16 Bit) – Landscape-Standardgrößen beachten.
+- **20 × 40 km** (Brigade) bei 4 m Höhenraster = 5 000 × 10 000 Werte (100 MB als 16 Bit) – Landscape mit World Partition (gestreamte Teilstücke); 2 m nur in Ortschaften als Detail bzw. über Bauwerke.
 - Gebäude: eine Kleinstadt ≈ 300–500 Gebäude; Bauwerke sind im Pioniersystem einfache Datensätze, die Actors werden gestreamt.
-- Generierung als Commandlet: Ziel < 5 Minuten für 8 km inklusive Navmesh.
+- Generierung: Ziel < 5 Minuten für 20 × 40 km als Commandlet; zur Laufzeit Ladezeit unter 2 Minuten (Navmesh entsteht erst um die Einheiten).
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Benutzer 2026-10-20)
 
-1. **Kartengröße** der ersten Stufe: 8 × 8 km (Vorschlag) oder größer?
-2. **Generierung im Editor/Commandlet** (Vorschlag) oder zur Laufzeit aus dem Menü (später, dynamisches Navmesh)?
-3. **Geländetypen** der ersten Stufe: Flachland und Hügelland mit Flüssen und Dörfern (Vorschlag); Gebirge, Küste/Meer (Kapitel B), Stadt später?
-4. **PCG der Engine** für Bewuchs und Kleinobjekte nutzen (Vorschlag) oder alles in eigenem C++?
-5. **Reihenfolge:** nach Kapitel I, Menü und H2 (wie vom Benutzer vorgegeben) – Weltbau vor Weltgenerierung (Vorschlag)?
+| Frage | Entscheidung |
+|---|---|
+| Kartengröße | **Erst nur bis Brigadeebene: 20 × 40 km** (Tiefe grob das 2- bis 4-Fache der Breite). Division (80–100 km Breite) nicht in diesem Kapitel. Technik so wählen, dass größere Karten später möglich bleiben. |
+| Ort der Generierung | **Beides von Anfang an:** Editor/Commandlet (gespeicherte Karte) **und** zur Laufzeit aus dem Menü – ein Generator, dynamisches Navmesh. |
+| Geländetypen | **Flach- und Hügelland mit Flüssen und Dörfern**; Gebirge, Küste/Meer (Kapitel B) und große Stadt später. |
+| PCG | **PCG der Engine für die Optik** (Bewuchs, Kleinobjekte); Spiellogik (Wald als Struktur, Deckung, Sicht, Untergrund) in eigenem C++ aus derselben Flächenkarte. |
+| Reihenfolge | Weltbau vor Weltgenerierung (Vorschlag, Benutzer hat nicht widersprochen): W-M1 … W-M4 Weltbau und große Karte, W-M5 … W-M8 Generator, W-M9 Abschluss. |
+
+## 10. Gefechtsbreiten (Vorgabe des Benutzers, 2026-10-20)
+
+| Ebene | Gefechtsbreite | Tiefe (grob 2- bis 4-fach) |
+|---|---|---|
+| Gruppe | 50 m | 100–200 m |
+| Zug | 200 m | 0,4–0,8 km |
+| Kompanie | 600–800 m | 1,5–3 km |
+| Bataillon | 4 km | 8–16 km |
+| Brigade | 12–20 km | 20–40 km (Kartengröße 20 × 40 km) |
+| Division | 80–100 km | (später, nicht in Kapitel W) |
+
+Folgen: Aufstellungsräume des Generators und der Hand-Karte nach diesen Breiten bemessen; Breiten der Gefechtsstreifen in den Befehlsketten (Kapitel D) und die Abstände der Doktrinen mit diesen Werten abgleichen (eigener kleiner Punkt vor bzw. in W-M3); Lastfälle mit weit verteilten Verbänden.
