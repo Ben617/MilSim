@@ -23,6 +23,11 @@ namespace MilSim::Flight
 	MILSIMCORE_API FStepResult Step(FMilVehicleTransform& Transform, FMilVehicleMotion& Motion, const FMilVehicleMovementParams& Movement,
 		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds, float CruiseOverride = 0.f);
 
+	// Starrfluegler (C-M4): faehrt nie auf der Stelle - fliegt mit Reisegeschwindigkeit, dreht mit begrenzter Rate auf den naechsten
+	// Wegpunkt ein und haelt die Hoehenstufe; ohne Flugfaehigkeit (Treffer, kein Pilot) sinkt er und stuerzt ab (bLanded = Aufschlag)
+	MILSIMCORE_API FStepResult StepFixedWing(FMilVehicleTransform& Transform, FMilVehicleMotion& Motion, const FMilVehicleMovementParams& Movement,
+		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds, float CruiseAltitude);
+
 	// Landeplatz geeignet: alle Bodenhoehen (Mitte und Kreis) innerhalb MaxDeviation der Mitte, keine Probe ohne Boden
 	MILSIMCORE_API bool IsLandingZoneValid(TConstArrayView<float> GroundHeights, float CenterHeight, float MaxDeviation);
 

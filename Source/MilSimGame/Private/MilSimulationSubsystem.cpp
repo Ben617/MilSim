@@ -21,6 +21,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
+#include "MilAirSupportSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
@@ -171,6 +172,10 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			CommandSubsystem->ProcessPendingCommands();
 			OrderSubsystem->SimulateStep(StepSeconds);
 			VehicleMovementSubsystem->SimulateStep(StepSeconds); // Fahrzeuge fahren (P5-M4)
+			if (UMilAirSupportSubsystem* AirSupport = GetWorld()->GetSubsystem<UMilAirSupportSubsystem>())
+			{
+				AirSupport->SimulateStep(StepSeconds); // Luftunterstuetzung (C-M4)
+			}
 			VehicleSystemsSubsystem->SimulateStep(StepSeconds); // Anhaenger, Aufbau, Stellungswechsel (A-M6)
 			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)
 		}

@@ -75,6 +75,7 @@ struct FMilVehicleState
 	bool bEngineOn = false;
 	bool bDestroyed = false;
 	bool bForcedLanding = false;	// Luftfahrzeug (C-M1): schwer beschaedigt, geht zu Boden und bleibt dort
+	bool bAutonomous = false;		// vom System gefuehrt (C-M4: Einsatzflugzeug der Luftunterstuetzung, keine modellierte Besatzung)
 	int32 RandomSeed = 0;		// reproduzierbarer Zufall fuer Treffer (P5-M5)
 };
 

@@ -98,6 +98,51 @@ namespace MilSim::Flight
 		return Result;
 	}
 
+	FStepResult StepFixedWing(FMilVehicleTransform& Transform, FMilVehicleMotion& Motion, const FMilVehicleMovementParams& Movement,
+		const FMilVehicleFlightParams& Flight, bool bCanFly, float GroundZ, float DeltaSeconds, float CruiseAltitude)
+	{
+		FStepResult Result;
+		// Kurs: auf den naechsten Wegpunkt; erreichte Wegpunkte ueberspringen (ein Starrfluegler kann nicht stehen bleiben)
+		float DesiredYaw = Transform.Yaw;
+		if (Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
+		{
+			const FVector ToTarget = (Motion.Waypoints[Motion.NextWaypoint] - Transform.Location) * FVector(1.f, 1.f, 0.f);
+			if (ToTarget.Size() <= ArriveRadius * 5.f && Motion.NextWaypoint + 1 < Motion.Waypoints.Num())
+			{
+				++Motion.NextWaypoint;
+			}
+			else if (!ToTarget.IsNearlyZero())
+			{
+				DesiredYaw = ToTarget.Rotation().Yaw;
+			}
+		}
+		// Drehrate aus dem Kurvenradius: v / r (Bogenmass) -> Grad je Sekunde
+		const float Speed = FMath::Max(Movement.CruiseSpeed, 1.f);
+		const float TurnRate = FMath::RadiansToDegrees(Speed / FMath::Max(Movement.TurnRadius, 1.f));
+		const float Delta = FMath::FindDeltaAngleDegrees(Transform.Yaw, DesiredYaw);
+		Transform.Yaw = FRotator::NormalizeAxis(Transform.Yaw + FMath::Clamp(Delta, -TurnRate * DeltaSeconds, TurnRate * DeltaSeconds));
+		// Geschwindigkeit: nie unter der Mindestgeschwindigkeit (hier: halbe Reisegeschwindigkeit)
+		const float TargetSpeed = bCanFly ? Speed : Speed * 0.5f;
+		Motion.Speed = FMath::FInterpConstantTo(Motion.Speed, TargetSpeed, DeltaSeconds, Movement.Acceleration);
+		const float Distance = Motion.Speed * DeltaSeconds;
+		Transform.Location += FRotator(0.f, Transform.Yaw, 0.f).Vector() * Distance;
+		Result.Distance = FMath::Abs(Distance);
+		// Hoehe: Stufe halten bzw. ohne Flugfaehigkeit sinken
+		const float TargetAltitude = bCanFly ? CruiseAltitude : 0.f;
+		if (TargetAltitude > Motion.Altitude)
+		{
+			Motion.Altitude = FMath::Min(TargetAltitude, Motion.Altitude + Flight.ClimbRate * DeltaSeconds);
+		}
+		else
+		{
+			Motion.Altitude = FMath::Max(TargetAltitude, Motion.Altitude - Flight.DescentRate * (bCanFly ? 1.f : 2.f) * DeltaSeconds);
+		}
+		Motion.bAirborne = Motion.Altitude > 1.f;
+		Transform.Location.Z = GroundZ + Motion.Altitude;
+		Result.bLanded = !Motion.bAirborne;
+		return Result;
+	}
+
 	bool IsLandingZoneValid(TConstArrayView<float> GroundHeights, float CenterHeight, float MaxDeviation)
 	{
 		for (const float Height : GroundHeights)

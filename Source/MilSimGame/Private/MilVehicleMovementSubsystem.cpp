@@ -57,7 +57,7 @@ bool UMilVehicleMovementSubsystem::CanDriveIndex(int32 VehicleIndex) const
 	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
 	const FMilVehicleState& State = Store.GetStates()[VehicleIndex];
 	return !State.bDestroyed && State.Fuel > 0.f && ComputeMobilityFactor(VehicleIndex) > 0.f
-		&& CrewSubsystem->CanDrive(Store.GetIdentities()[VehicleIndex].Id);
+		&& (State.bAutonomous || CrewSubsystem->CanDrive(Store.GetIdentities()[VehicleIndex].Id)); // C-M4: Einsatzflugzeug ohne Besatzung
 }
 
 bool UMilVehicleMovementSubsystem::CanDrive(FMilVehicleId Vehicle) const
@@ -645,8 +645,10 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			const float GroundZ = TraceGround(Transform.Location, Transform.Location.Z - Motion.Altitude);
 			// Notlandung (C-M1): schwer beschaedigt geht das Luftfahrzeug zu Boden und bleibt dort
 			const bool bCanFly = bCanDrive && ComputeMobilityFactor(i) > 0.f && !State.bForcedLanding;
-			const MilSim::Flight::FStepResult Flight = MilSim::Flight::Step(Transform, Motion, Definition->Movement, Definition->Flight,
-				bCanFly, GroundZ, StepSeconds, GetBandAltitude(Motion.Band));
+			const MilSim::Flight::FStepResult Flight = Definition->Flight.bRotaryWing
+				? MilSim::Flight::Step(Transform, Motion, Definition->Movement, Definition->Flight, bCanFly, GroundZ, StepSeconds, GetBandAltitude(Motion.Band))
+				: MilSim::Flight::StepFixedWing(Transform, Motion, Definition->Movement, Definition->Flight, bCanFly, GroundZ, StepSeconds,
+					GetBandAltitude(Motion.Band)); // Starrfluegler (C-M4)
 			MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Flight.Distance, 1.f, StepSeconds);
 			NoiseRanges[i] = MilSim::VehicleMovement::NoiseRange(Definition->Noise, State.bEngineOn, Motion.bAirborne, 1.f);
 			continue;

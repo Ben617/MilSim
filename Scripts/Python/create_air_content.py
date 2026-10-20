@@ -6,6 +6,7 @@ C-M2: Luft-Boden-Waffen (DA_AirMunition_*) - Freifall-, Streu-, gelenkte, Gleit-
       Panzerabwehr-, Anti-Radar- und Marschflugkoerper, Luft-Luft-Flugkoerper - und Beladungen (DA_AirLoadout_*).
 C-M3: Kampfhubschrauber (DA_Vehicle_AttackHeli) mit Bordkanone und Panzerabwehr-Flugkoerpern, Deckungsflug und Pop-up-Angriff;
       Besatzung als Gliederung (DA_Org_AttackHeliCrew).
+C-M4: Erdkampfflugzeug (DA_Vehicle_CAS, Starrfluegler) und Fliegerleittrupp (DA_Unit_ForwardAirController, DA_Org_TeamFAC).
 
 Voraussetzung: create_phase5_content.py (DA_Vehicle_TransportHeli), create_land_content.py (Flugabwehr).
 Ausfuehren (Editor geschlossen):
@@ -128,7 +129,7 @@ MUNITIONS = [
     ("DA_AirMunition_Glide", "Gleitbombe (Abstandswaffe)", K.BOMB, GD.COORDINATE, 500.0, 700.0, 22.0, 65.0, 200.0, "Explosive", 10.0, 0, 0.0, 0.0, 15000.0, 1.0),
     ("DA_AirMunition_Cluster", "Streubombe", K.CLUSTER_BOMB, GD.NONE, 400.0, 500.0, 8.0, 20.0, 40.0, "Explosive", 35.0, 40, 60.0, 0.1, 0.0, 1.0),
     ("DA_AirMunition_BunkerBuster", "Bunkerbrechende Bombe", K.BUNKER_BUSTER, GD.LASER, 900.0, 900.0, 10.0, 25.0, 900.0, "AntiTank", 6.0, 0, 0.0, 0.0, 0.0, 3.0),
-    ("DA_AirMunition_Rocket", "Ungelenkte Rakete (Behaelter)", K.ROCKET, GD.NONE, 10.0, 120.0, 6.0, 18.0, 60.0, "Explosive", 25.0, 0, 0.0, 0.0, 60000.0, 1.0),
+    ("DA_AirMunition_Rocket", "Ungelenkte Rakete (Behaelter)", K.ROCKET, GD.NONE, 10.0, 120.0, 8.0, 25.0, 60.0, "Explosive", 12.0, 0, 0.0, 0.0, 60000.0, 1.0),
     ("DA_AirMunition_ATGM", "Panzerabwehr-Flugkoerper (Luft-Boden)", K.MISSILE, GD.LASER, 50.0, 250.0, 4.0, 10.0, 800.0, "AntiTank", 3.0, 0, 0.0, 0.0, 30000.0, 1.0),
     ("DA_AirMunition_ARM", "Anti-Radar-Flugkoerper", K.MISSILE, GD.ANTI_RADIATION, 300.0, 400.0, 8.0, 25.0, 150.0, "Explosive", 6.0, 0, 0.0, 0.0, 60000.0, 1.0),
     ("DA_AirMunition_Cruise", "Marschflugkoerper", K.CRUISE_MISSILE, GD.COORDINATE, 1200.0, 1200.0, 25.0, 70.0, 400.0, "Explosive", 8.0, 0, 0.0, 0.0, 25000.0, 2.0),
@@ -306,12 +307,92 @@ def create_attack_helo():
     log("Kampfhubschrauberbesatzung angelegt")
 
 
+# ---------------------------------------------------------------- C-M4 Erdkampfflugzeug und Fliegerleittrupp
+
+def create_cas_aircraft():
+    V = DATA_ROOT + "/Vehicles"
+    path = V + "/DA_Vehicle_CAS"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_AttackHeli", path)
+    cas = load(path)
+    cas.set_editor_property("display_name", unreal.Text("Erdkampfflugzeug (Platzhalter)"))
+    cas.set_editor_property("dimensions", unreal.Vector(1700.0, 1700.0, 450.0))
+    cas.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.CAS"))
+    movement = cas.get_editor_property("movement")
+    movement.set_editor_property("max_speed", 25000.0)      # 250 m/s
+    movement.set_editor_property("cruise_speed", 18000.0)   # 180 m/s
+    movement.set_editor_property("acceleration", 1500.0)
+    movement.set_editor_property("deceleration", 1500.0)
+    movement.set_editor_property("turn_radius", 60000.0)    # 600 m Kurvenradius
+    cas.set_editor_property("movement", movement)
+    flight = cas.get_editor_property("flight")
+    flight.set_editor_property("rotary_wing", False)
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.HIGH)
+    flight.set_editor_property("pop_up_attack", False)
+    flight.set_editor_property("countermeasures", 12)
+    flight.set_editor_property("countermeasure_chance", 0.5)
+    flight.set_editor_property("climb_rate", 3000.0)
+    flight.set_editor_property("descent_rate", 3000.0)
+    cas.set_editor_property("flight", flight)
+    cas.set_editor_property("seats", [seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(300.0, 0.0),
+                                           abilities=["MilSim.Ability.AircraftPilot"])])
+    cas.set_editor_property("zones", [
+        zone("MilSim.VehicleZone.Mobility", 250.0, 3.0), zone("MilSim.VehicleZone.Weapons", 150.0, 2.0),
+        zone("MilSim.VehicleZone.Hull", 500.0, 4.0), zone("MilSim.VehicleZone.Crew", 150.0, 1.0),
+        zone("MilSim.VehicleZone.Fuel", 150.0, 2.0)])
+    cannon = load(DATA_ROOT + "/Weapons/DA_Weapon_Autocannon30")
+    ammo_he = load(DATA_ROOT + "/Ammo/DA_Ammo_30_HE")
+    cas.set_editor_property("weapon_stations", [station_def("Bordkanone", cannon, ammo_he, 1200, 150.0, -10.0, 10.0, prefer_vehicles=True)])
+    save(cas)
+    log("Erdkampfflugzeug angelegt")
+
+
+def create_fac():
+    # Fliegerleittrupp: markiert Ziele mit Laser und fordert Luftunterstuetzung an
+    U = DATA_ROOT + "/Units"
+    path = U + "/DA_Unit_ForwardAirController"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(U + "/DA_Unit_Leader", path)
+    fac = load(path)
+    fac.set_editor_property("display_name", unreal.Text("Fliegerleitoffizier"))
+    container = unreal.GameplayTagContainer()
+    for a in ("MilSim.Ability.ForwardAirControl", "MilSim.Ability.Radio"):
+        result = unreal.GameplayTagLibrary.add_gameplay_tag(container, make_tag(a))
+        if result is not None:
+            container = result
+    fac.set_editor_property("abilities", container)
+    save(fac)
+    team_path = DATA_ROOT + "/Organizations/DA_Org_TeamFAC"
+    if not eal.does_asset_exist(team_path):
+        eal.duplicate_asset(DATA_ROOT + "/Organizations/DA_Org_Fireteam", team_path)
+    team = load(team_path)
+    team.set_editor_property("display_name", unreal.Text("Fliegerleittrupp"))
+    team.set_editor_property("short_name", "FltLtTrp")
+    team.set_editor_property("branch", make_tag("MilSim.Branch.Command"))
+    leader = unreal.MilOrgTemplateUnitSlot()
+    leader.set_editor_property("unit", fac)
+    leader.set_editor_property("role", make_tag("MilSim.Role.Leader"))
+    leader.set_editor_property("count", 1)
+    leader.set_editor_property("is_commander", True)
+    rifleman = unreal.MilOrgTemplateUnitSlot()
+    rifleman.set_editor_property("unit", load(U + "/DA_Unit_Rifleman"))
+    rifleman.set_editor_property("role", make_tag("MilSim.Role.Rifleman"))
+    rifleman.set_editor_property("count", 2)
+    team.set_editor_property("units", [leader, rifleman])
+    team.set_editor_property("children", [])
+    team.set_editor_property("vehicles", [])
+    save(team)
+    log("Fliegerleittrupp angelegt")
+
+
 def main():
     set_air_reach()
     set_flight()
     create_munitions()
     create_loadouts()
     create_attack_helo()
+    create_cas_aircraft()
+    create_fac()
 
 
 main()

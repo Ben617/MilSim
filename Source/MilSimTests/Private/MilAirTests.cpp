@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilAirSupportSubsystem.h"
 #include "MilStructureActor.h"
 #include "MilPerceptionSubsystem.h"
 #include "Engine/World.h"
@@ -469,6 +470,125 @@ bool FMilAttackHelicopterTest::RunTest(const FString& Parameters)
 			Simulation->RunStepsImmediately(1);
 		}
 		TestTrue(TEXT("sinkt wieder in den Deckungsflug"), Store.GetMotions()[Index].Band == EMilAltitudeBand::NapOfEarth);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M4: Luftnahunterstuetzung - Anforderung vom Kartenrand, Anflug, Loesen ueber dem Ziel, Rueckflug; Vorrat begrenzt;
+// Fliegerleittrupp markiert Ziele (nur er darf das); Erdkampfflugzeug nimmt ueber dem Gefechtsfeld ein weiteres Ziel an
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCloseAirSupportTest, "MilSim.Game.Integration.CloseAirSupport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCloseAirSupportTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Land_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilVehicleDefinition* CasDef = LoadVehicle(TEXT("DA_Vehicle_CAS"));
+		const UMilAirLoadout* Loadout = LoadLoadout(TEXT("DA_AirLoadout_GroundAttack"));
+		const UMilOrgTemplate* FacTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_TeamFAC.DA_Org_TeamFAC"));
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		if (!TestTrue(TEXT("Erdkampfflugzeug, Beladung, Fliegerleittrupp, Gruppe"), CasDef && Loadout && FacTemplate && SquadTemplate))
+		{
+			return true;
+		}
+		TestFalse(TEXT("Erdkampfflugzeug ist ein Starrfluegler"), CasDef->Flight.bRotaryWing);
+		UMilAirSupportSubsystem* AirSupport = W->GetSubsystem<UMilAirSupportSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Vorrat: zwei Einsaetze, kurzer Anflug
+		FMilAirSupportStock Stock;
+		Stock.Faction = Blue;
+		Stock.Aircraft = CasDef;
+		Stock.Loadout = Loadout;
+		Stock.Missions = 2;
+		Stock.ApproachSeconds = 5.f;
+		Stock.StationSeconds = 120.f;
+		AirSupport->SetStock(Stock);
+		TestEqual(TEXT("zwei Einsaetze verfuegbar"), AirSupport->GetMissionsLeft(Blue), 2);
+
+		// Fliegerleittrupp und ein rotes Ziel
+		const FVector TargetAt(20000.f, 30000.f, 0.f);
+		TArray<FMilUnitId> FacUnits, RedUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->SpawnFromTemplate(*FacTemplate, Blue, FTransform(FVector(-20000.f, 30000.f, 0.f)), 150.f), FacUnits);
+		Orgs->GetModel().CollectUnitsRecursive(Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(TargetAt), 150.f), RedUnits);
+		Simulation->RunStepsImmediately(2);
+		// Markieren darf nur der Fliegerleittrupp
+		FString Reason;
+		TestFalse(TEXT("gewoehnlicher Soldat markiert nicht"), AirSupport->MarkTarget(RedUnits[0], TargetAt, FMilVehicleId(), 60.f, &Reason));
+		TestTrue(FString::Printf(TEXT("Fliegerleittrupp markiert (%s)"), *Reason), AirSupport->MarkTarget(FacUnits[0], TargetAt, FMilVehicleId(), 120.f, &Reason));
+		TestTrue(TEXT("Ziel gilt als markiert"), AirSupport->IsMarked(Blue, TargetAt, FMilVehicleId()));
+
+		// Einsatz anfordern
+		int32 AliveBefore = 0;
+		for (const FMilUnitId U : RedUnits) { AliveBefore += Store.CanAct(U) ? 1 : 0; }
+		const int32 Mission = AirSupport->RequestStrike(Blue, TargetAt, FMilVehicleId(), &Reason);
+		if (!TestTrue(FString::Printf(TEXT("Einsatz angenommen (%s)"), *Reason), Mission != INDEX_NONE))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Vorrat verbraucht"), AirSupport->GetMissionsLeft(Blue), 1);
+		TestTrue(TEXT("im Anflug"), AirSupport->FindMission(Mission)->State == EMilAirMissionState::Approaching);
+		// Anflug abwarten: das Flugzeug erscheint am Kartenrand
+		int32 Steps = 0;
+		for (; Steps < 300 && AirSupport->FindMission(Mission)->State == EMilAirMissionState::Approaching; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		const FMilAirMission* Active = AirSupport->FindMission(Mission);
+		if (!TestTrue(FString::Printf(TEXT("Flugzeug ueber dem Gefechtsfeld nach %.1f s"), Steps / 20.f), Active && Active->Aircraft.IsValid()))
+		{
+			return true;
+		}
+		const FMilVehicleStore& VStore = W->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		const int32 Index = VStore.IndexOf(Active->Aircraft);
+		const FVector Entry = VStore.GetTransforms()[Index].Location;
+		AddInfo(FString::Printf(TEXT("Eintritt bei %s, Entfernung zum Ziel %.0f m"), *Entry.ToCompactString(), FVector::Dist2D(Entry, TargetAt) / 100.f));
+		TestTrue(TEXT("kommt vom Kartenrand"), FVector::Dist2D(Entry, TargetAt) > 50000.f);
+		TestTrue(TEXT("fliegt in grosser Hoehe"), VStore.GetMotions()[Index].bAirborne && VStore.GetMotions()[Index].Altitude > 10000.f);
+		// Anflug und Waffenwirkung
+		for (Steps = 0; Steps < 2000 && AirSupport->FindMission(Mission) && AirSupport->FindMission(Mission)->RoundsLeft > 0; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		int32 AliveAfter = 0;
+		for (const FMilUnitId U : RedUnits) { AliveAfter += Store.CanAct(U) ? 1 : 0; }
+		AddInfo(FString::Printf(TEXT("Nach dem Einsatz: %d von %d Soldaten ausgefallen (%.1f s)"), AliveBefore - AliveAfter, AliveBefore, Steps / 20.f));
+		TestTrue(TEXT("Waffen geloest"), AirSupport->FindMission(Mission) == nullptr || AirSupport->FindMission(Mission)->RoundsLeft == 0);
+		// Einschlaege abwarten
+		Simulation->RunStepsImmediately(200);
+		AliveAfter = 0;
+		for (const FMilUnitId U : RedUnits) { AliveAfter += Store.CanAct(U) ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Luftnahunterstuetzung wirkt (%d von %d ausgefallen)"), AliveBefore - AliveAfter, AliveBefore), AliveAfter < AliveBefore);
+		// Rueckflug und Abflug
+		for (Steps = 0; Steps < 4000 && AirSupport->NumActiveMissions() > 0; ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Einsatz beendet nach weiteren %.1f s"), Steps / 20.f));
+		TestEqual(TEXT("Flugzeug abgeflogen"), AirSupport->NumActiveMissions(), 0);
+		// Vorrat erschoepft: keine weiteren Einsaetze
+		TestTrue(TEXT("zweiter Einsatz moeglich"), AirSupport->RequestStrike(Blue, TargetAt) != INDEX_NONE);
+		TestEqual(TEXT("Vorrat leer"), AirSupport->GetMissionsLeft(Blue), 0);
+		TestEqual(TEXT("ohne Vorrat keine Anforderung"), AirSupport->RequestStrike(Blue, TargetAt, FMilVehicleId(), &Reason), INDEX_NONE);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
