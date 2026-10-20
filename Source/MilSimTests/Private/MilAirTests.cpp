@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "MilStructureActor.h"
+#include "MilPerceptionSubsystem.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -367,6 +369,106 @@ bool FMilAirStrikeTest::RunTest(const FString& Parameters)
 			AddInfo(FString::Printf(TEXT("Scheune nach dem Treffer: Zustand %.0f, zerstoert %d, Brand %.2f"), State.Health, State.bDestroyed, State.Fire));
 			TestTrue(TEXT("Scheune schwer getroffen"), State.bDestroyed || State.Health < Barn->MaxHealth * 0.5f);
 		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// C-M3: Kampfhubschrauber - Deckungsflug im Tiefflug, Pop-up-Angriff hinter Deckung (Hochhaus), Panzerabwehr-Flugkoerper trifft
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAttackHelicopterTest, "MilSim.Game.Integration.AttackHelicopter",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAttackHelicopterTest::RunTest(const FString& Parameters)
+{
+	using namespace MilAirTest;
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const UMilVehicleDefinition* HeliDef = LoadVehicle(TEXT("DA_Vehicle_AttackHeli"));
+		const UMilVehicleDefinition* TankDef = LoadVehicle(TEXT("DA_Vehicle_Tank"));
+		const UMilOrgTemplate* CrewTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_AttackHeliCrew.DA_Org_AttackHeliCrew"));
+		const UMilStructureDefinition* Highrise = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Building_Highrise.DA_Building_Highrise"));
+		if (!TestTrue(TEXT("Kampfhubschrauber, Panzer, Besatzung, Hochhaus"), HeliDef && TankDef && CrewTemplate && Highrise))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Deckungsflug und Pop-up vorgesehen"), HeliDef->Flight.bPopUpAttack
+			&& HeliDef->Flight.DefaultBand == EMilAltitudeBand::NapOfEarth && HeliDef->Flight.Countermeasures > 0);
+		TestEqual(TEXT("zwei Waffenstationen (Bordkanone, Flugkoerper)"), HeliDef->WeaponStations.Num(), 2);
+
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		UMilVehicleMovementSubsystem* Movement = W->GetSubsystem<UMilVehicleMovementSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCombatSubsystem* Combat = W->GetSubsystem<UMilCombatSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+
+		// Hochhaus (30 m) zwischen Hubschrauber und Panzer: im Tiefflug (25 m) keine Sicht, nach dem Pop-up (100 m) schon
+		const FVector HeliAt(-20000.f, 0.f, 0.f), BuildingAt(-11000.f, 0.f, 0.f), TankAt(12000.f, 0.f, 0.f);
+		const FTransform BuildingTransform(FRotator::ZeroRotator, BuildingAt + FVector(0.f, 0.f, Highrise->GetTotalHeight() * 0.5f));
+		AMilStructureActor* Building = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), BuildingTransform);
+		Building->Definition = Highrise;
+		Building->FinishSpawning(BuildingTransform);
+		FMilVehicleSpawnParams TankParams;
+		TankParams.Faction = Red;
+		TankParams.Location = TankAt;
+		const FMilVehicleId Tank = Vehicles->CreateVehicle(*TankDef, TankParams);
+		const FMilOrgId Crew = Orgs->SpawnFromTemplate(*CrewTemplate, Blue, FTransform(HeliAt), 150.f);
+		W->GetSubsystem<UMilCrewSubsystem>()->MountImmediately(Crew);
+		Simulation->RunStepsImmediately(4);
+		TArray<FMilVehicleId> CrewVehicles;
+		Orgs->GetModel().CollectVehiclesRecursive(Crew, CrewVehicles);
+		const FMilVehicleId Heli = CrewVehicles.IsEmpty() ? FMilVehicleId() : CrewVehicles[0];
+		if (!TestTrue(TEXT("Kampfhubschrauber mit Besatzung"), Heli.IsValid() && Movement->CanDrive(Heli)))
+		{
+			return true;
+		}
+		FMilVehicleStore& Store = Vehicles->GetStoreMutable();
+		const int32 Index = Store.IndexOf(Heli);
+		// In die Luft, Deckungsflug
+		Store.GetMotionsMutable()[Index].bAirborne = true;
+		Store.GetMotionsMutable()[Index].Altitude = Movement->GetBandAltitude(EMilAltitudeBand::NapOfEarth);
+		Movement->SetAltitudeBand({ Heli }, EMilAltitudeBand::NapOfEarth);
+		TestTrue(TEXT("Deckungsstufe Tiefflug befohlen"), Store.GetMotions()[Index].Band == EMilAltitudeBand::NapOfEarth
+			&& Store.GetMotions()[Index].BaseBand == EMilAltitudeBand::NapOfEarth);
+		// Der Panzer ist bekannt (Aufklaerung) -> Pop-up, weil das Hochhaus die Sicht nimmt
+		W->GetSubsystem<UMilPerceptionSubsystem>()->ReportVehicleSeen(Blue, Tank, TankAt);
+		int32 Steps = 0;
+		for (; Steps < 200 && Store.GetMotions()[Index].PopUpLeft <= 0.f; ++Steps)
+		{
+			W->GetSubsystem<UMilPerceptionSubsystem>()->ReportVehicleSeen(Blue, Tank, TankAt);
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Pop-up nach %.1f s, Hoehe %.0f cm"), Steps / 20.f, Store.GetMotions()[Index].Altitude));
+		TestTrue(TEXT("Hubschrauber steigt zum Pop-up"), Store.GetMotions()[Index].PopUpLeft > 0.f
+			&& Store.GetMotions()[Index].Band == EMilAltitudeBand::Low);
+		// Waehrend des Pop-up feuert er auf den Panzer
+		const int32 HitsBefore = Combat->GetFactionStats(Blue).VehicleHits;
+		for (int32 k = 0; k < 900 && Combat->GetFactionStats(Blue).VehicleHits == HitsBefore; ++k)
+		{
+			W->GetSubsystem<UMilPerceptionSubsystem>()->ReportVehicleSeen(Blue, Tank, TankAt);
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Treffer auf den Panzer: %d"), Combat->GetFactionStats(Blue).VehicleHits - HitsBefore));
+		TestTrue(TEXT("Kampfhubschrauber trifft den Panzer"), Combat->GetFactionStats(Blue).VehicleHits > HitsBefore);
+		// Nach der Pop-up-Zeit sinkt er wieder in den Deckungsflug
+		for (int32 k = 0; k < 400 && Store.GetMotions()[Index].PopUpLeft > 0.f; ++k)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		TestTrue(TEXT("sinkt wieder in den Deckungsflug"), Store.GetMotions()[Index].Band == EMilAltitudeBand::NapOfEarth);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

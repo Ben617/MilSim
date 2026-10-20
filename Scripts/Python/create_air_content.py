@@ -4,6 +4,8 @@ C-M1: Reichweite der vorhandenen Waffen nach oben (EMilAirReach), Flugwerte der 
 Taeuschkoerper).
 C-M2: Luft-Boden-Waffen (DA_AirMunition_*) - Freifall-, Streu-, gelenkte, Gleit- und bunkerbrechende Bomben, ungelenkte Raketen,
       Panzerabwehr-, Anti-Radar- und Marschflugkoerper, Luft-Luft-Flugkoerper - und Beladungen (DA_AirLoadout_*).
+C-M3: Kampfhubschrauber (DA_Vehicle_AttackHeli) mit Bordkanone und Panzerabwehr-Flugkoerpern, Deckungsflug und Pop-up-Angriff;
+      Besatzung als Gliederung (DA_Org_AttackHeliCrew).
 
 Voraussetzung: create_phase5_content.py (DA_Vehicle_TransportHeli), create_land_content.py (Flugabwehr).
 Ausfuehren (Editor geschlossen):
@@ -185,11 +187,131 @@ def create_loadouts():
         log("Beladung {} ({} Waffen)".format(display, sum(c for _, c in entries)))
 
 
+# ---------------------------------------------------------------- C-M3 Kampfhubschrauber
+
+def seat(name, role, station=-1, exposed=False, exit_offset=(0.0, 0.0), seconds=2.0, abilities=None):
+    s = unreal.MilVehicleSeatDef()
+    s.set_editor_property("display_name", unreal.Text(name))
+    s.set_editor_property("role", make_tag(role))
+    s.set_editor_property("weapon_station", station)
+    s.set_editor_property("exposed", exposed)
+    s.set_editor_property("exit_offset", unreal.Vector2D(exit_offset[0], exit_offset[1]))
+    s.set_editor_property("mount_seconds", seconds)
+    if abilities:
+        container = unreal.GameplayTagContainer()
+        for a in abilities:
+            result = unreal.GameplayTagLibrary.add_gameplay_tag(container, make_tag(a))
+            if result is not None:
+                container = result
+        s.set_editor_property("required_abilities", container)
+    return s
+
+
+def zone(tag, health, weight):
+    z = unreal.MilVehicleZoneDef()
+    z.set_editor_property("zone", make_tag(tag))
+    z.set_editor_property("max_health", health)
+    z.set_editor_property("hit_weight", weight)
+    return z
+
+
+def station_def(name, weapon, ammo, rounds, height, min_yaw=-180.0, max_yaw=180.0, prefer_vehicles=False, prefer_air=False):
+    station = unreal.MilWeaponStationDef()
+    station.set_editor_property("display_name", unreal.Text(name))
+    station.set_editor_property("weapon", weapon)
+    station.set_editor_property("traverse_degrees_per_second", 90.0)
+    station.set_editor_property("min_yaw", min_yaw)
+    station.set_editor_property("max_yaw", max_yaw)
+    station.set_editor_property("mount_height", height)
+    station.set_editor_property("prefer_vehicles", prefer_vehicles)
+    station.set_editor_property("prefer_air", prefer_air)
+    entry = unreal.MilAmmoLoad()
+    entry.set_editor_property("ammo", ammo)
+    entry.set_editor_property("rounds", rounds)
+    station.set_editor_property("ammo", [entry])
+    return station
+
+
+def create_attack_helo():
+    V = DATA_ROOT + "/Vehicles"
+    heli = load(V + "/DA_Vehicle_TransportHeli")  # Vorlage fuer gemeinsame Werte
+    path = V + "/DA_Vehicle_AttackHeli"
+    if not eal.does_asset_exist(path):
+        eal.duplicate_asset(V + "/DA_Vehicle_TransportHeli", path)
+    attack = load(path)
+    attack.set_editor_property("display_name", unreal.Text("Kampfhubschrauber (Platzhalter)"))
+    attack.set_editor_property("dimensions", unreal.Vector(1600.0, 300.0, 380.0))
+    attack.set_editor_property("vehicle_role", make_tag("MilSim.VehicleRole.AttackHelo"))
+    movement = attack.get_editor_property("movement")
+    movement.set_editor_property("max_speed", 8000.0)
+    movement.set_editor_property("cruise_speed", 6000.0)
+    attack.set_editor_property("movement", movement)
+    flight = attack.get_editor_property("flight")
+    flight.set_editor_property("rotary_wing", True)
+    flight.set_editor_property("default_band", unreal.MilAltitudeBand.NAP_OF_EARTH)
+    flight.set_editor_property("countermeasures", 8)
+    flight.set_editor_property("countermeasure_chance", 0.6)
+    flight.set_editor_property("pop_up_attack", True)
+    flight.set_editor_property("pop_up_seconds", 10.0)
+    flight.set_editor_property("pop_up_range", 400000.0)
+    flight.set_editor_property("climb_rate", 900.0)
+    flight.set_editor_property("descent_rate", 900.0)
+    attack.set_editor_property("flight", flight)
+    # Besatzung: Pilot (Faehigkeit Hubschrauberpilot) und Waffensystemoffizier an zwei Stationen
+    attack.set_editor_property("seats", [
+        seat("Pilot", "MilSim.SeatRole.Driver", exit_offset=(300.0, -250.0), abilities=["MilSim.Ability.HeliPilot"]),
+        seat("Waffensystemoffizier", "MilSim.SeatRole.Gunner", station=0, exit_offset=(300.0, 250.0)),
+        seat("Bordschuetze", "MilSim.SeatRole.Gunner", station=1, exit_offset=(100.0, 250.0))])
+    attack.set_editor_property("zones", [
+        zone("MilSim.VehicleZone.Mobility", 200.0, 3.0), zone("MilSim.VehicleZone.Weapons", 120.0, 2.0),
+        zone("MilSim.VehicleZone.Hull", 400.0, 4.0), zone("MilSim.VehicleZone.Crew", 150.0, 2.0),
+        zone("MilSim.VehicleZone.Fuel", 100.0, 1.0)])
+    cannon = load(DATA_ROOT + "/Weapons/DA_Weapon_Autocannon30")
+    atgm = load(DATA_ROOT + "/Weapons/DA_Weapon_ATGM")
+    ammo_he = load(DATA_ROOT + "/Ammo/DA_Ammo_30_HE") if eal.does_asset_exist(DATA_ROOT + "/Ammo/DA_Ammo_30_HE") else None
+    ammo_atgm = load(DATA_ROOT + "/Ammo/DA_Ammo_ATGM") if eal.does_asset_exist(DATA_ROOT + "/Ammo/DA_Ammo_ATGM") else None
+    attack.set_editor_property("weapon_stations", [
+        station_def("Bordkanone 30 mm", cannon, ammo_he, 500, 150.0, -60.0, 60.0, prefer_vehicles=True),
+        station_def("Panzerabwehr-Flugkoerper", atgm, ammo_atgm, 8, 180.0, -45.0, 45.0, prefer_vehicles=True)])
+    cargo = unreal.MilVehicleCargoParams()
+    cargo.set_editor_property("capacity_kg", 0.0)
+    attack.set_editor_property("cargo", cargo)
+    save(attack)
+    log("Kampfhubschrauber angelegt")
+    # Besatzung als Gliederung
+    crew_path = DATA_ROOT + "/Organizations/DA_Org_AttackHeliCrew"
+    if not eal.does_asset_exist(crew_path):
+        eal.duplicate_asset(DATA_ROOT + "/Organizations/DA_Org_SquadAir", crew_path)
+    crew = load(crew_path)
+    crew.set_editor_property("display_name", unreal.Text("Kampfhubschrauberbesatzung"))
+    crew.set_editor_property("short_name", "KpfHubschr")
+    crew.set_editor_property("branch", make_tag("MilSim.Branch.Armor"))
+    crew.set_editor_property("echelon", load(DATA_ROOT + "/Organizations/DA_Org_Fireteam").get_editor_property("echelon"))
+    pilot = unreal.MilOrgTemplateUnitSlot()
+    pilot.set_editor_property("unit", load(DATA_ROOT + "/Units/DA_Unit_HeliPilot"))
+    pilot.set_editor_property("role", make_tag("MilSim.Role.Leader"))
+    pilot.set_editor_property("count", 1)
+    pilot.set_editor_property("is_commander", True)
+    gunner = unreal.MilOrgTemplateUnitSlot()
+    gunner.set_editor_property("unit", load(DATA_ROOT + "/Units/DA_Unit_HeliPilot"))
+    gunner.set_editor_property("role", make_tag("MilSim.Role.Rifleman"))
+    gunner.set_editor_property("count", 2)
+    crew.set_editor_property("units", [pilot, gunner])
+    crew.set_editor_property("children", [])
+    slot = unreal.MilOrgTemplateVehicleSlot()
+    slot.set_editor_property("vehicle", attack)
+    slot.set_editor_property("count", 1)
+    crew.set_editor_property("vehicles", [slot])
+    save(crew)
+    log("Kampfhubschrauberbesatzung angelegt")
+
+
 def main():
     set_air_reach()
     set_flight()
     create_munitions()
     create_loadouts()
+    create_attack_helo()
 
 
 main()

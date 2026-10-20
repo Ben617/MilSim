@@ -2,6 +2,7 @@
 #include "MilStructure.h"
 #include "MilNavAreas.h"
 #include "MilSimSettings.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "Misc/ScopeExit.h"
@@ -614,6 +615,7 @@ void UMilVehicleMovementSubsystem::UpdatePendingPlacements()
 
 void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 {
+	UpdatePopUp(StepSeconds); // Kampfhubschrauber (C-M3): Deckungsflug und Pop-up
 	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
 	if (!PendingPlacements.IsEmpty())
 	{
@@ -750,6 +752,92 @@ int32 UMilVehicleMovementSubsystem::SetAltitudeBand(TConstArrayView<FMilVehicleI
 	if (Changed > 0)
 	{
 		UE_LOG(LogMilSim, Log, TEXT("Hoehenstufe: %d Luftfahrzeuge auf %s"), Changed, *UEnum::GetValueAsString(Band));
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		if (const int32 Index = Store.IndexOf(Vehicle); Index != INDEX_NONE)
+		{
+			Store.GetMotionsMutable()[Index].BaseBand = Band; // befohlene Stufe ist auch die Deckungsstufe (C-M3)
+			Store.GetMotionsMutable()[Index].PopUpLeft = 0.f;
+		}
+	}
 	}
 	return Changed;
+}
+
+void UMilVehicleMovementSubsystem::UpdatePopUp(float StepSeconds)
+{
+	// Kampfhubschrauber (C-M3): Deckungsflug im Tiefflug; ist ein bekanntes gegnerisches Fahrzeug in Reichweite, aber durch Gelaende
+	// bzw. Bauwerke verdeckt, steigt der Hubschrauber kurz (Pop-up), feuert und sinkt wieder ab.
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	PoppedUp = 0;
+	PopUpAccumulator += StepSeconds;
+	const bool bCheckNow = PopUpAccumulator >= 1.f; // Sichtpruefung nur 1 Hz
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	for (int32 v = 0; v < Store.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[v];
+		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[v];
+		if (!Definition || !Definition->Flight.bPopUpAttack || Store.GetStates()[v].bDestroyed || !Motion.bAirborne)
+		{
+			continue;
+		}
+		if (Motion.PopUpLeft > 0.f)
+		{
+			++PoppedUp;
+			// Die Zeit im Pop-up zaehlt erst oben: das Steigen soll sie nicht aufbrauchen
+			if (Motion.Altitude >= GetBandAltitude(Motion.Band) * 0.9f)
+			{
+				Motion.PopUpLeft -= StepSeconds;
+			}
+			if (Motion.PopUpLeft <= 0.f)
+			{
+				Motion.PopUpLeft = 0.f;
+				Motion.Band = Motion.BaseBand; // wieder in Deckung
+				UE_LOG(LogMilSim, Log, TEXT("%s sinkt nach dem Pop-up zurueck"), *Store.GetIdentities()[v].Id.ToString());
+			}
+			continue;
+		}
+		if (!bCheckNow || Motion.Band != EMilAltitudeBand::NapOfEarth || !CanDriveIndex(v))
+		{
+			continue;
+		}
+		// Bekanntes gegnerisches Fahrzeug in Reichweite?
+		const FMilContactList* Known = Perception ? Perception->FindContacts(Store.GetIdentities()[v].Faction) : nullptr;
+		if (!Known)
+		{
+			continue;
+		}
+		const FVector Eye = Store.GetTransforms()[v].Location;
+		const FMilVehicleStore& ConstStore = Store;
+		bool bHidden = false;
+		for (int32 t = 0; t < ConstStore.Num() && !bHidden; ++t)
+		{
+			if (ConstStore.GetIdentities()[t].Faction == ConstStore.GetIdentities()[v].Faction || ConstStore.GetStates()[t].bDestroyed
+				|| !Known->FindVehicle(ConstStore.GetIdentities()[t].Id))
+			{
+				continue;
+			}
+			const FVector Target = ConstStore.GetTransforms()[t].Location + FVector(0.f, 0.f, ConstStore.GetDefinitions()[t]->Dimensions.Z * 0.5f);
+			if (FVector::DistSquared(Eye, Target) > FMath::Square(Definition->Flight.PopUpRange))
+			{
+				continue;
+			}
+			// Verdeckt? Dann lohnt das Steigen
+			FHitResult Hit;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(MilPopUp), false);
+			bHidden = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params);
+		}
+		if (bHidden)
+		{
+			Motion.BaseBand = Motion.Band;
+			Motion.Band = EMilAltitudeBand::Low;
+			Motion.PopUpLeft = Definition->Flight.PopUpSeconds;
+			++PoppedUp;
+			UE_LOG(LogMilSim, Log, TEXT("%s steigt zum Pop-up-Angriff"), *Store.GetIdentities()[v].Id.ToString());
+		}
+	}
+	if (bCheckNow)
+	{
+		PopUpAccumulator = 0.f;
+	}
 }

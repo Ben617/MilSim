@@ -306,6 +306,17 @@ struct MILSIMCORE_API FMilVehicleFlightParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", ClampMax = "1"))
 	float CountermeasureChance = 0.5f;
+
+	// Kampfhubschrauber (C-M3): Deckungsflug im Tiefflug, zum Schuss kurz steigen (Pop-up) und wieder absinken
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight")
+	bool bPopUpAttack = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "1", Units = "Seconds"))
+	float PopUpSeconds = 10.f;
+
+	// Entfernung, bis zu der ein bekanntes Ziel einen Pop-up ausloest
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Flight", meta = (ClampMin = "0", Units = "Centimeters"))
+	float PopUpRange = 400000.f;
 };
 
 USTRUCT(BlueprintType)

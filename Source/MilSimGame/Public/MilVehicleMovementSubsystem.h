@@ -70,6 +70,9 @@ public:
 	int32 SetAltitudeBand(TConstArrayView<FMilVehicleId> Vehicles, EMilAltitudeBand Band);
 	// Hoehe ueber Grund der befohlenen Stufe (0 = am Boden)
 	float GetBandAltitude(EMilAltitudeBand Band) const;
+	// Kampfhubschrauber (C-M3): im Tiefflug hinter Deckung, zum Schuss kurz steigen und wieder absinken
+	void UpdatePopUp(float StepSeconds);
+	int32 NumPoppedUp() const { return PoppedUp; }
 	// Wegfilter der Landfahrzeuge: Strassenvorzug (UMilNavFilter_Vehicle), sobald die Karte Strassen hat (H2-M1)
 	TSubclassOf<class UNavigationQueryFilter> GetPathFilter() const;
 
@@ -101,4 +104,8 @@ private:
 	TArray<FPendingPlacement> PendingPlacements;
 	void CancelPlacements(TConstArrayView<FMilVehicleId> Vehicles);
 	static constexpr float AlignYawRate = 30.f;
+
+private:
+	int32 PoppedUp = 0;	// Kampfhubschrauber im Pop-up (C-M3)
+	float PopUpAccumulator = 0.f;
 };

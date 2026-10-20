@@ -60,6 +60,8 @@ struct FMilVehicleMotion
 	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
 	bool bAirborne = false;
 	EMilAltitudeBand Band = EMilAltitudeBand::Low;	// Luftfahrzeuge (C-M1): befohlene Hoehenstufe
+	EMilAltitudeBand BaseBand = EMilAltitudeBand::Low;	// Kampfhubschrauber (C-M3): Stufe vor dem Pop-up
+	float PopUpLeft = 0.f;							// Restzeit des Pop-up-Angriffs (0 = im Deckungsflug)
 	// Fahrzeugformationen (F-M4): Kolonne - Abstand zum Vorderfahrzeug halten; am Ziel auf FinalYaw ausrichten
 	FMilVehicleId FollowVehicle;
 	float FollowDistance = 0.f;
