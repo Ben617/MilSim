@@ -46,19 +46,21 @@ def zone(name, side, center_m, half_m, facing):
 
 
 # (Asset, Karte, Name, Beschreibung, Groesse m, Raeume [(Name, Seite, Mitte m, halbe Ausdehnung m (Tiefe, Breite), Blickrichtung)])
+# Die Raeume liegen so weit auseinander, wie es die Karte zulaesst: aufgestellt wird am HINTEREN Rand des Raums (Abstand zum Gegner),
+# nach vorn fuellt sich der Raum erst bei vielen Verbaenden. Tiefe/Breite nach den Gefechtsbreiten (docs/CONCEPT_WORLD.md §10).
 MAPS = [
-    ("DA_Map_Sandbox", "/Game/MilSim/Maps/L_Phase2_Sandbox", "Sandbox", "Offenes Gelaende 400 x 400 m - fuer kleine Gefechte bis Kompanie.",
-     (400, 400), [("West", 0, (-120, 0), (40, 120), 0.0), ("Ost", 1, (120, 0), (40, 120), 180.0)]),
-    ("DA_Map_Land", "/Game/MilSim/Maps/L_Land_Test", "Landstreitkraefte", "2 x 1,5 km mit Fluss, Bruecken und Schnee - Gefechte bis Bataillon/Brigade mit Fahrzeugen.",
-     (2000, 1500), [("West", 0, (-700, 0), (150, 400), 0.0), ("Ost", 1, (700, 0), (150, 400), 180.0)]),
-    ("DA_Map_Command", "/Game/MilSim/Maps/L_Command_Test", "Kommandostrukturen", "2 x 1,5 km mit Steuerungsmitteln - Bataillon gegen Bataillon.",
-     (2000, 1500), [("West", 0, (-700, 0), (150, 400), 0.0), ("Ost", 1, (700, 0), (150, 400), 180.0)]),
-    ("DA_Map_Settlement", "/Game/MilSim/Maps/L_Settlement_Test", "Ortschaft", "1,2 x 0,8 km: Fluss mit Bruecken, Dorf aus Bausteinen - Ortskampf (Rot verteidigt im Dorf).",
-     (1200, 800), [("West", 0, (-450, 0), (100, 250), 0.0), ("Dorf", 1, (120, 0), (120, 200), 180.0)]),
-    ("DA_Map_Structures2", "/Game/MilSim/Maps/L_Structures2_Test", "Ortschaft 2 (Strassennetz)", "1,2 x 0,8 km: Strassennetz, Furt und Bruecke, Marktplatz, Plattenbau, Bahnhof - begehbare Gebaeude, Brand.",
-     (1200, 800), [("West", 0, (-450, 0), (100, 250), 0.0), ("Ortschaft", 1, (100, 0), (120, 200), 180.0)]),
-    ("DA_Map_Test", "/Game/MilSim/Maps/L_Phase1_Test", "Testgelaende (klein)", "200 x 200 m - zum Ausprobieren mit Zuegen und Gruppen.",
-     (200, 200), [("West", 0, (-60, 0), (25, 70), 0.0), ("Ost", 1, (60, 0), (25, 70), 180.0)]),
+    ("DA_Map_Sandbox", "/Game/MilSim/Maps/L_Phase2_Sandbox", "Sandbox (klein, 300 m)", "Offenes Gelaende 300 x 300 m - fuer Zug- und Kompaniegefechte auf kurze Entfernung (rund 280 m Abstand).",
+     (300, 300), [("West", 0, (-95, 0), (50, 130), 0.0), ("Ost", 1, (95, 0), (50, 130), 180.0)]),
+    ("DA_Map_Land", "/Game/MilSim/Maps/L_Land_Test", "Landstreitkraefte (2 km)", "2 x 1,5 km mit Fluss, Bruecken und Schnee - Bataillon gegen Bataillon, rund 1,9 km Abstand beim Start.",
+     (2000, 1500), [("West", 0, (-700, 0), (250, 650), 0.0), ("Ost", 1, (700, 0), (250, 650), 180.0)]),
+    ("DA_Map_Command", "/Game/MilSim/Maps/L_Command_Test", "Kommandostrukturen (2 km)", "2 x 1,5 km mit Steuerungsmitteln - Bataillon gegen Bataillon, rund 1,9 km Abstand beim Start.",
+     (2000, 1500), [("West", 0, (-700, 0), (250, 650), 0.0), ("Ost", 1, (700, 0), (250, 650), 180.0)]),
+    ("DA_Map_Settlement", "/Game/MilSim/Maps/L_Settlement_Test", "Ortschaft (1,2 km)", "1,2 x 0,8 km: Fluss mit Bruecken, Dorf aus Bausteinen - Angriff auf das Dorf (Rot verteidigt), rund 900 m Anmarsch.",
+     (1200, 800), [("West", 0, (-420, 0), (150, 330), 0.0), ("Dorf", 1, (170, 0), (150, 280), 180.0)]),
+    ("DA_Map_Structures2", "/Game/MilSim/Maps/L_Structures2_Test", "Ortschaft 2 (Strassennetz)", "1,2 x 0,8 km: Strassennetz, Furt und Bruecke, Marktplatz, Plattenbau, Bahnhof - begehbare Gebaeude und Brand, rund 900 m Anmarsch.",
+     (1200, 800), [("West", 0, (-420, 0), (150, 330), 0.0), ("Ortschaft", 1, (150, 0), (150, 280), 180.0)]),
+    ("DA_Map_Test", "/Game/MilSim/Maps/L_Phase1_Test", "Testgelaende (sehr klein, 200 m)", "200 x 200 m - nur zum Ausprobieren mit Gruppen und Zuegen; der Abstand reicht nur fuer rund 190 m.",
+     (200, 200), [("West", 0, (-65, 0), (30, 75), 0.0), ("Ost", 1, (65, 0), (30, 75), 180.0)]),
 ]
 
 

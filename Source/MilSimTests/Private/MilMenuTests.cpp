@@ -94,6 +94,15 @@ bool FMilScenarioSetupTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("im Raum"), bInside);
 	TestTrue(TEXT("nebeneinander ohne Ueberlappung"), bApart);
+	// Abstand zum Gegner: wenige Verbaende stehen am hinteren Rand des Raums (nicht an der Front)
+	const FTransform Frame(FRotator(0.f, Zone.FacingYaw, 0.f), FVector(Zone.Center.X, Zone.Center.Y, 0.f));
+	float Front = -TNumericLimits<float>::Max();
+	for (const FVector& Center : Centers)
+	{
+		Front = FMath::Max(Front, static_cast<float>(Frame.InverseTransformPosition(Center).X));
+	}
+	TestTrue(FString::Printf(TEXT("am hinteren Rand aufgestellt (vorderster Verband %.0f cm vor der Raummitte, Raumtiefe +-%.0f)"), Front, Zone.HalfExtent.X),
+		Front < 0.f);
 	// Baukasten: Kampfgruppe aus zwei PzGrenKp und einer PzKp gueltig, Kompanie unter Kompanie ungueltig
 	FMilCustomForce Custom;
 	Custom.Name = TEXT("Test-Kampfgruppe");

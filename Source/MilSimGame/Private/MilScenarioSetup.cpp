@@ -169,28 +169,39 @@ namespace MilSim::Scenario
 		const FTransform Frame(FRotator(0.f, Zone.FacingYaw, 0.f), FVector(Zone.Center.X, Zone.Center.Y, 0.f));
 		const double Width = Zone.HalfExtent.Y * 2.0;
 		constexpr double Gap = 1000.0; // 10 m zwischen den Verbaenden
-		// Reihen von vorn (Front, +X) nach hinten; je Reihe von links nach rechts, die Reihe mittig
-		double RowFront = Zone.HalfExtent.X;
-		int32 Index = 0;
-		while (Index < Footprints.Num())
+		// Reihen bilden: je Reihe so viele Verbaende nebeneinander, wie in die Breite passen
+		struct FRow { int32 First = 0; int32 Last = 0; double Width = 0.0; double Depth = 0.0; };
+		TArray<FRow> Rows;
+		double TotalDepth = 0.0;
+		for (int32 Index = 0; Index < Footprints.Num(); )
 		{
-			double RowWidth = 0.0, RowDepth = 0.0;
+			FRow& Row = Rows.AddDefaulted_GetRef();
+			Row.First = Index;
 			int32 End = Index;
-			while (End < Footprints.Num() && (End == Index || RowWidth + Gap + Footprints[End].Y <= Width))
+			while (End < Footprints.Num() && (End == Index || Row.Width + Gap + Footprints[End].Y <= Width))
 			{
-				RowWidth += (End == Index ? 0.0 : Gap) + Footprints[End].Y;
-				RowDepth = FMath::Max(RowDepth, static_cast<double>(Footprints[End].X));
+				Row.Width += (End == Index ? 0.0 : Gap) + Footprints[End].Y;
+				Row.Depth = FMath::Max(Row.Depth, static_cast<double>(Footprints[End].X));
 				++End;
 			}
-			double Left = -RowWidth * 0.5;
-			for (int32 k = Index; k < End; ++k)
+			Row.Last = End;
+			TotalDepth += (Rows.Num() > 1 ? Gap : 0.0) + Row.Depth;
+			Index = End;
+		}
+		// Aufstellen am HINTEREN Rand des Raums (Abstand zum Gegner): der Block endet hinten, die erste Reihe steht vorn im Block.
+		// Passt der Block nicht in die Tiefe, beginnt er wie bisher an der Front und reicht nach hinten ueber den Raum hinaus.
+		const double Depth = Zone.HalfExtent.X * 2.0;
+		double RowFront = TotalDepth >= Depth ? Zone.HalfExtent.X : -Zone.HalfExtent.X + TotalDepth;
+		for (const FRow& Row : Rows)
+		{
+			double Left = -Row.Width * 0.5;
+			for (int32 k = Row.First; k < Row.Last; ++k)
 			{
-				const FVector Local(RowFront - RowDepth * 0.5, Left + Footprints[k].Y * 0.5, 0.0);
+				const FVector Local(RowFront - Row.Depth * 0.5, Left + Footprints[k].Y * 0.5, 0.0);
 				OutCenters.Add(Frame.TransformPosition(Local));
 				Left += Footprints[k].Y + Gap;
 			}
-			RowFront -= RowDepth + Gap;
-			Index = End;
+			RowFront -= Row.Depth + Gap;
 		}
 	}
 

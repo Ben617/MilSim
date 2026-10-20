@@ -463,7 +463,7 @@ VISION, Abschnitt 10: Massensimulations-Prototyp ✓ (Mass-Prototyp bitgleich, E
 
 | Baustein | Aufgabe |
 |---|---|
-| Daten | `MilScenarioSetup.h`: `FMilScenarioSetup` (Seiten, Kräfte, Optionen, Siegbedingung), `UMilMapInfo` (Aufstellungsräume), `FMilCustomForce` (Baukasten); `MilSim::Scenario::` JSON speichern/laden, `ComputeStrength`, `Footprint`, `LayoutContiguous`, `ResolveTemplate`/`BuildCustomTemplate`/`ValidateCustomForce` |
+| Daten | `MilScenarioSetup.h`: `FMilScenarioSetup` (Seiten, Kräfte, Optionen, Siegbedingung), `UMilMapInfo` (Aufstellungsräume), `FMilCustomForce` (Baukasten); `MilSim::Scenario::` JSON speichern/laden, `ComputeStrength`, `Footprint`, `LayoutContiguous` (Reihen, am hinteren Rand des Raums verankert), `ResolveTemplate`/`BuildCustomTemplate`/`ValidateCustomForce` |
 | Aufbau | `UMilScenarioSubsystem` (Tickable World Subsystem): `BuildScenario`, KI-Aufträge, Optionen, Siegbedingung (`EvaluateVictory` 1 Hz, `GetResultText`) |
 | Übergabe | `UMilGameInstance` (`GameInstanceClass`): `StartScenario` (merkt „Letzte“, öffnet die Karte), `RestartScenario`, `ReturnToMenu`, `ShouldBuildIn`; `AMilGameMode::StartPlay` baut auf; `AMilScenarioSpawner` bleibt aus |
 | Oberfläche | `L_MainMenu` mit `AMilMenuGameMode`/`AMilMenuPlayerController` → `SMilMainMenu` (Slate, Bildschirmstapel per `SWidgetSwitcher`); im Spiel `SMilPauseMenu` (F10, `AMilPlayerController::TogglePauseMenu/ShowPauseMenu`), Ergebnis bei entschiedener Siegbedingung |
