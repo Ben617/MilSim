@@ -197,3 +197,17 @@ Ursprüngliche Fragen:
 **Messung (Lastfall Mech2, 5 022 Soldaten, Mittel / p99 in ms):** **7,35 / 12,79** (Ziel ≤ 9 / ≤ 13). Alle 15 Lastfälle mit 5 000 Soldaten bestanden: Mech 7,70 / 11,14, Armor 7,38 / 10,79, Supply 6,12 / 11,04, Brigade 6,05 / 10,41, Combined 5,52 / 11,44, Fight 5,44 / 9,29, Assault 4,49 / 7,78, Tactics 4,10 / 6,08, Urban 3,54 / 6,24, Fortified 3,52 / 6,03, Order 3,43 / 5,45, Move 3,10 / 5,10, Idle 2,48 / 3,93, Far 2,12 / 3,66.
 
 **Bekannte Einschränkungen:** Platzhalter-Darstellung (Quader je Abmessung, keine Modelle je Typ); Lenkflugkörper ohne eigenes Geschoss-Modell (Spur in der Debug-Anzeige, Explosion); Abbauen ohne eigene Dauer; Anhänger starr hinter dem Zugfahrzeug (keine Kurvenkinematik, kein Kollisionsweg); Fahrzeugartillerie feuert je Auftrag mit einem Fahrzeug (keine Batteriesalve); Radar/Flugabwehr gegen Hubschrauber (Flugzeuge/Drohnen mit Kapitel C); Fernmelde/ELOKA nur über den Befehlsverzug (KI-Seite hat keinen Verzug, Stören wirkt daher nur gegen den Spieler; volle Funkwirkung mit Kapitel G); Peilung meldet Führer ab Kompanie dauerhaft als „sendend“; Pionierpanzer baut nicht schneller; Instandsetzung nach dem Abschleppen ohne Beschleunigung; Verwundete ohne Moralwirkung und ohne eigene Darstellung (liegen wie Ausgefallene), Sanitätsfahrzeug nimmt Verwundete im Umkreis selbsttätig auf (kein eigener Befehl); Wechsellader nicht umgesetzt (Entscheidung); eingesessene Beobachter nutzen die Fahrzeugsicht aller Fahrzeuge (auch Jeep 1 000 m).
+
+## 10. Nachtrag: Flugabwehr gegen Drohnen und Kleinziele (Benutzer 2026-10-20, offen)
+
+Zusammen mit Kapitel C (Luftstreitkräfte) kommt eine **eigene Flugabwehr im Nahbereich** hinzu, die gegen Drohnen, Loitering Munition und tief fliegende Hubschrauber kämpft – die vorhandenen Systeme aus A-M7 (Flakpanzer, Starter, Feuerleitung) zielen auf Flugzeuge und Hubschrauber, nicht auf kleine, langsame Ziele.
+
+| Baustein | Inhalt |
+|---|---|
+| Drohnenabwehr-Fahrzeug | Schnellfeuerkanone mit Luftsprenggeschoss und/oder kleine Flugkörper, kurze Reichweite (2–4 km), eigenes Kleinzielradar |
+| Trupp-Mittel | Störgerät gegen die Funkverbindung der Drohne (Verbindung zum Bediener trennen, Kapitel G) und Schrotflinte/MG gegen FPV im Nahbereich |
+| Erkennung | Kleinziele haben geringe Erfassbarkeit: eigene Reichweite je Zielgröße, Geräusch als zweiter Weg |
+| Wirkung | hohe Trefferwahrscheinlichkeit gegen Drohnen, geringe gegen schnelle Flugzeuge – der Gegenspieler zu C-M5 (Drohnen) |
+
+Umsetzung als **A-M12** nach bzw. zusammen mit C-M5; die Gliederungen (Kapitel I) bekommen dann einen Drohnenabwehrzug.
+

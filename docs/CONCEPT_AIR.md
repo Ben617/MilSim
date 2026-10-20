@@ -1,6 +1,6 @@
 # CONCEPT_AIR.md – Kapitel C: Luftstreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-20. **Detailkonzept, Entscheidungen §9 offen.** Grundlage: `docs/CONCEPT_FORCES.md` §4 und §9 (Drohnen ja, Jagdflugzeuge ja, stark vereinfacht bis Phase 7). Typenliste erweitert nach Vorgabe des Benutzers (2026-10-20): Flugzeuge Radar, Kommando, Transport, Kampf, Bomber, Erdkampf, taktischer und strategischer Bomber, Aufklärung, Seeaufklärung; Hubschrauber Transport, Kampf, kleiner Spezialkräftehubschrauber, schwerer Transporthubschrauber (Chinook-Klasse). **Schwerpunkt: Raketen und Bomben (§3).** Vorhanden: Transporthubschrauber (Flugmodell schwebend, Landezonen, Ein-/Aussteigen), Lenkflugkörper (A-M3), Flugabwehr und Radar (A-M7), Explosionen mit Bauwerksschaden, Trümmern und Brand (H-M4, H2-M6).
+Stand: 2026-10-20. **Entscheidungen getroffen (§9, Benutzer 2026-10-20)**, Umsetzung nach Absprache (geplant nach Kapitel F1). Grundlage: `docs/CONCEPT_FORCES.md` §4 und §9 (Drohnen ja, Jagdflugzeuge ja, stark vereinfacht bis Phase 7). Typenliste erweitert nach Vorgabe des Benutzers (2026-10-20): Flugzeuge Radar, Kommando, Transport, Kampf, Bomber, Erdkampf, taktischer und strategischer Bomber, Aufklärung, Seeaufklärung; Hubschrauber Transport, Kampf, kleiner Spezialkräftehubschrauber, schwerer Transporthubschrauber (Chinook-Klasse). **Schwerpunkt: Raketen und Bomben (§3).** Vorhanden: Transporthubschrauber (Flugmodell schwebend, Landezonen, Ein-/Aussteigen), Lenkflugkörper (A-M3), Flugabwehr und Radar (A-M7), Explosionen mit Bauwerksschaden, Trümmern und Brand (H-M4, H2-M6).
 
 Alle Typen generisch, Platzhalterdarstellung.
 
@@ -60,7 +60,19 @@ Alle Typen generisch, Platzhalterdarstellung.
 - Schaden: Hubschrauber/Flugzeug mit Abteilungen (Triebwerk, Rotor, Waffen); schwerer Schaden → Notlandung (Hubschrauber) bzw. Absturz (Besatzung kann aussteigen, später).
 - **Täuschkörper** (Flares gegen IR, Chaff gegen Radar): Anzahl je Luftfahrzeug, verringern die Trefferwahrscheinlichkeit von Flugkörpern.
 
-### 2.3 Luftnahunterstützung (CAS)
+### 2.3 Führung der Luftfahrzeuge (entschieden)
+
+| Mittel | Führung |
+|---|---|
+| **Hubschrauber, Drohnen** | **direkt unter Befehl** wie Fahrzeuge: Wegpunkte, Höhenstufe, Angriffs- und Absetzbefehle, bleiben auf der Karte |
+| **Erdkampfflugzeug** | **Anforderung, danach direkt:** die Anforderung bringt es auf die Karte; solange es über dem Gefechtsfeld kreist (Verweildauer, Munition), führt es der Spieler mit Angriffsbefehlen, danach fliegt es ab |
+| **Bomber (mittel), taktischer und strategischer Bomber** | **nur Anforderung:** Ziel, Beladung und Anflugachse wählen; Anflug, Wirkung und Abflug laufen von selbst |
+| **Kampfflugzeug (Abfangjäger)** | **Anforderung bzw. indirekt:** Luftraum sichern über eine Anforderung (Dauer, Raum); greift gegnerische Luftfahrzeuge selbstständig an |
+| **Radar-, Kommando-, Aufklärungs-, Tankflugzeug** | **indirekt:** über eine Anforderung bzw. als Szenario-Mittel in der Luft; wirken über ihre Fähigkeit (Luftlage, Befehlsverzug, Aufklärungsstreifen, Verweildauer), kein Steuern im Einzelnen |
+
+Folgen für die Umsetzung: ein gemeinsamer **Lufteinsatz** (Art, Beladung, Ziel/Raum, Anflugzeit, Verweildauer) als Datensatz; daraus entsteht entweder ein einmaliger Angriff (Bomber), ein zeitweise geführtes Luftfahrzeug (Erdkampf) oder eine Wirkung über Zeit (Radar, Kommando, Aufklärung, Jagdschutz). Hubschrauber und Drohnen laufen über den normalen Befehlsweg.
+
+### 2.3a Luftnahunterstützung (CAS)
 - **Anforderung** wie Feueranforderung (K-M6), Ziel = Ort oder markiertes Ziel (Rauch, Laser durch Aufklärer/Drohne), Verfügbarkeit je Szenario (z. B. 3 Einsätze), Anflugzeit (z. B. 60 s), Gefahr durch Flugabwehr im Zielgebiet.
 - Flugzeug fliegt vom Kartenrand an, wirft/feuert, fliegt ab; Kampfhubschrauber bleiben (Hubschrauber als Einheit unter Spielerbefehl).
 
@@ -162,7 +174,25 @@ Alle Luft-Boden-Waffen sind **Daten** (`UMilAirMunitionDefinition`) und nutzen d
 
 - Flugplätze, Startbahnen, echte Luftkriegsführung über große Räume: Phase 7 bzw. Kapitel W (große Karte). Bordhubschrauber und Seeaufklärer entfalten ihren Zweck erst mit Kapitel B.
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Benutzer 2026-10-20)
+
+| Frage | Entscheidung |
+|---|---|
+| Führung | gemischt nach §2.3: Hubschrauber und Drohnen direkt; Erdkampfflugzeug auf Anforderung, danach direkt geführt; Bomber (mittel, taktisch, strategisch) nur Anforderung; Abfangjäger, Radar-, Kommando-, Aufklärungs- und Tankflugzeug über Anforderung bzw. indirekt |
+| Raketen und Bomben | **C-M2, direkt nach den Grundlagen** – der Waffenkern steht vor allen Trägern |
+| Strategische Mittel | **jetzt mit aufnehmen** (Bombenteppich, Gleitbombe, Marschflugkörper) auf Karten bis 20 × 40 km |
+| Tragbare Flugabwehr | **ja**, neuer Infanterietrupp mit Flugabwehr-Flugkörpern |
+| Abstürze | **Besatzung kann überleben**: Notlandung (Hubschrauber) bzw. Absturz mit Aussteigen; Überlebende werden Fußsoldaten |
+| FPV-Drohnen | **nur Zielzuweisung**, keine eigene Steuerung aus der Drohnensicht |
+| Blindgänger | **ja**, nicht detonierte Submunition bleibt als Gefahr liegen (nutzt die Minenmechanik) |
+| Flugzeuge vom Kartenrand | ja (Vorschlag, unwidersprochen): kein Flugplatz auf der Karte |
+| CAS-Einsätze | begrenzt je Szenario (Vorschlag, unwidersprochen), Anzahl im Menü (F1) |
+| Luftkampf | abstrakt über Lufthoheit und Jagdschutz-Anforderung bis Phase 7 |
+
+**Zusatz des Benutzers:** In **Kapitel A (Landstreitkräfte)** kommt eine **eigene Flugabwehr gegen Drohnen und Kleinziele** hinzu (Nahbereich: Kanone/Lenkflugkörper gegen Drohnen, Loitering Munition und Hubschrauber). Sie ist der Gegenspieler zu C-M5 und wird dort nachgetragen (`docs/CONCEPT_LAND.md`), nicht in Kapitel C.
+
+## 10. Frühere offene Punkte (durch §9 entschieden)
+
 
 1. **Flugzeuge vom Kartenrand** (kein Flugplatz auf der Karte) – ja?
 2. **FPV-Drohnen** direkt steuerbar (eigene Steuerung, viel Aufwand) oder nur als „Ziel zuweisen“ wie Loitering Munition?
