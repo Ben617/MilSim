@@ -1,4 +1,5 @@
 #include "MilNavClearanceSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "Engine/World.h"
 #include "NavigationSystem.h"
 #include "NavMesh/RecastNavMesh.h"
@@ -11,6 +12,7 @@ bool UMilNavClearanceSubsystem::DoesSupportWorldType(const EWorldType::Type Worl
 void UMilNavClearanceSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	WorldSubsystem = InWorld.GetSubsystem<UMilWorldSubsystem>();
 	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&InWorld))
 	{
 		Navigation->OnNavigationGenerationFinishedDelegate.AddDynamic(this, &UMilNavClearanceSubsystem::HandleNavigationGenerationFinished);
@@ -87,8 +89,29 @@ bool UMilNavClearanceSubsystem::IsInside(const FIntPoint& Cell, const FVector& A
 	return FVector::DistSquared2D(A, Center) <= RadiusSq && FVector::DistSquared2D(B, Center) <= RadiusSq;
 }
 
+bool UMilNavClearanceSubsystem::IsFlatEnough(const FVector& A, const FVector& B) const
+{
+	// Relief (W-M2): der Cache kennt nur die Navmesh-Waende in der Ebene. Auf geneigtem Gelaende kann eine Strecke
+	// trotz freiem Kreis ueber eine zu steile Kante fuehren - dort entscheidet wieder der Navmesh-Strahl.
+	if (!WorldSubsystem || !WorldSubsystem->HasRelief())
+	{
+		return true;
+	}
+	const float HeightA = WorldSubsystem->GetHeightAt(A);
+	const float HeightB = WorldSubsystem->GetHeightAt(B);
+	const FVector Mid = (A + B) * 0.5f;
+	const float HeightMid = WorldSubsystem->GetHeightAt(Mid);
+	return FMath::Abs(HeightA - HeightB) <= MaxHeightDelta
+		&& FMath::Abs(HeightMid - (HeightA + HeightB) * 0.5f) <= MaxHeightDelta;
+}
+
 bool UMilNavClearanceSubsystem::IsSegmentClear(const FVector& A, const FVector& B)
 {
+	if (!IsFlatEnough(A, B))
+	{
+		++NumMisses;
+		return false;
+	}
 	const FIntPoint CellA = CellOf(A);
 	const FIntPoint CellB = CellOf(B);
 	const bool bClear = IsInside(CellA, A, B, 0.f) || (CellB != CellA && IsInside(CellB, A, B, 0.f));
@@ -98,6 +121,11 @@ bool UMilNavClearanceSubsystem::IsSegmentClear(const FVector& A, const FVector& 
 
 bool UMilNavClearanceSubsystem::IsPointClear(const FVector& Point, float Margin)
 {
+	if (!IsFlatEnough(Point - FVector(Margin + CellSize * 0.5f, 0.f, 0.f), Point + FVector(Margin + CellSize * 0.5f, 0.f, 0.f)))
+	{
+		++NumMisses;
+		return false;
+	}
 	const bool bClear = IsInside(CellOf(Point), Point, Point, Margin);
 	++(bClear ? NumHits : NumMisses);
 	return bClear;

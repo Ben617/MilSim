@@ -18,6 +18,7 @@
 #include "MilGridPath.h"
 #include "MilFlight.h"
 #include "MilVehicleSubsystem.h"
+#include "MilWorldSubsystem.h"
 
 bool UMilVehicleMovementSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -628,6 +629,8 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 	}
 	NoiseRanges.SetNumZeroed(Store.Num());
 	Surfaces.SetNum(Store.Num());
+	// Weltbeschreibung (W-M2): Hoehe und Neigung des Gelaendes, einmal je Schritt geholt
+	const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
 	if (LastGroundTrace.Num() != Store.Num())
 	{
 		LastGroundTrace.Init(FVector(TNumericLimits<float>::Max()), Store.Num());
@@ -695,7 +698,14 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			}
 		}
 		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f) : (bWaterAhead ? 0.f : 1.f);
-		float SpeedFactor = Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
+		// Steigung (W-M2): Gelaendeneigung bremst, oberhalb der zulaessigen Steigung geht es nicht weiter
+		float SlopeFactor = 1.f;
+		if (WorldSubsystem && WorldSubsystem->HasRelief())
+		{
+			SlopeFactor = MilSim::World::SlopeSpeedFactor(WorldSubsystem->GetSlopeDegreesAt(Ahead),
+				Definition->Movement.MaxSlopeDegrees, Definition->Movement.bTracked);
+		}
+		float SpeedFactor = SlopeFactor * Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
 			* (Engineering && Definition->Category == EMilVehicleCategory::Land ? Engineering->VehicleSpeedFactorAt(Transform.Location, Definition->Movement.bTracked) : 1.f);
 		// Kolonne (F-M4): Abstand zum Vorderfahrzeug halten (unter halbem Abstand anhalten)
 		if (Motion.FollowVehicle.IsValid())
@@ -718,9 +728,9 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			Transform.Yaw = FMath::FixedTurn(Transform.Yaw, Motion.FinalYaw, AlignYawRate * StepSeconds);
 			Motion.bHasFinalYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, Motion.FinalYaw)) > 0.5f;
 		}
-		if (MediumFactor <= 0.f && Motion.Speed > 0.f)
+		if ((MediumFactor <= 0.f || SlopeFactor <= 0.f) && Motion.Speed > 0.f)
 		{
-			Motion.Speed = 0.f; // Ufer bzw. Wasserrand: anhalten
+			Motion.Speed = 0.f; // Ufer, Wasserrand bzw. zu steiler Hang: anhalten
 			Motion.Waypoints.Reset();
 			Motion.NextWaypoint = 0;
 		}
@@ -729,12 +739,19 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			&& FVector::DistSquared2D(Transform.Location, LastGroundTrace[i]) > FMath::Square(200.f))
 		{
 			LastGroundTrace[i] = Transform.Location;
-			// Bodenhoehe (WorldStatic von oben)
-			FHitResult Hit;
-			FCollisionQueryParams Params(SCENE_QUERY_STAT(MilVehicleGround), false);
-			if (GetWorld()->LineTraceSingleByChannel(Hit, Transform.Location + FVector(0.f, 0.f, 300.f), Transform.Location - FVector(0.f, 0.f, 1000.f), ECC_WorldStatic, Params))
+			// Bodenhoehe: aus dem Hoehenfeld der Weltbeschreibung (W-M2), sonst Spurabfrage (WorldStatic von oben)
+			if (WorldSubsystem && WorldSubsystem->HasRelief())
 			{
-				Transform.Location.Z = Hit.ImpactPoint.Z;
+				Transform.Location.Z = WorldSubsystem->GetHeightAt(Transform.Location, Transform.Location.Z);
+			}
+			else
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Params(SCENE_QUERY_STAT(MilVehicleGround), false);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Transform.Location + FVector(0.f, 0.f, 300.f), Transform.Location - FVector(0.f, 0.f, 1000.f), ECC_WorldStatic, Params))
+				{
+					Transform.Location.Z = Hit.ImpactPoint.Z;
+				}
 			}
 		}
 		MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Result.Distance, Factors.FuelFactor, StepSeconds);

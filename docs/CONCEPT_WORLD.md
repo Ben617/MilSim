@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-20. **Entscheidungen getroffen (§9, Benutzer 2026-10-20)**, Umsetzung nach Absprache. Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-21. **Entscheidungen getroffen (§9), W-M1 und W-M2 umgesetzt (§11).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -68,8 +68,8 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
-| W-M1 Weltbeschreibung und Weltbauer | `UMilWorldDescription`, Weltbauer (Landscape aus Höhenfeld, Flächenkarte, Straßen, Bauwerke, Navmesh, MapInfo); bisherige Testkarte als Beschreibung nachgebaut | Test: Beschreibung → spielbare Karte |
-| W-M2 Relief in der Simulation | Höhe im Freiraum-Cache und in Formationen, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | Test: Hinterhang verdeckt, Steigung bremst |
+| W-M1 Weltbeschreibung und Weltbauer – **umgesetzt** | `UMilWorldDescription`, Weltbauer (Gelände aus Höhenfeld, Flächenkarte, Straßen, Bauwerke, Navmesh zur Laufzeit); Übungskarte `L_World_Test` als Beschreibung | `MilSim.Game.Integration.WorldBuild` |
+| W-M2 Relief in der Simulation – **umgesetzt** | Höhe im Freiraum-Cache, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | `MilSim.Game.Integration.WorldRelief` |
 | W-M3 Große Karte | World Partition, Streaming der Darstellung, dynamisches Navmesh je Agent (Invokers), grobe Fernwegplanung, **20 × 40 km** Hand-Karte (Brigade) | Lastfall auf großer Karte |
 | W-M4 Weltbau-Werkzeuge | Editor-Werkzeuge (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Räume/Ziele), Validierung, Vorschaubild | Sichttest: Karte bauen |
 | W-M5 Generator: Relief und Wasser | Rauschen, Erosion, Flüsse, Seen, Furten (Core, Startwert) | Test: reproduzierbar, Flüsse fließen bergab |
@@ -106,3 +106,50 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | Division | 80–100 km | (später, nicht in Kapitel W) |
 
 Folgen: Aufstellungsräume des Generators und der Hand-Karte nach diesen Breiten bemessen; Breiten der Gefechtsstreifen in den Befehlsketten (Kapitel D) und die Abstände der Doktrinen mit diesen Werten abgleichen (eigener kleiner Punkt vor bzw. in W-M3); Lastfälle mit weit verteilten Verbänden.
+
+## 11. Ergebnis W-M1 und W-M2 (2026-10-21)
+
+### W-M1 Weltbeschreibung und Weltbauer
+
+**Weltbeschreibung** (`MilSimCore/MilWorldDescription.h`, ohne Welt testbar): `UMilWorldDescription` hält alles, was eine
+Karte ausmacht – **Höhenfeld** (`FMilWorldHeightField`: Raster, 16-Bit-Höhen zwischen `MinHeight` und `MinHeight +
+HeightRange`, bilineare Abfrage, Normale und Neigung), **Flächenkarte** (`FMilWorldSurfaceMap`: Untergrund je Zelle über
+eine Legende aus `MilSim.Surface.*`), **Straßen** (Linienzüge mit Klasse und Breite), **Bauwerke** (Definition, Ort,
+Drehung) und **Spielinformation** (`FMilWorldZone`: Aufstellungsräume je Seite, Ziele). `Validate` meldet fehlende oder
+unvollständige Raster, Straßen und Bauwerke außerhalb der Karte, doppelte oder fehlende Aufstellungsräume.
+
+Für den Weltbau von Hand (und bis der Generator aus W-M5 vorliegt) gibt es `InitGrid`, `AddHill`, `PaintSurfaceRect`
+und `FillPlaceholderRelief` – Letzteres ist ausdrücklich ein **Platzhalter** aus drei Sinuswellen, kein Geländegenerator.
+
+**Weltbauer** (`MilSimGame/MilWorldSubsystem.h`): `UMilWorldSubsystem::Build` prüft die Beschreibung und erzeugt daraus
+die spielbare Karte – `AMilTerrainActor` (prozedurales Netz je 64×64 Zellen mit Kollision, WorldStatic), `AMilRoadActor`
+je Straße (Punkte folgen dem Gelände) und `AMilStructureActor` je Bauwerk (auf dem Gelände). `AMilWorldActor` in der
+Karte stößt den Aufbau beim Start an; das Navmesh entsteht zur Laufzeit (`RuntimeGeneration=Dynamic`). Dieselbe
+Schnittstelle nimmt später die Generierung zur Laufzeit auf (W-M8).
+
+**Übungskarte** `L_World_Test` mit `DA_World_Test` (`Scripts/Python/create_world_content.py`): 1,6 × 1,2 km, Höhenraster
+8 m, Flächenkarte 16 m, Hügel in der Mitte (250 m Radius, 45 m hoch), Rücken im Nordosten, Wald/Schlamm/Schnee als
+Flächen, Landstraße und Feldweg, Gehöft, Aufstellungsräume West/Ost und ein Ziel auf dem Hügel. Die Karte selbst
+enthält **keinen** Bodenbelag mehr – alles kommt aus der Beschreibung.
+
+### W-M2 Relief in der Simulation
+
+- **Untergrund aus der Flächenkarte:** `UMilSurfaceSubsystem::GetSurfaceAt` fragt jetzt die Weltbeschreibung ab, bevor
+  es auf Spurabfrage und Standard zurückfällt. Reihenfolge: Straßen → Untergrund-Volumen → **Flächenkarte** → Physical
+  Material → Standard. Alte Karten ohne Beschreibung verhalten sich unverändert.
+- **Höhe:** Landfahrzeuge nehmen ihre Höhe aus dem Höhenfeld statt aus einer Spurabfrage, sobald eine Welt gebaut ist.
+- **Steigung:** `MilSim::World::SlopeSpeedFactor` – bis 5° volle Fahrt, danach linear fallend bis zur zulässigen
+  Steigung des Fahrzeugs (`MaxSlopeDegrees`, bisher ungenutzt) auf 0,30 (Rad) bzw. 0,55 (Kette), darüber unbefahrbar;
+  das Fahrzeug hält dann an wie am Wasserrand. Gemessen auf der Übungskarte: 10 s Fahrt eben 59 m, am 15°-Hang 49 m.
+- **Sicht über Gelände:** Das Geländenetz ist WorldStatic, die vorhandenen Sichtlinien treffen es ohne Änderung.
+  Abnahme: Stellungen beiderseits des Hügels sehen sich nicht, am selben Hang schon, von 20 m Höhe beide Seiten.
+- **Freiraum-Cache:** `UMilNavClearanceSubsystem` entscheidet im Relief nur dann ohne Navmesh-Strahl, wenn das Gelände
+  auf der Strecke eben ist (Höhenunterschied ≤ 1,5 m); sonst entscheidet wieder der Strahl. Ohne Relief unverändert.
+
+**Bekannte Einschränkungen:** Gelände als prozedurales Netz, noch kein Landscape und kein World Partition (W-M3) –
+damit auch keine Kartengrößen jenseits weniger Kilometer; eine Materialschicht statt Untergrundtexturen (die
+Flächenkarte wirkt nur in der Simulation, nicht in der Optik); Straßen legen sich als Kette flacher Kästen auf das
+Gelände (bei starker Neigung sichtbar versetzt); keine Gewässer aus der Beschreibung (Wasser bisher nur als Fläche);
+Formationen und Freiraum prüfen die Höhe nur über den Navmesh-Rückfall, nicht mit eigener Geländelogik; kein
+Vorschaubild und kein `UMilMapInfo` aus der Beschreibung (Menükarte folgt mit W-M8); Infanterie bekommt ihre Höhe
+weiter aus dem Navmesh-Pfad.

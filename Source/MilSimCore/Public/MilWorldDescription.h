@@ -1,0 +1,217 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
+#include "MilWorldDescription.generated.h"
+
+// Weltbeschreibung (Kapitel W, W-M1): Eine Karte als reine Daten - Hoehenfeld, Flaechenkarte (Untergrund je Zelle),
+// Strassen, Bauwerke und Spielinformation (Aufstellungsraeume, Ziele). Hand gebaute und spaeter generierte Karten
+// (W-M5 ff.) benutzen dieselbe Beschreibung; der Weltbauer (UMilWorldSubsystem, MilSimGame) macht daraus eine
+// spielbare Karte. Dieses Modul bleibt ohne Welt testbar.
+//
+// Koordinaten: Die Welt liegt achsparallel um Center (Weltkoordinaten, cm). "Lokal" heisst: Ursprung in der
+// Suedwest-Ecke (kleinstes X/Y), in cm.
+
+class UMilStructureDefinition;
+
+// Hoehenfeld: Stuetzstellen im festen Raster, Hoehen als 16 Bit zwischen MinHeight und MinHeight + HeightRange
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldHeightField
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0"))
+	int32 CountX = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0"))
+	int32 CountY = 0;
+
+	// Abstand der Stuetzstellen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "1", Units = "Centimeters"))
+	float CellSize = 400.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (Units = "Centimeters"))
+	float MinHeight = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "1", Units = "Centimeters"))
+	float HeightRange = 10000.f;
+
+	// CountX * CountY Werte, Zeile fuer Zeile in Y
+	UPROPERTY()
+	TArray<uint16> Samples;
+
+	bool IsValid() const { return CountX >= 2 && CountY >= 2 && Samples.Num() == CountX * CountY; }
+	// Ausdehnung in cm (Abstand zwischen erster und letzter Stuetzstelle)
+	FVector2D SizeCm() const { return FVector2D((CountX - 1) * CellSize, (CountY - 1) * CellSize); }
+	// Hoehe einer Stuetzstelle in cm (geklemmt)
+	float SampleAt(int32 X, int32 Y) const;
+	void SetSample(int32 X, int32 Y, float Height);
+	// Hoehe an einem lokalen Ort (bilinear, ausserhalb geklemmt)
+	float HeightAtLocal(float LocalX, float LocalY) const;
+	// Neigung des Gelaendes an einem lokalen Ort in Grad (0 = eben)
+	float SlopeDegreesAtLocal(float LocalX, float LocalY) const;
+	// Flaechennormale an einem lokalen Ort
+	FVector NormalAtLocal(float LocalX, float LocalY) const;
+};
+
+// Flaechenkarte: Untergrund je Zelle (Index in Legend); ersetzt die Untergrund-Volumen der alten Karten
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldSurfaceMap
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0"))
+	int32 CountX = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0"))
+	int32 CountY = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "1", Units = "Centimeters"))
+	float CellSize = 800.f;
+
+	// Untergruende (MilSim.Surface.*); Index 0 gilt als Grundwert
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (Categories = "MilSim.Surface"))
+	TArray<FGameplayTag> Legend;
+
+	UPROPERTY()
+	TArray<uint8> Cells;
+
+	bool IsValid() const { return CountX > 0 && CountY > 0 && !Legend.IsEmpty() && Cells.Num() == CountX * CountY; }
+	FVector2D SizeCm() const { return FVector2D(CountX * CellSize, CountY * CellSize); }
+	FGameplayTag SurfaceAtLocal(float LocalX, float LocalY) const;
+	void SetCell(int32 X, int32 Y, int32 LegendIndex);
+};
+
+// Strasse als Linienzug (wird zu AMilRoadActor, H2-M1)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldRoad
+{
+	GENERATED_BODY()
+
+	// Punkte in Weltkoordinaten (X/Y); die Hoehe kommt aus dem Hoehenfeld
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FVector2D> Points;
+
+	// 0 = Fernstrasse, 1 = Landstrasse, 2 = Ortsstrasse, 3 = Feldweg (wie EMilRoadClass)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0", ClampMax = "3"))
+	int32 RoadClass = 1;
+
+	// 0 = Standardbreite der Klasse
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Width = 0.f;
+};
+
+// Bauwerk (wird zu AMilStructureActor)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldStructure
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TSoftObjectPtr<UMilStructureDefinition> Definition;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Location = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	float Yaw = 0.f;
+};
+
+// Spielinformation: Aufstellungsraum einer Seite bzw. Ziel
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldZone
+{
+	GENERATED_BODY()
+
+	// 0/1 = Aufstellungsraum der Seite, -1 = Ziel
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	int32 Side = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Center = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Extent = FVector2D(10000.f, 10000.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FText DisplayName;
+
+	bool IsDeployment() const { return Side >= 0; }
+};
+
+UCLASS(BlueprintType)
+class MILSIMCORE_API UMilWorldDescription : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	static const FPrimaryAssetType PrimaryAssetType;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FText DisplayName;
+
+	// Mittelpunkt der Karte in Weltkoordinaten
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Center = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FMilWorldHeightField HeightField;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FMilWorldSurfaceMap SurfaceMap;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldRoad> Roads;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldStructure> Structures;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldZone> Zones;
+
+	// Groesse in Metern (Anzeige; folgt dem Hoehenfeld)
+	FVector2D SizeMeters() const { return HeightField.SizeCm() / 100.f; }
+	// Suedwest-Ecke in Weltkoordinaten
+	FVector2D OriginCm() const { return Center - HeightField.SizeCm() * 0.5; }
+	bool Contains(const FVector& World) const;
+
+	float HeightAt(const FVector& World) const;
+	float SlopeDegreesAt(const FVector& World) const;
+	FGameplayTag SurfaceAt(const FVector& World) const;
+
+	// Pruefung (W-M1): Hoehenfeld und Flaechenkarte vorhanden und passend, Strassen und Bauwerke innerhalb der Karte,
+	// je Seite hoechstens ein Aufstellungsraum, Raeume innerhalb der Karte. Liefert true, wenn nichts zu beanstanden ist.
+	bool Validate(TArray<FString>& OutProblems) const;
+
+	// --- Werkzeuge fuer den Weltbau von Hand (W-M1/W-M4); der richtige Generator kommt mit W-M5 ---
+
+	// Leeres Hoehenfeld und Flaechenkarte anlegen
+	UFUNCTION(BlueprintCallable, Category = "World")
+	void InitGrid(float SizeMetersX, float SizeMetersY, float CellSizeMeters, float SurfaceCellSizeMeters, FGameplayTag BaseSurface);
+
+	// PLATZHALTER-Relief aus wenigen Sinuswellen (reproduzierbar ueber Seed): Huegelland zum Pruefen, bis der
+	// Generator aus W-M5 (Rauschen, Erosion, Fluesse) vorliegt.
+	UFUNCTION(BlueprintCallable, Category = "World")
+	void FillPlaceholderRelief(int32 Seed, float AmplitudeMeters, float WavelengthMeters);
+
+	// Einzelnen Huegel aufschuetten (Mittelpunkt in Weltkoordinaten, Radius und Hoehe in cm): fuer Hand-Karten und Tests
+	UFUNCTION(BlueprintCallable, Category = "World")
+	void AddHill(FVector2D WorldCenter, float Radius, float Height);
+
+	// Rechteck in der Flaechenkarte faerben (Weltkoordinaten)
+	UFUNCTION(BlueprintCallable, Category = "World")
+	void PaintSurfaceRect(FGameplayTag Surface, FVector2D WorldCenter, FVector2D Extent);
+
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+};
+
+namespace MilSim::World
+{
+	// Steigung bremst (W-M2): bis FlatSlopeDegrees voller Fahrt, danach linear bis MaxSlopeDegrees auf
+	// SteepSpeedFactor, darueber unbefahrbar (0). Kettenfahrzeuge verlieren weniger als Radfahrzeuge.
+	MILSIMCORE_API float SlopeSpeedFactor(float SlopeDegrees, float MaxSlopeDegrees, bool bTracked);
+	constexpr float FlatSlopeDegrees = 5.f;
+	constexpr float SteepSpeedFactorWheeled = 0.3f;
+	constexpr float SteepSpeedFactorTracked = 0.55f;
+}

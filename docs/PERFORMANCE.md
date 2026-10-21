@@ -39,6 +39,14 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (W-M1/W-M2 Weltbau, 2026-10-21)
+
+Zwei Lastfälle nach dem Weltbau (`Result={Success}` geprüft; Mittel / p99 in ms): Mech **8,51 / 13,72**, Wiederholung
+**7,92 / 12,93** (A-M12: 7,79 / 12,35), Urban2 **5,28 / 9,12** (A-M12: 4,82 / 9,27) – im Rahmen der Streuung. Die
+Lastkarten haben keine Weltbeschreibung; Höhe, Neigung und Flächenkarte kosten dort nur je eine Abfrage auf einen
+gemerkten Zeiger (`HasRelief()`), die Fahrzeuge holen das Subsystem einmal je Schritt. Gemessene Werte auf einer
+Karte **mit** Relief stehen noch aus – der Lastfall auf einer großen generierten Karte kommt mit W-M3/W-M9.
+
 ## Stand der Budgets (A-M12 Drohnenabwehr, 2026-10-21)
 
 Vier Lastfälle nach A-M12 (`Result={Success}` geprüft; Mittel / p99 in ms): Air **4,36 / 8,03**, Urban2 **4,82 / 9,27**,

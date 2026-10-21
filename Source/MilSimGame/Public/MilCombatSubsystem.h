@@ -228,8 +228,11 @@ private:
 	bool TraceAndHit(const FVector& Origin, const FVector& Direction, float MaxDistance, int32 ExcludeIndex,
 		const FGameplayTag& ShooterFaction, float Damage, const FMilSpatialGrid& Grid, FVector& OutEnd, float& OutBlockedAt,
 		float Penetration = 5.f, FMilVehicleId ExcludeVehicle = FMilVehicleId(), const FGameplayTag& WeaponClass = FGameplayTag());
-	// Sichtlinie gegen die Welt; Rauch (Z-M2) sperrt sie zusaetzlich, ausser bSmokeBlocks = false (Splitterdeckung)
+public:
+	// Sichtlinie gegen die Welt (Gelaende, Bauwerke); Rauch (Z-M2) sperrt sie zusaetzlich, ausser bSmokeBlocks = false
+	// (Splitterdeckung). Oeffentlich fuer Abnahmen (W-M2: Hinterhang verdeckt).
 	bool HasLineOfSight(const FVector& From, const FVector& To, bool bSmokeBlocks = true) const;
+private:
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
 

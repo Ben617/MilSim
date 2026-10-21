@@ -33,10 +33,13 @@ public:
 	int64 NumHits = 0;
 	int64 NumMisses = 0;
 
+	// Relief (W-M2): ab diesem Hoehenunterschied auf der Strecke entscheidet wieder der Navmesh-Strahl
+	static constexpr float MaxHeightDelta = 150.f;
 	static constexpr float CellSize = 800.f;
 	static constexpr float MaxQueryDistance = 3000.f;
 
 private:
+	bool IsFlatEnough(const FVector& A, const FVector& B) const;
 	float GetClearRadius(const FIntPoint& Cell);
 	FVector CellCenter(const FIntPoint& Cell) const;
 	FIntPoint CellOf(const FVector& Location) const;
@@ -46,5 +49,6 @@ private:
 	void HandleNavigationGenerationFinished(ANavigationData* NavData);
 
 	TMap<FIntPoint, float> ClearRadius;
+	UPROPERTY(Transient) TObjectPtr<class UMilWorldSubsystem> WorldSubsystem;
 	TWeakObjectPtr<ARecastNavMesh> NavMesh;
 };

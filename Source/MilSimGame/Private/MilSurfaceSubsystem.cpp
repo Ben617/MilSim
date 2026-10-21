@@ -1,4 +1,5 @@
 #include "MilSurfaceSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "MilRoadActor.h"
 #include "Components/BoxComponent.h"
 #include "DrawDebugHelpers.h"
@@ -278,6 +279,14 @@ FGameplayTag UMilSurfaceSubsystem::GetSurfaceAt(const FVector& Location)
 	if (Best)
 	{
 		return Best->Surface;
+	}
+	// Flaechenkarte der Weltbeschreibung (W-M1): ersetzt die Untergrund-Volumen auf gebauten Karten
+	if (const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>())
+	{
+		if (const FGameplayTag FromMap = WorldSubsystem->GetSurfaceAt(Location); FromMap.IsValid())
+		{
+			return FromMap;
+		}
 	}
 	const FIntPoint Cell(FMath::FloorToInt(Location.X / CellSize), FMath::FloorToInt(Location.Y / CellSize));
 	if (const FGameplayTag* Cached = CellCache.Find(Cell))
