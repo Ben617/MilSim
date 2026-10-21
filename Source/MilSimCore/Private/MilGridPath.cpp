@@ -79,6 +79,75 @@ namespace MilSim::GridPath
 		return false;
 	}
 
+	bool FindPathWeighted(const FIntPoint& Start, const FIntPoint& Goal, TFunctionRef<float(const FIntPoint&)> Cost,
+		int32 MaxNodes, TArray<FIntPoint>& OutCells)
+	{
+		OutCells.Reset();
+		if (Cost(Start) <= 0.f || Cost(Goal) <= 0.f)
+		{
+			return false;
+		}
+		struct FNode { float G = 0.f; FIntPoint Parent; bool bClosed = false; };
+		TMap<FIntPoint, FNode> Nodes;
+		struct FOpen { float F; int32 Order; FIntPoint Cell; };
+		TArray<FOpen> Open;
+		auto Less = [](const FOpen& A, const FOpen& B) { return A.F != B.F ? A.F < B.F : A.Order < B.Order; };
+		int32 Order = 0;
+		Nodes.Add(Start, FNode{ 0.f, Start, false });
+		Open.HeapPush({ Octile(Start, Goal), Order++, Start }, Less);
+		static const FIntPoint Offsets[] = { {1,0}, {-1,0}, {0,1}, {0,-1}, {1,1}, {1,-1}, {-1,1}, {-1,-1} };
+		int32 Expanded = 0;
+		while (!Open.IsEmpty() && Expanded < MaxNodes)
+		{
+			FOpen Current;
+			Open.HeapPop(Current, Less);
+			FNode& CurrentNode = Nodes.FindChecked(Current.Cell);
+			if (CurrentNode.bClosed)
+			{
+				continue;
+			}
+			CurrentNode.bClosed = true;
+			++Expanded;
+			if (Current.Cell == Goal)
+			{
+				for (FIntPoint Cell = Goal; ; Cell = Nodes.FindChecked(Cell).Parent)
+				{
+					OutCells.Insert(Cell, 0);
+					if (Cell == Start)
+					{
+						break;
+					}
+				}
+				return true;
+			}
+			const float BaseG = CurrentNode.G;
+			for (const FIntPoint& Offset : Offsets)
+			{
+				const FIntPoint Next = Current.Cell + Offset;
+				const float StepCost = Cost(Next);
+				if (StepCost <= 0.f)
+				{
+					continue;
+				}
+				// Diagonal nur, wenn beide Nachbarn passierbar sind (keine Ecken schneiden)
+				if (Offset.X != 0 && Offset.Y != 0
+					&& (Cost(FIntPoint(Current.Cell.X + Offset.X, Current.Cell.Y)) <= 0.f || Cost(FIntPoint(Current.Cell.X, Current.Cell.Y + Offset.Y)) <= 0.f))
+				{
+					continue;
+				}
+				const float G = BaseG + StepCost * ((Offset.X != 0 && Offset.Y != 0) ? UE_SQRT_2 : 1.f);
+				FNode* NextNode = Nodes.Find(Next);
+				if (NextNode && (NextNode->bClosed || NextNode->G <= G))
+				{
+					continue;
+				}
+				Nodes.Add(Next, FNode{ G, Current.Cell, false });
+				Open.HeapPush({ G + Octile(Next, Goal), Order++, Next }, Less);
+			}
+		}
+		return false;
+	}
+
 	bool IsLineClear(const FIntPoint& A, const FIntPoint& B, TFunctionRef<bool(const FIntPoint&)> Passable)
 	{
 		// Bresenham mit Pruefung beider Nachbarn bei Diagonalschritten

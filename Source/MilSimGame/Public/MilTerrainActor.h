@@ -7,9 +7,12 @@
 struct FMilWorldHeightField;
 class UProceduralMeshComponent;
 
-// Gelaende aus einem Hoehenfeld (Kapitel W, W-M1, PLATZHALTER-Darstellung): ein prozedurales Netz mit Kollision
-// (WorldStatic), damit Sichtlinien, Bodenabfragen und das Navmesh darauf arbeiten. Das Landscape der Engine kommt
-// mit W-M3 (grosse Karte, World Partition); der Weltbauer arbeitet schon jetzt gegen dieselbe Weltbeschreibung.
+// Gelaende aus einem Hoehenfeld (Kapitel W, W-M1/W-M3, PLATZHALTER-Darstellung): ein prozedurales Netz in Kacheln
+// (je 64 x 64 Zellen) mit Kollision (WorldStatic), damit Sichtlinien, Bodenabfragen und das Navmesh darauf arbeiten.
+// Auf grossen Karten (W-M3) steht nicht alles gleichzeitig: nahe Kacheln voll aufgeloest mit Kollision, ferne grob
+// und ohne Kollision, der Rest gar nicht (UpdateStreaming). Hoehe, Neigung und Sichtlinie beantwortet weiterhin das
+// Hoehenfeld - unabhaengig davon, ob die Kachel gerade aufgebaut ist.
+// Das Landscape der Engine mit World Partition bleibt offen (siehe docs/CONCEPT_WORLD.md).
 UCLASS()
 class MILSIMGAME_API AMilTerrainActor : public AActor
 {
@@ -18,15 +21,42 @@ class MILSIMGAME_API AMilTerrainActor : public AActor
 public:
 	AMilTerrainActor();
 
-	// Netz aus dem Hoehenfeld aufbauen; Origin ist die Suedwest-Ecke in Weltkoordinaten
-	void BuildFrom(const FMilWorldHeightField& HeightField, const FVector2D& Origin);
+	// Gelaende an das Hoehenfeld binden; Origin ist die Suedwest-Ecke in Weltkoordinaten. Ohne Streaming werden
+	// sofort alle Kacheln aufgebaut.
+	void BuildFrom(const FMilWorldHeightField& HeightField, const FVector2D& Origin, bool bStreaming);
+
+	// Kacheln um die Interessenpunkte auf- bzw. abbauen (nur mit Streaming); liefert die Zahl der Aenderungen
+	int32 UpdateStreaming(TConstArrayView<FVector> InterestPoints, float NearRadius, float FarRadius);
 
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")
 	TObjectPtr<UProceduralMeshComponent> Mesh;
 
-	int32 NumVertices = 0;
-	int32 NumSections = 0;
+	int32 NumVertices = 0;			// aufgebaute Eckpunkte
+	int32 NumSections = 0;			// aufgebaute Kacheln
+	int32 NumTiles = 0;				// Kacheln insgesamt
+	int32 NumNearTiles() const;		// Kacheln mit voller Aufloesung und Kollision
 
-	// Hoechstzahl Stuetzstellen je Abschnitt und Achse (Leistung: ein Abschnitt je Kachel)
+	// Hoechstzahl Stuetzstellen je Kachel und Achse
 	static constexpr int32 SectionCells = 64;
+	// Grobe Kacheln nehmen nur jede vierte Stuetzstelle
+	static constexpr int32 FarStride = 4;
+
+private:
+	enum class ETileState : uint8 { None, Far, Near };
+
+	struct FTile
+	{
+		int32 X0 = 0, Y0 = 0, X1 = 0, Y1 = 0;	// Stuetzstellen der Kachel
+		FVector Center = FVector::ZeroVector;	// Mittelpunkt in Weltkoordinaten
+		float Radius = 0.f;						// Umkreis (2D)
+		ETileState State = ETileState::None;
+	};
+
+	void BuildTile(int32 TileIndex, ETileState State);
+	void ClearTile(int32 TileIndex);
+
+	const FMilWorldHeightField* Field = nullptr;
+	FVector2D Origin = FVector2D::ZeroVector;
+	TArray<FTile> Tiles;
+	bool bStreamed = false;
 };

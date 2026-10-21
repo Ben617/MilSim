@@ -23,6 +23,7 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilAirSupportSubsystem.h"
 #include "MilAirDefenseSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "MilDroneSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilVehicleRepresentation.h"
@@ -177,6 +178,10 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 			if (UMilAirSupportSubsystem* AirSupport = GetWorld()->GetSubsystem<UMilAirSupportSubsystem>())
 			{
 				AirSupport->SimulateStep(StepSeconds); // Luftunterstuetzung (C-M4)
+			}
+			if (UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>())
+			{
+				WorldSubsystem->SimulateStep(StepSeconds); // grosse Karte (W-M3): Gelaende und Navmesh folgen den Einheiten
 			}
 			if (UMilAirDefenseSubsystem* AirDefense = GetWorld()->GetSubsystem<UMilAirDefenseSubsystem>())
 			{

@@ -241,6 +241,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMilSimLODSubsystem> SimLODSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilPerceptionSubsystem> PerceptionSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCoverSubsystem> CoverSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilWorldSubsystem> WorldSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilEngineeringSubsystem> EngineeringSubsystem;

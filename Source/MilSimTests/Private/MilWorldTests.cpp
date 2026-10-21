@@ -12,7 +12,10 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldDescription.h"
+#include "MilGridPath.h"
+#include "MilNavigationSystem.h"
 #include "MilWorldSubsystem.h"
+#include "NavigationSystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -253,6 +256,172 @@ bool FMilWorldReliefTest::RunTest(const FString& Parameters)
 		// Zu steil: der Hang vor einer kuenstlich steilen Flanke haelt das Fahrzeug an
 		const float Steep = MilSim::World::SlopeSpeedFactor(SlopeAtHang + 40.f, Truck->Movement.MaxSlopeDegrees, false);
 		TestEqual(TEXT("oberhalb der zulaessigen Steigung geht nichts mehr"), Steep, 0.f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// W-M3 (rein): gewichtete Rasterwegsuche, Fahrtkosten und Gelaendesichtlinie
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldCoarsePathTest, "MilSim.Core.World.CoarsePath",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldCoarsePathTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::World;
+	// Fahrtkosten: Wasser und zu steil gesperrt, Strasse am billigsten, Wald und Schlamm teurer
+	TestEqual(TEXT("Wasser gesperrt"), TravelCost(0.f, false, true, false, false, 30.f), 0.f);
+	TestEqual(TEXT("zu steil gesperrt"), TravelCost(45.f, false, false, false, false, 30.f), 0.f);
+	TestEqual(TEXT("Strasse billig"), TravelCost(20.f, true, false, false, false, 30.f), RoadCost);
+	TestTrue(TEXT("Hang teurer als eben"), TravelCost(20.f, false, false, false, false, 30.f) > TravelCost(0.f, false, false, false, false, 30.f));
+	TestTrue(TEXT("Wald teurer als offen"), TravelCost(0.f, false, false, true, false, 30.f) > TravelCost(0.f, false, false, false, false, 30.f));
+	TestTrue(TEXT("Schlamm teurer als offen"), TravelCost(0.f, false, false, false, true, 30.f) > TravelCost(0.f, false, false, false, false, 30.f));
+
+	// Wegsuche: Wand mit Luecke bei y = 5, dort zugleich eine billige Spur
+	auto Cost = [](const FIntPoint& Cell) -> float
+	{
+		if (Cell.X < -20 || Cell.X > 20 || Cell.Y < -20 || Cell.Y > 20)
+		{
+			return 0.f;
+		}
+		if (Cell.X == 0 && Cell.Y != 5)
+		{
+			return 0.f;
+		}
+		return Cell.Y == 5 ? 0.5f : 1.f;
+	};
+	TArray<FIntPoint> Cells;
+	TestTrue(TEXT("Weg gefunden"), MilSim::GridPath::FindPathWeighted(FIntPoint(-10, 0), FIntPoint(10, 0), Cost, 5000, Cells));
+	TestTrue(TEXT("Weg beginnt und endet richtig"), Cells.Num() > 2 && Cells[0] == FIntPoint(-10, 0) && Cells.Last() == FIntPoint(10, 0));
+	TestTrue(TEXT("Weg nimmt die Luecke"), Cells.Contains(FIntPoint(0, 5)));
+	for (const FIntPoint& Cell : Cells)
+	{
+		if (Cost(Cell) <= 0.f)
+		{
+			AddError(FString::Printf(TEXT("Weg laeuft durch eine gesperrte Zelle %s"), *Cell.ToString()));
+			break;
+		}
+	}
+	auto Closed = [](const FIntPoint& Cell) -> float { return (Cell.X == 0 || FMath::Abs(Cell.X) > 20 || FMath::Abs(Cell.Y) > 20) ? 0.f : 1.f; };
+	Cells.Reset();
+	TestFalse(TEXT("ohne Luecke kein Weg"), MilSim::GridPath::FindPathWeighted(FIntPoint(-10, 0), FIntPoint(10, 0), Closed, 5000, Cells));
+
+	// Gelaendesichtlinie gegen das Hoehenfeld (gilt auch ohne aufgebautes Netz)
+	UMilWorldDescription* Description = MilWorldTest::MakeDescription();
+	const float Top = Description->HeightAt(FVector::ZeroVector);
+	TestFalse(TEXT("der Huegel sperrt die Sicht"), Description->IsTerrainClear(FVector(0.f, -18000.f, 200.f), FVector(0.f, 18000.f, 200.f)));
+	TestTrue(TEXT("darueber hinweg ist frei"), Description->IsTerrainClear(FVector(0.f, -18000.f, Top + 1000.f), FVector(0.f, 18000.f, Top + 1000.f)));
+	TestTrue(TEXT("neben dem Huegel ist frei"), Description->IsTerrainClear(FVector(18000.f, -18000.f, 200.f), FVector(18000.f, 18000.f, 200.f)));
+	return true;
+}
+
+// W-M3: grosse Karte (20 x 40 km) - Gelaende und Navmesh folgen den Einheiten, Fernwegplanung ueber das Kostenraster
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldLargeMapTest, "MilSim.Game.Integration.WorldLargeMap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldLargeMapTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("grosse Karte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Brigade"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		UMilWorldSubsystem* WorldSubsystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!WorldSubsystem || !WorldSubsystem->GetDescription())
+		{
+			return false;
+		}
+		const UMilWorldDescription* Description = WorldSubsystem->GetDescription();
+		AMilTerrainActor* Terrain = WorldSubsystem->GetTerrain();
+		TestEqual(TEXT("20 km breit"), static_cast<int32>(FMath::RoundToInt(Description->SizeMeters().X)), 20000);
+		TestEqual(TEXT("40 km tief"), static_cast<int32>(FMath::RoundToInt(Description->SizeMeters().Y)), 40000);
+		TestTrue(TEXT("Karte streamt"), WorldSubsystem->IsStreaming());
+		if (!TestNotNull(TEXT("Gelaende erzeugt"), Terrain))
+		{
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Gelaende: %d Kacheln insgesamt, %d aufgebaut (%d nah), %d Eckpunkte; %d Interessenpunkte, %d Rufer"),
+			Terrain->NumTiles, Terrain->NumSections, Terrain->NumNearTiles(), Terrain->NumVertices,
+			WorldSubsystem->NumInterestPoints(), WorldSubsystem->NumInvokers()));
+		TestTrue(TEXT("die Karte hat viele Kacheln"), Terrain->NumTiles > 400);
+		TestTrue(TEXT("es steht nur ein Teil davon"), Terrain->NumSections > 0 && Terrain->NumSections < Terrain->NumTiles / 4);
+		TestTrue(TEXT("nahe Kacheln sind wenige"), Terrain->NumNearTiles() <= 24);
+		TestEqual(TEXT("ein Rufer je Interessenpunkt"), WorldSubsystem->NumInvokers(), WorldSubsystem->NumInterestPoints());
+		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(W);
+		TestTrue(TEXT("Navmesh waechst nur um die Rufer"),
+			Cast<UMilNavigationSystem>(Navigation) != nullptr && Navigation->IsActiveTilesGenerationEnabled());
+
+		// Hoehe und Sicht gelten auch dort, wo keine Kachel steht
+		const FVector FarSouth(0.f, -1800000.f, 0.f);
+		TestTrue(TEXT("Hoehe weit entfernt bekannt"), WorldSubsystem->GetHeightAt(FarSouth) != 0.f);
+		FHitResult Hit;
+		TestFalse(TEXT("dort steht kein Gelaendenetz"),
+			W->LineTraceSingleByChannel(Hit, FarSouth + FVector(0.f, 0.f, 50000.f), FarSouth - FVector(0.f, 0.f, 50000.f), ECC_WorldStatic));
+
+		// Fernwegplanung: vom Aufstellungsraum Nord zum Ziel in der Mitte ueber das Kostenraster
+		const FMilWorldZone* North = WorldSubsystem->FindDeploymentZone(0);
+		if (!TestNotNull(TEXT("Aufstellungsraum Nord"), North))
+		{
+			return true;
+		}
+		const FVector Start(North->Center.X, North->Center.Y, 0.f);
+		const FVector Goal(0.f, 0.f, 0.f);
+		TArray<FVector> Path;
+		const double Before = FPlatformTime::Seconds();
+		const bool bFound = WorldSubsystem->FindCoarsePath(Start, Goal, 30.f, Path);
+		const double Seconds = FPlatformTime::Seconds() - Before;
+		float Length = 0.f;
+		FVector Last = Start;
+		for (const FVector& Point : Path)
+		{
+			Length += static_cast<float>(FVector::Dist2D(Last, Point));
+			Last = Point;
+		}
+		AddInfo(FString::Printf(TEXT("Fernweg: %d Punkte, %.1f km in %.0f ms (Luftlinie %.1f km)"), Path.Num(), Length / 100000.f,
+			Seconds * 1000.0, FVector::Dist2D(Start, Goal) / 100000.f));
+		TestTrue(TEXT("grober Weg gefunden"), bFound && Path.Num() > 1);
+		if (bFound)
+		{
+			TestTrue(TEXT("Weg endet am Ziel"), FVector::Dist2D(Path.Last(), Goal) < 2000.f);
+			TestTrue(TEXT("Weg ist nicht wesentlich laenger als die Luftlinie"), Length < FVector::Dist2D(Start, Goal) * 2.f);
+			TestTrue(TEXT("Wegsuche bleibt unter einer Sekunde"), Seconds < 1.0);
+			for (const FVector& Point : Path)
+			{
+				if (WorldSubsystem->CoarseCost(Point, 30.f) <= 0.f)
+				{
+					AddError(FString::Printf(TEXT("Fernweg laeuft durch unpassierbares Gelaende bei %s"), *Point.ToCompactString()));
+					break;
+				}
+			}
+		}
+
+		// Streaming zieht nach: ein Fahrzeug weit im Sueden holt dort Kacheln heran
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		const UMilVehicleDefinition* Truck = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Truck.DA_Vehicle_Truck"));
+		if (!TestNotNull(TEXT("Lkw vorhanden"), Truck))
+		{
+			return true;
+		}
+		FMilVehicleSpawnParams Params;
+		Params.Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		Params.Location = FVector(FarSouth.X, FarSouth.Y, WorldSubsystem->GetHeightAt(FarSouth));
+		Params.FuelFraction = 1.f;
+		Vehicles->CreateVehicle(*Truck, Params);
+		const int32 ChangesBefore = WorldSubsystem->NumStreamingChanges();
+		Simulation->RunStepsImmediately(40);	// 2 s: das Streaming prueft im Sekundentakt
+		AddInfo(FString::Printf(TEXT("nach dem Spawn: %d Kacheln aufgebaut, %d Aenderungen"), Terrain->NumSections,
+			WorldSubsystem->NumStreamingChanges() - ChangesBefore));
+		TestTrue(TEXT("Streaming hat nachgezogen"), WorldSubsystem->NumStreamingChanges() > ChangesBefore);
+		TestTrue(TEXT("dort steht jetzt Gelaende"),
+			W->LineTraceSingleByChannel(Hit, Params.Location + FVector(0.f, 0.f, 50000.f), Params.Location - FVector(0.f, 0.f, 50000.f), ECC_WorldStatic));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

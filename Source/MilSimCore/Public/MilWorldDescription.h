@@ -170,6 +170,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	TArray<FMilWorldZone> Zones;
 
+	// Grosse Karte (W-M3): Gelaende wird nur um die Einheiten herum als Netz mit Kollision aufgebaut, das Navmesh
+	// entsteht nur um Navigations-Rufer (Invoker). Fuer kleine Karten aus (alles auf einmal).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World|Streaming")
+	bool bStreamTerrain = false;
+
+	// Umkreis um einen Interessenpunkt, in dem das Gelaende voll aufgeloest mit Kollision steht
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World|Streaming", meta = (ClampMin = "10000", Units = "Centimeters"))
+	float NearRadius = 120000.f;
+
+	// Umkreis, in dem das Gelaende grob (jede vierte Stuetzstelle, ohne Kollision) sichtbar bleibt
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World|Streaming", meta = (ClampMin = "10000", Units = "Centimeters"))
+	float FarRadius = 600000.f;
+
+	// Radius, in dem Navmesh-Kacheln um einen Rufer erzeugt bzw. wieder verworfen werden
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World|Streaming", meta = (ClampMin = "5000", Units = "Centimeters"))
+	float NavInvokerRadius = 60000.f;
+
 	// Groesse in Metern (Anzeige; folgt dem Hoehenfeld)
 	FVector2D SizeMeters() const { return HeightField.SizeCm() / 100.f; }
 	// Suedwest-Ecke in Weltkoordinaten
@@ -177,6 +194,9 @@ public:
 	bool Contains(const FVector& World) const;
 
 	float HeightAt(const FVector& World) const;
+	// Freie Sichtlinie ueber das Gelaende (W-M3): rechnet gegen das Hoehenfeld statt gegen die Kollision und gilt
+	// daher auch dort, wo noch kein Gelaendenetz aufgebaut ist. Bauwerke und Rauch pruefen die Aufrufer weiter selbst.
+	bool IsTerrainClear(const FVector& From, const FVector& To) const;
 	float SlopeDegreesAt(const FVector& World) const;
 	FGameplayTag SurfaceAt(const FVector& World) const;
 
@@ -211,6 +231,9 @@ namespace MilSim::World
 	// Steigung bremst (W-M2): bis FlatSlopeDegrees voller Fahrt, danach linear bis MaxSlopeDegrees auf
 	// SteepSpeedFactor, darueber unbefahrbar (0). Kettenfahrzeuge verlieren weniger als Radfahrzeuge.
 	MILSIMCORE_API float SlopeSpeedFactor(float SlopeDegrees, float MaxSlopeDegrees, bool bTracked);
+	// Fahrtkosten einer Zelle fuer die Fernwegplanung (W-M3); 0 = unpassierbar
+	MILSIMCORE_API float TravelCost(float SlopeDegrees, bool bRoad, bool bWater, bool bForest, bool bMud, float MaxSlopeDegrees);
+	constexpr float RoadCost = 0.5f;
 	constexpr float FlatSlopeDegrees = 5.f;
 	constexpr float SteepSpeedFactorWheeled = 0.3f;
 	constexpr float SteepSpeedFactorTracked = 0.55f;

@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "MilAir.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilEngineeringSubsystem.h"
@@ -57,6 +58,7 @@ void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	EngineeringSubsystem = Collection.InitializeDependency<UMilEngineeringSubsystem>();
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 	SmokeSubsystem = Collection.InitializeDependency<UMilSmokeSubsystem>();
+	WorldSubsystem = Collection.InitializeDependency<UMilWorldSubsystem>();
 }
 
 void UMilCombatSubsystem::Deinitialize()
@@ -1270,6 +1272,12 @@ bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To,
 	if (bSmokeBlocks && SmokeSubsystem && SmokeSubsystem->BlocksSight(From, To))
 	{
 		return false; // Nebel (Z-M2): vor dem Welt-Strahl
+	}
+	// Gelaende (W-M3): gegen das Hoehenfeld rechnen - auf grossen Karten steht das Gelaendenetz nur um die Einheiten,
+	// die Sichtlinie muss aber ueberall stimmen
+	if (WorldSubsystem && WorldSubsystem->HasRelief() && !WorldSubsystem->GetDescription()->IsTerrainClear(From, To))
+	{
+		return false;
 	}
 	++NumLineOfSightTraces;
 	FHitResult Hit;

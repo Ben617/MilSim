@@ -330,6 +330,19 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		Target = Projected;
 	}
 	OutWaypoints.Reset();
+	// Fernwegplanung (W-M3): auf grossen Karten gibt es weit draussen noch kein Navmesh - erst grob ueber das
+	// Kostenraster der Weltbeschreibung (Strassen billig, Steigung und Wald teuer, Wasser gesperrt), die Feinplanung
+	// macht das Navmesh von Punkt zu Punkt, sobald die Kacheln da sind.
+	if (const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+		WorldSubsystem && WorldSubsystem->IsStreaming() && FVector::Dist2D(From, Target) > CoarsePathDistance)
+	{
+		TArray<FVector> Coarse;
+		if (WorldSubsystem->FindCoarsePath(From, Target, CoarsePathMaxSlopeDegrees, Coarse))
+		{
+			OutWaypoints = MoveTemp(Coarse);
+			return true;
+		}
+	}
 	// Weg fuehrt durch Wasser ohne tragfaehige Bruecke (z. B. Navmesh noch ohne Sperre)? -> wie kein Weg behandeln
 	auto CrossesWater = [&](const FVector& Start, const TArray<FVector>& Path)
 	{

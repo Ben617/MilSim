@@ -54,6 +54,9 @@ public:
 	bool FindLandingZone(const FVector& Goal, float Radius, float MaxDeviation, FMilVehicleId Ignore, FVector& OutLocation) const;
 	bool IsLandingZoneValid(const FVector& Location, float Radius, float MaxDeviation, FMilVehicleId Ignore, float& OutGroundZ) const;
 
+	// Fernwegplanung (W-M3): ab dieser Entfernung zuerst grob ueber das Kostenraster, mit dieser zulaessigen Steigung
+	static constexpr float CoarsePathDistance = 100000.f;
+	static constexpr float CoarsePathMaxSlopeDegrees = 30.f;
 	static constexpr float WaterCellSize = 500.f;
 
 	// Agent fuer das Fahrzeug-Navmesh (DefaultEngine.ini, SupportedAgents "Vehicle")

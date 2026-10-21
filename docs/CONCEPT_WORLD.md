@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-21. **Entscheidungen getroffen (§9), W-M1 und W-M2 umgesetzt (§11).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-21. **Entscheidungen getroffen (§9), W-M1 bis W-M3 umgesetzt (§11, §12).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -70,7 +70,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 |---|---|---|
 | W-M1 Weltbeschreibung und Weltbauer – **umgesetzt** | `UMilWorldDescription`, Weltbauer (Gelände aus Höhenfeld, Flächenkarte, Straßen, Bauwerke, Navmesh zur Laufzeit); Übungskarte `L_World_Test` als Beschreibung | `MilSim.Game.Integration.WorldBuild` |
 | W-M2 Relief in der Simulation – **umgesetzt** | Höhe im Freiraum-Cache, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | `MilSim.Game.Integration.WorldRelief` |
-| W-M3 Große Karte | World Partition, Streaming der Darstellung, dynamisches Navmesh je Agent (Invokers), grobe Fernwegplanung, **20 × 40 km** Hand-Karte (Brigade) | Lastfall auf großer Karte |
+| W-M3 Große Karte – **umgesetzt** | Gelände-Streaming in Kacheln, Navmesh nur um Navigations-Rufer, grobe Fernwegplanung, **20 × 40 km** Hand-Karte `L_World_Brigade` (World Partition offen, siehe §12) | `MilSim.Game.Integration.WorldLargeMap` |
 | W-M4 Weltbau-Werkzeuge | Editor-Werkzeuge (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Räume/Ziele), Validierung, Vorschaubild | Sichttest: Karte bauen |
 | W-M5 Generator: Relief und Wasser | Rauschen, Erosion, Flüsse, Seen, Furten (Core, Startwert) | Test: reproduzierbar, Flüsse fließen bergab |
 | W-M6 Generator: Siedlungen und Straßen | Orte, Straßennetz mit Brücken, Bebauung | Test: alle Orte verbunden, Brücken an Kreuzungen |
@@ -153,3 +153,45 @@ Gelände (bei starker Neigung sichtbar versetzt); keine Gewässer aus der Beschr
 Formationen und Freiraum prüfen die Höhe nur über den Navmesh-Rückfall, nicht mit eigener Geländelogik; kein
 Vorschaubild und kein `UMilMapInfo` aus der Beschreibung (Menükarte folgt mit W-M8); Infanterie bekommt ihre Höhe
 weiter aus dem Navmesh-Pfad.
+
+## 12. Ergebnis W-M3 Große Karte (2026-10-21)
+
+**Karte 20 × 40 km.** `DA_World_Brigade` und `L_World_Brigade` (`Scripts/Python/create_world_brigade.py`) nach der
+Entscheidung aus §9/§10: 20 km Breite (Gefechtsbreite einer Brigade), 40 km Tiefe. Höhenraster 16 m
+(1 251 × 2 501 Stützstellen, 6,4 MB in der Beschreibung), Flächenkarte 64 m, Platzhalter-Relief aus Sinuswellen mit
+drei Höhen, zwei Waldstücken und einer Niederung, Fernstraße Nord–Süd und zwei Landstraßen, Aufstellungsräume
+Nord/Süd (je 18 × 5 km) und zwei Ziele.
+
+**Gelände-Streaming.** `AMilTerrainActor` hält die Karte als Kacheln (64 × 64 Zellen, hier 800 Stück). `UpdateStreaming`
+setzt je Kachel den Zustand nach dem Abstand zum nächsten Interessenpunkt: **nah** (voll aufgelöst, mit Kollision),
+**fern** (jede vierte Stützstelle, ohne Kollision) oder **gar nicht**. Gemessen auf der leeren Karte: 98 von 800
+Kacheln aufgebaut, davon 14 nah, rund 82 000 Eckpunkte. Interessenpunkte sind die Schwerpunkte der Einheiten- und
+Fahrzeughaufen (höchstens 12) plus der Blickpunkt des Spielers; das Weltsubsystem prüft sie im Sekundentakt.
+
+**Navmesh nur um die Rufer.** Mit `bStreamTerrain` schaltet der Weltbauer das Navigationssystem auf
+"nur um Navigations-Rufer" und meldet je Interessenpunkt einen Rufer an (Radius 800 m, Entfernen bei 1,2 km). Weil das
+Flag in der Engine geschützt und sonst nur projektweit konfigurierbar ist, gibt es dafür `UMilNavigationSystem`
+(Ableitung von `UNavigationSystemV1`, in `DefaultEngine.ini` eingetragen) – ohne große Karte verhält es sich wie
+bisher. Die Navmesh-Kacheln der großen Karte sind 128 m groß (bei 10 m verlangt eine Karte dieser Größe Millionen
+Kacheln, die Engine kappt das und warnt).
+
+**Fernwegplanung.** `UMilWorldSubsystem::FindCoarsePath` sucht auf einem Kostenraster von 200 m (Gefechtsbreite eines
+Zuges) mit `MilSim::GridPath::FindPathWeighted` (neu: A* mit Kosten je Zelle). Die Kosten kommen aus
+`MilSim::World::TravelCost`: Wasser und zu steile Hänge gesperrt, Straßen 0,5, Steigung bis zum Doppelten, Wald × 2,
+Schlamm × 1,8. Fahrzeuge planen damit, sobald das Ziel weiter als 1 km entfernt ist und die Karte streamt – dort gibt
+es noch kein Navmesh; die Feinplanung zwischen den groben Punkten macht weiter das Navmesh. Gemessen: 16 km Strecke in
+**1 ms**, 7 Punkte, 16,3 km lang (Luftlinie 16,0 km).
+
+**Sicht über Gelände ohne Kachel.** `UMilWorldDescription::IsTerrainClear` rechnet die Sichtlinie gegen das Höhenfeld
+(höchstens 256 Proben). `UMilCombatSubsystem::HasLineOfSight` fragt das zuerst ab – sonst sähe man über nicht
+aufgebaute Kacheln hinweg. Höhe und Neigung beantwortet ohnehin das Höhenfeld, unabhängig vom Streaming.
+
+**Bekannte Einschränkungen:** **World Partition und Landscape sind nicht umgesetzt** – das Gelände bleibt ein
+prozedurales Netz, das dieses Kapitel selbst streamt, und die Bauwerke der Karte stehen alle von Anfang an. Das ist
+bewusst so: Die Welt entsteht zur Laufzeit aus der Beschreibung (W-M8), ein Landscape-Actor mit World Partition
+verlangt dagegen den Editor und gespeicherte Zellen. Sobald die Platzhalter durch echte Darstellung ersetzt werden,
+gehört beides zusammen nachgezogen (eigener Punkt für W-M9 bzw. Phase 7). Weiter offen: ferne Kacheln haben keine
+Kollision (Sicht und Höhe rechnen gegen das Höhenfeld, Geschosse und Spurabfragen treffen dort nichts); Bauwerke und
+Straßen werden nicht gestreamt; die Fernwegplanung kennt keine Brücken (Wasser gilt als gesperrt, der Navmesh-Teil
+löst das lokal) und plant mit festen 30° statt mit der Steigung des jeweiligen Fahrzeugs; kein Lastfall auf der
+großen Karte (kommt mit W-M9).

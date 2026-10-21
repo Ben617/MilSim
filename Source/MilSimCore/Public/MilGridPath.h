@@ -10,6 +10,12 @@ namespace MilSim::GridPath
 	MILSIMCORE_API bool FindPath(const FIntPoint& Start, const FIntPoint& Goal, TFunctionRef<bool(const FIntPoint&)> Passable,
 		int32 MaxNodes, TArray<FIntPoint>& OutCells);
 
+	// Wie FindPath, aber mit Kosten je Zelle (W-M3, Fernwegplanung): Cost liefert die Kosten eines Schrittes in diese
+	// Zelle (1 = normal, groesser = teurer); Werte <= 0 bedeuten unpassierbar. Die Schaetzung bleibt die Octile-Distanz
+	// (nie teurer als der billigste Schritt), die Suche ist damit zulaessig und deterministisch.
+	MILSIMCORE_API bool FindPathWeighted(const FIntPoint& Start, const FIntPoint& Goal, TFunctionRef<float(const FIntPoint&)> Cost,
+		int32 MaxNodes, TArray<FIntPoint>& OutCells);
+
 	// Gerade Linie zwischen zwei Zellen ueber passierbare Zellen (Rasterlinie, ohne Eckenschneiden)
 	MILSIMCORE_API bool IsLineClear(const FIntPoint& A, const FIntPoint& B, TFunctionRef<bool(const FIntPoint&)> Passable);
 

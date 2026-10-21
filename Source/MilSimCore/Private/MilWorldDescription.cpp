@@ -94,6 +94,27 @@ float UMilWorldDescription::HeightAt(const FVector& World) const
 	return HeightField.HeightAtLocal(static_cast<float>(Local.X), static_cast<float>(Local.Y));
 }
 
+bool UMilWorldDescription::IsTerrainClear(const FVector& From, const FVector& To) const
+{
+	if (!HeightField.IsValid())
+	{
+		return true;
+	}
+	// Schrittweite: das Hoehenraster, hoechstens 256 Proben
+	const float Distance = static_cast<float>(FVector::Dist2D(From, To));
+	const int32 Steps = FMath::Clamp(FMath::CeilToInt(Distance / HeightField.CellSize), 1, 256);
+	for (int32 k = 1; k < Steps; ++k)
+	{
+		const float Alpha = static_cast<float>(k) / Steps;
+		const FVector Point = FMath::Lerp(From, To, Alpha);
+		if (HeightAt(Point) > Point.Z)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 float UMilWorldDescription::SlopeDegreesAt(const FVector& World) const
 {
 	const FVector2D Local = FVector2D(World.X, World.Y) - OriginCm();
@@ -277,6 +298,33 @@ FPrimaryAssetId UMilWorldDescription::GetPrimaryAssetId() const
 
 namespace MilSim::World
 {
+	float TravelCost(float SlopeDegrees, bool bRoad, bool bWater, bool bForest, bool bMud, float MaxSlopeDegrees)
+	{
+		if (bWater)
+		{
+			return 0.f;		// ohne Bruecke unpassierbar (Bruecken kennt die Feinplanung ueber das Navmesh)
+		}
+		const float Slope = FMath::Abs(SlopeDegrees);
+		if (Slope > MaxSlopeDegrees)
+		{
+			return 0.f;
+		}
+		if (bRoad)
+		{
+			return RoadCost;	// Strassen sind billig, auch am Hang
+		}
+		float Cost = 1.f + 2.f * Slope / FMath::Max(1.f, MaxSlopeDegrees);
+		if (bForest)
+		{
+			Cost *= 2.f;
+		}
+		if (bMud)
+		{
+			Cost *= 1.8f;
+		}
+		return Cost;
+	}
+
 	float SlopeSpeedFactor(float SlopeDegrees, float MaxSlopeDegrees, bool bTracked)
 	{
 		const float Slope = FMath::Abs(SlopeDegrees);

@@ -57,6 +57,19 @@ public:
 	// Untergrund aus der Flaechenkarte; ohne Welt ein leeres Tag
 	FGameplayTag GetSurfaceAt(const FVector& Location) const;
 
+	// Grosse Karte (W-M3): Gelaendekacheln und Navmesh folgen den Einheiten; im Simulationstakt aufgerufen (1 Hz)
+	void SimulateStep(float StepSeconds);
+	bool IsStreaming() const { return Description.IsValid() && Description->bStreamTerrain; }
+	int32 NumInterestPoints() const { return InterestPoints.Num(); }
+	int32 NumInvokers() const { return Invokers.Num(); }
+	int32 NumStreamingChanges() const { return StreamingChanges; }
+
+	// Fernwegplanung (W-M3): grober Weg ueber ein Kostenraster aus Hoehenfeld, Flaechenkarte und Strassen; das
+	// Navmesh uebernimmt die Feinplanung zwischen den Punkten. Liefert false, wenn es keinen groben Weg gibt.
+	bool FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, TArray<FVector>& OutPoints) const;
+	// Kosten einer Zelle fuer die Fernwegplanung (0 = unpassierbar); oeffentlich fuer Tests und Debug-Anzeige
+	float CoarseCost(const FVector& Location, float MaxSlopeDegrees) const;
+
 	TConstArrayView<FMilWorldZone> GetZones() const;
 	const FMilWorldZone* FindDeploymentZone(int32 Side) const;
 
@@ -64,9 +77,25 @@ public:
 	int32 NumBuiltRoads() const { return Roads.Num(); }
 	int32 NumBuiltStructures() const { return Structures.Num(); }
 
+	// Kantenlaenge einer Zelle der Fernwegplanung (200 m, Gefechtsbreite eines Zuges)
+	static constexpr float CoarseCellSize = 20000.f;
+	// Hoechstzahl Interessenpunkte (Einheitenhaufen, Kamera), die Gelaende und Navmesh nachziehen
+	static constexpr int32 MaxInterestPoints = 12;
+	// Streaming nur jede Sekunde pruefen
+	static constexpr float StreamingInterval = 1.f;
+
 private:
+	void UpdateInterestPoints();
+	void UpdateInvokers();
+	bool IsRoadCell(const FIntPoint& Cell) const;
+
 	TWeakObjectPtr<const UMilWorldDescription> Description;
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
 	TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
+	TArray<FVector> InterestPoints;
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Invokers;
+	TSet<FIntPoint> RoadCells;		// Zellen der Fernwegplanung, durch die eine Strasse laeuft
+	float StreamingCooldown = 0.f;
+	int32 StreamingChanges = 0;
 };
