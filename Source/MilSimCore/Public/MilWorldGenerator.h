@@ -117,6 +117,44 @@ struct MILSIMCORE_API FMilWorldGenParams
 	// Bruecke, die an Flusskreuzungen gesetzt wird
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen")
 	TSoftObjectPtr<UMilStructureDefinition> BridgeDefinition;
+
+	// --- W-M7: Landnutzung und Spielinformation ---
+
+	// Anteil der Karte, der Wald wird (0 = kein Wald)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "0", ClampMax = "1"))
+	float ForestFraction = 0.25f;
+
+	// Groesse der Waldstuecke (Wellenlaenge des Rauschens)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "50"))
+	float ForestPatchMeters = 400.f;
+
+	// Felder entstehen rund um die Orte bis zu dieser Entfernung (0 = keine Felder)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "0"))
+	float FieldRadiusMeters = 700.f;
+
+	// Kantenlaenge einer Parzelle
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "20"))
+	float FieldParcelMeters = 180.f;
+
+	// Hecke an der Parzellengrenze (Bauwerk; leer = keine Hecken)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung")
+	TSoftObjectPtr<UMilStructureDefinition> HedgeDefinition;
+
+	// Sumpfstreifen entlang der Gewaesser (0 = keiner)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "0"))
+	float MarshWidthMeters = 40.f;
+
+	// Schnee oberhalb dieser Hoehe ueber dem tiefsten Punkt der Karte (0 = kein Schnee)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Landnutzung", meta = (ClampMin = "0"))
+	float SnowAboveMeters = 0.f;
+
+	// Tiefe der Aufstellungsraeume; die Breite folgt der Karte
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Spiel", meta = (ClampMin = "50"))
+	float DeploymentDepthMeters = 300.f;
+
+	// Hoechstzahl Ziele (Orte, Bruecken, Hoehen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Spiel", meta = (ClampMin = "0"))
+	int32 ObjectiveCount = 3;
 };
 
 // Ergebnis eines Laufs (Anzeige und Pruefung)
@@ -159,6 +197,24 @@ struct MILSIMCORE_API FMilWorldGenReport
 	int32 Bridges = 0;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 ForestCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 FieldParcels = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Hedges = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 MarshCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 SnowCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Objectives = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
 	float Seconds = 0.f;
 };
 
@@ -179,6 +235,16 @@ public:
 	// Setzt Relief und Wasser voraus (GenerateReliefAndWater).
 	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
 	static FMilWorldGenReport GenerateSettlementsAndRoads(UMilWorldDescription* World, const FMilWorldGenParams& Params);
+
+	// Landnutzung und Spielinformation (W-M7): Wald, Felder mit Hecken, Sumpf am Wasser, Schnee nach Hoehe;
+	// zwei gegenueberliegende Aufstellungsraeume und Ziele (Orte, Bruecken, hoechste Erhebung), Kartenname.
+	// Setzt Relief, Wasser und (fuer Felder und Ziele) Siedlungen voraus.
+	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
+	static FMilWorldGenReport GenerateLandUseAndZones(UMilWorldDescription* World, const FMilWorldGenParams& Params);
+
+	// Alles auf einmal: Relief und Wasser, Siedlungen und Strassen, Landnutzung und Spielinformation (W-M5 bis W-M7)
+	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
+	static FMilWorldGenReport GenerateWorld(UMilWorldDescription* World, const FMilWorldGenParams& Params);
 
 	// Hoechstzahl Erosionstropfen je Lauf (Deckel fuer sehr grosse Karten)
 	static constexpr int32 MaxDroplets = 2000000;

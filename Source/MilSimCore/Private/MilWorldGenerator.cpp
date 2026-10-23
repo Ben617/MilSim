@@ -827,3 +827,436 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
 	return Report;
 }
+
+// ---------------------------------------------------------------- W-M7: Landnutzung und Spielinformation
+
+namespace
+{
+	// Kartenname aus Silben (reproduzierbar ueber den Startwert)
+	FString MakeMapName(int32 Seed)
+	{
+		static const TCHAR* First[] = { TEXT("Birk"), TEXT("Stein"), TEXT("Alten"), TEXT("Hoch"), TEXT("Nieder"),
+			TEXT("Lind"), TEXT("Eichen"), TEXT("Wald"), TEXT("Moor"), TEXT("Sonnen"), TEXT("Berg"), TEXT("Furt") };
+		static const TCHAR* Second[] = { TEXT("bach"), TEXT("feld"), TEXT("dorf"), TEXT("heim"), TEXT("stedt"),
+			TEXT("au"), TEXT("tal"), TEXT("hausen"), TEXT("bruecken"), TEXT("furt") };
+		FRandomStream Random(Seed);
+		return FString::Printf(TEXT("%s%s"), First[Random.RandRange(0, UE_ARRAY_COUNT(First) - 1)],
+			Second[Random.RandRange(0, UE_ARRAY_COUNT(Second) - 1)]);
+	}
+}
+
+FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescription* World, const FMilWorldGenParams& Params)
+{
+	FMilWorldGenReport Report;
+	if (!World || !World->HeightField.IsValid() || !World->SurfaceMap.IsValid())
+	{
+		return Report;
+	}
+	const double Start = FPlatformTime::Seconds();
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
+	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
+	FMilWorldSurfaceMap& Map = World->SurfaceMap;
+	const FVector2D Origin = World->OriginCm();
+	const FVector2D Size = World->HeightField.SizeCm();
+	auto CellCentre = [&Origin, &Map](int32 X, int32 Y)
+	{
+		return FVector(Origin.X + (X + 0.5f) * Map.CellSize, Origin.Y + (Y + 0.5f) * Map.CellSize, 0.f);
+	};
+	auto LegendIndex = [&Map](const FGameplayTag& Surface)
+	{
+		const int32 Found = Map.Legend.IndexOfByKey(Surface);
+		return Found != INDEX_NONE ? Found : Map.Legend.Add(Surface);
+	};
+	// Bauplaetze merken: dort wird nichts bepflanzt
+	TArray<FVector2D> Built;
+	for (const FMilWorldStructure& Entry : World->Structures)
+	{
+		Built.Add(Entry.Location);
+	}
+	auto IsBuilt = [&Built](const FVector& At, float Radius)
+	{
+		for (const FVector2D& Other : Built)
+		{
+			if (FVector2D::Distance(Other, FVector2D(At.X, At.Y)) < Radius)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	auto IsOnRoad = [World](const FVector& At, float Radius)
+	{
+		for (const FMilWorldRoad& Road : World->Roads)
+		{
+			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+			{
+				const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(At.X, At.Y), Road.Points[k], Road.Points[k + 1]);
+				if (FVector2D::Distance(Closest, FVector2D(At.X, At.Y)) < Radius + FMath::Max(300.f, Road.Width * 0.5f))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+
+	// 1. Wald: Rauschen ueber der Karte, Schwelle so waehlen, dass der gewuenschte Anteil zusammenkommt;
+	//    kein Wald im Wasser, auf Bauplaetzen oder auf der Strasse.
+	if (Forest.IsValid() && Params.ForestFraction > 0.f)
+	{
+		const float Patch = FMath::Max(5000.f, Params.ForestPatchMeters * 100.f);
+		TArray<float> Values;
+		Values.SetNumUninitialized(Map.CountX * Map.CountY);
+		TArray<int32> Histogram;
+		Histogram.Init(0, 256);
+		for (int32 Y = 0; Y < Map.CountY; ++Y)
+		{
+			for (int32 X = 0; X < Map.CountX; ++X)
+			{
+				const FVector At = CellCentre(X, Y);
+				// Wald waechst lieber am Hang und abseits der Orte
+				const float Noise = MilSim::WorldGen::Fractal2D(Params.Seed + 4242, (At.X - Origin.X) / Patch, (At.Y - Origin.Y) / Patch, 4);
+				const float Slope = World->SlopeDegreesAt(At);
+				const float Value = Noise + FMath::Clamp(Slope / 25.f, 0.f, 1.f) * 0.5f;
+				Values[Y * Map.CountX + X] = Value;
+				Histogram[FMath::Clamp(FMath::FloorToInt((Value + 1.5f) / 3.f * 255.f), 0, 255)] += 1;
+			}
+		}
+		// Schwelle aus dem Histogramm (oberer Anteil wird Wald)
+		const int32 Wanted = FMath::RoundToInt(Params.ForestFraction * Values.Num());
+		int32 Sum = 0, Bucket = 255;
+		for (; Bucket > 0 && Sum < Wanted; --Bucket)
+		{
+			Sum += Histogram[Bucket];
+		}
+		const float Threshold = (Bucket / 255.f) * 3.f - 1.5f;
+		const int32 ForestIndex = LegendIndex(Forest);
+		for (int32 Y = 0; Y < Map.CountY; ++Y)
+		{
+			for (int32 X = 0; X < Map.CountX; ++X)
+			{
+				const FVector At = CellCentre(X, Y);
+				if (Values[Y * Map.CountX + X] < Threshold || World->SurfaceAt(At) == Water
+					|| IsBuilt(At, Map.CellSize * 2.f) || IsOnRoad(At, Map.CellSize * 0.5f))
+				{
+					continue;
+				}
+				Map.SetCell(X, Y, ForestIndex);
+				++Report.ForestCells;
+			}
+		}
+	}
+
+	// 2. Felder rund um die Orte: Parzellen auf ebenem, freiem Grund; Hecken an den Grenzen
+	if (Params.FieldRadiusMeters > 0.f && !World->Structures.IsEmpty())
+	{
+		UMilStructureDefinition* Hedge = Params.HedgeDefinition.LoadSynchronous();
+		const float Parcel = FMath::Max(2000.f, Params.FieldParcelMeters * 100.f);
+		const float Radius = Params.FieldRadiusMeters * 100.f;
+		// Ortsschwerpunkte grob zusammenfassen
+		TArray<FVector2D> Centres;
+		for (const FVector2D& At : Built)
+		{
+			bool bHave = false;
+			for (const FVector2D& Centre : Centres)
+			{
+				bHave = bHave || FVector2D::Distance(Centre, At) < Radius * 0.6f;
+			}
+			if (!bHave)
+			{
+				Centres.Add(At);
+			}
+		}
+		const int32 ForestIndex = Forest.IsValid() ? LegendIndex(Forest) : 0;
+		TSet<FIntPoint> Done;
+		for (const FVector2D& Centre : Centres)
+		{
+			const int32 Range = FMath::CeilToInt(Radius / Parcel);
+			for (int32 Py = -Range; Py <= Range; ++Py)
+			{
+				for (int32 Px = -Range; Px <= Range; ++Px)
+				{
+					const FIntPoint Key(FMath::RoundToInt((Centre.X + Px * Parcel) / Parcel), FMath::RoundToInt((Centre.Y + Py * Parcel) / Parcel));
+					if (Done.Contains(Key))
+					{
+						continue;
+					}
+					const FVector2D Min(Key.X * Parcel, Key.Y * Parcel);
+					const FVector2D Mid = Min + FVector2D(Parcel * 0.5f, Parcel * 0.5f);
+					if (FVector2D::Distance(Mid, Centre) > Radius)
+					{
+						continue;
+					}
+					// Parzelle nur auf freiem, ebenem Grund ohne Wasser und ohne Gebaeude
+					bool bFree = true;
+					for (int32 n = 0; n < 5 && bFree; ++n)
+					{
+						static const FVector2D Offsets[] = { FVector2D(0.5f, 0.5f), FVector2D(0.1f, 0.1f), FVector2D(0.9f, 0.1f),
+							FVector2D(0.1f, 0.9f), FVector2D(0.9f, 0.9f) };
+						const FVector At(Min.X + Offsets[n].X * Parcel, Min.Y + Offsets[n].Y * Parcel, 0.f);
+						bFree = World->Contains(At) && World->SurfaceAt(At) != Water && World->SlopeDegreesAt(At) < 12.f
+							&& !IsBuilt(At, Parcel * 0.4f) && !IsOnRoad(At, Parcel * 0.15f);
+					}
+					if (!bFree)
+					{
+						continue;
+					}
+					Done.Add(Key);
+					++Report.FieldParcels;
+					// Acker: Wald auf der Parzelle weicht dem Feld
+					if (Forest.IsValid())
+					{
+						const int32 X0 = FMath::FloorToInt((Min.X - Origin.X) / Map.CellSize);
+						const int32 Y0 = FMath::FloorToInt((Min.Y - Origin.Y) / Map.CellSize);
+						const int32 Count = FMath::CeilToInt(Parcel / Map.CellSize);
+						for (int32 Y = Y0; Y <= Y0 + Count; ++Y)
+						{
+							for (int32 X = X0; X <= X0 + Count; ++X)
+							{
+								if (X >= 0 && Y >= 0 && X < Map.CountX && Y < Map.CountY
+									&& Map.Cells[Y * Map.CountX + X] == ForestIndex)
+								{
+									Map.SetCell(X, Y, 0);	// zurueck auf den Grunduntergrund (offenes Gelaende)
+								}
+							}
+						}
+					}
+					// Hecke an zwei Seiten der Parzelle (nicht ringsum: sonst steht die Karte voll)
+					if (Hedge)
+					{
+						for (int32 Side = 0; Side < 2; ++Side)
+						{
+							const FVector2D At = Side == 0 ? FVector2D(Mid.X, Min.Y) : FVector2D(Min.X, Mid.Y);
+							const FVector Point(At.X, At.Y, 0.f);
+							// keine Hecke ins Wasser, auf die Strasse oder in ein Gehoeft
+							if (World->Contains(Point) && World->SurfaceAt(Point) != Water && !IsOnRoad(Point, 200.f)
+								&& !IsBuilt(Point, 1500.f))
+							{
+								World->AddStructure(Hedge, At, Side == 0 ? 0.f : 90.f);
+								++Report.Hedges;
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 3. Sumpf entlang der Gewaesser (flacher Uferstreifen)
+	if (Mud.IsValid() && Params.MarshWidthMeters > 0.f)
+	{
+		const float Width = Params.MarshWidthMeters * 100.f;
+		const int32 MudIndex = LegendIndex(Mud);
+		const int32 Range = FMath::Max(1, FMath::CeilToInt(Width / Map.CellSize));
+		TArray<uint8> Marsh;
+		Marsh.Init(0, Map.CountX * Map.CountY);
+		for (int32 Y = 0; Y < Map.CountY; ++Y)
+		{
+			for (int32 X = 0; X < Map.CountX; ++X)
+			{
+				if (World->SurfaceAt(CellCentre(X, Y)) != Water)
+				{
+					continue;
+				}
+				for (int32 Dy = -Range; Dy <= Range; ++Dy)
+				{
+					for (int32 Dx = -Range; Dx <= Range; ++Dx)
+					{
+						const int32 Nx = X + Dx, Ny = Y + Dy;
+						if (Nx < 0 || Ny < 0 || Nx >= Map.CountX || Ny >= Map.CountY)
+						{
+							continue;
+						}
+						const FVector At = CellCentre(Nx, Ny);
+						// nur flache Ufer versumpfen, nicht die Steilufer
+						if (World->SurfaceAt(At) != Water && World->SlopeDegreesAt(At) < 6.f && !IsBuilt(At, Map.CellSize)
+							&& !IsOnRoad(At, Map.CellSize * 0.5f))
+						{
+							Marsh[Ny * Map.CountX + Nx] = 1;
+						}
+					}
+				}
+			}
+		}
+		for (int32 Index = 0; Index < Marsh.Num(); ++Index)
+		{
+			if (Marsh[Index])
+			{
+				Map.SetCell(Index % Map.CountX, Index / Map.CountX, MudIndex);
+				++Report.MarshCells;
+			}
+		}
+	}
+
+	// 4. Schnee oberhalb einer Hoehe
+	if (Snow.IsValid() && Params.SnowAboveMeters > 0.f)
+	{
+		float Lowest = TNumericLimits<float>::Max();
+		for (int32 Y = 0; Y < World->HeightField.CountY; Y += 4)
+		{
+			for (int32 X = 0; X < World->HeightField.CountX; X += 4)
+			{
+				Lowest = FMath::Min(Lowest, World->HeightField.SampleAt(X, Y));
+			}
+		}
+		const float Limit = Lowest + Params.SnowAboveMeters * 100.f;
+		const int32 SnowIndex = LegendIndex(Snow);
+		for (int32 Y = 0; Y < Map.CountY; ++Y)
+		{
+			for (int32 X = 0; X < Map.CountX; ++X)
+			{
+				const FVector At = CellCentre(X, Y);
+				if (World->HeightAt(At) >= Limit && World->SurfaceAt(At) != Water)
+				{
+					Map.SetCell(X, Y, SnowIndex);
+					++Report.SnowCells;
+				}
+			}
+		}
+	}
+
+	// 5. Aufstellungsraeume: an den Schmalseiten der laengeren Achse, auf freiem Grund
+	const bool bNorthSouth = Size.Y >= Size.X;
+	const float Depth = FMath::Min(Params.DeploymentDepthMeters * 100.f, static_cast<float>(FMath::Min(Size.X, Size.Y)) * 0.2f);
+	const float Along = (bNorthSouth ? Size.X : Size.Y) * 0.42f;
+	auto FindZoneCentre = [&](int32 Side) -> FVector2D
+	{
+		const float Offset = (bNorthSouth ? Size.Y : Size.X) * 0.5f - Depth;
+		const FVector2D Base = World->Center + (bNorthSouth ? FVector2D(0.f, Side == 0 ? -Offset : Offset)
+			: FVector2D(Side == 0 ? -Offset : Offset, 0.f));
+		// quer verschieben, bis der Mittelpunkt frei liegt (kein Wasser, kein Ort, nicht zu steil)
+		for (int32 Try = 0; Try < 9; ++Try)
+		{
+			const float Shift = ((Try + 1) / 2) * (Try % 2 == 0 ? 1.f : -1.f) * Along * 0.2f;
+			const FVector2D At = Base + (bNorthSouth ? FVector2D(Shift, 0.f) : FVector2D(0.f, Shift));
+			const FVector Point(At.X, At.Y, 0.f);
+			if (World->Contains(Point) && World->SurfaceAt(Point) != Water && World->SlopeDegreesAt(Point) < 15.f
+				&& !IsBuilt(Point, 15000.f))
+			{
+				return At;
+			}
+		}
+		return Base;
+	};
+	const FVector2D Extent = bNorthSouth ? FVector2D(Along, Depth * 0.5f) : FVector2D(Depth * 0.5f, Along);
+	World->SetZone(0, FindZoneCentre(0), Extent, FText::FromString(bNorthSouth ? TEXT("Aufstellungsraum Sued") : TEXT("Aufstellungsraum West")));
+	World->SetZone(1, FindZoneCentre(1), Extent, FText::FromString(bNorthSouth ? TEXT("Aufstellungsraum Nord") : TEXT("Aufstellungsraum Ost")));
+
+	// 6. Ziele: groesste Ortschaft, wichtigste Bruecke, hoechste Erhebung - moeglichst in der Kartenmitte
+	TArray<FMilWorldZone> Objectives;
+	const FVector2D Middle = World->Center;
+	// Ortschaften: Haeufungen von Bauwerken
+	TArray<TPair<FVector2D, int32>> Clusters;
+	for (const FMilWorldStructure& Entry : World->Structures)
+	{
+		bool bFound = false;
+		for (TPair<FVector2D, int32>& Cluster : Clusters)
+		{
+			if (FVector2D::Distance(Cluster.Key, Entry.Location) < 25000.f)
+			{
+				Cluster.Value += 1;
+				bFound = true;
+				break;
+			}
+		}
+		if (!bFound)
+		{
+			Clusters.Add({ Entry.Location, 1 });
+		}
+	}
+	Clusters.Sort([](const TPair<FVector2D, int32>& A, const TPair<FVector2D, int32>& B) { return A.Value > B.Value; });
+	if (!Clusters.IsEmpty() && Clusters[0].Value >= 4)
+	{
+		FMilWorldZone Zone;
+		Zone.Side = -1;
+		Zone.Center = Clusters[0].Key;
+		Zone.Extent = FVector2D(15000.f, 15000.f);
+		Zone.DisplayName = FText::FromString(TEXT("Ziel: Ortschaft"));
+		Objectives.Add(Zone);
+	}
+	// Bruecke, die der Kartenmitte am naechsten liegt
+	const FMilWorldStructure* BestBridge = nullptr;
+	for (const FMilWorldStructure& Entry : World->Structures)
+	{
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (!Definition || (Definition->BridgeLoadTons <= 0.f && !Definition->bFord))
+		{
+			continue;
+		}
+		if (!BestBridge || FVector2D::Distance(Entry.Location, Middle) < FVector2D::Distance(BestBridge->Location, Middle))
+		{
+			BestBridge = &Entry;
+		}
+	}
+	if (BestBridge)
+	{
+		FMilWorldZone Zone;
+		Zone.Side = -1;
+		Zone.Center = BestBridge->Location;
+		Zone.Extent = FVector2D(8000.f, 8000.f);
+		Zone.DisplayName = FText::FromString(TEXT("Ziel: Uebergang"));
+		Objectives.Add(Zone);
+	}
+	// hoechste Erhebung im mittleren Drittel
+	{
+		FVector2D BestAt = Middle;
+		float BestHeight = TNumericLimits<float>::Lowest();
+		const int32 Steps = 40;
+		for (int32 Y = 0; Y <= Steps; ++Y)
+		{
+			for (int32 X = 0; X <= Steps; ++X)
+			{
+				const FVector2D At = Origin + FVector2D(Size.X * (0.33f + 0.34f * X / Steps), Size.Y * (0.33f + 0.34f * Y / Steps));
+				const FVector Point(At.X, At.Y, 0.f);
+				const float Height = World->HeightAt(Point);
+				if (Height > BestHeight && World->SurfaceAt(Point) != Water)
+				{
+					BestHeight = Height;
+					BestAt = At;
+				}
+			}
+		}
+		FMilWorldZone Zone;
+		Zone.Side = -1;
+		Zone.Center = BestAt;
+		Zone.Extent = FVector2D(10000.f, 10000.f);
+		Zone.DisplayName = FText::FromString(TEXT("Ziel: Hoehe"));
+		Objectives.Add(Zone);
+	}
+	for (int32 k = 0; k < Objectives.Num() && Report.Objectives < Params.ObjectiveCount; ++k)
+	{
+		World->Zones.Add(Objectives[k]);
+		++Report.Objectives;
+	}
+
+	// 7. Kartenname
+	if (World->DisplayName.IsEmpty())
+	{
+		World->DisplayName = FText::FromString(FString::Printf(TEXT("%s (%d x %d m, Startwert %d)"), *MakeMapName(Params.Seed),
+			FMath::RoundToInt(World->SizeMeters().X), FMath::RoundToInt(World->SizeMeters().Y), Params.Seed));
+	}
+	Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
+	return Report;
+}
+
+FMilWorldGenReport UMilWorldGenerator::GenerateWorld(UMilWorldDescription* World, const FMilWorldGenParams& Params)
+{
+	FMilWorldGenReport Report = GenerateReliefAndWater(World, Params);
+	const FMilWorldGenReport Towns = GenerateSettlementsAndRoads(World, Params);
+	const FMilWorldGenReport Land = GenerateLandUseAndZones(World, Params);
+	Report.Settlements = Towns.Settlements;
+	Report.Buildings = Towns.Buildings;
+	Report.Roads = Towns.Roads;
+	Report.RoadKilometers = Towns.RoadKilometers;
+	Report.Bridges = Towns.Bridges;
+	Report.ForestCells = Land.ForestCells;
+	Report.FieldParcels = Land.FieldParcels;
+	Report.Hedges = Land.Hedges;
+	Report.MarshCells = Land.MarshCells;
+	Report.SnowCells = Land.SnowCells;
+	Report.Objectives = Land.Objectives;
+	Report.Seconds += Towns.Seconds + Land.Seconds;
+	return Report;
+}

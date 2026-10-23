@@ -1,7 +1,7 @@
 """Kapitel W (W-M5): generierte Karte DA_World_Generated und L_World_Generated.
 
-Weltgenerierung Stufe 1 und 2: Relief und Wasser (W-M5) sowie Siedlungen und Strassennetz (W-M6) aus Startwert und
-Parametern. Landnutzung und Spielinformation (W-M7) kommen noch dazu.
+Vollstaendige Weltgenerierung: Relief und Wasser (W-M5), Siedlungen und Strassennetz (W-M6), Landnutzung und
+Spielinformation (W-M7) - alles aus Startwert und Parametern, ohne Handarbeit.
 
   4 x 4 km Huegelland, Startwert 20261023, Hoehenraster 8 m, Flaechenkarte 16 m
   Erosion mit 20 000 Tropfen je Quadratkilometer, Fluesse ab 2 % Einzugsgebiet, Furten alle 1,5 km
@@ -52,7 +52,7 @@ def v2(x_m, y_m):
 
 def main():
     world = get_or_create(WORLD_PATH, "DA_World_Generated", unreal.MilWorldDescription)
-    world.set_editor_property("display_name", unreal.Text("Generiert: Huegelland mit Fluss (Startwert {})".format(SEED)))
+    world.set_editor_property("display_name", unreal.Text(""))   # der Generator vergibt den Namen (W-M7)
     world.set_editor_property("center", unreal.Vector2D(0.0, 0.0))
     world.set_editor_property("roads", [])
     world.set_editor_property("structures", [])
@@ -69,6 +69,16 @@ def main():
     params.set_editor_property("river_threshold", 0.02)
     params.set_editor_property("ford_spacing_meters", 1500.0)
     params.set_editor_property("ford_definition", load(DATA_ROOT + "/Structures/DA_Terrain_Ford"))
+
+    # W-M7: Landnutzung und Spielinformation
+    params.set_editor_property("forest_fraction", 0.28)
+    params.set_editor_property("forest_patch_meters", 450.0)
+    params.set_editor_property("field_radius_meters", 800.0)
+    params.set_editor_property("field_parcel_meters", 200.0)
+    params.set_editor_property("hedge_definition", load(DATA_ROOT + "/Structures/DA_Terrain_Hedge"))
+    params.set_editor_property("marsh_width_meters", 40.0)
+    params.set_editor_property("objective_count", 3)
+    params.set_editor_property("deployment_depth_meters", 350.0)
 
     report = unreal.MilWorldGenerator.generate_relief_and_water(world, params)
     log("Generator: {:.0f} bis {:.0f} m Hoehe, {} Flusszellen, {} Seezellen, {} Furten, {} gefuellte Senken, {:.0f} ms".format(
@@ -94,10 +104,12 @@ def main():
         towns.get_editor_property("roads"), towns.get_editor_property("road_kilometers"),
         towns.get_editor_property("bridges"), towns.get_editor_property("seconds") * 1000.0))
 
-    # Aufstellungsraeume und Ziele setzt noch die Hand (W-M7 macht das selbst)
-    world.set_zone(0, v2(-1800, 0), v2(150, 600), unreal.Text("Aufstellungsraum West"))
-    world.set_zone(1, v2(1800, 0), v2(150, 600), unreal.Text("Aufstellungsraum Ost"))
-    world.set_zone(-1, v2(0, 0), v2(200, 200), unreal.Text("Ziel: Kartenmitte"))
+    land = unreal.MilWorldGenerator.generate_land_use_and_zones(world, params)
+    log("Landnutzung: {} Waldzellen, {} Parzellen, {} Hecken, {} Sumpfzellen, {} Schneezellen, {} Ziele, {:.0f} ms".format(
+        land.get_editor_property("forest_cells"), land.get_editor_property("field_parcels"),
+        land.get_editor_property("hedges"), land.get_editor_property("marsh_cells"),
+        land.get_editor_property("snow_cells"), land.get_editor_property("objectives"),
+        land.get_editor_property("seconds") * 1000.0))
 
     problems = world.check_world()
     for problem in problems:

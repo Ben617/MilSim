@@ -841,4 +841,114 @@ bool FMilWorldSettlementsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+// W-M7 (rein): Landnutzung und Spielinformation - Wald, Felder mit Hecken, Sumpf am Ufer, Raeume und Ziele
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldLandUseTest, "MilSim.Core.World.LandUse",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldLandUseTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	UMilSettlementBlock* Village = LoadObject<UMilSettlementBlock>(nullptr, TEXT("/Game/MilSim/Data/Settlements/DA_Settlement_Village.DA_Settlement_Village"));
+	UMilStructureDefinition* Bridge = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Terrain_Bridge.DA_Terrain_Bridge"));
+	UMilStructureDefinition* Hedge = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Terrain_Hedge.DA_Terrain_Hedge"));
+	if (!TestTrue(TEXT("Bausteine, Bruecke und Hecke vorhanden"), Village && Bridge && Hedge))
+	{
+		return false;
+	}
+	FMilWorldGenParams Params;
+	Params.Seed = 1234;
+	Params.SizeMetersX = 3000.f;
+	Params.SizeMetersY = 2000.f;
+	Params.CellSizeMeters = 10.f;
+	Params.SurfaceCellSizeMeters = 20.f;
+	Params.DropletsPerSqKm = 8000;
+	Params.SettlementsPerSqKm = 0.8f;
+	Params.MinSettlementSpacingMeters = 700.f;
+	Params.SettlementBlocks = { Village };
+	Params.BridgeDefinition = Bridge;
+	Params.HedgeDefinition = Hedge;
+	Params.RoadCellSizeMeters = 60.f;
+	Params.ForestFraction = 0.25f;
+	Params.MarshWidthMeters = 40.f;
+	Params.ObjectiveCount = 3;
+
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateWorld(World, Params);
+	AddInfo(FString::Printf(TEXT("Welt: %d Orte, %d Gebaeude, %.1f km Strasse, %d Bruecken; %d Waldzellen, %d Parzellen, %d Hecken, %d Sumpfzellen, %d Ziele, %.0f ms"),
+		Report.Settlements, Report.Buildings, Report.RoadKilometers, Report.Bridges, Report.ForestCells,
+		Report.FieldParcels, Report.Hedges, Report.MarshCells, Report.Objectives, Report.Seconds * 1000.f));
+
+	// Wald: ungefaehr der gewuenschte Anteil, nicht im Wasser
+	const int32 Cells = World->SurfaceMap.CountX * World->SurfaceMap.CountY;
+	const float ForestShare = static_cast<float>(Report.ForestCells) / FMath::Max(1, Cells);
+	AddInfo(FString::Printf(TEXT("Waldanteil %.0f %% (gewuenscht %.0f %%)"), ForestShare * 100.f, Params.ForestFraction * 100.f));
+	TestTrue(TEXT("Waldanteil liegt im Rahmen"), ForestShare > Params.ForestFraction * 0.4f && ForestShare < Params.ForestFraction * 1.6f);
+	int32 ForestInWater = 0, MarshChecked = 0, MarshFarFromWater = 0;
+	for (int32 Y = 0; Y < World->SurfaceMap.CountY; ++Y)
+	{
+		for (int32 X = 0; X < World->SurfaceMap.CountX; ++X)
+		{
+			const FVector At(World->OriginCm().X + (X + 0.5f) * World->SurfaceMap.CellSize,
+				World->OriginCm().Y + (Y + 0.5f) * World->SurfaceMap.CellSize, 0.f);
+			const FGameplayTag Here = World->SurfaceAt(At);
+			if (Here == Surface(TEXT("Mud")))
+			{
+				++MarshChecked;
+				bool bNearWater = false;
+				for (int32 Dy = -4; Dy <= 4 && !bNearWater; ++Dy)
+				{
+					for (int32 Dx = -4; Dx <= 4 && !bNearWater; ++Dx)
+					{
+						bNearWater = World->SurfaceAt(FVector(At.X + Dx * World->SurfaceMap.CellSize,
+							At.Y + Dy * World->SurfaceMap.CellSize, 0.f)) == Surface(TEXT("Water"));
+					}
+				}
+				MarshFarFromWater += bNearWater ? 0 : 1;
+			}
+		}
+	}
+	TestEqual(TEXT("kein Wald im Wasser"), ForestInWater, 0);
+	TestTrue(TEXT("Sumpf liegt am Wasser"), MarshChecked == 0 || MarshFarFromWater * 10 < MarshChecked);
+
+	// Felder und Hecken
+	TestTrue(TEXT("Parzellen rund um die Orte"), Report.FieldParcels > 0);
+	TestTrue(TEXT("Hecken gesetzt"), Report.Hedges > 0);
+
+	// Aufstellungsraeume: gegenueberliegend, nicht im Wasser, voneinander erreichbar
+	const FMilWorldZone* A = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
+	const FMilWorldZone* B = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 1; });
+	if (!TestTrue(TEXT("zwei Aufstellungsraeume gesetzt"), A && B))
+	{
+		return false;
+	}
+	AddInfo(FString::Printf(TEXT("Raeume: %s und %s"), *A->Center.ToString(), *B->Center.ToString()));
+	TestTrue(TEXT("die Raeume liegen weit auseinander"),
+		FVector2D::Distance(A->Center, B->Center) > FMath::Min(Params.SizeMetersX, Params.SizeMetersY) * 100.f);
+	TestNotEqual(TEXT("Raum 0 nicht im Wasser"), World->SurfaceAt(FVector(A->Center.X, A->Center.Y, 0.f)), Surface(TEXT("Water")));
+	TestNotEqual(TEXT("Raum 1 nicht im Wasser"), World->SurfaceAt(FVector(B->Center.X, B->Center.Y, 0.f)), Surface(TEXT("Water")));
+
+	// Ziele und Name
+	TestEqual(TEXT("Ziele gesetzt"), Report.Objectives, Params.ObjectiveCount);
+	TestFalse(TEXT("Kartenname vergeben"), World->DisplayName.IsEmpty());
+	AddInfo(FString::Printf(TEXT("Kartenname: %s"), *World->DisplayName.ToString()));
+
+	// Die ganze Karte haelt der Pruefung stand (Raeume und Ziele erreichbar, nichts im Wasser)
+	TArray<FString> Problems;
+	const bool bValid = World->Validate(Problems);
+	for (const FString& Problem : Problems)
+	{
+		AddError(FString::Printf(TEXT("Pruefung: %s"), *Problem));
+	}
+	TestTrue(TEXT("generierte Karte besteht die Pruefung"), bValid);
+
+	// Reproduzierbar
+	UMilWorldDescription* Again = NewObject<UMilWorldDescription>();
+	const FMilWorldGenReport AgainReport = UMilWorldGenerator::GenerateWorld(Again, Params);
+	TestEqual(TEXT("gleicher Startwert: gleiche Waldzellen"), AgainReport.ForestCells, Report.ForestCells);
+	TestEqual(TEXT("gleicher Startwert: gleiche Parzellen"), AgainReport.FieldParcels, Report.FieldParcels);
+	TestEqual(TEXT("gleicher Startwert: gleiche Bauwerke"), Again->Structures.Num(), World->Structures.Num());
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

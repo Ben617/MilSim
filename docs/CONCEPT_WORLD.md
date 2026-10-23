@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M6 umgesetzt (§11 – §15).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M7 umgesetzt (§11 – §16).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -74,7 +74,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M4 Weltbau-Werkzeuge – **umgesetzt** | Werkzeuge an der Weltbeschreibung (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Gelände formen, Räume/Ziele), erweiterte Prüfung, Vorschaubild, Karte aus der Beschreibung | `MilSim.Core.World.Tools`, `MilSim.Game.Integration.WorldHandmade`; Sichttest `L_World_Valley` |
 | W-M5 Generator: Relief und Wasser – **umgesetzt** | Rauschen, Tropfenerosion, Senken füllen und entwässern, Abfluss, Flüsse, Seen, Furten (`UMilWorldGenerator`, Core, Startwert) | `MilSim.Core.World.Generator`; Karte `L_World_Generated` |
 | W-M6 Generator: Siedlungen und Straßen – **umgesetzt** | Standorte nach Neigung, Wasser und Abstand; Orte aus Bausteinen; Straßennetz als Spannbaum mit Zusatzkanten über ein Kostenfeld; Brücken an jeder Querung | `MilSim.Core.World.Settlements` |
-| W-M7 Generator: Landnutzung und Spielinfo | Wald, Felder, Hecken, Schnee; Aufstellungsräume und Ziele; Validierung | Test: Räume erreichbar |
+| W-M7 Generator: Landnutzung und Spielinfo – **umgesetzt** | Wald nach Rauschen und Hang, Felder in Parzellen mit Hecken, Sumpf am Ufer, Schnee nach Höhe; Aufstellungsräume, Ziele und Kartenname; Prüfung | `MilSim.Core.World.LandUse` |
 | W-M8 Generierung zur Laufzeit | „Karte generieren“ im Menü: Startwert und Parameter (Größe, Geländeart, Besiedlung, Wald) → Aufbau in leerer Grundkarte zur Ladezeit, dynamisches Navmesh; dieselbe Pipeline wie im Commandlet | Test: gleicher Startwert = gleiche Karte (Editor und Laufzeit) |
 | W-M9 Abschluss | Karteneditor im Menü (Werkzeuge aus W-M4 zur Laufzeit), Lastfall auf generierter Brigade-Karte, Doku | Tag `world` |
 
@@ -309,3 +309,39 @@ die Ortsstraßen der Bausteine hängen noch nicht am Landstraßennetz, sie enden
 die Zahl der Bausteine, nicht eigene Bebauungsmuster. Das Straßennetz kennt keine Ortsdurchfahrt (Straßen laufen
 durch die Ortsmitte statt an den Häusern vorbei) und keine Eisenbahn. Brücken haben die Traglast ihrer Definition,
 unabhängig von der Straßenklasse.
+
+## 16. Ergebnis W-M7 Generator: Landnutzung und Spielinformation (2026-10-23)
+
+`UMilWorldGenerator::GenerateLandUseAndZones` setzt auf Relief, Wasser, Orte und Straßen auf; `GenerateWorld` läuft
+alle drei Stufen (W-M5 bis W-M7) am Stück und liefert damit eine **fertige Karte ohne Handarbeit**.
+
+1. **Wald**: eigenes Rauschen über der Karte, dazu ein Zuschlag für steileres Gelände (Wald bleibt eher am Hang
+   stehen). Die Schwelle kommt aus einem Histogramm, damit der gewünschte **Anteil** (`ForestFraction`) auch
+   herauskommt – gemessen 25 % bei 25 % Vorgabe. Kein Wald im Wasser, auf Bauplätzen oder auf der Straße.
+2. **Felder**: rund um die Ortsschwerpunkte Parzellen von 180–200 m Kantenlänge auf ebenem, freiem Grund; Wald auf
+   der Parzelle weicht dem Acker, an zwei Seiten steht eine **Hecke** (Bauwerk `DA_Terrain_Hedge`), nicht an Straße,
+   Wasser oder Gehöft.
+3. **Sumpf**: flacher Uferstreifen entlang der Gewässer (`MarshWidthMeters`), nur wo das Ufer flach ist – Steilufer
+   bleiben trocken.
+4. **Schnee**: oberhalb einer Höhe über dem tiefsten Punkt (`SnowAboveMeters`, Vorgabe aus).
+5. **Aufstellungsräume**: an den Schmalseiten der längeren Achse, Tiefe aus `DeploymentDepthMeters`, Breite aus der
+   Karte; der Mittelpunkt wird quer verschoben, bis er frei liegt (kein Wasser, keine Ortschaft, nicht zu steil).
+6. **Ziele**: größte Ortschaft, der Übergang nächst der Kartenmitte und die höchste Erhebung im mittleren Drittel
+   (bis `ObjectiveCount`).
+7. **Kartenname** aus Silben, reproduzierbar über den Startwert („Altental", „Birkenfurt" …).
+
+**Abnahme** `MilSim.Core.World.LandUse` (3 × 2 km): 3 Orte, 42 Gebäude, 6,1 km Straße, 3 Brücken, 3 682 Waldzellen
+(25 %), 61 Parzellen, 121 Hecken, 1 640 Sumpfzellen, 3 Ziele – **197 ms**; Sumpf liegt am Wasser, Räume liegen
+gegenüber und nicht im Wasser, Kartenname vergeben, **die ganze Karte besteht die Prüfung aus W-M4**
+(Räume und Ziele erreichbar, nichts im Wasser), gleicher Startwert = gleiches Ergebnis.
+
+Die vollständig generierte Karte `L_World_Generated` (4 × 4 km, `Scripts/Python/create_world_generated.py`):
+6 Orte, 79 Gebäude, 8,2 km Straße, 8 Brücken, 17 659 Waldzellen, 203 Parzellen, 401 Hecken, 4 502 Sumpfzellen,
+3 Ziele – Relief und Wasser 1,2 s, Orte und Straßen 3 ms, Landnutzung 50 ms, Prüfung ohne Beanstandung.
+
+**Bekannte Einschränkungen:** Felder sind Parzellen ohne Fruchtart und ohne Feldwege dazwischen; Hecken stehen nur an
+zwei Seiten (sonst steht die Karte voll) und sind einzelne Bauwerke statt Linienzüge. Wald ist eine Fläche in der
+Flächenkarte – **einzelne Bäume gibt es nicht** (Bewuchs über PCG gehört zur Optik, Kapitel S). Sumpf unterscheidet
+nicht zwischen Au und Moor. Die Aufstellungsräume liegen immer an den Schmalseiten (keine Ecken-, Angriffs- oder
+Begegnungsaufstellung) und werden nicht auf Fläche geprüft, nur der Mittelpunkt. Ziele sind drei feste Arten; es gibt
+keine Gewichtung nach Gefechtswert.
