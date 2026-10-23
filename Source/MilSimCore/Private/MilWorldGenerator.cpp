@@ -1,5 +1,7 @@
 #include "MilWorldGenerator.h"
 #include "MilWorldDescription.h"
+#include "MilGridPath.h"
+#include "MilSettlement.h"
 #include "MilStructure.h"
 
 namespace MilSim::WorldGen
@@ -492,6 +494,333 @@ FMilWorldGenReport UMilWorldGenerator::GenerateReliefAndWater(UMilWorldDescripti
 			{
 				World->AddStructure(Ford, At, 0.f);
 				++Report.Fords;
+			}
+		}
+	}
+	Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
+	return Report;
+}
+
+// ---------------------------------------------------------------- W-M6: Siedlungen und Strassen
+
+namespace
+{
+	// Standortguete einer Stelle: eben, trocken, nicht am Kartenrand, Wasser in der Naehe ist ein Vorteil.
+	// Rueckgabe < 0 = unbrauchbar.
+	float SiteScore(const UMilWorldDescription& World, const FMilWorldGenParams& Params, const FVector2D& At,
+		const FGameplayTag& Water, float WaterSearchStep)
+	{
+		const FVector Point(At.X, At.Y, 0.f);
+		if (!World.Contains(Point) || (Water.IsValid() && World.SurfaceAt(Point) == Water))
+		{
+			return -1.f;
+		}
+		const FVector2D Size = World.HeightField.SizeCm();
+		const FVector2D Local = At - World.OriginCm();
+		const float Margin = FMath::Min(Size.X, Size.Y) * 0.06f;
+		if (Local.X < Margin || Local.Y < Margin || Local.X > Size.X - Margin || Local.Y > Size.Y - Margin)
+		{
+			return -1.f;	// zu nah am Kartenrand
+		}
+		// Neigung im Umkreis: ein Ort braucht eine ebene Flaeche, nicht nur einen ebenen Punkt
+		float MaxSlope = 0.f;
+		for (int32 n = 0; n < 5; ++n)
+		{
+			static const FVector2D Offsets[] = { FVector2D(0.f, 0.f), FVector2D(-1.f, -1.f), FVector2D(1.f, -1.f),
+				FVector2D(-1.f, 1.f), FVector2D(1.f, 1.f) };
+			const FVector Probe(At.X + Offsets[n].X * 6000.f, At.Y + Offsets[n].Y * 6000.f, 0.f);
+			MaxSlope = FMath::Max(MaxSlope, World.SlopeDegreesAt(Probe));
+		}
+		if (MaxSlope > Params.MaxBuildSlopeDegrees)
+		{
+			return -1.f;
+		}
+		float Score = 1.f - MaxSlope / FMath::Max(1.f, Params.MaxBuildSlopeDegrees);
+		// Wasser in der Naehe (Ring suchen, grob)
+		if (Water.IsValid() && Params.WaterBonusMeters > 0.f)
+		{
+			const float Radius = Params.WaterBonusMeters * 100.f;
+			bool bNearWater = false;
+			for (float R = WaterSearchStep; R <= Radius && !bNearWater; R += WaterSearchStep)
+			{
+				for (int32 k = 0; k < 8 && !bNearWater; ++k)
+				{
+					const FVector Probe(At.X + FMath::Cos(k * PI / 4.f) * R, At.Y + FMath::Sin(k * PI / 4.f) * R, 0.f);
+					bNearWater = World.Contains(Probe) && World.SurfaceAt(Probe) == Water;
+				}
+			}
+			Score += bNearWater ? 0.6f : 0.f;
+		}
+		return Score;
+	}
+}
+
+FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDescription* World, const FMilWorldGenParams& Params)
+{
+	FMilWorldGenReport Report;
+	if (!World || !World->HeightField.IsValid())
+	{
+		return Report;
+	}
+	const double Start = FPlatformTime::Seconds();
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	const FVector2D Size = World->HeightField.SizeCm();
+	const float AreaSqKm = static_cast<float>(Size.X * Size.Y) / 1e10f;
+
+	// 1. Standorte suchen: Raster aus Kandidaten bewerten, nach Guete waehlen, Mindestabstand halten
+	TArray<TSoftObjectPtr<UMilSettlementBlock>> Blocks = Params.SettlementBlocks;
+	Blocks.RemoveAll([](const TSoftObjectPtr<UMilSettlementBlock>& Block) { return Block.IsNull(); });
+	const int32 Wanted = FMath::RoundToInt(Params.SettlementsPerSqKm * AreaSqKm);
+	if (Wanted <= 0 || Blocks.IsEmpty())
+	{
+		return Report;
+	}
+	FRandomStream Random(Params.Seed + 2027);
+	const float Spacing = Params.MinSettlementSpacingMeters * 100.f;
+	const float Step = FMath::Max(10000.f, Spacing * 0.35f);
+	struct FCandidate { float Score; FVector2D At; };
+	TArray<FCandidate> Candidates;
+	for (float Y = Step; Y < Size.Y; Y += Step)
+	{
+		for (float X = Step; X < Size.X; X += Step)
+		{
+			// leichte Streuung, damit die Orte nicht im Raster stehen
+			const FVector2D At = World->OriginCm() + FVector2D(X + Random.FRandRange(-Step * 0.4f, Step * 0.4f),
+				Y + Random.FRandRange(-Step * 0.4f, Step * 0.4f));
+			const float Score = SiteScore(*World, Params, At, Water, Step * 0.5f);
+			if (Score >= 0.f)
+			{
+				Candidates.Add({ Score + static_cast<float>(Random.FRandRange(0.f, 0.15f)), At });
+			}
+		}
+	}
+	Candidates.Sort([](const FCandidate& A, const FCandidate& B)
+	{
+		return A.Score != B.Score ? A.Score > B.Score : (A.At.X != B.At.X ? A.At.X < B.At.X : A.At.Y < B.At.Y);
+	});
+	TArray<FVector2D> Sites;
+	TArray<int32> SiteSizes;	// 1 = Weiler, 2 = Dorf, 3 = Kleinstadt (Zahl der Bausteine)
+	for (const FCandidate& Candidate : Candidates)
+	{
+		if (Sites.Num() >= Wanted)
+		{
+			break;
+		}
+		bool bTooClose = false;
+		for (const FVector2D& Other : Sites)
+		{
+			bTooClose = bTooClose || FVector2D::Distance(Other, Candidate.At) < Spacing;
+		}
+		if (!bTooClose)
+		{
+			Sites.Add(Candidate.At);
+			// der beste Standort wird die Kleinstadt, dann Doerfer, der Rest Weiler
+			SiteSizes.Add(Sites.Num() == 1 ? 3 : (Sites.Num() <= 1 + Wanted / 3 ? 2 : 1));
+		}
+	}
+	if (Sites.Num() < 2)
+	{
+		Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
+		return Report;
+	}
+
+	// 2. Orte aus Bausteinen setzen (ein Baustein in der Mitte, weitere ringsum)
+	for (int32 k = 0; k < Sites.Num(); ++k)
+	{
+		const int32 Count = SiteSizes[k];
+		int32 Placed = 0;
+		for (int32 b = 0; b < Count; ++b)
+		{
+			UMilSettlementBlock* Block = Blocks[Random.RandRange(0, Blocks.Num() - 1)].LoadSynchronous();
+			if (!Block)
+			{
+				continue;
+			}
+			const float Reach = FMath::Max(Block->HalfExtent.X, Block->HalfExtent.Y);
+			const float Distance = b == 0 ? 0.f : Reach * 1.6f;
+			// Bauplatz pruefen: nichts ins Wasser und nichts an den Steilhang; mehrere Richtungen versuchen
+			const float StartAngle = Random.FRandRange(0.f, 360.f);
+			bool bPlaced = false;
+			for (int32 Try = 0; Try < 8 && !bPlaced; ++Try)
+			{
+				const float Angle = StartAngle + Try * 45.f;
+				const FVector2D At = Sites[k] + FVector2D(FMath::Cos(FMath::DegreesToRadians(Angle)) * Distance,
+					FMath::Sin(FMath::DegreesToRadians(Angle)) * Distance);
+				bool bFree = true;
+				for (int32 n = 0; n < 5 && bFree; ++n)
+				{
+					static const FVector2D Offsets[] = { FVector2D(0.f, 0.f), FVector2D(-1.f, -1.f), FVector2D(1.f, -1.f),
+						FVector2D(-1.f, 1.f), FVector2D(1.f, 1.f) };
+					const FVector Probe(At.X + Offsets[n].X * Reach, At.Y + Offsets[n].Y * Reach, 0.f);
+					bFree = World->Contains(Probe) && !(Water.IsValid() && World->SurfaceAt(Probe) == Water)
+						&& World->SlopeDegreesAt(Probe) <= Params.MaxBuildSlopeDegrees * 1.5f;
+				}
+				if (bFree)
+				{
+					Report.Buildings += World->PlaceSettlement(Block, At, Random.FRandRange(0.f, 360.f), true, true);
+					++Placed;
+					bPlaced = true;
+				}
+			}
+		}
+		if (Placed > 0)
+		{
+			++Report.Settlements;
+		}
+	}
+
+	// 3. Strassennetz: Kostenfeld (Steigung teuer, Wald mittel, Wasser nur gegen Bruecke), Spannbaum plus Zusatzkanten
+	const float CellSize = FMath::Max(2000.f, Params.RoadCellSizeMeters * 100.f);
+	auto CenterOf = [World, CellSize](const FIntPoint& Cell)
+	{
+		return FVector((Cell.X + 0.5f) * CellSize, (Cell.Y + 0.5f) * CellSize, 0.f);
+	};
+	auto CellOf = [CellSize](const FVector2D& At)
+	{
+		return FIntPoint(FMath::FloorToInt(At.X / CellSize), FMath::FloorToInt(At.Y / CellSize));
+	};
+	auto Cost = [World, &CenterOf, &Params](const FIntPoint& Cell) -> float
+	{
+		const FVector Point = CenterOf(Cell);
+		if (!World->Contains(Point))
+		{
+			return 0.f;
+		}
+		const FGameplayTag Surface = World->SurfaceAt(Point);
+		const float Slope = World->SlopeDegreesAt(Point);
+		if (Slope > 25.f)
+		{
+			return 0.f;		// zu steil fuer eine Strasse
+		}
+		if (Water.IsValid() && Surface == Water)
+		{
+			return 12.f;	// Querung: teuer, aber moeglich (dort entsteht eine Bruecke)
+		}
+		float Value = 1.f + Slope * 0.25f;
+		if (Forest.IsValid() && Surface == Forest)
+		{
+			Value *= 1.8f;
+		}
+		return Value;
+	};
+	// Kanten nach Luftlinie sortieren, Spannbaum mit Union-Find, danach die kuerzesten Zusatzkanten
+	struct FEdge { float Length; int32 A; int32 B; };
+	TArray<FEdge> Edges;
+	for (int32 a = 0; a < Sites.Num(); ++a)
+	{
+		for (int32 b = a + 1; b < Sites.Num(); ++b)
+		{
+			Edges.Add({ static_cast<float>(FVector2D::Distance(Sites[a], Sites[b])), a, b });
+		}
+	}
+	Edges.Sort([](const FEdge& A, const FEdge& B)
+	{
+		return A.Length != B.Length ? A.Length < B.Length : (A.A != B.A ? A.A < B.A : A.B < B.B);
+	});
+	TArray<int32> Parent;
+	Parent.SetNumUninitialized(Sites.Num());
+	for (int32 k = 0; k < Sites.Num(); ++k)
+	{
+		Parent[k] = k;
+	}
+	TFunction<int32(int32)> Find = [&Parent, &Find](int32 Node) { return Parent[Node] == Node ? Node : Parent[Node] = Find(Parent[Node]); };
+	TArray<FEdge> Chosen, Extra;
+	for (const FEdge& Edge : Edges)
+	{
+		const int32 RootA = Find(Edge.A), RootB = Find(Edge.B);
+		if (RootA != RootB)
+		{
+			Parent[RootA] = RootB;
+			Chosen.Add(Edge);
+		}
+		else
+		{
+			Extra.Add(Edge);
+		}
+	}
+	const int32 ExtraCount = FMath::RoundToInt(Chosen.Num() * Params.ExtraRoadFraction);
+	for (int32 k = 0; k < ExtraCount && k < Extra.Num(); ++k)
+	{
+		Chosen.Add(Extra[k]);
+	}
+
+	// 4. Jede Verbindung ueber das Kostenfeld fuehren, als Strasse eintragen, Bruecken an Wasserquerungen setzen
+	UMilStructureDefinition* Bridge = Params.BridgeDefinition.LoadSynchronous();
+	TArray<FVector2D> BridgesPlaced;
+	for (const FEdge& Edge : Chosen)
+	{
+		TArray<FIntPoint> Cells;
+		if (!MilSim::GridPath::FindPathWeighted(CellOf(Sites[Edge.A]), CellOf(Sites[Edge.B]), Cost, CoarsePathMaxNodesRoads, Cells) || Cells.Num() < 2)
+		{
+			continue;
+		}
+		TArray<FVector2D> Points;
+		Points.Add(Sites[Edge.A]);
+		for (int32 k = 1; k + 1 < Cells.Num(); ++k)
+		{
+			// nur Richtungswechsel behalten: kurze Zickzacklinien werden sonst zu Strassenknicken
+			const FIntPoint In = Cells[k] - Cells[k - 1];
+			const FIntPoint Out = Cells[k + 1] - Cells[k];
+			if (In != Out)
+			{
+				const FVector Center = CenterOf(Cells[k]);
+				Points.Add(FVector2D(Center.X, Center.Y));
+			}
+		}
+		Points.Add(Sites[Edge.B]);
+		// Laendliche Hauptverbindung: Landstrasse, Zusatzkanten als Feldweg
+		const bool bMain = Chosen.IndexOfByPredicate([&Edge](const FEdge& E) { return E.A == Edge.A && E.B == Edge.B; }) < Chosen.Num() - ExtraCount;
+		World->AddRoad(Points, bMain ? 1 : 3, bMain ? 700.f : 400.f, true);
+		++Report.Roads;
+		for (int32 k = 0; k + 1 < Points.Num(); ++k)
+		{
+			Report.RoadKilometers += static_cast<float>(FVector2D::Distance(Points[k], Points[k + 1])) / 100000.f;
+		}
+	}
+
+	// 5. Bruecken: jede Wasserquerung einer Strasse bekommt einen Uebergang - auch die Ortsstrassen der Bausteine,
+	//    deshalb ueber alle Strassen der Beschreibung und nicht nur ueber die eben geplanten.
+	if (Bridge && Water.IsValid())
+	{
+		// vorhandene Uebergaenge (z. B. Furten aus W-M5) zaehlen mit
+		for (const FMilWorldStructure& Entry : World->Structures)
+		{
+			const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+			if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+			{
+				BridgesPlaced.Add(Entry.Location);
+			}
+		}
+		const float DedupRadius = FMath::Max(2000.f, CellSize * 0.3f);
+		const TArray<FMilWorldRoad> AllRoads = World->Roads;	// Kopie: AddStructure aendert die Beschreibung
+		for (const FMilWorldRoad& Road : AllRoads)
+		{
+			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+			{
+				const float Length = FVector2D::Distance(Road.Points[k], Road.Points[k + 1]);
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 1000.f));	// alle 10 m pruefen
+				for (int32 n = 0; n <= Steps; ++n)
+				{
+					const FVector2D At = FMath::Lerp(Road.Points[k], Road.Points[k + 1], static_cast<float>(n) / Steps);
+					if (World->SurfaceAt(FVector(At.X, At.Y, 0.f)) != Water)
+					{
+						continue;
+					}
+					bool bHave = false;
+					for (const FVector2D& Other : BridgesPlaced)
+					{
+						bHave = bHave || FVector2D::Distance(Other, At) < DedupRadius;
+					}
+					if (bHave)
+					{
+						continue;
+					}
+					const FVector2D Direction = (Road.Points[k + 1] - Road.Points[k]).GetSafeNormal();
+					World->AddStructure(Bridge, At, FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X)));
+					BridgesPlaced.Add(At);
+					++Report.Bridges;
+				}
 			}
 		}
 	}

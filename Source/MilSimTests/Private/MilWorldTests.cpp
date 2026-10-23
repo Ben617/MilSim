@@ -14,6 +14,7 @@
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilGridPath.h"
+#include "MilSettlement.h"
 #include "MilStructure.h"
 #include "MilNavigationSystem.h"
 #include "MilWorldSubsystem.h"
@@ -719,6 +720,124 @@ bool FMilWorldGeneratorTest::RunTest(const FString& Parameters)
 		FlatReport.MaxHeightMeters - FlatReport.MinHeightMeters, Report.MaxHeightMeters - Report.MinHeightMeters));
 	TestTrue(TEXT("Flachland hat weniger Hoehenunterschied"),
 		FlatReport.MaxHeightMeters - FlatReport.MinHeightMeters < Report.MaxHeightMeters - Report.MinHeightMeters);
+	return true;
+}
+
+
+// W-M6 (rein): Siedlungen und Strassennetz - Orte auf ebenem, trockenem Grund, alle verbunden, Bruecken an Querungen
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldSettlementsTest, "MilSim.Core.World.Settlements",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldSettlementsTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	UMilSettlementBlock* Village = LoadObject<UMilSettlementBlock>(nullptr, TEXT("/Game/MilSim/Data/Settlements/DA_Settlement_Village.DA_Settlement_Village"));
+	UMilSettlementBlock* Farm = LoadObject<UMilSettlementBlock>(nullptr, TEXT("/Game/MilSim/Data/Settlements/DA_Settlement_Farm.DA_Settlement_Farm"));
+	UMilStructureDefinition* Bridge = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Terrain_Bridge.DA_Terrain_Bridge"));
+	if (!TestTrue(TEXT("Bausteine und Bruecke vorhanden"), Village && Farm && Bridge))
+	{
+		return false;
+	}
+	FMilWorldGenParams Params;
+	Params.Seed = 90210;
+	Params.SizeMetersX = 3000.f;
+	Params.SizeMetersY = 3000.f;
+	Params.CellSizeMeters = 10.f;
+	Params.SurfaceCellSizeMeters = 20.f;
+	Params.TerrainKind = EMilTerrainKind::Hills;
+	Params.DropletsPerSqKm = 8000;
+	Params.SettlementsPerSqKm = 0.8f;
+	Params.MinSettlementSpacingMeters = 700.f;
+	Params.SettlementBlocks = { Village, Farm };
+	Params.BridgeDefinition = Bridge;
+	Params.RoadCellSizeMeters = 60.f;
+
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	UMilWorldGenerator::GenerateReliefAndWater(World, Params);
+	const int32 StructuresBefore = World->Structures.Num();
+	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateSettlementsAndRoads(World, Params);
+	AddInfo(FString::Printf(TEXT("Siedlungen: %d Orte, %d Gebaeude, %d Strassen (%.1f km), %d Bruecken, %.0f ms"),
+		Report.Settlements, Report.Buildings, Report.Roads, Report.RoadKilometers, Report.Bridges, Report.Seconds * 1000.f));
+	TestTrue(TEXT("mehrere Orte angelegt"), Report.Settlements >= 3);
+	TestTrue(TEXT("Gebaeude gesetzt"), Report.Buildings > 0 && World->Structures.Num() > StructuresBefore);
+	TestTrue(TEXT("Strassen gebaut"), Report.Roads >= Report.Settlements - 1 && World->Roads.Num() >= Report.Roads);
+	TestTrue(TEXT("Strassennetz hat Laenge"), Report.RoadKilometers > 1.f);
+
+	// Orte stehen nicht im Wasser und nicht am Steilhang
+	int32 InWater = 0, TooSteep = 0;
+	for (int32 k = StructuresBefore; k < World->Structures.Num(); ++k)
+	{
+		const UMilStructureDefinition* Definition = World->Structures[k].Definition.LoadSynchronous();
+		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+		{
+			continue;	// Bruecken und Furten gehoeren ins Wasser
+		}
+		const FVector At(World->Structures[k].Location.X, World->Structures[k].Location.Y, 0.f);
+		InWater += World->SurfaceAt(At) == Surface(TEXT("Water")) ? 1 : 0;
+		TooSteep += World->SlopeDegreesAt(At) > 20.f ? 1 : 0;
+	}
+	AddInfo(FString::Printf(TEXT("Gebaeude im Wasser: %d, am Steilhang: %d"), InWater, TooSteep));
+	TestEqual(TEXT("kein Gebaeude im Wasser"), InWater, 0);
+	TestEqual(TEXT("kein Gebaeude am Steilhang"), TooSteep, 0);
+
+	// Alle Orte sind ueber Land verbunden (Bruecken machen die Fluesse passierbar)
+	TArray<FVector2D> Centres;
+	for (const FMilWorldRoad& Road : World->Roads)
+	{
+		if (!Road.Points.IsEmpty() && Road.RoadClass <= 1)	// nur die geplanten Verbindungen, nicht die Ortsstrassen
+		{
+			Centres.AddUnique(Road.Points[0]);
+			Centres.AddUnique(Road.Points.Last());
+		}
+	}
+	int32 Unreachable = 0;
+	for (int32 k = 1; k < Centres.Num(); ++k)
+	{
+		Unreachable += World->IsReachable(Centres[0], Centres[k]) ? 0 : 1;
+	}
+	AddInfo(FString::Printf(TEXT("Strassenenden: %d, davon unerreichbar: %d"), Centres.Num(), Unreachable));
+	TestEqual(TEXT("alle Orte sind verbunden"), Unreachable, 0);
+
+	// Wo eine Strasse Wasser quert, steht eine Bruecke
+	int32 Crossings = 0, WithoutBridge = 0;
+	for (const FMilWorldRoad& Road : World->Roads)
+	{
+		for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+		{
+			const float Length = FVector2D::Distance(Road.Points[k], Road.Points[k + 1]);
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 2000.f));
+			for (int32 n = 0; n <= Steps; ++n)
+			{
+				const FVector2D At = FMath::Lerp(Road.Points[k], Road.Points[k + 1], static_cast<float>(n) / Steps);
+				if (World->SurfaceAt(FVector(At.X, At.Y, 0.f)) != Surface(TEXT("Water")))
+				{
+					continue;
+				}
+				++Crossings;
+				bool bBridge = false;
+				for (const FMilWorldStructure& Entry : World->Structures)
+				{
+					if (FVector2D::Distance(Entry.Location, At) > 12000.f)
+					{
+						continue;
+					}
+					const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+					bBridge = bBridge || (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord));
+				}
+				WithoutBridge += bBridge ? 0 : 1;
+			}
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Wasserquerungen der Strassen: %d, ohne Uebergang in 120 m: %d"), Crossings, WithoutBridge));
+	TestEqual(TEXT("jede Wasserquerung hat einen Uebergang"), WithoutBridge, 0);
+
+	// Reproduzierbar
+	UMilWorldDescription* Again = NewObject<UMilWorldDescription>();
+	UMilWorldGenerator::GenerateReliefAndWater(Again, Params);
+	const FMilWorldGenReport AgainReport = UMilWorldGenerator::GenerateSettlementsAndRoads(Again, Params);
+	TestEqual(TEXT("gleicher Startwert: gleiche Zahl Orte"), AgainReport.Settlements, Report.Settlements);
+	TestEqual(TEXT("gleicher Startwert: gleiche Zahl Bauwerke"), Again->Structures.Num(), World->Structures.Num());
+	TestEqual(TEXT("gleicher Startwert: gleiche Zahl Strassen"), Again->Roads.Num(), World->Roads.Num());
 	return true;
 }
 

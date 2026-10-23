@@ -238,7 +238,7 @@ float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegre
 	// 12 m breiter Bach eine undurchdringliche Sperre, obwohl eine Bruecke darueber fuehrt.
 	for (const FMilWorldStructure& Entry : Structures)
 	{
-		if (FVector2D::Distance(Entry.Location, FVector2D(World.X, World.Y)) > Half * 1.5f)
+		if (FVector2D::Distance(Entry.Location, FVector2D(World.X, World.Y)) > Half * 2.f)
 		{
 			continue;
 		}
@@ -328,7 +328,15 @@ bool UMilWorldDescription::IsReachable(FVector2D From, FVector2D To, float MaxSl
 	// Rasterweite nach der Kartengroesse: rund ein Vierzigstel der kleineren Seite, mindestens 20 m, hoechstens 400 m
 	const FVector2D Size = HeightField.SizeCm();
 	const float CellSize = FMath::Clamp(static_cast<float>(FMath::Min(Size.X, Size.Y)) / 40.f, 2000.f, 40000.f);
-	return FindCoarsePath(FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f), MaxSlopeDegrees, CellSize, Points);
+	if (FindCoarsePath(FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f), MaxSlopeDegrees, CellSize, Points))
+	{
+		return true;
+	}
+	// Zweiter Versuch mit feinerem Raster: ein breiter Fluss mit Bruecke kann im groben Raster wie eine Sperre
+	// aussehen (jede Zelle wird mehrfach abgetastet). Erst wenn auch fein kein Weg da ist, ist es wirklich getrennt.
+	const float FineCellSize = FMath::Max(2000.f, CellSize / 3.f);
+	return FineCellSize < CellSize
+		&& FindCoarsePath(FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f), MaxSlopeDegrees, FineCellSize, Points);
 }
 
 TArray<FString> UMilWorldDescription::CheckWorld() const
@@ -618,12 +626,13 @@ void UMilWorldDescription::AddStructure(UMilStructureDefinition* Definition, FVe
 	Structures.Add(Entry);
 }
 
-int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten)
+int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten, bool bSkipWater)
 {
 	if (!Block)
 	{
 		return 0;
 	}
+	static const FGameplayTag WaterSurface = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	if (bFlatten)
 	{
 		FlattenArea(WorldCenter, FMath::Max(Block->HalfExtent.X, Block->HalfExtent.Y) * 1.2f);
@@ -633,8 +642,12 @@ int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2
 	for (const FMilSettlementEntry& Entry : Block->Entries)
 	{
 		const FTransform Transform = MilSim::Settlement::EntryTransform(Origin, Yaw, Entry.Offset, Entry.Yaw);
-		AddStructure(const_cast<UMilStructureDefinition*>(Entry.Structure.Get()),
-			FVector2D(Transform.GetLocation().X, Transform.GetLocation().Y), Transform.Rotator().Yaw);
+		const FVector2D At(Transform.GetLocation().X, Transform.GetLocation().Y);
+		if (bSkipWater && WaterSurface.IsValid() && SurfaceAt(FVector(At.X, At.Y, 0.f)) == WaterSurface)
+		{
+			continue;	// kein Gebaeude ins Wasser (Generator W-M6)
+		}
+		AddStructure(const_cast<UMilStructureDefinition*>(Entry.Structure.Get()), At, Transform.Rotator().Yaw);
 		++Count;
 	}
 	// Strassenstreifen des Bausteins als Ortsstrassen

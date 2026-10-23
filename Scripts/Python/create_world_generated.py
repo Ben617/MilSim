@@ -1,7 +1,7 @@
 """Kapitel W (W-M5): generierte Karte DA_World_Generated und L_World_Generated.
 
-Erste Stufe der Weltgenerierung: Relief und Wasser aus Startwert und Parametern. Siedlungen und Strassen (W-M6) und
-Landnutzung (W-M7) kommen noch dazu - diese Karte zeigt also Gelaende, Fluesse, Seen und Furten, sonst nichts.
+Weltgenerierung Stufe 1 und 2: Relief und Wasser (W-M5) sowie Siedlungen und Strassennetz (W-M6) aus Startwert und
+Parametern. Landnutzung und Spielinformation (W-M7) kommen noch dazu.
 
   4 x 4 km Huegelland, Startwert 20261023, Hoehenraster 8 m, Flaechenkarte 16 m
   Erosion mit 20 000 Tropfen je Quadratkilometer, Fluesse ab 2 % Einzugsgebiet, Furten alle 1,5 km
@@ -76,6 +76,23 @@ def main():
         report.get_editor_property("river_cells"), report.get_editor_property("lake_cells"),
         report.get_editor_property("fords"), report.get_editor_property("filled_sinks"),
         report.get_editor_property("seconds") * 1000.0))
+
+    # W-M6: Siedlungen und Strassennetz
+    params.set_editor_property("settlement_blocks", [
+        load(DATA_ROOT + "/Settlements/DA_Settlement_Village"),
+        load(DATA_ROOT + "/Settlements/DA_Settlement_Farm"),
+        load(DATA_ROOT + "/Settlements/DA_Settlement_Square"),
+        load(DATA_ROOT + "/Settlements/DA_Settlement_Street"),
+    ])
+    params.set_editor_property("settlements_per_sq_km", 0.4)
+    params.set_editor_property("min_settlement_spacing_meters", 900.0)
+    params.set_editor_property("bridge_definition", load(DATA_ROOT + "/Structures/DA_Terrain_Bridge"))
+    params.set_editor_property("road_cell_size_meters", 80.0)
+    towns = unreal.MilWorldGenerator.generate_settlements_and_roads(world, params)
+    log("Siedlungen: {} Orte, {} Gebaeude, {} Strassen ({:.1f} km), {} Bruecken, {:.0f} ms".format(
+        towns.get_editor_property("settlements"), towns.get_editor_property("buildings"),
+        towns.get_editor_property("roads"), towns.get_editor_property("road_kilometers"),
+        towns.get_editor_property("bridges"), towns.get_editor_property("seconds") * 1000.0))
 
     # Aufstellungsraeume und Ziele setzt noch die Hand (W-M7 macht das selbst)
     world.set_zone(0, v2(-1800, 0), v2(150, 600), unreal.Text("Aufstellungsraum West"))

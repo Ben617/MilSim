@@ -6,6 +6,7 @@
 
 class UMilWorldDescription;
 class UMilStructureDefinition;
+class UMilSettlementBlock;
 
 // Weltgenerierung, Stufe 1 (Kapitel W, W-M5): Relief und Wasser aus Startwert und Parametern - reproduzierbar
 // (gleicher Startwert = gleiche Karte), ohne Welt und ohne Editor, damit derselbe Code im Commandlet und spaeter zur
@@ -82,6 +83,40 @@ struct MILSIMCORE_API FMilWorldGenParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser")
 	TSoftObjectPtr<UMilStructureDefinition> FordDefinition;
+
+	// --- W-M6: Siedlungen und Strassen ---
+
+	// Bausteine, aus denen Orte zusammengesetzt werden (Marktplatz, Strassenzeile, Gehoeft, Plattenbau ...)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen")
+	TArray<TSoftObjectPtr<UMilSettlementBlock>> SettlementBlocks;
+
+	// Orte je Quadratkilometer (0 = keine Siedlungen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen", meta = (ClampMin = "0"))
+	float SettlementsPerSqKm = 0.15f;
+
+	// Mindestabstand zwischen zwei Orten
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen", meta = (ClampMin = "100"))
+	float MinSettlementSpacingMeters = 900.f;
+
+	// Hoechste Neigung, auf der noch gebaut wird
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen", meta = (ClampMin = "1"))
+	float MaxBuildSlopeDegrees = 8.f;
+
+	// Entfernung zum naechsten Wasser, bis zu der ein Ort einen Standortvorteil hat
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen", meta = (ClampMin = "0"))
+	float WaterBonusMeters = 600.f;
+
+	// Rasterweite der Strassenplanung
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen", meta = (ClampMin = "20"))
+	float RoadCellSizeMeters = 100.f;
+
+	// Zusatzverbindungen ueber den Spannbaum hinaus (0 = nur Baum, 0,3 = 30 % mehr Kanten: Ringe und Abkuerzungen)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen", meta = (ClampMin = "0", ClampMax = "1"))
+	float ExtraRoadFraction = 0.25f;
+
+	// Bruecke, die an Flusskreuzungen gesetzt wird
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen")
+	TSoftObjectPtr<UMilStructureDefinition> BridgeDefinition;
 };
 
 // Ergebnis eines Laufs (Anzeige und Pruefung)
@@ -109,6 +144,21 @@ struct MILSIMCORE_API FMilWorldGenReport
 	float MaxHeightMeters = 0.f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Settlements = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Buildings = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Roads = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	float RoadKilometers = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Bridges = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
 	float Seconds = 0.f;
 };
 
@@ -124,11 +174,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
 	static FMilWorldGenReport GenerateReliefAndWater(UMilWorldDescription* World, const FMilWorldGenParams& Params);
 
+	// Siedlungen suchen und mit Strassen verbinden (W-M6): Standorte nach Neigung, Wasser und Abstand, Orte aus
+	// Bausteinen, Strassennetz als Spannbaum mit Zusatzkanten ueber ein Kostenfeld, Bruecken an Flusskreuzungen.
+	// Setzt Relief und Wasser voraus (GenerateReliefAndWater).
+	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
+	static FMilWorldGenReport GenerateSettlementsAndRoads(UMilWorldDescription* World, const FMilWorldGenParams& Params);
+
 	// Hoechstzahl Erosionstropfen je Lauf (Deckel fuer sehr grosse Karten)
 	static constexpr int32 MaxDroplets = 2000000;
 
 	// Groesste Flaeche, die als See stehen bleibt; groessere Becken werden entwaessert (Abflussweg eingeschnitten)
 	static constexpr float MaxLakeAreaSqKm = 0.05f;
+
+	// Hoechstzahl untersuchter Zellen je Strassenverbindung
+	static constexpr int32 CoarsePathMaxNodesRoads = 200000;
 };
 
 namespace MilSim::WorldGen

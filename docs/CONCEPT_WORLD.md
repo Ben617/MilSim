@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M5 umgesetzt (§11 – §14).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M6 umgesetzt (§11 – §15).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -73,7 +73,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M3 Große Karte – **umgesetzt** | Gelände-Streaming in Kacheln, Navmesh nur um Navigations-Rufer, grobe Fernwegplanung, **20 × 40 km** Hand-Karte `L_World_Brigade` (World Partition offen, siehe §12) | `MilSim.Game.Integration.WorldLargeMap` |
 | W-M4 Weltbau-Werkzeuge – **umgesetzt** | Werkzeuge an der Weltbeschreibung (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Gelände formen, Räume/Ziele), erweiterte Prüfung, Vorschaubild, Karte aus der Beschreibung | `MilSim.Core.World.Tools`, `MilSim.Game.Integration.WorldHandmade`; Sichttest `L_World_Valley` |
 | W-M5 Generator: Relief und Wasser – **umgesetzt** | Rauschen, Tropfenerosion, Senken füllen und entwässern, Abfluss, Flüsse, Seen, Furten (`UMilWorldGenerator`, Core, Startwert) | `MilSim.Core.World.Generator`; Karte `L_World_Generated` |
-| W-M6 Generator: Siedlungen und Straßen | Orte, Straßennetz mit Brücken, Bebauung | Test: alle Orte verbunden, Brücken an Kreuzungen |
+| W-M6 Generator: Siedlungen und Straßen – **umgesetzt** | Standorte nach Neigung, Wasser und Abstand; Orte aus Bausteinen; Straßennetz als Spannbaum mit Zusatzkanten über ein Kostenfeld; Brücken an jeder Querung | `MilSim.Core.World.Settlements` |
 | W-M7 Generator: Landnutzung und Spielinfo | Wald, Felder, Hecken, Schnee; Aufstellungsräume und Ziele; Validierung | Test: Räume erreichbar |
 | W-M8 Generierung zur Laufzeit | „Karte generieren“ im Menü: Startwert und Parameter (Größe, Geländeart, Besiedlung, Wald) → Aufbau in leerer Grundkarte zur Ladezeit, dynamisches Navmesh; dieselbe Pipeline wie im Commandlet | Test: gleicher Startwert = gleiche Karte (Editor und Laufzeit) |
 | W-M9 Abschluss | Karteneditor im Menü (Werkzeuge aus W-M4 zur Laufzeit), Lastfall auf generierter Brigade-Karte, Doku | Tag `world` |
@@ -272,3 +272,40 @@ Grundform, nicht abwechselnd mit der Hydrologie, und ist auf großen Karten durc
 Flächen in der Flächenkarte ohne eigene Wasserspiegelhöhe (die Welt kennt nur „Wasser ja/nein“); Furten werden gesetzt,
 ohne das Ufer zu prüfen; Brücken kommen erst mit dem Straßennetz (W-M6). Eine 20 × 40 km große Karte ist noch nicht
 durchgerechnet – das gehört zu W-M9 (Lastfall auf der generierten Brigade-Karte).
+
+## 15. Ergebnis W-M6 Generator: Siedlungen und Straßen (2026-10-23)
+
+`UMilWorldGenerator::GenerateSettlementsAndRoads` baut auf Relief und Wasser aus W-M5 auf:
+
+1. **Standorte**: Ein Raster von Kandidaten wird bewertet – eben (Neigung im Umkreis unter `MaxBuildSlopeDegrees`),
+   trocken, nicht am Kartenrand, Wasser in der Nähe ist ein Vorteil; dazu eine kleine Streuung aus dem Startwert,
+   damit die Orte nicht im Raster stehen. Die besten Stellen gewinnen, mit Mindestabstand zueinander.
+2. **Orte**: Der beste Standort wird eine Kleinstadt (drei Bausteine), das nächste Drittel Dörfer (zwei), der Rest
+   Weiler (einer). Bausteine kommen aus `SettlementBlocks` (die vorhandenen `DA_Settlement_*`); vor jedem Baustein
+   wird der Bauplatz geprüft (kein Wasser, nicht zu steil, bis zu acht Richtungen), der Platz wird eingeebnet, und
+   einzelne Gebäude, die doch im Wasser lägen, fallen weg (`PlaceSettlement(..., bSkipWater)`).
+3. **Straßennetz**: über alle Ortspaare ein **minimaler Spannbaum** (Union-Find auf der Luftlinie), dazu
+   `ExtraRoadFraction` kurze Zusatzkanten für Ringe und Abkürzungen. Jede Verbindung wird einzeln über ein
+   **Kostenfeld** geführt (Steigung teuer, über 25° gesperrt, Wald × 1,8, Wasser teuer aber möglich – dort entsteht
+   eine Brücke); der Linienzug behält nur die Richtungswechsel, Hauptverbindungen werden Landstraße, Zusatzkanten
+   Feldweg. `AddRoad` planiert die Trasse (W-M4).
+4. **Brücken**: Nach dem Routen läuft ein Durchgang über **alle** Straßen der Beschreibung – auch über die
+   Ortsstraßen der Bausteine – und setzt an jeder Wasserquerung einen Übergang, falls nicht schon einer (auch eine
+   Furt aus W-M5) in der Nähe liegt.
+
+**Abnahme** `MilSim.Core.World.Settlements` (3 × 3 km, Hügelland): 7 Orte, 72 Gebäude, 8 Straßen mit 8,3 km, 7
+Brücken in **3 ms**; kein Gebäude im Wasser oder am Steilhang, **alle Orte über Land verbunden**, **jede
+Wasserquerung einer Straße hat einen Übergang**, gleicher Startwert = gleiches Ergebnis. Die generierte Karte
+`L_World_Generated` (4 × 4 km) hat damit 6 Orte, 79 Gebäude, 8,2 km Straße und 8 Brücken; Prüfung ohne Beanstandung.
+
+**Dabei korrigiert:** Die Erreichbarkeitsprüfung (`IsReachable`, W-M4) meldete einen Ort als abgeschnitten, obwohl
+Straße und Brücke da waren – das grobe Raster tastet jede Zelle fünffach ab, wodurch ein breiter Fluss zu einer
+mehrere Zellen dicken Sperre wird. Sie prüft jetzt bei einem Fehlschlag mit einem dreifach feineren Raster nach;
+erst wenn auch dort kein Weg ist, gilt ein Raum als getrennt.
+
+**Bekannte Einschränkungen:** Orte sind Bausteinhaufen ohne Ortsplan – kein Kern mit Kirche und Platz, keine Reihen
+entlang der Durchgangsstraße, keine Gärten und Mauern (das steht in §5 Schritt 5 und gehört zu W-M7 bzw. Kapitel S);
+die Ortsstraßen der Bausteine hängen noch nicht am Landstraßennetz, sie enden am Ortsrand. Größenklassen sind nur
+die Zahl der Bausteine, nicht eigene Bebauungsmuster. Das Straßennetz kennt keine Ortsdurchfahrt (Straßen laufen
+durch die Ortsmitte statt an den Häusern vorbei) und keine Eisenbahn. Brücken haben die Traglast ihrer Definition,
+unabhängig von der Straßenklasse.

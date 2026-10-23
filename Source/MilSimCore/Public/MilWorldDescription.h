@@ -267,9 +267,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	void AddStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw);
 
-	// Ortschaftsbaustein setzen (Bauwerke und Ortsstrassen des Bausteins); bFlatten ebnet den Bauplatz ein
+	// Ortschaftsbaustein setzen (Bauwerke und Ortsstrassen des Bausteins); bFlatten ebnet den Bauplatz ein,
+	// bSkipWater laesst Gebaeude weg, die im Wasser landen wuerden (Generator)
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
-	int32 PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten = true);
+	int32 PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten = true, bool bSkipWater = false);
 
 	// Flaeche einebnen; Height < 0 nimmt die mittlere Hoehe der Flaeche
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
