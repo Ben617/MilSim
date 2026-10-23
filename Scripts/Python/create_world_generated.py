@@ -1,0 +1,99 @@
+"""Kapitel W (W-M5): generierte Karte DA_World_Generated und L_World_Generated.
+
+Erste Stufe der Weltgenerierung: Relief und Wasser aus Startwert und Parametern. Siedlungen und Strassen (W-M6) und
+Landnutzung (W-M7) kommen noch dazu - diese Karte zeigt also Gelaende, Fluesse, Seen und Furten, sonst nichts.
+
+  4 x 4 km Huegelland, Startwert 20261023, Hoehenraster 8 m, Flaechenkarte 16 m
+  Erosion mit 20 000 Tropfen je Quadratkilometer, Fluesse ab 2 % Einzugsgebiet, Furten alle 1,5 km
+
+Gleicher Startwert = gleiche Karte (auch zur Laufzeit im Menue, W-M8).
+
+Ausfuehren (Editor geschlossen):
+  UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_world_generated.py" -unattended -nopause -nosplash
+"""
+
+import unreal
+
+DATA_ROOT = "/Game/MilSim/Data"
+WORLD_PATH = DATA_ROOT + "/Worlds"
+MAP_PATH = "/Game/MilSim/Maps/L_World_Generated"
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+eal = unreal.EditorAssetLibrary
+
+SEED = 20261023
+SIZE_X, SIZE_Y = 4000.0, 4000.0  # m
+
+
+def log(msg):
+    unreal.log("[MilSim] " + msg)
+
+
+def load(path):
+    asset = eal.load_asset(path)
+    if asset is None:
+        raise RuntimeError("Asset fehlt: " + path)
+    return asset
+
+
+def get_or_create(folder, name, cls):
+    path = "{}/{}".format(folder, name)
+    if eal.does_asset_exist(path):
+        log("Aktualisiere " + path)
+        return eal.load_asset(path)
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", cls)
+    log("Erzeuge " + path)
+    return asset_tools.create_asset(name, folder, cls, factory)
+
+
+def v2(x_m, y_m):
+    return unreal.Vector2D(x_m * 100.0, y_m * 100.0)
+
+
+def main():
+    world = get_or_create(WORLD_PATH, "DA_World_Generated", unreal.MilWorldDescription)
+    world.set_editor_property("display_name", unreal.Text("Generiert: Huegelland mit Fluss (Startwert {})".format(SEED)))
+    world.set_editor_property("center", unreal.Vector2D(0.0, 0.0))
+    world.set_editor_property("roads", [])
+    world.set_editor_property("structures", [])
+    world.clear_zones()
+
+    params = unreal.MilWorldGenParams()
+    params.set_editor_property("seed", SEED)
+    params.set_editor_property("size_meters_x", SIZE_X)
+    params.set_editor_property("size_meters_y", SIZE_Y)
+    params.set_editor_property("cell_size_meters", 8.0)
+    params.set_editor_property("surface_cell_size_meters", 16.0)
+    params.set_editor_property("terrain_kind", unreal.MilTerrainKind.HILLS)
+    params.set_editor_property("droplets_per_sq_km", 20000)
+    params.set_editor_property("river_threshold", 0.02)
+    params.set_editor_property("ford_spacing_meters", 1500.0)
+    params.set_editor_property("ford_definition", load(DATA_ROOT + "/Structures/DA_Terrain_Ford"))
+
+    report = unreal.MilWorldGenerator.generate_relief_and_water(world, params)
+    log("Generator: {:.0f} bis {:.0f} m Hoehe, {} Flusszellen, {} Seezellen, {} Furten, {} gefuellte Senken, {:.0f} ms".format(
+        report.get_editor_property("min_height_meters"), report.get_editor_property("max_height_meters"),
+        report.get_editor_property("river_cells"), report.get_editor_property("lake_cells"),
+        report.get_editor_property("fords"), report.get_editor_property("filled_sinks"),
+        report.get_editor_property("seconds") * 1000.0))
+
+    # Aufstellungsraeume und Ziele setzt noch die Hand (W-M7 macht das selbst)
+    world.set_zone(0, v2(-1800, 0), v2(150, 600), unreal.Text("Aufstellungsraum West"))
+    world.set_zone(1, v2(1800, 0), v2(150, 600), unreal.Text("Aufstellungsraum Ost"))
+    world.set_zone(-1, v2(0, 0), v2(200, 200), unreal.Text("Ziel: Kartenmitte"))
+
+    problems = world.check_world()
+    for problem in problems:
+        unreal.log_warning("[MilSim] Pruefung: " + problem)
+    log("Pruefung: {} Beanstandungen".format(len(problems)))
+
+    if not unreal.MilWorldEditorLibrary.save_world(world):
+        raise RuntimeError("Weltbeschreibung konnte nicht gespeichert werden")
+    if unreal.MilWorldEditorLibrary.create_preview(world, 512) is None:
+        raise RuntimeError("Vorschaubild konnte nicht erzeugt werden")
+    if not unreal.MilWorldEditorLibrary.create_map_for_world(world, MAP_PATH, True):
+        raise RuntimeError("Karte konnte nicht angelegt werden")
+    log("Kapitel W: generierte Karte angelegt (W-M5)")
+
+
+main()

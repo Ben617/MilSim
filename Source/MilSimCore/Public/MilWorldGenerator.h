@@ -1,0 +1,149 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "MilWorldGenerator.generated.h"
+
+class UMilWorldDescription;
+class UMilStructureDefinition;
+
+// Weltgenerierung, Stufe 1 (Kapitel W, W-M5): Relief und Wasser aus Startwert und Parametern - reproduzierbar
+// (gleicher Startwert = gleiche Karte), ohne Welt und ohne Editor, damit derselbe Code im Commandlet und spaeter zur
+// Laufzeit im Menue laeuft (W-M8). Siedlungen und Strassen folgen in W-M6, Landnutzung in W-M7.
+
+// Gelaendeart (Entscheidung des Benutzers: zunaechst Flach- und Huegelland)
+UENUM(BlueprintType)
+enum class EMilTerrainKind : uint8
+{
+	Flat,		// Flachland: weite Ebenen, wenige flache Wellen
+	Hills,		// Huegelland: deutliche Kuppen und Taeler
+	Highland,	// Hochland: hoeher und steiler (vorbereitet, noch nicht im Katalog der Kartenwahl)
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldGenParams
+{
+	GENERATED_BODY()
+
+	// Startwert: gleicher Wert = gleiche Karte
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator")
+	int32 Seed = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "100"))
+	float SizeMetersX = 2000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "100"))
+	float SizeMetersY = 2000.f;
+
+	// Abstand der Hoehenstuetzstellen und der Flaechenkarte
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "1"))
+	float CellSizeMeters = 8.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "1"))
+	float SurfaceCellSizeMeters = 16.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator")
+	EMilTerrainKind TerrainKind = EMilTerrainKind::Hills;
+
+	// Hoehenunterschied der Grundform in Metern (0 = Vorgabe der Gelaendeart)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "0"))
+	float AmplitudeMeters = 0.f;
+
+	// Grundwellenlaenge der Grundform in Metern (0 = Vorgabe der Gelaendeart)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "0"))
+	float WavelengthMeters = 0.f;
+
+	// Erosion: Zahl der Wassertropfen je Quadratkilometer (0 = keine Erosion)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Erosion", meta = (ClampMin = "0"))
+	int32 DropletsPerSqKm = 20000;
+
+	// Wasser: ab welchem Einzugsgebiet (Anteil der Karte, 0..1) eine Rinne zum Fluss wird
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "0.0005", ClampMax = "0.5"))
+	float RiverThreshold = 0.02f;
+
+	// Breite des Flusses bei gerade erreichtem Schwellwert bzw. am groessten Einzugsgebiet (Meter)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "1"))
+	float RiverMinWidthMeters = 8.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "1"))
+	float RiverMaxWidthMeters = 40.f;
+
+	// Tiefe des Flussbetts (Meter)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "0"))
+	float RiverDepthMeters = 2.f;
+
+	// Senken ab dieser Fuelltiefe werden Seen (Meter); flachere bleiben trockene Mulden
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "0"))
+	float LakeMinDepthMeters = 1.5f;
+
+	// Furten: Abstand entlang eines Flusses (Meter, 0 = keine Furten); Definition muss gesetzt sein
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser", meta = (ClampMin = "0"))
+	float FordSpacingMeters = 1200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Wasser")
+	TSoftObjectPtr<UMilStructureDefinition> FordDefinition;
+};
+
+// Ergebnis eines Laufs (Anzeige und Pruefung)
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldGenReport
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 RiverCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 LakeCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 Fords = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 FilledSinks = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	float MinHeightMeters = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	float MaxHeightMeters = 0.f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	float Seconds = 0.f;
+};
+
+UCLASS()
+class MILSIMCORE_API UMilWorldGenerator : public UBlueprintFunctionLibrary
+{
+	GENERATED_BODY()
+
+public:
+	// Relief und Wasser erzeugen (W-M5): legt Raster an, baut die Grundform aus Rauschen, laesst Tropfen erodieren,
+	// fuellt Senken, bestimmt den Abfluss und schneidet Fluesse ein; Seen und Fluesse werden als Wasser gemalt.
+	// Alles vorhandene im Hoehenfeld und in der Flaechenkarte wird ersetzt.
+	UFUNCTION(BlueprintCallable, Category = "MilSim|Weltgenerierung")
+	static FMilWorldGenReport GenerateReliefAndWater(UMilWorldDescription* World, const FMilWorldGenParams& Params);
+
+	// Hoechstzahl Erosionstropfen je Lauf (Deckel fuer sehr grosse Karten)
+	static constexpr int32 MaxDroplets = 2000000;
+
+	// Groesste Flaeche, die als See stehen bleibt; groessere Becken werden entwaessert (Abflussweg eingeschnitten)
+	static constexpr float MaxLakeAreaSqKm = 0.05f;
+};
+
+namespace MilSim::WorldGen
+{
+	// Wert-Rauschen mit glatter Interpolation (eigene Hash-Funktion: reproduzierbar, unabhaengig von der Engine)
+	MILSIMCORE_API float Noise2D(int32 Seed, float X, float Y);
+	// Mehrlagiges Rauschen (fraktal), Ergebnis in [-1, 1]
+	MILSIMCORE_API float Fractal2D(int32 Seed, float X, float Y, int32 Octaves);
+
+	// Senken fuellen (Planchon-Darboux): OutFilled >= Heights, danach hat jede Zelle einen Abfluss zum Rand.
+	// Liefert die Zahl der angehobenen Zellen.
+	MILSIMCORE_API int32 FillSinks(const TArray<float>& Heights, int32 CountX, int32 CountY, TArray<float>& OutFilled);
+
+	// Abfluss nach dem steilsten Gefaelle (D8): je Zelle der Nachbarindex bergab (-1 = Rand) und das Einzugsgebiet
+	// in Zellen (jede Zelle zaehlt sich selbst).
+	MILSIMCORE_API void FlowAccumulation(const TArray<float>& Filled, int32 CountX, int32 CountY,
+		TArray<int32>& OutDownstream, TArray<int32>& OutFlow);
+}

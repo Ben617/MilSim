@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M4 umgesetzt (§11 – §13).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M5 umgesetzt (§11 – §14).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -72,7 +72,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M2 Relief in der Simulation – **umgesetzt** | Höhe im Freiraum-Cache, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | `MilSim.Game.Integration.WorldRelief` |
 | W-M3 Große Karte – **umgesetzt** | Gelände-Streaming in Kacheln, Navmesh nur um Navigations-Rufer, grobe Fernwegplanung, **20 × 40 km** Hand-Karte `L_World_Brigade` (World Partition offen, siehe §12) | `MilSim.Game.Integration.WorldLargeMap` |
 | W-M4 Weltbau-Werkzeuge – **umgesetzt** | Werkzeuge an der Weltbeschreibung (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Gelände formen, Räume/Ziele), erweiterte Prüfung, Vorschaubild, Karte aus der Beschreibung | `MilSim.Core.World.Tools`, `MilSim.Game.Integration.WorldHandmade`; Sichttest `L_World_Valley` |
-| W-M5 Generator: Relief und Wasser | Rauschen, Erosion, Flüsse, Seen, Furten (Core, Startwert) | Test: reproduzierbar, Flüsse fließen bergab |
+| W-M5 Generator: Relief und Wasser – **umgesetzt** | Rauschen, Tropfenerosion, Senken füllen und entwässern, Abfluss, Flüsse, Seen, Furten (`UMilWorldGenerator`, Core, Startwert) | `MilSim.Core.World.Generator`; Karte `L_World_Generated` |
 | W-M6 Generator: Siedlungen und Straßen | Orte, Straßennetz mit Brücken, Bebauung | Test: alle Orte verbunden, Brücken an Kreuzungen |
 | W-M7 Generator: Landnutzung und Spielinfo | Wald, Felder, Hecken, Schnee; Aufstellungsräume und Ziele; Validierung | Test: Räume erreichbar |
 | W-M8 Generierung zur Laufzeit | „Karte generieren“ im Menü: Startwert und Parameter (Größe, Geländeart, Besiedlung, Wald) → Aufbau in leerer Grundkarte zur Ladezeit, dynamisches Navmesh; dieselbe Pipeline wie im Commandlet | Test: gleicher Startwert = gleiche Karte (Editor und Laufzeit) |
@@ -236,3 +236,39 @@ während des Zeichnens (das gehört zum Karteneditor in W-M9). Das Vorschaubild 
 Beschriftung und wird nicht automatisch aktualisiert; die Erreichbarkeitsprüfung ist grob (Rasterweite, fünf Proben je
 Zelle) und kennt keine Tragfähigkeit der Brücken; Flüsse bekommen keine Uferböschung und keine automatischen Furten;
 `PlaceSettlement` prüft nicht, ob der Bauplatz frei ist.
+
+## 14. Ergebnis W-M5 Generator: Relief und Wasser (2026-10-23)
+
+`UMilWorldGenerator::GenerateReliefAndWater` (MilSimCore, ohne Welt und ohne Editor) macht aus Startwert und
+Parametern (`FMilWorldGenParams`) das Relief und die Gewässer einer Weltbeschreibung. Derselbe Code läuft im
+Commandlet und später zur Laufzeit im Menü (W-M8). Die Schritte:
+
+1. **Grundform** aus mehrlagigem Wert-Rauschen (eigene Hash-Funktion – reproduzierbar, unabhängig von der Engine).
+   Die Geländeart setzt Höhe und Wellenlänge: Flachland 25 m / 2,5 km (Spitzen abgeflacht), Hügelland 80 m / 1,8 km,
+   Hochland 220 m / 2,0 km (vorbereitet).
+2. **Erosion** mit Wassertropfen (Trägheit, Fracht, Abtrag, Ablagerung): Täler und Rinnen entstehen. 20 000 Tropfen je
+   Quadratkilometer, gedeckelt auf 2 Millionen je Lauf.
+3. **Senken füllen** mit *Priority Flood* – vom Rand her mit einer Vorrangliste nach innen fluten, jede Zelle bekommt
+   mindestens die Höhe, mit der das Wasser sie von außen erreicht. Danach hat jede Zelle einen Abfluss zum Rand.
+   (Die zuerst gebaute iterative Fassung konvergierte auf großen Karten nicht – ein Drittel der Karte blieb „gefüllt".)
+4. **Abfluss und Einzugsgebiet** nach dem steilsten Gefälle (D8): je Zelle der Nachbar bergab und wie viele Zellen in
+   sie entwässern.
+5. **Becken sortieren:** kleine Mulden (bis 0,05 km²) werden **Seen**, große werden **entwässert** – der Abflussweg vom
+   tiefsten Punkt über die Schwelle wird eingeschnitten. Ohne das versinkt ein Viertel der Karte, weil sich eine weite
+   Mulde bis zur Schwelle füllt (so gemessen: 61 781 Seezellen vorher, 97 nachher).
+6. **Flüsse** ab 2 % Einzugsgebiet: Bett einschneiden (Tiefe wächst mit dem Einzugsgebiet), Wasser in die Flächenkarte
+   malen (Breite 8 bis 40 m nach Einzugsgebiet).
+7. **Furten** in festem Abstand entlang der Hauptrinne (Bauwerk aus den Parametern), damit die Karte überquerbar ist.
+
+**Messung** (`Scripts/Python/create_world_generated.py`, 4 × 4 km, Hügelland, Raster 8 m, Startwert 20261023):
+23 bis 65 m Höhe, **1 070 Flusszellen, 97 Seezellen, 5 Furten, 1,2 s**; Prüfung ohne Beanstandung. Im Test (1 km²,
+Raster 8 m): 31 ms. Abnahme `MilSim.Core.World.Generator`: gleicher Startwert = gleiche Stützstellen, anderer Startwert
+= andere Karte; jede Zelle entwässert zum Rand; von 738 geprüften Wasserzellen hat **keine** nur höher liegende
+Wassernachbarn (Wasser läuft bergab); Flachland hat weniger Höhenunterschied als Hügelland.
+
+**Bekannte Einschränkungen:** Das Rauschen ist Wert-Rauschen, kein Gradienten-/Simplex-Rauschen – große Formen wirken
+noch etwas rund; keine Gesteinsschichten, keine Terrassen, keine Steilufer. Die Erosion läuft einmal über die
+Grundform, nicht abwechselnd mit der Hydrologie, und ist auf großen Karten durch den Tropfendeckel gröber. Seen sind
+Flächen in der Flächenkarte ohne eigene Wasserspiegelhöhe (die Welt kennt nur „Wasser ja/nein“); Furten werden gesetzt,
+ohne das Ufer zu prüfen; Brücken kommen erst mit dem Straßennetz (W-M6). Eine 20 × 40 km große Karte ist noch nicht
+durchgerechnet – das gehört zu W-M9 (Lastfall auf der generierten Brigade-Karte).

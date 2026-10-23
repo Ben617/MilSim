@@ -12,6 +12,7 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldDescription.h"
+#include "MilWorldGenerator.h"
 #include "MilGridPath.h"
 #include "MilStructure.h"
 #include "MilNavigationSystem.h"
@@ -577,6 +578,147 @@ bool FMilWorldHandmadeTest::RunTest(const FString& Parameters)
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// W-M5 (rein): Generator fuer Relief und Wasser - reproduzierbar, Fluesse laufen bergab, Senken haben Abfluss
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldGeneratorTest, "MilSim.Core.World.Generator",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldGeneratorTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+
+	// Rauschen: reproduzierbar, im Band [-1, 1], unterschiedliche Startwerte ergeben unterschiedliche Karten
+	TestEqual(TEXT("Rauschen ist reproduzierbar"), MilSim::WorldGen::Fractal2D(7, 1.25f, -0.5f, 4), MilSim::WorldGen::Fractal2D(7, 1.25f, -0.5f, 4));
+	TestNotEqual(TEXT("anderer Startwert, anderes Rauschen"), MilSim::WorldGen::Fractal2D(7, 1.25f, -0.5f, 4), MilSim::WorldGen::Fractal2D(8, 1.25f, -0.5f, 4));
+	float Min = 1.f, Max = -1.f;
+	for (int32 k = 0; k < 2000; ++k)
+	{
+		const float Value = MilSim::WorldGen::Fractal2D(3, k * 0.37f, k * 0.11f, 5);
+		Min = FMath::Min(Min, Value);
+		Max = FMath::Max(Max, Value);
+	}
+	TestTrue(TEXT("Rauschen bleibt im Band"), Min >= -1.f && Max <= 1.f && Max - Min > 0.5f);
+
+	// Senken fuellen: eine Mulde bekommt Abfluss, die Hoehen sinken dabei nie
+	const int32 Count = 16;
+	TArray<float> Heights;
+	Heights.Init(1000.f, Count * Count);
+	for (int32 Y = 6; Y <= 9; ++Y)
+	{
+		for (int32 X = 6; X <= 9; ++X)
+		{
+			Heights[Y * Count + X] = 200.f;		// Loch in der Mitte
+		}
+	}
+	TArray<float> Filled;
+	const int32 Raised = MilSim::WorldGen::FillSinks(Heights, Count, Count, Filled);
+	AddInfo(FString::Printf(TEXT("Senke: %d Zellen angehoben, Lochhoehe %.1f statt %.1f"), Raised, Filled[8 * Count + 8], Heights[8 * Count + 8]));
+	TestTrue(TEXT("die Senke wurde gefuellt"), Raised >= 16 && Filled[8 * Count + 8] > 900.f);
+	bool bNeverLower = true;
+	for (int32 Index = 0; Index < Heights.Num(); ++Index)
+	{
+		bNeverLower &= Filled[Index] >= Heights[Index] - KINDA_SMALL_NUMBER;
+	}
+	TestTrue(TEXT("Fuellen senkt nie ab"), bNeverLower);
+
+	// Abfluss: jede Zelle hat einen Weg zum Rand, das Einzugsgebiet waechst nach unten
+	TArray<int32> Downstream, Flow;
+	MilSim::WorldGen::FlowAccumulation(Filled, Count, Count, Downstream, Flow);
+	bool bReachesBorder = true;
+	for (int32 Index = 0; Index < Filled.Num() && bReachesBorder; ++Index)
+	{
+		int32 Current = Index, Steps = 0;
+		while (Downstream[Current] != INDEX_NONE && Steps < 1000)
+		{
+			Current = Downstream[Current];
+			++Steps;
+		}
+		bReachesBorder = Downstream[Current] == INDEX_NONE;
+	}
+	TestTrue(TEXT("jede Zelle entwaessert zum Rand"), bReachesBorder);
+
+	// Ganzer Lauf auf einer kleinen Karte
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	FMilWorldGenParams Params;
+	Params.Seed = 4711;
+	Params.SizeMetersX = 1000.f;
+	Params.SizeMetersY = 1000.f;
+	Params.CellSizeMeters = 8.f;
+	Params.SurfaceCellSizeMeters = 16.f;
+	Params.TerrainKind = EMilTerrainKind::Hills;
+	Params.DropletsPerSqKm = 8000;
+	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateReliefAndWater(World, Params);
+	AddInfo(FString::Printf(TEXT("Generator: %.0f bis %.0f m, %d Flusszellen, %d Seezellen, %d gefuellte Senken, %.0f ms"),
+		Report.MinHeightMeters, Report.MaxHeightMeters, Report.RiverCells, Report.LakeCells, Report.FilledSinks, Report.Seconds * 1000.f));
+	TestTrue(TEXT("Hoehenfeld erzeugt"), World->HeightField.IsValid());
+	TestTrue(TEXT("Relief hat Hoehenunterschied"), Report.MaxHeightMeters - Report.MinHeightMeters > 10.f);
+	TestTrue(TEXT("es gibt Fliessgewaesser"), Report.RiverCells > 0);
+	TestEqual(TEXT("Wasser ist in der Flaechenkarte"), World->SurfaceMap.Legend.Contains(Surface(TEXT("Water"))), true);
+	TestTrue(TEXT("Lauf bleibt unter 10 s"), Report.Seconds < 10.f);
+
+	// Reproduzierbar: gleicher Startwert = gleiche Karte, anderer Startwert = andere Karte
+	UMilWorldDescription* Again = NewObject<UMilWorldDescription>();
+	UMilWorldGenerator::GenerateReliefAndWater(Again, Params);
+	TestEqual(TEXT("gleicher Startwert: gleiche Stuetzstellen"), Again->HeightField.Samples, World->HeightField.Samples);
+	FMilWorldGenParams Other = Params;
+	Other.Seed = 4712;
+	UMilWorldDescription* Different = NewObject<UMilWorldDescription>();
+	UMilWorldGenerator::GenerateReliefAndWater(Different, Other);
+	TestNotEqual(TEXT("anderer Startwert: andere Karte"), Different->HeightField.Samples, World->HeightField.Samples);
+
+	// Fluesse laufen bergab: auf dem Weg entlang der Wasserzellen darf es nicht nennenswert bergauf gehen
+	int32 Checked = 0, Rising = 0;
+	const FMilWorldSurfaceMap& Map = World->SurfaceMap;
+	for (int32 Y = 1; Y + 1 < Map.CountY; ++Y)
+	{
+		for (int32 X = 1; X + 1 < Map.CountX; ++X)
+		{
+			const FVector At(World->OriginCm().X + (X + 0.5f) * Map.CellSize, World->OriginCm().Y + (Y + 0.5f) * Map.CellSize, 0.f);
+			if (World->SurfaceAt(At) != Surface(TEXT("Water")))
+			{
+				continue;
+			}
+			// tiefster Wassernachbar: er darf nicht hoeher liegen als diese Zelle plus Spielraum
+			float Lowest = TNumericLimits<float>::Max();
+			for (int32 Dy = -1; Dy <= 1; ++Dy)
+			{
+				for (int32 Dx = -1; Dx <= 1; ++Dx)
+				{
+					if (Dx == 0 && Dy == 0)
+					{
+						continue;
+					}
+					const FVector Neighbour(At.X + Dx * Map.CellSize, At.Y + Dy * Map.CellSize, 0.f);
+					if (World->SurfaceAt(Neighbour) == Surface(TEXT("Water")))
+					{
+						Lowest = FMath::Min(Lowest, World->HeightAt(Neighbour));
+					}
+				}
+			}
+			if (Lowest == TNumericLimits<float>::Max())
+			{
+				continue;
+			}
+			++Checked;
+			Rising += Lowest > World->HeightAt(At) + 200.f ? 1 : 0;	// mehr als 2 m hoeher = Wasser muesste bergauf
+		}
+	}
+	AddInfo(FString::Printf(TEXT("Wasserzellen geprueft: %d, davon ohne tieferen Nachbarn: %d"), Checked, Rising));
+	TestTrue(TEXT("Wasser hat Nachbarn geprueft"), Checked > 20);
+	TestTrue(TEXT("Wasser laeuft bergab"), Rising * 20 < Checked);	// hoechstens 5 % Ausreisser (Seen, Kartenrand)
+
+	// Flachland ist flacher als Huegelland
+	FMilWorldGenParams FlatParams = Params;
+	FlatParams.TerrainKind = EMilTerrainKind::Flat;
+	UMilWorldDescription* Flat = NewObject<UMilWorldDescription>();
+	const FMilWorldGenReport FlatReport = UMilWorldGenerator::GenerateReliefAndWater(Flat, FlatParams);
+	AddInfo(FString::Printf(TEXT("Flachland %.0f m Unterschied, Huegelland %.0f m"),
+		FlatReport.MaxHeightMeters - FlatReport.MinHeightMeters, Report.MaxHeightMeters - Report.MinHeightMeters));
+	TestTrue(TEXT("Flachland hat weniger Hoehenunterschied"),
+		FlatReport.MaxHeightMeters - FlatReport.MinHeightMeters < Report.MaxHeightMeters - Report.MinHeightMeters);
 	return true;
 }
 
