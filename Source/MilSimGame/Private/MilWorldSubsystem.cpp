@@ -67,7 +67,6 @@ void UMilWorldSubsystem::Clear()
 	}
 	Invokers.Reset();
 	InterestPoints.Reset();
-	RoadCells.Reset();
 	Terrain.Reset();
 	Roads.Reset();
 	Structures.Reset();
@@ -167,21 +166,6 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		UpdateInterestPoints();
 		UpdateInvokers();
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
-	}
-	// Strassenzellen fuer die Fernwegplanung merken
-	RoadCells.Reset();
-	for (const FMilWorldRoad& Road : InDescription->Roads)
-	{
-		for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
-		{
-			const FVector2D A = Road.Points[k], B = Road.Points[k + 1];
-			const int32 Steps = FMath::Max(1, FMath::CeilToInt((B - A).Size() / (CoarseCellSize * 0.5f)));
-			for (int32 s = 0; s <= Steps; ++s)
-			{
-				const FVector2D Point = FMath::Lerp(A, B, static_cast<float>(s) / Steps);
-				RoadCells.Add(FIntPoint(FMath::FloorToInt(Point.X / CoarseCellSize), FMath::FloorToInt(Point.Y / CoarseCellSize)));
-			}
-		}
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %s gebaut (%.0f x %.0f m, %d Eckpunkte, %d Strassen, %d Bauwerke)"),
 		*InDescription->GetName(), InDescription->SizeMeters().X, InDescription->SizeMeters().Y,
@@ -292,65 +276,16 @@ void UMilWorldSubsystem::UpdateInvokers()
 	}
 }
 
-bool UMilWorldSubsystem::IsRoadCell(const FIntPoint& Cell) const
-{
-	return RoadCells.Contains(Cell);
-}
-
 float UMilWorldSubsystem::CoarseCost(const FVector& Location, float MaxSlopeDegrees) const
 {
-	if (!HasRelief() || !Description->Contains(Location))
-	{
-		return 0.f;
-	}
-	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
-	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
-	static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
-	const FGameplayTag Surface = GetSurfaceAt(Location);
-	const FIntPoint Cell(FMath::FloorToInt(Location.X / CoarseCellSize), FMath::FloorToInt(Location.Y / CoarseCellSize));
-	return MilSim::World::TravelCost(GetSlopeDegreesAt(Location), IsRoadCell(Cell), Surface == Water, Surface == Forest,
-		Surface == Mud, MaxSlopeDegrees);
+	// Kosten und Wege rechnet die Weltbeschreibung (W-M4: dieselbe Quelle wie das Pruefwerkzeug im Editor)
+	return HasRelief() ? Description->CoarseCost(Location, MaxSlopeDegrees, CoarseCellSize) : 0.f;
 }
 
 bool UMilWorldSubsystem::FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, TArray<FVector>& OutPoints) const
 {
 	OutPoints.Reset();
-	if (!HasRelief())
-	{
-		return false;
-	}
-	auto CellOf = [](const FVector& Location)
-	{
-		return FIntPoint(FMath::FloorToInt(Location.X / CoarseCellSize), FMath::FloorToInt(Location.Y / CoarseCellSize));
-	};
-	auto CenterOf = [this](const FIntPoint& Cell)
-	{
-		const FVector Flat((Cell.X + 0.5f) * CoarseCellSize, (Cell.Y + 0.5f) * CoarseCellSize, 0.f);
-		return FVector(Flat.X, Flat.Y, GetHeightAt(Flat));
-	};
-	auto Cost = [this, &CenterOf, MaxSlopeDegrees](const FIntPoint& Cell) { return CoarseCost(CenterOf(Cell), MaxSlopeDegrees); };
-	TArray<FIntPoint> Cells;
-	const int32 MaxNodes = 20000;
-	if (!MilSim::GridPath::FindPathWeighted(CellOf(From), CellOf(To), Cost, MaxNodes, Cells))
-	{
-		return false;
-	}
-	// Punkte ausduennen: nur Richtungswechsel behalten. (Nicht ueber die Passierbarkeit glaetten - das wuerde die
-	// guenstige Streckenfuehrung ueber Strassen und um Steigungen herum wieder zu einer Geraden zusammenziehen.)
-	for (int32 k = 1; k < Cells.Num(); ++k)
-	{
-		const FIntPoint In = Cells[k] - Cells[k - 1];
-		const FIntPoint Out = k + 1 < Cells.Num() ? Cells[k + 1] - Cells[k] : FIntPoint::ZeroValue;
-		if (k + 1 == Cells.Num() || In != Out)
-		{
-			OutPoints.Add(CenterOf(Cells[k]));
-		}
-	}
-	if (!OutPoints.IsEmpty())
-	{
-		OutPoints.Last() = FVector(To.X, To.Y, GetHeightAt(To));
-	}
-	return !OutPoints.IsEmpty();
+	return HasRelief() && Description->FindCoarsePath(From, To, MaxSlopeDegrees, CoarseCellSize, OutPoints);
 }
 
 float UMilWorldSubsystem::GetHeightAt(const FVector& Location, float Fallback) const

@@ -13,6 +13,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilWorldDescription.h"
 #include "MilGridPath.h"
+#include "MilStructure.h"
 #include "MilNavigationSystem.h"
 #include "MilWorldSubsystem.h"
 #include "NavigationSystem.h"
@@ -422,6 +423,156 @@ bool FMilWorldLargeMapTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Streaming hat nachgezogen"), WorldSubsystem->NumStreamingChanges() > ChangesBefore);
 		TestTrue(TEXT("dort steht jetzt Gelaende"),
 			W->LineTraceSingleByChannel(Hit, Params.Location + FVector(0.f, 0.f, 50000.f), Params.Location - FVector(0.f, 0.f, 50000.f), ECC_WorldStatic));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// W-M4 (rein): Weltbau-Werkzeuge - Fluss, Strasse, Flaechen, Einebnen, Raeume - und die erweiterte Pruefung
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldToolsTest, "MilSim.Core.World.Tools",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldToolsTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	World->InitGrid(600.f, 600.f, 10.f, 20.f, Surface(TEXT("Terrain")));
+	World->AddHill(FVector2D::ZeroVector, 30000.f, 4000.f);	// Kuppe in der Mitte
+
+	// Fluss: schneidet ein Bett und malt Wasser
+	const float BeforeRiver = World->HeightAt(FVector(-20000.f, 0.f, 0.f));
+	const int32 Changed = World->AddRiver({ FVector2D(-20000.f, -31000.f), FVector2D(-20000.f, 31000.f) }, 1500.f, 300.f);  // ueber die ganze Karte
+	const float AfterRiver = World->HeightAt(FVector(-20000.f, 0.f, 0.f));
+	AddInfo(FString::Printf(TEXT("Fluss: %d Stuetzstellen, Sohle %.0f statt %.0f cm"), Changed, AfterRiver, BeforeRiver));
+	TestTrue(TEXT("Flussbett ist eingeschnitten"), Changed > 0 && AfterRiver < BeforeRiver - 200.f);
+	TestEqual(TEXT("Flussbett ist Wasser"), World->SurfaceAt(FVector(-20000.f, 0.f, 0.f)), Surface(TEXT("Water")));
+	TestNotEqual(TEXT("daneben kein Wasser"), World->SurfaceAt(FVector(-14000.f, 0.f, 0.f)), Surface(TEXT("Water")));
+
+	// Strasse: planiert die Trasse (quer zur Strasse wird es eben)
+	World->AddRoad({ FVector2D(-28000.f, 10000.f), FVector2D(28000.f, 10000.f) }, 1, 800.f, true);
+	TestEqual(TEXT("Strasse eingetragen"), World->Roads.Num(), 1);
+	const float OnRoad = World->HeightAt(FVector(0.f, 10000.f, 0.f));
+	const float NextToRoad = World->HeightAt(FVector(600.f, 10000.f, 0.f));
+	TestTrue(TEXT("die Fahrbahn ist quer eben"), FMath::Abs(OnRoad - NextToRoad) < 20.f);
+	TestTrue(TEXT("die Strasse folgt dem Gelaende (Kuppe hoeher als Rand)"), OnRoad > World->HeightAt(FVector(-28000.f, 10000.f, 0.f)));
+
+	// Flaechen malen
+	World->PaintSurfaceCircle(Surface(TEXT("Forest")), FVector2D(20000.f, 20000.f), 6000.f);
+	TestEqual(TEXT("Kreis gemalt"), World->SurfaceAt(FVector(20000.f, 20000.f, 0.f)), Surface(TEXT("Forest")));
+	TestNotEqual(TEXT("ausserhalb des Kreises nicht"), World->SurfaceAt(FVector(20000.f, 29000.f, 0.f)), Surface(TEXT("Forest")));
+	World->PaintSurfaceLine(Surface(TEXT("Mud")), { FVector2D(-15000.f, -20000.f), FVector2D(25000.f, -20000.f) }, 2000.f);	// oestlich des Flusses (spaeteres Malen ueberschreibt)
+	TestEqual(TEXT("Linie gemalt"), World->SurfaceAt(FVector(0.f, -20000.f, 0.f)), Surface(TEXT("Mud")));
+
+	// Einebnen
+	World->FlattenArea(FVector2D(0.f, 0.f), 5000.f, 1000.f);
+	TestTrue(TEXT("Flaeche eingeebnet"), FMath::Abs(World->HeightAt(FVector::ZeroVector) - 1000.f) < 50.f
+		&& FMath::Abs(World->HeightAt(FVector(3000.f, 0.f, 0.f)) - 1000.f) < 50.f);
+
+	// Raeume setzen: Seite ersetzt, Ziel haengt an
+	World->SetZone(0, FVector2D(-25000.f, 0.f), FVector2D(2000.f, 8000.f), FText::FromString(TEXT("West")));
+	World->SetZone(1, FVector2D(25000.f, 0.f), FVector2D(2000.f, 8000.f), FText::FromString(TEXT("Ost")));
+	World->SetZone(0, FVector2D(-26000.f, 0.f), FVector2D(2000.f, 8000.f), FText::FromString(TEXT("West 2")));
+	World->SetZone(-1, FVector2D(0.f, 0.f), FVector2D(1000.f, 1000.f), FText::FromString(TEXT("Ziel")));
+	TestEqual(TEXT("drei Raeume (West ersetzt)"), World->Zones.Num(), 3);
+	const FMilWorldZone* WestZone = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
+	TestTrue(TEXT("West wurde ersetzt"), WestZone && FMath::IsNearlyEqual(static_cast<float>(WestZone->Center.X), -26000.f));
+
+	// Pruefung: der Fluss trennt die Raeume (das grobe Raster sieht ihn, weil er die ganze Karte durchschneidet)
+	TArray<FString> Problems;
+	World->Validate(Problems);
+	const bool bSeparated = Problems.ContainsByPredicate([](const FString& P) { return P.Contains(TEXT("nicht miteinander verbunden")); });
+	AddInfo(FString::Printf(TEXT("Pruefung ohne Bruecke: %d Beanstandungen"), Problems.Num()));
+	TestTrue(TEXT("die Pruefung meldet die getrennten Raeume"), bSeparated);
+
+	// Mit Bruecke ueber den Fluss ist der Weg frei
+	UMilStructureDefinition* Bridge = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Terrain_Bridge.DA_Terrain_Bridge"));
+	if (TestNotNull(TEXT("Bruecke vorhanden"), Bridge))
+	{
+		World->AddStructure(Bridge, FVector2D(-20000.f, 10000.f), 0.f);
+		Problems.Reset();
+		World->Validate(Problems);
+		for (const FString& Problem : Problems)
+		{
+			AddInfo(FString::Printf(TEXT("Beanstandung: %s"), *Problem));
+		}
+		TestTrue(TEXT("mit Bruecke sind die Raeume verbunden"),
+			!Problems.ContainsByPredicate([](const FString& P) { return P.Contains(TEXT("nicht miteinander verbunden")); }));
+	}
+
+	// Gebaeude im Wasser wird gemeldet
+	UMilStructureDefinition* House = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Building_House.DA_Building_House"));
+	if (TestNotNull(TEXT("Haus vorhanden"), House))
+	{
+		World->AddStructure(House, FVector2D(-20000.f, -10000.f), 0.f);
+		Problems.Reset();
+		World->Validate(Problems);
+		TestTrue(TEXT("Gebaeude im Wasser wird gemeldet"),
+			Problems.ContainsByPredicate([](const FString& P) { return P.Contains(TEXT("steht im Wasser")); }));
+	}
+	return true;
+}
+
+// W-M4: Die hand gebaute Karte laeuft - Werkzeuge, Vorschaubild und die erzeugte Karte
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldHandmadeTest, "MilSim.Game.Integration.WorldHandmade",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldHandmadeTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	UMilWorldDescription* Valley = LoadObject<UMilWorldDescription>(nullptr, TEXT("/Game/MilSim/Data/Worlds/DA_World_Valley.DA_World_Valley"));
+	if (!TestNotNull(TEXT("hand gebaute Welt vorhanden"), Valley))
+	{
+		return false;
+	}
+	TestFalse(TEXT("Vorschaubild eingetragen"), Valley->Preview.IsNull());
+	TestTrue(TEXT("Vorschaubild ladbar"), Valley->Preview.LoadSynchronous() != nullptr);
+	TArray<FString> Problems;
+	TestTrue(TEXT("Beschreibung in Ordnung"), Valley->Validate(Problems));
+	for (const FString& Problem : Problems)
+	{
+		AddError(Problem);
+	}
+	TestTrue(TEXT("Dorf und Uebergaenge gesetzt"), Valley->Structures.Num() > 20);
+	TestTrue(TEXT("Strassen gezeichnet"), Valley->Roads.Num() >= 2);
+	TestEqual(TEXT("Bachbett ist Wasser"), Valley->SurfaceAt(FVector(-2000.f, 0.f, 0.f)), Surface(TEXT("Water")));
+
+	if (!TestTrue(TEXT("Karte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		UMilWorldSubsystem* WorldSubsystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!WorldSubsystem || !WorldSubsystem->GetDescription())
+		{
+			return false;
+		}
+		const UMilWorldDescription* Description = WorldSubsystem->GetDescription();
+		TestEqual(TEXT("2,4 km breit"), static_cast<int32>(FMath::RoundToInt(Description->SizeMeters().X)), 2400);
+		TestTrue(TEXT("Bauwerke gebaut"), WorldSubsystem->NumBuiltStructures() == Description->Structures.Num());
+		TestTrue(TEXT("Strassen gebaut"), WorldSubsystem->NumBuiltRoads() == Description->Roads.Num());
+		// Das Bachbett liegt tiefer als das Ufer
+		const float Bed = WorldSubsystem->GetHeightAt(FVector(-2000.f, 0.f, 0.f));
+		const float Bank = WorldSubsystem->GetHeightAt(FVector(-3500.f, 0.f, 0.f));
+		AddInfo(FString::Printf(TEXT("Bach %.0f cm, Ufer %.0f cm"), Bed, Bank));
+		TestTrue(TEXT("der Bach liegt tiefer als das Ufer"), Bed < Bank - 50.f);
+		// Fahrzeugweg von West nach Ost fuehrt ueber die Bruecke (Wasser sonst gesperrt)
+		TArray<FVector> Path;
+		const FMilWorldZone* West = WorldSubsystem->FindDeploymentZone(0);
+		const FMilWorldZone* East = WorldSubsystem->FindDeploymentZone(1);
+		if (TestTrue(TEXT("beide Raeume vorhanden"), West && East))
+		{
+			const bool bFound = WorldSubsystem->FindCoarsePath(FVector(West->Center.X, West->Center.Y, 0.f),
+				FVector(East->Center.X, East->Center.Y, 0.f), 30.f, Path);
+			AddInfo(FString::Printf(TEXT("Weg West-Ost: %s, %d Punkte"), bFound ? TEXT("gefunden") : TEXT("keiner"), Path.Num()));
+			TestTrue(TEXT("Weg ueber das Tal gefunden"), bFound);
+		}
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

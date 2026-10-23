@@ -1,4 +1,7 @@
 #include "MilWorldDescription.h"
+#include "MilGridPath.h"
+#include "MilSettlement.h"
+#include "MilStructure.h"
 
 const FPrimaryAssetType UMilWorldDescription::PrimaryAssetType(TEXT("MilWorldDescription"));
 
@@ -163,6 +166,7 @@ bool UMilWorldDescription::Validate(TArray<FString>& OutProblems) const
 			}
 		}
 	}
+	static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	for (int32 s = 0; s < Structures.Num(); ++s)
 	{
 		if (Structures[s].Definition.IsNull())
@@ -172,6 +176,14 @@ bool UMilWorldDescription::Validate(TArray<FString>& OutProblems) const
 		if (!Inside(Structures[s].Location))
 		{
 			OutProblems.Add(FString::Printf(TEXT("Bauwerk %d liegt ausserhalb der Karte"), s));
+			continue;
+		}
+		// Gebaeude im Wasser (W-M4): Bruecken und Furten duerfen das, der Rest nicht
+		const UMilStructureDefinition* Definition = Structures[s].Definition.LoadSynchronous();
+		const bool bCrossing = Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord);
+		if (WaterTag.IsValid() && !bCrossing && SurfaceAt(FVector(Structures[s].Location.X, Structures[s].Location.Y, 0.f)) == WaterTag)
+		{
+			OutProblems.Add(FString::Printf(TEXT("Bauwerk %d steht im Wasser"), s));
 		}
 	}
 	TSet<int32> Sides;
@@ -191,7 +203,139 @@ bool UMilWorldDescription::Validate(TArray<FString>& OutProblems) const
 	{
 		OutProblems.Add(TEXT("Aufstellungsraum einer Seite fehlt"));
 	}
+	// Erreichbarkeit (W-M4): die beiden Aufstellungsraeume muessen ueber Land verbunden sein, die Ziele von Seite 0 aus
+	const FMilWorldZone* Blue = Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
+	const FMilWorldZone* Red = Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 1; });
+	if (Blue && Red)
+	{
+		if (!IsReachable(Blue->Center, Red->Center))
+		{
+			OutProblems.Add(TEXT("die Aufstellungsraeume sind nicht miteinander verbunden"));
+		}
+		for (const FMilWorldZone& Zone : Zones)
+		{
+			if (!Zone.IsDeployment() && !IsReachable(Blue->Center, Zone.Center))
+			{
+				OutProblems.Add(FString::Printf(TEXT("Ziel \"%s\" ist nicht erreichbar"), *Zone.DisplayName.ToString()));
+			}
+		}
+	}
 	return OutProblems.Num() == Before;
+}
+
+float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegrees, float CellSize) const
+{
+	if (!HeightField.IsValid() || !Contains(World))
+	{
+		return 0.f;
+	}
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
+	const FGameplayTag Surface = SurfaceAt(World);
+	const float Half = FMath::Max(1.f, CellSize) * 0.5f;
+	// Uebergang (W-M4): liegt eine Bruecke oder Furt in dieser Zelle, gilt sie als Strasse - sonst waere schon ein
+	// 12 m breiter Bach eine undurchdringliche Sperre, obwohl eine Bruecke darueber fuehrt.
+	for (const FMilWorldStructure& Entry : Structures)
+	{
+		if (FVector2D::Distance(Entry.Location, FVector2D(World.X, World.Y)) > Half * 1.5f)
+		{
+			continue;
+		}
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+		{
+			return MilSim::World::RoadCost;
+		}
+	}
+	// Wasser sperrt die Zelle. Die Zelle wird dafuer mehrfach abgetastet (Mitte und vier Viertelpunkte), damit auch
+	// ein schmaler Bach zuverlaessig sperrt und nicht zwischen zwei Abtastpunkten hindurchfaellt.
+	if (Water.IsValid())
+	{
+		static const FVector2D Offsets[] = { FVector2D(0.f, 0.f), FVector2D(-0.5f, -0.5f), FVector2D(0.5f, -0.5f),
+			FVector2D(-0.5f, 0.5f), FVector2D(0.5f, 0.5f) };
+		for (const FVector2D& Offset : Offsets)
+		{
+			const FVector Sample(World.X + Offset.X * Half, World.Y + Offset.Y * Half, 0.f);
+			if (Contains(Sample) && SurfaceAt(Sample) == Water)
+			{
+				return 0.f;
+			}
+		}
+	}
+	// Strasse: liegt eine Strassenlinie in dieser Zelle?
+	bool bRoad = false;
+	for (const FMilWorldRoad& Road : Roads)
+	{
+		for (int32 k = 0; k + 1 < Road.Points.Num() && !bRoad; ++k)
+		{
+			const FVector2D Closest = FMath::ClosestPointOnSegment2D(FVector2D(World.X, World.Y), Road.Points[k], Road.Points[k + 1]);
+			bRoad = FVector2D::Distance(Closest, FVector2D(World.X, World.Y)) <= Half;
+		}
+		if (bRoad)
+		{
+			break;
+		}
+	}
+	return MilSim::World::TravelCost(SlopeDegreesAt(World), bRoad, Surface == Water, Surface == Forest, Surface == Mud, MaxSlopeDegrees);
+}
+
+bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, float CellSize,
+	TArray<FVector>& OutPoints) const
+{
+	OutPoints.Reset();
+	if (!HeightField.IsValid())
+	{
+		return false;
+	}
+	const float Size = FMath::Max(1000.f, CellSize);
+	auto CellOf = [Size](const FVector& Location)
+	{
+		return FIntPoint(FMath::FloorToInt(Location.X / Size), FMath::FloorToInt(Location.Y / Size));
+	};
+	auto CenterOf = [this, Size](const FIntPoint& Cell)
+	{
+		const FVector Flat((Cell.X + 0.5f) * Size, (Cell.Y + 0.5f) * Size, 0.f);
+		return FVector(Flat.X, Flat.Y, HeightAt(Flat));
+	};
+	auto Cost = [this, &CenterOf, MaxSlopeDegrees, Size](const FIntPoint& Cell) { return CoarseCost(CenterOf(Cell), MaxSlopeDegrees, Size); };
+	TArray<FIntPoint> Cells;
+	if (!MilSim::GridPath::FindPathWeighted(CellOf(From), CellOf(To), Cost, CoarsePathMaxNodes, Cells))
+	{
+		return false;
+	}
+	// Punkte ausduennen: nur Richtungswechsel behalten (Glaetten ueber die Passierbarkeit wuerde die guenstige
+	// Streckenfuehrung ueber Strassen und um Steigungen herum wieder zu einer Geraden zusammenziehen)
+	for (int32 k = 1; k < Cells.Num(); ++k)
+	{
+		const FIntPoint In = Cells[k] - Cells[k - 1];
+		const FIntPoint Out = k + 1 < Cells.Num() ? Cells[k + 1] - Cells[k] : FIntPoint::ZeroValue;
+		if (k + 1 == Cells.Num() || In != Out)
+		{
+			OutPoints.Add(CenterOf(Cells[k]));
+		}
+	}
+	if (!OutPoints.IsEmpty())
+	{
+		OutPoints.Last() = FVector(To.X, To.Y, HeightAt(To));
+	}
+	return !OutPoints.IsEmpty();
+}
+
+bool UMilWorldDescription::IsReachable(FVector2D From, FVector2D To, float MaxSlopeDegrees) const
+{
+	TArray<FVector> Points;
+	// Rasterweite nach der Kartengroesse: rund ein Vierzigstel der kleineren Seite, mindestens 20 m, hoechstens 400 m
+	const FVector2D Size = HeightField.SizeCm();
+	const float CellSize = FMath::Clamp(static_cast<float>(FMath::Min(Size.X, Size.Y)) / 40.f, 2000.f, 40000.f);
+	return FindCoarsePath(FVector(From.X, From.Y, 0.f), FVector(To.X, To.Y, 0.f), MaxSlopeDegrees, CellSize, Points);
+}
+
+TArray<FString> UMilWorldDescription::CheckWorld() const
+{
+	TArray<FString> Problems;
+	Validate(Problems);
+	return Problems;
 }
 
 void UMilWorldDescription::InitGrid(float SizeMetersX, float SizeMetersY, float CellSizeMeters, float SurfaceCellSizeMeters, FGameplayTag BaseSurface)
@@ -289,6 +433,299 @@ void UMilWorldDescription::PaintSurfaceRect(FGameplayTag Surface, FVector2D Worl
 			SurfaceMap.SetCell(X, Y, Index);
 		}
 	}
+}
+
+namespace
+{
+	// Stuetzstellen in einem Umkreis durchlaufen (Rueckruf bekommt Index und Abstand)
+	template <typename FuncType>
+	void ForEachSampleInRadius(const FMilWorldHeightField& Field, const FVector2D& Local, float Radius, FuncType&& Func)
+	{
+		if (!Field.IsValid() || Radius <= 0.f)
+		{
+			return;
+		}
+		const int32 Range = FMath::CeilToInt(Radius / Field.CellSize);
+		const int32 Cx = FMath::RoundToInt(Local.X / Field.CellSize);
+		const int32 Cy = FMath::RoundToInt(Local.Y / Field.CellSize);
+		for (int32 Y = FMath::Max(0, Cy - Range); Y <= FMath::Min(Field.CountY - 1, Cy + Range); ++Y)
+		{
+			for (int32 X = FMath::Max(0, Cx - Range); X <= FMath::Min(Field.CountX - 1, Cx + Range); ++X)
+			{
+				const float Distance = FVector2D(X * Field.CellSize - Local.X, Y * Field.CellSize - Local.Y).Size();
+				if (Distance <= Radius)
+				{
+					Func(X, Y, Distance);
+				}
+			}
+		}
+	}
+}
+
+void UMilWorldDescription::PaintSurfaceCircle(FGameplayTag Surface, FVector2D WorldCenter, float Radius)
+{
+	if (!SurfaceMap.IsValid() || !Surface.IsValid() || Radius <= 0.f)
+	{
+		return;
+	}
+	int32 Index = SurfaceMap.Legend.IndexOfByKey(Surface);
+	if (Index == INDEX_NONE)
+	{
+		Index = SurfaceMap.Legend.Add(Surface);
+	}
+	const FVector2D Local = WorldCenter - OriginCm();
+	const int32 Range = FMath::CeilToInt(Radius / SurfaceMap.CellSize);
+	const int32 Cx = FMath::FloorToInt(Local.X / SurfaceMap.CellSize);
+	const int32 Cy = FMath::FloorToInt(Local.Y / SurfaceMap.CellSize);
+	for (int32 Y = Cy - Range; Y <= Cy + Range; ++Y)
+	{
+		for (int32 X = Cx - Range; X <= Cx + Range; ++X)
+		{
+			// naechster Punkt des Zellrechtecks zum Kreismittelpunkt: so wird jede beruehrte Zelle gefaerbt
+			const FVector2D Min(X * SurfaceMap.CellSize, Y * SurfaceMap.CellSize);
+			const FVector2D Max = Min + FVector2D(SurfaceMap.CellSize, SurfaceMap.CellSize);
+			const FVector2D Closest(FMath::Clamp(Local.X, Min.X, Max.X), FMath::Clamp(Local.Y, Min.Y, Max.Y));
+			if (FVector2D::Distance(Closest, Local) <= Radius)
+			{
+				SurfaceMap.SetCell(X, Y, Index);
+			}
+		}
+	}
+}
+
+void UMilWorldDescription::PaintSurfaceLine(FGameplayTag Surface, const TArray<FVector2D>& Points, float Width)
+{
+	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	{
+		const float Length = FVector2D::Distance(Points[k], Points[k + 1]);
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / FMath::Max(100.f, Width * 0.4f)));
+		for (int32 Step = 0; Step <= Steps; ++Step)
+		{
+			PaintSurfaceCircle(Surface, FMath::Lerp(Points[k], Points[k + 1], static_cast<float>(Step) / Steps), Width * 0.5f);
+		}
+	}
+}
+
+void UMilWorldDescription::AddRoad(const TArray<FVector2D>& Points, int32 RoadClass, float Width, bool bGradeTerrain)
+{
+	if (Points.Num() < 2)
+	{
+		return;
+	}
+	FMilWorldRoad Road;
+	Road.Points = Points;
+	Road.RoadClass = FMath::Clamp(RoadClass, 0, 3);
+	Road.Width = Width;
+	Roads.Add(Road);
+	if (!bGradeTerrain || !HeightField.IsValid())
+	{
+		return;
+	}
+	// Trasse planieren: Laengsprofil des Gelaendes abtasten, gleitend mitteln (die Strasse folgt dem Gelaende, nur
+	// ohne Buckel und Mulden) und den Streifen daran angleichen - mit Boeschung nach aussen
+	const float Half = FMath::Max(200.f, (Width > 0.f ? Width : 700.f) * 0.5f);
+	const float Step = FMath::Max(100.f, HeightField.CellSize * 0.5f);
+	TArray<FVector2D> Profile;		// abgetastete Punkte
+	TArray<float> Heights;
+	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	{
+		const float Length = FVector2D::Distance(Points[k], Points[k + 1]);
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / Step));
+		for (int32 n = (k == 0 ? 0 : 1); n <= Steps; ++n)
+		{
+			const FVector2D Point = FMath::Lerp(Points[k], Points[k + 1], static_cast<float>(n) / Steps);
+			Profile.Add(Point);
+			Heights.Add(HeightAt(FVector(Point.X, Point.Y, 0.f)));
+		}
+	}
+	// gleitendes Mittel ueber rund 100 m Strecke
+	const int32 Window = FMath::Clamp(FMath::RoundToInt(10000.f / Step), 1, 32);
+	TArray<float> Smoothed;
+	Smoothed.SetNumUninitialized(Heights.Num());
+	for (int32 n = 0; n < Heights.Num(); ++n)
+	{
+		float Sum = 0.f;
+		int32 Count = 0;
+		for (int32 m = FMath::Max(0, n - Window); m <= FMath::Min(Heights.Num() - 1, n + Window); ++m)
+		{
+			Sum += Heights[m];
+			++Count;
+		}
+		Smoothed[n] = Sum / FMath::Max(1, Count);
+	}
+	for (int32 n = 0; n < Profile.Num(); ++n)
+	{
+		const float Target = Smoothed[n];
+		const FVector2D Local = Profile[n] - OriginCm();
+		ForEachSampleInRadius(HeightField, Local, Half * 2.f, [this, Target, Half](int32 X, int32 Y, float Distance)
+		{
+			// in der Fahrbahn voll, daneben auslaufend (Boeschung)
+			const float Weight = Distance <= Half ? 1.f : FMath::Clamp(1.f - (Distance - Half) / Half, 0.f, 1.f);
+			HeightField.SetSample(X, Y, FMath::Lerp(HeightField.SampleAt(X, Y), Target, Weight));
+		});
+	}
+}
+
+int32 UMilWorldDescription::AddRiver(const TArray<FVector2D>& Points, float Width, float Depth)
+{
+	if (Points.Num() < 2 || !HeightField.IsValid() || Width <= 0.f)
+	{
+		return 0;
+	}
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	const float Half = Width * 0.5f;
+	int32 Changed = 0;
+	// Bett schneiden: V-Profil, in der Mitte Depth tief, am Ufer auslaufend; die Sohle faellt mit dem Gelaende
+	for (int32 k = 0; k + 1 < Points.Num(); ++k)
+	{
+		const FVector2D A = Points[k], B = Points[k + 1];
+		const float Length = FVector2D::Distance(A, B);
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / FMath::Max(100.f, HeightField.CellSize * 0.5f)));
+		for (int32 Step = 0; Step <= Steps; ++Step)
+		{
+			const float Alpha = static_cast<float>(Step) / Steps;
+			const FVector2D Point = FMath::Lerp(A, B, Alpha);
+			const float Bed = HeightAt(FVector(Point.X, Point.Y, 0.f)) - Depth;
+			const FVector2D Local = Point - OriginCm();
+			ForEachSampleInRadius(HeightField, Local, Half, [this, Bed, Half, Depth, &Changed](int32 X, int32 Y, float Distance)
+			{
+				const float Wanted = Bed + Depth * FMath::Square(Distance / Half);	// Mitte am tiefsten
+				if (HeightField.SampleAt(X, Y) > Wanted)
+				{
+					HeightField.SetSample(X, Y, Wanted);
+					++Changed;
+				}
+			});
+		}
+	}
+	if (Water.IsValid())
+	{
+		PaintSurfaceLine(Water, Points, Width);
+	}
+	return Changed;
+}
+
+void UMilWorldDescription::AddStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw)
+{
+	if (!Definition)
+	{
+		return;
+	}
+	FMilWorldStructure Entry;
+	Entry.Definition = Definition;
+	Entry.Location = WorldLocation;
+	Entry.Yaw = Yaw;
+	Structures.Add(Entry);
+}
+
+int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten)
+{
+	if (!Block)
+	{
+		return 0;
+	}
+	if (bFlatten)
+	{
+		FlattenArea(WorldCenter, FMath::Max(Block->HalfExtent.X, Block->HalfExtent.Y) * 1.2f);
+	}
+	const FVector Origin(WorldCenter.X, WorldCenter.Y, 0.f);
+	int32 Count = 0;
+	for (const FMilSettlementEntry& Entry : Block->Entries)
+	{
+		const FTransform Transform = MilSim::Settlement::EntryTransform(Origin, Yaw, Entry.Offset, Entry.Yaw);
+		AddStructure(const_cast<UMilStructureDefinition*>(Entry.Structure.Get()),
+			FVector2D(Transform.GetLocation().X, Transform.GetLocation().Y), Transform.Rotator().Yaw);
+		++Count;
+	}
+	// Strassenstreifen des Bausteins als Ortsstrassen
+	const float Radians = FMath::DegreesToRadians(Yaw);
+	const float Cos = FMath::Cos(Radians), Sin = FMath::Sin(Radians);
+	for (const FMilSettlementRoad& Road : Block->Roads)
+	{
+		const FVector2D RoadCenter(WorldCenter.X + Cos * Road.Offset.X - Sin * Road.Offset.Y,
+			WorldCenter.Y + Sin * Road.Offset.X + Cos * Road.Offset.Y);
+		const float RoadYaw = FMath::DegreesToRadians(Yaw + Road.Yaw);
+		const FVector2D Along(FMath::Cos(RoadYaw) * Road.HalfExtent.X, FMath::Sin(RoadYaw) * Road.HalfExtent.X);
+		AddRoad({ RoadCenter - Along, RoadCenter + Along }, 2, Road.HalfExtent.Y * 2.f, false);
+	}
+	return Count;
+}
+
+void UMilWorldDescription::FlattenArea(FVector2D WorldCenter, float Radius, float Height)
+{
+	if (!HeightField.IsValid() || Radius <= 0.f)
+	{
+		return;
+	}
+	const FVector2D Local = WorldCenter - OriginCm();
+	float Target = Height;
+	if (Target < 0.f)
+	{
+		double Sum = 0.0;
+		int32 Count = 0;
+		ForEachSampleInRadius(HeightField, Local, Radius, [this, &Sum, &Count](int32 X, int32 Y, float)
+		{
+			Sum += HeightField.SampleAt(X, Y);
+			++Count;
+		});
+		if (Count == 0)
+		{
+			return;
+		}
+		Target = static_cast<float>(Sum / Count);
+	}
+	// innen eben, zum Rand hin auslaufend
+	ForEachSampleInRadius(HeightField, Local, Radius * 1.5f, [this, Target, Radius](int32 X, int32 Y, float Distance)
+	{
+		const float Weight = Distance <= Radius ? 1.f : FMath::Clamp(1.f - (Distance - Radius) / (Radius * 0.5f), 0.f, 1.f);
+		HeightField.SetSample(X, Y, FMath::Lerp(HeightField.SampleAt(X, Y), Target, Weight));
+	});
+}
+
+void UMilWorldDescription::SmoothArea(FVector2D WorldCenter, float Radius, int32 Iterations)
+{
+	if (!HeightField.IsValid() || Radius <= 0.f)
+	{
+		return;
+	}
+	const FVector2D Local = WorldCenter - OriginCm();
+	for (int32 Pass = 0; Pass < FMath::Max(1, Iterations); ++Pass)
+	{
+		TArray<TTuple<int32, int32, float>> Updates;
+		ForEachSampleInRadius(HeightField, Local, Radius, [this, &Updates](int32 X, int32 Y, float)
+		{
+			const float Average = 0.2f * (HeightField.SampleAt(X, Y) + HeightField.SampleAt(X - 1, Y) + HeightField.SampleAt(X + 1, Y)
+				+ HeightField.SampleAt(X, Y - 1) + HeightField.SampleAt(X, Y + 1));
+			Updates.Add(MakeTuple(X, Y, Average));
+		});
+		for (const TTuple<int32, int32, float>& Update : Updates)
+		{
+			HeightField.SetSample(Update.Get<0>(), Update.Get<1>(), Update.Get<2>());
+		}
+	}
+}
+
+void UMilWorldDescription::SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName)
+{
+	FMilWorldZone Zone;
+	Zone.Side = Side;
+	Zone.Center = WorldCenter;
+	Zone.Extent = Extent;
+	Zone.DisplayName = ZoneName;
+	if (Side >= 0)
+	{
+		if (FMilWorldZone* Existing = Zones.FindByPredicate([Side](const FMilWorldZone& Z) { return Z.Side == Side; }))
+		{
+			*Existing = Zone;
+			return;
+		}
+	}
+	Zones.Add(Zone);
+}
+
+void UMilWorldDescription::ClearZones()
+{
+	Zones.Reset();
 }
 
 FPrimaryAssetId UMilWorldDescription::GetPrimaryAssetId() const

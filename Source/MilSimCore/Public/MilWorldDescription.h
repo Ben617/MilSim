@@ -14,6 +14,7 @@
 // Suedwest-Ecke (kleinstes X/Y), in cm.
 
 class UMilStructureDefinition;
+class UMilSettlementBlock;
 
 // Hoehenfeld: Stuetzstellen im festen Raster, Hoehen als 16 Bit zwischen MinHeight und MinHeight + HeightRange
 USTRUCT(BlueprintType)
@@ -187,6 +188,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World|Streaming", meta = (ClampMin = "5000", Units = "Centimeters"))
 	float NavInvokerRadius = 60000.f;
 
+	// Vorschaubild fuer das Menue (W-M4); wird vom Weltbau-Werkzeug erzeugt
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TSoftObjectPtr<class UTexture2D> Preview;
+
 	// Groesse in Metern (Anzeige; folgt dem Hoehenfeld)
 	FVector2D SizeMeters() const { return HeightField.SizeCm() / 100.f; }
 	// Suedwest-Ecke in Weltkoordinaten
@@ -200,9 +205,25 @@ public:
 	float SlopeDegreesAt(const FVector& World) const;
 	FGameplayTag SurfaceAt(const FVector& World) const;
 
-	// Pruefung (W-M1): Hoehenfeld und Flaechenkarte vorhanden und passend, Strassen und Bauwerke innerhalb der Karte,
-	// je Seite hoechstens ein Aufstellungsraum, Raeume innerhalb der Karte. Liefert true, wenn nichts zu beanstanden ist.
+	// Fahrtkosten einer Zelle fuer die grobe Wegsuche (W-M3/W-M4): 0 = unpassierbar. CellSize ist die Kantenlaenge
+	// des Kostenrasters (Strassen zaehlen zellenweise).
+	float CoarseCost(const FVector& World, float MaxSlopeDegrees, float CellSize) const;
+	// Hoechstzahl untersuchter Zellen der groben Wegsuche
+	static constexpr int32 CoarsePathMaxNodes = 20000;
+	// Grober Weg ueber das Kostenraster (ohne Navmesh, ohne Welt); liefert die Wegpunkte ohne den Startpunkt.
+	bool FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, float CellSize, TArray<FVector>& OutPoints) const;
+	// Gibt es ueberhaupt einen Weg? (Pruefwerkzeug W-M4)
+	UFUNCTION(BlueprintCallable, Category = "World|Pruefung")
+	bool IsReachable(FVector2D From, FVector2D To, float MaxSlopeDegrees = 30.f) const;
+
+	// Pruefung (W-M1, erweitert in W-M4): Hoehenfeld und Flaechenkarte vorhanden und passend, Strassen und Bauwerke
+	// innerhalb der Karte und nicht im Wasser, je Seite hoechstens ein Aufstellungsraum, Raeume innerhalb der Karte
+	// und voneinander erreichbar. Liefert true, wenn nichts zu beanstanden ist.
 	bool Validate(TArray<FString>& OutProblems) const;
+
+	// Pruefung fuer Werkzeuge und Skripte (Python): Liste der Beanstandungen, leer = in Ordnung
+	UFUNCTION(BlueprintCallable, Category = "World|Pruefung")
+	TArray<FString> CheckWorld() const;
 
 	// --- Werkzeuge fuer den Weltbau von Hand (W-M1/W-M4); der richtige Generator kommt mit W-M5 ---
 
@@ -222,6 +243,48 @@ public:
 	// Rechteck in der Flaechenkarte faerben (Weltkoordinaten)
 	UFUNCTION(BlueprintCallable, Category = "World")
 	void PaintSurfaceRect(FGameplayTag Surface, FVector2D WorldCenter, FVector2D Extent);
+
+	// --- Weltbau-Werkzeuge (W-M4): alles arbeitet auf der Beschreibung, der Weltbauer macht daraus die Karte ---
+
+	// Kreisflaeche faerben
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void PaintSurfaceCircle(FGameplayTag Surface, FVector2D WorldCenter, float Radius);
+
+	// Flaeche entlang eines Linienzugs faerben (Breite = Gesamtbreite), z. B. Hecken, Uferstreifen
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void PaintSurfaceLine(FGameplayTag Surface, const TArray<FVector2D>& Points, float Width);
+
+	// Strasse zeichnen; bGradeTerrain planiert die Trasse (Hoehen entlang der Linie glaetten, Querprofil eben)
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void AddRoad(const TArray<FVector2D>& Points, int32 RoadClass, float Width, bool bGradeTerrain = true);
+
+	// Fluss zeichnen: schneidet ein Bett ins Hoehenfeld (Tiefe in cm) und faerbt die Flaeche als Wasser;
+	// liefert die Zahl der veraenderten Stuetzstellen
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 AddRiver(const TArray<FVector2D>& Points, float Width, float Depth);
+
+	// Einzelnes Bauwerk setzen
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void AddStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw);
+
+	// Ortschaftsbaustein setzen (Bauwerke und Ortsstrassen des Bausteins); bFlatten ebnet den Bauplatz ein
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten = true);
+
+	// Flaeche einebnen; Height < 0 nimmt die mittlere Hoehe der Flaeche
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void FlattenArea(FVector2D WorldCenter, float Radius, float Height = -1.f);
+
+	// Flaeche glaetten (Mittelwert der Nachbarn, mehrere Durchgaenge)
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void SmoothArea(FVector2D WorldCenter, float Radius, int32 Iterations = 1);
+
+	// Aufstellungsraum bzw. Ziel setzen (Seite >= 0 ersetzt den vorhandenen Raum dieser Seite, -1 fuegt ein Ziel an)
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName);
+
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	void ClearZones();
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

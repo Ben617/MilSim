@@ -87,7 +87,6 @@ public:
 private:
 	void UpdateInterestPoints();
 	void UpdateInvokers();
-	bool IsRoadCell(const FIntPoint& Cell) const;
 
 	TWeakObjectPtr<const UMilWorldDescription> Description;
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
@@ -95,7 +94,6 @@ private:
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
 	TArray<FVector> InterestPoints;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Invokers;
-	TSet<FIntPoint> RoadCells;		// Zellen der Fernwegplanung, durch die eine Strasse laeuft
 	float StreamingCooldown = 0.f;
 	int32 StreamingChanges = 0;
 };

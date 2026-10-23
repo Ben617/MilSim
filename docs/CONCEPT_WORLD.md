@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-21. **Entscheidungen getroffen (§9), W-M1 bis W-M3 umgesetzt (§11, §12).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M4 umgesetzt (§11 – §13).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -71,7 +71,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M1 Weltbeschreibung und Weltbauer – **umgesetzt** | `UMilWorldDescription`, Weltbauer (Gelände aus Höhenfeld, Flächenkarte, Straßen, Bauwerke, Navmesh zur Laufzeit); Übungskarte `L_World_Test` als Beschreibung | `MilSim.Game.Integration.WorldBuild` |
 | W-M2 Relief in der Simulation – **umgesetzt** | Höhe im Freiraum-Cache, Sicht über Gelände, Fahrzeugsteigung, Untergrund aus der Flächenkarte | `MilSim.Game.Integration.WorldRelief` |
 | W-M3 Große Karte – **umgesetzt** | Gelände-Streaming in Kacheln, Navmesh nur um Navigations-Rufer, grobe Fernwegplanung, **20 × 40 km** Hand-Karte `L_World_Brigade` (World Partition offen, siehe §12) | `MilSim.Game.Integration.WorldLargeMap` |
-| W-M4 Weltbau-Werkzeuge | Editor-Werkzeuge (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Räume/Ziele), Validierung, Vorschaubild | Sichttest: Karte bauen |
+| W-M4 Weltbau-Werkzeuge – **umgesetzt** | Werkzeuge an der Weltbeschreibung (Straßen/Flüsse zeichnen, Ortschaften setzen, Flächen malen, Gelände formen, Räume/Ziele), erweiterte Prüfung, Vorschaubild, Karte aus der Beschreibung | `MilSim.Core.World.Tools`, `MilSim.Game.Integration.WorldHandmade`; Sichttest `L_World_Valley` |
 | W-M5 Generator: Relief und Wasser | Rauschen, Erosion, Flüsse, Seen, Furten (Core, Startwert) | Test: reproduzierbar, Flüsse fließen bergab |
 | W-M6 Generator: Siedlungen und Straßen | Orte, Straßennetz mit Brücken, Bebauung | Test: alle Orte verbunden, Brücken an Kreuzungen |
 | W-M7 Generator: Landnutzung und Spielinfo | Wald, Felder, Hecken, Schnee; Aufstellungsräume und Ziele; Validierung | Test: Räume erreichbar |
@@ -195,3 +195,44 @@ Kollision (Sicht und Höhe rechnen gegen das Höhenfeld, Geschosse und Spurabfra
 Straßen werden nicht gestreamt; die Fernwegplanung kennt keine Brücken (Wasser gilt als gesperrt, der Navmesh-Teil
 löst das lokal) und plant mit festen 30° statt mit der Steigung des jeweiligen Fahrzeugs; kein Lastfall auf der
 großen Karte (kommt mit W-M9).
+
+## 13. Ergebnis W-M4 Weltbau-Werkzeuge (2026-10-23)
+
+Die Werkzeuge sitzen dort, wo die Daten liegen: **an der Weltbeschreibung** (`UMilWorldDescription`, MilSimCore) und
+damit ohne Welt testbar und aus Python erreichbar. Nur was den Editor braucht, liegt in `UMilWorldEditorLibrary`
+(MilSimEditor). Dieselben Aufrufe stehen später hinter den Knöpfen des Karteneditors im Menü (W-M9).
+
+| Werkzeug | Wirkung |
+|---|---|
+| `InitGrid`, `AddHill`, `FlattenArea`, `SmoothArea` | Gelände formen: Raster anlegen, Höhen aufschütten, Flächen einebnen (mit Auslauf nach außen) und glätten |
+| `AddRoad` | Straße als Linienzug; **planiert die Trasse**: Längsprofil des Geländes abtasten, über rund 100 m gleitend mitteln, Fahrbahn darauf legen, daneben Böschung. Die Straße folgt dem Gelände, nur ohne Buckel und Mulden |
+| `AddRiver` | Flussbett ins Höhenfeld schneiden (V-Profil, Sohle folgt dem Gefälle) und die Fläche als Wasser malen |
+| `PaintSurfaceRect/Circle/Line` | Flächen malen (Wald, Schlamm, Schnee, Hecken); gefärbt wird **jede berührte Zelle**, späteres Malen überschreibt früheres |
+| `AddStructure`, `PlaceSettlement` | einzelne Bauwerke bzw. Ortschaftsbausteine (Gebäude **und** Ortsstraßen des Bausteins); ebnet den Bauplatz ein |
+| `SetZone`, `ClearZones` | Aufstellungsräume (je Seite einer, wird ersetzt) und Ziele |
+| `CheckWorld` | Prüfliste für Skripte und Werkzeuge |
+| `MilWorldEditorLibrary.SaveWorld` | Beschreibung speichern |
+| `MilWorldEditorLibrary.CreatePreview` | **Vorschaubild**: Draufsicht mit Schummerung aus dem Höhenfeld, Farbe nach Untergrund, Straßen hell, Bauwerke als Punkte, Räume blau/rot/gelb umrandet; wird als Textur neben der Beschreibung gespeichert und dort eingetragen |
+| `MilWorldEditorLibrary.CreateMapForWorld` | **Karte aus der Beschreibung**: leere Karte mit Weltbauer, Licht, Himmel, PlayerStart, NavMeshBoundsVolume; auf großen Karten 128-m-Navmesh-Kacheln. Ersetzt das bisherige Abtippen in jedem Kartenskript |
+
+**Prüfung erweitert** (`Validate`): zusätzlich zu W-M1 meldet sie jetzt **Gebäude im Wasser** (Brücken und Furten
+dürfen dort stehen) und **nicht verbundene Räume** – die beiden Aufstellungsräume und jedes Ziel müssen über Land
+erreichbar sein (`IsReachable`, grobes Kostenraster von einem Vierzigstel der Kartenseite, 20 m bis 400 m).
+
+**Kostenraster genauer** (wirkt auch auf die Fernwegplanung aus W-M3): Jede Zelle wird an fünf Punkten abgetastet,
+damit ein schmaler Bach nicht zwischen zwei Abtastpunkten hindurchfällt und zuverlässig sperrt; **Brücken und Furten
+in der Zelle machen sie wieder passierbar** (vorher war Wasser immer eine Sperre). Kosten und Wege rechnet jetzt
+ausschließlich die Beschreibung – `UMilWorldSubsystem` ruft sie nur noch auf, damit Prüfwerkzeug und Spiel dieselbe
+Antwort geben.
+
+**Beispiel und Sichttest:** `Scripts/Python/create_world_handmade.py` baut mit genau diesen Werkzeugen
+`DA_World_Valley` und `L_World_Valley` – Tal 2,4 × 1,8 km, Bach von Nord nach Süd (624 abgesenkte Stützstellen),
+Straßenbrücke und Furt, Dorf aus drei Ortschaftsbausteinen (25 Gebäude), Wald, Schlamm, Hecken, Räume West/Ost und
+zwei Ziele; Prüfung ohne Beanstandung, Vorschaubild 512 × 384.
+
+**Bekannte Einschränkungen:** Die Werkzeuge sind Funktionsaufrufe (Skript bzw. später Menü), **kein interaktiver
+Editor-Modus** – Splines zieht man noch nicht mit der Maus, es gibt keine Rückgängig-Funktion und keine Vorschau
+während des Zeichnens (das gehört zum Karteneditor in W-M9). Das Vorschaubild ist eine einfache Schummerung ohne
+Beschriftung und wird nicht automatisch aktualisiert; die Erreichbarkeitsprüfung ist grob (Rasterweite, fünf Proben je
+Zelle) und kennt keine Tragfähigkeit der Brücken; Flüsse bekommen keine Uferböschung und keine automatischen Furten;
+`PlaceSettlement` prüft nicht, ob der Bauplatz frei ist.
