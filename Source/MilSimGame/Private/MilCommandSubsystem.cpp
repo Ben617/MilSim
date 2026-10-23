@@ -589,7 +589,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Attack)
 		{
-			ExecuteAttack(Units, Pending.Request.TargetUnit);
+			ExecuteAttack(Units, Pending.Request.TargetUnit, Pending.Request.TargetVehicle);
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_SetROE)
@@ -1536,16 +1536,19 @@ void UMilCommandSubsystem::ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, 
 	UE_LOG(LogMilSimCommand, Log, TEXT("Haltung %s: %d von %d Einheiten wechseln"), *Posture.ToString(), Changed, Units.Num());
 }
 
-void UMilCommandSubsystem::ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target)
+void UMilCommandSubsystem::ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target, FMilVehicleId TargetVehicle)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	for (const FMilUnitId Unit : Units)
 	{
 		FMilUnitCombat* Combat = Store.FindCombatMutable(Unit);
+		// Ein Angriffsbefehl hat genau ein Ziel: Soldat oder Fahrzeug
 		Combat->OrderedTarget = Target;
+		Combat->OrderedTargetVehicle = TargetVehicle;
 		Combat->SearchCooldown = 0.f; // sofort neu bewerten (Sichtlinie)
 	}
-	UE_LOG(LogMilSimCommand, Log, TEXT("Angriff auf %s durch %d Einheiten"), *Target.ToString(), Units.Num());
+	UE_LOG(LogMilSimCommand, Log, TEXT("Angriff auf %s durch %d Einheiten"),
+		TargetVehicle.IsValid() ? *TargetVehicle.ToString() : *Target.ToString(), Units.Num());
 }
 
 void UMilCommandSubsystem::ExecuteROECommand(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE)

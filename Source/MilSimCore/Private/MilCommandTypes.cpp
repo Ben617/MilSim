@@ -90,9 +90,10 @@ namespace MilSim::Commands
 				return EMilCommandRejectReason::InvalidTarget;
 			}
 		}
-		if (Request.CommandType == MilSimTags::Command_Attack)
+		if (Request.CommandType == MilSimTags::Command_Attack && !Request.TargetVehicle.IsValid())
 		{
-			// Ziel muss existieren, gegnerisch und handlungsfaehig sein
+			// Ziel muss existieren, gegnerisch und handlungsfaehig sein. Ein Fahrzeugziel pruefen die Fahrzeugdaten
+			// im Spielmodul (dieses Modul kennt nur den Einheiten-Store).
 			const FMilUnitIdentity* Target = Store.FindIdentity(Request.TargetUnit);
 			if (!Target || Target->Faction == Request.IssuerFaction || !Store.CanAct(Request.TargetUnit))
 			{

@@ -205,11 +205,22 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		{
 			Combat[i].OrderedTarget = FMilUnitId();
 		}
+		if (Combat[i].OrderedTargetVehicle.IsValid())
+		{
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			const int32 V = VStore.IndexOf(Combat[i].OrderedTargetVehicle);
+			if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed)
+			{
+				Combat[i].OrderedTargetVehicle = FMilVehicleId();
+			}
+		}
 		if (Combat[i].TargetVehicle.IsValid())
 		{
 			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
 			const int32 V = VStore.IndexOf(Combat[i].TargetVehicle);
-			if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed || Combat[i].Target.IsValid()
+			// Ein befohlenes Fahrzeug bleibt Ziel, auch wenn ein Soldat naeher ist
+			const bool bOrdered = Combat[i].OrderedTargetVehicle == Combat[i].TargetVehicle;
+			if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed || (Combat[i].Target.IsValid() && !bOrdered)
 				|| FVector::Dist(Bases[i], VStore.GetTransforms()[V].Location) > Store.GetWeaponStats()[i].MaxRange)
 			{
 				Combat[i].TargetVehicle = FMilVehicleId();
@@ -363,6 +374,22 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			}
 		}
 		UnitCombat.Target = MilSim::Ballistics::SelectTarget(Visible, UnitCombat.OrderedTarget, Focus, UnitCombat.Target);
+		// Befohlenes Fahrzeug (Angriffsbefehl auf ein gegnerisches Fahrzeug): geht allem anderen vor, solange es lebt
+		// und die Waffe es erreicht - genauso wie ein befohlener Soldat.
+		if (UnitCombat.OrderedTargetVehicle.IsValid())
+		{
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			const int32 Ordered = VStore.IndexOf(UnitCombat.OrderedTargetVehicle);
+			if (Ordered != INDEX_NONE && !VStore.GetStates()[Ordered].bDestroyed
+				&& Weapon.Penetration >= VStore.GetDefinitions()[Ordered]->Armor.Minimum()
+				&& CanEngageAirTarget(Ordered, Weapon.AirReach, static_cast<float>(FVector::Dist(Bases[i], VStore.GetTransforms()[Ordered].Location)), SightRange)
+				&& FVector::Dist(Bases[i], VStore.GetTransforms()[Ordered].Location) <= Weapon.MaxRange)
+			{
+				UnitCombat.Target = FMilUnitId();
+				UnitCombat.TargetVehicle = UnitCombat.OrderedTargetVehicle;
+				continue;
+			}
+		}
 		if (!UnitCombat.Target.IsValid() && LineOfSightBudget > 0)
 		{
 			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
@@ -639,7 +666,8 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 			AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
 		}
 		const bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill || bAreaFire || UnitCombat.FireMode != EMilFireMode::Normal
-			|| (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target);
+			|| (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target)
+			|| (UnitCombat.OrderedTargetVehicle.IsValid() && UnitCombat.OrderedTargetVehicle == UnitCombat.TargetVehicle);
 		if (!bMayFire)
 		{
 			continue;
@@ -979,6 +1007,26 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				Station.SearchCooldown += bHasTarget ? 2.f : 1.f;
 				Station.TargetUnit = FMilUnitId();
 				Station.TargetVehicle = FMilVehicleId();
+				// Befohlenes Fahrzeugziel des Richtschuetzen (Angriffsbefehl auf ein gegnerisches Fahrzeug): Vorrang
+				// vor der eigenen Zielsuche, solange die Station es erreicht und durchschlaegt.
+				if (const FMilVehicleId Ordered = Store.GetCombat()[GunnerIndex].OrderedTargetVehicle; Ordered.IsValid())
+				{
+					const int32 OrderedIndex = VStore.IndexOf(Ordered);
+					float BestPenetration = Station.Stats.Penetration;
+					for (const FMilAmmoLoad& Load : StationDef.Ammo)
+					{
+						BestPenetration = FMath::Max(BestPenetration, Load.Ammo ? Load.Ammo->Penetration : 0.f);
+					}
+					if (OrderedIndex != INDEX_NONE && !VStore.GetStates()[OrderedIndex].bDestroyed
+						&& VStore.GetIdentities()[OrderedIndex].Faction != Faction
+						&& BestPenetration >= VStore.GetDefinitions()[OrderedIndex]->Armor.Minimum()
+						&& FVector::Dist(Muzzle, VStore.GetTransforms()[OrderedIndex].Location) <= Station.Stats.MaxRange
+						&& CanEngageAirTarget(OrderedIndex, StationDef.Weapon ? StationDef.Weapon->Stats.AirReach : EMilAirReach::None,
+							static_cast<float>(FVector::Dist(Muzzle, VStore.GetTransforms()[OrderedIndex].Location)), SightRange))
+					{
+						Station.TargetVehicle = Ordered;
+					}
+				}
 				auto SearchVehicles = [&](bool bAirTargets)
 				{
 					float BestPenetration = Station.Stats.Penetration;
@@ -1013,7 +1061,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 						}
 					}
 				};
-				if (StationDef.bAirOnly || StationDef.bPreferAir)
+				if (!Station.TargetVehicle.IsValid() && (StationDef.bAirOnly || StationDef.bPreferAir))
 				{
 					SearchVehicles(true); // Flugabwehr (A-M7): Luftziele zuerst
 				}
@@ -1105,7 +1153,10 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 			Station.Yaw = FRotator::NormalizeAxis(Station.Yaw + Turn);
 			const float AimError = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw + Station.Yaw, DesiredWorldYaw));
 			// Feuer frei des Bedieners; ausgerichtet; Munition der gewaehlten Sorte (Fahrzeug: hoechster Durchschlag, sonst erste Sorte)
-			if (Store.GetCombat()[GunnerIndex].ROE != MilSimTags::ROE_FireAtWill || AimError > 3.f)
+			// Feuer halten: nur auf ein befohlenes Fahrzeugziel wird trotzdem geschossen (wie beim Soldaten)
+			const bool bOrderedStationTarget = Store.GetCombat()[GunnerIndex].OrderedTargetVehicle.IsValid()
+				&& Store.GetCombat()[GunnerIndex].OrderedTargetVehicle == Station.TargetVehicle;
+			if ((Store.GetCombat()[GunnerIndex].ROE != MilSimTags::ROE_FireAtWill && !bOrderedStationTarget) || AimError > 3.f)
 			{
 				continue;
 			}

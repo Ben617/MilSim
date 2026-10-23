@@ -10,6 +10,7 @@ enum class EMilContextTarget : uint8
 	None,      // nichts Gueltiges (z. B. Himmel)
 	Ground,
 	Enemy,     // gegnerische, handlungsfaehige Einheit
+	EnemyVehicle, // gegnerisches Fahrzeug (wie ein gegnerischer Soldat: Feuer, Angreifen, Niederhalten)
 	Friendly,  // eigene/verbuendete Einheit
 	OwnVehicle, // eigenes Fahrzeug (P5-M3)
 };
@@ -35,6 +36,7 @@ namespace MilSim::Context
 {
 	// Regeln:
 	//   Gegner:        Rechtsklick = Feuer auf Ziel (Attack), Strg = Angreifen (Assault, Vorgehen auf das Ziel)
+	//   gegn. Fahrzeug: wie Gegner, nur ist das Ziel das Fahrzeug
 	//   Boden/Freund:  Rechtsklick = Bewegen, Shift = schnell bewegen, Strg = Angreifen (auf den Ort), Alt = Verteidigen
 	//   eigenes Fahrzeug: Rechtsklick = Einsteigen (P5-M3)
 	//   sonst:         ungueltig

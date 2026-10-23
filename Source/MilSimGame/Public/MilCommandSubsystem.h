@@ -85,7 +85,7 @@ private:
 	void ExecuteFormTeam(TConstArrayView<FMilUnitId> Units);
 	void ExecuteReload(TConstArrayView<FMilUnitId> Units);
 	void ExecuteSetPosture(TConstArrayView<FMilUnitId> Units, const FGameplayTag& Posture);
-	void ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target);
+	void ExecuteAttack(TConstArrayView<FMilUnitId> Units, FMilUnitId Target, FMilVehicleId TargetVehicle = FMilVehicleId());
 	void ExecuteSetROE(TConstArrayView<FMilUnitId> Units, const FGameplayTag& ROE);
 	// Befehl Einsatzregel (K-M3): vollstaendig gewaehlte Verbaende erhalten die Regel als eigene, einzeln gewaehlte Soldaten eine
 	// eigene Einstellung; MilSim.ROE.Inherit loescht sie. Danach wirksame Regel der betroffenen Soldaten neu bestimmen

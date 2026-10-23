@@ -132,6 +132,11 @@ struct MILSIMCORE_API FMilUnitCombat
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilVehicleId TargetVehicle;
 
+	// Befohlenes Fahrzeugziel (Angriffsbefehl auf ein gegnerisches Fahrzeug) - wird wie ein befohlener Soldat
+	// auch bei "Feuer halten" bekaempft und bleibt bestehen, bis das Fahrzeug zerstoert oder der Befehl ersetzt ist
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilVehicleId OrderedTargetVehicle;
+
 	// Zeit bis zur naechsten Zielsuche (gestaffelt)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	float SearchCooldown = 0.f;

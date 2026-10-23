@@ -457,10 +457,22 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 	CursorEnemyVehicle = FMilVehicleId();
 	if (VehicleUnder.IsValid() && (!Identity || VehicleDistance < UnitDistance))
 	{
-		const FMilVehicleIdentity* UnderIdentity = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore().FindIdentity(VehicleUnder);
+		const FMilVehicleStore& UnderStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		const FMilVehicleIdentity* UnderIdentity = UnderStore.FindIdentity(VehicleUnder);
+		const int32 UnderIndex = UnderStore.IndexOf(VehicleUnder);
 		if (UnderIdentity && UnderIdentity->Faction != SelectionComponent->GetPlayerFaction())
 		{
 			CursorEnemyVehicle = VehicleUnder;
+			// Gegnerisches Fahrzeug ist ein Ziel wie ein gegnerischer Soldat (Feuer, Angreifen, Niederhalten);
+			// ein zerstoertes Wrack nicht mehr.
+			if (UnderIndex != INDEX_NONE && !UnderStore.GetStates()[UnderIndex].bDestroyed)
+			{
+				Input.Target = EMilContextTarget::EnemyVehicle;
+				ContextVehicle = VehicleUnder;
+				OutLocation = UnderStore.GetTransforms()[UnderIndex].Location;
+				OutResult = MilSim::Context::Resolve(Input);
+				return OutResult.bValid;
+			}
 		}
 		// Eigenes Fahrzeug (P5-M3): Einsteigen
 		const FMilVehicleStore& VStore = GetWorld()->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
@@ -562,6 +574,13 @@ void AMilPlayerController::UpdateContextPreview()
 	if (ArmedCommand.IsValid())
 	{
 		ContextPreview = GetArmedText() + TEXT(" (Rechtsklick: Ziel)");
+		return;
+	}
+	if (Context.bUsesTargetVehicle && Context.CommandType != MilSimTags::Command_Mount)
+	{
+		// Gegnerisches Fahrzeug: Befehl und Zahl der eigenen Einheiten anzeigen
+		ContextPreview = FString::Printf(TEXT("%s auf Fahrzeug (%d)"), Context.DisplayName,
+			Selected.Num() + SelectionComponent->GetSelectedVehicles().Num());
 		return;
 	}
 	if (Context.bUsesTargetVehicle)
@@ -1732,8 +1751,12 @@ void AMilPlayerController::HandlePlacementClick(const FVector& Location)
 	{
 		return;
 	}
-	// Verband der Aufstellung, zu dem die Auswahl gehoert
-	const FMilOrgId Force = Scenario->FindForceOf(SelectionComponent->GetSelection().GetUnits()[0]);
+	// Verband der Aufstellung, zu dem die Auswahl gehoert. Die Auswahl kann auch nur aus Fahrzeugen bestehen
+	// (ein angeklickter Panzer ohne abgesessene Besatzung) - dann fuehrt das Fahrzeug zum Verband.
+	const TArray<FMilUnitId>& SelectedUnits = SelectionComponent->GetSelection().GetUnits();
+	const TArray<FMilVehicleId>& SelectedVehicles = SelectionComponent->GetSelectedVehicles();
+	const FMilOrgId Force = !SelectedUnits.IsEmpty() ? Scenario->FindForceOf(SelectedUnits[0])
+		: !SelectedVehicles.IsEmpty() ? Scenario->FindForceOfVehicle(SelectedVehicles[0]) : FMilOrgId();
 	if (!Force.IsValid())
 	{
 		SetCommandFeedback(TEXT("Aufstellung: nur eigene Verbaende der Aufstellung lassen sich versetzen"));

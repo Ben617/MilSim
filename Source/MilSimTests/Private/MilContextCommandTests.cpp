@@ -34,6 +34,16 @@ bool FMilContextCommandTest::RunTest(const FString& Parameters)
 	const FMilContextResult Assault = R(EMilContextTarget::Enemy, false, true, false);
 	TestTrue(TEXT("Gegner + Strg -> Angreifen auf die Einheit"), Assault.CommandType == MilSimTags::Command_Assault && Assault.bUsesTargetUnit);
 	TestEqual(TEXT("Anzeigename"), FString(Assault.DisplayName), FString(TEXT("Angreifen")));
+	// Gegnerisches Fahrzeug: dieselben Befehle wie gegen einen Soldaten, Ziel ist das Fahrzeug
+	const FMilContextResult VehicleFire = R(EMilContextTarget::EnemyVehicle, false, false, false);
+	TestTrue(TEXT("gegn. Fahrzeug -> Feuer auf Ziel, Zielfahrzeug"),
+		VehicleFire.CommandType == MilSimTags::Command_Attack && VehicleFire.bUsesTargetVehicle && !VehicleFire.bUsesTargetUnit);
+	TestTrue(TEXT("gegn. Fahrzeug + Strg -> Angreifen"),
+		R(EMilContextTarget::EnemyVehicle, false, true, false).CommandType == MilSimTags::Command_Assault);
+	TestTrue(TEXT("gegn. Fahrzeug + Alt -> Niederhalten"),
+		R(EMilContextTarget::EnemyVehicle, false, false, true).CommandType == MilSimTags::Command_Suppress);
+	TestTrue(TEXT("eigenes Fahrzeug bleibt Einsteigen"),
+		R(EMilContextTarget::OwnVehicle, false, false, false).CommandType == MilSimTags::Command_Mount);
 
 	using namespace MilSim::Orders;
 	TestFalse(TEXT("Feuer auf Ziel ist Sofortbefehl"), GetTraits(MilSimTags::Command_Attack).bIsOrder);

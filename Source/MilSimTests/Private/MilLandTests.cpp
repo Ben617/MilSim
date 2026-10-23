@@ -1158,4 +1158,106 @@ bool FMilCounterDroneTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+// Angriffsbefehl auf ein gegnerisches Fahrzeug (wie auf einen gegnerischen Soldaten): Der befohlene Panzer wird
+// bekaempft, auch bei "Feuer halten"; ohne Befehl schweigt die Waffe. Auch die Waffenstation eines eigenen Fahrzeugs
+// nimmt das befohlene Ziel.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAttackVehicleTest, "MilSim.Game.Integration.AttackVehicle",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAttackVehicleTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, true))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilCombatSubsystem* Combat = C.World->GetSubsystem<UMilCombatSubsystem>();
+
+		// Rot: Flakpanzer (Fahrzeug mit Besatzung). Blau: Panzerabwehrtrupp mit Lenkflugkoerper auf 600 m.
+		// Beide Seiten halten zunaechst das Feuer - sonst schiesst der Flakpanzer den Trupp zusammen, bevor der
+		// Angriffsbefehl geprueft werden kann.
+		const FMilOrgId RedVehicle = C.Spawn(TEXT("DA_Org_AAGunCrew"), C.Red, FVector(30000.f, 0.f, 0.f), 180.f, true);
+		const FMilOrgId BlueTeam = C.Spawn(TEXT("DA_Org_TeamATGM"), C.Blue, FVector(-30000.f, 0.f, 0.f), 0.f);
+		if (!TestTrue(TEXT("Flakpanzer und Panzerabwehrtrupp aufgestellt"),
+			!C.VehiclesOf(RedVehicle).IsEmpty() && !C.UnitsOf(BlueTeam).IsEmpty()))
+		{
+			return true;
+		}
+		const FMilVehicleId Target = C.VehiclesOf(RedVehicle)[0];
+		const TArray<FMilUnitId> BlueUnits = C.UnitsOf(BlueTeam);
+		C.Submit(C.Red, MilSimTags::Command_SetROE, C.UnitsOf(RedVehicle), FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+
+		// Feuer halten: ohne Befehl bleibt das Fahrzeug unbehelligt
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, BlueUnits, FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+		const int32 QuietHits = Combat->GetFactionStats(C.Blue).VehicleHits;
+		C.Simulation->RunStepsImmediately(200);
+		TestEqual(TEXT("bei Feuer halten ohne Befehl kein Treffer auf das Fahrzeug"),
+			Combat->GetFactionStats(C.Blue).VehicleHits, QuietHits);
+		TestTrue(TEXT("der Trupp lebt noch"), C.UnitsOf(BlueTeam).ContainsByPredicate(
+			[&C](FMilUnitId U) { return C.Units->GetStore().CanAct(U); }));
+
+		// Angriffsbefehl auf das gegnerische Fahrzeug
+		const FMilCommandResult Result = C.Submit(C.Blue, MilSimTags::Command_Attack, BlueUnits, C.VehicleLocation(Target),
+			{}, FGameplayTag(), FMilUnitId(), Target);
+		TestTrue(FString::Printf(TEXT("Angriffsbefehl angenommen (%s)"), LexToString(Result.RejectReason)), Result.IsAccepted());
+		bool bOrdered = false;
+		for (const FMilUnitId Unit : BlueUnits)
+		{
+			bOrdered |= C.Units->GetStore().FindCombat(Unit)->OrderedTargetVehicle == Target;
+		}
+		TestTrue(TEXT("befohlenes Fahrzeugziel gesetzt"), bOrdered);
+		const int32 HitsBefore = Combat->GetFactionStats(C.Blue).VehicleHits;
+		int32 Steps = 0;
+		for (; Steps < 1200 && Combat->GetFactionStats(C.Blue).VehicleHits == HitsBefore; ++Steps)
+		{
+			C.Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Treffer auf das befohlene Fahrzeug nach %.1f s"), Steps / 20.f));
+		TestTrue(TEXT("das befohlene Fahrzeug wird trotz Feuer halten bekaempft"),
+			Combat->GetFactionStats(C.Blue).VehicleHits > HitsBefore);
+
+		// Zerstoertes Ziel loescht den Befehl
+		C.Vehicles->GetStoreMutable().GetStatesMutable()[C.Vehicles->GetStore().IndexOf(Target)].bDestroyed = true;
+		C.Simulation->RunStepsImmediately(40);
+		bool bStillOrdered = false;
+		for (const FMilUnitId Unit : BlueUnits)
+		{
+			bStillOrdered |= C.Units->GetStore().FindCombat(Unit)->OrderedTargetVehicle.IsValid();
+		}
+		TestFalse(TEXT("zerstoertes Fahrzeug ist kein Befehlsziel mehr"), bStillOrdered);
+		C.ClearMap();
+
+		// Waffenstation: ein eigener Panzer nimmt das befohlene Fahrzeug als Ziel
+		const FMilOrgId BlueTank = C.Spawn(TEXT("DA_Org_TankCrew"), C.Blue, FVector(-40000.f, 20000.f, 0.f), 0.f, true);
+		const FMilOrgId RedTruck = C.Spawn(TEXT("DA_Org_AAGunCrew"), C.Red, FVector(40000.f, 20000.f, 0.f), 180.f, true);
+		if (TestTrue(TEXT("Panzer und Ziel aufgestellt"), !C.VehiclesOf(BlueTank).IsEmpty() && !C.VehiclesOf(RedTruck).IsEmpty()))
+		{
+			const FMilVehicleId Tank = C.VehiclesOf(BlueTank)[0];
+			const FMilVehicleId Enemy = C.VehiclesOf(RedTruck)[0];
+			const TArray<FMilUnitId> Crew = C.UnitsOf(BlueTank);
+			C.Submit(C.Red, MilSimTags::Command_SetROE, C.UnitsOf(RedTruck), FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+			C.Submit(C.Blue, MilSimTags::Command_SetROE, Crew, FVector::ZeroVector, {}, MilSimTags::ROE_HoldFire);
+			C.Submit(C.Blue, MilSimTags::Command_Attack, Crew, C.VehicleLocation(Enemy), { Tank }, FGameplayTag(), FMilUnitId(), Enemy);
+			const int32 StationShotsBefore = C.Vehicles->GetStore().FindRuntime(Tank)->Stations[0].ShotsFired;
+			C.Simulation->RunStepsImmediately(400);
+			AddInfo(FString::Printf(TEXT("Panzer: %d Schuss auf das befohlene Ziel"),
+				C.Vehicles->GetStore().FindRuntime(Tank)->Stations[0].ShotsFired - StationShotsBefore));
+			TestTrue(TEXT("die Waffenstation bekaempft das befohlene Fahrzeug"),
+				C.Vehicles->GetStore().FindRuntime(Tank)->Stations[0].ShotsFired > StationShotsBefore);
+			TestEqual(TEXT("und zwar genau dieses"), C.Vehicles->GetStore().FindRuntime(Tank)->Stations[0].TargetVehicle, Enemy);
+		}
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

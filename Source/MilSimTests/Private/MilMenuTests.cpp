@@ -420,6 +420,30 @@ bool FMilPlacementPhaseTest::RunTest(const FString& Parameters)
 		Model.CollectUnitsRecursive(Own, OwnUnits);
 		int32 Side = INDEX_NONE;
 		TestTrue(TEXT("Einheit gehoert zum eigenen Verband"), Scenario->FindForceOf(OwnUnits[0], &Side) == Own && Side == 0);
+		// Zuordnung Fahrzeug -> Verband: Die Auswahl kann nur aus Fahrzeugen bestehen (ein angeklickter Panzer ohne
+		// abgesessene Besatzung). Fruehr stuerzte der Klick in der Aufstellungsphase dann ab (leere Einheitenliste).
+		TArray<FMilVehicleId> AnyVehicles;
+		FMilOrgId VehicleForce;
+		for (int32 s = 0; s < 2 && !VehicleForce.IsValid(); ++s)
+		{
+			for (const FMilOrgId Org : Scenario->GetSideOrgs(s))
+			{
+				AnyVehicles.Reset();
+				Model.CollectVehiclesRecursive(Org, AnyVehicles);
+				if (!AnyVehicles.IsEmpty())
+				{
+					VehicleForce = Org;
+					break;
+				}
+			}
+		}
+		if (TestTrue(TEXT("ein Verband mit Fahrzeug vorhanden"), VehicleForce.IsValid()))
+		{
+			int32 VehicleSide = INDEX_NONE;
+			TestTrue(TEXT("Fahrzeug gehoert zu seinem Verband"),
+				Scenario->FindForceOfVehicle(AnyVehicles[0], &VehicleSide) == VehicleForce && VehicleSide != INDEX_NONE);
+		}
+		TestFalse(TEXT("unbekanntes Fahrzeug gehoert zu keinem Verband"), Scenario->FindForceOfVehicle(FMilVehicleId()).IsValid());
 		// Phase beenden: Simulation laeuft wieder
 		Scenario->EndPlacementPhase();
 		TestFalse(TEXT("Platzierungsphase beendet"), Scenario->IsPlacementPhase());

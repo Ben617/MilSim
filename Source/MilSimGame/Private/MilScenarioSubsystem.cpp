@@ -278,6 +278,32 @@ FMilOrgId UMilScenarioSubsystem::FindForceOf(FMilUnitId Unit, int32* OutSide) co
 	return FMilOrgId();
 }
 
+FMilOrgId UMilScenarioSubsystem::FindForceOfVehicle(FMilVehicleId Vehicle, int32* OutSide) const
+{
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	if (!Orgs || !Vehicle.IsValid())
+	{
+		return FMilOrgId();
+	}
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (const FMilOrgId Org : SideOrgs[Side])
+		{
+			TArray<FMilVehicleId> Vehicles;
+			Orgs->GetModel().CollectVehiclesRecursive(Org, Vehicles);
+			if (Vehicles.Contains(Vehicle))
+			{
+				if (OutSide)
+				{
+					*OutSide = Side;
+				}
+				return Org;
+			}
+		}
+	}
+	return FMilOrgId();
+}
+
 bool UMilScenarioSubsystem::MoveForce(FMilOrgId Org, const FVector& Location, float Yaw, FString* OutReason)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };

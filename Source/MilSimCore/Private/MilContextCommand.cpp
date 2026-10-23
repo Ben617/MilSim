@@ -15,6 +15,14 @@ namespace MilSim::Context
 				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Suppress) // Niederhalten (Taktikkapitel T-M2)
 				: FGameplayTag(MilSimTags::Command_Attack);
 			break;
+		case EMilContextTarget::EnemyVehicle:
+			// gegnerisches Fahrzeug: dieselben Befehle wie gegen einen Soldaten, Ziel ist das Fahrzeug
+			Result.bValid = true;
+			Result.bUsesTargetVehicle = true;
+			Result.CommandType = Input.bCtrl ? FGameplayTag(MilSimTags::Command_Assault)
+				: Input.bAlt ? FGameplayTag(MilSimTags::Command_Suppress)
+				: FGameplayTag(MilSimTags::Command_Attack);
+			break;
 		case EMilContextTarget::Ground:
 		case EMilContextTarget::Friendly:
 			Result.bValid = true;

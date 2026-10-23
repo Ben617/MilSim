@@ -34,6 +34,8 @@ public:
 	bool MoveForce(FMilOrgId Org, const FVector& Location, float Yaw, FString* OutReason = nullptr);
 	// Oberster Verband der Aufstellung, zu dem die Einheit gehoert (INDEX_NONE-Ersatz: ungueltige Id)
 	FMilOrgId FindForceOf(FMilUnitId Unit, int32* OutSide = nullptr) const;
+	// Verband der Aufstellung zu einem Fahrzeug (Auswahl kann nur aus Fahrzeugen bestehen)
+	FMilOrgId FindForceOfVehicle(FMilVehicleId Vehicle, int32* OutSide = nullptr) const;
 	const TArray<FMilDeploymentZone>& GetZones() const { return Zones; }
 	const FMilDeploymentZone* FindZone(int32 Side) const { return Zones.FindByPredicate([Side](const FMilDeploymentZone& Z) { return Z.Side == Side; }); }
 	const FMilScenarioSetup& GetSetup() const { return Setup; }
