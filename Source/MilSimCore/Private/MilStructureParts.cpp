@@ -215,8 +215,9 @@ namespace MilSim::Parts
 			for (int32 Side = 0; Side < 2; ++Side)
 			{
 				const float Sign = Side == 0 ? -1.f : 1.f;
+				// Die Platte liegt laengs X und faellt in Y ab: gekippt wird um die X-Achse (Roll), nicht um Y.
 				OutParts.Add({ FVector(0.f, Sign * Half.Y * 0.5f, Eaves + Ridge * 0.5f),
-					FVector(Half.X * 2.f + 40.f, Slope, 15.f), 0.f, Sign * Pitch, EMaterial::Brick, EKind::Roof, Floors });
+					FVector(Half.X * 2.f + 40.f, Slope, 15.f), 0.f, 0.f, EMaterial::Brick, EKind::Roof, Floors, -Sign * Pitch });
 			}
 		}
 		else

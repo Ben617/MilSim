@@ -6,6 +6,7 @@
 #include "NavigationSystem.h"
 #include "MilNavAreas.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilEngineeringSubsystem.h"
@@ -19,6 +20,7 @@ AMilStructureActor::AMilStructureActor()
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShapeMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (Cube.Succeeded())
 	{
 		Mesh->SetStaticMesh(Cube.Object);
@@ -54,6 +56,10 @@ AMilStructureActor::AMilStructureActor()
 		}
 		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);	// Sicht und Schuss weiterhin ueber den Quader (S-M2)
 		Set->SetCanEverAffectNavigation(false);
+		if (ShapeMaterial.Succeeded())
+		{
+			Set->SetMaterial(0, ShapeMaterial.Object);	// hat den Parameter "Color" (ohne ihn bleiben die Bauteile grau)
+		}
 		PartSets.Add(Set);
 	}
 	// H2-M4/M6: Grundriss (Schnittansicht) und Flammen von Anfang an (unsichtbar) - Komponenten zur Laufzeit anzumelden stoert das Navmesh
@@ -242,7 +248,7 @@ bool AMilStructureActor::BuildParts(int32 StandingFloors)
 			continue;
 		}
 		const FVector Centre(Part.Center.X, Part.Center.Y, Part.Center.Z + Bottom);
-		Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, 0.f), Centre, Part.Size / 100.f));
+		Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, Part.Roll), Centre, Part.Size / 100.f));
 	}
 	for (int32 Index = 0; Index < PartSets.Num(); ++Index)
 	{
@@ -367,7 +373,7 @@ void AMilStructureActor::SetStandingFloors(int32 Floors)
 				? PartSets[static_cast<int32>(Part.Material)].Get() : nullptr;
 			if (Set)
 			{
-				Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, 0.f),
+				Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, Part.Roll),
 					FVector(Part.Center.X, Part.Center.Y, Part.Center.Z + Bottom), Part.Size / 100.f));
 			}
 		}

@@ -213,10 +213,41 @@ void UMilWorldSubsystem::BuildWaterVolumes(const UMilWorldDescription& InDescrip
 	const FVector2D Origin = InDescription.OriginCm();
 	TArray<uint8> Done;
 	Done.Init(0, Map.Cells.Num());
-	auto IsWater = [&Map, &Done, WaterIndex](int32 X, int32 Y)
+	// Bruecken und Furten bleiben frei: Ueber eine Querung muss das Navmesh durchgehen, sonst endet jeder Weg am
+	// Ufer (Spieltest 2026-10-25). Ihre Grundflaeche samt Rand wird aus den Wasserzellen ausgenommen.
+	TArray<FBox2D> Crossings;
+	for (const FMilWorldStructure& Entry : InDescription.Structures)
+	{
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (!Definition || (Definition->BridgeLoadTons <= 0.f && !Definition->bFord))
+		{
+			continue;
+		}
+		// grosszuegig: der Umkreis der Querung plus 6 m Auffahrt
+		const float Reach = static_cast<float>(Definition->HalfExtent.Size()) + 600.f;
+		Crossings.Add(FBox2D(Entry.Location - FVector2D(Reach, Reach), Entry.Location + FVector2D(Reach, Reach)));
+	}
+	auto IsCrossing = [&Crossings](const FVector2D& At)
+	{
+		for (const FBox2D& Box : Crossings)
+		{
+			if (Box.IsInside(At))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	const FVector2D OriginForCells = InDescription.OriginCm();
+	auto IsWater = [&Map, &Done, WaterIndex, &IsCrossing, OriginForCells](int32 X, int32 Y)
 	{
 		const int32 Index = Y * Map.CountX + X;
-		return Map.Cells[Index] == WaterIndex && !Done[Index];
+		if (Map.Cells[Index] != WaterIndex || Done[Index])
+		{
+			return false;
+		}
+		const FVector2D Centre(OriginForCells.X + (X + 0.5f) * Map.CellSize, OriginForCells.Y + (Y + 0.5f) * Map.CellSize);
+		return !IsCrossing(Centre);	// Bruecke/Furt bleibt offen
 	};
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

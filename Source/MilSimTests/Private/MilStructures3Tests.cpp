@@ -19,7 +19,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilStructureParts3Test, "MilSim.Core.Structure
 
 namespace
 {
-	const UMilStructureDefinition* LoadBuilding(const TCHAR* Name)
+	const UMilStructureDefinition* LoadBuilding3(const TCHAR* Name)
 	{
 		return LoadObject<UMilStructureDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Structures/%s.%s"), Name, Name));
 	}
@@ -30,7 +30,7 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 	using namespace MilSim::Parts;
 
 	// Bauwerke ohne Geschosse (Mauer, Hecke) bleiben der einfache Quader
-	if (const UMilStructureDefinition* Hedge = LoadBuilding(TEXT("DA_Terrain_Hedge")))
+	if (const UMilStructureDefinition* Hedge = LoadBuilding3(TEXT("DA_Terrain_Hedge")))
 	{
 		TArray<FPart> None;
 		BuildBuilding(*Hedge, None);
@@ -40,7 +40,7 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 	const TCHAR* Names[] = { TEXT("DA_Building_House"), TEXT("DA_Building_Apartment"), TEXT("DA_Building_Barn"), TEXT("DA_Building_Church") };
 	for (const TCHAR* Name : Names)
 	{
-		const UMilStructureDefinition* Building = LoadBuilding(Name);
+		const UMilStructureDefinition* Building = LoadBuilding3(Name);
 		if (!TestNotNull(*FString::Printf(TEXT("Gebaeude %s geladen"), Name), Building))
 		{
 			continue;
@@ -147,7 +147,7 @@ bool FMilOpenings3Test::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+		const UMilStructureDefinition* House = LoadBuilding3(TEXT("DA_Building_House"));
 		if (!TestNotNull(TEXT("Wohnhaus geladen"), House))
 		{
 			return true;
@@ -210,7 +210,7 @@ bool FMilBreach3Test::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+		const UMilStructureDefinition* House = LoadBuilding3(TEXT("DA_Building_House"));
 		if (!TestNotNull(TEXT("Wohnhaus geladen"), House))
 		{
 			return true;
@@ -271,7 +271,7 @@ bool FMilFloors3Test::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Obergeschoss schlechter als Erdgeschoss"), Upper > Ground);
 	TestTrue(TEXT("Dach ohne Deckung"), Roof > Upper);
 
-	const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House"));
+	const UMilStructureDefinition* House = LoadBuilding3(TEXT("DA_Building_House"));
 	if (!TestNotNull(TEXT("Wohnhaus geladen"), House))
 	{
 		return false;
@@ -363,7 +363,7 @@ bool FMilPositions3Test::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Scharte liegt vorn"), Embrasure->Center.X > 0.f);
 	}
 	// Gebaeude liefern hier nichts (die baut BuildBuilding)
-	if (const UMilStructureDefinition* House = LoadBuilding(TEXT("DA_Building_House")))
+	if (const UMilStructureDefinition* House = LoadBuilding3(TEXT("DA_Building_House")))
 	{
 		TArray<FPart> None;
 		BuildPosition(*House, None);

@@ -647,6 +647,29 @@ int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2
 		{
 			continue;	// kein Gebaeude ins Wasser (Generator W-M6)
 		}
+		// Kein Gebaeude in ein anderes setzen: Bausteine koennen sich ueberlappen, wenn zwei Orte dicht beieinander
+		// liegen. Seit die Gebaeude aus Bauteilen bestehen, faellt das sofort auf (Spieltest 2026-10-25).
+		const UMilStructureDefinition* Definition = Entry.Structure.Get();
+		const float Radius = Definition ? static_cast<float>(Definition->HalfExtent.Size()) : 0.f;
+		bool bBlocked = false;
+		for (const FMilWorldStructure& Placed : Structures)
+		{
+			const UMilStructureDefinition* Other = Placed.Definition.LoadSynchronous();
+			if (!Other)
+			{
+				continue;
+			}
+			const float Keep = (Radius + static_cast<float>(Other->HalfExtent.Size())) * 0.8f;
+			if (FVector2D::DistSquared(Placed.Location, At) < FMath::Square(Keep))
+			{
+				bBlocked = true;
+				break;
+			}
+		}
+		if (bBlocked)
+		{
+			continue;
+		}
 		AddStructure(const_cast<UMilStructureDefinition*>(Entry.Structure.Get()), At, Transform.Rotator().Yaw);
 		++Count;
 	}

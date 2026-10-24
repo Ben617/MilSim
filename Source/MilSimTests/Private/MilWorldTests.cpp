@@ -1092,7 +1092,7 @@ bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
 			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 			const FMilWorldSurfaceMap& Map = Built->SurfaceMap;
 			const FVector2D Origin = Built->OriginCm();
-			int32 WaterCells = 0, Covered = 0, LandChecked = 0, LandCovered = 0;
+			int32 WaterCells = 0, Covered = 0, LandChecked = 0, LandCovered = 0, OpenAwayFromCrossing = 0;
 			for (int32 Cell = 0; Cell < Map.Cells.Num(); ++Cell)
 			{
 				const bool bWater = Map.Legend.IsValidIndex(Map.Cells[Cell]) && Map.Legend[Map.Cells[Cell]] == Water;
@@ -1101,7 +1101,24 @@ bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
 				if (bWater)
 				{
 					++WaterCells;
-					Covered += WorldSubsystem->IsWaterBlockedAt(FVector(At.X, At.Y, Built->HeightAt(At))) ? 1 : 0;
+					const bool bBlocked = WorldSubsystem->IsWaterBlockedAt(FVector(At.X, At.Y, Built->HeightAt(At)));
+					Covered += bBlocked ? 1 : 0;
+					// Offene Wasserzellen darf es nur an einer Querung geben (dort muss das Navmesh durchgehen)
+					if (!bBlocked)
+					{
+						bool bAtCrossing = false;
+						for (const FMilWorldStructure& Entry : Built->Structures)
+						{
+							const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+							if (!Definition || (Definition->BridgeLoadTons <= 0.f && !Definition->bFord))
+							{
+								continue;
+							}
+							const float Reach = static_cast<float>(Definition->HalfExtent.Size()) + 600.f;
+							bAtCrossing = bAtCrossing || FVector2D::DistSquared(Entry.Location, FVector2D(At.X, At.Y)) < FMath::Square(Reach * 1.5f);
+						}
+						OpenAwayFromCrossing += bAtCrossing ? 0 : 1;
+					}
 				}
 				else if (LandChecked < 200 && (Cell % 37) == 0)	// Stichprobe auf Land
 				{
@@ -1109,11 +1126,13 @@ bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
 					LandCovered += WorldSubsystem->IsWaterBlockedAt(FVector(At.X, At.Y, Built->HeightAt(At))) ? 1 : 0;
 				}
 			}
-			AddInfo(FString::Printf(TEXT("Wassersperren: %d Quader, %d von %d Wasserzellen gesperrt; Landstichprobe %d von %d gesperrt"),
-				WorldSubsystem->NumWaterVolumes(), Covered, WaterCells, LandCovered, LandChecked));
+			AddInfo(FString::Printf(TEXT("Wassersperren: %d Quader, %d von %d Wasserzellen gesperrt (%d offen ausserhalb einer Querung); Landstichprobe %d von %d gesperrt"),
+				WorldSubsystem->NumWaterVolumes(), Covered, WaterCells, OpenAwayFromCrossing, LandCovered, LandChecked));
 			TestTrue(TEXT("Wasserflaechen vorhanden"), WaterCells > 0);
 			TestTrue(TEXT("Sperrquader gebaut"), WorldSubsystem->NumWaterVolumes() > 0);
-			TestEqual(TEXT("jede Wasserzelle ist gesperrt"), Covered, WaterCells);
+			// Offen bleibt das Wasser nur unter Bruecken und Furten - sonst endet jeder Weg am Ufer
+			TestEqual(TEXT("Wasser nur an Querungen offen"), OpenAwayFromCrossing, 0);
+			TestTrue(TEXT("der grosse Teil des Wassers ist gesperrt"), Covered * 20 >= WaterCells * 19);
 			TestEqual(TEXT("Land bleibt frei"), LandCovered, 0);
 		}
 		return true;

@@ -60,6 +60,17 @@ struct MILSIMCORE_API FMilFormationParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation")
 	bool bFlattenSubunits = false;
 
+	// Gefechtsbreite (Benutzer 2026-10-24, docs/CONCEPT_WORLD.md Paragraph 10): angestrebte Gesamtbreite der Reihe
+	// in cm, aus Ebene und Auftragsart (MilSim::Formation::FrontageCm). 0 = nur Spacing wie bisher. Wird zur Laufzeit
+	// gesetzt (nicht im Asset), weil sie vom Auftrag abhaengt.
+	UPROPERTY(Transient)
+	float TargetWidth = 0.f;
+
+	// Unterverbaende in ihrer Reihenfolge nebeneinander statt abwechselnd rechts/links um den Fuehrer.
+	// Wird zur Laufzeit gesetzt (Aufstellung); im laufenden Gefecht bleibt es bei der bisherigen Anordnung.
+	UPROPERTY(Transient)
+	bool bOrderedSubunits = false;
+
 	// Elemente je Reihe (FileBlock; 0 = 3)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0"))
 	int32 Columns = 0;
@@ -97,8 +108,12 @@ namespace MilSim::Formation
 	// Ordnet Elemente an. Elements[0] ist das Fuehrungselement und liegt am Ursprung.
 	// Liefert je Element den Versatz seines Ankers.
 	// OutFacings (optional): Blickrichtung je Element relativ zur Formationsfront in Grad (F-M1)
+	// FirstSubunit (S/Spieltest 2026-10-25): Ab diesem Index stehen Unterverbaende statt einzelner Soldaten. Bei
+	// "Verbaende nebeneinander" werden sie dann **in ihrer Reihenfolge** von links nach rechts gesetzt und die
+	// Fuehrung bleibt dahinter - sonst verteilt die Linie sie abwechselnd rechts und links um den Fuehrer, und ein
+	// Zug steht an zwei Stellen. INDEX_NONE = wie bisher (Soldaten in einer Gruppe).
 	MILSIMCORE_API void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets,
-		TArray<float>* OutFacings = nullptr);
+		TArray<float>* OutFacings = nullptr, int32 FirstSubunit = INDEX_NONE);
 
 	// Versatz (Formationsrahmen) -> Weltversatz bei gegebener Blickrichtung
 	MILSIMCORE_API FVector RotateOffset(const FVector2D& Offset, float YawDegrees);

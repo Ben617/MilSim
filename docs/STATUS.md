@@ -169,8 +169,13 @@ dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind vo
 - **Aufstellung funktioniert noch nicht.** Trotz der Umstellung (unterste Gliederungsebene hintereinander, darüber
   nebeneinander, dichtere Bereitstellung) steht der Verband noch nicht so, wie der Benutzer es erwartet.
 - **Taktik der einzelnen Einheiten** muss überarbeitet werden (Benutzer, später; kein Umfang festgelegt).
-- **Gefechtsbreiten je Auftragsart** (Angriff/Verteidigung, Tabelle in `docs/CONCEPT_WORLD.md` §10) sind noch nirgends
-  umgesetzt – Formationen, Doktrinen und Gefechtsstreifen daran ausrichten.
+- **Gefechtsbreiten je Auftragsart**: seit 2026-10-25 umgesetzt für die Formationen (`MilSim::Formation::FrontageCm`,
+  Auftragsart aus dem laufenden Befehl). **Offen bleiben** die Gefechtsstreifen der Befehlsketten (Kapitel D) und
+  die Doktrin-Abstände.
+- **Geordnete Reihe nur bei der Aufstellung**: Unterverbände stehen beim Aufstellen in ihrer Reihenfolge
+  nebeneinander. Im **laufenden Gefecht** verteilt die Linie sie weiterhin abwechselnd rechts und links um den
+  Führer. Der Versuch, das auch dort umzustellen, hat `MilSim.Game.Integration.VehicleCombatP5` gekippt (rote
+  Infanterie ging nach der Verschiebung nicht mehr auf die Fahrzeuge). Das braucht eine eigene Durchsicht.
 
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel C Luftstreitkräfte)
 

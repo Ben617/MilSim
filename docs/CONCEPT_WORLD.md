@@ -118,7 +118,19 @@ Die Breite hängt vom Auftrag ab: Im Angriff wird zusammengefasst, in der Vertei
 | Brigade, ca. 3.000–5.000 | 5–15 km | 10–30 km, teilweise mehr |
 | Division | 20–50 km | 30–100 km oder mehr |
 
-**Offen:** Diese Werte sind noch **nirgends umgesetzt**. Zu tun: Abstände der Formationen und Doktrinen je Ebene und
+**Umgesetzt am 2026-10-25:** `MilSim::Formation::FrontageCm(Ebene, Auftragsart)` liefert die Breite je Ebene
+(unteres Drittel der Spanne: Gruppe 80/150 m, Zug 250/400 m, Kompanie 700/1200 m, Bataillon 2,5/4 km,
+Brigade 7/12 km, Division 25/40 km). Die Auftragsart kommt aus dem laufenden Befehl des Verbandes bzw. des nächsten
+Vorgesetzten (`FrontageTaskFor`: Verteidigen, Halten, Sichern und Verzögern = breit; alles andere = eng). Stellt ein
+Verband seine Unterverbände nebeneinander auf, ergibt sich der Abstand aus dieser Breite abzüglich dessen, was die
+Unterverbände selbst einnehmen (begrenzt auf ein Viertel bis das Achtfache des Formationsabstands).
+
+**Im Aufstellungsraum gilt die Gefechtsbreite ausdrücklich nicht.** Dort steht der Verband gesammelt: Ein Zug
+braucht im Angriff 250 m, ein Aufstellungsraum der kleinen Karten ist 140 m breit – die Bereitstellung bleibt
+deshalb bei den dichten Abständen (Verdichtungsfaktor 0,4). Die Gefechtsbreite greift, sobald der Verband seinen
+Auftrag ausführt.
+
+**Noch offen:** Zu tun: Abstände der Formationen und Doktrinen je Ebene und
 Auftragsart daran ausrichten (Angriff enger, Verteidigung breiter), Gefechtsstreifen der Befehlsketten (Kapitel D)
 daraus ableiten, Aufstellungsräume und die Tabelle oben damit abgleichen.
 

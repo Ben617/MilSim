@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilFormationLayout.h"
+#include "MilFrontage.h"
 #include "MilMovement.h"
 #include "MilFormationTrail.h"
 #include "MilFormationSubsystem.generated.h"
@@ -73,6 +74,8 @@ public:
 	// Fahrzeugformation des Verbandes als Fahrauftrag (F-M4); false, wenn keine konfiguriert ist
 	bool GetVehicleFormationOrder(FMilOrgId Org, FMilVehicleFormationOrder& OutOrder) const;
 	FMilFormationParams GetParamsForOrg(FMilOrgId Org) const;
+	// Auftragsart fuer die Gefechtsbreite (eigener Auftrag, sonst der des naechsten Vorgesetzten)
+	MilSim::Formation::EMilFrontageTask GetFrontageTask(FMilOrgId Org) const;
 	const UMilFormationDefinition* FindDefinition(const FGameplayTag& FormationTag) const;
 	// Formation fuer Schnelltaste Ziffernblock 1.. (Index 0 = Num1); nullptr, wenn nicht belegt
 	const UMilFormationDefinition* GetHotkeyFormation(int32 Index) const;

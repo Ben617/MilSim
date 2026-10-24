@@ -1,4 +1,5 @@
 #include "MilFormationSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "Engine/World.h"
 #include "MilEchelonDefinition.h"
 #include "MilFormationDefinition.h"
@@ -287,7 +288,42 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 			Params.DepthSpacing *= Definition->ContactSpacingFactor;
 		}
 	}
+	// Gefechtsbreite je Ebene und Auftragsart (Benutzer 2026-10-24, docs/CONCEPT_WORLD.md Paragraph 10):
+	// Stellt ein Verband seine Unterverbaende nebeneinander auf, richtet sich die Breite der Reihe nach seiner
+	// Ebene und danach, ob er angreift oder verteidigt. Bei aufgeloesten Formationen (Soldaten einer Gruppe)
+	// bleibt es beim Abstand der Formation.
+	if (Definition && !Params.bFlattenSubunits && Params.Shape == EMilFormationShape::Line)
+	{
+		if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
+		{
+			Params.TargetWidth = MilSim::Formation::FrontageCm(Node->Echelon, GetFrontageTask(Org));
+		}
+	}
 	return Params;
+}
+
+MilSim::Formation::EMilFrontageTask UMilFormationSubsystem::GetFrontageTask(FMilOrgId Org) const
+{
+	// Auftragsart des Verbandes bzw. des naechsten Vorgesetzten mit Auftrag
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const UMilOrderSubsystem* Orders = GetWorld() ? GetWorld()->GetSubsystem<UMilOrderSubsystem>() : nullptr;
+	for (FMilOrgId At = Org; At.IsValid(); )
+	{
+		const FMilOrgNode* Node = Model.FindOrg(At);
+		if (!Node)
+		{
+			break;
+		}
+		if (Orders && Node->CurrentCommand.IsValid())
+		{
+			if (const FMilOrder* Order = Orders->FindOrder(Node->CurrentCommand))
+			{
+				return MilSim::Formation::FrontageTaskFor(Order->Type);
+			}
+		}
+		At = Node->Parent;
+	}
+	return MilSim::Formation::EMilFrontageTask::Attack;
 }
 
 void UMilFormationSubsystem::UpdateContactSpread()
@@ -810,6 +846,12 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 			FMilFormationParams Params = GetParamsForOrg(InOrg);
 			Params.Spacing *= SpacingScale;
 			Params.DepthSpacing *= SpacingScale;
+			// Bereitstellung statt Gefechtsbreite: Im Aufstellungsraum steht der Verband gesammelt, nicht auf
+			// seiner Angriffs- oder Verteidigungsbreite - ein Zug braucht im Angriff 250 m, ein Aufstellungsraum
+			// ist oft nur 140 m breit. Die Gefechtsbreite greift, sobald der Verband seinen Auftrag ausfuehrt.
+			Params.TargetWidth = 0.f;
+			// Beim Aufstellen stehen die Unterverbaende in ihrer Reihenfolge nebeneinander (Spieltest 2026-10-25)
+			Params.bOrderedSubunits = SpacingScale < 1.f;
 			return Params;
 		},
 		[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); });

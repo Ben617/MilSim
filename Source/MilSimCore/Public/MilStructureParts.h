@@ -48,10 +48,11 @@ namespace MilSim::Parts
 		FVector Center = FVector::ZeroVector;	// Mitte, relativ zur Mitte der Grundflaeche auf Hoehe 0 (cm)
 		FVector Size = FVector::ZeroVector;		// Kantenlaengen (cm)
 		float Yaw = 0.f;						// Drehung um die Hochachse (Grad)
-		float Pitch = 0.f;						// Neigung (nur Satteldach)
+		float Pitch = 0.f;						// Neigung um die Y-Achse (kippt die X-Kante; Treppe)
 		EMaterial Material = EMaterial::Plaster;
 		EKind Kind = EKind::Wall;
 		int32 Floor = 0;						// Geschoss, zu dem das Bauteil gehoert (Dach: Floors)
+		float Roll = 0.f;						// Neigung um die X-Achse (kippt die Y-Kante; Satteldach)
 	};
 
 	// Masse des Platzhaltersatzes (cm)

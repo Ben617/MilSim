@@ -92,10 +92,21 @@ namespace MilSim::Formation
 		}
 
 		void LayoutShape(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets);
+		bool LayoutOrderedSubunits(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, int32 FirstSubunit,
+			TArray<FVector2D>& OutOffsets);
 	}
 
-	void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets, TArray<float>* OutFacings)
+	void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets, TArray<float>* OutFacings,
+		int32 FirstSubunit)
 	{
+		if (LayoutOrderedSubunits(Params, Elements, FirstSubunit, OutOffsets))
+		{
+			if (OutFacings)
+			{
+				ComputeFacings(Params.Facing, OutOffsets, *OutFacings);
+			}
+			return;
+		}
 		LayoutShape(Params, Elements, OutOffsets);
 		if (OutFacings)
 		{
@@ -105,6 +116,54 @@ namespace MilSim::Formation
 
 	namespace
 	{
+	// Verbaende nebeneinander: Unterverbaende in ihrer Reihenfolge nebeneinander, Fuehrung und eigene Soldaten
+	// dahinter in der Mitte. Liefert false, wenn die Form nicht passt (dann gilt die allgemeine Regel).
+	bool LayoutOrderedSubunits(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, int32 FirstSubunit,
+		TArray<FVector2D>& OutOffsets)
+	{
+		const int32 Num = Elements.Num();
+		if (!Params.bOrderedSubunits || Params.Shape != EMilFormationShape::Line || Params.bFlattenSubunits
+			|| FirstSubunit == INDEX_NONE || FirstSubunit >= Num || Num <= 2)
+		{
+			return false;
+		}
+		OutOffsets.Reset(Num);
+		OutOffsets.SetNumZeroed(Num);
+		const float D = FMath::Max(Params.DepthSpacing, 200.f);
+		// Eigenbreite der Unterverbaende
+		float Own = 0.f;
+		for (int32 i = FirstSubunit; i < Num; ++i)
+		{
+			Own += Elements[i].MaxY - Elements[i].MinY;
+		}
+		// Abstand: aus der Gefechtsbreite des Auftrags, sonst der Abstand der Formation. Die Gefechtsbreite gilt
+		// fuer die ganze Reihe - der Zwischenraum ist also die Breite abzueglich dessen, was die Unterverbaende
+		// selbst einnehmen (nie weniger als ein Viertel des Formationsabstands, nie mehr als das Achtfache).
+		const int32 Gaps = Num - FirstSubunit - 1;
+		float S = Params.Spacing;
+		if (Params.TargetWidth > 0.f && Gaps > 0)
+		{
+			S = FMath::Clamp((Params.TargetWidth - Own) / Gaps, Params.Spacing * 0.25f, Params.Spacing * 8.f);
+		}
+		float Width = Own + Gaps * S;
+		float Cursor = -Width * 0.5f;
+		for (int32 i = FirstSubunit; i < Num; ++i)
+		{
+			const float Size = Elements[i].MaxY - Elements[i].MinY;
+			// Auf gleicher Hoehe wie die Fuehrung: nur die Reihenfolge aendert sich gegenueber der bisherigen
+			// Linie (abwechselnd rechts/links), nicht die Lage der Reihe - sonst verschieben sich alle Verbaende.
+			OutOffsets[i] = FVector2D(0.f, Cursor - Elements[i].MinY);
+			Cursor += Size + S;
+		}
+		// Eigene Soldaten (Gefechtsstand, Versorgung) eine Tiefe hinter der Reihe, nebeneinander
+		for (int32 i = 1; i < FirstSubunit; ++i)
+		{
+			const float Side = ((i % 2 == 1) ? 1.f : -1.f) * S * 0.5f * FMath::CeilToFloat(i * 0.5f);
+			OutOffsets[i] = FVector2D(-D, Side);
+		}
+		return true;
+	}
+
 	void LayoutShape(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets)
 	{
 		const int32 Num = Elements.Num();
@@ -478,12 +537,26 @@ namespace MilSim::Formation
 
 				TArray<FVector2D> Offsets;
 				TArray<float> Facings;
-				LayoutElements(OrgParams, Extents, Offsets, &Facings);
-				if (Poses)
+				// Erstes Element, das ein Unterverband ist (eigene Soldaten stehen davor). Danach richtet sich,
+				// ob die Reihe geordnet aufgebaut wird (Spieltest 2026-10-25: ein Zug stand an zwei Stellen).
+				int32 FirstSubunit = INDEX_NONE;
+				for (int32 i = 0; i < Elements.Num(); ++i)
+				{
+					if (Elements[i].Org.IsValid())
+					{
+						FirstSubunit = i;
+						break;
+					}
+				}
+				const bool bOrdered = OrgParams.bOrderedSubunits && FirstSubunit != INDEX_NONE && !OrgParams.bFlattenSubunits
+					&& OrgParams.Shape == EMilFormationShape::Line && Elements.Num() > 2;
+				LayoutElements(OrgParams, Extents, Offsets, &Facings, FirstSubunit);
+				if (Poses && !bOrdered)
 				{
 					// Stellvertreter der Schuetzenreihe bleibt hinten (nicht nach Lage tauschen)
 					const bool bPinLast = OrgParams.bFlattenSubunits && OrgParams.Shape == EMilFormationShape::File && FindDeputy(*Node, Layout.Anchor).IsValid();
 					AssignByPose(Layout.Anchor, Elements, Extents, Offsets, Facings, bPinLast);
+					// Geordnete Reihe: die Lage darf die Reihenfolge der Unterverbaende nicht vertauschen
 				}
 				for (int32 i = 0; i < Elements.Num(); ++i)
 				{
