@@ -5,6 +5,8 @@
 #include "MilSimLog.h"
 #include "MilStructure.h"
 #include "MilStructureActor.h"
+#include "MilSurfaceSubsystem.h"
+#include "Components/BoxComponent.h"
 #include "MilGridPath.h"
 #include "MilTerrainActor.h"
 #include "MilUnitSubsystem.h"
@@ -61,6 +63,14 @@ void UMilWorldSubsystem::Clear()
 			Structure->Destroy();
 		}
 	}
+	for (const TWeakObjectPtr<AMilSurfaceVolume>& Volume : WaterVolumes)
+	{
+		if (Volume.IsValid())
+		{
+			Volume->Destroy();
+		}
+	}
+	WaterVolumes.Reset();
 	if (UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
 	{
 		for (AActor* Invoker : Invokers)
@@ -174,10 +184,130 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		UpdateInvokers();
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
 	}
+	BuildWaterVolumes(*InDescription);
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %s gebaut (%.0f x %.0f m, %d Eckpunkte, %d Strassen, %d Bauwerke)"),
 		*InDescription->GetName(), InDescription->SizeMeters().X, InDescription->SizeMeters().Y,
 		TerrainActor->NumVertices, Roads.Num(), Structures.Num());
 	return true;
+}
+
+void UMilWorldSubsystem::BuildWaterVolumes(const UMilWorldDescription& InDescription)
+{
+	// Wasser sperrt die Wegsuche (wie die hand gesetzten Untergrund-Volumen auf den gebauten Karten): Soldaten und
+	// Landfahrzeuge planen nicht hinein, sie nehmen Bruecke oder Furt (UMilEngineeringSubsystem::PlanViaCrossung)
+	// oder schwimmen. Ohne diese Quader fuehrt das Navmesh mitten durch Fluss und See.
+	// Damit nicht je Zelle ein Actor entsteht, werden gleiche Zellen zu moeglichst grossen Rechtecken zusammengefasst
+	// (zeilenweise Laeufe, danach gleiche Laeufe nach oben verschmolzen).
+	UWorld* World = GetWorld();
+	const FMilWorldSurfaceMap& Map = InDescription.SurfaceMap;
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	if (!World || !Map.IsValid() || !Water.IsValid())
+	{
+		return;
+	}
+	const int32 WaterIndex = Map.Legend.IndexOfByKey(Water);
+	if (WaterIndex == INDEX_NONE)
+	{
+		return;
+	}
+	const FVector2D Origin = InDescription.OriginCm();
+	TArray<uint8> Done;
+	Done.Init(0, Map.Cells.Num());
+	auto IsWater = [&Map, &Done, WaterIndex](int32 X, int32 Y)
+	{
+		const int32 Index = Y * Map.CountX + X;
+		return Map.Cells[Index] == WaterIndex && !Done[Index];
+	};
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	int32 Cells = 0;
+	for (int32 Y = 0; Y < Map.CountY; ++Y)
+	{
+		for (int32 X = 0; X < Map.CountX; ++X)
+		{
+			if (!IsWater(X, Y))
+			{
+				continue;
+			}
+			int32 X1 = X;
+			while (X1 + 1 < Map.CountX && IsWater(X1 + 1, Y))
+			{
+				++X1;
+			}
+			int32 Y1 = Y;
+			bool bGrow = true;
+			while (bGrow && Y1 + 1 < Map.CountY)
+			{
+				for (int32 Probe = X; Probe <= X1 && bGrow; ++Probe)
+				{
+					bGrow = IsWater(Probe, Y1 + 1);
+				}
+				if (bGrow)
+				{
+					++Y1;
+				}
+			}
+			for (int32 Row = Y; Row <= Y1; ++Row)
+			{
+				for (int32 Column = X; Column <= X1; ++Column)
+				{
+					Done[Row * Map.CountX + Column] = 1;
+					++Cells;
+				}
+			}
+			// Rechteck in Weltkoordinaten; Hoehe aus dem Gelaende, damit der Quader die Oberflaeche wirklich schneidet
+			const FVector2D Min(Origin.X + X * Map.CellSize, Origin.Y + Y * Map.CellSize);
+			const FVector2D Max(Origin.X + (X1 + 1) * Map.CellSize, Origin.Y + (Y1 + 1) * Map.CellSize);
+			const FVector2D Centre = (Min + Max) * 0.5;
+			float Lowest = TNumericLimits<float>::Max(), Highest = -TNumericLimits<float>::Max();
+			for (int32 Corner = 0; Corner < 5; ++Corner)
+			{
+				const FVector2D At = Corner == 4 ? Centre
+					: FVector2D(Corner % 2 == 0 ? Min.X : Max.X, Corner < 2 ? Min.Y : Max.Y);
+				const float Height = InDescription.HeightAt(FVector(At.X, At.Y, 0.f));
+				Lowest = FMath::Min(Lowest, Height);
+				Highest = FMath::Max(Highest, Height);
+			}
+			const float Middle = (Lowest + Highest) * 0.5f;
+			const float HalfHeight = FMath::Max(400.f, (Highest - Lowest) * 0.5f + 300.f);
+			// Aufgeschoben erzeugen: Untergrund und Groesse stehen, bevor OnConstruction die Navmesh-Sperre setzt
+			const FTransform At(FVector(Centre.X, Centre.Y, Middle));
+			AMilSurfaceVolume* Volume = World->SpawnActorDeferred<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), At,
+				nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			if (!Volume)
+			{
+				continue;
+			}
+			Volume->Surface = Water;
+			Volume->Priority = 1;
+			Volume->bShowWaterPlane = false;	// die Flaeche faerbt das Gelaende schon ein
+			Volume->Box->SetBoxExtent(FVector((Max.X - Min.X) * 0.5, (Max.Y - Min.Y) * 0.5, HalfHeight));
+			Volume->FinishSpawning(At);
+			WaterVolumes.Add(Volume);
+		}
+	}
+	if (!WaterVolumes.IsEmpty())
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Wassersperren aus %d Zellen"), WaterVolumes.Num(), Cells);
+	}
+}
+
+bool UMilWorldSubsystem::IsWaterBlockedAt(const FVector& Location) const
+{
+	for (const TWeakObjectPtr<AMilSurfaceVolume>& Volume : WaterVolumes)
+	{
+		if (!Volume.IsValid())
+		{
+			continue;
+		}
+		const FVector Local = Location - Volume->GetActorLocation();
+		const FVector Extent = Volume->Box->GetScaledBoxExtent();
+		if (FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y)
+		{
+			return true;	// in der Ebene getroffen; die Hoehe deckt das Gelaende der Zelle ab
+		}
+	}
+	return false;
 }
 
 void UMilWorldSubsystem::SimulateStep(float StepSeconds)

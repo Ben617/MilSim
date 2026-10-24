@@ -11,13 +11,30 @@ namespace MilSim::WorldPreview
 			static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
 			static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
 			static const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
+			static const FGameplayTag Field = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Field"), false);
 			if (Surface == Water) { return FColor(52, 96, 148); }
 			if (Surface == Forest) { return FColor(46, 86, 46); }
 			if (Surface == Mud) { return FColor(104, 92, 64); }
 			if (Surface == Snow) { return FColor(226, 230, 236); }
 			if (Surface == Road) { return FColor(136, 130, 120); }
-			return FColor(118, 128, 86);	// offenes Gelaende (Feld und Wiese)
+			if (Surface == Field) { return FColor(122, 98, 72); }	// Acker (ohne Ort: mittleres Braun)
+			return FColor(118, 128, 86);	// offenes Gelaende (Wiese)
 		}
+	}
+
+	FColor SurfaceColorAt(const FGameplayTag& Surface, const FVector2D& World)
+	{
+		// Acker als braun-graue Streifen (Ackerfurchen): zwei Toene im Wechsel, 12 m breit, leicht schraeg,
+		// damit die Streifen nicht mit dem Kachelraster des Gelaendes zusammenfallen.
+		static const FGameplayTag Field = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Field"), false);
+		if (Field.IsValid() && Surface == Field)
+		{
+			constexpr double StripeWidth = 1200.0;	// cm
+			const double Along = World.X * 0.94 + World.Y * 0.34;	// rund 20 Grad schraeg
+			const bool bDark = FMath::FloorToInt(Along / StripeWidth) % 2 == 0;
+			return bDark ? FColor(112, 88, 64) : FColor(146, 140, 124);
+		}
+		return SurfaceColor(Surface);
 	}
 
 	FVector2D ImageToWorld(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& Pixel)
@@ -61,7 +78,7 @@ namespace MilSim::WorldPreview
 			{
 				const FVector2D At = ImageToWorld(World, SizeX, SizeY, FVector2D(Px, Py));
 				const FVector2D Local = At - World.OriginCm();
-				FColor Color = SurfaceColor(World.SurfaceAt(FVector(At.X, At.Y, 0.f)));
+				FColor Color = SurfaceColorAt(World.SurfaceAt(FVector(At.X, At.Y, 0.f)), At);
 				const FVector Normal = World.HeightField.NormalAtLocal(static_cast<float>(Local.X), static_cast<float>(Local.Y));
 				const float Light = FMath::Clamp(0.55f + 0.75f * static_cast<float>(FVector::DotProduct(Normal, LightDirection)), 0.25f, 1.4f);
 				const float HeightFactor = 0.85f + 0.3f * (World.HeightField.HeightAtLocal(static_cast<float>(Local.X), static_cast<float>(Local.Y)) - MinHeight) / Range;

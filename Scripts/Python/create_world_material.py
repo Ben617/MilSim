@@ -34,13 +34,23 @@ def main():
     roughness.set_editor_property("r", 0.92)
     specular = unreal.MaterialEditingLibrary.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 340)
     specular.set_editor_property("r", 0.05)
-    unreal.MaterialEditingLibrary.connect_material_property(vertex_color, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
-    unreal.MaterialEditingLibrary.connect_material_property(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    unreal.MaterialEditingLibrary.connect_material_property(specular, "", unreal.MaterialProperty.MP_SPECULAR)
+    # Der Ausgangsname muss leer sein ("RGB" liefert False und laesst die Grundfarbe unverbunden - das Material
+    # blieb dadurch leer und das Gelaende weiss). Rueckgabewert pruefen, sonst faellt es wieder niemandem auf.
+    def connect(node, output, prop, label):
+        if not unreal.MaterialEditingLibrary.connect_material_property(node, output, prop):
+            raise RuntimeError("Verbindung fehlgeschlagen: " + label)
+
+    connect(vertex_color, "", unreal.MaterialProperty.MP_BASE_COLOR, "Eckpunktfarbe -> Grundfarbe")
+    connect(roughness, "", unreal.MaterialProperty.MP_ROUGHNESS, "Rauheit")
+    connect(specular, "", unreal.MaterialProperty.MP_SPECULAR, "Glanz")
     unreal.MaterialEditingLibrary.recompile_material(material)
     if not eal.save_loaded_asset(material, only_if_is_dirty=False):
         raise RuntimeError("Material konnte nicht gespeichert werden")
-    log("Gelaendematerial angelegt: " + full)
+    # Nachpruefen: nach dem Speichern muss die Grundfarbe wirklich an der Eckpunktfarbe haengen
+    reloaded = eal.load_asset(full)
+    if unreal.MaterialEditingLibrary.get_material_property_input_node(reloaded, unreal.MaterialProperty.MP_BASE_COLOR) is None:
+        raise RuntimeError("Grundfarbe ist nach dem Speichern nicht verbunden")
+    log("Gelaendematerial angelegt und geprueft: " + full)
 
 
 main()

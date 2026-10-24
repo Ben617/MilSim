@@ -140,7 +140,7 @@ void AMilTerrainActor::BuildTile(int32 TileIndex, ETileState State)
 		for (const FVector& Vertex : Vertices)
 		{
 			const FVector At(Origin.X + Vertex.X, Origin.Y + Vertex.Y, 0.f);
-			Colors.Add(MilSim::WorldPreview::SurfaceColor(Source->SurfaceAt(At)));
+			Colors.Add(MilSim::WorldPreview::SurfaceColorAt(Source->SurfaceAt(At), FVector2D(At.X, At.Y)));
 		}
 	}
 	Mesh->CreateMeshSection(TileIndex, Vertices, Triangles, Normals, UVs, Colors, Tangents, State == ETileState::Near);

@@ -37,6 +37,7 @@ public:
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	// Mausrad im Karteneditor: dreht den naechsten Aufstellungsraum
 	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
+	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 
 private:
 	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load, Editor };
@@ -116,6 +117,7 @@ private:
 	float ZoneYaw = 0.f;				// Drehung des naechsten Aufstellungsraums (Mausrad)
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
+	TSharedPtr<class SBorder> EditorImage;	// Vorschaubild des Karteneditors (faengt beim Ziehen die Maus)
 	int32 PreviewSizeX = 0;
 	int32 PreviewSizeY = 0;
 };

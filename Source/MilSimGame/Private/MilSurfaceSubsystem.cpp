@@ -49,7 +49,7 @@ void AMilSurfaceVolume::UpdateWaterVisuals()
 {
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
-	const bool bWater = Water.IsValid() && Surface == Water;
+	const bool bWater = Water.IsValid() && Surface == Water && bShowWaterPlane;
 	const bool bSnow = Snow.IsValid() && Surface == Snow;
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const FVector Extent = Box->GetUnscaledBoxExtent();

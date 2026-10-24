@@ -98,6 +98,17 @@ private:
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
 	TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
+	TArray<TWeakObjectPtr<class AMilSurfaceVolume>> WaterVolumes;	// sperren das Wasser fuer die Wegsuche
+
+	// Aus der Flaechenkarte Sperrquader ueber den Wasserflaechen bauen (zusammengefasste Rechtecke)
+	void BuildWaterVolumes(const UMilWorldDescription& InDescription);
+
+public:
+	// Zahl der Wassersperren und Abfrage, ob ein Ort darin liegt (fuer Tests und Fehlersuche)
+	int32 NumWaterVolumes() const { return WaterVolumes.Num(); }
+	bool IsWaterBlockedAt(const FVector& Location) const;
+
+private:
 	TArray<FVector> InterestPoints;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> Invokers;
 	float StreamingCooldown = 0.f;

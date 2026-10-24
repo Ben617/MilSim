@@ -194,15 +194,24 @@ namespace MilSim::Scenario
 
 	void ApplyDeploymentFormations(FMilOrganizationModel& Model, FMilOrgId Org)
 	{
-		// Aufstellung: zusammenhaengende Verbaende bleiben beisammen und stehen nebeneinander. Jede Ebene mit
-		// Unterverbaenden bekommt "Verbaende nebeneinander"; nur Verbaende ohne Unterverband (nur Soldaten)
-		// behalten die Standardform ihrer Ebene (Trupp: Keil, Gruppe: Schuetzenreihe).
+		// Aufstellung: zusammenhaengende Verbaende bleiben beisammen. Keine Form darf die Unterverbaende aufloesen
+		// (bFlattenSubunits), sonst wird z. B. ein Zug ueber die Front verteilt.
+		// Breite im Griff behalten: Nur die UNTERSTE Gliederungsebene (ihre Unterverbaende haben selbst keine mehr,
+		// also z. B. die Gruppe mit ihren Truppen) stellt hintereinander auf; alles darueber nebeneinander.
+		// Stellte jede Ebene nebeneinander auf, wurde ein Zug ueber 100 m breit und zerfiel optisch in Haufen.
 		const FMilOrgNode* Node = Model.FindOrg(Org);
 		if (!Node || Node->Children.IsEmpty())
 		{
-			return;
+			return;	// nur Soldaten: Standardform der Ebene (Trupp im Keil)
 		}
-		Model.SetFormation(Org, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits"), false));
+		bool bLowestGrouping = true;
+		for (const FMilOrgId Child : Node->Children)
+		{
+			const FMilOrgNode* ChildNode = Model.FindOrg(Child);
+			bLowestGrouping &= !ChildNode || ChildNode->Children.IsEmpty();
+		}
+		Model.SetFormation(Org, FGameplayTag::RequestGameplayTag(
+			bLowestGrouping ? TEXT("MilSim.Formation.ColumnOfUnits") : TEXT("MilSim.Formation.LineOfUnits"), false));
 		TArray<FMilOrgId> Children = Node->Children; // Kopie: SetFormation kann den Knoten umhaengen
 		for (const FMilOrgId Child : Children)
 		{

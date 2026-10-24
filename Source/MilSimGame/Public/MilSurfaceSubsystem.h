@@ -34,6 +34,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (Units = "Centimeters"))
 	float WaterSurfaceHeight = 8.f;
 
+	// Wasserflaeche zeichnen? Die vom Weltbauer erzeugten Sperrquader setzen das auf false: dort faerbt bereits
+	// das Gelaende die Wasserflaechen ein, und hunderte Ebenen wuerden miteinander flimmern.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim")
+	bool bShowWaterPlane = true;
+
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")
 	TObjectPtr<class UStaticMeshComponent> WaterPlane;
 

@@ -144,6 +144,21 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 - Identität lokal: `Ben617 <benjamin.feyer@mailbox.org>` (seit P2-M1). Commits M0–M8 tragen noch `Benjamin Feyer <benjamin.feyer@unibw.de>` – **offen**, ob umgeschrieben wird (Benutzer: „wird später gelöst, vielleicht bleibt das auch“).
 - Tags: `phase-1` … `phase-6`, `formations`, `tactics`, `closecombat`, `equipment`, `corrections`, `engineering`, `performance`, `deferred`, `structures`, `command`, `land`, `organizations`, `structures2`, `menu`, `air`. Commit je Meilenstein mit Präfix `Mx:`/`P2-Mx:` und Co-Authored-By-Zeile.
 
+## 8j. Offene Punkte aus den Spieltests (2026-10-24) – vom Benutzer zurückgestellt
+
+Diese Punkte hat der Benutzer in den Spieltests gemeldet und ausdrücklich auf später verschoben. Die Korrekturen
+dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind von ihm **noch nicht bestätigt**.
+
+- **Wegfindung funktioniert noch nicht.** Einheiten wählen keinen durchgängig gangbaren Weg zum Ziel. Zuletzt behoben:
+  Wasserflächen der erzeugten Welt waren für das Navmesh offen (`UMilWorldSubsystem::BuildWaterVolumes`,
+  `docs/CONCEPT_WORLD.md` §19). Ob das reicht, ist offen – nächster Schritt: beobachten, wo ein Weg weiterhin
+  scheitert (Furt/Brücke nicht gefunden, Weg endet am Ufer, Fahrzeuge gegen Hang oder Bauwerk).
+- **Aufstellung funktioniert noch nicht.** Trotz der Umstellung (unterste Gliederungsebene hintereinander, darüber
+  nebeneinander, dichtere Bereitstellung) steht der Verband noch nicht so, wie der Benutzer es erwartet.
+- **Taktik der einzelnen Einheiten** muss überarbeitet werden (Benutzer, später; kein Umfang festgelegt).
+- **Gefechtsbreiten je Auftragsart** (Angriff/Verteidigung, Tabelle in `docs/CONCEPT_WORLD.md` §10) sind noch nirgends
+  umgesetzt – Formationen, Doktrinen und Gefechtsstreifen daran ausrichten.
+
 ## 8. Offene Punkte und bekannte Grenzen (Ende Kapitel C Luftstreitkräfte)
 
 - W-M8/W-M9: kein Speichern der im Menue bearbeiteten Welt (der Schnellstart erzeugt aus dem Startwert neu), Karteneditor auf dem Vorschaubild statt in der 3D-Ansicht, kein Rueckgaengig; Generierung von 20 × 40 km nicht durchgerechnet (`docs/CONCEPT_WORLD.md` §17/§18).

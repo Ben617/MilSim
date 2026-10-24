@@ -166,22 +166,11 @@ void AMilHUD::DrawMinimap()
 	}
 	// Hintergrund und Hindernisse
 	DrawRect(FLinearColor(0.04f, 0.06f, 0.04f, 0.78f), L.Origin.X, L.Origin.Y, L.Size.X, L.Size.Y);
-	// Dezente Einfaerbung nach Untergrund (Wunsch aus dem Spieltest): grobes Raster, halbdurchsichtig
-	int32 TintCount = 0;
-	const TArray<FColor>& Tint = Minimap->GetSurfaceTint(TintCount);
-	if (!Tint.IsEmpty() && TintCount > 0)
+	// Untergrundbild (Wunsch aus dem Spieltest): ein Abbild der Flaechenkarte statt grober Rechtecke
+	if (UTexture2D* Surface = Minimap->GetSurfaceTexture())
 	{
-		const FVector2D Cell(L.Size.X / TintCount, L.Size.Y / TintCount);
-		for (int32 Y = 0; Y < TintCount; ++Y)
-		{
-			for (int32 X = 0; X < TintCount; ++X)
-			{
-				// Bildzeilen laufen von oben nach unten, die Karte von Sueden nach Norden
-				FLinearColor Color = FLinearColor(Tint[(TintCount - 1 - Y) * TintCount + X]);
-				Color.A = 0.35f;
-				DrawRect(Color, L.Origin.X + X * Cell.X, L.Origin.Y + Y * Cell.Y, Cell.X + 1.f, Cell.Y + 1.f);
-			}
-		}
+		DrawTexture(Surface, L.Origin.X, L.Origin.Y, L.Size.X, L.Size.Y, 0.f, 0.f, 1.f, 1.f,
+			FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	}
 	for (const FBox2D& Box : Minimap->GetObstacles())
 	{

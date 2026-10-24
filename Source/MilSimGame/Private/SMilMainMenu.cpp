@@ -379,19 +379,22 @@ void SMilMainMenu::RefreshEditorPreview()
 	}
 	PreviewSizeX = 640;
 	PreviewSizeY = SizeY;
-	// Textur zur Laufzeit: an der Spielinstanz haengen lassen, damit sie nicht eingesammelt wird
-	UTexture2D* Texture = UTexture2D::CreateTransient(PreviewSizeX, PreviewSizeY, PF_B8G8R8A8);
-	if (!Texture)
+	// Vorhandene Textur weiterverwenden, solange die Groesse passt: beim Malen im Ziehen wird die Vorschau
+	// viele Male je Sekunde neu gezeichnet - jedes Mal eine neue Textur anzulegen kostet spuerbar Zeit.
+	UTexture2D* Texture = PreviewBrush.IsValid() ? Cast<UTexture2D>(PreviewBrush->GetResourceObject()) : nullptr;
+	if (!Texture || Texture->GetSizeX() != PreviewSizeX || Texture->GetSizeY() != PreviewSizeY)
 	{
-		return;
-	}
-	Texture->AddToRoot();
-	if (PreviewBrush.IsValid())
-	{
-		if (UObject* Old = PreviewBrush->GetResourceObject())
+		UTexture2D* Fresh = UTexture2D::CreateTransient(PreviewSizeX, PreviewSizeY, PF_B8G8R8A8);
+		if (!Fresh)
 		{
-			Old->RemoveFromRoot();
+			return;
 		}
+		Fresh->AddToRoot();	// darf nicht eingesammelt werden, solange der Pinsel sie zeigt
+		if (Texture)
+		{
+			Texture->RemoveFromRoot();
+		}
+		Texture = Fresh;
 	}
 	void* Data = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
 	FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num() * sizeof(FColor));
@@ -522,7 +525,10 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 		ApplyEditorTool(At);
 		break;
 	}
-	return FReply::Handled().CaptureMouse(SharedThis(this));
+	// Die Maus muss an DAS Widget gefangen werden, dessen Freigabe-Handler laeuft (das Vorschaubild).
+	// Frueher fing das ganze Menue die Maus: das Loslassen ging dann an SMilMainMenu statt an das Bild,
+	// die Freigabe blieb aus und das Menue nahm keine Eingaben mehr an (erst Fensterwechsel half).
+	return EditorImage.IsValid() ? FReply::Handled().CaptureMouse(EditorImage.ToSharedRef()) : FReply::Handled();
 }
 
 FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event)
@@ -556,6 +562,14 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 			ApplyEditorTool(At);	// laufend malen
 		}
 		break;
+	case ETool::Settlement:
+		// Ortschaften beim Ziehen aneinanderreihen; eigener Mindestabstand, damit die Orte nicht ineinanderstehen
+		if (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > FMath::Max(MinStep, 20000.f))
+		{
+			ToolPoints.Add(At);
+			ApplyEditorTool(At);
+		}
+		break;
 	default:
 		break;
 	}
@@ -583,12 +597,24 @@ FReply SMilMainMenu::OnEditorImageReleased(const FGeometry& Geometry, const FPoi
 		ToolPoints.Reset();
 		RefreshEditorPreview();
 	}
-	else if (Tool == ETool::Forest || Tool == ETool::Flatten)
+	else if (Tool == ETool::Forest || Tool == ETool::Flatten || Tool == ETool::Settlement)
 	{
 		ToolPoints.Reset();
 	}
 	bEditorDragging = false;
 	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply SMilMainMenu::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	// Sicherheitsnetz: Sollte das Loslassen doch einmal hier ankommen, wird die Maus freigegeben,
+	// damit das Menue nicht haengen bleibt.
+	if (HasMouseCapture())
+	{
+		bEditorDragging = false;
+		return FReply::Handled().ReleaseMouseCapture();
+	}
+	return FReply::Unhandled();
 }
 
 FReply SMilMainMenu::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
@@ -641,7 +667,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		[
 			SNew(SBox).WidthOverride(640.f).HeightOverride(480.f)
 			[
-				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
+				SAssignNew(EditorImage, SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
 					.OnMouseButtonDown(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageClicked))
 					.OnMouseMove(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageMove))
 					.OnMouseButtonUp(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageReleased))

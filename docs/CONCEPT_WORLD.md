@@ -105,6 +105,23 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | Brigade | 12–20 km | 20–40 km (Kartengröße 20 × 40 km) |
 | Division | 80–100 km | (später, nicht in Kapitel W) |
 
+### Breiten nach Auftragsart (Vorgabe des Benutzers, 2026-10-24) – TODO, noch nicht umgesetzt
+
+Die Breite hängt vom Auftrag ab: Im Angriff wird zusammengefasst, in der Verteidigung breiter gestaffelt.
+
+| Einheit | Angriff | Verteidigung |
+|---|---:|---:|
+| Gruppe, ca. 8–12 Soldaten | 50–150 m | 100–300 m |
+| Zug, ca. 30–50 | 200–500 m | 300–800 m |
+| Kompanie, ca. 100–200 | 0,5–1,5 km | 1–3 km |
+| Bataillon, ca. 500–1.000 | 2–5 km | 3–10 km |
+| Brigade, ca. 3.000–5.000 | 5–15 km | 10–30 km, teilweise mehr |
+| Division | 20–50 km | 30–100 km oder mehr |
+
+**Offen:** Diese Werte sind noch **nirgends umgesetzt**. Zu tun: Abstände der Formationen und Doktrinen je Ebene und
+Auftragsart daran ausrichten (Angriff enger, Verteidigung breiter), Gefechtsstreifen der Befehlsketten (Kapitel D)
+daraus ableiten, Aufstellungsräume und die Tabelle oben damit abgleichen.
+
 Folgen: Aufstellungsräume des Generators und der Hand-Karte nach diesen Breiten bemessen; Breiten der Gefechtsstreifen in den Befehlsketten (Kapitel D) und die Abstände der Doktrinen mit diesen Werten abgleichen (eigener kleiner Punkt vor bzw. in W-M3); Lastfälle mit weit verteilten Verbänden.
 
 ## 11. Ergebnis W-M1 und W-M2 (2026-10-21)
@@ -479,6 +496,59 @@ Landnutzung, Räume und Ziele), Generierung zur Laufzeit und Karteneditor im Men
   nach denen die Formation später aufbaut (`UMilFormationSubsystem::EstimateDeploymentFootprint` ruft
   `MilSim::Formation::LayoutElements` über den Bauplan auf). Sonst standen die Verbände nach der Umstellung über den
   Rand des Aufstellungsraums hinaus.
+
+### Nachtrag: Acker und Minimap (2026-10-24)
+
+- **Felder haben jetzt einen eigenen Untergrund** `MilSim.Surface.Field` (Acker). Der Generator malt die Feldparzellen
+  damit aus (Wald und offenes Gelände weichen, Wasser und Straßen bleiben). Dargestellt wird er **braun-grau
+  gestreift** wie Ackerfurchen: zwei Töne im Wechsel, 12 m breit, rund 20° schräg, damit die Streifen nicht mit dem
+  Kachelraster zusammenfallen. Dafür gibt es `MilSim::WorldPreview::SurfaceColorAt(Tag, Ort)` – dieselbe Farbe nutzen
+  Gelände, Vorschaubild und Minimap. Spielerisch verhält sich Acker wie offenes Gelände.
+- **Minimap als Bild statt Klötzchen:** Die Einfärbung war ein Raster aus 40 × 40 Rechtecken. Jetzt entsteht einmalig
+  eine Textur mit 256 × 256 Bildpunkten aus der Flächenkarte, dazu eine leichte Schummerung nach der Geländeneigung,
+  und die HUD zeichnet sie mit einem einzigen Aufruf (statt 1600 Rechtecken).
+
+### Nachtrag: vierter Spieltest (2026-10-24)
+
+- **Klötze in der Landschaft** waren **Hecken** an den Feldgrenzen. Zwei Fehler: Der Generator setzte je Parzellenseite
+  nur **ein** Stück in der Kantenmitte, und er drehte es falsch – die Hecke ist (wie Mauer und Zaun) schmal in X und
+  10 m lang in **Y**, stand also quer zur Kante. Jetzt entsteht je Seite eine **durchgehende Reihe** richtig gedrehter
+  Stücke, die als Feldgrenze lesbar ist.
+- **Einheiten liefen ins Wasser.** Auf hand gebauten Karten sperrt ein `AMilSurfaceVolume` mit `MilSim.Surface.Water`
+  das Navmesh (`NavArea_Null`); die **erzeugte** Welt hatte nur die Flächenkarte, also führte das Navmesh mitten durch
+  Fluss und See. Der Weltbauer baut jetzt aus der Flächenkarte Sperrquader über allen Wasserflächen
+  (`UMilWorldSubsystem::BuildWaterVolumes`). Damit nicht je Zelle ein Actor entsteht, werden gleiche Zellen zu
+  möglichst großen Rechtecken zusammengefasst (zeilenweise Läufe, danach gleiche Läufe verschmolzen) – auf einer
+  2 × 2 km-Karte sind das rund 230 Quader aus 1200 Zellen. Die Wasserfläche der Quader bleibt unsichtbar
+  (`bShowWaterPlane = false`), weil das Gelände das Wasser bereits einfärbt. Damit greift wieder der vorhandene
+  Querungsplaner: Soldaten und Fahrzeuge planen über **Brücke oder Furt**
+  (`UMilEngineeringSubsystem::PlanViaCrossing`) bzw. schwimmen langsam. Prüfung im Test
+  `MilSim.Game.Integration.WorldRuntime`: Wasserzellen neben vorhandenem Navmesh sind nicht begehbar.
+
+### Nachtrag: dritter Spieltest (2026-10-24)
+
+- **Geländefarben weiterhin weiß/blaugrau – das Material war leer.** Der erste Verdacht (Laden im Konstruktor) war
+  zwar richtig und ist behoben, aber die eigentliche Ursache lag im Inhaltsskript: `connect_material_property` wurde
+  für die Eckpunktfarbe mit dem Ausgangsnamen `"RGB"` aufgerufen. Der Aufruf liefert in UE 5.7 `False` und verbindet
+  nichts – der Rückgabewert wurde nicht geprüft. `M_MilTerrain` hatte dadurch **keine** Grundfarbe (0 Shader-Anweisungen),
+  und Unreal zeichnete das weiße Standardmaterial. Richtig ist der leere Ausgangsname `""`. Das Skript prüft jetzt jeden
+  Rückgabewert und lädt das Material nach dem Speichern noch einmal, um die Verbindung zu bestätigen.
+- **Aufstellung war zu breit.** Zuerst bekam *jede* Ebene mit Unterverbänden „nebeneinander“ – damit standen auch die
+  Truppen einer Gruppe nebeneinander und ein Zug wurde über 100 m breit, der optisch in weit getrennte Haufen zerfiel.
+  Jetzt stellt die **unterste Gliederungsebene** (deren Unterverbände selbst keine mehr haben, also die Gruppe mit ihren
+  Truppen) **hintereinander** auf, alles darüber nebeneinander. Kein Verband wird aufgelöst, die Breite bleibt im Rahmen.
+- **Ortschaften zeichnen jetzt beim Ziehen** (eigener Mindestabstand von 200 m, damit die Orte nicht ineinanderstehen) –
+  bisher malten nur Wald, Einebnen und Straße dynamisch.
+
+### Nachtrag: Karteneditor fror nach jedem Klick ein (2026-10-24)
+
+Der Klick auf das Vorschaubild nahm die Maus für das **ganze Menü** gefangen
+(`CaptureMouse(SharedThis(this))`), während der Freigabe-Handler am Bild-Widget hängt. Slate schickt Bewegung und
+Loslassen an das fangende Widget – also an das Menü statt an das Bild. Damit lief `OnEditorImageReleased` nie, die
+Maus blieb gefangen und das Menü nahm keine Eingaben mehr an, bis ein Fensterwechsel den Fang löste. Die Maus wird
+jetzt an das Vorschaubild gefangen; zusätzlich gibt `SMilMainMenu::OnMouseButtonUp` einen hängenden Fang als
+Sicherheitsnetz frei. Nebenbei: Die Vorschau legte bei jeder Aktualisierung eine neue 640 × 480-Textur an (beim Malen
+im Ziehen viele je Sekunde) – sie wird jetzt weiterverwendet, solange die Größe passt.
 
 **Offen aus dieser Liste:** „grau Stadt" und „gelb Strand" fehlen noch als eigene Untergründe – es gibt bisher keine
 Flächenart Siedlung (Ortschaften sind Bauwerke) und keinen Strand (der kommt mit Kapitel B See). Beides gehört in

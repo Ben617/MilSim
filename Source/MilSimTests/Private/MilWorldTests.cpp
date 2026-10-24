@@ -1085,6 +1085,37 @@ bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
 		}
 		AddInfo(FString::Printf(TEXT("Einheiten nicht auf Gelaendehoehe: %d von %d"), OffGround, Store.Num()));
 		TestTrue(TEXT("die Einheiten stehen auf dem Gelaende"), OffGround * 4 < Store.Num());
+
+		// Wasser ist fuer die Wegsuche gesperrt (Spieltest: Einheiten liefen in den Fluss). Der Weltbauer legt dafuer
+		// Sperrquader (NavArea_Null) ueber alle Wasserflaechen der Flaechenkarte.
+		{
+			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+			const FMilWorldSurfaceMap& Map = Built->SurfaceMap;
+			const FVector2D Origin = Built->OriginCm();
+			int32 WaterCells = 0, Covered = 0, LandChecked = 0, LandCovered = 0;
+			for (int32 Cell = 0; Cell < Map.Cells.Num(); ++Cell)
+			{
+				const bool bWater = Map.Legend.IsValidIndex(Map.Cells[Cell]) && Map.Legend[Map.Cells[Cell]] == Water;
+				const int32 X = Cell % Map.CountX, Y = Cell / Map.CountX;
+				const FVector At(Origin.X + (X + 0.5f) * Map.CellSize, Origin.Y + (Y + 0.5f) * Map.CellSize, 0.f);
+				if (bWater)
+				{
+					++WaterCells;
+					Covered += WorldSubsystem->IsWaterBlockedAt(FVector(At.X, At.Y, Built->HeightAt(At))) ? 1 : 0;
+				}
+				else if (LandChecked < 200 && (Cell % 37) == 0)	// Stichprobe auf Land
+				{
+					++LandChecked;
+					LandCovered += WorldSubsystem->IsWaterBlockedAt(FVector(At.X, At.Y, Built->HeightAt(At))) ? 1 : 0;
+				}
+			}
+			AddInfo(FString::Printf(TEXT("Wassersperren: %d Quader, %d von %d Wasserzellen gesperrt; Landstichprobe %d von %d gesperrt"),
+				WorldSubsystem->NumWaterVolumes(), Covered, WaterCells, LandCovered, LandChecked));
+			TestTrue(TEXT("Wasserflaechen vorhanden"), WaterCells > 0);
+			TestTrue(TEXT("Sperrquader gebaut"), WorldSubsystem->NumWaterVolumes() > 0);
+			TestEqual(TEXT("jede Wasserzelle ist gesperrt"), Covered, WaterCells);
+			TestEqual(TEXT("Land bleibt frei"), LandCovered, 0);
+		}
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

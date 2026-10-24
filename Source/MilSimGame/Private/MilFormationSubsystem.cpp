@@ -747,10 +747,16 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 FVector2D UMilFormationSubsystem::EstimateDeploymentFootprint(const UMilOrgTemplate& Template, float SpacingScale) const
 {
 	using namespace MilSim::Formation;
-	// Formation wie beim Aufstellen: mit Unterverbaenden "nebeneinander", sonst der Standard der Ebene
+	// Formation wie beim Aufstellen (siehe MilSim::Scenario::ApplyDeploymentFormations): unterste Gliederungsebene
+	// hintereinander, darueber nebeneinander, ohne Unterverband die Standardform der Ebene
 	const UMilEchelonDefinition* Echelon = OrganizationSubsystem ? OrganizationSubsystem->FindEchelonDefinition(Template.Echelon) : nullptr;
+	bool bLowestGrouping = !Template.Children.IsEmpty();
+	for (const FMilOrgTemplateChild& Child : Template.Children)
+	{
+		bLowestGrouping &= !Child.Template || Child.Template->Children.IsEmpty();
+	}
 	const FGameplayTag Tag = !Template.Children.IsEmpty()
-		? FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits"), false)
+		? FGameplayTag::RequestGameplayTag(bLowestGrouping ? TEXT("MilSim.Formation.ColumnOfUnits") : TEXT("MilSim.Formation.LineOfUnits"), false)
 		: (Echelon ? Echelon->DefaultFormation : GetDefault<UMilSimSettings>()->DefaultFormation);
 	const UMilFormationDefinition* Definition = FindDefinition(Tag);
 	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();

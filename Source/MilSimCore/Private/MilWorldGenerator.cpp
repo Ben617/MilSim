@@ -970,6 +970,8 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 			}
 		}
 		const int32 ForestIndex = Forest.IsValid() ? LegendIndex(Forest) : 0;
+		static const FGameplayTag FieldSurface = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Field"), false);
+		const int32 FieldIndex = FieldSurface.IsValid() ? LegendIndex(FieldSurface) : 0;
 		TSet<FIntPoint> Done;
 		for (const FVector2D& Centre : Centres)
 		{
@@ -1005,8 +1007,8 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 					}
 					Done.Add(Key);
 					++Report.FieldParcels;
-					// Acker: Wald auf der Parzelle weicht dem Feld
-					if (Forest.IsValid())
+					// Acker: die Parzelle wird Ackerflaeche (eigener Untergrund, braun-grau gestreift dargestellt).
+					// Wald weicht dem Feld; Wasser, Strassen und alles andere bleiben, wie sie sind.
 					{
 						const int32 X0 = FMath::FloorToInt((Min.X - Origin.X) / Map.CellSize);
 						const int32 Y0 = FMath::FloorToInt((Min.Y - Origin.Y) / Map.CellSize);
@@ -1016,26 +1018,35 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 							for (int32 X = X0; X <= X0 + Count; ++X)
 							{
 								if (X >= 0 && Y >= 0 && X < Map.CountX && Y < Map.CountY
-									&& Map.Cells[Y * Map.CountX + X] == ForestIndex)
+									&& (Map.Cells[Y * Map.CountX + X] == ForestIndex || Map.Cells[Y * Map.CountX + X] == 0))
 								{
-									Map.SetCell(X, Y, 0);	// zurueck auf den Grunduntergrund (offenes Gelaende)
+									Map.SetCell(X, Y, FieldIndex);
 								}
 							}
 						}
 					}
-					// Hecke an zwei Seiten der Parzelle (nicht ringsum: sonst steht die Karte voll)
+					// Hecke an zwei Seiten der Parzelle (nicht ringsum: sonst steht die Karte voll).
+					// Je Seite eine durchgehende Reihe aus Heckenstuecken - ein einzelnes Stueck in der Kantenmitte
+					// sah wie ein Kloetzchen mitten im Feld aus, statt wie eine Feldgrenze.
 					if (Hedge)
 					{
+						// Die Hecke ist schmal in X und lang in Y (wie Mauer und Zaun): entlang einer Kante in X muss
+						// sie um 90 Grad gedreht stehen, entlang einer Kante in Y gar nicht. Frueher war das vertauscht,
+						// deshalb stand je Parzelle ein einzelnes Stueck quer im Feld.
+						const double Length = FMath::Max(200.0, Hedge->HalfExtent.Y * 2.0);
 						for (int32 Side = 0; Side < 2; ++Side)
 						{
-							const FVector2D At = Side == 0 ? FVector2D(Mid.X, Min.Y) : FVector2D(Min.X, Mid.Y);
-							const FVector Point(At.X, At.Y, 0.f);
-							// keine Hecke ins Wasser, auf die Strasse oder in ein Gehoeft
-							if (World->Contains(Point) && World->SurfaceAt(Point) != Water && !IsOnRoad(Point, 200.f)
-								&& !IsBuilt(Point, 1500.f))
+							for (double Along = Length * 0.5; Along < Parcel; Along += Length)
 							{
-								World->AddStructure(Hedge, At, Side == 0 ? 0.f : 90.f);
-								++Report.Hedges;
+								const FVector2D At = Side == 0 ? FVector2D(Min.X + Along, Min.Y) : FVector2D(Min.X, Min.Y + Along);
+								const FVector Point(At.X, At.Y, 0.f);
+								// keine Hecke ins Wasser, auf die Strasse oder in ein Gehoeft
+								if (World->Contains(Point) && World->SurfaceAt(Point) != Water && !IsOnRoad(Point, 200.f)
+									&& !IsBuilt(Point, 1500.f))
+								{
+									World->AddStructure(Hedge, At, Side == 0 ? 90.f : 0.f);
+									++Report.Hedges;
+								}
 							}
 						}
 					}

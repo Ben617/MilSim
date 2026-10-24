@@ -18,4 +18,7 @@ namespace MilSim::WorldPreview
 
 	// Farbe eines Untergrunds (MilSim.Surface.*): dieselbe Tafel fuer Vorschaubild, Gelaende und Minimap
 	MILSIMCORE_API FColor SurfaceColor(const FGameplayTag& Surface);
+	// Wie SurfaceColor, aber ortsabhaengig: der Acker bekommt braun-graue Streifen (Ackerfurchen).
+	// World ist der Ort in Weltkoordinaten (cm).
+	MILSIMCORE_API FColor SurfaceColorAt(const FGameplayTag& Surface, const FVector2D& World);
 }

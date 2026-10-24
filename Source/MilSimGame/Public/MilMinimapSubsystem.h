@@ -21,13 +21,15 @@ public:
 	// Hoehe des Bodens unter einem Punkt (Strahl gegen WorldStatic), sonst 0
 	float GetGroundZ(const FVector2D& Point) const;
 
-	// Dezente Einfaerbung der Minimap nach Untergrund (Wunsch aus dem Spieltest): grobes Raster ueber die Karte,
-	// einmal berechnet. Leer, wenn die Karte keine Flaechenkarte hat (alte Platzhalterkarten).
-	const TArray<FColor>& GetSurfaceTint(int32& OutCount);
-	static constexpr int32 TintCells = 40;
+	// Untergrundbild der Minimap: einmal berechnetes Abbild der Flaechenkarte als Textur (Wald, Acker, Wasser,
+	// Strasse, Schnee ...), dazu eine leichte Schummerung aus dem Gelaende. Fruehere Fassung zeichnete ein grobes
+	// Raster aus 40 x 40 Rechtecken - das wirkte klotzig. nullptr, wenn die Karte keine Flaechenkarte hat.
+	class UTexture2D* GetSurfaceTexture();
+	static constexpr int32 TintPixels = 256;
 
 private:
-	TArray<FColor> SurfaceTint;
+	UPROPERTY(Transient)
+	TObjectPtr<class UTexture2D> SurfaceTexture;
 	bool bTintBuilt = false;
 
 	void Compute();
