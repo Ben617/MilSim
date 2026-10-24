@@ -53,10 +53,13 @@ def get_or_create(folder, name, cls):
     return asset_tools.create_asset(name, folder, cls, factory)
 
 
-def slot(x, y, yaw=0.0):
+def slot(x, y, yaw=0.0, floor=0, kind=None):
     s = unreal.MilStructureSlot()
     s.set_editor_property("offset", unreal.Vector2D(x, y))
     s.set_editor_property("yaw", yaw)
+    s.set_editor_property("floor", floor)
+    if kind is not None:
+        s.set_editor_property("kind", getattr(unreal.MilSlotKind, kind.upper()))
     return s
 
 
@@ -83,6 +86,15 @@ STRUCTURES = [
     ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Unterstand/Bunker", (300, 400), 220,
      [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
      ["MilSim.Ability.Fortify"]),
+    # Kapitel S (S-M6/S-M7): Fahrzeugstellung, Unterstand am Graben, Hoehle/Stollen
+    ("DA_Structure_VehiclePit", "MilSim.Structure.VehiclePit", "Fahrzeugstellung (Wanne)", (400, 300), 150, [],
+     (0.3, 0.3, 0.5, 0.7), 0.8, 1500, 1800, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_Dugout", "MilSim.Structure.Dugout", "Unterstand am Graben", (200, 250), 180,
+     [slot(0, -80, 0, 0, "Interior"), slot(0, 80, 0, 0, "Interior")], (0.05, 0.08, 0.12, 0.8), 0.6, 1200, 1200, 12,
+     ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_Cave", "MilSim.Structure.Cave", "Hoehle/Stollen", (250, 300), 200,
+     [slot(0, -100, 0, 0, "Interior"), slot(0, 0, 0, 0, "Interior"), slot(0, 100, 0, 0, "Interior")],
+     (0.0, 0.02, 0.05, 0.5), 0.5, 3000, 2400, 0, ["MilSim.Ability.Fortify"]),
     # Sperren (ENG-M4): keine Plaetze, kein Schutz; Wirkung ueber das Navmesh
     ("DA_Structure_Wire", "MilSim.Structure.Wire", "Stacheldraht (10 m)", (60, 500), 80, [], (1.0, 1.0, 1.0, 1.0), 1.0, 100, 120, 2,
      ["MilSim.Ability.Obstacle"]),
@@ -108,10 +120,26 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_Wire": ((0.0, 0.5, 1.0, 5.0), 0.0),           # Handgranaten/Sprengung zerreissen den Draht
     "DA_Structure_TankTrap": ((0.0, 0.0, 0.1, 5.0), 0.0),       # eine Sprengladung (150 x 5 = 750 > 600)
     "DA_Structure_Barricade": ((0.0, 0.1, 0.5, 5.0), 0.0),
+    "DA_Structure_VehiclePit": ((0.0, 0.02, 0.2, 3.0), 0.0),
+    "DA_Structure_Dugout": ((0.0, 0.0, 0.15, 10.0), 0.4),
+    "DA_Structure_Cave": ((0.0, 0.0, 0.05, 5.0), 0.3),
+}
+
+
+# Deckungssektor (S-M6): halber Oeffnungswinkel um die Frontrichtung; von hinten ist die Stellung offen.
+# 0 = rundum (Bunker mit Decke, Hoehle, Gebaeude).
+COVER_SECTOR = {
+    "DA_Structure_Foxhole": 110.0,
+    "DA_Structure_Trench": 110.0,
+    "DA_Structure_Sandbag": 100.0,
+    "DA_Structure_MGNest": 90.0,
+    "DA_Structure_VehiclePit": 100.0,
+    "DA_Structure_Bunker": 150.0,
 }
 
 
 OBSTACLE_NAV = {
+    "DA_Structure_Trench": unreal.MilObstacleNav.TRENCH,      # S-M7: eigener Weg im Graben (begehbar, gedeckt)
     "DA_Structure_Wire": unreal.MilObstacleNav.COSTLY,
     "DA_Structure_TankTrap": unreal.MilObstacleNav.VEHICLE_BLOCKED,
     "DA_Structure_Barricade": unreal.MilObstacleNav.VEHICLE_BLOCKED,
@@ -136,6 +164,7 @@ def main():
         asset.set_editor_property("structure_damage", protection(*damage))
         asset.set_editor_property("collapse_damage_fraction", collapse)
         asset.set_editor_property("obstacle_nav", OBSTACLE_NAV.get(name, unreal.MilObstacleNav.NONE))
+        asset.set_editor_property("cover_sector", COVER_SECTOR.get(name, 0.0))
         save(asset)
         log("Bauwerk {} ({})".format(name, display))
     pioneer = eal.load_asset(DATA_ROOT + "/Units/DA_Unit_Pioneer")

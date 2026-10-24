@@ -10,6 +10,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
+#include "MilStructureParts.h"
+#include "MilBuildingLayout.h"
 
 AMilStructureActor::AMilStructureActor()
 {
@@ -39,6 +41,21 @@ AMilStructureActor::AMilStructureActor()
 	Openings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Openings->SetCanEverAffectNavigation(false);
 	Openings->SetCastShadow(false);
+	// S-M1: je Werkstoff ein Instanzsatz fuer die Bauteile; ebenfalls von Anfang an vorhanden
+	for (int32 Index = 0; Index < static_cast<int32>(MilSim::Parts::EMaterial::Count); ++Index)
+	{
+		UInstancedStaticMeshComponent* Set = CreateDefaultSubobject<UInstancedStaticMeshComponent>(
+			*FString::Printf(TEXT("Parts%d"), Index));
+		Set->SetupAttachment(Mesh);
+		Set->SetAbsolute(false, false, true);	// Groesse unabhaengig von der Skalierung des Quaders
+		if (Cube.Succeeded())
+		{
+			Set->SetStaticMesh(Cube.Object);
+		}
+		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);	// Sicht und Schuss weiterhin ueber den Quader (S-M2)
+		Set->SetCanEverAffectNavigation(false);
+		PartSets.Add(Set);
+	}
 	// H2-M4/M6: Grundriss (Schnittansicht) und Flammen von Anfang an (unsichtbar) - Komponenten zur Laufzeit anzumelden stoert das Navmesh
 	FloorPlan = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FloorPlan"));
 	Flames = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Flames"));
@@ -72,6 +89,7 @@ bool AMilStructureActor::ApplyNavigation(bool bActive)
 		{
 		case EMilObstacleNav::VehicleBlocked: NavBox->SetAreaClassOverride(UMilNavArea_VehicleBlocked::StaticClass()); break;
 		case EMilObstacleNav::Costly: NavBox->SetAreaClassOverride(UMilNavArea_Wire::StaticClass()); break;
+		case EMilObstacleNav::Trench: NavBox->SetAreaClassOverride(UMilNavArea_Trench::StaticClass()); break;	// S-M7
 		default: NavBox->SetAreaClassOverride(UNavArea_Null::StaticClass()); break;
 		}
 		NavBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -121,6 +139,16 @@ void AMilStructureActor::UpdateMesh()
 	{
 		Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B));
 	}
+	// Gebaeude aus Bauteilen (S-M1); der Quader bleibt als unsichtbarer Koerper fuer Sicht und Schuss stehen.
+	// Erst ab einem fertigen Bau: eine Baustelle bleibt der wachsende Quader.
+	if (BuildProgress >= 1.f && BuildParts(-1))
+	{
+		Mesh->SetVisibility(false, false);
+		Openings->ClearInstances();
+		return;
+	}
+	ClearParts();
+	Mesh->SetVisibility(!bCutaway, false);
 	// Marken an Fenstern/Tueren (relativ zum Mittelpunkt des Wuerfels, Weltmassstab)
 	Openings->ClearInstances();
 	if (Definition->Floors > 0)
@@ -139,8 +167,113 @@ void AMilStructureActor::UpdateMesh()
 	}
 }
 
+bool AMilStructureActor::BuildParts(int32 StandingFloors)
+{
+	using namespace MilSim::Parts;
+	TArray<FPart> Parts;
+	if (Definition->Floors > 0)
+	{
+		const TArray<FMilBuildingOpening> All = GetOpenings();
+		BuildBuildingWithStates(*Definition, All, OpeningStates, Parts, StandingFloors);
+	}
+	else
+	{
+		BuildPosition(*Definition, Parts);	// S-M6: Stellungen (Erdwall, Sandsaecke, Bunker)
+	}
+	ClearParts();
+	// Sichtbarer Schaden (S-M8): je Stufe faellt ein Teil der Wandstuecke und Scheiben heraus. Die Auswahl haengt
+	// am Index, ist also stabil - dasselbe Gebaeude sieht nach dem Neubauen gleich aus.
+	if (DamageVisual > 0)
+	{
+		const int32 Drop = DamageVisual >= 2 ? 3 : 5;	// jedes dritte bzw. fuenfte Teil
+		for (int32 k = Parts.Num() - 1; k >= 0; --k)
+		{
+			const EKind Kind = Parts[k].Kind;
+			const bool bLoose = Kind == EKind::Wall || Kind == EKind::Lintel || Kind == EKind::Opening || Kind == EKind::InnerWall;
+			if (bLoose && (k % Drop) == 0)
+			{
+				Parts.RemoveAt(k);
+			}
+		}
+	}
+	// Schnittansicht 2.0 (S-M5): Dach und obere Geschosse abtragen, die Waende des obersten sichtbaren Geschosses
+	// halbhoch lassen - so sieht man in die Raeume, ohne dass das Gebaeude verschwindet.
+	if (CutawayFloors >= 0)
+	{
+		for (int32 k = Parts.Num() - 1; k >= 0; --k)
+		{
+			FPart& Part = Parts[k];
+			if (Part.Floor > CutawayFloors || (Part.Kind == EKind::Roof && CutawayFloors < Definition->Floors))
+			{
+				Parts.RemoveAtSwap(k);
+				continue;
+			}
+			const bool bWall = Part.Kind == EKind::Wall || Part.Kind == EKind::InnerWall || Part.Kind == EKind::Lintel
+				|| Part.Kind == EKind::Opening;
+			if (Part.Floor == CutawayFloors && bWall)
+			{
+				if (Part.Kind == EKind::Lintel || Part.Kind == EKind::Opening)
+				{
+					Parts.RemoveAtSwap(k);	// oberhalb der Bruestung faellt weg
+					continue;
+				}
+				const float Top = Part.Center.Z + Part.Size.Z * 0.5f;
+				const float Bottom = Part.Center.Z - Part.Size.Z * 0.5f;
+				const float Height = FMath::Min(Part.Size.Z, 120.f);	// halbhohe Wand
+				Part.Size.Z = Height;
+				Part.Center.Z = Bottom + Height * 0.5f;
+				(void)Top;
+			}
+		}
+	}
+	if (Parts.IsEmpty())
+	{
+		return false;
+	}
+	// Die Bauteile stehen im System der Grundflaeche (Mitte, Hoehe 0 = Boden); der Quader steht mit seiner Mitte
+	// auf halber Hoehe, deshalb liegt der Boden bei -Hoehe/2 in seinem System.
+	const float Bottom = -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+	for (const FPart& Part : Parts)
+	{
+		UInstancedStaticMeshComponent* Set = PartSets.IsValidIndex(static_cast<int32>(Part.Material))
+			? PartSets[static_cast<int32>(Part.Material)].Get() : nullptr;
+		if (!Set)
+		{
+			continue;
+		}
+		const FVector Centre(Part.Center.X, Part.Center.Y, Part.Center.Z + Bottom);
+		Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, 0.f), Centre, Part.Size / 100.f));
+	}
+	for (int32 Index = 0; Index < PartSets.Num(); ++Index)
+	{
+		if (UInstancedStaticMeshComponent* Set = PartSets[Index].Get(); Set && Set->GetInstanceCount() > 0)
+		{
+			FLinearColor Color = MaterialColor(static_cast<EMaterial>(Index));
+			Color *= DamageVisual >= 2 ? 0.55f : DamageVisual == 1 ? 0.8f : 1.f;	// Russ und Staub (S-M8)
+			Set->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Color.R, Color.G, Color.B));
+			Set->SetVisibility(true);
+		}
+	}
+	bHasParts = true;
+	return true;
+}
+
+void AMilStructureActor::ClearParts()
+{
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Set : PartSets)
+	{
+		if (Set)
+		{
+			Set->ClearInstances();
+		}
+	}
+	bHasParts = false;
+}
+
 void AMilStructureActor::SetDestroyedVisual()
 {
+	ClearParts();
+	Mesh->SetVisibility(true, false);
 	if (Definition)
 	{
 		Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 0.15f));
@@ -172,6 +305,8 @@ void AMilStructureActor::SetRubble()
 	{
 		return;
 	}
+	ClearParts();	// Truemmerhaufen: keine Waende mehr
+	Mesh->SetVisibility(true, false);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.2f / 100.f, Definition->HalfExtent.Y * 2.2f / 100.f, 1.2f));
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.25f, 0.22f, 0.2f));
@@ -183,6 +318,27 @@ void AMilStructureActor::SetRubble()
 	NavBox->SetCollisionResponseToAllChannels(ECR_Ignore);
 	NavBox->SetCanEverAffectNavigation(true);
 	FNavigationSystem::UpdateComponentData(*NavBox);
+}
+
+void AMilStructureActor::SetDamageVisual(uint8 Stage)
+{
+	if (DamageVisual == Stage)
+	{
+		return;
+	}
+	DamageVisual = Stage;
+	if (bHasParts)
+	{
+		BuildParts(-1);
+		Mesh->SetVisibility(false, false);
+	}
+	else if (Definition && Stage > 0)
+	{
+		// Ohne Bauteilsatz wie bisher: der Quader wird dunkler
+		const float Shade = Stage >= 2 ? 0.5f : 0.75f;
+		Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"),
+			FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B) * Shade);
+	}
 }
 
 void AMilStructureActor::SetStandingFloors(int32 Floors)
@@ -197,6 +353,28 @@ void AMilStructureActor::SetStandingFloors(int32 Floors)
 	Mesh->SetRelativeScale3D(FVector(Definition->HalfExtent.X * 2.f / 100.f, Definition->HalfExtent.Y * 2.f / 100.f, Standing / 100.f));
 	AddActorWorldOffset(FVector(0.f, 0.f, -(Full - Standing) * 0.5f));
 	Openings->ClearInstances();
+	if (bHasParts || BuildParts(Floors))
+	{
+		// Bauteile der stehenden Geschosse neu setzen; der gekuerzte Quader bleibt unsichtbar (S-M1)
+		ClearParts();
+		const int32 Standing2 = FMath::Clamp(Floors, 1, Definition->Floors);
+		TArray<MilSim::Parts::FPart> Parts;
+		MilSim::Parts::BuildBuilding(*Definition, Parts, Standing2);
+		const float Bottom = -Standing * 0.5f;
+		for (const MilSim::Parts::FPart& Part : Parts)
+		{
+			UInstancedStaticMeshComponent* Set = PartSets.IsValidIndex(static_cast<int32>(Part.Material))
+				? PartSets[static_cast<int32>(Part.Material)].Get() : nullptr;
+			if (Set)
+			{
+				Set->AddInstance(FTransform(FRotator(Part.Pitch, Part.Yaw, 0.f),
+					FVector(Part.Center.X, Part.Center.Y, Part.Center.Z + Bottom), Part.Size / 100.f));
+			}
+		}
+		bHasParts = true;
+		Mesh->SetVisibility(false, false);
+		return;
+	}
 	for (const FMilStructureSlot& Slot : Definition->Slots)
 	{
 		if ((Slot.Kind == EMilSlotKind::Window || Slot.Kind == EMilSlotKind::Door) && Slot.Floor < Floors)
@@ -208,10 +386,45 @@ void AMilStructureActor::SetStandingFloors(int32 Floors)
 	}
 }
 
+int32 AMilStructureActor::GetFloors() const
+{
+	return Definition ? Definition->Floors : 0;
+}
+
+void AMilStructureActor::SetCutawayFloors(int32 Floors)
+{
+	if (!Definition || Definition->Floors <= 0)
+	{
+		return;
+	}
+	const int32 Wanted = Floors < 0 ? -1 : FMath::Clamp(Floors, 0, Definition->Floors);
+	if (CutawayFloors == Wanted)
+	{
+		return;
+	}
+	CutawayFloors = Wanted;
+	bCutaway = Wanted >= 0;
+	if (bHasParts || BuildProgress >= 1.f)
+	{
+		BuildParts(-1);	// Bauteile mit der neuen Schnittstufe neu setzen
+		Mesh->SetVisibility(false, false);
+		Openings->SetVisibility(false);
+		FloorPlan->SetVisibility(false);
+		return;
+	}
+	SetCutaway(Wanted >= 0);
+}
+
 void AMilStructureActor::SetCutaway(bool bCut)
 {
 	if (bCutaway == bCut || !Definition || Definition->Floors <= 0)
 	{
+		return;
+	}
+	// Mit Bauteilsatz (S-M5): stufenweise abtragen statt alles auszublenden
+	if (bHasParts)
+	{
+		SetCutawayFloors(bCut ? 0 : -1);
 		return;
 	}
 	bCutaway = bCut;
@@ -236,10 +449,136 @@ void AMilStructureActor::SetCutaway(bool bCut)
 		}
 		FloorPlan->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B) * 0.8f);
 	}
-	// Wuerfel nur unsichtbar (Kollision fuer Sicht und Schuss bleibt), Marken mit
-	Mesh->SetVisibility(!bCut, false);
+	// Wuerfel nur unsichtbar (Kollision fuer Sicht und Schuss bleibt), Marken und Bauteile mit
+	Mesh->SetVisibility(!bCut && !bHasParts, false);
 	Openings->SetVisibility(!bCut);
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Set : PartSets)
+	{
+		if (Set)
+		{
+			Set->SetVisibility(!bCut);	// Schnittansicht 2.0 (geschossweises Ausblenden): S-M5
+		}
+	}
 	FloorPlan->SetVisibility(bCut);
+}
+
+TArray<FMilBuildingOpening> AMilStructureActor::GetOpenings() const
+{
+	TArray<FMilBuildingOpening> All;
+	if (Definition && Definition->Floors > 0)
+	{
+		All = Definition->GetLayout().Openings;
+	}
+	All.Append(Breaches);
+	return All;
+}
+
+EMilOpeningState AMilStructureActor::GetOpeningState(int32 Index) const
+{
+	return OpeningStates.IsValidIndex(Index) ? OpeningStates[Index] : EMilOpeningState::Open;
+}
+
+void AMilStructureActor::SetOpeningState(int32 Index, EMilOpeningState State)
+{
+	const TArray<FMilBuildingOpening> All = GetOpenings();
+	if (!All.IsValidIndex(Index))
+	{
+		return;
+	}
+	if (OpeningStates.Num() != All.Num())
+	{
+		OpeningStates.SetNum(All.Num());	// fehlende Zustaende sind offen
+	}
+	if (OpeningStates[Index] == State)
+	{
+		return;
+	}
+	OpeningStates[Index] = State;
+	UpdateMesh();	// Darstellung: verbarrikadiert bekommt ein Brett, der Mauerbruch eine Luecke
+}
+
+int32 AMilStructureActor::FindOpeningAt(const FVector& WorldPoint, float Margin) const
+{
+	if (!Definition || Definition->Floors <= 0)
+	{
+		return INDEX_NONE;
+	}
+	// In das System des Bauwerks drehen; Hoehe ueber dem Gebaeudeboden
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldPoint);
+	const float Bottom = -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+	const float Height = static_cast<float>(Local.Z) - Bottom;
+	const TArray<FMilBuildingOpening> All = GetOpenings();
+	for (int32 Index = 0; Index < All.Num(); ++Index)
+	{
+		const FMilBuildingOpening& Opening = All[Index];
+		const bool bDoor = Opening.Kind == EMilSlotKind::Door;
+		const bool bBreach = GetOpeningState(Index) == EMilOpeningState::Breached;
+		const float Base = Opening.Floor * Definition->FloorHeight;
+		const float Low = Base + (bDoor || bBreach ? 0.f : MilSim::Parts::WindowSill);
+		const float High = Base + (bBreach ? MilSim::Parts::BreachHeight : bDoor ? MilSim::Parts::DoorHeight
+			: MilSim::Parts::WindowSill + MilSim::Parts::WindowHeight);
+		if (Height < Low - Margin || Height > High + Margin)
+		{
+			continue;
+		}
+		// Rand etwas enger als das Bauteil: an der Laibung sperrt die Wand
+		const float HalfWidth = (bBreach ? MilSim::Parts::BreachWidth : bDoor ? MilSim::Parts::DoorWidth : MilSim::Parts::WindowWidth) * 0.5f - 10.f;
+		if (FVector2D::Distance(FVector2D(Local.X, Local.Y), Opening.Position) <= HalfWidth + Margin)
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
+bool AMilStructureActor::IsOpeningAt(const FVector& WorldPoint) const
+{
+	// S-M2: Oeffnungen sind echte Luecken in der Aussenwand. Der Koerper des Gebaeudes ist weiterhin ein Quader;
+	// hier wird nur geprueft, ob der getroffene Punkt in einer offenen Oeffnung liegt. So bleibt die Kollision billig
+	// (ein Koerper je Gebaeude statt hunderter Wandstuecke) und die Oeffnungen wirken trotzdem.
+	if (!bHasParts)
+	{
+		return false;	// Baustelle, Truemmer oder kein Gebaeude: der Quader sperrt wie bisher
+	}
+	const int32 Index = FindOpeningAt(WorldPoint);
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+	const EMilOpeningState State = GetOpeningState(Index);
+	return State == EMilOpeningState::Open || State == EMilOpeningState::Breached;	// zu oder verbarrikadiert sperrt (S-M3)
+}
+
+int32 AMilStructureActor::AddBreach(const FVector& WorldPoint)
+{
+	if (!Definition || Definition->Floors <= 0)
+	{
+		return INDEX_NONE;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldPoint);
+	const float Bottom = -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f;
+	const int32 Floor = FMath::Clamp(FMath::FloorToInt((static_cast<float>(Local.Z) - Bottom) / Definition->FloorHeight), 0, Definition->Floors - 1);
+	// Auf die naechste Aussenwand setzen (ein Mauerbruch sitzt in der Wand, nicht mitten im Raum)
+	const FVector2D Half = Definition->HalfExtent;
+	FVector2D At(Local.X, Local.Y);
+	const double ToSouth = FMath::Abs(At.Y + Half.Y), ToNorth = FMath::Abs(At.Y - Half.Y);
+	const double ToWest = FMath::Abs(At.X + Half.X), ToEast = FMath::Abs(At.X - Half.X);
+	const double Nearest = FMath::Min(FMath::Min(ToSouth, ToNorth), FMath::Min(ToWest, ToEast));
+	if (Nearest == ToSouth) { At.Y = -Half.Y; At.X = FMath::Clamp(At.X, -Half.X + MilSim::Parts::BreachWidth, Half.X - MilSim::Parts::BreachWidth); }
+	else if (Nearest == ToNorth) { At.Y = Half.Y; At.X = FMath::Clamp(At.X, -Half.X + MilSim::Parts::BreachWidth, Half.X - MilSim::Parts::BreachWidth); }
+	else if (Nearest == ToWest) { At.X = -Half.X; At.Y = FMath::Clamp(At.Y, -Half.Y + MilSim::Parts::BreachWidth, Half.Y - MilSim::Parts::BreachWidth); }
+	else { At.X = Half.X; At.Y = FMath::Clamp(At.Y, -Half.Y + MilSim::Parts::BreachWidth, Half.Y - MilSim::Parts::BreachWidth); }
+
+	FMilBuildingOpening Breach;
+	Breach.Floor = Floor;
+	Breach.Position = At;
+	Breach.Kind = EMilSlotKind::Door;	// begehbar wie eine Tuer
+	Breaches.Add(Breach);
+	const int32 Index = GetOpenings().Num() - 1;
+	OpeningStates.SetNum(Index + 1);
+	OpeningStates[Index] = EMilOpeningState::Breached;
+	UpdateMesh();
+	return Index;
 }
 
 void AMilStructureActor::SetFireVisual(float Intensity)

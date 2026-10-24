@@ -132,3 +132,157 @@ Gemeinsame Regeln:
 
 Damit ist Kapitel S entschieden und umsetzungsreif. Begonnen wird es als **letztes** Kapitel – davor Korrekturen und
 Spielertests sowie Kapitel B See.
+
+
+## 11. Ergebnis S-M1 (2026-10-24): Bauteilsatz und Gebäudeaufbau
+
+**Ziel:** Gebäude stehen nicht mehr als ein Quader da, sondern werden aus Platzhalter-Bauteilen zusammengesetzt.
+
+**Geänderte Dateien**
+
+| Datei | Inhalt |
+|---|---|
+| `Source/MilSimCore/Public|Private/MilStructureParts.h/.cpp` | **neu** – `MilSim::Parts::BuildBuilding` zerlegt ein Gebäude in Bauteile |
+| `Source/MilSimGame/Public|Private/MilStructureActor.h/.cpp` | Bauteile als Instanzen, ein Satz je Werkstoff; Quader bleibt unsichtbarer Körper |
+| `Source/MilSimTests/Private/MilStructures3Tests.cpp` | **neu** – `MilSim.Core.Structures3.Parts` |
+
+**Architekturentscheidung.** Die Zerlegung ist eine **reine Rechnung** im Kern (kein Actor, keine Welt): Sie bekommt
+die Bauwerksdefinition samt Grundriss (H2-M3) und liefert eine Liste von Quadern mit Mitte, Größe, Drehung, Neigung,
+Werkstoff, Art und Geschoss. Damit ist sie headless prüfbar, und die Darstellung bleibt austauschbar. Die Darstellung
+setzt die Bauteile als **Instanzen** – ein `InstancedStaticMeshComponent` je Werkstoff (Putz, Beton, Ziegel, Holz,
+Erde, Sandsack, Glas), alle aus dem Engine-Würfel skaliert. Keine fremden Modelle (Entscheidung §10 Nr. 1).
+
+**Was ein Gebäude jetzt ausmacht**
+
+- **Außenwände** je Geschoss und Seite, an den Öffnungen unterbrochen: Wandstück – Brüstung – Sturz – Wandstück.
+- **Öffnungsfüllung:** dunkle Scheibe (Fenster) bzw. Türblatt (Holz), dünn in der Wandmitte.
+- **Geschossdecke** je Geschoss, **Innenwände** aus dem Grundriss (doppelte Wände zwischen Nachbarräumen werden über
+  ein Raster zusammengefasst), **Treppe** als geneigte Platte im Treppenhaus.
+- **Dach:** Satteldach aus zwei geneigten Platten bei niedrigen, schmalen Gebäuden (Haus, Scheune, Kirche),
+  sonst Flachdach (Wohnblock, Halle, Hochhaus).
+
+Zahlen aus dem Test: Wohnhaus (2 Geschosse, 10 × 8 m) 95 Bauteile, Wohnblock (4 Geschosse, 20 × 12 m) 280, Scheune 26,
+Kirche 35.
+
+**Bewusst noch nicht:** Die Bauteile haben **keine Kollision** – Sicht und Schuss laufen weiter gegen den (jetzt
+unsichtbaren) Quader. Erst **S-M2** gibt den Öffnungen echte Lücken in der Kollision und Schussfelder je Platz; so
+bleiben alle vorhandenen Sicht- und Schussregeln in diesem Meilenstein unverändert gültig. Die Schnittansicht blendet
+die Bauteile vorerst komplett aus (geschossweises Ausblenden: S-M5). Baustellen (`BuildProgress < 1`) bleiben der
+wachsende Quader, Trümmer bleiben der flache Quader.
+
+**Prüfung.** `MilSim.Core.Structures3.Parts`: je Geschoss genau eine Decke, Dach vorhanden, nichts außerhalb des
+Grundrisses, nichts über dem Dach oder unter dem Boden, kein Wandstück über einer Fenstermitte (Öffnungen bleiben
+frei), Teileinsturz liefert nur die unteren Geschosse.
+
+**Sichttest (Benutzer):** eine Karte mit Ortschaft öffnen (z. B. „Ortschaft 2" oder eine erzeugte Karte) und
+hineinzoomen – Häuser haben jetzt Wände mit Fenstern und Türen, Geschossdecken und ein Dach statt eines Klotzes.
+
+
+## 12. Ergebnis S-M2 bis S-M5 (2026-10-24)
+
+### S-M2 Öffnungen wirken
+
+- **Sicht und Schuss durch Öffnungen:** `UMilCombatSubsystem::TraceThroughOpenings` ersetzt den einfachen Weltstrahl.
+  Trifft der Strahl ein Gebäude, wird gefragt, ob der Treffpunkt in einer Öffnung liegt
+  (`AMilStructureActor::IsOpeningAt`); wenn ja, läuft er dahinter weiter (bis zu sechs Abschnitte, also Ein- und
+  Austritt mehrerer Gebäude). Trifft er die Wand, sperrt sie wie bisher.
+- **Architekturentscheidung:** Der Körper des Gebäudes bleibt **ein** Quader. Jedes Wandstück mit eigener Kollision
+  wäre bei rund 1300 Gebäuden je Karte und 95–280 Bauteilen je Gebäude nicht bezahlbar (über 100 000 Kollisionskörper).
+  Die Öffnungsprüfung rechnet stattdessen mit den Daten des Grundrisses – ein Punkttest je Treffer.
+- **Schussfeld:** `FMilStructureSlot::FireArc` (halber Öffnungswinkel; 0 = frei). Standard: Fenster 55°, Tür 45°,
+  Dach und Innenraum frei. Das Pioniersystem führt je Einheitenindex das Schussfeld mit
+  (`GetFireArcs`, `IsInFireArc`), die Zielsuche im Kampfsystem prüft es vor der Sichtlinie. Ein Schütze am Fenster
+  bekämpft also nur, was in seinem Sektor liegt – seitlich sperrt die Wand.
+
+### S-M3 Eindringen, Engstellen, Türen, Mauerbruch
+
+- **Zustand je Öffnung** (`EMilOpeningState`): offen, Tür zu, verbarrikadiert, Mauerbruch. Geschlossene und
+  verbarrikadierte Öffnungen sperren Sicht und Schuss wie Wand; der Mauerbruch ist bodentief und 1,8 m breit.
+- **Mauerbruch** (H-M3 gab es schon als zusätzlichen Eingang) ist jetzt eine **echte Lücke**: Panzerabwehrwirkung an
+  einer Gebäudewand ruft `AMilStructureActor::AddBreach`, die Wand bekommt dort ein Loch – sichtbar, begehbar,
+  durchschießbar.
+- **Verbarrikadieren:** `UMilEngineeringSubsystem::StartBarricade` (15 s Arbeit, Soldat in der Nähe) setzt die Öffnung
+  auf verbarrikadiert; die Darstellung legt Bretter hinein.
+- **Eindringen kostet Zeit:** Tür und Mauerbruch 2 s, Fenster 6 s. Währenddessen zählt der Soldat **nicht** als im
+  Gebäude – er hat also weder Schutz noch Deckung.
+- **Tür als Engstelle:** Im Raumkampf drängen sich höchstens drei Angreifer gleichzeitig durch eine Tür
+  (`ClearDoorAttackers`), an der Treppe wie bisher zwei mit stärkerem Verteidiger.
+
+### S-M4 Geschosse im Gefecht
+
+- **Keller** als neue Platzart (`EMilSlotKind::Basement`): Der Gebäudegenerator legt bis zu vier Kellerplätze an
+  (nur Gebäude mit Innenplätzen – eine Scheune hat keinen Keller). Sie liegen unter dem Erdgeschoss und haben kein
+  Schussfeld.
+- **Schutz je Geschoss** (`MilFloorProtectionFactor`), wirkt auf Steilfeuer und Splitter: Keller 0,35 – Erdgeschoss
+  1,0 – je Obergeschoss +0,25 (höchstens 1,75) – Dach 2,0 (keine Deckung). Direktes Feuer bleibt unverändert, dort
+  zählt die Wand.
+- Höhe und Sicht aus dem Obergeschoss ergeben sich schon aus der Platzhöhe (`SlotLocation`), Einsturz und
+  Teileinsturz aus H-M4.
+
+### S-M5 Schnittansicht 2.0
+
+Statt „Gebäude ganz ausblenden" wird jetzt **stufenweise abgetragen**: `SetCutawayFloors(n)` zeigt n Geschosse, das
+Dach fällt zuerst, die Wände des obersten sichtbaren Geschosses bleiben **halbhoch** – man sieht in die Räume, das
+Gebäude bleibt aber als Baukörper erkennbar. Die Kamera wählt die Stufe aus dem Zoom: dicht unter der Schwelle fällt
+nur das Dach, ganz nah bleibt das Erdgeschoss.
+
+**Noch nicht:** Die Besatzung wird in der Schnittansicht nicht eigens hervorgehoben (die Soldaten stehen auf ihren
+Plätzen und sind sichtbar, es gibt aber keine Gebäudeanzeige für die Führung) – das bleibt für S-M8 offen.
+
+
+## 13. Ergebnis S-M6 bis S-M8 (2026-10-24)
+
+### S-M6 Stellungen nutzbar
+
+- **Richtung zählt:** `UMilStructureDefinition::CoverSector` (halber Öffnungswinkel um die Frontrichtung des
+  Bauwerks). `UMilEngineeringSubsystem::DamageFactor` bekommt dafür den Ort des Schützen: Feuer von außerhalb des
+  Sektors trifft **ungedeckt**. Werte: Schützenloch und Graben 110°, Sandsackstellung 100°, MG-Stellung 90°,
+  Fahrzeugstellung 100°, Bunker 150°; Höhle, Unterstand und Gebäude bleiben rundum (0).
+- **Neue Bauwerke:** Fahrzeugstellung (`DA_Structure_VehiclePit`, Wanne mit Erdwall), Unterstand am Graben
+  (`DA_Structure_Dugout`), Höhle/Stollen (`DA_Structure_Cave`).
+- **Platzhalter-Geometrie der Stellungen** (`MilSim::Parts::BuildPosition`): Schützenloch und Graben bekommen
+  Grabensohle und Erdwall (vorn hoch, hinten flach), Sandsack- und MG-Stellung zwei Sandsackreihen, der Bunker einen
+  Betonkörper mit **Schießscharte** und Erdabdeckung, die Fahrzeugstellung eine Wanne mit offener Rampe nach hinten.
+
+### S-M7 Grabenanlagen
+
+- **Graben als eigener Weg:** neue Navmesh-Fläche `UMilNavArea_Trench` über die neue Hindernisart
+  `EMilObstacleNav::Trench`. Der Graben ist damit eine eigene, begehbare Fläche im Navmesh.
+  **Wichtig – gelernt beim Bauen:** Zuerst bekam die Fläche Kosten **0,6**, damit die Wegsuche den Graben dem
+  offenen Gelände vorzieht. Das hat die A\*-Heuristik unzulässig gemacht (sie unterschätzt die Restkosten nicht mehr
+  nur, sondern rechnet mit zu teuren Kanten): Im Test `MilSim.Game.Integration.BattalionMission` kam die Reserve
+  danach nur noch **2 m** statt 800 m voran – und zwar auf einer Karte **ganz ohne Graben**. Die Fläche hat deshalb
+  jetzt Kosten 1. **Folge:** Der Graben ist begehbar und deckt, die Wegsuche **bevorzugt ihn aber nicht**. Ein echter
+  Vorzug bräuchte einen eigenen Abfragefilter für Infanterie (wie `UMilNavFilter_Vehicle` für Straßen, samt
+  angepasster Heuristik) – offen.
+- **Gedeckte Bewegung:** Wer eine flache Stellung mit Deckungssektor betritt (Graben, Schützenloch, Sandsack), geht
+  automatisch **in Kniehaltung**. Damit liegt das Auge unter dem Erdwall – der Wall sperrt die Sicht, statt nur ein
+  Schutzwert zu sein.
+- **Anlage statt Einzelstück:** Am Graben hängen Unterstand, Höhle/Stollen und Bunker als eigene Bauwerke; sie werden
+  nebeneinander gebaut und sind über den Grabenkorridor gedeckt erreichbar. Schutzstaffelung gegen Steilfeuer:
+  Höhle < Unterstand < Schützenloch.
+
+### S-M8 Schäden, Umgebung, Lastfall
+
+- **Sichtbare Schadensstufen:** `AMilStructureActor::SetDamageVisual` – ab „beschädigt" fällt jedes fünfte, ab
+  „schwer beschädigt" jedes dritte Wand-, Sturz- und Scheibenteil heraus, die Farben werden rußig. Die Auswahl hängt
+  am Index, das Gebäude sieht nach jedem Neubauen gleich aus. Das Pioniersystem meldet die Stufe beim Übergang.
+- **Umgebung aus denselben Modulen:** Hecke, Zaun, Mauer und Barrikade bestehen jetzt aus mehreren, leicht versetzten
+  Abschnitten statt eines Quaders.
+- **Lastfall Urban3** (`MilSimPerf.Stress.Urban3_5000`): wie Urban2, zusätzlich mit Bauteilsatz, einer
+  verbarrikadierten Öffnung und einem gesprengten Mauerbruch je Gebäude. Gemessen **3,82 ms Mittel / 7,78 ms p99**
+  bei 5 040 Soldaten – im Budget (≤ 8 / ≤ 12 ms).
+
+### Bekannte Grenzen am Ende von Kapitel S
+
+- Die Bauteile haben **keine eigene Kollision**; Sicht und Schuss rechnen gegen den Gebäudequader und die
+  Öffnungsdaten. Ein Schuss durch ein Fenster in ein Nachbarzimmer trifft also nicht die Innenwand.
+- Innenwände sind Platzhalter aus dem Grundriss, ohne Türöffnungen in der Geometrie (die Laufwege aus H2-M4 gehen
+  weiterhin durch).
+- Die Schnittansicht blendet Geschosse aus, hebt die Besatzung aber nicht hervor; eine Gebäudeanzeige für die
+  Führung (wer ist drin, in welchem Geschoss) fehlt.
+- Verbarrikadieren ist eine Funktion des Pioniersystems **ohne Befehl in der Oberfläche**; im Spiel wird sie bisher
+  nur vom Lastfall und von Tests gerufen.
+- Keller sind ein Platz mit Schutzwirkung, kein eigener Raum im Grundriss; Verwundete werden dort nicht gesammelt.
+- Die Wegsuche **bevorzugt den Graben nicht** (siehe S-M7): Wegkosten unter 1 destabilisieren die A*-Heuristik, ein eigener Infanteriefilter steht aus.
+- Die Geometrie bleibt Platzhalter (skalierte Würfel, wenige Farben) – reale Modelle und Texturen gehören zu Phase 8.

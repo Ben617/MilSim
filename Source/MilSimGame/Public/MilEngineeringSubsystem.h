@@ -102,7 +102,8 @@ public:
 	// Bauwerk, in dem der Soldat steht (INDEX_NONE = keins); Stand der letzten Zuordnung
 	int32 GetStructureOfUnit(int32 UnitIndex) const { return StructureOfUnit.IsValidIndex(UnitIndex) ? StructureOfUnit[UnitIndex] : INDEX_NONE; }
 	// Schadensfaktor fuer einen Soldaten (1 = ungeschuetzt); Impact: Einschlagort (Volltreffer im Steilfeuer ohne Schutz)
-	float DamageFactor(int32 UnitIndex, EMilStructureThreat Threat, const FVector* Impact = nullptr) const;
+	// From (S-M6): Ort des Schuetzen bzw. der Wirkung - Stellungen mit Deckungssektor schuetzen nur in ihrem Sektor
+	float DamageFactor(int32 UnitIndex, EMilStructureThreat Threat, const FVector* Impact = nullptr, const FVector* From = nullptr) const;
 
 	// Zuordnung sofort neu bestimmen (Tests, Szenariostart)
 	void UpdateOccupancy();
@@ -198,6 +199,11 @@ public:
 	// ist ihr eigener Anmarsch (Except)
 	void LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except = FMilCommandId());
 	int32 FindBuildingAt(const FVector& Location, float Margin = 300.f) const;
+	// S-M3: Oeffnung verbarrikadieren (Pionierarbeit, kurze Dauer): sperrt Sicht, Schuss und Durchstieg.
+	// Units muessen in der Naehe sein; liefert die Zahl begonnener Arbeiten (0 = nichts zu tun).
+	int32 StartBarricade(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	static constexpr float BarricadeSeconds = 15.f;
+	int32 NumBarricading() const { return BarricadeTasks.Num(); }
 	int32 CountOccupants(int32 Structure, bool bInsideOnly = true) const;
 	// Begehbare Gebaeude (H2-M4): Laufweg eines Besetzers vom Eingang ueber Tueren und Treppen zu seinem Platz (leer = am Platz)
 	bool GetIndoorRoute(FMilUnitId Unit, TArray<FVector>& OutRoute) const;
@@ -205,6 +211,13 @@ public:
 	static constexpr float IndoorWalkSpeed = 150.f;
 	// je Einheitenindex: 0 nicht im Gebaeude, 1 Fenster/Tuer/Dach, 2 innen (verdeckt)
 	TConstArrayView<uint8> GetBuildingMask() const { return BuildingMask; }
+
+	// Schussfeld eines Besetzers (S-M2): Blickrichtung in Weltkoordinaten und halber Oeffnungswinkel in Grad.
+	// HalfAngle <= 0 bedeutet "kein Sektor" (Dachplatz, Innenraum, nicht im Gebaeude).
+	struct FMilFireArc { float Yaw = 0.f; float HalfAngle = 0.f; };
+	TConstArrayView<FMilFireArc> GetFireArcs() const { return FireArcs; }
+	// true, wenn der Schuetze das Ziel in seinem Schussfeld hat (ohne Sektor immer true)
+	bool IsInFireArc(int32 UnitIndex, const FVector& From, const FVector& Target) const;
 	static constexpr float EnterRange = 1000.f;
 	// Gebaeude raeumen (H-M3): Angreifer sammeln sich am Eingang, dann geschossweise (unten zuerst) Handgranaten in das Geschoss
 	// und Nahkampf gegen die Verteidiger dort (Ueberzahl zaehlt); geraeumt -> die Angreifer besetzen das Gebaeude
@@ -213,6 +226,11 @@ public:
 	int32 CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const;
 	static constexpr float ClearRoundSeconds = 2.f;
 	static constexpr float ClearDefenderFactor = 1.5f;
+	// S-M3: Tuer als Engstelle - auch im Raumkampf draengen sich nur wenige Angreifer gleichzeitig durch
+	static constexpr int32 ClearDoorAttackers = 3;
+	// S-M3: Eindringen kostet Zeit, in der der Soldat ungedeckt ist (Tuer/Durchbruch schnell, Fenster langsam)
+	static constexpr float EnterSecondsDoor = 2.f;
+	static constexpr float EnterSecondsWindow = 6.f;
 	// Brand (H2-M6): Entzuenden (Intensitaet 0..1), brennt?; Wachstum, Schaden am Gebaeude (Anteil der Lebenspunkte je Sekunde bei Vollbrand),
 	// an der Besatzung, Raeumen ab FireEvacuate, Ausbreitung auf Nachbarn (Abstand der Grundrisse, Wind), Rauchwolke
 	bool Ignite(int32 Structure, float Intensity = 0.2f);
@@ -301,7 +319,9 @@ private:
 	struct FPlaceTask { int32 IED = INDEX_NONE; FMilUnitId Worker; float Progress = 0.f; float IdleSeconds = 0.f; bool bExplosivesTaken = false; };
 	TArray<FPlaceTask> PlaceTasks;
 	struct FOccupant { int32 Structure = INDEX_NONE; int32 Slot = INDEX_NONE; bool bInside = false; float WaitSeconds = 0.f; FMilCommandId Approach;
-		TArray<FVector> Route; int32 RouteIndex = 0; }; // Route: Laufweg im Gebaeude (H2-M4)
+		TArray<FVector> Route; int32 RouteIndex = 0;	// Route: Laufweg im Gebaeude (H2-M4)
+		float EnterTimer = -1.f;						// S-M3: >= 0 = steigt gerade ein (ungedeckt), zaehlt hoch
+		float EnterSeconds = 0.f; };					// Dauer des gewaehlten Zugangs
 	TMap<FMilUnitId, FOccupant> Occupants;
 	struct FClearTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Attackers; FGameplayTag Faction; int32 Floor = 0; bool bAtDoor = false;
 		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0;
@@ -314,7 +334,13 @@ private:
 	int32 RoomOfSlot(const UMilStructureDefinition& Definition, const FMilStructureSlot& Slot) const;
 	void UpdateDamageStage(int32 Structure);
 	TArray<uint8> BuildingMask;
+	TArray<FMilFireArc> FireArcs;	// S-M2: Schussfeld je Einheitenindex
 	void UpdateBuildingOccupants();
+	void UpdateBarricades();
+
+	// S-M3: laufende Verbarrikadierungen
+	struct FBarricadeTask { int32 Structure = INDEX_NONE; int32 Opening = INDEX_NONE; float Timer = 0.f; };
+	TArray<FBarricadeTask> BarricadeTasks;
 	void PlaceOccupant(int32 UnitIndex, const FMilStructureState& Structure, const FMilStructureSlot& Slot);
 	// Begehbare Gebaeude (H2-M4): Raumgraph des Grundrisses (Generator H2-M3) -> Wegpunkte in Weltkoordinaten; false = kein Grundriss
 	bool BuildIndoorRoute(const FMilStructureState& Structure, const FVector& From, const FMilStructureSlot& Slot, TArray<FVector>& OutRoute) const;

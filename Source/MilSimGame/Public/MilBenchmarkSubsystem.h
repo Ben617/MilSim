@@ -33,6 +33,9 @@ enum class EMilBenchmarkScenario : uint8
 	           // Doktrin 200 m vor; Maschinenkanonen, Lenkflugkoerper, Absitzen; Kampf/KI an
 	Urban2,    // Kapitel H2 (H2-M8): wie Urban mit begehbaren Gebaeuden (Laufwege), Seite 0 raeumt das gegenueberliegende Gebaeude Raum fuer
 	           // Raum; Gebaeude aus BenchmarkUrban2Buildings (Plattenbau, Schule, Scheune - Brand moeglich); Kampf/KI an
+	Urban3,    // Kapitel S (S-M8): wie Urban2, zusaetzlich mit dem Bauteilsatz im Gefecht - die Verteidiger
+	           // verbarrikadieren je Gebaeude eine Oeffnung, die Angreifer sprengen einen Mauerbruch (Bauteile
+	           // werden dabei zur Laufzeit neu gesetzt); Kampf/KI an
 	Air,       // Kapitel C (C-M9): wie Mech, dazu Luftkrieg - je Seite Kampfhubschrauber im Deckungsflug und Drohnen, Seite 0 fordert
 	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
 };
@@ -143,7 +146,7 @@ private:
 	// Lastfall Air (C-M9): Hubschrauber, Drohnen und Luftunterstuetzung je Seite
 	void SpawnAirWar(struct FMilBenchmarkResult& Result);
 	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen
-	void SpawnUrban(struct FMilBenchmarkResult& Result, bool bUrban2 = false);
+	void SpawnUrban(struct FMilBenchmarkResult& Result, bool bUrban2 = false, bool bUrban3 = false);
 	TArray<FVector> UrbanTargets; // Urban2: besetzte Gebaeude der Seite 1 (Ziele des Raeumens)
 	TArray<FMilOrgId> LogisticsTeams[2];
 

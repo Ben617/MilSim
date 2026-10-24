@@ -179,12 +179,18 @@ void AMilRtsCameraPawn::UpdateCutaway(float DeltaSeconds)
 	TArray<TWeakObjectPtr<AMilStructureActor>> Cut;
 	if (CutawayArmLength > 0.f && GetCurrentArmLength() < CutawayArmLength)
 	{
+		// Schnittansicht 2.0 (S-M5): stufenweise. Dicht unter der Schwelle faellt nur das Dach, ganz nah bleibt
+		// nur das Erdgeschoss stehen - dazwischen wird Geschoss fuer Geschoss abgetragen.
+		const float Span = FMath::Max(CutawayArmLength - MinArmLength, 1.f);
+		const float Near = FMath::Clamp((CutawayArmLength - GetCurrentArmLength()) / Span, 0.f, 1.f);
 		const FVector Focus = GetActorLocation();
 		for (TActorIterator<AMilStructureActor> It(GetWorld()); It; ++It)
 		{
 			if (FVector::DistSquared2D(It->GetActorLocation(), Focus) < FMath::Square(CutawayRadius))
 			{
-				It->SetCutaway(true);
+				const int32 Floors = It->GetFloors();
+				const int32 Visible = FMath::Clamp(FMath::RoundToInt((1.f - Near) * FMath::Max(Floors - 1, 0)), 0, FMath::Max(Floors - 1, 0));
+				It->SetCutawayFloors(Visible);
 				Cut.Add(*It);
 			}
 		}
@@ -193,7 +199,7 @@ void AMilRtsCameraPawn::UpdateCutaway(float DeltaSeconds)
 	{
 		if (Actor.IsValid() && !Cut.Contains(Actor))
 		{
-			Actor->SetCutaway(false);
+			Actor->SetCutawayFloors(-1);
 		}
 	}
 	CutActors = MoveTemp(Cut);

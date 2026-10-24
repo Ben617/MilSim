@@ -89,6 +89,16 @@ struct MILSIMCORE_API FMilBuildingStair
 	int32 UpperRoom = INDEX_NONE;
 };
 
+// Zustand einer Oeffnung (S-M3)
+UENUM(BlueprintType)
+enum class EMilOpeningState : uint8
+{
+	Open,			// offen: Sicht, Schuss und Durchstieg
+	Closed,			// Tuer zu: sperrt Sicht und Schuss, Durchgang kostet Zeit
+	Barricaded,		// verbarrikadiert (Pionierarbeit): sperrt alles, Schutz wie Wand
+	Breached		// Mauerbruch: dauerhaft offen, breiter als ein Fenster
+};
+
 // Oeffnung in einer Aussenwand (Fenster bzw. Tuer) - Darstellung und spaeter Sicht/Schuss durch Oeffnungen
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilBuildingOpening

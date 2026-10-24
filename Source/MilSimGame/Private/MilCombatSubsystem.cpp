@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilStructureActor.h"
 #include "MilWorldSubsystem.h"
 #include "MilAir.h"
 #include "MilVehicleSystemsSubsystem.h"
@@ -280,7 +281,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		{
 			const int32 TargetIndex = Store.IndexOf(UnitCombat.Target);
 			--LineOfSightBudget;
-			if (TargetIndex != INDEX_NONE && HasLineOfSight(Eye, Bases[TargetIndex] + FVector(0.f, 0.f, Heights[TargetIndex] * 0.6f)))
+			if (TargetIndex != INDEX_NONE && EngineeringSubsystem->IsInFireArc(i, Eye, Bases[TargetIndex])
+				&& HasLineOfSight(Eye, Bases[TargetIndex] + FVector(0.f, 0.f, Heights[TargetIndex] * 0.6f)))
 			{
 				PerceptionSubsystem->ReportSeen(OwnFaction, UnitCombat.Target, Bases[TargetIndex]);
 				++UnitCombat.RetainedSearches;
@@ -365,7 +367,9 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		{
 			const int32 j = Candidates[k].Value;
 			--LineOfSightBudget;
-			if (HasLineOfSight(Eye, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.6f)))
+			// Schussfeld (S-M2): wer am Fenster steht, sieht nur in seinen Sektor
+			if (EngineeringSubsystem->IsInFireArc(i, Eye, Bases[j])
+				&& HasLineOfSight(Eye, Bases[j] + FVector(0.f, 0.f, Heights[j] * 0.6f)))
 			{
 				// Gesehen -> Kontakt der Fraktion
 				PerceptionSubsystem->ReportSeen(OwnFaction, Identities[j].Id, Bases[j]);
@@ -424,7 +428,8 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			for (int32 k = 0; k < VehicleCandidates.Num() && k < 2 && LineOfSightBudget > 0 && !Best.IsValid(); ++k)
 			{
 				--LineOfSightBudget;
-				if (HasLineOfSight(Eye, GetVehicleAimPoint(VehicleCandidates[k].Value)))
+				const FVector Aim = GetVehicleAimPoint(VehicleCandidates[k].Value);
+				if (EngineeringSubsystem->IsInFireArc(i, Eye, Aim) && HasLineOfSight(Eye, Aim))
 				{
 					Best = VStore.GetIdentities()[VehicleCandidates[k].Value].Id;
 				}
@@ -1285,8 +1290,9 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 			UnitSubsystem->AddExperience(Store.GetIdentities()[ExcludeIndex].Id, Experience->Gain.PerHit);
 		}
 	}
-	// Trefferzone/Schutz (E-M2), Stellung (ENG-M1)
-	const float StructureFactor = EngineeringSubsystem->DamageFactor(Hit.Index, MilSim::Structure::ThreatFor(WeaponClass, false));
+	// Trefferzone/Schutz (E-M2), Stellung (ENG-M1); Deckungssektor der Stellung (S-M6): Feuer von hinten trifft ungedeckt
+	const float StructureFactor = EngineeringSubsystem->DamageFactor(Hit.Index, MilSim::Structure::ThreatFor(WeaponClass, false),
+		nullptr, &Origin);
 	UnitSubsystem->ApplyDamage(Victim, ProtectDamage(Hit.Index, Damage, Penetration, false) * StructureFactor);
 	return true;
 }
@@ -1331,21 +1337,51 @@ bool UMilCombatSubsystem::HasLineOfSight(const FVector& From, const FVector& To,
 		return false;
 	}
 	++NumLineOfSightTraces;
-	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilLineOfSight), false);
-	return !GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_WorldStatic, Params);
+	return TraceThroughOpenings(From, To, Params) >= (To - From).Size() - 1.f;
+}
+
+float UMilCombatSubsystem::TraceThroughOpenings(const FVector& From, const FVector& To, FCollisionQueryParams& Params) const
+{
+	// S-M2: Oeffnungen sind Luecken. Trifft der Strahl ein Gebaeude an einem Fenster oder einer Tuer, laeuft er
+	// dahinter weiter (Eintritt und Austritt, also bis zu vier Treffer je Gebaeude). Trifft er die Wand, sperrt sie
+	// wie bisher. Liefert die freie Strecke; >= Gesamtlaenge heisst "frei".
+	const FVector Delta = To - From;
+	const float Total = static_cast<float>(Delta.Size());
+	if (Total < 1.f)
+	{
+		return Total;
+	}
+	const FVector Direction = Delta / Total;
+	float Travelled = 0.f;
+	for (int32 Step = 0; Step < 6; ++Step)
+	{
+		FHitResult Hit;
+		const FVector Start = From + Direction * Travelled;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, To, ECC_WorldStatic, Params))
+		{
+			return Total;
+		}
+		const AMilStructureActor* Structure = Cast<AMilStructureActor>(Hit.GetActor());
+		if (!Structure || !Structure->IsOpeningAt(Hit.ImpactPoint))
+		{
+			return Travelled + static_cast<float>(Hit.Distance);
+		}
+		Travelled += static_cast<float>(Hit.Distance) + 5.f;	// hinter der Oeffnung weiter
+		if (Travelled >= Total)
+		{
+			return Total;
+		}
+	}
+	return Total;
 }
 
 float UMilCombatSubsystem::TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const
 {
 	++NumShotTraces;
-	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilShot), false);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, From, From + Direction * MaxDistance, ECC_WorldStatic, Params))
-	{
-		return Hit.Distance;
-	}
-	return MaxDistance;
+	// Geschosse fliegen wie die Sichtlinie durch Fenster und Tueren (S-M2)
+	return TraceThroughOpenings(From, From + Direction * MaxDistance, Params);
 }
 
 void UMilCombatSubsystem::AddTrace(const FVector& Start, const FVector& End, bool bHitUnit)

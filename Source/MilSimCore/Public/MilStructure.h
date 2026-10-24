@@ -28,6 +28,7 @@ enum class EMilObstacleNav : uint8
 	VehicleBlocked,	// Panzersperre, Barrikade: Fahrzeuge gesperrt, Infanterie passiert
 	Costly,			// Stacheldraht: alle meiden die Flaeche (hohe Kosten), passierbar
 	Blocked,		// fuer alle gesperrt
+	Trench,			// Graben (S-M7): gedeckter Weg fuer Infanterie (billig), fuer Fahrzeuge kein Weg
 };
 
 // Schadensfaktor fuer Soldaten in Stellung je Bedrohung (1 = kein Schutz, 0 = voller Schutz)
@@ -83,6 +84,12 @@ public:
 	// Volltreffer im Steilfeuer: innerhalb dieses Abstands zum Einschlag kein Schutz
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DirectHitRadius = 150.f;
+
+	// Deckungssektor (S-M6): halber Oeffnungswinkel in Grad um die Frontrichtung des Bauwerks (dessen Yaw).
+	// 0 = rundum wie bisher. Feuer aus einer Richtung ausserhalb des Sektors trifft ungedeckt - ein Schuetzenloch
+	// deckt nach vorn und zur Seite, von hinten ist es offen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", ClampMax = "180"))
+	float CoverSector = 0.f;
 
 	// Sichtbarkeit der Soldaten in Stellung (Faktor auf die Erkennungsweite, ENG-M1 vorbereitet)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0", ClampMax = "1"))

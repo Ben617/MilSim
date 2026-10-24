@@ -18,6 +18,13 @@ UMilNavArea_Wire::UMilNavArea_Wire(const FObjectInitializer& ObjectInitializer)
 	DrawColor = FColor(120, 120, 120);
 }
 
+UMilNavArea_Trench::UMilNavArea_Trench(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	DefaultCost = 1.f;
+	DrawColor = FColor(110, 90, 50);
+}
+
 UMilNavArea_Road::UMilNavArea_Road(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {

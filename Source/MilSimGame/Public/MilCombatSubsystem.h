@@ -234,6 +234,8 @@ public:
 	bool HasLineOfSight(const FVector& From, const FVector& To, bool bSmokeBlocks = true) const;
 private:
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
+	// S-M2: freie Strecke bis zum ersten echten Hindernis; Fenster und Tueren laesst der Strahl hinter sich
+	float TraceThroughOpenings(const FVector& From, const FVector& To, struct FCollisionQueryParams& Params) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;

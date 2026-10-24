@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
+#include "MilBuildingLayout.h"
 #include "MilStructureActor.generated.h"
 
 class UMilStructureDefinition;
@@ -10,8 +11,11 @@ class UStaticMeshComponent;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
 
-// Bauwerk im Szenario (ENG-M1, PLATZHALTER-Darstellung): flacher Wuerfel in der Groesse des Grundrisses. Meldet sich beim
+// Bauwerk im Szenario (ENG-M1, PLATZHALTER-Darstellung): Quader in der Groesse des Grundrisses. Meldet sich beim
 // Pioniersystem an; Schutz, Plaetze und Zustand leben dort. Kein Takt.
+// Gebaeude mit Geschossen werden seit S-M1 aus Bauteilen zusammengesetzt (MilSim::Parts): Waende mit Oeffnungen,
+// Geschossdecken, Innenwaende aus dem Grundriss, Treppe, Dach - je Werkstoff ein Instanzsatz. Der Quader bleibt
+// dabei als unsichtbarer Koerper fuer Sicht- und Schussabfragen bestehen (Oeffnungen in der Kollision: S-M2).
 UCLASS()
 class MILSIMGAME_API AMilStructureActor : public AActor
 {
@@ -39,11 +43,35 @@ public:
 	void SetRubble();
 	// Gebaeude (H-M4): teilweise eingestuerzt - nur noch Floors Geschosse
 	void SetStandingFloors(int32 Floors);
+	// Sichtbarer Schaden (S-M8): 0 heil, 1 beschaedigt (Loecher in den Waenden, Scheiben hin), 2 schwer beschaedigt;
+	// mit Bauteilsatz fallen Wandstuecke heraus und die Farben werden rauchig
+	void SetDamageVisual(uint8 Stage);
+	uint8 GetDamageVisual() const { return DamageVisual; }
 	// Begehbare Gebaeude (H2-M4): Schnittansicht beim Hineinzoomen - Wuerfel ausgeblendet, Grundriss des Erdgeschosses als niedrige Waende
 	void SetCutaway(bool bCut);
+	// Schnittansicht 2.0 (S-M5): stufenweise - Floors sichtbare Geschosse, darueber wird abgetragen (Dach zuerst).
+	// -1 = volles Gebaeude. Die Waende des obersten sichtbaren Geschosses bleiben halbhoch, damit man hineinsieht.
+	void SetCutawayFloors(int32 Floors);
+	int32 GetCutawayFloors() const { return CutawayFloors; }
+	int32 GetFloors() const;
 	// Brand (H2-M6, PLATZHALTER): orangefarbener Flammenquader auf dem Dach, Groesse nach Intensitaet (0 = aus)
 	void SetFireVisual(float Intensity);
 	bool IsCutaway() const { return bCutaway; }
+
+	// S-M2: Liegt der Weltpunkt in einer Oeffnung (Fenster, Tuer) der Aussenwand? Sicht und Schuss gehen dort
+	// hindurch, obwohl der Koerper des Gebaeudes getroffen wurde. Geschlossene, verbarrikadierte Oeffnungen
+	// sperren wie Wand (S-M3).
+	bool IsOpeningAt(const FVector& WorldPoint) const;
+
+	// S-M3: Zustand der Oeffnungen (offen, Tuer zu, verbarrikadiert, Mauerbruch)
+	int32 FindOpeningAt(const FVector& WorldPoint, float Margin = 0.f) const;	// Index in GetOpenings, sonst INDEX_NONE
+	EMilOpeningState GetOpeningState(int32 Index) const;
+	void SetOpeningState(int32 Index, EMilOpeningState State);
+	// Mauerbruch an diesem Weltpunkt (Sprengladung, Panzerfaust, Fahrzeug): neue, dauerhaft offene Luecke
+	int32 AddBreach(const FVector& WorldPoint);
+	// Oeffnungen des Gebaeudes: die des Grundrisses, danach die Mauerbrueche
+	TArray<FMilBuildingOpening> GetOpenings() const;
+	int32 NumBreaches() const { return Breaches.Num(); }
 
 protected:
 	virtual void BeginPlay() override;
@@ -63,9 +91,18 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
-	// Gebaeude (H-M1, PLATZHALTER): dunkle Marken an Fenstern und Tueren, Geschossbaender
+	// Gebaeude (H-M1, PLATZHALTER): dunkle Marken an Fenstern und Tueren (nur noch fuer Bauwerke ohne Bauteilsatz)
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UInstancedStaticMeshComponent> Openings;
+
+	// Bauteile des Gebaeudes (S-M1): ein Instanzsatz je Werkstoff (Putz, Beton, Ziegel, Holz, Erde, Sandsack, Glas)
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartSets;
+	bool bHasParts = false;
+
+	// Gebaeude aus Bauteilen aufbauen (StandingFloors < 0 = alle Geschosse); liefert false, wenn es kein Gebaeude ist
+	bool BuildParts(int32 StandingFloors);
+	void ClearParts();
 
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UInstancedStaticMeshComponent> FloorPlan;
@@ -73,6 +110,13 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Flames;
 	bool bCutaway = false;
+
+	int32 CutawayFloors = -1;	// S-M5: sichtbare Geschosse (-1 = alle)
+	uint8 DamageVisual = 0;		// S-M8: sichtbare Schadensstufe
+
+	// S-M3: Zustand je Oeffnung des Grundrisses, danach je Mauerbruch
+	TArray<EMilOpeningState> OpeningStates;
+	TArray<FMilBuildingOpening> Breaches;
 
 	int32 StructureIndex = INDEX_NONE;
 };

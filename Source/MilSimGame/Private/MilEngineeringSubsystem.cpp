@@ -94,6 +94,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 		UpdateBuildingOccupants();
 		UpdateFires();
 		UpdateClearing();
+		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
 		UpdateConstruction();
 		UpdateMinefields();
@@ -152,11 +153,19 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 				continue;
 			}
 			StructureOfUnit[i] = s;
+			// S-M7: In einer flachen Stellung (Graben, Schuetzenloch, Sandsackstellung) geht der Soldat in Deckung -
+			// er kniet. Dadurch liegt sein Auge unter dem Erdwall: gedeckte Bewegung im Graben, der Wall sperrt die
+			// Sicht. Aufgerichtet wird nicht automatisch; wer die Stellung verlaesst, bekommt die Haltung zurueck.
+			if (Structure.Definition->CoverSector > 0.f && Structure.Definition->GetTotalHeight() <= 150.f
+				&& Store.GetPostures()[i].Current == MilSimTags::Posture_Standing)
+			{
+				UnitSubsystem->GetStoreMutable().GetPosturesMutable()[i].Current = MilSimTags::Posture_Kneeling;
+			}
 		}
 	}
 }
 
-float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThreat Threat, const FVector* Impact) const
+float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThreat Threat, const FVector* Impact, const FVector* From) const
 {
 	const int32 s = GetStructureOfUnit(UnitIndex);
 	if (Structures.IsValidIndex(s) && Structures[s].IsRubble())
@@ -168,6 +177,25 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 		return 1.f;
 	}
 	const FMilStructureState& Structure = Structures[s];
+	// S-M6: Stellungen mit Deckungssektor schuetzen nur nach vorn. Kommt das Feuer von hinten oder weit von der
+	// Seite, wirkt die Deckung nicht (ein Schuetzenloch ist nach hinten offen).
+	if (From && Structure.Definition->CoverSector > 0.f)
+	{
+		const FMilUnitStore& Store = UnitSubsystem->GetStore();
+		if (Store.GetTransforms().IsValidIndex(UnitIndex))
+		{
+			const FVector At = Store.GetTransforms()[UnitIndex].Location;
+			const FVector2D Delta(From->X - At.X, From->Y - At.Y);
+			if (!Delta.IsNearlyZero())
+			{
+				const float ToShooter = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
+				if (FMath::Abs(FMath::FindDeltaAngleDegrees(Structure.Yaw, ToShooter)) > Structure.Definition->CoverSector)
+				{
+					return 1.f;	// ungedeckt aus dieser Richtung
+				}
+			}
+		}
+	}
 	if (Threat == EMilStructureThreat::Indirect && Impact)
 	{
 		const FMilUnitStore& Store = UnitSubsystem->GetStore();
@@ -177,8 +205,22 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 			return 1.f; // Volltreffer
 		}
 	}
-	return MilSim::Structure::DamageFactor(*Structure.Definition, Threat, Structure.BuildProgress,
+	float Factor = MilSim::Structure::DamageFactor(*Structure.Definition, Threat, Structure.BuildProgress,
 		Structure.Health / FMath::Max(Structure.Definition->MaxHealth, 1.f));
+	// S-M4: Das Geschoss zaehlt mit - Keller schuetzt gegen Steilfeuer und Splitter deutlich besser, Obergeschosse
+	// schlechter, auf dem Dach gibt es keine Deckung. Direktes Feuer bleibt unveraendert (die Wand zaehlt dort).
+	if (Threat == EMilStructureThreat::Indirect || Threat == EMilStructureThreat::Fragment)
+	{
+		if (const FOccupant* Occupant = Occupants.Find(UnitSubsystem->GetStore().GetIdentities()[UnitIndex].Id))
+		{
+			if (Occupant->bInside && Structure.Definition->Slots.IsValidIndex(Occupant->Slot))
+			{
+				const FMilStructureSlot& Slot = Structure.Definition->Slots[Occupant->Slot];
+				Factor = FMath::Clamp(Factor * MilFloorProtectionFactor(Slot.Kind, Slot.Floor, Structure.Definition->Floors), 0.f, 1.f);
+			}
+		}
+	}
+	return Factor;
 }
 
 int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Radius, float BlastDamage, EMilStructureThreat Threat)
@@ -209,6 +251,11 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 			if (!Structure.Breaches.ContainsByPredicate([&](const FVector& B) { return FVector::DistSquared2D(B, Breach) < FMath::Square(300.f); }))
 			{
 				Structure.Breaches.Add(Breach);
+				// S-M3: der Durchbruch ist jetzt eine echte Luecke - Wand offen, Sicht und Schuss gehen hindurch
+				if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+				{
+					Actor->AddBreach(Breach);
+				}
 				UE_LOG(LogMilSim, Log, TEXT("Durchbruch in %s bei %s"), *Structure.Definition->DisplayName.ToString(), *Breach.ToCompactString());
 			}
 			FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
@@ -2108,6 +2155,7 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	TArray<uint8> Hidden;
 	BuildingMask.Init(0, Store.Num());
+	FireArcs.Init(FMilFireArc(), Store.Num());
 	Hidden.Init(0, Store.Num());
 	if (Occupants.IsEmpty())
 	{
@@ -2137,9 +2185,22 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 			const bool bAtDoor = FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange)
 				|| MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, bStopped ? 2500.f : 300.f);
 			Occupant.WaitSeconds += UpdateSeconds;
-			if (bAtDoor)
+			if (bAtDoor && Occupant.EnterTimer < 0.f)
+			{
+				// S-M3: Zugang waehlen und Dauer setzen - Tuer und Durchbruch schnell, Fenster langsam.
+				// Waehrend des Einstiegs bleibt BuildingMask 0, der Soldat hat also keinen Schutz des Gebaeudes.
+				const bool bThroughDoor = FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange);
+				Occupant.EnterTimer = 0.f;
+				Occupant.EnterSeconds = bThroughDoor ? EnterSecondsDoor : EnterSecondsWindow;
+			}
+			if (Occupant.EnterTimer >= 0.f)
+			{
+				Occupant.EnterTimer += UpdateSeconds;
+			}
+			if (bAtDoor && Occupant.EnterTimer >= Occupant.EnterSeconds)
 			{
 				Occupant.bInside = true;
+				Occupant.EnterTimer = -1.f;
 				Entered.Add(Pair.Key);
 				// H2-M4: ueber Tueren und Treppen zum Platz laufen (ohne Grundriss wie bisher direkt an den Platz)
 				Occupant.Route.Reset();
@@ -2164,6 +2225,8 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 		}
 		BuildingMask[i] = Slot.Kind == EMilSlotKind::Interior ? 2 : 1;
 		Hidden[i] = Slot.Kind == EMilSlotKind::Interior ? 1 : 0;
+		// Schussfeld des Platzes (S-M2): Fenster und Tuer decken nur ihren Sektor nach aussen
+		FireArcs[i] = { Structure.Yaw + Slot.Yaw, Slot.EffectiveFireArc() };
 		// Platz halten (Bewegung und Formation sind fuer Besetzer aus); unterwegs zum Platz laeuft UpdateIndoorWalkers
 		if (Occupant.Route.IsEmpty() && !Store.GetTransforms()[i].Location.Equals(MilSim::Structure::SlotLocation(Structure.Location, Structure.Yaw, Slot, Structure.Definition->FloorHeight), 5.f))
 		{
@@ -2188,6 +2251,86 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 		Occupants.Remove(Unit);
 	}
 	CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
+}
+
+bool UMilEngineeringSubsystem::IsInFireArc(int32 UnitIndex, const FVector& From, const FVector& Target) const
+{
+	if (!FireArcs.IsValidIndex(UnitIndex) || FireArcs[UnitIndex].HalfAngle <= 0.f)
+	{
+		return true;	// kein Sektor: wie bisher frei
+	}
+	const FVector2D Delta(Target.X - From.X, Target.Y - From.Y);
+	if (Delta.IsNearlyZero())
+	{
+		return true;
+	}
+	const float ToTarget = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(FireArcs[UnitIndex].Yaw, ToTarget)) <= FireArcs[UnitIndex].HalfAngle;
+}
+
+int32 UMilEngineeringSubsystem::StartBarricade(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return 0; };
+	const int32 Index = FindBuildingAt(Target, 800.f);
+	if (!Structures.IsValidIndex(Index) || Structures[Index].bDestroyed)
+	{
+		return Fail(TEXT("kein Gebaeude an dieser Stelle"));
+	}
+	AMilStructureActor* Actor = Cast<AMilStructureActor>(Structures[Index].Actor.Get());
+	if (!Actor)
+	{
+		return Fail(TEXT("Gebaeude ohne Darstellung"));
+	}
+	const int32 Opening = Actor->FindOpeningAt(Target, 200.f);
+	if (Opening == INDEX_NONE)
+	{
+		return Fail(TEXT("keine Oeffnung an dieser Stelle"));
+	}
+	if (Actor->GetOpeningState(Opening) == EMilOpeningState::Barricaded)
+	{
+		return Fail(TEXT("schon verbarrikadiert"));
+	}
+	// Ein Soldat muss in der Naehe sein (im Gebaeude oder davor)
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const bool bNear = Units.ContainsByPredicate([&Store, &Target](const FMilUnitId Unit)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		return i != INDEX_NONE && MilSim::Health::CanAct(Store.GetHealth()[i])
+			&& FVector::DistSquared2D(Store.GetTransforms()[i].Location, Target) <= FMath::Square(1500.f);
+	});
+	if (!bNear)
+	{
+		return Fail(TEXT("niemand in der Naehe"));
+	}
+	if (BarricadeTasks.ContainsByPredicate([Index, Opening](const FBarricadeTask& T) { return T.Structure == Index && T.Opening == Opening; }))
+	{
+		return Fail(TEXT("wird schon verbarrikadiert"));
+	}
+	BarricadeTasks.Add({ Index, Opening, 0.f });
+	return 1;
+}
+
+void UMilEngineeringSubsystem::UpdateBarricades()
+{
+	for (int32 k = BarricadeTasks.Num() - 1; k >= 0; --k)
+	{
+		FBarricadeTask& Task = BarricadeTasks[k];
+		AMilStructureActor* Actor = Structures.IsValidIndex(Task.Structure)
+			? Cast<AMilStructureActor>(Structures[Task.Structure].Actor.Get()) : nullptr;
+		if (!Actor || Structures[Task.Structure].bDestroyed)
+		{
+			BarricadeTasks.RemoveAtSwap(k);
+			continue;
+		}
+		Task.Timer += UpdateSeconds;
+		if (Task.Timer >= BarricadeSeconds)
+		{
+			Actor->SetOpeningState(Task.Opening, EMilOpeningState::Barricaded);
+			UE_LOG(LogMilSim, Log, TEXT("Oeffnung %d von %s verbarrikadiert"), Task.Opening,
+				*Structures[Task.Structure].Definition->DisplayName.ToString());
+			BarricadeTasks.RemoveAtSwap(k);
+		}
+	}
 }
 
 int32 UMilEngineeringSubsystem::CountEnemyOccupants(int32 Structure, const FGameplayTag& Faction) const
@@ -2555,8 +2698,9 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 		return false;
 	}
 	Task.Timer = 0.f;
-	// Nahkampfrunde im Raum; an der Treppe nur wenige Angreifer gleichzeitig (Engstelle), Verteidiger staerker
-	const int32 Attackers = bStairs ? FMath::Min(AtDoor.Num(), ClearStairAttackers) : AtDoor.Num();
+	// Nahkampfrunde im Raum; Treppe und Tuer sind Engstellen - nur wenige Angreifer gleichzeitig (S-M3),
+	// der Verteidiger im vorbereiteten Raum ist staerker
+	const int32 Attackers = bStairs ? FMath::Min(AtDoor.Num(), ClearStairAttackers) : FMath::Min(AtDoor.Num(), ClearDoorAttackers);
 	const float DefenderFactor = bStairs ? ClearStairDefenderFactor : ClearDefenderFactor;
 	for (int32 k = 0; k < Attackers; ++k)
 	{
@@ -2613,6 +2757,10 @@ void UMilEngineeringSubsystem::UpdateDamageStage(int32 s)
 		return;
 	}
 	Structure.DamageStage = Stage;
+	if (AMilStructureActor* Damaged = Cast<AMilStructureActor>(Structure.Actor.Get()))
+	{
+		Damaged->SetDamageVisual(Stage);	// S-M8: Loecher in den Waenden, rauchige Farben
+	}
 	UE_LOG(LogMilSim, Log, TEXT("%s (%d): %s"), *Definition->DisplayName.ToString(), s, Stage == 1 ? TEXT("beschaedigt") : TEXT("teilweise eingestuerzt"));
 	TArray<FMilUnitId> Displaced;
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();

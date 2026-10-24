@@ -66,7 +66,7 @@ namespace
 		return Scenario == EMilBenchmarkScenario::Idle || Scenario == EMilBenchmarkScenario::Fight || Scenario == EMilBenchmarkScenario::Far
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
-			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
+			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
 			|| Scenario == EMilBenchmarkScenario::Air;
 	}
 }
@@ -219,7 +219,7 @@ void UMilBenchmarkSubsystem::SpawnFortifications()
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Fortified: %d Grabenabschnitte"), Count);
 }
 
-void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result, bool bUrban2)
+void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result, bool bUrban2, bool bUrban3)
 {
 	UrbanTargets.Reset();
 	UWorld* World = GetWorld();
@@ -264,6 +264,19 @@ void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result, bool bUrban
 			Actor->Definition = &Type;
 			Actor->FinishSpawning(Transform);
 			++Result.BuildingsAtStart;
+			if (bUrban3)
+			{
+				// S-M8: Der Bauteilsatz wird im Gefecht veraendert - eine Oeffnung ist verbarrikadiert, in der
+				// Rueckwand klafft ein Mauerbruch. Beides setzt die Bauteile des Gebaeudes neu.
+				const TArray<FMilBuildingOpening> Openings = Actor->GetOpenings();
+				const int32 Window = Openings.IndexOfByPredicate(
+					[](const FMilBuildingOpening& O) { return O.Kind == EMilSlotKind::Window && O.Floor == 0; });
+				if (Window != INDEX_NONE)
+				{
+					Actor->SetOpeningState(Window, EMilOpeningState::Barricaded);
+				}
+				Actor->AddBreach(At + FVector(Type.HalfExtent.X, 0.f, 100.f));
+			}
 			First = First == INDEX_NONE ? Actor->GetStructureIndex() : First;
 		}
 		if (First != INDEX_NONE)
@@ -321,7 +334,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 
 	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
 	{
-		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2) || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
+		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
 		{
 			return;
 		}
@@ -337,7 +350,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Brigade
 			|| Scenario == EMilBenchmarkScenario::Air
 			|| Scenario == EMilBenchmarkScenario::Mech2
-			|| ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2)) && Side == 0);
+			|| ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3)) && Side == 0);
 		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
 		Request.CommandType = bAssault ? MilSimTags::Command_Assault : MilSimTags::Command_MoveFast;
 		Request.Units = Units;
@@ -350,7 +363,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.Attack") : TEXT("MilSim.Tactic.Defend"));
 			Request.TargetLocation = Side == 0 ? Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f) : Centroid;
 		}
-		if (Scenario == EMilBenchmarkScenario::Urban2 && Side == 0 && !UrbanTargets.IsEmpty())
+		if ((Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) && Side == 0 && !UrbanTargets.IsEmpty())
 		{
 			// H2-M8: das gegenueberliegende besetzte Gebaeude Raum fuer Raum raeumen
 			const FVector Ahead = Centroid + FVector(Advance, 0.f, 0.f);
@@ -466,7 +479,8 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Urban || Config.Scenario == EMilBenchmarkScenario::Urban2)
 		{
-			SpawnUrban(Result, Config.Scenario == EMilBenchmarkScenario::Urban2);
+			SpawnUrban(Result, Config.Scenario == EMilBenchmarkScenario::Urban2 || Config.Scenario == EMilBenchmarkScenario::Urban3,
+				Config.Scenario == EMilBenchmarkScenario::Urban3);
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Air)
 		{
@@ -745,7 +759,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Air })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Air })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -776,6 +790,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Brigade: return TEXT("Brigade");
 	case EMilBenchmarkScenario::Mech2: return TEXT("Mech2");
 	case EMilBenchmarkScenario::Urban2: return TEXT("Urban2");
+	case EMilBenchmarkScenario::Urban3: return TEXT("Urban3");
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	default: return TEXT("?");
 	}

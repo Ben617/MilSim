@@ -12,7 +12,12 @@ enum class EMilSlotKind : uint8
 	Door,		// Tuer/Eingang
 	Roof,		// Dach: Rundumsicht
 	Interior,	// innen: verdeckt, nicht beschiessbar (ausser Steilfeuer/Einsturz)
+	Basement,	// Keller (S-M4): bester Schutz gegen Steilfeuer und Splitter, kein Schussfeld, Sammelplatz fuer Verwundete
 };
+
+// Schutzfaktor des Geschosses gegen Steilfeuer und Splitter (S-M4): < 1 schuetzt besser als das Gebaeude im Mittel,
+// > 1 schlechter. Keller sehr gut, Erdgeschoss wie bisher, Obergeschosse schlechter, Dach ohne Deckung.
+MILSIMCORE_API float MilFloorProtectionFactor(EMilSlotKind Kind, int32 Floor, int32 Floors);
 
 // Platz in einem Bauwerk (relativ zum Mittelpunkt, X vorn)
 USTRUCT(BlueprintType)
@@ -33,4 +38,19 @@ struct MILSIMCORE_API FMilStructureSlot
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot")
 	EMilSlotKind Kind = EMilSlotKind::Open;
+
+	// Schussfeld (S-M2): halber Oeffnungswinkel in Grad um Yaw. 0 = unbegrenzt (Dach, offene Stellung).
+	// Ein Schuetze am Fenster sieht und schiesst nur in diesem Sektor - seitlich sperrt die Wand.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot", meta = (ClampMin = "0", ClampMax = "180"))
+	float FireArc = 0.f;
+
+	// Standard-Schussfeld der Platzart, wenn nichts eingetragen ist
+	float EffectiveFireArc() const
+	{
+		if (FireArc > 0.f)
+		{
+			return FireArc;
+		}
+		return Kind == EMilSlotKind::Window ? 55.f : Kind == EMilSlotKind::Door ? 45.f : 0.f;
+	}
 };

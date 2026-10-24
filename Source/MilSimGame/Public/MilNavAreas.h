@@ -43,6 +43,16 @@ public:
 	static constexpr float VehicleHeuristicScale = 2.f; // zwischen 1 (genau, viele Knoten) und VehicleOffRoadCost (schnell, ohne Strassenvorzug)
 };
 
+// Graben (S-M7): gedeckter Weg; Kosten wie offenes Gelaende, die Wegsuche bevorzugt ihn ueber den Filter.
+UCLASS(Config = Engine)
+class MILSIMGAME_API UMilNavArea_Trench : public UNavArea
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavArea_Trench(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+};
+
 // Stacheldraht: fuer alle passierbar, aber teuer (Wegfindung meidet ihn)
 UCLASS(Config = Engine)
 class MILSIMGAME_API UMilNavArea_Wire : public UNavArea

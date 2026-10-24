@@ -186,6 +186,16 @@ namespace MilSim::Building
 				Out.Slots.Add(MakeSlot(Room.Center() + Shift, 0.f, Floor, EMilSlotKind::Interior));
 			}
 		}
+		// Keller (S-M4): Plaetze unter dem Erdgeschoss - bester Schutz gegen Steilfeuer, kein Schussfeld.
+		// Nur Gebaeude mit Innenplaetzen bekommen einen (eine Scheune hat keinen Keller).
+		if (Params.InteriorPerFloor > 0 && Out.Floors > 0)
+		{
+			static const FVector2D Spots[4] = { FVector2D(0.3f, 0.3f), FVector2D(-0.3f, 0.3f), FVector2D(0.3f, -0.3f), FVector2D(-0.3f, -0.3f) };
+			for (int32 i = 0; i < FMath::Min(Params.InteriorPerFloor, 4); ++i)
+			{
+				Out.Slots.Add(MakeSlot(Spots[i] * HalfExtent, 0.f, 0, EMilSlotKind::Basement));
+			}
+		}
 		// Dach: Ecken nach innen versetzt, Blick nach aussen
 		static const FVector2D Corners[4] = { FVector2D(1.f, 1.f), FVector2D(-1.f, -1.f), FVector2D(1.f, -1.f), FVector2D(-1.f, 1.f) };
 		for (int32 i = 0; i < Params.RoofSlots; ++i)

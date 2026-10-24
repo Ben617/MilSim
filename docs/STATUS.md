@@ -3,6 +3,17 @@
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
 
+Stand: **2026-10-24, Kapitel S „Strukturen nutzbar und ansehnlich" abgeschlossen** (Tag `structures3`,
+`docs/CONCEPT_STRUCTURES3.md` §11–§13, S-M1 … S-M8, 250 Tests grün): Gebäude entstehen aus einem
+Platzhalter-Bauteilsatz (Wände mit Öffnungen, Brüstung und Sturz, Geschossdecken, Innenwände aus dem Grundriss,
+Treppe, Sattel- oder Flachdach – je Werkstoff ein Instanzsatz); Sicht und Schuss gehen durch Fenster und Türen
+(`TraceThroughOpenings`), ein Schütze am Fenster hat ein Schussfeld; Öffnungen haben Zustände (offen, zu,
+verbarrikadiert, Mauerbruch), Eindringen kostet Zeit, Tür und Treppe sind Engstellen; Keller, Obergeschoss und Dach
+wirken unterschiedlich gegen Steilfeuer; die Schnittansicht trägt Geschoss für Geschoss ab; Stellungen decken
+richtungsabhängig und haben eigene Bauteile (Erdwall, Sandsäcke, Bunker mit Scharte, Fahrzeugstellung);
+Grabenanlagen mit Unterstand und Höhle, gedeckte Bewegung durch Kniehaltung im Graben; sichtbare Schadensstufen;
+Lastfall **Urban3 3,82 / 7,78 ms** bei 5 040 Soldaten. **Sichttest durch den Benutzer offen.**
+
 **Nächster Schritt (Benutzer 2026-10-24):** weitere Korrekturen und Spielertests, danach **Kapitel B See** (`docs/CONCEPT_SEA.md`, Spiel- und Technikentscheidungen getroffen – §9/§10), als letztes **Kapitel S** (`docs/CONCEPT_STRUCTURES3.md`, Entscheidungen getroffen – §10).
 
 **Nacharbeit aus dem zweiten Spieltest (2026-10-24):** Geländefarben waren unsichtbar, weil das Platzhalter-Material `M_MilTerrain` im Konstruktor (CDO-Zeitpunkt) geladen wurde – es wird jetzt in `AMilTerrainActor::BuildFrom` zur Laufzeit geladen. Die Aufstellung hält zusammenhängende Verbände beisammen: jede Ebene mit Unterverbänden stellt diese nebeneinander auf (`ApplyDeploymentFormations`), kein Keil löst mehr einen Zug auf; aufgestellt wird dichter als im Gefecht (`UMilFormationSubsystem::DeploymentSpacingScale` = 0,4), und der Platzbedarf wird mit den Formationsregeln gerechnet (`EstimateDeploymentFootprint`) statt aus der Fläche geschätzt. Einzelheiten: `docs/CONCEPT_WORLD.md` §19.

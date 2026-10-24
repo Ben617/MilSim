@@ -69,12 +69,15 @@ namespace MilSim::Structure
 
 	FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot)
 	{
+
 		return Center + FRotator(0.f, YawDegrees, 0.f).RotateVector(FVector(Slot.Offset.X, Slot.Offset.Y, 0.f));
 	}
 
 	FVector SlotLocation(const FVector& Center, float YawDegrees, const FMilStructureSlot& Slot, float FloorHeight)
 	{
-		return SlotLocation(Center, YawDegrees, Slot) + FVector(0.f, 0.f, Slot.Floor * FloorHeight);
+		// Keller (S-M4) liegt unter dem Erdgeschoss; alle anderen Plaetze auf ihrer Geschosshoehe
+		const float Z = Slot.Kind == EMilSlotKind::Basement ? -0.8f * FloorHeight : Slot.Floor * FloorHeight;
+		return SlotLocation(Center, YawDegrees, Slot) + FVector(0.f, 0.f, Z);
 	}
 
 	float DamageFactor(const UMilStructureDefinition& Definition, EMilStructureThreat Threat, float BuildProgress, float HealthFraction)
@@ -97,4 +100,24 @@ namespace MilSim::Structure
 		// anteilig: bei UsableFraction halber Schutz, fertig voller Schutz
 		return FMath::Lerp(1.f, Full, 0.5f + 0.5f * Share);
 	}
+}
+
+// S-M4: Schutz je Geschoss. Der Keller liegt unter der Erde (sehr guter Schutz gegen Steilfeuer und Splitter),
+// das Erdgeschoss bleibt wie bisher, jedes Obergeschoss ist schlechter (duenne Decke, Einsturz), auf dem Dach
+// gibt es keine Deckung.
+float MilFloorProtectionFactor(EMilSlotKind Kind, int32 Floor, int32 Floors)
+{
+	if (Kind == EMilSlotKind::Basement)
+	{
+		return 0.35f;
+	}
+	if (Kind == EMilSlotKind::Roof || (Floors > 0 && Floor >= Floors))
+	{
+		return 2.f;	// freier Platz auf dem Dach
+	}
+	if (Floor <= 0)
+	{
+		return 1.f;	// Erdgeschoss wie bisher
+	}
+	return 1.f + 0.25f * FMath::Min(Floor, 3);	// Obergeschosse
 }
