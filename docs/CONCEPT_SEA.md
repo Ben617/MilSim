@@ -1,6 +1,6 @@
 # CONCEPT_SEA.md – Kapitel B: Seestreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-21. **Detailkonzept, alle Entscheidungen getroffen (§9); umsetzungsreif.** Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
+Stand: 2026-10-24. **Detailkonzept, alle Entscheidungen getroffen (§9 Spiel, §10 Technik); umsetzungsreif.** Begonnen wird aber erst nach einer weiteren Runde Korrekturen und Spielertests (Benutzer 2026-10-24). Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
 
 **Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B bekommt eine eigene **Küstenübungskarte** mit **4 × 4 km** Seeraum, Strand, Hafen und Flussmündung (Entscheidung §9 Nr. 1, B-M1). Die volle Wirkung (U-Boote, weite Seewege) erst mit der großen Karte (Kapitel W / Phase 7). Alle Typen generisch und als Platzhalter.
 
@@ -178,7 +178,7 @@ Zweite Stufe (Entscheidung §9 Nr. 8), erst nach B-M8:
 
 ## 8. Offene Entscheidungen
 
-Keine mehr – alle zehn Fragen sind beantwortet (§9).
+Keine mehr – die zehn Spielfragen sind in §9 beantwortet, die technischen Weichen in §10.
 
 ## 9. Getroffene Entscheidungen (2026-10-21)
 
@@ -196,3 +196,21 @@ Keine mehr – alle zehn Fragen sind beantwortet (§9).
 | 10 | Hilfsschiffe | **Ja**, Versorger, Werkstatt- und Hospitalschiff docken an Kapitel P6 (Logistik) an: schwimmendes Depot, Betankung auf See, Instandsetzungsplatz, Verwundetensammelstelle. | §1.7, B-M12 |
 
 Damit ist Kapitel B entschieden und umsetzungsreif; die erste Stufe umfasst B-M1 … B-M8, die zweite B-M9 … B-M13.
+
+
+## 10. Technische Entscheidungen (2026-10-24)
+
+Vor B-M1 gestellte Fragen zur Umsetzung; Antworten des Benutzers.
+
+| Nr. | Frage | Entscheidung | Folge im Konzept |
+|---|---|---|---|
+| 1 | Meer in der Weltbeschreibung | **Meeresspiegel je Karte** (`SeaLevel`), Wassertiefe = Meeresspiegel − Höhenfeld. Keine zweite Datenschicht: der Meeresboden steht im Relief. **Gilt ausdrücklich auch für Flüsse** – jedes Gewässer hat damit eine Tiefe, und die Tiefe entscheidet über die Befahrbarkeit: flache Flüsse nehmen nur Boote mit kleinem Tiefgang (und Landfahrzeuge können sie furten), tiefere tragen größere Boote, sperren dafür das Durchfahren an Land. | §2.1, §2.6, B-M1/B-M2 |
+| 2 | Küstenkarte | **Generator** (Kapitel W) um eine Küste erweitern: Meer an einer Kartenseite, Strand, Flussmündung, Hafen. Keine hand gebaute Karte. Dabei kommt **Strand** als neue Untergrundart (gelb) in die Flächenkarte – damit ist der offene Punkt aus dem Spieltest („gelb Strand“) erledigt. | B-M1, `docs/CONCEPT_WORLD.md` §19 |
+| 3 | Größe des Seeraums | **8 × 8 km aufwärts** statt der in §9 Nr. 1 genannten 4 × 4 km – Schiffe bleiben im Maßstab 1:1 (Fregatte 140 m, Wendekreis rund 500 m), dafür braucht der Seeraum Platz. Die große Karte (W-M3) kann es. | §9 Nr. 1 erweitert, B-M1 |
+| 4 | Eigener Schiffsspeicher? | **Nein** – Schiffe sind Fahrzeuge im vorhandenen `FMilVehicleStore` (Kategorie `Water`) mit neuem Bewegungsmodell (Trägheit, Wendekreis, Tiefgang, Seegang) und Abteilungsschaden als Zusatzdaten. Sichtbarkeit, Waffen, Schaden, Besatzung, Auswahl und Fahrzeugliste gelten damit sofort. | §3 |
+| 5 | Besatzung | **Nur zahlenmäßig**, nicht als einzelne Soldaten gerechnet: eine Besatzungsstärke je Schiff, die Verluste nimmt (Treffer, Sinken) und Leckabwehr, Geschwindigkeit und Waffenbedienung bestimmt. Echte Soldaten entstehen erst, wenn jemand **absitzt** – eingeschiffte Landtruppen beim Anlanden, Bordtrupps beim Einsatz. Schiffbrüchige der reinen Schiffsbesatzung bleiben eine Zahl (Gerettete/Verluste), abgesetzte Landtruppen sind echte Soldaten. | §2.3, §3 |
+| 6 | Seenavigation | **Eigenes Wasser-Kostenraster** (wie die Fernwegplanung aus W-M3), Tiefgang sperrt zu flache Zellen; kein Navmesh-Agent „Ship“. | §2.1 |
+| 7 | Darstellung | **Platzhalter** (Quader auf einer Wasserebene, `M_WaterPlaceholder`). Das Water-Plugin der Engine bleibt wie Landscape und World Partition einer späteren Optikstufe vorbehalten. | §7 |
+| 8 | Reihenfolge | **Weder B noch S zuerst:** vor Kapitel B kommen noch einmal **Korrekturen und Spielertests** (Benutzer 2026-10-24). | `docs/ROADMAP.md` |
+
+Damit ist auch die Umsetzung entschieden. Offen bleibt nur der Zeitpunkt: zuerst Korrekturen aus den Spieltests.

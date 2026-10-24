@@ -16,12 +16,6 @@ AMilTerrainActor::AMilTerrainActor()
 	Mesh->SetMobility(EComponentMobility::Static);
 	Mesh->SetCanEverAffectNavigation(true);
 	Mesh->bFillCollisionUnderneathForNavmesh = true;
-	// Material, das die Eckpunktfarbe zeigt (Platzhalter, aus dem Inhaltsskript)
-	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain")))
-	{
-		Mesh->SetMaterial(0, Material);
-		TerrainMaterial = Material;
-	}
 }
 
 int32 AMilTerrainActor::NumNearTiles() const
@@ -39,6 +33,14 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 	const FMilWorldHeightField& HeightField = Description.HeightField;
 	const FVector2D InOrigin = Description.OriginCm();
 	Source = &Description;
+	// Material, das die Eckpunktfarbe zeigt (Platzhalter, aus dem Inhaltsskript). Erst hier laden, nicht im
+	// Konstruktor: beim Anlegen des CDO (Modulladezeit) ist das Asset noch nicht ladbar, LoadObject lieferte null
+	// und die Kacheln blieben ohne Material (weiss, durch den Dunst blaugrau).
+	if (!TerrainMaterial)
+	{
+		TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"));
+		UE_CLOG(!TerrainMaterial, LogTemp, Warning, TEXT("Gelaendematerial M_MilTerrain fehlt - Kacheln bleiben ungefaerbt"));
+	}
 	Mesh->ClearAllMeshSections();
 	Tiles.Reset();
 	NumVertices = 0;

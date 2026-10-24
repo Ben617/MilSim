@@ -44,7 +44,17 @@ public:
 	// Folger-Pruefung fuer diese Einheitenindizes ab ihrer aktuellen Position neu beginnen (nach Versetzen)
 	void ResetValidatedPositions(TConstArrayView<int32> UnitIndices);
 
-	void SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin);
+	// Bereitstellung beim Aufstellen ist dichter als die Gefechtsgliederung: Abstaende mit diesem Faktor.
+	// Sobald sich ein Verband bewegt, gelten wieder die vollen Abstaende der Formation.
+	static constexpr float DeploymentSpacingScale = 0.4f;
+
+	// SpacingScale < 1 stellt dichter auf (Bereitstellung, s. DeploymentSpacingScale)
+	void SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin, float SpacingScale = 1.f);
+
+	// Platzbedarf, den ein Bauplan beim Aufstellen einnehmen wird (Tiefe X, Breite Y in cm). Rechnet mit denselben
+	// Regeln wie die Formation selbst (LayoutElements): Unterverbaende nebeneinander, darunter die Form der Ebene.
+	// Wird fuer die Aufstellung im Raum gebraucht, bevor es die Verbaende gibt.
+	FVector2D EstimateDeploymentFootprint(const class UMilOrgTemplate& Template, float SpacingScale = DeploymentSpacingScale) const;
 
 	// Formationsdaten
 	// Gewaehlte Formation, sofern fuer die Ebene erlaubt, sonst Ebenenstandard (F-M1); ohne Ersatzform in Bewegung

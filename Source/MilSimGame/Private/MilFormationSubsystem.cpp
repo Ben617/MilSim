@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "MilEchelonDefinition.h"
 #include "MilFormationDefinition.h"
+#include "MilOrgTemplate.h"
 #include "NavigationPath.h"
 #include "NavigationSystem.h"
 #include "MilPosture.h"
@@ -743,11 +744,68 @@ void UMilFormationSubsystem::SimulateFollowStep(float StepSeconds, TConstArrayVi
 	}
 }
 
-void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin)
+FVector2D UMilFormationSubsystem::EstimateDeploymentFootprint(const UMilOrgTemplate& Template, float SpacingScale) const
+{
+	using namespace MilSim::Formation;
+	// Formation wie beim Aufstellen: mit Unterverbaenden "nebeneinander", sonst der Standard der Ebene
+	const UMilEchelonDefinition* Echelon = OrganizationSubsystem ? OrganizationSubsystem->FindEchelonDefinition(Template.Echelon) : nullptr;
+	const FGameplayTag Tag = !Template.Children.IsEmpty()
+		? FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits"), false)
+		: (Echelon ? Echelon->DefaultFormation : GetDefault<UMilSimSettings>()->DefaultFormation);
+	const UMilFormationDefinition* Definition = FindDefinition(Tag);
+	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();
+	Params.Spacing *= SpacingScale;
+	Params.DepthSpacing *= SpacingScale;
+
+	TArray<FExtent> Extents;
+	for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
+	{
+		Extents.AddDefaulted(FMath::Max(1, Slot.Count)); // eigene Soldaten sind Punkte
+	}
+	for (const FMilOrgTemplateChild& Child : Template.Children)
+	{
+		if (!Child.Template)
+		{
+			continue;
+		}
+		const FVector2D Sub = EstimateDeploymentFootprint(*Child.Template, SpacingScale);
+		FExtent ChildExtent;
+		ChildExtent.MinX = -0.5f * Sub.X;
+		ChildExtent.MaxX = 0.5f * Sub.X;
+		ChildExtent.MinY = -0.5f * Sub.Y;
+		ChildExtent.MaxY = 0.5f * Sub.Y;
+		for (int32 n = 0; n < FMath::Max(1, Child.Count); ++n)
+		{
+			Extents.Add(ChildExtent);
+		}
+	}
+	if (Extents.IsEmpty())
+	{
+		return FVector2D::ZeroVector;
+	}
+	TArray<FVector2D> Offsets;
+	LayoutElements(Params, Extents, Offsets, nullptr);
+	FExtent Total;
+	for (int32 k = 0; k < Extents.Num(); ++k)
+	{
+		Total.Include(Extents[k], Offsets[k]);
+	}
+	// Fahrzeuge stehen im Umkreis um den Verband (SpawnFromTemplate), dafuer ein Rand
+	const float Margin = Template.Vehicles.IsEmpty() ? 0.f : 500.f;
+	return FVector2D(Total.MaxX - Total.MinX + 2.f * Margin, Total.MaxY - Total.MinY + 2.f * Margin);
+}
+
+void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform& Origin, float SpacingScale)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const MilSim::Formation::FOrgFormation Formation = MilSim::Formation::ComputeOrgFormation(OrganizationSubsystem->GetModel(), Org,
-		[this](FMilOrgId InOrg) { return GetParamsForOrg(InOrg); },
+		[this, SpacingScale](FMilOrgId InOrg)
+		{
+			FMilFormationParams Params = GetParamsForOrg(InOrg);
+			Params.Spacing *= SpacingScale;
+			Params.DepthSpacing *= SpacingScale;
+			return Params;
+		},
 		[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); });
 	if (!Formation.Anchor.IsValid())
 	{

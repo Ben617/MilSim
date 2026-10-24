@@ -461,6 +461,25 @@ Landnutzung, Räume und Ziele), Generierung zur Laufzeit und Karteneditor im Men
 | Aufstellungsraum ziehbar und drehbar | Im Karteneditor zieht man Räume und Ziele als Rechteck auf; das Mausrad dreht sie in 15°-Schritten. Die Drehung wird zur Front des Aufstellungsraums im Gefecht |
 | Dynamischer zeichnen | Wald und Einebnen malen beim Ziehen, eine Straße entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen |
 
+### Nachtrag aus dem zweiten Spieltest (2026-10-24)
+
+- **Geländefarben waren nicht zu sehen** (einheitlich blaugraue Fläche, Minimap dagegen bunt): Das Platzhalter-Material
+  `M_MilTerrain` wurde im **Konstruktor** des Gelände-Actors geladen. Der läuft beim Anlegen des CDO zur Modulladezeit,
+  dort liefert `LoadObject` noch `nullptr` – die Kacheln bekamen gar kein Material und zeigten das weiße
+  Standardmaterial, das der atmosphärische Dunst blaugrau färbt. Das Material wird jetzt in `BuildFrom` zur Laufzeit
+  geladen, mit Warnung im Log, falls es fehlt.
+- **Standardformation bei der Aufstellung**: Zusammenhängende Verbände bleiben beisammen und stehen nebeneinander.
+  Formationen wie der Keil lösen die Unterverbände auf (`bFlattenSubunits`) und verteilten damit die Gruppen eines
+  Zuges über die ganze Front. Beim Aufstellen bekommt jetzt **jede Ebene mit Unterverbänden** die Form „Verbände
+  nebeneinander" (rekursiv über den Teilbaum, `MilSim::Scenario::ApplyDeploymentFormations`); nur Verbände ohne
+  Unterverband behalten die Standardform ihrer Ebene (Trupp im Keil, Gruppe in Schützenreihe). Eine im Szenario
+  ausdrücklich gewählte Formation gilt weiterhin für den obersten Verband. Der Formationskatalog der Gruppe enthält
+  dafür zusätzlich „Verbände neben-/hintereinander" (Gruppen mit Truppen darunter).
+- **Platzbedarf beim Aufstellen** wird nicht mehr aus der Fläche geschätzt, sondern mit denselben Regeln gerechnet,
+  nach denen die Formation später aufbaut (`UMilFormationSubsystem::EstimateDeploymentFootprint` ruft
+  `MilSim::Formation::LayoutElements` über den Bauplan auf). Sonst standen die Verbände nach der Umstellung über den
+  Rand des Aufstellungsraums hinaus.
+
 **Offen aus dieser Liste:** „grau Stadt" und „gelb Strand" fehlen noch als eigene Untergründe – es gibt bisher keine
 Flächenart Siedlung (Ortschaften sind Bauwerke) und keinen Strand (der kommt mit Kapitel B See). Beides gehört in
 die Flächenkarte und ist in Kapitel S bzw. B aufzunehmen.

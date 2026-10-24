@@ -85,7 +85,7 @@ bool FMilFormationChapterIntegrationTest::RunTest(const FString& Parameters)
 		const FMilCommandResult Rejected = Submit(MilSimTags::Command_SetFormation, PlatoonUnits, FVector::ZeroVector, FormationTag(TEXT("Wedge")));
 		TestTrue(TEXT("Keil fuer den Zug abgelehnt (FormationNotAllowed)"), !Rejected.IsAccepted() && Rejected.RejectReason == EMilCommandRejectReason::FormationNotAllowed);
 		TestEqual(TEXT("Zug: 3 Formationen im Katalog"), Formations->GetAllowedFormations(Platoon, false).Num(), 3);
-		TestEqual(TEXT("Gruppe: 5 Formationen im Katalog"), Formations->GetAllowedFormations(Squad, false).Num(), 5);
+		TestEqual(TEXT("Gruppe: 7 Formationen im Katalog"), Formations->GetAllowedFormations(Squad, false).Num(), 7); // + Verbaende neben-/hintereinander (Truppen bleiben beisammen)
 
 		// (2) Standard der Gruppe: Schuetzenreihe, Soldaten beider Trupps folgen direkt dem Gruppenfuehrer
 		Simulation->RunStepsImmediately(5);

@@ -4,6 +4,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "MilEchelonDefinition.h"
+#include "MilOrganizationModel.h"
 #include "MilOrgTemplate.h"
 #include "MilSimSettings.h"
 #include "MilVehicleDefinition.h"
@@ -184,9 +185,29 @@ namespace MilSim::Scenario
 	FGameplayTag DeploymentFormation(const FGameplayTag& Echelon)
 	{
 		const FString Name = Echelon.ToString();
-		// Zug und darunter: Keil; Kompanie und darueber: Unterverbaende nebeneinander (breite Front, Fuehrung/Versorgung dahinter)
-		const bool bSmall = Name.EndsWith(TEXT("Fireteam")) || Name.EndsWith(TEXT("Squad")) || Name.EndsWith(TEXT("Platoon"));
+		// Nur die unterste Ebene (Trupp/Gruppe, nur Soldaten) bekommt den Keil. Alles darueber stellt seine
+		// Unterverbaende nebeneinander auf: Formationen wie der Keil loesen die Unterverbaende auf
+		// (bFlattenSubunits) und wuerden einen Zug ueber die Front verteilen (Wunsch aus dem Spieltest).
+		const bool bSmall = Name.EndsWith(TEXT("Fireteam")) || Name.EndsWith(TEXT("Squad"));
 		return FGameplayTag::RequestGameplayTag(bSmall ? TEXT("MilSim.Formation.Wedge") : TEXT("MilSim.Formation.LineOfUnits"), false);
+	}
+
+	void ApplyDeploymentFormations(FMilOrganizationModel& Model, FMilOrgId Org)
+	{
+		// Aufstellung: zusammenhaengende Verbaende bleiben beisammen und stehen nebeneinander. Jede Ebene mit
+		// Unterverbaenden bekommt "Verbaende nebeneinander"; nur Verbaende ohne Unterverband (nur Soldaten)
+		// behalten die Standardform ihrer Ebene (Trupp: Keil, Gruppe: Schuetzenreihe).
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node || Node->Children.IsEmpty())
+		{
+			return;
+		}
+		Model.SetFormation(Org, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits"), false));
+		TArray<FMilOrgId> Children = Node->Children; // Kopie: SetFormation kann den Knoten umhaengen
+		for (const FMilOrgId Child : Children)
+		{
+			ApplyDeploymentFormations(Model, Child);
+		}
 	}
 
 	FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template)
@@ -202,6 +223,53 @@ namespace MilSim::Scenario
 		const double Area = Strength.Soldiers * 25.0 + Strength.Vehicles * 200.0; // m^2
 		const double Side = FMath::Max(20.0, FMath::Sqrt(Area));
 		return FVector2D(Side / 1.5, Side * 1.5) * 100.0; // flach und breit (quer zur Front)
+	}
+
+	FVector2D Footprint(const UMilOrgTemplate& Template)
+	{
+		// Platzbedarf entlang der tatsaechlichen Aufstellung: Unterverbaende stehen nebeneinander (sie werden nicht
+		// aufgeloest), also summieren sich ihre Breiten; die Tiefe ist die groesste Tiefe eines Unterverbandes.
+		// Ohne Unterverband (nur Soldaten/Fahrzeuge) bleibt es bei der Flaechenschaetzung.
+		if (Template.Children.IsEmpty())
+		{
+			return Footprint(ComputeStrength(Template));
+		}
+		constexpr double Gap = 2000.0; // Abstand zwischen Unterverbaenden (Formation "nebeneinander", 20 m)
+		double Width = 0.0, Depth = 0.0;
+		int32 Count = 0;
+		for (const FMilOrgTemplateChild& Child : Template.Children)
+		{
+			if (!Child.Template)
+			{
+				continue;
+			}
+			const FVector2D Sub = Footprint(*Child.Template);
+			const int32 Number = FMath::Max(1, Child.Count);
+			Width += Number * (Sub.Y + Gap);
+			Depth = FMath::Max(Depth, static_cast<double>(Sub.X));
+			Count += Number;
+		}
+		if (Count > 0)
+		{
+			Width -= Gap;
+		}
+		// Eigene Einheiten und Fahrzeuge (Fuehrung, Versorgung) stehen dahinter
+		FMilForceStrength Own;
+		for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
+		{
+			Own.Soldiers += FMath::Max(1, Slot.Count);
+		}
+		for (const FMilOrgTemplateVehicleSlot& Slot : Template.Vehicles)
+		{
+			Own.Vehicles += FMath::Max(1, Slot.Count);
+		}
+		if (Own.Soldiers > 0 || Own.Vehicles > 0)
+		{
+			const FVector2D OwnFootprint = Footprint(Own);
+			Depth += Gap + OwnFootprint.X;
+			Width = FMath::Max(Width, static_cast<double>(OwnFootprint.Y));
+		}
+		return FVector2D(Depth, Width);
 	}
 
 	void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters, TConstArrayView<int32> RowGroups)

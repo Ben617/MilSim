@@ -75,7 +75,8 @@ FORMATIONS = [
 ]
 
 INFANTRY_TRUPP = ["Wedge", "Diamond", "Column", "Line", "Perimeter"]
-INFANTRY_SQUAD = ["File", "Cluster", "Column", "Line", "Perimeter"]
+# Gruppen mit Truppen darunter brauchen auch die Formen, die Unterverbaende beisammen lassen
+INFANTRY_SQUAD = ["File", "Cluster", "Column", "Line", "Perimeter", "ColumnOfUnits", "LineOfUnits"]
 PLATOON = ["FileBlock", "ColumnOfUnits", "LineOfUnits"]
 HIGHER = ["ColumnOfUnits", "LineOfUnits"]
 VEHICLES = ["Vehicle.Column", "Vehicle.Line", "Vehicle.Perimeter", "Vehicle.Dispersed"]

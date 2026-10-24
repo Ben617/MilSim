@@ -356,8 +356,11 @@ bool FMilPlacementPhaseTest::RunTest(const FString& Parameters)
 	};
 	TestTrue(TEXT("Kampftruppen vor der Versorgung"), Order(TEXT("DA_Org_PzGrenKp")) < Order(TEXT("DA_Org_VersBtl")));
 	TestTrue(TEXT("Artillerie hinter den Kampftruppen"), Order(TEXT("DA_Org_PzKp")) < Order(TEXT("DA_Org_ArtBtl")));
-	TestTrue(TEXT("Zug im Keil"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")))
+	// Aufstellung: nur Trupp/Gruppe (nur Soldaten) im Keil, ab dem Zug die Unterverbaende nebeneinander
+	TestTrue(TEXT("Trupp im Keil"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Fireteam")))
 		== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.Wedge")));
+	TestTrue(TEXT("Zug mit Gruppen nebeneinander"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Platoon")))
+		== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
 	TestTrue(TEXT("Kompanie mit Unterverbaenden nebeneinander"), MilSim::Scenario::DeploymentFormation(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Company")))
 		== FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.LineOfUnits")));
 

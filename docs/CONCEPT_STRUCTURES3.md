@@ -1,6 +1,6 @@
 # CONCEPT_STRUCTURES3.md – Kapitel S: Strukturen nutzbar und ansehnlich
 
-Stand: 2026-10-23. **Konzept, Entscheidungen §9 offen.** Auftrag des Benutzers (2026-10-23): „Füge ein Kapitel am Ende ein, in dem Strukturen nutzbar gemacht werden sollen (Häuser begehbar, Stellungen usw. nutzbar und grafisch aufbereiteter)." Reihenfolge: **nach Kapitel W** (letztes Kapitel der jetzigen Planung).
+Stand: 2026-10-24. **Konzept, alle Entscheidungen getroffen (§10); umsetzungsreif.** Auftrag des Benutzers (2026-10-23): „Füge ein Kapitel am Ende ein, in dem Strukturen nutzbar gemacht werden sollen (Häuser begehbar, Stellungen usw. nutzbar und grafisch aufbereiteter)." Reihenfolge: **nach Kapitel W** (letztes Kapitel der jetzigen Planung).
 
 Grundlage: `docs/CONCEPT_STRUCTURES.md` (H: Gebäudekatalog, Besetzen/Räumen, Schadensstufen), `docs/CONCEPT_STRUCTURES2.md` (H2: Grundrisse, Laufwege im Gebäude, Schnittansicht, Brand, Gebäudegenerator), `docs/CONCEPT_ENGINEERING.md` (Pioniere: Bauwerke mit Schutz, Sperren, Minen), `docs/CONCEPT_WORLD.md` (W: Weltbeschreibung, Gelände, Streaming).
 
@@ -56,6 +56,7 @@ Nicht in diesem Kapitel: fotorealistische Modelle und Texturen, Animationen (Tü
 |---|---|---|
 | Schützenloch | 1–2 Plätze, Deckung nach vorn und zur Seite, Kopf raus zum Schuss | Mulde mit Aushub, zwei Sandsackreihen |
 | Schützengraben | **begehbar**: eigener Weg (Navmesh-Korridor im Graben), gedeckte Bewegung entlang der Linie, Plätze an der Brustwehr | Grabenprofil aus Modulen, Erdwall zur Feindseite |
+| Höhle / Stollen (Entscheidung §10 Nr. 6) | in den Hang oder vom Graben aus gegraben: Plätze innen, voller Schutz gegen Steilfeuer, kein Schussfeld, nur der Eingang ist verwundbar | Eingangsrahmen im Erdwall, Innenraum nur in der Schnittansicht |
 | Unterstand / Bunker | Plätze innen, Schutz gegen Steilfeuer, Schießscharte mit engem Schussfeld | Betonkörper mit Scharte und Erdabdeckung |
 | Stellung für Fahrzeuge | Fahrzeug steht tiefer, nur Turm frei (Trefferzone Rumpf geschützt) | Wanne mit Rampe |
 | Sandsackmauer / Barrikade | Deckung ohne Platz, Sicht darüber | Sandsackmodule |
@@ -65,6 +66,7 @@ Gemeinsame Regeln:
 - **Richtung zählt:** Jedes Stellungsbauwerk hat eine Frontrichtung; Deckung gilt im Sektor nach vorn (heute richtungslos), von hinten offen.
 - **Ein- und Aussteigen** mit Dauer (wie Auf-/Absitzen), währenddessen ungeschützt.
 - **Verbindung:** Gräben lassen sich aneinanderreihen; Soldaten bewegen sich darin gedeckt (Sichtsperre durch den Erdwall, nicht nur ein Schutzwert).
+- **Grabenanlage** (Entscheidung §10 Nr. 6): Ein Graben ist nicht nur ein Korridor, sondern der Anschluss für weitere Bauwerke – **Unterstände**, **Höhlen/Stollen** und **Bunker** hängen als eigene Bauwerke am Korridor. Wer im Graben läuft, erreicht sie gedeckt; Steilfeuer auf den Graben treibt die Besatzung in Unterstand oder Höhle. Technisch: ein Bauwerk „Grabenabschnitt“ mit Anschlusspunkten, an denen die anderen Bauwerke hängen (kein Sonderfall je Kombination).
 - **Tarnung:** Stellungen werden später erkannt (Erfassbarkeitsfaktor), solange nicht geschossen wird.
 
 ## 5. c. Grafische Aufbereitung
@@ -100,10 +102,10 @@ Gemeinsame Regeln:
 | S-M4 Geschosse im Gefecht | Keller/Obergeschoss/Dach mit eigener Wirkung (Sicht, Schutz gegen Steilfeuer, Einsturz) | Test: Steilfeuer trifft das Obergeschoss, Keller schützt |
 | S-M5 Schnittansicht 2.0 und Besatzung | Stufenweises Ausblenden, sichtbare Besatzung und Räume, Gebäudeanzeige für die Führung | Sichttest: Ortskampf ist nachvollziehbar |
 | S-M6 Stellungen nutzbar | Frontrichtung, richtungsabhängige Deckung, Ein-/Ausstieg mit Dauer, Fahrzeugstellung | Test: Deckung nur nach vorn; Fahrzeug in Stellung bleibt am Rumpf heil |
-| S-M7 Gräben begehbar | Grabenkorridor als Weg, gedeckte Bewegung, Sichtsperre durch den Erdwall, Grabenmodule | Test: Soldat läuft im Graben ungesehen; außerhalb gesehen |
+| S-M7 Grabenanlagen | Grabenkorridor als Weg, gedeckte Bewegung, Sichtsperre durch den Erdwall, Grabenmodule; am Korridor angeschlossen: Unterstand, **Höhle/Stollen** und Bunker (Entscheidung §10 Nr. 6) | Test: Soldat läuft im Graben ungesehen; Steilfeuer treibt ihn in die Höhle |
 | S-M8 Schäden, Umgebung, Abschluss | sichtbare Schadensstufen und Trümmer, Zäune/Mauern/Bewuchs, Lastfall **Urban3**, Doku | Tag `structures3` |
 
-## 9. Offene Entscheidungen
+## 9. Gestellte Fragen (beantwortet in §10)
 
 1. **Grafiktiefe:** eigener Platzhalter-Bauteilsatz (Vorschlag: einfache Meshes aus dem Editor-Skript, klar Platzhalter) – oder sollen fertige Modelle (Marketplace/Quixel/Eigenbau in Blender) eingebunden werden? Letzteres kann ich nicht erzeugen, nur einbinden.
 2. **Umfang der Innenräume:** alle Gebäudetypen begehbar und mit Öffnungen – oder zunächst nur Wohnhaus, Plattenbau, Scheune, Schule (die vier aus dem Ortskampf)?
@@ -113,3 +115,20 @@ Gemeinsame Regeln:
 6. **Gräben:** als eigenes Bauwerk mit Korridor (Vorschlag) oder als Kette von Schützenlöchern?
 7. **Reihenfolge:** erst Grafik (S-M1) und dann Spielwirkung (S-M2 ff.) wie vorgeschlagen – oder umgekehrt (Wirkung zuerst, Aussehen am Ende)?
 8. **Umfang gegenüber Phase 8:** Dieses Kapitel bleibt bei Platzhaltern mit klarer Struktur; die „realen Modelle" aus `docs/CONCEPT_FORCES.md` (Phase 8) kommen später darüber. Einverstanden?
+
+
+## 10. Getroffene Entscheidungen (2026-10-24)
+
+| Nr. | Frage | Entscheidung | Folge im Konzept |
+|---|---|---|---|
+| 1 | Grafiktiefe | **Eigener Platzhalter-Bauteilsatz** (Wand, Fenster, Tür, Ecke, Decke, Dach, Treppe, Erdwall, Grabenstück, Sandsack, Betonteil) als einfache Meshes aus dem Editor-Skript. Keine fremden Modelle; klar als Platzhalter gekennzeichnet. | §5, S-M1 |
+| 2 | Umfang der Innenräume | **Alle Gebäudetypen, aber in zwei Stufen:** zuerst die vier aus dem Ortskampf (Wohnhaus, Plattenbau, Scheune, Schule) in S-M2, der Rest in S-M8. | §3, S-M2/S-M8 |
+| 3 | Keller | **Aufnehmen** – Schutz gegen Steilfeuer und Splitter, kein Schussfeld, Sammelplatz für Verwundete. | §3.2, S-M4 |
+| 4 | Dachkampf | **Ja** – Plätze auf dem Dach für Beobachter und tragbare Flugabwehr (A-M12), ohne Deckung. | §3.2, S-M4 |
+| 5 | Türen | **Beides, aber schlank:** Zustand offen/zu (Sichtsperre, Zeitkosten) **und** Aufbrechen als Dauerwert am Zugang – kein eigenes Befehlssystem; Sprengen läuft über den Mauerbruch. | §3.3, S-M3 |
+| 6 | Gräben | **Eigenes Bauwerk mit begehbarem Korridor**, und zwar als **Grabenanlage**: am Korridor hängen **Unterstände, Höhlen/Stollen und Bunker** als eigene Bauwerke mit Anschlusspunkten. Höhle/Stollen ist neu (voller Schutz gegen Steilfeuer, kein Schussfeld, nur der Eingang verwundbar). | §4 erweitert, S-M7 |
+| 7 | Reihenfolge | **Grafik zuerst** (S-M1 Bauteilsatz), danach die Spielwirkung – Öffnungen, Schussfelder und Schnittansicht hängen an der Geometrie. | §8 unverändert |
+| 8 | Abgrenzung zu Phase 8 | **Einverstanden:** Platzhalter mit klarer Struktur; die realen Modelle (`docs/CONCEPT_FORCES.md`, Phase 8) kommen später darüber. | §2, §5 |
+
+Damit ist Kapitel S entschieden und umsetzungsreif. Begonnen wird es als **letztes** Kapitel – davor Korrekturen und
+Spielertests sowie Kapitel B See.

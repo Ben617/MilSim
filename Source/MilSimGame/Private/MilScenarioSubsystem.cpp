@@ -113,6 +113,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		TArray<bool> Mounted;
 		TArray<FVector2D> Footprints;
 		TArray<FGameplayTag> Formations;
+		TArray<bool> ExplicitFormations; // im Szenario ausdruecklich gewaehlt (sonst: Unterverbaende nebeneinander)
 		TArray<int32> RowGroups;
 		TArray<const FMilScenarioForce*> Sorted;
 		for (const FMilScenarioForce& Force : SideSetup.Forces)
@@ -150,14 +151,22 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 				continue;
 			}
 			const UMilOrgTemplate* Template = *Found;
-			const FVector2D Footprint = MilSim::Scenario::Footprint(MilSim::Scenario::ComputeStrength(*Template));
-			const FGameplayTag Formation = Force->Formation.IsValid() ? Force->Formation : MilSim::Scenario::DeploymentFormation(Template->Echelon);
+			// Platzbedarf: wenn moeglich aus den Formationsregeln gerechnet (genau), sonst aus der Gliederung geschaetzt
+			FVector2D Footprint = FormationSubsystem ? FormationSubsystem->EstimateDeploymentFootprint(*Template) : FVector2D::ZeroVector;
+			if (Footprint.IsNearlyZero())
+			{
+				Footprint = MilSim::Scenario::Footprint(*Template);
+			}
+			Footprint = FVector2D(FMath::Max(Footprint.X, 500.f), FMath::Max(Footprint.Y, 500.f));
+			const bool bExplicitFormation = Force->Formation.IsValid();
+			const FGameplayTag Formation = bExplicitFormation ? Force->Formation : MilSim::Scenario::DeploymentFormation(Template->Echelon);
 			for (int32 k = 0; k < FMath::Max(1, Force->Count); ++k)
 			{
 				Templates.Add(Template);
 				Mounted.Add(Force->bMounted);
 				Footprints.Add(Footprint);
 				Formations.Add(Formation);
+				ExplicitFormations.Add(bExplicitFormation);
 				RowGroups.Add(MilSim::Scenario::DeploymentOrder(*Template));
 			}
 		}
@@ -185,13 +194,19 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			{
 				continue;
 			}
-			if (Formations[k].IsValid()) // Standardformation beim Aufstellen (F1-M6)
+			// Standardformation beim Aufstellen (F1-M6): eine im Szenario gewaehlte Form gilt fuer den obersten
+			// Verband, sonst stellt jede Ebene ihre Unterverbaende nebeneinander auf (kein Zug wird aufgeteilt).
+			if (ExplicitFormations[k])
 			{
 				Orgs->GetModelMutable().SetFormation(Org, Formations[k]);
 			}
+			else
+			{
+				MilSim::Scenario::ApplyDeploymentFormations(Orgs->GetModelMutable(), Org);
+			}
 			if (FormationSubsystem)
 			{
-				FormationSubsystem->SnapOrgToFormation(Org, Transform);
+				FormationSubsystem->SnapOrgToFormation(Org, Transform, UMilFormationSubsystem::DeploymentSpacingScale);
 			}
 			if (Mounted[k] && Crew)
 			{

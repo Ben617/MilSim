@@ -3,11 +3,13 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilIds.h"
 #include "MilWorldGenerator.h"
 #include "MilScenarioSetup.generated.h"
 
 class UMilOrgTemplate;
 class UWorld;
+struct FMilOrganizationModel;
 
 // Gefechtsaufstellung (Kapitel F1, docs/CONCEPT_MENU.md): Szenariobeschreibung als Daten - Karte, zwei Seiten mit Kraeften und KI-Auftrag,
 // Optionen, Siegbedingung. Wird vom Menue erzeugt, als JSON gespeichert (Saved/MilSim/Setups) und beim Laden der Karte vom
@@ -288,10 +290,17 @@ namespace MilSim::Scenario
 	MILSIMGAME_API FMilForceStrength ComputeStrength(const UMilOrgTemplate& Template);
 	// Reihenfolge beim Aufstellen (F1-M6, klein = weiter vorn): Kampftruppen, Pioniere, Steilfeuer/Flugabwehr, Fuehrung, Versorgung
 	MILSIMGAME_API int32 DeploymentOrder(const UMilOrgTemplate& Template);
-	// Standardformation beim Aufstellen je Ebene (F1-M6): Zug und darunter Keil, Kompanie und darueber Unterverbaende nebeneinander
+	// Standardformation beim Aufstellen je Ebene (F1-M6): Trupp und Gruppe Keil, ab dem Zug Unterverbaende nebeneinander
 	MILSIMGAME_API FGameplayTag DeploymentFormation(const FGameplayTag& Echelon);
+
+	// Aufstellungsformation fuer den ganzen Teilbaum setzen: jede Ebene mit Unterverbaenden stellt diese
+	// nebeneinander auf, damit kein Verband (z. B. ein Zug) ueber die Front verteilt wird.
+	MILSIMGAME_API void ApplyDeploymentFormations(FMilOrganizationModel& Model, FMilOrgId Org);
 	// Platzbedarf eines Verbandes (Tiefe X, Breite Y in cm): etwa 25 m^2 je Soldat, 200 m^2 je Fahrzeug, mindestens 20 m
 	MILSIMGAME_API FVector2D Footprint(const FMilForceStrength& Strength);
+	// Platzbedarf eines Verbandes aus seiner Gliederung: Unterverbaende nebeneinander (Breite summiert sich),
+	// eigene Einheiten dahinter; genauer als die reine Flaechenschaetzung, seit kein Verband mehr aufgeloest wird.
+	MILSIMGAME_API FVector2D Footprint(const UMilOrgTemplate& Template);
 	// Zusammenhaengend aufstellen (F1-M1): Verbaende nebeneinander quer zur Front, Reihe fuer Reihe nach hinten, verankert am hinteren
 	// Rand des Raums (Abstand zum Gegner); liefert je Verband die Mitte (Welt, Z = 0). Verbaende, die nicht mehr in den Raum passen,
 	// werden hinter dem Raum weiter gereiht. RowGroups (F1-M6, optional): bei Wechsel des Wertes beginnt eine neue Reihe
