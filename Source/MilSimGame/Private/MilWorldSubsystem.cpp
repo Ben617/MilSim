@@ -1,4 +1,5 @@
 #include "MilWorldSubsystem.h"
+#include "MilWorldGenerator.h"
 #include "Engine/World.h"
 #include "MilRoadActor.h"
 #include "MilSimLog.h"
@@ -21,6 +22,12 @@ AMilWorldActor::AMilWorldActor()
 void AMilWorldActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (!Description)
+	{
+		// Leere Grundkarte (W-M8): die Welt wird beim Aufbau der Aufstellung erzeugt (Startwert und Parameter)
+		UE_LOG(LogMilSim, Log, TEXT("Weltbauer: keine Beschreibung in der Karte - die Welt kommt aus der Aufstellung"));
+		return;
+	}
 	UMilWorldSubsystem* WorldSubsystem = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
 	FString Reason;
 	if (!WorldSubsystem || !WorldSubsystem->Build(Description, &Reason))
@@ -286,6 +293,20 @@ bool UMilWorldSubsystem::FindCoarsePath(const FVector& From, const FVector& To, 
 {
 	OutPoints.Reset();
 	return HasRelief() && Description->FindCoarsePath(From, To, MaxSlopeDegrees, CoarseCellSize, OutPoints);
+}
+
+bool UMilWorldSubsystem::GenerateAndBuild(const FMilWorldGenParams& Params, FMilWorldGenReport* OutReport, FString* OutReason)
+{
+	GeneratedDescription = NewObject<UMilWorldDescription>(this);
+	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateWorld(GeneratedDescription, Params);
+	if (OutReport)
+	{
+		*OutReport = Report;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Weltgenerierung (Startwert %d): %.0f x %.0f m, %d Orte, %d Gebaeude, %.1f km Strasse, %d Bruecken, "
+		"%d Waldzellen, %d Ziele in %.0f ms"), Params.Seed, Params.SizeMetersX, Params.SizeMetersY, Report.Settlements,
+		Report.Buildings, Report.RoadKilometers, Report.Bridges, Report.ForestCells, Report.Objectives, Report.Seconds * 1000.f);
+	return Build(GeneratedDescription, OutReason);
 }
 
 float UMilWorldSubsystem::GetHeightAt(const FVector& Location, float Fallback) const

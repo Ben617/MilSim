@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilWorldGenerator.h"
 #include "MilScenarioSetup.generated.h"
 
 class UMilOrgTemplate;
@@ -161,6 +162,32 @@ struct MILSIMGAME_API FMilScenarioOptions
 	bool bPlacementPhase = true;
 };
 
+// Weltgenerierung im Menue (W-M8): die wenigen Werte, die der Spieler waehlt. Inhalte (Ortschaftsbausteine,
+// Bruecke, Furt, Hecke) kommen aus den Projekteinstellungen, nicht aus der Aufstellung.
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilWorldGenSetup
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	int32 Seed = 1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "500"))
+	float SizeMetersX = 3000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "500"))
+	float SizeMetersY = 3000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	EMilTerrainKind TerrainKind = EMilTerrainKind::Hills;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "2"))
+	float SettlementsPerSqKm = 0.4f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
+	float ForestFraction = 0.25f;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMGAME_API FMilScenarioSetup
 {
@@ -169,6 +196,14 @@ struct MILSIMGAME_API FMilScenarioSetup
 	// Pfad des UMilMapInfo, z. B. /Game/MilSim/Data/Maps/DA_Map_Land.DA_Map_Land
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	FString MapInfo;
+
+	// Karte zur Laufzeit erzeugen (W-M8): leere Grundkarte, Welt aus Startwert und Parametern; MapInfo zeigt dann
+	// auf die Grundkarte (Projekteinstellung GeneratedMapInfo), die Aufstellungsraeume kommen aus dem Generator.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	bool bGenerateWorld = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FMilWorldGenSetup World;
 
 	// genau zwei Seiten: 0 = Spieler (Blau), 1 = Gegner (Rot, KI)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
@@ -233,6 +268,9 @@ struct MILSIMGAME_API FMilForceStrength
 
 namespace MilSim::Scenario
 {
+	// Generatorparameter aus den Menueeinstellungen und den Projekteinstellungen (W-M8)
+	MILSIMGAME_API FMilWorldGenParams MakeGenParams(const FMilWorldGenSetup& Setup);
+
 	// JSON (FJsonObjectConverter): Aufstellung bzw. eigene Gliederung speichern/laden
 	MILSIMGAME_API bool ToJson(const FMilScenarioSetup& Setup, FString& OutJson);
 	MILSIMGAME_API bool FromJson(const FString& Json, FMilScenarioSetup& OutSetup);

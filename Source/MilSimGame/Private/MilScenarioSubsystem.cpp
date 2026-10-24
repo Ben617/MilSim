@@ -1,4 +1,6 @@
 #include "MilScenarioSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
@@ -51,13 +53,51 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	}
 	Setup = InSetup;
 	Zones = Map.Zones;
+	// Weltgenerierung zur Laufzeit (W-M8): erst die Welt, dann die Kraefte - die Aufstellungsraeume kommen aus dem
+	// Generator (die leere Grundkarte hat keine).
+	if (InSetup.bGenerateWorld)
+	{
+		UMilWorldSubsystem* WorldSubsystem = World->GetSubsystem<UMilWorldSubsystem>();
+		FString Reason;
+		FMilWorldGenReport Report;
+		if (!WorldSubsystem || !WorldSubsystem->GenerateAndBuild(MilSim::Scenario::MakeGenParams(InSetup.World), &Report, &Reason))
+		{
+			return Fail(FString::Printf(TEXT("Welt konnte nicht erzeugt werden: %s"), *Reason));
+		}
+		Zones.Reset();
+		for (const FMilWorldZone& Zone : WorldSubsystem->GetZones())
+		{
+			FMilDeploymentZone Converted;
+			Converted.Name = Zone.DisplayName.IsEmpty() ? FString::Printf(TEXT("Raum %d"), Zone.Side) : Zone.DisplayName.ToString();
+			Converted.Side = FMath::Max(0, Zone.Side);
+			Converted.Center = Zone.Center;
+			// Front zeigt zur Kartenmitte
+			const FVector2D ToCentre = WorldSubsystem->GetDescription()->Center - Zone.Center;
+			Converted.FacingYaw = ToCentre.IsNearlyZero() ? 0.f : static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToCentre.Y, ToCentre.X)));
+			// Der Aufstellungsraum wird im eigenen System beschrieben: X = Tiefe (in Blickrichtung), Y = Breite.
+			// Die Weltbeschreibung haelt die Ausdehnung dagegen in Weltachsen - bei Nord-Sued-Front also vertauscht.
+			const bool bDepthAlongY = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Converted.FacingYaw))) < 0.5f;
+			Converted.HalfExtent = bDepthAlongY ? FVector2D(Zone.Extent.Y, Zone.Extent.X) : Zone.Extent;
+			if (Zone.Side >= 0)
+			{
+				Zones.Add(Converted);
+			}
+		}
+		if (!Zones.ContainsByPredicate([](const FMilDeploymentZone& Z) { return Z.Side == 0; })
+			|| !Zones.ContainsByPredicate([](const FMilDeploymentZone& Z) { return Z.Side == 1; }))
+		{
+			return Fail(TEXT("die erzeugte Welt hat keine zwei Aufstellungsraeume"));
+		}
+		// Das Navmesh entsteht erst um die neuen Bauwerke; der Aufbau der Kraefte projiziert ohnehin auf den Boden.
+		UE_LOG(LogMilSim, Log, TEXT("Szenario: Welt erzeugt (%d Raeume aus dem Generator)"), Zones.Num());
+	}
 	ApplyOptions(Setup.Options);
 	int32 Spawned = 0;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		SideOrgs[Side].Reset();
 		const FMilScenarioSide& SideSetup = Setup.Sides[Side];
-		const FMilDeploymentZone* Zone = Map.FindZone(Side);
+		const FMilDeploymentZone* Zone = FindZone(Side);
 		if (!Zone)
 		{
 			return Fail(FString::Printf(TEXT("Karte %s ohne Aufstellungsraum fuer Seite %d"), *Map.DisplayName.ToString(), Side));
@@ -121,6 +161,13 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		for (int32 k = 0; k < Templates.Num(); ++k)
 		{
 			FVector At = Centers[k];
+			// Gelaendehoehe (W-M2/W-M8): auf einer erzeugten Welt gibt es beim Aufbau noch kein Navmesh - die Hoehe
+			// kommt dann aus dem Hoehenfeld, sonst wie bisher aus der Navmesh-Projektion.
+			const UMilWorldSubsystem* WorldHeights = World->GetSubsystem<UMilWorldSubsystem>();
+			if (WorldHeights && WorldHeights->HasRelief())
+			{
+				At.Z = WorldHeights->GetHeightAt(At);
+			}
 			FNavLocation Projected;
 			if (Navigation && Navigation->ProjectPointToNavigation(At, Projected, FVector(3000.f, 3000.f, 5000.f)))
 			{
@@ -143,6 +190,32 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			if (Mounted[k] && Crew)
 			{
 				Crew->MountImmediately(Org);
+			}
+			// Jede Einheit und jedes Fahrzeug auf die Gelaendehoehe setzen (die Formation verteilt sie in der Ebene)
+			if (const UMilWorldSubsystem* Heights = World->GetSubsystem<UMilWorldSubsystem>(); Heights && Heights->HasRelief())
+			{
+				TArray<FMilUnitId> Units;
+				Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+				FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+				for (const FMilUnitId Unit : Units)
+				{
+					if (FMilUnitTransform* UnitTransform = Store.FindTransformMutable(Unit))
+					{
+						UnitTransform->Location.Z = Heights->GetHeightAt(UnitTransform->Location);
+					}
+				}
+				Store.CapturePreviousTransforms();
+				TArray<FMilVehicleId> OrgVehicles;
+				Orgs->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
+				FMilVehicleStore& VStore = World->GetSubsystem<UMilVehicleSubsystem>()->GetStoreMutable();
+				for (const FMilVehicleId Vehicle : OrgVehicles)
+				{
+					const int32 Index = VStore.IndexOf(Vehicle);
+					if (Index != INDEX_NONE)
+					{
+						VStore.GetTransformsMutable()[Index].Location.Z = Heights->GetHeightAt(VStore.GetTransforms()[Index].Location);
+					}
+				}
 			}
 			SideOrgs[Side].Add(Org);
 			++Spawned;
@@ -192,7 +265,7 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 	for (int32 Side = 0; Side < 2 && Commands; ++Side)
 	{
 		const EMilScenarioAIOrder Order = Setup.Sides[Side].AIOrder;
-		const FMilDeploymentZone* Enemy = Map.FindZone(1 - Side);
+		const FMilDeploymentZone* Enemy = FindZone(1 - Side);
 		if (Order == EMilScenarioAIOrder::None)
 		{
 			continue;

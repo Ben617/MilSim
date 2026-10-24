@@ -21,6 +21,27 @@ FMilScenarioSetup FMilScenarioSetup::MakeDefault(const FString& MapInfoPath)
 
 namespace MilSim::Scenario
 {
+	FMilWorldGenParams MakeGenParams(const FMilWorldGenSetup& Setup)
+	{
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		FMilWorldGenParams Params;
+		Params.Seed = Setup.Seed;
+		Params.SizeMetersX = Setup.SizeMetersX;
+		Params.SizeMetersY = Setup.SizeMetersY;
+		Params.TerrainKind = Setup.TerrainKind;
+		Params.SettlementsPerSqKm = Setup.SettlementsPerSqKm;
+		Params.ForestFraction = Setup.ForestFraction;
+		// Groessere Karten gruendlich, kleine fein: Raster und Erosion mit der Flaeche staffeln
+		const float Area = (Setup.SizeMetersX / 1000.f) * (Setup.SizeMetersY / 1000.f);
+		Params.CellSizeMeters = Area > 25.f ? 16.f : 8.f;
+		Params.SurfaceCellSizeMeters = Params.CellSizeMeters * 2.f;
+		Params.SettlementBlocks = Settings->GeneratorSettlementBlocks;
+		Params.BridgeDefinition = Settings->GeneratorBridge;
+		Params.FordDefinition = Settings->GeneratorFord;
+		Params.HedgeDefinition = Settings->GeneratorHedge;
+		return Params;
+	}
+
 	namespace
 	{
 		FString SafeName(const FString& Name)

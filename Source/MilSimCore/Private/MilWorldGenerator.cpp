@@ -1144,6 +1144,41 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 	World->SetZone(0, FindZoneCentre(0), Extent, FText::FromString(bNorthSouth ? TEXT("Aufstellungsraum Sued") : TEXT("Aufstellungsraum West")));
 	World->SetZone(1, FindZoneCentre(1), Extent, FText::FromString(bNorthSouth ? TEXT("Aufstellungsraum Nord") : TEXT("Aufstellungsraum Ost")));
 
+	// 5b. Die Aufstellungsraeume muessen verbunden sein. Auf duenn besiedelten Karten gibt es kaum Strassen und damit
+	//     kaum Bruecken - dann legt der Generator entlang der Verbindungslinie Furten in die Gewaesser.
+	const FMilWorldZone* ZoneA = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
+	const FMilWorldZone* ZoneB = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 1; });
+	if (ZoneA && ZoneB && !World->IsReachable(ZoneA->Center, ZoneB->Center))
+	{
+		UMilStructureDefinition* Crossing = Params.FordDefinition.LoadSynchronous();
+		if (Crossing && Water.IsValid())
+		{
+			const FVector2D From = ZoneA->Center, To = ZoneB->Center;
+			const float Length = FVector2D::Distance(From, To);
+			const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 1000.f));	// alle 10 m pruefen
+			TArray<FVector2D> Placed;
+			for (int32 k = 0; k <= Steps; ++k)
+			{
+				const FVector2D At = FMath::Lerp(From, To, static_cast<float>(k) / Steps);
+				if (World->SurfaceAt(FVector(At.X, At.Y, 0.f)) != Water)
+				{
+					continue;
+				}
+				bool bHave = false;
+				for (const FVector2D& Other : Placed)
+				{
+					bHave = bHave || FVector2D::Distance(Other, At) < 2000.f;
+				}
+				if (!bHave)
+				{
+					World->AddStructure(Crossing, At, 0.f);
+					Placed.Add(At);
+					++Report.Fords;
+				}
+			}
+		}
+	}
+
 	// 6. Ziele: groesste Ortschaft, wichtigste Bruecke, hoechste Erhebung - moeglichst in der Kartenmitte
 	TArray<FMilWorldZone> Objectives;
 	const FVector2D Middle = World->Center;
@@ -1225,8 +1260,15 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 		Zone.DisplayName = FText::FromString(TEXT("Ziel: Hoehe"));
 		Objectives.Add(Zone);
 	}
+	// Nur erreichbare Ziele aufnehmen - ein Ziel hinter einem unpassierbaren Gewaesser waere wertlos (und die
+	// Pruefung aus W-M4 wuerde die Karte zu Recht beanstanden).
+	const FMilWorldZone* BlueZone = World->Zones.FindByPredicate([](const FMilWorldZone& Z) { return Z.Side == 0; });
 	for (int32 k = 0; k < Objectives.Num() && Report.Objectives < Params.ObjectiveCount; ++k)
 	{
+		if (BlueZone && !World->IsReachable(BlueZone->Center, Objectives[k].Center))
+		{
+			continue;
+		}
 		World->Zones.Add(Objectives[k]);
 		++Report.Objectives;
 	}

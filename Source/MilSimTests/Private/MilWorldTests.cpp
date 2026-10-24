@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "UObject/GCObjectScopeGuard.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -12,6 +13,10 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldDescription.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilScenarioSetup.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSimSettings.h"
 #include "MilWorldGenerator.h"
 #include "MilGridPath.h"
 #include "MilSettlement.h"
@@ -948,6 +953,141 @@ bool FMilWorldLandUseTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("gleicher Startwert: gleiche Waldzellen"), AgainReport.ForestCells, Report.ForestCells);
 	TestEqual(TEXT("gleicher Startwert: gleiche Parzellen"), AgainReport.FieldParcels, Report.FieldParcels);
 	TestEqual(TEXT("gleicher Startwert: gleiche Bauwerke"), Again->Structures.Num(), World->Structures.Num());
+	return true;
+}
+
+
+// W-M8: Karte zur Laufzeit erzeugen - leere Grundkarte, Welt aus Startwert und Parametern, Kraefte in den erzeugten
+// Aufstellungsraeumen; gleicher Startwert ergibt dieselbe Karte wie im Commandlet.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldRuntimeTest, "MilSim.Game.Integration.WorldRuntime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	// Dieselben Parameter wie im Commandlet-Lauf: das Ergebnis muss gleich sein
+	FMilWorldGenSetup WorldSetup;
+	WorldSetup.Seed = 20261024;
+	WorldSetup.SizeMetersX = 2000.f;
+	WorldSetup.SizeMetersY = 2000.f;
+	WorldSetup.TerrainKind = EMilTerrainKind::Hills;
+	WorldSetup.SettlementsPerSqKm = 0.5f;
+	WorldSetup.ForestFraction = 0.2f;
+
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	TestFalse(TEXT("Grundkarte in den Projekteinstellungen eingetragen"), Settings->GeneratedMapInfo.ToString().IsEmpty());
+	TestTrue(TEXT("Ortschaftsbausteine fuer den Generator eingetragen"), Settings->GeneratorSettlementBlocks.Num() > 0);
+	const UMilMapInfo* MapInfo = Settings->GeneratedMapInfo.LoadSynchronous();
+	if (!TestNotNull(TEXT("Karteninfo der Grundkarte ladbar"), MapInfo))
+	{
+		return false;
+	}
+	TestTrue(TEXT("die Grundkarte hat selbst keine Aufstellungsraeume"), MapInfo->Zones.IsEmpty());
+
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, WorldSetup]()
+	{
+		UWorld* W = World();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!Scenario || !WorldSubsystem)
+		{
+			return false;
+		}
+		// Die leere Grundkarte hat vor dem Aufbau keine Welt
+		TestFalse(TEXT("Grundkarte startet ohne Welt"), WorldSubsystem->HasRelief());
+
+		// Vergleichslauf wie im Commandlet (im selben Lauf, damit die Speicherbereinigung ihn nicht wegraeumt)
+		UMilWorldDescription* Reference = NewObject<UMilWorldDescription>(GetTransientPackage());
+		FGCObjectScopeGuard KeepReference(Reference);
+		const FMilWorldGenReport ReferenceReport = UMilWorldGenerator::GenerateWorld(Reference, MilSim::Scenario::MakeGenParams(WorldSetup));
+		AddInfo(FString::Printf(TEXT("Vergleichslauf: %d Orte, %d Gebaeude, %.1f km Strasse, %d Ziele, %.0f ms"),
+			ReferenceReport.Settlements, ReferenceReport.Buildings, ReferenceReport.RoadKilometers, ReferenceReport.Objectives,
+			ReferenceReport.Seconds * 1000.f));
+
+		// Aufstellung mit Weltgenerierung aufbauen
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(Settings->GeneratedMapInfo.ToString());
+		Setup.bGenerateWorld = true;
+		Setup.World = WorldSetup;
+		Setup.Options.bPlacementPhase = false;
+		FMilScenarioForce Force;
+		Force.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Platoon.DA_Org_Platoon");
+		Force.Count = 1;
+		Force.bMounted = false;
+		Setup.Sides[0].Forces = { Force };
+		Setup.Sides[1].Forces = { Force };
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Szenario mit erzeugter Welt aufgebaut (%s)"), *Error),
+			Scenario->BuildScenario(Setup, &Error)))
+		{
+			return true;
+		}
+		const UMilWorldDescription* Built = WorldSubsystem->GetDescription();
+		if (!TestNotNull(TEXT("Welt erzeugt"), Built))
+		{
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Erzeugt: %s, %.0f x %.0f m, %d Bauwerke, %d Strassen, %d Raeume"),
+			*Built->DisplayName.ToString(), Built->SizeMeters().X, Built->SizeMeters().Y,
+			Built->Structures.Num(), Built->Roads.Num(), Built->Zones.Num()));
+
+		// Gleicher Startwert = gleiche Karte wie im Vergleichslauf
+		TestEqual(TEXT("gleiche Hoehenstuetzstellen wie im Commandlet"), Built->HeightField.Samples, Reference->HeightField.Samples);
+		TestEqual(TEXT("gleiche Zahl Bauwerke"), Built->Structures.Num(), Reference->Structures.Num());
+		TestEqual(TEXT("gleiche Zahl Strassen"), Built->Roads.Num(), Reference->Roads.Num());
+		TestTrue(TEXT("Gelaende steht"), WorldSubsystem->GetTerrain() != nullptr && WorldSubsystem->HasRelief());
+		TestTrue(TEXT("Bauwerke gebaut"), WorldSubsystem->NumBuiltStructures() == Built->Structures.Num());
+
+		// Aufstellungsraeume kommen aus dem Generator, die Kraefte stehen darin
+		const FMilDeploymentZone* Blue = Scenario->FindZone(0);
+		const FMilDeploymentZone* Red = Scenario->FindZone(1);
+		if (!TestTrue(TEXT("zwei Aufstellungsraeume aus dem Generator"), Blue && Red))
+		{
+			return true;
+		}
+		TestTrue(TEXT("die Raeume liegen auseinander"), FVector2D::Distance(Blue->Center, Red->Center) > 100000.f);
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		TestTrue(TEXT("Kraefte beider Seiten erzeugt"), Store.Num() > 20);
+		int32 Outside = 0, Checked = 0;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const FMilDeploymentZone* Zone = Side == 0 ? Blue : Red;
+			for (const FMilOrgId Org : Scenario->GetSideOrgs(Side))
+			{
+				TArray<FMilUnitId> Units;
+				W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel().CollectUnitsRecursive(Org, Units);
+				FVector Centroid;
+				if (Store.ComputeCentroid(Units, Centroid))
+				{
+					++Checked;
+					const FVector2D Delta = FVector2D(Centroid.X, Centroid.Y) - Zone->Center;
+					Outside += (FMath::Abs(Delta.X) > Zone->HalfExtent.X * 1.5f || FMath::Abs(Delta.Y) > Zone->HalfExtent.Y * 1.5f) ? 1 : 0;
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Raum Blau %s (%.0f x %.0f m), Raum Rot %s"), *Blue->Center.ToString(),
+			Blue->HalfExtent.X / 50.f, Blue->HalfExtent.Y / 50.f, *Red->Center.ToString()));
+		AddInfo(FString::Printf(TEXT("Verbaende geprueft: %d, ausserhalb des Raums: %d"), Checked, Outside));
+		TestTrue(TEXT("Verbaende stehen in ihren Raeumen"), Checked > 0 && Outside == 0);
+
+		// Die Einheiten stehen auf dem erzeugten Gelaende (Hoehe aus dem Hoehenfeld)
+		int32 OffGround = 0;
+		for (const FMilUnitTransform& Transform : Store.GetTransforms())
+		{
+			OffGround += FMath::Abs(Transform.Location.Z - WorldSubsystem->GetHeightAt(Transform.Location)) > 500.f ? 1 : 0;
+		}
+		AddInfo(FString::Printf(TEXT("Einheiten nicht auf Gelaendehoehe: %d von %d"), OffGround, Store.Num()));
+		TestTrue(TEXT("die Einheiten stehen auf dem Gelaende"), OffGround * 4 < Store.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }
 

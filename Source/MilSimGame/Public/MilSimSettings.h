@@ -209,6 +209,27 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Menu")
 	TArray<TSoftObjectPtr<class UMilMapInfo>> MenuMaps;
 
+	// Weltgenerierung zur Laufzeit (W-M8): Karteninfo der leeren Grundkarte, in der die erzeugte Welt aufgebaut wird
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TSoftObjectPtr<class UMilMapInfo> GeneratedMapInfo;
+
+	// Inhalte, aus denen der Generator baut (W-M6/W-M7)
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TArray<TSoftObjectPtr<class UMilSettlementBlock>> GeneratorSettlementBlocks;
+
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TSoftObjectPtr<class UMilStructureDefinition> GeneratorBridge;
+
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TSoftObjectPtr<class UMilStructureDefinition> GeneratorFord;
+
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TSoftObjectPtr<class UMilStructureDefinition> GeneratorHedge;
+
+	// Ab dieser Kantenlaenge streamt die erzeugte Welt (Gelaende und Navmesh folgen den Einheiten, W-M3)
+	UPROPERTY(Config, EditAnywhere, Category = "World", meta = (ClampMin = "1000"))
+	float GeneratedStreamingSizeMeters = 5000.f;
+
 	// Brueckenlegepanzer (A-M9): Bauwerk der gelegten Bruecke
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> BridgeLayerStructure;

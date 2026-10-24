@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-23. **Entscheidungen getroffen (§9), W-M1 bis W-M7 umgesetzt (§11 – §16).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-24. **Entscheidungen getroffen (§9), W-M1 bis W-M8 umgesetzt (§11 – §17).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -75,7 +75,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M5 Generator: Relief und Wasser – **umgesetzt** | Rauschen, Tropfenerosion, Senken füllen und entwässern, Abfluss, Flüsse, Seen, Furten (`UMilWorldGenerator`, Core, Startwert) | `MilSim.Core.World.Generator`; Karte `L_World_Generated` |
 | W-M6 Generator: Siedlungen und Straßen – **umgesetzt** | Standorte nach Neigung, Wasser und Abstand; Orte aus Bausteinen; Straßennetz als Spannbaum mit Zusatzkanten über ein Kostenfeld; Brücken an jeder Querung | `MilSim.Core.World.Settlements` |
 | W-M7 Generator: Landnutzung und Spielinfo – **umgesetzt** | Wald nach Rauschen und Hang, Felder in Parzellen mit Hecken, Sumpf am Ufer, Schnee nach Höhe; Aufstellungsräume, Ziele und Kartenname; Prüfung | `MilSim.Core.World.LandUse` |
-| W-M8 Generierung zur Laufzeit | „Karte generieren“ im Menü: Startwert und Parameter (Größe, Geländeart, Besiedlung, Wald) → Aufbau in leerer Grundkarte zur Ladezeit, dynamisches Navmesh; dieselbe Pipeline wie im Commandlet | Test: gleicher Startwert = gleiche Karte (Editor und Laufzeit) |
+| W-M8 Generierung zur Laufzeit – **umgesetzt** | „Karte generieren“ im Menü (Startwert, Größe, Geländeart, Besiedlung, Wald), Aufbau in der leeren Grundkarte `L_World_Runtime` beim Start der Aufstellung, Räume und Ziele aus dem Generator | `MilSim.Game.Integration.WorldRuntime` |
 | W-M9 Abschluss | Karteneditor im Menü (Werkzeuge aus W-M4 zur Laufzeit), Lastfall auf generierter Brigade-Karte, Doku | Tag `world` |
 
 ## 8. Leistung und Umfang
@@ -345,3 +345,43 @@ Flächenkarte – **einzelne Bäume gibt es nicht** (Bewuchs über PCG gehört z
 nicht zwischen Au und Moor. Die Aufstellungsräume liegen immer an den Schmalseiten (keine Ecken-, Angriffs- oder
 Begegnungsaufstellung) und werden nicht auf Fläche geprüft, nur der Mittelpunkt. Ziele sind drei feste Arten; es gibt
 keine Gewichtung nach Gefechtswert.
+
+## 17. Ergebnis W-M8 Generierung zur Laufzeit (2026-10-24)
+
+Im Menü steht die Karte **„Karte generieren"** in der Kartenliste. Mit ihr erscheint ein Abschnitt mit Startwert
+(samt „Würfeln"), Breite und Tiefe (1–8 km), Geländeart (Flachland, Hügelland, Hochland), Orten je Quadratkilometer
+und Waldanteil. Beim Start passiert Folgendes:
+
+1. Die Aufstellung trägt `bGenerateWorld` und `FMilWorldGenSetup` (die wenigen Werte, die der Spieler wählt) und wird
+   wie jede andere gespeichert – der Schnellstart wiederholt damit **dieselbe** Karte.
+2. Geladen wird die leere Grundkarte `L_World_Runtime` (nur Licht, Himmel, PlayerStart, Weltbauer ohne Beschreibung
+   und ein Navmesh-Bereich über 10 × 10 km mit 128-m-Kacheln).
+3. `UMilScenarioSubsystem::BuildScenario` erzeugt **zuerst die Welt** (`UMilWorldSubsystem::GenerateAndBuild` →
+   `GenerateWorld` aus W-M5 bis W-M7) und nimmt dann die **Aufstellungsräume aus dem Generator** statt aus der
+   Karteninfo; die Front zeigt zur Kartenmitte. Danach laufen Kräfteaufbau, KI-Aufträge und Platzierungsphase wie
+   bisher.
+4. Die Inhalte, aus denen der Generator baut (Ortschaftsbausteine, Brücke, Furt, Hecke) stehen in den
+   Projekteinstellungen (`DefaultGame.ini`), nicht in der Aufstellung – das Menü wählt nur Zahlen.
+
+**Abnahme** `MilSim.Game.Integration.WorldRuntime`: Die Grundkarte startet ohne Welt; nach dem Aufbau steht eine
+erzeugte Welt („Steinfeld", 2 × 2 km, 109 Bauwerke, 5 Straßen, 4 Räume), und ein Vergleichslauf mit denselben
+Parametern liefert **dieselben Höhenstützstellen, Bauwerke und Straßen** wie der Aufbau im Spiel. Beide Seiten stehen
+in ihren Räumen, alle 56 Soldaten auf Geländehöhe.
+
+**Dabei drei Fehler gefunden und behoben:**
+
+- **Einheiten schwebten bzw. steckten im Berg.** Der Aufbau setzte die Höhe nur über die Navmesh-Projektion – auf
+  einer eben erst erzeugten Welt gibt es aber noch kein Navmesh. Jetzt kommt die Höhe aus dem Höhenfeld (Verband und
+  jede einzelne Einheit und jedes Fahrzeug), die Projektion bleibt als Feinschliff.
+- **Tiefe und Breite der Aufstellungsräume waren vertauscht.** Ein `FMilDeploymentZone` beschreibt sich im eigenen
+  System (X = Tiefe in Blickrichtung, Y = Breite), die Weltbeschreibung dagegen in Weltachsen. Bei Nord-Süd-Front
+  stand der Verband deshalb quer zum Raum.
+- **Unerreichbare Ziele auf dünn besiedelten Karten.** Ohne zweiten Ort gibt es kein Straßennetz und damit keine
+  Brücken; ein Fluss trennte die Karte. Jetzt legt der Generator notfalls **Furten entlang der Verbindungslinie der
+  Aufstellungsräume**, und ein Ziel wird nur gesetzt, wenn es vom blauen Raum aus erreichbar ist.
+
+**Bekannte Einschränkungen:** Kein Vorschaubild im Menü (die Vorschau wird im Editor erzeugt; zur Laufzeit fehlt sie
+noch), keine Anzeige, wie lange die Erzeugung dauert – bei 8 × 8 km sind es einige Sekunden ohne Rückmeldung. Die
+erzeugte Welt wird nicht gespeichert: Derselbe Startwert erzeugt sie neu, ein Abspeichern als Karte gibt es nur über
+das Editor-Skript. Das Navmesh entsteht erst nach dem Aufbau rund um die Einheiten; in den ersten Sekunden planen
+Fahrzeuge daher über das Kostenraster (W-M3).

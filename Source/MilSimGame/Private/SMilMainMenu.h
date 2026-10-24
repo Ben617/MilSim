@@ -42,6 +42,9 @@ private:
 
 	TSharedRef<SWidget> BuildStart();
 	TSharedRef<SWidget> BuildMap();
+	// Weltgenerierung (W-M8)
+	TSharedRef<SWidget> BuildGenerator();
+	bool IsGeneratedMapSelected() const;
 	TSharedRef<SWidget> BuildForces();
 	TSharedRef<SWidget> BuildSide(int32 Side);
 	TSharedRef<SWidget> BuildBuilder();

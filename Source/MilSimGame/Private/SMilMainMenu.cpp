@@ -224,7 +224,8 @@ TSharedRef<SWidget> SMilMainMenu::BuildMap()
 				return FText::FromString(Map->Description.ToString() + TEXT("\nAufstellungsraeume:") + Zones);
 			})
 		]
-		+ SVerticalBox::Slot().AutoHeight()
+		+ SVerticalBox::Slot().AutoHeight()[BuildGenerator()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
@@ -236,10 +237,89 @@ TSharedRef<SWidget> SMilMainMenu::BuildMap()
 					return;
 				}
 				Setup.MapInfo = MapPaths[SelectedMap];
+				Setup.bGenerateWorld = IsGeneratedMapSelected();
 				SetStatus(TEXT(""));
 				Show(EScreen::Forces);
 			}, 160.f)]
 		];
+}
+
+// Weltgenerierung (W-M8): nur sichtbar, wenn die Karte "Karte generieren" gewaehlt ist
+bool SMilMainMenu::IsGeneratedMapSelected() const
+{
+	const FString Generated = GetDefault<UMilSimSettings>()->GeneratedMapInfo.ToString();
+	return !Generated.IsEmpty() && MapPaths.IsValidIndex(SelectedMap) && MapPaths[SelectedMap] == Generated;
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildGenerator()
+{
+	auto Row = [this](const TCHAR* Name, float Min, float Max, TFunction<float()> Get, TFunction<void(float)> Set, int32 Digits)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)[Label(Name)]
+			+ SHorizontalBox::Slot().FillWidth(0.55f)
+			[
+				SNew(SSpinBox<float>).MinValue(Min).MaxValue(Max).MinSliderValue(Min).MaxSliderValue(Max)
+					.MinFractionalDigits(Digits).MaxFractionalDigits(Digits)
+					.Value_Lambda([Get]() { return Get(); })
+					.OnValueChanged_Lambda([Set](float V) { Set(V); })
+			];
+	};
+	auto KindButton = [this](const TCHAR* Name, EMilTerrainKind Kind)
+	{
+		return SNew(SBox).WidthOverride(150.f)
+		[
+			SNew(SCheckBox).Style(FAppStyle::Get(), "RadioButton")
+				.IsChecked_Lambda([this, Kind]() { return Setup.World.TerrainKind == Kind ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this, Kind](ECheckBoxState) { Setup.World.TerrainKind = Kind; })
+				[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
+		];
+	};
+	return SNew(SBox).Visibility_Lambda([this]() { return IsGeneratedMapSelected() ? EVisibility::Visible : EVisibility::Collapsed; })
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)[Title(TEXT("Karte erzeugen"), 18)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.45f).VAlign(VAlign_Center)[Label(TEXT("Startwert (gleicher Wert = gleiche Karte)"))]
+			+ SHorizontalBox::Slot().FillWidth(0.35f)
+			[
+				SNew(SSpinBox<int32>).MinValue(1).MaxValue(99999999).MinSliderValue(1).MaxSliderValue(99999999)
+					.Value_Lambda([this]() { return Setup.World.Seed; })
+					.OnValueChanged_Lambda([this](int32 V) { Setup.World.Seed = V; })
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.2f).Padding(8, 0, 0, 0)
+			[
+				Button(TEXT("Wuerfeln"), [this]() { Setup.World.Seed = FMath::Rand() % 99999999 + 1; }, 110.f)
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Breite (m)"), 1000.f, 8000.f,
+			[this]() { return Setup.World.SizeMetersX; }, [this](float V) { Setup.World.SizeMetersX = V; }, 0)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Tiefe (m)"), 1000.f, 8000.f,
+			[this]() { return Setup.World.SizeMetersY; }, [this](float V) { Setup.World.SizeMetersY = V; }, 0)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Orte je Quadratkilometer"), 0.f, 2.f,
+			[this]() { return Setup.World.SettlementsPerSqKm; }, [this](float V) { Setup.World.SettlementsPerSqKm = V; }, 2)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Waldanteil"), 0.f, 0.6f,
+			[this]() { return Setup.World.ForestFraction; }, [this](float V) { Setup.World.ForestFraction = V; }, 2)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 2)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[KindButton(TEXT("Flachland"), EMilTerrainKind::Flat)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[KindButton(TEXT("Huegelland"), EMilTerrainKind::Hills)]
+			+ SHorizontalBox::Slot().AutoWidth()[KindButton(TEXT("Hochland"), EMilTerrainKind::Highland)]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+		[
+			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text_Lambda([this]()
+			{
+				return FText::FromString(FString::Printf(
+					TEXT("Die Welt entsteht beim Start: Gelaende mit Erosion, Fluesse und Seen, Orte und Strassennetz mit Bruecken, "
+						"Wald und Felder, Aufstellungsraeume und Ziele. %.0f x %.0f m, Startwert %d."),
+					Setup.World.SizeMetersX, Setup.World.SizeMetersY, Setup.World.Seed));
+			})
+		]
+	];
 }
 
 // ------------------------------------------------------------------------------------------------ Kraefte

@@ -5,6 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilWorldDescription.h"
+#include "MilWorldGenerator.h"
 #include "MilWorldSubsystem.generated.h"
 
 class AMilTerrainActor;
@@ -43,6 +44,10 @@ public:
 
 	// Karte aus der Beschreibung aufbauen; prueft zuerst (Validate). Bereits gebaute Teile werden vorher entfernt.
 	bool Build(const UMilWorldDescription* Description, FString* OutReason = nullptr);
+	// Welt zur Laufzeit erzeugen und aufbauen (W-M8): Beschreibung aus Startwert und Parametern, dann Build.
+	// Dieselbe Pipeline wie im Commandlet - gleicher Startwert ergibt dieselbe Karte.
+	bool GenerateAndBuild(const FMilWorldGenParams& Params, FMilWorldGenReport* OutReport = nullptr, FString* OutReason = nullptr);
+
 	// Gebaute Teile entfernen (Gelaende, Strassen, Bauwerke dieser Welt)
 	void Clear();
 
@@ -89,6 +94,7 @@ private:
 	void UpdateInvokers();
 
 	TWeakObjectPtr<const UMilWorldDescription> Description;
+	UPROPERTY(Transient) TObjectPtr<UMilWorldDescription> GeneratedDescription;	// zur Laufzeit erzeugte Welt (W-M8)
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
 	TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
