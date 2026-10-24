@@ -39,6 +39,17 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (W-M9 Abschluss Kapitel W, 2026-10-24)
+
+Neuer Testsatz **`MilSimPerf.World`**: Lastfälle auf der großen Karte `L_World_Brigade` (20 × 40 km, Relief,
+Gelände-Streaming, Navmesh um die Rufer). Gemessen (`Result={Success}` geprüft; Mittel / p99 in ms):
+**Mech 5 000 Soldaten: 7,40 / 10,59** bei 206 von 800 aufgebauten Geländekacheln und 5 Rufern – also im selben Rahmen
+wie auf der flachen Stress-Karte (7,8–8,5 / 11,8–12,9) und innerhalb des Mech-Budgets der Streuung. Relief und
+Kartengröße kosten die Simulation nichts Zusätzliches, weil nur die Umgebung der Einheiten aufgebaut ist; die
+Wegplanung läuft dort über das Kostenraster (W-M3), solange kein Navmesh da ist.
+
+Aufruf: `sh Scripts/run_perf.sh "MilSimPerf.World.Mech_5000" 1`.
+
 ## Stand der Budgets (W-M3 grosse Karte, 2026-10-21)
 
 Drei Lastfälle nach W-M3 (`Result={Success}` geprüft; Mittel / p99 in ms): Air **4,10 / 6,75**, Mech **7,58 / 11,78**,

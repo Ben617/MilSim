@@ -4,6 +4,8 @@
 #include "Tests/AutomationEditorCommon.h"
 #include "MilBenchmarkSubsystem.h"
 #include "MilSimulationSubsystem.h"
+#include "MilTerrainActor.h"
+#include "MilWorldSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -208,6 +210,64 @@ bool FMilFrameStressTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+
+// Lastfall auf der grossen Karte (Kapitel W, W-M9): dieselben Lastfaelle wie auf der Stress-Karte, aber auf
+// L_World_Brigade (20 x 40 km, Gelaende-Streaming, Navmesh um die Rufer, Fernwegplanung) - zeigt, was Relief und
+// Streaming kosten.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilWorldStressTest, "MilSimPerf.World",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilWorldStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Scenario : { TEXT("Mech"), TEXT("Fight") })
+	{
+		for (const int32 Soldiers : { 2500, 5000 })
+		{
+			OutBeautifiedNames.Add(FString::Printf(TEXT("%s_%d"), Scenario, Soldiers));
+			OutTestCommands.Add(FString::Printf(TEXT("%s %d"), Scenario, Soldiers));
+		}
+	}
+}
+
+bool FMilWorldStressTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	FMilBenchmarkConfig Config;
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() == 2 && UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario)))
+	{
+		return false;
+	}
+	Config.Soldiers = FCString::Atoi(*Args[1]);
+	if (!TestTrue(TEXT("Brigade-Karte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Brigade"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Config]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!Bench || !WorldSubsystem || !WorldSubsystem->HasRelief() || !World->GetSubsystem<UMilSimulationSubsystem>())
+		{
+			return false; // Welt noch nicht gebaut
+		}
+		const FMilBenchmarkResult Result = Bench->Run(Config);
+		if (!TestTrue(TEXT("Lauf gueltig"), Result.bValid))
+		{
+			return true;
+		}
+		const AMilTerrainActor* Terrain = WorldSubsystem->GetTerrain();
+		AddInfo(FString::Printf(TEXT("Grosse Karte: %d Soldaten, Gelaende %d von %d Kacheln aufgebaut, %d Rufer, Bericht %s"),
+			Result.SpawnedSoldiers, Terrain ? Terrain->NumSections : 0, Terrain ? Terrain->NumTiles : 0,
+			WorldSubsystem->NumInvokers(), *Result.ReportPath));
+		TestTrue(TEXT("Streaming laeuft (nicht alles aufgebaut)"), Terrain && Terrain->NumSections < Terrain->NumTiles);
+		return true;
+	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }

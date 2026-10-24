@@ -1,6 +1,6 @@
 # CONCEPT_WORLD.md – Kapitel W: Weltbau und Weltgenerierung
 
-Stand: 2026-10-24. **Entscheidungen getroffen (§9), W-M1 bis W-M8 umgesetzt (§11 – §17).** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
+Stand: 2026-10-24. **Kapitel abgeschlossen (Tag `world`): W-M1 bis W-M9 umgesetzt (§11 – §18), Entscheidungen §9.** Auftrag des Benutzers (2026-10-19): „Erarbeite ein Konzept für a. den Weltbau und b. die Weltgenerierung (automatisch).“ Bezug: Phase 7 (große Karte, `docs/ROADMAP.md`), Strukturen (`docs/CONCEPT_STRUCTURES.md`, `CONCEPT_STRUCTURES2.md`), Menü (`docs/CONCEPT_MENU.md`: Kartenwahl und „Karte generieren“).
 
 ## 1. Ausgangslage
 
@@ -76,7 +76,7 @@ Voraussetzung: Strukturen H2 (Straßennetz, Gewässer, Gebäudegenerator). Teile
 | W-M6 Generator: Siedlungen und Straßen – **umgesetzt** | Standorte nach Neigung, Wasser und Abstand; Orte aus Bausteinen; Straßennetz als Spannbaum mit Zusatzkanten über ein Kostenfeld; Brücken an jeder Querung | `MilSim.Core.World.Settlements` |
 | W-M7 Generator: Landnutzung und Spielinfo – **umgesetzt** | Wald nach Rauschen und Hang, Felder in Parzellen mit Hecken, Sumpf am Ufer, Schnee nach Höhe; Aufstellungsräume, Ziele und Kartenname; Prüfung | `MilSim.Core.World.LandUse` |
 | W-M8 Generierung zur Laufzeit – **umgesetzt** | „Karte generieren“ im Menü (Startwert, Größe, Geländeart, Besiedlung, Wald), Aufbau in der leeren Grundkarte `L_World_Runtime` beim Start der Aufstellung, Räume und Ziele aus dem Generator | `MilSim.Game.Integration.WorldRuntime` |
-| W-M9 Abschluss | Karteneditor im Menü (Werkzeuge aus W-M4 zur Laufzeit), Lastfall auf generierter Brigade-Karte, Doku | Tag `world` |
+| W-M9 Abschluss – **umgesetzt** | Karteneditor im Menü (Werkzeuge aus W-M4 auf dem Vorschaubild), Lastfall `MilSimPerf.World` auf der 20 × 40 km-Karte, Doku | Tag `world` |
 
 ## 8. Leistung und Umfang
 
@@ -385,3 +385,57 @@ noch), keine Anzeige, wie lange die Erzeugung dauert – bei 8 × 8 km sind es e
 erzeugte Welt wird nicht gespeichert: Derselbe Startwert erzeugt sie neu, ein Abspeichern als Karte gibt es nur über
 das Editor-Skript. Das Navmesh entsteht erst nach dem Aufbau rund um die Einheiten; in den ersten Sekunden planen
 Fahrzeuge daher über das Kostenraster (W-M3).
+
+## 18. Ergebnis W-M9 Abschluss (2026-10-24)
+
+### Lastfall auf der großen Karte
+
+Neuer Testsatz **`MilSimPerf.World`**: dieselben Lastfälle wie auf der flachen Stress-Karte, aber auf
+`L_World_Brigade` (20 × 40 km, Relief, Gelände-Streaming, Navmesh um die Rufer, Fernwegplanung). Gemessen:
+**Mech mit 5 040 Soldaten: 7,40 ms im Mittel, p99 10,59 ms** – also nicht schlechter als auf der flachen Karte
+(7,8–8,5 / 11,8–12,9), bei 206 von 800 aufgebauten Geländekacheln und 5 Navigations-Rufern. Das Streaming trägt:
+Relief und 20 × 40 km kosten die Simulation nichts Zusätzliches, weil nur die Umgebung der Einheiten aufgebaut ist.
+
+Dabei behoben: Verbände wurden beim Aufstellen auf Höhe 0 gesetzt und steckten auf einer Karte mit Relief im Berg.
+`UMilOrganizationSubsystem::SpawnFromTemplate` setzt jetzt **jeden Soldaten und jedes Fahrzeug auf die Höhe seines
+Platzes**, sobald die Welt ein Relief hat – das wirkt für alle Aufsteller (Szenario, Lastfall, Kartenspawner).
+
+### Karteneditor im Menü
+
+Der Knopf „Karteneditor“ im Hauptmenü ist jetzt belegt. Der Editor arbeitet auf einer **erzeugten Welt** und benutzt
+genau die Werkzeuge aus W-M4:
+
+- **Welt erzeugen** mit denselben Reglern wie bei der Kartenwahl (Startwert und „Würfeln“, Breite und Tiefe,
+  Geländeart, Orte je km², Waldanteil).
+- **Vorschaubild** (640 Bildpunkte breit, Norden oben) als Textur zur Laufzeit. Die Zeichnung liegt jetzt im Kern
+  (`MilSim::WorldPreview::Render`), Editor-Asset und Menü nutzen dieselbe.
+- **Werkzeuge**: Straße (zwei Klicks), Ortschaft, Wald, Einebnen, Furt, Aufstellungsraum Blau, Aufstellungsraum Rot,
+  Ziel. Ein Klick ins Bild setzt das Werkzeug an diese Stelle, Rechtsklick bricht eine angefangene Straße ab; die
+  Vorschau wird nach jeder Änderung neu gezeichnet.
+- **Prüfen** meldet die Beanstandungen aus W-M4 (Räume und Ziele erreichbar, nichts im Wasser, nichts außerhalb).
+- **Weiter: Kräfte** übernimmt die bearbeitete Welt ins Gefecht: Sie hängt an der Spielinstanz und wird beim Aufbau
+  **gebaut statt neu erzeugt**; eine andere Kartenwahl verwirft sie.
+
+**Abnahme:** `MilSim.Core.World.Preview` (Bildgröße folgt der Karte, oben links ist Nordwesten, Werkzeuge wirken, die
+bearbeitete Welt besteht die Prüfung, die Vorschau zeigt die Änderung) und `MilSim.Game.Integration.WorldEdited`
+(eine im Menü bearbeitete Welt wird im Gefecht gebaut, die zusätzliche Straße steht in der Welt).
+
+### Stand des Kapitels
+
+Umgesetzt: Weltbeschreibung und Weltbauer, Relief in der Simulation, große Karte mit Streaming und Fernwegplanung,
+Weltbau-Werkzeuge mit Prüfung und Vorschaubild, vollständiger Generator (Relief, Wasser, Siedlungen, Straßen,
+Landnutzung, Räume und Ziele), Generierung zur Laufzeit und Karteneditor im Menü. Karten: `L_World_Test` (Übung),
+`L_World_Valley` (hand gebaut), `L_World_Brigade` (20 × 40 km), `L_World_Generated` (generiert), `L_World_Runtime`
+(Grundkarte).
+
+**Was offen bleibt (bewusst, mit Begründung):**
+
+1. **World Partition und Landscape** – das Gelände ist ein prozedurales Netz mit eigenem Kachel-Streaming (§12).
+   Ferne Kacheln haben keine Kollision, Bauwerke und Straßen werden nicht gestreamt. Das gehört mit der echten
+   Darstellung nachgezogen (Kapitel S bzw. Phase 7).
+2. **Ortsbild** – Orte sind Bausteinhaufen ohne Ortsplan, Ortsstraßen hängen nicht am Landstraßennetz (§15).
+3. **Karteneditor** – er arbeitet auf dem Vorschaubild, nicht in der 3D-Ansicht; es gibt kein Rückgängig und kein
+   Speichern der bearbeiteten Welt als Asset (zur Laufzeit lassen sich keine Assets schreiben). Der Schnellstart
+   erzeugt aus dem Startwert neu – ohne die Bearbeitung.
+4. **Generierung großer Karten** – 20 × 40 km sind nicht durchgerechnet; die Erosion ist dort durch den Tropfendeckel
+   grob, und die Dauer ist nicht gemessen. Die Hand-Karte `L_World_Brigade` deckt diese Größe ab.

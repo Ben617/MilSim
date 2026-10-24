@@ -58,9 +58,14 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	if (InSetup.bGenerateWorld)
 	{
 		UMilWorldSubsystem* WorldSubsystem = World->GetSubsystem<UMilWorldSubsystem>();
+		UMilGameInstance* GameInstance = Cast<UMilGameInstance>(World->GetGameInstance());
+		UMilWorldDescription* Edited = GameInstance ? GameInstance->GetEditedWorld() : nullptr;
 		FString Reason;
 		FMilWorldGenReport Report;
-		if (!WorldSubsystem || !WorldSubsystem->GenerateAndBuild(MilSim::Scenario::MakeGenParams(InSetup.World), &Report, &Reason))
+		// Karteneditor (W-M9): eine im Menue bearbeitete Welt wird gebaut, sonst neu erzeugt
+		const bool bWorldReady = Edited ? (WorldSubsystem && WorldSubsystem->Build(Edited, &Reason))
+			: (WorldSubsystem && WorldSubsystem->GenerateAndBuild(MilSim::Scenario::MakeGenParams(InSetup.World), &Report, &Reason));
+		if (!bWorldReady)
 		{
 			return Fail(FString::Printf(TEXT("Welt konnte nicht erzeugt werden: %s"), *Reason));
 		}

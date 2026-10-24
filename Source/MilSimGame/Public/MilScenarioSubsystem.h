@@ -78,6 +78,12 @@ public:
 	// Aufstellung merken (auch als "Letzte" fuer den Schnellstart) und die Karte oeffnen
 	bool StartScenario(const FMilScenarioSetup& InSetup, FString* OutError = nullptr);
 	bool RestartScenario();
+
+	// Karteneditor (W-M9): Welt, die im Menue erzeugt und bearbeitet wurde. Beim Aufbau wird sie gebaut, statt neu
+	// zu erzeugen (die Bearbeitung ginge sonst verloren). Nicht gespeichert - der Schnellstart erzeugt aus dem
+	// Startwert neu.
+	void SetEditedWorld(UMilWorldDescription* InWorld) { EditedWorld = InWorld; }
+	UMilWorldDescription* GetEditedWorld() const { return EditedWorld; }
 	void ReturnToMenu();
 	bool HasPendingSetup() const { return bHasSetup; }
 	const FMilScenarioSetup& GetPendingSetup() const { return PendingSetup; }
@@ -91,4 +97,7 @@ public:
 private:
 	FMilScenarioSetup PendingSetup;
 	bool bHasSetup = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMilWorldDescription> EditedWorld;
 };

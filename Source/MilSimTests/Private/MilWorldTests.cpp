@@ -18,6 +18,7 @@
 #include "MilScenarioSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilWorldGenerator.h"
+#include "MilWorldPreview.h"
 #include "MilGridPath.h"
 #include "MilSettlement.h"
 #include "MilStructure.h"
@@ -1084,6 +1085,136 @@ bool FMilWorldRuntimeTest::RunTest(const FString& Parameters)
 		}
 		AddInfo(FString::Printf(TEXT("Einheiten nicht auf Gelaendehoehe: %d von %d"), OffGround, Store.Num()));
 		TestTrue(TEXT("die Einheiten stehen auf dem Gelaende"), OffGround * 4 < Store.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// W-M9: Vorschaubild und Karteneditor - die Werkzeuge wirken auf die erzeugte Welt, und eine im Menue bearbeitete
+// Welt wird beim Gefecht gebaut (statt aus dem Startwert neu erzeugt).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldEditorTest, "MilSim.Core.World.Preview",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldEditorTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	FGCObjectScopeGuard Keep(World);
+	FMilWorldGenParams Params;
+	Params.Seed = 77;
+	Params.SizeMetersX = 1500.f;
+	Params.SizeMetersY = 1000.f;
+	Params.CellSizeMeters = 10.f;
+	Params.SurfaceCellSizeMeters = 20.f;
+	Params.DropletsPerSqKm = 5000;
+	Params.SettlementsPerSqKm = 0.f;	// nur Gelaende und Wasser: die Werkzeuge bauen den Rest
+	UMilWorldGenerator::GenerateReliefAndWater(World, Params);
+
+	// Vorschaubild: Seitenverhaeltnis, Farben, Zuordnung Bild <-> Welt
+	TArray<FColor> Pixels;
+	int32 SizeY = 0;
+	MilSim::WorldPreview::Render(*World, 300, Pixels, SizeY);
+	AddInfo(FString::Printf(TEXT("Vorschau: 300 x %d Bildpunkte"), SizeY));
+	TestEqual(TEXT("Bildgroesse folgt der Karte"), SizeY, 200);
+	TestEqual(TEXT("alle Bildpunkte gezeichnet"), Pixels.Num(), 300 * SizeY);
+	bool bAnyColor = false;
+	for (const FColor& Color : Pixels)
+	{
+		bAnyColor |= Color.A == 255 && (Color.R > 0 || Color.G > 0 || Color.B > 0);
+	}
+	TestTrue(TEXT("Bild ist nicht leer"), bAnyColor);
+	// oben links im Bild = Nordwesten der Karte
+	const FVector2D NorthWest = MilSim::WorldPreview::ImageToWorld(*World, 300, SizeY, FVector2D(0.f, 0.f));
+	const FVector2D SouthEast = MilSim::WorldPreview::ImageToWorld(*World, 300, SizeY, FVector2D(299.f, SizeY - 1.f));
+	TestTrue(TEXT("oben links ist Nordwesten"), NorthWest.X < SouthEast.X && NorthWest.Y > SouthEast.Y);
+	TestTrue(TEXT("die Ecken liegen in der Karte"), World->Contains(FVector(NorthWest.X, NorthWest.Y, 0.f))
+		&& World->Contains(FVector(SouthEast.X, SouthEast.Y, 0.f)));
+
+	// Werkzeuge des Editors auf der erzeugten Welt
+	const int32 RoadsBefore = World->Roads.Num();
+	World->AddRoad({ FVector2D(-60000.f, 0.f), FVector2D(60000.f, 0.f) }, 1, 700.f, true);
+	TestEqual(TEXT("Strasse gezeichnet"), World->Roads.Num(), RoadsBefore + 1);
+	UMilSettlementBlock* Village = LoadObject<UMilSettlementBlock>(nullptr, TEXT("/Game/MilSim/Data/Settlements/DA_Settlement_Village.DA_Settlement_Village"));
+	if (TestNotNull(TEXT("Ortschaftsbaustein vorhanden"), Village))
+	{
+		const int32 Before = World->Structures.Num();
+		TestTrue(TEXT("Ortschaft gesetzt"), World->PlaceSettlement(Village, FVector2D(0.f, 20000.f), 0.f, true, true) > 0);
+		TestTrue(TEXT("Bauwerke dazugekommen"), World->Structures.Num() > Before);
+	}
+	World->SetZone(0, FVector2D(-60000.f, 0.f), FVector2D(10000.f, 20000.f), FText::FromString(TEXT("Blau")));
+	World->SetZone(1, FVector2D(60000.f, 0.f), FVector2D(10000.f, 20000.f), FText::FromString(TEXT("Rot")));
+	TArray<FString> Problems = World->CheckWorld();
+	for (const FString& Problem : Problems)
+	{
+		AddInfo(FString::Printf(TEXT("Pruefung meldet: %s"), *Problem));
+	}
+	TestTrue(TEXT("bearbeitete Welt besteht die Pruefung"), Problems.IsEmpty());
+
+	// Das Bild aendert sich mit der Welt
+	TArray<FColor> After;
+	int32 AfterY = 0;
+	MilSim::WorldPreview::Render(*World, 300, After, AfterY);
+	TestNotEqual(TEXT("die Vorschau zeigt die Aenderungen"), After, Pixels);
+	return true;
+}
+
+// W-M9: eine im Menue bearbeitete Welt geht ins Gefecht (statt aus dem Startwert neu erzeugt zu werden)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldEditedBattleTest, "MilSim.Game.Integration.WorldEdited",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldEditedBattleTest::RunTest(const FString& Parameters)
+{
+	using namespace MilWorldTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSubsystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!Scenario || !WorldSubsystem || !Instance)
+		{
+			return false;
+		}
+		// Welt wie im Karteneditor erzeugen und bearbeiten
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(Settings->GeneratedMapInfo.ToString());
+		Setup.bGenerateWorld = true;
+		Setup.World.Seed = 555;
+		Setup.World.SizeMetersX = 1500.f;
+		Setup.World.SizeMetersY = 1500.f;
+		Setup.World.SettlementsPerSqKm = 0.5f;
+		Setup.Options.bPlacementPhase = false;
+		FMilScenarioForce Force;
+		Force.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad");
+		Setup.Sides[0].Forces = { Force };
+		Setup.Sides[1].Forces = { Force };
+
+		UMilWorldDescription* Edited = NewObject<UMilWorldDescription>(Instance);
+		UMilWorldGenerator::GenerateWorld(Edited, MilSim::Scenario::MakeGenParams(Setup.World));
+		const int32 RoadsBefore = Edited->Roads.Num();
+		Edited->AddRoad({ FVector2D(-70000.f, 30000.f), FVector2D(70000.f, 30000.f) }, 1, 700.f, true);	// Aenderung des Spielers
+		Instance->SetEditedWorld(Edited);
+
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Gefecht mit bearbeiteter Welt aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error)))
+		{
+			Instance->SetEditedWorld(nullptr);
+			return true;
+		}
+		TestTrue(TEXT("die bearbeitete Welt wurde gebaut"), WorldSubsystem->GetDescription() == Edited);
+		TestEqual(TEXT("die Aenderung ist in der Welt"), WorldSubsystem->GetDescription()->Roads.Num(), RoadsBefore + 1);
+		TestEqual(TEXT("Strassen gebaut"), WorldSubsystem->NumBuiltRoads(), RoadsBefore + 1);
+		TestTrue(TEXT("Kraefte stehen"), W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() > 10);
+		Instance->SetEditedWorld(nullptr);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

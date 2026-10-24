@@ -37,19 +37,26 @@ public:
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 private:
-	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load };
+	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load, Editor };
 	void Show(EScreen Screen);
 
 	TSharedRef<SWidget> BuildStart();
 	TSharedRef<SWidget> BuildMap();
 	// Weltgenerierung (W-M8)
 	TSharedRef<SWidget> BuildGenerator();
+	TSharedRef<SWidget> BuildGeneratorControls();
 	bool IsGeneratedMapSelected() const;
 	TSharedRef<SWidget> BuildForces();
 	TSharedRef<SWidget> BuildSide(int32 Side);
 	TSharedRef<SWidget> BuildBuilder();
 	TSharedRef<SWidget> BuildOptions();
 	TSharedRef<SWidget> BuildLoad();
+	// Karteneditor (W-M9): erzeugte Welt ansehen und mit den Werkzeugen aus W-M4 veraendern
+	TSharedRef<SWidget> BuildEditor();
+	void GenerateEditorWorld();
+	void RefreshEditorPreview();
+	void ApplyEditorTool(const FVector2D& At);
+	FReply OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event);
 
 	void LoadMaps();
 	void RefreshCatalog();
@@ -93,4 +100,13 @@ private:
 	// Laden/Speichern
 	TSharedPtr<SVerticalBox> LoadBox;
 	FString SaveName = TEXT("Meine Aufstellung");
+
+	// Karteneditor (W-M9)
+	enum class ETool : uint8 { None, Road, Settlement, Forest, Flatten, ZoneBlue, ZoneRed, Objective, Crossing };
+	ETool Tool = ETool::None;
+	TArray<FVector2D> ToolPoints;		// angefangene Strasse
+	FString EditorInfo;
+	TSharedPtr<struct FSlateBrush> PreviewBrush;
+	int32 PreviewSizeX = 0;
+	int32 PreviewSizeY = 0;
 };

@@ -1,4 +1,11 @@
 #include "SMilMainMenu.h"
+#include "Engine/Texture2D.h"
+#include "MilSettlement.h"
+#include "MilStructure.h"
+#include "MilWorldDescription.h"
+#include "MilWorldGenerator.h"
+#include "MilWorldPreview.h"
+#include "Widgets/Images/SImage.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -90,6 +97,7 @@ void SMilMainMenu::Construct(const FArguments& InArgs)
 				+ SWidgetSwitcher::Slot()[BuildBuilder()]
 				+ SWidgetSwitcher::Slot()[BuildOptions()]
 				+ SWidgetSwitcher::Slot()[BuildLoad()]
+				+ SWidgetSwitcher::Slot()[BuildEditor()]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
@@ -116,7 +124,16 @@ void SMilMainMenu::Show(EScreen Screen)
 			MapBox->AddSlot().AutoHeight().Padding(0, 2)
 			[
 				Button(FString::Printf(TEXT("%s%s  (%.0f x %.0f m)"), i == SelectedMap ? TEXT("> ") : TEXT("   "), *Map->DisplayName.ToString(), Map->SizeMeters.X, Map->SizeMeters.Y),
-					[this, i]() { SelectedMap = i; Setup.MapInfo = MapPaths[i]; Show(EScreen::Map); }, 420.f)
+					[this, i]()
+					{
+						SelectedMap = i;
+						Setup.MapInfo = MapPaths[i];
+						if (UMilGameInstance* Instance = GameInstance.Get())
+						{
+							Instance->SetEditedWorld(nullptr);	// andere Karte gewaehlt: Editorwelt verwerfen
+						}
+						Show(EScreen::Map);
+					}, 420.f)
 			];
 		}
 	}
@@ -182,10 +199,11 @@ TSharedRef<SWidget> SMilMainMenu::BuildStart()
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 		[
-			SNew(SBox).IsEnabled(false).ToolTipText(FText::FromString(TEXT("Folgt mit Kapitel W (Weltbau und Weltgenerierung)")))
-			[
-				Button(TEXT("Karteneditor (folgt)"), []() {})
-			]
+			Button(TEXT("Karteneditor"), [this]()
+			{
+				SetStatus(TEXT(""));
+				Show(EScreen::Editor);
+			})
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Beenden"), [this]()
 		{
@@ -253,6 +271,12 @@ bool SMilMainMenu::IsGeneratedMapSelected() const
 
 TSharedRef<SWidget> SMilMainMenu::BuildGenerator()
 {
+	return SNew(SBox).Visibility_Lambda([this]() { return IsGeneratedMapSelected() ? EVisibility::Visible : EVisibility::Collapsed; })
+		[BuildGeneratorControls()];
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildGeneratorControls()
+{
 	auto Row = [this](const TCHAR* Name, float Min, float Max, TFunction<float()> Get, TFunction<void(float)> Set, int32 Digits)
 	{
 		return SNew(SHorizontalBox)
@@ -275,9 +299,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildGenerator()
 				[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
 		];
 	};
-	return SNew(SBox).Visibility_Lambda([this]() { return IsGeneratedMapSelected() ? EVisibility::Visible : EVisibility::Collapsed; })
-	[
-		SNew(SVerticalBox)
+	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 4)[Title(TEXT("Karte erzeugen"), 18)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
 		[
@@ -318,8 +340,248 @@ TSharedRef<SWidget> SMilMainMenu::BuildGenerator()
 						"Wald und Felder, Aufstellungsraeume und Ziele. %.0f x %.0f m, Startwert %d."),
 					Setup.World.SizeMetersX, Setup.World.SizeMetersY, Setup.World.Seed));
 			})
+		];
+}
+
+// ------------------------------------------------------------------------------------------------ Karteneditor (W-M9)
+
+void SMilMainMenu::GenerateEditorWorld()
+{
+	UMilGameInstance* Instance = GameInstance.Get();
+	if (!Instance)
+	{
+		return;
+	}
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>(Instance);
+	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateWorld(World, MilSim::Scenario::MakeGenParams(Setup.World));
+	Instance->SetEditedWorld(World);
+	ToolPoints.Reset();
+	EditorInfo = FString::Printf(TEXT("%s: %.0f x %.0f m, %d Orte, %d Gebaeude, %.1f km Strasse, %d Bruecken, %d Ziele (%.0f ms)"),
+		*World->DisplayName.ToString(), World->SizeMeters().X, World->SizeMeters().Y, Report.Settlements, Report.Buildings,
+		Report.RoadKilometers, Report.Bridges, Report.Objectives, Report.Seconds * 1000.f);
+	RefreshEditorPreview();
+}
+
+void SMilMainMenu::RefreshEditorPreview()
+{
+	UMilGameInstance* Instance = GameInstance.Get();
+	UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+	if (!World || !World->HeightField.IsValid())
+	{
+		return;
+	}
+	TArray<FColor> Pixels;
+	int32 SizeY = 0;
+	MilSim::WorldPreview::Render(*World, 640, Pixels, SizeY);
+	if (Pixels.IsEmpty())
+	{
+		return;
+	}
+	PreviewSizeX = 640;
+	PreviewSizeY = SizeY;
+	// Textur zur Laufzeit: an der Spielinstanz haengen lassen, damit sie nicht eingesammelt wird
+	UTexture2D* Texture = UTexture2D::CreateTransient(PreviewSizeX, PreviewSizeY, PF_B8G8R8A8);
+	if (!Texture)
+	{
+		return;
+	}
+	Texture->AddToRoot();
+	if (PreviewBrush.IsValid())
+	{
+		if (UObject* Old = PreviewBrush->GetResourceObject())
+		{
+			Old->RemoveFromRoot();
+		}
+	}
+	void* Data = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num() * sizeof(FColor));
+	Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
+	Texture->UpdateResource();
+	if (!PreviewBrush.IsValid())
+	{
+		PreviewBrush = MakeShared<FSlateBrush>();
+	}
+	PreviewBrush->SetResourceObject(Texture);
+	PreviewBrush->ImageSize = FVector2D(PreviewSizeX, PreviewSizeY);
+}
+
+void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
+{
+	UMilGameInstance* Instance = GameInstance.Get();
+	UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+	if (!World)
+	{
+		return;
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	switch (Tool)
+	{
+	case ETool::Road:
+		ToolPoints.Add(At);
+		if (ToolPoints.Num() >= 2)
+		{
+			World->AddRoad(ToolPoints, 1, 700.f, true);
+			EditorInfo = FString::Printf(TEXT("Strasse mit %d Punkten gezeichnet"), ToolPoints.Num());
+			ToolPoints.Reset();
+		}
+		else
+		{
+			EditorInfo = TEXT("Strasse: zweiten Punkt setzen (Rechtsklick auf das Bild bricht ab)");
+		}
+		break;
+	case ETool::Settlement:
+		if (!Settings->GeneratorSettlementBlocks.IsEmpty())
+		{
+			UMilSettlementBlock* Block = Settings->GeneratorSettlementBlocks[FMath::Rand() % Settings->GeneratorSettlementBlocks.Num()].LoadSynchronous();
+			const int32 Placed = World->PlaceSettlement(Block, At, 0.f, true, true);
+			EditorInfo = FString::Printf(TEXT("Ortschaft gesetzt (%d Gebaeude)"), Placed);
+		}
+		break;
+	case ETool::Forest:
+		World->PaintSurfaceCircle(Forest, At, 15000.f);
+		EditorInfo = TEXT("Wald gemalt (Radius 150 m)");
+		break;
+	case ETool::Flatten:
+		World->FlattenArea(At, 15000.f);
+		EditorInfo = TEXT("Flaeche eingeebnet (Radius 150 m)");
+		break;
+	case ETool::ZoneBlue:
+	case ETool::ZoneRed:
+	{
+		const int32 Side = Tool == ETool::ZoneBlue ? 0 : 1;
+		const FVector2D Extent(FMath::Min(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y) * 0.15,
+			FMath::Min(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y) * 0.08);
+		World->SetZone(Side, At, Extent, FText::FromString(Side == 0 ? TEXT("Aufstellungsraum Blau") : TEXT("Aufstellungsraum Rot")));
+		EditorInfo = FString::Printf(TEXT("Aufstellungsraum %s versetzt"), Side == 0 ? TEXT("Blau") : TEXT("Rot"));
+		break;
+	}
+	case ETool::Objective:
+		World->SetZone(-1, At, FVector2D(10000.f, 10000.f), FText::FromString(TEXT("Ziel")));
+		EditorInfo = TEXT("Ziel gesetzt");
+		break;
+	case ETool::Crossing:
+		if (UMilStructureDefinition* Ford = Settings->GeneratorFord.LoadSynchronous())
+		{
+			World->AddStructure(Ford, At, 0.f);
+			EditorInfo = TEXT("Furt gesetzt");
+		}
+		break;
+	default:
+		EditorInfo = TEXT("Erst ein Werkzeug waehlen");
+		return;
+	}
+	RefreshEditorPreview();
+}
+
+FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	UMilGameInstance* Instance = GameInstance.Get();
+	UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+	if (!World || PreviewSizeX <= 0)
+	{
+		return FReply::Unhandled();
+	}
+	if (Event.GetEffectingButton() == EKeys::RightMouseButton)
+	{
+		ToolPoints.Reset();
+		EditorInfo = TEXT("Abgebrochen");
+		return FReply::Handled();
+	}
+	const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+	const FVector2D Size = Geometry.GetLocalSize();
+	if (Size.X <= 0.f || Size.Y <= 0.f || Local.X < 0.f || Local.Y < 0.f || Local.X > Size.X || Local.Y > Size.Y)
+	{
+		return FReply::Unhandled();
+	}
+	const FVector2D Pixel(Local.X / Size.X * PreviewSizeX, Local.Y / Size.Y * PreviewSizeY);
+	ApplyEditorTool(MilSim::WorldPreview::ImageToWorld(*World, PreviewSizeX, PreviewSizeY, Pixel));
+	return FReply::Handled();
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildEditor()
+{
+	auto ToolButton = [this](const TCHAR* Name, ETool Which)
+	{
+		return SNew(SBox).Padding(FMargin(0, 0, 6, 6))
+		[
+			SNew(SCheckBox).Style(FAppStyle::Get(), "RadioButton")
+				.IsChecked_Lambda([this, Which]() { return Tool == Which ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this, Which](ECheckBoxState) { Tool = Which; ToolPoints.Reset(); })
+				[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
+		];
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Karteneditor"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
+				TEXT("Welt aus Startwert und Parametern erzeugen (Kartenwahl: \"Karte generieren\"), dann mit den Werkzeugen "
+					"veraendern: ins Bild klicken setzt das gewaehlte Werkzeug an diese Stelle, Rechtsklick bricht ab. "
+					"Norden ist oben. Die Aenderungen gelten fuer das naechste Gefecht; gespeichert werden sie nicht.")))
 		]
-	];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Strasse"), ETool::Road)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Ortschaft"), ETool::Settlement)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Wald"), ETool::Forest)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Einebnen"), ETool::Flatten)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Furt"), ETool::Crossing)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Blau"), ETool::ZoneBlue)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Rot"), ETool::ZoneRed)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Ziel"), ETool::Objective)]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).WidthOverride(640.f).HeightOverride(480.f)
+			[
+				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
+					.OnMouseButtonDown(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageClicked))
+				[
+					SNew(SImage).Image_Lambda([this]() { return PreviewBrush.IsValid() ? PreviewBrush.Get() : FCoreStyle::Get().GetBrush("WhiteBrush"); })
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)
+		[
+			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(TextColor).Text_Lambda([this]() { return FText::FromString(EditorInfo); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Welt erzeugen"), [this]() { GenerateEditorWorld(); }, 160.f)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Pruefen"), [this]()
+			{
+				UMilGameInstance* Instance = GameInstance.Get();
+				UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+				if (!World)
+				{
+					EditorInfo = TEXT("Erst eine Welt erzeugen");
+					return;
+				}
+				const TArray<FString> Problems = World->CheckWorld();
+				EditorInfo = Problems.IsEmpty() ? TEXT("Pruefung: in Ordnung")
+					: FString::Printf(TEXT("Pruefung: %d Beanstandungen - %s"), Problems.Num(), *FString::Join(Problems, TEXT("; ")));
+			}, 130.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Kraefte"), [this]()
+			{
+				UMilGameInstance* Instance = GameInstance.Get();
+				if (!Instance || !Instance->GetEditedWorld())
+				{
+					EditorInfo = TEXT("Erst eine Welt erzeugen");
+					return;
+				}
+				const FString Generated = GetDefault<UMilSimSettings>()->GeneratedMapInfo.ToString();
+				Setup.MapInfo = Generated;
+				Setup.bGenerateWorld = true;		// die bearbeitete Welt wird beim Aufbau gebaut
+				SelectedMap = MapPaths.IndexOfByKey(Generated);
+				SetStatus(TEXT("Karte aus dem Editor uebernommen."));
+				Show(EScreen::Forces);
+			}, 170.f)]
+		];
 }
 
 // ------------------------------------------------------------------------------------------------ Kraefte

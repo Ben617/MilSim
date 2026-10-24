@@ -1,4 +1,5 @@
 #include "MilOrganizationSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "Algo/AllOf.h"
 #include "MilVehicleSubsystem.h"
 #include "MilGridPath.h"
@@ -119,6 +120,11 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 			UnitParams.Role = Role;
 			UnitParams.Org = Org;
 			UnitParams.Location = Origin.TransformPosition(Local);
+			// Gelaende (W-M2): auf einer Karte mit Relief steht jeder Soldat auf der Hoehe seines Platzes
+			if (const UMilWorldSubsystem* WorldHeights = GetWorld()->GetSubsystem<UMilWorldSubsystem>(); WorldHeights && WorldHeights->HasRelief())
+			{
+				UnitParams.Location.Z = WorldHeights->GetHeightAt(UnitParams.Location);
+			}
 			UnitParams.Yaw = Yaw;
 			return Units->CreateUnit(Definition, UnitParams);
 		},
@@ -131,6 +137,11 @@ FMilOrgId UMilOrganizationSubsystem::SpawnFromTemplate(const UMilOrgTemplate& Te
 			const float Back = (Rows - 1) * 0.5f * UnitSpacing + 300.f + Definition.Dimensions.X * 0.5f;
 			const float Side = (VehicleIndex % 2 == 0 ? 1.f : -1.f) * ((VehicleIndex + 1) / 2) * (Definition.Dimensions.Y + 400.f);
 			VehicleParams.Location = Origin.TransformPosition(FVector(-Back - (VehicleIndex / 6) * (Definition.Dimensions.X + 500.f), Side, 0.f));
+			// Gelaende (W-M2): Fahrzeuge stehen auf der Hoehe ihres Platzes
+			if (const UMilWorldSubsystem* WorldHeights = GetWorld()->GetSubsystem<UMilWorldSubsystem>(); WorldHeights && WorldHeights->HasRelief())
+			{
+				VehicleParams.Location.Z = WorldHeights->GetHeightAt(VehicleParams.Location);
+			}
 			VehicleParams.Yaw = Yaw;
 			++VehicleIndex;
 			if (Definition.Category == EMilVehicleCategory::Water)
