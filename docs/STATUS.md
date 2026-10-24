@@ -1,7 +1,9 @@
 # STATUS.md – Projektstand und Übergabe
 
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
-Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → bei Bedarf `docs/ARCHITECTURE.md` (Details je System) und `docs/VISION.md` (Spielbeschreibung).
+Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → `docs/VISION_LONGTERM.md`
+(langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
+(Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
 Stand: **2026-10-24, Kapitel S „Strukturen nutzbar und ansehnlich" abgeschlossen** (Tag `structures3`,
 `docs/CONCEPT_STRUCTURES3.md` §11–§13, S-M1 … S-M8, 250 Tests grün): Gebäude entstehen aus einem

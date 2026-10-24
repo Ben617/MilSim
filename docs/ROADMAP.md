@@ -139,3 +139,22 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 | P7-M6 Abschluss | Tag `phase-7` |
 
 **Multiplayer** ist in keiner Phase vorgesehen; Vorbereitung und offene Arbeiten in `docs/MULTIPLAYER.md`.
+
+## Langfristige Spielvision (Benutzer 2026-10-24) – `docs/VISION_LONGTERM.md`
+
+Der Benutzer hat am 2026-10-24 eine **langfristige Spielvision mit Versionsplan** vorgegeben: aus dem heutigen
+Sandbox-RTS wird eine zusammenhängende Militärsimulation aus drei Ebenen – taktisch (Gefechtskarte), operativ
+(Bataillone und größere Verbände, Frontabschnitte) und strategisch (persistente Weltkarte mit Staaten, Politik,
+Ressourcen und realer Infrastruktur). Die Ebenen teilen **einen** Zustand mit unterschiedlicher Auflösung; auf der
+Weltkarte ist das **Bataillon die kleinste geführte Einheit** und wird für ein Gefecht entfaltet. Der Versionsplan
+reicht von 0.1.0 (Schlachtensystem) über 0.2.0 (taktisch), 0.3.0 (operativ), 0.4.0 (Verbindung, Speichern/Laden,
+Gefechtsauflösung), 0.5.0 (Menü- und Modusstruktur; das heutige Menü wird „Benutzerdefiniertes Gefecht") bis 0.6.0
+(Weltkarte, Staaten, Politik, Ressourcen, Fronten) und 0.7.0 (Kampagnen).
+
+**Reihenfolge (Ansage des Benutzers):** Diese Vision wird **noch nicht** angegangen. Zuerst laufen die bereits
+vereinbarten Punkte – weitere Korrekturen und Spielertests, danach **Kapitel B See**. Kapitel S ist abgeschlossen.
+
+Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
+Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
+Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
+jede Änderung.

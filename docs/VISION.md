@@ -160,6 +160,14 @@ Benötigt:
 
 Zunächst Platzhaltergeometrie und frei verfügbare Inhalte, klar als Platzhalter markiert.
 
+## 9a. Langfristige Spielvision (Benutzer 2026-10-24)
+
+Dieses Dokument beschreibt das **Gefecht**. Darüber hinaus gibt es seit dem 2026-10-24 eine langfristige Vision mit
+Versionsplan bis zur strategischen Weltkarte: `docs/VISION_LONGTERM.md`. Sie ist für die weitere Planung verbindlich,
+wird aber erst nach den laufenden Punkten (Korrekturen, Spielertests, Kapitel B See) angegangen. Die unten stehende
+Entwicklungsreihenfolge (Phasen 1–7) bleibt für das Schlachtensystem gültig und entspricht dort den Versionen bis
+etwa 0.3.0 der neuen Planung.
+
 ## 10. Entwicklungsreihenfolge
 
 **Phase 1 – Technisches Fundament:** Projektstruktur und Module, Datenmodelle, Gameplay Tags, Einheiten-IDs und Organisationshierarchie, RTS-Kamera, Auswahl einzelner und mehrerer Einheiten, einfacher Bewegungsbefehl, Debug-Oberfläche, Kompilier- und Funktionstests.
