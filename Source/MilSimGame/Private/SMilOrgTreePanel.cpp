@@ -172,6 +172,7 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 						.OnGenerateRow(this, &SMilOrgTreePanel::GenerateRow)
 						.OnGetChildren(this, &SMilOrgTreePanel::GetTreeChildren)
 						.OnSelectionChanged(this, &SMilOrgTreePanel::OnTreeSelectionChanged)
+						.OnMouseButtonDoubleClick(this, &SMilOrgTreePanel::OnTreeDoubleClick)
 					]
 					+ SWidgetSwitcher::Slot()
 					[
@@ -301,6 +302,19 @@ TSharedRef<ITableRow> SMilOrgTreePanel::GenerateRow(TSharedPtr<FMilOrgTreeItem> 
 void SMilOrgTreePanel::GetTreeChildren(TSharedPtr<FMilOrgTreeItem> Item, TArray<TSharedPtr<FMilOrgTreeItem>>& OutChildren)
 {
 	OutChildren = Item->Children;
+}
+
+void SMilOrgTreePanel::OnTreeDoubleClick(TSharedPtr<FMilOrgTreeItem> Item)
+{
+	// Doppelklick im Baum: Verband waehlen und die Kamera dorthin springen lassen
+	if (Item.IsValid() && PlayerController.IsValid())
+	{
+		if (UMilSelectionComponent* Selection = PlayerController->GetSelectionComponent())
+		{
+			Selection->SelectOrganization(Item->Org, EMilSelectionMode::Replace);
+		}
+		PlayerController->FocusCameraOnSelection();
+	}
 }
 
 void SMilOrgTreePanel::OnTreeSelectionChanged(TSharedPtr<FMilOrgTreeItem> Item, ESelectInfo::Type SelectInfo)

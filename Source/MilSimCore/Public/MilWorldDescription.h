@@ -135,6 +135,10 @@ struct MILSIMCORE_API FMilWorldZone
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	FVector2D Extent = FVector2D(10000.f, 10000.f);
 
+	// Drehung des Raums in Grad (Karteneditor); 0 = achsparallel, die Front zeigt dann zur Kartenmitte
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	float Yaw = 0.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	FText DisplayName;
 
@@ -282,7 +286,7 @@ public:
 
 	// Aufstellungsraum bzw. Ziel setzen (Seite >= 0 ersetzt den vorhandenen Raum dieser Seite, -1 fuegt ein Ziel an)
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
-	void SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName);
+	void SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName, float Yaw = 0.f);
 
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	void ClearZones();

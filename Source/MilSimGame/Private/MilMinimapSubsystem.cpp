@@ -1,4 +1,6 @@
 #include "MilMinimapSubsystem.h"
+#include "MilWorldPreview.h"
+#include "MilWorldSubsystem.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -75,4 +77,36 @@ void UMilMinimapSubsystem::Compute()
 		Obstacles.Add(Box2D);
 	}
 	bComputed = true;
+}
+
+const TArray<FColor>& UMilMinimapSubsystem::GetSurfaceTint(int32& OutCount)
+{
+	OutCount = TintCells;
+	if (bTintBuilt)
+	{
+		return SurfaceTint;
+	}
+	bTintBuilt = true;
+	SurfaceTint.Reset();
+	const UMilWorldSubsystem* World = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+	if (!World || !World->HasSurfaceMap())
+	{
+		return SurfaceTint;	// alte Platzhalterkarten ohne Flaechenkarte: keine Einfaerbung
+	}
+	const FBox2D& Bounds = GetWorldBounds();
+	if (!Bounds.bIsValid)
+	{
+		bTintBuilt = false;	// spaeter noch einmal versuchen
+		return SurfaceTint;
+	}
+	SurfaceTint.SetNumUninitialized(TintCells * TintCells);
+	for (int32 Y = 0; Y < TintCells; ++Y)
+	{
+		for (int32 X = 0; X < TintCells; ++X)
+		{
+			const FVector2D At = Bounds.Min + (Bounds.Max - Bounds.Min) * FVector2D((X + 0.5) / TintCells, (Y + 0.5) / TintCells);
+			SurfaceTint[Y * TintCells + X] = MilSim::WorldPreview::SurfaceColor(World->GetSurfaceAt(FVector(At.X, At.Y, 0.f)));
+		}
+	}
+	return SurfaceTint;
 }

@@ -106,7 +106,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	{
 		return Fail(TEXT("Gelaende konnte nicht erzeugt werden"));
 	}
-	TerrainActor->BuildFrom(InDescription->HeightField, Origin, InDescription->bStreamTerrain);
+	TerrainActor->BuildFrom(*InDescription, InDescription->bStreamTerrain);
 	Terrain = TerrainActor;
 
 	// Strassen: Punkte folgen dem Gelaende

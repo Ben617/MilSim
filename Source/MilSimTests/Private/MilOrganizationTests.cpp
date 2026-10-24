@@ -477,8 +477,12 @@ bool FMilOrgBrigadeCatalogTest::RunTest(const FString& Parameters)
 		TArray<const UMilOrgTemplate*> ForBlue, ForRed;
 		Catalog->GetEntriesFor(Blue, ForBlue);
 		Catalog->GetEntriesFor(Red, ForRed);
-		TestTrue(TEXT("Blau ohne rote Gliederungen"), !ForBlue.ContainsByPredicate([&](const UMilOrgTemplate* T) { return T->CatalogFaction == Red; }));
+		// Beide Seiten haben dieselbe Auswahl (Benutzer 2026-10-24); die eigene Seite steht vorn
+		TestEqual(TEXT("beide Seiten haben dieselbe Zahl Gliederungen"), ForBlue.Num(), ForRed.Num());
+		TestEqual(TEXT("alle Katalogeintraege waehlbar"), ForBlue.Num(), Catalog->Entries.Num());
+		TestTrue(TEXT("Blau kann auch rote Gliederungen nehmen"), ForBlue.ContainsByPredicate([&](const UMilOrgTemplate* T) { return T->CatalogFaction == Red; }));
 		TestTrue(TEXT("Rot mit eigenen Gliederungen"), ForRed.ContainsByPredicate([&](const UMilOrgTemplate* T) { return T->GetName() == TEXT("DA_Org_RedMotSchtzBtl"); }));
+		TestTrue(TEXT("die eigene Seite steht vorn"), !ForRed.IsEmpty() && ForRed[0]->CatalogFaction != Blue);
 		for (const UMilOrgTemplate* T : Catalog->Entries)
 		{
 			TestTrue(FString::Printf(TEXT("%s: Katalogeintrag vollstaendig"), *GetNameSafe(T)), T && T->bCatalog && !T->ShortName.IsEmpty() && T->Branch.IsValid()

@@ -3,9 +3,8 @@
 
 namespace MilSim::WorldPreview
 {
-	namespace
+	FColor SurfaceColor(const FGameplayTag& Surface)
 	{
-		FColor SurfaceColor(const FGameplayTag& Surface)
 		{
 			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 			static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
@@ -17,7 +16,7 @@ namespace MilSim::WorldPreview
 			if (Surface == Mud) { return FColor(104, 92, 64); }
 			if (Surface == Snow) { return FColor(226, 230, 236); }
 			if (Surface == Road) { return FColor(136, 130, 120); }
-			return FColor(118, 128, 86);	// offenes Gelaende
+			return FColor(118, 128, 86);	// offenes Gelaende (Feld und Wiese)
 		}
 	}
 
@@ -109,16 +108,21 @@ namespace MilSim::WorldPreview
 		for (const FMilWorldZone& Zone : World.Zones)
 		{
 			const FColor Color = Zone.Side == 0 ? FColor(70, 110, 220) : Zone.Side == 1 ? FColor(210, 70, 60) : FColor(240, 210, 90);
-			const int32 Steps = 64;
-			for (int32 Step = 0; Step <= Steps; ++Step)
+			// Ecken im eigenen System des Raums, dann gedreht (Karteneditor: Raeume lassen sich drehen)
+			const double Sin = FMath::Sin(FMath::DegreesToRadians(Zone.Yaw)), Cos = FMath::Cos(FMath::DegreesToRadians(Zone.Yaw));
+			auto Corner = [&Zone, Sin, Cos](double Dx, double Dy)
 			{
-				const double Alpha = static_cast<double>(Step) / Steps;
-				const double X0 = Zone.Center.X - Zone.Extent.X, X1 = Zone.Center.X + Zone.Extent.X;
-				const double Y0 = Zone.Center.Y - Zone.Extent.Y, Y1 = Zone.Center.Y + Zone.Extent.Y;
-				Plot(FVector2D(FMath::Lerp(X0, X1, Alpha), Y0), Color, 0);
-				Plot(FVector2D(FMath::Lerp(X0, X1, Alpha), Y1), Color, 0);
-				Plot(FVector2D(X0, FMath::Lerp(Y0, Y1, Alpha)), Color, 0);
-				Plot(FVector2D(X1, FMath::Lerp(Y0, Y1, Alpha)), Color, 0);
+				return Zone.Center + FVector2D(Cos * Dx - Sin * Dy, Sin * Dx + Cos * Dy);
+			};
+			const FVector2D Corners[4] = { Corner(-Zone.Extent.X, -Zone.Extent.Y), Corner(Zone.Extent.X, -Zone.Extent.Y),
+				Corner(Zone.Extent.X, Zone.Extent.Y), Corner(-Zone.Extent.X, Zone.Extent.Y) };
+			const int32 Steps = 64;
+			for (int32 Side = 0; Side < 4; ++Side)
+			{
+				for (int32 Step = 0; Step <= Steps; ++Step)
+				{
+					Plot(FMath::Lerp(Corners[Side], Corners[(Side + 1) % 4], static_cast<double>(Step) / Steps), Color, 0);
+				}
 			}
 		}
 	}

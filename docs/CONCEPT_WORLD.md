@@ -439,3 +439,28 @@ Landnutzung, Räume und Ziele), Generierung zur Laufzeit und Karteneditor im Men
    erzeugt aus dem Startwert neu – ohne die Bearbeitung.
 4. **Generierung großer Karten** – 20 × 40 km sind nicht durchgerechnet; die Erosion ist dort durch den Tropfendeckel
    grob, und die Dauer ist nicht gemessen. Die Hand-Karte `L_World_Brigade` deckt diese Größe ab.
+
+## 19. Nacharbeit aus dem Spieltest (2026-10-24)
+
+**Zwei Fehler behoben:**
+
+- **Man kam aus der Aufstellungsphase nicht heraus** und konnte deshalb weder marschieren noch feuern lassen: Die
+  Aufstellungsleiste mit „Gefecht beginnen" wurde nur im `BeginPlay` des Spielers erzeugt, das Szenario wird aber
+  erst danach aufgebaut (`AMilGameMode::StartPlay`) – die Leiste erschien also nie, während die Phase alle Befehle
+  abfing. Die Leiste wird jetzt im Takt nachgezogen, und die **Eingabetaste** beendet die Phase ebenfalls.
+- Absturz beim Klick in der Aufstellungsphase mit reiner Fahrzeugauswahl (siehe Commit `44fe0f9`).
+
+**Verbesserungen auf Wunsch des Benutzers:**
+
+| Wunsch | Umsetzung |
+|---|---|
+| Doppelklick im Einheitenbaum springt zur Einheit | Der Verbandsbaum reagiert jetzt wie die Fahrzeugliste: Doppelklick wählt und setzt die Kamera auf die Auswahl |
+| Boden nach Untergrund einfärben | Das Geländenetz färbt seine Eckpunkte aus der Flächenkarte (Wald dunkelgrün, offenes Gelände hellgrün, Wasser blau, Schlamm braun, Schnee weiß, Straße grau); das Platzhalter-Material `M_MilTerrain` zeigt die Eckpunktfarbe |
+| Minimap einfärben (dezent) | Die Minimap legt ein grobes Raster (40 × 40) derselben Farben mit 35 % Deckung über den Hintergrund; alte Karten ohne Flächenkarte bleiben wie bisher |
+| Rot und Blau dieselben Kräfte | Der Kräftekatalog gibt beiden Seiten **alle** Gliederungen; die eigene Seite steht vorn, fremde sind mit „[andere Seite]" gekennzeichnet |
+| Aufstellungsraum ziehbar und drehbar | Im Karteneditor zieht man Räume und Ziele als Rechteck auf; das Mausrad dreht sie in 15°-Schritten. Die Drehung wird zur Front des Aufstellungsraums im Gefecht |
+| Dynamischer zeichnen | Wald und Einebnen malen beim Ziehen, eine Straße entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen |
+
+**Offen aus dieser Liste:** „grau Stadt" und „gelb Strand" fehlen noch als eigene Untergründe – es gibt bisher keine
+Flächenart Siedlung (Ortschaften sind Bauwerke) und keinen Strand (der kommt mit Kapitel B See). Beides gehört in
+die Flächenkarte und ist in Kapitel S bzw. B aufzunehmen.

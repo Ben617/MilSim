@@ -21,9 +21,10 @@ class MILSIMGAME_API AMilTerrainActor : public AActor
 public:
 	AMilTerrainActor();
 
-	// Gelaende an das Hoehenfeld binden; Origin ist die Suedwest-Ecke in Weltkoordinaten. Ohne Streaming werden
-	// sofort alle Kacheln aufgebaut.
-	void BuildFrom(const FMilWorldHeightField& HeightField, const FVector2D& Origin, bool bStreaming);
+	// Gelaende an die Weltbeschreibung binden; Origin ist die Suedwest-Ecke in Weltkoordinaten. Ohne Streaming
+	// werden sofort alle Kacheln aufgebaut. Die Flaechenkarte faerbt die Eckpunkte (Wald dunkelgruen, Feld hellgruen,
+	// Wasser blau, Schlamm braun, Schnee weiss, Strasse grau).
+	void BuildFrom(const class UMilWorldDescription& Description, bool bStreaming);
 
 	// Kacheln um die Interessenpunkte auf- bzw. abbauen (nur mit Streaming); liefert die Zahl der Aenderungen
 	int32 UpdateStreaming(TConstArrayView<FVector> InterestPoints, float NearRadius, float FarRadius);
@@ -55,8 +56,10 @@ private:
 	void BuildTile(int32 TileIndex, ETileState State);
 	void ClearTile(int32 TileIndex);
 
+	const class UMilWorldDescription* Source = nullptr;
 	const FMilWorldHeightField* Field = nullptr;
 	FVector2D Origin = FVector2D::ZeroVector;
 	TArray<FTile> Tiles;
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> TerrainMaterial;
 	bool bStreamed = false;
 };

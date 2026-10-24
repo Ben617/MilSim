@@ -21,7 +21,15 @@ public:
 	// Hoehe des Bodens unter einem Punkt (Strahl gegen WorldStatic), sonst 0
 	float GetGroundZ(const FVector2D& Point) const;
 
+	// Dezente Einfaerbung der Minimap nach Untergrund (Wunsch aus dem Spieltest): grobes Raster ueber die Karte,
+	// einmal berechnet. Leer, wenn die Karte keine Flaechenkarte hat (alte Platzhalterkarten).
+	const TArray<FColor>& GetSurfaceTint(int32& OutCount);
+	static constexpr int32 TintCells = 40;
+
 private:
+	TArray<FColor> SurfaceTint;
+	bool bTintBuilt = false;
+
 	void Compute();
 	FBox2D WorldBounds = FBox2D(ForceInit);
 	TArray<FBox2D> Obstacles;

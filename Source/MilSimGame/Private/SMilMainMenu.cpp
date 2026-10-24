@@ -446,20 +446,6 @@ void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 		World->FlattenArea(At, 15000.f);
 		EditorInfo = TEXT("Flaeche eingeebnet (Radius 150 m)");
 		break;
-	case ETool::ZoneBlue:
-	case ETool::ZoneRed:
-	{
-		const int32 Side = Tool == ETool::ZoneBlue ? 0 : 1;
-		const FVector2D Extent(FMath::Min(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y) * 0.15,
-			FMath::Min(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y) * 0.08);
-		World->SetZone(Side, At, Extent, FText::FromString(Side == 0 ? TEXT("Aufstellungsraum Blau") : TEXT("Aufstellungsraum Rot")));
-		EditorInfo = FString::Printf(TEXT("Aufstellungsraum %s versetzt"), Side == 0 ? TEXT("Blau") : TEXT("Rot"));
-		break;
-	}
-	case ETool::Objective:
-		World->SetZone(-1, At, FVector2D(10000.f, 10000.f), FText::FromString(TEXT("Ziel")));
-		EditorInfo = TEXT("Ziel gesetzt");
-		break;
 	case ETool::Crossing:
 		if (UMilStructureDefinition* Ford = Settings->GeneratorFord.LoadSynchronous())
 		{
@@ -474,28 +460,145 @@ void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 	RefreshEditorPreview();
 }
 
-FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event)
+bool SMilMainMenu::EditorWorldAt(const FGeometry& Geometry, const FPointerEvent& Event, FVector2D& OutWorld) const
 {
-	UMilGameInstance* Instance = GameInstance.Get();
-	UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
-	if (!World || PreviewSizeX <= 0)
+	const UMilGameInstance* Instance = GameInstance.Get();
+	const UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+	if (!World || PreviewSizeX <= 0 || PreviewSizeY <= 0)
 	{
-		return FReply::Unhandled();
-	}
-	if (Event.GetEffectingButton() == EKeys::RightMouseButton)
-	{
-		ToolPoints.Reset();
-		EditorInfo = TEXT("Abgebrochen");
-		return FReply::Handled();
+		return false;
 	}
 	const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
 	const FVector2D Size = Geometry.GetLocalSize();
 	if (Size.X <= 0.f || Size.Y <= 0.f || Local.X < 0.f || Local.Y < 0.f || Local.X > Size.X || Local.Y > Size.Y)
 	{
-		return FReply::Unhandled();
+		return false;
 	}
 	const FVector2D Pixel(Local.X / Size.X * PreviewSizeX, Local.Y / Size.Y * PreviewSizeY);
-	ApplyEditorTool(MilSim::WorldPreview::ImageToWorld(*World, PreviewSizeX, PreviewSizeY, Pixel));
+	OutWorld = MilSim::WorldPreview::ImageToWorld(*World, PreviewSizeX, PreviewSizeY, Pixel);
+	return true;
+}
+
+FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	FVector2D At;
+	if (!EditorWorldAt(Geometry, Event, At))
+	{
+		return FReply::Unhandled();
+	}
+	if (Event.GetEffectingButton() == EKeys::RightMouseButton)
+	{
+		// Rechtsklick: laufenden Zug abschliessen bzw. abbrechen
+		if (Tool == ETool::Road && ToolPoints.Num() >= 2)
+		{
+			UMilWorldDescription* World = GameInstance->GetEditedWorld();
+			World->AddRoad(ToolPoints, 1, 700.f, true);
+			EditorInfo = FString::Printf(TEXT("Strasse mit %d Punkten gezeichnet"), ToolPoints.Num());
+			RefreshEditorPreview();
+		}
+		else
+		{
+			EditorInfo = TEXT("Abgebrochen");
+		}
+		ToolPoints.Reset();
+		bEditorDragging = false;
+		return FReply::Handled();
+	}
+	// Ziehen beginnt: Flaechenwerkzeuge malen laufend, Raeume ziehen ein Rechteck auf, Strassen sammeln Punkte
+	bEditorDragging = true;
+	switch (Tool)
+	{
+	case ETool::ZoneBlue:
+	case ETool::ZoneRed:
+	case ETool::Objective:
+		ToolPoints = { At };
+		EditorInfo = TEXT("Rechteck aufziehen und loslassen (Mausrad dreht den Raum)");
+		break;
+	case ETool::Road:
+		ToolPoints.Add(At);
+		EditorInfo = TEXT("Strasse: ziehen, Rechtsklick schliesst sie ab");
+		break;
+	default:
+		ApplyEditorTool(At);
+		break;
+	}
+	return FReply::Handled().CaptureMouse(SharedThis(this));
+}
+
+FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	FVector2D At;
+	if (!bEditorDragging || !EditorWorldAt(Geometry, Event, At))
+	{
+		return FReply::Unhandled();
+	}
+	UMilWorldDescription* World = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
+	if (!World)
+	{
+		return FReply::Unhandled();
+	}
+	// Mindestabstand, damit ein Zug nicht aus hunderten Punkten besteht
+	const float MinStep = static_cast<float>(FMath::Max(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y)) * 0.01f;
+	switch (Tool)
+	{
+	case ETool::Road:
+		if (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > MinStep)
+		{
+			ToolPoints.Add(At);
+			EditorInfo = FString::Printf(TEXT("Strasse: %d Punkte (Rechtsklick schliesst ab)"), ToolPoints.Num());
+		}
+		break;
+	case ETool::Forest:
+	case ETool::Flatten:
+		if (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > MinStep)
+		{
+			ToolPoints.Add(At);
+			ApplyEditorTool(At);	// laufend malen
+		}
+		break;
+	default:
+		break;
+	}
+	return FReply::Handled();
+}
+
+FReply SMilMainMenu::OnEditorImageReleased(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	FVector2D At;
+	const bool bInside = EditorWorldAt(Geometry, Event, At);
+	UMilWorldDescription* World = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
+	if (bEditorDragging && World && bInside && !ToolPoints.IsEmpty()
+		&& (Tool == ETool::ZoneBlue || Tool == ETool::ZoneRed || Tool == ETool::Objective))
+	{
+		// Rechteck aus Anfangs- und Endpunkt; zu kleine Zuege bekommen eine Mindestgroesse
+		const FVector2D Start = ToolPoints[0];
+		const FVector2D Centre = (Start + At) * 0.5;
+		const FVector2D Extent(FMath::Max(FMath::Abs(At.X - Start.X) * 0.5, 3000.0), FMath::Max(FMath::Abs(At.Y - Start.Y) * 0.5, 3000.0));
+		const int32 Side = Tool == ETool::ZoneBlue ? 0 : Tool == ETool::ZoneRed ? 1 : -1;
+		World->SetZone(Side, Centre, Extent, FText::FromString(Side == 0 ? TEXT("Aufstellungsraum Blau")
+			: Side == 1 ? TEXT("Aufstellungsraum Rot") : TEXT("Ziel")), ZoneYaw);
+		EditorInfo = FString::Printf(TEXT("%s: %.0f x %.0f m, %.0f Grad gedreht"),
+			Side == 0 ? TEXT("Aufstellungsraum Blau") : Side == 1 ? TEXT("Aufstellungsraum Rot") : TEXT("Ziel"),
+			Extent.X / 50.f, Extent.Y / 50.f, ZoneYaw);
+		ToolPoints.Reset();
+		RefreshEditorPreview();
+	}
+	else if (Tool == ETool::Forest || Tool == ETool::Flatten)
+	{
+		ToolPoints.Reset();
+	}
+	bEditorDragging = false;
+	return FReply::Handled().ReleaseMouseCapture();
+}
+
+FReply SMilMainMenu::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (Tool != ETool::ZoneBlue && Tool != ETool::ZoneRed && Tool != ETool::Objective)
+	{
+		return FReply::Unhandled();
+	}
+	ZoneYaw = FMath::UnwindDegrees(ZoneYaw + (Event.GetWheelDelta() > 0.f ? 15.f : -15.f));
+	EditorInfo = FString::Printf(TEXT("Drehung des naechsten Raums: %.0f Grad"), ZoneYaw);
 	return FReply::Handled();
 }
 
@@ -516,9 +619,10 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 		[
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
-				TEXT("Welt aus Startwert und Parametern erzeugen (Kartenwahl: \"Karte generieren\"), dann mit den Werkzeugen "
-					"veraendern: ins Bild klicken setzt das gewaehlte Werkzeug an diese Stelle, Rechtsklick bricht ab. "
-					"Norden ist oben. Die Aenderungen gelten fuer das naechste Gefecht; gespeichert werden sie nicht.")))
+				TEXT("Welt erzeugen, dann mit den Werkzeugen veraendern. Wald und Einebnen malen beim Ziehen; eine Strasse "
+					"entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; Aufstellungsraeume und Ziele "
+					"zieht man als Rechteck auf, das Mausrad dreht sie. Norden ist oben. Die Aenderungen gelten fuer das "
+					"naechste Gefecht; gespeichert werden sie nicht.")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
@@ -539,6 +643,8 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			[
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
 					.OnMouseButtonDown(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageClicked))
+					.OnMouseMove(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageMove))
+					.OnMouseButtonUp(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageReleased))
 				[
 					SNew(SImage).Image_Lambda([this]() { return PreviewBrush.IsValid() ? PreviewBrush.Get() : FCoreStyle::Get().GetBrush("WhiteBrush"); })
 				]
@@ -602,7 +708,10 @@ void SMilMainMenu::RefreshCatalog()
 		{
 			TSharedPtr<FMilMenuEntry> Entry = MakeShared<FMilMenuEntry>();
 			Entry->Template = FSoftObjectPath(Template).ToString();
-			Entry->Label = FString::Printf(TEXT("%s  -  %s (%s)"), *Template->ShortName, *Template->DisplayName.ToString(), *EchelonName(Template->Echelon));
+			// Gliederungen der Gegenseite stehen ebenfalls zur Wahl und sind gekennzeichnet
+			const bool bOtherSide = Template->CatalogFaction.IsValid() && Template->CatalogFaction != Setup.Sides[Side].Faction;
+			Entry->Label = FString::Printf(TEXT("%s  -  %s (%s)%s"), *Template->ShortName, *Template->DisplayName.ToString(),
+				*EchelonName(Template->Echelon), bOtherSide ? TEXT("  [andere Seite]") : TEXT(""));
 			Entry->Search = (Template->ShortName + TEXT(" ") + Template->DisplayName.ToString() + TEXT(" ") + Template->Branch.ToString()).ToLower();
 			Entry->Strength = MilSim::Scenario::ComputeStrength(*Template);
 			Entry->Echelon = Template->Echelon;

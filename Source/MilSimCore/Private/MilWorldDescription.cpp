@@ -718,12 +718,13 @@ void UMilWorldDescription::SmoothArea(FVector2D WorldCenter, float Radius, int32
 	}
 }
 
-void UMilWorldDescription::SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName)
+void UMilWorldDescription::SetZone(int32 Side, FVector2D WorldCenter, FVector2D Extent, FText ZoneName, float Yaw)
 {
 	FMilWorldZone Zone;
 	Zone.Side = Side;
 	Zone.Center = WorldCenter;
 	Zone.Extent = Extent;
+	Zone.Yaw = Yaw;
 	Zone.DisplayName = ZoneName;
 	if (Side >= 0)
 	{

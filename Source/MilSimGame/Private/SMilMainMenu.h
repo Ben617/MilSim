@@ -35,6 +35,8 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	// Mausrad im Karteneditor: dreht den naechsten Aufstellungsraum
+	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
 
 private:
 	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load, Editor };
@@ -57,6 +59,11 @@ private:
 	void RefreshEditorPreview();
 	void ApplyEditorTool(const FVector2D& At);
 	FReply OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event);
+	FReply OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event);
+	FReply OnEditorImageReleased(const FGeometry& Geometry, const FPointerEvent& Event);
+
+	// Bildpunkt -> Weltkoordinaten; liefert false, wenn der Zeiger ausserhalb des Bildes ist
+	bool EditorWorldAt(const FGeometry& Geometry, const FPointerEvent& Event, FVector2D& OutWorld) const;
 
 	void LoadMaps();
 	void RefreshCatalog();
@@ -104,7 +111,9 @@ private:
 	// Karteneditor (W-M9)
 	enum class ETool : uint8 { None, Road, Settlement, Forest, Flatten, ZoneBlue, ZoneRed, Objective, Crossing };
 	ETool Tool = ETool::None;
-	TArray<FVector2D> ToolPoints;		// angefangene Strasse
+	TArray<FVector2D> ToolPoints;		// Punkte des laufenden Zuges (Strasse) bzw. Anfang eines Rechtecks
+	bool bEditorDragging = false;
+	float ZoneYaw = 0.f;				// Drehung des naechsten Aufstellungsraums (Mausrad)
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
 	int32 PreviewSizeX = 0;

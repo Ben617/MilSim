@@ -50,6 +50,8 @@ private:
 	TSharedRef<ITableRow> GenerateRow(TSharedPtr<FMilOrgTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
 	void GetTreeChildren(TSharedPtr<FMilOrgTreeItem> Item, TArray<TSharedPtr<FMilOrgTreeItem>>& OutChildren);
 	void OnTreeSelectionChanged(TSharedPtr<FMilOrgTreeItem> Item, ESelectInfo::Type SelectInfo);
+	// Doppelklick: Verband waehlen und Kamera dorthin (Wunsch aus dem Spieltest)
+	void OnTreeDoubleClick(TSharedPtr<FMilOrgTreeItem> Item);
 	void ExpandRecursive(const TSharedPtr<FMilOrgTreeItem>& Item);
 	TSharedPtr<FMilOrgTreeItem> BuildItem(FMilOrgId Org) const;
 

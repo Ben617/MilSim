@@ -26,7 +26,7 @@ void SMilPlacementBar::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 16, 0)
 			[
 				SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(FLinearColor(1.f, 0.85f, 0.4f))
-				.Text(FText::FromString(TEXT("Aufstellung  -  Verband waehlen, rechte Maustaste versetzt ihn im eigenen Raum (Umschalt: nur ausrichten)")))
+				.Text(FText::FromString(TEXT("Aufstellung  -  Verband waehlen, rechte Maustaste versetzt ihn im eigenen Raum (Umschalt: nur ausrichten), Eingabetaste beginnt das Gefecht")))
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[

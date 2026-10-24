@@ -100,6 +100,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Select, ETriggerEvent::Completed, this, &AMilPlayerController::OnSelectCompleted);
 	Input->BindAction(InputSet->Cancel, ETriggerEvent::Started, this, &AMilPlayerController::OnCancel);
 	Input->BindAction(InputSet->PauseMenu, ETriggerEvent::Started, this, &AMilPlayerController::TogglePauseMenu);
+	Input->BindAction(InputSet->EndPlacement, ETriggerEvent::Started, this, &AMilPlayerController::EndPlacementPhase);
 	Input->BindAction(InputSet->FocusSelection, ETriggerEvent::Started, this, &AMilPlayerController::OnFocusSelection);
 	Input->BindAction(InputSet->SelectParentLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectParentLevel);
 	Input->BindAction(InputSet->HoldPosition, ETriggerEvent::Started, this, &AMilPlayerController::OnHoldPosition);
@@ -534,6 +535,9 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
+	// Aufstellungsphase (F1-M6): Die Leiste muss im Takt nachgezogen werden - das Szenario wird erst nach BeginPlay
+	// des Controllers aufgebaut (AMilGameMode::StartPlay), die Phase beginnt also spaeter als dieser Controller.
+	UpdatePlacementBar();
 	UpdateContextPreview();
 	UpdateBuildPreview();
 	// Steuerungsmittel (D-M1): Linie vom ersten Punkt zum Mauszeiger (Platzhalter)
@@ -1718,6 +1722,17 @@ void AMilPlayerController::HidePauseMenu()
 		}
 		PauseRoot.Reset();
 		SetPause(false);
+	}
+}
+
+void AMilPlayerController::EndPlacementPhase()
+{
+	if (UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		Scenario && Scenario->IsPlacementPhase())
+	{
+		Scenario->EndPlacementPhase();
+		UpdatePlacementBar();
+		SetCommandFeedback(TEXT("Aufstellung beendet - das Gefecht laeuft"));
 	}
 }
 

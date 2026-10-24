@@ -76,9 +76,10 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			Converted.Name = Zone.DisplayName.IsEmpty() ? FString::Printf(TEXT("Raum %d"), Zone.Side) : Zone.DisplayName.ToString();
 			Converted.Side = FMath::Max(0, Zone.Side);
 			Converted.Center = Zone.Center;
-			// Front zeigt zur Kartenmitte
+			// Front: Drehung des Raums (Karteneditor), sonst zur Kartenmitte
 			const FVector2D ToCentre = WorldSubsystem->GetDescription()->Center - Zone.Center;
-			Converted.FacingYaw = ToCentre.IsNearlyZero() ? 0.f : static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToCentre.Y, ToCentre.X)));
+			Converted.FacingYaw = !FMath::IsNearlyZero(Zone.Yaw) ? Zone.Yaw
+				: ToCentre.IsNearlyZero() ? 0.f : static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToCentre.Y, ToCentre.X)));
 			// Der Aufstellungsraum wird im eigenen System beschrieben: X = Tiefe (in Blickrichtung), Y = Breite.
 			// Die Weltbeschreibung haelt die Ausdehnung dagegen in Weltachsen - bei Nord-Sued-Front also vertauscht.
 			const bool bDepthAlongY = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Converted.FacingYaw))) < 0.5f;

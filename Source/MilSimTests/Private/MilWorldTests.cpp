@@ -1202,6 +1202,8 @@ bool FMilWorldEditedBattleTest::RunTest(const FString& Parameters)
 		UMilWorldGenerator::GenerateWorld(Edited, MilSim::Scenario::MakeGenParams(Setup.World));
 		const int32 RoadsBefore = Edited->Roads.Num();
 		Edited->AddRoad({ FVector2D(-70000.f, 30000.f), FVector2D(70000.f, 30000.f) }, 1, 700.f, true);	// Aenderung des Spielers
+		// Gedrehter Aufstellungsraum (Karteneditor: Rechteck ziehen und mit dem Mausrad drehen)
+		Edited->SetZone(0, FVector2D(-50000.f, 0.f), FVector2D(20000.f, 10000.f), FText::FromString(TEXT("Blau")), 30.f);
 		Instance->SetEditedWorld(Edited);
 
 		FString Error;
@@ -1214,6 +1216,14 @@ bool FMilWorldEditedBattleTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("die Aenderung ist in der Welt"), WorldSubsystem->GetDescription()->Roads.Num(), RoadsBefore + 1);
 		TestEqual(TEXT("Strassen gebaut"), WorldSubsystem->NumBuiltRoads(), RoadsBefore + 1);
 		TestTrue(TEXT("Kraefte stehen"), W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() > 10);
+		// Die Drehung des Raums wird zur Front des Aufstellungsraums
+		const FMilDeploymentZone* BlueZone = Scenario->FindZone(0);
+		if (TestNotNull(TEXT("blauer Raum vorhanden"), BlueZone))
+		{
+			AddInfo(FString::Printf(TEXT("Raum Blau: Front %.0f Grad, %.0f x %.0f m"), BlueZone->FacingYaw,
+				BlueZone->HalfExtent.X / 50.f, BlueZone->HalfExtent.Y / 50.f));
+			TestTrue(TEXT("die Drehung aus dem Editor ist die Front"), FMath::IsNearlyEqual(BlueZone->FacingYaw, 30.f, 0.5f));
+		}
 		Instance->SetEditedWorld(nullptr);
 		return true;
 	}));

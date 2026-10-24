@@ -1,5 +1,7 @@
 #include "MilTerrainActor.h"
 #include "MilWorldDescription.h"
+#include "MilWorldPreview.h"
+#include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
 AMilTerrainActor::AMilTerrainActor()
@@ -14,6 +16,12 @@ AMilTerrainActor::AMilTerrainActor()
 	Mesh->SetMobility(EComponentMobility::Static);
 	Mesh->SetCanEverAffectNavigation(true);
 	Mesh->bFillCollisionUnderneathForNavmesh = true;
+	// Material, das die Eckpunktfarbe zeigt (Platzhalter, aus dem Inhaltsskript)
+	if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain")))
+	{
+		Mesh->SetMaterial(0, Material);
+		TerrainMaterial = Material;
+	}
 }
 
 int32 AMilTerrainActor::NumNearTiles() const
@@ -26,8 +34,11 @@ int32 AMilTerrainActor::NumNearTiles() const
 	return Count;
 }
 
-void AMilTerrainActor::BuildFrom(const FMilWorldHeightField& HeightField, const FVector2D& InOrigin, bool bStreaming)
+void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool bStreaming)
 {
+	const FMilWorldHeightField& HeightField = Description.HeightField;
+	const FVector2D InOrigin = Description.OriginCm();
+	Source = &Description;
 	Mesh->ClearAllMeshSections();
 	Tiles.Reset();
 	NumVertices = 0;
@@ -120,7 +131,21 @@ void AMilTerrainActor::BuildTile(int32 TileIndex, ETileState State)
 		}
 	}
 	// Kollision nur fuer nahe Kacheln: ferne dienen nur dem Auge (Hoehe und Sicht rechnet das Hoehenfeld)
+	// Eckpunktfarbe nach Untergrund (Wunsch aus dem Spieltest): das Material zeigt sie an
+	if (Source)
+	{
+		Colors.Reserve(Vertices.Num());
+		for (const FVector& Vertex : Vertices)
+		{
+			const FVector At(Origin.X + Vertex.X, Origin.Y + Vertex.Y, 0.f);
+			Colors.Add(MilSim::WorldPreview::SurfaceColor(Source->SurfaceAt(At)));
+		}
+	}
 	Mesh->CreateMeshSection(TileIndex, Vertices, Triangles, Normals, UVs, Colors, Tangents, State == ETileState::Near);
+	if (TerrainMaterial)
+	{
+		Mesh->SetMaterial(TileIndex, TerrainMaterial);
+	}
 	Tile.State = State;
 	NumVertices += Vertices.Num();
 	++NumSections;

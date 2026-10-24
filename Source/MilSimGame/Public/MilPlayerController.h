@@ -90,6 +90,8 @@ public:
 	void TogglePauseMenu();
 	// Aufstellungsphase (F1-M6): Leiste oben zeigen bzw. entfernen (je nach UMilScenarioSubsystem::IsPlacementPhase)
 	void UpdatePlacementBar();
+	// Aufstellungsphase beenden (Knopf in der Leiste bzw. Eingabetaste)
+	void EndPlacementPhase();
 	void HandlePlacementClick(const FVector& Location);
 	void ShowPauseMenu(bool bResult);
 	void HidePauseMenu();

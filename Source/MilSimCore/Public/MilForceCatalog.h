@@ -17,6 +17,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog")
 	TArray<TObjectPtr<const UMilOrgTemplate>> Entries;
 
-	// Eintraege fuer eine Fraktion (CatalogFaction leer = beide)
+	// Eintraege fuer eine Fraktion: **alle** Gliederungen stehen beiden Seiten offen (Wunsch des Benutzers,
+	// 2026-10-24). Die eigene bzw. neutrale Seite kommt zuerst, danach die der Gegenseite - `CatalogFaction` ist
+	// also nur noch Reihenfolge und Hinweis im Menue, kein Filter.
 	void GetEntriesFor(const struct FGameplayTag& Faction, TArray<const UMilOrgTemplate*>& Out) const;
 };
