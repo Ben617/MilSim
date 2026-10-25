@@ -52,6 +52,13 @@ public:
 	// Pruefung sofort (Tests), sonst je Sekunde im Tick
 	void EvaluateVictory();
 
+	// Seegang des Szenarios (B-M1) und sein Geschwindigkeitsfaktor fuer ein Wasserfahrzeug: kleine Boote trifft
+	// der Seegang staerker als grosse Schiffe (Gewicht als Massstab).
+	EMilSeaState GetSeaState() const { return Setup.Options.SeaState; }
+	float SeaStateSpeedFactor(float WeightTons) const;
+	// nur fuer Tests: Aufstellung setzen, ohne sie aufzubauen
+	void SetSetupForTest(const FMilScenarioSetup& InSetup) { Setup = InSetup; }
+
 private:
 	FMilScenarioSetup Setup;
 	bool bBuilt = false;

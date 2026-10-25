@@ -569,3 +569,18 @@ bool UMilGameInstance::ShouldBuildIn(const UWorld* World, bool* bOutSuppressSpaw
 	}
 	return bMatch;
 }
+
+float UMilScenarioSubsystem::SeaStateSpeedFactor(float WeightTons) const
+{
+	// Entscheidung CONCEPT_SEA.md Paragraph 9 Nr. 2: ruhig 1,0 / mittel 0,85 / rau 0,6 - und kleine Boote staerker
+	// betroffen als grosse Schiffe. Ab 500 t gilt der Grundwert, ein 2-t-Schlauchboot verliert noch einmal die
+	// Haelfte des Abzugs.
+	const float Base = Setup.Options.SeaState == EMilSeaState::Rough ? 0.6f
+		: Setup.Options.SeaState == EMilSeaState::Moderate ? 0.85f : 1.f;
+	if (Base >= 1.f)
+	{
+		return 1.f;
+	}
+	const float Small = 1.f - FMath::Clamp(WeightTons / 500.f, 0.f, 1.f);	// 1 = winziges Boot, 0 = grosses Schiff
+	return FMath::Clamp(Base - (1.f - Base) * 0.5f * Small, 0.2f, 1.f);
+}

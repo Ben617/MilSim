@@ -305,6 +305,46 @@ FMilWorldGenReport UMilWorldGenerator::GenerateReliefAndWater(UMilWorldDescripti
 		}
 	}
 
+	// 2b. Kueste (B-M1): Das Land faellt nach Westen zum Meer ab. Der Meeresspiegel liegt auf 0, der Meeresboden
+	//     darunter - damit steht die Wassertiefe im Relief und braucht keine zweite Datenschicht
+	//     (Entscheidung CONCEPT_SEA.md Paragraph 10 Nr. 1). Die Kuestenlinie bekommt eine weiche Welle, damit sie
+	//     nicht schnurgerade verlaeuft.
+	if (Params.SeaFraction > 0.f)
+	{
+		const float MapWidth = (CountX - 1) * Field.CellSize;
+		const float ShoreAt = MapWidth * Params.SeaFraction;
+		const float DepthCm = Params.SeaDepthMeters * 100.f;
+		const float BeachCm = FMath::Max(Params.BeachWidthMeters * 100.f, Field.CellSize);
+		const float Wobble = FMath::Min(ShoreAt * 0.25f, 20000.f);	// Welle der Kuestenlinie
+		for (int32 Y = 0; Y < CountY; ++Y)
+		{
+			// Lage der Kuestenlinie in dieser Zeile
+			const float Noise = MilSim::WorldGen::Fractal2D(Params.Seed + 7717, 0.f, Y * Field.CellSize / 180000.f, 3);
+			const float Shore = ShoreAt + Noise * Wobble;
+			for (int32 X = 0; X < CountX; ++X)
+			{
+				const float At = X * Field.CellSize;
+				float& Height = Heights[Y * CountX + X];
+				if (At < Shore)
+				{
+					// Meeresboden: vom Ufer zum Rand immer tiefer. Der Anstieg ist ueberlinear, damit vor dem
+					// Strand ein breiter flacher Saum liegt - dort landen Boote an, und nur groessere Schiffe
+					// brauchen das tiefere Fahrwasser weiter draussen (Tiefgang, B-M1).
+					const float Toward = FMath::Clamp((Shore - At) / FMath::Max(Shore, 1.f), 0.f, 1.f);
+					Height = -DepthCm * FMath::Pow(Toward, 1.8f);
+				}
+				else
+				{
+					// Land: steigt vom Strand an; der Strandstreifen bleibt flach
+					const float Inland = At - Shore;
+					const float Rise = FMath::Clamp((Inland - BeachCm) / FMath::Max(MapWidth * 0.25f, 1.f), 0.f, 1.f);
+					Height = FMath::Lerp(20.f, Height, Rise);
+				}
+			}
+		}
+		Report.SeaLevelCm = 0.f;
+	}
+
 	// 3. Erosion: Taeler und Rinnen entstehen
 	const float AreaSqKm = (Params.SizeMetersX / 1000.f) * (Params.SizeMetersY / 1000.f);
 	// Deckel: auf sehr grossen Karten wuerde die Tropfenzahl sonst ins Unermessliche wachsen (20 x 40 km mit
@@ -458,6 +498,36 @@ FMilWorldGenReport UMilWorldGenerator::GenerateReliefAndWater(UMilWorldDescripti
 			const float Width = FMath::Lerp(Params.RiverMinWidthMeters, Params.RiverMaxWidthMeters, FMath::Sqrt(Share)) * 100.f;
 			World->PaintSurfaceCircle(Water, World2D, Width * 0.5f);
 		}
+	}
+
+	// 7b. Kueste (B-M1): Meer und Strand in die Flaechenkarte malen; der Meeresspiegel kommt in die Beschreibung.
+	//     Gemalt wird nach dem fertigen Relief, damit Erosion und Fluesse die Kuestenlinie nicht verschieben.
+	if (Params.SeaFraction > 0.f && Water.IsValid())
+	{
+		static const FGameplayTag Beach = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Beach"), false);
+		World->SeaLevel = Report.SeaLevelCm;
+		const FMilWorldSurfaceMap& Map = World->SurfaceMap;
+		const float BeachCm = FMath::Max(Params.BeachWidthMeters * 100.f, Map.CellSize);
+		for (int32 Y = 0; Y < Map.CountY; ++Y)
+		{
+			for (int32 X = 0; X < Map.CountX; ++X)
+			{
+				const FVector2D At = World->OriginCm() + FVector2D((X + 0.5f) * Map.CellSize, (Y + 0.5f) * Map.CellSize);
+				const float Height = World->HeightAt(FVector(At.X, At.Y, 0.f));
+				if (Height < World->SeaLevel)
+				{
+					World->PaintSurfaceRect(Water, At, FVector2D(Map.CellSize, Map.CellSize) * 0.5f);
+					++Report.SeaCells;
+				}
+				else if (Beach.IsValid() && Height < World->SeaLevel + 120.f)
+				{
+					// Strand: die ersten Meter ueber dem Wasser (Entscheidung Paragraph 10 Nr. 2: gelber Strand)
+					World->PaintSurfaceRect(Beach, At, FVector2D(Map.CellSize, Map.CellSize) * 0.5f);
+					++Report.BeachCells;
+				}
+			}
+		}
+		(void)BeachCm;
 	}
 
 	// 8. Furten: entlang der Fluesse in festem Abstand eine flache Stelle anbieten

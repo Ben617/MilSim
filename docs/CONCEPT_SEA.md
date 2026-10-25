@@ -214,3 +214,43 @@ Vor B-M1 gestellte Fragen zur Umsetzung; Antworten des Benutzers.
 | 8 | Reihenfolge | **Weder B noch S zuerst:** vor Kapitel B kommen noch einmal **Korrekturen und Spielertests** (Benutzer 2026-10-24). | `docs/ROADMAP.md` |
 
 Damit ist auch die Umsetzung entschieden. Offen bleibt nur der Zeitpunkt: zuerst Korrekturen aus den Spieltests.
+
+
+## 11. Ergebnis B-M1 (2026-10-25): Küste, Wassertiefe, Tiefgang und Seegang
+
+**Ziel:** Eine Küste, auf der Schiffe fahren können – mit Wassertiefe, Tiefgang und Seegang.
+
+| Datei | Inhalt |
+|---|---|
+| `MilWorldDescription.h/.cpp` | `SeaLevel` je Karte, `HasSea()`, `WaterDepthAt(Ort)` |
+| `MilWorldGenerator.h/.cpp` | Küstenparameter (`SeaFraction`, `SeaDepthMeters`, `BeachWidthMeters`), Relief und Flächen der Küste, Bericht (`SeaCells`, `BeachCells`, `SeaLevelCm`) |
+| `MilVehicleDefinition.h` | `DraftCm` (Tiefgang) |
+| `MilVehicleMovementSubsystem` | Wasserweg beachtet den Tiefgang, Seegang bremst |
+| `MilScenarioSetup.h` / `MilScenarioSubsystem` | `EMilSeaState` als Szenario-Einstellung, `SeaStateSpeedFactor` |
+| `MilWorldPreview.cpp` | Strandfarbe (sandgelb) |
+| `MilSeaTests.cpp` | **neu** – `MilSim.Core.Sea.Coast`, `MilSim.Core.Sea.SeaState` |
+
+**Wassertiefe ohne zweite Datenschicht** (Entscheidung §10 Nr. 1). Am Meer ist die Tiefe der Abstand zum
+Meeresspiegel – der Meeresboden steht im Relief. An Flüssen und Seen gibt es keinen eigenen Spiegel; dort wird er
+aus der **niedrigsten Uferhöhe ringsum** geschätzt (das Bett ist ins Höhenfeld geschnitten, also ist die Uferhöhe
+der Wasserspiegel). Findet sich in vier Ringen kein Ufer – breiter Fluss, großer See –, gilt eine Mindesttiefe von
+1,5 m. Damit hat **jedes** Gewässer eine Tiefe, wie gefordert.
+
+**Küste aus dem Generator** (Entscheidung §10 Nr. 2). Das Meer liegt im Westen, die Küstenlinie ist mit einer
+Rauschwelle gebrochen, damit sie nicht schnurgerade verläuft. Der Meeresboden fällt **überlinear** ab
+(`Tiefe = Höchsttiefe · Abstand^1,8`): Vor dem Strand liegt ein breiter flacher Saum zum Anlanden, das tiefere
+Fahrwasser beginnt weiter draußen. Die ersten 1,2 m über dem Wasser werden **Strand**
+(`MilSim.Surface.Beach`, sandgelb) – damit ist auch der offene Punkt „gelb Strand" aus dem Spieltest erledigt.
+Messwerte einer 4 × 3 km-Karte mit einem Drittel Meer: 14 182 Meereszellen, 888 Strandzellen, Tiefe draußen 28 m,
+Erzeugung 0,9 s.
+
+**Tiefgang** (`DraftCm`): Die Wegsuche über Wasser nimmt nur Zellen, in denen das Wasser tief genug ist. Im Test
+erreicht ein Boot mit 0,4 m Tiefgang 38 Zellen Richtung Ufer, ein Schiff mit 3 m nur 32.
+
+**Seegang** (Entscheidung §9 Nr. 2): drei Stufen als Szenario-Einstellung. Geschwindigkeitsfaktor ruhig 1,0 /
+mittel 0,85 / rau 0,6; kleine Boote trifft es stärker (ab 500 t gilt der Grundwert, ein 2-t-Schlauchboot verliert
+noch einmal die Hälfte des Abzugs: rau 0,4). Streuung der Bordwaffen folgt mit B-M4, Anlanden bei rauer See mit B-M3.
+
+**Noch nicht in B-M1:** eigene Küstenkarte als Asset (die Küste entsteht über den Generatorparameter, im Menü als
+„Küste" wählbar – ein fertiges `L_World_Coast` gibt es noch nicht), Hafen und Flussmündung, Wendekreis und Trägheit
+der großen Schiffe (bisher gilt der Wendekreis der Fahrzeugbewegung), Anlanden über eine Rampe (B-M3).

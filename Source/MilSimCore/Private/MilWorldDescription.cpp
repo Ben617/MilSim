@@ -97,6 +97,47 @@ float UMilWorldDescription::HeightAt(const FVector& World) const
 	return HeightField.HeightAtLocal(static_cast<float>(Local.X), static_cast<float>(Local.Y));
 }
 
+float UMilWorldDescription::WaterDepthAt(const FVector& World) const
+{
+	if (!HeightField.IsValid())
+	{
+		return 0.f;
+	}
+	const float Ground = HeightAt(World);
+	// Meer: alles unter dem Meeresspiegel (Entscheidung CONCEPT_SEA.md Paragraph 10 Nr. 1)
+	if (HasSea() && Ground < SeaLevel)
+	{
+		return SeaLevel - Ground;
+	}
+	// Fluss oder See: der Wasserspiegel liegt auf Uferhoehe. Das Bett ist in das Hoehenfeld geschnitten, also
+	// genuegt die niedrigste Uferhoehe ringsum - sie ist der Spiegel, alles darunter ist Wassertiefe.
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	if (!Water.IsValid() || SurfaceAt(World) != Water)
+	{
+		return 0.f;
+	}
+	const float Step = FMath::Max(SurfaceMap.CellSize, HeightField.CellSize);
+	float Bank = TNumericLimits<float>::Max();
+	bool bFound = false;
+	for (int32 Ring = 1; Ring <= 4 && !bFound; ++Ring)
+	{
+		for (int32 Direction = 0; Direction < 8; ++Direction)
+		{
+			const float Angle = Direction * 45.f;
+			const FVector At = World + FVector(FMath::Cos(FMath::DegreesToRadians(Angle)), FMath::Sin(FMath::DegreesToRadians(Angle)), 0.f) * (Ring * Step);
+			if (!Contains(At) || SurfaceAt(At) == Water)
+			{
+				continue;
+			}
+			Bank = FMath::Min(Bank, HeightAt(At));
+			bFound = true;
+		}
+	}
+	// Kein Ufer in Reichweite (breiter Fluss, grosser See): mit der Breite waechst die Tiefe, hier eine Mindesttiefe
+	constexpr float WideWaterDepth = 150.f;
+	return bFound ? FMath::Max(Bank - Ground, 0.f) : WideWaterDepth;
+}
+
 bool UMilWorldDescription::IsTerrainClear(const FVector& From, const FVector& To) const
 {
 	if (!HeightField.IsValid())

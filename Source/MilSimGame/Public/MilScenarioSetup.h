@@ -11,6 +11,17 @@ class UMilOrgTemplate;
 class UWorld;
 struct FMilOrganizationModel;
 
+// Seegang (Kapitel B, B-M1; Entscheidung CONCEPT_SEA.md Paragraph 9 Nr. 2): drei Stufen je Szenario.
+// Wirkung: Geschwindigkeit der Wasserfahrzeuge, spaeter Streuung der Bordwaffen (B-M4) und Anlanden (B-M3).
+// Kleine Boote trifft es staerker als grosse Schiffe.
+UENUM(BlueprintType)
+enum class EMilSeaState : uint8
+{
+	Calm,		// ruhig
+	Moderate,	// mittel
+	Rough		// rau
+};
+
 // Gefechtsaufstellung (Kapitel F1, docs/CONCEPT_MENU.md): Szenariobeschreibung als Daten - Karte, zwei Seiten mit Kraeften und KI-Auftrag,
 // Optionen, Siegbedingung. Wird vom Menue erzeugt, als JSON gespeichert (Saved/MilSim/Setups) und beim Laden der Karte vom
 // UMilScenarioSubsystem aufgebaut. Spaeter auch vom Szenario-Editor bzw. der Weltgenerierung (Kapitel W) erzeugt.
@@ -142,6 +153,10 @@ struct MILSIMGAME_API FMilScenarioOptions
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	bool bAntiPersonnelMines = false;
 
+	// Seegang (B-M1): wirkt auf Wasserfahrzeuge
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	EMilSeaState SeaState = EMilSeaState::Calm;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	float WindDirectionYaw = 0.f;
 
@@ -188,6 +203,10 @@ struct MILSIMGAME_API FMilWorldGenSetup
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
 	float ForestFraction = 0.25f;
+
+	// Kueste (B-M1): Anteil der Karte, der Meer wird (0 = Binnenland). Das Meer liegt im Westen, dazwischen Strand.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "0.8"))
+	float SeaFraction = 0.f;
 };
 
 USTRUCT(BlueprintType)

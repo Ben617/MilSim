@@ -12,12 +12,14 @@ namespace MilSim::WorldPreview
 			static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
 			static const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
 			static const FGameplayTag Field = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Field"), false);
+			static const FGameplayTag Beach = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Beach"), false);
 			if (Surface == Water) { return FColor(52, 96, 148); }
 			if (Surface == Forest) { return FColor(46, 86, 46); }
 			if (Surface == Mud) { return FColor(104, 92, 64); }
 			if (Surface == Snow) { return FColor(226, 230, 236); }
 			if (Surface == Road) { return FColor(136, 130, 120); }
 			if (Surface == Field) { return FColor(122, 98, 72); }	// Acker (ohne Ort: mittleres Braun)
+			if (Surface == Beach) { return FColor(214, 198, 140); }	// Strand (B-M1): sandgelb
 			return FColor(118, 128, 86);	// offenes Gelaende (Wiese)
 		}
 	}

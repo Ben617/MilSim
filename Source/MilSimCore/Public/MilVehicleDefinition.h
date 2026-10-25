@@ -255,6 +255,11 @@ struct MILSIMCORE_API FMilVehicleMovementParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", ClampMax = "80"))
 	float MaxSlopeDegrees = 30.f;
 
+	// Tiefgang (Kapitel B, B-M1): So tief muss das Wasser mindestens sein, damit das Fahrzeug dort faehrt.
+	// Ein Schlauchboot kommt fast ueberall durch, eine Korvette braucht Fahrwasser. 0 = kein Wasserfahrzeug.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DraftCm = 0.f;
+
 	// Kettenfahrzeug (Z-M3): dreht auf der Stelle (PivotYawRateDegrees), bei grosser Richtungsabweichung erst wenden, dann fahren;
 	// walzt Stacheldraht beim Ueberfahren nieder
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")

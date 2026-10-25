@@ -46,7 +46,7 @@ public:
 	FGameplayTag GetSurface(int32 VehicleIndex) const { return Surfaces.IsValidIndex(VehicleIndex) ? Surfaces[VehicleIndex] : FGameplayTag(); }
 
 	// Wasser (P5-M6): Weg ueber Wasserzellen (Untergrund MilSim.Surface.Water); false, wenn kein Wasserweg
-	bool FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
+	bool FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints, float DraftCm = 0.f);
 	bool IsWater(const FVector& Location);
 	// Naechster Wasserpunkt (Zellmitte) im Umkreis; false, wenn keiner
 	bool FindNearestWater(const FVector& Location, float Radius, FVector& OutLocation);
@@ -58,6 +58,7 @@ public:
 	static constexpr float CoarsePathDistance = 100000.f;
 	static constexpr float CoarsePathMaxSlopeDegrees = 30.f;
 	static constexpr float WaterCellSize = 500.f;
+	// Tiefgang (B-M1): DraftCm > 0 sperrt zu flache Zellen
 
 	// Agent fuer das Fahrzeug-Navmesh (DefaultEngine.ini, SupportedAgents "Vehicle")
 	static constexpr float NavAgentRadius = 150.f;

@@ -46,6 +46,20 @@ struct MILSIMCORE_API FMilWorldGenParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator")
 	EMilTerrainKind TerrainKind = EMilTerrainKind::Hills;
 
+	// Kueste (Kapitel B, B-M1): Anteil der Karte, der Meer wird (0 = Binnenland). Das Meer liegt im Westen
+	// (kleines X), das Land steigt nach Osten an; dazwischen liegt ein Strandstreifen. Der Meeresspiegel wird
+	// in die Weltbeschreibung geschrieben, die Tiefe ergibt sich aus dem Relief.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Kueste", meta = (ClampMin = "0", ClampMax = "0.8"))
+	float SeaFraction = 0.f;
+
+	// Groesste Wassertiefe am Kartenrand in Metern
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Kueste", meta = (ClampMin = "1"))
+	float SeaDepthMeters = 30.f;
+
+	// Breite des Strandstreifens in Metern
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Kueste", meta = (ClampMin = "0"))
+	float BeachWidthMeters = 40.f;
+
 	// Hoehenunterschied der Grundform in Metern (0 = Vorgabe der Gelaendeart)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator", meta = (ClampMin = "0"))
 	float AmplitudeMeters = 0.f;
@@ -207,6 +221,16 @@ struct MILSIMCORE_API FMilWorldGenReport
 
 	UPROPERTY(BlueprintReadOnly, Category = "Generator")
 	int32 MarshCells = 0;
+
+	// Kueste (B-M1): Zellen Meer und Strand, Meeresspiegel in cm
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 SeaCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	int32 BeachCells = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Generator")
+	float SeaLevelCm = 0.f;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Generator")
 	int32 SnowCells = 0;

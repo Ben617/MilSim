@@ -203,6 +203,20 @@ public:
 	bool Contains(const FVector& World) const;
 
 	float HeightAt(const FVector& World) const;
+
+	// Meer (Kapitel B, B-M1): Hoehe des Meeresspiegels in cm. Alles darunter liegt unter Wasser; die Tiefe steht
+	// damit im Relief und braucht keine zweite Datenschicht (Entscheidung CONCEPT_SEA.md Paragraph 10 Nr. 1).
+	// Ohne Meer bleibt der Wert sehr tief, dann liefert WaterDepthAt nur an Fluessen und Seen eine Tiefe.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (Units = "Centimeters"))
+	float SeaLevel = -1000000.f;
+
+	bool HasSea() const { return SeaLevel > -100000.f; }
+
+	// Wassertiefe an einem Ort in cm (0 = kein Wasser). Am Meer ist es der Abstand zum Meeresspiegel; an Fluessen
+	// und Seen der Abstand zum Wasserspiegel, der aus der Hoehe des Ufers geschaetzt wird (das Bett ist in das
+	// Hoehenfeld geschnitten). Danach richtet sich, welches Boot wo fahren kann (Tiefgang).
+	UFUNCTION(BlueprintCallable, Category = "World")
+	float WaterDepthAt(const FVector& World) const;
 	// Freie Sichtlinie ueber das Gelaende (W-M3): rechnet gegen das Hoehenfeld statt gegen die Kollision und gilt
 	// daher auch dort, wo noch kein Gelaendenetz aufgebaut ist. Bauwerke und Rauch pruefen die Aufrufer weiter selbst.
 	bool IsTerrainClear(const FVector& From, const FVector& To) const;

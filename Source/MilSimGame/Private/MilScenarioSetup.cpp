@@ -32,6 +32,7 @@ namespace MilSim::Scenario
 		Params.TerrainKind = Setup.TerrainKind;
 		Params.SettlementsPerSqKm = Setup.SettlementsPerSqKm;
 		Params.ForestFraction = Setup.ForestFraction;
+		Params.SeaFraction = Setup.SeaFraction;	// B-M1: Kueste
 		// Groessere Karten gruendlich, kleine fein: Raster und Erosion mit der Flaeche staffeln
 		const float Area = (Setup.SizeMetersX / 1000.f) * (Setup.SizeMetersY / 1000.f);
 		Params.CellSizeMeters = Area > 25.f ? 16.f : 8.f;

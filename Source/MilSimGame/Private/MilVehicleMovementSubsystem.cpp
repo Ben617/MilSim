@@ -19,6 +19,7 @@
 #include "MilFlight.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldSubsystem.h"
+#include "MilScenarioSubsystem.h"
 
 bool UMilVehicleMovementSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -126,7 +127,7 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		if (Definition->Category == EMilVehicleCategory::Water)
 		{
 			// Boot (P5-M6): Weg ueber Wasser, Ziel = naechster Wasserpunkt (Anlegen am Ufer)
-			if (!FindWaterPath(Transform.Location, Goal, Motion.Waypoints))
+			if (!FindWaterPath(Transform.Location, Goal, Motion.Waypoints, Definition->Movement.DraftCm))
 			{
 				UE_LOG(LogMilSim, Log, TEXT("%s: kein Wasserweg zu %s"), *Store.GetIdentities()[Index].Id.ToString(), *Goal.ToCompactString());
 				continue;
@@ -186,12 +187,24 @@ bool UMilVehicleMovementSubsystem::FindNearestWater(const FVector& Location, flo
 	return true;
 }
 
-bool UMilVehicleMovementSubsystem::FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints)
+bool UMilVehicleMovementSubsystem::FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints, float DraftCm)
 {
 	OutWaypoints.Reset();
 	auto CellOf = [](const FVector& L) { return FIntPoint(FMath::FloorToInt(L.X / WaterCellSize), FMath::FloorToInt(L.Y / WaterCellSize)); };
 	auto CellCenter = [&](const FIntPoint& C) { return FVector((C.X + 0.5f) * WaterCellSize, (C.Y + 0.5f) * WaterCellSize, Start.Z); };
-	auto Passable = [&](const FIntPoint& C) { return IsWater(CellCenter(C)); };
+	// Tiefgang (B-M1): Ein Boot faehrt nur, wo das Wasser tief genug ist. Ohne Weltbeschreibung (alte Karten)
+	// zaehlt wie bisher nur die Flaechenkarte.
+	const UMilWorldSubsystem* World = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+	const UMilWorldDescription* Description = World ? World->GetDescription() : nullptr;
+	auto Passable = [&](const FIntPoint& C)
+	{
+		const FVector At = CellCenter(C);
+		if (!IsWater(At))
+		{
+			return false;
+		}
+		return !Description || DraftCm <= 0.f || Description->WaterDepthAt(At) >= DraftCm;
+	};
 	FIntPoint StartCell, GoalCell;
 	if (!MilSim::GridPath::FindNearestPassable(CellOf(Start), 4, Passable, StartCell)
 		|| !MilSim::GridPath::FindNearestPassable(CellOf(Goal), 60, Passable, GoalCell))
@@ -720,6 +733,14 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		}
 		float SpeedFactor = SlopeFactor * Factors.SpeedFactor * ComputeMobilityFactor(i) * MediumFactor
 			* (Engineering && Definition->Category == EMilVehicleCategory::Land ? Engineering->VehicleSpeedFactorAt(Transform.Location, Definition->Movement.bTracked) : 1.f);
+		// Seegang (B-M1): bremst Wasserfahrzeuge, kleine Boote staerker
+		if (Definition->Category == EMilVehicleCategory::Water)
+		{
+			if (const UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
+			{
+				SpeedFactor *= Scenario->SeaStateSpeedFactor(Definition->WeightTons);
+			}
+		}
 		// Kolonne (F-M4): Abstand zum Vorderfahrzeug halten (unter halbem Abstand anhalten)
 		if (Motion.FollowVehicle.IsValid())
 		{
