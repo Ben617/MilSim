@@ -254,3 +254,83 @@ noch einmal die Hälfte des Abzugs: rau 0,4). Streuung der Bordwaffen folgt mit 
 **Noch nicht in B-M1:** eigene Küstenkarte als Asset (die Küste entsteht über den Generatorparameter, im Menü als
 „Küste" wählbar – ein fertiges `L_World_Coast` gibt es noch nicht), Hafen und Flussmündung, Wendekreis und Trägheit
 der großen Schiffe (bisher gilt der Wendekreis der Fahrzeugbewegung), Anlanden über eine Rampe (B-M3).
+
+
+## 12. Ergebnis B-M2 bis B-M8 (2026-10-25)
+
+### B-M2 Kleinfahrzeuge, Übersetzen und Anlanden
+
+- **Schlauchboot** (1 Bootsführer, 6 Mitfahrer, 30 cm Tiefgang) und **Sturmboot** (1 + 10, 60 cm, schneller) als
+  Platzhalterfahrzeuge.
+- **Befehl „Anlanden"** (`MilSim.Command.Beach`): Das Boot fährt zur Wasserstelle, die dem Ziel an Land am nächsten
+  liegt – wie dicht es herankommt, entscheidet der Tiefgang –, richtet sich zur Küste aus und setzt dort ab. Der
+  Bootsführer bleibt an Bord, damit das Boot zurückfahren kann. Den Ausstiegspunkt an Land sucht die vorhandene
+  Logik aus P5-M6 (nächste Landzelle, auf das Infanterie-Navmesh projiziert).
+
+### B-M3 Amphibische Landung
+
+- **Fahrzeugdeck**: `VehicleBays` und `MaxVehicleWeightTons` an der Fahrzeugdefinition, `Carrier` im Fahrzeugzustand.
+  Ein geladenes Fahrzeug fährt nicht selbst, steht auf dem Träger und kommt über `UnloadVehicles` vor der Rampe
+  heraus (und fährt von dort zum Ziel weiter).
+- **Landungsboot** (20 Mitfahrer **oder** ein Fahrzeug bis 30 t, 1,2 m Tiefgang).
+- **Schwimmpanzer**: `bAmphibious` am Landfahrzeug – es fährt im Wasser weiter, mit 30 % der Landgeschwindigkeit.
+  Ein Kampfpanzer kann das nicht und ist mit seinem Gewicht auch für das Landungsboot zu schwer (im Test geprüft).
+
+### B-M4 Schiffsschaden und Besatzung
+
+Neues `UMilSeaSubsystem`. Ein Schiff geht **nicht an Lebenspunkten** unter, sondern an **Wassereinbruch**:
+
+- Ein beschädigter Rumpf nimmt laufend Wasser (0,012/s bei ganz zerschossenem Rumpf), die Besatzung hält mit
+  **Leckabwehr** dagegen (0,008/s bei voller Mannschaft). Ein halbes Leck hält die Besatzung also, ein volles nicht.
+- Über der Schwelle **sinkt** das Schiff in 60 s; danach ist es zerstört und die Besatzung treibt im Wasser.
+- **Schiffbrüchige** halten sich 5 min über Wasser; wer bis dahin nicht aufgenommen ist, zählt als Verlust
+  (Entscheidung §9 Nr. 3). `RescueFrom` nimmt sie auf.
+- **Besatzung nur zahlenmäßig** (Entscheidung §10 Nr. 5): `CrewComplement` je Schiff (Korvette 60, Fregatte 150,
+  Landungsschiff 120); Sitze gibt es nur für die wenigen spielbaren Plätze (Kommandant, Rudergänger, Geschütz).
+- Im Test sinkt eine Korvette mit zerschossenem Rumpf nach rund fünf Minuten und hinterlässt Schiffbrüchige, ein
+  unbeschädigtes Schiff daneben nimmt kein Wasser.
+
+### B-M5 Flugkörper, Radar, Nahbereichsabwehr, Täuschkörper
+
+- `FMilShipDefenseParams` je Schiff: **Nahbereichsabwehr** (Wahrscheinlichkeit, den anfliegenden Flugkörper
+  abzuschießen), **Täuschkörper** (Vorrat und Ablenkwahrscheinlichkeit), **Seeradar** und **Sonar**.
+- Der vorhandene Lenkflugkörper-Schritt (A-M4/C-M1) fragt bei einem Wasserziel zuerst die Nahbereichsabwehr, dann
+  die Täuschkörper – abgeschossene Flugkörper zählt `NumInterceptedMissiles`.
+
+### B-M6 Landungsschiff und Fregatte
+
+- **Fregatte**: Besatzung 150, Nahbereichsabwehr 60 %, 12 Täuschkörper, Radar 80 km, **Sonar** 6 km,
+  Hubschrauberdeck, 4,5 m Tiefgang.
+- **Landungsschiff**: 4 Plätze im Dock bis 100 t (ein Landungsboot passt hinein), 20 Mann Landungstruppe,
+  Hubschrauberdeck, Besatzung 120.
+- Der Tiefgang staffelt sich über alle Typen: Schlauchboot 0,3 m < Sturmboot 0,6 < Landungsboot 1,2 < Korvette 3,0 <
+  Fregatte 4,5.
+
+### B-M7 Seeminen und Sonar
+
+- **Seeminensperre** (`AddNavalMinefield`): dasselbe Modell wie die Landminen (Dichte, Auslösung je Fahrstrecke,
+  Räumen, Gassen, Kenntnis je Fraktion), nur mit **Tiefgang statt Bodendruck** (Entscheidung §9 Nr. 4):
+  Grundminen wirken erst ab einem Mindesttiefgang, Ankertauminen treffen jedes Boot. Landminen treffen weiterhin
+  nur Landfahrzeuge und umgekehrt.
+- **Sonar**: Schiffe mit Sonar klären Seeminensperren in Reichweite auf; danach kennt die eigene Seite sie.
+
+### B-M8 Abschluss
+
+- **Seegang** ist eine Szenario-Einstellung (B-M1), der **Lastfall Naval** nutzt mittleren Seegang.
+- **Lastfall Naval** (`MilSimPerf.Stress.Naval_5000`): Landgefecht plus Seekrieg – ein Küstenstreifen hinter der
+  Front von Seite 0, je Seite ein Kampfschiff, vier Landungsboote laufen die Küste an, zwei Seeminensperren im
+  Fahrwasser. Gemessen **4,71 ms Mittel / 7,69 ms p99** bei 5 040 Soldaten (Budget ≤ 8 / ≤ 12 ms).
+
+### Bekannte Grenzen am Ende der ersten Stufe
+
+- Es gibt **keine eigene Küstenkarte als Asset**; die Küste entsteht über den Generatorparameter `SeaFraction`.
+  Hafen, Kai und Flussmündung fehlen.
+- **Schiffsgeschütz und Feueranforderung** nutzen die vorhandenen Waffen- und Feuerunterstützungssysteme; eigene
+  Schiffsgeschütze mit großer Reichweite und eigene Seezielflugkörper sind als Waffen **noch nicht angelegt** –
+  B-M5 liefert bisher die **Abwehr**, nicht die Angriffswaffe.
+- **Torpedo und U-Boot** sind wie entschieden erst für die zweite Stufe vorgesehen (B-M13).
+- Der **Wendekreis** großer Schiffe ist gesetzt (Korvette 250 m, Fregatte 450 m), aber es gibt kein eigenes
+  Trägheitsmodell – es gilt die normale Fahrzeugbewegung.
+- Das **Hubschrauberdeck** ist bisher nur eine Eigenschaft; Starten und Landen an Bord laufen über Kapitel C.
+- Das **Laderaum-Laden von Fahrzeugen** gibt es als Funktion (`LoadVehicle`/`UnloadVehicles`), aber **ohne Befehl in
+  der Oberfläche**.

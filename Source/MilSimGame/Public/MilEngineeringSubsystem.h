@@ -47,6 +47,10 @@ struct FMilMinefieldState
 	float Penetration = 150.f;
 	// Z-M5: Schuetzenminen (Soldaten loesen aus, Splitter; Fahrzeuge nicht), Zielbestand beim Verlegen, Zufall des Feldes
 	bool bAntiPersonnel = false;
+	// Seemine (B-M7): liegt im Wasser und trifft nur Wasserfahrzeuge. Die Grundmine braucht Tiefgang (sie liegt
+	// am Boden und wirkt nur unter grossen Schiffen), die Ankertaumine trifft jedes Boot.
+	bool bNaval = false;
+	float MinDraftCm = 0.f;
 	int32 MinesTarget = 0;
 	float FullDensityPerMeter = 0.1f;
 	int32 RandomSeed = 0;
@@ -128,6 +132,14 @@ public:
 	// Minen verlegen (Z-M5): Pioniere (MineLaying) verlegen ein Feld (MineFieldHalfExtent) am Ort; jede Mine kostet LaySecondsPerMine
 	// Arbeit und ein Stueck des Guts aus Laderaum bzw. Depot im Umkreis von MaterialRange. Schuetzenminen nur, wenn das Szenario
 	// sie erlaubt. Liefert den Feldindex (INDEX_NONE mit Grund)
+	// Seeminensperre (B-M7): Feld auf dem Wasser anmelden; MinDraftCm > 0 macht es zur Grundmine (trifft nur
+	// Schiffe mit mindestens diesem Tiefgang), sonst Ankertauminen (treffen jedes Boot).
+	int32 AddNavalMinefield(const FVector& Location, const FVector2D& HalfExtent, float Yaw, const FGameplayTag& Faction,
+		int32 Mines, float MinDraftCm, float Damage = 2500.f);
+
+	// Sonar (B-M7): Seeminensperren im Umkreis werden der Fraktion bekannt; liefert die Zahl der neu erkannten
+	int32 RevealNavalMinefields(const FVector& Location, float Range, const FGameplayTag& Faction);
+
 	int32 StartLayMines(TConstArrayView<FMilUnitId> Units, const FVector& Location, float Yaw, const FGameplayTag& Faction, bool bAntiPersonnel,
 		FString* OutReason = nullptr);
 	bool IsLayingMines(int32 Field) const;

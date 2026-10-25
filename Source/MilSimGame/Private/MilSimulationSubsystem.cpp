@@ -25,6 +25,7 @@
 #include "MilAirDefenseSubsystem.h"
 #include "MilWorldSubsystem.h"
 #include "MilDroneSubsystem.h"
+#include "MilSeaSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
@@ -192,6 +193,10 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 				Drones->SimulateStep(StepSeconds); // Drohnen (C-M5)
 			}
 			VehicleSystemsSubsystem->SimulateStep(StepSeconds); // Anhaenger, Aufbau, Stellungswechsel (A-M6)
+			if (UMilSeaSubsystem* Sea = GetWorld()->GetSubsystem<UMilSeaSubsystem>())
+			{
+				Sea->SimulateStep(StepSeconds); // Schiffsschaden, Sinken, Schiffbruechige (B-M4)
+			}
 			CrewSubsystem->SimulateStep(StepSeconds); // Ein-/Aussteigen, Insassen mitfuehren (P5-M3)
 		}
 		{

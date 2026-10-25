@@ -858,6 +858,32 @@ void UMilCombatSubsystem::StepGuided(float StepSeconds)
 				UE_LOG(LogMilSim, Log, TEXT("Lenkflugkoerper: Lenkung verloren (Ziel %s)"), *Missile.TargetVehicle.ToString());
 			}
 		}
+		// Schiffsabwehr (B-M5): Das angeflogene Schiff schiesst mit der Nahbereichsabwehr und wirft Taeuschkoerper.
+		// Beides einmal je Flugkoerper - zuerst der Abschuss, dann die Ablenkung.
+		if (Missile.bGuided && TV != INDEX_NONE && !Missile.bDecoyChecked
+			&& VStore.GetDefinitions()[TV]->Category == EMilVehicleCategory::Water)
+		{
+			Missile.bDecoyChecked = true;
+			const FMilShipDefenseParams& Defense = VStore.GetDefinitions()[TV]->Ship;
+			FMilVehicleRuntime& TargetRuntime = VehicleSubsystem->GetStoreMutable().GetRuntimesMutable()[TV];
+			FRandomStream Random(Missile.Seed ^ 0x2f71a11d);
+			if (Defense.CloseInChance > 0.f && Random.FRand() < Defense.CloseInChance)
+			{
+				++InterceptedMissiles;
+				UE_LOG(LogMilSim, Log, TEXT("Nahbereichsabwehr: %s schiesst den Flugkoerper ab"), *Missile.TargetVehicle.ToString());
+				Missiles.RemoveAtSwap(m);	// Schleife laeuft rueckwaerts: kein Indexausgleich noetig
+				continue;
+			}
+			if (Defense.DecoyChance > 0.f && TargetRuntime.Countermeasures > 0 && Random.FRand() < Defense.DecoyChance)
+			{
+				--TargetRuntime.Countermeasures;
+				Missile.bGuided = false;
+				++DecoyedMissiles;
+				const FVector Away = (Missile.Aim - Missile.Location).GetSafeNormal();
+				Missile.Aim = Missile.Location + Away * 3000.f;
+				UE_LOG(LogMilSim, Log, TEXT("Taeuschkoerper zur See: Flugkoerper verliert %s"), *Missile.TargetVehicle.ToString());
+			}
+		}
 		// Taeuschkoerper (C-M1): das angeflogene Luftfahrzeug wirft Flares/Chaff, der Flugkoerper kann das Ziel verlieren
 		if (Missile.bGuided && TV != INDEX_NONE && VStore.GetMotions()[TV].bAirborne && !Missile.bDecoyChecked)
 		{

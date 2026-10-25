@@ -168,6 +168,152 @@ float UMilVehicleMovementSubsystem::TraceGround(const FVector& Location, float F
 	return Fallback;
 }
 
+bool UMilVehicleMovementSubsystem::LoadVehicle(FMilVehicleId Carrier, FMilVehicleId Cargo, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	const int32 CarrierIndex = Store.IndexOf(Carrier);
+	const int32 CargoIndex = Store.IndexOf(Cargo);
+	if (CarrierIndex == INDEX_NONE || CargoIndex == INDEX_NONE || Carrier == Cargo)
+	{
+		return Fail(TEXT("Fahrzeug nicht gefunden"));
+	}
+	const UMilVehicleDefinition* CarrierDef = Store.GetDefinitions()[CarrierIndex];
+	const UMilVehicleDefinition* CargoDef = Store.GetDefinitions()[CargoIndex];
+	if (!CarrierDef || !CargoDef || CarrierDef->Cargo.VehicleBays <= 0)
+	{
+		return Fail(TEXT("kein Fahrzeugdeck"));
+	}
+	if (NumCarried(Carrier) >= CarrierDef->Cargo.VehicleBays)
+	{
+		return Fail(TEXT("Fahrzeugdeck voll"));
+	}
+	if (CarrierDef->Cargo.MaxVehicleWeightTons > 0.f && CargoDef->WeightTons > CarrierDef->Cargo.MaxVehicleWeightTons)
+	{
+		return Fail(TEXT("Fahrzeug zu schwer"));
+	}
+	if (Store.GetStates()[CargoIndex].Carrier.IsValid())
+	{
+		return Fail(TEXT("Fahrzeug ist schon geladen"));
+	}
+	Store.GetStatesMutable()[CargoIndex].Carrier = Carrier;
+	FMilVehicleMotion& Motion = Store.GetMotionsMutable()[CargoIndex];
+	Motion.Waypoints.Reset();
+	Motion.NextWaypoint = 0;
+	Motion.Speed = 0.f;
+	Motion.DesiredSpeed = 0.f;
+	UE_LOG(LogMilSim, Log, TEXT("Fahrzeugdeck: %s geladen auf %s"), *Cargo.ToString(), *Carrier.ToString());
+	return true;
+}
+
+int32 UMilVehicleMovementSubsystem::NumCarried(FMilVehicleId Carrier) const
+{
+	int32 Count = 0;
+	for (const FMilVehicleState& State : VehicleSubsystem->GetStore().GetStates())
+	{
+		Count += State.Carrier == Carrier ? 1 : 0;
+	}
+	return Count;
+}
+
+int32 UMilVehicleMovementSubsystem::UnloadVehicles(FMilVehicleId Carrier, const FVector& Target)
+{
+	// Rampe (B-M3): Die Fahrzeuge kommen vor dem Traeger heraus und fahren zum Ziel. Amphibische Fahrzeuge
+	// koennen dabei noch im Wasser stehen, alle anderen brauchen Land unter den Ketten.
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	const int32 CarrierIndex = Store.IndexOf(Carrier);
+	if (CarrierIndex == INDEX_NONE)
+	{
+		return 0;
+	}
+	const FMilVehicleTransform& CarrierTransform = Store.GetTransforms()[CarrierIndex];
+	const FVector Forward = FRotator(0.f, CarrierTransform.Yaw, 0.f).Vector();
+	TArray<FMilVehicleId> Unloaded;
+	int32 Slot = 0;
+	for (int32 Index = 0; Index < Store.Num(); ++Index)
+	{
+		if (Store.GetStates()[Index].Carrier != Carrier)
+		{
+			continue;
+		}
+		Store.GetStatesMutable()[Index].Carrier = FMilVehicleId();
+		FMilVehicleTransform& Transform = Store.GetTransformsMutable()[Index];
+		Transform.Location = CarrierTransform.Location + Forward * (600.f + 500.f * Slot);
+		Transform.Yaw = CarrierTransform.Yaw;
+		if (const UMilWorldSubsystem* World = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+			World && World->HasRelief())
+		{
+			Transform.Location.Z = World->GetHeightAt(Transform.Location, Transform.Location.Z);
+		}
+		Unloaded.Add(Store.GetIdentities()[Index].Id);
+		++Slot;
+	}
+	if (!Unloaded.IsEmpty())
+	{
+		ExecuteMove(Unloaded, Target, false);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Rampe: %s setzt %d Fahrzeuge ab"), *Carrier.ToString(), Unloaded.Num());
+	return Unloaded.Num();
+}
+
+int32 UMilVehicleMovementSubsystem::OrderBeach(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target)
+{
+	// Anlanden (B-M2): Das Boot faehrt an die Stelle im Wasser, die dem Ziel an Land am naechsten liegt, und
+	// setzt dort ab. Der Tiefgang entscheidet, wie dicht es herankommt - ein Schlauchboot geht fast bis auf den
+	// Strand, ein groesseres Boot bleibt davor liegen.
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	int32 Started = 0;
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 Index = Store.IndexOf(Vehicle);
+		if (Index == INDEX_NONE || !CanDriveIndex(Index))
+		{
+			continue;
+		}
+		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
+		if (!Definition || Definition->Category != EMilVehicleCategory::Water)
+		{
+			continue;
+		}
+		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
+		FVector Shore;
+		if (!FindNearestWater(Target, BeachSearchRadius, Shore))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Anlanden: kein Wasser bei %s"), *Target.ToCompactString());
+			continue;
+		}
+		Motion.Waypoints.Reset();
+		Motion.NextWaypoint = 0;
+		Motion.FollowVehicle = FMilVehicleId();
+		if (!FindWaterPath(Store.GetTransforms()[Index].Location, Shore, Motion.Waypoints, Definition->Movement.DraftCm))
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Anlanden: kein Wasserweg zum Ufer bei %s"), *Target.ToCompactString());
+			continue;
+		}
+		Motion.TargetLocation = Motion.Waypoints.Last();
+		Motion.DesiredSpeed = Definition->Movement.CruiseSpeed;
+		Motion.bBeaching = true;
+		Motion.BeachTarget = Target;
+		// Rampe zum Ufer: am Ziel in Richtung Land ausrichten
+		const FVector ToShore = (Target - Motion.TargetLocation) * FVector(1.f, 1.f, 0.f);
+		Motion.bHasFinalYaw = ToShore.SizeSquared() > 1.f;
+		Motion.FinalYaw = Motion.bHasFinalYaw ? static_cast<float>(ToShore.Rotation().Yaw) : 0.f;
+		++Started;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Anlanden: %d von %d Booten fahren ans Ufer bei %s"), Started, Vehicles.Num(), *Target.ToCompactString());
+	return Started;
+}
+
+int32 UMilVehicleMovementSubsystem::NumBeaching() const
+{
+	int32 Count = 0;
+	for (const FMilVehicleMotion& Motion : VehicleSubsystem->GetStore().GetMotions())
+	{
+		Count += Motion.bBeaching ? 1 : 0;
+	}
+	return Count;
+}
+
 bool UMilVehicleMovementSubsystem::IsWater(const FVector& Location)
 {
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"));
@@ -723,7 +869,9 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 				}
 			}
 		}
-		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f) : (bWaterAhead ? 0.f : 1.f);
+		// Amphibisch (B-M3): Ein Schwimmpanzer faehrt auch im Wasser weiter, nur langsamer
+		const float MediumFactor = Definition->Category == EMilVehicleCategory::Water ? (bWaterAhead ? 1.f : 0.f)
+			: (bWaterAhead ? (Definition->Movement.bAmphibious ? Definition->Movement.AmphibiousSpeedFactor : 0.f) : 1.f);
 		// Steigung (W-M2): Gelaendeneigung bremst, oberhalb der zulaessigen Steigung geht es nicht weiter
 		float SlopeFactor = 1.f;
 		if (WorldSubsystem && WorldSubsystem->HasRelief())
@@ -768,6 +916,20 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			Motion.Waypoints.Reset();
 			Motion.NextWaypoint = 0;
 		}
+		// Fahrzeugdeck (B-M3): Wer getragen wird, faehrt nicht selbst - er steht auf dem Traeger
+		if (State.Carrier.IsValid())
+		{
+			const int32 CarrierIndex = Store.IndexOf(State.Carrier);
+			if (CarrierIndex != INDEX_NONE)
+			{
+				const FMilVehicleTransform& CarrierTransform = Store.GetTransforms()[CarrierIndex];
+				Transform.Location = CarrierTransform.Location;
+				Transform.Yaw = CarrierTransform.Yaw;
+				Motion.Speed = 0.f;
+				continue;
+			}
+			Store.GetStatesMutable()[i].Carrier = FMilVehicleId();	// Traeger weg: Fahrzeug steht wieder selbst
+		}
 		const MilSim::VehicleMovement::FStepResult Result = MilSim::VehicleMovement::Step(Transform, Motion, Definition->Movement, SpeedFactor, bCanDrive, StepSeconds);
 		if (Result.Distance > 0.f && Definition->Category == EMilVehicleCategory::Land
 			&& FVector::DistSquared2D(Transform.Location, LastGroundTrace[i]) > FMath::Square(200.f))
@@ -786,6 +948,18 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 				{
 					Transform.Location.Z = Hit.ImpactPoint.Z;
 				}
+			}
+		}
+		// Anlanden (B-M2): Am Ufer angekommen steigen Mitfahrer und Besatzung aus - der Bootsfuehrer bleibt an Bord,
+		// damit das Boot wieder ablegen kann (Konzept Paragraph 2.2).
+		if (Motion.bBeaching && !Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && FMath::Abs(Motion.Speed) < 20.f)
+		{
+			Motion.bBeaching = false;
+			if (CrewSubsystem)
+			{
+				const int32 Landed = CrewSubsystem->DisembarkAtShore(Store.GetIdentities()[i].Id, Motion.BeachTarget);
+				UE_LOG(LogMilSim, Log, TEXT("Angelandet: %s setzt %d Soldaten bei %s ab"),
+					*Store.GetIdentities()[i].Id.ToString(), Landed, *Motion.BeachTarget.ToCompactString());
 			}
 		}
 		MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Result.Distance, Factors.FuelFactor, StepSeconds);

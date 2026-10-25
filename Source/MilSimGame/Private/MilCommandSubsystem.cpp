@@ -431,6 +431,27 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			CrewSubsystem->ExecuteDismount(Units);
 			continue;
 		}
+		// Anlanden (B-M2): Die Boote der gewaehlten Soldaten fahren ans Ufer und setzen dort ab
+		if (Pending.Request.CommandType == MilSimTags::Command_Beach)
+		{
+			UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+			TArray<FMilVehicleId> Boats = Pending.Request.Vehicles;
+			if (Boats.IsEmpty())
+			{
+				// ohne ausdrueckliche Fahrzeugwahl: die Boote, in denen die gewaehlten Soldaten sitzen
+				for (const FMilUnitId Unit : Units)
+				{
+					const FMilVehicleId Boat = CrewSubsystem->GetVehicleOf(Unit);
+					if (Boat.IsValid())
+					{
+						Boats.AddUnique(Boat);
+					}
+				}
+			}
+			const int32 Started = Movement ? Movement->OrderBeach(Boats, Pending.Request.TargetLocation) : 0;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Anlanden - %d Boote"), *Pending.Id.ToString(), Started);
+			continue;
+		}
 		if (Pending.Request.CommandType == MilSimTags::Command_SwitchSeat)
 		{
 			for (const FMilUnitId Unit : Units)

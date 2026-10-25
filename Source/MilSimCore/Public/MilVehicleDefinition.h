@@ -260,6 +260,14 @@ struct MILSIMCORE_API FMilVehicleMovementParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
 	float DraftCm = 0.f;
 
+	// Amphibisch (B-M3): Das Landfahrzeug schwimmt auch - es faehrt im Wasser weiter, aber langsamer.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
+	bool bAmphibious = false;
+
+	// Geschwindigkeit im Wasser als Anteil der Landgeschwindigkeit (nur amphibisch)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float AmphibiousSpeedFactor = 0.25f;
+
 	// Kettenfahrzeug (Z-M3): dreht auf der Stelle (PivotYawRateDegrees), bei grosser Richtungsabweichung erst wenden, dann fahren;
 	// walzt Stacheldraht beim Ueberfahren nieder
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Movement")
@@ -385,6 +393,42 @@ struct MILSIMCORE_API FMilVehicleNoiseParams
 };
 
 // Platzhalter fuer Vorraete und Ausruestung (Logistik in Phase 6)
+// Schiffsabwehr (Kapitel B, B-M5): Nahbereichsabwehr und Taeuschkoerper gegen Seezielflugkoerper.
+// Beides wirkt als Wahrscheinlichkeit je anfliegendem Flugkoerper - kein eigener Flugkoerperflug.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilShipDefenseParams
+{
+	GENERATED_BODY()
+
+	// Nahbereichsabwehr (Geschuetz/Flugkoerper kurzer Reichweite): Wahrscheinlichkeit, den Anflug abzuschiessen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0", ClampMax = "1"))
+	float CloseInChance = 0.f;
+
+	// Taeuschkoerper (Duesenwolke, Chaff): Wahrscheinlichkeit, den Flugkoerper abzulenken, und Vorrat
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0", ClampMax = "1"))
+	float DecoyChance = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0"))
+	int32 Decoys = 0;
+
+	// Besatzungsstaerke (Entscheidung Paragraph 10 Nr. 5): zahlenmaessig gefuehrt, nicht als einzelne Soldaten.
+	// 0 = so viele wie Sitze.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0"))
+	int32 CrewComplement = 0;
+
+	// Radar zur See (B-M5): Erfassungsreichweite fuer Seeziele (0 = keines)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SurfaceRadarRange = 0.f;
+
+	// Sonar (B-M7): Reichweite unter Wasser - findet Seeminen und spaeter U-Boote (0 = keines)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SonarRange = 0.f;
+
+	// Hubschrauberdeck (B-M6): Das Schiff kann einen Bordhubschrauber aufnehmen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
+	bool bHelicopterDeck = false;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilVehicleCargoParams
 {
@@ -396,6 +440,14 @@ struct MILSIMCORE_API FMilVehicleCargoParams
 	// Volumen des Laderaums (m^3, P6-M1); 0 = nur Gewicht begrenzt
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
 	float CapacityM3 = 0.f;
+
+	// (Fahrzeugdeck, siehe unten)
+	// Fahrzeugdeck (B-M3): So viele Fahrzeuge nimmt das Schiff mit (0 = keines), jedes hoechstens so schwer.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
+	int32 VehicleBays = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (ClampMin = "0"))
+	float MaxVehicleWeightTons = 0.f;
 
 	// Zulaessige Gueterarten (leer = alle), z. B. Tank-Lkw nur MilSim.Supply.Fuel
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo", meta = (Categories = "MilSim.Supply"))
@@ -529,6 +581,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Cargo")
 	FMilVehicleCargoParams Cargo;
+
+	// Schiff (Kapitel B): Nahbereichsabwehr, Taeuschkoerper, Besatzungsstaerke, Seeradar
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
+	FMilShipDefenseParams Ship;
 
 	// Erster Sitz mit der Rolle (INDEX_NONE, wenn keiner)
 	int32 FindSeat(const FGameplayTag& Role) const;

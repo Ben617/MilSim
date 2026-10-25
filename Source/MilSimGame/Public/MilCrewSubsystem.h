@@ -31,6 +31,10 @@ public:
 	// TargetVehicle ungueltig = Aufsitzen auf die Fahrzeuge der jeweils eigenen Gruppe.
 	int32 ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVehicleId TargetVehicle);
 	int32 ExecuteDismount(TConstArrayView<FMilUnitId> Units);
+
+	// Anlanden (B-M2): Alle Mitfahrer eines Bootes steigen an Land aus; der Bootsfuehrer bleibt an Bord.
+	// Shore ist der Ort an Land, an dem sie stehen sollen. Liefert die Zahl der Abgesetzten.
+	int32 DisembarkAtShore(FMilVehicleId Vehicle, const FVector& Shore);
 	// Rolle angegeben: erster freier Sitz dieser Rolle, sonst naechster freier Sitz
 	bool ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& Role);
 	// Laufende Ein-/Ausstiege abbrechen (neuer Befehl)

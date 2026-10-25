@@ -36,6 +36,9 @@ enum class EMilBenchmarkScenario : uint8
 	Urban3,    // Kapitel S (S-M8): wie Urban2, zusaetzlich mit dem Bauteilsatz im Gefecht - die Verteidiger
 	           // verbarrikadieren je Gebaeude eine Oeffnung, die Angreifer sprengen einen Mauerbruch (Bauteile
 	           // werden dabei zur Laufzeit neu gesetzt); Kampf/KI an
+	Naval,     // Kapitel B (B-M8): wie Fight, dazu der Seekrieg - je Seite Korvette und Fregatte auf See, Seite 0
+	           // bringt Landungsboote mit Infanterie an die Kueste, zwei Seeminensperren liegen davor, mittlerer
+	           // Seegang; zeigt die Kosten von Schiffen, Wassertiefe, Wassereinbruch und Sonar
 	Air,       // Kapitel C (C-M9): wie Mech, dazu Luftkrieg - je Seite Kampfhubschrauber im Deckungsflug und Drohnen, Seite 0 fordert
 	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
 };
@@ -145,6 +148,8 @@ private:
 	void SpawnSmokeScreens();
 	// Lastfall Air (C-M9): Hubschrauber, Drohnen und Luftunterstuetzung je Seite
 	void SpawnAirWar(struct FMilBenchmarkResult& Result);
+	// Lastfall Naval (B-M8): Schiffe, Landungsboote und Seeminensperren
+	void SpawnNaval(struct FMilBenchmarkResult& Result);
 	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen
 	void SpawnUrban(struct FMilBenchmarkResult& Result, bool bUrban2 = false, bool bUrban3 = false);
 	TArray<FVector> UrbanTargets; // Urban2: besetzte Gebaeude der Seite 1 (Ziele des Raeumens)

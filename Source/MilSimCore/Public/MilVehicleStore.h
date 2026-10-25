@@ -67,6 +67,10 @@ struct FMilVehicleMotion
 	float FollowDistance = 0.f;
 	float FinalYaw = 0.f;
 	bool bHasFinalYaw = false;
+	// Anlanden (B-M2): Das Boot faehrt ans Ufer und setzt dort seine Mitfahrer ab. Beaching ist der Ort an Land,
+	// an dem sie aussteigen (die Rampe zeigt dorthin).
+	bool bBeaching = false;
+	FVector BeachTarget = FVector::ZeroVector;
 };
 
 struct FMilVehicleState
@@ -78,6 +82,9 @@ struct FMilVehicleState
 	bool bAutonomous = false;		// vom System gefuehrt (C-M4: Einsatzflugzeug der Luftunterstuetzung, keine modellierte Besatzung)
 	bool bRadarActive = true;		// Radar strahlt (C-M6): abgeschaltet erfasst es nichts, ist aber fuer Anti-Radar-Flugkoerper unsichtbar
 	int32 RandomSeed = 0;		// reproduzierbarer Zufall fuer Treffer (P5-M5)
+	// Fahrzeugdeck (B-M3): Dieses Fahrzeug wird von einem anderen getragen (Landungsboot, Landungsschiff).
+	// Es bewegt sich nicht selbst, steht auf dem Traeger und ist nicht beschiessbar, bis es ueber die Rampe faehrt.
+	FMilVehicleId Carrier;
 };
 
 struct FMilWeaponStationState

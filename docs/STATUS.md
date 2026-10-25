@@ -5,7 +5,16 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-24, Kapitel S „Strukturen nutzbar und ansehnlich" abgeschlossen** (Tag `structures3`,
+Stand: **2026-10-25, Kapitel B Seestreitkräfte (erste Stufe) abgeschlossen** (Tag `sea`, `docs/CONCEPT_SEA.md`
+§11–§12, B-M1 … B-M8, 258 Tests grün): Küste aus dem Generator mit Strand und Meeresspiegel, Wassertiefe aus dem
+Relief (auch für Flüsse), Tiefgang und Seegang, Schlauch- und Sturmboot mit Anlandebefehl, Landungsboot mit
+Fahrzeugdeck und Schwimmpanzer, Schiffsschaden über Wassereinbruch mit Leckabwehr und Schiffbrüchigen (Besatzung
+nur zahlenmäßig), Nahbereichsabwehr und Täuschkörper gegen Flugkörper, Fregatte und Landungsschiff, Seeminen mit
+Tiefgang statt Bodendruck und Sonar; Lastfall **Naval 4,71 / 7,69 ms**. **Sichttest durch den Benutzer offen.**
+Die zweite Stufe (B-M9 … B-M13: Großkampfschiffe, Minenkrieg, Träger, Hilfsschiffe, U-Boote) ist entschieden, aber
+nicht begonnen.
+
+Davor: **2026-10-24, Kapitel S „Strukturen nutzbar und ansehnlich" abgeschlossen** (Tag `structures3`,
 `docs/CONCEPT_STRUCTURES3.md` §11–§13, S-M1 … S-M8, 250 Tests grün): Gebäude entstehen aus einem
 Platzhalter-Bauteilsatz (Wände mit Öffnungen, Brüstung und Sturz, Geschossdecken, Innenwände aus dem Grundriss,
 Treppe, Sattel- oder Flachdach – je Werkstoff ein Instanzsatz); Sicht und Schuss gehen durch Fenster und Türen

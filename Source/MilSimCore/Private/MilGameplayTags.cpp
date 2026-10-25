@@ -52,6 +52,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Withdraw, "MilSim.Command.Withdraw", "Rueckzug: schnell vom Gegner absetzen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Mount, "MilSim.Command.Mount", "Einsteigen/Aufsitzen (P5-M3): Zielfahrzeug oder Fahrzeuge der eigenen Gruppe");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Dismount, "MilSim.Command.Dismount", "Aussteigen/Absitzen (P5-M3)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Beach, "MilSim.Command.Beach", "Anlanden: Boot faehrt ans Ufer und setzt ab (B-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Tactic, "MilSim.Command.Tactic", "Taktik ausfuehren (Parameter: MilSim.Tactic.*, Ziel: Ort)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Suppress, "MilSim.Command.Suppress", "Niederhalten: anhaltendes Feuer auf Einheit oder Ort (dauerhaft)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Neutralize, "MilSim.Command.Neutralize", "Unterdruecken: kurzer Feuerschlag auf ein erkanntes Ziel");

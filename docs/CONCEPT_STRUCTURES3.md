@@ -270,8 +270,12 @@ Plätzen und sind sichtbar, es gibt aber keine Gebäudeanzeige für die Führung
 - **Umgebung aus denselben Modulen:** Hecke, Zaun, Mauer und Barrikade bestehen jetzt aus mehreren, leicht versetzten
   Abschnitten statt eines Quaders.
 - **Lastfall Urban3** (`MilSimPerf.Stress.Urban3_5000`): wie Urban2, zusätzlich mit Bauteilsatz, einer
-  verbarrikadierten Öffnung und einem gesprengten Mauerbruch je Gebäude. Gemessen **3,82 ms Mittel / 7,78 ms p99**
-  bei 5 040 Soldaten – im Budget (≤ 8 / ≤ 12 ms).
+  verbarrikadierten Öffnung und einem gesprengten Mauerbruch je Gebäude. Gemessen **5,01 ms Mittel / 9,15 ms p99**
+  bei 5 040 Soldaten – im Budget (≤ 8 / ≤ 12 ms), und wie erwartet etwas über Urban2 (4,56 / 8,60), weil Bauteile
+  und Öffnungsprüfung Zeit kosten.
+  **Korrektur (2026-10-25):** Die erste Messung (3,82 / 7,78) war wertlos – die Abfrage, die den Lastfall seine
+  Gebäude setzen lässt, kannte `Urban3` nicht, der Lauf hatte also **gar keine Gebäude**. Der Fehler fiel beim
+  Weiterarbeiten an Kapitel B auf; die Zahlen oben stammen aus dem korrigierten Lauf.
 
 ### Bekannte Grenzen am Ende von Kapitel S
 

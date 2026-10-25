@@ -34,6 +34,9 @@
 #include "MilAirMunition.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSurfaceSubsystem.h"
+#include "Components/BoxComponent.h"
 #include "MilLogisticsSubsystem.h"
 
 namespace
@@ -67,7 +70,7 @@ namespace
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
 			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
-			|| Scenario == EMilBenchmarkScenario::Air;
+			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval;
 	}
 }
 
@@ -349,6 +352,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
 		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Brigade
 			|| Scenario == EMilBenchmarkScenario::Air
+			|| (Scenario == EMilBenchmarkScenario::Naval && Side == 0)	// B-M8: die Landung greift an
 			|| Scenario == EMilBenchmarkScenario::Mech2
 			|| ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3)) && Side == 0);
 		const float Advance = bAssault ? 2.f * AdvanceDistance : AdvanceDistance;
@@ -477,7 +481,8 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		{
 			SpawnFortifications();
 		}
-		if (Config.Scenario == EMilBenchmarkScenario::Urban || Config.Scenario == EMilBenchmarkScenario::Urban2)
+		if (Config.Scenario == EMilBenchmarkScenario::Urban || Config.Scenario == EMilBenchmarkScenario::Urban2
+			|| Config.Scenario == EMilBenchmarkScenario::Urban3)
 		{
 			SpawnUrban(Result, Config.Scenario == EMilBenchmarkScenario::Urban2 || Config.Scenario == EMilBenchmarkScenario::Urban3,
 				Config.Scenario == EMilBenchmarkScenario::Urban3);
@@ -485,6 +490,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		if (Config.Scenario == EMilBenchmarkScenario::Air)
 		{
 			SpawnAirWar(Result);
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Naval)
+		{
+			SpawnNaval(Result);
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Armor)
 		{
@@ -759,7 +768,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Air })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -791,6 +800,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Mech2: return TEXT("Mech2");
 	case EMilBenchmarkScenario::Urban2: return TEXT("Urban2");
 	case EMilBenchmarkScenario::Urban3: return TEXT("Urban3");
+	case EMilBenchmarkScenario::Naval: return TEXT("Naval");
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	default: return TEXT("?");
 	}
@@ -853,6 +863,110 @@ static FAutoConsoleCommandWithWorld GMilBenchReportCommand(
 			Bench->LogProfilerSummary();
 		}
 	}));
+
+void UMilBenchmarkSubsystem::SpawnNaval(FMilBenchmarkResult& Result)
+{
+	// Lastfall Naval (B-M8): Seekrieg neben dem Landgefecht. Die Stress-Karte hat kein Meer, deshalb wird hier
+	// ein Kuestenstreifen in die Flaechenkarte gelegt - die Schiffe fahren darauf, der Tiefgang greift, und die
+	// Seeminensperren liegen im Fahrwasser. Gemessen werden die Kosten von Schiffen, Wassertiefe, Wassereinbruch,
+	// Sonar und Seegang zusaetzlich zum normalen Gefecht.
+	UWorld* World = GetWorld();
+	UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+	UMilVehicleMovementSubsystem* Movement = World->GetSubsystem<UMilVehicleMovementSubsystem>();
+	UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+	UMilSurfaceSubsystem* Surfaces = World->GetSubsystem<UMilSurfaceSubsystem>();
+	const FMilOrganizationModel& Model = World->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	const UMilVehicleDefinition* Corvette = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Corvette.DA_Vehicle_Corvette"));
+	const UMilVehicleDefinition* Frigate = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Frigate.DA_Vehicle_Frigate"));
+	const UMilVehicleDefinition* Craft = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_LandingCraft.DA_Vehicle_LandingCraft"));
+	if (!Vehicles || !Movement || !Corvette || !Frigate || !Craft)
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark Naval: Schiffe fehlen."));
+		return;
+	}
+	// Schwerpunkt beider Seiten
+	FVector Centers[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	int32 Counts[2] = { 0, 0 };
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (const FMilOrgId Org : SpawnedOrgs[Side])
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			FVector Center;
+			if (Store.ComputeCentroid(Units, Center))
+			{
+				Centers[Side] += Center;
+				++Counts[Side];
+			}
+		}
+	}
+	if (Counts[0] == 0 || Counts[1] == 0)
+	{
+		return;
+	}
+	Centers[0] /= Counts[0];
+	Centers[1] /= Counts[1];
+	// Kuestenstreifen hinter der Front von Seite 0 (dort kommen die Schiffe her)
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	const FVector SeaCenter = Centers[0] + FVector(-20000.f, 0.f, 0.f);
+	if (Surfaces && Water.IsValid())
+	{
+		AMilSurfaceVolume* Sea = World->SpawnActor<AMilSurfaceVolume>(AMilSurfaceVolume::StaticClass(), FTransform(SeaCenter));
+		if (Sea)
+		{
+			Sea->Surface = Water;
+			Sea->Box->SetBoxExtent(FVector(12000.f, 40000.f, 500.f));
+		}
+	}
+	// Je Seite ein Kampfschiff, dazu vier Landungsboote fuer Seite 0
+	int32 Ships = 0;
+	for (int32 Side = 0; Side < 2 && Side < SideFactions.Num(); ++Side)
+	{
+		FMilVehicleSpawnParams Params;
+		Params.Faction = SideFactions[Side];
+		Params.FuelFraction = 1.f;
+		Params.Location = SeaCenter + FVector(0.f, Side == 0 ? -15000.f : 15000.f, 0.f);
+		Ships += Vehicles->CreateVehicle(Side == 0 ? *Frigate : *Corvette, Params).IsValid() ? 1 : 0;
+	}
+	TArray<FMilVehicleId> Boats;
+	for (int32 k = 0; k < 4; ++k)
+	{
+		FMilVehicleSpawnParams Params;
+		Params.Faction = SideFactions[0];
+		Params.FuelFraction = 1.f;
+		Params.Location = SeaCenter + FVector(2000.f, (k - 1.5f) * 6000.f, 0.f);
+		const FMilVehicleId Boat = Vehicles->CreateVehicle(*Craft, Params);
+		if (Boat.IsValid())
+		{
+			Boats.Add(Boat);
+			++Ships;
+		}
+	}
+	// Die Landungsboote laufen die Kueste an (Anlanden, B-M2/B-M3)
+	if (!Boats.IsEmpty())
+	{
+		Movement->OrderBeach(Boats, Centers[0]);
+	}
+	// Zwei Seeminensperren im Fahrwasser (B-M7)
+	int32 Minefields = 0;
+	if (Engineering)
+	{
+		Minefields += Engineering->AddNavalMinefield(SeaCenter + FVector(4000.f, -8000.f, 0.f), FVector2D(3000.f, 6000.f), 0.f,
+			SideFactions.IsValidIndex(1) ? SideFactions[1] : FGameplayTag(), 30, 200.f) != INDEX_NONE ? 1 : 0;
+		Minefields += Engineering->AddNavalMinefield(SeaCenter + FVector(4000.f, 8000.f, 0.f), FVector2D(3000.f, 6000.f), 0.f,
+			SideFactions.IsValidIndex(1) ? SideFactions[1] : FGameplayTag(), 30, 0.f) != INDEX_NONE ? 1 : 0;
+	}
+	// Mittlerer Seegang (Entscheidung Paragraph 9 Nr. 2): bremst die Boote spuerbar
+	if (UMilScenarioSubsystem* Scenario = World->GetSubsystem<UMilScenarioSubsystem>())
+	{
+		FMilScenarioSetup Setup = Scenario->GetSetup();
+		Setup.Options.SeaState = EMilSeaState::Moderate;
+		Scenario->SetSetupForTest(Setup);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Benchmark Naval: %d Schiffe und Boote, %d Seeminensperren, Seegang mittel"), Ships, Minefields);
+}
 
 void UMilBenchmarkSubsystem::SpawnAirWar(FMilBenchmarkResult& Result)
 {

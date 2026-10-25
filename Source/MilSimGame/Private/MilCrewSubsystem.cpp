@@ -387,6 +387,36 @@ int32 UMilCrewSubsystem::ExecuteDismount(TConstArrayView<FMilUnitId> Units)
 	return Count;
 }
 
+int32 UMilCrewSubsystem::DisembarkAtShore(FMilVehicleId Vehicle, const FVector& Shore)
+{
+	// B-M2: Wer mitfaehrt, geht an Land; der Bootsfuehrer (Fahrersitz) bleibt, damit das Boot zurueckfahren kann.
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const UMilVehicleDefinition* Definition = VStore.FindDefinition(Vehicle);
+	const FMilVehicleRuntime* Runtime = VStore.FindRuntime(Vehicle);
+	if (!Definition || !Runtime)
+	{
+		return 0;
+	}
+	TArray<FMilUnitId> Landing;
+	for (int32 Seat = 0; Seat < Runtime->Seats.Num(); ++Seat)
+	{
+		const FMilUnitId Unit = Runtime->Seats[Seat];
+		const FGameplayTag Role = Definition->Seats.IsValidIndex(Seat) ? Definition->Seats[Seat].Role : FGameplayTag();
+		if (Unit.IsValid() && Role != MilSimTags::SeatRole_Driver)
+		{
+			Landing.Add(Unit);
+		}
+	}
+	if (Landing.IsEmpty())
+	{
+		return 0;
+	}
+	// Den Ausstiegsort sucht GetLandPoint schon beim Aussteigen aus einem Boot (naechste Landzelle, aufs
+	// Infanterie-Navmesh projiziert) - Shore dient hier nur der Meldung.
+	(void)Shore;
+	return ExecuteDismount(Landing);
+}
+
 bool UMilCrewSubsystem::ExecuteSwitchSeat(FMilUnitId Unit, const FGameplayTag& Role)
 {
 	TPair<FMilVehicleId, int32>* Current = Mounted.Find(Unit);

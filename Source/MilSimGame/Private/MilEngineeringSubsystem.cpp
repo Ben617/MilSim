@@ -839,6 +839,18 @@ void UMilEngineeringSubsystem::UpdateMinefields()
 				{
 					continue;
 				}
+				// Seeminen (B-M7) treffen nur Wasserfahrzeuge, Landminen nur Landfahrzeuge. Die Grundmine wirkt
+				// erst ab einem Mindesttiefgang - ein Schlauchboot faehrt darueber hinweg.
+				const UMilVehicleDefinition* MineTargetDef = VStore.GetDefinitions()[v];
+				const bool bWaterVehicle = MineTargetDef && MineTargetDef->Category == EMilVehicleCategory::Water;
+				if (Field.bNaval != bWaterVehicle)
+				{
+					continue;
+				}
+				if (Field.bNaval && Field.MinDraftCm > 0.f && (!MineTargetDef || MineTargetDef->Movement.DraftCm < Field.MinDraftCm))
+				{
+					continue;
+				}
 				int32& Seed = VStore.GetStatesMutable()[v].RandomSeed;
 				FRandomStream Random(Seed ^ 0x2545f491);
 				const bool bTrigger = Random.FRand() < MilSim::Structure::MineTriggerChance(Field.DensityPerMeter, Distance);
@@ -2266,6 +2278,50 @@ bool UMilEngineeringSubsystem::IsInFireArc(int32 UnitIndex, const FVector& From,
 	}
 	const float ToTarget = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
 	return FMath::Abs(FMath::FindDeltaAngleDegrees(FireArcs[UnitIndex].Yaw, ToTarget)) <= FireArcs[UnitIndex].HalfAngle;
+}
+
+int32 UMilEngineeringSubsystem::RevealNavalMinefields(const FVector& Location, float Range, const FGameplayTag& Faction)
+{
+	int32 Found = 0;
+	for (FMilMinefieldState& Field : Minefields)
+	{
+		if (!Field.bNaval || Field.KnownBy.Contains(Faction))
+		{
+			continue;
+		}
+		if (FVector::DistSquared2D(Field.Location, Location) <= FMath::Square(Range + Field.HalfExtent.Size()))
+		{
+			Field.KnownBy.Add(Faction);
+			++Found;
+		}
+	}
+	return Found;
+}
+
+int32 UMilEngineeringSubsystem::AddNavalMinefield(const FVector& Location, const FVector2D& HalfExtent, float Yaw,
+	const FGameplayTag& Faction, int32 Mines, float MinDraftCm, float Damage)
+{
+	// B-M7: Seeminensperre - dasselbe Modell wie die Landminen (Dichte, Ausloesung je Fahrstrecke, Raeumen,
+	// Gassen), nur mit Tiefgang statt Bodendruck (Entscheidung CONCEPT_SEA.md Paragraph 9 Nr. 4).
+	FMilMinefieldState Field;
+	Field.Location = Location;
+	Field.HalfExtent = HalfExtent;
+	Field.Yaw = Yaw;
+	Field.Faction = Faction;
+	Field.Mines = FMath::Max(1, Mines);
+	Field.MinesTarget = Field.Mines;
+	Field.FullDensityPerMeter = 0.04f;	// Seeminen liegen weiter auseinander als Landminen
+	Field.DensityPerMeter = Field.FullDensityPerMeter;
+	Field.Damage = Damage;
+	Field.Penetration = 400.f;
+	Field.bNaval = true;
+	Field.MinDraftCm = MinDraftCm;
+	Field.RandomSeed = GetTypeHash(Location) ^ Mines;
+	Field.KnownBy.Add(Faction);
+	const int32 Index = Minefields.Add(Field);
+	UE_LOG(LogMilSim, Log, TEXT("Seeminensperre %d: %d Minen, %s"), Index, Field.Mines,
+		MinDraftCm > 0.f ? TEXT("Grundminen") : TEXT("Ankertauminen"));
+	return Index;
 }
 
 int32 UMilEngineeringSubsystem::StartBarricade(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason)

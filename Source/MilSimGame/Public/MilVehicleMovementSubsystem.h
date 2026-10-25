@@ -47,6 +47,18 @@ public:
 
 	// Wasser (P5-M6): Weg ueber Wasserzellen (Untergrund MilSim.Surface.Water); false, wenn kein Wasserweg
 	bool FindWaterPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints, float DraftCm = 0.f);
+
+	// Fahrzeugdeck (B-M3): Fahrzeug auf ein Schiff laden bzw. ueber die Rampe absetzen. Das geladene Fahrzeug
+	// faehrt nicht selbst und steht auf dem Traeger; beim Absetzen kommt es vor der Rampe an Land bzw. ins Wasser.
+	bool LoadVehicle(FMilVehicleId Carrier, FMilVehicleId Cargo, FString* OutReason = nullptr);
+	int32 UnloadVehicles(FMilVehicleId Carrier, const FVector& Target);
+	int32 NumCarried(FMilVehicleId Carrier) const;
+
+	// Anlanden (B-M2): Boote fahren so dicht wie moeglich an die Stelle an Land und setzen dort ab. Liefert die
+	// Zahl der Boote, die losfahren. Beim Eintreffen steigen Mitfahrer und Besatzung (ausser dem Bootsfuehrer) aus.
+	int32 OrderBeach(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target);
+	// Boote, die gerade anlanden (Test und Fehlersuche)
+	int32 NumBeaching() const;
 	bool IsWater(const FVector& Location);
 	// Naechster Wasserpunkt (Zellmitte) im Umkreis; false, wenn keiner
 	bool FindNearestWater(const FVector& Location, float Radius, FVector& OutLocation);
@@ -58,6 +70,8 @@ public:
 	static constexpr float CoarsePathDistance = 100000.f;
 	static constexpr float CoarsePathMaxSlopeDegrees = 30.f;
 	static constexpr float WaterCellSize = 500.f;
+	// Anlanden (B-M2): So weit wird um die Stelle an Land nach Wasser gesucht
+	static constexpr float BeachSearchRadius = 10000.f;
 	// Tiefgang (B-M1): DraftCm > 0 sperrt zu flache Zellen
 
 	// Agent fuer das Fahrzeug-Navmesh (DefaultEngine.ini, SupportedAgents "Vehicle")

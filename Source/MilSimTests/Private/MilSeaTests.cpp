@@ -3,6 +3,15 @@
 #include "MilScenarioSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilWorldDescription.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilSeaSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "MilTestHelpers.h"
+#include "MilVehicleStore.h"
+#include "MilVehicleSubsystem.h"
+#include "Engine/World.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
 #include "MilWorldGenerator.h"
 #include "UObject/Package.h"
 #include "UObject/GCObjectScopeGuard.h"
@@ -144,5 +153,289 @@ bool FMilSeaStateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("mittel bremst"), Moderate.Value < 1.f);
 	TestTrue(TEXT("rau bremst staerker als mittel"), Rough.Value < Moderate.Value);
 	TestTrue(TEXT("kleines Boot ist staerker betroffen als ein grosses Schiff"), Rough.Key < Rough.Value);
+	return true;
+}
+
+
+// B-M2: Kleinfahrzeuge - Schlauchboot und Sturmboot, Tiefgang und Plaetze
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaSmallCraftTest, "MilSim.Core.Sea.SmallCraft",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaSmallCraftTest::RunTest(const FString& Parameters)
+{
+	auto Load = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+	};
+	const UMilVehicleDefinition* Inflatable = Load(TEXT("DA_Vehicle_Inflatable"));
+	const UMilVehicleDefinition* Assault = Load(TEXT("DA_Vehicle_AssaultBoat"));
+	const UMilVehicleDefinition* Patrol = Load(TEXT("DA_Vehicle_PatrolBoat"));
+	if (!TestTrue(TEXT("Kleinfahrzeuge geladen"), Inflatable && Assault && Patrol))
+	{
+		return false;
+	}
+	for (const UMilVehicleDefinition* Boat : { Inflatable, Assault })
+	{
+		TestTrue(TEXT("ist ein Wasserfahrzeug"), Boat->Category == EMilVehicleCategory::Water);
+		TestTrue(TEXT("hat einen Tiefgang"), Boat->Movement.DraftCm > 0.f);
+		TestTrue(TEXT("hat Plaetze"), Boat->Seats.Num() >= 7);
+	}
+	AddInfo(FString::Printf(TEXT("Tiefgang: Schlauchboot %.0f cm (%d Plaetze), Sturmboot %.0f cm (%d Plaetze)"),
+		Inflatable->Movement.DraftCm, Inflatable->Seats.Num(), Assault->Movement.DraftCm, Assault->Seats.Num()));
+	TestTrue(TEXT("Schlauchboot geht flacher als das Sturmboot"), Inflatable->Movement.DraftCm < Assault->Movement.DraftCm);
+	TestTrue(TEXT("Sturmboot ist schneller als das Schlauchboot"), Assault->Movement.MaxSpeed > Inflatable->Movement.MaxSpeed);
+	TestTrue(TEXT("Sturmboot nimmt mehr Soldaten mit"), Assault->Seats.Num() > Inflatable->Seats.Num());
+	// Der Wendekreis waechst mit der Groesse
+	TestTrue(TEXT("groesseres Boot wendet weiter"), Assault->Movement.TurnRadius > Inflatable->Movement.TurnRadius);
+	return true;
+}
+
+
+// B-M3: Amphibische Landung - Landungsboot mit Fahrzeugdeck, Schwimmpanzer
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaAmphibiousTest, "MilSim.Core.Sea.Amphibious",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaAmphibiousTest::RunTest(const FString& Parameters)
+{
+	auto Load = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+	};
+	const UMilVehicleDefinition* Craft = Load(TEXT("DA_Vehicle_LandingCraft"));
+	const UMilVehicleDefinition* Amphibious = Load(TEXT("DA_Vehicle_AmphibiousAPC"));
+	const UMilVehicleDefinition* Tank = Load(TEXT("DA_Vehicle_Tank"));
+	if (!TestTrue(TEXT("Landungsboot und Schwimmpanzer geladen"), Craft && Amphibious))
+	{
+		return false;
+	}
+	AddInfo(FString::Printf(TEXT("Landungsboot: %d Fahrzeugplatz, bis %.0f t, Tiefgang %.0f cm, %d Sitze"),
+		Craft->Cargo.VehicleBays, Craft->Cargo.MaxVehicleWeightTons, Craft->Movement.DraftCm, Craft->Seats.Num()));
+	TestTrue(TEXT("Landungsboot hat ein Fahrzeugdeck"), Craft->Cargo.VehicleBays > 0);
+	TestTrue(TEXT("Landungsboot hat eine Gewichtsgrenze"), Craft->Cargo.MaxVehicleWeightTons > 0.f);
+	TestTrue(TEXT("Landungsboot geht tiefer als ein Sturmboot"), Craft->Movement.DraftCm > 60.f);
+	TestTrue(TEXT("Landungsboot nimmt eine Gruppe mit"), Craft->Seats.Num() >= 10);
+
+	TestTrue(TEXT("Schwimmpanzer ist amphibisch"), Amphibious->Movement.bAmphibious);
+	TestTrue(TEXT("Schwimmpanzer ist ein Landfahrzeug"), Amphibious->Category == EMilVehicleCategory::Land);
+	TestTrue(TEXT("im Wasser langsamer"), Amphibious->Movement.AmphibiousSpeedFactor < 1.f);
+	TestTrue(TEXT("Schwimmpanzer passt auf das Landungsboot"),
+		Amphibious->WeightTons <= Craft->Cargo.MaxVehicleWeightTons);
+	if (Tank)
+	{
+		AddInfo(FString::Printf(TEXT("Kampfpanzer %.0f t gegen Grenze %.0f t"), Tank->WeightTons, Craft->Cargo.MaxVehicleWeightTons));
+		TestTrue(TEXT("Kampfpanzer ist zu schwer fuer das Landungsboot"), Tank->WeightTons > Craft->Cargo.MaxVehicleWeightTons);
+		TestFalse(TEXT("Kampfpanzer schwimmt nicht"), Tank->Movement.bAmphibious);
+	}
+	return true;
+}
+
+
+// B-M4: Schiffsschaden - Wassereinbruch, Leckabwehr, Sinken, Schiffbruechige
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaDamageTest, "MilSim.Core.Sea.ShipDamage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaDamageTest::RunTest(const FString& Parameters)
+{
+	const UMilVehicleDefinition* Corvette = LoadObject<UMilVehicleDefinition>(nullptr,
+		TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Corvette.DA_Vehicle_Corvette"));
+	if (!TestNotNull(TEXT("Korvette geladen"), Corvette))
+	{
+		return false;
+	}
+	static const FGameplayTag Hull = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleZone.Hull"));
+	const int32 HullZone = Corvette->FindZone(Hull);
+	AddInfo(FString::Printf(TEXT("Korvette: %d Zonen, Rumpf %d mit %.0f LP, Tiefgang %.0f cm, Wendekreis %.0f m"),
+		Corvette->Zones.Num(), HullZone, HullZone != INDEX_NONE ? Corvette->Zones[HullZone].MaxHealth : 0.f,
+		Corvette->Movement.DraftCm, Corvette->Movement.TurnRadius / 100.f));
+	TestTrue(TEXT("Korvette hat eine Rumpfzone"), HullZone != INDEX_NONE);
+	TestTrue(TEXT("Rumpf haelt mehr aus als der Antrieb"),
+		Corvette->Zones[HullZone].MaxHealth > Corvette->Zones[Corvette->FindZone(
+			FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleZone.Mobility")))].MaxHealth);
+	TestTrue(TEXT("Korvette braucht Fahrwasser"), Corvette->Movement.DraftCm >= 200.f);
+	TestTrue(TEXT("Korvette wendet weit"), Corvette->Movement.TurnRadius > 10000.f);
+
+	// Rechenprobe der Grenzwerte: ohne Leckabwehr sinkt ein Schiff mit offenem Rumpf, mit voller Besatzung nicht
+	const float LeakFull = UMilSeaSubsystem::FloodPerSecond;			// Rumpf ganz zerschossen
+	const float Control = UMilSeaSubsystem::ControlPerSecond;			// volle Besatzung
+	AddInfo(FString::Printf(TEXT("Wassereinbruch %.4f/s gegen Leckabwehr %.4f/s"), LeakFull, Control));
+	TestTrue(TEXT("volles Leck ist staerker als die Leckabwehr"), LeakFull > Control);
+	TestTrue(TEXT("ein halbes Leck haelt die Besatzung"), LeakFull * 0.5f < Control);
+	TestTrue(TEXT("Sinken dauert eine Weile"), UMilSeaSubsystem::SinkSeconds >= 30.f);
+	TestTrue(TEXT("Schiffbruechige halten sich einige Minuten"), UMilSeaSubsystem::SwimSeconds >= 120.f);
+	return true;
+}
+
+
+// B-M4 (im Spiel): Eine Korvette mit zerschossenem Rumpf nimmt Wasser, sinkt und hinterlaesst Schiffbruechige;
+// ein unbeschaedigtes Schiff bleibt oben.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaSinkingTest, "MilSim.Game.Integration.SeaSinking",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaSinkingTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilVehicleSubsystem* Vehicles = World ? World->GetSubsystem<UMilVehicleSubsystem>() : nullptr;
+		UMilSeaSubsystem* Sea = World ? World->GetSubsystem<UMilSeaSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (!Vehicles || !Sea || !Simulation)
+		{
+			return false;
+		}
+		const UMilVehicleDefinition* Corvette = LoadObject<UMilVehicleDefinition>(nullptr,
+			TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Corvette.DA_Vehicle_Corvette"));
+		if (!TestNotNull(TEXT("Korvette geladen"), Corvette))
+		{
+			return true;
+		}
+		FMilVehicleSpawnParams Params;
+		Params.Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		Params.Location = FVector(-8000.f, 0.f, 0.f);
+		const FMilVehicleId Damaged = Vehicles->CreateVehicle(*Corvette, Params);
+		Params.Location = FVector(-8000.f, 3000.f, 0.f);
+		const FMilVehicleId Intact = Vehicles->CreateVehicle(*Corvette, Params);
+		if (!TestTrue(TEXT("zwei Korvetten erzeugt"), Damaged.IsValid() && Intact.IsValid()))
+		{
+			return true;
+		}
+		// Rumpf der ersten Korvette zerschiessen
+		FMilVehicleStore& Store = Vehicles->GetStoreMutable();
+		static const FGameplayTag Hull = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleZone.Hull"));
+		const int32 HullZone = Corvette->FindZone(Hull);
+		Store.FindRuntimeMutable(Damaged)->ZoneHealth[HullZone] = 0.f;
+
+		Simulation->RunStepsImmediately(20);	// eine Sekunde: Schiffe sind angemeldet
+		const FMilShipState* State = Sea->FindShip(Damaged);
+		if (!TestNotNull(TEXT("Schiff gefuehrt"), State))
+		{
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Besatzung der Korvette: %d"), State->CrewTotal));
+		TestTrue(TEXT("Besatzung zahlenmaessig gefuehrt"), State->CrewTotal > 0);
+
+		// Sechs Minuten laufen lassen: Das Leck ist groesser als die Leckabwehr (0,012 gegen 0,008 je Sekunde),
+		// der Wassereinbruch braucht rund 250 s bis zur Schwelle und das Sinken noch einmal eine Minute.
+		Simulation->RunStepsImmediately(20 * 360);
+		State = Sea->FindShip(Damaged);
+		const FMilShipState* IntactState = Sea->FindShip(Intact);
+		AddInfo(FString::Printf(TEXT("Nach 6 min: Wassereinbruch %.2f, sinkt %d, zerstoert %d, Schiffbruechige %d; unbeschaedigt: Wasser %.2f"),
+			State->Flooding, State->bSinking ? 1 : 0, Store.FindState(Damaged)->bDestroyed ? 1 : 0, State->CrewInWater,
+			IntactState ? IntactState->Flooding : -1.f));
+		TestTrue(TEXT("zerschossener Rumpf nimmt Wasser"), State->Flooding > 0.5f);
+		TestTrue(TEXT("Schiff sinkt"), State->bSinking);
+		TestTrue(TEXT("Schiff ist untergegangen"), Store.FindState(Damaged)->bDestroyed);
+		TestTrue(TEXT("Schiffbruechige im Wasser"), State->CrewInWater > 0);
+		if (IntactState)
+		{
+			TestEqual(TEXT("unbeschaedigtes Schiff nimmt kein Wasser"), IntactState->Flooding, 0.f);
+			TestFalse(TEXT("unbeschaedigtes Schiff sinkt nicht"), IntactState->bSinking);
+		}
+		// Aufnehmen: ein Boot nimmt Schiffbruechige an Bord
+		const int32 Rescued = Sea->RescueFrom(Damaged, 10);
+		AddInfo(FString::Printf(TEXT("Gerettet: %d"), Rescued));
+		TestTrue(TEXT("Schiffbruechige lassen sich aufnehmen"), Rescued > 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+
+// B-M5/B-M6: Schiffsabwehr, Radar und Sonar, Landungsschiff und Fregatte
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaShipsTest, "MilSim.Core.Sea.Ships",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaShipsTest::RunTest(const FString& Parameters)
+{
+	auto Load = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+	};
+	const UMilVehicleDefinition* Corvette = Load(TEXT("DA_Vehicle_Corvette"));
+	const UMilVehicleDefinition* Frigate = Load(TEXT("DA_Vehicle_Frigate"));
+	const UMilVehicleDefinition* LandingShip = Load(TEXT("DA_Vehicle_LandingShip"));
+	const UMilVehicleDefinition* LandingCraft = Load(TEXT("DA_Vehicle_LandingCraft"));
+	if (!TestTrue(TEXT("Schiffe geladen"), Corvette && Frigate && LandingShip && LandingCraft))
+	{
+		return false;
+	}
+	AddInfo(FString::Printf(TEXT("Fregatte: Besatzung %d, Nahbereichsabwehr %.0f %%, %d Taeuschkoerper, Radar %.0f km, Sonar %.1f km, Deck %d"),
+		Frigate->Ship.CrewComplement, Frigate->Ship.CloseInChance * 100.f, Frigate->Ship.Decoys,
+		Frigate->Ship.SurfaceRadarRange / 100000.f, Frigate->Ship.SonarRange / 100000.f, Frigate->Ship.bHelicopterDeck ? 1 : 0));
+
+	// B-M5: Abwehr und Sensoren
+	TestTrue(TEXT("Fregatte wehrt besser ab als die Korvette"), Frigate->Ship.CloseInChance > Corvette->Ship.CloseInChance);
+	TestTrue(TEXT("Fregatte hat mehr Taeuschkoerper"), Frigate->Ship.Decoys > Corvette->Ship.Decoys);
+	TestTrue(TEXT("Fregatte sieht weiter"), Frigate->Ship.SurfaceRadarRange > Corvette->Ship.SurfaceRadarRange);
+	TestTrue(TEXT("Fregatte hat Sonar"), Frigate->Ship.SonarRange > 0.f);
+	TestEqual(TEXT("Korvette ohne Sonar"), Corvette->Ship.SonarRange, 0.f);
+
+	// B-M6: Landungsschiff nimmt Landungsboote auf, hat ein Hubschrauberdeck
+	AddInfo(FString::Printf(TEXT("Landungsschiff: %d Plaetze im Dock bis %.0f t, Landungsboot wiegt %.0f t"),
+		LandingShip->Cargo.VehicleBays, LandingShip->Cargo.MaxVehicleWeightTons, LandingCraft->WeightTons));
+	TestTrue(TEXT("Landungsschiff hat ein Dock"), LandingShip->Cargo.VehicleBays >= 2);
+	TestTrue(TEXT("Landungsboot passt hinein"), LandingCraft->WeightTons <= LandingShip->Cargo.MaxVehicleWeightTons);
+	TestTrue(TEXT("Landungsschiff hat ein Hubschrauberdeck"), LandingShip->Ship.bHelicopterDeck);
+	TestTrue(TEXT("Besatzung zahlenmaessig gefuehrt"), LandingShip->Ship.CrewComplement > LandingShip->Seats.Num());
+
+	// Tiefgang steigt mit der Groesse: Schlauchboot < Sturmboot < Landungsboot < Korvette < Fregatte
+	const UMilVehicleDefinition* Inflatable = Load(TEXT("DA_Vehicle_Inflatable"));
+	const UMilVehicleDefinition* Assault = Load(TEXT("DA_Vehicle_AssaultBoat"));
+	if (Inflatable && Assault)
+	{
+		TestTrue(TEXT("Tiefgang waechst mit der Groesse"),
+			Inflatable->Movement.DraftCm < Assault->Movement.DraftCm
+			&& Assault->Movement.DraftCm < LandingCraft->Movement.DraftCm
+			&& LandingCraft->Movement.DraftCm < Corvette->Movement.DraftCm
+			&& Corvette->Movement.DraftCm < Frigate->Movement.DraftCm);
+	}
+	return true;
+}
+
+// B-M7: Seeminen - Grundminen treffen nur Schiffe mit Tiefgang, Ankertauminen jedes Boot; Sonar klaert auf
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaMinesTest, "MilSim.Game.Integration.SeaMines",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaMinesTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilSeaSubsystem* Sea = World ? World->GetSubsystem<UMilSeaSubsystem>() : nullptr;
+		if (!Engineering || !Sea)
+		{
+			return false;
+		}
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FVector At(-9000.f, 2000.f, 0.f);
+		const int32 Ground = Engineering->AddNavalMinefield(At, FVector2D(2000.f, 2000.f), 0.f, Red, 20, 200.f);
+		const int32 Moored = Engineering->AddNavalMinefield(At + FVector(6000.f, 0.f, 0.f), FVector2D(2000.f, 2000.f), 0.f, Red, 20, 0.f);
+		TestTrue(TEXT("zwei Seeminensperren angelegt"), Ground != INDEX_NONE && Moored != INDEX_NONE);
+		TestTrue(TEXT("der Leger kennt sie"), Engineering->IsMinefieldKnownBy(Ground, Red));
+		TestFalse(TEXT("die Gegenseite kennt sie nicht"), Engineering->IsMinefieldKnownBy(Ground, Blue));
+
+		// Sonar klaert auf: eine Fregatte in Reichweite macht die Sperre bekannt
+		const int32 Revealed = Engineering->RevealNavalMinefields(At, 600000.f, Blue);
+		AddInfo(FString::Printf(TEXT("Sonar erkennt %d Sperren"), Revealed));
+		TestTrue(TEXT("Sonar erkennt die Sperren"), Revealed >= 1);
+		TestTrue(TEXT("danach bekannt"), Engineering->IsMinefieldKnownBy(Ground, Blue));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	return true;
 }
