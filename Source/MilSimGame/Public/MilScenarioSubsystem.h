@@ -8,6 +8,7 @@
 #include "MilScenarioSubsystem.generated.h"
 
 class UMilOrgTemplate;
+struct FMilSavedScenario;
 
 // Szenarioaufbau (Kapitel F1, F1-M1): baut eine Gefechtsaufstellung in der geladenen Karte auf - Kraefte je Seite zusammenhaengend im
 // Aufstellungsraum (spaeter Standardformationen und Platzierungsphase, F1-M6), aufsitzen, KI-Auftraege, Szenario-Optionen; danach
@@ -58,6 +59,12 @@ public:
 	float SeaStateSpeedFactor(float WeightTons) const;
 	// nur fuer Tests: Aufstellung setzen, ohne sie aufzubauen
 	void SetSetupForTest(const FMilScenarioSetup& InSetup) { Setup = InSetup; }
+
+	// Speichern und Laden (SL-M2): Stand des Szenarios sichern bzw. zurueckholen. Die Aufstellung selbst
+	// (FMilScenarioSetup) wandert daneben als JSON in den Spielstand; hier geht es um das, was beim Aufbau und im
+	// Verlauf entsteht - Zeit, Siegstand, Anfangsstaerken, Verbaende je Seite, Raeume.
+	void CaptureState(FMilSavedScenario& Out) const;
+	void RestoreState(const FMilSavedScenario& In);
 
 private:
 	FMilScenarioSetup Setup;

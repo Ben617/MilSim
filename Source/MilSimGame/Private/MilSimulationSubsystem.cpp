@@ -30,6 +30,7 @@
 #include "MilVehicleRepresentation.h"
 #include "MilMovementSubsystem.h"
 #include "MilRepresentationSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilSimLog.h"
 #include "HAL/IConsoleManager.h"
 #include "MilSimProfiling.h"
@@ -309,6 +310,16 @@ void UMilSimulationSubsystem::StepSimulation(float StepSeconds)
 	}
 	Profiler.EndStep();
 	++SimulatedSteps;
+
+	// Speichern jederzeit, Stand am Taktende (SL-M2): Der Schritt ist vollstaendig durchgelaufen, erst jetzt ist
+	// der Zustand in sich stimmig. Ein vorgemerkter Spielstand wird deshalb genau hier geschrieben.
+	if (UMilSaveSubsystem* Saves = GetWorld() ? GetWorld()->GetSubsystem<UMilSaveSubsystem>() : nullptr)
+	{
+		if (Saves->HasPendingSave())
+		{
+			Saves->ProcessPendingSave();
+		}
+	}
 }
 
 TStatId UMilSimulationSubsystem::GetStatId() const

@@ -2,10 +2,15 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
 #include "MilSaveGame.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSimSettings.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 #include "MilVehicleSubsystem.h"
+#include "MilWorldDescription.h"
+#include "MilWorldGenerator.h"
+#include "MilWorldSubsystem.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -148,6 +153,157 @@ bool FMilSaveLoadCoreTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// SL-M2: Welt und Szenario im Spielstand. Die Welt wird zur Laufzeit erzeugt und danach bearbeitet (wie im
+// Karteneditor) - aus dem Startwert allein waere sie nicht mehr zurueckzuholen, also muss sie im Spielstand
+// stehen. Geprueft wird, dass nach dem Laden dieselbe Karte dasteht und der Szenariostand stimmt.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSaveLoadWorldTest, "MilSim.Game.Integration.SaveLoadWorld",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSaveLoadWorldTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilWorldSubsystem* WorldSystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilSaveSubsystem* Saves = W ? W->GetSubsystem<UMilSaveSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!Scenario || !WorldSystem || !Saves || !Simulation || !Instance)
+		{
+			return false;
+		}
+		// Welt erzeugen und bearbeiten, wie es der Karteneditor tut
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(Settings->GeneratedMapInfo.ToString());
+		Setup.bGenerateWorld = true;
+		Setup.World.Seed = 4242;
+		Setup.World.SizeMetersX = 1500.f;
+		Setup.World.SizeMetersY = 1500.f;
+		Setup.Options.bPlacementPhase = false;
+		FMilScenarioForce Force;
+		Force.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad");
+		Setup.Sides[0].Forces = { Force };
+		Setup.Sides[1].Forces = { Force };
+
+		UMilWorldDescription* Edited = NewObject<UMilWorldDescription>(Instance);
+		UMilWorldGenerator::GenerateWorld(Edited, MilSim::Scenario::MakeGenParams(Setup.World));
+		Edited->AddRoad({ FVector2D(-70000.f, 30000.f), FVector2D(70000.f, 30000.f) }, 1, 700.f, true);
+		Edited->AddHill(FVector2D(20000.f, -20000.f), 15000.f, 4000.f);	// Aenderung, die kein Startwert hergibt
+		Instance->SetEditedWorld(Edited);
+
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error)))
+		{
+			Instance->SetEditedWorld(nullptr);
+			return true;
+		}
+		Simulation->RunStepsImmediately(20);
+
+		// Merkmale der Welt und des Szenarios vor dem Speichern
+		const int32 RoadsBefore = WorldSystem->GetDescription()->Roads.Num();
+		const int32 StructuresBefore = WorldSystem->GetDescription()->Structures.Num();
+		const FVector Probes[] = { FVector(20000.f, -20000.f, 0.f), FVector(0.f, 0.f, 0.f), FVector(-40000.f, 25000.f, 0.f),
+			FVector(60000.f, 60000.f, 0.f), FVector(-60000.f, -60000.f, 0.f) };
+		TArray<float> HeightsBefore;
+		for (const FVector& Probe : Probes)
+		{
+			HeightsBefore.Add(WorldSystem->GetHeightAt(Probe));
+		}
+		// Verstrichene Zeit setzen: RunStepsImmediately treibt den Tick des Szenarios nicht, sonst stuende hier 0
+		// und die Pruefung nach dem Laden waere nichtssagend.
+		{
+			FMilSavedScenario Pre;
+			Scenario->CaptureState(Pre);
+			Pre.Elapsed = 137.5f;
+			Scenario->RestoreState(Pre);
+		}
+		const float ElapsedBefore = Scenario->GetElapsedSeconds();
+		const int32 StrengthBefore = Scenario->GetInitialStrength(0);
+		const int32 ZonesBefore = Scenario->GetZones().Num();
+		const int64 StepsBefore = Simulation->GetSimulatedSteps();
+
+		// Speichern am Taktende: vormerken, einen Schritt laufen lassen, danach muss der Stand liegen
+		const FString Slot = TEXT("MilSimTest_SL2");
+		Saves->RequestSave(Slot, TEXT("Welt und Szenario"));
+		TestTrue(TEXT("Speichern ist vorgemerkt"), Saves->HasPendingSave());
+		Simulation->RunStepsImmediately(1);
+		TestFalse(TEXT("nach dem Schritt ist nichts mehr vorgemerkt"), Saves->HasPendingSave());
+		if (!TestTrue(TEXT("Spielstand liegt vor"), UMilSaveSubsystem::SlotExists(Slot)))
+		{
+			Instance->SetEditedWorld(nullptr);
+			return true;
+		}
+
+		// Welt verwerfen und eine andere bauen - so, wie es nach einem Neustart waere
+		UMilWorldDescription* Other = NewObject<UMilWorldDescription>(Instance);
+		FMilWorldGenSetup OtherSetup = Setup.World;
+		OtherSetup.Seed = 99;
+		UMilWorldGenerator::GenerateWorld(Other, MilSim::Scenario::MakeGenParams(OtherSetup));
+		WorldSystem->Build(Other);
+		TestNotEqual(TEXT("die Welt ist jetzt eine andere"), WorldSystem->GetHeightAt(Probes[0]), HeightsBefore[0]);
+		// Auch den Szenariostand verfaelschen, sonst prueft der Vergleich nach dem Laden nichts
+		{
+			FMilSavedScenario Wrong;
+			Wrong.bBuilt = true;
+			Wrong.Elapsed = 999.f;
+			Wrong.InitialStrengthBlue = 1;
+			Scenario->RestoreState(Wrong);
+		}
+		TestEqual(TEXT("Raeume sind weg"), Scenario->GetZones().Num(), 0);
+
+		// Laden
+		FString Reason;
+		const bool bLoaded = Saves->LoadFromSlot(Slot, &Reason);
+		if (!TestTrue(FString::Printf(TEXT("Spielstand geladen (%s)"), *Reason), bLoaded))
+		{
+			UMilSaveSubsystem::DeleteSlot(Slot);
+			Instance->SetEditedWorld(nullptr);
+			return true;
+		}
+
+		// Dieselbe Karte
+		const UMilWorldDescription* After = WorldSystem->GetDescription();
+		if (TestNotNull(TEXT("Welt nach dem Laden vorhanden"), After))
+		{
+			AddInfo(FString::Printf(TEXT("Welt vor dem Speichern: %d Strassen, %d Bauwerke; nach dem Laden: %d / %d"),
+				RoadsBefore, StructuresBefore, After->Roads.Num(), After->Structures.Num()));
+			TestEqual(TEXT("gleiche Zahl Strassen"), After->Roads.Num(), RoadsBefore);
+			TestEqual(TEXT("gleiche Zahl Bauwerke"), After->Structures.Num(), StructuresBefore);
+			for (int32 i = 0; i < UE_ARRAY_COUNT(Probes); ++i)
+			{
+				TestTrue(FString::Printf(TEXT("gleiche Hoehe an Probe %d (%.0f statt %.0f)"), i,
+					WorldSystem->GetHeightAt(Probes[i]), HeightsBefore[i]),
+					FMath::IsNearlyEqual(WorldSystem->GetHeightAt(Probes[i]), HeightsBefore[i], 1.f));
+			}
+			TestEqual(TEXT("Strassen wieder gebaut"), WorldSystem->NumBuiltRoads(), RoadsBefore);
+		}
+
+		// Szenariostand
+		AddInfo(FString::Printf(TEXT("Szenario vor dem Speichern: %.1f s, Anfangsstaerke Blau %d, %d Raeume; nach dem Laden: %.1f s / %d / %d"),
+			ElapsedBefore, StrengthBefore, ZonesBefore, Scenario->GetElapsedSeconds(), Scenario->GetInitialStrength(0), Scenario->GetZones().Num()));
+		TestEqual(TEXT("Anfangsstaerke wiederhergestellt"), Scenario->GetInitialStrength(0), StrengthBefore);
+		TestEqual(TEXT("Aufstellungsraeume wiederhergestellt"), Scenario->GetZones().Num(), ZonesBefore);
+		TestTrue(TEXT("verstrichene Zeit wiederhergestellt"), FMath::IsNearlyEqual(Scenario->GetElapsedSeconds(), ElapsedBefore, 0.2f));
+		TestTrue(TEXT("die Zeit war nicht von vornherein gleich"), ElapsedBefore > 100.f);
+		TestTrue(TEXT("Aufstellung wieder da"), Scenario->GetSetup().bGenerateWorld && Scenario->GetSetup().World.Seed == 4242);
+		TestTrue(TEXT("Schrittzaehler fortgesetzt"), Simulation->GetSimulatedSteps() >= StepsBefore);
+
+		UMilSaveSubsystem::DeleteSlot(Slot);
+		Instance->SetEditedWorld(nullptr);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }
 

@@ -5,12 +5,17 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilScenarioSetup.h"
 #include "MilVehicleStore.h"
 #include "MilSaveGame.generated.h"
 
 class UMilUnitSubsystem;
 class UMilVehicleSubsystem;
 class UMilOrganizationSubsystem;
+class UMilScenarioSubsystem;
+class UMilSimulationSubsystem;
+class UMilWorldSubsystem;
+class UMilWorldDescription;
 
 // Speichern und Laden (Kapitel SL, SL-M1): Ein Spielstand haelt den Zustand der Simulation, nicht die Darstellung.
 // Einheiten und Gliederung sind reflektierte Datentypen mit SaveGame-Feldern und werden als Archiv abgelegt; der
@@ -18,6 +23,25 @@ class UMilOrganizationSubsystem;
 //
 // Grundsaetze (docs/CONCEPT_SAVELOAD.md): dauerhafte IDs bleiben erhalten, nach dem Laden werden ID-Tabellen und
 // ID-Allokatoren nachgezogen, und das Format nennt seine Version.
+
+// Stand des Szenarios (SL-M2): was der Szenarioaufbau nach dem Aufbau fuehrt - Zeit, Siegstand, Anfangsstaerken,
+// die obersten Verbaende je Seite und die Aufstellungsraeume. Die Aufstellung selbst (Karte, Kraefte, Optionen,
+// Weltparameter) steht als JSON daneben, weil FMilScenarioSetup schon einen JSON-Weg hat.
+USTRUCT()
+struct FMilSavedScenario
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) bool bBuilt = false;
+	UPROPERTY(SaveGame) float Elapsed = 0.f;
+	UPROPERTY(SaveGame) bool bDecided = false;
+	UPROPERTY(SaveGame) int32 Winner = INDEX_NONE;
+	UPROPERTY(SaveGame) int32 InitialStrengthBlue = 0;
+	UPROPERTY(SaveGame) int32 InitialStrengthRed = 0;
+	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsBlue;
+	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsRed;
+	UPROPERTY(SaveGame) TArray<FMilDeploymentZone> Zones;
+};
 
 // Ein Fahrzeug im Spielstand
 USTRUCT()
@@ -70,6 +94,26 @@ public:
 	UPROPERTY(SaveGame) TArray<uint8> OrganizationData;
 
 	UPROPERTY(SaveGame) TArray<FMilSavedVehicle> Vehicles;
+
+	// --- SL-M2: Welt und Szenario ---
+
+	// Aufstellung als JSON (Karte, Seiten und Kraefte, Optionen, Siegbedingung, Startwert und Parameter der Welt)
+	UPROPERTY(SaveGame) FString ScenarioJson;
+
+	UPROPERTY(SaveGame) FMilSavedScenario Scenario;
+
+	// Verstrichene Zeit und Takt: Der Schrittzaehler steuert die Staffelung des Simulations-LOD; ohne ihn liefe
+	// die Staffelung nach dem Laden anders als vorher.
+	UPROPERTY(SaveGame) int64 SimulatedSteps = 0;
+
+	// Welt: Liegt die Weltbeschreibung als Asset vor, steht hier nur ihr Pfad. Eine zur Laufzeit erzeugte oder im
+	// Karteneditor bearbeitete Beschreibung gehoert dagegen in den Spielstand - sie laesst sich aus dem Startwert
+	// allein nicht zurueckholen, sobald jemand sie bearbeitet hat. Sie wird gepackt abgelegt (zlib).
+	UPROPERTY(SaveGame) FString WorldAssetPath;
+	UPROPERTY(SaveGame) bool bWorldEmbedded = false;
+	UPROPERTY(SaveGame) TArray<uint8> WorldData;
+	// Groesse der Weltbeschreibung vor dem Packen, nur zur Anzeige
+	UPROPERTY(SaveGame) int32 WorldRawBytes = 0;
 };
 
 // Speichern und Laden zur Laufzeit (SL-M1)
@@ -87,8 +131,22 @@ public:
 	bool SaveToSlot(const FString& SlotName, const FString& DisplayName = FString());
 
 	// Spielstand anwenden bzw. aus einem Platz laden. Der Zustand der Simulation wird dabei ersetzt.
+	// Die Karte muss dieselbe sein - ein Spielstand einer anderen Karte wird abgelehnt (der Kartenwechsel kommt
+	// mit der Oberflaeche in SL-M4).
 	bool ApplySnapshot(const UMilSaveGame& Save, FString* OutReason = nullptr);
 	bool LoadFromSlot(const FString& SlotName, FString* OutReason = nullptr);
+
+	// Speichern jederzeit, Stand am Taktende (Entscheidung des Benutzers 2026-10-26): Der Wunsch wird vorgemerkt
+	// und vom Simulationssubsystem nach dem naechsten vollstaendigen Schritt ausgefuehrt, damit kein halb
+	// ausgefuehrter Schritt im Spielstand landet. Ergebnis im Protokoll und ueber WasLastRequestSaved abfragbar.
+	void RequestSave(const FString& SlotName, const FString& DisplayName = FString());
+	bool HasPendingSave() const { return bPendingSave; }
+	// Vom Simulationssubsystem am Ende eines Schritts aufgerufen; true, wenn dabei gespeichert wurde
+	bool ProcessPendingSave();
+
+	// Kartenpaket ohne das Praefix der Editor-Vorschau (UEDPIE_0_...), damit ein im Editor gezogener Stand auch
+	// im fertigen Spiel zur Karte passt
+	static FString NormalizeMapPackage(const FString& Package);
 
 	static bool SlotExists(const FString& SlotName);
 	static bool DeleteSlot(const FString& SlotName);
@@ -97,4 +155,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+
+	// Welt, die aus einem Spielstand entstanden ist (haelt sie am Leben, solange die Karte laeuft)
+	UPROPERTY(Transient) TObjectPtr<UMilWorldDescription> LoadedWorld;
+
+	bool bPendingSave = false;
+	FString PendingSlot;
+	FString PendingDisplayName;
 };

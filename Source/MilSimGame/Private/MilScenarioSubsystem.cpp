@@ -14,6 +14,7 @@
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilSimulationSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilUnitSubsystem.h"
 
 bool UMilScenarioSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -583,4 +584,33 @@ float UMilScenarioSubsystem::SeaStateSpeedFactor(float WeightTons) const
 	}
 	const float Small = 1.f - FMath::Clamp(WeightTons / 500.f, 0.f, 1.f);	// 1 = winziges Boot, 0 = grosses Schiff
 	return FMath::Clamp(Base - (1.f - Base) * 0.5f * Small, 0.2f, 1.f);
+}
+
+void UMilScenarioSubsystem::CaptureState(FMilSavedScenario& Out) const
+{
+	Out.bBuilt = bBuilt;
+	Out.Elapsed = Elapsed;
+	Out.bDecided = bDecided;
+	Out.Winner = Winner;
+	Out.InitialStrengthBlue = InitialStrength[0];
+	Out.InitialStrengthRed = InitialStrength[1];
+	Out.OrgsBlue = SideOrgs[0];
+	Out.OrgsRed = SideOrgs[1];
+	Out.Zones = Zones;
+}
+
+void UMilScenarioSubsystem::RestoreState(const FMilSavedScenario& In)
+{
+	bBuilt = In.bBuilt;
+	Elapsed = In.Elapsed;
+	bDecided = In.bDecided;
+	Winner = In.Winner;
+	InitialStrength[0] = In.InitialStrengthBlue;
+	InitialStrength[1] = In.InitialStrengthRed;
+	SideOrgs[0] = In.OrgsBlue;
+	SideOrgs[1] = In.OrgsRed;
+	Zones = In.Zones;
+	// Die Platzierungsphase ist nach dem Laden vorbei: Ein Spielstand haelt ein laufendes Gefecht, kein Aufstellen.
+	bPlacementPhase = false;
+	VictoryTimer = 0.f;
 }

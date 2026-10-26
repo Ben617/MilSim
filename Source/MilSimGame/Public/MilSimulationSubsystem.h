@@ -72,6 +72,9 @@ public:
 	// zaehlen sie ab Weltstart (dort laufen vor dem Erzeugen je nach Ladezeit unterschiedlich viele leere Schritte).
 	void ResetStepPhase();
 	int64 GetSimulatedSteps() const { return SimulatedSteps; }
+	// Nach dem Laden eines Spielstands (SL-M2): Schrittzaehler fortsetzen, damit die Staffelung des
+	// Simulations-LOD dieselbe bleibt wie vor dem Speichern.
+	void SetSimulatedStepsAfterLoad(int64 Steps) { SimulatedSteps = Steps; }
 
 private:
 	void StepSimulation(float StepSeconds);
