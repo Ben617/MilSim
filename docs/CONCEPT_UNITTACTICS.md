@@ -172,14 +172,18 @@ umgesetzt) und die **Gefechtsstreifen der Befehlsketten**. Beide gehören zu UT-
 
 ---
 
-## 6. Offene Entscheidungen
+## 6. Entscheidungen und offene Punkte
 
-1. **Befehl oder Profil – was gilt?** Vorschlag: Der Befehl schlägt das Profil; das Profil füllt nur, was der
-   Befehl offenlässt („vorsichtiger Angriff" ist auch für eine aggressive Einheit vorsichtig, aber sie geht
-   innerhalb dessen zügiger vor).
-2. **Wo hängt das Profil?** An der Einheit, am Verband oder an beidem? Vorschlag: am **Verband**, mit Vererbung
-   nach unten und der Möglichkeit, es für einen Unterverband zu überschreiben. Ein Profil je einzelnem Soldaten
-   wäre Mikromanagement.
+**Entschieden (Benutzer, 2026-10-26):**
+
+1. **Der Befehl schlägt das Profil.** Das Profil füllt nur, was der Befehl offenlässt: „Vorsichtiger Angriff"
+   ist auch für eine aggressive Einheit vorsichtig – sie geht innerhalb dessen zügiger vor, sucht seltener
+   Deckung und hält länger durch, bricht den Befehl aber nicht.
+2. **Das Profil hängt am Verband**, wird nach unten vererbt und kann für einen Unterverband überschrieben
+   werden. Kein Profil je einzelnem Soldaten.
+
+**Noch offen:**
+
 3. **Profil als Data Asset oder freie Werte?** Vorschlag: **beides** – benannte Vorlagen als Data Asset
    („Vorsichtig", „Standard", „Draufgänger") und die Möglichkeit, einzelne Parameter davon abweichend zu setzen.
 4. **Umfang zuerst:** Soll ich UT-M1 bis UT-M3 (Profil und Angriffsvarianten) als ersten Block bauen und

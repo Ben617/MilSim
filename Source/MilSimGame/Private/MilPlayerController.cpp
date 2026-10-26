@@ -1,5 +1,11 @@
 #include "MilPlayerController.h"
 #include "MilScenarioSubsystem.h"
+#include "MilCoverSubsystem.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilOrderSubsystem.h"
+#include "MilMoraleSubsystem.h"
+#include "MilSelectionStats.h"
+#include "SMilUnitPanel.h"
 #include "SMilPauseMenu.h"
 #include "SMilPlacementBar.h"
 #include "MilVehicleSubsystem.h"
@@ -1389,6 +1395,17 @@ void AMilPlayerController::CreateDebugUI()
 			]
 		];
 	Viewport->AddViewportWidgetContent(DebugPanelRoot.ToSharedRef(), 10);
+
+	// Einheitenpanel (Kapitel UP): links, nur sichtbar, solange etwas ausgewaehlt ist
+	UnitPanelRoot = SNew(SBox)
+		.Visibility(EVisibility::SelfHitTestInvisible)
+		.HAlign(HAlign_Left)
+		.VAlign(VAlign_Top)
+		.Padding(FMargin(16.f, 16.f, 0.f, 0.f))
+		[
+			SNew(SMilUnitPanel).PlayerController(this)
+		];
+	Viewport->AddViewportWidgetContent(UnitPanelRoot.ToSharedRef(), 10);
 	// Befehlsleiste (K-M4): unten, rechts neben der Minimap, nur bei Auswahl sichtbar
 	const AMilHUD* Hud = Cast<AMilHUD>(GetHUD());
 	const float LeftMargin = (Hud ? Hud->MinimapSize : 280.f) + 32.f;
@@ -1414,11 +1431,16 @@ void AMilPlayerController::DestroyDebugUI()
 			{
 				Viewport->RemoveViewportWidgetContent(CommandBarRoot.ToSharedRef());
 			}
+			if (UnitPanelRoot.IsValid())
+			{
+				Viewport->RemoveViewportWidgetContent(UnitPanelRoot.ToSharedRef());
+			}
 		}
 	}
 	DebugPanel.Reset();
 	DebugPanelRoot.Reset();
 	CommandBarRoot.Reset();
+	UnitPanelRoot.Reset();
 }
 
 void AMilPlayerController::OnToggleDebugUI(const FInputActionValue& Value)
@@ -1800,5 +1822,287 @@ void AMilPlayerController::HandlePlacementClick(const FVector& Location)
 	else
 	{
 		SetCommandFeedback(FString::Printf(TEXT("Aufstellung: %s"), *Reason));
+	}
+}
+
+// ------------------------------------------------------------------ Einheitenpanel (Kapitel UP)
+
+const FMilSelectionStats& AMilPlayerController::GetSelectionStats() const
+{
+	if (!CachedStats.IsValid())
+	{
+		CachedStats = MakeShared<FMilSelectionStats>();
+	}
+	// Neu rechnen, wenn die Zeit um ist oder sich die Auswahl geaendert hat. Die Auswahl erkennen wir an Zahl
+	// der Soldaten, Zahl der Fahrzeuge und der ersten Kennung - das genuegt und kostet nichts.
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	const TArray<FMilUnitId>& Units = SelectionComponent ? SelectionComponent->GetSelection().GetUnits() : TArray<FMilUnitId>();
+	const int32 NumUnits = Units.Num();
+	const int32 NumVehicles = SelectionComponent ? SelectionComponent->GetSelectedVehicles().Num() : 0;
+	const uint32 First = NumUnits > 0 ? Units[0].Value : 0u;
+	const bool bChanged = NumUnits != CachedStatsUnits || NumVehicles != CachedStatsVehicles || First != CachedStatsFirstUnit;
+	if (bChanged || CachedStatsTime < 0.0 || Now - CachedStatsTime >= SelectionStatsInterval)
+	{
+		ComputeSelectionStats(*CachedStats);
+		CachedStatsTime = Now;
+		CachedStatsUnits = NumUnits;
+		CachedStatsVehicles = NumVehicles;
+		CachedStatsFirstUnit = First;
+	}
+	return *CachedStats;
+}
+
+void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
+{
+	Out = FMilSelectionStats();
+	const UWorld* World = GetWorld();
+	const UMilUnitSubsystem* UnitSys = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!UnitSys || !Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	const TArray<FMilUnitId>& Units = SelectionComponent->GetSelection().GetUnits();
+	const TArray<FMilVehicleId>& Vehicles = SelectionComponent->GetSelectedVehicles();
+	if (Units.IsEmpty() && Vehicles.IsEmpty())
+	{
+		return;
+	}
+	Out.bValid = true;
+	const FMilUnitStore& Store = UnitSys->GetStore();
+	const UMilCoverSubsystem* Cover = World->GetSubsystem<UMilCoverSubsystem>();
+	// Die Bruchschwelle steht je Einheitentyp in den Werten der Einheit (FMilUnitStats::Morale)
+
+	// --- Kopf: vollstaendig gewaehlte oberste Verbaende ---
+	TArray<FMilOrgId> Covered;
+	Orgs->GetModel().FindTopOrgsFullyCovered(Units, Covered);
+	if (Covered.Num() == 1)
+	{
+		if (const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Covered[0]))
+		{
+			Out.Name = Node->Name;
+			Out.Echelon = Node->Echelon;
+			Out.Branch = Node->Branch;
+			Out.Faction = Node->Faction;
+		}
+	}
+	else if (Covered.Num() > 1)
+	{
+		Out.Name = FString::Printf(TEXT("%d Verbaende"), Covered.Num());
+	}
+	else
+	{
+		Out.Name = FString::Printf(TEXT("%d Soldaten"), Units.Num());
+	}
+
+	// --- Ein Durchlauf ueber die Auswahl: Staerke, Zustand, Munition ---
+	const UMilUnitSubsystem::FStrength Strength = UnitSys->ComputeStrength(Units);
+	Out.Target = Strength.Target;
+	Out.Active = Strength.Active;
+	Out.Wounded = Strength.Wounded;
+	Out.Incapacitated = Strength.Incapacitated;
+	Out.Dead = Strength.Dead;
+	Out.Captured = Strength.Captured;
+
+	float MoraleSum = 0.f, SuppressionSum = 0.f, AmmoSum = 0.f;
+	int32 Counted = 0, AmmoCounted = 0;
+	TMap<FGameplayTag, int32> PostureCount;
+	for (const FMilUnitId Unit : Units)
+	{
+		// Nur die Handlungsfaehigen zaehlen fuer die Anteile - sonst zieht ein Gefallener den Schnitt
+		if (!Store.CanAct(Unit))
+		{
+			continue;
+		}
+		++Counted;
+		if (const FMilUnitMorale* Morale = Store.FindMorale(Unit))
+		{
+			MoraleSum += Morale->Morale;
+			SuppressionSum += Morale->Suppression;
+			const FMilUnitStats* Stats = Store.FindStats(Unit);
+			Out.Broken += Morale->Morale < (Stats ? Stats->Morale.BrokenMorale : 0.25f) ? 1 : 0;
+		}
+		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
+		{
+			PostureCount.FindOrAdd(Posture->Current) += 1;
+		}
+		if (Cover && Cover->IsInCover(Unit))
+		{
+			++Out.InCover;
+		}
+		if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit))
+		{
+			int32 Rounds = 0;
+			for (const int32 InMagazine : Weapon->Magazines)
+			{
+				Rounds += InMagazine;
+			}
+			const FMilWeaponStats* WeaponStats = Store.FindWeaponStats(Unit);
+			const int32 PerMagazine = WeaponStats ? WeaponStats->MagazineCapacity : 0;
+			if (PerMagazine > 0 && !Weapon->Magazines.IsEmpty())
+			{
+				for (const int32 InMagazine : Weapon->Magazines)
+				{
+					Out.FullMagazines += InMagazine >= PerMagazine ? 1 : 0;
+				}
+				AmmoSum += static_cast<float>(Rounds) / (PerMagazine * Weapon->Magazines.Num());
+				++AmmoCounted;
+			}
+		}
+		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
+		{
+			Out.Grenades += Combat->Grenades;
+		}
+		if (const FMilUnitSecondary* Secondary = Store.FindSecondary(Unit))
+		{
+			Out.SecondaryAmmo += Secondary->Ammo;
+			if (Out.SecondaryName.IsEmpty() && Secondary->Weapon)
+			{
+				Out.SecondaryName = Secondary->Weapon->DisplayName.IsEmpty()
+					? Secondary->Weapon->GetName() : Secondary->Weapon->DisplayName.ToString();
+			}
+		}
+		if (Out.ExperienceLevel.IsEmpty())
+		{
+			Out.ExperienceLevel = UnitSys->GetExperienceName(Unit);
+		}
+	}
+	if (Counted > 0)
+	{
+		Out.Morale = MoraleSum / Counted;
+		Out.Suppression = SuppressionSum / Counted;
+	}
+	Out.AmmoFraction = AmmoCounted > 0 ? AmmoSum / AmmoCounted : 1.f;
+	int32 MostCommon = 0;
+	for (const TPair<FGameplayTag, int32>& Pair : PostureCount)
+	{
+		if (Pair.Value > MostCommon)
+		{
+			MostCommon = Pair.Value;
+			Out.Posture = Pair.Key;
+		}
+	}
+
+	// --- Fahrzeuge ---
+	if (const UMilVehicleSubsystem* VehicleSys = World->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		const FMilVehicleStore& VStore = VehicleSys->GetStore();
+		float FuelSum = 0.f;
+		int32 FuelCounted = 0;
+		for (const FMilVehicleId Vehicle : Vehicles)
+		{
+			const int32 Index = VStore.IndexOf(Vehicle);
+			if (Index == INDEX_NONE)
+			{
+				continue;
+			}
+			++Out.Vehicles;
+			const FMilVehicleState& State = VStore.GetStates()[Index];
+			Out.VehiclesReady += State.bDestroyed ? 0 : 1;
+			if (const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[Index]; Definition && Definition->Fuel.Capacity > 0.f)
+			{
+				FuelSum += FMath::Clamp(State.Fuel / Definition->Fuel.Capacity, 0.f, 1.f);
+				++FuelCounted;
+			}
+		}
+		if (FuelCounted > 0)
+		{
+			Out.bHasFuel = true;
+			Out.FuelFraction = FuelSum / FuelCounted;
+		}
+	}
+
+	// --- Versorgung, Auftrag, Taktik, Einsatzregel ---
+	if (const UMilLogisticsSubsystem* Logistics = World->GetSubsystem<UMilLogisticsSubsystem>())
+	{
+		for (const FMilOrgId Org : Covered)
+		{
+			const FMilOrgSupplyStatus Supply = Logistics->GetOrgSupplyStatus(Org);
+			Out.bSupplyLow |= Supply.bNeedsAmmo || Supply.bNeedsFuel;
+		}
+	}
+	if (const UMilOrderSubsystem* Orders = World->GetSubsystem<UMilOrderSubsystem>(); Orders && Covered.Num() == 1)
+	{
+		if (const FMilOrder* Order = Orders->FindLastOrderOfOrg(Covered[0]); Order && !Order->IsFinished())
+		{
+			FString Type = Order->Type.ToString();
+			Type.Split(TEXT("."), nullptr, &Type, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+			Out.OrderText = FString::Printf(TEXT("%s (%d:%02d)"), *Type,
+				FMath::FloorToInt(Order->ElapsedSeconds / 60.f), FMath::FloorToInt(Order->ElapsedSeconds) % 60);
+		}
+	}
+	if (const UMilTacticSubsystem* Tactics = World->GetSubsystem<UMilTacticSubsystem>(); Tactics && !Units.IsEmpty())
+	{
+		if (const FMilTacticOperation* Operation = Tactics->FindOperationOfUnit(Units[0]))
+		{
+			Out.TacticText = Tactics->DescribeOperation(*Operation);
+		}
+	}
+	if (const UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>(); Commands && !Units.IsEmpty())
+	{
+		Out.ROEText = Commands->DescribeROE(Units[0]);
+	}
+
+	// --- Mehrfachauswahl: eine Zeile je Verband mit seinem schlechtesten Wert ---
+	if (Covered.Num() > 1)
+	{
+		for (const FMilOrgId Org : Covered)
+		{
+			const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Org);
+			if (!Node)
+			{
+				continue;
+			}
+			TArray<FMilUnitId> OrgUnits;
+			Orgs->GetModel().CollectUnitsRecursive(Org, OrgUnits);
+			const UMilUnitSubsystem::FStrength OrgStrength = UnitSys->ComputeStrength(OrgUnits);
+			FMilSelectionOrgRow& Row = Out.Orgs.AddDefaulted_GetRef();
+			Row.Org = Org;
+			Row.Name = Node->Name;
+			Row.Active = OrgStrength.Active;
+			Row.Target = OrgStrength.Target;
+
+			float MoraleOrg = 0.f, AmmoOrg = 0.f;
+			int32 MoraleCount = 0, AmmoCount = 0;
+			for (const FMilUnitId Unit : OrgUnits)
+			{
+				if (!Store.CanAct(Unit))
+				{
+					continue;
+				}
+				if (const FMilUnitMorale* Morale = Store.FindMorale(Unit))
+				{
+					MoraleOrg += Morale->Morale;
+					++MoraleCount;
+				}
+				const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit);
+				const FMilWeaponStats* Stats = Store.FindWeaponStats(Unit);
+				if (Weapon && Stats && Stats->MagazineCapacity > 0 && !Weapon->Magazines.IsEmpty())
+				{
+					int32 Rounds = 0;
+					for (const int32 InMagazine : Weapon->Magazines)
+					{
+						Rounds += InMagazine;
+					}
+					AmmoOrg += static_cast<float>(Rounds) / (Stats->MagazineCapacity * Weapon->Magazines.Num());
+					++AmmoCount;
+				}
+			}
+			// Der schlechteste der drei Anteile steht in der Zeile - so ist zu sehen, wer in Not ist
+			Row.WorstValue = OrgStrength.Fraction();
+			Row.WorstLabel = TEXT("Staerke");
+			if (MoraleCount > 0 && MoraleOrg / MoraleCount < Row.WorstValue)
+			{
+				Row.WorstValue = MoraleOrg / MoraleCount;
+				Row.WorstLabel = TEXT("Moral");
+			}
+			if (AmmoCount > 0 && AmmoOrg / AmmoCount < Row.WorstValue)
+			{
+				Row.WorstValue = AmmoOrg / AmmoCount;
+				Row.WorstLabel = TEXT("Munition");
+			}
+		}
+		Out.Orgs.Sort([](const FMilSelectionOrgRow& A, const FMilSelectionOrgRow& B) { return A.WorstValue < B.WorstValue; });
 	}
 }

@@ -9,11 +9,11 @@
 
 namespace
 {
-	const FLinearColor TitleColor(1.f, 0.85f, 0.4f);
-	const FLinearColor TextColor(0.85f, 0.85f, 0.85f);
-	const FLinearColor DimColor(0.55f, 0.55f, 0.55f);
-	const FLinearColor DoneColor(0.6f, 0.85f, 0.6f);
-	const FLinearColor OpenColor(0.9f, 0.7f, 0.5f);
+	const FLinearColor WorldMenuTitleColor(1.f, 0.85f, 0.4f);
+	const FLinearColor WorldMenuTextColor(0.85f, 0.85f, 0.85f);
+	const FLinearColor WorldMenuDimColor(0.55f, 0.55f, 0.55f);
+	const FLinearColor WorldMenuDoneColor(0.6f, 0.85f, 0.6f);
+	const FLinearColor WorldMenuOpenColor(0.9f, 0.7f, 0.5f);
 
 	TSharedRef<SWidget> Line(const FString& Text, FLinearColor Color)
 	{
@@ -36,7 +36,7 @@ void SMilWorldMenu::Construct(const FArguments& InArgs)
 					SNew(SBox).MinDesiredWidth(260.f).Padding(FMargin(6.f, 3.f))[SNew(STextBlock).Text(FText::FromString(Text))]
 				]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 6)[Line(Hint, DimColor)];
+			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 6)[Line(Hint, WorldMenuDimColor)];
 	};
 
 	TSharedRef<SVerticalBox> Facts = SNew(SVerticalBox);
@@ -47,7 +47,7 @@ void SMilWorldMenu::Construct(const FArguments& InArgs)
 		TEXT("Speichern und Laden des vollstaendigen Zustands (Kapitel SL)"),
 		TEXT("Versorgung, Logistik und Auftraege im Gefecht") })
 	{
-		Facts->AddSlot().AutoHeight().Padding(0, 1)[Line(FString(TEXT("+  ")) + Done, DoneColor)];
+		Facts->AddSlot().AutoHeight().Padding(0, 1)[Line(FString(TEXT("+  ")) + Done, WorldMenuDoneColor)];
 	}
 
 	TSharedRef<SVerticalBox> Missing = SNew(SVerticalBox);
@@ -59,7 +59,7 @@ void SMilWorldMenu::Construct(const FArguments& InArgs)
 		TEXT("0.5.5  Belastbare Werte fuer Verbaende und Waffensysteme"),
 		TEXT("0.5.6  Fronten, Auftraege und Schlachtausloesung") })
 	{
-		Missing->AddSlot().AutoHeight().Padding(0, 1)[Line(FString(TEXT("-  ")) + Open, OpenColor)];
+		Missing->AddSlot().AutoHeight().Padding(0, 1)[Line(FString(TEXT("-  ")) + Open, WorldMenuOpenColor)];
 	}
 
 	ChildSlot
@@ -67,14 +67,14 @@ void SMilWorldMenu::Construct(const FArguments& InArgs)
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 		[
-			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(TitleColor)
+			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(WorldMenuTitleColor)
 			.Text(FText::FromString(TEXT("Weltkarte")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
 		[
 			Line(TEXT("Strategisches Spiel auf einer persistenten Welt: ein Staat mit Streitkraeften, Gebieten, ")
 				TEXT("Infrastruktur und Versorgung. Fronten entstehen im Krieg; trifft man auf den Gegner, wird das ")
-				TEXT("Gefecht taktisch gespielt, der KI ueberlassen oder gerechnet. Siehe docs/VISION_LONGTERM.md."), TextColor)
+				TEXT("Gefecht taktisch gespielt, der KI ueberlassen oder gerechnet. Siehe docs/VISION_LONGTERM.md."), WorldMenuTextColor)
 		]
 		+ SVerticalBox::Slot().AutoHeight()[Disabled(TEXT("Freies Spiel"), TEXT("Noch nicht verfuegbar - braucht Weltkarte und Staaten (0.5.1 / 0.5.2)."))]
 		+ SVerticalBox::Slot().AutoHeight()[Disabled(TEXT("Kampagne"), TEXT("Noch nicht verfuegbar - kommt mit Version 0.6.x auf der strategischen Sandbox."))]
@@ -86,13 +86,13 @@ void SMilWorldMenu::Construct(const FArguments& InArgs)
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
-					SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(TextColor)
+					SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(WorldMenuTextColor)
 					.Text(FText::FromString(TEXT("Was dafuer schon steht")))
 				]
 				+ SVerticalBox::Slot().AutoHeight()[Facts]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 4)
 				[
-					SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(TextColor)
+					SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12)).ColorAndOpacity(WorldMenuTextColor)
 					.Text(FText::FromString(TEXT("Was noch fehlt")))
 				]
 				+ SVerticalBox::Slot().AutoHeight()[Missing]

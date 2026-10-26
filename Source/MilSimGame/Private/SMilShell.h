@@ -25,7 +25,7 @@ public:
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 	// Reihenfolge wie die Seiten des Switchers
-	enum class EPage : int32 { Start = 0, Battle, World, Saves };
+	enum class EPage : int32 { Start = 0, Battle, World, Saves, Settings };
 	void Show(EPage Page);
 
 private:

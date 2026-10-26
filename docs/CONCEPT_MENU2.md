@@ -108,10 +108,19 @@ Ablauf dahinter (`UMilGameInstance`, `UMilSaveSubsystem`). Die Optik ist Sache d
 
 ---
 
-## 6. Offene Entscheidungen
+## 6. Entscheidungen des Benutzers (2026-10-26)
 
-1. **Name des Spiels im Startmenü:** steht derzeit „MilSim". Bleibt das der Arbeitstitel?
-2. **Einstellungen:** Es gibt heute keinen Einstellungsbildschirm (Auflösung, Lautstärke, Tastenbelegung). Soll
-   das Startmenü einen bekommen, oder bleibt es bei den Projekteinstellungen?
-3. **Weltkarte als eigenes Kapitel:** Wann wird Version 0.5.1 (Weltkarte, Regionen, Infrastruktur) angegangen –
-   direkt nach den Menüs oder nach der Einheitentaktik?
+1. **Arbeitstitel „MilSim" bleibt.**
+2. **Einstellungsbildschirm: ja, zunächst ohne Funktion.** Er bekommt seinen Platz im Startmenü und zeigt die
+   vorgesehenen Bereiche (Bild, Ton, Steuerung, Spiel), die Regler sind aber noch nicht wirksam – klar als
+   Platzhalter gekennzeichnet. → **M2-M5**.
+3. **Weltkarte:** offen; sie kommt nach der Einheitentaktik (Reihenfolge in `docs/STATUS.md` §9).
+
+## 7. Nachtrag: M2-M5 Einstellungen (Platzhalter)
+
+| Meilenstein | Inhalt | Abnahme |
+|---|---|---|
+| M2-M5 Einstellungen | Fünfter Einstieg im Startmenü; Bildschirm mit den Bereichen Bild, Ton, Steuerung, Spiel. Die Bedienelemente sind sichtbar, aber **ohne Wirkung**, und der Bildschirm sagt das oben deutlich. | Sichttest Benutzer |
+
+Der Hinweis steht im Bildschirm selbst, nicht nur in der Doku: Wer die Regler sieht, soll nicht glauben, sie
+täten etwas.

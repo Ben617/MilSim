@@ -13,13 +13,14 @@
 #include "MilSaveGame.h"
 #include "MilScenarioSubsystem.h"
 #include "SMilMainMenu.h"
+#include "SMilSettingsMenu.h"
 #include "SMilWorldMenu.h"
 
 namespace
 {
-	const FLinearColor TitleColor(1.f, 0.85f, 0.4f);
-	const FLinearColor TextColor(0.85f, 0.85f, 0.85f);
-	const FLinearColor DimColor(0.55f, 0.55f, 0.55f);
+	const FLinearColor ShellTitleColor(1.f, 0.85f, 0.4f);
+	const FLinearColor ShellTextColor(0.85f, 0.85f, 0.85f);
+	const FLinearColor ShellDimColor(0.55f, 0.55f, 0.55f);
 
 	TSharedRef<SButton> ShellButton(const FString& Text, TFunction<void()> OnClick, float MinWidth = 280.f)
 	{
@@ -63,6 +64,10 @@ void SMilShell::Construct(const FArguments& InArgs)
 					SNew(SMilWorldMenu).OnBack(SMilWorldMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
 				]
 				+ SWidgetSwitcher::Slot()[BuildSaves()]
+				+ SWidgetSwitcher::Slot()
+				[
+					SNew(SMilSettingsMenu).OnBack(SMilSettingsMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
+				]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
@@ -94,12 +99,12 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 		[
-			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 32)).ColorAndOpacity(TitleColor)
+			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 32)).ColorAndOpacity(ShellTitleColor)
 			.Text(FText::FromString(TEXT("MilSim")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 28)
 		[
-			SNew(STextBlock).ColorAndOpacity(DimColor)
+			SNew(STextBlock).ColorAndOpacity(ShellDimColor)
 			.Text(FText::FromString(TEXT("Militaerische Sandbox-Simulation")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
@@ -108,7 +113,7 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 			+ SVerticalBox::Slot().AutoHeight()[ShellButton(TEXT("Gefecht"), [this]() { Show(EPage::Battle); })]
 			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 8)
 			[
-				SNew(STextBlock).ColorAndOpacity(DimColor).AutoWrapText(true)
+				SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Ein einzelnes Gefecht aufstellen und spielen: Karte, Kraefte, Optionen, Karteneditor.")))
 			]
 		]
@@ -118,7 +123,7 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 			+ SVerticalBox::Slot().AutoHeight()[ShellButton(TEXT("Weltkarte"), [this]() { Show(EPage::World); })]
 			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 8)
 			[
-				SNew(STextBlock).ColorAndOpacity(DimColor).AutoWrapText(true)
+				SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Strategisches Spiel auf einer persistenten Welt. Im Aufbau - der Bildschirm zeigt den Stand.")))
 			]
 		]
@@ -128,8 +133,18 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 			+ SVerticalBox::Slot().AutoHeight()[ShellButton(TEXT("Spiel laden"), [this]() { Show(EPage::Saves); })]
 			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 8)
 			[
-				SNew(STextBlock).ColorAndOpacity(DimColor).AutoWrapText(true)
+				SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Ein gespeichertes Gefecht fortsetzen. Der Stand bringt Karte, Kraefte und Lage mit.")))
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ShellButton(TEXT("Einstellungen"), [this]() { Show(EPage::Settings); })]
+			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 8)
+			[
+				SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
+				.Text(FText::FromString(TEXT("Bild, Ton, Steuerung, Spiel. Noch ohne Funktion - der Bildschirm zeigt, was vorgesehen ist.")))
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
@@ -149,7 +164,7 @@ TSharedRef<SWidget> SMilShell::BuildSaves()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
 		[
-			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(TitleColor)
+			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(ShellTitleColor)
 			.Text(FText::FromString(TEXT("Spiel laden")))
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -174,7 +189,7 @@ void SMilShell::RefreshSaves()
 	{
 		SaveBox->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).ColorAndOpacity(DimColor)
+			SNew(STextBlock).ColorAndOpacity(ShellDimColor)
 			.Text(FText::FromString(TEXT("Keine Spielstaende vorhanden. Im Gefecht mit F10 das Pausemenue oeffnen und speichern.")))
 		];
 		return;
@@ -206,7 +221,7 @@ void SMilShell::RefreshSaves()
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(10, 0, 0, 4)
 			[
-				SNew(STextBlock).ColorAndOpacity(DimColor).Text(FText::FromString(Detail))
+				SNew(STextBlock).ColorAndOpacity(ShellDimColor).Text(FText::FromString(Detail))
 			]
 		];
 	}

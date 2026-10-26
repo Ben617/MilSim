@@ -100,6 +100,14 @@ public:
 	// Befehlsleiste (K-M4): verfuegbare Befehle der Auswahl (gleiche Regel wie im Befehlssystem), Kopfzeile, Sofortbefehle
 	void GetAvailableCommands(FGameplayTagContainer& OutCommands) const;
 	FString GetSelectionSummary() const;
+
+	// Einheitenpanel (Kapitel UP): Zustand der Auswahl - Staerke, Verluste, Moral, Unterdrueckung, Munition,
+	// Versorgung, Auftrag. Einmal je Sekunde neu gerechnet und zwischengespeichert (Entscheidung des Benutzers
+	// 2026-10-26); eine geaenderte Auswahl rechnet sofort neu, damit kein alter Stand stehen bleibt.
+	const struct FMilSelectionStats& GetSelectionStats() const;
+	// Ohne Zwischenspeicher (Tests)
+	void ComputeSelectionStats(struct FMilSelectionStats& Out) const;
+	static constexpr float SelectionStatsInterval = 1.f;
 	// Sofortbefehl aus der Leiste (Halt, Halten, Beobachten, Rueckzug, Nachladen, Trupp, Auf-/Absitzen, Sitzwechsel, Haltung, Einsatzregel)
 	void SubmitBarCommand(const FGameplayTag& Command, const FGameplayTag& Parameter = FGameplayTag());
 	bool IsSelectionEmpty() const;
@@ -211,6 +219,14 @@ private:
 	// Doppelklick auf eine Einheit (vergleichbare Einheiten auswaehlen)
 	FMilDoubleTapDetector UnitDoubleClick;
 	float UnitDoubleClickSeconds = 0.35f;
+	// Einheitenpanel (UP-M1): Zwischenspeicher samt Stand der Auswahl, an dem die Neuberechnung haengt
+	mutable TSharedPtr<struct FMilSelectionStats> CachedStats;
+	mutable double CachedStatsTime = -1.0;
+	mutable int32 CachedStatsUnits = -1;
+	mutable int32 CachedStatsVehicles = -1;
+	mutable uint32 CachedStatsFirstUnit = 0;
+
+	TSharedPtr<SWidget> UnitPanelRoot;	// Einheitenpanel links (Kapitel UP)
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	TSharedPtr<SWidget> CommandBarRoot;	// Befehlsleiste unten (K-M4)

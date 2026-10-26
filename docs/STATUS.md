@@ -5,7 +5,19 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Kapitel M2 Menüstruktur umgesetzt** (`docs/CONCEPT_MENU2.md`, M2-M1 bis M2-M4): Über dem
+Stand: **2026-10-26, Einheitenpanel (Kapitel UP) und Einstellungen (M2-M5) umgesetzt** (268 Tests grün,
+`docs/CONCEPT_UNITPANEL.md`): Links am Bildschirmrand steht jetzt ein Panel für die Auswahl – Stärke und
+Verluste als Zahlen, Moral und Unterdrückung als Balken, Haltung und Deckung, Munition mit vollen Magazinen,
+Handgranaten und Zusatzwaffe, Treibstoff, Versorgungslage, laufender Auftrag, Taktik und Einsatzregel. Bei
+mehreren Verbänden kommt eine Zeile je Verband dazu, sortiert nach dem schlechtesten Wert (Stärke, Moral oder
+Munition) – Klick wählt den Verband allein. Die Werte sammelt `AMilPlayerController::ComputeSelectionStats`
+in einem Durchlauf, einmal je Sekunde; das Panel liest nur. **Erschöpfung und taktisches Profil** fehlen noch
+und kommen mit der Einheitentaktik (UT-M4 bzw. UT-M1); die Zeilen bleiben bis dahin weg.
+Dazu **M2-M5**: ein Einstellungsbildschirm im Startmenü mit Bild, Ton, Steuerung und Spiel – **ohne Funktion**,
+die Bedienelemente sind ausgegraut und ein Hinweis im Bildschirm sagt das.
+**Sichttests durch den Benutzer offen.**
+
+Davor: **2026-10-26, Kapitel M2 Menüstruktur umgesetzt** (`docs/CONCEPT_MENU2.md`, M2-M1 bis M2-M4): Über dem
 bisherigen Menü liegt jetzt ein **Startmenü** (`SMilShell`) mit vier Einstiegen – **Gefecht** (das bisherige
 Menü, unverändert in seinem Inhalt, nur mit „Zurück" statt „Beenden"), **Weltkarte** (Gerüst: die beiden
 Einstiege „Freies Spiel" und „Kampagne" sind sichtbar abgeschaltet, daneben steht, was dafür schon trägt und
