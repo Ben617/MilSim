@@ -7,7 +7,8 @@
 
 class SWidget;
 
-// Menue "Gefechtsaufstellung" (Kapitel F1, F1-M2): eigener Spielmodus der Menuekarte L_MainMenu - kein RTS, nur die Oberflaeche
+// Menue (Kapitel F1, F1-M2; Startmenue seit Kapitel M2): eigener Spielmodus der Menuekarte L_MainMenu - kein RTS,
+// nur die Oberflaeche. Gezeigt wird SMilShell, darunter liegen Gefechtsmenue und Weltkarten-Bildschirm.
 UCLASS()
 class MILSIMGAME_API AMilMenuGameMode : public AGameModeBase
 {
@@ -17,7 +18,7 @@ public:
 	AMilMenuGameMode();
 };
 
-// Spielersteuerung im Menue: zeigt das Slate-Menue (SMilMainMenu), Maus frei, Eingabe nur fuer die Oberflaeche
+// Spielersteuerung im Menue: zeigt das Slate-Menue (SMilShell), Maus frei, Eingabe nur fuer die Oberflaeche
 UCLASS()
 class MILSIMGAME_API AMilMenuPlayerController : public APlayerController
 {

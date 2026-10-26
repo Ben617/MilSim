@@ -5,7 +5,18 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Kapitel SL Speichern und Laden abgeschlossen** (Tag `saveload`, SL-M1 bis SL-M5,
+Stand: **2026-10-26, Kapitel M2 Menüstruktur umgesetzt** (`docs/CONCEPT_MENU2.md`, M2-M1 bis M2-M4): Über dem
+bisherigen Menü liegt jetzt ein **Startmenü** (`SMilShell`) mit vier Einstiegen – **Gefecht** (das bisherige
+Menü, unverändert in seinem Inhalt, nur mit „Zurück" statt „Beenden"), **Weltkarte** (Gerüst: die beiden
+Einstiege „Freies Spiel" und „Kampagne" sind sichtbar abgeschaltet, daneben steht, was dafür schon trägt und
+was fehlt – die Weltkarte selbst ist Version 0.5.x), **Spiel laden** (die Spielstände aus Kapitel SL; sie sind
+aus dem Gefechtsmenü ins Dach gewandert, weil ein Stand zu keiner Spielart allein gehört) und **Beenden**.
+Der Weg „im Gefecht speichern → Menü → laden → richtige Karte mit derselben Lage" ist als Test
+`MilSim.Game.Integration.MenuLoadGame` abgesichert. **Sichttest durch den Benutzer offen.**
+Offene Entscheidungen in `docs/CONCEPT_MENU2.md` §6: Arbeitstitel „MilSim", Einstellungsbildschirm, Zeitpunkt
+für Version 0.5.1 (Weltkarte).
+
+Davor: **2026-10-26, Kapitel SL Speichern und Laden abgeschlossen** (Tag `saveload`, SL-M1 bis SL-M5,
 `docs/CONCEPT_SAVELOAD.md`): Ein Spielstand (`UMilSaveGame`, Formatversion 1) hält Einheiten, Fahrzeuge und
 Gliederung, die Aufstellung, den Szenariostand (Zeit, Siegstand, Anfangsstärken, Räume), die Welt (als
 Asset-Pfad oder – bei einer erzeugten bzw. im Karteneditor bearbeiteten Karte – gepackt im Stand) und die

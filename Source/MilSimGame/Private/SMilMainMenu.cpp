@@ -71,6 +71,7 @@ void SMilMainMenu::Construct(const FArguments& InArgs)
 {
 	GameInstance = InArgs._GameInstance;
 	PlayerController = InArgs._PlayerController;
+	OnBack = InArgs._OnBack;
 	LoadMaps();
 	Setup = FMilScenarioSetup::MakeDefault(MapPaths.IsEmpty() ? FString() : MapPaths[0]);
 	SelectedMap = MapPaths.IsEmpty() ? INDEX_NONE : 0;
@@ -180,9 +181,9 @@ TSharedRef<SWidget> SMilMainMenu::BuildStart()
 	FMilScenarioSetup Last;
 	const bool bHasLast = MilSim::Scenario::LoadSetup(UMilGameInstance::LastSetupName, Last);
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24)[Title(TEXT("MilSim - Gefechtsaufstellung"), 28)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24)[Title(TEXT("Gefecht"), 28)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Neues Gefecht"), [this]() { SetStatus(TEXT("")); Show(EScreen::Map); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Spiel laden / Aufstellung laden"), [this]() { SetStatus(TEXT("")); Show(EScreen::Load); })]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Aufstellung laden"), [this]() { SetStatus(TEXT("")); Show(EScreen::Load); })]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 		[
 			SNew(SBox)[Button(TEXT("Schnellstart (letzte Aufstellung)"), [this]()
@@ -206,13 +207,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildStart()
 				Show(EScreen::Editor);
 			})
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Beenden"), [this]()
-		{
-			if (PlayerController.IsValid())
-			{
-				UKismetSystemLibrary::QuitGame(PlayerController.Get(), PlayerController.Get(), EQuitPreference::Quit, false);
-			}
-		})]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)[Button(TEXT("Zurueck zum Hauptmenue"), [this]() { OnBack.ExecuteIfBound(); })]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 24, 0, 0)
 		[
 			Label(bHasLast ? TEXT("Schnellstart: letzte gestartete Aufstellung.") : TEXT("Tipp: Eine gestartete Aufstellung steht danach als Schnellstart bereit."), DimColor)
@@ -1177,33 +1172,6 @@ void SMilMainMenu::RefreshLoad()
 	}
 	LoadBox->ClearChildren();
 
-	// Spielstaende zuerst (SL-M4): ein Stand bringt Karte, Kraefte und Lage mit und geht sofort ins Gefecht.
-	const TArray<FMilSaveSlotInfo> Saves = UMilSaveSubsystem::ListSlots();
-	LoadBox->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[Label(TEXT("Spielstaende"), FLinearColor(0.8f, 0.8f, 0.9f))];
-	for (const FMilSaveSlotInfo& Info : Saves)
-	{
-		const FString Label = FString::Printf(TEXT("%s%s  -  %s, %d Soldaten, %.0f min"),
-			Info.bAutoSave ? TEXT("[Auto] ") : TEXT(""), *Info.DisplayName,
-			*Info.SavedAt.ToString(TEXT("%d.%m. %H:%M")), Info.UnitCount, Info.Elapsed / 60.f);
-		const FString Slot = Info.SlotName;
-		LoadBox->AddSlot().AutoHeight().Padding(0, 2)
-		[
-			Button(Label, [this, Slot]()
-			{
-				FString Error;
-				if (!GameInstance.IsValid() || !GameInstance->LoadGame(Slot, &Error))
-				{
-					SetStatus(FString::Printf(TEXT("Spielstand nicht geladen: %s"), *Error));
-				}
-			}, 360.f)
-		];
-	}
-	if (Saves.IsEmpty())
-	{
-		LoadBox->AddSlot().AutoHeight()[Label(TEXT("(keine Spielstaende)"), DimColor)];
-	}
-
-	LoadBox->AddSlot().AutoHeight().Padding(0, 16, 0, 4)[Label(TEXT("Aufstellungen"), FLinearColor(0.8f, 0.8f, 0.9f))];
 	const TArray<FString> Names = MilSim::Scenario::ListSetups();
 	for (const FString& Name : Names)
 	{

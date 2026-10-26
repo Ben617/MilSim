@@ -3,7 +3,7 @@
 #include "Engine/World.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "MilScenarioSubsystem.h"
-#include "SMilMainMenu.h"
+#include "SMilShell.h"
 
 AMilMenuGameMode::AMilMenuGameMode()
 {
@@ -29,7 +29,7 @@ void AMilMenuPlayerController::BeginPlay()
 	{
 		return;
 	}
-	TSharedRef<SMilMainMenu> Menu = SNew(SMilMainMenu).GameInstance(Cast<UMilGameInstance>(GetGameInstance())).PlayerController(this);
+	TSharedRef<SMilShell> Menu = SNew(SMilShell).GameInstance(Cast<UMilGameInstance>(GetGameInstance())).PlayerController(this);
 	MenuRoot = Menu;
 	Viewport->AddViewportWidgetContent(Menu, 20);
 	FInputModeUIOnly Mode;

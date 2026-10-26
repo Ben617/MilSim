@@ -22,15 +22,23 @@ struct FMilMenuEntry
 	FGameplayTag Echelon;
 };
 
-// Menue "Gefechtsaufstellung" (Kapitel F1, docs/CONCEPT_MENU.md §10, PLATZHALTER-Optik): Startbildschirm, Kartenwahl, Kraefte beider
-// Seiten aus dem Kraeftekatalog bzw. eigene Gliederungen (Baukasten), Optionen und Siegbedingung, Speichern/Laden, Schnellstart.
+// Menue "Gefecht" (Kapitel F1, docs/CONCEPT_MENU.md §10, PLATZHALTER-Optik): Startbildschirm, Kartenwahl, Kraefte beider
+// Seiten aus dem Kraeftekatalog bzw. eigene Gliederungen (Baukasten), Optionen und Siegbedingung, Aufstellung
+// speichern/laden, Schnellstart, Karteneditor.
 // Spiellogik nur ueber FMilScenarioSetup und UMilGameInstance (kein Weltzustand im Widget).
+//
+// Seit Kapitel M2 (docs/CONCEPT_MENU2.md) liegt dieses Menue unter dem Startmenue (SMilShell): OnBack fuehrt
+// dorthin zurueck, und die Spielstaende stehen im Startmenue, weil sie zu keiner Spielart allein gehoeren -
+// hier bleiben die Aufstellungen.
 class SMilMainMenu : public SCompoundWidget
 {
 public:
+	DECLARE_DELEGATE(FOnBack)
+
 	SLATE_BEGIN_ARGS(SMilMainMenu) {}
 		SLATE_ARGUMENT(TWeakObjectPtr<UMilGameInstance>, GameInstance)
 		SLATE_ARGUMENT(TWeakObjectPtr<APlayerController>, PlayerController)
+		SLATE_EVENT(FOnBack, OnBack)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -40,6 +48,7 @@ public:
 	virtual FReply OnMouseButtonUp(const FGeometry& Geometry, const FPointerEvent& Event) override;
 
 private:
+	FOnBack OnBack;
 	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load, Editor };
 	void Show(EScreen Screen);
 

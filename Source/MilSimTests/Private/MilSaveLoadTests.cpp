@@ -662,4 +662,102 @@ bool FMilSaveLoadVersionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Kapitel M2 (Menues) zusammen mit SL-M4: der ganze Weg "Startmenue -> Spiel laden -> Gefecht". Der Stand wird
+// in der Testkarte gezogen, danach steht das Spiel im Menue; von dort geladen muss es in der richtigen Karte
+// mit derselben Lage ankommen. Das Startmenue selbst (SMilShell) prueft der Benutzer im Sichttest - hier geht
+// es um den Ablauf dahinter, der den Kartenwechsel macht.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMenuLoadGameTest, "MilSim.Game.Integration.MenuLoadGame",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+namespace MilSaveLoadTest
+{
+	static FString MenuSlot;
+	static int32 UnitsBeforeMenu = 0;
+}
+
+bool FMilMenuLoadGameTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	MilSaveLoadTest::MenuSlot = TEXT("MilSimTest_M2");
+	MilSaveLoadTest::UnitsBeforeMenu = 0;
+
+	// 1. Im Gefecht einen Stand ziehen
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilSaveSubsystem* Saves = W ? W->GetSubsystem<UMilSaveSubsystem>() : nullptr;
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Saves || !Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		MilSaveLoadTest::UnitsBeforeMenu = Units->GetStore().Num();
+		TestTrue(TEXT("Spielstand geschrieben"), Saves->SaveToSlot(MilSaveLoadTest::MenuSlot, TEXT("Aus dem Menue laden")));
+		return true;
+	}));
+
+	// 2. Ins Menue wechseln und von dort laden
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		return AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_MainMenu"));
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilGameInstance* GameInstance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!GameInstance)
+		{
+			return false;
+		}
+		// Im Menue gibt es kein Gefecht - die Liste der Staende kommt aus den Dateien, nicht aus der Welt
+		const TArray<FMilSaveSlotInfo> Slots = UMilSaveSubsystem::ListSlots();
+		const FMilSaveSlotInfo* Info = Slots.FindByPredicate([](const FMilSaveSlotInfo& I) { return I.SlotName == MilSaveLoadTest::MenuSlot; });
+		if (!TestNotNull(TEXT("der Stand steht im Menue zur Wahl"), Info))
+		{
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Im Menue angeboten: \"%s\", Karte %s, %d Soldaten"), *Info->DisplayName, *Info->MapPackage, Info->UnitCount));
+		TestEqual(TEXT("mit der richtigen Karte"), Info->MapPackage, FString(TEXT("/Game/MilSim/Maps/L_Phase1_Test")));
+
+		FString Error;
+		TestTrue(FString::Printf(TEXT("Laden angestossen (%s)"), *Error), GameInstance->LoadGame(MilSaveLoadTest::MenuSlot, &Error));
+		return true;
+	}));
+
+	// 3. Warten, bis die Karte des Stands steht und er angewendet wurde
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Frames = MakeShared<int32>(0)]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		const UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		const bool bThere = W && W->GetMapName().Contains(TEXT("L_Phase1_Test")) && Units && Units->GetStore().Num() > 0;
+		if (++(*Frames) < 600 && !bThere)
+		{
+			return false;
+		}
+		if (!TestTrue(TEXT("die Karte des Spielstands ist geladen"), bThere))
+		{
+			UMilSaveSubsystem::DeleteSlot(MilSaveLoadTest::MenuSlot);
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Nach dem Laden aus dem Menue: %d Soldaten (vorher %d)"),
+			Units->GetStore().Num(), MilSaveLoadTest::UnitsBeforeMenu));
+		TestEqual(TEXT("dieselbe Zahl Soldaten wie im Stand"), Units->GetStore().Num(), MilSaveLoadTest::UnitsBeforeMenu);
+		if (UMilGameInstance* GameInstance = Cast<UMilGameInstance>(W->GetGameInstance()))
+		{
+			TestFalse(TEXT("nichts mehr vorgemerkt"), GameInstance->HasPendingLoad());
+			GameInstance->ClearPendingSetup();
+		}
+		UMilSaveSubsystem::DeleteSlot(MilSaveLoadTest::MenuSlot);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS
