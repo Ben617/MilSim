@@ -5,7 +5,18 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Kapitel B Seestreitkräfte vollständig abgeschlossen** (Tag `sea2`, `docs/CONCEPT_SEA.md`
+Stand: **2026-10-26, Kapitel SL Speichern und Laden begonnen – SL-M1 abgeschlossen** (262 Tests grün,
+`docs/CONCEPT_SAVELOAD.md`): Ein Spielstand (`UMilSaveGame`, Formatversion 1) hält Kopfdaten, den Einheitenspeicher
+und die Gliederung als Archiv der `SaveGame`-Felder sowie die Fahrzeuge einzeln; `UMilSaveSubsystem` speichert in
+einen Platz und lädt zurück, Kennungen bleiben erhalten und die ID-Allokatoren werden nachgezogen, damit neue
+Einheiten keine schon vergebene Nummer bekommen. Rundlauf-Test `MilSim.Game.Integration.SaveLoadCore`
+(speichern → verändern → laden → vergleichen) mit 46 Einheiten, 2 Fahrzeugen und 16 Verbänden.
+**Noch nicht im Spielstand:** Welt und Karte, Szenario und verstrichene Zeit, die Subsysteme (SL-M2/SL-M3).
+Vier Entscheidungen des Benutzers stehen aus (`docs/CONCEPT_SAVELOAD.md` §5).
+Reihenfolge laut Benutzer 2026-10-26: Speichern/Laden zuerst; Aufstellung im Gefecht und Gefechtsstreifen gehören
+in das Thema „Einheitentaktik" (siehe §8j).
+
+Davor: **2026-10-26, Kapitel B Seestreitkräfte vollständig abgeschlossen** (Tag `sea2`, `docs/CONCEPT_SEA.md`
 §11–§13, B-M1 … B-M13, 261 Tests grün): nachgezogen wurden die Seewaffen (Schiffsgeschütz mit Steilfeuer an Land,
 Seezielflugkörper, Torpedo), dazu die zweite Stufe – Zerstörer und Kreuzer, Generation `Modern`/`ColdWar`/`Veteran`
 mit reaktiviertem Großkampfschiff, Minenleger und Minenjagdboot (legen und räumen), Hubschrauber-, Drohnen- und
@@ -185,6 +196,10 @@ dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind vo
 - **Aufstellung funktioniert noch nicht.** Trotz der Umstellung (unterste Gliederungsebene hintereinander, darüber
   nebeneinander, dichtere Bereitstellung) steht der Verband noch nicht so, wie der Benutzer es erwartet.
 - **Taktik der einzelnen Einheiten** muss überarbeitet werden (Benutzer, später; kein Umfang festgelegt).
+  **Entscheidung des Benutzers 2026-10-26:** Die beiden folgenden Punkte gehören in dieses Thema und werden dort
+  zusammen bearbeitet, nicht einzeln vorher:
+  - die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen ist sie umgesetzt),
+  - die **Gefechtsstreifen der Befehlsketten** aus der Tabelle der Gefechtsbreiten.
 - **Gefechtsbreiten je Auftragsart**: seit 2026-10-25 umgesetzt für die Formationen (`MilSim::Formation::FrontageCm`,
   Auftragsart aus dem laufenden Befehl). **Offen bleiben** die Gefechtsstreifen der Befehlsketten (Kapitel D) und
   die Doktrin-Abstände.

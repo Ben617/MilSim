@@ -54,6 +54,10 @@ struct MILSIMCORE_API FMilUnitStore
 	bool Remove(FMilUnitId Id);
 	void Reset();
 
+	// Speichern/Laden (SL-M1): Nach dem Einlesen der Felder die ID-Tabelle neu aufbauen und den ID-Allokator
+	// nachziehen, damit neue Einheiten keine schon vergebene Nummer bekommen.
+	void RebuildAfterLoad();
+
 	int32 Num() const { return Identities.Num(); }
 	// Belegter Speicher aller Fragment-Arrays inkl. innerer Arrays (Wegpunkte, Magazine) und ID-Tabelle, in Byte
 	SIZE_T GetAllocatedSize() const;
@@ -162,18 +166,23 @@ private:
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitMorale> Morale;
+
+	UPROPERTY(SaveGame)
 	TArray<FMilUnitExperience> Experience;	// Erfahrung (N-M1)
+
+	UPROPERTY(SaveGame)
 	TArray<FMilUnitSecondary> Secondary;	// Zusatzwaffe (E-M6)
 
 	UPROPERTY(SaveGame)
 	TArray<FMilUnitWeaponState> WeaponStates;
 
-	// Kopie der Waffenwerte je Einheit (spaeter Const-Shared-Fragment)
-	UPROPERTY()
+	// Kopie der Waffenwerte je Einheit (spaeter Const-Shared-Fragment); gehoert in den Spielstand, weil
+	// Ausruestung und Spezialisierung sie je Einheit veraendern (SL-M1)
+	UPROPERTY(SaveGame)
 	TArray<FMilWeaponStats> WeaponStats;
 
 	// Kopie der Definitionswerte je Einheit (spaeter Const-Shared-Fragment)
-	UPROPERTY()
+	UPROPERTY(SaveGame)
 	TArray<FMilUnitStats> Stats;
 
 	TMap<FMilUnitId, int32> IdToIndex;

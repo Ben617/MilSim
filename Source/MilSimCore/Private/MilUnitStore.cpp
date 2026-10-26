@@ -2,6 +2,7 @@
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
 #include "MilPosture.h"
+#include "MilSimLog.h"
 
 FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUnitStats& InStats, const FMilUnitSpawnParams& Params,
 	const FMilWeaponStats* Weapon, int32 MagazineCount)
@@ -98,6 +99,46 @@ void FMilUnitStore::Reset()
 	Stats.Reset();
 	IdToIndex.Reset();
 	// IdAllocator bleibt: IDs werden nie wiederverwendet.
+}
+
+void FMilUnitStore::RebuildAfterLoad()
+{
+	// Sicherheitsnetz: Alle Felder laufen parallel zu Identities. Fehlt einem Feld die Markierung als speicherbar,
+	// kaeme es leer zurueck und der naechste Zugriff liefe ins Leere - deshalb hier gleich lang ziehen und warnen.
+	const int32 Count = Identities.Num();
+	auto Fit = [Count](auto& Array, const TCHAR* Name)
+	{
+		if (Array.Num() != Count)
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("Spielstand: Feld %s hat %d statt %d Eintraege - wird angeglichen"),
+				Name, Array.Num(), Count);
+			Array.SetNum(Count);
+		}
+	};
+	Fit(Transforms, TEXT("Transforms"));
+	Fit(Movements, TEXT("Movements"));
+	Fit(OrderStates, TEXT("OrderStates"));
+	Fit(Paths, TEXT("Paths"));
+	Fit(FormationSlots, TEXT("FormationSlots"));
+	Fit(Health, TEXT("Health"));
+	Fit(Postures, TEXT("Postures"));
+	Fit(Combat, TEXT("Combat"));
+	Fit(Morale, TEXT("Morale"));
+	Fit(Experience, TEXT("Experience"));
+	Fit(Secondary, TEXT("Secondary"));
+	Fit(WeaponStates, TEXT("WeaponStates"));
+	Fit(WeaponStats, TEXT("WeaponStats"));
+	Fit(Stats, TEXT("Stats"));
+
+	IdToIndex.Reset();
+	uint32 Highest = 0;
+	for (int32 Index = 0; Index < Identities.Num(); ++Index)
+	{
+		IdToIndex.Add(Identities[Index].Id, Index);
+		Highest = FMath::Max(Highest, Identities[Index].Id.Value);
+	}
+	IdAllocator.ReserveUpTo(Highest);
+	PreviousTransforms = Transforms;	// kein Sprung in der Darstellung nach dem Laden
 }
 
 int32 FMilUnitStore::IndexOf(FMilUnitId Id) const

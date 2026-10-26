@@ -119,6 +119,12 @@ struct MILSIMCORE_API FMilVehicleStore
 	bool Remove(FMilVehicleId Id);
 	void Reset();
 
+	// Speichern/Laden (SL-M1): Fahrzeug mit seiner alten Kennung wiederherstellen. Der Fahrzeugspeicher ist kein
+	// reflektierter Datentyp, deshalb schreibt der Spielstand seine Felder einzeln und gibt sie hier zurueck.
+	FMilVehicleId AddLoaded(const UMilVehicleDefinition& Definition, const FMilVehicleIdentity& Identity,
+		const FMilVehicleTransform& Transform, const FMilVehicleMotion& Motion, const FMilVehicleState& State,
+		const FMilVehicleRuntime& Runtime);
+
 	int32 Num() const { return Identities.Num(); }
 	int32 IndexOf(FMilVehicleId Id) const;
 	bool Contains(FMilVehicleId Id) const { return IdToIndex.Contains(Id); }

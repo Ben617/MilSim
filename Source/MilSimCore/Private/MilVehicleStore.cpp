@@ -25,6 +25,24 @@ int32 UMilVehicleDefinition::FindZone(const FGameplayTag& Zone) const
 	return Zones.IndexOfByPredicate([&Zone](const FMilVehicleZoneDef& Def) { return Def.Zone == Zone; });
 }
 
+FMilVehicleId FMilVehicleStore::AddLoaded(const UMilVehicleDefinition& Definition, const FMilVehicleIdentity& Identity,
+	const FMilVehicleTransform& Transform, const FMilVehicleMotion& Motion, const FMilVehicleState& State,
+	const FMilVehicleRuntime& Runtime)
+{
+	// SL-M1: Das Fahrzeug kommt mit seiner alten Kennung zurueck; der Allokator wird nachgezogen, damit neue
+	// Fahrzeuge keine schon vergebene Nummer bekommen.
+	Identities.Add(Identity);
+	Definitions.Add(&Definition);
+	Transforms.Add(Transform);
+	PreviousTransforms.Add(Transform);
+	Motions.Add(Motion);
+	States.Add(State);
+	Runtimes.Add(Runtime);
+	IdToIndex.Add(Identity.Id, Identities.Num() - 1);
+	IdAllocator.ReserveUpTo(Identity.Id.Value);
+	return Identity.Id;
+}
+
 FMilVehicleId FMilVehicleStore::Add(const UMilVehicleDefinition& Definition, const FMilVehicleSpawnParams& Params)
 {
 	const FMilVehicleId Id = IdAllocator.Allocate<FMilVehicleId>();
