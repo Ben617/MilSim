@@ -1,9 +1,31 @@
 #include "MilFormationLayout.h"
+#include "Misc/ScopeExit.h"
 #include "MilFormation.h"
 #include "MilOrganizationModel.h"
 
 namespace MilSim::Formation
 {
+	// Schwerpunkt (UT-M7): die ganze Reihe seitlich versetzen, nachdem die Plaetze stehen. So bleiben Form und
+	// Abstaende, aber die Kraefte liegen auf einer Seite der Achse.
+	static void ApplyFocus(const FMilFormationParams& Params, TArray<FVector2D>& Offsets)
+	{
+		if (FMath::IsNearlyZero(Params.FocusOffset) || Offsets.IsEmpty())
+		{
+			return;
+		}
+		float MinY = TNumericLimits<float>::Max(), MaxY = TNumericLimits<float>::Lowest();
+		for (const FVector2D& Offset : Offsets)
+		{
+			MinY = FMath::Min(MinY, Offset.Y);
+			MaxY = FMath::Max(MaxY, Offset.Y);
+		}
+		const float Shift = (MaxY - MinY) * Params.FocusOffset;
+		for (FVector2D& Offset : Offsets)
+		{
+			Offset.Y += Shift;
+		}
+	}
+
 	void FExtent::Include(const FVector2D& Point)
 	{
 		MinX = FMath::Min(MinX, static_cast<float>(Point.X));
@@ -161,6 +183,7 @@ namespace MilSim::Formation
 			const float Side = ((i % 2 == 1) ? 1.f : -1.f) * S * 0.5f * FMath::CeilToFloat(i * 0.5f);
 			OutOffsets[i] = FVector2D(-D, Side);
 		}
+		ApplyFocus(Params, OutOffsets);	// Schwerpunkt (UT-M7)
 		return true;
 	}
 
@@ -173,6 +196,7 @@ namespace MilSim::Formation
 		{
 			return;
 		}
+		ON_SCOPE_EXIT{ ApplyFocus(Params, OutOffsets); };
 		const float S = Params.Spacing;
 		const float D = Params.DepthSpacing;
 		// Zellgroesse fuer Raster-/Ringformen: groesste Ausdehnung plus Abstand

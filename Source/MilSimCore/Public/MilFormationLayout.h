@@ -34,6 +34,54 @@ enum class EMilFormationFacing : uint8
 	Flanks,		// Schuetzenrudel: alle vorn, die Aeussersten seitlich
 };
 
+// Schwerpunkt der Formation (UT-M7): Stehen die Kraefte mittig um den Fuehrer oder zu einer Seite versetzt?
+UENUM(BlueprintType)
+enum class EMilFormationFocus : uint8
+{
+	Center,
+	Left,
+	Right,
+};
+
+// Einstellungen des Spielers zu einer Formation (UT-M7). Sie veraendern die Form nicht, sondern dehnen und
+// verschieben sie: Breite, Tiefe, Abstand und Schwerpunkt. Je Verband, im Spielstand.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilFormationAdjust
+{
+	GENERATED_BODY()
+
+	// Faktoren auf Gefechtsbreite, Tiefe und seitlichen Abstand (1 = wie die Formation es vorsieht)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation", meta = (ClampMin = "0.25", ClampMax = "4"))
+	float WidthScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation", meta = (ClampMin = "0.25", ClampMax = "4"))
+	float DepthScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation", meta = (ClampMin = "0.25", ClampMax = "4"))
+	float SpacingScale = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation")
+	EMilFormationFocus Focus = EMilFormationFocus::Center;
+
+	// Formation halten (Standard) oder am Ziel aufloesen: Wer aufloest, sucht sich dort Deckung, statt den
+	// Sollplatz zu halten.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation")
+	bool bKeepFormation = true;
+
+	// Sammelpunkt fuer den Fall einer Trennung (UT-M7); ungesetzt = der Schwerpunkt des Verbandes
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation")
+	bool bHasRallyPoint = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "Formation")
+	FVector RallyPoint = FVector::ZeroVector;
+
+	bool IsDefault() const
+	{
+		return WidthScale == 1.f && DepthScale == 1.f && SpacingScale == 1.f
+			&& Focus == EMilFormationFocus::Center && bKeepFormation && !bHasRallyPoint;
+	}
+};
+
 // Geometrische Parameter einer Formation (aus UMilFormationDefinition)
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilFormationParams
@@ -70,6 +118,11 @@ struct MILSIMCORE_API FMilFormationParams
 	// Wird zur Laufzeit gesetzt (Aufstellung); im laufenden Gefecht bleibt es bei der bisherigen Anordnung.
 	UPROPERTY(Transient)
 	bool bOrderedSubunits = false;
+
+	// Schwerpunkt (UT-M7): seitlicher Versatz der ganzen Reihe als Anteil ihrer Breite
+	// (0 = mittig, +0,5 = eine halbe Breite nach rechts). Zur Laufzeit gesetzt.
+	UPROPERTY(Transient)
+	float FocusOffset = 0.f;
 
 	// Elemente je Reihe (FileBlock; 0 = 3)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0"))

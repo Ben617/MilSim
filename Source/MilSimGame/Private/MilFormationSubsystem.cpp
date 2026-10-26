@@ -270,6 +270,15 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 	}
 	FMilFormationParams Params = Definition ? Definition->Params : FMilFormationParams();
 	Params.Seed = GetTypeHash(Org);
+	// Einstellungen des Spielers (UT-M7): Sie dehnen und verschieben die Form, ohne sie zu ersetzen.
+	const FMilFormationAdjust Adjust = OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org);
+	if (!Adjust.IsDefault())
+	{
+		Params.Spacing *= Adjust.SpacingScale;
+		Params.DepthSpacing *= Adjust.DepthScale;
+		Params.FocusOffset = Adjust.Focus == EMilFormationFocus::Left ? -0.5f
+			: Adjust.Focus == EMilFormationFocus::Right ? 0.5f : 0.f;
+	}
 	if (Definition && !SpreadRoots.IsEmpty())
 	{
 		// Oberster Verband im Gefecht -> groessere Abstaende
@@ -297,7 +306,8 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 	{
 		if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
 		{
-			Params.TargetWidth = MilSim::Formation::FrontageCm(Node->Echelon, GetFrontageTask(Org));
+			Params.TargetWidth = MilSim::Formation::FrontageCm(Node->Echelon, GetFrontageTask(Org))
+				* OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org).WidthScale;	// UT-M7
 			// Variante des Angriffs (UT-M3): "breit" zieht die Front auseinander, "Schwerpunkt" zieht sie
 			// zusammen und verschiebt die Kraefte zu einer Seite.
 			if (const UMilOrderSubsystem* Orders = GetWorld() ? GetWorld()->GetSubsystem<UMilOrderSubsystem>() : nullptr)
@@ -635,7 +645,15 @@ void UMilFormationSubsystem::RebuildAssignments(TConstArrayView<FMilOrgId> TopRo
 		Slot->Offset = Assignment.Offset;
 		if (Assignment.Anchor.IsValid())
 		{
-			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor), Assignment.Offset, Assignment.FacingOffset });
+			// Formationstreue aus dem taktischen Profil (UT-M7): wie genau der Soldat seinen Platz haelt.
+			// Die Zuordnung aendert sich selten, deshalb hier und nicht in jedem Schritt.
+			float Tolerance = 0.f;
+			if (const UMilTacticalProfile* Profile = OrganizationSubsystem->GetProfileOfUnit(Assignment.Unit))
+			{
+				Tolerance = MilSim::Tactical::FormationTolerance(Profile->FormationDiscipline);
+			}
+			FollowEntries.Add({ Store.IndexOf(Assignment.Unit), Store.IndexOf(Assignment.Anchor),
+				Assignment.Offset, Assignment.FacingOffset, Tolerance });
 		}
 	}
 	const int32 Num = FollowEntries.Num();

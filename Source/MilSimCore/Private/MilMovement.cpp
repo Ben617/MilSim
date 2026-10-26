@@ -159,7 +159,8 @@ namespace MilSim::Movement
 			{
 				OutRemaining[Entry.UnitIndex] = Remaining;
 			}
-			if (!bAnchorMoving && Remaining <= Params.SettleTolerance)
+			const float Tolerance = Entry.SettleTolerance > 0.f ? Entry.SettleTolerance : Params.SettleTolerance;
+			if (!bAnchorMoving && Remaining <= Tolerance)
 			{
 				Movement.Velocity = FVector::ZeroVector;
 				if (Order.State == MilSimTags::UnitState_Moving)
@@ -169,7 +170,7 @@ namespace MilSim::Movement
 					OutSettledIndices.Add(Entry.UnitIndex);
 				}
 			}
-			else if ((bAnchorMoving || Remaining > Params.SettleTolerance) && Order.State != MilSimTags::UnitState_Moving)
+			else if ((bAnchorMoving || Remaining > Tolerance) && Order.State != MilSimTags::UnitState_Moving)
 			{
 				Order.State = MilSimTags::UnitState_Moving;
 			}

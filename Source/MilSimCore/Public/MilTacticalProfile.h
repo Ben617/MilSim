@@ -209,6 +209,9 @@ namespace MilSim::Tactical
 	// draufgaengerisches.
 	MILSIMCORE_API void ApplyToOrgAI(const UMilTacticalProfile& Profile, FMilOrgAIParams& Params);
 
+	// Toleranz am Sollplatz der Formation in cm (UT-M7): locker laesst mehr Spiel, strikt haelt den Platz genau
+	MILSIMCORE_API float FormationTolerance(EMilFormationDiscipline Discipline);
+
 	// --- UT-M3: Varianten des Angriffs ---
 
 	// Faktor auf die Marschgeschwindigkeit. Die Variante schlaegt das Profil: Wo sie etwas sagt (vorsichtig),

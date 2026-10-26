@@ -1,6 +1,6 @@
 # CONCEPT_UNITTACTICS.md – Kapitel UT: Einheitentaktik
 
-Stand: 2026-10-26. **UT-M1 bis UT-M6 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M7 ff. offen.
+Stand: 2026-10-27. **UT-M1 bis UT-M7 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M8 ff. offen.
 
 Grundlage: die Vorgabe des Benutzers vom 2026-10-26 (unten als §2 „Soll" wörtlich übernommen in der Gliederung).
 Dieses Dokument ordnet sie ein: Was gibt es schon, was fehlt, in welcher Reihenfolge wird es gebaut.
@@ -289,6 +289,27 @@ Darstellung – das gehört zu einer Überarbeitung der Lagekarte und nicht in d
 
 **Schon vorhanden und deshalb nicht neu gebaut:** die Eigengefährdung. Dass niemand durch die eigenen Reihen
 schießt, prüft das Kampfsystem seit P4-M7 (`IsLineOfFireBlocked`) – für alle Einsatzregeln.
+
+### UT-M7 Formation einstellbar und Vorschau
+- **`FMilFormationAdjust` je Verband** (im Verbandsknoten, also im Spielstand): Breite, Tiefe, Abstand als
+  Faktoren, Schwerpunkt (mittig/links/rechts), Halten oder Auflösen, Sammelpunkt. Anders als das taktische
+  Profil wird sie **nicht vererbt** – sie gilt genau für diesen Verband.
+- **Schwerpunkt** als Geometrie: `FMilFormationParams::FocusOffset` verschiebt die fertige Reihe seitlich,
+  ohne ihre Form zu ändern. Damit ist auch die Angriffsvariante „Schwerpunkt" (UT-M3) vollständig.
+- **Formationstreue aus dem Profil** (aus UT-M2 hierher verschoben): `FFollowEntry::SettleTolerance` je
+  Eintrag statt eines gemeinsamen Werts für alle – locker 120 cm, normal 30 cm, strikt 15 cm. Gesetzt wird sie
+  beim Aufbau der Zuordnung, die sich selten ändert, nicht in jedem Schritt.
+- **Vorschau der Positionen** (`AMilPlayerController::GetFormationPreview`, gezeichnet in `AMilHUD`): Kleine
+  Kreuze zeigen vor dem Klick, wo die Soldaten am Ziel stehen werden, dazu ein größeres Kreuz am Zielpunkt.
+  Sie rechnet mit denselben Formationsdaten wie die Ausführung (`ComputeOrgFormation`), nur um das Ziel gelegt.
+- Bedienung im Einheitenpanel: eine Zeile mit `<>`, `><`, `+`, `-`, `S` (Schwerpunkt) und `0` (zurücksetzen),
+  darunter die Beschreibung des eingestellten Zustands.
+
+**Noch offen aus UT-M7:** „Halten oder Auflösen" und der Sammelpunkt stehen als Felder bereit und werden
+gespeichert, wirken aber noch nicht – beide brauchen Verhalten, das erst mit UT-M9 (Ausweichen, Sammeln)
+entsteht. Die **Aufstellung im laufenden Gefecht** und die **Gefechtsstreifen der Befehlsketten** sind
+ebenfalls noch offen; sie hängen an der Befehlskette (Kapitel D) und passen besser zu UT-M8, wo Verteidigung
+und Verzögerung ohnehin über Linien und Abschnitte gehen.
 
 **Daneben, nicht in der Reihe:** Die offenen Punkte aus `docs/STATUS.md` §8j, die der Benutzer in dieses Thema
 gezogen hat – die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen schon

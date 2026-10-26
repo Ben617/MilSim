@@ -116,6 +116,17 @@ namespace MilSim::Tactical
 		}
 	}
 
+	float FormationTolerance(EMilFormationDiscipline Discipline)
+	{
+		// Grundwert der Bewegung ist 30 cm.
+		switch (Discipline)
+		{
+		case EMilFormationDiscipline::Loose:  return 120.f;
+		case EMilFormationDiscipline::Strict: return 15.f;
+		default:                              return 30.f;
+		}
+	}
+
 	float VariantSpeedFactor(EMilAttackVariant Variant, bool& bOutOverridesProfile)
 	{
 		// Nur die vorsichtige Variante sagt etwas ueber das Tempo; die anderen lassen dem Profil den Vortritt.

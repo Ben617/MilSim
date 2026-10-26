@@ -112,6 +112,21 @@ public:
 	// vollstaendig gewaehlten Verbaende. Liefert den Namen des neuen Profils (leer = nichts geaendert).
 	FString CycleTacticalProfile();
 
+	// Vorschau der Formation (UT-M7): Wo die Soldaten der Auswahl stehen werden, wenn der Befehl auf den Ort
+	// unter dem Mauszeiger ginge. Liefert false, wenn es nichts zu zeigen gibt (keine Auswahl, kein Bodenziel).
+	// Die Plaetze stammen aus derselben Formationsrechnung wie die Ausfuehrung, nur um das Ziel gelegt.
+	bool GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget) const;
+
+	// Formation einstellen (UT-M7): Breite, Tiefe, Abstand und Schwerpunkt der vollstaendig gewaehlten
+	// Verbaende. Die Werte wirken sofort; die Vorschau zeigt das Ergebnis vor dem naechsten Befehl.
+	void AdjustFormationWidth(float Factor);
+	void AdjustFormationDepth(float Factor);
+	void AdjustFormationSpacing(float Factor);
+	void CycleFormationFocus();
+	void ResetFormationAdjust();
+	// Beschreibung fuer das Panel ("Breite 150 %, Schwerpunkt rechts"); leer, wenn alles im Standard steht
+	FString DescribeFormationAdjust() const;
+
 	// Variante des naechsten Angriffs- bzw. Marschbefehls (UT-M3). Sie gilt, bis der Spieler sie wieder
 	// umstellt - so wie die Formation, die auch gewaehlt bleibt.
 	EMilAttackVariant GetAttackVariant() const { return AttackVariant; }

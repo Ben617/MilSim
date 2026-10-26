@@ -5,7 +5,16 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Einheitentaktik UT-M1 bis UT-M6 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
+Stand: **2026-10-27, Einheitentaktik UT-M1 bis UT-M7 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
+Neu: **UT-M7** – die Formation ist je Verband einstellbar (Breite, Tiefe, Abstand als Faktoren, Schwerpunkt
+mittig/links/rechts; im Einheitenpanel bedienbar und im Spielstand), und eine **Vorschau** zeigt vor dem Klick
+mit kleinen Kreuzen, wo die Soldaten am Ziel stehen werden. Dazu die Formationstreue aus dem taktischen Profil
+(Toleranz am Sollplatz je Verband statt eines gemeinsamen Werts). Noch offen aus UT-M7: „Halten oder Auflösen"
+und der Sammelpunkt (Felder vorhanden, Verhalten kommt mit UT-M9), außerdem die Aufstellung im laufenden
+Gefecht und die Gefechtsstreifen – beide verschoben nach UT-M8, wo Verteidigung und Verzögerung ohnehin über
+Linien und Abschnitte gehen.
+
+Davor: **2026-10-26, Einheitentaktik UT-M1 bis UT-M6 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
 Neu gegenüber UT-M3: **UT-M4** dritte Gangart „Gedeckt bewegen" (halbes Tempo, gebückt), **Erschöpfung** als
 Wert je Soldat (wächst mit Tempo, Haltung und Steigung, bremst und vergrößert die Streuung; im Panel sichtbar)
 und Haltung nach Lage (Schwelle aus der Deckungspriorität; bei Feindkontakt im Stehen geht der Soldat in die

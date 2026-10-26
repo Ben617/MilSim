@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
+#include "MilFormationLayout.h"
 #include "MilIds.h"
 #include "MilOrganizationModel.generated.h"
 
@@ -74,6 +75,11 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	TSoftObjectPtr<class UMilTacticalProfile> Profile;
 
+	// Einstellungen des Spielers zur Formation (UT-M7): Breite, Tiefe, Abstand, Schwerpunkt, Halten/Aufloesen,
+	// Sammelpunkt. Anders als das Profil wird sie **nicht** vererbt - sie gilt genau fuer diesen Verband.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FMilFormationAdjust FormationAdjust;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
@@ -133,6 +139,9 @@ struct MILSIMCORE_API FMilOrganizationModel
 	// Taktisches Profil (UT-M1) als Pfad; leerer Pfad = erbt wieder vom Vorgesetzten. Der Pfad statt eines
 	// Zeigers, weil der Knoten das Profil nur weich haelt (so steht im Spielstand sein Pfad).
 	void SetOrgProfile(FMilOrgId Id, const FSoftObjectPath& Profile) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->Profile = Profile; } }
+	// Formationseinstellung (UT-M7)
+	void SetOrgFormationAdjust(FMilOrgId Id, const FMilFormationAdjust& Adjust) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->FormationAdjust = Adjust; } }
+	FMilFormationAdjust GetOrgFormationAdjust(FMilOrgId Id) const { const FMilOrgNode* Node = Nodes.Find(Id); return Node ? Node->FormationAdjust : FMilFormationAdjust(); }
 	FGameplayTag ResolveROE(FMilOrgId Org, const FGameplayTag& Fallback) const
 	{
 		for (int32 Guard = 0; Guard < 64 && Org.IsValid(); ++Guard)

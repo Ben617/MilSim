@@ -335,6 +335,51 @@ void SMilUnitPanel::Rebuild()
 				]
 			];
 		}
+		// Formation einstellen (UT-M7): schmaler/breiter, dichter/weiter, Schwerpunkt, zuruecksetzen
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			auto Small = [PCWeak](const FString& Label, const FString& Tip, TFunction<void(AMilPlayerController&)> Action)
+			{
+				return SNew(SButton)
+					.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+					.ToolTipText(FText::FromString(Tip))
+					.OnClicked_Lambda([PCWeak, Action]()
+					{
+						if (AMilPlayerController* Controller = PCWeak.Get())
+						{
+							Action(*Controller);
+						}
+						return FReply::Handled();
+					})
+					[
+						SNew(SBox).MinDesiredWidth(26.f).Padding(FMargin(2.f, 1.f))
+						[
+							SNew(STextBlock).Text(FText::FromString(Label)).Justification(ETextJustify::Center)
+						]
+					];
+			};
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 2)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Formation"), PanelDimColor)]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(8, 0, 2, 0)
+				[Small(TEXT("<>"), TEXT("Breiter aufstellen"), [](AMilPlayerController& C) { C.AdjustFormationWidth(1.25f); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)
+				[Small(TEXT("><"), TEXT("Schmaler aufstellen"), [](AMilPlayerController& C) { C.AdjustFormationWidth(0.8f); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)
+				[Small(TEXT("+"), TEXT("Groessere Abstaende"), [](AMilPlayerController& C) { C.AdjustFormationSpacing(1.25f); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)
+				[Small(TEXT("-"), TEXT("Dichter zusammen"), [](AMilPlayerController& C) { C.AdjustFormationSpacing(0.8f); })]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)
+				[Small(TEXT("S"), TEXT("Schwerpunkt: mittig / links / rechts"), [](AMilPlayerController& C) { C.CycleFormationFocus(); })]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[Small(TEXT("0"), TEXT("Formation zuruecksetzen"), [](AMilPlayerController& C) { C.ResetFormationAdjust(); })]
+			];
+			if (const FString Adjust = PC->DescribeFormationAdjust(); !Adjust.IsEmpty())
+			{
+				Content->AddSlot().AutoHeight().Padding(10, 0, 0, 4)[Text(Adjust, PanelDimColor)];
+			}
+		}
 		if (!S.OrderText.IsEmpty())
 		{
 			Content->AddSlot().AutoHeight()[Text(FString::Printf(TEXT("Auftrag   %s"), *S.OrderText), PanelTextColor)];

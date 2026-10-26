@@ -43,6 +43,9 @@ namespace MilSim::Movement
 		int32 AnchorIndex = INDEX_NONE;
 		FVector2D Offset = FVector2D::ZeroVector;
 		float FacingOffset = 0.f;	// Blickrichtung im Stand relativ zum Anker (F-M1)
+		// Formationstreue (UT-M7): eigene Toleranz am Sollplatz in cm; 0 = die der Parameter.
+		// Je Eintrag und nicht global, weil sie am taktischen Profil des Verbandes haengt.
+		float SettleTolerance = 0.f;
 	};
 
 	// Platzberechnung (K-M1): ersetzt die starre Formel Anker + Versatz gedreht um die Ankerblickrichtung, z. B. durch

@@ -54,6 +54,8 @@ public:
 private:
 	void DrawSelectionBox();
 	void DrawSelectionMarkers();
+	// Vorschau der Formation (UT-M7): wo die Soldaten stehen werden, bevor der Befehl erteilt ist
+	void DrawFormationPreview();
 	// Lebens-/Munitionsbalken: ausgewaehlte Einheiten immer, uebrige nur wenn verletzt
 	void DrawUnitBars();
 	void DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color);

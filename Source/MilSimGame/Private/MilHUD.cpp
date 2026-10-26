@@ -28,6 +28,7 @@ void AMilHUD::DrawHUD()
 	MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), Hud);
 	Super::DrawHUD();
 	DrawUnitBars();
+	DrawFormationPreview();
 	DrawSelectionMarkers();
 	DrawSelectionBox();
 	DrawTacticalSymbols();
@@ -430,6 +431,44 @@ void AMilHUD::DrawSelectionBox()
 	DrawLine(Rect.Max.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y, C, 1.f);
 	DrawLine(Rect.Max.X, Rect.Max.Y, Rect.Min.X, Rect.Max.Y, C, 1.f);
 	DrawLine(Rect.Min.X, Rect.Max.Y, Rect.Min.X, Rect.Min.Y, C, 1.f);
+}
+
+void AMilHUD::DrawFormationPreview()
+{
+	// Vorschau der Soldatenplaetze (UT-M7): Sie zeigt vor dem Klick, wie der Verband am Ziel stehen wird -
+	// Breite, Tiefe und Schwerpunkt also, bevor der Befehl heraus ist. Gezeichnet werden kleine Kreuze am
+	// Boden plus eine Linie vom Schwerpunkt der Auswahl zum Ziel.
+	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
+	if (!PC || PC->IsPauseMenuOpen())
+	{
+		return;
+	}
+	TArray<FVector> Positions;
+	FVector Target;
+	if (!PC->GetFormationPreview(Positions, Target))
+	{
+		return;
+	}
+	const FLinearColor Color(0.45f, 0.8f, 1.f, 0.75f);
+	for (const FVector& Position : Positions)
+	{
+		FVector2D P;
+		if (!PC->ProjectWorldLocationToScreen(Position + FVector(0.f, 0.f, 20.f), P, true))
+		{
+			continue;
+		}
+		const float H = 4.f;
+		DrawLine(static_cast<float>(P.X - H), static_cast<float>(P.Y), static_cast<float>(P.X + H), static_cast<float>(P.Y), Color, 1.5f);
+		DrawLine(static_cast<float>(P.X), static_cast<float>(P.Y - H), static_cast<float>(P.X), static_cast<float>(P.Y + H), Color, 1.5f);
+	}
+	// Zielpunkt staerker betonen
+	FVector2D C;
+	if (PC->ProjectWorldLocationToScreen(Target + FVector(0.f, 0.f, 20.f), C, true))
+	{
+		const float H = 9.f;
+		DrawLine(static_cast<float>(C.X - H), static_cast<float>(C.Y - H), static_cast<float>(C.X + H), static_cast<float>(C.Y + H), Color, 2.f);
+		DrawLine(static_cast<float>(C.X - H), static_cast<float>(C.Y + H), static_cast<float>(C.X + H), static_cast<float>(C.Y - H), Color, 2.f);
+	}
 }
 
 void AMilHUD::DrawSelectionMarkers()

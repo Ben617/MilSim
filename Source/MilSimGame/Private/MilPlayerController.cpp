@@ -2216,3 +2216,196 @@ void AMilPlayerController::CycleAttackVariant()
 	SetCommandFeedback(FString::Printf(TEXT("Angriffsart: %s"), *DescribeAttackVariant(AttackVariant)));
 	CachedStatsTime = -1.0;	// Panel sofort auffrischen
 }
+
+bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget) const
+{
+	OutPositions.Reset();
+	const UWorld* World = GetWorld();
+	const UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	const UMilFormationSubsystem* Formations = World ? World->GetSubsystem<UMilFormationSubsystem>() : nullptr;
+	if (!Units || !Orgs || !Formations || !SelectionComponent || SelectionComponent->GetSelection().IsEmpty())
+	{
+		return false;
+	}
+	// Ziel: der Ort unter dem Mauszeiger (derselbe Kontext, den der Klick benutzen wuerde)
+	FMilContextResult Context;
+	FMilUnitId ContextUnit;
+	FVector Location;
+	if (!ResolveCursorContext(Context, ContextUnit, Location) || !Context.bValid
+		|| Context.bUsesTargetUnit || Context.bUsesTargetVehicle)
+	{
+		return false;	// nur fuer Bodenziele - bei einem Zielobjekt gibt es keine Formation zu zeigen
+	}
+	OutTarget = Location;
+
+	const FMilUnitStore& Store = Units->GetStore();
+	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
+	FVector Centroid;
+	if (!Store.ComputeCentroid(Selected, Centroid))
+	{
+		return false;
+	}
+	// Front zeigt vom jetzigen Schwerpunkt zum Ziel - wie beim Marschbefehl
+	const FVector ToTarget = (Location - Centroid) * FVector(1.f, 1.f, 0.f);
+	const float Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : Store.FindTransform(Selected[0])->Yaw;
+
+	TArray<FMilOrgId> Covered;
+	Orgs->GetModel().FindTopOrgsFullyCovered(Selected, Covered);
+	const auto ParamsLookup = [Formations](FMilOrgId Org) { return Formations->GetParamsForOrg(Org); };
+	const auto IsAvailable = [&Store](FMilUnitId Unit) { return Store.CanAct(Unit); };
+
+	TSet<FMilUnitId> Shown;
+	for (const FMilOrgId Org : Covered)
+	{
+		const MilSim::Formation::FOrgFormation Formation =
+			MilSim::Formation::ComputeOrgFormation(Orgs->GetModel(), Org, ParamsLookup, IsAvailable);
+		for (const TPair<FMilUnitId, FVector2D>& Pair : Formation.UnitOffsets)
+		{
+			// Offsets liegen relativ zum Anker in Formationskoordinaten; auf das Ziel drehen und legen
+			const FVector Rotated = MilSim::Formation::RotateOffset(Pair.Value - Formation.Center, Facing);
+			OutPositions.Add(Location + FVector(Rotated.X, Rotated.Y, 0.f));
+			Shown.Add(Pair.Key);
+		}
+	}
+	// Einzelne Soldaten ohne vollstaendig gewaehlten Verband: nebeneinander um das Ziel
+	TArray<FMilUnitId> Loose;
+	for (const FMilUnitId Unit : Selected)
+	{
+		if (!Shown.Contains(Unit) && Store.CanAct(Unit))
+		{
+			Loose.Add(Unit);
+		}
+	}
+	if (!Loose.IsEmpty())
+	{
+		const float Spacing = GetDefault<UMilSimSettings>()->FormationSpacing;
+		const float Half = (Loose.Num() - 1) * Spacing * 0.5f;
+		for (int32 i = 0; i < Loose.Num(); ++i)
+		{
+			const FVector Rotated = MilSim::Formation::RotateOffset(FVector2D(0.f, i * Spacing - Half), Facing);
+			OutPositions.Add(Location + FVector(Rotated.X, Rotated.Y, 0.f));
+		}
+	}
+	return !OutPositions.IsEmpty();
+}
+
+namespace
+{
+	// Gemeinsame Hilfe: Einstellung aller vollstaendig gewaehlten Verbaende aendern
+	template <typename TFunc>
+	void ForEachSelectedOrgAdjust(const UMilOrganizationSubsystem* Orgs, UMilOrganizationSubsystem* OrgsMutable,
+		TConstArrayView<FMilUnitId> Units, TFunc&& Change)
+	{
+		if (!Orgs || !OrgsMutable)
+		{
+			return;
+		}
+		TArray<FMilOrgId> Covered;
+		Orgs->GetModel().FindTopOrgsFullyCovered(Units, Covered);
+		for (const FMilOrgId Org : Covered)
+		{
+			FMilFormationAdjust Adjust = Orgs->GetModel().GetOrgFormationAdjust(Org);
+			Change(Adjust);
+			OrgsMutable->GetModelMutable().SetOrgFormationAdjust(Org, Adjust);
+		}
+	}
+}
+
+void AMilPlayerController::AdjustFormationWidth(float Factor)
+{
+	UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+		[Factor](FMilFormationAdjust& Adjust) { Adjust.WidthScale = FMath::Clamp(Adjust.WidthScale * Factor, 0.25f, 4.f); });
+	SetCommandFeedback(DescribeFormationAdjust());
+	CachedStatsTime = -1.0;
+}
+
+void AMilPlayerController::AdjustFormationDepth(float Factor)
+{
+	UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+		[Factor](FMilFormationAdjust& Adjust) { Adjust.DepthScale = FMath::Clamp(Adjust.DepthScale * Factor, 0.25f, 4.f); });
+	SetCommandFeedback(DescribeFormationAdjust());
+	CachedStatsTime = -1.0;
+}
+
+void AMilPlayerController::AdjustFormationSpacing(float Factor)
+{
+	UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+		[Factor](FMilFormationAdjust& Adjust) { Adjust.SpacingScale = FMath::Clamp(Adjust.SpacingScale * Factor, 0.25f, 4.f); });
+	SetCommandFeedback(DescribeFormationAdjust());
+	CachedStatsTime = -1.0;
+}
+
+void AMilPlayerController::CycleFormationFocus()
+{
+	UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(), [](FMilFormationAdjust& Adjust)
+	{
+		Adjust.Focus = Adjust.Focus == EMilFormationFocus::Center ? EMilFormationFocus::Left
+			: Adjust.Focus == EMilFormationFocus::Left ? EMilFormationFocus::Right : EMilFormationFocus::Center;
+	});
+	SetCommandFeedback(DescribeFormationAdjust());
+	CachedStatsTime = -1.0;
+}
+
+void AMilPlayerController::ResetFormationAdjust()
+{
+	UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return;
+	}
+	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+		[](FMilFormationAdjust& Adjust) { Adjust = FMilFormationAdjust(); });
+	SetCommandFeedback(TEXT("Formation zurueckgesetzt"));
+	CachedStatsTime = -1.0;
+}
+
+FString AMilPlayerController::DescribeFormationAdjust() const
+{
+	const UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return FString();
+	}
+	TArray<FMilOrgId> Covered;
+	Orgs->GetModel().FindTopOrgsFullyCovered(SelectionComponent->GetSelection().GetUnits(), Covered);
+	if (Covered.IsEmpty())
+	{
+		return FString();
+	}
+	const FMilFormationAdjust Adjust = Orgs->GetModel().GetOrgFormationAdjust(Covered[0]);
+	if (Adjust.IsDefault())
+	{
+		return FString();
+	}
+	TArray<FString> Parts;
+	if (Adjust.WidthScale != 1.f) { Parts.Add(FString::Printf(TEXT("Breite %.0f %%"), Adjust.WidthScale * 100.f)); }
+	if (Adjust.DepthScale != 1.f) { Parts.Add(FString::Printf(TEXT("Tiefe %.0f %%"), Adjust.DepthScale * 100.f)); }
+	if (Adjust.SpacingScale != 1.f) { Parts.Add(FString::Printf(TEXT("Abstand %.0f %%"), Adjust.SpacingScale * 100.f)); }
+	if (Adjust.Focus != EMilFormationFocus::Center)
+	{
+		Parts.Add(Adjust.Focus == EMilFormationFocus::Left ? TEXT("Schwerpunkt links") : TEXT("Schwerpunkt rechts"));
+	}
+	if (!Adjust.bKeepFormation) { Parts.Add(TEXT("loest am Ziel auf")); }
+	return FString::Join(Parts, TEXT(" · "));
+}
