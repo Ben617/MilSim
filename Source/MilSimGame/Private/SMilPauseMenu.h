@@ -21,4 +21,10 @@ private:
 	TWeakObjectPtr<AMilPlayerController> PlayerController;
 	bool bResult = false;
 	FString Status;
+
+	// Spielstaende (SL-M4): Liste der vorhandenen Staende; sie wird beim Oeffnen des Menues geholt und nach dem
+	// Speichern aufgefrischt.
+	TSharedPtr<class SVerticalBox> SaveList;
+	bool bShowLoadList = false;
+	void RefreshSaveList();
 };

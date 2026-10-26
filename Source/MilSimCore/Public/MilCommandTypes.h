@@ -36,19 +36,19 @@ struct MILSIMCORE_API FMilOrderAbortConditions
 	GENERATED_BODY()
 
 	// Abbruch, wenn dieser Anteil der Einheiten ausgefallen ist (1 = nie)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
 	float MaxLossFraction = 1.f;
 
 	// Abbruch nach dieser Zeit in Sekunden Simulationszeit (0 = nie)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim", meta = (ClampMin = "0"))
 	float TimeLimitSeconds = 0.f;
 
 	// Abbruch, wenn die Munition unter diesen Anteil des Ausgangsbestands faellt (0 = nie)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinAmmoFraction = 0.f;
 
 	// Abbruch, wenn die mittlere Moral der handlungsfaehigen Einheiten unter diesen Wert faellt (0 = nie, P4-M6)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinMorale = 0.f;
 };
 
@@ -58,17 +58,17 @@ struct MILSIMCORE_API FMilOrderOptions
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	int32 Priority = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	EMilPosturePolicy PosturePolicy = EMilPosturePolicy::Auto;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	FMilOrderAbortConditions Abort;
 
 	// Erlaubtes Verhalten (MilSim.Behavior.*, ab P4-M4/M7 ausgewertet)
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	FGameplayTagContainer AllowedBehaviors;
 };
 

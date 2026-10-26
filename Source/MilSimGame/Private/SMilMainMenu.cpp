@@ -22,6 +22,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilForceCatalog.h"
+#include "MilSaveGame.h"
 #include "MilOrgTemplate.h"
 #include "MilScenarioSubsystem.h"
 #include "MilSimSettings.h"
@@ -181,7 +182,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildStart()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24)[Title(TEXT("MilSim - Gefechtsaufstellung"), 28)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Neues Gefecht"), [this]() { SetStatus(TEXT("")); Show(EScreen::Map); })]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Aufstellung laden"), [this]() { SetStatus(TEXT("")); Show(EScreen::Load); })]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[Button(TEXT("Spiel laden / Aufstellung laden"), [this]() { SetStatus(TEXT("")); Show(EScreen::Load); })]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
 		[
 			SNew(SBox)[Button(TEXT("Schnellstart (letzte Aufstellung)"), [this]()
@@ -1175,6 +1176,34 @@ void SMilMainMenu::RefreshLoad()
 		return;
 	}
 	LoadBox->ClearChildren();
+
+	// Spielstaende zuerst (SL-M4): ein Stand bringt Karte, Kraefte und Lage mit und geht sofort ins Gefecht.
+	const TArray<FMilSaveSlotInfo> Saves = UMilSaveSubsystem::ListSlots();
+	LoadBox->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[Label(TEXT("Spielstaende"), FLinearColor(0.8f, 0.8f, 0.9f))];
+	for (const FMilSaveSlotInfo& Info : Saves)
+	{
+		const FString Label = FString::Printf(TEXT("%s%s  -  %s, %d Soldaten, %.0f min"),
+			Info.bAutoSave ? TEXT("[Auto] ") : TEXT(""), *Info.DisplayName,
+			*Info.SavedAt.ToString(TEXT("%d.%m. %H:%M")), Info.UnitCount, Info.Elapsed / 60.f);
+		const FString Slot = Info.SlotName;
+		LoadBox->AddSlot().AutoHeight().Padding(0, 2)
+		[
+			Button(Label, [this, Slot]()
+			{
+				FString Error;
+				if (!GameInstance.IsValid() || !GameInstance->LoadGame(Slot, &Error))
+				{
+					SetStatus(FString::Printf(TEXT("Spielstand nicht geladen: %s"), *Error));
+				}
+			}, 360.f)
+		];
+	}
+	if (Saves.IsEmpty())
+	{
+		LoadBox->AddSlot().AutoHeight()[Label(TEXT("(keine Spielstaende)"), DimColor)];
+	}
+
+	LoadBox->AddSlot().AutoHeight().Padding(0, 16, 0, 4)[Label(TEXT("Aufstellungen"), FLinearColor(0.8f, 0.8f, 0.9f))];
 	const TArray<FString> Names = MilSim::Scenario::ListSetups();
 	for (const FString& Name : Names)
 	{

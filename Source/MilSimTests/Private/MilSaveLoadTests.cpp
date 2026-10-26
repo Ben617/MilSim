@@ -2,8 +2,13 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilOrgTemplate.h"
 #include "MilSaveGame.h"
+#include "MilCommandSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "MilScenarioSubsystem.h"
 #include "MilSimSettings.h"
+#include "MilStructure.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
@@ -300,6 +305,356 @@ bool FMilSaveLoadWorldTest::RunTest(const FString& Parameters)
 
 		UMilSaveSubsystem::DeleteSlot(Slot);
 		Instance->SetEditedWorld(nullptr);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// SL-M3: Die Subsysteme im Spielstand. Gebaut wird eine Lage, in der etwas zu verlieren ist - eine
+// Feldbefestigung, ein Minenfeld, ein Depot mit Bestand und ein laufender Auftrag. Danach wird alles zerstoert
+// bzw. geleert; nach dem Laden muss es wieder dastehen.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSaveLoadSubsystemsTest, "MilSim.Game.Integration.SaveLoadSubsystems",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSaveLoadSubsystemsTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = W ? W->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilLogisticsSubsystem* Logistics = W ? W->GetSubsystem<UMilLogisticsSubsystem>() : nullptr;
+		UMilOrderSubsystem* Orders = W ? W->GetSubsystem<UMilOrderSubsystem>() : nullptr;
+		UMilCommandSubsystem* Commands = W ? W->GetSubsystem<UMilCommandSubsystem>() : nullptr;
+		UMilSaveSubsystem* Saves = W ? W->GetSubsystem<UMilSaveSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (!Units || !Engineering || !Logistics || !Orders || !Commands || !Saves || !Simulation || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+
+		// Bauwerk (Asset, damit es sich nach dem Laden wieder laden laesst)
+		const UMilStructureDefinition* TrenchDef = LoadObject<UMilStructureDefinition>(nullptr,
+			TEXT("/Game/MilSim/Data/Structures/DA_Structure_Trench.DA_Structure_Trench"));
+		if (!TestNotNull(TEXT("Grabendefinition geladen"), TrenchDef))
+		{
+			return true;
+		}
+		const FVector TrenchAt(7000.f, -3000.f, 0.f);
+		const int32 Trench = Engineering->RegisterStructure(*TrenchDef, TrenchAt, 45.f, Blue);
+		TestTrue(TEXT("Graben angemeldet"), Engineering->GetStructures().IsValidIndex(Trench));
+
+		// Minenfeld mit einer geraeumten Gasse
+		FMilMinefieldState Field;
+		Field.Location = FVector(9000.f, 2000.f, 0.f);
+		Field.HalfExtent = FVector2D(2000.f, 3000.f);
+		Field.Faction = Blue;
+		Field.Mines = 17;
+		Field.MinesTarget = 20;
+		Field.RandomSeed = 7;
+		FMilMinefieldState::FLane& Lane = Field.Lanes.AddDefaulted_GetRef();
+		Lane.Start = FVector(9000.f, -1000.f, 0.f);
+		Lane.End = FVector(9000.f, 5000.f, 0.f);
+		Lane.Progress = 0.5f;
+		const int32 Minefield = Engineering->RegisterMinefield(Field);
+		TestTrue(TEXT("Minenfeld angemeldet"), Engineering->GetMinefields().IsValidIndex(Minefield));
+
+		// Depot mit Bestand
+		FMilDepotState Depot;
+		Depot.Name = TEXT("Versorgungspunkt Nord");
+		Depot.Faction = Blue;
+		Depot.Location = FVector(-8000.f, 4000.f, 0.f);
+		Depot.Radius = 2500.f;
+		Depot.Stock.Add(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle")), 420.f);
+		Depot.Stock.Add(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Fuel")), 1200.f);
+		const int32 DepotIndex = Logistics->RegisterDepot(Depot);
+		TestTrue(TEXT("Depot angemeldet"), DepotIndex != INDEX_NONE);
+
+		// Laufender Auftrag: eine Gruppe blauer Soldaten marschiert
+		TArray<FMilUnitId> BlueUnits;
+		for (const FMilUnitIdentity& Identity : Units->GetStore().GetIdentities())
+		{
+			if (Identity.Faction == Blue && BlueUnits.Num() < 6)
+			{
+				BlueUnits.Add(Identity.Id);
+			}
+		}
+		// Verteidigen ist ein dauerhafter Auftrag - er endet nicht von selbst und laeuft daher noch, wenn gespeichert wird
+		FMilCommandRequest Move;
+		Move.CommandType = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Command.Defend"));
+		Move.IssuerFaction = Blue;
+		Move.Units = BlueUnits;
+		Move.TargetLocation = FVector(12000.f, 8000.f, 0.f);
+		Move.Options.Abort.TimeLimitSeconds = 600.f;	// Abbruchbedingung muss den Spielstand ueberleben
+		const FMilCommandResult Issued = Commands->SubmitRequest(Move);
+		Simulation->RunStepsImmediately(10);
+		AddInfo(FString::Printf(TEXT("%d blaue Soldaten befehligt, Grund %s, %d laufende Auftraege"),
+			BlueUnits.Num(), LexToString(Issued.RejectReason), Orders->NumActiveOrders()));
+
+		const int32 StructuresBefore = Engineering->GetStructures().Num();
+		// Der Actor setzt das Bauwerk auf das Gelaende; verglichen wird deshalb mit dem Ort, wie er wirklich steht
+		const FVector TrenchWhere = Engineering->GetStructures()[Trench].Location;
+		const int32 MinesBefore = Engineering->GetMinefields()[Minefield].Mines;
+		const int32 LanesBefore = Engineering->GetMinefields()[Minefield].Lanes.Num();
+		const float StockBefore = Logistics->GetDepots()[DepotIndex].Stock.Get(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle")));
+		const int32 OrdersBefore = Orders->NumActiveOrders();
+		if (!TestTrue(TEXT("ein Auftrag laeuft"), OrdersBefore > 0))
+		{
+			return true;
+		}
+
+		const FString Slot = TEXT("MilSimTest_SL3");
+		if (!TestTrue(TEXT("Spielstand geschrieben"), Saves->SaveToSlot(Slot, TEXT("Subsysteme"))))
+		{
+			return true;
+		}
+
+		// Alles zunichte machen: Graben zerstoeren, Minen verbrauchen, Depot leeren, Auftraege beenden
+		Engineering->DestroyStructure(Trench);
+		Engineering->ClearNavalMinesAt(FVector::ZeroVector, 1.f, 0.f, Blue);	// beruehrt nichts, nur Formsache
+		Logistics->GetDepotMutable(DepotIndex)->Stock = FMilInventory();
+		for (const FMilUnitId Unit : BlueUnits)
+		{
+			Units->ApplyDamage(Unit, 1000.f);	// alle fallen aus -> Auftraege enden
+		}
+		Simulation->RunStepsImmediately(10);
+		AddInfo(FString::Printf(TEXT("Nach dem Zerstoeren: %d Auftraege, Depotbestand %.0f"),
+			Orders->NumActiveOrders(), Logistics->GetDepots()[DepotIndex].Stock.Get(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle")))));
+
+		// Laden
+		FString Reason;
+		if (!TestTrue(FString::Printf(TEXT("Spielstand geladen (%s)"), *Reason), Saves->LoadFromSlot(Slot, &Reason)))
+		{
+			UMilSaveSubsystem::DeleteSlot(Slot);
+			return true;
+		}
+
+		// Bauwerke
+		AddInfo(FString::Printf(TEXT("Bauwerke vor dem Speichern %d, nach dem Laden %d"), StructuresBefore, Engineering->GetStructures().Num()));
+		TestEqual(TEXT("gleiche Zahl Bauwerke"), Engineering->GetStructures().Num(), StructuresBefore);
+		const FMilStructureState* Restored = Engineering->GetStructures().FindByPredicate(
+			[&](const FMilStructureState& S) { return S.Location.Equals(TrenchWhere, 50.f); });
+		if (TestNotNull(TEXT("der Graben steht wieder"), Restored))
+		{
+			TestFalse(TEXT("und er ist nicht zerstoert"), Restored->bDestroyed);
+			TestTrue(TEXT("mit derselben Ausrichtung"), FMath::IsNearlyEqual(Restored->Yaw, 45.f, 0.1f));
+		}
+
+		// Minenfeld
+		if (TestEqual(TEXT("ein Minenfeld"), Engineering->GetMinefields().Num(), 1))
+		{
+			const FMilMinefieldState& After = Engineering->GetMinefields()[0];
+			TestEqual(TEXT("Minen wiederhergestellt"), After.Mines, MinesBefore);
+			TestEqual(TEXT("Gasse wiederhergestellt"), After.Lanes.Num(), LanesBefore);
+			TestTrue(TEXT("der Leger kennt sein Feld"), Engineering->IsMinefieldKnownBy(0, Blue));
+		}
+
+		// Depot
+		if (TestEqual(TEXT("ein Depot"), Logistics->GetDepots().Num(), 1))
+		{
+			const FMilDepotState& After = Logistics->GetDepots()[0];
+			const float Stock = After.Stock.Get(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Ammo.Rifle")));
+			AddInfo(FString::Printf(TEXT("Depotbestand vor dem Speichern %.0f, nach dem Laden %.0f"), StockBefore, Stock));
+			TestEqual(TEXT("Name wiederhergestellt"), After.Name, FString(TEXT("Versorgungspunkt Nord")));
+			TestEqual(TEXT("Bestand wiederhergestellt"), Stock, StockBefore);
+			TestTrue(TEXT("der Bestand war vorher nicht null"), StockBefore > 0.f);
+		}
+
+		// Auftraege
+		AddInfo(FString::Printf(TEXT("Auftraege vor dem Speichern %d, nach dem Laden %d"), OrdersBefore, Orders->NumActiveOrders()));
+		TestEqual(TEXT("laufende Auftraege wiederhergestellt"), Orders->NumActiveOrders(), OrdersBefore);
+
+		// Ein neuer Befehl darf keine Kennung eines geladenen Auftrags bekommen
+		FMilCommandRequest Again;
+		Again.CommandType = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Command.Move"));
+		Again.IssuerFaction = Units->GetStore().GetIdentities()[0].Faction;
+		Again.Units = { Units->GetStore().GetIdentities()[0].Id };
+		Again.TargetLocation = FVector(3000.f, 3000.f, 0.f);
+		const FMilCommandResult Result = Commands->SubmitRequest(Again);
+		TestTrue(TEXT("neue Befehlskennung kollidiert nicht"), Result.CommandId.Value > Orders->HighestOrderId()
+			|| Orders->FindOrder(Result.CommandId) == nullptr);
+
+		UMilSaveSubsystem::DeleteSlot(Slot);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// SL-M4: Was die Oberflaeche braucht - Liste der Spielstaende mit Kopfdaten, Autostand vor dem Beenden,
+// eindeutige Platznamen. Der Sichttest (Menue bedienen) bleibt beim Benutzer; hier wird geprueft, dass die
+// Daten dahinter stimmen.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSaveLoadSlotsTest, "MilSim.Game.Integration.SaveLoadSlots",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSaveLoadSlotsTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilSaveSubsystem* Saves = W ? W->GetSubsystem<UMilSaveSubsystem>() : nullptr;
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Saves || !Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		// Was vor dem Test schon lag, bleibt unangetastet - verglichen wird der Zuwachs.
+		const int32 Before = UMilSaveSubsystem::ListSlots().Num();
+
+		// Zwei benannte Staende kurz nacheinander: eindeutige Platznamen, nichts wird ueberschrieben
+		const FString SlotA = UMilSaveSubsystem::MakeSlotName(TEXT("Erster Stand"));
+		const FString SlotB = UMilSaveSubsystem::MakeSlotName(TEXT("Zweiter Stand"));
+		TestNotEqual(TEXT("zwei Staende, zwei Plaetze"), SlotA, SlotB);
+		TestTrue(TEXT("erster Stand geschrieben"), Saves->SaveToSlot(SlotA, TEXT("Erster Stand")));
+		TestTrue(TEXT("zweiter Stand geschrieben"), Saves->SaveToSlot(SlotB, TEXT("Zweiter Stand")));
+
+		// Autostand vor dem Beenden
+		TestTrue(TEXT("Autostand geschrieben"), Saves->SaveAutoSave());
+
+		const TArray<FMilSaveSlotInfo> Slots = UMilSaveSubsystem::ListSlots();
+		AddInfo(FString::Printf(TEXT("Spielstaende vorher %d, jetzt %d"), Before, Slots.Num()));
+		TestEqual(TEXT("drei Staende dazugekommen"), Slots.Num(), Before + 3);
+
+		// Kopfdaten
+		const FMilSaveSlotInfo* InfoA = Slots.FindByPredicate([&](const FMilSaveSlotInfo& I) { return I.SlotName == SlotA; });
+		if (TestNotNull(TEXT("erster Stand in der Liste"), InfoA))
+		{
+			AddInfo(FString::Printf(TEXT("Kopfdaten: \"%s\", Karte %s, %d Soldaten"), *InfoA->DisplayName, *InfoA->MapPackage, InfoA->UnitCount));
+			TestEqual(TEXT("Name in der Liste"), InfoA->DisplayName, FString(TEXT("Erster Stand")));
+			TestEqual(TEXT("Soldaten in der Liste"), InfoA->UnitCount, Units->GetStore().Num());
+			TestFalse(TEXT("kein Autostand"), InfoA->bAutoSave);
+			TestTrue(TEXT("Karte ohne Vorschau-Praefix"), !InfoA->MapPackage.Contains(TEXT("UEDPIE")));
+		}
+		const FMilSaveSlotInfo* Auto = Slots.FindByPredicate([](const FMilSaveSlotInfo& I) { return I.bAutoSave; });
+		TestNotNull(TEXT("Autostand ist als solcher erkennbar"), Auto);
+
+		// Neueste zuerst
+		bool bSorted = true;
+		for (int32 i = 1; i < Slots.Num(); ++i)
+		{
+			bSorted &= Slots[i - 1].SavedAt >= Slots[i].SavedAt;
+		}
+		TestTrue(TEXT("neueste zuerst"), bSorted);
+
+		UMilSaveSubsystem::DeleteSlot(SlotA);
+		UMilSaveSubsystem::DeleteSlot(SlotB);
+		UMilSaveSubsystem::DeleteSlot(UMilSaveSubsystem::AutoSaveSlot);
+		TestEqual(TEXT("aufgeraeumt"), UMilSaveSubsystem::ListSlots().Num(), Before);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// SL-M5: Formatversion, Migration und die Grenzen. Ein Stand aus einer aelteren Fassung muss sich laden
+// lassen, einer aus einer neueren abgelehnt werden. Dazu werden Dateigroesse und Dauer gemessen und ins
+// Protokoll geschrieben - sie stehen in docs/CONCEPT_SAVELOAD.md.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSaveLoadVersionTest, "MilSim.Game.Integration.SaveLoadVersion",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSaveLoadVersionTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilSaveSubsystem* Saves = W ? W->GetSubsystem<UMilSaveSubsystem>() : nullptr;
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		UMilOrganizationSubsystem* Orgs = W ? W->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (!Saves || !Units || !Orgs || !Simulation || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		// Etwas Masse, damit die Messung etwas aussagt
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr,
+			TEXT("/Game/MilSim/Data/Organizations/DA_Org_SquadMot.DA_Org_SquadMot"));
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		if (Template)
+		{
+			for (int32 i = 0; i < 8; ++i)
+			{
+				Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator,
+					FVector(-6000.f + 1500.f * i, -4000.f, 0.f)), 250.f);
+			}
+		}
+		Simulation->RunStepsImmediately(5);
+
+		// Messung: Dauer des Speicherns, Dateigroesse, Dauer des Ladens
+		const FString Slot = TEXT("MilSimTest_SL5");
+		const double SaveStart = FPlatformTime::Seconds();
+		const bool bSaved = Saves->SaveToSlot(Slot, TEXT("Messung"));
+		const double SaveMs = (FPlatformTime::Seconds() - SaveStart) * 1000.0;
+		if (!TestTrue(TEXT("Spielstand geschrieben"), bSaved))
+		{
+			return true;
+		}
+		const int64 Bytes = UMilSaveSubsystem::SlotFileSize(Slot);
+		FString Reason;
+		const double LoadStart = FPlatformTime::Seconds();
+		const bool bLoaded = Saves->LoadFromSlot(Slot, &Reason);
+		const double LoadMs = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+		TestTrue(FString::Printf(TEXT("Spielstand geladen (%s)"), *Reason), bLoaded);
+		AddInfo(FString::Printf(TEXT("Messung: %d Einheiten, %d Fahrzeuge -> %.0f kB, Speichern %.0f ms, Laden %.0f ms"),
+			Units->GetStore().Num(), W->GetSubsystem<UMilVehicleSubsystem>()->GetStore().Num(),
+			Bytes / 1024.f, SaveMs, LoadMs));
+		TestTrue(TEXT("die Datei ist nicht leer"), Bytes > 1024);
+
+		// Aeltere Fassung: wird gehoben und geladen
+		UMilSaveGame* Old = Saves->CreateSnapshot(TEXT("Alte Fassung"));
+		if (TestNotNull(TEXT("Stand erzeugt"), Old))
+		{
+			Old->FormatVersion = 0;
+			TestTrue(TEXT("alte Fassung laesst sich heben"), Old->Migrate());
+			TestEqual(TEXT("und traegt danach die heutige Fassung"), Old->FormatVersion, UMilSaveGame::CurrentFormatVersion);
+			TestTrue(TEXT("und laesst sich anwenden"), Saves->ApplySnapshot(*Old, &Reason));
+		}
+
+		// Neuere Fassung: wird abgelehnt
+		UMilSaveGame* Future = Saves->CreateSnapshot(TEXT("Neuere Fassung"));
+		if (TestNotNull(TEXT("Stand erzeugt"), Future))
+		{
+			Future->FormatVersion = UMilSaveGame::CurrentFormatVersion + 1;
+			TestFalse(TEXT("neuere Fassung wird nicht gehoben"), Future->Migrate());
+			FString Refused;
+			TestFalse(TEXT("und nicht angewendet"), Saves->ApplySnapshot(*Future, &Refused));
+			AddInfo(FString::Printf(TEXT("Ablehnung: %s"), *Refused));
+			TestFalse(TEXT("mit Begruendung"), Refused.IsEmpty());
+		}
+
+		// Ein Stand einer anderen Karte wird abgelehnt
+		UMilSaveGame* OtherMap = Saves->CreateSnapshot(TEXT("Andere Karte"));
+		if (TestNotNull(TEXT("Stand erzeugt"), OtherMap))
+		{
+			OtherMap->MapPackage = TEXT("/Game/MilSim/Maps/L_Gibt_Es_Nicht");
+			FString Refused;
+			TestFalse(TEXT("fremde Karte wird abgelehnt"), Saves->ApplySnapshot(*OtherMap, &Refused));
+			AddInfo(FString::Printf(TEXT("Ablehnung: %s"), *Refused));
+		}
+
+		UMilSaveSubsystem::DeleteSlot(Slot);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

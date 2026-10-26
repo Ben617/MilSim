@@ -99,6 +99,14 @@ public:
 	void SetEditedWorld(UMilWorldDescription* InWorld) { EditedWorld = InWorld; }
 	UMilWorldDescription* GetEditedWorld() const { return EditedWorld; }
 	void ReturnToMenu();
+
+	// Spielstand laden (SL-M4): oeffnet die Karte des Stands und merkt ihn vor; der Spielmodus wendet ihn an,
+	// sobald die Karte steht. Aus dem Hauptmenue wie aus einem laufenden Gefecht.
+	bool LoadGame(const FString& SlotName, FString* OutError = nullptr);
+	bool HasPendingLoad() const { return !PendingLoadSlot.IsEmpty(); }
+	const FString& GetPendingLoadSlot() const { return PendingLoadSlot; }
+	void ClearPendingLoad() { PendingLoadSlot.Reset(); }
+
 	bool HasPendingSetup() const { return bHasSetup; }
 	const FMilScenarioSetup& GetPendingSetup() const { return PendingSetup; }
 	void ClearPendingSetup() { bHasSetup = false; }
@@ -111,6 +119,7 @@ public:
 private:
 	FMilScenarioSetup PendingSetup;
 	bool bHasSetup = false;
+	FString PendingLoadSlot;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilWorldDescription> EditedWorld;

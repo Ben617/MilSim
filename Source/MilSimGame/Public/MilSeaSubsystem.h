@@ -21,20 +21,20 @@ struct FMilShipState
 	GENERATED_BODY()
 
 	// Minen an Bord (B-M10), getaucht (B-M13)
-	UPROPERTY() int32 Mines = 0;
-	UPROPERTY() bool bSubmerged = false;
+	UPROPERTY(SaveGame) int32 Mines = 0;
+	UPROPERTY(SaveGame) bool bSubmerged = false;
 	// Wassereinbruch 0..1 (1 = das Schiff geht unter)
-	UPROPERTY() float Flooding = 0.f;
+	UPROPERTY(SaveGame) float Flooding = 0.f;
 	// Restzeit bis zum Untergang, sobald der Wassereinbruch die Schwelle ueberschreitet
-	UPROPERTY() float SinkingLeft = 0.f;
-	UPROPERTY() bool bSinking = false;
+	UPROPERTY(SaveGame) float SinkingLeft = 0.f;
+	UPROPERTY(SaveGame) bool bSinking = false;
 	// Besatzung: Soll, noch an Bord, im Wasser (Schiffbruechige) und Verluste - alles nur als Zahl
-	UPROPERTY() int32 CrewTotal = 0;
-	UPROPERTY() int32 CrewAboard = 0;
-	UPROPERTY() int32 CrewInWater = 0;
-	UPROPERTY() int32 CrewLost = 0;
+	UPROPERTY(SaveGame) int32 CrewTotal = 0;
+	UPROPERTY(SaveGame) int32 CrewAboard = 0;
+	UPROPERTY(SaveGame) int32 CrewInWater = 0;
+	UPROPERTY(SaveGame) int32 CrewLost = 0;
 	// Anteil der Besatzung, der gerade Leckabwehr faehrt (bindet sie, bremst das Schiff)
-	UPROPERTY() float DamageControl = 0.f;
+	UPROPERTY(SaveGame) float DamageControl = 0.f;
 };
 
 UCLASS()
@@ -87,6 +87,10 @@ public:
 	static constexpr float SwimSeconds = 300.f;			// so lange haelt sich ein Schiffbruechiger ueber Wasser
 	static constexpr float MineHuntPerSecond = 0.25f;	// B-M10: so viele Minen raeumt ein Minenjagdboot je Sekunde
 	static constexpr float MineHuntRange = 30000.f;		// Reichweite des Raeumgeraets
+
+	// Speichern und Laden (SL-M3): Wassereinbruch, Leckabwehr, Besatzung, Minen an Bord und Schiffbruechige
+	void CaptureState(TArray<struct FMilSavedShip>& Out) const;
+	void RestoreState(const TArray<struct FMilSavedShip>& In);
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;

@@ -134,6 +134,10 @@ private:
 	static constexpr int32 MaxCommandUnitsPerStep = 1500;
 public:
 	int32 GetNumPendingCommands() const { return PendingCommands.Num(); }
+	// Nach dem Laden eines Spielstands (SL-M3): Befehlskennungen bis einschliesslich Highest sind vergeben, neue
+	// Befehle muessen darueber beginnen - sonst bekaeme ein neuer Befehl die Kennung eines geladenen Auftrags.
+	void ReserveCommandIds(uint32 Highest) { CommandIdAllocator.ReserveUpTo(Highest); }
+
 private:
 	FMilIdAllocator CommandIdAllocator;
 	bool bWarnedNoNavigation = false;

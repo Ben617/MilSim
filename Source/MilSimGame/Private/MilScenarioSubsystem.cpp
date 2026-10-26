@@ -548,7 +548,34 @@ bool UMilGameInstance::RestartScenario()
 void UMilGameInstance::ReturnToMenu()
 {
 	bHasSetup = false;
+	PendingLoadSlot.Reset();
 	UGameplayStatics::OpenLevel(this, FName(MenuMap));
+}
+
+bool UMilGameInstance::LoadGame(const FString& SlotName, FString* OutError)
+{
+	const UMilSaveGame* Save = Cast<UMilSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	if (!Save)
+	{
+		if (OutError) { *OutError = TEXT("Spielstand nicht lesbar"); }
+		return false;
+	}
+	if (Save->MapPackage.IsEmpty())
+	{
+		if (OutError) { *OutError = TEXT("Spielstand nennt keine Karte"); }
+		return false;
+	}
+	if (Save->FormatVersion > UMilSaveGame::CurrentFormatVersion)
+	{
+		if (OutError) { *OutError = TEXT("Spielstand stammt aus einer neueren Fassung"); }
+		return false;
+	}
+	// Keine Aufstellung aufbauen - der Spielstand bringt Kraefte, Welt und Szenario selbst mit.
+	bHasSetup = false;
+	PendingLoadSlot = SlotName;
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand \"%s\" wird geladen, Karte %s"), *SlotName, *Save->MapPackage);
+	UGameplayStatics::OpenLevel(this, FName(*Save->MapPackage));
+	return true;
 }
 
 bool UMilGameInstance::ShouldBuildIn(const UWorld* World, bool* bOutSuppressSpawners) const

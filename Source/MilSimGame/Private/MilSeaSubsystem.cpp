@@ -1,4 +1,5 @@
 #include "MilSeaSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilCrewSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
@@ -373,4 +374,35 @@ void UMilSeaSubsystem::SimulateStep(float StepSeconds)
 			State->CrewInWater = 0;
 		}
 	}
+}
+
+void UMilSeaSubsystem::CaptureState(TArray<FMilSavedShip>& Out) const
+{
+	Out.Reset(Ships.Num());
+	for (const TPair<FMilVehicleId, FMilShipState>& Pair : Ships)
+	{
+		FMilSavedShip& Saved = Out.AddDefaulted_GetRef();
+		Saved.Id = Pair.Key;
+		Saved.State = Pair.Value;
+		if (const float* Timer = SurvivorTimers.Find(Pair.Key))
+		{
+			Saved.SurvivorTimer = *Timer;
+		}
+	}
+}
+
+void UMilSeaSubsystem::RestoreState(const TArray<FMilSavedShip>& In)
+{
+	Ships.Reset();
+	SurvivorTimers.Reset();
+	for (const FMilSavedShip& Saved : In)
+	{
+		Ships.Add(Saved.Id, Saved.State);
+		if (Saved.SurvivorTimer > 0.f)
+		{
+			SurvivorTimers.Add(Saved.Id, Saved.SurvivorTimer);
+		}
+	}
+	LastVehicleCount = -1;	// beim naechsten Schritt neu anmelden, was dazugekommen ist
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand: %d Schiffe wiederhergestellt"), Ships.Num());
 }

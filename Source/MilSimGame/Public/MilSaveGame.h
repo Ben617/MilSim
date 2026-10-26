@@ -4,8 +4,11 @@
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
+#include "MilCommandTypes.h"
 #include "MilIds.h"
 #include "MilScenarioSetup.h"
+#include "MilSeaSubsystem.h"
+#include "MilSupply.h"
 #include "MilVehicleStore.h"
 #include "MilSaveGame.generated.h"
 
@@ -16,6 +19,10 @@ class UMilScenarioSubsystem;
 class UMilSimulationSubsystem;
 class UMilWorldSubsystem;
 class UMilWorldDescription;
+class UMilEngineeringSubsystem;
+class UMilLogisticsSubsystem;
+class UMilSeaSubsystem;
+class UMilOrderSubsystem;
 
 // Speichern und Laden (Kapitel SL, SL-M1): Ein Spielstand haelt den Zustand der Simulation, nicht die Darstellung.
 // Einheiten und Gliederung sind reflektierte Datentypen mit SaveGame-Feldern und werden als Archiv abgelegt; der
@@ -41,6 +48,143 @@ struct FMilSavedScenario
 	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsBlue;
 	UPROPERTY(SaveGame) TArray<FMilOrgId> OrgsRed;
 	UPROPERTY(SaveGame) TArray<FMilDeploymentZone> Zones;
+};
+
+// --- SL-M3: Zustand der Subsysteme ---
+// Die Subsysteme fuehren ihren Zustand in einfachen Strukturen ohne Reflexion (Actor-Zeiger, verschachtelte
+// Hilfsstrukturen). Fuer den Spielstand gibt es deshalb je Art eine reflektierte Entsprechung; jedes Subsystem
+// schreibt sie in CaptureState und baut daraus in RestoreState seinen Zustand samt Darstellung wieder auf.
+
+// Bauwerk und Feldbefestigung (Pioniere)
+USTRUCT()
+struct FMilSavedStructure
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FSoftObjectPath Definition;
+	UPROPERTY(SaveGame) FVector Location = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float Yaw = 0.f;
+	UPROPERTY(SaveGame) FGameplayTag Faction;
+	UPROPERTY(SaveGame) float Health = 0.f;
+	UPROPERTY(SaveGame) float BuildProgress = 1.f;
+	UPROPERTY(SaveGame) bool bDestroyed = false;
+	UPROPERTY(SaveGame) TArray<FVector> Breaches;
+	UPROPERTY(SaveGame) uint8 DamageStage = 0;
+	UPROPERTY(SaveGame) int32 StandingFloors = -1;
+	UPROPERTY(SaveGame) float Fire = 0.f;
+};
+
+// Geraeumte Gasse durch ein Minenfeld
+USTRUCT()
+struct FMilSavedLane
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FVector Start = FVector::ZeroVector;
+	UPROPERTY(SaveGame) FVector End = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float HalfWidth = 250.f;
+	UPROPERTY(SaveGame) float Progress = 0.f;
+};
+
+// Minenfeld (Panzer-, Schuetzen- und Seeminen)
+USTRUCT()
+struct FMilSavedMinefield
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FVector Location = FVector::ZeroVector;
+	UPROPERTY(SaveGame) FVector2D HalfExtent = FVector2D(1000.f, 1000.f);
+	UPROPERTY(SaveGame) float Yaw = 0.f;
+	UPROPERTY(SaveGame) FGameplayTag Faction;
+	UPROPERTY(SaveGame) float DensityPerMeter = 0.1f;
+	UPROPERTY(SaveGame) int32 Mines = 0;
+	UPROPERTY(SaveGame) float Damage = 800.f;
+	UPROPERTY(SaveGame) float Penetration = 150.f;
+	UPROPERTY(SaveGame) bool bAntiPersonnel = false;
+	UPROPERTY(SaveGame) bool bNaval = false;
+	UPROPERTY(SaveGame) float MinDraftCm = 0.f;
+	UPROPERTY(SaveGame) int32 MinesTarget = 0;
+	UPROPERTY(SaveGame) float FullDensityPerMeter = 0.1f;
+	UPROPERTY(SaveGame) int32 RandomSeed = 0;
+	// Wer das Feld kennt (TSet ist nicht reflektiert, deshalb als Liste)
+	UPROPERTY(SaveGame) TArray<FGameplayTag> KnownBy;
+	UPROPERTY(SaveGame) TArray<FMilSavedLane> Lanes;
+};
+
+// Sprengfalle
+USTRUCT()
+struct FMilSavedIED
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FVector Location = FVector::ZeroVector;
+	UPROPERTY(SaveGame) FGameplayTag Faction;
+	UPROPERTY(SaveGame) uint8 Trigger = 0;
+	UPROPERTY(SaveGame) float TriggerRadius = 300.f;
+	UPROPERTY(SaveGame) float BlastDamage = 400.f;
+	UPROPERTY(SaveGame) float LethalRadius = 400.f;
+	UPROPERTY(SaveGame) float FragRadius = 1500.f;
+	UPROPERTY(SaveGame) float VehicleDamage = 1500.f;
+	UPROPERTY(SaveGame) float VehiclePenetration = 200.f;
+	UPROPERTY(SaveGame) TArray<FGameplayTag> KnownBy;
+	UPROPERTY(SaveGame) bool bActive = true;
+	UPROPERTY(SaveGame) FMilUnitId Placer;
+};
+
+// Versorgungsdepot
+USTRUCT()
+struct FMilSavedDepot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FString Name;
+	UPROPERTY(SaveGame) FGameplayTag Faction;
+	UPROPERTY(SaveGame) FVector Location = FVector::ZeroVector;
+	UPROPERTY(SaveGame) float Radius = 3000.f;
+	UPROPERTY(SaveGame) float CapacityKg = 0.f;
+	UPROPERTY(SaveGame) FMilInventory Stock;
+};
+
+// Laufender Auftrag (Kapitel D)
+USTRUCT()
+struct FMilSavedOrder
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FMilCommandId Id;
+	UPROPERTY(SaveGame) FMilCommandId Parent;
+	UPROPERTY(SaveGame) TArray<FMilCommandId> Children;
+	UPROPERTY(SaveGame) bool bRequiredForParent = true;
+	UPROPERTY(SaveGame) bool bIsChain = false;
+	UPROPERTY(SaveGame) FGameplayTag Type;
+	UPROPERTY(SaveGame) FGameplayTag IssuerFaction;
+	UPROPERTY(SaveGame) FVector TargetLocation = FVector::ZeroVector;
+	UPROPERTY(SaveGame) FMilUnitId TargetUnit;
+	UPROPERTY(SaveGame) FMilOrderOptions Options;
+	UPROPERTY(SaveGame) TArray<FMilUnitId> Units;
+	UPROPERTY(SaveGame) TArray<FMilUnitId> RemainingUnits;
+	UPROPERTY(SaveGame) TArray<FMilOrgId> Orgs;
+	UPROPERTY(SaveGame) TArray<FMilUnitId> ArrivedUnits;
+	UPROPERTY(SaveGame) uint8 Status = 0;
+	UPROPERTY(SaveGame) FGameplayTag Result;
+	UPROPERTY(SaveGame) float ElapsedSeconds = 0.f;
+	UPROPERTY(SaveGame) int32 InitialRounds = 0;
+	UPROPERTY(SaveGame) int32 Arrived = 0;
+	UPROPERTY(SaveGame) int32 Superseded = 0;
+	UPROPERTY(SaveGame) int32 Stopped = 0;
+	UPROPERTY(SaveGame) int32 Lost = 0;
+};
+
+// Schiff mit Wassereinbruch, Besatzung und Minen an Bord (Kapitel B)
+USTRUCT()
+struct FMilSavedShip
+{
+	GENERATED_BODY()
+
+	UPROPERTY(SaveGame) FMilVehicleId Id;
+	UPROPERTY(SaveGame) FMilShipState State;
+	// Restzeit der Schiffbruechigen (0 = keine im Wasser)
+	UPROPERTY(SaveGame) float SurvivorTimer = 0.f;
 };
 
 // Ein Fahrzeug im Spielstand
@@ -78,9 +222,16 @@ class MILSIMGAME_API UMilSaveGame : public USaveGame
 	GENERATED_BODY()
 
 public:
-	// Format des Spielstands. Beim Laden wird geprueft: neuere Staende werden abgelehnt, aeltere wo moeglich
-	// uebernommen (Migration ab SL-M5).
+	// Format des Spielstands (SL-M5). Beim Laden gilt:
+	//  - ein neuerer Stand wird abgelehnt (er koennte Felder haben, die diese Fassung falsch deutet),
+	//  - ein aelterer wird uebernommen. Das traegt, weil der Kern ueber SerializeTaggedProperties laeuft:
+	//    Felder stehen mit Namen und Typ im Archiv, unbekannte werden uebersprungen, fehlende behalten ihren
+	//    Standardwert. Braucht eine Aenderung mehr als das (ein umbenanntes oder umgedeutetes Feld), kommt sie
+	//    in Migrate() dazu, und CurrentFormatVersion wird erhoeht.
 	static constexpr int32 CurrentFormatVersion = 1;
+
+	// Aelteren Stand auf das heutige Format heben; liefert false, wenn das nicht geht. Siehe Migrate() in der .cpp.
+	bool Migrate();
 
 	UPROPERTY(SaveGame) int32 FormatVersion = CurrentFormatVersion;
 	UPROPERTY(SaveGame) FString DisplayName;
@@ -89,7 +240,11 @@ public:
 	UPROPERTY(SaveGame) int32 UnitCount = 0;
 	UPROPERTY(SaveGame) int32 VehicleCount = 0;
 
-	// Archive der reflektierten Datentypen (FMilUnitStore, FMilOrganizationModel)
+	// Archive der reflektierten Datentypen (FMilUnitStore, FMilOrganizationModel). Sie werden gepackt abgelegt:
+	// Die Felder stehen mit Namen im Archiv - einmal je Element eines Arrays -, deshalb wiederholen sich dieselben
+	// Zeichenketten tausendfach, und zlib drueckt den Stand um gut das Zehnfache (SL-M5). Das Flag bleibt, damit
+	// ein ungepackt geschriebener Stand aus der Entwicklung weiter lesbar ist.
+	UPROPERTY(SaveGame) bool bCorePacked = false;
 	UPROPERTY(SaveGame) TArray<uint8> UnitStoreData;
 	UPROPERTY(SaveGame) TArray<uint8> OrganizationData;
 
@@ -114,6 +269,28 @@ public:
 	UPROPERTY(SaveGame) TArray<uint8> WorldData;
 	// Groesse der Weltbeschreibung vor dem Packen, nur zur Anzeige
 	UPROPERTY(SaveGame) int32 WorldRawBytes = 0;
+
+	// --- SL-M3: Subsysteme ---
+	UPROPERTY(SaveGame) TArray<FMilSavedStructure> Structures;
+	UPROPERTY(SaveGame) TArray<FMilSavedMinefield> Minefields;
+	UPROPERTY(SaveGame) TArray<FMilSavedIED> IEDs;
+	UPROPERTY(SaveGame) TArray<FMilSavedDepot> Depots;
+	UPROPERTY(SaveGame) TArray<FMilSavedOrder> Orders;
+	UPROPERTY(SaveGame) TArray<FMilSavedShip> Ships;
+};
+
+// Kopfdaten eines Spielstands fuer die Liste im Menue (SL-M4): ohne den ganzen Stand zu laden waere das nicht
+// zu haben - deshalb wird er geladen und nur das Noetige herausgereicht.
+struct FMilSaveSlotInfo
+{
+	FString SlotName;
+	FString DisplayName;
+	FString MapPackage;
+	FDateTime SavedAt;
+	int32 UnitCount = 0;
+	int32 VehicleCount = 0;
+	float Elapsed = 0.f;
+	bool bAutoSave = false;
 };
 
 // Speichern und Laden zur Laufzeit (SL-M1)
@@ -150,6 +327,19 @@ public:
 
 	static bool SlotExists(const FString& SlotName);
 	static bool DeleteSlot(const FString& SlotName);
+	// Groesse der Datei eines Platzes in Byte (0 = keine); fuer Messung und Anzeige
+	static int64 SlotFileSize(const FString& SlotName);
+
+	// Alle Spielstaende, neueste zuerst (SL-M4). Autostaende tragen das Praefix AutoSavePrefix.
+	static TArray<FMilSaveSlotInfo> ListSlots();
+	// Platzname fuer einen vom Spieler benannten Stand (Zeitstempel, damit nichts versehentlich ueberschrieben wird)
+	static FString MakeSlotName(const FString& DisplayName);
+
+	// Autospeichern vor dem Beenden (Entscheidung des Benutzers 2026-10-26: kein Zeittakt). Wird vor der Rueckkehr
+	// ins Menue, vor dem Neustart und vor dem Beenden gezogen und liegt auf einem eigenen Platz.
+	bool SaveAutoSave();
+	static constexpr const TCHAR* AutoSavePrefix = TEXT("Auto_");
+	static constexpr const TCHAR* AutoSaveSlot = TEXT("Auto_Letztes");
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;

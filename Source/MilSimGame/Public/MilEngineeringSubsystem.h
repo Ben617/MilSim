@@ -101,6 +101,14 @@ public:
 
 	int32 RegisterStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction,
 		float BuildProgress = 1.f, AActor* Actor = nullptr);
+
+	// Speichern und Laden (SL-M3): Bauwerke, Minenfelder und Sprengfallen in den Spielstand und zurueck. Laufende
+	// Arbeiten (Bauen, Gasse raeumen, Sprengfalle legen, Haeuserkampf) gehen dabei verloren - sie sind
+	// Zwischenschritte weniger Sekunden und haengen an Soldaten, die der Spielstand ohnehin neu zuordnet.
+	void CaptureState(TArray<struct FMilSavedStructure>& OutStructures, TArray<struct FMilSavedMinefield>& OutMinefields,
+		TArray<struct FMilSavedIED>& OutIEDs) const;
+	void RestoreState(const TArray<struct FMilSavedStructure>& InStructures, const TArray<struct FMilSavedMinefield>& InMinefields,
+		const TArray<struct FMilSavedIED>& InIEDs);
 	TConstArrayView<FMilStructureState> GetStructures() const { return Structures; }
 
 	// Bauwerk, in dem der Soldat steht (INDEX_NONE = keins); Stand der letzten Zuordnung

@@ -5,16 +5,19 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Kapitel SL Speichern und Laden begonnen – SL-M1 abgeschlossen** (262 Tests grün,
-`docs/CONCEPT_SAVELOAD.md`): Ein Spielstand (`UMilSaveGame`, Formatversion 1) hält Kopfdaten, den Einheitenspeicher
-und die Gliederung als Archiv der `SaveGame`-Felder sowie die Fahrzeuge einzeln; `UMilSaveSubsystem` speichert in
-einen Platz und lädt zurück, Kennungen bleiben erhalten und die ID-Allokatoren werden nachgezogen, damit neue
-Einheiten keine schon vergebene Nummer bekommen. Rundlauf-Test `MilSim.Game.Integration.SaveLoadCore`
-(speichern → verändern → laden → vergleichen) mit 46 Einheiten, 2 Fahrzeugen und 16 Verbänden.
-**Noch nicht im Spielstand:** Welt und Karte, Szenario und verstrichene Zeit, die Subsysteme (SL-M2/SL-M3).
-Vier Entscheidungen des Benutzers stehen aus (`docs/CONCEPT_SAVELOAD.md` §5).
-Reihenfolge laut Benutzer 2026-10-26: Speichern/Laden zuerst; Aufstellung im Gefecht und Gefechtsstreifen gehören
-in das Thema „Einheitentaktik" (siehe §8j).
+Stand: **2026-10-26, Kapitel SL Speichern und Laden abgeschlossen** (Tag `saveload`, SL-M1 bis SL-M5,
+`docs/CONCEPT_SAVELOAD.md`): Ein Spielstand (`UMilSaveGame`, Formatversion 1) hält Einheiten, Fahrzeuge und
+Gliederung, die Aufstellung, den Szenariostand (Zeit, Siegstand, Anfangsstärken, Räume), die Welt (als
+Asset-Pfad oder – bei einer erzeugten bzw. im Karteneditor bearbeiteten Karte – gepackt im Stand) und die
+Subsysteme: Bauwerke und Feldbefestigungen, Minenfelder mit Gassen, Sprengfallen, Depots mit Bestand,
+Schiffszustände und laufende Aufträge. Kennungen bleiben erhalten, ID-Tabellen und ID-Allokatoren werden
+nachgezogen. **Speichern jederzeit, Stand am Taktende**; **Autospeichern nur vor dem Beenden**; beliebig viele
+benannte Stände; Speichern und Laden im Pausemenü, Laden auch im Hauptmenü (dort mit Kartenwechsel).
+Messung: 109 Soldaten und 16 Fahrzeuge ergeben **48 kB** (gepackt; ungepackt wären es 761 kB), Speichern 21 ms,
+Laden 26 ms; eine eingebettete 1,5-km-Welt kommt mit 74 kB dazu.
+**Sichttest durch den Benutzer offen** (Gefecht speichern, beenden, laden, weiterspielen).
+Grenzen in `docs/CONCEPT_SAVELOAD.md` §4c: laufende Arbeitsschritte (Bauen, Versorgen, Häuserkampf), Nebel und
+Brand sowie Geschosse im Flug sind nicht im Stand.
 
 Davor: **2026-10-26, Kapitel B Seestreitkräfte vollständig abgeschlossen** (Tag `sea2`, `docs/CONCEPT_SEA.md`
 §11–§13, B-M1 … B-M13, 261 Tests grün): nachgezogen wurden die Seewaffen (Schiffsgeschütz mit Steilfeuer an Land,
@@ -298,6 +301,12 @@ dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind vo
 **Frühere Reihenfolge (Benutzer 2026-10-13):** 1. Kapitel Leistung – **abgeschlossen** (Tag `performance`; Fight 5,5–6,0, Combined 6,0–6,2, Supply 6,4, Mech 7,7–8,0 ms – knapp über den Zielen, vorgelegt), 2. **Kapitel Zurückgestellte Punkte** (nächstes, Konzept `docs/CONCEPT_DEFERRED.md`, Entscheidungen offen), 3. Kapitel aus `docs/CONCEPT_FORCES.md` in der Reihenfolge **A Land → B See → D Kommandostrukturen → C Luft** (ergänzt um G Funk, H Strukturen, I Gliederungen; Vorschlag A → B → I → G → D → C → H, offen), dann **Phase 7 – Große Sandbox**, dann **Phase 8** (reale Modelle + Menü) (große Karte, Sandbox-Konfiguration, Speichern/Laden, echtes UI). Offen davor: Sichttests (Pioniere, Logistik, Korrekturen, Taktik, Nahkampf) und Entscheidungen zu den Budgets (Combined, Supply knapp über 6 ms).
 
 **Übergabe an einen neuen Chat (Stand 2026-10-20):** alles committet (`git status` sauber), Tags bis `menu`, keine laufenden Hintergrundaufgaben. Arbeitsweise und Stolperfallen: §4–§6; Befehle (Build, Tests, Lasttests, Inhaltsskripte): §5. Die Konzepte der nächsten Kapitel liegen vor: `docs/CONCEPT_WORLD.md` (W), `docs/CONCEPT_SEA.md`, `docs/CONCEPT_AIR.md`; offene Benutzerentscheidungen stehen jeweils in deren letztem Abschnitt.
+
+**Nach Kapitel SL (Benutzer 2026-10-26):** Speichern und Laden war vorgezogen worden, weil die Langfristvision
+(Kampagne, persistente Weltkarte) daran hängt und Spieltests sonst jedes Mal bei null anfangen. Als Nächstes
+stehen an: der **Sichttest** zu SL, die offenen Punkte aus §8j (vor allem das Thema **Einheitentaktik**, in das
+der Benutzer die Aufstellung im laufenden Gefecht und die Gefechtsstreifen der Befehlsketten gezogen hat) und
+danach die Langfristvision (`docs/VISION_LONGTERM.md`, Weltkarte).
 
 **Startprompt für die nächste Sitzung:**
 

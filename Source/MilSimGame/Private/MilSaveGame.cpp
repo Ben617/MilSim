@@ -1,6 +1,11 @@
 #include "MilSaveGame.h"
+#include "MilCommandSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilLogisticsSubsystem.h"
+#include "MilOrderSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilScenarioSubsystem.h"
+#include "MilSeaSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
@@ -15,13 +20,15 @@
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
+#include "HAL/FileManager.h"
+#include "Misc/Paths.h"
 
 namespace
 {
 	// Reflektierte Datentypen mit SaveGame-Feldern als Bytefolge schreiben bzw. lesen. Nur Felder mit
 	// UPROPERTY(SaveGame) sind dabei - Laufzeitkram wie ID-Tabellen bleibt aussen vor und wird neu aufgebaut.
 	template <typename T>
-	void WriteStruct(const T& Value, TArray<uint8>& OutData)
+	void WriteStructRaw(const T& Value, TArray<uint8>& OutData)
 	{
 		OutData.Reset();
 		FMemoryWriter Writer(OutData, true);
@@ -32,12 +39,52 @@ namespace
 	}
 
 	template <typename T>
-	void ReadStruct(const TArray<uint8>& Data, T& OutValue)
+	void ReadStructRaw(const TArray<uint8>& Data, T& OutValue)
 	{
 		FMemoryReader Reader(Data, true);
 		FObjectAndNameAsStringProxyArchive Archive(Reader, true);
 		Archive.ArIsSaveGame = true;
 		T::StaticStruct()->SerializeTaggedProperties(Archive, reinterpret_cast<uint8*>(&OutValue), T::StaticStruct(), nullptr);
+	}
+
+	// Gepackt schreiben bzw. lesen (SL-M5). Faellt das Packen aus, wird ungepackt abgelegt und das Flag bleibt aus.
+	template <typename T>
+	bool WriteStruct(const T& Value, TArray<uint8>& OutData)
+	{
+		TArray<uint8> Raw;
+		WriteStructRaw(Value, Raw);
+		TArray<uint8> Packed;
+		FArchiveSaveCompressedProxy Packer(Packed, NAME_Zlib);
+		Packer << Raw;
+		Packer.Flush();
+		if (Packer.IsError() || Packed.IsEmpty() || Packed.Num() >= Raw.Num())
+		{
+			OutData = MoveTemp(Raw);
+			return false;
+		}
+		OutData = MoveTemp(Packed);
+		return true;
+	}
+
+	template <typename T>
+	void ReadStruct(const TArray<uint8>& Data, T& OutValue, bool bPacked)
+	{
+		if (!bPacked)
+		{
+			ReadStructRaw(Data, OutValue);
+			return;
+		}
+		TArray<uint8> Raw;
+		{
+			FArchiveLoadCompressedProxy Unpacker(Data, NAME_Zlib);
+			if (Unpacker.GetError())
+			{
+				UE_LOG(LogMilSim, Warning, TEXT("Spielstand: Kern liess sich nicht entpacken"));
+				return;
+			}
+			Unpacker << Raw;
+		}
+		ReadStructRaw(Raw, OutValue);
 	}
 
 	// Weltbeschreibung ein- und auspacken (SL-M2). Hier zaehlen alle Felder, nicht nur die mit SaveGame: Die
@@ -81,6 +128,30 @@ namespace
 	}
 }
 
+bool UMilSaveGame::Migrate()
+{
+	if (FormatVersion > CurrentFormatVersion)
+	{
+		return false;
+	}
+	if (FormatVersion == CurrentFormatVersion)
+	{
+		return true;
+	}
+	// Fassung 0 (Entwicklungsstaende vor SL-M2): Kopfdaten und Kern sind gleich aufgebaut, Welt, Szenario und
+	// Subsysteme fehlten noch. Sie bleiben leer - der Stand laedt dann in die Karte, die gerade offen ist.
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand aus Fassung %d wird auf Fassung %d gehoben"), FormatVersion, CurrentFormatVersion);
+	FormatVersion = CurrentFormatVersion;
+	return true;
+}
+
+int64 UMilSaveSubsystem::SlotFileSize(const FString& SlotName)
+{
+	const FString Path = FPaths::ProjectSavedDir() / TEXT("SaveGames") / (SlotName + TEXT(".sav"));
+	const int64 Size = IFileManager::Get().FileSize(*Path);
+	return Size > 0 ? Size : 0;
+}
+
 void UMilSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -108,8 +179,16 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 
 	// Einheiten und Gliederung als Archiv
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
-	WriteStruct(Store, Save->UnitStoreData);
-	WriteStruct(OrganizationSubsystem->GetModel(), Save->OrganizationData);
+	const bool bPackedUnits = WriteStruct(Store, Save->UnitStoreData);
+	const bool bPackedOrgs = WriteStruct(OrganizationSubsystem->GetModel(), Save->OrganizationData);
+	Save->bCorePacked = bPackedUnits && bPackedOrgs;
+	if (bPackedUnits != bPackedOrgs)
+	{
+		// Beide muessen gleich abgelegt sein, sonst weiss die Ladeseite nicht, was sie vor sich hat.
+		Save->bCorePacked = false;
+		WriteStructRaw(Store, Save->UnitStoreData);
+		WriteStructRaw(OrganizationSubsystem->GetModel(), Save->OrganizationData);
+	}
 	Save->UnitCount = Store.Num();
 
 	// Fahrzeuge einzeln (kein reflektierter Typ)
@@ -184,8 +263,27 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 		}
 	}
 
-	UE_LOG(LogMilSim, Log, TEXT("Spielstand erstellt: %d Einheiten, %d Fahrzeuge, Karte %s, Welt %s, %.1f s Gefecht"),
-		Save->UnitCount, Save->VehicleCount, *Save->MapPackage,
+	// --- SL-M3: Subsysteme ---
+	if (const UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
+	{
+		Engineering->CaptureState(Save->Structures, Save->Minefields, Save->IEDs);
+	}
+	if (const UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
+	{
+		Logistics->CaptureState(Save->Depots);
+	}
+	if (const UMilOrderSubsystem* Orders = World ? World->GetSubsystem<UMilOrderSubsystem>() : nullptr)
+	{
+		Orders->CaptureState(Save->Orders);
+	}
+	if (const UMilSeaSubsystem* Sea = World ? World->GetSubsystem<UMilSeaSubsystem>() : nullptr)
+	{
+		Sea->CaptureState(Save->Ships);
+	}
+
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand erstellt: %d Einheiten, %d Fahrzeuge, %d Bauwerke, %d Minenfelder, %d Depots, %d Auftraege, Karte %s, Welt %s, %.1f s Gefecht"),
+		Save->UnitCount, Save->VehicleCount, Save->Structures.Num(), Save->Minefields.Num(), Save->Depots.Num(),
+		Save->Orders.Num(), *Save->MapPackage,
 		Save->bWorldEmbedded ? *FString::Printf(TEXT("eingebettet %d -> %d kB"), Save->WorldRawBytes / 1024, Save->WorldData.Num() / 1024)
 			: (Save->WorldAssetPath.IsEmpty() ? TEXT("aus der Karte") : *Save->WorldAssetPath),
 		Save->Scenario.Elapsed);
@@ -282,12 +380,12 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	// Einheiten und Gliederung einlesen, danach die Laufzeittabellen neu aufbauen
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	Store.Reset();
-	ReadStruct(Save.UnitStoreData, Store);
+	ReadStruct(Save.UnitStoreData, Store, Save.bCorePacked);
 	Store.RebuildAfterLoad();
 
 	FMilOrganizationModel& Model = OrganizationSubsystem->GetModelMutable();
 	Model = FMilOrganizationModel();
-	ReadStruct(Save.OrganizationData, Model);
+	ReadStruct(Save.OrganizationData, Model, Save.bCorePacked);
 
 	// Fahrzeuge wiederherstellen
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
@@ -329,6 +427,30 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 		Runtime.SmokeSalvosUsed = Entry.SmokeSalvosUsed;
 		VStore.AddLoaded(*Definition, Identity, Transform, Motion, State, Runtime);
 	}
+	// --- SL-M3: Subsysteme. Erst nach Einheiten und Fahrzeugen, weil die Zuordnung Soldat -> Bauwerk und die
+	// Auftraege auf die geladenen Kennungen zeigen.
+	if (UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
+	{
+		Engineering->RestoreState(Save.Structures, Save.Minefields, Save.IEDs);
+	}
+	if (UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
+	{
+		Logistics->RestoreState(Save.Depots);
+	}
+	if (UMilSeaSubsystem* Sea = World ? World->GetSubsystem<UMilSeaSubsystem>() : nullptr)
+	{
+		Sea->RestoreState(Save.Ships);
+	}
+	if (UMilOrderSubsystem* Orders = World ? World->GetSubsystem<UMilOrderSubsystem>() : nullptr)
+	{
+		Orders->RestoreState(Save.Orders);
+		// Befehlskennungen nachziehen, damit ein neuer Befehl nicht die Kennung eines geladenen Auftrags bekommt
+		if (UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>())
+		{
+			Commands->ReserveCommandIds(Orders->HighestOrderId());
+		}
+	}
+
 	// Szenario und Takt
 	if (UMilScenarioSubsystem* Scenario = World ? World->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
 	{
@@ -379,10 +501,15 @@ bool UMilSaveSubsystem::LoadFromSlot(const FString& SlotName, FString* OutReason
 		if (OutReason) { *OutReason = TEXT("Spielstand nicht gefunden"); }
 		return false;
 	}
-	const UMilSaveGame* Save = Cast<UMilSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+	UMilSaveGame* Save = Cast<UMilSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
 	if (!Save)
 	{
 		if (OutReason) { *OutReason = TEXT("Spielstand nicht lesbar"); }
+		return false;
+	}
+	if (!Save->Migrate())
+	{
+		if (OutReason) { *OutReason = TEXT("Spielstand stammt aus einer neueren Fassung"); }
 		return false;
 	}
 	return ApplySnapshot(*Save, OutReason);
@@ -396,4 +523,54 @@ bool UMilSaveSubsystem::SlotExists(const FString& SlotName)
 bool UMilSaveSubsystem::DeleteSlot(const FString& SlotName)
 {
 	return UGameplayStatics::DeleteGameInSlot(SlotName, 0);
+}
+
+FString UMilSaveSubsystem::MakeSlotName(const FString& DisplayName)
+{
+	// Zeitstempel im Platznamen: beliebig viele benannte Staende, und keiner ueberschreibt versehentlich einen
+	// anderen (Entscheidung des Benutzers 2026-10-26).
+	FString Clean = DisplayName;
+	for (const TCHAR Bad : { TEXT('/'), TEXT('\\'), TEXT(':'), TEXT('*'), TEXT('?'), TEXT('"'), TEXT('<'), TEXT('>'), TEXT('|'), TEXT(' ') })
+	{
+		Clean.ReplaceCharInline(Bad, TEXT('_'));
+	}
+	if (Clean.IsEmpty())
+	{
+		Clean = TEXT("Spielstand");
+	}
+	return FString::Printf(TEXT("%s_%s"), *Clean, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+}
+
+TArray<FMilSaveSlotInfo> UMilSaveSubsystem::ListSlots()
+{
+	TArray<FMilSaveSlotInfo> Result;
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("SaveGames");
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(Directory / TEXT("*.sav")), true, false);
+	for (const FString& File : Files)
+	{
+		const FString SlotName = FPaths::GetBaseFilename(File);
+		const UMilSaveGame* Save = Cast<UMilSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0));
+		if (!Save)
+		{
+			continue;	// fremde oder beschaedigte Datei - sie gehoert nicht in die Liste
+		}
+		FMilSaveSlotInfo& Info = Result.AddDefaulted_GetRef();
+		Info.SlotName = SlotName;
+		Info.DisplayName = Save->DisplayName.IsEmpty() ? SlotName : Save->DisplayName;
+		Info.MapPackage = Save->MapPackage;
+		Info.SavedAt = Save->SavedAt;
+		Info.UnitCount = Save->UnitCount;
+		Info.VehicleCount = Save->VehicleCount;
+		Info.Elapsed = Save->Scenario.Elapsed;
+		Info.bAutoSave = SlotName.StartsWith(AutoSavePrefix);
+	}
+	Result.Sort([](const FMilSaveSlotInfo& A, const FMilSaveSlotInfo& B) { return A.SavedAt > B.SavedAt; });
+	return Result;
+}
+
+bool UMilSaveSubsystem::SaveAutoSave()
+{
+	// Vor dem Beenden: Die Simulation laeuft hier nicht mehr weiter, deshalb sofort und nicht erst am Taktende.
+	return SaveToSlot(AutoSaveSlot, TEXT("Autostand (vor dem Beenden)"));
 }

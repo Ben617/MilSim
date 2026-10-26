@@ -1,4 +1,5 @@
 #include "MilEngineeringSubsystem.h"
+#include "MilSaveGame.h"
 #include "Engine/World.h"
 #include "MilCover.h"
 #include "MilCoverSubsystem.h"
@@ -3082,3 +3083,198 @@ int32 UMilEngineeringSubsystem::FindEnemyBuildingNear(const FVector& Location, f
 	return Best;
 }
 
+void UMilEngineeringSubsystem::CaptureState(TArray<FMilSavedStructure>& OutStructures, TArray<FMilSavedMinefield>& OutMinefields,
+	TArray<FMilSavedIED>& OutIEDs) const
+{
+	OutStructures.Reset(Structures.Num());
+	for (const FMilStructureState& State : Structures)
+	{
+		if (!State.Definition)
+		{
+			continue;	// ohne Definition liesse sich das Bauwerk nicht wieder aufbauen
+		}
+		FMilSavedStructure& Saved = OutStructures.AddDefaulted_GetRef();
+		Saved.Definition = FSoftObjectPath(State.Definition.Get());
+		Saved.Location = State.Location;
+		Saved.Yaw = State.Yaw;
+		Saved.Faction = State.Faction;
+		Saved.Health = State.Health;
+		Saved.BuildProgress = State.BuildProgress;
+		Saved.bDestroyed = State.bDestroyed;
+		Saved.Breaches = State.Breaches;
+		Saved.DamageStage = State.DamageStage;
+		Saved.StandingFloors = State.StandingFloors;
+		Saved.Fire = State.Fire;
+	}
+	OutMinefields.Reset(Minefields.Num());
+	for (const FMilMinefieldState& Field : Minefields)
+	{
+		FMilSavedMinefield& Saved = OutMinefields.AddDefaulted_GetRef();
+		Saved.Location = Field.Location;
+		Saved.HalfExtent = Field.HalfExtent;
+		Saved.Yaw = Field.Yaw;
+		Saved.Faction = Field.Faction;
+		Saved.DensityPerMeter = Field.DensityPerMeter;
+		Saved.Mines = Field.Mines;
+		Saved.Damage = Field.Damage;
+		Saved.Penetration = Field.Penetration;
+		Saved.bAntiPersonnel = Field.bAntiPersonnel;
+		Saved.bNaval = Field.bNaval;
+		Saved.MinDraftCm = Field.MinDraftCm;
+		Saved.MinesTarget = Field.MinesTarget;
+		Saved.FullDensityPerMeter = Field.FullDensityPerMeter;
+		Saved.RandomSeed = Field.RandomSeed;
+		Saved.KnownBy = Field.KnownBy.Array();
+		for (const FMilMinefieldState::FLane& Lane : Field.Lanes)
+		{
+			FMilSavedLane& SavedLane = Saved.Lanes.AddDefaulted_GetRef();
+			SavedLane.Start = Lane.Start;
+			SavedLane.End = Lane.End;
+			SavedLane.HalfWidth = Lane.HalfWidth;
+			SavedLane.Progress = Lane.Progress;
+		}
+	}
+	OutIEDs.Reset(IEDs.Num());
+	for (const FMilIEDState& IED : IEDs)
+	{
+		FMilSavedIED& Saved = OutIEDs.AddDefaulted_GetRef();
+		Saved.Location = IED.Location;
+		Saved.Faction = IED.Faction;
+		Saved.Trigger = static_cast<uint8>(IED.Trigger);
+		Saved.TriggerRadius = IED.TriggerRadius;
+		Saved.BlastDamage = IED.BlastDamage;
+		Saved.LethalRadius = IED.LethalRadius;
+		Saved.FragRadius = IED.FragRadius;
+		Saved.VehicleDamage = IED.VehicleDamage;
+		Saved.VehiclePenetration = IED.VehiclePenetration;
+		Saved.KnownBy = IED.KnownBy.Array();
+		Saved.bActive = IED.bActive;
+		Saved.Placer = IED.Placer;
+	}
+}
+
+void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& InStructures, const TArray<FMilSavedMinefield>& InMinefields,
+	const TArray<FMilSavedIED>& InIEDs)
+{
+	// Alles Gebaute abraeumen: die Actors der bisherigen Bauwerke und die reinen Datenstaende.
+	for (const FMilStructureState& State : Structures)
+	{
+		if (AActor* Actor = State.Actor.Get())
+		{
+			Actor->Destroy();
+		}
+	}
+	Structures.Reset();
+	Minefields.Reset();
+	IEDs.Reset();
+	BuildTasks.Reset();
+	PlaceTasks.Reset();
+	ClearTasks.Reset();
+	DefuseTasks.Reset();
+	Occupants.Reset();
+	NavalClearProgress.Reset();
+
+	int32 MissingDefinitions = 0;
+	for (const FMilSavedStructure& Saved : InStructures)
+	{
+		const UMilStructureDefinition* Definition = Cast<UMilStructureDefinition>(Saved.Definition.TryLoad());
+		if (!Definition)
+		{
+			++MissingDefinitions;
+			continue;
+		}
+		// Mit Actor, damit das Bauwerk auch zu sehen ist; der Actor meldet sich selbst an.
+		const FTransform Transform(FRotator(0.f, Saved.Yaw, 0.f), Saved.Location);
+		int32 Index = INDEX_NONE;
+		if (AMilStructureActor* Actor = GetWorld() ? GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform) : nullptr)
+		{
+			Actor->Definition = Definition;
+			Actor->Faction = Saved.Faction;
+			Actor->BuildProgress = Saved.BuildProgress;
+			Actor->FinishSpawning(Transform);
+			Index = Actor->GetStructureIndex();
+		}
+		if (Index == INDEX_NONE)
+		{
+			Index = RegisterStructure(*Definition, Saved.Location, Saved.Yaw, Saved.Faction, Saved.BuildProgress);
+		}
+		if (!Structures.IsValidIndex(Index))
+		{
+			continue;
+		}
+		FMilStructureState& State = Structures[Index];
+		State.Health = Saved.Health;
+		State.Breaches = Saved.Breaches;
+		State.DamageStage = Saved.DamageStage;
+		State.StandingFloors = Saved.StandingFloors;
+		State.Fire = Saved.Fire;
+		State.bDestroyed = Saved.bDestroyed;
+		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(State.Actor.Get()))
+		{
+			for (const FVector& Breach : State.Breaches)
+			{
+				Actor->AddBreach(Breach);
+			}
+			Actor->SetDamageVisual(State.DamageStage);
+			if (State.StandingFloors >= 0)
+			{
+				Actor->SetStandingFloors(State.StandingFloors);
+			}
+		}
+	}
+	for (const FMilSavedMinefield& Saved : InMinefields)
+	{
+		FMilMinefieldState Field;
+		Field.Location = Saved.Location;
+		Field.HalfExtent = Saved.HalfExtent;
+		Field.Yaw = Saved.Yaw;
+		Field.Faction = Saved.Faction;
+		Field.DensityPerMeter = Saved.DensityPerMeter;
+		Field.Mines = Saved.Mines;
+		Field.Damage = Saved.Damage;
+		Field.Penetration = Saved.Penetration;
+		Field.bAntiPersonnel = Saved.bAntiPersonnel;
+		Field.bNaval = Saved.bNaval;
+		Field.MinDraftCm = Saved.MinDraftCm;
+		Field.MinesTarget = Saved.MinesTarget;
+		Field.FullDensityPerMeter = Saved.FullDensityPerMeter;
+		Field.RandomSeed = Saved.RandomSeed;
+		for (const FGameplayTag& Tag : Saved.KnownBy)
+		{
+			Field.KnownBy.Add(Tag);
+		}
+		for (const FMilSavedLane& SavedLane : Saved.Lanes)
+		{
+			FMilMinefieldState::FLane& Lane = Field.Lanes.AddDefaulted_GetRef();
+			Lane.Start = SavedLane.Start;
+			Lane.End = SavedLane.End;
+			Lane.HalfWidth = SavedLane.HalfWidth;
+			Lane.Progress = SavedLane.Progress;
+		}
+		RegisterMinefield(Field);
+	}
+	for (const FMilSavedIED& Saved : InIEDs)
+	{
+		FMilIEDState IED;
+		IED.Location = Saved.Location;
+		IED.Faction = Saved.Faction;
+		IED.Trigger = static_cast<EMilIEDTrigger>(Saved.Trigger);
+		IED.TriggerRadius = Saved.TriggerRadius;
+		IED.BlastDamage = Saved.BlastDamage;
+		IED.LethalRadius = Saved.LethalRadius;
+		IED.FragRadius = Saved.FragRadius;
+		IED.VehicleDamage = Saved.VehicleDamage;
+		IED.VehiclePenetration = Saved.VehiclePenetration;
+		IED.bActive = Saved.bActive;
+		IED.Placer = Saved.Placer;
+		for (const FGameplayTag& Tag : Saved.KnownBy)
+		{
+			IED.KnownBy.Add(Tag);
+		}
+		RegisterIED(IED);
+	}
+	UpdateOccupancy();
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand: %d Bauwerke, %d Minenfelder, %d Sprengfallen wiederhergestellt%s"),
+		Structures.Num(), Minefields.Num(), IEDs.Num(),
+		MissingDefinitions > 0 ? *FString::Printf(TEXT(" (%d Bauwerke ohne Definition)"), MissingDefinitions) : TEXT(""));
+}

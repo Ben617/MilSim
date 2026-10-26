@@ -1,4 +1,5 @@
 #include "MilOrderSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilUnitSubsystem.h"
@@ -254,4 +255,87 @@ const FMilOrder* UMilOrderSubsystem::FindOrder(FMilCommandId Id) const
 const FMilOrder* UMilOrderSubsystem::FindLastOrderOfOrg(FMilOrgId Org) const
 {
 	return LastOrderByOrg.Find(Org);
+}
+
+uint32 UMilOrderSubsystem::HighestOrderId() const
+{
+	uint32 Highest = 0;
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : ActiveOrders)
+	{
+		Highest = FMath::Max(Highest, Pair.Key.Value);
+	}
+	return Highest;
+}
+
+void UMilOrderSubsystem::CaptureState(TArray<FMilSavedOrder>& Out) const
+{
+	Out.Reset(ActiveOrders.Num());
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : ActiveOrders)
+	{
+		const FMilOrder& Order = Pair.Value;
+		FMilSavedOrder& Saved = Out.AddDefaulted_GetRef();
+		Saved.Id = Order.Id;
+		Saved.Parent = Order.Parent;
+		Saved.Children = Order.Children;
+		Saved.bRequiredForParent = Order.bRequiredForParent;
+		Saved.bIsChain = Order.bIsChain;
+		Saved.Type = Order.Type;
+		Saved.IssuerFaction = Order.IssuerFaction;
+		Saved.TargetLocation = Order.TargetLocation;
+		Saved.TargetUnit = Order.TargetUnit;
+		Saved.Options = Order.Options;
+		Saved.Units = Order.Units;
+		Saved.RemainingUnits = Order.RemainingUnits;
+		Saved.Orgs = Order.Orgs;
+		Saved.ArrivedUnits = Order.ArrivedUnits;
+		Saved.Status = static_cast<uint8>(Order.Status);
+		Saved.Result = Order.Result;
+		Saved.ElapsedSeconds = Order.ElapsedSeconds;
+		Saved.InitialRounds = Order.InitialRounds;
+		Saved.Arrived = Order.Arrived;
+		Saved.Superseded = Order.Superseded;
+		Saved.Stopped = Order.Stopped;
+		Saved.Lost = Order.Lost;
+	}
+}
+
+void UMilOrderSubsystem::RestoreState(const TArray<FMilSavedOrder>& In)
+{
+	ActiveOrders.Reset();
+	LastOrderByOrg.Reset();
+	SuspendedParents.Reset();
+	History.Reset();	// Verlauf ist Anzeige, kein Zustand - er beginnt nach dem Laden neu
+	for (const FMilSavedOrder& Saved : In)
+	{
+		FMilOrder Order;
+		Order.Id = Saved.Id;
+		Order.Parent = Saved.Parent;
+		Order.Children = Saved.Children;
+		Order.bRequiredForParent = Saved.bRequiredForParent;
+		Order.bIsChain = Saved.bIsChain;
+		Order.Type = Saved.Type;
+		Order.IssuerFaction = Saved.IssuerFaction;
+		Order.TargetLocation = Saved.TargetLocation;
+		Order.TargetUnit = Saved.TargetUnit;
+		Order.Options = Saved.Options;
+		Order.Units = Saved.Units;
+		Order.RemainingUnits = Saved.RemainingUnits;
+		Order.Orgs = Saved.Orgs;
+		Order.ArrivedUnits = Saved.ArrivedUnits;
+		Order.Status = static_cast<EMilOrderStatus>(Saved.Status);
+		Order.Result = Saved.Result;
+		Order.ElapsedSeconds = Saved.ElapsedSeconds;
+		Order.InitialRounds = Saved.InitialRounds;
+		Order.Arrived = Saved.Arrived;
+		Order.Superseded = Saved.Superseded;
+		Order.Stopped = Saved.Stopped;
+		Order.Lost = Saved.Lost;
+		ActiveOrders.Add(Order.Id, Order);
+		for (const FMilOrgId Org : Order.Orgs)
+		{
+			LastOrderByOrg.Add(Org, Order);
+		}
+	}
+	CreatedOrderCount = FMath::Max(CreatedOrderCount, ActiveOrders.Num());
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand: %d laufende Auftraege wiederhergestellt"), ActiveOrders.Num());
 }

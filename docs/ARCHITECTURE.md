@@ -945,6 +945,32 @@ Noch keine Budgets gemessen – das ist Aufgabe von Phase 3 (Belastungstest, sie
 
 Phase-2-Abnahme (VISION, Abschnitt 10): ein Soldatentyp ✓, eine Waffe ✓, Magazine und Nachladen ✓, Lebenspunkte und einfacher Schaden ✓, Stehen/Knien/Liegen ✓, Bewegung und Schießen ✓, Truppbildung ✓ (inkl. zusammenhängendes Handeln in Formation), Gegner-KI ✓, kleine Sandbox-Testkarte ✓.
 
+## Speichern und Laden (Kapitel SL)
+
+`UMilSaveGame` (ein `USaveGame`) ist der Spielstand, `UMilSaveSubsystem` (World Subsystem) schreibt und liest ihn.
+Grundsätze und Umfang: `docs/CONCEPT_SAVELOAD.md`.
+
+- **Was gespeichert wird, entscheidet `UPROPERTY(SaveGame)`.** Der Einheitenspeicher und die Gliederung sind
+  reflektierte Datentypen und wandern über `SerializeTaggedProperties` mit `ArIsSaveGame = true` als Archiv in den
+  Stand. Ein Feld, das diese Markierung nicht trägt, fehlt nach dem Laden – `FMilUnitStore::RebuildAfterLoad()`
+  zieht deshalb jedes parallele Feld auf die Länge von `Identities` und warnt im Protokoll.
+- **Nicht reflektierte Zustände bekommen eine Entsprechung.** Pioniere, Logistik, See und Aufträge führen ihren
+  Zustand in einfachen Strukturen mit Actor-Zeigern; für den Stand gibt es je Art ein `FMilSaved…`-Struct in
+  `MilSaveGame.h`, und jedes Subsystem hat `CaptureState`/`RestoreState`. `RestoreState` baut auch die Darstellung
+  wieder auf (Bauwerke bekommen ihren Actor).
+- **Kennungen bleiben.** Nach dem Laden werden ID→Index-Tabellen neu gebaut und die ID-Allokatoren über
+  `ReserveUpTo` nachgezogen (Einheiten, Fahrzeuge, Befehle), damit nichts eine schon vergebene Nummer bekommt.
+- **Der Stand wird am Taktende gezogen.** `RequestSave` merkt vor; `UMilSimulationSubsystem` schreibt ihn am Ende
+  des nächsten vollständigen Schritts, damit kein halb ausgeführter Schritt im Stand landet.
+- **Reproduzierbar statt gespeichert, wo es geht.** Eine Welt, die als Asset vorliegt, steht nur mit ihrem Pfad im
+  Stand. Eine erzeugte oder bearbeitete Weltbeschreibung wandert gepackt mit hinein.
+- **Gepackt.** Tagged Properties schreiben die Feldnamen einmal je Array-Element, deshalb werden Kern und Welt mit
+  zlib abgelegt (Faktor 16 beim Kern).
+- **Versioniert.** Ein neuerer Stand wird abgelehnt, ein älterer über `UMilSaveGame::Migrate()` gehoben.
+
+Für den Mehrspieler (siehe `docs/MULTIPLAYER.md`) gilt: Der Spielstand ist der Zustand des Servers; gespeichert
+wird nur, was die Simulation führt, nicht die Darstellung.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

@@ -59,6 +59,13 @@ public:
 
 	static constexpr int32 MaxHistory = 64;
 
+	// Speichern und Laden (SL-M3): laufende Auftraege. Der Verlauf (History) bleibt draussen - er ist Anzeige,
+	// kein Zustand. Die Befehls-IDs der geladenen Auftraege zieht das Befehlssystem ueber ReserveCommandIds nach.
+	void CaptureState(TArray<struct FMilSavedOrder>& Out) const;
+	void RestoreState(const TArray<struct FMilSavedOrder>& In);
+	// Hoechste vergebene Auftrags-Kennung (0 = keine)
+	uint32 HighestOrderId() const;
+
 private:
 	void Finish(FMilCommandId Id, EMilOrderStatus Status, const FGameplayTag& Result);
 	int32 CountRounds(TConstArrayView<FMilUnitId> Units) const;

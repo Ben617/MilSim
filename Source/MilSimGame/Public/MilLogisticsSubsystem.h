@@ -82,6 +82,11 @@ public:
 
 	// Depots (Index = Kennung fuer diese Sitzung)
 	int32 RegisterDepot(const FMilDepotState& Depot);
+
+	// Speichern und Laden (SL-M3): Depots mit ihrem Bestand. Laufende Lade-, Versorgungs- und Reparaturauftraege
+	// gehen verloren (Zwischenschritte; die Fahrzeuge stehen danach ohne Auftrag am Ort).
+	void CaptureState(TArray<struct FMilSavedDepot>& Out) const;
+	void RestoreState(const TArray<struct FMilSavedDepot>& In);
 	TConstArrayView<FMilDepotState> GetDepots() const { return Depots; }
 	FMilDepotState* GetDepotMutable(int32 Index) { return Depots.IsValidIndex(Index) ? &Depots[Index] : nullptr; }
 	// Naechstes Depot der Fraktion, in dessen Ladebereich Location liegt (INDEX_NONE = keins)

@@ -1,4 +1,5 @@
 #include "MilLogisticsSubsystem.h"
+#include "MilSaveGame.h"
 #include "Engine/World.h"
 #include "MilCrewSubsystem.h"
 #include "MilCommandSubsystem.h"
@@ -1107,4 +1108,42 @@ void UMilLogisticsSubsystem::UpdateCapture(int32 DepotIndex)
 	Depot.Faction = NewFaction;
 	UE_LOG(LogMilSim, Log, TEXT("Depot %s eingenommen: %s -> %s (%d Soldaten im Ladebereich)"), *Depot.Name, *OldFaction.ToString(), *NewFaction.ToString(), Most);
 	OnDepotCaptured.Broadcast(DepotIndex, OldFaction, NewFaction);
+}
+
+void UMilLogisticsSubsystem::CaptureState(TArray<FMilSavedDepot>& Out) const
+{
+	Out.Reset(Depots.Num());
+	for (const FMilDepotState& Depot : Depots)
+	{
+		FMilSavedDepot& Saved = Out.AddDefaulted_GetRef();
+		Saved.Name = Depot.Name;
+		Saved.Faction = Depot.Faction;
+		Saved.Location = Depot.Location;
+		Saved.Radius = Depot.Radius;
+		Saved.CapacityKg = Depot.CapacityKg;
+		Saved.Stock = Depot.Stock;
+	}
+}
+
+void UMilLogisticsSubsystem::RestoreState(const TArray<FMilSavedDepot>& In)
+{
+	// Die Depots der Karte bleiben als Actors stehen; ihr Zustand kommt aus dem Spielstand. Depots, die es beim
+	// Speichern nicht gab, verschwinden - dafuer werden die Eintraege ueberschrieben statt angehaengt.
+	Depots.Reset();
+	LoadTasks.Reset();
+	ResupplyTasks.Reset();
+	RepairTasks.Reset();
+	IssuingVehicles.Reset();
+	for (const FMilSavedDepot& Saved : In)
+	{
+		FMilDepotState Depot;
+		Depot.Name = Saved.Name;
+		Depot.Faction = Saved.Faction;
+		Depot.Location = Saved.Location;
+		Depot.Radius = Saved.Radius;
+		Depot.CapacityKg = Saved.CapacityKg;
+		Depot.Stock = Saved.Stock;
+		Depots.Add(Depot);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Spielstand: %d Depots wiederhergestellt"), Depots.Num());
 }
