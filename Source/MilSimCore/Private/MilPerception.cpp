@@ -161,4 +161,51 @@ namespace MilSim::Perception
 		const float Distance = Accuracy * Fraction;
 		return Source + FVector(FMath::Cos(Angle) * Distance, FMath::Sin(Angle) * Distance, 0.f);
 	}
+
+	float ViewConeFactor(float ObserverYawDegrees, const FVector& ToTarget, const FMilPerceptionParams& ObserverParams)
+	{
+		const FVector2D Direction(ToTarget.X, ToTarget.Y);
+		if (Direction.IsNearlyZero())
+		{
+			return 1.f;
+		}
+		const float TargetYaw = FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X));
+		const float Angle = FMath::Abs(FMath::FindDeltaAngleDegrees(ObserverYawDegrees, TargetYaw));
+		const float Half = FMath::Clamp(ObserverParams.FieldOfViewDegrees, 10.f, 180.f);
+		if (Angle <= Half)
+		{
+			return 1.f;
+		}
+		// Ausserhalb des Blickfelds faellt die Reichweite bis zum Ruecken auf OutsideViewFactor ab - weich,
+		// nicht als Schnitt: Was dicht neben einem steht, bemerkt man auch ohne hinzusehen.
+		const float Beyond = FMath::Clamp((Angle - Half) / FMath::Max(180.f - Half, 1.f), 0.f, 1.f);
+		return FMath::Lerp(1.f, FMath::Clamp(ObserverParams.OutsideViewFactor, 0.05f, 1.f), Beyond);
+	}
+
+	float DaylightFactor(float HourOfDay)
+	{
+		// PLATZHALTER-Kurve: volle Sicht zwischen 8 und 17 Uhr, Daemmerung bis 6 bzw. ab 19, Nacht dazwischen.
+		const float Hour = FMath::Fmod(FMath::Max(HourOfDay, 0.f), 24.f);
+		if (Hour >= 8.f && Hour <= 17.f)
+		{
+			return 1.f;
+		}
+		if (Hour >= 6.f && Hour < 8.f)
+		{
+			return FMath::Lerp(0.55f, 1.f, (Hour - 6.f) / 2.f);
+		}
+		if (Hour > 17.f && Hour <= 19.f)
+		{
+			return FMath::Lerp(1.f, 0.55f, (Hour - 17.f) / 2.f);
+		}
+		return 0.35f;	// Nacht ohne Hilfsmittel; Nachtsichtgeraete waeren ein eigenes Thema
+	}
+
+	float WeatherFactor(float Precipitation, float Fog)
+	{
+		// Regen/Schnee kosten bis zu einem Drittel, Nebel bis zu drei Vierteln der Sicht.
+		const float Rain = 1.f - FMath::Clamp(Precipitation, 0.f, 1.f) * 0.35f;
+		const float Mist = 1.f - FMath::Clamp(Fog, 0.f, 1.f) * 0.75f;
+		return Rain * Mist;
+	}
 }

@@ -21,7 +21,8 @@ namespace MilSim::Commands
 {
 	bool IsSupportedType(const FGameplayTag& CommandType)
 	{
-		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast || CommandType == MilSimTags::Command_Stop
+		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
+			|| CommandType == MilSimTags::Command_MoveSlow || CommandType == MilSimTags::Command_Stop
 			|| CommandType == MilSimTags::Command_SetFormation || CommandType == MilSimTags::Command_FormTeam || CommandType == MilSimTags::Command_Reload
 			|| CommandType == MilSimTags::Command_SetPosture || CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_SetROE
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
@@ -51,6 +52,7 @@ namespace MilSim::Commands
 	bool RequiresTarget(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
+			|| CommandType == MilSimTags::Command_MoveSlow
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Tactic
 			|| CommandType == MilSimTags::Command_Assembly || CommandType == MilSimTags::Command_Secure || CommandType == MilSimTags::Command_Delay
 			|| CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke

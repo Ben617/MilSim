@@ -1,6 +1,6 @@
 # CONCEPT_UNITTACTICS.md – Kapitel UT: Einheitentaktik
 
-Stand: 2026-10-26. **UT-M1 bis UT-M3 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M4 ff. offen.
+Stand: 2026-10-26. **UT-M1 bis UT-M6 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M7 ff. offen.
 
 Grundlage: die Vorgabe des Benutzers vom 2026-10-26 (unten als §2 „Soll" wörtlich übernommen in der Gliederung).
 Dieses Dokument ordnet sie ein: Was gibt es schon, was fehlt, in welcher Reihenfolge wird es gebaut.
@@ -233,6 +233,62 @@ weil die Formation sie noch liest, während der Verband marschiert):
 
 Bedienung: Zeile „Angriffsart" im Einheitenpanel, Klick schaltet weiter; die Wahl gilt für die folgenden
 Befehle, bis sie wieder umgestellt wird.
+
+### UT-M4 Bewegung
+- **Dritte Gangart**: `MilSim.Command.MoveSlow` („Gedeckt bewegen") – halbe Marschgeschwindigkeit, der Soldat
+  bleibt dabei gebückt. Die Ausführung läuft über dieselbe Mechanik wie die anderen Marschbefehle (`bMoves`).
+- **Erschöpfung** (`Source/MilSimCore/Public|Private/MilFatigue.h/.cpp`): ein Wert je Soldat, der mit Tempo,
+  Haltung und Steigung wächst und in Ruhe sinkt; er bremst (bis 35 %) und vergrößert die Streuung (bis 80 %).
+  Fortgeschrieben wird er im Bewegungsschritt, wo Geschwindigkeit und Haltung ohnehin durchlaufen werden –
+  kein zweiter Durchgang über alle Einheiten. Entscheidung des Benutzers: **nur der Wert**, keine Rast,
+  Verpflegung oder Schlaf.
+- **Haltung nach Lage**: Die Schwelle, ab der sich ein Soldat hinwirft, hängt jetzt an der Deckungspriorität
+  seines Verbandes (UT-M1). Dazu: Wer einen Gegner vor sich hat und steht, geht in die Knie – auch bevor der
+  erste Schuss fällt.
+
+Im Test: Ein Zug im Laufschritt kommt nach 20 s auf 0,58 Erschöpfung, ein stehender erholt sich von 0,20 auf
+0,13. Die Werte sind Platzhalter und im Spieltest zu prüfen.
+
+**Beim Bauen aufgefallen – der Sprung in die Deckung geht immer:** Die Erschöpfungsbremse hat zunächst auch
+den Weg in die Deckung verlangsamt; erschöpfte Soldaten erreichten ihren Deckungspunkt nicht mehr rechtzeitig.
+Das ist der eine Lauf, für den ein Soldat auch am Ende seiner Kräfte alles gibt – auf dem Weg in die Deckung
+bremst die Erschöpfung deshalb nicht (erkannt an der Maske des Deckungssystems, ohne Zugriff je Einheit).
+
+**Beim Bauen aufgefallen – Auslöser fürs Knien:** Zuerst sollte schon der *Sichtkontakt* zu einem Gegner zum
+Knien führen. Das hat das Niederhalten entwertet: Wer kniet, ist klein, und die Beinahetreffer gehen über ihn
+hinweg – ein Feuerschlag erreichte nur noch ein Drittel der Unterdrückung. Auslöser ist jetzt die **eigene
+Unterdrückung** (ab 0,12): Der erste Feuerstoß trifft noch den Stehenden, danach geht er tiefer. Wer selbst
+einen Feuerauftrag ausführt (niederhalten, unterdrücken), bleibt ohnehin in seiner Stellung.
+
+### UT-M5 Wahrnehmung
+- **Blickfeld**: `FMilPerceptionParams::FieldOfViewDegrees` (60° zu jeder Seite) und `OutsideViewFactor`.
+  Außerhalb des Blickfelds fällt die Erkennungsreichweite weich bis auf 35 % ab – **kein harter Schnitt**
+  (Entscheidung des Benutzers), sonst gäbe es tote Winkel, in denen man unbemerkt heranläuft.
+- **Tageszeit und Wetter** als Szenario-Optionen (`HourOfDay`, `Precipitation`, `Fog`). Nachts sieht man etwa
+  ein Drittel so weit, dichter Nebel kostet drei Viertel. Der Faktor gilt für alle Beobachter und wird
+  deshalb einmal je Durchlauf bestimmt, nicht je Beobachter-Ziel-Paar.
+
+**Beim Bauen aufgefallen – das Blickfeld gilt nur für Marschierende.** Zunächst wirkte der Sichtkegel für
+jeden Beobachter. Damit wurden stehende Posten halb blind, weil ihr Körper-Yaw zufällig irgendwohin zeigt und
+gar nicht ihre Blickrichtung ist: Ein Wachposten beobachtet seinen Sektor und dreht dabei den Kopf. Deshalb
+gilt der Kegel nur, solange der Beobachter sich bewegt – wer marschiert, schaut nach vorn und übersieht die
+Flanke eher.
+
+**Nicht umgesetzt:** Erkennungsstufen („etwas gesehen" → „identifiziert") und die letzte bekannte Position in
+der Anzeige. Beides liegt im Modell bereits vor (`FMilContact::Accuracy`, `LastSeenTime`), fehlt aber in der
+Darstellung – das gehört zu einer Überarbeitung der Lagekarte und nicht in die Wahrnehmung.
+
+### UT-M6 Feuerführung
+- **Dritte Einsatzregel** `MilSim.ROE.Aimed` („nur sichere Ziele"): Es wird erst in **wirksamer** Schussweite
+  gefeuert, nicht bis zur Höchstschussweite. Auf große Entfernung verrät man nur seine Stellung.
+- **Feuereröffnungsentfernung** (`FMilOrderOptions::FireAtRangeCm`): Erst feuern, wenn der Gegner näher ist –
+  so lässt sich ein Hinterhalt legen. Ein ausdrücklich befohlenes Ziel geht in jedem Fall vor.
+- **Zielpriorität** im Profil (`EMilTargetPriority`): „der nächste" wie bisher oder „der gefährlichste" – wer
+  selbst im Gefecht steht oder eine Zusatzwaffe trägt, wird dann vorgezogen. Umgesetzt über die vorhandene
+  Gewichtung der Zielkandidaten, ohne die Zielwahl selbst zu ändern.
+
+**Schon vorhanden und deshalb nicht neu gebaut:** die Eigengefährdung. Dass niemand durch die eigenen Reihen
+schießt, prüft das Kampfsystem seit P4-M7 (`IsLineOfFireBlocked`) – für alle Einsatzregeln.
 
 **Daneben, nicht in der Reihe:** Die offenen Punkte aus `docs/STATUS.md` §8j, die der Benutzer in dieses Thema
 gezogen hat – die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen schon

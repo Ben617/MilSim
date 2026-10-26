@@ -116,9 +116,13 @@ struct MILSIMCORE_API FMilUnitCombat
 {
 	GENERATED_BODY()
 
-	// Einsatzregel: MilSim.ROE.FireAtWill / HoldFire
+	// Einsatzregel: MilSim.ROE.{FireAtWill, HoldFire, Aimed}
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
 	FGameplayTag ROE;
+
+	// Feuereroeffnungsentfernung aus dem Auftrag (UT-M6); 0 = keine Vorgabe
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float FireAtRangeCm = 0.f;
 
 	// Aktuell bekaempftes Ziel
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")

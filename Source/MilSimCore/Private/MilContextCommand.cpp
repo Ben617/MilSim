@@ -47,6 +47,7 @@ namespace MilSim::Context
 	{
 		if (CommandType == MilSimTags::Command_Move) { return TEXT("Bewegen"); }
 		if (CommandType == MilSimTags::Command_MoveFast) { return TEXT("Schnell bewegen"); }
+		if (CommandType == MilSimTags::Command_MoveSlow) { return TEXT("Gedeckt bewegen"); }
 		if (CommandType == MilSimTags::Command_Attack) { return TEXT("Feuer auf Ziel"); }
 		if (CommandType == MilSimTags::Command_Assault) { return TEXT("Angreifen"); }
 		if (CommandType == MilSimTags::Command_Defend) { return TEXT("Verteidigen"); }

@@ -77,6 +77,7 @@ struct FMilOrderTypeTraits
 	bool bIsOrder = false;       // erzeugt einen Auftrag (sonst Sofortbefehl)
 	bool bMoves = false;         // Marsch zum Ziel (Pfad fuer Anker, Formation)
 	bool bFast = false;          // schnelle Marschgeschwindigkeit
+	bool bSlow = false;          // langsame Gangart (UT-M4): gedeckt, leise, weniger erschoepfend
 	bool bPersistent = false;    // endet nicht bei Ankunft (Halten/Verteidigen), nur durch Abloesung/Stopp/Abbruch
 	bool bStopsMovement = false; // haelt laufende Bewegung sofort an (Halten/Beobachten)
 	FGameplayTag ArrivalPosture; // Haltung bei Ankunft bzw. sofort (ohne Marsch)

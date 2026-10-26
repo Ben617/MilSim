@@ -85,6 +85,12 @@ struct MILSIMCORE_API FMilOrderOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	FGameplayTagContainer AllowedBehaviors;
 
+	// Feuereroeffnungsentfernung (UT-M6): Erst feuern, wenn der Gegner naeher ist als dieser Wert in cm.
+	// 0 = keine Vorgabe (es gilt die Waffenreichweite). So laesst sich ein Hinterhalt legen, ohne auf
+	// grosse Entfernung zu verraten, wo man steht.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim", meta = (ClampMin = "0", Units = "Centimeters"))
+	float FireAtRangeCm = 0.f;
+
 	// Variante eines Angriffs (UT-M3); gilt fuer MilSim.Command.{Assault,Move,MoveFast}. In den Optionen und
 	// nicht in der Anforderung, weil der Auftrag sie weitertragen muss: Die Formation liest sie noch, waehrend
 	// der Verband marschiert.

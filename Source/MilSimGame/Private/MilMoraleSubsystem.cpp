@@ -1,4 +1,6 @@
 #include "MilMoraleSubsystem.h"
+#include "MilCoverSubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilCommandSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilMorale.h"
@@ -19,6 +21,7 @@ void UMilMoraleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
 	OrganizationSubsystem = Collection.InitializeDependency<UMilOrganizationSubsystem>();
 	CommandSubsystem = Collection.InitializeDependency<UMilCommandSubsystem>();
+	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilMoraleSubsystem::HandleUnitConditionChanged);
 	OrganizationSubsystem->OnCommanderLost.AddUObject(this, &UMilMoraleSubsystem::HandleCommanderLost);
 }
@@ -63,9 +66,39 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 			continue;
 		}
 		FMilUnitMorale& Morale = Store.GetMoraleMutable()[i];
+		// Haltung nach Lage (UT-M4): Die Schwelle, ab der sich ein Soldat hinwirft, haengt an der
+		// Deckungsprioritaet seines Verbandes (UT-M1) - wer Deckung hochhaelt, geht frueher zu Boden.
+		FMilMoraleParams Params = Store.GetStats()[i].Morale;
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem
+			? OrganizationSubsystem->GetProfileOfUnit(Store.GetIdentities()[i].Id) : nullptr)
+		{
+			// Dieselbe Schwelle wie fuer die Deckungssuche, aber nie hoeher als der Wert der Einheit
+			Params.ProneSuppression = FMath::Min(Params.ProneSuppression,
+				MilSim::Tactical::CoverSuppressionThreshold(Profile->CoverPriority) * 2.f);
+			Params.StandUpSuppression = FMath::Min(Params.StandUpSuppression, Params.ProneSuppression * 0.5f);
+		}
 		const FMilUnitStats& Stats = Store.GetStats()[i];
-		const MilSim::Morale::FTickResult Result = MilSim::Morale::Tick(Morale, Stats.Morale, StepSeconds);
+		const MilSim::Morale::FTickResult Result = MilSim::Morale::Tick(Morale, Params, StepSeconds);
 		FMilUnitPosture& Posture = Store.GetPosturesMutable()[i];
+
+		// Haltung nach Bedrohung (UT-M4): Wer im Stehen Feuer abbekommt, geht in die Knie - lange bevor er
+		// sich bei hoher Unterdrueckung ganz hinwirft (ProneSuppression).
+		//
+		// Ausloeser ist **die eigene Unterdrueckung**, nicht blosser Sichtkontakt. Das ist Absicht: Wuerde
+		// schon der Anblick eines Gegners zum Knien fuehren, kaeme ein Feuerschlag zu spaet - die Zielperson
+		// waere bereits klein, und die Beinahetreffer gingen hoch ueber sie hinweg. So trifft der erste Feuer-
+		// stoss noch den Stehenden, und erst danach geht er tiefer.
+		// Nicht bei eigenem Feuerauftrag: Wer niederhaelt, bleibt in seiner Stellung. Und nicht, wer gerade
+		// eine Deckung ansteuert - der soll den Weg zuegig zu Ende gehen statt kniend hinzukriechen.
+		const bool bHeadingForCover = CoverSubsystem && CoverSubsystem->IsUsingCover(Store.GetIdentities()[i].Id)
+			&& !CoverSubsystem->IsInCover(Store.GetIdentities()[i].Id);
+		if (!Result.bGoProne && Posture.Target == MilSimTags::Posture_Standing
+			&& Store.GetCombat()[i].FireMode == EMilFireMode::Normal
+			&& Morale.Suppression >= KneelSuppression && !bHeadingForCover
+			&& Store.GetMovements()[i].Velocity.Size2D() < 10.f)
+		{
+			MilSim::Posture::Request(Posture, MilSimTags::Posture_Kneeling, Stats);
+		}
 		if (Result.bGoProne)
 		{
 			// Unter Beschuss hinwerfen; vorherige Haltung fuer das Aufstehen merken

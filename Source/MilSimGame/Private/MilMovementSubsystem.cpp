@@ -1,4 +1,7 @@
 #include "MilMovementSubsystem.h"
+#include "MilCoverSubsystem.h"
+#include "MilFatigue.h"
+#include "MilGameplayTags.h"
 #include "MilSimSettings.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilEngineeringSubsystem.h"
@@ -48,10 +51,40 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	// Hoechstgeschwindigkeit je Einheit aus Haltung (0 waehrend eines Wechsels)
 	MilSim::Posture::ComputeSpeedFactors(Store.GetPostures(), Store.GetStats(), SpeedCapScratch);
 	const TConstArrayView<FMilUnitStats> Stats = Store.GetStats();
+	// Erschoepfung (UT-M4): Sie waechst mit Tempo, Haltung und Steigung und bremst ihrerseits. Hier, weil
+	// Geschwindigkeit und Haltung in diesem Schritt ohnehin durchlaufen werden - kein zweiter Durchgang.
+	const TArrayView<FMilUnitFatigue> FatigueView = Store.GetFatigueMutable();
+	const UMilCoverSubsystem* Cover = GetWorld() ? GetWorld()->GetSubsystem<UMilCoverSubsystem>() : nullptr;
+	const TConstArrayView<uint8> CoverMask = Cover ? Cover->GetCoverMask() : TConstArrayView<uint8>();
+	const TConstArrayView<FMilUnitMovement> Movements = Store.GetMovements();
 	for (int32 i = 0; i < SpeedCapScratch.Num(); ++i)
 	{
 		// Unterdrueckung bremst (P4-M6)
 		SpeedCapScratch[i] *= Stats[i].FastMoveSpeed * MilSim::Morale::SpeedMultiplier(Store.GetMorale()[i], Stats[i].Morale);
+
+		if (!FatigueView.IsValidIndex(i) || !MilSim::Health::CanAct(Health[i]))
+		{
+			continue;
+		}
+		const float Fast = FMath::Max(Stats[i].FastMoveSpeed, 1.f);
+		const float SpeedFraction = FMath::Clamp(Movements[i].Velocity.Size2D() / Fast, 0.f, 1.5f);
+		const FGameplayTag Posture = Store.GetPostures()[i].Current;
+		const float PostureFactor = Posture == MilSimTags::Posture_Prone ? Stats[i].Fatigue.ProneFactor
+			: Posture == MilSimTags::Posture_Kneeling ? Stats[i].Fatigue.KneelingFactor : 1.f;
+		// Steigung: aus der Bewegungsrichtung; nur bergauf strengt an
+		float SlopeDegrees = 0.f;
+		if (const float Horizontal = Movements[i].Velocity.Size2D(); Horizontal > 10.f)
+		{
+			SlopeDegrees = FMath::RadiansToDegrees(FMath::Atan2(Movements[i].Velocity.Z, Horizontal));
+		}
+		FatigueView[i].Value = FMath::Clamp(FatigueView[i].Value
+			+ MilSim::Fatigue::Delta(Stats[i].Fatigue, SpeedFraction, SlopeDegrees, PostureFactor, StepSeconds), 0.f, 1.f);
+		// Erschoepfung bremst - ausser auf dem Weg in die Deckung: Das ist der kurze Sprung, fuer den ein
+		// Soldat auch am Ende seiner Kraefte noch alles gibt (Maske des Deckungssystems, kein Lookup je Einheit).
+		if (!CoverMask.IsValidIndex(i) || CoverMask[i] == 0)
+		{
+			SpeedCapScratch[i] *= MilSim::Fatigue::SpeedFactor(FatigueView[i], Stats[i].Fatigue);
+		}
 	}
 	// Schnee (A-M2) und Wasser (H2-M2: schwimmend, in der Furt; Bruecke nicht) bremsen die Infanterie; Pruefung nur bei vorhandenen
 	// Schnee- bzw. Wasserflaechen, je Einheit einmal je Sekunde

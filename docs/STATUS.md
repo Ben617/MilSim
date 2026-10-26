@@ -5,7 +5,17 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Einheitentaktik UT-M1 bis UT-M3 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a):
+Stand: **2026-10-26, Einheitentaktik UT-M1 bis UT-M6 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
+Neu gegenüber UT-M3: **UT-M4** dritte Gangart „Gedeckt bewegen" (halbes Tempo, gebückt), **Erschöpfung** als
+Wert je Soldat (wächst mit Tempo, Haltung und Steigung, bremst und vergrößert die Streuung; im Panel sichtbar)
+und Haltung nach Lage (Schwelle aus der Deckungspriorität; bei Feindkontakt im Stehen geht der Soldat in die
+Knie). **UT-M5** Blickfeld (60°, außerhalb weich auf 35 % abfallend – kein harter Schnitt) sowie Tageszeit und
+Wetter als Szenario-Optionen. **UT-M6** dritte Einsatzregel „nur sichere Ziele" (feuert erst in wirksamer
+Schussweite), Feuereröffnungsentfernung je Auftrag (Hinterhalt) und Zielpriorität „der gefährlichste" im Profil.
+Nicht umgesetzt: Erkennungsstufen und letzte bekannte Position in der Anzeige (gehört zur Lagekarte).
+Die Eigengefährdung war bereits vorhanden (P4-M7).
+
+Davor: **2026-10-26, Einheitentaktik UT-M1 bis UT-M3 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a):
 Verbände haben ein **taktisches Profil** (`UMilTacticalProfile`, vier Vorlagen: Standard, Vorsichtig,
 Draufgänger, Zurückhaltend). Es hängt am Verband, wird nach unten vererbt und ist je Unterverband
 überschreibbar; im Einheitenpanel umschaltbar. Wirksam sind Aggressivität (Marschtempo, Angriffsbereitschaft

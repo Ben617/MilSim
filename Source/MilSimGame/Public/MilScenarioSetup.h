@@ -157,6 +157,17 @@ struct MILSIMGAME_API FMilScenarioOptions
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	EMilSeaState SeaState = EMilSeaState::Calm;
 
+	// Tageszeit und Wetter (UT-M5): Sie wirken auf die Erkennungsreichweite aller Beobachter. Nachts und im
+	// Nebel sieht man weniger weit - das aendert, wie nah man herankommt, bevor man bemerkt wird.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "24"))
+	float HourOfDay = 12.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
+	float Precipitation = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0", ClampMax = "1"))
+	float Fog = 0.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	float WindDirectionYaw = 0.f;
 

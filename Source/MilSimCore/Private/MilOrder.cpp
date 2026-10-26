@@ -27,6 +27,12 @@ namespace MilSim::Orders
 		{
 			T.bIsOrder = T.bMoves = T.bFast = true;
 		}
+		else if (Type == MilSimTags::Command_MoveSlow)
+		{
+			// Dritte Gangart (UT-M4): langsam und gedeckt. Gebueckt, damit der Soldat weniger zu sehen ist.
+			T.bIsOrder = T.bMoves = T.bSlow = true;
+			T.ArrivalPosture = MilSimTags::Posture_Kneeling;
+		}
 		else if (Type == MilSimTags::Command_Assault)
 		{
 			T.bIsOrder = T.bMoves = true;

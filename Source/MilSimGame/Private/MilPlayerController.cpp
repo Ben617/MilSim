@@ -4,6 +4,7 @@
 #include "MilLogisticsSubsystem.h"
 #include "MilOrderSubsystem.h"
 #include "MilMoraleSubsystem.h"
+#include "MilFatigue.h"
 #include "MilSelectionStats.h"
 #include "MilTacticalProfile.h"
 #include "SMilUnitPanel.h"
@@ -1907,7 +1908,7 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 	Out.Dead = Strength.Dead;
 	Out.Captured = Strength.Captured;
 
-	float MoraleSum = 0.f, SuppressionSum = 0.f, AmmoSum = 0.f;
+	float MoraleSum = 0.f, SuppressionSum = 0.f, AmmoSum = 0.f, FatigueSum = 0.f;
 	int32 Counted = 0, AmmoCounted = 0;
 	TMap<FGameplayTag, int32> PostureCount;
 	for (const FMilUnitId Unit : Units)
@@ -1965,6 +1966,11 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 					? Secondary->Weapon->GetName() : Secondary->Weapon->DisplayName.ToString();
 			}
 		}
+		if (const FMilUnitFatigue* Fatigue = Store.FindFatigue(Unit))
+		{
+			Out.bHasFatigue = true;
+			FatigueSum += Fatigue->Value;
+		}
 		if (Out.ExperienceLevel.IsEmpty())
 		{
 			Out.ExperienceLevel = UnitSys->GetExperienceName(Unit);
@@ -1974,6 +1980,7 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 	{
 		Out.Morale = MoraleSum / Counted;
 		Out.Suppression = SuppressionSum / Counted;
+		Out.Fatigue = FatigueSum / Counted;
 	}
 	Out.AmmoFraction = AmmoCounted > 0 ? AmmoSum / AmmoCounted : 1.f;
 	int32 MostCommon = 0;

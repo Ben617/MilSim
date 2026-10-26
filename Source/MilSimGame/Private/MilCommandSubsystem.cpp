@@ -637,15 +637,18 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
 	const bool bFast = MilSim::Orders::GetTraits(Request.CommandType).bFast;
+	const bool bSlow = MilSim::Orders::GetTraits(Request.CommandType).bSlow;	// dritte Gangart (UT-M4)
 	const auto ParamsLookup = [this](FMilOrgId Org) { return FormationSubsystem->GetParamsForOrg(Org); };
 	const auto Exists = [&Store](FMilUnitId Unit) { return Store.Contains(Unit); };
 
-	// Haltungs-Policy (P4-M1): zum Bewegen aufstehen, sofern nicht "Haltung beibehalten" befohlen ist
+	// Haltungs-Policy (P4-M1): zum Bewegen aufstehen, sofern nicht "Haltung beibehalten" befohlen ist.
+	// Langsame Gangart (UT-M4) heisst gedeckt - dann bleibt der Soldat gebueckt.
 	if (Request.Options.PosturePolicy == EMilPosturePolicy::Auto)
 	{
+		const FGameplayTag MovePosture = bSlow ? MilSimTags::Posture_Kneeling.GetTag() : MilSimTags::Posture_Standing.GetTag();
 		for (const FMilUnitId Unit : Units)
 		{
-			MilSim::Posture::Request(*Store.FindPostureMutable(Unit), MilSimTags::Posture_Standing, *Store.FindStats(Unit));
+			MilSim::Posture::Request(*Store.FindPostureMutable(Unit), MovePosture, *Store.FindStats(Unit));
 		}
 	}
 
@@ -657,7 +660,9 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		const FMilUnitStats* Stats = Store.FindStats(Unit);
 		// Haltung nach Abschluss eines laufenden Wechsels zaehlt (sonst waere die Gruppe waehrend des Wechsels "0")
 		const float PostureFactor = MilSim::Posture::FindModifiers(*Stats, Store.FindPosture(Unit)->Target).SpeedFactor;
-		GroupSpeed = FMath::Min(GroupSpeed, (bFast ? Stats->FastMoveSpeed : Stats->MoveSpeed) * PostureFactor);
+		// Drei Gangarten (UT-M4): langsam ist die halbe Marschgeschwindigkeit - gedeckt und leise.
+		const float Base = bFast ? Stats->FastMoveSpeed : bSlow ? Stats->MoveSpeed * 0.5f : Stats->MoveSpeed;
+		GroupSpeed = FMath::Min(GroupSpeed, Base * PostureFactor);
 		Centroid += Store.FindTransform(Unit)->Location;
 	}
 	Centroid /= Units.Num();
@@ -733,6 +738,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	for (const FMilUnitId Unit : Units)
 	{
 		Store.FindCombatMutable(Unit)->OrderedTarget = FMilUnitId();
+		Store.FindCombatMutable(Unit)->FireAtRangeCm = Request.Options.FireAtRangeCm;	// UT-M6
 		Store.FindPathMutable(Unit)->Reset();
 		FMilUnitOrderState* Order = Store.FindOrderStateMutable(Unit);
 		Order->CurrentCommand = CommandId;
@@ -843,6 +849,7 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 			Order->CommandType = Request.CommandType;
 			Order->State = MilSimTags::UnitState_Idle;
 			Order->TargetLocation = Store.FindTransform(Unit)->Location;
+			Store.FindCombatMutable(Unit)->FireAtRangeCm = Request.Options.FireAtRangeCm;	// UT-M6
 			OrderSubsystem->MarkArrived(CommandId, Unit);
 			if (Traits.ArrivalPosture.IsValid())
 			{
@@ -1657,7 +1664,7 @@ void UMilCommandSubsystem::RefreshROE(TConstArrayView<FMilUnitId> Units)
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
 	const FGameplayTag Fallback = GetDefault<UMilSimSettings>()->DefaultROE.IsValid() ? GetDefault<UMilSimSettings>()->DefaultROE : MilSimTags::ROE_FireAtWill.GetTag();
-	TArray<FMilUnitId, TInlineAllocator<64>> Hold, Free;
+	TArray<FMilUnitId, TInlineAllocator<64>> Hold, Free, Aimed;
 	for (const FMilUnitId Unit : Units)
 	{
 		const FMilUnitCombat* Combat = Store.FindCombat(Unit);
@@ -1676,7 +1683,14 @@ void UMilCommandSubsystem::RefreshROE(TConstArrayView<FMilUnitId> Units)
 			}
 		}
 		const FGameplayTag Effective = Combat->bROEOverride ? Combat->ROE : Model.ResolveROE(Model.GetOrgOfUnit(Unit), UnitFallback);
-		(Effective == MilSimTags::ROE_HoldFire ? Hold : Free).Add(Unit);
+		if (Effective == MilSimTags::ROE_Aimed)
+		{
+			Aimed.Add(Unit);	// dritte Stufe (UT-M6)
+		}
+		else
+		{
+			(Effective == MilSimTags::ROE_HoldFire ? Hold : Free).Add(Unit);
+		}
 	}
 	if (!Hold.IsEmpty())
 	{
@@ -1685,6 +1699,10 @@ void UMilCommandSubsystem::RefreshROE(TConstArrayView<FMilUnitId> Units)
 	if (!Free.IsEmpty())
 	{
 		ExecuteSetROE(Free, MilSimTags::ROE_FireAtWill);
+	}
+	if (!Aimed.IsEmpty())
+	{
+		ExecuteSetROE(Aimed, MilSimTags::ROE_Aimed);
 	}
 }
 
@@ -1736,7 +1754,8 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		return;
 	}
 	// Bewegung und Auftraege: Soldaten oder Fahrzeuge
-	for (const FGameplayTag Tag : { MilSimTags::Command_Move.GetTag(), MilSimTags::Command_MoveFast.GetTag(), MilSimTags::Command_Stop.GetTag(),
+	for (const FGameplayTag Tag : { MilSimTags::Command_Move.GetTag(), MilSimTags::Command_MoveFast.GetTag(),
+		MilSimTags::Command_MoveSlow.GetTag(), MilSimTags::Command_Stop.GetTag(),
 		MilSimTags::Command_Assault.GetTag(), MilSimTags::Command_Defend.GetTag(), MilSimTags::Command_Hold.GetTag(), MilSimTags::Command_Observe.GetTag(),
 		MilSimTags::Command_Withdraw.GetTag() })
 	{
@@ -1912,7 +1931,8 @@ FString UMilCommandSubsystem::DescribeROE(FMilUnitId Unit) const
 	{
 		return FString();
 	}
-	const TCHAR* Name = Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten") : TEXT("Feuer frei");
+	const TCHAR* Name = Combat->ROE == MilSimTags::ROE_HoldFire ? TEXT("Feuer halten")
+		: Combat->ROE == MilSimTags::ROE_Aimed ? TEXT("nur sichere Ziele") : TEXT("Feuer frei");
 	if (Combat->bROEOverride)
 	{
 		return FString::Printf(TEXT("%s (eigene)"), Name);

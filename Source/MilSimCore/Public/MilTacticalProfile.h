@@ -104,6 +104,14 @@ enum class EMilFlankReaction : uint8
 	Withdraw,	// ausweichen
 };
 
+// Wonach ein Schuetze unter mehreren sichtbaren Gegnern waehlt (UT-M6)
+UENUM(BlueprintType)
+enum class EMilTargetPriority : uint8
+{
+	Nearest,	// der naechste - wie bisher
+	Dangerous,	// der gefaehrlichste: wer gerade feuert bzw. schwer bewaffnet ist
+};
+
 UENUM(BlueprintType)
 enum class EMilNoContactBehavior : uint8
 {
@@ -165,6 +173,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Profil|Spaeter")
 	EMilNoContactBehavior NoContactBehavior = EMilNoContactBehavior::Continue;
+
+	// Zielwahl (UT-M6)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Profil|Wirksam")
+	EMilTargetPriority TargetPriority = EMilTargetPriority::Nearest;
 };
 
 struct FMilOrgAIParams;

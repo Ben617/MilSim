@@ -54,12 +54,10 @@ namespace MilSim::Tactical
 
 	FGameplayTag ROEFor(EMilFireDiscipline Discipline)
 	{
-		// "Gezielt" (nur sichere Ziele) ist bis UT-M6 noch keine eigene Stufe des Befehlssystems und wirkt
-		// deshalb wie "Feuer frei". Das ist bewusst so: lieber eine ehrliche Luecke als eine Einstellung, die
-		// etwas anderes tut, als sie verspricht.
 		switch (Discipline)
 		{
 		case EMilFireDiscipline::HoldFire: return MilSimTags::ROE_HoldFire;
+		case EMilFireDiscipline::Aimed:    return MilSimTags::ROE_Aimed;	// UT-M6
 		default:                           return MilSimTags::ROE_FireAtWill;
 		}
 	}

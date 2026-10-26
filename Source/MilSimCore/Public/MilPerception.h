@@ -24,6 +24,16 @@ struct MILSIMCORE_API FMilPerceptionParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
 	float FiringSignatureFactor = 1.5f;
 
+	// Blickfeld (UT-M5): halber Oeffnungswinkel in Grad, innerhalb dessen voll gesehen wird. Ausserhalb wird
+	// nicht gar nichts gesehen, sondern spaeter - sonst entstuenden tote Winkel, in denen man unbemerkt
+	// heranlaufen kann (Entscheidung des Benutzers 2026-10-26).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (ClampMin = "10", ClampMax = "180"))
+	float FieldOfViewDegrees = 60.f;
+
+	// Faktor auf die Erkennungsreichweite ausserhalb des Blickfelds (seitlich und hinten)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "MilSim", meta = (ClampMin = "0.05", ClampMax = "1"))
+	float OutsideViewFactor = 0.35f;
+
 	// Tarnung (E-M7): Faktor auf die Erkennungsreichweite dieser Einheit, z. B. Scharfschuetze 0,5
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception", meta = (ClampMin = "0"))
 	float ConcealmentFactor = 1.f;
@@ -85,6 +95,16 @@ namespace MilSim::Perception
 	// Erkennungsreichweite des Beobachters gegen ein Ziel: Sichtweite x Sichtbarkeit (Haltung) x Signatur (Bewegung/Feuer)
 	MILSIMCORE_API float DetectionRange(float ObserverSightRange, float TargetVisibility, bool bTargetMoving, bool bTargetFiring,
 		const FMilPerceptionParams& TargetParams);
+
+	// Blickfeld (UT-M5): Faktor auf die Erkennungsreichweite nach dem Winkel zwischen Blickrichtung des
+	// Beobachters und Richtung zum Ziel. Innerhalb des halben Oeffnungswinkels 1, danach bis OutsideViewFactor
+	// abfallend - kein harter Schnitt, damit niemand im toten Winkel unbemerkt herankommt.
+	MILSIMCORE_API float ViewConeFactor(float ObserverYawDegrees, const FVector& ToTarget, const FMilPerceptionParams& ObserverParams);
+
+	// Sicht nach Tageszeit und Wetter (UT-M5): Faktor auf die Erkennungsreichweite aller Beobachter.
+	// StundeDesTages 0..24, Bewoelkung/Niederschlag/Nebel je 0..1.
+	MILSIMCORE_API float DaylightFactor(float HourOfDay);
+	MILSIMCORE_API float WeatherFactor(float Precipitation, float Fog);
 
 	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
 	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);

@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilPosture.h"
+#include "MilFatigue.h"
 #include "MilMorale.h"
 #include "MilPerception.h"
 #include "MilUnitDefinition.generated.h"
@@ -65,6 +66,10 @@ struct MILSIMCORE_API FMilUnitStats
 	// Moral und Unterdrueckung (P4-M6)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Morale")
 	FMilMoraleParams Morale;
+
+	// Erschoepfung (UT-M4): steigt bei Anstrengung, sinkt in Ruhe; wirkt auf Tempo und Treffsicherheit
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fatigue")
+	FMilFatigueParams Fatigue;
 
 	// Sichtweite und Signatur (P5-M1)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Perception")

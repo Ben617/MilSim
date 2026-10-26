@@ -1,4 +1,6 @@
 #include "MilCombatSubsystem.h"
+#include "MilTacticalProfile.h"
+#include "MilFatigue.h"
 #include "MilStructureActor.h"
 #include "MilWorldSubsystem.h"
 #include "MilAir.h"
@@ -260,6 +262,13 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		UnitCombat.SearchCooldown += SearchInterval * Store.GetExperience()[i].Factors.Reaction; // Reaktion (N-M2)
 
 		const FMilWeaponStats& Weapon = Store.GetWeaponStats()[i];
+		// Zielprioritaet des Verbandes (UT-M6): einmal je Schuetze, nicht je Kandidat
+		bool bPreferDangerous = false;
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem
+			? OrganizationSubsystem->GetProfileOfUnit(Identities[i].Id) : nullptr)
+		{
+			bPreferDangerous = Profile->TargetPriority == EMilTargetPriority::Dangerous;
+		}
 		// Zielsuche nur innerhalb der Wirkweite (Waffe); erkannt wird nach Sichtweite x Sichtbarkeit x Signatur (P5-M1).
 		// Kontakte jenseits der Wirkweite meldet die Aufklaerung des UMilPerceptionSubsystem (je Verband, gestaffelt).
 		const float SearchRadius = UnitCombat.OrderedTarget.IsValid() ? Weapon.MaxRange : Weapon.EffectiveRange;
@@ -338,7 +347,20 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			{
 				// Bevorzugte Rollen (E-M7, z. B. Scharfschuetze gegen Fuehrer/MG) zaehlen naeher
 				const bool bPreferred = !Weapon.PreferredTargetRoles.IsEmpty() && Weapon.PreferredTargetRoles.HasTagExact(Identities[j].Role);
-				Candidates.Add({ bPriorityKnown ? -1.f : Distance * (bPreferred ? Weapon.PreferredTargetFactor : 1.f), j });
+				float Weight = bPreferred ? Weapon.PreferredTargetFactor : 1.f;
+				// Zielprioritaet aus dem taktischen Profil (UT-M6): Wer auf den gefaehrlichsten Gegner zielt,
+				// nimmt den, der selbst gerade im Gefecht steht oder eine Zusatzwaffe traegt - auch wenn ein
+				// anderer naeher ist.
+				if (bPreferDangerous)
+				{
+					const bool bEngaged = Store.GetCombat()[j].Target.IsValid() || Store.GetCombat()[j].TargetVehicle.IsValid();
+					const bool bHeavy = Store.GetSecondary().IsValidIndex(j) && Store.GetSecondary()[j].Ammo > 0;
+					if (bEngaged || bHeavy)
+					{
+						Weight *= 0.5f;
+					}
+				}
+				Candidates.Add({ bPriorityKnown ? -1.f : Distance * Weight, j });
 			}
 		}
 		// Nur die besten MaxCandidatesPerSearch brauchen eine Reihenfolge (L-M2): Teilauswahl statt vollstaendiger Sortierung
@@ -670,9 +692,24 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		{
 			AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
 		}
-		const bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill || bAreaFire || UnitCombat.FireMode != EMilFireMode::Normal
-			|| (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target)
+		// Einsatzregel (UT-M6): "Feuer frei" schiesst auf alles Sichtbare, "nur sichere Ziele" erst in
+		// wirksamer Schussweite (auf weite Entfernung verraet man nur seine Stellung), "Feuer halten" nur auf
+		// ausdruecklichen Befehl. Ein befohlenes Ziel geht in jedem Fall vor.
+		const bool bOrderedTarget = (UnitCombat.OrderedTarget.IsValid() && UnitCombat.OrderedTarget == UnitCombat.Target)
 			|| (UnitCombat.OrderedTargetVehicle.IsValid() && UnitCombat.OrderedTargetVehicle == UnitCombat.TargetVehicle);
+		const float TargetDistance = Target != INDEX_NONE ? static_cast<float>(FVector::Dist(Bases[i], Bases[Target]))
+			: static_cast<float>(FVector::Dist(Bases[i], AimPoint));
+		bool bMayFire = UnitCombat.ROE == MilSimTags::ROE_FireAtWill || bAreaFire
+			|| UnitCombat.FireMode != EMilFireMode::Normal || bOrderedTarget;
+		if (!bMayFire && UnitCombat.ROE == MilSimTags::ROE_Aimed)
+		{
+			bMayFire = TargetDistance <= Store.GetWeaponStats()[i].EffectiveRange;
+		}
+		// Feuereroeffnungsentfernung aus dem Auftrag (UT-M6): Hinterhalt - erst feuern, wenn er nah genug ist
+		if (bMayFire && !bOrderedTarget && UnitCombat.FireAtRangeCm > 0.f && TargetDistance > UnitCombat.FireAtRangeCm)
+		{
+			bMayFire = false;
+		}
 		if (!bMayFire)
 		{
 			continue;
@@ -731,7 +768,8 @@ void UMilCombatSubsystem::ResolveShot(int32 Shooter, const FVector& Aim, const F
 	float Dispersion = Weapon.DispersionDegrees
 		* MilSim::Posture::FindModifiers(Store.GetStats()[Shooter], Store.GetPostures()[Shooter].Current).DispersionFactor
 		* MilSim::Morale::DispersionMultiplier(Store.GetMorale()[Shooter], Store.GetStats()[Shooter].Morale) // Unterdrueckung (P4-M6)
-		* Store.GetExperience()[Shooter].Factors.Dispersion; // Treffsicherheit nach Erfahrung (N-M2)
+		* Store.GetExperience()[Shooter].Factors.Dispersion // Treffsicherheit nach Erfahrung (N-M2)
+		* MilSim::Fatigue::DispersionFactor(Store.GetFatigue()[Shooter], Store.GetStats()[Shooter].Fatigue); // UT-M4
 	if (Store.GetMovements()[Shooter].Velocity.Size2D() > 10.f)
 	{
 		Dispersion *= MovingDispersionFactor;

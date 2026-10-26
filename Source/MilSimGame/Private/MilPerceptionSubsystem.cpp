@@ -1,4 +1,5 @@
 #include "MilPerceptionSubsystem.h"
+#include "MilScenarioSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
@@ -141,6 +142,14 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 {
 	SpotTracesLastStep = 0;
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	// Tageszeit und Wetter (UT-M5): gelten fuer alle Beobachter gleich, deshalb einmal je Durchlauf bestimmt
+	float SightConditionFactor = 1.f;
+	if (const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
+	{
+		const FMilScenarioOptions& Options = Scenario->GetSetup().Options;
+		SightConditionFactor = MilSim::Perception::DaylightFactor(Options.HourOfDay)
+			* MilSim::Perception::WeatherFactor(Options.Precipitation, Options.Fog);
+	}
 	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
 	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
 	TArray<TPair<float, int32>> Candidates;
@@ -186,6 +195,10 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		}
 		const FGameplayTag& Faction = Store.GetIdentities()[Observer].Faction;
 		const FVector ObserverLocation = Store.GetTransforms()[Observer].Location;
+		// Blickfeld (UT-M5) gilt nur, solange der Beobachter **marschiert**: Wer unterwegs ist, schaut nach
+		// vorn und uebersieht die Flanke eher. Wer steht, beobachtet seinen Sektor und dreht dabei den Kopf -
+		// sein Koerper-Yaw ist dann keine Blickrichtung, und ein Kegel darauf machte stehende Posten blind.
+		const bool bObserverMoving = Store.GetMovements()[Observer].Velocity.SizeSquared2D() > FMath::Square(30.f);
 		const FVector2D Observer2D(ObserverLocation);
 		const FMilContactList* Known = Contacts.Find(Faction);
 		// Gegnerische Verbaende in Reichweite (Schwerpunkt/Radius), je Verband reihum drei noch nicht frisch gesehene Soldaten
@@ -216,7 +229,14 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const float Visibility = MilSim::Posture::FindModifiers(TargetStats, Store.GetPostures()[j].Current).VisibilityFactor
 					* (Engineering ? Engineering->ConcealmentFactor(j) : 1.f); // Tarnung (H-M5)
 				const bool bMoving = Store.GetMovements()[j].Velocity.SizeSquared2D() > FMath::Square(30.f);
-				const float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
+				float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, HasFiredRecently(j), TargetStats.Perception);
+				// Blickfeld (UT-M5): Wer marschiert und zur Seite oder nach hinten schaut, erkennt spaeter.
+				if (bObserverMoving)
+				{
+					Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,
+						Store.GetTransforms()[j].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
+				}
+				Detection *= SightConditionFactor;	// Tageszeit und Wetter (UT-M5)
 				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
 				if (Distance <= Detection)
 				{
@@ -240,7 +260,13 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 			const FVector VehicleLocation = VStore.GetTransforms()[v].Location;
 			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
-			const float Detection = MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VStore.GetDefinitions()[v]->Perception);
+			float Detection = MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VStore.GetDefinitions()[v]->Perception);
+			if (bObserverMoving)
+			{
+				Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,
+					VStore.GetTransforms()[v].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
+			}
+			Detection *= SightConditionFactor;
 			if (FVector::Dist(ObserverLocation, VehicleLocation) > Detection)
 			{
 				continue;

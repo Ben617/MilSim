@@ -4,6 +4,7 @@ namespace MilSimTags
 {
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Move, "MilSim.Command.Move", "Bewegungsbefehl");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_MoveFast, "MilSim.Command.MoveFast", "Schneller Bewegungsbefehl");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_MoveSlow, "MilSim.Command.MoveSlow", "Langsamer Bewegungsbefehl (gedeckt, UT-M4)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Stop, "MilSim.Command.Stop", "Aktuellen Befehl abbrechen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetFormation, "MilSim.Command.SetFormation", "Formation eines Verbandes setzen (Parameter: Formations-Tag)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_SetAltitude, "MilSim.Command.SetAltitude", "Hoehenstufe der Luftfahrzeuge (Parameter: MilSim.Altitude.*, C-M1)");
@@ -60,6 +61,7 @@ namespace MilSimTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_FireAtWill, "MilSim.ROE.FireAtWill", "Feuer frei bei Sicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_HoldFire, "MilSim.ROE.HoldFire", "Feuer halten (nur auf Befehl)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_Aimed, "MilSim.ROE.Aimed", "Nur sichere Ziele: gesehen und in wirksamer Schussweite (UT-M6)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(ROE_Inherit, "MilSim.ROE.Inherit", "Einsatzregel vom Vorgesetzten uebernehmen (K-M3)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Posture_Standing, "MilSim.Posture.Standing", "Stehen");

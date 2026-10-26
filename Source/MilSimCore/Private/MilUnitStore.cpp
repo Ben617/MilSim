@@ -29,6 +29,7 @@ FMilUnitId FMilUnitStore::Add(const FPrimaryAssetId& DefinitionId, const FMilUni
 	Morale.AddDefaulted();
 	Experience.AddDefaulted();
 	Secondary.AddDefaulted();
+	Fatigue.AddDefaulted();
 	FMilUnitCombat& UnitCombat = Combat.AddDefaulted_GetRef();
 	UnitCombat.ROE = Params.ROE.IsValid() ? Params.ROE : MilSimTags::ROE_FireAtWill.GetTag();
 	UnitCombat.RandomSeed = static_cast<int32>(Id.Value * 2654435761u);	// fester Startwert je Einheit
@@ -67,6 +68,7 @@ bool FMilUnitStore::Remove(FMilUnitId Id)
 	Morale.RemoveAtSwap(Index, EAllowShrinking::No);
 	Experience.RemoveAtSwap(Index, EAllowShrinking::No);
 	Secondary.RemoveAtSwap(Index, EAllowShrinking::No);
+	Fatigue.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStats.RemoveAtSwap(Index, EAllowShrinking::No);
 	WeaponStates.RemoveAtSwap(Index, EAllowShrinking::No);
 	OrderStates.RemoveAtSwap(Index, EAllowShrinking::No);
@@ -93,6 +95,7 @@ void FMilUnitStore::Reset()
 	Morale.Reset();
 	Experience.Reset();
 	Secondary.Reset();
+	Fatigue.Reset();
 	WeaponStats.Reset();
 	WeaponStates.Reset();
 	OrderStates.Reset();
@@ -126,6 +129,7 @@ void FMilUnitStore::RebuildAfterLoad()
 	Fit(Morale, TEXT("Morale"));
 	Fit(Experience, TEXT("Experience"));
 	Fit(Secondary, TEXT("Secondary"));
+	Fit(Fatigue, TEXT("Fatigue"));
 	Fit(WeaponStates, TEXT("WeaponStates"));
 	Fit(WeaponStats, TEXT("WeaponStats"));
 	Fit(Stats, TEXT("Stats"));
@@ -336,6 +340,18 @@ const FMilUnitSecondary* FMilUnitStore::FindSecondary(FMilUnitId Id) const
 {
 	const int32 Index = IndexOf(Id);
 	return Index != INDEX_NONE ? &Secondary[Index] : nullptr;
+}
+
+const FMilUnitFatigue* FMilUnitStore::FindFatigue(FMilUnitId Id) const
+{
+	const int32 Index = IndexOf(Id);
+	return Fatigue.IsValidIndex(Index) ? &Fatigue[Index] : nullptr;
+}
+
+FMilUnitFatigue* FMilUnitStore::FindFatigueMutable(FMilUnitId Id)
+{
+	const int32 Index = IndexOf(Id);
+	return Fatigue.IsValidIndex(Index) ? &Fatigue[Index] : nullptr;
 }
 
 FMilUnitSecondary* FMilUnitStore::FindSecondaryMutable(FMilUnitId Id)

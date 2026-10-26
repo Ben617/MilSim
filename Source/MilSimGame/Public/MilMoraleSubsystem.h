@@ -27,6 +27,9 @@ public:
 	void SimulateStep(float StepSeconds);
 	// Aufgeben ohne Ausweg (N-M6): gebrochen, mindestens SurrenderEnemies Gegner naeher als SurrenderEnemyRadius, kein Kamerad
 	// naeher als SurrenderFriendRadius -> ergibt sich (Pruefung je Sekunde)
+	// Ab dieser Unterdrueckung geht ein stehender Soldat in die Knie (UT-M4); hinwerfen kommt spaeter
+	// (FMilMoraleParams::ProneSuppression)
+	static constexpr float KneelSuppression = 0.12f;
 	static constexpr float SurrenderEnemyRadius = 1500.f;
 	static constexpr float SurrenderFriendRadius = 3000.f;
 	static constexpr int32 SurrenderEnemies = 2;
@@ -46,6 +49,7 @@ private:
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;
+	UPROPERTY(Transient) TObjectPtr<class UMilCoverSubsystem> CoverSubsystem;	// UT-M4: wer zur Deckung laeuft, kniet nicht
 	UPROPERTY(Transient) TObjectPtr<UMilCommandSubsystem> CommandSubsystem;
 	void CheckSurrender();
 	float SurrenderAccumulator = 0.f;
