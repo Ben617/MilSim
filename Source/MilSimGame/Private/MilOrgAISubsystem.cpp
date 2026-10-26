@@ -1,4 +1,5 @@
 #include "MilOrgAISubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilPerceptionSubsystem.h"
@@ -333,7 +334,15 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	}
 
 	const EMilOrgAIState Before = Memory.State;
-	const FMilOrgAIActions Actions = MilSim::OrgAI::Decide(Memory, Perception, Params, DeltaSeconds);
+	// Taktisches Profil (UT-M2): Es verschiebt die Entscheidungen dieses Verbandes - wie viel Ueberlegenheit er
+	// vor einem Angriff verlangt, ab wann er ausweicht, wie sparsam er mit Munition ist, ob er von sich aus
+	// angreift und wie selbststaendig er entscheidet. Eine Kopie je Verband, der Grundsatz bleibt unberuehrt.
+	FMilOrgAIParams OrgParams = Params;
+	if (const UMilTacticalProfile* Profile = OrganizationSubsystem->GetEffectiveProfile(Org))
+	{
+		MilSim::Tactical::ApplyToOrgAI(*Profile, OrgParams);
+	}
+	const FMilOrgAIActions Actions = MilSim::OrgAI::Decide(Memory, Perception, OrgParams, DeltaSeconds);
 	if (Memory.State != Before)
 	{
 		UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': %s -> %s (aktiv %d/%d, Gegner %d)"), *Org.ToString(), *Node->Name,

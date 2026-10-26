@@ -1,6 +1,6 @@
 # CONCEPT_UNITTACTICS.md – Kapitel UT: Einheitentaktik
 
-Stand: 2026-10-26. **Konzept, noch nicht begonnen.**
+Stand: 2026-10-26. **UT-M1 bis UT-M3 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M4 ff. offen.
 
 Grundlage: die Vorgabe des Benutzers vom 2026-10-26 (unten als §2 „Soll" wörtlich übernommen in der Gliederung).
 Dieses Dokument ordnet sie ein: Was gibt es schon, was fehlt, in welcher Reihenfolge wird es gebaut.
@@ -165,6 +165,75 @@ Spielweise" – das ist der Kern der Vorgabe.
 | **UT-M11 Neue Befehle** | Aufklärung, Sichern mit Varianten, Sammeln und Neuordnen, Reserve mit automatischen Auslösern | Test je Befehl |
 | **UT-M12 Rückmeldung und Abschluss** | Meldungen an den Spieler (Kontakt, starker Widerstand, Auftrag nicht ausführbar, Stellungswechsel), Lastfall, Doku, Tag `unittactics` | Lastfall im Budget, Doku, Sichttest |
 
+## 5a. Umgesetzt (2026-10-26)
+
+### UT-M1 Taktisches Profil
+- `Source/MilSimCore/Public|Private/MilTacticalProfile.h/.cpp`: `UMilTacticalProfile` als Data Asset mit allen
+  elf Parametern, dazu reine Funktionen für ihre Wirkung (`SpeedFactor`, `CoverSuppressionThreshold`,
+  `AbortLossFraction`, `ROEFor`) – die Werte stehen an **einer** Stelle und sind ohne Welt prüfbar.
+- Vier Vorlagen (`Scripts/Python/create_tactical_profiles.py`): Standard, Vorsichtig, Draufgänger,
+  Zurückhaltend. In `Config/DefaultGame.ini` eingetragen, `DA_Profile_Standard` ist das Standardprofil.
+- Das Profil hängt am Verband (`FMilOrgNode::Profile`, weicher Verweis – im Spielstand steht sein Pfad) und
+  wird nach unten vererbt: `UMilOrganizationSubsystem::GetEffectiveProfile` geht nach oben, bis ein Verband
+  eines gesetzt hat, sonst gilt das Standardprofil.
+- **Wirkung der vier Parameter:** Aggressivität → Marschtempo des Verbandes (im Befehlssystem, wo das Tempo
+  entsteht); Deckungspriorität → Schwelle der Unterdrückung im Deckungssystem, sehr hohe Priorität sucht
+  Deckung schon vor dem ersten Feindkontakt; Feuerdisziplin → Einsatzregel, wenn weder Soldat noch Verband
+  eine eigene hat; Verlusttoleranz → Abbruchbedingung des Auftrags.
+- Bedienung: Zeile „Profil" im Einheitenpanel, Klick schaltet auf die nächste Vorlage.
+
+**Beim Bauen aufgefallen:** Die Verlustgrenze aus dem Profil hat zunächst die Befehlsketten gekippt – die
+Teilaufträge brachen bei 50 % Verlusten ab, bevor die Kette neu planen konnte (Kapitel D, D-M3). Deshalb:
+`FMilOrderOptions::bAbortHandledByParent` markiert Teilaufträge, und der Kettenauftrag selbst bekommt keine
+Verlustgrenze aus dem Profil – ein Verband mit Verlusten soll **neu planen**, nicht stehenbleiben. Was der
+Spieler ausdrücklich als Abbruchbedingung mitgibt, bleibt davon unberührt.
+
+### UT-M2 Profil greift weiter
+Die Verbands-KI entscheidet über eine reine Funktion mit einem Parametersatz – das ist der Hebel:
+`MilSim::Tactical::ApplyToOrgAI` verschiebt ihn je Verband nach dem Profil.
+
+| Parameter | Wirkung |
+|---|---|
+| Aggressivität | wie viel Überlegenheit der Verband vor einem Angriff verlangt, wie lange er im Gefecht bleibt |
+| Verlusttoleranz | ab welchem Anteil Verluste er ausweicht |
+| Munitionserhalt | ab welcher Restmunition er sich löst |
+| Kontaktverhalten | ob er von sich aus angreift; „meiden" weicht früh aus |
+| Eigenständigkeit | Entscheidungstakt; streng befehlsgebunden fordert keine Feuerunterstützung an |
+
+**Beim Bauen aufgefallen:** Das Standardprofil hatte zunächst „binden" als Kontaktverhalten – damit hat die
+Verbands-KI aufgehört anzugreifen, und zwei KI-Tests fielen um. Das Standardprofil muss das **bisherige
+Verhalten unverändert** abbilden; ein Verband ohne eigene Wahl darf sich nicht unbemerkt umstellen. Es trägt
+jetzt „angreifen", und ein Test hält fest, dass `ApplyToOrgAI` mit dem Standardprofil keinen einzigen
+Parameter verschiebt.
+
+**Zweite Lehre daraus:** Ein Profil darf nur **einschränken**, nicht erlauben. `ApplyToOrgAI` setzt
+`bCanAttack` deshalb mit `&=`: Verbietet das Szenario den Angriff, hilft auch ein angriffslustiges Profil
+nicht darüber hinweg. Vorher hatte das Profil die Einstellung des Szenarios überschrieben.
+
+**Nicht umgesetzt und bewusst verschoben:**
+- **Formationstreue** → UT-M7. Die Formationsfolge arbeitet mit einem gemeinsamen Parametersatz für alle
+  Einheiten; eine Toleranz je Verband ist eine Signaturänderung im Kern, die man einmal macht – dann, wenn
+  die Formation ohnehin einstellbar wird.
+- **Zusammenhalt**, **Reaktion auf Flankenbedrohung**, **Verhalten ohne Verbindung** → brauchen Mechanik, die
+  es noch nicht gibt (Warten auf Nachzügler, Flankenerkennung, Reaktion auf Funkausfall – heute verlängert ein
+  Ausfall nur den Befehlsverzug). Sie kommen mit UT-M9 bzw. UT-M12.
+
+### UT-M3 Varianten des Angriffs
+`EMilAttackVariant` in den Auftragsoptionen (nicht in der Anforderung – der Auftrag muss sie weitertragen,
+weil die Formation sie noch liest, während der Verband marschiert):
+
+| Variante | Wirkung |
+|---|---|
+| direkt | wie bisher |
+| vorsichtig | langsamer; **schlägt das Profil** – auch ein draufgängerischer Verband geht dann bedächtig vor |
+| breit | Gefechtsbreite × 1,6 |
+| Schwerpunkt | Gefechtsbreite × 0,55 (Kräfte konzentriert); der seitliche Schwerpunkt links/rechts kommt mit UT-M7 |
+| bis Linie | am Ziel folgt „Halten" |
+| und halten | am Ziel folgt „Verteidigen" |
+
+Bedienung: Zeile „Angriffsart" im Einheitenpanel, Klick schaltet weiter; die Wahl gilt für die folgenden
+Befehle, bis sie wieder umgestellt wird.
+
 **Daneben, nicht in der Reihe:** Die offenen Punkte aus `docs/STATUS.md` §8j, die der Benutzer in dieses Thema
 gezogen hat – die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen schon
 umgesetzt) und die **Gefechtsstreifen der Befehlsketten**. Beide gehören zu UT-M7 (Formation) und UT-M3
@@ -182,13 +251,16 @@ umgesetzt) und die **Gefechtsstreifen der Befehlsketten**. Beide gehören zu UT-
 2. **Das Profil hängt am Verband**, wird nach unten vererbt und kann für einen Unterverband überschrieben
    werden. Kein Profil je einzelnem Soldaten.
 
-**Noch offen:**
+**Ebenfalls entschieden (Benutzer, 2026-10-26):**
 
-3. **Profil als Data Asset oder freie Werte?** Vorschlag: **beides** – benannte Vorlagen als Data Asset
-   („Vorsichtig", „Standard", „Draufgänger") und die Möglichkeit, einzelne Parameter davon abweichend zu setzen.
-4. **Umfang zuerst:** Soll ich UT-M1 bis UT-M3 (Profil und Angriffsvarianten) als ersten Block bauen und
-   vorlegen, bevor es an die technische Taktik geht? Das wäre früh im Spieltest zu sehen.
-5. **Erschöpfung:** Soll sie ein eigenes System werden (mit Rast, Verpflegung, Schlaf) oder nur ein Wert, der
-   bei Anstrengung steigt und in Ruhe sinkt? Vorschlag: **zunächst nur der Wert**, alles Weitere später.
-6. **Sichtkegel:** Soll ein Soldat außerhalb seines Kegels gar nichts sehen oder nur verzögert? Vorschlag:
-   **verzögert und auf kurze Entfernung** – sonst entstehen unrealistische tote Winkel.
+3. **Das Profil gibt es nur als Vorlage**, nicht als freie Werte. Je Verband wird eine benannte Vorlage gewählt
+   (`UMilTacticalProfile` als Data Asset: „Vorsichtig", „Standard", „Draufgänger" …). Keine elf Regler je
+   Verband – das hielte vom Spielen ab. Wer eine andere Mischung braucht, legt eine neue Vorlage an; sie ist
+   eine Datei, kein Code.
+4. **Umfang zuerst: UT-M1 bis UT-M3** (Profil und Angriffsvarianten) als erster Block, danach vorlegen.
+5. **Erschöpfung ist zunächst nur ein Wert**: Sie steigt bei Anstrengung (Gelände, Tempo, Last, Haltung) und
+   sinkt in Ruhe; sie wirkt auf Tempo und Treffsicherheit. Rast, Verpflegung und Schlaf bleiben außen vor.
+6. **Der Sichtkegel wirkt verzögert, nicht hart**: Außerhalb des Blickfelds wird später erkannt, auf kurze
+   Entfernung aber trotzdem – sonst entstünden tote Winkel, in denen man unbemerkt heranlaufen kann.
+
+Damit sind alle Entscheidungen dieses Kapitels getroffen.

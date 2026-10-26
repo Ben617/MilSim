@@ -279,10 +279,62 @@ void SMilUnitPanel::Rebuild()
 		Content->AddSlot().AutoHeight()[Text(TEXT("Versorgung knapp"), PanelBarWarn)];
 	}
 
-	// --- Auftrag ---
-	if (!S.OrderText.IsEmpty() || !S.TacticText.IsEmpty() || !S.ROEText.IsEmpty())
+	// --- Auftrag und taktisches Profil ---
 	{
 		Content->AddSlot().AutoHeight()[Separator()];
+		// Profil (UT-M1): anklickbar - der Klick schaltet auf die naechste Vorlage
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+				.ToolTipText(FText::FromString(TEXT("Klick: naechste Profilvorlage fuer die gewaehlten Verbaende")))
+				.OnClicked_Lambda([PCWeak]()
+				{
+					if (AMilPlayerController* Controller = PCWeak.Get())
+					{
+						Controller->CycleTacticalProfile();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Profil     "), PanelDimColor)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+					[
+						Text(S.bMixedProfile ? TEXT("gemischt") : *S.ProfileName, PanelTextColor)
+					]
+				]
+			];
+		}
+		// Angriffsart fuer den naechsten Befehl (UT-M3): anklickbar, schaltet weiter
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			const FString Variant = AMilPlayerController::DescribeAttackVariant(PC->GetAttackVariant());
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+				.ToolTipText(FText::FromString(TEXT("Klick: naechste Angriffsart fuer den naechsten Befehl")))
+				.OnClicked_Lambda([PCWeak]()
+				{
+					if (AMilPlayerController* Controller = PCWeak.Get())
+					{
+						Controller->CycleAttackVariant();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Angriffsart"), PanelDimColor)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+					[
+						Text(Variant, PanelTextColor)
+					]
+				]
+			];
+		}
 		if (!S.OrderText.IsEmpty())
 		{
 			Content->AddSlot().AutoHeight()[Text(FString::Printf(TEXT("Auftrag   %s"), *S.OrderText), PanelTextColor)];

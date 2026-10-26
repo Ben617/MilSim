@@ -81,6 +81,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "AI")
 	TSoftObjectPtr<UMilOrgAIDefinition> DefaultOrgAI;
 
+	// Taktische Profile (UT-M1): Vorlagen, die im Spiel zur Wahl stehen, und das Standardprofil fuer Verbaende,
+	// die keines gesetzt haben
+	UPROPERTY(Config, EditAnywhere, Category = "Tactics")
+	TArray<TSoftObjectPtr<class UMilTacticalProfile>> TacticalProfiles;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Tactics")
+	TSoftObjectPtr<class UMilTacticalProfile> DefaultTacticalProfile;
+
 	// Navmesh beim Spielstart einmal synchron neu bauen. Schuetzt vor leeren Navigationsdaten, wenn der Editor
 	// eine Karte wechselt und das PIE waehrend eines laufenden Editor-Neubaus kopiert. Fuer kleine Karten guenstig.
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation")

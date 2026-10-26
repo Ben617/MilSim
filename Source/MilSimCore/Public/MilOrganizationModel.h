@@ -69,6 +69,11 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
 	FGameplayTag ROE;
 
+	// Taktisches Profil (UT-M1): wie der Verband seine Auftraege ausfuehrt. Leer = uebernimmt das des
+	// Vorgesetzten, ganz oben das Standardprofil aus den Projekteinstellungen.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	TSoftObjectPtr<class UMilTacticalProfile> Profile;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FMilCommandId CurrentCommand;
 
@@ -125,6 +130,9 @@ struct MILSIMCORE_API FMilOrganizationModel
 	// Einsatzregel (K-M3): eigene Regel setzen (leer = uebernehmen); wirksame Regel = eigene oder die des naechsten Vorgesetzten
 	// mit eigener Regel, sonst Fallback
 	void SetOrgROE(FMilOrgId Id, const FGameplayTag& ROE) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->ROE = ROE; } }
+	// Taktisches Profil (UT-M1) als Pfad; leerer Pfad = erbt wieder vom Vorgesetzten. Der Pfad statt eines
+	// Zeigers, weil der Knoten das Profil nur weich haelt (so steht im Spielstand sein Pfad).
+	void SetOrgProfile(FMilOrgId Id, const FSoftObjectPath& Profile) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->Profile = Profile; } }
 	FGameplayTag ResolveROE(FMilOrgId Org, const FGameplayTag& Fallback) const
 	{
 		for (int32 Guard = 0; Guard < 64 && Org.IsValid(); ++Guard)

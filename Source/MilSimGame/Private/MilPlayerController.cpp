@@ -5,6 +5,7 @@
 #include "MilOrderSubsystem.h"
 #include "MilMoraleSubsystem.h"
 #include "MilSelectionStats.h"
+#include "MilTacticalProfile.h"
 #include "SMilUnitPanel.h"
 #include "SMilPauseMenu.h"
 #include "SMilPlacementBar.h"
@@ -755,6 +756,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	Request.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 	Request.TargetVehicle = Context.bUsesTargetVehicle ? ContextVehicle : FMilVehicleId();
 	Request.Vehicles = SelectionComponent->GetSelectedVehicles(); // Fahrzeuge fahren mit (P5-M4)
+	Request.Options.AttackVariant = AttackVariant;	// Variante des Angriffs (UT-M3)
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), Context.DisplayName, Result.NumUnits)
@@ -2022,6 +2024,33 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 			Out.bSupplyLow |= Supply.bNeedsAmmo || Supply.bNeedsFuel;
 		}
 	}
+	// Taktisches Profil (UT-M1): das wirksame Profil der gewaehlten Verbaende, "gemischt", wenn sie verschiedene haben
+	{
+		const UMilTacticalProfile* Common = nullptr;
+		bool bFirst = true;
+		for (const FMilOrgId Org : Covered)
+		{
+			const UMilTacticalProfile* Profile = Orgs->GetEffectiveProfile(Org);
+			if (bFirst)
+			{
+				Common = Profile;
+				bFirst = false;
+			}
+			else if (Profile != Common)
+			{
+				Out.bMixedProfile = true;
+			}
+		}
+		if (bFirst && !Units.IsEmpty())
+		{
+			Common = Orgs->GetProfileOfUnit(Units[0]);	// Auswahl ohne vollstaendigen Verband
+		}
+		if (!Out.bMixedProfile && Common)
+		{
+			Out.ProfileName = Common->DisplayName.IsEmpty() ? Common->GetName() : Common->DisplayName.ToString();
+		}
+	}
+
 	if (const UMilOrderSubsystem* Orders = World->GetSubsystem<UMilOrderSubsystem>(); Orders && Covered.Num() == 1)
 	{
 		if (const FMilOrder* Order = Orders->FindLastOrderOfOrg(Covered[0]); Order && !Order->IsFinished())
@@ -2105,4 +2134,78 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 		}
 		Out.Orgs.Sort([](const FMilSelectionOrgRow& A, const FMilSelectionOrgRow& B) { return A.WorstValue < B.WorstValue; });
 	}
+}
+
+FString AMilPlayerController::CycleTacticalProfile()
+{
+	UWorld* World = GetWorld();
+	UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	if (!Orgs || !SelectionComponent)
+	{
+		return FString();
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	if (!Settings || Settings->TacticalProfiles.IsEmpty())
+	{
+		return FString();
+	}
+	TArray<FMilOrgId> Covered;
+	Orgs->GetModel().FindTopOrgsFullyCovered(SelectionComponent->GetSelection().GetUnits(), Covered);
+	if (Covered.IsEmpty())
+	{
+		return FString();	// ohne vollstaendig gewaehlten Verband gibt es nichts zu setzen
+	}
+	// Reihum durch die Vorlagen: ausgehend vom Profil des ersten gewaehlten Verbandes
+	const UMilTacticalProfile* Current = Orgs->GetEffectiveProfile(Covered[0]);
+	int32 Index = INDEX_NONE;
+	for (int32 i = 0; i < Settings->TacticalProfiles.Num(); ++i)
+	{
+		if (Settings->TacticalProfiles[i].Get() == Current || Settings->TacticalProfiles[i].ToSoftObjectPath() == FSoftObjectPath(Current))
+		{
+			Index = i;
+			break;
+		}
+	}
+	const UMilTacticalProfile* Next = nullptr;
+	for (int32 Step = 1; Step <= Settings->TacticalProfiles.Num() && !Next; ++Step)
+	{
+		const int32 At = (Index + Step) % Settings->TacticalProfiles.Num();
+		Next = Settings->TacticalProfiles[At].LoadSynchronous();
+	}
+	if (!Next)
+	{
+		return FString();
+	}
+	for (const FMilOrgId Org : Covered)
+	{
+		Orgs->SetProfile(Org, Next);
+	}
+	// Die Einsatzregel haengt am Profil - sie muss sofort nachziehen
+	if (UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>())
+	{
+		Commands->RefreshROE(SelectionComponent->GetSelection().GetUnits());
+	}
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
+	return Next->DisplayName.IsEmpty() ? Next->GetName() : Next->DisplayName.ToString();
+}
+
+FString AMilPlayerController::DescribeAttackVariant(EMilAttackVariant Variant)
+{
+	switch (Variant)
+	{
+	case EMilAttackVariant::Cautious: return TEXT("vorsichtig");
+	case EMilAttackVariant::Wide:     return TEXT("breit");
+	case EMilAttackVariant::Focused:  return TEXT("Schwerpunkt");
+	case EMilAttackVariant::ToLine:   return TEXT("bis Linie");
+	case EMilAttackVariant::AndHold:  return TEXT("und halten");
+	default:                          return TEXT("direkt");
+	}
+}
+
+void AMilPlayerController::CycleAttackVariant()
+{
+	const uint8 Next = (static_cast<uint8>(AttackVariant) + 1) % (static_cast<uint8>(EMilAttackVariant::AndHold) + 1);
+	AttackVariant = static_cast<EMilAttackVariant>(Next);
+	SetCommandFeedback(FString::Printf(TEXT("Angriffsart: %s"), *DescribeAttackVariant(AttackVariant)));
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
 }

@@ -67,6 +67,10 @@ struct MILSIMGAME_API FMilSelectionStats
 	bool bSupplyLow = false;
 
 	// --- Auftrag ---
+	// Taktisches Profil (UT-M1): Name des wirksamen Profils; bei gemischter Auswahl leer und bMixedProfile wahr
+	FString ProfileName;
+	bool bMixedProfile = false;
+
 	FString OrderText;				// "Angreifen -> Hoehe 212 (2:14)"
 	FString TacticText;				// Beschreibung der laufenden Taktik
 	FString ROEText;

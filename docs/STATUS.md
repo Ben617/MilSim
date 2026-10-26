@@ -5,7 +5,19 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-26, Einheitenpanel (Kapitel UP) und Einstellungen (M2-M5) umgesetzt** (268 Tests grün,
+Stand: **2026-10-26, Einheitentaktik UT-M1 bis UT-M3 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a):
+Verbände haben ein **taktisches Profil** (`UMilTacticalProfile`, vier Vorlagen: Standard, Vorsichtig,
+Draufgänger, Zurückhaltend). Es hängt am Verband, wird nach unten vererbt und ist je Unterverband
+überschreibbar; im Einheitenpanel umschaltbar. Wirksam sind Aggressivität (Marschtempo, Angriffsbereitschaft
+der KI), Deckungspriorität, Feuerdisziplin, Verlusttoleranz, Munitionserhalt, Kontaktverhalten und
+Eigenständigkeit. Dazu **Varianten des Angriffs** (direkt, vorsichtig, breit, Schwerpunkt, bis Linie, und
+halten) als Parameter am Befehl – **der Befehl schlägt das Profil**: Ein vorsichtiger Angriff bleibt auch für
+einen draufgängerischen Verband vorsichtig (im Test belegt: 14 m gegen 17 m in 10 s bei gleichem Profil).
+**Verschoben:** Formationstreue nach UT-M7 (braucht eine Signaturänderung im Formationskern), Zusammenhalt,
+Flankenreaktion und Verhalten ohne Verbindung nach UT-M9/UT-M12 (brauchen neue Mechanik).
+**Sichttest offen.**
+
+Davor: **2026-10-26, Einheitenpanel (Kapitel UP) und Einstellungen (M2-M5) umgesetzt** (268 Tests grün,
 `docs/CONCEPT_UNITPANEL.md`): Links am Bildschirmrand steht jetzt ein Panel für die Auswahl – Stärke und
 Verluste als Zahlen, Moral und Unterdrückung als Balken, Haltung und Deckung, Munition mit vollen Magazinen,
 Handgranaten und Zusatzwaffe, Treibstoff, Versorgungslage, laufender Auftrag, Taktik und Einsatzregel. Bei

@@ -1,4 +1,5 @@
 #include "MilCoverSubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilCrewSubsystem.h"
 #include "MilPerceptionSubsystem.h"
 #include "MilSimSettings.h"
@@ -314,6 +315,7 @@ void UMilCoverSubsystem::SeekCover()
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	TArray<int32> Candidates;
+	FVector Threat_Unused;	// nur fuer die Frage "ist ueberhaupt Gefahr in der Naehe?"
 	for (int32 i = 0; i < Store.Num(); ++i)
 	{
 		const FMilUnitIdentity& Identity = Store.GetIdentities()[i];
@@ -330,9 +332,21 @@ void UMilCoverSubsystem::SeekCover()
 		{
 			continue;
 		}
-		const bool bSuppressed = Store.GetMorale()[i].Suppression > 0.3f;
+		// Deckungspriorität aus dem taktischen Profil (UT-M1): Sie verschiebt die Schwelle, ab der ein Soldat
+		// Deckung sucht, und erlaubt bei sehr hoher Priorität die Suche schon vor dem ersten Feindkontakt.
+		float Threshold = 0.3f;
+		bool bWithoutContact = false;
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem
+			? OrganizationSubsystem->GetProfileOfUnit(Identity.Id) : nullptr)
+		{
+			Threshold = MilSim::Tactical::CoverSuppressionThreshold(Profile->CoverPriority);
+			bWithoutContact = MilSim::Tactical::SeeksCoverWithoutContact(Profile->CoverPriority);
+		}
+		const bool bSuppressed = Store.GetMorale()[i].Suppression > Threshold;
 		const bool bContact = Store.GetCombat()[i].Target.IsValid();
-		if (!bSuppressed && !bContact)
+		const bool bDangerNear = bWithoutContact && ThreatMaps.Find(Identity.Faction) != nullptr
+			&& ThreatMaps[Identity.Faction].ThreatCenter(Store.GetTransforms()[i].Location, ThreatRadius, Threat_Unused);
+		if (!bSuppressed && !bContact && !bDangerNear)
 		{
 			continue;
 		}

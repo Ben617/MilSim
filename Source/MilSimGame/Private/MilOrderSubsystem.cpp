@@ -1,4 +1,5 @@
 #include "MilOrderSubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilSaveGame.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
@@ -51,6 +52,16 @@ FMilOrder& UMilOrderSubsystem::CreateOrder(FMilCommandId Id, const FMilCommandRe
 	Order.TargetLocation = Request.TargetLocation;
 	Order.TargetUnit = Request.TargetUnit;
 	Order.Options = Request.Options;
+	// Verlusttoleranz aus dem taktischen Profil (UT-M1). Der Befehl schlaegt das Profil: Nur wenn er keine
+	// eigene Verlustgrenze mitbringt (MaxLossFraction 1 = nie abbrechen), setzt das Profil seine.
+	if (!Order.Options.bAbortHandledByParent && Order.Options.Abort.MaxLossFraction >= 1.f
+		&& OrganizationSubsystem && !Orgs.IsEmpty())
+	{
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem->GetEffectiveProfile(Orgs[0]))
+		{
+			Order.Options.Abort.MaxLossFraction = MilSim::Tactical::AbortLossFraction(Profile->LossTolerance);
+		}
+	}
 	Order.Units = Units;
 	Order.RemainingUnits = Units;
 	Order.Orgs = Orgs;
@@ -87,6 +98,14 @@ FMilOrder& UMilOrderSubsystem::CreateChainOrder(FMilCommandId Id, const FMilComm
 	FMilOrder& Order = CreateOrder(Id, Request, Units, MakeArrayView(&Org, 1));
 	Order.bIsChain = true;
 	Order.RemainingUnits.Reset(); // Einheiten gehoeren zu den Kindern
+	// Die Verlustgrenze des taktischen Profils (UT-M1) gilt nicht fuer den Kettenauftrag selbst: Ein Verband,
+	// der Verluste hat, soll seine Kette **neu planen** (D-M3) und nicht abbrechen - sonst stuende er, waehrend
+	// die Unterverbaende noch kaempfen koennten. Was der Spieler ausdruecklich als Abbruchbedingung mitgibt,
+	// bleibt dagegen stehen.
+	if (!Request.Options.bAbortHandledByParent && Request.Options.Abort.MaxLossFraction >= 1.f)
+	{
+		Order.Options.Abort.MaxLossFraction = 1.f;
+	}
 	return Order;
 }
 

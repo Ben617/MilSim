@@ -1,4 +1,5 @@
 #include "MilCommandSubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilVehicleDefinition.h"
 #include "MilWeaponDefinition.h"
 #include "MilVehicleSystemsSubsystem.h"
@@ -739,6 +740,23 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		Order->State = MilSimTags::UnitState_Moving;
 	}
 
+	// Tempo: Die Variante des Angriffs (UT-M3) schlaegt das taktische Profil (UT-M1). Wo sie nichts sagt, gilt
+	// das Profil. Hier und nicht im Bewegungssystem, weil das Marschtempo des Verbandes genau hier entsteht -
+	// einmal je Befehl statt je Einheit in jedem Takt.
+	if (!Units.IsEmpty() && OrganizationSubsystem)
+	{
+		bool bVariantDecides = false;
+		const float VariantFactor = MilSim::Tactical::VariantSpeedFactor(Request.Options.AttackVariant, bVariantDecides);
+		if (bVariantDecides)
+		{
+			GroupSpeed *= VariantFactor;
+		}
+		else if (const UMilTacticalProfile* Profile = OrganizationSubsystem->GetProfileOfUnit(Units[0]))
+		{
+			GroupSpeed *= MilSim::Tactical::SpeedFactor(Profile->Aggression);
+		}
+	}
+
 	// Anker (Verbandsfuehrer bzw. Einzeleinheiten) bekommen Pfade
 	for (int32 i = 0; i < Elements.Num(); ++i)
 	{
@@ -1139,6 +1157,24 @@ void UMilCommandSubsystem::DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrd
 void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Varianten "bis Linie" und "angreifen und halten" (UT-M3): Am Ziel folgt ein weiterer Auftrag - halten
+	// bzw. verteidigen. Nur bei erfuelltem Auftrag; wer abgebrochen hat, soll nicht auch noch Stellung beziehen.
+	if (Order.Status == EMilOrderStatus::Succeeded && !Order.bIsChain)
+	{
+		const FGameplayTag FollowUp = MilSim::Tactical::VariantFollowUpCommand(Order.Options.AttackVariant);
+		TArray<FMilUnitId> Arrived = Order.ArrivedUnits.IsEmpty() ? Order.Units : Order.ArrivedUnits;
+		Arrived.RemoveAll([&Store](FMilUnitId Unit) { return !Store.CanAct(Unit); });
+		if (FollowUp.IsValid() && !Arrived.IsEmpty())
+		{
+			FMilCommandRequest Next;
+			Next.CommandType = FollowUp;
+			Next.IssuerFaction = Order.IssuerFaction;
+			Next.Units = Arrived;
+			Next.TargetLocation = Order.TargetLocation;
+			Next.bImmediate = true;	// kein Befehlsverzug: Der Verband handelt aus dem eigenen Auftrag heraus
+			SubmitRequest(Next);
+		}
+	}
 	// Abbruch (Bedingung, Kette abgebrochen): verbliebene Einheiten anhalten
 	if (Order.Status == EMilOrderStatus::Aborted && !Order.RemainingUnits.IsEmpty())
 	{
@@ -1304,6 +1340,7 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		ChildRequest.LaneStart = Task.Lane.Start;
 		ChildRequest.LaneEnd = Task.Lane.End;
 		ChildRequest.Options.Abort = FMilOrderAbortConditions(); // Abbruchbedingungen gelten fuer den Verbandsauftrag
+		ChildRequest.Options.bAbortHandledByParent = true;       // auch die Verlustgrenze des Profils (UT-M1)
 		const FMilCommandId ChildId = CommandIdAllocator.Allocate<FMilCommandId>();
 		ExecuteOrder(ChildId, ChildRequest, ChildRequest.Units);
 		OrderSubsystem->LinkChild(CommandId, ChildId, Task.bRequired);
@@ -1322,6 +1359,7 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		FollowRequest.TargetLocation = FVector::DistSquared2D(ParentCenter, Target) > FVector::DistSquared2D(Behind, Target) ? Behind : Child.Center;
 		FollowRequest.LaneWidth = 0.f;
 		FollowRequest.Options.Abort = FMilOrderAbortConditions();
+		FollowRequest.Options.bAbortHandledByParent = true;	// Teilauftrag: der Verbandsauftrag entscheidet (UT-M1)
 		const FMilCommandId FollowId = CommandIdAllocator.Allocate<FMilCommandId>();
 		ExecuteOrder(FollowId, FollowRequest, FollowRequest.Units);
 		OrderSubsystem->LinkChild(CommandId, FollowId, false);
@@ -1341,6 +1379,7 @@ void UMilCommandSubsystem::ExecuteChain(FMilCommandId CommandId, const FMilComma
 		HoldRequest.CommandType = MilSimTags::Command_Hold;
 		HoldRequest.Units = Direct;
 		HoldRequest.Options.Abort = FMilOrderAbortConditions();
+		HoldRequest.Options.bAbortHandledByParent = true;	// Teilauftrag: der Verbandsauftrag entscheidet (UT-M1)
 		const FMilCommandId HoldId = CommandIdAllocator.Allocate<FMilCommandId>();
 		ExecuteOrder(HoldId, HoldRequest, Direct);
 		OrderSubsystem->LinkChild(CommandId, HoldId, false);
@@ -1367,6 +1406,7 @@ void UMilCommandSubsystem::Replan(const FMilOrder& FailedChild)
 		R.TargetUnit = Parent->TargetUnit;
 		R.Options = Parent->Options;
 		R.Options.Abort = FMilOrderAbortConditions();
+		R.Options.bAbortHandledByParent = true;	// Teilauftrag: der Verbandsauftrag entscheidet (UT-M1)
 		return R;
 	}();
 	TArray<TPair<FMilCommandId, TArray<FMilUnitId>>> Supports;
@@ -1625,7 +1665,17 @@ void UMilCommandSubsystem::RefreshROE(TConstArrayView<FMilUnitId> Units)
 		{
 			continue;
 		}
-		const FGameplayTag Effective = Combat->bROEOverride ? Combat->ROE : Model.ResolveROE(Model.GetOrgOfUnit(Unit), Fallback);
+		// Feuerdisziplin aus dem taktischen Profil (UT-M1): Sie tritt an die Stelle des Grundwerts aus den
+		// Projekteinstellungen - eine eigene Regel des Soldaten oder seines Verbandes geht aber weiterhin vor.
+		FGameplayTag UnitFallback = Fallback;
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem->GetProfileOfUnit(Unit))
+		{
+			if (const FGameplayTag FromProfile = MilSim::Tactical::ROEFor(Profile->FireDiscipline); FromProfile.IsValid())
+			{
+				UnitFallback = FromProfile;
+			}
+		}
+		const FGameplayTag Effective = Combat->bROEOverride ? Combat->ROE : Model.ResolveROE(Model.GetOrgOfUnit(Unit), UnitFallback);
 		(Effective == MilSimTags::ROE_HoldFire ? Hold : Free).Add(Unit);
 	}
 	if (!Hold.IsEmpty())
@@ -1941,6 +1991,7 @@ void UMilCommandSubsystem::UpdateChains()
 				Request.TargetLocation = Where;
 				Request.LaneWidth = 0.f;
 				Request.Options.Abort = FMilOrderAbortConditions();
+				Request.Options.bAbortHandledByParent = true;	// Teilauftrag: der Verbandsauftrag entscheidet (UT-M1)
 				const FMilCommandId Id = CommandIdAllocator.Allocate<FMilCommandId>();
 				ExecuteOrder(Id, Request, Members);
 				OrderSubsystem->LinkChild(Chain.Parent, Id, false);
@@ -2015,6 +2066,7 @@ void UMilCommandSubsystem::CommitReserve(FMilCommandId ParentId, const FVector& 
 	Request.TargetLocation = Child->Target;
 	Request.LaneWidth = 0.f;
 	Request.Options.Abort = FMilOrderAbortConditions();
+	Request.Options.bAbortHandledByParent = true;	// Teilauftrag: der Verbandsauftrag entscheidet (UT-M1)
 	OrderSubsystem->SetParentChecksSuspended(ParentId, true);
 	const FMilCommandId Id = CommandIdAllocator.Allocate<FMilCommandId>();
 	ExecuteOrder(Id, Request, Members);

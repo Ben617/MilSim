@@ -52,6 +52,20 @@ struct MILSIMCORE_API FMilOrderAbortConditions
 	float MinMorale = 0.f;
 };
 
+// Variante eines Angriffs (Kapitel UT, UT-M3). Keine eigenen Befehle, sondern eine Spielart desselben:
+// Derselbe Angriffsbefehl wird vorsichtig, breit oder mit Schwerpunkt ausgefuehrt. Die Variante schlaegt das
+// taktische Profil - ein vorsichtiger Angriff bleibt auch fuer einen draufgaengerischen Verband vorsichtig.
+UENUM(BlueprintType)
+enum class EMilAttackVariant : uint8
+{
+	Direct,		// schnellster Weg zum Ziel (wie bisher)
+	Cautious,	// langsamer, mit haeufiger Deckungssuche
+	Wide,		// grosse Frontbreite, geringe Tiefe
+	Focused,	// Kraefte auf einer Seite konzentriert, schmale Front
+	ToLine,		// bis zu einer Ziellinie, dort anhalten und halten
+	AndHold,	// nach Erreichen des Ziels in die Verteidigung uebergehen
+};
+
 // Ausfuehrungsoptionen eines Auftrags (P4-M1); werden mit der Anforderung uebertragen
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilOrderOptions
@@ -70,6 +84,18 @@ struct MILSIMCORE_API FMilOrderOptions
 	// Erlaubtes Verhalten (MilSim.Behavior.*, ab P4-M4/M7 ausgewertet)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	FGameplayTagContainer AllowedBehaviors;
+
+	// Variante eines Angriffs (UT-M3); gilt fuer MilSim.Command.{Assault,Move,MoveFast}. In den Optionen und
+	// nicht in der Anforderung, weil der Auftrag sie weitertragen muss: Die Formation liest sie noch, waehrend
+	// der Verband marschiert.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	EMilAttackVariant AttackVariant = EMilAttackVariant::Direct;
+
+	// Teilauftrag einer Befehlskette (D-M3): Die Abbruchbedingungen gelten fuer den Verbandsauftrag, nicht fuer
+	// diesen Teilauftrag - auch nicht die Verlustgrenze aus dem taktischen Profil (UT-M1). Sonst braechen die
+	// Teilauftraege ab, bevor die Kette neu planen kann.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	bool bAbortHandledByParent = false;
 };
 
 // Befehlsanforderung: was ein Spieler (oder spaeter eine KI) moechte. Enthaelt nur IDs und Werte,
@@ -135,6 +161,7 @@ struct MILSIMCORE_API FMilCommandRequest
 	// D-M4: ohne Befehlsverzug (interne Befehle der Systeme, z. B. Anmarsch zum Gebaeude)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	bool bImmediate = false;
+
 };
 
 USTRUCT(BlueprintType)

@@ -5,6 +5,7 @@
 #include "GameplayTagContainer.h"
 #include "MilControlGroups.h"
 #include "MilSelection.h"
+#include "MilCommandTypes.h"
 #include "MilContextCommand.h"
 #include "MilPlayerController.generated.h"
 
@@ -107,6 +108,15 @@ public:
 	const struct FMilSelectionStats& GetSelectionStats() const;
 	// Ohne Zwischenspeicher (Tests)
 	void ComputeSelectionStats(struct FMilSelectionStats& Out) const;
+	// Taktisches Profil (UT-M1): auf die naechste Vorlage aus den Projekteinstellungen umschalten; gilt fuer die
+	// vollstaendig gewaehlten Verbaende. Liefert den Namen des neuen Profils (leer = nichts geaendert).
+	FString CycleTacticalProfile();
+
+	// Variante des naechsten Angriffs- bzw. Marschbefehls (UT-M3). Sie gilt, bis der Spieler sie wieder
+	// umstellt - so wie die Formation, die auch gewaehlt bleibt.
+	EMilAttackVariant GetAttackVariant() const { return AttackVariant; }
+	void CycleAttackVariant();
+	static FString DescribeAttackVariant(EMilAttackVariant Variant);
 	static constexpr float SelectionStatsInterval = 1.f;
 	// Sofortbefehl aus der Leiste (Halt, Halten, Beobachten, Rueckzug, Nachladen, Trupp, Auf-/Absitzen, Sitzwechsel, Haltung, Einsatzregel)
 	void SubmitBarCommand(const FGameplayTag& Command, const FGameplayTag& Parameter = FGameplayTag());
@@ -225,6 +235,9 @@ private:
 	mutable int32 CachedStatsUnits = -1;
 	mutable int32 CachedStatsVehicles = -1;
 	mutable uint32 CachedStatsFirstUnit = 0;
+
+	// Variante des naechsten Marsch-/Angriffsbefehls (UT-M3)
+	EMilAttackVariant AttackVariant = EMilAttackVariant::Direct;
 
 	TSharedPtr<SWidget> UnitPanelRoot;	// Einheitenpanel links (Kapitel UP)
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;

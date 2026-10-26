@@ -27,6 +27,15 @@ public:
 	// Erzeugt Organisation und Einheiten. Aufstellung Phase 1: Raster um Origin (Formationen folgen in M6).
 	FMilOrgId SpawnFromTemplate(const UMilOrgTemplate& Template, const FGameplayTag& Faction, const FTransform& Origin, float UnitSpacing);
 
+	// Taktisches Profil (UT-M1): Das wirksame Profil eines Verbandes ist sein eigenes, sonst das des naechsten
+	// Vorgesetzten, der eines gesetzt hat, sonst das Standardprofil aus den Projekteinstellungen. Liefert
+	// nullptr, wenn es gar keins gibt (dann gelten die Grundwerte der Systeme).
+	const class UMilTacticalProfile* GetEffectiveProfile(FMilOrgId Org) const;
+	// Profil eines Verbandes setzen (nullptr = erbt wieder vom Vorgesetzten)
+	void SetProfile(FMilOrgId Org, const class UMilTacticalProfile* Profile);
+	// Wirksames Profil der Einheit ueber ihren Verband
+	const class UMilTacticalProfile* GetProfileOfUnit(FMilUnitId Unit) const;
+
 	const FMilOrganizationModel& GetModel() const { return Model; }
 	FMilOrganizationModel& GetModelMutable() { return Model; }
 

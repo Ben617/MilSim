@@ -1,4 +1,6 @@
 #include "MilOrganizationSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilTacticalProfile.h"
 #include "MilWorldSubsystem.h"
 #include "Algo/AllOf.h"
 #include "MilVehicleSubsystem.h"
@@ -450,3 +452,37 @@ bool UMilOrganizationSubsystem::RestoreOrg(FMilOrgId Org)
 	return true;
 }
 
+const UMilTacticalProfile* UMilOrganizationSubsystem::GetEffectiveProfile(FMilOrgId Org) const
+{
+	// Nach oben, bis ein Verband ein Profil gesetzt hat. Die Kette ist kurz (hoechstens Division -> Trupp),
+	// trotzdem eine Schranke gegen eine fehlerhaft verkettete Gliederung.
+	for (int32 Guard = 0; Guard < 16 && Org.IsValid(); ++Guard)
+	{
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node)
+		{
+			break;
+		}
+		if (!Node->Profile.IsNull())
+		{
+			if (const UMilTacticalProfile* Profile = Node->Profile.LoadSynchronous())
+			{
+				return Profile;
+			}
+		}
+		Org = Node->Parent;
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	return Settings && !Settings->DefaultTacticalProfile.IsNull() ? Settings->DefaultTacticalProfile.LoadSynchronous() : nullptr;
+}
+
+void UMilOrganizationSubsystem::SetProfile(FMilOrgId Org, const UMilTacticalProfile* Profile)
+{
+	Model.SetOrgProfile(Org, Profile ? FSoftObjectPath(Profile) : FSoftObjectPath());
+}
+
+const UMilTacticalProfile* UMilOrganizationSubsystem::GetProfileOfUnit(FMilUnitId Unit) const
+{
+	const FMilOrgId Org = Model.GetOrgOfUnit(Unit);
+	return Org.IsValid() ? GetEffectiveProfile(Org) : GetEffectiveProfile(FMilOrgId());
+}

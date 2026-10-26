@@ -1,4 +1,5 @@
 #include "MilFormationSubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilOrderSubsystem.h"
 #include "Engine/World.h"
 #include "MilEchelonDefinition.h"
@@ -297,6 +298,15 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 		if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
 		{
 			Params.TargetWidth = MilSim::Formation::FrontageCm(Node->Echelon, GetFrontageTask(Org));
+			// Variante des Angriffs (UT-M3): "breit" zieht die Front auseinander, "Schwerpunkt" zieht sie
+			// zusammen und verschiebt die Kraefte zu einer Seite.
+			if (const UMilOrderSubsystem* Orders = GetWorld() ? GetWorld()->GetSubsystem<UMilOrderSubsystem>() : nullptr)
+			{
+				if (const FMilOrder* Order = Orders->FindLastOrderOfOrg(Org); Order && !Order->IsFinished())
+				{
+					Params.TargetWidth *= MilSim::Tactical::VariantFrontageFactor(Order->Options.AttackVariant);
+				}
+			}
 		}
 	}
 	return Params;
