@@ -4,6 +4,7 @@
 #include "MilVehicleDefinition.h"
 #include "MilWorldDescription.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilWeaponDefinition.h"
 #include "MilSeaSubsystem.h"
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
@@ -434,6 +435,244 @@ bool FMilSeaMinesTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Sonar erkennt %d Sperren"), Revealed));
 		TestTrue(TEXT("Sonar erkennt die Sperren"), Revealed >= 1);
 		TestTrue(TEXT("danach bekannt"), Engineering->IsMinefieldKnownBy(Ground, Blue));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+
+// Seewaffen (nachgezogen 2026-10-26): Schiffsgeschuetz, Seezielflugkoerper, Torpedo
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaWeaponsTest, "MilSim.Core.Sea.Weapons",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaWeaponsTest::RunTest(const FString& Parameters)
+{
+	auto LoadWeapon = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilWeaponDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Weapons/%s.%s"), Name, Name));
+	};
+	const UMilWeaponDefinition* Gun = LoadWeapon(TEXT("DA_Weapon_NavalGun76"));
+	const UMilWeaponDefinition* Missile = LoadWeapon(TEXT("DA_Weapon_AntiShipMissile"));
+	const UMilWeaponDefinition* Torpedo = LoadWeapon(TEXT("DA_Weapon_Torpedo"));
+	if (!TestTrue(TEXT("Seewaffen geladen"), Gun && Missile && Torpedo))
+	{
+		return false;
+	}
+	AddInfo(FString::Printf(TEXT("Schiffsgeschuetz %.0f km, Seezielflugkoerper %.0f km, Torpedo %.0f km"),
+		Gun->Stats.MaxRange / 100000.f, Missile->Stats.MaxRange / 100000.f, Torpedo->Stats.MaxRange / 100000.f));
+	// Reichweiten: Flugkoerper weiter als Geschuetz, Torpedo kurz
+	TestTrue(TEXT("Flugkoerper reicht weiter als das Geschuetz"), Missile->Stats.MaxRange > Gun->Stats.MaxRange);
+	TestTrue(TEXT("Torpedo reicht am wenigsten weit"), Torpedo->Stats.MaxRange < Gun->Stats.MaxRange);
+	// Lenkung: Flugkoerper und Torpedo sind gelenkt und feuern-und-vergessen, der Torpedo ist langsam
+	TestTrue(TEXT("Flugkoerper ist gelenkt"), Missile->Stats.bGuided && Missile->Stats.bFireAndForget);
+	TestTrue(TEXT("Torpedo ist gelenkt"), Torpedo->Stats.bGuided);
+	TestTrue(TEXT("Torpedo ist langsamer als der Flugkoerper"), Torpedo->Stats.GuidedSpeed < Missile->Stats.GuidedSpeed);
+	TestTrue(TEXT("Torpedo macht den schwersten Rumpfschaden"), Torpedo->Stats.Damage > Missile->Stats.Damage);
+	// Das Schiffsgeschuetz kann Steilfeuer an Land (Feueranforderung)
+	TestTrue(TEXT("Schiffsgeschuetz kann Steilfeuer"), Gun->Secondary.bIndirect && Gun->Secondary.BlastRadius > 0.f);
+	// Bedrohungsart: Geschuetz wie Artillerie, Flugkoerper und Torpedo wie Panzerabwehr
+	TestTrue(TEXT("Schiffsgeschuetz wirkt als Steilfeuer"),
+		MilSim::Structure::ThreatFor(Gun->Stats.WeaponClass, true) == EMilStructureThreat::Indirect);
+	TestTrue(TEXT("Seezielflugkoerper wirkt panzerbrechend"),
+		MilSim::Structure::ThreatFor(Missile->Stats.WeaponClass, true) == EMilStructureThreat::AntiTank);
+
+	// Die Schiffe tragen die Waffen
+	auto LoadShip = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+	};
+	const UMilVehicleDefinition* Corvette = LoadShip(TEXT("DA_Vehicle_Corvette"));
+	const UMilVehicleDefinition* Frigate = LoadShip(TEXT("DA_Vehicle_Frigate"));
+	if (Corvette && Frigate)
+	{
+		AddInfo(FString::Printf(TEXT("Korvette: %d Stationen, Fregatte: %d"), Corvette->WeaponStations.Num(), Frigate->WeaponStations.Num()));
+		TestTrue(TEXT("Korvette hat Geschuetz und Flugkoerper"), Corvette->WeaponStations.Num() >= 2);
+		TestTrue(TEXT("Fregatte hat zusaetzlich Torpedos"), Frigate->WeaponStations.Num() >= 3);
+	}
+	return true;
+}
+
+
+// Zweite Stufe B-M9 bis B-M13 (rein rechnend): Grosskampfschiffe mit Generation, Minenkrieg, Traeger,
+// Hilfsschiffe, U-Boot
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaStageTwoTest, "MilSim.Core.Sea.StageTwo",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaStageTwoTest::RunTest(const FString& Parameters)
+{
+	auto Load = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+	};
+	const UMilVehicleDefinition* Destroyer = Load(TEXT("DA_Vehicle_Destroyer"));
+	const UMilVehicleDefinition* Cruiser = Load(TEXT("DA_Vehicle_Cruiser"));
+	const UMilVehicleDefinition* Veteran = Load(TEXT("DA_Vehicle_VeteranBattleship"));
+	const UMilVehicleDefinition* Minelayer = Load(TEXT("DA_Vehicle_Minelayer"));
+	const UMilVehicleDefinition* Hunter = Load(TEXT("DA_Vehicle_MineHunter"));
+	const UMilVehicleDefinition* HeliCarrier = Load(TEXT("DA_Vehicle_HelicopterCarrier"));
+	const UMilVehicleDefinition* DroneCarrier = Load(TEXT("DA_Vehicle_DroneCarrier"));
+	const UMilVehicleDefinition* Supply = Load(TEXT("DA_Vehicle_SupplyShip"));
+	const UMilVehicleDefinition* Hospital = Load(TEXT("DA_Vehicle_HospitalShip"));
+	const UMilVehicleDefinition* Submarine = Load(TEXT("DA_Vehicle_Submarine"));
+	const UMilVehicleDefinition* Frigate = Load(TEXT("DA_Vehicle_Frigate"));
+	if (!TestTrue(TEXT("Schiffe der zweiten Stufe geladen"),
+		Destroyer && Cruiser && Veteran && Minelayer && Hunter && HeliCarrier && DroneCarrier && Supply && Hospital && Submarine))
+	{
+		return false;
+	}
+
+	// B-M9: Grosskampfschiffe und Generation
+	AddInfo(FString::Printf(TEXT("Zerstoerer: Radar %.0f km, %d Stationen; Kreuzer: Radar %.0f km; Veteran: Radar %.0f km x Faktor %.2f, Besatzung %d"),
+		Destroyer->Ship.SurfaceRadarRange / 100000.f, Destroyer->WeaponStations.Num(),
+		Cruiser->Ship.SurfaceRadarRange / 100000.f, Veteran->Ship.SurfaceRadarRange / 100000.f,
+		Veteran->Ship.GenerationFactor(), Veteran->Ship.CrewComplement));
+	TestTrue(TEXT("Kreuzer sieht weiter als der Zerstoerer"), Cruiser->Ship.SurfaceRadarRange > Destroyer->Ship.SurfaceRadarRange);
+	TestTrue(TEXT("Kreuzer hat mehr Startzellen"),
+		Cruiser->WeaponStations.Num() > 0 && Cruiser->WeaponStations[1].Ammo[0].Rounds > Destroyer->WeaponStations[1].Ammo[0].Rounds);
+	TestTrue(TEXT("Veteran ist eine alte Klasse"), Veteran->Ship.Generation == EMilShipGeneration::Veteran);
+	TestTrue(TEXT("Veteran hat kuerzere Sensorreichweite"), Veteran->Ship.GenerationFactor() < 1.f);
+	TestTrue(TEXT("Veteran hat eine sehr grosse Besatzung"), Veteran->Ship.CrewComplement > Cruiser->Ship.CrewComplement);
+	TestTrue(TEXT("Veteran traegt drei schwere Tuerme"), Veteran->WeaponStations.Num() == 3);
+	TestEqual(TEXT("moderne Klassen ohne Abschlag"), Destroyer->Ship.GenerationFactor(), 1.f);
+
+	// B-M10: Minenkrieg
+	AddInfo(FString::Printf(TEXT("Minenleger: %d Minen; Minenjagdboot: Sonar %.1f km, Raeumgeraet %d"),
+		Minelayer->Ship.NavalMines, Hunter->Ship.SonarRange / 100000.f, Hunter->Ship.bMineHunter ? 1 : 0));
+	TestTrue(TEXT("Minenleger hat einen Minenvorrat"), Minelayer->Ship.NavalMines >= 50);
+	TestTrue(TEXT("Minenjagdboot raeumt"), Hunter->Ship.bMineHunter && Hunter->Ship.SonarRange > 0.f);
+	TestEqual(TEXT("der Minenleger raeumt nicht"), Minelayer->Ship.bMineHunter, false);
+
+	// B-M11: Traeger
+	AddInfo(FString::Printf(TEXT("Hubschraubertraeger: %d Flugdeckplaetze, Drohnentraeger: %d"),
+		HeliCarrier->Ship.AircraftBays, DroneCarrier->Ship.AircraftBays));
+	TestTrue(TEXT("Traeger haben ein Flugdeck"), HeliCarrier->Ship.AircraftBays >= 4 && DroneCarrier->Ship.AircraftBays >= 4);
+	TestTrue(TEXT("Drohnentraeger nimmt mehr auf"), DroneCarrier->Ship.AircraftBays > HeliCarrier->Ship.AircraftBays);
+	TestTrue(TEXT("Zerstoerer hat nur ein kleines Deck"), Destroyer->Ship.AircraftBays < HeliCarrier->Ship.AircraftBays);
+
+	// B-M12: Hilfsschiffe
+	static const FGameplayTag Repair = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Repair"), false);
+	static const FGameplayTag Medical = FGameplayTag::RequestGameplayTag(TEXT("MilSim.VehicleCapability.MedicalTransport"), false);
+	AddInfo(FString::Printf(TEXT("Versorger: %.0f t Ladung; Hospitalschiff Verwundetentransport %d"),
+		Supply->Cargo.CapacityKg / 1000.f, Hospital->HasCapability(Medical) ? 1 : 0));
+	TestTrue(TEXT("Versorger ist ein schwimmendes Depot"), Supply->Cargo.CapacityKg > 1000000.f);
+	TestTrue(TEXT("Hospitalschiff nimmt Verwundete auf"), Hospital->HasCapability(Medical));
+	if (const UMilVehicleDefinition* RepairShip = Load(TEXT("DA_Vehicle_RepairShip")))
+	{
+		TestTrue(TEXT("Werkstattschiff setzt instand"), RepairShip->HasCapability(Repair));
+	}
+
+	// B-M13: U-Boot
+	AddInfo(FString::Printf(TEXT("U-Boot: taucht %d, Sonar %.1f km, Tiefgang %.0f cm, Torpedos %d"),
+		Submarine->Ship.bSubmarine ? 1 : 0, Submarine->Ship.SonarRange / 100000.f, Submarine->Movement.DraftCm,
+		Submarine->WeaponStations.Num() > 0 ? Submarine->WeaponStations[0].Ammo[0].Rounds : 0));
+	TestTrue(TEXT("U-Boot kann tauchen"), Submarine->Ship.bSubmarine);
+	TestTrue(TEXT("U-Boot hat das beste Sonar"), Frigate && Submarine->Ship.SonarRange > Frigate->Ship.SonarRange);
+	TestTrue(TEXT("U-Boot traegt Torpedos"), Submarine->WeaponStations.Num() >= 1);
+	TestEqual(TEXT("U-Boot hat keine Nahbereichsabwehr"), Submarine->Ship.CloseInChance, 0.f);
+	return true;
+}
+
+
+// Zweite Stufe im Spiel: Minenleger legt eine Sperre, das Minenjagdboot raeumt sie; ein Traeger laesst einen
+// Hubschrauber starten; ein getauchtes U-Boot findet nur das Sonar.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSeaStageTwoLiveTest, "MilSim.Game.Integration.SeaStageTwo",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSeaStageTwoLiveTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilVehicleSubsystem* Vehicles = World ? World->GetSubsystem<UMilVehicleSubsystem>() : nullptr;
+		UMilSeaSubsystem* Sea = World ? World->GetSubsystem<UMilSeaSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		if (!Vehicles || !Sea || !Engineering || !Simulation)
+		{
+			return false;
+		}
+		auto Load = [](const TCHAR* Name)
+		{
+			return LoadObject<UMilVehicleDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Vehicles/%s.%s"), Name, Name));
+		};
+		const UMilVehicleDefinition* MinelayerDef = Load(TEXT("DA_Vehicle_Minelayer"));
+		const UMilVehicleDefinition* HunterDef = Load(TEXT("DA_Vehicle_MineHunter"));
+		const UMilVehicleDefinition* CarrierDef = Load(TEXT("DA_Vehicle_HelicopterCarrier"));
+		const UMilVehicleDefinition* HeliDef = Load(TEXT("DA_Vehicle_TransportHeli"));
+		const UMilVehicleDefinition* SubDef = Load(TEXT("DA_Vehicle_Submarine"));
+		const UMilVehicleDefinition* FrigateDef = Load(TEXT("DA_Vehicle_Frigate"));
+		if (!TestTrue(TEXT("Schiffe geladen"), MinelayerDef && HunterDef && CarrierDef && HeliDef && SubDef && FrigateDef))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		auto Spawn = [&](const UMilVehicleDefinition& Definition, const FGameplayTag& Faction, const FVector& At)
+		{
+			FMilVehicleSpawnParams Params;
+			Params.Faction = Faction;
+			Params.Location = At;
+			Params.FuelFraction = 1.f;
+			return Vehicles->CreateVehicle(Definition, Params);
+		};
+		const FVector Field(-9000.f, 4000.f, 0.f);
+		const FMilVehicleId Layer = Spawn(*MinelayerDef, Red, Field + FVector(0.f, -3000.f, 0.f));
+		const FMilVehicleId Hunter = Spawn(*HunterDef, Blue, Field);
+		const FMilVehicleId Carrier = Spawn(*CarrierDef, Blue, FVector(-9000.f, -4000.f, 0.f));
+		const FMilVehicleId Heli = Spawn(*HeliDef, Blue, FVector(-9000.f, -4000.f, 0.f));
+		const FMilVehicleId Sub = Spawn(*SubDef, Red, FVector(-12000.f, 0.f, 0.f));
+		const FMilVehicleId Frigate = Spawn(*FrigateDef, Blue, FVector(-11000.f, 0.f, 0.f));
+		Simulation->RunStepsImmediately(20);	// Schiffe anmelden
+
+		// B-M10: Minen legen
+		const int32 Aboard = Sea->GetMinesAboard(Layer);
+		const int32 Laid = Sea->LayNavalMines(Layer, Field, FVector2D(2000.f, 2000.f), 0.f);
+		AddInfo(FString::Printf(TEXT("Minenleger: %d an Bord, %d gelegt, %d bleiben"), Aboard, Laid, Sea->GetMinesAboard(Layer)));
+		TestTrue(TEXT("Minenleger hat Minen an Bord"), Aboard > 0);
+		TestTrue(TEXT("Minen gelegt"), Laid > 0);
+		TestEqual(TEXT("Vorrat verbraucht"), Sea->GetMinesAboard(Layer), Aboard - Laid);
+
+		// B-M10: raeumen - das Minenjagdboot steht in der Sperre
+		int32 Cleared = 0;
+		for (int32 Step = 0; Step < 200; ++Step)
+		{
+			Cleared += Sea->HuntNavalMines(Hunter, 0.05f);
+		}
+		AddInfo(FString::Printf(TEXT("Minenjagdboot raeumt %d Minen in 10 s"), Cleared));
+		TestTrue(TEXT("Minenjagdboot raeumt"), Cleared > 0);
+		TestEqual(TEXT("ein Minenleger raeumt nichts"), Sea->HuntNavalMines(Layer, 1.f), 0);
+
+		// B-M11: Hubschrauber an Bord nehmen und starten lassen
+		FString Reason;
+		const bool bEmbarked = Sea->EmbarkAircraft(Carrier, Heli, &Reason);
+		TestTrue(FString::Printf(TEXT("Hubschrauber an Bord (%s)"), *Reason), bEmbarked);
+		TestEqual(TEXT("einer auf dem Deck"), Sea->AircraftAboard(Carrier), 1);
+		const int32 Launched = Sea->LaunchAircraft(Carrier, FVector(0.f, 0.f, 0.f));
+		AddInfo(FString::Printf(TEXT("Vom Deck gestartet: %d"), Launched));
+		TestEqual(TEXT("Hubschrauber gestartet"), Launched, 1);
+		TestEqual(TEXT("Deck wieder frei"), Sea->AircraftAboard(Carrier), 0);
+		TestTrue(TEXT("Hubschrauber ist in der Luft"), Vehicles->GetStore().FindMotion(Heli)->bAirborne);
+
+		// B-M13: tauchen und mit Sonar suchen
+		TestTrue(TEXT("U-Boot taucht"), Sea->SetSubmerged(Sub, true));
+		TestTrue(TEXT("U-Boot ist getaucht"), Sea->IsSubmerged(Sub));
+		TArray<FMilVehicleId> Found;
+		const int32 Contacts = Sea->DetectSubmarines(Frigate, Found);
+		AddInfo(FString::Printf(TEXT("Fregatte ortet %d getauchte Boote"), Contacts));
+		TestEqual(TEXT("Sonar findet das U-Boot"), Contacts, 1);
+		// Der Minenleger hat kein Sonar und findet nichts
+		TArray<FMilVehicleId> None;
+		TestEqual(TEXT("ohne Sonar kein Kontakt"), Sea->DetectSubmarines(Layer, None), 0);
+		// Aufgetaucht ist es kein Sonarkontakt mehr
+		Sea->SetSubmerged(Sub, false);
+		TestEqual(TEXT("aufgetaucht kein Sonarkontakt"), Sea->DetectSubmarines(Frigate, Found), 0);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

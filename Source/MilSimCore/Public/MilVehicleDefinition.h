@@ -393,6 +393,17 @@ struct MILSIMCORE_API FMilVehicleNoiseParams
 };
 
 // Platzhalter fuer Vorraete und Ausruestung (Logistik in Phase 6)
+// Generation einer Schiffsklasse (Entscheidung CONCEPT_SEA.md Paragraph 9 Nr. 7, B-M9): Historische Klassen gibt
+// es nicht als eigene Epoche, aber alte Schiffe stehen real noch im Dienst. Die Generation aendert Sensorreichweite
+// und Besatzungsstaerke; die Bewaffnung steckt ohnehin in den Waffenstationen der jeweiligen Klasse.
+UENUM(BlueprintType)
+enum class EMilShipGeneration : uint8
+{
+	Modern,		// heutige Klasse: volle Sensorreichweite
+	ColdWar,	// aelter: kuerzere Reichweite, groessere Besatzung
+	Veteran		// reaktiviert: deutlich kuerzere Reichweite, sehr grosse Besatzung, dafuer schwere Geschuetze
+};
+
 // Schiffsabwehr (Kapitel B, B-M5): Nahbereichsabwehr und Taeuschkoerper gegen Seezielflugkoerper.
 // Beides wirkt als Wahrscheinlichkeit je anfliegendem Flugkoerper - kein eigener Flugkoerperflug.
 USTRUCT(BlueprintType)
@@ -427,6 +438,31 @@ struct MILSIMCORE_API FMilShipDefenseParams
 	// Hubschrauberdeck (B-M6): Das Schiff kann einen Bordhubschrauber aufnehmen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
 	bool bHelicopterDeck = false;
+
+	// Generation der Klasse (B-M9)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
+	EMilShipGeneration Generation = EMilShipGeneration::Modern;
+
+	// Flugdeck (B-M11): So viele Luftfahrzeuge nimmt das Schiff auf (Hubschrauber, Drohnen, leichte Flugzeuge)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0"))
+	int32 AircraftBays = 0;
+
+	// Seeminen an Bord (B-M10): Minenleger legen daraus Sperren, Minenjagdboote raeumen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship", meta = (ClampMin = "0"))
+	int32 NavalMines = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
+	bool bMineHunter = false;
+
+	// U-Boot (B-M13): kann tauchen; getaucht nur mit Sonar zu finden
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ship")
+	bool bSubmarine = false;
+
+	// Wirksame Sensorreichweite nach Generation (B-M9)
+	float GenerationFactor() const
+	{
+		return Generation == EMilShipGeneration::Veteran ? 0.45f : Generation == EMilShipGeneration::ColdWar ? 0.7f : 1.f;
+	}
 };
 
 USTRUCT(BlueprintType)

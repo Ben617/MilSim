@@ -20,6 +20,9 @@ struct FMilShipState
 {
 	GENERATED_BODY()
 
+	// Minen an Bord (B-M10), getaucht (B-M13)
+	UPROPERTY() int32 Mines = 0;
+	UPROPERTY() bool bSubmerged = false;
 	// Wassereinbruch 0..1 (1 = das Schiff geht unter)
 	UPROPERTY() float Flooding = 0.f;
 	// Restzeit bis zum Untergang, sobald der Wassereinbruch die Schwelle ueberschreitet
@@ -56,6 +59,23 @@ public:
 	// Schiffbruechige aufnehmen (Boot, Hubschrauber, Hospitalschiff): liefert die Zahl der Geretteten
 	int32 RescueFrom(FMilVehicleId Ship, int32 Capacity);
 
+	// Minenkrieg (B-M10): Der Minenleger legt aus seinem Vorrat eine Sperre, das Minenjagdboot raeumt eine Gasse.
+	// Liefert die Zahl der gelegten bzw. geraeumten Minen.
+	int32 LayNavalMines(FMilVehicleId Ship, const FVector& Location, const FVector2D& HalfExtent, float MinDraftCm);
+	int32 HuntNavalMines(FMilVehicleId Ship, float StepSeconds);
+	int32 GetMinesAboard(FMilVehicleId Ship) const;
+
+	// Flugdeck (B-M11): Luftfahrzeug an Bord nehmen bzw. starten lassen. Beim Start hebt es vom Deck ab.
+	bool EmbarkAircraft(FMilVehicleId Carrier, FMilVehicleId Aircraft, FString* OutReason = nullptr);
+	int32 LaunchAircraft(FMilVehicleId Carrier, const FVector& Target);
+	int32 AircraftAboard(FMilVehicleId Carrier) const;
+
+	// U-Boot (B-M13): tauchen und auftauchen; getaucht ist es fuer Sicht und Radar unsichtbar, nur Sonar findet es
+	bool SetSubmerged(FMilVehicleId Submarine, bool bSubmerged);
+	bool IsSubmerged(FMilVehicleId Submarine) const;
+	// Sonarsuche: findet getauchte U-Boote der Gegenseite in Reichweite; liefert die Zahl der Funde
+	int32 DetectSubmarines(FMilVehicleId Hunter, TArray<FMilVehicleId>& OutFound) const;
+
 	// Takt der Simulation (20 Hz): Wassereinbruch, Leckabwehr, Sinken, Schiffbruechige
 	void SimulateStep(float StepSeconds);
 
@@ -65,6 +85,8 @@ public:
 	static constexpr float FloodPerSecond = 0.012f;		// Wassereinbruch waechst je Sekunde mit offenem Leck
 	static constexpr float ControlPerSecond = 0.008f;	// Leckabwehr der vollen Besatzung
 	static constexpr float SwimSeconds = 300.f;			// so lange haelt sich ein Schiffbruechiger ueber Wasser
+	static constexpr float MineHuntPerSecond = 0.25f;	// B-M10: so viele Minen raeumt ein Minenjagdboot je Sekunde
+	static constexpr float MineHuntRange = 30000.f;		// Reichweite des Raeumgeraets
 
 private:
 	UPROPERTY(Transient) TObjectPtr<UMilVehicleSubsystem> VehicleSubsystem;

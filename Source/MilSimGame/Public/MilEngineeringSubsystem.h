@@ -137,6 +137,9 @@ public:
 	int32 AddNavalMinefield(const FVector& Location, const FVector2D& HalfExtent, float Yaw, const FGameplayTag& Faction,
 		int32 Mines, float MinDraftCm, float Damage = 2500.f);
 
+	// Minenjagd (B-M10): Seeminen im Umkreis raeumen (Bruchteile sammeln sich auf); liefert die geraeumten Minen
+	int32 ClearNavalMinesAt(const FVector& Location, float Range, float Amount, const FGameplayTag& Faction);
+
 	// Sonar (B-M7): Seeminensperren im Umkreis werden der Fraktion bekannt; liefert die Zahl der neu erkannten
 	int32 RevealNavalMinefields(const FVector& Location, float Range, const FGameplayTag& Faction);
 
@@ -319,6 +322,8 @@ private:
 	TArray<FBuildTask> BuildTasks;
 	void UpdateMinefields();
 	TArray<FMilMinefieldState> Minefields;
+	// B-M10: angefangene Minen je Feld (Minenjagd raeumt langsam)
+	TMap<int32, float> NavalClearProgress;
 	void UpdateIEDs();
 	// Kettenfahrzeuge walzen Stacheldraht nieder (Z-M3)
 	void UpdateCrushing();

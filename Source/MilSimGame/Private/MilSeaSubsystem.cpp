@@ -1,6 +1,7 @@
 #include "MilSeaSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
 #include "MilSimLog.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleStore.h"
@@ -75,6 +76,190 @@ int32 UMilSeaSubsystem::RescueFrom(FMilVehicleId Ship, int32 Capacity)
 	return Rescued;
 }
 
+int32 UMilSeaSubsystem::GetMinesAboard(FMilVehicleId Ship) const
+{
+	const FMilShipState* State = Ships.Find(Ship);
+	return State ? State->Mines : 0;
+}
+
+int32 UMilSeaSubsystem::LayNavalMines(FMilVehicleId Ship, const FVector& Location, const FVector2D& HalfExtent, float MinDraftCm)
+{
+	// B-M10: Der Minenleger gibt aus seinem Vorrat ab; eine Sperre bekommt hoechstens 40 Minen.
+	FMilShipState* State = Ships.Find(Ship);
+	UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	const int32 Index = Store.IndexOf(Ship);
+	if (!State || !Engineering || Index == INDEX_NONE || State->Mines <= 0)
+	{
+		return 0;
+	}
+	const int32 Laid = FMath::Min(State->Mines, 40);
+	State->Mines -= Laid;
+	Engineering->AddNavalMinefield(Location, HalfExtent, Store.GetTransforms()[Index].Yaw,
+		Store.GetIdentities()[Index].Faction, Laid, MinDraftCm);
+	UE_LOG(LogMilSim, Log, TEXT("Minenleger %s: %d Minen gelegt, %d an Bord"), *Ship.ToString(), Laid, State->Mines);
+	return Laid;
+}
+
+int32 UMilSeaSubsystem::HuntNavalMines(FMilVehicleId Ship, float StepSeconds)
+{
+	// B-M10: Das Minenjagdboot raeumt die Sperre, in der es steht - langsam, Mine fuer Mine.
+	UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	const int32 Index = Store.IndexOf(Ship);
+	if (!Engineering || Index == INDEX_NONE)
+	{
+		return 0;
+	}
+	const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
+	if (!Definition || !Definition->Ship.bMineHunter || Store.GetStates()[Index].bDestroyed)
+	{
+		return 0;
+	}
+	return Engineering->ClearNavalMinesAt(Store.GetTransforms()[Index].Location, MineHuntRange,
+		MineHuntPerSecond * StepSeconds, Store.GetIdentities()[Index].Faction);
+}
+
+bool UMilSeaSubsystem::EmbarkAircraft(FMilVehicleId Carrier, FMilVehicleId Aircraft, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	const int32 CarrierIndex = Store.IndexOf(Carrier);
+	const int32 AircraftIndex = Store.IndexOf(Aircraft);
+	if (CarrierIndex == INDEX_NONE || AircraftIndex == INDEX_NONE)
+	{
+		return Fail(TEXT("Fahrzeug nicht gefunden"));
+	}
+	const UMilVehicleDefinition* CarrierDef = Store.GetDefinitions()[CarrierIndex];
+	const UMilVehicleDefinition* AircraftDef = Store.GetDefinitions()[AircraftIndex];
+	if (!CarrierDef || !AircraftDef || AircraftDef->Category != EMilVehicleCategory::Air)
+	{
+		return Fail(TEXT("kein Luftfahrzeug"));
+	}
+	const int32 Bays = CarrierDef->Ship.AircraftBays + (CarrierDef->Ship.bHelicopterDeck ? 1 : 0);
+	if (Bays <= 0 || AircraftAboard(Carrier) >= Bays)
+	{
+		return Fail(TEXT("kein Platz auf dem Flugdeck"));
+	}
+	Store.GetStatesMutable()[AircraftIndex].Carrier = Carrier;
+	FMilVehicleMotion& Motion = Store.GetMotionsMutable()[AircraftIndex];
+	Motion.Waypoints.Reset();
+	Motion.NextWaypoint = 0;
+	Motion.bAirborne = false;
+	Motion.Altitude = 0.f;
+	return true;
+}
+
+int32 UMilSeaSubsystem::AircraftAboard(FMilVehicleId Carrier) const
+{
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	int32 Count = 0;
+	for (int32 Index = 0; Index < Store.Num(); ++Index)
+	{
+		Count += (Store.GetStates()[Index].Carrier == Carrier && Store.GetDefinitions()[Index]
+			&& Store.GetDefinitions()[Index]->Category == EMilVehicleCategory::Air) ? 1 : 0;
+	}
+	return Count;
+}
+
+int32 UMilSeaSubsystem::LaunchAircraft(FMilVehicleId Carrier, const FVector& Target)
+{
+	// B-M11: Vom Deck starten - das Luftfahrzeug hebt ueber dem Traeger ab und fliegt zum Ziel
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	const int32 CarrierIndex = Store.IndexOf(Carrier);
+	if (CarrierIndex == INDEX_NONE)
+	{
+		return 0;
+	}
+	const FVector Deck = Store.GetTransforms()[CarrierIndex].Location;
+	TArray<FMilVehicleId> Launched;
+	for (int32 Index = 0; Index < Store.Num(); ++Index)
+	{
+		if (Store.GetStates()[Index].Carrier != Carrier || !Store.GetDefinitions()[Index]
+			|| Store.GetDefinitions()[Index]->Category != EMilVehicleCategory::Air)
+		{
+			continue;
+		}
+		Store.GetStatesMutable()[Index].Carrier = FMilVehicleId();
+		Store.GetTransformsMutable()[Index].Location = Deck + FVector(0.f, 0.f, 500.f);
+		Store.GetMotionsMutable()[Index].bAirborne = true;
+		Launched.Add(Store.GetIdentities()[Index].Id);
+	}
+	if (!Launched.IsEmpty())
+	{
+		if (UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+		{
+			Movement->ExecuteMove(Launched, Target, true);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Flugdeck %s: %d Luftfahrzeuge gestartet"), *Carrier.ToString(), Launched.Num());
+	}
+	return Launched.Num();
+}
+
+bool UMilSeaSubsystem::SetSubmerged(FMilVehicleId Submarine, bool bSubmerged)
+{
+	// B-M13: Tauchen. Getaucht ist das Boot fuer Sicht und Radar weg; nur Sonar findet es.
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	const int32 Index = Store.IndexOf(Submarine);
+	const UMilVehicleDefinition* Definition = Index != INDEX_NONE ? Store.GetDefinitions()[Index] : nullptr;
+	if (!Definition || !Definition->Ship.bSubmarine)
+	{
+		return false;
+	}
+	FMilShipState* State = Ships.Find(Submarine);
+	if (!State)
+	{
+		RegisterShip(Submarine, Definition->Ship.CrewComplement > 0 ? Definition->Ship.CrewComplement : Definition->Seats.Num());
+		State = Ships.Find(Submarine);
+	}
+	if (!State)
+	{
+		return false;
+	}
+	State->bSubmerged = bSubmerged;
+	UE_LOG(LogMilSim, Log, TEXT("%s %s"), *Definition->DisplayName.ToString(), bSubmerged ? TEXT("taucht") : TEXT("taucht auf"));
+	return true;
+}
+
+bool UMilSeaSubsystem::IsSubmerged(FMilVehicleId Submarine) const
+{
+	const FMilShipState* State = Ships.Find(Submarine);
+	return State && State->bSubmerged;
+}
+
+int32 UMilSeaSubsystem::DetectSubmarines(FMilVehicleId Hunter, TArray<FMilVehicleId>& OutFound) const
+{
+	OutFound.Reset();
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	const int32 HunterIndex = Store.IndexOf(Hunter);
+	const UMilVehicleDefinition* HunterDef = HunterIndex != INDEX_NONE ? Store.GetDefinitions()[HunterIndex] : nullptr;
+	if (!HunterDef || HunterDef->Ship.SonarRange <= 0.f)
+	{
+		return 0;
+	}
+	// Generation (B-M9): aeltere Anlagen reichen weniger weit
+	const float Range = HunterDef->Ship.SonarRange * HunterDef->Ship.GenerationFactor();
+	const FVector At = Store.GetTransforms()[HunterIndex].Location;
+	const FGameplayTag Faction = Store.GetIdentities()[HunterIndex].Faction;
+	for (const TPair<FMilVehicleId, FMilShipState>& Pair : Ships)
+	{
+		if (!Pair.Value.bSubmerged)
+		{
+			continue;
+		}
+		const int32 Index = Store.IndexOf(Pair.Key);
+		if (Index == INDEX_NONE || Store.GetStates()[Index].bDestroyed || Store.GetIdentities()[Index].Faction == Faction)
+		{
+			continue;
+		}
+		if (FVector::DistSquared2D(Store.GetTransforms()[Index].Location, At) <= FMath::Square(Range))
+		{
+			OutFound.Add(Pair.Key);
+		}
+	}
+	return OutFound.Num();
+}
+
 void UMilSeaSubsystem::SimulateStep(float StepSeconds)
 {
 	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
@@ -90,7 +275,13 @@ void UMilSeaSubsystem::SimulateStep(float StepSeconds)
 			{
 				// Besatzungsstaerke zahlenmaessig (Entscheidung Paragraph 10 Nr. 5); ohne Angabe so viele wie Sitze
 				const int32 Crew = Definition->Ship.CrewComplement > 0 ? Definition->Ship.CrewComplement : Definition->Seats.Num();
-				RegisterShip(Store.GetIdentities()[Index].Id, Crew);
+				const FMilVehicleId Id = Store.GetIdentities()[Index].Id;
+				const bool bNew = !Ships.Contains(Id);
+				RegisterShip(Id, Crew);
+				if (bNew && Definition->Ship.NavalMines > 0)
+				{
+					Ships[Id].Mines = Definition->Ship.NavalMines;	// Minenleger (B-M10): Vorrat an Bord
+				}
 			}
 		}
 	}

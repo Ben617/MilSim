@@ -5,7 +5,14 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-25, Kapitel B Seestreitkräfte (erste Stufe) abgeschlossen** (Tag `sea`, `docs/CONCEPT_SEA.md`
+Stand: **2026-10-26, Kapitel B Seestreitkräfte vollständig abgeschlossen** (Tag `sea2`, `docs/CONCEPT_SEA.md`
+§11–§13, B-M1 … B-M13, 261 Tests grün): nachgezogen wurden die Seewaffen (Schiffsgeschütz mit Steilfeuer an Land,
+Seezielflugkörper, Torpedo), dazu die zweite Stufe – Zerstörer und Kreuzer, Generation `Modern`/`ColdWar`/`Veteran`
+mit reaktiviertem Großkampfschiff, Minenleger und Minenjagdboot (legen und räumen), Hubschrauber-, Drohnen- und
+leichter Flugzeugträger mit Start vom Deck, Hilfsschiffe (Versorger, Werkstatt, Hospital, Bergung, Aufklärung) an
+der Logistik aus Phase 6, U-Boot mit Tauchen und Sonarortung. **Sichttest durch den Benutzer offen.**
+
+Davor: **2026-10-25, Kapitel B erste Stufe abgeschlossen** (Tag `sea`, `docs/CONCEPT_SEA.md`
 §11–§12, B-M1 … B-M8, 258 Tests grün): Küste aus dem Generator mit Strand und Meeresspiegel, Wassertiefe aus dem
 Relief (auch für Flüsse), Tiefgang und Seegang, Schlauch- und Sturmboot mit Anlandebefehl, Landungsboot mit
 Fahrzeugdeck und Schwimmpanzer, Schiffsschaden über Wassereinbruch mit Leckabwehr und Schiffbrüchigen (Besatzung

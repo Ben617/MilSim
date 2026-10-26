@@ -44,11 +44,13 @@ namespace MilSim::Structure
 	EMilStructureThreat ThreatFor(const FGameplayTag& WeaponClass, bool bExplosion)
 	{
 		const FString Name = WeaponClass.ToString();
-		if (Name.EndsWith(TEXT(".Mortar")) || Name.EndsWith(TEXT(".Artillery")))
+		if (Name.EndsWith(TEXT(".Mortar")) || Name.EndsWith(TEXT(".Artillery")) || Name.EndsWith(TEXT(".NavalGun")))
 		{
-			return EMilStructureThreat::Indirect;
+			return EMilStructureThreat::Indirect;	// Schiffsgeschuetz im Steilfeuer an Land (B-M4)
 		}
-		if (Name.EndsWith(TEXT(".AntiTank")) || Name.EndsWith(TEXT(".Explosive")) || Name.EndsWith(TEXT(".Cannon"))) // Panzerkanone (Z-M4)
+		// Seezielflugkoerper und Torpedo wirken wie eine Panzerabwehrwaffe gegen Bauwerke (B-M5/B-M7)
+		if (Name.EndsWith(TEXT(".AntiTank")) || Name.EndsWith(TEXT(".Explosive")) || Name.EndsWith(TEXT(".Cannon"))
+			|| Name.EndsWith(TEXT(".AntiShip")) || Name.EndsWith(TEXT(".Torpedo"))) // Panzerkanone (Z-M4)
 		{
 			return EMilStructureThreat::AntiTank;
 		}

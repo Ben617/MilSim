@@ -2280,6 +2280,40 @@ bool UMilEngineeringSubsystem::IsInFireArc(int32 UnitIndex, const FVector& From,
 	return FMath::Abs(FMath::FindDeltaAngleDegrees(FireArcs[UnitIndex].Yaw, ToTarget)) <= FireArcs[UnitIndex].HalfAngle;
 }
 
+int32 UMilEngineeringSubsystem::ClearNavalMinesAt(const FVector& Location, float Range, float Amount, const FGameplayTag& Faction)
+{
+	// B-M10: Das Minenjagdboot raeumt die Sperre, in der es steht. Geraeumt wird langsam; Bruchteile sammeln sich,
+	// bis eine ganze Mine zusammenkommt. Die geraeumte Sperre ist der eigenen Seite danach bekannt.
+	int32 Cleared = 0;
+	for (int32 f = 0; f < Minefields.Num(); ++f)
+	{
+		FMilMinefieldState& Field = Minefields[f];
+		if (!Field.bNaval || Field.Mines <= 0)
+		{
+			continue;
+		}
+		if (FVector::DistSquared2D(Field.Location, Location) > FMath::Square(Range + Field.HalfExtent.Size()))
+		{
+			continue;
+		}
+		float& Progress = NavalClearProgress.FindOrAdd(f);
+		Progress += Amount;
+		while (Progress >= 1.f && Field.Mines > 0)
+		{
+			Progress -= 1.f;
+			--Field.Mines;
+			++Cleared;
+		}
+		Field.DensityPerMeter = Field.FullDensityPerMeter * Field.Mines / FMath::Max(1, Field.MinesTarget);
+		Field.KnownBy.Add(Faction);
+		if (Cleared > 0)
+		{
+			UE_LOG(LogMilSim, Verbose, TEXT("Minenjagd: %d Minen geraeumt, %d bleiben in Sperre %d"), Cleared, Field.Mines, f);
+		}
+	}
+	return Cleared;
+}
+
 int32 UMilEngineeringSubsystem::RevealNavalMinefields(const FVector& Location, float Range, const FGameplayTag& Faction)
 {
 	int32 Found = 0;

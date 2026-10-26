@@ -1,6 +1,6 @@
 # CONCEPT_SEA.md – Kapitel B: Seestreitkräfte (Fahrzeugtypen)
 
-Stand: 2026-10-24. **Detailkonzept, alle Entscheidungen getroffen (§9 Spiel, §10 Technik); umsetzungsreif.** Begonnen wird aber erst nach einer weiteren Runde Korrekturen und Spielertests (Benutzer 2026-10-24). Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
+Stand: 2026-10-26. **Detailkonzept, alle Entscheidungen getroffen (§9 Spiel, §10 Technik); umsetzungsreif.** Begonnen wird aber erst nach einer weiteren Runde Korrekturen und Spielertests (Benutzer 2026-10-24). Typenkatalog nach der Liste des Benutzers (2026-10-20) zusammengefasst (§1). Grundlage: `docs/CONCEPT_FORCES.md` §3 und §9 (U-Boote ja, auf heutiger Kartengröße stark vereinfacht). Vorhanden: Patrouillenboot, Wasserwege, Anlegen, Wasserflächen (Untergrund `Water`).
 
 **Kartenproblem:** Die heutigen Karten haben nur kleine Gewässer. Kapitel B bekommt eine eigene **Küstenübungskarte** mit **4 × 4 km** Seeraum, Strand, Hafen und Flussmündung (Entscheidung §9 Nr. 1, B-M1). Die volle Wirkung (U-Boote, weite Seewege) erst mit der großen Karte (Kapitel W / Phase 7). Alle Typen generisch und als Platzhalter.
 
@@ -334,3 +334,71 @@ Neues `UMilSeaSubsystem`. Ein Schiff geht **nicht an Lebenspunkten** unter, sond
 - Das **Hubschrauberdeck** ist bisher nur eine Eigenschaft; Starten und Landen an Bord laufen über Kapitel C.
 - Das **Laderaum-Laden von Fahrzeugen** gibt es als Funktion (`LoadVehicle`/`UnloadVehicles`), aber **ohne Befehl in
   der Oberfläche**.
+
+
+## 13. Seewaffen nachgezogen und zweite Stufe B-M9 bis B-M13 (2026-10-26)
+
+### Nachgezogen: die Waffen zur See
+
+Am Ende der ersten Stufe fehlten die **Angriffswaffen** – es gab nur die Abwehr. Jetzt gibt es drei Waffen und
+ihre Munition (alles Platzhalter):
+
+| Waffe | Reichweite | Eigenschaft |
+|---|---|---|
+| Schiffsgeschütz 76/127 mm | 16 km | direkt gegen Seeziele **und** Steilfeuer an Land (Feueranforderung, Splitterwirkung 12 m) |
+| Seezielflugkörper | 80 km | gelenkt, feuern und vergessen, Mindestschussweite 500 m |
+| Torpedo | 12 km | gelenkt, langsam (40 m/s), schwerster Rumpfschaden |
+
+Die Bedrohungsart für Bauwerke ist eingeordnet: Das Schiffsgeschütz wirkt wie **Steilfeuer**, Flugkörper und
+Torpedo wie **Panzerabwehr**. Korvette (Geschütz, 4 Flugkörper) und Fregatte (Geschütz, 8 Flugkörper, 6 Torpedos)
+tragen sie.
+
+### B-M9 Großkampfschiffe und Generation
+
+- **Zerstörer** (Besatzung 250, Radar 120 km, Sonar 9 km, 32 Startzellen, 2 Bordhubschrauber) und **Kreuzer**
+  (400, Radar 180 km, 64 Startzellen) als schwimmender Flugabwehrschirm.
+- **Generation** (`EMilShipGeneration`, Entscheidung §9 Nr. 7): `Modern` / `ColdWar` / `Veteran` als Eigenschaft
+  jeder Klasse. Sie wirkt als Faktor auf die Sensorreichweite (1,0 / 0,7 / 0,45).
+- **Reaktiviertes Großkampfschiff**: drei schwere Türme für die Feuerunterstützung, Besatzung 1 500, aber nur
+  30 km Radar mal 0,45 – die alte Anlage sieht wenig. Genau die Lesart, die du vorgegeben hattest: keine
+  Epochen-Erweiterung, sondern ein alter Veteran im heutigen Dienst.
+
+### B-M10 Minenkrieg
+
+- **Minenleger** mit 100 Seeminen an Bord: `LayNavalMines` legt daraus eine Sperre (höchstens 40 je Sperre) und
+  zieht sie vom Vorrat ab.
+- **Minenjagdboot** (Sonar, Räumgerät): `HuntNavalMines` räumt die Sperre, in der es steht – 0,25 Minen je Sekunde,
+  Bruchteile sammeln sich. Die Dichte der Sperre sinkt mit jeder geräumten Mine, die eigene Seite kennt sie danach.
+  Ein Schiff ohne Räumgerät räumt nichts (im Test geprüft).
+
+### B-M11 Träger
+
+- **Hubschrauberträger** (6 Flugdeckplätze), **Drohnenträger** (12) und **leichter Flugzeugträger** (10).
+- `EmbarkAircraft` nimmt ein Luftfahrzeug an Bord (es fährt dann nicht selbst und steht auf dem Träger),
+  `LaunchAircraft` lässt alle starten: Sie heben über dem Deck ab und fliegen zum Ziel. Das nutzt dieselbe
+  Träger-Mechanik wie das Fahrzeugdeck aus B-M3.
+
+### B-M12 Hilfsschiffe
+
+Versorger (2 000 t Ladung – schwimmendes Depot), Werkstattschiff (`MilSim.Ability.Repair`), Hospitalschiff
+(Verwundetentransport), Bergungsschiff (Schleppen) und Aufklärungsschiff (Radar 60 km). Sie docken über die
+vorhandenen Fähigkeiten an die Logistik aus Phase 6 an – es war kein neuer Code nötig.
+
+### B-M13 U-Boote
+
+- **U-Boot**: taucht (`SetSubmerged`), Sonar 15 km – das beste im Katalog –, 18 Torpedos, keine Nahbereichsabwehr.
+- **Getaucht** ist es für Sicht und Radar weg; `DetectSubmarines` findet nur mit Sonar und nur gegnerische Boote,
+  mit der Reichweite nach Generation. Aufgetaucht ist es kein Sonarkontakt mehr.
+
+### Bekannte Grenzen der zweiten Stufe
+
+- Die **Senkrechtstartanlage** ist eine Waffenstation mit vielen Schuss, kein eigenes Startzellen-Modell;
+  Flottenluftverteidigung heißt: Der Kreuzer schießt mit Flugkörpern auf Luftziele, es gibt keinen eigenen
+  Schirm-Algorithmus über mehrere Schiffe.
+- **Minen legen, räumen, Starten vom Deck und Tauchen** sind Funktionen des Seesubsystems **ohne Befehl in der
+  Oberfläche** – im Spiel ruft sie bisher nur der Lastfall bzw. der Test.
+- **U-Jagd** ist Ortung, kein eigenes Verhalten: Eine Fregatte wirft keine Wasserbomben und verfolgt den Kontakt
+  nicht selbstständig.
+- Die **Tauchtiefe** ist ein Schalter (getaucht/aufgetaucht), keine Tiefe in Metern; Periskoptiefe gibt es nicht.
+- Hilfsschiffe sind **Ladung und Fähigkeiten**, kein eigenes Verfahren für Betanken auf See.
+- Alle Schiffe bleiben **Platzhalterquader** mit Werten.
