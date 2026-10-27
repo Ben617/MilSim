@@ -1,4 +1,5 @@
 #include "MilWorldSubsystem.h"
+#include "MilMinimapSubsystem.h"
 #include "MilWorldGenerator.h"
 #include "Engine/World.h"
 #include "MilRoadActor.h"
@@ -159,14 +160,18 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 			Height = Definition->Floors * Definition->FloorHeight;
 		}
 		const FVector Ground(Entry.Location.X, Entry.Location.Y, GetHeightAt(FVector(Entry.Location.X, Entry.Location.Y, 0.f)));
-		AMilStructureActor* Actor = World->SpawnActor<AMilStructureActor>(AMilStructureActor::StaticClass(),
-			FTransform(FRotator(0.f, Entry.Yaw, 0.f), Ground + FVector(0.f, 0.f, Height * 0.5f)), Params);
+		const FTransform Where(FRotator(0.f, Entry.Yaw, 0.f), Ground + FVector(0.f, 0.f, Height * 0.5f));
+		// Aufgeschoben erzeugen und die Definition **vor** FinishSpawning setzen: AMilStructureActor meldet
+		// sich in BeginPlay beim Pioniersubsystem an und braucht seine Definition dafuer. Mit einem gewoehnlichen
+		// SpawnActor lief BeginPlay, bevor die Definition stand - die erzeugten Gebaeude waren der Simulation
+		// dann unbekannt: keine Deckung, kein Schutz, kein Besetzen (Spieltest 2026-10-27).
+		AMilStructureActor* Actor = World->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
 		if (!Actor)
 		{
 			continue;
 		}
 		Actor->Definition = Definition;
-		Actor->RerunConstructionScripts();
+		Actor->FinishSpawning(Where);
 		Structures.Add(Actor);
 	}
 	// Grosse Karte (W-M3): Navmesh nur um die Rufer, Gelaende nur um die Interessenpunkte
@@ -185,6 +190,11 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
 	}
 	BuildWaterVolumes(*InDescription);
+	// Die Minimap richtet sich nach der Spielfeldgroesse - sie muss ihren Ausschnitt jetzt neu bestimmen
+	if (UMilMinimapSubsystem* Minimap = World->GetSubsystem<UMilMinimapSubsystem>())
+	{
+		Minimap->Invalidate();
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %s gebaut (%.0f x %.0f m, %d Eckpunkte, %d Strassen, %d Bauwerke)"),
 		*InDescription->GetName(), InDescription->SizeMeters().X, InDescription->SizeMeters().Y,
 		TerrainActor->NumVertices, Roads.Num(), Structures.Num());

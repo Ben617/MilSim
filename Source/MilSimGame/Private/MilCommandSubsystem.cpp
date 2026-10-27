@@ -1464,7 +1464,12 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 				double PathLength = 0.0;
 				FVector Last = Start;
 				for (const FVector& P : Points) { PathLength += FVector::Dist2D(Last, P); Last = P; }
-				const double SwimCost = PathLength + FVector::Dist2D(Last, Goal) + Swim * (1.0 / GetDefault<UMilSimSettings>()->InfantrySwimSpeedFactor - 1.0);
+				// Schwimmen kostet mehr als nur die verlorene Zeit: Es ist anstrengend, macht wehrlos und die
+				// Ausruestung leidet. Deshalb ein eigener Aufschlag statt des blossen Tempoverhaeltnisses -
+				// sonst war Schwimmen fast immer billiger als der Umweg ueber eine Bruecke, und die Soldaten
+				// gingen schnurstracks ins Wasser (Spieltest 2026-10-27).
+				const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+				const double SwimCost = PathLength + FVector::Dist2D(Last, Goal) + Swim * Settings->InfantrySwimCostFactor;
 				TArray<FVector> Crossing;
 				double CrossingCost = 0.0;
 				const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
@@ -1472,6 +1477,13 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 					&& CrossingCost < SwimCost)
 				{
 					OutWaypoints.Append(Crossing);
+					return;
+				}
+				if (Settings->InfantryMaxSwimDistance > 0.f && Swim > Settings->InfantryMaxSwimDistance)
+				{
+					// Zu weit zum Schwimmen und keine Querung: Der Weg endet am Ufer. Lieber steht der Trupp
+					// sichtbar am Wasser, als dass er unbemerkt hindurchtaucht.
+					OutWaypoints.Append(Points);
 					return;
 				}
 				Points.Add(Goal); // schwimmend ans Ziel

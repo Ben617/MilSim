@@ -185,6 +185,16 @@ public:
 
 	// Grundriss aus dem Generator (H2-M3; nur Gebaeude mit Geschossen sinnvoll), zwischengespeichert
 	const FMilBuildingLayout& GetLayout() const;
+
+	// Plaetze zum Besetzen. Ein Gebaeude mit Geschossen, dem im Asset keine eingetragen sind, bekommt die
+	// aus seinem Grundriss (Fenster, Tueren, Innenraum, Dach) - sonst koennte niemand hinein, obwohl der
+	// Generator die Plaetze kennt. Das war der Grund, warum erzeugte Ortschaften nicht zu besetzen waren
+	// (Spieltest 2026-10-27). Hand gepflegte Plaetze gehen weiterhin vor.
+	TConstArrayView<FMilStructureSlot> GetSlots() const
+	{
+		return !Slots.IsEmpty() || Floors <= 0 ? TConstArrayView<FMilStructureSlot>(Slots)
+			: TConstArrayView<FMilStructureSlot>(GetLayout().Slots);
+	}
 	// Plaetze aus dem Generator uebernehmen (Inhaltsskript, neue Gebaeudetypen)
 	UFUNCTION(BlueprintCallable, Category = "Building")
 	void ApplyGeneratedSlots();

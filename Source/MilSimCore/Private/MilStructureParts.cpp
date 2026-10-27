@@ -216,8 +216,12 @@ namespace MilSim::Parts
 			{
 				const float Sign = Side == 0 ? -1.f : 1.f;
 				// Die Platte liegt laengs X und faellt in Y ab: gekippt wird um die X-Achse (Roll), nicht um Y.
+				// Vorzeichen: In Unreal dreht positiver Roll von +Y nach -Z. Die Platte auf der Seite +Y muss
+				// also **positiv** gerollt werden, damit ihre aeussere Kante sinkt und die innere den First
+				// bildet. Mit dem umgekehrten Vorzeichen stand das Dach auf dem Kopf - zwei nach aussen
+				// ansteigende Platten, also ein V (Spieltest 2026-10-27). Geprueft in MilSim.Core.RoofGeometry.
 				OutParts.Add({ FVector(0.f, Sign * Half.Y * 0.5f, Eaves + Ridge * 0.5f),
-					FVector(Half.X * 2.f + 40.f, Slope, 15.f), 0.f, 0.f, EMaterial::Brick, EKind::Roof, Floors, -Sign * Pitch });
+					FVector(Half.X * 2.f + 40.f, Slope, 15.f), 0.f, 0.f, EMaterial::Brick, EKind::Roof, Floors, Sign * Pitch });
 			}
 		}
 		else

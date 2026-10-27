@@ -17,6 +17,15 @@ public:
 
 	// Gueltig, sobald Navmesh-Volumen oder Einheiten vorhanden sind
 	const FBox2D& GetWorldBounds();
+	// Ausschnitt und Untergrundbild verwerfen: Der Weltbauer ruft das, sobald eine Karte steht. Vorher kennt
+	// die Minimap die Spielfeldgroesse nicht - Ausschnitt **und** Bild waeren sonst dauerhaft falsch, und das
+	// Bild laege verzerrt ueber dem richtigen Ausschnitt (Spieltest 2026-10-27).
+	void Invalidate()
+	{
+		bComputed = false;
+		bTintBuilt = false;
+		SurfaceTexture = nullptr;
+	}
 	const TArray<FBox2D>& GetObstacles();
 	// Hoehe des Bodens unter einem Punkt (Strahl gegen WorldStatic), sonst 0
 	float GetGroundZ(const FVector2D& Point) const;

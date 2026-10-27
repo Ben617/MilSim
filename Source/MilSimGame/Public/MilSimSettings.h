@@ -151,6 +151,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Surface", meta = (ClampMin = "0.05", ClampMax = "1"))
 	float InfantryFordSpeedFactor = 0.6f;
 
+	// Schwimmen ist die Ausnahme, nicht der Regelweg (Spieltest 2026-10-27: "zu Fuss schwimmen sie durch").
+	// Der Aufschlag macht den Umweg ueber Bruecke oder Furt lohnend: Mit dem blossen Tempoverhaeltnis war
+	// Schwimmen fast immer billiger als jeder Umweg.
+	UPROPERTY(Config, EditAnywhere, Category = "Movement", meta = (ClampMin = "1"))
+	float InfantrySwimCostFactor = 8.f;
+
+	// Weiter als das schwimmt die Infanterie gar nicht; ohne Querung endet der Weg dann am Ufer.
+	UPROPERTY(Config, EditAnywhere, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float InfantryMaxSwimDistance = 5000.f;
+
 	// Stellungswechsel der Fahrzeugartillerie nach einem Feuerauftrag (A-M6); 0 = aus
 	UPROPERTY(Config, EditAnywhere, Category = "Fire Support", meta = (ClampMin = "0", Units = "Centimeters"))
 	float ArtilleryRelocateDistance = 20000.f;

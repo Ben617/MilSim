@@ -45,10 +45,24 @@ float UMilMinimapSubsystem::GetGroundZ(const FVector2D& Point) const
 void UMilMinimapSubsystem::Compute()
 {
 	WorldBounds = FBox2D(ForceInit);
-	for (TActorIterator<ANavMeshBoundsVolume> It(GetWorld()); It; ++It)
+	// Die Weltbeschreibung kennt die Spielfeldgroesse genau - sie geht allem anderen vor. Zuvor zaehlten nur
+	// die Navmesh-Volumen, die groesser oder kleiner sein koennen als die Karte: Die Minimap zeigte dann einen
+	// Ausschnitt, der nicht zum Spielfeld passte, und am Rand gestreckte Farben (Spieltest 2026-10-27).
+	if (const UMilWorldSubsystem* World = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr)
 	{
-		const FBox Box = It->GetComponentsBoundingBox(true);
-		WorldBounds += FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
+		if (const UMilWorldDescription* Description = World->GetDescription(); Description && Description->HeightField.IsValid())
+		{
+			const FVector2D Origin = Description->OriginCm();
+			WorldBounds = FBox2D(Origin, Origin + Description->HeightField.SizeCm());
+		}
+	}
+	if (!WorldBounds.bIsValid)
+	{
+		for (TActorIterator<ANavMeshBoundsVolume> It(GetWorld()); It; ++It)
+		{
+			const FBox Box = It->GetComponentsBoundingBox(true);
+			WorldBounds += FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
+		}
 	}
 	if (!WorldBounds.bIsValid)
 	{
@@ -99,14 +113,20 @@ UTexture2D* UMilMinimapSubsystem::GetSurfaceTexture()
 	}
 	bTintBuilt = true;
 	// Bildzeile 0 liegt oben auf dem Schirm und damit im Norden der Karte
-	TArray<FColor> Pixels;
-	Pixels.SetNumUninitialized(TintPixels * TintPixels);
 	const FVector2D Size = Bounds.Max - Bounds.Min;
-	for (int32 Y = 0; Y < TintPixels; ++Y)
+	// Das Bild bekommt das Seitenverhaeltnis der Karte: In ein Quadrat gezwaengt verliert eine lange Karte in
+	// ihrer langen Richtung die Haelfte der Aufloesung, und beim Zeichnen wird daraus ein weicher Streifen.
+	// Die laengere Seite bekommt TintPixels, die kuerzere entsprechend weniger (mindestens ein Viertel).
+	const double Longest = FMath::Max3(Size.X, Size.Y, 1.0);
+	const int32 PixelsX = FMath::Clamp(FMath::RoundToInt(TintPixels * Size.Y / Longest), TintPixels / 4, TintPixels);
+	const int32 PixelsY = FMath::Clamp(FMath::RoundToInt(TintPixels * Size.X / Longest), TintPixels / 4, TintPixels);
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(PixelsX * PixelsY);
+	for (int32 Y = 0; Y < PixelsY; ++Y)
 	{
-		for (int32 X = 0; X < TintPixels; ++X)
+		for (int32 X = 0; X < PixelsX; ++X)
 		{
-			const FVector2D At = Bounds.Min + Size * FVector2D((X + 0.5) / TintPixels, (TintPixels - 0.5 - Y) / TintPixels);
+			const FVector2D At = Bounds.Min + Size * FVector2D((X + 0.5) / PixelsX, (PixelsY - 0.5 - Y) / PixelsY);
 			const FVector Point(At.X, At.Y, 0.f);
 			FColor Color = MilSim::WorldPreview::SurfaceColorAt(World->GetSurfaceAt(Point), At);
 			// Leichte Schummerung nach der Neigung: Hänge treten hervor, die Karte wirkt nicht flaechig
@@ -118,10 +138,10 @@ UTexture2D* UMilMinimapSubsystem::GetSurfaceTexture()
 				Color.B = static_cast<uint8>(Color.B * Light);
 			}
 			Color.A = 255;
-			Pixels[Y * TintPixels + X] = Color;
+			Pixels[Y * PixelsX + X] = Color;
 		}
 	}
-	SurfaceTexture = UTexture2D::CreateTransient(TintPixels, TintPixels, PF_B8G8R8A8);
+	SurfaceTexture = UTexture2D::CreateTransient(PixelsX, PixelsY, PF_B8G8R8A8);
 	if (!SurfaceTexture)
 	{
 		return nullptr;

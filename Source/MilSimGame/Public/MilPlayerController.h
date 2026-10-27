@@ -127,6 +127,11 @@ public:
 	// Beschreibung fuer das Panel ("Breite 150 %, Schwerpunkt rechts"); leer, wenn alles im Standard steht
 	FString DescribeFormationAdjust() const;
 
+private:
+	// Nach einer Aenderung: Formationszuordnung neu berechnen lassen und Rueckmeldung geben
+	void MarkFormationChanged(const TCHAR* Message = nullptr);
+public:
+
 	// Variante des naechsten Angriffs- bzw. Marschbefehls (UT-M3). Sie gilt, bis der Spieler sie wieder
 	// umstellt - so wie die Formation, die auch gewaehlt bleibt.
 	EMilAttackVariant GetAttackVariant() const { return AttackVariant; }

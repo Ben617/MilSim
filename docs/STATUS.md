@@ -5,7 +5,20 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-27, Einheitentaktik UT-M1 bis UT-M7 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
+Stand: **2026-10-27, Spieltest-Korrekturen** (280 Tests grün). Sechs Befunde des Benutzers, jeder mit einem
+Test abgesichert, der den Fehler vorher gezeigt hätte:
+
+| Befund | Ursache | Korrektur |
+|---|---|---|
+| Schrägdächer sehen aus wie ein V | Vorzeichen des Rollwinkels vertauscht – in Unreal dreht positiver Roll von +Y nach −Z | Vorzeichen umgekehrt; Test rechnet die gedrehten Kanten nach (First 510 cm, Traufe 300 cm = Wandoberkante) |
+| Gebäude werden von Soldaten nicht erkannt | Der Weltbauer setzte die Definition **nach** dem Spawn, `BeginPlay` meldete das Bauwerk deshalb nie beim Pioniersubsystem an – **0 von 5526** Bauwerken waren bekannt | `SpawnActorDeferred` mit Definition vor `FinishSpawning`; betraf auch jede Hecke als Deckung |
+| … und sie waren nicht zu besetzen | Kein Gebäude-Asset hatte Plätze eingetragen, obwohl der Grundrissgenerator sie kennt | `UMilStructureDefinition::GetSlots()` liefert sie aus dem Grundriss (eine Schule: 54 Plätze statt 0) |
+| Fahrzeuge fahren durchs Wasser | Die Brückensuche gab es, aber ohne Treffer blieb der Weg durchs Wasser stehen | Der Weg endet am Ufer; amphibische Fahrzeuge schwimmen weiter |
+| Soldaten schwimmen durch | Schwimmen war mit Faktor 3 zu billig und gewann fast jeden Kostenvergleich gegen den Umweg | Eigener Aufschlag (`InfantrySwimCostFactor`, 8) und Höchststrecke 50 m; darüber endet der Weg ohne Querung am Ufer |
+| Einstellbare Abstände wirken nicht (UT-M7) | Die Sollplätze liegen zwischengespeichert; die Änderung markierte die Formation nicht als veraltet | `MarkFormationChanged()` stößt die Neuberechnung an. **Der Test prüfte nur die Parameter, nicht die Aufstellung** – er misst jetzt die tatsächliche Breite der Sollplätze |
+| Minimap passt nicht zur Spielfeldgröße, Ränder verzogen | Ausschnitt kam aus den Navmesh-Volumen statt aus der Weltbeschreibung; Ausschnitt und Untergrundbild wurden nur **einmal** berechnet – bei erzeugten Welten zu früh | Die Weltbeschreibung gibt die Größe vor, `Invalidate()` beim Weltbau verwirft beides; das Bild bekommt das Seitenverhältnis der Karte (154 × 256 statt 256 × 256) |
+
+Davor: **2026-10-27, Einheitentaktik UT-M1 bis UT-M7 umgesetzt** (`docs/CONCEPT_UNITTACTICS.md` §5a).
 Neu: **UT-M7** – die Formation ist je Verband einstellbar (Breite, Tiefe, Abstand als Faktoren, Schwerpunkt
 mittig/links/rechts; im Einheitenpanel bedienbar und im Spielstand), und eine **Vorschau** zeigt vor dem Klick
 mit kleinen Kreuzen, wo die Soldaten am Ziel stehen werden. Dazu die Formationstreue aus dem taktischen Profil

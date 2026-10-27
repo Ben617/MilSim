@@ -81,7 +81,10 @@ public:
 	static constexpr float FollowBackOffset = 2000.f;
 
 	// Wegplanung an Land (H2-M1: Strassenvorzug ueber UMilNavFilter_Vehicle; WeightTons: nur Bruecken mit ausreichender Traglast, 0 = alle)
-	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag(), float WeightTons = 0.f) const;
+	// bAmphibious: Ein Schwimmpanzer darf ins Wasser; jedes andere Landfahrzeug haelt am Ufer, wenn es keine
+	// tragfaehige Querung gibt (Spieltest 2026-10-27).
+	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag(),
+		float WeightTons = 0.f, bool bAmphibious = false) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
 	// Hoehenstufe der Luftfahrzeuge (C-M1); liefert die Zahl der umgestellten Luftfahrzeuge

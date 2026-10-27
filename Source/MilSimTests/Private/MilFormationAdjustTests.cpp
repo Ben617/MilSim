@@ -149,11 +149,45 @@ bool FMilFormationAdjustTest::RunTest(const FString& Parameters)
 		const FMilFormationAdjust Stored = Orgs->GetModel().GetOrgFormationAdjust(Platoon);
 		TestTrue(TEXT("am Verband gespeichert"), Stored.SpacingScale > 1.f && !Stored.IsDefault());
 
+		// Und sie kommt auch bei den Soldaten an: Die Sollplaetze muessen weiter auseinanderliegen.
+		// (Zuerst geprueft wurden nur die Parameter - die Zuordnung blieb aber zwischengespeichert, und im
+		// Spiel aenderte sich nichts. Deshalb hier die tatsaechliche Aufstellung messen, Spieltest 2026-10-27.)
+		const auto SpreadOf = [&]()
+		{
+			const FMilUnitStore& Store = Units->GetStore();
+			float MinY = TNumericLimits<float>::Max(), MaxY = TNumericLimits<float>::Lowest();
+			int32 Counted = 0;
+			for (const FMilUnitId Unit : PlatoonUnits)
+			{
+				if (const FMilUnitFormationSlot* Slot = Store.FindFormationSlot(Unit); Slot && Slot->Anchor.IsValid())
+				{
+					MinY = FMath::Min(MinY, static_cast<float>(Slot->Offset.Y));
+					MaxY = FMath::Max(MaxY, static_cast<float>(Slot->Offset.Y));
+					++Counted;
+				}
+			}
+			return Counted > 1 ? MaxY - MinY : 0.f;
+		};
+		Simulation->RunStepsImmediately(5);
+		const float SpreadWide = SpreadOf();
+		PC->ResetFormationAdjust();
+		Simulation->RunStepsImmediately(5);
+		const float SpreadNormal = SpreadOf();
+		AddInfo(FString::Printf(TEXT("Breite der Sollplaetze: eingestellt %.0f cm, zurueckgesetzt %.0f cm"), SpreadWide, SpreadNormal));
+		TestTrue(TEXT("die Plaetze liegen ueberhaupt auseinander"), SpreadNormal > 100.f);
+		TestTrue(TEXT("mit groesserem Abstand liegen sie weiter auseinander"), SpreadWide > SpreadNormal * 1.2f);
+
+		// Nach dem Zuruecksetzen noch einmal einstellen, damit die folgenden Pruefungen den Zustand sehen
+		PC->AdjustFormationSpacing(2.f);
+		PC->CycleFormationFocus();
+
 		// Zuruecksetzen
 		PC->ResetFormationAdjust();
 		TestTrue(TEXT("zurueckgesetzt"), PC->DescribeFormationAdjust().IsEmpty());
 		TestTrue(TEXT("und der Abstand ist wieder der alte"),
 			FMath::IsNearlyEqual(Formations->GetParamsForOrg(Platoon).Spacing, Before.Spacing, 1.f));
+		TestTrue(TEXT("und die Formation ist wieder so breit wie am Anfang"),
+			FMath::IsNearlyEqual(SpreadOf(), SpreadNormal, FMath::Max(SpreadNormal * 0.1f, 50.f)));
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

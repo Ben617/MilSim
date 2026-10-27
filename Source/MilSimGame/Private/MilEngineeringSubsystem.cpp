@@ -214,9 +214,9 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 	{
 		if (const FOccupant* Occupant = Occupants.Find(UnitSubsystem->GetStore().GetIdentities()[UnitIndex].Id))
 		{
-			if (Occupant->bInside && Structure.Definition->Slots.IsValidIndex(Occupant->Slot))
+			if (Occupant->bInside && Structure.Definition->GetSlots().IsValidIndex(Occupant->Slot))
 			{
-				const FMilStructureSlot& Slot = Structure.Definition->Slots[Occupant->Slot];
+				const FMilStructureSlot& Slot = Structure.Definition->GetSlots()[Occupant->Slot];
 				Factor = FMath::Clamp(Factor * MilFloorProtectionFactor(Slot.Kind, Slot.Floor, Structure.Definition->Floors), 0.f, 1.f);
 			}
 		}
@@ -263,7 +263,7 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 			for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
 			{
 				const int32 i = Store.IndexOf(Pair.Key);
-				if (i != INDEX_NONE && Pair.Value.Structure == s && Pair.Value.bInside && Structure.Definition->Slots[Pair.Value.Slot].Floor == 0)
+				if (i != INDEX_NONE && Pair.Value.Structure == s && Pair.Value.bInside && Structure.Definition->GetSlots()[Pair.Value.Slot].Floor == 0)
 				{
 					Store.GetMoraleMutable()[i].Suppression = 1.f;
 					Store.GetMoraleMutable()[i].TimeSinceSuppressed = 0.f;
@@ -1842,7 +1842,7 @@ FVector UMilEngineeringSubsystem::NearestEntrance(const FMilStructureState& Stru
 	const UMilStructureDefinition& Definition = *Structure.Definition;
 	FVector Best = Structure.Location + FRotator(0.f, Structure.Yaw, 0.f).RotateVector(FVector(-Definition.HalfExtent.X - 150.f, 0.f, 0.f));
 	double BestDistance = TNumericLimits<double>::Max();
-	for (const FMilStructureSlot& Slot : Definition.Slots)
+	for (const FMilStructureSlot& Slot : Definition.GetSlots())
 	{
 		if (Slot.Kind != EMilSlotKind::Door)
 		{
@@ -1908,9 +1908,10 @@ int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, c
 		if (Pair.Value.Structure == s) { Taken.Add(Pair.Value.Slot); }
 	}
 	TArray<TPair<float, int32>> Front, Interior, Back;
-	for (int32 k = 0; k < Definition.Slots.Num(); ++k)
+	const TConstArrayView<FMilStructureSlot> UsableSlots = Definition.GetSlots();
+	for (int32 k = 0; k < UsableSlots.Num(); ++k)
 	{
-		const FMilStructureSlot& Slot = Definition.Slots[k];
+		const FMilStructureSlot& Slot = UsableSlots[k];
 		if (Taken.Contains(k) || !IsSlotUsable(Structure, k))
 		{
 			continue;
@@ -2111,7 +2112,7 @@ void UMilEngineeringSubsystem::UpdateIndoorWalkers(float StepSeconds)
 		{
 			Occupant->Route.Reset();
 			const FMilStructureState& Structure = Structures[Occupant->Structure];
-			PlaceOccupant(i, Structure, Structure.Definition->Slots[Occupant->Slot]);
+			PlaceOccupant(i, Structure, Structure.Definition->GetSlots()[Occupant->Slot]);
 			IndoorWalkers.RemoveAtSwap(k, EAllowShrinking::No);
 		}
 	}
@@ -2187,7 +2188,7 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 			continue;
 		}
 		const FMilStructureState& Structure = Structures[Occupant.Structure];
-		const FMilStructureSlot& Slot = Structure.Definition->Slots[Occupant.Slot];
+		const FMilStructureSlot& Slot = Structure.Definition->GetSlots()[Occupant.Slot];
 		if (!Occupant.bInside)
 		{
 			// Eintreten am Eingang (bzw. dicht am Gebaeude); wer nach 3 min nicht ankommt, gibt auf
@@ -2255,7 +2256,7 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 		for (const FMilUnitId Unit : Entered)
 		{
 			const int32 i = Store.IndexOf(Unit);
-			BuildingMask[i] = Structures[Occupants[Unit].Structure].Definition->Slots[Occupants[Unit].Slot].Kind == EMilSlotKind::Interior ? 2 : 1;
+			BuildingMask[i] = Structures[Occupants[Unit].Structure].Definition->GetSlots()[Occupants[Unit].Slot].Kind == EMilSlotKind::Interior ? 2 : 1;
 			Hidden[i] = BuildingMask[i] == 2 ? 1 : 0;
 		}
 	}
@@ -2563,7 +2564,7 @@ void UMilEngineeringSubsystem::UpdateClearing()
 				{
 					continue;
 				}
-				const int32 Floor = FMath::Min(Definition.Slots[Pair.Value.Slot].Floor, FMath::Max(0, Definition.Floors - 1));
+				const int32 Floor = FMath::Min(Definition.GetSlots()[Pair.Value.Slot].Floor, FMath::Max(0, Definition.Floors - 1));
 				if (Floor == FMath::Min(Task.Floor, FMath::Max(0, Definition.Floors - 1)))
 				{
 					Defenders.Add(j);
@@ -2704,7 +2705,7 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 			continue;
 		}
 		++Remaining;
-		if (RoomOfSlot(Definition, Definition.Slots[Pair.Value.Slot]) == Room)
+		if (RoomOfSlot(Definition, Definition.GetSlots()[Pair.Value.Slot]) == Room)
 		{
 			Defenders.Add(j);
 		}
@@ -2820,11 +2821,11 @@ int32 UMilEngineeringSubsystem::GetClearingRoom(int32 Structure) const
 
 bool UMilEngineeringSubsystem::IsSlotUsable(const FMilStructureState& Structure, int32 SlotIndex) const
 {
-	if (!Structure.Definition || !Structure.Definition->Slots.IsValidIndex(SlotIndex) || Structure.bDestroyed)
+	if (!Structure.Definition || !Structure.Definition->GetSlots().IsValidIndex(SlotIndex) || Structure.bDestroyed)
 	{
 		return false;
 	}
-	const FMilStructureSlot& Slot = Structure.Definition->Slots[SlotIndex];
+	const FMilStructureSlot& Slot = Structure.Definition->GetSlots()[SlotIndex];
 	if (Slot.Floor >= Structure.GetStandingFloors() && Structure.DamageStage >= 2)
 	{
 		return false; // eingestuerztes Geschoss bzw. Dach

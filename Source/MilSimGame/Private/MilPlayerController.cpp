@@ -2321,8 +2321,7 @@ void AMilPlayerController::AdjustFormationWidth(float Factor)
 	}
 	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[Factor](FMilFormationAdjust& Adjust) { Adjust.WidthScale = FMath::Clamp(Adjust.WidthScale * Factor, 0.25f, 4.f); });
-	SetCommandFeedback(DescribeFormationAdjust());
-	CachedStatsTime = -1.0;
+	MarkFormationChanged();
 }
 
 void AMilPlayerController::AdjustFormationDepth(float Factor)
@@ -2334,8 +2333,7 @@ void AMilPlayerController::AdjustFormationDepth(float Factor)
 	}
 	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[Factor](FMilFormationAdjust& Adjust) { Adjust.DepthScale = FMath::Clamp(Adjust.DepthScale * Factor, 0.25f, 4.f); });
-	SetCommandFeedback(DescribeFormationAdjust());
-	CachedStatsTime = -1.0;
+	MarkFormationChanged();
 }
 
 void AMilPlayerController::AdjustFormationSpacing(float Factor)
@@ -2347,8 +2345,7 @@ void AMilPlayerController::AdjustFormationSpacing(float Factor)
 	}
 	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[Factor](FMilFormationAdjust& Adjust) { Adjust.SpacingScale = FMath::Clamp(Adjust.SpacingScale * Factor, 0.25f, 4.f); });
-	SetCommandFeedback(DescribeFormationAdjust());
-	CachedStatsTime = -1.0;
+	MarkFormationChanged();
 }
 
 void AMilPlayerController::CycleFormationFocus()
@@ -2363,8 +2360,7 @@ void AMilPlayerController::CycleFormationFocus()
 		Adjust.Focus = Adjust.Focus == EMilFormationFocus::Center ? EMilFormationFocus::Left
 			: Adjust.Focus == EMilFormationFocus::Left ? EMilFormationFocus::Right : EMilFormationFocus::Center;
 	});
-	SetCommandFeedback(DescribeFormationAdjust());
-	CachedStatsTime = -1.0;
+	MarkFormationChanged();
 }
 
 void AMilPlayerController::ResetFormationAdjust()
@@ -2376,8 +2372,20 @@ void AMilPlayerController::ResetFormationAdjust()
 	}
 	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[](FMilFormationAdjust& Adjust) { Adjust = FMilFormationAdjust(); });
-	SetCommandFeedback(TEXT("Formation zurueckgesetzt"));
-	CachedStatsTime = -1.0;
+	MarkFormationChanged(TEXT("Formation zurueckgesetzt"));
+}
+
+void AMilPlayerController::MarkFormationChanged(const TCHAR* Message)
+{
+	// Die Sollplaetze stehen zwischengespeichert, bis das Formationssystem sie neu berechnet. Ohne diesen
+	// Anstoss aendert sich an der Aufstellung nichts, obwohl der Wert gesetzt ist - die Knoepfe taten dann
+	// scheinbar nichts (Spieltest 2026-10-27).
+	if (UMilFormationSubsystem* Formations = GetWorld() ? GetWorld()->GetSubsystem<UMilFormationSubsystem>() : nullptr)
+	{
+		Formations->MarkDirty();
+	}
+	SetCommandFeedback(Message ? FString(Message) : DescribeFormationAdjust());
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
 }
 
 FString AMilPlayerController::DescribeFormationAdjust() const

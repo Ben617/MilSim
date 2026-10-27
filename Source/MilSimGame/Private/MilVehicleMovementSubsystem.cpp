@@ -147,7 +147,7 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		else
 		{
 			// H2-M1: Strassenvorzug und Flussquerung ueber tragfaehige Bruecken (inkl. bekannter Minenfelder, ENG-M7)
-			PlanLandPath(Transform.Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Definition->WeightTons);
+			PlanLandPath(Transform.Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Definition->WeightTons, Definition->Movement.bAmphibious);
 		}
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Goal;
@@ -473,7 +473,7 @@ bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVec
 }
 
 bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction,
-	float WeightTons) const
+	float WeightTons, bool bAmphibious) const
 {
 	ON_SCOPE_EXIT
 	{
@@ -547,6 +547,31 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		if (PlanViaBridge(From, Target, WeightTons, Via))
 		{
 			OutWaypoints = MoveTemp(Via);
+		}
+		else if (!bAmphibious)
+		{
+			// Keine tragfaehige Querung: Ein Landfahrzeug faehrt **nicht** einfach hinein. Der Weg endet am
+			// Ufer - vorher fuhren die Fahrzeuge durch das Wasser, weil der Weg unveraendert stehen blieb
+			// (Spieltest 2026-10-27). Ein amphibisches Fahrzeug schwimmt weiter.
+			UMilSurfaceSubsystem* ShoreSurfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+			int32 LastDry = INDEX_NONE;
+			for (int32 k = 0; k < OutWaypoints.Num(); ++k)
+			{
+				if (ShoreSurfaces && Water.IsValid() && ShoreSurfaces->GetSurfaceAt(OutWaypoints[k]) == Water)
+				{
+					break;
+				}
+				LastDry = k;
+			}
+			if (LastDry == INDEX_NONE)
+			{
+				OutWaypoints.Reset();	// schon der erste Punkt liegt im Wasser: gar nicht losfahren
+				UE_LOG(LogMilSimMovement, Verbose, TEXT("Fahrzeug: kein Weg ohne Wasser und keine tragfaehige Querung"));
+				return false;
+			}
+			OutWaypoints.SetNum(LastDry + 1, EAllowShrinking::No);
+			UE_LOG(LogMilSimMovement, Verbose, TEXT("Fahrzeug haelt am Ufer: keine tragfaehige Querung zum Ziel"));
 		}
 	}
 	return true;
@@ -739,7 +764,8 @@ void UMilVehicleMovementSubsystem::DriveToSlots(TConstArrayView<int32> Indices, 
 		{
 			continue; // schon am Platz (nur ausrichten)
 		}
-		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Store.GetDefinitions()[Index]->WeightTons);
+		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Store.GetDefinitions()[Index]->WeightTons,
+			Store.GetDefinitions()[Index]->Movement.bAmphibious);
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Motion.Waypoints.Last();
