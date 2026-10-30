@@ -57,3 +57,9 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Warum:** Der Vertical Slice, die 50 Verbände, Beispielaufträge, Ereignisanzeige und Lasttests verwenden nur
   C++/Slate und die bestehenden Textdaten.
 - **Merge-Hinweis:** Alle Änderungen sind normal textuell zusammenführbar; `Saved/` bleibt unversioniert.
+
+## 2026-10-30 – WK2-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Paket-/Sessionformat, Geometrie, Migration und Tests sind vollständig C++ und JSON-fähige Structs.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen; Formatversion 2 und Migrationspfade gemeinsam übernehmen.

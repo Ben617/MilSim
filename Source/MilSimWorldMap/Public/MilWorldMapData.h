@@ -25,6 +25,45 @@ struct MILSIMWORLDMAP_API FMilGeoCoordinate
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilGeoRing
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoCoordinate> Points;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilGeoPolygon
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilGeoRing Outer;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoRing> Holes;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilWorldMapSource
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Title;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString License;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceUrl;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DataDate;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Sha256;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilWorldMapIdAlias
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LegacyId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CurrentId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilWorldMapState
 {
 	GENERATED_BODY()
@@ -33,6 +72,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ShortName;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FLinearColor MapColor = FLinearColor::Gray;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
 };
 
 UENUM(BlueprintType)
@@ -103,10 +144,20 @@ struct MILSIMWORLDMAP_API FMilWorldMapRegion
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	TArray<FMilGeoCoordinate> Boundary;
 
+	// WK2-Datenmodell. Boundary bleibt nur fuer die Migration alter WK-M1-bis-M9-Pakete erhalten.
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilGeoPolygon> Polygons;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 QualityLevel = 1;
+
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	FLinearColor MapColor = FLinearColor(0.2f, 0.35f, 0.45f, 1.f);
 
 	FMilGeoCoordinate LabelPosition() const;
+	int32 PolygonCount() const { return Polygons.IsEmpty() ? (Boundary.IsEmpty() ? 0 : 1) : Polygons.Num(); }
+	const TArray<FMilGeoCoordinate>* OuterRing(int32 PolygonIndex) const;
 };
 
 USTRUCT(BlueprintType)
@@ -140,6 +191,15 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 {
 	GENERATED_BODY()
 
+	static constexpr int32 LatestFormatVersion = 2;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ReferenceDate;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	FString DisplayName;
 
@@ -160,7 +220,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 
 	bool Validate(TArray<FString>& OutErrors) const;
 	const FMilWorldMapState* FindState(FName Id) const;
+	const FMilWorldMapSource* FindSource(FName Id) const;
 	const FMilWorldMapRegion* FindRegion(FName Id) const;
+	FName ResolveAlias(FName Id) const;
 	const FMilWorldMapRegion* FindRegionAt(const FMilGeoCoordinate& Coordinate) const;
 	const FMilInfrastructureNode* FindNode(FName Id) const;
 	const FMilFrontLine* FindFrontLine(FName Id) const;
@@ -168,6 +230,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	EMilControlSide EvaluateControl(const FMilFrontLine& Front, const FMilGeoCoordinate& Position) const;
 	bool FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
 		TArray<FName>& OutNodeIds, double& OutLengthKm) const;
+	bool MigrateToLatest(FString* OutError = nullptr);
 
 	static bool FromJsonString(const FString& Json, FMilWorldMapDocument& OutDocument, FString* OutError = nullptr);
 	static bool LoadJsonFile(const FString& Filename, FMilWorldMapDocument& OutDocument, FString* OutError = nullptr);
@@ -180,6 +243,7 @@ MILSIMWORLDMAP_API FString LexToString(EMilTransportMode Mode);
 namespace MilSim::WorldMap
 {
 	MILSIMWORLDMAP_API bool PointInRegion(const FMilGeoCoordinate& Point, const FMilWorldMapRegion& Region);
+	MILSIMWORLDMAP_API bool PointInRing(const FMilGeoCoordinate& Point, const TArray<FMilGeoCoordinate>& Ring);
 
 	// Equirektangulaere Projektion fuer den ersten vertikalen Schnitt. Gespeichert werden weiter Geokoordinaten.
 	struct MILSIMWORLDMAP_API FViewTransform

@@ -68,7 +68,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = 1;
+	static constexpr int32 LatestFormatVersion = 2;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString MapPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
@@ -83,6 +87,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
+	bool MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);

@@ -29,6 +29,60 @@ bool FMilWorldMapDataTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPackageMigrationTest, "MilSim.WorldMap.Core.PackageMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPackageMigrationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Legacy;
+	FString Error;
+	TestTrue(TEXT("WK-M1-bis-M9-JSON wird weiterhin geladen"), FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Legacy, &Error));
+	TestEqual(TEXT("Legacy-Paket wird auf WK2-Format migriert"), Legacy.FormatVersion, FMilWorldMapDocument::LatestFormatVersion);
+	TestTrue(TEXT("Migration vergibt stabile Paketidentitaet"), !Legacy.PackageId.IsNone() && !Legacy.PackageRevision.IsEmpty());
+	TestTrue(TEXT("Migration erzeugt Herkunftsnachweis"), Legacy.Sources.Num() == 1 && !Legacy.Regions[0].SourceId.IsNone());
+	TestTrue(TEXT("alte Einzelgrenze wird Polygon"), Legacy.Regions[0].Polygons.Num() == 1
+		&& Legacy.Regions[0].Polygons[0].Outer.Points.Num() == Legacy.Regions[0].Boundary.Num());
+
+	FMilWorldMapSession Session;
+	Session.Initialize(Legacy, 2);
+	Session.FormatVersion = 1;
+	Session.MapPackageId = NAME_None;
+	Session.MapPackageRevision.Reset();
+	TestTrue(TEXT("alte Session wird auf Paketbindung migriert"), Session.MigrateToLatest(Legacy, &Error));
+	TestTrue(TEXT("migrierte Session ist gueltig"), Session.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Session.MapPackageId == Legacy.PackageId && Session.MapPackageRevision == Legacy.PackageRevision);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapMultiPolygonTest, "MilSim.WorldMap.Core.MultiPolygon",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapMultiPolygonTest::RunTest(const FString& Parameters)
+{
+	const FString Json = TEXT(R"json({
+		"formatVersion":2,"packageId":"package:test","packageRevision":"r1","referenceDate":"2022-01-01","displayName":"Test",
+		"sources":[{"id":"source:test","title":"Testquelle","license":"Testlizenz","url":"https://example.invalid","dataDate":"2022","sha256":"abc"}],
+		"idAliases":[{"legacy":"region:old","current":"region:new"}],
+		"states":[{"id":"state:test","name":"Teststaat","shortName":"TS","source":"source:test","sourceFeatureId":"S"}],
+		"regions":[{"id":"region:new","name":"Inselregion","state":"state:test","parent":"","level":1,
+			"source":"source:test","sourceFeatureId":"R","qualityLevel":2,
+			"polygons":[
+				{"outer":[[0,0],[0,4],[4,4],[4,0]],"holes":[[[1,1],[1,2],[2,2],[2,1]]]},
+				{"outer":[[10,10],[10,11],[11,11],[11,10]],"holes":[]}
+			]}]
+	})json");
+	FMilWorldMapDocument Document;
+	FString Error;
+	TestTrue(FString::Printf(TEXT("WK2-Paket wird geladen: %s"), *Error), FMilWorldMapDocument::FromJsonString(Json, Document, &Error));
+	const FMilWorldMapRegion* Region = Document.FindRegion(TEXT("region:old"));
+	TestTrue(TEXT("Alias loest auf stabile aktuelle ID auf"), Region && Region->Id == TEXT("region:new"));
+	TestTrue(TEXT("Punkt im ersten Polygon"), Region && MilSim::WorldMap::PointInRegion(FMilGeoCoordinate(3, 3), *Region));
+	TestFalse(TEXT("Punkt im Innenring ist ausserhalb"), Region && MilSim::WorldMap::PointInRegion(FMilGeoCoordinate(1.5, 1.5), *Region));
+	TestTrue(TEXT("Punkt auf zweiter Insel"), Region && MilSim::WorldMap::PointInRegion(FMilGeoCoordinate(10.5, 10.5), *Region));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapImportTest, "MilSim.WorldMap.Core.TextImport",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -141,7 +195,9 @@ bool FMilWorldMapValidationTest::RunTest(const FString& Parameters)
 	FMilWorldMapDocument Document = FMilWorldMapDocument::MakeMilestoneSample();
 	Document.Regions[1].Id = Document.Regions[0].Id;
 	Document.Regions[2].Boundary.SetNum(2);
+	Document.Regions[2].Polygons[0].Outer.Points.SetNum(2);
 	Document.Regions[3].Boundary[0].Latitude = 120.0;
+	Document.Regions[3].Polygons[0].Outer.Points[0].Latitude = 120.0;
 	Document.Regions[4].ParentRegionId = Document.Regions[5].Id;
 	Document.Regions[5].ParentRegionId = Document.Regions[4].Id;
 	TArray<FString> Errors;
@@ -232,7 +288,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("versioniertes, lesbares Format"), Json.Contains(TEXT("formatVersion")) && Json.Contains(TEXT("formations")));
 	FMilWorldMapSession Loaded;
 	TestTrue(FString::Printf(TEXT("Session wird geladen: %s"), *Error), FMilWorldMapSession::FromJsonString(Json, Document, Loaded, &Error));
-	TestEqual(TEXT("Formatversion bleibt erhalten"), Loaded.FormatVersion, 1);
+	TestEqual(TEXT("Formatversion bleibt erhalten"), Loaded.FormatVersion, FMilWorldMapSession::LatestFormatVersion);
 	TestEqual(TEXT("Weltzeit bleibt exakt erhalten"), Loaded.CurrentTime, Source.CurrentTime);
 	TestEqual(TEXT("Verbaende bleiben erhalten"), Loaded.Formations.Num(), Source.Formations.Num());
 	const FMilStrategicFormation* LoadedFormation = Loaded.FindFormation(TEXT("Bn.001"));
@@ -243,7 +299,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 1"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 2"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");

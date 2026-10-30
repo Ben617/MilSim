@@ -30,7 +30,9 @@ namespace
 
 void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
 {
-	FormatVersion = 1;
+	FormatVersion = LatestFormatVersion;
+	MapPackageId = Map.PackageId;
+	MapPackageRevision = Map.PackageRevision;
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FrontLines = Map.FrontLines;
@@ -55,6 +57,10 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
+	if (MapPackageId != Map.PackageId || MapPackageRevision != Map.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Weltkartenpaket oder eine andere Revision"));
+	}
 	TSet<FName> Ids;
 	for (const FMilStrategicFormation& Formation : Formations)
 	{
@@ -69,7 +75,23 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
 		}
 	}
-	return CurrentTime.GetTicks() > 0 && FormatVersion == 1 && OutErrors.IsEmpty();
+	return CurrentTime.GetTicks() > 0 && FormatVersion == LatestFormatVersion && OutErrors.IsEmpty();
+}
+
+bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
+{
+	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Nicht unterstuetzte Weltkarten-Sessionversion %d"), FormatVersion);
+		return false;
+	}
+	if (FormatVersion == 1)
+	{
+		MapPackageId = Map.PackageId;
+		MapPackageRevision = Map.PackageRevision;
+		FormatVersion = LatestFormatVersion;
+	}
+	return true;
 }
 
 FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id)
@@ -197,6 +219,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;
 	}
+	if (!Candidate.MigrateToLatest(Map, OutError)) return false;
 	TArray<FString> Errors;
 	if (!Candidate.Validate(Map, Errors))
 	{

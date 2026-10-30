@@ -36,6 +36,10 @@ Version 0.5.1. Ziel ist ein begrenztes reales Pilotgebiet mit importierten Verwa
 Grenz-/Anspruchs-/Kontrolllayern, strategischer Infrastruktur und skalierbarer Darstellung. Vor WK2-M1 stehen
 fünf Umfangsentscheidungen in §12; ohne Änderung gelten die dort genannten Standardannahmen.
 
+**WK2-M1 abgeschlossen 2026-10-30:** Paketformat 2 mit Herkunftsmanifest, Multi-Polygonen/Innenringen,
+ID-Aliasen und Migration alter Kartenpakete; Sessionformat 2 ist an Paket-ID und Revision gebunden und migriert
+alte WK-Sessions. Build und 13/13 Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M2.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

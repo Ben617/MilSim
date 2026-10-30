@@ -106,13 +106,27 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 	{
 		for (const FMilWorldMapRegion& Region : Document.Regions)
 		{
-			const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(Region.Boundary, ViewSize);
-			if (!Points.IsEmpty())
+			for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
 			{
-				const bool bSelected = Region.Id == SelectedRegionId;
-				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), Points,
-					ESlateDrawEffect::None, bSelected ? SelectedColor : Region.MapColor + BoundaryColor * 0.35f,
-					true, bSelected ? 4.f : 2.f);
+				const TArray<FMilGeoCoordinate>* Outer = Region.OuterRing(PolygonIndex);
+				if (!Outer) continue;
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(*Outer, ViewSize);
+				if (!Points.IsEmpty())
+				{
+					const bool bSelected = Region.Id == SelectedRegionId;
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), Points,
+						ESlateDrawEffect::None, bSelected ? SelectedColor : Region.MapColor + BoundaryColor * 0.35f,
+						true, bSelected ? 4.f : 2.f);
+				}
+				if (Region.Polygons.IsValidIndex(PolygonIndex))
+				{
+					for (const FMilGeoRing& Hole : Region.Polygons[PolygonIndex].Holes)
+					{
+						const TArray<FVector2D> HolePoints = ViewTransform.ProjectClosedBoundary(Hole.Points, ViewSize);
+						if (!HolePoints.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3,
+							AllottedGeometry.ToPaintGeometry(), HolePoints, ESlateDrawEffect::None, MapBackground, true, 2.f);
+					}
+				}
 			}
 			if (Region.AdministrativeLevel == 1 || ViewTransform.Zoom >= 1.35)
 			{

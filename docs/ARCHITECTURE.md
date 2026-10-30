@@ -37,6 +37,12 @@ keinen zusätzlichen Sonderpfad: Darstellung, Zeitschritt, Frontkontakt und Pers
 Session-APIs wie die Einzeltests. Der Skalierungstest hält 500 Verbände im reinen Runtime-Datenmodell und misst
 100 strategische Ticks gegen ein Budget von durchschnittlich 2 ms; Abschlussmessung WK-M9: `0,019 ms/Tick`.
 
+WK2-M1: `FMilWorldMapDocument` ist Paketformat 2 und trägt Paket-ID, Revision, Referenzdatum und ein prüfbares
+Quellenmanifest. `FMilGeoPolygon` bildet mehrere Außenringe und Innenringe ab; `Boundary` bleibt ausschließlich
+als Migrationsfeld für alte WK-Pakete erhalten. Interne IDs können über explizite Aliase migriert werden.
+`FMilWorldMapSession` Format 2 ist an Paket-ID und Revision gebunden, damit dynamischer Zustand nicht gegen eine
+unpassende statische Karte geladen wird. Alte Paket-/Sessionversion 1 wird deterministisch hochgestuft.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

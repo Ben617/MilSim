@@ -25,6 +25,8 @@ namespace
 		Result.StateId = StateId;
 		Result.MapColor = Color;
 		Result.Boundary.Append(Boundary.begin(), static_cast<int32>(Boundary.size()));
+		FMilGeoPolygon& Polygon = Result.Polygons.AddDefaulted_GetRef();
+		Polygon.Outer.Points = Result.Boundary;
 		return Result;
 	}
 
@@ -38,6 +40,28 @@ namespace
 		Out.Latitude = (*Pair)[0]->AsNumber();
 		Out.Longitude = (*Pair)[1]->AsNumber();
 		return Out.IsValid();
+	}
+
+	bool ParseRing(const TArray<TSharedPtr<FJsonValue>>& Values, FMilGeoRing& Out)
+	{
+		Out.Points.Reset();
+		for (const TSharedPtr<FJsonValue>& Value : Values)
+		{
+			FMilGeoCoordinate Coordinate;
+			if (!ParseCoordinate(Value, Coordinate)) return false;
+			Out.Points.Add(Coordinate);
+		}
+		return Out.Points.Num() >= 3;
+	}
+
+	void AddLegacySource(FMilWorldMapDocument& Document)
+	{
+		if (!Document.Sources.IsEmpty()) return;
+		FMilWorldMapSource& Source = Document.Sources.AddDefaulted_GetRef();
+		Source.Id = TEXT("source:legacy-wk");
+		Source.Title = TEXT("WK-M1-bis-M9 Legacy-Testdaten");
+		Source.License = TEXT("Projektinterne Testdaten");
+		Source.DataDate = TEXT("2026-10-30");
 	}
 
 	FLinearColor ParseColor(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, FLinearColor Fallback)
@@ -75,20 +99,43 @@ namespace
 
 FMilGeoCoordinate FMilWorldMapRegion::LabelPosition() const
 {
-	if (Boundary.IsEmpty()) return FMilGeoCoordinate();
+	const TArray<FMilGeoCoordinate>* Ring = OuterRing(0);
+	if (!Ring || Ring->IsEmpty()) return FMilGeoCoordinate();
 	double Latitude = 0.0;
 	double Longitude = 0.0;
-	for (const FMilGeoCoordinate& Coordinate : Boundary)
+	for (const FMilGeoCoordinate& Coordinate : *Ring)
 	{
 		Latitude += Coordinate.Latitude;
 		Longitude += Coordinate.Longitude;
 	}
-	return FMilGeoCoordinate(Latitude / Boundary.Num(), Longitude / Boundary.Num());
+	return FMilGeoCoordinate(Latitude / Ring->Num(), Longitude / Ring->Num());
+}
+
+const TArray<FMilGeoCoordinate>* FMilWorldMapRegion::OuterRing(int32 PolygonIndex) const
+{
+	if (!Polygons.IsEmpty())
+	{
+		return Polygons.IsValidIndex(PolygonIndex) ? &Polygons[PolygonIndex].Outer.Points : nullptr;
+	}
+	return PolygonIndex == 0 && !Boundary.IsEmpty() ? &Boundary : nullptr;
 }
 
 bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
+	if (FormatVersion != LatestFormatVersion || PackageId.IsNone() || PackageRevision.IsEmpty())
+	{
+		OutErrors.Add(TEXT("Ungueltige Weltkarten-Paketversion oder fehlende Paketidentitaet"));
+	}
+	TSet<FName> SourceIds;
+	for (const FMilWorldMapSource& Source : Sources)
+	{
+		if (Source.Id.IsNone() || SourceIds.Contains(Source.Id) || Source.Title.IsEmpty() || Source.License.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Quellen-ID: %s"), *Source.Id.ToString()));
+		}
+		SourceIds.Add(Source.Id);
+	}
 	TSet<FName> StateIds;
 	for (const FMilWorldMapState& State : States)
 	{
@@ -97,6 +144,10 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Staats-ID: %s"), *State.Id.ToString()));
 		}
 		StateIds.Add(State.Id);
+		if (!SourceIds.Contains(State.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Staat %s verweist auf unbekannte Quelle"), *State.Id.ToString()));
+		}
 	}
 	TSet<FName> Ids;
 	for (const FMilWorldMapRegion& Region : Regions)
@@ -114,18 +165,54 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 		{
 			OutErrors.Add(FString::Printf(TEXT("Region %s verweist auf unbekannten Staat %s"), *Region.Id.ToString(), *Region.StateId.ToString()));
 		}
-		if (Region.Boundary.Num() < 3)
+		if (Region.PolygonCount() < 1)
 		{
-			OutErrors.Add(FString::Printf(TEXT("Region %s hat weniger als drei Grenzpunkte"), *Region.Id.ToString()));
+			OutErrors.Add(FString::Printf(TEXT("Region %s hat keine Flaechengeometrie"), *Region.Id.ToString()));
 		}
-		for (const FMilGeoCoordinate& Coordinate : Region.Boundary)
+		for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
 		{
-			if (!Coordinate.IsValid())
+			const TArray<FMilGeoCoordinate>* Ring = Region.OuterRing(PolygonIndex);
+			if (!Ring || Ring->Num() < 3)
 			{
-				OutErrors.Add(FString::Printf(TEXT("Region %s enthaelt eine ungueltige Koordinate"), *Region.Id.ToString()));
+				OutErrors.Add(FString::Printf(TEXT("Region %s hat einen ungueltigen Aussenring"), *Region.Id.ToString()));
 				break;
 			}
+			for (const FMilGeoCoordinate& Coordinate : *Ring)
+			{
+				if (!Coordinate.IsValid())
+				{
+					OutErrors.Add(FString::Printf(TEXT("Region %s enthaelt eine ungueltige Koordinate"), *Region.Id.ToString()));
+					break;
+				}
+			}
+			if (Region.Polygons.IsValidIndex(PolygonIndex))
+			{
+				for (const FMilGeoRing& Hole : Region.Polygons[PolygonIndex].Holes)
+				{
+					if (Hole.Points.Num() < 3)
+					{
+						OutErrors.Add(FString::Printf(TEXT("Region %s hat einen ungueltigen Innenring"), *Region.Id.ToString()));
+					}
+					for (const FMilGeoCoordinate& Coordinate : Hole.Points)
+					{
+						if (!Coordinate.IsValid()) OutErrors.Add(FString::Printf(TEXT("Region %s hat ungueltige Innenringkoordinaten"), *Region.Id.ToString()));
+					}
+				}
+			}
 		}
+		if (!SourceIds.Contains(Region.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Region %s verweist auf unbekannte Quelle"), *Region.Id.ToString()));
+		}
+	}
+	TSet<FName> AliasIds;
+	for (const FMilWorldMapIdAlias& Alias : IdAliases)
+	{
+		if (Alias.LegacyId.IsNone() || Alias.CurrentId.IsNone() || Alias.LegacyId == Alias.CurrentId || AliasIds.Contains(Alias.LegacyId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger ID-Alias: %s"), *Alias.LegacyId.ToString()));
+		}
+		AliasIds.Add(Alias.LegacyId);
 	}
 	for (const FMilWorldMapRegion& Region : Regions)
 	{
@@ -199,9 +286,31 @@ const FMilWorldMapState* FMilWorldMapDocument::FindState(FName Id) const
 	return States.FindByPredicate([Id](const FMilWorldMapState& State) { return State.Id == Id; });
 }
 
+const FMilWorldMapSource* FMilWorldMapDocument::FindSource(FName Id) const
+{
+	return Sources.FindByPredicate([Id](const FMilWorldMapSource& Source) { return Source.Id == Id; });
+}
+
 const FMilWorldMapRegion* FMilWorldMapDocument::FindRegion(FName Id) const
 {
-	return Regions.FindByPredicate([Id](const FMilWorldMapRegion& Region) { return Region.Id == Id; });
+	const FName Resolved = ResolveAlias(Id);
+	return Regions.FindByPredicate([Resolved](const FMilWorldMapRegion& Region) { return Region.Id == Resolved; });
+}
+
+FName FMilWorldMapDocument::ResolveAlias(FName Id) const
+{
+	TSet<FName> Visited;
+	while (!Id.IsNone() && !Visited.Contains(Id))
+	{
+		Visited.Add(Id);
+		const FMilWorldMapIdAlias* Alias = IdAliases.FindByPredicate([Id](const FMilWorldMapIdAlias& Candidate)
+		{
+			return Candidate.LegacyId == Id;
+		});
+		if (!Alias) break;
+		Id = Alias->CurrentId;
+	}
+	return Id;
 }
 
 const FMilWorldMapRegion* FMilWorldMapDocument::FindRegionAt(const FMilGeoCoordinate& Coordinate) const
@@ -317,6 +426,40 @@ bool FMilWorldMapDocument::FindRoute(FName FromNodeId, FName ToNodeId, EMilTrans
 	return true;
 }
 
+bool FMilWorldMapDocument::MigrateToLatest(FString* OutError)
+{
+	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Nicht unterstuetzte Weltkarten-Paketversion %d"), FormatVersion);
+		return false;
+	}
+	if (FormatVersion == 1)
+	{
+		if (PackageId.IsNone()) PackageId = TEXT("package:legacy-wk-testregion");
+		if (PackageRevision.IsEmpty()) PackageRevision = TEXT("wk1-m9");
+		if (ReferenceDate.IsEmpty()) ReferenceDate = TEXT("2022-01-01");
+		AddLegacySource(*this);
+		const FName LegacySource = Sources[0].Id;
+		for (FMilWorldMapState& State : States)
+		{
+			if (State.SourceId.IsNone()) State.SourceId = LegacySource;
+			if (State.SourceFeatureId.IsEmpty()) State.SourceFeatureId = State.Id.ToString();
+		}
+		for (FMilWorldMapRegion& Region : Regions)
+		{
+			if (Region.Polygons.IsEmpty() && Region.Boundary.Num() >= 3)
+			{
+				FMilGeoPolygon& Polygon = Region.Polygons.AddDefaulted_GetRef();
+				Polygon.Outer.Points = Region.Boundary;
+			}
+			if (Region.SourceId.IsNone()) Region.SourceId = LegacySource;
+			if (Region.SourceFeatureId.IsEmpty()) Region.SourceFeatureId = Region.Id.ToString();
+		}
+		FormatVersion = LatestFormatVersion;
+	}
+	return true;
+}
+
 bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocument& OutDocument, FString* OutError)
 {
 	TSharedPtr<FJsonObject> Root;
@@ -327,9 +470,45 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 		return false;
 	}
 	FMilWorldMapDocument Parsed;
+	double Version = 1.0;
+	Root->TryGetNumberField(TEXT("formatVersion"), Version);
+	Parsed.FormatVersion = static_cast<int32>(Version);
+	FString PackageId;
+	Root->TryGetStringField(TEXT("packageId"), PackageId);
+	Parsed.PackageId = FName(*PackageId);
+	Root->TryGetStringField(TEXT("packageRevision"), Parsed.PackageRevision);
+	Root->TryGetStringField(TEXT("referenceDate"), Parsed.ReferenceDate);
 	Root->TryGetStringField(TEXT("displayName"), Parsed.DisplayName);
 
 	const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+	if (Root->TryGetArrayField(TEXT("sources"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilWorldMapSource& Source = Parsed.Sources.AddDefaulted_GetRef();
+			FString Text;
+			Object->TryGetStringField(TEXT("id"), Text); Source.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("title"), Source.Title);
+			Object->TryGetStringField(TEXT("license"), Source.License);
+			Object->TryGetStringField(TEXT("url"), Source.SourceUrl);
+			Object->TryGetStringField(TEXT("dataDate"), Source.DataDate);
+			Object->TryGetStringField(TEXT("sha256"), Source.Sha256);
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("idAliases"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilWorldMapIdAlias& Alias = Parsed.IdAliases.AddDefaulted_GetRef();
+			FString Text;
+			Object->TryGetStringField(TEXT("legacy"), Text); Alias.LegacyId = FName(*Text);
+			Object->TryGetStringField(TEXT("current"), Text); Alias.CurrentId = FName(*Text);
+		}
+	}
 	if (Root->TryGetArrayField(TEXT("states"), Values) && Values)
 	{
 		for (const TSharedPtr<FJsonValue>& Value : *Values)
@@ -341,6 +520,8 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			Object->TryGetStringField(TEXT("name"), State.DisplayName);
 			Object->TryGetStringField(TEXT("shortName"), State.ShortName);
 			State.MapColor = ParseColor(Object, TEXT("color"), FLinearColor::Gray);
+			FString SourceText; Object->TryGetStringField(TEXT("source"), SourceText); State.SourceId = FName(*SourceText);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), State.SourceFeatureId);
 		}
 	}
 	if (Root->TryGetArrayField(TEXT("regions"), Values) && Values)
@@ -356,6 +537,9 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			Text.Reset(); Object->TryGetStringField(TEXT("parent"), Text); Region.ParentRegionId = FName(*Text);
 			double Level = 1.0; Object->TryGetNumberField(TEXT("level"), Level); Region.AdministrativeLevel = static_cast<int32>(Level);
 			Region.MapColor = ParseColor(Object, TEXT("color"), FLinearColor(0.3f, 0.4f, 0.5f, 1.f));
+			FString SourceText; Object->TryGetStringField(TEXT("source"), SourceText); Region.SourceId = FName(*SourceText);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), Region.SourceFeatureId);
+			double Quality = 1.0; Object->TryGetNumberField(TEXT("qualityLevel"), Quality); Region.QualityLevel = static_cast<int32>(Quality);
 			const TArray<TSharedPtr<FJsonValue>>* Boundary = nullptr;
 			if (Object->TryGetArrayField(TEXT("boundary"), Boundary) && Boundary)
 			{
@@ -363,6 +547,31 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 				{
 					FMilGeoCoordinate Coordinate;
 					if (ParseCoordinate(Point, Coordinate)) Region.Boundary.Add(Coordinate);
+				}
+			}
+			const TArray<TSharedPtr<FJsonValue>>* Polygons = nullptr;
+			if (Object->TryGetArrayField(TEXT("polygons"), Polygons) && Polygons)
+			{
+				for (const TSharedPtr<FJsonValue>& PolygonValue : *Polygons)
+				{
+					const TSharedPtr<FJsonObject> PolygonObject = PolygonValue->AsObject();
+					if (!PolygonObject) continue;
+					const TArray<TSharedPtr<FJsonValue>>* Outer = nullptr;
+					if (!PolygonObject->TryGetArrayField(TEXT("outer"), Outer) || !Outer) continue;
+					FMilGeoPolygon Polygon;
+					if (!ParseRing(*Outer, Polygon.Outer)) continue;
+					const TArray<TSharedPtr<FJsonValue>>* Holes = nullptr;
+					if (PolygonObject->TryGetArrayField(TEXT("holes"), Holes) && Holes)
+					{
+						for (const TSharedPtr<FJsonValue>& HoleValue : *Holes)
+						{
+							const TArray<TSharedPtr<FJsonValue>>* HolePoints = nullptr;
+							if (!HoleValue->TryGetArray(HolePoints) || !HolePoints) continue;
+							FMilGeoRing Hole;
+							if (ParseRing(*HolePoints, Hole)) Polygon.Holes.Add(MoveTemp(Hole));
+						}
+					}
+					Region.Polygons.Add(MoveTemp(Polygon));
 				}
 			}
 		}
@@ -421,6 +630,7 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			}
 		}
 	}
+	if (!Parsed.MigrateToLatest(OutError)) return false;
 	TArray<FString> Errors;
 	if (!Parsed.Validate(Errors))
 	{
@@ -445,6 +655,7 @@ bool FMilWorldMapDocument::LoadJsonFile(const FString& Filename, FMilWorldMapDoc
 FMilWorldMapDocument FMilWorldMapDocument::MakeMilestoneSample()
 {
 	FMilWorldMapDocument Result;
+	Result.FormatVersion = 1;
 	Result.DisplayName = TEXT("WK-Testregion");
 	Result.States = {
 		MakeState(TEXT("Nordmark"), TEXT("Nordmark"), TEXT("NM"), FLinearColor(0.18f, 0.35f, 0.55f, 1.f)),
@@ -472,6 +683,7 @@ FMilWorldMapDocument FMilWorldMapDocument::MakeMilestoneSample()
 	Front.SideBStateId = TEXT("Suedrepublik");
 	Front.Points = {{49.6, 8.7}, {49.3, 10.8}, {49.4, 12.8}};
 	Front.ContestedWidthKm = 18.0;
+	Result.MigrateToLatest();
 	return Result;
 }
 
@@ -503,14 +715,14 @@ FString LexToString(EMilTransportMode Mode)
 	}
 }
 
-bool MilSim::WorldMap::PointInRegion(const FMilGeoCoordinate& Point, const FMilWorldMapRegion& Region)
+bool MilSim::WorldMap::PointInRing(const FMilGeoCoordinate& Point, const TArray<FMilGeoCoordinate>& Ring)
 {
 	bool bInside = false;
-	const int32 Count = Region.Boundary.Num();
+	const int32 Count = Ring.Num();
 	for (int32 I = 0, J = Count - 1; I < Count; J = I++)
 	{
-		const FMilGeoCoordinate& A = Region.Boundary[I];
-		const FMilGeoCoordinate& B = Region.Boundary[J];
+		const FMilGeoCoordinate& A = Ring[I];
+		const FMilGeoCoordinate& B = Ring[J];
 		const bool bCrosses = (A.Latitude > Point.Latitude) != (B.Latitude > Point.Latitude);
 		if (bCrosses)
 		{
@@ -523,6 +735,29 @@ bool MilSim::WorldMap::PointInRegion(const FMilGeoCoordinate& Point, const FMilW
 		}
 	}
 	return bInside;
+}
+
+bool MilSim::WorldMap::PointInRegion(const FMilGeoCoordinate& Point, const FMilWorldMapRegion& Region)
+{
+	for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
+	{
+		const TArray<FMilGeoCoordinate>* Outer = Region.OuterRing(PolygonIndex);
+		if (!Outer || !PointInRing(Point, *Outer)) continue;
+		bool bInsideHole = false;
+		if (Region.Polygons.IsValidIndex(PolygonIndex))
+		{
+			for (const FMilGeoRing& Hole : Region.Polygons[PolygonIndex].Holes)
+			{
+				if (PointInRing(Point, Hole.Points))
+				{
+					bInsideHole = true;
+					break;
+				}
+			}
+		}
+		if (!bInsideHole) return true;
+	}
+	return false;
 }
 
 FVector2D MilSim::WorldMap::FViewTransform::GeoToScreen(const FMilGeoCoordinate& Coordinate, const FVector2D& ViewSize) const

@@ -235,7 +235,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
-| **WK2-M1 Datenvertrag und Herkunft** | versioniertes Paket, Multi-Polygon-Geometrie, stabile IDs, Quellenmanifest, Paket-/Session-Migration | synthetische Pakete importieren, Fehler vollständig melden, alte WK-Session laden |
+| **WK2-M1 Datenvertrag und Herkunft – umgesetzt** | versioniertes Paket, Multi-Polygon-Geometrie, stabile IDs, Quellenmanifest, Paket-/Session-Migration | synthetische Pakete importieren, Fehler vollständig melden, alte WK-Session laden |
 | **WK2-M2 Pilotregionen und Küsten** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
 | **WK2-M3 Grenzen, Ansprüche und Kontrolle** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
 | **WK2-M4 Strategische Infrastruktur** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
@@ -284,3 +284,19 @@ Für den Start von WK2-M1 sind noch folgende Benutzerentscheidungen sinnvoll:
 Ohne abweichende Entscheidung gilt für die technische Planung: Deutschland und direkte Nachbarstaaten,
 Referenzstand 2022, Ebene 2 nur im Testkorridor, reale Ortsnamen und ein dokumentierter Szenariostand mit getrennten
 Anspruchs- und Kontrolllayern.
+
+## 13. Umsetzungsstand
+
+### WK2-M1 – Datenvertrag und Herkunft
+
+Umgesetzt am 2026-10-30:
+
+- Weltkarten-Paketformat 2 mit Paket-ID, Revision und Referenzdatum;
+- Quellenmanifest mit Titel, Lizenz, URL, Datenstand und Prüfsumme;
+- Multi-Polygone mit Inseln und Innenringen, ohne spielmechanische Kacheln;
+- stabile ID-Aliase für umbenannte Objekte;
+- automatische Migration des WK-M1-bis-M9-Einzelringformats;
+- Sessionformat 2 mit Bindung an Paket-ID und Revision sowie Migration alter Sessionversion 1;
+- Slate-Darstellung und Punktabfrage für Multi-Polygone und Innenringe;
+- Build erfolgreich, 13/13 Weltkarten-Kerntests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
