@@ -1,6 +1,7 @@
 #include "SMilWorldMap.h"
 
 #include "InputCoreTypes.h"
+#include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -361,6 +362,18 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			[
 				ToolButton(TEXT("Pause"), [this]() { TogglePause(); })
 			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Speichern"), [this]() { SaveSession(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Laden"), [this]() { LoadSession(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Pruefen"), [this]() { ValidateSession(); })
+			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
@@ -499,4 +512,43 @@ void SMilWorldMap::TogglePause()
 {
 	Session.bPaused = !Session.bPaused;
 	Status = Session.bPaused ? TEXT("Strategische Zeit pausiert.") : TEXT("Strategische Zeit laeuft.");
+}
+
+FString SMilWorldMap::SessionFilePath() const
+{
+	return FPaths::ProjectSavedDir() / TEXT("WorldMap/WorldMap_QuickSave.json");
+}
+
+void SMilWorldMap::SaveSession()
+{
+	IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir() / TEXT("WorldMap")), true);
+	FString Error;
+	Status = Session.SaveJsonFile(SessionFilePath(), &Error)
+		? FString::Printf(TEXT("WK-M8: Session gespeichert (%d Verbaende)."), Session.Formations.Num())
+		: Error;
+}
+
+void SMilWorldMap::LoadSession()
+{
+	FMilWorldMapSession Loaded;
+	FString Error;
+	if (!FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, Loaded, &Error))
+	{
+		Status = Error;
+		return;
+	}
+	Session = MoveTemp(Loaded);
+	SelectedFormationId = NAME_None;
+	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	Status = FString::Printf(TEXT("WK-M8: Session geladen (%d Verbaende, %d Ereignisse)."),
+		Session.Formations.Num(), Session.Events.Num());
+}
+
+void SMilWorldMap::ValidateSession()
+{
+	TArray<FString> Errors;
+	Status = Session.Validate(Document, Errors)
+		? FString::Printf(TEXT("WK-M8: Karte und Session gueltig; %d Verbaende, %d Fronten."),
+			Session.Formations.Num(), Session.FrontLines.Num())
+		: FString::Printf(TEXT("Sessionfehler: %s"), *FString::Join(Errors, TEXT("; ")));
 }

@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 
@@ -206,6 +207,52 @@ bool FMilWorldMapStrategicContactTest::RunTest(const FString& Parameters)
 	{
 		return Event.FormationId == TEXT("Bn.004") && Event.EventType == TEXT("Contact");
 	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapSessionPersistenceTest, "MilSim.WorldMap.Core.SessionPersistence",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession Source;
+	Source.Initialize(Document, 12);
+	Source.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error);
+	Source.AdvanceHours(Document, 2.75);
+	FString Json;
+	TestTrue(TEXT("Session wird als JSON serialisiert"), Source.ToJsonString(Json, &Error));
+	TestTrue(TEXT("versioniertes, lesbares Format"), Json.Contains(TEXT("formatVersion")) && Json.Contains(TEXT("formations")));
+	FMilWorldMapSession Loaded;
+	TestTrue(FString::Printf(TEXT("Session wird geladen: %s"), *Error), FMilWorldMapSession::FromJsonString(Json, Document, Loaded, &Error));
+	TestEqual(TEXT("Formatversion bleibt erhalten"), Loaded.FormatVersion, 1);
+	TestEqual(TEXT("Weltzeit bleibt exakt erhalten"), Loaded.CurrentTime, Source.CurrentTime);
+	TestEqual(TEXT("Verbaende bleiben erhalten"), Loaded.Formations.Num(), Source.Formations.Num());
+	const FMilStrategicFormation* LoadedFormation = Loaded.FindFormation(TEXT("Bn.001"));
+	const FMilStrategicFormation* SourceFormation = Source.FindFormation(TEXT("Bn.001"));
+	TestTrue(TEXT("laufender Auftrag und Position bleiben erhalten"), LoadedFormation && SourceFormation
+		&& LoadedFormation->MovementState == SourceFormation->MovementState
+		&& LoadedFormation->Order.RouteNodeIds == SourceFormation->Order.RouteNodeIds
+		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
+		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
+
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 1"), TEXT("\"formatVersion\": 99"));
+	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
+
+	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
+	const FString SaveFile = SaveDirectory / TEXT("WorldMapSessionTest.json");
+	IFileManager::Get().MakeDirectory(*SaveDirectory, true);
+	TestTrue(TEXT("Session wird als Datei gespeichert"), Source.SaveJsonFile(SaveFile, &Error));
+	FMilWorldMapSession FileLoaded;
+	TestTrue(TEXT("Sessiondatei wird geladen und geprueft"), FMilWorldMapSession::LoadJsonFile(SaveFile, Document, FileLoaded, &Error));
+	TestEqual(TEXT("Datei-Roundtrip behaelt Verbandzahl"), FileLoaded.Formations.Num(), Source.Formations.Num());
+	IFileManager::Get().Delete(*SaveFile, false, true, true);
 	return true;
 }
 

@@ -77,10 +77,16 @@ deterministische Bewegung entlang des Verkehrsgraphen; fortschaltbare, pausierba
 Ein Frontkontakt hält einen Verband an und erzeugt nur ein strategisches Ereignis. Eine Gefechtsberechnung oder
 ein Battle-Package wird ausdrücklich nicht gestartet.
 
-### WK-M8 und WK-M9
+### WK-M8 – Speichern, Laden und Entwicklungswerkzeuge
 
-Anschließend Speichern/Laden und Entwicklungswerkzeuge; zum Abschluss ein regionaler vertikaler Schnitt mit
-50 sichtbaren Verbänden und Lastprüfung. Gefechtsberechnung bleibt ein eigenes späteres Kapitel.
+Umgesetzt: versioniertes JSON für den veränderlichen Sessionzustand, geprüftes Laden über einen temporären
+Kandidaten sowie Bedienknöpfe für Speichern, Laden und Validieren. Der statische Kartendatensatz wird nicht in
+jeden Spielstand dupliziert. Zeitwerte werden als `FDateTime` verlustfrei textuell serialisiert.
+
+### WK-M9
+
+Zum Abschluss folgt ein regionaler vertikaler Schnitt mit 50 sichtbaren Verbänden und Lastprüfung.
+Gefechtsberechnung bleibt ein eigenes späteres Kapitel.
 
 ## 4. Ergebnis WK-M1 bis WK-M3
 
@@ -145,4 +151,15 @@ Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
 - Beispielaufträge, Zeitschritt `+6 h` und Halt bei Frontkontakt ohne Combat-Abhängigkeit;
 - Automationstests für deterministische Bewegung und strategischen Frontkontakt;
 - UE-5.7.4-Build und acht Weltkarten-Kerntests erfolgreich;
+- keine Änderung an `.uasset` oder `.umap`.
+
+## 8. Ergebnis WK-M8
+
+- versioniertes Session-JSON mit Weltzeit, dynamischen Fronten, Verbänden, Aufträgen und Ereignissen;
+- Validierung gegen den statischen Kartendatensatz vor Übernahme eines geladenen Zustands;
+- Schnellspielstand unter `Saved/WorldMap/WorldMap_QuickSave.json`;
+- Kartenwerkzeuge `Speichern`, `Laden` und `Pruefen`;
+- In-Memory- und Datei-Roundtrip einschließlich exakter Weltzeit und laufendem Marschauftrag getestet;
+- unbekannte Formatversionen werden abgelehnt;
+- UE-5.7.4-Build und neun Weltkarten-Kerntests erfolgreich;
 - keine Änderung an `.uasset` oder `.umap`.

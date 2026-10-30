@@ -85,4 +85,8 @@ private:
 	void ShiftExampleFront();
 	void AdvanceSixHours();
 	void TogglePause();
+	void SaveSession();
+	void LoadSession();
+	void ValidateSession();
+	FString SessionFilePath() const;
 };

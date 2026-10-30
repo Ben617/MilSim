@@ -43,3 +43,10 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Binärdateien verändert:** keine.
 - **Warum:** Verbände, Weltzeit, Bewegung, Ereignisse, Darstellung und Tests sind vollständig C++/Slate.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen; Build- und Testausgaben bleiben ignoriert.
+
+## 2026-10-30 – WK-M8, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Session-Persistenz, Validierung und Werkzeuge sind C++/Slate; der Spielstand selbst ist JSON unter
+  `Saved/` und wird nicht versioniert.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen; keine lokale Schnellspielstandsdatei übernehmen.

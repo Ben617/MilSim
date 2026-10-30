@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M7)
+## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M8)
 
 `MilSimWorldMap` ist ein eigenes Runtime-Modul für Geodaten, Projektion und Slate-Darstellung. Es hängt nur von
 Core, CoreUObject, InputCore, Json, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
@@ -27,6 +27,11 @@ Verbände, Marschaufträge und Ereignisse. `FMilStrategicFormation` bewegt sich 
 des Verkehrsgraphs. Frontkontakt erzeugt den Zustand `Blocked` und ein Ereignis; das Modul kennt weiterhin kein
 Combat-System. `SMilWorldMapView` erhält eine Momentaufnahme der Session und zeichnet die Verbände ohne Actors.
 
+WK-M8: `FJsonObjectConverter` serialisiert die Session in ein versioniertes JSON. Statische Kartenobjekte bleiben
+im Karten-JSON und werden beim Laden zur Referenzprüfung verwendet. Erst ein vollständig deserialisierter und
+validierter Kandidat ersetzt die laufende Session; unbekannte Formatversionen werden abgelehnt. `FDateTime`
+verhindert Genauigkeitsverlust bei Zeitwerten. Schnellspielstände liegen bewusst unter `Saved/WorldMap`.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 
@@ -39,7 +44,7 @@ Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs
 | Modul | Typ | Abhängigkeiten | Inhalt |
 |---|---|---|---|
 | `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
-| `MilSimWorldMap` | Runtime | Core, CoreUObject, InputCore, Json, Slate, SlateCore | Strategische Geodaten, Verwaltungshierarchie, Infrastruktur- und Verkehrsgraph, Fronten, strategische Verbände/Weltzeit, Projektion und Kartenoberfläche; keine Gefechtsabhängigkeit. |
+| `MilSimWorldMap` | Runtime | Core, CoreUObject, InputCore, Json, JsonUtilities, Slate, SlateCore | Strategische Geodaten, Verwaltungshierarchie, Infrastruktur- und Verkehrsgraph, Fronten, strategische Verbände/Weltzeit, JSON-Persistenz, Projektion und Kartenoberfläche; keine Gefechtsabhängigkeit. |
 | `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, NavigationSystem, MilSimCore; privat Slate, SlateCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Befehle, Bewegung, Debug-UI. |
 | `MilSimEditor` | Editor | UnrealEd, NavigationSystem | Editor-Hilfen für Python-Skripte (`UMilSimEditorLibrary`, z. B. NavMeshBoundsVolume mit Brush anlegen). |
 | `MilSimTests` | Editor | MilSimCore, MilSimGame, UnrealEd, NavigationSystem | Automation-Tests unter `MilSim.*`, inkl. PIE-Integrationstest. |

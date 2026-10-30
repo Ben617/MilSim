@@ -31,7 +31,7 @@ struct MILSIMWORLDMAP_API FMilStrategicOrder
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> RouteNodeIds;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SegmentIndex = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double SegmentProgressKm = 0.0;
-	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 IssuedAtTicks = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime IssuedAt;
 
 	bool IsValid() const { return !DestinationNodeId.IsNone() && RouteNodeIds.Num() >= 2; }
 };
@@ -57,7 +57,7 @@ struct MILSIMWORLDMAP_API FMilStrategicEvent
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 TimeTicks = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime Time;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EventType;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Message;
@@ -69,13 +69,13 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = 1;
-	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 CurrentTimeTicks = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 
-	FDateTime GetCurrentTime() const { return FDateTime(CurrentTimeTicks); }
+	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
 	bool Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const;
 	FMilStrategicFormation* FindFormation(FName Id);
@@ -83,6 +83,12 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
+	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicMovementState State);

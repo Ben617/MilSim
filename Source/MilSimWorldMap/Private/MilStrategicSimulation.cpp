@@ -1,5 +1,8 @@
 #include "MilStrategicSimulation.h"
 
+#include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+
 namespace
 {
 	const FMilTransportLink* FindLink(const FMilWorldMapDocument& Map, FName A, FName B, EMilTransportMode Mode)
@@ -18,7 +21,7 @@ namespace
 	void AddEvent(FMilWorldMapSession& Session, const FMilStrategicFormation& Formation, FName Type, const TCHAR* Message)
 	{
 		FMilStrategicEvent& Event = Session.Events.AddDefaulted_GetRef();
-		Event.TimeTicks = Session.CurrentTimeTicks;
+		Event.Time = Session.CurrentTime;
 		Event.FormationId = Formation.Id;
 		Event.EventType = Type;
 		Event.Message = Message;
@@ -28,7 +31,7 @@ namespace
 void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
 {
 	FormatVersion = 1;
-	CurrentTimeTicks = FDateTime(2022, 1, 1, 6, 0).GetTicks();
+	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FrontLines = Map.FrontLines;
 	Formations.Reset();
@@ -66,7 +69,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
 		}
 	}
-	return CurrentTimeTicks > 0 && OutErrors.IsEmpty();
+	return CurrentTime.GetTicks() > 0 && FormatVersion == 1 && OutErrors.IsEmpty();
 }
 
 FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id)
@@ -100,7 +103,7 @@ bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName Forma
 	Formation->Order.RouteNodeIds = MoveTemp(Route);
 	Formation->Order.SegmentIndex = 0;
 	Formation->Order.SegmentProgressKm = 0.0;
-	Formation->Order.IssuedAtTicks = CurrentTimeTicks;
+	Formation->Order.IssuedAt = CurrentTime;
 	Formation->MovementState = EMilStrategicMovementState::Moving;
 	return true;
 }
@@ -108,7 +111,7 @@ bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName Forma
 void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double Hours)
 {
 	if (bPaused || Hours <= 0.0) return;
-	CurrentTimeTicks += FTimespan::FromHours(Hours).GetTicks();
+	CurrentTime += FTimespan::FromHours(Hours);
 	for (FMilStrategicFormation& Formation : Formations)
 	{
 		if (Formation.MovementState != EMilStrategicMovementState::Moving || !Formation.Order.IsValid()) continue;
@@ -173,6 +176,59 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double H
 			}
 		}
 	}
+}
+
+bool FMilWorldMapSession::ToJsonString(FString& OutJson, FString* OutError) const
+{
+	if (!FJsonObjectConverter::UStructToJsonObjectString(*this, OutJson, 0, 0, 0, nullptr, true))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Session konnte nicht in JSON umgewandelt werden");
+		return false;
+	}
+	return true;
+}
+
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, true))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"), *FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
+bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
+{
+	FString Json;
+	if (!ToJsonString(Json, OutError)) return false;
+	if (!FFileHelper::SaveStringToFile(Json, *Filename, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht geschrieben werden: %s"), *Filename);
+		return false;
+	}
+	return true;
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)
