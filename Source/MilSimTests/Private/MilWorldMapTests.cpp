@@ -42,9 +42,38 @@ bool FMilWorldMapImportTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("acht Verwaltungsregionen importiert"), Document.Regions.Num(), 8);
 	TestEqual(TEXT("neun Infrastrukturpunkte importiert"), Document.InfrastructureNodes.Num(), 9);
 	TestEqual(TEXT("elf Verkehrsverbindungen importiert"), Document.TransportLinks.Num(), 11);
+	TestEqual(TEXT("eine dynamische Front importiert"), Document.FrontLines.Num(), 1);
 	const FMilWorldMapRegion* District = Document.FindRegion(TEXT("Mittelbund.Sued.Nordkreis"));
 	TestTrue(TEXT("zweite Verwaltungsebene mit Oberregion"), District && District->AdministrativeLevel == 2
 		&& District->ParentRegionId == TEXT("Mittelbund.Sued") && District->StateId == TEXT("Mittelbund"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapFrontTest, "MilSim.WorldMap.Core.DynamicFront",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapFrontTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	const FMilFrontLine* Front = Document.FindFrontLine(TEXT("Front.Sued"));
+	if (!TestNotNull(TEXT("Front vorhanden"), Front)) return true;
+	const FMilWorldMapRegion* CrossedRegion = Document.FindRegionAt(Front->Points[1]);
+	TestNotNull(TEXT("Front durchschneidet eine Verwaltungsregion"), CrossedRegion);
+	TestEqual(TEXT("Nordseite gehoert Seite A"), Document.EvaluateControl(*Front, FMilGeoCoordinate(50.0, 10.8)), EMilControlSide::SideA);
+	TestEqual(TEXT("Suedseite gehoert Seite B"), Document.EvaluateControl(*Front, FMilGeoCoordinate(48.8, 10.8)), EMilControlSide::SideB);
+	TestEqual(TEXT("Frontbereich ist umkaempft"), Document.EvaluateControl(*Front, Front->Points[1]), EMilControlSide::Contested);
+	const FMilGeoCoordinate Before = Front->Points[1];
+	TestTrue(TEXT("Frontpunkt dynamisch verschoben"), Document.MoveFrontPoint(Front->Id, 1,
+		FMilGeoCoordinate(Before.Latitude + 0.1, Before.Longitude)));
+	Front = Document.FindFrontLine(TEXT("Front.Sued"));
+	TestTrue(TEXT("Revision und Ort fortgeschrieben"), Front && Front->Revision == 1
+		&& FMath::IsNearlyEqual(Front->Points[1].Latitude, Before.Latitude + 0.1));
 	return true;
 }
 

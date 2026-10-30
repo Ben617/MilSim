@@ -178,6 +178,19 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 		}
 		LinkIds.Add(Link.Id);
 	}
+	TSet<FName> FrontIds;
+	for (const FMilFrontLine& Front : FrontLines)
+	{
+		bool bCoordinatesValid = Front.Points.Num() >= 2;
+		for (const FMilGeoCoordinate& Point : Front.Points) bCoordinatesValid &= Point.IsValid();
+		if (Front.Id.IsNone() || FrontIds.Contains(Front.Id) || !StateIds.Contains(Front.SideAStateId)
+			|| !StateIds.Contains(Front.SideBStateId) || Front.SideAStateId == Front.SideBStateId
+			|| !bCoordinatesValid || Front.ContestedWidthKm < 0.0)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontlinie: %s"), *Front.Id.ToString()));
+		}
+		FrontIds.Add(Front.Id);
+	}
 	return OutErrors.IsEmpty();
 }
 
@@ -206,6 +219,47 @@ const FMilWorldMapRegion* FMilWorldMapDocument::FindRegionAt(const FMilGeoCoordi
 const FMilInfrastructureNode* FMilWorldMapDocument::FindNode(FName Id) const
 {
 	return InfrastructureNodes.FindByPredicate([Id](const FMilInfrastructureNode& Node) { return Node.Id == Id; });
+}
+
+const FMilFrontLine* FMilWorldMapDocument::FindFrontLine(FName Id) const
+{
+	return FrontLines.FindByPredicate([Id](const FMilFrontLine& Front) { return Front.Id == Id; });
+}
+
+bool FMilWorldMapDocument::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition)
+{
+	FMilFrontLine* Front = FrontLines.FindByPredicate([FrontId](const FMilFrontLine& Candidate) { return Candidate.Id == FrontId; });
+	if (!Front || !Front->Points.IsValidIndex(PointIndex) || !NewPosition.IsValid()) return false;
+	Front->Points[PointIndex] = NewPosition;
+	++Front->Revision;
+	return true;
+}
+
+EMilControlSide FMilWorldMapDocument::EvaluateControl(const FMilFrontLine& Front, const FMilGeoCoordinate& Position) const
+{
+	if (Front.Points.Num() < 2 || !Position.IsValid()) return EMilControlSide::Contested;
+	double BestDistanceKm = TNumericLimits<double>::Max();
+	double BestCross = 0.0;
+	for (int32 Index = 1; Index < Front.Points.Num(); ++Index)
+	{
+		const FMilGeoCoordinate& AGeo = Front.Points[Index - 1];
+		const FMilGeoCoordinate& BGeo = Front.Points[Index];
+		const double CosLatitude = FMath::Cos(FMath::DegreesToRadians((AGeo.Latitude + BGeo.Latitude + Position.Latitude) / 3.0));
+		const FVector2D A(AGeo.Longitude * CosLatitude, AGeo.Latitude);
+		const FVector2D B(BGeo.Longitude * CosLatitude, BGeo.Latitude);
+		const FVector2D P(Position.Longitude * CosLatitude, Position.Latitude);
+		const FVector2D Segment = B - A;
+		const double Denominator = FMath::Max(Segment.SizeSquared(), UE_DOUBLE_SMALL_NUMBER);
+		const double T = FMath::Clamp(FVector2D::DotProduct(P - A, Segment) / Denominator, 0.0, 1.0);
+		const double DistanceKm = FVector2D::Distance(P, A + Segment * T) * 111.32;
+		if (DistanceKm < BestDistanceKm)
+		{
+			BestDistanceKm = DistanceKm;
+			BestCross = Segment.X * (P.Y - A.Y) - Segment.Y * (P.X - A.X);
+		}
+	}
+	if (BestDistanceKm <= Front.ContestedWidthKm * 0.5) return EMilControlSide::Contested;
+	return BestCross >= 0.0 ? EMilControlSide::SideA : EMilControlSide::SideB;
 }
 
 bool FMilWorldMapDocument::FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
@@ -344,6 +398,29 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			Object->TryGetBoolField(TEXT("blocked"), Link.bBlocked);
 		}
 	}
+	if (Root->TryGetArrayField(TEXT("frontLines"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilFrontLine& Front = Parsed.FrontLines.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("id"), Text); Front.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("sideA"), Text); Front.SideAStateId = FName(*Text);
+			Object->TryGetStringField(TEXT("sideB"), Text); Front.SideBStateId = FName(*Text);
+			Object->TryGetNumberField(TEXT("contestedWidthKm"), Front.ContestedWidthKm);
+			double Revision = 0.0; Object->TryGetNumberField(TEXT("revision"), Revision); Front.Revision = static_cast<int32>(Revision);
+			const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
+			if (Object->TryGetArrayField(TEXT("points"), Points) && Points)
+			{
+				for (const TSharedPtr<FJsonValue>& Point : *Points)
+				{
+					FMilGeoCoordinate Coordinate;
+					if (ParseCoordinate(Point, Coordinate)) Front.Points.Add(Coordinate);
+				}
+			}
+		}
+	}
 	TArray<FString> Errors;
 	if (!Parsed.Validate(Errors))
 	{
@@ -389,6 +466,12 @@ FMilWorldMapDocument FMilWorldMapDocument::MakeMilestoneSample()
 		MakeRegion(TEXT("Suedrepublik.Ost"), TEXT("Suedrepublik - Ostbezirk"), TEXT("Suedrepublik"), FLinearColor(0.48f, 0.25f, 0.38f, 1.f),
 			{{48.2, 10.9}, {49.2, 13.0}, {48.1, 14.0}, {47.1, 12.8}, {47.3, 10.2}})
 	};
+	FMilFrontLine& Front = Result.FrontLines.AddDefaulted_GetRef();
+	Front.Id = TEXT("Front.Sued");
+	Front.SideAStateId = TEXT("Mittelbund");
+	Front.SideBStateId = TEXT("Suedrepublik");
+	Front.Points = {{49.6, 8.7}, {49.3, 10.8}, {49.4, 12.8}};
+	Front.ContestedWidthKm = 18.0;
 	return Result;
 }
 

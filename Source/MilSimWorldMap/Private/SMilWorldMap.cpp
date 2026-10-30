@@ -142,7 +142,22 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			}
 		}
 	}
-	return LayerId + 5;
+	if (bShowFronts)
+	{
+		for (const FMilFrontLine& Front : Document.FrontLines)
+		{
+			TArray<FVector2D> Points;
+			for (const FMilGeoCoordinate& Coordinate : Front.Points) Points.Add(ViewTransform.GeoToScreen(Coordinate, ViewSize));
+			if (Points.Num() >= 2)
+			{
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 6, AllottedGeometry.ToPaintGeometry(), Points,
+					ESlateDrawEffect::None, FLinearColor(0.45f, 0.08f, 0.08f, 0.45f), true, 10.f);
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 7, AllottedGeometry.ToPaintGeometry(), Points,
+					ESlateDrawEffect::None, FLinearColor(1.f, 0.25f, 0.12f, 1.f), true, 3.f);
+			}
+		}
+	}
+	return LayerId + 7;
 }
 
 FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -215,6 +230,13 @@ void SMilWorldMapView::ZoomBy(double Factor)
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
+bool SMilWorldMapView::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition)
+{
+	const bool bMoved = Document.MoveFrontPoint(FrontId, PointIndex, NewPosition);
+	if (bMoved) Invalidate(EInvalidateWidgetReason::Paint);
+	return bMoved;
+}
+
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
@@ -282,6 +304,14 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
 				ToolButton(TEXT("Route pruefen"), [this]() { ShowExampleRoute(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Fronten"), [this]() { if (MapView.IsValid()) MapView->SetFrontsVisible(!MapView->AreFrontsVisible()); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Front verschieben"), [this]() { ShiftExampleFront(); })
 			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -367,5 +397,24 @@ void SMilWorldMap::ShowExampleRoute()
 	{
 		Status = TEXT("Keine durchgehende Strassenroute gefunden.");
 		if (MapView.IsValid()) MapView->SetHighlightedRoute(TArray<FName>());
+	}
+}
+
+void SMilWorldMap::ShiftExampleFront()
+{
+	const FMilFrontLine* Front = Document.FindFrontLine(TEXT("Front.Sued"));
+	if (!Front || Front->Points.Num() < 3)
+	{
+		Status = TEXT("Beispielfront fehlt oder ist ungueltig.");
+		return;
+	}
+	FMilGeoCoordinate NewMiddle = Front->Points[1];
+	NewMiddle.Latitude += 0.12;
+	if (Document.MoveFrontPoint(Front->Id, 1, NewMiddle))
+	{
+		if (MapView.IsValid()) MapView->MoveFrontPoint(Front->Id, 1, NewMiddle);
+		Front = Document.FindFrontLine(TEXT("Front.Sued"));
+		Status = FString::Printf(TEXT("Frontpunkt nach Norden verschoben; Revision %d. Verwaltungsgrenzen bleiben unveraendert."),
+			Front ? Front->Revision : -1);
 	}
 }

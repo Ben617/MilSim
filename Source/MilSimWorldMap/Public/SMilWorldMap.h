@@ -31,10 +31,13 @@ public:
 	void SetAdministrativeBoundariesVisible(bool bVisible) { bShowAdministrativeBoundaries = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetGridVisible(bool bVisible) { bShowGrid = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetInfrastructureVisible(bool bVisible) { bShowInfrastructure = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetFrontsVisible(bool bVisible) { bShowFronts = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
+	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
 	bool IsInfrastructureVisible() const { return bShowInfrastructure; }
+	bool AreFrontsVisible() const { return bShowFronts; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
@@ -48,6 +51,7 @@ private:
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
 	bool bShowInfrastructure = true;
+	bool bShowFronts = true;
 };
 
 // Vollbild-Weltkartenmodus fuer WK-M1 bis WK-M3. Keine Verbindung zu Gefechts-Subsystemen.
@@ -72,4 +76,5 @@ private:
 
 	void SelectFeature(FName RegionId, FName NodeId);
 	void ShowExampleRoute();
+	void ShiftExampleFront();
 };

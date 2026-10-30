@@ -57,6 +57,28 @@ enum class EMilTransportMode : uint8
 	Air
 };
 
+UENUM(BlueprintType)
+enum class EMilControlSide : uint8
+{
+	SideA,
+	SideB,
+	Contested
+};
+
+// Dynamische militaerische Kontrollgrenze. Sie ist keine Verwaltungsgrenze und darf Regionen durchschneiden.
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilFrontLine
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideAStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideBStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoCoordinate> Points;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double ContestedWidthKm = 10.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+};
+
 // Administrative Flaeche, keine Spielkachel. Spaetere Kontrollgrenzen sind davon unabhaengig.
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilWorldMapRegion
@@ -133,11 +155,17 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	TArray<FMilTransportLink> TransportLinks;
 
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilFrontLine> FrontLines;
+
 	bool Validate(TArray<FString>& OutErrors) const;
 	const FMilWorldMapState* FindState(FName Id) const;
 	const FMilWorldMapRegion* FindRegion(FName Id) const;
 	const FMilWorldMapRegion* FindRegionAt(const FMilGeoCoordinate& Coordinate) const;
 	const FMilInfrastructureNode* FindNode(FName Id) const;
+	const FMilFrontLine* FindFrontLine(FName Id) const;
+	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
+	EMilControlSide EvaluateControl(const FMilFrontLine& Front, const FMilGeoCoordinate& Position) const;
 	bool FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
 		TArray<FName>& OutNodeIds, double& OutLengthKm) const;
 

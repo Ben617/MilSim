@@ -38,5 +38,15 @@
     { "id": "R09", "from": "DepotSued", "to": "Oststadt", "mode": "Road", "lengthKm": 154, "capacity": 400, "blocked": true },
     { "id": "B01", "from": "Weststadt", "to": "MitteKnoten", "mode": "Rail", "lengthKm": 252, "capacity": 4200, "blocked": false },
     { "id": "B02", "from": "MitteKnoten", "to": "Oststadt", "mode": "Rail", "lengthKm": 389, "capacity": 3500, "blocked": false }
+  ],
+  "frontLines": [
+    {
+      "id": "Front.Sued",
+      "sideA": "Mittelbund",
+      "sideB": "Suedrepublik",
+      "contestedWidthKm": 18,
+      "revision": 0,
+      "points": [[49.65, 8.55], [49.35, 10.75], [49.45, 12.75]]
+    }
   ]
 }

@@ -18,6 +18,10 @@ beliebig tiefe Verwaltungshierarchie. `FMilInfrastructureNode` und `FMilTranspor
 strategischen Verkehrsgraphen. `FindRoute` sucht deterministisch je Verkehrsmittel über die Verbindungslängen,
 ignoriert gesperrte Links und liefert stabile Knoten-IDs für Darstellung und spätere Bewegung.
 
+WK-M6: `FMilFrontLine` ist eine freie geografische Polylinie mit zwei beteiligten Staaten, umkämpfter Breite und
+Revision. `EvaluateControl` bestimmt aus dem nächsten Liniensegment Seite A, Seite B oder umkämpft. Fronten sind
+keine Verwaltungsflächen und verändern `FMilWorldMapRegion` nicht.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

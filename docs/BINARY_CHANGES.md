@@ -31,3 +31,9 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Packaging:** `Config/DefaultGame.ini` führt `MilSim/WorldMap` als Non-UFS-Verzeichnis mit, damit JSON-Daten
   auch in gepackten Fassungen als Dateien geladen werden können.
 - **Merge-Hinweis:** Kein `.uasset` oder `.umap` auswählen. JSON und C++ normal textuell zusammenführen.
+
+## 2026-10-30 – WK-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Frontverlauf und Kontrollparameter sind JSON; Berechnung und Darstellung sind C++/Slate.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen.

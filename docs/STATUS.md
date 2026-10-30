@@ -13,6 +13,10 @@ Validierung und Routenfindung mit Sperren. Nächster Weltkartenschritt: WK-M6 na
 `docs/CONCEPT_WORLDMAP.md`.
 Build UE 5.7.4 erfolgreich; gezielte Abnahme 6/6, vollständige reguläre Suite isoliert **285/285 grün**.
 
+**WK-M6 abgeschlossen 2026-10-30:** freie dynamische Frontlinie mit zwei Staaten, umkämpftem Band,
+Kontrollabfrage und Revision; sie durchschneidet Verwaltungsregionen unabhängig von deren Grenzen. Front-Layer
+und sichtbares Verschiebewerkzeug vorhanden. Build und sechs Weltkarten-Kerntests grün.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

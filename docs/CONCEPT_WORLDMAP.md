@@ -64,9 +64,11 @@ Schaltfläche hebt die geprüfte Straßenroute vom Hafen West zum Flugplatz Ost 
 
 ### WK-M6 – Kontrolle und dynamische Frontlinien
 
-Anerkannte Grenze, Anspruch, tatsächliche Kontrolle und umkämpfter Raum als unabhängige Ebenen. Kontrolllinien
-dürfen Staaten und Verwaltungsregionen durchschneiden. Eine interne Berechnungshilfe darf keine sichtbare oder
-spielmechanische Hexkarte erzeugen.
+Umgesetzt: dynamische Frontlinien sind eigene persistente Linienobjekte zwischen zwei Staaten. Sie enthalten
+freie geografische Stützpunkte, Breite des umkämpften Streifens und Revision. Kontrolllinien dürfen Staaten und
+Verwaltungsregionen durchschneiden; eine Punktabfrage liefert Seite A, Seite B oder umkämpft. Das Verschieben
+eines Frontpunktes ändert keine administrative Grenze und benötigt keine sichtbare oder spielmechanische
+Hexkarte. Anerkannte Grenze und tatsächliche Kontrolle bleiben getrennte Ebenen.
 
 ### WK-M7 bis WK-M9
 
@@ -115,3 +117,13 @@ vollständige reguläre Suite im isolierten Benutzerverzeichnis **285/285 grün*
 Bewusste Grenzen: noch keine echten Geodaten, Linien nur zwischen Knoten statt detaillierter Straßenverläufe,
 keine gerichteten Verbindungen, keine Fahrzeiten oder Fahrzeugbeschränkungen und keine dynamische Kontrolle.
 Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
+
+## 6. Ergebnis WK-M6
+
+- `FMilFrontLine` mit dauerhafter ID, beteiligten Staaten, freiem Verlauf, umkämpfter Breite und Revision;
+- Validierung gegen unbekannte Staaten und ungültige Geometrie;
+- Kontrollabfrage ohne Regionsbesitz oder Hexfelder;
+- Frontdarstellung als kräftige Linie mit umkämpftem Band;
+- Layer-Schalter und Werkzeug zum sichtbaren Verschieben eines Frontpunktes;
+- Frontverlauf im JSON-Datensatz;
+- Automationstest `MilSim.WorldMap.Core.DynamicFront`; sechs Weltkarten-Kerntests grün.
