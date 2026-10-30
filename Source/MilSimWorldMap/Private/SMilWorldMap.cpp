@@ -1,6 +1,7 @@
 #include "SMilWorldMap.h"
 
 #include "InputCoreTypes.h"
+#include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -32,7 +33,7 @@ namespace
 void SMilWorldMapView::Construct(const FArguments& InArgs)
 {
 	Document = InArgs._Document;
-	OnRegionSelected = InArgs._OnRegionSelected;
+	OnSelectionChanged = InArgs._OnSelectionChanged;
 	ResetView();
 }
 
@@ -73,6 +74,33 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 		}
 	}
 
+	if (bShowInfrastructure)
+	{
+		auto IsRoutePair = [this](FName A, FName B)
+		{
+			for (int32 Index = 1; Index < HighlightedRoute.Num(); ++Index)
+			{
+				if ((HighlightedRoute[Index - 1] == A && HighlightedRoute[Index] == B)
+					|| (HighlightedRoute[Index - 1] == B && HighlightedRoute[Index] == A)) return true;
+			}
+			return false;
+		};
+		for (const FMilTransportLink& Link : Document.TransportLinks)
+		{
+			const FMilInfrastructureNode* From = Document.FindNode(Link.FromNodeId);
+			const FMilInfrastructureNode* To = Document.FindNode(Link.ToNodeId);
+			if (!From || !To) continue;
+			FLinearColor Color = Link.Mode == EMilTransportMode::Rail ? FLinearColor(0.75f, 0.35f, 0.25f)
+				: Link.Mode == EMilTransportMode::Water ? FLinearColor(0.2f, 0.55f, 0.9f)
+				: FLinearColor(0.5f, 0.52f, 0.54f);
+			if (Link.bBlocked) Color = FLinearColor(0.45f, 0.12f, 0.12f);
+			const bool bRoute = IsRoutePair(Link.FromNodeId, Link.ToNodeId);
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(),
+				{ViewTransform.GeoToScreen(From->Position, ViewSize), ViewTransform.GeoToScreen(To->Position, ViewSize)},
+				ESlateDrawEffect::None, bRoute ? SelectedColor : Color, true, bRoute ? 5.f : 2.f);
+		}
+	}
+
 	if (bShowAdministrativeBoundaries)
 	{
 		for (const FMilWorldMapRegion& Region : Document.Regions)
@@ -81,13 +109,40 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			if (!Points.IsEmpty())
 			{
 				const bool bSelected = Region.Id == SelectedRegionId;
-				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), Points,
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), Points,
 					ESlateDrawEffect::None, bSelected ? SelectedColor : Region.MapColor + BoundaryColor * 0.35f,
 					true, bSelected ? 4.f : 2.f);
 			}
+			if (Region.AdministrativeLevel == 1 || ViewTransform.Zoom >= 1.35)
+			{
+				const FVector2D Label = ViewTransform.GeoToScreen(Region.LabelPosition(), ViewSize);
+				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 4, AllottedGeometry.ToOffsetPaintGeometry(Label + FVector2D(4.0, -8.0)),
+					Region.DisplayName, FCoreStyle::GetDefaultFontStyle(Region.AdministrativeLevel == 1 ? "Bold" : "Regular", 9),
+					ESlateDrawEffect::None, FLinearColor(0.86f, 0.88f, 0.9f));
+			}
 		}
 	}
-	return LayerId + 2;
+
+	if (bShowInfrastructure)
+	{
+		for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
+		{
+			const FVector2D Position = ViewTransform.GeoToScreen(Node.Position, ViewSize);
+			const bool bSelected = Node.Id == SelectedNodeId;
+			const FVector2D Size = bSelected ? FVector2D(10.0, 10.0) : FVector2D(7.0, 7.0);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 5,
+				AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position - Size * 0.5)),
+				FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None,
+				bSelected ? SelectedColor : FLinearColor(0.9f, 0.9f, 0.82f));
+			if (ViewTransform.Zoom >= 1.0)
+			{
+				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 5,
+					AllottedGeometry.ToOffsetPaintGeometry(Position + FVector2D(7.0, -7.0)), Node.DisplayName,
+					FCoreStyle::GetDefaultFontStyle("Regular", 8), ESlateDrawEffect::None, FLinearColor(0.82f, 0.84f, 0.86f));
+			}
+		}
+	}
+	return LayerId + 5;
 }
 
 FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -100,9 +155,20 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		const FVector2D Local = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
+		SelectedNodeId = NAME_None;
+		double BestNodeDistance = 11.0;
+		for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
+		{
+			const double Distance = FVector2D::Distance(Local, ViewTransform.GeoToScreen(Node.Position, MyGeometry.GetLocalSize()));
+			if (bShowInfrastructure && Distance < BestNodeDistance)
+			{
+				SelectedNodeId = Node.Id;
+				BestNodeDistance = Distance;
+			}
+		}
 		const FMilWorldMapRegion* Region = Document.FindRegionAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
 		SelectedRegionId = Region ? Region->Id : NAME_None;
-		OnRegionSelected.ExecuteIfBound(SelectedRegionId);
+		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedNodeId);
 		Invalidate(EInvalidateWidgetReason::Paint);
 		return FReply::Handled().SetUserFocus(SharedThis(this), EFocusCause::Mouse);
 	}
@@ -152,11 +218,21 @@ void SMilWorldMapView::ZoomBy(double Factor)
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
-	Document = FMilWorldMapDocument::MakeMilestoneSample();
+	const FString DataFile = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json");
+	FString LoadError;
+	if (!FMilWorldMapDocument::LoadJsonFile(DataFile, Document, &LoadError))
+	{
+		Document = FMilWorldMapDocument::MakeMilestoneSample();
+		Status = FString::Printf(TEXT("Textdaten nicht geladen (%s) - C++-Rueckfall aktiv."), *LoadError);
+	}
 	TArray<FString> Errors;
-	Status = Document.Validate(Errors)
-		? TEXT("WK-M1 bis WK-M3: fiktiver, textbasierter Testdatensatz - keine politische Aussage.")
-		: FString::Join(Errors, TEXT("; "));
+	if (Status.IsEmpty())
+	{
+		Status = Document.Validate(Errors)
+			? FString::Printf(TEXT("WK-M4/WK-M5: %d Staaten, %d Regionen, %d Infrastrukturpunkte - fiktive Testdaten."),
+				Document.States.Num(), Document.Regions.Num(), Document.InfrastructureNodes.Num())
+			: FString::Join(Errors, TEXT("; "));
+	}
 
 	ChildSlot
 	[
@@ -192,9 +268,20 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 					if (MapView.IsValid()) MapView->SetAdministrativeBoundariesVisible(!MapView->AreAdministrativeBoundariesVisible());
 				})
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
 			[
 				ToolButton(TEXT("Gradnetz"), [this]() { if (MapView.IsValid()) MapView->SetGridVisible(!MapView->IsGridVisible()); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+			[
+				ToolButton(TEXT("Infrastruktur"), [this]()
+				{
+					if (MapView.IsValid()) MapView->SetInfrastructureVisible(!MapView->IsInfrastructureVisible());
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				ToolButton(TEXT("Route pruefen"), [this]() { ShowExampleRoute(); })
 			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -207,7 +294,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(MapView, SMilWorldMapView)
 					.Document(Document)
-					.OnRegionSelected(SMilWorldMapView::FOnRegionSelected::CreateSP(this, &SMilWorldMap::SelectRegion))
+					.OnSelectionChanged(SMilWorldMapView::FOnSelectionChanged::CreateSP(this, &SMilWorldMap::SelectFeature))
 				]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0, 0, 0)
@@ -226,16 +313,25 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
 							{
+								const FMilInfrastructureNode* Node = Document.FindNode(SelectedNodeId);
+								if (Node)
+								{
+									return FText::FromString(FString::Printf(TEXT("%s\nTyp: %s\nRegion: %s\nID: %s"),
+										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(), *Node->Id.ToString()));
+								}
 								const FMilWorldMapRegion* Region = Document.FindRegion(SelectedRegionId);
+								const FMilWorldMapState* State = Region ? Document.FindState(Region->StateId) : nullptr;
 								return FText::FromString(Region
-									? FString::Printf(TEXT("%s\nStaat: %s\nID: %s"), *Region->DisplayName, *Region->ParentId.ToString(), *Region->Id.ToString())
-									: TEXT("Keine Region ausgewaehlt"));
+									? FString::Printf(TEXT("%s\nStaat: %s\nEbene: %d\nOberregion: %s\nID: %s"), *Region->DisplayName,
+										State ? *State->DisplayName : TEXT("?"), Region->AdministrativeLevel,
+										Region->ParentRegionId.IsNone() ? TEXT("-") : *Region->ParentRegionId.ToString(), *Region->Id.ToString())
+									: TEXT("Keine Region oder Infrastruktur ausgewaehlt"));
 							})
 						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.65f, 0.68f, 0.7f))
-							.Text(FText::FromString(TEXT("Linksklick: Region waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen")))
+							.Text(FText::FromString(TEXT("Linksklick: Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\nRoute pruefen: Strassenweg Hafen West - Flugplatz Ost")))
 						]
 					]
 				]
@@ -252,7 +348,24 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	];
 }
 
-void SMilWorldMap::SelectRegion(FName RegionId)
+void SMilWorldMap::SelectFeature(FName RegionId, FName NodeId)
 {
 	SelectedRegionId = RegionId;
+	SelectedNodeId = NodeId;
+}
+
+void SMilWorldMap::ShowExampleRoute()
+{
+	TArray<FName> Route;
+	double LengthKm = 0.0;
+	if (Document.FindRoute(TEXT("HafenWest"), TEXT("FlugplatzOst"), EMilTransportMode::Road, Route, LengthKm))
+	{
+		Status = FString::Printf(TEXT("Strassenroute Hafen West - Flugplatz Ost: %.0f km ueber %d Knoten."), LengthKm, Route.Num());
+		if (MapView.IsValid()) MapView->SetHighlightedRoute(Route);
+	}
+	else
+	{
+		Status = TEXT("Keine durchgehende Strassenroute gefunden.");
+		if (MapView.IsValid()) MapView->SetHighlightedRoute(TArray<FName>());
+	}
 }

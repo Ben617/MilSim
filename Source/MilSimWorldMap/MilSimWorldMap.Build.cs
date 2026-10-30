@@ -7,6 +7,6 @@ public class MilSimWorldMap : ModuleRules
 	public MilSimWorldMap(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "InputCore", "Slate", "SlateCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "InputCore", "Json", "Slate", "SlateCore" });
 	}
 }

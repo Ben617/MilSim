@@ -8,11 +8,11 @@
 class MILSIMWORLDMAP_API SMilWorldMapView : public SLeafWidget
 {
 public:
-	DECLARE_DELEGATE_OneParam(FOnRegionSelected, FName)
+	DECLARE_DELEGATE_TwoParams(FOnSelectionChanged, FName, FName)
 
 	SLATE_BEGIN_ARGS(SMilWorldMapView) {}
 		SLATE_ARGUMENT(FMilWorldMapDocument, Document)
-		SLATE_EVENT(FOnRegionSelected, OnRegionSelected)
+		SLATE_EVENT(FOnSelectionChanged, OnSelectionChanged)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -30,18 +30,24 @@ public:
 	void ZoomBy(double Factor);
 	void SetAdministrativeBoundariesVisible(bool bVisible) { bShowAdministrativeBoundaries = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetGridVisible(bool bVisible) { bShowGrid = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetInfrastructureVisible(bool bVisible) { bShowInfrastructure = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
+	bool IsInfrastructureVisible() const { return bShowInfrastructure; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
 	FMilWorldMapDocument Document;
 	MilSim::WorldMap::FViewTransform ViewTransform;
-	FOnRegionSelected OnRegionSelected;
+	FOnSelectionChanged OnSelectionChanged;
 	FName SelectedRegionId;
+	FName SelectedNodeId;
+	TArray<FName> HighlightedRoute;
 	bool bPanning = false;
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
+	bool bShowInfrastructure = true;
 };
 
 // Vollbild-Weltkartenmodus fuer WK-M1 bis WK-M3. Keine Verbindung zu Gefechts-Subsystemen.
@@ -61,7 +67,9 @@ private:
 	FMilWorldMapDocument Document;
 	TSharedPtr<SMilWorldMapView> MapView;
 	FName SelectedRegionId;
+	FName SelectedNodeId;
 	FString Status;
 
-	void SelectRegion(FName RegionId);
+	void SelectFeature(FName RegionId, FName NodeId);
+	void ShowExampleRoute();
 };

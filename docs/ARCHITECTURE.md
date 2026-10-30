@@ -1,9 +1,9 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M3)
+## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M5)
 
 `MilSimWorldMap` ist ein eigenes Runtime-Modul für Geodaten, Projektion und Slate-Darstellung. Es hängt nur von
-Core, CoreUObject, InputCore, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
+Core, CoreUObject, InputCore, Json, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
 `MilSimGame` hängt in dieser Richtung von `MilSimWorldMap` ab und bettet `SMilWorldMap` über `SMilWorldMenu` in
 das bestehende Startmenü ein.
 
@@ -12,7 +12,12 @@ nicht Spielkacheln. `FMilWorldMapDocument` prüft IDs und Koordinaten und führt
 `MilSim::WorldMap::FViewTransform` hält Projektion, Kartenmittelpunkt und Zoom unabhängig vom gespeicherten
 Geozustand. `SMilWorldMapView` zeichnet Grenzen ereignisgesteuert in Slate und verarbeitet Auswahl, Pan und Zoom.
 
-Die fiktive WK-Testregion ist vorläufig C++-Testinhalt. Ab WK-M4 werden Quelldaten textbasiert importiert.
+Seit WK-M4 kommt die fiktive Testregion aus `Content/MilSim/WorldMap/WK_TestRegion.json`; der C++-Datensatz ist
+nur Rückfall. `FMilWorldMapState`, `StateId`, `ParentRegionId` und `AdministrativeLevel` bilden eine geprüfte,
+beliebig tiefe Verwaltungshierarchie. `FMilInfrastructureNode` und `FMilTransportLink` bilden seit WK-M5 den
+strategischen Verkehrsgraphen. `FindRoute` sucht deterministisch je Verkehrsmittel über die Verbindungslängen,
+ignoriert gesperrte Links und liefert stabile Knoten-IDs für Darstellung und spätere Bewegung.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 
@@ -25,6 +30,7 @@ Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs
 | Modul | Typ | Abhängigkeiten | Inhalt |
 |---|---|---|---|
 | `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
+| `MilSimWorldMap` | Runtime | Core, CoreUObject, InputCore, Json, Slate, SlateCore | Strategische Geodaten, Verwaltungshierarchie, Infrastruktur- und Verkehrsgraph, Projektion und Kartenoberfläche; keine Gefechtsabhängigkeit. |
 | `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, NavigationSystem, MilSimCore; privat Slate, SlateCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Befehle, Bewegung, Debug-UI. |
 | `MilSimEditor` | Editor | UnrealEd, NavigationSystem | Editor-Hilfen für Python-Skripte (`UMilSimEditorLibrary`, z. B. NavMeshBoundsVolume mit Brush anlegen). |
 | `MilSimTests` | Editor | MilSimCore, MilSimGame, UnrealEd, NavigationSystem | Automation-Tests unter `MilSim.*`, inkl. PIE-Integrationstest. |

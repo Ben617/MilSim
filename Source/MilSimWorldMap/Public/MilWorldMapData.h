@@ -24,6 +24,39 @@ struct MILSIMWORLDMAP_API FMilGeoCoordinate
 	}
 };
 
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilWorldMapState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ShortName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FLinearColor MapColor = FLinearColor::Gray;
+};
+
+UENUM(BlueprintType)
+enum class EMilInfrastructureType : uint8
+{
+	City,
+	RoadJunction,
+	RailJunction,
+	Port,
+	Airfield,
+	Depot,
+	Bridge,
+	Tunnel
+};
+
+UENUM(BlueprintType)
+enum class EMilTransportMode : uint8
+{
+	Road,
+	Rail,
+	Water,
+	Air
+};
+
 // Administrative Flaeche, keine Spielkachel. Spaetere Kontrollgrenzen sind davon unabhaengig.
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilWorldMapRegion
@@ -37,7 +70,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapRegion
 	FString DisplayName;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
-	FName ParentId;
+	FName StateId;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	FName ParentRegionId;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	int32 AdministrativeLevel = 1;
@@ -47,6 +83,34 @@ struct MILSIMWORLDMAP_API FMilWorldMapRegion
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	FLinearColor MapColor = FLinearColor(0.2f, 0.35f, 0.45f, 1.f);
+
+	FMilGeoCoordinate LabelPosition() const;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilInfrastructureNode
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilInfrastructureType Type = EMilInfrastructureType::City;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RegionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilGeoCoordinate Position;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilTransportLink
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FromNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ToNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double LengthKm = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Capacity = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bBlocked = false;
 };
 
 USTRUCT(BlueprintType)
@@ -58,13 +122,32 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	FString DisplayName;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilWorldMapState> States;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	TArray<FMilWorldMapRegion> Regions;
 
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilInfrastructureNode> InfrastructureNodes;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilTransportLink> TransportLinks;
+
 	bool Validate(TArray<FString>& OutErrors) const;
+	const FMilWorldMapState* FindState(FName Id) const;
 	const FMilWorldMapRegion* FindRegion(FName Id) const;
 	const FMilWorldMapRegion* FindRegionAt(const FMilGeoCoordinate& Coordinate) const;
+	const FMilInfrastructureNode* FindNode(FName Id) const;
+	bool FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
+		TArray<FName>& OutNodeIds, double& OutLengthKm) const;
+
+	static bool FromJsonString(const FString& Json, FMilWorldMapDocument& OutDocument, FString* OutError = nullptr);
+	static bool LoadJsonFile(const FString& Filename, FMilWorldMapDocument& OutDocument, FString* OutError = nullptr);
 	static FMilWorldMapDocument MakeMilestoneSample();
 };
+
+MILSIMWORLDMAP_API FString LexToString(EMilInfrastructureType Type);
+MILSIMWORLDMAP_API FString LexToString(EMilTransportMode Mode);
 
 namespace MilSim::WorldMap
 {

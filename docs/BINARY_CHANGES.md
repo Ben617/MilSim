@@ -22,3 +22,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Erzeugte, aber ignorierte Dateien:** Visual-Studio-Projektdateien sowie Build-/Testausgaben in `Binaries/`,
   `Intermediate/` und `Saved/`; sie werden nicht gemergt.
 - **Merge-Hinweis:** Änderungen betreffen nur Textdateien. Es ist kein Unreal-Asset aus diesem Branch zu wählen.
+
+## 2026-10-30 – WK-M4 und WK-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Staaten, Verwaltungshierarchie und Infrastruktur liegen im textbasierten Datensatz
+  `Content/MilSim/WorldMap/WK_TestRegion.json`; Darstellung und Routenfindung sind C++/Slate.
+- **Packaging:** `Config/DefaultGame.ini` führt `MilSim/WorldMap` als Non-UFS-Verzeichnis mit, damit JSON-Daten
+  auch in gepackten Fassungen als Dateien geladen werden können.
+- **Merge-Hinweis:** Kein `.uasset` oder `.umap` auswählen. JSON und C++ normal textuell zusammenführen.

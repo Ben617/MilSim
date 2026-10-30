@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Misc/Paths.h"
 #include "MilWorldMapData.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -12,15 +13,64 @@ bool FMilWorldMapDataTest::RunTest(const FString& Parameters)
 	TArray<FString> Errors;
 	TestTrue(FString::Printf(TEXT("Testdatensatz gueltig: %s"), *FString::Join(Errors, TEXT("; "))), Document.Validate(Errors));
 	TestEqual(TEXT("sechs administrative Regionen"), Document.Regions.Num(), 6);
+	TestEqual(TEXT("drei Staaten"), Document.States.Num(), 3);
 	const FMilWorldMapRegion* Region = Document.FindRegion(TEXT("Mittelbund.Sued"));
 	TestNotNull(TEXT("stabile Regions-ID"), Region);
 	if (Region)
 	{
-		TestEqual(TEXT("Elternstaat getrennt gespeichert"), Region->ParentId, FName(TEXT("Mittelbund")));
+		TestEqual(TEXT("Staat getrennt gespeichert"), Region->StateId, FName(TEXT("Mittelbund")));
 	}
 	const FMilWorldMapRegion* At = Document.FindRegionAt(FMilGeoCoordinate(50.0, 11.0));
 	TestTrue(TEXT("Punkt wird einer Verwaltungsregion zugeordnet"), At && At->Id == TEXT("Mittelbund.Sued"));
 	TestNull(TEXT("Punkt ausserhalb bleibt frei"), Document.FindRegionAt(FMilGeoCoordinate(60.0, 20.0)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapImportTest, "MilSim.WorldMap.Core.TextImport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapImportTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	const FString Filename = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json");
+	if (!TestTrue(FString::Printf(TEXT("Textdaten geladen: %s"), *Error), FMilWorldMapDocument::LoadJsonFile(Filename, Document, &Error)))
+	{
+		return true;
+	}
+	TestEqual(TEXT("drei Staaten importiert"), Document.States.Num(), 3);
+	TestEqual(TEXT("acht Verwaltungsregionen importiert"), Document.Regions.Num(), 8);
+	TestEqual(TEXT("neun Infrastrukturpunkte importiert"), Document.InfrastructureNodes.Num(), 9);
+	TestEqual(TEXT("elf Verkehrsverbindungen importiert"), Document.TransportLinks.Num(), 11);
+	const FMilWorldMapRegion* District = Document.FindRegion(TEXT("Mittelbund.Sued.Nordkreis"));
+	TestTrue(TEXT("zweite Verwaltungsebene mit Oberregion"), District && District->AdministrativeLevel == 2
+		&& District->ParentRegionId == TEXT("Mittelbund.Sued") && District->StateId == TEXT("Mittelbund"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRouteTest, "MilSim.WorldMap.Core.TransportRoute",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRouteTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	TArray<FName> Route;
+	double LengthKm = 0.0;
+	TestTrue(TEXT("durchgehende Strassenroute"), Document.FindRoute(TEXT("HafenWest"), TEXT("FlugplatzOst"),
+		EMilTransportMode::Road, Route, LengthKm));
+	TestEqual(TEXT("gesperrte Abkuerzung wird gemieden"), Route.Num(), 9);
+	TestTrue(FString::Printf(TEXT("Laenge 1228 km, ist %.0f"), LengthKm), FMath::IsNearlyEqual(LengthKm, 1228.0));
+	TestTrue(TEXT("Bahnroute Weststadt-Oststadt"), Document.FindRoute(TEXT("Weststadt"), TEXT("Oststadt"),
+		EMilTransportMode::Rail, Route, LengthKm));
+	TestEqual(TEXT("Bahnroute ueber Knoten Mitte"), Route.Num(), 3);
+	TestTrue(TEXT("Luftverbindung fehlt"), !Document.FindRoute(TEXT("HafenWest"), TEXT("FlugplatzOst"),
+		EMilTransportMode::Air, Route, LengthKm));
 	return true;
 }
 
@@ -60,9 +110,11 @@ bool FMilWorldMapValidationTest::RunTest(const FString& Parameters)
 	Document.Regions[1].Id = Document.Regions[0].Id;
 	Document.Regions[2].Boundary.SetNum(2);
 	Document.Regions[3].Boundary[0].Latitude = 120.0;
+	Document.Regions[4].ParentRegionId = Document.Regions[5].Id;
+	Document.Regions[5].ParentRegionId = Document.Regions[4].Id;
 	TArray<FString> Errors;
 	TestFalse(TEXT("ungueltiger Datensatz abgelehnt"), Document.Validate(Errors));
-	TestTrue(FString::Printf(TEXT("alle Fehler gemeldet (%d)"), Errors.Num()), Errors.Num() >= 3);
+	TestTrue(FString::Printf(TEXT("alle Fehler einschliesslich Hierarchie gemeldet (%d)"), Errors.Num()), Errors.Num() >= 5);
 	return true;
 }
 

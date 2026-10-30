@@ -50,12 +50,17 @@ durchschneiden.
 
 ### WK-M4 – Staaten und Verwaltungshierarchie
 
-Als Nächstes: getrennte Staatsobjekte, beliebig tiefe Verwaltungshierarchie, Namen und Kartenbeschriftung sowie
-Import eines größeren textbasierten Testdatensatzes.
+Umgesetzt: getrennte Staatsobjekte, beliebig tiefe und geprüfte Verwaltungshierarchie, Namen und
+Kartenbeschriftung sowie Import eines größeren textbasierten JSON-Testdatensatzes. Die Laufzeit lädt
+`Content/MilSim/WorldMap/WK_TestRegion.json`; ein kleiner C++-Datensatz bleibt nur als ehrlicher Rückfall bei
+fehlender oder ungültiger Datei. Das Verzeichnis wird für gepackte Fassungen als Non-UFS-Inhalt mitgeführt.
 
 ### WK-M5 – Infrastruktur und strategische Routen
 
-Städte, Straßen, Bahn, Brücken, Häfen, Flugplätze und Depots; sichtbare Geometrie und strategischer Verkehrsgraph.
+Umgesetzt: Städte, Straßenknoten, Bahn, Brücken, Häfen, Flugplätze und Depots; sichtbare Knoten und Verbindungen
+sowie ein strategischer, zunächst ungerichteter Verkehrsgraph. Verbindungen tragen Modus, Länge, Kapazität und
+Sperrzustand. Die Routenfindung verwendet die Länge und lässt gesperrte oder unpassende Verkehrsarten aus. Eine
+Schaltfläche hebt die geprüfte Straßenroute vom Hafen West zum Flugplatz Ost hervor.
 
 ### WK-M6 – Kontrolle und dynamische Frontlinien
 
@@ -86,6 +91,27 @@ vorhandene Stände, überschreibt den festen Autostand und löscht ihn beim Aufr
 isolierten Unreal-Benutzerverzeichnis war derselbe Test erfolgreich. Das Verhalten gehört zum vorhandenen
 Savegame-Test und wurde auf diesem Branch nicht geändert.
 
-Die Testregion ist vorläufig direkt im Modul definiert. Der textbasierte Import und die echte
-Verwaltungshierarchie gehören zu WK-M4. Es wurden in WK-M1 bis WK-M3 keine `.uasset`- oder `.umap`-Dateien
-verändert.
+Für WK-M1 bis WK-M3 war die Testregion direkt im Modul definiert; der ursprüngliche Stand bleibt als Rückfall
+erhalten. Der textbasierte Import und die echte Verwaltungshierarchie folgen im Ergebnisabschnitt zu WK-M4.
+Es wurden in WK-M1 bis WK-M3 keine `.uasset`- oder `.umap`-Dateien verändert.
+
+## 5. Ergebnis WK-M4 und WK-M5
+
+Umgesetzt am 2026-10-30:
+
+- JSON-Import mit Validierung von Staaten, Regionen, Hierarchie, Koordinaten, Infrastruktur und Verbindungen;
+- drei fiktive Staaten, acht Regionen auf zwei Verwaltungsebenen;
+- Kartenbeschriftung abhängig von Verwaltungsebene und Zoom;
+- neun Infrastrukturpunkte und elf Straßen-/Bahnverbindungen;
+- Infrastruktur-Layer mit Auswahl und Detailanzeige;
+- gesperrte Verbindung als eigener Zustand;
+- deterministische Routenfindung je Verkehrsmittel und sichtbare Beispielroute;
+- zwei neue Tests für Textimport/Hierarchie und Verkehrsroute, insgesamt fünf Weltkarten-Kerntests;
+- keine Änderung an `.uasset` oder `.umap`.
+
+Abnahme: UE-5.7.4-Build erfolgreich; fünf Weltkarten-Kerntests und der Menü-Integrationstest erfolgreich;
+vollständige reguläre Suite im isolierten Benutzerverzeichnis **285/285 grün**.
+
+Bewusste Grenzen: noch keine echten Geodaten, Linien nur zwischen Knoten statt detaillierter Straßenverläufe,
+keine gerichteten Verbindungen, keine Fahrzeiten oder Fahrzeugbeschränkungen und keine dynamische Kontrolle.
+Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
