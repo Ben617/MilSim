@@ -180,3 +180,6 @@ Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
 Bewusste Grenzen nach WK-M9: fiktiver regionaler Datensatz, abstrakte Bataillonssymbole, keine Geländekosten,
 Versorgung oder diplomatische Ansprüche, keine Auftragsplanung per Karten-Rechtsklick und keine Gefechtsauflösung.
 Die Architektur hält diese Erweiterungen von Verwaltungsregionen und Combat weiterhin getrennt.
+
+Fortsetzung: `docs/CONCEPT_WORLDMAP2.md` beschreibt WK2-M1 bis WK2-M7 für Version 0.5.1 – reale Regionen,
+getrennte Grenz-/Anspruchs-/Kontrolllayer, strategische Infrastruktur, Importpipeline und skalierbare Darstellung.

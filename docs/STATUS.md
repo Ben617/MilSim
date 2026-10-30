@@ -31,6 +31,11 @@ Ereignisanzeige und durchgängigem Ablauf bis zum Session-Roundtrip. End-to-End-
 Build, elf Weltkarten-Kerntests und vollständige reguläre Suite **291/291** grün. Strategischer Tick mit 500
 Verbänden durchschnittlich `0,019 ms` bei `< 2 ms` Budget. Keine Binärassets geändert.
 
+**Nächste Weltkartenphase konzipiert 2026-10-30:** `docs/CONCEPT_WORLDMAP2.md`, WK2-M1 bis WK2-M7 für
+Version 0.5.1. Ziel ist ein begrenztes reales Pilotgebiet mit importierten Verwaltungsregionen, getrennten
+Grenz-/Anspruchs-/Kontrolllayern, strategischer Infrastruktur und skalierbarer Darstellung. Vor WK2-M1 stehen
+fünf Umfangsentscheidungen in §12; ohne Änderung gelten die dort genannten Standardannahmen.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

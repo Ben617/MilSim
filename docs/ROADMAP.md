@@ -151,8 +151,10 @@ reicht von 0.1.0 (Schlachtensystem) über 0.2.0 (taktisch), 0.3.0 (operativ), 0.
 Gefechtsauflösung), 0.5.0 (Menü- und Modusstruktur; das heutige Menü wird „Benutzerdefiniertes Gefecht") bis 0.6.0
 (Weltkarte, Staaten, Politik, Ressourcen, Fronten) und 0.7.0 (Kampagnen).
 
-**Reihenfolge (Ansage des Benutzers):** Diese Vision wird **noch nicht** angegangen. Zuerst laufen die bereits
-vereinbarten Punkte – weitere Korrekturen und Spielertests, danach **Kapitel B See**. Kapitel S ist abgeschlossen.
+**Aktualisierung 2026-10-30:** Die frühere Wartefolge ist überholt: Kapitel S und B sind abgeschlossen und der
+Weltkarten-Vertical-Slice WK-M1 bis WK-M9 ist auf Branch `weltkarte` umgesetzt. Als nächste Weltkartenphase ist
+WK2-M1 bis WK2-M7 für Version 0.5.1 konzipiert (`docs/CONCEPT_WORLDMAP2.md`): reale Regionen, getrennte Grenz-,
+Anspruchs- und Kontrolllayer, strategische Infrastruktur, Importpipeline und skalierbare Darstellung.
 
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
