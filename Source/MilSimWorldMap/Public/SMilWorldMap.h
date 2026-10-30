@@ -88,5 +88,6 @@ private:
 	void SaveSession();
 	void LoadSession();
 	void ValidateSession();
+	void IssueVerticalSliceOrders();
 	FString SessionFilePath() const;
 };

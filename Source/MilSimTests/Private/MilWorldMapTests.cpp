@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 
@@ -253,6 +254,66 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Sessiondatei wird geladen und geprueft"), FMilWorldMapSession::LoadJsonFile(SaveFile, Document, FileLoaded, &Error));
 	TestEqual(TEXT("Datei-Roundtrip behaelt Verbandzahl"), FileLoaded.Formations.Num(), Source.Formations.Num());
 	IFileManager::Get().Delete(*SaveFile, false, true, true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapVerticalSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.Initialize(Document, 50);
+	TestEqual(TEXT("regionaler Schnitt enthaelt 50 Verbaende"), Session.Formations.Num(), 50);
+	TestTrue(TEXT("Nordmark-Verband marschiert"), Session.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	TestTrue(TEXT("Mittelbund-Verband marschiert zur Front"), Session.IssueMove(Document, TEXT("Bn.004"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	Session.AdvanceHours(Document, 48.0);
+	const FMilStrategicFormation* Arrived = Session.FindFormation(TEXT("Bn.001"));
+	const FMilStrategicFormation* Contact = Session.FindFormation(TEXT("Bn.004"));
+	TestTrue(TEXT("freundlicher Marsch erreicht Ziel"), Arrived && Arrived->MovementState == EMilStrategicMovementState::Arrived);
+	TestTrue(TEXT("gegnerischer Frontuebergang wird angehalten"), Contact && Contact->MovementState == EMilStrategicMovementState::Blocked);
+	FString Json;
+	FMilWorldMapSession Restored;
+	TestTrue(TEXT("Vertical Slice wird gespeichert"), Session.ToJsonString(Json, &Error));
+	TestTrue(TEXT("Vertical Slice wird validiert geladen"), FMilWorldMapSession::FromJsonString(Json, Document, Restored, &Error));
+	TestEqual(TEXT("50 Verbaende ueberstehen Roundtrip"), Restored.Formations.Num(), 50);
+	TestEqual(TEXT("Ereignisse ueberstehen Roundtrip"), Restored.Events.Num(), Session.Events.Num());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicScaleTest, "MilSim.WorldMap.Core.StrategicScale",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicScaleTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.Initialize(Document, 500);
+	for (int32 Index = 0; Index < Session.Formations.Num(); ++Index)
+	{
+		const FName Destination = Document.InfrastructureNodes[(Index + 4) % Document.InfrastructureNodes.Num()].Id;
+		Session.IssueMove(Document, Session.Formations[Index].Id, Destination, EMilTransportMode::Road);
+	}
+	const double Start = FPlatformTime::Seconds();
+	for (int32 Step = 0; Step < 100; ++Step) Session.AdvanceHours(Document, 0.1);
+	const double AverageTickMs = (FPlatformTime::Seconds() - Start) * 1000.0 / 100.0;
+	AddInfo(FString::Printf(TEXT("WK-M9 strategic tick: 500 formations, average %.3f ms"), AverageTickMs));
+	TestTrue(FString::Printf(TEXT("500 Verbaende unter 2 ms je strategischem Tick: %.3f ms"), AverageTickMs), AverageTickMs < 2.0);
+	TArray<FString> Errors;
+	TestTrue(TEXT("Lastzustand bleibt gueltig"), Session.Validate(Document, Errors));
 	return true;
 }
 

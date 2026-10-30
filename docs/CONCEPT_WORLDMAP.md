@@ -83,10 +83,12 @@ Umgesetzt: versioniertes JSON für den veränderlichen Sessionzustand, geprüfte
 Kandidaten sowie Bedienknöpfe für Speichern, Laden und Validieren. Der statische Kartendatensatz wird nicht in
 jeden Spielstand dupliziert. Zeitwerte werden als `FDateTime` verlustfrei textuell serialisiert.
 
-### WK-M9
+### WK-M9 – Regionaler Vertical Slice
 
-Zum Abschluss folgt ein regionaler vertikaler Schnitt mit 50 sichtbaren Verbänden und Lastprüfung.
-Gefechtsberechnung bleibt ein eigenes späteres Kapitel.
+Umgesetzt: ein zusammenhängender Bedienstand aus Karte, Verwaltung, Infrastruktur, Fronten, 50 Verbänden,
+mehreren Marschaufträgen, Weltzeit, Ereignissen und Persistenz. Ein End-to-End-Test deckt Laden der Karte,
+Bewegung, Frontkontakt und Session-Roundtrip ab. Ein Lasttest simuliert 500 Verbände in 100 Zeitschritten mit
+einem Budget von durchschnittlich 2 ms je strategischem Tick. Gefechtsberechnung bleibt ein eigenes Kapitel.
 
 ## 4. Ergebnis WK-M1 bis WK-M3
 
@@ -163,3 +165,18 @@ Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
 - unbekannte Formatversionen werden abgelehnt;
 - UE-5.7.4-Build und neun Weltkarten-Kerntests erfolgreich;
 - keine Änderung an `.uasset` oder `.umap`.
+
+## 9. Ergebnis WK-M9
+
+- regionaler Bedienstand mit 50 strategischen Bataillonen und acht anfänglichen Marschaufträgen;
+- gemeinsame Darstellung von Verwaltung, Verkehrsnetz, Front, Verbänden und jüngstem Ereignis;
+- durchgängiger Ablauf von Weltzeit und Bewegung über Frontkontakt bis Speichern/Laden;
+- End-to-End-Automationstest für 50 Verbände;
+- Lasttest mit 500 Verbänden und 100 strategischen 0,1-Stunden-Schritten: durchschnittlich `0,019 ms/Tick`
+  bei einem Budget von `< 2 ms/Tick`;
+- elf Weltkarten-Kerntests sowie die vollständige reguläre Suite im isolierten Benutzerverzeichnis `291/291` erfolgreich;
+- keine Änderung an `.uasset` oder `.umap`.
+
+Bewusste Grenzen nach WK-M9: fiktiver regionaler Datensatz, abstrakte Bataillonssymbole, keine Geländekosten,
+Versorgung oder diplomatische Ansprüche, keine Auftragsplanung per Karten-Rechtsklick und keine Gefechtsauflösung.
+Die Architektur hält diese Erweiterungen von Verwaltungsregionen und Combat weiterhin getrennt.

@@ -1,6 +1,6 @@
 # STATUS.md – Projektstand und Übergabe
 
-**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M8 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
+**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M9 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
 Gefechtsabhängigkeit; der Weltkartenpunkt im Startmenü zeigt eine bedienbare Vektorkarte. Geokoordinaten,
 administrative Regionen, Dokumentprüfung, Projektion, Punkt-in-Region-Auswahl, Zoom/Pan, Layer-Schalter und
 Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.*` und der vorhandene
@@ -9,9 +9,10 @@ Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.
 Keine `.uasset`- oder `.umap`-Datei verändert; Merge-Regeln und
 Eintrag stehen in `docs/BINARY_CHANGES.md`. WK-M4/WK-M5 ergänzen textbasierten JSON-Import, drei Staaten,
 acht Regionen auf zwei Verwaltungsebenen, Beschriftungen, neun Infrastrukturpunkte, elf Straßen-/Bahnlinks,
-Validierung und Routenfindung mit Sperren. Nächster Weltkartenschritt: WK-M9 nach
-`docs/CONCEPT_WORLDMAP.md`.
-Build UE 5.7.4 erfolgreich; gezielte Abnahme 6/6, vollständige reguläre Suite isoliert **285/285 grün**.
+Validierung und Routenfindung mit Sperren. Die geplanten Weltkartenmeilensteine WK-M1 bis WK-M9 sind gemäß
+`docs/CONCEPT_WORLDMAP.md` abgeschlossen.
+Build UE 5.7.4 erfolgreich; gezielte Weltkartenabnahme **11/11**, vollständige reguläre Suite isoliert
+**291/291 grün**.
 
 **WK-M6 abgeschlossen 2026-10-30:** freie dynamische Frontlinie mit zwei Staaten, umkämpftem Band,
 Kontrollabfrage und Revision; sie durchschneidet Verwaltungsregionen unabhängig von deren Grenzen. Front-Layer
@@ -24,6 +25,11 @@ kein Gefecht. Verbände sind sichtbar/auswählbar; Build und acht Weltkarten-Ker
 **WK-M8 abgeschlossen 2026-10-30:** versioniertes Session-JSON, verlustfreie Weltzeit, validierendes Laden sowie
 Speichern/Laden/Prüfen in der Oberfläche. In-Memory- und Datei-Roundtrip einschließlich laufendem Auftrag geprüft;
 Build und neun Weltkarten-Kerntests grün. Keine Binärassets geändert.
+
+**WK-M9 abgeschlossen 2026-10-30:** regionaler Vertical Slice mit 50 Verbänden, parallelen Marschaufträgen,
+Ereignisanzeige und durchgängigem Ablauf bis zum Session-Roundtrip. End-to-End- und 500-Verbände-Lasttest ergänzt;
+Build, elf Weltkarten-Kerntests und vollständige reguläre Suite **291/291** grün. Strategischer Tick mit 500
+Verbänden durchschnittlich `0,019 ms` bei `< 2 ms` Budget. Keine Binärassets geändert.
 
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als

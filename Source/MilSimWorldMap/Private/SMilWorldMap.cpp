@@ -292,10 +292,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				Document.States.Num(), Document.Regions.Num(), Document.InfrastructureNodes.Num())
 			: FString::Join(Errors, TEXT("; "));
 	}
-	Session.Initialize(Document, 12);
-	FString OrderError;
-	Session.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &OrderError);
-	Session.IssueMove(Document, TEXT("Bn.004"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &OrderError);
+	Session.Initialize(Document, 50);
+	IssueVerticalSliceOrders();
+	Status = FString::Printf(TEXT("WK-M9 Vertical Slice: %d Verbaende, %d Regionen, %d Fronten."),
+		Session.Formations.Num(), Document.Regions.Num(), Session.FrontLines.Num());
 
 	ChildSlot
 	[
@@ -431,6 +431,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.65f, 0.68f, 0.7f))
 							.Text(FText::FromString(TEXT("Linksklick: Verband, Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\n+6 h: strategische Bewegung fortsetzen")))
 						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 4)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+							.Text(FText::FromString(TEXT("Letztes Ereignis")))
+						]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+							{
+								if (Session.Events.IsEmpty()) return FText::FromString(TEXT("Noch kein Ereignis."));
+								const FMilStrategicEvent& Event = Session.Events.Last();
+								return FText::FromString(FString::Printf(TEXT("%s · %s\n%s"),
+									*Event.Time.ToString(TEXT("%d.%m. %H:%M")), *Event.FormationId.ToString(), *Event.Message));
+							})
+						]
 					]
 				]
 			]
@@ -551,4 +566,28 @@ void SMilWorldMap::ValidateSession()
 		? FString::Printf(TEXT("WK-M8: Karte und Session gueltig; %d Verbaende, %d Fronten."),
 			Session.Formations.Num(), Session.FrontLines.Num())
 		: FString::Printf(TEXT("Sessionfehler: %s"), *FString::Join(Errors, TEXT("; ")));
+}
+
+void SMilWorldMap::IssueVerticalSliceOrders()
+{
+	struct FExampleOrder
+	{
+		const TCHAR* Formation;
+		const TCHAR* Destination;
+	};
+	const FExampleOrder Orders[] =
+	{
+		{TEXT("Bn.001"), TEXT("FlugplatzOst")},
+		{TEXT("Bn.002"), TEXT("Oststadt")},
+		{TEXT("Bn.003"), TEXT("DepotSued")},
+		{TEXT("Bn.004"), TEXT("FlugplatzOst")},
+		{TEXT("Bn.010"), TEXT("MitteKnoten")},
+		{TEXT("Bn.013"), TEXT("HafenWest")},
+		{TEXT("Bn.022"), TEXT("Oststadt")},
+		{TEXT("Bn.040"), TEXT("Nordstadt")}
+	};
+	for (const FExampleOrder& Order : Orders)
+	{
+		Session.IssueMove(Document, Order.Formation, Order.Destination, EMilTransportMode::Road);
+	}
 }

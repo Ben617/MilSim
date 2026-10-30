@@ -1,6 +1,6 @@
 # ARCHITECTURE.md – Architekturübersicht
 
-## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M8)
+## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M9)
 
 `MilSimWorldMap` ist ein eigenes Runtime-Modul für Geodaten, Projektion und Slate-Darstellung. Es hängt nur von
 Core, CoreUObject, InputCore, Json, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
@@ -31,6 +31,11 @@ WK-M8: `FJsonObjectConverter` serialisiert die Session in ein versioniertes JSON
 im Karten-JSON und werden beim Laden zur Referenzprüfung verwendet. Erst ein vollständig deserialisierter und
 validierter Kandidat ersetzt die laufende Session; unbekannte Formatversionen werden abgelehnt. `FDateTime`
 verhindert Genauigkeitsverlust bei Zeitwerten. Schnellspielstände liegen bewusst unter `Saved/WorldMap`.
+
+WK-M9: Der regionale Vertical Slice startet mit 50 Verbänden und mehreren parallelen Marschaufträgen. Er nutzt
+keinen zusätzlichen Sonderpfad: Darstellung, Zeitschritt, Frontkontakt und Persistenz laufen über dieselben
+Session-APIs wie die Einzeltests. Der Skalierungstest hält 500 Verbände im reinen Runtime-Datenmodell und misst
+100 strategische Ticks gegen ein Budget von durchschnittlich 2 ms; Abschlussmessung WK-M9: `0,019 ms/Tick`.
 
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.

@@ -50,3 +50,10 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Warum:** Session-Persistenz, Validierung und Werkzeuge sind C++/Slate; der Spielstand selbst ist JSON unter
   `Saved/` und wird nicht versioniert.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen; keine lokale Schnellspielstandsdatei übernehmen.
+
+## 2026-10-30 – WK-M9, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Der Vertical Slice, die 50 Verbände, Beispielaufträge, Ereignisanzeige und Lasttests verwenden nur
+  C++/Slate und die bestehenden Textdaten.
+- **Merge-Hinweis:** Alle Änderungen sind normal textuell zusammenführbar; `Saved/` bleibt unversioniert.
