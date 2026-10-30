@@ -56,6 +56,7 @@ private:
 	FName SelectedFormationId;
 	TArray<FName> HighlightedRoute;
 	TArray<FMilStrategicFormation> Formations;
+	TArray<FMilInfrastructureStatus> InfrastructureStates;
 	bool bPanning = false;
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;

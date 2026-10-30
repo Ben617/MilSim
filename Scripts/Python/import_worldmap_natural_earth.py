@@ -173,6 +173,140 @@ def infrastructure_node(
     }
 
 
+def haversine_km(first: list[float], second: list[float]) -> float:
+    latitude1, longitude1 = map(math.radians, first)
+    latitude2, longitude2 = map(math.radians, second)
+    delta_latitude = latitude2 - latitude1
+    delta_longitude = longitude2 - longitude1
+    value = math.sin(delta_latitude / 2.0) ** 2 + math.cos(latitude1) * math.cos(latitude2) * math.sin(delta_longitude / 2.0) ** 2
+    return 6371.0088 * 2.0 * math.asin(min(1.0, math.sqrt(value)))
+
+
+def raw_lines(geometry: dict[str, Any]) -> list[list[list[float]]]:
+    if geometry.get("type") == "LineString":
+        return [geometry.get("coordinates", [])]
+    if geometry.get("type") == "MultiLineString":
+        return geometry.get("coordinates", [])
+    return []
+
+
+def line_intersects_bbox(line: list[list[float]], bbox: tuple[float, float, float, float]) -> bool:
+    return len(line) >= 2 and ring_intersects_bbox(line, bbox)
+
+
+def nearest_node(point_lon_lat: list[float], nodes: list[dict[str, Any]], maximum_km: float) -> dict[str, Any] | None:
+    point = [float(point_lon_lat[1]), float(point_lon_lat[0])]
+    best_node = None
+    best_distance = maximum_km
+    for node in nodes:
+        distance = haversine_km(point, node["position"])
+        if distance < best_distance:
+            best_node = node
+            best_distance = distance
+    return best_node
+
+
+def corridor_links(
+    features: list[dict[str, Any]], nodes: list[dict[str, Any]], mode: str, source_id: str,
+    maximum_rank: int, maximum_snap_km: float, maximum_links: int
+) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for feature_index, feature in enumerate(features):
+        properties = feature.get("properties", {})
+        if properties.get("continent") != "Europe" or int(properties.get("scalerank", 99)) > maximum_rank:
+            continue
+        raw_identifier = properties.get("uident") if mode == "Road" else properties.get("rwdb_rr_id")
+        source_feature_id = str(raw_identifier if raw_identifier not in (None, 0) else feature_index)
+        for line_index, line in enumerate(raw_lines(feature.get("geometry", {}))):
+            if not line_intersects_bbox(line, PILOT_BBOX):
+                continue
+            snapped: list[dict[str, Any]] = []
+            for point in line:
+                node = nearest_node(point, nodes, maximum_snap_km)
+                if node is not None and (not snapped or snapped[-1]["id"] != node["id"]):
+                    snapped.append(node)
+            for hop_index, (start, end) in enumerate(zip(snapped, snapped[1:])):
+                pair = tuple(sorted((start["id"], end["id"])))
+                if start["id"] == end["id"] or pair in seen_pairs:
+                    continue
+                length = haversine_km(start["position"], end["position"])
+                if length < 2.0 or length > 450.0:
+                    continue
+                seen_pairs.add(pair)
+                if mode == "Road":
+                    expressway = int(properties.get("expressway") or 0) == 1
+                    road_type = str(properties.get("type") or "")
+                    capacity_class = 4 if expressway else (3 if "Major" in road_type else 2)
+                    speed = 100.0 if expressway else (80.0 if capacity_class == 3 else 60.0)
+                    capacity = {2: 1000.0, 3: 1800.0, 4: 3000.0}[capacity_class]
+                    gauge = 0
+                else:
+                    capacity_class, speed, capacity, gauge = 4, 90.0, 4000.0, 1435
+                result.append(
+                    {
+                        "id": f"link:{mode.lower()}:{source_feature_id}:{line_index}:{hop_index}",
+                        "from": start["id"],
+                        "to": end["id"],
+                        "mode": mode,
+                        "lengthKm": round(length, 3),
+                        "capacity": capacity,
+                        "blocked": False,
+                        "bidirectional": True,
+                        "speedKph": speed,
+                        "capacityClass": capacity_class,
+                        "gaugeMm": gauge,
+                        "bottleneckNode": "",
+                        "source": source_id,
+                        "sourceFeatureId": source_feature_id,
+                    }
+                )
+                if len(result) >= maximum_links:
+                    return sorted(result, key=lambda link: link["id"])
+    return sorted(result, key=lambda link: link["id"])
+
+
+def water_links(port_nodes: list[dict[str, Any]], maximum_links: int = 150) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for start in sorted(port_nodes, key=lambda node: node["id"]):
+        neighbours = sorted(
+            (
+                (haversine_km(start["position"], end["position"]), end)
+                for end in port_nodes if end["id"] != start["id"]
+            ),
+            key=lambda item: (item[0], item[1]["id"]),
+        )[:2]
+        for length, end in neighbours:
+            if length > 600.0:
+                continue
+            pair = tuple(sorted((start["id"], end["id"])))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            result.append(
+                {
+                    "id": f"link:water:{pair[0].split(':')[-1]}:{pair[1].split(':')[-1]}",
+                    "from": pair[0],
+                    "to": pair[1],
+                    "mode": "Water",
+                    "lengthKm": round(length, 3),
+                    "capacity": 6000.0,
+                    "blocked": False,
+                    "bidirectional": True,
+                    "speedKph": 35.0,
+                    "capacityClass": 4,
+                    "gaugeMm": 0,
+                    "bottleneckNode": start["id"],
+                    "source": "source:natural-earth-ports",
+                    "sourceFeatureId": f"{start['sourceFeatureId']}:{end['sourceFeatureId']}",
+                }
+            )
+            if len(result) >= maximum_links:
+                return sorted(result, key=lambda link: link["id"])
+    return sorted(result, key=lambda link: link["id"])
+
+
 def polygons(
     geometry: dict[str, Any], tolerance: float, bbox: tuple[float, float, float, float] | None = None
 ) -> list[dict[str, Any]]:
@@ -234,6 +368,8 @@ def main() -> None:
     places_path = args.source_dir / "ne_10m_populated_places.geojson"
     airports_path = args.source_dir / "ne_10m_airports.geojson"
     ports_path = args.source_dir / "ne_10m_ports.geojson"
+    roads_path = args.source_dir / "ne_10m_roads.geojson"
+    railroads_path = args.source_dir / "ne_10m_railroads.geojson"
     admin0 = load(admin0_path)
     admin1 = load(admin1_path)
     marine = load(marine_path)
@@ -241,6 +377,8 @@ def main() -> None:
     places = load(places_path)
     airports = load(airports_path)
     ports = load(ports_path)
+    roads = load(roads_path)
+    railroads = load(railroads_path)
 
     states: list[dict[str, Any]] = []
     regions: list[dict[str, Any]] = []
@@ -385,10 +523,20 @@ def main() -> None:
         if node is not None:
             nodes.append(node)
 
+    corridor_nodes = [node for node in nodes if node["type"] == "City"]
+    transport_links = corridor_links(
+        roads["features"], corridor_nodes, "Road", "source:natural-earth-roads", 6, 65.0, 550
+    )
+    transport_links += corridor_links(
+        railroads["features"], corridor_nodes, "Rail", "source:natural-earth-railroads", 8, 65.0, 250
+    )
+    transport_links += water_links([node for node in nodes if node["type"] == "Port"])
+    transport_links.sort(key=lambda link: link["id"])
+
     package = {
         "formatVersion": 2,
         "packageId": "package:central-europe-pilot",
-        "packageRevision": f"wk2-m4-natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
+        "packageRevision": f"wk2-m5-natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
         "referenceDate": "2022-06-02",
         "displayName": "Mitteleuropa-Pilotgebiet",
         "sources": [
@@ -399,6 +547,8 @@ def main() -> None:
             source_entry("source:natural-earth-places", places_path.name, places_path, args.commit),
             source_entry("source:natural-earth-airports", airports_path.name, airports_path, args.commit),
             source_entry("source:natural-earth-ports", ports_path.name, ports_path, args.commit),
+            source_entry("source:natural-earth-roads", roads_path.name, roads_path, args.commit),
+            source_entry("source:natural-earth-railroads", railroads_path.name, railroads_path, args.commit),
         ],
         "idAliases": [],
         "states": states,
@@ -409,7 +559,7 @@ def main() -> None:
         "controlAreas": [],
         "boundaryRevisions": [],
         "nodes": nodes,
-        "links": [],
+        "links": transport_links,
         "frontLines": [],
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -420,7 +570,10 @@ def main() -> None:
         "sourceCommit": args.commit,
         "sourceFiles": {
             path.name: sha256(path)
-            for path in (admin0_path, admin1_path, marine_path, boundary_path, places_path, airports_path, ports_path)
+            for path in (
+                admin0_path, admin1_path, marine_path, boundary_path, places_path, airports_path, ports_path,
+                roads_path, railroads_path,
+            )
         },
         "targetIsoA2": list(TARGET_ISO),
         "marineNames": sorted(MARINE_NAMES),
@@ -435,6 +588,10 @@ def main() -> None:
             "cities": sum(node["type"] == "City" for node in nodes),
             "airfields": sum(node["type"] == "Airfield" for node in nodes),
             "ports": sum(node["type"] == "Port" for node in nodes),
+            "transportLinks": len(transport_links),
+            "roadLinks": sum(link["mode"] == "Road" for link in transport_links),
+            "railLinks": sum(link["mode"] == "Rail" for link in transport_links),
+            "waterLinks": sum(link["mode"] == "Water" for link in transport_links),
             "polygonParts": sum(len(region["polygons"]) for region in regions)
             + sum(len(area["polygons"]) for area in sea_areas),
         },

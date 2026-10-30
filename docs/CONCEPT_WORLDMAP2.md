@@ -239,7 +239,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 | **WK2-M2 Pilotregionen und Küsten – umgesetzt** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
 | **WK2-M3 Grenzen, Ansprüche und Kontrolle – umgesetzt** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
 | **WK2-M4 Strategische Infrastruktur – umgesetzt** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
-| **WK2-M5 Multimodales Verkehrsnetz** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
+| **WK2-M5 Multimodales Verkehrsnetz – umgesetzt** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
 | **WK2-M6 Skalierbare Karte und Werkzeuge** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
 | **WK2-M7 Regionaler Daten-Vertical-Slice** | alle Ebenen gemeinsam, 50 Bedienverbände, 500er Lastfall, Persistenz und Dokumentation | Build; WK2-End-to-End-Test; vollständige `MilSim.`-Suite; dokumentierte Sichttest-Checkliste |
 
@@ -345,4 +345,24 @@ Umgesetzt am 2026-10-30:
 - Detailpanel zeigt Typ, Region, Bedeutung, benannte Quelle, Quell-ID und Datenstand;
 - alte WK-Testdaten erhalten die neuen Herkunftsfelder ausschließlich über den dokumentierten Migrationspfad;
 - Build erfolgreich, 16/16 Weltkartentests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M5 – Multimodales Verkehrsnetz
+
+Umgesetzt am 2026-10-30:
+
+- gerichtete oder bidirektionale Straßen-, Bahn- und Wasserwegkanten mit stabilen IDs und Herkunft;
+- Länge, Geschwindigkeit, absolute Kapazität, Kapazitätsklasse, Spurweite und optionale Engstellenreferenz;
+- 482 abstrahierte Pilotkanten: 199 Straße, 194 Bahn und 89 Wasserwege;
+- Straßen- und Bahnlinien werden aus den gepinnten Natural-Earth-Layern an strategische Orte angebunden;
+- Wasserwege sind ausdrücklich abstrahierte, reproduzierbar aus benachbarten Häfen abgeleitete Verbindungen,
+  keine behaupteten realen Schifffahrtslinien;
+- dynamischer Sessionzustand für Anlagen und Kanten: intakt, eingeschränkt, gesperrt, zerstört oder in Reparatur,
+  einschließlich Kontrolle, Restkapazität, Wiederherstellungszeit, Zeitpunkt und Ursache;
+- deterministische Routenwahl nach Reisezeit mit Kapazitäts-, Spurweiten- und Modusfilter;
+- Test belegt Umleitung bei Schaden/Sperre, gerichtete Befahrbarkeit, Wasser-Bahn-Moduswechsel,
+  Spurweitensperre und Session-Roundtrip;
+- Kartenansicht färbt eingeschränkte und gesperrte Verbindungen und der Routenprüfer nutzt Sessionzustände;
+- Sessionformat 3 migriert alte WK-Sessions und dupliziert weiterhin keine statischen Kartendaten;
+- Build erfolgreich, 18/18 Weltkartentests und die vollständige Suite mit 298/298 Tests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

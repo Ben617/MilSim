@@ -52,6 +52,15 @@ bool FMilWorldMapPackageMigrationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("alte Session wird auf Paketbindung migriert"), Session.MigrateToLatest(Legacy, &Error));
 	TestTrue(TEXT("migrierte Session ist gueltig"), Session.FormatVersion == FMilWorldMapSession::LatestFormatVersion
 		&& Session.MapPackageId == Legacy.PackageId && Session.MapPackageRevision == Legacy.PackageRevision);
+	FMilWorldMapSession BoundSession;
+	BoundSession.Initialize(Legacy, 0);
+	BoundSession.FormatVersion = 2;
+	BoundSession.MapPackageRevision = TEXT("falsche-revision");
+	BoundSession.InfrastructureStates.Reset();
+	TestTrue(TEXT("Sessionformat 2 erhaelt bei Migration seine Paketbindung"),
+		BoundSession.MigrateToLatest(Legacy, &Error) && BoundSession.MapPackageRevision == TEXT("falsche-revision"));
+	TArray<FString> MigrationErrors;
+	TestFalse(TEXT("falsche alte Paketbindung wird nach Migration abgelehnt"), BoundSession.Validate(Legacy, MigrationErrors));
 	return true;
 }
 
@@ -120,7 +129,7 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestEqual(TEXT("zehn Staaten im Pilotgebiet"), Document.States.Num(), 10);
-	TestEqual(TEXT("sieben dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 7);
+	TestEqual(TEXT("neun dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 9);
 	TestEqual(TEXT("neun benannte Seegebiete"), Document.SeaAreas.Num(), 9);
 	TestTrue(TEXT("Verwaltungsebene 0 und 1 importiert"), Document.Regions.Num() > 200);
 	const int32 GermanStates = Document.Regions.FilterByPredicate([](const FMilWorldMapRegion& Region)
@@ -138,8 +147,8 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Quellenrevision und Public-Domain-Lizenz dokumentiert"), Admin0
 		&& Admin0->Sha256 == TEXT("C7C969A764055D98B041549E264F60285E07F7D5221265C517CBC22E16222464")
 		&& Admin0->License.Contains(TEXT("Public Domain")));
-	TestTrue(TEXT("Verkehrsgraph folgt erst in WK2-M5"), Document.InfrastructureNodes.Num() >= 100
-		&& Document.TransportLinks.IsEmpty());
+	TestTrue(TEXT("Infrastruktur und Verkehrsgraph sind enthalten"), Document.InfrastructureNodes.Num() >= 100
+		&& Document.TransportLinks.Num() >= 300);
 	TestTrue(TEXT("anerkannte Landgrenzen sind eigener Layer"), Document.RecognizedBoundaries.Num() > 400
 		&& Document.TerritorialClaims.IsEmpty() && Document.ControlAreas.IsEmpty());
 	return true;
@@ -300,6 +309,141 @@ bool FMilWorldMapRouteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapMultimodalNetworkTest, "MilSim.WorldMap.WK2.MultimodalNetwork",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapMultimodalNetworkTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilTransportLink* Shortcut = Document.TransportLinks.FindByPredicate([](const FMilTransportLink& Link)
+	{
+		return Link.Id == TEXT("R09");
+	});
+	if (!TestNotNull(TEXT("gerichtete Testabkuerzung vorhanden"), Shortcut)) return true;
+	Shortcut->bBlocked = false;
+	Shortcut->bBidirectional = false;
+	Shortcut->SpeedKph = 80.0;
+
+	FMilTransportLink& Water = Document.TransportLinks.AddDefaulted_GetRef();
+	Water.Id = TEXT("W01");
+	Water.FromNodeId = TEXT("HafenWest");
+	Water.ToNodeId = TEXT("Weststadt");
+	Water.Mode = EMilTransportMode::Water;
+	Water.LengthKm = 20.0;
+	Water.Capacity = 5000.0;
+	Water.SpeedKph = 40.0;
+	Water.CapacityClass = 4;
+	Water.BottleneckNodeId = TEXT("HafenWest");
+	Water.SourceId = TEXT("source:legacy-wk");
+	Water.SourceFeatureId = TEXT("exercise-water-1");
+
+	FMilWorldMapSession Session;
+	Session.Initialize(Document, 0);
+	FMilRouteRequest Request;
+	Request.FromNodeId = TEXT("DepotSued");
+	Request.ToNodeId = TEXT("Oststadt");
+	Request.AllowedModes = {EMilTransportMode::Road};
+	FMilRouteResult Direct;
+	TestTrue(TEXT("intakte gerichtete Abkuerzung wird gewaehlt"),
+		Document.FindRoute(Request, Session.InfrastructureStates, Direct));
+	TestTrue(TEXT("direkte Route ist deterministisch R09"), Direct.LinkIds == TArray<FName>({TEXT("R09")}));
+
+	TestTrue(TEXT("Schaden wird als dynamischer Sessionzustand gesetzt"), Session.SetInfrastructureCondition(
+		Document, TEXT("R09"), true, EMilInfrastructureCondition::Restricted, 0.1, 24.0, TEXT("Testschaden")));
+	FMilRouteResult Damaged;
+	TestTrue(TEXT("Schaden fuehrt zur Umleitung"), Document.FindRoute(Request, Session.InfrastructureStates, Damaged));
+	TestTrue(TEXT("Umleitung nutzt R06 und R07"), Damaged.LinkIds == TArray<FName>({TEXT("R06"), TEXT("R07")}));
+	FMilRouteResult Repeated;
+	TestTrue(TEXT("Wiederholung findet Route"), Document.FindRoute(Request, Session.InfrastructureStates, Repeated));
+	TestTrue(TEXT("Umleitung ist deterministisch"), Repeated.LinkIds == Damaged.LinkIds
+		&& FMath::IsNearlyEqual(Repeated.TravelHours, Damaged.TravelHours));
+
+	TestTrue(TEXT("Sperre wird gesetzt"), Session.SetInfrastructureCondition(Document, TEXT("R09"), true,
+		EMilInfrastructureCondition::Blocked, 0.0, 12.0, TEXT("Technische Sperre")));
+	FMilRouteResult Blocked;
+	TestTrue(TEXT("Sperre behaelt befahrbare Umleitung"), Document.FindRoute(Request, Session.InfrastructureStates, Blocked)
+		&& Blocked.LinkIds == Damaged.LinkIds);
+	Request.FromNodeId = TEXT("Oststadt");
+	Request.ToNodeId = TEXT("DepotSued");
+	FMilRouteResult Reverse;
+	TestTrue(TEXT("gerichtete Kante ist rueckwaerts nicht befahrbar"),
+		Document.FindRoute(Request, Session.InfrastructureStates, Reverse)
+		&& Reverse.LinkIds == TArray<FName>({TEXT("R07"), TEXT("R06")}));
+
+	Request.FromNodeId = TEXT("HafenWest");
+	Request.ToNodeId = TEXT("Oststadt");
+	Request.AllowedModes = {EMilTransportMode::Water, EMilTransportMode::Rail};
+	Request.bAllowModeChanges = true;
+	FMilRouteResult Multimodal;
+	TestTrue(TEXT("Moduswechsel Wasser zu Bahn findet Route"),
+		Document.FindRoute(Request, Session.InfrastructureStates, Multimodal));
+	TestTrue(TEXT("Route enthaelt Wasser und Bahn"), Multimodal.Modes.Contains(EMilTransportMode::Water)
+		&& Multimodal.Modes.Contains(EMilTransportMode::Rail));
+	Request.FromNodeId = TEXT("Weststadt");
+	Request.AllowedModes = {EMilTransportMode::Rail};
+	Request.bAllowModeChanges = false;
+	Request.RequiredGaugeMm = 1520;
+	FMilRouteResult WrongGauge;
+	TestFalse(TEXT("abweichende Spurweite sperrt Bahnroute"),
+		Document.FindRoute(Request, Session.InfrastructureStates, WrongGauge));
+
+	FString Json;
+	FMilWorldMapSession Restored;
+	TestTrue(TEXT("dynamische Infrastruktur wird gespeichert"), Session.ToJsonString(Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Json, Document, Restored, &Error));
+	const FMilInfrastructureStatus* RestoredShortcut = Restored.FindInfrastructureStatus(TEXT("R09"), true);
+	TestTrue(TEXT("Sperre und Wiederherstellungszeit ueberstehen Roundtrip"), RestoredShortcut
+		&& RestoredShortcut->Condition == EMilInfrastructureCondition::Blocked
+		&& FMath::IsNearlyEqual(RestoredShortcut->RestorationHours, 12.0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPilotTransportTest, "MilSim.WorldMap.WK2.PilotTransport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPilotTransportTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	TestEqual(TEXT("482 strategische Verkehrsverbindungen"), Document.TransportLinks.Num(), 482);
+	TestEqual(TEXT("199 Strassenkanten"), Document.TransportLinks.FilterByPredicate([](const FMilTransportLink& Link)
+	{
+		return Link.Mode == EMilTransportMode::Road;
+	}).Num(), 199);
+	TestEqual(TEXT("194 Bahnkanten"), Document.TransportLinks.FilterByPredicate([](const FMilTransportLink& Link)
+	{
+		return Link.Mode == EMilTransportMode::Rail;
+	}).Num(), 194);
+	TestEqual(TEXT("89 Wasserwegkanten"), Document.TransportLinks.FilterByPredicate([](const FMilTransportLink& Link)
+	{
+		return Link.Mode == EMilTransportMode::Water;
+	}).Num(), 89);
+	TestFalse(TEXT("jede Kante hat Kapazitaet, Geschwindigkeit, Herkunft und gueltige Engstelle"),
+		Document.TransportLinks.ContainsByPredicate([&Document](const FMilTransportLink& Link)
+		{
+			return Link.Capacity <= 0.0 || Link.SpeedKph <= 0.0 || Link.CapacityClass < 1
+				|| !Document.FindSource(Link.SourceId) || Link.SourceFeatureId.IsEmpty()
+				|| (!Link.BottleneckNodeId.IsNone() && !Document.FindNode(Link.BottleneckNodeId));
+		}));
+	TArray<FString> Errors;
+	TestTrue(FString::Printf(TEXT("Pilot-Verkehrsgraph validiert: %s"), *FString::Join(Errors, TEXT("; "))),
+		Document.Validate(Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapProjectionTest, "MilSim.WorldMap.Core.Projection",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -439,7 +583,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 2"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 3"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");

@@ -103,6 +103,16 @@ enum class EMilTransportMode : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMilInfrastructureCondition : uint8
+{
+	Intact,
+	Restricted,
+	Blocked,
+	Destroyed,
+	Repairing
+};
+
+UENUM(BlueprintType)
 enum class EMilControlSide : uint8
 {
 	SideA,
@@ -279,6 +289,55 @@ struct MILSIMWORLDMAP_API FMilTransportLink
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double LengthKm = 1.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Capacity = 1.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bBlocked = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bBidirectional = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double SpeedKph = 50.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 CapacityClass = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 GaugeMm = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BottleneckNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilInfrastructureStatus
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ObjectId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bTransportLink = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilInfrastructureCondition Condition = EMilInfrastructureCondition::Intact;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ControllerStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double RemainingCapacityFactor = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double RestorationHours = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilRouteRequest
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FromNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ToNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilTransportMode> AllowedModes;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double MinimumCapacity = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RequiredGaugeMm = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAllowModeChanges = true;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilRouteResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> NodeIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> LinkIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilTransportMode> Modes;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double LengthKm = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double TravelHours = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double BottleneckCapacity = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString FailureReason;
 };
 
 USTRUCT(BlueprintType)
@@ -337,6 +396,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	EMilControlSide EvaluateControl(const FMilFrontLine& Front, const FMilGeoCoordinate& Position) const;
 	bool FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
 		TArray<FName>& OutNodeIds, double& OutLengthKm) const;
+	bool FindRoute(const FMilRouteRequest& Request, const TArray<FMilInfrastructureStatus>& DynamicStates,
+		FMilRouteResult& OutResult) const;
 	bool MigrateToLatest(FString* OutError = nullptr);
 
 	static bool FromJsonString(const FString& Json, FMilWorldMapDocument& OutDocument, FString* OutError = nullptr);
@@ -346,6 +407,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 
 MILSIMWORLDMAP_API FString LexToString(EMilInfrastructureType Type);
 MILSIMWORLDMAP_API FString LexToString(EMilTransportMode Mode);
+MILSIMWORLDMAP_API FString LexToString(EMilInfrastructureCondition Condition);
 
 namespace MilSim::WorldMap
 {

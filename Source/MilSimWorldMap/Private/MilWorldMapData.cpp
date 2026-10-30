@@ -328,7 +328,11 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 	for (const FMilTransportLink& Link : TransportLinks)
 	{
 		if (Link.Id.IsNone() || LinkIds.Contains(Link.Id) || !NodeIds.Contains(Link.FromNodeId)
-			|| !NodeIds.Contains(Link.ToNodeId) || Link.LengthKm <= 0.0 || Link.Capacity <= 0.0)
+			|| !NodeIds.Contains(Link.ToNodeId) || Link.FromNodeId == Link.ToNodeId || Link.LengthKm <= 0.0
+			|| Link.Capacity <= 0.0 || Link.SpeedKph <= 0.0 || Link.CapacityClass < 1
+			|| (Link.Mode == EMilTransportMode::Rail && Link.GaugeMm <= 0)
+			|| (!Link.BottleneckNodeId.IsNone() && !NodeIds.Contains(Link.BottleneckNodeId))
+			|| Link.SourceId.IsNone() || !SourceIds.Contains(Link.SourceId) || Link.SourceFeatureId.IsEmpty())
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige Verkehrsverbindung: %s"), *Link.Id.ToString()));
 		}
@@ -514,55 +518,129 @@ EMilControlSide FMilWorldMapDocument::EvaluateControl(const FMilFrontLine& Front
 bool FMilWorldMapDocument::FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,
 	TArray<FName>& OutNodeIds, double& OutLengthKm) const
 {
-	OutNodeIds.Reset();
-	OutLengthKm = 0.0;
-	if (!FindNode(FromNodeId) || !FindNode(ToNodeId)) return false;
+	FMilRouteRequest Request;
+	Request.FromNodeId = FromNodeId;
+	Request.ToNodeId = ToNodeId;
+	Request.AllowedModes.Add(Mode);
+	Request.bAllowModeChanges = false;
+	FMilRouteResult Result;
+	const bool bFound = FindRoute(Request, TArray<FMilInfrastructureStatus>(), Result);
+	OutNodeIds = MoveTemp(Result.NodeIds);
+	OutLengthKm = Result.LengthKm;
+	return bFound;
+}
 
+bool FMilWorldMapDocument::FindRoute(const FMilRouteRequest& Request,
+	const TArray<FMilInfrastructureStatus>& DynamicStates, FMilRouteResult& OutResult) const
+{
+	OutResult = FMilRouteResult();
+	if (!FindNode(Request.FromNodeId) || !FindNode(Request.ToNodeId) || Request.AllowedModes.IsEmpty())
+	{
+		OutResult.FailureReason = TEXT("Ungueltiger Start, Ziel oder Verkehrsmodus");
+		return false;
+	}
 	TMap<FName, double> Distance;
-	TMap<FName, FName> Previous;
+	TMap<FName, FName> PreviousNode;
+	TMap<FName, FName> PreviousLink;
 	TSet<FName> Visited;
 	for (const FMilInfrastructureNode& Node : InfrastructureNodes) Distance.Add(Node.Id, TNumericLimits<double>::Max());
-	Distance[FromNodeId] = 0.0;
+	Distance[Request.FromNodeId] = 0.0;
 
+	auto IsLexicallyBefore = [](FName A, FName B)
+	{
+		return B.IsNone() || A.ToString() < B.ToString();
+	};
+	TArray<const FMilTransportLink*> Candidates;
+	for (const FMilTransportLink& Link : TransportLinks) Candidates.Add(&Link);
+	Candidates.Sort([](const FMilTransportLink& A, const FMilTransportLink& B)
+	{
+		return A.Id.ToString() < B.Id.ToString();
+	});
 	while (Visited.Num() < InfrastructureNodes.Num())
 	{
 		FName Current = NAME_None;
 		double Best = TNumericLimits<double>::Max();
 		for (const TPair<FName, double>& Pair : Distance)
 		{
-			if (!Visited.Contains(Pair.Key) && Pair.Value < Best) { Current = Pair.Key; Best = Pair.Value; }
-		}
-		if (Current.IsNone()) break;
-		if (Current == ToNodeId) break;
-		Visited.Add(Current);
-		for (const FMilTransportLink& Link : TransportLinks)
-		{
-			if (Link.bBlocked || Link.Mode != Mode) continue;
-			FName Neighbour = NAME_None;
-			if (Link.FromNodeId == Current) Neighbour = Link.ToNodeId;
-			else if (Link.ToNodeId == Current) Neighbour = Link.FromNodeId;
-			if (Neighbour.IsNone() || Visited.Contains(Neighbour)) continue;
-			const double Candidate = Best + Link.LengthKm;
-			if (Candidate < Distance.FindRef(Neighbour))
+			if (Visited.Contains(Pair.Key)) continue;
+			if (Pair.Value < Best - UE_DOUBLE_SMALL_NUMBER
+				|| (FMath::IsNearlyEqual(Pair.Value, Best) && IsLexicallyBefore(Pair.Key, Current)))
 			{
-				Distance[Neighbour] = Candidate;
-				Previous.Add(Neighbour, Current);
+				Current = Pair.Key;
+				Best = Pair.Value;
+			}
+		}
+		if (Current.IsNone() || Best == TNumericLimits<double>::Max()) break;
+		if (Current == Request.ToNodeId) break;
+		Visited.Add(Current);
+
+		for (const FMilTransportLink* Link : Candidates)
+		{
+			if (!Link || Link->bBlocked || !Request.AllowedModes.Contains(Link->Mode)
+				|| (!Request.bAllowModeChanges && Link->Mode != Request.AllowedModes[0])) continue;
+			FName Neighbour = NAME_None;
+			if (Link->FromNodeId == Current) Neighbour = Link->ToNodeId;
+			else if (Link->bBidirectional && Link->ToNodeId == Current) Neighbour = Link->FromNodeId;
+			if (Neighbour.IsNone() || Visited.Contains(Neighbour)) continue;
+			const FMilInfrastructureStatus* Status = DynamicStates.FindByPredicate([Link](const FMilInfrastructureStatus& Candidate)
+			{
+				return Candidate.bTransportLink && Candidate.ObjectId == Link->Id;
+			});
+			if (Status && (Status->Condition == EMilInfrastructureCondition::Blocked
+				|| Status->Condition == EMilInfrastructureCondition::Destroyed)) continue;
+			const double CapacityFactor = Status ? FMath::Clamp(Status->RemainingCapacityFactor, 0.0, 1.0) : 1.0;
+			const double EffectiveCapacity = Link->Capacity * CapacityFactor;
+			if (CapacityFactor <= UE_DOUBLE_SMALL_NUMBER || EffectiveCapacity + UE_DOUBLE_SMALL_NUMBER < Request.MinimumCapacity) continue;
+			if (Request.RequiredGaugeMm > 0 && Link->Mode == EMilTransportMode::Rail
+				&& Link->GaugeMm != Request.RequiredGaugeMm) continue;
+			const double ConditionPenalty = Status && Status->Condition != EMilInfrastructureCondition::Intact
+				? 1.0 / FMath::Max(CapacityFactor, 0.05) : 1.0;
+			const double CandidateCost = Best + Link->LengthKm / Link->SpeedKph * ConditionPenalty;
+			const double ExistingCost = Distance.FindRef(Neighbour);
+			if (CandidateCost < ExistingCost - UE_DOUBLE_SMALL_NUMBER
+				|| (FMath::IsNearlyEqual(CandidateCost, ExistingCost)
+					&& IsLexicallyBefore(Link->Id, PreviousLink.FindRef(Neighbour))))
+			{
+				Distance[Neighbour] = CandidateCost;
+				PreviousNode.Add(Neighbour, Current);
+				PreviousLink.Add(Neighbour, Link->Id);
 			}
 		}
 	}
 
-	const double* Length = Distance.Find(ToNodeId);
-	if (!Length || *Length == TNumericLimits<double>::Max()) return false;
-	OutLengthKm = *Length;
-	FName Step = ToNodeId;
-	OutNodeIds.Add(Step);
-	while (Step != FromNodeId)
+	const double* Cost = Distance.Find(Request.ToNodeId);
+	if (!Cost || *Cost == TNumericLimits<double>::Max())
 	{
-		const FName* Parent = Previous.Find(Step);
-		if (!Parent) { OutNodeIds.Reset(); OutLengthKm = 0.0; return false; }
-		Step = *Parent;
-		OutNodeIds.Insert(Step, 0);
+		OutResult.FailureReason = TEXT("Keine befahrbare Verbindung fuer die angeforderten Modi und Einschraenkungen");
+		return false;
 	}
+	OutResult.TravelHours = *Cost;
+	OutResult.BottleneckCapacity = TNumericLimits<double>::Max();
+	FName Step = Request.ToNodeId;
+	OutResult.NodeIds.Add(Step);
+	while (Step != Request.FromNodeId)
+	{
+		const FName* Parent = PreviousNode.Find(Step);
+		const FName* LinkId = PreviousLink.Find(Step);
+		if (!Parent || !LinkId) return false;
+		const FMilTransportLink* Link = TransportLinks.FindByPredicate([LinkId](const FMilTransportLink& Candidate)
+		{
+			return Candidate.Id == *LinkId;
+		});
+		if (!Link) return false;
+		const FMilInfrastructureStatus* Status = DynamicStates.FindByPredicate([Link](const FMilInfrastructureStatus& Candidate)
+		{
+			return Candidate.bTransportLink && Candidate.ObjectId == Link->Id;
+		});
+		const double CapacityFactor = Status ? FMath::Clamp(Status->RemainingCapacityFactor, 0.0, 1.0) : 1.0;
+		OutResult.LengthKm += Link->LengthKm;
+		OutResult.BottleneckCapacity = FMath::Min(OutResult.BottleneckCapacity, Link->Capacity * CapacityFactor);
+		OutResult.LinkIds.Insert(*LinkId, 0);
+		OutResult.Modes.Insert(Link->Mode, 0);
+		Step = *Parent;
+		OutResult.NodeIds.Insert(Step, 0);
+	}
+	if (OutResult.LinkIds.IsEmpty()) OutResult.BottleneckCapacity = 0.0;
 	return true;
 }
 
@@ -600,6 +678,12 @@ bool FMilWorldMapDocument::MigrateToLatest(FString* OutError)
 			if (Node.SourceId.IsNone()) Node.SourceId = LegacySource;
 			if (Node.SourceFeatureId.IsEmpty()) Node.SourceFeatureId = Node.Id.ToString();
 			if (Node.DataDate.IsEmpty()) Node.DataDate = ReferenceDate;
+		}
+		for (FMilTransportLink& Link : TransportLinks)
+		{
+			if (Link.SourceId.IsNone()) Link.SourceId = LegacySource;
+			if (Link.SourceFeatureId.IsEmpty()) Link.SourceFeatureId = Link.Id.ToString();
+			if (Link.Mode == EMilTransportMode::Rail && Link.GaugeMm <= 0) Link.GaugeMm = 1435;
 		}
 		FormatVersion = LatestFormatVersion;
 	}
@@ -794,6 +878,13 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			Object->TryGetNumberField(TEXT("lengthKm"), Link.LengthKm);
 			Object->TryGetNumberField(TEXT("capacity"), Link.Capacity);
 			Object->TryGetBoolField(TEXT("blocked"), Link.bBlocked);
+			Object->TryGetBoolField(TEXT("bidirectional"), Link.bBidirectional);
+			Object->TryGetNumberField(TEXT("speedKph"), Link.SpeedKph);
+			double Number = 1.0; Object->TryGetNumberField(TEXT("capacityClass"), Number); Link.CapacityClass = static_cast<int32>(Number);
+			Number = 0.0; Object->TryGetNumberField(TEXT("gaugeMm"), Number); Link.GaugeMm = static_cast<int32>(Number);
+			Text.Reset(); Object->TryGetStringField(TEXT("bottleneckNode"), Text); Link.BottleneckNodeId = FName(*Text);
+			Text.Reset(); Object->TryGetStringField(TEXT("source"), Text); Link.SourceId = FName(*Text);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), Link.SourceFeatureId);
 		}
 	}
 	if (Root->TryGetArrayField(TEXT("frontLines"), Values) && Values)
@@ -979,6 +1070,19 @@ FString LexToString(EMilTransportMode Mode)
 	case EMilTransportMode::Water: return TEXT("Wasserweg");
 	case EMilTransportMode::Air: return TEXT("Luftverbindung");
 	default: return TEXT("Verbindung");
+	}
+}
+
+FString LexToString(EMilInfrastructureCondition Condition)
+{
+	switch (Condition)
+	{
+	case EMilInfrastructureCondition::Intact: return TEXT("Intakt");
+	case EMilInfrastructureCondition::Restricted: return TEXT("Eingeschraenkt");
+	case EMilInfrastructureCondition::Blocked: return TEXT("Gesperrt");
+	case EMilInfrastructureCondition::Destroyed: return TEXT("Zerstoert");
+	case EMilInfrastructureCondition::Repairing: return TEXT("In Reparatur");
+	default: return TEXT("Unbekannt");
 	}
 }
 

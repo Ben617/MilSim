@@ -9,7 +9,8 @@ namespace
 	{
 		return Map.TransportLinks.FindByPredicate([A, B, Mode](const FMilTransportLink& Link)
 		{
-			return Link.Mode == Mode && ((Link.FromNodeId == A && Link.ToNodeId == B) || (Link.FromNodeId == B && Link.ToNodeId == A));
+			return Link.Mode == Mode && (Link.FromNodeId == A && Link.ToNodeId == B
+				|| (Link.bBidirectional && Link.FromNodeId == B && Link.ToNodeId == A));
 		});
 	}
 
@@ -51,6 +52,25 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	TerritorialClaims = Map.TerritorialClaims;
 	ControlAreas = Map.ControlAreas;
 	BoundaryRevisions = Map.BoundaryRevisions;
+	InfrastructureStates.Reset();
+	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
+	{
+		FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
+		Status.ObjectId = Node.Id;
+		Status.bTransportLink = false;
+		const FMilWorldMapRegion* Region = Map.FindRegion(Node.RegionId);
+		Status.ControllerStateId = Region ? Region->StateId : NAME_None;
+		Status.ChangedAt = CurrentTime;
+	}
+	for (const FMilTransportLink& Link : Map.TransportLinks)
+	{
+		FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
+		Status.ObjectId = Link.Id;
+		Status.bTransportLink = true;
+		Status.Condition = Link.bBlocked ? EMilInfrastructureCondition::Blocked : EMilInfrastructureCondition::Intact;
+		Status.RemainingCapacityFactor = Link.bBlocked ? 0.0 : 1.0;
+		Status.ChangedAt = CurrentTime;
+	}
 	Formations.Reset();
 	Events.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
@@ -109,6 +129,22 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 		}
 		ControlIds.Add(Control.Id);
 	}
+	TSet<FString> InfrastructureKeys;
+	for (const FMilInfrastructureStatus& Status : InfrastructureStates)
+	{
+		const FString Key = FString::Printf(TEXT("%d:%s"), Status.bTransportLink ? 1 : 0, *Status.ObjectId.ToString());
+		const bool bExists = Status.bTransportLink
+			? Map.TransportLinks.ContainsByPredicate([&Status](const FMilTransportLink& Link) { return Link.Id == Status.ObjectId; })
+			: Map.FindNode(Status.ObjectId) != nullptr;
+		if (Status.ObjectId.IsNone() || InfrastructureKeys.Contains(Key) || !bExists
+			|| Status.RemainingCapacityFactor < 0.0 || Status.RemainingCapacityFactor > 1.0
+			|| Status.RestorationHours < 0.0 || Status.ChangedAt.GetTicks() <= 0
+			|| (!Status.ControllerStateId.IsNone() && !Map.FindState(Status.ControllerStateId)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Infrastrukturzustand: %s"), *Status.ObjectId.ToString()));
+		}
+		InfrastructureKeys.Add(Key);
+	}
 	return CurrentTime.GetTicks() > 0 && FormatVersion == LatestFormatVersion && OutErrors.IsEmpty();
 }
 
@@ -119,10 +155,34 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FStri
 		if (OutError) *OutError = FString::Printf(TEXT("Nicht unterstuetzte Weltkarten-Sessionversion %d"), FormatVersion);
 		return false;
 	}
-	if (FormatVersion == 1)
+	if (FormatVersion <= 2)
 	{
-		MapPackageId = Map.PackageId;
-		MapPackageRevision = Map.PackageRevision;
+		if (FormatVersion == 1)
+		{
+			MapPackageId = Map.PackageId;
+			MapPackageRevision = Map.PackageRevision;
+		}
+		if (InfrastructureStates.IsEmpty())
+		{
+			for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
+			{
+				FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
+				Status.ObjectId = Node.Id;
+				Status.bTransportLink = false;
+				const FMilWorldMapRegion* Region = Map.FindRegion(Node.RegionId);
+				Status.ControllerStateId = Region ? Region->StateId : NAME_None;
+				Status.ChangedAt = CurrentTime;
+			}
+			for (const FMilTransportLink& Link : Map.TransportLinks)
+			{
+				FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
+				Status.ObjectId = Link.Id;
+				Status.bTransportLink = true;
+				Status.Condition = Link.bBlocked ? EMilInfrastructureCondition::Blocked : EMilInfrastructureCondition::Intact;
+				Status.RemainingCapacityFactor = Link.bBlocked ? 0.0 : 1.0;
+				Status.ChangedAt = CurrentTime;
+			}
+		}
 		FormatVersion = LatestFormatVersion;
 	}
 	return true;
@@ -147,16 +207,20 @@ bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName Forma
 		if (OutError) *OutError = TEXT("Verband nicht gefunden");
 		return false;
 	}
-	TArray<FName> Route;
-	double LengthKm = 0.0;
-	if (!Map.FindRoute(Formation->CurrentNodeId, DestinationNodeId, Mode, Route, LengthKm))
+	FMilRouteRequest Request;
+	Request.FromNodeId = Formation->CurrentNodeId;
+	Request.ToNodeId = DestinationNodeId;
+	Request.AllowedModes.Add(Mode);
+	Request.bAllowModeChanges = false;
+	FMilRouteResult Route;
+	if (!Map.FindRoute(Request, InfrastructureStates, Route))
 	{
 		if (OutError) *OutError = TEXT("Keine passende strategische Route");
 		return false;
 	}
 	Formation->Order.DestinationNodeId = DestinationNodeId;
 	Formation->Order.Mode = Mode;
-	Formation->Order.RouteNodeIds = MoveTemp(Route);
+	Formation->Order.RouteNodeIds = MoveTemp(Route.NodeIds);
 	Formation->Order.SegmentIndex = 0;
 	Formation->Order.SegmentProgressKm = 0.0;
 	Formation->Order.IssuedAt = CurrentTime;
@@ -185,7 +249,11 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double H
 			const FMilTransportLink* Link = FindLink(Map, FromId, ToId, Formation.Order.Mode);
 			const FMilInfrastructureNode* From = Map.FindNode(FromId);
 			const FMilInfrastructureNode* To = Map.FindNode(ToId);
-			if (!Link || Link->bBlocked || !From || !To)
+			const FMilInfrastructureStatus* LinkStatus = Link ? FindInfrastructureStatus(Link->Id, true) : nullptr;
+			if (!Link || Link->bBlocked || !From || !To || (LinkStatus
+				&& (LinkStatus->Condition == EMilInfrastructureCondition::Blocked
+					|| LinkStatus->Condition == EMilInfrastructureCondition::Destroyed
+					|| LinkStatus->RemainingCapacityFactor <= UE_DOUBLE_SMALL_NUMBER)))
 			{
 				Formation.MovementState = EMilStrategicMovementState::Blocked;
 				AddEvent(*this, Formation, TEXT("RouteBlocked"), TEXT("Strategische Route ist unterbrochen."));
@@ -270,6 +338,41 @@ bool FMilWorldMapSession::MoveControlPoint(FName ControlAreaId, int32 PolygonInd
 	Revision.Revision = Area->Revision;
 	Revision.EffectiveAt = CurrentTime;
 	Revision.Reason = Reason;
+	return true;
+}
+
+FMilInfrastructureStatus* FMilWorldMapSession::FindInfrastructureStatus(FName ObjectId, bool bTransportLink)
+{
+	return InfrastructureStates.FindByPredicate([ObjectId, bTransportLink](const FMilInfrastructureStatus& Status)
+	{
+		return Status.ObjectId == ObjectId && Status.bTransportLink == bTransportLink;
+	});
+}
+
+const FMilInfrastructureStatus* FMilWorldMapSession::FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const
+{
+	return InfrastructureStates.FindByPredicate([ObjectId, bTransportLink](const FMilInfrastructureStatus& Status)
+	{
+		return Status.ObjectId == ObjectId && Status.bTransportLink == bTransportLink;
+	});
+}
+
+bool FMilWorldMapSession::SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId,
+	bool bTransportLink, EMilInfrastructureCondition Condition, double RemainingCapacityFactor,
+	double RestorationHours, const FString& Reason, FName ControllerStateId)
+{
+	FMilInfrastructureStatus* Status = FindInfrastructureStatus(ObjectId, bTransportLink);
+	const bool bExists = bTransportLink
+		? Map.TransportLinks.ContainsByPredicate([ObjectId](const FMilTransportLink& Link) { return Link.Id == ObjectId; })
+		: Map.FindNode(ObjectId) != nullptr;
+	if (!Status || !bExists || RemainingCapacityFactor < 0.0 || RemainingCapacityFactor > 1.0
+		|| RestorationHours < 0.0 || (!ControllerStateId.IsNone() && !Map.FindState(ControllerStateId))) return false;
+	Status->Condition = Condition;
+	Status->RemainingCapacityFactor = RemainingCapacityFactor;
+	Status->RestorationHours = RestorationHours;
+	Status->Reason = Reason;
+	Status->ChangedAt = CurrentTime;
+	if (!ControllerStateId.IsNone()) Status->ControllerStateId = ControllerStateId;
 	return true;
 }
 

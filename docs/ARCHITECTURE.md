@@ -62,6 +62,15 @@ der Validator lehnt fehlende oder nicht auflösbare Herkunft und Regionsbezüge 
 und -Häfen ergeben 249 reale Pilotknoten; Depots und Engstellentypen bleiben im Vertrag und im fiktiven Testpaket
 prüfbar, ohne sie aus der Kartengrundlage zu erfinden.
 
+WK2-M5: `FMilTransportLink` beschreibt eine gerichtete oder bidirektionale statische Kante mit Modus, Länge,
+Geschwindigkeit, Kapazität/-klasse, Spurweite, Engstellen- und Quellenreferenz. `FMilInfrastructureStatus` liegt
+dagegen ausschließlich in `FMilWorldMapSession`: Zustand, kontrollierende Seite, Restkapazität,
+Wiederherstellungszeit, Änderungszeit und Ursache. Paketdaten werden bei Sperren oder Schäden nicht überschrieben.
+`FMilRouteRequest`/`FMilRouteResult` kapseln multimodale, kapazitäts- und spurweitenabhängige Routen. Dijkstra
+gewichtet Reisezeit und Zustandsaufschlag und löst Gleichstände über stabile IDs auf. Sessionformat 3 persistiert
+nur dynamische Zustände. Der Pilotimport reduziert Natural-Earth-Straßen/-Bahnlinien auf strategische Korridore;
+Wasserwege sind klar als technische Verbindungen benachbarter importierter Häfen dokumentiert.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -68,7 +68,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 2;
+	static constexpr int32 LatestFormatVersion = 3;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -79,6 +79,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilTerritorialClaim> TerritorialClaims;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilControlArea> ControlAreas;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilBoundaryRevision> BoundaryRevisions;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilInfrastructureStatus> InfrastructureStates;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 
@@ -94,6 +95,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	TArray<const FMilTerritorialClaim*> FindClaimsAt(const FMilGeoCoordinate& Position) const;
 	bool MoveControlPoint(FName ControlAreaId, int32 PolygonIndex, int32 PointIndex,
 		const FMilGeoCoordinate& NewPosition, const FString& Reason);
+	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
+	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
+	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,
+		EMilInfrastructureCondition Condition, double RemainingCapacityFactor, double RestorationHours,
+		const FString& Reason, FName ControllerStateId = NAME_None);
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,

@@ -94,7 +94,13 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			FLinearColor Color = Link.Mode == EMilTransportMode::Rail ? FLinearColor(0.75f, 0.35f, 0.25f)
 				: Link.Mode == EMilTransportMode::Water ? FLinearColor(0.2f, 0.55f, 0.9f)
 				: FLinearColor(0.5f, 0.52f, 0.54f);
-			if (Link.bBlocked) Color = FLinearColor(0.45f, 0.12f, 0.12f);
+			const FMilInfrastructureStatus* Status = InfrastructureStates.FindByPredicate([&Link](const FMilInfrastructureStatus& Candidate)
+			{
+				return Candidate.bTransportLink && Candidate.ObjectId == Link.Id;
+			});
+			if (Link.bBlocked || (Status && (Status->Condition == EMilInfrastructureCondition::Blocked
+				|| Status->Condition == EMilInfrastructureCondition::Destroyed))) Color = FLinearColor(0.45f, 0.12f, 0.12f);
+			else if (Status && Status->Condition != EMilInfrastructureCondition::Intact) Color = FLinearColor(0.9f, 0.58f, 0.12f);
 			const bool bRoute = IsRoutePair(Link.FromNodeId, Link.ToNodeId);
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(),
 				{ViewTransform.GeoToScreen(From->Position, ViewSize), ViewTransform.GeoToScreen(To->Position, ViewSize)},
@@ -351,6 +357,7 @@ void SMilWorldMapView::SetSessionData(const FMilWorldMapSession& Session)
 	Document.ControlAreas = Session.ControlAreas;
 	Document.BoundaryRevisions = Session.BoundaryRevisions;
 	Formations = Session.Formations;
+	InfrastructureStates = Session.InfrastructureStates;
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
@@ -368,8 +375,8 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (Status.IsEmpty())
 	{
 		Status = Document.Validate(Errors)
-			? FString::Printf(TEXT("WK2-M2: %d Staaten, %d Verwaltungsregionen, %d Seegebiete; Referenz %s."),
-				Document.States.Num(), Document.Regions.Num(), Document.SeaAreas.Num(), *Document.ReferenceDate)
+			? FString::Printf(TEXT("WK2-M5: %d Regionen, %d Infrastrukturknoten, %d Verkehrsverbindungen; Referenz %s."),
+				Document.Regions.Num(), Document.InfrastructureNodes.Num(), Document.TransportLinks.Num(), *Document.ReferenceDate)
 			: FString::Join(Errors, TEXT("; "));
 	}
 	Session.Initialize(Document, Document.InfrastructureNodes.IsEmpty() ? 0 : 50);
@@ -501,9 +508,11 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 								if (Node)
 								{
 									const FMilWorldMapSource* Source = Document.FindSource(Node->SourceId);
+									const FMilInfrastructureStatus* InfrastructureStatus = Session.FindInfrastructureStatus(Node->Id, false);
 									return FText::FromString(FString::Printf(
-										TEXT("%s\nTyp: %s\nRegion: %s\nBedeutung: %d\nQuelle: %s\nQuell-ID: %s\nDatenstand: %s\nID: %s"),
-										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(), Node->Importance,
+										TEXT("%s\nTyp: %s\nRegion: %s\nZustand: %s\nBedeutung: %d\nQuelle: %s\nQuell-ID: %s\nDatenstand: %s\nID: %s"),
+										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(),
+										InfrastructureStatus ? *LexToString(InfrastructureStatus->Condition) : TEXT("-"), Node->Importance,
 										Source ? *Source->Title : *Node->SourceId.ToString(), *Node->SourceFeatureId,
 										*Node->DataDate, *Node->Id.ToString()));
 								}
@@ -570,12 +579,24 @@ void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, 
 
 void SMilWorldMap::ShowExampleRoute()
 {
-	TArray<FName> Route;
-	double LengthKm = 0.0;
-	if (Document.FindRoute(TEXT("HafenWest"), TEXT("FlugplatzOst"), EMilTransportMode::Road, Route, LengthKm))
+	if (Document.TransportLinks.IsEmpty())
 	{
-		Status = FString::Printf(TEXT("Strassenroute Hafen West - Flugplatz Ost: %.0f km ueber %d Knoten."), LengthKm, Route.Num());
-		if (MapView.IsValid()) MapView->SetHighlightedRoute(Route);
+		Status = TEXT("Keine Verkehrsverbindungen im Paket.");
+		return;
+	}
+	const FMilTransportLink& Example = Document.TransportLinks[0];
+	FMilRouteRequest Request;
+	Request.FromNodeId = Example.FromNodeId;
+	Request.ToNodeId = Example.ToNodeId;
+	Request.AllowedModes.Add(Example.Mode);
+	Request.bAllowModeChanges = false;
+	FMilRouteResult Route;
+	if (Document.FindRoute(Request, Session.InfrastructureStates, Route))
+	{
+		Status = FString::Printf(TEXT("%sroute %s - %s: %.0f km, %.1f h, Engpass %.0f."),
+			*LexToString(Example.Mode), *Example.FromNodeId.ToString(), *Example.ToNodeId.ToString(),
+			Route.LengthKm, Route.TravelHours, Route.BottleneckCapacity);
+		if (MapView.IsValid()) MapView->SetHighlightedRoute(Route.NodeIds);
 	}
 	else
 	{

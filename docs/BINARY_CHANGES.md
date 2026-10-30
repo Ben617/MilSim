@@ -84,3 +84,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Warum:** Infrastrukturvertrag, Import, Paket, Detailpanel und Tests sind vollständig C++/Slate, Python und JSON.
 - **Merge-Hinweis:** Importskript, normalisiertes Paket, Importbericht und C++-Datenmodell gemeinsam übernehmen;
   die gepinnten Rohdaten unter `Saved/WorldMapSources` bleiben ignoriert.
+
+## 2026-10-30 – WK2-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Verkehrsgraph, Routenmodell, dynamischer Sessionzustand, Import und Tests bestehen aus C++/Slate,
+  Python und JSON.
+- **Merge-Hinweis:** Paket, Importbericht, Importskript, Daten-/Sessionstructs und Tests gemeinsam übernehmen;
+  Sessionformat 3 samt Migration nicht getrennt mergen. Rohdaten und Testberichte unter `Saved/` bleiben ignoriert.

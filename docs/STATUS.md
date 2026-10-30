@@ -56,6 +56,14 @@ Natural-Earth-Herkunft, Quell-ID, Datenstand, Bedeutung und Qualitätsstufe. Das
 Knoten (142 Orte, 38 Flugplätze, 69 Häfen); das Detailpanel zeigt Herkunft und Einordnung. Build und 16/16
 Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M5.
 
+**WK2-M5 abgeschlossen 2026-10-30:** 482 abstrahierte, quellengebundene Verkehrsverbindungen im Pilotpaket
+(199 Straße, 194 Bahn, 89 Wasser) mit Richtung, Kapazität, Geschwindigkeit, Spurweite und Engstellen. Der
+dynamische Sessionzustand umfasst Einschränkung, Sperre, Zerstörung, Reparatur, Restkapazität und Wiederherstellung.
+Die deterministische Routenwahl reagiert in Tests auf Schaden, Sperre, Richtung, Moduswechsel und Umleitung;
+Sessionformat 3 migriert ältere Spielstände. Build, 18/18 Weltkartentests und die vollständige Suite mit
+298/298 Tests grün. Keine Binärassets geändert.
+Nächster Schritt: WK2-M6.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
