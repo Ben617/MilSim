@@ -1,0 +1,188 @@
+#include "MilStrategicSimulation.h"
+
+namespace
+{
+	const FMilTransportLink* FindLink(const FMilWorldMapDocument& Map, FName A, FName B, EMilTransportMode Mode)
+	{
+		return Map.TransportLinks.FindByPredicate([A, B, Mode](const FMilTransportLink& Link)
+		{
+			return Link.Mode == Mode && ((Link.FromNodeId == A && Link.ToNodeId == B) || (Link.FromNodeId == B && Link.ToNodeId == A));
+		});
+	}
+
+	FMilGeoCoordinate LerpGeo(const FMilGeoCoordinate& A, const FMilGeoCoordinate& B, double Alpha)
+	{
+		return FMilGeoCoordinate(FMath::Lerp(A.Latitude, B.Latitude, Alpha), FMath::Lerp(A.Longitude, B.Longitude, Alpha));
+	}
+
+	void AddEvent(FMilWorldMapSession& Session, const FMilStrategicFormation& Formation, FName Type, const TCHAR* Message)
+	{
+		FMilStrategicEvent& Event = Session.Events.AddDefaulted_GetRef();
+		Event.TimeTicks = Session.CurrentTimeTicks;
+		Event.FormationId = Formation.Id;
+		Event.EventType = Type;
+		Event.Message = Message;
+	}
+}
+
+void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
+{
+	FormatVersion = 1;
+	CurrentTimeTicks = FDateTime(2022, 1, 1, 6, 0).GetTicks();
+	bPaused = false;
+	FrontLines = Map.FrontLines;
+	Formations.Reset();
+	Events.Reset();
+	if (Map.InfrastructureNodes.IsEmpty()) return;
+	FormationCount = FMath::Max(0, FormationCount);
+	for (int32 Index = 0; Index < FormationCount; ++Index)
+	{
+		const FMilInfrastructureNode& Node = Map.InfrastructureNodes[Index % Map.InfrastructureNodes.Num()];
+		const FMilWorldMapRegion* Region = Map.FindRegion(Node.RegionId);
+		FMilStrategicFormation& Formation = Formations.AddDefaulted_GetRef();
+		Formation.Id = FName(*FString::Printf(TEXT("Bn.%03d"), Index + 1));
+		Formation.DisplayName = FString::Printf(TEXT("%d. Bataillon"), Index + 1);
+		Formation.StateId = Region ? Region->StateId : NAME_None;
+		Formation.Position = Node.Position;
+		Formation.CurrentNodeId = Node.Id;
+		Formation.SpeedKph = 30.0 + (Index % 4) * 5.0;
+	}
+}
+
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
+{
+	OutErrors.Reset();
+	TSet<FName> Ids;
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		if (Formation.Id.IsNone() || Ids.Contains(Formation.Id) || !Map.FindState(Formation.StateId)
+			|| !Formation.Position.IsValid() || !Map.FindNode(Formation.CurrentNodeId) || Formation.SpeedKph <= 0.0)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Verband: %s"), *Formation.Id.ToString()));
+		}
+		Ids.Add(Formation.Id);
+		if (Formation.MovementState == EMilStrategicMovementState::Moving && !Formation.Order.IsValid())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
+		}
+	}
+	return CurrentTimeTicks > 0 && OutErrors.IsEmpty();
+}
+
+FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id)
+{
+	return Formations.FindByPredicate([Id](const FMilStrategicFormation& Formation) { return Formation.Id == Id; });
+}
+
+const FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id) const
+{
+	return Formations.FindByPredicate([Id](const FMilStrategicFormation& Formation) { return Formation.Id == Id; });
+}
+
+bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
+	EMilTransportMode Mode, FString* OutError)
+{
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	if (!Formation)
+	{
+		if (OutError) *OutError = TEXT("Verband nicht gefunden");
+		return false;
+	}
+	TArray<FName> Route;
+	double LengthKm = 0.0;
+	if (!Map.FindRoute(Formation->CurrentNodeId, DestinationNodeId, Mode, Route, LengthKm))
+	{
+		if (OutError) *OutError = TEXT("Keine passende strategische Route");
+		return false;
+	}
+	Formation->Order.DestinationNodeId = DestinationNodeId;
+	Formation->Order.Mode = Mode;
+	Formation->Order.RouteNodeIds = MoveTemp(Route);
+	Formation->Order.SegmentIndex = 0;
+	Formation->Order.SegmentProgressKm = 0.0;
+	Formation->Order.IssuedAtTicks = CurrentTimeTicks;
+	Formation->MovementState = EMilStrategicMovementState::Moving;
+	return true;
+}
+
+void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double Hours)
+{
+	if (bPaused || Hours <= 0.0) return;
+	CurrentTimeTicks += FTimespan::FromHours(Hours).GetTicks();
+	for (FMilStrategicFormation& Formation : Formations)
+	{
+		if (Formation.MovementState != EMilStrategicMovementState::Moving || !Formation.Order.IsValid()) continue;
+		double RemainingKm = Formation.SpeedKph * Hours;
+		while (RemainingKm > UE_DOUBLE_SMALL_NUMBER && Formation.MovementState == EMilStrategicMovementState::Moving)
+		{
+			const int32 Segment = Formation.Order.SegmentIndex;
+			if (!Formation.Order.RouteNodeIds.IsValidIndex(Segment + 1))
+			{
+				Formation.MovementState = EMilStrategicMovementState::Arrived;
+				break;
+			}
+			const FName FromId = Formation.Order.RouteNodeIds[Segment];
+			const FName ToId = Formation.Order.RouteNodeIds[Segment + 1];
+			const FMilTransportLink* Link = FindLink(Map, FromId, ToId, Formation.Order.Mode);
+			const FMilInfrastructureNode* From = Map.FindNode(FromId);
+			const FMilInfrastructureNode* To = Map.FindNode(ToId);
+			if (!Link || Link->bBlocked || !From || !To)
+			{
+				Formation.MovementState = EMilStrategicMovementState::Blocked;
+				AddEvent(*this, Formation, TEXT("RouteBlocked"), TEXT("Strategische Route ist unterbrochen."));
+				break;
+			}
+			const double SegmentRemaining = Link->LengthKm - Formation.Order.SegmentProgressKm;
+			const double Travel = FMath::Min(RemainingKm, SegmentRemaining);
+			const FMilGeoCoordinate Before = Formation.Position;
+			Formation.Order.SegmentProgressKm += Travel;
+			RemainingKm -= Travel;
+			Formation.Position = LerpGeo(From->Position, To->Position,
+				FMath::Clamp(Formation.Order.SegmentProgressKm / Link->LengthKm, 0.0, 1.0));
+
+			bool bContact = false;
+			for (const FMilFrontLine& Front : FrontLines)
+			{
+				const bool bParticipates = Formation.StateId == Front.SideAStateId || Formation.StateId == Front.SideBStateId;
+				if (!bParticipates) continue;
+				const EMilControlSide Control = Map.EvaluateControl(Front, Formation.Position);
+				const bool bOwn = (Formation.StateId == Front.SideAStateId && Control == EMilControlSide::SideA)
+					|| (Formation.StateId == Front.SideBStateId && Control == EMilControlSide::SideB);
+				if (!bOwn)
+				{
+					Formation.Position = Before;
+					Formation.MovementState = EMilStrategicMovementState::Blocked;
+					AddEvent(*this, Formation, TEXT("Contact"), TEXT("Feindkontakt erkannt; keine Kampfberechnung in WK-M7."));
+					bContact = true;
+					break;
+				}
+			}
+			if (bContact) break;
+
+			if (Formation.Order.SegmentProgressKm + UE_DOUBLE_SMALL_NUMBER >= Link->LengthKm)
+			{
+				Formation.CurrentNodeId = ToId;
+				Formation.Position = To->Position;
+				++Formation.Order.SegmentIndex;
+				Formation.Order.SegmentProgressKm = 0.0;
+				if (!Formation.Order.RouteNodeIds.IsValidIndex(Formation.Order.SegmentIndex + 1))
+				{
+					Formation.MovementState = EMilStrategicMovementState::Arrived;
+					AddEvent(*this, Formation, TEXT("Arrived"), TEXT("Strategisches Marschziel erreicht."));
+				}
+			}
+		}
+	}
+}
+
+FString LexToString(EMilStrategicMovementState State)
+{
+	switch (State)
+	{
+	case EMilStrategicMovementState::Idle: return TEXT("Bereit");
+	case EMilStrategicMovementState::Moving: return TEXT("Marsch");
+	case EMilStrategicMovementState::Blocked: return TEXT("Angehalten");
+	case EMilStrategicMovementState::Arrived: return TEXT("Angekommen");
+	default: return TEXT("Unbekannt");
+	}
+}

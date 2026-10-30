@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
@@ -8,7 +9,7 @@
 class MILSIMWORLDMAP_API SMilWorldMapView : public SLeafWidget
 {
 public:
-	DECLARE_DELEGATE_TwoParams(FOnSelectionChanged, FName, FName)
+	DECLARE_DELEGATE_ThreeParams(FOnSelectionChanged, FName, FName, FName)
 
 	SLATE_BEGIN_ARGS(SMilWorldMapView) {}
 		SLATE_ARGUMENT(FMilWorldMapDocument, Document)
@@ -33,6 +34,7 @@ public:
 	void SetInfrastructureVisible(bool bVisible) { bShowInfrastructure = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetFrontsVisible(bool bVisible) { bShowFronts = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetSessionData(const FMilWorldMapSession& Session);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
@@ -46,7 +48,9 @@ private:
 	FOnSelectionChanged OnSelectionChanged;
 	FName SelectedRegionId;
 	FName SelectedNodeId;
+	FName SelectedFormationId;
 	TArray<FName> HighlightedRoute;
+	TArray<FMilStrategicFormation> Formations;
 	bool bPanning = false;
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
@@ -54,7 +58,7 @@ private:
 	bool bShowFronts = true;
 };
 
-// Vollbild-Weltkartenmodus fuer WK-M1 bis WK-M3. Keine Verbindung zu Gefechts-Subsystemen.
+	// Vollbild-Weltkartenmodus. Strategische Simulation bleibt von Gefechts-Subsystemen getrennt.
 class MILSIMWORLDMAP_API SMilWorldMap : public SCompoundWidget
 {
 public:
@@ -69,12 +73,16 @@ public:
 private:
 	FOnBack OnBack;
 	FMilWorldMapDocument Document;
+	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	FName SelectedRegionId;
 	FName SelectedNodeId;
+	FName SelectedFormationId;
 	FString Status;
 
-	void SelectFeature(FName RegionId, FName NodeId);
+	void SelectFeature(FName RegionId, FName NodeId, FName FormationId);
 	void ShowExampleRoute();
 	void ShiftExampleFront();
+	void AdvanceSixHours();
+	void TogglePause();
 };

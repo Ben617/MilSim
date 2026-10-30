@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
+#include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -144,6 +145,67 @@ bool FMilWorldMapValidationTest::RunTest(const FString& Parameters)
 	TArray<FString> Errors;
 	TestFalse(TEXT("ungueltiger Datensatz abgelehnt"), Document.Validate(Errors));
 	TestTrue(FString::Printf(TEXT("alle Fehler einschliesslich Hierarchie gemeldet (%d)"), Errors.Num()), Errors.Num() >= 5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicMovementTest, "MilSim.WorldMap.Core.StrategicMovement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicMovementTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession A;
+	FMilWorldMapSession B;
+	A.Initialize(Document, 12);
+	B.Initialize(Document, 12);
+	TArray<FString> Errors;
+	TestTrue(TEXT("strategischer Ausgangszustand gueltig"), A.Validate(Document, Errors));
+	TestTrue(TEXT("Marschauftrag findet Strassenroute"), A.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	TestTrue(TEXT("zweiter identischer Marschauftrag"), B.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	A.AdvanceHours(Document, 3.0);
+	B.AdvanceHours(Document, 3.0);
+	const FMilStrategicFormation* FormationA = A.FindFormation(TEXT("Bn.001"));
+	const FMilStrategicFormation* FormationB = B.FindFormation(TEXT("Bn.001"));
+	TestTrue(TEXT("Weltzeit wurde fortgeschrieben"), A.GetCurrentTime() == FDateTime(2022, 1, 1, 9, 0));
+	TestTrue(TEXT("Verband hat Startpunkt verlassen"), FormationA && FormationA->Position.Longitude > Document.FindNode(TEXT("HafenWest"))->Position.Longitude);
+	TestTrue(TEXT("Simulation ist deterministisch"), FormationA && FormationB
+		&& FMath::IsNearlyEqual(FormationA->Position.Latitude, FormationB->Position.Latitude)
+		&& FMath::IsNearlyEqual(FormationA->Position.Longitude, FormationB->Position.Longitude));
+	A.AdvanceHours(Document, 48.0);
+	FormationA = A.FindFormation(TEXT("Bn.001"));
+	TestTrue(TEXT("Verband erreicht sein Ziel"), FormationA && FormationA->MovementState == EMilStrategicMovementState::Arrived
+		&& FormationA->CurrentNodeId == TEXT("FlugplatzOst"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicContactTest, "MilSim.WorldMap.Core.StrategicContact",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicContactTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.Initialize(Document, 12);
+	TestTrue(TEXT("Mittelbund-Verband erhaelt Marschauftrag"), Session.IssueMove(Document, TEXT("Bn.004"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	Session.AdvanceHours(Document, 48.0);
+	const FMilStrategicFormation* Formation = Session.FindFormation(TEXT("Bn.004"));
+	TestTrue(TEXT("Frontkontakt stoppt strategischen Marsch"), Formation && Formation->MovementState == EMilStrategicMovementState::Blocked);
+	TestTrue(TEXT("Kontakt wird als Ereignis statt Gefecht gemeldet"), Session.Events.ContainsByPredicate([](const FMilStrategicEvent& Event)
+	{
+		return Event.FormationId == TEXT("Bn.004") && Event.EventType == TEXT("Contact");
+	}));
 	return true;
 }
 

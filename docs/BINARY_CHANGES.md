@@ -37,3 +37,9 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Binärdateien verändert:** keine.
 - **Warum:** Frontverlauf und Kontrollparameter sind JSON; Berechnung und Darstellung sind C++/Slate.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen.
+
+## 2026-10-30 – WK-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Verbände, Weltzeit, Bewegung, Ereignisse, Darstellung und Tests sind vollständig C++/Slate.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen; Build- und Testausgaben bleiben ignoriert.

@@ -1,6 +1,6 @@
 # STATUS.md – Projektstand und Übergabe
 
-**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M5 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
+**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M7 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
 Gefechtsabhängigkeit; der Weltkartenpunkt im Startmenü zeigt eine bedienbare Vektorkarte. Geokoordinaten,
 administrative Regionen, Dokumentprüfung, Projektion, Punkt-in-Region-Auswahl, Zoom/Pan, Layer-Schalter und
 Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.*` und der vorhandene
@@ -9,13 +9,17 @@ Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.
 Keine `.uasset`- oder `.umap`-Datei verändert; Merge-Regeln und
 Eintrag stehen in `docs/BINARY_CHANGES.md`. WK-M4/WK-M5 ergänzen textbasierten JSON-Import, drei Staaten,
 acht Regionen auf zwei Verwaltungsebenen, Beschriftungen, neun Infrastrukturpunkte, elf Straßen-/Bahnlinks,
-Validierung und Routenfindung mit Sperren. Nächster Weltkartenschritt: WK-M6 nach
+Validierung und Routenfindung mit Sperren. Nächster Weltkartenschritt: WK-M8 nach
 `docs/CONCEPT_WORLDMAP.md`.
 Build UE 5.7.4 erfolgreich; gezielte Abnahme 6/6, vollständige reguläre Suite isoliert **285/285 grün**.
 
 **WK-M6 abgeschlossen 2026-10-30:** freie dynamische Frontlinie mit zwei Staaten, umkämpftem Band,
 Kontrollabfrage und Revision; sie durchschneidet Verwaltungsregionen unabhängig von deren Grenzen. Front-Layer
 und sichtbares Verschiebewerkzeug vorhanden. Build und sechs Weltkarten-Kerntests grün.
+
+**WK-M7 abgeschlossen 2026-10-30:** eigener strategischer Sessionzustand mit Weltzeit, zwölf Bataillonen,
+Marschaufträgen, kontinuierlicher Bewegung im Verkehrsgraph und Ereignissen. Frontkontakt hält an, startet aber
+kein Gefecht. Verbände sind sichtbar/auswählbar; Build und acht Weltkarten-Kerntests grün. Keine Binärassets geändert.
 
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als

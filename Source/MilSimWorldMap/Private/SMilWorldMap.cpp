@@ -157,7 +157,24 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			}
 		}
 	}
-	return LayerId + 7;
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		const FVector2D Position = ViewTransform.GeoToScreen(Formation.Position, ViewSize);
+		const FMilWorldMapState* State = Document.FindState(Formation.StateId);
+		const FLinearColor Color = Formation.Id == SelectedFormationId ? SelectedColor
+			: State ? State->MapColor : FLinearColor(0.9f, 0.9f, 0.9f);
+		const FVector2D Size = Formation.Id == SelectedFormationId ? FVector2D(14.0, 14.0) : FVector2D(10.0, 10.0);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 8,
+			AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position - Size * 0.5)),
+			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Color);
+		if (ViewTransform.Zoom >= 1.2 || Formation.Id == SelectedFormationId)
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 9,
+				AllottedGeometry.ToOffsetPaintGeometry(Position + FVector2D(8.0, -8.0)), Formation.Id.ToString(),
+				FCoreStyle::GetDefaultFontStyle("Bold", 8), ESlateDrawEffect::None, FLinearColor::White);
+		}
+	}
+	return LayerId + 9;
 }
 
 FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -170,6 +187,17 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		const FVector2D Local = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
+		SelectedFormationId = NAME_None;
+		double BestFormationDistance = 12.0;
+		for (const FMilStrategicFormation& Formation : Formations)
+		{
+			const double Distance = FVector2D::Distance(Local, ViewTransform.GeoToScreen(Formation.Position, MyGeometry.GetLocalSize()));
+			if (Distance < BestFormationDistance)
+			{
+				SelectedFormationId = Formation.Id;
+				BestFormationDistance = Distance;
+			}
+		}
 		SelectedNodeId = NAME_None;
 		double BestNodeDistance = 11.0;
 		for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
@@ -183,7 +211,8 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 		}
 		const FMilWorldMapRegion* Region = Document.FindRegionAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
 		SelectedRegionId = Region ? Region->Id : NAME_None;
-		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedNodeId);
+		if (!SelectedFormationId.IsNone()) SelectedNodeId = NAME_None;
+		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedNodeId, SelectedFormationId);
 		Invalidate(EInvalidateWidgetReason::Paint);
 		return FReply::Handled().SetUserFocus(SharedThis(this), EFocusCause::Mouse);
 	}
@@ -237,6 +266,13 @@ bool SMilWorldMapView::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMi
 	return bMoved;
 }
 
+void SMilWorldMapView::SetSessionData(const FMilWorldMapSession& Session)
+{
+	Document.FrontLines = Session.FrontLines;
+	Formations = Session.Formations;
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
@@ -255,6 +291,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				Document.States.Num(), Document.Regions.Num(), Document.InfrastructureNodes.Num())
 			: FString::Join(Errors, TEXT("; "));
 	}
+	Session.Initialize(Document, 12);
+	FString OrderError;
+	Session.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &OrderError);
+	Session.IssueMove(Document, TEXT("Bn.004"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &OrderError);
 
 	ChildSlot
 	[
@@ -313,6 +353,14 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			[
 				ToolButton(TEXT("Front verschieben"), [this]() { ShiftExampleFront(); })
 			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("+6 h"), [this]() { AdvanceSixHours(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Pause"), [this]() { TogglePause(); })
+			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
@@ -343,6 +391,13 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
 							{
+								const FMilStrategicFormation* Formation = Session.FindFormation(SelectedFormationId);
+								if (Formation)
+								{
+									return FText::FromString(FString::Printf(TEXT("%s\nStaat: %s\nStatus: %s\nKnoten: %s\nID: %s"),
+										*Formation->DisplayName, *Formation->StateId.ToString(), *LexToString(Formation->MovementState),
+										*Formation->CurrentNodeId.ToString(), *Formation->Id.ToString()));
+								}
 								const FMilInfrastructureNode* Node = Document.FindNode(SelectedNodeId);
 								if (Node)
 								{
@@ -361,7 +416,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.65f, 0.68f, 0.7f))
-							.Text(FText::FromString(TEXT("Linksklick: Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\nRoute pruefen: Strassenweg Hafen West - Flugplatz Ost")))
+							.Text(FText::FromString(TEXT("Linksklick: Verband, Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\n+6 h: strategische Bewegung fortsetzen")))
 						]
 					]
 				]
@@ -372,16 +427,19 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.6f, 0.68f, 0.72f))
 			.Text_Lambda([this]()
 			{
-				return FText::FromString(FString::Printf(TEXT("%s  Zoom %.2fx"), *Status, MapView.IsValid() ? MapView->GetZoom() : 1.0));
+				return FText::FromString(FString::Printf(TEXT("%s  Zeit %s  Zoom %.2fx"), *Status,
+					*Session.GetCurrentTime().ToString(TEXT("%d.%m.%Y %H:%M")), MapView.IsValid() ? MapView->GetZoom() : 1.0));
 			})
 		]
 	];
+	if (MapView.IsValid()) MapView->SetSessionData(Session);
 }
 
-void SMilWorldMap::SelectFeature(FName RegionId, FName NodeId)
+void SMilWorldMap::SelectFeature(FName RegionId, FName NodeId, FName FormationId)
 {
 	SelectedRegionId = RegionId;
 	SelectedNodeId = NodeId;
+	SelectedFormationId = FormationId;
 }
 
 void SMilWorldMap::ShowExampleRoute()
@@ -413,8 +471,32 @@ void SMilWorldMap::ShiftExampleFront()
 	if (Document.MoveFrontPoint(Front->Id, 1, NewMiddle))
 	{
 		if (MapView.IsValid()) MapView->MoveFrontPoint(Front->Id, 1, NewMiddle);
+		Session.FrontLines = Document.FrontLines;
 		Front = Document.FindFrontLine(TEXT("Front.Sued"));
 		Status = FString::Printf(TEXT("Frontpunkt nach Norden verschoben; Revision %d. Verwaltungsgrenzen bleiben unveraendert."),
 			Front ? Front->Revision : -1);
 	}
+}
+
+void SMilWorldMap::AdvanceSixHours()
+{
+	Session.AdvanceHours(Document, 6.0);
+	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	int32 Moving = 0;
+	int32 Blocked = 0;
+	int32 Arrived = 0;
+	for (const FMilStrategicFormation& Formation : Session.Formations)
+	{
+		Moving += Formation.MovementState == EMilStrategicMovementState::Moving;
+		Blocked += Formation.MovementState == EMilStrategicMovementState::Blocked;
+		Arrived += Formation.MovementState == EMilStrategicMovementState::Arrived;
+	}
+	Status = FString::Printf(TEXT("WK-M7: %d Verbaende im Marsch, %d angehalten, %d angekommen; %d Ereignisse."),
+		Moving, Blocked, Arrived, Session.Events.Num());
+}
+
+void SMilWorldMap::TogglePause()
+{
+	Session.bPaused = !Session.bPaused;
+	Status = Session.bPaused ? TEXT("Strategische Zeit pausiert.") : TEXT("Strategische Zeit laeuft.");
 }

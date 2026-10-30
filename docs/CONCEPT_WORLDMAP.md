@@ -70,10 +70,17 @@ Verwaltungsregionen durchschneiden; eine Punktabfrage liefert Seite A, Seite B o
 eines Frontpunktes ändert keine administrative Grenze und benötigt keine sichtbare oder spielmechanische
 Hexkarte. Anerkannte Grenze und tatsächliche Kontrolle bleiben getrennte Ebenen.
 
-### WK-M7 bis WK-M9
+### WK-M7 – Verbände, Weltzeit und strategische Bewegung
 
-Strategische Verbände, Zeit und Bewegung; anschließend Speichern/Laden und Entwicklungswerkzeuge; zum Abschluss
-ein regionaler vertikaler Schnitt. Gefechtsberechnung und Battle-Package bleiben eigene spätere Kapitel.
+Umgesetzt: persistente strategische Verbände mit stabilen IDs, Staat, Standort, Geschwindigkeit und Marschzustand;
+deterministische Bewegung entlang des Verkehrsgraphen; fortschaltbare, pausierbare Weltzeit und Ereignisprotokoll.
+Ein Frontkontakt hält einen Verband an und erzeugt nur ein strategisches Ereignis. Eine Gefechtsberechnung oder
+ein Battle-Package wird ausdrücklich nicht gestartet.
+
+### WK-M8 und WK-M9
+
+Anschließend Speichern/Laden und Entwicklungswerkzeuge; zum Abschluss ein regionaler vertikaler Schnitt mit
+50 sichtbaren Verbänden und Lastprüfung. Gefechtsberechnung bleibt ein eigenes späteres Kapitel.
 
 ## 4. Ergebnis WK-M1 bis WK-M3
 
@@ -127,3 +134,15 @@ Letztere beginnt mit WK-M6 und bleibt unabhängig von Verwaltungsregionen.
 - Layer-Schalter und Werkzeug zum sichtbaren Verschieben eines Frontpunktes;
 - Frontverlauf im JSON-Datensatz;
 - Automationstest `MilSim.WorldMap.Core.DynamicFront`; sechs Weltkarten-Kerntests grün.
+
+## 7. Ergebnis WK-M7
+
+- `FMilWorldMapSession` trennt den veränderlichen Kampagnenzustand vom statischen Kartendokument;
+- zwölf fiktive Bataillone mit stabilen IDs und staatlicher Zuordnung im ersten Bedienstand;
+- Straßenmarsch mit kontinuierlicher Position zwischen Infrastrukturknoten;
+- Weltzeit, Pause und Ereignisprotokoll;
+- sichtbare und auswählbare Verbandssymbole samt Statusanzeige;
+- Beispielaufträge, Zeitschritt `+6 h` und Halt bei Frontkontakt ohne Combat-Abhängigkeit;
+- Automationstests für deterministische Bewegung und strategischen Frontkontakt;
+- UE-5.7.4-Build und acht Weltkarten-Kerntests erfolgreich;
+- keine Änderung an `.uasset` oder `.umap`.
