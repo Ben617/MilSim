@@ -237,7 +237,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 |---|---|---|
 | **WK2-M1 Datenvertrag und Herkunft – umgesetzt** | versioniertes Paket, Multi-Polygon-Geometrie, stabile IDs, Quellenmanifest, Paket-/Session-Migration | synthetische Pakete importieren, Fehler vollständig melden, alte WK-Session laden |
 | **WK2-M2 Pilotregionen und Küsten – umgesetzt** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
-| **WK2-M3 Grenzen, Ansprüche und Kontrolle** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
+| **WK2-M3 Grenzen, Ansprüche und Kontrolle – umgesetzt** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
 | **WK2-M4 Strategische Infrastruktur** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
 | **WK2-M5 Multimodales Verkehrsnetz** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
 | **WK2-M6 Skalierbare Karte und Werkzeuge** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
@@ -314,4 +314,20 @@ Umgesetzt am 2026-10-30:
 - geografische Auswahl für Regionen und Seegebiete sowie Quellenanzeige im Detailpanel;
 - Kartenoberfläche lädt standardmäßig das Mitteleuropa-Pilotpaket, alte Testregion bleibt Rückfall/Testfixture;
 - Build erfolgreich, 14/14 Weltkartentests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M3 – Grenzen, Ansprüche und Kontrolle
+
+Umgesetzt am 2026-10-30:
+
+- 434 Landgrenzsegmente aus der festgelegten Natural-Earth-Quelle als eigener Referenzlayer;
+- Grenzstatus `Recognized`, `Disputed`, `Ceasefire` und `Scenario` im Datenvertrag;
+- territoriale Ansprüche als überlagerbare Multi-Polygone mit Anspruchsteller, Bezugsregion und Revision;
+- tatsächliche Kontrollflächen als eigener dynamischer Sessionzustand;
+- freie Frontlinien bleiben zusätzlich und dürfen alle Verwaltungsregionen durchschneiden;
+- Grenz-/Kontrollrevisionen mit Zeitpunkt und Begründung werden gespeichert;
+- zwei parallele, ausdrücklich fiktive Ansprüche und geteilte Kontrolle im technischen Testdatensatz;
+- Layer-Schalter für Ansprüche und Kontrolle; anerkannte Grenzen getrennt von Verwaltungsgrenzen gezeichnet;
+- Automationstest verschiebt einen Kontrollpunkt, prüft Revision/Roundtrip und unveränderte Verwaltungsgeometrie;
+- Build erfolgreich, 15/15 Weltkartentests sowie die vollständige Suite mit 295/295 Tests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

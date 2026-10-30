@@ -154,6 +154,41 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 					ESlateDrawEffect::None, FLinearColor(0.86f, 0.88f, 0.9f));
 			}
 		}
+		for (const FMilRecognizedBoundary& Boundary : Document.RecognizedBoundaries)
+		{
+			TArray<FVector2D> Points;
+			for (const FMilGeoCoordinate& Coordinate : Boundary.Points) Points.Add(ViewTransform.GeoToScreen(Coordinate, ViewSize));
+			if (Points.Num() >= 2) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 5,
+				AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+				Boundary.Status == EMilBoundaryStatus::Disputed ? FLinearColor(0.95f, 0.55f, 0.15f) : FLinearColor(0.88f, 0.88f, 0.88f),
+				true, Boundary.Status == EMilBoundaryStatus::Disputed ? 3.f : 2.f);
+		}
+	}
+	if (bShowClaims)
+	{
+		for (const FMilTerritorialClaim& Claim : Document.TerritorialClaims)
+		{
+			for (const FMilGeoPolygon& Polygon : Claim.Polygons)
+			{
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(Polygon.Outer.Points, ViewSize);
+				if (!Points.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 6,
+					AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, FLinearColor(0.72f, 0.32f, 0.85f, 0.9f), true, 3.f);
+			}
+		}
+	}
+	if (bShowControl)
+	{
+		for (const FMilControlArea& Control : Document.ControlAreas)
+		{
+			const FMilWorldMapState* State = Document.FindState(Control.ControllerStateId);
+			const FLinearColor Color = State ? State->MapColor : FLinearColor(0.25f, 0.8f, 0.4f);
+			for (const FMilGeoPolygon& Polygon : Control.Polygons)
+			{
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(Polygon.Outer.Points, ViewSize);
+				if (!Points.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 6,
+					AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true, 4.f);
+			}
+		}
 	}
 
 	if (bShowInfrastructure)
@@ -312,6 +347,9 @@ bool SMilWorldMapView::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMi
 void SMilWorldMapView::SetSessionData(const FMilWorldMapSession& Session)
 {
 	Document.FrontLines = Session.FrontLines;
+	Document.TerritorialClaims = Session.TerritorialClaims;
+	Document.ControlAreas = Session.ControlAreas;
+	Document.BoundaryRevisions = Session.BoundaryRevisions;
 	Formations = Session.Formations;
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
@@ -389,6 +427,14 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
 			[
 				ToolButton(TEXT("Fronten"), [this]() { if (MapView.IsValid()) MapView->SetFrontsVisible(!MapView->AreFrontsVisible()); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Ansprueche"), [this]() { if (MapView.IsValid()) MapView->SetClaimsVisible(!MapView->AreClaimsVisible()); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+			[
+				ToolButton(TEXT("Kontrolle"), [this]() { if (MapView.IsValid()) MapView->SetControlVisible(!MapView->IsControlVisible()); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
 			[

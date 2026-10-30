@@ -132,6 +132,17 @@ def polygons(
     return result
 
 
+def lines(geometry: dict[str, Any], tolerance: float) -> list[list[list[float]]]:
+    source_lines = [geometry["coordinates"]] if geometry["type"] == "LineString" else geometry["coordinates"]
+    result = []
+    for source_line in source_lines:
+        if len(source_line) < 2 or not ring_intersects_bbox(source_line, PILOT_BBOX):
+            continue
+        simplified = rdp(source_line, tolerance)
+        result.append([[round(point[1], 6), round(point[0], 6)] for point in simplified])
+    return result
+
+
 def source_entry(source_id: str, filename: str, path: Path, commit: str) -> dict[str, Any]:
     return {
         "id": source_id,
@@ -160,9 +171,11 @@ def main() -> None:
     admin0_path = args.source_dir / "ne_10m_admin_0_countries.geojson"
     admin1_path = args.source_dir / "ne_10m_admin_1_states_provinces.geojson"
     marine_path = args.source_dir / "ne_10m_geography_marine_polys.geojson"
+    boundary_path = args.source_dir / "ne_10m_admin_0_boundary_lines_land.geojson"
     admin0 = load(admin0_path)
     admin1 = load(admin1_path)
     marine = load(marine_path)
+    boundaries = load(boundary_path)
 
     states: list[dict[str, Any]] = []
     regions: list[dict[str, Any]] = []
@@ -249,21 +262,52 @@ def main() -> None:
             }
         )
 
+    admin0_a3_to_iso = {
+        feature["properties"].get("ADM0_A3"): admin0_iso(feature["properties"])
+        for feature in admin0["features"]
+        if admin0_iso(feature["properties"]) in TARGET_ISO
+    }
+    recognized_boundaries: list[dict[str, Any]] = []
+    for feature in sorted(boundaries["features"], key=lambda item: item["properties"].get("ne_id", 0)):
+        properties = feature["properties"]
+        left_iso = admin0_a3_to_iso.get(properties.get("ADM0_A3_L"))
+        right_iso = admin0_a3_to_iso.get(properties.get("ADM0_A3_R"))
+        if left_iso not in TARGET_ISO or right_iso not in TARGET_ISO or left_iso == right_iso:
+            continue
+        for segment_index, segment in enumerate(lines(feature["geometry"], args.tolerance)):
+            feature_class = properties.get("FEATURECLA") or ""
+            recognized_boundaries.append(
+                {
+                    "id": f"boundary:ne:{properties.get('ne_id')}:{segment_index}",
+                    "leftState": f"state:{left_iso.lower()}",
+                    "rightState": f"state:{right_iso.lower()}",
+                    "status": "Disputed" if "Disputed" in feature_class else "Recognized",
+                    "source": "source:natural-earth-boundaries",
+                    "sourceFeatureId": str(properties.get("ne_id", "")),
+                    "points": segment,
+                }
+            )
+
     package = {
         "formatVersion": 2,
         "packageId": "package:central-europe-pilot",
-        "packageRevision": f"natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
+        "packageRevision": f"wk2-m3-natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
         "referenceDate": "2022-06-02",
         "displayName": "Mitteleuropa-Pilotgebiet",
         "sources": [
             source_entry("source:natural-earth-admin0", admin0_path.name, admin0_path, args.commit),
             source_entry("source:natural-earth-admin1", admin1_path.name, admin1_path, args.commit),
             source_entry("source:natural-earth-marine", marine_path.name, marine_path, args.commit),
+            source_entry("source:natural-earth-boundaries", boundary_path.name, boundary_path, args.commit),
         ],
         "idAliases": [],
         "states": states,
         "regions": regions,
         "seaAreas": sea_areas,
+        "recognizedBoundaries": recognized_boundaries,
+        "territorialClaims": [],
+        "controlAreas": [],
+        "boundaryRevisions": [],
         "nodes": [],
         "links": [],
         "frontLines": [],
@@ -274,7 +318,7 @@ def main() -> None:
     report = {
         "tool": Path(__file__).name,
         "sourceCommit": args.commit,
-        "sourceFiles": {path.name: sha256(path) for path in (admin0_path, admin1_path, marine_path)},
+        "sourceFiles": {path.name: sha256(path) for path in (admin0_path, admin1_path, marine_path, boundary_path)},
         "targetIsoA2": list(TARGET_ISO),
         "marineNames": sorted(MARINE_NAMES),
         "simplificationToleranceDegrees": args.tolerance,
@@ -283,6 +327,7 @@ def main() -> None:
             "admin0Regions": sum(region["level"] == 0 for region in regions),
             "admin1Regions": sum(region["level"] == 1 for region in regions),
             "seaAreas": len(sea_areas),
+            "recognizedBoundaries": len(recognized_boundaries),
             "polygonParts": sum(len(region["polygons"]) for region in regions)
             + sum(len(area["polygons"]) for area in sea_areas),
         },

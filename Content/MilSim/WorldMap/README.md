@@ -14,6 +14,9 @@ und keine politische oder rechtliche Aussage.
   `https://www.naturalearthdata.com/about/disputed-boundaries-policy/`
 
 Die exakten Quelldateien, URLs und SHA-256-Prüfsummen stehen in `WK2_CentralEurope.import.json`.
+WK2-M3 ergänzt daraus die separaten Natural-Earth-Landgrenzlinien. Die Quelle verwendet laut eigener Richtlinie
+standardmäßig eine de-facto-Ansicht; MilSim speichert diese Linien deshalb nur als benannten Referenzlayer und
+nicht als unveränderliche Wahrheit oder als tatsächliche Kontrolle.
 
 ## Reproduzieren
 

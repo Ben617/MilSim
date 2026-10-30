@@ -26,6 +26,18 @@ namespace
 		Event.EventType = Type;
 		Event.Message = Message;
 	}
+
+	bool PointInPolygons(const FMilGeoCoordinate& Point, const TArray<FMilGeoPolygon>& Polygons)
+	{
+		for (const FMilGeoPolygon& Polygon : Polygons)
+		{
+			if (!MilSim::WorldMap::PointInRing(Point, Polygon.Outer.Points)) continue;
+			bool bHole = false;
+			for (const FMilGeoRing& Hole : Polygon.Holes) bHole |= MilSim::WorldMap::PointInRing(Point, Hole.Points);
+			if (!bHole) return true;
+		}
+		return false;
+	}
 }
 
 void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
@@ -36,6 +48,9 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FrontLines = Map.FrontLines;
+	TerritorialClaims = Map.TerritorialClaims;
+	ControlAreas = Map.ControlAreas;
+	BoundaryRevisions = Map.BoundaryRevisions;
 	Formations.Reset();
 	Events.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
@@ -74,6 +89,25 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 		{
 			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
 		}
+	}
+	TSet<FName> ClaimIds;
+	for (const FMilTerritorialClaim& Claim : TerritorialClaims)
+	{
+		if (Claim.Id.IsNone() || ClaimIds.Contains(Claim.Id) || !Map.FindState(Claim.ClaimantStateId) || Claim.Polygons.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Session-Anspruch: %s"), *Claim.Id.ToString()));
+		}
+		ClaimIds.Add(Claim.Id);
+	}
+	TSet<FName> ControlIds;
+	for (const FMilControlArea& Control : ControlAreas)
+	{
+		if (Control.Id.IsNone() || ControlIds.Contains(Control.Id) || !Map.FindState(Control.ControllerStateId)
+			|| Control.Polygons.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges Session-Kontrollgebiet: %s"), *Control.Id.ToString()));
+		}
+		ControlIds.Add(Control.Id);
 	}
 	return CurrentTime.GetTicks() > 0 && FormatVersion == LatestFormatVersion && OutErrors.IsEmpty();
 }
@@ -198,6 +232,45 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double H
 			}
 		}
 	}
+}
+
+const FMilControlArea* FMilWorldMapSession::FindControlAt(const FMilGeoCoordinate& Position) const
+{
+	for (int32 Index = ControlAreas.Num() - 1; Index >= 0; --Index)
+	{
+		if (PointInPolygons(Position, ControlAreas[Index].Polygons)) return &ControlAreas[Index];
+	}
+	return nullptr;
+}
+
+TArray<const FMilTerritorialClaim*> FMilWorldMapSession::FindClaimsAt(const FMilGeoCoordinate& Position) const
+{
+	TArray<const FMilTerritorialClaim*> Result;
+	for (const FMilTerritorialClaim& Claim : TerritorialClaims)
+	{
+		if (PointInPolygons(Position, Claim.Polygons)) Result.Add(&Claim);
+	}
+	return Result;
+}
+
+bool FMilWorldMapSession::MoveControlPoint(FName ControlAreaId, int32 PolygonIndex, int32 PointIndex,
+	const FMilGeoCoordinate& NewPosition, const FString& Reason)
+{
+	FMilControlArea* Area = ControlAreas.FindByPredicate([ControlAreaId](const FMilControlArea& Candidate)
+	{
+		return Candidate.Id == ControlAreaId;
+	});
+	if (!Area || !Area->Polygons.IsValidIndex(PolygonIndex)
+		|| !Area->Polygons[PolygonIndex].Outer.Points.IsValidIndex(PointIndex) || !NewPosition.IsValid()) return false;
+	Area->Polygons[PolygonIndex].Outer.Points[PointIndex] = NewPosition;
+	++Area->Revision;
+	FMilBoundaryRevision& Revision = BoundaryRevisions.AddDefaulted_GetRef();
+	Revision.ObjectId = Area->Id;
+	Revision.Layer = EMilBoundaryLayer::ControlArea;
+	Revision.Revision = Area->Revision;
+	Revision.EffectiveAt = CurrentTime;
+	Revision.Reason = Reason;
+	return true;
 }
 
 bool FMilWorldMapSession::ToJsonString(FString& OutJson, FString* OutError) const

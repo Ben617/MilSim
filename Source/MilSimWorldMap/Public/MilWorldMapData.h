@@ -106,6 +106,78 @@ enum class EMilControlSide : uint8
 	Contested
 };
 
+UENUM(BlueprintType)
+enum class EMilBoundaryStatus : uint8
+{
+	Recognized,
+	Disputed,
+	Ceasefire,
+	Scenario
+};
+
+UENUM(BlueprintType)
+enum class EMilBoundaryLayer : uint8
+{
+	RecognizedBoundary,
+	TerritorialClaim,
+	ControlArea,
+	FrontLine
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilRecognizedBoundary
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LeftStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RightStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoCoordinate> Points;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilBoundaryStatus Status = EMilBoundaryStatus::Recognized;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilTerritorialClaim
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ClaimantStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SubjectRegionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoPolygon> Polygons;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bFictionalScenario = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilControlArea
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ControllerStateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoPolygon> Polygons;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bFictionalScenario = false;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilBoundaryRevision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ObjectId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilBoundaryLayer Layer = EMilBoundaryLayer::ControlArea;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EffectiveAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
 // Dynamische militaerische Kontrollgrenze. Sie ist keine Verwaltungsgrenze und darf Regionen durchschneiden.
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilFrontLine
@@ -235,6 +307,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	TArray<FMilFrontLine> FrontLines;
 
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilRecognizedBoundary> RecognizedBoundaries;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilTerritorialClaim> TerritorialClaims;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilControlArea> ControlAreas;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilBoundaryRevision> BoundaryRevisions;
+
 	bool Validate(TArray<FString>& OutErrors) const;
 	const FMilWorldMapState* FindState(FName Id) const;
 	const FMilWorldMapSource* FindSource(FName Id) const;
@@ -245,6 +322,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	const FMilWorldMapSeaArea* FindSeaAreaAt(const FMilGeoCoordinate& Coordinate) const;
 	const FMilInfrastructureNode* FindNode(FName Id) const;
 	const FMilFrontLine* FindFrontLine(FName Id) const;
+	const FMilTerritorialClaim* FindClaim(FName Id) const;
+	const FMilControlArea* FindControlArea(FName Id) const;
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	EMilControlSide EvaluateControl(const FMilFrontLine& Front, const FMilGeoCoordinate& Position) const;
 	bool FindRoute(FName FromNodeId, FName ToNodeId, EMilTransportMode Mode,

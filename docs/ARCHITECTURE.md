@@ -49,6 +49,12 @@ bleiben unter `Saved/` unversioniert. `FMilWorldMapSeaArea` verwendet dieselbe M
 Regionen. Die Slate-Karte lädt das Pilotpaket standardmäßig und zeichnet/selektiert Länder, Verwaltungsebene 1,
 Inseln, Innenringe und Seegebiete; technische Vereinfachungssegmente sind keine Simulationsgebiete.
 
+WK2-M3: `FMilRecognizedBoundary`, `FMilTerritorialClaim`, `FMilControlArea` und `FMilFrontLine` sind getrennte
+Layer. Nur anerkannte Grenzlinien gehören zum statischen Paket; Anspruch und Kontrolle werden in die Session
+kopiert und mit `FMilBoundaryRevision` historisiert. `MoveControlPoint` verändert ausschließlich die Sessionfläche,
+niemals `FMilWorldMapRegion`. Das reale Pilotpaket enthält Natural-Earth-Referenzgrenzen, aber keine erfundenen
+realen Ansprüche oder Fronten. Solche Überlagerungen liegen nur im klar fiktiven Testdatensatz.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

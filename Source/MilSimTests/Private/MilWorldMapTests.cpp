@@ -120,7 +120,7 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestEqual(TEXT("zehn Staaten im Pilotgebiet"), Document.States.Num(), 10);
-	TestEqual(TEXT("drei dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 3);
+	TestEqual(TEXT("vier dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 4);
 	TestEqual(TEXT("neun benannte Seegebiete"), Document.SeaAreas.Num(), 9);
 	TestTrue(TEXT("Verwaltungsebene 0 und 1 importiert"), Document.Regions.Num() > 200);
 	const int32 GermanStates = Document.Regions.FilterByPredicate([](const FMilWorldMapRegion& Region)
@@ -139,6 +139,8 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 		&& Admin0->Sha256 == TEXT("C7C969A764055D98B041549E264F60285E07F7D5221265C517CBC22E16222464")
 		&& Admin0->License.Contains(TEXT("Public Domain")));
 	TestTrue(TEXT("Infrastruktur folgt erst in WK2-M4"), Document.InfrastructureNodes.IsEmpty() && Document.TransportLinks.IsEmpty());
+	TestTrue(TEXT("anerkannte Landgrenzen sind eigener Layer"), Document.RecognizedBoundaries.Num() > 400
+		&& Document.TerritorialClaims.IsEmpty() && Document.ControlAreas.IsEmpty());
 	return true;
 }
 
@@ -167,6 +169,58 @@ bool FMilWorldMapFrontTest::RunTest(const FString& Parameters)
 	Front = Document.FindFrontLine(TEXT("Front.Sued"));
 	TestTrue(TEXT("Revision und Ort fortgeschrieben"), Front && Front->Revision == 1
 		&& FMath::IsNearlyEqual(Front->Points[1].Latitude, Before.Latitude + 0.1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapBoundaryLayersTest, "MilSim.WorldMap.WK2.BoundaryLayers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapBoundaryLayersTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	TestEqual(TEXT("anerkannte Szenariogrenze getrennt importiert"), Document.RecognizedBoundaries.Num(), 1);
+	TestEqual(TEXT("zwei parallele Ansprueche"), Document.TerritorialClaims.Num(), 2);
+	TestEqual(TEXT("zwei tatsaechliche Kontrollgebiete"), Document.ControlAreas.Num(), 2);
+	TestTrue(TEXT("Testlayer sind ausdruecklich fiktiv"), Document.TerritorialClaims[0].bFictionalScenario
+		&& Document.TerritorialClaims[1].bFictionalScenario && Document.ControlAreas[0].bFictionalScenario);
+
+	FMilWorldMapSession Session;
+	Session.Initialize(Document, 0);
+	const TArray<const FMilTerritorialClaim*> Claims = Session.FindClaimsAt(FMilGeoCoordinate(49.6, 11.0));
+	TestEqual(TEXT("dieselbe Stelle kann mehrere Ansprueche tragen"), Claims.Num(), 2);
+	const FMilControlArea* NorthControl = Session.FindControlAt(FMilGeoCoordinate(50.0, 10.5));
+	const FMilControlArea* SouthControl = Session.FindControlAt(FMilGeoCoordinate(49.0, 10.5));
+	TestTrue(TEXT("Kontrolle ist unabhaengig von Verwaltungsbesitz"), NorthControl
+		&& NorthControl->ControllerStateId == TEXT("Mittelbund") && SouthControl
+		&& SouthControl->ControllerStateId == TEXT("Suedrepublik"));
+
+	const FMilWorldMapRegion* Administrative = Document.FindRegion(TEXT("Mittelbund.Sued"));
+	const FMilGeoCoordinate AdministrativeBefore = Administrative->Polygons[0].Outer.Points[0];
+	const int32 RevisionCount = Session.BoundaryRevisions.Num();
+	TestTrue(TEXT("Kontrollpunkt wird dynamisch verschoben"), Session.MoveControlPoint(TEXT("control:exercise:mittel"), 0, 0,
+		FMilGeoCoordinate(49.7, 8.7), TEXT("Automationstest")));
+	const FMilControlArea* Moved = Session.ControlAreas.FindByPredicate([](const FMilControlArea& Area)
+	{
+		return Area.Id == TEXT("control:exercise:mittel");
+	});
+	TestTrue(TEXT("Kontrollrevision und Historie werden fortgeschrieben"), Moved && Moved->Revision == 1
+		&& Session.BoundaryRevisions.Num() == RevisionCount + 1
+		&& Session.BoundaryRevisions.Last().Reason == TEXT("Automationstest"));
+	TestTrue(TEXT("Verwaltungsgeometrie bleibt unveraendert"), Administrative
+		&& Administrative->Polygons[0].Outer.Points[0].Latitude == AdministrativeBefore.Latitude
+		&& Administrative->Polygons[0].Outer.Points[0].Longitude == AdministrativeBefore.Longitude);
+
+	FString Json;
+	FMilWorldMapSession Restored;
+	TestTrue(TEXT("Layerzustand wird serialisiert"), Session.ToJsonString(Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Json, Document, Restored, &Error));
+	TestEqual(TEXT("Kontrollrevision uebersteht Roundtrip"), Restored.BoundaryRevisions.Num(), Session.BoundaryRevisions.Num());
 	return true;
 }
 

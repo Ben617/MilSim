@@ -95,6 +95,41 @@ namespace
 		if (Text == TEXT("Air")) return EMilTransportMode::Air;
 		return EMilTransportMode::Road;
 	}
+
+	EMilBoundaryStatus ParseBoundaryStatus(const FString& Text)
+	{
+		if (Text == TEXT("Disputed")) return EMilBoundaryStatus::Disputed;
+		if (Text == TEXT("Ceasefire")) return EMilBoundaryStatus::Ceasefire;
+		if (Text == TEXT("Scenario")) return EMilBoundaryStatus::Scenario;
+		return EMilBoundaryStatus::Recognized;
+	}
+
+	void ParsePolygons(const TSharedPtr<FJsonObject>& Object, TArray<FMilGeoPolygon>& Out)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Polygons = nullptr;
+		if (!Object->TryGetArrayField(TEXT("polygons"), Polygons) || !Polygons) return;
+		for (const TSharedPtr<FJsonValue>& PolygonValue : *Polygons)
+		{
+			const TSharedPtr<FJsonObject> PolygonObject = PolygonValue->AsObject();
+			if (!PolygonObject) continue;
+			const TArray<TSharedPtr<FJsonValue>>* Outer = nullptr;
+			if (!PolygonObject->TryGetArrayField(TEXT("outer"), Outer) || !Outer) continue;
+			FMilGeoPolygon Polygon;
+			if (!ParseRing(*Outer, Polygon.Outer)) continue;
+			const TArray<TSharedPtr<FJsonValue>>* Holes = nullptr;
+			if (PolygonObject->TryGetArrayField(TEXT("holes"), Holes) && Holes)
+			{
+				for (const TSharedPtr<FJsonValue>& HoleValue : *Holes)
+				{
+					const TArray<TSharedPtr<FJsonValue>>* HolePoints = nullptr;
+					if (!HoleValue->TryGetArray(HolePoints) || !HolePoints) continue;
+					FMilGeoRing Hole;
+					if (ParseRing(*HolePoints, Hole)) Polygon.Holes.Add(MoveTemp(Hole));
+				}
+			}
+			Out.Add(MoveTemp(Polygon));
+		}
+	}
 }
 
 FMilGeoCoordinate FMilWorldMapRegion::LabelPosition() const
@@ -306,6 +341,47 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 		}
 		FrontIds.Add(Front.Id);
 	}
+	TSet<FName> BoundaryIds;
+	for (const FMilRecognizedBoundary& Boundary : RecognizedBoundaries)
+	{
+		bool bCoordinatesValid = Boundary.Points.Num() >= 2;
+		for (const FMilGeoCoordinate& Point : Boundary.Points) bCoordinatesValid &= Point.IsValid();
+		if (Boundary.Id.IsNone() || BoundaryIds.Contains(Boundary.Id) || !StateIds.Contains(Boundary.LeftStateId)
+			|| !StateIds.Contains(Boundary.RightStateId) || Boundary.LeftStateId == Boundary.RightStateId
+			|| !SourceIds.Contains(Boundary.SourceId) || !bCoordinatesValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige anerkannte Grenze: %s"), *Boundary.Id.ToString()));
+		}
+		BoundaryIds.Add(Boundary.Id);
+	}
+	TSet<FName> ClaimIds;
+	for (const FMilTerritorialClaim& Claim : TerritorialClaims)
+	{
+		if (Claim.Id.IsNone() || ClaimIds.Contains(Claim.Id) || !StateIds.Contains(Claim.ClaimantStateId)
+			|| (!Claim.SubjectRegionId.IsNone() && !Ids.Contains(Claim.SubjectRegionId)) || Claim.Polygons.IsEmpty()
+			|| !SourceIds.Contains(Claim.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Gebietsanspruch: %s"), *Claim.Id.ToString()));
+		}
+		ClaimIds.Add(Claim.Id);
+	}
+	TSet<FName> ControlIds;
+	for (const FMilControlArea& Control : ControlAreas)
+	{
+		if (Control.Id.IsNone() || ControlIds.Contains(Control.Id) || !StateIds.Contains(Control.ControllerStateId)
+			|| Control.Polygons.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges Kontrollgebiet: %s"), *Control.Id.ToString()));
+		}
+		ControlIds.Add(Control.Id);
+	}
+	for (const FMilBoundaryRevision& Revision : BoundaryRevisions)
+	{
+		if (Revision.ObjectId.IsNone() || Revision.Revision < 0 || Revision.EffectiveAt.GetTicks() <= 0)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Grenzrevision: %s"), *Revision.ObjectId.ToString()));
+		}
+	}
 	return OutErrors.IsEmpty();
 }
 
@@ -381,6 +457,16 @@ const FMilInfrastructureNode* FMilWorldMapDocument::FindNode(FName Id) const
 const FMilFrontLine* FMilWorldMapDocument::FindFrontLine(FName Id) const
 {
 	return FrontLines.FindByPredicate([Id](const FMilFrontLine& Front) { return Front.Id == Id; });
+}
+
+const FMilTerritorialClaim* FMilWorldMapDocument::FindClaim(FName Id) const
+{
+	return TerritorialClaims.FindByPredicate([Id](const FMilTerritorialClaim& Claim) { return Claim.Id == Id; });
+}
+
+const FMilControlArea* FMilWorldMapDocument::FindControlArea(FName Id) const
+{
+	return ControlAreas.FindByPredicate([Id](const FMilControlArea& Area) { return Area.Id == Id; });
 }
 
 bool FMilWorldMapDocument::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition)
@@ -714,6 +800,80 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 					if (ParseCoordinate(Point, Coordinate)) Front.Points.Add(Coordinate);
 				}
 			}
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("recognizedBoundaries"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilRecognizedBoundary& Boundary = Parsed.RecognizedBoundaries.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("id"), Text); Boundary.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("leftState"), Text); Boundary.LeftStateId = FName(*Text);
+			Object->TryGetStringField(TEXT("rightState"), Text); Boundary.RightStateId = FName(*Text);
+			Object->TryGetStringField(TEXT("status"), Text); Boundary.Status = ParseBoundaryStatus(Text);
+			Object->TryGetStringField(TEXT("source"), Text); Boundary.SourceId = FName(*Text);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), Boundary.SourceFeatureId);
+			const TArray<TSharedPtr<FJsonValue>>* Points = nullptr;
+			if (Object->TryGetArrayField(TEXT("points"), Points) && Points)
+			{
+				for (const TSharedPtr<FJsonValue>& Point : *Points)
+				{
+					FMilGeoCoordinate Coordinate;
+					if (ParseCoordinate(Point, Coordinate)) Boundary.Points.Add(Coordinate);
+				}
+			}
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("territorialClaims"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilTerritorialClaim& Claim = Parsed.TerritorialClaims.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("id"), Text); Claim.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("name"), Claim.DisplayName);
+			Object->TryGetStringField(TEXT("claimantState"), Text); Claim.ClaimantStateId = FName(*Text);
+			Text.Reset(); Object->TryGetStringField(TEXT("subjectRegion"), Text); Claim.SubjectRegionId = FName(*Text);
+			Object->TryGetStringField(TEXT("source"), Text); Claim.SourceId = FName(*Text);
+			double Revision = 0.0; Object->TryGetNumberField(TEXT("revision"), Revision); Claim.Revision = static_cast<int32>(Revision);
+			Object->TryGetBoolField(TEXT("fictionalScenario"), Claim.bFictionalScenario);
+			ParsePolygons(Object, Claim.Polygons);
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("controlAreas"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilControlArea& Control = Parsed.ControlAreas.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("id"), Text); Control.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("name"), Control.DisplayName);
+			Object->TryGetStringField(TEXT("controllerState"), Text); Control.ControllerStateId = FName(*Text);
+			double Revision = 0.0; Object->TryGetNumberField(TEXT("revision"), Revision); Control.Revision = static_cast<int32>(Revision);
+			Object->TryGetBoolField(TEXT("fictionalScenario"), Control.bFictionalScenario);
+			ParsePolygons(Object, Control.Polygons);
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("boundaryRevisions"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilBoundaryRevision& Revision = Parsed.BoundaryRevisions.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("objectId"), Text); Revision.ObjectId = FName(*Text);
+			Object->TryGetStringField(TEXT("layer"), Text);
+			if (Text == TEXT("RecognizedBoundary")) Revision.Layer = EMilBoundaryLayer::RecognizedBoundary;
+			else if (Text == TEXT("TerritorialClaim")) Revision.Layer = EMilBoundaryLayer::TerritorialClaim;
+			else if (Text == TEXT("FrontLine")) Revision.Layer = EMilBoundaryLayer::FrontLine;
+			else Revision.Layer = EMilBoundaryLayer::ControlArea;
+			double Number = 0.0; Object->TryGetNumberField(TEXT("revision"), Number); Revision.Revision = static_cast<int32>(Number);
+			Object->TryGetStringField(TEXT("effectiveAt"), Text); FDateTime::ParseIso8601(*Text, Revision.EffectiveAt);
+			Object->TryGetStringField(TEXT("reason"), Revision.Reason);
 		}
 	}
 	if (!Parsed.MigrateToLatest(OutError)) return false;

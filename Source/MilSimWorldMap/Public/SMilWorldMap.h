@@ -33,6 +33,8 @@ public:
 	void SetGridVisible(bool bVisible) { bShowGrid = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetInfrastructureVisible(bool bVisible) { bShowInfrastructure = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetFrontsVisible(bool bVisible) { bShowFronts = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetClaimsVisible(bool bVisible) { bShowClaims = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetControlVisible(bool bVisible) { bShowControl = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetSessionData(const FMilWorldMapSession& Session);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
@@ -40,6 +42,8 @@ public:
 	bool IsGridVisible() const { return bShowGrid; }
 	bool IsInfrastructureVisible() const { return bShowInfrastructure; }
 	bool AreFrontsVisible() const { return bShowFronts; }
+	bool AreClaimsVisible() const { return bShowClaims; }
+	bool IsControlVisible() const { return bShowControl; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
@@ -57,6 +61,8 @@ private:
 	bool bShowGrid = true;
 	bool bShowInfrastructure = true;
 	bool bShowFronts = true;
+	bool bShowClaims = true;
+	bool bShowControl = true;
 };
 
 	// Vollbild-Weltkartenmodus. Strategische Simulation bleibt von Gefechts-Subsystemen getrennt.

@@ -45,6 +45,12 @@ alte WK-Sessions. Build und 13/13 Weltkartentests grün. Keine Binärassets geä
 neun Seegebiete und 353 Multi-Polygon-Teile. Karte und Auswahl verwenden das reale Pilotpaket; Build und 14/14
 Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M3.
 
+**WK2-M3 abgeschlossen 2026-10-30:** 434 anerkannte Natural-Earth-Referenzgrenzsegmente sowie getrennte
+Modelle für Ansprüche, tatsächliche Kontrollflächen, Fronten und revisionierte Änderungen. Fiktive Testlayer
+belegen mehrere Ansprüche auf derselben Region und dynamische Kontrolle ohne Änderung administrativer Geometrie.
+Build, 15/15 Weltkartentests und die vollständige Suite mit 295/295 Tests grün. Keine Binärassets geändert.
+Nächster Schritt: WK2-M4.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
