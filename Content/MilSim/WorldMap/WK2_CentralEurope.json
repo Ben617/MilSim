@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
   "packageId": "package:central-europe-pilot",
-  "packageRevision": "wk2-m3-natural-earth-ca96624a-tol-0.015",
+  "packageRevision": "wk2-m4-natural-earth-ca96624a-tol-0.015",
   "referenceDate": "2022-06-02",
   "displayName": "Mitteleuropa-Pilotgebiet",
   "sources": [
@@ -36,6 +36,30 @@
       "url": "https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_admin_0_boundary_lines_land.geojson",
       "dataDate": "2022-06-02",
       "sha256": "7520F631B85AFA87B2A85B0CF0B5A920655D245FBBB8FCED02EB7EBEB827F16B"
+    },
+    {
+      "id": "source:natural-earth-places",
+      "title": "Natural Earth 1:10m – ne_10m_populated_places.geojson",
+      "license": "Public Domain (Natural Earth Terms of Use)",
+      "url": "https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_populated_places.geojson",
+      "dataDate": "2022-06-02",
+      "sha256": "BB178EF3D5A1E8DB353C86ADA0C2D8E0DA17975BE963359538790EF1605836B1"
+    },
+    {
+      "id": "source:natural-earth-airports",
+      "title": "Natural Earth 1:10m – ne_10m_airports.geojson",
+      "license": "Public Domain (Natural Earth Terms of Use)",
+      "url": "https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_airports.geojson",
+      "dataDate": "2022-06-02",
+      "sha256": "4D0C193EDA03F1EF84A419D5012CF6B4B89E0EFCC88A8E6B02A50DA22E628F17"
+    },
+    {
+      "id": "source:natural-earth-ports",
+      "title": "Natural Earth 1:10m – ne_10m_ports.geojson",
+      "license": "Public Domain (Natural Earth Terms of Use)",
+      "url": "https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_ports.geojson",
+      "dataDate": "2022-06-02",
+      "sha256": "5D0A2426D78A1AE584827E0BF9C5A64C621206540BC6D4EB3347395920081DA2"
     }
   ],
   "idAliases": [],
@@ -78742,7 +78766,3743 @@
   "territorialClaims": [],
   "controlAreas": [],
   "boundaryRevisions": [],
-  "nodes": [],
+  "nodes": [
+    {
+      "id": "node:place:1159133953",
+      "name": "Luzern",
+      "type": "City",
+      "region": "region:ch:ch-lu",
+      "position": [
+        47.050421,
+        8.280001
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159133953",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159133957",
+      "name": "Lugano",
+      "type": "City",
+      "region": "region:ch:ch-ti",
+      "position": [
+        46.000382,
+        8.966677
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159133957",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159135705",
+      "name": "Lausanne",
+      "type": "City",
+      "region": "region:ch:ch-vd",
+      "position": [
+        46.530427,
+        6.650023
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159135705",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159136305",
+      "name": "Leeuwarden",
+      "type": "City",
+      "region": "region:nl:nl-fr",
+      "position": [
+        53.250379,
+        5.783357
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159136305",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159136311",
+      "name": "Groningen",
+      "type": "City",
+      "region": "region:nl:nl-gr",
+      "position": [
+        53.220407,
+        6.580001
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159136311",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159136319",
+      "name": "Utrecht",
+      "type": "City",
+      "region": "region:nl:nl-ut",
+      "position": [
+        52.100346,
+        5.120039
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159136319",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159136871",
+      "name": "Haarlem",
+      "type": "City",
+      "region": "region:nl:nl-nh",
+      "position": [
+        52.380432,
+        4.629991
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159136871",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139041",
+      "name": "Ełk",
+      "type": "City",
+      "region": "region:pl:pl-wn",
+      "position": [
+        53.833702,
+        22.349995
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139041",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139047",
+      "name": "Gdynia",
+      "type": "City",
+      "region": "region:pl:pl-pm",
+      "position": [
+        54.520379,
+        18.530021
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139047",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139051",
+      "name": "Breslau",
+      "type": "City",
+      "region": "region:pl:pl-ds",
+      "position": [
+        51.110432,
+        17.030009
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139051",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139055",
+      "name": "Stettin",
+      "type": "City",
+      "region": "region:pl:pl-zp",
+      "position": [
+        53.420394,
+        14.530007
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139055",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139059",
+      "name": "Zielona Góra",
+      "type": "City",
+      "region": "region:pl:pl-lb",
+      "position": [
+        51.950406,
+        15.500025
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139059",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139065",
+      "name": "Posen",
+      "type": "City",
+      "region": "region:pl:pl-wp",
+      "position": [
+        52.405753,
+        16.89994
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139065",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139069",
+      "name": "Graudenz",
+      "type": "City",
+      "region": "region:pl:pl-kp",
+      "position": [
+        53.480391,
+        18.750008
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139069",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139073",
+      "name": "Bydgoszcz",
+      "type": "City",
+      "region": "region:pl:pl-kp",
+      "position": [
+        53.120413,
+        18.010001
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139073",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139075",
+      "name": "Katowice",
+      "type": "City",
+      "region": "region:pl:pl-sl",
+      "position": [
+        50.26038,
+        19.020017
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139075",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139083",
+      "name": "Gleiwitz",
+      "type": "City",
+      "region": "region:pl:pl-sl",
+      "position": [
+        50.330376,
+        18.670013
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139083",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139087",
+      "name": "Kielce",
+      "type": "City",
+      "region": "region:pl:pl-sk",
+      "position": [
+        50.890394,
+        20.66002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139087",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139091",
+      "name": "Białystok",
+      "type": "City",
+      "region": "region:pl:pl-pd",
+      "position": [
+        53.131696,
+        23.182319
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139091",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139095",
+      "name": "Lublin",
+      "type": "City",
+      "region": "region:pl:pl-lu",
+      "position": [
+        51.250398,
+        22.57272
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139095",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139101",
+      "name": "Rzeszów",
+      "type": "City",
+      "region": "region:pl:pl-pk",
+      "position": [
+        50.028655,
+        21.995992
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139101",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139913",
+      "name": "Saint-Étienne",
+      "type": "City",
+      "region": "region:fr:fr-42",
+      "position": [
+        45.430391,
+        4.380032
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139913",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159139917",
+      "name": "Grenoble",
+      "type": "City",
+      "region": "region:fr:fr-38",
+      "position": [
+        45.18038,
+        5.720002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159139917",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140541",
+      "name": "Bonn",
+      "type": "City",
+      "region": "region:de:de-nw",
+      "position": [
+        50.720456,
+        7.080022
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140541",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140543",
+      "name": "Münster",
+      "type": "City",
+      "region": "region:de:de-nw",
+      "position": [
+        51.970405,
+        7.620041
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140543",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140545",
+      "name": "Düsseldorf",
+      "type": "City",
+      "region": "region:de:de-nw",
+      "position": [
+        51.220374,
+        6.779989
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140545",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140547",
+      "name": "Ulm",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        48.400391,
+        9.999999
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140547",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140549",
+      "name": "Mannheim",
+      "type": "City",
+      "region": "region:de:de-bw",
+      "position": [
+        49.500375,
+        8.470015
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140549",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140553",
+      "name": "Freiburg im Breisgau",
+      "type": "City",
+      "region": "region:de:de-bw",
+      "position": [
+        48.000415,
+        7.869948
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140553",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140559",
+      "name": "Gießen",
+      "type": "City",
+      "region": "region:de:de-he",
+      "position": [
+        50.58372,
+        8.650004
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140559",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140563",
+      "name": "Wiesbaden",
+      "type": "City",
+      "region": "region:de:de-he",
+      "position": [
+        50.080391,
+        8.250028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140563",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140567",
+      "name": "Bremerhaven",
+      "type": "City",
+      "region": "region:de:de-hb",
+      "position": [
+        53.550438,
+        8.579982
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140567",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140571",
+      "name": "Osnabrück",
+      "type": "City",
+      "region": "region:de:de-ni",
+      "position": [
+        52.280438,
+        8.049989
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140571",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140577",
+      "name": "Hannover",
+      "type": "City",
+      "region": "region:de:de-ni",
+      "position": [
+        52.36697,
+        9.716657
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140577",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140581",
+      "name": "Göttingen",
+      "type": "City",
+      "region": "region:de:de-ni",
+      "position": [
+        51.520433,
+        9.920004
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140581",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140585",
+      "name": "Gera",
+      "type": "City",
+      "region": "region:de:de-th",
+      "position": [
+        50.870369,
+        12.070002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140585",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140589",
+      "name": "Jena",
+      "type": "City",
+      "region": "region:de:de-th",
+      "position": [
+        50.930443,
+        11.580006
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140589",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140595",
+      "name": "Flensburg",
+      "type": "City",
+      "region": "region:de:de-sh",
+      "position": [
+        54.783748,
+        9.433315
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140595",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140599",
+      "name": "Lübeck",
+      "type": "City",
+      "region": "region:de:de-sh",
+      "position": [
+        53.870393,
+        10.669984
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140599",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140603",
+      "name": "Kiel",
+      "type": "City",
+      "region": "region:de:de-sh",
+      "position": [
+        54.33039,
+        10.130017
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140603",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140607",
+      "name": "Koblenz",
+      "type": "City",
+      "region": "region:de:de-rp",
+      "position": [
+        50.350478,
+        7.599991
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140607",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140613",
+      "name": "Saarbrücken",
+      "type": "City",
+      "region": "region:de:de-sl",
+      "position": [
+        49.25039,
+        6.970003
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140613",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140617",
+      "name": "Pilsen",
+      "type": "City",
+      "region": "region:cz:cz-pl",
+      "position": [
+        49.740438,
+        13.360001
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140617",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140621",
+      "name": "Regensburg",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        49.020404,
+        12.120025
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140621",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140625",
+      "name": "Rosenheim",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        47.850347,
+        12.133306
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140625",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140631",
+      "name": "Hof",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        50.317044,
+        11.916678
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140631",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140635",
+      "name": "Würzburg",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        49.800434,
+        9.950028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140635",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140639",
+      "name": "Ingolstadt",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        48.77042,
+        11.449988
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140639",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140653",
+      "name": "Jihlava",
+      "type": "City",
+      "region": "region:cz:cz-vy",
+      "position": [
+        49.400381,
+        15.583328
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140653",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140657",
+      "name": "Zlín",
+      "type": "City",
+      "region": "region:cz:cz-zl",
+      "position": [
+        49.230418,
+        17.650023
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140657",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140661",
+      "name": "Brünn",
+      "type": "City",
+      "region": "region:cz:cz-jm",
+      "position": [
+        49.200393,
+        16.609983
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140661",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140667",
+      "name": "Pardubice",
+      "type": "City",
+      "region": "region:cz:cz-pa",
+      "position": [
+        50.04042,
+        15.760009
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140667",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140671",
+      "name": "Cottbus",
+      "type": "City",
+      "region": "region:de:de-bb",
+      "position": [
+        51.770418,
+        14.329967
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140671",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140675",
+      "name": "Potsdam",
+      "type": "City",
+      "region": "region:de:de-bb",
+      "position": [
+        52.400405,
+        13.069993
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140675",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140679",
+      "name": "Magdeburg",
+      "type": "City",
+      "region": "region:de:de-st",
+      "position": [
+        52.130421,
+        11.620004
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140679",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140685",
+      "name": "Leipzig",
+      "type": "City",
+      "region": "region:de:de-sn",
+      "position": [
+        51.335405,
+        12.409981
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140685",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159140693",
+      "name": "Ostrava",
+      "type": "City",
+      "region": "region:cz:cz-mo",
+      "position": [
+        49.830355,
+        18.249986
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159140693",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141927",
+      "name": "Cherbourg-Octeville",
+      "type": "City",
+      "region": "region:fr:fr-50",
+      "position": [
+        49.650392,
+        -1.649987
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141927",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141931",
+      "name": "Caen",
+      "type": "City",
+      "region": "region:fr:fr-14",
+      "position": [
+        49.183754,
+        -0.349989
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141931",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141935",
+      "name": "Lorient",
+      "type": "City",
+      "region": "region:fr:fr-56",
+      "position": [
+        47.750405,
+        -3.366575
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141935",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141943",
+      "name": "Brest",
+      "type": "City",
+      "region": "region:fr:fr-29",
+      "position": [
+        48.390443,
+        -4.495008
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141943",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141947",
+      "name": "Le Mans",
+      "type": "City",
+      "region": "region:fr:fr-72",
+      "position": [
+        48.004391,
+        0.202582
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141947",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141951",
+      "name": "Nantes",
+      "type": "City",
+      "region": "region:fr:fr-44",
+      "position": [
+        47.210386,
+        -1.590017
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141951",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141955",
+      "name": "Agen",
+      "type": "City",
+      "region": "region:fr:fr-47",
+      "position": [
+        44.200414,
+        0.633336
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141955",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141961",
+      "name": "Ajaccio",
+      "type": "City",
+      "region": "region:fr:fr-2a",
+      "position": [
+        41.927065,
+        8.728294
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141961",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141965",
+      "name": "Bastia",
+      "type": "City",
+      "region": "region:fr:fr-2b",
+      "position": [
+        42.703167,
+        9.450007
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141965",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141969",
+      "name": "Toulon",
+      "type": "City",
+      "region": "region:fr:fr-83",
+      "position": [
+        43.134186,
+        5.918822
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141969",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141973",
+      "name": "Béziers",
+      "type": "City",
+      "region": "region:fr:fr-34",
+      "position": [
+        43.350492,
+        3.209974
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141973",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141979",
+      "name": "Montpellier",
+      "type": "City",
+      "region": "region:fr:fr-34",
+      "position": [
+        43.610399,
+        3.869986
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141979",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141983",
+      "name": "Nîmes",
+      "type": "City",
+      "region": "region:fr:fr-30",
+      "position": [
+        43.830385,
+        4.350008
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141983",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141987",
+      "name": "Vichy",
+      "type": "City",
+      "region": "region:fr:fr-03",
+      "position": [
+        46.117145,
+        3.41668
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141987",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141991",
+      "name": "Nevers",
+      "type": "City",
+      "region": "region:fr:fr-58",
+      "position": [
+        46.983733,
+        3.166669
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141991",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159141997",
+      "name": "Auxerre",
+      "type": "City",
+      "region": "region:fr:fr-89",
+      "position": [
+        47.800427,
+        3.566593
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159141997",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142001",
+      "name": "Dijon",
+      "type": "City",
+      "region": "region:fr:fr-21",
+      "position": [
+        47.330404,
+        5.030018
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142001",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142005",
+      "name": "Bourges",
+      "type": "City",
+      "region": "region:fr:fr-18",
+      "position": [
+        47.083727,
+        2.399998
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142005",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142009",
+      "name": "Tours",
+      "type": "City",
+      "region": "region:fr:fr-37",
+      "position": [
+        47.380375,
+        0.699947
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142009",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142017",
+      "name": "Orléans",
+      "type": "City",
+      "region": "region:fr:fr-45",
+      "position": [
+        47.900421,
+        1.900028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142017",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142021",
+      "name": "Dieppe",
+      "type": "City",
+      "region": "region:fr:fr-76",
+      "position": [
+        49.933734,
+        1.083334
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142021",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142025",
+      "name": "Rouen",
+      "type": "City",
+      "region": "region:fr:fr-76",
+      "position": [
+        49.430405,
+        1.079975
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142025",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142029",
+      "name": "Versailles",
+      "type": "City",
+      "region": "region:fr:fr-78",
+      "position": [
+        48.80047,
+        2.133348
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142029",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142035",
+      "name": "Brive-la-Gaillarde",
+      "type": "City",
+      "region": "region:fr:fr-19",
+      "position": [
+        45.150408,
+        1.533332
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142035",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142039",
+      "name": "Troyes",
+      "type": "City",
+      "region": "region:fr:fr-10",
+      "position": [
+        48.340394,
+        4.083358
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142039",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142043",
+      "name": "Reims",
+      "type": "City",
+      "region": "region:fr:fr-51",
+      "position": [
+        49.25039,
+        4.029976
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142043",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142047",
+      "name": "Calais",
+      "type": "City",
+      "region": "region:fr:fr-62",
+      "position": [
+        50.950416,
+        1.833314
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142047",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142053",
+      "name": "Amiens",
+      "type": "City",
+      "region": "region:fr:fr-80",
+      "position": [
+        49.900377,
+        2.300004
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142053",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142057",
+      "name": "Mülhausen",
+      "type": "City",
+      "region": "region:fr:fr-68",
+      "position": [
+        47.750405,
+        7.34998
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142057",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142061",
+      "name": "Nancy",
+      "type": "City",
+      "region": "region:fr:fr-54",
+      "position": [
+        48.683681,
+        6.200024
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142061",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142065",
+      "name": "Metz",
+      "type": "City",
+      "region": "region:fr:fr-57",
+      "position": [
+        49.120347,
+        6.180026
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142065",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142367",
+      "name": "Stralsund",
+      "type": "City",
+      "region": "region:de:de-mv",
+      "position": [
+        54.300418,
+        13.100017
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142367",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159142375",
+      "name": "Rostock",
+      "type": "City",
+      "region": "region:de:de-mv",
+      "position": [
+        54.07038,
+        12.149997
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159142375",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159143033",
+      "name": "Svendborg",
+      "type": "City",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.070423,
+        10.616654
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159143033",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159143035",
+      "name": "Odense",
+      "type": "City",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.400377,
+        10.383335
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159143035",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159143041",
+      "name": "Esbjerg",
+      "type": "City",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.467039,
+        8.450016
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159143041",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159143045",
+      "name": "Frederikshavn",
+      "type": "City",
+      "region": "region:dk:dk-81",
+      "position": [
+        57.433689,
+        10.5333
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159143045",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159143049",
+      "name": "Aalborg",
+      "type": "City",
+      "region": "region:dk:dk-81",
+      "position": [
+        57.033714,
+        9.916593
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159143049",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159144553",
+      "name": "Brügge",
+      "type": "City",
+      "region": "region:be:be-vwv",
+      "position": [
+        51.220374,
+        3.230025
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159144553",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159144557",
+      "name": "Namur",
+      "type": "City",
+      "region": "region:be:be-wna",
+      "position": [
+        50.470394,
+        4.870028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159144557",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159144561",
+      "name": "Charleroi",
+      "type": "City",
+      "region": "region:be:be-wht",
+      "position": [
+        50.420397,
+        4.450002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159144561",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145083",
+      "name": "Graz",
+      "type": "City",
+      "region": "region:at:at-6",
+      "position": [
+        47.077758,
+        15.410005
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145083",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145087",
+      "name": "Klagenfurt am Wörthersee",
+      "type": "City",
+      "region": "region:at:at-2",
+      "position": [
+        46.620344,
+        14.31002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145087",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145093",
+      "name": "Linz",
+      "type": "City",
+      "region": "region:at:at-4",
+      "position": [
+        48.319233,
+        14.288781
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145093",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145097",
+      "name": "Passau",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        48.575462,
+        13.441179
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145097",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145101",
+      "name": "Salzburg",
+      "type": "City",
+      "region": "region:at:at-5",
+      "position": [
+        47.810478,
+        13.04002
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145101",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159145105",
+      "name": "Innsbruck",
+      "type": "City",
+      "region": "region:at:at-7",
+      "position": [
+        47.280407,
+        11.409991
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159145105",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159146435",
+      "name": "Rotterdam",
+      "type": "City",
+      "region": "region:nl:nl-zh",
+      "position": [
+        51.921915,
+        4.478028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159146435",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159146437",
+      "name": "Luxemburg",
+      "type": "City",
+      "region": "region:lu:lu-l",
+      "position": [
+        49.61166,
+        6.130003
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159146437",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159146949",
+      "name": "Stuttgart",
+      "type": "City",
+      "region": "region:de:de-bw",
+      "position": [
+        48.77998,
+        9.199996
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159146949",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159146951",
+      "name": "Bremen",
+      "type": "City",
+      "region": "region:de:de-hb",
+      "position": [
+        53.080002,
+        8.800021
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159146951",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159146953",
+      "name": "Nürnberg",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        49.449991,
+        11.079985
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159146953",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147219",
+      "name": "Rennes",
+      "type": "City",
+      "region": "region:fr:fr-35",
+      "position": [
+        48.100021,
+        -1.670012
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147219",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147221",
+      "name": "Nizza",
+      "type": "City",
+      "region": "region:fr:fr-06",
+      "position": [
+        43.716964,
+        7.263078
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147221",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147223",
+      "name": "Toulouse",
+      "type": "City",
+      "region": "region:fr:fr-31",
+      "position": [
+        43.621905,
+        1.447981
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147223",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147225",
+      "name": "Limoges",
+      "type": "City",
+      "region": "region:fr:fr-87",
+      "position": [
+        45.829979,
+        1.249991
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147225",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147227",
+      "name": "Lille",
+      "type": "City",
+      "region": "region:fr:fr-59",
+      "position": [
+        50.651915,
+        3.078062
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147227",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147229",
+      "name": "Straßburg",
+      "type": "City",
+      "region": "region:fr:fr-67",
+      "position": [
+        48.579966,
+        7.750007
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147229",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159147705",
+      "name": "Antwerpen",
+      "type": "City",
+      "region": "region:be:be-van",
+      "position": [
+        51.222319,
+        4.413071
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159147705",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159148225",
+      "name": "Łódź",
+      "type": "City",
+      "region": "region:pl:pl-ld",
+      "position": [
+        51.767797,
+        19.458229
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159148225",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159148451",
+      "name": "Köln",
+      "type": "City",
+      "region": "region:de:de-nw",
+      "position": [
+        50.93195,
+        6.948059
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159148451",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159148537",
+      "name": "La Rochelle",
+      "type": "City",
+      "region": "region:fr:fr-17",
+      "position": [
+        46.166651,
+        -1.149992
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159148537",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159148699",
+      "name": "Aarhus",
+      "type": "City",
+      "region": "region:dk:dk-82",
+      "position": [
+        56.157204,
+        10.210684
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159148699",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159149457",
+      "name": "Den Haag",
+      "type": "City",
+      "region": "region:nl:nl-zh",
+      "position": [
+        52.080037,
+        4.269961
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159149457",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159149707",
+      "name": "Danzig",
+      "type": "City",
+      "region": "region:pl:pl-pm",
+      "position": [
+        54.359975,
+        18.64004
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159149707",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159149709",
+      "name": "Krakau",
+      "type": "City",
+      "region": "region:pl:pl-ma",
+      "position": [
+        50.061925,
+        19.958066
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159149709",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159149737",
+      "name": "Bern",
+      "type": "City",
+      "region": "region:ch:ch-be",
+      "position": [
+        46.916683,
+        7.466976
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159149737",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159149871",
+      "name": "Dresden",
+      "type": "City",
+      "region": "region:de:de-sn",
+      "position": [
+        51.049971,
+        13.750003
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159149871",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159150035",
+      "name": "Bordeaux",
+      "type": "City",
+      "region": "region:fr:fr-33",
+      "position": [
+        44.851959,
+        -0.596959
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159150035",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159150037",
+      "name": "Marseille",
+      "type": "City",
+      "region": "region:fr:fr-13",
+      "position": [
+        43.291925,
+        5.373064
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159150037",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159150039",
+      "name": "Le Havre",
+      "type": "City",
+      "region": "region:fr:fr-76",
+      "position": [
+        49.504974,
+        0.10497
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159150039",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159150845",
+      "name": "Lyon",
+      "type": "City",
+      "region": "region:fr:fr-69",
+      "position": [
+        45.771954,
+        4.828085
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159150845",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151271",
+      "name": "Zürich",
+      "type": "City",
+      "region": "region:ch:ch-zh",
+      "position": [
+        47.381934,
+        8.548064
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151271",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151299",
+      "name": "Warschau",
+      "type": "City",
+      "region": "region:pl:pl-mz",
+      "position": [
+        52.230872,
+        21.005347
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151299",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151351",
+      "name": "Frankfurt",
+      "type": "City",
+      "region": "region:de:de-he",
+      "position": [
+        50.099977,
+        8.675015
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151351",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151353",
+      "name": "Hamburg",
+      "type": "City",
+      "region": "region:de:de-hh",
+      "position": [
+        53.551971,
+        9.998053
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151353",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151357",
+      "name": "München",
+      "type": "City",
+      "region": "region:de:de-by",
+      "position": [
+        48.131888,
+        11.573048
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151357",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151359",
+      "name": "Prag",
+      "type": "City",
+      "region": "region:cz:cz-pr",
+      "position": [
+        50.086967,
+        14.422939
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151359",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151437",
+      "name": "Kopenhagen",
+      "type": "City",
+      "region": "region:dk:dk-84",
+      "position": [
+        55.68051,
+        12.56154
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151437",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151465",
+      "name": "Brüssel",
+      "type": "City",
+      "region": "region:be:be-bru",
+      "position": [
+        50.835263,
+        4.331371
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151465",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151505",
+      "name": "Genf",
+      "type": "City",
+      "region": "region:ch:ch-ge",
+      "position": [
+        46.210008,
+        6.140028
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151505",
+      "dataDate": "2022-06-02",
+      "importance": 10,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151519",
+      "name": "Amsterdam",
+      "type": "City",
+      "region": "region:nl:nl-nh",
+      "position": [
+        52.351914,
+        4.914694
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151519",
+      "dataDate": "2022-06-02",
+      "importance": 10,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151529",
+      "name": "Berlin",
+      "type": "City",
+      "region": "region:de:de-be",
+      "position": [
+        52.523764,
+        13.399603
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151529",
+      "dataDate": "2022-06-02",
+      "importance": 10,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151563",
+      "name": "Wien",
+      "type": "City",
+      "region": "region:at:at-9",
+      "position": [
+        48.201961,
+        16.364693
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151563",
+      "dataDate": "2022-06-02",
+      "importance": 10,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:place:1159151613",
+      "name": "Paris",
+      "type": "City",
+      "region": "region:fr:fr-75",
+      "position": [
+        48.858092,
+        2.352992
+      ],
+      "source": "source:natural-earth-places",
+      "sourceFeatureId": "1159151613",
+      "dataDate": "2022-06-02",
+      "importance": 10,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159114411",
+      "name": "Flughafen Rotterdam",
+      "type": "Airfield",
+      "region": "region:nl:nl-zh",
+      "position": [
+        51.94913,
+        4.433844
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159114411",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159114933",
+      "name": "Flughafen Bremen",
+      "type": "Airfield",
+      "region": "region:de:de-hb",
+      "position": [
+        53.052287,
+        8.785862
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159114933",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159116865",
+      "name": "Flughafen Nürnberg",
+      "type": "Airfield",
+      "region": "region:de:de-by",
+      "position": [
+        49.494505,
+        11.077418
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159116865",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118117",
+      "name": "Władysław-Reymont-Flughafen Łódź",
+      "type": "Airfield",
+      "region": "region:pl:pl-ld",
+      "position": [
+        51.727207,
+        19.403215
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118117",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118275",
+      "name": "Flughafen Bordeaux",
+      "type": "Airfield",
+      "region": "region:fr:fr-33",
+      "position": [
+        44.832111,
+        -0.701793
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118275",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118293",
+      "name": "Flughafen Cannes - Mandelieu",
+      "type": "Airfield",
+      "region": "region:fr:fr-06",
+      "position": [
+        43.546098,
+        6.954316
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118293",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118319",
+      "name": "Flughafen Deauville",
+      "type": "Airfield",
+      "region": "region:fr:fr-14",
+      "position": [
+        49.361661,
+        0.158654
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118319",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118335",
+      "name": "Flughafen Lille",
+      "type": "Airfield",
+      "region": "region:fr:fr-59",
+      "position": [
+        50.571642,
+        3.105965
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118335",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159118353",
+      "name": "Flughafen Toulouse-Blagnac",
+      "type": "Airfield",
+      "region": "region:fr:fr-31",
+      "position": [
+        43.630463,
+        1.373509
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159118353",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159120839",
+      "name": "Flughafen Châlons Vatry",
+      "type": "Airfield",
+      "region": "region:fr:fr-51",
+      "position": [
+        48.780395,
+        4.19112
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159120839",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159121013",
+      "name": "Flughafen Luxemburg",
+      "type": "Airfield",
+      "region": "region:lu:lu-l",
+      "position": [
+        49.634304,
+        6.216421
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159121013",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159121297",
+      "name": "Flughafen Antwerpen",
+      "type": "Airfield",
+      "region": "region:be:be-van",
+      "position": [
+        51.189129,
+        4.450923
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159121297",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159121969",
+      "name": "Lech-Wałęsa-Flughafen Danzig",
+      "type": "Airfield",
+      "region": "region:pl:pl-pm",
+      "position": [
+        54.380703,
+        18.468442
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159121969",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159122175",
+      "name": "Flughafen Johannes Paul II. Krakau-Balice",
+      "type": "Airfield",
+      "region": "region:pl:pl-ma",
+      "position": [
+        50.072263,
+        19.800977
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159122175",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159122391",
+      "name": "Flughafen Marseille",
+      "type": "Airfield",
+      "region": "region:fr:fr-13",
+      "position": [
+        43.44106,
+        5.221379
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159122391",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123251",
+      "name": "Flughafen Dresden",
+      "type": "Airfield",
+      "region": "region:de:de-sn",
+      "position": [
+        51.125091,
+        13.764967
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123251",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123277",
+      "name": "Annemasse",
+      "type": "Airfield",
+      "region": "region:fr:fr-74",
+      "position": [
+        46.195728,
+        6.264911
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123277",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123303",
+      "name": "Flughafen Straßburg",
+      "type": "Airfield",
+      "region": "region:fr:fr-67",
+      "position": [
+        48.544696,
+        7.627842
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123303",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123317",
+      "name": "Flughafen Köln/Bonn",
+      "type": "Airfield",
+      "region": "region:de:de-nw",
+      "position": [
+        50.87826,
+        7.12236
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123317",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123683",
+      "name": "Flughafen Brüssel-Zaventem",
+      "type": "Airfield",
+      "region": "region:be:be-vbr",
+      "position": [
+        50.897295,
+        4.48464
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123683",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159123877",
+      "name": "Düsseldorf Airport",
+      "type": "Airfield",
+      "region": "region:de:de-nw",
+      "position": [
+        51.278182,
+        6.764944
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159123877",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159124071",
+      "name": "Flughafen Stuttgart",
+      "type": "Airfield",
+      "region": "region:de:de-bw",
+      "position": [
+        48.690105,
+        9.193951
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159124071",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159124135",
+      "name": "Flughafen Genf",
+      "type": "Airfield",
+      "region": "region:ch:ch-ge",
+      "position": [
+        46.23101,
+        6.107946
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159124135",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159124145",
+      "name": "Flughafen Lyon Saint-Exupéry",
+      "type": "Airfield",
+      "region": "region:fr:fr-69",
+      "position": [
+        45.721019,
+        5.075944
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159124145",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159126471",
+      "name": "Flughafen Paris-Orly",
+      "type": "Airfield",
+      "region": "region:fr:fr-94",
+      "position": [
+        48.731303,
+        2.367379
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159126471",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159126853",
+      "name": "Flughafen Kopenhagen-Kastrup",
+      "type": "Airfield",
+      "region": "region:dk:dk-84",
+      "position": [
+        55.628502,
+        12.649351
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159126853",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159126973",
+      "name": "Flughafen Hamburg",
+      "type": "Airfield",
+      "region": "region:de:de-hh",
+      "position": [
+        53.632001,
+        10.005648
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159126973",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127035",
+      "name": "Flughafen München",
+      "type": "Airfield",
+      "region": "region:de:de-by",
+      "position": [
+        48.353837,
+        11.788063
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127035",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127105",
+      "name": "Chopin-Flughafen Warschau",
+      "type": "Airfield",
+      "region": "region:pl:pl-mz",
+      "position": [
+        52.171027,
+        20.972726
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127105",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127117",
+      "name": "Flughafen Zürich",
+      "type": "Airfield",
+      "region": "region:ch:ch-zh",
+      "position": [
+        47.45239,
+        8.562213
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127117",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127129",
+      "name": "Flughafen Brüssel-Charleroi",
+      "type": "Airfield",
+      "region": "region:be:be-wht",
+      "position": [
+        50.45713,
+        4.454374
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127129",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127147",
+      "name": "Flughafen München",
+      "type": "Airfield",
+      "region": "region:de:de-by",
+      "position": [
+        48.349796,
+        11.769483
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127147",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127171",
+      "name": "Flughafen Prag",
+      "type": "Airfield",
+      "region": "region:cz:cz-pr",
+      "position": [
+        50.107651,
+        14.267485
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127171",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127211",
+      "name": "Flughafen Schiphol",
+      "type": "Airfield",
+      "region": "region:nl:nl-nh",
+      "position": [
+        52.308932,
+        4.764377
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127211",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127735",
+      "name": "Flughafen Paris-Charles-de-Gaulle",
+      "type": "Airfield",
+      "region": "region:fr:fr-95",
+      "position": [
+        49.01442,
+        2.541868
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127735",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127747",
+      "name": "Flughafen Berlin-Tegel",
+      "type": "Airfield",
+      "region": "region:de:de-be",
+      "position": [
+        52.554429,
+        13.290309
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127747",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127759",
+      "name": "Flughafen Wien-Schwechat",
+      "type": "Airfield",
+      "region": "region:at:at-3",
+      "position": [
+        48.119756,
+        16.560768
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127759",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:airport:1159127769",
+      "name": "Flughafen Frankfurt am Main",
+      "type": "Airfield",
+      "region": "region:de:de-he",
+      "position": [
+        50.050677,
+        8.571823
+      ],
+      "source": "source:natural-earth-airports",
+      "sourceFeatureId": "1159127769",
+      "dataDate": "2022-06-02",
+      "importance": 9,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087269",
+      "name": "Oostende (Ostend)",
+      "type": "Port",
+      "region": "region:be:be-vwv",
+      "position": [
+        51.23,
+        2.933687
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087269",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087273",
+      "name": "Zeebrugge",
+      "type": "Port",
+      "region": "region:be:be-vwv",
+      "position": [
+        51.336389,
+        3.204594
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087273",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087357",
+      "name": "Cuxhaven",
+      "type": "Port",
+      "region": "region:de:de-ni",
+      "position": [
+        53.864722,
+        8.707244
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087357",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087359",
+      "name": "Eckernforde",
+      "type": "Port",
+      "region": "region:de:de-sh",
+      "position": [
+        54.473611,
+        9.835807
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087359",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087363",
+      "name": "Nordenham",
+      "type": "Port",
+      "region": "region:de:de-ni",
+      "position": [
+        53.4875,
+        8.489517
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087363",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087365",
+      "name": "Papenburg",
+      "type": "Port",
+      "region": "region:de:de-ni",
+      "position": [
+        53.096389,
+        7.368963
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087365",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087367",
+      "name": "Wismar",
+      "type": "Port",
+      "region": "region:de:de-mv",
+      "position": [
+        53.906389,
+        11.439164
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087367",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087369",
+      "name": "Nyborg",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.298889,
+        10.80689
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087369",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087375",
+      "name": "Nyborg",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.306944,
+        10.788104
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087375",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087377",
+      "name": "Frederikshavn",
+      "type": "Port",
+      "region": "region:dk:dk-81",
+      "position": [
+        57.437778,
+        10.541461
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087377",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087381",
+      "name": "Haderslev",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.251111,
+        9.504417
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087381",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087383",
+      "name": "Horsens",
+      "type": "Port",
+      "region": "region:dk:dk-82",
+      "position": [
+        55.854167,
+        9.868433
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087383",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087385",
+      "name": "Kalundborg",
+      "type": "Port",
+      "region": "region:dk:dk-85",
+      "position": [
+        55.669444,
+        11.085984
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087385",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087387",
+      "name": "Kolding",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.492778,
+        9.493404
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087387",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087389",
+      "name": "Nakskov",
+      "type": "Port",
+      "region": "region:dk:dk-85",
+      "position": [
+        54.832222,
+        11.121084
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087389",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087393",
+      "name": "Randers",
+      "type": "Port",
+      "region": "region:dk:dk-82",
+      "position": [
+        56.460278,
+        10.05265
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087393",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087401",
+      "name": "Vejle",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.705556,
+        9.551943
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087401",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087403",
+      "name": "Skagen",
+      "type": "Port",
+      "region": "region:dk:dk-81",
+      "position": [
+        57.718611,
+        10.58881
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087403",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087437",
+      "name": "Arcachon",
+      "type": "Port",
+      "region": "region:fr",
+      "position": [
+        44.659167,
+        -1.142344
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087437",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087439",
+      "name": "Deauville",
+      "type": "Port",
+      "region": "region:fr:fr-14",
+      "position": [
+        49.365833,
+        0.07338
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087439",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087441",
+      "name": "Fecamp",
+      "type": "Port",
+      "region": "region:fr:fr-76",
+      "position": [
+        49.761944,
+        0.369494
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087441",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087445",
+      "name": "Saint-Malo",
+      "type": "Port",
+      "region": "region:fr:fr-35",
+      "position": [
+        48.644444,
+        -2.02285
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087445",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087447",
+      "name": "Sete",
+      "type": "Port",
+      "region": "region:fr:fr-34",
+      "position": [
+        43.404722,
+        3.710247
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087447",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087615",
+      "name": "Den Helder",
+      "type": "Port",
+      "region": "region:nl:nl-nh",
+      "position": [
+        52.958056,
+        4.783687
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087615",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087617",
+      "name": "Dordrecht",
+      "type": "Port",
+      "region": "region:nl:nl-zh",
+      "position": [
+        51.805833,
+        4.651413
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087617",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087619",
+      "name": "Delfzijl",
+      "type": "Port",
+      "region": "region:nl:nl-gr",
+      "position": [
+        53.320556,
+        6.955477
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087619",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087657",
+      "name": "Swinoujscie",
+      "type": "Port",
+      "region": "region:pl:pl-zp",
+      "position": [
+        53.905,
+        14.26861
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087657",
+      "dataDate": "2022-06-02",
+      "importance": 3,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730087987",
+      "name": "Travemunde",
+      "type": "Port",
+      "region": "region:de:de-sh",
+      "position": [
+        53.952222,
+        10.868257
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730087987",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088019",
+      "name": "Cherbourg",
+      "type": "Port",
+      "region": "region:fr:fr-50",
+      "position": [
+        49.646389,
+        -1.620377
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088019",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088021",
+      "name": "Caen",
+      "type": "Port",
+      "region": "region:fr:fr-14",
+      "position": [
+        49.190556,
+        -0.326384
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088021",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088023",
+      "name": "Calvi",
+      "type": "Port",
+      "region": "region:fr:fr-2b",
+      "position": [
+        42.565833,
+        8.7553
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088023",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088025",
+      "name": "Propriano",
+      "type": "Port",
+      "region": "region:fr:fr-2a",
+      "position": [
+        41.676944,
+        8.900353
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088025",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088029",
+      "name": "Quimper",
+      "type": "Port",
+      "region": "region:fr:fr-29",
+      "position": [
+        47.989444,
+        -4.108127
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088029",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088031",
+      "name": "Vannes",
+      "type": "Port",
+      "region": "region:fr:fr-56",
+      "position": [
+        47.643889,
+        -2.75636
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088031",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088219",
+      "name": "Groningen",
+      "type": "Port",
+      "region": "region:nl:nl-gr",
+      "position": [
+        53.218333,
+        6.586867
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088219",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088283",
+      "name": "Gdansk",
+      "type": "Port",
+      "region": "region:pl:pl-pm",
+      "position": [
+        54.393333,
+        18.668787
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088283",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088285",
+      "name": "Gdynia",
+      "type": "Port",
+      "region": "region:pl:pl-pm",
+      "position": [
+        54.533333,
+        18.538457
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088285",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088419",
+      "name": "Europoort",
+      "type": "Port",
+      "region": "region:nl:nl-zh",
+      "position": [
+        51.95,
+        4.11
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088419",
+      "dataDate": "2022-06-02",
+      "importance": 4,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088557",
+      "name": "Brussel (Bruxelles)",
+      "type": "Port",
+      "region": "region:be:be-bru",
+      "position": [
+        50.886111,
+        4.38616
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088557",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088559",
+      "name": "Gent (Ghent)",
+      "type": "Port",
+      "region": "region:be:be-vov",
+      "position": [
+        51.114444,
+        3.767373
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088559",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088637",
+      "name": "Emden",
+      "type": "Port",
+      "region": "region:de:de-ni",
+      "position": [
+        53.346111,
+        7.192874
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088637",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088641",
+      "name": "Flensburg",
+      "type": "Port",
+      "region": "region:de:de-sh",
+      "position": [
+        54.803333,
+        9.436867
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088641",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088643",
+      "name": "Wilhelmshaven",
+      "type": "Port",
+      "region": "region:de:de-ni",
+      "position": [
+        53.53,
+        8.122144
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088643",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088647",
+      "name": "Odense",
+      "type": "Port",
+      "region": "region:dk:dk-83",
+      "position": [
+        55.4175,
+        10.386867
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088647",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088677",
+      "name": "Bayonne",
+      "type": "Port",
+      "region": "region:fr:fr-64",
+      "position": [
+        43.519722,
+        -1.493757
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088677",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088683",
+      "name": "Cannes",
+      "type": "Port",
+      "region": "region:fr:fr-06",
+      "position": [
+        43.548056,
+        7.009187
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088683",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088685",
+      "name": "Cherbourg",
+      "type": "Port",
+      "region": "region:fr:fr-50",
+      "position": [
+        49.652222,
+        -1.61755
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088685",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088687",
+      "name": "Dieppe",
+      "type": "Port",
+      "region": "region:fr:fr-76",
+      "position": [
+        49.926389,
+        1.085984
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088687",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088697",
+      "name": "Morlaix",
+      "type": "Port",
+      "region": "region:fr:fr-29",
+      "position": [
+        48.585278,
+        -3.834923
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088697",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730088699",
+      "name": "Rochefort",
+      "type": "Port",
+      "region": "region:fr:fr-17",
+      "position": [
+        45.949167,
+        -0.953004
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730088699",
+      "dataDate": "2022-06-02",
+      "importance": 5,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089039",
+      "name": "Antwerpen",
+      "type": "Port",
+      "region": "region:be:be-vov",
+      "position": [
+        51.297778,
+        4.293757
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089039",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089109",
+      "name": "Bremen",
+      "type": "Port",
+      "region": "region:de:de-hb",
+      "position": [
+        53.0975,
+        8.75106
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089109",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089111",
+      "name": "Hamburg",
+      "type": "Port",
+      "region": "region:de:de-hh",
+      "position": [
+        53.524722,
+        9.958481
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089111",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089115",
+      "name": "Aalborg",
+      "type": "Port",
+      "region": "region:dk:dk-81",
+      "position": [
+        57.061111,
+        10.0053
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089115",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089131",
+      "name": "Bastia",
+      "type": "Port",
+      "region": "region:fr:fr-2b",
+      "position": [
+        42.7,
+        9.451943
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089131",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089133",
+      "name": "Bordeaux",
+      "type": "Port",
+      "region": "region:fr:fr-33",
+      "position": [
+        44.865278,
+        -0.55318
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089133",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089135",
+      "name": "Calais",
+      "type": "Port",
+      "region": "region:fr:fr-62",
+      "position": [
+        50.965833,
+        1.850177
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089135",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089137",
+      "name": "Dunkerque",
+      "type": "Port",
+      "region": "region:fr:fr-59",
+      "position": [
+        51.021667,
+        2.170907
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089137",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089139",
+      "name": "Honfleur",
+      "type": "Port",
+      "region": "region:fr:fr-14",
+      "position": [
+        49.422222,
+        0.2351
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089139",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089247",
+      "name": "Rotterdam",
+      "type": "Port",
+      "region": "region:nl:nl-zh",
+      "position": [
+        51.927222,
+        4.292874
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089247",
+      "dataDate": "2022-06-02",
+      "importance": 6,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089397",
+      "name": "Kiel",
+      "type": "Port",
+      "region": "region:de:de-sh",
+      "position": [
+        54.330833,
+        10.15689
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089397",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089415",
+      "name": "Saint-Tropez",
+      "type": "Port",
+      "region": "region:fr",
+      "position": [
+        43.270556,
+        6.633333
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089415",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089473",
+      "name": "Szczecin",
+      "type": "Port",
+      "region": "region:pl:pl-zp",
+      "position": [
+        53.430556,
+        14.585807
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089473",
+      "dataDate": "2022-06-02",
+      "importance": 7,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089565",
+      "name": "Bremerhaven",
+      "type": "Port",
+      "region": "region:de:de-hb",
+      "position": [
+        53.563611,
+        8.553004
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089565",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089567",
+      "name": "Rostock",
+      "type": "Port",
+      "region": "region:de:de-mv",
+      "position": [
+        54.1525,
+        12.117903
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089567",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089569",
+      "name": "Tuborg",
+      "type": "Port",
+      "region": "region:dk:dk-84",
+      "position": [
+        55.726111,
+        12.58404
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089569",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089585",
+      "name": "Marseille",
+      "type": "Port",
+      "region": "region:fr:fr-13",
+      "position": [
+        43.329444,
+        5.341284
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089585",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089587",
+      "name": "Nice",
+      "type": "Port",
+      "region": "region:fr:fr-06",
+      "position": [
+        43.693889,
+        7.28563
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089587",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    },
+    {
+      "id": "node:port:1730089621",
+      "name": "Amsterdam",
+      "type": "Port",
+      "region": "region:nl:nl-nh",
+      "position": [
+        52.413056,
+        4.824087
+      ],
+      "source": "source:natural-earth-ports",
+      "sourceFeatureId": "1730089621",
+      "dataDate": "2022-06-02",
+      "importance": 8,
+      "qualityLevel": 1
+    }
+  ],
   "links": [],
   "frontLines": []
 }

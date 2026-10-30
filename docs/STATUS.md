@@ -51,6 +51,11 @@ belegen mehrere Ansprüche auf derselben Region und dynamische Kontrolle ohne Ä
 Build, 15/15 Weltkartentests und die vollständige Suite mit 295/295 Tests grün. Keine Binärassets geändert.
 Nächster Schritt: WK2-M4.
 
+**WK2-M4 abgeschlossen 2026-10-30:** Infrastrukturknoten tragen nun stabile ID, Typ, Verwaltungsregion,
+Natural-Earth-Herkunft, Quell-ID, Datenstand, Bedeutung und Qualitätsstufe. Das reale Pilotpaket enthält 249
+Knoten (142 Orte, 38 Flugplätze, 69 Häfen); das Detailpanel zeigt Herkunft und Einordnung. Build und 16/16
+Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M5.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

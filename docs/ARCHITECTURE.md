@@ -55,6 +55,13 @@ kopiert und mit `FMilBoundaryRevision` historisiert. `MoveControlPoint` verände
 niemals `FMilWorldMapRegion`. Das reale Pilotpaket enthält Natural-Earth-Referenzgrenzen, aber keine erfundenen
 realen Ansprüche oder Fronten. Solche Überlagerungen liegen nur im klar fiktiven Testdatensatz.
 
+WK2-M4: `FMilInfrastructureNode` trennt den geografischen Standort und seine Funktion vom späteren Verkehrsgraph.
+Neben stabiler ID, Typ und Verwaltungsregion trägt jeder Knoten Quellen-ID, Quellobjekt-ID, Datenstand, Bedeutung
+und Qualitätsstufe. Der Import ordnet Punktobjekte geometrisch der feinsten enthaltenen Verwaltungsregion zu;
+der Validator lehnt fehlende oder nicht auflösbare Herkunft und Regionsbezüge ab. Natural-Earth-Orte, -Flughäfen
+und -Häfen ergeben 249 reale Pilotknoten; Depots und Engstellentypen bleiben im Vertrag und im fiktiven Testpaket
+prüfbar, ohne sie aus der Kartengrundlage zu erfinden.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

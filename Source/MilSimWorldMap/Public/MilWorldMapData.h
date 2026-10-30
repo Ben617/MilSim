@@ -86,7 +86,11 @@ enum class EMilInfrastructureType : uint8
 	Airfield,
 	Depot,
 	Bridge,
-	Tunnel
+	Tunnel,
+	MountainPass,
+	RailwayStation,
+	BorderCrossing,
+	TransferHub
 };
 
 UENUM(BlueprintType)
@@ -256,6 +260,11 @@ struct MILSIMWORLDMAP_API FMilInfrastructureNode
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilInfrastructureType Type = EMilInfrastructureType::City;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RegionId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilGeoCoordinate Position;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DataDate;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Importance = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 QualityLevel = 1;
 };
 
 USTRUCT(BlueprintType)

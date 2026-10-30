@@ -238,7 +238,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 | **WK2-M1 Datenvertrag und Herkunft – umgesetzt** | versioniertes Paket, Multi-Polygon-Geometrie, stabile IDs, Quellenmanifest, Paket-/Session-Migration | synthetische Pakete importieren, Fehler vollständig melden, alte WK-Session laden |
 | **WK2-M2 Pilotregionen und Küsten – umgesetzt** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
 | **WK2-M3 Grenzen, Ansprüche und Kontrolle – umgesetzt** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
-| **WK2-M4 Strategische Infrastruktur** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
+| **WK2-M4 Strategische Infrastruktur – umgesetzt** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
 | **WK2-M5 Multimodales Verkehrsnetz** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
 | **WK2-M6 Skalierbare Karte und Werkzeuge** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
 | **WK2-M7 Regionaler Daten-Vertical-Slice** | alle Ebenen gemeinsam, 50 Bedienverbände, 500er Lastfall, Persistenz und Dokumentation | Build; WK2-End-to-End-Test; vollständige `MilSim.`-Suite; dokumentierte Sichttest-Checkliste |
@@ -330,4 +330,19 @@ Umgesetzt am 2026-10-30:
 - Layer-Schalter für Ansprüche und Kontrolle; anerkannte Grenzen getrennt von Verwaltungsgrenzen gezeichnet;
 - Automationstest verschiebt einen Kontrollpunkt, prüft Revision/Roundtrip und unveränderte Verwaltungsgeometrie;
 - Build erfolgreich, 15/15 Weltkartentests sowie die vollständige Suite mit 295/295 Tests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M4 – Strategische Infrastruktur
+
+Umgesetzt am 2026-10-30:
+
+- Datenvertrag für Orte, Straßen-/Bahnknoten, Häfen, Flugplätze, Depots, Brücken, Tunnel, Pässe,
+  Grenzübergänge, Bahnhöfe und Umschlagpunkte;
+- jeder Knoten trägt stabile ID, Typ, Verwaltungsregion, Quell-ID, Datenstand, Bedeutung und Qualitätsstufe;
+- Natural-Earth-Import um gepinnte Orts-, Flughafen- und Hafenlayer mit SHA-256-Nachweis erweitert;
+- 249 reale Knoten im Pilotgebiet: 142 Orte, 38 Flugplätze und 69 Häfen;
+- regionale Zuordnung wird beim Import aus der Geometrie ermittelt und anschließend vom Paketvalidator geprüft;
+- Detailpanel zeigt Typ, Region, Bedeutung, benannte Quelle, Quell-ID und Datenstand;
+- alte WK-Testdaten erhalten die neuen Herkunftsfelder ausschließlich über den dokumentierten Migrationspfad;
+- Build erfolgreich, 16/16 Weltkartentests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

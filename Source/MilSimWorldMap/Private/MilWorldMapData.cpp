@@ -85,6 +85,10 @@ namespace
 		if (Text == TEXT("Depot")) return EMilInfrastructureType::Depot;
 		if (Text == TEXT("Bridge")) return EMilInfrastructureType::Bridge;
 		if (Text == TEXT("Tunnel")) return EMilInfrastructureType::Tunnel;
+		if (Text == TEXT("MountainPass")) return EMilInfrastructureType::MountainPass;
+		if (Text == TEXT("RailwayStation")) return EMilInfrastructureType::RailwayStation;
+		if (Text == TEXT("BorderCrossing")) return EMilInfrastructureType::BorderCrossing;
+		if (Text == TEXT("TransferHub")) return EMilInfrastructureType::TransferHub;
 		return EMilInfrastructureType::City;
 	}
 
@@ -313,9 +317,11 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Infrastruktur-ID: %s"), *Node.Id.ToString()));
 		}
 		NodeIds.Add(Node.Id);
-		if (!Node.Position.IsValid() || (!Node.RegionId.IsNone() && !Ids.Contains(Node.RegionId)))
+		if (!Node.Position.IsValid() || Node.RegionId.IsNone() || !Ids.Contains(Node.RegionId)
+			|| Node.SourceId.IsNone() || !SourceIds.Contains(Node.SourceId) || Node.SourceFeatureId.IsEmpty()
+			|| Node.DataDate.IsEmpty() || Node.Importance < 1 || Node.Importance > 10 || Node.QualityLevel < 0)
 		{
-			OutErrors.Add(FString::Printf(TEXT("Infrastruktur %s hat ungueltige Lage oder Region"), *Node.Id.ToString()));
+			OutErrors.Add(FString::Printf(TEXT("Infrastruktur %s hat ungueltige Lage, Region oder Herkunft"), *Node.Id.ToString()));
 		}
 	}
 	TSet<FName> LinkIds;
@@ -589,6 +595,12 @@ bool FMilWorldMapDocument::MigrateToLatest(FString* OutError)
 			if (Region.SourceId.IsNone()) Region.SourceId = LegacySource;
 			if (Region.SourceFeatureId.IsEmpty()) Region.SourceFeatureId = Region.Id.ToString();
 		}
+		for (FMilInfrastructureNode& Node : InfrastructureNodes)
+		{
+			if (Node.SourceId.IsNone()) Node.SourceId = LegacySource;
+			if (Node.SourceFeatureId.IsEmpty()) Node.SourceFeatureId = Node.Id.ToString();
+			if (Node.DataDate.IsEmpty()) Node.DataDate = ReferenceDate;
+		}
 		FormatVersion = LatestFormatVersion;
 	}
 	return true;
@@ -761,6 +773,11 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 			Object->TryGetStringField(TEXT("region"), Text); Node.RegionId = FName(*Text);
 			const TSharedPtr<FJsonValue>* Position = Object->Values.Find(TEXT("position"));
 			if (Position) ParseCoordinate(*Position, Node.Position);
+			Text.Reset(); Object->TryGetStringField(TEXT("source"), Text); Node.SourceId = FName(*Text);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), Node.SourceFeatureId);
+			Object->TryGetStringField(TEXT("dataDate"), Node.DataDate);
+			double Number = 1.0; Object->TryGetNumberField(TEXT("importance"), Number); Node.Importance = static_cast<int32>(Number);
+			Number = 1.0; Object->TryGetNumberField(TEXT("qualityLevel"), Number); Node.QualityLevel = static_cast<int32>(Number);
 		}
 	}
 	if (Root->TryGetArrayField(TEXT("links"), Values) && Values)
@@ -945,6 +962,10 @@ FString LexToString(EMilInfrastructureType Type)
 	case EMilInfrastructureType::Depot: return TEXT("Depot");
 	case EMilInfrastructureType::Bridge: return TEXT("Bruecke");
 	case EMilInfrastructureType::Tunnel: return TEXT("Tunnel");
+	case EMilInfrastructureType::MountainPass: return TEXT("Gebirgspass");
+	case EMilInfrastructureType::RailwayStation: return TEXT("Bahnhof");
+	case EMilInfrastructureType::BorderCrossing: return TEXT("Grenzuebergang");
+	case EMilInfrastructureType::TransferHub: return TEXT("Umschlagpunkt");
 	default: return TEXT("Infrastruktur");
 	}
 }

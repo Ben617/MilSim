@@ -14,13 +14,15 @@ und keine politische oder rechtliche Aussage.
   `https://www.naturalearthdata.com/about/disputed-boundaries-policy/`
 
 Die exakten Quelldateien, URLs und SHA-256-Prüfsummen stehen in `WK2_CentralEurope.import.json`.
-WK2-M3 ergänzt daraus die separaten Natural-Earth-Landgrenzlinien. Die Quelle verwendet laut eigener Richtlinie
+WK2-M3 ergänzt daraus die separaten Natural-Earth-Landgrenzlinien. WK2-M4 ergänzt die gepinnten Layer für
+wichtige Orte, Flugplätze und Häfen. Die Quelle verwendet laut eigener Richtlinie
 standardmäßig eine de-facto-Ansicht; MilSim speichert diese Linien deshalb nur als benannten Referenzlayer und
 nicht als unveränderliche Wahrheit oder als tatsächliche Kontrolle.
 
 ## Reproduzieren
 
-Die drei GeoJSON-Dateien werden in einen nicht versionierten Ordner unter `Saved/WorldMapSources` geladen. Danach:
+Die sieben bis WK2-M4 verwendeten GeoJSON-Dateien werden in einen nicht versionierten Ordner unter
+`Saved/WorldMapSources` geladen. Danach:
 
 ```powershell
 python Scripts/Python/import_worldmap_natural_earth.py `
@@ -33,4 +35,5 @@ python Scripts/Python/import_worldmap_natural_earth.py `
 
 Das Skript filtert Deutschland und direkte Nachbarstaaten, entfernt außereuropäische Gebietsteile aus dem
 Pilotpaket, wandelt GeoJSON `[Längengrad, Breitengrad]` in MilSim `[Breitengrad, Längengrad]` um und erzeugt
-vereinfachte, textbasierte Multi-Polygone. Technische Vereinfachungspunkte sind keine Spielkacheln.
+vereinfachte, textbasierte Multi-Polygone. Punktobjekte werden der feinsten enthaltenen Verwaltungsregion
+zugeordnet. Technische Vereinfachungspunkte sind keine Spielkacheln.

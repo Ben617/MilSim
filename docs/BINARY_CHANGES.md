@@ -77,3 +77,10 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Binärdateien verändert:** keine.
 - **Warum:** Grenz-, Anspruchs-, Kontroll- und Revisionslayer sind C++-Structs und JSON; Slate zeichnet sie direkt.
 - **Merge-Hinweis:** Datenmodell, Sessionformat, Importskript und neu erzeugtes Pilotpaket gemeinsam übernehmen.
+
+## 2026-10-30 – WK2-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Infrastrukturvertrag, Import, Paket, Detailpanel und Tests sind vollständig C++/Slate, Python und JSON.
+- **Merge-Hinweis:** Importskript, normalisiertes Paket, Importbericht und C++-Datenmodell gemeinsam übernehmen;
+  die gepinnten Rohdaten unter `Saved/WorldMapSources` bleiben ignoriert.

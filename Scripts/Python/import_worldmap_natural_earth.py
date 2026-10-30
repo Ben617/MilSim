@@ -114,6 +114,65 @@ def geometry_intersects_bbox(geometry: dict[str, Any], bbox: tuple[float, float,
     return any(source_polygon and ring_intersects_bbox(source_polygon[0], bbox) for source_polygon in source_polygons)
 
 
+def point_in_ring(longitude: float, latitude: float, ring: list[list[float]]) -> bool:
+    inside = False
+    previous = len(ring) - 1
+    for current, point in enumerate(ring):
+        other = ring[previous]
+        if (point[0] > latitude) != (other[0] > latitude):
+            crossing = (other[1] - point[1]) * (latitude - point[0]) / (other[0] - point[0]) + point[1]
+            if longitude < crossing:
+                inside = not inside
+        previous = current
+    return inside
+
+
+def point_in_polygons(longitude: float, latitude: float, geometry: list[dict[str, Any]]) -> bool:
+    for polygon in geometry:
+        if not point_in_ring(longitude, latitude, polygon["outer"]):
+            continue
+        if not any(point_in_ring(longitude, latitude, hole) for hole in polygon["holes"]):
+            return True
+    return False
+
+
+def region_for_point(longitude: float, latitude: float, regions: list[dict[str, Any]]) -> str | None:
+    for region in reversed(regions):
+        if point_in_polygons(longitude, latitude, region["polygons"]):
+            return str(region["id"])
+    return None
+
+
+def infrastructure_node(
+    feature: dict[str, Any], node_type: str, source_id: str, source_prefix: str,
+    regions: list[dict[str, Any]], name_keys: tuple[str, ...], importance: int
+) -> dict[str, Any] | None:
+    coordinates = feature.get("geometry", {}).get("coordinates")
+    if not isinstance(coordinates, list) or len(coordinates) < 2 or not isinstance(coordinates[0], (int, float)):
+        return None
+    longitude, latitude = float(coordinates[0]), float(coordinates[1])
+    region_id = region_for_point(longitude, latitude, regions)
+    if region_id is None:
+        return None
+    properties = feature["properties"]
+    feature_id = str(properties.get("NE_ID") or properties.get("ne_id") or properties.get("WOF_ID") or "")
+    if not feature_id:
+        return None
+    name = next((str(properties[key]) for key in name_keys if properties.get(key)), f"{node_type} {feature_id}")
+    return {
+        "id": f"node:{source_prefix}:{feature_id}",
+        "name": name,
+        "type": node_type,
+        "region": region_id,
+        "position": [round(latitude, 6), round(longitude, 6)],
+        "source": source_id,
+        "sourceFeatureId": feature_id,
+        "dataDate": "2022-06-02",
+        "importance": max(1, min(10, importance)),
+        "qualityLevel": 1,
+    }
+
+
 def polygons(
     geometry: dict[str, Any], tolerance: float, bbox: tuple[float, float, float, float] | None = None
 ) -> list[dict[str, Any]]:
@@ -172,10 +231,16 @@ def main() -> None:
     admin1_path = args.source_dir / "ne_10m_admin_1_states_provinces.geojson"
     marine_path = args.source_dir / "ne_10m_geography_marine_polys.geojson"
     boundary_path = args.source_dir / "ne_10m_admin_0_boundary_lines_land.geojson"
+    places_path = args.source_dir / "ne_10m_populated_places.geojson"
+    airports_path = args.source_dir / "ne_10m_airports.geojson"
+    ports_path = args.source_dir / "ne_10m_ports.geojson"
     admin0 = load(admin0_path)
     admin1 = load(admin1_path)
     marine = load(marine_path)
     boundaries = load(boundary_path)
+    places = load(places_path)
+    airports = load(airports_path)
+    ports = load(ports_path)
 
     states: list[dict[str, Any]] = []
     regions: list[dict[str, Any]] = []
@@ -288,10 +353,42 @@ def main() -> None:
                 }
             )
 
+    nodes: list[dict[str, Any]] = []
+    for feature in sorted(
+        (
+            item for item in places["features"]
+            if item["properties"].get("ISO_A2") in TARGET_ISO and item["properties"].get("SCALERANK", 99) <= 7
+        ),
+        key=lambda item: int(item["properties"].get("NE_ID", 0)),
+    ):
+        rank = int(feature["properties"].get("SCALERANK", 10))
+        node = infrastructure_node(
+            feature, "City", "source:natural-earth-places", "place", regions,
+            ("NAME_DE", "NAME", "NAMEASCII"), 11 - rank,
+        )
+        if node is not None:
+            nodes.append(node)
+    for feature in sorted(airports["features"], key=lambda item: int(item["properties"].get("ne_id", 0))):
+        rank = int(feature["properties"].get("scalerank", 10))
+        node = infrastructure_node(
+            feature, "Airfield", "source:natural-earth-airports", "airport", regions,
+            ("name_de", "name", "name_en"), 11 - rank,
+        )
+        if node is not None:
+            nodes.append(node)
+    for feature in sorted(ports["features"], key=lambda item: int(item["properties"].get("ne_id", 0))):
+        rank = int(feature["properties"].get("scalerank", 10))
+        node = infrastructure_node(
+            feature, "Port", "source:natural-earth-ports", "port", regions,
+            ("name",), 11 - rank,
+        )
+        if node is not None:
+            nodes.append(node)
+
     package = {
         "formatVersion": 2,
         "packageId": "package:central-europe-pilot",
-        "packageRevision": f"wk2-m3-natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
+        "packageRevision": f"wk2-m4-natural-earth-{args.commit[:8]}-tol-{args.tolerance:g}",
         "referenceDate": "2022-06-02",
         "displayName": "Mitteleuropa-Pilotgebiet",
         "sources": [
@@ -299,6 +396,9 @@ def main() -> None:
             source_entry("source:natural-earth-admin1", admin1_path.name, admin1_path, args.commit),
             source_entry("source:natural-earth-marine", marine_path.name, marine_path, args.commit),
             source_entry("source:natural-earth-boundaries", boundary_path.name, boundary_path, args.commit),
+            source_entry("source:natural-earth-places", places_path.name, places_path, args.commit),
+            source_entry("source:natural-earth-airports", airports_path.name, airports_path, args.commit),
+            source_entry("source:natural-earth-ports", ports_path.name, ports_path, args.commit),
         ],
         "idAliases": [],
         "states": states,
@@ -308,7 +408,7 @@ def main() -> None:
         "territorialClaims": [],
         "controlAreas": [],
         "boundaryRevisions": [],
-        "nodes": [],
+        "nodes": nodes,
         "links": [],
         "frontLines": [],
     }
@@ -318,7 +418,10 @@ def main() -> None:
     report = {
         "tool": Path(__file__).name,
         "sourceCommit": args.commit,
-        "sourceFiles": {path.name: sha256(path) for path in (admin0_path, admin1_path, marine_path, boundary_path)},
+        "sourceFiles": {
+            path.name: sha256(path)
+            for path in (admin0_path, admin1_path, marine_path, boundary_path, places_path, airports_path, ports_path)
+        },
         "targetIsoA2": list(TARGET_ISO),
         "marineNames": sorted(MARINE_NAMES),
         "simplificationToleranceDegrees": args.tolerance,
@@ -328,6 +431,10 @@ def main() -> None:
             "admin1Regions": sum(region["level"] == 1 for region in regions),
             "seaAreas": len(sea_areas),
             "recognizedBoundaries": len(recognized_boundaries),
+            "infrastructureNodes": len(nodes),
+            "cities": sum(node["type"] == "City" for node in nodes),
+            "airfields": sum(node["type"] == "Airfield" for node in nodes),
+            "ports": sum(node["type"] == "Port" for node in nodes),
             "polygonParts": sum(len(region["polygons"]) for region in regions)
             + sum(len(area["polygons"]) for area in sea_areas),
         },

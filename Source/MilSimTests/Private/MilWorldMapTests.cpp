@@ -120,7 +120,7 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 		return true;
 	}
 	TestEqual(TEXT("zehn Staaten im Pilotgebiet"), Document.States.Num(), 10);
-	TestEqual(TEXT("vier dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 4);
+	TestEqual(TEXT("sieben dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 7);
 	TestEqual(TEXT("neun benannte Seegebiete"), Document.SeaAreas.Num(), 9);
 	TestTrue(TEXT("Verwaltungsebene 0 und 1 importiert"), Document.Regions.Num() > 200);
 	const int32 GermanStates = Document.Regions.FilterByPredicate([](const FMilWorldMapRegion& Region)
@@ -138,9 +138,59 @@ bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Quellenrevision und Public-Domain-Lizenz dokumentiert"), Admin0
 		&& Admin0->Sha256 == TEXT("C7C969A764055D98B041549E264F60285E07F7D5221265C517CBC22E16222464")
 		&& Admin0->License.Contains(TEXT("Public Domain")));
-	TestTrue(TEXT("Infrastruktur folgt erst in WK2-M4"), Document.InfrastructureNodes.IsEmpty() && Document.TransportLinks.IsEmpty());
+	TestTrue(TEXT("Verkehrsgraph folgt erst in WK2-M5"), Document.InfrastructureNodes.Num() >= 100
+		&& Document.TransportLinks.IsEmpty());
 	TestTrue(TEXT("anerkannte Landgrenzen sind eigener Layer"), Document.RecognizedBoundaries.Num() > 400
 		&& Document.TerritorialClaims.IsEmpty() && Document.ControlAreas.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicInfrastructureTest, "MilSim.WorldMap.WK2.StrategicInfrastructure",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicInfrastructureTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	TestEqual(TEXT("249 strategische Infrastrukturknoten"), Document.InfrastructureNodes.Num(), 249);
+	TestEqual(TEXT("142 wichtige Orte"), Document.InfrastructureNodes.FilterByPredicate([](const FMilInfrastructureNode& Node)
+	{
+		return Node.Type == EMilInfrastructureType::City;
+	}).Num(), 142);
+	TestEqual(TEXT("38 Flugplaetze"), Document.InfrastructureNodes.FilterByPredicate([](const FMilInfrastructureNode& Node)
+	{
+		return Node.Type == EMilInfrastructureType::Airfield;
+	}).Num(), 38);
+	TestEqual(TEXT("69 Haefen"), Document.InfrastructureNodes.FilterByPredicate([](const FMilInfrastructureNode& Node)
+	{
+		return Node.Type == EMilInfrastructureType::Port;
+	}).Num(), 69);
+	TestTrue(TEXT("jeder Knoten hat stabile ID, Region und Herkunft"),
+		Document.InfrastructureNodes.ContainsByPredicate([&Document](const FMilInfrastructureNode& Node)
+		{
+			return Node.Id.IsNone() || Node.RegionId.IsNone() || !Document.FindRegion(Node.RegionId)
+				|| Node.SourceId.IsNone() || !Document.FindSource(Node.SourceId)
+				|| Node.SourceFeatureId.IsEmpty() || Node.DataDate.IsEmpty();
+		}) == false);
+	const FMilWorldMapSource* Places = Document.FindSource(TEXT("source:natural-earth-places"));
+	TestTrue(TEXT("Ortsquelle ist gepinnt und geprueft"), Places
+		&& Places->Sha256 == TEXT("BB178EF3D5A1E8DB353C86ADA0C2D8E0DA17975BE963359538790EF1605836B1")
+		&& Places->License.Contains(TEXT("Public Domain")));
+	const FMilInfrastructureNode* Berlin = Document.InfrastructureNodes.FindByPredicate([](const FMilInfrastructureNode& Node)
+	{
+		return Node.DisplayName == TEXT("Berlin") && Node.Type == EMilInfrastructureType::City;
+	});
+	TestTrue(TEXT("Berlin besitzt Verwaltungseinheitenbezug und Quellen-ID"), Berlin
+		&& Berlin->RegionId == TEXT("region:de:de-be") && !Berlin->SourceFeatureId.IsEmpty());
+	TArray<FString> Errors;
+	TestTrue(FString::Printf(TEXT("Entwicklerpruefung gruen: %s"), *FString::Join(Errors, TEXT("; "))),
+		Document.Validate(Errors));
 	return true;
 }
 

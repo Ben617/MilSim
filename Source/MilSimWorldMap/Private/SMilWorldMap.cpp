@@ -500,8 +500,12 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 								const FMilInfrastructureNode* Node = Document.FindNode(SelectedNodeId);
 								if (Node)
 								{
-									return FText::FromString(FString::Printf(TEXT("%s\nTyp: %s\nRegion: %s\nID: %s"),
-										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(), *Node->Id.ToString()));
+									const FMilWorldMapSource* Source = Document.FindSource(Node->SourceId);
+									return FText::FromString(FString::Printf(
+										TEXT("%s\nTyp: %s\nRegion: %s\nBedeutung: %d\nQuelle: %s\nQuell-ID: %s\nDatenstand: %s\nID: %s"),
+										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(), Node->Importance,
+										Source ? *Source->Title : *Node->SourceId.ToString(), *Node->SourceFeatureId,
+										*Node->DataDate, *Node->Id.ToString()));
 								}
 								const FMilWorldMapSeaArea* Sea = Document.FindSeaArea(SelectedSeaAreaId);
 								if (Sea)
