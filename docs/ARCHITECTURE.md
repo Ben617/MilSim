@@ -1,5 +1,21 @@
 # ARCHITECTURE.md – Architekturübersicht
 
+## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M3)
+
+`MilSimWorldMap` ist ein eigenes Runtime-Modul für Geodaten, Projektion und Slate-Darstellung. Es hängt nur von
+Core, CoreUObject, InputCore, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
+`MilSimGame` hängt in dieser Richtung von `MilSimWorldMap` ab und bettet `SMilWorldMap` über `SMilWorldMenu` in
+das bestehende Startmenü ein.
+
+`FMilGeoCoordinate` speichert geografische Gradwerte. `FMilWorldMapRegion` beschreibt administrative Flächen,
+nicht Spielkacheln. `FMilWorldMapDocument` prüft IDs und Koordinaten und führt Punkt-in-Region-Abfragen aus.
+`MilSim::WorldMap::FViewTransform` hält Projektion, Kartenmittelpunkt und Zoom unabhängig vom gespeicherten
+Geozustand. `SMilWorldMapView` zeichnet Grenzen ereignisgesteuert in Slate und verarbeitet Auswahl, Pan und Zoom.
+
+Die fiktive WK-Testregion ist vorläufig C++-Testinhalt. Ab WK-M4 werden Quelldaten textbasiert importiert.
+Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
+Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
+
 Stand: **Phase 3 abgeschlossen** (Tags `phase-1`, `phase-2`, `phase-3`). Wird mit jedem Meilenstein fortgeschrieben.
 Übergabe/Projektstand: `docs/STATUS.md`. Grobplanung der Phasen 3–7: `docs/ROADMAP.md`.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.

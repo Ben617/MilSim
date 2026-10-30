@@ -1,0 +1,69 @@
+#include "Misc/AutomationTest.h"
+#include "MilWorldMapData.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapDataTest, "MilSim.WorldMap.Core.Document",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapDataTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document = FMilWorldMapDocument::MakeMilestoneSample();
+	TArray<FString> Errors;
+	TestTrue(FString::Printf(TEXT("Testdatensatz gueltig: %s"), *FString::Join(Errors, TEXT("; "))), Document.Validate(Errors));
+	TestEqual(TEXT("sechs administrative Regionen"), Document.Regions.Num(), 6);
+	const FMilWorldMapRegion* Region = Document.FindRegion(TEXT("Mittelbund.Sued"));
+	TestNotNull(TEXT("stabile Regions-ID"), Region);
+	if (Region)
+	{
+		TestEqual(TEXT("Elternstaat getrennt gespeichert"), Region->ParentId, FName(TEXT("Mittelbund")));
+	}
+	const FMilWorldMapRegion* At = Document.FindRegionAt(FMilGeoCoordinate(50.0, 11.0));
+	TestTrue(TEXT("Punkt wird einer Verwaltungsregion zugeordnet"), At && At->Id == TEXT("Mittelbund.Sued"));
+	TestNull(TEXT("Punkt ausserhalb bleibt frei"), Document.FindRegionAt(FMilGeoCoordinate(60.0, 20.0)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapProjectionTest, "MilSim.WorldMap.Core.Projection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapProjectionTest::RunTest(const FString& Parameters)
+{
+	MilSim::WorldMap::FViewTransform View;
+	const FVector2D Size(1280.0, 720.0);
+	const FMilGeoCoordinate Source(52.52, 13.405);
+	const FVector2D Screen = View.GeoToScreen(Source, Size);
+	const FMilGeoCoordinate Back = View.ScreenToGeo(Screen, Size);
+	TestTrue(TEXT("Breitengrad vorwaerts/rueckwaerts"), FMath::IsNearlyEqual(Source.Latitude, Back.Latitude, 1.e-9));
+	TestTrue(TEXT("Laengengrad vorwaerts/rueckwaerts"), FMath::IsNearlyEqual(Source.Longitude, Back.Longitude, 1.e-9));
+	const FMilWorldMapDocument Document = FMilWorldMapDocument::MakeMilestoneSample();
+	const TArray<FVector2D> Closed = View.ProjectClosedBoundary(Document.Regions[0].Boundary, Size);
+	TestEqual(TEXT("Grenzlinie erhaelt genau einen Schlusspunkt"), Closed.Num(), Document.Regions[0].Boundary.Num() + 1);
+	TestTrue(TEXT("Grenzlinie schliesst ohne TArray-Aliasing"), Closed.Num() > 1 && Closed[0].Equals(Closed.Last()));
+
+	const FVector2D CenterBefore = View.CenterDegrees;
+	View.PanPixels(FVector2D(72.0, 72.0));
+	TestTrue(TEXT("Verschieben aendert Mittelpunkt"), !View.CenterDegrees.Equals(CenterBefore));
+	View.ZoomBy(1000.0);
+	TestEqual(TEXT("Zoom nach oben begrenzt"), View.Zoom, 16.0);
+	View.ZoomBy(0.0001);
+	TestEqual(TEXT("Zoom nach unten begrenzt"), View.Zoom, 0.25);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapValidationTest, "MilSim.WorldMap.Core.Validation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapValidationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document = FMilWorldMapDocument::MakeMilestoneSample();
+	Document.Regions[1].Id = Document.Regions[0].Id;
+	Document.Regions[2].Boundary.SetNum(2);
+	Document.Regions[3].Boundary[0].Latitude = 120.0;
+	TArray<FString> Errors;
+	TestFalse(TEXT("ungueltiger Datensatz abgelehnt"), Document.Validate(Errors));
+	TestTrue(FString::Printf(TEXT("alle Fehler gemeldet (%d)"), Errors.Num()), Errors.Num() >= 3);
+	return true;
+}
+
+#endif

@@ -1,5 +1,20 @@
 # STATUS.md – Projektstand und Übergabe
 
+**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M3 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
+Gefechtsabhängigkeit; der Weltkartenpunkt im Startmenü zeigt eine bedienbare Vektorkarte. Geokoordinaten,
+administrative Regionen, Dokumentprüfung, Projektion, Punkt-in-Region-Auswahl, Zoom/Pan, Layer-Schalter und
+Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.*` und der vorhandene
+`MilSim.Game.Integration.MenuFlow` sind grün. Gesamtlauf: 282/283 zunächst grün; der vorhandene
+`SaveLoadSlots`-Test kollidierte mit einem vorhandenen Autostand und bestand im isolierten Wiederholungslauf.
+Keine `.uasset`- oder `.umap`-Datei verändert; Merge-Regeln und
+Eintrag stehen in `docs/BINARY_CHANGES.md`. Nächster Weltkartenschritt: WK-M4 nach
+`docs/CONCEPT_WORLDMAP.md`.
+
+**Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
+`Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
+Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
+prüft Anzahl und identischen Anfangs-/Endpunkt der geschlossenen Linie.
+
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → `docs/VISION_LONGTERM.md`
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`

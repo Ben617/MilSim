@@ -124,7 +124,7 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 			+ SVerticalBox::Slot().AutoHeight().Padding(8, 1, 0, 8)
 			[
 				SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Strategisches Spiel auf einer persistenten Welt. Im Aufbau - der Bildschirm zeigt den Stand.")))
+				.Text(FText::FromString(TEXT("Strategische Weltkarte: Regionen auswaehlen, Karte verschieben und zoomen (WK-M1 bis WK-M3).")))
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
