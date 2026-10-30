@@ -106,6 +106,42 @@ bool FMilWorldMapImportTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPilotRegionsTest, "MilSim.WorldMap.WK2.PilotRegions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPilotRegionsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	const FString Filename = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json");
+	if (!TestTrue(FString::Printf(TEXT("Mitteleuropa-Paket geladen: %s"), *Error),
+		FMilWorldMapDocument::LoadJsonFile(Filename, Document, &Error)))
+	{
+		return true;
+	}
+	TestEqual(TEXT("zehn Staaten im Pilotgebiet"), Document.States.Num(), 10);
+	TestEqual(TEXT("drei dokumentierte Natural-Earth-Quellen"), Document.Sources.Num(), 3);
+	TestEqual(TEXT("neun benannte Seegebiete"), Document.SeaAreas.Num(), 9);
+	TestTrue(TEXT("Verwaltungsebene 0 und 1 importiert"), Document.Regions.Num() > 200);
+	const int32 GermanStates = Document.Regions.FilterByPredicate([](const FMilWorldMapRegion& Region)
+	{
+		return Region.StateId == TEXT("state:de") && Region.AdministrativeLevel == 1;
+	}).Num();
+	TestEqual(TEXT("Deutschland hat 16 Bundeslaender"), GermanStates, 16);
+	const FMilWorldMapRegion* Bavaria = Document.FindRegionAt(FMilGeoCoordinate(48.137, 11.575));
+	TestTrue(TEXT("Muenchen liegt in Bayern"), Bavaria && Bavaria->Id == TEXT("region:de:de-by"));
+	const FMilWorldMapSeaArea* NorthSea = Document.FindSeaAreaAt(FMilGeoCoordinate(56.0, 4.0));
+	TestTrue(TEXT("Nordsee ist als Seegebiet abfragbar"), NorthSea && NorthSea->Id == TEXT("sea:north-sea"));
+	const FMilWorldMapRegion* France = Document.FindRegion(TEXT("region:fr"));
+	TestTrue(TEXT("Inseln bleiben als Multi-Polygon erhalten"), France && France->Polygons.Num() > 1);
+	const FMilWorldMapSource* Admin0 = Document.FindSource(TEXT("source:natural-earth-admin0"));
+	TestTrue(TEXT("Quellenrevision und Public-Domain-Lizenz dokumentiert"), Admin0
+		&& Admin0->Sha256 == TEXT("C7C969A764055D98B041549E264F60285E07F7D5221265C517CBC22E16222464")
+		&& Admin0->License.Contains(TEXT("Public Domain")));
+	TestTrue(TEXT("Infrastruktur folgt erst in WK2-M4"), Document.InfrastructureNodes.IsEmpty() && Document.TransportLinks.IsEmpty());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapFrontTest, "MilSim.WorldMap.Core.DynamicFront",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

@@ -1,0 +1,33 @@
+# Weltkarten-Textdaten
+
+`WK2_CentralEurope.json` wird reproduzierbar aus Natural Earth 1:10m erzeugt. Natural Earth stellt seine Raster-
+und Vektordaten als Public Domain bereit. Der Datensatz ist eine kartografisch vereinfachte technische Grundlage
+und keine politische oder rechtliche Aussage.
+
+## Festgelegte Quelle
+
+- Repository: `https://github.com/nvkelso/natural-earth-vector`
+- Commit: `ca96624a56bd078437bca8184e78163e5039ad19`
+- Commit-Datum: 2022-06-02
+- Lizenz: Public Domain, `https://www.naturalearthdata.com/about/terms-of-use/`
+- Grenzpolitik der Quelle: de-facto-Grundansicht mit gesonderten umstrittenen Linien; siehe
+  `https://www.naturalearthdata.com/about/disputed-boundaries-policy/`
+
+Die exakten Quelldateien, URLs und SHA-256-Prüfsummen stehen in `WK2_CentralEurope.import.json`.
+
+## Reproduzieren
+
+Die drei GeoJSON-Dateien werden in einen nicht versionierten Ordner unter `Saved/WorldMapSources` geladen. Danach:
+
+```powershell
+python Scripts/Python/import_worldmap_natural_earth.py `
+  --source-dir Saved/WorldMapSources/natural-earth-vector/geojson `
+  --output Content/MilSim/WorldMap/WK2_CentralEurope.json `
+  --report Content/MilSim/WorldMap/WK2_CentralEurope.import.json `
+  --commit ca96624a56bd078437bca8184e78163e5039ad19 `
+  --tolerance 0.015
+```
+
+Das Skript filtert Deutschland und direkte Nachbarstaaten, entfernt außereuropäische Gebietsteile aus dem
+Pilotpaket, wandelt GeoJSON `[Längengrad, Breitengrad]` in MilSim `[Breitengrad, Längengrad]` um und erzeugt
+vereinfachte, textbasierte Multi-Polygone. Technische Vereinfachungspunkte sind keine Spielkacheln.

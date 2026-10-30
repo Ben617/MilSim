@@ -1,0 +1,40 @@
+{
+  "tool": "import_worldmap_natural_earth.py",
+  "sourceCommit": "ca96624a56bd078437bca8184e78163e5039ad19",
+  "sourceFiles": {
+    "ne_10m_admin_0_countries.geojson": "C7C969A764055D98B041549E264F60285E07F7D5221265C517CBC22E16222464",
+    "ne_10m_admin_1_states_provinces.geojson": "2FB8789F2135D17C3FFAC85A5E2E417DD74E5F6725BBE999F6721A50BAA3678C",
+    "ne_10m_geography_marine_polys.geojson": "DB2128A1D8254A2BA782D28082E1BC79331CDF4B7E8E6A8EF2730BDD297CB812"
+  },
+  "targetIsoA2": [
+    "AT",
+    "BE",
+    "CH",
+    "CZ",
+    "DE",
+    "DK",
+    "FR",
+    "LU",
+    "NL",
+    "PL"
+  ],
+  "marineNames": [
+    "Baltic Sea",
+    "English Channel",
+    "Kattegat",
+    "Mecklenburger Bucht",
+    "North Sea",
+    "Skagerrak",
+    "Stettiner Haff",
+    "Waddenzee",
+    "Øresund"
+  ],
+  "simplificationToleranceDegrees": 0.015,
+  "counts": {
+    "states": 10,
+    "admin0Regions": 10,
+    "admin1Regions": 208,
+    "seaAreas": 9,
+    "polygonParts": 353
+  }
+}

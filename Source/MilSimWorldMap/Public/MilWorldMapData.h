@@ -161,6 +161,20 @@ struct MILSIMWORLDMAP_API FMilWorldMapRegion
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilWorldMapSeaArea
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoPolygon> Polygons;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString SourceFeatureId;
+
+	FMilGeoCoordinate LabelPosition() const;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilInfrastructureNode
 {
 	GENERATED_BODY()
@@ -210,6 +224,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	TArray<FMilWorldMapRegion> Regions;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
+	TArray<FMilWorldMapSeaArea> SeaAreas;
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
 	TArray<FMilInfrastructureNode> InfrastructureNodes;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap")
@@ -222,8 +239,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapDocument
 	const FMilWorldMapState* FindState(FName Id) const;
 	const FMilWorldMapSource* FindSource(FName Id) const;
 	const FMilWorldMapRegion* FindRegion(FName Id) const;
+	const FMilWorldMapSeaArea* FindSeaArea(FName Id) const;
 	FName ResolveAlias(FName Id) const;
 	const FMilWorldMapRegion* FindRegionAt(const FMilGeoCoordinate& Coordinate) const;
+	const FMilWorldMapSeaArea* FindSeaAreaAt(const FMilGeoCoordinate& Coordinate) const;
 	const FMilInfrastructureNode* FindNode(FName Id) const;
 	const FMilFrontLine* FindFrontLine(FName Id) const;
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);

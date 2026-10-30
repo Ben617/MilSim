@@ -120,6 +120,19 @@ const TArray<FMilGeoCoordinate>* FMilWorldMapRegion::OuterRing(int32 PolygonInde
 	return PolygonIndex == 0 && !Boundary.IsEmpty() ? &Boundary : nullptr;
 }
 
+FMilGeoCoordinate FMilWorldMapSeaArea::LabelPosition() const
+{
+	if (Polygons.IsEmpty() || Polygons[0].Outer.Points.IsEmpty()) return FMilGeoCoordinate();
+	double Latitude = 0.0;
+	double Longitude = 0.0;
+	for (const FMilGeoCoordinate& Coordinate : Polygons[0].Outer.Points)
+	{
+		Latitude += Coordinate.Latitude;
+		Longitude += Coordinate.Longitude;
+	}
+	return FMilGeoCoordinate(Latitude / Polygons[0].Outer.Points.Num(), Longitude / Polygons[0].Outer.Points.Num());
+}
+
 bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
@@ -204,6 +217,21 @@ bool FMilWorldMapDocument::Validate(TArray<FString>& OutErrors) const
 		{
 			OutErrors.Add(FString::Printf(TEXT("Region %s verweist auf unbekannte Quelle"), *Region.Id.ToString()));
 		}
+	}
+	TSet<FName> SeaIds;
+	for (const FMilWorldMapSeaArea& Sea : SeaAreas)
+	{
+		bool bGeometryValid = !Sea.Polygons.IsEmpty();
+		for (const FMilGeoPolygon& Polygon : Sea.Polygons)
+		{
+			bGeometryValid &= Polygon.Outer.Points.Num() >= 3;
+			for (const FMilGeoCoordinate& Coordinate : Polygon.Outer.Points) bGeometryValid &= Coordinate.IsValid();
+		}
+		if (Sea.Id.IsNone() || SeaIds.Contains(Sea.Id) || !bGeometryValid || !SourceIds.Contains(Sea.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges Seegebiet: %s"), *Sea.Id.ToString()));
+		}
+		SeaIds.Add(Sea.Id);
 	}
 	TSet<FName> AliasIds;
 	for (const FMilWorldMapIdAlias& Alias : IdAliases)
@@ -297,6 +325,11 @@ const FMilWorldMapRegion* FMilWorldMapDocument::FindRegion(FName Id) const
 	return Regions.FindByPredicate([Resolved](const FMilWorldMapRegion& Region) { return Region.Id == Resolved; });
 }
 
+const FMilWorldMapSeaArea* FMilWorldMapDocument::FindSeaArea(FName Id) const
+{
+	return SeaAreas.FindByPredicate([Id](const FMilWorldMapSeaArea& Area) { return Area.Id == Id; });
+}
+
 FName FMilWorldMapDocument::ResolveAlias(FName Id) const
 {
 	TSet<FName> Visited;
@@ -320,6 +353,21 @@ const FMilWorldMapRegion* FMilWorldMapDocument::FindRegionAt(const FMilGeoCoordi
 		if (MilSim::WorldMap::PointInRegion(Coordinate, Regions[Index]))
 		{
 			return &Regions[Index];
+		}
+	}
+	return nullptr;
+}
+
+const FMilWorldMapSeaArea* FMilWorldMapDocument::FindSeaAreaAt(const FMilGeoCoordinate& Coordinate) const
+{
+	for (const FMilWorldMapSeaArea& Sea : SeaAreas)
+	{
+		for (const FMilGeoPolygon& Polygon : Sea.Polygons)
+		{
+			if (!MilSim::WorldMap::PointInRing(Coordinate, Polygon.Outer.Points)) continue;
+			bool bHole = false;
+			for (const FMilGeoRing& Hole : Polygon.Holes) bHole |= MilSim::WorldMap::PointInRing(Coordinate, Hole.Points);
+			if (!bHole) return &Sea;
 		}
 	}
 	return nullptr;
@@ -572,6 +620,44 @@ bool FMilWorldMapDocument::FromJsonString(const FString& Json, FMilWorldMapDocum
 						}
 					}
 					Region.Polygons.Add(MoveTemp(Polygon));
+				}
+			}
+		}
+	}
+	if (Root->TryGetArrayField(TEXT("seaAreas"), Values) && Values)
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Object = Value->AsObject();
+			if (!Object) continue;
+			FMilWorldMapSeaArea& Sea = Parsed.SeaAreas.AddDefaulted_GetRef();
+			FString Text; Object->TryGetStringField(TEXT("id"), Text); Sea.Id = FName(*Text);
+			Object->TryGetStringField(TEXT("name"), Sea.DisplayName);
+			Text.Reset(); Object->TryGetStringField(TEXT("source"), Text); Sea.SourceId = FName(*Text);
+			Object->TryGetStringField(TEXT("sourceFeatureId"), Sea.SourceFeatureId);
+			const TArray<TSharedPtr<FJsonValue>>* Polygons = nullptr;
+			if (Object->TryGetArrayField(TEXT("polygons"), Polygons) && Polygons)
+			{
+				for (const TSharedPtr<FJsonValue>& PolygonValue : *Polygons)
+				{
+					const TSharedPtr<FJsonObject> PolygonObject = PolygonValue->AsObject();
+					if (!PolygonObject) continue;
+					const TArray<TSharedPtr<FJsonValue>>* Outer = nullptr;
+					if (!PolygonObject->TryGetArrayField(TEXT("outer"), Outer) || !Outer) continue;
+					FMilGeoPolygon Polygon;
+					if (!ParseRing(*Outer, Polygon.Outer)) continue;
+					const TArray<TSharedPtr<FJsonValue>>* Holes = nullptr;
+					if (PolygonObject->TryGetArrayField(TEXT("holes"), Holes) && Holes)
+					{
+						for (const TSharedPtr<FJsonValue>& HoleValue : *Holes)
+						{
+							const TArray<TSharedPtr<FJsonValue>>* HolePoints = nullptr;
+							if (!HoleValue->TryGetArray(HolePoints) || !HolePoints) continue;
+							FMilGeoRing Hole;
+							if (ParseRing(*HolePoints, Hole)) Polygon.Holes.Add(MoveTemp(Hole));
+						}
+					}
+					Sea.Polygons.Add(MoveTemp(Polygon));
 				}
 			}
 		}

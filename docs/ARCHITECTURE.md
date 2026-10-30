@@ -43,6 +43,12 @@ als Migrationsfeld für alte WK-Pakete erhalten. Interne IDs können über expli
 `FMilWorldMapSession` Format 2 ist an Paket-ID und Revision gebunden, damit dynamischer Zustand nicht gegen eine
 unpassende statische Karte geladen wird. Alte Paket-/Sessionversion 1 wird deterministisch hochgestuft.
 
+WK2-M2: `Scripts/Python/import_worldmap_natural_earth.py` filtert fest gepinnte Natural-Earth-GeoJSON-Dateien
+und erzeugt `Content/MilSim/WorldMap/WK2_CentralEurope.json` plus maschinenlesbaren Importbericht. Rohdaten
+bleiben unter `Saved/` unversioniert. `FMilWorldMapSeaArea` verwendet dieselbe Multi-Polygon-Geometrie wie
+Regionen. Die Slate-Karte lädt das Pilotpaket standardmäßig und zeichnet/selektiert Länder, Verwaltungsebene 1,
+Inseln, Innenringe und Seegebiete; technische Vereinfachungssegmente sind keine Simulationsgebiete.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -236,7 +236,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
 | **WK2-M1 Datenvertrag und Herkunft – umgesetzt** | versioniertes Paket, Multi-Polygon-Geometrie, stabile IDs, Quellenmanifest, Paket-/Session-Migration | synthetische Pakete importieren, Fehler vollständig melden, alte WK-Session laden |
-| **WK2-M2 Pilotregionen und Küsten** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
+| **WK2-M2 Pilotregionen und Küsten – umgesetzt** | normalisierte Länder, Verwaltungsebenen, Küsten/Seegebiete, Hierarchie, geografische Auswahl | Pilotgebiet lädt reproduzierbar; Regionen/Inseln/Innenringe korrekt; keine Spielkacheln |
 | **WK2-M3 Grenzen, Ansprüche und Kontrolle** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
 | **WK2-M4 Strategische Infrastruktur** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
 | **WK2-M5 Multimodales Verkehrsnetz** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
@@ -299,4 +299,19 @@ Umgesetzt am 2026-10-30:
 - Sessionformat 2 mit Bindung an Paket-ID und Revision sowie Migration alter Sessionversion 1;
 - Slate-Darstellung und Punktabfrage für Multi-Polygone und Innenringe;
 - Build erfolgreich, 13/13 Weltkarten-Kerntests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M2 – Pilotregionen und Küsten
+
+Umgesetzt am 2026-10-30:
+
+- reproduzierbarer Python-Importer für festgelegte Natural-Earth-GeoJSON-Dateien;
+- Public-Domain-Quelle auf Commit `ca96624a` vom 2022-06-02 und SHA-256-Prüfsummen festgelegt;
+- Deutschland und neun direkte Nachbarstaaten als getrennte Staats- und Länderobjekte;
+- 208 importierte Verwaltungseinheiten der Ebene 1 sowie zehn Länderflächen der Ebene 0;
+- neun benannte Seegebiete einschließlich Nordsee und Ostsee;
+- 353 Multi-Polygon-Teile mit Inseln und Innenringen, auf `0,015°` kartografisch vereinfacht;
+- geografische Auswahl für Regionen und Seegebiete sowie Quellenanzeige im Detailpanel;
+- Kartenoberfläche lädt standardmäßig das Mitteleuropa-Pilotpaket, alte Testregion bleibt Rückfall/Testfixture;
+- Build erfolgreich, 14/14 Weltkartentests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

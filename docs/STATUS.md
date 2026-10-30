@@ -40,6 +40,11 @@ fünf Umfangsentscheidungen in §12; ohne Änderung gelten die dort genannten St
 ID-Aliasen und Migration alter Kartenpakete; Sessionformat 2 ist an Paket-ID und Revision gebunden und migriert
 alte WK-Sessions. Build und 13/13 Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M2.
 
+**WK2-M2 abgeschlossen 2026-10-30:** reproduzierbarer Natural-Earth-Import (Public Domain, Commit `ca96624a`,
+2022-06-02) für Deutschland und neun Nachbarstaaten, 208 Verwaltungseinheiten Ebene 1, zehn Länderflächen,
+neun Seegebiete und 353 Multi-Polygon-Teile. Karte und Auswahl verwenden das reale Pilotpaket; Build und 14/14
+Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M3.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

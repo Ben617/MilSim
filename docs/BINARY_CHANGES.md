@@ -63,3 +63,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Binärdateien verändert:** keine.
 - **Warum:** Paket-/Sessionformat, Geometrie, Migration und Tests sind vollständig C++ und JSON-fähige Structs.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen; Formatversion 2 und Migrationspfade gemeinsam übernehmen.
+
+## 2026-10-30 – WK2-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** GeoJSON wird per Python in ein normalisiertes JSON-Paket und einen JSON-Importbericht überführt;
+  Darstellung und Auswahl bleiben C++/Slate.
+- **Merge-Hinweis:** Importskript, Paket, Bericht und Datenmodell gemeinsam übernehmen; Rohdaten unter `Saved/`
+  werden nicht gemergt.

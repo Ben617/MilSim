@@ -9,7 +9,7 @@
 class MILSIMWORLDMAP_API SMilWorldMapView : public SLeafWidget
 {
 public:
-	DECLARE_DELEGATE_ThreeParams(FOnSelectionChanged, FName, FName, FName)
+	DECLARE_DELEGATE_FourParams(FOnSelectionChanged, FName, FName, FName, FName)
 
 	SLATE_BEGIN_ARGS(SMilWorldMapView) {}
 		SLATE_ARGUMENT(FMilWorldMapDocument, Document)
@@ -47,6 +47,7 @@ private:
 	MilSim::WorldMap::FViewTransform ViewTransform;
 	FOnSelectionChanged OnSelectionChanged;
 	FName SelectedRegionId;
+	FName SelectedSeaAreaId;
 	FName SelectedNodeId;
 	FName SelectedFormationId;
 	TArray<FName> HighlightedRoute;
@@ -76,11 +77,12 @@ private:
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	FName SelectedRegionId;
+	FName SelectedSeaAreaId;
 	FName SelectedNodeId;
 	FName SelectedFormationId;
 	FString Status;
 
-	void SelectFeature(FName RegionId, FName NodeId, FName FormationId);
+	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);
 	void ShowExampleRoute();
 	void ShiftExampleFront();
 	void AdvanceSixHours();

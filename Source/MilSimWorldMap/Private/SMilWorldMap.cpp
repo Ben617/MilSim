@@ -104,6 +104,24 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 
 	if (bShowAdministrativeBoundaries)
 	{
+		for (const FMilWorldMapSeaArea& Sea : Document.SeaAreas)
+		{
+			for (const FMilGeoPolygon& Polygon : Sea.Polygons)
+			{
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(Polygon.Outer.Points, ViewSize);
+				if (!Points.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3,
+					AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+					Sea.Id == SelectedSeaAreaId ? SelectedColor : FLinearColor(0.18f, 0.42f, 0.62f, 0.75f), true,
+					Sea.Id == SelectedSeaAreaId ? 4.f : 2.f);
+			}
+			if (ViewTransform.Zoom >= 0.8)
+			{
+				const FVector2D Label = ViewTransform.GeoToScreen(Sea.LabelPosition(), ViewSize);
+				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 4,
+					AllottedGeometry.ToOffsetPaintGeometry(Label), Sea.DisplayName,
+					FCoreStyle::GetDefaultFontStyle("Regular", 9), ESlateDrawEffect::None, FLinearColor(0.45f, 0.68f, 0.85f));
+			}
+		}
 		for (const FMilWorldMapRegion& Region : Document.Regions)
 		{
 			for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
@@ -226,8 +244,10 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 		}
 		const FMilWorldMapRegion* Region = Document.FindRegionAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
 		SelectedRegionId = Region ? Region->Id : NAME_None;
+		const FMilWorldMapSeaArea* Sea = Region ? nullptr : Document.FindSeaAreaAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
+		SelectedSeaAreaId = Sea ? Sea->Id : NAME_None;
 		if (!SelectedFormationId.IsNone()) SelectedNodeId = NAME_None;
-		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedNodeId, SelectedFormationId);
+		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedSeaAreaId, SelectedNodeId, SelectedFormationId);
 		Invalidate(EInvalidateWidgetReason::Paint);
 		return FReply::Handled().SetUserFocus(SharedThis(this), EFocusCause::Mouse);
 	}
@@ -263,8 +283,16 @@ FReply SMilWorldMapView::OnMouseWheel(const FGeometry& MyGeometry, const FPointe
 
 void SMilWorldMapView::ResetView()
 {
-	ViewTransform.CenterDegrees = FVector2D(11.0, 51.0);
-	ViewTransform.Zoom = 1.0;
+	if (Document.PackageId == TEXT("package:central-europe-pilot"))
+	{
+		ViewTransform.CenterDegrees = FVector2D(9.5, 50.5);
+		ViewTransform.Zoom = 0.65;
+	}
+	else
+	{
+		ViewTransform.CenterDegrees = FVector2D(11.0, 51.0);
+		ViewTransform.Zoom = 1.0;
+	}
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
@@ -291,7 +319,7 @@ void SMilWorldMapView::SetSessionData(const FMilWorldMapSession& Session)
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
-	const FString DataFile = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json");
+	const FString DataFile = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json");
 	FString LoadError;
 	if (!FMilWorldMapDocument::LoadJsonFile(DataFile, Document, &LoadError))
 	{
@@ -302,14 +330,12 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (Status.IsEmpty())
 	{
 		Status = Document.Validate(Errors)
-			? FString::Printf(TEXT("WK-M4/WK-M5: %d Staaten, %d Regionen, %d Infrastrukturpunkte - fiktive Testdaten."),
-				Document.States.Num(), Document.Regions.Num(), Document.InfrastructureNodes.Num())
+			? FString::Printf(TEXT("WK2-M2: %d Staaten, %d Verwaltungsregionen, %d Seegebiete; Referenz %s."),
+				Document.States.Num(), Document.Regions.Num(), Document.SeaAreas.Num(), *Document.ReferenceDate)
 			: FString::Join(Errors, TEXT("; "));
 	}
-	Session.Initialize(Document, 50);
-	IssueVerticalSliceOrders();
-	Status = FString::Printf(TEXT("WK-M9 Vertical Slice: %d Verbaende, %d Regionen, %d Fronten."),
-		Session.Formations.Num(), Document.Regions.Num(), Session.FrontLines.Num());
+	Session.Initialize(Document, Document.InfrastructureNodes.IsEmpty() ? 0 : 50);
+	if (!Document.InfrastructureNodes.IsEmpty()) IssueVerticalSliceOrders();
 
 	ChildSlot
 	[
@@ -431,12 +457,19 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 									return FText::FromString(FString::Printf(TEXT("%s\nTyp: %s\nRegion: %s\nID: %s"),
 										*Node->DisplayName, *LexToString(Node->Type), *Node->RegionId.ToString(), *Node->Id.ToString()));
 								}
+								const FMilWorldMapSeaArea* Sea = Document.FindSeaArea(SelectedSeaAreaId);
+								if (Sea)
+								{
+									return FText::FromString(FString::Printf(TEXT("%s\nSeegebiet\nQuelle: %s\nID: %s"),
+										*Sea->DisplayName, *Sea->SourceId.ToString(), *Sea->Id.ToString()));
+								}
 								const FMilWorldMapRegion* Region = Document.FindRegion(SelectedRegionId);
 								const FMilWorldMapState* State = Region ? Document.FindState(Region->StateId) : nullptr;
 								return FText::FromString(Region
-									? FString::Printf(TEXT("%s\nStaat: %s\nEbene: %d\nOberregion: %s\nID: %s"), *Region->DisplayName,
+									? FString::Printf(TEXT("%s\nStaat: %s\nEbene: %d\nOberregion: %s\nQuelle: %s\nID: %s"), *Region->DisplayName,
 										State ? *State->DisplayName : TEXT("?"), Region->AdministrativeLevel,
-										Region->ParentRegionId.IsNone() ? TEXT("-") : *Region->ParentRegionId.ToString(), *Region->Id.ToString())
+										Region->ParentRegionId.IsNone() ? TEXT("-") : *Region->ParentRegionId.ToString(),
+										*Region->SourceId.ToString(), *Region->Id.ToString())
 									: TEXT("Keine Region oder Infrastruktur ausgewaehlt"));
 							})
 						]
@@ -477,9 +510,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (MapView.IsValid()) MapView->SetSessionData(Session);
 }
 
-void SMilWorldMap::SelectFeature(FName RegionId, FName NodeId, FName FormationId)
+void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId)
 {
 	SelectedRegionId = RegionId;
+	SelectedSeaAreaId = SeaAreaId;
 	SelectedNodeId = NodeId;
 	SelectedFormationId = FormationId;
 }
