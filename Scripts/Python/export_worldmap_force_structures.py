@@ -96,7 +96,6 @@ def main() -> None:
     source = json.loads(source_bytes.decode("utf-8"))
     overrides = load_json(args.overrides).get("echelons", {})
     package = load_json(args.base_package)
-    package["packageRevision"] = "wk3-m3-organizations-" + source_hash[:12].lower()
     package["sources"] = [item for item in package["sources"] if item["id"] != SOURCE_ID]
     package["sources"].append({
         "id": SOURCE_ID,
@@ -106,7 +105,10 @@ def main() -> None:
         "dataDate": args.data_date,
         "sha256": source_hash,
     })
-    package["structures"] = build_structures(source["organizations"], overrides)
+    package["sources"].sort(key=lambda item: item["id"])
+    package["structures"] = build_structures(source["organizations"], overrides) + [
+        item for item in package.get("structures", []) if item.get("sourceId") != SOURCE_ID
+    ]
     serialized = json.dumps(package, ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if not args.output.exists() or args.output.read_text(encoding="utf-8") != serialized:

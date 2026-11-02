@@ -334,7 +334,7 @@ Verbindliche automatische Prüfungen:
 | **WK3-M1 Datenvertrag und Migration – umgesetzt 2026-11-02** | Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs, Bindung an Kartenpaket, Sessionformat 4, WK2-Migration | synthetische Pakete laden; Fehler vollständig melden; WK2-Spielstand verlustfrei migrieren |
 | **WK3-M2 Strategische Akteure – umgesetzt 2026-11-02** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
 | **WK3-M3 Gliederungsdefinitionen – umgesetzt 2026-11-02** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
-| **WK3-M4 Persistente Streitkräftehierarchie** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
+| **WK3-M4 Persistente Streitkräftehierarchie – umgesetzt 2026-11-02** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
 | **WK3-M5 Personal, Ausrüstung und Reserve** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
 | **WK3-M6 Bedienung und technischer Akteurscontroller** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
 | **WK3-M7 Regionaler Staaten-/Streitkräfte-Slice** | zehn Staatsakteure, zwei ausdrücklich fiktive vollständige Übungsstreitkräfte, 50 Bedienverbände, 500er Tick, 2.000er Hierarchie, Persistenz und Dokumentation | End-to-End-Test; Budgets; vollständige `MilSim.`-Suite; Sichttest-Checkliste |
@@ -383,6 +383,22 @@ Das Strukturmodell kennt Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade und Di
 eindeutige taktische Referenzen, vorhandene Kinder, positive Anzahlen, absteigende Ebenen und einen azyklischen
 Graphen. Diese Unterstrukturen sind Sollgliederungen; direkt bewegte Weltkartenformationen bleiben regulär auf
 Bataillonsebene oder höher.
+
+### 13.4 Umsetzungsstand WK3-M4
+
+Die textbasierte Quelle `worldmap_exercise_hierarchy.json` beschreibt zwei ausdrücklich fiktive Übungsseiten mit
+je einer Division, zwei Brigaden und vier Bataillonen. Alle 14 Formationen besitzen stabile IDs, vorhandene
+Kartenstandorte, Strukturreferenzen, Status, Aktivierungsdatum und Revision. Ein Beispielverband belegt
+Umbenennung und Standortänderung über eine Revisionshistorie; eine alte ID wird ausschließlich über eine
+explizite Aliasregel aufgelöst. Reale Ortsnamen dienen nur als vorhandene Kartenreferenz und behaupten keine reale
+Stationierung.
+
+Der Validator erzwingt gleiche Akteure innerhalb eines Baums, absteigende Formationsebenen, reziproke
+Eltern-/Kindreferenzen, höchstens einen Elternverband, gültige Revisionen und einen azyklischen Graphen.
+Sessionformat 6 kann die aktiven Formationen direkt aus dem Paket materialisieren; `Id` und
+`FormationDefinitionId` bleiben identisch. Dadurch lesen Baum und Kartenansicht denselben Verband statt getrennte
+Kopien zu erzeugen. Beide Exportwerkzeuge besitzen einen bytegenauen `--check`-Modus.
+Build, 29/29 Weltkartentests und die vollständige reguläre Suite mit 150/150 Tests sind grün.
 
 ## 14. Nicht Bestandteil von WK3
 

@@ -129,6 +129,35 @@ void FMilWorldMapSession::InitializeActorStates(const FMilStrategicForcePackage&
 	}
 }
 
+void FMilWorldMapSession::InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces)
+{
+	Initialize(Map, 0);
+	ForcePackageId = Forces.PackageId;
+	ForcePackageRevision = Forces.PackageRevision;
+	InitializeActorStates(Forces);
+	for (const FMilStrategicFormationDefinition& Definition : Forces.Formations)
+	{
+		if (static_cast<int32>(Definition.Echelon) < static_cast<int32>(EMilStrategicEchelon::Battalion)
+			|| Definition.Status == EMilStrategicFormationStatus::Disbanded) continue;
+		const FMilInfrastructureNode* Node = Map.FindNode(Definition.HomeNodeId);
+		const FMilStrategicActorDefinition* Actor = Forces.FindActor(Definition.ActorId);
+		if (!Node || !Actor) continue;
+		FMilStrategicFormation& Formation = Formations.AddDefaulted_GetRef();
+		Formation.Id = Definition.Id;
+		Formation.FormationDefinitionId = Definition.Id;
+		Formation.ActorId = Definition.ActorId;
+		Formation.StructureDefinitionId = Definition.StructureId;
+		Formation.DisplayName = Definition.DisplayName;
+		Formation.Echelon = Definition.Echelon;
+		Formation.Position = Node->Position;
+		Formation.CurrentNodeId = Node->Id;
+		Formation.SpeedKph = 35.0;
+		if (!Actor->StateId.IsNone()) Formation.StateId = Actor->StateId;
+		else if (const FMilWorldMapRegion* Region = Map.FindRegion(Node->RegionId)) Formation.StateId = Region->StateId;
+	}
+}
+
 int32 FMilWorldMapSession::InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount,
 	int32 MaximumOrders)
 {
@@ -372,6 +401,36 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 			OutErrors.Add(FString::Printf(TEXT("Verband %s verweist auf unbekannte Gliederungsdefinition %s"),
 				*Formation.Id.ToString(), *Formation.StructureDefinitionId.ToString()));
 		}
+		if (!Formation.FormationDefinitionId.IsNone())
+		{
+			const FMilStrategicFormationDefinition* Definition = Forces.FindFormation(Formation.FormationDefinitionId);
+			if (!Definition || Formation.Id != Definition->Id || Formation.ActorId != Definition->ActorId
+				|| Formation.StructureDefinitionId != Definition->StructureId)
+			{
+				OutErrors.Add(FString::Printf(TEXT("Verband %s passt nicht zu seiner persistenten Formationsdefinition"),
+					*Formation.Id.ToString()));
+			}
+		}
+	}
+	const bool bDefinitionBacked = Formations.ContainsByPredicate([](const FMilStrategicFormation& Formation)
+	{
+		return !Formation.FormationDefinitionId.IsNone();
+	});
+	if (bDefinitionBacked)
+	{
+		for (const FMilStrategicFormationDefinition& Definition : Forces.Formations)
+		{
+			if (static_cast<int32>(Definition.Echelon) < static_cast<int32>(EMilStrategicEchelon::Battalion)
+				|| Definition.Status == EMilStrategicFormationStatus::Disbanded) continue;
+			if (!Formations.ContainsByPredicate([&Definition](const FMilStrategicFormation& Formation)
+			{
+				return Formation.Id == Definition.Id && Formation.FormationDefinitionId == Definition.Id;
+			}))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Formation %s"),
+					*Definition.Id.ToString()));
+			}
+		}
 	}
 	return OutErrors.IsEmpty();
 }
@@ -442,6 +501,14 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 	if (FormatVersion <= 4 && Forces)
 	{
 		InitializeActorStates(*Forces);
+	}
+	if (FormatVersion <= 5)
+	{
+		for (FMilStrategicFormation& Formation : Formations)
+		{
+			Formation.FormationDefinitionId = NAME_None;
+			Formation.ActorId = NAME_None;
+		}
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

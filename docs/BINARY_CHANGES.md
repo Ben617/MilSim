@@ -150,3 +150,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Exportskript, Override-Metadaten, `organizations.json`-SHA im Quellenmanifest, erweitertes
   C++-Strukturmodell und generierten Strukturabschnitt gemeinsam übernehmen. Nach Konflikten den Export erneut
   ausführen und mit `--check` prüfen; keine Organisations-Assets aus diesem Branch auswählen.
+
+## 2026-11-02 – WK3-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_force_hierarchy.py`; reines Python/JSON ohne Unreal-Editor.
+- **Warum:** Fiktive Formationen, Hierarchie, Alias und Revisionsnachweis sind vollständig textbasiert; vorhandene
+  Kartenorte und taktische Templates werden nur per stabiler ID referenziert.
+- **Merge-Hinweis:** Hierarchiequelle, beide Exportskripte, Sessionformat 6 und C++-Validator gemeinsam mergen.
+  Nach Konflikten zuerst den Strukturexport, dann den Hierarchieexport ausführen und beide mit `--check` prüfen.
+  Keine `.uasset`- oder `.umap`-Datei auswählen.

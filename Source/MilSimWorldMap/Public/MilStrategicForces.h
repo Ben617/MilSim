@@ -52,6 +52,16 @@ enum class EMilStrategicEchelon : uint8
 	Division
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicFormationStatus : uint8
+{
+	Active,
+	Reserve,
+	Training,
+	Mobilizing,
+	Disbanded
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicLeadershipPosition
 {
@@ -114,6 +124,20 @@ struct MILSIMWORLDMAP_API FMilForceStructureDefinition
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationRevision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString EffectiveDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ParentFormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Reason;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicFormationDefinition
 {
 	GENERATED_BODY()
@@ -127,6 +151,11 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ParentFormationId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> ChildFormationIds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicFormationStatus Status = EMilStrategicFormationStatus::Active;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ActivatedDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisbandedDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationRevision> RevisionHistory;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
 };
@@ -155,6 +184,9 @@ struct MILSIMWORLDMAP_API FMilStrategicForcePackage
 	const FMilStrategicActorDefinition* FindActor(FName Id) const;
 	const FMilForceStructureDefinition* FindStructure(FName Id) const;
 	const FMilStrategicFormationDefinition* FindFormation(FName Id) const;
+	TArray<const FMilStrategicFormationDefinition*> GetRootFormations(FName ActorId) const;
+	TArray<const FMilStrategicFormationDefinition*> GetChildFormations(FName ParentFormationId) const;
+	TArray<FName> BuildFormationHierarchy(FName ActorId) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilStrategicForcePackage& OutPackage, TArray<FString>& OutErrors);

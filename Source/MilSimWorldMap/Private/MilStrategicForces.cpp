@@ -83,6 +83,53 @@ const FMilStrategicFormationDefinition* FMilStrategicForcePackage::FindFormation
 	return Formations.FindByPredicate([Resolved](const FMilStrategicFormationDefinition& Formation) { return Formation.Id == Resolved; });
 }
 
+TArray<const FMilStrategicFormationDefinition*> FMilStrategicForcePackage::GetRootFormations(FName ActorId) const
+{
+	const FName ResolvedActorId = ResolveAlias(ActorId);
+	TArray<const FMilStrategicFormationDefinition*> Result;
+	for (const FMilStrategicFormationDefinition& Formation : Formations)
+	{
+		if (ResolveAlias(Formation.ActorId) == ResolvedActorId && Formation.ParentFormationId.IsNone()) Result.Add(&Formation);
+	}
+	Result.Sort([](const FMilStrategicFormationDefinition& A, const FMilStrategicFormationDefinition& B)
+	{
+		return A.Id.ToString() < B.Id.ToString();
+	});
+	return Result;
+}
+
+TArray<const FMilStrategicFormationDefinition*> FMilStrategicForcePackage::GetChildFormations(
+	FName ParentFormationId) const
+{
+	TArray<const FMilStrategicFormationDefinition*> Result;
+	const FMilStrategicFormationDefinition* Parent = FindFormation(ParentFormationId);
+	if (!Parent) return Result;
+	for (FName ChildId : Parent->ChildFormationIds)
+	{
+		if (const FMilStrategicFormationDefinition* Child = FindFormation(ChildId)) Result.Add(Child);
+	}
+	return Result;
+}
+
+TArray<FName> FMilStrategicForcePackage::BuildFormationHierarchy(FName ActorId) const
+{
+	TArray<FName> Result;
+	TFunction<void(const FMilStrategicFormationDefinition&)> Append;
+	Append = [this, &Result, &Append](const FMilStrategicFormationDefinition& Formation)
+		{
+			Result.Add(Formation.Id);
+			for (const FMilStrategicFormationDefinition* Child : GetChildFormations(Formation.Id))
+			{
+				if (Child) Append(*Child);
+			}
+		};
+	for (const FMilStrategicFormationDefinition* Root : GetRootFormations(ActorId))
+	{
+		if (Root) Append(*Root);
+	}
+	return Result;
+}
+
 bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
@@ -194,9 +241,11 @@ bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray
 	TMap<FName, FName> Parents;
 	for (const FMilStrategicFormationDefinition& Formation : Formations)
 	{
+		const FMilForceStructureDefinition* Structure = FindStructure(Formation.StructureId);
 		if (!HasStableNamespace(Formation.Id) || ObjectIds.Contains(Formation.Id) || Formation.DisplayName.IsEmpty()
 			|| !ActorIds.Contains(ResolveAlias(Formation.ActorId)) || !StructureIds.Contains(ResolveAlias(Formation.StructureId))
-			|| !SourceIds.Contains(Formation.SourceId))
+			|| !SourceIds.Contains(Formation.SourceId) || Formation.Revision < 1
+			|| (Structure && Structure->Echelon != Formation.Echelon))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Formationsdefinition: %s"), *Formation.Id.ToString()));
 		}
@@ -204,18 +253,42 @@ bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray
 			OutErrors.Add(FString::Printf(TEXT("Formation %s verweist auf unbekannten Heimatstandort"), *Formation.Id.ToString()));
 		ObjectIds.Add(Formation.Id);
 		FormationIds.Add(Formation.Id);
-		Parents.Add(Formation.Id, Formation.ParentFormationId);
+		TSet<int32> Revisions;
+		for (const FMilStrategicFormationRevision& Revision : Formation.RevisionHistory)
+		{
+			if (Revision.Revision < 1 || Revision.Revision > Formation.Revision
+				|| Revisions.Contains(Revision.Revision) || Revision.EffectiveDate.IsEmpty()
+				|| !SourceIds.Contains(Revision.SourceId)
+				|| (!Revision.HomeNodeId.IsNone() && !Map.FindNode(Revision.HomeNodeId)))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Formation %s besitzt ungueltige Revisionshistorie"), *Formation.Id.ToString()));
+			}
+			Revisions.Add(Revision.Revision);
+		}
+		Parents.Add(Formation.Id, ResolveAlias(Formation.ParentFormationId));
 	}
 	for (const FMilStrategicFormationDefinition& Formation : Formations)
 	{
-		if (!Formation.ParentFormationId.IsNone() && !FormationIds.Contains(ResolveAlias(Formation.ParentFormationId)))
-			OutErrors.Add(FString::Printf(TEXT("Formation %s besitzt unbekannten Elternverband"), *Formation.Id.ToString()));
+		if (!Formation.ParentFormationId.IsNone())
+		{
+			const FMilStrategicFormationDefinition* Parent = FindFormation(Formation.ParentFormationId);
+			if (!Parent || ResolveAlias(Parent->ActorId) != ResolveAlias(Formation.ActorId)
+				|| EchelonRank(Parent->Echelon) <= EchelonRank(Formation.Echelon)
+				|| !Parent->ChildFormationIds.ContainsByPredicate([this, &Formation](FName ChildId)
+				{
+					return ResolveAlias(ChildId) == Formation.Id;
+				}))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Formation %s besitzt unbekannten oder inkonsistenten Elternverband"),
+					*Formation.Id.ToString()));
+			}
+		}
 		TSet<FName> Children;
 		for (FName ChildId : Formation.ChildFormationIds)
 		{
 			const FName ResolvedChild = ResolveAlias(ChildId);
 			const FMilStrategicFormationDefinition* Child = FindFormation(ResolvedChild);
-			if (!Child || Children.Contains(ResolvedChild) || Child->ParentFormationId != Formation.Id)
+			if (!Child || Children.Contains(ResolvedChild) || ResolveAlias(Child->ParentFormationId) != Formation.Id)
 				OutErrors.Add(FString::Printf(TEXT("Formation %s besitzt inkonsistentes Kind %s"),
 					*Formation.Id.ToString(), *ChildId.ToString()));
 			Children.Add(ResolvedChild);

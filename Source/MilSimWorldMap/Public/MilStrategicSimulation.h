@@ -35,6 +35,8 @@ struct MILSIMWORLDMAP_API FMilStrategicFormation
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationDefinitionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StructureDefinitionId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StateId;
@@ -75,7 +77,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 5;
+	static constexpr int32 LatestFormatVersion = 6;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -97,6 +99,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
 	void InitializeActorStates(const FMilStrategicForcePackage& Forces,
 		EMilStrategicControlMode DefaultMode = EMilStrategicControlMode::Observer);
+	void InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces);
 	int32 InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount = 50,
 		int32 MaximumOrders = 16);
 	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);

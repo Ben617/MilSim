@@ -187,6 +187,11 @@ geprüfter Hierarchie und stabiler Template-Referenz. Als Nächstes folgt WK3-M4
 Streitkräftehierarchie“ mit tatsächlichen fiktiven Divisionen, Brigaden und Bataillonen, Standorten und
 revisionierbaren Identitäten.
 
+**Umsetzung 2026-11-02:** WK3-M4 „Persistente Streitkräftehierarchie“ ist abgeschlossen. Zwei fiktive
+Übungsseiten bilden Divisionen, Brigaden und Bataillone mit stabilen IDs, Standorten, Alias und Revisionshistorie;
+Karte und Baum materialisieren dieselben 14 Formationen. Als Nächstes folgt WK3-M5 „Personal, Ausrüstung und
+Reserve“ mit grobem persistentem Soll-/Istzustand und zeitweiliger operativer Unterstellung.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

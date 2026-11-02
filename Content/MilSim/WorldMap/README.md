@@ -84,3 +84,17 @@ python Scripts/Python/export_worldmap_force_structures.py --check
 `worldmap_structure_overrides.json` ergänzt für ältere `existing`-Einträge ausschließlich die in der Quelle
 fehlende Ebene. Der Export prüft Kindreferenzen und Ebenenfolge; der C++-Validator prüft zusätzlich den gesamten
 Graphen und eindeutige taktische Template-IDs.
+
+WK3-M4 ergänzt die ausdrücklich fiktive Quelle `Scripts/Data/worldmap_exercise_hierarchy.json`. Sie nutzt reale
+Ortsnamen ausschließlich als vorhandene Kartenreferenzen und ist keine Aussage über reale Verbände oder
+Stationierungen. Reproduzieren und prüfen:
+
+```powershell
+python Scripts/Python/export_worldmap_force_structures.py
+python Scripts/Python/export_worldmap_force_hierarchy.py
+python Scripts/Python/export_worldmap_force_structures.py --check
+python Scripts/Python/export_worldmap_force_hierarchy.py --check
+```
+
+Die Reihenfolge ist verbindlich: erst Sollstrukturen, dann Formationen. Die Session referenziert den statischen
+Baum nur über Paketrevision, Formation-ID und Struktur-ID.

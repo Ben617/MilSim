@@ -585,7 +585,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 5"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 6"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -743,10 +743,15 @@ bool FMilWorldMapStrategicActorsTest::RunTest(const FString& Parameters)
 		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
 		return true;
 	}
-	TestEqual(TEXT("alle zehn Pilotstaaten sind strategische Akteure"), Forces.Actors.Num(), 10);
+	TestEqual(TEXT("alle zehn Pilotstaaten sind strategische Akteure"),
+		Forces.Actors.FilterByPredicate([](const FMilStrategicActorDefinition& Actor)
+		{
+			return Actor.Kind == EMilStrategicActorKind::State;
+		}).Num(), 10);
 	TSet<FName> ActorStateIds;
 	for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
 	{
+		if (Actor.Kind != EMilStrategicActorKind::State) continue;
 		TestTrue(FString::Printf(TEXT("Akteur %s besitzt Staat, Hauptstadt, Fuehrung und Zielprofil"),
 			*Actor.Id.ToString()), Actor.Kind == EMilStrategicActorKind::State && Map.FindState(Actor.StateId)
 			&& Map.FindNode(Actor.CapitalNodeId) && !Actor.Leadership.IsEmpty()
@@ -823,7 +828,11 @@ bool FMilWorldMapForceStructuresTest::RunTest(const FString& Parameters)
 		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
 		return true;
 	}
-	TestEqual(TEXT("alle taktischen Organisationen wurden normalisiert"), Forces.Structures.Num(), 91);
+	TestEqual(TEXT("alle taktischen Organisationen wurden normalisiert"),
+		Forces.Structures.FilterByPredicate([](const FMilForceStructureDefinition& Structure)
+		{
+			return Structure.SourceId == TEXT("source:project-organizations");
+		}).Num(), 91);
 	TSet<FName> TacticalTemplates;
 	for (const FMilForceStructureDefinition& Structure : Forces.Structures)
 	{
@@ -872,6 +881,92 @@ bool FMilWorldMapForceStructuresTest::RunTest(const FString& Parameters)
 		*FString::Join(Errors, TEXT("; "))), Errors.ContainsByPredicate([](const FString& Message)
 		{
 			return Message.Contains(TEXT("Zyklische Gliederungsdefinition"));
+		}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapForceHierarchyTest, "MilSim.WorldMap.WK3.ForceHierarchy",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapForceHierarchyTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("zwei fiktive Hierarchien enthalten vierzehn Formationen"), Forces.Formations.Num(), 14);
+	const TArray<const FMilStrategicFormationDefinition*> BlueRoots =
+		Forces.GetRootFormations(TEXT("actor:exercise:blue"));
+	const TArray<const FMilStrategicFormationDefinition*> RedRoots =
+		Forces.GetRootFormations(TEXT("actor:exercise:red"));
+	const TArray<FName> BlueTree = Forces.BuildFormationHierarchy(TEXT("actor:exercise:blue"));
+	const TArray<FName> RedTree = Forces.BuildFormationHierarchy(TEXT("actor:exercise:red"));
+	TestTrue(TEXT("jede Uebungsseite besitzt genau eine Division als Wurzel"),
+		BlueRoots.Num() == 1 && RedRoots.Num() == 1
+		&& BlueRoots[0]->Echelon == EMilStrategicEchelon::Division
+		&& RedRoots[0]->Echelon == EMilStrategicEchelon::Division);
+	TestTrue(TEXT("jede Hierarchie enthaelt Division, zwei Brigaden und vier Bataillone"),
+		BlueTree.Num() == 7 && RedTree.Num() == 7
+		&& BlueTree[0] == TEXT("formation:exercise:blue:1-division")
+		&& RedTree[0] == TEXT("formation:exercise:red:2-division"));
+	TestTrue(TEXT("alte Formations-ID wird explizit aufgeloest"),
+		Forces.ResolveAlias(TEXT("formation:exercise:blue:old-111-battalion"))
+			== TEXT("formation:exercise:blue:111-battalion"));
+	const FMilStrategicFormationDefinition* Revised =
+		Forces.FindFormation(TEXT("formation:exercise:blue:111-battalion"));
+	TestTrue(TEXT("Umbenennung und Standortwechsel besitzen Revisionsnachweis"),
+		Revised && Revised->Revision == 2 && Revised->RevisionHistory.Num() == 1
+		&& !Revised->RevisionHistory[0].Reason.IsEmpty());
+
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	TestEqual(TEXT("Karte materialisiert dieselben vierzehn stabilen Formations-IDs"),
+		Session.Formations.Num(), Forces.Formations.Num());
+	TSet<FName> HierarchyIds;
+	HierarchyIds.Append(BlueTree);
+	HierarchyIds.Append(RedTree);
+	TestTrue(TEXT("Karten- und Baumansicht verwenden exakt dieselben IDs"),
+		Session.Formations.ContainsByPredicate([&HierarchyIds](const FMilStrategicFormation& Formation)
+		{
+			return HierarchyIds.Contains(Formation.Id) && Formation.FormationDefinitionId == Formation.Id;
+		}) && !Session.Formations.ContainsByPredicate([&HierarchyIds](const FMilStrategicFormation& Formation)
+		{
+			return !HierarchyIds.Contains(Formation.Id);
+		}));
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("materialisierte Hierarchie ist gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Session.Validate(Map, Forces, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("Hierarchiesession wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(TEXT("Hierarchiesession besteht den validierten Roundtrip"),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Loaded, &Error));
+	TestTrue(TEXT("Formationsidentitaet bleibt im Roundtrip erhalten"),
+		Loaded.FindFormation(TEXT("formation:exercise:blue:111-battalion"))
+		&& Loaded.FindFormation(TEXT("formation:exercise:blue:111-battalion"))->FormationDefinitionId
+			== TEXT("formation:exercise:blue:111-battalion"));
+
+	FMilStrategicForcePackage Broken = Forces;
+	FMilStrategicFormationDefinition* BrokenRoot =
+		Broken.Formations.FindByPredicate([](const FMilStrategicFormationDefinition& Formation)
+		{
+			return Formation.Id == TEXT("formation:exercise:blue:1-division");
+		});
+	if (BrokenRoot) BrokenRoot->ParentFormationId = TEXT("formation:exercise:blue:11-brigade");
+	Errors.Reset();
+	TestFalse(TEXT("zyklische oder nicht reziproke Formationshierarchie wird abgelehnt"), Broken.Validate(Map, Errors));
+	TestTrue(FString::Printf(TEXT("Hierarchiefehler wird vollstaendig gemeldet: %s"),
+		*FString::Join(Errors, TEXT("; "))), Errors.ContainsByPredicate([](const FString& Message)
+		{
+			return Message.Contains(TEXT("Zyklische Formationshierarchie"));
 		}));
 	return true;
 }

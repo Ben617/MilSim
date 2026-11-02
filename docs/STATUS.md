@@ -117,6 +117,15 @@ Eingabe-SHA-256 lautet `F7F123562D3FC925093F536277F8F3846EC6DB37050E32A1815AD799
 Ebenen, fehlende Kinder und doppelte taktische Referenzen ab. Build und 4/4 gezielte WK3-Tests sind grün. Keine
 Binärassets geändert. Nächster Schritt: WK3-M4 – persistente Streitkräftehierarchie.
 
+**WK3-M4 abgeschlossen 2026-11-02 – Persistente Streitkräftehierarchie:** Zwei ausdrücklich fiktive
+Übungsseiten besitzen jeweils eine Division, zwei Brigaden und vier Bataillone mit stabilen IDs, vorhandenen
+Kartenstandorten, Status, Eltern-/Kindbeziehungen, Alias und Revisionshistorie. Der Validator erzwingt reziproke,
+akteursgleiche und azyklische Hierarchien mit absteigenden Ebenen. Sessionformat 6 materialisiert alle 14
+Formationen mit identischer `Id` und `FormationDefinitionId`; Karten- und Baumansicht verwenden damit denselben
+Verband. Beide JSON-Exporte sind per `--check` reproduzierbar. Build und 5/5 gezielte WK3-Tests sind grün. Keine
+Binärassets geändert. Die vollständige Weltkarten-Suite besteht mit 29/29, die reguläre Gesamtsuite mit 150/150
+Tests (0 fehlgeschlagen, 0 nicht ausgeführt). Nächster Schritt: WK3-M5 – Personal, Ausrüstung und Reserve.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

@@ -109,6 +109,14 @@ bytegenau. `FMilForceStructureDefinition` bildet Ebenen von Trupp bis Division, 
 Kind-Slots und die taktische Template-ID ab. Die Weltkarte lädt keine taktischen Assets. Der Paketvalidator prüft
 eindeutige Referenzen, absteigende Ebenen und einen azyklischen Strukturgraphen.
 
+WK3-M4: `FMilStrategicFormationDefinition` beschreibt die dauerhafte Identität mit Akteur, Struktur, Ebene,
+Heimatknoten, Status, aktuellem Revisionsstand und quellengebundener Historie. Eltern und geordnete Kinder liegen
+im selben Paket und werden reziprok, akteursgleich, ebenengerecht und azyklisch validiert.
+`BuildFormationHierarchy` liefert die stabile Baumreihenfolge; `InitializeFormationsFromPackage` materialisiert
+dieselben IDs als dynamische Sessionformationen. Sessionformat 6 speichert zusätzlich `FormationDefinitionId` und
+`ActorId`, ohne den statischen Baum zu duplizieren. Alte Sessions bleiben über den Legacy-Migrationspfad ohne
+erfundene Zuordnung ladbar.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 
