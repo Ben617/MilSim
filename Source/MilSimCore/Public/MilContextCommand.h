@@ -13,6 +13,9 @@ enum class EMilContextTarget : uint8
 	EnemyVehicle, // gegnerisches Fahrzeug (wie ein gegnerischer Soldat: Feuer, Angreifen, Niederhalten)
 	Friendly,  // eigene/verbuendete Einheit
 	OwnVehicle, // eigenes Fahrzeug (P5-M3)
+	// Gebaeude unter dem Mauszeiger (Spieltest 2026-11-02: "Ortschaft immer noch nicht erkannt"). Vorher war
+	// ein Haus nur "Boden": Der Klick schickte die Soldaten an die Hauswand, statt sie hineinzuschicken.
+	Building,
 };
 
 struct FMilContextInput

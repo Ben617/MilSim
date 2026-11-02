@@ -5,7 +5,35 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-10-27, Spieltest-Korrekturen** (280 Tests grün). Sechs Befunde des Benutzers, jeder mit einem
+Stand: **2026-11-02, Spieltest-Korrekturen zweite Runde** (Branch `korrekturen-ortschaft-wasser`).
+
+Der Benutzer hat am 2026-11-02 drei Befunde bestätigt bzw. nachgereicht; parallel arbeitet ein anderes Modell
+im Worktree `D:/MilSimClaude-Weltkarte` (Branch `weltkarte`) an der Weltkarte. Beide Branches zweigen von
+`master` ab und berühren sich nur in `docs/STATUS.md` und `docs/ARCHITECTURE.md`.
+
+| Befund | Ursache | Korrektur |
+|---|---|---|
+| Dächer: First in der Mitte – **erledigt** | – | – |
+| Minimap passt besser – **erledigt** | – | – |
+| „Ortschaft immer noch nicht erkannt" | Das Besetzen funktionierte bereits (Test: 9 von 9 Soldaten gehen in die erzeugte Dorfschule). Es fehlte die **Bedienung**: Es gab kein Kontextziel „Gebäude", ein Klick auf ein Haus traf nur „Boden" – die Soldaten liefen an die Hauswand | `EMilContextTarget::Building`: Klick besetzt, Strg nimmt das Gebäude im Häuserkampf, Shift geht nur hin. Nur wenn Soldaten zu Fuß gewählt sind; für Fahrzeuge bleibt es ein Bodenziel |
+| „Fahrzeuge umgehen das Gewässer noch nicht" | Die vorige Korrektur ließ den Weg am **Ufer enden** – gelöst war damit nur „nicht hineinfahren", nicht „herumfahren" | `PlanAroundWater`: Weg um das Gewässer über ein Raster, in dem Wasser gesperrt und tragfähige Querungen frei sind. Nur ohne Landweg bleibt das Ufer |
+
+**Zwei Lehren aus dieser Runde**, beide durch die eigenen Tests erzwungen:
+
+1. **Ein Raster muss seine Zellen mehrfach abtasten.** Die erste Fassung von `PlanAroundWater` prüfte nur die
+   Zellmitten; ein schmaler Bach fiel zwischen zwei Abtastpunkten hindurch, und die „Umfahrung" lief
+   schnurstracks durch das Wasser. Das Kostenraster der Weltbeschreibung löst das Problem seit W-M4 genauso
+   (Mitte plus vier Viertelpunkte) – der Hinweis stand im Code, ich hatte ihn übersehen.
+2. **Die Prüfung muss die Anforderung treffen, nicht ein Nebenprodukt.** „Die Umfahrung ist länger als die
+   Luftlinie" war falsch: Liegt das Gewässer nur am Rand der Strecke, ist eine korrekte Umfahrung kaum länger.
+   Richtig ist „keine Teilstrecke führt durch Wasser" – das wird jetzt an Stützpunkten alle 3 m geprüft.
+
+**Angepasster Test:** `MilSim.Game.Integration.BoatP5` prüfte „Jeep hält am Wasserrand" (y > −4500). Mit der
+Umfahrung fährt der Jeep jetzt um das Gewässer herum und erreicht sein Ziel jenseits davon (y = −9203 bei Ziel
+−8000), ohne je im Wasser gewesen zu sein. Die alte Erwartung beschrieb den Mangel, den der Benutzer gemeldet
+hat; geprüft wird jetzt die Anforderung selbst: nie im Wasser, aber am Ziel.
+
+Davor: **2026-10-27, Spieltest-Korrekturen** (280 Tests grün). Sechs Befunde des Benutzers, jeder mit einem
 Test abgesichert, der den Fehler vorher gezeigt hätte:
 
 | Befund | Ursache | Korrektur |

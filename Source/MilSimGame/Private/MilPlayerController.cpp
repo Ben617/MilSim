@@ -514,6 +514,28 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 	{
 		Input.Target = EMilContextTarget::Ground;
 		OutLocation = Hit.ImpactPoint;
+		// Liegt der Punkt in einem Gebaeude, ist es ein Gebaeudeziel - aber nur, wenn ueberhaupt Soldaten zu
+		// Fuss ausgewaehlt sind. Ein Panzer kann kein Haus besetzen, fuer ihn bleibt es ein Bodenziel.
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			bool bAnyOnFoot = false;
+			if (const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
+			{
+				for (const FMilUnitId Unit : SelectionComponent->GetSelection().GetUnits())
+				{
+					const int32 Index = Store.IndexOf(Unit);
+					if (Index != INDEX_NONE && Store.CanAct(Unit) && !Crew->IsInVehicle(Index))
+					{
+						bAnyOnFoot = true;
+						break;
+					}
+				}
+			}
+			if (bAnyOnFoot && Engineering->FindBuildingAt(Hit.ImpactPoint) != INDEX_NONE)
+			{
+				Input.Target = EMilContextTarget::Building;
+			}
+		}
 	}
 	OutResult = MilSim::Context::Resolve(Input);
 	return OutResult.bValid;

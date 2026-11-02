@@ -159,7 +159,9 @@ bool FMilBoatIntegrationTest::RunTest(const FString& Parameters)
 		C.RunUntil([&]() { return false; }, 200); // ohne Fahrer: steht ohnehin
 		TestTrue(TEXT("Boot weiter im Wasser"), C.VehicleMovement->IsWater(BoatLoc()));
 
-		// Jeep haelt am Wasserrand
+		// Jeep umfaehrt das Wasser (Spieltest 2026-11-02). Bis dahin hielt er am Ufer und kam nicht hinueber -
+		// der Test prueft deshalb nicht mehr "bleibt vor dem Wasser", sondern die eigentliche Anforderung:
+		// nie im Wasser, aber trotzdem am Ziel.
 		const UMilOrgTemplate* MotTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_SquadMot.DA_Org_SquadMot"));
 		const FMilOrgId Mot = C.Orgs->SpawnFromTemplate(*MotTemplate, C.Blue, FTransform(FRotator(0.f, -90.f, 0.f), FVector(1000.f, -1000.f, 0.f)), 250.f);
 		C.Simulation->RunStepsImmediately(2);
@@ -172,7 +174,9 @@ bool FMilBoatIntegrationTest::RunTest(const FString& Parameters)
 		bool bJeepDry = true;
 		C.RunUntil([&]() { bJeepDry &= !C.VehicleMovement->IsWater(VStore.FindTransform(Jeep)->Location); return !C.VehicleMovement->IsMoving(Jeep); }, 1500);
 		TestTrue(TEXT("Jeep nie im Wasser"), bJeepDry);
-		TestTrue(FString::Printf(TEXT("Jeep am Wasserrand (y = %.0f)"), VStore.FindTransform(Jeep)->Location.Y), VStore.FindTransform(Jeep)->Location.Y > -4500.f);
+		const float JeepY = static_cast<float>(VStore.FindTransform(Jeep)->Location.Y);
+		TestTrue(FString::Printf(TEXT("Jeep hat das Gewaesser umfahren und das Ziel erreicht (y = %.0f, Ziel -8000)"), JeepY),
+			JeepY < -6000.f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));

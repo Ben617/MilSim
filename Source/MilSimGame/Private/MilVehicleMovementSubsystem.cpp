@@ -465,6 +465,69 @@ TSubclassOf<UNavigationQueryFilter> UMilVehicleMovementSubsystem::GetPathFilter(
 	return RoadSurfaces && RoadSurfaces->NumRoads() > 0 ? UMilNavFilter_Vehicle::StaticClass() : nullptr;
 }
 
+bool UMilVehicleMovementSubsystem::PlanAroundWater(const FVector& From, const FVector& Goal, float WeightTons,
+	TArray<FVector>& OutWaypoints) const
+{
+	OutWaypoints.Reset();
+	UMilSurfaceSubsystem* DetourSurfaces = GetWorld() ? GetWorld()->GetSubsystem<UMilSurfaceSubsystem>() : nullptr;
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	if (!DetourSurfaces || !Water.IsValid())
+	{
+		return false;
+	}
+	auto CellOf = [](const FVector& L) { return FIntPoint(FMath::FloorToInt(L.X / DetourCellSize), FMath::FloorToInt(L.Y / DetourCellSize)); };
+	auto CellCenter = [&](const FIntPoint& C) { return FVector((C.X + 0.5f) * DetourCellSize, (C.Y + 0.5f) * DetourCellSize, From.Z); };
+	// Passierbar: alles ausser Wasser. Eine tragfaehige Bruecke oder eine Furt macht die Zelle wieder frei -
+	// sonst waere schon ein schmaler Bach eine Mauer, obwohl eine Bruecke darueber fuehrt.
+	auto Passable = [&](const FIntPoint& C)
+	{
+		// Die Zelle wird mehrfach abgetastet (Mitte und vier Viertelpunkte), wie es auch das Kostenraster der
+		// Weltbeschreibung tut: Sonst faellt ein schmaler Bach zwischen zwei Abtastpunkten hindurch, und der
+		// "Umweg" fuehrt schnurstracks durch das Wasser (im Test: 135 m Umfahrung bei 130 m Luftlinie).
+		const FVector Centre = CellCenter(C);
+		const float Quarter = DetourCellSize * 0.25f;
+		const FVector Samples[5] = { Centre,
+			Centre + FVector(Quarter, 0.f, 0.f), Centre - FVector(Quarter, 0.f, 0.f),
+			Centre + FVector(0.f, Quarter, 0.f), Centre - FVector(0.f, Quarter, 0.f) };
+		for (const FVector& At : Samples)
+		{
+			if (DetourSurfaces->GetSurfaceAt(At) != Water)
+			{
+				continue;
+			}
+			// Wasser an dieser Stelle: nur mit tragfaehiger Querung passierbar
+			const float Load = Engineering ? Engineering->BridgeLoadAt(At) : -1.f;
+			if (Load < 0.f || (WeightTons > 0.f && WeightTons > Load))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	FIntPoint StartCell, GoalCell;
+	if (!MilSim::GridPath::FindNearestPassable(CellOf(From), 4, Passable, StartCell)
+		|| !MilSim::GridPath::FindNearestPassable(CellOf(Goal), 8, Passable, GoalCell))
+	{
+		return false;
+	}
+	TArray<FIntPoint> Cells;
+	if (!MilSim::GridPath::FindPath(StartCell, GoalCell, Passable, DetourMaxNodes, Cells))
+	{
+		return false;
+	}
+	MilSim::GridPath::Smooth(Cells, Passable);
+	for (int32 k = 1; k < Cells.Num(); ++k)
+	{
+		OutWaypoints.Add(CellCenter(Cells[k]));
+	}
+	if (!OutWaypoints.IsEmpty())
+	{
+		OutWaypoints.Last() = Goal;	// der letzte Punkt ist das Ziel selbst, nicht die Zellmitte
+	}
+	return !OutWaypoints.IsEmpty();
+}
+
 bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const
 {
 	// Bruecke mit ausreichender Traglast oder Furt (H2-M2), gemeinsam mit der Infanterie geplant
@@ -548,11 +611,16 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		{
 			OutWaypoints = MoveTemp(Via);
 		}
+		else if (!bAmphibious && PlanAroundWater(From, Target, WeightTons, Via))
+		{
+			// Keine tragfaehige Querung, aber ein Weg um das Gewaesser herum: Darum fahren. Das ist, was der
+			// Fahrer tun wuerde - vorher hielt das Fahrzeug nur am Ufer (Spieltest 2026-10-27), und davor fuhr
+			// es geradewegs hinein.
+			OutWaypoints = MoveTemp(Via);
+		}
 		else if (!bAmphibious)
 		{
-			// Keine tragfaehige Querung: Ein Landfahrzeug faehrt **nicht** einfach hinein. Der Weg endet am
-			// Ufer - vorher fuhren die Fahrzeuge durch das Wasser, weil der Weg unveraendert stehen blieb
-			// (Spieltest 2026-10-27). Ein amphibisches Fahrzeug schwimmt weiter.
+			// Weder Querung noch Umweg: Der Weg endet am Ufer. Ein amphibisches Fahrzeug schwimmt weiter.
 			UMilSurfaceSubsystem* ShoreSurfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
 			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 			int32 LastDry = INDEX_NONE;

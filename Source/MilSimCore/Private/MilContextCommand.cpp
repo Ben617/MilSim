@@ -36,6 +36,13 @@ namespace MilSim::Context
 			Result.bUsesTargetVehicle = true;
 			Result.CommandType = MilSimTags::Command_Mount;
 			break;
+		case EMilContextTarget::Building:
+			// Gebaeude: Klick besetzt es, Strg nimmt es im Haeuserkampf, Shift geht nur hin (Bewegen).
+			Result.bValid = true;
+			Result.CommandType = Input.bShift ? FGameplayTag(MilSimTags::Command_Move)
+				: Input.bCtrl ? FGameplayTag(MilSimTags::Command_ClearBuilding)
+				: FGameplayTag(MilSimTags::Command_Occupy);
+			break;
 		default:
 			break;
 		}
@@ -48,6 +55,8 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Move) { return TEXT("Bewegen"); }
 		if (CommandType == MilSimTags::Command_MoveFast) { return TEXT("Schnell bewegen"); }
 		if (CommandType == MilSimTags::Command_MoveSlow) { return TEXT("Gedeckt bewegen"); }
+		if (CommandType == MilSimTags::Command_Occupy) { return TEXT("Gebaeude besetzen"); }
+		if (CommandType == MilSimTags::Command_ClearBuilding) { return TEXT("Gebaeude nehmen"); }
 		if (CommandType == MilSimTags::Command_Attack) { return TEXT("Feuer auf Ziel"); }
 		if (CommandType == MilSimTags::Command_Assault) { return TEXT("Angreifen"); }
 		if (CommandType == MilSimTags::Command_Defend) { return TEXT("Verteidigen"); }

@@ -87,6 +87,14 @@ public:
 		float WeightTons = 0.f, bool bAmphibious = false) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
+
+	// Gewaesser umfahren (Spieltest 2026-10-27): Ein Weg um das Wasser herum ueber ein Raster, in dem Wasser
+	// gesperrt ist und tragfaehige Querungen frei sind. Das Navmesh plant zwischen diesen Punkten fein weiter.
+	// Liefert false, wenn es keinen Weg an Land gibt (dann bleibt nur das Ufer).
+	bool PlanAroundWater(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
+	// Kantenlaenge des Umfahrungsrasters: fein genug fuer einen Bach, grob genug fuer grosse Karten
+	static constexpr float DetourCellSize = 1000.f;
+	static constexpr int32 DetourMaxNodes = 40000;
 	// Hoehenstufe der Luftfahrzeuge (C-M1); liefert die Zahl der umgestellten Luftfahrzeuge
 	int32 SetAltitudeBand(TConstArrayView<FMilVehicleId> Vehicles, EMilAltitudeBand Band);
 	// Hoehe ueber Grund der befohlenen Stufe (0 = am Boden)

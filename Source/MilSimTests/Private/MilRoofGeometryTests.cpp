@@ -1,5 +1,13 @@
 #include "Misc/AutomationTest.h"
+#include "MilContextCommand.h"
+#include "MilGameplayTags.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "MilSurfaceSubsystem.h"
+#include "MilUnitSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilOrganizationSubsystem.h"
 #include "MilMinimapSubsystem.h"
 #include "MilScenarioSetup.h"
 #include "MilScenarioSubsystem.h"
@@ -254,6 +262,300 @@ bool FMilMinimapBoundsTest::RunTest(const FString& Parameters)
 				Surface->GetSizeX(), Surface->GetSizeY(), ImageRatio, MapRatio));
 			TestTrue(TEXT("das Bild hat das Seitenverhaeltnis der Karte"), FMath::IsNearlyEqual(ImageRatio, MapRatio, 0.08f));
 		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// Spieltest 2026-11-02: "Ortschaft immer noch nicht erkannt." Die Bauwerke sind seit der letzten Korrektur
+// angemeldet und haben Plaetze - aber kommen die Soldaten auch hinein? Dieser Test geht den ganzen Weg:
+// Welt erzeugen, ein Gebaeude der Ortschaft suchen, eine Gruppe davor stellen, besetzen lassen und nachsehen,
+// ob sie drin ist.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSettlementOccupyTest, "MilSim.Game.Integration.SettlementOccupy",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilSettlementOccupyTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = W ? W->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilOrganizationSubsystem* Orgs = W ? W->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = W ? W->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!WorldSystem || !Engineering || !Orgs || !Units || !Simulation || !Instance)
+		{
+			return false;
+		}
+		FMilWorldGenSetup Setup;
+		Setup.Seed = 1234;
+		Setup.SizeMetersX = 3000.f;
+		Setup.SizeMetersY = 3000.f;
+		Setup.SettlementsPerSqKm = 2.f;
+		UMilWorldDescription* World = NewObject<UMilWorldDescription>(Instance);
+		UMilWorldGenerator::GenerateWorld(World, MilSim::Scenario::MakeGenParams(Setup));
+		FString Reason;
+		if (!TestTrue(FString::Printf(TEXT("Welt gebaut (%s)"), *Reason), WorldSystem->Build(World, &Reason)))
+		{
+			return true;
+		}
+
+		// Ein Gebaeude der Ortschaft suchen (Geschosse, Plaetze)
+		int32 Building = INDEX_NONE;
+		for (int32 s = 0; s < Engineering->GetStructures().Num(); ++s)
+		{
+			const FMilStructureState& State = Engineering->GetStructures()[s];
+			if (State.Definition && State.Definition->Floors > 0 && State.Definition->GetSlots().Num() > 0)
+			{
+				Building = s;
+				break;
+			}
+		}
+		if (!TestTrue(TEXT("die Ortschaft hat ein Gebaeude mit Plaetzen"), Building != INDEX_NONE))
+		{
+			return true;
+		}
+		const FMilStructureState& Target = Engineering->GetStructures()[Building];
+		const FVector BuildingAt = Target.Location;
+		AddInfo(FString::Printf(TEXT("Gebaeude %s bei %s, %d Geschosse, %d Plaetze"),
+			*Target.Definition->GetName(), *BuildingAt.ToCompactString(),
+			Target.Definition->Floors, Target.Definition->GetSlots().Num()));
+
+		// Wird es am eigenen Ort gefunden? Das ist die Frage, die "erkannt" ausmacht.
+		TestEqual(TEXT("das Gebaeude wird an seinem Ort gefunden"), Engineering->FindBuildingAt(BuildingAt), Building);
+
+		// Eine Gruppe daneben aufstellen und besetzen lassen
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr,
+			TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad"));
+		if (!TestNotNull(TEXT("Gliederung geladen"), Template))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FVector Outside = BuildingAt + FVector(Target.Definition->HalfExtent.X + 800.f, 0.f, 0.f);
+		const FMilOrgId Squad = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, Outside), 250.f);
+		Simulation->RunStepsImmediately(5);
+		TArray<FMilUnitId> SquadUnits;
+		Orgs->GetModel().CollectUnitsRecursive(Squad, SquadUnits);
+		if (!TestTrue(TEXT("die Gruppe steht"), SquadUnits.Num() > 4))
+		{
+			return true;
+		}
+		FString OccupyReason;
+		const int32 Assigned = Engineering->StartOccupy(SquadUnits, BuildingAt, Blue, &OccupyReason);
+		AddInfo(FString::Printf(TEXT("Besetzen: %d Soldaten eingeteilt (%s)"), Assigned, *OccupyReason));
+		TestTrue(FString::Printf(TEXT("Soldaten werden eingeteilt (%s)"), *OccupyReason), Assigned > 0);
+
+		// Hineingehen lassen und nachsehen
+		for (int32 i = 0; i < 600; ++i)	// 30 s
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		int32 InBuilding = 0;
+		for (const FMilUnitId Unit : SquadUnits)
+		{
+			const int32 Index = Units->GetStore().IndexOf(Unit);
+			if (Index != INDEX_NONE)
+			{
+				InBuilding += Engineering->GetStructureOfUnit(Index) == Building ? 1 : 0;
+			}
+		}
+		const int32 Inside = Engineering->CountOccupants(Building, true);
+		AddInfo(FString::Printf(TEXT("Nach 30 s: %d von %d Soldaten im Gebaeude, %d dem Gebaeude zugeordnet"),
+			Inside, SquadUnits.Num(), InBuilding));
+		TestTrue(FString::Printf(TEXT("Soldaten sind im Gebaeude (%d)"), Inside), Inside > 0);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// Spieltest 2026-11-02: Ein Klick auf ein Haus muss es besetzen, nicht die Soldaten an die Wand schicken.
+// Geprueft wird die Zuordnung Kontextziel -> Befehl als reine Funktion.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildingContextTest, "MilSim.Core.BuildingContext",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMilBuildingContextTest::RunTest(const FString& Parameters)
+{
+	FMilContextInput Input;
+	Input.Target = EMilContextTarget::Building;
+	const FMilContextResult Plain = MilSim::Context::Resolve(Input);
+	TestTrue(TEXT("ein Gebaeude ist ein gueltiges Ziel"), Plain.bValid);
+	TestTrue(TEXT("Klick besetzt das Gebaeude"), Plain.CommandType == MilSimTags::Command_Occupy);
+	TestTrue(TEXT("und es wird benannt"), FString(Plain.DisplayName).Contains(TEXT("besetzen")));
+
+	Input.bCtrl = true;
+	const FMilContextResult WithCtrl = MilSim::Context::Resolve(Input);
+	TestTrue(TEXT("Strg nimmt das Gebaeude im Haeuserkampf"), WithCtrl.CommandType == MilSimTags::Command_ClearBuilding);
+
+	Input.bCtrl = false;
+	Input.bShift = true;
+	const FMilContextResult WithShift = MilSim::Context::Resolve(Input);
+	TestTrue(TEXT("Shift geht nur hin"), WithShift.CommandType == MilSimTags::Command_Move);
+
+	// Der Boden bleibt, wie er war - die Aenderung darf den gewohnten Klick nicht verbiegen
+	FMilContextInput Ground;
+	Ground.Target = EMilContextTarget::Ground;
+	TestTrue(TEXT("Boden bleibt Bewegen"), MilSim::Context::Resolve(Ground).CommandType == MilSimTags::Command_Move);
+	return true;
+}
+
+// Spieltest 2026-11-02: "Die Fahrzeuge umgehen das Gewaesser immer noch nicht." Die vorige Korrektur liess
+// den Weg am Ufer enden - das Fahrzeug fuhr nicht mehr hinein, aber es fuhr auch nicht herum. Jetzt sucht
+// PlanAroundWater einen Weg um das Wasser, und nur wenn es keinen gibt, bleibt das Ufer.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilVehicleWaterDetourTest, "MilSim.Game.Integration.VehicleWaterDetour",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilVehicleWaterDetourTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSystem = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilVehicleMovementSubsystem* Movement = W ? W->GetSubsystem<UMilVehicleMovementSubsystem>() : nullptr;
+		UMilSurfaceSubsystem* Surfaces = W ? W->GetSubsystem<UMilSurfaceSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!WorldSystem || !Movement || !Surfaces || !Instance)
+		{
+			return false;
+		}
+		// Welt mit Fluss, aber ohne Furten: So muss das Fahrzeug wirklich herumfahren.
+		FMilWorldGenSetup Setup;
+		Setup.Seed = 2026;
+		Setup.SizeMetersX = 2000.f;
+		Setup.SizeMetersY = 2000.f;
+		UMilWorldDescription* World = NewObject<UMilWorldDescription>(Instance);
+		UMilWorldGenerator::GenerateWorld(World, MilSim::Scenario::MakeGenParams(Setup));
+		FString Reason;
+		if (!TestTrue(FString::Printf(TEXT("Welt gebaut (%s)"), *Reason), WorldSystem->Build(World, &Reason)))
+		{
+			return true;
+		}
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		if (!TestTrue(TEXT("die Karte hat Wasser"), Water.IsValid() && Surfaces->HasVolumeWith(Water)))
+		{
+			return true;
+		}
+
+		// Eine Wasserzelle suchen und beiderseits davon Start und Ziel setzen (quer ueber das Gewaesser)
+		const FVector2D Origin = World->OriginCm();
+		const FVector2D Size = World->HeightField.SizeCm();
+		FVector WaterAt = FVector::ZeroVector;
+		bool bFound = false;
+		for (int32 Step = 0; Step < 4000 && !bFound; ++Step)
+		{
+			const float U = (Step % 64) / 64.f, V = (Step / 64) / 64.f;
+			const FVector At(Origin.X + Size.X * U, Origin.Y + Size.Y * V, 0.f);
+			if (Surfaces->GetSurfaceAt(At) == Water)
+			{
+				WaterAt = At;
+				bFound = true;
+			}
+		}
+		if (!TestTrue(TEXT("eine Wasserstelle gefunden"), bFound))
+		{
+			return true;
+		}
+		// Start und Ziel so, dass die **Luftlinie wirklich durch das Wasser** geht - sonst gaebe es nichts zu
+		// umfahren, und der Test wuerde Sicherheit vortaeuschen.
+		FVector From = FVector::ZeroVector, To = FVector::ZeroVector;
+		bool bCrossing = false;
+		for (float D = 1500.f; D <= 15000.f && !bCrossing; D += 500.f)
+		{
+			for (int32 Axis = 0; Axis < 2 && !bCrossing; ++Axis)
+			{
+				const FVector Offset = Axis == 0 ? FVector(D, 0.f, 0.f) : FVector(0.f, D, 0.f);
+				const FVector A = WaterAt - Offset;
+				const FVector B = WaterAt + Offset;
+				if (Surfaces->GetSurfaceAt(A) == Water || Surfaces->GetSurfaceAt(B) == Water)
+				{
+					continue;
+				}
+				// Die Verbindung muss Wasser treffen (in der Mitte und an mehreren Punkten)
+				int32 Wet = 0;
+				for (int32 k = 1; k < 10; ++k)
+				{
+					Wet += Surfaces->GetSurfaceAt(FMath::Lerp(A, B, k / 10.f)) == Water ? 1 : 0;
+				}
+				if (Wet >= 2)
+				{
+					From = A;
+					To = B;
+					bCrossing = true;
+				}
+			}
+		}
+		if (!TestTrue(TEXT("eine Strecke gefunden, deren Luftlinie durch das Wasser geht"), bCrossing))
+		{
+			return true;	// ohne echtes Hindernis sagt der Test nichts - dann gilt er als nicht anwendbar
+		}
+		AddInfo(FString::Printf(TEXT("Wasser bei %s; Start %s, Ziel %s"),
+			*WaterAt.ToCompactString(), *From.ToCompactString(), *To.ToCompactString()));
+
+		// Die Umfahrung selbst: Sie darf keinen Punkt im Wasser enthalten
+		TArray<FVector> Detour;
+		const bool bDetour = Movement->PlanAroundWater(From, To, 20.f, Detour);
+		AddInfo(FString::Printf(TEXT("Umfahrung: %s, %d Wegpunkte"), bDetour ? TEXT("gefunden") : TEXT("keine"), Detour.Num()));
+		if (bDetour)
+		{
+			int32 InWater = 0;
+			for (const FVector& P : Detour)
+			{
+				InWater += Surfaces->GetSurfaceAt(P) == Water ? 1 : 0;
+			}
+			TestEqual(TEXT("kein Wegpunkt der Umfahrung liegt im Wasser"), InWater, 0);
+			TestTrue(TEXT("die Umfahrung endet am Ziel"), FVector::Dist2D(Detour.Last(), To) < 200.f);
+			// Entscheidend ist nicht die Laenge, sondern dass **keine Teilstrecke** durch Wasser fuehrt: Die
+			// Wegpunkte selbst koennen trocken liegen, waehrend die Linie dazwischen einen Bach schneidet.
+			// (Erst diese Pruefung hat gezeigt, dass das Raster die Zellen mehrfach abtasten muss.)
+			float Length = 0.f;
+			int32 WetSegments = 0;
+			FVector Last = From;
+			for (const FVector& P : Detour)
+			{
+				const int32 Steps = FMath::Max(2, FMath::CeilToInt(FVector::Dist2D(Last, P) / 300.f));
+				for (int32 k = 1; k < Steps; ++k)
+				{
+					WetSegments += Surfaces->GetSurfaceAt(FMath::Lerp(Last, P, static_cast<float>(k) / Steps)) == Water ? 1 : 0;
+				}
+				Length += FVector::Dist2D(Last, P);
+				Last = P;
+			}
+			AddInfo(FString::Printf(TEXT("Luftlinie %.0f m, Umfahrung %.0f m, nasse Teilstrecken %d"),
+				FVector::Dist2D(From, To) / 100.f, Length / 100.f, WetSegments));
+			TestEqual(TEXT("keine Teilstrecke der Umfahrung fuehrt durch Wasser"), WetSegments, 0);
+		}
+
+		// Und der eigentliche Weg: Ein Landfahrzeug darf keinen Wegpunkt im Wasser bekommen
+		TArray<FVector> Path;
+		Movement->PlanLandPath(From, To, Path, FGameplayTag(), 20.f, false);
+		int32 PathInWater = 0;
+		for (const FVector& P : Path)
+		{
+			PathInWater += Surfaces->GetSurfaceAt(P) == Water ? 1 : 0;
+		}
+		const float Reached = Path.IsEmpty() ? TNumericLimits<float>::Max() : FVector::Dist2D(Path.Last(), To);
+		AddInfo(FString::Printf(TEXT("Weg des Fahrzeugs: %d Punkte, davon %d im Wasser; Endpunkt %.0f m vom Ziel"),
+			Path.Num(), PathInWater, Reached / 100.f));
+		TestEqual(TEXT("kein Wegpunkt des Fahrzeugs liegt im Wasser"), PathInWater, 0);
+		TestTrue(TEXT("der Weg fuehrt zum Ziel, nicht nur ans Ufer"), Reached < 1000.f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
