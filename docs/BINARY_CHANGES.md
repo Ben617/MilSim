@@ -120,3 +120,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Markdown-Dokumentation.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen; insbesondere die Architekturgrenzen zwischen Kartenpaket,
   Streitkräftepaket, dynamischer Session und späterem Battle-Package erhalten.
+
+## 2026-11-02 – WK3-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Arbeitsort:** isolierter Worktree `D:\MilSimClaude-Weltkarte`; der Haupt-Worktree und sein Branch wurden
+  nicht verändert.
+- **Warum:** Streitkräftepaket, Validator, Sessionmigration, synthetischer Testdatensatz und Tests bestehen
+  vollständig aus C++, JSON und Markdown.
+- **Merge-Hinweis:** `MilStrategicForces`, Sessionformat 4, `WK3_TestForces.json` und die Migration gemeinsam
+  übernehmen. Eine Format-4-Session ohne passende Paket-ID/-Revision oder Gliederungsreferenzen ist absichtlich
+  ungültig; Build- und Testausgaben unter `Binaries/`, `Intermediate/` und `Saved/` bleiben ignoriert.

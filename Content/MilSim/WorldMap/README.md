@@ -56,3 +56,14 @@ WK2-M7 belässt das reale Paket ohne erfundene Ansprüche, Kontrolle oder Fronte
 diese drei Ebenen ausschließlich als ausdrücklich fiktiven, gespeicherten Übungszustand hinzu. Die 50 Verbände und
 ihre Startaufträge werden deterministisch auf tatsächlich vorhandene Knoten und Kanten verteilt. Der Sichttest ist
 in `docs/WK2_M7_SIGHT_TEST.md` beschrieben.
+
+## WK3-M1-Streitkräftepaket
+
+`WK3_TestForces.json` ist ein kleines, vollständig synthetisches Paket zur Prüfung des WK3-Datenvertrags. Namen,
+Hierarchie, Standorte, Gliederungen und taktische Template-IDs sind fiktive technische Testwerte und keine Aussage
+über reale Streitkräfte oder politische Verhältnisse. Das Paket ist an `WK_TestRegion.json` gebunden, nicht an das
+reale Mitteleuropa-Pilotpaket. Optionale Beziehungen werden im strikten JSON-Schema explizit als leere IDs geführt.
+
+Der Datensatz prüft Quellen- und Qualitätsangaben, stabile Aliasauflösung, Akteurs-/Struktur-/Formationsreferenzen,
+eine Brigade mit zwei Bataillonen sowie die Migration alter WK2-Sessions. Statische Definitionen verbleiben im
+Paket; der Spielstand speichert nur Paket-ID/-Revision, `StructureDefinitionId` und den dynamischen Zustand.

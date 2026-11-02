@@ -1,0 +1,132 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilWorldMapData.h"
+#include "MilStrategicForces.generated.h"
+
+UENUM(BlueprintType)
+enum class EMilStrategicDataQuality : uint8
+{
+	Documented,
+	Derived,
+	Approximate,
+	Fictional
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicActorKind : uint8
+{
+	State,
+	Coalition,
+	ExerciseSide,
+	NonStateActor
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicDomain : uint8
+{
+	Land,
+	Air,
+	Naval,
+	Joint
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicEchelon : uint8
+{
+	Battalion,
+	Brigade,
+	Division
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicActorDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicActorKind Kind = EMilStrategicActorKind::State;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName StateId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ShortName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName CapitalNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bPlayable = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilForceStructureChild
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName StructureId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Count = 1;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Role;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilForceStructureDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDomain Domain = EMilStrategicDomain::Land;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Branch;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicEchelon Echelon = EMilStrategicEchelon::Battalion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName TacticalTemplateId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilForceStructureChild> Children;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ShortName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName StructureId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicEchelon Echelon = EMilStrategicEchelon::Battalion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ParentFormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> ChildFormationIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicForcePackage
+{
+	GENERATED_BODY()
+
+	static constexpr int32 LatestFormatVersion = 1;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ReferenceDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName MapPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleMapRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicActorDefinition> Actors;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilForceStructureDefinition> Structures;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationDefinition> Formations;
+
+	bool Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const;
+	FName ResolveAlias(FName Id) const;
+	const FMilStrategicActorDefinition* FindActor(FName Id) const;
+	const FMilForceStructureDefinition* FindStructure(FName Id) const;
+	const FMilStrategicFormationDefinition* FindFormation(FName Id) const;
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		FMilStrategicForcePackage& OutPackage, TArray<FString>& OutErrors);
+	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		FMilStrategicForcePackage& OutPackage, TArray<FString>& OutErrors);
+};

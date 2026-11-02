@@ -5,6 +5,10 @@
 
 namespace
 {
+	const FName RuntimeForcePackageId(TEXT("force-package:synthetic-runtime"));
+	const FName RuntimeBattalionStructureId(TEXT("structure:synthetic:runtime-battalion"));
+	const FName LegacyBattalionStructureId(TEXT("structure:legacy:wk2-battalion"));
+
 	const FMilTransportLink* FindLink(const FMilWorldMapDocument& Map, FName A, FName B, EMilTransportMode Mode)
 	{
 		return Map.TransportLinks.FindByPredicate([A, B, Mode](const FMilTransportLink& Link)
@@ -59,6 +63,8 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	FormatVersion = LatestFormatVersion;
 	MapPackageId = Map.PackageId;
 	MapPackageRevision = Map.PackageRevision;
+	ForcePackageId = RuntimeForcePackageId;
+	ForcePackageRevision = TEXT("wk3-m1-runtime");
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FrontLines = Map.FrontLines;
@@ -94,6 +100,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 		const FMilWorldMapRegion* Region = Map.FindRegion(Node.RegionId);
 		FMilStrategicFormation& Formation = Formations.AddDefaulted_GetRef();
 		Formation.Id = FName(*FString::Printf(TEXT("Bn.%03d"), Index + 1));
+		Formation.StructureDefinitionId = RuntimeBattalionStructureId;
 		Formation.DisplayName = FString::Printf(TEXT("%d. Bataillon"), Index + 1);
 		Formation.StateId = Region ? Region->StateId : NAME_None;
 		Formation.Position = Node.Position;
@@ -243,10 +250,14 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Weltkartenpaket oder eine andere Revision"));
 	}
+	if (ForcePackageId.IsNone() || ForcePackageRevision.IsEmpty())
+	{
+		OutErrors.Add(TEXT("Session besitzt keine Streitkraeftepaket-Bindung"));
+	}
 	TSet<FName> Ids;
 	for (const FMilStrategicFormation& Formation : Formations)
 	{
-		if (Formation.Id.IsNone() || Ids.Contains(Formation.Id) || !Map.FindState(Formation.StateId)
+		if (Formation.Id.IsNone() || Formation.StructureDefinitionId.IsNone() || Ids.Contains(Formation.Id) || !Map.FindState(Formation.StateId)
 			|| !Formation.Position.IsValid() || !Map.FindNode(Formation.CurrentNodeId) || Formation.SpeedKph <= 0.0)
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Verband: %s"), *Formation.Id.ToString()));
@@ -308,7 +319,32 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 	return CurrentTime.GetTicks() > 0 && FormatVersion == LatestFormatVersion && OutErrors.IsEmpty();
 }
 
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+	TArray<FString>& OutErrors) const
+{
+	Validate(Map, OutErrors);
+	if (ForcePackageId != Forces.PackageId || ForcePackageRevision != Forces.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Streitkraeftepaket oder eine andere Revision"));
+	}
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		if (!Forces.FindStructure(Formation.StructureDefinitionId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Verband %s verweist auf unbekannte Gliederungsdefinition %s"),
+				*Formation.Id.ToString(), *Formation.StructureDefinitionId.ToString()));
+		}
+	}
+	return OutErrors.IsEmpty();
+}
+
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
+{
+	return MigrateToLatest(Map, nullptr, OutError);
+}
+
+bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage* Forces, FString* OutError)
 {
 	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
 	{
@@ -343,8 +379,29 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FStri
 				Status.ChangedAt = CurrentTime;
 			}
 		}
-		FormatVersion = LatestFormatVersion;
 	}
+	if (FormatVersion <= 3)
+	{
+		ForcePackageId = Forces ? Forces->PackageId : FName(TEXT("force-package:legacy-wk2"));
+		ForcePackageRevision = Forces ? Forces->PackageRevision : TEXT("wk2-m7-migrated");
+		FName MigratedStructureId = LegacyBattalionStructureId;
+		if (Forces)
+		{
+			if (const FMilForceStructureDefinition* Battalion = Forces->Structures.FindByPredicate(
+				[](const FMilForceStructureDefinition& Structure)
+				{
+					return Structure.Echelon == EMilStrategicEchelon::Battalion;
+				}))
+			{
+				MigratedStructureId = Battalion->Id;
+			}
+		}
+		for (FMilStrategicFormation& Formation : Formations)
+		{
+			if (Formation.StructureDefinitionId.IsNone()) Formation.StructureDefinitionId = MigratedStructureId;
+		}
+	}
+	FormatVersion = LatestFormatVersion;
 	return true;
 }
 
@@ -585,6 +642,26 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	return true;
 }
 
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, true))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	if (!Candidate.MigrateToLatest(Map, &Forces, OutError)) return false;
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"), *FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
 {
 	FString Json;
@@ -607,6 +684,18 @@ bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldM
 		return false;
 	}
 	return FromJsonString(Json, Map, OutSession, OutError);
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, Forces, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)

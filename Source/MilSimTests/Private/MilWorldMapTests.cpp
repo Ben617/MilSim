@@ -2,6 +2,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "MilStrategicForces.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 #include "MilWorldMapTools.h"
@@ -584,7 +585,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 3"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 4"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -595,6 +596,133 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Sessiondatei wird geladen und geprueft"), FMilWorldMapSession::LoadJsonFile(SaveFile, Document, FileLoaded, &Error));
 	TestEqual(TEXT("Datei-Roundtrip behaelt Verbandzahl"), FileLoaded.Formations.Num(), Source.Formations.Num());
 	IFileManager::Get().Delete(*SaveFile, false, true, true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapForcePackageTest, "MilSim.WorldMap.WK3.ForcePackage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapForcePackageTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilStrategicForcePackage Package;
+	TArray<FString> Errors;
+	const double LoadStart = FPlatformTime::Seconds();
+	const bool bLoaded = FMilStrategicForcePackage::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_TestForces.json"), Document, Package, Errors);
+	const double LoadMilliseconds = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK3-M1 Streitkraeftepaket laden und validieren: %.3f ms"), LoadMilliseconds));
+	TestTrue(FString::Printf(TEXT("synthetisches Streitkraeftepaket wird geladen: %s"),
+		*FString::Join(Errors, TEXT("; "))), bLoaded);
+	if (!bLoaded) return true;
+	TestTrue(FString::Printf(TEXT("Paketvalidierung bleibt interaktiv (%.3f ms)"), LoadMilliseconds),
+		LoadMilliseconds < 1000.0);
+	TestEqual(TEXT("zwei strategische Akteure"), Package.Actors.Num(), 2);
+	TestEqual(TEXT("zwei Gliederungsdefinitionen"), Package.Structures.Num(), 2);
+	TestEqual(TEXT("drei Formationsdefinitionen"), Package.Formations.Num(), 3);
+	TestTrue(TEXT("stabile Aliasregel wird aufgeloest"),
+		Package.ResolveAlias(TEXT("structure:exercise:legacy-battalion"))
+			== TEXT("structure:exercise:mechanized-battalion"));
+
+	FString Json;
+	FMilStrategicForcePackage RoundTrip;
+	TestTrue(TEXT("Streitkraeftepaket wird serialisiert"), Package.ToJsonString(Json, &Error));
+	TestTrue(TEXT("Streitkraeftepaket besteht validierten JSON-Roundtrip"),
+		FMilStrategicForcePackage::FromJsonString(Json, Document, RoundTrip, Errors));
+	TestEqual(TEXT("Paket-ID bleibt erhalten"), RoundTrip.PackageId, Package.PackageId);
+
+	FMilStrategicForcePackage Broken = Package;
+	Broken.MapPackageId = TEXT("package:other-map");
+	Broken.CompatibleMapRevisions.Reset();
+	Broken.Actors[0].SourceId = NAME_None;
+	Broken.Structures[0].Children.Add({TEXT("structure:missing"), 0, TEXT("Invalid")});
+	Broken.Formations[0].ParentFormationId = Broken.Formations[0].Id;
+	Errors.Reset();
+	TestFalse(TEXT("inkonsistentes Paket wird abgelehnt"), Broken.Validate(Document, Errors));
+	TestTrue(FString::Printf(TEXT("Validierung meldet alle Fehler gesammelt (%d): %s"), Errors.Num(),
+		*FString::Join(Errors, TEXT("; "))), Errors.Num() >= 5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapWK2SessionMigrationTest, "MilSim.WorldMap.WK3.SessionMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapWK2SessionMigrationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK_TestRegion.json"), Document, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_TestForces.json"), Document, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	FMilWorldMapSession Legacy;
+	Legacy.Initialize(Document, 12);
+	TestTrue(TEXT("WK2-Spielstand besitzt laufenden Marschauftrag"),
+		Legacy.IssueMove(Document, TEXT("Bn.001"), TEXT("FlugplatzOst"), EMilTransportMode::Road, &Error));
+	Legacy.AdvanceHours(Document, 2.75);
+	FMilStrategicEvent& Marker = Legacy.Events.AddDefaulted_GetRef();
+	Marker.Time = Legacy.CurrentTime;
+	Marker.FormationId = TEXT("Bn.001");
+	Marker.EventType = TEXT("MigrationMarker");
+	Marker.Message = TEXT("WK2-Migrationsmarker");
+	Legacy.FormatVersion = 3;
+	Legacy.ForcePackageId = NAME_None;
+	Legacy.ForcePackageRevision.Reset();
+	for (FMilStrategicFormation& Formation : Legacy.Formations) Formation.StructureDefinitionId = NAME_None;
+
+	const FMilStrategicFormation* LegacyFormation = Legacy.FindFormation(TEXT("Bn.001"));
+	FString LegacyJson;
+	TestTrue(TEXT("WK2-Spielstand wird als Legacy-JSON erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
+	FMilWorldMapSession Migrated;
+	TestTrue(FString::Printf(TEXT("WK2-Spielstand wird mit Streitkraeftepaket migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Document, Forces, Migrated, &Error));
+	const FMilStrategicFormation* MigratedFormation = Migrated.FindFormation(TEXT("Bn.001"));
+	TestEqual(TEXT("Migration hebt Session auf Format 4"), Migrated.FormatVersion,
+		FMilWorldMapSession::LatestFormatVersion);
+	TestTrue(TEXT("Migration bindet das ausgewaehlte Streitkraeftepaket"),
+		Migrated.ForcePackageId == Forces.PackageId && Migrated.ForcePackageRevision == Forces.PackageRevision);
+	TestTrue(TEXT("Migration vergibt explizite Gliederungsreferenzen"),
+		Migrated.Formations.ContainsByPredicate([&Forces](const FMilStrategicFormation& Formation)
+		{
+			return Formation.StructureDefinitionId == Forces.Structures[0].Id;
+		}) && !Migrated.Formations.ContainsByPredicate([](const FMilStrategicFormation& Formation)
+		{
+			return Formation.StructureDefinitionId.IsNone();
+		}));
+	TestTrue(TEXT("Zeit, Position und laufender Auftrag bleiben verlustfrei erhalten"),
+		LegacyFormation && MigratedFormation && Migrated.CurrentTime == Legacy.CurrentTime
+		&& MigratedFormation->MovementState == LegacyFormation->MovementState
+		&& MigratedFormation->Order.RouteNodeIds == LegacyFormation->Order.RouteNodeIds
+		&& MigratedFormation->Order.SegmentIndex == LegacyFormation->Order.SegmentIndex
+		&& FMath::IsNearlyEqual(MigratedFormation->Order.SegmentProgressKm,
+			LegacyFormation->Order.SegmentProgressKm)
+		&& FMath::IsNearlyEqual(MigratedFormation->Position.Latitude, LegacyFormation->Position.Latitude)
+		&& FMath::IsNearlyEqual(MigratedFormation->Position.Longitude, LegacyFormation->Position.Longitude));
+	TestTrue(TEXT("Ereignisse bleiben verlustfrei erhalten"), Migrated.Events.Num() == Legacy.Events.Num()
+		&& Migrated.Events.Last().EventType == TEXT("MigrationMarker")
+		&& Migrated.Events.Last().Message == TEXT("WK2-Migrationsmarker"));
+
+	FString MigratedJson;
+	TestTrue(TEXT("migrierter Spielstand wird serialisiert"), Migrated.ToJsonString(MigratedJson, &Error));
+	FMilStrategicForcePackage WrongRevision = Forces;
+	WrongRevision.PackageRevision = TEXT("wrong-revision");
+	FMilWorldMapSession Rejected;
+	TestFalse(TEXT("Format-4-Spielstand mit falscher Paketrevision wird abgelehnt"),
+		FMilWorldMapSession::FromJsonString(MigratedJson, Document, WrongRevision, Rejected, &Error));
 	return true;
 }
 

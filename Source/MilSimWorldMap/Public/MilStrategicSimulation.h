@@ -1,16 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilStrategicForces.h"
 #include "MilWorldMapData.h"
 #include "MilStrategicSimulation.generated.h"
-
-UENUM(BlueprintType)
-enum class EMilStrategicEchelon : uint8
-{
-	Battalion,
-	Brigade,
-	Division
-};
 
 UENUM(BlueprintType)
 enum class EMilStrategicMovementState : uint8
@@ -42,6 +35,7 @@ struct MILSIMWORLDMAP_API FMilStrategicFormation
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StructureDefinitionId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StateId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicEchelon Echelon = EMilStrategicEchelon::Battalion;
@@ -68,11 +62,13 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 3;
+	static constexpr int32 LatestFormatVersion = 4;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString MapPackageRevision;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ForcePackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ForcePackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
@@ -90,6 +86,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);
 	bool AddFictionalTrainingOverlay(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const;
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		TArray<FString>& OutErrors) const;
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
@@ -107,12 +105,18 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilInfrastructureCondition Condition, double RemainingCapacityFactor, double RestorationHours,
 		const FString& Reason, FName ControllerStateId = NAME_None);
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
+	bool MigrateToLatest(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage* Forces,
+		FString* OutError = nullptr);
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicMovementState State);

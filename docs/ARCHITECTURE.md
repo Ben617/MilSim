@@ -86,6 +86,15 @@ fiktive Übungsanspruch, die Übungskontrolle und die freie Übungsfront liegen 
 fiktional markiert. `MoveFrontPoint` revisioniert Sessiongeometrie; das statische Paket bleibt unverändert.
 Persistiert werden Paketbindung und dynamischer Zustand, nicht Regionen, anerkannte Grenzen oder Verkehrsgraph.
 
+WK3-M1: `FMilStrategicForcePackage` ist der zweite statische, textbasierte Vertrag neben dem Kartenpaket. Er
+enthält Quellen, Qualitätsstatus, Akteure, wiederverwendbare `FMilForceStructureDefinition`-Sollstrukturen,
+`FMilStrategicFormationDefinition`-Hierarchien und ID-Aliase. Seine Validierung löst Karten-, Quellen-, Struktur-,
+Akteurs-, Standort- und Eltern-/Kindreferenzen auf und meldet alle gefundenen Inkonsistenzen in einem Lauf.
+`FMilWorldMapSession` Format 4 speichert nur die Paketbindung und den dynamischen Zustand; jede
+`FMilStrategicFormation` referenziert eine Strukturdefinition. Beim Laden alter WK2-Sessions wird zunächst
+transaktional migriert und danach gegen Karte und optional das konkrete Streitkräftepaket validiert. Das Modul
+bleibt unabhängig von `MilSimGame`; taktische Vorlagen sind lediglich stabile Namen im Datensatz.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -91,6 +91,16 @@ Abschlusslage verwendet standardmäßig zwei ausdrücklich fiktive Übungsstreit
 synthetische Truppenwerte bleiben sichtbar getrennt. Vor WK3-M1 stehen sechs Entscheidungen in §16; ohne Änderung
 gelten die dort empfohlenen Varianten.
 
+**WK3-M1 abgeschlossen 2026-11-02 – Datenvertrag und Migration:** Das neue textbasierte
+`FMilStrategicForcePackage` trennt statische Akteure, Gliederungen und Formationen vom dynamischen Sessionzustand,
+bindet sie an Kartenpaket und Revision und prüft Quellen, Qualitätsstatus, stabile IDs, Aliase, Referenzen und
+Hierarchie. Sessionformat 4 bindet zusätzlich das Streitkräftepaket; alte WK2-Spielstände aus Format 3 erhalten
+deterministisch eine explizite Gliederungsreferenz, ohne Zeit, Position, laufenden Auftrag oder Ereignisse zu
+verlieren. Das ausdrücklich fiktive Testpaket umfasst zwei Akteure, zwei Strukturen und drei Formationen. Laden
+und Validieren dauert `0,874 ms` bei `< 1.000 ms` Budget. Build, 26/26 Weltkartentests und die vollständige
+reguläre Suite mit 147/147 Tests sind grün (0 fehlgeschlagen, 0 nicht ausgeführt). Keine Binärassets geändert.
+Nächster Schritt: WK3-M2 – strategische Akteure.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

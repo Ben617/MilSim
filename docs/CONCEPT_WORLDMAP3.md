@@ -331,7 +331,7 @@ Verbindliche automatische Prüfungen:
 
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
-| **WK3-M1 Datenvertrag und Migration** | Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs, Bindung an Kartenpaket, Sessionformat 4, WK2-Migration | synthetische Pakete laden; Fehler vollständig melden; WK2-Spielstand verlustfrei migrieren |
+| **WK3-M1 Datenvertrag und Migration – umgesetzt 2026-11-02** | Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs, Bindung an Kartenpaket, Sessionformat 4, WK2-Migration | synthetische Pakete laden; Fehler vollständig melden; WK2-Spielstand verlustfrei migrieren |
 | **WK3-M2 Strategische Akteure** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
 | **WK3-M3 Gliederungsdefinitionen** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
 | **WK3-M4 Persistente Streitkräftehierarchie** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
@@ -342,6 +342,20 @@ Verbindliche automatische Prüfungen:
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäre Unreal-Assets werden nur verwendet, wenn eine
 textbasierte oder skriptgenerierte Lösung sachlich ungeeignet ist; jede Binäränderung wird in
 `docs/BINARY_CHANGES.md` mit Zeitpunkt, Werkzeug, Grund und Merge-Hinweis protokolliert.
+
+### 13.1 Umsetzungsstand WK3-M1
+
+`FMilStrategicForcePackage` liegt als eigenständiger, versionierter JSON-Datenvertrag im Modul
+`MilSimWorldMap`. Er enthält Quellenmanifest, Qualitätsstatus, stabile Aliasregeln, strategische Akteure,
+wiederverwendbare Gliederungsdefinitionen und dauerhafte Formationsdefinitionen. Der Validator sammelt Fehler
+für Paket-/Kartenbindung, Quellen, IDs, Referenzen und zyklische oder inkonsistente Hierarchien vollständig ein.
+
+`FMilWorldMapSession` verwendet Format 4 und referenziert Karten- und Streitkräftepaket jeweils mit ID und
+Revision. Laufzeitformationen tragen eine explizite `StructureDefinitionId`; Spielstände aus Format 1 bis 3
+werden vor der Validierung migriert. Der Format-3-Test belegt, dass ID, Weltzeit, Position, laufender Auftrag,
+Segmentfortschritt und Ereignisse unverändert erhalten bleiben. Das synthetische Paket
+`WK3_TestForces.json` ist ausdrücklich fiktiv und dient nur der automatischen technischen Abnahme. Build,
+26/26 Weltkartentests und die vollständige reguläre `MilSim.`-Suite mit 147/147 Tests sind grün.
 
 ## 14. Nicht Bestandteil von WK3
 

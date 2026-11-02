@@ -170,6 +170,12 @@ technischen Akteurscontroller ein. Politik, Ressourcenfluss, belastbare reale Ei
 bleiben gemäß Versionsplan in 0.5.3 bis 0.5.6. Vor WK3-M1 sind die sechs Umfangsentscheidungen in §16 zu bestätigen;
 ohne Abweichung gelten die empfohlenen sicheren Standardannahmen.
 
+**Umsetzung 2026-11-02:** WK3-M1 „Datenvertrag und Migration“ ist abgeschlossen. Das versionierte
+Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs und Aliase, Bindung an das Kartenpaket, Sessionformat 4
+und die verlustfreie WK2-Migration sind implementiert und automatisch geprüft. Als Nächstes folgt WK3-M2
+„Strategische Akteure“: Pilotstaaten, Übungsseiten, Führung und Steuerungsart werden als dynamisch nutzbare
+Akteursebene ergänzt, ohne Staatsgebiet und tatsächliche Kontrolle zu vermischen.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

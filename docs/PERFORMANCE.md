@@ -41,6 +41,13 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (WK3-M1 Datenvertrag, 2026-11-02)
+
+Das synthetische Paket mit zwei Akteuren, zwei Gliederungsdefinitionen und drei Formationen wird im
+Development-Editor-Build aus JSON geladen, vollständig validiert und einem JSON-Roundtrip unterzogen. Budget für
+Laden und Validieren: `< 1.000 ms`; gemessen wurden **0,874 ms**. Der gesamte Automationstest
+`MilSim.WorldMap.WK3.ForcePackage` liegt einschließlich Roundtrip, Alias- und Negativprüfungen bei `8,35 ms`.
+
 ## Stand der Budgets (WK2-M7 regionaler Vertical-Slice, 2026-11-02)
 
 Gemessen im Development-Editor-Build auf dem realen Mitteleuropa-Pilotpaket mit 249 Knoten und 482 Kanten:
