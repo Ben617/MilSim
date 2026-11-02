@@ -5,7 +5,7 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-02, Kapitel UT abgeschlossen** (Tag `unittactics`, Branch `korrekturen-ortschaft-wasser`).
+Stand: **2026-11-02, Kapitel UT abgeschlossen** (Tag `unittactics`, Branch `korrekturen-ortschaft-wasser`); offen: sieben Spieltest-Befunde der dritten Runde.
 
 ### Abstandspruefung der Ortschaft (Befund „Gebäude stehen ineinander")
 
@@ -24,6 +24,22 @@ Durchdringung durchgelassen (ein Kreis kennt keine Drehung).
   das zweite fiel beim Setzen weg
 - Drei neue Tests: reine Funktion, **alle Ortschaftsbausteine** (so fällt der nächste Datenfehler sofort auf),
   dicht besiedelte Welt
+
+### Offen: Spieltest-Befunde dritte Runde (Benutzer, 2026-11-02)
+
+Sieben Befunde aus dem Spieltest nach Kapitel UT, **noch nicht bearbeitet**. Vollständig mit Belegen und
+Vermutungen in `docs/CONCEPT_CORRECTIONS.md` §5 (S3-1 bis S3-7): Fahrzeug fährt nach dem Absitzen weiter,
+Soldaten hängen beim Absitzen am Fahrzeug, Bauvorschau bleibt nach Abbruch stehen, Pioniere können nicht
+bauen, Einheiten umgehen das Wasser weiterhin nicht (**zweites Mal gemeldet**), Gebäude besetzen lässt den
+Soldaten draußen, Wege und Straßen liegen in Gebäuden, schweben und sind nicht durchgängig.
+
+**Leitvermutung, zuerst zu messen:** Zwei davon (Bauen, Wasser) könnten **eine** Ursache haben – in der zur
+Laufzeit erzeugten Welt entsteht das Navmesh nur um die Rufer (`NavInvokerRadius` 600 m). Wo keins liegt,
+scheitert die Bauplatzprüfung, und die Wegsuche fällt auf die gerade Linie zurück, die durch den See führt
+(„Kein Navigationspfad gefunden – direkte Linie als Rückfall" steht im Protokoll der Sitzung).
+
+Vier weitere Themen hat der Benutzer zum **Vormerken** genannt (Spezialisierung aus JSON, Modelle, Geräusche,
+Erfahrung): `docs/ROADMAP.md`, Abschnitt „Vorgemerkt".
 
 ### Kapitel UT abgeschlossen, UT-M12 (Rückmeldung an den Spieler)
 

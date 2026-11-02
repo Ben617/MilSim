@@ -101,7 +101,30 @@ Stand: 2026-10-13. **Abgeschlossen** (K-M1 … K-M7, Tag `corrections`, Ergebnis
 - **Sichtbarkeit Logistik und Nahkampf** (Sichttest 2026-10-19: „kann ich nicht sehen“): Beladung/Ausgabe/Instandsetzung als Symbole oder Text über Fahrzeugen und Verbänden, Ereignismeldungen im HUD (z. B. „Logistiktrupp versorgt Zug 1“), Fortschrittsbalken; Nahkampf: Markierung des Ansturms (Linie Angreifer → Ziel), Ergebnis als kurze Einblendung.
 - **Taktik nacharbeiten** (Sichttest 2026-10-19: „Ansatz ist gut, muss später nachgearbeitet werden“) – Details beim Benutzer erfragen.
 
-Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden Sichttests (Taktik- und Nahkampfkapitel) oder bekannten Grenzen (Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Minimap ohne Zoom/ausblenden, Fight-p99 knapp über 8 ms).
+### Spieltest-Befunde dritte Runde (Benutzer, 2026-11-02) – noch nicht bearbeitet
+
+Sieben Befunde mit Bildern. Was aus dem Protokoll der Sitzung (`Saved/Logs/MilSim.log`, 19:18–19:49) schon
+belegt ist, steht dabei; alles andere ist **Vermutung** und muss erst gemessen werden.
+
+| # | Befund | Was das Protokoll zeigt | Vermutung |
+|---|---|---|---|
+| S3-1 | Nach dem Absitzen fährt das Fahrzeug sinnlos umher | – | Das Fahrzeug behält seinen Fahrauftrag, obwohl die Besatzung abgesessen ist |
+| S3-2 | Soldaten bleiben beim Absitzen am Fahrzeug hängen | – | Absitzpunkt liegt in der Fahrzeugkollision oder außerhalb des Navmesh |
+| S3-3 | Abgebrochener Bau: die Bauvorschau bleibt stehen | – | Der Abbruch löscht den Vorschauzustand im Spieler-Controller nicht |
+| S3-4 | Pioniere können nicht bauen – „ungültig: außerhalb des begehbaren Geländes" auf freiem Feld | im Spieltest kein einziger Bauauftrag angekommen (nur Vorschau) | In der zur Laufzeit erzeugten Welt entsteht das Navmesh **nur um die Rufer** (`bStreamTerrain`, `NavInvokerRadius` 600 m); wo keiner ist, gibt es keins – und `CanPlaceArea` verlangt es für Mitte **und** vier Ecken |
+| S3-5 | Einheiten umgehen das Wasser weiterhin nicht (**zweites Mal gemeldet**) | „Kein Navigationspfad gefunden – direkte Linie als Rückfall" | Dieselbe Wurzel wie S3-4: Ohne Navmesh greift der Rückfall auf die gerade Linie, und die geht durch den See. `PlanAroundWater` hängt am Weg, nicht am Rückfall |
+| S3-6 | Gebäude besetzen: der Soldat bleibt draußen stehen; der Suchalgorithmus für den Platz im Gebäude ist nicht nachvollziehbar | Befehl **wird angenommen** („Bauernhaus (34): 1 Soldaten besetzen, 19 Plätze frei gewesen"), dreimal hintereinander versucht | Der Platz wird vergeben, aber der Weg dorthin scheitert (Eingang, Navmesh im Gebäude) |
+| S3-7 | Wege und Straßen: in Gebäuden erzeugt, nicht auf Bodenhöhe, nicht durchgängig | – | Weltgenerator: Straßen werden vor den Gebäuden gesetzt und nicht gegeneinander geprüft; Höhe aus dem Relief fehlt oder wird nach dem Setzen nicht nachgezogen |
+
+**Was daran zusammenhängt:** S3-4 und S3-5 haben vermutlich **eine** Ursache – ein Navmesh, das nur um die
+Rufer herum entsteht. Das ist kein Fehler des Streamings (es soll so sein), sondern einer der Annahme: Bauen,
+Wegsuche und Wasserumgehung verlassen sich darauf, dass überall ein Navmesh liegt. Das ist zuerst zu messen –
+wenn es stimmt, ist es **eine** Korrektur statt zweier.
+
+S3-7 berührt den Weltgenerator und damit möglicherweise den Zweig `weltkarte`; vor dem Anfassen abstimmen.
+
+Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden Sichttests
+(Taktik- und Nahkampfkapitel) oder bekannten Grenzen (Fahrzeuge weichen sich nicht aus, Ausrichten am Platz auf der Stelle, Minimap ohne Zoom/ausblenden, Fight-p99 knapp über 8 ms).
 
 ## 6. Meilensteine und offene Entscheidungen
 

@@ -138,6 +138,18 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 | P7-M5 Optimierung | große Schlachten, Budgets aus Phase 3 halten |
 | P7-M6 Abschluss | Tag `phase-7` |
 
+## Vorgemerkt (Benutzer, 2026-11-02) – noch nicht eingeplant
+
+Vier Themen, die der Benutzer beim Spieltest genannt hat. Sie sind **aufgenommen, nicht terminiert**; die
+Reihenfolge bestimmt er später.
+
+| Thema | Was damit gemeint ist | Woran es anschließt |
+|---|---|---|
+| **Spezialisierung von Fahrzeugen und Soldaten** | unterschiedliche Modelle und Länder mit eigenen Werten, **aus JSON importierbar** | Data Assets gibt es (`UMilVehicleDefinition`, `UMilUnitDefinition`); neu ist der Import aus JSON und die Gliederung nach Ländern. Passt zum Grundsatz „datengetrieben ohne Sonderwerte im Kerncode" aus `docs/VISION_LONGTERM.md` |
+| **Grafische Darstellung (Modelle)** | echte Modelle statt der heutigen Platzhalterkörper | Darstellungsschicht (`MilRepresentation*`), heute Quader und Zylinder |
+| **Geräusche** | Schuss, Fahrzeug, Sprache, Umgebung | bisher nichts vorhanden |
+| **Erfahrung von Soldaten** | über das heutige Maß hinaus | `MilExperience` gibt es seit N-M2 (fünf Stufen, Faktoren auf Reaktion, Treffsicherheit, Moral). **Was genau fehlt, ist beim Benutzer zu erfragen** |
+
 **Multiplayer** ist in keiner Phase vorgesehen; Vorbereitung und offene Arbeiten in `docs/MULTIPLAYER.md`.
 
 ## Langfristige Spielvision (Benutzer 2026-10-24) – `docs/VISION_LONGTERM.md`
