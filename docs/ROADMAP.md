@@ -204,6 +204,12 @@ Steuerungs- und Datenstatus sind sichtbar. Berechtigungsprüfungen trennen `Huma
 und Reserve. Die KI ordnet nur deterministische Verlegungen an. Als Nächstes folgt WK3-M7 „Regionaler Staaten-/
 Streitkräfte-Slice“ mit 50 Bedienverbänden, 500er Tick, 2.000er Hierarchie und End-to-End-Abnahme.
 
+**Umsetzung 2026-11-03:** WK3-M7 und damit WK3 sind abgeschlossen. Der Regionaldatensatz umfasst zehn
+Staatsakteure, zwei fiktive Übungsseiten und 50 bedienbare Formationen. End-to-End-Persistenz, 500er Tick,
+2.000er Hierarchie und Sichttest-Checkliste sind abgenommen; die Budgets werden deutlich eingehalten. Die nächste
+noch zu konzipierende Weltkartenphase ist Version 0.5.3 „Internationales Politiksystem“ mit Beziehungen,
+Bündnissen, Neutralität, Spannungen, Konflikten, Krieg/Frieden sowie Zugangs- und Durchmarschrechten.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

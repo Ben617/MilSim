@@ -114,13 +114,16 @@ TArray<const FMilStrategicFormationDefinition*> FMilStrategicForcePackage::GetCh
 TArray<FName> FMilStrategicForcePackage::BuildFormationHierarchy(FName ActorId) const
 {
 	TArray<FName> Result;
+	TMap<FName, const FMilStrategicFormationDefinition*> ById;
+	ById.Reserve(Formations.Num());
+	for (const FMilStrategicFormationDefinition& Formation : Formations) ById.Add(Formation.Id, &Formation);
 	TFunction<void(const FMilStrategicFormationDefinition&)> Append;
-	Append = [this, &Result, &Append](const FMilStrategicFormationDefinition& Formation)
+	Append = [&ById, &Result, &Append](const FMilStrategicFormationDefinition& Formation)
 		{
 			Result.Add(Formation.Id);
-			for (const FMilStrategicFormationDefinition* Child : GetChildFormations(Formation.Id))
+			for (FName ChildId : Formation.ChildFormationIds)
 			{
-				if (Child) Append(*Child);
+				if (const FMilStrategicFormationDefinition* const* Child = ById.Find(ChildId)) Append(**Child);
 			}
 		};
 	for (const FMilStrategicFormationDefinition* Root : GetRootFormations(ActorId))

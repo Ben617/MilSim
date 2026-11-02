@@ -337,7 +337,7 @@ Verbindliche automatische Prüfungen:
 | **WK3-M4 Persistente Streitkräftehierarchie – umgesetzt 2026-11-02** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
 | **WK3-M5 Personal, Ausrüstung und Reserve – umgesetzt 2026-11-02** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
 | **WK3-M6 Bedienung und technischer Akteurscontroller – umgesetzt 2026-11-02** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
-| **WK3-M7 Regionaler Staaten-/Streitkräfte-Slice** | zehn Staatsakteure, zwei ausdrücklich fiktive vollständige Übungsstreitkräfte, 50 Bedienverbände, 500er Tick, 2.000er Hierarchie, Persistenz und Dokumentation | End-to-End-Test; Budgets; vollständige `MilSim.`-Suite; Sichttest-Checkliste |
+| **WK3-M7 Regionaler Staaten-/Streitkräfte-Slice – umgesetzt 2026-11-03** | zehn Staatsakteure, zwei ausdrücklich fiktive vollständige Übungsstreitkräfte, 50 Bedienverbände, 500er Tick, 2.000er Hierarchie, Persistenz und Dokumentation | End-to-End-Test; Budgets; vollständige `MilSim.`-Suite; Sichttest-Checkliste |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäre Unreal-Assets werden nur verwendet, wenn eine
 textbasierte oder skriptgenerierte Lösung sachlich ungeeignet ist; jede Binäränderung wird in
@@ -429,6 +429,21 @@ abgewiesen. Der technische Akteurscontroller ordnet mit stabil sortierten Format
 höchstens die angeforderte Zahl tatsächlich routbarer Straßenverlegungen an. Er erzeugt nur als `AIOrder`
 gekennzeichnete Ereignisse und besitzt keine Diplomatie- oder Gefechtslogik. Build und 7/7 gezielte WK3-Tests sind
 grün; keine Binärassets wurden geändert.
+
+### 13.7 Umsetzungsstand WK3-M7
+
+Der deklarative Hierarchieausbau erzeugt reproduzierbar 50 bedienbare Formationen: je Übungsseite eine Division,
+zwei Brigaden und 22 Bataillone. Zehn reale Pilotstaaten bleiben reine strategische Staatsakteure; die beiden
+vollständigen Kräfte sind ausdrücklich fiktive Übungsseiten. Der Generator bindet seine Quelle per SHA-256 und
+sein `--check`-Modus bestätigt die versionierte JSON-Ausgabe bytegenau.
+
+Der End-to-End-Test wählt einen Akteur, löst eine alte Formations-ID auf, verlegt und unterstellt den Verband,
+serialisiert den dynamischen Zustand und lädt ihn streng gegen unverändertes Karten- und Streitkräftepaket. Der
+Spielstand enthält keine statischen Akteurs-, Struktur- oder Formationsdefinitionen. Ein ID-Index macht den
+Hierarchieaufbau linear. Gemessen wurden 0,078 ms Suche, 0,452 ms für 2.000 Formationen, 0,144 ms je Tick mit 500
+Formationen und 220,166 ms für den validierten 500er Session-Roundtrip (0,90 MB JSON). Build, 8/8 WK3-Tests und
+die vollständige reguläre `MilSim.`-Suite mit 153/153 Tests sind grün. Die manuelle Abnahme steht in
+`docs/WK3_M7_SIGHT_TEST.md`; keine Binärassets wurden geändert.
 
 ## 14. Nicht Bestandteil von WK3
 

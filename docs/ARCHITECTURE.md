@@ -131,6 +131,13 @@ Objektzeiger in die Simulation zu tragen. `IssueTechnicalActorOrders` ist ein de
 Controller für routierbare Zielverlegungen. Er kennt weder Diplomatie noch Gefechtsauslösung und bleibt damit ein
 technischer Akteurscontroller statt einer Politik- oder Kriegs-KI.
 
+WK3-M7: `worldmap_exercise_hierarchy.json` bleibt die kleine, prüfbare Basis und deklariert zusätzlich den
+regionalen Ausbau. Das Exportwerkzeug materialisiert daraus 50 fiktive Formationsdefinitionen und aktualisiert
+Eltern-/Kindreferenzen deterministisch. `BuildFormationHierarchy` baut pro Aufruf einen ID-Index und traversiert
+anschließend die geordneten Kind-IDs in O(n), wodurch auch 2.000 Formationen innerhalb des UI-Budgets bleiben.
+Die Session persistiert weiterhin nur veränderlichen Zustand und Paketbindung; statische Akteure, Sollstrukturen
+und Formationsdefinitionen bleiben im versionierten Streitkräftepaket.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -902,7 +902,7 @@ bool FMilWorldMapForceHierarchyTest::RunTest(const FString& Parameters)
 		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
 		return true;
 	}
-	TestEqual(TEXT("zwei fiktive Hierarchien enthalten vierzehn Formationen"), Forces.Formations.Num(), 14);
+	TestEqual(TEXT("zwei fiktive Hierarchien enthalten fuenfzig Bedienformationen"), Forces.Formations.Num(), 50);
 	const TArray<const FMilStrategicFormationDefinition*> BlueRoots =
 		Forces.GetRootFormations(TEXT("actor:exercise:blue"));
 	const TArray<const FMilStrategicFormationDefinition*> RedRoots =
@@ -913,8 +913,8 @@ bool FMilWorldMapForceHierarchyTest::RunTest(const FString& Parameters)
 		BlueRoots.Num() == 1 && RedRoots.Num() == 1
 		&& BlueRoots[0]->Echelon == EMilStrategicEchelon::Division
 		&& RedRoots[0]->Echelon == EMilStrategicEchelon::Division);
-	TestTrue(TEXT("jede Hierarchie enthaelt Division, zwei Brigaden und vier Bataillone"),
-		BlueTree.Num() == 7 && RedTree.Num() == 7
+	TestTrue(TEXT("jede Hierarchie enthaelt Division, zwei Brigaden und zweiundzwanzig Bataillone"),
+		BlueTree.Num() == 25 && RedTree.Num() == 25
 		&& BlueTree[0] == TEXT("formation:exercise:blue:1-division")
 		&& RedTree[0] == TEXT("formation:exercise:red:2-division"));
 	TestTrue(TEXT("alte Formations-ID wird explizit aufgeloest"),
@@ -928,7 +928,7 @@ bool FMilWorldMapForceHierarchyTest::RunTest(const FString& Parameters)
 
 	FMilWorldMapSession Session;
 	Session.InitializeFormationsFromPackage(Map, Forces);
-	TestEqual(TEXT("Karte materialisiert dieselben vierzehn stabilen Formations-IDs"),
+	TestEqual(TEXT("Karte materialisiert dieselben fuenfzig stabilen Formations-IDs"),
 		Session.Formations.Num(), Forces.Formations.Num());
 	TSet<FName> HierarchyIds;
 	HierarchyIds.Append(BlueTree);
@@ -1179,6 +1179,140 @@ bool FMilWorldMapActorControllerTest::RunTest(const FString& Parameters)
 		TEXT("Automation"), &Error);
 	TestEqual(TEXT("Observer-Controller bleibt inaktiv"), AI_A.IssueTechnicalActorOrders(
 		Map, Forces, TEXT("actor:exercise:red"), Goals, 4, 37), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRegionalForcesSliceTest, "MilSim.WorldMap.WK3.RegionalForcesSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRegionalForcesSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("regionaler Slice enthaelt zehn Staatsakteure"),
+		Forces.Actors.FilterByPredicate([](const FMilStrategicActorDefinition& Actor)
+		{
+			return Actor.Kind == EMilStrategicActorKind::State;
+		}).Num(), 10);
+	TestEqual(TEXT("regionaler Slice enthaelt zwei ausdruecklich fiktive Uebungsakteure"),
+		Forces.Actors.FilterByPredicate([](const FMilStrategicActorDefinition& Actor)
+		{
+			return Actor.Kind == EMilStrategicActorKind::ExerciseSide
+				&& Actor.DataQuality == EMilStrategicDataQuality::Fictional;
+		}).Num(), 2);
+	TestEqual(TEXT("regionaler Slice enthaelt 50 bedienbare Formationen"), Forces.Formations.Num(), 50);
+
+	const double SearchStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < 100; ++Iteration)
+	{
+		Forces.SearchFormations(TEXT("UebBtl"), TEXT("actor:exercise:blue"), NAME_None, 20);
+	}
+	const double AverageSearchMs = (FPlatformTime::Seconds() - SearchStart) * 10.0;
+	AddInfo(FString::Printf(TEXT("WK3-M7 Formationssuche, Mittelwert: %.3f ms"), AverageSearchMs));
+	TestTrue(FString::Printf(TEXT("Formationssuche bleibt unter 5 ms: %.3f ms"), AverageSearchMs),
+		AverageSearchMs < 5.0);
+
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	TestTrue(TEXT("Spieler waehlt die fiktive blaue Seite"), Session.SetActorControlMode(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, TEXT("M7 End-to-End"), &Error));
+	const TArray<FMilStrategicFormationSearchResult> Found = Forces.SearchFormations(
+		TEXT("formation:exercise:blue:old-111-battalion"), TEXT("actor:exercise:blue"));
+	TestTrue(TEXT("Spieler findet Formation ueber stabile Aliasauflosung"),
+		Found.Num() == 1 && Session.FindFormation(Found[0].FormationId));
+	const FName FormationId = Found.IsEmpty() ? NAME_None : Found[0].FormationId;
+	const FMilStrategicFormation* BeforeOrder = Session.FindFormation(FormationId);
+	bool bMoved = false;
+	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
+	{
+		if (BeforeOrder && Node.Id != BeforeOrder->CurrentNodeId && Session.IssueControlledMove(
+			Map, Forces, FormationId, Node.Id, EMilTransportMode::Road, EMilStrategicControlMode::Human))
+		{
+			bMoved = true;
+			break;
+		}
+	}
+	TestTrue(TEXT("Spieler verlegt die gefundene Formation auf realem Verkehrsgraph"), bMoved);
+	TestTrue(TEXT("Spieler unterstellt die Formation temporaer einer anderen Brigade"), Session.SetOperationalParent(
+		Forces, FormationId, TEXT("formation:exercise:blue:12-brigade"), TEXT("M7 End-to-End"), &Error));
+
+	FString Json;
+	TestTrue(TEXT("regionaler Zustand wird gespeichert"), Session.ToJsonString(Json, &Error));
+	TestTrue(TEXT("Session dupliziert keine statischen Akteurs- oder Strukturdefinitionen"),
+		!Json.Contains(TEXT("\"actors\"")) && !Json.Contains(TEXT("\"structures\""))
+		&& !Json.Contains(TEXT("\"formationDefinitions\"")));
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("regionaler Zustand wird streng gegen beide Pakete geladen"),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Loaded, &Error));
+	const FMilStrategicFormation* LoadedFormation = Loaded.FindFormation(FormationId);
+	TestTrue(TEXT("Auswahlidentitaet, Auftrag, Unterstellung und Steuerung ueberstehen den Roundtrip"),
+		LoadedFormation && LoadedFormation->FormationDefinitionId == FormationId
+		&& LoadedFormation->MovementState == EMilStrategicMovementState::Moving
+		&& LoadedFormation->OperationalParentFormationId == TEXT("formation:exercise:blue:12-brigade")
+		&& Loaded.FindActorState(TEXT("actor:exercise:blue"))
+		&& Loaded.FindActorState(TEXT("actor:exercise:blue"))->ControlMode == EMilStrategicControlMode::Human);
+
+	FMilStrategicForcePackage StressHierarchy;
+	StressHierarchy.Formations.Reserve(2000);
+	FMilStrategicFormationDefinition& Root = StressHierarchy.Formations.AddDefaulted_GetRef();
+	Root.Id = TEXT("formation:stress:root");
+	Root.ActorId = TEXT("actor:stress");
+	for (int32 BrigadeIndex = 0; BrigadeIndex < 10; ++BrigadeIndex)
+	{
+		FMilStrategicFormationDefinition& Brigade = StressHierarchy.Formations.AddDefaulted_GetRef();
+		Brigade.Id = FName(*FString::Printf(TEXT("formation:stress:brigade:%02d"), BrigadeIndex));
+		Brigade.ActorId = Root.ActorId;
+		Brigade.ParentFormationId = Root.Id;
+		Root.ChildFormationIds.Add(Brigade.Id);
+	}
+	for (int32 BattalionIndex = 0; BattalionIndex < 1989; ++BattalionIndex)
+	{
+		const int32 ParentIndex = 1 + BattalionIndex % 10;
+		FMilStrategicFormationDefinition& Battalion = StressHierarchy.Formations.AddDefaulted_GetRef();
+		Battalion.Id = FName(*FString::Printf(TEXT("formation:stress:battalion:%04d"), BattalionIndex));
+		Battalion.ActorId = Root.ActorId;
+		Battalion.ParentFormationId = StressHierarchy.Formations[ParentIndex].Id;
+		StressHierarchy.Formations[ParentIndex].ChildFormationIds.Add(Battalion.Id);
+	}
+	const double HierarchyStart = FPlatformTime::Seconds();
+	TArray<FName> StressTree;
+	for (int32 Iteration = 0; Iteration < 20; ++Iteration)
+		StressTree = StressHierarchy.BuildFormationHierarchy(TEXT("actor:stress"));
+	const double AverageHierarchyMs = (FPlatformTime::Seconds() - HierarchyStart) * 50.0;
+	AddInfo(FString::Printf(TEXT("WK3-M7 Hierarchieaufbau, 2000 Formationen: %.3f ms"), AverageHierarchyMs));
+	TestEqual(TEXT("Hierarchieaufbau erreicht alle 2000 Formationen"), StressTree.Num(), 2000);
+	TestTrue(FString::Printf(TEXT("2000er Hierarchie bleibt unter 20 ms: %.3f ms"), AverageHierarchyMs),
+		AverageHierarchyMs < 20.0);
+
+	FMilWorldMapSession ScaleSession;
+	const int32 IssuedOrders = ScaleSession.InitializeRegionalSlice(Map, 500, 500);
+	TestEqual(TEXT("500 Lastformationen erhalten einen Pilotauftrag"), IssuedOrders, 500);
+	const double TickStart = FPlatformTime::Seconds();
+	for (int32 Step = 0; Step < 100; ++Step) ScaleSession.AdvanceHours(Map, 0.1);
+	const double AverageTickMs = (FPlatformTime::Seconds() - TickStart) * 10.0;
+	AddInfo(FString::Printf(TEXT("WK3-M7 strategischer Tick, 500 Formationen: %.3f ms"), AverageTickMs));
+	TestTrue(FString::Printf(TEXT("500er Tick bleibt unter 2 ms: %.3f ms"), AverageTickMs), AverageTickMs < 2.0);
+	const double PersistenceStart = FPlatformTime::Seconds();
+	FString ScaleJson;
+	FMilWorldMapSession ScaleLoaded;
+	const bool bScaleRoundTrip = ScaleSession.ToJsonString(ScaleJson, &Error)
+		&& FMilWorldMapSession::FromJsonString(ScaleJson, Map, ScaleLoaded, &Error);
+	const double PersistenceMs = (FPlatformTime::Seconds() - PersistenceStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK3-M7 500er Session-Roundtrip: %.3f ms, %.2f MB JSON"),
+		PersistenceMs, ScaleJson.Len() / (1024.0 * 1024.0)));
+	TestTrue(TEXT("500er Session besteht den Roundtrip"), bScaleRoundTrip && ScaleLoaded.Formations.Num() == 500);
+	TestTrue(FString::Printf(TEXT("500er Session-Roundtrip bleibt unter 1 s: %.3f ms"), PersistenceMs),
+		PersistenceMs < 1000.0);
 	return true;
 }
 

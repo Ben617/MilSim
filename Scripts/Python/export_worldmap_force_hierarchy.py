@@ -11,6 +11,47 @@ from pathlib import Path
 SOURCE_ID = "source:wk3-exercise-hierarchy"
 
 
+def expand_regional_slice(source: dict) -> list[dict]:
+    """Materialisiert den deklarativen M7-Ausbau ohne staatenbezogene Kernlogik."""
+    formations = [dict(item) for item in source["formations"]]
+    by_id = {item["id"]: item for item in formations}
+    expansion = source.get("regionalExpansion")
+    if not expansion:
+        return formations
+    for side in expansion["sides"]:
+        for offset in range(expansion["additionalBattalionsPerSide"]):
+            number = side["numberStart"] + offset
+            formation_id = f"{side['idPrefix']}{number}-battalion"
+            parent_id = side["parentFormationIds"][offset % len(side["parentFormationIds"])]
+            parent = by_id[parent_id]
+            parent["childFormationIds"] = list(parent["childFormationIds"])
+            parent["childFormationIds"].append(formation_id)
+            formation = {
+                "id": formation_id,
+                "displayName": f"{number}. {side['displaySuffix']}",
+                "shortName": f"{number} {side['shortSuffix']}",
+                "actorId": side["actorId"],
+                "structureId": side["structureIds"][offset % len(side["structureIds"])],
+                "echelon": "Battalion",
+                "parentFormationId": parent_id,
+                "childFormationIds": [],
+                "homeNodeId": side["homeNodeIds"][offset % len(side["homeNodeIds"])],
+                "status": "Training",
+                "activatedDate": "2026-01-01",
+                "disbandedDate": "",
+                "revision": 1,
+                "revisionHistory": [],
+                "dataQuality": "Fictional",
+                "sourceId": SOURCE_ID,
+            }
+            formations.append(formation)
+            by_id[formation_id] = formation
+    expected = expansion["targetFormationCount"]
+    if len(formations) != expected:
+        raise ValueError(f"Regionalausbau erzeugt {len(formations)} statt {expected} Formationen")
+    return formations
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser()
@@ -25,7 +66,8 @@ def main() -> None:
     source_hash = hashlib.sha256(source_bytes).hexdigest().upper()
     source = json.loads(source_bytes.decode("utf-8"))
     package = json.loads(args.base_package.read_text(encoding="utf-8"))
-    package["packageRevision"] = "wk3-m4-hierarchy-" + source_hash[:12].lower()
+    formations = expand_regional_slice(source)
+    package["packageRevision"] = "wk3-m7-regional-" + source_hash[:12].lower()
     package["sources"] = [item for item in package["sources"] if item["id"] != SOURCE_ID]
     package["sources"].append({
         "id": SOURCE_ID,
@@ -42,7 +84,7 @@ def main() -> None:
     package["idAliases"] = [
         item for item in package["idAliases"] if not item["legacyId"].startswith("formation:exercise:")
     ] + source["idAliases"]
-    package["formations"] = source["formations"]
+    package["formations"] = formations
     serialized = json.dumps(package, ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if not args.output.exists() or args.output.read_text(encoding="utf-8") != serialized:
@@ -50,7 +92,7 @@ def main() -> None:
         print(f"Hierarchieexport ist reproduzierbar und aktuell: {args.output}")
     else:
         args.output.write_text(serialized, encoding="utf-8")
-        print(f"Exportiert: {len(source['formations'])} Formationen -> {args.output}")
+        print(f"Exportiert: {len(formations)} Formationen -> {args.output}")
     print(f"SHA-256 Hierarchiequelle: {source_hash}")
 
 

@@ -48,6 +48,22 @@ Development-Editor-Build aus JSON geladen, vollständig validiert und einem JSON
 Laden und Validieren: `< 1.000 ms`; gemessen wurden **0,874 ms**. Der gesamte Automationstest
 `MilSim.WorldMap.WK3.ForcePackage` liegt einschließlich Roundtrip, Alias- und Negativprüfungen bei `8,35 ms`.
 
+## Stand der Budgets (WK3-M7 regionaler Streitkräfte-Slice, 2026-11-03)
+
+Gemessen im Development-Editor-Build auf dem Mitteleuropa-Pilotpaket; Testname
+`MilSim.WorldMap.WK3.RegionalForcesSlice`:
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| Formationssuche im 50er Paket | `< 5 ms` | **0,078 ms** |
+| Hierarchiebaum mit 2.000 Formationen | `< 20 ms` | **0,452 ms** |
+| strategischer Tick mit 500 Formationen | `< 2 ms` im Mittel | **0,144 ms** |
+| 500er Session serialisieren, laden und validieren | `< 1.000 ms` | **220,166 ms** |
+
+Der 500er JSON-Zustand belegt 0,90 MB. Die statischen Akteurs-, Struktur- und Formationsdefinitionen werden nicht
+in der Session dupliziert. Der Hierarchieaufbau verwendet einen temporären ID-Index statt einer quadratischen
+Kindersuche.
+
 ## Stand der Budgets (WK2-M7 regionaler Vertical-Slice, 2026-11-02)
 
 Gemessen im Development-Editor-Build auf dem realen Mitteleuropa-Pilotpaket mit 249 Knoten und 482 Kanten:

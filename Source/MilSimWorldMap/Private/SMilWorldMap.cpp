@@ -537,10 +537,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		Session.AddFictionalTrainingOverlay(Document);
 		SelectedActorId = TEXT("actor:exercise:blue");
 		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
-			TEXT("WK3-M6 Standardsteuerung"));
+			TEXT("WK3-M7 Standardsteuerung"));
 		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
-			TEXT("WK3-M6 technischer Controller"));
-		Status = FString::Printf(TEXT("WK3-M6: %d Akteure, %d Formationen, %d Sollstrukturen."),
+			TEXT("WK3-M7 technischer Controller"));
+		Status = FString::Printf(TEXT("WK3-M7: %d Akteure, %d bedienbare Formationen, %d Sollstrukturen; fiktive Uebungskraefte."),
 			ForcePackage.Actors.Num(), Session.Formations.Num(), ForcePackage.Structures.Num());
 	}
 	else

@@ -1,5 +1,25 @@
 {
-  "_comment": "Ausdruecklich fiktive WK3-M4-Uebungshierarchie. Reale Ortsnamen sind nur vorhandene Kartenreferenzen.",
+  "_comment": "Ausdruecklich fiktive WK3-M7-Uebungshierarchie. Reale Ortsnamen sind nur vorhandene Kartenreferenzen.",
+  "regionalExpansion": {
+    "targetFormationCount": 50,
+    "additionalBattalionsPerSide": 18,
+    "sides": [
+      {
+        "actorId": "actor:exercise:blue", "idPrefix": "formation:exercise:blue:", "numberStart": 1301,
+        "displaySuffix": "Übungsbataillon Blau", "shortSuffix": "UebBtl B",
+        "parentFormationIds": ["formation:exercise:blue:11-brigade", "formation:exercise:blue:12-brigade"],
+        "homeNodeIds": ["node:place:1159151353", "node:place:1159140675", "node:place:1159149871", "node:place:1159151529"],
+        "structureIds": ["structure:tactical:pz-gren-btl", "structure:tactical:pz-btl"]
+      },
+      {
+        "actorId": "actor:exercise:red", "idPrefix": "formation:exercise:red:", "numberStart": 2301,
+        "displaySuffix": "Übungsbataillon Rot", "shortSuffix": "UebBtl R",
+        "parentFormationIds": ["formation:exercise:red:21-brigade", "formation:exercise:red:22-brigade"],
+        "homeNodeIds": ["node:place:1159147229", "node:place:1159142043", "node:place:1159142001", "node:place:1159151613"],
+        "structureIds": ["structure:tactical:pz-gren-btl", "structure:tactical:pz-btl"]
+      }
+    ]
+  },
   "actors": [
     {
       "id": "actor:exercise:blue", "kind": "ExerciseSide", "stateId": "", "displayName": "Übungsseite Blau", "shortName": "BLUEX",

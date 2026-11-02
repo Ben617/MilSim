@@ -143,6 +143,16 @@ Controller erteilt deterministische, begrenzte Straßenverlegungen und erzeugt w
 Build und 7/7 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M7 – regionaler
 Staaten-/Streitkräfte-Slice mit 50 Bedienverbänden, Skalenprüfung, Persistenz und Sichttest.
 
+**WK3-M7 und damit WK3 abgeschlossen 2026-11-03 – regionaler Staaten-/Streitkräfte-Slice:** Zehn
+Staatsakteure und zwei ausdrücklich fiktive Übungsseiten bilden einen reproduzierbaren Regionaldatensatz mit 50
+bedienbaren Formationen. Der End-to-End-Test deckt Akteurswahl, Alias-Suche, Verlegung, operative Unterstellung und
+strikten Session-Roundtrip ohne statische Datenduplikation ab. Messwerte: Suche 0,078 ms, 2.000er Hierarchie
+0,452 ms, 500er Tick 0,144 ms und 500er Session-Roundtrip 220,166 ms (0,90 MB). Build, 8/8 WK3-Tests und die
+vollständige reguläre `MilSim.`-Suite mit 153/153 Tests (0 fehlgeschlagen, 0 nicht ausgeführt) sind grün. Ein
+vorheriger LOD-Messausreißer bestand isoliert mit 3,64 ms und im Gesamtlauf. Sichttest:
+`docs/WK3_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Als nächste Konzeptphase folgt gemäß Versionsplan 0.5.3
+das internationale Politiksystem; es ist nicht Teil von WK3.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

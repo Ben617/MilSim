@@ -178,3 +178,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Suche, UI-Auswahl, Berechtigungsgrenze und Controller gemeinsam übernehmen. Karte und
   Hierarchie müssen dieselbe `FormationId` behalten; Controllerereignisse dürfen keine Diplomatie- oder
   Gefechtssemantik erhalten.
+
+## 2026-11-03 – WK3-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_force_hierarchy.py`; reines Python/JSON ohne Unreal-Editor.
+- **Warum:** Der regionale Slice, 50 fiktive Formationen, Skalierungstests und Sichttest sind vollständig
+  textbasiert beziehungsweise in C++ umsetzbar.
+- **Merge-Hinweis:** Quelle, Exportskript, generiertes Streitkräftepaket und linearen Hierarchieaufbau gemeinsam
+  übernehmen. Nach Konflikten Struktur- und Hierarchieexport mit `--check` prüfen. Keine `.uasset`- oder
+  `.umap`-Datei auswählen.
