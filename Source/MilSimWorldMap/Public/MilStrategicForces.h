@@ -23,6 +23,15 @@ enum class EMilStrategicActorKind : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMilStrategicControlMode : uint8
+{
+	Human,
+	AI,
+	Observer,
+	Inactive
+};
+
+UENUM(BlueprintType)
 enum class EMilStrategicDomain : uint8
 {
 	Land,
@@ -40,6 +49,19 @@ enum class EMilStrategicEchelon : uint8
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLeadershipPosition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Title;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString HolderName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Since;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicActorDefinition
 {
 	GENERATED_BODY()
@@ -51,6 +73,9 @@ struct MILSIMWORLDMAP_API FMilStrategicActorDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ShortName;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName CapitalNodeId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bPlayable = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicControlMode> AllowedControlModes;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicLeadershipPosition> Leadership;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> StrategicGoalProfileIds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
 };

@@ -92,8 +92,37 @@ bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray
 		}
 		if (Actor.Kind == EMilStrategicActorKind::State && !Map.FindState(Actor.StateId))
 			OutErrors.Add(FString::Printf(TEXT("Staatsakteur %s verweist auf unbekannten Staat"), *Actor.Id.ToString()));
+		if (Actor.Kind != EMilStrategicActorKind::State && !Actor.StateId.IsNone())
+			OutErrors.Add(FString::Printf(TEXT("Nichtstaatlicher Akteur %s darf kein Staatsgebiet beanspruchen"), *Actor.Id.ToString()));
 		if (!Actor.CapitalNodeId.IsNone() && !Map.FindNode(Actor.CapitalNodeId))
 			OutErrors.Add(FString::Printf(TEXT("Akteur %s verweist auf unbekannten Hauptstadtknoten"), *Actor.Id.ToString()));
+		TSet<EMilStrategicControlMode> ControlModes;
+		for (EMilStrategicControlMode Mode : Actor.AllowedControlModes)
+		{
+			if (ControlModes.Contains(Mode) || (!Actor.bPlayable && Mode == EMilStrategicControlMode::Human))
+				OutErrors.Add(FString::Printf(TEXT("Akteur %s besitzt ungueltige oder doppelte Steuerungsart"), *Actor.Id.ToString()));
+			ControlModes.Add(Mode);
+		}
+		if (Actor.AllowedControlModes.IsEmpty())
+			OutErrors.Add(FString::Printf(TEXT("Akteur %s besitzt keine erlaubte Steuerungsart"), *Actor.Id.ToString()));
+		TSet<FName> LeadershipIds;
+		for (const FMilStrategicLeadershipPosition& Position : Actor.Leadership)
+		{
+			if (!HasStableNamespace(Position.Id) || LeadershipIds.Contains(Position.Id) || Position.Title.IsEmpty()
+				|| !SourceIds.Contains(Position.SourceId))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Akteur %s besitzt ungueltige Fuehrungsposition %s"),
+					*Actor.Id.ToString(), *Position.Id.ToString()));
+			}
+			LeadershipIds.Add(Position.Id);
+		}
+		TSet<FName> GoalProfileIds;
+		for (FName ProfileId : Actor.StrategicGoalProfileIds)
+		{
+			if (!HasStableNamespace(ProfileId) || GoalProfileIds.Contains(ProfileId))
+				OutErrors.Add(FString::Printf(TEXT("Akteur %s besitzt ungueltige Zielprofilreferenz"), *Actor.Id.ToString()));
+			GoalProfileIds.Add(ProfileId);
+		}
 		ObjectIds.Add(Actor.Id);
 		ActorIds.Add(Actor.Id);
 	}

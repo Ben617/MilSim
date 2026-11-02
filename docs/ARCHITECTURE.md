@@ -95,6 +95,13 @@ Akteurs-, Standort- und Eltern-/Kindreferenzen auf und meldet alle gefundenen In
 transaktional migriert und danach gegen Karte und optional das konkrete Streitkräftepaket validiert. Das Modul
 bleibt unabhängig von `MilSimGame`; taktische Vorlagen sind lediglich stabile Namen im Datensatz.
 
+WK3-M2: `FMilStrategicActorDefinition` beschreibt staatliche, koalitionäre oder fiktive Übungsakteure mit
+Hauptstadtknoten, Führungsrollen, Zielprofilreferenzen und erlaubten Steuerungsarten. Der veränderliche
+`FMilStrategicActorState` liegt dagegen in Sessionformat 5. `SetActorControlMode` prüft die Berechtigung gegen die
+statische Definition; `GetControlledInfrastructureIds` leitet Kontrolle aus den dynamischen
+`FMilInfrastructureStatus`-Datensätzen ab. Dadurch bleibt tatsächliche Kontrolle technisch und fachlich von
+anerkanntem Staatsgebiet und administrativer Geometrie getrennt.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

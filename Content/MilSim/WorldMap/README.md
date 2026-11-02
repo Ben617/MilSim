@@ -67,3 +67,8 @@ reale Mitteleuropa-Pilotpaket. Optionale Beziehungen werden im strikten JSON-Sch
 Der Datensatz prüft Quellen- und Qualitätsangaben, stabile Aliasauflösung, Akteurs-/Struktur-/Formationsreferenzen,
 eine Brigade mit zwei Bataillonen sowie die Migration alter WK2-Sessions. Statische Definitionen verbleiben im
 Paket; der Spielstand speichert nur Paket-ID/-Revision, `StructureDefinitionId` und den dynamischen Zustand.
+
+`WK3_CentralEuropeForces.json` bindet die zehn realen Kartenstaaten an strategische Akteurs-IDs und vorhandene
+Hauptstadtknoten. Es enthält keine reale Truppenlage und keine Namen amtierender Personen. Die generische
+Führungsrolle und die Zielprofilreferenz sind als `Derived` markiert. Tatsächliche Infrastrukturkontrolle bleibt
+im Sessionzustand und kann deshalb von Staatsgebiet und Verwaltungsgrenzen abweichen.

@@ -1,0 +1,93 @@
+{
+  "formatVersion": 1,
+  "packageId": "force-package:central-europe-pilot",
+  "packageRevision": "wk3-m2",
+  "referenceDate": "2022-06-02",
+  "mapPackageId": "package:central-europe-pilot",
+  "compatibleMapRevisions": ["wk2-m5-natural-earth-ca96624a-tol-0.015"],
+  "sources": [
+    {
+      "id": "source:wk3-central-europe-actor-mapping",
+      "title": "WK3 pilot actor mapping derived from the pinned WK2 map package",
+      "license": "Project-internal derived metadata; geographic source remains Natural Earth Public Domain",
+      "sourceUrl": "project://MilSim/WorldMap/WK3_CentralEuropeForces",
+      "dataDate": "2022-06-02",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "idAliases": [],
+  "actors": [
+    {
+      "id": "actor:state:at", "kind": "State", "stateId": "state:at", "displayName": "Österreich", "shortName": "AT",
+      "capitalNodeId": "node:place:1159151563", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:at:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:at:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:be", "kind": "State", "stateId": "state:be", "displayName": "Belgien", "shortName": "BE",
+      "capitalNodeId": "node:place:1159151465", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:be:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:be:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:ch", "kind": "State", "stateId": "state:ch", "displayName": "Schweiz", "shortName": "CH",
+      "capitalNodeId": "node:place:1159149737", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:ch:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:ch:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:cz", "kind": "State", "stateId": "state:cz", "displayName": "Tschechien", "shortName": "CZ",
+      "capitalNodeId": "node:place:1159151359", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:cz:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:cz:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:de", "kind": "State", "stateId": "state:de", "displayName": "Deutschland", "shortName": "DE",
+      "capitalNodeId": "node:place:1159151529", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:de:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:de:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:dk", "kind": "State", "stateId": "state:dk", "displayName": "Dänemark", "shortName": "DK",
+      "capitalNodeId": "node:place:1159151437", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:dk:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:dk:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:fr", "kind": "State", "stateId": "state:fr", "displayName": "Frankreich", "shortName": "FR",
+      "capitalNodeId": "node:place:1159151613", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:fr:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:fr:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:lu", "kind": "State", "stateId": "state:lu", "displayName": "Luxemburg", "shortName": "LU",
+      "capitalNodeId": "node:place:1159146437", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:lu:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:lu:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:nl", "kind": "State", "stateId": "state:nl", "displayName": "Niederlande", "shortName": "NL",
+      "capitalNodeId": "node:place:1159151519", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:nl:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:nl:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:pl", "kind": "State", "stateId": "state:pl", "displayName": "Polen", "shortName": "PL",
+      "capitalNodeId": "node:place:1159151299", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:state:pl:strategic-command", "title": "Staatliche strategische Führung", "holderName": "", "since": "", "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"}],
+      "strategicGoalProfileIds": ["goal-profile:state:pl:default"], "dataQuality": "Derived", "sourceId": "source:wk3-central-europe-actor-mapping"
+    }
+  ],
+  "structures": [],
+  "formations": []
+}

@@ -30,6 +30,18 @@
       "shortName": "NM",
       "capitalNodeId": "Nordstadt",
       "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [
+        {
+          "id": "leadership:state:nordmark:strategic-command",
+          "title": "Fiktive strategische Fuehrung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-fictional-fixture"
+        }
+      ],
+      "strategicGoalProfileIds": ["goal-profile:state:nordmark:default"],
       "dataQuality": "Fictional",
       "sourceId": "source:wk3-fictional-fixture"
     },
@@ -41,6 +53,18 @@
       "shortName": "BLUEX",
       "capitalNodeId": "MitteKnoten",
       "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [
+        {
+          "id": "leadership:exercise:blue:command",
+          "title": "Fiktive Uebungsleitung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-fictional-fixture"
+        }
+      ],
+      "strategicGoalProfileIds": ["goal-profile:exercise:blue:default"],
       "dataQuality": "Fictional",
       "sourceId": "source:wk3-fictional-fixture"
     }

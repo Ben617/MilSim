@@ -72,6 +72,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	ControlAreas = Map.ControlAreas;
 	BoundaryRevisions = Map.BoundaryRevisions;
 	InfrastructureStates.Reset();
+	ActorStates.Reset();
 	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
 	{
 		FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
@@ -106,6 +107,25 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 		Formation.Position = Node.Position;
 		Formation.CurrentNodeId = Node.Id;
 		Formation.SpeedKph = 30.0 + (Index % 4) * 5.0;
+	}
+}
+
+void FMilWorldMapSession::InitializeActorStates(const FMilStrategicForcePackage& Forces,
+	EMilStrategicControlMode DefaultMode)
+{
+	ActorStates.Reset();
+	for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
+	{
+		FMilStrategicActorState& State = ActorStates.AddDefaulted_GetRef();
+		State.ActorId = Actor.Id;
+		State.ControlMode = Actor.AllowedControlModes.Contains(DefaultMode)
+			? DefaultMode
+			: (Actor.AllowedControlModes.IsEmpty() ? EMilStrategicControlMode::Inactive : Actor.AllowedControlModes[0]);
+		State.ActiveGoalProfileId = Actor.StrategicGoalProfileIds.IsEmpty()
+			? NAME_None
+			: Actor.StrategicGoalProfileIds[0];
+		State.ChangedAt = CurrentTime;
+		State.ChangeReason = TEXT("Akteurszustand initialisiert");
 	}
 }
 
@@ -327,6 +347,24 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Streitkraeftepaket oder eine andere Revision"));
 	}
+	TSet<FName> ActorIds;
+	for (const FMilStrategicActorState& State : ActorStates)
+	{
+		const FMilStrategicActorDefinition* Actor = Forces.FindActor(State.ActorId);
+		if (!Actor || ActorIds.Contains(State.ActorId) || !Actor->AllowedControlModes.Contains(State.ControlMode)
+			|| State.ChangedAt.GetTicks() <= 0
+			|| (!State.ActiveGoalProfileId.IsNone()
+				&& !Actor->StrategicGoalProfileIds.Contains(State.ActiveGoalProfileId)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Akteurszustand: %s"), *State.ActorId.ToString()));
+		}
+		ActorIds.Add(State.ActorId);
+	}
+	for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
+	{
+		if (!ActorIds.Contains(Actor.Id))
+			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Akteur %s"), *Actor.Id.ToString()));
+	}
 	for (const FMilStrategicFormation& Formation : Formations)
 	{
 		if (!Forces.FindStructure(Formation.StructureDefinitionId))
@@ -401,6 +439,10 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			if (Formation.StructureDefinitionId.IsNone()) Formation.StructureDefinitionId = MigratedStructureId;
 		}
 	}
+	if (FormatVersion <= 4 && Forces)
+	{
+		InitializeActorStates(*Forces);
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }
@@ -413,6 +455,52 @@ FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id)
 const FMilStrategicFormation* FMilWorldMapSession::FindFormation(FName Id) const
 {
 	return Formations.FindByPredicate([Id](const FMilStrategicFormation& Formation) { return Formation.Id == Id; });
+}
+
+FMilStrategicActorState* FMilWorldMapSession::FindActorState(FName Id)
+{
+	return ActorStates.FindByPredicate([Id](const FMilStrategicActorState& State) { return State.ActorId == Id; });
+}
+
+const FMilStrategicActorState* FMilWorldMapSession::FindActorState(FName Id) const
+{
+	return ActorStates.FindByPredicate([Id](const FMilStrategicActorState& State) { return State.ActorId == Id; });
+}
+
+bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
+	EMilStrategicControlMode Mode, const FString& Reason, FString* OutError)
+{
+	const FMilStrategicActorDefinition* Actor = Forces.FindActor(ActorId);
+	FMilStrategicActorState* State = FindActorState(ActorId);
+	if (!Actor || !State)
+	{
+		if (OutError) *OutError = TEXT("Strategischer Akteur oder Sitzungszustand fehlt");
+		return false;
+	}
+	if (!Actor->AllowedControlModes.Contains(Mode) || (Mode == EMilStrategicControlMode::Human && !Actor->bPlayable))
+	{
+		if (OutError) *OutError = TEXT("Steuerungsart ist fuer diesen Akteur nicht erlaubt");
+		return false;
+	}
+	State->ControlMode = Mode;
+	State->ChangedAt = CurrentTime;
+	State->ChangeReason = Reason;
+	return true;
+}
+
+TArray<FName> FMilWorldMapSession::GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,
+	FName ActorId, bool bTransportLinks) const
+{
+	TArray<FName> Result;
+	const FMilStrategicActorDefinition* Actor = Forces.FindActor(ActorId);
+	if (!Actor || Actor->Kind != EMilStrategicActorKind::State || Actor->StateId.IsNone()) return Result;
+	for (const FMilInfrastructureStatus& Status : InfrastructureStates)
+	{
+		if (Status.bTransportLink == bTransportLinks && Status.ControllerStateId == Actor->StateId)
+			Result.Add(Status.ObjectId);
+	}
+	Result.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	return Result;
 }
 
 bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
@@ -626,7 +714,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, true))
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;
@@ -646,7 +734,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, true))
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;

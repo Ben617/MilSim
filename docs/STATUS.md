@@ -101,6 +101,14 @@ und Validieren dauert `0,874 ms` bei `< 1.000 ms` Budget. Build, 26/26 Weltkarte
 reguläre Suite mit 147/147 Tests sind grün (0 fehlgeschlagen, 0 nicht ausgeführt). Keine Binärassets geändert.
 Nächster Schritt: WK3-M2 – strategische Akteure.
 
+**WK3-M2 abgeschlossen 2026-11-02 – Strategische Akteure:** Alle zehn Staaten des realen Mitteleuropa-Pakets
+besitzen eine stabile Akteursdefinition mit Hauptstadt, quellengebundener Führungsrolle, Zielprofilreferenz und
+erlaubten Steuerungsarten. Sessionformat 5 persistiert `Human`, `AI`, `Observer` oder `Inactive` samt
+Änderungshinweis. Kontrollierte Knoten und Verkehrswege werden ausschließlich aus dem dynamischen
+Infrastrukturzustand abgeleitet; ein geprüfter Kontrollwechsel lässt Verwaltungsregion und Staatsgebiet
+unverändert. Build und 3/3 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M3 –
+Gliederungsdefinitionen.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

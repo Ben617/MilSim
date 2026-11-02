@@ -176,6 +176,11 @@ und die verlustfreie WK2-Migration sind implementiert und automatisch geprüft. 
 „Strategische Akteure“: Pilotstaaten, Übungsseiten, Führung und Steuerungsart werden als dynamisch nutzbare
 Akteursebene ergänzt, ohne Staatsgebiet und tatsächliche Kontrolle zu vermischen.
 
+**Umsetzung 2026-11-02:** WK3-M2 „Strategische Akteure“ ist abgeschlossen. Zehn Pilotstaaten, Hauptstadt- und
+Führungsreferenzen, erlaubte Steuerungsarten und dynamische Akteurszustände sind umgesetzt; Infrastrukturkontrolle
+wird aus der Session abgeleitet. Als Nächstes folgt WK3-M3 „Gliederungsdefinitionen“ mit einem reproduzierbaren,
+textbasierten Export der vorhandenen taktischen Organisationsvorlagen.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

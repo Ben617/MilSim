@@ -131,3 +131,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilStrategicForces`, Sessionformat 4, `WK3_TestForces.json` und die Migration gemeinsam
   übernehmen. Eine Format-4-Session ohne passende Paket-ID/-Revision oder Gliederungsreferenzen ist absichtlich
   ungültig; Build- und Testausgaben unter `Binaries/`, `Intermediate/` und `Saved/` bleiben ignoriert.
+
+## 2026-11-02 – WK3-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Arbeitsort:** isolierter Worktree `D:\MilSimClaude-Weltkarte`; der Haupt-Worktree blieb unverändert.
+- **Warum:** Akteursdefinitionen, Sessionzustand, Mitteleuropa-Pilotdaten und Tests sind vollständig C++, JSON
+  und Markdown.
+- **Merge-Hinweis:** Akteursfelder, Sessionformat 5 und `WK3_CentralEuropeForces.json` gemeinsam übernehmen.
+  Infrastrukturkontrolle nicht als Besitzliste in Akteur oder Kartenregion verschieben.

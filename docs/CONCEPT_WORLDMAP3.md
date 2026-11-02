@@ -332,7 +332,7 @@ Verbindliche automatische Prüfungen:
 | Meilenstein | Inhalt | Abnahme |
 |---|---|---|
 | **WK3-M1 Datenvertrag und Migration – umgesetzt 2026-11-02** | Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs, Bindung an Kartenpaket, Sessionformat 4, WK2-Migration | synthetische Pakete laden; Fehler vollständig melden; WK2-Spielstand verlustfrei migrieren |
-| **WK3-M2 Strategische Akteure** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
+| **WK3-M2 Strategische Akteure – umgesetzt 2026-11-02** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
 | **WK3-M3 Gliederungsdefinitionen** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
 | **WK3-M4 Persistente Streitkräftehierarchie** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
 | **WK3-M5 Personal, Ausrüstung und Reserve** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
@@ -356,6 +356,19 @@ werden vor der Validierung migriert. Der Format-3-Test belegt, dass ID, Weltzeit
 Segmentfortschritt und Ereignisse unverändert erhalten bleiben. Das synthetische Paket
 `WK3_TestForces.json` ist ausdrücklich fiktiv und dient nur der automatischen technischen Abnahme. Build,
 26/26 Weltkartentests und die vollständige reguläre `MilSim.`-Suite mit 147/147 Tests sind grün.
+
+### 13.2 Umsetzungsstand WK3-M2
+
+Die zehn Staaten des Mitteleuropa-Pilotpakets sind in `WK3_CentralEuropeForces.json` jeweils genau einem
+`State`-Akteur mit stabiler ID, Hauptstadt, quellengebundener Führungsrolle, Zielprofilreferenz und den erlaubten
+Steuerungsarten `Human`, `AI`, `Observer` und `Inactive` zugeordnet. Reale Amtsinhaber werden bewusst nicht
+gespeichert; die Rollen sind aus dem gepinnten Kartenstand abgeleitete Metadaten.
+
+`FMilStrategicActorState` hält Steuerungsart, aktives Zielprofil, Prioritäten und Änderungshinweis dynamisch in
+Sessionformat 5. Kontrollierte Infrastruktur wird über die `ControllerStateId` der vorhandenen
+`FMilInfrastructureStatus`-Datensätze ermittelt. Ein Kontrollwechsel verändert deshalb weder Staats-ID noch
+Geometrie einer Verwaltungsregion. Nicht erlaubte Steuerungsarten, fehlende Akteurszustände und unpassende
+Zielprofile werden beim Ändern beziehungsweise Laden abgelehnt.
 
 ## 14. Nicht Bestandteil von WK3
 

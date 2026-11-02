@@ -585,7 +585,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 4"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 5"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -691,7 +691,7 @@ bool FMilWorldMapWK2SessionMigrationTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("WK2-Spielstand wird mit Streitkraeftepaket migriert: %s"), *Error),
 		FMilWorldMapSession::FromJsonString(LegacyJson, Document, Forces, Migrated, &Error));
 	const FMilStrategicFormation* MigratedFormation = Migrated.FindFormation(TEXT("Bn.001"));
-	TestEqual(TEXT("Migration hebt Session auf Format 4"), Migrated.FormatVersion,
+	TestEqual(TEXT("Migration hebt Session auf das aktuelle Format"), Migrated.FormatVersion,
 		FMilWorldMapSession::LatestFormatVersion);
 	TestTrue(TEXT("Migration bindet das ausgewaehlte Streitkraeftepaket"),
 		Migrated.ForcePackageId == Forces.PackageId && Migrated.ForcePackageRevision == Forces.PackageRevision);
@@ -723,6 +723,86 @@ bool FMilWorldMapWK2SessionMigrationTest::RunTest(const FString& Parameters)
 	FMilWorldMapSession Rejected;
 	TestFalse(TEXT("Format-4-Spielstand mit falscher Paketrevision wird abgelehnt"),
 		FMilWorldMapSession::FromJsonString(MigratedJson, Document, WrongRevision, Rejected, &Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicActorsTest, "MilSim.WorldMap.WK3.StrategicActors",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicActorsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("alle zehn Pilotstaaten sind strategische Akteure"), Forces.Actors.Num(), 10);
+	TSet<FName> ActorStateIds;
+	for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
+	{
+		TestTrue(FString::Printf(TEXT("Akteur %s besitzt Staat, Hauptstadt, Fuehrung und Zielprofil"),
+			*Actor.Id.ToString()), Actor.Kind == EMilStrategicActorKind::State && Map.FindState(Actor.StateId)
+			&& Map.FindNode(Actor.CapitalNodeId) && !Actor.Leadership.IsEmpty()
+			&& !Actor.StrategicGoalProfileIds.IsEmpty());
+		ActorStateIds.Add(Actor.StateId);
+	}
+	TestEqual(TEXT("jeder Kartenstaat wird genau einmal abgebildet"), ActorStateIds.Num(), Map.States.Num());
+
+	FMilWorldMapSession Session;
+	Session.Initialize(Map, 0);
+	Session.ForcePackageId = Forces.PackageId;
+	Session.ForcePackageRevision = Forces.PackageRevision;
+	Session.InitializeActorStates(Forces);
+	TestEqual(TEXT("Session besitzt einen Zustand je Akteur"), Session.ActorStates.Num(), Forces.Actors.Num());
+	TestTrue(TEXT("menschliche Steuerung ist eine gepruefte Zustandsaenderung"), Session.SetActorControlMode(
+		Forces, TEXT("actor:state:de"), EMilStrategicControlMode::Human, TEXT("Automation"), &Error));
+	const FMilStrategicActorState* Germany = Session.FindActorState(TEXT("actor:state:de"));
+	TestTrue(TEXT("Steuerungsart und Aenderungsgrund werden persistiert"), Germany
+		&& Germany->ControlMode == EMilStrategicControlMode::Human && Germany->ChangeReason == TEXT("Automation"));
+
+	const TArray<FName> GermanNodesBefore = Session.GetControlledInfrastructureIds(
+		Forces, TEXT("actor:state:de"), false);
+	const TArray<FName> FrenchNodesBefore = Session.GetControlledInfrastructureIds(
+		Forces, TEXT("actor:state:fr"), false);
+	TestTrue(TEXT("Infrastrukturkontrolle wird aus Sessionzustaenden abgeleitet"), !GermanNodesBefore.IsEmpty()
+		&& !FrenchNodesBefore.IsEmpty());
+	FMilInfrastructureStatus* Reassigned = GermanNodesBefore.IsEmpty()
+		? nullptr
+		: Session.FindInfrastructureStatus(GermanNodesBefore[0], false);
+	const FMilInfrastructureNode* StaticNode = Reassigned ? Map.FindNode(Reassigned->ObjectId) : nullptr;
+	const FMilWorldMapRegion* StaticRegion = StaticNode ? Map.FindRegion(StaticNode->RegionId) : nullptr;
+	if (Reassigned) Reassigned->ControllerStateId = TEXT("state:fr");
+	TestTrue(TEXT("Kontrollwechsel verschiebt abgeleitete Infrastrukturmenge"),
+		Session.GetControlledInfrastructureIds(Forces, TEXT("actor:state:de"), false).Num()
+			== GermanNodesBefore.Num() - 1
+		&& Session.GetControlledInfrastructureIds(Forces, TEXT("actor:state:fr"), false).Num()
+			== FrenchNodesBefore.Num() + 1);
+	TestTrue(TEXT("Kontrollwechsel veraendert kein anerkanntes Staatsgebiet"),
+		StaticRegion && StaticRegion->StateId == TEXT("state:de"));
+
+	TArray<FString> ValidationErrors;
+	TestTrue(FString::Printf(TEXT("Akteurszustand ist gueltig: %s"),
+		*FString::Join(ValidationErrors, TEXT("; "))), Session.Validate(Map, Forces, ValidationErrors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("Akteurszustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(TEXT("Akteurszustand besteht den Session-Roundtrip"),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Loaded, &Error));
+	TestTrue(TEXT("menschliche Steuerung bleibt im Roundtrip erhalten"),
+		Loaded.FindActorState(TEXT("actor:state:de"))
+		&& Loaded.FindActorState(TEXT("actor:state:de"))->ControlMode == EMilStrategicControlMode::Human);
+
+	FMilStrategicForcePackage Restricted = Forces;
+	Restricted.Actors[4].AllowedControlModes = {EMilStrategicControlMode::Observer};
+	TestFalse(TEXT("nicht erlaubte Steuerungsart wird abgelehnt"), Loaded.SetActorControlMode(
+		Restricted, TEXT("actor:state:de"), EMilStrategicControlMode::AI, TEXT("Unzulaessig"), &Error));
 	return true;
 }
 
