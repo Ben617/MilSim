@@ -4,6 +4,7 @@
 #include "HAL/PlatformTime.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
+#include "MilWorldMapTools.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -654,6 +655,175 @@ bool FMilWorldMapStrategicScaleTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("500 Verbaende unter 2 ms je strategischem Tick: %.3f ms"), AverageTickMs), AverageTickMs < 2.0);
 	TArray<FString> Errors;
 	TestTrue(TEXT("Lastzustand bleibt gueltig"), Session.Validate(Document, Errors));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapSpatialIndexLodTest, "MilSim.WorldMap.WK2.SpatialIndexLOD",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapSpatialIndexLodTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	const FString Filename = FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json");
+	const double LoadStart = FPlatformTime::Seconds();
+	if (!FMilWorldMapDocument::LoadJsonFile(Filename, Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	const double LoadMilliseconds = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	TestTrue(FString::Printf(TEXT("Pilotpaket unter 2 s geladen: %.2f ms"), LoadMilliseconds), LoadMilliseconds < 2000.0);
+
+	FMilWorldMapSpatialIndex FineIndex(1.0);
+	FMilWorldMapSpatialIndex CoarseIndex(5.0);
+	FineIndex.Build(Document);
+	CoarseIndex.Build(Document);
+	TestTrue(TEXT("technischer Index enthaelt Zellen"), FineIndex.GetCellCount() > 0 && CoarseIndex.GetCellCount() > 0);
+	FMilGeoBounds PilotBounds;
+	PilotBounds.MinLatitude = 41.0;
+	PilotBounds.MaxLatitude = 58.5;
+	PilotBounds.MinLongitude = -6.0;
+	PilotBounds.MaxLongitude = 25.0;
+	const TArray<FMilSpatialFeatureRef> FineFeatures = FineIndex.Query(PilotBounds);
+	const TArray<FMilSpatialFeatureRef> CoarseFeatures = CoarseIndex.Query(PilotBounds);
+	TestTrue(TEXT("Zellgroesse aendert fachliche Ergebnismenge nicht"), FineFeatures == CoarseFeatures);
+	const FMilGeoCoordinate Munich(48.137, 11.575);
+	const FMilWorldMapRegion* IndexedRegion = FineIndex.FindRegionAt(Document, Munich);
+	const FMilWorldMapRegion* DirectRegion = Document.FindRegionAt(Munich);
+	TestTrue(TEXT("Index und fachliche Punktabfrage liefern dieselbe Region"), IndexedRegion && DirectRegion
+		&& IndexedRegion->Id == DirectRegion->Id && IndexedRegion->Id == TEXT("region:de:de-by"));
+
+	const double QueryStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < 200; ++Iteration) FineIndex.Query(FMilGeoBounds::Around(Munich, 0.5));
+	const double QueryAverageMs = (FPlatformTime::Seconds() - QueryStart) * 1000.0 / 200.0;
+	TestTrue(FString::Printf(TEXT("raeumliche Abfrage unter 1 ms: %.4f ms"), QueryAverageMs), QueryAverageMs < 1.0);
+
+	const FMilWorldMapViewMetrics World = MilSim::WorldMap::Tools::MeasureView(Document, FineIndex, PilotBounds, 0.5);
+	const FMilWorldMapViewMetrics Regional = MilSim::WorldMap::Tools::MeasureView(Document, FineIndex, PilotBounds, 1.0);
+	const FMilWorldMapViewMetrics Near = MilSim::WorldMap::Tools::MeasureView(Document, FineIndex, PilotBounds, 3.0);
+	const FMilWorldMapViewMetrics Repeated = MilSim::WorldMap::Tools::MeasureView(Document, FineIndex, PilotBounds, 1.0);
+	TestTrue(TEXT("LOD blendet mit zunehmender Naehe nur Details ein"), World.RegionCount <= Regional.RegionCount
+		&& Regional.RegionCount <= Near.RegionCount && World.NodeCount <= Regional.NodeCount
+		&& Regional.NodeCount <= Near.NodeCount && World.LinkCount <= Regional.LinkCount
+		&& Regional.LinkCount <= Near.LinkCount);
+	TestTrue(TEXT("LOD-Kennzahlen sind reproduzierbar"), Regional.Fingerprint == Repeated.Fingerprint
+		&& Regional.RegionCount == Repeated.RegionCount && Regional.NodeCount == Repeated.NodeCount
+		&& Regional.LinkCount == Repeated.LinkCount);
+	AddInfo(FString::Printf(TEXT("WK2-M6 LOD World/Regional/Near: Regionen %d/%d/%d, Knoten %d/%d/%d, Links %d/%d/%d"),
+		World.RegionCount, Regional.RegionCount, Near.RegionCount, World.NodeCount, Regional.NodeCount, Near.NodeCount,
+		World.LinkCount, Regional.LinkCount, Near.LinkCount));
+	const double ViewStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < 200; ++Iteration)
+		MilSim::WorldMap::Tools::MeasureView(Document, FineIndex, PilotBounds, 1.0);
+	const double ViewAverageMs = (FPlatformTime::Seconds() - ViewStart) * 1000.0 / 200.0;
+	TestTrue(FString::Printf(TEXT("Sichtbarkeits- und LOD-Planung unter 4 ms: %.4f ms"), ViewAverageMs), ViewAverageMs < 4.0);
+	FMilRouteRequest RouteRequest;
+	RouteRequest.FromNodeId = Document.TransportLinks[0].FromNodeId;
+	RouteRequest.ToNodeId = Document.TransportLinks[0].ToNodeId;
+	RouteRequest.AllowedModes.Add(Document.TransportLinks[0].Mode);
+	RouteRequest.bAllowModeChanges = false;
+	const double RouteStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < 100; ++Iteration)
+	{
+		FMilRouteResult RouteResult;
+		Document.FindRoute(RouteRequest, TArray<FMilInfrastructureStatus>(), RouteResult);
+	}
+	const double RouteAverageMs = (FPlatformTime::Seconds() - RouteStart) * 1000.0 / 100.0;
+	TestTrue(FString::Printf(TEXT("strategische Route unter 5 ms: %.4f ms"), RouteAverageMs), RouteAverageMs < 5.0);
+	AddInfo(FString::Printf(TEXT("WK2-M6 Budgets: Laden %.2f ms, Indexabfrage %.4f ms, LOD-Planung %.4f ms, Route %.4f ms"),
+		LoadMilliseconds, QueryAverageMs, ViewAverageMs, RouteAverageMs));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapSearchTest, "MilSim.WorldMap.WK2.Search",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapSearchTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	const TArray<FMilWorldMapSearchResult> Berlin = MilSim::WorldMap::Tools::Search(Document, TEXT("Berlin"));
+	const FMilWorldMapSearchResult* BerlinNode = Berlin.FindByPredicate([](const FMilWorldMapSearchResult& Result)
+	{
+		return Result.Kind == EMilWorldMapFeatureKind::InfrastructureNode && Result.DisplayName == TEXT("Berlin");
+	});
+	TestNotNull(TEXT("Namenssuche findet Berliner Infrastruktur neben der Verwaltungsregion"), BerlinNode);
+	const FName BerlinId = BerlinNode ? BerlinNode->Id : NAME_None;
+	const TArray<FMilWorldMapSearchResult> StableId = MilSim::WorldMap::Tools::Search(Document, BerlinId.ToString());
+	TestTrue(TEXT("Suche nach stabiler ID ist exakt"), !StableId.IsEmpty() && StableId[0].Id == BerlinId);
+	const TArray<FMilWorldMapSearchResult> SourceId = MilSim::WorldMap::Tools::Search(Document, TEXT("source:natural-earth-airports"), 5);
+	TestTrue(TEXT("Suche nach Quellen-ID liefert begrenzte Treffer"), SourceId.Num() == 5
+		&& SourceId.ContainsByPredicate([](const FMilWorldMapSearchResult& Result)
+		{
+			return Result.Kind == EMilWorldMapFeatureKind::InfrastructureNode;
+		}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPackageDiffTest, "MilSim.WorldMap.WK2.PackageDiff",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPackageDiffTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Before;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Before, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapDocument After = Before;
+	After.PackageRevision = TEXT("wk2-m6-diff-test");
+	After.Regions[0].Polygons[0].Outer.Points[0].Latitude += 0.01;
+	const FName LegacyRegionId = After.Regions[1].Id;
+	const FName CurrentRegionId(*FString::Printf(TEXT("%s:migrated"), *LegacyRegionId.ToString()));
+	After.Regions[1].Id = CurrentRegionId;
+	FMilWorldMapIdAlias& Alias = After.IdAliases.AddDefaulted_GetRef();
+	Alias.LegacyId = LegacyRegionId;
+	Alias.CurrentId = CurrentRegionId;
+	After.InfrastructureNodes[0].DisplayName += TEXT(" Test");
+	FMilInfrastructureNode AddedNode = After.InfrastructureNodes[0];
+	AddedNode.Id = TEXT("node:test:added");
+	After.InfrastructureNodes.Add(AddedNode);
+	After.TransportLinks.RemoveAt(After.TransportLinks.Num() - 1);
+	const FMilWorldMapPackageDiff Diff = MilSim::WorldMap::Tools::ComparePackages(Before, After);
+	TestEqual(TEXT("ein Objekt hinzugefuegt"), Diff.Added, 1);
+	TestEqual(TEXT("ein Objekt entfernt"), Diff.Removed, 1);
+	TestEqual(TEXT("eine Geometrie geaendert"), Diff.GeometryChanged, 1);
+	TestEqual(TEXT("ein Metadatensatz geaendert"), Diff.MetadataChanged, 1);
+	TestEqual(TEXT("eine ID explizit migriert"), Diff.IdMigrated, 1);
+	TestTrue(TEXT("Migrationsziel wird berichtet"), Diff.Changes.ContainsByPredicate([LegacyRegionId, CurrentRegionId](const FMilWorldMapPackageChange& Change)
+	{
+		return Change.ChangeType == EMilWorldMapChangeType::IdMigrated && Change.Id == LegacyRegionId && Change.NewId == CurrentRegionId;
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapImportReportTest, "MilSim.WorldMap.WK2.ImportReport",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapImportReportTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FMilWorldMapImportReport Report;
+	FString Error;
+	TestTrue(TEXT("Pilotpaket geladen"), FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error));
+	TestTrue(TEXT("maschinenlesbarer Importbericht geladen"), FMilWorldMapImportReport::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.import.json"), Report, &Error));
+	TArray<FString> Errors;
+	TestTrue(FString::Printf(TEXT("Importbericht stimmt mit Paket ueberein: %s"), *FString::Join(Errors, TEXT("; "))),
+		Report.ValidateAgainst(Document, Errors));
+	TestTrue(TEXT("Bericht enthaelt Quellenuebersicht, Warnungen und explizite Fehlerliste"),
+		Report.SourceFiles.Num() == 9 && Report.Warnings.Num() >= 2 && Report.Errors.IsEmpty());
+	Report.Counts[TEXT("transportLinks")] += 1;
+	TestFalse(TEXT("abweichende Objektzahl wird erkannt"), Report.ValidateAgainst(Document, Errors));
 	return true;
 }
 

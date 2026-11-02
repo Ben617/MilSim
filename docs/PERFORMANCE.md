@@ -41,6 +41,22 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (WK2-M6 skalierbare Weltkarte, 2026-11-02)
+
+Headless-Abnahme des realen Mitteleuropa-Pilotpakets im Development-Editor-Build. Der Automationstest wiederholt
+Indexabfragen, Sichtbarkeitsplanung und Routenwahl und prüft zusätzlich einen stabilen Kennzahlen-Fingerprint.
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| Paket laden und validieren | `< 2.000 ms` | **60,35 ms** |
+| räumliche Indexabfrage, Mittel aus 200 Läufen | `< 1 ms` | **0,0156 ms** |
+| Sichtbarkeit und LOD planen, Mittel | `< 4 ms` | **2,7132 ms** |
+| multimodale Route, Mittel | `< 5 ms` | **0,6711 ms** |
+
+Objektumfang Welt/Region/Nah: Regionen **10/218/218**, Infrastrukturknoten **33/60/249** und
+Verkehrsverbindungen **183/443/482**. Zwei Indizes mit unterschiedlicher technischer Zellgröße liefern dieselbe
+Objektmenge und dieselbe Region für München; damit ist die fachliche Unabhängigkeit von Indexzellen getestet.
+
 ## Stand der Budgets (W-M9 Abschluss Kapitel W, 2026-10-24)
 
 Neuer Testsatz **`MilSimPerf.World`**: Lastfälle auf der großen Karte `L_World_Brigade` (20 × 40 km, Relief,

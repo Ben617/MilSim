@@ -92,3 +92,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Python und JSON.
 - **Merge-Hinweis:** Paket, Importbericht, Importskript, Daten-/Sessionstructs und Tests gemeinsam übernehmen;
   Sessionformat 3 samt Migration nicht getrennt mergen. Rohdaten und Testberichte unter `Saved/` bleiben ignoriert.
+
+## 2026-11-02 – WK2-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Arbeitsort:** isolierter Worktree `D:\MilSimClaude-Weltkarte`; der parallel verwendete Haupt-Worktree und
+  dessen Branch wurden nicht verändert.
+- **Warum:** räumlicher Index, LOD, Labelpriorität, Layer, Suche, Paketvergleich, Importbericht und Tests sind
+  vollständig C++/Slate, Python, Markdown und JSON.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen. Importskript und Importbericht gemeinsam übernehmen;
+  technische Indexzellen niemals als fachliche Gebiete oder gespeicherten Sessionzustand mergen.

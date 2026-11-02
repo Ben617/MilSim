@@ -578,6 +578,11 @@ def main() -> None:
         "targetIsoA2": list(TARGET_ISO),
         "marineNames": sorted(MARINE_NAMES),
         "simplificationToleranceDegrees": args.tolerance,
+        "warnings": [
+            "Water links are reproducible strategic abstractions between nearby imported ports, not asserted shipping lanes.",
+            "Transport capacity classes, speeds and standard gauge are simulation assumptions, not official infrastructure ratings.",
+        ],
+        "errors": [],
         "counts": {
             "states": len(states),
             "admin0Regions": sum(region["level"] == 0 for region in regions),

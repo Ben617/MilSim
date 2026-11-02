@@ -64,6 +64,16 @@ Sessionformat 3 migriert ältere Spielstände. Build, 18/18 Weltkartentests und 
 298/298 Tests grün. Keine Binärassets geändert.
 Nächster Schritt: WK2-M6.
 
+**WK2-M6 abgeschlossen 2026-11-02:** nicht serialisierter räumlicher Index ohne fachliche Kachelabhängigkeit,
+drei reproduzierbare Darstellungs-LOD, kollisionsgeprüfte Beschriftungen, getrennte Verkehrs-Layer, indexierte
+Auswahl sowie Suche nach Namen, stabiler ID und Quell-ID. Paketvergleich meldet Objekt-, Geometrie-, Metadaten-
+und ID-Migrationsänderungen. Der Importbericht führt neun Quellenprüfsummen, Objektzahlen, Warnungen und Fehler
+und wird gegen das Paket geprüft. Pilotmessung: Laden `60,35 ms`, Indexabfrage `0,0156 ms`,
+Sichtbarkeits-/LOD-Planung `2,7132 ms`, Route `0,6711 ms`; LOD-Umfang Welt/Region/Nah:
+`10/218/218` Regionen, `33/60/249` Knoten, `183/443/482` Verbindungen. Build, 22/22 Weltkartentests und die
+vollständige reguläre Suite mit 302/302 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt).
+Keine Binärassets geändert. Nächster Schritt: WK2-M7.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

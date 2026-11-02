@@ -36,6 +36,11 @@
     "Øresund"
   ],
   "simplificationToleranceDegrees": 0.015,
+  "warnings": [
+    "Water links are reproducible strategic abstractions between nearby imported ports, not asserted shipping lanes.",
+    "Transport capacity classes, speeds and standard gauge are simulation assumptions, not official infrastructure ratings."
+  ],
+  "errors": [],
   "counts": {
     "states": 10,
     "admin0Regions": 10,

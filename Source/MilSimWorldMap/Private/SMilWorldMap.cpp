@@ -6,6 +6,7 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -35,6 +36,7 @@ void SMilWorldMapView::Construct(const FArguments& InArgs)
 {
 	Document = InArgs._Document;
 	OnSelectionChanged = InArgs._OnSelectionChanged;
+	SpatialIndex.Build(Document);
 	ResetView();
 }
 
@@ -48,6 +50,36 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	const FVector2D ViewSize = AllottedGeometry.GetLocalSize();
+	FMilGeoBounds VisibleBounds;
+	VisibleBounds.Include(ViewTransform.ScreenToGeo(FVector2D::ZeroVector, ViewSize));
+	VisibleBounds.Include(ViewTransform.ScreenToGeo(ViewSize, ViewSize));
+	TSet<FName> VisibleRegions;
+	TSet<FName> VisibleSeas;
+	TSet<FName> VisibleNodes;
+	TSet<FName> VisibleLinks;
+	TSet<FName> VisibleBoundaries;
+	for (const FMilSpatialFeatureRef& Ref : SpatialIndex.Query(VisibleBounds))
+	{
+		switch (Ref.Kind)
+		{
+		case EMilWorldMapFeatureKind::Region: VisibleRegions.Add(Ref.Id); break;
+		case EMilWorldMapFeatureKind::SeaArea: VisibleSeas.Add(Ref.Id); break;
+		case EMilWorldMapFeatureKind::InfrastructureNode: VisibleNodes.Add(Ref.Id); break;
+		case EMilWorldMapFeatureKind::TransportLink: VisibleLinks.Add(Ref.Id); break;
+		case EMilWorldMapFeatureKind::RecognizedBoundary: VisibleBoundaries.Add(Ref.Id); break;
+		default: break;
+		}
+	}
+	const EMilWorldMapDetailLevel DetailLevel = MilSim::WorldMap::Tools::DetailLevelForZoom(ViewTransform.Zoom);
+	struct FLabelCandidate
+	{
+		int32 Priority = 0;
+		FVector2D Position;
+		FString Text;
+		FSlateFontInfo Font;
+		FLinearColor Color = FLinearColor::White;
+	};
+	TArray<FLabelCandidate> Labels;
 	FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(),
 		FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, MapBackground);
 
@@ -88,6 +120,10 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 		};
 		for (const FMilTransportLink& Link : Document.TransportLinks)
 		{
+			const bool bModeVisible = Link.Mode == EMilTransportMode::Road ? bShowRoads
+				: Link.Mode == EMilTransportMode::Rail ? bShowRail
+				: Link.Mode == EMilTransportMode::Water ? bShowWaterways : true;
+			if (!VisibleLinks.Contains(Link.Id) || !bModeVisible || !MilSim::WorldMap::Tools::ShouldDraw(Link, DetailLevel)) continue;
 			const FMilInfrastructureNode* From = Document.FindNode(Link.FromNodeId);
 			const FMilInfrastructureNode* To = Document.FindNode(Link.ToNodeId);
 			if (!From || !To) continue;
@@ -112,6 +148,7 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 	{
 		for (const FMilWorldMapSeaArea& Sea : Document.SeaAreas)
 		{
+			if (!VisibleSeas.Contains(Sea.Id)) continue;
 			for (const FMilGeoPolygon& Polygon : Sea.Polygons)
 			{
 				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(Polygon.Outer.Points, ViewSize);
@@ -122,14 +159,17 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			}
 			if (ViewTransform.Zoom >= 0.8)
 			{
-				const FVector2D Label = ViewTransform.GeoToScreen(Sea.LabelPosition(), ViewSize);
-				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 4,
-					AllottedGeometry.ToOffsetPaintGeometry(Label), Sea.DisplayName,
-					FCoreStyle::GetDefaultFontStyle("Regular", 9), ESlateDrawEffect::None, FLinearColor(0.45f, 0.68f, 0.85f));
+				FLabelCandidate& Label = Labels.AddDefaulted_GetRef();
+				Label.Priority = 1200;
+				Label.Position = ViewTransform.GeoToScreen(Sea.LabelPosition(), ViewSize);
+				Label.Text = Sea.DisplayName;
+				Label.Font = FCoreStyle::GetDefaultFontStyle("Regular", 9);
+				Label.Color = FLinearColor(0.45f, 0.68f, 0.85f);
 			}
 		}
 		for (const FMilWorldMapRegion& Region : Document.Regions)
 		{
+			if (!VisibleRegions.Contains(Region.Id) || !MilSim::WorldMap::Tools::ShouldDraw(Region, DetailLevel)) continue;
 			for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
 			{
 				const TArray<FMilGeoCoordinate>* Outer = Region.OuterRing(PolygonIndex);
@@ -152,16 +192,19 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 					}
 				}
 			}
-			if (Region.AdministrativeLevel == 1 || ViewTransform.Zoom >= 1.35)
+			if (Region.AdministrativeLevel <= 1 || DetailLevel == EMilWorldMapDetailLevel::Near)
 			{
-				const FVector2D Label = ViewTransform.GeoToScreen(Region.LabelPosition(), ViewSize);
-				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 4, AllottedGeometry.ToOffsetPaintGeometry(Label + FVector2D(4.0, -8.0)),
-					Region.DisplayName, FCoreStyle::GetDefaultFontStyle(Region.AdministrativeLevel == 1 ? "Bold" : "Regular", 9),
-					ESlateDrawEffect::None, FLinearColor(0.86f, 0.88f, 0.9f));
+				FLabelCandidate& Label = Labels.AddDefaulted_GetRef();
+				Label.Priority = MilSim::WorldMap::Tools::LabelPriority(Region) + (Region.Id == SelectedRegionId ? 10000 : 0);
+				Label.Position = ViewTransform.GeoToScreen(Region.LabelPosition(), ViewSize) + FVector2D(4.0, -8.0);
+				Label.Text = Region.DisplayName;
+				Label.Font = FCoreStyle::GetDefaultFontStyle(Region.AdministrativeLevel <= 1 ? "Bold" : "Regular", 9);
+				Label.Color = FLinearColor(0.86f, 0.88f, 0.9f);
 			}
 		}
 		for (const FMilRecognizedBoundary& Boundary : Document.RecognizedBoundaries)
 		{
+			if (!VisibleBoundaries.Contains(Boundary.Id)) continue;
 			TArray<FVector2D> Points;
 			for (const FMilGeoCoordinate& Coordinate : Boundary.Points) Points.Add(ViewTransform.GeoToScreen(Coordinate, ViewSize));
 			if (Points.Num() >= 2) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 5,
@@ -201,6 +244,7 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 	{
 		for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
 		{
+			if (!VisibleNodes.Contains(Node.Id) || !MilSim::WorldMap::Tools::ShouldDraw(Node, DetailLevel)) continue;
 			const FVector2D Position = ViewTransform.GeoToScreen(Node.Position, ViewSize);
 			const bool bSelected = Node.Id == SelectedNodeId;
 			const FVector2D Size = bSelected ? FVector2D(10.0, 10.0) : FVector2D(7.0, 7.0);
@@ -208,13 +252,34 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 				AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position - Size * 0.5)),
 				FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None,
 				bSelected ? SelectedColor : FLinearColor(0.9f, 0.9f, 0.82f));
-			if (ViewTransform.Zoom >= 1.0)
+			if (DetailLevel != EMilWorldMapDetailLevel::World || Node.Importance >= 9)
 			{
-				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 5,
-					AllottedGeometry.ToOffsetPaintGeometry(Position + FVector2D(7.0, -7.0)), Node.DisplayName,
-					FCoreStyle::GetDefaultFontStyle("Regular", 8), ESlateDrawEffect::None, FLinearColor(0.82f, 0.84f, 0.86f));
+				FLabelCandidate& Label = Labels.AddDefaulted_GetRef();
+				Label.Priority = MilSim::WorldMap::Tools::LabelPriority(Node) + (bSelected ? 10000 : 0);
+				Label.Position = Position + FVector2D(7.0, -7.0);
+				Label.Text = Node.DisplayName;
+				Label.Font = FCoreStyle::GetDefaultFontStyle("Regular", 8);
+				Label.Color = FLinearColor(0.82f, 0.84f, 0.86f);
 			}
 		}
+	}
+	Labels.Sort([](const FLabelCandidate& A, const FLabelCandidate& B)
+	{
+		return A.Priority != B.Priority ? A.Priority > B.Priority : A.Text < B.Text;
+	});
+	TArray<FSlateRect> OccupiedLabels;
+	for (const FLabelCandidate& Label : Labels)
+	{
+		const FVector2D Size(FMath::Max(24.0, Label.Text.Len() * 5.5), 12.0);
+		const FSlateRect Bounds(Label.Position.X, Label.Position.Y, Label.Position.X + Size.X, Label.Position.Y + Size.Y);
+		const bool bOverlaps = OccupiedLabels.ContainsByPredicate([&Bounds](const FSlateRect& Other)
+		{
+			return Bounds.Left < Other.Right && Bounds.Right > Other.Left && Bounds.Top < Other.Bottom && Bounds.Bottom > Other.Top;
+		});
+		if (bOverlaps) continue;
+		OccupiedLabels.Add(Bounds);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 5, AllottedGeometry.ToOffsetPaintGeometry(Label.Position),
+			Label.Text, Label.Font, ESlateDrawEffect::None, Label.Color);
 	}
 	if (bShowFronts)
 	{
@@ -261,6 +326,7 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		const FVector2D Local = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
+		const FMilGeoCoordinate Geo = ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize());
 		SelectedFormationId = NAME_None;
 		double BestFormationDistance = 12.0;
 		for (const FMilStrategicFormation& Formation : Formations)
@@ -274,18 +340,22 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 		}
 		SelectedNodeId = NAME_None;
 		double BestNodeDistance = 11.0;
-		for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
+		const double ClickDegrees = 12.0 / FMath::Max(ViewTransform.BasePixelsPerDegree * ViewTransform.Zoom, 1.0);
+		for (const FMilSpatialFeatureRef& Ref : SpatialIndex.Query(
+			FMilGeoBounds::Around(Geo, ClickDegrees), EMilWorldMapFeatureKind::InfrastructureNode))
 		{
-			const double Distance = FVector2D::Distance(Local, ViewTransform.GeoToScreen(Node.Position, MyGeometry.GetLocalSize()));
+			const FMilInfrastructureNode* Node = Document.FindNode(Ref.Id);
+			if (!Node || !MilSim::WorldMap::Tools::ShouldDraw(*Node, MilSim::WorldMap::Tools::DetailLevelForZoom(ViewTransform.Zoom))) continue;
+			const double Distance = FVector2D::Distance(Local, ViewTransform.GeoToScreen(Node->Position, MyGeometry.GetLocalSize()));
 			if (bShowInfrastructure && Distance < BestNodeDistance)
 			{
-				SelectedNodeId = Node.Id;
+				SelectedNodeId = Node->Id;
 				BestNodeDistance = Distance;
 			}
 		}
-		const FMilWorldMapRegion* Region = Document.FindRegionAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
+		const FMilWorldMapRegion* Region = SpatialIndex.FindRegionAt(Document, Geo);
 		SelectedRegionId = Region ? Region->Id : NAME_None;
-		const FMilWorldMapSeaArea* Sea = Region ? nullptr : Document.FindSeaAreaAt(ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize()));
+		const FMilWorldMapSeaArea* Sea = Region ? nullptr : Document.FindSeaAreaAt(Geo);
 		SelectedSeaAreaId = Sea ? Sea->Id : NAME_None;
 		if (!SelectedFormationId.IsNone()) SelectedNodeId = NAME_None;
 		OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedSeaAreaId, SelectedNodeId, SelectedFormationId);
@@ -341,6 +411,58 @@ void SMilWorldMapView::ZoomBy(double Factor)
 {
 	ViewTransform.ZoomBy(Factor);
 	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+void SMilWorldMapView::SetTransportModeVisible(EMilTransportMode Mode, bool bVisible)
+{
+	if (Mode == EMilTransportMode::Road) bShowRoads = bVisible;
+	else if (Mode == EMilTransportMode::Rail) bShowRail = bVisible;
+	else if (Mode == EMilTransportMode::Water) bShowWaterways = bVisible;
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+bool SMilWorldMapView::IsTransportModeVisible(EMilTransportMode Mode) const
+{
+	if (Mode == EMilTransportMode::Road) return bShowRoads;
+	if (Mode == EMilTransportMode::Rail) return bShowRail;
+	if (Mode == EMilTransportMode::Water) return bShowWaterways;
+	return true;
+}
+
+bool SMilWorldMapView::FocusFeature(EMilWorldMapFeatureKind Kind, FName Id)
+{
+	FMilGeoCoordinate Position;
+	SelectedRegionId = NAME_None;
+	SelectedSeaAreaId = NAME_None;
+	SelectedNodeId = NAME_None;
+	SelectedFormationId = NAME_None;
+	if (Kind == EMilWorldMapFeatureKind::Region)
+	{
+		const FMilWorldMapRegion* Region = Document.FindRegion(Id);
+		if (!Region) return false;
+		SelectedRegionId = Region->Id;
+		Position = Region->LabelPosition();
+	}
+	else if (Kind == EMilWorldMapFeatureKind::SeaArea)
+	{
+		const FMilWorldMapSeaArea* Sea = Document.FindSeaArea(Id);
+		if (!Sea) return false;
+		SelectedSeaAreaId = Sea->Id;
+		Position = Sea->LabelPosition();
+	}
+	else if (Kind == EMilWorldMapFeatureKind::InfrastructureNode)
+	{
+		const FMilInfrastructureNode* Node = Document.FindNode(Id);
+		if (!Node) return false;
+		SelectedNodeId = Node->Id;
+		Position = Node->Position;
+	}
+	else return false;
+	ViewTransform.CenterDegrees = FVector2D(Position.Longitude, Position.Latitude);
+	ViewTransform.Zoom = FMath::Max(ViewTransform.Zoom, 2.0);
+	OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedSeaAreaId, SelectedNodeId, SelectedFormationId);
+	Invalidate(EInvalidateWidgetReason::Paint);
+	return true;
 }
 
 bool SMilWorldMapView::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition)
@@ -427,6 +549,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 					if (MapView.IsValid()) MapView->SetInfrastructureVisible(!MapView->IsInfrastructureVisible());
 				})
 			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+			[
+				ToolButton(TEXT("Strasse"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
+					EMilTransportMode::Road, !MapView->IsTransportModeVisible(EMilTransportMode::Road)); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+			[
+				ToolButton(TEXT("Bahn"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
+					EMilTransportMode::Rail, !MapView->IsTransportModeVisible(EMilTransportMode::Rail)); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+			[
+				ToolButton(TEXT("Wasser"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
+					EMilTransportMode::Water, !MapView->IsTransportModeVisible(EMilTransportMode::Water)); })
+			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
 				ToolButton(TEXT("Route pruefen"), [this]() { ShowExampleRoute(); })
@@ -466,6 +603,22 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
 			[
 				ToolButton(TEXT("Pruefen"), [this]() { ValidateSession(); })
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).MaxWidth(360.f).Padding(0, 0, 6, 0)
+			[
+				SAssignNew(SearchBox, SEditableTextBox).HintText(FText::FromString(TEXT("Stabile ID, Quell-ID oder Name")))
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)
+			[
+				ToolButton(TEXT("Suchen"), [this]() { RunSearch(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				ToolButton(TEXT("Importbericht"), [this]() { ShowImportReport(); })
 			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -603,6 +756,38 @@ void SMilWorldMap::ShowExampleRoute()
 		Status = TEXT("Keine durchgehende Strassenroute gefunden.");
 		if (MapView.IsValid()) MapView->SetHighlightedRoute(TArray<FName>());
 	}
+}
+
+void SMilWorldMap::RunSearch()
+{
+	const FString Query = SearchBox.IsValid() ? SearchBox->GetText().ToString() : FString();
+	const TArray<FMilWorldMapSearchResult> Results = MilSim::WorldMap::Tools::Search(Document, Query, 20);
+	if (Results.IsEmpty())
+	{
+		Status = FString::Printf(TEXT("Keine Weltkartenobjekte fuer '%s' gefunden."), *Query);
+		return;
+	}
+	const FMilWorldMapSearchResult& First = Results[0];
+	const bool bFocused = MapView.IsValid() && MapView->FocusFeature(First.Kind, First.Id);
+	Status = FString::Printf(TEXT("Suche '%s': %d Treffer; erster Treffer %s (%s)%s."), *Query, Results.Num(),
+		*First.DisplayName, *First.Id.ToString(), bFocused ? TEXT(" fokussiert") : TEXT(" nicht kartierbar"));
+}
+
+void SMilWorldMap::ShowImportReport()
+{
+	FMilWorldMapImportReport Report;
+	FString Error;
+	if (!FMilWorldMapImportReport::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.import.json"), Report, &Error))
+	{
+		Status = Error;
+		return;
+	}
+	TArray<FString> Errors;
+	const bool bValid = Report.ValidateAgainst(Document, Errors);
+	Status = FString::Printf(TEXT("Importbericht: %s; %d Quellen, %d Warnungen, %d Fehler; %d Knoten, %d Verbindungen."),
+		bValid ? TEXT("gueltig") : *FString::Join(Errors, TEXT("; ")), Report.SourceFiles.Num(), Report.Warnings.Num(),
+		Report.Errors.Num(), Report.Counts.FindRef(TEXT("infrastructureNodes")), Report.Counts.FindRef(TEXT("transportLinks")));
 }
 
 void SMilWorldMap::ShiftExampleFront()

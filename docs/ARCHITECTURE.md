@@ -71,6 +71,14 @@ gewichtet Reisezeit und Zustandsaufschlag und löst Gleichstände über stabile 
 nur dynamische Zustände. Der Pilotimport reduziert Natural-Earth-Straßen/-Bahnlinien auf strategische Korridore;
 Wasserwege sind klar als technische Verbindungen benachbarter importierter Häfen dokumentiert.
 
+WK2-M6: `FMilWorldMapSpatialIndex` ist ein ausschließlich zur Laufzeit aufgebautes Hilfsmittel. Er indiziert
+statische und dynamische Kartenobjekte in technischen Zellen, wird weder gespeichert noch als Eigentums-,
+Bewegungs- oder Regionsmodell verwendet. Abfragen liefern stabile, sortierte Objekt-IDs unabhängig von der
+gewählten Zellgröße. `MilWorldMapTools` bündelt die drei zoomabhängigen Darstellungsstufen, Labelprioritäten,
+reproduzierbare Sichtbarkeitskennzahlen, Suche nach stabiler ID/Quell-ID/Name, Paketvergleich und Prüfung des
+JSON-Importberichts. `SMilWorldMapView` nutzt den Index nur für Culling und Auswahl; die Fachdaten bleiben
+unverändert im Paket beziehungsweise in der Session.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

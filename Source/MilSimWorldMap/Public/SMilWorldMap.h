@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
+#include "MilWorldMapTools.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -32,15 +33,18 @@ public:
 	void SetAdministrativeBoundariesVisible(bool bVisible) { bShowAdministrativeBoundaries = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetGridVisible(bool bVisible) { bShowGrid = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetInfrastructureVisible(bool bVisible) { bShowInfrastructure = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetTransportModeVisible(EMilTransportMode Mode, bool bVisible);
 	void SetFrontsVisible(bool bVisible) { bShowFronts = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetClaimsVisible(bool bVisible) { bShowClaims = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetControlVisible(bool bVisible) { bShowControl = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
+	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
 	void SetSessionData(const FMilWorldMapSession& Session);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
 	bool IsInfrastructureVisible() const { return bShowInfrastructure; }
+	bool IsTransportModeVisible(EMilTransportMode Mode) const;
 	bool AreFrontsVisible() const { return bShowFronts; }
 	bool AreClaimsVisible() const { return bShowClaims; }
 	bool IsControlVisible() const { return bShowControl; }
@@ -48,6 +52,7 @@ public:
 
 private:
 	FMilWorldMapDocument Document;
+	FMilWorldMapSpatialIndex SpatialIndex;
 	MilSim::WorldMap::FViewTransform ViewTransform;
 	FOnSelectionChanged OnSelectionChanged;
 	FName SelectedRegionId;
@@ -61,6 +66,9 @@ private:
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
 	bool bShowInfrastructure = true;
+	bool bShowRoads = true;
+	bool bShowRail = true;
+	bool bShowWaterways = true;
 	bool bShowFronts = true;
 	bool bShowClaims = true;
 	bool bShowControl = true;
@@ -83,6 +91,7 @@ private:
 	FMilWorldMapDocument Document;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
+	TSharedPtr<class SEditableTextBox> SearchBox;
 	FName SelectedRegionId;
 	FName SelectedSeaAreaId;
 	FName SelectedNodeId;
@@ -91,6 +100,8 @@ private:
 
 	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);
 	void ShowExampleRoute();
+	void RunSearch();
+	void ShowImportReport();
 	void ShiftExampleFront();
 	void AdvanceSixHours();
 	void TogglePause();

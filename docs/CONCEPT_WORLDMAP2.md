@@ -240,7 +240,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 | **WK2-M3 Grenzen, Ansprüche und Kontrolle – umgesetzt** | getrennte Layer, Revisionsmodell, umstrittene Linien, Fronten durch Regionen | dieselbe Region kann mehrere Ansprüche und wechselnde Kontrolle zeigen, ohne Geometrie zu teilen |
 | **WK2-M4 Strategische Infrastruktur – umgesetzt** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
 | **WK2-M5 Multimodales Verkehrsnetz – umgesetzt** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
-| **WK2-M6 Skalierbare Karte und Werkzeuge** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
+| **WK2-M6 Skalierbare Karte und Werkzeuge – umgesetzt** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
 | **WK2-M7 Regionaler Daten-Vertical-Slice** | alle Ebenen gemeinsam, 50 Bedienverbände, 500er Lastfall, Persistenz und Dokumentation | Build; WK2-End-to-End-Test; vollständige `MilSim.`-Suite; dokumentierte Sichttest-Checkliste |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäre Unreal-Assets werden nur verwendet, wenn eine
@@ -365,4 +365,26 @@ Umgesetzt am 2026-10-30:
 - Kartenansicht färbt eingeschränkte und gesperrte Verbindungen und der Routenprüfer nutzt Sessionzustände;
 - Sessionformat 3 migriert alte WK-Sessions und dupliziert weiterhin keine statischen Kartendaten;
 - Build erfolgreich, 18/18 Weltkartentests und die vollständige Suite mit 298/298 Tests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M6 – Skalierbare Karte und Werkzeuge
+
+Umgesetzt am 2026-11-02:
+
+- nicht serialisierter räumlicher Laufzeitindex für Regionen, Seegebiete, Infrastruktur, Verkehrsverbindungen,
+  Grenzen, Ansprüche, Kontrolle und Fronten;
+- technische Indexzellen bleiben unsichtbar und ohne fachliche Bedeutung; zwei unterschiedliche Zellgrößen
+  liefern im Test dieselben Objekt- und Regionsabfragen;
+- reproduzierbare Darstellungs-LOD für Welt-, Regional- und Nahstufe: `10/218/218` Regionen,
+  `33/60/249` Infrastrukturknoten und `183/443/482` Verkehrsverbindungen;
+- priorisierte Beschriftungen für Seegebiete, Regionen und Infrastruktur mit Bildschirm-Kollisionsprüfung;
+- getrennte Schalter für Straßen-, Bahn- und Wasserwege sowie sichtbarkeitsabhängige Indexabfragen;
+- geografische Auswahl verwendet den Index; Suche findet Namen, stabile IDs und Quell-IDs und zentriert die Karte;
+- deterministischer Paketvergleich für hinzugefügte, entfernte, geometrisch beziehungsweise in Metadaten
+  geänderte und über ID-Aliase migrierte Objekte;
+- maschinenlesbarer Importbericht mit neun Quellenprüfsummen, Objektzahlen, zwei Abstraktionswarnungen und
+  expliziter Fehlerliste; die Oberfläche kann Bericht und Paket gegeneinander prüfen;
+- reproduzierbare Kennzahlen je Detailstufe einschließlich Fingerprint; im Pilotpaket gemessen:
+  Laden `60,35 ms`, Indexabfrage `0,0156 ms`, Sichtbarkeits-/LOD-Planung `2,7132 ms`, Route `0,6711 ms`;
+- Build erfolgreich, 22/22 Weltkartentests und die vollständige Suite mit 302/302 Tests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

@@ -19,6 +19,10 @@ wichtige Orte, Flugplätze und Häfen. WK2-M5 ergänzt Straßen und Bahnlinien. 
 standardmäßig eine de-facto-Ansicht; MilSim speichert diese Linien deshalb nur als benannten Referenzlayer und
 nicht als unveränderliche Wahrheit oder als tatsächliche Kontrolle.
 
+Seit WK2-M6 enthält der Importbericht zusätzlich die erwarteten Objektzahlen sowie getrennte Listen für Warnungen
+und Fehler. Die zwei Warnungen kennzeichnen die abstrahierten Wasserverbindungen und die simulierten Verkehrswerte.
+Die Kartenoberfläche kann Bericht und Paket gemeinsam laden und prüft Quellenprüfsummen und Objektzahlen.
+
 ## Reproduzieren
 
 Die neun bis WK2-M5 verwendeten GeoJSON-Dateien werden in einen nicht versionierten Ordner unter
@@ -43,3 +47,7 @@ gebunden und auf Korridore reduziert. Wasserverbindungen werden deterministisch 
 Häfen erzeugt; sie sind keine Behauptung über konkrete reale Fahrpläne oder Schifffahrtsrouten. Kapazitätsklassen,
 Geschwindigkeiten und die für das Pilotgebiet verwendete Normalspur sind technische Simulationsannahmen, keine
 amtlichen Belastbarkeitsangaben.
+
+WK2-M6 baut beim Laden einen rein technischen, nicht serialisierten räumlichen Index auf. Dessen Zellen sind keine
+Regionen und besitzen weder politische noch militärische Bedeutung. Darstellungs-LOD, kollisionsgeprüfte Labels,
+Suche nach Name/stabiler ID/Quell-ID und Paketvergleich arbeiten auf den stabilen Fachobjekten des JSON-Pakets.
