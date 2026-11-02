@@ -44,6 +44,10 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Proximity, "MilSim.IEDTrigger.Proximity", "Sprengfalle: Annaeherung (Soldaten und Fahrzeuge)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(IEDTrigger_Remote, "MilSim.IEDTrigger.Remote", "Sprengfalle: Fernzuendung auf Befehl");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Build, "MilSim.Command.Build", "Bauwerk errichten (Parameter: MilSim.Structure.*, ENG-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Fortify, "MilSim.Command.Fortify", "Stellung ausbauen: die Gruppe graebt sich als Ganzes ein (UT-M8)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Recon, "MilSim.Command.Recon", "Aufklaeren: in Spruengen vorgehen, beobachten, Kampf meiden (UT-M11)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Rally, "MilSim.Command.Rally", "Sammeln: am Punkt sammeln und wieder eingliedern (UT-M11)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Reserve, "MilSim.Command.Reserve", "Reserve: zurueckhalten und bei Ausloeser eingreifen (UT-M11)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Repair, "MilSim.Command.Repair", "Eigenes Fahrzeug instand setzen (P6-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Resupply, "MilSim.Command.Resupply", "Logistiktrupp versorgt einen eigenen Verband (P6-M4)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Assault, "MilSim.Command.Assault", "Angreifen: auf Ziel/Ort vorgehen und bekaempfen");
@@ -103,6 +107,7 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Losses, "MilSim.OrderResult.Losses", "Abbruch: Verlustgrenze erreicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Timeout, "MilSim.OrderResult.Timeout", "Abbruch: Zeitgrenze erreicht");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Ammo, "MilSim.OrderResult.Ammo", "Abbruch: Munition unter Grenze");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_PositionReleased, "MilSim.OrderResult.PositionReleased", "Stellung nach Haltebedingung aufgegeben (UT-M8)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(OrderResult_Morale, "MilSim.OrderResult.Morale", "Abbruch: Moral unter Grenze");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Echelon, "MilSim.Echelon", "Wurzel der Hierarchieebenen");

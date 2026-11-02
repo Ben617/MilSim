@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilCommandTypes.h"
+#include "MilMarch.h"
 #include "MilTacticalProfile.generated.h"
 
 // Taktisches Profil (Kapitel UT, docs/CONCEPT_UNITTACTICS.md): **wie** ein Verband seine Auftraege ausfuehrt.
@@ -211,6 +212,10 @@ namespace MilSim::Tactical
 
 	// Toleranz am Sollplatz der Formation in cm (UT-M7): locker laesst mehr Spiel, strikt haelt den Platz genau
 	MILSIMCORE_API float FormationTolerance(EMilFormationDiscipline Discipline);
+
+	// Verhalten bei Feindkontakt je Marschart (UT-M10), wenn der Spieler nichts anderes vorgibt: Der
+	// Gefechtsmarsch nimmt den Kampf an, verdeckter und Eilmarsch weichen aus, die uebrigen melden.
+	MILSIMCORE_API EMilContactBehavior ContactBehaviorForMarch(EMilMarchType March);
 
 	// --- UT-M3: Varianten des Angriffs ---
 

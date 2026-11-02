@@ -80,6 +80,10 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_Assembly) { return TEXT("Bereitstellen"); }
 		if (CommandType == MilSimTags::Command_Secure) { return TEXT("Sichern"); }
 		if (CommandType == MilSimTags::Command_Delay) { return TEXT("Verzoegern"); }
+		if (CommandType == MilSimTags::Command_Fortify) { return TEXT("Stellung ausbauen"); }
+		if (CommandType == MilSimTags::Command_Recon) { return TEXT("Aufklaeren"); }
+		if (CommandType == MilSimTags::Command_Rally) { return TEXT("Sammeln"); }
+		if (CommandType == MilSimTags::Command_Reserve) { return TEXT("Reserve"); }
 		if (CommandType == MilSimTags::Command_Tow) { return TEXT("Anhaengen"); }
 		if (CommandType == MilSimTags::Command_Unhitch) { return TEXT("Abkoppeln"); }
 		if (CommandType == MilSimTags::Command_ToggleRelocate) { return TEXT("Stellungswechsel an/aus"); }

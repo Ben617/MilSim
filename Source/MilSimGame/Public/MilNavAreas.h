@@ -43,6 +43,31 @@ public:
 	static constexpr float VehicleHeuristicScale = 2.f; // zwischen 1 (genau, viele Knoten) und VehicleOffRoadCost (schnell, ohne Strassenvorzug)
 };
 
+// Marscharten der Infanterie (UT-M10): Der Strassenmarsch nimmt Umwege ueber die Strasse in Kauf, der
+// verdeckte Marsch meidet sie - eine Strasse wird beobachtet. Die Zahlen entsprechen
+// MilSim::March::RoadCostFactor, hier als Wegkosten des Navmesh.
+UCLASS()
+class MILSIMGAME_API UMilNavFilter_MarchRoad : public UNavigationQueryFilter
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavFilter_MarchRoad(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+	// Wie beim Fahrzeugfilter die Heuristik anheben, sonst durchsucht die Suche ein Vielfaches an Knoten
+	virtual void InitializeFilter(const ANavigationData& NavData, const UObject* Querier, FNavigationQueryFilter& Filter) const override;
+	static constexpr float OffRoadCost = 2.f;
+};
+
+UCLASS()
+class MILSIMGAME_API UMilNavFilter_MarchCovered : public UNavigationQueryFilter
+{
+	GENERATED_BODY()
+
+public:
+	UMilNavFilter_MarchCovered(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+	static constexpr float RoadCost = 1.6f;	// MilSim::March::RoadCostFactor(Covered)
+};
+
 // Graben (S-M7): gedeckter Weg; Kosten wie offenes Gelaende, die Wegsuche bevorzugt ihn ueber den Filter.
 UCLASS(Config = Engine)
 class MILSIMGAME_API UMilNavArea_Trench : public UNavArea

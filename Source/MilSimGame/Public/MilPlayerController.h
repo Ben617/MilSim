@@ -137,6 +137,19 @@ public:
 	EMilAttackVariant GetAttackVariant() const { return AttackVariant; }
 	void CycleAttackVariant();
 	static FString DescribeAttackVariant(EMilAttackVariant Variant);
+
+	// Verteidigungsart fuer den naechsten Befehl (UT-M8); sie gilt fuer Verteidigen, Halten, Verzoegern,
+	// Sichern und das Ausbauen der Stellung
+	EMilDefenceVariant GetDefenceVariant() const { return DefenceVariant; }
+	void CycleDefenceVariant();
+
+	// Art des Ausweichens fuer den naechsten Rueckzugsbefehl (UT-M9)
+	EMilWithdrawVariant GetWithdrawVariant() const { return WithdrawVariant; }
+	void CycleWithdrawVariant();
+
+	// Marschart fuer den naechsten Marschbefehl (UT-M10)
+	EMilMarchType GetMarchType() const { return MarchType; }
+	void CycleMarchType();
 	static constexpr float SelectionStatsInterval = 1.f;
 	// Sofortbefehl aus der Leiste (Halt, Halten, Beobachten, Rueckzug, Nachladen, Trupp, Auf-/Absitzen, Sitzwechsel, Haltung, Einsatzregel)
 	void SubmitBarCommand(const FGameplayTag& Command, const FGameplayTag& Parameter = FGameplayTag());
@@ -258,6 +271,9 @@ private:
 
 	// Variante des naechsten Marsch-/Angriffsbefehls (UT-M3)
 	EMilAttackVariant AttackVariant = EMilAttackVariant::Direct;
+	EMilDefenceVariant DefenceVariant = EMilDefenceVariant::Hold;
+	EMilWithdrawVariant WithdrawVariant = EMilWithdrawVariant::Fast;
+	EMilMarchType MarchType = EMilMarchType::Normal;
 
 	TSharedPtr<SWidget> UnitPanelRoot;	// Einheitenpanel links (Kapitel UP)
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;

@@ -35,11 +35,22 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
 			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
 			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build
+			|| CommandType == MilSimTags::Command_Fortify
+			|| CommandType == MilSimTags::Command_Recon || CommandType == MilSimTags::Command_Rally
+			|| CommandType == MilSimTags::Command_Reserve
 			|| CommandType == MilSimTags::Command_ClearLane || CommandType == MilSimTags::Command_Defuse || CommandType == MilSimTags::Command_LayMines
 			|| CommandType == MilSimTags::Command_PlaceIED || CommandType == MilSimTags::Command_Detonate
 			|| CommandType == MilSimTags::Command_Occupy || CommandType == MilSimTags::Command_ClearBuilding
 			|| CommandType == MilSimTags::Command_Tow || CommandType == MilSimTags::Command_Unhitch || CommandType == MilSimTags::Command_ToggleRelocate
 			|| CommandType == MilSimTags::Command_LayBridge || CommandType == MilSimTags::Command_RecoverBridge;
+	}
+
+	bool IsDefensiveType(const FGameplayTag& CommandType)
+	{
+		return CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Hold
+			|| CommandType == MilSimTags::Command_Delay || CommandType == MilSimTags::Command_Secure
+			|| CommandType == MilSimTags::Command_Observe || CommandType == MilSimTags::Command_Fortify
+			|| CommandType == MilSimTags::Command_Reserve;
 	}
 
 	bool RequiresParameterTag(const FGameplayTag& CommandType)
@@ -55,6 +66,9 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_MoveSlow
 			|| CommandType == MilSimTags::Command_Assault || CommandType == MilSimTags::Command_Defend || CommandType == MilSimTags::Command_Tactic
 			|| CommandType == MilSimTags::Command_Assembly || CommandType == MilSimTags::Command_Secure || CommandType == MilSimTags::Command_Delay
+			|| CommandType == MilSimTags::Command_Fortify
+			|| CommandType == MilSimTags::Command_Recon || CommandType == MilSimTags::Command_Rally
+			|| CommandType == MilSimTags::Command_Reserve
 			|| CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission;
 	}

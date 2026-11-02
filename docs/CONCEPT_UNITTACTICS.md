@@ -1,6 +1,6 @@
 # CONCEPT_UNITTACTICS.md – Kapitel UT: Einheitentaktik
 
-Stand: 2026-10-27. **UT-M1 bis UT-M7 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M8 ff. offen.
+Stand: 2026-11-02. **UT-M1 bis UT-M11 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M12 offen.
 
 Grundlage: die Vorgabe des Benutzers vom 2026-10-26 (unten als §2 „Soll" wörtlich übernommen in der Gliederung).
 Dieses Dokument ordnet sie ein: Was gibt es schon, was fehlt, in welcher Reihenfolge wird es gebaut.
@@ -310,6 +310,143 @@ gespeichert, wirken aber noch nicht – beide brauchen Verhalten, das erst mit U
 entsteht. Die **Aufstellung im laufenden Gefecht** und die **Gefechtsstreifen der Befehlsketten** sind
 ebenfalls noch offen; sie hängen an der Befehlskette (Kapitel D) und passen besser zu UT-M8, wo Verteidigung
 und Verzögerung ohnehin über Linien und Abschnitte gehen.
+
+### UT-M8 Verteidigung, Verzögerung und Stellungsbau (2026-11-02)
+
+Neue reine Einheit `MilSimCore/MilDefence` – ohne Welt prüfbar, wie Profil und Erschöpfung:
+
+- **Fünf Varianten der Verteidigung** (`EMilDefenceVariant`), wieder keine neuen Befehle, sondern Spielarten
+  desselben: *Stellung halten* (wie bisher), *Wechselstellungen*, *Sichern*, *Stützpunkt*, *Hinterhang*. Sie
+  stehen in den Auftragsoptionen neben der Angriffsvariante und gelten für Verteidigen, Halten, Verzögern,
+  Sichern und das Ausbauen der Stellung.
+- Was eine Variante ändert, steht an einer Stelle: Feuereröffnungsentfernung (Hinterhang 35 %, Sichern 60 %),
+  ob die Stellung gewechselt wird, wie weit ausgebaut wird, ob der Punkt oder der Raum gehalten wird.
+- **Haltebedingungen** (`FMilHoldConditions`): bis zu einem Verlustanteil, für eine Zeit, bis zu einer
+  Überlegenheit des Gegners – und ob nachgestoßen werden darf. Geprüft wird im `UMilOrderSubsystem` neben den
+  Abbruchbedingungen; die erfüllte Haltebedingung beendet den Auftrag aber **erfolgreich**
+  (`MilSim.OrderResult.PositionReleased`), nicht als Abbruch: Der Verband hat gehalten, solange es verlangt war.
+- Zwei Regeln hängen an der Variante, nicht an der Bedingung: Der **Stützpunkt weicht keiner Übermacht**
+  (wohl aber seinen Verlusten – sonst wäre er nie aufgebbar), und **Sichern weicht doppelter Übermacht auch
+  ohne Vorgabe**, weil es den Raum hält, nicht den Punkt.
+- **Wechselstellungen**: `UMilCommandSubsystem::UpdateDefencePositions` prüft im Takt der Neuplanung die
+  mittlere Unterdrückung der Einheiten eines Verteidigungsauftrags. Über 0,5 weicht der Verband 120 m vom
+  nächsten gemeldeten Gegner weg und verteidigt dort weiter, höchstens alle 30 s. Gemittelt wird, damit
+  einzelne Beinahetreffer keine Stellung räumen.
+- **Linien der Verzögerung**: Die Neuplanung einer Verzögerungskette weicht jetzt hinter die nächste
+  **Phasenlinie des Spielers** (`MilSim::Defence::NextDelayLine`) statt um einen festen Abstand. Ohne gezogene
+  Linien bleibt es beim alten Verhalten.
+
+**Gruppenstellung bauen** (Vorgabe des Benutzers 2026-11-02): Bisher setzte der Spieler jedes Schützenloch
+einzeln. Jetzt gräbt sich die Gruppe als Ganzes ein – Befehl *Stellung ausbauen* in der Befehlsleiste, ein
+Klick auf die Stelle, Front zeigt dorthin:
+
+- `MilSim::Defence::PlanGroupPosition` plant die Stellung rein rechnerisch: je Soldat ein Loch in der Linie
+  (10 m Abstand, damit eine Granate nicht zwei trifft), das **MG an die Flanke** mit schrägem Schussfeld, der
+  **Führer 15 m dahinter**. Die Aufgabe eines Soldaten wird nicht gespeichert, sondern aus dem abgeleitet, was
+  ohnehin da ist: Wer seinen Verband führt, ist Führer; die Waffenklasse macht den MG- oder PzAbw-Schützen.
+- **Drei Ausbaustufen**: Deckungsloch (schnell), Schützenloch, ausgebaut (mit Gräben zwischen den Löchern und
+  Unterstand für den Führer). Welche Stufe gebaut wird, sagt die Verteidigungsvariante – wer die Stellung
+  wechselt, gräbt nicht tief; der Stützpunkt baut voll aus.
+- **Zwei Bauphasen** (`FPositionTask`): erst die Löcher, dann die Gräben. Ohne diese Reihenfolge liefen die
+  Soldaten zum Grabenabschnitt, bevor ihr eigenes Loch fertig war – gebaut wird nur, wer am Bauwerk *steht*.
+- Jedes geplante Bauwerk geht durch `CanPlaceStructure`: Was nicht passt (Wasser, Fels, vorhandenes Bauwerk),
+  fällt weg, der Rest wird gebaut. Die Stellung bekommt Lücken, statt gar nicht zu entstehen.
+
+**Noch offen aus UT-M8:** Sicherungsbereiche als eigene Flächen und das Nachstoßen selbst (die Erlaubnis steht,
+das Verhalten kommt mit UT-M11 „Sichern mit Varianten"). Aufstellung im laufenden Gefecht und Gefechtsstreifen
+bleiben offen und wandern zu UT-M9/UT-M10.
+
+### UT-M9 Varianten des Ausweichens (2026-11-02)
+
+Neue reine Einheit `MilSimCore/MilWithdraw`:
+
+- **Fünf Varianten** (`EMilWithdrawVariant`): *verdeckt* (langsam, Deckung nutzend), *schnell*, *gedeckt*
+  (Feuer und Bewegung: ein Teil hält, der andere geht), *unter Druck* (sofort weg, Zusammenhalt zweitrangig),
+  *durchsickern* (die Teile nehmen verschiedene Wege).
+- Der Unterschied zwischen geordnetem Lösen und Weglaufen steht an einer Stelle: Nur das **gedeckte**
+  Ausweichen lässt die Hälfte halten und feuern; **unter Druck hält niemand**.
+- **Vier Arten, die Reihe zu lösen** (`EMilWithdrawPattern`): *Trichter* (Mitte zuerst, die Flanken laufen
+  zusammen), *außen zuerst* (die Flanken lösen sich, die Mitte hält am längsten), *Rudel* (alle zugleich),
+  *sammeln* (jeder auf eigenem Weg zum Sammelpunkt). Welche gilt, leitet `PatternFor` aus der Variante ab.
+- **Damit wirkt der Sammelpunkt aus UT-M7 endlich**: Durchsickern ohne Sammelpunkt löst sich nach außen auf,
+  mit Sammelpunkt läuft alles dorthin zusammen – sonst finden die Teile nicht wieder zueinander.
+- `PlanWithdraw` rechnet aus der Querlage der Soldaten in der Reihe je Soldat drei Dinge aus: **Wartezeit**
+  (4 s Abstand beim geordneten Lösen, 12 s für die Deckenden), **Querversatz** des Weges und ob er
+  **Feuerschutz** gibt. Rein, ohne Welt.
+- Im Spiel (`UMilCommandSubsystem::ExecuteWithdraw`): Löst die Variante die Reihe, bekommt **jeder Teil einen
+  eigenen Auftrag** mit eigenem Ziel und eigener Fälligkeit – über die vorhandene Befehlswarteschlange, nicht
+  über einen neuen Zeitgeber. Die deckenden Teile bleiben einfach stehen, bis ihr Auftrag fällig wird. Bleibt
+  der Verband zusammen (Rudel), läuft der Rückzug wie bisher als ein Marschauftrag.
+- Das Marschtempo ergibt sich aus der Variante: schnell → *Laufen*, verdeckt und gedeckt → *gedeckt bewegen*.
+
+**Noch offen aus UT-M9:** Das Wiederzusammenführen nach dem Durchsickern (die Teile kommen am Sammelpunkt an,
+bleiben aber gelöst) gehört zu UT-M11 „Sammeln und Neuordnen".
+
+### UT-M10 Marscharten (2026-11-02)
+
+Neue reine Einheit `MilSimCore/MilMarch` mit fünf Marscharten: *Straßenmarsch*, *Geländemarsch*, *verdeckter
+Marsch*, *Eilmarsch*, *Gefechtsmarsch*. Jede sagt an einer Stelle, was sie ändert:
+
+- **Tempo**: Eilmarsch 1,15 (über der Marschgeschwindigkeit), Gefechtsmarsch 0,7, verdeckt 0,6.
+- **Weg**: zwei neue Navmesh-Filter. Der Straßenmarsch macht Gelände doppelt so teuer wie die Straße und
+  nimmt Umwege über sie in Kauf; der verdeckte Marsch macht die Straße um 60 % teurer, weil eine Straße
+  beobachtet wird. Ein Test hält Filterkosten und Faktor der reinen Funktion aneinander – sonst sagt die
+  Funktion das eine und der Weg tut das andere.
+- **Abstände**: Der Gefechtsmarsch zieht die Marschordnung auf 1,8-fache Abstände, der Straßenmarsch auf 0,7.
+  Eingetragen wird es in dieselbe Einstellung, die der Spieler von Hand setzen kann (UT-M7).
+- **Vorausgruppe** (Gefechts- und Geländemarsch): Der erste Unterverband marschiert voraus.
+- **Verhalten bei Feindkontakt**: Gefechtsmarsch nimmt den Kampf an, verdeckter und Eilmarsch weichen aus, die
+  übrigen melden. Die Funktion wohnt bei `MilSim::Tactical`, weil `EMilContactBehavior` dort zu Hause ist –
+  `MilMarch.h` muss frei von Abhängigkeiten bleiben, sonst entsteht ein Include-Zyklus über die
+  Auftragsoptionen (genau den hat der Compiler beim ersten Versuch gemeldet).
+
+**Zwei Dinge, die die Umsetzung gelehrt hat:**
+
+1. **Einen eigenen Erschöpfungsfaktor braucht die Marschart nicht.** Die Erschöpfung rechnet mit dem Anteil
+   der Höchstgeschwindigkeit (`MilSim::Fatigue::Delta`) – der Eilmarsch zehrt deshalb von sich aus mehr. Der
+   geplante Faktor wäre tote API gewesen; er ist wieder heraus, der Zusammenhang steht als Kommentar im Header.
+2. **Der Abstand der Vorausgruppe darf nicht über Wartezeit entstehen.** Erster Entwurf: Die Hauptgruppe
+   bricht so viel später auf, wie sie für 200 m braucht – rechnerisch richtig, im Spiel stand sie fast zwei
+   Minuten. Jetzt **setzt sich die Spitze ab**: Sie marschiert ohne die Bremse der Marschart, die Hauptgruppe
+   folgt nach höchstens 20 s im befohlenen Tempo.
+
+**Noch offen aus UT-M10:** „Freiflächen zügig, in gefährdeten Räumen vorsichtig" als Reaktion auf das Gelände
+unterwegs – das braucht eine Bewertung des Geländes am Weg und gehört zu UT-M12.
+
+### UT-M11 Neue Befehle (2026-11-02)
+
+Neue reine Einheit `MilSimCore/MilMissions` und drei Befehle in der Befehlsleiste:
+
+- **Aufklären** (`MilSim.Command.Recon`): Der Spähtrupp geht in Sprüngen von 100 m vor und beobachtet 20 s
+  zwischen den Sprüngen, im verdeckten Marsch. Die Sprünge sind Teilaufträge mit eigener Fälligkeit – dieselbe
+  Mechanik wie beim gestaffelten Ausweichen, kein zweiter Zeitgeber.
+- **Sammeln** (`MilSim.Command.Rally`): gliedert die Soldaten wieder in ihre Formation ein und führt sie zum
+  Sammelpunkt. **Damit ist der offene Rest aus UT-M9 erledigt** – was beim Durchsickern auseinanderging,
+  kommt wieder zusammen.
+- **Reserve** (`MilSim.Command.Reserve`): Der Verband wartet und greift von selbst ein, wenn der nächste
+  eigene Verband unter eine Stärke fällt, ein gemeldeter Gegner näher als der Auslöseabstand kommt oder die
+  Wartezeit abläuft. Der Zielpunkt des Befehls ist der **Einsatzraum**, nicht der Warteraum. Befiehlt der
+  Spieler eine Reserve, bekommt sie die üblichen zwei Auslöser (Nachbar unter 50 %, Gegner auf 300 m) – eine
+  Reserve ohne Auslöser würde ewig warten.
+
+Zwei Fälle, die in den reinen Funktionen leicht durchrutschen und darum eigene Tests haben: Eine **unbekannte**
+Nachbarstärke und ein **nicht gemeldeter** Gegner dürfen nichts auslösen, sonst greift die Reserve ein, bevor
+etwas geschehen ist. Und ein einzelner Posten eines Sicherungsauftrags steht dort, wo er ist – ein Ring aus
+einem Mann wäre ein Posten mit Umweg.
+
+**Drei Fehler, die erst der Test in der Welt gezeigt hat:**
+
+1. **Die Reserve griff nie ein.** `UpdateReserves` stand (wie die Wechselstellungen aus UT-M8) in dem Zweig,
+   der nur läuft, wenn Befehlsketten vorhanden sind. Beide hängen aber an laufenden Aufträgen, nicht an Ketten.
+2. **Der Spähtrupp kroch.** „Gedeckt bewegen" und verdeckter Marsch zusammen ergaben 0,2 m/s – in zwei Minuten
+   24 m. Jetzt geht er normal und bekommt die Deckung aus der Marschart.
+3. **Sechs bestehende Tests fielen**, weil „Straßenmarsch" der Standardwert der Marschart war und damit
+   Abstände und Wegwahl *jedes* Marschbefehls änderte. Es gibt jetzt `EMilMarchType::Normal` als Standard, der
+   nichts ändert; eine Marschart wirkt nur, wo sie befohlen wurde. Ein eigener Test hält das fest.
+
+**Noch offen aus UT-M11:** Sichern mit Varianten nutzt bisher die Verteidigungsvarianten aus UT-M8; die
+Posten auf dem Ring (`SecurePosts`) sind gerechnet, aber noch nicht an den Befehl angebunden – das gehört zu
+UT-M12, wo der Sicherungsbereich auch angezeigt wird.
 
 **Daneben, nicht in der Reihe:** Die offenen Punkte aus `docs/STATUS.md` §8j, die der Benutzer in dieses Thema
 gezogen hat – die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen schon

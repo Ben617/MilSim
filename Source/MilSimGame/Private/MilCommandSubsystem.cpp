@@ -9,12 +9,14 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilCommandDelay.h"
 #include "MilScenarioSettingsActor.h"
 #include "MilSimProfiling.h"
+#include "MilNavAreas.h"
 #include "MilNavigationUtils.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -232,10 +234,17 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 	{
 		UpdateCommandPosts(); // Gefechtsstaende (D-M4)
 	}
-	if (++ChainStepCounter >= 40 && !Chains.IsEmpty())
+	if (++ChainStepCounter >= 40)
 	{
 		ChainStepCounter = 0;
-		UpdateChains(); // Neuplanung (D-M3)
+		if (!Chains.IsEmpty())
+		{
+			UpdateChains(); // Neuplanung (D-M3)
+		}
+		// Diese beiden haengen an laufenden Auftraegen, nicht an Befehlsketten. Im ersten Entwurf standen sie
+		// in der Bedingung oben - ohne Kette liefen sie nie, und die Reserve griff nie ein.
+		UpdateDefencePositions(); // Wechselstellungen (UT-M8)
+		UpdateReserves(); // Reserven mit Ausloesern (UT-M11)
 	}
 	if (PendingCommands.IsEmpty())
 	{
@@ -339,6 +348,46 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			FString ClearReason;
 			const bool bStarted = Engineering && Engineering->StartClearing(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &ClearReason);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gebaeude raeumen %s %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"), *ClearReason);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Recon)
+		{
+			ExecuteRecon(Pending.Id, Pending.Request, Units);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Rally)
+		{
+			// Sammeln (UT-M11): Was beim Ausweichen auseinanderging, kommt wieder zusammen - erst die
+			// Eingliederung in die Formation, dann der Marsch zum Sammelpunkt.
+			FormationSubsystem->SetDetached(Units, false);
+			for (const FMilUnitId Unit : Units)
+			{
+				WithdrawRejoin.Remove(Unit);
+			}
+			FMilCommandRequest Gather = Pending.Request;
+			Gather.CommandType = MilSimTags::Command_Move;
+			Gather.bImmediate = true;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Sammeln bei %s, %d Soldaten gliedern sich wieder ein"),
+				*Pending.Id.ToString(), *Pending.Request.TargetLocation.ToCompactString(), Units.Num());
+			QueueDelayed(Gather, 0.f);
+			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Fortify)
+		{
+			// Gruppenstellung (UT-M8): Front zeigt vom Verband zum Zielpunkt - dorthin, wohin der Spieler
+			// klickt, blickt die Stellung. Die Ausbaustufe kommt aus der Variante des Auftrags.
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FVector Centre;
+			const FMilUnitStore& Store = UnitSubsystem->GetStore();
+			const bool bHaveCentre = Store.ComputeCentroid(Units, Centre);
+			const FVector Facing = Pending.Request.TargetLocation - (bHaveCentre ? Centre : Pending.Request.TargetLocation);
+			const float Yaw = Facing.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(Facing.Y, Facing.X));
+			FString FortifyReason;
+			const int32 Count = Engineering ? Engineering->StartGroupPosition(Units, Pending.Request.TargetLocation, Yaw,
+				Pending.Request.IssuerFaction, MilSim::Defence::VariantFortifyLevel(Pending.Request.Options.DefenceVariant),
+				0.f, &FortifyReason) : 0;
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Stellung ausbauen, %d Bauwerke begonnen %s"),
+				*Pending.Id.ToString(), Count, *FortifyReason);
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Occupy)
@@ -738,7 +787,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	for (const FMilUnitId Unit : Units)
 	{
 		Store.FindCombatMutable(Unit)->OrderedTarget = FMilUnitId();
-		Store.FindCombatMutable(Unit)->FireAtRangeCm = Request.Options.FireAtRangeCm;	// UT-M6
+		Store.FindCombatMutable(Unit)->FireAtRangeCm = FireAtRangeFor(Request, Unit);	// UT-M6, Variante UT-M8
 		Store.FindPathMutable(Unit)->Reset();
 		FMilUnitOrderState* Order = Store.FindOrderStateMutable(Unit);
 		Order->CurrentCommand = CommandId;
@@ -761,6 +810,32 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		{
 			GroupSpeed *= MilSim::Tactical::SpeedFactor(Profile->Aggression);
 		}
+		// Abstaende der Marschordnung (UT-M10): Der Gefechtsmarsch geht weit auseinander, der Strassenmarsch
+		// dicht. Eingetragen wird es in dieselbe Einstellung, die der Spieler von Hand setzen kann (UT-M7) -
+		// sie gilt also weiter, bis er oder eine neue Marschart sie aendert.
+		if (Request.CommandType == MilSimTags::Command_Move || Request.CommandType == MilSimTags::Command_MoveFast
+			|| Request.CommandType == MilSimTags::Command_MoveSlow)
+		{
+			const float Spacing = MilSim::March::SpacingFactor(Request.Options.MarchType);
+			for (const FMilOrgId Org : TopOrgs)
+			{
+				FMilFormationAdjust Adjust = OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org);
+				if (!FMath::IsNearlyEqual(Adjust.SpacingScale, Spacing))
+				{
+					Adjust.SpacingScale = Spacing;
+					OrganizationSubsystem->GetModelMutable().SetOrgFormationAdjust(Org, Adjust);
+					FormationSubsystem->MarkDirty();
+				}
+			}
+		}
+		// Marschart (UT-M10): Sie gilt nur fuer reine Marschauftraege - im Angriff entscheidet die
+		// Angriffsvariante. Der Eilmarsch darf ueber die Marschgeschwindigkeit hinausgehen; die Erschoepfung
+		// rechnet mit dem tatsaechlichen Tempo und zehrt darum von selbst mehr.
+		if (Request.CommandType == MilSimTags::Command_Move || Request.CommandType == MilSimTags::Command_MoveFast
+			|| Request.CommandType == MilSimTags::Command_MoveSlow)
+		{
+			GroupSpeed *= MilSim::March::SpeedFactor(Request.Options.MarchType);
+		}
 	}
 
 	// Anker (Verbandsfuehrer bzw. Einzeleinheiten) bekommen Pfade
@@ -769,7 +844,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		const FMilUnitId Anchor = Elements[i].Anchor;
 		const FVector Goal = Request.TargetLocation + MilSim::Formation::RotateOffset(ElementOffsets[i] - GroupCenter, Facing);
 		FMilUnitPath* Path = Store.FindPathMutable(Anchor);
-		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints);
+		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints, MarchFilter(Request.Options.MarchType));
 		Store.FindOrderStateMutable(Anchor)->TargetLocation = Goal;
 		Store.FindMovementMutable(Anchor)->DesiredSpeed = GroupSpeed;
 	}
@@ -822,6 +897,15 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 	{
 		ExecuteVehicleOrders(Request, Units);
 	}
+	if (Request.CommandType == MilSimTags::Command_Withdraw && ExecuteWithdraw(CommandId, Request, Units))
+	{
+		return;	// gestaffeltes Ausweichen (UT-M9): die Teile haben eigene Auftraege bekommen
+	}
+	if (Traits.bMoves && MilSim::March::HasVanguard(Request.Options.MarchType)
+		&& ExecuteMarchWithVanguard(CommandId, Request, Units))
+	{
+		return;	// Marsch mit Vorausgruppe (UT-M10)
+	}
 	if (Traits.bMoves)
 	{
 		ExecuteMove(CommandId, Request, Units);
@@ -849,7 +933,7 @@ void UMilCommandSubsystem::ExecuteOrder(FMilCommandId CommandId, FMilCommandRequ
 			Order->CommandType = Request.CommandType;
 			Order->State = MilSimTags::UnitState_Idle;
 			Order->TargetLocation = Store.FindTransform(Unit)->Location;
-			Store.FindCombatMutable(Unit)->FireAtRangeCm = Request.Options.FireAtRangeCm;	// UT-M6
+			Store.FindCombatMutable(Unit)->FireAtRangeCm = FireAtRangeFor(Request, Unit);	// UT-M6, Variante UT-M8
 			OrderSubsystem->MarkArrived(CommandId, Unit);
 			if (Traits.ArrivalPosture.IsValid())
 			{
@@ -1182,6 +1266,25 @@ void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 			SubmitRequest(Next);
 		}
 	}
+	// Ausweichen (UT-M9): Der Teil ist angekommen (oder hat einen neuen Befehl) - er gehoert wieder in die
+	// Formation, sonst bleibt der Verband dauerhaft aufgeloest.
+	// Der Auftrag des Verbandes selbst endet sofort, sobald die Teilauftraege seine Einheiten uebernehmen -
+	// er darf das Eingliedern also nicht ausloesen. Nur das Ende eines Teilauftrags zaehlt.
+	if (!WithdrawRejoin.IsEmpty() && Order.Type != MilSimTags::Command_Withdraw)
+	{
+		TArray<FMilUnitId> Rejoin;
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			if (WithdrawRejoin.Remove(Unit) > 0 && Store.CanAct(Unit))
+			{
+				Rejoin.Add(Unit);
+			}
+		}
+		if (!Rejoin.IsEmpty())
+		{
+			FormationSubsystem->SetDetached(Rejoin, false);
+		}
+	}
 	// Abbruch (Bedingung, Kette abgebrochen): verbliebene Einheiten anhalten
 	if (Order.Status == EMilOrderStatus::Aborted && !Order.RemainingUnits.IsEmpty())
 	{
@@ -1449,11 +1552,261 @@ int32 UMilCommandSubsystem::NumActiveCommands() const
 	return OrderSubsystem->NumActiveOrders() + PendingCommands.Num();
 }
 
-void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints)
+void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FVector Centre;
+	if (Units.IsEmpty() || !Store.ComputeCentroid(Units, Centre))
+	{
+		return;
+	}
+	// Ein Spaehtrupp geht nicht in einem Zug zum Ziel, sondern in Spruengen und beobachtet dazwischen.
+	TArray<FVector2D> Legs;
+	MilSim::Missions::ReconLegs(FVector2D(Centre.X, Centre.Y),
+		FVector2D(Request.TargetLocation.X, Request.TargetLocation.Y), MilSim::Missions::ReconLegCm, Legs);
+
+	float Speed = 0.f;
+	for (const FMilUnitId Unit : Units)
+	{
+		Speed = FMath::Max(Speed, Store.FindStats(Unit)->MoveSpeed);
+	}
+	Speed = FMath::Max(Speed * MilSim::March::SpeedFactor(EMilMarchType::Covered), 1.f);
+
+	TArray<FMilOrgId> TopOrgs;
+	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+	}
+	OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, MakeArrayView(Units.GetData(), Units.Num()));
+
+	FVector2D From(Centre.X, Centre.Y);
+	float At = 0.f;
+	for (const FVector2D& Leg : Legs)
+	{
+		FMilCommandRequest Jump;
+		Jump.IssuerFaction = Request.IssuerFaction;
+		// Gehen, nicht kriechen: Die Deckung kommt aus der Marschart (verdeckter Marsch, 0,6). Mit
+		// "gedeckt bewegen" zusammen kam der Spaehtrupp auf 0,2 m/s - in zwei Minuten 24 m.
+		Jump.CommandType = MilSimTags::Command_Move;
+		Jump.Units = TArray<FMilUnitId>(Units.GetData(), Units.Num());
+		Jump.TargetLocation = FVector(Leg.X, Leg.Y, Request.TargetLocation.Z);
+		Jump.bImmediate = true;
+		Jump.Options = Request.Options;
+		Jump.Options.MarchType = EMilMarchType::Covered;
+		Jump.Options.bAbortHandledByParent = true;
+		const FMilCommandId JumpId = QueueDelayed(Jump, At);
+		if (JumpId.IsValid())
+		{
+			OrderSubsystem->LinkChild(CommandId, JumpId, false);
+		}
+		// Der naechste Sprung beginnt erst, wenn dieser geschafft und beobachtet ist
+		At += static_cast<float>(FVector2D::Distance(From, Leg)) / Speed + MilSim::Missions::ReconObserveSeconds;
+		From = Leg;
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %d Spruenge bis %s, Beobachtungshalt %.0f s"),
+		*CommandId.ToString(), Legs.Num(), *Request.TargetLocation.ToCompactString(), MilSim::Missions::ReconObserveSeconds);
+}
+
+void UMilCommandSubsystem::UpdateReserves()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	TArray<TPair<FMilCommandId, EMilCommitReason>, TInlineAllocator<2>> ToCommit;
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : OrderSubsystem->GetActiveOrders())
+	{
+		const FMilOrder& Order = Pair.Value;
+		if (Order.Type != MilSimTags::Command_Reserve || Order.Options.ReserveTrigger.IsDefault())
+		{
+			continue;
+		}
+		FVector Centre;
+		if (!Store.ComputeCentroid(Order.Units, Centre))
+		{
+			continue;
+		}
+		// Staerke des zu stuetzenden Verbandes: der naechste eigene Verband, der nicht die Reserve selbst ist
+		float NeighbourStrength = -1.f;
+		float Nearest = TNumericLimits<float>::Max();
+		for (const TPair<FMilCommandId, FMilOrder>& Other : OrderSubsystem->GetActiveOrders())
+		{
+			if (Other.Key == Pair.Key || Other.Value.IssuerFaction != Order.IssuerFaction || Other.Value.Units.IsEmpty())
+			{
+				continue;
+			}
+			FVector OtherCentre;
+			if (!Store.ComputeCentroid(Other.Value.Units, OtherCentre))
+			{
+				continue;
+			}
+			const float Distance = static_cast<float>(FVector::Dist2D(Centre, OtherCentre));
+			if (Distance >= Nearest)
+			{
+				continue;
+			}
+			int32 Active = 0;
+			for (const FMilUnitId Unit : Other.Value.Units)
+			{
+				Active += Store.CanAct(Unit) ? 1 : 0;
+			}
+			Nearest = Distance;
+			NeighbourStrength = static_cast<float>(Active) / Other.Value.Units.Num();
+		}
+		// Abstand des naechsten gemeldeten Gegners
+		float EnemyDistance = -1.f;
+		if (const FMilContactList* Contacts = Perception ? Perception->FindContacts(Order.IssuerFaction) : nullptr)
+		{
+			if (const FMilContact* Enemy = Contacts->FindNearest(Centre, ReserveEnemyRange, Perception->GetTime(), 20.0,
+				[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }))
+			{
+				EnemyDistance = static_cast<float>(FVector::Dist2D(Centre, Enemy->Location));
+			}
+		}
+		const EMilCommitReason Reason = MilSim::Missions::ShouldCommitReserve(Order.Options.ReserveTrigger,
+			NeighbourStrength, EnemyDistance, Order.ElapsedSeconds);
+		if (Reason != EMilCommitReason::None)
+		{
+			ToCommit.Add({ Pair.Key, Reason });
+		}
+	}
+
+	for (const TPair<FMilCommandId, EMilCommitReason>& Entry : ToCommit)
+	{
+		const FMilOrder* Order = OrderSubsystem->FindOrder(Entry.Key);
+		if (!Order)
+		{
+			continue;
+		}
+		// Eingreifen heisst: in den Einsatzraum vorgehen und dort angreifen. Wo der liegt, hat der Spieler mit
+		// dem Reservebefehl gesagt - der Zielort des Auftrags ist der Einsatzraum, nicht der Warteraum.
+		FMilCommandRequest Commit;
+		Commit.IssuerFaction = Order->IssuerFaction;
+		Commit.CommandType = MilSimTags::Command_Assault;
+		Commit.Units = Order->Units;
+		Commit.TargetLocation = Order->TargetLocation;
+		Commit.bImmediate = true;
+		Commit.Options = Order->Options;
+		Commit.Options.ReserveTrigger = FMilReserveTrigger();	// einmal eingesetzt, nicht erneut ausloesen
+		Commit.Units.RemoveAll([&](FMilUnitId U) { return !UnitSubsystem->GetStore().CanAct(U); });
+		if (Commit.Units.IsEmpty())
+		{
+			continue;
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Reserve %s greift ein: %s"), *Entry.Key.ToString(),
+			MilSim::Missions::CommitReasonName(Entry.Value));
+		if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+		{
+			for (const FMilOrgId Org : Order->Orgs)
+			{
+				Reports->ReportOrg(Org, FString::Printf(TEXT("Reserve greift ein (%s)"),
+					MilSim::Missions::CommitReasonName(Entry.Value)));
+			}
+		}
+		SubmitRequest(Commit);
+	}
+}
+
+bool UMilCommandSubsystem::ExecuteMarchWithVanguard(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
+{
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilOrgId> TopOrgs;
+	Model.FindTopOrgsFullyCovered(Units, TopOrgs);
+	if (TopOrgs.Num() != 1)
+	{
+		return false;	// nur fuer genau einen befehligten Verband
+	}
+	const FMilOrgNode* Node = Model.FindOrg(TopOrgs[0]);
+	if (!Node || Node->Children.Num() < 2)
+	{
+		return false;	// ohne Unterverbaende gibt es keine Vorausgruppe
+	}
+
+	// Vorausgruppe: der erste Unterverband mit handlungsfaehigen Soldaten. Die uebrigen folgen so viel
+	// spaeter, wie sie fuer den Abstand brauchen - das ist der Abstand, ohne einen zweiten Zeitgeber.
+	TArray<FMilUnitId> Vanguard, Main;
+	bool bHaveVanguard = false;
+	for (const FMilOrgId Child : Node->Children)
+	{
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Child, Members);
+		Members.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+		if (Members.IsEmpty())
+		{
+			continue;
+		}
+		if (!bHaveVanguard)
+		{
+			Vanguard = MoveTemp(Members);
+			bHaveVanguard = true;
+		}
+		else
+		{
+			Main.Append(Members);
+		}
+	}
+	// Soldaten des Verbandsstabes marschieren mit der Hauptgruppe
+	for (const FMilUnitId Unit : Units)
+	{
+		if (!Vanguard.Contains(Unit) && !Main.Contains(Unit))
+		{
+			Main.Add(Unit);
+		}
+	}
+	if (Vanguard.IsEmpty() || Main.IsEmpty())
+	{
+		return false;
+	}
+
+	// Der Abstand entsteht, indem sich die Spitze absetzt: Sie bricht sofort auf und marschiert ohne die
+	// Bremse der Marschart, die Hauptgruppe folgt kurz danach im befohlenen Tempo. Den Abstand allein ueber
+	// die Wartezeit zu erzeugen (200 m geteilt durch das Marschtempo) hiesse, die Hauptgruppe fast zwei
+	// Minuten stehen zu lassen - rechnerisch richtig, im Spiel unbrauchbar.
+	const float Distance = MilSim::March::VanguardDistanceCm(Request.Options.MarchType);
+	const float FollowSeconds = FMath::Min(Distance / 1000.f, MaxVanguardWaitSeconds);
+
+	FMilCommandRequest Front = Request;
+	Front.Units = Vanguard;
+	Front.bImmediate = true;
+	Front.Options.bAbortHandledByParent = true;
+	Front.Options.MarchType = EMilMarchType::Cross;	// Spitze ohne Marschbremse: sie soll sich absetzen
+	FMilCommandRequest Rear = Front;
+	Rear.Units = Main;
+	Rear.Options.MarchType = Request.Options.MarchType;
+
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+	}
+	OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, MakeArrayView(Units.GetData(), Units.Num()));
+	const FMilCommandId FrontId = QueueDelayed(Front, 0.f);
+	const FMilCommandId RearId = QueueDelayed(Rear, FollowSeconds);
+	if (FrontId.IsValid()) { OrderSubsystem->LinkChild(CommandId, FrontId, false); }
+	if (RearId.IsValid()) { OrderSubsystem->LinkChild(CommandId, RearId, false); }
+	UE_LOG(LogMilSimCommand, Log, TEXT("%s mit Vorausgruppe: %d voraus, %d folgen nach %.0f s (Sollabstand %.0f m)"),
+		MilSim::March::MarchName(Request.Options.MarchType), Vanguard.Num(), Main.Num(), FollowSeconds, Distance / 100.f);
+	return true;
+}
+
+TSubclassOf<UNavigationQueryFilter> UMilCommandSubsystem::MarchFilter(EMilMarchType March)
+{
+	switch (March)
+	{
+	case EMilMarchType::Road:		return UMilNavFilter_MarchRoad::StaticClass();
+	case EMilMarchType::Forced:		return UMilNavFilter_MarchRoad::StaticClass();	// Eilmarsch nimmt die Strasse, wo sie liegt
+	case EMilMarchType::Covered:	return UMilNavFilter_MarchCovered::StaticClass();
+	default:						return nullptr;	// Gelaende- und Gefechtsmarsch: der kuerzeste Weg
+	}
+}
+
+void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
+	TSubclassOf<UNavigationQueryFilter> FilterClass)
 {
 	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
 	TArray<FVector> Points;
-	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points))
+	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points, TNumericLimits<double>::Max(), FilterClass))
 	{
 		// Gewaesser (H2-M2): Weg endet am Ufer -> ueber Bruecke/Furt oder schwimmend (langsam), je nachdem was schneller ist
 		if (!Points.IsEmpty() && FVector::Dist2D(Points.Last(), Goal) > 500.f)
@@ -1789,11 +2142,15 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bOnFoot)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Occupy); // H-M2
+		OutCommands.AddTag(MilSimTags::Command_Fortify); // UT-M8: Gruppenstellung
 		OutCommands.AddTag(MilSimTags::Command_AttachOrg); // D-M5
 		OutCommands.AddTag(MilSimTags::Command_FormTaskForce);
 		OutCommands.AddTag(MilSimTags::Command_RestoreOrg);
 		OutCommands.AddTag(MilSimTags::Command_Assembly); // D-M3
 		OutCommands.AddTag(MilSimTags::Command_Secure);
+		OutCommands.AddTag(MilSimTags::Command_Recon);	// UT-M11
+		OutCommands.AddTag(MilSimTags::Command_Rally);
+		OutCommands.AddTag(MilSimTags::Command_Reserve);
 		OutCommands.AddTag(MilSimTags::Command_Delay);
 		OutCommands.AddTag(MilSimTags::Command_ClearBuilding); // H-M3
 		OutCommands.AddTag(MilSimTags::Command_SetPosture);
@@ -1984,6 +2341,256 @@ int32 UMilCommandSubsystem::CountActive(FMilOrgId Org) const
 	return Count;
 }
 
+FMilCommandId UMilCommandSubsystem::QueueDelayed(const FMilCommandRequest& Request, float DelaySeconds)
+{
+	TArray<FMilUnitId> Units;
+	if (MilSim::Commands::Validate(Request, UnitSubsystem->GetStore(), Units) != EMilCommandRejectReason::None)
+	{
+		return FMilCommandId();
+	}
+	FPendingCommand& Pending = PendingCommands.AddDefaulted_GetRef();
+	Pending.Id = CommandIdAllocator.Allocate<FMilCommandId>();
+	Pending.Request = Request;
+	Pending.Request.Units = MoveTemp(Units);
+	Pending.ExecuteAtStep = CommandStep + FMath::CeilToInt(FMath::Max(0.f, DelaySeconds) * 20.f);
+	return Pending.Id;
+}
+
+bool UMilCommandSubsystem::ExecuteWithdraw(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
+{
+	const EMilWithdrawVariant Variant = Request.Options.WithdrawVariant;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FVector Centre;
+	if (Units.Num() < 2 || !Store.ComputeCentroid(Units, Centre))
+	{
+		return false;
+	}
+	// Sammelpunkt des Verbandes (aus UT-M7): Er entscheidet mit, ob Durchsickern sich sammelt oder auseinandergeht
+	TArray<FMilOrgId> TopOrgs;
+	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	FMilFormationAdjust Adjust;
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		const FMilFormationAdjust Candidate = OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org);
+		if (Candidate.bHasRallyPoint)
+		{
+			Adjust = Candidate;
+			break;
+		}
+	}
+	const EMilWithdrawPattern Pattern = MilSim::Withdraw::PatternFor(Variant, Adjust.bHasRallyPoint);
+	if (Pattern == EMilWithdrawPattern::Pack)
+	{
+		return false;	// alle zugleich und zusammen: der gewohnte Marschauftrag genuegt
+	}
+
+	// Ausweichrichtung und Querlage jedes Soldaten in der Reihe
+	const FVector Target = Adjust.bHasRallyPoint && Pattern == EMilWithdrawPattern::Rally
+		? FVector(Adjust.RallyPoint.X, Adjust.RallyPoint.Y, Request.TargetLocation.Z)
+		: Request.TargetLocation;
+	const FVector Forward = (Target - Centre).GetSafeNormal2D();
+	if (Forward.IsNearlyZero())
+	{
+		return false;
+	}
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward).GetSafeNormal2D();
+	TArray<float> Lateral;
+	Lateral.Reserve(Units.Num());
+	for (const FMilUnitId Unit : Units)
+	{
+		const FMilUnitTransform* At = Store.FindTransform(Unit);
+		Lateral.Add(At ? static_cast<float>(FVector::DotProduct(At->Location - Centre, Right)) : 0.f);
+	}
+
+	// Spreizung: beim Durchsickern doppelt so breit wie die Reihe selbst, sonst keine
+	float Widest = 0.f;
+	for (const float Value : Lateral)
+	{
+		Widest = FMath::Max(Widest, FMath::Abs(Value));
+	}
+	const float Spread = Variant == EMilWithdrawVariant::Infiltrate ? FMath::Max(4000.f, Widest * 4.f) : 0.f;
+
+	TArray<FMilWithdrawStep> Steps;
+	MilSim::Withdraw::PlanWithdraw(Lateral, Variant, Pattern, Spread, Steps);
+	if (Steps.Num() != Units.Num())
+	{
+		return false;
+	}
+
+	// Jeder Teil bekommt seinen eigenen Auftrag: eigener Zielpunkt, eigene Wartezeit. Die deckenden Teile
+	// bleiben so lange stehen, wo sie sind - ihr Auftrag wird erst spaeter faellig.
+	// Wer einzeln geht, muss aus der Formation geloest sein - sonst zieht die Formationsfuehrung ihn auf
+	// seinen Sollplatz zurueck, und der Einzelauftrag verpufft. Das galt auch fuer das gedeckte Ausweichen,
+	// wo der Verband zusammenbleibt: Zusammenbleiben heisst gleiches Ziel, nicht gleicher Schritt.
+	// Eingegliedert wird jeder wieder, wenn sein eigener Teilauftrag endet (HandleOrderFinished).
+	FormationSubsystem->SetDetached(Units, true);
+	for (const FMilUnitId Unit : Units)
+	{
+		WithdrawRejoin.Add(Unit);
+	}
+	// Der Rueckzug bleibt ein Auftrag des Verbandes, auch wenn die Teile einzeln gehen: Sonst hätte der
+	// Spieler nur noch lauter Einzelbewegungen in der Anzeige und kein Ende des Auftrags.
+	for (const FMilUnitId Unit : Units)
+	{
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+	}
+	OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, MakeArrayView(Units.GetData(), Units.Num()));
+	// Gangart: Wer rennt, laeuft; wer sich verstecken will, bewegt sich gedeckt. Das **gedeckte** Ausweichen
+	// gehoert nicht dazu - sein Schutz kommt vom haltenden Teil, nicht vom Kriechen (sonst kommt die Einheit
+	// unter Feuer kaum vom Platz).
+	const FGameplayTag MoveType = Variant == EMilWithdrawVariant::Covered || Variant == EMilWithdrawVariant::Infiltrate
+		? FGameplayTag(MilSimTags::Command_MoveSlow)
+		: MilSim::Withdraw::SpeedFactor(Variant) >= 1.f ? FGameplayTag(MilSimTags::Command_MoveFast) : FGameplayTag(MilSimTags::Command_Move);
+	int32 Covering = 0;
+	for (int32 Index = 0; Index < Steps.Num(); ++Index)
+	{
+		FMilCommandRequest Part;
+		Part.IssuerFaction = Request.IssuerFaction;
+		Part.CommandType = MoveType;
+		Part.Units = { Units[Index] };
+		Part.TargetLocation = Target + Right * Steps[Index].LateralOffsetCm;
+		Part.bImmediate = true;	// kein Befehlsweg: der Verband loest sich aus dem eigenen Auftrag
+		Part.Options = Request.Options;
+		Part.Options.bAbortHandledByParent = true;
+		const FMilCommandId PartId = QueueDelayed(Part, Steps[Index].DelaySeconds);
+		if (PartId.IsValid())
+		{
+			OrderSubsystem->LinkChild(CommandId, PartId, false);
+		}
+		Covering += Steps[Index].bCovers ? 1 : 0;
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Ausweichen %s (%s, %s): %d Teile, davon %d mit Feuerschutz, Spreizung %.0f m"),
+		*CommandId.ToString(), MilSim::Withdraw::VariantName(Variant), MilSim::Withdraw::PatternName(Pattern),
+		Steps.Num(), Covering, Spread / 100.f);
+	if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+	{
+		for (const FMilOrgId Org : TopOrgs)
+		{
+			Reports->ReportOrg(Org, FString::Printf(TEXT("weicht aus (%s)"), MilSim::Withdraw::VariantName(Variant)));
+		}
+	}
+	return true;
+}
+
+void UMilCommandSubsystem::UpdateDefencePositions()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	const double Now = Perception ? Perception->GetTime() : 0.0;
+	TArray<TPair<FMilCommandId, FVector>, TInlineAllocator<2>> ToSwitch;
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : OrderSubsystem->GetActiveOrders())
+	{
+		const FMilOrder& Order = Pair.Value;
+		if (!MilSim::Commands::IsDefensiveType(Order.Type)
+			|| !MilSim::Defence::VariantSwitchesPositions(Order.Options.DefenceVariant))
+		{
+			continue;
+		}
+		const double* Last = LastPositionSwitch.Find(Pair.Key);
+		if (Last && Now - *Last < SwitchCooldownSeconds)
+		{
+			continue;
+		}
+		// Mittlere Unterdrueckung der Soldaten, die noch handeln koennen: Einzelne Beinahetreffer sollen die
+		// Stellung nicht raeumen, anhaltendes Feuer auf den Verband schon.
+		float Sum = 0.f;
+		int32 Active = 0;
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			if (Store.CanAct(Unit))
+			{
+				Sum += Store.FindMorale(Unit)->Suppression;
+				++Active;
+			}
+		}
+		if (Active <= 0 || Sum / Active < SwitchSuppression)
+		{
+			continue;
+		}
+		FVector Centre;
+		if (!Store.ComputeCentroid(Order.Units, Centre))
+		{
+			continue;
+		}
+		// Weg vom naechsten gemeldeten Gegner; ohne Meldung hinter die eigene Front
+		FVector Away = -FVector::ForwardVector;
+		if (const FMilContactList* Contacts = Perception ? Perception->FindContacts(Order.IssuerFaction) : nullptr)
+		{
+			if (const FMilContact* Nearest = Contacts->FindNearest(Centre, SwitchBackCm * 4.f, Now, 20.0,
+				[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }))
+			{
+				const FVector Direction = Centre - Nearest->Location;
+				Away = Direction.IsNearlyZero() ? Away : Direction.GetSafeNormal2D();
+			}
+		}
+		ToSwitch.Add({ Pair.Key, Centre + Away * SwitchBackCm });
+	}
+
+	for (const TPair<FMilCommandId, FVector>& Entry : ToSwitch)
+	{
+		const FMilOrder* Order = OrderSubsystem->FindOrder(Entry.Key);
+		if (!Order)
+		{
+			continue;
+		}
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Order->IssuerFaction;
+		Request.CommandType = Order->Type;
+		Request.Units = Order->Units;
+		Request.TargetLocation = Entry.Value;
+		Request.Options = Order->Options;
+		Request.bImmediate = true;	// der Wechsel ist die Entscheidung des Verbandes, kein neuer Befehl von oben
+		Request.Units.RemoveAll([&](FMilUnitId U) { return !UnitSubsystem->GetStore().CanAct(U); });
+		if (Request.Units.IsEmpty())
+		{
+			continue;
+		}
+		LastPositionSwitch.Add(Entry.Key, Perception ? Perception->GetTime() : 0.0);
+		SubmitRequest(Request);
+		if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
+		{
+			for (const FMilOrgId Org : Order->Orgs)
+			{
+				Reports->ReportOrg(Org, TEXT("wechselt die Stellung"));
+			}
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Wechselstellung: Auftrag %s weicht nach %s aus"),
+			*Entry.Key.ToString(), *Entry.Value.ToCompactString());
+	}
+	// Abgelaufene Einträge aufräumen, damit die Karte nicht mitwächst
+	for (auto It = LastPositionSwitch.CreateIterator(); It; ++It)
+	{
+		if (!OrderSubsystem->FindOrder(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
+float UMilCommandSubsystem::FireAtRangeFor(const FMilCommandRequest& Request, FMilUnitId Unit) const
+{
+	// Die Feuereroeffnungsentfernung des Spielers (UT-M6) hat Vorrang. Sagt er nichts, legt die Variante der
+	// Verteidigung sie fest: Wer hinter der Gelaendekante oder im Sicherungsauftrag liegt, feuert spaet, um
+	// nicht auf grosse Entfernung zu verraten, wo er steht.
+	if (Request.Options.FireAtRangeCm > 0.f)
+	{
+		return Request.Options.FireAtRangeCm;
+	}
+	if (!MilSim::Commands::IsDefensiveType(Request.CommandType))
+	{
+		return 0.f;
+	}
+	const float Factor = MilSim::Defence::VariantEngageRangeFactor(Request.Options.DefenceVariant);
+	if (Factor >= 1.f)
+	{
+		return 0.f;	// volle Waffenreichweite wie bisher
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 Index = Store.IndexOf(Unit);
+	return Index == INDEX_NONE ? 0.f : Store.GetWeaponStats()[Index].EffectiveRange * Factor;
+}
+
 void UMilCommandSubsystem::UpdateChains()
 {
 	for (int32 c = Chains.Num() - 1; c >= 0; --c)
@@ -2031,9 +2638,27 @@ void UMilCommandSubsystem::UpdateChains()
 			};
 			if (bDelay && Strength < 0.75f)
 			{
-				// Verzoegern: hinter die naechste Linie (Reserve) ausweichen und dort wieder verteidigen
+				// Verzoegern: hinter die naechste Linie ausweichen und dort wieder verteidigen. Hat der Spieler
+				// Phasenlinien gezogen (UT-M8), sind das seine Linien; sonst bleibt der feste Abstand.
 				Child.bDone = true;
-				const FVector Back = Child.Target - Chain.Forward * (Chain.ReserveDistance * 2.f);
+				FVector Back = Child.Target - Chain.Forward * (Chain.ReserveDistance * 2.f);
+				if (const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>())
+				{
+					TArray<FVector2D> Lines;
+					for (const FMilControlMeasure& Measure : Measures->GetAll())
+					{
+						if (Measure.Type == EMilControlMeasureType::PhaseLine && Measure.Faction == Chain.Template.IssuerFaction)
+						{
+							Lines.Add(MilSim::ControlMeasures::Center(Measure));
+						}
+					}
+					FVector2D Next;
+					if (MilSim::Defence::NextDelayLine(Lines, FVector2D(Child.Target.X, Child.Target.Y),
+						FVector2D(Chain.Forward.X, Chain.Forward.Y), Next))
+					{
+						Back = FVector(Next.X, Next.Y, Child.Target.Z);
+					}
+				}
 				Issue(Child.Org, MilSimTags::Command_Delay, Back);
 				if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
 				{

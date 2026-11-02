@@ -971,6 +971,38 @@ Grundsätze und Umfang: `docs/CONCEPT_SAVELOAD.md`.
 Für den Mehrspieler (siehe `docs/MULTIPLAYER.md`) gilt: Der Spielstand ist der Zustand des Servers; gespeichert
 wird nur, was die Simulation führt, nicht die Darstellung.
 
+## Einheitentaktik (Kapitel UT)
+
+Vier reine Einheiten in MilSimCore, alle ohne Welt testbar; das Spielmodul wendet sie an. Umfang und
+Entscheidungen: `docs/CONCEPT_UNITTACTICS.md`.
+
+| Baustein | Aufgabe |
+|---|---|
+| `MilTacticalProfile.h` (Core) | elf Verhaltensparameter je Verband (`UMilTacticalProfile`, Data Asset), Wirkung auf Tempo, Deckungsschwelle, Feuerdisziplin, Verlustgrenze; Varianten des Angriffs (UT-M1 bis UT-M3) |
+| `MilFatigue.h` (Core) | Erschoepfung aus Tempo, Steigung und Haltung; Wirkung auf Geschwindigkeit und Streuung (UT-M4) |
+| `MilDefence.h` (Core) | Varianten der Verteidigung, Haltebedingungen (`ShouldReleasePosition`), Linien der Verzoegerung, Plan einer Gruppenstellung (`PlanGroupPosition`) (UT-M8) |
+| `MilWithdraw.h` (Core) | Varianten des Ausweichens, Art des Loesens der Reihe, `PlanWithdraw` (Wartezeit, Querversatz, Feuerschutz je Soldat) (UT-M9) |
+| `MilMarch.h` (Core) | Marscharten: Tempo, Wegkosten, Abstaende, Vorausgruppe (UT-M10) |
+| `MilMissions.h` (Core) | Reserve-Ausloeser, Posten eines Sicherungsrings, Spruenge eines Spaehtrupps (UT-M11) |
+
+**Wo die Varianten stehen:** in `FMilOrderOptions`, nicht in der Anforderung – der Auftrag traegt sie weiter,
+solange er laeuft (die Formation liest die Angriffsvariante noch waehrend des Marsches). Alle Felder sind mit
+`SaveGame` markiert und damit Teil des Spielstands.
+
+**Grundsaetze, die sich in der Umsetzung als tragend erwiesen haben:**
+
+- **Ein Standardwert darf nichts aendern.** `EMilMarchType::Normal` und das Standardprofil lassen alles so,
+  wie es ohne sie waere. Als die Marschart zuerst „Strassenmarsch" als Standard hatte, verschoben sich
+  Abstaende und Wegwahl jedes Marschbefehls im ganzen Spiel – sechs Tests fielen.
+- **Das Profil darf nur einschraenken.** Wo das Szenario etwas verbietet, bleibt es dabei (`bCanAttack &=`).
+- **Einmal je Befehl statt je Einheit und Takt.** Tempo, Abstaende und Feuereroeffnung entstehen bei der
+  Ausfuehrung des Befehls, nicht in jedem Simulationsschritt.
+- **Gestaffeltes Verhalten laeuft ueber die Befehlswarteschlange** (`QueueDelayed`), nicht ueber eigene
+  Zeitgeber: Ausweichen in Spruengen, Vorausgruppe, Spaehtrupp, zweite Bauphase der Gruppenstellung.
+- **Wer einzeln geht, muss aus der Formation geloest sein** – sonst zieht die Formationsfuehrung ihn auf
+  seinen Sollplatz zurueck. Eingegliedert wird er am Ende seines **Teilauftrags**; der Auftrag des Verbandes
+  endet sofort, sobald die Teilauftraege seine Einheiten uebernehmen.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

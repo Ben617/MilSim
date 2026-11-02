@@ -685,6 +685,18 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
+		Armed.Options.AttackVariant = AttackVariant;	// UT-M3
+		Armed.Options.DefenceVariant = DefenceVariant;	// UT-M8: auch "Stellung ausbauen" richtet sich danach
+		Armed.Options.WithdrawVariant = WithdrawVariant;	// UT-M9
+		Armed.Options.MarchType = MarchType;	// UT-M10
+		if (Armed.CommandType == MilSimTags::Command_Reserve)
+		{
+			// Eine Reserve ohne Ausloeser wartet bis zum Sankt-Nimmerleins-Tag. Darum die ueblichen zwei:
+			// eingreifen, wenn der gestuetzte Verband auf die Haelfte faellt oder der Gegner auf 300 m
+			// herankommt. Beides laesst sich spaeter im Auftrag aendern.
+			Armed.Options.ReserveTrigger.NeighbourStrengthBelow = 0.5f;
+			Armed.Options.ReserveTrigger.EnemyWithinCm = 30000.f;
+		}
 		if (Armed.CommandType == MilSimTags::Command_Build || Armed.CommandType == MilSimTags::Command_LayMines)
 		{
 			// Bauvorschau (Z-M1), auch fuer Minenfelder (Z-M5): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
@@ -780,6 +792,9 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	Request.TargetVehicle = Context.bUsesTargetVehicle ? ContextVehicle : FMilVehicleId();
 	Request.Vehicles = SelectionComponent->GetSelectedVehicles(); // Fahrzeuge fahren mit (P5-M4)
 	Request.Options.AttackVariant = AttackVariant;	// Variante des Angriffs (UT-M3)
+	Request.Options.DefenceVariant = DefenceVariant;	// Variante der Verteidigung (UT-M8)
+	Request.Options.WithdrawVariant = WithdrawVariant;	// Art des Ausweichens (UT-M9)
+	Request.Options.MarchType = MarchType;	// Marschart (UT-M10)
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), Context.DisplayName, Result.NumUnits)
@@ -798,6 +813,9 @@ void AMilPlayerController::SubmitSelectionOrder(const FGameplayTag& Type)
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
 	Request.CommandType = Type;
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.Options.DefenceVariant = DefenceVariant;	// UT-M8 (Halten, Beobachten)
+	Request.Options.WithdrawVariant = WithdrawVariant;	// UT-M9 (Rueckzug ohne Zielpunkt)
+	Request.Options.MarchType = MarchType;	// UT-M10
 	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
 	SetCommandFeedback(Result.IsAccepted()
 		? FString::Printf(TEXT("%s: %d Einheiten"), MilSim::Context::DisplayName(Type), Result.NumUnits)
@@ -2229,6 +2247,30 @@ FString AMilPlayerController::DescribeAttackVariant(EMilAttackVariant Variant)
 	case EMilAttackVariant::AndHold:  return TEXT("und halten");
 	default:                          return TEXT("direkt");
 	}
+}
+
+void AMilPlayerController::CycleMarchType()
+{
+	const uint8 Next = (static_cast<uint8>(MarchType) + 1) % (static_cast<uint8>(EMilMarchType::Combat) + 1);
+	MarchType = static_cast<EMilMarchType>(Next);
+	SetCommandFeedback(FString::Printf(TEXT("Marschart: %s"), MilSim::March::MarchName(MarchType)));
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
+}
+
+void AMilPlayerController::CycleWithdrawVariant()
+{
+	const uint8 Next = (static_cast<uint8>(WithdrawVariant) + 1) % (static_cast<uint8>(EMilWithdrawVariant::Infiltrate) + 1);
+	WithdrawVariant = static_cast<EMilWithdrawVariant>(Next);
+	SetCommandFeedback(FString::Printf(TEXT("Ausweichen: %s"), MilSim::Withdraw::VariantName(WithdrawVariant)));
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
+}
+
+void AMilPlayerController::CycleDefenceVariant()
+{
+	const uint8 Next = (static_cast<uint8>(DefenceVariant) + 1) % (static_cast<uint8>(EMilDefenceVariant::Reverse) + 1);
+	DefenceVariant = static_cast<EMilDefenceVariant>(Next);
+	SetCommandFeedback(FString::Printf(TEXT("Verteidigungsart: %s"), MilSim::Defence::VariantName(DefenceVariant)));
+	CachedStatsTime = -1.0;	// Panel sofort auffrischen
 }
 
 void AMilPlayerController::CycleAttackVariant()

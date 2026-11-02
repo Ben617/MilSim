@@ -335,6 +335,87 @@ void SMilUnitPanel::Rebuild()
 				]
 			];
 		}
+		// Verteidigungsart fuer den naechsten Befehl (UT-M8): anklickbar, schaltet weiter
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			const FString Defence = MilSim::Defence::VariantName(PC->GetDefenceVariant());
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+				.ToolTipText(FText::FromString(TEXT("Klick: naechste Verteidigungsart (Verteidigen, Halten, Verzoegern, Sichern, Stellung ausbauen)")))
+				.OnClicked_Lambda([PCWeak]()
+				{
+					if (AMilPlayerController* Controller = PCWeak.Get())
+					{
+						Controller->CycleDefenceVariant();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Verteidigung"), PanelDimColor)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+					[
+						Text(Defence, PanelTextColor)
+					]
+				]
+			];
+		}
+		// Art des Ausweichens fuer den naechsten Rueckzug (UT-M9): anklickbar, schaltet weiter
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			const FString Withdraw = MilSim::Withdraw::VariantName(PC->GetWithdrawVariant());
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+				.ToolTipText(FText::FromString(TEXT("Klick: naechste Art des Ausweichens (verdeckt, schnell, gedeckt, unter Druck, durchsickern)")))
+				.OnClicked_Lambda([PCWeak]()
+				{
+					if (AMilPlayerController* Controller = PCWeak.Get())
+					{
+						Controller->CycleWithdrawVariant();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Ausweichen  "), PanelDimColor)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+					[
+						Text(Withdraw, PanelTextColor)
+					]
+				]
+			];
+		}
+		// Marschart fuer den naechsten Marschbefehl (UT-M10): anklickbar, schaltet weiter
+		{
+			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;
+			const FString March = MilSim::March::MarchName(PC->GetMarchType());
+			Content->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
+			[
+				SNew(SButton)
+				.ButtonColorAndOpacity(FLinearColor(1.f, 1.f, 1.f, 0.08f))
+				.ToolTipText(FText::FromString(TEXT("Klick: naechste Marschart (Strasse, Gelaende, verdeckt, Eilmarsch, Gefechtsmarsch)")))
+				.OnClicked_Lambda([PCWeak]()
+				{
+					if (AMilPlayerController* Controller = PCWeak.Get())
+					{
+						Controller->CycleMarchType();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Text(TEXT("Marschart   "), PanelDimColor)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+					[
+						Text(March, PanelTextColor)
+					]
+				]
+			];
+		}
 		// Formation einstellen (UT-M7): schmaler/breiter, dichter/weiter, Schwerpunkt, zuruecksetzen
 		{
 			TWeakObjectPtr<AMilPlayerController> PCWeak = PlayerController;

@@ -48,6 +48,8 @@ public:
 	const FMilOrder* FindOrder(FMilCommandId Id) const;
 	const FMilOrder* FindLastOrderOfOrg(FMilOrgId Org) const;
 	int32 NumActiveOrders() const { return ActiveOrders.Num(); }
+	// Laufende Auftraege (lesend; UT-M8 sucht darin die Verteidigungsauftraege mit Wechselstellung)
+	const TMap<FMilCommandId, FMilOrder>& GetActiveOrders() const { return ActiveOrders; }
 	// Zuletzt beendete Auftraege, neueste zuletzt (hoechstens MaxHistory)
 	const TArray<FMilOrder>& GetHistory() const { return History; }
 	// Zahl aller seit Weltstart angelegten Auftraege (inkl. Teilauftraege; Messung im Benchmark)
@@ -65,6 +67,13 @@ public:
 	void RestoreState(const TArray<struct FMilSavedOrder>& In);
 	// Hoechste vergebene Auftrags-Kennung (0 = keine)
 	uint32 HighestOrderId() const;
+
+	// Haltebedingungen eines Verteidigungsauftrags (UT-M8)
+	static bool IsDefensiveOrder(const FGameplayTag& Type);
+	// Gemeldete Feindstaerke im Gefechtsbereich der Stellung, geteilt durch die eigene
+	float EnemyRatioFor(const struct FMilOrder& Order, int32 ActiveUnits) const;
+	static constexpr float HoldEnemyRange = 40000.f;	// 400 m um die Stellung
+	static constexpr double HoldFreshSeconds = 20.0;	// nur frische Meldungen zaehlen
 
 private:
 	void Finish(FMilCommandId Id, EMilOrderStatus Status, const FGameplayTag& Result);

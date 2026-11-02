@@ -6,7 +6,8 @@
 
 namespace MilSim::Navigation
 {
-	bool FindPath(UWorld* World, const FVector& Start, const FVector& Goal, TArray<FVector>& OutPoints, double CostLimit)
+	bool FindPath(UWorld* World, const FVector& Start, const FVector& Goal, TArray<FVector>& OutPoints, double CostLimit,
+		TSubclassOf<UNavigationQueryFilter> FilterClass)
 	{
 		OutPoints.Reset();
 		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
@@ -15,7 +16,10 @@ namespace MilSim::Navigation
 		{
 			return false;
 		}
-		const FPathFindingQuery Query(nullptr, *NavData, Start, Goal, NavData->GetDefaultQueryFilter(), nullptr, CostLimit);
+		const FSharedConstNavQueryFilter Filter = FilterClass
+			? UNavigationQueryFilter::GetQueryFilter(*NavData, World, FilterClass)
+			: NavData->GetDefaultQueryFilter();
+		const FPathFindingQuery Query(nullptr, *NavData, Start, Goal, Filter, nullptr, CostLimit);
 		const FPathFindingResult Result = Navigation->FindPathSync(Query, EPathFindingMode::Regular);
 		if (!Result.IsSuccessful() || !Result.Path.IsValid())
 		{

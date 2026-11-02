@@ -3,6 +3,7 @@
 #include "MilSaveGame.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
 #include "MilGameplayTags.h"
@@ -178,6 +179,38 @@ void UMilOrderSubsystem::MarkArrived(FMilCommandId Id, FMilUnitId Unit)
 	}
 }
 
+bool UMilOrderSubsystem::IsDefensiveOrder(const FGameplayTag& Type)
+{
+	return Type == MilSimTags::Command_Defend || Type == MilSimTags::Command_Hold
+		|| Type == MilSimTags::Command_Delay || Type == MilSimTags::Command_Secure
+		|| Type == MilSimTags::Command_Observe;
+}
+
+float UMilOrderSubsystem::EnemyRatioFor(const FMilOrder& Order, int32 ActiveUnits) const
+{
+	// Frische Feindkontakte im Gefechtsbereich der Stellung, geteilt durch die eigene Staerke. Gezaehlt wird,
+	// was die eigene Seite tatsaechlich gemeldet hat - nicht der wahre Weltzustand.
+	if (ActiveUnits <= 0)
+	{
+		return 0.f;
+	}
+	const UMilPerceptionSubsystem* PerceptionSubsystem = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FVector Centre;
+	if (!PerceptionSubsystem || !Store.ComputeCentroid(Order.Units, Centre))
+	{
+		return 0.f;
+	}
+	const FMilContactList* Contacts = PerceptionSubsystem->FindContacts(Order.IssuerFaction);
+	if (!Contacts)
+	{
+		return 0.f;
+	}
+	const int32 Enemies = Contacts->CountNear(Centre, HoldEnemyRange, PerceptionSubsystem->GetTime(), HoldFreshSeconds,
+		[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); });
+	return static_cast<float>(Enemies) / ActiveUnits;
+}
+
 void UMilOrderSubsystem::SimulateStep(float StepSeconds)
 {
 	if (ActiveOrders.IsEmpty())
@@ -186,12 +219,18 @@ void UMilOrderSubsystem::SimulateStep(float StepSeconds)
 	}
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	TArray<TPair<FMilCommandId, FGameplayTag>, TInlineAllocator<4>> ToAbort;
+	TArray<FMilCommandId, TInlineAllocator<4>> ToRelease;	// UT-M8: Haltebedingung erfuellt
 	for (TPair<FMilCommandId, FMilOrder>& Pair : ActiveOrders)
 	{
 		FMilOrder& Order = Pair.Value;
 		Order.ElapsedSeconds += StepSeconds;
 		const FMilOrderAbortConditions& Abort = Order.Options.Abort;
-		if (Abort.MaxLossFraction >= 1.f && Abort.TimeLimitSeconds <= 0.f && Abort.MinAmmoFraction <= 0.f && Abort.MinMorale <= 0.f)
+		// Haltebedingungen eines Verteidigungsauftrags (UT-M8): Sie beenden den Auftrag nicht als Fehlschlag,
+		// sondern weil er erfuellt ist - die Stellung wird planmaessig aufgegeben.
+		const bool bHoldChecks = IsDefensiveOrder(Order.Type)
+			&& (!Order.Options.Hold.IsDefault() || Order.Options.DefenceVariant == EMilDefenceVariant::Screen);
+		if (Abort.MaxLossFraction >= 1.f && Abort.TimeLimitSeconds <= 0.f && Abort.MinAmmoFraction <= 0.f && Abort.MinMorale <= 0.f
+			&& !bHoldChecks)
 		{
 			continue; // keine Bedingungen (Regelfall) - nichts zu zaehlen
 		}
@@ -217,11 +256,30 @@ void UMilOrderSubsystem::SimulateStep(float StepSeconds)
 		if (Result.IsValid())
 		{
 			ToAbort.Add({ Pair.Key, Result });
+			continue;
+		}
+		if (bHoldChecks)
+		{
+			const float LossFraction = Progress.InitialUnits > 0
+				? 1.f - static_cast<float>(Progress.ActiveUnits) / Progress.InitialUnits : 0.f;
+			const EMilReleaseReason Reason = MilSim::Defence::ShouldReleasePosition(Order.Options.Hold,
+				Order.Options.DefenceVariant, LossFraction, Order.ElapsedSeconds, EnemyRatioFor(Order, Progress.ActiveUnits));
+			if (Reason != EMilReleaseReason::None)
+			{
+				UE_LOG(LogMilSimCommand, Log, TEXT("Auftrag %s: Stellung aufgegeben (%s, %.0f %% Verluste, %.0f s)"),
+					*Pair.Key.ToString(), MilSim::Defence::ReleaseReasonName(Reason), LossFraction * 100.f, Order.ElapsedSeconds);
+				ToRelease.Add(Pair.Key);
+			}
 		}
 	}
 	for (const TPair<FMilCommandId, FGameplayTag>& Entry : ToAbort)
 	{
 		Finish(Entry.Key, EMilOrderStatus::Aborted, Entry.Value);
+	}
+	for (const FMilCommandId Id : ToRelease)
+	{
+		// Erfuellt, nicht abgebrochen: Der Verband hat gehalten, solange der Auftrag es verlangte.
+		Finish(Id, EMilOrderStatus::Succeeded, MilSimTags::OrderResult_PositionReleased);
 	}
 }
 

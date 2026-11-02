@@ -5,7 +5,59 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-02, Spieltest-Korrekturen zweite Runde** (Branch `korrekturen-ortschaft-wasser`).
+Stand: **2026-11-02, Abstandspruefung der Ortschaft und UT-M8** (Branch `korrekturen-ortschaft-wasser`).
+
+### Abstandspruefung der Ortschaft (Befund „Gebäude stehen ineinander")
+
+Beim Nachrechnen hat sich der Befund gedreht: In einer erzeugten Welt steht **kein Gebäude in einem anderen** –
+die vorhandene Prüfung verhindert das. Sie war aber eine **Kreisnäherung um die Diagonale mit Faktor 0,8** und
+damit in beide Richtungen falsch. Gemessen: Sie verwarf **7 von 63 Bausteineinträgen**, die gar nicht anstoßen
+(3 von 7 allein im Bahnhof), und riss so Lücken in die Ortschaften; bei langen Gebäuden hätte sie umgekehrt
+Durchdringung durchgelassen (ein Kreis kennt keine Drehung).
+
+- `MilSim::Structure::OverlapDepth`: Durchdringung zweier gedrehter Grundrisse (Trennachsensatz), rein und testbar
+- `UMilWorldDescription::FindOverlappingStructure` mit Bauwerksraster – vorher verglich jedes neue Bauwerk sich
+  mit allen vorhandenen, samt `LoadSynchronous` je Paar (bei 14000 Bauwerken Millionen Paare)
+- Berührung bleibt erlaubt (20 cm Toleranz): Reihenhäuser, Bahndämme und Hecken an Feldecken stoßen absichtlich
+  aneinander
+- Ein echter Datenfehler kam dabei heraus: Im Baustein „Straßenzug" standen zwei Reihenhäuser 2 m ineinander,
+  das zweite fiel beim Setzen weg
+- Drei neue Tests: reine Funktion, **alle Ortschaftsbausteine** (so fällt der nächste Datenfehler sofort auf),
+  dicht besiedelte Welt
+
+### Kapitel UT, UT-M8 bis UT-M11 (Verteidigung, Stellungsbau, Ausweichen, Marsch, neue Befehle)
+
+Einzelheiten in `docs/CONCEPT_UNITTACTICS.md` §5a. Kurz:
+
+- **UT-M8**: fünf Varianten der Verteidigung (Halten, Wechselstellungen, Sichern, Stützpunkt, Hinterhang),
+  Haltebedingungen (Verluste, Zeit, Überlegenheit, Nachstoßen erlaubt), Wechselstellungen unter anhaltendem
+  Feuer, Verzögerung folgt den Phasenlinien des Spielers. Neue reine Einheit `MilDefence`.
+- **Gruppenstellung bauen** (Vorgabe des Benutzers): Befehl *Stellung ausbauen* – die Gruppe gräbt sich als
+  Ganzes ein, je Soldat ein Loch, MG an die Flanke, Führer dahinter, drei Ausbaustufen, zwei Bauphasen.
+- **UT-M9**: fünf Varianten des Ausweichens (verdeckt, schnell, gedeckt, unter Druck, durchsickern) und vier
+  Arten, die Reihe zu lösen (Trichter, außen zuerst, Rudel, sammeln). Neue reine Einheit `MilWithdraw`.
+  Damit wirkt auch der **Sammelpunkt aus UT-M7**.
+- Eine erfüllte Haltebedingung beendet den Auftrag **erfolgreich** (`MilSim.OrderResult.PositionReleased`),
+  nicht als Abbruch: Der Verband hat gehalten, solange es verlangt war.
+- **UT-M10**: fünf Marscharten (Straße, Gelände, verdeckt, Eilmarsch, Gefechtsmarsch) mit Tempo, eigenen
+  Navmesh-Wegkosten, Abständen der Marschordnung und Vorausgruppe. Neue reine Einheit `MilMarch`.
+- **UT-M11**: Aufklären (Sprünge mit Beobachtungshalt), Sammeln (gliedert nach dem Ausweichen wieder ein),
+  Reserve mit selbständigen Auslösern. Neue reine Einheit `MilMissions`.
+
+**Fünf Fehler fand erst der Test, nicht das Nachdenken:**
+
+1. Eine Gruppe hat **drei** Führer (Gruppen- und zwei Truppführer) – mein Stellungsplan legte alle drei auf
+   denselben Platz hinter der Linie.
+2. Mein Ausweichen legte zunächst gar keinen Auftrag an, sondern nur lauter Einzelbewegungen ohne Ende.
+3. Die Formationsführung zog die einzeln ausweichenden Soldaten auf ihre Sollplätze zurück; der Einzelauftrag
+   verpuffte. Wer einzeln geht, muss aus der Formation gelöst sein – und am Ende seines **Teilauftrags**
+   wieder eingegliedert werden, nicht am Ende des Verbandsauftrags (der endet sofort).
+4. `UpdateReserves` und die Wechselstellungen liefen nur, wenn Befehlsketten vorhanden waren – die Reserve
+   griff nie ein.
+5. Sechs bestehende Tests fielen, weil „Straßenmarsch" der **Standardwert** der Marschart war und damit jeden
+   Marschbefehl im Spiel veränderte. Jetzt gibt es `EMilMarchType::Normal`, der nichts ändert.
+
+Davor: **2026-11-02, Spieltest-Korrekturen zweite Runde** (Branch `korrekturen-ortschaft-wasser`).
 
 Der Benutzer hat am 2026-11-02 drei Befunde bestätigt bzw. nachgereicht; parallel arbeitet ein anderes Modell
 im Worktree `D:/MilSimClaude-Weltkarte` (Branch `weltkarte`) an der Weltkarte. Beide Branches zweigen von

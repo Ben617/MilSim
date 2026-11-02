@@ -3,6 +3,10 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilDefence.h"
+#include "MilWithdraw.h"
+#include "MilMarch.h"
+#include "MilMissions.h"
 #include "MilCommandTypes.generated.h"
 
 struct FMilUnitStore;
@@ -97,6 +101,27 @@ struct MILSIMCORE_API FMilOrderOptions
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	EMilAttackVariant AttackVariant = EMilAttackVariant::Direct;
 
+	// Variante der Verteidigung (UT-M8); gilt fuer MilSim.Command.{Defend,Hold,Delay,Secure,Fortify}.
+	// Wie die Angriffsvariante in den Optionen, damit der Auftrag sie weitertraegt.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	EMilDefenceVariant DefenceVariant = EMilDefenceVariant::Hold;
+
+	// Haltebedingungen (UT-M8): bis wann bzw. bis zu welchen Verlusten die Stellung gehalten wird
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	FMilHoldConditions Hold;
+
+	// Variante des Ausweichens (UT-M9); gilt fuer MilSim.Command.Withdraw
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	EMilWithdrawVariant WithdrawVariant = EMilWithdrawVariant::Fast;
+
+	// Marschart (UT-M10); gilt fuer MilSim.Command.{Move,MoveFast,MoveSlow}
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	EMilMarchType MarchType = EMilMarchType::Normal;
+
+	// Ausloeser einer Reserve (UT-M11); gilt fuer MilSim.Command.Reserve
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	FMilReserveTrigger ReserveTrigger;
+
 	// Teilauftrag einer Befehlskette (D-M3): Die Abbruchbedingungen gelten fuer den Verbandsauftrag, nicht fuer
 	// diesen Teilauftrag - auch nicht die Verlustgrenze aus dem taktischen Profil (UT-M1). Sonst braechen die
 	// Teilauftraege ab, bevor die Kette neu planen kann.
@@ -190,6 +215,8 @@ struct MILSIMCORE_API FMilCommandResult
 
 namespace MilSim::Commands
 {
+	// Verteidigungsartiger Auftrag (UT-M8): Fuer diese gelten Variante und Haltebedingungen der Verteidigung
+	MILSIMCORE_API bool IsDefensiveType(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool IsSupportedType(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool RequiresTarget(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool RequiresParameterTag(const FGameplayTag& CommandType);

@@ -98,6 +98,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
 		UpdateConstruction();
+		UpdateGroupPositions();	// UT-M8: zweite Bauphase der Gruppenstellung
 		UpdateMinefields();
 		UpdateIEDs();
 		UpdateCrushing();
@@ -682,6 +683,158 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 			UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s fertig"), *Definition.DisplayName.ToString());
 			BuildTasks.RemoveAt(t);
 		}
+	}
+}
+
+EMilPositionRole UMilEngineeringSubsystem::RoleOfUnit(FMilUnitId Unit) const
+{
+	// Die Aufgabe steht nirgends am Soldaten: Sie ergibt sich daraus, dass er einen Verband fuehrt und
+	// welche Waffe er traegt. Beides ist zur Laufzeit vorhanden, eine Rollenmarkierung waere ein zweiter
+	// Datenbestand.
+	if (const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>())
+	{
+		const FMilOrganizationModel& Model = Orgs->GetModel();
+		const FMilOrgNode* Node = Model.FindOrg(Model.GetOrgOfUnit(Unit));
+		if (Node && Node->Commander == Unit)
+		{
+			return EMilPositionRole::Leader;
+		}
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const int32 Index = Store.IndexOf(Unit);
+	if (Index == INDEX_NONE)
+	{
+		return EMilPositionRole::Rifleman;
+	}
+	const FGameplayTag Class = Store.GetWeaponStats()[Index].WeaponClass;
+	static const FGameplayTag MachineGun = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.MachineGun"), false);
+	static const FGameplayTag AntiTank = FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.AntiTank"), false);
+	if (MachineGun.IsValid() && Class == MachineGun)
+	{
+		return EMilPositionRole::MachineGunner;
+	}
+	if (AntiTank.IsValid() && Class == AntiTank)
+	{
+		return EMilPositionRole::AntiTank;
+	}
+	return EMilPositionRole::Rifleman;
+}
+
+int32 UMilEngineeringSubsystem::BuildPlannedWork(const FMilPlannedWork& Work, const FVector& Origin, float Yaw,
+	TConstArrayView<FMilUnitId> Workers, const FGameplayTag& Faction, FString* OutReason)
+{
+	const UMilStructureDefinition* Definition = FindDefinition(Work.StructureType);
+	if (!Definition)
+	{
+		if (OutReason) { *OutReason = FString::Printf(TEXT("Bauwerk %s fehlt"), *Work.StructureType.ToString()); }
+		return INDEX_NONE;
+	}
+	const FVector At = Origin + FRotator(0.f, Yaw, 0.f).RotateVector(FVector(Work.Offset.X, Work.Offset.Y, 0.f));
+	const float WorkYaw = Yaw + Work.Yaw;
+	FString PlaceReason;
+	if (!CanPlaceStructure(*Definition, At, WorkYaw, &PlaceReason))
+	{
+		if (OutReason) { *OutReason = PlaceReason; }
+		return INDEX_NONE;
+	}
+	return StartBuild(Workers, *Definition, At, WorkYaw, Faction);
+}
+
+int32 UMilEngineeringSubsystem::StartGroupPosition(TConstArrayView<FMilUnitId> Units, const FVector& Location, float Yaw,
+	const FGameplayTag& Faction, EMilFortifyLevel Level, float FrontageCm, FString* OutReason)
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Members;
+	TArray<EMilPositionRole> Roles;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 Index = Store.IndexOf(Unit);
+		if (Index == INDEX_NONE || !Store.CanAct(Unit) || CrewSubsystem->IsInVehicle(Index))
+		{
+			continue;	// wer im Fahrzeug sitzt, graebt nicht
+		}
+		Members.Add(Unit);
+		Roles.Add(RoleOfUnit(Unit));
+	}
+	if (Members.IsEmpty())
+	{
+		if (OutReason) { *OutReason = TEXT("keine Soldaten zu Fuss"); }
+		return 0;
+	}
+
+	TArray<FMilPlannedWork> Works;
+	MilSim::Defence::PlanGroupPosition(Roles, Level, FrontageCm, Works);
+	FPositionTask Task;
+	Task.Members = Members;
+	Task.Location = Location;
+	Task.Yaw = Yaw;
+	Task.Faction = Faction;
+
+	int32 Started = 0, Failed = 0;
+	FString LastReason;
+	for (const FMilPlannedWork& Work : Works)
+	{
+		if (Work.ForMember == INDEX_NONE)
+		{
+			Task.Later.Add(Work);	// Graeben erst, wenn die Loecher stehen
+			continue;
+		}
+		const FMilUnitId Worker = Members[Work.ForMember];
+		const int32 Structure = BuildPlannedWork(Work, Location, Yaw, { &Worker, 1 }, Faction, &LastReason);
+		if (Structure == INDEX_NONE)
+		{
+			++Failed;
+			continue;
+		}
+		Task.Holes.Add(Structure);
+		++Started;
+	}
+	if (Started > 0)
+	{
+		PositionTasks.Add(MoveTemp(Task));
+	}
+	if (OutReason && Failed > 0)
+	{
+		*OutReason = FString::Printf(TEXT("%d von %d Plaetzen nicht nutzbar (%s)"), Failed, Started + Failed, *LastReason);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Gruppenstellung bei %s: %d Loecher begonnen, %d Plaetze nicht nutzbar, %d Graeben folgen"),
+		*Location.ToCompactString(), Started, Failed, PositionTasks.IsEmpty() ? 0 : PositionTasks.Last().Later.Num());
+	return Started;
+}
+
+void UMilEngineeringSubsystem::UpdateGroupPositions()
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (int32 t = PositionTasks.Num() - 1; t >= 0; --t)
+	{
+		FPositionTask& Task = PositionTasks[t];
+		Task.Members.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+		if (Task.Members.IsEmpty())
+		{
+			PositionTasks.RemoveAt(t);
+			continue;
+		}
+		// Phase 1 laeuft, solange ein Loch noch im Bau ist
+		const bool bHolesDone = !Task.Holes.ContainsByPredicate([this](int32 S) { return IsUnderConstruction(S); });
+		if (!bHolesDone)
+		{
+			continue;
+		}
+		if (Task.Later.IsEmpty())
+		{
+			PositionTasks.RemoveAt(t);	// Stellung fertig
+			continue;
+		}
+		// Phase 2: Graeben zwischen den Loechern, daran arbeitet die ganze Gruppe
+		FString Reason;
+		for (const FMilPlannedWork& Work : Task.Later)
+		{
+			BuildPlannedWork(Work, Task.Location, Task.Yaw, Task.Members, Task.Faction, &Reason);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Gruppenstellung bei %s: Loecher fertig, %d Grabenabschnitte begonnen"),
+			*Task.Location.ToCompactString(), Task.Later.Num());
+		Task.Later.Reset();
+		PositionTasks.RemoveAt(t);
 	}
 }
 

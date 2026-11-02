@@ -486,6 +486,10 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_LayBridge, TEXT("Bruecke legen"));
 	AddIf(MilSimTags::Command_Assembly, TEXT("Bereitstellen"));
 	AddIf(MilSimTags::Command_Secure, TEXT("Sichern"));
+	AddIf(MilSimTags::Command_Fortify, TEXT("Stellung ausbauen"));	// UT-M8
+	AddIf(MilSimTags::Command_Recon, TEXT("Aufklaeren"));	// UT-M11
+	AddIf(MilSimTags::Command_Rally, TEXT("Sammeln"));
+	AddIf(MilSimTags::Command_Reserve, TEXT("Reserve"));
 	AddIf(MilSimTags::Command_Delay, TEXT("Verzoegern"));
 	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
 	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));

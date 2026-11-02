@@ -131,6 +131,8 @@ namespace MilSim::Defence
 	// Darf nachgestossen werden? Nur wenn es der Auftrag erlaubt und die Variante nicht den Punkt haelt.
 	MILSIMCORE_API bool MayPursue(const FMilHoldConditions& Conditions, EMilDefenceVariant Variant);
 
+	MILSIMCORE_API const TCHAR* ReleaseReasonName(EMilReleaseReason Reason);
+
 	// --- Verzoegerung ---
 
 	// Naechste Linie, hinter die ausgewichen wird: die erste Linie hinter der aktuellen Lage in Richtung

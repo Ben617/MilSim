@@ -12,8 +12,9 @@ namespace MilSim::Navigation
 	// Synchrone Pfadsuche ohne UObject (P3-M6; statt UNavigationSystemV1::FindPathToLocationSynchronously, das je
 	// Aufruf ein UNavigationPath anlegt). OutPoints ohne Startpunkt. CostLimit begrenzt die Suche (z. B. fuer kurze
 	// Umwege), Standard unbegrenzt. false, wenn kein Navmesh oder kein Pfad.
+	// FilterClass (UT-M10): Wegkosten je Marschart (Strasse suchen bzw. meiden); nullptr = Standardfilter
 	MILSIMGAME_API bool FindPath(UWorld* World, const FVector& Start, const FVector& Goal, TArray<FVector>& OutPoints,
-		double CostLimit = TNumericLimits<double>::Max());
+		double CostLimit = TNumericLimits<double>::Max(), TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr);
 
 	// Wie FindPath, aber auf dem Navmesh des passenden Agenten (P5-M4: Fahrzeuge, Agent "Vehicle"); faellt auf den
 	// Standard zurueck, wenn es keinen passenden gibt.

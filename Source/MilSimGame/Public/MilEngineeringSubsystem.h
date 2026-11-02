@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
+#include "MilDefence.h"
 #include "MilStructure.h"
 #include "MilIds.h"
 #include "MilEngineeringSubsystem.generated.h"
@@ -212,6 +213,17 @@ public:
 	int32 StartBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
 		const FGameplayTag& Faction);
 	bool IsUnderConstruction(int32 Structure) const;
+
+	// Gruppenstellung bauen (UT-M8, Vorgabe des Benutzers 2026-11-02): Statt Bauwerk fuer Bauwerk einzeln zu
+	// setzen, graebt sich die Gruppe als Ganzes ein - je Soldat ein Loch an seinem Platz, das MG an die Flanke,
+	// der Fuehrer dahinter, bei der hoechsten Stufe Graeben dazwischen. Yaw ist die Front der Stellung.
+	// Liefert die Zahl begonnener Bauwerke; Gruende fuer Ausfaelle in OutReason.
+	int32 StartGroupPosition(TConstArrayView<FMilUnitId> Units, const FVector& Location, float Yaw,
+		const FGameplayTag& Faction, EMilFortifyLevel Level, float FrontageCm = 0.f, FString* OutReason = nullptr);
+	// Laufende Stellungen (Test und Anzeige): Zahl der Stellungen, deren Ausbau noch nicht fertig ist
+	int32 NumGroupPositions() const { return PositionTasks.Num(); }
+	// Aufgabe einer Einheit in der Stellung: aus Fuehrungsrolle und Waffe, nicht aus einem Namen
+	EMilPositionRole RoleOfUnit(FMilUnitId Unit) const;
 	// Bauplatz pruefen (Z-M1): Mitte und Ecken auf dem Navmesh, kein Wasser, keine Ueberlappung mit Bauwerken; Grund in OutReason
 	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr) const;
 	// Gebaeude besetzen (H-M2): Gebaeude am Ort (mit Geschossen, nicht zerstoert); Plaetze nach Feindrichtung (vom Schwerpunkt der
@@ -328,6 +340,25 @@ private:
 		float IdleSeconds = 0.f;
 	};
 	TArray<FBuildTask> BuildTasks;
+
+	// Eine Gruppenstellung im Bau (UT-M8). Sie laeuft in zwei Phasen: Erst graebt jeder Soldat sein eigenes
+	// Loch, danach werden die Graeben dazwischen angelegt. Ohne diese Reihenfolge liefen die Soldaten zum
+	// Graben, bevor ihr Loch fertig ist - gebaut wird nur, wer am Bauwerk steht (s. UpdateConstruction).
+	struct FPositionTask
+	{
+		TArray<FMilUnitId> Members;
+		TArray<FMilPlannedWork> Later;	// Graeben: erst nach den Loechern
+		TArray<int32> Holes;			// angelegte Loecher (Index in Structures)
+		FVector Location = FVector::ZeroVector;
+		float Yaw = 0.f;
+		FGameplayTag Faction;
+	};
+	TArray<FPositionTask> PositionTasks;
+	void UpdateGroupPositions();
+	// Ein geplantes Bauwerk anlegen; liefert INDEX_NONE, wenn der Platz nicht taugt
+	int32 BuildPlannedWork(const FMilPlannedWork& Work, const FVector& Origin, float Yaw,
+		TConstArrayView<FMilUnitId> Workers, const FGameplayTag& Faction, FString* OutReason);
+
 	void UpdateMinefields();
 	TArray<FMilMinefieldState> Minefields;
 	// B-M10: angefangene Minen je Feld (Minenjagd raeumt langsam)

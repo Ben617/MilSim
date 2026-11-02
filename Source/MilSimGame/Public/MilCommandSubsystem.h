@@ -50,6 +50,9 @@ public:
 	// Verfuegbare Befehle (K-M4): Befehle, die mindestens eine Einheit der Auswahl tatsaechlich ausfuehren kann
 	// (Auf-/Absitzen, Handgranate/Nahkampf nur Infanterie zu Fuss mit Bestand, Zusatzwaffe mit Bestand, Feueranforderung nur mit
 	// erreichbarer Steilfeuerwaffe, Formation nur mit vollstaendig gewaehltem Verband). Taktiken: Taktiksystem
+	// Wegfilter zur Marschart (UT-M10; nullptr, wo keiner noetig ist). Reine Zuordnung, auch fuer Tests.
+	static TSubclassOf<class UNavigationQueryFilter> MarchFilter(EMilMarchType March);
+
 	void GetAvailableCommands(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> Vehicles,
 		FGameplayTagContainer& OutCommands) const;
 
@@ -72,6 +75,29 @@ private:
 	TArray<FChainInfo> Chains;
 	int32 ChainStepCounter = 0;
 	void UpdateChains();
+	// Ausweichen (UT-M9): gestaffeltes Loesen der Reihe. Liefert false, wenn der Verband zusammen zurueckgeht -
+	// dann laeuft der Rueckzug wie bisher als ein Marschauftrag.
+	bool ExecuteWithdraw(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// Befehl mit eigener Faelligkeit einreihen (ohne Befehlsweg - er kommt aus einem laufenden Auftrag)
+	FMilCommandId QueueDelayed(const FMilCommandRequest& Request, float DelaySeconds);
+	// Einheiten, die fuer das Ausweichen aus der Formation geloest sind und nach ihrem Teilauftrag wieder
+	// eingegliedert werden. Der Auftrag des Verbandes endet sofort, sobald die Teilauftraege ihn uebernehmen -
+	// daran kann das Eingliedern also nicht haengen (sonst zieht die Formation alle sofort zurueck).
+	TSet<FMilUnitId> WithdrawRejoin;
+	// Aufklaeren (UT-M11): in Spruengen vorgehen, zwischen den Spruengen beobachten
+	void ExecuteRecon(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// Reserven (UT-M11): laufende Reserveauftraege pruefen und bei Ausloeser einsetzen
+	void UpdateReserves();
+	static constexpr float ReserveEnemyRange = 60000.f;	// 600 m um den Warteraum
+	// Wechselstellungen (UT-M8): Verteidigungsauftraege, deren Variante die Stellung wechselt, weichen unter
+	// anhaltendem Feuer in eine Ausweichstellung aus
+	void UpdateDefencePositions();
+	TMap<FMilCommandId, double> LastPositionSwitch;
+	static constexpr float SwitchSuppression = 0.5f;		// mittlere Unterdrueckung, ab der gewechselt wird
+	static constexpr double SwitchCooldownSeconds = 30.0;	// nicht oefter als alle 30 s
+	static constexpr float SwitchBackCm = 12000.f;			// 120 m zurueck
+	// Feuereroeffnungsentfernung dieser Einheit fuer diesen Auftrag (UT-M6 Vorgabe, sonst Variante UT-M8)
+	float FireAtRangeFor(const FMilCommandRequest& Request, FMilUnitId Unit) const;
 	void CommitReserve(FMilCommandId ParentId, const FVector& ChildTarget);
 	int32 CountActive(FMilOrgId Org) const;
 public:
@@ -100,7 +126,15 @@ private:
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit);
 	void HandleOrderFinished(const FMilOrder& Order);
 	void StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrderExit Exit);
-	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints);
+	// FilterClass (UT-M10): Wegkosten je Marschart; nullptr = Standardfilter
+	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
+		TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr);
+	// Vorausgruppe (UT-M10): Der erste Unterverband marschiert voraus, die uebrigen folgen mit Abstand.
+	// Liefert false, wenn der Verband keine Unterverbaende hat oder die Marschart keine Vorausgruppe kennt -
+	// dann marschiert er als Ganzes.
+	bool ExecuteMarchWithVanguard(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// So lange darf die Hauptgruppe hoechstens auf ihren Abstand warten
+	static constexpr float MaxVanguardWaitSeconds = 20.f;
 	// Strecke (2D) im Wasser zwischen A und B (H2-M2), 0 = keine
 	double WaterDistance(const FVector& A, const FVector& B) const;
 	static constexpr float InfantryAgentRadius = 34.f;

@@ -12,6 +12,17 @@ FPrimaryAssetId UMilTacticalProfile::GetPrimaryAssetId() const
 
 namespace MilSim::Tactical
 {
+	EMilContactBehavior ContactBehaviorForMarch(EMilMarchType March)
+	{
+		switch (March)
+		{
+		case EMilMarchType::Combat:		return EMilContactBehavior::Attack;		// nimmt den Kampf an
+		case EMilMarchType::Covered:	return EMilContactBehavior::Avoid;		// will nicht gefunden werden
+		case EMilMarchType::Forced:		return EMilContactBehavior::Avoid;		// durch, nicht kaempfen
+		default:						return EMilContactBehavior::Observe;	// in Deckung, beobachten, melden
+		}
+	}
+
 	float SpeedFactor(EMilAggression Aggression)
 	{
 		// PLATZHALTER-Werte, im Spieltest zu pruefen: Der Unterschied soll spuerbar sein, ohne dass die
