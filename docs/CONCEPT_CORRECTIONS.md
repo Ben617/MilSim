@@ -116,6 +116,31 @@ belegt ist, steht dabei; alles andere ist **Vermutung** und muss erst gemessen w
 | S3-6 | Gebäude besetzen: der Soldat bleibt draußen stehen; der Suchalgorithmus für den Platz im Gebäude ist nicht nachvollziehbar | Befehl **wird angenommen** („Bauernhaus (34): 1 Soldaten besetzen, 19 Plätze frei gewesen"), dreimal hintereinander versucht | Der Platz wird vergeben, aber der Weg dorthin scheitert (Eingang, Navmesh im Gebäude) |
 | S3-7 | Wege und Straßen: in Gebäuden erzeugt, nicht auf Bodenhöhe, nicht durchgängig | – | Weltgenerator: Straßen werden vor den Gebäuden gesetzt und nicht gegeneinander geprüft; Höhe aus dem Relief fehlt oder wird nach dem Setzen nicht nachgezogen |
 
+**Gemessen und behoben (2026-11-02):** Es war **eine** Ursache für vier Befunde, und sie lag nicht dort,
+wo ich sie vermutet hatte (das Navmesh-Volumen der Karte ist 10 x 10 km groß, Streaming war aus).
+
+| Messung auf einer erzeugten Welt (3 x 3 km) | Ergebnis |
+|---|---|
+| vorher | **0 von 81** Punkten begehbar, auch nach zwei Minuten; keine einzige Navmesh-Kachel |
+| Navigation über das Gelände unterrichtet | 79 von 81 nach **sechs Minuten** |
+| zusätzlich Navmesh nur um die Rufer | 20 von 25 im Umkreis der Gruppe nach **15,7 s** |
+| Gebäude besetzen in der erzeugten Welt | **9 von 9** Soldaten kommen hinein (vorher keiner) |
+
+1. **Die Navigation hatte das Gelände verworfen**: „FNavigationOctree::AddNode: Empty bounds, ignoring
+   ProceduralMeshComponent". Der Geländeactor steht schon leer in der Welt; ohne Ausdehnung nimmt die
+   Navigation ihn nicht auf, und dass später das Netz dazukommt, erfährt sie nie.
+2. **Danach dauerte der Aufbau sechs Minuten.** Kostentreiber ist die Fläche, nicht das Gelände-Streaming –
+   bisher hingen beide am selben Schalter. Ab 1 km² entsteht das Navmesh nur noch um Einheiten und Kamera.
+
+Damit sind **S3-4** (Bauen), **S3-5** (Wasser – die Wassersperren schneiden das Navmesh aus, nur der Rückfall
+auf die gerade Linie tat das nicht) und **S3-6** (Gebäude besetzen) erledigt. **S3-1 und S3-2** ließen sich
+nach der Korrektur **nicht mehr nachstellen**: Gemessen steht kein Abgesessener im Fahrzeugumriss, und das
+Fahrzeug fährt in 60 s keinen Meter, weder bei stehender Gruppe noch nach dem Absitzen aus der Fahrt. Ohne
+Navmesh dagegen nimmt die Formationsführung jeden Schritt ihrer Folger zurück (`ValidateFollowerSteps`
+prüft mit einem Navmesh-Strahl) – das passt zu „hängen am Fahrzeug fest". **Im Spiel nachsehen.**
+**S3-3** war eine Folge: Ein ungültiger Klick lässt den Befehl bewusst scharf; wenn keine Stelle geht, wird
+man die Vorschau nie los. Die Meldung nennt jetzt den Ausweg („Esc bricht ab").
+
 **Was daran zusammenhängt:** S3-4 und S3-5 haben vermutlich **eine** Ursache – ein Navmesh, das nur um die
 Rufer herum entsteht. Das ist kein Fehler des Streamings (es soll so sein), sondern einer der Annahme: Bauen,
 Wegsuche und Wasserumgehung verlassen sich darauf, dass überall ein Navmesh liegt. Das ist zuerst zu messen –

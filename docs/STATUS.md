@@ -25,6 +25,24 @@ Durchdringung durchgelassen (ein Kreis kennt keine Drehung).
 - Drei neue Tests: reine Funktion, **alle Ortschaftsbausteine** (so fällt der nächste Datenfehler sofort auf),
   dicht besiedelte Welt
 
+### Spieltest-Befunde dritte Runde: vier von sieben erledigt (2026-11-02)
+
+**Eine Ursache trug vier Befunde**, und sie lag nicht dort, wo ich sie vermutet hatte: Die Navigation hatte
+das zur Laufzeit erzeugte Gelände **gar nicht aufgenommen** („Empty bounds, ignoring
+ProceduralMeshComponent" – der Actor steht leer in der Welt, wenn sie ihn registriert). Danach dauerte der
+Aufbau sechs Minuten, weil das Navmesh nur bei eingeschaltetem Gelände-Streaming um die Rufer entstand –
+Kostentreiber ist aber die **Fläche**.
+
+| Messung (erzeugte Welt 3 x 3 km) | vorher | nach der Nachricht | zusätzlich mit Rufern |
+|---|---|---|---|
+| begehbare Punkte | 0 von 81 | 79 von 81 nach 6 min | 20 von 25 um die Gruppe nach 15,7 s |
+| Gebäude besetzen | niemand kommt hinein | – | **9 von 9** |
+
+Erledigt: **S3-4** (Pioniere bauen), **S3-5** (Wasser – die Wassersperren schneiden das Navmesh aus; nur der
+Rückfall auf die gerade Linie tat das nicht), **S3-6** (Gebäude besetzen), **S3-3** (die Meldung nennt jetzt
+den Ausweg, wenn kein Bauplatz gültig ist). **S3-1/S3-2** (Absitzen) ließen sich nach der Korrektur nicht
+mehr nachstellen – im Spiel nachsehen. **S3-7** (Wege und Straßen) ist offen und berührt den Weltgenerator.
+
 ### Offen: Spieltest-Befunde dritte Runde (Benutzer, 2026-11-02)
 
 Sieben Befunde aus dem Spieltest nach Kapitel UT, **noch nicht bearbeitet**. Vollständig mit Belegen und

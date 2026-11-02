@@ -702,7 +702,10 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 			// Bauvorschau (Z-M1), auch fuer Minenfelder (Z-M5): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
 			if (!bPreviewActive || !bPreviewValid)
 			{
-				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s"), *PreviewReason));
+				// Der Befehl bleibt scharf, damit der Spieler gleich die naechste Stelle versuchen kann.
+				// Spieltest-Befund S3-3: Wenn keine Stelle geht, wird man die Vorschau so nie los - darum
+				// steht jetzt dabei, wie man sie beendet.
+				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s (Esc bricht ab)"), *PreviewReason));
 				return;
 			}
 			Armed.TargetLocation = PreviewLocation;
