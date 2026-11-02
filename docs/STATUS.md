@@ -126,6 +126,15 @@ Verband. Beide JSON-Exporte sind per `--check` reproduzierbar. Build und 5/5 gez
 Binärassets geändert. Die vollständige Weltkarten-Suite besteht mit 29/29, die reguläre Gesamtsuite mit 150/150
 Tests (0 fehlgeschlagen, 0 nicht ausgeführt). Nächster Schritt: WK3-M5 – Personal, Ausrüstung und Reserve.
 
+**WK3-M5 abgeschlossen 2026-11-02 – Personal, Ausrüstung und Reserve:** Sessionformat 7 persistiert einen groben,
+revisionierten Soll-/Istzustand für Personal und Hauptausrüstung sowie Ausbildung, Erfahrung, Moral,
+Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung und früheste Verfügbarkeit. Jeder Wert ist als bekannt oder
+unbekannt und mit Qualitätsstatus geführt; widersprüchliche Zahlen und Faktoren werden abgelehnt. Zeitweilige
+operative Unterstellung bleibt vom statischen Organisationsbaum getrennt, wird historisiert und auf Akteur,
+Ebene und Zyklen geprüft. Build, 6/6 gezielte WK3-Tests und 30/30 Weltkartentests sind grün; die unmittelbar zuvor
+geprüfte reguläre Gesamtsuite steht bei 150/150. Keine Binärassets geändert. Nächster Schritt: WK3-M6 – Bedienung
+und technischer Akteurscontroller.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

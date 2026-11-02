@@ -335,7 +335,7 @@ Verbindliche automatische Prüfungen:
 | **WK3-M2 Strategische Akteure – umgesetzt 2026-11-02** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
 | **WK3-M3 Gliederungsdefinitionen – umgesetzt 2026-11-02** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
 | **WK3-M4 Persistente Streitkräftehierarchie – umgesetzt 2026-11-02** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
-| **WK3-M5 Personal, Ausrüstung und Reserve** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
+| **WK3-M5 Personal, Ausrüstung und Reserve – umgesetzt 2026-11-02** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
 | **WK3-M6 Bedienung und technischer Akteurscontroller** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
 | **WK3-M7 Regionaler Staaten-/Streitkräfte-Slice** | zehn Staatsakteure, zwei ausdrücklich fiktive vollständige Übungsstreitkräfte, 50 Bedienverbände, 500er Tick, 2.000er Hierarchie, Persistenz und Dokumentation | End-to-End-Test; Budgets; vollständige `MilSim.`-Suite; Sichttest-Checkliste |
 
@@ -399,6 +399,22 @@ Sessionformat 6 kann die aktiven Formationen direkt aus dem Paket materialisiere
 `FormationDefinitionId` bleiben identisch. Dadurch lesen Baum und Kartenansicht denselben Verband statt getrennte
 Kopien zu erzeugen. Beide Exportwerkzeuge besitzen einen bytegenauen `--check`-Modus.
 Build, 29/29 Weltkartentests und die vollständige reguläre Suite mit 150/150 Tests sind grün.
+
+### 13.5 Umsetzungsstand WK3-M5
+
+`FMilStrategicFormationCondition` hält den dynamischen groben Soll-/Istzustand: bekanntes oder ausdrücklich
+unbekanntes Personal, Hauptausrüstung nach Kategorie, Ausbildung, Erfahrung, Moral, Einsatzbereitschaft,
+Verfügbarkeitsstatus, frühesten Verfügbarkeitstermin und eine vorbereitende Logistikkapazitätsklasse. Jeder
+Zustand trägt Qualitätsstatus, Revision, Änderungszeit und Grund. Unbekannte Werte bleiben unbekannt; der
+Validator verhindert negative oder widersprüchliche Zahlen, Istwerte über Soll und Faktoren außerhalb 0 bis 1.
+
+Die Session trennt `OperationalParentFormationId` vom statischen organisatorischen Elternverband. Änderungen
+werden mit alter und neuer Unterstellung, Zeit, Grund und fortlaufender Revision protokolliert. Akteurswechsel,
+Unterstellung unter gleiche oder niedrigere Ebenen, doppelte Eltern und Zyklen werden abgelehnt. Sessionformat 7
+migriert ältere Spielstände mit einem gültigen, aber vollständig unbekannten Zustandsdatensatz, statt Werte zu
+erfinden. Soll-/Istzustand, Reserve und Unterstellungsverlauf bestehen den validierten JSON-Roundtrip.
+Build und 30/30 Weltkartentests sind grün; die vollständige reguläre Suite war beim unmittelbar vorherigen
+WK3-M4-Abschluss mit 150/150 Tests grün.
 
 ## 14. Nicht Bestandteil von WK3
 

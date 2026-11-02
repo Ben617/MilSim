@@ -160,3 +160,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Hierarchiequelle, beide Exportskripte, Sessionformat 6 und C++-Validator gemeinsam mergen.
   Nach Konflikten zuerst den Strukturexport, dann den Hierarchieexport ausführen und beide mit `--check` prüfen.
   Keine `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-02 – WK3-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Soll-/Istzustand, Reserve/Mobilisierung, Unterstellungsverlauf, Migration und Tests sind reine
+  C++-Sessiondaten und Markdown-Dokumentation.
+- **Merge-Hinweis:** Sessionformat 7, Formationszustand, Unterstellungsänderungen und Migration gemeinsam
+  übernehmen. Unbekannte Werte nicht als Nullbestand interpretieren und operative Eltern nicht in die statische
+  Paket-Hierarchie zurückschreiben.

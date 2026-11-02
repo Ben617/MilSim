@@ -585,7 +585,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 6"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 7"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -968,6 +968,110 @@ bool FMilWorldMapForceHierarchyTest::RunTest(const FString& Parameters)
 		{
 			return Message.Contains(TEXT("Zyklische Formationshierarchie"));
 		}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapFormationConditionTest, "MilSim.WorldMap.WK3.FormationCondition",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapFormationConditionTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	const FName BattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	FMilStrategicFormation* Battalion = Session.FindFormation(BattalionId);
+	TestTrue(TEXT("Ausgangszustand laesst unbekannte Werte explizit unbekannt"), Battalion
+		&& !Battalion->Condition.Personnel.bKnown && !Battalion->Condition.bReadinessKnown);
+
+	FMilStrategicFormationCondition Condition;
+	Condition.Personnel.bKnown = true;
+	Condition.Personnel.Authorized = 600;
+	Condition.Personnel.Assigned = 550;
+	Condition.Personnel.Deployable = 480;
+	Condition.Personnel.Unavailable = 30;
+	FMilStrategicEquipmentState& Equipment = Condition.Equipment.AddDefaulted_GetRef();
+	Equipment.CategoryId = TEXT("equipment-category:ifv");
+	Equipment.bKnown = true;
+	Equipment.Authorized = 40;
+	Equipment.Present = 36;
+	Equipment.Operational = 30;
+	Equipment.InMaintenance = 4;
+	Condition.bReadinessKnown = true;
+	Condition.Training = 0.72;
+	Condition.Experience = 0.45;
+	Condition.Morale = 0.81;
+	Condition.Readiness = 0.68;
+	Condition.Availability = EMilStrategicAvailability::Reserve;
+	Condition.EarliestAvailability = Session.CurrentTime + FTimespan::FromHours(24.0);
+	Condition.LogisticsCapacityClass = TEXT("logistics-capacity:medium");
+	Condition.DataQuality = EMilStrategicDataQuality::Fictional;
+	TestTrue(TEXT("konsistenter fiktiver Soll-/Istzustand wird uebernommen"),
+		Session.UpdateFormationCondition(BattalionId, Condition, TEXT("Fiktiver WK3-M5-Testzustand"), &Error));
+	Battalion = Session.FindFormation(BattalionId);
+	TestTrue(TEXT("Personal, Ausruestung, Bereitschaft und Reserve sind revisioniert"), Battalion
+		&& Battalion->Condition.Revision == 2 && Battalion->Condition.Personnel.Deployable == 480
+		&& Battalion->Condition.Equipment[0].Operational == 30
+		&& FMath::IsNearlyEqual(Battalion->Condition.Readiness, 0.68)
+		&& Battalion->Condition.Availability == EMilStrategicAvailability::Reserve
+		&& Battalion->Condition.DataQuality == EMilStrategicDataQuality::Fictional);
+
+	FMilStrategicFormationCondition Invalid = Battalion->Condition;
+	Invalid.Equipment[0].Present = 50;
+	TestFalse(TEXT("Istwert ueber Soll wird abgelehnt"),
+		Session.UpdateFormationCondition(BattalionId, Invalid, TEXT("Ungueltig"), &Error));
+	TestEqual(TEXT("abgelehnte Aenderung erhoeht Revision nicht"),
+		Session.FindFormation(BattalionId)->Condition.Revision, 2);
+
+	const FName TemporaryParent(TEXT("formation:exercise:blue:12-brigade"));
+	TestTrue(TEXT("zeitweilige Unterstellung unter andere Brigade wird angenommen"), Session.SetOperationalParent(
+		Forces, BattalionId, TemporaryParent, TEXT("Fiktive Uebungsunterstellung"), &Error));
+	const FMilStrategicFormationDefinition* StaticDefinition = Forces.FindFormation(BattalionId);
+	TestTrue(TEXT("operative Unterstellung aendert organisatorischen Elternverband nicht"),
+		StaticDefinition && StaticDefinition->ParentFormationId == TEXT("formation:exercise:blue:11-brigade")
+		&& Session.FindFormation(BattalionId)->OperationalParentFormationId == TemporaryParent
+		&& Session.SubordinationChanges.Num() == 1);
+	TestFalse(TEXT("Unterstellung unter eigene niedrigere Ebene wird abgelehnt"), Session.SetOperationalParent(
+		Forces, TemporaryParent, BattalionId, TEXT("Zyklus"), &Error));
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Soll-/Istzustand und Unterstellung sind gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Session.Validate(Map, Forces, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("WK3-M5-Zustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(TEXT("WK3-M5-Zustand besteht validierten Roundtrip"),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Loaded, &Error));
+	const FMilStrategicFormation* LoadedBattalion = Loaded.FindFormation(BattalionId);
+	TestTrue(TEXT("Werte, Datenstatus und Unterstellung bleiben erhalten"), LoadedBattalion
+		&& LoadedBattalion->Condition.Personnel.Authorized == 600
+		&& LoadedBattalion->Condition.DataQuality == EMilStrategicDataQuality::Fictional
+		&& LoadedBattalion->OperationalParentFormationId == TemporaryParent
+		&& Loaded.SubordinationChanges.Num() == 1);
+
+	FMilWorldMapSession Broken = Loaded;
+	FMilStrategicFormation* BrokenBattalion = Broken.FindFormation(BattalionId);
+	if (BrokenBattalion)
+	{
+		BrokenBattalion->Condition.Personnel.Assigned = 700;
+		BrokenBattalion->OperationalParentFormationId = BattalionId;
+	}
+	Errors.Reset();
+	TestFalse(TEXT("inkonsistenter Zustand und Unterstellungszyklus werden abgelehnt"),
+		Broken.Validate(Map, Forces, Errors));
+	TestTrue(FString::Printf(TEXT("Validator sammelt mehrere Zustandsfehler (%d): %s"), Errors.Num(),
+		*FString::Join(Errors, TEXT("; "))), Errors.Num() >= 2);
 	return true;
 }
 

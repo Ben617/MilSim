@@ -58,6 +58,47 @@ namespace
 	}
 }
 
+bool FMilStrategicFormationCondition::Validate(FName FormationId, TArray<FString>& OutErrors) const
+{
+	bool bValid = Revision >= 1 && ChangedAt.GetTicks() > 0;
+	if (Personnel.bKnown)
+	{
+		bValid &= Personnel.Authorized >= 0 && Personnel.Assigned >= 0 && Personnel.Deployable >= 0
+			&& Personnel.Unavailable >= 0 && Personnel.Assigned <= Personnel.Authorized
+			&& Personnel.Deployable <= Personnel.Assigned && Personnel.Unavailable <= Personnel.Assigned
+			&& Personnel.Deployable + Personnel.Unavailable <= Personnel.Assigned;
+	}
+	TSet<FName> EquipmentCategories;
+	for (const FMilStrategicEquipmentState& Item : Equipment)
+	{
+		bool bItemValid = !Item.CategoryId.IsNone() && !EquipmentCategories.Contains(Item.CategoryId);
+		if (Item.bKnown)
+		{
+			bItemValid &= Item.Authorized >= 0 && Item.Present >= 0 && Item.Operational >= 0
+				&& Item.InMaintenance >= 0 && Item.Present <= Item.Authorized
+				&& Item.Operational <= Item.Present && Item.InMaintenance <= Item.Present
+				&& Item.Operational + Item.InMaintenance <= Item.Present;
+		}
+		bValid &= bItemValid;
+		EquipmentCategories.Add(Item.CategoryId);
+	}
+	if (bReadinessKnown)
+	{
+		bValid &= Training >= 0.0 && Training <= 1.0 && Experience >= 0.0 && Experience <= 1.0
+			&& Morale >= 0.0 && Morale <= 1.0 && Readiness >= 0.0 && Readiness <= 1.0;
+	}
+	if (Availability == EMilStrategicAvailability::Reserve
+		|| Availability == EMilStrategicAvailability::Mobilizing)
+	{
+		bValid &= EarliestAvailability.GetTicks() > 0;
+	}
+	if (!bValid)
+	{
+		OutErrors.Add(FString::Printf(TEXT("Ungueltiger Soll-/Istzustand fuer Verband %s"), *FormationId.ToString()));
+	}
+	return bValid;
+}
+
 void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
 {
 	FormatVersion = LatestFormatVersion;
@@ -92,6 +133,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 		Status.ChangedAt = CurrentTime;
 	}
 	Formations.Reset();
+	SubordinationChanges.Reset();
 	Events.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
 	FormationCount = FMath::Max(0, FormationCount);
@@ -107,6 +149,9 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 		Formation.Position = Node.Position;
 		Formation.CurrentNodeId = Node.Id;
 		Formation.SpeedKph = 30.0 + (Index % 4) * 5.0;
+		Formation.Condition.Revision = 1;
+		Formation.Condition.ChangedAt = CurrentTime;
+		Formation.Condition.ChangeReason = TEXT("Synthetischer Ausgangszustand");
 	}
 }
 
@@ -153,6 +198,26 @@ void FMilWorldMapSession::InitializeFormationsFromPackage(const FMilWorldMapDocu
 		Formation.Position = Node->Position;
 		Formation.CurrentNodeId = Node->Id;
 		Formation.SpeedKph = 35.0;
+		Formation.Condition.Revision = 1;
+		Formation.Condition.ChangedAt = CurrentTime;
+		Formation.Condition.ChangeReason = TEXT("Aus Streitkraeftepaket initialisiert; Werte unbekannt");
+		switch (Definition.Status)
+		{
+		case EMilStrategicFormationStatus::Reserve:
+			Formation.Condition.Availability = EMilStrategicAvailability::Reserve;
+			Formation.Condition.EarliestAvailability = CurrentTime;
+			break;
+		case EMilStrategicFormationStatus::Mobilizing:
+			Formation.Condition.Availability = EMilStrategicAvailability::Mobilizing;
+			Formation.Condition.EarliestAvailability = CurrentTime;
+			break;
+		case EMilStrategicFormationStatus::Disbanded:
+			Formation.Condition.Availability = EMilStrategicAvailability::Unavailable;
+			break;
+		default:
+			Formation.Condition.Availability = EMilStrategicAvailability::Active;
+			break;
+		}
 		if (!Actor->StateId.IsNone()) Formation.StateId = Actor->StateId;
 		else if (const FMilWorldMapRegion* Region = Map.FindRegion(Node->RegionId)) Formation.StateId = Region->StateId;
 	}
@@ -316,6 +381,20 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 		{
 			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
 		}
+		Formation.Condition.Validate(Formation.Id, OutErrors);
+	}
+	TSet<FString> SubordinationRevisions;
+	for (const FMilStrategicSubordinationChange& Change : SubordinationChanges)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%d"), *Change.FormationId.ToString(), Change.Revision);
+		if (Change.Revision < 1 || Change.FormationId.IsNone() || !Ids.Contains(Change.FormationId)
+			|| SubordinationRevisions.Contains(Key) || Change.ChangedAt.GetTicks() <= 0 || Change.Reason.IsEmpty()
+			|| (!Change.OldParentFormationId.IsNone() && !Ids.Contains(Change.OldParentFormationId))
+			|| (!Change.NewParentFormationId.IsNone() && !Ids.Contains(Change.NewParentFormationId)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Unterstellungsaenderung fuer %s"), *Change.FormationId.ToString()));
+		}
+		SubordinationRevisions.Add(Key);
 	}
 	TSet<FName> FrontIds;
 	for (const FMilFrontLine& Front : FrontLines)
@@ -410,6 +489,43 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 				OutErrors.Add(FString::Printf(TEXT("Verband %s passt nicht zu seiner persistenten Formationsdefinition"),
 					*Formation.Id.ToString()));
 			}
+		}
+		if (!Formation.OperationalParentFormationId.IsNone())
+		{
+			const FMilStrategicFormation* Parent = FindFormation(Formation.OperationalParentFormationId);
+			const FMilStrategicFormationDefinition* Definition = Forces.FindFormation(Formation.FormationDefinitionId);
+			const FMilStrategicFormationDefinition* ParentDefinition = Parent
+				? Forces.FindFormation(Parent->FormationDefinitionId)
+				: nullptr;
+			if (!Parent || !Definition || !ParentDefinition || Definition->ActorId != ParentDefinition->ActorId
+				|| static_cast<int32>(ParentDefinition->Echelon) <= static_cast<int32>(Definition->Echelon))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Verband %s besitzt ungueltige operative Unterstellung"),
+					*Formation.Id.ToString()));
+			}
+		}
+	}
+	for (const FMilStrategicFormation& Start : Formations)
+	{
+		TSet<FName> Chain;
+		FName CurrentId = Start.Id;
+		while (!CurrentId.IsNone())
+		{
+			if (Chain.Contains(CurrentId))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Zyklische operative Unterstellung bei %s"), *Start.Id.ToString()));
+				break;
+			}
+			Chain.Add(CurrentId);
+			const FMilStrategicFormation* Current = FindFormation(CurrentId);
+			if (!Current) break;
+			if (!Current->OperationalParentFormationId.IsNone())
+			{
+				CurrentId = Current->OperationalParentFormationId;
+				continue;
+			}
+			const FMilStrategicFormationDefinition* Definition = Forces.FindFormation(Current->FormationDefinitionId);
+			CurrentId = Definition ? Definition->ParentFormationId : NAME_None;
 		}
 	}
 	const bool bDefinitionBacked = Formations.ContainsByPredicate([](const FMilStrategicFormation& Formation)
@@ -510,6 +626,18 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			Formation.ActorId = NAME_None;
 		}
 	}
+	if (FormatVersion <= 6)
+	{
+		SubordinationChanges.Reset();
+		for (FMilStrategicFormation& Formation : Formations)
+		{
+			Formation.OperationalParentFormationId = NAME_None;
+			Formation.Condition = FMilStrategicFormationCondition();
+			Formation.Condition.Revision = 1;
+			Formation.Condition.ChangedAt = CurrentTime;
+			Formation.Condition.ChangeReason = TEXT("Aus Sessionformat 6 migriert; Soll-/Istwerte unbekannt");
+		}
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }
@@ -568,6 +696,92 @@ TArray<FName> FMilWorldMapSession::GetControlledInfrastructureIds(const FMilStra
 	}
 	Result.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
 	return Result;
+}
+
+bool FMilWorldMapSession::UpdateFormationCondition(FName FormationId,
+	const FMilStrategicFormationCondition& NewCondition, const FString& Reason, FString* OutError)
+{
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	if (!Formation)
+	{
+		if (OutError) *OutError = TEXT("Verband nicht gefunden");
+		return false;
+	}
+	FMilStrategicFormationCondition Candidate = NewCondition;
+	Candidate.Revision = Formation->Condition.Revision + 1;
+	Candidate.ChangedAt = CurrentTime;
+	Candidate.ChangeReason = Reason;
+	TArray<FString> Errors;
+	if (!Candidate.Validate(FormationId, Errors))
+	{
+		if (OutError) *OutError = FString::Join(Errors, TEXT("; "));
+		return false;
+	}
+	Formation->Condition = MoveTemp(Candidate);
+	return true;
+}
+
+bool FMilWorldMapSession::SetOperationalParent(const FMilStrategicForcePackage& Forces, FName FormationId,
+	FName ParentFormationId, const FString& Reason, FString* OutError)
+{
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	FMilStrategicFormation* Parent = ParentFormationId.IsNone() ? nullptr : FindFormation(ParentFormationId);
+	const FMilStrategicFormationDefinition* Definition = Formation
+		? Forces.FindFormation(Formation->FormationDefinitionId)
+		: nullptr;
+	const FMilStrategicFormationDefinition* ParentDefinition = Parent
+		? Forces.FindFormation(Parent->FormationDefinitionId)
+		: nullptr;
+	if (!Formation || !Definition || (!ParentFormationId.IsNone() && (!Parent || !ParentDefinition)))
+	{
+		if (OutError) *OutError = TEXT("Formation oder Formationsdefinition fuer Unterstellung fehlt");
+		return false;
+	}
+	if (Parent && (Parent->Id == Formation->Id || ParentDefinition->ActorId != Definition->ActorId
+		|| static_cast<int32>(ParentDefinition->Echelon) <= static_cast<int32>(Definition->Echelon)))
+	{
+		if (OutError) *OutError = TEXT("Operativer Elternverband muss demselben Akteur und einer hoeheren Ebene angehoeren");
+		return false;
+	}
+	if (Formation->OperationalParentFormationId == ParentFormationId) return true;
+
+	TSet<FName> Chain;
+	FName CurrentId = ParentFormationId;
+	while (!CurrentId.IsNone())
+	{
+		if (CurrentId == FormationId || Chain.Contains(CurrentId))
+		{
+			if (OutError) *OutError = TEXT("Operative Unterstellung wuerde einen Zyklus erzeugen");
+			return false;
+		}
+		Chain.Add(CurrentId);
+		const FMilStrategicFormation* Current = FindFormation(CurrentId);
+		if (!Current) break;
+		if (!Current->OperationalParentFormationId.IsNone())
+		{
+			CurrentId = Current->OperationalParentFormationId;
+			continue;
+		}
+		const FMilStrategicFormationDefinition* CurrentDefinition =
+			Forces.FindFormation(Current->FormationDefinitionId);
+		CurrentId = CurrentDefinition ? CurrentDefinition->ParentFormationId : NAME_None;
+	}
+
+	const FName OldParent = Formation->OperationalParentFormationId;
+	Formation->OperationalParentFormationId = ParentFormationId;
+	int32 NextRevision = 1;
+	for (const FMilStrategicSubordinationChange& Existing : SubordinationChanges)
+	{
+		if (Existing.FormationId == FormationId) NextRevision = FMath::Max(NextRevision, Existing.Revision + 1);
+	}
+	FMilStrategicSubordinationChange& Change = SubordinationChanges.AddDefaulted_GetRef();
+	Change.Revision = NextRevision;
+	Change.FormationId = FormationId;
+	Change.OldParentFormationId = OldParent;
+	Change.NewParentFormationId = ParentFormationId;
+	Change.ChangedAt = CurrentTime;
+	Change.Reason = Reason;
+	return true;
 }
 
 bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,

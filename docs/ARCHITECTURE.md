@@ -117,6 +117,13 @@ dieselben IDs als dynamische Sessionformationen. Sessionformat 6 speichert zusä
 `ActorId`, ohne den statischen Baum zu duplizieren. Alte Sessions bleiben über den Legacy-Migrationspfad ohne
 erfundene Zuordnung ladbar.
 
+WK3-M5: `FMilStrategicFormationCondition` ist der dynamische, revisionierte Grobzustand einer Formation. Personal
+und Ausrüstung unterscheiden unbekannte Werte explizit von Null; bekannte Mengen folgen Soll ≥ vorhanden ≥
+einsatzfähig und werden zusammen mit Bereitschaftsfaktoren, Reserve-/Mobilisierungsstatus, Qualitätsklasse und
+Änderungsgrund validiert. `OperationalParentFormationId` überschreibt bei Bedarf nur die operative Sicht auf den
+Elternverband. `FMilStrategicSubordinationChange` historisiert diese Änderung, während die statische
+Organisationshierarchie unverändert bleibt. Sessionformat 7 migriert ältere Zustände ohne erfundene Werte.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

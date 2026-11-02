@@ -192,6 +192,12 @@ revisionierbaren Identitäten.
 Karte und Baum materialisieren dieselben 14 Formationen. Als Nächstes folgt WK3-M5 „Personal, Ausrüstung und
 Reserve“ mit grobem persistentem Soll-/Istzustand und zeitweiliger operativer Unterstellung.
 
+**Umsetzung 2026-11-02:** WK3-M5 „Personal, Ausrüstung und Reserve“ ist abgeschlossen. Der revisionierte
+Formationszustand unterscheidet unbekannte von fiktiven bekannten Werten und persistiert Personal, Hauptausrüstung,
+Bereitschaft, Reserve/Mobilisierung sowie zeitweilige Unterstellung. Als Nächstes folgt WK3-M6 „Bedienung und
+technischer Akteurscontroller“ mit gemeinsamer Auswahl, Suche/Filter, taktischen Zeichen und begrenzter
+deterministischer Zielverlegung.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

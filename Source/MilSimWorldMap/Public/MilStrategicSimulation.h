@@ -14,6 +14,63 @@ enum class EMilStrategicMovementState : uint8
 	Arrived
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicAvailability : uint8
+{
+	Active,
+	Reserve,
+	Mobilizing,
+	Unavailable
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Authorized = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Assigned = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Deployable = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Unavailable = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicEquipmentState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CategoryId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Authorized = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Present = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Operational = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 InMaintenance = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicPersonnelState Personnel;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentState> Equipment;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bReadinessKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Training = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Experience = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Morale = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Readiness = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicAvailability Availability = EMilStrategicAvailability::Active;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EarliestAvailability;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LogisticsCapacityClass;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+
+	bool Validate(FName FormationId, TArray<FString>& OutErrors) const;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicOrder
 {
@@ -46,6 +103,21 @@ struct MILSIMWORLDMAP_API FMilStrategicFormation
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double SpeedKph = 35.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicMovementState MovementState = EMilStrategicMovementState::Idle;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicOrder Order;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName OperationalParentFormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicFormationCondition Condition;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicSubordinationChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName OldParentFormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName NewParentFormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 USTRUCT(BlueprintType)
@@ -77,7 +149,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 6;
+	static constexpr int32 LatestFormatVersion = 7;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -93,6 +165,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilInfrastructureStatus> InfrastructureStates;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicActorState> ActorStates;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
@@ -116,6 +189,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,
 		FName ActorId, bool bTransportLinks) const;
+	bool UpdateFormationCondition(FName FormationId, const FMilStrategicFormationCondition& NewCondition,
+		const FString& Reason, FString* OutError = nullptr);
+	bool SetOperationalParent(const FMilStrategicForcePackage& Forces, FName FormationId,
+		FName ParentFormationId, const FString& Reason, FString* OutError = nullptr);
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
