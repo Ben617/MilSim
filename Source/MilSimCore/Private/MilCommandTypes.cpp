@@ -17,6 +17,21 @@ const TCHAR* LexToString(EMilCommandRejectReason Reason)
 	return TEXT("Unknown");
 }
 
+const TCHAR* RejectReasonText(const EMilCommandRejectReason Reason)
+{
+	switch (Reason)
+	{
+	case EMilCommandRejectReason::None:          return TEXT("");
+	case EMilCommandRejectReason::NoUnits:       return TEXT("keine eigenen Einheiten");
+	case EMilCommandRejectReason::UnknownType:   return TEXT("Befehl nicht vorgesehen");
+	case EMilCommandRejectReason::InvalidTarget: return TEXT("Ziel fehlt oder liegt falsch");
+	case EMilCommandRejectReason::NotOwnGroup:   return TEXT("Fahrzeug gehoert nicht zur Gruppe");
+	case EMilCommandRejectReason::NoSeat:        return TEXT("kein freier Sitz");
+	case EMilCommandRejectReason::FormationNotAllowed: return TEXT("Formation fuer diese Ebene nicht vorgesehen");
+	}
+	return TEXT("unbekannter Grund");
+}
+
 namespace MilSim::Commands
 {
 	bool IsSupportedType(const FGameplayTag& CommandType)

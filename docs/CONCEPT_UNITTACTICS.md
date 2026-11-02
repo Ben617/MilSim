@@ -1,6 +1,6 @@
 # CONCEPT_UNITTACTICS.md – Kapitel UT: Einheitentaktik
 
-Stand: 2026-11-02. **UT-M1 bis UT-M11 umgesetzt** (mit Einschränkungen, siehe §5a); UT-M12 offen.
+Stand: 2026-11-02. **Kapitel UT abgeschlossen** (Tag `unittactics`, UT-M1 bis UT-M12, siehe §5a).
 
 Grundlage: die Vorgabe des Benutzers vom 2026-10-26 (unten als §2 „Soll" wörtlich übernommen in der Gliederung).
 Dieses Dokument ordnet sie ein: Was gibt es schon, was fehlt, in welcher Reihenfolge wird es gebaut.
@@ -447,6 +447,102 @@ einem Mann wäre ein Posten mit Umweg.
 **Noch offen aus UT-M11:** Sichern mit Varianten nutzt bisher die Verteidigungsvarianten aus UT-M8; die
 Posten auf dem Ring (`SecurePosts`) sind gerechnet, aber noch nicht an den Befehl angebunden – das gehört zu
 UT-M12, wo der Sicherungsbereich auch angezeigt wird.
+
+### UT-M12 Rückmeldung und Abschluss (2026-11-02)
+
+Neue reine Einheit `MilSimCore/MilReports`: Sie entscheidet, **ob** eine Meldung kommt, **wie dringend** sie
+ist und **wie lange** sie steht. Der Grund für eine eigene Einheit: Ein Sandbox-RTS führt viele Verbände, und
+jeder hat dauernd etwas zu melden. Ohne Einstufung und Wiederholsperre ersäuft die wichtige Meldung
+(„Befehl nicht ausführbar") in der laufenden („Feindkontakt").
+
+| Art | Dringlichkeit | Wiederholsperre |
+|---|---|---|
+| Befehl nicht ausführbar, Auftrag gescheitert, starker Widerstand, Gegner in der Flanke | dringend (rot, 30 s) | keine bzw. 30 s |
+| starkes Feuer, Verluste, Stellungswechsel, Reserve, ohne Verbindung | wichtig (gelb, 20 s) | 15 bis 60 s |
+| Feindkontakt, Nachzügler, alles übrige | laufend (grau, 12 s) | 30 s bzw. keine |
+
+Die Anzeige sortiert nach Dringlichkeit und färbt danach; die Standzeit kommt aus der Dringlichkeit, nicht
+mehr aus einer festen Zahl im HUD.
+
+**Was neu gemeldet wird** (und vorher nur im Protokoll stand):
+
+- **Befehl nicht ausführbar** an drei Stellen: bei der Abgabe abgelehnt, bei der Ausführung verworfen (der
+  Befehl war beim Abgeben gültig und ist nach dem Befehlsverzug nicht mehr gültig) und im Gelände nicht
+  möglich (Stellung ausbauen, Gebäude besetzen, Gebäude räumen). Die Meldung nennt **den Befehl und den
+  Grund** – „nicht ausführbar" allein sagt dem Spieler nicht, welcher seiner Befehle gemeint ist. Dazu zwei
+  neue Textfunktionen, `RejectReasonText` und `MilSim::Orders::ResultText`: eine Stelle für die Gründe in der
+  Sprache des Spielers, getrennt von `LexToString` fürs Protokoll.
+- **Auftrag gescheitert / abgebrochen, mit Grund** (Verlustgrenze, Zeit, Munition, Moral). Vorher wurde nur
+  „Auftrag erfüllt" gemeldet – beim Scheitern sah der Spieler nur, dass sein Verband stehenblieb. Abgelöst
+  (er hat selbst einen neuen Befehl gegeben) bleibt stumm: Das ist kein Scheitern. Teilaufträge einer
+  Befehlskette ebenso – dass ein Teil neu geplant wird, ist die Arbeit der Kette.
+- **Starker Widerstand**: nur im Angriff. In der Verteidigung ist ein starker Gegner die Lage, nicht die
+  Meldung. Ausgelöst von gemeldeter Überlegenheit (1,5fach) **oder** eigenen Ausfällen ab 25 % – ein Verband,
+  der blutet, ohne dass der Gegner überlegen ist, kommt genauso nicht durch. Bei unbekannter Feindstärke
+  zählen nur die eigenen Verluste: Eine Vermutung über den Gegner wäre eine Meldung über etwas, das niemand
+  gesehen hat.
+
+**Die drei Profilparameter aus UT-M2, die auf Mechanik warteten**, sind jetzt wirksam:
+
+- **Reaktion auf Flankenbedrohung** (`EMilFlankReaction`): Die Prüfung läuft alle 2 s über die laufenden
+  Aufträge, vergleicht die **Blickrichtung des Verbandes** (Mittel der Blickrichtungen seiner Soldaten –
+  Winkel mittelt man als Richtungen, sonst liegt der Mittelwert von 350 und 10 Grad bei 180) mit der Richtung
+  zum nächsten gemeldeten Gegner und meldet ab 60 Grad seitlich. 60, nicht 90: Die Front deckt einen Bereich,
+  nicht eine Linie. Danach entscheidet das Profil – *melden* (Standard, der Verband tut nichts von sich aus),
+  *Formation drehen* (die Soldaten nehmen die Bedrohung ins Blickfeld und erkennen sie damit früher, UT-M5)
+  oder *ausweichen* (120 m weg vom Gegner, mit der Ausweichart des laufenden Auftrags).
+- **Verhalten ohne Verbindung** (`EMilNoContactBehavior`): Bei ausgefallenem Gefechtsstand (D-M5) hält der
+  Verband, sammelt sich beim nächsten Vorgesetzten oder macht weiter. Gemeldet wird es in jedem Fall – auch
+  bei „weitermachen", denn der Spieler soll wissen, dass seine nächsten Befehle diesen Verband später
+  erreichen.
+- **Zusammenhalt** (`EMilCohesion`): Fällt auf dem Marsch jemand mehr als 60 m zurück, wird die **Spitze**
+  langsamer (45 %), bis er wieder dran ist. Gebremst wird der **Anker** des Marsches – er trägt den Weg, die
+  übrigen folgen ihm über die Formation; einzelne Folger zu bremsen hieße, gegen die Formationsführung zu
+  arbeiten. „Einzelne warten" wartet auf jeden Nachzügler, „Gruppe wartet" erst, wenn ein Drittel
+  zurückbleibt.
+
+**Was der Test über den Zusammenhalt gelehrt hat** (zwei Fehlversuche, beide lehrreich):
+
+1. **Einen Nachzügler kann man nicht durch Versetzen erzeugen.** Die Formationsfolge prüft jeden Schritt
+   ihrer Folger und nimmt einen ungültigen zurück – ein Sprung um 84 m war nach 2 s rückgängig gemacht.
+2. **Ohne Zuschauer liegt jeder Verband im niedrigsten Simulations-LOD**: Seine Soldaten werden starr als
+   **ein Punkt** mitgeführt (im Protokoll standen Nachzügler und Spitze auf derselben Stelle, bis auf die
+   zweite Dezimale). Dort kann kein Rückstand entstehen – zu Recht, denn dort sieht ihn auch niemand. Der
+   Zusammenhalt wirkt also nur in der Nähe des Spielers, und der Test schaltet die Aggregation ab.
+
+Gemessen mit abgeschalteter Aggregation: Ein liegender Soldat (kriechend) fällt im Lauf von zwei Minuten auf
+98 m zurück, die Spitze geht auf etwa ein Drittel ihres Tempos herunter, und die Meldung lautet
+„Gruppe: wartet auf 1 Nachzügler". **Offen:** Ein Soldat, der gar nicht vorankommt, lässt den Verband
+dauerhaft langsam marschieren – er wartet, aber er hält nicht an und holt ihn auch nicht.
+
+**Sichern auf dem Ring** – der offene Rest aus UT-M11 ist damit erledigt: `SecurePosts` hängt am Befehl. Jeder
+Posten bekommt seinen eigenen Teilauftrag (dieselbe Form wie die Aufklärungssprünge), der Ring liegt um den
+Zielpunkt, der erste Posten auf der Seite, von der der Verband kommt. Im Test: 9 Posten auf einem Ring von
+22 m, alle Ziele 22 m von der Mitte.
+
+**Ein Fehler, den dieser Meilenstein selbst gefunden hat:** Die Eingliederung in die Formation nach einem
+Einzelauftrag hing am **Typ** des Auftrags (`!= Command_Withdraw`, eine Notlösung aus UT-M9). Beim
+Sicherungsring tragen Eltern- und Teilauftrag denselben Typ – der Eltern-Auftrag endet sofort, sobald die
+Teile seine Einheiten übernehmen, und gliederte damit alle Posten augenblicklich wieder ein. Jetzt steht dort
+die eigentliche Regel: **Eingegliedert wird am Ende eines Auftrags, der selbst keine Teilaufträge hat.**
+
+**Lastfall `MilSimPerf.Stress.UnitTactics`**: jeder Verband mit einer anderen Profilvorlage, Seite 0 greift mit
+wechselnden Angriffsvarianten und Marscharten an (jeder vierte klärt stattdessen auf), Seite 1 verteidigt mit
+wechselnden Verteidigungsvarianten, baut ihre Stellungen aus und hält jeden vierten Verband als Reserve. Damit
+laufen alle Prüfungen des Kapitels zugleich, die alle 2 s über die laufenden Aufträge gehen
+(Wechselstellungen, Reserven, Flankenbedrohung, Verbindung, Zusammenhalt).
+
+**Der Lastfall hat zwei Engpässe aufgedeckt, beide im Stellungsbau** – nicht in den neuen Prüfungen:
+Alle Baubefehle fielen in **einen** Schritt (die Warteschlange zählt Soldaten, nicht Kosten), und die
+Überlappungsprüfung des Pioniersystems lief über **alle** Bauwerke – dieselbe quadratische Stelle, die eine
+Woche zuvor in der Ortschaft behoben wurde, hier ein zweites Mal. Mit einem Gewicht für den Baubefehl und
+einem Bauwerksraster: Spitze **1 684 → 48 ms**, Mittel **11,47 → 7,79 ms**. Zahlen und was offen bleibt
+(p99 34 ms, Navmesh-Test je Bauplatz): `docs/PERFORMANCE.md`.
+
+**Noch offen (nicht in diesem Kapitel):** Der Sicherungsbereich wird noch nicht als Fläche **angezeigt** (die
+Posten stehen, man sieht den Ring nur an ihnen), und „Freiflächen zügig, in gefährdeten Räumen vorsichtig"
+aus UT-M10 braucht eine Bewertung des Geländes am Weg. Beides sind eigene Themen, keine Reste: Das erste
+gehört zur Darstellung der Führungsmittel, das zweite zum Gelände.
 
 **Daneben, nicht in der Reihe:** Die offenen Punkte aus `docs/STATUS.md` §8j, die der Benutzer in dieses Thema
 gezogen hat – die **Aufstellung im laufenden Gefecht** (geordnete Reihe der Unterverbände; beim Aufstellen schon

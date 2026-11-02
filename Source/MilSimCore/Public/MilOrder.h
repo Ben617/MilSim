@@ -99,4 +99,8 @@ namespace MilSim::Orders
 
 	// Status eines Eltern-Auftrags aus den Kindern (P4-M5): alle fertig -> erfolgreich, wenn mindestens eines erfolgreich
 	MILSIMCORE_API EMilOrderStatus RollUpStatus(TConstArrayView<EMilOrderStatus> Children);
+
+	// Ergebnis eines beendeten Auftrags in der Sprache des Spielers (UT-M12): was in der Meldung nach
+	// "Auftrag abgebrochen" steht. Leer, wenn der Tag keinen Grund nennt, den der Spieler brauchen kann.
+	MILSIMCORE_API const TCHAR* ResultText(const FGameplayTag& Result);
 }

@@ -35,6 +35,8 @@
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
 #include "MilPosture.h"
+#include "MilContextCommand.h"
+#include "MilReports.h"
 
 bool UMilCommandSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -99,6 +101,7 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 	{
 		UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s abgelehnt: %s (%d angefragte Einheiten)"),
 			*Request.CommandType.ToString(), LexToString(Result.RejectReason), Request.Units.Num());
+		ReportImpossible(Request, RejectReasonText(Result.RejectReason));
 		return Result;
 	}
 
@@ -112,6 +115,7 @@ FMilCommandResult UMilCommandSubsystem::SubmitRequest(const FMilCommandRequest& 
 			Result.RejectReason = EMilCommandRejectReason::FormationNotAllowed;
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s abgelehnt: %s fuer %d Verbaende nicht erlaubt"),
 				*Request.CommandType.ToString(), *Request.ParameterTag.ToString(), Orgs.Num());
+			ReportImpossible(Request, RejectReasonText(Result.RejectReason));
 			return Result;
 		}
 	}
@@ -245,6 +249,9 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		// in der Bedingung oben - ohne Kette liefen sie nie, und die Reserve griff nie ein.
 		UpdateDefencePositions(); // Wechselstellungen (UT-M8)
 		UpdateReserves(); // Reserven mit Ausloesern (UT-M11)
+		UpdateFlankThreats(); // Flankenbedrohung (UT-M12)
+		UpdateLinkLoss(); // Verhalten ohne Verbindung (UT-M12)
+		UpdateCohesion(); // Zusammenhalt auf dem Marsch (UT-M12)
 	}
 	if (PendingCommands.IsEmpty())
 	{
@@ -284,18 +291,28 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 	for (; Executed < ToExecute.Num(); )
 	{
 		const FPendingCommand& Pending = ToExecute[Executed];
-		if (Executed > 0 && UnitsThisStep + Pending.Request.Units.Num() > MaxCommandUnitsPerStep)
+		// Gewicht des Befehls (UT-M12): Nicht jeder Befehl kostet je Soldat dasselbe. Der Stellungsbau
+		// braucht je Platz einen Navmesh-Test - gemessen 17 ms fuer eine Gruppe mit 28 Loechern, also etwa
+		// 0,6 ms je Platz, waehrend ein Marschbefehl bei 0,01 ms je Soldat liegt. Im Lastfall UnitTactics
+		// fielen damit 90 Baubefehle in einen Schritt: 1,7 s Aussetzer. Mit diesem Gewicht faellt je
+		// Schritt ein Baubefehl, die uebrigen warten einen Takt - im Spiel nicht zu merken.
+		const int32 Weight = Pending.Request.CommandType == MilSimTags::Command_Fortify ? FortifyCommandWeight : 1;
+		if (Executed > 0 && UnitsThisStep + Pending.Request.Units.Num() * Weight > MaxCommandUnitsPerStep)
 		{
 			UE_LOG(LogMilSimCommand, Verbose, TEXT("%d Befehle in den naechsten Schritt verschoben"), ToExecute.Num() - Executed);
 			break;
 		}
-		UnitsThisStep += Pending.Request.Units.Num();
+		UnitsThisStep += Pending.Request.Units.Num() * Weight;
 		++Executed;
 		TArray<FMilUnitId> Units;
 		const EMilCommandRejectReason Reason = MilSim::Commands::Validate(Pending.Request, UnitSubsystem->GetStore(), Units);
 		if (Reason != EMilCommandRejectReason::None)
 		{
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s bei Ausfuehrung verworfen: %s"), *Pending.Id.ToString(), LexToString(Reason));
+			// Der Befehl war bei der Abgabe gueltig und ist es bei der Ausfuehrung nicht mehr (Befehlsverzug,
+			// D-M4): Das muss der Spieler erfahren - er hat den Befehl gegeben und sieht sonst nur, dass
+			// nichts geschieht.
+			ReportImpossible(Pending.Request, RejectReasonText(Reason));
 			continue;
 		}
 		// Gebaeude (H-M2): Bewegungsauftraege holen Besetzer am Eingang heraus; Feuer, Haltung, Halten u. a. nicht
@@ -348,12 +365,21 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			FString ClearReason;
 			const bool bStarted = Engineering && Engineering->StartClearing(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &ClearReason);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gebaeude raeumen %s %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"), *ClearReason);
+			if (!bStarted)
+			{
+				ReportImpossible(Pending.Request, ClearReason.IsEmpty() ? TEXT("kein Gebaeude an dieser Stelle") : *ClearReason);
+			}
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Recon)
 		{
 			ExecuteRecon(Pending.Id, Pending.Request, Units);
 			continue;
+		}
+		if (Pending.Request.CommandType == MilSimTags::Command_Secure
+			&& ExecuteSecure(Pending.Id, Pending.Request, Units))
+		{
+			continue;	// Sicherungsring (UT-M12): jeder Posten hat seinen eigenen Teilauftrag
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Rally)
 		{
@@ -388,6 +414,12 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				0.f, &FortifyReason) : 0;
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Stellung ausbauen, %d Bauwerke begonnen %s"),
 				*Pending.Id.ToString(), Count, *FortifyReason);
+			if (Count == 0)
+			{
+				// Kein einziges Loch begonnen: Das Gelaende gibt die Stellung nicht her (kein begehbarer
+				// Boden, Fels, Wasser). Der Grund kommt aus dem Pioniersystem, das es gemessen hat.
+				ReportImpossible(Pending.Request, FortifyReason.IsEmpty() ? TEXT("Gelaende gibt keine Stellung her") : *FortifyReason);
+			}
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_Occupy)
@@ -396,6 +428,10 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			FString OccupyReason;
 			const int32 Count = Engineering ? Engineering->StartOccupy(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &OccupyReason) : 0;
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Gebaeude besetzen %d %s"), *Pending.Id.ToString(), Count, *OccupyReason);
+			if (Count == 0)
+			{
+				ReportImpossible(Pending.Request, OccupyReason.IsEmpty() ? TEXT("kein Platz im Gebaeude") : *OccupyReason);
+			}
 			continue;
 		}
 		if (Pending.Request.CommandType == MilSimTags::Command_SetAltitude)
@@ -1266,11 +1302,13 @@ void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 			SubmitRequest(Next);
 		}
 	}
-	// Ausweichen (UT-M9): Der Teil ist angekommen (oder hat einen neuen Befehl) - er gehoert wieder in die
-	// Formation, sonst bleibt der Verband dauerhaft aufgeloest.
+	// Ausweichen (UT-M9), Sicherungsring (UT-M12): Der Teil ist angekommen (oder hat einen neuen Befehl) -
+	// er gehoert wieder in die Formation, sonst bleibt der Verband dauerhaft aufgeloest.
 	// Der Auftrag des Verbandes selbst endet sofort, sobald die Teilauftraege seine Einheiten uebernehmen -
-	// er darf das Eingliedern also nicht ausloesen. Nur das Ende eines Teilauftrags zaehlt.
-	if (!WithdrawRejoin.IsEmpty() && Order.Type != MilSimTags::Command_Withdraw)
+	// er darf das Eingliedern also nicht ausloesen. Nur das Ende eines Teilauftrags zaehlt, und das erkennt
+	// man daran, dass er selbst keine Teilauftraege hat. (Erst stand hier der Typ des Auftrags - dann
+	// gliederte der Sicherungsring, dessen Teile denselben Typ tragen, alle sofort wieder ein.)
+	if (!WithdrawRejoin.IsEmpty() && Order.Children.IsEmpty())
 	{
 		TArray<FMilUnitId> Rejoin;
 		for (const FMilUnitId Unit : Order.Units)
@@ -1303,12 +1341,33 @@ void UMilCommandSubsystem::HandleOrderFinished(const FMilOrder& Order)
 			}
 		}
 	}
-	// Meldung (D-M6): Auftrag erfuellt
-	if (Order.Status == EMilOrderStatus::Succeeded && !Order.Orgs.IsEmpty())
+	// Meldung (D-M6): Auftrag erfuellt. Gescheitert und abgebrochen ab UT-M12 ebenfalls - vorher sah der
+	// Spieler nur, dass sein Verband stehenblieb, und erfuhr den Grund nie. Teilauftraege einer Kette bleiben
+	// stumm (bAbortHandledByParent): Dass ein Teil neu geplant wird, ist die Arbeit der Kette, keine Meldung.
+	if (!Order.Orgs.IsEmpty() && !Order.Options.bAbortHandledByParent)
 	{
 		if (UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>())
 		{
-			Reports->ReportOrg(Order.Orgs[0], TEXT("Auftrag erfuellt"));
+			if (Order.Status == EMilOrderStatus::Succeeded)
+			{
+				Reports->ReportOrg(Order.Orgs[0], TEXT("Auftrag erfuellt"));
+			}
+			else if (Order.Status == EMilOrderStatus::Failed || Order.Status == EMilOrderStatus::Aborted)
+			{
+				const TCHAR* Reason = MilSim::Orders::ResultText(Order.Result);
+				const bool bFailed = Order.Status == EMilOrderStatus::Failed;
+				if (FCString::Strlen(Reason) > 0)
+				{
+					Reports->ReportOrg(Order.Orgs[0], FString::Printf(TEXT("%s: %s"),
+						bFailed ? TEXT("Auftrag gescheitert") : TEXT("Auftrag abgebrochen"), Reason), EMilReportKind::OrderFailed);
+				}
+				else if (bFailed)
+				{
+					// Ohne nennbaren Grund wird nur das Scheitern gemeldet. Abgeloest (der Spieler hat selbst
+					// einen neuen Befehl gegeben) ist keine Meldung wert.
+					Reports->ReportOrg(Order.Orgs[0], TEXT("Auftrag gescheitert"), EMilReportKind::OrderFailed);
+				}
+			}
 		}
 	}
 	// Neuplanung: ein erforderlicher Teilauftrag ist gescheitert (alle Einheiten ausgefallen)
@@ -1607,6 +1666,64 @@ void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilComma
 	}
 	UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %d Spruenge bis %s, Beobachtungshalt %.0f s"),
 		*CommandId.ToString(), Legs.Num(), *Request.TargetLocation.ToCompactString(), MilSim::Missions::ReconObserveSeconds);
+}
+
+bool UMilCommandSubsystem::ExecuteSecure(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)
+{
+	// Sichern heisst nicht, dass alle an einem Punkt liegen: Die Posten stehen auf einem Ring um den Raum,
+	// jeder mit eigenem Platz. Mit nur einem Soldaten gibt es keinen Ring - dann bleibt es beim Auftrag wie
+	// bisher (hingehen, hinlegen, Feuer frei), und derselbe Weg traegt auch die Teilauftraege dieses Rings.
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FVector Centre;
+	if (Units.Num() < 2 || !Store.ComputeCentroid(Units, Centre))
+	{
+		return false;
+	}
+	// Der erste Posten liegt auf der Seite, von der der Verband kommt - dort hat der Spieler die Lage im
+	// Blick. Ohne Richtung (der Verband steht schon im Raum) nach Osten, wie jede Vorgabe im Spiel.
+	const FVector Approach = Centre - Request.TargetLocation;
+	const float Facing = Approach.IsNearlyZero() ? 0.f
+		: static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Approach.Y, Approach.X)));
+	TArray<FVector2D> Posts;
+	const float Radius = MilSim::Missions::SecureRadiusFor(Units.Num(), 0.f);
+	MilSim::Missions::SecurePosts(FVector2D(Request.TargetLocation), Radius, Units.Num(), Facing, Posts);
+	if (Posts.Num() != Units.Num())
+	{
+		return false;
+	}
+
+	TArray<FMilOrgId> TopOrgs;
+	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	// Wer auf seinem Posten liegt, darf nicht von der Formationsfuehrung auf seinen Sollplatz zurueckgezogen
+	// werden (Lehre aus UT-M9). Eingegliedert wird jeder, wenn sein eigener Posten-Auftrag endet.
+	FormationSubsystem->SetDetached(Units, true);
+	for (const FMilUnitId Unit : Units)
+	{
+		WithdrawRejoin.Add(Unit);
+		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
+	}
+	OrderSubsystem->CreateOrder(CommandId, Request, Units, TopOrgs);
+	OrganizationSubsystem->AssignCommandToCoveredOrgs(CommandId, MakeArrayView(Units.GetData(), Units.Num()));
+
+	for (int32 k = 0; k < Units.Num(); ++k)
+	{
+		FMilCommandRequest Post;
+		Post.IssuerFaction = Request.IssuerFaction;
+		Post.CommandType = MilSimTags::Command_Secure;	// derselbe Auftrag, nur fuer einen Mann: hingehen, hinlegen, Feuer frei
+		Post.Units = { Units[k] };
+		Post.TargetLocation = FVector(Posts[k].X, Posts[k].Y, Request.TargetLocation.Z);
+		Post.bImmediate = true;
+		Post.Options = Request.Options;
+		Post.Options.bAbortHandledByParent = true;
+		const FMilCommandId PostId = QueueDelayed(Post, 0.f);
+		if (PostId.IsValid())
+		{
+			OrderSubsystem->LinkChild(CommandId, PostId, false);
+		}
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Sichern %s: %d Posten auf einem Ring von %.0f m um %s"),
+		*CommandId.ToString(), Posts.Num(), Radius / 100.f, *Request.TargetLocation.ToCompactString());
+	return true;
 }
 
 void UMilCommandSubsystem::UpdateReserves()
@@ -2565,6 +2682,345 @@ void UMilCommandSubsystem::UpdateDefencePositions()
 		{
 			It.RemoveCurrent();
 		}
+	}
+}
+
+void UMilCommandSubsystem::ReportImpossible(const FMilCommandRequest& Request, const TCHAR* Reason) const
+{
+	UMilReportSubsystem* Reports = GetWorld() ? GetWorld()->GetSubsystem<UMilReportSubsystem>() : nullptr;
+	if (!Reports || Request.IssuerFaction != GetDefault<UMilSimSettings>()->DefaultPlayerFaction)
+	{
+		return;
+	}
+	// Ort: das Ziel des Befehls, damit der Klick auf die Meldung dorthin springt. Der Name des Befehls steht
+	// voran - "nicht ausfuehrbar" allein sagt dem Spieler nicht, welcher seiner Befehle gemeint ist.
+	Reports->AddReport(Request.IssuerFaction,
+		FString::Printf(TEXT("%s nicht ausfuehrbar: %s"), MilSim::Context::DisplayName(Request.CommandType), Reason),
+		Request.TargetLocation, EMilReportKind::OrderImpossible);
+}
+
+void UMilCommandSubsystem::UpdateFlankThreats()
+{
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>();
+	if (!Perception || !Reports)
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const double Now = Perception->GetTime();
+	// Was getan wird, erst nach der Schleife: Ein Befehl veraendert die laufenden Auftraege.
+	struct FFlank { FMilOrgId Org; FVector Centre; FVector Enemy; TArray<FMilUnitId> Units; FGameplayTag Faction; FMilOrderOptions Options; };
+	TArray<FFlank, TInlineAllocator<2>> Threats;
+	TSet<FMilOrgId> StillThreatened;
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : OrderSubsystem->GetActiveOrders())
+	{
+		const FMilOrder& Order = Pair.Value;
+		if (Order.Orgs.IsEmpty() || !Order.Orgs[0].IsValid() || Order.Units.IsEmpty())
+		{
+			continue;
+		}
+		const FMilOrgId Org = Order.Orgs[0];
+		FVector Centre;
+		if (!Store.ComputeCentroid(Order.Units, Centre))
+		{
+			continue;
+		}
+		// Blickrichtung des Verbandes: Mittel der Blickrichtungen seiner handlungsfaehigen Soldaten. Winkel
+		// mitteln heisst Richtungen addieren - der Mittelwert von 350 und 10 Grad ist 0, nicht 180.
+		FVector2D Sum = FVector2D::ZeroVector;
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			const int32 Index = Store.IndexOf(Unit);
+			if (Index == INDEX_NONE || !Store.CanAct(Unit))
+			{
+				continue;
+			}
+			const float Yaw = FMath::DegreesToRadians(Store.GetTransforms()[Index].Yaw);
+			Sum += FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw));
+		}
+		if (Sum.IsNearlyZero())
+		{
+			continue;
+		}
+		const float Facing = FMath::RadiansToDegrees(FMath::Atan2(Sum.Y, Sum.X));
+		const FMilContactList* Contacts = Perception->FindContacts(Order.IssuerFaction);
+		const FMilContact* Enemy = Contacts ? Contacts->FindNearest(Centre, FlankThreatRange, Now, FlankFreshSeconds,
+			[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }) : nullptr;
+		if (!Enemy || !MilSim::Reports::IsFlankThreat(Facing, FVector2D(Centre), FVector2D(Enemy->Location)))
+		{
+			continue;
+		}
+		StillThreatened.Add(Org);
+		// Die Meldung kommt immer (mit Wiederholsperre), unabhaengig von der Reaktion: Auch ein Verband, der
+		// sich selbst dreht, soll es dem Spieler sagen.
+		const float Bearing = MilSim::Reports::ThreatBearing(Facing, FVector2D(Centre), FVector2D(Enemy->Location));
+		Reports->ReportOrg(Org, Bearing >= 120.f ? TEXT("Gegner im Ruecken") : TEXT("Gegner in der Flanke"),
+			EMilReportKind::FlankThreat);
+		if (FlankReacted.Contains(Org))
+		{
+			continue;	// einmal je Bedrohung handeln, nicht in jedem Takt
+		}
+		FlankReacted.Add(Org);
+		Threats.Add({ Org, Centre, Enemy->Location, Order.Units, Order.IssuerFaction, Order.Options });
+	}
+	// Vorbei: Der Verband darf auf die naechste Bedrohung wieder reagieren
+	for (auto It = FlankReacted.CreateIterator(); It; ++It)
+	{
+		if (!StillThreatened.Contains(*It))
+		{
+			It.RemoveCurrent();
+		}
+	}
+
+	for (const FFlank& Threat : Threats)
+	{
+		const UMilTacticalProfile* Profile = OrganizationSubsystem->GetEffectiveProfile(Threat.Org);
+		const EMilFlankReaction Reaction = Profile ? Profile->FlankReaction : EMilFlankReaction::Report;
+		if (Reaction == EMilFlankReaction::Report)
+		{
+			continue;	// die Meldung ist die Reaktion - der Spieler entscheidet
+		}
+		if (Reaction == EMilFlankReaction::Turn)
+		{
+			// Formation drehen heisst hier: Die Soldaten nehmen die Bedrohung ins Blickfeld (UT-M5) - damit
+			// erkennen sie sie frueher und treffen besser. Ein marschierender Verband dreht sich im Gehen
+			// wieder in seine Marschrichtung; das ist richtig so, der Marsch geht weiter.
+			FMilUnitStore& Mutable = UnitSubsystem->GetStoreMutable();
+			int32 Turned = 0;
+			for (const FMilUnitId Unit : Threat.Units)
+			{
+				const int32 Index = Mutable.IndexOf(Unit);
+				if (Index == INDEX_NONE || !Mutable.CanAct(Unit))
+				{
+					continue;
+				}
+				const FVector To = Threat.Enemy - Mutable.GetTransforms()[Index].Location;
+				if (To.IsNearlyZero())
+				{
+					continue;
+				}
+				Mutable.GetTransformsMutable()[Index].Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)));
+				++Turned;
+			}
+			Reports->ReportOrg(Threat.Org, TEXT("dreht sich zur Flanke"), EMilReportKind::PositionChange);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Flanke: Verband %s dreht %d Soldaten zur Bedrohung"),
+				*OrganizationSubsystem->GetOrgPath(Threat.Org), Turned);
+			continue;
+		}
+		// Ausweichen: weg von der Bedrohung, mit der Art des Ausweichens aus dem laufenden Auftrag
+		const FVector Away = (Threat.Centre - Threat.Enemy).GetSafeNormal2D();
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Threat.Faction;
+		Request.CommandType = MilSimTags::Command_Withdraw;
+		Request.Units = Threat.Units;
+		Request.TargetLocation = Threat.Centre + (Away.IsNearlyZero() ? -FVector::ForwardVector : Away) * SwitchBackCm;
+		Request.Options = Threat.Options;
+		Request.bImmediate = true;	// Entscheidung des Verbandes, kein Befehl von oben
+		Request.Units.RemoveAll([&](FMilUnitId U) { return !UnitSubsystem->GetStore().CanAct(U); });
+		if (Request.Units.IsEmpty())
+		{
+			continue;
+		}
+		Reports->ReportOrg(Threat.Org, TEXT("weicht der Flanke aus"), EMilReportKind::PositionChange);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Flanke: Verband %s weicht nach %s aus"),
+			*OrganizationSubsystem->GetOrgPath(Threat.Org), *Request.TargetLocation.ToCompactString());
+		SubmitRequest(Request);
+	}
+}
+
+void UMilCommandSubsystem::UpdateLinkLoss()
+{
+	UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>();
+	if (!Reports)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	// Verbaende, deren Gefechtsstand ausgefallen ist (D-M5). Was der Verband dann tut, sagt sein Profil:
+	// weitermachen (wie bisher), halten oder sich sammeln.
+	TArray<FMilOrgId> Lost;
+	for (const TPair<FMilOrgId, int32>& Pair : OutageUntil)
+	{
+		if (IsOrgInOutage(Pair.Key))
+		{
+			Lost.Add(Pair.Key);
+		}
+	}
+	for (auto It = LinkLossHandled.CreateIterator(); It; ++It)
+	{
+		if (!Lost.Contains(*It))
+		{
+			It.RemoveCurrent();	// Verbindung wieder da: beim naechsten Ausfall erneut handeln
+		}
+	}
+	for (const FMilOrgId Org : Lost)
+	{
+		if (LinkLossHandled.Contains(Org))
+		{
+			continue;
+		}
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node)
+		{
+			continue;
+		}
+		TArray<FMilUnitId> Members;
+		Model.CollectUnitsRecursive(Org, Members);
+		Members.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		FVector Centre;
+		if (Members.IsEmpty() || !Store.ComputeCentroid(Members, Centre))
+		{
+			continue;
+		}
+		LinkLossHandled.Add(Org);
+		const UMilTacticalProfile* Profile = OrganizationSubsystem->GetEffectiveProfile(Org);
+		const EMilNoContactBehavior Behavior = Profile ? Profile->NoContactBehavior : EMilNoContactBehavior::Continue;
+		if (Behavior == EMilNoContactBehavior::Continue)
+		{
+			// Der Standard muss das bisherige Verhalten sein: weitermachen. Gemeldet wird es trotzdem - der
+			// Spieler soll wissen, dass seine naechsten Befehle diesen Verband spaeter erreichen.
+			Reports->ReportOrg(Org, TEXT("ohne Verbindung zum Gefechtsstand"), EMilReportKind::LinkLost);
+			continue;
+		}
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Node->Faction;
+		Request.Units = Members;
+		Request.bImmediate = true;
+		if (Behavior == EMilNoContactBehavior::Hold)
+		{
+			Request.CommandType = MilSimTags::Command_Hold;
+			Request.TargetLocation = Centre;
+			Reports->ReportOrg(Org, TEXT("ohne Verbindung, haelt die Stellung"), EMilReportKind::LinkLost);
+		}
+		else
+		{
+			// Sammeln beim naechsten Vorgesetzten, wenn es einen gibt - sonst bei sich selbst. Wer die
+			// Verbindung verliert, sucht Anschluss nach oben, nicht irgendwohin.
+			FVector Rally = Centre;
+			if (Node->Parent.IsValid())
+			{
+				TArray<FMilUnitId> ParentMembers;
+				Model.CollectUnitsRecursive(Node->Parent, ParentMembers);
+				ParentMembers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U) || Members.Contains(U); });
+				FVector ParentCentre;
+				if (!ParentMembers.IsEmpty() && Store.ComputeCentroid(ParentMembers, ParentCentre))
+				{
+					Rally = ParentCentre;
+				}
+			}
+			Request.CommandType = MilSimTags::Command_Rally;
+			Request.TargetLocation = Rally;
+			Reports->ReportOrg(Org, TEXT("ohne Verbindung, sammelt"), EMilReportKind::LinkLost);
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Ohne Verbindung: Verband %s %s"), *OrganizationSubsystem->GetOrgPath(Org),
+			Behavior == EMilNoContactBehavior::Hold ? TEXT("haelt") : TEXT("sammelt"));
+		SubmitRequest(Request);
+	}
+}
+
+void UMilCommandSubsystem::UpdateCohesion()
+{
+	UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>();
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	// Zusammenhalt (taktisches Profil): Faellt ein Soldat auf dem Marsch zurueck, wird die Spitze langsamer,
+	// bis er wieder dran ist. Gebremst wird der Anker des Marsches - er traegt den Weg, die uebrigen folgen
+	// ihm ueber die Formation. Einzelne Folger zu bremsen hiesse, gegen die Formationsfuehrung zu arbeiten.
+	TSet<FMilUnitId> ShouldBeSlow;
+	for (const TPair<FMilCommandId, FMilOrder>& Pair : OrderSubsystem->GetActiveOrders())
+	{
+		const FMilOrder& Order = Pair.Value;
+		if (Order.Units.Num() < 3 || Order.Orgs.IsEmpty()
+			|| !(Order.Type == MilSimTags::Command_Move || Order.Type == MilSimTags::Command_MoveFast
+				|| Order.Type == MilSimTags::Command_MoveSlow))
+		{
+			continue;
+		}
+		const UMilTacticalProfile* Profile = OrganizationSubsystem->GetEffectiveProfile(Order.Orgs[0]);
+		const EMilCohesion Cohesion = Profile ? Profile->Cohesion : EMilCohesion::Continue;
+		if (Cohesion == EMilCohesion::Continue)
+		{
+			continue;
+		}
+		// Rueckstand am Abstand zum Ziel: Wer weiter weg ist, ist hinten. Das gilt ohne Richtung und ohne
+		// Weglaenge - fuer einen gemeinsamen Marsch mit gemeinsamem Ziel reicht es.
+		float Lead = TNumericLimits<float>::Max();
+		float Rear = 0.f;
+		int32 Lagging = 0;
+		int32 Able = 0;
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+			if (!Transform || !Store.CanAct(Unit))
+			{
+				continue;
+			}
+			++Able;
+			const float Distance = static_cast<float>(FVector::Dist2D(Transform->Location, Order.TargetLocation));
+			Lead = FMath::Min(Lead, Distance);
+			Rear = FMath::Max(Rear, Distance);
+		}
+		if (Able < 3 || Rear - Lead < CohesionGapCm)
+		{
+			continue;
+		}
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+			if (Transform && Store.CanAct(Unit)
+				&& static_cast<float>(FVector::Dist2D(Transform->Location, Order.TargetLocation)) - Lead >= CohesionGapCm)
+			{
+				++Lagging;
+			}
+		}
+		if (!MilSim::Reports::WaitsForStragglers(Cohesion, Lagging, Able))
+		{
+			continue;
+		}
+		int32 Slowed = 0;
+		for (const FMilUnitId Unit : Order.Units)
+		{
+			const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+			FMilUnitMovement* Movement = Store.FindMovementMutable(Unit);
+			if (!Transform || !Movement || Movement->DesiredSpeed <= 0.f || !Store.CanAct(Unit))
+			{
+				continue;	// nur Anker haben ein eigenes Tempo; Folger werden von der Formation gefuehrt
+			}
+			if (static_cast<float>(FVector::Dist2D(Transform->Location, Order.TargetLocation)) - Lead >= CohesionGapCm)
+			{
+				continue;	// der Nachzuegler selbst geht weiter, so schnell er kann
+			}
+			ShouldBeSlow.Add(Unit);
+			if (!CohesionSlowed.Contains(Unit))
+			{
+				CohesionSlowed.Add(Unit, Movement->DesiredSpeed);
+				Movement->DesiredSpeed *= CohesionSlowFactor;
+				++Slowed;
+			}
+		}
+		if (Slowed > 0 && Reports)
+		{
+			Reports->ReportOrg(Order.Orgs[0], FString::Printf(TEXT("wartet auf %d Nachzuegler"), Lagging),
+				EMilReportKind::Straggler);
+		}
+	}
+	// Wieder geschlossen (oder Auftrag vorbei): befohlenes Tempo zurueck. Nur, wenn das Tempo seither
+	// niemand anders gesetzt hat - sonst wuerde ein neuer Befehl ueberschrieben.
+	for (auto It = CohesionSlowed.CreateIterator(); It; ++It)
+	{
+		if (ShouldBeSlow.Contains(It.Key()))
+		{
+			continue;
+		}
+		if (FMilUnitMovement* Movement = Store.FindMovementMutable(It.Key()))
+		{
+			if (FMath::IsNearlyEqual(Movement->DesiredSpeed, It.Value() * CohesionSlowFactor, 1.f))
+			{
+				Movement->DesiredSpeed = It.Value();
+			}
+		}
+		It.RemoveCurrent();
 	}
 }
 

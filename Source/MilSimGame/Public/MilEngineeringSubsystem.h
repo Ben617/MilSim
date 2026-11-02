@@ -423,6 +423,15 @@ private:
 	mutable bool bBuildableLoaded = false;
 
 	TArray<FMilStructureState> Structures;
+	// Raster der Bauwerke (UT-M12): Die Ueberlappungspruefung lief ueber **alle** Bauwerke - je Platz neun
+	// Punkttests gegen jedes vorhandene Bauwerk. Beim Eingraben wird das quadratisch: Gemessen im Lastfall
+	// UnitTactics 0,6 ms je Bauplatz bei 1 260 Bauwerken und 1,7 ms bei 2 520. Bauwerke werden nur angehaengt
+	// (und beim Laden alle verworfen), darum darf das Raster Indizes halten.
+	TMap<FIntPoint, TArray<int32>> StructureGrid;
+	static constexpr float StructureGridCellCm = 2000.f;	// 20 m - groesser als jeder Grundriss im Spiel
+	// Zellen, die der Umriss (Mitte + halbe Diagonale) beruehrt
+	static void StructureGridCells(const FVector& Location, const FVector2D& Half, TArray<FIntPoint>& OutCells);
+	void AddToStructureGrid(int32 Index);
 	TArray<int32> StructureOfUnit;
 	float Accumulator = 0.f;
 };

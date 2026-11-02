@@ -25,6 +25,10 @@
 #include "MilOrgTemplate.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
+#include "MilTacticalProfile.h"
+#include "MilDefence.h"
+#include "MilWithdraw.h"
+#include "MilMarch.h"
 #include "MilSimulationSubsystem.h"
 #include "MilUnitSubsystem.h"
 #include "MilDepotActor.h"
@@ -70,7 +74,8 @@ namespace
 			|| Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Mech || Scenario == EMilBenchmarkScenario::Tactics
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
 			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
-			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval;
+			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval
+			|| Scenario == EMilBenchmarkScenario::UnitTactics;
 	}
 }
 
@@ -335,6 +340,8 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
 
+	// Zaehler ueber alle Verbaende beider Seiten (UT-M12): verteilt die Spielweisen reihum und reproduzierbar
+	int32 OrgCounter = 0;
 	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
 	{
 		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
@@ -367,6 +374,42 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 			Request.ParameterTag = FGameplayTag::RequestGameplayTag(Side == 0 ? TEXT("MilSim.Tactic.Attack") : TEXT("MilSim.Tactic.Defend"));
 			Request.TargetLocation = Side == 0 ? Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f) : Centroid;
 		}
+		if (Scenario == EMilBenchmarkScenario::UnitTactics)
+		{
+			// UT-M12: Jeder Verband bekommt eine andere Spielweise - die Varianten sollen alle zugleich
+			// laufen, nicht eine nach der anderen. OrgCounter laeuft ueber alle Verbaende beider Seiten und
+			// macht die Verteilung reproduzierbar.
+			const int32 k = OrgCounter++;
+			if (Side == 0)
+			{
+				Request.CommandType = MilSimTags::Command_Assault;
+				Request.TargetLocation = Centroid + FVector(2.f * AdvanceDistance, 0.f, 0.f);
+				Request.Options.AttackVariant = static_cast<EMilAttackVariant>(k % 6);
+				Request.Options.MarchType = static_cast<EMilMarchType>(k % 6);
+				if (k % 4 == 3)
+				{
+					// Jeder vierte klaert auf, statt anzugreifen: Spruenge mit Beobachtungshalt, also viele
+					// kleine Teilauftraege - die teuerste Form eines Auftrags in diesem Kapitel.
+					Request.CommandType = MilSimTags::Command_Recon;
+				}
+			}
+			else
+			{
+				Request.CommandType = MilSimTags::Command_Defend;
+				Request.TargetLocation = Centroid;
+				Request.Options.DefenceVariant = static_cast<EMilDefenceVariant>(k % 5);
+				Request.Options.WithdrawVariant = static_cast<EMilWithdrawVariant>(k % 5);
+				Request.Options.Hold.ReleaseLossFraction = 0.6f;
+				if (k % 4 == 3)
+				{
+					// Jeder vierte haelt sich als Reserve bereit und greift von selbst ein
+					Request.CommandType = MilSimTags::Command_Reserve;
+					Request.TargetLocation = Centroid + FVector(-AdvanceDistance, 0.f, 0.f);
+					Request.Options.ReserveTrigger.NeighbourStrengthBelow = 0.5f;
+					Request.Options.ReserveTrigger.EnemyWithinCm = 30000.f;
+				}
+			}
+		}
 		if ((Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) && Side == 0 && !UrbanTargets.IsEmpty())
 		{
 			// H2-M8: das gegenueberliegende besetzte Gebaeude Raum fuer Raum raeumen
@@ -380,6 +423,17 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		if (!Result.IsAccepted())
 		{
 			UE_LOG(LogMilSim, Warning, TEXT("Benchmark: Befehl abgelehnt (%d Einheiten)."), Units.Num());
+		}
+		if (Scenario == EMilBenchmarkScenario::UnitTactics && Side == 1)
+		{
+			// UT-M8: Die Verteidiger graben sich ein - je Soldat ein Loch, in zwei Bauphasen. Das laeuft
+			// neben dem Verteidigungsauftrag weiter und belastet das Pioniersystem.
+			FMilCommandRequest Fortify;
+			Fortify.IssuerFaction = SideFactions[Side];
+			Fortify.CommandType = MilSimTags::Command_Fortify;
+			Fortify.Units = Units;
+			Fortify.TargetLocation = Centroid + FVector(AdvanceDistance, 0.f, 0.f);	// Front zum Gegner
+			Commands->SubmitRequest(Fortify);
 		}
 		if (Scenario == EMilBenchmarkScenario::Combined)
 		{
@@ -501,6 +555,30 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 			if (const UMilSmokeSubsystem* Smoke = World->GetSubsystem<UMilSmokeSubsystem>())
 			{
 				Result.SmokeCloudsAtStart = Smoke->GetClouds().Num();
+			}
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::UnitTactics)
+		{
+			// UT-M1: Die Profilvorlagen reihum auf die Verbaende - damit laufen alle Spielweisen zugleich.
+			UMilOrganizationSubsystem* OrgSys = World->GetSubsystem<UMilOrganizationSubsystem>();
+			TArray<const UMilTacticalProfile*> Profiles;
+			for (const TSoftObjectPtr<UMilTacticalProfile>& Soft : GetDefault<UMilSimSettings>()->TacticalProfiles)
+			{
+				if (const UMilTacticalProfile* Profile = Soft.LoadSynchronous())
+				{
+					Profiles.Add(Profile);
+				}
+			}
+			if (OrgSys && !Profiles.IsEmpty())
+			{
+				int32 n = 0;
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					for (const FMilOrgId Org : SpawnedOrgs[Side])
+					{
+						OrgSys->SetProfile(Org, Profiles[n++ % Profiles.Num()]);
+					}
+				}
 			}
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::Tactics)
@@ -768,7 +846,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -801,6 +879,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Urban2: return TEXT("Urban2");
 	case EMilBenchmarkScenario::Urban3: return TEXT("Urban3");
 	case EMilBenchmarkScenario::Naval: return TEXT("Naval");
+	case EMilBenchmarkScenario::UnitTactics: return TEXT("UnitTactics");
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	default: return TEXT("?");
 	}

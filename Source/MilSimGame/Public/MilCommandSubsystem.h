@@ -86,6 +86,9 @@ private:
 	TSet<FMilUnitId> WithdrawRejoin;
 	// Aufklaeren (UT-M11): in Spruengen vorgehen, zwischen den Spruengen beobachten
 	void ExecuteRecon(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// Sichern (UT-M12, offener Rest aus UT-M11): Posten auf einem Ring um den Raum, jeder mit eigenem
+	// Teilauftrag. false = kein Ring moeglich (ein einzelner Posten), dann laeuft der Auftrag wie bisher.
+	bool ExecuteSecure(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
 	// Reserven (UT-M11): laufende Reserveauftraege pruefen und bei Ausloeser einsetzen
 	void UpdateReserves();
 	static constexpr float ReserveEnemyRange = 60000.f;	// 600 m um den Warteraum
@@ -98,6 +101,26 @@ private:
 	static constexpr float SwitchBackCm = 12000.f;			// 120 m zurueck
 	// Feuereroeffnungsentfernung dieser Einheit fuer diesen Auftrag (UT-M6 Vorgabe, sonst Variante UT-M8)
 	float FireAtRangeFor(const FMilCommandRequest& Request, FMilUnitId Unit) const;
+	// --- Rueckmeldung an den Spieler (UT-M12) ---
+	// "Befehl nicht ausfuehrbar": abgelehnt bei der Abgabe, bei der Ausfuehrung verworfen oder im Gelaende
+	// nicht moeglich. Ort = Ziel des Befehls, damit der Klick auf die Meldung dorthin springt.
+	void ReportImpossible(const FMilCommandRequest& Request, const TCHAR* Reason) const;
+	// Flankenbedrohung (taktisches Profil FlankReaction) und Verhalten ohne Verbindung (NoContactBehavior),
+	// beides alle 2 s mit den uebrigen Auftragspruefungen
+	void UpdateFlankThreats();
+	void UpdateLinkLoss();
+	// Zusammenhalt (taktisches Profil Cohesion): Nachzuegler auf dem Marsch
+	void UpdateCohesion();
+	// Einheiten, die wegen Nachzueglern langsamer gehen, mit ihrer befohlenen Geschwindigkeit
+	TMap<FMilUnitId, float> CohesionSlowed;
+	// Verbaende, deren Flankenreaktion bereits gelaufen ist (einmal je Bedrohung, nicht in jedem Takt)
+	TSet<FMilOrgId> FlankReacted;
+	// Verbaende, die wegen fehlender Verbindung schon gehandelt haben
+	TSet<FMilOrgId> LinkLossHandled;
+	static constexpr float FlankThreatRange = 50000.f;		// 500 m um den Verband
+	static constexpr double FlankFreshSeconds = 20.0;		// nur frische Kontaktmeldungen
+	static constexpr float CohesionGapCm = 6000.f;			// 60 m Rueckstand gelten als Nachzuegler
+	static constexpr float CohesionSlowFactor = 0.45f;		// so langsam geht die Spitze, bis er wieder dran ist
 	void CommitReserve(FMilCommandId ParentId, const FVector& ChildTarget);
 	int32 CountActive(FMilOrgId Org) const;
 public:
@@ -166,6 +189,9 @@ private:
 	// P5-M0: Befehlsspitzen verteilen - je Schritt hoechstens so viele befehligte Einheiten (mindestens ein Befehl),
 	// der Rest folgt im naechsten Schritt (Reihenfolge bleibt; zaehlbasiert, damit reproduzierbar)
 	static constexpr int32 MaxCommandUnitsPerStep = 1500;
+	// Gewicht eines Soldaten im Befehl "Stellung ausbauen" (UT-M12, gemessen: ein Bauplatz kostet so viel
+	// wie etwa 50 Soldaten in einem Marschbefehl - ein Navmesh-Test je Platz)
+	static constexpr int32 FortifyCommandWeight = 50;
 public:
 	int32 GetNumPendingCommands() const { return PendingCommands.Num(); }
 	// Nach dem Laden eines Spielstands (SL-M3): Befehlskennungen bis einschliesslich Highest sind vergeben, neue

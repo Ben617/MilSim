@@ -1,8 +1,11 @@
 #include "MilReportSubsystem.h"
+#include "Algo/StableSort.h"
 #include "Engine/World.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilOrganizationSubsystem.h"
 #include "MilPerceptionSubsystem.h"
+#include "MilOrderSubsystem.h"
+#include "MilGameplayTags.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
 #include "MilSupply.h"
@@ -16,34 +19,53 @@ bool UMilReportSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType)
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
-void UMilReportSubsystem::AddReport(const FGameplayTag& Faction, const FString& Text, const FVector& Location)
+void UMilReportSubsystem::AddReport(const FGameplayTag& Faction, const FString& Text, const FVector& Location,
+	const EMilReportKind Kind)
 {
 	FMilReport& Report = Reports.AddDefaulted_GetRef();
 	Report.Text = Text;
 	Report.Location = Location;
 	Report.Time = SimTime;
 	Report.Faction = Faction;
-	UE_LOG(LogMilSim, Log, TEXT("Meldung (%s): %s"), *Faction.ToString(), *Text);
+	Report.Kind = Kind;
+	Report.Urgency = MilSim::Reports::UrgencyOf(Kind);
+	UE_LOG(LogMilSim, Log, TEXT("Meldung (%s, %s): %s"), *Faction.ToString(), MilSim::Reports::KindName(Kind), *Text);
 	if (Reports.Num() > 200)
 	{
 		Reports.RemoveAt(0, Reports.Num() - 200);
 	}
 }
 
-void UMilReportSubsystem::ReportOrg(FMilOrgId Org, const FString& Text)
+bool UMilReportSubsystem::ReportOrg(FMilOrgId Org, const FString& Text, const EMilReportKind Kind)
 {
 	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
 	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
 	const FMilOrgNode* Node = Orgs ? Orgs->GetModel().FindOrg(Org) : nullptr;
 	if (!Node || !Units || Node->Faction != GetDefault<UMilSimSettings>()->DefaultPlayerFaction)
 	{
-		return;
+		return false;
 	}
+	// Wiederholsperre je Verband und Art (UT-M12): Anhaltendes wird einmal gemeldet, nicht in jedem Takt.
+	FOrgTrack& Track = Tracks.FindOrAdd(Org);
+	const double* Last = Track.LastOfKind.Find(Kind);
+	if (!MilSim::Reports::ShouldReport(Kind, SimTime, Last ? *Last : -1.0))
+	{
+		return false;
+	}
+	Track.LastOfKind.Add(Kind, SimTime);
 	TArray<FMilUnitId> Members;
 	Orgs->GetModel().CollectUnitsRecursive(Org, Members);
 	FVector Center = FVector::ZeroVector;
 	Units->GetStore().ComputeCentroid(Members, Center);
-	AddReport(Node->Faction, FString::Printf(TEXT("%s: %s"), *Orgs->GetOrgPath(Org), *Text), Center);
+	AddReport(Node->Faction, FString::Printf(TEXT("%s: %s"), *Orgs->GetOrgPath(Org), *Text), Center, Kind);
+	return true;
+}
+
+double UMilReportSubsystem::LastReportTime(FMilOrgId Org, const EMilReportKind Kind) const
+{
+	const FOrgTrack* Track = Tracks.Find(Org);
+	const double* Last = Track ? Track->LastOfKind.Find(Kind) : nullptr;
+	return Last ? *Last : -1.0;
 }
 
 void UMilReportSubsystem::GetRecent(const FGameplayTag& Faction, float MaxAgeSeconds, TArray<FMilReport>& Out) const
@@ -51,11 +73,17 @@ void UMilReportSubsystem::GetRecent(const FGameplayTag& Faction, float MaxAgeSec
 	Out.Reset();
 	for (int32 k = Reports.Num() - 1; k >= 0; --k)
 	{
-		if (Reports[k].Faction == Faction && SimTime - Reports[k].Time <= MaxAgeSeconds)
+		const FMilReport& Report = Reports[k];
+		const double Age = SimTime - Report.Time;
+		if (Report.Faction == Faction && Age <= MaxAgeSeconds
+			&& Age <= MilSim::Reports::DisplaySeconds(Report.Urgency))
 		{
-			Out.Add(Reports[k]);
+			Out.Add(Report);
 		}
 	}
+	// Dringendste zuerst (UT-M12). Stabil, damit die Reihenfolge innerhalb einer Stufe die eingetragene
+	// bleibt - neueste zuerst, wie sie oben gesammelt wurden.
+	Algo::StableSortBy(Out, [](const FMilReport& Report) { return static_cast<uint8>(EMilReportUrgency::Urgent) - static_cast<uint8>(Report.Urgency); });
 }
 
 void UMilReportSubsystem::SimulateStep(float StepSeconds)
@@ -264,6 +292,7 @@ void UMilReportSubsystem::Evaluate()
 	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
 	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
 	const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+	const UMilOrderSubsystem* Orders = GetWorld()->GetSubsystem<UMilOrderSubsystem>();
 	if (!Orgs || !Units)
 	{
 		return;
@@ -301,26 +330,51 @@ void UMilReportSubsystem::Evaluate()
 			continue;
 		}
 		const FString Name = Orgs->GetOrgPath(Org);
-		FOrgTrack& Track = Tracks.FindOrAdd(Org);
+		// Kein dauerhafter Verweis in die Karte: ReportOrg legt dort selbst Eintraege an, und ein Verweis in
+		// eine TMap gilt nur, solange keine Kennung hinzukommt.
+		Tracks.FindOrAdd(Org);
 		// Verluste
 		const int32 Level = Situation.Strength <= 0.25f ? 2 : Situation.Strength <= 0.5f ? 1 : 0;
-		if (Level > Track.LossLevel)
+		if (Level > Tracks[Org].LossLevel)
 		{
-			AddReport(Player, FString::Printf(TEXT("%s: Verluste %d %%"), *Name, FMath::RoundToInt((1.f - Situation.Strength) * 100.f)), Center);
+			AddReport(Player, FString::Printf(TEXT("%s: Verluste %d %%"), *Name, FMath::RoundToInt((1.f - Situation.Strength) * 100.f)), Center,
+				EMilReportKind::Losses);
 		}
-		Track.LossLevel = FMath::Max(Track.LossLevel, Level);
-		// starkes Feuer (hoechstens jede Minute)
-		if (Situation.Suppression > 0.6f && SimTime - Track.LastFireReport > 60.0)
+		Tracks[Org].LossLevel = FMath::Max(Tracks[Org].LossLevel, Level);
+		// starkes Feuer; die Wiederholsperre der Art haelt es bei einer Meldung je Minute
+		if (Situation.Suppression > 0.6f)
 		{
-			Track.LastFireReport = SimTime;
-			AddReport(Player, FString::Printf(TEXT("%s unter starkem Feuer"), *Name), Center);
+			ReportOrg(Org, TEXT("unter starkem Feuer"), EMilReportKind::HeavyFire);
+		}
+		// Starker Widerstand (UT-M12): Nur im Angriff - in der Verteidigung ist ein starker Gegner die Lage,
+		// nicht die Meldung. Sie sagt dem Spieler, dass sein Angriff so nicht durchkommt: Er muss
+		// verstaerken, umfassen oder abbrechen, und das entscheidet nicht der Verband.
+		if (Situation.bContact && Orders)
+		{
+			for (const TPair<FMilCommandId, FMilOrder>& Pair : Orders->GetActiveOrders())
+			{
+				const FMilOrder& Order = Pair.Value;
+				if (!Order.Orgs.Contains(Org)
+					|| !(Order.Type == MilSimTags::Command_Assault || Order.Type == MilSimTags::Command_Attack))
+				{
+					continue;
+				}
+				const float Ratio = Orders->EnemyRatioFor(Order, Situation.Active);
+				if (MilSim::Reports::IsStrongResistance(Ratio, 1.f - Situation.Strength))
+				{
+					ReportOrg(Org, Ratio >= MilSim::Reports::StrongResistanceRatio
+						? FString::Printf(TEXT("starker Widerstand (Gegner %.1ffach)"), Ratio)
+						: TEXT("starker Widerstand"), EMilReportKind::StrongResistance);
+				}
+				break;
+			}
 		}
 		// Feindkontakt (erster)
-		if (Situation.bContact && !Track.bContact)
+		if (Situation.bContact && !Tracks[Org].bContact)
 		{
-			AddReport(Player, FString::Printf(TEXT("%s: Feindkontakt"), *Name), Center);
+			ReportOrg(Org, TEXT("Feindkontakt"), EMilReportKind::Contact);
 		}
-		Track.bContact = Situation.bContact;
+		Tracks.FindOrAdd(Org).bContact = Situation.bContact;
 		// Phasenlinien: Seitenwechsel des Schwerpunkts, nur im Laengenbereich der Linie
 		if (Measures)
 		{
@@ -332,11 +386,11 @@ void UMilReportSubsystem::Evaluate()
 					continue;
 				}
 				const float Side = MilSim::ControlMeasures::SignedSide(Measure, FVector2D(Center));
-				if (const float* Last = Track.LineSide.Find(Measure.Id); Last && *Last * Side < 0.f)
+				if (const float* Last = Tracks[Org].LineSide.Find(Measure.Id); Last && *Last * Side < 0.f)
 				{
 					AddReport(Player, FString::Printf(TEXT("%s erreicht %s"), *Name, *Measure.Name), Center);
 				}
-				Track.LineSide.Add(Measure.Id, Side);
+				Tracks[Org].LineSide.Add(Measure.Id, Side);
 			}
 		}
 	}

@@ -5,7 +5,7 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-02, Abstandspruefung der Ortschaft und UT-M8** (Branch `korrekturen-ortschaft-wasser`).
+Stand: **2026-11-02, Kapitel UT abgeschlossen** (Tag `unittactics`, Branch `korrekturen-ortschaft-wasser`).
 
 ### Abstandspruefung der Ortschaft (Befund „Gebäude stehen ineinander")
 
@@ -24,6 +24,50 @@ Durchdringung durchgelassen (ein Kreis kennt keine Drehung).
   das zweite fiel beim Setzen weg
 - Drei neue Tests: reine Funktion, **alle Ortschaftsbausteine** (so fällt der nächste Datenfehler sofort auf),
   dicht besiedelte Welt
+
+### Kapitel UT abgeschlossen, UT-M12 (Rückmeldung an den Spieler)
+
+Einzelheiten in `docs/CONCEPT_UNITTACTICS.md` §5a. Neue reine Einheit `MilReports`: Art, Dringlichkeit,
+Standzeit und Wiederholsperre einer Meldung.
+
+- **Was neu gemeldet wird:** *Befehl nicht ausführbar* (abgelehnt, nach dem Befehlsverzug verworfen, im
+  Gelände nicht möglich – mit Befehl **und** Grund), *Auftrag gescheitert/abgebrochen mit Grund*,
+  *starker Widerstand* (nur im Angriff), *Gegner in der Flanke oder im Rücken*, *ohne Verbindung*,
+  *wartet auf Nachzügler*. Die Anzeige sortiert und färbt nach Dringlichkeit, die Standzeit kommt aus ihr.
+- **Die drei Profilparameter aus UT-M2 sind wirksam:** Flankenreaktion (melden / Formation drehen /
+  ausweichen), Verhalten ohne Verbindung (weiter / halten / sammeln), Zusammenhalt (die Spitze wird langsamer,
+  bis der Nachzügler wieder dran ist).
+- **Sichern auf dem Ring** – der offene Rest aus UT-M11: jeder Posten mit eigenem Teilauftrag (im Test
+  9 Posten auf einem Ring von 22 m).
+- **Lastfall `MilSimPerf.Stress.UnitTactics`**: 180 Verbände, jeder mit anderem Profil und anderer Variante;
+  Angriff, Verteidigung mit Stellungsbau, Aufklärung und Reserven zugleich.
+
+**Zwei Dinge, die erst die Messung bzw. der Test gezeigt hat:**
+
+1. **Der Lastfall hat einen 1,7-s-Aussetzer aufgedeckt** – im Befehlssystem, nicht in den neuen Prüfungen.
+   Ursache (aus den Zeitstempeln des Protokolls gemessen): 90 Baubefehle in **einem** Schritt, je Gruppe
+   17 bis 48 ms, weil jeder Bauplatz einen Navmesh-Test braucht. Die Befehlswarteschlange begrenzt bisher
+   nur die **Zahl der Soldaten** je Schritt – als wäre jeder Befehl gleich teuer. Mit einem Gewicht für
+   den Stellungsbau (`FortifyCommandWeight`, gemessen: ein Bauplatz kostet wie 50 Soldaten in einem
+   Marschbefehl) fällt je Schritt ein Baubefehl. **Zweiter Engpass dahinter:** Die Überlappungsprüfung
+   lief über **alle** Bauwerke – dieselbe quadratische Stelle, die vorige Woche in der Ortschaft behoben
+   wurde, hier ein zweites Mal. Mit Befehlsgewicht und Bauwerksraster: Spitze **1 684 → 48 ms**, Mittel
+   **11,47 → 7,79 ms**. Offen bleibt p99 34 ms (Navmesh-Test je Bauplatz), Einzelheiten in
+   `docs/PERFORMANCE.md`.
+2. **Ohne Zuschauer gibt es keine Nachzügler.** Der Zusammenhalt-Test schlug fehl, weil im niedrigsten
+   Simulations-LOD alle Soldaten eines Verbandes starr als **ein Punkt** mitgeführt werden (Nachzügler und
+   Spitze standen auf derselben Stelle). Auch Versetzen hilft nicht: Die Formationsfolge nimmt einen
+   ungültigen Schritt ihrer Folger zurück. Der Zusammenhalt wirkt also nur in der Nähe des Spielers – was
+   richtig ist, denn weiter weg sieht ihn niemand. Mit abgeschalteter Aggregation gemessen: ein liegender
+   Soldat fällt in zwei Minuten 98 m zurück, die Spitze geht auf ein Drittel ihres Tempos herunter.
+3. **Die Eingliederung in die Formation hängt nicht am Typ des Auftrags**, sondern daran, ob er eigene
+   Teilaufträge hat. Die Regel aus UT-M9 (`!= Command_Withdraw`) war eine Notlösung; beim Sicherungsring
+   tragen Eltern- und Teilauftrag denselben Typ, und alle Posten gliederten sich augenblicklich wieder ein.
+
+**Noch offen, aber eigene Themen:** Der Sicherungsbereich wird nicht als Fläche angezeigt (nur die Posten
+stehen), und „Freiflächen zügig, in gefährdeten Räumen vorsichtig" aus UT-M10 braucht eine Bewertung des
+Geländes am Weg. Bleibt der Stellungsbau im Spiel spürbar, wäre der nächste Schritt, die Bauplätze **innerhalb
+eines Befehls** über mehrere Schritte zu prüfen.
 
 ### Kapitel UT, UT-M8 bis UT-M11 (Verteidigung, Stellungsbau, Ausweichen, Marsch, neue Befehle)
 

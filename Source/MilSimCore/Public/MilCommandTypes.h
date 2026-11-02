@@ -25,6 +25,10 @@ enum class EMilCommandRejectReason : uint8
 
 MILSIMCORE_API const TCHAR* LexToString(EMilCommandRejectReason Reason);
 
+// Grund der Ablehnung in der Sprache des Spielers (UT-M12). LexToString liefert den Namen fuer das
+// Protokoll; hier steht, was in der Meldung "Befehl nicht ausfuehrbar" nach dem Doppelpunkt erscheint.
+MILSIMCORE_API const TCHAR* RejectReasonText(EMilCommandRejectReason Reason);
+
 // Haltung beim Bewegen (P4-M1)
 UENUM(BlueprintType)
 enum class EMilPosturePolicy : uint8

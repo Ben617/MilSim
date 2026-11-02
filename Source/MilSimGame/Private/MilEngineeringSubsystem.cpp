@@ -44,6 +44,39 @@ void UMilEngineeringSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	CoverSubsystem = Collection.InitializeDependency<UMilCoverSubsystem>();
 }
 
+void UMilEngineeringSubsystem::StructureGridCells(const FVector& Location, const FVector2D& Half, TArray<FIntPoint>& OutCells)
+{
+	OutCells.Reset();
+	// Umriss unabhaengig von der Drehung: halbe Diagonale. Etwas zu gross, aber nie zu klein - eine zu kleine
+	// Abdeckung wuerde eine Ueberlappung uebersehen, und das waere ein Bauwerk im anderen.
+	const float Reach = Half.Size();
+	const int32 MinX = FMath::FloorToInt((Location.X - Reach) / StructureGridCellCm);
+	const int32 MaxX = FMath::FloorToInt((Location.X + Reach) / StructureGridCellCm);
+	const int32 MinY = FMath::FloorToInt((Location.Y - Reach) / StructureGridCellCm);
+	const int32 MaxY = FMath::FloorToInt((Location.Y + Reach) / StructureGridCellCm);
+	for (int32 X = MinX; X <= MaxX; ++X)
+	{
+		for (int32 Y = MinY; Y <= MaxY; ++Y)
+		{
+			OutCells.Add(FIntPoint(X, Y));
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::AddToStructureGrid(const int32 Index)
+{
+	if (!Structures.IsValidIndex(Index) || !Structures[Index].Definition)
+	{
+		return;
+	}
+	TArray<FIntPoint> Cells;
+	StructureGridCells(Structures[Index].Location, Structures[Index].Definition->HalfExtent, Cells);
+	for (const FIntPoint& Cell : Cells)
+	{
+		StructureGrid.FindOrAdd(Cell).Add(Index);
+	}
+}
+
 int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction,
 	float BuildProgress, AActor* Actor)
 {
@@ -58,6 +91,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 	KeepDefinitions.AddUnique(&Definition);
 	NumSlowingStructures += Definition.VehicleSpeedFactor < 1.f ? 1 : 0;
 	const int32 Index = Structures.Add(State);
+	AddToStructureGrid(Index);
 	if (Definition.InitialHealthFraction < 1.f)
 	{
 		UpdateDamageStage(Index);
@@ -1529,9 +1563,28 @@ bool UMilEngineeringSubsystem::CanPlaceArea(const FVector2D& Half, const FVector
 			}
 		}
 	}
-	// Ueberlappung mit vorhandenen Bauwerken (Ecken bzw. Mitte im anderen Grundriss)
-	for (const FMilStructureState& Other : bCheckStructures ? TConstArrayView<FMilStructureState>(Structures) : TConstArrayView<FMilStructureState>())
+	// Ueberlappung mit vorhandenen Bauwerken (Ecken bzw. Mitte im anderen Grundriss). Nur die Bauwerke in den
+	// Zellen des eigenen Umrisses: Zwei gedrehte Rechtecke koennen sich nur beruehren, wenn sich ihre
+	// Umrisse beruehren - und beide liegen dann in derselben Zelle.
+	TArray<int32, TInlineAllocator<16>> Candidates;
+	if (bCheckStructures)
 	{
+		TArray<FIntPoint> Cells;
+		StructureGridCells(Location, Half, Cells);
+		for (const FIntPoint& Cell : Cells)
+		{
+			if (const TArray<int32>* InCell = StructureGrid.Find(Cell))
+			{
+				for (const int32 Index : *InCell)
+				{
+					Candidates.AddUnique(Index);
+				}
+			}
+		}
+	}
+	for (const int32 Candidate : Candidates)
+	{
+		const FMilStructureState& Other = Structures[Candidate];
 		if (Other.bDestroyed || !Other.Definition)
 		{
 			continue;
@@ -3319,6 +3372,7 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 		}
 	}
 	Structures.Reset();
+	StructureGrid.Reset();
 	Minefields.Reset();
 	IEDs.Reset();
 	BuildTasks.Reset();

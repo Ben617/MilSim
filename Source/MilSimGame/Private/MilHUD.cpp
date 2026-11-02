@@ -52,8 +52,13 @@ void AMilHUD::DrawReports()
 	{
 		float W = 0.f, H = 0.f;
 		GetTextSize(Recent[k].Text, W, H);
+		// Farbe nach Dringlichkeit (UT-M12): Was der Spieler tun muss, soll er nicht erst lesen muessen.
+		// Die Reihenfolge kommt aus GetRecent - dringendste zuerst.
+		const FLinearColor Colour = Recent[k].Urgency == EMilReportUrgency::Urgent ? FLinearColor(1.f, 0.45f, 0.35f)
+			: Recent[k].Urgency == EMilReportUrgency::Important ? FLinearColor(1.f, 0.9f, 0.5f)
+			: FLinearColor(0.85f, 0.85f, 0.85f);
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), Canvas->ClipX - W - 24.f, Y - 2.f, W + 12.f, H + 4.f);
-		DrawText(Recent[k].Text, k == 0 ? FLinearColor(1.f, 0.9f, 0.5f) : FLinearColor(0.9f, 0.9f, 0.9f), Canvas->ClipX - W - 18.f, Y);
+		DrawText(Recent[k].Text, Colour, Canvas->ClipX - W - 18.f, Y);
 		Y += H + 6.f;
 	}
 }

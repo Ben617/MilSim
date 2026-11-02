@@ -984,6 +984,7 @@ Entscheidungen: `docs/CONCEPT_UNITTACTICS.md`.
 | `MilWithdraw.h` (Core) | Varianten des Ausweichens, Art des Loesens der Reihe, `PlanWithdraw` (Wartezeit, Querversatz, Feuerschutz je Soldat) (UT-M9) |
 | `MilMarch.h` (Core) | Marscharten: Tempo, Wegkosten, Abstaende, Vorausgruppe (UT-M10) |
 | `MilMissions.h` (Core) | Reserve-Ausloeser, Posten eines Sicherungsrings, Spruenge eines Spaehtrupps (UT-M11) |
+| `MilReports.h` (Core) | Art, Dringlichkeit, Standzeit und Wiederholsperre einer Meldung; Flankenbedrohung aus Blickrichtung und Richtung zum Gegner; starker Widerstand (UT-M12) |
 
 **Wo die Varianten stehen:** in `FMilOrderOptions`, nicht in der Anforderung – der Auftrag traegt sie weiter,
 solange er laeuft (die Formation liest die Angriffsvariante noch waehrend des Marsches). Alle Felder sind mit
@@ -999,6 +1000,13 @@ solange er laeuft (die Formation liest die Angriffsvariante noch waehrend des Ma
   Ausfuehrung des Befehls, nicht in jedem Simulationsschritt.
 - **Gestaffeltes Verhalten laeuft ueber die Befehlswarteschlange** (`QueueDelayed`), nicht ueber eigene
   Zeitgeber: Ausweichen in Spruengen, Vorausgruppe, Spaehtrupp, zweite Bauphase der Gruppenstellung.
+- **Nicht jeder Befehl kostet je Soldat dasselbe.** Die Befehlswarteschlange verteilt die Last nach der Zahl
+  der Soldaten je Schritt; der Stellungsbau braucht aber je Platz einen Navmesh-Test und zaehlt darum
+  fuenfzigfach (`FortifyCommandWeight`). Ohne dieses Gewicht fielen im Lastfall 90 Baubefehle in einen
+  Schritt: 1,7 s Aussetzer.
+- **Eingegliedert wird am Ende eines Auftrags, der selbst keine Teilauftraege hat** - nicht nach seinem Typ.
+  Eltern- und Teilauftrag koennen denselben Typ tragen (Sicherungsring), und der Eltern-Auftrag endet sofort,
+  sobald die Teile seine Einheiten uebernehmen.
 - **Wer einzeln geht, muss aus der Formation geloest sein** – sonst zieht die Formationsfuehrung ihn auf
   seinen Sollplatz zurueck. Eingegliedert wird er am Ende seines **Teilauftrags**; der Auftrag des Verbandes
   endet sofort, sobald die Teilauftraege seine Einheiten uebernehmen.

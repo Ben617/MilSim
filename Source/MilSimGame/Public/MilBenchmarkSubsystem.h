@@ -36,6 +36,12 @@ enum class EMilBenchmarkScenario : uint8
 	Urban3,    // Kapitel S (S-M8): wie Urban2, zusaetzlich mit dem Bauteilsatz im Gefecht - die Verteidiger
 	           // verbarrikadieren je Gebaeude eine Oeffnung, die Angreifer sprengen einen Mauerbruch (Bauteile
 	           // werden dabei zur Laufzeit neu gesetzt); Kampf/KI an
+	UnitTactics, // Kapitel UT (UT-M12): die Einheitentaktik unter Last - jeder Verband mit einem anderen
+	           // taktischen Profil, Seite 0 greift mit wechselnden Angriffsvarianten und Marscharten an,
+	           // Seite 1 verteidigt mit wechselnden Verteidigungsvarianten und baut ihre Stellungen aus;
+	           // dazu je vierter Verband Aufklaeren bzw. Reserve. Zeigt die Kosten der Pruefungen, die seit
+	           // Kapitel UT alle 2 s ueber die laufenden Auftraege gehen (Wechselstellungen, Reserven,
+	           // Flankenbedrohung, Verbindung, Zusammenhalt) und die der Meldungen; Kampf/KI an
 	Naval,     // Kapitel B (B-M8): wie Fight, dazu der Seekrieg - je Seite Korvette und Fregatte auf See, Seite 0
 	           // bringt Landungsboote mit Infanterie an die Kueste, zwei Seeminensperren liegen davor, mittlerer
 	           // Seegang; zeigt die Kosten von Schiffen, Wassertiefe, Wassereinbruch und Sonar

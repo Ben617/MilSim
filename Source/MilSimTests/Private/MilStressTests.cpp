@@ -18,7 +18,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor"), TEXT("Urban"), TEXT("Brigade"), TEXT("Mech2"), TEXT("Urban2"), TEXT("Urban3"), TEXT("Naval"), TEXT("Air") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor"), TEXT("Urban"), TEXT("Brigade"), TEXT("Mech2"), TEXT("Urban2"), TEXT("Urban3"), TEXT("Naval"), TEXT("Air"), TEXT("UnitTactics") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -118,6 +118,18 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Armor: Nebelwaende (%d)"), Result.SmokeCloudsAtStart), Result.SmokeCloudsAtStart >= Result.SpawnedOrgs / 2);
 			TestTrue(FString::Printf(TEXT("Armor: Fahrzeuge bewegen sich (%.1f m)"), Result.MeanVehicleDistanceMeters), Result.MeanVehicleDistanceMeters > 10.0);
 			TestTrue(FString::Printf(TEXT("Armor: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
+			break;
+		case EMilBenchmarkScenario::UnitTactics:
+			// UT-M12: Jeder Verband mit eigenem Profil und eigener Variante; Angriff, Verteidigung mit
+			// Stellungsbau, Aufklaerung und Reserven laufen zugleich. Geprueft wird, dass der Lastfall
+			// wirklich alles anstoesst - Teilauftraege (Aufklaerungsspruenge, Stellungsbau), Gefecht,
+			// Bewegung und Meldungen. Die Messwerte stehen im Bericht.
+			TestTrue(FString::Printf(TEXT("Einheitentaktik: Teilauftraege (%d Auftraege, %d Verbaende)"), Result.OrdersCreated, Result.SpawnedOrgs),
+				Result.OrdersCreated > Result.SpawnedOrgs);
+			TestTrue(FString::Printf(TEXT("Einheitentaktik: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
+			TestTrue(FString::Printf(TEXT("Einheitentaktik: Einheiten bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 5.0);
+			// Die Rueckmeldung ist der Inhalt dieses Meilensteins: Ohne Meldungen waere der Lastfall stumm.
+			TestTrue(FString::Printf(TEXT("Einheitentaktik: Meldungen (%d)"), Result.Reports), Result.Reports > 0);
 			break;
 		case EMilBenchmarkScenario::Tactics:
 			// Taktiken: ueberschlagender Angriff gegen Verteidigung (Teilauftraege der Taktiken)

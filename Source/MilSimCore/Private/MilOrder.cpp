@@ -166,4 +166,17 @@ namespace MilSim::Orders
 		}
 		return bAnySucceeded ? EMilOrderStatus::Succeeded : (bAnyAborted ? EMilOrderStatus::Aborted : EMilOrderStatus::Failed);
 	}
+
+	const TCHAR* ResultText(const FGameplayTag& Result)
+	{
+		if (Result == MilSimTags::OrderResult_AllUnitsLost) { return TEXT("alle Einheiten ausgefallen"); }
+		if (Result == MilSimTags::OrderResult_Losses) { return TEXT("Verlustgrenze erreicht"); }
+		if (Result == MilSimTags::OrderResult_Timeout) { return TEXT("Zeit abgelaufen"); }
+		if (Result == MilSimTags::OrderResult_Ammo) { return TEXT("Munition zu knapp"); }
+		if (Result == MilSimTags::OrderResult_Morale) { return TEXT("Moral gebrochen"); }
+		if (Result == MilSimTags::OrderResult_Stopped) { return TEXT("gestoppt"); }
+		// Abgeloest (ein neuer Befehl) und erfuellt braucht der Spieler nicht als Grund: Das eine hat er
+		// selbst getan, das andere ist kein Scheitern.
+		return TEXT("");
+	}
 }

@@ -31,6 +31,7 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Air** – wie Mech, dazu Luftkrieg: je Seite vier Kampfhubschrauber im Deckungsflug und zwei Aufklärungsdrohnen über der gegnerischen Front, Seite 0 fordert Luftnahunterstützung an; Kampf/KI an (C-M9)
 - **Brigade** – Bataillone (256 Soldaten) je Seite mit dreifachem Abstand; Seite 0 greift je Bataillon nach Doktrin 200 m an (Ketten Bataillon → Kompanie → Zug → Gruppe), Seite 1 führt die Führungs-KI (Verteidigen, Angriff mit Schwerpunkt, Verzögern); Meldungen laufen mit; Kampf/KI an (D-M8)
 - **Mech2** – Züge aus drei Panzergrenadiergruppen (Schützenpanzer) und einer Panzerbesatzung, aufgesessen, Angriff nach Doktrin 200 m vor; Maschinenkanonen, Lenkflugkörper; Kampf/KI an (A-M11)
+- **UnitTactics** – die Einheitentaktik zugleich: jeder Verband mit einer anderen Profilvorlage, Seite 0 greift mit wechselnden Angriffsvarianten und Marscharten an (jeder vierte klärt stattdessen in Sprüngen auf), Seite 1 verteidigt mit wechselnden Verteidigungsvarianten, baut ihre Stellungen aus (je Soldat ein Loch) und hält jeden vierten Verband als Reserve; Kampf/KI an (UT-M12)
 - **Armor** – Züge mit drei motorisierten Gruppen und einer Panzerbesatzung (aufgesessen, 4 Fahrzeuge je Zug), je zwei Züge eine Nebelwolke 60 m vor der Front, alle schnell 100 m vor; Kampf/KI an (Z-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
@@ -99,6 +100,34 @@ Alle 14 Lastfälle mit 5 000 Soldaten bestanden (`Result={Success}` geprüft; Mi
 Alle 13 Lastfälle mit 5 040 Soldaten bestanden (Mittel / p99 in ms): Urban **3,35 / 4,65** (neu, Ziel ≤ 8 / ≤ 12), Armor 6,99 / 10,52, Fight 5,32 / 8,71, Combined 5,46 / 11,53, Supply 5,93 / 10,25, Mech 7,58 / 10,86, Tactics 4,15 / 8,39, Assault 3,66 / 5,60, Fortified 3,18 / 4,48, Order 3,45 / 5,75, Move 2,85 / 3,78, Idle 2,30 / 2,88, Far 1,96 / 2,99.
 
 **Korrektur:** Der Lastfall Idle schlug seit Z-M6 fehl (die Pionier-KI gräbt sich seither auch ohne vorhandene Bauwerke ein; die Verbände rückten 3 m vor und kamen in MG-Reichweite: 99 Schüsse, 2,9 m Bewegung). In den Läufen zu Z-M6/Z-M7 wurden nur die Messzeilen gelesen, nicht das Prüfergebnis. Behebung: Idle misst ohne Pionier-KI (`MilSim.AI.Engineering 0`, nur in diesem Lastfall). Seit H-M7 wird `Result={Success}` je Lasttest geprüft.
+
+## Lastfall UnitTactics (Abschluss Kapitel UT, UT-M12, 2026-11-02)
+
+5 040 Soldaten, 180 Verbände, 3 259 Aufträge, 157 Meldungen. Der Lastfall hat zwei Engpässe aufgedeckt, beide
+im **Stellungsbau**, nicht in den neuen Prüfungen des Kapitels:
+
+| Messung (5 040) | Schritt Mittel | p95 | p99 | Max | Befehle Max |
+|---|---|---|---|---|---|
+| erster Lauf | 11,47 | 6,37 | 16,19 | **1 684,8** | 1 678,4 |
+| mit Befehlsgewicht | 11,47 | 57,25 | 75,84 | 82,9 | 78,3 |
+| mit Bauwerksraster | **7,79** | **26,79** | **33,96** | **48,4** | 43,4 |
+
+1. **Alle Baubefehle fielen in einen Schritt.** Die Befehlswarteschlange begrenzt die Last nach der **Zahl der
+   Soldaten** je Schritt – als wäre jeder Befehl je Soldat gleich teuer. Gemessen aus den Zeitstempeln des
+   Protokolls: eine Gruppenstellung kostete 17 bis 48 ms, 90 davon in einem Schritt. Mit
+   `FortifyCommandWeight` (ein Bauplatz zählt wie 50 Soldaten in einem Marschbefehl) fällt je Schritt ein
+   Baubefehl.
+2. **Die Überlappungsprüfung lief über alle Bauwerke** – je Bauplatz neun Punkttests gegen jedes vorhandene
+   Bauwerk, also quadratisch, während sich ein Verband eingräbt: 0,6 ms je Platz bei 1 260 Bauwerken, 1,7 ms
+   bei 2 520. Mit einem Bauwerksraster im Pioniersystem (20-m-Zellen, dieselbe Lösung wie in der
+   Weltbeschreibung) nur noch die Bauwerke der eigenen Zellen.
+
+**Offen:** p99 33,96 ms liegt über dem ≤ 12 ms der vergleichbaren Kapitel. Was bleibt, ist der Navmesh-Test je
+Bauplatz (Mitte und vier Ecken, ~0,8 ms je Platz, ~20 ms je Gruppenstellung) – der Preis dafür zu prüfen, ob
+dort überhaupt gegraben werden kann. Im Spiel betrifft das einen Schritt je Baubefehl; 90 Verbände graben sich
+nur im Lastfall gleichzeitig ein. Nächste Hebel, falls es im Spiel auffällt: weniger Projektionen je Platz
+(bei kleinen Grundrissen liegen die Ecken in der Fangweite der Mitte) oder die Bauplätze **eines** Befehls
+über mehrere Schritte prüfen. Der Mittelwert von 7,79 ms liegt in der Größenordnung von Mech/Armor (7,2–7,6).
 
 ## Stand der Budgets (Abschluss Kapitel Zurückgestellte Punkte, Z-M7, 2026-10-19)
 

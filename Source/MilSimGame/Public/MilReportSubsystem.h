@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilReports.h"
 #include "MilReportSubsystem.generated.h"
 
 // Truppengattung fuer das taktische Zeichen (D-M6, abgeleitet aus Fahrzeugen, Rollen, Faehigkeiten)
@@ -23,13 +24,16 @@ enum class EMilBranch : uint8
 	Command,
 };
 
-// Meldung (D-M6): Text, Ort (Klick springt dorthin), Zeit
+// Meldung (D-M6): Text, Ort (Klick springt dorthin), Zeit. Art und Dringlichkeit ab UT-M12: Sie bestimmen
+// Reihenfolge, Farbe und Standzeit in der Anzeige und die Wiederholsperre.
 struct FMilReport
 {
 	FString Text;
 	FVector Location = FVector::ZeroVector;
 	double Time = 0.0;
 	FGameplayTag Faction;
+	EMilReportKind Kind = EMilReportKind::Info;
+	EMilReportUrgency Urgency = EMilReportUrgency::Routine;
 };
 
 // Lagemeldung eines Verbandes (D-M6)
@@ -67,11 +71,17 @@ public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 	void SimulateStep(float StepSeconds);
-	void AddReport(const FGameplayTag& Faction, const FString& Text, const FVector& Location);
-	// Meldung eines Verbandes (Name vorangestellt, Ort = Schwerpunkt); nur fuer die Spielerfaktion
-	void ReportOrg(FMilOrgId Org, const FString& Text);
-	// Meldungen der Fraktion juenger als MaxAge (neueste zuerst)
+	void AddReport(const FGameplayTag& Faction, const FString& Text, const FVector& Location,
+		EMilReportKind Kind = EMilReportKind::Info);
+	// Meldung eines Verbandes (Name vorangestellt, Ort = Schwerpunkt); nur fuer die Spielerfaktion.
+	// Die Wiederholsperre der Art gilt je Verband (UT-M12): false, wenn die Meldung unterdrueckt wurde.
+	bool ReportOrg(FMilOrgId Org, const FString& Text, EMilReportKind Kind = EMilReportKind::Info);
+	// Meldungen der Fraktion juenger als ihre Standzeit, dringendste zuerst, darin die neuesten zuerst.
+	// MaxAgeSeconds ist die obere Grenze; die Standzeit je Dringlichkeit kann kuerzer sein.
 	void GetRecent(const FGameplayTag& Faction, float MaxAgeSeconds, TArray<FMilReport>& Out) const;
+	// Letzte Meldung dieser Art fuer den Verband (Simulationszeit; < 0 = noch keine). Fuer Tests und
+	// fuer Systeme, die selbst entscheiden, ob sie melden.
+	double LastReportTime(FMilOrgId Org, EMilReportKind Kind) const;
 	TConstArrayView<FMilReport> GetAll() const { return Reports; }
 
 	FMilSituation GetSituation(FMilOrgId Org) const;
@@ -85,7 +95,7 @@ private:
 	float Accumulator = 0.f;
 	double SimTime = 0.0;
 	// je Verband: letzte Seite je Phasenlinie, gemeldete Verluststufe, letzte Feuermeldung, Kontakt
-	struct FOrgTrack { TMap<int32, float> LineSide; int32 LossLevel = 0; double LastFireReport = -1000.0; bool bContact = false; };
+	struct FOrgTrack { TMap<int32, float> LineSide; int32 LossLevel = 0; bool bContact = false; TMap<EMilReportKind, double> LastOfKind; };
 	TMap<FMilOrgId, FOrgTrack> Tracks;
 	void Evaluate();
 };
