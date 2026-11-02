@@ -39,6 +39,7 @@ public:
 	void SetControlVisible(bool bVisible) { bShowControl = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
+	bool FocusFormation(FName Id);
 	void SetSessionData(const FMilWorldMapSession& Session);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
@@ -89,6 +90,7 @@ public:
 private:
 	FOnBack OnBack;
 	FMilWorldMapDocument Document;
+	FMilStrategicForcePackage ForcePackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -96,6 +98,8 @@ private:
 	FName SelectedSeaAreaId;
 	FName SelectedNodeId;
 	FName SelectedFormationId;
+	FName SelectedActorId;
+	bool bForcePackageLoaded = false;
 	FString Status;
 
 	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);
@@ -109,5 +113,9 @@ private:
 	void LoadSession();
 	void ValidateSession();
 	void IssueVerticalSliceOrders();
+	void CycleActor();
+	void SelectParentFormation();
+	void SelectFirstChildFormation();
+	void RunTechnicalController();
 	FString SessionFilePath() const;
 };

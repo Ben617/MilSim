@@ -198,6 +198,12 @@ Bereitschaft, Reserve/Mobilisierung sowie zeitweilige Unterstellung. Als Nächst
 technischer Akteurscontroller“ mit gemeinsamer Auswahl, Suche/Filter, taktischen Zeichen und begrenzter
 deterministischer Zielverlegung.
 
+**Umsetzung 2026-11-02:** WK3-M6 „Bedienung und technischer Akteurscontroller“ ist abgeschlossen. Gemeinsame
+Formations-IDs verbinden Suche, Hierarchie, Kartenfokus und Detailansicht; taktische Ebenenmodifikatoren sowie
+Steuerungs- und Datenstatus sind sichtbar. Berechtigungsprüfungen trennen `Human`, `AI`, `Observer`, `Inactive`
+und Reserve. Die KI ordnet nur deterministische Verlegungen an. Als Nächstes folgt WK3-M7 „Regionaler Staaten-/
+Streitkräfte-Slice“ mit 50 Bedienverbänden, 500er Tick, 2.000er Hierarchie und End-to-End-Abnahme.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

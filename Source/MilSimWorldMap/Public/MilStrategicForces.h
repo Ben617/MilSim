@@ -138,6 +138,22 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationRevision
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationSearchResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName StructureId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ParentFormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ShortName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicEchelon Echelon = EMilStrategicEchelon::Battalion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicFormationDefinition
 {
 	GENERATED_BODY()
@@ -187,6 +203,8 @@ struct MILSIMWORLDMAP_API FMilStrategicForcePackage
 	TArray<const FMilStrategicFormationDefinition*> GetRootFormations(FName ActorId) const;
 	TArray<const FMilStrategicFormationDefinition*> GetChildFormations(FName ParentFormationId) const;
 	TArray<FName> BuildFormationHierarchy(FName ActorId) const;
+	TArray<FMilStrategicFormationSearchResult> SearchFormations(const FString& Query,
+		FName ActorId = NAME_None, FName Branch = NAME_None, int32 MaximumResults = 50) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilStrategicForcePackage& OutPackage, TArray<FString>& OutErrors);
@@ -194,3 +212,6 @@ struct MILSIMWORLDMAP_API FMilStrategicForcePackage
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		FMilStrategicForcePackage& OutPackage, TArray<FString>& OutErrors);
 };
+
+MILSIMWORLDMAP_API FString LexToString(EMilStrategicDataQuality Quality);
+MILSIMWORLDMAP_API FString LexToString(EMilStrategicControlMode Mode);

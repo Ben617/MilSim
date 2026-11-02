@@ -193,6 +193,13 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FString& Reason, FString* OutError = nullptr);
 	bool SetOperationalParent(const FMilStrategicForcePackage& Forces, FName FormationId,
 		FName ParentFormationId, const FString& Reason, FString* OutError = nullptr);
+	bool CanControlFormation(const FMilStrategicForcePackage& Forces, FName FormationId,
+		EMilStrategicControlMode RequestingMode) const;
+	bool IssueControlledMove(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		FName FormationId, FName DestinationNodeId, EMilTransportMode Mode,
+		EMilStrategicControlMode RequestingMode, FString* OutError = nullptr);
+	int32 IssueTechnicalActorOrders(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		FName ActorId, const TArray<FName>& GoalNodeIds, int32 MaximumOrders, int32 Seed = 0);
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
@@ -223,3 +230,4 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicMovementState State);
+MILSIMWORLDMAP_API FString MilStrategicSymbolModifier(EMilStrategicEchelon Echelon);

@@ -302,18 +302,26 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 		const FMilWorldMapState* State = Document.FindState(Formation.StateId);
 		const FLinearColor Color = Formation.Id == SelectedFormationId ? SelectedColor
 			: State ? State->MapColor : FLinearColor(0.9f, 0.9f, 0.9f);
-		const FVector2D Size = Formation.Id == SelectedFormationId ? FVector2D(14.0, 14.0) : FVector2D(10.0, 10.0);
+		const FVector2D Size = Formation.Id == SelectedFormationId ? FVector2D(24.0, 16.0) : FVector2D(20.0, 13.0);
+		const FVector2D TopLeft = Position - Size * 0.5;
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 8,
-			AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position - Size * 0.5)),
-			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Color);
+			AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(TopLeft)),
+			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Color * 0.22f);
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 9, AllottedGeometry.ToPaintGeometry(),
+			{TopLeft, TopLeft + FVector2D(Size.X, 0.0), TopLeft + Size,
+				TopLeft + FVector2D(0.0, Size.Y), TopLeft}, ESlateDrawEffect::None, Color, true, 1.5f);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 10,
+			AllottedGeometry.ToOffsetPaintGeometry(TopLeft + FVector2D(3.0, -10.0)),
+			MilStrategicSymbolModifier(Formation.Echelon), FCoreStyle::GetDefaultFontStyle("Bold", 7),
+			ESlateDrawEffect::None, Color);
 		if (ViewTransform.Zoom >= 1.2 || Formation.Id == SelectedFormationId)
 		{
-			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 9,
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 11,
 				AllottedGeometry.ToOffsetPaintGeometry(Position + FVector2D(8.0, -8.0)), Formation.Id.ToString(),
 				FCoreStyle::GetDefaultFontStyle("Bold", 8), ESlateDrawEffect::None, FLinearColor::White);
 		}
 	}
-	return LayerId + 9;
+	return LayerId + 11;
 }
 
 FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -465,6 +473,24 @@ bool SMilWorldMapView::FocusFeature(EMilWorldMapFeatureKind Kind, FName Id)
 	return true;
 }
 
+bool SMilWorldMapView::FocusFormation(FName Id)
+{
+	const FMilStrategicFormation* Formation = Formations.FindByPredicate([Id](const FMilStrategicFormation& Candidate)
+	{
+		return Candidate.Id == Id;
+	});
+	if (!Formation) return false;
+	SelectedRegionId = NAME_None;
+	SelectedSeaAreaId = NAME_None;
+	SelectedNodeId = NAME_None;
+	SelectedFormationId = Formation->Id;
+	ViewTransform.CenterDegrees = FVector2D(Formation->Position.Longitude, Formation->Position.Latitude);
+	ViewTransform.Zoom = FMath::Max(ViewTransform.Zoom, 2.0);
+	OnSelectionChanged.ExecuteIfBound(SelectedRegionId, SelectedSeaAreaId, SelectedNodeId, SelectedFormationId);
+	Invalidate(EInvalidateWidgetReason::Paint);
+	return true;
+}
+
 bool SMilWorldMapView::MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition)
 {
 	const bool bMoved = Document.MoveFrontPoint(FrontId, PointIndex, NewPosition);
@@ -501,7 +527,27 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				Document.Regions.Num(), Document.InfrastructureNodes.Num(), Document.TransportLinks.Num(), *Document.ReferenceDate)
 			: FString::Join(Errors, TEXT("; "));
 	}
-	IssueVerticalSliceOrders();
+	TArray<FString> ForceErrors;
+	bForcePackageLoaded = FMilStrategicForcePackage::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"),
+		Document, ForcePackage, ForceErrors);
+	if (bForcePackageLoaded)
+	{
+		Session.InitializeFormationsFromPackage(Document, ForcePackage);
+		Session.AddFictionalTrainingOverlay(Document);
+		SelectedActorId = TEXT("actor:exercise:blue");
+		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+			TEXT("WK3-M6 Standardsteuerung"));
+		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+			TEXT("WK3-M6 technischer Controller"));
+		Status = FString::Printf(TEXT("WK3-M6: %d Akteure, %d Formationen, %d Sollstrukturen."),
+			ForcePackage.Actors.Num(), Session.Formations.Num(), ForcePackage.Structures.Num());
+	}
+	else
+	{
+		IssueVerticalSliceOrders();
+		Status += FString::Printf(TEXT(" Streitkraeftepaket nicht geladen: %s"), *FString::Join(ForceErrors, TEXT("; ")));
+	}
 
 	ChildSlot
 	[
@@ -619,6 +665,22 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			[
 				ToolButton(TEXT("Importbericht"), [this]() { ShowImportReport(); })
 			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
+			[
+				ToolButton(TEXT("Akteur"), [this]() { CycleActor(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
+			[
+				ToolButton(TEXT("Elternverband"), [this]() { SelectParentFormation(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
+			[
+				ToolButton(TEXT("Erstes Kind"), [this]() { SelectFirstChildFormation(); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
+			[
+				ToolButton(TEXT("KI planen"), [this]() { RunTechnicalController(); })
+			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
@@ -652,8 +714,23 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 								const FMilStrategicFormation* Formation = Session.FindFormation(SelectedFormationId);
 								if (Formation)
 								{
-									return FText::FromString(FString::Printf(TEXT("%s\nStaat: %s\nStatus: %s\nKnoten: %s\nID: %s"),
-										*Formation->DisplayName, *Formation->StateId.ToString(), *LexToString(Formation->MovementState),
+									const FMilStrategicFormationDefinition* Definition = bForcePackageLoaded
+										? ForcePackage.FindFormation(Formation->FormationDefinitionId) : nullptr;
+									const FMilStrategicActorDefinition* Actor = bForcePackageLoaded
+										? ForcePackage.FindActor(Formation->ActorId) : nullptr;
+									const FMilStrategicActorState* ActorState = Session.FindActorState(Formation->ActorId);
+									return FText::FromString(FString::Printf(
+										TEXT("%s  [%s]\nAkteur: %s (%s)\nOrg. Eltern: %s\nOperativ: %s\nBereitschaft: %s %.0f %%\nDatenstatus: %s\nKnoten: %s\nID: %s"),
+										*Formation->DisplayName, *MilStrategicSymbolModifier(Formation->Echelon),
+										Actor ? *Actor->DisplayName : *Formation->ActorId.ToString(),
+										ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"),
+										Definition && !Definition->ParentFormationId.IsNone()
+											? *Definition->ParentFormationId.ToString() : TEXT("-"),
+										Formation->OperationalParentFormationId.IsNone()
+											? TEXT("organisatorisch") : *Formation->OperationalParentFormationId.ToString(),
+										Formation->Condition.bReadinessKnown ? TEXT("bekannt") : TEXT("unbekannt"),
+										Formation->Condition.Readiness * 100.0,
+										*LexToString(Formation->Condition.DataQuality),
 										*Formation->CurrentNodeId.ToString(), *Formation->Id.ToString()));
 								}
 								const FMilInfrastructureNode* Node = Document.FindNode(SelectedNodeId);
@@ -727,6 +804,7 @@ void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, 
 	SelectedSeaAreaId = SeaAreaId;
 	SelectedNodeId = NodeId;
 	SelectedFormationId = FormationId;
+	if (const FMilStrategicFormation* Formation = Session.FindFormation(FormationId)) SelectedActorId = Formation->ActorId;
 }
 
 void SMilWorldMap::ShowExampleRoute()
@@ -760,6 +838,19 @@ void SMilWorldMap::ShowExampleRoute()
 void SMilWorldMap::RunSearch()
 {
 	const FString Query = SearchBox.IsValid() ? SearchBox->GetText().ToString() : FString();
+	if (bForcePackageLoaded)
+	{
+		const TArray<FMilStrategicFormationSearchResult> Formations =
+			ForcePackage.SearchFormations(Query, SelectedActorId, NAME_None, 20);
+		if (!Formations.IsEmpty())
+		{
+			SelectedFormationId = Formations[0].FormationId;
+			if (MapView.IsValid()) MapView->FocusFormation(SelectedFormationId);
+			Status = FString::Printf(TEXT("Streitkraeftesuche '%s': %d Treffer fuer %s; %s ausgewaehlt."),
+				*Query, Formations.Num(), *SelectedActorId.ToString(), *Formations[0].DisplayName);
+			return;
+		}
+	}
 	const TArray<FMilWorldMapSearchResult> Results = MilSim::WorldMap::Tools::Search(Document, Query, 20);
 	if (Results.IsEmpty())
 	{
@@ -770,6 +861,74 @@ void SMilWorldMap::RunSearch()
 	const bool bFocused = MapView.IsValid() && MapView->FocusFeature(First.Kind, First.Id);
 	Status = FString::Printf(TEXT("Suche '%s': %d Treffer; erster Treffer %s (%s)%s."), *Query, Results.Num(),
 		*First.DisplayName, *First.Id.ToString(), bFocused ? TEXT(" fokussiert") : TEXT(" nicht kartierbar"));
+}
+
+void SMilWorldMap::CycleActor()
+{
+	if (!bForcePackageLoaded || ForcePackage.Actors.IsEmpty()) return;
+	int32 CurrentIndex = ForcePackage.Actors.IndexOfByPredicate([this](const FMilStrategicActorDefinition& Actor)
+	{
+		return Actor.Id == SelectedActorId;
+	});
+	for (int32 Offset = 1; Offset <= ForcePackage.Actors.Num(); ++Offset)
+	{
+		const FMilStrategicActorDefinition& Candidate =
+			ForcePackage.Actors[(FMath::Max(CurrentIndex, -1) + Offset) % ForcePackage.Actors.Num()];
+		if (!Candidate.bPlayable) continue;
+		SelectedActorId = Candidate.Id;
+		const FMilStrategicActorState* State = Session.FindActorState(SelectedActorId);
+		Status = FString::Printf(TEXT("Akteur: %s (%s), %d Formationen."), *Candidate.DisplayName,
+			State ? *LexToString(State->ControlMode) : TEXT("ohne Zustand"),
+			ForcePackage.SearchFormations(TEXT(""), SelectedActorId).Num());
+		return;
+	}
+}
+
+void SMilWorldMap::SelectParentFormation()
+{
+	if (!bForcePackageLoaded) return;
+	const FMilStrategicFormation* Formation = Session.FindFormation(SelectedFormationId);
+	const FMilStrategicFormationDefinition* Definition = Formation
+		? ForcePackage.FindFormation(Formation->FormationDefinitionId) : nullptr;
+	if (!Formation || !Definition) return;
+	const FName ParentId = Formation->OperationalParentFormationId.IsNone()
+		? Definition->ParentFormationId : Formation->OperationalParentFormationId;
+	if (ParentId.IsNone())
+	{
+		Status = TEXT("Ausgewaehlte Formation ist ein Wurzelverband.");
+		return;
+	}
+	SelectedFormationId = ParentId;
+	if (MapView.IsValid()) MapView->FocusFormation(ParentId);
+}
+
+void SMilWorldMap::SelectFirstChildFormation()
+{
+	if (!bForcePackageLoaded) return;
+	const TArray<const FMilStrategicFormationDefinition*> Children =
+		ForcePackage.GetChildFormations(SelectedFormationId);
+	if (Children.IsEmpty())
+	{
+		Status = TEXT("Ausgewaehlte Formation besitzt keine Weltkarten-Kinder.");
+		return;
+	}
+	SelectedFormationId = Children[0]->Id;
+	if (MapView.IsValid()) MapView->FocusFormation(SelectedFormationId);
+}
+
+void SMilWorldMap::RunTechnicalController()
+{
+	if (!bForcePackageLoaded) return;
+	TArray<FName> Goals;
+	for (const FMilInfrastructureNode& Node : Document.InfrastructureNodes)
+	{
+		if (Node.Importance >= 7) Goals.Add(Node.Id);
+	}
+	const int32 Issued = Session.IssueTechnicalActorOrders(Document, ForcePackage, SelectedActorId, Goals, 8, 37);
+	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	const FMilStrategicActorState* State = Session.FindActorState(SelectedActorId);
+	Status = FString::Printf(TEXT("Technischer Controller %s: %d Zielverlegungen; Steuerung %s. Keine Diplomatie, kein Gefecht."),
+		*SelectedActorId.ToString(), Issued, State ? *LexToString(State->ControlMode) : TEXT("fehlt"));
 }
 
 void SMilWorldMap::ShowImportReport()
@@ -854,7 +1013,10 @@ void SMilWorldMap::LoadSession()
 {
 	FMilWorldMapSession Loaded;
 	FString Error;
-	if (!FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, Loaded, &Error))
+	const bool bLoaded = bForcePackageLoaded
+		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, Loaded, &Error)
+		: FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, Loaded, &Error);
+	if (!bLoaded)
 	{
 		Status = Error;
 		return;
@@ -869,7 +1031,8 @@ void SMilWorldMap::LoadSession()
 void SMilWorldMap::ValidateSession()
 {
 	TArray<FString> Errors;
-	Status = Session.Validate(Document, Errors)
+	const bool bValid = bForcePackageLoaded ? Session.Validate(Document, ForcePackage, Errors) : Session.Validate(Document, Errors);
+	Status = bValid
 		? FString::Printf(TEXT("WK-M8: Karte und Session gueltig; %d Verbaende, %d Fronten."),
 			Session.Formations.Num(), Session.FrontLines.Num())
 		: FString::Printf(TEXT("Sessionfehler: %s"), *FString::Join(Errors, TEXT("; ")));

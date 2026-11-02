@@ -1075,6 +1075,113 @@ bool FMilWorldMapFormationConditionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapActorControllerTest, "MilSim.WorldMap.WK3.ActorController",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapActorControllerTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	const TArray<FMilStrategicFormationSearchResult> AliasResults = Forces.SearchFormations(
+		TEXT("formation:exercise:blue:old-111-battalion"), TEXT("actor:exercise:blue"));
+	TestTrue(TEXT("Suche loest alte ID auf dieselbe Karten- und Sessionidentitaet auf"),
+		AliasResults.Num() == 1
+		&& AliasResults[0].FormationId == TEXT("formation:exercise:blue:111-battalion"));
+	const TArray<FMilStrategicFormationSearchResult> RedResults = Forces.SearchFormations(
+		TEXT(""), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("Akteursfilter liefert nur Formationen der ausgewaehlten Seite"),
+		!RedResults.IsEmpty() && !RedResults.ContainsByPredicate([](const FMilStrategicFormationSearchResult& Result)
+		{
+			return Result.ActorId != TEXT("actor:exercise:red");
+		}));
+	TestTrue(TEXT("taktische Ebenen besitzen eindeutige Kartenmodifikatoren"),
+		MilStrategicSymbolModifier(EMilStrategicEchelon::Battalion) == TEXT("II")
+		&& MilStrategicSymbolModifier(EMilStrategicEchelon::Brigade) == TEXT("X")
+		&& MilStrategicSymbolModifier(EMilStrategicEchelon::Division) == TEXT("XX"));
+
+	FMilWorldMapSession HumanSession;
+	HumanSession.InitializeFormationsFromPackage(Map, Forces);
+	TestTrue(TEXT("Blau kann menschlich gesteuert werden"), HumanSession.SetActorControlMode(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, TEXT("Automation"), &Error));
+	const FName BlueBattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	TestTrue(TEXT("menschliche Steuerung ist nur fuer die eigene aktive Formation erlaubt"),
+		HumanSession.CanControlFormation(Forces, BlueBattalionId, EMilStrategicControlMode::Human)
+		&& !HumanSession.CanControlFormation(Forces, BlueBattalionId, EMilStrategicControlMode::AI)
+		&& !HumanSession.CanControlFormation(Forces, TEXT("formation:exercise:blue:122-battalion"),
+			EMilStrategicControlMode::Human));
+	bool bHumanOrderIssued = false;
+	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
+	{
+		if (HumanSession.IssueControlledMove(Map, Forces, BlueBattalionId, Node.Id,
+			EMilTransportMode::Road, EMilStrategicControlMode::Human))
+		{
+			bHumanOrderIssued = true;
+			break;
+		}
+	}
+	TestTrue(TEXT("berechtigter Mensch kann eine erreichbare Zielverlegung anordnen"), bHumanOrderIssued);
+	TestFalse(TEXT("Beobachter darf keinen Auftrag ausloesen"), HumanSession.IssueControlledMove(
+		Map, Forces, BlueBattalionId, Map.InfrastructureNodes[0].Id,
+		EMilTransportMode::Road, EMilStrategicControlMode::Observer, &Error));
+
+	TArray<FName> Goals;
+	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes) Goals.Add(Node.Id);
+	FMilWorldMapSession AI_A;
+	FMilWorldMapSession AI_B;
+	AI_A.InitializeFormationsFromPackage(Map, Forces);
+	AI_B.InitializeFormationsFromPackage(Map, Forces);
+	TestTrue(TEXT("Rot kann dem technischen KI-Controller zugewiesen werden"),
+		AI_A.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+			TEXT("Automation"), &Error)
+		&& AI_B.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+			TEXT("Automation"), &Error));
+	const int32 IssuedA = AI_A.IssueTechnicalActorOrders(
+		Map, Forces, TEXT("actor:exercise:red"), Goals, 4, 37);
+	const int32 IssuedB = AI_B.IssueTechnicalActorOrders(
+		Map, Forces, TEXT("actor:exercise:red"), Goals, 4, 37);
+	TestTrue(TEXT("technischer Controller erzeugt begrenzte Zielverlegungen"), IssuedA > 0 && IssuedA <= 4);
+	TestEqual(TEXT("gleicher Zustand und Seed erzeugen dieselbe Auftragszahl"), IssuedB, IssuedA);
+	bool bDeterministic = AI_A.Formations.Num() == AI_B.Formations.Num();
+	for (int32 Index = 0; bDeterministic && Index < AI_A.Formations.Num(); ++Index)
+	{
+		bDeterministic = AI_A.Formations[Index].Id == AI_B.Formations[Index].Id
+			&& AI_A.Formations[Index].Order.DestinationNodeId == AI_B.Formations[Index].Order.DestinationNodeId
+			&& AI_A.Formations[Index].Order.RouteNodeIds == AI_B.Formations[Index].Order.RouteNodeIds;
+	}
+	TestTrue(TEXT("technischer Controller bleibt deterministisch"), bDeterministic);
+	TestTrue(TEXT("Reserve wird vom technischen Controller gehalten"),
+		AI_A.FindFormation(TEXT("formation:exercise:red:222-battalion"))
+		&& AI_A.FindFormation(TEXT("formation:exercise:red:222-battalion"))->MovementState
+			== EMilStrategicMovementState::Idle);
+	TestFalse(TEXT("Controller loest weder Diplomatie noch Gefecht aus"),
+		AI_A.Events.ContainsByPredicate([](const FMilStrategicEvent& Event)
+		{
+			return Event.EventType == TEXT("Contact") || Event.EventType == TEXT("Diplomacy");
+		}));
+	TestTrue(TEXT("Controllerereignisse bleiben als technische Zielverlegung kenntlich"),
+		AI_A.Events.FilterByPredicate([](const FMilStrategicEvent& Event)
+		{
+			return Event.EventType == TEXT("AIOrder");
+		}).Num() == IssuedA);
+
+	AI_A.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::Observer,
+		TEXT("Automation"), &Error);
+	TestEqual(TEXT("Observer-Controller bleibt inaktiv"), AI_A.IssueTechnicalActorOrders(
+		Map, Forces, TEXT("actor:exercise:red"), Goals, 4, 37), 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

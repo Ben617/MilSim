@@ -135,6 +135,14 @@ Ebene und Zyklen geprüft. Build, 6/6 gezielte WK3-Tests und 30/30 Weltkartentes
 geprüfte reguläre Gesamtsuite steht bei 150/150. Keine Binärassets geändert. Nächster Schritt: WK3-M6 – Bedienung
 und technischer Akteurscontroller.
 
+**WK3-M6 abgeschlossen 2026-11-02 – Bedienung und technischer Akteurscontroller:** Akteurswechsel,
+Formationssuche, Eltern-/Kindnavigation und Kartenfokus verwenden dieselbe stabile Formation-ID. Neutrale
+taktische Rahmen zeigen den Ebenenmodifikator; das Detailfeld weist Akteur, Steuerung, beide Unterstellungen,
+Bereitschaft und Datenstatus aus. Befehle prüfen `Human`/`AI`, Akteurszugehörigkeit und Aktivstatus. Der technische
+Controller erteilt deterministische, begrenzte Straßenverlegungen und erzeugt weder Diplomatie noch Gefecht.
+Build und 7/7 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M7 – regionaler
+Staaten-/Streitkräfte-Slice mit 50 Bedienverbänden, Skalenprüfung, Persistenz und Sichttest.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

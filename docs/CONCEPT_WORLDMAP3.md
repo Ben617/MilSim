@@ -336,7 +336,7 @@ Verbindliche automatische Prüfungen:
 | **WK3-M3 Gliederungsdefinitionen – umgesetzt 2026-11-02** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
 | **WK3-M4 Persistente Streitkräftehierarchie – umgesetzt 2026-11-02** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
 | **WK3-M5 Personal, Ausrüstung und Reserve – umgesetzt 2026-11-02** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
-| **WK3-M6 Bedienung und technischer Akteurscontroller** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
+| **WK3-M6 Bedienung und technischer Akteurscontroller – umgesetzt 2026-11-02** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
 | **WK3-M7 Regionaler Staaten-/Streitkräfte-Slice** | zehn Staatsakteure, zwei ausdrücklich fiktive vollständige Übungsstreitkräfte, 50 Bedienverbände, 500er Tick, 2.000er Hierarchie, Persistenz und Dokumentation | End-to-End-Test; Budgets; vollständige `MilSim.`-Suite; Sichttest-Checkliste |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäre Unreal-Assets werden nur verwendet, wenn eine
@@ -415,6 +415,20 @@ migriert ältere Spielstände mit einem gültigen, aber vollständig unbekannten
 erfinden. Soll-/Istzustand, Reserve und Unterstellungsverlauf bestehen den validierten JSON-Roundtrip.
 Build und 30/30 Weltkartentests sind grün; die vollständige reguläre Suite war beim unmittelbar vorherigen
 WK3-M4-Abschluss mit 150/150 Tests grün.
+
+### 13.6 Umsetzungsstand WK3-M6
+
+Die Slate-Weltkartenansicht lädt die Formationen aus dem statischen Streitkräftepaket und bietet Akteurswechsel,
+Formationssuche, Eltern-/Kindnavigation und gemeinsame Fokussierung über dieselbe stabile Formations-ID. Das
+Kartensymbol zeigt einen neutralen taktischen Rahmen mit Ebenenmodifikator; das Detailfeld weist Akteur,
+Steuerungsart, organisatorische und operative Unterstellung, Bereitschaft, Qualitätsstatus und Standort aus.
+
+`IssueControlledMove` trennt Befehlsanforderung und Ausführung und akzeptiert nur aktive Formationen des gerade
+als `Human` oder `AI` geführten Akteurs. Reserve, `Observer`, `Inactive` und fremde Steuerungsarten werden
+abgewiesen. Der technische Akteurscontroller ordnet mit stabil sortierten Formationen, Zielen und explizitem Seed
+höchstens die angeforderte Zahl tatsächlich routbarer Straßenverlegungen an. Er erzeugt nur als `AIOrder`
+gekennzeichnete Ereignisse und besitzt keine Diplomatie- oder Gefechtslogik. Build und 7/7 gezielte WK3-Tests sind
+grün; keine Binärassets wurden geändert.
 
 ## 14. Nicht Bestandteil von WK3
 

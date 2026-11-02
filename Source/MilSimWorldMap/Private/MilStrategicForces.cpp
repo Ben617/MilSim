@@ -130,6 +130,58 @@ TArray<FName> FMilStrategicForcePackage::BuildFormationHierarchy(FName ActorId) 
 	return Result;
 }
 
+TArray<FMilStrategicFormationSearchResult> FMilStrategicForcePackage::SearchFormations(const FString& Query,
+	FName ActorId, FName Branch, int32 MaximumResults) const
+{
+	struct FCandidate
+	{
+		int32 Score = 0;
+		FMilStrategicFormationSearchResult Result;
+	};
+	TArray<FCandidate> Candidates;
+	if (MaximumResults <= 0) return {};
+	const FString Needle = Query.TrimStartAndEnd().ToLower();
+	const FName ExactResolved = Needle.IsEmpty() ? NAME_None : ResolveAlias(FName(*Query.TrimStartAndEnd()));
+	const FName ResolvedActor = ResolveAlias(ActorId);
+	for (const FMilStrategicFormationDefinition& Formation : Formations)
+	{
+		if (!ResolvedActor.IsNone() && ResolveAlias(Formation.ActorId) != ResolvedActor) continue;
+		const FMilForceStructureDefinition* Structure = FindStructure(Formation.StructureId);
+		if (!Branch.IsNone() && (!Structure || Structure->Branch != Branch)) continue;
+		const FString IdText = Formation.Id.ToString().ToLower();
+		const FString NameText = Formation.DisplayName.ToLower();
+		const FString ShortText = Formation.ShortName.ToLower();
+		int32 Score = Needle.IsEmpty() ? 10 : 0;
+		if (!ExactResolved.IsNone() && ExactResolved == Formation.Id) Score = 120;
+		else if (IdText == Needle) Score = 110;
+		else if (NameText == Needle || ShortText == Needle) Score = 100;
+		else if (IdText.StartsWith(Needle) || NameText.StartsWith(Needle) || ShortText.StartsWith(Needle)) Score = 70;
+		else if (IdText.Contains(Needle) || NameText.Contains(Needle) || ShortText.Contains(Needle)
+			|| Formation.StructureId.ToString().ToLower().Contains(Needle)) Score = 40;
+		if (Score <= 0) continue;
+		FCandidate& Candidate = Candidates.AddDefaulted_GetRef();
+		Candidate.Score = Score;
+		Candidate.Result.FormationId = Formation.Id;
+		Candidate.Result.ActorId = Formation.ActorId;
+		Candidate.Result.StructureId = Formation.StructureId;
+		Candidate.Result.ParentFormationId = Formation.ParentFormationId;
+		Candidate.Result.HomeNodeId = Formation.HomeNodeId;
+		Candidate.Result.DisplayName = Formation.DisplayName;
+		Candidate.Result.ShortName = Formation.ShortName;
+		Candidate.Result.Echelon = Formation.Echelon;
+		Candidate.Result.DataQuality = Formation.DataQuality;
+	}
+	Candidates.Sort([](const FCandidate& A, const FCandidate& B)
+	{
+		return A.Score != B.Score ? A.Score > B.Score
+			: A.Result.FormationId.ToString() < B.Result.FormationId.ToString();
+	});
+	TArray<FMilStrategicFormationSearchResult> Result;
+	for (int32 Index = 0; Index < FMath::Min(MaximumResults, Candidates.Num()); ++Index)
+		Result.Add(Candidates[Index].Result);
+	return Result;
+}
+
 bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
@@ -365,4 +417,28 @@ bool FMilStrategicForcePackage::LoadJsonFile(const FString& Filename, const FMil
 		return false;
 	}
 	return FromJsonString(Json, Map, OutPackage, OutErrors);
+}
+
+FString LexToString(EMilStrategicDataQuality Quality)
+{
+	switch (Quality)
+	{
+	case EMilStrategicDataQuality::Documented: return TEXT("Dokumentiert");
+	case EMilStrategicDataQuality::Derived: return TEXT("Abgeleitet");
+	case EMilStrategicDataQuality::Approximate: return TEXT("Ungefaehr");
+	case EMilStrategicDataQuality::Fictional: return TEXT("Fiktiv");
+	default: return TEXT("Unbekannt");
+	}
+}
+
+FString LexToString(EMilStrategicControlMode Mode)
+{
+	switch (Mode)
+	{
+	case EMilStrategicControlMode::Human: return TEXT("Mensch");
+	case EMilStrategicControlMode::AI: return TEXT("Technische KI");
+	case EMilStrategicControlMode::Observer: return TEXT("Beobachter");
+	case EMilStrategicControlMode::Inactive: return TEXT("Inaktiv");
+	default: return TEXT("Unbekannt");
+	}
 }

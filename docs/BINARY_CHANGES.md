@@ -169,3 +169,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Sessionformat 7, Formationszustand, Unterstellungsänderungen und Migration gemeinsam
   übernehmen. Unbekannte Werte nicht als Nullbestand interpretieren und operative Eltern nicht in die statische
   Paket-Hierarchie zurückschreiben.
+
+## 2026-11-02 – WK3-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Bedienung, Suche, taktische Zeichen, Berechtigungen, technischer Controller und Automationstest sind
+  vollständig in C++ und Markdown umgesetzt.
+- **Merge-Hinweis:** Suche, UI-Auswahl, Berechtigungsgrenze und Controller gemeinsam übernehmen. Karte und
+  Hierarchie müssen dieselbe `FormationId` behalten; Controllerereignisse dürfen keine Diplomatie- oder
+  Gefechtssemantik erhalten.

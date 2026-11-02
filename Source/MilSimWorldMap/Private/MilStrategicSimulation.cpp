@@ -784,6 +784,73 @@ bool FMilWorldMapSession::SetOperationalParent(const FMilStrategicForcePackage& 
 	return true;
 }
 
+bool FMilWorldMapSession::CanControlFormation(const FMilStrategicForcePackage& Forces, FName FormationId,
+	EMilStrategicControlMode RequestingMode) const
+{
+	if (RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		return false;
+	const FMilStrategicFormation* Formation = FindFormation(FormationId);
+	const FMilStrategicActorState* ActorState = Formation ? FindActorState(Formation->ActorId) : nullptr;
+	return Formation && ActorState && ActorState->ControlMode == RequestingMode
+		&& Formation->Condition.Availability == EMilStrategicAvailability::Active;
+}
+
+bool FMilWorldMapSession::IssueControlledMove(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, FName FormationId, FName DestinationNodeId,
+	EMilTransportMode Mode, EMilStrategicControlMode RequestingMode, FString* OutError)
+{
+	if (!CanControlFormation(Forces, FormationId, RequestingMode))
+	{
+		if (OutError) *OutError = TEXT("Akteurssteuerung oder Verfuegbarkeit erlaubt diesen Auftrag nicht");
+		return false;
+	}
+	return IssueMove(Map, FormationId, DestinationNodeId, Mode, OutError);
+}
+
+int32 FMilWorldMapSession::IssueTechnicalActorOrders(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, FName ActorId, const TArray<FName>& GoalNodeIds,
+	int32 MaximumOrders, int32 Seed)
+{
+	const FMilStrategicActorState* ActorState = FindActorState(ActorId);
+	if (!ActorState || ActorState->ControlMode != EMilStrategicControlMode::AI || MaximumOrders <= 0) return 0;
+	TArray<FName> Goals;
+	for (FName GoalId : GoalNodeIds)
+	{
+		if (Map.FindNode(GoalId)) Goals.AddUnique(GoalId);
+	}
+	Goals.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	if (Goals.IsEmpty()) return 0;
+	TArray<FName> Candidates;
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		if (Formation.ActorId == ActorId && Formation.Echelon == EMilStrategicEchelon::Battalion
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active)
+			Candidates.Add(Formation.Id);
+	}
+	Candidates.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	int32 Issued = 0;
+	for (FName FormationId : Candidates)
+	{
+		if (Issued >= MaximumOrders) break;
+		FMilStrategicFormation* Formation = FindFormation(FormationId);
+		if (!Formation) continue;
+		const uint32 StableOffset = FCrc::StrCrc32(*FormationId.ToString(), static_cast<uint32>(Seed));
+		for (int32 Offset = 0; Offset < Goals.Num(); ++Offset)
+		{
+			const FName GoalId = Goals[(StableOffset + Offset) % Goals.Num()];
+			if (GoalId == Formation->CurrentNodeId) continue;
+			if (IssueControlledMove(Map, Forces, FormationId, GoalId, EMilTransportMode::Road,
+				EMilStrategicControlMode::AI))
+			{
+				AddEvent(*this, *Formation, TEXT("AIOrder"), TEXT("Technischer Akteurscontroller hat Zielverlegung angeordnet."));
+				++Issued;
+				break;
+			}
+		}
+	}
+	return Issued;
+}
+
 bool FMilWorldMapSession::IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 	EMilTransportMode Mode, FString* OutError)
 {
@@ -1076,5 +1143,20 @@ FString LexToString(EMilStrategicMovementState State)
 	case EMilStrategicMovementState::Blocked: return TEXT("Angehalten");
 	case EMilStrategicMovementState::Arrived: return TEXT("Angekommen");
 	default: return TEXT("Unbekannt");
+	}
+}
+
+FString MilStrategicSymbolModifier(EMilStrategicEchelon Echelon)
+{
+	switch (Echelon)
+	{
+	case EMilStrategicEchelon::Fireteam: return TEXT("Ø");
+	case EMilStrategicEchelon::Squad: return TEXT("••");
+	case EMilStrategicEchelon::Platoon: return TEXT("•••");
+	case EMilStrategicEchelon::Company: return TEXT("I");
+	case EMilStrategicEchelon::Battalion: return TEXT("II");
+	case EMilStrategicEchelon::Brigade: return TEXT("X");
+	case EMilStrategicEchelon::Division: return TEXT("XX");
+	default: return TEXT("?");
 	}
 }

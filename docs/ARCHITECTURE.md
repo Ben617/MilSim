@@ -124,6 +124,13 @@ einsatzfähig und werden zusammen mit Bereitschaftsfaktoren, Reserve-/Mobilisier
 Elternverband. `FMilStrategicSubordinationChange` historisiert diese Änderung, während die statische
 Organisationshierarchie unverändert bleibt. Sessionformat 7 migriert ältere Zustände ohne erfundene Werte.
 
+WK3-M6: Die Oberfläche hält Auswahl ausschließlich als `FormationId`; Suche, Hierarchie und Kartenfokus lösen
+dieselbe statische Definition beziehungsweise dynamische Sessionformation auf. `IssueControlledMove` ist die
+Berechtigungsgrenze vor `IssueMove`: Steuerungsmodus, Akteurszustand und Verfügbarkeit werden geprüft, ohne UI-
+Objektzeiger in die Simulation zu tragen. `IssueTechnicalActorOrders` ist ein deterministischer, seedbarer
+Controller für routierbare Zielverlegungen. Er kennt weder Diplomatie noch Gefechtsauslösung und bleibt damit ein
+technischer Akteurscontroller statt einer Politik- oder Kriegs-KI.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 
