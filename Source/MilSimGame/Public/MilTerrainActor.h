@@ -54,6 +54,8 @@ private:
 	};
 
 	void BuildTile(int32 TileIndex, ETileState State);
+	// Der Navigation sagen, dass sich das Gelaendenetz geaendert hat (sonst bleibt es aus dem Navmesh)
+	void NotifyNavigation();
 	void ClearTile(int32 TileIndex);
 
 	const class UMilWorldDescription* Source = nullptr;

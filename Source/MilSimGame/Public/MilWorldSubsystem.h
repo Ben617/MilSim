@@ -65,6 +65,14 @@ public:
 	// Grosse Karte (W-M3): Gelaendekacheln und Navmesh folgen den Einheiten; im Simulationstakt aufgerufen (1 Hz)
 	void SimulateStep(float StepSeconds);
 	bool IsStreaming() const { return Description.IsValid() && Description->bStreamTerrain; }
+	// Navmesh nur um die Rufer (Spieltest-Befund S3-4/S3-5): Gemessen auf einer erzeugten Welt von 3 x 3 km -
+	// das vollstaendige Navmesh war erst nach **sechs Minuten** fertig (79 von 81 Pruefpunkten; die beiden
+	// uebrigen liegen im Wasser und sollen es bleiben). So lange gilt jede Stelle als unbegehbar: Pioniere
+	// koennen nicht bauen, und die Wegsuche faellt auf die gerade Linie zurueck, die durch den See fuehrt.
+	// Ab dieser Flaeche entsteht das Navmesh darum nur um Einheiten und Kamera - dort, wo der Spieler
+	// arbeitet, steht es in Sekunden.
+	bool UsesNavInvokers() const;
+	static constexpr float NavInvokerFromAreaSquareMeters = 1000000.f;	// 1 km x 1 km
 	int32 NumInterestPoints() const { return InterestPoints.Num(); }
 	int32 NumInvokers() const { return Invokers.Num(); }
 	int32 NumStreamingChanges() const { return StreamingChanges; }

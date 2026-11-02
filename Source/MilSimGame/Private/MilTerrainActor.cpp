@@ -3,6 +3,7 @@
 #include "MilWorldPreview.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#include "AI/NavigationSystemBase.h"
 
 AMilTerrainActor::AMilTerrainActor()
 {
@@ -85,6 +86,20 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 		}
 		Mesh->UpdateBounds();
 		Mesh->MarkRenderStateDirty();
+		NotifyNavigation();
+	}
+}
+
+// Spieltest-Befund S3-4/S3-5: Die Navigation hatte das Gelaende verworfen ("FNavigationOctree::AddNode:
+// Empty bounds, ignoring ProceduralMeshComponent"). Der Actor steht schon in der Welt, wenn er noch leer ist -
+// zu diesem Zeitpunkt hat er keine Ausdehnung, und ohne Ausdehnung nimmt ihn die Navigation nicht auf.
+// Danach kommt das Netz dazu, aber niemand sagt es ihr. Gemessen: In der erzeugten Welt lag auf **keinem**
+// von 81 Punkten Navmesh, auch nach zwei Minuten nicht, und keine einzige Kachel wurde gebaut.
+void AMilTerrainActor::NotifyNavigation()
+{
+	if (Mesh)
+	{
+		FNavigationSystem::UpdateComponentData(*Mesh);
 	}
 }
 
@@ -211,6 +226,7 @@ int32 AMilTerrainActor::UpdateStreaming(TConstArrayView<FVector> InterestPoints,
 	{
 		Mesh->UpdateBounds();
 		Mesh->MarkRenderStateDirty();
+		NotifyNavigation();
 	}
 	return Changes;
 }

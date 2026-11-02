@@ -174,8 +174,9 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		Actor->FinishSpawning(Where);
 		Structures.Add(Actor);
 	}
-	// Grosse Karte (W-M3): Navmesh nur um die Rufer, Gelaende nur um die Interessenpunkte
-	if (InDescription->bStreamTerrain)
+	// Grosse Karte (W-M3): Navmesh nur um die Rufer. Das gilt seit dem Spieltest-Befund S3-4 auch fuer grosse
+	// Welten **ohne** Gelaende-Streaming: Es haengt an der Flaeche, nicht daran, wie das Gelaende geladen wird.
+	if (UsesNavInvokers())
 	{
 		if (UMilNavigationSystem* Navigation = Cast<UMilNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
 		{
@@ -187,6 +188,19 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		}
 		UpdateInterestPoints();
 		UpdateInvokers();
+		UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Navmesh nur um %d Rufer (%.0f m Umkreis, Welt %.0f x %.0f m)"),
+			Invokers.Num(), InDescription->NavInvokerRadius / 100.f,
+			InDescription->HeightField.SizeCm().X / 100.f, InDescription->HeightField.SizeCm().Y / 100.f);
+	}
+	else if (UMilNavigationSystem* Navigation = Cast<UMilNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
+	{
+		// Kleine Welt: wieder ueber die ganze Karte. Die Einstellung haengt am Navigationssystem, nicht an der
+		// Welt - ohne dieses Zuruecksetzen behielte eine kleine Karte die Rufer der vorigen grossen.
+		Navigation->SetGenerateOnlyAroundInvokers(false);
+	}
+	// Gelaende nur um die Interessenpunkte (davon unabhaengig)
+	if (InDescription->bStreamTerrain)
+	{
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
 	}
 	BuildWaterVolumes(*InDescription);
@@ -351,9 +365,25 @@ bool UMilWorldSubsystem::IsWaterBlockedAt(const FVector& Location) const
 	return false;
 }
 
+bool UMilWorldSubsystem::UsesNavInvokers() const
+{
+	if (!Description.IsValid())
+	{
+		return false;
+	}
+	if (Description->bStreamTerrain)
+	{
+		return true;
+	}
+	const FVector2D Size = Description->HeightField.SizeCm() / 100.f;	// Meter
+	return Size.X * Size.Y > NavInvokerFromAreaSquareMeters;
+}
+
 void UMilWorldSubsystem::SimulateStep(float StepSeconds)
 {
-	if (!IsStreaming() || !Terrain.IsValid())
+	// Die Rufer wandern mit den Einheiten und der Kamera; das Gelaende-Streaming haengt daran nur, wenn die
+	// Welt es eingeschaltet hat.
+	if (!UsesNavInvokers())
 	{
 		return;
 	}
@@ -365,7 +395,10 @@ void UMilWorldSubsystem::SimulateStep(float StepSeconds)
 	StreamingCooldown = StreamingInterval;
 	UpdateInterestPoints();
 	UpdateInvokers();
-	StreamingChanges += Terrain->UpdateStreaming(InterestPoints, Description->NearRadius, Description->FarRadius);
+	if (IsStreaming() && Terrain.IsValid())
+	{
+		StreamingChanges += Terrain->UpdateStreaming(InterestPoints, Description->NearRadius, Description->FarRadius);
+	}
 }
 
 void UMilWorldSubsystem::UpdateInterestPoints()
