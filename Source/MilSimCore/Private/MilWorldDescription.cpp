@@ -667,6 +667,84 @@ void UMilWorldDescription::AddStructure(UMilStructureDefinition* Definition, FVe
 	Structures.Add(Entry);
 }
 
+void UMilWorldDescription::AddToStructureGrid(int32 Index) const
+{
+	const UMilStructureDefinition* Definition = Structures[Index].Definition.LoadSynchronous();
+	if (!Definition)
+	{
+		return;
+	}
+	const FVector2D At = Structures[Index].Location;
+	const float Reach = static_cast<float>(Definition->HalfExtent.Size());
+	const FIntPoint Min(FMath::FloorToInt((At.X - Reach) / StructureGridCellCm), FMath::FloorToInt((At.Y - Reach) / StructureGridCellCm));
+	const FIntPoint Max(FMath::FloorToInt((At.X + Reach) / StructureGridCellCm), FMath::FloorToInt((At.Y + Reach) / StructureGridCellCm));
+	for (int32 X = Min.X; X <= Max.X; ++X)
+	{
+		for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+		{
+			StructureGrid.FindOrAdd(FIntPoint(X, Y)).Add(Index);
+		}
+	}
+}
+
+void UMilWorldDescription::SyncStructureGrid() const
+{
+	if (StructureGridCount > Structures.Num())
+	{
+		StructureGrid.Reset();	// Bauwerke wurden entfernt oder die Beschreibung neu geladen
+		StructureGridCount = 0;
+	}
+	for (; StructureGridCount < Structures.Num(); ++StructureGridCount)
+	{
+		AddToStructureGrid(StructureGridCount);
+	}
+}
+
+int32 UMilWorldDescription::FindOverlappingStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw, float Tolerance) const
+{
+	if (!Definition)
+	{
+		return INDEX_NONE;
+	}
+	SyncStructureGrid();
+	const float Reach = static_cast<float>(Definition->HalfExtent.Size());
+	const FIntPoint Min(FMath::FloorToInt((WorldLocation.X - Reach) / StructureGridCellCm), FMath::FloorToInt((WorldLocation.Y - Reach) / StructureGridCellCm));
+	const FIntPoint Max(FMath::FloorToInt((WorldLocation.X + Reach) / StructureGridCellCm), FMath::FloorToInt((WorldLocation.Y + Reach) / StructureGridCellCm));
+	TSet<int32> Seen;
+	for (int32 X = Min.X; X <= Max.X; ++X)
+	{
+		for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+		{
+			const TArray<int32>* Cell = StructureGrid.Find(FIntPoint(X, Y));
+			if (!Cell)
+			{
+				continue;
+			}
+			for (const int32 Index : *Cell)
+			{
+				bool bAlready = false;
+				Seen.Add(Index, &bAlready);
+				if (bAlready)
+				{
+					continue;	// grosse Bauwerke liegen in mehreren Zellen
+				}
+				const UMilStructureDefinition* Other = Structures[Index].Definition.LoadSynchronous();
+				if (!Other)
+				{
+					continue;
+				}
+				const float Depth = MilSim::Structure::OverlapDepth(WorldLocation, Yaw, Definition->HalfExtent,
+					Structures[Index].Location, Structures[Index].Yaw, Other->HalfExtent);
+				if (Depth > Tolerance)
+				{
+					return Index;
+				}
+			}
+		}
+	}
+	return INDEX_NONE;
+}
+
 int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2D WorldCenter, float Yaw, bool bFlatten, bool bSkipWater)
 {
 	if (!Block)
@@ -690,24 +768,11 @@ int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2
 		}
 		// Kein Gebaeude in ein anderes setzen: Bausteine koennen sich ueberlappen, wenn zwei Orte dicht beieinander
 		// liegen. Seit die Gebaeude aus Bauteilen bestehen, faellt das sofort auf (Spieltest 2026-10-25).
-		const UMilStructureDefinition* Definition = Entry.Structure.Get();
-		const float Radius = Definition ? static_cast<float>(Definition->HalfExtent.Size()) : 0.f;
-		bool bBlocked = false;
-		for (const FMilWorldStructure& Placed : Structures)
-		{
-			const UMilStructureDefinition* Other = Placed.Definition.LoadSynchronous();
-			if (!Other)
-			{
-				continue;
-			}
-			const float Keep = (Radius + static_cast<float>(Other->HalfExtent.Size())) * 0.8f;
-			if (FVector2D::DistSquared(Placed.Location, At) < FMath::Square(Keep))
-			{
-				bBlocked = true;
-				break;
-			}
-		}
-		if (bBlocked)
+		// Geprueft wird der gedrehte Grundriss, nicht ein Kreis um die Diagonale (Spieltest 2026-11-02): Die
+		// alte Kreisnaeherung liess um eine Lagerhalle 34 m frei, obwohl sie nur 10 m tief ist - dort fielen
+		// Nachbargebaeude aus und die Ortschaft bekam Luecken.
+		if (FindOverlappingStructure(const_cast<UMilStructureDefinition*>(Entry.Structure.Get()),
+			At, static_cast<float>(Transform.Rotator().Yaw)) != INDEX_NONE)
 		{
 			continue;
 		}

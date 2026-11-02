@@ -216,6 +216,12 @@ namespace MilSim::Structure
 	// Liegt Point im (gedrehten) Grundriss um Center? Margin vergroessert den Grundriss
 	MILSIMCORE_API bool Contains(const FVector& Center, float YawDegrees, const FVector2D& HalfExtent, const FVector& Point, float Margin = 0.f);
 
+	// Durchdringung zweier Grundrisse in cm (0 = sie beruehren sich hoechstens). Rechnet mit gedrehten
+	// Rechtecken, nicht mit Kreisen: Eine Lagerhalle (20 x 10 m) sperrt sonst in der kurzen Richtung 34 m,
+	// weil ihre Diagonale den Kreis bestimmt - dort fielen Nachbargebaeude aus, die gar nicht anstossen.
+	MILSIMCORE_API float OverlapDepth(const FVector2D& CenterA, float YawA, const FVector2D& HalfA,
+		const FVector2D& CenterB, float YawB, const FVector2D& HalfB);
+
 	// Minenfeld (ENG-M5): Wahrscheinlichkeit, auf Distance cm im Feld mindestens eine Mine auszuloesen (Dichte je Meter)
 	MILSIMCORE_API float MineTriggerChance(float DensityPerMeter, float DistanceCm);
 

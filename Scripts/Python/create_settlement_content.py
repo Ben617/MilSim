@@ -60,7 +60,9 @@ def road(x, y, hx, hy, yaw=0.0):
 BLOCKS = {
     "DA_Settlement_Street": ("Strassenzug", (45.0, 25.0),
         [entry("DA_Building_House", -30, -14, 90), entry("DA_Building_House", -10, -14, 90), entry("DA_Building_Rowhouse", 8, -13, 90),
-         entry("DA_Building_Rowhouse", 16, -13, 90), entry("DA_Building_House", 32, -14, 90),
+         # Reihenhaus ist um 90 Grad gedreht 10 m lang: bei 16 m stand es 2 m im Nachbarn und fiel beim
+         # Setzen weg (Spieltest 2026-11-02). Bei 18 m stossen die beiden aneinander, wie Reihenhaeuser sollen.
+         entry("DA_Building_Rowhouse", 18, -13, 90), entry("DA_Building_House", 32, -14, 90),
          entry("DA_Building_House", -30, 14, -90), entry("DA_Building_Apartment", -2, 16, -90), entry("DA_Building_House", 30, 14, -90),
          entry("DA_Terrain_Hedge", -20, -22, 90), entry("DA_Terrain_WallLow", 20, 22, 90)],
         [road(0, 0, 45, 3)]),

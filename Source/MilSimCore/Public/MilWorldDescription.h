@@ -285,6 +285,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	void AddStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw);
 
+	// Steht dort schon ein Bauwerk? Liefert dessen Index in Structures oder INDEX_NONE. Tolerance laesst
+	// Beruehrung zu (Reihenhaeuser, Bahndaemme, Hecken an Feldecken stossen absichtlich aneinander).
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 FindOverlappingStructure(UMilStructureDefinition* Definition, FVector2D WorldLocation, float Yaw, float Tolerance = 20.f) const;
+
 	// Ortschaftsbaustein setzen (Bauwerke und Ortsstrassen des Bausteins); bFlatten ebnet den Bauplatz ein,
 	// bSkipWater laesst Gebaeude weg, die im Wasser landen wuerden (Generator)
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
@@ -306,6 +311,18 @@ public:
 	void ClearZones();
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
+
+private:
+	// Raster der Bauwerke fuer FindOverlappingStructure, nur zur Laufzeit (nicht gespeichert, wird bei Bedarf
+	// aufgebaut). Ohne das verglich jedes neue Bauwerk sich mit allen vorhandenen - bei 14000 Bauwerken auf
+	// einer 36-km2-Karte sind das Millionen Paare samt LoadSynchronous je Paar.
+	mutable TMap<FIntPoint, TArray<int32>> StructureGrid;
+	mutable int32 StructureGridCount = 0;
+
+	static constexpr float StructureGridCellCm = 4000.f;
+
+	void AddToStructureGrid(int32 Index) const;
+	void SyncStructureGrid() const;
 };
 
 namespace MilSim::World

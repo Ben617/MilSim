@@ -63,6 +63,52 @@ namespace MilSim::Structure
 		return FMath::Abs(Local.X) <= HalfExtent.X + Margin && FMath::Abs(Local.Y) <= HalfExtent.Y + Margin;
 	}
 
+	float OverlapDepth(const FVector2D& CenterA, float YawA, const FVector2D& HalfA,
+		const FVector2D& CenterB, float YawB, const FVector2D& HalfB)
+	{
+		// Trennachsensatz: Zwei Rechtecke ueberlappen genau dann, wenn sich ihre Schatten auf allen vier
+		// Kantenrichtungen ueberlappen. Die kleinste dieser Ueberlappungen ist die Durchdringungstiefe.
+		auto Corners = [](const FVector2D& Center, float Yaw, const FVector2D& Half)
+		{
+			const float Radians = FMath::DegreesToRadians(Yaw);
+			const float Cos = FMath::Cos(Radians), Sin = FMath::Sin(Radians);
+			TStaticArray<FVector2D, 4> Out;
+			const FVector2D Signs[4] = { { 1.f, 1.f }, { 1.f, -1.f }, { -1.f, -1.f }, { -1.f, 1.f } };
+			for (int32 Index = 0; Index < 4; ++Index)
+			{
+				const FVector2D Local = Half * Signs[Index];
+				Out[Index] = Center + FVector2D(Cos * Local.X - Sin * Local.Y, Sin * Local.X + Cos * Local.Y);
+			}
+			return Out;
+		};
+		const TStaticArray<FVector2D, 4> PointsA = Corners(CenterA, YawA, HalfA);
+		const TStaticArray<FVector2D, 4> PointsB = Corners(CenterB, YawB, HalfB);
+		float Least = TNumericLimits<float>::Max();
+		for (int32 Which = 0; Which < 4; ++Which)
+		{
+			const float Radians = FMath::DegreesToRadians(Which < 2 ? YawA : YawB);
+			const FVector2D Axis = Which % 2 == 0
+				? FVector2D(FMath::Cos(Radians), FMath::Sin(Radians))
+				: FVector2D(-FMath::Sin(Radians), FMath::Cos(Radians));
+			float MinA = TNumericLimits<float>::Max(), MaxA = -MinA;
+			float MinB = MinA, MaxB = -MinA;
+			for (int32 Index = 0; Index < 4; ++Index)
+			{
+				const float ProjectedA = FVector2D::DotProduct(PointsA[Index], Axis);
+				const float ProjectedB = FVector2D::DotProduct(PointsB[Index], Axis);
+				MinA = FMath::Min(MinA, ProjectedA); MaxA = FMath::Max(MaxA, ProjectedA);
+				MinB = FMath::Min(MinB, ProjectedB); MaxB = FMath::Max(MaxB, ProjectedB);
+			}
+			const float Depth = FMath::Min(MaxA - MinB, MaxB - MinA);
+			if (Depth <= 0.f)
+			{
+				return 0.f;	// eine trennende Achse genuegt
+			}
+			Least = FMath::Min(Least, Depth);
+		}
+		return Least;
+	}
+
 	float MineTriggerChance(float DensityPerMeter, float DistanceCm)
 	{
 		const float P = FMath::Clamp(DensityPerMeter, 0.f, 1.f);
