@@ -135,11 +135,29 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		}
 		Actor->RoadClass = static_cast<EMilRoadClass>(FMath::Clamp(Road.RoadClass, 0, 3));
 		Actor->Width = Road.Width;
+		// Spieltest-Befund S3-7: Das Strassenband laeuft zwischen seinen Stuetzpunkten **gerade**, die Hoehe
+		// kommt aber nur an den Punkten aus dem Gelaende. Gemessen auf einer erzeugten Welt: Der laengste
+		// Abschnitt war 1088 m lang, das Band lag bis zu 6,7 m unter und 1,2 m ueber dem Boden. Darum werden
+		// lange Abschnitte unterteilt - je RoadSampleCm ein Stuetzpunkt, der das Gelaende abtastet.
 		Actor->Points.Reset();
-		for (const FVector2D& Point : Road.Points)
+		for (int32 p = 0; p < Road.Points.Num(); ++p)
 		{
+			const FVector2D& Point = Road.Points[p];
 			const FVector At(Point.X, Point.Y, GetHeightAt(FVector(Point.X, Point.Y, 0.f)));
 			Actor->Points.Add(At - First);
+			if (p + 1 >= Road.Points.Num())
+			{
+				break;
+			}
+			const FVector2D& Next = Road.Points[p + 1];
+			const float Length = static_cast<float>(FVector2D::Distance(Point, Next));
+			const int32 Steps = FMath::FloorToInt(Length / RoadSampleCm);
+			for (int32 k = 1; k <= Steps; ++k)
+			{
+				const FVector2D Between = FMath::Lerp(Point, Next, static_cast<float>(k) / (Steps + 1));
+				const FVector Sample(Between.X, Between.Y, GetHeightAt(FVector(Between.X, Between.Y, 0.f)));
+				Actor->Points.Add(Sample - First);
+			}
 		}
 		Actor->RerunConstructionScripts();
 		Roads.Add(Actor);

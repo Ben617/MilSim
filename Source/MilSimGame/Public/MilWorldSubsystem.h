@@ -72,6 +72,9 @@ public:
 	// Ab dieser Flaeche entsteht das Navmesh darum nur um Einheiten und Kamera - dort, wo der Spieler
 	// arbeitet, steht es in Sekunden.
 	bool UsesNavInvokers() const;
+	// Abstand der Stuetzpunkte eines Strassenbandes (S3-7): 10 m. Das Band laeuft zwischen den Punkten
+	// gerade - zu weit auseinander, und es schwebt ueber Senken bzw. steckt in Kuppen.
+	static constexpr float RoadSampleCm = 1000.f;
 	static constexpr float NavInvokerFromAreaSquareMeters = 1000000.f;	// 1 km x 1 km
 	int32 NumInterestPoints() const { return InterestPoints.Num(); }
 	int32 NumInvokers() const { return Invokers.Num(); }

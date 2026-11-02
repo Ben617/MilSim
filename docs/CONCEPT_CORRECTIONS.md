@@ -141,6 +141,32 @@ prüft mit einem Navmesh-Strahl) – das passt zu „hängen am Fahrzeug fest". 
 **S3-3** war eine Folge: Ein ungültiger Klick lässt den Befehl bewusst scharf; wenn keine Stelle geht, wird
 man die Vorschau nie los. Die Meldung nennt jetzt den Ausweg („Esc bricht ab").
 
+**S3-7 Wege und Straßen (2026-11-02, teils behoben).** Zuerst geprüft, ob der Zweig `weltkarte` den
+Weltgenerator berührt: **nein** – er baut ein eigenes Modul `MilSimWorldMap`; gemeinsam sind nur die
+Dokumente. Dann gemessen (Test `MilSim.Core.GeneratedRoads`, Welt 3 x 3 km wie im Spieltest):
+
+| Messung | vorher | nachher |
+|---|---|---|
+| Strassenband über/unter dem Boden | längster Abschnitt **1088 m**, bis **6,69 m** unter dem Boden | Stützpunkte alle 10 m: **0,59 m** |
+| Straße durch ein Gebäude | 3 von 28 Gebäuden (nach Klasse: 6 Landstraßen-, 3 Ortsstraßentreffer) | Landstraßen abgeschnitten, **kein Gebäude entfernt** |
+| freihängende Straßenenden | **11 von 26** | unverändert – **offen** |
+
+- **Schwebende Straßen:** Das Band läuft zwischen seinen Stützpunkten gerade, die Höhe kam aber nur an den
+  Punkten aus dem Gelände. `UMilWorldSubsystem` tastet jetzt alle 10 m ab (`RoadSampleCm`).
+- **Straße durch Häuser:** Die Ortschaften stehen zuerst, die Verbindungsstraßen werden danach gelegt, und
+  das Kostenfeld rechnet in Zellen von 100 m – es kann einem einzelnen Haus gar nicht ausweichen. Die
+  Landstraße endet jetzt am ersten Haus; im Ort übernehmen die Ortsstraßen, die der Baustein mitbringt.
+  **Erste Fassung ließ die Häuser ausweichen** – das kostete 9 von 28 Gebäuden (ein Drittel der Ortschaft),
+  und nur 2 fanden überhaupt einen freien Platz. Verworfen.
+- **Offen, Datenfehler in den Bausteinen:** Sechs Ortsstraßen laufen durch ein Gebäude **ihres eigenen
+  Bausteins** – `DA_Settlement_Plattenbau` (3x Plattenbau), `DA_Settlement_Village` (Apartment),
+  `DA_Settlement_Station` (Warehouse), `DA_Settlement_Checkpoint` (Greenhouse). Der Test
+  `MilSim.Core.SettlementBlockFootprints` meldet sie namentlich. Zu ändern sind die **Daten** (Versatz der
+  Straße oder des Hauses in `create_settlement_content.py` bzw. `create_structures2_content.py`), danach das
+  Skript im Editor erneut laufen lassen.
+- **Offen:** 11 von 26 Straßenenden hängen frei (kein Anschluss in 20 m, nicht am Kartenrand). Das ist das
+  Straßennetz des Generators selbst (Spannbaum plus Zusatzkanten) und noch nicht angefasst.
+
 **Was daran zusammenhängt:** S3-4 und S3-5 haben vermutlich **eine** Ursache – ein Navmesh, das nur um die
 Rufer herum entsteht. Das ist kein Fehler des Streamings (es soll so sein), sondern einer der Annahme: Bauen,
 Wegsuche und Wasserumgehung verlassen sich darauf, dass überall ein Navmesh liegt. Das ist zuerst zu messen –

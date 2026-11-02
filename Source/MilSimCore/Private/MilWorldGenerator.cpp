@@ -3,6 +3,7 @@
 #include "MilGridPath.h"
 #include "MilSettlement.h"
 #include "MilStructure.h"
+#include "MilSimLog.h"
 
 namespace MilSim::WorldGen
 {
@@ -892,6 +893,100 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 					++Report.Bridges;
 				}
 			}
+		}
+	}
+	// 5. Strassen, die durch Gebaeude laufen (Spieltest-Befund S3-7). Die Ortschaften stehen zuerst, die
+	// Verbindungsstrassen werden danach gelegt - und das Kostenfeld der Wegsuche rechnet in Zellen von
+	// 100 m, kann einem einzelnen Haus also gar nicht ausweichen. Gemessen auf einer erzeugten Welt:
+	// 3 von 28 Gebaeuden hatten eine Strassenmittellinie im Grundriss, nach Strassenklasse 6 Treffer von
+	// Landstrassen und 3 von Ortsstrassen.
+	//
+	// Zwei verschiedene Fehler, zwei Antworten:
+	//  - **Landstrasse durch das Dorf:** Sie endet jetzt am ersten Haus. Genau das tut eine Landstrasse
+	//    auch in Wirklichkeit - im Ort uebernehmen die Ortsstrassen, die der Baustein mitbringt. Erste
+	//    Fassung liess stattdessen die **Haeuser** ausweichen: Das kostete 9 von 28 Gebaeuden, ein Drittel
+	//    der Ortschaft, und nur 2 davon fanden ueberhaupt einen freien Platz.
+	//  - **Ortsstrasse durch ihr eigenes Haus:** Das ist ein Datenfehler im Ortschaftsbaustein, kein
+	//    Ergebnis der Wegsuche. Er wird gezaehlt und gemeldet, aber hier nicht verbogen - geaendert gehoert
+	//    der Baustein (wie beim Reihenhaus-Versatz, der so gefunden wurde).
+	{
+		auto InsideAnyBuilding = [World](const FVector2D& At)
+		{
+			for (const FMilWorldStructure& Entry : World->Structures)
+			{
+				const UMilStructureDefinition* Definition = Entry.Definition.Get();
+				if (!Definition || Definition->GetSlots().IsEmpty())
+				{
+					continue;	// nur Gebaeude; durch Hecken und Zaeune darf die Strasse
+				}
+				if (MilSim::Structure::Contains(FVector(Entry.Location.X, Entry.Location.Y, 0.f), Entry.Yaw,
+					Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f))
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		int32 Trimmed = 0;
+		int32 BlockRoadHits = 0;
+		for (FMilWorldRoad& Road : World->Roads)
+		{
+			if (Road.RoadClass == 2)
+			{
+				// Ortsstrasse des Bausteins: nur zaehlen
+				for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+				{
+					if (InsideAnyBuilding(FMath::Lerp(Road.Points[k], Road.Points[k + 1], 0.5f)))
+					{
+						++BlockRoadHits;
+						break;
+					}
+				}
+				continue;
+			}
+			// Von beiden Enden nach innen laufen und am ersten Haus abschneiden
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				int32 Cut = INDEX_NONE;
+				const int32 Count = Road.Points.Num();
+				for (int32 n = 0; n + 1 < Count; ++n)
+				{
+					const int32 k = Side == 0 ? n : Count - 2 - n;
+					const FVector2D& A = Road.Points[k];
+					const FVector2D& B = Road.Points[k + 1];
+					const float Length = static_cast<float>(FVector2D::Distance(A, B));
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 300.f));	// alle 3 m
+					bool bHit = false;
+					for (int32 j = 0; j <= Steps && !bHit; ++j)
+					{
+						bHit = InsideAnyBuilding(FMath::Lerp(A, B, static_cast<float>(j) / Steps));
+					}
+					if (bHit)
+					{
+						Cut = Side == 0 ? k : k + 1;
+						break;
+					}
+				}
+				if (Cut == INDEX_NONE)
+				{
+					continue;
+				}
+				if (Side == 0)
+				{
+					Road.Points.RemoveAt(0, Cut + 1, EAllowShrinking::No);
+				}
+				else
+				{
+					Road.Points.SetNum(Cut, EAllowShrinking::No);
+				}
+				++Trimmed;
+			}
+		}
+		World->Roads.RemoveAll([](const FMilWorldRoad& Road) { return Road.Points.Num() < 2; });
+		if (Trimmed > 0 || BlockRoadHits > 0)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Strassenenden am ersten Haus abgeschnitten; %d Ortsstrassen laufen durch ein Gebaeude des eigenen Bausteins"),
+				Trimmed, BlockRoadHits);
 		}
 	}
 	Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
