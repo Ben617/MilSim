@@ -112,3 +112,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Sichttest-Checkliste bestehen vollständig aus C++ und Markdown. Das reale Kartenpaket blieb unverändert.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen. Den Session-Overlay nicht in das statische Kartenpaket
   verschieben; seine Fiktionalitätsmarkierung und die Trennung von Verwaltungsgeometrie sind verbindlich.
+
+## 2026-11-02 – Konzept WK3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Das Konzept für Staaten und militärische Strukturen sowie Status und Roadmap sind reine
+  Markdown-Dokumentation.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen; insbesondere die Architekturgrenzen zwischen Kartenpaket,
+  Streitkräftepaket, dynamischer Session und späterem Battle-Package erhalten.

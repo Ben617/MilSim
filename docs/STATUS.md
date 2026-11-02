@@ -83,6 +83,14 @@ revisionierte Frontverschiebung verändern ausschließlich die Session. Der 50er
 Weltkartentests und die vollständige Suite mit 304/304 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt);
 Sichttest-Checkliste: `docs/WK2_M7_SIGHT_TEST.md`. Keine Binärassets geändert. WK2 ist damit abgeschlossen.
 
+**WK3 konzipiert 2026-11-02:** `docs/CONCEPT_WORLDMAP3.md` beschreibt WK3-M1 bis WK3-M7 für Version 0.5.2
+„Staaten und militärische Strukturen“. Kern sind ein separates quellengebundenes Streitkräftepaket, stabile
+Formation-IDs über Welt- und spätere Gefechtsauflösung, strategische Akteure, Division-/Brigade-/Bataillonsbäume,
+grober persistenter Soll-/Istzustand sowie eine begrenzte deterministische Zielverlegungs-KI. Die technische
+Abschlusslage verwendet standardmäßig zwei ausdrücklich fiktive Übungsstreitkräfte; reale Staatendaten und
+synthetische Truppenwerte bleiben sichtbar getrennt. Vor WK3-M1 stehen sechs Entscheidungen in §16; ohne Änderung
+gelten die dort empfohlenen Varianten.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

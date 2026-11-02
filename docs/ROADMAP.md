@@ -163,6 +163,13 @@ multimodaler Verkehr, 50 bedienbare Verbände, Sessionpersistenz und einen 500-V
 inhaltliche Weltkartenschritt ist Version 0.5.2 „Staaten und militärische Strukturen“; Umfang und Meilensteine
 müssen vor der Umsetzung als eigenes Konzept festgelegt werden.
 
+**Konzept 2026-11-02:** Die nächste Weltkartenphase ist als WK3-M1 bis WK3-M7 in
+`docs/CONCEPT_WORLDMAP3.md` ausgearbeitet. Sie führt strategische Akteure, ein quellengebundenes
+Streitkräftepaket, Division-/Brigade-/Bataillonshierarchien, groben persistenten Soll-/Istzustand und einen
+technischen Akteurscontroller ein. Politik, Ressourcenfluss, belastbare reale Einheitenwerte und Gefechtsübergang
+bleiben gemäß Versionsplan in 0.5.3 bis 0.5.6. Vor WK3-M1 sind die sechs Umfangsentscheidungen in §16 zu bestätigen;
+ohne Abweichung gelten die empfohlenen sicheren Standardannahmen.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
