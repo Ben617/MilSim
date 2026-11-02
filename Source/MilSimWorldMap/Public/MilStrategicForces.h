@@ -43,6 +43,10 @@ enum class EMilStrategicDomain : uint8
 UENUM(BlueprintType)
 enum class EMilStrategicEchelon : uint8
 {
+	Fireteam,
+	Squad,
+	Platoon,
+	Company,
 	Battalion,
 	Brigade,
 	Division
@@ -97,9 +101,12 @@ struct MILSIMWORLDMAP_API FMilForceStructureDefinition
 
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ShortName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Description;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDomain Domain = EMilStrategicDomain::Land;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Branch;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicEchelon Echelon = EMilStrategicEchelon::Battalion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName DoctrineRole;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName TacticalTemplateId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilForceStructureChild> Children;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;

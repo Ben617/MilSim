@@ -72,3 +72,15 @@ Paket; der Spielstand speichert nur Paket-ID/-Revision, `StructureDefinitionId` 
 Hauptstadtknoten. Es enthält keine reale Truppenlage und keine Namen amtierender Personen. Die generische
 Führungsrolle und die Zielprofilreferenz sind als `Derived` markiert. Tatsächliche Infrastrukturkontrolle bleibt
 im Sessionzustand und kann deshalb von Staatsgebiet und Verwaltungsgrenzen abweichen.
+
+Seit WK3-M3 enthält dasselbe Paket 91 normalisierte, ausdrücklich fiktive Sollgliederungen aus den vorhandenen
+taktischen Organisationsdaten. Sie werden ohne Laden oder Verändern der `.uasset`-Vorlagen erzeugt:
+
+```powershell
+python Scripts/Python/export_worldmap_force_structures.py
+python Scripts/Python/export_worldmap_force_structures.py --check
+```
+
+`worldmap_structure_overrides.json` ergänzt für ältere `existing`-Einträge ausschließlich die in der Quelle
+fehlende Ebene. Der Export prüft Kindreferenzen und Ebenenfolge; der C++-Validator prüft zusätzlich den gesamten
+Graphen und eindeutige taktische Template-IDs.

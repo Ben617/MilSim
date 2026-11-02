@@ -23,6 +23,29 @@ namespace
 		Complete.Add(Id);
 		return false;
 	}
+
+	bool HasStructureCycle(FName Id, const TMap<FName, TArray<FName>>& Children,
+		TSet<FName>& Visiting, TSet<FName>& Complete)
+	{
+		if (Complete.Contains(Id)) return false;
+		if (Visiting.Contains(Id)) return true;
+		Visiting.Add(Id);
+		if (const TArray<FName>* ChildIds = Children.Find(Id))
+		{
+			for (FName ChildId : *ChildIds)
+			{
+				if (HasStructureCycle(ChildId, Children, Visiting, Complete)) return true;
+			}
+		}
+		Visiting.Remove(Id);
+		Complete.Add(Id);
+		return false;
+	}
+
+	int32 EchelonRank(EMilStrategicEchelon Echelon)
+	{
+		return static_cast<int32>(Echelon);
+	}
 }
 
 FName FMilStrategicForcePackage::ResolveAlias(FName Id) const
@@ -128,23 +151,42 @@ bool FMilStrategicForcePackage::Validate(const FMilWorldMapDocument& Map, TArray
 	}
 
 	TSet<FName> StructureIds;
+	TSet<FName> TacticalTemplateIds;
 	for (const FMilForceStructureDefinition& Structure : Structures)
 	{
 		if (!HasStableNamespace(Structure.Id) || ObjectIds.Contains(Structure.Id) || Structure.DisplayName.IsEmpty()
-			|| !SourceIds.Contains(Structure.SourceId))
+			|| Structure.Branch.IsNone() || Structure.TacticalTemplateId.IsNone()
+			|| TacticalTemplateIds.Contains(Structure.TacticalTemplateId) || !SourceIds.Contains(Structure.SourceId))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Gliederungsdefinition: %s"), *Structure.Id.ToString()));
 		}
 		ObjectIds.Add(Structure.Id);
 		StructureIds.Add(Structure.Id);
+		TacticalTemplateIds.Add(Structure.TacticalTemplateId);
 	}
+	TMap<FName, TArray<FName>> StructureChildren;
 	for (const FMilForceStructureDefinition& Structure : Structures)
 	{
+		TArray<FName>& ChildIds = StructureChildren.FindOrAdd(Structure.Id);
 		for (const FMilForceStructureChild& Child : Structure.Children)
 		{
-			if (!StructureIds.Contains(ResolveAlias(Child.StructureId)) || Child.Count <= 0)
+			const FName ChildId = ResolveAlias(Child.StructureId);
+			const FMilForceStructureDefinition* ChildStructure = FindStructure(ChildId);
+			if (!ChildStructure || Child.Count <= 0 || ChildIds.Contains(ChildId)
+				|| EchelonRank(ChildStructure->Echelon) >= EchelonRank(Structure.Echelon))
 				OutErrors.Add(FString::Printf(TEXT("Gliederung %s besitzt ungueltiges Kind %s"),
 					*Structure.Id.ToString(), *Child.StructureId.ToString()));
+			ChildIds.Add(ChildId);
+		}
+	}
+	TSet<FName> StructureVisiting;
+	TSet<FName> StructureComplete;
+	for (FName StructureId : StructureIds)
+	{
+		if (HasStructureCycle(StructureId, StructureChildren, StructureVisiting, StructureComplete))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Zyklische Gliederungsdefinition bei %s"), *StructureId.ToString()));
+			break;
 		}
 	}
 

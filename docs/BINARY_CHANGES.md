@@ -140,3 +140,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   und Markdown.
 - **Merge-Hinweis:** Akteursfelder, Sessionformat 5 und `WK3_CentralEuropeForces.json` gemeinsam übernehmen.
   Infrastrukturkontrolle nicht als Besitzliste in Akteur oder Kartenregion verschieben.
+
+## 2026-11-02 – WK3-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_force_structures.py`; reines Python ohne Unreal-Editor.
+- **Warum:** Die vorhandenen taktischen Organisationsdaten werden als normalisierte JSON-Sollstrukturen für die
+  Weltkarte exportiert. Vorhandene `.uasset`-Templates werden nur über ihre stabile ID referenziert.
+- **Merge-Hinweis:** Exportskript, Override-Metadaten, `organizations.json`-SHA im Quellenmanifest, erweitertes
+  C++-Strukturmodell und generierten Strukturabschnitt gemeinsam übernehmen. Nach Konflikten den Export erneut
+  ausführen und mit `--check` prüfen; keine Organisations-Assets aus diesem Branch auswählen.

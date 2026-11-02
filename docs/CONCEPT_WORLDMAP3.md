@@ -333,7 +333,7 @@ Verbindliche automatische Prüfungen:
 |---|---|---|
 | **WK3-M1 Datenvertrag und Migration – umgesetzt 2026-11-02** | Streitkräftepaket, Quellen-/Qualitätsstatus, stabile IDs, Bindung an Kartenpaket, Sessionformat 4, WK2-Migration | synthetische Pakete laden; Fehler vollständig melden; WK2-Spielstand verlustfrei migrieren |
 | **WK3-M2 Strategische Akteure – umgesetzt 2026-11-02** | Staat/Koalition/Übungsseite, Hauptstadt, Führung, Steuerungsart, Ziel- und Profilreferenzen, abgeleitete Infrastrukturkontrolle | zehn Pilotstaaten als Akteure; Kontrolle bleibt von Staatsgebiet getrennt |
-| **WK3-M3 Gliederungsdefinitionen** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
+| **WK3-M3 Gliederungsdefinitionen – umgesetzt 2026-11-02** | normalisierte Sollstrukturen, Teilstreitkraft/Gattung/Ebene, Export aus `organizations.json`, taktische Template-Referenzen | reproduzierbarer Export; Hierarchie- und Referenzvalidator grün |
 | **WK3-M4 Persistente Streitkräftehierarchie** | tatsächliche Divisionen, Brigaden, Bataillone, Standorte, Eltern/Kinder, Aliase und Revisionsmodell | Baum ohne Zyklen; Karte und Hierarchie nutzen dieselben Formation-IDs |
 | **WK3-M5 Personal, Ausrüstung und Reserve** | grober Soll-/Istzustand, Hauptausrüstung, Ausbildung, Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung, zeitweilige Unterstellung | Zustandsänderungen und Roundtrip; fiktive/ungefähre Werte sichtbar |
 | **WK3-M6 Bedienung und technischer Akteurscontroller** | Akteurs-/Streitkräfteansicht, Filter/Suche, taktische Zeichen, Berechtigungen, deterministische Zielverlegung durch KI | Human/AI/Observer/Inactive geprüft; keine Diplomatie- oder Gefechtsauslösung |
@@ -369,6 +369,20 @@ Sessionformat 5. Kontrollierte Infrastruktur wird über die `ControllerStateId` 
 `FMilInfrastructureStatus`-Datensätze ermittelt. Ein Kontrollwechsel verändert deshalb weder Staats-ID noch
 Geometrie einer Verwaltungsregion. Nicht erlaubte Steuerungsarten, fehlende Akteurszustände und unpassende
 Zielprofile werden beim Ändern beziehungsweise Laden abgelehnt.
+
+### 13.3 Umsetzungsstand WK3-M3
+
+`export_worldmap_force_structures.py` überführt alle 91 Einträge aus `organizations.json` deterministisch in
+`FMilForceStructureDefinition`. Der Export erhält Anzeigename, Kurzname, Beschreibung, Gattung, Ebene,
+Doktrinrolle, Kind-Slots und die stabile `TacticalTemplateId`. Für ältere, bereits vorhandene Assets, deren
+Quellzeilen nur Katalogfelder enthalten, ergänzt eine getrennte textbasierte Override-Datei ausschließlich die
+fehlende Ebene. Der SHA-256 der Eingabe steht im Quellenmanifest; `--check` prüft den versionierten Export
+bytegenau und ohne Änderung von Unreal-Assets.
+
+Das Strukturmodell kennt Trupp, Gruppe, Zug, Kompanie, Bataillon, Brigade und Division. Der Validator verlangt
+eindeutige taktische Referenzen, vorhandene Kinder, positive Anzahlen, absteigende Ebenen und einen azyklischen
+Graphen. Diese Unterstrukturen sind Sollgliederungen; direkt bewegte Weltkartenformationen bleiben regulär auf
+Bataillonsebene oder höher.
 
 ## 14. Nicht Bestandteil von WK3
 

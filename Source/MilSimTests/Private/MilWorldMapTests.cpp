@@ -806,6 +806,76 @@ bool FMilWorldMapStrategicActorsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapForceStructuresTest, "MilSim.WorldMap.WK3.ForceStructures",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapForceStructuresTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("alle taktischen Organisationen wurden normalisiert"), Forces.Structures.Num(), 91);
+	TSet<FName> TacticalTemplates;
+	for (const FMilForceStructureDefinition& Structure : Forces.Structures)
+	{
+		TacticalTemplates.Add(Structure.TacticalTemplateId);
+		TestTrue(FString::Printf(TEXT("Gliederung %s besitzt Gattung, Ebene und taktische Referenz"),
+			*Structure.Id.ToString()), !Structure.Branch.IsNone() && !Structure.TacticalTemplateId.IsNone());
+	}
+	TestEqual(TEXT("jede Gliederung verweist auf genau eine taktische Vorlage"),
+		TacticalTemplates.Num(), Forces.Structures.Num());
+	const FMilForceStructureDefinition* Brigade = Forces.Structures.FindByPredicate(
+		[](const FMilForceStructureDefinition& Structure)
+		{
+			return Structure.TacticalTemplateId == TEXT("DA_Org_PzGrenBrig");
+		});
+	const FMilForceStructureDefinition* Battalion = Forces.Structures.FindByPredicate(
+		[](const FMilForceStructureDefinition& Structure)
+		{
+			return Structure.TacticalTemplateId == TEXT("DA_Org_PzGrenBtl");
+		});
+	TestTrue(TEXT("Brigade und Bataillon behalten ihre taktischen Template-Referenzen"), Brigade && Battalion
+		&& Brigade->Echelon == EMilStrategicEchelon::Brigade
+		&& Battalion->Echelon == EMilStrategicEchelon::Battalion
+		&& Brigade->Children.ContainsByPredicate([Battalion](const FMilForceStructureChild& Child)
+		{
+			return Battalion && Child.StructureId == Battalion->Id && Child.Count == 2;
+		}));
+
+	FMilStrategicForcePackage Broken = Forces;
+	FMilForceStructureDefinition* BrokenBrigade = Broken.Structures.FindByPredicate(
+		[](const FMilForceStructureDefinition& Structure)
+		{
+			return Structure.TacticalTemplateId == TEXT("DA_Org_PzGrenBrig");
+		});
+	if (BrokenBrigade)
+	{
+		FMilForceStructureChild Cycle;
+		Cycle.StructureId = BrokenBrigade->Id;
+		Cycle.Count = 1;
+		Cycle.Role = TEXT("Invalid");
+		BrokenBrigade->Children.Add(Cycle);
+	}
+	Broken.Structures[1].TacticalTemplateId = Broken.Structures[0].TacticalTemplateId;
+	Errors.Reset();
+	TestFalse(TEXT("Zyklus und doppelte taktische Referenz werden abgelehnt"), Broken.Validate(Map, Errors));
+	TestTrue(FString::Printf(TEXT("Strukturvalidator meldet Hierarchiefehler: %s"),
+		*FString::Join(Errors, TEXT("; "))), Errors.ContainsByPredicate([](const FString& Message)
+		{
+			return Message.Contains(TEXT("Zyklische Gliederungsdefinition"));
+		}));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

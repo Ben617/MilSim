@@ -102,6 +102,13 @@ statische Definition; `GetControlledInfrastructureIds` leitet Kontrolle aus den 
 `FMilInfrastructureStatus`-Datensätzen ab. Dadurch bleibt tatsächliche Kontrolle technisch und fachlich von
 anerkanntem Staatsgebiet und administrativer Geometrie getrennt.
 
+WK3-M3: `Scripts/Python/export_worldmap_force_structures.py` liest die vorhandene textbasierte
+`organizations.json` ohne Unreal-Editor und ersetzt ausschließlich den Strukturabschnitt des WK3-Pakets. Das
+Quellenmanifest bindet den Eingabe-SHA-256; `--check` baut dasselbe JSON im Speicher erneut auf und vergleicht es
+bytegenau. `FMilForceStructureDefinition` bildet Ebenen von Trupp bis Division, Gattung, Doktrinrolle,
+Kind-Slots und die taktische Template-ID ab. Die Weltkarte lädt keine taktischen Assets. Der Paketvalidator prüft
+eindeutige Referenzen, absteigende Ebenen und einen azyklischen Strukturgraphen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

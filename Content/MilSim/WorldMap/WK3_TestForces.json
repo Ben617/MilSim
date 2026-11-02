@@ -73,9 +73,12 @@
     {
       "id": "structure:exercise:mechanized-battalion",
       "displayName": "Fiktives mechanisiertes Uebungsbataillon",
+      "shortName": "UebMechBtl",
+      "description": "Synthetische technische Testgliederung.",
       "domain": "Land",
       "branch": "Mechanized",
       "echelon": "Battalion",
+      "doctrineRole": "Maneuver",
       "tacticalTemplateId": "DA_Org_PzGrenBtl",
       "children": [],
       "dataQuality": "Fictional",
@@ -84,9 +87,12 @@
     {
       "id": "structure:exercise:mechanized-brigade",
       "displayName": "Fiktive mechanisierte Uebungsbrigade",
+      "shortName": "UebMechBrig",
+      "description": "Synthetische technische Testgliederung.",
       "domain": "Land",
       "branch": "Mechanized",
       "echelon": "Brigade",
+      "doctrineRole": "Maneuver",
       "tacticalTemplateId": "DA_Org_PzGrenBrig",
       "children": [
         {

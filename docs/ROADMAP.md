@@ -181,6 +181,12 @@ Führungsreferenzen, erlaubte Steuerungsarten und dynamische Akteurszustände si
 wird aus der Session abgeleitet. Als Nächstes folgt WK3-M3 „Gliederungsdefinitionen“ mit einem reproduzierbaren,
 textbasierten Export der vorhandenen taktischen Organisationsvorlagen.
 
+**Umsetzung 2026-11-02:** WK3-M3 „Gliederungsdefinitionen“ ist abgeschlossen. Alle 91 taktischen
+Organisationsvorlagen besitzen eine normalisierte, reproduzierbar exportierte Weltkarten-Sollstruktur mit
+geprüfter Hierarchie und stabiler Template-Referenz. Als Nächstes folgt WK3-M4 „Persistente
+Streitkräftehierarchie“ mit tatsächlichen fiktiven Divisionen, Brigaden und Bataillonen, Standorten und
+revisionierbaren Identitäten.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

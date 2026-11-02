@@ -109,6 +109,14 @@ Infrastrukturzustand abgeleitet; ein geprüfter Kontrollwechsel lässt Verwaltun
 unverändert. Build und 3/3 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M3 –
 Gliederungsdefinitionen.
 
+**WK3-M3 abgeschlossen 2026-11-02 – Gliederungsdefinitionen:** Ein reines Python-Werkzeug exportiert alle 91
+vorhandenen taktischen Organisationsvorlagen reproduzierbar in normalisierte Weltkarten-Sollstrukturen. Gattung,
+Ebene von Trupp bis Brigade, Doktrinrolle, Kinder und stabile `TacticalTemplateId` bleiben erhalten; der
+Eingabe-SHA-256 lautet `F7F123562D3FC925093F536277F8F3846EC6DB37050E32A1815AD799438A651D`.
+`--check` bestätigt einen byteidentischen aktuellen Export. Der C++-Validator lehnt Zyklen, nicht absteigende
+Ebenen, fehlende Kinder und doppelte taktische Referenzen ab. Build und 4/4 gezielte WK3-Tests sind grün. Keine
+Binärassets geändert. Nächster Schritt: WK3-M4 – persistente Streitkräftehierarchie.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
