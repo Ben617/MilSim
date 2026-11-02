@@ -39,6 +39,19 @@ namespace
 		}
 		return false;
 	}
+
+	FMilGeoPolygon MakeRectangle(const FMilGeoCoordinate& Center, double HalfLatitude, double HalfLongitude)
+	{
+		FMilGeoPolygon Polygon;
+		Polygon.Outer.Points = {
+			FMilGeoCoordinate(Center.Latitude - HalfLatitude, Center.Longitude - HalfLongitude),
+			FMilGeoCoordinate(Center.Latitude - HalfLatitude, Center.Longitude + HalfLongitude),
+			FMilGeoCoordinate(Center.Latitude + HalfLatitude, Center.Longitude + HalfLongitude),
+			FMilGeoCoordinate(Center.Latitude + HalfLatitude, Center.Longitude - HalfLongitude),
+			FMilGeoCoordinate(Center.Latitude - HalfLatitude, Center.Longitude - HalfLongitude)
+		};
+		return Polygon;
+	}
 }
 
 void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 FormationCount)
@@ -89,6 +102,140 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	}
 }
 
+int32 FMilWorldMapSession::InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount,
+	int32 MaximumOrders)
+{
+	Initialize(Map, FormationCount);
+	TSet<FName> ConnectedNodeSet;
+	for (const FMilTransportLink& Link : Map.TransportLinks)
+	{
+		if (Link.bBlocked || !Map.FindNode(Link.FromNodeId) || !Map.FindNode(Link.ToNodeId)) continue;
+		ConnectedNodeSet.Add(Link.FromNodeId);
+		if (Link.bBidirectional) ConnectedNodeSet.Add(Link.ToNodeId);
+	}
+	TArray<FName> ConnectedNodes = ConnectedNodeSet.Array();
+	ConnectedNodes.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	if (!ConnectedNodes.IsEmpty())
+	{
+		for (int32 Index = 0; Index < Formations.Num(); ++Index)
+		{
+			FMilStrategicFormation& Formation = Formations[Index];
+			const FMilInfrastructureNode* Node = Map.FindNode(ConnectedNodes[Index % ConnectedNodes.Num()]);
+			if (!Node) continue;
+			Formation.Position = Node->Position;
+			Formation.CurrentNodeId = Node->Id;
+			const FMilWorldMapRegion* Region = Map.FindRegion(Node->RegionId);
+			Formation.StateId = Region ? Region->StateId : NAME_None;
+		}
+	}
+	AddFictionalTrainingOverlay(Map);
+	const int32 IssuedOrders = IssuePilotOrders(Map, MaximumOrders);
+	if (!Map.TransportLinks.IsEmpty())
+	{
+		SetInfrastructureCondition(Map, Map.TransportLinks[0].Id, true, EMilInfrastructureCondition::Restricted,
+			0.65, 18.0, TEXT("Fiktive WK2-Uebung: eingeschraenkter Verkehrskorridor"));
+	}
+	return IssuedOrders;
+}
+
+int32 FMilWorldMapSession::IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders)
+{
+	int32 Issued = 0;
+	const int32 Limit = FMath::Min(FMath::Max(0, MaximumOrders), Formations.Num());
+	for (int32 FormationIndex = 0; FormationIndex < Formations.Num() && Issued < Limit; ++FormationIndex)
+	{
+		FMilStrategicFormation& Formation = Formations[FormationIndex];
+		for (int32 Offset = 0; Offset < Map.TransportLinks.Num(); ++Offset)
+		{
+			const FMilTransportLink& Link = Map.TransportLinks[(FormationIndex + Offset) % Map.TransportLinks.Num()];
+			if (Link.bBlocked) continue;
+			FName Destination = NAME_None;
+			if (Link.FromNodeId == Formation.CurrentNodeId) Destination = Link.ToNodeId;
+			else if (Link.bBidirectional && Link.ToNodeId == Formation.CurrentNodeId) Destination = Link.FromNodeId;
+			if (!Destination.IsNone() && IssueMove(Map, Formation.Id, Destination, Link.Mode))
+			{
+				++Issued;
+				break;
+			}
+		}
+	}
+	return Issued;
+}
+
+bool FMilWorldMapSession::AddFictionalTrainingOverlay(const FMilWorldMapDocument& Map, FString* OutError)
+{
+	if (!TerritorialClaims.IsEmpty() || !ControlAreas.IsEmpty() || !FrontLines.IsEmpty()) return true;
+	const FMilWorldMapRegion* Region = Map.FindRegion(TEXT("region:de:de-by"));
+	if (!Region)
+	{
+		Region = Map.Regions.FindByPredicate([](const FMilWorldMapRegion& Candidate)
+		{
+			return Candidate.AdministrativeLevel == 1 && !Candidate.Polygons.IsEmpty();
+		});
+	}
+	if (!Region)
+	{
+		if (OutError) *OutError = TEXT("Kein geeignetes Pilotgebiet fuer die fiktive Uebungslage");
+		return false;
+	}
+	const FMilWorldMapState* SideA = Map.FindState(Region->StateId);
+	const FMilWorldMapState* SideB = Map.States.FindByPredicate([SideA](const FMilWorldMapState& Candidate)
+	{
+		return SideA && Candidate.Id != SideA->Id;
+	});
+	if (!SideA || !SideB)
+	{
+		if (OutError) *OutError = TEXT("Fiktive Uebungslage benoetigt zwei Pilotstaaten");
+		return false;
+	}
+
+	const FMilGeoCoordinate Center = Region->LabelPosition();
+	const FMilGeoPolygon TrainingArea = MakeRectangle(Center, 0.55, 0.75);
+	FMilTerritorialClaim& Claim = TerritorialClaims.AddDefaulted_GetRef();
+	Claim.Id = TEXT("claim:fictional:wk2-regional-slice");
+	Claim.DisplayName = TEXT("Fiktiver Uebungsanspruch WK2");
+	Claim.ClaimantStateId = SideA->Id;
+	Claim.SubjectRegionId = Region->Id;
+	Claim.Polygons.Add(TrainingArea);
+	Claim.Revision = 1;
+	Claim.bFictionalScenario = true;
+	Claim.SourceId = Region->SourceId;
+
+	FMilControlArea& Control = ControlAreas.AddDefaulted_GetRef();
+	Control.Id = TEXT("control:fictional:wk2-regional-slice");
+	Control.DisplayName = TEXT("Fiktive Uebungskontrolle WK2");
+	Control.ControllerStateId = SideB->Id;
+	Control.Polygons.Add(MakeRectangle(FMilGeoCoordinate(Center.Latitude, Center.Longitude - 0.30), 0.45, 0.35));
+	Control.Revision = 1;
+	Control.bFictionalScenario = true;
+
+	FMilFrontLine& Front = FrontLines.AddDefaulted_GetRef();
+	Front.Id = TEXT("front:fictional:wk2-regional-slice");
+	Front.SideAStateId = SideA->Id;
+	Front.SideBStateId = SideB->Id;
+	Front.Points = {
+		FMilGeoCoordinate(Center.Latitude - 0.65, Center.Longitude),
+		Center,
+		FMilGeoCoordinate(Center.Latitude + 0.65, Center.Longitude)
+	};
+	Front.ContestedWidthKm = 18.0;
+	Front.Revision = 1;
+
+	auto AddInitialRevision = [this](FName ObjectId, EMilBoundaryLayer Layer)
+	{
+		FMilBoundaryRevision& Revision = BoundaryRevisions.AddDefaulted_GetRef();
+		Revision.ObjectId = ObjectId;
+		Revision.Layer = Layer;
+		Revision.Revision = 1;
+		Revision.EffectiveAt = CurrentTime;
+		Revision.Reason = TEXT("Fiktive Uebungslage fuer den regionalen WK2-Vertical-Slice");
+	};
+	AddInitialRevision(Claim.Id, EMilBoundaryLayer::TerritorialClaim);
+	AddInitialRevision(Control.Id, EMilBoundaryLayer::ControlArea);
+	AddInitialRevision(Front.Id, EMilBoundaryLayer::FrontLine);
+	return true;
+}
+
 bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const
 {
 	OutErrors.Reset();
@@ -109,6 +256,19 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, TArray<FStri
 		{
 			OutErrors.Add(FString::Printf(TEXT("Bewegter Verband %s ohne gueltigen Auftrag"), *Formation.Id.ToString()));
 		}
+	}
+	TSet<FName> FrontIds;
+	for (const FMilFrontLine& Front : FrontLines)
+	{
+		bool bCoordinatesValid = Front.Points.Num() >= 2;
+		for (const FMilGeoCoordinate& Point : Front.Points) bCoordinatesValid &= Point.IsValid();
+		if (Front.Id.IsNone() || FrontIds.Contains(Front.Id) || !Map.FindState(Front.SideAStateId)
+			|| !Map.FindState(Front.SideBStateId) || Front.SideAStateId == Front.SideBStateId
+			|| !bCoordinatesValid || Front.ContestedWidthKm < 0.0)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Session-Front: %s"), *Front.Id.ToString()));
+		}
+		FrontIds.Add(Front.Id);
 	}
 	TSet<FName> ClaimIds;
 	for (const FMilTerritorialClaim& Claim : TerritorialClaims)
@@ -336,6 +496,25 @@ bool FMilWorldMapSession::MoveControlPoint(FName ControlAreaId, int32 PolygonInd
 	Revision.ObjectId = Area->Id;
 	Revision.Layer = EMilBoundaryLayer::ControlArea;
 	Revision.Revision = Area->Revision;
+	Revision.EffectiveAt = CurrentTime;
+	Revision.Reason = Reason;
+	return true;
+}
+
+bool FMilWorldMapSession::MoveFrontPoint(FName FrontId, int32 PointIndex,
+	const FMilGeoCoordinate& NewPosition, const FString& Reason)
+{
+	FMilFrontLine* Front = FrontLines.FindByPredicate([FrontId](const FMilFrontLine& Candidate)
+	{
+		return Candidate.Id == FrontId;
+	});
+	if (!Front || !Front->Points.IsValidIndex(PointIndex) || !NewPosition.IsValid()) return false;
+	Front->Points[PointIndex] = NewPosition;
+	++Front->Revision;
+	FMilBoundaryRevision& Revision = BoundaryRevisions.AddDefaulted_GetRef();
+	Revision.ObjectId = Front->Id;
+	Revision.Layer = EMilBoundaryLayer::FrontLine;
+	Revision.Revision = Front->Revision;
 	Revision.EffectiveAt = CurrentTime;
 	Revision.Reason = Reason;
 	return true;

@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP2.md – WK2: Regionen und strategische Infrastruktur
 
-Stand: 2026-10-30, Branch `weltkarte`. Konzept nach Abschluss von WK-M1 bis WK-M9.
+Stand: 2026-11-02, Branch `weltkarte`. WK2-M1 bis WK2-M7 umgesetzt.
 
 ## 1. Ziel der Phase
 
@@ -241,7 +241,7 @@ Zoomstufe und sichtbarem Ausschnitt invalidiert. Kein Actor und kein Tick pro Ka
 | **WK2-M4 Strategische Infrastruktur – umgesetzt** | Orte, Häfen, Flugplätze, Depots, Brücken/Tunnel/Pässe; Import und Detailpanel | Knoten besitzen Herkunft, Typ, stabile ID und Regionsbezug; Entwicklerprüfung grün |
 | **WK2-M5 Multimodales Verkehrsnetz – umgesetzt** | gerichtete Straße/Bahn/Wasser-Kanten, Kapazität, Spurweite, Engstellen, dynamischer Zustand | Route reagiert deterministisch auf Sperre, Schaden, Moduswechsel und Umleitung |
 | **WK2-M6 Skalierbare Karte und Werkzeuge – umgesetzt** | räumlicher Index, Darstellungs-LOD, Labelpriorität, Layer, Suche, Paketvergleich und Importbericht | Bedienbudgets im Pilotgebiet; keine fachliche Abhängigkeit von technischen Kacheln |
-| **WK2-M7 Regionaler Daten-Vertical-Slice** | alle Ebenen gemeinsam, 50 Bedienverbände, 500er Lastfall, Persistenz und Dokumentation | Build; WK2-End-to-End-Test; vollständige `MilSim.`-Suite; dokumentierte Sichttest-Checkliste |
+| **WK2-M7 Regionaler Daten-Vertical-Slice – umgesetzt** | alle Ebenen gemeinsam, 50 Bedienverbände, 500er Lastfall, Persistenz und Dokumentation | Build; WK2-End-to-End-Test; vollständige `MilSim.`-Suite; dokumentierte Sichttest-Checkliste |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäre Unreal-Assets werden nur verwendet, wenn eine
 textbasierte oder skriptgenerierte Lösung sachlich ungeeignet ist; jede Binäränderung wird weiterhin in
@@ -387,4 +387,25 @@ Umgesetzt am 2026-11-02:
 - reproduzierbare Kennzahlen je Detailstufe einschließlich Fingerprint; im Pilotpaket gemessen:
   Laden `60,35 ms`, Indexabfrage `0,0156 ms`, Sichtbarkeits-/LOD-Planung `2,7132 ms`, Route `0,6711 ms`;
 - Build erfolgreich, 22/22 Weltkartentests und die vollständige Suite mit 302/302 Tests grün;
+- keine `.uasset`- oder `.umap`-Datei verändert.
+
+### WK2-M7 – Regionaler Daten-Vertical-Slice
+
+Umgesetzt am 2026-11-02:
+
+- der bedienbare Standardzustand verwendet das reale Mitteleuropa-Pilotpaket mit 50 strategischen Verbänden;
+- Verbände beginnen deterministisch an tatsächlich verbundenen Infrastrukturknoten statt an Testdatensatz-IDs;
+- 16 aktive Startaufträge verwenden die im jeweiligen Korridor vorhandenen Straßen-, Bahn- oder Wasserwege;
+- administrative Regionen, Seegebiete, anerkannte Grenzen, Infrastruktur, Verkehrsnetz und dynamischer
+  Sessionzustand werden gemeinsam dargestellt und geprüft;
+- ein ausdrücklich fiktiver und als solcher markierter Übungs-Overlay demonstriert Anspruch, Kontrolle und eine
+  freie Frontlinie, ohne das reale Paket oder seine Verwaltungsgeometrie zu verändern;
+- ein Verkehrskorridor beginnt eingeschränkt; die Änderung liegt nur im dynamischen Infrastrukturzustand;
+- das Frontwerkzeug schreibt revisioniert in die Session und nicht mehr in das statische Paket;
+- End-to-End-Test mit 50 Verbänden, 16 Aufträgen, Frontrevision und vollständigem JSON-Roundtrip;
+- Session-Roundtrip `26,04 ms`, ohne statische Regionen, Knoten, Verkehrswege oder anerkannte Grenzen zu duplizieren;
+- Lasttest auf dem realen 482-Kanten-Netz: 500 Verbände mit 500 Aufträgen, durchschnittlich `0,524 ms` je Tick
+  bei `< 2 ms` Budget;
+- Sichttest-Checkliste in `docs/WK2_M7_SIGHT_TEST.md` dokumentiert;
+- Build erfolgreich, 24/24 Weltkartentests und die vollständige Suite mit 304/304 Tests grün;
 - keine `.uasset`- oder `.umap`-Datei verändert.

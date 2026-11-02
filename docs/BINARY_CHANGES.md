@@ -102,3 +102,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   vollständig C++/Slate, Python, Markdown und JSON.
 - **Merge-Hinweis:** Nur Textdateien zusammenführen. Importskript und Importbericht gemeinsam übernehmen;
   technische Indexzellen niemals als fachliche Gebiete oder gespeicherten Sessionzustand mergen.
+
+## 2026-11-02 – WK2-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Arbeitsort:** isolierter Worktree `D:\MilSimClaude-Weltkarte`; der parallel verwendete Haupt-Worktree und
+  dessen Branch wurden nicht verändert.
+- **Warum:** regionaler Sessionaufbau, fiktiver Übungs-Overlay, 50-/500-Verbände-Abnahme, Persistenztests und
+  Sichttest-Checkliste bestehen vollständig aus C++ und Markdown. Das reale Kartenpaket blieb unverändert.
+- **Merge-Hinweis:** Nur Textdateien zusammenführen. Den Session-Overlay nicht in das statische Kartenpaket
+  verschieben; seine Fiktionalitätsmarkierung und die Trennung von Verwaltungsgeometrie sind verbindlich.

@@ -51,3 +51,8 @@ amtlichen Belastbarkeitsangaben.
 WK2-M6 baut beim Laden einen rein technischen, nicht serialisierten räumlichen Index auf. Dessen Zellen sind keine
 Regionen und besitzen weder politische noch militärische Bedeutung. Darstellungs-LOD, kollisionsgeprüfte Labels,
 Suche nach Name/stabiler ID/Quell-ID und Paketvergleich arbeiten auf den stabilen Fachobjekten des JSON-Pakets.
+
+WK2-M7 belässt das reale Paket ohne erfundene Ansprüche, Kontrolle oder Fronten. Die bedienbare Abschlussdemo fügt
+diese drei Ebenen ausschließlich als ausdrücklich fiktiven, gespeicherten Übungszustand hinzu. Die 50 Verbände und
+ihre Startaufträge werden deterministisch auf tatsächlich vorhandene Knoten und Kanten verteilt. Der Sichttest ist
+in `docs/WK2_M7_SIGHT_TEST.md` beschrieben.

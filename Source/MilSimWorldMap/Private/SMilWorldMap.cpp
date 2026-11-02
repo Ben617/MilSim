@@ -497,12 +497,11 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (Status.IsEmpty())
 	{
 		Status = Document.Validate(Errors)
-			? FString::Printf(TEXT("WK2-M5: %d Regionen, %d Infrastrukturknoten, %d Verkehrsverbindungen; Referenz %s."),
+			? FString::Printf(TEXT("WK2-M7: %d Regionen, %d Infrastrukturknoten, %d Verkehrsverbindungen; Referenz %s."),
 				Document.Regions.Num(), Document.InfrastructureNodes.Num(), Document.TransportLinks.Num(), *Document.ReferenceDate)
 			: FString::Join(Errors, TEXT("; "));
 	}
-	Session.Initialize(Document, Document.InfrastructureNodes.IsEmpty() ? 0 : 50);
-	if (!Document.InfrastructureNodes.IsEmpty()) IssueVerticalSliceOrders();
+	IssueVerticalSliceOrders();
 
 	ChildSlot
 	[
@@ -792,7 +791,11 @@ void SMilWorldMap::ShowImportReport()
 
 void SMilWorldMap::ShiftExampleFront()
 {
-	const FMilFrontLine* Front = Document.FindFrontLine(TEXT("Front.Sued"));
+	FMilFrontLine* Front = Session.FrontLines.FindByPredicate([](const FMilFrontLine& Candidate)
+	{
+		return Candidate.Id == TEXT("front:fictional:wk2-regional-slice");
+	});
+	if (!Front && !Session.FrontLines.IsEmpty()) Front = &Session.FrontLines[0];
 	if (!Front || Front->Points.Num() < 3)
 	{
 		Status = TEXT("Beispielfront fehlt oder ist ungueltig.");
@@ -800,11 +803,11 @@ void SMilWorldMap::ShiftExampleFront()
 	}
 	FMilGeoCoordinate NewMiddle = Front->Points[1];
 	NewMiddle.Latitude += 0.12;
-	if (Document.MoveFrontPoint(Front->Id, 1, NewMiddle))
+	const FName FrontId = Front->Id;
+	if (Session.MoveFrontPoint(FrontId, 1, NewMiddle, TEXT("Manuelle Verschiebung in der Weltkartenansicht")))
 	{
-		if (MapView.IsValid()) MapView->MoveFrontPoint(Front->Id, 1, NewMiddle);
-		Session.FrontLines = Document.FrontLines;
-		Front = Document.FindFrontLine(TEXT("Front.Sued"));
+		if (MapView.IsValid()) MapView->SetSessionData(Session);
+		Front = Session.FrontLines.FindByPredicate([FrontId](const FMilFrontLine& Candidate) { return Candidate.Id == FrontId; });
 		Status = FString::Printf(TEXT("Frontpunkt nach Norden verschoben; Revision %d. Verwaltungsgrenzen bleiben unveraendert."),
 			Front ? Front->Revision : -1);
 	}
@@ -874,24 +877,11 @@ void SMilWorldMap::ValidateSession()
 
 void SMilWorldMap::IssueVerticalSliceOrders()
 {
-	struct FExampleOrder
+	const int32 FormationCount = Document.InfrastructureNodes.IsEmpty() ? 0 : 50;
+	const int32 Orders = Session.InitializeRegionalSlice(Document, FormationCount, 16);
+	if (FormationCount > 0 && Document.PackageId == TEXT("package:central-europe-pilot"))
 	{
-		const TCHAR* Formation;
-		const TCHAR* Destination;
-	};
-	const FExampleOrder Orders[] =
-	{
-		{TEXT("Bn.001"), TEXT("FlugplatzOst")},
-		{TEXT("Bn.002"), TEXT("Oststadt")},
-		{TEXT("Bn.003"), TEXT("DepotSued")},
-		{TEXT("Bn.004"), TEXT("FlugplatzOst")},
-		{TEXT("Bn.010"), TEXT("MitteKnoten")},
-		{TEXT("Bn.013"), TEXT("HafenWest")},
-		{TEXT("Bn.022"), TEXT("Oststadt")},
-		{TEXT("Bn.040"), TEXT("Nordstadt")}
-	};
-	for (const FExampleOrder& Order : Orders)
-	{
-		Session.IssueMove(Document, Order.Formation, Order.Destination, EMilTransportMode::Road);
+		Status = FString::Printf(TEXT("WK2-M7: regionaler Vertical-Slice mit %d Verbaenden, %d Marschauftraegen und fiktiver Uebungslage."),
+			Session.Formations.Num(), Orders);
 	}
 }

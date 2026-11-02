@@ -79,6 +79,13 @@ reproduzierbare Sichtbarkeitskennzahlen, Suche nach stabiler ID/Quell-ID/Name, P
 JSON-Importberichts. `SMilWorldMapView` nutzt den Index nur für Culling und Auswahl; die Fachdaten bleiben
 unverändert im Paket beziehungsweise in der Session.
 
+WK2-M7: `FMilWorldMapSession::InitializeRegionalSlice` baut den bedienbaren regionalen Zustand ausschließlich
+aus stabilen IDs und vorhandenen Kanten des geladenen Pilotpakets auf. Verbände werden deterministisch auf
+verbundene Knoten verteilt; `IssuePilotOrders` wählt reproduzierbare, tatsächlich befahrbare Korridore. Der
+fiktive Übungsanspruch, die Übungskontrolle und die freie Übungsfront liegen nur in der Session und sind als
+fiktional markiert. `MoveFrontPoint` revisioniert Sessiongeometrie; das statische Paket bleibt unverändert.
+Persistiert werden Paketbindung und dynamischer Zustand, nicht Regionen, anerkannte Grenzen oder Verkehrsgraph.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

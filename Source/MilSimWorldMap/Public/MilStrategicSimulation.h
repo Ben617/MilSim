@@ -85,6 +85,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
+	int32 InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount = 50,
+		int32 MaximumOrders = 16);
+	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);
+	bool AddFictionalTrainingOverlay(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const;
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
@@ -95,6 +99,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	TArray<const FMilTerritorialClaim*> FindClaimsAt(const FMilGeoCoordinate& Position) const;
 	bool MoveControlPoint(FName ControlAreaId, int32 PolygonIndex, int32 PointIndex,
 		const FMilGeoCoordinate& NewPosition, const FString& Reason);
+	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition,
+		const FString& Reason);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

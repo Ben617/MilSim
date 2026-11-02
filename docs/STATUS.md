@@ -74,6 +74,15 @@ Sichtbarkeits-/LOD-Planung `2,7132 ms`, Route `0,6711 ms`; LOD-Umfang Welt/Regio
 vollständige reguläre Suite mit 302/302 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt).
 Keine Binärassets geändert. Nächster Schritt: WK2-M7.
 
+**WK2-M7 abgeschlossen 2026-11-02:** regionaler End-to-End-Slice auf dem realen Mitteleuropa-Paket mit 50
+bedienbaren Verbänden, 16 deterministischen Startaufträgen, allen statischen Kartenebenen und einem ausdrücklich
+fiktiven Session-Overlay für Anspruch, Kontrolle und freie Front. Ein eingeschränkter Verkehrskorridor und die
+revisionierte Frontverschiebung verändern ausschließlich die Session. Der 50er Persistenz-Roundtrip dauert
+`26,04 ms` und dupliziert keine statischen Regionen, Knoten, Verkehrswege oder anerkannten Grenzen. Der reale
+500-Verbände-/500-Aufträge-Lastfall erreicht `0,524 ms` je Tick bei `< 2 ms` Budget. Build, 24/24
+Weltkartentests und die vollständige Suite mit 304/304 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt);
+Sichttest-Checkliste: `docs/WK2_M7_SIGHT_TEST.md`. Keine Binärassets geändert. WK2 ist damit abgeschlossen.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

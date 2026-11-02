@@ -827,4 +827,119 @@ bool FMilWorldMapImportReportTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRegionalVerticalSliceTest, "MilSim.WorldMap.WK2.RegionalVerticalSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRegionalVerticalSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	TestTrue(TEXT("reales Pilotpaket bringt Verwaltung, See, anerkannte Grenzen, Infrastruktur und Verkehr zusammen"),
+		Document.States.Num() == 10 && Document.Regions.Num() == 218 && Document.SeaAreas.Num() == 9
+		&& Document.RecognizedBoundaries.Num() == 434 && Document.InfrastructureNodes.Num() == 249
+		&& Document.TransportLinks.Num() == 482);
+
+	const FMilWorldMapRegion* TrainingRegion = Document.FindRegion(TEXT("region:de:de-by"));
+	TestNotNull(TEXT("stabile Pilotregion fuer die fiktive Uebungslage vorhanden"), TrainingRegion);
+	const int32 OriginalRegionPointCount = TrainingRegion && TrainingRegion->OuterRing(0)
+		? TrainingRegion->OuterRing(0)->Num() : 0;
+	const FMilGeoCoordinate OriginalRegionPoint = TrainingRegion && TrainingRegion->OuterRing(0)
+		&& !TrainingRegion->OuterRing(0)->IsEmpty() ? (*TrainingRegion->OuterRing(0))[0] : FMilGeoCoordinate();
+
+	FMilWorldMapSession Session;
+	const int32 IssuedOrders = Session.InitializeRegionalSlice(Document, 50, 16);
+	TestEqual(TEXT("regionaler Schnitt enthaelt 50 bedienbare Verbaende"), Session.Formations.Num(), 50);
+	TestEqual(TEXT("16 reproduzierbare Auftraege verwenden reale Pilotkanten"), IssuedOrders, 16);
+	TestEqual(TEXT("Session enthaelt Zustand fuer alle Anlagen und Kanten"), Session.InfrastructureStates.Num(),
+		Document.InfrastructureNodes.Num() + Document.TransportLinks.Num());
+	TestTrue(TEXT("Anspruch, Kontrolle und Front sind ausschliesslich als fiktiver Session-Overlay vorhanden"),
+		Session.TerritorialClaims.Num() == 1 && Session.TerritorialClaims[0].bFictionalScenario
+		&& Session.ControlAreas.Num() == 1 && Session.ControlAreas[0].bFictionalScenario
+		&& Session.FrontLines.Num() == 1 && Document.TerritorialClaims.IsEmpty()
+		&& Document.ControlAreas.IsEmpty() && Document.FrontLines.IsEmpty());
+	TestTrue(TEXT("ein Verkehrskorridor beginnt als dynamisch eingeschraenkt"),
+		Session.FindInfrastructureStatus(Document.TransportLinks[0].Id, true)
+		&& Session.FindInfrastructureStatus(Document.TransportLinks[0].Id, true)->Condition == EMilInfrastructureCondition::Restricted);
+
+	int32 Moving = 0;
+	TSet<FName> RepresentedStates;
+	for (const FMilStrategicFormation& Formation : Session.Formations)
+	{
+		Moving += Formation.MovementState == EMilStrategicMovementState::Moving;
+		RepresentedStates.Add(Formation.StateId);
+	}
+	TestEqual(TEXT("alle ausgegebenen Auftraege sind aktiv"), Moving, IssuedOrders);
+	TestTrue(TEXT("Verbaende sind ueber mehrere Staaten des Pilotgebiets verteilt"), RepresentedStates.Num() >= 3);
+
+	FMilFrontLine& Front = Session.FrontLines[0];
+	FMilGeoCoordinate ShiftedPoint = Front.Points[1];
+	ShiftedPoint.Longitude += 0.1;
+	TestTrue(TEXT("freie Frontlinie wird im Sessionzustand revisioniert verschoben"),
+		Session.MoveFrontPoint(Front.Id, 1, ShiftedPoint, TEXT("M7-End-to-End-Test")));
+	TestEqual(TEXT("Frontrevision erhoeht"), Session.FrontLines[0].Revision, 2);
+	TestEqual(TEXT("Verwaltungsbreite bleibt unveraendert"),
+		Document.FindRegion(TEXT("region:de:de-by"))->OuterRing(0)->Num(), OriginalRegionPointCount);
+	TestTrue(TEXT("Verwaltungskoordinate bleibt unveraendert"),
+		(*Document.FindRegion(TEXT("region:de:de-by"))->OuterRing(0))[0].Latitude == OriginalRegionPoint.Latitude
+		&& (*Document.FindRegion(TEXT("region:de:de-by"))->OuterRing(0))[0].Longitude == OriginalRegionPoint.Longitude);
+
+	Session.AdvanceHours(Document, 0.25);
+	TArray<FString> ValidationErrors;
+	const bool bSessionValid = Session.Validate(Document, ValidationErrors);
+	TestTrue(FString::Printf(TEXT("kombinierter Sessionzustand bleibt gueltig: %s"),
+		*FString::Join(ValidationErrors, TEXT("; "))), bSessionValid);
+
+	FString Json;
+	FMilWorldMapSession Restored;
+	const double PersistenceStart = FPlatformTime::Seconds();
+	const bool bSaved = Session.ToJsonString(Json, &Error);
+	const bool bLoaded = bSaved && FMilWorldMapSession::FromJsonString(Json, Document, Restored, &Error);
+	const double PersistenceMs = (FPlatformTime::Seconds() - PersistenceStart) * 1000.0;
+	TestTrue(FString::Printf(TEXT("Session-Roundtrip erfolgreich: %s"), *Error), bLoaded);
+	TestTrue(FString::Printf(TEXT("Session-Speichern/Laden unter 1 s: %.2f ms"), PersistenceMs), PersistenceMs < 1000.0);
+	TestTrue(TEXT("Session dupliziert keine statischen Regionen, Knoten, Verkehrswege oder anerkannten Grenzen"),
+		!Json.Contains(TEXT("\"regions\"")) && !Json.Contains(TEXT("\"infrastructureNodes\""))
+		&& !Json.Contains(TEXT("\"transportLinks\"")) && !Json.Contains(TEXT("\"recognizedBoundaries\"")));
+	TestTrue(TEXT("50 Verbaende und alle dynamischen Layer ueberstehen den Roundtrip"),
+		Restored.Formations.Num() == 50 && Restored.TerritorialClaims.Num() == 1
+		&& Restored.ControlAreas.Num() == 1 && Restored.FrontLines.Num() == 1
+		&& Restored.InfrastructureStates.Num() == Session.InfrastructureStates.Num());
+	AddInfo(FString::Printf(TEXT("WK2-M7 Vertical Slice: 50 formations, %d orders, persistence %.2f ms"),
+		IssuedOrders, PersistenceMs));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRegionalScaleTest, "MilSim.WorldMap.WK2.RegionalScale",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRegionalScaleTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Document;
+	FString Error;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Document, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	const int32 IssuedOrders = Session.InitializeRegionalSlice(Document, 500, 500);
+	TestEqual(TEXT("500 Lastverbaende erhalten reale Pilotauftraege"), IssuedOrders, 500);
+	const double Start = FPlatformTime::Seconds();
+	for (int32 Step = 0; Step < 100; ++Step) Session.AdvanceHours(Document, 0.001);
+	const double AverageTickMs = (FPlatformTime::Seconds() - Start) * 1000.0 / 100.0;
+	AddInfo(FString::Printf(TEXT("WK2-M7 regional tick: 500 formations on pilot network, average %.3f ms"), AverageTickMs));
+	TestTrue(FString::Printf(TEXT("500 Verbaende unter 2 ms je regionalem Tick: %.3f ms"), AverageTickMs),
+		AverageTickMs < 2.0);
+	TArray<FString> Errors;
+	TestTrue(TEXT("regionaler Lastzustand bleibt gueltig"), Session.Validate(Document, Errors));
+	return true;
+}
+
 #endif

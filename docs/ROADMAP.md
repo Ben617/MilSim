@@ -156,6 +156,13 @@ Weltkarten-Vertical-Slice WK-M1 bis WK-M9 ist auf Branch `weltkarte` umgesetzt. 
 WK2-M1 bis WK2-M7 für Version 0.5.1 konzipiert (`docs/CONCEPT_WORLDMAP2.md`): reale Regionen, getrennte Grenz-,
 Anspruchs- und Kontrolllayer, strategische Infrastruktur, Importpipeline und skalierbare Darstellung.
 
+**Aktualisierung 2026-11-02:** WK2-M1 bis WK2-M7 sind auf Branch `weltkarte` umgesetzt. Version 0.5.1 besitzt
+damit einen regionalen technischen Daten-Vertical-Slice für Deutschland und seine direkten Nachbarstaaten:
+reproduzierbarer Import, getrennte Verwaltungs-/Grenz-/Anspruchs-/Kontrollebenen, strategische Infrastruktur,
+multimodaler Verkehr, 50 bedienbare Verbände, Sessionpersistenz und einen 500-Verbände-Lastfall. Der nächste
+inhaltliche Weltkartenschritt ist Version 0.5.2 „Staaten und militärische Strukturen“; Umfang und Meilensteine
+müssen vor der Umsetzung als eigenes Konzept festgelegt werden.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

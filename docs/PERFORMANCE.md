@@ -41,6 +41,19 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Stand der Budgets (WK2-M7 regionaler Vertical-Slice, 2026-11-02)
+
+Gemessen im Development-Editor-Build auf dem realen Mitteleuropa-Pilotpaket mit 249 Knoten und 482 Kanten:
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| strategischer Tick mit 500 Verbänden und 500 aktiven Pilotaufträgen | `< 2 ms` im Mittel | **0,524 ms** |
+| 50-Verbände-Session serialisieren, deserialisieren und validieren | `< 1.000 ms` | **26,04 ms** |
+
+Der Session-Roundtrip enthält Anspruch, Kontrolle, Front, Infrastrukturzustände, Revisionen, Verbände, Aufträge
+und Ereignisse. Statische Regionen, Infrastrukturknoten, Verkehrswege und anerkannte Grenzen werden nicht
+dupliziert. Testnamen: `MilSim.WorldMap.WK2.RegionalScale` und `MilSim.WorldMap.WK2.RegionalVerticalSlice`.
+
 ## Stand der Budgets (WK2-M6 skalierbare Weltkarte, 2026-11-02)
 
 Headless-Abnahme des realen Mitteleuropa-Pilotpakets im Development-Editor-Build. Der Automationstest wiederholt
