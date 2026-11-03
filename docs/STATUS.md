@@ -176,6 +176,15 @@ Beziehungsdarstellung folgt in WK4-M3. Speichern/Laden/Prüfen bindet alle drei 
 34/34 Weltkartentests sind grün. Sichttest: `docs/WK4_M2_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
 Schritt: WK4-M3 – Beziehungen und Spannungen.
 
+**WK4-M3 abgeschlossen 2026-11-03 – Beziehungen und Spannungen:** Friedens-/Konfliktlage, Haltung sowie
+bekannte Vertrauens-, Spannungs- und Bedrohungswerte werden ausschließlich über einen autorisierten Sessionbefehl
+geändert. Human und KI sind erlaubt; Observer, Inactive, falsche Akteure, ungültige Werte und vorgezogene Kriegs-/
+Waffenstillstandsübergänge werden abgelehnt. Jede Annahme erzeugt eine lückenlos validierte Revision mit Ursache.
+Die linke Beziehungsmatrix sowie die rechten Beziehungs- und Spannungsoverlays lesen denselben Sessionzustand und
+ändern weder Verwaltungsgrenzen noch erzeugen sie politische Polygone oder Hexfelder. Build, 3/3 WK4-Tests und
+35/35 Weltkartentests sind grün. Sichttest: `docs/WK4_M3_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
+Schritt: WK4-M4 – Verträge und Zugangsrechte.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

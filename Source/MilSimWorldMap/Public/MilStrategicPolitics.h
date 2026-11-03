@@ -141,6 +141,32 @@ struct MILSIMWORLDMAP_API FMilDiplomaticRelationState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
 };
 
+// Unveraenderlicher Nachweis einer geprueften Beziehungsrevision. Die Session haelt die
+// aktuelle Matrix getrennt von dieser Historie, damit Overlays nie den Zustand erzeugen.
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticRelationChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticFormalState PreviousFormalState = EMilDiplomaticFormalState::Peace;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticFormalState NewFormalState = EMilDiplomaticFormalState::Peace;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticAttitude PreviousAttitude = EMilDiplomaticAttitude::Neutral;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticAttitude NewAttitude = EMilDiplomaticAttitude::Neutral;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPreviousMetricsKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bNewMetricsKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double PreviousTrust = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double NewTrust = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double PreviousTension = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double NewTension = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double PreviousThreat = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double NewThreat = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilDiplomaticAgreementState
 {
@@ -184,3 +210,5 @@ struct MILSIMWORLDMAP_API FMilPoliticalEvent
 
 MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticFormalState State);
 MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticAttitude Attitude);
+MILSIMWORLDMAP_API FLinearColor MilDiplomaticRelationColor(
+	const FMilDiplomaticRelationState& Relation, bool bTensionOverlay);

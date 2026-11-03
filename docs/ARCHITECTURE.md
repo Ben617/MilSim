@@ -149,6 +149,13 @@ Arbeitsdock, die Karte flexibel in der Mitte und ausschließlich Darstellungs-Ov
 ändern nur booleschen View-Zustand im `SMilWorldMapView`; sie erhalten keinen veränderlichen Sessionzugriff.
 `ResolveActorForSelection` vereinheitlicht Formations-, Regions- und Infrastrukturwahl für beide linken Bereiche.
 
+WK4-M3: `FMilWorldMapSession::UpdateDiplomaticRelation` ist die einzige Mutationsgrenze für bilaterale
+Beziehungen. Sie prüft Akteursbeteiligung, tatsächlichen `Human`-/`AI`-Modus, Wertebereiche, Ursache und den für
+M3 begrenzten Zustandsautomaten. Der aktuelle Matrixeintrag und die append-only
+`FMilDiplomaticRelationChange`-Historie werden atomar revisioniert. Die strenge Validierung rekonstruiert den
+Eintrag aus Paket-Seed und Historie. `SMilWorldMapView` erhält nur Kopien von Akteursabbildung und
+Beziehungsmatrix; Beziehung und Spannung sind reine abgeleitete Konturoverlays auf vorhandenen Regionen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

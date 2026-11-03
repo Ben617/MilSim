@@ -1450,6 +1450,108 @@ bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapDiplomaticRelationsTest,
+	"MilSim.WorldMap.WK4.RelationshipsAndTension",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapDiplomaticRelationsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
+			Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	Session.InitializePoliticsFromPackage(Politics);
+	const int32 RegionCount = Map.Regions.Num();
+	const int32 FirstPolygonPoints = Map.Regions.IsEmpty() || Map.Regions[0].PolygonCount() == 0
+		? 0 : Map.Regions[0].OuterRing(0)->Num();
+	TestTrue(TEXT("Blau kann als Spieler gesteuert werden"), Session.SetActorControlMode(Forces,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, TEXT("WK4-M3 Test"), &Error));
+	TestTrue(TEXT("Rot kann als KI gesteuert werden"), Session.SetActorControlMode(Forces,
+		TEXT("actor:exercise:red"), EMilStrategicControlMode::AI, TEXT("WK4-M3 Test"), &Error));
+
+	TestTrue(FString::Printf(TEXT("Frieden darf geprueft zu Konflikt werden: %s"), *Error),
+		Session.UpdateDiplomaticRelation(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("actor:exercise:red"),
+			EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Wary,
+			true, 0.2, 0.8, 0.7, TEXT("Fiktive Uebungsspannung"), &Error));
+	const FMilDiplomaticRelationState* Relation = Session.FindDiplomaticRelation(
+		TEXT("actor:exercise:red"), TEXT("actor:exercise:blue"));
+	TestTrue(TEXT("kanonische Matrix enthaelt die revisionierte Konfliktlage"), Relation
+		&& Relation->FormalState == EMilDiplomaticFormalState::Conflict
+		&& Relation->Attitude == EMilDiplomaticAttitude::Wary
+		&& Relation->bMetricsKnown && Relation->Trust == 0.2 && Relation->Tension == 0.8
+		&& Relation->Threat == 0.7 && Relation->Revision == 2);
+	TestTrue(TEXT("unveraenderliche Historie enthaelt Ursache und alte/neue Lage"),
+		Session.DiplomaticRelationChanges.Num() == 1
+		&& Session.DiplomaticRelationChanges[0].PreviousFormalState == EMilDiplomaticFormalState::Peace
+		&& Session.DiplomaticRelationChanges[0].NewFormalState == EMilDiplomaticFormalState::Conflict
+		&& Session.DiplomaticRelationChanges[0].Reason == TEXT("Fiktive Uebungsspannung"));
+
+	const int32 RevisionBeforeDenial = Relation ? Relation->Revision : 0;
+	TestFalse(TEXT("Observer darf keine Beziehung aendern"), Session.UpdateDiplomaticRelation(Forces,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Observer, TEXT("actor:exercise:red"),
+		EMilDiplomaticFormalState::Peace, EMilDiplomaticAttitude::Neutral,
+		false, 0.0, 0.0, 0.0, TEXT("Nicht autorisiert"), &Error));
+	TestFalse(TEXT("WK4-M3 greift Krieg und Waffenstillstand nicht vor"), Session.UpdateDiplomaticRelation(Forces,
+		TEXT("actor:exercise:red"), EMilStrategicControlMode::AI, TEXT("actor:exercise:blue"),
+		EMilDiplomaticFormalState::War, EMilDiplomaticAttitude::Hostile,
+		true, 0.0, 1.0, 1.0, TEXT("Noch nicht in M3"), &Error));
+	TestFalse(TEXT("Kennzahlen ausserhalb 0 bis 1 werden abgelehnt"), Session.UpdateDiplomaticRelation(Forces,
+		TEXT("actor:exercise:red"), EMilStrategicControlMode::AI, TEXT("actor:exercise:blue"),
+		EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
+		true, 0.0, 1.1, 1.0, TEXT("Ungueltige Spannung"), &Error));
+	Relation = Session.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("abgelehnte Anforderungen veraendern weder Revision noch Historie"), Relation
+		&& Relation->Revision == RevisionBeforeDenial && Session.DiplomaticRelationChanges.Num() == 1);
+
+	if (Relation)
+	{
+		const FLinearColor RelationColor = MilDiplomaticRelationColor(*Relation, false);
+		const FLinearColor TensionColor = MilDiplomaticRelationColor(*Relation, true);
+		TestTrue(TEXT("Beziehungsoverlay verwendet die formale Konfliktlage derselben Matrixrevision"),
+			RelationColor.R > RelationColor.G && RelationColor.G > RelationColor.B);
+		TestTrue(TEXT("Spannungsoverlay bildet den bekannten hohen Spannungswert derselben Matrixrevision ab"),
+			TensionColor.R > TensionColor.B && TensionColor.A > 0.9f);
+	}
+	TestTrue(TEXT("politische Revisionen veraendern keine Verwaltungsgeometrie"),
+		Map.Regions.Num() == RegionCount && !Map.Regions.IsEmpty()
+		&& Map.Regions[0].OuterRing(0)->Num() == FirstPolygonPoints);
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("revisionierte Beziehung wird gespeichert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("Beziehungsmatrix und Historie bestehen den strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error));
+	TestTrue(TEXT("Roundtrip erhaelt Revision und Historie"),
+		Loaded.DiplomaticRelationChanges.Num() == 1
+		&& Loaded.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"))
+		&& Loaded.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"))->Revision == 2);
+
+	FMilWorldMapSession Broken = Session;
+	Broken.DiplomaticRelationChanges[0].Revision = 4;
+	Errors.Reset();
+	TestFalse(TEXT("gebrochene politische Revisionskette wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Errors));
+	TestTrue(TEXT("Validator benennt die inkonsistente Revisionskette"), Errors.ContainsByPredicate(
+		[](const FString& Entry) { return Entry.Contains(TEXT("Revisionskette")); }));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

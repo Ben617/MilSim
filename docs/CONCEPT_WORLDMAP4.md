@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-03. Status: **Konzept erstellt, noch nicht implementiert**. Grundlage sind
+Stand: 2026-11-03. Status: **WK4-M1 bis WK4-M3 umgesetzt**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -308,7 +308,7 @@ Ereignisse und feste politische Intervalle.
 |---|---|---|
 | **WK4-M1 Politischer Datenvertrag und Migration – umgesetzt 2026-11-03** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
 | **WK4-M2 Vertikale Politik-/Militär-Oberfläche – umgesetzt 2026-11-03** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
-| **WK4-M3 Beziehungen und Spannungen** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
+| **WK4-M3 Beziehungen und Spannungen – umgesetzt 2026-11-03** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
 | **WK4-M4 Verträge und Zugangsrechte** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Angebot bis Kündigung; Routenabschnitte prüfen tatsächliche Berechtigung |
 | **WK4-M5 Ziele, Angebote und Ereignisse** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
 | **WK4-M6 Krieg, Waffenstillstand und Frieden** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
@@ -369,3 +369,21 @@ Formations-, Regions- und Infrastrukturwahl lösen über eine gemeinsame Funktio
 linken Bereiche auf. Das Politikpaket wird beim Öffnen geladen und der Save/Load-/Prüfpfad validiert Karte,
 Streitkräfte und Politik gemeinsam. Build, 2/2 gezielte WK4-Tests und 34/34 Weltkartentests sind grün. Manuelle
 Abnahme: `docs/WK4_M2_SIGHT_TEST.md`. Keine Binärassets wurden geändert.
+
+### 17.3 WK4-M3 – Beziehungen und Spannungen
+
+`UpdateDiplomaticRelation` ist der zentrale geprüfte Eingang für Friedens-/Konfliktlage, Haltung und bekannte
+Vertrauens-, Spannungs- und Bedrohungswerte. In diesem Meilenstein sind nur `Peace ↔ Conflict` und unveränderte
+formale Zustände erlaubt; Krieg und Waffenstillstand bleiben WK4-M6 vorbehalten. Nur der beteiligte Akteur darf
+mit seinem tatsächlichen Sessionmodus `Human` oder `AI` ändern. `Observer`, `Inactive`, falsche Modi, ungültige
+Werte und unbegründete Anforderungen werden ohne Zustandsänderung abgelehnt.
+
+Jede angenommene Änderung schreibt eine unveränderliche `FMilDiplomaticRelationChange`-Revision mit Vorher-/
+Nachherwerten, Zeit, Akteur und Ursache. Der strenge Validator rekonstruiert jede Beziehung vom Paket-Seed bis
+zum aktuellen Matrixzustand und erkennt Lücken oder Abweichungen. Links zeigt der Politikbereich diese Matrix;
+die rechten Beziehungs- und Spannungsoverlays leiten farbenblind unterscheidbare Konturen aus exakt demselben
+Sessionzustand ab. Es entstehen keine politischen Polygone, Hexfelder oder Änderungen an Verwaltungsgrenzen.
+
+Build, 3/3 gezielte WK4-Tests und 35/35 Weltkartentests sind grün. Manuelle Abnahme:
+`docs/WK4_M3_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M4 „Verträge und
+Zugangsrechte“.

@@ -170,6 +170,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationState> DiplomaticRelations;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationChange> DiplomaticRelationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticAgreementState> DiplomaticAgreements;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalGoalState> PoliticalGoals;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalEvent> PoliticalEvents;
@@ -196,6 +197,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	const FMilStrategicActorState* FindActorState(FName Id) const;
 	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);
 	const FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId) const;
+	bool UpdateDiplomaticRelation(const FMilStrategicForcePackage& Forces, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName OtherActorId,
+		EMilDiplomaticFormalState NewFormalState, EMilDiplomaticAttitude NewAttitude,
+		bool bNewMetricsKnown, double NewTrust, double NewTension, double NewThreat,
+		const FString& Reason, FString* OutError = nullptr);
 	bool SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,

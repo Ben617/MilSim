@@ -213,3 +213,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   C++/Slate und Markdown umgesetzt.
 - **Merge-Hinweis:** `SMilWorldMap`, Layoutvertrag und Sichttest gemeinsam übernehmen. Die Reihenfolge bleibt
   Politik/Militär links, Karte mittig, Overlays rechts; politische Overlay-Schalter dürfen keine Session ändern.
+
+## 2026-11-03 – WK4-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Beziehungsbefehl, Revisionshistorie, Validator, Matrix, Kartenkonturen und Tests sind vollständig in
+  C++/Slate und Markdown umgesetzt.
+- **Merge-Hinweis:** Sessionzustand, Revisionsvalidator und beide politischen Overlays gemeinsam übernehmen.
+  Overlayfarben bleiben aus der Beziehungsmatrix abgeleitet; keine Verwaltungsgeometrie oder Unreal-Binärassets
+  als politische Beziehung speichern.

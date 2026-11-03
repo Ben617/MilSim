@@ -46,6 +46,8 @@ public:
 	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
 	bool FocusFormation(FName Id);
 	void SetSessionData(const FMilWorldMapSession& Session);
+	void SetPoliticalData(const FMilStrategicForcePackage& Forces,
+		const FMilWorldMapSession& Session, FName SelectedActorId);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
@@ -73,6 +75,9 @@ private:
 	TArray<FName> HighlightedRoute;
 	TArray<FMilStrategicFormation> Formations;
 	TArray<FMilInfrastructureStatus> InfrastructureStates;
+	TArray<FMilDiplomaticRelationState> DiplomaticRelations;
+	TMap<FName, FName> ActorByStateId;
+	FName SelectedPoliticalActorId;
 	bool bPanning = false;
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
@@ -146,5 +151,7 @@ private:
 	void SelectParentFormation();
 	void SelectFirstChildFormation();
 	void RunTechnicalController();
+	void RefreshMapView();
+	FString PoliticalRelationsText() const;
 	FString SessionFilePath() const;
 };

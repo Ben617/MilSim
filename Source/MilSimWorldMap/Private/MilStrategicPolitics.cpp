@@ -194,3 +194,34 @@ FString LexToString(EMilDiplomaticAttitude Attitude)
 	default: return TEXT("Unbekannt");
 	}
 }
+
+FLinearColor MilDiplomaticRelationColor(const FMilDiplomaticRelationState& Relation,
+	bool bTensionOverlay)
+{
+	if (bTensionOverlay)
+	{
+		if (!Relation.bMetricsKnown) return FLinearColor(0.42f, 0.45f, 0.48f, 0.8f);
+		const double Value = FMath::Clamp(Relation.Tension, 0.0, 1.0);
+		const FLinearColor Low(0.18f, 0.62f, 0.88f, 0.92f);
+		const FLinearColor Mid(0.95f, 0.78f, 0.18f, 0.95f);
+		const FLinearColor High(0.86f, 0.18f, 0.42f, 1.f);
+		return Value <= 0.5 ? FMath::Lerp(Low, Mid, static_cast<float>(Value * 2.0))
+			: FMath::Lerp(Mid, High, static_cast<float>((Value - 0.5) * 2.0));
+	}
+
+	if (Relation.FormalState == EMilDiplomaticFormalState::War)
+		return FLinearColor(0.9f, 0.08f, 0.16f, 1.f);
+	if (Relation.FormalState == EMilDiplomaticFormalState::Conflict)
+		return FLinearColor(0.96f, 0.48f, 0.12f, 1.f);
+	if (Relation.FormalState == EMilDiplomaticFormalState::Ceasefire)
+		return FLinearColor(0.68f, 0.4f, 0.86f, 1.f);
+
+	switch (Relation.Attitude)
+	{
+	case EMilDiplomaticAttitude::Cooperative: return FLinearColor(0.16f, 0.72f, 0.78f, 0.95f);
+	case EMilDiplomaticAttitude::Neutral: return FLinearColor(0.66f, 0.7f, 0.74f, 0.88f);
+	case EMilDiplomaticAttitude::Wary: return FLinearColor(0.95f, 0.78f, 0.18f, 0.95f);
+	case EMilDiplomaticAttitude::Hostile: return FLinearColor(0.86f, 0.18f, 0.62f, 1.f);
+	default: return FLinearColor(0.42f, 0.45f, 0.48f, 0.8f);
+	}
+}

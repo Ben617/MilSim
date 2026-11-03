@@ -178,6 +178,34 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 		}
 	}
 
+	if ((bShowPoliticalRelations || bShowTension) && !SelectedPoliticalActorId.IsNone())
+	{
+		for (const FMilWorldMapRegion& Region : Document.Regions)
+		{
+			if (!VisibleRegions.Contains(Region.Id) || !MilSim::WorldMap::Tools::ShouldDraw(Region, DetailLevel)) continue;
+			const FName* RegionActorId = ActorByStateId.Find(Region.StateId);
+			if (!RegionActorId || *RegionActorId == SelectedPoliticalActorId) continue;
+			const FName RelationId = FMilStrategicPoliticsPackage::MakeRelationId(
+				SelectedPoliticalActorId, *RegionActorId);
+			const FMilDiplomaticRelationState* Relation = DiplomaticRelations.FindByPredicate(
+				[RelationId](const FMilDiplomaticRelationState& Candidate)
+				{
+					return Candidate.RelationId == RelationId;
+				});
+			if (!Relation) continue;
+			const FLinearColor Color = MilDiplomaticRelationColor(*Relation, bShowTension);
+			for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
+			{
+				const TArray<FMilGeoCoordinate>* Outer = Region.OuterRing(PolygonIndex);
+				if (!Outer) continue;
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(*Outer, ViewSize);
+				if (!Points.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3,
+					AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Color, true,
+					bShowTension && Relation->bMetricsKnown ? 7.f : 5.f);
+			}
+		}
+	}
+
 	if (bShowAdministrativeBoundaries)
 	{
 		for (const FMilWorldMapSeaArea& Sea : Document.SeaAreas)
@@ -543,6 +571,20 @@ void SMilWorldMapView::SetSessionData(const FMilWorldMapSession& Session)
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
+void SMilWorldMapView::SetPoliticalData(const FMilStrategicForcePackage& Forces,
+	const FMilWorldMapSession& Session, FName SelectedActorId)
+{
+	ActorByStateId.Reset();
+	for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
+	{
+		if (!Actor.StateId.IsNone() && !ActorByStateId.Contains(Actor.StateId))
+			ActorByStateId.Add(Actor.StateId, Actor.Id);
+	}
+	DiplomaticRelations = Session.DiplomaticRelations;
+	SelectedPoliticalActorId = SelectedActorId;
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
@@ -579,8 +621,16 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			TEXT("WK3-M7 Standardsteuerung"));
 		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
 			TEXT("WK3-M7 technischer Controller"));
+		if (bPoliticsPackageLoaded)
+		{
+			FString RelationError;
+			Session.UpdateDiplomaticRelation(ForcePackage, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, TEXT("actor:state:de"),
+				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Wary,
+				true, 0.25, 0.75, 0.65, TEXT("Fiktive WK4-M3 Uebungslage"), &RelationError);
+		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M2: Politik und Militaer links; %d Overlays rechts; %d fiktive Beziehungen."),
+			? FString::Printf(TEXT("WK4-M3: revisionierte Beziehungen; %d Overlays rechts; %d fiktive Beziehungen."),
 				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticRelations.Num())
 			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
@@ -695,16 +745,12 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 								const FMilStrategicActorDefinition* Actor = bForcePackageLoaded
 									? ForcePackage.FindActor(SelectedActorId) : nullptr;
 								const FMilStrategicActorState* ActorState = Session.FindActorState(SelectedActorId);
-								const int32 Relations = Session.DiplomaticRelations.FilterByPredicate([this](
-									const FMilDiplomaticRelationState& Relation)
-								{
-									return Relation.ActorAId == SelectedActorId || Relation.ActorBId == SelectedActorId;
-								}).Num();
 								return FText::FromString(FString::Printf(
-									TEXT("Akteur: %s\nSteuerung: %s\nBeziehungen: %d\nPolitikdaten: %s"),
+									TEXT("Akteur: %s\nSteuerung: %s\nPolitikdaten: %s\n\n%s"),
 									Actor ? *Actor->DisplayName : *SelectedActorId.ToString(),
-									ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"), Relations,
-									bPoliticsPackageLoaded ? TEXT("fiktive Ausgangslage") : TEXT("nicht geladen")));
+									ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"),
+									bPoliticsPackageLoaded ? TEXT("fiktive Ausgangslage") : TEXT("nicht geladen"),
+									*PoliticalRelationsText()));
 							})
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
@@ -870,7 +916,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			})
 		]
 	];
-	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	RefreshMapView();
 }
 
 void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId)
@@ -881,6 +927,7 @@ void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, 
 	SelectedFormationId = FormationId;
 	if (bForcePackageLoaded) SelectedActorId = FMilWorldMapWorkspaceLayout::ResolveActorForSelection(
 		Document, ForcePackage, Session, RegionId, NodeId, FormationId, SelectedActorId);
+	RefreshMapView();
 }
 
 void SMilWorldMap::ShowExampleRoute()
@@ -956,6 +1003,7 @@ void SMilWorldMap::CycleActor()
 		Status = FString::Printf(TEXT("Akteur: %s (%s), %d Formationen."), *Candidate.DisplayName,
 			State ? *LexToString(State->ControlMode) : TEXT("ohne Zustand"),
 			ForcePackage.SearchFormations(TEXT(""), SelectedActorId).Num());
+		RefreshMapView();
 		return;
 	}
 }
@@ -1001,7 +1049,7 @@ void SMilWorldMap::RunTechnicalController()
 		if (Node.Importance >= 7) Goals.Add(Node.Id);
 	}
 	const int32 Issued = Session.IssueTechnicalActorOrders(Document, ForcePackage, SelectedActorId, Goals, 8, 37);
-	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	RefreshMapView();
 	const FMilStrategicActorState* State = Session.FindActorState(SelectedActorId);
 	Status = FString::Printf(TEXT("Technischer Controller %s: %d Zielverlegungen; Steuerung %s. Keine Diplomatie, kein Gefecht."),
 		*SelectedActorId.ToString(), Issued, State ? *LexToString(State->ControlMode) : TEXT("fehlt"));
@@ -1041,7 +1089,7 @@ void SMilWorldMap::ShiftExampleFront()
 	const FName FrontId = Front->Id;
 	if (Session.MoveFrontPoint(FrontId, 1, NewMiddle, TEXT("Manuelle Verschiebung in der Weltkartenansicht")))
 	{
-		if (MapView.IsValid()) MapView->SetSessionData(Session);
+		RefreshMapView();
 		Front = Session.FrontLines.FindByPredicate([FrontId](const FMilFrontLine& Candidate) { return Candidate.Id == FrontId; });
 		Status = FString::Printf(TEXT("Frontpunkt nach Norden verschoben; Revision %d. Verwaltungsgrenzen bleiben unveraendert."),
 			Front ? Front->Revision : -1);
@@ -1051,7 +1099,7 @@ void SMilWorldMap::ShiftExampleFront()
 void SMilWorldMap::AdvanceSixHours()
 {
 	Session.AdvanceHours(Document, 6.0);
-	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	RefreshMapView();
 	int32 Moving = 0;
 	int32 Blocked = 0;
 	int32 Arrived = 0;
@@ -1101,7 +1149,7 @@ void SMilWorldMap::LoadSession()
 	}
 	Session = MoveTemp(Loaded);
 	SelectedFormationId = NAME_None;
-	if (MapView.IsValid()) MapView->SetSessionData(Session);
+	RefreshMapView();
 	Status = FString::Printf(TEXT("WK-M8: Session geladen (%d Verbaende, %d Ereignisse)."),
 		Session.Formations.Num(), Session.Events.Num());
 }
@@ -1127,4 +1175,32 @@ void SMilWorldMap::IssueVerticalSliceOrders()
 		Status = FString::Printf(TEXT("WK2-M7: regionaler Vertical-Slice mit %d Verbaenden, %d Marschauftraegen und fiktiver Uebungslage."),
 			Session.Formations.Num(), Orders);
 	}
+}
+
+void SMilWorldMap::RefreshMapView()
+{
+	if (!MapView.IsValid()) return;
+	MapView->SetSessionData(Session);
+	if (bForcePackageLoaded) MapView->SetPoliticalData(ForcePackage, Session, SelectedActorId);
+}
+
+FString SMilWorldMap::PoliticalRelationsText() const
+{
+	if (!bPoliticsPackageLoaded || SelectedActorId.IsNone()) return TEXT("Keine Beziehungsmatrix.");
+	TArray<FString> Rows;
+	for (const FMilDiplomaticRelationState& Relation : Session.DiplomaticRelations)
+	{
+		if (Relation.ActorAId != SelectedActorId && Relation.ActorBId != SelectedActorId) continue;
+		const FName OtherId = Relation.ActorAId == SelectedActorId ? Relation.ActorBId : Relation.ActorAId;
+		const FMilStrategicActorDefinition* Other = ForcePackage.FindActor(OtherId);
+		const FString Metrics = Relation.bMetricsKnown
+			? FString::Printf(TEXT("V %.0f | S %.0f | B %.0f"), Relation.Trust * 100.0,
+				Relation.Tension * 100.0, Relation.Threat * 100.0)
+			: TEXT("Werte unbekannt");
+		Rows.Add(FString::Printf(TEXT("%s: %s / %s · %s · r%d"),
+			Other ? *Other->ShortName : *OtherId.ToString(), *LexToString(Relation.FormalState),
+			*LexToString(Relation.Attitude), *Metrics, Relation.Revision));
+	}
+	Rows.Sort();
+	return FString::Printf(TEXT("Beziehungsmatrix (%d)\n%s"), Rows.Num(), *FString::Join(Rows, TEXT("\n")));
 }

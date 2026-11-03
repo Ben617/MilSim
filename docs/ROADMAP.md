@@ -224,6 +224,11 @@ stehen links übereinander, die Karte bleibt mittig und alle Overlays stehen rec
 Akteursauswahl und reiner Overlay-View-Zustand sind automatisch geprüft. Als Nächstes folgt WK4-M3 „Beziehungen
 und Spannungen“.
 
+**Umsetzung 2026-11-03:** WK4-M3 „Beziehungen und Spannungen“ ist abgeschlossen. Autorisierte Human-/KI-
+Anforderungen revisionieren Friedens-/Konfliktlage, Haltung und bekannte Kennzahlen; der Validator rekonstruiert
+die lückenlose Historie. Beziehungsmatrix und Kartenkonturen verwenden denselben Sessionzustand, ohne
+Verwaltungsgrenzen zu verändern. Als Nächstes folgt WK4-M4 „Verträge und Zugangsrechte“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

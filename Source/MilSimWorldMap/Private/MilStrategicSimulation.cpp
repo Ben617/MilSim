@@ -9,6 +9,19 @@ namespace
 	const FName RuntimeBattalionStructureId(TEXT("structure:synthetic:runtime-battalion"));
 	const FName LegacyBattalionStructureId(TEXT("structure:legacy:wk2-battalion"));
 
+	bool AreDiplomaticMetricsValid(bool bKnown, double Trust, double Tension, double Threat)
+	{
+		return !bKnown || (Trust >= 0.0 && Trust <= 1.0 && Tension >= 0.0 && Tension <= 1.0
+			&& Threat >= 0.0 && Threat <= 1.0);
+	}
+
+	bool IsM3FormalTransitionAllowed(EMilDiplomaticFormalState From, EMilDiplomaticFormalState To)
+	{
+		return From == To
+			|| (From == EMilDiplomaticFormalState::Peace && To == EMilDiplomaticFormalState::Conflict)
+			|| (From == EMilDiplomaticFormalState::Conflict && To == EMilDiplomaticFormalState::Peace);
+	}
+
 	const FMilTransportLink* FindLink(const FMilWorldMapDocument& Map, FName A, FName B, EMilTransportMode Mode)
 	{
 		return Map.TransportLinks.FindByPredicate([A, B, Mode](const FMilTransportLink& Link)
@@ -138,6 +151,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	SubordinationChanges.Reset();
 	Events.Reset();
 	DiplomaticRelations.Reset();
+	DiplomaticRelationChanges.Reset();
 	DiplomaticAgreements.Reset();
 	PoliticalGoals.Reset();
 	PoliticalEvents.Reset();
@@ -234,6 +248,7 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	PoliticsPackageId = Politics.PackageId;
 	PoliticsPackageRevision = Politics.PackageRevision;
 	DiplomaticRelations.Reset();
+	DiplomaticRelationChanges.Reset();
 	DiplomaticAgreements.Reset();
 	PoliticalGoals.Reset();
 	PoliticalEvents.Reset();
@@ -596,11 +611,11 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	for (const FMilDiplomaticRelationState& Relation : DiplomaticRelations)
 	{
 		const FMilDiplomaticRelationSeed* Seed = Politics.FindRelation(Relation.RelationId);
-		const bool bMetricsValid = !Relation.bMetricsKnown
-			|| (Relation.Trust >= 0.0 && Relation.Trust <= 1.0 && Relation.Tension >= 0.0
-				&& Relation.Tension <= 1.0 && Relation.Threat >= 0.0 && Relation.Threat <= 1.0);
+		const bool bMetricsValid = AreDiplomaticMetricsValid(Relation.bMetricsKnown,
+			Relation.Trust, Relation.Tension, Relation.Threat);
 		if (!Seed || RelationIds.Contains(Relation.RelationId) || Relation.ActorAId == Relation.ActorBId
 			|| !Forces.FindActor(Relation.ActorAId) || !Forces.FindActor(Relation.ActorBId)
+			|| (Seed && (Seed->ActorAId != Relation.ActorAId || Seed->ActorBId != Relation.ActorBId))
 			|| Relation.RelationId != FMilStrategicPoliticsPackage::MakeRelationId(
 				Relation.ActorAId, Relation.ActorBId)
 			|| Relation.Revision < 1 || Relation.ChangedAt.GetTicks() <= 0 || Relation.ChangeReason.IsEmpty()
@@ -615,6 +630,57 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	{
 		if (!RelationIds.Contains(Seed.Id))
 			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Beziehung %s"), *Seed.Id.ToString()));
+	}
+	for (const FMilDiplomaticRelationState& Relation : DiplomaticRelations)
+	{
+		const FMilDiplomaticRelationSeed* Seed = Politics.FindRelation(Relation.RelationId);
+		if (!Seed) continue;
+		EMilDiplomaticFormalState FormalState = Seed->FormalState;
+		EMilDiplomaticAttitude Attitude = Seed->Attitude;
+		bool bMetricsKnown = Seed->bMetricsKnown;
+		double Trust = Seed->Trust;
+		double Tension = Seed->Tension;
+		double Threat = Seed->Threat;
+		int32 ExpectedRevision = 2;
+		for (const FMilDiplomaticRelationChange& Change : DiplomaticRelationChanges)
+		{
+			if (Change.RelationId != Relation.RelationId) continue;
+			const bool bValidChange = Change.Revision == ExpectedRevision
+				&& (Change.RequestingActorId == Relation.ActorAId || Change.RequestingActorId == Relation.ActorBId)
+				&& Change.PreviousFormalState == FormalState && Change.PreviousAttitude == Attitude
+				&& Change.bPreviousMetricsKnown == bMetricsKnown
+				&& Change.PreviousTrust == Trust && Change.PreviousTension == Tension
+				&& Change.PreviousThreat == Threat
+				&& IsM3FormalTransitionAllowed(Change.PreviousFormalState, Change.NewFormalState)
+				&& AreDiplomaticMetricsValid(Change.bNewMetricsKnown,
+					Change.NewTrust, Change.NewTension, Change.NewThreat)
+				&& Change.ChangedAt.GetTicks() > 0 && !Change.Reason.IsEmpty();
+			if (!bValidChange)
+			{
+				OutErrors.Add(FString::Printf(TEXT("Ungueltige Revisionskette fuer Beziehung %s bei Revision %d"),
+					*Relation.RelationId.ToString(), Change.Revision));
+			}
+			FormalState = Change.NewFormalState;
+			Attitude = Change.NewAttitude;
+			bMetricsKnown = Change.bNewMetricsKnown;
+			Trust = Change.NewTrust;
+			Tension = Change.NewTension;
+			Threat = Change.NewThreat;
+			++ExpectedRevision;
+		}
+		if (Relation.Revision != ExpectedRevision - 1 || Relation.FormalState != FormalState
+			|| Relation.Attitude != Attitude || Relation.bMetricsKnown != bMetricsKnown
+			|| Relation.Trust != Trust || Relation.Tension != Tension || Relation.Threat != Threat)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Beziehungsmatrix und Historie weichen ab: %s"),
+				*Relation.RelationId.ToString()));
+		}
+	}
+	for (const FMilDiplomaticRelationChange& Change : DiplomaticRelationChanges)
+	{
+		if (!RelationIds.Contains(Change.RelationId))
+			OutErrors.Add(FString::Printf(TEXT("Beziehungsrevision verweist auf unbekannte Beziehung: %s"),
+				*Change.RelationId.ToString()));
 	}
 	TSet<FName> AgreementIds;
 	for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
@@ -759,6 +825,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		PoliticsPackageId = NAME_None;
 		PoliticsPackageRevision.Reset();
 		DiplomaticRelations.Reset();
+		DiplomaticRelationChanges.Reset();
 		DiplomaticAgreements.Reset();
 		PoliticalGoals.Reset();
 		PoliticalEvents.Reset();
@@ -805,6 +872,67 @@ const FMilDiplomaticRelationState* FMilWorldMapSession::FindDiplomaticRelation(
 	{
 		return Relation.RelationId == RelationId;
 	});
+}
+
+bool FMilWorldMapSession::UpdateDiplomaticRelation(const FMilStrategicForcePackage& Forces,
+	FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName OtherActorId,
+	EMilDiplomaticFormalState NewFormalState, EMilDiplomaticAttitude NewAttitude,
+	bool bNewMetricsKnown, double NewTrust, double NewTension, double NewThreat,
+	const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	if (RequestingActorId.IsNone() || OtherActorId.IsNone() || RequestingActorId == OtherActorId)
+		return Fail(TEXT("Beziehungsanforderung benoetigt zwei verschiedene Akteure"));
+	if (RequestingMode != EMilStrategicControlMode::Human
+		&& RequestingMode != EMilStrategicControlMode::AI)
+		return Fail(TEXT("Nur Human- oder KI-Akteure duerfen Beziehungen aendern"));
+	if (!Forces.FindActor(RequestingActorId) || !Forces.FindActor(OtherActorId))
+		return Fail(TEXT("Beziehungsanforderung verweist auf unbekannten Akteur"));
+	const FMilStrategicActorState* RequestingState = FindActorState(RequestingActorId);
+	if (!RequestingState || RequestingState->ControlMode != RequestingMode)
+		return Fail(TEXT("Steuerungsart stimmt nicht mit dem Akteurszustand ueberein"));
+	FMilDiplomaticRelationState* Relation = FindDiplomaticRelation(RequestingActorId, OtherActorId);
+	if (!Relation) return Fail(TEXT("Beziehung fehlt im politischen Sitzungszustand"));
+	if (!IsM3FormalTransitionAllowed(Relation->FormalState, NewFormalState))
+		return Fail(TEXT("Formaler Uebergang ist in WK4-M3 nicht erlaubt"));
+	if (!AreDiplomaticMetricsValid(bNewMetricsKnown, NewTrust, NewTension, NewThreat))
+		return Fail(TEXT("Bekannte politische Kennzahlen muessen zwischen 0 und 1 liegen"));
+	if (Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Beziehungsrevision benoetigt eine Begruendung"));
+
+	FMilDiplomaticRelationChange& Change = DiplomaticRelationChanges.AddDefaulted_GetRef();
+	Change.RelationId = Relation->RelationId;
+	Change.Revision = Relation->Revision + 1;
+	Change.RequestingActorId = RequestingActorId;
+	Change.PreviousFormalState = Relation->FormalState;
+	Change.NewFormalState = NewFormalState;
+	Change.PreviousAttitude = Relation->Attitude;
+	Change.NewAttitude = NewAttitude;
+	Change.bPreviousMetricsKnown = Relation->bMetricsKnown;
+	Change.bNewMetricsKnown = bNewMetricsKnown;
+	Change.PreviousTrust = Relation->Trust;
+	Change.NewTrust = bNewMetricsKnown ? NewTrust : 0.0;
+	Change.PreviousTension = Relation->Tension;
+	Change.NewTension = bNewMetricsKnown ? NewTension : 0.0;
+	Change.PreviousThreat = Relation->Threat;
+	Change.NewThreat = bNewMetricsKnown ? NewThreat : 0.0;
+	Change.ChangedAt = CurrentTime;
+	Change.Reason = Reason.TrimStartAndEnd();
+
+	Relation->FormalState = Change.NewFormalState;
+	Relation->Attitude = Change.NewAttitude;
+	Relation->bMetricsKnown = Change.bNewMetricsKnown;
+	Relation->Trust = Change.NewTrust;
+	Relation->Tension = Change.NewTension;
+	Relation->Threat = Change.NewThreat;
+	Relation->Revision = Change.Revision;
+	Relation->ChangedAt = Change.ChangedAt;
+	Relation->ChangeReason = Change.Reason;
+	return true;
 }
 
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
