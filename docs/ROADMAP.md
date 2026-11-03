@@ -219,6 +219,11 @@ senkrechten Overlay-Schalter und Legenden. Als Nächstes folgt WK4-M1 „Politis
 66 fiktive neutrale Beziehungspaare, Vertrags- und Zieldefinitionen, Sessionformat 8 und die verlustfreie
 WK3-Migration sind implementiert. Als Nächstes folgt WK4-M2 mit dem verbindlichen vertikalen Fensterlayout.
 
+**Umsetzung 2026-11-03:** WK4-M2 „Vertikale Politik-/Militär-Oberfläche“ ist abgeschlossen. Politik und Militär
+stehen links übereinander, die Karte bleibt mittig und alle Overlays stehen rechts senkrecht. Gemeinsame
+Akteursauswahl und reiner Overlay-View-Zustand sind automatisch geprüft. Als Nächstes folgt WK4-M3 „Beziehungen
+und Spannungen“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

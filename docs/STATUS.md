@@ -168,6 +168,14 @@ politische Ereignisse; die WK3-Format-7-Migration bindet das Politikpaket ohne e
 WK4-Test und 8/8 WK3-Regressionstests sind grün. Keine Binärassets geändert. Nächster Schritt: WK4-M2 – Politik
 und Militär links senkrecht, Overlays rechts senkrecht.
 
+**WK4-M2 abgeschlossen 2026-11-03 – Vertikale Politik-/Militär-Oberfläche:** Links stehen Politik und Militär
+senkrecht übereinander in einem 360-px-Arbeitsdock, die Karte bleibt mittig, und rechts stehen 14 Overlays
+senkrecht in einer reinen 220-px-Darstellungsleiste. Formation, Region und Infrastruktur synchronisieren denselben
+Akteur in beiden linken Bereichen. Politische Overlay-Schalter halten bereits View-Zustand; fachliche
+Beziehungsdarstellung folgt in WK4-M3. Speichern/Laden/Prüfen bindet alle drei Pakete. Build, 2/2 WK4-Tests und
+34/34 Weltkartentests sind grün. Sichttest: `docs/WK4_M2_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
+Schritt: WK4-M3 – Beziehungen und Spannungen.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

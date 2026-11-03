@@ -9,6 +9,7 @@
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SGridPanel.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -30,6 +31,39 @@ namespace
 				]
 			];
 	}
+}
+
+TArray<FName> FMilWorldMapWorkspaceLayout::LeftPanelOrder()
+{
+	return {TEXT("Politics"), TEXT("Military")};
+}
+
+TArray<FName> FMilWorldMapWorkspaceLayout::RightOverlayOrder()
+{
+	return {TEXT("Boundaries"), TEXT("Grid"), TEXT("Claims"), TEXT("Control"), TEXT("Relations"),
+		TEXT("Alliances"), TEXT("Access"), TEXT("Tension"), TEXT("Infrastructure"), TEXT("Road"),
+		TEXT("Rail"), TEXT("Water"), TEXT("Forces"), TEXT("Fronts")};
+}
+
+FName FMilWorldMapWorkspaceLayout::ResolveActorForSelection(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilWorldMapSession& Session,
+	FName RegionId, FName NodeId, FName FormationId, FName CurrentActorId)
+{
+	if (const FMilStrategicFormation* Formation = Session.FindFormation(FormationId)) return Formation->ActorId;
+	const FMilWorldMapRegion* Region = Map.FindRegion(RegionId);
+	if (!Region)
+	{
+		if (const FMilInfrastructureNode* Node = Map.FindNode(NodeId)) Region = Map.FindRegion(Node->RegionId);
+	}
+	if (Region)
+	{
+		if (const FMilStrategicActorDefinition* Actor = Forces.Actors.FindByPredicate([Region](
+			const FMilStrategicActorDefinition& Candidate)
+			{
+				return Candidate.StateId == Region->StateId;
+			})) return Actor->Id;
+	}
+	return CurrentActorId;
 }
 
 void SMilWorldMapView::Construct(const FArguments& InArgs)
@@ -296,7 +330,7 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			}
 		}
 	}
-	for (const FMilStrategicFormation& Formation : Formations)
+	if (bShowFormations) for (const FMilStrategicFormation& Formation : Formations)
 	{
 		const FVector2D Position = ViewTransform.GeoToScreen(Formation.Position, ViewSize);
 		const FMilWorldMapState* State = Document.FindState(Formation.StateId);
@@ -337,7 +371,7 @@ FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FP
 		const FMilGeoCoordinate Geo = ViewTransform.ScreenToGeo(Local, MyGeometry.GetLocalSize());
 		SelectedFormationId = NAME_None;
 		double BestFormationDistance = 12.0;
-		for (const FMilStrategicFormation& Formation : Formations)
+		if (bShowFormations) for (const FMilStrategicFormation& Formation : Formations)
 		{
 			const double Distance = FVector2D::Distance(Local, ViewTransform.GeoToScreen(Formation.Position, MyGeometry.GetLocalSize()));
 			if (Distance < BestFormationDistance)
@@ -534,14 +568,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (bForcePackageLoaded)
 	{
 		Session.InitializeFormationsFromPackage(Document, ForcePackage);
+		TArray<FString> PoliticsErrors;
+		bPoliticsPackageLoaded = FMilStrategicPoliticsPackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
+			ForcePackage, PoliticsPackage, PoliticsErrors);
+		if (bPoliticsPackageLoaded) Session.InitializePoliticsFromPackage(PoliticsPackage);
 		Session.AddFictionalTrainingOverlay(Document);
 		SelectedActorId = TEXT("actor:exercise:blue");
 		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
 			TEXT("WK3-M7 Standardsteuerung"));
 		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
 			TEXT("WK3-M7 technischer Controller"));
-		Status = FString::Printf(TEXT("WK3-M7: %d Akteure, %d bedienbare Formationen, %d Sollstrukturen; fiktive Uebungskraefte."),
-			ForcePackage.Actors.Num(), Session.Formations.Num(), ForcePackage.Structures.Num());
+		Status = bPoliticsPackageLoaded
+			? FString::Printf(TEXT("WK4-M2: Politik und Militaer links; %d Overlays rechts; %d fiktive Beziehungen."),
+				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticRelations.Num())
+			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else
 	{
@@ -576,54 +617,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			[
 				ToolButton(TEXT("Zentrieren"), [this]() { if (MapView.IsValid()) MapView->ResetView(); })
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Grenzen"), [this]()
-				{
-					if (MapView.IsValid()) MapView->SetAdministrativeBoundariesVisible(!MapView->AreAdministrativeBoundariesVisible());
-				})
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Gradnetz"), [this]() { if (MapView.IsValid()) MapView->SetGridVisible(!MapView->IsGridVisible()); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Infrastruktur"), [this]()
-				{
-					if (MapView.IsValid()) MapView->SetInfrastructureVisible(!MapView->IsInfrastructureVisible());
-				})
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Strasse"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
-					EMilTransportMode::Road, !MapView->IsTransportModeVisible(EMilTransportMode::Road)); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Bahn"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
-					EMilTransportMode::Rail, !MapView->IsTransportModeVisible(EMilTransportMode::Rail)); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
-			[
-				ToolButton(TEXT("Wasser"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(
-					EMilTransportMode::Water, !MapView->IsTransportModeVisible(EMilTransportMode::Water)); })
-			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
 				ToolButton(TEXT("Route pruefen"), [this]() { ShowExampleRoute(); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-			[
-				ToolButton(TEXT("Fronten"), [this]() { if (MapView.IsValid()) MapView->SetFrontsVisible(!MapView->AreFrontsVisible()); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-			[
-				ToolButton(TEXT("Ansprueche"), [this]() { if (MapView.IsValid()) MapView->SetClaimsVisible(!MapView->AreClaimsVisible()); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-			[
-				ToolButton(TEXT("Kontrolle"), [this]() { if (MapView.IsValid()) MapView->SetControlVisible(!MapView->IsControlVisible()); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
 			[
@@ -665,27 +661,11 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			[
 				ToolButton(TEXT("Importbericht"), [this]() { ShowImportReport(); })
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
-			[
-				ToolButton(TEXT("Akteur"), [this]() { CycleActor(); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
-			[
-				ToolButton(TEXT("Elternverband"), [this]() { SelectParentFormation(); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
-			[
-				ToolButton(TEXT("Erstes Kind"), [this]() { SelectFirstChildFormation(); })
-			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0, 0, 0)
-			[
-				ToolButton(TEXT("KI planen"), [this]() { RunTechnicalController(); })
-			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)
+			SNew(SGridPanel).FillColumn(1, 1.f)
+			+ SGridPanel::Slot(1, 0).Padding(12, 0)
 			[
 				SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 				.BorderBackgroundColor(MapBackground).Padding(1.f)
@@ -695,13 +675,64 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 					.OnSelectionChanged(SMilWorldMapView::FOnSelectionChanged::CreateSP(this, &SMilWorldMap::SelectFeature))
 				]
 			]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(12, 0, 0, 0)
+			+ SGridPanel::Slot(0, 0)
 			[
-				SNew(SBox).WidthOverride(280.f)
+				SNew(SBox).WidthOverride(FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth)
 				[
 					SNew(SBorder).Padding(12.f)
 					[
 						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("POLITIK")))
+							.ColorAndOpacity(FLinearColor(0.45f, 0.75f, 1.f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+							{
+								const FMilStrategicActorDefinition* Actor = bForcePackageLoaded
+									? ForcePackage.FindActor(SelectedActorId) : nullptr;
+								const FMilStrategicActorState* ActorState = Session.FindActorState(SelectedActorId);
+								const int32 Relations = Session.DiplomaticRelations.FilterByPredicate([this](
+									const FMilDiplomaticRelationState& Relation)
+								{
+									return Relation.ActorAId == SelectedActorId || Relation.ActorBId == SelectedActorId;
+								}).Num();
+								return FText::FromString(FString::Printf(
+									TEXT("Akteur: %s\nSteuerung: %s\nBeziehungen: %d\nPolitikdaten: %s"),
+									Actor ? *Actor->DisplayName : *SelectedActorId.ToString(),
+									ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"), Relations,
+									bPoliticsPackageLoaded ? TEXT("fiktive Ausgangslage") : TEXT("nicht geladen")));
+							})
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+						[
+							ToolButton(TEXT("Akteur wechseln"), [this]() { CycleActor(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 6)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("MILITAER")))
+							.ColorAndOpacity(FLinearColor(1.f, 0.78f, 0.35f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							ToolButton(TEXT("Elternverband"), [this]() { SelectParentFormation(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[
+							ToolButton(TEXT("Erstes Kind"), [this]() { SelectFirstChildFormation(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+						[
+							ToolButton(TEXT("KI planen"), [this]() { RunTechnicalController(); })
+						]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
@@ -784,6 +815,50 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 					]
 				]
 			]
+			+ SGridPanel::Slot(2, 0)
+			[
+				SNew(SBox).WidthOverride(FMilWorldMapWorkspaceLayout::RightOverlayWidth)
+				[
+					SNew(SBorder).Padding(10.f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("OVERLAYS")))
+							.ColorAndOpacity(FLinearColor(0.55f, 0.85f, 1.f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Staatsgrenzen"), [this]() { if (MapView.IsValid()) MapView->SetAdministrativeBoundariesVisible(!MapView->AreAdministrativeBoundariesVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Gradnetz"), [this]() { if (MapView.IsValid()) MapView->SetGridVisible(!MapView->IsGridVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Ansprueche"), [this]() { if (MapView.IsValid()) MapView->SetClaimsVisible(!MapView->AreClaimsVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Kontrolle"), [this]() { if (MapView.IsValid()) MapView->SetControlVisible(!MapView->IsControlVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Beziehungen"), [this]() { if (MapView.IsValid()) MapView->SetPoliticalRelationsVisible(!MapView->ArePoliticalRelationsVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Buendnisse"), [this]() { if (MapView.IsValid()) MapView->SetAlliancesVisible(!MapView->AreAlliancesVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Zugang"), [this]() { if (MapView.IsValid()) MapView->SetAccessVisible(!MapView->IsAccessVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Spannung"), [this]() { if (MapView.IsValid()) MapView->SetTensionVisible(!MapView->IsTensionVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Infrastruktur"), [this]() { if (MapView.IsValid()) MapView->SetInfrastructureVisible(!MapView->IsInfrastructureVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Strasse"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(EMilTransportMode::Road, !MapView->IsTransportModeVisible(EMilTransportMode::Road)); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Bahn"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(EMilTransportMode::Rail, !MapView->IsTransportModeVisible(EMilTransportMode::Rail)); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Wasser"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(EMilTransportMode::Water, !MapView->IsTransportModeVisible(EMilTransportMode::Water)); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Streitkraefte"), [this]() { if (MapView.IsValid()) MapView->SetFormationsVisible(!MapView->AreFormationsVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight()
+						[ ToolButton(TEXT("Fronten"), [this]() { if (MapView.IsValid()) MapView->SetFrontsVisible(!MapView->AreFrontsVisible()); }) ]
+					]
+				]
+			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 		[
@@ -804,7 +879,8 @@ void SMilWorldMap::SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, 
 	SelectedSeaAreaId = SeaAreaId;
 	SelectedNodeId = NodeId;
 	SelectedFormationId = FormationId;
-	if (const FMilStrategicFormation* Formation = Session.FindFormation(FormationId)) SelectedActorId = Formation->ActorId;
+	if (bForcePackageLoaded) SelectedActorId = FMilWorldMapWorkspaceLayout::ResolveActorForSelection(
+		Document, ForcePackage, Session, RegionId, NodeId, FormationId, SelectedActorId);
 }
 
 void SMilWorldMap::ShowExampleRoute()
@@ -1013,9 +1089,11 @@ void SMilWorldMap::LoadSession()
 {
 	FMilWorldMapSession Loaded;
 	FString Error;
-	const bool bLoaded = bForcePackageLoaded
-		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, Loaded, &Error)
-		: FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, Loaded, &Error);
+	const bool bLoaded = bPoliticsPackageLoaded
+		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage, Loaded, &Error)
+		: bForcePackageLoaded
+			? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, Loaded, &Error)
+			: FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, Loaded, &Error);
 	if (!bLoaded)
 	{
 		Status = Error;
@@ -1031,7 +1109,9 @@ void SMilWorldMap::LoadSession()
 void SMilWorldMap::ValidateSession()
 {
 	TArray<FString> Errors;
-	const bool bValid = bForcePackageLoaded ? Session.Validate(Document, ForcePackage, Errors) : Session.Validate(Document, Errors);
+	const bool bValid = bPoliticsPackageLoaded
+		? Session.Validate(Document, ForcePackage, PoliticsPackage, Errors)
+		: bForcePackageLoaded ? Session.Validate(Document, ForcePackage, Errors) : Session.Validate(Document, Errors);
 	Status = bValid
 		? FString::Printf(TEXT("WK-M8: Karte und Session gueltig; %d Verbaende, %d Fronten."),
 			Session.Formations.Num(), Session.FrontLines.Num())

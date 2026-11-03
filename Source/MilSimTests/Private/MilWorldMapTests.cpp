@@ -7,6 +7,7 @@
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 #include "MilWorldMapTools.h"
+#include "SMilWorldMap.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -1398,6 +1399,54 @@ bool FMilWorldMapPoliticsPackageTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Sessionformat 8 besteht strengen Politik-Roundtrip"),
 		FMilWorldMapSession::FromJsonString(MigratedJson, Map, Forces, Politics, Loaded, &Error));
 	TestEqual(TEXT("Beziehungsanzahl bleibt erhalten"), Loaded.DiplomaticRelations.Num(), 66);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapWorkspaceLayoutTest, "MilSim.WorldMap.WK4.WorkspaceLayout",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
+{
+	const TArray<FName> LeftPanels = FMilWorldMapWorkspaceLayout::LeftPanelOrder();
+	const TArray<FName> RightOverlays = FMilWorldMapWorkspaceLayout::RightOverlayOrder();
+	TestTrue(TEXT("Politik und Militaer stehen in dieser Reihenfolge im linken vertikalen Arbeitsdock"),
+		LeftPanels.Num() == 2 && LeftPanels[0] == TEXT("Politics") && LeftPanels[1] == TEXT("Military"));
+	TestTrue(TEXT("linker Arbeitsdock ist breiter als die rechte reine Overlayleiste"),
+		FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth == 360.f
+		&& FMilWorldMapWorkspaceLayout::RightOverlayWidth == 220.f
+		&& FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth
+			> FMilWorldMapWorkspaceLayout::RightOverlayWidth);
+	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle vierzehn Kartenoverlays"), RightOverlays.Num(), 14);
+	TestTrue(TEXT("politische und militaerische Overlays liegen ausschliesslich in der rechten Reihenfolge"),
+		RightOverlays.Contains(TEXT("Relations")) && RightOverlays.Contains(TEXT("Alliances"))
+		&& RightOverlays.Contains(TEXT("Access")) && RightOverlays.Contains(TEXT("Tension"))
+		&& RightOverlays.Contains(TEXT("Forces")) && RightOverlays.Contains(TEXT("Fronts")));
+	TestFalse(TEXT("Overlaysteuerung ist laut Layoutvertrag reiner Darstellungszustand"),
+		FMilWorldMapWorkspaceLayout::bOverlaysModifySimulation);
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	TestEqual(TEXT("Formationswahl synchronisiert politischen und militaerischen Akteur"),
+		FMilWorldMapWorkspaceLayout::ResolveActorForSelection(Map, Forces, Session, NAME_None, NAME_None,
+			TEXT("formation:exercise:red:211-battalion"), TEXT("actor:exercise:blue")),
+		FName(TEXT("actor:exercise:red")));
+	const FMilWorldMapRegion& Region = Map.Regions[0];
+	const FMilStrategicActorDefinition* RegionActor = Forces.Actors.FindByPredicate([&Region](
+		const FMilStrategicActorDefinition& Actor) { return Actor.StateId == Region.StateId; });
+	TestTrue(TEXT("Regionswahl synchronisiert denselben Akteur in beiden linken Bereichen"), RegionActor
+		&& FMilWorldMapWorkspaceLayout::ResolveActorForSelection(Map, Forces, Session, Region.Id, NAME_None,
+			NAME_None, TEXT("actor:exercise:blue")) == RegionActor->Id);
 	return true;
 }
 

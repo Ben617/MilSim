@@ -144,6 +144,11 @@ Vertragsvorlagen und politische Zielprofile. Sessionformat 8 hält dagegen die v
 Verträge, Ziele und Ereignisse. Der strenge Ladepfad bindet alle drei Pakete; die Format-7-Migration erzeugt
 ausdrücklich unbekannte, fiktive Ausgangsbeziehungen statt vermeintlich realer politischer Tatsachen.
 
+WK4-M2: Die Slate-Weltkarte besitzt einen expliziten Drei-Spalten-Vertrag: `Politics` und `Military` im linken
+Arbeitsdock, die Karte flexibel in der Mitte und ausschließlich Darstellungs-Overlays rechts. Overlay-Schalter
+ändern nur booleschen View-Zustand im `SMilWorldMapView`; sie erhalten keinen veränderlichen Sessionzugriff.
+`ResolveActorForSelection` vereinheitlicht Formations-, Regions- und Infrastrukturwahl für beide linken Bereiche.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

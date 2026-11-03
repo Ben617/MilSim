@@ -37,6 +37,11 @@ public:
 	void SetFrontsVisible(bool bVisible) { bShowFronts = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetClaimsVisible(bool bVisible) { bShowClaims = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetControlVisible(bool bVisible) { bShowControl = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetPoliticalRelationsVisible(bool bVisible) { bShowPoliticalRelations = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetAlliancesVisible(bool bVisible) { bShowAlliances = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetAccessVisible(bool bVisible) { bShowAccess = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetTensionVisible(bool bVisible) { bShowTension = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetFormationsVisible(bool bVisible) { bShowFormations = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
 	bool FocusFormation(FName Id);
@@ -49,6 +54,11 @@ public:
 	bool AreFrontsVisible() const { return bShowFronts; }
 	bool AreClaimsVisible() const { return bShowClaims; }
 	bool IsControlVisible() const { return bShowControl; }
+	bool ArePoliticalRelationsVisible() const { return bShowPoliticalRelations; }
+	bool AreAlliancesVisible() const { return bShowAlliances; }
+	bool IsAccessVisible() const { return bShowAccess; }
+	bool IsTensionVisible() const { return bShowTension; }
+	bool AreFormationsVisible() const { return bShowFormations; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
@@ -73,6 +83,23 @@ private:
 	bool bShowFronts = true;
 	bool bShowClaims = true;
 	bool bShowControl = true;
+	bool bShowPoliticalRelations = false;
+	bool bShowAlliances = false;
+	bool bShowAccess = false;
+	bool bShowTension = false;
+	bool bShowFormations = true;
+};
+
+struct MILSIMWORLDMAP_API FMilWorldMapWorkspaceLayout
+{
+	static constexpr float LeftWorkspaceWidth = 360.f;
+	static constexpr float RightOverlayWidth = 220.f;
+	static constexpr bool bOverlaysModifySimulation = false;
+	static TArray<FName> LeftPanelOrder();
+	static TArray<FName> RightOverlayOrder();
+	static FName ResolveActorForSelection(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilWorldMapSession& Session,
+		FName RegionId, FName NodeId, FName FormationId, FName CurrentActorId);
 };
 
 	// Vollbild-Weltkartenmodus. Strategische Simulation bleibt von Gefechts-Subsystemen getrennt.
@@ -91,6 +118,7 @@ private:
 	FOnBack OnBack;
 	FMilWorldMapDocument Document;
 	FMilStrategicForcePackage ForcePackage;
+	FMilStrategicPoliticsPackage PoliticsPackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -100,6 +128,7 @@ private:
 	FName SelectedFormationId;
 	FName SelectedActorId;
 	bool bForcePackageLoaded = false;
+	bool bPoliticsPackageLoaded = false;
 	FString Status;
 
 	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);

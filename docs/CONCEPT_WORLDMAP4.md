@@ -307,7 +307,7 @@ Ereignisse und feste politische Intervalle.
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
 | **WK4-M1 Politischer Datenvertrag und Migration – umgesetzt 2026-11-03** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
-| **WK4-M2 Vertikale Politik-/Militär-Oberfläche** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
+| **WK4-M2 Vertikale Politik-/Militär-Oberfläche – umgesetzt 2026-11-03** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
 | **WK4-M3 Beziehungen und Spannungen** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
 | **WK4-M4 Verträge und Zugangsrechte** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Angebot bis Kündigung; Routenabschnitte prüfen tatsächliche Berechtigung |
 | **WK4-M5 Ziele, Angebote und Ereignisse** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
@@ -357,3 +357,15 @@ Laden eines WK3-Spielstands aus Format 7 werden die Paketbeziehungen materialisi
 Spannungs- oder Bedrohungswerte zu erfinden. Der strenge Validator prüft Paketkompatibilität, Akteursreferenzen,
 kanonische Paare, Wertebereiche, Revisionen, Vertragsunterzeichner, Ziele und Ereignisse. Build, 1/1 gezielter
 WK4-Test und 8/8 WK3-Regressionstests sind grün. Keine Binärassets wurden geändert.
+
+### 17.2 WK4-M2 – Vertikale Politik-/Militär-Oberfläche
+
+Der Slate-Arbeitsbereich verwendet drei feste Spalten: links 360 px für Politik über Militär, eine flexible
+mittlere Kartenfläche und rechts 220 px ausschließlich für 14 senkrechte Overlay-Schalter. Die frühere
+horizontale Overlayreihe wurde aus der Kopfzeile entfernt. Politische Overlay-Schalter halten bereits lokalen
+Darstellungszustand; ihre fachliche Kartenzeichnung folgt mit WK4-M3/WK4-M4 und verändert nie die Session.
+
+Formations-, Regions- und Infrastrukturwahl lösen über eine gemeinsame Funktion denselben Akteur für beide
+linken Bereiche auf. Das Politikpaket wird beim Öffnen geladen und der Save/Load-/Prüfpfad validiert Karte,
+Streitkräfte und Politik gemeinsam. Build, 2/2 gezielte WK4-Tests und 34/34 Weltkartentests sind grün. Manuelle
+Abnahme: `docs/WK4_M2_SIGHT_TEST.md`. Keine Binärassets wurden geändert.

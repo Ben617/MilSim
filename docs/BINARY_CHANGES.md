@@ -205,3 +205,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   vollständig textbasiert beziehungsweise C++.
 - **Merge-Hinweis:** Politikquelle, Exportskript, Paket, C++-Vertrag und Sessionformat 8 gemeinsam übernehmen.
   Nach Konflikten Politikexport mit `--check` prüfen; unbekannte politische Werte nicht als Nullwert auslegen.
+
+## 2026-11-03 – WK4-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Drei-Spalten-Layout, gemeinsamer Auswahlzustand, Overlaysteuerung und Tests sind vollständig in
+  C++/Slate und Markdown umgesetzt.
+- **Merge-Hinweis:** `SMilWorldMap`, Layoutvertrag und Sichttest gemeinsam übernehmen. Die Reihenfolge bleibt
+  Politik/Militär links, Karte mittig, Overlays rechts; politische Overlay-Schalter dürfen keine Session ändern.
