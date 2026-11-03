@@ -306,7 +306,7 @@ Ereignisse und feste politische Intervalle.
 
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
-| **WK4-M1 Politischer Datenvertrag und Migration** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
+| **WK4-M1 Politischer Datenvertrag und Migration – umgesetzt 2026-11-03** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
 | **WK4-M2 Vertikale Politik-/Militär-Oberfläche** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
 | **WK4-M3 Beziehungen und Spannungen** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
 | **WK4-M4 Verträge und Zugangsrechte** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Angebot bis Kündigung; Routenabschnitte prüfen tatsächliche Berechtigung |
@@ -342,3 +342,18 @@ benötigt keine Binärassets.
 
 Damit kann WK4-M1 ohne weitere Grundsatzentscheidung beginnen. Detailwerte und visuelle Farben bleiben innerhalb
 der genannten Regeln balancierbar.
+
+## 17. Umsetzungsstand
+
+### 17.1 WK4-M1 – Politischer Datenvertrag und Migration
+
+`FMilStrategicPoliticsPackage` ist ein eigenständiger, versionierter JSON-Vertrag mit Bindung an ID und Revision
+des WK3-Streitkräftepakets. Er enthält quellengebundene Beziehungsausgangslagen, sieben Vertragsvorlagen, ein
+Zielprofil und ID-Aliase. Das reproduzierbare Exportwerkzeug erzeugt für zwölf Akteure 66 kanonische Paare. Alle
+Ausgangsbeziehungen sind ausdrücklich fiktiv, neutral und ohne als bekannt behauptete Kennzahlen.
+
+Sessionformat 8 persistiert Paketbindung, Beziehungszustände, Verträge, Ziele und politische Ereignisse. Beim
+Laden eines WK3-Spielstands aus Format 7 werden die Paketbeziehungen materialisiert, ohne bekannte Vertrauens-,
+Spannungs- oder Bedrohungswerte zu erfinden. Der strenge Validator prüft Paketkompatibilität, Akteursreferenzen,
+kanonische Paare, Wertebereiche, Revisionen, Vertragsunterzeichner, Ziele und Ereignisse. Build, 1/1 gezielter
+WK4-Test und 8/8 WK3-Regressionstests sind grün. Keine Binärassets wurden geändert.

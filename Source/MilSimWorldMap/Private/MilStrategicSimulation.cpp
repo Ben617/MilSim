@@ -106,6 +106,8 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	MapPackageRevision = Map.PackageRevision;
 	ForcePackageId = RuntimeForcePackageId;
 	ForcePackageRevision = TEXT("wk3-m1-runtime");
+	PoliticsPackageId = NAME_None;
+	PoliticsPackageRevision.Reset();
 	CurrentTime = FDateTime(2022, 1, 1, 6, 0);
 	bPaused = false;
 	FrontLines = Map.FrontLines;
@@ -135,6 +137,10 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	Formations.Reset();
 	SubordinationChanges.Reset();
 	Events.Reset();
+	DiplomaticRelations.Reset();
+	DiplomaticAgreements.Reset();
+	PoliticalGoals.Reset();
+	PoliticalEvents.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
 	FormationCount = FMath::Max(0, FormationCount);
 	for (int32 Index = 0; Index < FormationCount; ++Index)
@@ -220,6 +226,33 @@ void FMilWorldMapSession::InitializeFormationsFromPackage(const FMilWorldMapDocu
 		}
 		if (!Actor->StateId.IsNone()) Formation.StateId = Actor->StateId;
 		else if (const FMilWorldMapRegion* Region = Map.FindRegion(Node->RegionId)) Formation.StateId = Region->StateId;
+	}
+}
+
+void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics)
+{
+	PoliticsPackageId = Politics.PackageId;
+	PoliticsPackageRevision = Politics.PackageRevision;
+	DiplomaticRelations.Reset();
+	DiplomaticAgreements.Reset();
+	PoliticalGoals.Reset();
+	PoliticalEvents.Reset();
+	for (const FMilDiplomaticRelationSeed& Seed : Politics.RelationSeeds)
+	{
+		FMilDiplomaticRelationState& Relation = DiplomaticRelations.AddDefaulted_GetRef();
+		Relation.RelationId = Seed.Id;
+		Relation.ActorAId = Seed.ActorAId;
+		Relation.ActorBId = Seed.ActorBId;
+		Relation.FormalState = Seed.FormalState;
+		Relation.Attitude = Seed.Attitude;
+		Relation.bMetricsKnown = Seed.bMetricsKnown;
+		Relation.Trust = Seed.Trust;
+		Relation.Tension = Seed.Tension;
+		Relation.Threat = Seed.Threat;
+		Relation.DataQuality = Seed.DataQuality;
+		Relation.Revision = 1;
+		Relation.ChangedAt = CurrentTime;
+		Relation.ChangeReason = TEXT("Aus Politikpaket initialisiert");
 	}
 }
 
@@ -551,13 +584,96 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	return OutErrors.IsEmpty();
 }
 
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+	const FMilStrategicPoliticsPackage& Politics, TArray<FString>& OutErrors) const
+{
+	Validate(Map, Forces, OutErrors);
+	if (PoliticsPackageId != Politics.PackageId || PoliticsPackageRevision != Politics.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Politikpaket oder eine andere Revision"));
+	}
+	TSet<FName> RelationIds;
+	for (const FMilDiplomaticRelationState& Relation : DiplomaticRelations)
+	{
+		const FMilDiplomaticRelationSeed* Seed = Politics.FindRelation(Relation.RelationId);
+		const bool bMetricsValid = !Relation.bMetricsKnown
+			|| (Relation.Trust >= 0.0 && Relation.Trust <= 1.0 && Relation.Tension >= 0.0
+				&& Relation.Tension <= 1.0 && Relation.Threat >= 0.0 && Relation.Threat <= 1.0);
+		if (!Seed || RelationIds.Contains(Relation.RelationId) || Relation.ActorAId == Relation.ActorBId
+			|| !Forces.FindActor(Relation.ActorAId) || !Forces.FindActor(Relation.ActorBId)
+			|| Relation.RelationId != FMilStrategicPoliticsPackage::MakeRelationId(
+				Relation.ActorAId, Relation.ActorBId)
+			|| Relation.Revision < 1 || Relation.ChangedAt.GetTicks() <= 0 || Relation.ChangeReason.IsEmpty()
+			|| !bMetricsValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger politischer Beziehungszustand: %s"),
+				*Relation.RelationId.ToString()));
+		}
+		RelationIds.Add(Relation.RelationId);
+	}
+	for (const FMilDiplomaticRelationSeed& Seed : Politics.RelationSeeds)
+	{
+		if (!RelationIds.Contains(Seed.Id))
+			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Beziehung %s"), *Seed.Id.ToString()));
+	}
+	TSet<FName> AgreementIds;
+	for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+	{
+		const bool bTemplateKnown = Politics.AgreementTemplates.ContainsByPredicate(
+			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Agreement.TemplateId;
+			});
+		TSet<FName> Signatories;
+		bool bSignatoriesValid = Agreement.SignatoryActorIds.Num() >= 2;
+		for (FName ActorId : Agreement.SignatoryActorIds)
+		{
+			bSignatoriesValid &= Forces.FindActor(ActorId) && !Signatories.Contains(ActorId);
+			Signatories.Add(ActorId);
+		}
+		if (Agreement.Id.IsNone() || AgreementIds.Contains(Agreement.Id) || !bTemplateKnown
+			|| !bSignatoriesValid || Agreement.StartsAt.GetTicks() <= 0 || Agreement.Revision < 1
+			|| (Agreement.EndsAt.GetTicks() > 0 && Agreement.EndsAt < Agreement.StartsAt))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger politischer Vertrag: %s"), *Agreement.Id.ToString()));
+		}
+		AgreementIds.Add(Agreement.Id);
+	}
+	TSet<FName> GoalIds;
+	for (const FMilPoliticalGoalState& Goal : PoliticalGoals)
+	{
+		if (Goal.Id.IsNone() || GoalIds.Contains(Goal.Id) || !Forces.FindActor(Goal.ActorId)
+			|| (!Goal.TargetActorId.IsNone() && !Forces.FindActor(Goal.TargetActorId))
+			|| Goal.Priority < 0.0 || Goal.Priority > 1.0 || Goal.Progress < 0.0 || Goal.Progress > 1.0
+			|| Goal.Revision < 1)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges politisches Ziel: %s"), *Goal.Id.ToString()));
+		}
+		GoalIds.Add(Goal.Id);
+	}
+	TSet<FName> EventIds;
+	for (const FMilPoliticalEvent& Event : PoliticalEvents)
+	{
+		bool bActorsValid = !Event.ActorIds.IsEmpty();
+		for (FName ActorId : Event.ActorIds) bActorsValid &= Forces.FindActor(ActorId) != nullptr;
+		if (Event.Id.IsNone() || EventIds.Contains(Event.Id) || Event.Time.GetTicks() <= 0
+			|| Event.EventType.IsNone() || Event.Message.IsEmpty() || !bActorsValid
+			|| (!Event.RelationId.IsNone() && !RelationIds.Contains(Event.RelationId)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges politisches Ereignis: %s"), *Event.Id.ToString()));
+		}
+		EventIds.Add(Event.Id);
+	}
+	return OutErrors.IsEmpty();
+}
+
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
 {
-	return MigrateToLatest(Map, nullptr, OutError);
+	return MigrateToLatest(Map, nullptr, OutError, nullptr);
 }
 
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
-	const FMilStrategicForcePackage* Forces, FString* OutError)
+	const FMilStrategicForcePackage* Forces, FString* OutError, const FMilStrategicPoliticsPackage* Politics)
 {
 	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
 	{
@@ -638,6 +754,16 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			Formation.Condition.ChangeReason = TEXT("Aus Sessionformat 6 migriert; Soll-/Istwerte unbekannt");
 		}
 	}
+	if (FormatVersion <= 7)
+	{
+		PoliticsPackageId = NAME_None;
+		PoliticsPackageRevision.Reset();
+		DiplomaticRelations.Reset();
+		DiplomaticAgreements.Reset();
+		PoliticalGoals.Reset();
+		PoliticalEvents.Reset();
+		if (Politics) InitializePoliticsFromPackage(*Politics);
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }
@@ -660,6 +786,25 @@ FMilStrategicActorState* FMilWorldMapSession::FindActorState(FName Id)
 const FMilStrategicActorState* FMilWorldMapSession::FindActorState(FName Id) const
 {
 	return ActorStates.FindByPredicate([Id](const FMilStrategicActorState& State) { return State.ActorId == Id; });
+}
+
+FMilDiplomaticRelationState* FMilWorldMapSession::FindDiplomaticRelation(FName ActorAId, FName ActorBId)
+{
+	const FName RelationId = FMilStrategicPoliticsPackage::MakeRelationId(ActorAId, ActorBId);
+	return DiplomaticRelations.FindByPredicate([RelationId](const FMilDiplomaticRelationState& Relation)
+	{
+		return Relation.RelationId == RelationId;
+	});
+}
+
+const FMilDiplomaticRelationState* FMilWorldMapSession::FindDiplomaticRelation(
+	FName ActorAId, FName ActorBId) const
+{
+	const FName RelationId = FMilStrategicPoliticsPackage::MakeRelationId(ActorAId, ActorBId);
+	return DiplomaticRelations.FindByPredicate([RelationId](const FMilDiplomaticRelationState& Relation)
+	{
+		return Relation.RelationId == RelationId;
+	});
 }
 
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
@@ -1098,6 +1243,28 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	return true;
 }
 
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics)) return false;
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"),
+			*FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
 {
 	FString Json;
@@ -1132,6 +1299,19 @@ bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldM
 		return false;
 	}
 	return FromJsonString(Json, Map, Forces, OutSession, OutError);
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, Forces, Politics, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)

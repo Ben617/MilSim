@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MilStrategicForces.h"
+#include "MilStrategicPolitics.h"
 #include "MilWorldMapData.h"
 #include "MilStrategicSimulation.generated.h"
 
@@ -149,13 +149,15 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 7;
+	static constexpr int32 LatestFormatVersion = 8;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString MapPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ForcePackageId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ForcePackageRevision;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PoliticsPackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString PoliticsPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
@@ -167,6 +169,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationState> DiplomaticRelations;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticAgreementState> DiplomaticAgreements;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalGoalState> PoliticalGoals;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalEvent> PoliticalEvents;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -174,6 +180,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilStrategicControlMode DefaultMode = EMilStrategicControlMode::Observer);
 	void InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces);
+	void InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics);
 	int32 InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount = 50,
 		int32 MaximumOrders = 16);
 	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);
@@ -181,10 +188,14 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool Validate(const FMilWorldMapDocument& Map, TArray<FString>& OutErrors) const;
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		TArray<FString>& OutErrors) const;
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, TArray<FString>& OutErrors) const;
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
 	FMilStrategicActorState* FindActorState(FName Id);
 	const FMilStrategicActorState* FindActorState(FName Id) const;
+	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);
+	const FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId) const;
 	bool SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,
@@ -216,17 +227,23 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FString& Reason, FName ControllerStateId = NAME_None);
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage* Forces,
-		FString* OutError = nullptr);
+		FString* OutError = nullptr, const FMilStrategicPoliticsPackage* Politics = nullptr);
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError = nullptr);
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError = nullptr);
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicMovementState State);

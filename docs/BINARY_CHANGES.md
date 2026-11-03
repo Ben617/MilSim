@@ -196,3 +196,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   ausschließlich als Markdown-Konzept festgelegt.
 - **Merge-Hinweis:** `CONCEPT_WORLDMAP4.md`, Roadmap und Status gemeinsam übernehmen. Die verbindliche
   Fensterregel bei späteren UI-Merges erhalten: Politik/Militär links senkrecht, Overlays rechts senkrecht.
+
+## 2026-11-03 – WK4-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_politics.py`; reines Python/JSON ohne Unreal-Editor.
+- **Warum:** Politikpaket, 66 fiktive Beziehungen, Vertrags-/Zieldefinitionen, Sessionformat 8 und Tests sind
+  vollständig textbasiert beziehungsweise C++.
+- **Merge-Hinweis:** Politikquelle, Exportskript, Paket, C++-Vertrag und Sessionformat 8 gemeinsam übernehmen.
+  Nach Konflikten Politikexport mit `--check` prüfen; unbekannte politische Werte nicht als Nullwert auslegen.

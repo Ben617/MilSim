@@ -160,6 +160,14 @@ UI-Vorgabe: Politik und Militär stehen links senkrecht übereinander; sämtlich
 stehen rechts in einer eigenen senkrechten Leiste. Der nächste Umsetzungsschritt ist WK4-M1 – politischer
 Datenvertrag und verlustfreie WK3-Migration. Keine Binärassets geändert.
 
+**WK4-M1 abgeschlossen 2026-11-03 – Politischer Datenvertrag und Migration:** Ein eigenes versioniertes
+Politikpaket bindet sich an das Streitkräftepaket und enthält quellengebundene Beziehungen, Vertragsvorlagen,
+Zielprofile und Aliase. Der reproduzierbare Export erzeugt für zwölf Akteure 66 kanonische, ausdrücklich fiktive
+und kennzahlenmäßig unbekannte neutrale Beziehungen. Sessionformat 8 persistiert Beziehungen, Verträge, Ziele und
+politische Ereignisse; die WK3-Format-7-Migration bindet das Politikpaket ohne erfundene reale Werte. Build, 1/1
+WK4-Test und 8/8 WK3-Regressionstests sind grün. Keine Binärassets geändert. Nächster Schritt: WK4-M2 – Politik
+und Militär links senkrecht, Overlays rechts senkrecht.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

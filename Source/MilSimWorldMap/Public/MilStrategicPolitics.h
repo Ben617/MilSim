@@ -1,0 +1,186 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilStrategicForces.h"
+#include "MilStrategicPolitics.generated.h"
+
+UENUM(BlueprintType)
+enum class EMilDiplomaticFormalState : uint8
+{
+	Peace,
+	Conflict,
+	War,
+	Ceasefire
+};
+
+UENUM(BlueprintType)
+enum class EMilDiplomaticAttitude : uint8
+{
+	Cooperative,
+	Neutral,
+	Wary,
+	Hostile
+};
+
+UENUM(BlueprintType)
+enum class EMilPoliticalAgreementType : uint8
+{
+	Alliance,
+	NonAggression,
+	Neutrality,
+	Ceasefire,
+	Peace,
+	MilitaryAccess,
+	Transit
+};
+
+UENUM(BlueprintType)
+enum class EMilPoliticalGoalType : uint8
+{
+	PreservePeace,
+	BuildAlliance,
+	PreserveNeutrality,
+	GainAccess,
+	ReduceTension,
+	IsolateOpponent,
+	ReachCeasefire
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticRelationSeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorAId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorBId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilDiplomaticFormalState FormalState = EMilDiplomaticFormalState::Peace;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilDiplomaticAttitude Attitude = EMilDiplomaticAttitude::Neutral;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bMetricsKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Trust = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Tension = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Threat = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalAgreementTemplate
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilPoliticalAgreementType Type = EMilPoliticalAgreementType::NonAggression;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAllowsMilitaryAccess = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAllowsTransit = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalGoalProfileDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilPoliticalGoalType> AllowedGoals;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPoliticsPackage
+{
+	GENERATED_BODY()
+
+	static constexpr int32 LatestFormatVersion = 1;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ReferenceDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ForcePackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleForceRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationSeed> RelationSeeds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilPoliticalAgreementTemplate> AgreementTemplates;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilPoliticalGoalProfileDefinition> GoalProfiles;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+
+	static FName MakeRelationId(FName ActorAId, FName ActorBId);
+	FName ResolveAlias(FName Id) const;
+	const FMilDiplomaticRelationSeed* FindRelation(FName Id) const;
+	bool Validate(const FMilStrategicForcePackage& Forces, TArray<FString>& OutErrors) const;
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, const FMilStrategicForcePackage& Forces,
+		FMilStrategicPoliticsPackage& OutPackage, TArray<FString>& OutErrors);
+	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
+	static bool LoadJsonFile(const FString& Filename, const FMilStrategicForcePackage& Forces,
+		FMilStrategicPoliticsPackage& OutPackage, TArray<FString>& OutErrors);
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticRelationState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorAId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorBId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticFormalState FormalState = EMilDiplomaticFormalState::Peace;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticAttitude Attitude = EMilDiplomaticAttitude::Neutral;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bMetricsKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Trust = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Tension = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Threat = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticAgreementState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName TemplateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> SignatoryActorIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bActive = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalGoalState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilPoliticalGoalType Type = EMilPoliticalGoalType::PreservePeace;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName TargetActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Progress = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalEvent
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime Time;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EventType;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> ActorIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Message;
+};
+
+MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticFormalState State);
+MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticAttitude Attitude);

@@ -3,6 +3,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "MilStrategicForces.h"
+#include "MilStrategicPolitics.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
 #include "MilWorldMapTools.h"
@@ -585,7 +586,7 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 7"), TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 8"), TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -1313,6 +1314,90 @@ bool FMilWorldMapRegionalForcesSliceTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("500er Session besteht den Roundtrip"), bScaleRoundTrip && ScaleLoaded.Formations.Num() == 500);
 	TestTrue(FString::Printf(TEXT("500er Session-Roundtrip bleibt unter 1 s: %.3f ms"), PersistenceMs),
 		PersistenceMs < 1000.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPoliticsPackageTest, "MilSim.WorldMap.WK4.PoliticsPackage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPoliticsPackageTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(
+		FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
+			Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("zwoelf Akteure ergeben 66 kanonische Beziehungspaare"), Politics.RelationSeeds.Num(), 66);
+	TestEqual(TEXT("sieben politische Vertragsvorlagen"), Politics.AgreementTemplates.Num(), 7);
+	TestEqual(TEXT("ein fiktives politisches Zielprofil"), Politics.GoalProfiles.Num(), 1);
+	const FName BlueRedId = FMilStrategicPoliticsPackage::MakeRelationId(
+		TEXT("actor:exercise:red"), TEXT("actor:exercise:blue"));
+	const FMilDiplomaticRelationSeed* BlueRed = Politics.FindRelation(BlueRedId);
+	TestTrue(TEXT("Beziehungs-ID ist richtungsunabhaengig und Ausgangslage sichtbar fiktiv"), BlueRed
+		&& BlueRed->ActorAId == TEXT("actor:exercise:blue")
+		&& BlueRed->ActorBId == TEXT("actor:exercise:red")
+		&& BlueRed->FormalState == EMilDiplomaticFormalState::Peace
+		&& BlueRed->Attitude == EMilDiplomaticAttitude::Neutral
+		&& !BlueRed->bMetricsKnown && BlueRed->DataQuality == EMilStrategicDataQuality::Fictional);
+
+	FString PoliticsJson;
+	FMilStrategicPoliticsPackage RoundTrip;
+	TestTrue(TEXT("Politikpaket wird serialisiert"), Politics.ToJsonString(PoliticsJson, &Error));
+	TestTrue(TEXT("Politikpaket besteht validierten Roundtrip"),
+		FMilStrategicPoliticsPackage::FromJsonString(PoliticsJson, Forces, RoundTrip, Errors));
+	TestEqual(TEXT("Paketbindung bleibt erhalten"), RoundTrip.ForcePackageId, Forces.PackageId);
+
+	FMilStrategicPoliticsPackage Broken = Politics;
+	Broken.ForcePackageId = TEXT("force-package:wrong");
+	Broken.RelationSeeds[0].ActorBId = Broken.RelationSeeds[0].ActorAId;
+	Broken.AgreementTemplates[0].SourceId = NAME_None;
+	const EMilPoliticalGoalType DuplicateGoal = Broken.GoalProfiles[0].AllowedGoals[0];
+	Broken.GoalProfiles[0].AllowedGoals.Add(DuplicateGoal);
+	Errors.Reset();
+	TestFalse(TEXT("inkonsistentes Politikpaket wird abgelehnt"), Broken.Validate(Forces, Errors));
+	TestTrue(FString::Printf(TEXT("Politikvalidator sammelt mehrere Fehler (%d): %s"), Errors.Num(),
+		*FString::Join(Errors, TEXT("; "))), Errors.Num() >= 4);
+
+	FMilWorldMapSession Legacy;
+	Legacy.InitializeFormationsFromPackage(Map, Forces);
+	Legacy.FormatVersion = 7;
+	Legacy.PoliticsPackageId = NAME_None;
+	Legacy.PoliticsPackageRevision.Reset();
+	Legacy.DiplomaticRelations.Reset();
+	FString LegacyJson;
+	TestTrue(TEXT("WK3-Sessionformat 7 wird erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
+	FMilWorldMapSession Migrated;
+	TestTrue(FString::Printf(TEXT("WK3-Session wird mit neutraler fiktiver Politik migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Migrated, &Error));
+	TestEqual(TEXT("Migration hebt Session auf Format 8"), Migrated.FormatVersion,
+		FMilWorldMapSession::LatestFormatVersion);
+	TestTrue(TEXT("Migration bindet Politikpaket und materialisiert jede Beziehung"),
+		Migrated.PoliticsPackageId == Politics.PackageId
+		&& Migrated.PoliticsPackageRevision == Politics.PackageRevision
+		&& Migrated.DiplomaticRelations.Num() == Politics.RelationSeeds.Num());
+	const FMilDiplomaticRelationState* MigratedBlueRed = Migrated.FindDiplomaticRelation(
+		TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("Migration erfindet keine bekannten politischen Kennzahlen"), MigratedBlueRed
+		&& !MigratedBlueRed->bMetricsKnown
+		&& MigratedBlueRed->DataQuality == EMilStrategicDataQuality::Fictional
+		&& MigratedBlueRed->ChangeReason == TEXT("Aus Politikpaket initialisiert"));
+	FString MigratedJson;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("migrierter politischer Zustand wird serialisiert"), Migrated.ToJsonString(MigratedJson, &Error));
+	TestTrue(TEXT("Sessionformat 8 besteht strengen Politik-Roundtrip"),
+		FMilWorldMapSession::FromJsonString(MigratedJson, Map, Forces, Politics, Loaded, &Error));
+	TestEqual(TEXT("Beziehungsanzahl bleibt erhalten"), Loaded.DiplomaticRelations.Num(), 66);
 	return true;
 }
 

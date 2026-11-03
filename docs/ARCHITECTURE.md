@@ -138,6 +138,12 @@ anschließend die geordneten Kind-IDs in O(n), wodurch auch 2.000 Formationen in
 Die Session persistiert weiterhin nur veränderlichen Zustand und Paketbindung; statische Akteure, Sollstrukturen
 und Formationsdefinitionen bleiben im versionierten Streitkräftepaket.
 
+WK4-M1: `FMilStrategicPoliticsPackage` ist der dritte statische Weltkartenvertrag neben Karten- und
+Streitkräftepaket. Er referenziert Akteure ausschließlich über deren WK3-ID und enthält Beziehungsausgangslagen,
+Vertragsvorlagen und politische Zielprofile. Sessionformat 8 hält dagegen die veränderlichen Beziehungen,
+Verträge, Ziele und Ereignisse. Der strenge Ladepfad bindet alle drei Pakete; die Format-7-Migration erzeugt
+ausdrücklich unbekannte, fiktive Ausgangsbeziehungen statt vermeintlich realer politischer Tatsachen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

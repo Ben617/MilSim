@@ -215,6 +215,10 @@ Das Politiksystem trennt formale Beziehung, Vertrag, Gebietskontrolle und Karten
 links einen senkrechten Arbeitsdock mit Politik über Militär; rechts stehen ausschließlich die ebenfalls
 senkrechten Overlay-Schalter und Legenden. Als Nächstes folgt WK4-M1 „Politischer Datenvertrag und Migration“.
 
+**Umsetzung 2026-11-03:** WK4-M1 „Politischer Datenvertrag und Migration“ ist abgeschlossen. Das Politikpaket,
+66 fiktive neutrale Beziehungspaare, Vertrags- und Zieldefinitionen, Sessionformat 8 und die verlustfreie
+WK3-Migration sind implementiert. Als Nächstes folgt WK4-M2 mit dem verbindlichen vertikalen Fensterlayout.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
