@@ -1,0 +1,344 @@
+# CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
+
+Stand: 2026-11-03. Status: **Konzept erstellt, noch nicht implementiert**. Grundlage sind
+`docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
+2026-11-03.
+
+## 1. Ziel
+
+WK4 macht die zwölf vorhandenen strategischen Akteure politisch handlungsfähig. Beziehungen, Bündnisse,
+Neutralität, Spannungen, Konflikte, Krieg und Frieden sowie militärische Zugangs- und Durchmarschrechte werden
+als persistenter, nachvollziehbarer Weltkartenzustand eingeführt.
+
+Das System bleibt bewusst ein internationales Politiksystem und wird keine vollständige Innenpolitik,
+Gesellschafts- oder Wirtschaftssimulation. Es bereitet Version 0.5.4 bis 0.5.6 vor, ohne Ressourcenfluss,
+belastbare reale Streitkräftewerte oder taktische Gefechtsauslösung vorwegzunehmen.
+
+## 2. Verbindliche Grundsätze
+
+- keine Hexfelder oder künstlichen politischen Kartenpolygone;
+- anerkannte Grenzen, Ansprüche, tatsächliche Kontrolle und politische Beziehungen bleiben getrennte Ebenen;
+- umstrittene Grenzen und Fronten dürfen weiterhin Regionen durchschneiden;
+- stabile Akteurs-, Beziehungs-, Vertrags-, Ziel- und Ereignis-IDs;
+- statische Definitionen in textbasierten Paketen, dynamischer Zustand ausschließlich in der Session;
+- alle politischen Zustandsänderungen erfolgen über geprüfte Befehlsanforderungen;
+- deterministische, erklärbare KI ohne Sprachmodell oder versteckte Zufallsentscheidungen;
+- reale Ausgangsdaten und fiktive Szenarioentwicklungen werden sichtbar unterschieden;
+- keine diplomatische Aktion löst in WK4 ein taktisches Gefecht aus.
+
+## 3. Umfang
+
+### 3.1 Bestandteil von WK4
+
+- bilaterale Beziehungen zwischen strategischen Akteuren;
+- formale Friedens-, Konflikt- und Kriegszustände;
+- Neutralität, Nichtangriff, Bündnis und Waffenstillstand;
+- militärischer Zugang und Durchmarschrechte nach Gebiet und Verkehrsart;
+- Angebote, Forderungen, Annahme, Ablehnung, Kündigung und Ablauf;
+- politische Ziele und nachvollziehbare Akteursbewertung;
+- revisionierte politische Ereignisgeschichte;
+- deterministische politische KI mit gestaffelter Planung;
+- Politikansicht, Militäransicht und politische Kartenoverlays;
+- persistenter regionaler End-to-End-Slice mit den zwölf WK3-Akteuren.
+
+### 3.2 Nicht Bestandteil von WK4
+
+- Parteien, Wahlen, Bevölkerung, Proteste oder Regierungsbildung;
+- Handel, Sanktionen, Produktion, Haushalt oder Ressourcenverbrauch;
+- Geheimdienste, verdeckte Aktionen oder Desinformation;
+- Vereinte Nationen oder eine allgemeine internationale Rechts- und Institutionssimulation;
+- detaillierte Verhandlungsdialoge in natürlicher Sprache;
+- taktische Gefechtsauslösung, Verlustberechnung oder Friedensbesetzung;
+- automatische Online-Aktualisierung realer politischer Daten.
+
+## 4. Datenmodell
+
+### 4.1 Politisches Paket
+
+`FMilStrategicPoliticsPackage` ist ein eigenes, versioniertes JSON-Paket und referenziert das konkrete
+Streitkräftepaket. Es enthält nur statische Definitionen:
+
+- Quellenmanifest und Qualitätsstatus;
+- Beziehungs- und Vertragstypen;
+- Klauseltypen für Zugang, Durchmarsch und Beistand;
+- politische Zielprofile;
+- Szenario-Vorlagen und ID-Aliase.
+
+Das Paket dupliziert weder Staatsgeometrie noch Akteurs- oder Formationsdefinitionen. Akteure werden über ihre
+WK3-ID referenziert.
+
+### 4.2 Beziehungszustand
+
+`FMilDiplomaticRelationState` besitzt eine kanonische ID aus zwei Akteurs-IDs und speichert:
+
+- formalen Zustand `Peace`, `Conflict`, `War` oder `Ceasefire`;
+- Haltung `Cooperative`, `Neutral`, `Wary`, `Hostile`;
+- bekannte Faktoren für Vertrauen, Spannung und wahrgenommene Bedrohung im Bereich 0 bis 1;
+- Qualitätsstatus und Sichtbarkeit für den Spieler;
+- Revision, Änderungszeit, Ursache und auslösendes Ereignis.
+
+Die formale Rechtslage wird nicht aus einem Zahlenwert abgeleitet. Hohe Spannung bedeutet nicht automatisch
+Krieg; Krieg benötigt einen gültigen politischen Befehl und ein revisioniertes Ereignis.
+
+### 4.3 Verträge
+
+`FMilDiplomaticAgreementState` unterstützt zwei oder mehr Unterzeichner und folgende erste Typen:
+
+- Bündnis;
+- Nichtangriffspakt;
+- Neutralitätsvereinbarung oder -garantie;
+- Waffenstillstand;
+- Friedensvereinbarung;
+- militärischer Zugang;
+- Durchmarschrecht.
+
+Jeder Vertrag besitzt Beginn, optionales Ende, Kündigungsfrist, Status, Unterzeichner, Klauseln, Revision und
+Ereignisgeschichte. Ein Vertrag ist keine bloße UI-Markierung: Bewegungs- und spätere Logistikbefehle fragen eine
+zentrale, deterministische Berechtigungsfunktion ab.
+
+### 4.4 Zugang und Durchmarsch
+
+`FMilStrategicAccessClause` beschreibt:
+
+- gewährenden und berechtigten Akteur;
+- räumlichen Umfang: gesamtes kontrolliertes Gebiet, konkrete Staaten, Regionen oder Infrastrukturknoten;
+- erlaubte Domänen und Verkehrsarten;
+- Beginn, Ende und Widerruf;
+- optionalen Zweck und maximale Kontingentklasse.
+
+Die Prüfung verwendet tatsächliche Kontrolle aus der Session, nicht automatisch anerkannte Staatsgrenzen. Ein
+Kontrollwechsel verändert deshalb den befahrbaren Raum, ohne den Vertrag oder die Verwaltungsgeometrie umzuschreiben.
+
+### 4.5 Politische Ziele
+
+`FMilPoliticalGoalState` referenziert Akteur, Zieltyp, Zielakteur oder Zielgebiet, Priorität, Frist, Fortschritt,
+Sichtbarkeit und Qualitätsstatus. Erste Zieltypen sind:
+
+- Frieden erhalten;
+- Bündnis aufbauen oder erhalten;
+- Neutralität sichern;
+- Zugang oder Durchmarsch erhalten;
+- Spannung abbauen;
+- Gegner politisch isolieren;
+- Waffenstillstand oder Frieden erreichen.
+
+Ziele beeinflussen KI-Bewertungen, verändern aber den Weltzustand niemals ohne gültigen Befehl.
+
+### 4.6 Angebote und Ereignisse
+
+`FMilDiplomaticProposal` ist eine offene, beantwortbare Anfrage mit Absender, Empfängern, Vertrag/Klauseln,
+Frist und Status. `FMilPoliticalEvent` bildet die unveränderliche Historie: Angebot, Annahme, Ablehnung,
+Kündigung, Ablauf, Kriegserklärung, Waffenstillstand und Frieden.
+
+## 5. Zustandsautomat und Regeln
+
+Erlaubte Hauptübergänge:
+
+```text
+Peace ──Eskalation──> Conflict ──Kriegserklärung──> War
+  ^                       │                            │
+  └────Vereinbarung───────┘                            │
+  └────────────Friedensvereinbarung <── Ceasefire <───┘
+```
+
+- Einseitige Kriegserklärung setzt die Beziehung revisioniert auf `War`.
+- Waffenstillstand stoppt nur den politischen Kriegszustand vorübergehend; WK4 simuliert noch keine Kämpfe.
+- Frieden benötigt eine angenommene Friedensvereinbarung.
+- Bündnis und Nichtangriffspakt schließen Krieg zwischen denselben Akteuren aus, solange sie gültig sind.
+- Vertragsbruch ist ein explizites Ereignis und kein stiller Nebeneffekt.
+- Selbstbeziehungen und widersprüchliche gleichzeitige Verträge werden abgelehnt.
+- Politische Aktionen verändern weder Verwaltungsregionen noch anerkannte Grenzen.
+
+## 6. Befehlsmodell
+
+Die Oberfläche erzeugt `FMilPoliticalCommandRequest`. Die Simulation prüft und verarbeitet den Befehl zentral.
+Erste Befehle:
+
+- Haltung ändern;
+- Vertrag anbieten, annehmen, ablehnen oder kündigen;
+- Zugang oder Durchmarsch anfragen und gewähren;
+- Konfliktstatus erklären;
+- Krieg erklären;
+- Waffenstillstand oder Frieden anbieten;
+- politisches Ziel aktivieren oder priorisieren.
+
+Jede Prüfung liefert einen maschinenlesbaren Ablehnungsgrund. Die UI verändert nie direkt Beziehungs- oder
+Vertragsarrays. Das ist zugleich die spätere serverautoritative Multiplayer-Grenze.
+
+## 7. Politische KI
+
+Der technische WK3-Controller wird nicht erweitert, sondern um einen getrennten politischen Controller ergänzt.
+Er bewertet in festen Intervallen:
+
+- formale Beziehung und gültige Verträge;
+- eigene politische Ziele;
+- Spannung, Vertrauen und Bedrohung;
+- geografische Nachbarschaft, Ansprüche und tatsächliche Kontrolle;
+- militärisches Kräfteverhältnis nur als grobe, vorhandene WK3-Kennzahl;
+- offene Angebote und Fristen.
+
+Ausgaben sind gewichtete, protokollierte Kandidaten mit erklärenden Faktoren. Gleicher Zustand, Seed und
+Planungszeitpunkt ergeben dieselbe Entscheidung. Kriegserklärungen benötigen eigene hohe Schwellen, Abklingzeit
+und ein explizites Ziel; die KI darf keinen Krieg aus einem einzelnen Zahlenwert ableiten.
+
+## 8. Oberfläche und verbindliches Fensterlayout
+
+### 8.1 Grundanordnung
+
+Die Weltkarte bleibt in der Mitte. Politik- und Militärfenster liegen **beide links und senkrecht übereinander**.
+Alle Overlay-Schalter und Legenden liegen **rechts in einer eigenen senkrechten Leiste**.
+
+```text
+┌──────────────────────────── Kopf: Zurück | Suche | Zeit | Speichern ────────────────────────────┐
+│ ┌──── linker Arbeitsdock ────┐ ┌────────────── Weltkarte ──────────────┐ ┌─ Overlays rechts ─┐ │
+│ │ POLITIK                    │ │                                        │ │ Staatsgrenzen     │ │
+│ │ Akteur / Beziehungen       │ │                                        │ │ Verwaltung        │ │
+│ │ Verträge / Angebote        │ │                                        │ │ Ansprüche         │ │
+│ │ Ziele / Ereignisse         │ │                                        │ │ Kontrolle         │ │
+│ ├────────────────────────────┤ │                                        │ │ Beziehungen       │ │
+│ │ MILITÄR                    │ │                                        │ │ Bündnisse         │ │
+│ │ Hierarchie / Formation     │ │                                        │ │ Zugang            │ │
+│ │ Zustand / Auftrag          │ │                                        │ │ Spannungen        │ │
+│ │ Reserve / Unterstellung    │ │                                        │ │ Infrastruktur     │ │
+│ └────────────────────────────┘ └────────────────────────────────────────┘ │ Streitkräfte      │ │
+│                                                                         │ Fronten           │ │
+│ Status und politisches Ereignisprotokoll                                └───────────────────┘ │
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 8.2 Linker Arbeitsdock
+
+- Politik steht oben, Militär darunter; beide Bereiche sind vertikal orientiert und unabhängig scrollbar.
+- Beide Bereiche können eingeklappt, aber nicht auf die rechte Kartenseite verschoben werden.
+- Standardbreite 360 px, begrenzt auf 28 bis 38 Prozent des Fensters.
+- Ein auf der Karte gewählter Akteur aktualisiert beide Bereiche.
+- Eine gewählte Formation öffnet ihre militärischen Details, ohne die politische Auswahl zu verlieren.
+- Politische Aktionen sind im Politikbereich; Formationsbefehle bleiben im Militärbereich.
+- Kleine Fenster verwenden eine linke vertikale Umschaltung `Politik`/`Militär`, weil beide Bereiche nicht
+  sinnvoll gleichzeitig lesbar wären. Die semantische Position bleibt links.
+
+### 8.3 Rechte Overlayleiste
+
+- Die Leiste enthält ausschließlich Sichtbarkeit, Darstellungsmodus, Legende und Deckkraft.
+- Schalter stehen vertikal; keine lange horizontale Knopfreihe über der Karte.
+- Politische Overlays: Beziehungen, Bündnisse, Krieg/Konflikt, Zugang/Durchmarsch und Spannung.
+- Bestehende Overlays: Grenzen, Verwaltung, Ansprüche, Kontrolle, Infrastruktur, Streitkräfte und Fronten.
+- Ein Overlay darf Auswahl hervorheben, aber keinen Simulationszustand verändern.
+- Mehrere kompatible Overlays dürfen gleichzeitig sichtbar sein; unvereinbare Fülloverlays werden als
+  Radiogruppe behandelt, Linien- und Symboloverlays bleiben kombinierbar.
+
+### 8.4 Auswahl und Detailfluss
+
+1. Staat oder Formation auf der Karte wählen.
+2. Linker Dock zeigt politischen Akteur und militärische Zugehörigkeit.
+3. Rechter Dock steuert nur, welche Information auf der Karte liegt.
+4. Politische Aktion links erzeugt eine Befehlsanforderung.
+5. Ergebnis und Begründung erscheinen im unteren Ereignisprotokoll.
+
+## 9. Kartenoverlays
+
+- **Beziehungen:** ausgewählter Akteur färbt andere Staaten nach Haltung; keine globale mehrdeutige Vollmatrix.
+- **Bündnisse:** Linien oder dezente gemeinsame Kontur, ohne Verwaltungsflächen umzuschreiben.
+- **Konflikt/Krieg:** deutliches Linienmuster zwischen Akteuren und vorhandene dynamische Front separat.
+- **Zugang:** erlaubte kontrollierte Gebiete und nutzbare Verkehrswege für den ausgewählten Akteur.
+- **Spannung:** abgestufte, farbenblind unterscheidbare Farbe plus Symbol/Legende.
+
+Alle politischen Overlays werden aus Sessionzustand und vorhandener Geometrie abgeleitet. Es entstehen keine
+neuen politischen Polygone und keine Hexaufteilung.
+
+## 10. Persistenz und Migration
+
+- Startformat WK4: Sessionformat 8.
+- WK3-Spielstände erhalten beim Laden neutrale, ausdrücklich unbekannte Beziehungen ohne erfundene Verträge.
+- Politisches Paket wird mit ID und Revision gebunden.
+- Offene Angebote, Beziehungen, Verträge, Ziele und Ereignisse werden persistiert.
+- Statische Politikdefinitionen werden nicht in den Spielstand kopiert.
+- Laden gegen eine andere Paketrevision wird ohne explizite Alias-/Migrationsabbildung abgelehnt.
+- UI-Anordnung und eingeklappte Bereiche sind lokale Benutzereinstellungen, kein Simulationszustand.
+
+## 11. Validierung
+
+Der Validator sammelt mindestens folgende Fehler vollständig:
+
+- unbekannte oder gleiche Akteure in einer Beziehung;
+- doppelte kanonische Beziehung oder ungültiger Zustandsübergang;
+- unbekannte Unterzeichner, Klauseln oder Zielreferenzen;
+- widersprüchliche Verträge zwischen denselben Akteuren;
+- unzulässige Zeiträume, Kündigungen oder Revisionsfolgen;
+- Zugangsrechte auf unbekannte Regionen/Knoten oder ohne gewährenden Akteur;
+- offene Angebote ohne Frist oder gültige Antwortmenge;
+- politische Ereignisse ohne Ursache oder passende Zustandsrevision;
+- Vertrags- oder Kriegszustand, der nicht reziprok konsistent ist.
+
+## 12. Leistung
+
+Budgets auf dem vorhandenen Entwicklungsrechner:
+
+| Vorgang | Ziel |
+|---|---:|
+| Politikpaket laden und validieren | unter 1 s |
+| Beziehungsmatrix für zwölf Akteure aufbauen | unter 1 ms |
+| politische Overlaydaten erzeugen | unter 4 ms |
+| Zugangsprüfung für einen Routenabschnitt | unter 0,05 ms |
+| politische KI für zwölf Akteure | unter 2 ms im Mittel, gestaffelt |
+| 1.000 Beziehungen/Verträge speichern und laden | unter 1 s |
+| zusätzlicher politischer Sessionzustand | unter 10 MB |
+
+Kein Akteur, Vertrag oder Ziel erhält einen eigenen Unreal-Tick. Planung und Ablauf laufen gebündelt über
+Ereignisse und feste politische Intervalle.
+
+## 13. Tests und Abnahme
+
+- Paket-/Quellenvalidator und vollständige Negativfehlerliste;
+- WK3-Sessionmigration ohne erfundene politische Fakten;
+- kanonische Beziehungspaare und erlaubte Zustandsübergänge;
+- Vertrag anbieten, annehmen, ablehnen, kündigen und ablaufen lassen;
+- Zugangsprüfung gegen tatsächliche Kontrolle, Region und Verkehrsart;
+- Krieg, Waffenstillstand und Frieden mit revisionierter Historie;
+- deterministische KI und erklärende Bewertungsfaktoren;
+- Berechtigungen für `Human`, `AI`, `Observer`, `Inactive`;
+- UI-Auswahl synchron zwischen Karte, Politik- und Militärbereich;
+- linker vertikaler Arbeitsdock und rechte vertikale Overlayleiste;
+- statische Pakete werden im Session-Roundtrip nicht dupliziert;
+- Leistungsbudgets, vollständige `MilSim.`-Suite und Sichttest-Checkliste.
+
+## 14. Meilensteine
+
+| Meilenstein | Kurze Beschreibung | Abnahme |
+|---|---|---|
+| **WK4-M1 Politischer Datenvertrag und Migration** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
+| **WK4-M2 Vertikale Politik-/Militär-Oberfläche** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
+| **WK4-M3 Beziehungen und Spannungen** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
+| **WK4-M4 Verträge und Zugangsrechte** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Angebot bis Kündigung; Routenabschnitte prüfen tatsächliche Berechtigung |
+| **WK4-M5 Ziele, Angebote und Ereignisse** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
+| **WK4-M6 Krieg, Waffenstillstand und Frieden** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
+| **WK4-M7 Deterministische politische KI** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
+| **WK4-M8 Regionaler Politik-Slice** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
+
+Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäränderungen werden wie bisher in
+`docs/BINARY_CHANGES.md` protokolliert; die geplante Oberfläche bleibt zunächst vollständig in C++/Slate und
+benötigt keine Binärassets.
+
+## 15. Risiken und Gegenmaßnahmen
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Zahlenwerte lösen unkontrolliert Krieg aus | formale Zustandsmaschine; Krieg nur durch geprüften Befehl |
+| reale Politik wird als aktuelle Tatsachenbehauptung gelesen | gepinnter Datenstand; Szenariozustände sichtbar `Fictional` |
+| Verträge und Kontrolle werden vermischt | Vertrag bleibt stabil; räumliche Wirkung wird aus Sessionkontrolle abgeleitet |
+| UI verdeckt die Karte | begrenzter linker Dock, einklappbare Bereiche, rechte schmale Overlayleiste |
+| Overlayknöpfe mutieren Spielzustand | Overlaymodell ist ausschließlich Darstellung |
+| politische KI ist nicht nachvollziehbar | Bewertungsfaktoren und auslösendes Ziel im Ereignis protokollieren |
+| WK4 greift Wirtschaft oder Gefecht vor | keine Ressourcenwirkung und keine Gefechtsmaterialisierung |
+
+## 16. Verbindliche Entscheidungen
+
+1. Politik und Militär stehen links senkrecht übereinander; Overlays stehen rechts senkrecht.
+2. Verträge sind eigene revisionierte Objekte und keine abgeleiteten Beziehungswerte.
+3. Zugang wird gegen tatsächliche Kontrolle geprüft, ohne Staats- oder Verwaltungsgrenzen zu verändern.
+4. Krieg ist ein formaler politischer Zustand, löst in WK4 aber noch kein Gefecht aus.
+5. Der regionale Abnahmeslice verwendet fiktive politische Ausgangslagen zwischen den vorhandenen Akteuren.
+6. KI-Entscheidungen sind deterministisch, gestaffelt und mit Faktoren erklärbar.
+
+Damit kann WK4-M1 ohne weitere Grundsatzentscheidung beginnen. Detailwerte und visuelle Farben bleiben innerhalb
+der genannten Regeln balancierbar.

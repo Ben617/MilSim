@@ -188,3 +188,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Quelle, Exportskript, generiertes Streitkräftepaket und linearen Hierarchieaufbau gemeinsam
   übernehmen. Nach Konflikten Struktur- und Hierarchieexport mit `--check` prüfen. Keine `.uasset`- oder
   `.umap`-Datei auswählen.
+
+## 2026-11-03 – Konzept WK4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Das internationale Politiksystem, seine Meilensteine und die neue Fensteranordnung sind zunächst
+  ausschließlich als Markdown-Konzept festgelegt.
+- **Merge-Hinweis:** `CONCEPT_WORLDMAP4.md`, Roadmap und Status gemeinsam übernehmen. Die verbindliche
+  Fensterregel bei späteren UI-Merges erhalten: Politik/Militär links senkrecht, Overlays rechts senkrecht.

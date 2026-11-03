@@ -210,6 +210,11 @@ Staatsakteure, zwei fiktive Übungsseiten und 50 bedienbare Formationen. End-to-
 noch zu konzipierende Weltkartenphase ist Version 0.5.3 „Internationales Politiksystem“ mit Beziehungen,
 Bündnissen, Neutralität, Spannungen, Konflikten, Krieg/Frieden sowie Zugangs- und Durchmarschrechten.
 
+**Konzept 2026-11-03:** Version 0.5.3 ist als WK4-M1 bis WK4-M8 in `docs/CONCEPT_WORLDMAP4.md` ausgearbeitet.
+Das Politiksystem trennt formale Beziehung, Vertrag, Gebietskontrolle und Kartenoverlay. Die Oberfläche erhält
+links einen senkrechten Arbeitsdock mit Politik über Militär; rechts stehen ausschließlich die ebenfalls
+senkrechten Overlay-Schalter und Legenden. Als Nächstes folgt WK4-M1 „Politischer Datenvertrag und Migration“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

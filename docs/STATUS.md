@@ -153,6 +153,13 @@ vorheriger LOD-Messausreißer bestand isoliert mit 3,64 ms und im Gesamtlauf. Si
 `docs/WK3_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Als nächste Konzeptphase folgt gemäß Versionsplan 0.5.3
 das internationale Politiksystem; es ist nicht Teil von WK3.
 
+**WK4 konzipiert 2026-11-03 – Internationales Politiksystem:** `docs/CONCEPT_WORLDMAP4.md` beschreibt WK4-M1
+bis WK4-M8 für Version 0.5.3. Beziehungen, Verträge, Neutralität, Bündnisse, Konflikt/Krieg/Frieden, militärischer
+Zugang, politische Ziele und deterministische KI werden als revisionierter Sessionzustand geplant. Verbindliche
+UI-Vorgabe: Politik und Militär stehen links senkrecht übereinander; sämtliche Overlay-Schalter und Legenden
+stehen rechts in einer eigenen senkrechten Leiste. Der nächste Umsetzungsschritt ist WK4-M1 – politischer
+Datenvertrag und verlustfreie WK3-Migration. Keine Binärassets geändert.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
