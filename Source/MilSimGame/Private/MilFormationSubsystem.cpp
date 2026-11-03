@@ -944,8 +944,13 @@ FVector UMilFormationSubsystem::SlotFor(const MilSim::Movement::FFollowEntry& En
 		}
 		return MilSim::Formation::TrailSlot(AnchorTrail, Anchor.Location, Entry.Offset);
 	}
-	// Ausserhalb des Marsches: starre Aufstellung zur Blickrichtung des Ankers (wie bisher)
-	return Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Anchor.Yaw);
+	// Ausserhalb des Marsches: starre Aufstellung zur Blickrichtung des Ankers. Hat der Anker eine befohlene
+	// Blickrichtung (S4-4), gilt schon sie - er dreht sich erst noch dorthin, und die Folger sollen nicht
+	// zweimal laufen: einmal in die Aufstellung seiner Ankunftsrichtung und dann noch einmal mit ihm herum.
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const float Yaw = Store.GetOrderStates().IsValidIndex(Entry.AnchorIndex) && Store.GetOrderStates()[Entry.AnchorIndex].bHasTargetYaw
+		? Store.GetOrderStates()[Entry.AnchorIndex].TargetYaw : Anchor.Yaw;
+	return Anchor.Location + MilSim::Formation::RotateOffset(Entry.Offset, Yaw);
 }
 
 void UMilFormationSubsystem::UpdateTrails()

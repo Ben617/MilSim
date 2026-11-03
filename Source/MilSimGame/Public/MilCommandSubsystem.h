@@ -117,6 +117,10 @@ private:
 	TSet<FMilOrgId> FlankReacted;
 	// Verbaende, die wegen fehlender Verbindung schon gehandelt haben
 	TSet<FMilOrgId> LinkLossHandled;
+	// Fernwegplanung (S4-2): ab dieser Entfernung erst grob ueber das Kostenraster der Weltbeschreibung,
+	// weil weiter draussen noch kein Navmesh liegt. Gleiche Werte wie bei den Fahrzeugen (W-M3).
+	static constexpr float CoarsePathDistance = 100000.f;		// 1 km
+	static constexpr float CoarsePathMaxSlopeDegrees = 35.f;	// Infanterie nimmt steilere Haenge als Fahrzeuge
 	static constexpr float FlankThreatRange = 50000.f;		// 500 m um den Verband
 	static constexpr double FlankFreshSeconds = 20.0;		// nur frische Kontaktmeldungen
 	static constexpr float CohesionGapCm = 6000.f;			// 60 m Rueckstand gelten als Nachzuegler
@@ -144,14 +148,15 @@ public:
 	void RefreshROE(TConstArrayView<FMilUnitId> Units);
 	// Anzeige (K-M3/K-M4): wirksame Regel und Herkunft einer Einheit ("eigene", "Verband", "uebernommen")
 	FString DescribeROE(FMilUnitId Unit) const;
+	// FilterClass (UT-M10): Wegkosten je Marschart; nullptr = Standardfilter.
+	// Oeffentlich, damit Tests den geplanten Weg messen koennen (Spieltest-Befund S4-2, Gewaesser).
+	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
+		TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr);
 private:
 	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit);
 	void HandleOrderFinished(const FMilOrder& Order);
 	void StopUnits(TConstArrayView<FMilUnitId> Units, EMilOrderExit Exit);
-	// FilterClass (UT-M10): Wegkosten je Marschart; nullptr = Standardfilter
-	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
-		TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr);
 	// Vorausgruppe (UT-M10): Der erste Unterverband marschiert voraus, die uebrigen folgen mit Abstand.
 	// Liefert false, wenn der Verband keine Unterverbaende hat oder die Marschart keine Vorausgruppe kennt -
 	// dann marschiert er als Ganzes.

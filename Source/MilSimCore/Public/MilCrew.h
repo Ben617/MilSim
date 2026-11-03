@@ -37,6 +37,14 @@ namespace MilSim::Crew
 	using FCanTakeSeat = TFunctionRef<bool(FMilUnitId, const FMilVehicleSeatDef&)>;
 	MILSIMCORE_API void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
 		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake);
+	// Zusammenhalt (Spieltest-Befund S4-1, Benutzer 2026-11-03: "Gruppen sitzen gemischt auf"):
+	// UnitGroups ist parallel zu Units und nennt je Soldat seinen Teilverband (z. B. den Trupp). Soldaten
+	// desselben Teilverbands kommen in dasselbe Fahrzeug, statt nach Sitzprioritaet ueber alle Fahrzeuge
+	// verteilt zu werden. Jeder Teilverband nimmt sich (in Reihenfolge seines ersten Soldaten) das Fahrzeug
+	// mit den meisten freien Sitzen, das noch keiner hat; passt er nicht hinein, nimmt er ein weiteres dazu.
+	// Leere Liste = altes Verhalten.
+	MILSIMCORE_API void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
+		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake, TConstArrayView<int32> UnitGroups);
 
 	// Nachruecken: Fahrer- und Schuetzensitze, deren Insasse ausgefallen ist (besetzt, aber nicht handlungsfaehig), werden
 	// mit handlungsfaehigen Insassen niedrigerer Prioritaet besetzt (Mitfahrer zuerst, dann Kommandant). Freiwillig

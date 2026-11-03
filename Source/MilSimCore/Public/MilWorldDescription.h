@@ -226,6 +226,9 @@ public:
 	// Fahrtkosten einer Zelle fuer die grobe Wegsuche (W-M3/W-M4): 0 = unpassierbar. CellSize ist die Kantenlaenge
 	// des Kostenrasters (Strassen zaehlen zellenweise).
 	float CoarseCost(const FVector& World, float MaxSlopeDegrees, float CellSize) const;
+	// Bruecke oder Furt in dieser Zelle (W-M4). Gibt es eine, ist die Zelle trotz Wasser passierbar - aber nur
+	// **an dieser Stelle**. Der Weg muss sie deshalb als Wegpunkt mitnehmen (Spieltest-Befund S4-2).
+	const FMilWorldStructure* FindCrossingInCell(const FVector& World, float CellSize) const;
 	// Hoechstzahl untersuchter Zellen der groben Wegsuche
 	static constexpr int32 CoarsePathMaxNodes = 20000;
 	// Grober Weg ueber das Kostenraster (ohne Navmesh, ohne Welt); liefert die Wegpunkte ohne den Startpunkt.

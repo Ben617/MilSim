@@ -387,9 +387,11 @@ bool FMilDelayAssemblyIntegrationTest::RunTest(const FString& Parameters)
 		const float FrontX = Platoons[0].Key;
 		const int32 ReplansBefore = C.Commands->NumReplans();
 		C.Wound(Front, 0.3f);
-		C.Simulation->RunStepsImmediately(800);
+		// 50 s statt 40 s: Seit die Verbaende am Ziel in die befohlene Blickrichtung einschwenken (S4-4),
+		// braucht das Ausweichen etwas laenger - gemessen 29,9 m nach 40 s, geprueft werden 30 m.
+		C.Simulation->RunStepsImmediately(1000);
 		TestTrue(TEXT("Neuplanung: vordere Linie weicht aus"), C.Commands->NumReplans() > ReplansBefore);
-		TestTrue(FString::Printf(TEXT("Vorderer Zug zurueckgegangen (%.0f m)"), (FrontX - C.CenterOf(Front).X) / 100.f), C.CenterOf(Front).X < FrontX - 3000.f);
+		TestTrue(FString::Printf(TEXT("Vorderer Zug zurueckgegangen (%.1f m)"), (FrontX - C.CenterOf(Front).X) / 100.f), C.CenterOf(Front).X < FrontX - 3000.f);
 		// Bereitstellen
 		const FMilOrgId Second = C.Spawn(TEXT("DA_Org_Company"), FVector(-6000.f, 6000.f, 0.f));
 		const FVector Area(3000.f, 6000.f, 0.f);

@@ -104,6 +104,63 @@ bool FMilCrewRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Nachbargruppe"), IsOwnGroup(Model, Squad, FMilUnitId(3)));
 	TestFalse(TEXT("Zugfuehrer (uebergeordnet)"), IsOwnGroup(Model, Squad, FMilUnitId(4)));
 	TestFalse(TEXT("Ohne Fahrzeug-Org"), IsOwnGroup(Model, FMilOrgId(), FMilUnitId(1)));
+
+	// Zusammenhalt beim Aufsitzen (Spieltest-Befund S4-1, 2026-11-03): "Gruppen sitzen gemischt auf".
+	// Zwei Trupps zu vier Mann, zwei Jeeps mit je fuenf Sitzen. Ohne Zusammenhalt verteilt die Sitzprioritaet
+	// sie ueber beide Fahrzeuge (erst beide Fahrer, dann beide Schuetzen ...) - genau der Befund.
+	{
+		TArray<FMilUnitId> Both;
+		TArray<int32> Groups;
+		for (uint32 i = 1; i <= 8; ++i)
+		{
+			Both.Add(FMilUnitId(i));
+			Groups.Add(i <= 4 ? 10 : 20);	// 1. Trupp U1-U4, 2. Trupp U5-U8
+		}
+		auto Any = [](FMilUnitId, const FMilVehicleSeatDef&) { return true; };
+		TArray<FSeatAssignment> Mixed;
+		AssignSeats({ FVehicleSeats{ Jeep, Empty }, FVehicleSeats{ Jeep, Empty } }, Both, FMilUnitId(), Mixed, Any);
+		auto VehicleOfGroup = [](const TArray<FSeatAssignment>& In, uint32 First, uint32 Last)
+		{
+			TSet<int32> Used;
+			for (const FSeatAssignment& A : In)
+			{
+				if (A.Unit.Value >= First && A.Unit.Value <= Last) { Used.Add(A.VehicleIndex); }
+			}
+			return Used.Num();
+		};
+		AddInfo(FString::Printf(TEXT("ohne Zusammenhalt: 1. Trupp auf %d Fahrzeugen, 2. Trupp auf %d"),
+			VehicleOfGroup(Mixed, 1, 4), VehicleOfGroup(Mixed, 5, 8)));
+		TestEqual(TEXT("ohne Zusammenhalt ist der 1. Trupp geteilt"), VehicleOfGroup(Mixed, 1, 4), 2);
+
+		TArray<FSeatAssignment> Together;
+		AssignSeats({ FVehicleSeats{ Jeep, Empty }, FVehicleSeats{ Jeep, Empty } }, Both, FMilUnitId(2), Together, Any, Groups);
+		TestEqual(TEXT("alle acht sitzen auf"), Together.Num(), 8);
+		TestEqual(TEXT("1. Trupp in einem Fahrzeug"), VehicleOfGroup(Together, 1, 4), 1);
+		TestEqual(TEXT("2. Trupp in einem Fahrzeug"), VehicleOfGroup(Together, 5, 8), 1);
+		const FSeatAssignment* A1 = Together.FindByPredicate([](const FSeatAssignment& A) { return A.Unit == FMilUnitId(1); });
+		const FSeatAssignment* A5 = Together.FindByPredicate([](const FSeatAssignment& A) { return A.Unit == FMilUnitId(5); });
+		TestTrue(TEXT("die Truppe teilen sich kein Fahrzeug"), A1 && A5 && A1->VehicleIndex != A5->VehicleIndex);
+		// Der Fuehrer wird vor den Teilverbaenden gesetzt und bekommt den ersten freien Kommandantensitz -
+		// sonst bliebe er als Letzter uebrig und saesse auf einem Mitfahrersitz. Sein eigener Trupp faehrt
+		// anschliessend bevorzugt in seinem Fahrzeug.
+		const FSeatAssignment* Lead = Together.FindByPredicate([](const FSeatAssignment& A) { return A.Unit == FMilUnitId(2); });
+		TestTrue(TEXT("der Fuehrer sitzt auf dem Kommandantensitz seines eigenen Fahrzeugs"),
+			Lead && Lead->Seat == 1 && A1 && Lead->VehicleIndex == A1->VehicleIndex);
+		// Jeder Jeep hat einen Fahrer - sonst stuende er
+		for (int32 v = 0; v < 2; ++v)
+		{
+			TestTrue(FString::Printf(TEXT("Jeep %d hat einen Fahrer"), v + 1),
+				Together.ContainsByPredicate([v](const FSeatAssignment& A) { return A.VehicleIndex == v && A.Seat == 2; }));
+		}
+
+		// Mehr Soldaten als Platz im eigenen Fahrzeug: der Rest weicht aus, statt zurueckzubleiben
+		TArray<FMilUnitId> OneBig;
+		TArray<int32> OneGroup;
+		for (uint32 i = 1; i <= 8; ++i) { OneBig.Add(FMilUnitId(i)); OneGroup.Add(10); }
+		TArray<FSeatAssignment> Spill;
+		AssignSeats({ FVehicleSeats{ Jeep, Empty }, FVehicleSeats{ Jeep, Empty } }, OneBig, FMilUnitId(), Spill, Any, OneGroup);
+		TestEqual(TEXT("ein Trupp von acht nutzt beide Jeeps"), Spill.Num(), 8);
+	}
 	return true;
 }
 

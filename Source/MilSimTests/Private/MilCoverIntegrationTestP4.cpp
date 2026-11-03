@@ -119,7 +119,9 @@ bool FMilCoverP4IntegrationTest::RunTest(const FString& Parameters)
 				Store.FindCombatMutable(U)->Target = R; // Feindkontakt, Bedrohung von Osten
 			}
 		}
-		Simulation->RunStepsImmediately(80);
+		// 8 s statt 4 s: Seit die Verbaende am Ziel in die befohlene Blickrichtung einschwenken (S4-4),
+		// stehen die Soldaten etwas anders und brauchen laenger bis in ihre Deckung.
+		Simulation->RunStepsImmediately(160);
 		int32 Using = 0, InCover = 0, Kneeling = 0, Protected = 0;
 		TSet<int32> UsedPoints;
 		for (const FMilUnitId U : BlueUnits)

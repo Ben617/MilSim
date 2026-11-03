@@ -83,6 +83,9 @@ public:
 	void GetSecondaryChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	void ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic = FGameplayTag());
 	void ClearArmedCommand() { ArmedCommand = FGameplayTag(); ArmedTactic = FGameplayTag(); }
+	// Scharf geschalteten Befehl samt Vorschau verwerfen (Esc, Ruecktaste, Knopf in der Leiste oben)
+	void CancelArmedCommand();
+	bool HasArmedCommand() const { return ArmedCommand.IsValid(); }
 	FString GetArmedText() const;
 
 	// Standard-Einsatzregel der eigenen Seite (Panel): umschalten und auf alle eigenen Einheiten anwenden

@@ -27,6 +27,19 @@ namespace MilSim::Movement
 			FMilUnitPath& Path = Paths[i];
 			if (!Path.HasRemainingWaypoints())
 			{
+				// Angekommen: in die befohlene Blickrichtung drehen (S4-4). Ohne das behielt jeder die Richtung
+				// seines letzten Schrittes - bei einem Umweg also irgendeine.
+				FMilUnitOrderState& Arrived = OrderStates[i];
+				if (Arrived.bHasTargetYaw)
+				{
+					FMilUnitTransform& Standing = Transforms[i];
+					Standing.Yaw = FMath::FixedTurn(Standing.Yaw, Arrived.TargetYaw, Params.TurnRateDegreesPerSecond * DeltaSeconds);
+					if (FMath::Abs(FMath::FindDeltaAngleDegrees(Standing.Yaw, Arrived.TargetYaw)) < 0.5f)
+					{
+						Standing.Yaw = Arrived.TargetYaw;
+						Arrived.bHasTargetYaw = false;
+					}
+				}
 				continue;
 			}
 			FMilUnitTransform& Transform = Transforms[i];

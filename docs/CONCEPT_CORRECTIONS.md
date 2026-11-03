@@ -167,6 +167,63 @@ Dokumente. Dann gemessen (Test `MilSim.Core.GeneratedRoads`, Welt 3 x 3 km wie i
 - **Offen:** 11 von 26 Straßenenden hängen frei (kein Anschluss in 20 m, nicht am Kartenrand). Das ist das
   Straßennetz des Generators selbst (Spannbaum plus Zusatzkanten) und noch nicht angefasst.
 
+### Spieltest-Befunde vierte Runde (Benutzer, 2026-11-03) – noch nicht bearbeitet
+
+Nach den Korrekturen von S3-… im Spiel nachgesehen. Fünf Befunde, noch **nichts davon gemessen**; die
+rechte Spalte ist Vermutung.
+
+| # | Befund | Erste Vermutung |
+|---|---|---|
+| S4-1 | Gruppen sitzen **gemischt** auf den Fahrzeugen auf (Soldaten eines Trupps verteilen sich über mehrere Fahrzeuge) | Die Sitzvergabe nimmt den nächsten freien Platz, ohne den Trupp zusammenzuhalten – Sitzplätze werden je Soldat statt je Teilverband vergeben |
+| S4-2 | Das Umgehen von Gewässern wirkt **nur nahe am Wasser**, nicht von der Ausgangsposition aus | Folge der Navmesh-Rufer (S3-4): Über große Entfernung liegt am Start kein Netz, die Wegsuche scheitert und der Rückfall nimmt die gerade Linie. Erst in Rufernähe greift sie. `PlanAroundWater` müsste auch ohne Navmesh um das Wasser planen |
+| S4-3 | Die Wegfindung **im Gebäude** arbeitet nicht | Der Weg zum Platz läuft über das Navmesh des Geländes; im Inneren fehlt es oder es endet an der Wand. S3-6 war nur gemessen „kommt hinein", nicht „findet den Platz" |
+| S4-4 | Die **Ausrichtung** der Einheiten stimmt nicht, ebenso die **Vorschau** dazu | Formationsvorschau (UT-M6) und tatsächliche Aufstellung rechnen die Blickrichtung verschieden; beim Ausrichten am Platz dreht sich nur der Soldat, nicht die Aufstellung |
+| S4-5 | **Esc ist doppelt belegt**: Die Bauvorschau der Pioniere bricht mit Esc ab – im Editor beendet Esc aber das Spiel | Belegt: `MilInputSet.cpp:95` bindet `Cancel` auf `EKeys::Escape`, und die Engine nimmt Esc im PIE für „Spiel beenden". Zweite Taste nötig (und ein Knopf in der Leiste) |
+| S4-6 | **Ausgefallene Soldaten lassen sich auswählen** (Bild der vierten Runde: „4 Soldaten · 0/4 einsatzfähig · ausgefallen 4“, dazu „Befehle ausführbar: nein (keine eigenen Einheiten)“) | Die Auswahl filtert nicht nach Zustand; die Verfügbarkeitsprüfung merkt es erst hinterher und meldet dann irreführend „keine eigenen Einheiten“ statt „alle ausgefallen“ |
+
+Dazu zwei Punkte aus der dritten Runde, die **weiter offen** sind: sechs Ortsstraßen laufen durch ein Gebäude
+ihres eigenen Bausteins (Datenfehler) und 11 von 26 Straßenenden hängen frei.
+
+**Gemessen und behoben (2026-11-03).**
+
+| Befund | Messung vorher | nachher |
+|---|---|---|
+| S4-1 Trupps gemischt | zwei Trupps zu vier Mann verteilten sich **beide** über beide Fahrzeuge (Sitzprioritäten gehen fahrzeugweise vor: erst beide Fahrer, dann beide Schützen …) | jeder Trupp in **einem** Fahrzeug, beide Fahrzeuge mit Fahrer; der Führer bekommt den Kommandantensitz, sein eigener Trupp fährt bei ihm |
+| S4-2 Wasser aus der Ferne | geplanter Weg über 2,4 km: **ein** Wegpunkt (gerade Linie), **368 m im Wasser** | 10 Wegpunkte, 171 m im Wasser – davon **6 m offenes Wasser**, der Rest sind Brücken und Furten |
+| S4-3 Wegfindung im Gebäude | – | **nicht nachstellbar**: 9 von 9 Soldaten laufen durch das erzeugte Haus (32 Räume, 42 Türen, 4 Treppen) und stehen nach 36 s **auf ihrem Platz**, Abweichung 0,0 m |
+| S4-4 Ausrichtung | nach dem Eintreffen behielt jeder die Richtung seines letzten Schrittes | der Anker dreht sich am Ziel in die befohlene Richtung, die Folger stehen zu ihm – dieselbe Richtung, die die Vorschau zeigt |
+| S4-5 Esc | Esc war die einzige Taste und beendet im Editor das Spiel | zusätzlich die Rücktaste, dazu ein Knopf „Abbrechen" oben, sobald etwas scharf geschaltet ist |
+| S4-6 Ausgefallene auswählbar | Rahmen- und Verbandsauswahl nahmen Gefallene mit; das Panel meldete dann „keine eigenen Einheiten" | Rahmen und Verband überspringen Ausgefallene (der gezielte Klick auf einen Gefallenen bleibt möglich), das Panel nennt den wahren Grund |
+
+**S4-2 im Einzelnen.** Die Ursache war nicht die Wasserumgehung, sondern das fehlende Navmesh: Es entsteht
+seit S3-5 nur um die Rufer, ein Ziel 2 km weiter liegt auf keinem Netz, die Wegsuche scheitert und der
+Rückfall nimmt die gerade Linie – quer durch den See. Die **Fahrzeuge** hatten dafür seit W-M3 die
+Fernwegplanung über das Kostenraster der Weltbeschreibung, die Infanterie nicht; und ihr Tor hing am
+Gelände-Streaming statt am Navmesh. Vier Korrekturen, jede einzeln gemessen:
+
+1. Die Infanterie plant ab 1 km ebenfalls grob über das Kostenraster (`UMilCommandSubsystem::BuildPath`), und
+   das Tor fragt jetzt `IsStreaming() || UsesNavInvokers()`.
+2. Start und Ziel nehmen die **nächste passierbare Zelle** (`FindNearestPassable`). Ohne das scheiterte die
+   Grobplanung genau am Ufer – dort berührt jede Zelle Wasser –, und der Rückfall lief wieder gerade.
+3. Eine Brücke zählt nur noch in **ihrer eigenen** Zelle (vorher im Umkreis von zwei Zellbreiten: die Zelle
+   galt als passierbar, obwohl die Brücke 400 m entfernt lag). Der Weg nimmt die **beiden Enden** des
+   Übergangs als Wegpunkte, nicht die Brückenmitte – die liegt im Wasser, und der Weg dorthin führte am Ufer
+   entlang durch den Fluss (gemessen 108 m auf 122 m).
+4. Ausgedünnt wird nur, wo die Abkürzung trocken bleibt; sonst bleiben die Zwischenzellen stehen. Das Ziel
+   wird angehängt statt getauscht, sonst knickte der letzte Abschnitt aus der Zellenkette ins Wasser.
+
+Die Zellen sind 200 m groß und werden mit 5 x 5 Punkten bis auf drei Viertel des Randes abgetastet. Ein
+feineres Raster (9 x 9 bis in die Ecken) sperrte jede Zelle, die Wasser nur berührt – am Ufer war damit alles
+im Umkreis von 800 m gesperrt und die Grobplanung scheiterte **immer**. Verworfen.
+
+**S4-3 ist offen, aber anders als gedacht.** Der neue Test `MilSim.Game.Integration.OccupyGenerated` misst in
+einer erzeugten Welt: alle Gebäude haben Räume, alle Soldaten laufen durch Türen und Treppen zu ihrem Platz
+und kommen dort an. Was der Benutzer gesehen hat, ist damit **nicht** erklärt – es fehlt die Angabe, welches
+Gebäude und was genau falsch aussah (Wände durchlaufen? Platz auf dem falschen Geschoss? Soldat steckt
+fest?).
+
+**Noch nicht gemessen:** ob die Vorschau im Spiel nun zur Aufstellung passt (S4-4) – das ist ein Sichttest.
+
 **Was daran zusammenhängt:** S3-4 und S3-5 haben vermutlich **eine** Ursache – ein Navmesh, das nur um die
 Rufer herum entsteht. Das ist kein Fehler des Streamings (es soll so sein), sondern einer der Annahme: Bauen,
 Wegsuche und Wasserumgehung verlassen sich darauf, dass überall ein Navmesh liegt. Das ist zuerst zu messen –

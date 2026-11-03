@@ -93,6 +93,9 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 
 	Map(Context, Set->Select, EKeys::LeftMouseButton);
 	Map(Context, Set->Cancel, EKeys::Escape);
+	// Zweite Taste (Spieltest-Befund S4-5): Esc beendet im Editor das Spiel (PIE), bevor der Befehl ankommt.
+	// Dieselbe Doppelbelegung wie bei den F-Tasten weiter unten.
+	Map(Context, Set->Cancel, EKeys::BackSpace);
 	Map(Context, Set->PauseMenu, EKeys::F10);
 	Map(Context, Set->EndPlacement, EKeys::Enter);
 	Map(Context, Set->FocusSelection, EKeys::SpaceBar);

@@ -555,8 +555,11 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 	// Fernwegplanung (W-M3): auf grossen Karten gibt es weit draussen noch kein Navmesh - erst grob ueber das
 	// Kostenraster der Weltbeschreibung (Strassen billig, Steigung und Wald teuer, Wasser gesperrt), die Feinplanung
 	// macht das Navmesh von Punkt zu Punkt, sobald die Kacheln da sind.
+	// Spieltest-Befund S4-2: Das Tor hing am Gelaende-Streaming. Das Navmesh fehlt aber ebenso, wenn es nur um
+	// die Rufer entsteht - seit S3-5 der Normalfall ab 1 km Kantenlaenge.
 	if (const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
-		WorldSubsystem && WorldSubsystem->IsStreaming() && FVector::Dist2D(From, Target) > CoarsePathDistance)
+		WorldSubsystem && (WorldSubsystem->IsStreaming() || WorldSubsystem->UsesNavInvokers())
+			&& FVector::Dist2D(From, Target) > CoarsePathDistance)
 	{
 		TArray<FVector> Coarse;
 		if (WorldSubsystem->FindCoarsePath(From, Target, CoarsePathMaxSlopeDegrees, Coarse))

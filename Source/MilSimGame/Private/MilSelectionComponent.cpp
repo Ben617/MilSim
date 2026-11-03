@@ -84,7 +84,7 @@ void UMilSelectionComponent::SelectAtScreenPosition(const FVector2D& ScreenPosit
 void UMilSelectionComponent::SelectInScreenRect(const FVector2D& Start, const FVector2D& End, EMilSelectionMode Mode)
 {
 	TArray<FMilScreenCandidate> Candidates;
-	GatherScreenCandidates(Candidates, true);
+	GatherScreenCandidates(Candidates, true, true);	// Ausgefallene nicht mitnehmen (S4-6)
 	TArray<FMilUnitId> Hits;
 	const FBox2D Rect = MilSim::Selection::MakeRect(Start, End);
 	MilSim::Selection::CollectInRect(Candidates, Rect, Hits);
@@ -250,6 +250,13 @@ void UMilSelectionComponent::SelectOrganization(FMilOrgId Org, EMilSelectionMode
 	{
 		TArray<FMilUnitId> Units;
 		Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+		// Ausgefallene gehoeren nicht in die Auswahl (S4-6): Sie nehmen keinen Befehl an, verfaelschen aber
+		// jede Zaehlung in Panel und Befehlsleiste.
+		if (const UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>())
+		{
+			const FMilUnitStore& Store = UnitSys->GetStore();
+			Units.RemoveAll([&Store](FMilUnitId Unit) { return !Store.CanAct(Unit); });
+		}
 		TArray<FMilVehicleId> Vehicles;
 		Orgs->GetModel().CollectVehiclesRecursive(Org, Vehicles);
 		bool bChanged = Selection.Apply(Units, Mode);
@@ -317,7 +324,7 @@ void UMilSelectionComponent::ClearSelection()
 	NotifyIfChanged(bChanged);
 }
 
-void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const
+void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly, bool bActingOnly) const
 {
 	const APlayerController* PC = GetPlayerController();
 	if (!PC || !UnitSubsystem)
@@ -332,7 +339,8 @@ void UMilSelectionComponent::GatherScreenCandidates(TArray<FMilScreenCandidate>&
 	const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>();
 	for (int32 Index = 0; Index < Identities.Num(); ++Index)
 	{
-		if ((bOwnFactionOnly && Identities[Index].Faction != PlayerFaction) || (Crew && Crew->IsHiddenInVehicle(Index)))
+		if ((bOwnFactionOnly && Identities[Index].Faction != PlayerFaction) || (Crew && Crew->IsHiddenInVehicle(Index))
+			|| (bActingOnly && !MilSim::Health::CanAct(Store.GetHealth()[Index])))
 		{
 			continue;
 		}

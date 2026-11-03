@@ -74,6 +74,15 @@ struct MILSIMCORE_API FMilUnitOrderState
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FVector TargetLocation = FVector::ZeroVector;
+
+	// Befohlene Blickrichtung am Ziel (Spieltest-Befund S4-4: "die Ausrichtung der Einheiten stimmt nicht").
+	// Bis dahin drehte sich jeder nur in seine Laufrichtung - wer aus einem Bogen ankam, stand schief, und die
+	// Vorschau zeigte etwas anderes als das Ergebnis. Gilt erst nach dem Eintreffen und nur, solange gesetzt.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	float TargetYaw = 0.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	bool bHasTargetYaw = false;
 };
 
 // Aktueller Bewegungspfad (Wegpunkte aus der Navigation). Phase 3: Pfade werden in einen

@@ -277,30 +277,28 @@ float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegre
 	const float Half = FMath::Max(1.f, CellSize) * 0.5f;
 	// Uebergang (W-M4): liegt eine Bruecke oder Furt in dieser Zelle, gilt sie als Strasse - sonst waere schon ein
 	// 12 m breiter Bach eine undurchdringliche Sperre, obwohl eine Bruecke darueber fuehrt.
-	for (const FMilWorldStructure& Entry : Structures)
+	if (FindCrossingInCell(World, CellSize))
 	{
-		if (FVector2D::Distance(Entry.Location, FVector2D(World.X, World.Y)) > Half * 2.f)
-		{
-			continue;
-		}
-		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
-		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
-		{
-			return MilSim::World::RoadCost;
-		}
+		return MilSim::World::RoadCost;
 	}
-	// Wasser sperrt die Zelle. Die Zelle wird dafuer mehrfach abgetastet (Mitte und vier Viertelpunkte), damit auch
-	// ein schmaler Bach zuverlaessig sperrt und nicht zwischen zwei Abtastpunkten hindurchfaellt.
+	// Wasser sperrt die Zelle. Abgetastet wird ein Raster von WaterSamples x WaterSamples Punkten, damit auch
+	// ein schmaler Bach sperrt und nicht zwischen zwei Abtastpunkten hindurchfaellt (bei 200-m-Zellen alle 37 m).
 	if (Water.IsValid())
 	{
-		static const FVector2D Offsets[] = { FVector2D(0.f, 0.f), FVector2D(-0.5f, -0.5f), FVector2D(0.5f, -0.5f),
-			FVector2D(-0.5f, 0.5f), FVector2D(0.5f, 0.5f) };
-		for (const FVector2D& Offset : Offsets)
+		constexpr int32 WaterSamples = 5;
+		for (int32 iy = 0; iy < WaterSamples; ++iy)
 		{
-			const FVector Sample(World.X + Offset.X * Half, World.Y + Offset.Y * Half, 0.f);
-			if (Contains(Sample) && SurfaceAt(Sample) == Water)
+			for (int32 ix = 0; ix < WaterSamples; ++ix)
 			{
-				return 0.f;
+				// bis zu drei Vierteln an den Rand, nicht bis in die Ecken: Eine Zelle, die das Wasser nur
+				// streift, bleibt begehbar. Sonst war am Ufer jede Zelle im Umkreis von 800 m gesperrt und die
+				// Grobplanung scheiterte gerade dort, wo sie gebraucht wird (gemessen S4-2).
+				const FVector Sample(World.X + (2.f * ix / (WaterSamples - 1) - 1.f) * Half * 0.75f,
+					World.Y + (2.f * iy / (WaterSamples - 1) - 1.f) * Half * 0.75f, 0.f);
+				if (Contains(Sample) && SurfaceAt(Sample) == Water)
+				{
+					return 0.f;
+				}
 			}
 		}
 	}
@@ -319,6 +317,27 @@ float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegre
 		}
 	}
 	return MilSim::World::TravelCost(SlopeDegreesAt(World), bRoad, Surface == Water, Surface == Forest, Surface == Mud, MaxSlopeDegrees);
+}
+
+const FMilWorldStructure* UMilWorldDescription::FindCrossingInCell(const FVector& World, float CellSize) const
+{
+	// Die Zelle selbst, nicht ihre Nachbarschaft: Frueher zaehlte eine Bruecke noch im Umkreis von zwei
+	// Zellbreiten. Damit galt eine Zelle als passierbar, obwohl die Bruecke 400 m entfernt lag - der Weg lief
+	// daneben durch den Fluss (Spieltest-Befund S4-2).
+	const float Half = FMath::Max(1.f, CellSize) * 0.5f;
+	for (const FMilWorldStructure& Entry : Structures)
+	{
+		if (FMath::Abs(Entry.Location.X - World.X) > Half || FMath::Abs(Entry.Location.Y - World.Y) > Half)
+		{
+			continue;
+		}
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+		{
+			return &Entry;
+		}
+	}
+	return nullptr;
 }
 
 bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, float CellSize,
@@ -340,25 +359,109 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 		return FVector(Flat.X, Flat.Y, HeightAt(Flat));
 	};
 	auto Cost = [this, &CenterOf, MaxSlopeDegrees, Size](const FIntPoint& Cell) { return CoarseCost(CenterOf(Cell), MaxSlopeDegrees, Size); };
+	// Start und Ziel liegen oft selbst in einer gesperrten Zelle - eine Zelle ist schon gesperrt, wenn sie
+	// Wasser **beruehrt**, und genau am Ufer steht die Gruppe ja. Ohne diesen Schritt scheiterte die
+	// Grobplanung dort immer und der Rueckfall lief quer durch den See (Spieltest-Befund S4-2).
+	auto Passable = [&Cost](const FIntPoint& Cell) { return Cost(Cell) > 0.f; };
+	FIntPoint StartCell, GoalCell;
+	if (!MilSim::GridPath::FindNearestPassable(CellOf(From), 4, Passable, StartCell)
+		|| !MilSim::GridPath::FindNearestPassable(CellOf(To), 8, Passable, GoalCell))
+	{
+		return false;
+	}
 	TArray<FIntPoint> Cells;
-	if (!MilSim::GridPath::FindPathWeighted(CellOf(From), CellOf(To), Cost, CoarsePathMaxNodes, Cells))
+	if (!MilSim::GridPath::FindPathWeighted(StartCell, GoalCell, Cost, CoarsePathMaxNodes, Cells))
 	{
 		return false;
 	}
 	// Punkte ausduennen: nur Richtungswechsel behalten (Glaetten ueber die Passierbarkeit wuerde die guenstige
-	// Streckenfuehrung ueber Strassen und um Steigungen herum wieder zu einer Geraden zusammenziehen)
+	// Streckenfuehrung ueber Strassen und um Steigungen herum wieder zu einer Geraden zusammenziehen).
+	// Zellen mit einer Bruecke oder Furt bleiben immer stehen, und zwar mit dem Ort des Uebergangs statt der
+	// Zellmitte: Nur dort kommt man trocken hinueber (Spieltest-Befund S4-2).
+	// Ausgeduennt wird nur, wo die Abkuerzung trocken bleibt: Die Zellenkette selbst ist wasserfrei (jede Zelle
+	// ist flaechendeckend abgetastet), die Gerade zwischen zwei weit auseinanderliegenden Zellmitten aber nicht
+	// zwingend - sie schneidet Flussschleifen ab. Darum wird jede Abkuerzung geprueft und bei Wasser durch die
+	// Zwischenzellen ersetzt (Spieltest-Befund S4-2).
+	static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	auto DryLine = [this, Size](const FVector& A, const FVector& B)
+	{
+		if (!WaterTag.IsValid())
+		{
+			return true;
+		}
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(A, B) / (Size * 0.125f)));
+		for (int32 k = 0; k <= Steps; ++k)
+		{
+			const FVector At = FMath::Lerp(A, B, static_cast<float>(k) / Steps);
+			if (Contains(At) && SurfaceAt(At) == WaterTag && !FindCrossingInCell(At, Size * 0.5f))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	FVector LastPoint = FVector(From.X, From.Y, HeightAt(From));
+	int32 LastKept = 0;
 	for (int32 k = 1; k < Cells.Num(); ++k)
 	{
 		const FIntPoint In = Cells[k] - Cells[k - 1];
 		const FIntPoint Out = k + 1 < Cells.Num() ? Cells[k + 1] - Cells[k] : FIntPoint::ZeroValue;
-		if (k + 1 == Cells.Num() || In != Out)
+		const FVector Centre = CenterOf(Cells[k]);
+		const FMilWorldStructure* Crossing = FindCrossingInCell(Centre, Size);
+		if (!Crossing && k + 1 != Cells.Num() && In == Out)
 		{
-			OutPoints.Add(CenterOf(Cells[k]));
+			continue;	// gerade weiter; der Punkt wird nur gebraucht, wenn die Abkuerzung nass waere
 		}
+		// Eine Bruecke wird nicht als **ein** Punkt angesteuert - der liegt mitten im Wasser, und der Weg
+		// dorthin lief dann das Ufer entlang durch den Fluss (gemessen: 108 m auf 122 m). Stattdessen die
+		// beiden Enden des Uebergangs: hinauf und hinunter, quer zum Wasser (Spieltest-Befund S4-2).
+		TArray<FVector, TInlineAllocator<2>> Points;
+		if (Crossing)
+		{
+			const UMilStructureDefinition* Definition = Crossing->Definition.LoadSynchronous();
+			const float Reach = (Definition ? Definition->HalfExtent.X : 1000.f) + 500.f;	// 5 m hinter das Ende
+			const FVector2D Along = FVector2D(FMath::Cos(FMath::DegreesToRadians(Crossing->Yaw)),
+				FMath::Sin(FMath::DegreesToRadians(Crossing->Yaw))) * Reach;
+			auto At = [this, Crossing](const FVector2D& Offset)
+			{
+				const FVector2D Flat = Crossing->Location + Offset;
+				return FVector(Flat.X, Flat.Y, HeightAt(FVector(Flat.X, Flat.Y, 0.f)));
+			};
+			const FVector Near = At(-Along);
+			const FVector Away = At(Along);
+			const bool bNearFirst = FVector::DistSquared2D(LastPoint, Near) <= FVector::DistSquared2D(LastPoint, Away);
+			Points.Add(bNearFirst ? Near : Away);
+			Points.Add(bNearFirst ? Away : Near);
+		}
+		else
+		{
+			Points.Add(Centre);
+		}
+		if (!DryLine(LastPoint, Points[0]))
+		{
+			for (int32 j = LastKept + 1; j < k; ++j)
+			{
+				OutPoints.Add(CenterOf(Cells[j]));
+			}
+		}
+		OutPoints.Append(Points);
+		LastPoint = Points.Last();
+		LastKept = k;
 	}
+	// Das Ziel wird **angehaengt**, nicht gegen den letzten Punkt getauscht: Beim Tauschen knickte der letzte
+	// Abschnitt aus der Zellenkette heraus und lief dabei durch Wasser (Spieltest-Befund S4-2, gemessen 64 m
+	// auf den letzten 608 m). So bleibt der Knick auf die letzte Zelle beschraenkt.
 	if (!OutPoints.IsEmpty())
 	{
-		OutPoints.Last() = FVector(To.X, To.Y, HeightAt(To));
+		const FVector Goal(To.X, To.Y, HeightAt(To));
+		if (FVector::Dist2D(OutPoints.Last(), Goal) < Size * 0.25f || DryLine(OutPoints.Last(), Goal))
+		{
+			OutPoints.Last() = Goal;	// gerade Verbindung bleibt trocken bzw. der Punkt liegt ohnehin am Ziel
+		}
+		else
+		{
+			OutPoints.Add(Goal);	// der letzte Zellpunkt bleibt stehen, sonst knickt der Weg ins Wasser
+		}
 	}
 	return !OutPoints.IsEmpty();
 }

@@ -159,6 +159,22 @@ bool FMilMovementStepTest::RunTest(const FString& Parameters)
 	Finished.Reset();
 	MilSim::Movement::Step(Transforms, Movements, Orders, Paths, 1.0f, Params, Finished);
 	TestEqual(TEXT("Keine doppelte Meldung"), Finished.Num(), 0);
+
+	// Befohlene Blickrichtung am Ziel (Spieltest-Befund S4-4, 2026-11-03: "die Ausrichtung der Einheiten
+	// stimmt nicht"). Die Einheit kam aus Richtung Norden an und schaut dorthin; befohlen war aber Osten.
+	Transforms[0].Yaw = 90.f;
+	Orders[0].TargetYaw = 0.f;
+	Orders[0].bHasTargetYaw = true;
+	MilSim::Movement::Step(Transforms, Movements, Orders, Paths, 0.1f, Params, Finished);
+	TestTrue(TEXT("dreht sich zur befohlenen Richtung, aber nicht sprunghaft"),
+		Transforms[0].Yaw < 90.f && Transforms[0].Yaw > 0.f && Orders[0].bHasTargetYaw);
+	MilSim::Movement::Step(Transforms, Movements, Orders, Paths, 10.0f, Params, Finished);
+	TestTrue(FString::Printf(TEXT("steht in der befohlenen Richtung (%.1f Grad)"), Transforms[0].Yaw),
+		FMath::IsNearlyEqual(Transforms[0].Yaw, 0.f, 0.01f));
+	TestFalse(TEXT("danach dreht sie nicht weiter"), Orders[0].bHasTargetYaw);
+	Transforms[0].Yaw = 45.f;	// von Hand gedreht (z. B. Gefecht) - ohne Auftrag bleibt es dabei
+	MilSim::Movement::Step(Transforms, Movements, Orders, Paths, 1.0f, Params, Finished);
+	TestTrue(TEXT("ohne befohlene Richtung bleibt die Blickrichtung"), FMath::IsNearlyEqual(Transforms[0].Yaw, 45.f));
 	return true;
 }
 

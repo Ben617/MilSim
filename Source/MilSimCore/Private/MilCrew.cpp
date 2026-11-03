@@ -19,6 +19,179 @@ namespace MilSim::Crew
 		AssignSeats(Vehicles, Units, Leader, OutAssignments, [](FMilUnitId, const FMilVehicleSeatDef&) { return true; });
 	}
 
+	namespace
+	{
+		// Freie Sitze eines Fahrzeugs, nach Prioritaet und Sitzindex (deterministisch)
+		void FreeSeatsOf(const FVehicleSeats& Vehicle, TArray<int32>& OutSeats)
+		{
+			OutSeats.Reset();
+			if (!Vehicle.Definition)
+			{
+				return;
+			}
+			for (int32 s = 0; s < Vehicle.Definition->Seats.Num(); ++s)
+			{
+				if (!Vehicle.Occupants.IsValidIndex(s) || !Vehicle.Occupants[s].IsValid())
+				{
+					OutSeats.Add(s);
+				}
+			}
+			const UMilVehicleDefinition* Definition = Vehicle.Definition;
+			OutSeats.Sort([Definition](int32 A, int32 B)
+			{
+				const int32 PA = SeatPriority(Definition->Seats[A].Role);
+				const int32 PB = SeatPriority(Definition->Seats[B].Role);
+				return PA != PB ? PA < PB : A < B;
+			});
+		}
+	}
+
+	void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
+		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake, TConstArrayView<int32> UnitGroups)
+	{
+		if (UnitGroups.Num() != Units.Num())
+		{
+			AssignSeats(Vehicles, Units, Leader, OutAssignments, CanTake);	// ohne Zusammenhalt wie bisher
+			return;
+		}
+		OutAssignments.Reset();
+		// Teilverbaende in der Reihenfolge ihres ersten Soldaten
+		TArray<int32> GroupOrder;
+		TMap<int32, TArray<FMilUnitId>> ByGroup;
+		for (int32 i = 0; i < Units.Num(); ++i)
+		{
+			if (!Units[i].IsValid())
+			{
+				continue;
+			}
+			if (!ByGroup.Contains(UnitGroups[i]))
+			{
+				GroupOrder.Add(UnitGroups[i]);
+			}
+			TArray<FMilUnitId>& List = ByGroup.FindOrAdd(UnitGroups[i]);
+			List.Add(Units[i]);
+		}
+
+		TArray<TArray<int32>> Free;			// freie Sitze je Fahrzeug
+		Free.SetNum(Vehicles.Num());
+		for (int32 v = 0; v < Vehicles.Num(); ++v)
+		{
+			FreeSeatsOf(Vehicles[v], Free[v]);
+		}
+		TArray<bool> Taken;					// Fahrzeug hat schon einen Teilverband
+		Taken.Init(false, Vehicles.Num());
+
+		// Der Fuehrer zuerst, noch vor den Teilverbaenden: Er gehoert auf einen Kommandantensitz, und zwar auf
+		// den ersten freien. Liesse man ihn mit seinem Teilverband laufen, bliebe er als Letzter uebrig und saesse
+		// auf irgendeinem Mitfahrersitz (so fiel MilSim.Game.Integration.VehicleCombatP5 aus).
+		int32 LeaderVehicle = INDEX_NONE;
+		int32 LeaderGroup = INDEX_NONE;
+		if (Leader.IsValid())
+		{
+			for (int32 v = 0; v < Vehicles.Num(); ++v)
+			{
+				bool bPlaced = false;
+				for (int32 k = 0; k < Free[v].Num(); ++k)
+				{
+					const FMilVehicleSeatDef& SeatDef = Vehicles[v].Definition->Seats[Free[v][k]];
+					if (SeatDef.Role != MilSimTags::SeatRole_Commander || !CanTake(Leader, SeatDef))
+					{
+						continue;
+					}
+					for (TPair<int32, TArray<FMilUnitId>>& Entry : ByGroup)
+					{
+						if (Entry.Value.Remove(Leader) > 0)
+						{
+							LeaderGroup = Entry.Key;	// sein eigener Teilverband faehrt mit ihm
+						}
+					}
+					LeaderVehicle = v;
+					OutAssignments.Add({ Leader, v, Free[v][k] });
+					Free[v].RemoveAt(k);
+					bPlaced = true;
+					break;
+				}
+				if (bPlaced)
+				{
+					break;
+				}
+			}
+		}
+
+		TArray<FMilUnitId> Leftover;
+		for (const int32 Group : GroupOrder)
+		{
+			TArray<FMilUnitId>& Members = ByGroup[Group];
+			while (!Members.IsEmpty())
+			{
+				// Fahrzeug mit den meisten freien Sitzen, das noch keiner hat; der Teilverband des Fuehrers nimmt
+				// zuerst dessen Fahrzeug (er sitzt schon darin)
+				int32 Best = INDEX_NONE;
+				if (Group == LeaderGroup && LeaderVehicle != INDEX_NONE && !Taken[LeaderVehicle] && !Free[LeaderVehicle].IsEmpty())
+				{
+					Best = LeaderVehicle;
+				}
+				if (Best == INDEX_NONE)
+				{
+					for (int32 v = 0; v < Vehicles.Num(); ++v)
+					{
+						if (!Taken[v] && !Free[v].IsEmpty() && (Best == INDEX_NONE || Free[v].Num() > Free[Best].Num()))
+						{
+							Best = v;
+						}
+					}
+				}
+				if (Best == INDEX_NONE)
+				{
+					Leftover.Append(Members);	// kein eigenes Fahrzeug mehr frei
+					break;
+				}
+				Taken[Best] = true;
+				const UMilVehicleDefinition* Definition = Vehicles[Best].Definition;
+				for (int32 k = 0; k < Free[Best].Num() && !Members.IsEmpty(); )
+				{
+					const FMilVehicleSeatDef& SeatDef = Definition->Seats[Free[Best][k]];
+					// Erster Soldat dieses Teilverbands, der diesen Sitz besetzen darf
+					const int32 Who = Members.IndexOfByPredicate([&CanTake, &SeatDef](FMilUnitId U) { return CanTake(U, SeatDef); });
+					if (Who == INDEX_NONE)
+					{
+						++k;
+						continue;
+					}
+					OutAssignments.Add({ Members[Who], Best, Free[Best][k] });
+					Members.RemoveAt(Who);
+					Free[Best].RemoveAt(k);
+				}
+				if (!Free[Best].IsEmpty() && !Members.IsEmpty())
+				{
+					// Niemand aus diesem Teilverband darf die uebrigen Sitze besetzen
+					Leftover.Append(Members);
+					break;
+				}
+			}
+			Members.Reset();
+		}
+
+		// Wer keinen Platz im eigenen Fahrzeug fand, nimmt irgendeinen freien Sitz (sonst bliebe er zurueck)
+		for (const FMilUnitId Unit : Leftover)
+		{
+			bool bPlaced = false;
+			for (int32 v = 0; v < Vehicles.Num() && !bPlaced; ++v)
+			{
+				for (int32 k = 0; k < Free[v].Num(); ++k)
+				{
+					if (CanTake(Unit, Vehicles[v].Definition->Seats[Free[v][k]]))
+					{
+						OutAssignments.Add({ Unit, v, Free[v][k] });
+						Free[v].RemoveAt(k);
+						bPlaced = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+
 	void AssignSeats(TConstArrayView<FVehicleSeats> Vehicles, TConstArrayView<FMilUnitId> Units, FMilUnitId Leader,
 		TArray<FSeatAssignment>& OutAssignments, FCanTakeSeat CanTake)
 	{

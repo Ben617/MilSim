@@ -1,4 +1,5 @@
 #include "MilCommandSubsystem.h"
+#include "MilWorldSubsystem.h"
 #include "MilTacticalProfile.h"
 #include "MilVehicleDefinition.h"
 #include "MilWeaponDefinition.h"
@@ -829,6 +830,7 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		Order->CurrentCommand = CommandId;
 		Order->CommandType = Request.CommandType;
 		Order->State = MilSimTags::UnitState_Moving;
+		Order->bHasTargetYaw = false;	// die Anker bekommen sie gleich; Folger richten sich nach ihrem Anker
 	}
 
 	// Tempo: Die Variante des Angriffs (UT-M3) schlaegt das taktische Profil (UT-M1). Wo sie nichts sagt, gilt
@@ -882,6 +884,10 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		FMilUnitPath* Path = Store.FindPathMutable(Anchor);
 		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints, MarchFilter(Request.Options.MarchType));
 		Store.FindOrderStateMutable(Anchor)->TargetLocation = Goal;
+		// Blickrichtung am Ziel (S4-4): dieselbe, die auch die Vorschau zeigt. Die Folger stehen zum Anker, also
+		// dreht sich mit ihm die ganze Aufstellung in die befohlene Richtung.
+		Store.FindOrderStateMutable(Anchor)->TargetYaw = Facing;
+		Store.FindOrderStateMutable(Anchor)->bHasTargetYaw = true;
 		Store.FindMovementMutable(Anchor)->DesiredSpeed = GroupSpeed;
 	}
 
@@ -1921,6 +1927,27 @@ TSubclassOf<UNavigationQueryFilter> UMilCommandSubsystem::MarchFilter(EMilMarchT
 void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
 	TSubclassOf<UNavigationQueryFilter> FilterClass)
 {
+	// Fernwegplanung (Spieltest-Befund S4-2, 2026-11-03: "Das Umgehen von Gewaessern funktioniert nur, wenn
+	// sie schon nah am Wasser sind"): Das Navmesh entsteht nur um die Rufer, also um die eigenen Einheiten
+	// und die Kamera. Ein Ziel 2 km weiter liegt auf keinem Netz; die Wegsuche scheiterte und der Rueckfall
+	// nahm die gerade Linie - mitten durch den See (gemessen: 368 m im Wasser bei 2,4 km Luftlinie).
+	// Die Fahrzeuge haben dafuer seit W-M3 das Kostenraster der Weltbeschreibung (Wasser gesperrt); die
+	// Infanterie hatte es nicht. Die Feinplanung macht weiterhin das Navmesh, sobald die Kacheln da sind.
+	auto CoarsePath = [this](const FVector& From, const FVector& To, TArray<FVector>& Out)
+	{
+		const UMilWorldSubsystem* Worlds = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+		return Worlds && (Worlds->IsStreaming() || Worlds->UsesNavInvokers())
+			&& Worlds->FindCoarsePath(From, To, CoarsePathMaxSlopeDegrees, Out);
+	};
+	if (FVector::Dist2D(Start, Goal) > CoarsePathDistance)
+	{
+		TArray<FVector> Coarse;
+		if (CoarsePath(Start, Goal, Coarse))
+		{
+			OutWaypoints.Append(Coarse);
+			return;
+		}
+	}
 	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
 	TArray<FVector> Points;
 	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points, TNumericLimits<double>::Max(), FilterClass))
@@ -1981,6 +2008,15 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		if (MilSim::Navigation::FindPath(GetWorld(), Start, Reachable, Points))
 		{
 			OutWaypoints.Append(Points);
+			return;
+		}
+	}
+	// Kein Navmesh und kein Weg darueber: lieber grob ueber das Kostenraster als schnurstracks durch den See
+	{
+		TArray<FVector> Coarse;
+		if (CoarsePath(Start, Goal, Coarse))
+		{
+			OutWaypoints.Append(Coarse);
 			return;
 		}
 	}

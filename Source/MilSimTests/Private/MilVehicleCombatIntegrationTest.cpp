@@ -11,6 +11,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilWeaponCycle.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
@@ -149,6 +150,16 @@ bool FMilVehicleCombatIntegrationTest::RunTest(const FString& Parameters)
 		VStore.FindRuntimeMutable(Jeeps[0])->ZoneHealth[Hull] = 30.f;
 		TArray<FMilUnitId> Occupants;
 		for (const FMilUnitId U : VStore.FindRuntime(Jeeps[0])->Seats) { if (U.IsValid()) { Occupants.Add(U); } }
+		// Rot wird vor diesem Abschnitt wieder gesundgemacht. Im Abschnitt davor hat das MG auf Rot gefeuert;
+		// wie viele dabei ausfallen, haengt davon ab, **wer** gerade auf dem Schuetzensitz sitzt. Seit die
+		// Sitzvergabe die Truppe zusammenhaelt (S4-1), war das ein anderer Soldat und Rot war vollstaendig
+		// ausgefallen - dann kann niemand mehr auf die Jeeps schiessen, und dieser Abschnitt misst nichts.
+		for (const FMilUnitId U : RedUnits)
+		{
+			FMilUnitHealth* Health = Store.FindHealthMutable(U);
+			Health->Health = Health->MaxHealth;
+			Health->Condition = MilSim::Health::ConditionFor(Health->Health, *Store.FindStats(U));
+		}
 		Submit(Red, MilSimTags::Command_SetROE, RedUnits, MilSimTags::ROE_FireAtWill);
 		bool bRedTargetedVehicle = false;
 		const UMilCombatSubsystem::FFactionStats RedBefore = Combat->GetFactionStats(Red);

@@ -83,7 +83,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly) const;
+	// bActingOnly (Spieltest-Befund S4-6): Ausgefallene gehoeren nicht in eine Rahmen- oder Verbandsauswahl.
+	// Der gezielte Klick auf einen einzelnen Gefallenen bleibt moeglich (Ansehen).
+	void GatherScreenCandidates(TArray<FMilScreenCandidate>& OutCandidates, bool bOwnFactionOnly, bool bActingOnly = false) const;
 	void HandleUnitRemoved(FMilUnitId Unit);
 	void HandleVehicleRemoved(FMilVehicleId Vehicle);
 	// Fahrzeugauswahl nach Modus aendern; true, wenn sich etwas geaendert hat

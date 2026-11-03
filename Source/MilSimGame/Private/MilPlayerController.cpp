@@ -371,15 +371,21 @@ void AMilPlayerController::OnSelectChildLevel(const FInputActionValue& Value)
 	SelectionComponent->SelectChildLevel();
 }
 
+void AMilPlayerController::CancelArmedCommand()
+{
+	ClearArmedCommand();
+	DrawPoints.Reset();
+	bPreviewHasLast = false;
+	SetCommandFeedback(TEXT("Befehl abgebrochen"));
+}
+
 void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 {
-	// Escape: scharf geschalteten Befehl (z. B. Bauvorschau) abbrechen, laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
+	// Esc bzw. Ruecktaste: scharf geschalteten Befehl (z. B. Bauvorschau) abbrechen, laufenden Auswahlrahmen
+	// abbrechen, sonst Auswahl aufheben
 	if (ArmedCommand.IsValid())
 	{
-		ClearArmedCommand();
-		DrawPoints.Reset();
-		bPreviewHasLast = false;
-		SetCommandFeedback(TEXT("Befehl abgebrochen"));
+		CancelArmedCommand();
 	}
 	else if (bSelectPressed)
 	{
@@ -705,7 +711,7 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 				// Der Befehl bleibt scharf, damit der Spieler gleich die naechste Stelle versuchen kann.
 				// Spieltest-Befund S3-3: Wenn keine Stelle geht, wird man die Vorschau so nie los - darum
 				// steht jetzt dabei, wie man sie beendet.
-				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s (Esc bricht ab)"), *PreviewReason));
+				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s (Esc, Ruecktaste oder \"Abbrechen\" oben)"), *PreviewReason));
 				return;
 			}
 			Armed.TargetLocation = PreviewLocation;

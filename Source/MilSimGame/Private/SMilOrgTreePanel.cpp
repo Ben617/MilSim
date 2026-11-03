@@ -508,12 +508,14 @@ FText SMilOrgTreePanel::GetDetailsText() const
 	}
 
 	const FMilUnitStore& Store = Units->GetStore();
-	int32 Own = 0, Moving = 0;
+	int32 Own = 0, Moving = 0, OwnDown = 0;
 	for (const FMilUnitId Unit : Selected)
 	{
 		const FMilUnitIdentity* Identity = Store.FindIdentity(Unit);
 		const FMilUnitOrderState* Order = Store.FindOrderState(Unit);
-		Own += Identity && Identity->Faction == Selection->GetPlayerFaction() && Store.CanAct(Unit) ? 1 : 0;
+		const bool bOwn = Identity && Identity->Faction == Selection->GetPlayerFaction();
+		Own += bOwn && Store.CanAct(Unit) ? 1 : 0;
+		OwnDown += bOwn && !Store.CanAct(Unit) ? 1 : 0;	// eigene, aber ausgefallen (S4-6)
 		Moving += Order && Order->State == MilSimTags::UnitState_Moving ? 1 : 0;
 	}
 
@@ -654,9 +656,13 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		}
 	}
 
+	// Der Grund muss stimmen: "keine eigenen Einheiten" war irrefuehrend, wenn die eigenen nur ausgefallen
+	// waren (Spieltest-Befund S4-6).
 	Text += Own > 0
 		? FString::Printf(TEXT("\nBefehle ausfuehrbar: ja (%d eigene Einheiten)"), Own)
-		: FString(TEXT("\nBefehle ausfuehrbar: nein (keine eigenen Einheiten)"));
+		: OwnDown > 0
+			? FString::Printf(TEXT("\nBefehle ausfuehrbar: nein (%d eigene Einheiten, alle ausgefallen)"), OwnDown)
+			: FString(TEXT("\nBefehle ausfuehrbar: nein (keine eigenen Einheiten)"));
 	return FText::FromString(Text);
 }
 

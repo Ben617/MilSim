@@ -127,7 +127,14 @@ bool FMilFormationP4IntegrationTest::RunTest(const FString& Parameters)
 		Submit(MilSimTags::Command_SetFormation, FVector::ZeroVector, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Formation.ColumnOfUnits")));
 		const FMilOrder* MarchOrder = WaitOrder(March, 2000);
 		TestTrue(TEXT("Marsch mit Formationswechsel erfuellt"), MarchOrder && MarchOrder->Status == EMilOrderStatus::Succeeded);
-		Simulation->RunStepsImmediately(20);
+		// Seit S4-4 dreht sich der Anker am Ziel noch in die befohlene Blickrichtung; die Folger ruecken dabei
+		// in ihre mitgedrehten Plaetze nach. Darum wird gewartet, bis die Aufstellung steht (hoechstens 10 s).
+		int32 Settle = 0;
+		for (; Settle < 200 && WorstSlotError() >= 60.0; ++Settle)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Aufstellung steht nach %.1f s (Abweichung %.0f cm)"), Settle / 20.f, WorstSlotError()));
 		if (WorstSlotError() >= 60.0)
 		{
 			for (const FMilUnitId Unit : Units)

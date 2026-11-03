@@ -90,6 +90,27 @@ void SMilTopBar::Construct(const FArguments& InArgs)
 			})
 		];
 	}
+	// Abbrechen (Spieltest-Befund S4-5): Esc ist im Editor doppelt belegt, darum sichtbar in der Leiste.
+	// Nur zu sehen, solange ueberhaupt etwas scharf geschaltet ist.
+	Row->AddSlot().AutoWidth().Padding(6, 0, 2, 0)
+	[
+		SNew(SButton)
+		.Text(FText::FromString(TEXT("Abbrechen [Esc/Rueck]")))
+		.ToolTipText(FText::FromString(TEXT("Scharf geschalteten Befehl samt Vorschau verwerfen")))
+		.Visibility_Lambda([this]()
+		{
+			return PlayerController.IsValid() && PlayerController->HasArmedCommand() ? EVisibility::Visible : EVisibility::Collapsed;
+		})
+		.ButtonColorAndOpacity(ActiveColor)
+		.OnClicked_Lambda([this]()
+		{
+			if (PlayerController.IsValid())
+			{
+				PlayerController->CancelArmedCommand();
+			}
+			return FReply::Handled();
+		})
+	];
 	for (const float Preset : GetDefault<UMilSimSettings>()->TimeScalePresets)
 	{
 		Row->AddSlot().AutoWidth().Padding(0, 0, 2, 0)

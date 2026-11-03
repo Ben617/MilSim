@@ -77,6 +77,25 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 		const FMilStructureState& Target = Engineering->GetStructures()[Best];
 		AddInfo(FString::Printf(TEXT("Gebaeude %s mit %d Plaetzen bei %s"),
 			*Target.Definition->DisplayName.ToString(), BestSlots, *Target.Location.ToCompactString()));
+		// Spieltest-Befund S4-3 (2026-11-03): "Die Wegfindung im Gebaeude funktioniert nicht." Erste Frage:
+		// Hat das Gebaeude ueberhaupt einen Grundriss? Ohne Raeume kann BuildIndoorRoute nichts planen, und der
+		// Besetzer wird an seinen Platz gesetzt, statt dorthin zu laufen.
+		{
+			const FMilBuildingLayout& Layout = Target.Definition->GetLayout();
+			AddInfo(FString::Printf(TEXT("Grundriss: %d Geschosse, %d Raeume, %d Tueren, %d Treppen"),
+				Layout.Floors, Layout.Rooms.Num(), Layout.Doors.Num(), Layout.Stairs.Num()));
+			int32 WithLayout = 0, Buildings = 0;
+			for (const FMilStructureState& Entry : Engineering->GetStructures())
+			{
+				if (!Entry.Definition || Entry.Definition->GetSlots().IsEmpty())
+				{
+					continue;
+				}
+				++Buildings;
+				WithLayout += Entry.Definition->GetLayout().Rooms.IsEmpty() ? 0 : 1;
+			}
+			AddInfo(FString::Printf(TEXT("%d von %d Gebaeuden der erzeugten Welt haben Raeume"), WithLayout, Buildings));
+		}
 
 		// Gruppe 50 m daneben aufstellen
 		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr,
@@ -130,9 +149,11 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 		}
 		// Bis zu zwei Minuten: hingehen, eintreten, zum Platz laufen
 		int32 Inside = 0;
+		int32 PeakWalkers = 0;
 		for (int32 Second = 0; Second < 120 && Inside < Squad->Num(); ++Second)
 		{
 			Simulation->RunStepsImmediately(20);
+			PeakWalkers = FMath::Max(PeakWalkers, Engineering->NumIndoorWalkers());
 			Inside = Engineering->CountOccupants(*Building, true);
 			if (Second == 9 || Second == 29 || Second == 59)
 			{
@@ -140,6 +161,43 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 			}
 		}
 		AddInfo(FString::Printf(TEXT("am Ende: %d von %d Soldaten im Gebaeude"), Inside, Squad->Num()));
+		// "Drin" heisst noch nicht "auf dem Platz": Wer eingetreten ist, laeuft erst noch durch das Haus.
+		// Also warten, bis niemand mehr unterwegs ist (hoechstens eine Minute).
+		int32 WalkSeconds = 0;
+		for (; WalkSeconds < 60 && Engineering->NumIndoorWalkers() > 0; ++WalkSeconds)
+		{
+			Simulation->RunStepsImmediately(20);
+		}
+		AddInfo(FString::Printf(TEXT("nach weiteren %d s sind noch %d Soldaten im Haus unterwegs"),
+			WalkSeconds, Engineering->NumIndoorWalkers()));
+		// S4-3: Wie viele sind durch das Gebaeude **gelaufen**? (0 heisst: alle wurden an ihren Platz gesetzt.)
+		AddInfo(FString::Printf(TEXT("hoechstens %d Soldaten gleichzeitig auf einem Weg im Gebaeude"), PeakWalkers));
+		// Und stehen sie am Ende wirklich auf ihrem Platz?
+		{
+			const FMilStructureState& Occupied = Engineering->GetStructures()[*Building];
+			const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+			double Worst = 0.0;
+			int32 OnSlot = 0;
+			for (const FMilUnitId Unit : *Squad)
+			{
+				const FMilUnitTransform* T = Store.FindTransform(Unit);
+				if (!T)
+				{
+					continue;
+				}
+				double Nearest = TNumericLimits<double>::Max();
+				for (const FMilStructureSlot& Slot : Occupied.Definition->GetSlots())
+				{
+					Nearest = FMath::Min(Nearest, static_cast<double>(FVector::Dist(T->Location,
+						MilSim::Structure::SlotLocation(Occupied.Location, Occupied.Yaw, Slot, Occupied.Definition->FloorHeight))));
+				}
+				OnSlot += Nearest < 100.0 ? 1 : 0;	// 1 m
+				Worst = FMath::Max(Worst, Nearest);
+			}
+			AddInfo(FString::Printf(TEXT("%d von %d stehen auf einem Platz; der weiteste ist %.1f m davon entfernt"),
+				OnSlot, Squad->Num(), Worst / 100.0));
+			TestEqual(TEXT("am Ende steht jeder auf seinem Platz"), OnSlot, Squad->Num());
+		}
 		// Der Befund des Spielers: Der Befehl wird angenommen, aber niemand kommt hinein.
 		TestTrue(FString::Printf(TEXT("die Gruppe kommt ins Gebaeude (%d von %d)"), Inside, Squad->Num()),
 			Inside >= Squad->Num() / 2);

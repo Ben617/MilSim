@@ -237,9 +237,23 @@ int32 UMilCrewSubsystem::ExecuteMount(TConstArrayView<FMilUnitId> Units, FMilVeh
 		{
 			Seats.Add({ VStore.FindDefinition(Vehicles[v]), Occupancy[v] });
 		}
+		// Zusammenhalt (Spieltest-Befund S4-1): je Soldat der Teilverband unmittelbar unter dem Verband, dem
+		// die Fahrzeuge gehoeren - also in der Regel sein Trupp. So faehrt ein Trupp in einem Fahrzeug, statt
+		// nach Sitzprioritaet ueber alle Fahrzeuge der Gruppe verteilt zu werden.
+		TArray<int32> UnitGroups;
+		UnitGroups.Reserve(UnitsByOrg[Org].Num());
+		for (const FMilUnitId Unit : UnitsByOrg[Org])
+		{
+			FMilOrgId Group = Model.GetOrgOfUnit(Unit);
+			while (Group.IsValid() && Group != Org && Model.FindOrg(Group) && Model.FindOrg(Group)->Parent != Org)
+			{
+				Group = Model.FindOrg(Group)->Parent;
+			}
+			UnitGroups.Add(static_cast<int32>(Group.IsValid() ? Group.Value : Org.Value));
+		}
 		TArray<MilSim::Crew::FSeatAssignment> Assignments;
 		MilSim::Crew::AssignSeats(Seats, UnitsByOrg[Org], Model.FindOrg(Org)->Commander, Assignments,
-			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); });
+			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); }, UnitGroups);
 		for (const MilSim::Crew::FSeatAssignment& Assignment : Assignments)
 		{
 			FTask& Task = Tasks.FindOrAdd(Assignment.Unit);
