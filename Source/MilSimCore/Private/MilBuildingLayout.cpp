@@ -52,6 +52,16 @@ namespace MilSim::Building
 			return Slot;
 		}
 
+		// Nach aussen zeigende Normale der Wand, auf der die Oeffnung liegt. Die Richtung Mitte -> Oeffnung
+		// taugt dafuer nicht: Fuer eine Tuer nahe einer Ecke zeigt sie schraeg, und der Platz landet schief
+		// neben der Tuer (Spieltest-Befund S4-3).
+		FVector2D WallNormal(const FVector2D& Opening, const FVector2D& HalfExtent)
+		{
+			const double ToX = HalfExtent.X - FMath::Abs(Opening.X);
+			const double ToY = HalfExtent.Y - FMath::Abs(Opening.Y);
+			return ToX <= ToY ? FVector2D(Opening.X >= 0.f ? 1.f : -1.f, 0.f) : FVector2D(0.f, Opening.Y >= 0.f ? 1.f : -1.f);
+		}
+
 		// Count Positionen gleichmaessig auf einer Wand der Laenge Length, Abstand zu den Ecken (wie wall_positions im Inhaltsskript)
 		void WallPositions(double Length, int32 Count, TArray<double>& Out)
 		{
@@ -126,10 +136,10 @@ namespace MilSim::Building
 				continue;
 			}
 			Out.Doors.Add({ Room, INDEX_NONE, Entrance });
-			const float Yaw = Entrance.IsNearlyZero() ? 0.f : FMath::RadiansToDegrees(FMath::Atan2(Entrance.Y, Entrance.X));
-			const FVector2D Normal(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
+			const FVector2D Normal = WallNormal(Entrance, HalfExtent);
+			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Normal.Y, Normal.X));
 			Out.Openings.Add({ 0, Entrance, Yaw, EMilSlotKind::Door });
-			Out.Slots.Add(MakeSlot(Entrance + Normal * DoorOutset, Yaw, 0, EMilSlotKind::Door));
+			Out.Slots.Add(MakeSlot(Entrance - Normal * DoorInset, Yaw, 0, EMilSlotKind::Door));
 		}
 
 		// Fenster: je Wand etwa alle WindowSpacing, hoechstens MaxWindowsPerFloor je Geschoss; nicht vor einer Tuer
@@ -153,7 +163,7 @@ namespace MilSim::Building
 			}
 			const FVector2D Normal(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)));
 			Out.Openings.Add({ Floor, Wall, Yaw, EMilSlotKind::Window });
-			Out.Slots.Add(MakeSlot(Wall + Normal * WindowOutset, Yaw, Floor, EMilSlotKind::Window));
+			Out.Slots.Add(MakeSlot(Wall - Normal * WindowInset, Yaw, Floor, EMilSlotKind::Window));
 		};
 		for (int32 Floor = 0; Floor < Out.Floors; ++Floor)
 		{
@@ -295,7 +305,8 @@ namespace MilSim::Building
 				return Fail(FString::Printf(TEXT("Oeffnung bei %s nicht auf einer Aussenwand"), *Opening.Position.ToString()));
 			}
 		}
-		const FBox2D SlotBounds(-HalfExtent - FVector2D(DoorOutset + 1.f), HalfExtent + FVector2D(DoorOutset + 1.f));
+		// Plaetze liegen im Grundriss (die Dachplaetze eingeschlossen); 1 cm Toleranz fuer das Runden
+		const FBox2D SlotBounds(-HalfExtent - FVector2D(1.f), HalfExtent + FVector2D(1.f));
 		for (const FMilStructureSlot& Slot : Layout.Slots)
 		{
 			if (!SlotBounds.IsInside(Slot.Offset) || Slot.Floor < 0 || Slot.Floor > Layout.Floors)

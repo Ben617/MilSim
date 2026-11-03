@@ -151,9 +151,12 @@ struct MILSIMCORE_API FMilBuildingLayout
 
 namespace MilSim::Building
 {
-	// Fensterplatz knapp vor der Wand (Sicht nach aussen, nicht durch die Wand), Tuerplatz vor dem Eingang - wie im Inhaltsskript
-	constexpr float WindowOutset = 40.f;
-	constexpr float DoorOutset = 60.f;
+	// Abstand des Platzes von der Oeffnung, nach **innen** gemessen (Spieltest-Befund S4-3, 2026-11-03:
+	// "die Soldaten gehen durch Waende und stehen dann ausserhalb"). Vorher lagen Fenster- und Tuerplaetze
+	// 40 bzw. 60 cm vor der Aussenwand - der Besetzer stand also im Freien, und die Richtung war obendrein
+	// falsch: Verschoben wurde entlang der Verbindung Mitte-Oeffnung, nicht entlang der Wandnormalen.
+	constexpr float WindowInset = 40.f;
+	constexpr float DoorInset = 60.f;
 
 	MILSIMCORE_API void Generate(const FVector2D& HalfExtent, int32 Floors, TConstArrayView<FVector2D> Entrances, const FMilBuildingParams& Params,
 		FMilBuildingLayout& Out);

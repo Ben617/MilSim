@@ -10,6 +10,7 @@
 #include "MilSimulationSubsystem.h"
 #include "MilStructure.h"
 #include "MilStructureSlot.h"
+#include "MilBuildingLayout.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
 #include "MilWorldDescription.h"
@@ -163,6 +164,39 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("am Ende: %d von %d Soldaten im Gebaeude"), Inside, Squad->Num()));
 		// "Drin" heisst noch nicht "auf dem Platz": Wer eingetreten ist, laeuft erst noch durch das Haus.
 		// Also warten, bis niemand mehr unterwegs ist (hoechstens eine Minute).
+		// Beginnt jeder Weg an einer Aussentuer? Sonst laeuft der Soldat vom Stehplatz schnurstracks zum
+		// ersten Raum - durch die Wand (Spieltest-Befund S4-3).
+		int32 Routes = 0, FromDoor = 0;
+		double WorstToDoor = 0.0;
+		{
+			const FMilStructureState& House = Engineering->GetStructures()[*Building];
+			const FMilBuildingLayout& Layout = House.Definition->GetLayout();
+			const FTransform Frame(FRotator(0.f, House.Yaw, 0.f), House.Location);
+			for (const FMilUnitId Unit : *Squad)
+			{
+				TArray<FVector> Route;
+				if (!Engineering->GetIndoorRoute(Unit, Route) || Route.IsEmpty())
+				{
+					continue;
+				}
+				++Routes;
+				double Nearest = TNumericLimits<double>::Max();
+				for (const FMilBuildingDoor& Door : Layout.Doors)
+				{
+					if (Door.RoomB != INDEX_NONE)
+					{
+						continue;	// Innentuer
+					}
+					const FVector At = Frame.TransformPosition(FVector(Door.Position.X, Door.Position.Y, 0.f));
+					Nearest = FMath::Min(Nearest, static_cast<double>(FVector::Dist2D(Route[0], At)));
+				}
+				FromDoor += Nearest < 100.0 ? 1 : 0;	// 1 m
+				WorstToDoor = FMath::Max(WorstToDoor, Nearest);
+			}
+			AddInfo(FString::Printf(TEXT("%d von %d Wegen beginnen an einer Aussentuer (weiteste Abweichung %.1f m)"),
+				FromDoor, Routes, WorstToDoor / 100.0));
+			TestEqual(TEXT("jeder Weg im Gebaeude beginnt an einer Aussentuer"), FromDoor, Routes);
+		}
 		int32 WalkSeconds = 0;
 		for (; WalkSeconds < 60 && Engineering->NumIndoorWalkers() > 0; ++WalkSeconds)
 		{
@@ -197,6 +231,31 @@ bool FMilOccupyGeneratedTest::RunTest(const FString& Parameters)
 			AddInfo(FString::Printf(TEXT("%d von %d stehen auf einem Platz; der weiteste ist %.1f m davon entfernt"),
 				OnSlot, Squad->Num(), Worst / 100.0));
 			TestEqual(TEXT("am Ende steht jeder auf seinem Platz"), OnSlot, Squad->Num());
+			// Spieltest-Befund S4-3 (2026-11-03): "Die Soldaten gehen durch Waende und stehen dann ausserhalb."
+			// Gemessen wird deshalb, wie weit jeder Platz vom Grundriss entfernt liegt - und ob am Ende jemand
+			// draussen steht.
+			{
+				const FVector2D Half = Occupied.Definition->HalfExtent;
+				double WorstOutside = 0.0;
+				int32 Outside = 0;
+				for (const FMilStructureSlot& Slot : Occupied.Definition->GetSlots())
+				{
+					const double Over = FMath::Max(FMath::Abs(Slot.Offset.X) - Half.X, FMath::Abs(Slot.Offset.Y) - Half.Y);
+					Outside += Over > 0.0 ? 1 : 0;
+					WorstOutside = FMath::Max(WorstOutside, Over);
+				}
+				AddInfo(FString::Printf(TEXT("%d von %d Plaetzen liegen ausserhalb des Grundrisses (hoechstens %.2f m)"),
+					Outside, Occupied.Definition->GetSlots().Num(), WorstOutside / 100.0));
+				TestEqual(TEXT("kein Platz liegt ausserhalb des Gebaeudes"), Outside, 0);
+				int32 StandingOutside = 0;
+				for (const FMilUnitId Unit : *Squad)
+				{
+					const FMilUnitTransform* T = Store.FindTransform(Unit);
+					StandingOutside += T && !MilSim::Structure::Contains(Occupied.Location, Occupied.Yaw, Half, T->Location, 0.f) ? 1 : 0;
+				}
+				AddInfo(FString::Printf(TEXT("%d von %d Soldaten stehen ausserhalb der Waende"), StandingOutside, Squad->Num()));
+				TestEqual(TEXT("niemand steht ausserhalb der Waende"), StandingOutside, 0);
+			}
 		}
 		// Der Befund des Spielers: Der Befehl wird angenommen, aber niemand kommt hinein.
 		TestTrue(FString::Printf(TEXT("die Gruppe kommt ins Gebaeude (%d von %d)"), Inside, Squad->Num()),

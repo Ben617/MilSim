@@ -5,17 +5,16 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-03, Spieltest-Befunde vierte Runde** (Branch `korrekturen-ortschaft-wasser`); davor Kapitel UT
-abgeschlossen (Tag `unittactics`). Offen: S4-3 (Wegfindung im Gebaeude, nicht nachstellbar - Angaben noetig),
-Sichttests des Benutzers, Reste von S3-7 (Ortsstrassen durch eigene Gebaeude, freihaengende Strassenenden).
+Stand: **2026-11-03, Spieltest-Befunde vierte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
+davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers, Reste von S3-7 (Ortsstrassen durch eigene Gebaeude, freihaengende Strassenenden).
 
-### Spieltest-Befunde vierte Runde: fuenf von sechs erledigt (2026-11-03)
+### Spieltest-Befunde vierte Runde: alle sechs erledigt (2026-11-03)
 
 | # | Befund | Stand |
 |---|---|---|
 | S4-1 | Gruppen sitzen gemischt auf | **behoben** – die Sitzvergabe haelt den Trupp zusammen (`MilSim::Crew::AssignSeats` mit Teilverbaenden); der Fuehrer bekommt den Kommandantensitz, sein Trupp faehrt bei ihm |
 | S4-2 | Wasser wird nur aus der Naehe umgangen | **behoben** – die Infanterie plant ab 1 km grob ueber das Kostenraster der Weltbeschreibung (bisher nur die Fahrzeuge, und nur bei Gelaende-Streaming). 368 m im Wasser -> 6 m offenes Wasser |
-| S4-3 | Wegfindung im Gebaeude | **nicht nachstellbar** – gemessen laufen 9 von 9 durch das Haus und stehen nach 36 s auf ihrem Platz (0,0 m Abweichung). Angaben des Benutzers noetig |
+| S4-3 | Wegfindung im Gebaeude | **behoben** – Fenster- und Tuerplaetze lagen 40 bzw. 60 cm **vor** der Wand (42 von 58 Plaetzen ausserhalb, 7 von 9 Soldaten standen draussen), der Versatz folgte zudem der Richtung Mitte-Oeffnung statt der Wandnormalen, und der Weg im Haus begann am Stehplatz statt an der Tuer. Plaetze mit `Scripts/Python/fix_structure_slots.py` fuer 19 Gebaeude nach innen geholt |
 | S4-4 | Ausrichtung und Vorschau | **behoben** – die befohlene Blickrichtung gilt jetzt auch nach dem Eintreffen (`FMilUnitOrderState::TargetYaw`); Sichttest offen |
 | S4-5 | Esc doppelt belegt | **behoben** – zusaetzlich die Ruecktaste und ein Knopf „Abbrechen“ oben |
 | S4-6 | Ausgefallene auswaehlbar | **behoben** – Rahmen und Verband ueberspringen sie; der gezielte Klick bleibt moeglich |

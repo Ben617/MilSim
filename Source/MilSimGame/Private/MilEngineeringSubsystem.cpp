@@ -2212,9 +2212,12 @@ bool UMilEngineeringSubsystem::BuildIndoorRoute(const FMilStructureState& Struct
 	// Eingangsraum: naechste Tuer nach aussen (Durchbruch bzw. ohne Tuer: Raum am Eintrittsort)
 	const FVector Local3 = Frame.InverseTransformPosition(From);
 	const FVector2D Local(Local3.X, Local3.Y);
+	// Der Weg beginnt **immer** an der naechsten Aussentuer, nicht dort, wo der Soldat gerade steht. Vorher
+	// galt das nur innerhalb von 6 m; wer anderswo anstand - und das Eintreten laesst 25 m Spielraum -, lief
+	// von dort schnurstracks zum ersten Raum, also durch die Wand (Spieltest-Befund S4-3, 2026-11-03).
 	int32 Entry = INDEX_NONE;
 	FVector2D EntryPoint = Clamp(Local);
-	double Best = FMath::Square(600.0);
+	double Best = TNumericLimits<double>::Max();
 	for (const FMilBuildingDoor& Door : Layout.Doors)
 	{
 		const double D = FVector2D::DistSquared(Door.Position, Local);
@@ -2402,14 +2405,19 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 			// angehalten (nicht gleich nach dem Befehl) bzw. nach 10 s Anmarsch (Formationsplatz im Gebaeude) genuegt die Naehe
 			const bool bStopped = (Occupant.WaitSeconds >= 2.f && !Store.GetPaths()[i].HasRemainingWaypoints()
 				&& Store.GetMovements()[i].Velocity.SizeSquared2D() < FMath::Square(30.f)) || Occupant.WaitSeconds > 10.f;
-			const bool bAtDoor = FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange)
+			// Der Spielraum fuer Stehengebliebene (25 m) bleibt: Ohne ihn kommt ein Teil der Gruppe gar nicht
+			// hinein (gemessen 2 von 4, 8 von 9) - das war Befund S3-6. Dass sie dabei durch die Wand liefen,
+			// lag nicht am Eintreten, sondern am Weg danach: Der beginnt jetzt immer an der naechsten Aussentuer
+			// (BuildIndoorRoute), der Soldat geht also erst zur Tuer und dann hinein (S4-3).
+			const FVector Entrance = NearestEntrance(Structure, Location);
+			const bool bAtDoor = FVector::DistSquared2D(Entrance, Location) <= FMath::Square(EnterRange)
 				|| MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, bStopped ? 2500.f : 300.f);
 			Occupant.WaitSeconds += UpdateSeconds;
 			if (bAtDoor && Occupant.EnterTimer < 0.f)
 			{
 				// S-M3: Zugang waehlen und Dauer setzen - Tuer und Durchbruch schnell, Fenster langsam.
 				// Waehrend des Einstiegs bleibt BuildingMask 0, der Soldat hat also keinen Schutz des Gebaeudes.
-				const bool bThroughDoor = FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange);
+				const bool bThroughDoor = FVector::DistSquared2D(Entrance, Location) <= FMath::Square(EnterRange);
 				Occupant.EnterTimer = 0.f;
 				Occupant.EnterSeconds = bThroughDoor ? EnterSecondsDoor : EnterSecondsWindow;
 			}

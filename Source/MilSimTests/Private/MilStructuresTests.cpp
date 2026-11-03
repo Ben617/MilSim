@@ -75,16 +75,19 @@ bool FMilBuildingCatalogTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: Fenster je Geschoss (%d)"), Name, Definition->CountSlots(EMilSlotKind::Window)),
 			Definition->CountSlots(EMilSlotKind::Window) >= 4 * Definition->Floors);
 		TestTrue(FString::Printf(TEXT("%s: Tuer je Eingang"), Name), Definition->CountSlots(EMilSlotKind::Door) == Definition->Entrances.Num());
-		bool bOutside = true;
+		// Fenster- und Tuerplaetze liegen **hinter** der Wand, nicht davor: Der Verteidiger steht im Haus und
+		// schiesst hinaus. Frueher wurden sie nach aussen versetzt - der Soldat stand dann im Freien, sichtbar
+		// vor dem Gebaeude (Spieltest-Befund S4-3, 2026-11-03).
+		bool bInside = true;
 		for (const FMilStructureSlot& S : Definition->Slots)
 		{
-			if (S.Kind == EMilSlotKind::Window)
+			if (S.Kind == EMilSlotKind::Window || S.Kind == EMilSlotKind::Door)
 			{
-				bOutside &= !MilSim::Structure::Contains(FVector::ZeroVector, 0.f, Definition->HalfExtent, FVector(S.Offset.X, S.Offset.Y, 0.f));
+				bInside &= MilSim::Structure::Contains(FVector::ZeroVector, 0.f, Definition->HalfExtent, FVector(S.Offset.X, S.Offset.Y, 0.f));
 			}
 			TestTrue(FString::Printf(TEXT("%s: Geschoss im Bereich"), Name), S.Floor <= Definition->Floors);
 		}
-		TestTrue(FString::Printf(TEXT("%s: Fensterplaetze vor der Wand"), Name), bOutside);
+		TestTrue(FString::Printf(TEXT("%s: Fenster- und Tuerplaetze hinter der Wand"), Name), bInside);
 	}
 	return true;
 }

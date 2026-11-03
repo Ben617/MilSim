@@ -216,11 +216,37 @@ Die Zellen sind 200 m groß und werden mit 5 x 5 Punkten bis auf drei Viertel de
 feineres Raster (9 x 9 bis in die Ecken) sperrte jede Zelle, die Wasser nur berührt – am Ufer war damit alles
 im Umkreis von 800 m gesperrt und die Grobplanung scheiterte **immer**. Verworfen.
 
-**S4-3 ist offen, aber anders als gedacht.** Der neue Test `MilSim.Game.Integration.OccupyGenerated` misst in
-einer erzeugten Welt: alle Gebäude haben Räume, alle Soldaten laufen durch Türen und Treppen zu ihrem Platz
-und kommen dort an. Was der Benutzer gesehen hat, ist damit **nicht** erklärt – es fehlt die Angabe, welches
-Gebäude und was genau falsch aussah (Wände durchlaufen? Platz auf dem falschen Geschoss? Soldat steckt
-fest?).
+**S4-3 gefunden, nachdem der Benutzer es genauer beschrieben hat** („die Soldaten gehen durch Wände und
+gehen dann auf ihre Position, aber außerhalb der Wände", 2026-11-03). Der erste Test maß nur, *ob* sie
+ankommen – nicht *wo*. Mit der richtigen Messgröße standen **42 von 58 Plätzen außerhalb des Grundrisses**
+(bis 0,60 m) und **7 von 9 Soldaten draußen**. Drei Fehler:
+
+1. **Fenster- und Türplätze lagen vor der Wand.** `MilSim::Building::Generate` verschob sie um 40 bzw. 60 cm
+   nach **außen** (`WindowOutset`, `DoorOutset`) – gedacht als „knapp vor der Wand, Sicht nach außen",
+   tatsächlich im Freien. Jetzt nach innen (`WindowInset`, `DoorInset`).
+2. **Die Richtung war obendrein falsch:** verschoben wurde entlang der Verbindung Mitte → Öffnung. Für eine
+   Tür nahe einer Ecke zeigt die schräg; der Platz landete neben der Tür. Jetzt entlang der **Wandnormalen**,
+   die auch den Schusssektor des Platzes bestimmt (S-M2).
+3. **Der Weg im Haus begann dort, wo der Soldat stand.** Die nächste Außentür galt nur im Umkreis von 6 m,
+   und das Eintreten lässt einem Stehengebliebenen 25 m Spielraum – er lief also quer durch die Wand zum
+   ersten Raum. Jetzt beginnt der Weg **immer** an der nächsten Außentür: Der Soldat geht erst zur Tür und
+   dann hinein. **Den Spielraum beim Eintreten auf 5 m zu kürzen war der falsche Weg** – dann kam ein Teil
+   der Gruppe gar nicht mehr hinein (gemessen 2 von 4, 3 von 4, 8 von 9), und das ist genau Befund S3-6.
+   Verworfen.
+
+**Editor-Schritt (ausgeführt):** Die Plätze stehen als Daten im Asset. Die Korrektur am Generator wirkt erst,
+wenn die vorhandenen Plätze mitgezogen werden – dafür gibt es jetzt `Scripts/Python/fix_structure_slots.py`.
+Es verschiebt **nur** Fenster- und Türplätze, die außerhalb des Grundrisses liegen, an dieselbe Stelle der
+Wand nach innen und setzt ihre Blickrichtung auf die Wandnormale; die Verteilung entlang der Wand bleibt.
+Ausgeführt für **19 Gebäude** (von 1 bis 81 Plätzen je Gebäude), Platzzahl überall unverändert.
+
+**Erster Versuch verworfen:** alle Plätze mit `apply_generated_slots()` neu erzeugen. Das überschrieb die
+**von Hand gesetzten** Plätze der zehn Gebäude aus `create_structures_content.py` mit Generatorausgabe – der
+Katalogtest fiel danach an der Fensterzahl auf (Scheune 3 statt 4 je Geschoss, Reihenhaus 11 statt 12).
+
+Gemessen danach: 0 von 61 Plätzen außerhalb, 9 von 9 Wegen beginnen an einer Außentür, 0 von 9 Soldaten
+stehen am Ende draußen. Der Katalogtest prüft jetzt das Gegenteil von vorher: Fenster- und Türplätze liegen
+**hinter** der Wand.
 
 **Noch nicht gemessen:** ob die Vorschau im Spiel nun zur Aufstellung passt (S4-4) – das ist ein Sichttest.
 
