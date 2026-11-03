@@ -255,6 +255,34 @@ Rufer herum entsteht. Das ist kein Fehler des Streamings (es soll so sein), sond
 Wegsuche und Wasserumgehung verlassen sich darauf, dass überall ein Navmesh liegt. Das ist zuerst zu messen –
 wenn es stimmt, ist es **eine** Korrektur statt zweier.
 
+### Spieltest fünfte Runde (Benutzer, 2026-11-03): Darstellung der Gebäude – beide behoben
+
+Der Benutzer hat die Korrektur von S4-3 im Spiel nachgesehen („die Soldaten funktionieren im Haus jetzt
+besser") und dabei zwei Fehler der **Darstellung** gefunden. Beide betreffen nur das Bild: Sicht, Schuss und
+Wegfindung laufen über den unsichtbaren Quader bzw. den Raumgraph, nicht über diese Bauteile.
+
+| # | Befund | Ursache | Behebung |
+|---|---|---|---|
+| S5-1 | „Balken", die aus den Wänden ragen | `MilSim::Parts::AddWall` rechnet die Kantenlängen in **Weltachsen** (`bAlongX ? (Länge, 25, Höhe) : (25, Länge, Höhe)`), gab den Stücken der Ost- und Westwand aber zusätzlich `Yaw = 90`. Die Darstellung setzt die Größe im **lokalen** System (`AMilStructureActor::BuildParts`: `FTransform(FRotator(Pitch, Yaw, Roll), Centre, Size/100)`) und drehte sie damit ein zweites Mal – jedes Stück lag quer zur Wand. Folge: Die beiden Schmalwände fehlten, ihre Stücke, Brüstungen, Stürze und Scheiben standen als Balken im Freien | `Yaw = 0` in `AddWall`; die Quader sind achsparallel, die Drehung trug keine Information |
+| S5-2 | In den Gebäuden fehlen Türen | Der Grundriss **hat** Innentüren (`FMilBuildingDoor`, `MilBuildingLayout.cpp:111`), und die Wegfindung benutzt sie (`UMilEngineeringSubsystem`, Raumgraph). Die Zerlegung in Bauteile las `Layout.Doors` jedoch nie: `AddInner` setzte je Raumseite **einen durchgehenden Quader** über die volle Geschosshöhe. Ausgespart wurden nur die Öffnungen der Außenwände (`FMilBuildingOpening` – Fenster und Eingänge). Die Soldaten gingen also durch echte Türen, zu sehen war dort Wand – ein Teil dessen, was in der vierten Runde als „durch Wände laufen" auffiel | `AddInner` spart die Türen des Geschosses aus, wie die Außenwand: Stück davor, Sturz ab 210 cm, Stück dahinter. Die Zusammenfassung doppelter Wände zwischen Nachbarräumen (Raster `Seen`) bleibt, sonst entstünde die Tür zweimal |
+
+**Warum die Tests das nicht gesehen haben:** `MilSim.Core.Structures3.Parts` prüfte `Center` und `Size` und
+ließ die Drehung außer Acht – also genau die Annahme „Größe in Weltachsen", mit der die Rechenseite recht hatte
+und die Darstellung nicht. Innentüren prüfte er gar nicht. Beides ist jetzt im Test:
+
+- **kein Bauteil ragt aus der Wand**: für die aufrechten Teile (Wand, Innenwand, Brüstung, Sturz, Füllung) wird
+  die Ausdehnung **mit** der Drehung gerechnet und muss im Grundriss bleiben (Dach und Treppe sind geneigt und
+  bleiben außen vor). Mit dem alten Stand schlägt das fehl.
+- **Innentüren bleiben frei**: an jeder Tür des Erdgeschosses steht in Durchgangshöhe keine Innenwand.
+
+Messwerte nach der Korrektur: Haus 123 Bauteile (20 Wand, 48 Innenwand), 7 Innentüren im Erdgeschoss, 0
+zugemauert; Wohnblock 359 Bauteile (58/128), 10 Türen, 0 zugemauert; Scheune und Kirche sind Hallen ohne
+Innentüren. Kein Bauteil ragt mehr aus dem Grundriss.
+
+**Nicht angefasst:** Die Treppe ist weiterhin eine schräge Platte (Platzhalter seit S-M1), Türen haben kein
+Türblatt im Inneren (an der Außenwand gibt es eines), und die Innentüren kennen keinen Zustand (offen/zu/
+verbarrikadiert gibt es nur an der Außenwand, S-M3).
+
 S3-7 berührt den Weltgenerator und damit möglicherweise den Zweig `weltkarte`; vor dem Anfassen abstimmen.
 
 Hier werden weitere Korrekturwünsche gesammelt, z. B. aus den noch ausstehenden Sichttests

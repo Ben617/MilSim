@@ -5,7 +5,7 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-03, Spieltest-Befunde vierte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
+Stand: **2026-11-03, Spieltest-Befunde vierte und fuenfte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
 davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers, Reste von S3-7 (Ortsstrassen durch eigene Gebaeude, freihaengende Strassenenden).
 
 ### Spieltest-Befunde vierte Runde: alle sechs erledigt (2026-11-03)
@@ -20,6 +20,17 @@ davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutz
 | S4-6 | Ausgefallene auswaehlbar | **behoben** – Rahmen und Verband ueberspringen sie; der gezielte Klick bleibt moeglich |
 
 Belege, Messreihen und die verworfenen Ansaetze: `docs/CONCEPT_CORRECTIONS.md` §5.
+
+### Spieltest fuenfte Runde: Darstellung der Gebaeude (2026-11-03)
+
+| # | Befund | Stand |
+|---|---|---|
+| S5-1 | „Balken" ragen aus den Waenden | **behoben** – `MilSim::Parts::AddWall` gab den Stuecken der Ost- und Westwand eine Groesse in Weltachsen **und** `Yaw = 90`; die Darstellung dreht die Groesse mit, also lagen sie quer zur Wand (die beiden Schmalwaende fehlten dadurch). Jetzt `Yaw = 0` |
+| S5-2 | In den Gebaeuden fehlen Tueren | **behoben** – die Zerlegung las `Layout.Doors` nie und setzte Innenwaende als durchgehende Quader; die Wegfindung ging durch Tueren, die niemand sah. `AddInner` spart sie jetzt aus (Stueck, Sturz ab 210 cm, Stueck) |
+
+Beides betraf nur das Bild: Sicht und Schuss laufen ueber den unsichtbaren Quader, die Wegfindung ueber den
+Raumgraph. Der Bauteiltest prueft jetzt zusaetzlich die **gedrehte** Ausdehnung (kein Teil ragt aus dem
+Grundriss) und freie Innentueren. Einzelheiten: `docs/CONCEPT_CORRECTIONS.md` §5.
 
 ### Abstandspruefung der Ortschaft (Befund „Gebäude stehen ineinander")
 

@@ -27,7 +27,11 @@ namespace MilSim::Parts
 			const double Fixed = Side == 0 ? -HalfExtent.Y : Side == 1 ? HalfExtent.Y : Side == 2 ? -HalfExtent.X : HalfExtent.X;
 			const double Base = Floor * FloorHeight;
 			const double Top = Base + FloorHeight;
-			const float Yaw = bAlongX ? 0.f : 90.f;
+			// Die Kantenlaengen unten stehen bereits in Weltachsen, deshalb bleibt die Drehung 0. Vor dem Spieltest
+			// 2026-11-03 trug ein Wandstueck der Ost-/Westseite zusaetzlich Yaw 90; die Darstellung setzt die Groesse
+			// aber im **lokalen** System (MilStructureActor::BuildParts), drehte sie also ein zweites Mal - die
+			// Wandstuecke lagen quer zur Wand und ragten als "Balken" aus dem Gebaeude.
+			const float Yaw = 0.f;
 
 			auto Add = [&Out, bAlongX, Fixed, Yaw, Floor](double FromAlong, double ToAlong, double FromZ, double ToZ, EKind Kind)
 			{
@@ -155,10 +159,24 @@ namespace MilSim::Parts
 				AddWall(OutParts, Side, Half, Floor, FloorHeight, PerSide[Side]);
 			}
 
+			// Tueren dieses Geschosses zwischen zwei Raeumen; Eingaenge (RoomB = INDEX_NONE) stecken schon in der
+			// Aussenwand. Vor dem Spieltest 2026-11-03 las die Zerlegung `Layout.Doors` gar nicht: die Wegfindung
+			// ging durch die Tueren (MilEngineeringSubsystem, Raumgraph), zu sehen war an der Stelle aber Wand.
+			TArray<FVector2D> InnerDoors;
+			for (const FMilBuildingDoor& Door : Layout.Doors)
+			{
+				if (Door.RoomB == INDEX_NONE || !Layout.Rooms.IsValidIndex(Door.RoomA) || Layout.Rooms[Door.RoomA].Floor != Floor)
+				{
+					continue;
+				}
+				InnerDoors.Add(Door.Position);
+			}
+
 			// Innenwaende aus dem Grundriss: je Raum die vier Seiten, doppelte Waende zwischen Nachbarraeumen
-			// werden ueber ein grobes Raster zusammengefasst
+			// werden ueber ein grobes Raster zusammengefasst. Tueren werden ausgespart wie an der Aussenwand:
+			// Stueck davor, Sturz darueber, Stueck dahinter.
 			TSet<uint64> Seen;
-			auto AddInner = [&OutParts, &Seen, Floor, FloorHeight](const FVector2D& Centre, const FVector2D& Size)
+			auto AddInner = [&OutParts, &Seen, &InnerDoors, Floor, FloorHeight](const FVector2D& Centre, const FVector2D& Size)
 			{
 				const int64 Key = (static_cast<int64>(FMath::RoundToInt(Centre.X / 10.f)) & 0xFFFFF)
 					| ((static_cast<int64>(FMath::RoundToInt(Centre.Y / 10.f)) & 0xFFFFF) << 20)
@@ -169,8 +187,51 @@ namespace MilSim::Parts
 				{
 					return;
 				}
-				OutParts.Add({ FVector(Centre.X, Centre.Y, Floor * FloorHeight + FloorHeight * 0.5f),
-					FVector(Size.X, Size.Y, FloorHeight), 0.f, 0.f, EMaterial::Plaster, EKind::InnerWall, Floor });
+				const bool bAlongX = Size.X >= Size.Y;
+				const double Length = bAlongX ? Size.X : Size.Y;
+				const double Middle = bAlongX ? Centre.X : Centre.Y;	// Mitte entlang der Wand
+				const double Fixed = bAlongX ? Centre.Y : Centre.X;		// Lage quer zur Wand
+				const double Base = Floor * FloorHeight;
+
+				auto Piece = [&OutParts, bAlongX, Fixed, &Size, Floor](double From, double To, double FromZ, double ToZ, EKind Kind)
+				{
+					if (To - From < 1.0 || ToZ - FromZ < 1.0)
+					{
+						return;
+					}
+					const double Mid = (From + To) * 0.5;
+					const FVector C = bAlongX ? FVector(Mid, Fixed, (FromZ + ToZ) * 0.5) : FVector(Fixed, Mid, (FromZ + ToZ) * 0.5);
+					const FVector S = bAlongX ? FVector(To - From, Size.Y, ToZ - FromZ) : FVector(Size.X, To - From, ToZ - FromZ);
+					OutParts.Add({ C, S, 0.f, 0.f, EMaterial::Plaster, Kind, Floor });
+				};
+
+				// Tueren, die auf dieser Wand liegen, auf die Wandachse abbilden und sortieren
+				TArray<double> Gaps;
+				for (const FVector2D& Door : InnerDoors)
+				{
+					const double Across = bAlongX ? Door.Y : Door.X;
+					if (FMath::Abs(Across - Fixed) > InnerWallThickness)
+					{
+						continue;	// liegt auf einer anderen Wand
+					}
+					Gaps.Add(bAlongX ? Door.X : Door.Y);
+				}
+				Gaps.Sort();
+
+				double Cursor = Middle - Length * 0.5;
+				for (const double Gap : Gaps)
+				{
+					const double Left = FMath::Max(Cursor, Gap - DoorWidth * 0.5);
+					const double Right = FMath::Min(Middle + Length * 0.5, Gap + DoorWidth * 0.5);
+					if (Right <= Left)
+					{
+						continue;	// Tuer liegt ausserhalb dieses Wandstuecks
+					}
+					Piece(Cursor, Left, Base, Base + FloorHeight, EKind::InnerWall);
+					Piece(Left, Right, Base + DoorHeight, Base + FloorHeight, EKind::Lintel);	// Sturz ueber der Tuer
+					Cursor = Right;
+				}
+				Piece(Cursor, Middle + Length * 0.5, Base, Base + FloorHeight, EKind::InnerWall);
 			};
 			for (const FMilBuildingRoom& Room : Layout.Rooms)
 			{

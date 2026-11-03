@@ -51,7 +51,7 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 		const FVector2D Half = Building->HalfExtent;
 
 		int32 Walls = 0, Slabs = 0, Roofs = 0, Fills = 0, Inner = 0;
-		int32 OutsideFootprint = 0, AboveRoof = 0, BelowGround = 0;
+		int32 OutsideFootprint = 0, AboveRoof = 0, BelowGround = 0, Protruding = 0;
 		for (const FPart& Part : Parts)
 		{
 			Walls += Part.Kind == EKind::Wall ? 1 : 0;
@@ -63,6 +63,21 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 			OutsideFootprint += (FMath::Abs(Part.Center.X) > Half.X + 60.f || FMath::Abs(Part.Center.Y) > Half.Y + 60.f) ? 1 : 0;
 			AboveRoof += Part.Center.Z > Total + Half.Y + 10.f ? 1 : 0;
 			BelowGround += Part.Center.Z < -1.f ? 1 : 0;
+			// Nicht nur die Mitte, sondern die **gedrehte** Ausdehnung muss im Grundriss bleiben: die Darstellung
+			// setzt Size im lokalen System und dreht sie mit Yaw (MilStructureActor::BuildParts). Trug ein Wandstueck
+			// eine Groesse in Weltachsen *und* eine Drehung, lag es quer zur Wand und ragte heraus (Spieltest
+			// 2026-11-03, "Balken aus den Waenden"). Geprueft werden die aufrechten Teile - Dach und Treppe sind
+			// geneigt, ihre Ausdehnung ist hier nicht einfach zu rechnen.
+			const bool bUpright = Part.Kind == EKind::Wall || Part.Kind == EKind::InnerWall || Part.Kind == EKind::Sill
+				|| Part.Kind == EKind::Lintel || Part.Kind == EKind::Opening;
+			if (bUpright)
+			{
+				const bool bTurned = FMath::Abs(FMath::Fmod(FMath::Abs(Part.Yaw) + 45.f, 180.f) - 135.f) < 45.f;
+				const float ExtentX = (bTurned ? Part.Size.Y : Part.Size.X) * 0.5f;
+				const float ExtentY = (bTurned ? Part.Size.X : Part.Size.Y) * 0.5f;
+				Protruding += (FMath::Abs(Part.Center.X) + ExtentX > Half.X + 20.f
+					|| FMath::Abs(Part.Center.Y) + ExtentY > Half.Y + 20.f) ? 1 : 0;
+			}
 		}
 		AddInfo(FString::Printf(TEXT("%s (%d Geschosse, %.0f x %.0f m): %d Bauteile - %d Wand, %d Innenwand, %d Decke, %d Dach, %d Oeffnung"),
 			Name, Building->Floors, Half.X / 50.f, Half.Y / 50.f, Parts.Num(), Walls, Inner, Slabs, Roofs, Fills));
@@ -73,6 +88,7 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("%s: nichts ausserhalb des Grundrisses"), Name), OutsideFootprint, 0);
 		TestEqual(FString::Printf(TEXT("%s: nichts ueber dem Dach"), Name), AboveRoof, 0);
 		TestEqual(FString::Printf(TEXT("%s: nichts unter dem Boden"), Name), BelowGround, 0);
+		TestEqual(FString::Printf(TEXT("%s: kein Bauteil ragt aus der Wand"), Name), Protruding, 0);
 
 		// Oeffnungen bleiben frei: an der Stelle einer Fenstermitte steht kein volles Wandstueck
 		const FMilBuildingLayout& Layout = Building->GetLayout();
@@ -107,6 +123,36 @@ bool FMilStructureParts3Test::RunTest(const FString& Parameters)
 			TestEqual(FString::Printf(TEXT("%s: Fenster bleiben frei"), Name), Blocked, 0);
 			TestTrue(FString::Printf(TEXT("%s: Oeffnungen gefuellt (Scheibe/Tuerblatt)"), Name), Fills > 0);
 		}
+
+		// Innentueren bleiben frei (Spieltest 2026-11-03: "in den Gebaeuden fehlen Tueren"). Die Wegfindung geht
+		// ueber `Layout.Doors`; an derselben Stelle darf in Durchgangshoehe keine Innenwand stehen.
+		int32 DoorsChecked = 0, DoorsWalled = 0;
+		for (const FMilBuildingDoor& Door : Layout.Doors)
+		{
+			if (Door.RoomB == INDEX_NONE || !Layout.Rooms.IsValidIndex(Door.RoomA) || Layout.Rooms[Door.RoomA].Floor != 0)
+			{
+				continue;	// Eingaenge stecken in der Aussenwand, obere Geschosse hier nicht
+			}
+			++DoorsChecked;
+			const float Z = DoorHeight * 0.5f;
+			for (const FPart& Part : Parts)
+			{
+				if (Part.Kind != EKind::InnerWall)
+				{
+					continue;
+				}
+				const bool bInX = FMath::Abs(Part.Center.X - Door.Position.X) < Part.Size.X * 0.5f - 1.f;
+				const bool bInY = FMath::Abs(Part.Center.Y - Door.Position.Y) < Part.Size.Y * 0.5f - 1.f;
+				const bool bInZ = FMath::Abs(Part.Center.Z - Z) < Part.Size.Z * 0.5f - 1.f;
+				if (bInX && bInY && bInZ)
+				{
+					++DoorsWalled;
+					break;
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d Innentueren im Erdgeschoss geprueft, %d zugemauert"), Name, DoorsChecked, DoorsWalled));
+		TestEqual(FString::Printf(TEXT("%s: Innentueren bleiben frei"), Name), DoorsWalled, 0);
 
 		// Teileinsturz: nur die unteren Geschosse
 		if (Building->Floors > 1)
