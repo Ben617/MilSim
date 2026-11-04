@@ -266,3 +266,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   und die Abschlussdokumentation gemeinsam übernehmen. Keinen zweiten UI-eigenen Szenarioaufbau wieder
   einführen; statische Politikpakete nicht in die Session kopieren und keine `.uasset`- oder `.umap`-Datei
   auswählen.
+
+## 2026-11-05 – Konzept WK5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Umfang, Datenmodell, Schnittstellen, Budgets und acht Meilensteine für Ressourcen und strategische
+  Logistik sind ausschließlich als Markdown-Konzept festgelegt.
+- **Merge-Hinweis:** `CONCEPT_WORLDMAP5.md`, Roadmap und Status gemeinsam übernehmen. Die Trennung zwischen
+  ortsgebundenem Bestand, zeitbezogener Transportkapazität und politischem Zugang erhalten. Strategische
+  Ressourcen dürfen taktische Supply-Tags referenzieren, aber weder taktische `.uasset`-Bestände duplizieren
+  noch `MilSimWorldMap` von `MilSimGame` abhängig machen.

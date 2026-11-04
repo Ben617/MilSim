@@ -227,6 +227,14 @@ WK4-Tests, 40/40 Weltkartentests und die vollständige Suite mit 405/405 Tests s
 `docs/WK4_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK4 / Version 0.5.3 ist abgeschlossen. Als Nächstes wird
 Version 0.5.4 „Ressourcen und strategische Logistik“ konzipiert.
 
+**WK5 konzipiert 2026-11-05 – Ressourcen und strategische Logistik:** `docs/CONCEPT_WORLDMAP5.md` beschreibt
+WK5-M1 bis WK5-M8. Strategische Ressourcen liegen an Knoten oder Formationen, werden ganzzahlig bilanziert und
+über politisch zugängliche, kapazitätsreservierte multimodale Routen transportiert. Der Umfang enthält Bedarf,
+Verbrauch, aggregierte Transporte, Störungen, ausgewählte Produktion/Reparatur, Logistikoberfläche und
+deterministischen Planer; reale Verbandswerte, Gefechtsverbrauch und Frontinterdiktion bleiben späteren
+Versionen vorbehalten. Verbindliches Layout: Politik, Militär und Logistik links senkrecht, alle Overlays rechts
+senkrecht. Keine Binärassets geändert. Nächster Schritt: WK5-M1 – Logistikvertrag und Format-8→9-Migration.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

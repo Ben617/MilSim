@@ -253,6 +253,12 @@ End-to-End-Persistenz, Zugangsprüfung, politische KI und Leistungsbudgets sind 
 40/40 Weltkarten- und 405/405 vollständige Tests sind grün. Als nächste Weltkartenphase wird Version 0.5.4
 „Ressourcen und strategische Logistik“ zunächst konzipiert.
 
+**Konzept 2026-11-05:** Version 0.5.4 ist als WK5-M1 bis WK5-M8 in `docs/CONCEPT_WORLDMAP5.md` ausgearbeitet.
+Ortsgebundene Bestände, ganzzahlige Mengen, Bedarf/Verbrauch, politische Zugangsprüfung, zeitbezogene
+Transportkapazität, aggregierte Transporte, begrenzte Produktion/Reparatur sowie ein deterministischer
+Logistikplaner bilden einen gemeinsamen persistenten Zustand. Politik, Militär und Logistik bleiben links
+senkrecht; Logistikoverlays stehen rechts. Als Nächstes folgt WK5-M1 „Logistikvertrag und Migration“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
