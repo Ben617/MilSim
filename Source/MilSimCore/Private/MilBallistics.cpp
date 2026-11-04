@@ -12,8 +12,20 @@ namespace MilSim::Ballistics
 	}
 
 	float IntersectVerticalCylinder(const FVector& Origin, const FVector& Direction, float MaxDistance,
-		const FVector& Base, float Radius, float Height)
+		const FVector& Base, float Radius, float Height, float ExposedFraction)
 	{
+		// Teildeckung (KA-M3): Der gedeckte Teil wird unten abgeschnitten - getroffen werden kann nur noch
+		// der freie Anteil oben.
+		if (ExposedFraction < 1.f)
+		{
+			if (ExposedFraction <= 0.f || Height <= 0.f)
+			{
+				return -1.f; // vollstaendig gedeckt (Innenraum, Keller) oder kein Koerper
+			}
+			const float Hidden = Height * (1.f - ExposedFraction);
+			return IntersectVerticalCylinder(Origin, Direction, MaxDistance, Base + FVector(0.f, 0.f, Hidden),
+				Radius, Height - Hidden, 1.f);
+		}
 		// Intervall, in dem der Strahl innerhalb des Kreises (XY) liegt
 		const double Ox = Origin.X - Base.X, Oy = Origin.Y - Base.Y;
 		const double Dx = Direction.X, Dy = Direction.Y;
@@ -73,7 +85,7 @@ namespace MilSim::Ballistics
 
 	FUnitHit FindFirstUnitHit(const FVector& Origin, const FVector& Direction, float MaxDistance,
 		TConstArrayView<int32> Candidates, TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights,
-		int32 ExcludeIndex)
+		int32 ExcludeIndex, TConstArrayView<float> Exposures)
 	{
 		FUnitHit Best;
 		float BestDistance = MaxDistance;
@@ -83,7 +95,8 @@ namespace MilSim::Ballistics
 			{
 				continue;
 			}
-			const float Distance = IntersectVerticalCylinder(Origin, Direction, BestDistance, Bases[Index], Radii[Index], Heights[Index]);
+			const float Exposed = Exposures.IsValidIndex(Index) ? Exposures[Index] : 1.f;
+			const float Distance = IntersectVerticalCylinder(Origin, Direction, BestDistance, Bases[Index], Radii[Index], Heights[Index], Exposed);
 			if (Distance < 0.f)
 			{
 				continue;

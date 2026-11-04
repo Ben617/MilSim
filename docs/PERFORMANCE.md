@@ -234,6 +234,46 @@ Nachmessung ohne Rechnerlast (2026-10-13, Stand `equipment`):
 | Idle / Move / Order / Far (Mittel) | – | 2,46 / 2,70 / 2,83 / 1,86 ms (wie N-M8) |
 | Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
 
+## Stand der Budgets (Block KA-A, Kampf in der Tiefe, 2026-11-05)
+
+Gemessen nach KA-M1 bis KA-M5 (Deckung im Gebäude, Teildeckung, Gefahrenkarte mit Höhe, Deckungswahl),
+5 040 Soldaten, 600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | Gemessen | |
+|---|---|---|---|
+| Fight | 5,4 / 8 ms | **6,74 / 12,04 ms** | über dem Ziel |
+| Combined | 6 / 12 ms | **6,94 / 13,70 ms** | über dem Ziel |
+| Armor | 8 / 12 ms | **8,84 / 13,26 ms** | über dem Ziel |
+| Urban | 8 / 12 ms | **4,89 / 8,21 ms** | ✓ |
+| Urban2 | 8 / 12 ms | **6,13 / 10,25 ms** | ✓ |
+
+**KA-A ist nicht die Ursache.** Zwei Nachweise:
+
+1. **Gegenprobe mit Schalter.** Neu: `MilSim.Combat.PartialCover` (1 = Teildeckung wirkt auf die Trefferfläche,
+   0 = ganzer Körper wie vor Kapitel KA). Fight mit Teildeckung 6,74 / 12,04 ms, **ohne** Teildeckung
+   6,82 / 11,08 ms – im Mittel kein Unterschied, der p99-Abstand liegt in der Streuung zwischen zwei Läufen
+   (zwei Läufe mit Teildeckung ergaben 7,22 / 11,88 und 6,74 / 12,04).
+2. **Abschnitt Cover** kostet 0,045–0,071 ms im Mittel – unverändert gegenüber dem Stand vor dem Kapitel
+   (0,051–0,053 ms am 2026-10-19), obwohl jetzt Tausende Deckungspunkte in den Gebäuden liegen.
+
+**Der eigentliche Befund: die Grundlast ist seit Mitte Oktober um etwa 1 ms gestiegen** – in **allen**
+Lastfällen, auch in solchen ohne Gefecht und ohne Deckungssuche:
+
+| Lastfall | 2026-10-19 | 2026-11-05 | Differenz |
+|---|---|---|---|
+| Idle | 2,44–2,48 / 3,77–3,93 ms | 3,23 / 4,67 ms | +0,8 |
+| Move | 3,04–3,10 / 4,58–5,10 ms | 3,96 / 5,66 ms | +0,9 |
+| Urban | 3,35–3,54 / 4,65–6,24 ms | 4,89 / 8,21 ms | +1,4 |
+| Fight | 5,32–5,44 / 8,71–9,29 ms | 6,74 / 12,04 ms | +1,4 |
+| Armor | 6,99–7,38 / 10,52–10,79 ms | 8,84 / 13,26 ms | +1,7 |
+
+Idle rechnet kein Gefecht, keine Deckungssuche und keine Gefahrenkarte – dort kann weder KA-A noch irgendein
+Kampfsystem die Ursache sein. Zwischen den beiden Messzeitpunkten liegen die Kapitel UT (Einheitentaktik),
+S (Strukturen 3), B zweite Stufe (See), SL, M2, UP sowie zwei Runden Spieltest-Korrekturen. Die Ursache ist
+**nicht untersucht**; in Frage kommen ein Subsystem, das seither jeden Schritt läuft, und der Zustand des
+Rechners (die Messungen vom 2026-10-13 tragen ausdrücklich den Vermerk „ohne Rechnerlast"). Das gehört in eine
+eigene Untersuchung, nicht in Kapitel KA.
+
 ## Stand der Budgets (Abschluss Nahkampf und Erfahrung, N-M8)
 
 | Budget | Ziel | Gemessen (5 040 Soldaten) |

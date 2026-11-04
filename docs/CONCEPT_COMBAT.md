@@ -1,0 +1,288 @@
+# CONCEPT_COMBAT.md – Kapitel KA: Kampf in der Tiefe
+
+Stand: 2026-11-05. **Block KA-A freigegeben** (Benutzer, 2026-11-04: „deine Vorschlaege nehmen, fang mit KA-A an").
+Damit gelten die Vorschlaege aus §8 als entschieden; §8 haelt sie als getroffene Entscheidungen fest.
+KA-B und KA-C bleiben Konzept ohne Freigabe.
+
+Auftrag des Benutzers vom 2026-11-04: „1 und dann 3, 6, mache konzept" – aus der vorgelegten Liste der offenen
+Kampfpunkte. Damit umfasst dieses Kapitel drei Blöcke:
+
+| Block | Punkt der Liste | Inhalt |
+|---|---|---|
+| **KA-A** | 1 | Deckung und Gefahr in drei Dimensionen – Gebäude, Geschosse, Höhenlagen, Teildeckung |
+| **KA-B** | 3 | Gefechts-KI bewertet nach Kampfwert statt nach Kopfzahl |
+| **KA-C** | 6 | Waffenwirkung im Detail – Batteriesalve, Vorhalt, Flugabwehr, Fallkurve, Räumen, Brand |
+
+Reihenfolge wie beauftragt: **A, dann B, dann C.** B setzt A voraus (eine KI, die Deckung bewerten soll, braucht
+erst einen Deckungsbegriff, der im Gebäude gilt); C ist davon unabhängig und steht deshalb am Ende.
+
+---
+
+## 1. Ziel
+
+Seit Kapitel S laufen die Soldaten wirklich durch Häuser, stehen an Fenstern, haben Schussfelder und einen
+Schutzfaktor je Geschoss. Das **Gefecht** nimmt davon bisher kaum etwas auf: Deckung entsteht nur an
+Hindernissen im Freien, die Gefahrenkarte ist flach, und auf die Trefferwahrscheinlichkeit wirkt Deckung
+überhaupt nicht. Ziel des Kapitels ist, dass der Kampf dieselbe Welt benutzt, die der Spieler sieht – Wand,
+Fensterbrüstung, Geschoss, Dach und Hang –, dass die Führungs-KI Stärke daran messen kann, und dass die
+Waffenwirkung in den Punkten nachzieht, die bisher ausdrücklich als Platzhalter geführt werden.
+
+---
+
+## 2. KA-A: Bestand (aus dem Code belegt, im Spiel noch nicht gemessen)
+
+| Was | Wo | Befund |
+|---|---|---|
+| Deckungspunkte entstehen nur an `AStaticMeshActor` | `MilCoverSubsystem.cpp`, `GeneratePoints` (`TActorIterator<AStaticMeshActor>`) | **Gebäude liefern keinen einzigen Deckungspunkt.** `AMilStructureActor` erbt von `AActor` und zeichnet über Instanzen (`PartSets`), nicht über einen `AStaticMeshActor` – der Iterator sieht es nicht |
+| Punkte liegen 1 m vor der **Bounding Box** | ebd., `Offset = 100.f`, vier Seiten der `FBox` | Auch wo ein Haus gefunden würde: Deckung nur außen rundherum, rechteckig, ohne Vorsprünge und Mauern |
+| Höhe nur zwei Stufen aus der Box | ebd., `Size.Z >= 160.f ? High : Low` | Fensterbrüstung, Sandsack und Grabenkante sind alle „niedrig" |
+| Punkte sind 2D | `MilCover.h`, `FMilCoverPoint{Location, ProtectDirection, Height}` | Kein Geschoss, kein Bezug zu einem Bauwerk oder Platz |
+| Auswahl nach 2D-Abstand | `MilSim::Cover::ChooseCover` | Ein Punkt im 2. OG des Nachbarhauses gilt als so erreichbar wie einer 10 m weiter auf der Straße |
+| Gefahrenkarte flach | `FMilThreatMap`, `TMap<FIntPoint, float>` | Wer im 3. OG steht, trägt dieselbe Bedrohung wie der auf der Straße davor; Feuer von oben gibt es als Begriff nicht |
+| Deckung wirkt **nicht** auf Treffer | `MilCombatSubsystem.cpp:768–792`: Streuung aus Haltung, Moral, Erfahrung, Erschöpfung, Bewegung, Verwundung; Treffer dann über `HasLineOfSight` (Auge → 60 % Körperhöhe) und Zylinderschnitt | **Teildeckung gibt es nicht.** Wer hinter einer 1-m-Mauer kniet, ist entweder vollständig verdeckt oder vollständig beschießbar |
+| Deckung wirkt heute auf | Moral/Unterdrückung (`MilMoraleSubsystem.cpp:94`), Granatenwahl (`MilCombatSubsystem.cpp:1823`), Nebenwaffen (`MilCombatSecondary.cpp:158`), Panel (`MilPlayerController.cpp:1991`) | also nur als Schalter „in Deckung ja/nein" |
+| Vorhanden und ungenutzt für Deckung | `FMilStructureSlot{Offset, Yaw, Floor, Kind, FireArc}`, `MilFloorProtectionFactor`, `UMilEngineeringSubsystem::IsInFireArc` | Plätze, Schussfelder und Geschoss-Schutz liegen fertig vor – der Deckungsteil des Kampfes benutzt sie nicht |
+
+**Das ist der Kern:** Nicht die Bewertung der Deckung ist zu grob, sondern es gibt im Gebäude gar keine. Was
+heute im Haus schützt, ist allein die Wand als Sichthindernis im Strahltest.
+
+**Nachtrag 2026-11-05 (genauer Befund).** Es gibt einen zweiten Weg, auf dem Deckungspunkte entstehen, den §2
+zuerst nicht nannte: `UMilEngineeringSubsystem::RegisterStructure` legt Punkte aus den Plätzen an und übergibt
+sie mit `AddPoints`. Dieser Weg war aber ausdrücklich auf Feldbefestigungen beschränkt –
+`Definition.Floors > 0 ? TConstArrayView<FMilStructureSlot>() : Definition.Slots`: Ein Sandsackstand bekam
+seine Punkte, **jedes Gebäude mit Geschossen bekam eine leere Liste**, weil `FMilCoverPoint` kein Geschoss
+kannte. Das Ergebnis im Spiel ist dasselbe wie oben beschrieben, der Grund liegt nur eine Ebene höher.
+
+## 3. KA-A: Aufbau
+
+**1. Deckungspunkt erweitern** (`MilCover.h`, rein und testbar):
+
+```
+FMilCoverPoint
+  FVector Location          wie heute
+  FVector ProtectDirection  wie heute
+  EMilCoverHeight Height    drei Stufen statt zwei: Prone, Low, High
+  int32 Floor               neu: Geschoss (0 = Erdgeschoss/Gelände)
+  float Exposure            neu: Anteil des Körpers, der frei bleibt (0 = voll gedeckt, 1 = offen)
+  float FireArc             neu: Schussfeld des Platzes um ProtectDirection (0 = frei)
+  int32 StructureIndex      neu: Bauwerk, zu dem der Punkt gehört (INDEX_NONE = Gelände)
+```
+
+**2. Gebäude als Deckungsquelle.** Beim Erzeugen laufen die Bauwerke mit: Jeder `FMilStructureSlot` wird zu
+einem Deckungspunkt – Fenster und Tür mit `Exposure` aus der Brüstungshöhe und dem Schussfeld des Platzes,
+Innenplätze als volle Deckung ohne Schussfeld, Keller als beste Deckung, Dach als erhöhte Stellung ohne
+Deckung. Dazu die **Außenwände als Linien** statt als Bounding Box: Die Wandstücke des Bauteilsatzes liegen
+als `MilSim::Parts::FPart` vor, mit Mitte, Größe und Drehung – daraus entstehen Punkte entlang der echten
+Wand, auch an Vorsprüngen und Innenhöfen.
+
+**3. Teildeckung im Kampf.** Der Schuss bekommt einen Deckungsfaktor des **Ziels**: Steht das Ziel an einem
+Punkt, dessen Schutzrichtung gegen den Schützen wirkt, zählt nur noch der freie Anteil (`Exposure`) als
+Trefferfläche – umgesetzt am Zylinder (die geschützte Höhe wird abgeschnitten), nicht als zweiter
+Zufallswurf, damit es mit der bestehenden Ballistik zusammenpasst und reproduzierbar bleibt. Wirkung: Ein
+Schütze am Fenster ist schwer zu treffen, solange er in seinem Sektor bleibt; von der Flanke her nicht.
+
+**4. Gefahrenkarte in die Höhe.** `FMilThreatMap` von `FIntPoint` auf Zelle + **Höhenband** (`FIntVector`,
+Band etwa 3 m, also ein Geschoss). Bedrohung wird dort eingetragen, wo der Gegner steht, und auf benachbarte
+Bänder nur so weit verteilt, wie er dorthin wirken kann. Damit entsteht „Feuer von oben" ohne eigenen
+Begriff: Ein Gegner auf dem Dach bedroht Straße **und** Geschosse, einer im Keller fast nichts.
+
+**5. Auswahl der Deckung mit Weg statt Luftlinie.** `ChooseCover` bewertet zusätzlich: Geschosswechsel kostet
+(Treppe), Punkte im eigenen Bauwerk sind günstiger als im Nachbarhaus, erhöhte Stellungen mit Schussfeld auf
+die Bedrohung werden bevorzugt, wenn der Verband angreift, und Keller, wenn Steilfeuer liegt.
+
+**6. Stellungsbewertung für Aufträge** (Übergang zu KA-B): eine reine Funktion, die einem Ort einen Wert gibt
+– Deckungsanteil, Schussfeld in eine Richtung, Erhöhung, Fluchtweg. Das ist, was die KI in KA-B braucht und
+was die Taktik-Aufträge (Stellung beziehen, Verteidigen) heute nach Abstand entscheiden.
+
+## 4. KA-B: Bestand und Aufbau
+
+**Bestand.** `MilSim::OrgAI::DecideCommand` (D-M7) und `Decide` (P4-M8) rechnen mit **Kopfzahlen**:
+`FMilCommandAIPerception{ActiveUnits, InitialUnits, Enemies[].Count}`, Entscheidung über
+`AttackStrengthRatio` (Standard 2,0) und `WithdrawLossFraction`. Bewaffnung, Panzerung, Munition, Moral,
+Erfahrung, Erschöpfung, Deckung und Gelände gehen nicht ein – ein Panzerzug und ein Mörsertrupp sind gleich
+stark, solange sie gleich viele Köpfe haben. Verzögern wählt die Führungs-KI nur bei Schwäche, Beobachten
+nie; verbandsübergreifende Koordination gibt es nicht; Luftunterstützung fordert die KI nicht an
+(`docs/CONCEPT_AIR.md` §11).
+
+**Aufbau.**
+
+1. **Kampfwert als reine Funktion** (`MilSim::Combat::Value`, Core): je Einheit aus Waffe (Reichweite,
+   Durchschlag, Feuerrate), Fahrzeug (Panzerung, Waffenstation), Munitionsanteil, Moral, Erfahrung,
+   Erschöpfung; je Verband die Summe, zusätzlich gewichtet mit Deckungsanteil und Erhöhung aus §3.6.
+   Datengetrieben: die Gewichte stehen in einem Data Asset, nicht im Code.
+2. **Lagebild statt Kopfzahl:** `FMilCommandAIPerception` trägt den Kampfwert beider Seiten, dazu Munitions-
+   und Moralstand, Deckungslage und Geländevorteil. `AttackStrengthRatio` bleibt, bezieht sich aber auf
+   Kampfwerte.
+3. **Verzögern und Beobachten als eigene Wahl:** Verzögern bei Überlegenheit des Gegners und Raum im Rücken,
+   Beobachten bei unklarer Lage (wenig erkannt, Aufklärung unterwegs) statt blindem Vorgehen.
+4. **Koordination zwischen Verbänden:** Nachbarverbände desselben übergeordneten Verbandes teilen ihre
+   Entscheidung (Art und Ziel) über den Verbandsknoten; wer angreift, bekommt vom Nachbarn Niederhalten statt
+   eines zweiten Angriffs auf dasselbe Ziel. Ohne eigenen Suchlauf – die Zuordnung steht im
+   Organisationsmodell.
+5. **Luftunterstützung und Steilfeuer in derselben Entscheidung:** Die Anforderung (E-M10) hängt heute an
+   Gegnerzahl und Entfernung; künftig am Kampfwertverhältnis und daran, ob das Ziel in Deckung liegt – gegen
+   Deckung hilft Steilfeuer, nicht mehr Gewehrfeuer.
+
+## 5. KA-C: Bestand und Aufbau
+
+Die sechs Punkte sind als Platzhalter dokumentiert (`docs/STATUS.md` §8, §8b, §8h):
+
+| # | Bestand | Aufbau |
+|---|---|---|
+| C1 **Batteriesalve** | ein Rohr je Mörsertrupp, Feueranforderung wirkt je Waffe | Feuerauftrag an die **Batterie**: alle verfügbaren Rohre des Verbandes, Streuung je Rohr, Salve mit Zeitversatz, Wirkungsschießen nach dem Einschießen |
+| C2 **Vorhalt** | Panzerfaust und Lenkflugkörper zielen auf die aktuelle Position | Vorhaltepunkt aus Zielgeschwindigkeit und Flugzeit (für Flugabwehr gibt es die Rechnung schon – auf Boden- und Fahrzeugziele ausweiten) |
+| C3 **Flugabwehr** | wirkt nur gegen Hubschrauber | auch gegen Flächenflugzeuge und Drohnen (A-M12 brachte die Zielgröße, nicht die Zielwahl) |
+| C4 **Fallkurve** | leichte Geschosse fliegen gerade (`MilBallistics`), nur schwere haben eine Bahn (`MilBallisticShell`) | eine gemeinsame Bahn mit Fall ab einer Mindestentfernung; auf kurze Distanz bleibt es die gerade Linie (Kosten) |
+| C5 **Räumen Raum für Raum** | abstrakt: Platz wird vergeben, Raum gilt nach Zeit als geräumt | Räumen als Ablauf je Raum: Tür, Eintritt, Feuerkampf im Raum, Sicherung; Verluste auf beiden Seiten, Handgranate vor dem Eintritt |
+| C6 **Brand** | Entzündlichkeit vorhanden, keine Ausbreitung im Gebäude, kein Löschen | Ausbreitung über den Raumgraph (`Layout.Doors`) mit Wind, Rauch im Treppenhaus, Räume werden unbenutzbar; Löschen durch Pioniere |
+
+**Umfang:** C1–C4 sind Rechnung und gut messbar, C5 und C6 greifen in Abläufe und Darstellung ein. Vorschlag:
+C1–C4 in einem Meilenstein, C5 und C6 je einer; C6 zuletzt, weil es am wenigsten am Gefecht hängt.
+
+---
+
+## 6. Meilensteine
+
+| Meilenstein | Inhalt | Nachweis |
+|---|---|---|
+| **KA-M1** Messgrundlage Deckung | Test, der zählt: Deckungspunkte je Gebäude, Anteil der Soldaten im Haus mit Deckung, Trefferquote hinter einer Mauer; heutige Werte als Ausgangszahlen | Zahlen vorher/nachher in diesem Dokument |
+| **KA-M2** Deckung im Bauwerk | Plätze und Wandlinien als Deckungspunkte, `FMilCoverPoint` erweitert, drei Höhenstufen | Core-Test (Punkte je Grundriss), PIE: Haus besetzt, alle in Deckung |
+| **KA-M3** Teildeckung im Treffer | `Exposure` wirkt auf die Trefferfläche, Schussfeld sperrt seitlich | Core-Test (Trefferfläche), Messung Trefferquote frontal/flankierend |
+| **KA-M4** Gefahrenkarte mit Höhe | Höhenbänder, Feuer von oben, Keller geschützt | deterministischer Test, Lastfall Urban unverändert |
+| **KA-M5** Deckungswahl und Stellungswert | Weg- statt Luftlinienbewertung, Stellungsbewertung als reine Funktion | Core-Test, PIE: Verband besetzt sinnvolle Geschosse |
+| **KA-M6** Kampfwert | `MilSim::Combat::Value`, Lagebild, Angriffsschwelle auf Kampfwert | Core-Test (Panzerzug > Mörsertrupp), KI-Test: schwacher Verband greift nicht an |
+| **KA-M7** Verzögern, Beobachten, Koordination | KI nutzt beide, Nachbarn teilen die Entscheidung, Anforderung gegen Deckung | Integrationstest zweier Verbände |
+| **KA-M8** Waffenwirkung C1–C4 | Batteriesalve, Vorhalt, Flugabwehr, Fallkurve | je ein Core-Test, Lastfälle Fight/Combined/Armor im Budget |
+| **KA-M9** Räumen Raum für Raum (C5) | Ablauf je Raum mit Verlusten | Integrationstest Haus, Urban im Budget |
+| **KA-M10** Brand im Gebäude (C6) | Ausbreitung über den Raumgraph, Löschen | Core-Test, Sichttest |
+| **KA-M11** Abschluss | Lastfälle, Doku, Tag `combat` | alle Lastfälle, `docs/PERFORMANCE.md` |
+
+**Lastfälle:** Fight, Combined, Urban, Urban2, Armor. KA-A und KA-B greifen in die Zielwahl und die
+KI-Entscheidung ein, also genau dort, wo Fight-p99 heute über dem Budget liegt (8,6–8,9 ms, Ziel ≤ 8). Die
+Messung dieses Werts wird in KA-M1 mit aufgenommen – wenn die Zielsuche ohnehin angefasst wird, ist das der
+richtige Zeitpunkt.
+
+## 7. Risiken
+
+- **Zahl der Deckungspunkte.** Ein Haus mit 32 Räumen und 42 Türen bringt leicht 80 Plätze; eine Ortschaft
+  mit 28 Gebäuden entsprechend viele Punkte. Das Punktraster (`FMilSpatialGrid`, Zelle 20 m) trägt das, die
+  Erzeugung muss aber je Bauwerk laufen und nicht über alle Punkte neu – dieselbe quadratische Falle wie
+  zweimal im Pioniersystem.
+- **Teildeckung kann das Gefecht einfrieren:** Wenn beide Seiten in Deckung liegen und keiner mehr trifft,
+  dauert das Gefecht unbegrenzt. Die Gegenmittel sind vorhanden (Steilfeuer, Niederhalten, Umfassung), müssen
+  in KA-B aber wirklich gewählt werden – deshalb hängen KA-M3 und KA-M7 zusammen.
+- **Reproduzierbarkeit:** Alles Neue bleibt reine Funktion in `MilSimCore`, Entscheidungen in fester
+  Reihenfolge nach Id.
+
+## 8. Entscheidungen (getroffen 2026-11-04)
+
+Der Benutzer hat alle Vorschläge übernommen. Sie stehen hier als Entscheidung, nicht mehr als Frage.
+
+1. **Teildeckung als Trefferfläche**, nicht als Faktor – der geschützte Teil des Zylinders wird abgeschnitten,
+   damit zählt die Geometrie und nicht ein zweiter Zufallswurf. *Umgesetzt in KA-M3.*
+2. **Höhenband der Gefahrenkarte 3 m** (ein Geschoss), nicht 10 m – sonst hilft es im Häuserkampf nicht.
+   *Umgesetzt in KA-M4.*
+3. **Räumen (C5) mit Verlusten im Raum: ja**, ohne Animation, Ergebnis als Meldung. Steht für KA-M9 an.
+4. **Reihenfolge innerhalb KA-C:** C1–C4 zusammen, dann C5, dann C6.
+5. **Fight-p99 mitnehmen: ja**, in KA-M1 messen und in KA-M8 nachmessen, nicht als eigener Punkt.
+
+Dazu kamen zwei Entscheidungen aus dem Strategiekapitel, die hier wirken: die Reihenfolge
+**KA-A → KA-B → ST → KA-C** (ST-M5 braucht den Kampfwert aus KA-M6) und die Lagekarte ohne eigene Pause.
+
+---
+
+## 9. Stand der Umsetzung: KA-A (2026-11-05)
+
+Freigegeben am 2026-11-04, Block KA-A (Meilensteine KA-M1 bis KA-M5). Noch nicht committet, kein Sichttest.
+
+### Was jetzt im Code steht
+
+| Meilenstein | Umsetzung | Ort |
+|---|---|---|
+| **KA-M1** | Messtests mit Zahlen (unten), Trefferquoten frontal/gedeckt, Punkte je Gebäudetyp | `Source/MilSimTests/Private/MilCombatCoverTests.cpp` |
+| **KA-M2** | `FMilCoverPoint` um `Floor`, `Exposure`, `FireArc`, `StructureIndex` erweitert, `EMilCoverHeight` um `Prone`; Plätze **aller** Geschosse und die Außenwände als Deckungsquelle | `MilCover.h`, neu `MilCoverBuild.h/.cpp`, `MilEngineeringSubsystem.cpp` |
+| **KA-M3** | `Exposure` wirkt als Trefferfläche: `IntersectVerticalCylinder` schneidet den gedeckten Teil unten ab, `FindFirstUnitHit` nimmt die freien Anteile je Einheit; Schussfeld sperrt seitlich; Zielpunkt wandert in den sichtbaren Teil | `MilBallistics.h/.cpp`, `MilCover.cpp`, `MilCombatSubsystem.cpp` |
+| **KA-M4** | Gefahrenkarte auf `FIntVector` mit Höhenband 3 m; Wirkung nach oben und unten verschieden gewichtet | `MilCover.h/.cpp` |
+| **KA-M5** | `ChooseCover` rechnet Wegkosten (Treppe, eigenes Bauwerk, Güte der Deckung, Angriff, Steilfeuer) statt Luftlinie; `PositionValue` als reine Stellungsbewertung | `MilCover.h/.cpp`, `MilCoverSubsystem.cpp` |
+
+### Zahlen (KA-M1, Nachweis)
+
+**Deckungspunkte je Gebäudetyp** – vorher **0** für jedes Gebäude mit Geschossen, jetzt:
+
+| Gebäude | Geschosse | Punkte | davon Obergeschoss | an der Wand | mit Schussfeld |
+|---|---|---|---|---|---|
+| Wohnhaus | 2 | 41 | 12 | 18 | 17 |
+| Schule | 3 | 114 | 36 | 60 | 38 |
+| Plattenbau | 6 | 156 | 79 | 62 | 72 |
+| Kirchturm | 6 | 44 | 27 | 12 | 24 |
+| Halle | 1 | 104 | 0 | 90 | 6 |
+| Sandsackstellung | 0 | 9 | 0 | 6 | 0 |
+
+Zusammen 468 Punkte aus sechs Typen. Der Wert liegt in der Größenordnung, die §7 als Risiko benannt hat:
+Eine Ortschaft mit 28 Gebäuden kommt auf einige Tausend Punkte. Deshalb werden die Punkte jetzt **gesammelt**
+und das Punktraster höchstens einmal je Schritt neu gebaut – vorher baute `AddPoints` es je Bauwerk neu, was
+beim Registrieren einer ganzen Ortschaft quadratisch gewesen wäre (dieselbe Falle wie zweimal im
+Pioniersystem).
+
+**Trefferquote auf 100 m** (2000 Schüsse, 1 Grad Streuung, Körper 180 cm):
+
+| Lage | Trefferquote |
+|---|---|
+| frei stehend (wie bisher immer) | 29,6 % |
+| am Fenster, frontal durch die Öffnung (`Exposure` 0,35) | 18,8 % |
+| hinter einer Mauer, nur die Krone frei (`Exposure` 0,10) | 9,0 % |
+| geschützt, aber außerhalb des Schussfeldes | 0 % (die Wand deckt ganz) |
+| von der Flanke oder von hinten | wie frei stehend |
+
+**Bedrohung über Höhenbänder** – ein Schütze im 5. Band (etwa 15 m hoch, Dach eines Plattenbaus) erzeugt:
+auf der Straße 0,40, in seiner eigenen Höhe 1,00, zwei Bänder über ihm 0,25, tief darunter 0,00. Feuer von
+oben wirkt also weit nach unten, von unten nach oben kaum – aus einem Fenster sieht man steil nach oben nicht.
+
+**Stellungswert** gegen eine Bedrohung im Osten: Fensterplatz im 2. OG 0,78, offenes Dach 0,60, Innenraum 0,58,
+Mauer auf der Straße 0,75.
+
+### Was die Tests unterwegs gefunden haben
+
+Die Deckungswahl führte zunächst **den ganzen Verband in den Keller**: Dort ist die Deckung am besten, und
+`ChooseCover` bewertete nur Deckung, nicht Wirkung. Jetzt kostet ein Platz, von dem aus niemand wirken kann
+(Innenraum, Keller), das Zweieinhalbfache – es sei denn, Steilfeuer liegt; dann ist genau das richtig.
+Die Steilfeuer-Strafe musste außerdem **additiv** werden (Zuschlag in Wegkosten je Geschoss): Als Faktor
+blieb der Soldat im Obergeschoss, weil die Deckung dort einen Meter neben ihm stand und Faktoren auf kurze
+Wege kaum wirken.
+
+Ob Steilfeuer liegt, erfährt die Deckung jetzt über `UMilCombatSubsystem::OnExplosion`: Das Deckungssystem
+merkt sich Einschläge 8 s lang in 30 m Umkreis. Der Zuhörer wird erst im Lauf gesetzt, nicht als Abhängigkeit
+– das Kampfsystem hängt beim Start umgekehrt von der Deckung ab.
+
+### Platzhalter, bewusst
+
+Die Zahlen für `Exposure` je Platzart (Fenster 0,35, Tür 0,55, Dach 0,90, offene Stellung 0,30, Wand 0,10)
+stehen als benannte Konstanten in `MilCoverBuild.h`. Sie sind geschätzt, nicht gemessen; mit KA-M6 wandern sie
+mit den Gewichten des Kampfwerts in ein Data Asset.
+
+Kein Gebäude des Katalogs hat heute **Kellerplätze** (`EMilSlotKind::Basement` kommt im Generator nicht vor) –
+die Keller-Regeln in `ChooseCover` sind also getestet, aber im Spiel noch ohne Wirkung. Das ist beim
+Gebäudegenerator nachzuziehen, nicht in diesem Kapitel.
+
+### Lastfälle (gemessen 2026-11-05)
+
+| Lastfall | Ziel | Gemessen (5 040 Soldaten) |
+|---|---|---|
+| Fight | 5,4 / 8 ms | 6,74 / 12,04 ms – über dem Ziel |
+| Combined | 6 / 12 ms | 6,94 / 13,70 ms – über dem Ziel |
+| Armor | 8 / 12 ms | 8,84 / 13,26 ms – über dem Ziel |
+| Urban | 8 / 12 ms | 4,89 / 8,21 ms ✓ |
+| Urban2 | 8 / 12 ms | 6,13 / 10,25 ms ✓ |
+
+**KA-A kostet davon nichts.** Der Abschnitt `Cover` liegt bei 0,045–0,071 ms (vorher 0,051–0,053) und ein
+Lauf mit abgeschalteter Teildeckung (`MilSim.Combat.PartialCover 0`, neu) ergibt dieselben Werte
+(6,82 / 11,08 gegen 6,74 / 12,04 – innerhalb der Streuung zweier Läufe). Dieselbe Verschlechterung von etwa
+1 ms zeigt sich aber in **allen** Lastfällen, auch in Idle (+0,8 ms) und Move (+0,9 ms), wo kein Gefecht und
+keine Deckungssuche läuft. Das ist ein eigener Befund – Einzelheiten und Vergleichstabelle in
+`docs/PERFORMANCE.md`, Abschnitt „Block KA-A".
+
+### Offen in KA-A
+
+- **Sichttest:** Haus besetzen und prüfen, dass die Besatzung an Fenstern steht und nicht mehr im Freien um das
+  Haus herum Deckung sucht (`MilSim.Debug.ShowCover 1` zeichnet die Punkte: blau hoch, grün niedrig, gelb liegend).
+- Die drei Lastfälle über dem Ziel: Ursache liegt außerhalb dieses Kapitels (siehe oben), eigene Untersuchung nötig.

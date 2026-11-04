@@ -179,6 +179,49 @@ void UMilCombatSubsystem::PrepareStepData()
 			Heights[i] = 0.f;
 		}
 	}
+	// Teildeckung (KA-M3): Wer an einem Deckungspunkt angekommen ist, nimmt dessen Schutzrichtung, freien Anteil
+	// und Schussfeld mit in die Trefferrechnung. Nur die Maske wird durchlaufen - in Deckung stehen wenige.
+	CoverShields.SetNum(Num);
+	HasCoverShield.Init(0, Num);
+	ExposureScratch.Init(1.f, Num);
+	if (CoverSubsystem)
+	{
+		const TConstArrayView<uint8> Mask = CoverSubsystem->GetCoverMask();
+		const TArray<FMilCoverPoint>& CoverPoints = CoverSubsystem->GetCoverPoints();
+		for (int32 i = 0; i < Num; ++i)
+		{
+			if (!Mask.IsValidIndex(i) || !Mask[i])
+			{
+				continue;
+			}
+			const FMilUnitId Id = Store.GetIdentities()[i].Id;
+			const int32 Point = CoverSubsystem->IsInCover(Id) ? CoverSubsystem->GetCoverPointOf(Id) : INDEX_NONE;
+			if (!CoverPoints.IsValidIndex(Point))
+			{
+				continue; // noch auf dem Weg: deckt nichts
+			}
+			CoverShields[i] = CoverPoints[Point];
+			CoverShields[i].Location = Bases[i]; // Richtung des Punktes, gemessen am Ort des Soldaten
+			HasCoverShield[i] = 1;
+		}
+	}
+}
+
+static TAutoConsoleVariable<int32> CVarMilPartialCover(
+	TEXT("MilSim.Combat.PartialCover"), 1,
+	TEXT("1 = Teildeckung wirkt auf die Trefferflaeche (KA-M3); 0 = ganzer Koerper wie vor Kapitel KA."));
+
+float UMilCombatSubsystem::ExposureOf(int32 Index, const FVector& Origin) const
+{
+	return HasCoverShield.IsValidIndex(Index) && HasCoverShield[Index] && CVarMilPartialCover.GetValueOnGameThread() != 0
+		? MilSim::Cover::ExposureAgainst(CoverShields[Index], Origin) : 1.f;
+}
+
+FVector UMilCombatSubsystem::GetUnitAimPoint(int32 Index, const FVector& Origin) const
+{
+	// Mitte des freien Anteils: voller Koerper -> halbe Hoehe wie bisher; Fensterplatz -> Kopf und Schultern
+	const float Exposed = FMath::Max(ExposureOf(Index, Origin), 0.05f);
+	return Bases[Index] + FVector(0.f, 0.f, Heights[Index] * (1.f - 0.5f * Exposed));
 }
 
 // Kapitel Leistung (L-M2): Ziel behalten - nur die Sichtlinie des bisherigen Ziels pruefen (0 = immer vollstaendig suchen)
@@ -690,7 +733,7 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		}
 		else
 		{
-			AimPoint = Target != INDEX_NONE ? Bases[Target] + FVector(0.f, 0.f, Heights[Target] * 0.5f) : GetVehicleAimPoint(TargetVehicle);
+			AimPoint = Target != INDEX_NONE ? GetUnitAimPoint(Target, Bases[i]) : GetVehicleAimPoint(TargetVehicle);
 		}
 		// Einsatzregel (UT-M6): "Feuer frei" schiesst auf alles Sichtbare, "nur sichere Ziele" erst in
 		// wirksamer Schussweite (auf weite Entfernung verraet man nur seine Stellung), "Feuer halten" nur auf
@@ -1297,7 +1340,23 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 	// Nur Zellen entlang der Schussbahn (Spielraum: Koerperradius + Bewegung seit dem Rasteraufbau)
 	Grid.QuerySegment(Origin, Origin + Direction * OutBlockedAt, 300.f, QueryScratch);
 
-	MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights, ExcludeIndex);
+	// Teildeckung (KA-M3): freier Koerperanteil je Kandidat gegen diesen Schuss; nur wer in Deckung steht,
+	// weicht von 1 ab. Nach dem Schuss wird das Arbeitsfeld wieder zurueckgesetzt (kein Durchlauf ueber alle).
+	TArray<int32, TInlineAllocator<16>> Shielded;
+	for (const int32 j : QueryScratch)
+	{
+		if (HasCoverShield.IsValidIndex(j) && HasCoverShield[j] && ExposureScratch.IsValidIndex(j))
+		{
+			ExposureScratch[j] = ExposureOf(j, Origin);
+			Shielded.Add(j);
+		}
+	}
+	MilSim::Ballistics::FUnitHit Hit = MilSim::Ballistics::FindFirstUnitHit(Origin, Direction, OutBlockedAt, QueryScratch, Bases, Radii, Heights,
+		ExcludeIndex, ExposureScratch);
+	for (const int32 j : Shielded)
+	{
+		ExposureScratch[j] = 1.f;
+	}
 	// Fahrzeuge (P5-M5): Quader vor dem Einheiten- bzw. Welttreffer fangen den Schuss
 	float VehicleDistance = 0.f;
 	const int32 VehicleHit = TraceVehicles(Origin, Direction, Hit.IsValid() ? Hit.Distance : OutBlockedAt, ExcludeVehicle, VehicleDistance);

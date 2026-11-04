@@ -1,4 +1,8 @@
 #include "MilCoverSubsystem.h"
+#include "MilCoverBuild.h"
+#include "MilCombatSubsystem.h"
+#include "MilEngineeringSubsystem.h"
+#include "MilStructure.h"
 #include "MilTacticalProfile.h"
 #include "MilCrewSubsystem.h"
 #include "MilPerceptionSubsystem.h"
@@ -43,6 +47,8 @@ void UMilCoverSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UMilCoverSubsystem::Deinitialize()
 {
 	Points.Reset();
+	PendingPoints.Reset();
+	PendingProject.Reset();
 	Users.Reset();
 	ThreatMaps.Reset();
 	Super::Deinitialize();
@@ -99,37 +105,75 @@ int32 UMilCoverSubsystem::GeneratePoints()
 				Point.Location = Projected.Location;
 				Point.ProtectDirection = -Side.Outward;
 				Point.Height = Height;
+				// Hindernis im Gelaende: deckt gegen Feuer von jenseits des Hindernisses fast vollstaendig (KA-M3)
+				Point.Exposure = MilSim::Cover::WallExposure;
 			}
 		}
 	}
-	Points.Append(ExtraPoints); // Plaetze von Bauwerken (ENG-M1)
-	Reserved.Init(0, Points.Num());
-	TArray<FVector> Locations;
-	for (const FMilCoverPoint& Point : Points)
-	{
-		Locations.Add(Point.Location);
-	}
-	PointGrid.Rebuild(Locations);
+	Points.Append(ExtraPoints); // Bauwerke: Plaetze und Aussenwaende (ENG-M1, KA-M2)
+	RebuildGrid();
 	bGenerated = true;
 	UE_LOG(LogMilSimMovement, Log, TEXT("Deckung: %d Deckungspunkte erzeugt"), Points.Num());
 	return Points.Num();
 }
 
-void UMilCoverSubsystem::AddPoints(TConstArrayView<FMilCoverPoint> NewPoints)
+void UMilCoverSubsystem::AddPoints(TConstArrayView<FMilCoverPoint> NewPoints, bool bProjectToNavmesh)
 {
-	ExtraPoints.Append(NewPoints.GetData(), NewPoints.Num());
-	if (!bGenerated)
+	PendingPoints.Append(NewPoints.GetData(), NewPoints.Num());
+	for (int32 i = 0; i < NewPoints.Num(); ++i)
 	{
-		return; // kommen mit GeneratePoints hinzu
+		PendingProject.Add(bProjectToNavmesh ? 1 : 0);
 	}
-	Points.Append(NewPoints.GetData(), NewPoints.Num());
+}
+
+void UMilCoverSubsystem::RebuildGrid()
+{
 	Reserved.SetNumZeroed(Points.Num());
 	TArray<FVector> Locations;
+	Locations.Reserve(Points.Num());
 	for (const FMilCoverPoint& Point : Points)
 	{
 		Locations.Add(Point.Location);
 	}
 	PointGrid.Rebuild(Locations);
+}
+
+void UMilCoverSubsystem::FlushPendingPoints()
+{
+	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	int32 Dropped = 0;
+	TArray<FMilCoverPoint> Accepted;
+	Accepted.Reserve(PendingPoints.Num());
+	for (int32 i = 0; i < PendingPoints.Num(); ++i)
+	{
+		FMilCoverPoint Point = PendingPoints[i];
+		if (PendingProject.IsValidIndex(i) && PendingProject[i])
+		{
+			// Gelaendepunkt (Aussenwand): nur gueltig, wenn er auf dem Navmesh liegt - sonst steht er in der
+			// Nachbarwand oder im Navmesh-Loch des Gebaeudes
+			FNavLocation Projected;
+			if (!Navigation || !Navigation->ProjectPointToNavigation(Point.Location, Projected, FVector(60.f, 60.f, 300.f))
+				|| FVector::Dist2D(Projected.Location, Point.Location) > 60.f)
+			{
+				++Dropped;
+				continue;
+			}
+			Point.Location = Projected.Location;
+		}
+		Accepted.Add(Point);
+	}
+	PendingPoints.Reset();
+	PendingProject.Reset();
+	if (Accepted.IsEmpty())
+	{
+		UE_LOG(LogMilSimMovement, Verbose, TEXT("Deckung: %d Bauwerkspunkte verworfen (nicht erreichbar)"), Dropped);
+		return;
+	}
+	ExtraPoints.Append(Accepted);		// ueberleben eine Neuerzeugung
+	Points.Append(Accepted);
+	RebuildGrid();
+	UE_LOG(LogMilSimMovement, Log, TEXT("Deckung: %d Bauwerkspunkte uebernommen, %d verworfen (jetzt %d)"),
+		Accepted.Num(), Dropped, Points.Num());
 }
 
 int32 UMilCoverSubsystem::GetCoverPointOf(FMilUnitId Unit) const
@@ -154,6 +198,29 @@ void UMilCoverSubsystem::SimulateStep(float StepSeconds)
 			return;
 		}
 		GeneratePoints();
+	}
+	if (!PendingPoints.IsEmpty())
+	{
+		FlushPendingPoints();
+	}
+	// Einschlaege merken (KA-M5). Das Kampfsystem haengt beim Start von der Deckung ab, darum wird der
+	// Zuhoerer erst im Lauf gesetzt - nicht als Abhaengigkeit (das waere ein Ring).
+	if (!bBlastBound)
+	{
+		if (UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>())
+		{
+			Combat->OnExplosion.AddWeakLambda(this, [this](const FVector& Location, float Radius)
+				{ RecentBlasts.Emplace(Location, BlastMemorySeconds); });
+			bBlastBound = true;
+		}
+	}
+	for (int32 b = RecentBlasts.Num() - 1; b >= 0; --b)
+	{
+		RecentBlasts[b].Value -= StepSeconds;
+		if (RecentBlasts[b].Value <= 0.f)
+		{
+			RecentBlasts.RemoveAtSwap(b, 1, EAllowShrinking::No);
+		}
 	}
 	// Takt aus dem Schrittzaehler der Simulation (Szenariostart setzt ihn zurueck -> reproduzierbar)
 	LocalStep = SimLODSubsystem->GetStepIndex();
@@ -364,7 +431,30 @@ void UMilCoverSubsystem::SeekCover()
 			Threat = Target->Location;
 		}
 		PointGrid.QueryRadius(Location, SearchRadius, Candidates);
-		const int32 Best = MilSim::Cover::ChooseCover(Points, Candidates, Reserved, Location, Threat, SearchRadius);
+		// Lage des Soldaten (KA-M5): Geschoss und Bauwerk, Auftrag, Sprengwirkung in der Naehe
+		MilSim::Cover::FMilCoverChoice Choice;
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			Choice.StructureIndex = Engineering->GetStructureOfUnit(i);
+			const TConstArrayView<FMilStructureState> Structures = Engineering->GetStructures();
+			if (Structures.IsValidIndex(Choice.StructureIndex) && Structures[Choice.StructureIndex].Definition)
+			{
+				const FMilStructureState& Structure = Structures[Choice.StructureIndex];
+				const float FloorHeight = FMath::Max(100.f, Structure.Definition->FloorHeight);
+				Choice.Floor = FMath::RoundToInt32((Location.Z - Structure.Location.Z) / FloorHeight);
+			}
+		}
+		const FGameplayTag& CommandType = Order.CommandType;
+		Choice.bAttacking = CommandType == MilSimTags::Command_Attack || CommandType == MilSimTags::Command_ClearBuilding;
+		for (const TPair<FVector, float>& Blast : RecentBlasts)
+		{
+			if (FVector::DistSquared(Blast.Key, Location) <= FMath::Square(BlastRadius))
+			{
+				Choice.bIndirectFire = true;
+				break;
+			}
+		}
+		const int32 Best = MilSim::Cover::ChooseCover(Points, Candidates, Reserved, Location, Threat, SearchRadius, Choice);
 		if (Best == INDEX_NONE)
 		{
 			continue;
@@ -396,7 +486,8 @@ void UMilCoverSubsystem::DrawDebug() const
 	}
 	for (int32 i = 0; i < Points.Num(); ++i)
 	{
-		const FColor Color = Reserved[i] ? FColor::Red : Points[i].Height == EMilCoverHeight::High ? FColor::Blue : FColor::Green;
+		const FColor Color = Reserved[i] ? FColor::Red : Points[i].Height == EMilCoverHeight::High ? FColor::Blue
+			: Points[i].Height == EMilCoverHeight::Low ? FColor::Green : FColor::Yellow;
 		DrawDebugLine(GetWorld(), Points[i].Location + FVector(0, 0, 20), Points[i].Location + FVector(0, 0, 20) + Points[i].ProtectDirection * 80.f, Color, false, -1.f, 0, 4.f);
 	}
 #endif

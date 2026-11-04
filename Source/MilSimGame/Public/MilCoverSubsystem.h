@@ -44,13 +44,21 @@ public:
 
 	// Punkte (neu) erzeugen; liefert die Anzahl
 	int32 GeneratePoints();
-	// Zusaetzliche Deckungspunkte (Plaetze von Bauwerken, ENG-M1); bleiben bei Neuerzeugung erhalten
-	void AddPoints(TConstArrayView<FMilCoverPoint> NewPoints);
+	// Zusaetzliche Deckungspunkte (Bauwerke: Plaetze und Aussenwaende, ENG-M1/KA-M2); bleiben bei Neuerzeugung
+	// erhalten. bProjectToNavmesh = true fuer Punkte im Gelaende (Wandpunkte): Sie gelten nur, wenn sie erreichbar
+	// sind. Punkte im Bauwerk (Plaetze, auch in Obergeschossen und im Keller) werden nie projiziert.
+	// Die Punkte werden gesammelt und das Punktraster hoechstens einmal je Schritt neu gebaut - eine Ortschaft
+	// registriert Dutzende Bauwerke im selben Schritt, ein Rebuild je Bauwerk waere quadratisch.
+	void AddPoints(TConstArrayView<FMilCoverPoint> NewPoints, bool bProjectToNavmesh = false);
 
 	static constexpr float SearchRadius = 1500.f;
 	static constexpr float ThreatRadius = 60000.f;
 	static constexpr float CalmSecondsToLeave = 10.f;
 	static constexpr int32 DecisionInterval = 20; // Schritte (1 Hz)
+	// Sprengwirkung in der Naehe (KA-M5): Wie lange ein Einschlag die Deckungswahl nach unten zieht und in
+	// welchem Umkreis er zaehlt
+	static constexpr float BlastMemorySeconds = 8.f;
+	static constexpr float BlastRadius = 3000.f;
 
 private:
 	struct FCoverUse
@@ -62,12 +70,17 @@ private:
 	};
 
 	void UpdateThreatMaps(float Seconds);
+	// Gesammelte Punkte uebernehmen (projizieren, anhaengen, Raster einmal neu bauen)
+	void FlushPendingPoints();
+	void RebuildGrid();
 	void UpdateUsers(float StepSeconds);
 	void SeekCover();
 	void Release(FMilUnitId Unit);
 
 	TArray<FMilCoverPoint> Points;
 	TArray<FMilCoverPoint> ExtraPoints;
+	TArray<FMilCoverPoint> PendingPoints;
+	TArray<uint8> PendingProject;
 	TArray<uint8> Reserved;
 	FMilSpatialGrid PointGrid;
 	bool bGenerated = false;
@@ -75,6 +88,10 @@ private:
 	TArray<uint8> CoverMask;
 	TMap<FGameplayTag, FMilThreatMap> ThreatMaps;
 	int64 LocalStep = 0;
+	// Einschlaege der letzten Sekunden (Ort, Restzeit): Steilfeuer und Handgranaten treiben die Soldaten nach
+	// unten und nach innen, statt hinter die naechste Mauer
+	TArray<TPair<FVector, float>> RecentBlasts;
+	bool bBlastBound = false;
 
 	UPROPERTY(Transient) TObjectPtr<UMilUnitSubsystem> UnitSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;

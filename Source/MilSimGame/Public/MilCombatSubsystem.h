@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "GameplayTagContainer.h"
 #include "MilBallistics.h"
+#include "MilCover.h"
 #include "MilWeaponDefinition.h"
 #include "MilSpatialGrid.h"
 #include "MilBallisticShell.h"
@@ -236,6 +237,11 @@ public:
 	bool HasLineOfSight(const FVector& From, const FVector& To, bool bSmokeBlocks = true) const;
 private:
 	float TraceWorld(const FVector& From, const FVector& Direction, float MaxDistance) const;
+	// Teildeckung (KA-M3): freier Koerperanteil der Einheit gegen einen Schuss von Origin (1 = voller Koerper)
+	float ExposureOf(int32 Index, const FVector& Origin) const;
+	// Zielpunkt auf einer Einheit: Mitte des freien Koerperanteils - wer hinter einer Fensterbruestung steht,
+	// wird nicht auf Bauchhoehe beschossen, sondern dort, wo er zu sehen ist
+	FVector GetUnitAimPoint(int32 Index, const FVector& Origin) const;
 	// S-M2: freie Strecke bis zum ersten echten Hindernis; Fenster und Tueren laesst der Strahl hinter sich
 	float TraceThroughOpenings(const FVector& From, const FVector& To, struct FCollisionQueryParams& Params) const;
 	void AddTrace(const FVector& Start, const FVector& End, bool bHitUnit);
@@ -259,6 +265,11 @@ private:
 	TArray<FVector> Bases;
 	TArray<float> Radii;
 	TArray<float> Heights;
+	// Teildeckung (KA-M3): Deckungspunkt je Einheit, die an einer Deckung angekommen ist (Schutzrichtung,
+	// freier Anteil, Schussfeld), dazu ein Arbeitsfeld fuer die Trefferrechnung (Vorgabe 1 = voller Koerper)
+	TArray<FMilCoverPoint> CoverShields;
+	TArray<uint8> HasCoverShield;
+	mutable TArray<float> ExposureScratch;
 	TMap<FMilOrgId, FMilUnitId> FocusTargets;
 	TArray<int32> QueryScratch;
 	// Feuerdisziplin (Formationskapitel): nach "eigene Leute in der Schusslinie" erst nach FriendlyBlockSteps erneut pruefen

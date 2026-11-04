@@ -1,4 +1,5 @@
 #include "MilEngineeringSubsystem.h"
+#include "MilCoverBuild.h"
 #include "MilSaveGame.h"
 #include "Engine/World.h"
 #include "MilCover.h"
@@ -96,18 +97,27 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 	{
 		UpdateDamageStage(Index);
 	}
-	// Plaetze als Deckungspunkte (hoch: Soldat in Stellung ist auch stehend geschuetzt), Schutzrichtung = Blickrichtung des Platzes
-	TArray<FMilCoverPoint> Points;
-	for (const FMilStructureSlot& Slot : Definition.Floors > 0 ? TConstArrayView<FMilStructureSlot>() : TConstArrayView<FMilStructureSlot>(Definition.Slots))
+	// Deckungspunkte des Bauwerks (KA-M2): Plaetze **aller** Geschosse einschliesslich Keller und Dach, dazu die
+	// Aussenwaende. Vorher bekamen nur Feldbefestigungen (Floors == 0) Punkte - ein Gebaeude lieferte keinen
+	// einzigen, weil der Deckungspunkt kein Geschoss kannte. Plaetze liegen im Bauwerk und werden nicht auf das
+	// Navmesh projiziert, Wandpunkte schon (sie gelten nur, wenn man sie erreichen kann).
+	if (CoverSubsystem)
 	{
-		FMilCoverPoint& Point = Points.AddDefaulted_GetRef();
-		Point.Location = MilSim::Structure::SlotLocation(Location, Yaw, Slot);
-		Point.ProtectDirection = FRotator(0.f, Yaw + Slot.Yaw, 0.f).Vector();
-		Point.Height = EMilCoverHeight::High;
-	}
-	if (CoverSubsystem && !Points.IsEmpty())
-	{
-		CoverSubsystem->AddPoints(Points);
+		TArray<FMilCoverPoint> SlotPoints;
+		for (const FMilStructureSlot& Slot : Definition.GetSlots())
+		{
+			SlotPoints.Add(MilSim::Cover::PointForSlot(Slot, Location, Yaw, Definition.FloorHeight, Index));
+		}
+		if (!SlotPoints.IsEmpty())
+		{
+			CoverSubsystem->AddPoints(SlotPoints, false);
+		}
+		if (Definition.Floors > 0 || Definition.bSolid || Definition.GetTotalHeight() >= MilSim::Cover::HighCoverHeight)
+		{
+			TArray<FMilCoverPoint> WallPoints;
+			MilSim::Cover::AppendWallPoints(Location, Yaw, Definition.HalfExtent, Definition.GetTotalHeight(), Index, WallPoints);
+			CoverSubsystem->AddPoints(WallPoints, true);
+		}
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s (%s, %d Plaetze)"), *Definition.DisplayName.ToString(), *Location.ToCompactString(),
 		Faction.IsValid() ? *Faction.ToString() : TEXT("neutral"), Definition.Slots.Num());

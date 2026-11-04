@@ -14,8 +14,12 @@ namespace MilSim::Ballistics
 
 	// Strahl (normierte Richtung) gegen senkrechten Zylinder mit Fusspunkt Base.
 	// Liefert die Eintrittsentfernung ab Origin oder -1, wenn kein Treffer innerhalb MaxDistance.
+	// ExposedFraction (KA-M3, Teildeckung): Anteil des Koerpers, der von oben her frei bleibt. 1 = ganzer
+	// Zylinder; 0,35 = nur das obere Drittel (Kopf und Schultern ueber der Fensterbruestung); 0 = kein Treffer.
+	// Es wird also die Geometrie verkleinert, nicht ein zweiter Zufallswurf eingefuehrt - die Streuung bleibt
+	// die einzige Zufallsquelle des Schusses.
 	MILSIMCORE_API float IntersectVerticalCylinder(const FVector& Origin, const FVector& Direction, float MaxDistance,
-		const FVector& Base, float Radius, float Height);
+		const FVector& Base, float Radius, float Height, float ExposedFraction = 1.f);
 
 	struct FUnitHit
 	{
@@ -26,9 +30,10 @@ namespace MilSim::Ballistics
 
 	// Erste getroffene Einheit entlang des Strahls unter den Kandidaten (Indizes in die Arrays).
 	// Gleichstand -> kleinerer Index (deterministisch). ExcludeIndex = Schuetze.
+	// Exposures (KA-M3): je Einheit der freie Koerperanteil aus Sicht dieses Schusses (leer = alle frei).
 	MILSIMCORE_API FUnitHit FindFirstUnitHit(const FVector& Origin, const FVector& Direction, float MaxDistance,
 		TConstArrayView<int32> Candidates, TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights,
-		int32 ExcludeIndex);
+		int32 ExcludeIndex, TConstArrayView<float> Exposures = TConstArrayView<float>());
 
 	// Feuerdisziplin (P4-M7): steht eine Einheit (Filter, z. B. eigene Fraktion) in der Schussbahn Origin -> Aim?
 	// Koerperzylinder um Margin vergroessert (Streuung); Einheiten naeher als MinDistance am Schuetzen zaehlen nicht.

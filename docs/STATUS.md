@@ -11,7 +11,7 @@ davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutz
 ### Kapitel UP abgeschlossen (UP-M4, 2026-11-04)
 
 Erschoepfung (UT-M4) und taktisches Profil (UT-M1) kommen im Panel an und werden geprueft. Neuer Lastfall
-`MilSimPerf.Panel.Selection_<500|1000|2500|5000>`: **0,124 ms bei 504 gewaehlten Soldaten** (Budget 0,2 ms).
+`MilSimPerf.Panel.Selection_<500|1000|2500|5000>`: **0,124 ms bei 504 gewählten Soldaten** (Budget 0,2 ms).
 Er hat gleich einen Engpass gefunden - die Sammelschleife holte jeden Wert mit einem eigenen `Find...`
 (neun Hash-Zugriffe je Soldat) und lag damit genau auf dem Budget; jetzt wird der Index einmal aufgeloest.
 Offen bleibt der Sichttest des Panels. Einzelheiten: `docs/CONCEPT_UNITPANEL.md`, `docs/PERFORMANCE.md`.
@@ -566,6 +566,25 @@ dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind vo
 - GPU-Kosten nur per Sichttest bestätigt (5 000 Soldaten „funktioniert gut“), keine Messwerte; aggregierte Soldaten gleiten an Hindernissen (nur fern vom Gegner); Freiraum-Cache nur 2D (flache Karten).
 
 ## 9. Nächster Schritt
+
+**Kampfanteil (Benutzer 2026-11-04):** Auf die Frage nach dem Kampfanteil wurden die offenen Kampfpunkte
+vorgelegt; gewählt: **1 (Deckung/Gefahr in drei Dimensionen), 3 (Gefechts-KI nach Kampfwert), 6 (Waffenwirkung
+im Detail)**, dazu ein neues **Strategiekapitel** mit Strategiewahl Angreifer/Verteidiger, anpassender KI und
+Lagekarte im Vollbild (Taste M, Planungsgrafik). Konzepte: `docs/CONCEPT_COMBAT.md` (Kapitel KA) und
+`docs/CONCEPT_STRATEGY.md` (Kapitel ST).
+
+**Freigabe 2026-11-04:** Der Benutzer hat alle Vorschläge übernommen und **KA-A** freigegeben. Reihenfolge
+KA-A → KA-B → ST → KA-C. **KA-M1 bis KA-M5 sind umgesetzt und getestet** (noch nicht committet, Sichttest
+offen): Deckungspunkte in Gebäuden (Plätze aller Geschosse und Außenwände, neu `MilCoverBuild.h/.cpp`),
+Teildeckung als Trefferfläche (`Exposure` schneidet den Trefferzylinder unten ab, Schussfeld sperrt seitlich),
+Gefahrenkarte mit Höhenbändern (3 m, Feuer von oben), Deckungswahl nach Wegkosten und `PositionValue` als
+Stellungsbewertung. Messzahlen in `docs/CONCEPT_COMBAT.md` §9 (z. B. Trefferquote auf 100 m: frei 29,6 %,
+am Fenster 18,8 %, hinter der Mauer 9,0 %; Plattenbau 156 Deckungspunkte statt 0).
+
+Belegter Befund, der dahinter stand: `UMilCoverSubsystem::GeneratePoints` läuft nur über `AStaticMeshActor`,
+`AMilStructureActor` erbt von `AActor`, und der zweite Weg (`RegisterStructure` → `AddPoints`) war auf
+Bauwerke **ohne** Geschosse beschränkt – **Gebäude lieferten keinen Deckungspunkt**, und Deckung wirkte nicht
+auf die Trefferwahrscheinlichkeit (nur auf Moral, Granatenwahl, Nebenwaffen).
 
 **Reihenfolge (Benutzer 2026-10-19: „mache alle Z und alle von H und alle von D“):** Kapitel Z **abgeschlossen** (Tag `deferred`) → Kapitel H Strukturen **abgeschlossen** (Tag `structures`, `docs/CONCEPT_STRUCTURES.md`) → Kapitel D Kommandostrukturen **abgeschlossen** (Tag `command`, `docs/CONCEPT_COMMAND.md`, D-M1 … D-M8). Freigegeben mit den Vorschlägen der Konzepte: H – Plätze je Geschoss (Stufe 1), vier Schadensstufen, Brand später, feste Brücken in H, Wald als Struktur, Übungskarte „Ortschaft“; D – Befehlsverzug als Szenario-Einstellung (Standard „Sofort“), taktische Zeichen angelehnt an NATO als eigene Platzhalterzeichnung, bis Brigade, Halt an Phasenlinien aus, Durchgriff mit summiertem Verzug. Detailkonzepte Fahrzeugtypen A/B/C liegen vor (`docs/CONCEPT_LAND.md`, `CONCEPT_SEA.md`, `CONCEPT_AIR.md`, Fragen offen).
 

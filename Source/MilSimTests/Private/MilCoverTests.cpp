@@ -39,7 +39,8 @@ bool FMilCoverTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Zellwert"), Map.Sample(FVector(5100.f, 100.f, 0.f)), 2.f);
 	FVector Center;
 	TestTrue(TEXT("Bedrohungsschwerpunkt vorhanden"), Map.ThreatCenter(FVector::ZeroVector, 10000.f, Center));
-	TestTrue(TEXT("Gewichteter Schwerpunkt"), Center.Equals(FVector(5500.f, (500.f * 2.f + 2500.f) / 3.f, 0.f), 1.f));
+	// KA-M4: Die Karte hat Hoehenbaender; der Schwerpunkt traegt die Mitte des Bandes als Hoehe (Band 300 cm)
+	TestTrue(TEXT("Gewichteter Schwerpunkt"), Center.Equals(FVector(5500.f, (500.f * 2.f + 2500.f) / 3.f, 150.f), 1.f));
 	TestFalse(TEXT("Ausserhalb des Radius keine Bedrohung"), Map.ThreatCenter(FVector(-20000.f, 0.f, 0.f), 5000.f, Center));
 	Map.Decay(1.f, 1.5f);
 	TestEqual(TEXT("Abklingen entfernt schwache Zelle"), Map.NumCells(), 1);
