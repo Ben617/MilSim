@@ -175,6 +175,7 @@ struct MILSIMWORLDMAP_API FMilDiplomaticRelationChange
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double NewThreat = 0.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PoliticalEventId;
 };
 
 USTRUCT(BlueprintType)

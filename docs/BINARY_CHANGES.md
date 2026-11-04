@@ -239,3 +239,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Slate und Markdown umgesetzt.
 - **Merge-Hinweis:** Angebotszustand und `FMilPoliticalEvent` gemeinsam übernehmen. Angebote dürfen einen Vertrag
   erst bei Annahme materialisieren; Ereignisse nicht nachträglich umschreiben oder in UI-Zustand verschieben.
+
+## 2026-11-04 – WK4-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Zustandsautomat, Kriegserklärung, Vertragswirkung, Ereignisverknüpfung, Szenarioanzeige und Tests
+  sind reine C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** formalen Automaten, Schutzvertragsprüfung und `PoliticalEventId` gemeinsam übernehmen.
+  Krieg/Frieden dürfen weder Front- noch Gefechtsassets erzeugen; keine `.uasset`- oder `.umap`-Datei auswählen.

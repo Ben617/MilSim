@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M5 umgesetzt**. Grundlage sind
+Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M6 umgesetzt**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -311,7 +311,7 @@ Ereignisse und feste politische Intervalle.
 | **WK4-M3 Beziehungen und Spannungen – umgesetzt 2026-11-03** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
 | **WK4-M4 Verträge und Zugangsrechte – umgesetzt 2026-11-04** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Aktivierung bis Kündigung; Infrastrukturabschnitte prüfen tatsächliche Berechtigung |
 | **WK4-M5 Ziele, Angebote und Ereignisse – umgesetzt 2026-11-04** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
-| **WK4-M6 Krieg, Waffenstillstand und Frieden** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
+| **WK4-M6 Krieg, Waffenstillstand und Frieden – umgesetzt 2026-11-04** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
 | **WK4-M7 Deterministische politische KI** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
 | **WK4-M8 Regionaler Politik-Slice** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
 
@@ -423,3 +423,22 @@ Politikbereich zeigt Ziele, Angebote und Status; das letzte politische Ereignis 
 Build, 5/5 WK4-Tests und 37/37 Weltkartentests sind grün. Manuelle Abnahme:
 `docs/WK4_M5_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M6 „Krieg,
 Waffenstillstand und Frieden“.
+
+### 17.6 WK4-M6 – Krieg, Waffenstillstand und Frieden
+
+Der vollständige formale Automat erlaubt `Peace ↔ Conflict`, `Conflict → War`, `War → Ceasefire` und
+`Ceasefire → Peace`; eine erneute Kriegserklärung kann einen Waffenstillstand explizit brechen. Der generische
+M3-Beziehungsbefehl bleibt auf Frieden/Konflikt beschränkt. `DeclareWar` ist ein eigener autorisierter Befehl und
+wird durch aktive Bündnis-, Nichtangriffs- oder Neutralitätsverträge zwischen denselben Akteuren verhindert.
+Ein Vertragsbruch wird nicht stillschweigend abgeleitet, sondern revisioniert beendet und protokolliert.
+
+Waffenstillstand und Frieden entstehen ausschließlich durch Annahme einer passenden Vertragsvorlage. Frieden
+kann einen Krieg nicht überspringen, sondern benötigt Konflikt oder Waffenstillstand; ein Friedensvertrag ersetzt
+den aktiven Waffenstillstand revisioniert. Jede formale Beziehungsrevision jenseits M3 referenziert genau das
+passende politische Ereignis. Der Validator rekonstruiert Beziehung, Verträge, Angebote und Ereigniskette und
+lehnt fehlende Verknüpfungen ab.
+
+Der Ablauf verändert ausschließlich Politikzustand: Formationen, Fronten, Kontrollflächen und taktische
+Ereignisse bleiben unverändert. Build, 6/6 WK4-Tests und 38/38 Weltkartentests sind grün. Manuelle Abnahme:
+`docs/WK4_M6_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M7 „Deterministische
+politische KI“.

@@ -688,9 +688,22 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				TEXT("agreement-template:non-aggression"), {},
 				Session.CurrentTime + FTimespan::FromHours(72),
 				TEXT("Fiktives WK4-M5 Nichtangriffsangebot"), &RelationError);
+			Session.UpdateDiplomaticRelation(ForcePackage, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
+				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
+				true, 0.1, 0.9, 0.85, TEXT("Fiktive WK4-M6 Konfliktlage"), &RelationError);
+			Session.DeclareWar(ForcePackage, PoliticsPackage, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
+				TEXT("Fiktive WK4-M6 Kriegserklaerung"), &RelationError);
+			Session.CreateDiplomaticProposal(Document, ForcePackage, PoliticsPackage,
+				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+				TEXT("proposal:fictional:blue-pl-ceasefire"), {TEXT("actor:state:pl")},
+				TEXT("agreement-template:ceasefire"), {},
+				Session.CurrentTime + FTimespan::FromHours(48),
+				TEXT("Fiktives WK4-M6 Waffenstillstandsangebot"), &RelationError);
 		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M5: Ziele, Angebote und Ereignisse; %d Overlays; %d Vertraege, %d offene Angebote."),
+			? FString::Printf(TEXT("WK4-M6: Krieg, Waffenstillstand und Frieden; %d Overlays; %d Vertraege, %d offene Angebote."),
 				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticAgreements.Num(),
 				Session.DiplomaticProposals.FilterByPredicate([](const FMilDiplomaticProposal& Proposal)
 				{

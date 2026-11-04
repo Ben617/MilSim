@@ -168,6 +168,12 @@ Vertragsgrenze eine Instanz. `FMilPoliticalGoalState` hält revisionierte Akteur
 Zeitabläufe hängen unveränderliche `FMilPoliticalEvent`-Einträge an; die UI liest Ziele, Angebote und Ereignisse,
 besitzt aber keinen direkten Array-Schreibzugriff.
 
+WK4-M6: Formale Eskalation ist nicht numerisch abgeleitet. `DeclareWar` prüft Steuerungsrecht, aktuellen
+Beziehungszustand und aktive Schutzverträge. Waffenstillstand und Frieden werden nur als Wirkung angenommener
+passender Angebote angewandt. `ApplyFormalTransition` revisioniert Matrix und Historie atomar und verknüpft den
+Änderungseintrag mit einem `FMilPoliticalEvent`; der Validator prüft diese Kette. Kein politischer Befehl ruft
+Weltkartenbewegung, Frontänderung oder ein taktisches Gefechtssystem auf.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

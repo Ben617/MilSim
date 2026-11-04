@@ -238,6 +238,11 @@ Zugriff folgt der tatsächlichen Infrastrukturkontrolle statt der Verwaltungsgre
 Annahme/Ablehnung/Ablauf und append-only Ereignisse werden revisioniert persistiert; erst eine Annahme erzeugt
 einen Vertrag. Als Nächstes folgt WK4-M6 „Krieg, Waffenstillstand und Frieden“.
 
+**Umsetzung 2026-11-04:** WK4-M6 „Krieg, Waffenstillstand und Frieden“ ist abgeschlossen. Schutzverträge
+blockieren Krieg; der vollständige formale Ablauf benötigt explizite Kriegserklärung sowie angenommene
+Waffenstillstands- und Friedensverträge. Jede Revision ist ereignisgebunden, ohne taktische Gefechtsauslösung.
+Als Nächstes folgt WK4-M7 „Deterministische politische KI“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

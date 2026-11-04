@@ -232,6 +232,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		FName RespondingActorId, EMilStrategicControlMode RequestingMode, FName ProposalId,
 		bool bAccept, const FString& Reason, FString* OutError = nullptr);
+	bool DeclareWar(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName OtherActorId,
+		const FString& Reason, FString* OutError = nullptr);
 	bool SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,

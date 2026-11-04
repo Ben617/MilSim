@@ -190,8 +190,7 @@ Nichtangriff, Neutralität, militärischen Zugang und Durchmarsch. Klauseln begr
 Zweck und Verbandsebene. Die zentrale Zugangsprüfung verwendet den aktuellen Infrastruktur-Controller; ein
 Kontrollwechsel ändert die Berechtigung, ohne Vertrag oder Verwaltungsgrenze umzuschreiben. Aktivierung,
 Duplikate, Kündigung, Human-/KI-Berechtigung, Persistenz und Negativfälle sind geprüft. Build, 4/4 WK4-Tests und
-36/36 Weltkartentests
-sind grün. Sichttest: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M5 –
+36/36 Weltkartentests sind grün. Sichttest: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M5 –
 politische Ziele, Angebote und unveränderliche Ereignisse.
 
 **WK4-M5 abgeschlossen 2026-11-04 – Ziele, Angebote und Ereignisse:** Revisionierte Akteursziele besitzen
@@ -201,6 +200,15 @@ deterministisch. Jede Aktion schreibt ein unveränderliches Ereignis mit Objektb
 strenge Validierung und Persistenz sind ergänzt. Build, 5/5 WK4-Tests und 37/37 Weltkartentests sind grün.
 Sichttest: `docs/WK4_M5_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M6 – Krieg,
 Waffenstillstand und Frieden.
+
+**WK4-M6 abgeschlossen 2026-11-04 – Krieg, Waffenstillstand und Frieden:** Krieg ist ein eigener autorisierter
+Befehl und kann nicht über die allgemeine Beziehungsmutation gesetzt werden. Bündnis, Nichtangriff und Neutralität
+blockieren eine Kriegserklärung. Angenommene Waffenstillstands- und Friedensangebote führen den formalen Automaten
+`Conflict → War → Ceasefire → Peace`; Frieden ersetzt den Waffenstillstandsvertrag revisioniert. Jede formale
+Revision ist mit einem politischen Ereignis verknüpft. Der gesamte Ablauf erzeugt weder Formationen, Fronten noch
+taktische Gefechtsereignisse. Build, 6/6 WK4-Tests und 38/38 Weltkartentests sind grün. Sichttest:
+`docs/WK4_M6_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M7 – deterministische politische
+KI.
 
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als

@@ -22,6 +22,15 @@ namespace
 			|| (From == EMilDiplomaticFormalState::Conflict && To == EMilDiplomaticFormalState::Peace);
 	}
 
+	bool IsFormalTransitionAllowed(EMilDiplomaticFormalState From, EMilDiplomaticFormalState To)
+	{
+		return IsM3FormalTransitionAllowed(From, To)
+			|| (From == EMilDiplomaticFormalState::Conflict && To == EMilDiplomaticFormalState::War)
+			|| (From == EMilDiplomaticFormalState::Ceasefire && To == EMilDiplomaticFormalState::War)
+			|| (From == EMilDiplomaticFormalState::War && To == EMilDiplomaticFormalState::Ceasefire)
+			|| (From == EMilDiplomaticFormalState::Ceasefire && To == EMilDiplomaticFormalState::Peace);
+	}
+
 	const FMilTransportLink* FindLink(const FMilWorldMapDocument& Map, FName A, FName B, EMilTransportMode Mode)
 	{
 		return Map.TransportLinks.FindByPredicate([A, B, Mode](const FMilTransportLink& Link)
@@ -63,6 +72,43 @@ namespace
 		Event.Reason = Reason;
 		Event.Message = Message;
 		return Event;
+	}
+
+	bool ApplyFormalTransition(FMilWorldMapSession& Session, FMilDiplomaticRelationState& Relation,
+		FName RequestingActorId, EMilDiplomaticFormalState NewFormalState,
+		EMilDiplomaticAttitude NewAttitude, FName EventType,
+		const FString& Message, const FString& Reason)
+	{
+		if (!IsFormalTransitionAllowed(Relation.FormalState, NewFormalState)
+			|| Relation.FormalState == NewFormalState || Reason.TrimStartAndEnd().IsEmpty()) return false;
+		FMilDiplomaticRelationChange& Change = Session.DiplomaticRelationChanges.AddDefaulted_GetRef();
+		Change.RelationId = Relation.RelationId;
+		Change.Revision = Relation.Revision + 1;
+		Change.RequestingActorId = RequestingActorId;
+		Change.PreviousFormalState = Relation.FormalState;
+		Change.NewFormalState = NewFormalState;
+		Change.PreviousAttitude = Relation.Attitude;
+		Change.NewAttitude = NewAttitude;
+		Change.bPreviousMetricsKnown = Relation.bMetricsKnown;
+		Change.bNewMetricsKnown = Relation.bMetricsKnown;
+		Change.PreviousTrust = Relation.Trust;
+		Change.NewTrust = Relation.Trust;
+		Change.PreviousTension = Relation.Tension;
+		Change.NewTension = Relation.Tension;
+		Change.PreviousThreat = Relation.Threat;
+		Change.NewThreat = Relation.Threat;
+		Change.ChangedAt = Session.CurrentTime;
+		Change.Reason = Reason.TrimStartAndEnd();
+		Relation.FormalState = NewFormalState;
+		Relation.Attitude = NewAttitude;
+		Relation.Revision = Change.Revision;
+		Relation.ChangedAt = Change.ChangedAt;
+		Relation.ChangeReason = Change.Reason;
+		FMilPoliticalEvent& Event = AddPoliticalEvent(Session, EventType,
+			{Relation.ActorAId, Relation.ActorBId}, Message, Change.Reason,
+			Relation.RelationId, NAME_None, NAME_None, NAME_None, Relation.Revision);
+		Change.PoliticalEventId = Event.Id;
+		return true;
 	}
 
 	bool PointInPolygons(const FMilGeoCoordinate& Point, const TArray<FMilGeoPolygon>& Polygons)
@@ -675,7 +721,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 				&& Change.bPreviousMetricsKnown == bMetricsKnown
 				&& Change.PreviousTrust == Trust && Change.PreviousTension == Tension
 				&& Change.PreviousThreat == Threat
-				&& IsM3FormalTransitionAllowed(Change.PreviousFormalState, Change.NewFormalState)
+				&& IsFormalTransitionAllowed(Change.PreviousFormalState, Change.NewFormalState)
 				&& AreDiplomaticMetricsValid(Change.bNewMetricsKnown,
 					Change.NewTrust, Change.NewTension, Change.NewThreat)
 				&& Change.ChangedAt.GetTicks() > 0 && !Change.Reason.IsEmpty();
@@ -844,6 +890,17 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiges politisches Ereignis: %s"), *Event.Id.ToString()));
 		}
 		EventIds.Add(Event.Id);
+	}
+	for (const FMilDiplomaticRelationChange& Change : DiplomaticRelationChanges)
+	{
+		if (IsM3FormalTransitionAllowed(Change.PreviousFormalState, Change.NewFormalState)) continue;
+		const FMilPoliticalEvent* Event = PoliticalEvents.FindByPredicate([&Change](const FMilPoliticalEvent& Candidate)
+		{
+			return Candidate.Id == Change.PoliticalEventId;
+		});
+		if (!Event || Event->RelationId != Change.RelationId || Event->Revision != Change.Revision)
+			OutErrors.Add(FString::Printf(TEXT("Formaler Uebergang ohne passendes politisches Ereignis: %s r%d"),
+				*Change.RelationId.ToString(), Change.Revision));
 	}
 	return OutErrors.IsEmpty();
 }
@@ -1357,12 +1414,63 @@ bool FMilWorldMapSession::RespondDiplomaticProposal(const FMilWorldMapDocument& 
 	FName AgreementId = NAME_None;
 	if (bAccept)
 	{
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+			[Proposal](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Proposal->AgreementTemplateId;
+			});
+		FMilDiplomaticRelationState* FormalRelation = Proposal->RecipientActorIds.Num() == 1
+			? FindDiplomaticRelation(Proposal->SenderActorId, RespondingActorId) : nullptr;
+		if (AgreementTemplate && AgreementTemplate->Type == EMilPoliticalAgreementType::Ceasefire
+			&& (!FormalRelation || FormalRelation->FormalState != EMilDiplomaticFormalState::War))
+		{
+			if (OutError) *OutError = TEXT("Waffenstillstand kann nur einen bestehenden Krieg beenden");
+			return false;
+		}
+		if (AgreementTemplate && AgreementTemplate->Type == EMilPoliticalAgreementType::Peace
+			&& (!FormalRelation || (FormalRelation->FormalState != EMilDiplomaticFormalState::Ceasefire
+				&& FormalRelation->FormalState != EMilDiplomaticFormalState::Conflict)))
+		{
+			if (OutError) *OutError = TEXT("Frieden benoetigt Konflikt oder Waffenstillstand als Ausgangslage");
+			return false;
+		}
 		AgreementId = FName(*FString::Printf(TEXT("agreement:accepted:%s"), *Proposal->Id.ToString()));
 		TArray<FName> Signatories = Proposal->RecipientActorIds;
 		Signatories.Insert(Proposal->SenderActorId, 0);
 		if (!ActivateDiplomaticAgreement(Map, Forces, Politics, RespondingActorId, RequestingMode,
 			AgreementId, Proposal->AgreementTemplateId, Signatories, Proposal->AccessClauses,
 			FDateTime(), Reason, OutError)) return false;
+		if (AgreementTemplate && AgreementTemplate->Type == EMilPoliticalAgreementType::Ceasefire)
+		{
+			if (!ApplyFormalTransition(*this, *FormalRelation, RespondingActorId,
+				EMilDiplomaticFormalState::Ceasefire, EMilDiplomaticAttitude::Wary,
+				TEXT("CeasefireConcluded"), TEXT("Waffenstillstand wurde vereinbart."), Reason)) return false;
+		}
+		if (AgreementTemplate && AgreementTemplate->Type == EMilPoliticalAgreementType::Peace)
+		{
+			if (!ApplyFormalTransition(*this, *FormalRelation, RespondingActorId,
+				EMilDiplomaticFormalState::Peace, EMilDiplomaticAttitude::Neutral,
+				TEXT("PeaceConcluded"), TEXT("Frieden wurde vereinbart."), Reason)) return false;
+			for (FMilDiplomaticAgreementState& Existing : DiplomaticAgreements)
+			{
+				if (!Existing.bActive || Existing.Id == AgreementId
+					|| !Existing.SignatoryActorIds.Contains(Proposal->SenderActorId)
+					|| !Existing.SignatoryActorIds.Contains(RespondingActorId)) continue;
+				const FMilPoliticalAgreementTemplate* ExistingTemplate = Politics.AgreementTemplates.FindByPredicate(
+					[&Existing](const FMilPoliticalAgreementTemplate& Candidate)
+					{
+						return Candidate.Id == Existing.TemplateId;
+					});
+				if (!ExistingTemplate || ExistingTemplate->Type != EMilPoliticalAgreementType::Ceasefire) continue;
+				const FName ExistingId = Existing.Id;
+				if (!TerminateDiplomaticAgreement(Forces, RespondingActorId, RequestingMode, ExistingId,
+					TEXT("Durch Friedensvereinbarung ersetzt"), OutError)) return false;
+				AddPoliticalEvent(*this, TEXT("AgreementReplaced"),
+					{Proposal->SenderActorId, RespondingActorId},
+					FString::Printf(TEXT("Waffenstillstand %s wurde durch Frieden ersetzt."), *ExistingId.ToString()),
+					Reason, FormalRelation->RelationId, ExistingId, ProposalId, NAME_None, Existing.Revision);
+			}
+		}
 	}
 	Proposal->Status = bAccept ? EMilDiplomaticProposalStatus::Accepted
 		: EMilDiplomaticProposalStatus::Rejected;
@@ -1378,6 +1486,65 @@ bool FMilWorldMapSession::RespondDiplomaticProposal(const FMilWorldMapDocument& 
 			bAccept ? TEXT("angenommen") : TEXT("abgelehnt")), Proposal->Reason,
 		NAME_None, AgreementId, ProposalId, NAME_None, Proposal->Revision);
 	return true;
+}
+
+bool FMilWorldMapSession::DeclareWar(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicPoliticsPackage& Politics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, FName OtherActorId,
+	const FString& Reason, FString* OutError)
+{
+	const FMilStrategicActorState* RequestingState = FindActorState(RequestingActorId);
+	FMilDiplomaticRelationState* Relation = FindDiplomaticRelation(RequestingActorId, OtherActorId);
+	if ((RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !RequestingState || RequestingState->ControlMode != RequestingMode
+		|| !Forces.FindActor(OtherActorId) || !Relation
+		|| (Relation->FormalState != EMilDiplomaticFormalState::Conflict
+			&& Relation->FormalState != EMilDiplomaticFormalState::Ceasefire)
+		|| Reason.TrimStartAndEnd().IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("Kriegserklaerung ist nicht autorisiert oder Ausgangslage ist ungueltig");
+		return false;
+	}
+	for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+	{
+		if (!Agreement.bActive || !Agreement.SignatoryActorIds.Contains(RequestingActorId)
+			|| !Agreement.SignatoryActorIds.Contains(OtherActorId)) continue;
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Agreement.TemplateId;
+			});
+		if (AgreementTemplate && (AgreementTemplate->Type == EMilPoliticalAgreementType::Alliance
+			|| AgreementTemplate->Type == EMilPoliticalAgreementType::NonAggression
+			|| AgreementTemplate->Type == EMilPoliticalAgreementType::Neutrality))
+		{
+			if (OutError) *OutError = TEXT("Aktiver Schutzvertrag verhindert die Kriegserklaerung");
+			return false;
+		}
+	}
+	if (Relation->FormalState == EMilDiplomaticFormalState::Ceasefire)
+	{
+		for (FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+		{
+			if (!Agreement.bActive || !Agreement.SignatoryActorIds.Contains(RequestingActorId)
+				|| !Agreement.SignatoryActorIds.Contains(OtherActorId)) continue;
+			const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+				[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
+				{
+					return Candidate.Id == Agreement.TemplateId;
+				});
+			if (!AgreementTemplate || AgreementTemplate->Type != EMilPoliticalAgreementType::Ceasefire) continue;
+			const FName AgreementId = Agreement.Id;
+			if (!TerminateDiplomaticAgreement(Forces, RequestingActorId, RequestingMode,
+				AgreementId, TEXT("Waffenstillstand durch erneute Kriegserklaerung gebrochen"), OutError)) return false;
+			AddPoliticalEvent(*this, TEXT("AgreementBreached"), {RequestingActorId, OtherActorId},
+				FString::Printf(TEXT("Waffenstillstand %s wurde gebrochen."), *AgreementId.ToString()),
+				Reason, Relation->RelationId, AgreementId, NAME_None, NAME_None, Agreement.Revision);
+		}
+	}
+	return ApplyFormalTransition(*this, *Relation, RequestingActorId,
+		EMilDiplomaticFormalState::War, EMilDiplomaticAttitude::Hostile,
+		TEXT("WarDeclared"), TEXT("Krieg wurde formal erklaert; keine taktische Gefechtsausloesung."), Reason);
 }
 
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,

@@ -1765,6 +1765,127 @@ bool FMilWorldMapPoliticalGoalsProposalsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapWarPeaceFlowTest,
+	"MilSim.WorldMap.WK4.WarCeasefireAndPeace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapWarPeaceFlowTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	Session.InitializePoliticsFromPackage(Politics);
+	Session.SetActorControlMode(Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("WK4-M6 Test"), &Error);
+	Session.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("WK4-M6 Test"), &Error);
+	TestTrue(TEXT("Frieden wird zunaechst zum Konflikt eskaliert"), Session.UpdateDiplomaticRelation(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("actor:exercise:red"), EMilDiplomaticFormalState::Conflict,
+		EMilDiplomaticAttitude::Hostile, true, 0.1, 0.95, 0.9,
+		TEXT("Fiktive M6 Konfliktlage"), &Error));
+	TestTrue(TEXT("Schutzvertrag wird fuer Konflikttest aktiviert"), Session.ActivateDiplomaticAgreement(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:test:m6-non-aggression"), TEXT("agreement-template:non-aggression"),
+		{TEXT("actor:exercise:blue"), TEXT("actor:exercise:red")}, {}, FDateTime(),
+		TEXT("Fiktiver M6 Schutzvertrag"), &Error));
+	TestFalse(TEXT("aktiver Nichtangriffspakt verhindert Krieg"), Session.DeclareWar(
+		Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("actor:exercise:red"), TEXT("Darf nicht durchgehen"), &Error));
+	TestTrue(TEXT("Schutzvertrag wird explizit beendet"), Session.TerminateDiplomaticAgreement(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:test:m6-non-aggression"), TEXT("Fiktive Vertragsbeendigung"), &Error));
+	TestFalse(TEXT("generische M3-Aenderung darf Krieg nicht setzen"), Session.UpdateDiplomaticRelation(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("actor:exercise:red"), EMilDiplomaticFormalState::War,
+		EMilDiplomaticAttitude::Hostile, true, 0.0, 1.0, 1.0,
+		TEXT("Falscher Befehlsweg"), &Error));
+
+	const int32 FormationCount = Session.Formations.Num();
+	const int32 FrontCount = Session.FrontLines.Num();
+	const int32 StrategicEventCount = Session.Events.Num();
+	TestTrue(FString::Printf(TEXT("explizite Kriegserklaerung wird angenommen: %s"), *Error),
+		Session.DeclareWar(Forces, Politics, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("actor:exercise:red"),
+			TEXT("Fiktive formale Kriegserklaerung"), &Error));
+	const FMilDiplomaticRelationState* Relation = Session.FindDiplomaticRelation(
+		TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("Beziehung steht revisioniert auf Krieg"), Relation
+		&& Relation->FormalState == EMilDiplomaticFormalState::War && Relation->Revision == 3);
+	TestTrue(TEXT("Kriegserklaerung erzeugt weder Gefecht, Formation noch Front"),
+		Session.Formations.Num() == FormationCount && Session.FrontLines.Num() == FrontCount
+		&& Session.Events.Num() == StrategicEventCount);
+
+	const FDateTime OfferDue = Session.CurrentTime + FTimespan::FromHours(48);
+	TestTrue(TEXT("Friedensangebot darf waehrend Krieg erstellt werden"), Session.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:m6-peace"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:peace"), {}, OfferDue, TEXT("Fiktives Friedensangebot"), &Error));
+	TestFalse(TEXT("Frieden kann Krieg nicht ohne Waffenstillstand ueberspringen"),
+		Session.RespondDiplomaticProposal(Map, Forces, Politics, TEXT("actor:exercise:red"),
+			EMilStrategicControlMode::AI, TEXT("proposal:test:m6-peace"), true,
+			TEXT("Zu fruehe Friedensannahme"), &Error));
+	TestTrue(TEXT("Waffenstillstandsangebot wird erstellt"), Session.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:m6-ceasefire"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:ceasefire"), {}, OfferDue,
+		TEXT("Fiktives Waffenstillstandsangebot"), &Error));
+	TestTrue(TEXT("Annahme setzt Krieg auf Waffenstillstand"), Session.RespondDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("proposal:test:m6-ceasefire"), true, TEXT("Fiktiver Waffenstillstand"), &Error));
+	Relation = Session.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("Waffenstillstand ist eigene formale Revision"), Relation
+		&& Relation->FormalState == EMilDiplomaticFormalState::Ceasefire && Relation->Revision == 4);
+	TestTrue(TEXT("Friedensangebot kann nun angenommen werden"), Session.RespondDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("proposal:test:m6-peace"), true, TEXT("Fiktiver Frieden"), &Error));
+	Relation = Session.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	TestTrue(TEXT("Friedensvertrag setzt Beziehung revisioniert auf Frieden"), Relation
+		&& Relation->FormalState == EMilDiplomaticFormalState::Peace
+		&& Relation->Attitude == EMilDiplomaticAttitude::Neutral && Relation->Revision == 5);
+	const FMilDiplomaticAgreementState* CeasefireAgreement = Session.DiplomaticAgreements.FindByPredicate(
+		[](const FMilDiplomaticAgreementState& Agreement)
+		{
+			return Agreement.TemplateId == TEXT("agreement-template:ceasefire");
+		});
+	TestTrue(TEXT("Frieden beendet den ersetzten Waffenstillstandsvertrag revisioniert"),
+		CeasefireAgreement && !CeasefireAgreement->bActive && CeasefireAgreement->Revision == 2);
+	TestTrue(TEXT("formale M6-Uebergaenge besitzen passende Ereignis-IDs"),
+		Session.DiplomaticRelationChanges.Num() == 4
+		&& !Session.DiplomaticRelationChanges[1].PoliticalEventId.IsNone()
+		&& !Session.DiplomaticRelationChanges[2].PoliticalEventId.IsNone()
+		&& !Session.DiplomaticRelationChanges[3].PoliticalEventId.IsNone());
+	TestTrue(TEXT("gesamter Politikfluss bleibt ohne taktische Ausloesung"),
+		Session.Formations.Num() == FormationCount && Session.FrontLines.Num() == FrontCount
+		&& Session.Events.Num() == StrategicEventCount);
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("Krieg-Frieden-Fluss wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M6-Fluss besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	Broken.DiplomaticRelationChanges[1].PoliticalEventId = NAME_None;
+	Errors.Reset();
+	TestFalse(TEXT("formaler Uebergang ohne Ereignis wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
