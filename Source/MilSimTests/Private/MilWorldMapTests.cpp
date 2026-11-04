@@ -1989,6 +1989,166 @@ bool FMilWorldMapPoliticalAITest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRegionalPoliticsSliceTest,
+	"MilSim.WorldMap.WK4.RegionalPoliticsSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRegionalPoliticsSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	const double LoadStart = FPlatformTime::Seconds();
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors);
+	const double LoadMs = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	AddInfo(FString::Printf(TEXT("WK4-M8 drei Pakete laden/validieren: %.3f ms"), LoadMs));
+	TestTrue(FString::Printf(TEXT("Paketladen bleibt unter 1 s: %.3f ms"), LoadMs), LoadMs < 1000.0);
+
+	FMilWorldMapSession Slice;
+	TestTrue(FString::Printf(TEXT("regionaler Politik-Slice initialisiert: %s"), *Error),
+		Slice.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	TestEqual(TEXT("Slice besitzt alle zwoelf Akteure"), Slice.ActorStates.Num(), 12);
+	TestEqual(TEXT("Slice besitzt alle 66 bilateralen Beziehungen"), Slice.DiplomaticRelations.Num(), 66);
+	TestEqual(TEXT("Slice besitzt 50 bedienbare Formationen"), Slice.Formations.Num(), 50);
+	TestTrue(TEXT("Slice verbindet Beziehungen, Vertraege, Ziele, Angebote, Ereignisse und KI"),
+		Slice.DiplomaticAgreements.Num() >= 2 && Slice.PoliticalGoals.Num() == 2
+		&& Slice.DiplomaticProposals.Num() == 2 && !Slice.PoliticalEvents.IsEmpty()
+		&& Slice.PoliticalAIDecisions.Num() == 1 && Slice.PoliticalAIDecisions[0].bExecuted);
+	const FMilDiplomaticRelationState* WarRelation = Slice.FindDiplomaticRelation(
+		TEXT("actor:exercise:blue"), TEXT("actor:state:pl"));
+	TestTrue(TEXT("fiktive sichtbare Kriegslage bleibt rein politisch"), WarRelation
+		&& WarRelation->FormalState == EMilDiplomaticFormalState::War
+		&& Slice.DiplomaticProposals.ContainsByPredicate([](const FMilDiplomaticProposal& Proposal)
+		{
+			return Proposal.AgreementTemplateId == TEXT("agreement-template:ceasefire")
+				&& Proposal.Status == EMilDiplomaticProposalStatus::Open;
+		}));
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("vollstaendiger Slice ist streng gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
+		Slice.Validate(Map, Forces, Politics, Errors));
+
+	volatile int32 MatrixChecksum = 0;
+	const int32 MatrixIterations = 2000;
+	const double MatrixStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < MatrixIterations; ++Iteration)
+	{
+		for (const FMilStrategicActorDefinition& Actor : Forces.Actors)
+		{
+			for (const FMilDiplomaticRelationState& Relation : Slice.DiplomaticRelations)
+				if (Relation.ActorAId == Actor.Id || Relation.ActorBId == Actor.Id) ++MatrixChecksum;
+		}
+	}
+	const double MatrixMs = (FPlatformTime::Seconds() - MatrixStart) * 1000.0 / MatrixIterations;
+	AddInfo(FString::Printf(TEXT("WK4-M8 Beziehungsmatrix fuer 12 Akteure: %.4f ms"), MatrixMs));
+	TestTrue(FString::Printf(TEXT("Beziehungsmatrix bleibt unter 1 ms: %.4f ms"), MatrixMs), MatrixMs < 1.0);
+
+	volatile int32 OverlayChecksum = 0;
+	const int32 OverlayIterations = 1000;
+	const double OverlayStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < OverlayIterations; ++Iteration)
+	{
+		for (const FMilWorldMapRegion& Region : Map.Regions)
+		{
+			const FMilStrategicActorDefinition* Actor = Forces.Actors.FindByPredicate([&Region](
+				const FMilStrategicActorDefinition& Candidate) { return Candidate.StateId == Region.StateId; });
+			if (!Actor) continue;
+			const FMilDiplomaticRelationState* Relation = Slice.FindDiplomaticRelation(
+				TEXT("actor:exercise:blue"), Actor->Id);
+			if (Relation) OverlayChecksum += FMath::RoundToInt(Relation->Tension * 100.0);
+		}
+	}
+	const double OverlayMs = (FPlatformTime::Seconds() - OverlayStart) * 1000.0 / OverlayIterations;
+	AddInfo(FString::Printf(TEXT("WK4-M8 politische Overlaydaten: %.4f ms"), OverlayMs));
+	TestTrue(FString::Printf(TEXT("Overlaydaten bleiben unter 4 ms: %.4f ms"), OverlayMs), OverlayMs < 4.0);
+
+	const TArray<FName> GermanNodes = Slice.GetControlledInfrastructureIds(Forces, TEXT("actor:state:de"), false);
+	if (GermanNodes.IsEmpty())
+	{
+		AddError(TEXT("M8-Zugangsbudget benoetigt deutschen Knoten"));
+		return true;
+	}
+	const int32 AccessIterations = 10000;
+	const double AccessStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < AccessIterations; ++Iteration)
+		Slice.CanActorAccessInfrastructure(Map, Forces, Politics, TEXT("actor:exercise:blue"),
+			GermanNodes[0], false, EMilTransportMode::Road);
+	const double AccessMs = (FPlatformTime::Seconds() - AccessStart) * 1000.0 / AccessIterations;
+	AddInfo(FString::Printf(TEXT("WK4-M8 Zugangspruefung: %.5f ms"), AccessMs));
+	TestTrue(FString::Printf(TEXT("Zugangspruefung bleibt unter 0,05 ms: %.5f ms"), AccessMs), AccessMs < 0.05);
+
+	FMilWorldMapSession AIScale = Slice;
+	for (FMilStrategicActorState& State : AIScale.ActorStates) State.ControlMode = EMilStrategicControlMode::AI;
+	const int32 AIIterations = 200;
+	const double AIStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < AIIterations; ++Iteration)
+	{
+		for (const FMilStrategicActorState& State : AIScale.ActorStates)
+		{
+			FMilPoliticalAIDecision Decision;
+			AIScale.PlanPoliticalAIDecision(Forces, Politics, State.ActorId, 37, Decision, &Error);
+		}
+	}
+	const double AICycleMs = (FPlatformTime::Seconds() - AIStart) * 1000.0 / AIIterations;
+	AddInfo(FString::Printf(TEXT("WK4-M8 politische KI fuer 12 Akteure: %.4f ms"), AICycleMs));
+	TestTrue(FString::Printf(TEXT("politische KI bleibt unter 2 ms im Mittel: %.4f ms"), AICycleMs),
+		AICycleMs < 2.0);
+
+	FMilWorldMapSession Stress = Slice;
+	for (int32 Index = 0; Index < 1000; ++Index)
+	{
+		FMilDiplomaticAgreementState& Agreement = Stress.DiplomaticAgreements.AddDefaulted_GetRef();
+		Agreement.Id = FName(*FString::Printf(TEXT("agreement:stress:%04d"), Index));
+		Agreement.TemplateId = TEXT("agreement-template:non-aggression");
+		Agreement.SignatoryActorIds = {TEXT("actor:exercise:blue"), TEXT("actor:exercise:red")};
+		Agreement.StartsAt = Stress.CurrentTime;
+		Agreement.EndsAt = Stress.CurrentTime;
+		Agreement.bActive = false;
+		Agreement.Revision = 2;
+		Agreement.ChangedAt = Stress.CurrentTime;
+		Agreement.ChangeReason = TEXT("M8 Lastfall beendet");
+		for (int32 Revision = 1; Revision <= 2; ++Revision)
+		{
+			FMilDiplomaticAgreementChange& Change = Stress.DiplomaticAgreementChanges.AddDefaulted_GetRef();
+			Change.AgreementId = Agreement.Id;
+			Change.Revision = Revision;
+			Change.RequestingActorId = TEXT("actor:exercise:blue");
+			Change.bActive = Revision == 1;
+			Change.ChangedAt = Stress.CurrentTime;
+			Change.Reason = Revision == 1 ? TEXT("M8 Lastfall aktiviert") : TEXT("M8 Lastfall beendet");
+		}
+	}
+	const double PersistenceStart = FPlatformTime::Seconds();
+	FString Json;
+	FMilWorldMapSession Loaded;
+	const bool bRoundTrip = Stress.ToJsonString(Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error);
+	const double PersistenceMs = (FPlatformTime::Seconds() - PersistenceStart) * 1000.0;
+	const double JsonMb = Json.Len() / (1024.0 * 1024.0);
+	AddInfo(FString::Printf(TEXT("WK4-M8 1000 Vertraege Roundtrip: %.3f ms, %.2f MB JSON"),
+		PersistenceMs, JsonMb));
+	TestTrue(FString::Printf(TEXT("1000er Politikzustand besteht Roundtrip: %s"), *Error), bRoundTrip);
+	TestTrue(FString::Printf(TEXT("1000er Roundtrip bleibt unter 1 s: %.3f ms"), PersistenceMs),
+		PersistenceMs < 1000.0);
+	TestTrue(FString::Printf(TEXT("politischer Sessionzustand bleibt unter 10 MB: %.2f MB"), JsonMb),
+		JsonMb < 10.0);
+	TestFalse(TEXT("Session dupliziert keine statischen Beziehungsausgangslagen"), Json.Contains(TEXT("relationSeeds")));
+	TestFalse(TEXT("Session dupliziert keine Vertragsvorlagen"), Json.Contains(TEXT("agreementTemplates")));
+	TestFalse(TEXT("Session dupliziert keine Zielprofile"), Json.Contains(TEXT("goalProfiles")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

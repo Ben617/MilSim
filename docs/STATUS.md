@@ -219,6 +219,14 @@ validiert, ohne Formationen, Fronten oder taktische Ereignisse zu verändern. Bu
 Weltkartentests sind grün. Sichttest: `docs/WK4_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt:
 WK4-M8 – regionaler Politik-Slice und Abschlussabnahme.
 
+**WK4-M8 abgeschlossen 2026-11-05 – Regionaler Politik-Slice:** Ein gemeinsamer Szenarioinitialisierer verbindet
+zwölf Akteure, 66 Beziehungen, 50 Formationen, Zugang, Ziele, Angebote, politische KI sowie eine fiktive
+Krieg-/Waffenstillstandslage. Anwendung und End-to-End-Test verwenden exakt dieselbe Komposition. Die gemessenen
+Budgets werden deutlich eingehalten; der 1.000-Verträge-Roundtrip benötigt 128,782 ms und 1,10 MB. Build, 8/8
+WK4-Tests, 40/40 Weltkartentests und die vollständige Suite mit 405/405 Tests sind grün. Sichttest:
+`docs/WK4_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK4 / Version 0.5.3 ist abgeschlossen. Als Nächstes wird
+Version 0.5.4 „Ressourcen und strategische Logistik“ konzipiert.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

@@ -180,6 +180,13 @@ Beiträge. Die Ausführung ruft dieselben Angebots-, Antworts- und Beziehungsbef
 `NextPoliticalPlanningAt` staffelt Akteure deterministisch; es gibt weder Actor-Ticks noch einen versteckten
 Kriegspfad. Persistierte Entscheidungen bilden die technische Erklärungs- und Reproduzierbarkeitsgrenze.
 
+WK4-M8: `FMilWorldMapSession::InitializeRegionalPoliticalSlice` ist die gemeinsame Kompositionsgrenze für
+Anwendung und End-to-End-Test. Der Initialisierer baut keinen zweiten Politikpfad, sondern ruft nacheinander die
+geprüften M3- bis M7-Befehle auf. Damit bleiben Autorisierung, Revisionen und Ereignisse auch im Beispielszenario
+identisch zur Laufzeitlogik. Der Session-Roundtrip enthält ausschließlich dynamische Instanzen; die statischen
+Beziehungs-Seeds, Vertragsvorlagen und Zielprofile bleiben in ihren Paketen. Die Abnahme misst Paketladen,
+Matrix, Overlayableitung, Zugriff, KI-Zyklus und einen Lastfall mit 1.000 zusätzlichen Verträgen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

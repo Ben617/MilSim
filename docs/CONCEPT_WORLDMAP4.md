@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M7 umgesetzt**. Grundlage sind
+Stand: 2026-11-05. Status: **WK4-M1 bis WK4-M8 umgesetzt; WK4 abgeschlossen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -313,7 +313,7 @@ Ereignisse und feste politische Intervalle.
 | **WK4-M5 Ziele, Angebote und Ereignisse – umgesetzt 2026-11-04** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
 | **WK4-M6 Krieg, Waffenstillstand und Frieden – umgesetzt 2026-11-04** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
 | **WK4-M7 Deterministische politische KI – umgesetzt 2026-11-04** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
-| **WK4-M8 Regionaler Politik-Slice** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
+| **WK4-M8 Regionaler Politik-Slice – umgesetzt 2026-11-05** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäränderungen werden wie bisher in
 `docs/BINARY_CHANGES.md` protokolliert; die geplante Oberfläche bleibt zunächst vollständig in C++/Slate und
@@ -461,3 +461,23 @@ werden nicht berührt.
 Build, 7/7 WK4-Tests und 39/39 Weltkartentests sind grün. Manuelle Abnahme:
 `docs/WK4_M7_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M8 „Regionaler
 Politik-Slice“.
+
+### 17.8 WK4-M8 – Regionaler Politik-Slice
+
+`InitializeRegionalPoliticalSlice` ist die einzige Kompositionsstelle für den spielbaren WK4-Abnahmeslice. Sie
+lädt die 50 Formationen und alle 66 Beziehungen der zwölf Akteure, ergänzt die fiktive Übungslage und führt die
+bereits geprüften M3- bis M7-Befehle für Zugang, Ziele, Angebote, deterministische KI sowie den expliziten
+Krieg-/Waffenstillstandsablauf aus. Die Slate-Oberfläche verwendet denselben Initialisierer; Test und Anwendung
+können deshalb nicht mehr durch zwei getrennte Szenarioaufbauten auseinanderlaufen.
+
+Der End-to-End-Test prüft den strengen Gesamtzustand, die offene Waffenstillstandsverhandlung und die
+ausgeführte KI-Entscheidung. Gemessen wurden 68,841 ms für Laden und Validieren aller drei Pakete, 0,0014 ms für
+die Beziehungsmatrix, 0,1285 ms für politische Overlaydaten, 0,00060 ms für die Zugangsprüfung und 0,0228 ms für
+einen KI-Planungszyklus aller zwölf Akteure. Ein Session-Roundtrip mit zusätzlich 1.000 Vertragsinstanzen und
+2.000 Revisionen benötigt 128,782 ms und 1,10 MB JSON; statische Seeds, Vorlagen und Zielprofile werden dabei
+nicht dupliziert.
+
+Build, 8/8 WK4-Tests, 40/40 Weltkartentests und die vollständige Suite mit 405/405 Tests sind grün. Manuelle
+Abnahme: `docs/WK4_M8_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Damit ist Version 0.5.3 / WK4
+abgeschlossen. Die nächste Weltkartenphase ist Version 0.5.4 „Ressourcen und strategische Logistik“ und wird vor
+der Umsetzung als eigenes Konzept ausgearbeitet.

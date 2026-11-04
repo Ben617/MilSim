@@ -186,6 +186,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	void InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces);
 	void InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics);
+	bool InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		FString* OutError = nullptr);
 	int32 InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount = 50,
 		int32 MaximumOrders = 16);
 	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);

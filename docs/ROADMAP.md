@@ -247,6 +247,12 @@ Als Nächstes folgt WK4-M7 „Deterministische politische KI“.
 bewerten Angebote und Ziele mit persistierten Erklärungsfaktoren und nutzen ausschließlich die vorhandenen
 Befehlsgrenzen; Krieg wird nicht automatisch geplant. Als Nächstes folgt WK4-M8 „Regionaler Politik-Slice“.
 
+**Umsetzung 2026-11-05:** WK4-M8 „Regionaler Politik-Slice“ und damit WK4 / Version 0.5.3 sind abgeschlossen.
+Ein gemeinsamer Initialisierer erzeugt die bedienbare fiktive Politiklage für zwölf Akteure und 50 Formationen;
+End-to-End-Persistenz, Zugangsprüfung, politische KI und Leistungsbudgets sind abgenommen. Build, 8/8 WK4-,
+40/40 Weltkarten- und 405/405 vollständige Tests sind grün. Als nächste Weltkartenphase wird Version 0.5.4
+„Ressourcen und strategische Logistik“ zunächst konzipiert.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

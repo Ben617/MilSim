@@ -256,3 +256,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `FMilPoliticalAIDecision`, Faktoren und `NextPoliticalPlanningAt` gemeinsam übernehmen.
   KI-Ausführung muss über die politischen Befehlsgrenzen laufen; keinen automatischen Krieg oder Actor-Tick
   ergänzen und keine Binärassets auswählen.
+
+## 2026-11-05 – WK4-M8, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** regionaler Szenarioinitialisierer, End-to-End-/Leistungstest, Statusanzeige, Sichttest und
+  Abschlussdokumentation sind vollständig in C++/Slate und Markdown umgesetzt.
+- **Merge-Hinweis:** `InitializeRegionalPoliticalSlice`, den Aufruf aus `SMilWorldMap`, den M8-Automationstest
+  und die Abschlussdokumentation gemeinsam übernehmen. Keinen zweiten UI-eigenen Szenarioaufbau wieder
+  einführen; statische Politikpakete nicht in die Session kopieren und keine `.uasset`- oder `.umap`-Datei
+  auswählen.

@@ -649,69 +649,26 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		Document, ForcePackage, ForceErrors);
 	if (bForcePackageLoaded)
 	{
-		Session.InitializeFormationsFromPackage(Document, ForcePackage);
 		TArray<FString> PoliticsErrors;
 		bPoliticsPackageLoaded = FMilStrategicPoliticsPackage::LoadJsonFile(
 			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
 			ForcePackage, PoliticsPackage, PoliticsErrors);
-		if (bPoliticsPackageLoaded) Session.InitializePoliticsFromPackage(PoliticsPackage);
-		Session.AddFictionalTrainingOverlay(Document);
 		SelectedActorId = TEXT("actor:exercise:blue");
-		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
-			TEXT("WK3-M7 Standardsteuerung"));
-		Session.SetActorControlMode(ForcePackage, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
-			TEXT("WK3-M7 technischer Controller"));
 		if (bPoliticsPackageLoaded)
 		{
-			FString RelationError;
-			Session.UpdateDiplomaticRelation(ForcePackage, TEXT("actor:exercise:blue"),
-				EMilStrategicControlMode::Human, TEXT("actor:state:de"),
-				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Wary,
-				true, 0.25, 0.75, 0.65, TEXT("Fiktive WK4-M3 Uebungslage"), &RelationError);
-			FMilStrategicAccessClause AccessClause;
-			AccessClause.GrantingActorId = TEXT("actor:state:de");
-			AccessClause.BeneficiaryActorId = TEXT("actor:exercise:blue");
-			AccessClause.AllowedDomains.Add(EMilStrategicDomain::Land);
-			AccessClause.Purpose = TEXT("Fiktive WK4-M4 Uebungslage");
-			Session.ActivateDiplomaticAgreement(Document, ForcePackage, PoliticsPackage,
-				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
-				TEXT("agreement:fictional:blue-de-access"), TEXT("agreement-template:military-access"),
-				{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {AccessClause}, FDateTime(),
-				TEXT("Fiktiver militaerischer Zugang fuer WK4-M4"), &RelationError);
-			Session.SetPoliticalGoal(ForcePackage, PoliticsPackage, TEXT("actor:exercise:blue"),
-				EMilStrategicControlMode::Human, TEXT("goal:fictional:blue-gain-access"),
-				EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 0.8, 0.25,
-				Session.CurrentTime + FTimespan::FromDays(30), TEXT("Fiktives WK4-M5 Zugangsziel"), &RelationError);
-			Session.CreateDiplomaticProposal(Document, ForcePackage, PoliticsPackage,
-				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
-				TEXT("proposal:fictional:blue-red-non-aggression"), {TEXT("actor:exercise:red")},
-				TEXT("agreement-template:non-aggression"), {},
-				Session.CurrentTime + FTimespan::FromHours(72),
-				TEXT("Fiktives WK4-M5 Nichtangriffsangebot"), &RelationError);
-			Session.SetPoliticalGoal(ForcePackage, PoliticsPackage, TEXT("actor:exercise:red"),
-				EMilStrategicControlMode::AI, TEXT("goal:fictional:red-preserve-peace"),
-				EMilPoliticalGoalType::PreservePeace, TEXT("actor:exercise:blue"), 1.0, 0.0,
-				Session.CurrentTime + FTimespan::FromDays(30),
-				TEXT("Fiktives WK4-M7 Friedensziel"), &RelationError);
-			Session.RunPoliticalAI(Document, ForcePackage, PoliticsPackage, 37, 12);
-			Session.UpdateDiplomaticRelation(ForcePackage, TEXT("actor:exercise:blue"),
-				EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
-				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
-				true, 0.1, 0.9, 0.85, TEXT("Fiktive WK4-M6 Konfliktlage"), &RelationError);
-			Session.DeclareWar(ForcePackage, PoliticsPackage, TEXT("actor:exercise:blue"),
-				EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
-				TEXT("Fiktive WK4-M6 Kriegserklaerung"), &RelationError);
-			Session.CreateDiplomaticProposal(Document, ForcePackage, PoliticsPackage,
-				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
-				TEXT("proposal:fictional:blue-pl-ceasefire"), {TEXT("actor:state:pl")},
-				TEXT("agreement-template:ceasefire"), {},
-				Session.CurrentTime + FTimespan::FromHours(48),
-				TEXT("Fiktives WK4-M6 Waffenstillstandsangebot"), &RelationError);
+			FString SliceError;
+			bPoliticsPackageLoaded = Session.InitializeRegionalPoliticalSlice(
+				Document, ForcePackage, PoliticsPackage, &SliceError);
+			if (!bPoliticsPackageLoaded) PoliticsErrors.Add(SliceError);
+		}
+		else
+		{
+			Session.InitializeFormationsFromPackage(Document, ForcePackage);
+			Session.AddFictionalTrainingOverlay(Document);
 		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M7: deterministische politische KI; %d Overlays; %d Vertraege, %d KI-Entscheidungen."),
-				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticAgreements.Num(),
-				Session.PoliticalAIDecisions.Num())
+			? FString::Printf(TEXT("WK4-M8: regionaler Politik-Slice; %d Akteure, %d Beziehungen, %d Verbaende."),
+				Session.ActorStates.Num(), Session.DiplomaticRelations.Num(), Session.Formations.Num())
 			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else

@@ -345,6 +345,73 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	}
 }
 
+bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FString* OutError)
+{
+	InitializeFormationsFromPackage(Map, Forces);
+	InitializePoliticsFromPackage(Politics);
+	FString Error;
+	auto Require = [OutError, &Error](bool bResult)
+	{
+		if (!bResult && OutError) *OutError = Error;
+		return bResult;
+	};
+	if (!Require(AddFictionalTrainingOverlay(Map, &Error))) return false;
+	if (!Require(SetActorControlMode(Forces, TEXT("actor:exercise:blue"),
+		EMilStrategicControlMode::Human, TEXT("WK4 regionaler Standardspieler"), &Error))) return false;
+	if (!Require(SetActorControlMode(Forces, TEXT("actor:exercise:red"),
+		EMilStrategicControlMode::AI, TEXT("WK4 regionaler Politikcontroller"), &Error))) return false;
+	if (!Require(UpdateDiplomaticRelation(Forces, TEXT("actor:exercise:blue"),
+		EMilStrategicControlMode::Human, TEXT("actor:state:de"),
+		EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Wary,
+		true, 0.25, 0.75, 0.65, TEXT("Fiktive WK4-M3 Uebungslage"), &Error))) return false;
+	FMilStrategicAccessClause AccessClause;
+	AccessClause.GrantingActorId = TEXT("actor:state:de");
+	AccessClause.BeneficiaryActorId = TEXT("actor:exercise:blue");
+	AccessClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+	AccessClause.Purpose = TEXT("Fiktive WK4-M4 Uebungslage");
+	if (!Require(ActivateDiplomaticAgreement(Map, Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:fictional:blue-de-access"), TEXT("agreement-template:military-access"),
+		{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {AccessClause}, FDateTime(),
+		TEXT("Fiktiver militaerischer Zugang fuer WK4-M4"), &Error))) return false;
+	if (!Require(SetPoliticalGoal(Forces, Politics, TEXT("actor:exercise:blue"),
+		EMilStrategicControlMode::Human, TEXT("goal:fictional:blue-gain-access"),
+		EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 0.8, 0.25,
+		CurrentTime + FTimespan::FromDays(30), TEXT("Fiktives WK4-M5 Zugangsziel"), &Error))) return false;
+	if (!Require(CreateDiplomaticProposal(Map, Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:fictional:blue-red-non-aggression"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:non-aggression"), {}, CurrentTime + FTimespan::FromHours(72),
+		TEXT("Fiktives WK4-M5 Nichtangriffsangebot"), &Error))) return false;
+	if (!Require(SetPoliticalGoal(Forces, Politics, TEXT("actor:exercise:red"),
+		EMilStrategicControlMode::AI, TEXT("goal:fictional:red-preserve-peace"),
+		EMilPoliticalGoalType::PreservePeace, TEXT("actor:exercise:blue"), 1.0, 0.0,
+		CurrentTime + FTimespan::FromDays(30), TEXT("Fiktives WK4-M7 Friedensziel"), &Error))) return false;
+	Error = TEXT("Fiktive WK4-M7 KI-Entscheidung wurde nicht ausgefuehrt");
+	if (!Require(RunPoliticalAI(Map, Forces, Politics, 37, 12) == 1)) return false;
+	if (!Require(UpdateDiplomaticRelation(Forces, TEXT("actor:exercise:blue"),
+		EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
+		EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
+		true, 0.1, 0.9, 0.85, TEXT("Fiktive WK4-M6 Konfliktlage"), &Error))) return false;
+	if (!Require(DeclareWar(Forces, Politics, TEXT("actor:exercise:blue"),
+		EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
+		TEXT("Fiktive WK4-M6 Kriegserklaerung"), &Error))) return false;
+	if (!Require(CreateDiplomaticProposal(Map, Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:fictional:blue-pl-ceasefire"), {TEXT("actor:state:pl")},
+		TEXT("agreement-template:ceasefire"), {}, CurrentTime + FTimespan::FromHours(48),
+		TEXT("Fiktives WK4-M6 Waffenstillstandsangebot"), &Error))) return false;
+	TArray<FString> Errors;
+	if (!Validate(Map, Forces, Politics, Errors))
+	{
+		if (OutError) *OutError = FString::Join(Errors, TEXT("; "));
+		return false;
+	}
+	return true;
+}
+
 int32 FMilWorldMapSession::InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount,
 	int32 MaximumOrders)
 {
