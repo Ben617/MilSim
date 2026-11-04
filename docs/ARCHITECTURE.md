@@ -174,6 +174,12 @@ passender Angebote angewandt. `ApplyFormalTransition` revisioniert Matrix und Hi
 Änderungseintrag mit einem `FMilPoliticalEvent`; der Validator prüft diese Kette. Kein politischer Befehl ruft
 Weltkartenbewegung, Frontänderung oder ein taktisches Gefechtssystem auf.
 
+WK4-M7: Planung (`PlanPoliticalAIDecision`) ist von Ausführung (`RunPoliticalAI`) getrennt. Die Planung liest
+nur Session und statische Pakete, sortiert Kandidaten stabil und speichert benannte `FMilPoliticalAIFactor`-
+Beiträge. Die Ausführung ruft dieselben Angebots-, Antworts- und Beziehungsbefehle wie Humanaktionen auf.
+`NextPoliticalPlanningAt` staffelt Akteure deterministisch; es gibt weder Actor-Ticks noch einen versteckten
+Kriegspfad. Persistierte Entscheidungen bilden die technische Erklärungs- und Reproduzierbarkeitsgrenze.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

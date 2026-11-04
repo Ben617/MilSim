@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M6 umgesetzt**. Grundlage sind
+Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M7 umgesetzt**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -312,7 +312,7 @@ Ereignisse und feste politische Intervalle.
 | **WK4-M4 Verträge und Zugangsrechte – umgesetzt 2026-11-04** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Aktivierung bis Kündigung; Infrastrukturabschnitte prüfen tatsächliche Berechtigung |
 | **WK4-M5 Ziele, Angebote und Ereignisse – umgesetzt 2026-11-04** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
 | **WK4-M6 Krieg, Waffenstillstand und Frieden – umgesetzt 2026-11-04** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
-| **WK4-M7 Deterministische politische KI** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
+| **WK4-M7 Deterministische politische KI – umgesetzt 2026-11-04** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
 | **WK4-M8 Regionaler Politik-Slice** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäränderungen werden wie bisher in
@@ -442,3 +442,22 @@ Der Ablauf verändert ausschließlich Politikzustand: Formationen, Fronten, Kont
 Ereignisse bleiben unverändert. Build, 6/6 WK4-Tests und 38/38 Weltkartentests sind grün. Manuelle Abnahme:
 `docs/WK4_M6_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M7 „Deterministische
 politische KI“.
+
+### 17.7 WK4-M7 – Deterministische politische KI
+
+`PlanPoliticalAIDecision` bewertet offene Angebote zuerst über feste, benannte Faktoren für Grundwert, Vertrauen,
+Spannung, Bedrohung, Zielpriorität und gegebenenfalls Kriegsbeendigung. Ohne Angebot erzeugt das höchstpriorisierte
+Ziel begrenzte Kandidaten für Bündnis, Nichtangriff, Zugang, Waffenstillstand oder Deeskalation. Krieg ist bewusst
+kein KI-Entscheidungstyp. Gleicher Sessionzustand, Planungszeitpunkt und Seed erzeugen dieselbe ID, Entscheidung,
+Bewertung, Faktoren und Erklärung.
+
+`RunPoliticalAI` verarbeitet ausschließlich als `AI` gesteuerte, fällige Akteure in stabiler ID-Reihenfolge und
+setzt danach einen deterministischen Zeitversatz von sechs bis neun Stunden. Ausführung verwendet unverändert die
+M3- bis M6-Befehlsgrenzen; angenommenes Angebot oder neu erzeugte Anfrage besitzt deshalb dieselben Prüfungen wie
+eine Humanaktion. Jede Planung bleibt als `FMilPoliticalAIDecision` mit Faktoren und Ausführungsstatus erhalten;
+ausgeführte Aktionen schreiben zusätzlich ein politisches Ereignis. Formation, Front und taktische Historie
+werden nicht berührt.
+
+Build, 7/7 WK4-Tests und 39/39 Weltkartentests sind grün. Manuelle Abnahme:
+`docs/WK4_M7_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M8 „Regionaler
+Politik-Slice“.

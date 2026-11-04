@@ -1886,6 +1886,109 @@ bool FMilWorldMapWarPeaceFlowTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPoliticalAITest,
+	"MilSim.WorldMap.WK4.DeterministicPoliticalAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPoliticalAITest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Base;
+	Base.InitializeFormationsFromPackage(Map, Forces);
+	Base.InitializePoliticsFromPackage(Politics);
+	Base.SetActorControlMode(Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("WK4-M7 Test"), &Error);
+	Base.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("WK4-M7 Test"), &Error);
+	TestTrue(TEXT("KI erhaelt priorisiertes Friedensziel"), Base.SetPoliticalGoal(
+		Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("goal:test:red-peace"), EMilPoliticalGoalType::PreservePeace,
+		TEXT("actor:exercise:blue"), 1.0, 0.0, Base.CurrentTime + FTimespan::FromDays(10),
+		TEXT("Deterministisches Testziel"), &Error));
+	TestTrue(TEXT("Spieler erstellt bewertbares Nichtangriffsangebot"), Base.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:m7-non-aggression"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:non-aggression"), {}, Base.CurrentTime + FTimespan::FromHours(24),
+		TEXT("Deterministisches Testangebot"), &Error));
+
+	FMilPoliticalAIDecision DecisionA;
+	FMilPoliticalAIDecision DecisionB;
+	FMilWorldMapSession Identical = Base;
+	TestTrue(TEXT("erste identische Planung gelingt"), Base.PlanPoliticalAIDecision(
+		Forces, Politics, TEXT("actor:exercise:red"), 37, DecisionA, &Error));
+	TestTrue(TEXT("zweite identische Planung gelingt"), Identical.PlanPoliticalAIDecision(
+		Forces, Politics, TEXT("actor:exercise:red"), 37, DecisionB, &Error));
+	TestTrue(TEXT("identischer Zustand, Zeitpunkt und Seed erzeugen identische Entscheidung"),
+		DecisionA.Id == DecisionB.Id && DecisionA.Type == DecisionB.Type
+		&& DecisionA.TargetActorId == DecisionB.TargetActorId && DecisionA.ProposalId == DecisionB.ProposalId
+		&& DecisionA.Score == DecisionB.Score && DecisionA.Explanation == DecisionB.Explanation
+		&& DecisionA.Factors.Num() == DecisionB.Factors.Num());
+	TestTrue(TEXT("Friedensziel hebt Angebot nachvollziehbar ueber Annahmeschwelle"),
+		DecisionA.Type == EMilPoliticalAIDecisionType::AcceptProposal && DecisionA.Score >= 0.55
+		&& DecisionA.Factors.ContainsByPredicate([](const FMilPoliticalAIFactor& Factor)
+		{
+			return Factor.Id == TEXT("goal_priority") && !Factor.Explanation.IsEmpty();
+		}));
+	const int32 FormationCount = Base.Formations.Num();
+	const int32 FrontCount = Base.FrontLines.Num();
+	const int32 StrategicEventCount = Base.Events.Num();
+	TestEqual(TEXT("faellige KI fuehrt genau eine begrenzte Entscheidung aus"),
+		Base.RunPoliticalAI(Map, Forces, Politics, 37, 12), 1);
+	TestTrue(TEXT("KI-Annahme materialisiert Vertrag ueber denselben Befehlsweg"),
+		Base.DiplomaticProposals[0].Status == EMilDiplomaticProposalStatus::Accepted
+		&& Base.DiplomaticAgreements.Num() == 1 && Base.PoliticalAIDecisions.Num() == 1
+		&& Base.PoliticalAIDecisions[0].bExecuted);
+	TestEqual(TEXT("gestaffelte KI plant nicht zweimal im selben Zeitpunkt"),
+		Base.RunPoliticalAI(Map, Forces, Politics, 37, 12), 0);
+	TestTrue(TEXT("politische KI erzeugt keine versteckte Kampfhandlung"),
+		Base.Formations.Num() == FormationCount && Base.FrontLines.Num() == FrontCount
+		&& Base.Events.Num() == StrategicEventCount);
+
+	FMilWorldMapSession AccessSession;
+	AccessSession.InitializeFormationsFromPackage(Map, Forces);
+	AccessSession.InitializePoliticsFromPackage(Politics);
+	AccessSession.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("WK4-M7 Zielplanung"), &Error);
+	TestTrue(TEXT("KI-Zugangsziel wird gesetzt"), AccessSession.SetPoliticalGoal(
+		Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("goal:test:red-access"), EMilPoliticalGoalType::GainAccess,
+		TEXT("actor:state:de"), 1.0, 0.0, AccessSession.CurrentTime + FTimespan::FromDays(10),
+		TEXT("Deterministisches Zugangsziel"), &Error));
+	TestEqual(TEXT("Zielplanung erzeugt genau eine Zugangsanfrage"),
+		AccessSession.RunPoliticalAI(Map, Forces, Politics, 11, 12), 1);
+	TestTrue(TEXT("Zugangsanfrage besitzt erklaerbare Faktoren und gepruefte Klausel"),
+		AccessSession.DiplomaticProposals.Num() == 1
+		&& AccessSession.DiplomaticProposals[0].AgreementTemplateId == TEXT("agreement-template:military-access")
+		&& AccessSession.DiplomaticProposals[0].AccessClauses.Num() == 1
+		&& AccessSession.PoliticalAIDecisions[0].Factors.Num() >= 2);
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("KI-Entscheidung wird serialisiert"), Base.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("KI-Entscheidung besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error));
+	FMilWorldMapSession Broken = Base;
+	Broken.PoliticalAIDecisions[0].Factors[0].Explanation.Reset();
+	Errors.Reset();
+	TestFalse(TEXT("nicht erklaerbare KI-Entscheidung wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

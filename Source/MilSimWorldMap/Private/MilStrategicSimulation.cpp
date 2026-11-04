@@ -1,6 +1,7 @@
 #include "MilStrategicSimulation.h"
 
 #include "JsonObjectConverter.h"
+#include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
 
 namespace
@@ -223,6 +224,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	PoliticalGoals.Reset();
 	DiplomaticProposals.Reset();
 	PoliticalEvents.Reset();
+	PoliticalAIDecisions.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
 	FormationCount = FMath::Max(0, FormationCount);
 	for (int32 Index = 0; Index < FormationCount; ++Index)
@@ -259,6 +261,7 @@ void FMilWorldMapSession::InitializeActorStates(const FMilStrategicForcePackage&
 			: Actor.StrategicGoalProfileIds[0];
 		State.ChangedAt = CurrentTime;
 		State.ChangeReason = TEXT("Akteurszustand initialisiert");
+		State.NextPoliticalPlanningAt = CurrentTime;
 	}
 }
 
@@ -322,6 +325,7 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	PoliticalGoals.Reset();
 	DiplomaticProposals.Reset();
 	PoliticalEvents.Reset();
+	PoliticalAIDecisions.Reset();
 	for (const FMilDiplomaticRelationSeed& Seed : Politics.RelationSeeds)
 	{
 		FMilDiplomaticRelationState& Relation = DiplomaticRelations.AddDefaulted_GetRef();
@@ -902,6 +906,25 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 			OutErrors.Add(FString::Printf(TEXT("Formaler Uebergang ohne passendes politisches Ereignis: %s r%d"),
 				*Change.RelationId.ToString(), Change.Revision));
 	}
+	TSet<FName> DecisionIds;
+	for (const FMilPoliticalAIDecision& Decision : PoliticalAIDecisions)
+	{
+		bool bFactorsValid = !Decision.Factors.IsEmpty();
+		for (const FMilPoliticalAIFactor& Factor : Decision.Factors)
+			bFactorsValid &= !Factor.Id.IsNone() && FMath::IsFinite(Factor.Value) && !Factor.Explanation.IsEmpty();
+		if (Decision.Id.IsNone() || DecisionIds.Contains(Decision.Id) || !Forces.FindActor(Decision.ActorId)
+			|| Decision.PlannedAt.GetTicks() <= 0 || !FMath::IsFinite(Decision.Score)
+			|| !bFactorsValid || Decision.Explanation.IsEmpty()
+			|| (!Decision.TargetActorId.IsNone() && !Forces.FindActor(Decision.TargetActorId))
+			|| (!Decision.ProposalId.IsNone() && !ProposalIds.Contains(Decision.ProposalId))
+			|| (!Decision.GoalId.IsNone() && !GoalIds.Contains(Decision.GoalId))
+			|| (Decision.bExecuted && Decision.Type == EMilPoliticalAIDecisionType::NoAction))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige politische KI-Entscheidung: %s"),
+				*Decision.Id.ToString()));
+		}
+		DecisionIds.Add(Decision.Id);
+	}
 	return OutErrors.IsEmpty();
 }
 
@@ -1003,6 +1026,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		PoliticalGoals.Reset();
 		DiplomaticProposals.Reset();
 		PoliticalEvents.Reset();
+		PoliticalAIDecisions.Reset();
 		if (Politics) InitializePoliticsFromPackage(*Politics);
 	}
 	FormatVersion = LatestFormatVersion;
@@ -1547,6 +1571,243 @@ bool FMilWorldMapSession::DeclareWar(const FMilStrategicForcePackage& Forces,
 		TEXT("WarDeclared"), TEXT("Krieg wurde formal erklaert; keine taktische Gefechtsausloesung."), Reason);
 }
 
+bool FMilWorldMapSession::PlanPoliticalAIDecision(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicPoliticsPackage& Politics, FName ActorId, int32 Seed,
+	FMilPoliticalAIDecision& OutDecision, FString* OutError) const
+{
+	OutDecision = FMilPoliticalAIDecision();
+	const FMilStrategicActorState* ActorState = FindActorState(ActorId);
+	if (!Forces.FindActor(ActorId) || !ActorState || ActorState->ControlMode != EMilStrategicControlMode::AI)
+	{
+		if (OutError) *OutError = TEXT("Politische Planung benoetigt einen als KI gesteuerten Akteur");
+		return false;
+	}
+	OutDecision.ActorId = ActorId;
+	OutDecision.PlannedAt = CurrentTime;
+	auto AddFactor = [&OutDecision](FName Id, double Value, const FString& Explanation)
+	{
+		FMilPoliticalAIFactor& Factor = OutDecision.Factors.AddDefaulted_GetRef();
+		Factor.Id = Id;
+		Factor.Value = Value;
+		Factor.Explanation = Explanation;
+	};
+
+	TArray<const FMilDiplomaticProposal*> Incoming;
+	for (const FMilDiplomaticProposal& Proposal : DiplomaticProposals)
+	{
+		if (Proposal.Status == EMilDiplomaticProposalStatus::Open && Proposal.ExpiresAt > CurrentTime
+			&& Proposal.RecipientActorIds.Contains(ActorId)) Incoming.Add(&Proposal);
+	}
+	Incoming.Sort([](const FMilDiplomaticProposal& A, const FMilDiplomaticProposal& B)
+	{
+		return A.Id.ToString() < B.Id.ToString();
+	});
+	if (!Incoming.IsEmpty())
+	{
+		const FMilDiplomaticProposal& Proposal = *Incoming[0];
+		OutDecision.ProposalId = Proposal.Id;
+		OutDecision.TargetActorId = Proposal.SenderActorId;
+		OutDecision.AgreementTemplateId = Proposal.AgreementTemplateId;
+		double Score = 0.35;
+		AddFactor(TEXT("base_offer"), 0.35, TEXT("Grundwert fuer ein gueltiges offenes Angebot"));
+		const FMilDiplomaticRelationState* Relation = FindDiplomaticRelation(ActorId, Proposal.SenderActorId);
+		if (Relation && Relation->bMetricsKnown)
+		{
+			const double TrustFactor = Relation->Trust * 0.40;
+			const double TensionFactor = -Relation->Tension * 0.35;
+			const double ThreatFactor = -Relation->Threat * 0.20;
+			Score += TrustFactor + TensionFactor + ThreatFactor;
+			AddFactor(TEXT("trust"), TrustFactor, TEXT("Bekanntes Vertrauen erhoeht Annahmeneigung"));
+			AddFactor(TEXT("tension"), TensionFactor, TEXT("Bekannte Spannung senkt Annahmeneigung"));
+			AddFactor(TEXT("threat"), ThreatFactor, TEXT("Bekannte Bedrohung senkt Annahmeneigung"));
+		}
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+			[&Proposal](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Proposal.AgreementTemplateId;
+			});
+		if (Relation && AgreementTemplate && AgreementTemplate->Type == EMilPoliticalAgreementType::Ceasefire
+			&& Relation->FormalState == EMilDiplomaticFormalState::War)
+		{
+			Score += 0.55;
+			AddFactor(TEXT("end_war"), 0.55, TEXT("Waffenstillstand beendet einen formalen Krieg"));
+		}
+		for (const FMilPoliticalGoalState& Goal : PoliticalGoals)
+		{
+			if (Goal.ActorId != ActorId || (!Goal.TargetActorId.IsNone()
+				&& Goal.TargetActorId != Proposal.SenderActorId)) continue;
+			if (Goal.Type == EMilPoliticalGoalType::PreservePeace
+				|| Goal.Type == EMilPoliticalGoalType::BuildAlliance
+				|| Goal.Type == EMilPoliticalGoalType::ReachCeasefire
+				|| Goal.Type == EMilPoliticalGoalType::GainAccess)
+			{
+				const double GoalFactor = Goal.Priority * 0.25;
+				Score += GoalFactor;
+				OutDecision.GoalId = Goal.Id;
+				AddFactor(TEXT("goal_priority"), GoalFactor, TEXT("Passendes priorisiertes politisches Ziel"));
+			}
+		}
+		OutDecision.Score = Score;
+		OutDecision.Type = Score >= 0.55 ? EMilPoliticalAIDecisionType::AcceptProposal
+			: Score <= 0.20 ? EMilPoliticalAIDecisionType::RejectProposal
+			: EMilPoliticalAIDecisionType::NoAction;
+		OutDecision.Explanation = FString::Printf(TEXT("Angebot %s bewertet mit %.3f; Schwellen Annahme 0.55, Ablehnung 0.20."),
+			*Proposal.Id.ToString(), Score);
+	}
+	else
+	{
+		TArray<const FMilPoliticalGoalState*> Goals;
+		for (const FMilPoliticalGoalState& Goal : PoliticalGoals) if (Goal.ActorId == ActorId) Goals.Add(&Goal);
+		Goals.Sort([](const FMilPoliticalGoalState& A, const FMilPoliticalGoalState& B)
+		{
+			if (A.Priority != B.Priority) return A.Priority > B.Priority;
+			return A.Id.ToString() < B.Id.ToString();
+		});
+		if (!Goals.IsEmpty())
+		{
+			const FMilPoliticalGoalState& Goal = *Goals[0];
+			OutDecision.GoalId = Goal.Id;
+			OutDecision.TargetActorId = Goal.TargetActorId;
+			AddFactor(TEXT("goal_priority"), Goal.Priority, TEXT("Hoechstes stabiles Ziel des Akteurs"));
+			const FMilDiplomaticRelationState* Relation = FindDiplomaticRelation(ActorId, Goal.TargetActorId);
+			switch (Goal.Type)
+			{
+			case EMilPoliticalGoalType::ReachCeasefire:
+				if (Relation && Relation->FormalState == EMilDiplomaticFormalState::War)
+				{
+					OutDecision.Type = EMilPoliticalAIDecisionType::OfferCeasefire;
+					OutDecision.AgreementTemplateId = TEXT("agreement-template:ceasefire");
+					OutDecision.Score = 0.9 * Goal.Priority;
+				}
+				break;
+			case EMilPoliticalGoalType::ReduceTension:
+				if (Relation && Relation->FormalState == EMilDiplomaticFormalState::Conflict)
+				{
+					OutDecision.Type = EMilPoliticalAIDecisionType::DeescalateConflict;
+					OutDecision.Score = 0.75 * Goal.Priority;
+				}
+				break;
+			case EMilPoliticalGoalType::BuildAlliance:
+				OutDecision.Type = EMilPoliticalAIDecisionType::OfferAlliance;
+				OutDecision.AgreementTemplateId = TEXT("agreement-template:alliance");
+				OutDecision.Score = 0.65 * Goal.Priority;
+				break;
+			case EMilPoliticalGoalType::PreservePeace:
+				OutDecision.Type = EMilPoliticalAIDecisionType::OfferNonAggression;
+				OutDecision.AgreementTemplateId = TEXT("agreement-template:non-aggression");
+				OutDecision.Score = 0.60 * Goal.Priority;
+				break;
+			case EMilPoliticalGoalType::GainAccess:
+				OutDecision.Type = EMilPoliticalAIDecisionType::RequestAccess;
+				OutDecision.AgreementTemplateId = TEXT("agreement-template:military-access");
+				OutDecision.Score = 0.70 * Goal.Priority;
+				break;
+			default: break;
+			}
+			if (OutDecision.Score < 0.55) OutDecision.Type = EMilPoliticalAIDecisionType::NoAction;
+			OutDecision.Explanation = FString::Printf(TEXT("Ziel %s erzeugt Kandidat %d mit %.3f."),
+				*Goal.Id.ToString(), static_cast<int32>(OutDecision.Type), OutDecision.Score);
+		}
+		else
+		{
+			AddFactor(TEXT("no_goal"), 0.0, TEXT("Kein aktives politisches Ziel und kein offenes Angebot"));
+			OutDecision.Explanation = TEXT("Keine begruendete politische Aktion verfuegbar.");
+		}
+	}
+	AddFactor(TEXT("seed"), static_cast<double>(Seed), TEXT("Seed dient nur stabiler Staffelung und Gleichstandsaufloesung"));
+	OutDecision.Id = FName(*FString::Printf(TEXT("political-ai-decision:%s:%lld:%d:%d"),
+		*ActorId.ToString(), CurrentTime.GetTicks(), Seed, static_cast<int32>(OutDecision.Type)));
+	return true;
+}
+
+int32 FMilWorldMapSession::RunPoliticalAI(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	int32 Seed, int32 MaximumDecisions)
+{
+	TArray<FName> DueActors;
+	for (const FMilStrategicActorState& State : ActorStates)
+	{
+		if (State.ControlMode == EMilStrategicControlMode::AI
+			&& (State.NextPoliticalPlanningAt.GetTicks() <= 0 || State.NextPoliticalPlanningAt <= CurrentTime))
+			DueActors.Add(State.ActorId);
+	}
+	DueActors.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	int32 Executed = 0;
+	int32 Planned = 0;
+	for (FName ActorId : DueActors)
+	{
+		if (Planned >= MaximumDecisions && MaximumDecisions >= 0) break;
+		FMilPoliticalAIDecision Decision;
+		FString Error;
+		if (!PlanPoliticalAIDecision(Forces, Politics, ActorId, Seed, Decision, &Error)) continue;
+		bool bExecuted = false;
+		switch (Decision.Type)
+		{
+		case EMilPoliticalAIDecisionType::AcceptProposal:
+		case EMilPoliticalAIDecisionType::RejectProposal:
+			bExecuted = RespondDiplomaticProposal(Map, Forces, Politics, ActorId,
+				EMilStrategicControlMode::AI, Decision.ProposalId,
+				Decision.Type == EMilPoliticalAIDecisionType::AcceptProposal,
+				TEXT("Deterministische politische KI-Entscheidung"), &Error);
+			break;
+		case EMilPoliticalAIDecisionType::OfferAlliance:
+		case EMilPoliticalAIDecisionType::OfferNonAggression:
+		case EMilPoliticalAIDecisionType::OfferCeasefire:
+		case EMilPoliticalAIDecisionType::RequestAccess:
+		{
+			Decision.ProposalId = FName(*FString::Printf(TEXT("proposal:ai:%s:%s:%lld:%d"),
+				*ActorId.ToString(), *Decision.TargetActorId.ToString(), CurrentTime.GetTicks(),
+				static_cast<int32>(Decision.Type)));
+			TArray<FMilStrategicAccessClause> Clauses;
+			if (Decision.Type == EMilPoliticalAIDecisionType::RequestAccess)
+			{
+				FMilStrategicAccessClause& Clause = Clauses.AddDefaulted_GetRef();
+				Clause.GrantingActorId = Decision.TargetActorId;
+				Clause.BeneficiaryActorId = ActorId;
+				Clause.AllowedDomains.Add(EMilStrategicDomain::Land);
+				Clause.Purpose = TEXT("Deterministisch begruendete KI-Zugangsanfrage");
+			}
+			bExecuted = CreateDiplomaticProposal(Map, Forces, Politics, ActorId,
+				EMilStrategicControlMode::AI, Decision.ProposalId, {Decision.TargetActorId},
+				Decision.AgreementTemplateId, Clauses, CurrentTime + FTimespan::FromHours(48),
+				TEXT("Deterministische politische KI-Entscheidung"), &Error);
+			break;
+		}
+		case EMilPoliticalAIDecisionType::DeescalateConflict:
+		{
+			const FMilDiplomaticRelationState* Relation = FindDiplomaticRelation(ActorId, Decision.TargetActorId);
+			bExecuted = Relation && UpdateDiplomaticRelation(Forces, ActorId, EMilStrategicControlMode::AI,
+				Decision.TargetActorId, EMilDiplomaticFormalState::Peace, EMilDiplomaticAttitude::Neutral,
+				Relation->bMetricsKnown, Relation->Trust,
+				Relation->bMetricsKnown ? FMath::Min(Relation->Tension, 0.25) : 0.0,
+				Relation->Threat, TEXT("Deterministische politische KI-Deeskalation"), &Error);
+			break;
+		}
+		default: break;
+		}
+		Decision.bExecuted = bExecuted;
+		if (!bExecuted && !Error.IsEmpty()) Decision.Explanation += TEXT(" Ausfuehrung abgelehnt: ") + Error;
+		PoliticalAIDecisions.Add(Decision);
+		++Planned;
+		if (bExecuted)
+		{
+			++Executed;
+			TArray<FName> Actors = {ActorId};
+			if (!Decision.TargetActorId.IsNone()) Actors.Add(Decision.TargetActorId);
+			AddPoliticalEvent(*this, TEXT("AIDecision"), Actors,
+				FString::Printf(TEXT("Politische KI fuehrte Entscheidung %d mit Wert %.3f aus."),
+					static_cast<int32>(Decision.Type), Decision.Score), Decision.Explanation,
+				NAME_None, NAME_None, Decision.ProposalId, Decision.GoalId, 1);
+		}
+		if (FMilStrategicActorState* State = FindActorState(ActorId))
+		{
+			const uint32 Bucket = (FCrc::StrCrc32(*ActorId.ToString()) ^ static_cast<uint32>(Seed)) % 4;
+			State->NextPoliticalPlanningAt = CurrentTime + FTimespan::FromHours(6.0 + Bucket);
+		}
+	}
+	return Executed;
+}
+
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 	EMilStrategicControlMode Mode, const FString& Reason, FString* OutError)
 {
@@ -1565,6 +1826,8 @@ bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& F
 	State->ControlMode = Mode;
 	State->ChangedAt = CurrentTime;
 	State->ChangeReason = Reason;
+	if (Mode == EMilStrategicControlMode::AI && State->NextPoliticalPlanningAt.GetTicks() <= 0)
+		State->NextPoliticalPlanningAt = CurrentTime;
 	return true;
 }
 

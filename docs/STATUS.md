@@ -210,6 +210,15 @@ taktische Gefechtsereignisse. Build, 6/6 WK4-Tests und 38/38 Weltkartentests sin
 `docs/WK4_M6_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M7 – deterministische politische
 KI.
 
+**WK4-M7 abgeschlossen 2026-11-04 – Deterministische politische KI:** Offene Angebote und priorisierte Ziele
+werden mit benannten Faktoren für Vertrauen, Spannung, Bedrohung, Zielpassung und formale Lage bewertet.
+Identischer Zustand, Zeitpunkt und Seed erzeugen dieselbe Entscheidung. Fällige KI-Akteure werden stabil
+sortiert und sechs bis neun Stunden gestaffelt; jede Ausführung nutzt die bestehenden politischen Befehlsgrenzen.
+Krieg ist kein KI-Entscheidungstyp. Entscheidungen, Faktoren und Ausführungsstatus werden persistiert und
+validiert, ohne Formationen, Fronten oder taktische Ereignisse zu verändern. Build, 7/7 WK4-Tests und 39/39
+Weltkartentests sind grün. Sichttest: `docs/WK4_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt:
+WK4-M8 – regionaler Politik-Slice und Abschlussabnahme.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

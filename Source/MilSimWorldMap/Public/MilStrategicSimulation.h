@@ -142,6 +142,7 @@ struct MILSIMWORLDMAP_API FMilStrategicActorState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> PriorityGoalIds;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime NextPoliticalPlanningAt;
 };
 
 USTRUCT(BlueprintType)
@@ -176,6 +177,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalGoalState> PoliticalGoals;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticProposal> DiplomaticProposals;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalEvent> PoliticalEvents;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalAIDecision> PoliticalAIDecisions;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -236,6 +238,12 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicPoliticsPackage& Politics, FName RequestingActorId,
 		EMilStrategicControlMode RequestingMode, FName OtherActorId,
 		const FString& Reason, FString* OutError = nullptr);
+	bool PlanPoliticalAIDecision(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, FName ActorId, int32 Seed,
+		FMilPoliticalAIDecision& OutDecision, FString* OutError = nullptr) const;
+	int32 RunPoliticalAI(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		int32 Seed = 0, int32 MaximumDecisions = 12);
 	bool SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,

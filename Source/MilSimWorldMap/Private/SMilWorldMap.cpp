@@ -688,6 +688,12 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				TEXT("agreement-template:non-aggression"), {},
 				Session.CurrentTime + FTimespan::FromHours(72),
 				TEXT("Fiktives WK4-M5 Nichtangriffsangebot"), &RelationError);
+			Session.SetPoliticalGoal(ForcePackage, PoliticsPackage, TEXT("actor:exercise:red"),
+				EMilStrategicControlMode::AI, TEXT("goal:fictional:red-preserve-peace"),
+				EMilPoliticalGoalType::PreservePeace, TEXT("actor:exercise:blue"), 1.0, 0.0,
+				Session.CurrentTime + FTimespan::FromDays(30),
+				TEXT("Fiktives WK4-M7 Friedensziel"), &RelationError);
+			Session.RunPoliticalAI(Document, ForcePackage, PoliticsPackage, 37, 12);
 			Session.UpdateDiplomaticRelation(ForcePackage, TEXT("actor:exercise:blue"),
 				EMilStrategicControlMode::Human, TEXT("actor:state:pl"),
 				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
@@ -703,12 +709,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				TEXT("Fiktives WK4-M6 Waffenstillstandsangebot"), &RelationError);
 		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M6: Krieg, Waffenstillstand und Frieden; %d Overlays; %d Vertraege, %d offene Angebote."),
+			? FString::Printf(TEXT("WK4-M7: deterministische politische KI; %d Overlays; %d Vertraege, %d KI-Entscheidungen."),
 				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticAgreements.Num(),
-				Session.DiplomaticProposals.FilterByPredicate([](const FMilDiplomaticProposal& Proposal)
-				{
-					return Proposal.Status == EMilDiplomaticProposalStatus::Open;
-				}).Num())
+				Session.PoliticalAIDecisions.Num())
 			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else
@@ -1327,5 +1330,16 @@ FString SMilWorldMap::PoliticalAgreementsText() const
 		: FString::Printf(TEXT("Angebote (%d)\n%s"), ProposalRows.Num(), *FString::Join(ProposalRows, TEXT("\n")));
 	const FString Goals = GoalRows.IsEmpty() ? TEXT("Ziele: keine")
 		: FString::Printf(TEXT("Ziele (%d)\n%s"), GoalRows.Num(), *FString::Join(GoalRows, TEXT("\n")));
-	return Agreements + TEXT("\n") + Proposals + TEXT("\n") + Goals;
+	TArray<FString> DecisionRows;
+	for (const FMilPoliticalAIDecision& Decision : Session.PoliticalAIDecisions)
+	{
+		if (Decision.ActorId != SelectedActorId && Decision.TargetActorId != SelectedActorId) continue;
+		DecisionRows.Add(FString::Printf(TEXT("%s: Typ %d · %.2f · %s"), *Decision.ActorId.ToString(),
+			static_cast<int32>(Decision.Type), Decision.Score,
+			Decision.bExecuted ? TEXT("ausgefuehrt") : TEXT("keine Aktion")));
+	}
+	const FString Decisions = DecisionRows.IsEmpty() ? TEXT("KI-Entscheidungen: keine")
+		: FString::Printf(TEXT("KI-Entscheidungen (%d)\n%s"), DecisionRows.Num(),
+			*FString::Join(DecisionRows, TEXT("\n")));
+	return Agreements + TEXT("\n") + Proposals + TEXT("\n") + Goals + TEXT("\n") + Decisions;
 }

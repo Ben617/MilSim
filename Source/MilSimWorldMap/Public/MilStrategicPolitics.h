@@ -56,6 +56,19 @@ enum class EMilDiplomaticProposalStatus : uint8
 	Withdrawn
 };
 
+UENUM(BlueprintType)
+enum class EMilPoliticalAIDecisionType : uint8
+{
+	NoAction,
+	AcceptProposal,
+	RejectProposal,
+	OfferAlliance,
+	OfferNonAggression,
+	RequestAccess,
+	OfferCeasefire,
+	DeescalateConflict
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilDiplomaticRelationSeed
 {
@@ -277,6 +290,35 @@ struct MILSIMWORLDMAP_API FMilPoliticalEvent
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Message;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalAIFactor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilPoliticalAIDecision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilPoliticalAIDecisionType Type = EMilPoliticalAIDecisionType::NoAction;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName TargetActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ProposalId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName AgreementTemplateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName GoalId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime PlannedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Score = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalAIFactor> Factors;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bExecuted = false;
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticFormalState State);

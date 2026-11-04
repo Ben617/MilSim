@@ -247,3 +247,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   sind reine C++-/Slate- und Markdown-Änderungen.
 - **Merge-Hinweis:** formalen Automaten, Schutzvertragsprüfung und `PoliticalEventId` gemeinsam übernehmen.
   Krieg/Frieden dürfen weder Front- noch Gefechtsassets erzeugen; keine `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-04 – WK4-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** politische KI-Planung, Faktoren, Staffelung, Ausführung, UI-Text und Tests sind vollständig C++/
+  Slate und Markdown.
+- **Merge-Hinweis:** `FMilPoliticalAIDecision`, Faktoren und `NextPoliticalPlanningAt` gemeinsam übernehmen.
+  KI-Ausführung muss über die politischen Befehlsgrenzen laufen; keinen automatischen Krieg oder Actor-Tick
+  ergänzen und keine Binärassets auswählen.
