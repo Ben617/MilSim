@@ -15,6 +15,8 @@ Ausfuehren (Editor geschlossen):
 """
 
 import math
+import os
+
 import unreal
 
 DATA_ROOT = "/Game/MilSim/Data"
@@ -290,25 +292,34 @@ def road(x, y, hx, hy, yaw=0.0):
 
 # (Name, halbe Ausdehnung m, Eintraege, Strassen) - Ort in m, X vorn
 BLOCKS2 = {
+    # Spieltest-Befund S3-7 (nachgerechnet 2026-11-04): Mehrere Bauwerke standen im Band ihrer **eigenen**
+    # Ortsstrasse. Gerechnet wird Rechteck gegen Rechteck (nicht nur der Mittelpunkt wie im alten Test), Ziel
+    # ist 1 m Luft zwischen Strassenrand und Grundriss.
     "DA_Settlement_Square": ("Marktplatz", (45.0, 45.0),
+        # Die Querstrasse lief 24 m in die Schule und 14 m in die Kirche: Sie endet jetzt davor, der Platz
+        # bleibt die Kreuzung. Die Reihenhaeuser ruecken aus dem Band und stossen dabei aneinander.
         [("DA_Building_School", 0, 30, 180), ("DA_Building_ChurchTower", -25, -25, 0), ("DA_Building_Church", 5, -30, 0),
-         ("DA_Building_Rowhouse", -32, 5, 90), ("DA_Building_Rowhouse", -32, 15, 90), ("DA_Building_House", 32, 8, -90),
-         ("DA_Building_Ruin", 32, -12, -90), ("DA_Terrain_Wreck", 8, 6, 30), ("DA_Terrain_Avenue", 0, -8, 90)],
-        [(0, 0, 45, 4), (0, 0, 4, 45, 0)]),
+         ("DA_Building_Rowhouse", -32, 8, 90), ("DA_Building_Rowhouse", -32, 14, 90), ("DA_Building_House", 32, 10, -90),
+         ("DA_Building_Ruin", 32, -12, -90), ("DA_Terrain_Wreck", 8, 8, 30), ("DA_Terrain_Avenue", 0, -6, 90)],
+        [(0, 0, 45, 4), (0, 9.5, 4, 9.5, 0)]),
     "DA_Settlement_Plattenbau": ("Plattenbausiedlung", (60.0, 50.0),
-        [("DA_Building_Plattenbau", -30, -30, 90), ("DA_Building_Plattenbau", 30, -30, 90), ("DA_Building_Plattenbau", -30, 30, 90),
-         ("DA_Building_School", 30, 32, 0), ("DA_Building_Shelter", 0, 0, 0), ("DA_Terrain_PowerPole", 15, 12, 0),
-         ("DA_Terrain_PowerPole", -15, 12, 0)],
+        # Der Plattenbau ist 50 m lang: quergestellt lag er 11 m in der Strasse und ragte aus dem Baustein.
+        # Jetzt steht er laengs - wie eine Plattenbauzeile an der Strasse.
+        [("DA_Building_Plattenbau", -30, -30, 0), ("DA_Building_Plattenbau", 30, -30, 0), ("DA_Building_Plattenbau", -30, 30, 0),
+         ("DA_Building_School", 30, 32, 0), ("DA_Building_Shelter", 0, 0, 0), ("DA_Terrain_PowerPole", 15, 18, 0),
+         ("DA_Terrain_PowerPole", -15, 18, 0)],
         [(0, 12, 60, 4), (0, -12, 60, 4)]),
     "DA_Settlement_Station": ("Bahnhof", (60.0, 35.0),
-        [("DA_Building_Station", 0, -14, 0), ("DA_Terrain_RailEmbankment", 0, 8, 90), ("DA_Terrain_RailEmbankment", 42, 8, 90),
-         ("DA_Terrain_RailEmbankment", -42, 8, 90), ("DA_Building_Warehouse", 38, -20, 0), ("DA_Terrain_WoodPile", -30, -6, 0),
-         ("DA_Building_Silo", -45, -22, 0)],
+        # Die Lagerhalle lag 5 m im Band der Bahnhofstrasse, das Silo stiess daran.
+        [("DA_Building_Station", 0, -14, 0), ("DA_Terrain_RailEmbankment", 0, 8, 90), ("DA_Terrain_RailEmbankment", 40, 8, 90),
+         ("DA_Terrain_RailEmbankment", -40, 8, 90), ("DA_Building_Warehouse", 38, -14, 0), ("DA_Terrain_WoodPile", -30, -6, 0),
+         ("DA_Building_Silo", -45, -20, 0)],
         [(0, -28, 60, 3)]),
     "DA_Settlement_Checkpoint": ("Ortseingang mit Kontrollpunkt", (30.0, 20.0),
-        [("DA_Terrain_Checkpoint", 0, 6, 90), ("DA_Terrain_Checkpoint", 0, -6, 90), ("DA_Terrain_Wreck", 14, 9, 20),
-         ("DA_Building_House", -18, 14, 0), ("DA_Building_Greenhouse", -16, -14, 90), ("DA_Terrain_Ditch", 10, -16, 90),
-         ("DA_Terrain_Embankment", 20, 14, 90)],
+        # Das Gewaechshaus ist 30 m lang: quergestellt lag es 4 m in der Strasse. Jetzt steht es laengs daneben.
+        [("DA_Terrain_Checkpoint", 0, 6, 90), ("DA_Terrain_Checkpoint", 0, -6, 90), ("DA_Terrain_Wreck", 14, 7, 20),
+         ("DA_Building_House", -18, 14, 0), ("DA_Building_Greenhouse", -14, -13, 0), ("DA_Terrain_Ditch", 10, 18, 90),
+         ("DA_Terrain_Embankment", 15, 13, 90)],
         [(0, 0, 30, 3)]),
 }
 
@@ -334,6 +345,12 @@ def create_settlements2():
 
 
 def main():
+    # Mit MILSIM_ONLY=settlements werden nur die Ortschaftsbausteine neu geschrieben. Gebraucht nach S3-7:
+    # Die Gebaeude-Assets tragen von Hand nachgezogene Plaetze (Scripts/Python/fix_structure_slots.py, S4-3),
+    # die ein vollstaendiger Lauf ueberschreiben wuerde.
+    if os.environ.get("MILSIM_ONLY", "") == "settlements":
+        create_settlements2()
+        return
     create_ford()
     create_building_presets()
     set_flammability()

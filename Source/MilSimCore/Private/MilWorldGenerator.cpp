@@ -988,6 +988,118 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Strassenenden am ersten Haus abgeschnitten; %d Ortsstrassen laufen durch ein Gebaeude des eigenen Bausteins"),
 				Trimmed, BlockRoadHits);
 		}
+
+		// 6. Freie Enden anschliessen (Spieltest-Befund S3-7, zweiter Teil: 11 von 26 Enden hingen frei).
+		// Die Verbindungsstrassen laufen von Ortsmitte zu Ortsmitte; die Ortsstrassen eines Bausteins liegen
+		// aber bis zu 30 m daneben (Industriegebiet, Bahnhof, Gehoeft), und das Abschneiden am ersten Haus
+		// setzt weitere Enden ins Freie. Ein Ende, das weder am Kartenrand liegt noch in 20 m eine andere
+		// Strasse hat, bekommt ein kurzes Anschlussstueck auf die naechste Strasse - mit einem gemeinsamen
+		// Knoten, damit aus der Beruehrung wirklich eine Kreuzung wird.
+		const FVector2D Origin = World->OriginCm();
+		const FVector2D Extent = World->HeightField.SizeCm();
+		auto AtBorder = [&Origin, &Extent](const FVector2D& Point)
+		{
+			const float Margin = 5000.f;	// 50 m, wie in MilSim.Core.GeneratedRoads
+			return Point.X - Origin.X < Margin || Point.Y - Origin.Y < Margin
+				|| Origin.X + Extent.X - Point.X < Margin || Origin.Y + Extent.Y - Point.Y < Margin;
+		};
+		const float NearRadius = 2000.f;	// 20 m: so nah gilt ein Ende als angeschlossen
+		const float JoinRadius = 15000.f;	// 150 m: weiter wird nicht verbunden - das waere eine neue Strasse
+		int32 Joined = 0, OutOfRange = 0, Blocked = 0;
+		for (int32 r = 0; r < World->Roads.Num(); ++r)
+		{
+			for (int32 Side = 0; Side < 2; ++Side)
+			{
+				const FVector2D End = Side == 0 ? World->Roads[r].Points[0] : World->Roads[r].Points.Last();
+				if (AtBorder(End))
+				{
+					continue;	// am Kartenrand ist ein Ende richtig
+				}
+				// Anschlussstellen sammeln: nicht nur der naechste Punkt je Abschnitt, sondern alle 20 m
+				// einer. Der naechste liegt bei einem am Haus abgeschnittenen Ende oft genau hinter diesem
+				// Haus; ein Stueck weiter die Ortsstrasse entlang ist der Weg frei.
+				struct FJoin { float Distance; int32 Road; int32 Segment; FVector2D Point; };
+				TArray<FJoin> JoinPoints;
+				bool bConnected = false;
+				for (int32 o = 0; o < World->Roads.Num() && !bConnected; ++o)
+				{
+					if (o == r)
+					{
+						continue;
+					}
+					const TArray<FVector2D>& Other = World->Roads[o].Points;
+					for (int32 k = 0; k + 1 < Other.Num() && !bConnected; ++k)
+					{
+						if (FVector2D::Distance(End, Other[k]) < NearRadius
+							|| FVector2D::Distance(End, Other[k + 1]) < NearRadius)
+						{
+							bConnected = true;	// haengt schon an einem Knoten der anderen Strasse
+							break;
+						}
+						const float Length = static_cast<float>(FVector2D::Distance(Other[k], Other[k + 1]));
+						const int32 Along = FMath::Max(1, FMath::CeilToInt(Length / 2000.f));	// alle 20 m
+						for (int32 n = 0; n <= Along; ++n)
+						{
+							const FVector2D At = FMath::Lerp(Other[k], Other[k + 1], static_cast<float>(n) / Along);
+							const float Distance = static_cast<float>(FVector2D::Distance(End, At));
+							if (Distance < JoinRadius)
+							{
+								JoinPoints.Add({ Distance, o, k, At });
+							}
+						}
+					}
+				}
+				if (bConnected)
+				{
+					continue;
+				}
+				if (JoinPoints.IsEmpty())
+				{
+					++OutOfRange;	// nichts in Reichweite: eine Stichstrasse ins Gelaende
+					continue;
+				}
+				JoinPoints.Sort([](const FJoin& A, const FJoin& B) { return A.Distance < B.Distance; });
+				// Das Anschlussstueck darf weder durch ein Haus noch durch Wasser laufen (die Bruecken
+				// stehen schon, eine neue Querung bekaeme keine). Von nah nach fern probieren.
+				const FJoin* Target = nullptr;
+				for (const FJoin& Candidate : JoinPoints)
+				{
+					bool bBlocked = false;
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(Candidate.Distance / 300.f));	// alle 3 m
+					for (int32 j = 0; j <= Steps && !bBlocked; ++j)
+					{
+						const FVector2D At = FMath::Lerp(End, Candidate.Point, static_cast<float>(j) / Steps);
+						bBlocked = InsideAnyBuilding(At)
+							|| (Water.IsValid() && World->SurfaceAt(FVector(At.X, At.Y, 0.f)) == Water);
+					}
+					if (!bBlocked)
+					{
+						Target = &Candidate;
+						break;
+					}
+				}
+				if (!Target)
+				{
+					++Blocked;
+					continue;
+				}
+				World->Roads[Target->Road].Points.Insert(Target->Point, Target->Segment + 1);	// gemeinsamer Knoten
+				if (Side == 0)
+				{
+					World->Roads[r].Points.Insert(Target->Point, 0);
+				}
+				else
+				{
+					World->Roads[r].Points.Add(Target->Point);
+				}
+				++Joined;
+			}
+		}
+		if (Joined > 0 || OutOfRange > 0 || Blocked > 0)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d freie Strassenenden angeschlossen, %d ohne Strasse in 150 m, %d durch Haus oder Wasser versperrt"),
+				Joined, OutOfRange, Blocked);
+		}
 	}
 	Report.Seconds = static_cast<float>(FPlatformTime::Seconds() - Start);
 	return Report;

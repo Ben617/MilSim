@@ -141,7 +141,7 @@ prüft mit einem Navmesh-Strahl) – das passt zu „hängen am Fahrzeug fest". 
 **S3-3** war eine Folge: Ein ungültiger Klick lässt den Befehl bewusst scharf; wenn keine Stelle geht, wird
 man die Vorschau nie los. Die Meldung nennt jetzt den Ausweg („Esc bricht ab").
 
-**S3-7 Wege und Straßen (2026-11-02, teils behoben).** Zuerst geprüft, ob der Zweig `weltkarte` den
+**S3-7 Wege und Straßen (2026-11-02, abgeschlossen 2026-11-04).** Zuerst geprüft, ob der Zweig `weltkarte` den
 Weltgenerator berührt: **nein** – er baut ein eigenes Modul `MilSimWorldMap`; gemeinsam sind nur die
 Dokumente. Dann gemessen (Test `MilSim.Core.GeneratedRoads`, Welt 3 x 3 km wie im Spieltest):
 
@@ -149,7 +149,7 @@ Dokumente. Dann gemessen (Test `MilSim.Core.GeneratedRoads`, Welt 3 x 3 km wie i
 |---|---|---|
 | Strassenband über/unter dem Boden | längster Abschnitt **1088 m**, bis **6,69 m** unter dem Boden | Stützpunkte alle 10 m: **0,59 m** |
 | Straße durch ein Gebäude | 3 von 28 Gebäuden (nach Klasse: 6 Landstraßen-, 3 Ortsstraßentreffer) | Landstraßen abgeschnitten, **kein Gebäude entfernt** |
-| freihängende Straßenenden | **11 von 26** | unverändert – **offen** |
+| freihängende Straßenenden | **11 von 26** | **0 von 20** (2026-11-04); 4 Enden am Haus sind gewollt |
 
 - **Schwebende Straßen:** Das Band läuft zwischen seinen Stützpunkten gerade, die Höhe kam aber nur an den
   Punkten aus dem Gelände. `UMilWorldSubsystem` tastet jetzt alle 10 m ab (`RoadSampleCm`).
@@ -158,14 +158,41 @@ Dokumente. Dann gemessen (Test `MilSim.Core.GeneratedRoads`, Welt 3 x 3 km wie i
   Landstraße endet jetzt am ersten Haus; im Ort übernehmen die Ortsstraßen, die der Baustein mitbringt.
   **Erste Fassung ließ die Häuser ausweichen** – das kostete 9 von 28 Gebäuden (ein Drittel der Ortschaft),
   und nur 2 fanden überhaupt einen freien Platz. Verworfen.
-- **Offen, Datenfehler in den Bausteinen:** Sechs Ortsstraßen laufen durch ein Gebäude **ihres eigenen
-  Bausteins** – `DA_Settlement_Plattenbau` (3x Plattenbau), `DA_Settlement_Village` (Apartment),
-  `DA_Settlement_Station` (Warehouse), `DA_Settlement_Checkpoint` (Greenhouse). Der Test
-  `MilSim.Core.SettlementBlockFootprints` meldet sie namentlich. Zu ändern sind die **Daten** (Versatz der
-  Straße oder des Hauses in `create_settlement_content.py` bzw. `create_structures2_content.py`), danach das
-  Skript im Editor erneut laufen lassen.
-- **Offen:** 11 von 26 Straßenenden hängen frei (kein Anschluss in 20 m, nicht am Kartenrand). Das ist das
-  Straßennetz des Generators selbst (Spannbaum plus Zusatzkanten) und noch nicht angefasst.
+- **Datenfehler in den Bausteinen (erledigt 2026-11-04).** Zuerst strenger gemessen: Der alte Test prüfte
+  nur, ob der **Mittelpunkt** eines Gebäudes auf der Straßenachse liegt – damit 6 Treffer. Gerechnet man das
+  **Band** der Straße gegen den Grundriss (Rechteck gegen Rechteck), sind es **11**, dazu 4 Gelände­teile in
+  der Fahrbahn (zwei Strommasten, Allee, Wrack) und 4 Bauwerke, die über den Rand ihres Bausteins ragen –
+  der zählt beim Abstand der Bausteine nicht mit, Nachbarn stoßen also hinein.
+
+  | Baustein | Befund | Änderung |
+  |---|---|---|
+  | Plattenbausiedlung | 3 Plattenbauten quer, je 11 m in der Straße (und über den Rand) | längs gestellt (`yaw 0`) – eine Zeile an der Straße |
+  | Marktplatz | Querstraße 24 m in der Schule, 14 m in der Kirche; Reihenhaus 2 m, Haus 1 m im Band; Allee quer über die Straße | Querstraße ist ein Stich nach Norden `(0, 9.5, 4, 9.5)`, Allee längs der Hauptstraße, Häuser 2–3 m zurück |
+  | Bahnhof | Lagerhalle 5 m im Band, Bahndamm 2 m über den Rand | Halle auf y −14, Bahndämme auf ±40 (schließen jetzt aneinander an) |
+  | Ortseingang | Gewächshaus (30 m lang) quer, 4 m in der Straße | längs gestellt, Graben auf die Nordseite, Böschung in den Baustein |
+  | Dorfkern | Mehrfamilienhaus 4 m, Bauernhaus 1,5 m im Band; niedrige Mauer mitten auf der Nordstraße | Häuser 3 m zurück, Mauer auf y 11 |
+  | Straßenzug | Mehrfamilienhaus 1 m über den Rand | auf y 15 |
+
+  Ziel überall: **1 m Luft** zwischen Straßenrand und Grundriss. Geändert sind die Daten in
+  `create_settlement_content.py` und `create_structures2_content.py`; die Assets wurden damit neu
+  geschrieben. Weil ein vollständiger Lauf von `create_structures2_content.py` auch die **Gebäude** neu
+  anlegen und dabei die von Hand nachgezogenen Plätze aus S4-3 überschreiben würde, schreibt
+  `MILSIM_ONLY=settlements` nur die Ortschaftsbausteine. Der Test wertet Treffer in **Gebäuden** jetzt als
+  Fehler (Gelände nur als Meldung) und prüft zusätzlich den Rand: **10 Bausteine, 0 Durchdringungen,
+  0 Straßentreffer, 0 über den Rand**.
+- **Freihängende Straßenenden (erledigt 2026-11-04).** Die Verbindungsstraßen laufen von Ortsmitte zu
+  Ortsmitte, die Ortsstraßen eines Bausteins liegen aber bis zu 30 m daneben (Industriegebiet, Bahnhof,
+  Gehöft) – und das Abschneiden am ersten Haus setzt weitere Enden ins Freie. Neuer Schritt 6 im
+  Weltbauer: Ein Ende ohne Anschluss in 20 m und nicht am Kartenrand bekommt ein Anschlussstück auf die
+  nächste Straße, mit **gemeinsamem Knoten** (sonst wäre es eine Berührung, keine Kreuzung). Das Stück darf
+  weder durch ein Haus noch durch Wasser laufen (die Brücken stehen zu dem Zeitpunkt schon).
+
+  **Erste Fassung nahm nur den nächsten Punkt je Abschnitt** – bei einem am Haus abgeschnittenen Ende liegt
+  der genau hinter diesem Haus: 6 angeschlossen, 5 versperrt. Jetzt werden Anschlussstellen alle 20 m
+  gesammelt und von nah nach fern probiert: **7 angeschlossen, 0 ohne Straße in Reichweite, 4 versperrt**.
+  Diese 4 enden an einem Haus – gewollt, denn genau dort wird die Landstraße abgeschnitten. Der Test zählt
+  sie deshalb getrennt: **0 von 20 Enden hängen frei, 4 enden an einem Haus** (vorher 11 von 26), und er
+  schlägt fehl, wenn mehr als ein Viertel der Enden wirklich frei hängt.
 
 ### Spieltest-Befunde vierte Runde (Benutzer, 2026-11-03) – noch nicht bearbeitet
 

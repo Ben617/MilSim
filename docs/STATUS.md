@@ -6,7 +6,20 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
 Stand: **2026-11-03, Spieltest-Befunde vierte und fuenfte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
-davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers, Reste von S3-7 (Ortsstrassen durch eigene Gebaeude, freihaengende Strassenenden).
+davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers; S3-7 ist seit 2026-11-04 vollstaendig erledigt.
+
+### S3-7 abgeschlossen: Ortsstrassen und Strassenenden (2026-11-04)
+
+- **Ortsstrassen durch eigene Gebaeude:** strenger gemessen (Strassen**band** gegen Grundriss statt nur
+  Mittelpunkt) - 11 Treffer statt 6, dazu Gelaende in der Fahrbahn und 4 Bauwerke ueber dem Rand ihres
+  Bausteins. Daten in `create_settlement_content.py` und `create_structures2_content.py` korrigiert (Platten-
+  bau und Gewaechshaus laengs statt quer, Querstrasse des Marktplatzes als Stich, Haeuser 1-3 m zurueck).
+  Jetzt **10 Bausteine, 0 Durchdringungen, 0 Strassentreffer, 0 ueber den Rand**.
+- **Freihaengende Enden:** neuer Schritt 6 im Weltbauer schliesst ein Ende ohne Anschluss in 20 m an die
+  naechste Strasse an (gemeinsamer Knoten, nicht durch Haus oder Wasser). **0 von 20 haengen frei** (vorher
+  11 von 26); 4 Enden am Haus sind gewollt und werden getrennt gezaehlt.
+- `MILSIM_ONLY=settlements` schreibt nur die Ortschaftsbausteine - ein vollstaendiger Lauf von
+  `create_structures2_content.py` wuerde die Gebaeude-Assets und damit die Plaetze aus S4-3 ueberschreiben.
 
 ### Spieltest-Befunde vierte Runde: alle sechs erledigt (2026-11-03)
 

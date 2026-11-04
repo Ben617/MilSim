@@ -135,19 +135,48 @@ bool FMilGeneratedRoadsTest::RunTest(const FString& Parameters)
 		}
 		return false;
 	};
-	int32 DeadEnds = 0;
+	// Ein Ende **am Haus** ist gewollt: Die Landstrasse wird dort abgeschnitten, im Ort uebernehmen die
+	// Ortsstrassen (S3-7, erster Teil). Das wird getrennt gezaehlt, sonst misst der Test die eigene
+	// Korrektur als Fehler.
+	auto NearBuilding = [&](const FVector2D& Point)
+	{
+		for (const FMilWorldStructure& Entry : World->Structures)
+		{
+			const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+			if (!Definition || Definition->GetSlots().IsEmpty())
+			{
+				continue;
+			}
+			if (MilSim::Structure::Contains(FVector(Entry.Location.X, Entry.Location.Y, 0.f), Entry.Yaw,
+				Definition->HalfExtent, FVector(Point.X, Point.Y, 0.f), 1500.f))	// 15 m um den Grundriss
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	int32 DeadEnds = 0, AtBuilding = 0;
 	for (int32 r = 0; r < World->Roads.Num(); ++r)
 	{
 		for (const FVector2D& End : { World->Roads[r].Points[0], World->Roads[r].Points.Last() })
 		{
-			if (!AtBorder(End) && !NearAnyOtherRoad(End, r))
+			if (AtBorder(End) || NearAnyOtherRoad(End, r))
 			{
-				++DeadEnds;
+				continue;
 			}
+			if (NearBuilding(End))
+			{
+				++AtBuilding;
+				continue;
+			}
+			++DeadEnds;
 		}
 	}
-	AddInfo(FString::Printf(TEXT("Netz: %d von %d Strassenenden haengen frei (nicht am Kartenrand, kein Anschluss in 20 m)"),
-		DeadEnds, World->Roads.Num() * 2));
+	AddInfo(FString::Printf(TEXT("Netz: %d von %d Strassenenden haengen frei, %d enden an einem Haus (gewollt); Rest am Kartenrand oder angeschlossen"),
+		DeadEnds, World->Roads.Num() * 2, AtBuilding));
+	// Vor dem Anschliessen der Enden (S3-7, zweiter Teil) waren es 11 von 26.
+	TestTrue(FString::Printf(TEXT("hoechstens ein Viertel der Enden haengt frei (%d von %d)"), DeadEnds, World->Roads.Num() * 2),
+		DeadEnds * 4 <= World->Roads.Num() * 2);
 
 	// (3) Durch Gebaeude? Gemessen wird, wie viele Bauwerke mit ihrem Grundriss auf einer Strasse liegen.
 	int32 OnRoad = 0;

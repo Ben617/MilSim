@@ -63,17 +63,20 @@ BLOCKS = {
          # Reihenhaus ist um 90 Grad gedreht 10 m lang: bei 16 m stand es 2 m im Nachbarn und fiel beim
          # Setzen weg (Spieltest 2026-11-02). Bei 18 m stossen die beiden aneinander, wie Reihenhaeuser sollen.
          entry("DA_Building_Rowhouse", 18, -13, 90), entry("DA_Building_House", 32, -14, 90),
-         entry("DA_Building_House", -30, 14, -90), entry("DA_Building_Apartment", -2, 16, -90), entry("DA_Building_House", 30, 14, -90),
+         entry("DA_Building_House", -30, 14, -90), entry("DA_Building_Apartment", -2, 15, -90), entry("DA_Building_House", 30, 14, -90),
          entry("DA_Terrain_Hedge", -20, -22, 90), entry("DA_Terrain_WallLow", 20, 22, 90)],
         [road(0, 0, 45, 3)]),
     "DA_Settlement_Crossing": ("Kreuzung", (35.0, 35.0),
         [entry("DA_Building_Apartment", -20, -20, 45), entry("DA_Building_House", 20, -20, 135), entry("DA_Building_FuelStation", 20, 20, -135),
          entry("DA_Building_House", -20, 20, -45)],
         [road(0, 0, 35, 3), road(0, 0, 3, 35)]),
+    # Spieltest-Befund S3-7: Gequert wurde die eigene Ortsstrasse (Band y -19..-13 bzw. 13..19). Das
+    # Mehrfamilienhaus steht quer und ist damit 20 m tief - bei y -25 lag es 4 m im Band, das Bauernhaus
+    # bei y 25 noch 1,5 m. Die niedrige Mauer stand mitten auf der noerdlichen Strasse.
     "DA_Settlement_Village": ("Dorfkern", (45.0, 40.0),
-        [entry("DA_Building_Church", 0, 0, 0), entry("DA_Building_Apartment", -30, -25, 90), entry("DA_Building_House", 0, -28, 90),
-         entry("DA_Building_House", 30, -25, 90), entry("DA_Building_Farmhouse", -30, 25, -90), entry("DA_Building_House", 30, 25, -90),
-         entry("DA_Terrain_WallLow", 0, 14, 90)],
+        [entry("DA_Building_Church", 0, 0, 0), entry("DA_Building_Apartment", -30, -30, 90), entry("DA_Building_House", 0, -28, 90),
+         entry("DA_Building_House", 30, -25, 90), entry("DA_Building_Farmhouse", -30, 28, -90), entry("DA_Building_House", 30, 25, -90),
+         entry("DA_Terrain_WallLow", 0, 11, 90)],
         [road(0, -16, 45, 3), road(0, 16, 45, 3)]),
     "DA_Settlement_Farm": ("Gehoeft", (30.0, 25.0),
         [entry("DA_Building_Farmhouse", -10, 0, 0), entry("DA_Building_Barn", 15, 5, 90), entry("DA_Terrain_WallLow", -10, -15, 90),

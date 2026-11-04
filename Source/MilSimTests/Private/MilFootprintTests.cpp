@@ -60,7 +60,7 @@ bool FMilSettlementBlockFootprintTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	int32 Blocks = 0, Overlaps = 0, RoadThroughBuilding = 0;
+	int32 Blocks = 0, Overlaps = 0, RoadThroughBuilding = 0, Outside = 0;
 	for (const FAssetData& Asset : Assets)
 	{
 		const UMilSettlementBlock* Block = Cast<UMilSettlementBlock>(Asset.GetAsset());
@@ -93,35 +93,65 @@ bool FMilSettlementBlockFootprintTest::RunTest(const FString& Parameters)
 		// Spieltest-Befund S3-7: Die Ortsstrasse des Bausteins darf nicht durch seine eigenen Haeuser
 		// laufen. In der erzeugten Welt blieben nach dem Abschneiden der Landstrassen genau solche Treffer
 		// uebrig - und das ist ein Datenfehler im Baustein, kein Ergebnis der Wegsuche.
+		//
+		// Gerechnet wird das **Band** der Strasse gegen den Grundriss (Rechteck gegen Rechteck, 2026-11-04).
+		// Die erste Fassung prueft nur, ob der Mittelpunkt des Gebaeudes auf der Strassenachse liegt - sie
+		// fand 6 Treffer, ein Haus mit der Ecke in der Fahrbahn aber nicht. Mit dem Band sind es 11.
 		for (const FMilSettlementRoad& Road : Block->Roads)
 		{
-			const float Radians = FMath::DegreesToRadians(Road.Yaw);
-			const FVector2D Along(FMath::Cos(Radians) * Road.HalfExtent.X, FMath::Sin(Radians) * Road.HalfExtent.X);
-			const FVector2D From = Road.Offset - Along;
-			const FVector2D To = Road.Offset + Along;
 			for (const FMilSettlementEntry& Entry : Block->Entries)
 			{
 				const UMilStructureDefinition* Definition = Entry.Structure;
-				if (!Definition || Definition->GetSlots().IsEmpty())
+				if (!Definition)
 				{
-					continue;	// nur Gebaeude
+					continue;
 				}
-				const FVector2D Closest = FMath::ClosestPointOnSegment2D(Entry.Offset, From, To);
-				if (MilSim::Structure::Contains(FVector(Entry.Offset.X, Entry.Offset.Y, 0.f), Entry.Yaw,
-					Definition->HalfExtent, FVector(Closest.X, Closest.Y, 0.f), 0.f))
+				const float Depth = MilSim::Structure::OverlapDepth(Road.Offset, Road.Yaw, Road.HalfExtent,
+					Entry.Offset, Entry.Yaw, Definition->HalfExtent);
+				if (Depth <= 20.f)
 				{
-					// Gemeldet, nicht als Fehler gewertet: Die Korrektur gehoert in die **Daten** des
-					// Bausteins (Versatz der Strasse bzw. des Hauses), und die aendert dieser Lauf nicht.
-					// Offen in docs/CONCEPT_CORRECTIONS.md (S3-7).
-					++RoadThroughBuilding;
-					AddInfo(FString::Printf(TEXT("%s: die Ortsstrasse laeuft durch %s"),
-						*Block->GetName(), *Definition->GetName()));
+					continue;
+				}
+				++RoadThroughBuilding;
+				const FString Line = FString::Printf(TEXT("%s: die Ortsstrasse laeuft %.1f m in %s"),
+					*Block->GetName(), Depth / 100.f, *Definition->GetName());
+				if (Definition->GetSlots().IsEmpty())
+				{
+					// Gelaende (Mast, Graben, Allee, Wrack): gemeldet, aber nicht gewertet - ein Hindernis
+					// an der Strasse kann gewollt sein, mitten in der Fahrbahn nicht.
+					AddInfo(Line);
+				}
+				else
+				{
+					AddError(Line);
 				}
 			}
 		}
+		// Was ueber den Baustein hinausragt, zaehlt der Generator beim Abstand nicht mit: Nachbarbausteine
+		// stossen dann in dieses Bauwerk (Bahndamm und Boeschung lagen 2 bzw. 5 m draussen).
+		for (const FMilSettlementEntry& Entry : Block->Entries)
+		{
+			const UMilStructureDefinition* Definition = Entry.Structure;
+			if (!Definition)
+			{
+				continue;
+			}
+			const float Radians = FMath::DegreesToRadians(Entry.Yaw);
+			const float Cos = FMath::Abs(FMath::Cos(Radians)), Sin = FMath::Abs(FMath::Sin(Radians));
+			const FVector2D Reach(Definition->HalfExtent.X * Cos + Definition->HalfExtent.Y * Sin,
+				Definition->HalfExtent.X * Sin + Definition->HalfExtent.Y * Cos);
+			const FVector2D Out(FMath::Abs(Entry.Offset.X) + Reach.X - Block->HalfExtent.X,
+				FMath::Abs(Entry.Offset.Y) + Reach.Y - Block->HalfExtent.Y);
+			if (Out.X > 20.f || Out.Y > 20.f)
+			{
+				++Outside;
+				AddError(FString::Printf(TEXT("%s: %s ragt %.1f m aus dem Baustein"),
+					*Block->GetName(), *Definition->GetName(), FMath::Max(Out.X, Out.Y) / 100.f));
+			}
+		}
 	}
-	AddInfo(FString::Printf(TEXT("%d Bausteine geprueft, %d Durchdringungen, %d Strassen durch Gebaeude"),
-		Blocks, Overlaps, RoadThroughBuilding));
+	AddInfo(FString::Printf(TEXT("%d Bausteine geprueft, %d Durchdringungen, %d Strassentreffer, %d ueber den Rand"),
+		Blocks, Overlaps, RoadThroughBuilding, Outside));
 	return true;
 }
 
