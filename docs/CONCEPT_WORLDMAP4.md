@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M4 umgesetzt**. Grundlage sind
+Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M5 umgesetzt**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -310,7 +310,7 @@ Ereignisse und feste politische Intervalle.
 | **WK4-M2 Vertikale Politik-/Militär-Oberfläche – umgesetzt 2026-11-03** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
 | **WK4-M3 Beziehungen und Spannungen – umgesetzt 2026-11-03** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
 | **WK4-M4 Verträge und Zugangsrechte – umgesetzt 2026-11-04** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Aktivierung bis Kündigung; Infrastrukturabschnitte prüfen tatsächliche Berechtigung |
-| **WK4-M5 Ziele, Angebote und Ereignisse** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
+| **WK4-M5 Ziele, Angebote und Ereignisse – umgesetzt 2026-11-04** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
 | **WK4-M6 Krieg, Waffenstillstand und Frieden** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
 | **WK4-M7 Deterministische politische KI** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
 | **WK4-M8 Regionaler Politik-Slice** | zwölf Akteure, fiktive Ausgangsbeziehungen, kompletter Bedienfluss, Persistenz und Leistung | End-to-End-Test, Budgets, vollständige Suite und Sichttest |
@@ -405,3 +405,21 @@ Sessionobjekten ab.
 
 Build, 4/4 WK4-Tests und 36/36 Weltkartentests sind grün. Manuelle Abnahme: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets wurden
 geändert. Als Nächstes folgt WK4-M5 „Ziele, Angebote und Ereignisse“.
+
+### 17.5 WK4-M5 – Ziele, Angebote und Ereignisse
+
+Politische Ziele besitzen Akteur, Typ, optionalen Zielakteur, Priorität, Fortschritt, Frist, Revision und Ursache.
+Nur der tatsächlich als `Human` oder `AI` gesteuerte Eigentümer darf sie setzen oder revisionieren; die
+Akteursprioritäten referenzieren stabile Ziel-IDs. Angebote sind bis zur Antwort eigene persistente Objekte mit
+Absender, eindeutigen Empfängern, Vertragsvorlage, Klauseln und Frist. Ablehnung erzeugt keinen Vertrag; erst eine
+autorisierte Annahme materialisiert die Vertragsinstanz. Offene Angebote und befristete Verträge laufen beim
+strategischen Zeitschritt deterministisch ab.
+
+Jede Erstellung, Änderung, Antwort und jeder Ablauf schreibt ein append-only `FMilPoliticalEvent` mit stabiler
+ID, Zeit, beteiligten Akteuren, Objektreferenzen, Revision, Ursache und lesbarer Meldung. Der Validator prüft
+Fristen, Antwortzustand, materialisierte Verträge, Zielbesitz und sämtliche Ereignisreferenzen. Der linke
+Politikbereich zeigt Ziele, Angebote und Status; das letzte politische Ereignis erscheint im Protokoll.
+
+Build, 5/5 WK4-Tests und 37/37 Weltkartentests sind grün. Manuelle Abnahme:
+`docs/WK4_M5_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M6 „Krieg,
+Waffenstillstand und Frieden“.

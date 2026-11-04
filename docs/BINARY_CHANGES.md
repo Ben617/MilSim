@@ -231,3 +231,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Vertragszustand, Revisionshistorie und Zugangsklauseln gemeinsam übernehmen. Zugriff immer
   gegen `InfrastructureStates.ControllerStateId` prüfen; keine Verwaltungsgeometrie und kein `.uasset` als
   Zugangsrecht speichern.
+
+## 2026-11-04 – WK4-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Ziele, Angebote, Fristverarbeitung, Ereignishistorie, UI-Texte und Tests sind vollständig in C++/
+  Slate und Markdown umgesetzt.
+- **Merge-Hinweis:** Angebotszustand und `FMilPoliticalEvent` gemeinsam übernehmen. Angebote dürfen einen Vertrag
+  erst bei Annahme materialisieren; Ereignisse nicht nachträglich umschreiben oder in UI-Zustand verschieben.

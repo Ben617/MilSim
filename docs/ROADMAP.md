@@ -234,6 +234,10 @@ Neutralitäts-, Nichtangriffs-, Zugangs- und Durchmarschverträge besitzen gepr�
 Zugriff folgt der tatsächlichen Infrastrukturkontrolle statt der Verwaltungsgrenze. Als Nächstes folgt WK4-M5
 „Ziele, Angebote und Ereignisse“.
 
+**Umsetzung 2026-11-04:** WK4-M5 „Ziele, Angebote und Ereignisse“ ist abgeschlossen. Ziele, offene Angebote,
+Annahme/Ablehnung/Ablauf und append-only Ereignisse werden revisioniert persistiert; erst eine Annahme erzeugt
+einen Vertrag. Als Nächstes folgt WK4-M6 „Krieg, Waffenstillstand und Frieden“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

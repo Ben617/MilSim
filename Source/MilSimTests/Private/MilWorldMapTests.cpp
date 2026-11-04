@@ -1656,6 +1656,115 @@ bool FMilWorldMapDiplomaticAgreementsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPoliticalGoalsProposalsTest,
+	"MilSim.WorldMap.WK4.GoalsProposalsAndEvents",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPoliticalGoalsProposalsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	Session.InitializePoliticsFromPackage(Politics);
+	Session.SetActorControlMode(Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("WK4-M5 Test"), &Error);
+	Session.SetActorControlMode(Forces, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("WK4-M5 Test"), &Error);
+	const FDateTime GoalDue = Session.CurrentTime + FTimespan::FromDays(20);
+	TestTrue(TEXT("politisches Ziel wird erstellt"), Session.SetPoliticalGoal(Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, TEXT("goal:test:blue-access"),
+		EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 0.7, 0.1, GoalDue,
+		TEXT("Fiktives Zugangsziel"), &Error));
+	TestTrue(TEXT("politisches Ziel wird revisioniert"), Session.SetPoliticalGoal(Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, TEXT("goal:test:blue-access"),
+		EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 0.9, 0.4, GoalDue,
+		TEXT("Prioritaet angehoben"), &Error));
+	TestFalse(TEXT("Observer darf Ziel nicht veraendern"), Session.SetPoliticalGoal(Forces, Politics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Observer, TEXT("goal:test:blue-access"),
+		EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 1.0, 0.5, GoalDue,
+		TEXT("Nicht autorisiert"), &Error));
+	TestTrue(TEXT("Zielrevision und Akteursprioritaet stimmen ueberein"),
+		Session.PoliticalGoals.Num() == 1 && Session.PoliticalGoals[0].Revision == 2
+		&& Session.FindActorState(TEXT("actor:exercise:blue"))->PriorityGoalIds.Num() == 1);
+
+	const FDateTime OfferDue = Session.CurrentTime + FTimespan::FromHours(24);
+	TestTrue(TEXT("Nichtangriffsangebot wird offen erstellt"), Session.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:reject"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:non-aggression"), {}, OfferDue,
+		TEXT("Fiktives Angebot"), &Error));
+	TestFalse(TEXT("Nichtempfaenger darf Angebot nicht beantworten"), Session.RespondDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:state:de"), EMilStrategicControlMode::Observer,
+		TEXT("proposal:test:reject"), true, TEXT("Nicht autorisiert"), &Error));
+	TestTrue(TEXT("KI-Empfaenger kann Angebot ablehnen"), Session.RespondDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("proposal:test:reject"), false, TEXT("Fiktive Ablehnung"), &Error));
+	TestTrue(TEXT("Ablehnung materialisiert keinen Vertrag"),
+		Session.DiplomaticProposals[0].Status == EMilDiplomaticProposalStatus::Rejected
+		&& Session.DiplomaticProposals[0].MaterializedAgreementId.IsNone()
+		&& Session.DiplomaticAgreements.IsEmpty());
+
+	TestTrue(TEXT("zweites Angebot wird erstellt"), Session.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:accept"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:non-aggression"), {}, OfferDue,
+		TEXT("Fiktives zweites Angebot"), &Error));
+	TestTrue(TEXT("Annahme materialisiert erst jetzt den Vertrag"), Session.RespondDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		TEXT("proposal:test:accept"), true, TEXT("Fiktive Annahme"), &Error));
+	TestTrue(TEXT("angenommenes Angebot referenziert aktiven Vertrag"),
+		Session.DiplomaticProposals[1].Status == EMilDiplomaticProposalStatus::Accepted
+		&& !Session.DiplomaticProposals[1].MaterializedAgreementId.IsNone()
+		&& Session.DiplomaticAgreements.Num() == 1 && Session.DiplomaticAgreements[0].bActive);
+
+	TestTrue(TEXT("kurzes Angebot wird erstellt"), Session.CreateDiplomaticProposal(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("proposal:test:expire"), {TEXT("actor:exercise:red")},
+		TEXT("agreement-template:neutrality"), {}, Session.CurrentTime + FTimespan::FromHours(1),
+		TEXT("Fiktive kurze Frist"), &Error));
+	Session.AdvanceHours(Map, 2.0);
+	TestTrue(TEXT("offenes Angebot laeuft deterministisch ab"),
+		Session.DiplomaticProposals[2].Status == EMilDiplomaticProposalStatus::Expired
+		&& Session.DiplomaticProposals[2].Revision == 2);
+	TestEqual(TEXT("jede Ziel-/Angebotsaktion erzeugt ein unveraenderliches Ereignis"),
+		Session.PoliticalEvents.Num(), 8);
+	TestTrue(TEXT("Ereignisse tragen stabile Referenzen, Revision und Ursache"),
+		Session.PoliticalEvents[0].GoalId == TEXT("goal:test:blue-access")
+		&& Session.PoliticalEvents.Last().ProposalId == TEXT("proposal:test:expire")
+		&& Session.PoliticalEvents.Last().Revision == 2
+		&& !Session.PoliticalEvents.Last().Reason.IsEmpty());
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("Ziele, Angebote und Ereignisse werden serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("politischer M5-Zustand besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error));
+	TestTrue(TEXT("Roundtrip erhaelt alle M5-Objekte"), Loaded.PoliticalGoals.Num() == 1
+		&& Loaded.DiplomaticProposals.Num() == 3 && Loaded.PoliticalEvents.Num() == 8);
+	FMilWorldMapSession Broken = Session;
+	Broken.DiplomaticProposals[0].ExpiresAt = Broken.DiplomaticProposals[0].CreatedAt;
+	Broken.PoliticalEvents[0].Reason.Reset();
+	Errors.Reset();
+	TestFalse(TEXT("ungueltige Frist und ursachenloses Ereignis werden abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Errors));
+	TestTrue(TEXT("Validator sammelt beide politischen Fehler"), Errors.Num() >= 2);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

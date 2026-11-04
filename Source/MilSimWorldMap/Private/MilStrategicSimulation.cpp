@@ -45,6 +45,26 @@ namespace
 		Event.Message = Message;
 	}
 
+	FMilPoliticalEvent& AddPoliticalEvent(FMilWorldMapSession& Session, FName Type,
+		const TArray<FName>& ActorIds, const FString& Message, const FString& Reason,
+		FName RelationId = NAME_None, FName AgreementId = NAME_None,
+		FName ProposalId = NAME_None, FName GoalId = NAME_None, int32 Revision = 1)
+	{
+		FMilPoliticalEvent& Event = Session.PoliticalEvents.AddDefaulted_GetRef();
+		Event.Id = FName(*FString::Printf(TEXT("political-event:%08d"), Session.PoliticalEvents.Num()));
+		Event.Time = Session.CurrentTime;
+		Event.EventType = Type;
+		Event.ActorIds = ActorIds;
+		Event.RelationId = RelationId;
+		Event.AgreementId = AgreementId;
+		Event.ProposalId = ProposalId;
+		Event.GoalId = GoalId;
+		Event.Revision = Revision;
+		Event.Reason = Reason;
+		Event.Message = Message;
+		return Event;
+	}
+
 	bool PointInPolygons(const FMilGeoCoordinate& Point, const TArray<FMilGeoPolygon>& Polygons)
 	{
 		for (const FMilGeoPolygon& Polygon : Polygons)
@@ -155,6 +175,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	DiplomaticAgreements.Reset();
 	DiplomaticAgreementChanges.Reset();
 	PoliticalGoals.Reset();
+	DiplomaticProposals.Reset();
 	PoliticalEvents.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
 	FormationCount = FMath::Max(0, FormationCount);
@@ -253,6 +274,7 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	DiplomaticAgreements.Reset();
 	DiplomaticAgreementChanges.Reset();
 	PoliticalGoals.Reset();
+	DiplomaticProposals.Reset();
 	PoliticalEvents.Reset();
 	for (const FMilDiplomaticRelationSeed& Seed : Politics.RelationSeeds)
 	{
@@ -753,12 +775,58 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	{
 		if (Goal.Id.IsNone() || GoalIds.Contains(Goal.Id) || !Forces.FindActor(Goal.ActorId)
 			|| (!Goal.TargetActorId.IsNone() && !Forces.FindActor(Goal.TargetActorId))
+			|| Goal.TargetActorId == Goal.ActorId
 			|| Goal.Priority < 0.0 || Goal.Priority > 1.0 || Goal.Progress < 0.0 || Goal.Progress > 1.0
-			|| Goal.Revision < 1)
+			|| Goal.Revision < 1 || Goal.ChangedAt.GetTicks() <= 0 || Goal.ChangeReason.IsEmpty()
+			|| (Goal.DueAt.GetTicks() > 0 && Goal.DueAt <= Goal.ChangedAt))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiges politisches Ziel: %s"), *Goal.Id.ToString()));
 		}
 		GoalIds.Add(Goal.Id);
+	}
+	for (const FMilStrategicActorState& ActorState : ActorStates)
+	{
+		for (FName GoalId : ActorState.PriorityGoalIds)
+		{
+			const FMilPoliticalGoalState* Goal = PoliticalGoals.FindByPredicate(
+				[GoalId](const FMilPoliticalGoalState& Candidate) { return Candidate.Id == GoalId; });
+			if (!Goal || Goal->ActorId != ActorState.ActorId)
+				OutErrors.Add(FString::Printf(TEXT("Akteur %s priorisiert unbekanntes politisches Ziel %s"),
+					*ActorState.ActorId.ToString(), *GoalId.ToString()));
+		}
+	}
+	TSet<FName> ProposalIds;
+	for (const FMilDiplomaticProposal& Proposal : DiplomaticProposals)
+	{
+		const bool bTemplateKnown = Politics.AgreementTemplates.ContainsByPredicate(
+			[&Proposal](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Proposal.AgreementTemplateId;
+			});
+		TSet<FName> Recipients;
+		bool bRecipientsValid = !Proposal.RecipientActorIds.IsEmpty();
+		for (FName ActorId : Proposal.RecipientActorIds)
+		{
+			bRecipientsValid &= ActorId != Proposal.SenderActorId && Forces.FindActor(ActorId)
+				&& !Recipients.Contains(ActorId);
+			Recipients.Add(ActorId);
+		}
+		const bool bResponseValid = Proposal.Status == EMilDiplomaticProposalStatus::Open
+			? Proposal.RespondingActorId.IsNone() && Proposal.RespondedAt.GetTicks() <= 0
+			: Proposal.RespondedAt.GetTicks() > 0
+				&& (Proposal.Status == EMilDiplomaticProposalStatus::Expired
+					|| Recipients.Contains(Proposal.RespondingActorId));
+		const bool bAgreementValid = Proposal.Status == EMilDiplomaticProposalStatus::Accepted
+			? AgreementIds.Contains(Proposal.MaterializedAgreementId)
+			: Proposal.MaterializedAgreementId.IsNone();
+		if (Proposal.Id.IsNone() || ProposalIds.Contains(Proposal.Id) || !Forces.FindActor(Proposal.SenderActorId)
+			|| !bTemplateKnown || !bRecipientsValid || Proposal.CreatedAt.GetTicks() <= 0
+			|| Proposal.ExpiresAt <= Proposal.CreatedAt || Proposal.Revision < 1 || Proposal.Reason.IsEmpty()
+			|| !bResponseValid || !bAgreementValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges diplomatisches Angebot: %s"), *Proposal.Id.ToString()));
+		}
+		ProposalIds.Add(Proposal.Id);
 	}
 	TSet<FName> EventIds;
 	for (const FMilPoliticalEvent& Event : PoliticalEvents)
@@ -766,8 +834,12 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 		bool bActorsValid = !Event.ActorIds.IsEmpty();
 		for (FName ActorId : Event.ActorIds) bActorsValid &= Forces.FindActor(ActorId) != nullptr;
 		if (Event.Id.IsNone() || EventIds.Contains(Event.Id) || Event.Time.GetTicks() <= 0
-			|| Event.EventType.IsNone() || Event.Message.IsEmpty() || !bActorsValid
-			|| (!Event.RelationId.IsNone() && !RelationIds.Contains(Event.RelationId)))
+			|| Event.EventType.IsNone() || Event.Message.IsEmpty() || Event.Reason.IsEmpty()
+			|| Event.Revision < 1 || !bActorsValid
+			|| (!Event.RelationId.IsNone() && !RelationIds.Contains(Event.RelationId))
+			|| (!Event.AgreementId.IsNone() && !AgreementIds.Contains(Event.AgreementId))
+			|| (!Event.ProposalId.IsNone() && !ProposalIds.Contains(Event.ProposalId))
+			|| (!Event.GoalId.IsNone() && !GoalIds.Contains(Event.GoalId)))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiges politisches Ereignis: %s"), *Event.Id.ToString()));
 		}
@@ -872,6 +944,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		DiplomaticAgreements.Reset();
 		DiplomaticAgreementChanges.Reset();
 		PoliticalGoals.Reset();
+		DiplomaticProposals.Reset();
 		PoliticalEvents.Reset();
 		if (Politics) InitializePoliticsFromPackage(*Politics);
 	}
@@ -1145,6 +1218,166 @@ bool FMilWorldMapSession::CanActorAccessInfrastructure(const FMilWorldMapDocumen
 		}
 	}
 	return false;
+}
+
+bool FMilWorldMapSession::SetPoliticalGoal(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicPoliticsPackage& Politics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, FName GoalId, EMilPoliticalGoalType Type,
+	FName TargetActorId, double Priority, double Progress, const FDateTime& DueAt,
+	const FString& Reason, FString* OutError)
+{
+	const FMilStrategicActorState* RequestingState = FindActorState(RequestingActorId);
+	const bool bTypeAllowed = Politics.GoalProfiles.ContainsByPredicate([Type](
+		const FMilPoliticalGoalProfileDefinition& Profile) { return Profile.AllowedGoals.Contains(Type); });
+	if ((RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !RequestingState || RequestingState->ControlMode != RequestingMode || GoalId.IsNone()
+		|| !Forces.FindActor(RequestingActorId) || (!TargetActorId.IsNone() && !Forces.FindActor(TargetActorId))
+		|| TargetActorId == RequestingActorId || !bTypeAllowed || Priority < 0.0 || Priority > 1.0
+		|| Progress < 0.0 || Progress > 1.0 || (DueAt.GetTicks() > 0 && DueAt <= CurrentTime)
+		|| Reason.TrimStartAndEnd().IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("Politisches Ziel, Steuerungsrecht, Werte oder Frist ist ungueltig");
+		return false;
+	}
+	FMilPoliticalGoalState* Goal = PoliticalGoals.FindByPredicate(
+		[GoalId](const FMilPoliticalGoalState& Candidate) { return Candidate.Id == GoalId; });
+	if (Goal && Goal->ActorId != RequestingActorId)
+	{
+		if (OutError) *OutError = TEXT("Politisches Ziel gehoert einem anderen Akteur");
+		return false;
+	}
+	if (!Goal)
+	{
+		Goal = &PoliticalGoals.AddDefaulted_GetRef();
+		Goal->Id = GoalId;
+		Goal->ActorId = RequestingActorId;
+		Goal->Revision = 1;
+	}
+	else ++Goal->Revision;
+	Goal->Type = Type;
+	Goal->TargetActorId = TargetActorId;
+	Goal->Priority = Priority;
+	Goal->Progress = Progress;
+	Goal->DueAt = DueAt;
+	Goal->ChangedAt = CurrentTime;
+	Goal->ChangeReason = Reason.TrimStartAndEnd();
+	if (FMilStrategicActorState* ActorState = FindActorState(RequestingActorId))
+	{
+		if (!ActorState->PriorityGoalIds.Contains(GoalId)) ActorState->PriorityGoalIds.Add(GoalId);
+	}
+	AddPoliticalEvent(*this, TEXT("GoalChanged"), {RequestingActorId},
+		FString::Printf(TEXT("Politisches Ziel %s revisioniert."), *GoalId.ToString()),
+		Goal->ChangeReason, NAME_None, NAME_None, NAME_None, GoalId, Goal->Revision);
+	return true;
+}
+
+bool FMilWorldMapSession::CreateDiplomaticProposal(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FName SenderActorId, EMilStrategicControlMode RequestingMode, FName ProposalId,
+	const TArray<FName>& RecipientActorIds, FName AgreementTemplateId,
+	const TArray<FMilStrategicAccessClause>& AccessClauses, const FDateTime& ExpiresAt,
+	const FString& Reason, FString* OutError)
+{
+	const FMilStrategicActorState* SenderState = FindActorState(SenderActorId);
+	const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+		[AgreementTemplateId](const FMilPoliticalAgreementTemplate& Candidate)
+		{
+			return Candidate.Id == AgreementTemplateId;
+		});
+	if ((RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !SenderState || SenderState->ControlMode != RequestingMode || !AgreementTemplate
+		|| ProposalId.IsNone() || DiplomaticProposals.ContainsByPredicate(
+			[ProposalId](const FMilDiplomaticProposal& Candidate) { return Candidate.Id == ProposalId; })
+		|| RecipientActorIds.IsEmpty() || ExpiresAt <= CurrentTime || Reason.TrimStartAndEnd().IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("Diplomatisches Angebot, Steuerungsrecht oder Frist ist ungueltig");
+		return false;
+	}
+	TSet<FName> Recipients;
+	for (FName RecipientId : RecipientActorIds)
+	{
+		if (RecipientId == SenderActorId || !Forces.FindActor(RecipientId) || Recipients.Contains(RecipientId))
+		{
+			if (OutError) *OutError = TEXT("Angebot besitzt unbekannte, gleiche oder doppelte Empfaenger");
+			return false;
+		}
+		Recipients.Add(RecipientId);
+	}
+	TSet<FName> Participants = Recipients;
+	Participants.Add(SenderActorId);
+	for (const FMilStrategicAccessClause& Clause : AccessClauses)
+	{
+		if ((!AgreementTemplate->bAllowsMilitaryAccess && !AgreementTemplate->bAllowsTransit)
+			|| Clause.GrantingActorId == Clause.BeneficiaryActorId
+			|| !Participants.Contains(Clause.GrantingActorId) || !Participants.Contains(Clause.BeneficiaryActorId))
+		{
+			if (OutError) *OutError = TEXT("Angebot besitzt ungueltige Zugangsklausel");
+			return false;
+		}
+		for (FName StateId : Clause.StateIds) if (!Map.FindState(StateId)) return false;
+		for (FName RegionId : Clause.RegionIds) if (!Map.FindRegion(RegionId)) return false;
+		for (FName NodeId : Clause.InfrastructureNodeIds) if (!Map.FindNode(NodeId)) return false;
+	}
+	FMilDiplomaticProposal& Proposal = DiplomaticProposals.AddDefaulted_GetRef();
+	Proposal.Id = ProposalId;
+	Proposal.SenderActorId = SenderActorId;
+	Proposal.RecipientActorIds = RecipientActorIds;
+	Proposal.AgreementTemplateId = AgreementTemplateId;
+	Proposal.AccessClauses = AccessClauses;
+	Proposal.CreatedAt = CurrentTime;
+	Proposal.ExpiresAt = ExpiresAt;
+	Proposal.Status = EMilDiplomaticProposalStatus::Open;
+	Proposal.Revision = 1;
+	Proposal.Reason = Reason.TrimStartAndEnd();
+	TArray<FName> Actors = RecipientActorIds;
+	Actors.Insert(SenderActorId, 0);
+	AddPoliticalEvent(*this, TEXT("ProposalCreated"), Actors,
+		FString::Printf(TEXT("Diplomatisches Angebot %s erstellt."), *ProposalId.ToString()),
+		Proposal.Reason, NAME_None, NAME_None, ProposalId, NAME_None, Proposal.Revision);
+	return true;
+}
+
+bool FMilWorldMapSession::RespondDiplomaticProposal(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FName RespondingActorId, EMilStrategicControlMode RequestingMode, FName ProposalId,
+	bool bAccept, const FString& Reason, FString* OutError)
+{
+	FMilDiplomaticProposal* Proposal = DiplomaticProposals.FindByPredicate(
+		[ProposalId](const FMilDiplomaticProposal& Candidate) { return Candidate.Id == ProposalId; });
+	const FMilStrategicActorState* RespondingState = FindActorState(RespondingActorId);
+	if (!Proposal || Proposal->Status != EMilDiplomaticProposalStatus::Open
+		|| Proposal->ExpiresAt <= CurrentTime || !Proposal->RecipientActorIds.Contains(RespondingActorId)
+		|| (RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !RespondingState || RespondingState->ControlMode != RequestingMode
+		|| Reason.TrimStartAndEnd().IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("Angebot ist nicht offen oder Antwort ist nicht autorisiert");
+		return false;
+	}
+	FName AgreementId = NAME_None;
+	if (bAccept)
+	{
+		AgreementId = FName(*FString::Printf(TEXT("agreement:accepted:%s"), *Proposal->Id.ToString()));
+		TArray<FName> Signatories = Proposal->RecipientActorIds;
+		Signatories.Insert(Proposal->SenderActorId, 0);
+		if (!ActivateDiplomaticAgreement(Map, Forces, Politics, RespondingActorId, RequestingMode,
+			AgreementId, Proposal->AgreementTemplateId, Signatories, Proposal->AccessClauses,
+			FDateTime(), Reason, OutError)) return false;
+	}
+	Proposal->Status = bAccept ? EMilDiplomaticProposalStatus::Accepted
+		: EMilDiplomaticProposalStatus::Rejected;
+	Proposal->RespondingActorId = RespondingActorId;
+	Proposal->RespondedAt = CurrentTime;
+	Proposal->MaterializedAgreementId = AgreementId;
+	++Proposal->Revision;
+	Proposal->Reason = Reason.TrimStartAndEnd();
+	TArray<FName> Actors = Proposal->RecipientActorIds;
+	Actors.Insert(Proposal->SenderActorId, 0);
+	AddPoliticalEvent(*this, bAccept ? TEXT("ProposalAccepted") : TEXT("ProposalRejected"), Actors,
+		FString::Printf(TEXT("Diplomatisches Angebot %s wurde %s."), *ProposalId.ToString(),
+			bAccept ? TEXT("angenommen") : TEXT("abgelehnt")), Proposal->Reason,
+		NAME_None, AgreementId, ProposalId, NAME_None, Proposal->Revision);
+	return true;
 }
 
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
@@ -1437,6 +1670,37 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double H
 				}
 			}
 		}
+	}
+	for (FMilDiplomaticProposal& Proposal : DiplomaticProposals)
+	{
+		if (Proposal.Status != EMilDiplomaticProposalStatus::Open || Proposal.ExpiresAt > CurrentTime) continue;
+		Proposal.Status = EMilDiplomaticProposalStatus::Expired;
+		Proposal.RespondedAt = CurrentTime;
+		++Proposal.Revision;
+		Proposal.Reason = TEXT("Antwortfrist abgelaufen");
+		TArray<FName> Actors = Proposal.RecipientActorIds;
+		Actors.Insert(Proposal.SenderActorId, 0);
+		AddPoliticalEvent(*this, TEXT("ProposalExpired"), Actors,
+			FString::Printf(TEXT("Diplomatisches Angebot %s ist abgelaufen."), *Proposal.Id.ToString()),
+			Proposal.Reason, NAME_None, NAME_None, Proposal.Id, NAME_None, Proposal.Revision);
+	}
+	for (FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+	{
+		if (!Agreement.bActive || Agreement.EndsAt.GetTicks() <= 0 || Agreement.EndsAt > CurrentTime) continue;
+		Agreement.bActive = false;
+		++Agreement.Revision;
+		Agreement.ChangedAt = CurrentTime;
+		Agreement.ChangeReason = TEXT("Vertragslaufzeit abgelaufen");
+		FMilDiplomaticAgreementChange& Change = DiplomaticAgreementChanges.AddDefaulted_GetRef();
+		Change.AgreementId = Agreement.Id;
+		Change.Revision = Agreement.Revision;
+		Change.RequestingActorId = Agreement.SignatoryActorIds.IsEmpty() ? NAME_None : Agreement.SignatoryActorIds[0];
+		Change.bActive = false;
+		Change.ChangedAt = CurrentTime;
+		Change.Reason = Agreement.ChangeReason;
+		AddPoliticalEvent(*this, TEXT("AgreementExpired"), Agreement.SignatoryActorIds,
+			FString::Printf(TEXT("Vertrag %s ist abgelaufen."), *Agreement.Id.ToString()),
+			Agreement.ChangeReason, NAME_None, Agreement.Id, NAME_None, NAME_None, Agreement.Revision);
 	}
 }
 

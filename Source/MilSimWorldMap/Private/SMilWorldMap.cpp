@@ -678,11 +678,24 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				TEXT("agreement:fictional:blue-de-access"), TEXT("agreement-template:military-access"),
 				{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {AccessClause}, FDateTime(),
 				TEXT("Fiktiver militaerischer Zugang fuer WK4-M4"), &RelationError);
+			Session.SetPoliticalGoal(ForcePackage, PoliticsPackage, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, TEXT("goal:fictional:blue-gain-access"),
+				EMilPoliticalGoalType::GainAccess, TEXT("actor:state:de"), 0.8, 0.25,
+				Session.CurrentTime + FTimespan::FromDays(30), TEXT("Fiktives WK4-M5 Zugangsziel"), &RelationError);
+			Session.CreateDiplomaticProposal(Document, ForcePackage, PoliticsPackage,
+				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+				TEXT("proposal:fictional:blue-red-non-aggression"), {TEXT("actor:exercise:red")},
+				TEXT("agreement-template:non-aggression"), {},
+				Session.CurrentTime + FTimespan::FromHours(72),
+				TEXT("Fiktives WK4-M5 Nichtangriffsangebot"), &RelationError);
 		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M4: revisionierte Vertraege und Zugang; %d Overlays; %d Beziehungen, %d Vertraege."),
-				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticRelations.Num(),
-				Session.DiplomaticAgreements.Num())
+			? FString::Printf(TEXT("WK4-M5: Ziele, Angebote und Ereignisse; %d Overlays; %d Vertraege, %d offene Angebote."),
+				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticAgreements.Num(),
+				Session.DiplomaticProposals.FilterByPredicate([](const FMilDiplomaticProposal& Proposal)
+				{
+					return Proposal.Status == EMilDiplomaticProposalStatus::Open;
+				}).Num())
 			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else
@@ -903,6 +916,13 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
 							{
+								if (!Session.PoliticalEvents.IsEmpty())
+								{
+									const FMilPoliticalEvent& Event = Session.PoliticalEvents.Last();
+									return FText::FromString(FString::Printf(TEXT("%s · %s · r%d\n%s"),
+										*Event.Time.ToString(TEXT("%d.%m. %H:%M")), *Event.EventType.ToString(),
+										Event.Revision, *Event.Message));
+								}
 								if (Session.Events.IsEmpty()) return FText::FromString(TEXT("Noch kein Ereignis."));
 								const FMilStrategicEvent& Event = Session.Events.Last();
 								return FText::FromString(FString::Printf(TEXT("%s · %s\n%s"),
@@ -1258,7 +1278,7 @@ FString SMilWorldMap::PoliticalRelationsText() const
 
 FString SMilWorldMap::PoliticalAgreementsText() const
 {
-	TArray<FString> Rows;
+	TArray<FString> AgreementRows;
 	for (const FMilDiplomaticAgreementState& Agreement : Session.DiplomaticAgreements)
 	{
 		if (!Agreement.SignatoryActorIds.Contains(SelectedActorId)) continue;
@@ -1267,11 +1287,32 @@ FString SMilWorldMap::PoliticalAgreementsText() const
 			{
 				return Candidate.Id == Agreement.TemplateId;
 			});
-		Rows.Add(FString::Printf(TEXT("%s: %s · r%d"),
+		AgreementRows.Add(FString::Printf(TEXT("%s: %s · r%d"),
 			AgreementTemplate ? *AgreementTemplate->DisplayName : *Agreement.TemplateId.ToString(),
 			Agreement.bActive ? TEXT("aktiv") : TEXT("beendet"), Agreement.Revision));
 	}
-	Rows.Sort();
-	return Rows.IsEmpty() ? TEXT("Vertraege: keine")
-		: FString::Printf(TEXT("Vertraege (%d)\n%s"), Rows.Num(), *FString::Join(Rows, TEXT("\n")));
+	AgreementRows.Sort();
+	TArray<FString> ProposalRows;
+	for (const FMilDiplomaticProposal& Proposal : Session.DiplomaticProposals)
+	{
+		if (Proposal.SenderActorId != SelectedActorId && !Proposal.RecipientActorIds.Contains(SelectedActorId)) continue;
+		ProposalRows.Add(FString::Printf(TEXT("%s: %s · r%d"), *Proposal.Id.ToString(),
+			*LexToString(Proposal.Status), Proposal.Revision));
+	}
+	ProposalRows.Sort();
+	TArray<FString> GoalRows;
+	for (const FMilPoliticalGoalState& Goal : Session.PoliticalGoals)
+	{
+		if (Goal.ActorId != SelectedActorId) continue;
+		GoalRows.Add(FString::Printf(TEXT("%s: Prioritaet %.0f %% · r%d"), *Goal.Id.ToString(),
+			Goal.Priority * 100.0, Goal.Revision));
+	}
+	GoalRows.Sort();
+	const FString Agreements = AgreementRows.IsEmpty() ? TEXT("Vertraege: keine")
+		: FString::Printf(TEXT("Vertraege (%d)\n%s"), AgreementRows.Num(), *FString::Join(AgreementRows, TEXT("\n")));
+	const FString Proposals = ProposalRows.IsEmpty() ? TEXT("Angebote: keine")
+		: FString::Printf(TEXT("Angebote (%d)\n%s"), ProposalRows.Num(), *FString::Join(ProposalRows, TEXT("\n")));
+	const FString Goals = GoalRows.IsEmpty() ? TEXT("Ziele: keine")
+		: FString::Printf(TEXT("Ziele (%d)\n%s"), GoalRows.Num(), *FString::Join(GoalRows, TEXT("\n")));
+	return Agreements + TEXT("\n") + Proposals + TEXT("\n") + Goals;
 }

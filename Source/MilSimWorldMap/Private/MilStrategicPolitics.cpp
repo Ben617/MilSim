@@ -195,6 +195,19 @@ FString LexToString(EMilDiplomaticAttitude Attitude)
 	}
 }
 
+FString LexToString(EMilDiplomaticProposalStatus Status)
+{
+	switch (Status)
+	{
+	case EMilDiplomaticProposalStatus::Open: return TEXT("Offen");
+	case EMilDiplomaticProposalStatus::Accepted: return TEXT("Angenommen");
+	case EMilDiplomaticProposalStatus::Rejected: return TEXT("Abgelehnt");
+	case EMilDiplomaticProposalStatus::Expired: return TEXT("Abgelaufen");
+	case EMilDiplomaticProposalStatus::Withdrawn: return TEXT("Zurueckgezogen");
+	default: return TEXT("Unbekannt");
+	}
+}
+
 FLinearColor MilDiplomaticRelationColor(const FMilDiplomaticRelationState& Relation,
 	bool bTensionOverlay)
 {

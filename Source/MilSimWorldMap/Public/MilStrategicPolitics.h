@@ -46,6 +46,16 @@ enum class EMilPoliticalGoalType : uint8
 	ReachCeasefire
 };
 
+UENUM(BlueprintType)
+enum class EMilDiplomaticProposalStatus : uint8
+{
+	Open,
+	Accepted,
+	Rejected,
+	Expired,
+	Withdrawn
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilDiplomaticRelationSeed
 {
@@ -225,6 +235,29 @@ struct MILSIMWORLDMAP_API FMilPoliticalGoalState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Progress = 0.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime DueAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticProposal
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SenderActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> RecipientActorIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName AgreementTemplateId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicAccessClause> AccessClauses;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ExpiresAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilDiplomaticProposalStatus Status = EMilDiplomaticProposalStatus::Open;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RespondingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime RespondedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MaterializedAgreementId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 USTRUCT(BlueprintType)
@@ -237,10 +270,16 @@ struct MILSIMWORLDMAP_API FMilPoliticalEvent
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EventType;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> ActorIds;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName AgreementId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ProposalId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName GoalId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Message;
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticFormalState State);
 MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticAttitude Attitude);
+MILSIMWORLDMAP_API FString LexToString(EMilDiplomaticProposalStatus Status);
 MILSIMWORLDMAP_API FLinearColor MilDiplomaticRelationColor(
 	const FMilDiplomaticRelationState& Relation, bool bTensionOverlay);

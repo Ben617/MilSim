@@ -162,6 +162,12 @@ technischen Umfang. `CanActorAccessInfrastructure` löst den Controller aus dem 
 und prüft anschließend aktive Klauseln; anerkannte Staats- oder Regionszugehörigkeit gewährt allein keinen
 Zugriff. Vertragsänderungen werden separat in `FMilDiplomaticAgreementChange` revisioniert.
 
+WK4-M5: `FMilDiplomaticProposal` trennt Verhandlung und wirksamen Vertrag. `CreateDiplomaticProposal` erzeugt
+nur ein fristgebundenes Angebot; `RespondDiplomaticProposal` materialisiert bei Annahme über dieselbe M4-
+Vertragsgrenze eine Instanz. `FMilPoliticalGoalState` hält revisionierte Akteursabsichten. Alle Mutationen und
+Zeitabläufe hängen unveränderliche `FMilPoliticalEvent`-Einträge an; die UI liest Ziele, Angebote und Ereignisse,
+besitzt aber keinen direkten Array-Schreibzugriff.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

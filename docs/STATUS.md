@@ -194,6 +194,14 @@ Duplikate, Kündigung, Human-/KI-Berechtigung, Persistenz und Negativfälle sind
 sind grün. Sichttest: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M5 –
 politische Ziele, Angebote und unveränderliche Ereignisse.
 
+**WK4-M5 abgeschlossen 2026-11-04 – Ziele, Angebote und Ereignisse:** Revisionierte Akteursziele besitzen
+Priorität, Fortschritt und Frist. Diplomatische Angebote bleiben bis zu autorisierter Annahme, Ablehnung oder
+Ablauf eigene Sessionobjekte; nur Annahme erzeugt einen Vertrag. Der strategische Zeitschritt verarbeitet Fristen
+deterministisch. Jede Aktion schreibt ein unveränderliches Ereignis mit Objektbezug, Revision und Ursache. UI,
+strenge Validierung und Persistenz sind ergänzt. Build, 5/5 WK4-Tests und 37/37 Weltkartentests sind grün.
+Sichttest: `docs/WK4_M5_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M6 – Krieg,
+Waffenstillstand und Frieden.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

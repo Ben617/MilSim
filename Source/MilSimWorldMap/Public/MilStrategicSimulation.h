@@ -174,6 +174,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticAgreementState> DiplomaticAgreements;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticAgreementChange> DiplomaticAgreementChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalGoalState> PoliticalGoals;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticProposal> DiplomaticProposals;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalEvent> PoliticalEvents;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
@@ -216,6 +217,21 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		FName ActorId, FName ObjectId,
 		bool bTransportLink, EMilTransportMode TransportMode, FName* OutAgreementId = nullptr) const;
+	bool SetPoliticalGoal(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName GoalId, EMilPoliticalGoalType Type,
+		FName TargetActorId, double Priority, double Progress, const FDateTime& DueAt,
+		const FString& Reason, FString* OutError = nullptr);
+	bool CreateDiplomaticProposal(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		FName SenderActorId, EMilStrategicControlMode RequestingMode, FName ProposalId,
+		const TArray<FName>& RecipientActorIds, FName AgreementTemplateId,
+		const TArray<FMilStrategicAccessClause>& AccessClauses, const FDateTime& ExpiresAt,
+		const FString& Reason, FString* OutError = nullptr);
+	bool RespondDiplomaticProposal(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		FName RespondingActorId, EMilStrategicControlMode RequestingMode, FName ProposalId,
+		bool bAccept, const FString& Reason, FString* OutError = nullptr);
 	bool SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
 		EMilStrategicControlMode Mode, const FString& Reason, FString* OutError = nullptr);
 	TArray<FName> GetControlledInfrastructureIds(const FMilStrategicForcePackage& Forces,
