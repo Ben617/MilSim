@@ -205,6 +205,45 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			}
 		}
 	}
+	if ((bShowAlliances || bShowAccess) && !SelectedPoliticalActorId.IsNone())
+	{
+		for (const FMilWorldMapRegion& Region : Document.Regions)
+		{
+			if (!VisibleRegions.Contains(Region.Id) || !MilSim::WorldMap::Tools::ShouldDraw(Region, DetailLevel)) continue;
+			const FName* RegionActorId = ActorByStateId.Find(Region.StateId);
+			if (!RegionActorId) continue;
+			bool bHighlighted = false;
+			for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+			{
+				if (!Agreement.bActive) continue;
+				if (bShowAlliances && Agreement.TemplateId == TEXT("agreement-template:alliance")
+					&& Agreement.SignatoryActorIds.Contains(SelectedPoliticalActorId)
+					&& Agreement.SignatoryActorIds.Contains(*RegionActorId)) bHighlighted = true;
+				if (bShowAccess)
+				{
+					for (const FMilStrategicAccessClause& Clause : Agreement.AccessClauses)
+					{
+						if (Clause.BeneficiaryActorId == SelectedPoliticalActorId
+							&& Clause.GrantingActorId == *RegionActorId
+							&& (Clause.StateIds.IsEmpty() || Clause.StateIds.Contains(Region.StateId))
+							&& (Clause.RegionIds.IsEmpty() || Clause.RegionIds.Contains(Region.Id)))
+							bHighlighted = true;
+					}
+				}
+			}
+			if (!bHighlighted) continue;
+			for (int32 PolygonIndex = 0; PolygonIndex < Region.PolygonCount(); ++PolygonIndex)
+			{
+				const TArray<FMilGeoCoordinate>* Outer = Region.OuterRing(PolygonIndex);
+				if (!Outer) continue;
+				const TArray<FVector2D> Points = ViewTransform.ProjectClosedBoundary(*Outer, ViewSize);
+				if (!Points.IsEmpty()) FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 4,
+					AllottedGeometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+					bShowAccess ? FLinearColor(0.2f, 0.85f, 0.48f, 1.f)
+						: FLinearColor(0.2f, 0.72f, 0.95f, 1.f), true, 8.f);
+			}
+		}
+	}
 
 	if (bShowAdministrativeBoundaries)
 	{
@@ -581,6 +620,7 @@ void SMilWorldMapView::SetPoliticalData(const FMilStrategicForcePackage& Forces,
 			ActorByStateId.Add(Actor.StateId, Actor.Id);
 	}
 	DiplomaticRelations = Session.DiplomaticRelations;
+	DiplomaticAgreements = Session.DiplomaticAgreements;
 	SelectedPoliticalActorId = SelectedActorId;
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
@@ -628,10 +668,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				EMilStrategicControlMode::Human, TEXT("actor:state:de"),
 				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Wary,
 				true, 0.25, 0.75, 0.65, TEXT("Fiktive WK4-M3 Uebungslage"), &RelationError);
+			FMilStrategicAccessClause AccessClause;
+			AccessClause.GrantingActorId = TEXT("actor:state:de");
+			AccessClause.BeneficiaryActorId = TEXT("actor:exercise:blue");
+			AccessClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+			AccessClause.Purpose = TEXT("Fiktive WK4-M4 Uebungslage");
+			Session.ActivateDiplomaticAgreement(Document, ForcePackage, PoliticsPackage,
+				TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+				TEXT("agreement:fictional:blue-de-access"), TEXT("agreement-template:military-access"),
+				{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {AccessClause}, FDateTime(),
+				TEXT("Fiktiver militaerischer Zugang fuer WK4-M4"), &RelationError);
 		}
 		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M3: revisionierte Beziehungen; %d Overlays rechts; %d fiktive Beziehungen."),
-				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticRelations.Num())
+			? FString::Printf(TEXT("WK4-M4: revisionierte Vertraege und Zugang; %d Overlays; %d Beziehungen, %d Vertraege."),
+				FMilWorldMapWorkspaceLayout::RightOverlayOrder().Num(), Session.DiplomaticRelations.Num(),
+				Session.DiplomaticAgreements.Num())
 			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else
@@ -750,7 +801,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 									Actor ? *Actor->DisplayName : *SelectedActorId.ToString(),
 									ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"),
 									bPoliticsPackageLoaded ? TEXT("fiktive Ausgangslage") : TEXT("nicht geladen"),
-									*PoliticalRelationsText()));
+									*(PoliticalRelationsText() + TEXT("\n\n") + PoliticalAgreementsText())));
 							})
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
@@ -1203,4 +1254,24 @@ FString SMilWorldMap::PoliticalRelationsText() const
 	}
 	Rows.Sort();
 	return FString::Printf(TEXT("Beziehungsmatrix (%d)\n%s"), Rows.Num(), *FString::Join(Rows, TEXT("\n")));
+}
+
+FString SMilWorldMap::PoliticalAgreementsText() const
+{
+	TArray<FString> Rows;
+	for (const FMilDiplomaticAgreementState& Agreement : Session.DiplomaticAgreements)
+	{
+		if (!Agreement.SignatoryActorIds.Contains(SelectedActorId)) continue;
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = PoliticsPackage.AgreementTemplates.FindByPredicate(
+			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Agreement.TemplateId;
+			});
+		Rows.Add(FString::Printf(TEXT("%s: %s · r%d"),
+			AgreementTemplate ? *AgreementTemplate->DisplayName : *Agreement.TemplateId.ToString(),
+			Agreement.bActive ? TEXT("aktiv") : TEXT("beendet"), Agreement.Revision));
+	}
+	Rows.Sort();
+	return Rows.IsEmpty() ? TEXT("Vertraege: keine")
+		: FString::Printf(TEXT("Vertraege (%d)\n%s"), Rows.Num(), *FString::Join(Rows, TEXT("\n")));
 }

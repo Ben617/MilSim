@@ -168,6 +168,22 @@ struct MILSIMWORLDMAP_API FMilDiplomaticRelationChange
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicAccessClause
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName GrantingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BeneficiaryActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> StateIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> RegionIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> InfrastructureNodeIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<EMilStrategicDomain> AllowedDomains;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<EMilTransportMode> AllowedTransportModes;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Purpose;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicEchelon MaximumEchelon = EMilStrategicEchelon::Division;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilDiplomaticAgreementState
 {
 	GENERATED_BODY()
@@ -179,6 +195,22 @@ struct MILSIMWORLDMAP_API FMilDiplomaticAgreementState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bActive = true;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicAccessClause> AccessClauses;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilDiplomaticAgreementChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName AgreementId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bActive = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 USTRUCT(BlueprintType)

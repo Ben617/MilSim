@@ -222,3 +222,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Sessionzustand, Revisionsvalidator und beide politischen Overlays gemeinsam übernehmen.
   Overlayfarben bleiben aus der Beziehungsmatrix abgeleitet; keine Verwaltungsgeometrie oder Unreal-Binärassets
   als politische Beziehung speichern.
+
+## 2026-11-04 – WK4-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Verträge, Zugangsklauseln, Berechtigungsprüfung, Overlaykonturen und Tests sind reine C++-/Slate-
+  und Markdown-Änderungen.
+- **Merge-Hinweis:** Vertragszustand, Revisionshistorie und Zugangsklauseln gemeinsam übernehmen. Zugriff immer
+  gegen `InfrastructureStates.ControllerStateId` prüfen; keine Verwaltungsgeometrie und kein `.uasset` als
+  Zugangsrecht speichern.

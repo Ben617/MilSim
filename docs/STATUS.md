@@ -185,6 +185,15 @@ Die linke Beziehungsmatrix sowie die rechten Beziehungs- und Spannungsoverlays l
 35/35 Weltkartentests sind grün. Sichttest: `docs/WK4_M3_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
 Schritt: WK4-M4 – Verträge und Zugangsrechte.
 
+**WK4-M4 abgeschlossen 2026-11-04 – Verträge und Zugangsrechte:** Revisionierte Verträge unterstützen Bündnis,
+Nichtangriff, Neutralität, militärischen Zugang und Durchmarsch. Klauseln begrenzen Raum, Domäne, Verkehrsart,
+Zweck und Verbandsebene. Die zentrale Zugangsprüfung verwendet den aktuellen Infrastruktur-Controller; ein
+Kontrollwechsel ändert die Berechtigung, ohne Vertrag oder Verwaltungsgrenze umzuschreiben. Aktivierung,
+Duplikate, Kündigung, Human-/KI-Berechtigung, Persistenz und Negativfälle sind geprüft. Build, 4/4 WK4-Tests und
+36/36 Weltkartentests
+sind grün. Sichttest: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M5 –
+politische Ziele, Angebote und unveränderliche Ereignisse.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

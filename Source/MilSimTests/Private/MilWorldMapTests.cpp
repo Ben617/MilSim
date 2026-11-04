@@ -1552,6 +1552,110 @@ bool FMilWorldMapDiplomaticRelationsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapDiplomaticAgreementsTest,
+	"MilSim.WorldMap.WK4.AgreementsAndAccess",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapDiplomaticAgreementsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	Session.InitializeFormationsFromPackage(Map, Forces);
+	Session.InitializePoliticsFromPackage(Politics);
+	Session.SetActorControlMode(Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("WK4-M4 Test"), &Error);
+	const TArray<FName> GermanNodes = Session.GetControlledInfrastructureIds(
+		Forces, TEXT("actor:state:de"), false);
+	if (GermanNodes.IsEmpty() || Map.TransportLinks.IsEmpty())
+	{
+		AddError(TEXT("M4-Test benoetigt deutschen Infrastrukturknoten und Verkehrsverbindung"));
+		return true;
+	}
+	FMilStrategicAccessClause Access;
+	Access.GrantingActorId = TEXT("actor:state:de");
+	Access.BeneficiaryActorId = TEXT("actor:exercise:blue");
+	Access.AllowedDomains.Add(EMilStrategicDomain::Land);
+	Access.Purpose = TEXT("Fiktiver Testzugang");
+	TestTrue(FString::Printf(TEXT("militaerischer Zugang wird revisioniert aktiviert: %s"), *Error),
+		Session.ActivateDiplomaticAgreement(Map, Forces, Politics, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("agreement:test:blue-de-access"),
+			TEXT("agreement-template:military-access"),
+			{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {Access}, FDateTime(),
+			TEXT("Beide Testakteure stimmen zu"), &Error));
+	FName AuthorizingAgreement;
+	TestTrue(TEXT("Zugang gilt fuer aktuell deutsch kontrollierten Knoten"),
+		Session.CanActorAccessInfrastructure(Map, Forces, Politics, TEXT("actor:exercise:blue"),
+			GermanNodes[0], false, EMilTransportMode::Road, &AuthorizingAgreement)
+		&& AuthorizingAgreement == TEXT("agreement:test:blue-de-access"));
+	const FMilInfrastructureStatus* GermanStatus = Session.FindInfrastructureStatus(GermanNodes[0], false);
+	TestTrue(TEXT("Kontrollwechsel fuer Test wird gesetzt"), GermanStatus && Session.SetInfrastructureCondition(
+		Map, GermanNodes[0], false, GermanStatus->Condition, GermanStatus->RemainingCapacityFactor,
+		GermanStatus->RestorationHours, TEXT("WK4-M4 Kontrollwechsel"), TEXT("state:fr")));
+	TestFalse(TEXT("Zugang folgt tatsaechlicher Kontrolle statt Verwaltungsgrenze"),
+		Session.CanActorAccessInfrastructure(Map, Forces, Politics, TEXT("actor:exercise:blue"),
+			GermanNodes[0], false, EMilTransportMode::Road));
+
+	const FMilTransportLink& Link = Map.TransportLinks[0];
+	TestTrue(TEXT("Verbindung erhaelt fiktive deutsche Kontrolle"), Session.SetInfrastructureCondition(
+		Map, Link.Id, true, EMilInfrastructureCondition::Intact, 1.0, 0.0,
+		TEXT("WK4-M4 Transitpruefung"), TEXT("state:de")));
+	FMilStrategicAccessClause Transit = Access;
+	Transit.AllowedTransportModes.Add(EMilTransportMode::Road);
+	TestTrue(TEXT("Durchmarschvertrag wird aktiviert"), Session.ActivateDiplomaticAgreement(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:test:blue-de-transit"), TEXT("agreement-template:transit"),
+		{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {Transit}, FDateTime(),
+		TEXT("Fiktiver Strassentransit"), &Error));
+	TestTrue(TEXT("Strassentransit ist erlaubt"), Session.CanActorAccessInfrastructure(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), Link.Id, true, EMilTransportMode::Road));
+	TestFalse(TEXT("nicht vereinbarter Bahntransit bleibt gesperrt"), Session.CanActorAccessInfrastructure(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), Link.Id, true, EMilTransportMode::Rail));
+	TestFalse(TEXT("doppelter aktiver Vertrag wird abgelehnt"), Session.ActivateDiplomaticAgreement(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:test:duplicate"), TEXT("agreement-template:transit"),
+		{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {Transit}, FDateTime(),
+		TEXT("Duplikat"), &Error));
+	TestFalse(TEXT("Observer kann Vertrag nicht kuendigen"), Session.TerminateDiplomaticAgreement(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Observer,
+		TEXT("agreement:test:blue-de-transit"), TEXT("Nicht autorisiert"), &Error));
+	TestTrue(TEXT("Human-Unterzeichner kann Vertrag revisioniert kuendigen"),
+		Session.TerminateDiplomaticAgreement(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("agreement:test:blue-de-transit"),
+			TEXT("Fiktives Testende"), &Error));
+	TestFalse(TEXT("beendeter Transit gewaehrt keinen Zugriff"), Session.CanActorAccessInfrastructure(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), Link.Id, true, EMilTransportMode::Road));
+	TestTrue(TEXT("Vertragshistorie enthaelt Aktivierung und Kuendigung"),
+		Session.DiplomaticAgreementChanges.Num() == 3
+		&& Session.DiplomaticAgreementChanges.Last().Revision == 2
+		&& !Session.DiplomaticAgreementChanges.Last().bActive);
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("Vertraege werden serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("Vertraege und Zugang bestehen strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	Broken.DiplomaticAgreements[0].AccessClauses[0].InfrastructureNodeIds.Add(TEXT("node:unknown"));
+	Errors.Reset();
+	TestFalse(TEXT("unbekannter Zugangsknoten wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

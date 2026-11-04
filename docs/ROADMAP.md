@@ -229,6 +229,11 @@ Anforderungen revisionieren Friedens-/Konfliktlage, Haltung und bekannte Kennzah
 die lückenlose Historie. Beziehungsmatrix und Kartenkonturen verwenden denselben Sessionzustand, ohne
 Verwaltungsgrenzen zu verändern. Als Nächstes folgt WK4-M4 „Verträge und Zugangsrechte“.
 
+**Umsetzung 2026-11-04:** WK4-M4 „Verträge und Zugangsrechte“ ist abgeschlossen. Revisionierte Bündnis-,
+Neutralitäts-, Nichtangriffs-, Zugangs- und Durchmarschverträge besitzen geprüfte Klauseln und Laufzeiten.
+Zugriff folgt der tatsächlichen Infrastrukturkontrolle statt der Verwaltungsgrenze. Als Nächstes folgt WK4-M5
+„Ziele, Angebote und Ereignisse“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

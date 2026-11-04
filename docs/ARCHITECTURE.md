@@ -156,6 +156,12 @@ M3 begrenzten Zustandsautomaten. Der aktuelle Matrixeintrag und die append-only
 Eintrag aus Paket-Seed und Historie. `SMilWorldMapView` erhält nur Kopien von Akteursabbildung und
 Beziehungsmatrix; Beziehung und Spannung sind reine abgeleitete Konturoverlays auf vorhandenen Regionen.
 
+WK4-M4: `FMilDiplomaticAgreementState` hält nur dynamische Vertragsinstanzen und referenziert weiterhin die
+statische Paketvorlage. `FMilStrategicAccessClause` beschreibt gewährenden/berechtigten Akteur und räumlich-
+technischen Umfang. `CanActorAccessInfrastructure` löst den Controller aus dem Session-Infrastrukturzustand auf
+und prüft anschließend aktive Klauseln; anerkannte Staats- oder Regionszugehörigkeit gewährt allein keinen
+Zugriff. Vertragsänderungen werden separat in `FMilDiplomaticAgreementChange` revisioniert.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

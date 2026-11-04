@@ -76,6 +76,7 @@ private:
 	TArray<FMilStrategicFormation> Formations;
 	TArray<FMilInfrastructureStatus> InfrastructureStates;
 	TArray<FMilDiplomaticRelationState> DiplomaticRelations;
+	TArray<FMilDiplomaticAgreementState> DiplomaticAgreements;
 	TMap<FName, FName> ActorByStateId;
 	FName SelectedPoliticalActorId;
 	bool bPanning = false;
@@ -153,5 +154,6 @@ private:
 	void RunTechnicalController();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
+	FString PoliticalAgreementsText() const;
 	FString SessionFilePath() const;
 };

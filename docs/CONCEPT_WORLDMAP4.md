@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP4.md – WK4: Internationales Politiksystem
 
-Stand: 2026-11-03. Status: **WK4-M1 bis WK4-M3 umgesetzt**. Grundlage sind
+Stand: 2026-11-04. Status: **WK4-M1 bis WK4-M4 umgesetzt**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.3, der abgeschlossene WK3-Stand und die Layoutvorgabe des Benutzers vom
 2026-11-03.
 
@@ -309,7 +309,7 @@ Ereignisse und feste politische Intervalle.
 | **WK4-M1 Politischer Datenvertrag und Migration – umgesetzt 2026-11-03** | Politikpaket, stabile IDs, Beziehungen, Verträge, Ziele, Ereignisse und Sessionformat 8 | synthetisches Paket; vollständige Validierung; verlustfreie WK3-Migration |
 | **WK4-M2 Vertikale Politik-/Militär-Oberfläche – umgesetzt 2026-11-03** | Politik und Militär links übereinander, Overlays rechts senkrecht, gemeinsame Akteursauswahl | Layout bei großem/kleinem Fenster; keine Zustandsänderung durch Overlaysteuerung |
 | **WK4-M3 Beziehungen und Spannungen – umgesetzt 2026-11-03** | formale Friedens-/Konfliktlage, Haltung, Vertrauen, Spannung, Bedrohung und Revision | gültige Übergänge; Beziehungsmatrix und Kartenoverlay stimmen überein |
-| **WK4-M4 Verträge und Zugangsrechte** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Angebot bis Kündigung; Routenabschnitte prüfen tatsächliche Berechtigung |
+| **WK4-M4 Verträge und Zugangsrechte – umgesetzt 2026-11-04** | Bündnis, Nichtangriff, Neutralität, Zugang und Durchmarsch mit Klauseln und Laufzeit | Aktivierung bis Kündigung; Infrastrukturabschnitte prüfen tatsächliche Berechtigung |
 | **WK4-M5 Ziele, Angebote und Ereignisse** | politische Ziele, priorisierte Interessen, offene Verhandlungen und unveränderliche Historie | Fristen und Antworten; nachvollziehbarer Roundtrip |
 | **WK4-M6 Krieg, Waffenstillstand und Frieden** | explizite politische Zustandswechsel ohne vorgezogene Gefechtssimulation | Vertragskonflikte verhindert; Ereignis- und Revisionskette vollständig |
 | **WK4-M7 Deterministische politische KI** | gestaffelte, erklärbare Bewertung und begrenzte politische Entscheidungen | identischer Zustand erzeugt identische Entscheidungen; keine versteckte Kampfhandlung |
@@ -387,3 +387,21 @@ Sessionzustand ab. Es entstehen keine politischen Polygone, Hexfelder oder Ände
 Build, 3/3 gezielte WK4-Tests und 35/35 Weltkartentests sind grün. Manuelle Abnahme:
 `docs/WK4_M3_SIGHT_TEST.md`. Keine Binärassets wurden geändert. Als Nächstes folgt WK4-M4 „Verträge und
 Zugangsrechte“.
+
+### 17.4 WK4-M4 – Verträge und Zugangsrechte
+
+Aktive Verträge referenzieren eine Paketvorlage, mindestens zwei eindeutige Unterzeichner, Beginn/Ende,
+Zugangsklauseln und eine append-only Revisionshistorie. Aktivierung und Kündigung prüfen die tatsächliche
+`Human`-/`AI`-Steuerung eines Unterzeichners, Vorlage, Laufzeit, doppelte Verträge, Raumreferenzen und Ursache.
+Bündnis, Nichtangriff und Neutralität bleiben eigenständige Verträge; militärischer Zugang und Durchmarsch
+verwenden `FMilStrategicAccessClause` mit gewährenden/berechtigten Akteuren, Staaten, Regionen, Knoten, Domänen,
+Verkehrsarten, Zweck und maximaler Verbandsebene.
+
+`CanActorAccessInfrastructure` ermittelt zuerst den aktuellen Controller des Knotens oder Verkehrsabschnitts.
+Nur ein aktiver Vertrag des tatsächlichen Controllers kann danach Zugriff gewähren. Wechselt die Kontrolle,
+erlischt die räumliche Wirkung sofort, ohne den Vertrag oder die Verwaltungsgeometrie zu verändern. Der linke
+Politikbereich zeigt Verträge und Revisionen; Bündnis- und Zugangsoverlay leiten Konturen aus denselben
+Sessionobjekten ab.
+
+Build, 4/4 WK4-Tests und 36/36 Weltkartentests sind grün. Manuelle Abnahme: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets wurden
+geändert. Als Nächstes folgt WK4-M5 „Ziele, Angebote und Ereignisse“.

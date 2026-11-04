@@ -153,6 +153,7 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 	DiplomaticRelations.Reset();
 	DiplomaticRelationChanges.Reset();
 	DiplomaticAgreements.Reset();
+	DiplomaticAgreementChanges.Reset();
 	PoliticalGoals.Reset();
 	PoliticalEvents.Reset();
 	if (Map.InfrastructureNodes.IsEmpty()) return;
@@ -250,6 +251,7 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	DiplomaticRelations.Reset();
 	DiplomaticRelationChanges.Reset();
 	DiplomaticAgreements.Reset();
+	DiplomaticAgreementChanges.Reset();
 	PoliticalGoals.Reset();
 	PoliticalEvents.Reset();
 	for (const FMilDiplomaticRelationSeed& Seed : Politics.RelationSeeds)
@@ -683,27 +685,68 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 				*Change.RelationId.ToString()));
 	}
 	TSet<FName> AgreementIds;
+	TSet<FString> ActiveAgreementKeys;
 	for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
 	{
-		const bool bTemplateKnown = Politics.AgreementTemplates.ContainsByPredicate(
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
 			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
 			{
 				return Candidate.Id == Agreement.TemplateId;
 			});
 		TSet<FName> Signatories;
 		bool bSignatoriesValid = Agreement.SignatoryActorIds.Num() >= 2;
+		TArray<FString> SortedSignatories;
 		for (FName ActorId : Agreement.SignatoryActorIds)
 		{
 			bSignatoriesValid &= Forces.FindActor(ActorId) && !Signatories.Contains(ActorId);
 			Signatories.Add(ActorId);
+			SortedSignatories.Add(ActorId.ToString());
 		}
-		if (Agreement.Id.IsNone() || AgreementIds.Contains(Agreement.Id) || !bTemplateKnown
+		SortedSignatories.Sort();
+		const FString ActiveKey = Agreement.TemplateId.ToString() + TEXT(":")
+			+ FString::Join(SortedSignatories, TEXT("|"));
+		bool bClausesValid = true;
+		for (const FMilStrategicAccessClause& Clause : Agreement.AccessClauses)
+		{
+			bClausesValid &= AgreementTemplate && (AgreementTemplate->bAllowsMilitaryAccess
+				|| AgreementTemplate->bAllowsTransit)
+				&& Clause.GrantingActorId != Clause.BeneficiaryActorId
+				&& Signatories.Contains(Clause.GrantingActorId)
+				&& Signatories.Contains(Clause.BeneficiaryActorId);
+			for (FName StateId : Clause.StateIds) bClausesValid &= Map.FindState(StateId) != nullptr;
+			for (FName RegionId : Clause.RegionIds) bClausesValid &= Map.FindRegion(RegionId) != nullptr;
+			for (FName NodeId : Clause.InfrastructureNodeIds) bClausesValid &= Map.FindNode(NodeId) != nullptr;
+		}
+		if (Agreement.Id.IsNone() || AgreementIds.Contains(Agreement.Id) || !AgreementTemplate
 			|| !bSignatoriesValid || Agreement.StartsAt.GetTicks() <= 0 || Agreement.Revision < 1
-			|| (Agreement.EndsAt.GetTicks() > 0 && Agreement.EndsAt < Agreement.StartsAt))
+			|| Agreement.ChangedAt.GetTicks() <= 0 || Agreement.ChangeReason.IsEmpty() || !bClausesValid
+			|| (Agreement.EndsAt.GetTicks() > 0 && Agreement.EndsAt < Agreement.StartsAt)
+			|| (Agreement.bActive && ActiveAgreementKeys.Contains(ActiveKey)))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiger politischer Vertrag: %s"), *Agreement.Id.ToString()));
 		}
 		AgreementIds.Add(Agreement.Id);
+		if (Agreement.bActive) ActiveAgreementKeys.Add(ActiveKey);
+		int32 ExpectedRevision = 1;
+		for (const FMilDiplomaticAgreementChange& Change : DiplomaticAgreementChanges)
+		{
+			if (Change.AgreementId != Agreement.Id) continue;
+			if (Change.Revision != ExpectedRevision || !Signatories.Contains(Change.RequestingActorId)
+				|| Change.ChangedAt.GetTicks() <= 0 || Change.Reason.IsEmpty()
+				|| (ExpectedRevision > 1 && Change.bActive))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Ungueltige Vertragsrevision fuer %s"), *Agreement.Id.ToString()));
+			}
+			++ExpectedRevision;
+		}
+		if (Agreement.Revision != ExpectedRevision - 1)
+			OutErrors.Add(FString::Printf(TEXT("Vertragszustand und Historie weichen ab: %s"), *Agreement.Id.ToString()));
+	}
+	for (const FMilDiplomaticAgreementChange& Change : DiplomaticAgreementChanges)
+	{
+		if (!AgreementIds.Contains(Change.AgreementId))
+			OutErrors.Add(FString::Printf(TEXT("Vertragsrevision verweist auf unbekannten Vertrag: %s"),
+				*Change.AgreementId.ToString()));
 	}
 	TSet<FName> GoalIds;
 	for (const FMilPoliticalGoalState& Goal : PoliticalGoals)
@@ -827,6 +870,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		DiplomaticRelations.Reset();
 		DiplomaticRelationChanges.Reset();
 		DiplomaticAgreements.Reset();
+		DiplomaticAgreementChanges.Reset();
 		PoliticalGoals.Reset();
 		PoliticalEvents.Reset();
 		if (Politics) InitializePoliticsFromPackage(*Politics);
@@ -933,6 +977,174 @@ bool FMilWorldMapSession::UpdateDiplomaticRelation(const FMilStrategicForcePacka
 	Relation->ChangedAt = Change.ChangedAt;
 	Relation->ChangeReason = Change.Reason;
 	return true;
+}
+
+bool FMilWorldMapSession::ActivateDiplomaticAgreement(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName AgreementId,
+	FName TemplateId, const TArray<FName>& SignatoryActorIds,
+	const TArray<FMilStrategicAccessClause>& AccessClauses, const FDateTime& EndsAt,
+	const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	const FMilStrategicActorState* RequestingState = FindActorState(RequestingActorId);
+	if ((RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !RequestingState || RequestingState->ControlMode != RequestingMode)
+		return Fail(TEXT("Nur passend gesteuerte Human- oder KI-Akteure duerfen Vertraege aktivieren"));
+	if (AgreementId.IsNone() || DiplomaticAgreements.ContainsByPredicate(
+		[AgreementId](const FMilDiplomaticAgreementState& Candidate) { return Candidate.Id == AgreementId; }))
+		return Fail(TEXT("Vertrags-ID fehlt oder ist bereits vergeben"));
+	const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+		[TemplateId](const FMilPoliticalAgreementTemplate& Candidate) { return Candidate.Id == TemplateId; });
+	if (!AgreementTemplate) return Fail(TEXT("Unbekannte Vertragsvorlage"));
+	TSet<FName> Signatories;
+	for (FName ActorId : SignatoryActorIds)
+	{
+		if (!Forces.FindActor(ActorId) || Signatories.Contains(ActorId))
+			return Fail(TEXT("Vertrag besitzt unbekannte oder doppelte Unterzeichner"));
+		Signatories.Add(ActorId);
+	}
+	if (Signatories.Num() < 2 || !Signatories.Contains(RequestingActorId))
+		return Fail(TEXT("Vertrag benoetigt mindestens zwei Unterzeichner einschließlich des anfordernden Akteurs"));
+	if (EndsAt.GetTicks() > 0 && EndsAt <= CurrentTime)
+		return Fail(TEXT("Vertragsende muss nach dem Sitzungszeitpunkt liegen"));
+	if (Reason.TrimStartAndEnd().IsEmpty()) return Fail(TEXT("Vertragsaktivierung benoetigt eine Begruendung"));
+	for (const FMilDiplomaticAgreementState& Existing : DiplomaticAgreements)
+	{
+		if (!Existing.bActive || Existing.TemplateId != TemplateId
+			|| Existing.SignatoryActorIds.Num() != SignatoryActorIds.Num()) continue;
+		bool bSameSignatories = true;
+		for (FName ActorId : SignatoryActorIds) bSameSignatories &= Existing.SignatoryActorIds.Contains(ActorId);
+		if (bSameSignatories) return Fail(TEXT("Gleichartiger Vertrag zwischen denselben Akteuren ist bereits aktiv"));
+	}
+	for (const FMilStrategicAccessClause& Clause : AccessClauses)
+	{
+		if ((!AgreementTemplate->bAllowsMilitaryAccess && !AgreementTemplate->bAllowsTransit)
+			|| Clause.GrantingActorId == Clause.BeneficiaryActorId
+			|| !Signatories.Contains(Clause.GrantingActorId)
+			|| !Signatories.Contains(Clause.BeneficiaryActorId))
+			return Fail(TEXT("Zugangsklausel passt nicht zu Vorlage oder Unterzeichnern"));
+		for (FName StateId : Clause.StateIds) if (!Map.FindState(StateId)) return Fail(TEXT("Unbekannter Staat in Zugangsklausel"));
+		for (FName RegionId : Clause.RegionIds) if (!Map.FindRegion(RegionId)) return Fail(TEXT("Unbekannte Region in Zugangsklausel"));
+		for (FName NodeId : Clause.InfrastructureNodeIds) if (!Map.FindNode(NodeId)) return Fail(TEXT("Unbekannter Knoten in Zugangsklausel"));
+	}
+
+	FMilDiplomaticAgreementState& Agreement = DiplomaticAgreements.AddDefaulted_GetRef();
+	Agreement.Id = AgreementId;
+	Agreement.TemplateId = TemplateId;
+	Agreement.SignatoryActorIds = SignatoryActorIds;
+	Agreement.StartsAt = CurrentTime;
+	Agreement.EndsAt = EndsAt;
+	Agreement.bActive = true;
+	Agreement.Revision = 1;
+	Agreement.AccessClauses = AccessClauses;
+	Agreement.ChangedAt = CurrentTime;
+	Agreement.ChangeReason = Reason.TrimStartAndEnd();
+	FMilDiplomaticAgreementChange& Change = DiplomaticAgreementChanges.AddDefaulted_GetRef();
+	Change.AgreementId = Agreement.Id;
+	Change.Revision = 1;
+	Change.RequestingActorId = RequestingActorId;
+	Change.bActive = true;
+	Change.ChangedAt = CurrentTime;
+	Change.Reason = Agreement.ChangeReason;
+	return true;
+}
+
+bool FMilWorldMapSession::TerminateDiplomaticAgreement(const FMilStrategicForcePackage& Forces,
+	FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName AgreementId,
+	const FString& Reason, FString* OutError)
+{
+	FMilDiplomaticAgreementState* Agreement = DiplomaticAgreements.FindByPredicate(
+		[AgreementId](const FMilDiplomaticAgreementState& Candidate) { return Candidate.Id == AgreementId; });
+	const FMilStrategicActorState* RequestingState = FindActorState(RequestingActorId);
+	if (!Agreement || !Agreement->bActive || !Forces.FindActor(RequestingActorId)
+		|| !Agreement->SignatoryActorIds.Contains(RequestingActorId))
+	{
+		if (OutError) *OutError = TEXT("Aktiver Vertrag oder berechtigter Unterzeichner fehlt");
+		return false;
+	}
+	if ((RequestingMode != EMilStrategicControlMode::Human && RequestingMode != EMilStrategicControlMode::AI)
+		|| !RequestingState || RequestingState->ControlMode != RequestingMode
+		|| Reason.TrimStartAndEnd().IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("Steuerungsart oder Begruendung fuer Vertragsbeendigung ist ungueltig");
+		return false;
+	}
+	Agreement->bActive = false;
+	Agreement->EndsAt = CurrentTime;
+	++Agreement->Revision;
+	Agreement->ChangedAt = CurrentTime;
+	Agreement->ChangeReason = Reason.TrimStartAndEnd();
+	FMilDiplomaticAgreementChange& Change = DiplomaticAgreementChanges.AddDefaulted_GetRef();
+	Change.AgreementId = Agreement->Id;
+	Change.Revision = Agreement->Revision;
+	Change.RequestingActorId = RequestingActorId;
+	Change.bActive = false;
+	Change.ChangedAt = CurrentTime;
+	Change.Reason = Agreement->ChangeReason;
+	return true;
+}
+
+bool FMilWorldMapSession::CanActorAccessInfrastructure(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	FName ActorId, FName ObjectId, bool bTransportLink, EMilTransportMode TransportMode,
+	FName* OutAgreementId) const
+{
+	if (OutAgreementId) *OutAgreementId = NAME_None;
+	const FMilStrategicActorDefinition* Beneficiary = Forces.FindActor(ActorId);
+	const FMilInfrastructureStatus* Status = FindInfrastructureStatus(ObjectId, bTransportLink);
+	if (!Beneficiary || !Status || Status->ControllerStateId.IsNone()) return false;
+	if (Beneficiary->StateId == Status->ControllerStateId) return true;
+	const FMilStrategicActorDefinition* Controller = Forces.Actors.FindByPredicate([Status](
+		const FMilStrategicActorDefinition& Candidate) { return Candidate.StateId == Status->ControllerStateId; });
+	if (!Controller) return false;
+	FName ObjectRegionId = NAME_None;
+	FName ObjectStateId = NAME_None;
+	if (bTransportLink)
+	{
+		const FMilTransportLink* Link = Map.TransportLinks.FindByPredicate([ObjectId](const FMilTransportLink& Candidate)
+		{
+			return Candidate.Id == ObjectId;
+		});
+		const FMilInfrastructureNode* Node = Link ? Map.FindNode(Link->FromNodeId) : nullptr;
+		const FMilWorldMapRegion* Region = Node ? Map.FindRegion(Node->RegionId) : nullptr;
+		if (Region) { ObjectRegionId = Region->Id; ObjectStateId = Region->StateId; }
+	}
+	else
+	{
+		const FMilInfrastructureNode* Node = Map.FindNode(ObjectId);
+		const FMilWorldMapRegion* Region = Node ? Map.FindRegion(Node->RegionId) : nullptr;
+		if (Region) { ObjectRegionId = Region->Id; ObjectStateId = Region->StateId; }
+	}
+	for (const FMilDiplomaticAgreementState& Agreement : DiplomaticAgreements)
+	{
+		if (!Agreement.bActive || Agreement.StartsAt > CurrentTime
+			|| (Agreement.EndsAt.GetTicks() > 0 && Agreement.EndsAt <= CurrentTime)) continue;
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate) { return Candidate.Id == Agreement.TemplateId; });
+		if (!AgreementTemplate) continue;
+		for (const FMilStrategicAccessClause& Clause : Agreement.AccessClauses)
+		{
+			if (Clause.GrantingActorId != Controller->Id || Clause.BeneficiaryActorId != ActorId
+				|| (!Clause.AllowedDomains.IsEmpty() && !Clause.AllowedDomains.Contains(EMilStrategicDomain::Land))) continue;
+			if (bTransportLink && (!AgreementTemplate->bAllowsTransit
+				|| (!Clause.AllowedTransportModes.IsEmpty() && !Clause.AllowedTransportModes.Contains(TransportMode)))) continue;
+			if (!bTransportLink && !AgreementTemplate->bAllowsMilitaryAccess) continue;
+			const bool bGlobalScope = Clause.StateIds.IsEmpty() && Clause.RegionIds.IsEmpty()
+				&& Clause.InfrastructureNodeIds.IsEmpty();
+			const bool bInScope = bGlobalScope || Clause.StateIds.Contains(ObjectStateId)
+				|| Clause.RegionIds.Contains(ObjectRegionId)
+				|| (!bTransportLink && Clause.InfrastructureNodeIds.Contains(ObjectId));
+			if (!bInScope) continue;
+			if (OutAgreementId) *OutAgreementId = Agreement.Id;
+			return true;
+		}
+	}
+	return false;
 }
 
 bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& Forces, FName ActorId,
