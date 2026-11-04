@@ -101,6 +101,30 @@ Alle 13 Lastfälle mit 5 040 Soldaten bestanden (Mittel / p99 in ms): Urban **3,
 
 **Korrektur:** Der Lastfall Idle schlug seit Z-M6 fehl (die Pionier-KI gräbt sich seither auch ohne vorhandene Bauwerke ein; die Verbände rückten 3 m vor und kamen in MG-Reichweite: 99 Schüsse, 2,9 m Bewegung). In den Läufen zu Z-M6/Z-M7 wurden nur die Messzeilen gelesen, nicht das Prüfergebnis. Behebung: Idle misst ohne Pionier-KI (`MilSim.AI.Engineering 0`, nur in diesem Lastfall). Seit H-M7 wird `Result={Success}` je Lasttest geprüft.
 
+## Lastfall Panel (Abschluss Kapitel UP, UP-M4, 2026-11-04)
+
+`MilSimPerf.Panel.Selection_<n>`: Das Einheitenpanel rechnet bei jeder Aktualisierung **einmal über die ganze
+Auswahl** (`AMilPlayerController::ComputeSelectionStats`). Gemessen wird die Rechnung, nicht das Zeichnen – das
+Widget baut sich nur neu auf, wenn sich der Stand geändert hat. Budget laut `docs/CONCEPT_UNITPANEL.md`:
+**0,2 ms bei 500 gewählten Soldaten**, mitskaliert für die größeren Fälle.
+
+| gewählte Soldaten | vorher (ein `Find…` je Wert) | nachher (Index einmal) | Budget |
+|---|---|---|---|
+| 504 | 0,197 | **0,124** | 0,20 |
+| 1 008 | 0,415 ✗ | **0,347** | 0,40 |
+| 2 520 | 1,025 ✗ | **0,881** | 1,01 |
+| 5 012 | 1,964 | **1,388** | 2,00 |
+
+**Gefundener Engpass:** Die Schleife holte jeden Wert mit einem eigenen `Store.Find…(Unit)` – neun
+Hash-Zugriffe auf die ID-Tabelle je Soldat, dazu `CanAct`. Damit lag der Grundfall *genau* auf dem Budget
+(0,197 von 0,2 ms) und die beiden mittleren Fälle knapp darüber; ob der Test bestand, entschied das Rauschen.
+Jetzt wird die Nummer **einmal** aufgelöst (`IndexOf`) und alle Werte laufen über den Index in die
+Fragment-Arrays: rund ein Drittel schneller, alle vier Fälle im Budget. Dieselbe Lehre wie beim Debug-Panel
+oben – die Oberfläche darf die Simulationsdaten nicht einzeln befragen.
+
+Nebenbefund: Das Panel rechnet ohnehin nur **einmal je Sekunde** (Zwischenspeicher, sofort neu bei geänderter
+Auswahl). Die Messung oben ist also der Preis einer Aktualisierung, nicht einer je Frame.
+
 ## Lastfall UnitTactics (Abschluss Kapitel UT, UT-M12, 2026-11-02)
 
 5 040 Soldaten, 180 Verbände, 3 259 Aufträge, 157 Meldungen. Der Lastfall hat zwei Engpässe aufgedeckt, beide

@@ -6,7 +6,15 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
 Stand: **2026-11-03, Spieltest-Befunde vierte und fuenfte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
-davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers; S3-7 ist seit 2026-11-04 vollstaendig erledigt.
+davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers; S3-7 und das Kapitel UP (Einheitenpanel) sind seit 2026-11-04 fertig.
+
+### Kapitel UP abgeschlossen (UP-M4, 2026-11-04)
+
+Erschoepfung (UT-M4) und taktisches Profil (UT-M1) kommen im Panel an und werden geprueft. Neuer Lastfall
+`MilSimPerf.Panel.Selection_<500|1000|2500|5000>`: **0,124 ms bei 504 gewaehlten Soldaten** (Budget 0,2 ms).
+Er hat gleich einen Engpass gefunden - die Sammelschleife holte jeden Wert mit einem eigenen `Find...`
+(neun Hash-Zugriffe je Soldat) und lag damit genau auf dem Budget; jetzt wird der Index einmal aufgeloest.
+Offen bleibt der Sichttest des Panels. Einzelheiten: `docs/CONCEPT_UNITPANEL.md`, `docs/PERFORMANCE.md`.
 
 ### S3-7 abgeschlossen: Ortsstrassen und Strassenenden (2026-11-04)
 

@@ -1960,66 +1960,65 @@ void AMilPlayerController::ComputeSelectionStats(FMilSelectionStats& Out) const
 	float MoraleSum = 0.f, SuppressionSum = 0.f, AmmoSum = 0.f, FatigueSum = 0.f;
 	int32 Counted = 0, AmmoCounted = 0;
 	TMap<FGameplayTag, int32> PostureCount;
+	// Die Nummer der Einheit wird **einmal** aufgeloest, danach laufen alle Werte ueber den Index in die
+	// Fragment-Arrays. Mit je einem Find... je Wert waren es neun Tabellenzugriffe pro Soldat; bei 500
+	// Gewaehlten lag die Aktualisierung damit genau auf dem Budget von 0,2 ms (UP-M4).
+	const TConstArrayView<FMilUnitHealth> HealthView = Store.GetHealth();
+	const TConstArrayView<FMilUnitMorale> MoraleView = Store.GetMorale();
+	const TConstArrayView<FMilUnitStats> StatsView = Store.GetStats();
+	const TConstArrayView<FMilUnitPosture> PostureView = Store.GetPostures();
+	const TConstArrayView<FMilUnitWeaponState> WeaponView = Store.GetWeaponStates();
+	const TConstArrayView<FMilWeaponStats> WeaponStatsView = Store.GetWeaponStats();
+	const TConstArrayView<FMilUnitCombat> CombatView = Store.GetCombat();
+	const TConstArrayView<FMilUnitSecondary> SecondaryView = Store.GetSecondary();
+	const TConstArrayView<FMilUnitFatigue> FatigueView = Store.GetFatigue();
 	for (const FMilUnitId Unit : Units)
 	{
+		const int32 Index = Store.IndexOf(Unit);
 		// Nur die Handlungsfaehigen zaehlen fuer die Anteile - sonst zieht ein Gefallener den Schnitt
-		if (!Store.CanAct(Unit))
+		if (Index == INDEX_NONE || !MilSim::Health::CanAct(HealthView[Index]))
 		{
 			continue;
 		}
 		++Counted;
-		if (const FMilUnitMorale* Morale = Store.FindMorale(Unit))
 		{
-			MoraleSum += Morale->Morale;
-			SuppressionSum += Morale->Suppression;
-			const FMilUnitStats* Stats = Store.FindStats(Unit);
-			Out.Broken += Morale->Morale < (Stats ? Stats->Morale.BrokenMorale : 0.25f) ? 1 : 0;
+			const FMilUnitMorale& Morale = MoraleView[Index];
+			MoraleSum += Morale.Morale;
+			SuppressionSum += Morale.Suppression;
+			Out.Broken += Morale.Morale < StatsView[Index].Morale.BrokenMorale ? 1 : 0;
 		}
-		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
-		{
-			PostureCount.FindOrAdd(Posture->Current) += 1;
-		}
+		PostureCount.FindOrAdd(PostureView[Index].Current) += 1;
 		if (Cover && Cover->IsInCover(Unit))
 		{
 			++Out.InCover;
 		}
-		if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit))
 		{
-			int32 Rounds = 0;
-			for (const int32 InMagazine : Weapon->Magazines)
+			const FMilUnitWeaponState& Weapon = WeaponView[Index];
+			const int32 PerMagazine = WeaponStatsView[Index].MagazineCapacity;
+			if (PerMagazine > 0 && !Weapon.Magazines.IsEmpty())
 			{
-				Rounds += InMagazine;
-			}
-			const FMilWeaponStats* WeaponStats = Store.FindWeaponStats(Unit);
-			const int32 PerMagazine = WeaponStats ? WeaponStats->MagazineCapacity : 0;
-			if (PerMagazine > 0 && !Weapon->Magazines.IsEmpty())
-			{
-				for (const int32 InMagazine : Weapon->Magazines)
+				int32 Rounds = 0;
+				for (const int32 InMagazine : Weapon.Magazines)
 				{
+					Rounds += InMagazine;
 					Out.FullMagazines += InMagazine >= PerMagazine ? 1 : 0;
 				}
-				AmmoSum += static_cast<float>(Rounds) / (PerMagazine * Weapon->Magazines.Num());
+				AmmoSum += static_cast<float>(Rounds) / (PerMagazine * Weapon.Magazines.Num());
 				++AmmoCounted;
 			}
 		}
-		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit))
+		Out.Grenades += CombatView[Index].Grenades;
 		{
-			Out.Grenades += Combat->Grenades;
-		}
-		if (const FMilUnitSecondary* Secondary = Store.FindSecondary(Unit))
-		{
-			Out.SecondaryAmmo += Secondary->Ammo;
-			if (Out.SecondaryName.IsEmpty() && Secondary->Weapon)
+			const FMilUnitSecondary& Secondary = SecondaryView[Index];
+			Out.SecondaryAmmo += Secondary.Ammo;
+			if (Out.SecondaryName.IsEmpty() && Secondary.Weapon)
 			{
-				Out.SecondaryName = Secondary->Weapon->DisplayName.IsEmpty()
-					? Secondary->Weapon->GetName() : Secondary->Weapon->DisplayName.ToString();
+				Out.SecondaryName = Secondary.Weapon->DisplayName.IsEmpty()
+					? Secondary.Weapon->GetName() : Secondary.Weapon->DisplayName.ToString();
 			}
 		}
-		if (const FMilUnitFatigue* Fatigue = Store.FindFatigue(Unit))
-		{
-			Out.bHasFatigue = true;
-			FatigueSum += Fatigue->Value;
-		}
+		Out.bHasFatigue = true;
+		FatigueSum += FatigueView[Index].Value;
 		if (Out.ExperienceLevel.IsEmpty())
 		{
 			Out.ExperienceLevel = UnitSys->GetExperienceName(Unit);

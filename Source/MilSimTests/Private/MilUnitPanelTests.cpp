@@ -76,6 +76,16 @@ bool FMilSelectionStatsTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("der Verbandsname steht im Kopf"), !Stats.Name.IsEmpty() && !Stats.Name.Contains(TEXT("Soldaten")));
 		TestTrue(TEXT("Fraktion erkannt"), Stats.Faction == Blue);
 
+		// UP-M4: die beiden Werte, auf die das Panel gewartet hat - Erschoepfung (UT-M4) und taktisches
+		// Profil (UT-M1). Sie stehen jetzt in der Simulation, also muessen sie auch im Panel ankommen.
+		AddInfo(FString::Printf(TEXT("Erschoepfung: %s, Profil: %s%s"),
+			Stats.bHasFatigue ? *FString::Printf(TEXT("%.2f"), Stats.Fatigue) : TEXT("fehlt"),
+			*Stats.ProfileName, Stats.bMixedProfile ? TEXT(" (gemischt)") : TEXT("")));
+		TestTrue(TEXT("Erschoepfung liegt vor"), Stats.bHasFatigue);
+		TestTrue(TEXT("ausgeruht zu Beginn"), Stats.Fatigue < 0.2f);
+		TestFalse(TEXT("ein Verband hat kein gemischtes Profil"), Stats.bMixedProfile);
+		TestTrue(TEXT("das taktische Profil steht im Panel"), !Stats.ProfileName.IsEmpty());
+
 		// Zwei Soldaten ausser Gefecht: Verluste zaehlen, die Mittel bleiben bei den Handlungsfaehigen
 		Units->ApplyDamage(SquadUnits[0], 1000.f);
 		Units->ApplyDamage(SquadUnits[1], 1000.f);

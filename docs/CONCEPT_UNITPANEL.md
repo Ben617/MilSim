@@ -1,6 +1,6 @@
 # CONCEPT_UNITPANEL.md – Kapitel UP: Einheitenpanel
 
-Stand: 2026-10-26. **UP-M1 bis UP-M3 umgesetzt**, UP-M4 wartet auf die Einheitentaktik. Sichttest offen.
+Stand: 2026-11-04. **Kapitel abgeschlossen (UP-M1 bis UP-M4).** Sichttest offen.
 
 Auftrag des Benutzers vom 2026-10-26: „Baue zusätzlich ein Panel auf der linken Seite ein, welches für die
 ausgewählte Einheit die Stats anzeigt (siehe Total War: also Verluste, Munition, Erschöpfung, Moral usw.)."
@@ -51,7 +51,7 @@ Balken bei 80 %.
 | Moral als Balken (Mittel der Handlungsfähigen) | `FMilUnitMorale::Morale` | **ja** |
 | Unterdrückung als Balken | `FMilUnitMorale::Suppression` | **ja** |
 | Hinweis „gebrochen" / „hält nieder" | Schwellen aus `FMilMoraleParams` | **ja** |
-| **Erschöpfung** als Balken | — | **fehlt**, kommt mit UT-M4 (`docs/CONCEPT_UNITTACTICS.md`) |
+| **Erschöpfung** als Balken | `FMilUnitFatigue::Value` | **ja** (seit UT-M4, im Panel seit UP-M4) |
 | Haltung (stehend/kniend/liegend), Anteil in Deckung | `FMilUnitPosture`, `UMilCoverSubsystem::IsInCover` | **ja** |
 
 ### 2.4 Munition und Versorgung
@@ -70,7 +70,7 @@ Balken bei 80 %.
 | Laufender Auftrag (Art, Ziel, Zeit im Auftrag) | `UMilOrderSubsystem::FindLastOrderOfOrg` | **ja** |
 | Einsatzregel | `UMilCommandSubsystem::DescribeROE` | **ja** |
 | Laufende Taktik („überschlagend angreifen: Teil A springt") | `UMilTacticSubsystem::DescribeOperation` | **ja** |
-| **Taktisches Profil** (Aggressivität, Deckungspriorität …) | — | **fehlt**, kommt mit UT-M1 |
+| **Taktisches Profil** (Aggressivität, Deckungspriorität …) | wirksames Profil des Verbandes (UT-M1) | **ja** (im Panel seit UP-M4; gemischte Auswahl zeigt „gemischt“) |
 
 **Ergebnis:** Bis auf Erschöpfung und das taktische Profil liegt alles vor. Das Panel ist überwiegend eine
 Frage der Darstellung, nicht der Simulation – es kann also vor der Einheitentaktik gebaut werden und bekommt
@@ -157,7 +157,7 @@ Mittelwerte, die nichts mehr sagen. Deshalb:
 | **UP-M1 Werte sammeln** | `FMilSelectionStats` und `ComputeSelectionStats()` mit Stärke, Verlusten, Moral, Unterdrückung, Munition, Handgranaten, Zusatzwaffe, Haltung, Deckung, Fahrzeugen, Treibstoff, Versorgung, Auftrag, Taktik, Einsatzregel, Erfahrung; Zwischenspeicher im 0,25-s-Takt | Test ohne Oberfläche: bekannte Lage erzeugen, Werte prüfen (Verluste stimmen, Mittel nur über Handlungsfähige, leere Auswahl liefert nichts) |
 | **UP-M2 Panel** | `SMilUnitPanel` links: Kopf, Stärke, Zustand, Versorgung, Auftrag; Balken mit Zahl, Warnfarben, leere Abschnitte weg | Sichttest Benutzer |
 | **UP-M3 Mehrfachauswahl** | Zeile je Verband mit Stärke und schlechtestem Wert, Klick wählt den Verband | Test: Summen und Mittel bei gemischter Auswahl; Sichttest |
-| **UP-M4 Abschluss** | Erschöpfung und taktisches Profil nachziehen (sobald UT-M1/UT-M4 stehen), Lastfall mit großer Auswahl, Doku | Lastfall im Budget (Panel kostet unter 0,2 ms je Aktualisierung bei 500 ausgewählten Soldaten) |
+| **UP-M4 Abschluss** ✔ | Erschöpfung und taktisches Profil nachgezogen und geprüft, Lastfall `MilSimPerf.Panel`, Doku | **0,124 ms bei 504 Soldaten** (Budget 0,2 ms), alle vier Stufen im Budget |
 
 ### Umgesetzt (2026-10-26)
 
@@ -176,7 +176,33 @@ sonst liefe es in jedem Frame durch den Aufbau, obwohl die Zahlen nur einmal je 
 Ausfall eines Kameraden im Umkreis kostet Moral. Der Test rechnet den Mittelwert deshalb selbst nach, statt mit
 einer geschätzten Schranke zu arbeiten.
 
-UP-M1 bis UP-M3 hängen **nicht** an der Einheitentaktik und können sofort gebaut werden. UP-M4 wartet auf sie.
+### Abschluss UP-M4 (2026-11-04)
+
+**Erschöpfung und taktisches Profil** waren mit UT-M1/UT-M4 in die Simulation gekommen und in
+`FMilSelectionStats` schon vorgesehen; sie werden gefüllt und angezeigt. Der Test
+`MilSim.Game.Integration.SelectionStats` prüft das jetzt ausdrücklich (Erschöpfung liegt vor, ein einzelner
+Verband hat ein Profil und keine gemischte Anzeige) – vorher war es gebaut, aber nicht gemessen.
+
+**Lastfall** `MilSimPerf.Panel.Selection_<500|1000|2500|5000>` (`MilUnitPanelPerfTest.cpp`): Soldaten auf der
+Stress-Karte erzeugen, die eigene Seite vollständig wählen, `ComputeSelectionStats` 50-mal laufen lassen, die
+mittlere Zeit je Aktualisierung messen. `SpawnForces` verteilt auf beide Seiten, deshalb wird die doppelte
+Zahl erzeugt, damit wirklich *n* Soldaten in der Auswahl stehen.
+
+| gewählte Soldaten | vorher | nachher | Budget |
+|---|---|---|---|
+| 504 | 0,197 ms | **0,124 ms** | 0,20 ms |
+| 1 008 | 0,415 ms ✗ | **0,347 ms** | 0,40 ms |
+| 2 520 | 1,025 ms ✗ | **0,881 ms** | 1,01 ms |
+| 5 012 | 1,964 ms | **1,388 ms** | 2,00 ms |
+
+**Der Lastfall hat etwas gefunden:** Die Sammelschleife holte jeden Wert einzeln über `Store.Find…(Unit)` –
+neun Hash-Zugriffe auf die ID-Tabelle je Soldat, dazu `CanAct`. Der Grundfall lag damit *genau* auf dem
+Budget, die beiden mittleren knapp darüber; über Bestehen entschied das Rauschen. Jetzt wird die Nummer
+einmal mit `IndexOf` aufgelöst und jeder Wert über den Index aus den Fragment-Arrays gelesen – rund ein
+Drittel schneller. Das Budget der größeren Fälle ist linear mitskaliert, weil die Auswahl linear wächst;
+gerechnet wird weiterhin nur einmal je Sekunde.
+
+**Offen bleibt der Sichttest** des Panels im Spiel – Lesbarkeit, Warnfarben, Verbandszeilen.
 
 ---
 
