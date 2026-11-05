@@ -1,8 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilIds.h"
+#include "MilCombatValue.h"
 #include "MilOrgAI.h"
 #include "MilOrgAISubsystem.generated.h"
 
@@ -46,6 +47,10 @@ private:
 	bool IsCommandEchelon(const FGameplayTag& Echelon) const;
 	void DecideCommandFor(FMilOrgId Org);
 	struct FCommandMemory { FMilCommandAIDecision Decision; int32 InitialUnits = 0; };
+	// Koordination (KA-M7): Welcher Verband greift gerade welches Ziel an? Die Nachbarn derselben Fraktion
+	// sehen den Anspruch im naechsten Takt und halten dasselbe Ziel nieder statt es zweimal anzugreifen.
+	struct FAttackClaim { FGameplayTag Faction; FVector Target = FVector::ZeroVector; };
+	TMap<FMilOrgId, FAttackClaim> AttackClaims;
 	TMap<FMilOrgId, FCommandMemory> CommandMemories;
 	int32 CommandDecisions = 0;
 
@@ -57,6 +62,14 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMilCrewSubsystem> CrewSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilVehicleMovementSubsystem> VehicleMovementSubsystem;
 	UPROPERTY(Transient) TObjectPtr<class UMilPerceptionSubsystem> PerceptionSubsystem;
+
+	// Kampfwert (KA-M6): Gewichte aus den Einstellungen bzw. dem Data Asset, einmal geholt
+	const FMilCombatValueWeights& GetValueWeights() const;
+	// Kampfwert eines Verbandes aus dem Simulationszustand (Soldaten, Fahrzeuge, Deckung, Erhoehung)
+	float ComputeOwnValue(TConstArrayView<FMilUnitId> Active, TConstArrayView<FMilVehicleId> Vehicles, float AmmoFraction) const;
+	// Geschaetzter Kampfwert der Gegenseite aus Kontaktzahlen
+	float EstimateEnemyValue(int32 SoldierContacts, int32 VehicleContacts) const;
+	mutable TOptional<FMilCombatValueWeights> CachedValueWeights;
 
 	FMilOrgAIParams Params;
 	TMap<FMilOrgId, FMilOrgAIMemory> Memories;

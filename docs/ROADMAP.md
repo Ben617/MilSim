@@ -132,8 +132,10 @@ Nach dem Kapitel UP hat der Benutzer nach dem **Kampfanteil** gefragt. Aus der v
 Kampfpunkte hat er gewählt: **1, dann 3, dann 6** – Deckung und Gefahr in drei Dimensionen, Gefechts-KI nach
 Kampfwert, Waffenwirkung im Detail. Konzept: `docs/CONCEPT_COMBAT.md` (Kapitel **KA**, KA-M1 … KA-M11).
 Am 2026-11-04 hat er **Block KA-A freigegeben** („deine Vorschlaege nehmen, fang mit KA-A an"), damit gelten
-die Vorschläge aus §8 als entschieden. KA-M1 bis KA-M5 sind umgesetzt und getestet; Stand und Messzahlen in
-§9 des Konzepts. KA-B und KA-C bleiben Konzept.
+die Vorschläge aus §8 als entschieden; am 2026-11-05 **Block KA-B** („ok, mache KA-B"). KA-M1 bis KA-M5 sind
+umgesetzt und getestet (Commit `5bcdff8`; Stand und Messzahlen in §9 des Konzepts), **KA-M6 und KA-M7
+ebenfalls** (Kampfwert statt Kopfzahl; Verzögern, Beobachten, Koordination, Feueranforderung gegen Deckung;
+Stand in §10). **KA-C** (Waffenwirkung, KA-M8 bis KA-M11) bleibt Konzept und kommt nach ST.
 
 Dazu hat er ein **Strategiekapitel** vorgegeben: Der Angreifer wählt vor dem Gefecht seine Angriffsstrategie,
 danach der Verteidiger seine; die KI handelt nach ihrer Strategie und passt sie der Lage an. Zusätzlich eine

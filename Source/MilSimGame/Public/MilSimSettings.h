@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilCombatValue.h"
 #include "Engine/DeveloperSettings.h"
 #include "GameplayTagContainer.h"
 #include "MilCloseCombat.h"
@@ -41,6 +42,14 @@ public:
 	// Kapitel Nahkampf und Erfahrung (N-M1): Erfahrungsstufen
 	UPROPERTY(Config, EditAnywhere, Category = "Organization")
 	TSoftObjectPtr<class UMilExperienceDefinition> ExperienceDefinition;
+
+	// Kampfwert der Fuehrungs-KI (Kapitel KA, KA-M6), PLATZHALTER-Werte: Bewaffnung, Panzerung, Munition,
+	// Moral, Erfahrung, Erschoepfung, Deckung und Erhoehung. Ein Data Asset hat Vorrang, wenn eines gesetzt ist.
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilCombatValueWeights CombatValue;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	TSoftObjectPtr<class UMilCombatValueDefinition> CombatValueDefinition;
 
 	// Handgranaten und Nahkampf (N-M4/N-M5), PLATZHALTER-Werte
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")

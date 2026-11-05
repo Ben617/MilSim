@@ -1,4 +1,5 @@
-#include "MilOrgAISubsystem.h"
+﻿#include "MilOrgAISubsystem.h"
+#include "NavigationSystem.h"
 #include "MilTacticalProfile.h"
 #include "MilControlMeasureSubsystem.h"
 #include "MilLogisticsSubsystem.h"
@@ -20,6 +21,115 @@
 static TAutoConsoleVariable<int32> CVarMilAIEnabled(
 	TEXT("MilSim.AI.Enabled"), 1,
 	TEXT("0 = Verbands-KI der nicht vom Spieler gefuehrten Fraktionen abgeschaltet."));
+
+const FMilCombatValueWeights& UMilOrgAISubsystem::GetValueWeights() const
+{
+	if (!CachedValueWeights.IsSet())
+	{
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		// Data Asset hat Vorrang, sonst die Einstellungen (beides Daten, keine Zahlen im Code)
+		const UMilCombatValueDefinition* Definition = Settings->CombatValueDefinition.LoadSynchronous();
+		CachedValueWeights = Definition ? Definition->Weights : Settings->CombatValue;
+	}
+	return CachedValueWeights.GetValue();
+}
+
+float UMilOrgAISubsystem::ComputeOwnValue(TConstArrayView<FMilUnitId> Active, TConstArrayView<FMilVehicleId> Vehicles, float AmmoFraction) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilCombatValueWeights& Weights = GetValueWeights();
+	TArray<FMilCombatValueSoldier> Soldiers;
+	Soldiers.Reserve(Active.Num());
+	int32 InCover = 0;
+	int32 Elevated = 0;
+	for (const FMilUnitId Unit : Active)
+	{
+		FMilCombatValueSoldier& Soldier = Soldiers.AddDefaulted_GetRef();
+		Soldier.AmmoFraction = AmmoFraction;	// Munitionsstand gilt je Verband (P6-M6)
+		if (const FMilWeaponStats* Weapon = Store.FindWeaponStats(Unit))
+		{
+			Soldier.bHasWeapon = true;
+			Soldier.DamagePerMinute = Weapon->Damage * Weapon->RoundsPerMinute;
+			Soldier.EffectiveRange = Weapon->EffectiveRange;
+			Soldier.Penetration = Weapon->Penetration;
+		}
+		else
+		{
+			Soldier.bHasWeapon = false;
+		}
+		if (const FMilUnitMorale* Morale = Store.FindMorale(Unit))
+		{
+			Soldier.Suppression = Morale->Suppression;
+			Soldier.bBroken = Morale->bBroken;
+		}
+		if (const FMilUnitExperience* Experience = Store.FindExperience(Unit))
+		{
+			Soldier.ExperienceFactor = 1.f / FMath::Max(0.1f, Experience->Factors.Dispersion);
+		}
+		if (const FMilUnitFatigue* Fatigue = Store.FindFatigue(Unit))
+		{
+			Soldier.Fatigue = Fatigue->Value;
+		}
+		// Lage (KA-A): Deckung und Erhoehung des Verbandes
+		if (CoverSubsystem)
+		{
+			const int32 Point = CoverSubsystem->GetCoverPointOf(Unit);
+			const TArray<FMilCoverPoint>& Points = CoverSubsystem->GetCoverPoints();
+			if (Points.IsValidIndex(Point))
+			{
+				InCover += CoverSubsystem->IsInCover(Unit) ? 1 : 0;
+				Elevated += Points[Point].Floor > 0 ? 1 : 0;
+			}
+		}
+	}
+	TArray<FMilCombatValueVehicle> VehicleValues;
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 V = VStore.IndexOf(Vehicle);
+		if (V == INDEX_NONE || VStore.GetStates()[V].bDestroyed)
+		{
+			continue;
+		}
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[V];
+		if (!Definition)
+		{
+			continue;
+		}
+		const FMilVehicleRuntime& Runtime = VStore.GetRuntimes()[V];
+		FMilCombatValueVehicle& Value = VehicleValues.AddDefaulted_GetRef();
+		// Staerkste Waffenstation zaehlt (ein Panzer mit Kanone und MG ist nicht die Summe beider)
+		for (const FMilWeaponStationDef& Station : Definition->WeaponStations)
+		{
+			if (!Station.Weapon)
+			{
+				continue;
+			}
+			const FMilWeaponStats& Stats = Station.Weapon->Stats;
+			const float DamagePerMinute = Stats.Damage * Stats.RoundsPerMinute;
+			if (DamagePerMinute > Value.DamagePerMinute)
+			{
+				Value.DamagePerMinute = DamagePerMinute;
+				Value.EffectiveRange = Stats.EffectiveRange;
+				Value.Penetration = Stats.Penetration;
+			}
+		}
+		const FMilVehicleArmor& Armor = Definition->Armor;
+		Value.ArmorMm = 0.25f * (Armor.Front + Armor.Side + Armor.Rear + Armor.Top);
+		const int32 Mobility = Definition->FindZone(MilSimTags::VehicleZone_Mobility);
+		Value.bMobile = Mobility == INDEX_NONE || Runtime.ZoneHealth[Mobility] > 0.f;
+		Value.bArmed = !Definition->WeaponStations.IsEmpty()
+			&& MilSim::VehicleDamage::AreWeaponsOperational(*Definition, Runtime, VStore.GetStates()[V]);
+	}
+	const float CoverFraction = Active.IsEmpty() ? 0.f : static_cast<float>(InCover) / Active.Num();
+	const float ElevationFraction = Active.IsEmpty() ? 0.f : static_cast<float>(Elevated) / Active.Num();
+	return MilSim::Combat::GroupValue(Soldiers, VehicleValues, Weights, CoverFraction, ElevationFraction);
+}
+
+float UMilOrgAISubsystem::EstimateEnemyValue(int32 SoldierContacts, int32 VehicleContacts) const
+{
+	return MilSim::Combat::EstimateValue(SoldierContacts, VehicleContacts, GetValueWeights());
+}
 
 bool UMilOrgAISubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -156,6 +266,7 @@ void UMilOrgAISubsystem::DecideCommandFor(FMilOrgId Org)
 		TArray<const FMilContact*> Sorted;
 		Contacts->GetSorted(Sorted);
 		TArray<FVector> Locations;
+		TArray<FVector> VehicleLocations;
 		const double Now = PerceptionSubsystem->GetTime();
 		for (const FMilContact* Contact : Sorted)
 		{
@@ -165,7 +276,41 @@ void UMilOrgAISubsystem::DecideCommandFor(FMilOrgId Org)
 				Locations.Add(Contact->Location);
 			}
 		}
+		// Fahrzeugkontakte (KA-M6): eigene Gruppen, damit ein Panzerrudel nicht als Schuetzenzug gilt
+		TArray<const FMilContact*> SortedVehicles;
+		Contacts->GetSortedVehicles(SortedVehicles);
+		for (const FMilContact* Contact : SortedVehicles)
+		{
+			if (Now - Contact->LastUpdateTime <= 60.0
+				&& FVector::DistSquared2D(Contact->Location, Perception.OwnCentroid) <= FMath::Square(Params.CommandRadius))
+			{
+				VehicleLocations.Add(Contact->Location);
+			}
+		}
 		MilSim::OrgAI::GroupEnemies(Locations, Params.ClusterSize, Perception.Enemies);
+		TArray<FMilEnemyGroup> VehicleGroups;
+		MilSim::OrgAI::GroupEnemies(VehicleLocations, Params.ClusterSize, VehicleGroups);
+		// Kampfwert je Gruppe: Soldaten- und Fahrzeuggruppen getrennt geschaetzt, Fahrzeuggruppen angehaengt
+		for (FMilEnemyGroup& Group : Perception.Enemies)
+		{
+			Group.Value = EstimateEnemyValue(Group.Count, 0);
+		}
+		for (FMilEnemyGroup& Group : VehicleGroups)
+		{
+			Group.Value = EstimateEnemyValue(0, Group.Count);
+			Perception.Enemies.Add(Group);
+		}
+	}
+	// Eigener Kampfwert (KA-M6)
+	{
+		TArray<FMilVehicleId> CommandVehicles;
+		OrganizationSubsystem->GetModel().CollectVehiclesRecursive(Org, CommandVehicles);
+		float AmmoFraction = 1.f;
+		if (const UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
+		{
+			AmmoFraction = Logistics->GetOrgSupplyStatus(Org).AmmoFraction;
+		}
+		Perception.OwnValue = ComputeOwnValue(Units, CommandVehicles, AmmoFraction);
 	}
 	// Szenarioziel: naechstes Fuehrungsmittel "Ziel" der Fraktion
 	if (const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>())
@@ -222,6 +367,7 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	Perception.InitialUnits = Memory.InitialUnits;
 	TArray<FMilUnitId> Active;
 	TSet<FMilUnitId> KnownEnemies;
+	TSet<FMilVehicleId> KnownEnemyVehicles;
 	int32 EnemyCount = 0;
 	for (const FMilUnitId Unit : Units)
 	{
@@ -239,6 +385,11 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 			Perception.EnemyCentroid += TargetTransform->Location;
 			++EnemyCount;
 			KnownEnemies.Add(Target);
+		}
+		// Fahrzeugziele (KA-M6): fuer den Kampfwert zaehlt ein erkannter Panzer mehr als ein Schuetze
+		if (const FMilVehicleId TargetVehicle = Store.FindCombat(Unit)->TargetVehicle; TargetVehicle.IsValid())
+		{
+			KnownEnemyVehicles.Add(TargetVehicle);
 		}
 	}
 	Perception.ActiveUnits = Active.Num();
@@ -317,6 +468,11 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 				[&Store](FMilUnitId Unit) { return Unit.IsValid() && Store.CanAct(Unit); });
 		}
 	}
+	// Kampfwert beider Seiten (KA-M6): eigener Verband aus dem Zustand, Gegner geschaetzt aus den Kontakten.
+	// Damit ist ein Panzerzug nicht mehr so stark wie ein Moersertrupp gleicher Kopfzahl.
+	Perception.OwnValue = ComputeOwnValue(Active, OrgVehicles, Perception.AmmoFraction);
+	const int32 EnemySoldiers = FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts);
+	Perception.EnemyValue = EstimateEnemyValue(EnemySoldiers, KnownEnemyVehicles.Num());
 	// Steilfeuer (E-M10): Gegner um das Ziel nach den Kontakten der Fraktion (alle Soldaten zielen oft auf ein Verbandsziel)
 	if (Params.bRequestFireSupport && Perception.bContact)
 	{
@@ -333,6 +489,48 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		Perception.ThreatCenter.Z = Perception.OwnCentroid.Z;
 	}
 
+	// Deckung des Gegners (KA-M7): Liegt der erkannte Gegner hinter Deckung, hilft Steilfeuer mehr als eigenes
+	// Gewehrfeuer - dann fordert der Verband schon bei der halben Mindestzahl Feuerunterstuetzung an.
+	if (Perception.KnownEnemies > 0 && CoverSubsystem)
+	{
+		int32 Covered = 0;
+		for (const FMilUnitId Enemy : KnownEnemies)
+		{
+			Covered += CoverSubsystem->IsInCover(Enemy) ? 1 : 0;
+		}
+		Perception.EnemyCoverFraction = static_cast<float>(Covered) / static_cast<float>(Perception.KnownEnemies);
+	}
+	// Raum im Ruecken (KA-M7): Hinhaltender Kampf setzt eine erreichbare Stellung hinter dem Verband voraus.
+	// Ein Navmesh-Punkt je Entscheidung und nur bei Kontakt - im Normalfall also nie.
+	if (Perception.bContact)
+	{
+		FVector Away = (Perception.OwnCentroid - Perception.EnemyCentroid) * FVector(1.f, 1.f, 0.f);
+		Away = Away.IsNearlyZero() ? FVector(-1.f, 0.f, 0.f) : Away.GetSafeNormal();
+		const FVector Behind = Perception.OwnCentroid + Away * Params.DelayDistance;
+		FNavLocation Projected;
+		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		Perception.bHasRoomBehind = Navigation != nullptr
+			&& Navigation->ProjectPointToNavigation(Behind, Projected, FVector(2000.f, 2000.f, 1000.f));
+	}
+	// Koordination (KA-M7): Greift ein Nachbarverband derselben Fraktion dasselbe Ziel schon an, braucht es
+	// keinen zweiten Angriff darauf. Der Kern macht daraus Niederhalten (EMilOrgAIState::Suppress).
+	if (Perception.bContact)
+	{
+		for (const TPair<FMilOrgId, FAttackClaim>& Claim : AttackClaims)
+		{
+			if (Claim.Key == Org || Claim.Value.Faction != Node->Faction)
+			{
+				continue;
+			}
+			if (FVector::Dist2D(Claim.Value.Target, Perception.EnemyCentroid) <= Params.SameTargetDistance)
+			{
+				Perception.bNeighbourAttacks = true;
+				Perception.NeighbourTarget = Claim.Value.Target;
+				break;
+			}
+		}
+	}
+
 	const EMilOrgAIState Before = Memory.State;
 	// Taktisches Profil (UT-M2): Es verschiebt die Entscheidungen dieses Verbandes - wie viel Ueberlegenheit er
 	// vor einem Angriff verlangt, ab wann er ausweicht, wie sparsam er mit Munition ist, ob er von sich aus
@@ -343,6 +541,17 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 		MilSim::Tactical::ApplyToOrgAI(*Profile, OrgParams);
 	}
 	const FMilOrgAIActions Actions = MilSim::OrgAI::Decide(Memory, Perception, OrgParams, DeltaSeconds);
+	// Eigener Anspruch auf das Ziel (KA-M7), den die Nachbarn im naechsten Takt sehen
+	if (Memory.State == EMilOrgAIState::Attack)
+	{
+		FAttackClaim& Claim = AttackClaims.FindOrAdd(Org);
+		Claim.Faction = Node->Faction;
+		Claim.Target = Perception.EnemyCentroid;
+	}
+	else
+	{
+		AttackClaims.Remove(Org);
+	}
 	if (Memory.State != Before)
 	{
 		UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': %s -> %s (aktiv %d/%d, Gegner %d)"), *Org.ToString(), *Node->Name,

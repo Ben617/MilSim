@@ -86,6 +86,37 @@ struct MILSIMCORE_API FMilOrgAIParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
 	float SuppressSupportRange = 25000.f;
 
+	// --- KA-M7: Verzoegern, Beobachten, Koordination ---
+
+	// Verzoegern (statt stehend zu verteidigen), wenn der Gegner nach Kampfwert ueberlegen ist und Raum im
+	// Ruecken bleibt. Vorher waehlte die Verbands-KI Verzoegern nie - nur Verteidigen oder Ausweichen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics")
+	bool bCanDelay = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (Categories = "MilSim.Tactic"))
+	FGameplayTag DelayTactic;
+
+	// Ab diesem Verhaeltnis (Gegner : eigener Kampfwert) wird verzoegert statt gehalten
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "1"))
+	float DelayStrengthRatio = 1.5f;
+
+	// Beobachten bei unklarer Lage: Bedrohung bekannt, aber nichts erkannt. Vorher ging der Verband
+	// stattdessen blind auf den Bedrohungsschwerpunkt vor.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics")
+	bool bCanObserve = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (Categories = "MilSim.Tactic"))
+	FGameplayTag ObserveTactic;
+
+	// Koordination (KA-M7): Greift ein Nachbarverband desselben uebergeordneten Verbandes dasselbe Ziel an,
+	// haelt dieser Verband nieder statt eines zweiten Angriffs auf dasselbe Ziel.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics")
+	bool bCoordinateWithNeighbours = true;
+
+	// Dasselbe Ziel: Abstand der Angriffsziele unter diesem Wert
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
+	float SameTargetDistance = 8000.f;
+
 	// Steilfeuer (E-M10): bei Kontakt mit mindestens FireSupportMinEnemies Gegnern, die weiter als FireSupportMinDistance
 	// entfernt sind, Feueranforderung auf ihren Schwerpunkt; hoechstens alle FireSupportInterval Sekunden je Verband
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport")
@@ -99,6 +130,11 @@ struct MILSIMCORE_API FMilOrgAIParams
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "1", Units = "Seconds"))
 	float FireSupportInterval = 30.f;
+
+	// KA-M7: Liegt mindestens dieser Anteil der erkannten Gegner in Deckung, wird Steilfeuer schon bei der
+	// halben Mindestzahl angefordert - gegen Deckung hilft Steilfeuer, nicht mehr Gewehrfeuer.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport", meta = (ClampMin = "0", ClampMax = "1"))
+	float FireSupportCoverFraction = 0.5f;
 
 	// Fuehrungs-KI (Kapitel D, D-M7): oberste Verbaende ab Bataillon planen als Ganzes (Angriff mit Schwerpunkt, Verteidigung,
 	// Verzoegerung) und erteilen einen Verbandsauftrag, den die Doktrin in Teilauftraege mit Reserve zerlegt
@@ -154,6 +190,9 @@ enum class EMilOrgAIState : uint8
 	Attack,		// ueberlegen: auf den Gegner vorgehen (Angriffsauftrag, P4-M8)
 	Support,	// Bedrohung bei Verbuendeten: zur Unterstuetzung vorgehen (P4-M8)
 	Patrol,		// ohne Kontakt Punkte um den Ausgangsort abgehen (P4-M8)
+	Delay,		// unterlegen mit Raum im Ruecken: hinhaltend kaempfen (KA-M7)
+	Observe,	// Lage unklar: beobachten, nicht blind vorgehen (KA-M7)
+	Suppress,	// Nachbar greift dasselbe Ziel an: niederhalten statt zweiter Angriff (KA-M7)
 };
 
 MILSIMCORE_API const TCHAR* LexToString(EMilOrgAIState State);
@@ -169,6 +208,17 @@ struct FMilOrgAIPerception
 	FVector OwnCentroid = FVector::ZeroVector;
 	FVector EnemyCentroid = FVector::ZeroVector;
 	int32 KnownEnemies = 0;			// verschiedene erkannte Gegner (Ziele eigener Soldaten)
+	// Kampfwert (KA-M6): eigener Verband und geschaetzter Gegner, beide in der Einheit "Standardschuetze = 1".
+	// 0 = nicht gesetzt; dann rechnet die KI wie vorher mit Kopfzahlen (Szenarien und Tests ohne Data Asset).
+	float OwnValue = 0.f;
+	float EnemyValue = 0.f;
+	// KA-M7: Anteil der erkannten Gegner, die in Deckung liegen (0..1); Steilfeuer statt Gewehrfeuer
+	float EnemyCoverFraction = 0.f;
+	// Raum im Ruecken (Verzoegern): Strecke, die der Verband vom Gegner weg noch zurueckgehen kann
+	bool bHasRoomBehind = true;
+	// Entscheidung eines Nachbarverbandes desselben uebergeordneten Verbandes (Koordination)
+	bool bNeighbourAttacks = false;
+	FVector NeighbourTarget = FVector::ZeroVector;
 	int32 EnemiesAtTarget = 0;		// frische Kontakte der Fraktion um den Gegnerschwerpunkt (E-M10, Feueranforderung)
 	int32 NearbyContacts = 0;
 	float ExperienceFactor = 1.f;	// mittlere Kampfkraft nach Erfahrung (1 / Streuung), N-M7		// frische Kontakte der Fraktion im Unterstuetzungsradius (T-M8: Unterlegenheit erkennen)
@@ -234,6 +284,9 @@ struct FMilEnemyGroup
 {
 	FVector Location = FVector::ZeroVector;
 	int32 Count = 0;
+	// Geschaetzter Kampfwert der Gruppe (KA-M6); 0 = unbekannt, dann zaehlt Count
+	float Value = 0.f;
+	float StrengthOrCount() const { return Value > 0.f ? Value : static_cast<float>(Count); }
 };
 
 struct FMilCommandAIPerception
@@ -241,6 +294,8 @@ struct FMilCommandAIPerception
 	FVector OwnCentroid = FVector::ZeroVector;
 	int32 ActiveUnits = 0;
 	int32 InitialUnits = 0;
+	// Kampfwert des eigenen Verbandes (KA-M6); 0 = nicht gesetzt, dann zaehlen die Koepfe
+	float OwnValue = 0.f;
 	TArray<FMilEnemyGroup> Enemies;	// im Lageraum
 	bool bHasObjective = false;			// Angriffsziel des Szenarios (Fuehrungsmittel Ziel der Fraktion)
 	FVector Objective = FVector::ZeroVector;

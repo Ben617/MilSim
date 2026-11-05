@@ -573,8 +573,27 @@ im Detail)**, dazu ein neues **Strategiekapitel** mit Strategiewahl Angreifer/Ve
 Lagekarte im Vollbild (Taste M, Planungsgrafik). Konzepte: `docs/CONCEPT_COMBAT.md` (Kapitel KA) und
 `docs/CONCEPT_STRATEGY.md` (Kapitel ST).
 
-**Freigabe 2026-11-04:** Der Benutzer hat alle Vorschläge übernommen und **KA-A** freigegeben. Reihenfolge
-KA-A → KA-B → ST → KA-C. **KA-M1 bis KA-M5 sind umgesetzt und getestet** (noch nicht committet, Sichttest
+**Freigabe 2026-11-04:** Der Benutzer hat alle Vorschläge übernommen und **KA-A** freigegeben, am 2026-11-05
+dann **KA-B** („ok, mache KA-B"). Reihenfolge KA-A → KA-B → ST → KA-C.
+
+**KA-B ist umgesetzt und getestet (2026-11-05), Sichttest offen.** **KA-M6 Kampfwert:** neu
+`MilCombatValue.h/.cpp` (Core) mit `MilSim::Combat::Value/GroupValue/EstimateValue`, Gewichte in einem Data
+Asset bzw. in `UMilSimSettings::CombatValue`, **Normierung Standardschütze = 1,0**; `Decide` und
+`DecideCommand` rechnen mit dem Kampfwert statt mit Kopfzahlen (ohne Werte unverändertes Verhalten);
+`UMilOrgAISubsystem::ComputeOwnValue` füllt ihn aus dem Zustand. Vorher waren ein Panzerzug und ein
+Mörsertrupp gleich stark, solange sie gleich viele Köpfe hatten – jetzt 84,9 gegen 19,3 bei je zwölf Köpfen.
+**KA-M7 Verzögern, Beobachten, Koordination:** drei neue Zustände (`Delay`, `Observe`, `Suppress`); Verzögern
+bei 1,5-facher Überlegenheit des Gegners und Raum im Rücken (Navmesh-Prüfung hinter dem Verband), Beobachten
+bei bekannter Bedrohung ohne erkannte Gegner, Niederhalten statt zweitem Angriff auf dasselbe Ziel
+(`FAttackClaim` je Verband), Feueranforderung ab halber Mindestzahl, wenn der Gegner in Deckung liegt oder
+nach Kampfwert überlegen ist. Stand, Zahlen, Platzhalter und der nötige Editor-Schritt in
+`docs/CONCEPT_COMBAT.md` §10.
+
+**Editor-Schritt, sonst bleibt KA-M7 halb wirkungslos:** In `DA_OrgAI_Default`
+(`/Game/MilSim/Data/AI/`) **DelayTactic** auf `MilSim.Tactic.Delay` und **ObserveTactic** auf
+`MilSim.Tactic.Observe` setzen (wie `AttackTactic`/`DefendTactic` sind diese Tags nicht im Code vorgegeben).
+
+**KA-M1 bis KA-M5 sind umgesetzt und getestet** (Commit `5bcdff8`, Sichttest
 offen): Deckungspunkte in Gebäuden (Plätze aller Geschosse und Außenwände, neu `MilCoverBuild.h/.cpp`),
 Teildeckung als Trefferfläche (`Exposure` schneidet den Trefferzylinder unten ab, Schussfeld sperrt seitlich),
 Gefahrenkarte mit Höhenbändern (3 m, Feuer von oben), Deckungswahl nach Wegkosten und `PositionValue` als

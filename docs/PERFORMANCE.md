@@ -234,6 +234,30 @@ Nachmessung ohne Rechnerlast (2026-10-13, Stand `equipment`):
 | Idle / Move / Order / Far (Mittel) | – | 2,46 / 2,70 / 2,83 / 1,86 ms (wie N-M8) |
 | Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
 
+## Stand der Budgets (Block KA-B, Kampfwert und KI-Entscheidungen, 2026-11-05)
+
+Gemessen nach KA-M6 und KA-M7 (Kampfwert statt Kopfzahl; Verzögern, Beobachten, Koordination,
+Feueranforderung gegen Deckung), 5 032–5 120 Soldaten, 600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-A | nach KA-B | |
+|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,74 / 12,04 ms | **6,65 / 10,45 ms** | über dem Ziel (unverändert) |
+| Combined | 6 / 12 ms | 6,94 / 13,70 ms | **7,02 / 13,43 ms** | über dem Ziel (unverändert) |
+| Armor | 8 / 12 ms | 8,84 / 13,26 ms | **9,04 / 12,44 ms** | über dem Ziel (unverändert) |
+| Brigade | 10 / 15 ms | – | **7,42 / 13,45 ms** | ✓ |
+| Urban | 8 / 12 ms | 4,89 / 8,21 ms | **5,04 / 8,10 ms** | ✓ |
+| Urban2 | 8 / 12 ms | 6,13 / 10,25 ms | **6,08 / 9,68 ms** | ✓ |
+
+**KA-B kostet nichts Messbares.** Die Unterschiede zu KA-A liegen zwischen −1,6 und +0,2 ms und damit in der
+Streuung zwischen zwei Läufen; keine neue Überschreitung, keine Verschlechterung eines Ziels. Das war zu
+erwarten: der Kampfwert wird einmal je Verband und Entscheidung gerechnet (Entscheidungstakt, nicht je
+Schritt), die Navmesh-Prüfung für den Raum im Rücken nur bei Kontakt, und die Koordination ist ein
+Durchgang über die Angriffsansprüche (so viele wie Verbände).
+
+Die drei Überschreitungen bei Fight, Combined und Armor bestehen seit KA-A und haben eine andere Ursache –
+siehe den folgenden Abschnitt: die Grundlast ist seit Mitte Oktober um etwa 1 ms gestiegen, auch in
+Lastfällen ohne Gefecht. Das bleibt eine eigene Untersuchung außerhalb von Kapitel KA.
+
 ## Stand der Budgets (Block KA-A, Kampf in der Tiefe, 2026-11-05)
 
 Gemessen nach KA-M1 bis KA-M5 (Deckung im Gebäude, Teildeckung, Gefahrenkarte mit Höhe, Deckungswahl),

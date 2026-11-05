@@ -286,3 +286,116 @@ keine Deckungssuche läuft. Das ist ein eigener Befund – Einzelheiten und Verg
 - **Sichttest:** Haus besetzen und prüfen, dass die Besatzung an Fenstern steht und nicht mehr im Freien um das
   Haus herum Deckung sucht (`MilSim.Debug.ShowCover 1` zeichnet die Punkte: blau hoch, grün niedrig, gelb liegend).
 - Die drei Lastfälle über dem Ziel: Ursache liegt außerhalb dieses Kapitels (siehe oben), eigene Untersuchung nötig.
+
+## 10. Stand der Umsetzung: KA-B (2026-11-05)
+
+Block KA-B ist umgesetzt: **KA-M6** (Kampfwert, Lagebild, Angriffsschwelle) und **KA-M7** (Verzögern,
+Beobachten, Koordination, Feueranforderung gegen Deckung).
+
+### Was jetzt im Code steht
+
+- **Kampfwert als reine Funktion** – `Source/MilSimCore/Public|Private/MilCombatValue.*`:
+  `MilSim::Combat::Value` je Soldat und je Fahrzeug, `GroupValue` je Verband (Summe plus Lagezuschlag aus
+  Deckungs- und Erhöhungsanteil), `EstimateValue` für die Gegnerschätzung aus Kontaktzahlen. Alle Gewichte in
+  `FMilCombatValueWeights`, entweder als Data Asset (`UMilCombatValueDefinition`) oder in
+  `UMilSimSettings::CombatValue`. **Normierung: ein handlungsfähiger Standardschütze = 1,0** – damit behalten
+  `AttackStrengthRatio` (2,0) und `AttackRatio` (2,0) ihre bisherige Bedeutung, und zwei gleichartige
+  Schützentrupps verhalten sich wie vor KA-M6.
+- **Lagebild statt Kopfzahl** – `FMilOrgAIPerception::OwnValue/EnemyValue`, `FMilCommandAIPerception::OwnValue`,
+  `FMilEnemyGroup::Value` mit `StrengthOrCount()`. `MilSim::OrgAI::Decide` und `DecideCommand` rechnen mit
+  diesen Werten; sind sie null (Tests, Szenarien ohne Werte), gilt unverändert die Kopfzahl.
+- **Werte aus dem Simulationszustand** – `UMilOrgAISubsystem::ComputeOwnValue`: Waffe je Soldat aus
+  `FindWeaponStats`, Moral, Erfahrung (`1/Dispersion`), Erschöpfung, Munitionsanteil der Logistik, Deckungs-
+  und Erhöhungsanteil aus dem Deckungssystem (KA-A); je Fahrzeug die stärkste Waffenstation und die mittlere
+  Panzerung. Gegnerseite geschätzt aus Soldaten- und Fahrzeugkontakten.
+- **Verzögern** (`EMilOrgAIState::Delay`): Der Gegner ist nach Kampfwert um mindestens `DelayStrengthRatio`
+  (1,5) überlegen **und** es bleibt Raum im Rücken – dann Stellungsfolge nach hinten mit der Taktik
+  *Verzögern* statt stehender Verteidigung. Den Raum im Rücken prüft das Spielmodul mit einer
+  Navmesh-Projektion des Punktes `OwnCentroid + Away * DelayDistance`; ohne erreichbaren Punkt (Ufer, Sperre,
+  Kartenrand) bleibt es beim Gefecht aus der Stellung.
+- **Beobachten** (`EMilOrgAIState::Observe`): Bedrohung aus der Gefahrenkarte bekannt, aber nichts erkannt
+  (`KnownEnemies == 0 && NearbyContacts == 0`) – dann liegend beobachten mit der Taktik *Beobachten* auf den
+  Bedrohungsschwerpunkt, statt wie vorher blind dorthin vorzugehen. Sobald Kontakte erkannt sind, gilt das
+  bisherige Verhalten (Unterstützung bzw. Gefecht).
+- **Koordination** (`EMilOrgAIState::Suppress`): `UMilOrgAISubsystem` merkt sich je Verband den Anspruch auf
+  ein Angriffsziel (`FAttackClaim{Faction, Target}`). Greift ein Nachbarverband derselben Fraktion ein Ziel
+  näher als `SameTargetDistance` (80 m) an, hält dieser Verband nieder statt ein zweites Mal anzugreifen.
+  Keine zusätzliche Suche: ein Durchgang über die Ansprüche je Entscheidung.
+- **Feueranforderung gegen Deckung** – `ShouldRequestFireSupport`: Liegt mindestens
+  `FireSupportCoverFraction` (0,5) der erkannten Gegner in Deckung, oder ist der Gegner nach Kampfwert
+  überlegen, genügt die **halbe** Mindestzahl. Den Deckungsanteil liefert
+  `UMilCoverSubsystem::IsInCover` über die erkannten Gegnereinheiten.
+
+### Zahlen (KA-M6/KA-M7, Nachweis)
+
+| Größe | Wert |
+|---|---|
+| Kampfwert Standardschütze (Normierung) | 1,00 |
+| Mörserbedienung / Panzerabwehrschütze | 1,61 / 2,64 |
+| Kampfpanzer / Lastwagen | 18,23 / 0,02 |
+| Zwölf Köpfe: Panzerzug (4 Panzer) gegen Mörsertrupp | 84,9 gegen 19,3 |
+| Verzögern: Standort (0,0), Gegner (200 m), Stellung dahinter | −60 m (= `DelayDistance`) |
+
+Vorher waren Panzerzug und Mörsertrupp bei gleicher Kopfzahl gleich stark (12 gegen 12).
+
+### Tests
+
+- `MilSim.Core.CombatValue.Basics` – Normierung, Panzerzug > Mörsertrupp, Zustand (Munition, Unterdrückung,
+  Erschöpfung, gebrochene Moral), Fahrzeugschaden, Lagezuschlag, Gegnerschätzung.
+- `MilSim.Core.CombatValue.Decisions` – ohne Werte Verhalten wie vor KA-M6; mit Werten kein Angriff gegen
+  Panzer; Schwerpunkt der Führungs-KI nach Kampfwert statt nach Kopfzahl.
+- `MilSim.Core.OrgAI.Delay` – Verzögern bei Überlegenheit des Gegners mit Raum im Rücken, Verteidigen ohne
+  Raum, Gefecht bei nur leichter Überlegenheit, Angriff bei eigener Überlegenheit, Übergang Verzögern → Angriff.
+- `MilSim.Core.OrgAI.Observe` – Beobachten bei unklarer Lage, Unterstützung bei erkannten Kontakten, altes
+  Verhalten ohne `bCanObserve`, Übergang Beobachten → Gefecht.
+- `MilSim.Core.OrgAI.Coordination` – Niederhalten bei gleichem Ziel des Nachbarn, eigener Angriff bei
+  anderem Ziel, altes Verhalten ohne `bCoordinateWithNeighbours`.
+- `MilSim.Core.OrgAI.FireSupportCover` – halbe Mindestzahl gegen Deckung und gegen Überlegenheit, voller
+  Schwellwert bei einem Viertel Deckung, keine Anforderung unter `FireSupportMinDistance`.
+
+### Platzhalter, bewusst
+
+- Alle Gewichte des Kampfwerts sind Platzhalter (Bezugsgewehr 21 000 Schaden/min, 300 m, 5 mm Durchschlag;
+  Fahrzeuggrundwert 4,0; Bezugspanzerung 100 mm). Sie sind auf Plausibilität geprüft, nicht gebalanciert.
+- Die Gegnerschätzung nimmt je erkanntem Soldaten 1,0 und je erkanntem Fahrzeug 5,0 an – die KI kann
+  Bewaffnung und Panzerung des Gegners nicht einsehen.
+- Der Raum im Rücken ist eine Navmesh-Projektion, keine Prüfung des eigenen Gefechtsstreifens.
+- Koordiniert wird über die Fraktion und den Zielabstand, nicht über den Verbandsknoten im
+  Organisationsmodell: die Verbands-KI entscheidet heute nur für oberste Verbände (`GetRootOrgs`), Geschwister
+  unter einem gemeinsamen Elternknoten gibt es dort nicht. Sobald die KI auch untergeordnete Verbände führt,
+  ist der Elternknoten die genauere Zuordnung.
+
+### Notwendiger Editor-Schritt
+
+`DA_OrgAI_Default` (`/Game/MilSim/Data/AI/`) kennt zwei neue Felder, die wie `AttackTactic` und
+`DefendTactic` von Hand gesetzt werden müssen, sonst bleiben Verzögern und Beobachten aus:
+
+1. `DA_OrgAI_Default` öffnen.
+2. `AI|Tactics` → **DelayTactic** auf `MilSim.Tactic.Delay` setzen.
+3. `AI|Tactics` → **ObserveTactic** auf `MilSim.Tactic.Observe` setzen.
+4. Speichern.
+
+Die zugehörigen Taktik-Assets (`DA_Tactic_Delay`, `DA_Tactic_Observe`) sind vorhanden und in
+`Config/DefaultGame.ini` eingetragen.
+
+### Lastfälle (gemessen 2026-11-05, nach KA-B)
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-A | nach KA-B |
+|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,74 / 12,04 | **6,65 / 10,45** |
+| Combined | 6 / 12 ms | 6,94 / 13,70 | **7,02 / 13,43** |
+| Armor | 8 / 12 ms | 8,84 / 13,26 | **9,04 / 12,44** |
+| Brigade | 10 / 15 ms | – | **7,42 / 13,45** ✓ |
+| Urban | 8 / 12 ms | 4,89 / 8,21 | **5,04 / 8,10** ✓ |
+| Urban2 | 8 / 12 ms | 6,13 / 10,25 | **6,08 / 9,68** ✓ |
+
+KA-B kostet nichts Messbares (Unterschiede in der Streuung zweier Läufe): der Kampfwert wird einmal je
+Verband und Entscheidung gerechnet, nicht je Schritt; die Navmesh-Prüfung für den Raum im Rücken nur bei
+Kontakt. Die drei Überschreitungen bestehen seit KA-A und haben eine andere Ursache
+(`docs/PERFORMANCE.md`, Grundlast seit Mitte Oktober +1 ms).
+
+### Offen in KA-B
+
+- **Sichttest:** zwei Nachbarverbände gegen dasselbe Ziel – einer greift an, einer hält nieder; ein
+  unterlegener Verband weicht hinhaltend zurück statt zu brechen.
+- Luftunterstützung fordert die KI weiterhin nicht an (`docs/CONCEPT_AIR.md` §11) – nicht Teil von KA-B.

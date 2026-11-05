@@ -18,6 +18,9 @@ const TCHAR* LexToString(EMilOrgAIState State)
 	case EMilOrgAIState::Attack:   return TEXT("Angriff");
 	case EMilOrgAIState::Support:  return TEXT("Unterstuetzung");
 	case EMilOrgAIState::Patrol:   return TEXT("Patrouille");
+	case EMilOrgAIState::Delay:    return TEXT("Verzoegern");
+	case EMilOrgAIState::Observe:  return TEXT("Beobachten");
+	case EMilOrgAIState::Suppress: return TEXT("Niederhalten");
 	}
 	return TEXT("?");
 }
@@ -76,12 +79,16 @@ namespace MilSim::OrgAI
 			return Decision;
 		}
 		int32 EnemyCount = 0;
+		float EnemyStrength = 0.f;
 		FVector EnemySum = FVector::ZeroVector;
 		for (const FMilEnemyGroup& Group : Perception.Enemies)
 		{
 			EnemyCount += Group.Count;
+			EnemyStrength += Group.StrengthOrCount();
 			EnemySum += Group.Location * Group.Count;
 		}
+		// Kampfwert statt Kopfzahl (KA-M6); ohne gesetzte Werte bleibt es die Kopfzahl
+		const float OwnStrength = Perception.OwnValue > 0.f ? Perception.OwnValue : static_cast<float>(Perception.ActiveUnits);
 		const float Strength = Perception.InitialUnits > 0 ? static_cast<float>(Perception.ActiveUnits) / Perception.InitialUnits : 1.f;
 		if (Strength < Params.DelayStrength && EnemyCount > 0)
 		{
@@ -97,13 +104,13 @@ namespace MilSim::OrgAI
 			Decision.Target = Decision.Mode == EMilCommandAIMode::Attack ? Perception.Objective : Perception.OwnCentroid;
 			return Decision;
 		}
-		if (Perception.ActiveUnits >= Params.AttackRatio * EnemyCount)
+		if (OwnStrength >= Params.AttackRatio * EnemyStrength)
 		{
 			// Schwerpunkt: schwaechste Gruppe, naehere bevorzugt (Gruppenstaerke + Entfernung je ClusterSize)
 			float Best = TNumericLimits<float>::Max();
 			for (const FMilEnemyGroup& Group : Perception.Enemies)
 			{
-				const float Score = Group.Count + FVector::Dist2D(Group.Location, Perception.OwnCentroid) / FMath::Max(1.f, Params.ClusterSize);
+				const float Score = Group.StrengthOrCount() + FVector::Dist2D(Group.Location, Perception.OwnCentroid) / FMath::Max(1.f, Params.ClusterSize);
 				if (Score < Best)
 				{
 					Best = Score;
@@ -136,8 +143,15 @@ namespace MilSim::OrgAI
 		// Gegnerstaerke: eigene Ziele; mit Taktiken (T-M8) zusaetzlich die gemeldeten Kontakte im Umkreis
 		const int32 EnemyEstimate = Params.bUseTactics ? FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts) : Perception.KnownEnemies;
 		const bool bLowAmmo = Perception.AmmoFraction < Params.WithdrawAmmoFraction; // P6-M6
+		// Kampfwert statt Kopfzahl (KA-M6): Panzerzug und Moersertrupp sind nicht mehr gleich stark. Ohne
+		// gesetzte Werte bleibt es die alte Rechnung (Koepfe x Erfahrung, N-M7); die Erfahrung steckt im
+		// Kampfwert schon drin und wird dann nicht zweimal gezaehlt.
+		const float OwnStrength = Perception.OwnValue > 0.f
+			? Perception.OwnValue : Perception.ActiveUnits * Perception.ExperienceFactor;
+		const float EnemyStrength = Perception.EnemyValue > 0.f
+			? Perception.EnemyValue : static_cast<float>(EnemyEstimate);
 		const bool bSuperior = !bLowAmmo && Params.bCanAttack && Perception.KnownEnemies > 0
-			&& Perception.ActiveUnits * Perception.ExperienceFactor >= Params.AttackStrengthRatio * EnemyEstimate; // erfahrene Verbaende greifen eher an (N-M7)
+			&& OwnStrength >= Params.AttackStrengthRatio * EnemyStrength;
 		// Ausweichen: hohe Verluste oder Munitionsmangel im Gefecht (einmalig)
 		const bool bCanWithdraw = !Memory.bHasWithdrawn && (Losses >= Params.WithdrawLossFraction || (bLowAmmo && Perception.bContact));
 
@@ -150,18 +164,47 @@ namespace MilSim::OrgAI
 			Actions.OrderParameter = bTactic ? Tactic : FGameplayTag();
 			Actions.OrderTarget = Target;
 		};
-		// Unterlegen: mehr bekannte Gegner (eigene Ziele bzw. gemeldete Kontakte im Umkreis) als eigene Soldaten
-		const bool bInferior = EnemyEstimate > 0 && Perception.ActiveUnits < EnemyEstimate;
+		// Unterlegen: der Gegner ist nach Kampfwert (bzw. Kopfzahl) staerker
+		const bool bInferior = EnemyStrength > 0.f && OwnStrength < EnemyStrength;
 
 		// Bei Kontakt: angreifen (ueberlegen) oder Gefecht aus der Stellung (unterlegen mit Taktiken: Verteidigen)
+		// Verzoegern (KA-M7): Der Gegner ist nach Kampfwert deutlich ueberlegen, aber es bleibt Raum im Ruecken -
+		// dann hinhaltend kaempfen statt stehend zu verteidigen oder gleich auszuweichen.
+		const bool bShouldDelay = Params.bCanDelay && Params.bUseTactics && Params.DelayTactic.IsValid()
+			&& Perception.bHasRoomBehind && EnemyStrength > 0.f
+			&& EnemyStrength >= Params.DelayStrengthRatio * OwnStrength;
+		// Koordination (KA-M7): Ein Nachbarverband desselben uebergeordneten Verbandes greift dasselbe Ziel an -
+		// dann niederhalten statt eines zweiten Angriffs auf dasselbe Ziel.
+		const bool bNeighbourHasIt = Params.bCoordinateWithNeighbours && Perception.bNeighbourAttacks
+			&& FVector::Dist2D(Perception.NeighbourTarget, Perception.EnemyCentroid) <= Params.SameTargetDistance;
+
 		auto EnterContact = [&]()
 		{
 			Actions.bSetROE = true;
 			Actions.ROE = MilSimTags::ROE_FireAtWill;
-			if (bSuperior)
+			if (bNeighbourHasIt)
+			{
+				Memory.State = EMilOrgAIState::Suppress;
+				Actions.bSetPosture = true;
+				Actions.Posture = EngagePosture;
+				Actions.bOrder = true;
+				Actions.OrderType = MilSimTags::Command_Suppress;
+				Actions.OrderTarget = Perception.EnemyCentroid;
+			}
+			else if (bSuperior)
 			{
 				Memory.State = EMilOrgAIState::Attack;
 				OrderTactic(Params.AttackTactic, MilSimTags::Command_Assault, Perception.EnemyCentroid);
+			}
+			else if (bShouldDelay)
+			{
+				// Hinhaltend: Stellungsfolge vom Standort nach hinten (Taktik Verzoegern, T-M8)
+				FVector Away = (Perception.OwnCentroid - Perception.EnemyCentroid) * FVector(1.f, 1.f, 0.f);
+				Away = Away.IsNearlyZero() ? FVector(-1.f, 0.f, 0.f) : Away.GetSafeNormal();
+				Memory.State = EMilOrgAIState::Delay;
+				Actions.bSetPosture = true;
+				Actions.Posture = EngagePosture;
+				OrderTactic(Params.DelayTactic, MilSimTags::Command_Withdraw, Perception.OwnCentroid + Away * Params.DelayDistance);
 			}
 			else
 			{
@@ -192,6 +235,15 @@ namespace MilSim::OrgAI
 			if (Perception.bContact)
 			{
 				EnterContact();
+			}
+			else if (Params.bCanObserve && Params.bUseTactics && Params.ObserveTactic.IsValid() && Perception.bThreatNearby
+				&& Perception.KnownEnemies == 0 && Perception.NearbyContacts == 0 && !Memory.bHasWithdrawn)
+			{
+				// Lage unklar (KA-M7): Bedrohung bekannt, aber nichts gesehen - beobachten statt blind vorzugehen
+				Memory.State = EMilOrgAIState::Observe;
+				Actions.bSetPosture = true;
+				Actions.Posture = MilSimTags::Posture_Prone;
+				OrderTactic(Params.ObserveTactic, MilSimTags::Command_Hold, Perception.ThreatCenter);
 			}
 			else if (Params.bCanSupport && Perception.bThreatNearby && !Memory.bHasWithdrawn)
 			{
@@ -225,12 +277,33 @@ namespace MilSim::OrgAI
 			}
 			break;
 
+		case EMilOrgAIState::Delay:
+		case EMilOrgAIState::Observe:
+		case EMilOrgAIState::Suppress:
+			if (!bCanWithdraw)
+			{
+				if (Perception.bContact && (bSuperior || (Memory.State != EMilOrgAIState::Suppress && bNeighbourHasIt)
+					|| (Memory.State == EMilOrgAIState::Observe && Perception.KnownEnemies > 0)))
+				{
+					EnterContact();	// Lage geklaert oder Ueberlegenheit erreicht
+				}
+				else if (!Perception.bContact && Memory.SecondsSinceContact >= Params.DisengageSeconds && !Perception.bMoving)
+				{
+					Memory.State = EMilOrgAIState::Hold;
+					Actions.bSetPosture = true;
+					Actions.Posture = MilSimTags::Posture_Standing;
+				}
+				break;
+			}
+			Memory.State = EMilOrgAIState::Engage;	// hohe Verluste: weiter unten Ausweichen
+			[[fallthrough]];
+
 		case EMilOrgAIState::Attack:
 			if (bCanWithdraw)
 			{
 				Memory.State = EMilOrgAIState::Engage; // weiter unten: Ausweichen
 			}
-			else if (Perception.bContact && Perception.KnownEnemies > 0 && Perception.ActiveUnits < Perception.KnownEnemies)
+			else if (Perception.bContact && Perception.KnownEnemies > 0 && bInferior)
 			{
 				// Unterlegen: Angriff einstellen, aus der Stellung kaempfen (mit Taktiken: Verteidigen)
 				Memory.State = EMilOrgAIState::Engage;
@@ -352,8 +425,19 @@ namespace MilSim::OrgAI
 		float DeltaSeconds, FVector& OutTarget)
 	{
 		Memory.FireSupportCooldown = FMath::Max(0.f, Memory.FireSupportCooldown - DeltaSeconds);
-		if (!Params.bRequestFireSupport || Memory.FireSupportCooldown > 0.f || !Perception.bContact
-			|| FMath::Max(Perception.KnownEnemies, Perception.EnemiesAtTarget) < Params.FireSupportMinEnemies
+		if (!Params.bRequestFireSupport || Memory.FireSupportCooldown > 0.f || !Perception.bContact)
+		{
+			return false;
+		}
+		// KA-M7: Liegt der Gegner in Deckung, hilft Steilfeuer und nicht mehr Gewehrfeuer - dann schon bei der
+		// halben Mindestzahl anfordern. Ebenso, wenn er nach Kampfwert ueberlegen ist.
+		const bool bEnemyInCover = Perception.EnemyCoverFraction >= Params.FireSupportCoverFraction;
+		const float OwnStrength = Perception.OwnValue > 0.f
+			? Perception.OwnValue : Perception.ActiveUnits * Perception.ExperienceFactor;
+		const bool bOutgunned = Perception.EnemyValue > 0.f && Perception.EnemyValue > OwnStrength;
+		const int32 MinEnemies = bEnemyInCover || bOutgunned
+			? FMath::Max(1, Params.FireSupportMinEnemies / 2) : Params.FireSupportMinEnemies;
+		if (FMath::Max(Perception.KnownEnemies, Perception.EnemiesAtTarget) < MinEnemies
 			|| FVector::Dist2D(Perception.OwnCentroid, Perception.EnemyCentroid) < Params.FireSupportMinDistance)
 		{
 			return false;
