@@ -276,3 +276,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   ortsgebundenem Bestand, zeitbezogener Transportkapazität und politischem Zugang erhalten. Strategische
   Ressourcen dürfen taktische Supply-Tags referenzieren, aber weder taktische `.uasset`-Bestände duplizieren
   noch `MilSimWorldMap` von `MilSimGame` abhängig machen.
+
+## 2026-11-05 – WK5-M1, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_logistics.py`; reines Python/JSON ohne Unreal-Editor.
+- **Warum:** Logistikvertrag, fiktive Quelle, reproduzierbares Paket, Sessionformat 9, Ladepfad und Tests sind
+  vollständig textbasiert beziehungsweise C++.
+- **Merge-Hinweis:** Quelle, Exportskript, generiertes Logistikpaket, C++-Vertrag und Sessionformat 9 gemeinsam
+  übernehmen. Nach Konflikten den Export mit `--check` prüfen. Statische Definitionen/Seeds nicht in die Session
+  kopieren, unbekannte Bestände nicht als Null interpretieren und keine `.uasset`-Datei auswählen.

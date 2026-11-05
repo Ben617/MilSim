@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **Konzept; WK5-M1 bis WK5-M8 noch nicht umgesetzt**. Grundlage sind
+Stand: 2026-11-05. Status: **WK5-M1 umgesetzt; WK5-M2 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -372,7 +372,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
-| **WK5-M1 Logistikvertrag und Migration** | Ressourcenpaket, stabile IDs, Mengenmodell, Paketbindung und verlustfreie Format-8→9-Migration | synthetisches Paket; unbekannt bleibt unbekannt; statische Definitionen fehlen im Save |
+| **WK5-M1 Logistikvertrag und Migration – umgesetzt 2026-11-05** | Ressourcenpaket, stabile IDs, Mengenmodell, Paketbindung und verlustfreie Format-8→9-Migration | synthetisches Paket; unbekannt bleibt unbekannt; statische Definitionen fehlen im Save |
 | **WK5-M2 Bestände, Reservierungen und Bilanz** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
 | **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
 | **WK5-M4 Routen und Transportkapazität** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
@@ -430,3 +430,19 @@ Voraussichtlich erweitert:
 8. Automatische Frontinterdiktion und Gefechtsabrechnung bleiben WK6 vorbehalten.
 9. Politik, Militär und Logistik stehen links senkrecht; sämtliche Overlays stehen rechts senkrecht.
 10. Nach dem Konzept beginnt die Umsetzung mit WK5-M1 „Logistikvertrag und Migration“.
+
+## 22. Umsetzungsstand
+
+### 22.1 WK5-M1 – Logistikvertrag und Migration
+
+`FMilStrategicLogisticsPackage` ist der vierte statische Weltkartenvertrag und bindet sich an Karte und
+Streitkräftepaket. Acht Ressourcen verwenden stabile IDs und ganzzahlige kleinste Einheiten; drei fiktive
+Ebenenprofile, zwei Zentrallager-Seeds und 50 Formationsseeds bilden den reproduzierbaren Pilotdatensatz. Die
+optionale taktische Tag-ID referenziert vorhandene `MilSim.Supply.*`-Definitionen, ohne Assets zu laden oder
+`MilSimWorldMap` von `MilSimGame` abhängig zu machen.
+
+Sessionformat 9 persistiert nur ID und Revision des Logistikpakets. Die Format-8-Migration bindet das konkrete
+Paket, erzeugt aber noch keine dynamischen Bestände. Der neue Vier-Paket-Ladepfad validiert Karte,
+Streitkräfte, Politik und Logistik transaktional. Ressourcendefinitionen, Profile und Seeds erscheinen nicht im
+Session-JSON. Build, 1/1 WK5-Test und 41/41 Weltkartentests sind grün. Keine Binärassets wurden geändert. Als
+Nächstes folgt WK5-M2 „Bestände, Reservierungen und Bilanz“.

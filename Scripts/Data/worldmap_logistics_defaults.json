@@ -1,0 +1,126 @@
+{
+  "resourceDefinitions": [
+    {
+      "id": "resource:personnel",
+      "displayName": "Personalersatz",
+      "category": "Personnel",
+      "smallestUnitName": "Person",
+      "kilogramsPerUnit": 100.0,
+      "cubicMetersPerUnit": 0.25,
+      "tacticalSupplyTag": ""
+    },
+    {
+      "id": "resource:ammunition:general",
+      "displayName": "Allgemeine Munition",
+      "category": "Ammunition",
+      "smallestUnitName": "Schussaequivalent",
+      "kilogramsPerUnit": 0.03,
+      "cubicMetersPerUnit": 0.00003,
+      "tacticalSupplyTag": "MilSim.Supply.Ammo.Rifle"
+    },
+    {
+      "id": "resource:fuel",
+      "displayName": "Treibstoff",
+      "category": "Fuel",
+      "smallestUnitName": "Liter",
+      "kilogramsPerUnit": 0.84,
+      "cubicMetersPerUnit": 0.001,
+      "tacticalSupplyTag": "MilSim.Supply.Fuel"
+    },
+    {
+      "id": "resource:spare-parts",
+      "displayName": "Ersatzteile",
+      "category": "SpareParts",
+      "smallestUnitName": "Kilogramm",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.0015,
+      "tacticalSupplyTag": "MilSim.Supply.SpareParts"
+    },
+    {
+      "id": "resource:medical",
+      "displayName": "Medizinische Versorgung",
+      "category": "Medical",
+      "smallestUnitName": "Versorgungseinheit",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.004,
+      "tacticalSupplyTag": ""
+    },
+    {
+      "id": "resource:equipment:general",
+      "displayName": "Allgemeine Ausruestung",
+      "category": "Equipment",
+      "smallestUnitName": "Ausruestungspaket",
+      "kilogramsPerUnit": 20.0,
+      "cubicMetersPerUnit": 0.08,
+      "tacticalSupplyTag": ""
+    },
+    {
+      "id": "resource:construction",
+      "displayName": "Bau- und Pioniermaterial",
+      "category": "Construction",
+      "smallestUnitName": "Kilogramm",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.0007,
+      "tacticalSupplyTag": "MilSim.Supply.BuildMaterial"
+    },
+    {
+      "id": "resource:general-supply",
+      "displayName": "Allgemeine Versorgung",
+      "category": "GeneralSupply",
+      "smallestUnitName": "Versorgungseinheit",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.002,
+      "tacticalSupplyTag": ""
+    }
+  ],
+  "logisticsProfiles": [
+    {
+      "id": "logistics-profile:exercise:battalion",
+      "displayName": "Fiktives Bataillonsprofil",
+      "echelon": "Battalion",
+      "resources": [
+        { "resourceId": "resource:ammunition:general", "targetQuantity": 200000, "minimumQuantity": 80000, "criticalQuantity": 30000, "reserveConsumptionPerHour": 0, "stationaryConsumptionPerHour": 20, "movingConsumptionPerHour": 40, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:fuel", "targetQuantity": 50000, "minimumQuantity": 20000, "criticalQuantity": 8000, "reserveConsumptionPerHour": 20, "stationaryConsumptionPerHour": 80, "movingConsumptionPerHour": 300, "consumptionPerKilometer": 180 },
+        { "resourceId": "resource:spare-parts", "targetQuantity": 8000, "minimumQuantity": 3000, "criticalQuantity": 1000, "reserveConsumptionPerHour": 2, "stationaryConsumptionPerHour": 5, "movingConsumptionPerHour": 12, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:medical", "targetQuantity": 2000, "minimumQuantity": 800, "criticalQuantity": 250, "reserveConsumptionPerHour": 1, "stationaryConsumptionPerHour": 2, "movingConsumptionPerHour": 2, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:general-supply", "targetQuantity": 30000, "minimumQuantity": 12000, "criticalQuantity": 4000, "reserveConsumptionPerHour": 40, "stationaryConsumptionPerHour": 100, "movingConsumptionPerHour": 140, "consumptionPerKilometer": 0 }
+      ]
+    },
+    {
+      "id": "logistics-profile:exercise:brigade",
+      "displayName": "Fiktives Brigadeprofil",
+      "echelon": "Brigade",
+      "resources": [
+        { "resourceId": "resource:ammunition:general", "targetQuantity": 600000, "minimumQuantity": 240000, "criticalQuantity": 90000, "reserveConsumptionPerHour": 0, "stationaryConsumptionPerHour": 60, "movingConsumptionPerHour": 120, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:fuel", "targetQuantity": 160000, "minimumQuantity": 65000, "criticalQuantity": 24000, "reserveConsumptionPerHour": 60, "stationaryConsumptionPerHour": 240, "movingConsumptionPerHour": 900, "consumptionPerKilometer": 550 },
+        { "resourceId": "resource:spare-parts", "targetQuantity": 25000, "minimumQuantity": 10000, "criticalQuantity": 3500, "reserveConsumptionPerHour": 6, "stationaryConsumptionPerHour": 15, "movingConsumptionPerHour": 36, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:medical", "targetQuantity": 6000, "minimumQuantity": 2400, "criticalQuantity": 750, "reserveConsumptionPerHour": 3, "stationaryConsumptionPerHour": 6, "movingConsumptionPerHour": 6, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:general-supply", "targetQuantity": 90000, "minimumQuantity": 36000, "criticalQuantity": 12000, "reserveConsumptionPerHour": 120, "stationaryConsumptionPerHour": 300, "movingConsumptionPerHour": 420, "consumptionPerKilometer": 0 }
+      ]
+    },
+    {
+      "id": "logistics-profile:exercise:division",
+      "displayName": "Fiktives Divisionsprofil",
+      "echelon": "Division",
+      "resources": [
+        { "resourceId": "resource:ammunition:general", "targetQuantity": 1500000, "minimumQuantity": 600000, "criticalQuantity": 220000, "reserveConsumptionPerHour": 0, "stationaryConsumptionPerHour": 150, "movingConsumptionPerHour": 300, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:fuel", "targetQuantity": 420000, "minimumQuantity": 170000, "criticalQuantity": 65000, "reserveConsumptionPerHour": 150, "stationaryConsumptionPerHour": 600, "movingConsumptionPerHour": 2200, "consumptionPerKilometer": 1400 },
+        { "resourceId": "resource:spare-parts", "targetQuantity": 65000, "minimumQuantity": 26000, "criticalQuantity": 9000, "reserveConsumptionPerHour": 15, "stationaryConsumptionPerHour": 40, "movingConsumptionPerHour": 90, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:medical", "targetQuantity": 15000, "minimumQuantity": 6000, "criticalQuantity": 1800, "reserveConsumptionPerHour": 8, "stationaryConsumptionPerHour": 15, "movingConsumptionPerHour": 15, "consumptionPerKilometer": 0 },
+        { "resourceId": "resource:general-supply", "targetQuantity": 230000, "minimumQuantity": 92000, "criticalQuantity": 30000, "reserveConsumptionPerHour": 300, "stationaryConsumptionPerHour": 750, "movingConsumptionPerHour": 1050, "consumptionPerKilometer": 0 }
+      ]
+    }
+  ],
+  "centralDepotAmounts": [
+    { "resourceId": "resource:personnel", "quantity": 12000 },
+    { "resourceId": "resource:ammunition:general", "quantity": 12000000 },
+    { "resourceId": "resource:fuel", "quantity": 6000000 },
+    { "resourceId": "resource:spare-parts", "quantity": 900000 },
+    { "resourceId": "resource:medical", "quantity": 250000 },
+    { "resourceId": "resource:equipment:general", "quantity": 30000 },
+    { "resourceId": "resource:construction", "quantity": 2500000 },
+    { "resourceId": "resource:general-supply", "quantity": 5000000 }
+  ],
+  "formationFillPercent": 80,
+  "idAliases": []
+}

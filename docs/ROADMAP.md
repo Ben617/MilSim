@@ -259,6 +259,11 @@ Transportkapazität, aggregierte Transporte, begrenzte Produktion/Reparatur sowi
 Logistikplaner bilden einen gemeinsamen persistenten Zustand. Politik, Militär und Logistik bleiben links
 senkrecht; Logistikoverlays stehen rechts. Als Nächstes folgt WK5-M1 „Logistikvertrag und Migration“.
 
+**Umsetzung 2026-11-05:** WK5-M1 „Logistikvertrag und Migration“ ist abgeschlossen. Das vierte statische
+Weltkartenpaket enthält acht Ressourcen, drei fiktive Logistikprofile, zwei Lager- und 50 Formationsseeds. Das
+Sessionformat 9 bindet dieses Paket bei verlustfreier Format-8-Migration, ohne Bestände oder statische
+Definitionen in den Spielstand zu erfinden. Als Nächstes folgt WK5-M2 „Bestände, Reservierungen und Bilanz“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

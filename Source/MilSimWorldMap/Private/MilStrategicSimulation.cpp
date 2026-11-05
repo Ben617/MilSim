@@ -345,6 +345,12 @@ void FMilWorldMapSession::InitializePoliticsFromPackage(const FMilStrategicPolit
 	}
 }
 
+void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogisticsPackage& Logistics)
+{
+	LogisticsPackageId = Logistics.PackageId;
+	LogisticsPackageRevision = Logistics.PackageRevision;
+}
+
 bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 	FString* OutError)
@@ -995,13 +1001,26 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map, const FMilSt
 	return OutErrors.IsEmpty();
 }
 
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, TArray<FString>& OutErrors) const
+{
+	Validate(Map, Forces, Politics, OutErrors);
+	if (LogisticsPackageId != Logistics.PackageId || LogisticsPackageRevision != Logistics.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Logistikpaket oder eine andere Revision"));
+	}
+	return OutErrors.IsEmpty();
+}
+
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
 {
-	return MigrateToLatest(Map, nullptr, OutError, nullptr);
+	return MigrateToLatest(Map, nullptr, OutError, nullptr, nullptr);
 }
 
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
-	const FMilStrategicForcePackage* Forces, FString* OutError, const FMilStrategicPoliticsPackage* Politics)
+	const FMilStrategicForcePackage* Forces, FString* OutError, const FMilStrategicPoliticsPackage* Politics,
+	const FMilStrategicLogisticsPackage* Logistics)
 {
 	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
 	{
@@ -1095,6 +1114,12 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		PoliticalEvents.Reset();
 		PoliticalAIDecisions.Reset();
 		if (Politics) InitializePoliticsFromPackage(*Politics);
+	}
+	if (FormatVersion <= 8)
+	{
+		LogisticsPackageId = NAME_None;
+		LogisticsPackageRevision.Reset();
+		if (Logistics) InitializeLogisticsFromPackage(*Logistics);
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;
@@ -2366,6 +2391,28 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	return true;
 }
 
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics)) return false;
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"),
+			*FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
 {
 	FString Json;
@@ -2413,6 +2460,19 @@ bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldM
 		return false;
 	}
 	return FromJsonString(Json, Map, Forces, Politics, OutSession, OutError);
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, Forces, Politics, Logistics, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)

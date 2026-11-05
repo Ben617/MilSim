@@ -3,6 +3,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "MilStrategicForces.h"
+#include "MilStrategicLogistics.h"
 #include "MilStrategicPolitics.h"
 #include "MilStrategicSimulation.h"
 #include "MilWorldMapData.h"
@@ -587,7 +588,9 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	FString InvalidJson = Json.Replace(TEXT("\"formatVersion\": 8"), TEXT("\"formatVersion\": 99"));
+	const FString CurrentVersionField = FString::Printf(TEXT("\"formatVersion\": %d"),
+		FMilWorldMapSession::LatestFormatVersion);
+	FString InvalidJson = Json.Replace(*CurrentVersionField, TEXT("\"formatVersion\": 99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -1381,7 +1384,7 @@ bool FMilWorldMapPoliticsPackageTest::RunTest(const FString& Parameters)
 	FMilWorldMapSession Migrated;
 	TestTrue(FString::Printf(TEXT("WK3-Session wird mit neutraler fiktiver Politik migriert: %s"), *Error),
 		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Migrated, &Error));
-	TestEqual(TEXT("Migration hebt Session auf Format 8"), Migrated.FormatVersion,
+	TestEqual(TEXT("Migration hebt Session auf aktuelles Format"), Migrated.FormatVersion,
 		FMilWorldMapSession::LatestFormatVersion);
 	TestTrue(TEXT("Migration bindet Politikpaket und materialisiert jede Beziehung"),
 		Migrated.PoliticsPackageId == Politics.PackageId
@@ -1396,7 +1399,7 @@ bool FMilWorldMapPoliticsPackageTest::RunTest(const FString& Parameters)
 	FString MigratedJson;
 	FMilWorldMapSession Loaded;
 	TestTrue(TEXT("migrierter politischer Zustand wird serialisiert"), Migrated.ToJsonString(MigratedJson, &Error));
-	TestTrue(TEXT("Sessionformat 8 besteht strengen Politik-Roundtrip"),
+	TestTrue(TEXT("aktuelles Sessionformat besteht strengen Politik-Roundtrip"),
 		FMilWorldMapSession::FromJsonString(MigratedJson, Map, Forces, Politics, Loaded, &Error));
 	TestEqual(TEXT("Beziehungsanzahl bleibt erhalten"), Loaded.DiplomaticRelations.Num(), 66);
 	return true;
@@ -2146,6 +2149,85 @@ bool FMilWorldMapRegionalPoliticsSliceTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Session dupliziert keine statischen Beziehungsausgangslagen"), Json.Contains(TEXT("relationSeeds")));
 	TestFalse(TEXT("Session dupliziert keine Vertragsvorlagen"), Json.Contains(TEXT("agreementTemplates")));
 	TestFalse(TEXT("Session dupliziert keine Zielprofile"), Json.Contains(TEXT("goalProfiles")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapLogisticsPackageTest,
+	"MilSim.WorldMap.WK5.LogisticsPackage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapLogisticsPackageTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("acht strategische Ressourcen"), Logistics.ResourceDefinitions.Num(), 8);
+	TestEqual(TEXT("drei fiktive Ebenenprofile"), Logistics.LogisticsProfiles.Num(), 3);
+	TestEqual(TEXT("zwei ortsgebundene Zentrallager"), Logistics.StockpileSeeds.Num(), 2);
+	TestEqual(TEXT("alle 50 Formationen besitzen einen Versorgungsseed"),
+		Logistics.FormationSupplySeeds.Num(), 50);
+	const FMilStrategicResourceDefinition* Fuel = Logistics.FindResource(TEXT("resource:fuel"));
+	TestTrue(TEXT("Treibstoff bindet stabil an den taktischen Supply-Tag"), Fuel
+		&& Fuel->Category == EMilStrategicResourceCategory::Fuel
+		&& Fuel->TacticalSupplyTag == TEXT("MilSim.Supply.Fuel"));
+
+	FString PackageJson;
+	FMilStrategicLogisticsPackage RoundTrip;
+	TestTrue(TEXT("Logistikpaket wird serialisiert"), Logistics.ToJsonString(PackageJson, &Error));
+	TestTrue(TEXT("Logistikpaket besteht validierten Roundtrip"),
+		FMilStrategicLogisticsPackage::FromJsonString(PackageJson, Map, Forces, RoundTrip, Errors));
+	TestEqual(TEXT("Kartenbindung bleibt erhalten"), RoundTrip.MapPackageId, Map.PackageId);
+	TestEqual(TEXT("Streitkraeftebindung bleibt erhalten"), RoundTrip.ForcePackageId, Forces.PackageId);
+
+	FMilStrategicLogisticsPackage Broken = Logistics;
+	Broken.ResourceDefinitions[0].Id = Broken.ResourceDefinitions[1].Id;
+	Broken.LogisticsProfiles[0].Resources[0].MinimumQuantity =
+		Broken.LogisticsProfiles[0].Resources[0].TargetQuantity + 1;
+	Broken.StockpileSeeds[0].NodeId = TEXT("node:missing");
+	Broken.FormationSupplySeeds[0].ProfileId = TEXT("logistics-profile:missing");
+	Errors.Reset();
+	TestFalse(TEXT("inkonsistentes Logistikpaket wird abgelehnt"), Broken.Validate(Map, Forces, Errors));
+	TestTrue(FString::Printf(TEXT("Logistikvalidator sammelt mehrere Fehler (%d): %s"), Errors.Num(),
+		*FString::Join(Errors, TEXT("; "))), Errors.Num() >= 4);
+
+	FMilWorldMapSession Legacy;
+	TestTrue(TEXT("politischer Slice initialisiert"),
+		Legacy.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	Legacy.FormatVersion = 8;
+	Legacy.LogisticsPackageId = NAME_None;
+	Legacy.LogisticsPackageRevision.Reset();
+	FString LegacyJson;
+	TestTrue(TEXT("WK4-Sessionformat 8 wird erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
+	FMilWorldMapSession Migrated;
+	TestTrue(FString::Printf(TEXT("WK4-Session wird mit Logistikbindung migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
+	TestEqual(TEXT("Migration hebt Session auf Format 9"), Migrated.FormatVersion,
+		FMilWorldMapSession::LatestFormatVersion);
+	TestTrue(TEXT("Migration bindet das Logistikpaket ohne dynamische Werte zu erfinden"),
+		Migrated.LogisticsPackageId == Logistics.PackageId
+		&& Migrated.LogisticsPackageRevision == Logistics.PackageRevision);
+	FString SessionJson;
+	TestTrue(TEXT("Format-9-Session wird serialisiert"), Migrated.ToJsonString(SessionJson, &Error));
+	TestFalse(TEXT("Session dupliziert keine Ressourcendefinitionen"),
+		SessionJson.Contains(TEXT("resourceDefinitions")));
+	TestFalse(TEXT("Session dupliziert keine Logistikprofile"),
+		SessionJson.Contains(TEXT("logisticsProfiles")));
+	TestFalse(TEXT("Session dupliziert keine Ausgangslager"), SessionJson.Contains(TEXT("stockpileSeeds")));
 	return true;
 }
 

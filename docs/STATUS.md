@@ -235,6 +235,14 @@ deterministischen Planer; reale Verbandswerte, Gefechtsverbrauch und Frontinterd
 Versionen vorbehalten. Verbindliches Layout: Politik, Militär und Logistik links senkrecht, alle Overlays rechts
 senkrecht. Keine Binärassets geändert. Nächster Schritt: WK5-M1 – Logistikvertrag und Format-8→9-Migration.
 
+**WK5-M1 abgeschlossen 2026-11-05 – Logistikvertrag und Migration:** Das textbasierte
+`FMilStrategicLogisticsPackage` bindet Karte und Streitkräftepaket und definiert acht Ressourcen, drei fiktive
+Profile, zwei ortsgebundene Lagerseeds und Seeds für alle 50 Formationen. Ganzzahlige Mengen und optionale
+taktische Supply-Tag-Referenzen vermeiden Fließkommadrift und Assetabhängigkeit. Sessionformat 9 bindet das
+Paket bei der Format-8-Migration, ohne dynamische Bestände zu erfinden oder statische Definitionen zu
+duplizieren. Build, 1/1 WK5-Test und 41/41 Weltkartentests sind grün. Keine Binärassets geändert. Nächster
+Schritt: WK5-M2 – Bestände, Reservierungen und Bilanz.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

@@ -650,9 +650,13 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	if (bForcePackageLoaded)
 	{
 		TArray<FString> PoliticsErrors;
+		TArray<FString> LogisticsErrors;
 		bPoliticsPackageLoaded = FMilStrategicPoliticsPackage::LoadJsonFile(
 			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
 			ForcePackage, PoliticsPackage, PoliticsErrors);
+		bLogisticsPackageLoaded = FMilStrategicLogisticsPackage::LoadJsonFile(
+			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"),
+			Document, ForcePackage, LogisticsPackage, LogisticsErrors);
 		SelectedActorId = TEXT("actor:exercise:blue");
 		if (bPoliticsPackageLoaded)
 		{
@@ -666,10 +670,14 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			Session.InitializeFormationsFromPackage(Document, ForcePackage);
 			Session.AddFictionalTrainingOverlay(Document);
 		}
-		Status = bPoliticsPackageLoaded
-			? FString::Printf(TEXT("WK4-M8: regionaler Politik-Slice; %d Akteure, %d Beziehungen, %d Verbaende."),
-				Session.ActorStates.Num(), Session.DiplomaticRelations.Num(), Session.Formations.Num())
-			: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
+		if (bLogisticsPackageLoaded) Session.InitializeLogisticsFromPackage(LogisticsPackage);
+		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+			? FString::Printf(TEXT("WK5-M1: Logistikvertrag gebunden; %d Ressourcen, %d Profile, %d Verbaende."),
+				LogisticsPackage.ResourceDefinitions.Num(), LogisticsPackage.LogisticsProfiles.Num(),
+				Session.Formations.Num())
+			: bPoliticsPackageLoaded
+				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
+				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
 	}
 	else
 	{
@@ -1181,7 +1189,10 @@ void SMilWorldMap::LoadSession()
 {
 	FMilWorldMapSession Loaded;
 	FString Error;
-	const bool bLoaded = bPoliticsPackageLoaded
+	const bool bLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage,
+			LogisticsPackage, Loaded, &Error)
+		: bPoliticsPackageLoaded
 		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage, Loaded, &Error)
 		: bForcePackageLoaded
 			? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, Loaded, &Error)
@@ -1201,7 +1212,9 @@ void SMilWorldMap::LoadSession()
 void SMilWorldMap::ValidateSession()
 {
 	TArray<FString> Errors;
-	const bool bValid = bPoliticsPackageLoaded
+	const bool bValid = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage, Errors)
+		: bPoliticsPackageLoaded
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, Errors)
 		: bForcePackageLoaded ? Session.Validate(Document, ForcePackage, Errors) : Session.Validate(Document, Errors);
 	Status = bValid

@@ -187,6 +187,13 @@ identisch zur Laufzeitlogik. Der Session-Roundtrip enthält ausschließlich dyna
 Beziehungs-Seeds, Vertragsvorlagen und Zielprofile bleiben in ihren Paketen. Die Abnahme misst Paketladen,
 Matrix, Overlayableitung, Zugriff, KI-Zyklus und einen Lastfall mit 1.000 zusätzlichen Verträgen.
 
+WK5-M1: `FMilStrategicLogisticsPackage` ist der vierte statische Weltkartenvertrag. Er bindet Karte und
+Streitkräftepaket und enthält Ressourcen, fiktive Logistikprofile sowie Lager-/Formationsseeds. Strategische
+Mengen sind `int64` in der kleinsten definierten Einheit; eine optionale taktische Tag-ID bleibt eine reine
+Referenz. Sessionformat 9 speichert nur Paket-ID und Revision. Die Format-8-Migration bindet bei vorhandenem
+Paket, materialisiert aber noch keinen dynamischen Bestand. Der strenge Vier-Paket-Ladepfad bleibt
+transaktional und hält `MilSimWorldMap` unabhängig von taktischen Assets und `MilSimGame`.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -1,0 +1,138 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilStrategicForces.h"
+#include "MilStrategicLogistics.generated.h"
+
+UENUM(BlueprintType)
+enum class EMilStrategicResourceCategory : uint8
+{
+	Personnel,
+	Ammunition,
+	Fuel,
+	SpareParts,
+	Medical,
+	Equipment,
+	Construction,
+	GeneralSupply
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicResourceAmount
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ResourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 Quantity = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicResourceDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicResourceCategory Category = EMilStrategicResourceCategory::GeneralSupply;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString SmallestUnitName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double KilogramsPerUnit = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double CubicMetersPerUnit = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName TacticalSupplyTag;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsProfileEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ResourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 TargetQuantity = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 MinimumQuantity = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CriticalQuantity = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 ReserveConsumptionPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 StationaryConsumptionPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 MovingConsumptionPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 ConsumptionPerKilometer = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsProfileDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsProfileEntry> Resources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicStockpileSeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName NodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName OwnerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAmountsKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> Amounts;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CapacityKilograms = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CapacityCubicMeters = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationSupplySeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ProfileId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAmountsKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> Amounts;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
+{
+	GENERATED_BODY()
+
+	static constexpr int32 LatestFormatVersion = 1;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ReferenceDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName MapPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleMapRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ForcePackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleForceRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceDefinition> ResourceDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsProfileDefinition> LogisticsProfiles;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicStockpileSeed> StockpileSeeds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationSupplySeed> FormationSupplySeeds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+
+	FName ResolveAlias(FName Id) const;
+	const FMilStrategicResourceDefinition* FindResource(FName Id) const;
+	const FMilStrategicLogisticsProfileDefinition* FindProfile(FName Id) const;
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		TArray<FString>& OutErrors) const;
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, FMilStrategicLogisticsPackage& OutPackage,
+		TArray<FString>& OutErrors);
+	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, FMilStrategicLogisticsPackage& OutPackage,
+		TArray<FString>& OutErrors);
+};
+
+MILSIMWORLDMAP_API FString LexToString(EMilStrategicResourceCategory Category);

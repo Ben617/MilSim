@@ -125,6 +125,7 @@ private:
 	FMilWorldMapDocument Document;
 	FMilStrategicForcePackage ForcePackage;
 	FMilStrategicPoliticsPackage PoliticsPackage;
+	FMilStrategicLogisticsPackage LogisticsPackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -135,6 +136,7 @@ private:
 	FName SelectedActorId;
 	bool bForcePackageLoaded = false;
 	bool bPoliticsPackageLoaded = false;
+	bool bLogisticsPackageLoaded = false;
 	FString Status;
 
 	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);
