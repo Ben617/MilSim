@@ -1,3 +1,5 @@
+#include "MilStrategicLogistics.h"
+
 #include "MilStrategicSimulation.h"
 
 #include "JsonObjectConverter.h"
@@ -767,6 +769,7 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 			OutErrors.Add(FString::Printf(TEXT("Ressourcenbestand und Buchungshistorie weichen ab: %s"),
 				*Pair.Key));
 	}
+	ValidateTransportCapacityState(Map, Forces, Logistics, OutErrors);
 	return OutErrors.IsEmpty();
 }
 
@@ -802,6 +805,15 @@ const FMilStrategicLogisticsProfileDefinition* FMilStrategicLogisticsPackage::Fi
 	return LogisticsProfiles.FindByPredicate([Resolved](const FMilStrategicLogisticsProfileDefinition& Profile)
 	{
 		return Profile.Id == Resolved;
+	});
+}
+
+const FMilStrategicCapacityProfile* FMilStrategicLogisticsPackage::FindCapacityProfile(
+	EMilTransportMode Mode) const
+{
+	return CapacityProfiles.FindByPredicate([Mode](const FMilStrategicCapacityProfile& Profile)
+	{
+		return Profile.Mode == Mode;
 	});
 }
 
@@ -868,6 +880,40 @@ bool FMilStrategicLogisticsPackage::Validate(const FMilWorldMapDocument& Map,
 				*Profile.Id.ToString()));
 		}
 		ObjectIds.Add(Profile.Id);
+	}
+
+	TSet<EMilTransportMode> CapacityModes;
+	for (const FMilStrategicCapacityProfile& Profile : CapacityProfiles)
+	{
+		if (!HasStableLogisticsId(Profile.Id) || ObjectIds.Contains(Profile.Id)
+			|| Profile.DisplayName.IsEmpty() || CapacityModes.Contains(Profile.Mode)
+			|| !FMath::IsFinite(Profile.KilogramsPerCapacityUnit)
+			|| !FMath::IsFinite(Profile.CubicMetersPerCapacityUnit)
+			|| !FMath::IsFinite(Profile.TransferHours)
+			|| Profile.KilogramsPerCapacityUnit <= 0.0
+			|| Profile.CubicMetersPerCapacityUnit <= 0.0 || Profile.TransferHours < 0.0
+			|| !SourceIds.Contains(Profile.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges oder doppeltes Kapazitaetsprofil: %s"),
+				*Profile.Id.ToString()));
+		}
+		CapacityModes.Add(Profile.Mode);
+		ObjectIds.Add(Profile.Id);
+	}
+	if (CapacityProfiles.Num() != 4)
+		OutErrors.Add(TEXT("Logistikpaket benoetigt genau ein Kapazitaetsprofil je Verkehrsart"));
+
+	for (const FMilStrategicTransportPoolSeed& Seed : TransportPoolSeeds)
+	{
+		if (!HasStableLogisticsId(Seed.Id) || ObjectIds.Contains(Seed.Id)
+			|| !Forces.FindActor(Seed.OwnerActorId) || !Map.FindNode(Seed.HomeNodeId)
+			|| !FindCapacityProfile(Seed.Mode) || Seed.CapacityKilogramsPerHour <= 0
+			|| Seed.CapacityCubicMetersPerHour <= 0 || !SourceIds.Contains(Seed.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger oder doppelter Transportpool-Seed: %s"),
+				*Seed.Id.ToString()));
+		}
+		ObjectIds.Add(Seed.Id);
 	}
 
 	for (const FMilStrategicStockpileSeed& Seed : StockpileSeeds)

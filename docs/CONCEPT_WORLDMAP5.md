@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M3 umgesetzt; WK5-M4 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M4 umgesetzt; WK5-M5 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -375,7 +375,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | **WK5-M1 Logistikvertrag und Migration – umgesetzt 2026-11-05** | Ressourcenpaket, stabile IDs, Mengenmodell, Paketbindung und verlustfreie Format-8→9-Migration | synthetisches Paket; unbekannt bleibt unbekannt; statische Definitionen fehlen im Save |
 | **WK5-M2 Bestände, Reservierungen und Bilanz – umgesetzt 2026-11-05** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
 | **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung – umgesetzt 2026-11-05** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
-| **WK5-M4 Routen und Transportkapazität** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
+| **WK5-M4 Routen und Transportkapazität – umgesetzt 2026-11-05** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
 | **WK5-M5 Transporte und Störungen** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
 | **WK5-M6 Depots, Produktion und Reparatur** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
 | **WK5-M7 Logistikoberfläche und deterministischer Planer** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
@@ -481,3 +481,20 @@ den logistikfähigen Zeitfortschritt. Beim Laden werden diese reinen Ableitungen
 neu berechnet, sodass bestehende Format-9-Spielstände aus M1/M2 kompatibel bleiben. Build, 3/3 WK5-Tests,
 43/43 Weltkartentests und 323/323 reguläre `MilSim.`-Tests sind grün. Keine Binärassets wurden geändert. Als
 Nächstes folgt WK5-M4 „Routen und Transportkapazität“.
+
+### 22.4 WK5-M4 – Routen und Transportkapazität
+
+Vier fiktive Kapazitätsprofile übersetzen die vorhandene Kantenkapazität je Verkehrsart in Masse und Volumen;
+acht akteursgebundene Transportpools begrenzen denselben Zeitraum zusätzlich. Die Session reserviert beide
+Kapazitäten in exakt einstündigen Fenstern. Eine Freigabe beendet Reservierungen revisioniert, statt Historie zu
+löschen. Format 10 migriert bestehende Format-9-Spielstände, aktualisiert die Paketbindung und materialisiert
+ausschließlich die neuen ausdrücklich fiktiven Pool-Seeds.
+
+Die Logistikroute filtert den bestehenden Verkehrsgraphen nach Infrastrukturzustand, WK4-Transitrecht,
+Verkehrsart und Spurweite. Moduswechsel benötigen einen geeigneten Knoten und bleiben durch `MaximumTransfers`
+begrenzt. Legs tragen Pool, Start, Ende und ETA. Konkurrierende Anforderungen werden stabil nach Priorität,
+Anforderungszeit und ID sortiert; Masse und Volumen dürfen weder Kante noch Pool überbuchen. Der strenge
+Validator prüft Seeds, Fenster, Revisionen, Referenzen und aggregierte Kapazität.
+
+Build, 4/4 WK5-Tests und 44/44 Weltkartentests sind grün. Keine Binärassets wurden geändert. Als Nächstes folgt
+WK5-M5 „Transporte und Störungen“.

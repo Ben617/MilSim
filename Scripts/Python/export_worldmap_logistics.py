@@ -66,6 +66,7 @@ def main() -> None:
         key=lambda item: item["actorId"],
     )
     stockpile_seeds = []
+    transport_pool_seeds = []
     for formation in root_formations:
         actor_suffix = formation["actorId"].split(":")[-1]
         if formation["homeNodeId"] not in node_ids:
@@ -81,6 +82,18 @@ def main() -> None:
             "dataQuality": "Fictional",
             "sourceId": SOURCE_ID,
         })
+        for raw_pool in source["transportPoolsPerActor"]:
+            mode_suffix = raw_pool["mode"].lower()
+            transport_pool_seeds.append({
+                "id": f"transport-pool:exercise:{actor_suffix}:{mode_suffix}",
+                "ownerActorId": formation["actorId"],
+                "homeNodeId": formation["homeNodeId"],
+                "mode": raw_pool["mode"],
+                "capacityKilogramsPerHour": raw_pool["capacityKilogramsPerHour"],
+                "capacityCubicMetersPerHour": raw_pool["capacityCubicMetersPerHour"],
+                "dataQuality": "Fictional",
+                "sourceId": SOURCE_ID,
+            })
 
     package = {
         "formatVersion": 1,
@@ -101,6 +114,8 @@ def main() -> None:
         }],
         "resourceDefinitions": sourced(source["resourceDefinitions"]),
         "logisticsProfiles": profiles,
+        "capacityProfiles": sourced(source["capacityProfiles"]),
+        "transportPoolSeeds": transport_pool_seeds,
         "stockpileSeeds": stockpile_seeds,
         "formationSupplySeeds": formation_seeds,
         "idAliases": source["idAliases"],
@@ -112,7 +127,8 @@ def main() -> None:
         print(f"Logistikexport ist reproduzierbar und aktuell: {args.output}")
     else:
         args.output.write_text(serialized, encoding="utf-8")
-        print(f"Exportiert: {len(stockpile_seeds)} Lager, {len(formation_seeds)} Formationsseeds -> {args.output}")
+        print(f"Exportiert: {len(stockpile_seeds)} Lager, {len(transport_pool_seeds)} Transportpools, "
+              f"{len(formation_seeds)} Formationsseeds -> {args.output}")
     print(f"SHA-256 Logistikquelle: {source_hash}")
 
 

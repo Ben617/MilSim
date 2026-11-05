@@ -207,6 +207,14 @@ logistikfähigen, in höchstens einstündige Schritte zerlegten Pfad, der Verbra
 Fahrzeit und Profil, reserviert ihn atomar vor `IssueMove`, verbraucht aus dieser Reservierung und gibt den Rest
 bei Ende oder Blockade frei. Die Simulation bleibt im Sessionmodell; Slate zeigt nur den abgeleiteten Zustand.
 
+WK5-M4: `FMilStrategicCapacityProfile` übersetzt Kartenkapazität je Modus in Masse/Volumen;
+`FMilStrategicTransportPoolState` bildet die akteursgebundene zweite Kapazitätsgrenze. Eine
+`FMilStrategicCapacityReservation` bindet genau eine Kante und einen Pool in einem einstündigen Fenster.
+`PlanLogisticsRoute` verwendet den bestehenden Verkehrsgraphen, filtert ihn aber vorher gegen aktuellen
+Infrastrukturzustand und `CanActorAccessInfrastructure`; Legs persistieren Modus, Pool und Zeit. Batchvergabe
+sortiert Priorität absteigend, danach Anforderungszeit und stabile ID. Sessionformat 10 materialisiert Pools aus
+Paket-Seeds, ohne Aufträge oder Reservierungen rückwirkend zu erfinden.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

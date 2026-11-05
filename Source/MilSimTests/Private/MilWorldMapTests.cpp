@@ -2178,6 +2178,8 @@ bool FMilWorldMapLogisticsPackageTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("acht strategische Ressourcen"), Logistics.ResourceDefinitions.Num(), 8);
 	TestEqual(TEXT("drei fiktive Ebenenprofile"), Logistics.LogisticsProfiles.Num(), 3);
+	TestEqual(TEXT("vier modale Kapazitaetsprofile"), Logistics.CapacityProfiles.Num(), 4);
+	TestEqual(TEXT("acht akteursgebundene Transportpools"), Logistics.TransportPoolSeeds.Num(), 8);
 	TestEqual(TEXT("zwei ortsgebundene Zentrallager"), Logistics.StockpileSeeds.Num(), 2);
 	TestEqual(TEXT("alle 50 Formationen besitzen einen Versorgungsseed"),
 		Logistics.FormationSupplySeeds.Num(), 50);
@@ -2490,6 +2492,10 @@ bool FMilWorldMapStrategicDemandConsumptionTest::RunTest(const FString& Paramete
 	TestTrue(FString::Printf(TEXT("M3-Session besteht strengen Roundtrip: %s"), *Error),
 		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics, Loaded, &Error));
 	FMilWorldMapSession PreM3Format9 = Session;
+	PreM3Format9.FormatVersion = 9;
+	PreM3Format9.LogisticsPackageRevision = TEXT("wk5-m1-8219b8141848");
+	PreM3Format9.TransportPools.Reset();
+	PreM3Format9.CapacityReservations.Reset();
 	PreM3Format9.SupplyDemands.Reset();
 	for (FMilStrategicFormationSupplyState& Supply : PreM3Format9.FormationSupplyStates)
 	{
@@ -2510,6 +2516,215 @@ bool FMilWorldMapStrategicDemandConsumptionTest::RunTest(const FString& Paramete
 	Errors.Reset();
 	TestFalse(TEXT("manipulierter abgeleiteter Bedarf wird abgelehnt"),
 		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicCapacityRouteTest,
+	"MilSim.WorldMap.WK5.RoutesAndTransportCapacity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicCapacityRouteTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("regionaler Slice initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	FMilStrategicAccessClause TransitClause;
+	TransitClause.GrantingActorId = TEXT("actor:state:de");
+	TransitClause.BeneficiaryActorId = TEXT("actor:exercise:blue");
+	TransitClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+	TransitClause.Purpose = TEXT("WK5-M4 fiktiver Logistiktransit");
+	TestTrue(FString::Printf(TEXT("Logistiktransit wird fuer den Routentest aktiviert: %s"), *Error),
+		Session.ActivateDiplomaticAgreement(Map, Forces, Politics,
+			TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+			TEXT("agreement:fictional:blue-de-logistics-transit"),
+			TEXT("agreement-template:transit"),
+			{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {TransitClause}, FDateTime(),
+			TEXT("Fiktiver Logistiktransit fuer WK5-M4"), &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+	TestEqual(TEXT("acht Transportpools werden materialisiert"), Session.TransportPools.Num(), 8);
+
+	const FMilStrategicStockpileState* BlueDepot =
+		Session.FindStrategicStockpile(TEXT("stockpile:exercise:blue:central"));
+	const FMilStrategicActorDefinition* BlueActor = Forces.FindActor(TEXT("actor:exercise:blue"));
+	if (!BlueDepot || !BlueActor)
+	{
+		AddError(TEXT("Blaues Testdepot oder Akteur fehlt"));
+		return true;
+	}
+	const FMilInfrastructureNode* DepotNode = Map.FindNode(BlueDepot->NodeId);
+	const FMilWorldMapRegion* DepotRegion = DepotNode ? Map.FindRegion(DepotNode->RegionId) : nullptr;
+	if (!DepotRegion)
+	{
+		AddError(TEXT("Region des blauen Testdepots fehlt"));
+		return true;
+	}
+	TArray<FName> BlueNodes;
+	for (const FMilInfrastructureNode& Node : Map.InfrastructureNodes)
+	{
+		const FMilWorldMapRegion* Region = Map.FindRegion(Node.RegionId);
+		if (Region && Region->StateId == DepotRegion->StateId && Node.Id != BlueDepot->NodeId)
+			BlueNodes.Add(Node.Id);
+	}
+	if (BlueNodes.Num() < 2)
+	{
+		AddError(TEXT("Zu wenige Knoten im blauen Teststaat"));
+		return true;
+	}
+	BlueNodes.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
+	const FName MiddleNode = BlueNodes[0];
+	const FName DestinationNode = BlueNodes[1];
+	FMilWorldMapDocument RouteMap = Map;
+	FMilTransportLink RoadLeg;
+	RoadLeg.Id = TEXT("link:test:wk5-m4:road");
+	RoadLeg.FromNodeId = BlueDepot->NodeId;
+	RoadLeg.ToNodeId = MiddleNode;
+	RoadLeg.Mode = EMilTransportMode::Road;
+	RoadLeg.LengthKm = 1.0;
+	RoadLeg.SpeedKph = 60.0;
+	RoadLeg.Capacity = 1.0;
+	RoadLeg.CapacityClass = 1;
+	RoadLeg.SourceId = RouteMap.Sources[0].Id;
+	RoadLeg.SourceFeatureId = TEXT("wk5-m4-road");
+	RouteMap.TransportLinks.Add(RoadLeg);
+	FMilTransportLink RailLeg;
+	RailLeg.Id = TEXT("link:test:wk5-m4:rail");
+	RailLeg.FromNodeId = MiddleNode;
+	RailLeg.ToNodeId = DestinationNode;
+	RailLeg.Mode = EMilTransportMode::Rail;
+	RailLeg.LengthKm = 1.0;
+	RailLeg.SpeedKph = 90.0;
+	RailLeg.Capacity = 1.0;
+	RailLeg.CapacityClass = 1;
+	RailLeg.GaugeMm = 1435;
+	RailLeg.SourceId = RouteMap.Sources[0].Id;
+	RailLeg.SourceFeatureId = TEXT("wk5-m4-rail");
+	RouteMap.TransportLinks.Add(RailLeg);
+	for (const FMilTransportLink* Link : {&RoadLeg, &RailLeg})
+	{
+		FMilInfrastructureStatus& Status = Session.InfrastructureStates.AddDefaulted_GetRef();
+		Status.ObjectId = Link->Id;
+		Status.bTransportLink = true;
+		Status.Condition = EMilInfrastructureCondition::Intact;
+		Status.ControllerStateId = DepotRegion->StateId;
+		Status.RemainingCapacityFactor = 1.0;
+		Status.ChangedAt = Session.CurrentTime;
+		Status.Reason = TEXT("WK5-M4 synthetische Testkante");
+	}
+
+	FMilWorldMapDocument MultiMap = RouteMap;
+	MultiMap.TransportLinks = {RoadLeg, RailLeg};
+	FMilStrategicLogisticsRouteRequest MultiRequest;
+	MultiRequest.RequestId = TEXT("route-request:test:m4:multi");
+	MultiRequest.ActorId = BlueActor->Id;
+	MultiRequest.FromNodeId = BlueDepot->NodeId;
+	MultiRequest.ToNodeId = DestinationNode;
+	MultiRequest.AllowedModes = {EMilTransportMode::Road, EMilTransportMode::Rail};
+	MultiRequest.CargoKilograms = 800;
+	MultiRequest.CargoCubicMeters = 1;
+	MultiRequest.DepartureTime = Session.CurrentTime;
+	MultiRequest.RequestedAt = Session.CurrentTime;
+	MultiRequest.MaximumTransfers = 1;
+	MultiRequest.Priority = 0.8;
+	FMilStrategicLogisticsRouteResult MultiRoute;
+	TestTrue(FString::Printf(TEXT("multimodale Route wird geplant: %s"), *Error),
+		Session.ReserveLogisticsRoute(MultiMap, Forces, Politics, Logistics,
+			MultiRequest, MultiRoute, &Error));
+	TestTrue(TEXT("Route besitzt zwei Legs und genau einen Umschlag"),
+		MultiRoute.Legs.Num() == 2 && MultiRoute.TransferCount == 1
+		&& MultiRoute.Legs[0].Mode == EMilTransportMode::Road
+		&& MultiRoute.Legs[1].Mode == EMilTransportMode::Rail);
+	TestTrue(TEXT("Kapazitaet wird in Stundenfenstern auf Kante und Pool reserviert"),
+		!Session.CapacityReservations.IsEmpty()
+		&& Session.CapacityReservations[0].WindowEnd - Session.CapacityReservations[0].WindowStart
+			== FTimespan::FromHours(1.0));
+	TestTrue(TEXT("multimodale Testreservierung wird freigegeben"),
+		Session.ReleaseCapacityReservations(MultiRequest.RequestId, TEXT("M4 Test abgeschlossen")));
+
+	FMilStrategicLogisticsRouteRequest NoTransfer = MultiRequest;
+	NoTransfer.RequestId = TEXT("route-request:test:m4:no-transfer");
+	NoTransfer.MaximumTransfers = 0;
+	TestFalse(TEXT("Route ohne erlaubten Umschlag wird abgelehnt"),
+		Session.PlanLogisticsRoute(MultiMap, Forces, Politics, Logistics, NoTransfer, MultiRoute, &Error));
+	FMilStrategicLogisticsRouteRequest WrongGauge = MultiRequest;
+	WrongGauge.RequestId = TEXT("route-request:test:m4:gauge");
+	WrongGauge.FromNodeId = MiddleNode;
+	WrongGauge.AllowedModes = {EMilTransportMode::Rail};
+	WrongGauge.RequiredGaugeMm = 1520;
+	TestFalse(TEXT("unpassende Spurweite wird abgelehnt"),
+		Session.PlanLogisticsRoute(MultiMap, Forces, Politics, Logistics, WrongGauge, MultiRoute, &Error));
+
+	FMilWorldMapDocument RoadOnlyMap = RouteMap;
+	RoadOnlyMap.TransportLinks = {RoadLeg};
+	FMilInfrastructureStatus* RoadStatus = Session.FindInfrastructureStatus(RoadLeg.Id, true);
+	if (RoadStatus) RoadStatus->Condition = EMilInfrastructureCondition::Blocked;
+	FMilStrategicLogisticsRouteRequest RoadRequest = MultiRequest;
+	RoadRequest.RequestId = TEXT("route-request:test:m4:blocked");
+	RoadRequest.ToNodeId = MiddleNode;
+	RoadRequest.AllowedModes = {EMilTransportMode::Road};
+	RoadRequest.MaximumTransfers = 0;
+	TestFalse(TEXT("gesperrte Kante wird abgelehnt"),
+		Session.PlanLogisticsRoute(RoadOnlyMap, Forces, Politics, Logistics, RoadRequest, MultiRoute, &Error));
+	if (RoadStatus)
+	{
+		RoadStatus->Condition = EMilInfrastructureCondition::Intact;
+		const FMilWorldMapState* ForeignState = Map.FindState(TEXT("state:pl"));
+		if (ForeignState) RoadStatus->ControllerStateId = ForeignState->Id;
+	}
+	RoadRequest.RequestId = TEXT("route-request:test:m4:control");
+	TestFalse(TEXT("Kontrollwechsel ohne Transitvertrag sperrt die Route"),
+		Session.PlanLogisticsRoute(RoadOnlyMap, Forces, Politics, Logistics, RoadRequest, MultiRoute, &Error));
+	if (RoadStatus) RoadStatus->ControllerStateId = DepotRegion->StateId;
+
+	FMilStrategicLogisticsRouteRequest Low = RoadRequest;
+	Low.RequestId = TEXT("route-request:test:m4:low");
+	Low.Priority = 0.1;
+	FMilStrategicLogisticsRouteRequest High = RoadRequest;
+	High.RequestId = TEXT("route-request:test:m4:high");
+	High.Priority = 0.9;
+	TArray<FMilStrategicLogisticsRouteResult> Routes;
+	TArray<FString> RouteErrors;
+	TestEqual(TEXT("nur die priorisierte konkurrierende Fracht erhaelt die knappe Kapazitaet"),
+		Session.ReserveLogisticsRoutes(RoadOnlyMap, Forces, Politics, Logistics,
+			{Low, High}, Routes, RouteErrors), 1);
+	TestTrue(TEXT("stabile Sortierung vergibt zuerst an hohe Prioritaet"), Routes.Num() == 2
+		&& Routes[0].IsValid() && !Routes[1].IsValid());
+	TestTrue(TEXT("Freigabe macht das Zeitfenster erneut nutzbar"),
+		Session.ReleaseCapacityReservations(High.RequestId, TEXT("M4 Konkurrenztest freigegeben"))
+		&& Session.ReserveLogisticsRoute(RoadOnlyMap, Forces, Politics, Logistics, Low, MultiRoute, &Error));
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M4-Kapazitaetszustand ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M4-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M4-Session besteht Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, RouteMap, Forces, Politics, Logistics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	if (!Broken.CapacityReservations.IsEmpty())
+		Broken.CapacityReservations.Last().ReservedKilograms = 2000;
+	Errors.Reset();
+	TestFalse(TEXT("ueberbuchtes Kapazitaetsfenster wird abgelehnt"),
+		Broken.Validate(RouteMap, Forces, Politics, Logistics, Errors));
 	return true;
 }
 

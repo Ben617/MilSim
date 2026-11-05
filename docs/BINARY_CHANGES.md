@@ -305,3 +305,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   logistikfähigen `AdvanceHours`-Pfad gemeinsam übernehmen. Treibstoff vor `IssueMove` reservieren, ausschließlich
   aus der Marschreservierung verbrauchen und ungenutzte Mengen bei Ankunft oder Blockade freigeben. Keine
   `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-05 – WK5-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_logistics.py`; reines Python/JSON ohne Unreal-Editor.
+- **Warum:** Kapazitätsprofile, Transportpool-Seeds, Routensuche, Zeitfensterreservierungen, Migration, Status
+  und Tests sind vollständig textbasiert beziehungsweise C++/Slate.
+- **Merge-Hinweis:** Quelle, Export, Paket, Sessionformat 10 und `MilStrategicTransport.cpp` gemeinsam
+  übernehmen. Transitrecht nicht durch Bündnis oder militärischen Zugang ersetzen; Kanten- und Poolkapazität
+  immer gemeinsam je Stunde prüfen. Keine `.uasset`- oder `.umap`-Datei auswählen.

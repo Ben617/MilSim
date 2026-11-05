@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "logistics-package:central-europe-pilot",
-  "packageRevision": "wk5-m1-8219b8141848",
+  "packageRevision": "wk5-m1-738f7326c975",
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
   "compatibleMapRevisions": [
@@ -18,7 +18,7 @@
       "license": "Project-internal fictional game data",
       "sourceUrl": "project://Scripts/Data/worldmap_logistics_defaults.json",
       "dataDate": "2026-11-05",
-      "sha256": "8219B814184860C7F6DF6CE9D2426C0ED22986A4066AB449DE46A4136E916160"
+      "sha256": "738F7326C97519CA0D6E29EDADD8D0ECAD7734884C1B257A3ECE1E669BA86C1E"
     }
   ],
   "resourceDefinitions": [
@@ -283,6 +283,130 @@
           "consumptionPerKilometer": 0
         }
       ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "capacityProfiles": [
+    {
+      "id": "capacity-profile:road",
+      "displayName": "Fiktive Strassenkapazitaet",
+      "mode": "Road",
+      "kilogramsPerCapacityUnit": 1000.0,
+      "cubicMetersPerCapacityUnit": 2.0,
+      "transferHours": 1.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:rail",
+      "displayName": "Fiktive Bahnkapazitaet",
+      "mode": "Rail",
+      "kilogramsPerCapacityUnit": 5000.0,
+      "cubicMetersPerCapacityUnit": 10.0,
+      "transferHours": 2.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:water",
+      "displayName": "Fiktive Wassertransportkapazitaet",
+      "mode": "Water",
+      "kilogramsPerCapacityUnit": 10000.0,
+      "cubicMetersPerCapacityUnit": 25.0,
+      "transferHours": 4.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:air",
+      "displayName": "Fiktive Lufttransportkapazitaet",
+      "mode": "Air",
+      "kilogramsPerCapacityUnit": 500.0,
+      "cubicMetersPerCapacityUnit": 4.0,
+      "transferHours": 2.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "transportPoolSeeds": [
+    {
+      "id": "transport-pool:exercise:blue:road",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Road",
+      "capacityKilogramsPerHour": 2000000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:rail",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Rail",
+      "capacityKilogramsPerHour": 8000000,
+      "capacityCubicMetersPerHour": 16000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:water",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Water",
+      "capacityKilogramsPerHour": 12000000,
+      "capacityCubicMetersPerHour": 30000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:air",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Air",
+      "capacityKilogramsPerHour": 500000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:road",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Road",
+      "capacityKilogramsPerHour": 2000000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:rail",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Rail",
+      "capacityKilogramsPerHour": 8000000,
+      "capacityCubicMetersPerHour": 16000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:water",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Water",
+      "capacityKilogramsPerHour": 12000000,
+      "capacityCubicMetersPerHour": 30000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:air",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Air",
+      "capacityKilogramsPerHour": 500000,
+      "capacityCubicMetersPerHour": 4000,
       "dataQuality": "Fictional",
       "sourceId": "source:wk5-fictional-logistics"
     }

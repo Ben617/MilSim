@@ -275,6 +275,11 @@ stündlich gebündelte Zeitfortschritt bucht Verbrauch; strategische Märsche re
 Treibstoff vor Auftragserteilung und geben ungenutzte Mengen bei Ende oder Blockade frei. Als Nächstes folgt
 WK5-M4 „Routen und Transportkapazität“.
 
+**Umsetzung 2026-11-05:** WK5-M4 „Routen und Transportkapazität“ ist abgeschlossen. Multimodale Routen prüfen
+Infrastrukturzustand, Spurweite, Umschlaggrenze und WK4-Transitrecht. Kanten und akteursgebundene Transportpools
+werden je Stunde in Masse und Volumen reserviert; konkurrierende Anforderungen folgen stabil Priorität, Zeit und
+ID. Als Nächstes folgt WK5-M5 „Transporte und Störungen“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

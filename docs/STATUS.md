@@ -261,6 +261,13 @@ Inventaren neu berechnet werden. Build, 3/3 WK5-Tests, 43/43 Weltkartentests und
 `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M4 – Routen und
 Transportkapazität.
 
+**WK5-M4 abgeschlossen 2026-11-05 – Routen und Transportkapazität:** Vier fiktive modale Kapazitätsprofile und
+acht akteursgebundene Pools begrenzen Logistikverkehr nach Masse und Volumen. Die Routensuche filtert den
+vorhandenen Graphen nach Zustand, Spurweite und WK4-Transitrecht, erlaubt geprüfte Umschläge und reserviert
+Kante sowie Pool in einstündigen Fenstern. Konkurrenz wird stabil nach Priorität, Zeit und ID entschieden;
+Format 10 migriert bestehende Format-9-Sessions ohne erfundene Transporte. Build, 4/4 WK5-Tests und 44/44
+Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M5 – Transporte und Störungen.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

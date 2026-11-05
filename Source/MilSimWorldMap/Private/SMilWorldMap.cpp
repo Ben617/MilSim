@@ -671,10 +671,13 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			Session.AddFictionalTrainingOverlay(Document);
 		}
 		if (bLogisticsPackageLoaded) Session.InitializeLogisticsFromPackage(LogisticsPackage);
+		int32 ActiveCapacityReservations = 0;
+		for (const FMilStrategicCapacityReservation& Reservation : Session.CapacityReservations)
+			ActiveCapacityReservations += Reservation.bActive;
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M3: %d Lager, %d Formationsbestaende, %d Bedarfe."),
-				Session.StrategicStockpiles.Num(), Session.FormationSupplyStates.Num(),
-				Session.SupplyDemands.Num())
+			? FString::Printf(TEXT("WK5-M4: %d Lager, %d Transportpools, %d aktive Kapazitaetsfenster."),
+				Session.StrategicStockpiles.Num(), Session.TransportPools.Num(),
+				ActiveCapacityReservations)
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));

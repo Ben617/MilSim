@@ -111,6 +111,18 @@
       ]
     }
   ],
+  "capacityProfiles": [
+    { "id": "capacity-profile:road", "displayName": "Fiktive Strassenkapazitaet", "mode": "Road", "kilogramsPerCapacityUnit": 1000.0, "cubicMetersPerCapacityUnit": 2.0, "transferHours": 1.0 },
+    { "id": "capacity-profile:rail", "displayName": "Fiktive Bahnkapazitaet", "mode": "Rail", "kilogramsPerCapacityUnit": 5000.0, "cubicMetersPerCapacityUnit": 10.0, "transferHours": 2.0 },
+    { "id": "capacity-profile:water", "displayName": "Fiktive Wassertransportkapazitaet", "mode": "Water", "kilogramsPerCapacityUnit": 10000.0, "cubicMetersPerCapacityUnit": 25.0, "transferHours": 4.0 },
+    { "id": "capacity-profile:air", "displayName": "Fiktive Lufttransportkapazitaet", "mode": "Air", "kilogramsPerCapacityUnit": 500.0, "cubicMetersPerCapacityUnit": 4.0, "transferHours": 2.0 }
+  ],
+  "transportPoolsPerActor": [
+    { "mode": "Road", "capacityKilogramsPerHour": 2000000, "capacityCubicMetersPerHour": 4000 },
+    { "mode": "Rail", "capacityKilogramsPerHour": 8000000, "capacityCubicMetersPerHour": 16000 },
+    { "mode": "Water", "capacityKilogramsPerHour": 12000000, "capacityCubicMetersPerHour": 30000 },
+    { "mode": "Air", "capacityKilogramsPerHour": 500000, "capacityCubicMetersPerHour": 4000 }
+  ],
   "centralDepotAmounts": [
     { "resourceId": "resource:personnel", "quantity": 12000 },
     { "resourceId": "resource:ammunition:general", "quantity": 12000000 },

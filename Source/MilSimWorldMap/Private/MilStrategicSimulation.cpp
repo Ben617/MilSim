@@ -377,7 +377,28 @@ void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogi
 		State.Inventory.ChangedAt = CurrentTime;
 		State.Inventory.ChangeReason = TEXT("Aus Logistikpaket initialisiert");
 	}
+	InitializeTransportPoolsFromPackage(Logistics);
 	RefreshSupplyDemands(Logistics);
+}
+
+void FMilWorldMapSession::InitializeTransportPoolsFromPackage(const FMilStrategicLogisticsPackage& Logistics)
+{
+	TransportPools.Reset();
+	CapacityReservations.Reset();
+	for (const FMilStrategicTransportPoolSeed& Seed : Logistics.TransportPoolSeeds)
+	{
+		FMilStrategicTransportPoolState& Pool = TransportPools.AddDefaulted_GetRef();
+		Pool.Id = Seed.Id;
+		Pool.OwnerActorId = Seed.OwnerActorId;
+		Pool.HomeNodeId = Seed.HomeNodeId;
+		Pool.Mode = Seed.Mode;
+		Pool.CapacityKilogramsPerHour = Seed.CapacityKilogramsPerHour;
+		Pool.CapacityCubicMetersPerHour = Seed.CapacityCubicMetersPerHour;
+		Pool.bAvailable = true;
+		Pool.Revision = 1;
+		Pool.ChangedAt = CurrentTime;
+		Pool.ChangeReason = TEXT("Aus Logistikpaket initialisiert");
+	}
 }
 
 bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
@@ -1150,6 +1171,13 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		LogisticsPackageId = NAME_None;
 		LogisticsPackageRevision.Reset();
 		if (Logistics) InitializeLogisticsFromPackage(*Logistics);
+	}
+	if (FormatVersion <= 9 && Logistics)
+	{
+		LogisticsPackageId = Logistics->PackageId;
+		LogisticsPackageRevision = Logistics->PackageRevision;
+		InitializeTransportPoolsFromPackage(*Logistics);
+		if (!FormationSupplyStates.IsEmpty()) RefreshSupplyDemands(*Logistics);
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

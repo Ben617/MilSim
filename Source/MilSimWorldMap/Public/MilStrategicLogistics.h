@@ -98,6 +98,36 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsProfileDefinition
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapacityProfile
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double KilogramsPerCapacityUnit = 1000.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double CubicMetersPerCapacityUnit = 2.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double TransferHours = 1.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicTransportPoolSeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName OwnerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CapacityKilogramsPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CapacityCubicMetersPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicStockpileSeed
 {
 	GENERATED_BODY()
@@ -144,6 +174,8 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceDefinition> ResourceDefinitions;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsProfileDefinition> LogisticsProfiles;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapacityProfile> CapacityProfiles;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicTransportPoolSeed> TransportPoolSeeds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicStockpileSeed> StockpileSeeds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationSupplySeed> FormationSupplySeeds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
@@ -151,6 +183,7 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
 	FName ResolveAlias(FName Id) const;
 	const FMilStrategicResourceDefinition* FindResource(FName Id) const;
 	const FMilStrategicLogisticsProfileDefinition* FindProfile(FName Id) const;
+	const FMilStrategicCapacityProfile* FindCapacityProfile(EMilTransportMode Mode) const;
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		TArray<FString>& OutErrors) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
@@ -217,6 +250,98 @@ struct MILSIMWORLDMAP_API FMilStrategicSupplyDemandState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicSupplyLevel SupplyLevel = EMilStrategicSupplyLevel::Unknown;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double HoursOfSupply = -1.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime UpdatedAt;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicTransportPoolState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName OwnerActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName HomeNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 CapacityKilogramsPerHour = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 CapacityCubicMetersPerHour = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bAvailable = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapacityReservation
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LinkId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PoolId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime WindowStart;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime WindowEnd;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 ReservedKilograms = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 ReservedCubicMeters = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime RequestedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bActive = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsRouteRequest
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName RequestId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FromNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ToNodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilTransportMode> AllowedModes;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CargoKilograms = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int64 CargoCubicMeters = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime DepartureTime;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RequiredGaugeMm = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 MaximumTransfers = 2;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FDateTime RequestedAt;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsRouteLeg
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LinkId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FromNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ToNodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilTransportMode Mode = EMilTransportMode::Road;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName PoolId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime StartsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EndsAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double LengthKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double TravelHours = 0.0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsRouteResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> NodeIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsRouteLeg> Legs;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> AgreementIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double LengthKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double TravelHours = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 TransferCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime EstimatedArrival;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString FailureReason;
+
+	bool IsValid() const { return FailureReason.IsEmpty() && NodeIds.Num() >= 2 && !Legs.IsEmpty(); }
 };
 
 USTRUCT(BlueprintType)
