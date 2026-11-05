@@ -1119,14 +1119,60 @@ Größen und Farben, die der Code vor GR-M2 fest geladen hat; eingetragen in `Co
 Mangelmeldung. Ohne Katalog wäre jedes Objekt ein grauer Quader mit Warnung; das ist der gewollte laute
 Fehlerfall, nicht der Normalfall.
 
-**Noch offen:** Ein Sichttest ist der einzige Nachweis dafür, dass das Bild wirklich unverändert ist – die
-Lastfälle laufen mit `-NullRHI`, also ohne Grafikausgabe, und die Tests prüfen Simulationszustand, keine
-Pixel. Er lohnt zusammen mit GR-M3 (Platzhalter 2.0), weil sich erst dann überhaupt etwas sehen lässt.
-
 Tests: `MilSim.Core.Visual.Choose` (Auswahlregeln, auch Hidden, Ausweichen und leeres Feld),
 `MilSim.Game.Integration.VisualResolve` (unbekannter Schlüssel, bewusster Platzhaltersatz ohne Mangel, Satz
 mit Anspruch ohne Inhalt, echter Inhalt mit Ausweichen, nicht ladbarer Inhalt, Einmaligkeit der Meldung,
 16 Abfragen ohne ein einziges leeres Ergebnis).
+
+### Zusammengesetzter Platzhalter (GR-M3, 2026-11-05)
+
+Ein Soldat war ein Zylinder, ein Fahrzeug ein Quader. Beides zeigt weder Blickrichtung noch Haltung noch
+Fahrzeugart. GR-M3 setzt den Platzhalter aus mehreren Grundkörpern zusammen – **ohne fremde Inhalte**, also
+weiter aus `/Engine/BasicShapes`.
+
+**Teile stehen in den Daten, nicht im Code.** `FMilPlaceholderPart` (in `MilVisual.h`): Form, Mitte, Größe,
+Drehung, Farbgruppe, Helligkeit, Name. Ein Satz führt seine Liste in `UMilVisualSet::PlaceholderParts`.
+**Leere Liste = der einfache Platzhalter aus GR-M1/GR-M2, unverändert.** Darum ändert GR-M3 nur die
+Darstellungen, für die Teile eingetragen sind (heute Soldat und Fahrzeug); Bauwerk, Straße, Nebel und alle
+übrigen bleiben genau wie vorher.
+
+**Einheitsrahmen.** Mitte und Größe sind **Anteile der Gesamtgröße** (x vorwärts, y rechts, z hoch; z = 0
+Boden, z = 1 Oberkante). `MilSim::Visual::PartTransform(Teil, Gesamtgröße)` rechnet daraus Lage und
+Skalierung. Deshalb passt **ein** Satz auf jede Körperhöhe und jede Haltung: der Soldat wechselt von 180 cm
+auf 60 cm, indem die Darstellung eine andere Gesamtgröße nennt – der Satz wird nicht angefasst und kennt die
+Haltung nicht. Liegend wird der **ganze** Körper gekippt, nicht jedes Teil einzeln.
+
+**Budgetregel: ein Zeichenaufruf je Paar (Form, Farbgruppe), nicht je Teil.**
+`UMilPlaceholderBodyComponent` erzeugt je Paar **eine** `UInstancedStaticMeshComponent` und legt die Teile
+als Instanzen hinein. Fünf Teile in drei Paaren kosten drei Zeichenaufrufe, nicht fünf. Darum sind Beine und
+Rumpf des Soldaten beide Quader und teilen eine Gruppe; nur der Kopf ist eine Kugel, weil die runde Form die
+Silhouette auf Entfernung erkennbar macht, und nur Waffe und Gepäck liegen in Gruppe 1. Stand heute:
+**Soldat drei, Fahrzeug zwei** Zeichenaufrufe je Objekt (Fahrzeug zuzüglich Turm und Rohr je Waffenstation).
+`MilSim::Visual::CountDrawGroups` / `BuildDrawGroups` liefern die Zahl, bevor Geometrie entsteht – so ist das
+Budget prüfbar, ohne eine Welt zu starten.
+
+**Die Kollision bleibt, wo sie war.** Baut der zusammengesetzte Körper, wird der bisherige Zylinder bzw.
+Quader nur **unsichtbar** (`SetVisibility(false)`) und bleibt Kollisionskörper. Auswahl und Klick-Trace
+arbeiten damit genau wie vor GR-M3; die Instanzkomponenten haben `NoCollision`, keinen Navigationseinfluss
+und keinen Schattenwurf.
+
+**Farbe.** Gruppe 0 ist die Grundfarbe (Fraktion, Zustand); jede Gruppe hat eine eigene Helligkeit, damit
+Ausrüstung sich vom Körper abhebt. `SetBaseColor` wird von denselben Stellen gerufen, die vorher das
+Körpermaterial gefärbt haben – Zustand des Soldaten (`SetCondition`) und Zerstörung des Fahrzeugs
+(`SetDestroyed`).
+
+**Fahrzeug: Turm statt schwebendem Rohr.** `SetStationYaw` drehte bisher nur das Rohr, das frei auf
+Lafettenhöhe stand. Jetzt trägt ein Turmkörper je Waffenstation das Rohr und dreht mit ihm. Der Turm
+entsteht **nicht** in der Teileliste, sondern im Actor: er muss sich bewegen und kann darum keine feste
+Instanz sein. Seine Maße leiten sich aus der Fahrzeugbreite und -höhe ab, damit er zu jedem Typ passt.
+
+Tests: `MilSim.Core.Visual.Parts` (Einheitsrahmen auf verschiedene Gesamtgrößen, Drehung, Budgetregel,
+Teil ohne Form, leere Liste) und `MilSim.Game.Integration.PlaceholderBody` (vier Teile ergeben wirklich drei
+Instanzkomponenten mit vier Instanzen; Haltungswechsel baut keine Komponente und keine Instanz neu; Satz ohne
+Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter zuständig bleibt).
+
+**Noch offen:** Ein Sichttest ist der einzige Nachweis dafür, dass das Bild stimmt – die Lastfälle laufen mit
+`-NullRHI`, also ohne Grafikausgabe, und die Tests prüfen Zahlen und Zustände, keine Pixel.
 
 ## Leitprinzipien
 

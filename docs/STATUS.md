@@ -89,6 +89,39 @@ grau - nennt der Satz keines, setzt `ApplyVisuals` das Platzhaltermaterial nach.
 der einzige Nachweis (Lastfaelle laufen mit `-NullRHI`, Tests pruefen Simulationszustand) und lohnt zusammen
 mit **GR-M3** (Platzhalter 2.0), weil sich erst dann etwas sehen laesst.
 
+### GR-M3 umgesetzt: Platzhalter 2.0 fuer Soldat und Fahrzeug (2026-11-05)
+
+Ein Soldat war ein Zylinder, ein Fahrzeug ein Quader - weder Haltung noch Blickrichtung noch Fahrzeugart
+waren zu erkennen. Jetzt setzt sich der Platzhalter aus mehreren Grundkoerpern zusammen, weiter **ohne
+fremde Inhalte** (nur `/Engine/BasicShapes`): Soldat aus Beinen, Rumpf, Kopf, Waffe und Gepaeck; Fahrzeug
+aus Wanne, Aufbau und zwei Laufwerken, dazu je Waffenstation ein **Turm, der das Rohr traegt**.
+
+Vier Entscheidungen, Begruendungen in `docs/ARCHITECTURE.md`:
+- **Die Teile stehen in den Daten** (`UMilVisualSet::PlaceholderParts`, Struktur `FMilPlaceholderPart`),
+  nicht im Code. **Leere Liste = der einfache Platzhalter von vorher.** Darum aendert GR-M3 nur Soldat und
+  Fahrzeug; Bauwerk, Strasse, Nebel und alle uebrigen bleiben unveraendert.
+- **Einheitsrahmen:** Mitte und Groesse sind Anteile der Gesamtgroesse (z = 0 Boden, z = 1 Oberkante).
+  Deshalb passt **ein** Satz auf jede Koerperhoehe und jede Haltung - der Soldat wechselt von 180 auf 60 cm,
+  indem die Darstellung eine andere Gesamtgroesse nennt. Liegend wird der ganze Koerper gekippt, nicht jedes
+  Teil einzeln; der Satz kennt die Haltung nicht.
+- **Budget: ein Zeichenaufruf je Paar (Form, Farbgruppe), nicht je Teil.** Je Paar eine
+  Instanzkomponente. Soldat: fuenf Teile, **drei** Aufrufe (Beine und Rumpf sind beide Quader in Gruppe 0;
+  nur der Kopf ist eine Kugel, weil die runde Form die Silhouette auf Entfernung erkennbar macht; Waffe und
+  Gepaeck in Gruppe 1). Fahrzeug: vier Teile, **zwei** Aufrufe. `MilSim::Visual::CountDrawGroups` liefert
+  die Zahl, bevor Geometrie entsteht - das Budget ist ohne Welt pruefbar.
+- **Die Kollision bleibt, wo sie war.** Der bisherige Zylinder bzw. Quader wird nur unsichtbar und bleibt
+  Kollisionskoerper; Auswahl und Klick-Trace arbeiten genau wie vorher. Die Instanzen haben keine Kollision,
+  keinen Navigationseinfluss und keinen Schattenwurf.
+
+**Korrektur am Konzept:** Die Zeile zu GR-M3 nannte auch Baum und Gebaeudeteil. Fuer Vegetation gibt es
+ueberhaupt noch keine Darstellung (sie entsteht in GR-M5), und die Gebaeudebauteile haben aus Kapitel S
+schon eine eigene Geometrie, deren Ersatz in GR-M6 gehoert. GR-M3 = Soldat und Fahrzeug.
+
+Neu: `MilVisual.h/.cpp` (`FMilPlaceholderPart`, `PartTransform`, `BuildDrawGroups`, `CountDrawGroups`,
+Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/create_visual_content.py`.
+Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
+Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
+
 ### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
 
 Drei Bloecke: **KA-A** Deckung in der Tiefe (Deckungspunkte in Gebaeuden `MilCoverBuild`, Teildeckung als

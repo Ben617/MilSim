@@ -1,5 +1,7 @@
 """Legt die Darstellungssaetze und den Darstellungskatalog an (idempotent, GR-M1/GR-M2).
 
+Ab GR-M3 fuehren Soldat und Fahrzeug zusaetzlich eine Teileliste (zusammengesetzter Platzhalter).
+
 Ein Satz je Schluessel MilSim.Visual.*, mit genau der Platzhalterform, Groesse und Farbe, die der
 Code vor GR-M2 fest geladen hat. Damit aendert die Umstellung der 14 Austauschpunkte das Bild nicht.
 Alle Saetze haben content_expected = False: sie sind bewusste Platzhalter, kein Mangel. Sobald ein
@@ -50,7 +52,59 @@ SHAPE = {
     "cylinder": unreal.MilPlaceholderShape.CYLINDER,
     "sphere": unreal.MilPlaceholderShape.SPHERE,
     "plane": unreal.MilPlaceholderShape.PLANE,
+    "cone": unreal.MilPlaceholderShape.CONE,
 }
+
+# -------------------------------------------------------------------- GR-M3: zusammengesetzte Teile
+#
+# Alle Werte sind ANTEILE der Gesamtgroesse (Einheitsrahmen): x vorwaerts, y rechts, z hoch,
+# z = 0 Boden, z = 1 Oberkante. Deshalb passt ein Satz auf jede Koerperhoehe und jede Haltung -
+# die Darstellung gibt nur die Gesamtgroesse, nicht einzelne Teilmasse.
+#
+# Budget: nicht die Zahl der Teile kostet, sondern die Zahl der Paare (Form, Farbgruppe). Je Paar
+# eine Instanzkomponente und damit ein Zeichenaufruf. Darum sind Beine und Rumpf beide Wuerfel und
+# teilen eine Gruppe; nur der Kopf ist eine Kugel, weil die runde Form die Silhouette auf Entfernung
+# erkennbar macht, und nur Waffe und Gepaeck liegen in Gruppe 1 (dunkel).
+#
+# (Form, Mitte, Groesse, Drehung, Farbgruppe, Helligkeit, Name)
+SOLDIER_PARTS = [
+    ("cube",   (0.0, 0.0, 0.21), (0.55, 0.55, 0.42), None, 0, 0.85, "Beine"),
+    ("cube",   (0.0, 0.0, 0.62), (0.70, 0.55, 0.40), None, 0, 1.0,  "Rumpf"),
+    ("sphere", (0.05, 0.0, 0.90), (0.40, 0.40, 0.16), None, 0, 1.05, "Kopf"),
+    ("cube",   (0.30, 0.22, 0.60), (0.75, 0.08, 0.07), None, 1, 1.0, "Waffe"),
+    ("cube",   (-0.28, 0.0, 0.66), (0.25, 0.42, 0.30), None, 1, 1.0, "Gepaeck"),
+]
+
+# Fahrzeug: Wanne, Aufbau und zwei Laufwerke. Der TURM entsteht nicht hier, sondern je Waffenstation
+# im Actor - er muss sich mit der Station drehen (SetStationYaw) und kann darum keine feste Instanz
+# in dieser Liste sein.
+VEHICLE_PARTS = [
+    ("cube", (0.0, 0.0, 0.30), (1.0, 1.0, 0.58), None, 0, 1.0, "Wanne"),
+    ("cube", (-0.08, 0.0, 0.78), (0.55, 0.80, 0.36), None, 0, 1.05, "Aufbau"),
+    ("cube", (0.0, 0.44, 0.18), (0.95, 0.12, 0.36), None, 1, 1.0, "Laufwerk rechts"),
+    ("cube", (0.0, -0.44, 0.18), (0.95, 0.12, 0.36), None, 1, 1.0, "Laufwerk links"),
+]
+
+PARTS = {
+    "DA_Visual_Soldier": SOLDIER_PARTS,
+    "DA_Visual_Vehicle": VEHICLE_PARTS,
+}
+
+
+def make_parts(name):
+    out = []
+    for shape, center, size, rot, group, bright, part in PARTS.get(name, []):
+        p = unreal.MilPlaceholderPart()
+        p.set_editor_property("shape", SHAPE[shape])
+        p.set_editor_property("center", unreal.Vector(center[0], center[1], center[2]))
+        p.set_editor_property("size", unreal.Vector(size[0], size[1], size[2]))
+        if rot:
+            p.set_editor_property("rotation", unreal.Rotator(rot[0], rot[1], rot[2]))
+        p.set_editor_property("color_group", group)
+        p.set_editor_property("brightness", bright)
+        p.set_editor_property("part_name", part)
+        out.append(p)
+    return out
 
 # (Asset, Tag, Form, Groesse in cm, Farbe, Material, Anzeigename)
 # Die Groessen sind die heute im Code benutzten Werte; wo der Code die Groesse je Objekt selbst
@@ -109,6 +163,10 @@ def main():
         asset.set_editor_property("placeholder_color",
                                   unreal.LinearColor(color[0], color[1], color[2], 1.0))
         asset.set_editor_property("placeholder_material", soft_material(material))
+        # GR-M3: Teile nur dort, wo eine Liste vorliegt. Leer = einfacher Platzhalter wie bisher.
+        asset.set_editor_property("placeholder_parts", make_parts(name))
+        asset.set_editor_property("placeholder_parts_size",
+                                  unreal.Vector(size[0], size[1], size[2]))
         # Bewusster Platzhaltersatz: ein fehlender Inhalt ist hier kein Mangel und wird nicht
         # gemeldet. Wird auf True gesetzt, sobald echte Modelle eingetragen sind.
         asset.set_editor_property("content_expected", False)

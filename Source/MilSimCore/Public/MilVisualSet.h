@@ -76,6 +76,19 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeholder")
 	TSoftObjectPtr<UMaterialInterface> PlaceholderMaterial;
 
+	// Zusammengesetzter Platzhalter (GR-M3): mehrere Grundkoerper statt eines einzigen.
+	// LEER = der einfache Platzhalter aus PlaceholderShape, wie in GR-M1/GR-M2. Damit bleibt jede
+	// Darstellung unveraendert, fuer die kein Satz von Teilen eingetragen ist.
+	// Budget: nicht die Zahl der Teile zaehlt, sondern die Zahl der Paare (Form, Farbgruppe) -
+	// MilSim::Visual::CountDrawGroups. Jedes Paar kostet einen Zeichenaufruf je Objekt.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TArray<FMilPlaceholderPart> PlaceholderParts;
+
+	// Gesamtgroesse in cm, auf die sich die Einheitsrahmen der Teile beziehen, wenn die Darstellung
+	// keine eigene Groesse kennt. Fuer Soldaten und Fahrzeuge kommt sie aus der Simulation.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	FVector PlaceholderPartsSize = FVector(100.f, 100.f, 100.f);
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Budget")
 	FMilVisualBudget Budget;
 

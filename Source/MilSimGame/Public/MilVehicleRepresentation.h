@@ -10,9 +10,13 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMilVehicleDefinition;
 class UMilVehicleSubsystem;
+class UMilPlaceholderBodyComponent;
 
-// PLATZHALTER-Darstellung eines Fahrzeugs (P5-M2): Quader in Fahrzeuggroesse und Fraktionsfarbe, je Waffenstation
-// ein schmaler Zylinder (Lauf) auf Lafettenhoehe. Keine Physik, nur Sichtbarkeit; Simulation liegt im Fahrzeugspeicher.
+// PLATZHALTER-Darstellung eines Fahrzeugs (P5-M2, erweitert in GR-M3): Rumpf und Aufbau als
+// zusammengesetzter Platzhalter aus dem Darstellungssatz MilSim.Visual.Vehicle, je Waffenstation ein
+// TURM mit Rohr - vorher schwebte das Rohr frei auf Lafettenhoehe. Der Turm dreht mit der Station
+// (SetStationYaw aus der Simulation), damit sichtbar ist, wohin das Fahrzeug zielt.
+// Keine Physik, nur Sichtbarkeit; die Simulation liegt im Fahrzeugspeicher.
 UCLASS(NotPlaceable)
 class MILSIMGAME_API AMilVehicleRepresentationActor : public AActor
 {
@@ -29,6 +33,10 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Barrels;
+	// GR-M3: je Waffenstation ein Turmkoerper, der das Rohr traegt und mit ihm dreht
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Turrets;
+	// GR-M3: Rumpf und Aufbau als zusammengesetzter Platzhalter; leer, wenn der Satz keine Teile fuehrt
+	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<UMilPlaceholderBodyComponent> PlaceholderBody;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
 	FMilVehicleId VehicleId;
 	FLinearColor BaseColor = FLinearColor::White;

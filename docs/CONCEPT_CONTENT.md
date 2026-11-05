@@ -513,7 +513,7 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 |---|---|---|---|
 | **GR-M1** ✓ | `UMilVisualSet`, `UMilVisualCatalog`, Schlüssel `MilSim.Visual.*`, `UMilVisualSubsystem::Resolve` mit Platzhalter-Rückfall, Ausweichen zwischen den Stufen und Meldung fehlender Inhalte (einmal je Schlüssel und Stufe) | **umgesetzt 2026-11-05**: `MilSim.Core.Visual.Choose` und `MilSim.Game.Integration.VisualResolve` | 1 |
 | **GR-M2** ✓ | Alle 14 Austauschpunkte in 11 Dateien auf den einen Weg umgestellt; Darstellungskatalog als Daten (`Scripts/Python/create_visual_content.py`, 14 Sätze) | **umgesetzt 2026-11-05**: im Spielmodul kennt nur noch `MilVisualSubsystem.cpp` `/Engine/BasicShapes`; 351 Tests grün; Lastfälle in der Messstreuung (`docs/PERFORMANCE.md`); **Sichttest offen** | 1 |
-| **GR-M3** | **Platzhalter 2.0** für Soldat, Fahrzeug, Baum, Gebäudeteil (von mir erzeugte Geometrie) | Grafik-Lastfall; Sichttest | 1 |
+| **GR-M3** ✓ | **Platzhalter 2.0**: zusammengesetzte Platzhalter aus Grundkörpern für **Soldat und Fahrzeug** (Teileliste als Daten im Darstellungssatz, Einheitsrahmen, ein Zeichenaufruf je Paar Form/Farbgruppe, Turm trägt das Rohr) | **umgesetzt 2026-11-05**: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`; **Sichttest offen** | 1 |
 | **GR-M4** | Grafik-Lastfall und Messwerkzeug (Frame-Zeit, Zeichenaufrufe, Dreiecke, Speicher) | `docs/PERFORMANCE.md` | 1 |
 | **GR-M5** | Vegetation aus der Landnutzung (Instanzen, Budget je Fläche, reproduzierbar) | Core-Test Streuung, Grafik-Lastfall | 1 |
 | **GR-M6** | Gebäude: echter Bauteilsatz je Werkstoff | Sichttest, Grafik-Lastfall | 2 |
@@ -523,6 +523,12 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 | **GR-M11** | **Grafikeinstellungen** (§5.9): Stufen und Einzelschalter für Lumen, Schatten, Vegetation, Texturen, Nanite-Rückfall und Zahl voll animierter Soldaten; Wirkung nur auf die Darstellung | Grafik-Lastfall je Stufe; Integrationstest „Simulation unverändert"; Sichttest | 1 |
 | **GR-M12** | **Lizenzanzeige im Menü** (§5.9), gespeist aus `Content/MilSim/Art/CREDITS.md` | Test „jeder Registereintrag erscheint"; Sichttest | 1 |
 | **GR-M10** | Abschluss: Budgets, Lizenzregister, Doku, Tag `graphics` | alle Lastfälle | – |
+
+**Korrektur am Umfang von GR-M3 (2026-11-05):** Die Zeile nannte ursprünglich auch **Baum** und
+**Gebäudeteil**. Beides geht hier nicht: für Vegetation gibt es überhaupt noch keine Darstellung – sie
+entsteht erst in **GR-M5** –, und die Gebäudebauteile haben mit dem Bauteilsatz aus Kapitel S bereits eine
+eigene Geometrie, deren Ersatz in **GR-M6** gehört. GR-M3 umfasst darum Soldat und Fahrzeug, also genau die
+beiden Darstellungen, die in der Masse auftreten und bei denen Haltung und Blickrichtung etwas aussagen.
 
 **Zur Nummerierung:** GR-M11 und GR-M12 sind nachträglich aus den Entscheidungen vom 2026-11-05 entstanden.
 Ihr Platz in der **Reihenfolge** ist nicht am Ende: GR-M11 gehört direkt **nach GR-M4**, weil das Budget ohne

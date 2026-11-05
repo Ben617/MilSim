@@ -9,6 +9,7 @@
 #include "MilVehicleSubsystem.h"
 #include "MilVisualSubsystem.h"
 #include "MilGameplayTags.h"
+#include "MilPlaceholderBodyComponent.h"
 
 namespace
 {
@@ -32,6 +33,9 @@ AMilVehicleRepresentationActor::AMilVehicleRepresentationActor()
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(Root);
 	// GR-M2: Mesh in InitializeRepresentation statt im Konstruktor (dort gibt es keine Welt)
+	// GR-M3: Traeger des zusammengesetzten Platzhalters (Rumpf und Aufbau)
+	PlaceholderBody = CreateDefaultSubobject<UMilPlaceholderBodyComponent>(TEXT("PlaceholderBody"));
+	PlaceholderBody->SetupAttachment(Root);
 	ConfigureQueryOnly(Body);
 }
 
@@ -58,8 +62,18 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 
+	// GR-M3: Rumpf und Aufbau aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt. Der Quader in
+	// Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur unsichtbar - Auswahl und
+	// Klick-Trace bleiben damit genau wie vor GR-M3.
+	if (Visual && PlaceholderBody->Build(Visual, MilSimTags::Visual_Vehicle, Size))
+	{
+		PlaceholderBody->SetBaseColor(Color);
+		Body->SetVisibility(false);
+	}
+
 	// Waffenrohre: eigener Schluessel, damit GR-M8 Turm und Rohr getrennt austauschen kann
 	UStaticMesh* Cylinder = Visual ? Visual->ResolveMesh(MilSimTags::Visual_VehicleTurret) : nullptr;
+	UStaticMesh* TurretMesh = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
 	for (int32 i = 0; i < Definition.WeaponStations.Num(); ++i)
 	{
 		const FMilWeaponStationDef& Station = Definition.WeaponStations[i];
@@ -72,6 +86,27 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 		Barrel->SetRelativeLocation(FVector(0.f, 0.f, Station.MountHeight));
 		Barrel->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
 		Barrel->RegisterComponent();
+
+		// GR-M3: Turmkoerper unter dem Rohr. Vorher schwebte das Rohr frei, die Drehung war kaum
+		// zu erkennen. Breite und Tiefe aus der Fahrzeugbreite, damit es zu jedem Typ passt.
+		UStaticMeshComponent* Turret = nullptr;
+		if (TurretMesh)
+		{
+			Turret = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Turret%d"), i));
+			Turret->SetStaticMesh(TurretMesh);
+			Turret->SetupAttachment(GetRootComponent());
+			ConfigureQueryOnly(Turret);
+			const float TurretWidth = FMath::Max(Size.Y * 0.6f, 60.f);
+			const float TurretHeight = FMath::Max(Size.Z * 0.35f, 40.f);
+			Turret->SetRelativeScale3D(FVector(TurretWidth * 1.2f, TurretWidth, TurretHeight) / 100.f);
+			Turret->SetRelativeLocation(FVector(0.f, 0.f, Station.MountHeight - TurretHeight * 0.4f));
+			Turret->RegisterComponent();
+			if (UMaterialInstanceDynamic* TurretMaterial = Turret->CreateDynamicMaterialInstance(0))
+			{
+				TurretMaterial->SetVectorParameterValue(TEXT("Color"), Color * 0.85f);
+			}
+		}
+		Turrets.Add(Turret);
 		if (UMaterialInstanceDynamic* Material = Barrel->CreateDynamicMaterialInstance(0))
 		{
 			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.08f, 0.08f, 0.08f));
@@ -85,6 +120,11 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 
 void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float RelativeYaw)
 {
+	// GR-M3: der Turm dreht mit dem Rohr
+	if (Turrets.IsValidIndex(Station) && Turrets[Station])
+	{
+		Turrets[Station]->SetRelativeRotation(FRotator(0.f, RelativeYaw, 0.f));
+	}
 	if (Barrels.IsValidIndex(Station) && Barrels[Station])
 	{
 		// Lauf um die Lafette drehen: Mitte 60 cm vor der Drehachse
@@ -97,9 +137,15 @@ void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float Relative
 
 void AMilVehicleRepresentationActor::SetDestroyed(bool bDestroyed)
 {
+	const FLinearColor Color = bDestroyed ? FLinearColor(0.1f, 0.1f, 0.1f) : BaseColor;
 	if (BodyMaterial)
 	{
-		BodyMaterial->SetVectorParameterValue(TEXT("Color"), bDestroyed ? FLinearColor(0.1f, 0.1f, 0.1f) : BaseColor);
+		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	// GR-M3: derselbe Zustand auf dem zusammengesetzten Koerper
+	if (PlaceholderBody && PlaceholderBody->IsBuilt())
+	{
+		PlaceholderBody->SetBaseColor(Color);
 	}
 }
 

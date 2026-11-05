@@ -8,6 +8,7 @@
 
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMilPlaceholderBodyComponent;
 struct FMilUnitStats;
 
 // Reine Darstellung einer Einheit. PLATZHALTER: Zylinder in Fraktionsfarbe - seit GR-M2 aus dem
@@ -45,6 +46,11 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+
+	// GR-M3: zusammengesetzter Platzhalter (Beine, Rumpf, Kopf, Waffe) aus dem Darstellungssatz.
+	// Fuehrt der Satz keine Teile, bleibt der einfache Zylinder in Body sichtbar.
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<UMilPlaceholderBodyComponent> PlaceholderBody;
 
 	FLinearColor BaseColor = FLinearColor::White;
 	FGameplayTag ShownPosture;

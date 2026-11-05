@@ -198,6 +198,8 @@ Vegetation aus der Landnutzung W-M7, eigener Grafik-Lastfall) und die Geräusche
 **Erfahrung von Soldaten**, bleibt offen, weil noch zu erfragen ist, was über `MilExperience` hinaus fehlt.
 
 **Alle dreizehn Entscheidungen des Konzepts hat der Benutzer am 2026-11-05 getroffen** (§10), damit steht die
+GR-M3 ist umgesetzt (zusammengesetzte Platzhalter fuer Soldat und Fahrzeug; Umfang berichtigt: Baum gehoert
+zu GR-M5, Gebaeudebauteile zu GR-M6).
 Reihenfolge fest: **GR-M1 → GR-M2 → GR-M3 (Platzhalter 2.0) → GR-M4 (Messung) → GR-M11 (Grafikeinstellungen)
 → GR-M5 (Vegetation) → Block E → Block TO**, danach alles, was fremde Inhalte braucht.
 

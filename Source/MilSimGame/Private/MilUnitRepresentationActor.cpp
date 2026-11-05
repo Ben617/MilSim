@@ -7,6 +7,7 @@
 #include "MilGameplayTags.h"
 #include "MilVisualSubsystem.h"
 #include "Engine/World.h"
+#include "MilPlaceholderBodyComponent.h"
 
 AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 {
@@ -20,6 +21,11 @@ AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 	Body->SetupAttachment(Root);
 	// GR-M2: Das Mesh kommt nicht mehr aus dem Konstruktor (dort gibt es keine Welt und damit kein
 	// UMilVisualSubsystem), sondern in InitializeRepresentation - also bevor der Actor sichtbar wird.
+
+	// GR-M3: Traeger des zusammengesetzten Platzhalters. Die Komponente selbst zeichnet nichts;
+	// sie baut ihre Instanzkomponenten erst, wenn der Satz Teile fuehrt.
+	PlaceholderBody = CreateDefaultSubobject<UMilPlaceholderBodyComponent>(TEXT("PlaceholderBody"));
+	PlaceholderBody->SetupAttachment(Root);
 
 	// Nur Abfragen (Klick-Trace ueber Visibility), keine Physik, kein Einfluss auf Navigation
 	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -40,6 +46,15 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 		if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
 		{
 			Visual->ApplyTo(Body, MilSimTags::Visual_Soldier);
+
+			// GR-M3: Silhouette aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt.
+			// Der Zylinder in Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur
+			// unsichtbar - so bleiben Auswahl und Klick-Trace genau wie vor GR-M3.
+			if (PlaceholderBody->Build(Visual, MilSimTags::Visual_Soldier,
+				FVector(Stats.Radius * 2.f, Stats.Radius * 2.f, BodyHeight)))
+			{
+				Body->SetVisibility(false);
+			}
 		}
 	}
 
@@ -55,6 +70,10 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 	if (BodyMaterial)
 	{
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	if (PlaceholderBody && PlaceholderBody->IsBuilt())
+	{
+		PlaceholderBody->SetBaseColor(Color);
 	}
 
 #if WITH_EDITOR
@@ -78,6 +97,16 @@ void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 			: BaseColor;
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
+	// GR-M3: dieselbe Farbe auf die Silhouette; die Ausruestungsgruppe bleibt bei ihrer
+	// eigenen Helligkeit, damit Waffe und Gepaeck sich vom Koerper abheben.
+	if (PlaceholderBody && PlaceholderBody->IsBuilt())
+	{
+		const FLinearColor Color = ShownCondition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
+			: ShownCondition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
+			: ShownCondition == MilSimTags::Condition_Captured ? FLinearColor::LerpUsingHSV(BaseColor, FLinearColor::White, 0.7f)
+			: BaseColor;
+		PlaceholderBody->SetBaseColor(Color);
+	}
 }
 
 void AMilUnitRepresentationActor::SetPosture(const FGameplayTag& Posture, float Height, bool bLying)
@@ -92,6 +121,25 @@ void AMilUnitRepresentationActor::SetPosture(const FGameplayTag& Posture, float 
 
 void AMilUnitRepresentationActor::UpdateBodyShape(float Height, bool bLying)
 {
+	// GR-M3: Der zusammengesetzte Koerper folgt derselben Haltungsregel - die Teile liegen im
+	// Einheitsrahmen, also genuegt die Gesamtgroesse. Liegend wird der ganze Koerper gekippt,
+	// nicht jedes Teil einzeln: sonst muesste der Satz die Haltung kennen.
+	if (PlaceholderBody && PlaceholderBody->IsBuilt())
+	{
+		const float Width = StandingRadius * 2.f;
+		PlaceholderBody->SetOverallSize(FVector(Width, Width, Height));
+		if (bLying)
+		{
+			PlaceholderBody->SetRelativeRotation(FRotator(90.f, 0.f, 0.f));
+			PlaceholderBody->SetRelativeLocation(FVector(0.f, 0.f, StandingRadius));
+		}
+		else
+		{
+			PlaceholderBody->SetRelativeRotation(FRotator::ZeroRotator);
+			PlaceholderBody->SetRelativeLocation(FVector::ZeroVector);
+		}
+	}
+
 	// Basiszylinder: 100 cm Durchmesser, 100 cm Hoehe, Pivot in der Mitte
 	const float Diameter = StandingRadius * 2.f;
 	Body->SetRelativeScale3D(FVector(Diameter / 100.f, Diameter / 100.f, Height / 100.f));

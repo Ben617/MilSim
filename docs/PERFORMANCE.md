@@ -311,6 +311,47 @@ Grafikausgabe. Dass die Darstellung unverändert aussieht, kann nur ein Sichttes
 **Kein neuer Lastfall:** Der Grafik-Lastfall kommt erst mit GR-M4; vorher gibt es nichts zu messen, weil die
 Darstellung noch dieselben Grundkörper zeichnet.
 
+## Stand der Budgets (GR-M3, Platzhalter 2.0, 2026-11-05)
+
+Gemessen nach GR-M3 (zusammengesetzte Platzhalter für Soldat und Fahrzeug), 5 040–5 056 Soldaten,
+600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-C | nach GR-M2 | **nach GR-M3** | |
+|---|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 7,21 / 12,52 ms | 6,52 / 10,50 ms | **6,42 / 10,36 ms** | über dem Ziel (unverändert), niedrigster Wert der Reihe |
+| Urban | 8 / 12 ms | 5,07 / 8,77 ms | 4,91 / 8,28 ms | **4,86 / 8,24 ms** | ✓ |
+| Urban2 | 8 / 12 ms | 6,26 / 9,87 ms | 6,36 / 10,56 ms | **6,23 / 9,55 ms** | ✓ |
+| Armor | 8 / 12 ms | 9,47 / 14,06 ms | 9,69 / 14,77 ms | **9,08 / 12,68 ms** | über dem Ziel (unverändert), niedrigster Wert der Reihe |
+
+Alle vier Werte liegen auf oder unter dem Stand von GR-M2 und damit in der bekannten Messstreuung dieses
+Rechners (0,57 ms im Mittel, 1,75 ms im p99, bei KA-M11 dreifach gemessen). Dass alle vier zugleich niedriger
+ausfallen, ist kein Beweis für eine Verbesserung – GR-M3 fügt der Simulation nichts hinzu und nimmt ihr
+nichts.
+
+**Was diese Zahlen über GR-M3 aussagen: wenig – und das ist der Punkt.** Die Lastfälle laufen mit `-NullRHI`,
+also ohne Grafikausgabe. Gerade die Kosten von GR-M3 sind Zeichenkosten und tauchen hier **nicht** auf. Was
+die Messung belegt, ist das Gegenstück: der zusammengesetzte Körper belastet die **Simulation** nicht. Je
+Darstellungsobjekt entstehen die Instanzen einmal beim Einrichten; ein Haltungswechsel legt die vorhandenen
+Instanzen um (`UpdateInstanceTransform`) und baut keine Komponente neu – das ist in
+`MilSim.Game.Integration.PlaceholderBody` geprüft.
+
+**Das eigentliche Budget von GR-M3 ist die Zahl der Zeichenaufrufe, und die ist festgelegt, nicht gemessen:
+ein Aufruf je Paar (Form, Farbgruppe), nicht je Teil.** Stand heute:
+
+| Darstellung | Teile | Zeichenaufrufe je Objekt | zusätzlich |
+|---|---|---|---|
+| Soldat (Actor-Stufe) | 5 | **3** (Quader/Gruppe 0, Kugel/Gruppe 0, Quader/Gruppe 1) | – |
+| Fahrzeug | 4 | **2** (Quader/Gruppe 0, Quader/Gruppe 1) | je Waffenstation ein Turm und ein Rohr |
+
+`MilSim::Visual::CountDrawGroups` liefert diese Zahl aus den Daten, **bevor** Geometrie entsteht – das Budget
+ist damit ohne Welt und ohne Grafikausgabe prüfbar. Die Soldaten-Instanzen (mittel und fern) sind davon
+unberührt: sie zeichnen weiter einen Grundkörper je Instanz, der zusammengesetzte Körper gilt nur für die
+Actor-Stufe, deren Zahl P3-M3 auf 256 begrenzt. Obergrenze also 768 Aufrufe für Soldaten.
+
+**Gemessen wird das erst in GR-M4**, dem Grafik-Lastfall mit Zeichenaufrufen, Dreiecken und Speicher. Bis
+dahin ist die obige Tabelle eine Rechnung, keine Messung – und der Sichttest ist der einzige Nachweis, dass
+die Silhouetten überhaupt richtig aussehen.
+
 ## Stand der Budgets (Kapitel KA abgeschlossen, Block KA-C Waffenwirkung, 2026-11-05)
 
 Gemessen nach KA-M8 bis KA-M10 (Batteriesalve, Vorhalt, Flugabwehr, Fallkurve; Feuerkampf im Raum und

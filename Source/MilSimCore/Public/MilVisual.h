@@ -22,6 +22,48 @@ enum class EMilPlaceholderShape : uint8
 	Cylinder	UMETA(DisplayName = "Zylinder"),
 	Sphere		UMETA(DisplayName = "Kugel"),
 	Plane		UMETA(DisplayName = "Flaeche"),
+	Cone		UMETA(DisplayName = "Kegel"),
+};
+
+// Ein Teil eines zusammengesetzten Platzhalters (GR-M3).
+//
+// Statt eines einzigen Grundkoerpers besteht ein Platzhalter aus mehreren - ein Soldat aus Beinen,
+// Rumpf, Kopf und Waffe, ein Fahrzeug aus Rumpf, Aufbau, Turm und Rohr. Lage und Groesse stehen im
+// EINHEITSRAHMEN, also als Anteil der Gesamtgroesse des Objekts: so gilt derselbe Satz fuer einen
+// 1,60 m und einen 1,90 m grossen Soldaten und fuer jede Haltung.
+//
+// Rahmen: x vorwaerts, y rechts, z nach oben; z = 0 am Boden, z = 1 an der Oberkante.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilPlaceholderPart
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	EMilPlaceholderShape Shape = EMilPlaceholderShape::Cube;
+
+	// Mittelpunkt im Einheitsrahmen (Anteil der Gesamtgroesse)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	FVector Center = FVector(0.f, 0.f, 0.5f);
+
+	// Kantenlaenge im Einheitsrahmen (Anteil der Gesamtgroesse)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	FVector Size = FVector(1.f, 1.f, 1.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	FRotator Rotation = FRotator::ZeroRotator;
+
+	// Farbgruppe: 0 = Grundfarbe des Objekts (Fraktion/Zustand), 1 und hoeher = eigene Gruppen
+	// (z. B. Ausruestung dunkel). Die Zahl der Gruppen kostet Zeichenaufrufe - siehe DrawGroups.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part", meta = (ClampMin = "0", ClampMax = "7"))
+	int32 ColorGroup = 0;
+
+	// Helligkeitsfaktor auf die Farbe der Gruppe (1 = unveraendert)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part", meta = (ClampMin = "0", ClampMax = "4"))
+	float Brightness = 1.f;
+
+	// Nur zur Lesbarkeit im Editor und in Meldungen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	FName PartName;
 };
 
 // Grenzen je Darstellungssatz. PLATZHALTERWERTE: die wirklichen Grenzen fallen bei GR-M4 aus
@@ -85,4 +127,31 @@ namespace MilSim::Visual
 	//  - sonst Platzhalter; Meldung nur, wenn der Satz Inhalte fuehrt.
 	MILSIMCORE_API FChoice Choose(TConstArrayView<bool> MeshPresent, EMilRepresentationLevel Level,
 		bool bAnyContentExpected);
+
+	// --- Zusammengesetzte Platzhalter (GR-M3) ---------------------------------------------------
+
+	// Alle Engine-Grundkoerper sind 100 cm gross; daraus ergibt sich die Skalierung.
+	inline constexpr float BaseShapeSize = 100.f;
+
+	// Lage, Drehung und Skalierung eines Teils, wenn das ganze Objekt OverallSize (in cm) gross ist.
+	// Reine Rechnung, ohne Welt - damit die Masse der Platzhalter ohne Editor pruefbar ist.
+	MILSIMCORE_API FTransform PartTransform(const FMilPlaceholderPart& Part, const FVector& OverallSize);
+
+	// Eine Zeichengruppe je Paar (Form, Farbgruppe): so viele Komponenten bekommt ein Actor, und so
+	// viele Zeichenaufrufe kostet er. DAS ist die Budgetgroesse eines zusammengesetzten Platzhalters,
+	// nicht die Zahl der Teile - fuenf Teile in zwei Gruppen kosten zwei Aufrufe, nicht fuenf.
+	MILSIMCORE_API int32 CountDrawGroups(TConstArrayView<FMilPlaceholderPart> Parts);
+
+	// Schluessel einer Zeichengruppe (Form und Farbgruppe), in stabiler Reihenfolge
+	struct FDrawGroup
+	{
+		EMilPlaceholderShape Shape = EMilPlaceholderShape::None;
+		int32 ColorGroup = 0;
+		// Indizes der Teile, die in dieser Gruppe liegen
+		TArray<int32> Parts;
+	};
+
+	// Teile zu Zeichengruppen bundeln. Reihenfolge ist deterministisch (erstes Auftreten im Feld),
+	// damit Aufbau und spaetere Aktualisierung dieselben Indizes benutzen.
+	MILSIMCORE_API void BuildDrawGroups(TConstArrayView<FMilPlaceholderPart> Parts, TArray<FDrawGroup>& OutGroups);
 }
