@@ -188,6 +188,18 @@ Reihenfolge bestimmt er später.
 | **Geräusche** | Schuss, Fahrzeug, Sprache, Umgebung | bisher nichts vorhanden |
 | **Erfahrung von Soldaten** | über das heutige Maß hinaus | `MilExperience` gibt es seit N-M2 (fünf Stufen, Faktoren auf Reaktion, Treffsicherheit, Moral). **Was genau fehlt, ist beim Benutzer zu erfragen** |
 
+**Drei dieser vier Themen haben seit 2026-11-05 ein Konzept: `docs/CONCEPT_CONTENT.md`.** Es deckt die
+Spezialisierung von Fahrzeugen und Soldaten (Block **E Realdaten**, E-M1 bis E-M7 – Einfuhr aus CSV nach
+`Data/Real/` statt aus handgeschriebenem Python, Nation und Typbezeichnung am Datenmodell, Umrechnung realer
+Größen in Spielwerte, Prüfung über den Kampfwert aus KA-M6), die grafische Darstellung (Block **GR**, GR-M1
+bis GR-M10 – `UMilVisualSet`, ein Austauschpunkt statt neun Stellen mit `/Engine/BasicShapes/`, Platzhalter 2.0,
+Vegetation aus der Landnutzung W-M7, eigener Grafik-Lastfall) und die Geräusche (Block **TO**, TO-M1 bis TO-M7 –
+`UMilSoundSubsystem` mit Stimmenbudget, Zusammenfassung fernen Feuers und Schalllaufzeit). Das vierte Thema,
+**Erfahrung von Soldaten**, bleibt offen, weil noch zu erfragen ist, was über `MilExperience` hinaus fehlt.
+
+Vorgeschlagene Reihenfolge aus dem Konzept: E Stufe 1 → GR Stufe 1 → TO Stufe 1, danach alles, was fremde
+Inhalte braucht. **Freigabe steht aus**; die Entscheidungen für den Benutzer stehen in §10 des Konzepts.
+
 **Multiplayer** ist in keiner Phase vorgesehen; Vorbereitung und offene Arbeiten in `docs/MULTIPLAYER.md`.
 
 ## Langfristige Spielvision (Benutzer 2026-10-24) – `docs/VISION_LONGTERM.md`

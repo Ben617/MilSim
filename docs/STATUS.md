@@ -10,6 +10,36 @@ Stand: **2026-11-05, Kapitel KA Kampf in der Tiefe abgeschlossen** (Tag `combat`
 **Sichttests des Benutzers** zu KA-A, KA-B, KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default`
 (KA-M7: `DelayTactic`, `ObserveTactic`) und die Untersuchung der **Grundlast** (~1 ms seit Mitte Oktober).
 
+Am 2026-11-05 hat der Benutzer nach dem inhaltlich nächsten Schritt und nach dem Konzept für Realdaten, Grafik
+und Ton gefragt. Ein solches Konzept gab es nicht; es ist jetzt erstellt: **`docs/CONCEPT_CONTENT.md`** mit den
+Blöcken **E Realdaten** (E-M1 bis E-M7: CSV-Einfuhr nach `Data/Real/`, Nation/Typbezeichnung/Quelle am
+Datenmodell, Umrechnung realer Größen, Prüfung über den Kampfwert aus KA-M6), **GR Grafik** (GR-M1 bis GR-M10:
+`UMilVisualSet`, ein Austauschpunkt `UMilVisualSubsystem::Resolve` statt neun Stellen mit
+`/Engine/BasicShapes/`, Platzhalter 2.0, Vegetation aus der Landnutzung W-M7, Grafik-Lastfall) und **TO Ton**
+(TO-M1 bis TO-M7: `UMilSoundSubsystem` mit Stimmenbudget, Zusammenfassung fernen Feuers und Schalllaufzeit –
+heute gibt es im ganzen `Source/` keinen einzigen Treffer auf `Audio`/`Sound`). Jeder Block hat eine Stufe 1
+(ohne fremde Inhalte machbar) und eine Stufe 2 (braucht Modelle, Texturen, Tonaufnahmen). **Nichts davon ist
+freigegeben**, aber **alle dreizehn offenen Entscheidungen sind am 2026-11-05 getroffen** (§10 des
+Konzepts): Nationen **Deutschland, USA, Russland, Stand 2022** mit vorerst einem Stand je Nation (Kennung
+`nation`+`type`+`year`, später erweiterbar); **generische Typen bleiben** und werden von realen Modellen nur
+überschrieben (die 349 Tests und sieben Lastfälle bleiben so vergleichbar); Grafik **frei, sonst selbst
+erstellt**, Stilziel **Fotorealismus über lange Zeit**; Mindestziel **16 GB, mittlere Grafikkarte, mittelalte
+CPU, Grafik einstellbar**; Budget **≤ 3 ms und 60 FPS bei Stufe „mittel"** auf diesem Mindestziel;
+**Veröffentlichung geplant** (nur weitergabefähige Lizenzen, Lizenzanzeige im Menü); Ton **nur Gefecht und
+Fahrzeuge** plus leise, abschaltbare Oberflächengeräusche, Platzhaltertöne aus MetaSounds mit Hörurteil als
+Abbruchkriterium, Sprache und Meldungen zurückgestellt.
+
+Daraus sind zwei Meilensteine neu entstanden: **GR-M11 Grafikeinstellungen** (Lumen, Schatten, Vegetation,
+Texturen, Nanite-Rückfall, Zahl voll animierter Soldaten – Wirkung **nur** auf die Darstellung, nie auf die
+Simulation) und **GR-M12 Lizenzanzeige im Menü**. Geprüfter Engine-Befund zum Stilziel: Nanite für animierte
+Modelle ist in 5.7 ein regulärer Weg (`r.Nanite.AllowSkinnedMeshes` Standard 1 in `NaniteResources.cpp:94`,
+`GSkinnedMeshRenderNanite` 1 in `SkinnedMeshComponent.cpp:115`), weshalb die Dreiecksbudgets in §5.3
+Platzhalter sind und bei GR-M4 durch Messwerte ersetzt werden.
+
+**Festgelegte Reihenfolge:** GR-M1 → GR-M2 → GR-M3 (Platzhalter 2.0) → GR-M4 (Messung) → GR-M11
+(Einstellungen) → GR-M5 (Vegetation) → Block E → Block TO, danach alles, was fremde Inhalte braucht.
+**Erster Meilenstein wäre GR-M1**; eine Freigabe dafür liegt noch nicht vor.
+
 ### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
 
 Drei Bloecke: **KA-A** Deckung in der Tiefe (Deckungspunkte in Gebaeuden `MilCoverBuild`, Teildeckung als
