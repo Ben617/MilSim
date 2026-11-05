@@ -114,4 +114,19 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Echelon, "MilSim.Echelon", "Wurzel der Hierarchieebenen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Faction, "MilSim.Faction", "Wurzel der Fraktionen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Formation, "MilSim.Formation", "Wurzel der Formationen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual, "MilSim.Visual", "Wurzel der Darstellungsschluessel (GR-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Soldier, "MilSim.Visual.Soldier", "Soldat (heute Zylinder)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Vehicle, "MilSim.Visual.Vehicle", "Fahrzeugrumpf (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_VehicleTurret, "MilSim.Visual.VehicleTurret", "Turm und Rohr eines Fahrzeugs");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Structure, "MilSim.Visual.Structure", "Gebaeude ohne Bauteilsatz (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_StructurePart, "MilSim.Visual.StructurePart", "Gebaeudebauteil je Werkstoff (S-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Road, "MilSim.Visual.Road", "Strassenstueck (heute Flaeche)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Surface, "MilSim.Visual.Surface", "Oberflaechenflaeche (heute Flaeche)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Depot, "MilSim.Visual.Depot", "Nachschublager (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Smoke, "MilSim.Visual.Smoke", "Nebelballen (heute Kugel)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Effect_Impact, "MilSim.Visual.Effect.Impact", "Einschlag (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Effect_Explosion, "MilSim.Visual.Effect.Explosion", "Explosion (heute Kugel)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_BuildPreview, "MilSim.Visual.BuildPreview", "Bauvorschau (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_ControlMeasure, "MilSim.Visual.ControlMeasure", "Fuehrungsmittel auf der Karte (heute Quader)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Tree, "MilSim.Visual.Tree", "Baum - heute nicht vorhanden, ab GR-M5 aus der Landnutzung");
 }

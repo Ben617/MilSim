@@ -1049,6 +1049,54 @@ Grundsätze, die hier gelten:
 - **Die Karte zeichnet nur, wenn sie offen ist**, und benutzt das vorhandene Untergrundbild der Minimap –
   kein zweites Rendern der Welt.
 
+## Darstellung: Austauschpunkt (Kapitel GR, GR-M1)
+
+Konzept: `docs/CONCEPT_CONTENT.md` §5. Ziel des Blocks GR ist, die Platzhalterkörper gegen echte Inhalte
+tauschen zu können, ohne dass die Simulation davon erfährt und ohne die Massensimulation zu verlieren.
+
+**Kern (`MilSimCore`)**
+
+- `MilVisual.h/.cpp` – reine Auswahllogik, ohne Welt und ohne Assets. `EMilPlaceholderShape`
+  (Quader, Zylinder, Kugel, Fläche), `FMilVisualBudget` (Dreiecks- und Instanzgrenzen; **Platzhalterwerte**,
+  bis GR-M4 gemessen hat) und `MilSim::Visual::Choose(MeshPresent, Stufe, bContentExpected)`.
+  Regeln: `Hidden` → nichts; Platz der Stufe vorhanden → dieser; sonst **auf die andere Stufe ausweichen**
+  (ein grobes Modell nah ist besser als ein Quader) und das Fehlen melden; sonst Platzhalter – gemeldet nur,
+  wenn der Satz Inhalte führen soll. Plaetze: 0 = Actor (nah), 1 = Instanz (mittel/fern).
+- `MilVisualSet.h` – `UMilVisualSet` (Schlüssel, Meshes je Stufe, Skelett, Fraktionsmaterialien,
+  Schadensstufen, erwartete Sockets, Platzhalterform/-größe/-farbe, Budget, `bContentExpected`) und
+  `UMilVisualCatalog` (Liste der Sätze). Die Inhalte **im** Satz sind `TSoftObjectPtr` – ein fehlender
+  Inhalt lädt nicht und führt zum Platzhalter, statt den Start zu verhindern. Die Sätze **im Katalog**
+  sind harte Verweise, weil ein Satz nur Beschreibung ist (wenige hundert Byte).
+
+**Spiel (`MilSimGame`)**
+
+- `UMilVisualSubsystem` (WorldSubsystem) – der Austauschpunkt. `Resolve(Schlüssel, Stufe)` liefert
+  `FMilVisualResult` mit Mesh, Material, Platzhalterform, Größe, Farbe, Budget und den Merkern
+  `bPlaceholder` / `bHidden` / `bMissing`. **Nie ein leeres Ergebnis außer bei `Hidden`.**
+  Mangelmeldungen gehen über die neue Log-Kategorie `LogMilSimVisual` und **genau einmal je Schlüssel und
+  Stufe** – sonst schreibt ein Frame mit 5000 Soldaten 5000 Zeilen. Zähler in `GetStats()`
+  (Abfragen, Platzhalter, Mängel, unbekannte Schlüssel, Sätze).
+- Die Zuordnung Platzhalterform → `/Engine/BasicShapes/...` liegt in **einer** Funktion dieser Datei. Das ist
+  der Endzustand: nicht null Stellen, sondern eine. GR-M3 tauscht dort die Geometrie aus.
+- Katalog aus `UMilSimSettings::VisualCatalog` (leer = überall Platzhalter, wie bisher);
+  `SetCatalogForTesting` ersetzt ihn je Welt, ohne globalen Zustand zu hinterlassen.
+
+**Schlüssel statt Definition.** Der Schlüssel ist ein Gameplay-Tag (`MilSim.Visual.*`, nativ in
+`MilGameplayTags`), nicht die Simulationsdefinition. Grund: Von den 14 Stellen, die heute Engine-Grundkörper
+laden, haben nur vier überhaupt eine Definition – Straße, Nebel, Einschlag, Geländefläche, Bauvorschau,
+Führungsmittel und Gebäudebauteil haben keine.
+
+**Noch nicht umgestellt.** GR-M1 baut den Weg, benutzt ihn aber noch nicht: die 14 Stellen in 11 Dateien
+(`MilBuildPreviewActor`, `MilControlMeasureSubsystem`, `MilDepotActor`, `MilEffectSubsystem` 2×,
+`MilRepresentationSubsystem`, `MilRoadActor`, `MilSmokeSubsystem`, `MilStructureActor` 2×,
+`MilSurfaceSubsystem`, `MilUnitRepresentationActor`, `MilVehicleRepresentation` 2×) laden weiterhin selbst.
+Das ist GR-M2.
+
+Tests: `MilSim.Core.Visual.Choose` (Auswahlregeln, auch Hidden, Ausweichen und leeres Feld),
+`MilSim.Game.Integration.VisualResolve` (unbekannter Schlüssel, bewusster Platzhaltersatz ohne Mangel, Satz
+mit Anspruch ohne Inhalt, echter Inhalt mit Ausweichen, nicht ladbarer Inhalt, Einmaligkeit der Meldung,
+16 Abfragen ohne ein einziges leeres Ergebnis).
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

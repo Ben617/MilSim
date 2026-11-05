@@ -192,13 +192,21 @@ Reihenfolge bestimmt er später.
 Spezialisierung von Fahrzeugen und Soldaten (Block **E Realdaten**, E-M1 bis E-M7 – Einfuhr aus CSV nach
 `Data/Real/` statt aus handgeschriebenem Python, Nation und Typbezeichnung am Datenmodell, Umrechnung realer
 Größen in Spielwerte, Prüfung über den Kampfwert aus KA-M6), die grafische Darstellung (Block **GR**, GR-M1
-bis GR-M10 – `UMilVisualSet`, ein Austauschpunkt statt neun Stellen mit `/Engine/BasicShapes/`, Platzhalter 2.0,
+bis GR-M10 – `UMilVisualSet`, ein Austauschpunkt statt 14 Stellen mit `/Engine/BasicShapes/`, Platzhalter 2.0,
 Vegetation aus der Landnutzung W-M7, eigener Grafik-Lastfall) und die Geräusche (Block **TO**, TO-M1 bis TO-M7 –
 `UMilSoundSubsystem` mit Stimmenbudget, Zusammenfassung fernen Feuers und Schalllaufzeit). Das vierte Thema,
 **Erfahrung von Soldaten**, bleibt offen, weil noch zu erfragen ist, was über `MilExperience` hinaus fehlt.
 
-Vorgeschlagene Reihenfolge aus dem Konzept: E Stufe 1 → GR Stufe 1 → TO Stufe 1, danach alles, was fremde
-Inhalte braucht. **Freigabe steht aus**; die Entscheidungen für den Benutzer stehen in §10 des Konzepts.
+**Alle dreizehn Entscheidungen des Konzepts hat der Benutzer am 2026-11-05 getroffen** (§10), damit steht die
+Reihenfolge fest: **GR-M1 → GR-M2 → GR-M3 (Platzhalter 2.0) → GR-M4 (Messung) → GR-M11 (Grafikeinstellungen)
+→ GR-M5 (Vegetation) → Block E → Block TO**, danach alles, was fremde Inhalte braucht.
+
+**GR-M1 ist umgesetzt** (2026-11-05): der Austauschpunkt `UMilVisualSubsystem::Resolve` mit
+Platzhalter-Rückfall, Ausweichen zwischen den Darstellungsstufen und Meldung fehlender Inhalte über
+`LogMilSimVisual`; dazu `UMilVisualSet`, `UMilVisualCatalog` und 15 Schlüssel `MilSim.Visual.*`. 351 Tests
+grün. Das Bild ändert sich dadurch noch nicht – die 14 Stellen mit `/Engine/BasicShapes` laden weiterhin
+selbst, das stellt **GR-M2** um. Einzelheiten in `docs/ARCHITECTURE.md`, Abschnitt „Darstellung:
+Austauschpunkt".
 
 **Multiplayer** ist in keiner Phase vorgesehen; Vorbereitung und offene Arbeiten in `docs/MULTIPLAYER.md`.
 

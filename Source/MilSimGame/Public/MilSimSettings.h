@@ -18,6 +18,7 @@ class UMilOrgAIDefinition;
 class UMilOrgTemplate;
 class UMilDoctrineDefinition;
 class AMilUnitRepresentationActor;
+class UMilVisualCatalog;
 
 // Projektweite MilSim-Einstellungen (Projekteinstellungen > Game > MilSim, gespeichert in DefaultGame.ini).
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "MilSim"))
@@ -292,6 +293,11 @@ public:
 	// Abstand zwischen Formationsplaetzen bei Gruppenbewegung
 	UPROPERTY(Config, EditAnywhere, Category = "Commands", meta = (ClampMin = "50", Units = "Centimeters"))
 	float FormationSpacing = 250.f;
+
+	// Darstellungskatalog (GR-M1): Zuordnung Schluessel (MilSim.Visual.*) -> Darstellungssatz.
+	// Leer = ueberall Platzhalter, wie bisher. Das UMilVisualSubsystem laedt ihn je Welt.
+	UPROPERTY(Config, EditAnywhere, Category = "Representation")
+	TSoftObjectPtr<UMilVisualCatalog> VisualCatalog;
 
 	// Darstellungsklasse fuer Einheiten (Phase 1: Platzhalter-Actor fuer jede Einheit)
 	UPROPERTY(Config, EditAnywhere, Category = "Representation")

@@ -271,10 +271,24 @@ gleichen Weg wie §4.1.
 
 ### 5.2 Austauschpunkte im Code
 
-Heute steht `/Engine/BasicShapes/...` an **neun** Stellen im Spielmodul (§1). Diese Stellen werden auf **einen**
-Weg zusammengeführt: `UMilVisualSubsystem::Resolve(Definition, Stufe)` liefert Mesh und Material, mit
-Platzhalter als Rückfall. Danach ist jeder weitere Inhalt eine Datenzeile, keine Codeänderung. Das ist der
-Meilenstein, der alles andere erst möglich macht.
+Heute steht `/Engine/BasicShapes/...` an **14 Stellen in 11 Dateien** des Spielmoduls, dazu einmal im Test
+(gezählt am 2026-11-05 während GR-M1; eine frühere Fassung dieses Konzepts nannte fälschlich neun):
+`MilBuildPreviewActor`, `MilControlMeasureSubsystem`, `MilDepotActor`, `MilEffectSubsystem` (2×),
+`MilRepresentationSubsystem`, `MilRoadActor`, `MilSmokeSubsystem`, `MilStructureActor` (2×),
+`MilSurfaceSubsystem`, `MilUnitRepresentationActor`, `MilVehicleRepresentation` (2×).
+
+Diese Stellen werden auf **einen** Weg zusammengeführt: `UMilVisualSubsystem::Resolve(Schlüssel, Stufe)`
+liefert Mesh und Material, mit Platzhalter als Rückfall. Danach ist jeder weitere Inhalt eine Datenzeile,
+keine Codeänderung. Das ist der Meilenstein, der alles andere erst möglich macht.
+
+**Das Ziel ist nicht null, sondern eine.** Irgendwo muss ein Platzhalterkörper herkommen; nach GR-M2 ist das
+genau eine Funktion im `UMilVisualSubsystem`, und GR-M3 tauscht dort die Geometrie aus, ohne dass eine
+Darstellung davon erfährt.
+
+**Der Schlüssel ist ein Gameplay-Tag (`MilSim.Visual.*`), nicht die Definition.** Entschieden in GR-M1 aus
+einem Befund: Von den 14 Stellen haben nur vier überhaupt eine Simulationsdefinition – Straße, Nebel,
+Einschlag, Geländefläche, Bauvorschau, Führungsmittel und Gebäudebauteil haben keine. Ein Tag deckt alle ab
+und bleibt datengetrieben; eine Definition kann später einen Schlüssel überschreiben, muss aber nicht.
 
 ### 5.3 Anforderungsblatt (gilt für jeden Inhalt, eigener oder fremder)
 
@@ -488,8 +502,8 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 
 | Meilenstein | Inhalt | Nachweis | Stufe |
 |---|---|---|---|
-| **GR-M1** | `UMilVisualSet`, Zuordnungstabelle, `UMilVisualSubsystem::Resolve` mit Platzhalter-Rückfall und Protokoll fehlender Inhalte | Core-Test, Integrationstest (fehlender Inhalt → Platzhalter, nichts verschwindet) | 1 |
-| **GR-M2** | Alle neun Austauschpunkte auf den einen Weg umstellen | Lastfälle unverändert; Sichttest „sieht aus wie vorher" | 1 |
+| **GR-M1** ✓ | `UMilVisualSet`, `UMilVisualCatalog`, Schlüssel `MilSim.Visual.*`, `UMilVisualSubsystem::Resolve` mit Platzhalter-Rückfall, Ausweichen zwischen den Stufen und Meldung fehlender Inhalte (einmal je Schlüssel und Stufe) | **umgesetzt 2026-11-05**: `MilSim.Core.Visual.Choose` und `MilSim.Game.Integration.VisualResolve` | 1 |
+| **GR-M2** | Alle 14 Austauschpunkte in 11 Dateien auf den einen Weg umstellen | Lastfälle unverändert; Sichttest „sieht aus wie vorher"; danach kennt nur noch das Subsystem `/Engine/BasicShapes` | 1 |
 | **GR-M3** | **Platzhalter 2.0** für Soldat, Fahrzeug, Baum, Gebäudeteil (von mir erzeugte Geometrie) | Grafik-Lastfall; Sichttest | 1 |
 | **GR-M4** | Grafik-Lastfall und Messwerkzeug (Frame-Zeit, Zeichenaufrufe, Dreiecke, Speicher) | `docs/PERFORMANCE.md` | 1 |
 | **GR-M5** | Vegetation aus der Landnutzung (Instanzen, Budget je Fläche, reproduzierbar) | Core-Test Streuung, Grafik-Lastfall | 1 |

@@ -5,8 +5,9 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-05, Kapitel KA Kampf in der Tiefe abgeschlossen** (Tag `combat`, KA-M1 bis KA-M11, Branch
-`korrekturen-ortschaft-wasser`), davor Kapitel ST Strategie und Lagekarte (Tag `strategy`). Offen: die
+Stand: **2026-11-05, Kapitel GR Grafik begonnen: GR-M1 umgesetzt** (Darstellungs-Austauschpunkt, Branch
+`korrekturen-ortschaft-wasser`, **351 Tests gruen**), davor Kapitel KA Kampf in der Tiefe abgeschlossen
+(Tag `combat`, KA-M1 bis KA-M11) und Kapitel ST Strategie und Lagekarte (Tag `strategy`). Offen: die
 **Sichttests des Benutzers** zu KA-A, KA-B, KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default`
 (KA-M7: `DelayTactic`, `ObserveTactic`) und die Untersuchung der **Grundlast** (~1 ms seit Mitte Oktober).
 
@@ -14,7 +15,7 @@ Am 2026-11-05 hat der Benutzer nach dem inhaltlich nächsten Schritt und nach de
 und Ton gefragt. Ein solches Konzept gab es nicht; es ist jetzt erstellt: **`docs/CONCEPT_CONTENT.md`** mit den
 Blöcken **E Realdaten** (E-M1 bis E-M7: CSV-Einfuhr nach `Data/Real/`, Nation/Typbezeichnung/Quelle am
 Datenmodell, Umrechnung realer Größen, Prüfung über den Kampfwert aus KA-M6), **GR Grafik** (GR-M1 bis GR-M10:
-`UMilVisualSet`, ein Austauschpunkt `UMilVisualSubsystem::Resolve` statt neun Stellen mit
+`UMilVisualSet`, ein Austauschpunkt `UMilVisualSubsystem::Resolve` statt 14 Stellen mit
 `/Engine/BasicShapes/`, Platzhalter 2.0, Vegetation aus der Landnutzung W-M7, Grafik-Lastfall) und **TO Ton**
 (TO-M1 bis TO-M7: `UMilSoundSubsystem` mit Stimmenbudget, Zusammenfassung fernen Feuers und Schalllaufzeit –
 heute gibt es im ganzen `Source/` keinen einzigen Treffer auf `Audio`/`Sound`). Jeder Block hat eine Stufe 1
@@ -38,7 +39,34 @@ Platzhalter sind und bei GR-M4 durch Messwerte ersetzt werden.
 
 **Festgelegte Reihenfolge:** GR-M1 → GR-M2 → GR-M3 (Platzhalter 2.0) → GR-M4 (Messung) → GR-M11
 (Einstellungen) → GR-M5 (Vegetation) → Block E → Block TO, danach alles, was fremde Inhalte braucht.
-**Erster Meilenstein wäre GR-M1**; eine Freigabe dafür liegt noch nicht vor.
+
+### GR-M1 umgesetzt: Austauschpunkt der Darstellung (2026-11-05)
+
+Der eine Weg, über den alles seine Darstellung bekommt. Kern (`MilSimCore`): `MilVisual.h/.cpp` mit
+`EMilPlaceholderShape`, `FMilVisualBudget` und der reinen Funktion `MilSim::Visual::Choose`;
+`MilVisualSet.h` mit `UMilVisualSet` (Meshes je Stufe, Skelett, Fraktionsmaterialien, Schadensstufen,
+erwartete Sockets, Platzhalterform, Budget, `bContentExpected`) und `UMilVisualCatalog`. Spiel
+(`MilSimGame`): `UMilVisualSubsystem::Resolve(Schluessel, Stufe)` liefert Mesh, Material und Platzhalterdaten
+und **nie ein leeres Ergebnis ausser bei Hidden**; Maengel gehen über die neue Log-Kategorie
+`LogMilSimVisual`, **einmal je Schluessel und Stufe** (sonst schreibt ein Frame mit 5000 Soldaten 5000
+Zeilen). Dazu 15 Tags `MilSim.Visual.*` und die Einstellung `VisualCatalog` (leer = ueberall Platzhalter,
+wie bisher). Tests: `MilSim.Core.Visual.Choose`, `MilSim.Game.Integration.VisualResolve`.
+
+Drei Entscheidungen beim Bauen, Begruendungen in `docs/ARCHITECTURE.md`:
+- **Der Schluessel ist ein Gameplay-Tag, nicht die Simulationsdefinition.** Von den Stellen, die heute
+  Engine-Grundkoerper laden, haben nur vier ueberhaupt eine Definition; Strasse, Nebel, Einschlag,
+  Gelaendeflaeche, Bauvorschau, Fuehrungsmittel und Gebaeudebauteil haben keine.
+- **Fehlt die nahe Stufe, wird auf die ferne ausgewichen** statt auf den Platzhalter (ein grobes Modell nah
+  ist besser als ein Quader) - das Fehlen wird trotzdem gemeldet.
+- **Ein bewusst leerer Platzhaltersatz meldet nichts**, ein Satz mit `bContentExpected` schon. Sonst waere
+  das Protokoll vom ersten Tag an nutzlos, weil heute jedes Objekt Platzhalter ist.
+
+**Korrektur am Konzept:** Es sind **14 Stellen in 11 Dateien** mit `/Engine/BasicShapes`, nicht neun - die
+Zahl stand falsch im Konzept und ist berichtigt. Und das Ziel ist nicht null solcher Stellen, sondern
+**eine**: die Platzhalterzuordnung im Subsystem, die GR-M3 austauscht.
+
+**GR-M1 aendert nichts am Bild.** Der Weg existiert, benutzt wird er noch nicht - die 14 Stellen laden
+weiterhin selbst. Das ist GR-M2; ein Sichttest lohnt erst nach GR-M3.
 
 ### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
 
