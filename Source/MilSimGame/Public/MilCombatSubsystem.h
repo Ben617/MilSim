@@ -212,6 +212,9 @@ private:
 	// Naechstes Fahrzeug entlang eines Strahls (INDEX_NONE, wenn keins vor MaxDistance)
 	int32 TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const;
 	FVector GetVehicleAimPoint(int32 VehicleIndex) const;
+	// Vorhalt (KA-M8/C2): Zielpunkt eines fahrenden bzw. fliegenden Fahrzeugs dort, wo es beim Einschlag steht.
+	// `ProjectileSpeed` ist die Geschossgeschwindigkeit der Waffe (0 = kein Vorhalt, wie bisher).
+	FVector GetVehicleLeadPoint(int32 VehicleIndex, const FVector& Muzzle, float ProjectileSpeed) const;
 	// Flugabwehr (A-M12): Kann die Waffe das Fahrzeug als Luftziel ueberhaupt bekaempfen (Hoehenstufe) und wird es auf
 	// dieser Entfernung erkannt (Hoehenstufe und Zielgroesse)? Fahrzeuge am Boden gehen unveraendert durch.
 	bool CanEngageAirTarget(int32 VehicleIndex, EMilAirReach Reach, float Distance, float SightRange) const;
@@ -345,6 +348,9 @@ private:
 	// Steilfeuer (E-M8): Moerser eines Soldaten bzw. Geschuetz; Streuungsfaktor fuer den naechsten Schuss
 	void UpdateMortar(int32 UnitIndex, float StepSeconds);
 	float MissionDispersion(const FMilFireMission& Mission, const FMilSecondaryWeaponParams& P, const FGameplayTag& Faction) const;
+	// Batteriesalve (KA-M8): Indizes der Rohre, die den Auftrag mit uebernehmen - das gewaehlte Rohr und die
+	// freien Rohre im selben Elternverband (Geschwistertrupps). Reihenfolge wie in `Candidates`.
+	TArray<int32> CollectBattery(TConstArrayView<FFireSupportOption> Candidates, int32 LeadIndex) const;
 	bool HasMortarCrew(int32 UnitIndex, const FMilSecondaryWeaponParams& P) const;
 	void ExplodeSecondary(const FMilGrenade& Shell, const FMilSpatialGrid& Grid);
 	void DetonateCharge(const FMilCharge& Charge, const FMilSpatialGrid& Grid);

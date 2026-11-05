@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilBattery.h"
 #include "MilCombatValue.h"
 #include "Engine/DeveloperSettings.h"
 #include "GameplayTagContainer.h"
@@ -174,6 +175,11 @@ public:
 	// Weiter als das schwimmt die Infanterie gar nicht; ohne Querung endet der Weg dann am Ufer.
 	UPROPERTY(Config, EditAnywhere, Category = "Movement", meta = (ClampMin = "0", Units = "Centimeters"))
 	float InfantryMaxSwimDistance = 5000.f;
+
+	// Batteriesalve (Kapitel KA, KA-M8): Eine Feueranforderung geht an alle Rohre desselben Verbandes - das
+	// naechste schiesst sich ein, die uebrigen fallen danach mit Zeitversatz ein. PLATZHALTER-Werte.
+	UPROPERTY(Config, EditAnywhere, Category = "Fire Support")
+	FMilBatteryParams Battery;
 
 	// Stellungswechsel der Fahrzeugartillerie nach einem Feuerauftrag (A-M6); 0 = aus
 	UPROPERTY(Config, EditAnywhere, Category = "Fire Support", meta = (ClampMin = "0", Units = "Centimeters"))

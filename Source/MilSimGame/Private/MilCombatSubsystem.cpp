@@ -353,9 +353,34 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 		{
 			Grid.QueryRadius(Bases[i], SearchRadius, QueryScratch);
 		}
-		if (Weapon.bGuided)
+		// Flugabwehr (KA-M8/C3): Luftziele zuerst. "Zuerst" heisst hier: Die Soldatensuche wird uebersprungen,
+		// sobald ein erfassbares Luftziel in Wirkweite ist - dann greift unten die Fahrzeugsuche. Eine Waffe
+		// nur fuer Luftziele laesst Bodenziele immer liegen.
+		const bool bAirTargetsOnly = Weapon.bAirTargetsOnly;
+		bool bAirFirst = bAirTargetsOnly;
+		if (!bAirFirst && Weapon.bPreferAirTargets)
 		{
-			QueryScratch.Reset(); // Lenkflugkoerper (A-M4): nur Fahrzeuge
+			const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+			VehicleGrid.QueryRadius(Bases[i], Weapon.EffectiveRange, VehicleQueryScratch);
+			for (const int32 v : VehicleQueryScratch)
+			{
+				if (VStore.GetIdentities()[v].Faction == OwnFaction || VStore.GetStates()[v].bDestroyed
+					|| !VStore.GetMotions()[v].bAirborne
+					|| Weapon.Penetration < VStore.GetDefinitions()[v]->Armor.Minimum())
+				{
+					continue;
+				}
+				const float Distance = static_cast<float>(FVector::Dist(Bases[i], VStore.GetTransforms()[v].Location));
+				if (Distance <= Weapon.EffectiveRange && CanEngageAirTarget(v, Weapon.AirReach, Distance, SightRange))
+				{
+					bAirFirst = true;
+					break;
+				}
+			}
+		}
+		if (Weapon.bGuided || bAirFirst)
+		{
+			QueryScratch.Reset(); // Lenkflugkoerper (A-M4) und Flugabwehr (KA-M8): nur Fahrzeuge
 			UnitCombat.Target = FMilUnitId();
 		}
 		Candidates.Reset();
@@ -473,6 +498,11 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 				{
 					continue;
 				}
+				// Flugabwehr (KA-M8/C3): Eine Waffe nur fuer Luftziele schiesst nicht auf Panzer
+				if (bAirTargetsOnly && !VStore.GetMotions()[v].bAirborne)
+				{
+					continue;
+				}
 				const float Distance = FVector::Dist(Bases[i], VStore.GetTransforms()[v].Location);
 				if (Distance < Weapon.MinRange)
 				{
@@ -538,6 +568,21 @@ FVector UMilCombatSubsystem::GetVehicleAimPoint(int32 VehicleIndex) const
 {
 	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
 	return VStore.GetTransforms()[VehicleIndex].Location + FVector(0.f, 0.f, VStore.GetDefinitions()[VehicleIndex]->Dimensions.Z * 0.5f);
+}
+
+FVector UMilCombatSubsystem::GetVehicleLeadPoint(int32 VehicleIndex, const FVector& Muzzle, float ProjectileSpeed) const
+{
+	const FVector Aim = GetVehicleAimPoint(VehicleIndex);
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	if (ProjectileSpeed <= 0.f || !VStore.GetMotions().IsValidIndex(VehicleIndex))
+	{
+		return Aim;
+	}
+	// Geschwindigkeit liegt als Betrag entlang der Fahrzeugachse vor (negativ = rueckwaerts); die Hoehenaenderung
+	// eines steigenden Luftfahrzeugs bleibt unberuecksichtigt (waagerechter Vorhalt).
+	const FMilVehicleMotion& Motion = VStore.GetMotions()[VehicleIndex];
+	const FVector Velocity = FRotator(0.f, VStore.GetTransforms()[VehicleIndex].Yaw, 0.f).Vector() * Motion.Speed;
+	return MilSim::Ballistics::LeadPoint(Muzzle, Aim, Velocity, ProjectileSpeed);
 }
 
 int32 UMilCombatSubsystem::TraceVehicles(const FVector& Origin, const FVector& Direction, float MaxDistance, FMilVehicleId Exclude, float& OutDistance) const
@@ -733,7 +778,9 @@ void UMilCombatSubsystem::FireWeapons(const FMilSpatialGrid& Grid)
 		}
 		else
 		{
-			AimPoint = Target != INDEX_NONE ? GetUnitAimPoint(Target, Bases[i]) : GetVehicleAimPoint(TargetVehicle);
+			// Vorhalt auf fahrende Fahrzeuge (KA-M8/C2); gegen Soldaten bleibt es der Koerperpunkt
+			AimPoint = Target != INDEX_NONE ? GetUnitAimPoint(Target, Bases[i])
+				: GetVehicleLeadPoint(TargetVehicle, Bases[i], Store.GetWeaponStats()[i].MuzzleVelocity);
 		}
 		// Einsatzregel (UT-M6): "Feuer frei" schiesst auf alles Sichtbare, "nur sichere Ziele" erst in
 		// wirksamer Schussweite (auf weite Entfernung verraet man nur seine Stellung), "Feuer halten" nur auf
@@ -846,7 +893,17 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 		FMilProjectile& Projectile = Projectiles.AddDefaulted_GetRef();
 		Projectile.Origin = Muzzle;
 		Projectile.Location = Muzzle;
-		Projectile.Velocity = Direction * Weapon.MuzzleVelocity;
+		// Fallkurve (Kapitel KA, KA-M8 / C4): Auch die Kugel faellt. Bisher flog sie schnurgerade, waehrend
+		// nur schwere Munition (`MilSim::Shell`) eine Bahn hatte - auf 600 m fehlten damit rund 2 m Fall.
+		// Jetzt wird dieselbe Bahn gerechnet: flache Loesung fuer den Zielpunkt (also mit Erhoehung), und im
+		// Schritt zieht die Schwerkraft. Unterhalb von `ProjectileThresholdDistance` bleibt es der
+		// Sofortstrahl - auf kurze Entfernung ist der Fall bedeutungslos und die Bahn waere nur Rechenzeit.
+		FVector Elevated;
+		Projectile.Velocity = MilSim::Shell::VelocityForSpeed(Muzzle, Muzzle + Direction * Distance,
+			Weapon.MuzzleVelocity, false, Elevated)
+			? Elevated						// Erhoehung, die den Zielpunkt trifft
+			: Direction * Weapon.MuzzleVelocity;	// ausserhalb der ballistischen Reichweite: gerade wie bisher
+		Projectile.bBallistic = true;
 		Projectile.MaxDistance = Weapon.MaxRange;
 		Projectile.Damage = Damage;
 		Projectile.Penetration = Penetration;
@@ -873,7 +930,9 @@ bool UMilCombatSubsystem::LaunchGuided(const FVector& Muzzle, const FMilWeaponSt
 	}
 	FGuidedMissile& Missile = Missiles.AddDefaulted_GetRef();
 	Missile.Location = Muzzle;
-	Missile.Aim = GetVehicleAimPoint(TV);
+	// Vorhalt (KA-M8/C2): Der Flugkoerper fliegt mit GuidedSpeed und lenkt nach - er zielt auf den Punkt,
+	// an dem das Fahrzeug beim Eintreffen steht, nicht auf den, an dem es jetzt ist.
+	Missile.Aim = GetVehicleLeadPoint(TV, Muzzle, Weapon.GuidedSpeed);
 	Missile.TargetVehicle = Target;
 	Missile.Shooter = UnitSubsystem->GetStore().GetIdentities().IsValidIndex(ShooterIndex) ? UnitSubsystem->GetStore().GetIdentities()[ShooterIndex].Id : FMilUnitId();
 	Missile.ShooterVehicle = ShooterVehicle;
@@ -924,7 +983,7 @@ void UMilCombatSubsystem::StepGuided(float StepSeconds)
 			}
 			if (bKeep)
 			{
-				Missile.Aim = GetVehicleAimPoint(TV);
+				Missile.Aim = GetVehicleLeadPoint(TV, Missile.Location, Missile.Speed);
 			}
 			else
 			{
@@ -1072,7 +1131,17 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				{
 					Ammo = Station.Rounds[a] > 0 ? a : INDEX_NONE;
 				}
-				if (!Mission.IsActive() || Ammo == INDEX_NONE || MilSim::Weapons::TryFire(Station.Weapon, Station.Stats) != EMilFireResult::Fired)
+				if (!Mission.IsActive() || Ammo == INDEX_NONE)
+				{
+					continue;
+				}
+				// Batteriesalve (KA-M8): Wartezeit vor dem ersten Schuss dieses Rohrs
+				if (Mission.IsWaiting())
+				{
+					Mission.DelayLeft = FMath::Max(0.f, Mission.DelayLeft - StepSeconds);
+					continue;
+				}
+				if (MilSim::Weapons::TryFire(Station.Weapon, Station.Stats) != EMilFireResult::Fired)
 				{
 					continue;
 				}
@@ -1105,7 +1174,7 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				}
 				if (const int32 TV = VStore.IndexOf(Station.TargetVehicle); TV != INDEX_NONE && !VStore.GetStates()[TV].bDestroyed)
 				{
-					OutPoint = GetVehicleAimPoint(TV);
+					OutPoint = GetVehicleLeadPoint(TV, Muzzle, Station.Stats.MuzzleVelocity);
 					return true;
 				}
 				return false;
@@ -1427,6 +1496,13 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 	{
 		// Rueckwaerts iterieren und am Ende entfernen -> Reihenfolge der verbleibenden bleibt erhalten
 		FMilProjectile& Projectile = Projectiles[p];
+		// Fallkurve (KA-M8/C4): Schwerkraft auf die Geschwindigkeit, bevor das Wegstueck dieses Schritts
+		// gerechnet wird. Innerhalb eines Schritts bleibt das Stueck eine Gerade (bei 900 m/s und 20 Hz sind
+		// das 45 m; der Fall darin betraegt 1,2 mm) - die Bahn entsteht aus der Folge der Stuecke.
+		if (Projectile.bBallistic)
+		{
+			Projectile.Velocity.Z -= MilSim::Shell::Gravity * StepSeconds;
+		}
 		const float Speed = Projectile.Velocity.Size();
 		const float SegmentLength = FMath::Min(Speed * StepSeconds, Projectile.MaxDistance - Projectile.TraveledDistance);
 		const FVector Direction = Projectile.Velocity / FMath::Max(Speed, 1.f);

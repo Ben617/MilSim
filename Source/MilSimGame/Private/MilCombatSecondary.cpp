@@ -1,5 +1,6 @@
 // Zusatzwaffen (Kapitel Ausruestung und Spezialisierung, E-M6): Panzerfaust (Hohlladung), Granatpistole (Splitter),
 // Signal- und Leuchtpistole, Sprengladung. Teil von UMilCombatSubsystem (gleiche Schrittdaten: Bases, Raster, Fahrzeugraster).
+#include "MilBattery.h"
 #include "MilCombatSubsystem.h"
 #include "MilCloseCombat.h"
 #include "MilCoverSubsystem.h"
@@ -387,7 +388,11 @@ bool UMilCombatSubsystem::FireSecondary(int32 UnitIndex)
 	}
 	const FVector Muzzle = Store.GetTransforms()[UnitIndex].Location + FVector(0.f, 0.f, FMath::Max(60.f, Heights[UnitIndex] * 0.85f));
 	const int32 Vehicle = VehicleSubsystem->GetStore().IndexOf(Secondary.TargetVehicle);
-	const FVector Aim = Vehicle != INDEX_NONE ? GetVehicleAimPoint(Vehicle) : Secondary.TargetLocation;
+	// Vorhalt auf ein fahrendes Fahrzeug (KA-M8/C2): Die Panzerfaust fliegt mit ihrer Muendungsgeschwindigkeit,
+	// nicht unendlich schnell.
+	const FVector Aim = Vehicle != INDEX_NONE
+		? GetVehicleLeadPoint(Vehicle, Muzzle, Secondary.Weapon->Stats.MuzzleVelocity)
+		: Secondary.TargetLocation;
 	const FMilUnitId Shooter = Store.GetIdentities()[UnitIndex].Id;
 	const FGameplayTag Faction = Store.GetIdentities()[UnitIndex].Faction;
 	if (!LaunchShell(Muzzle, Aim, *Secondary.Weapon, Store.GetExperience()[UnitIndex].Factors.Dispersion, Store.GetCombatMutable()[UnitIndex].RandomSeed, Shooter, Faction))
@@ -508,6 +513,13 @@ void UMilCombatSubsystem::UpdateMortar(int32 UnitIndex, float StepSeconds)
 	FMilFireMission& Mission = Secondary.Mission;
 	if (!Mission.IsActive() || Secondary.SetupLeft > 0.f || Secondary.Cooldown > 0.f)
 	{
+		return;
+	}
+	// Batteriesalve (KA-M8): Dieses Rohr wartet noch auf das Ende des Einschiessens bzw. auf seinen
+	// Zeitversatz in der Salve.
+	if (Mission.IsWaiting())
+	{
+		Mission.DelayLeft = FMath::Max(0.f, Mission.DelayLeft - StepSeconds);
 		return;
 	}
 	if (Secondary.Ammo <= 0)
@@ -688,21 +700,89 @@ FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Fact
 	FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
 	const FFireSupportOption& Chosen = Candidates[0];
 	Stats.FindOrAdd(Faction).FireMissions++;
-	if (Chosen.UnitIndex != INDEX_NONE)
+	// Batteriesalve (KA-M8): Die Rohre desselben Verbandes uebernehmen den Auftrag mit. "Verband" ist der
+	// **Elternverband** des gewaehlten Rohrs, nicht sein eigener Trupp - ein Moersertrupp hat genau ein Rohr
+	// (`DA_Org_TeamMortar`: Fuehrer, Moerserschuetze, Ladeschuetze), eine Batterie entsteht erst aus den
+	// Geschwistertrupps eines Zuges. Hat das Rohr keinen Elternverband, bleibt es allein.
+	const TArray<int32> Battery = CollectBattery(Candidates, 0);
+	const FMilBatteryParams& P = GetDefault<UMilSimSettings>()->Battery;
+	auto WeaponOf = [&](const FFireSupportOption& Option) -> const UMilWeaponDefinition*
 	{
-		FMilUnitSecondary& Secondary = Store.GetSecondaryMutable()[Chosen.UnitIndex];
-		Secondary.Mission.Assign(Target, Rounds > 0 ? Rounds : Secondary.Weapon->Secondary.FireMissionRounds);
-		Secondary.Mission.bSmoke = bSmoke;
-		// Schuetze bleibt stehen (Aufbau)
-		Store.GetPathsMutable()[Chosen.UnitIndex].Reset();
-		Store.GetMovementsMutable()[Chosen.UnitIndex].DesiredSpeed = 0.f;
-		return FString::Printf(TEXT("%s (%s)"), *Store.GetIdentities()[Chosen.UnitIndex].Id.ToString(), *Secondary.Weapon->DisplayName.ToString());
+		return Option.UnitIndex != INDEX_NONE
+			? Store.GetSecondary()[Option.UnitIndex].Weapon
+			: VStore.GetDefinitions()[Option.VehicleIndex]->WeaponStations[Option.Station].Weapon;
+	};
+	const FMilSecondaryWeaponParams& LeadParams = WeaponOf(Chosen)->Secondary;
+	const int32 RoundsPerTube = Rounds > 0 ? Rounds : LeadParams.FireMissionRounds;
+	TArray<MilSim::Battery::FTubeOrder> Orders;
+	MilSim::Battery::PlanSalvo(Battery.Num(), RoundsPerTube, P, LeadParams.MinAdjust, Orders);
+	FString Names;
+	for (const MilSim::Battery::FTubeOrder& Order : Orders)
+	{
+		const FFireSupportOption& Tube = Candidates[Battery[Order.Tube]];
+		const UMilWeaponDefinition* Weapon = WeaponOf(Tube);
+		// Das einschiessende Rohr behaelt den gewohnten Ablauf (AdjustFactor bleibt, falls das Ziel dasselbe ist)
+		const float InitialAdjust = Order.Tube == 0 ? -1.f : Order.InitialAdjust;
+		if (Tube.UnitIndex != INDEX_NONE)
+		{
+			FMilUnitSecondary& Secondary = Store.GetSecondaryMutable()[Tube.UnitIndex];
+			Secondary.Mission.Assign(Target, Order.Rounds, 5000.f, InitialAdjust, Order.Delay);
+			Secondary.Mission.bSmoke = bSmoke;
+			// Schuetze bleibt stehen (Aufbau)
+			Store.GetPathsMutable()[Tube.UnitIndex].Reset();
+			Store.GetMovementsMutable()[Tube.UnitIndex].DesiredSpeed = 0.f;
+			Names += FString::Printf(TEXT("%s%s (%s)"), Names.IsEmpty() ? TEXT("") : TEXT(", "),
+				*Store.GetIdentities()[Tube.UnitIndex].Id.ToString(), *Weapon->DisplayName.ToString());
+		}
+		else
+		{
+			FMilWeaponStationState& Station = VStore.GetRuntimesMutable()[Tube.VehicleIndex].Stations[Tube.Station];
+			Station.Mission.Assign(Target, Order.Rounds, 5000.f, InitialAdjust, Order.Delay);
+			Station.Mission.bSmoke = bSmoke;
+			Names += FString::Printf(TEXT("%s%s (%s)"), Names.IsEmpty() ? TEXT("") : TEXT(", "),
+				*VStore.GetIdentities()[Tube.VehicleIndex].Id.ToString(), *Weapon->DisplayName.ToString());
+		}
 	}
-	FMilWeaponStationState& Station = VStore.GetRuntimesMutable()[Chosen.VehicleIndex].Stations[Chosen.Station];
-	const UMilWeaponDefinition* Weapon = VStore.GetDefinitions()[Chosen.VehicleIndex]->WeaponStations[Chosen.Station].Weapon;
-	Station.Mission.Assign(Target, Rounds > 0 ? Rounds : Weapon->Secondary.FireMissionRounds);
-	Station.Mission.bSmoke = bSmoke;
-	return FString::Printf(TEXT("%s (%s)"), *VStore.GetIdentities()[Chosen.VehicleIndex].Id.ToString(), *Weapon->DisplayName.ToString());
+	if (Orders.Num() > 1)
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Feuerauftrag an %d Rohre auf %s: %s"), Orders.Num(), *Target.ToCompactString(), *Names);
+	}
+	return Names;
+}
+
+TArray<int32> UMilCombatSubsystem::CollectBattery(TConstArrayView<FFireSupportOption> Candidates, int32 LeadIndex) const
+{
+	TArray<int32> Battery;
+	if (!Candidates.IsValidIndex(LeadIndex))
+	{
+		return Battery;
+	}
+	Battery.Add(LeadIndex);
+	if (!GetDefault<UMilSimSettings>()->Battery.bEnabled)
+	{
+		return Battery;
+	}
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	auto ParentOf = [&Model](const FFireSupportOption& Option)
+	{
+		const FMilOrgId Own = Option.Unit.IsValid() ? Model.GetOrgOfUnit(Option.Unit) : Model.GetOrgOfVehicle(Option.Vehicle);
+		const FMilOrgNode* Node = Model.FindOrg(Own);
+		return Node ? Node->Parent : FMilOrgId();
+	};
+	const FMilOrgId LeadParent = ParentOf(Candidates[LeadIndex]);
+	if (!LeadParent.IsValid())
+	{
+		return Battery;	// ohne Elternverband keine Batterie
+	}
+	for (int32 i = 0; i < Candidates.Num(); ++i)
+	{
+		// Schon im Auftrag heisst: dieses Rohr feuert gerade etwas anderes - es wird nicht umgeworfen
+		if (i != LeadIndex && !Candidates[i].bBusy && ParentOf(Candidates[i]) == LeadParent)
+		{
+			Battery.Add(i);
+		}
+	}
+	return Battery;
 }
 
 void UMilCombatSubsystem::ExplodeSecondary(const FMilGrenade& Shell, const FMilSpatialGrid& Grid)

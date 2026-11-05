@@ -399,3 +399,121 @@ Kontakt. Die drei Überschreitungen bestehen seit KA-A und haben eine andere Urs
 - **Sichttest:** zwei Nachbarverbände gegen dasselbe Ziel – einer greift an, einer hält nieder; ein
   unterlegener Verband weicht hinhaltend zurück statt zu brechen.
 - Luftunterstützung fordert die KI weiterhin nicht an (`docs/CONCEPT_AIR.md` §11) – nicht Teil von KA-B.
+
+---
+
+## 11. Stand der Umsetzung: KA-C (Waffenwirkung)
+
+Freigabe 2026-11-05 („ok, mache KA-C"). Reihenfolge nach §8.4: **C1-C4 zusammen (KA-M8)**, dann C5 (KA-M9),
+dann C6 (KA-M10).
+
+### KA-M8: Waffenwirkung C1 bis C4 (2026-11-05)
+
+#### C1 Batteriesalve
+`MilBattery.h/.cpp` (Core) mit `FMilBatteryParams` (Projekteinstellungen > Game > MilSim > Fire Support) und
+der reinen Funktion `MilSim::Battery::PlanSalvo`. Eine Feueranforderung ging bisher an **ein** Rohr: Drei
+Moersertrupps eines Zuges feuerten nur, wenn der Spieler dreimal anforderte, und jedes Rohr schoss sich
+einzeln ein. Jetzt uebernimmt die **Batterie** den Auftrag:
+
+- Das naechste freie Rohr schiesst sich ein (Auftrag + `SpotRounds`, Platzhalter 2 Schuss).
+- Die uebrigen freien Rohre **desselben Elternverbandes** warten `SpotSeconds` (10 s) und fallen dann mit
+  `SalvoSpacingSeconds` (0,6 s) Versatz ein - das Wirkungsschiessen.
+- Deckel `MaxTubes` (6), damit nicht ein ganzes Artillerieregiment auf einen Klick feuert.
+- Rohre, die schon in einem Auftrag stehen, werden nicht umgeworfen.
+
+**Warum der Elternverband und nicht der eigene Trupp:** Ein Moersertrupp (`DA_Org_TeamMortar`) hat genau ein
+Rohr - Fuehrer, Moerserschuetze, Ladeschuetze. Eine Feuerstellung entsteht erst aus den Geschwistertrupps
+eines Zuges. Hat ein Rohr keinen Elternverband, bleibt es allein (altes Verhalten).
+
+**Bewusste Vereinfachung:** Die wartenden Rohre starten mit der besten Streuung der Waffe (`MinAdjust`),
+nicht mit dem Wert, den das einschiessende Rohr tatsaechlich erreicht hat - der steht beim Verteilen des
+Auftrags noch nicht fest. Begruendung im Modell: Der Beobachter gibt die Korrektur an die Feuerstellung weiter.
+
+Neu an `FMilFireMission`: `DelayLeft` (Wartezeit dieses Rohrs) und ein `InitialAdjust` an `Assign`.
+
+#### C2 Vorhalt
+`MilSim::Ballistics::LeadPoint` (Core, iterativ: Flugzeit aus der Entfernung, neue Zielposition aus der
+Flugzeit, drei Durchgaenge) und `UMilCombatSubsystem::GetVehicleLeadPoint`. Vorher zielte **alles** auf die
+aktuelle Position des Fahrzeugs. Jetzt an allen vier Stellen, an denen auf ein Fahrzeug gezielt wird:
+Direktfeuer der Soldaten, Panzerfaust (Zusatzwaffe), Lenkflugkoerper (Start **und** Nachfuehrung) und
+Waffenstation eines Fahrzeugs - jeweils mit der Geschossgeschwindigkeit dieser Waffe.
+
+Gemessen (`MilSim.Core.WeaponEffect.Lead`): 1 km Entfernung, Ziel 15 m/s quer, Geschoss 900 m/s →
+**16,67 m** Vorhalt; dasselbe Ziel mit einem Lenkflugkoerper (200 m/s) → **75,21 m**. Die Hoehenaenderung
+eines steigenden Luftfahrzeugs bleibt unberuecksichtigt (waagerechter Vorhalt).
+
+Der Vorhalt ist reine Rechnung und fuehrt **keine** neue Zufallsquelle ein; dass ein Schuss daneben geht,
+bleibt Sache der Streuung.
+
+#### C3 Flugabwehr
+Neue Felder `bPreferAirTargets` / `bAirTargetsOnly` an `FMilWeaponStats`, ausgewertet in der Zielsuche der
+**Soldaten**. Den Vorrang gab es seit A-M7 nur fuer Waffenstationen von Fahrzeugen
+(`bPreferAir`/`bAirOnly` am Stationsdatensatz) - ein Schuetze mit tragbarem Flugabwehr-Flugkoerper nahm
+die naechste Infanterie ins Visier und liess den Hubschrauber ueber sich hinwegfliegen. „Luftziele zuerst"
+heisst: Die Soldatensuche wird uebersprungen, sobald ein erfassbares Luftziel in Wirkweite ist; eine Waffe
+nur fuer Luftziele laesst Bodenziele immer liegen (auch Panzer).
+
+Der Befund aus §5 („wirkt nur gegen Hubschrauber") war ueberholt: Die Zielsuche der Waffenstationen filtert
+auf `bAirborne` und erfasst damit Drohnen und Flaechenflugzeuge seit A-M12 mit. Was fehlte, war der Vorrang
+beim Soldaten.
+
+Editor-Schritt (erledigt): `Scripts/Python/set_air_target_flags.py` setzt `DA_Weapon_Manpads` auf „nur
+Luftziele" und `DA_Weapon_Shotgun` (Drohnenabwehr) auf „Luftziele zuerst". Die Werte stehen auch in
+`create_counterdrone_content.py`, damit ein Neuaufbau sie mitbringt.
+
+#### C4 Fallkurve
+Auch die Kugel faellt. Bisher flog sie schnurgerade, waehrend nur schwere Munition (`MilSim::Shell`) eine
+Bahn hatte. Jetzt wird dieselbe Bahn gerechnet: `MilSim::Shell::VelocityForSpeed` liefert beim Abschuss die
+flache Loesung auf den Zielpunkt (also mit Erhoehung), und im Simulationsschritt zieht die Schwerkraft an
+der Geschwindigkeit (`FMilProjectile::bBallistic`). Unterhalb von `ProjectileThresholdDistance` (200 m)
+bleibt es der Sofortstrahl - dort ist der Fall bedeutungslos und die Bahn waere nur Rechenzeit.
+
+Gemessen (`MilSim.Core.WeaponEffect.Drop`): Fall auf **600 m ohne Erhoehung 2,18 m**, auf 150 m 13,6 cm;
+mit Erhoehung trifft die Bahn auf 0,17 m (die einzige Ungenauigkeit ist der 20-Hz-Schritt, innerhalb dessen
+das Wegstueck eine Gerade bleibt - bei 900 m/s sind das 45 m, der Fall darin betraegt 1,2 mm).
+
+### Zahlen und Nachweise (KA-M8)
+
+| Test | Belegt |
+|---|---|
+| `MilSim.Core.Battery.Salvo` | Verteilung: ein Rohr unveraendert, drei Rohre = 3 x 4 + 2 Schuss, Wartezeiten 10 / 10,6 s, Deckel, abgeschaltet |
+| `MilSim.Game.Integration.Battery` | Drei Moersertrupps an einem Zug: **14 Steilfeuerschuss aus 3 Rohren** auf eine Anforderung (vorher 4 aus einem), alle drei im Auftrag, zwei warten auf die Korrektur |
+| `MilSim.Core.WeaponEffect.Lead` | Vorhalt 16,67 m (900 m/s) bzw. 75,21 m (200 m/s), Richtung, Reproduzierbarkeit, Grenzfaelle |
+| `MilSim.Core.WeaponEffect.Drop` | Fall 2,18 m auf 600 m, Treffer mit Erhoehung, Erhoehung waechst mit der Entfernung |
+| `MilSim.Game.Integration.AirTargetPriority` | Der Flugabwehrschuetze nimmt den Hubschrauber, **zwei** Kameraden bleiben auf der Infanterie |
+| `MilSim.Game.Integration.BulletDrop` | **21 von 27 Schuss** treffen auf 600 m - mit falscher Erhoehung ginge jeder Schuss in den Boden |
+
+Ein fremder Test musste angepasst werden, und das ist selbst ein Nachweis: `MilSim.Game.Integration.CounterDrone`
+beendete seine Messschleife beim **ersten** Fahrzeugtreffer der blauen Seite - damals zwangslaeufig der
+Flugkoerper. Seit dem Vorhalt treffen auch die Handwaffen des Trupps den vorbeifliegenden Hubschrauber:
+**5 Fahrzeugtreffer fallen jetzt, bevor** der tragbare Flugkoerper ueberhaupt startet (er hat 4 Schuss/min,
+also rund 15 s Zykluszeit). Die Schleife wartet nun auf Start **und** Treffer.
+
+### Platzhalter und Grenzen (KA-M8)
+
+- Alle Zahlen der Batterie (`SpotRounds`, `SpotSeconds`, `SalvoSpacingSeconds`, `MaxTubes`) sind Platzhalter
+  in den Projekteinstellungen.
+- Der Vorhalt rechnet waagerecht: Ein steigender oder sinkender Hubschrauber wird nicht in der Hoehe
+  vorgehalten.
+- Die Fallkurve gilt fuer Geschosse jenseits der Projektilschwelle. Unter 200 m bleibt der Sofortstrahl ohne
+  Fall - auf diese Entfernung ist das richtig, es ist aber eine Grenze im Modell, keine physikalische.
+- Der Luftwiderstand fehlt weiter: Die Kugel behaelt ihre waagerechte Geschwindigkeit. Fuer die Entfernungen
+  des Gefechts ist das eine Naeherung zugunsten der Rechenzeit.
+
+### Lastfaelle (gemessen 2026-11-05, nach KA-M8)
+
+| Lastfall | Ziel | nach KA-B | nach KA-M8 | |
+|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,65 / 10,45 ms | **6,43 / 11,56 ms** | ueber dem Ziel (unveraendert) |
+| Combined | 6 / 12 ms | 7,02 / 13,43 ms | **6,52 / 12,89 ms** | ueber dem Ziel (unveraendert) |
+| Armor | 8 / 12 ms | 9,04 / 12,44 ms | **8,67 / 13,30 ms** | ueber dem Ziel (unveraendert) |
+
+**KA-M8 kostet im Mittel nichts** (-0,2 bis -0,5 ms gegenueber KA-B, also innerhalb der Streuung). Der p99
+schwankt bei Fight ueber die Laeufe zwischen 9,9 und 12,0 ms, auch ohne Aenderungen am Kampf; die drei
+Ueberschreitungen bestehen seit KA-A und haben eine andere Ursache (§9, Grundlast seit Mitte Oktober).
+
+Wichtig fuer die Beurteilung: Die **Trefferquoten bleiben gleich** - Fight 18,8 % → 18,3 %, Combined
+12,6 % → 13,4 %, Armor 3,1 % → 3,1 %. Die Fallkurve verschlechtert das Direktfeuer also nicht (die
+Erhoehung gleicht den Fall aus), und der Vorhalt zeigt sich dort nicht, weil in diesen Lastfaellen kaum
+quer fahrende Fahrzeuge beschossen werden.
+

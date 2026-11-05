@@ -41,6 +41,20 @@ namespace MilSim::Ballistics
 		TConstArrayView<FVector> Bases, TConstArrayView<float> Radii, TConstArrayView<float> Heights, float Margin, float MinDistance,
 		TFunctionRef<bool(int32)> Filter);
 
+	// Vorhalt (Kapitel KA, KA-M8 / C2): Wo steht ein bewegtes Ziel, wenn das Geschoss ankommt? Bisher zielte
+	// alles auf die **aktuelle** Position - ein querfahrendes Fahrzeug fuhr dem Schuss davon (bei 900 m/s
+	// Muendungsgeschwindigkeit, 1 km Entfernung und 54 km/h Fahrt sind das 16 m Versatz, bei einem
+	// Lenkflugkoerper mit 200 m/s entsprechend mehr).
+	//
+	// Geloest wird iterativ: Flugzeit aus der Entfernung, neue Zielposition aus der Flugzeit, wieder Flugzeit.
+	// Drei Durchgaenge genuegen fuer die Entfernungen des Spiels. Ein stehendes Ziel, eine Geschwindigkeit von
+	// 0 oder ein Geschoss ohne Geschwindigkeit liefern den unveraenderten Zielpunkt.
+	//
+	// **Keine Zufallsquelle:** Der Vorhalt ist reine Rechnung. Dass ein Schuss daneben geht, bleibt Sache der
+	// Streuung - der Vorhalt verschiebt nur den Punkt, auf den gezielt wird.
+	MILSIMCORE_API FVector LeadPoint(const FVector& Muzzle, const FVector& TargetLocation, const FVector& TargetVelocity,
+		float ProjectileSpeed, int32 Iterations = 3);
+
 	struct FTargetCandidate
 	{
 		FMilUnitId Id;
@@ -52,7 +66,7 @@ namespace MilSim::Ballistics
 		FMilUnitId FocusTarget, FMilUnitId CurrentTarget);
 }
 
-// Geschoss mit Flugzeit (Datensatz, kein Actor). Phase 2 ohne Fallkurve.
+// Geschoss mit Flugzeit (Datensatz, kein Actor). Seit KA-M8 (C4) mit Fallkurve.
 struct FMilProjectile
 {
 	FVector Origin = FVector::ZeroVector;
@@ -66,4 +80,5 @@ struct FMilProjectile
 	FMilVehicleId ShooterVehicle;	// abgefeuert von einer Waffenstation (nicht das eigene Fahrzeug treffen)
 	FGameplayTag Faction;
 	FGameplayTag WeaponClass;		// Waffenkategorie (E-M5)
+	bool bBallistic = false;		// KA-M8 (C4): Die Schwerkraft wirkt auf dieses Geschoss
 };

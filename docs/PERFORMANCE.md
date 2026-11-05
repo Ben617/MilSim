@@ -235,6 +235,25 @@ Nachmessung ohne Rechnerlast (2026-10-13, Stand `equipment`):
 | Idle / Move / Order / Far (Mittel) | – | 2,46 / 2,70 / 2,83 / 1,86 ms (wie N-M8) |
 | Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
 
+## Stand der Budgets (KA-M8, Waffenwirkung C1-C4, 2026-11-05)
+
+Gemessen nach KA-M8 (Batteriesalve, Vorhalt, Flugabwehr-Zielvorrang, Fallkurve), 5 032-5 056 Soldaten,
+600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-B | nach KA-M8 | |
+|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,65 / 10,45 ms | **6,43 / 11,56 ms** | über dem Ziel (unverändert) |
+| Combined | 6 / 12 ms | 7,02 / 13,43 ms | **6,52 / 12,89 ms** | über dem Ziel (unverändert) |
+| Armor | 8 / 12 ms | 9,04 / 12,44 ms | **8,67 / 13,30 ms** | über dem Ziel (unverändert) |
+
+**Im Mittel kostet KA-M8 nichts** (−0,2 bis −0,5 ms, Streuung zwischen zwei Läufen). Das war zu erwarten:
+Der Vorhalt sind drei Iterationen je Schuss auf ein Fahrzeug, die Fallkurve eine Subtraktion je Geschoss und
+Schritt, und die Batterieverteilung läuft einmal je Feueranforderung.
+
+Die Trefferquoten bleiben gleich (Fight 18,8 % → 18,3 %, Combined 12,6 % → 13,4 %, Armor 3,1 % → 3,1 %) –
+die Erhöhung beim Abschuss gleicht den Fall also aus. Der p99 von Fight schwankt über die Läufe zwischen
+9,9 und 12,0 ms, auch ohne Änderungen am Kampf.
+
 ## Stand der Budgets (Kapitel ST, Strategie und Lagekarte, 2026-11-05)
 
 Gemessen nach ST-M9 mit dem neuen Lastfall **Strategy**, 5 032–5 120 Soldaten, 600 Schritte, im selben Lauf

@@ -1143,12 +1143,23 @@ bool FMilCounterDroneTest::RunTest(const FString& Parameters)
 		C.Submit(C.Red, MilSimTags::Command_Move, C.UnitsOf(Heli), FVector(-40000.f, 0.f, 0.f));
 		const int32 HeliHitsBefore = Combat->GetFactionStats(C.Blue).VehicleHits;
 		bool bLaunched = false;
-		for (Steps = 0; Steps < 1600 && Combat->GetFactionStats(C.Blue).VehicleHits == HeliHitsBefore; ++Steps)
+		int32 HitsBeforeLaunch = 0;
+		// Warten, bis der Flugkoerper **gestartet** ist und ein Fahrzeugtreffer gezaehlt wurde. Bis KA-M8
+		// endete die Schleife beim ersten Fahrzeugtreffer der blauen Seite - das war damals zwangslaeufig der
+		// Flugkoerper. Seit dem Vorhalt (KA-M8/C2) treffen auch die Gewehre des Trupps den vorbeifliegenden
+		// Hubschrauber, und zwar lange vor dem Start: der tragbare Flugkoerper hat 4 Schuss/min, also rund
+		// 15 s Zykluszeit.
+		for (Steps = 0; Steps < 1600 && !(bLaunched && Combat->GetFactionStats(C.Blue).VehicleHits > HeliHitsBefore); ++Steps)
 		{
 			C.Simulation->RunStepsImmediately(1);
-			bLaunched |= Combat->NumGuidedInFlight() > 0;
+			if (!bLaunched && Combat->NumGuidedInFlight() > 0)
+			{
+				bLaunched = true;
+				HitsBeforeLaunch = Combat->GetFactionStats(C.Blue).VehicleHits - HeliHitsBefore;
+			}
 		}
-		AddInfo(FString::Printf(TEXT("Flugabwehrschuetze trifft nach %.1f s"), Steps / 20.f));
+		AddInfo(FString::Printf(TEXT("Flugabwehrschuetze trifft nach %.1f s; %d Fahrzeugtreffer schon vor dem Start (Vorhalt der Handwaffen)"),
+			Steps / 20.f, HitsBeforeLaunch));
 		TestTrue(TEXT("Flugabwehrschuetze startet einen Flugkoerper"), bLaunched);
 		TestTrue(TEXT("Hubschrauber getroffen"), Combat->GetFactionStats(C.Blue).VehicleHits > HeliHitsBefore);
 		TestTrue(TEXT("der Trupp hat keinen Rest an Luftzielen offen"), C.UnitsOf(Team).Num() > 0);

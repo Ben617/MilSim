@@ -77,6 +77,16 @@ struct MILSIMCORE_API FMilWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	bool bSmallTargetCapable = false;
 
+	// Flugabwehr in der Hand des Soldaten (Kapitel KA, KA-M8 / C3): Luftziele zuerst bzw. nur Luftziele.
+	// Fuer Waffenstationen von Fahrzeugen gibt es das seit A-M7 (`bPreferAir`/`bAirOnly` am Stationsdatensatz);
+	// die Zielsuche der Soldaten kannte es nicht - ein Schuetze mit tragbarem Flugabwehr-Flugkoerper nahm die
+	// naechste Infanterie ins Visier und liess den Hubschrauber ueber sich hinwegfliegen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	bool bPreferAirTargets = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	bool bAirTargetsOnly = false;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon|Guided")
 	bool bGuided = false;
 
@@ -216,18 +226,30 @@ struct FMilFireMission
 	int32 RoundsLeft = 0;
 	float AdjustFactor = 1.f;
 	bool bSmoke = false;	// Z-M2: Nebelgeschosse statt Spreng
+	// Batteriesalve (KA-M8): So lange wartet dieses Rohr noch, bevor es den ersten Schuss abgibt - das
+	// einschiessende Rohr beginnt sofort, die uebrigen fallen nach der Korrektur mit Zeitversatz ein.
+	float DelayLeft = 0.f;
 	bool IsActive() const { return RoundsLeft > 0; }
+	bool IsWaiting() const { return DelayLeft > 0.f; }
 
-	// Neues Ziel: Einschiessen beginnt von vorn, ausser das Ziel liegt nahe am letzten
-	void Assign(const FVector& InTarget, int32 Rounds, float KeepRadius = 5000.f)
+	// Neues Ziel: Einschiessen beginnt von vorn, ausser das Ziel liegt nahe am letzten.
+	// `InitialAdjust` (KA-M8) setzt den Streufaktor fuer die Rohre, die die Korrektur des einschiessenden
+	// Rohrs uebernehmen; `Delay` ihren Zeitversatz.
+	void Assign(const FVector& InTarget, int32 Rounds, float KeepRadius = 5000.f, float InitialAdjust = -1.f,
+		float Delay = 0.f)
 	{
 		if (FVector::DistSquared2D(InTarget, LastTarget) > FMath::Square(KeepRadius))
 		{
 			AdjustFactor = 1.f;
 		}
+		if (InitialAdjust >= 0.f)
+		{
+			AdjustFactor = InitialAdjust;
+		}
 		Target = InTarget;
 		LastTarget = InTarget;
 		RoundsLeft = Rounds;
+		DelayLeft = Delay;
 	}
 };
 

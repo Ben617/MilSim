@@ -116,7 +116,9 @@ def create_weapons():
         "damage": 600.0, "penetration": 60.0, "magazine_capacity": 1, "reload_seconds": 20.0,
         "projectile_threshold_distance": 1000000.0, "muzzle_velocity": 60000.0, "shot_noise_range": 150000.0,
         "air_reach": unreal.MilAirReach.HIGH, "guided": True, "guided_speed": 60000.0, "fire_and_forget": True,
-        "min_range": 20000.0})
+        "min_range": 20000.0,
+        # KA-M8 (C3): nur Luftziele - ein Flugabwehr-Flugkoerper hat gegen Infanterie nichts zu suchen
+        "air_targets_only": True, "prefer_air_targets": True})
     # Schrotflinte: nur Tiefflug, dafuer gegen Kleinstziele brauchbar
     w["shotgun"] = weapon("DA_Weapon_Shotgun", "Schrotflinte (Drohnenabwehr)", {
         "ammo_type": make_tag("MilSim.Ammo.Buckshot"),
@@ -125,7 +127,9 @@ def create_weapons():
         "rounds_per_minute": 60.0, "burst_length": 1, "burst_pause_seconds": 1.0,
         "damage": 45.0, "penetration": 3.0, "magazine_capacity": 6, "reload_seconds": 6.0,
         "projectile_threshold_distance": 20000.0, "muzzle_velocity": 40000.0, "shot_noise_range": 40000.0,
-        "air_reach": unreal.MilAirReach.NAP_OF_EARTH, "small_target_capable": True})
+        "air_reach": unreal.MilAirReach.NAP_OF_EARTH, "small_target_capable": True,
+        # KA-M8 (C3): Luftziele zuerst, Bodenziele bleiben moeglich (die Flinte ist auch Nahkampfwaffe)
+        "prefer_air_targets": True})
     return w
 
 

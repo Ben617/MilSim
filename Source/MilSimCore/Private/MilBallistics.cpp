@@ -137,6 +137,22 @@ namespace MilSim::Ballistics
 		return false;
 	}
 
+		FVector LeadPoint(const FVector& Muzzle, const FVector& TargetLocation, const FVector& TargetVelocity,
+		float ProjectileSpeed, int32 Iterations)
+	{
+		if (ProjectileSpeed <= 0.f || TargetVelocity.IsNearlyZero())
+		{
+			return TargetLocation;
+		}
+		FVector Aim = TargetLocation;
+		for (int32 i = 0; i < FMath::Max(1, Iterations); ++i)
+		{
+			const float Time = static_cast<float>(FVector::Dist(Muzzle, Aim)) / ProjectileSpeed;
+			Aim = TargetLocation + TargetVelocity * Time;
+		}
+		return Aim;
+	}
+
 	FMilUnitId SelectTarget(TConstArrayView<FTargetCandidate> VisibleEnemies, FMilUnitId OrderedTarget,
 		FMilUnitId FocusTarget, FMilUnitId CurrentTarget)
 	{
