@@ -1086,11 +1086,42 @@ tauschen zu können, ohne dass die Simulation davon erfährt und ohne die Massen
 laden, haben nur vier überhaupt eine Definition – Straße, Nebel, Einschlag, Geländefläche, Bauvorschau,
 Führungsmittel und Gebäudebauteil haben keine.
 
-**Noch nicht umgestellt.** GR-M1 baut den Weg, benutzt ihn aber noch nicht: die 14 Stellen in 11 Dateien
-(`MilBuildPreviewActor`, `MilControlMeasureSubsystem`, `MilDepotActor`, `MilEffectSubsystem` 2×,
-`MilRepresentationSubsystem`, `MilRoadActor`, `MilSmokeSubsystem`, `MilStructureActor` 2×,
-`MilSurfaceSubsystem`, `MilUnitRepresentationActor`, `MilVehicleRepresentation` 2×) laden weiterhin selbst.
-Das ist GR-M2.
+**Umgestellt (GR-M2, 2026-11-05).** Alle 14 Stellen laufen über diesen Weg; im Spielmodul kennt nur noch
+`MilVisualSubsystem.cpp` `/Engine/BasicShapes` (vier Formen und das Platzhaltermaterial). `ApplyTo` setzt
+Mesh und – **nur wenn der Satz eines nennt** – Material an einer Komponente; so ändert die Umstellung das
+Bild nicht, denn wo vorher kein Material gesetzt wurde, bleibt das Material des Meshes stehen.
+
+**Befund von GR-M2: neun der 14 Stellen standen in Konstruktoren** (`ConstructorHelpers::FObjectFinder`).
+Dort gibt es keine Welt und damit kein Weltsubsystem. Konsequenz: Meshes gehören nicht in den Konstruktor.
+Jeder Actor bekommt seine Darstellung an dem Punkt, an dem er zur Laufzeit eingerichtet wird:
+
+| Darstellung | Einsprungpunkt | Schlüssel |
+|---|---|---|
+| Soldat (Actor) | `AMilUnitRepresentationActor::InitializeRepresentation` – vor Skalierung und dynamischem Material | `MilSim.Visual.Soldier` |
+| Soldat (Instanzen) | `UMilRepresentationSubsystem::Initialize`, Stufe `Instanced`; mit `Collection.InitializeDependency<UMilVisualSubsystem>()`, sonst ist der Katalog noch leer | `MilSim.Visual.Soldier` |
+| Fahrzeug, Waffenrohre | `AMilVehicleRepresentationActor::InitializeRepresentation` | `MilSim.Visual.Vehicle`, `...VehicleTurret` |
+| Bauwerk: Hülle, Öffnungen, Grundriss, Flammen, Bauteilsätze | `AMilStructureActor::ApplyVisuals` aus `UpdateMesh` (läuft aus `OnConstruction` **und** `BeginPlay`) | `MilSim.Visual.Structure`, `...StructurePart` |
+| Oberflächen- und Uferflächen | `AMilSurfaceVolume::UpdateWaterVisuals` (dieselben zwei Wege) | `MilSim.Visual.Surface` |
+| Straßenbelag | `AMilRoadActor::Rebuild` | `MilSim.Visual.Road` |
+| Nebelballen | in der vorhandenen `Materials.IsEmpty()`-Schranke von `UpdateCloud` | `MilSim.Visual.Smoke` |
+| Einschlagring, Explosionsball | `Start()` | `MilSim.Visual.Effect.Impact`, `...Explosion` |
+| Führungsmittel | `AMilControlMeasureActor::Show` | `MilSim.Visual.ControlMeasure` |
+| Bauvorschau | erstes `ShowArea` | `MilSim.Visual.BuildPreview` |
+| Nachschublager | `AMilDepotActor::BeginPlay` | `MilSim.Visual.Depot` |
+
+**Eine Ausnahme:** Die Bauteilsätze des Bauwerks brauchen ein Material mit dem Parameter `Color`, sonst
+bleiben sie grau. Nennt der Satz keines, setzt `ApplyVisuals` das Platzhaltermaterial nach.
+
+**Der Katalog ist Daten, kein Code.** `Scripts/Python/create_visual_content.py` (idempotent) legt 14
+Darstellungssätze und `DA_Visuals_Default` unter `/Game/MilSim/Data/Visuals/` an, mit genau den Formen,
+Größen und Farben, die der Code vor GR-M2 fest geladen hat; eingetragen in `Config/DefaultGame.ini` als
+`VisualCatalog`. Alle Sätze haben `bContentExpected = false` – bewusste Platzhalter erzeugen keine
+Mangelmeldung. Ohne Katalog wäre jedes Objekt ein grauer Quader mit Warnung; das ist der gewollte laute
+Fehlerfall, nicht der Normalfall.
+
+**Noch offen:** Ein Sichttest ist der einzige Nachweis dafür, dass das Bild wirklich unverändert ist – die
+Lastfälle laufen mit `-NullRHI`, also ohne Grafikausgabe, und die Tests prüfen Simulationszustand, keine
+Pixel. Er lohnt zusammen mit GR-M3 (Platzhalter 2.0), weil sich erst dann überhaupt etwas sehen lässt.
 
 Tests: `MilSim.Core.Visual.Choose` (Auswahlregeln, auch Hidden, Ausweichen und leeres Feld),
 `MilSim.Game.Integration.VisualResolve` (unbekannter Schlüssel, bewusster Platzhaltersatz ohne Mangel, Satz

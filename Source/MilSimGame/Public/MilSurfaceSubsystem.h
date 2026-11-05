@@ -45,6 +45,9 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")
 	TArray<TObjectPtr<class UStaticMeshComponent>> ShorePlanes;
 
+	// GR-M2: Darstellung einmalig aus dem Darstellungssatz gesetzt (im Konstruktor nicht moeglich)
+	bool bVisualApplied = false;
+
 	bool ContainsPoint(const FVector& Point) const;
 
 protected:

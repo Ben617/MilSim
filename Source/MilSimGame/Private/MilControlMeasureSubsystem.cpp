@@ -6,6 +6,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 namespace
 {
@@ -28,11 +30,7 @@ AMilControlMeasureActor::AMilControlMeasureActor()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Segments = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Segments"));
 	Segments->SetupAttachment(RootComponent);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (Cube.Succeeded())
-	{
-		Segments->SetStaticMesh(Cube.Object);
-	}
+	// GR-M2: Mesh in Show() statt im Konstruktor
 	Segments->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Segments->SetCanEverAffectNavigation(false);
 	Segments->SetCastShadow(false);
@@ -45,6 +43,14 @@ AMilControlMeasureActor::AMilControlMeasureActor()
 
 void AMilControlMeasureActor::Show(const FMilControlMeasure& Measure)
 {
+	// GR-M2: Darstellung ueber den Austauschpunkt
+	if (UWorld* W = GetWorld())
+	{
+		if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+		{
+			Visual->ApplyTo(Segments, MilSimTags::Visual_ControlMeasure);
+		}
+	}
 	TArray<FVector2D> Outline;
 	MilSim::ControlMeasures::Outline(Measure, Outline);
 	const FVector2D Origin = MilSim::ControlMeasures::Center(Measure);

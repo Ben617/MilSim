@@ -8,6 +8,8 @@
 #include "MilScenarioSettingsActor.h"
 #include "MilSimSettings.h"
 #include "MilSimLog.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 namespace
 {
@@ -21,20 +23,13 @@ AMilSmokeActor::AMilSmokeActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Translucent(TEXT("/Game/MilSim/Materials/M_WaterPlaceholder.M_WaterPlaceholder"));
+	// GR-M2: Kugel und halbtransparentes Material kommen aus dem Darstellungssatz
+	// MilSim.Visual.Smoke und werden beim ersten UpdateCloud gesetzt - im Konstruktor gibt es
+	// keine Welt und damit kein UMilVisualSubsystem.
 	for (int32 k = 0; k < UE_ARRAY_COUNT(PuffLayout); ++k)
 	{
 		UStaticMeshComponent* Puff = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Puff%d"), k));
 		Puff->SetupAttachment(RootComponent);
-		if (Sphere.Succeeded())
-		{
-			Puff->SetStaticMesh(Sphere.Object);
-		}
-		if (Translucent.Succeeded())
-		{
-			Puff->SetMaterial(0, Translucent.Object);
-		}
 		Puff->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Puff->SetCanEverAffectNavigation(false);
 		Puff->SetCastShadow(false);
@@ -46,8 +41,15 @@ void AMilSmokeActor::UpdateCloud(const MilSim::Smoke::FCloud& Cloud)
 {
 	if (Materials.IsEmpty())
 	{
+		// GR-M2: erst die Darstellung aus dem Satz, dann das dynamische Material davon ableiten -
+		// sonst haengt die Deckkraft an einem Material, das gleich ersetzt wird.
+		UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
 		for (UStaticMeshComponent* Puff : Puffs)
 		{
+			if (Visual)
+			{
+				Visual->ApplyTo(Puff, MilSimTags::Visual_Smoke);
+			}
 			Materials.Add(Puff->CreateDynamicMaterialInstance(0));
 		}
 	}

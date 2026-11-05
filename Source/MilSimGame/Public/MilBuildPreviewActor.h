@@ -27,6 +27,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Preview")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
+	// GR-M2: Darstellung einmalig aus dem Darstellungssatz gesetzt (im Konstruktor nicht moeglich)
+	bool bVisualApplied = false;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> Material;
 };

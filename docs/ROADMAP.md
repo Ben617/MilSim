@@ -201,12 +201,15 @@ Vegetation aus der Landnutzung W-M7, eigener Grafik-Lastfall) und die Geräusche
 Reihenfolge fest: **GR-M1 → GR-M2 → GR-M3 (Platzhalter 2.0) → GR-M4 (Messung) → GR-M11 (Grafikeinstellungen)
 → GR-M5 (Vegetation) → Block E → Block TO**, danach alles, was fremde Inhalte braucht.
 
-**GR-M1 ist umgesetzt** (2026-11-05): der Austauschpunkt `UMilVisualSubsystem::Resolve` mit
+**GR-M1 und GR-M2 sind umgesetzt** (2026-11-05): der Austauschpunkt `UMilVisualSubsystem::Resolve` mit
 Platzhalter-Rückfall, Ausweichen zwischen den Darstellungsstufen und Meldung fehlender Inhalte über
-`LogMilSimVisual`; dazu `UMilVisualSet`, `UMilVisualCatalog` und 15 Schlüssel `MilSim.Visual.*`. 351 Tests
-grün. Das Bild ändert sich dadurch noch nicht – die 14 Stellen mit `/Engine/BasicShapes` laden weiterhin
-selbst, das stellt **GR-M2** um. Einzelheiten in `docs/ARCHITECTURE.md`, Abschnitt „Darstellung:
-Austauschpunkt".
+`LogMilSimVisual`; dazu `UMilVisualSet`, `UMilVisualCatalog`, 15 Schlüssel `MilSim.Visual.*` – und die
+Umstellung **aller 14 Stellen** darauf, sodass im Spielmodul nur noch `MilVisualSubsystem.cpp`
+`/Engine/BasicShapes` kennt. Der Darstellungskatalog ist Daten
+(`Scripts/Python/create_visual_content.py`, 14 Sätze, `Config/DefaultGame.ini`). 351 Tests grün, Lastfälle
+in der Messstreuung. **Das Bild ändert sich dadurch nicht – es soll sich nicht ändern**; der Sichttest
+dafür lohnt zusammen mit **GR-M3** (Platzhalter 2.0), dem nächsten Meilenstein. Einzelheiten in
+`docs/ARCHITECTURE.md`, Abschnitt „Darstellung: Austauschpunkt".
 
 **Multiplayer** ist in keiner Phase vorgesehen; Vorbereitung und offene Arbeiten in `docs/MULTIPLAYER.md`.
 

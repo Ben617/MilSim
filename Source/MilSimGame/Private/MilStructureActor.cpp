@@ -13,18 +13,17 @@
 #include "MilStructure.h"
 #include "MilStructureParts.h"
 #include "MilBuildingLayout.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 AMilStructureActor::AMilStructureActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShapeMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	if (Cube.Succeeded())
-	{
-		Mesh->SetStaticMesh(Cube.Object);
-	}
+	// GR-M2: Alle Meshes dieses Actors kommen aus den Darstellungssaetzen MilSim.Visual.Structure
+	// (Huelle, Oeffnungen, Grundriss, Flammen) und MilSim.Visual.StructurePart (Bauteile je
+	// Werkstoff), gesetzt in ApplyVisuals aus UpdateMesh. Im Konstruktor gibt es keine Welt.
 	// Soldaten stehen im Bauwerk: keine Kollision mit Einheiten/Navigation (Navmesh-Sperren erst bei Sperren, ENG-M4)
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
@@ -36,10 +35,6 @@ AMilStructureActor::AMilStructureActor()
 	Openings = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Openings"));
 	Openings->SetupAttachment(Mesh);
 	Openings->SetAbsolute(false, false, true);
-	if (Cube.Succeeded())
-	{
-		Openings->SetStaticMesh(Cube.Object);
-	}
 	Openings->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Openings->SetCanEverAffectNavigation(false);
 	Openings->SetCastShadow(false);
@@ -50,16 +45,8 @@ AMilStructureActor::AMilStructureActor()
 			*FString::Printf(TEXT("Parts%d"), Index));
 		Set->SetupAttachment(Mesh);
 		Set->SetAbsolute(false, false, true);	// Groesse unabhaengig von der Skalierung des Quaders
-		if (Cube.Succeeded())
-		{
-			Set->SetStaticMesh(Cube.Object);
-		}
 		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);	// Sicht und Schuss weiterhin ueber den Quader (S-M2)
 		Set->SetCanEverAffectNavigation(false);
-		if (ShapeMaterial.Succeeded())
-		{
-			Set->SetMaterial(0, ShapeMaterial.Object);	// hat den Parameter "Color" (ohne ihn bleiben die Bauteile grau)
-		}
 		PartSets.Add(Set);
 	}
 	// H2-M4/M6: Grundriss (Schnittansicht) und Flammen von Anfang an (unsichtbar) - Komponenten zur Laufzeit anzumelden stoert das Navmesh
@@ -69,10 +56,6 @@ AMilStructureActor::AMilStructureActor()
 	{
 		Extra->SetupAttachment(Mesh);
 		Extra->SetAbsolute(false, false, true);
-		if (Cube.Succeeded())
-		{
-			Extra->SetStaticMesh(Cube.Object);
-		}
 		Extra->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Extra->SetCanEverAffectNavigation(false);
 		Extra->SetCastShadow(false);
@@ -117,6 +100,41 @@ void AMilStructureActor::SetObstacleActive(bool bActive)
 	}
 }
 
+// GR-M2: Darstellung aus den Saetzen holen. Laeuft aus UpdateMesh, das sowohl OnConstruction als
+// auch BeginPlay aufrufen - also in jedem Fall vor dem ersten Bild und vor BuildParts.
+// Das Material der Bauteilsaetze muss gesetzt werden, weil es den Parameter "Color" braucht;
+// ohne ihn bleiben die Bauteile grau. Es steht deshalb im Satz MilSim.Visual.StructurePart.
+void AMilStructureActor::ApplyVisuals()
+{
+	if (bVisualsApplied)
+	{
+		return;
+	}
+	UWorld* W = GetWorld();
+	UMilVisualSubsystem* Visual = W ? W->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	if (!Visual)
+	{
+		return;	// kein Merker gesetzt: beim naechsten Aufruf noch einmal versuchen
+	}
+	bVisualsApplied = true;
+
+	Visual->ApplyTo(Mesh, MilSimTags::Visual_Structure);
+	Visual->ApplyTo(Openings, MilSimTags::Visual_Structure);
+	Visual->ApplyTo(FloorPlan, MilSimTags::Visual_Structure);
+	Visual->ApplyTo(Flames, MilSimTags::Visual_Structure);
+	for (UInstancedStaticMeshComponent* Set : PartSets)
+	{
+		const FMilVisualResult Part = Visual->ApplyTo(Set, MilSimTags::Visual_StructurePart);
+		if (!Part.Material)
+		{
+			// Das Material der Engine-Grundkoerper hat den Parameter "Color"; ohne ein Material mit
+			// diesem Parameter bleiben die Bauteile grau. Solange der Satz keines nennt, nehmen wir
+			// das Platzhaltermaterial.
+			Set->SetMaterial(0, Visual->GetPlaceholderMaterial());
+		}
+	}
+}
+
 void AMilStructureActor::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -126,6 +144,7 @@ void AMilStructureActor::OnConstruction(const FTransform& Transform)
 
 void AMilStructureActor::UpdateMesh()
 {
+	ApplyVisuals();
 	if (!Definition)
 	{
 		return;

@@ -10,7 +10,8 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 struct FMilUnitStats;
 
-// Reine Darstellung einer Einheit. PLATZHALTER: Zylinder aus /Engine/BasicShapes in Fraktionsfarbe.
+// Reine Darstellung einer Einheit. PLATZHALTER: Zylinder in Fraktionsfarbe - seit GR-M2 aus dem
+// Darstellungssatz MilSim.Visual.Soldier ueber UMilVisualSubsystem, nicht mehr fest geladen.
 // Kein Tick, keine Spiellogik; Transform wird gebuendelt vom UMilRepresentationSubsystem gesetzt.
 UCLASS()
 class MILSIMGAME_API AMilUnitRepresentationActor : public AActor

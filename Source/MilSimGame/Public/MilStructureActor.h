@@ -79,6 +79,10 @@ protected:
 
 private:
 	void UpdateMesh();
+
+	// GR-M2: Meshes und Bauteilmaterial aus den Darstellungssaetzen (einmalig, aus UpdateMesh)
+	void ApplyVisuals();
+	bool bVisualsApplied = false;
 	// Sperre (ENG-M4): Navmesh-Flaeche ein/aus; liefert true, wenn sich etwas geaendert hat
 	bool ApplyNavigation(bool bActive);
 public:

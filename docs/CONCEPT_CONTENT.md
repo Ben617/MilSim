@@ -285,6 +285,15 @@ keine Codeänderung. Das ist der Meilenstein, der alles andere erst möglich mac
 genau eine Funktion im `UMilVisualSubsystem`, und GR-M3 tauscht dort die Geometrie aus, ohne dass eine
 Darstellung davon erfährt.
 
+**Befund aus GR-M2, der die Umstellung geprägt hat: neun der 14 Stellen standen in Konstruktoren**
+(`ConstructorHelpers::FObjectFinder`). Dort gibt es keine Welt und damit kein Weltsubsystem – der
+Austauschpunkt war von dort gar nicht erreichbar. Die Lösung ist kein Umbau des Subsystems, sondern die
+Einsicht, dass Meshes nicht in den Konstruktor gehören: jeder dieser Actors hat schon einen Punkt, an dem er
+zur Laufzeit eingerichtet wird (`InitializeRepresentation`, `UpdateMesh`, `UpdateWaterVisuals`, `Start`,
+`Show`, `ShowArea`, `UpdateCloud`, `BeginPlay`), und dort sitzt die Abfrage jetzt. Dreimal war dabei die
+**Reihenfolge** entscheidend: erst das Mesh, dann das dynamische Material davon ableiten – sonst hängt etwa
+die Deckkraft des Nebels an einem Material, das gleich ersetzt wird.
+
 **Der Schlüssel ist ein Gameplay-Tag (`MilSim.Visual.*`), nicht die Definition.** Entschieden in GR-M1 aus
 einem Befund: Von den 14 Stellen haben nur vier überhaupt eine Simulationsdefinition – Straße, Nebel,
 Einschlag, Geländefläche, Bauvorschau, Führungsmittel und Gebäudebauteil haben keine. Ein Tag deckt alle ab
@@ -503,7 +512,7 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 | Meilenstein | Inhalt | Nachweis | Stufe |
 |---|---|---|---|
 | **GR-M1** ✓ | `UMilVisualSet`, `UMilVisualCatalog`, Schlüssel `MilSim.Visual.*`, `UMilVisualSubsystem::Resolve` mit Platzhalter-Rückfall, Ausweichen zwischen den Stufen und Meldung fehlender Inhalte (einmal je Schlüssel und Stufe) | **umgesetzt 2026-11-05**: `MilSim.Core.Visual.Choose` und `MilSim.Game.Integration.VisualResolve` | 1 |
-| **GR-M2** | Alle 14 Austauschpunkte in 11 Dateien auf den einen Weg umstellen | Lastfälle unverändert; Sichttest „sieht aus wie vorher"; danach kennt nur noch das Subsystem `/Engine/BasicShapes` | 1 |
+| **GR-M2** ✓ | Alle 14 Austauschpunkte in 11 Dateien auf den einen Weg umgestellt; Darstellungskatalog als Daten (`Scripts/Python/create_visual_content.py`, 14 Sätze) | **umgesetzt 2026-11-05**: im Spielmodul kennt nur noch `MilVisualSubsystem.cpp` `/Engine/BasicShapes`; 351 Tests grün; Lastfälle in der Messstreuung (`docs/PERFORMANCE.md`); **Sichttest offen** | 1 |
 | **GR-M3** | **Platzhalter 2.0** für Soldat, Fahrzeug, Baum, Gebäudeteil (von mir erzeugte Geometrie) | Grafik-Lastfall; Sichttest | 1 |
 | **GR-M4** | Grafik-Lastfall und Messwerkzeug (Frame-Zeit, Zeichenaufrufe, Dreiecke, Speicher) | `docs/PERFORMANCE.md` | 1 |
 | **GR-M5** | Vegetation aus der Landnutzung (Instanzen, Budget je Fläche, reproduzierbar) | Core-Test Streuung, Grafik-Lastfall | 1 |

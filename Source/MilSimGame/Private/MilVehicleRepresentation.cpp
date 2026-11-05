@@ -7,6 +7,8 @@
 #include "MilSimSettings.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 namespace
 {
@@ -29,11 +31,7 @@ AMilVehicleRepresentationActor::AMilVehicleRepresentationActor()
 	SetRootComponent(Root);
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(Root);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (CubeMesh.Succeeded())
-	{
-		Body->SetStaticMesh(CubeMesh.Object);
-	}
+	// GR-M2: Mesh in InitializeRepresentation statt im Konstruktor (dort gibt es keine Welt)
 	ConfigureQueryOnly(Body);
 }
 
@@ -41,6 +39,12 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 {
 	VehicleId = InVehicle;
 	BaseColor = Color;
+	// GR-M2: Darstellung ueber den Austauschpunkt, vor Skalierung und dynamischem Material
+	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	if (Visual)
+	{
+		Visual->ApplyTo(Body, MilSimTags::Visual_Vehicle);
+	}
 	// Basiswuerfel 100 cm, Pivot in der Mitte -> Unterkante auf den Actor-Ursprung
 	const FVector Size = Definition.Dimensions;
 	Body->SetRelativeScale3D(Size / 100.f);
@@ -54,7 +58,8 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 
-	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	// Waffenrohre: eigener Schluessel, damit GR-M8 Turm und Rohr getrennt austauschen kann
+	UStaticMesh* Cylinder = Visual ? Visual->ResolveMesh(MilSimTags::Visual_VehicleTurret) : nullptr;
 	for (int32 i = 0; i < Definition.WeaponStations.Num(); ++i)
 	{
 		const FMilWeaponStationDef& Station = Definition.WeaponStations[i];

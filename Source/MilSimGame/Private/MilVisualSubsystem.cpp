@@ -5,6 +5,7 @@
 #include "MilSimSettings.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Components/StaticMeshComponent.h"
 
 namespace
 {
@@ -171,6 +172,33 @@ UMaterialInterface* UMilVisualSubsystem::GetPlaceholderMaterial()
 	return PlaceholderMaterial;
 }
 
+UStaticMesh* UMilVisualSubsystem::ResolveMesh(const FGameplayTag& Key, EMilRepresentationLevel Level)
+{
+	return Resolve(Key, Level).Mesh;
+}
+
+FMilVisualResult UMilVisualSubsystem::ApplyTo(UStaticMeshComponent* Component, const FGameplayTag& Key,
+	EMilRepresentationLevel Level)
+{
+	const FMilVisualResult Result = Resolve(Key, Level);
+	if (!Component)
+	{
+		return Result;
+	}
+
+	if (Result.Mesh)
+	{
+		Component->SetStaticMesh(Result.Mesh);
+	}
+	// Material NUR, wenn der Satz eines nennt. Wo heute keines gesetzt wird, bleibt das
+	// Material des Meshes stehen - sonst wuerde GR-M2 das Bild aendern.
+	if (Result.Material)
+	{
+		Component->SetMaterial(0, Result.Material);
+	}
+	return Result;
+}
+
 void UMilVisualSubsystem::ReportMissingOnce(const FGameplayTag& Key, EMilRepresentationLevel Level, const TCHAR* Reason)
 {
 	const FString Id = FString::Printf(TEXT("%s|%s"), *Key.ToString(), LevelName(Level));
@@ -252,11 +280,19 @@ FMilVisualResult UMilVisualSubsystem::Resolve(const FGameplayTag& Key, EMilRepre
 	}
 	else
 	{
-		// Platzhalter nach der Form des Satzes
+		// Platzhalter nach der Form des Satzes. Material nur, wenn der Satz eines nennt -
+		// sonst bleibt das Material des Meshes unberuehrt, damit GR-M2 das Bild nicht aendert.
 		++Stats.Placeholders;
 		Out.Shape = Set->PlaceholderShape;
 		Out.Mesh = GetPlaceholderMesh(Out.Shape);
-		Out.Material = GetPlaceholderMaterial();
+		if (!Set->PlaceholderMaterial.IsNull())
+		{
+			Out.Material = Set->PlaceholderMaterial.LoadSynchronous();
+			if (!Out.Material)
+			{
+				ReportMissingOnce(Key, Level, TEXT("eingetragenes Platzhaltermaterial laedt nicht"));
+			}
+		}
 	}
 
 	if (Choice.bMissing)

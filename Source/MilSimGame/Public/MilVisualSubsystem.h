@@ -11,6 +11,7 @@ class UMilVisualSet;
 class UMilVisualCatalog;
 class UStaticMesh;
 class UMaterialInterface;
+class UStaticMeshComponent;
 
 // Ergebnis einer Darstellungsabfrage
 struct FMilVisualResult
@@ -51,8 +52,9 @@ struct FMilVisualResult
 // einer Darstellungsstufe. Fehlt ein Inhalt, kommt der Platzhalter zurueck und das Fehlen wird
 // gemeldet - nie "nichts gezeichnet" (docs/CONCEPT_CONTENT.md Abschnitt 5.2).
 //
-// Nach GR-M2 ist die Platzhalterzuordnung in diesem Subsystem die EINZIGE Stelle im Spielcode,
-// die /Engine/BasicShapes kennt. Heute sind es noch 14 Stellen in 11 Dateien; GR-M2 stellt sie um.
+// Seit GR-M2 ist die Platzhalterzuordnung in diesem Subsystem die EINZIGE Stelle im Spielcode,
+// die /Engine/BasicShapes kennt (vorher 14 Stellen in 11 Dateien). GR-M3 tauscht dort die
+// Geometrie gegen eigene Platzhalterkoerper aus, ohne dass eine Darstellung davon erfaehrt.
 //
 // Bewusst ein WorldSubsystem und kein GameInstanceSubsystem: der Katalog wird je Welt geladen,
 // und Tests koennen ihn je Welt ersetzen, ohne globalen Zustand zu hinterlassen.
@@ -68,6 +70,16 @@ public:
 
 	// Darstellung zu einem Schluessel und einer Stufe. Nie ein leeres Ergebnis ausser bei Hidden.
 	FMilVisualResult Resolve(const FGameplayTag& Key, EMilRepresentationLevel Level);
+
+	// Setzt Mesh und - nur wenn der Satz eines nennt - Material an einer Komponente.
+	// Damit bleibt jede der 14 umgestellten Stellen eine Zeile (GR-M2).
+	// Gilt auch fuer UInstancedStaticMeshComponent, das davon abgeleitet ist.
+	FMilVisualResult ApplyTo(UStaticMeshComponent* Component, const FGameplayTag& Key,
+		EMilRepresentationLevel Level = EMilRepresentationLevel::Actor);
+
+	// Wie ApplyTo, aber fuer eine Komponente, die erst noch erzeugt wird: liefert nur das Mesh.
+	UStaticMesh* ResolveMesh(const FGameplayTag& Key,
+		EMilRepresentationLevel Level = EMilRepresentationLevel::Actor);
 
 	// Platzhalterkoerper direkt, ohne Katalog. Fuer Darstellungen, die (noch) keinen Satz haben -
 	// und damit auch sie ueber diesen einen Weg laufen statt eigene Pfade zu laden.

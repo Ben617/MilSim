@@ -5,22 +5,17 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilStructure.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
+#include "Engine/World.h"
 
 AMilBuildPreviewActor::AMilBuildPreviewActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (Cube.Succeeded())
-	{
-		Mesh->SetStaticMesh(Cube.Object);
-	}
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Translucent(TEXT("/Game/MilSim/Materials/M_WaterPlaceholder.M_WaterPlaceholder"));
-	if (Translucent.Succeeded())
-	{
-		Mesh->SetMaterial(0, Translucent.Object);
-	}
+	// GR-M2: Quader und halbtransparentes Material kommen aus dem Darstellungssatz
+	// MilSim.Visual.BuildPreview, gesetzt beim ersten Anzeigen (im Konstruktor gibt es keine Welt).
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
 	Mesh->SetCastShadow(false);
@@ -34,6 +29,18 @@ void AMilBuildPreviewActor::ShowAt(const UMilStructureDefinition& Definition, co
 
 void AMilBuildPreviewActor::ShowArea(const FVector2D& HalfExtent, float Height, const FVector& Location, float Yaw, bool bValid)
 {
+	// GR-M2: Darstellung einmalig aus dem Satz holen
+	if (!bVisualApplied)
+	{
+		bVisualApplied = true;
+		if (UWorld* W = GetWorld())
+		{
+			if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+			{
+				Visual->ApplyTo(Mesh, MilSimTags::Visual_BuildPreview);
+			}
+		}
+	}
 	if (!Material)
 	{
 		Material = Mesh->CreateDynamicMaterialInstance(0);

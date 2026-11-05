@@ -69,6 +69,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeholder")
 	FLinearColor PlaceholderColor = FLinearColor(0.5f, 0.5f, 0.5f);
 
+	// Material des Platzhalters. Leer = das Material des Meshes bleibt unberuehrt. So aendert
+	// GR-M2 das Bild nicht: wo heute kein Material gesetzt wird, wird auch keines gesetzt.
+	// Gefuellt nur dort, wo der Code heute ausdruecklich ein Material setzt (z. B. das
+	// halbtransparente M_WaterPlaceholder fuer Nebel und Bauvorschau).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TSoftObjectPtr<UMaterialInterface> PlaceholderMaterial;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Budget")
 	FMilVisualBudget Budget;
 

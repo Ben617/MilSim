@@ -8,6 +8,8 @@
 #include "MilNavAreas.h"
 #include "MilSimSettings.h"
 #include "MilSurfaceSubsystem.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 AMilRoadActor::AMilRoadActor()
 {
@@ -63,7 +65,9 @@ void AMilRoadActor::Rebuild()
 	for (UStaticMeshComponent* Mesh : Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
 	NavBoxes.Reset();
 	Surfaces.Reset();
-	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	// GR-M2: Strassenbelag ueber den Austauschpunkt
+	UMilVisualSubsystem* Visual = GetWorld() ? GetWorld()->GetSubsystem<UMilVisualSubsystem>() : nullptr;
+	UStaticMesh* Plane = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Road) : nullptr;
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
 	const float W = GetWidth();
 	for (int32 k = 0; k + 1 < Points.Num(); ++k)

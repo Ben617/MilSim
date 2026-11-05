@@ -123,9 +123,9 @@ namespace MilSimTags
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_Morale);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(OrderResult_PositionReleased);
 
-	// Darstellungsschluessel (GR-M1). Werden vom UMilVisualSubsystem aufgeloest; GR-M2 stellt die
-	// 14 Stellen mit /Engine/BasicShapes auf diese Schluessel um. Native Tags, weil der Code sie
-	// direkt nennt - welches Modell dahintersteht, bleibt datengetrieben.
+	// Darstellungsschluessel (GR-M1/GR-M2). Werden vom UMilVisualSubsystem aufgeloest; seit GR-M2
+	// laeuft jede Darstellung im Spielmodul darueber. Native Tags, weil der Code sie direkt nennt -
+	// welches Modell dahintersteht, bleibt datengetrieben.
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Visual);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Visual_Soldier);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Visual_Vehicle);

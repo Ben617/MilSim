@@ -9,6 +9,8 @@
 #include "MilCombatSubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "HAL/IConsoleManager.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 namespace
 {
@@ -24,8 +26,7 @@ AMilExplosionRingActor::AMilExplosionRingActor()
 	PrimaryActorTick.bCanEverTick = true;
 	Ring = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Ring"));
 	SetRootComponent(Ring);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	Ring->SetStaticMesh(CubeMesh.Object);
+	// GR-M2: Mesh in Start() statt im Konstruktor
 	Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Ring->SetCanEverAffectNavigation(false);
 	Ring->SetCastShadow(false);
@@ -33,6 +34,14 @@ AMilExplosionRingActor::AMilExplosionRingActor()
 
 void AMilExplosionRingActor::Start(float InRadius, const FLinearColor& From, const FLinearColor& To, float InDuration)
 {
+	// GR-M2: Darstellung ueber den Austauschpunkt
+	if (UWorld* W = GetWorld())
+	{
+		if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+		{
+			Visual->ApplyTo(Ring, MilSimTags::Visual_Effect_Impact);
+		}
+	}
 	Radius = FMath::Max(100.f, InRadius);
 	Elapsed = 0.f;
 	Duration = FMath::Max(0.1f, InDuration);
@@ -81,8 +90,7 @@ AMilFlareActor::AMilFlareActor()
 	PrimaryActorTick.bCanEverTick = true;
 	Ball = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Ball"));
 	SetRootComponent(Ball);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	Ball->SetStaticMesh(SphereMesh.Object);
+	// GR-M2: Mesh in Start() statt im Konstruktor
 	Ball->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Ball->SetCanEverAffectNavigation(false);
 	Ball->SetCastShadow(false);
@@ -95,6 +103,14 @@ AMilFlareActor::AMilFlareActor()
 
 void AMilFlareActor::Start(float InRadius, float InSeconds)
 {
+	// GR-M2: Darstellung ueber den Austauschpunkt
+	if (UWorld* W = GetWorld())
+	{
+		if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+		{
+			Visual->ApplyTo(Ball, MilSimTags::Visual_Effect_Explosion);
+		}
+	}
 	Seconds = FMath::Max(0.5f, InSeconds);
 	Elapsed = 0.f;
 	Light->SetAttenuationRadius(FMath::Max(1000.f, InRadius * 1.5f));

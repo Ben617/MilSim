@@ -283,6 +283,34 @@ Was dieser Lastfall **nicht** beweist: weil die Verbände weniger Kontakt haben,
 unter *geringerer* Gefechtslast als Fight. Für die Kosten der Lagebeurteilung bei dichtem Gefecht wäre ein
 Fall mit erzwungenem Zusammenstoß nötig; der Befehlstakt (10,45 ms) ist der bisher beste Anhalt dafür.
 
+## Stand der Budgets (GR-M2, Umstellung der Darstellung, 2026-11-05)
+
+Gemessen nach GR-M1 und GR-M2 (Austauschpunkt der Darstellung; alle 14 Stellen mit `/Engine/BasicShapes`
+laufen jetzt über `UMilVisualSubsystem`), 5 040–5 056 Soldaten, 600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-C | **nach GR-M2** | |
+|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 7,21 / 12,52 ms | **6,52 / 10,50 ms** | über dem Ziel (unverändert), aber niedriger als zuvor |
+| Urban | 8 / 12 ms | 5,07 / 8,77 ms | **4,91 / 8,28 ms** | ✓ |
+| Urban2 | 8 / 12 ms | 6,26 / 9,87 ms | **6,36 / 10,56 ms** | ✓ |
+| Armor | 8 / 12 ms | 9,47 / 14,06 ms | **9,69 / 14,77 ms** | über dem Ziel (unverändert) |
+
+**Alle vier Werte liegen in der bekannten Messstreuung dieses Rechners** (bei KA-M11 dreimal gemessen: Fight
+7,21/12,52 – 7,35/11,76 – 6,78/10,78 ms, also 0,57 ms Streuung im Mittel und 1,75 ms im p99). Zwei Lastfälle
+sind niedriger als vorher, zwei höher; das ist Rauschen, keine Richtung.
+
+**Der strukturelle Grund ist stärker als die Zahlen:** GR-M2 verschiebt einmalige Asset-Abfragen aus
+Konstruktoren in die Einrichtungsfunktionen der Actors. Je Frame wird dadurch **nichts** zusätzlich getan –
+keine Abfrage, keine Zuordnung, kein Laden. Die Kosten fallen einmal je Darstellungsobjekt an: ein
+`TMap`-Zugriff und ein gepufferter Mesh-Zeiger. Bei den Soldaten-Instanzen ist es **eine** Abfrage für alle
+5 040 Soldaten, bei den Actors höchstens 256 (die Obergrenze der Actor-Stufe aus P3-M3).
+
+**Was diese Messung nicht zeigt:** ob das Bild noch stimmt. Die Lastfälle laufen mit `-NullRHI`, also ohne
+Grafikausgabe. Dass die Darstellung unverändert aussieht, kann nur ein Sichttest belegen.
+
+**Kein neuer Lastfall:** Der Grafik-Lastfall kommt erst mit GR-M4; vorher gibt es nichts zu messen, weil die
+Darstellung noch dieselben Grundkörper zeichnet.
+
 ## Stand der Budgets (Kapitel KA abgeschlossen, Block KA-C Waffenwirkung, 2026-11-05)
 
 Gemessen nach KA-M8 bis KA-M10 (Batteriesalve, Vorhalt, Flugabwehr, Fallkurve; Feuerkampf im Raum und

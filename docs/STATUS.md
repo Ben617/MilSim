@@ -5,8 +5,9 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-05, Kapitel GR Grafik begonnen: GR-M1 umgesetzt** (Darstellungs-Austauschpunkt, Branch
-`korrekturen-ortschaft-wasser`, **351 Tests gruen**), davor Kapitel KA Kampf in der Tiefe abgeschlossen
+Stand: **2026-11-05, Kapitel GR Grafik begonnen: GR-M1 und GR-M2 umgesetzt** (Austauschpunkt der
+Darstellung und Umstellung aller 14 Stellen darauf, Branch `korrekturen-ortschaft-wasser`,
+**351 Tests gruen**, Lastfaelle in der Messstreuung; **Sichttest offen**), davor Kapitel KA Kampf in der Tiefe abgeschlossen
 (Tag `combat`, KA-M1 bis KA-M11) und Kapitel ST Strategie und Lagekarte (Tag `strategy`). Offen: die
 **Sichttests des Benutzers** zu KA-A, KA-B, KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default`
 (KA-M7: `DelayTactic`, `ObserveTactic`) und die Untersuchung der **Grundlast** (~1 ms seit Mitte Oktober).
@@ -65,8 +66,28 @@ Drei Entscheidungen beim Bauen, Begruendungen in `docs/ARCHITECTURE.md`:
 Zahl stand falsch im Konzept und ist berichtigt. Und das Ziel ist nicht null solcher Stellen, sondern
 **eine**: die Platzhalterzuordnung im Subsystem, die GR-M3 austauscht.
 
-**GR-M1 aendert nichts am Bild.** Der Weg existiert, benutzt wird er noch nicht - die 14 Stellen laden
-weiterhin selbst. Das ist GR-M2; ein Sichttest lohnt erst nach GR-M3.
+### GR-M2 umgesetzt: alle 14 Stellen umgestellt (2026-11-05)
+
+Im Spielmodul kennt nur noch `MilVisualSubsystem.cpp` `/Engine/BasicShapes` (vier Formen und das
+Platzhaltermaterial) - vorher 14 Stellen in 11 Dateien.
+
+**Der Befund, der die Umstellung gepraegt hat: neun der 14 Stellen standen in Konstruktoren**
+(`ConstructorHelpers::FObjectFinder`). Dort gibt es keine Welt und damit kein Weltsubsystem. Konsequenz:
+Meshes gehoeren nicht in den Konstruktor. Jeder Actor bekommt seine Darstellung an dem Punkt, an dem er zur
+Laufzeit eingerichtet wird (`InitializeRepresentation`, `UpdateMesh`, `UpdateWaterVisuals`, `Start`, `Show`,
+`ShowArea`, `UpdateCloud`, `BeginPlay`) - Tabelle in `docs/ARCHITECTURE.md`. Dreimal war die Reihenfolge
+entscheidend: erst das Mesh, dann das dynamische Material davon ableiten.
+
+**Damit das Bild gleich bleibt:** `Scripts/Python/create_visual_content.py` (idempotent) legt 14
+Darstellungssaetze und `DA_Visuals_Default` unter `/Game/MilSim/Data/Visuals/` an, mit genau den Formen,
+Groessen und Farben des alten Codes; eingetragen in `Config/DefaultGame.ini` als `VisualCatalog`. `ApplyTo`
+setzt ein Material **nur**, wenn der Satz eines nennt. Alle Saetze haben `bContentExpected = false`.
+Ausnahme: die Bauteilsaetze des Bauwerks brauchen ein Material mit dem Parameter `Color`, sonst bleiben sie
+grau - nennt der Satz keines, setzt `ApplyVisuals` das Platzhaltermaterial nach.
+
+**Das Bild aendert sich durch GR-M1/GR-M2 nicht** - es soll sich nicht aendern. Der **Sichttest** dafuer ist
+der einzige Nachweis (Lastfaelle laufen mit `-NullRHI`, Tests pruefen Simulationszustand) und lohnt zusammen
+mit **GR-M3** (Platzhalter 2.0), weil sich erst dann etwas sehen laesst.
 
 ### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
 

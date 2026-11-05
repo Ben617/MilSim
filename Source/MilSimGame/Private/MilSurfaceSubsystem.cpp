@@ -14,6 +14,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 AMilSurfaceVolume::AMilSurfaceVolume()
 {
@@ -24,13 +26,13 @@ AMilSurfaceVolume::AMilSurfaceVolume()
 	Box->SetCanEverAffectNavigation(false);
 	SetRootComponent(Box);
 
-	// Wasser sichtbar (F-M6): Engine-Ebene (100 x 100 cm), skaliert; ohne Kollision, ohne Einfluss auf das Navmesh
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	// Wasser sichtbar (F-M6): Flaeche von 100 x 100 cm, skaliert; ohne Kollision, ohne Einfluss auf
+	// das Navmesh. GR-M2: das Mesh kommt aus dem Darstellungssatz MilSim.Visual.Surface und wird in
+	// UpdateWaterVisuals gesetzt - im Konstruktor gibt es keine Welt und damit kein Subsystem.
 	auto MakePlane = [this](const TCHAR* Name)
 	{
 		UStaticMeshComponent* Plane = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 		Plane->SetupAttachment(Box);
-		Plane->SetStaticMesh(PlaneMesh.Object);
 		Plane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Plane->SetCanEverAffectNavigation(false);
 		Plane->SetCastShadow(false);
@@ -47,6 +49,24 @@ AMilSurfaceVolume::AMilSurfaceVolume()
 
 void AMilSurfaceVolume::UpdateWaterVisuals()
 {
+	// GR-M2: Darstellung einmalig aus dem Satz. UpdateWaterVisuals laeuft sowohl aus OnConstruction
+	// als auch aus BeginPlay, ist also in jedem Fall vor dem ersten Bild dran.
+	if (!bVisualApplied)
+	{
+		bVisualApplied = true;
+		if (UWorld* W = GetWorld())
+		{
+			if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+			{
+				Visual->ApplyTo(WaterPlane, MilSimTags::Visual_Surface);
+				for (UStaticMeshComponent* Shore : ShorePlanes)
+				{
+					Visual->ApplyTo(Shore, MilSimTags::Visual_Surface);
+				}
+			}
+		}
+	}
+
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
 	const bool bWater = Water.IsValid() && Surface == Water && bShowWaterPlane;

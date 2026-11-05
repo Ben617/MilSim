@@ -12,6 +12,7 @@
 #include "MilPosture.h"
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
+#include "MilVisualSubsystem.h"
 
 namespace
 {
@@ -30,6 +31,8 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 {
 	Super::Initialize(Collection);
 	UnitSubsystem = Collection.InitializeDependency<UMilUnitSubsystem>();
+	// GR-M2: Reihenfolge der Subsysteme ausdruecklich erzwingen, sonst ist der Katalog hier noch leer
+	UMilVisualSubsystem* Visual = Collection.InitializeDependency<UMilVisualSubsystem>();
 	UnitSubsystem->OnUnitRemoved.AddUObject(this, &UMilRepresentationSubsystem::HandleUnitRemoved);
 	UnitSubsystem->OnUnitConditionChanged.AddUObject(this, &UMilRepresentationSubsystem::HandleUnitConditionChanged);
 
@@ -42,8 +45,9 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	LODParams.ActorDistance = Settings->RepresentationActorDistance;
 	LODParams.HiddenDistance = Settings->RepresentationHiddenDistance;
 	LODParams.MaxActors = Settings->MaxRepresentationActors;
-	// PLATZHALTER: derselbe Zylinder wie der Darstellungs-Actor
-	InstanceMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	// GR-M2: dasselbe Mesh wie der Darstellungs-Actor, aber ueber den Austauschpunkt und in der
+	// Instanzstufe - so kann GR-M7 fuer die Masse ein anderes (groberes) Modell eintragen als fuer nah.
+	InstanceMesh = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Soldier, EMilRepresentationLevel::Instanced) : nullptr;
 	UE_LOG(LogMilSim, Log, TEXT("Darstellung: %s, Actors bis %.0f m (max. %d), Instanzen bis %.0f m."),
 		*RepresentationClass->GetName(), LODParams.ActorDistance / 100.f, LODParams.MaxActors, LODParams.HiddenDistance / 100.f);
 }

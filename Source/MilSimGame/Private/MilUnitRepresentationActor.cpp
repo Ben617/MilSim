@@ -5,6 +5,8 @@
 #include "UObject/ConstructorHelpers.h"
 #include "MilUnitDefinition.h"
 #include "MilGameplayTags.h"
+#include "MilVisualSubsystem.h"
+#include "Engine/World.h"
 
 AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 {
@@ -16,11 +18,8 @@ AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	Body->SetupAttachment(Root);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderMesh.Succeeded())
-	{
-		Body->SetStaticMesh(CylinderMesh.Object);
-	}
+	// GR-M2: Das Mesh kommt nicht mehr aus dem Konstruktor (dort gibt es keine Welt und damit kein
+	// UMilVisualSubsystem), sondern in InitializeRepresentation - also bevor der Actor sichtbar wird.
 
 	// Nur Abfragen (Klick-Trace ueber Visibility), keine Physik, kein Einfluss auf Navigation
 	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -33,6 +32,16 @@ AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, const FMilUnitStats& Stats, const FLinearColor& Color)
 {
 	UnitId = InUnitId;
+
+	// GR-M2: Darstellung ueber den Austauschpunkt. Vor UpdateBodyShape, weil die Skalierung sich
+	// auf das Mesh bezieht, und vor dem dynamischen Material, das vom Mesh-Material abgeleitet wird.
+	if (UWorld* W = GetWorld())
+	{
+		if (UMilVisualSubsystem* Visual = W->GetSubsystem<UMilVisualSubsystem>())
+		{
+			Visual->ApplyTo(Body, MilSimTags::Visual_Soldier);
+		}
+	}
 
 	// Basiszylinder: 100 cm Durchmesser, 100 cm Hoehe, Pivot in der Mitte -> Unterkante auf Actor-Ursprung
 	StandingRadius = Stats.Radius;

@@ -5,6 +5,8 @@
 #include "Engine/World.h"
 #include "UObject/ConstructorHelpers.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilVisualSubsystem.h"
+#include "MilGameplayTags.h"
 
 AMilDepotActor::AMilDepotActor()
 {
@@ -12,11 +14,7 @@ AMilDepotActor::AMilDepotActor()
 	PrimaryActorTick.bCanEverTick = false;
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (Cube.Succeeded())
-	{
-		Mesh->SetStaticMesh(Cube.Object);
-	}
+	// GR-M2: Mesh in BeginPlay statt im Konstruktor
 	Mesh->SetRelativeScale3D(FVector(3.f, 2.f, 1.5f)); // PLATZHALTER: Kistenstapel
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
@@ -29,6 +27,11 @@ AMilDepotActor::AMilDepotActor()
 void AMilDepotActor::BeginPlay()
 {
 	Super::BeginPlay();
+	// GR-M2: Darstellung ueber den Austauschpunkt
+	if (UMilVisualSubsystem* Visual = GetWorld()->GetSubsystem<UMilVisualSubsystem>())
+	{
+		Visual->ApplyTo(Mesh, MilSimTags::Visual_Depot);
+	}
 	if (UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
 	{
 		FMilDepotState Depot;
