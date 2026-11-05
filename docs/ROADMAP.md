@@ -126,7 +126,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 §11–§13; der Benutzer hat es vor Kapitel B vorgezogen). Entscheidungen getroffen 2026-10-24 – §10: eigener Platzhalter-Bauteilsatz, alle Gebäude in zwei Stufen, Keller und Dach, Türen schlank, Grabenanlagen mit Unterstand/Höhle/Bunker, Grafik zuerst).
 
 
-## Kapitel KA (Kampf) und ST (Strategie) – KA-A, KA-B und ST abgeschlossen, KA-C offen
+## Kapitel KA (Kampf) und ST (Strategie) – beide abgeschlossen
 
 Nach dem Kapitel UP hat der Benutzer nach dem **Kampfanteil** gefragt. Aus der vorgelegten Liste der offenen
 Kampfpunkte hat er gewählt: **1, dann 3, dann 6** – Deckung und Gefahr in drei Dimensionen, Gefechts-KI nach
@@ -135,7 +135,14 @@ Am 2026-11-04 hat er **Block KA-A freigegeben** („deine Vorschlaege nehmen, fa
 die Vorschläge aus §8 als entschieden; am 2026-11-05 **Block KA-B** („ok, mache KA-B"). KA-M1 bis KA-M5 sind
 umgesetzt und getestet (Commit `5bcdff8`; Stand und Messzahlen in §9 des Konzepts), **KA-M6 und KA-M7
 ebenfalls** (Kampfwert statt Kopfzahl; Verzögern, Beobachten, Koordination, Feueranforderung gegen Deckung;
-Stand in §10). **KA-C** (Waffenwirkung, KA-M8 bis KA-M11) bleibt Konzept und kommt nach ST.
+Stand in §10). Am 2026-11-05 hat er auch **KA-C** freigegeben („ok, mache KA-C“) und die Meilensteine einzeln bestaetigt
+(„ok, mache KA-M10“, „KA-M11 machen“). **Kapitel KA ist damit vollstaendig abgeschlossen** (Tag `combat`,
+KA-M1 bis KA-M11): KA-M8 Waffenwirkung C1 bis C4 (Batteriesalve `MilBattery`, Vorhalt, Flugabwehr gegen alle
+Luftziele, Fallkurve), KA-M9 Raeumen Raum fuer Raum (Feuerkampf im Raum `MilRoomFight`, Sicherung geraeumter
+Raeume), KA-M10 Brand im Gebaeude (Ausbreitung ueber den Raumgraph `MilRoomFire`, Rauch im Treppenhaus,
+Raeume unbenutzbar, Loeschen durch Pioniere mit neuem Befehl „Loeschen“), KA-M11 Abschluss (fuenf Lastfaelle,
+kein neuer Lastfall; Urban 5,07 / 8,77 und Urban2 6,26 / 9,87 ms sind die beiden Faelle, in denen der Block
+ueberhaupt laeuft - Anstieg unter 0,2 ms). Stand in `docs/CONCEPT_COMBAT.md` §11.
 
 Dazu hat er ein **Strategiekapitel** vorgegeben: Der Angreifer wählt vor dem Gefecht seine Angriffsstrategie,
 danach der Verteidiger seine; die KI handelt nach ihrer Strategie und passt sie der Lage an. Zusätzlich eine
@@ -152,9 +159,10 @@ Raum mit Verlusten.
 ST"; alle Vorschläge aus §9 gelten als entschieden): Strategie als Daten, Plan und Verteilung nach Kampfwert,
 Führungsmittel und Vorgaben an die Führungs-KI, Strategiewahl in der Aufstellung, Lagebeurteilung mit
 Hysterese, Lagekarte im Vollbild (Taste M), Planungsgrafik und „ausführen", Lastfall Strategy
-**4,56 / 8,23 ms** (Ziel 8 / 12). Stand und Einschränkungen in `docs/CONCEPT_STRATEGY.md` §10. **Nächstes
-Kapitel: KA-C** (Waffenwirkung, KA-M8 bis KA-M11) – davor stehen die Sichttests des Benutzers zu KA-A, KA-B
-und ST und der Editor-Schritt zu `DA_OrgAI_Default` (KA-M7) offen.
+**4,56 / 8,23 ms** (Ziel 8 / 12). Stand und Einschränkungen in `docs/CONCEPT_STRATEGY.md` §10. **Beide Kapitel sind
+abgeschlossen** (Tags `strategy` und `combat`). Offen bleiben die **Sichttests des Benutzers** zu KA-A, KA-B,
+KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default` (KA-M7) und die Untersuchung der
+**Grundlast** (~1 ms seit Mitte Oktober, `docs/PERFORMANCE.md`).
 ## Phase 7 – Große Sandbox
 
 **Ziel:** große zusammenhängende Karte mit Land, Küste und Meer; kombinierte Kräfte; Sandbox-Konfiguration; Speichern/Laden.

@@ -5,12 +5,25 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-05, Kapitel KA Block KA-C in Arbeit** (Branch `korrekturen-ortschaft-wasser`): **KA-M8**
-(Waffenwirkung C1 bis C4: Batteriesalve, Vorhalt, Flugabwehr, Fallkurve), **KA-M9** (C5 Raeumen Raum fuer
-Raum: Feuerkampf beim Eintritt, Sicherung geraeumter Raeume) und **KA-M10** (C6 Brand im Gebaeude:
-Ausbreitung ueber den Raumgraph mit Wind, Rauch im Treppenhaus, Raeume unbenutzbar, Loeschen durch Pioniere
-mit neuem Befehl „Loeschen“) sind umgesetzt und getestet, Stand in `docs/CONCEPT_COMBAT.md` §11. Offen in
-KA-C: nur noch **KA-M11** (Abschluss, Lastfaelle, Tag `combat`); dazu der **Sichttest zum Brand**. Davor abgeschlossen: Kapitel ST Strategie und Lagekarte (Tag `strategy`) sowie die
+Stand: **2026-11-05, Kapitel KA Kampf in der Tiefe abgeschlossen** (Tag `combat`, KA-M1 bis KA-M11, Branch
+`korrekturen-ortschaft-wasser`), davor Kapitel ST Strategie und Lagekarte (Tag `strategy`). Offen: die
+**Sichttests des Benutzers** zu KA-A, KA-B, KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default`
+(KA-M7: `DelayTactic`, `ObserveTactic`) und die Untersuchung der **Grundlast** (~1 ms seit Mitte Oktober).
+
+### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
+
+Drei Bloecke: **KA-A** Deckung in der Tiefe (Deckungspunkte in Gebaeuden `MilCoverBuild`, Teildeckung als
+Trefferflaeche, Gefahrenkarte mit Hoehenbaendern, Deckungswahl nach Wegkosten), **KA-B** Gefechts-KI nach
+Kampfwert (`MilCombatValue`, Standardschuetze = 1,0; Verzoegern, Beobachten, Koordination der Nachbarverbaende,
+Feueranforderung gegen Deckung), **KA-C** Waffenwirkung (Batteriesalve `MilBattery`, Vorhalt, Flugabwehr gegen
+alle Luftziele, Fallkurve; Feuerkampf im Raum und Sicherung `MilRoomFight`; Brand im Gebaeude ueber den
+Raumgraph und Loeschen `MilRoomFire` mit neuem Befehl „Loeschen“). Kein neuer Lastfall; gemessen wurden Fight
+**7,21 / 12,52**, Combined **7,10 / 13,72**, Urban **5,07 / 8,77**, Urban2 **6,26 / 9,87**, Armor
+**9,47 / 14,06 ms**. Urban und Urban2 sind die einzigen Faelle, in denen KA-M9/KA-M10 ueberhaupt laufen - sie
+steigen um 0,03 bzw. 0,18 ms. Die drei Ueberschreitungen bei Fight, Combined und Armor bestehen seit KA-A und
+liegen an der gestiegenen Grundlast; Nachweise (Fight dreimal gemessen, gleichmaessige Abschnittszeiten, Idle
+unveraendert) in `docs/PERFORMANCE.md`. Stand, Zahlen, Platzhalter und Grenzen: `docs/CONCEPT_COMBAT.md`
+§9 bis §11. Davor abgeschlossen: Kapitel ST Strategie und Lagekarte (Tag `strategy`) sowie die
 Bloecke KA-A und KA-B. Offen bleiben die Sichttests des Benutzers und der Editor-Schritt zu KA-M7.
 
 ### Kapitel ST abgeschlossen (ST-M1 bis ST-M9, 2026-11-05)

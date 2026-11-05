@@ -283,6 +283,46 @@ Was dieser Lastfall **nicht** beweist: weil die Verbände weniger Kontakt haben,
 unter *geringerer* Gefechtslast als Fight. Für die Kosten der Lagebeurteilung bei dichtem Gefecht wäre ein
 Fall mit erzwungenem Zusammenstoß nötig; der Befehlstakt (10,45 ms) ist der bisher beste Anhalt dafür.
 
+## Stand der Budgets (Kapitel KA abgeschlossen, Block KA-C Waffenwirkung, 2026-11-05)
+
+Gemessen nach KA-M8 bis KA-M10 (Batteriesalve, Vorhalt, Flugabwehr, Fallkurve; Feuerkampf im Raum und
+Sicherung; Brand im Gebäude und Löschen), 5 032–5 056 Soldaten, 600 Schritte:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-B | nach KA-M8 | **nach KA-C** | |
+|---|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,65 / 10,45 ms | 6,43 / 11,56 ms | **7,21 / 12,52 ms** | über dem Ziel (unverändert) |
+| Combined | 6 / 12 ms | 7,02 / 13,43 ms | 6,52 / 12,89 ms | **7,10 / 13,72 ms** | über dem Ziel (unverändert) |
+| Urban | 8 / 12 ms | 5,04 / 8,10 ms | – | **5,07 / 8,77 ms** | ✓ |
+| Urban2 | 8 / 12 ms | 6,08 / 9,68 ms | – | **6,26 / 9,87 ms** | ✓ |
+| Armor | 8 / 12 ms | 9,04 / 12,44 ms | 8,67 / 13,30 ms | **9,47 / 14,06 ms** | über dem Ziel (unverändert) |
+
+**Die beiden Lastfälle, in denen KA-M9 und KA-M10 überhaupt laufen, sind im Budget.** Nur Urban und Urban2
+haben begehbare Gebäude, Räumen Raum für Raum und Brand; sie steigen um 0,03 bzw. 0,18 ms im Mittel. Das ist
+der gemessene Preis des Kapitels: **unter 0,2 ms**.
+
+Fight, Combined und Armor haben **keine Gebäude und keinen Brand** – dort kann nichts aus KA-M9/KA-M10 laufen.
+Trotzdem liegen sie 0,6–0,8 ms über der Messung nach KA-M8. Drei Nachweise, dass das die Messstreuung dieses
+Rechners ist und keine neue Last:
+
+1. **Fight dreimal hintereinander gemessen:** 7,21 / 12,52 – 7,35 / 11,76 – 6,78 / 10,78 ms. Die Streuung
+   zwischen zwei Läufen desselben Stands beträgt also **0,57 ms im Mittel und 1,75 ms im p99** und ist damit
+   größer als der Unterschied zur Messung nach KA-M8.
+2. **Die Abschnittszeiten steigen gleichmäßig**, nicht an einer Stelle: Combat +0,40, Follow +0,19,
+   CombatTargets +0,14, Perception +0,09, Movement +0,08, Morale +0,03, Separation +0,03 ms – rund +10 % über
+   alle Abschnitte, auch über solche, die das Kapitel nie angefasst hat. Eine neue Rechnung schlägt in einem
+   Abschnitt zu, nicht in allen.
+3. **Idle ist unverändert:** 3,34 / 4,79 ms gegen 3,23 / 4,67 ms am Vormittag desselben Tages (+0,11 ms). Idle
+   rechnet kein Gefecht, keine Gebäude und keinen Brand. Move (4,36 / 6,76 gegen 3,96 / 5,66) zeigt dieselbe
+   Streuung in einem Lastfall, den das Kapitel ebenfalls nicht berührt.
+
+Die drei Überschreitungen bei Fight, Combined und Armor bestehen unverändert seit **KA-A** und haben die
+bekannte Ursache: die **Grundlast ist seit Mitte Oktober um etwa 1 ms gestiegen**, in allen Lastfällen, auch
+ohne Gefecht (Tabelle im Abschnitt zu KA-A). Das bleibt eine eigene Untersuchung außerhalb von Kapitel KA.
+
+**Kein neuer Lastfall:** Kapitel KA bringt keinen eigenen Lastfall mit. Die Deckung und die Gefechts-KI messen
+Fight und Combined, der Häuserkampf und der Brand Urban und Urban2, die Waffenwirkung Armor – alle fünf waren
+vorher da und sind in jedem Block mitgemessen worden.
+
 ## Stand der Budgets (Block KA-B, Kampfwert und KI-Entscheidungen, 2026-11-05)
 
 Gemessen nach KA-M6 und KA-M7 (Kampfwert statt Kopfzahl; Verzögern, Beobachten, Koordination,

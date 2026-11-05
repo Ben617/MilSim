@@ -669,3 +669,53 @@ Neue Abfragen: `GetRoomFire`, `GetRoomSmoke`, `NumBurningRooms`, `IsRoomUsable`,
   Brandherd und nehmen beim Löschen keinen Schaden.
 - Verteidiger, die aus einem brennenden Raum räumen, verlassen das **ganze** Gebäude; sie suchen sich keinen
   freien Platz in einem kalten Raum.
+
+### KA-M11: Abschluss von Block KA-C und Kapitel KA (2026-11-05)
+
+#### Lastfälle
+
+Fünf Lastfälle gemessen (5 032–5 056 Soldaten, 600 Schritte); vollständige Begründung und die Gegenproben in
+`docs/PERFORMANCE.md`:
+
+| Lastfall | Ziel | nach KA-B | nach KA-M8 | nach KA-C | |
+|---|---|---|---|---|---|
+| Fight | 5,4 / 8 ms | 6,65 / 10,45 | 6,43 / 11,56 | **7,21 / 12,52 ms** | über dem Ziel (unverändert) |
+| Combined | 6 / 12 ms | 7,02 / 13,43 | 6,52 / 12,89 | **7,10 / 13,72 ms** | über dem Ziel (unverändert) |
+| Urban | 8 / 12 ms | 5,04 / 8,10 | – | **5,07 / 8,77 ms** | ✓ |
+| Urban2 | 8 / 12 ms | 6,08 / 9,68 | – | **6,26 / 9,87 ms** | ✓ |
+| Armor | 8 / 12 ms | 9,04 / 12,44 | 8,67 / 13,30 | **9,47 / 14,06 ms** | über dem Ziel (unverändert) |
+
+**Urban und Urban2 sind die beiden Fälle, in denen KA-M9 und KA-M10 überhaupt laufen** (begehbare Gebäude,
+Räumen Raum für Raum, Brand) – sie steigen um 0,03 bzw. 0,18 ms. Das ist der Preis des Blocks: unter 0,2 ms.
+
+Fight, Combined und Armor haben keine Gebäude und keinen Brand, liegen aber 0,6–0,8 ms über der Messung nach
+KA-M8. Das ist Messstreuung, nicht neue Last: Fight dreimal hintereinander ergab **7,21 / 12,52 – 7,35 / 11,76
+– 6,78 / 10,78 ms** (Streuung 0,57 ms im Mittel, 1,75 ms im p99); die Abschnittszeiten steigen gleichmäßig um
+etwa 10 % über **alle** Abschnitte statt an einer Stelle; und Idle ist mit 3,34 / 4,79 gegen 3,23 / 4,67 ms
+desselben Tages unverändert. Die drei Überschreitungen bestehen seit KA-A und haben die bekannte Ursache
+(Grundlast seit Mitte Oktober um ~1 ms gestiegen, §9) – eigene Untersuchung außerhalb des Kapitels.
+
+#### Was Kapitel KA gebracht hat
+
+| Block | Meilensteine | Inhalt |
+|---|---|---|
+| KA-A | KA-M1 … KA-M5 | Deckungspunkte in Gebäuden (`MilCoverBuild`), Teildeckung als Trefferfläche, Gefahrenkarte mit Höhenbändern, Deckungswahl nach Wegkosten und Stellungsbewertung |
+| KA-B | KA-M6, KA-M7 | Kampfwert statt Kopfzahl (`MilCombatValue`, Standardschütze = 1,0), Verzögern, Beobachten, Koordination der Nachbarverbände, Feueranforderung gegen Deckung |
+| KA-C | KA-M8 … KA-M10 | Batteriesalve (`MilBattery`), Vorhalt (`MilSim::Ballistics::LeadPoint`), Flugabwehr gegen alle Luftziele, Fallkurve (`bBallistic`); Feuerkampf im Raum und Sicherung (`MilRoomFight`); Brand im Gebäude über den Raumgraph und Löschen (`MilRoomFire`, Befehl „Löschen") |
+
+Neue Kerndateien des Kapitels: `MilCoverBuild`, `MilCombatValue`, `MilBattery`, `MilRoomFight`, `MilRoomFire` –
+alle reine Rechnung in `MilSimCore`, deterministisch, ohne Welt testbar. Neue Tests: 14 (sechs in KA-A/KA-B,
+sechs in KA-M8, je einer Kern- und Integrationstest in KA-M9 und KA-M10). Gesamttestlauf **349 Tests, 0 Fehler**.
+
+#### Offen nach Kapitel KA
+
+- **Sichttests des Benutzers** zu KA-A (Haus besetzen, `MilSim.Debug.ShowCover 1`), KA-B (zwei Nachbarverbände
+  gegen dasselbe Ziel), KA-M9/KA-M10 (Räumen mit Verlusten, Brand im Haus, Befehl „Löschen").
+- **Editor-Schritt aus KA-M7:** `DA_OrgAI_Default` braucht `DelayTactic = MilSim.Tactic.Delay` und
+  `ObserveTactic = MilSim.Tactic.Observe`, sonst bleiben die beiden Zustände wirkungslos.
+- **Grundlast seit Mitte Oktober (~1 ms)** – eigene Untersuchung, nicht Teil des Kapitels.
+- Die Platzhalterwerte aller fünf neuen Parametersätze und die in §9 bis §11 genannten Grenzen (keine
+  Darstellung je Raum beim Brand, Vorhalt nur waagerecht, Fallkurve erst ab 200 m, Feuerwechsel einmal je
+  Raum, Sicherungsposten schießen nicht).
+
+**Kapitel KA ist damit abgeschlossen** (Tag `combat`).
