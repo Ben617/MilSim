@@ -4,6 +4,7 @@
 #include "MilControlMeasureSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilPerceptionSubsystem.h"
+#include "MilStrategySubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "MilCommandSubsystem.h"
 #include "MilCoverSubsystem.h"
@@ -124,6 +125,38 @@ float UMilOrgAISubsystem::ComputeOwnValue(TConstArrayView<FMilUnitId> Active, TC
 	const float CoverFraction = Active.IsEmpty() ? 0.f : static_cast<float>(InCover) / Active.Num();
 	const float ElevationFraction = Active.IsEmpty() ? 0.f : static_cast<float>(Elevated) / Active.Num();
 	return MilSim::Combat::GroupValue(Soldiers, VehicleValues, Weights, CoverFraction, ElevationFraction);
+}
+
+float UMilOrgAISubsystem::ComputeOrgValue(FMilOrgId Org) const
+{
+	if (!UnitSubsystem || !OrganizationSubsystem || !VehicleSubsystem)
+	{
+		return 0.f;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Units;
+	OrganizationSubsystem->GetModel().CollectUnitsRecursive(Org, Units);
+	TArray<FMilUnitId> Active;
+	Active.Reserve(Units.Num());
+	for (const FMilUnitId Unit : Units)
+	{
+		if (Store.CanAct(Unit))
+		{
+			Active.Add(Unit);
+		}
+	}
+	if (Active.IsEmpty())
+	{
+		return 0.f;
+	}
+	TArray<FMilVehicleId> Vehicles;
+	OrganizationSubsystem->GetModel().CollectVehiclesRecursive(Org, Vehicles);
+	float AmmoFraction = 1.f;
+	if (const UMilLogisticsSubsystem* Logistics = GetWorld() ? GetWorld()->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
+	{
+		AmmoFraction = Logistics->GetOrgSupplyStatus(Org).AmmoFraction;
+	}
+	return ComputeOwnValue(Active, Vehicles, AmmoFraction);
 }
 
 float UMilOrgAISubsystem::EstimateEnemyValue(int32 SoldierContacts, int32 VehicleContacts) const
@@ -311,6 +344,11 @@ void UMilOrgAISubsystem::DecideCommandFor(FMilOrgId Org)
 			AmmoFraction = Logistics->GetOrgSupplyStatus(Org).AmmoFraction;
 		}
 		Perception.OwnValue = ComputeOwnValue(Units, CommandVehicles, AmmoFraction);
+		// Vorgabe aus dem Strategieplan (ST-M4): Rolle als Grundhaltung, Streifen als Raum, Ziel als Richtung
+		if (const UMilStrategySubsystem* Strategy = GetWorld() ? GetWorld()->GetSubsystem<UMilStrategySubsystem>() : nullptr)
+		{
+			Perception.Plan = Strategy->OrderFor(Org);
+		}
 	}
 	// Szenarioziel: naechstes Fuehrungsmittel "Ziel" der Fraktion
 	if (const UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>())
@@ -471,6 +509,11 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	// Kampfwert beider Seiten (KA-M6): eigener Verband aus dem Zustand, Gegner geschaetzt aus den Kontakten.
 	// Damit ist ein Panzerzug nicht mehr so stark wie ein Moersertrupp gleicher Kopfzahl.
 	Perception.OwnValue = ComputeOwnValue(Active, OrgVehicles, Perception.AmmoFraction);
+	// Vorgabe aus dem Strategieplan (ST-M4)
+	if (const UMilStrategySubsystem* Strategy = GetWorld() ? GetWorld()->GetSubsystem<UMilStrategySubsystem>() : nullptr)
+	{
+		Perception.Plan = Strategy->OrderFor(Org);
+	}
 	const int32 EnemySoldiers = FMath::Max(Perception.KnownEnemies, Perception.NearbyContacts);
 	Perception.EnemyValue = EstimateEnemyValue(EnemySoldiers, KnownEnemyVehicles.Num());
 	// Steilfeuer (E-M10): Gegner um das Ziel nach den Kontakten der Fraktion (alle Soldaten zielen oft auf ein Verbandsziel)

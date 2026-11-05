@@ -36,6 +36,30 @@ const TCHAR* LexToString(EMilCommandAIMode Mode)
 	}
 }
 
+float FMilPlanOrder::DistanceToAxis(const FVector& Point) const
+{
+	if (Width <= 0.f)
+	{
+		return 0.f;
+	}
+	const FVector2D A(AxisStart);
+	const FVector2D B(AxisEnd);
+	const FVector2D P(Point);
+	const FVector2D AB = B - A;
+	const float LengthSq = AB.SizeSquared();
+	if (LengthSq < 1.f)
+	{
+		return FVector2D::Distance(P, A);
+	}
+	const float T = FMath::Clamp(FVector2D::DotProduct(P - A, AB) / LengthSq, 0.f, 1.f);
+	return FVector2D::Distance(P, A + AB * T);
+}
+
+bool FMilPlanOrder::IsInLane(const FVector& Point) const
+{
+	return Width > 0.f && DistanceToAxis(Point) <= 0.5f * Width;
+}
+
 namespace MilSim::OrgAI
 {
 	void GroupEnemies(TConstArrayView<FVector> Locations, float CellSize, TArray<FMilEnemyGroup>& Out)
@@ -78,6 +102,17 @@ namespace MilSim::OrgAI
 		{
 			return Decision;
 		}
+		// Vorgabe aus dem Strategieplan (ST-M4): Reserve und Sicherung bleiben ohne Kontakt in ihrem Raum,
+		// statt wie bisher von sich aus auf die naechste Feindgruppe vorzugehen. Mit Kontakt gilt weiter die
+		// Entscheidung des Verbandes - der Plan schlaegt den Kontakt nicht aus dem Feld.
+		const FMilPlanOrder& Plan = Perception.Plan;
+		const bool bPlanHolds = Plan.bValid && Perception.Enemies.IsEmpty();
+		if (bPlanHolds && (Plan.Task == EMilStrategyTask::Reserve || Plan.Task == EMilStrategyTask::Screen))
+		{
+			Decision.Mode = EMilCommandAIMode::Defend;
+			Decision.Target = Plan.Task == EMilStrategyTask::Reserve ? Plan.Area : Plan.Target;
+			return Decision;
+		}
 		int32 EnemyCount = 0;
 		float EnemyStrength = 0.f;
 		FVector EnemySum = FVector::ZeroVector;
@@ -100,17 +135,49 @@ namespace MilSim::OrgAI
 		}
 		if (EnemyCount == 0)
 		{
+			// Mit Plan (ST-M4): Hauptstoss und Fesseln gehen auf das Ziel ihres Streifens vor, nicht auf das
+			// Szenarioziel - bei der Umfassung zuerst auf den Zwischenpunkt. Die Verteidigung haelt ihre Linie.
+			if (bPlanHolds && Strength >= 0.75f
+				&& (Plan.Task == EMilStrategyTask::MainEffort || Plan.Task == EMilStrategyTask::Fixing))
+			{
+				Decision.Mode = EMilCommandAIMode::Attack;
+				Decision.Target = Plan.bHasWaypoint && FVector::Dist2D(Perception.OwnCentroid, Plan.Waypoint) > Params.RetargetDistance
+					? Plan.Waypoint : Plan.Target;
+				return Decision;
+			}
 			Decision.Mode = Perception.bHasObjective && Strength >= 0.75f ? EMilCommandAIMode::Attack : EMilCommandAIMode::Defend;
 			Decision.Target = Decision.Mode == EMilCommandAIMode::Attack ? Perception.Objective : Perception.OwnCentroid;
 			return Decision;
 		}
+		// Fesseln (ST-M4): Der Verband bindet den Gegner vor seiner Front, er stoesst nicht durch - auch nicht
+		// bei Ueberlegenheit. Der Durchstoss ist Sache des Schwerpunkts.
+		if (Plan.bValid && Plan.Task == EMilStrategyTask::Fixing)
+		{
+			Decision.Mode = EMilCommandAIMode::Defend;
+			Decision.Target = Perception.OwnCentroid;
+			return Decision;
+		}
 		if (OwnStrength >= Params.AttackRatio * EnemyStrength)
 		{
-			// Schwerpunkt: schwaechste Gruppe, naehere bevorzugt (Gruppenstaerke + Entfernung je ClusterSize)
+			// Schwerpunkt: schwaechste Gruppe, naehere bevorzugt (Gruppenstaerke + Entfernung je ClusterSize).
+			// Mit Plan (ST-M4) zaehlen Gruppen im eigenen Streifen zuerst - der Verband bleibt in seinem Raum.
 			float Best = TNumericLimits<float>::Max();
+			bool bFoundInLane = false;
 			for (const FMilEnemyGroup& Group : Perception.Enemies)
 			{
+				const bool bInLane = Plan.bValid && Plan.IsInLane(Group.Location);
+				if (bFoundInLane && !bInLane)
+				{
+					continue;
+				}
 				const float Score = Group.StrengthOrCount() + FVector::Dist2D(Group.Location, Perception.OwnCentroid) / FMath::Max(1.f, Params.ClusterSize);
+				if (bInLane && !bFoundInLane)
+				{
+					bFoundInLane = true;
+					Best = Score;
+					Decision.Target = Group.Location;
+					continue;
+				}
 				if (Score < Best)
 				{
 					Best = Score;
@@ -228,6 +295,11 @@ namespace MilSim::OrgAI
 			Memory.PatrolIndex = (Memory.PatrolIndex + 1) % 4;
 		};
 
+		// Vorgabe aus dem Strategieplan (ST-M4): Reserve und Sicherung gehen ohne eigenen Kontakt nicht von
+		// sich aus vor - auch nicht zur Unterstuetzung. Ohne Plan bleibt alles wie vor Kapitel ST.
+		const bool bHeldBackByPlan = Perception.Plan.bValid && !Perception.bContact
+			&& (Perception.Plan.Task == EMilStrategyTask::Reserve || Perception.Plan.Task == EMilStrategyTask::Screen);
+
 		switch (Memory.State)
 		{
 		case EMilOrgAIState::Hold:
@@ -235,6 +307,19 @@ namespace MilSim::OrgAI
 			if (Perception.bContact)
 			{
 				EnterContact();
+			}
+			else if (bHeldBackByPlan)
+			{
+				// im zugewiesenen Raum bleiben (Reserve: Verfuegungsraum, Sicherung: Streifen)
+				Memory.State = EMilOrgAIState::Hold;
+				const FVector Where = Perception.Plan.Task == EMilStrategyTask::Reserve
+					? Perception.Plan.Area : Perception.Plan.Target;
+				if (!Perception.bMoving && FVector::Dist2D(Perception.OwnCentroid, Where) > Params.RetargetDistance)
+				{
+					Actions.bOrder = true;
+					Actions.OrderType = MilSimTags::Command_Move;
+					Actions.OrderTarget = Where;
+				}
 			}
 			else if (Params.bCanObserve && Params.bUseTactics && Params.ObserveTactic.IsValid() && Perception.bThreatNearby
 				&& Perception.KnownEnemies == 0 && Perception.NearbyContacts == 0 && !Memory.bHasWithdrawn)

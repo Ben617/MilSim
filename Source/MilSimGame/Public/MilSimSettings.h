@@ -98,6 +98,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Tactics")
 	TSoftObjectPtr<class UMilTacticalProfile> DefaultTacticalProfile;
 
+	// Strategien (Kapitel ST, ST-M1): Vorlagen, die vor dem Gefecht zur Wahl stehen - Angriffs- und
+	// Abwehrstrategien gemischt, die Rolle steht im Asset.
+	UPROPERTY(Config, EditAnywhere, Category = "Strategy")
+	TArray<TSoftObjectPtr<class UMilStrategyDefinition>> Strategies;
+
 	// Navmesh beim Spielstart einmal synchron neu bauen. Schuetzt vor leeren Navigationsdaten, wenn der Editor
 	// eine Karte wechselt und das PIE waehrend eines laufenden Editor-Neubaus kopiert. Fuer kleine Karten guenstig.
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation")

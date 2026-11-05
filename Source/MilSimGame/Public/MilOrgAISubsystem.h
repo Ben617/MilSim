@@ -37,6 +37,10 @@ public:
 	// Entscheidungstakt neu beginnen (Szenariostart, siehe UMilSimulationSubsystem::ResetStepPhase)
 	void ResetDecisionTimer() { DecisionTimer = 0.f; DecisionStep = 0; }
 
+	// Kampfwert eines Verbandes (KA-M6) aus dem Simulationszustand - fuer die Strategie (ST-M2) und
+	// Anzeigen. 0, wenn der Verband nicht mehr handlungsfaehig ist.
+	float ComputeOrgValue(FMilOrgId Org) const;
+
 	// Parameter (aus DefaultOrgAI); Szenarien und Tests duerfen sie fuer diese Welt anpassen
 	const FMilOrgAIParams& GetParams() const { return Params; }
 	FMilOrgAIParams& GetParamsMutable() { return Params; }

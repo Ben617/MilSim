@@ -41,6 +41,11 @@ public:
 	int32 GetCoverPointOf(FMilUnitId Unit) const;
 	bool IsInCover(FMilUnitId Unit) const;
 	const FMilThreatMap* FindThreatMap(const FGameplayTag& Faction) const { return ThreatMaps.Find(Faction); }
+	// nur fuer Tests: Bedrohung von Hand eintragen (im Spiel fuellt UpdateThreatMaps die Karte aus den Zielen)
+	void AddThreatForTest(const FGameplayTag& Faction, const FVector& Location, float Amount)
+	{
+		ThreatMaps.FindOrAdd(Faction).Add(Location, Amount);
+	}
 
 	// Punkte (neu) erzeugen; liefert die Anzahl
 	int32 GeneratePoints();

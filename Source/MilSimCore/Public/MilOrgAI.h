@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilStrategy.h"
 #include "MilOrgAI.generated.h"
 
 // KI auf Verbandsebene (Phase 2, ausgebaut P4-M8): datengetriebener Zustandsautomat, eine Entscheidung je Verband im groben Takt.
@@ -197,6 +198,32 @@ enum class EMilOrgAIState : uint8
 
 MILSIMCORE_API const TCHAR* LexToString(EMilOrgAIState State);
 
+// Vorgabe aus dem Strategieplan (Kapitel ST, ST-M4). Sie steht **ueber** der Verbandsentscheidung: Rolle als
+// Grundhaltung, Streifen als Raum, Ziel als Richtung. Innerhalb dieser Vorgabe entscheidet der Verband weiter
+// selbst wie bisher - und **der Kontakt schlaegt den Plan**: Wer angegriffen wird, verteidigt sich, auch als
+// Reserve. Ohne Plan (`bValid` falsch) verhaelt sich die KI genau wie vor Kapitel ST.
+struct FMilPlanOrder
+{
+	bool bValid = false;
+	EMilStrategyTask Task = EMilStrategyTask::None;
+	// Ziel bzw. Richtung des Auftrags (Streifenende beim Angriff, Stellungslinie bei der Verteidigung)
+	FVector Target = FVector::ZeroVector;
+	// Zugewiesener Raum: Streifenmitte bzw. Reserveraum
+	FVector Area = FVector::ZeroVector;
+	float AreaRadius = 0.f;
+	// Achse des Streifens (fuer die Zielwahl im eigenen Streifen); Breite 0 = kein Streifen
+	FVector AxisStart = FVector::ZeroVector;
+	FVector AxisEnd = FVector::ZeroVector;
+	float Width = 0.f;
+	// Zwischenpunkt der Umfassung
+	bool bHasWaypoint = false;
+	FVector Waypoint = FVector::ZeroVector;
+	// Abstand eines Punktes zur Streifenachse (0, wenn es keinen Streifen gibt)
+	MILSIMCORE_API float DistanceToAxis(const FVector& Point) const;
+	// Liegt der Punkt im eigenen Streifen?
+	MILSIMCORE_API bool IsInLane(const FVector& Point) const;
+};
+
 // Was die KI ueber ihren Verband weiss (vom Spielmodul aus dem Simulationszustand gebildet)
 struct FMilOrgAIPerception
 {
@@ -229,6 +256,8 @@ struct FMilOrgAIPerception
 	int32 MountedUnits = 0;				// eingestiegene Soldaten
 	int32 BoardingUnits = 0;			// Soldaten, die gerade einsteigen
 	bool bVehicleDisabled = false;		// besetztes Fahrzeug mit zerstoertem Antrieb oder zerstoerter Bewaffnung
+	// Vorgabe aus dem Strategieplan (ST-M4); ohne Plan verhaelt sich der Verband wie vor Kapitel ST
+	FMilPlanOrder Plan;
 };
 
 // Gedaechtnis je Verband
@@ -299,6 +328,8 @@ struct FMilCommandAIPerception
 	TArray<FMilEnemyGroup> Enemies;	// im Lageraum
 	bool bHasObjective = false;			// Angriffsziel des Szenarios (Fuehrungsmittel Ziel der Fraktion)
 	FVector Objective = FVector::ZeroVector;
+	// Vorgabe aus dem Strategieplan (ST-M4)
+	FMilPlanOrder Plan;
 };
 
 struct FMilCommandAIDecision
