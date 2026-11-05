@@ -200,6 +200,13 @@ Korrektur sind autorisierte Sessionbefehle. `FMilStrategicResourceTransaction` h
 Containerrevision, Akteur, Zeit und Grund; Transferpaare teilen eine stabile Gegenkonto-ID. Der Validator spielt
 die Historie ab dem Paket-Seed vollständig nach und vergleicht sie mit dem aktuellen Zustand.
 
+WK5-M3: `FMilStrategicSupplyDemandState` und die abgeleiteten Felder am Formationsversorgungszustand bilden
+Mangel, Sollauffüllung, logistische Bereitschaft und Stundenreichweite ab. `AdvanceHours` besitzt einen
+logistikfähigen, in höchstens einstündige Schritte zerlegten Pfad, der Verbrauch ausschließlich über
+`FMilStrategicResourceTransaction` bucht. Der kontrollierte Marsch berechnet den Treibstoff aus Routenlänge,
+Fahrzeit und Profil, reserviert ihn atomar vor `IssueMove`, verbraucht aus dieser Reservierung und gibt den Rest
+bei Ende oder Blockade frei. Die Simulation bleibt im Sessionmodell; Slate zeigt nur den abgeleiteten Zustand.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

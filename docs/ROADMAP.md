@@ -269,6 +269,12 @@ Formationsinventare werden aus fiktiven Seeds materialisiert. Reservierung, Frei
 laufen über autorisierte Befehle und eine lückenlos rekonstruierbare Buchungshistorie. Als Nächstes folgt WK5-M3
 „Bedarf, Verbrauch und Versorgungswirkung“.
 
+**Umsetzung 2026-11-05:** WK5-M3 „Bedarf, Verbrauch und Versorgungswirkung“ ist abgeschlossen. Profile leiten
+Versorgungsstufe, logistische Bereitschaft, Reichweite und Bedarfe aus den freien Formationsbeständen ab. Der
+stündlich gebündelte Zeitfortschritt bucht Verbrauch; strategische Märsche reservieren ihren berechneten
+Treibstoff vor Auftragserteilung und geben ungenutzte Mengen bei Ende oder Blockade frei. Als Nächstes folgt
+WK5-M4 „Routen und Transportkapazität“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

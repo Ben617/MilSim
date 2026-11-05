@@ -37,6 +37,15 @@ namespace
 		return FString::Printf(TEXT("%d:%s"), static_cast<int32>(Type), *Id.ToString());
 	}
 
+	EMilStrategicSupplyLevel DetermineSupplyLevel(int64 Available,
+		const FMilStrategicLogisticsProfileEntry& Entry)
+	{
+		if (Available <= 0) return EMilStrategicSupplyLevel::Depleted;
+		if (Available <= Entry.CriticalQuantity) return EMilStrategicSupplyLevel::Critical;
+		if (Available < Entry.MinimumQuantity) return EMilStrategicSupplyLevel::Low;
+		return EMilStrategicSupplyLevel::Sufficient;
+	}
+
 	struct FMutableInventoryView
 	{
 		FMilStrategicResourceInventoryState* Inventory = nullptr;
@@ -226,6 +235,7 @@ bool FMilWorldMapSession::ReserveResource(const FMilStrategicForcePackage& Force
 	AppendTransaction(*this, EMilStrategicResourceTransactionType::Reserve, ContainerType, ContainerId,
 		ResourceId, *View.Inventory, Total, Total, Reserved, Reserved + Quantity, RequestingActorId,
 		NAME_None, Reason.TrimStartAndEnd());
+	RefreshSupplyDemands(Logistics);
 	return true;
 }
 
@@ -249,6 +259,7 @@ bool FMilWorldMapSession::ReleaseResourceReservation(const FMilStrategicForcePac
 	AppendTransaction(*this, EMilStrategicResourceTransactionType::Release, ContainerType, ContainerId,
 		ResourceId, *View.Inventory, Total, Total, Reserved, Reserved - Quantity, RequestingActorId,
 		NAME_None, Reason.TrimStartAndEnd());
+	RefreshSupplyDemands(Logistics);
 	return true;
 }
 
@@ -287,6 +298,7 @@ bool FMilWorldMapSession::TransferResource(const FMilStrategicForcePackage& Forc
 	AppendTransaction(*this, EMilStrategicResourceTransactionType::TransferIn, DestinationType, DestinationId,
 		ResourceId, *Destination.Inventory, DestinationTotal, DestinationTotal + Quantity,
 		DestinationReserved, DestinationReserved, RequestingActorId, TransferId, Reason.TrimStartAndEnd());
+	RefreshSupplyDemands(Logistics);
 	return true;
 }
 
@@ -312,7 +324,123 @@ bool FMilWorldMapSession::CorrectResourceAmount(const FMilStrategicForcePackage&
 	AppendTransaction(*this, EMilStrategicResourceTransactionType::Correction, ContainerType, ContainerId,
 		ResourceId, *View.Inventory, Previous, NewQuantity, Reserved, Reserved, RequestingActorId,
 		NAME_None, Reason.TrimStartAndEnd());
+	RefreshSupplyDemands(Logistics);
 	return true;
+}
+
+void FMilWorldMapSession::RefreshSupplyDemands(const FMilStrategicLogisticsPackage& Logistics)
+{
+	SupplyDemands.Reset();
+	for (FMilStrategicFormationSupplyState& Supply : FormationSupplyStates)
+	{
+		const FMilStrategicFormation* Formation = FindFormation(Supply.FormationId);
+		const FMilStrategicLogisticsProfileDefinition* Profile = Logistics.FindProfile(Supply.ProfileId);
+		Supply.SupplyStatusUpdatedAt = CurrentTime;
+		if (!Formation || !Profile || !Supply.Inventory.bAmountsKnown)
+		{
+			Supply.SupplyLevel = EMilStrategicSupplyLevel::Unknown;
+			Supply.LogisticalReadiness = 0.0;
+			Supply.EnduranceHours = -1.0;
+			continue;
+		}
+		Supply.SupplyLevel = EMilStrategicSupplyLevel::Sufficient;
+		Supply.LogisticalReadiness = 1.0;
+		Supply.EnduranceHours = -1.0;
+		for (const FMilStrategicLogisticsProfileEntry& Entry : Profile->Resources)
+		{
+			const int64 Available = FMath::Max<int64>(0,
+				FindAmount(Supply.Inventory.Amounts, Entry.ResourceId)
+				- FindAmount(Supply.Inventory.ReservedAmounts, Entry.ResourceId));
+			const EMilStrategicSupplyLevel Level = DetermineSupplyLevel(Available, Entry);
+			if (static_cast<int32>(Level) > static_cast<int32>(Supply.SupplyLevel))
+				Supply.SupplyLevel = Level;
+			if (Entry.TargetQuantity > 0)
+			{
+				Supply.LogisticalReadiness = FMath::Min(Supply.LogisticalReadiness,
+					FMath::Clamp(static_cast<double>(Available) / static_cast<double>(Entry.TargetQuantity), 0.0, 1.0));
+			}
+			int64 HourlyConsumption = Entry.StationaryConsumptionPerHour;
+			if (Formation->Condition.Availability == EMilStrategicAvailability::Reserve)
+				HourlyConsumption = Entry.ReserveConsumptionPerHour;
+			else if (Formation->MovementState == EMilStrategicMovementState::Moving)
+				HourlyConsumption = Entry.MovingConsumptionPerHour;
+			const double Hours = HourlyConsumption > 0
+				? static_cast<double>(Available) / static_cast<double>(HourlyConsumption)
+				: -1.0;
+			if (Hours >= 0.0 && (Supply.EnduranceHours < 0.0 || Hours < Supply.EnduranceHours))
+				Supply.EnduranceHours = Hours;
+			if (Available >= Entry.TargetQuantity) continue;
+			FMilStrategicSupplyDemandState& Demand = SupplyDemands.AddDefaulted_GetRef();
+			Demand.Id = FName(*FString::Printf(TEXT("demand:%s:%s"),
+				*Supply.FormationId.ToString(), *Entry.ResourceId.ToString()));
+			Demand.FormationId = Supply.FormationId;
+			Demand.ResourceId = Entry.ResourceId;
+			Demand.RequiredQuantity = Entry.TargetQuantity - Available;
+			const double Severity = Level == EMilStrategicSupplyLevel::Depleted ? 0.4
+				: Level == EMilStrategicSupplyLevel::Critical ? 0.3
+				: Level == EMilStrategicSupplyLevel::Low ? 0.15 : 0.0;
+			Demand.Priority = FMath::Clamp(Supply.Priority + Severity, 0.0, 1.0);
+			Demand.SupplyLevel = Level;
+			Demand.HoursOfSupply = Hours;
+			Demand.UpdatedAt = CurrentTime;
+		}
+	}
+	SupplyDemands.Sort([](const FMilStrategicSupplyDemandState& A,
+		const FMilStrategicSupplyDemandState& B)
+	{
+		return A.Id.ToString() < B.Id.ToString();
+	});
+}
+
+bool FMilWorldMapSession::ConsumeFormationResource(const FMilStrategicLogisticsPackage& Logistics,
+	FName FormationId, FName ResourceId, int64 RequestedQuantity, bool bConsumeReserved,
+	const FString& Reason)
+{
+	FMilStrategicFormationSupplyState* Supply = FindFormationSupply(FormationId);
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	if (!Supply || !Formation || !Supply->Inventory.bAmountsKnown || !Logistics.FindResource(ResourceId)
+		|| RequestedQuantity <= 0 || Reason.TrimStartAndEnd().IsEmpty()) return false;
+	const int64 Total = FindAmount(Supply->Inventory.Amounts, ResourceId);
+	const int64 Reserved = FindAmount(Supply->Inventory.ReservedAmounts, ResourceId);
+	int64 Maximum = bConsumeReserved ? Reserved : Total - Reserved;
+	if (bConsumeReserved && Formation->Order.ReservedFuelResourceId == ResourceId)
+		Maximum = FMath::Min(Maximum, Formation->Order.ReservedFuelQuantity);
+	const int64 Consumed = FMath::Min(RequestedQuantity, FMath::Max<int64>(0, Maximum));
+	if (Consumed <= 0) return false;
+	const int64 NewReserved = bConsumeReserved ? Reserved - Consumed : Reserved;
+	SetAmount(Supply->Inventory.Amounts, ResourceId, Total - Consumed);
+	SetAmount(Supply->Inventory.ReservedAmounts, ResourceId, NewReserved);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Consumption,
+		EMilStrategicResourceContainerType::Formation, FormationId, ResourceId, Supply->Inventory,
+		Total, Total - Consumed, Reserved, NewReserved, Formation->ActorId, NAME_None,
+		Reason.TrimStartAndEnd());
+	if (bConsumeReserved && Formation->Order.ReservedFuelResourceId == ResourceId)
+		Formation->Order.ReservedFuelQuantity = FMath::Max<int64>(0,
+			Formation->Order.ReservedFuelQuantity - Consumed);
+	return true;
+}
+
+void FMilWorldMapSession::ReleaseUnusedFormationFuel(const FMilStrategicLogisticsPackage& Logistics,
+	FName FormationId, const FString& Reason)
+{
+	FMilStrategicFormationSupplyState* Supply = FindFormationSupply(FormationId);
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	if (!Supply || !Formation || Formation->Order.ReservedFuelResourceId.IsNone()
+		|| Formation->Order.ReservedFuelQuantity <= 0) return;
+	const FName ResourceId = Logistics.ResolveAlias(Formation->Order.ReservedFuelResourceId);
+	const int64 Total = FindAmount(Supply->Inventory.Amounts, ResourceId);
+	const int64 Reserved = FindAmount(Supply->Inventory.ReservedAmounts, ResourceId);
+	const int64 Released = FMath::Min(Reserved, Formation->Order.ReservedFuelQuantity);
+	if (Released > 0)
+	{
+		SetAmount(Supply->Inventory.ReservedAmounts, ResourceId, Reserved - Released);
+		AppendTransaction(*this, EMilStrategicResourceTransactionType::Release,
+			EMilStrategicResourceContainerType::Formation, FormationId, ResourceId, Supply->Inventory,
+			Total, Total, Reserved, Reserved - Released, Formation->ActorId, NAME_None, Reason);
+	}
+	Formation->Order.ReservedFuelResourceId = NAME_None;
+	Formation->Order.ReservedFuelQuantity = 0;
 }
 
 bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map,
@@ -404,8 +532,44 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 				return Candidate.FormationId == Supply.FormationId;
 			});
 		const FMilStrategicFormation* Formation = FindFormation(Supply.FormationId);
+		EMilStrategicSupplyLevel ExpectedLevel = EMilStrategicSupplyLevel::Unknown;
+		double ExpectedReadiness = 0.0;
+		double ExpectedEndurance = -1.0;
+		const FMilStrategicLogisticsProfileDefinition* Profile = Logistics.FindProfile(Supply.ProfileId);
+		if (Formation && Profile && Supply.Inventory.bAmountsKnown)
+		{
+			ExpectedLevel = EMilStrategicSupplyLevel::Sufficient;
+			ExpectedReadiness = 1.0;
+			for (const FMilStrategicLogisticsProfileEntry& Entry : Profile->Resources)
+			{
+				const int64 Available = FMath::Max<int64>(0,
+					FindAmount(Supply.Inventory.Amounts, Entry.ResourceId)
+						- FindAmount(Supply.Inventory.ReservedAmounts, Entry.ResourceId));
+				const EMilStrategicSupplyLevel Level = DetermineSupplyLevel(Available, Entry);
+				if (static_cast<int32>(Level) > static_cast<int32>(ExpectedLevel)) ExpectedLevel = Level;
+				if (Entry.TargetQuantity > 0)
+				{
+					ExpectedReadiness = FMath::Min(ExpectedReadiness, FMath::Clamp(
+						static_cast<double>(Available) / static_cast<double>(Entry.TargetQuantity), 0.0, 1.0));
+				}
+				int64 HourlyConsumption = Entry.StationaryConsumptionPerHour;
+				if (Formation->Condition.Availability == EMilStrategicAvailability::Reserve)
+					HourlyConsumption = Entry.ReserveConsumptionPerHour;
+				else if (Formation->MovementState == EMilStrategicMovementState::Moving)
+					HourlyConsumption = Entry.MovingConsumptionPerHour;
+				const double Hours = HourlyConsumption > 0
+					? static_cast<double>(Available) / static_cast<double>(HourlyConsumption) : -1.0;
+				if (Hours >= 0.0 && (ExpectedEndurance < 0.0 || Hours < ExpectedEndurance))
+					ExpectedEndurance = Hours;
+			}
+		}
 		if (!Seed || FormationSupplyIds.Contains(Supply.FormationId) || !Formation
 			|| !Logistics.FindProfile(Supply.ProfileId) || Supply.Priority < 0.0 || Supply.Priority > 1.0
+			|| Supply.LogisticalReadiness < 0.0 || Supply.LogisticalReadiness > 1.0
+			|| Supply.EnduranceHours < -1.0 || Supply.SupplyStatusUpdatedAt.GetTicks() <= 0
+			|| Supply.SupplyStatusUpdatedAt != CurrentTime || Supply.SupplyLevel != ExpectedLevel
+			|| !FMath::IsNearlyEqual(Supply.LogisticalReadiness, ExpectedReadiness)
+			|| !FMath::IsNearlyEqual(Supply.EnduranceHours, ExpectedEndurance)
 			|| (Seed && (Supply.ProfileId != Seed->ProfileId
 				|| Supply.Inventory.bAmountsKnown != Seed->bAmountsKnown)))
 		{
@@ -424,6 +588,87 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 		if (!FormationSupplyIds.Contains(Seed.FormationId))
 			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Versorgungszustand fuer Formation %s"),
 				*Seed.FormationId.ToString()));
+	}
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		const bool bHasFuelId = !Formation.Order.ReservedFuelResourceId.IsNone();
+		const bool bHasFuelQuantity = Formation.Order.ReservedFuelQuantity > 0;
+		const FMilStrategicResourceDefinition* ReservedResource = bHasFuelId
+			? Logistics.FindResource(Formation.Order.ReservedFuelResourceId) : nullptr;
+		const FMilStrategicFormationSupplyState* Supply = FindFormationSupply(Formation.Id);
+		const int64 ReservedQuantity = Supply && bHasFuelId
+			? FindAmount(Supply->Inventory.ReservedAmounts, Formation.Order.ReservedFuelResourceId) : 0;
+		if (Formation.Order.ReservedFuelQuantity < 0 || bHasFuelId != bHasFuelQuantity
+			|| (bHasFuelQuantity && (!ReservedResource
+				|| ReservedResource->Category != EMilStrategicResourceCategory::Fuel
+				|| ReservedQuantity < Formation.Order.ReservedFuelQuantity)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Marschtreibstoffreservierung: %s"),
+				*Formation.Id.ToString()));
+		}
+	}
+
+	TSet<FName> DemandIds;
+	TSet<FName> ExpectedDemandIds;
+	for (const FMilStrategicFormationSupplyState& Supply : FormationSupplyStates)
+	{
+		const FMilStrategicLogisticsProfileDefinition* Profile = Logistics.FindProfile(Supply.ProfileId);
+		if (!Profile || !Supply.Inventory.bAmountsKnown) continue;
+		for (const FMilStrategicLogisticsProfileEntry& Entry : Profile->Resources)
+		{
+			const int64 Available = FMath::Max<int64>(0,
+				FindAmount(Supply.Inventory.Amounts, Entry.ResourceId)
+				- FindAmount(Supply.Inventory.ReservedAmounts, Entry.ResourceId));
+			if (Available >= Entry.TargetQuantity) continue;
+			ExpectedDemandIds.Add(FName(*FString::Printf(TEXT("demand:%s:%s"),
+				*Supply.FormationId.ToString(), *Entry.ResourceId.ToString())));
+		}
+	}
+	for (const FMilStrategicSupplyDemandState& Demand : SupplyDemands)
+	{
+		const FMilStrategicFormationSupplyState* Supply = FindFormationSupply(Demand.FormationId);
+		const FMilStrategicLogisticsProfileDefinition* Profile = Supply
+			? Logistics.FindProfile(Supply->ProfileId) : nullptr;
+		const FMilStrategicLogisticsProfileEntry* Entry = Profile
+			? Profile->Resources.FindByPredicate([&Demand](const FMilStrategicLogisticsProfileEntry& Candidate)
+			{
+				return Candidate.ResourceId == Demand.ResourceId;
+			}) : nullptr;
+		const int64 Available = Supply ? FMath::Max<int64>(0,
+			FindAmount(Supply->Inventory.Amounts, Demand.ResourceId)
+			- FindAmount(Supply->Inventory.ReservedAmounts, Demand.ResourceId)) : 0;
+		const EMilStrategicSupplyLevel ExpectedLevel = Entry
+			? DetermineSupplyLevel(Available, *Entry) : EMilStrategicSupplyLevel::Unknown;
+		const double Severity = ExpectedLevel == EMilStrategicSupplyLevel::Depleted ? 0.4
+			: ExpectedLevel == EMilStrategicSupplyLevel::Critical ? 0.3
+			: ExpectedLevel == EMilStrategicSupplyLevel::Low ? 0.15 : 0.0;
+		const double ExpectedPriority = Supply ? FMath::Clamp(Supply->Priority + Severity, 0.0, 1.0) : 0.0;
+		int64 HourlyConsumption = Entry ? Entry->StationaryConsumptionPerHour : 0;
+		const FMilStrategicFormation* Formation = Supply ? FindFormation(Supply->FormationId) : nullptr;
+		if (Entry && Formation && Formation->Condition.Availability == EMilStrategicAvailability::Reserve)
+			HourlyConsumption = Entry->ReserveConsumptionPerHour;
+		else if (Entry && Formation && Formation->MovementState == EMilStrategicMovementState::Moving)
+			HourlyConsumption = Entry->MovingConsumptionPerHour;
+		const double ExpectedHours = HourlyConsumption > 0
+			? static_cast<double>(Available) / static_cast<double>(HourlyConsumption) : -1.0;
+		if (Demand.Id.IsNone() || DemandIds.Contains(Demand.Id) || !ExpectedDemandIds.Contains(Demand.Id)
+			|| !Supply || !Entry || Demand.RequiredQuantity != Entry->TargetQuantity - Available
+			|| Demand.RequiredQuantity <= 0 || Demand.Priority < 0.0 || Demand.Priority > 1.0
+			|| Demand.HoursOfSupply < -1.0 || Demand.UpdatedAt.GetTicks() <= 0
+			|| Demand.UpdatedAt != CurrentTime || Demand.SupplyLevel != ExpectedLevel
+			|| !FMath::IsNearlyEqual(Demand.Priority, ExpectedPriority)
+			|| !FMath::IsNearlyEqual(Demand.HoursOfSupply, ExpectedHours))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Versorgungsbedarf: %s"),
+				*Demand.Id.ToString()));
+		}
+		DemandIds.Add(Demand.Id);
+	}
+	for (FName ExpectedId : ExpectedDemandIds)
+	{
+		if (!DemandIds.Contains(ExpectedId))
+			OutErrors.Add(FString::Printf(TEXT("Fehlender strategischer Versorgungsbedarf: %s"),
+				*ExpectedId.ToString()));
 	}
 
 	TSet<FName> TransactionIds;
@@ -460,7 +705,9 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 			break;
 		case EMilStrategicResourceTransactionType::Consumption:
 			bTransitionValid = Transaction.NewQuantity < Transaction.PreviousQuantity
-				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
+				&& Transaction.NewReservedQuantity <= Transaction.PreviousReservedQuantity
+				&& Transaction.PreviousReservedQuantity - Transaction.NewReservedQuantity
+					<= Transaction.PreviousQuantity - Transaction.NewQuantity;
 			break;
 		default: break;
 		}
@@ -724,6 +971,18 @@ FString LexToString(EMilStrategicResourceCategory Category)
 	case EMilStrategicResourceCategory::Equipment: return TEXT("Ausruestung");
 	case EMilStrategicResourceCategory::Construction: return TEXT("Baumaterial");
 	case EMilStrategicResourceCategory::GeneralSupply: return TEXT("Versorgung");
+	default: return TEXT("Unbekannt");
+	}
+}
+
+FString LexToString(EMilStrategicSupplyLevel Level)
+{
+	switch (Level)
+	{
+	case EMilStrategicSupplyLevel::Sufficient: return TEXT("Ausreichend");
+	case EMilStrategicSupplyLevel::Low: return TEXT("Niedrig");
+	case EMilStrategicSupplyLevel::Critical: return TEXT("Kritisch");
+	case EMilStrategicSupplyLevel::Depleted: return TEXT("Erschoepft");
 	default: return TEXT("Unbekannt");
 	}
 }

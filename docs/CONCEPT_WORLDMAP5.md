@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M2 umgesetzt; WK5-M3 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M3 umgesetzt; WK5-M4 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -374,7 +374,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 |---|---|---|
 | **WK5-M1 Logistikvertrag und Migration – umgesetzt 2026-11-05** | Ressourcenpaket, stabile IDs, Mengenmodell, Paketbindung und verlustfreie Format-8→9-Migration | synthetisches Paket; unbekannt bleibt unbekannt; statische Definitionen fehlen im Save |
 | **WK5-M2 Bestände, Reservierungen und Bilanz – umgesetzt 2026-11-05** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
-| **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
+| **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung – umgesetzt 2026-11-05** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
 | **WK5-M4 Routen und Transportkapazität** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
 | **WK5-M5 Transporte und Störungen** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
 | **WK5-M6 Depots, Produktion und Reparatur** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
@@ -461,3 +461,23 @@ und der lückenlosen Revisionsfolge; negative Mengen, Überreservierung, doppelt
 manipulierte Endzustände werden abgelehnt. Format-8-Migrationen materialisieren ausschließlich die ausdrücklich
 fiktiven Paket-Seeds und keine erfundenen zusätzlichen Werte. Build, 2/2 WK5-Tests und 42/42 Weltkartentests sind
 grün. Keine Binärassets wurden geändert. Als Nächstes folgt WK5-M3 „Bedarf, Verbrauch und Versorgungswirkung“.
+
+### 22.3 WK5-M3 – Bedarf, Verbrauch und Versorgungswirkung
+
+Jedes Formationsinventar leitet aus seinem statischen Logistikprofil einen dynamischen Versorgungsstatus ab:
+Gesamtstufe, logistische Bereitschaft, Reichweite in Stunden und einzelne Bedarfe bis zur Sollmenge. Reservierte
+Mengen gelten nicht als frei verfügbar. Die abgeleiteten Bedarfe bleiben im Spielstand nachvollziehbar, werden
+nach jeder Bestandsänderung neu aufgebaut und vom strengen Validator gegen Profil und Inventar geprüft.
+
+Der Logistik-Zeitfortschritt verarbeitet höchstens einstündige Schritte und bucht Ruhe-, Reserve- oder
+Marschverbrauch als append-only Transaktion. Vor einem strategischen Marsch werden die profilabhängigen
+Stunden- und Streckenanteile des Treibstoffs für die gesamte gefundene Route atomar reserviert. Reicht der freie
+Bestand nicht, entsteht kein Auftrag. Während des Marsches wird aus der Reservierung verbraucht; bei Ankunft oder
+Blockade wird der ungenutzte Rest freigegeben. Andere Ressourcenmängel sind in WK5-M3 sichtbar, verändern aber
+noch keine Gefechtsbereitschaft.
+
+Die linke Verbandsauswahl zeigt Versorgungsstufe und logistische Bereitschaft; der vorhandene `+6 h`-Ablauf nutzt
+den logistikfähigen Zeitfortschritt. Beim Laden werden diese reinen Ableitungen aus den autoritativen Inventaren
+neu berechnet, sodass bestehende Format-9-Spielstände aus M1/M2 kompatibel bleiben. Build, 3/3 WK5-Tests,
+43/43 Weltkartentests und 323/323 reguläre `MilSim.`-Tests sind grün. Keine Binärassets wurden geändert. Als
+Nächstes folgt WK5-M4 „Routen und Transportkapazität“.

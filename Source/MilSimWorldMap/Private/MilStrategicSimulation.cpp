@@ -377,6 +377,7 @@ void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogi
 		State.Inventory.ChangedAt = CurrentTime;
 		State.Inventory.ChangeReason = TEXT("Aus Logistikpaket initialisiert");
 	}
+	RefreshSupplyDemands(Logistics);
 }
 
 bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
@@ -2076,6 +2077,67 @@ bool FMilWorldMapSession::IssueControlledMove(const FMilWorldMapDocument& Map,
 	return IssueMove(Map, FormationId, DestinationNodeId, Mode, OutError);
 }
 
+bool FMilWorldMapSession::IssueControlledMove(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+	FName FormationId, FName DestinationNodeId, EMilTransportMode Mode,
+	EMilStrategicControlMode RequestingMode, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	if (!CanControlFormation(Forces, FormationId, RequestingMode))
+		return Fail(TEXT("Akteurssteuerung oder Verfuegbarkeit erlaubt diesen Auftrag nicht"));
+	FMilStrategicFormation* Formation = FindFormation(FormationId);
+	FMilStrategicFormationSupplyState* Supply = FindFormationSupply(FormationId);
+	const FMilStrategicLogisticsProfileDefinition* Profile = Supply
+		? Logistics.FindProfile(Supply->ProfileId) : nullptr;
+	if (!Formation || !Supply || !Profile || !Supply->Inventory.bAmountsKnown)
+		return Fail(TEXT("Verband besitzt keinen bekannten strategischen Versorgungszustand"));
+	if (Formation->Order.ReservedFuelQuantity > 0)
+		return Fail(TEXT("Verband besitzt bereits eine Treibstoffreservierung fuer einen Marsch"));
+	FMilRouteRequest Request;
+	Request.FromNodeId = Formation->CurrentNodeId;
+	Request.ToNodeId = DestinationNodeId;
+	Request.AllowedModes.Add(Mode);
+	Request.bAllowModeChanges = false;
+	FMilRouteResult Route;
+	if (!Map.FindRoute(Request, InfrastructureStates, Route))
+		return Fail(TEXT("Keine passende strategische Route"));
+	const FMilStrategicLogisticsProfileEntry* FuelEntry = Profile->Resources.FindByPredicate(
+		[&Logistics](const FMilStrategicLogisticsProfileEntry& Entry)
+		{
+			const FMilStrategicResourceDefinition* Resource = Logistics.FindResource(Entry.ResourceId);
+			return Resource && Resource->Category == EMilStrategicResourceCategory::Fuel;
+		});
+	int64 RequiredFuel = 0;
+	if (FuelEntry)
+	{
+		const double TravelHours = Formation->SpeedKph > UE_DOUBLE_SMALL_NUMBER
+			? Route.LengthKm / Formation->SpeedKph : 0.0;
+		RequiredFuel = FMath::CeilToInt64(Route.LengthKm * FuelEntry->ConsumptionPerKilometer)
+			+ FMath::CeilToInt64(FMath::CeilToDouble(TravelHours)
+				* FuelEntry->MovingConsumptionPerHour);
+		if (RequiredFuel > 0 && !ReserveResource(Forces, Logistics, Formation->ActorId, RequestingMode,
+			EMilStrategicResourceContainerType::Formation, FormationId, FuelEntry->ResourceId,
+			RequiredFuel, TEXT("Treibstoff fuer strategischen Marsch reserviert"), OutError))
+		{
+			return false;
+		}
+	}
+	if (!IssueMove(Map, FormationId, DestinationNodeId, Mode, OutError))
+	{
+		if (FuelEntry && RequiredFuel > 0)
+		{
+			ReleaseResourceReservation(Forces, Logistics, Formation->ActorId, RequestingMode,
+				EMilStrategicResourceContainerType::Formation, FormationId, FuelEntry->ResourceId,
+				RequiredFuel, TEXT("Marschauftrag konnte nicht angelegt werden"));
+		}
+		return false;
+	}
+	Formation->Order.ReservedFuelResourceId = FuelEntry ? FuelEntry->ResourceId : NAME_None;
+	Formation->Order.ReservedFuelQuantity = RequiredFuel;
+	RefreshSupplyDemands(Logistics);
+	return true;
+}
+
 int32 FMilWorldMapSession::IssueTechnicalActorOrders(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, FName ActorId, const TArray<FName>& GoalNodeIds,
 	int32 MaximumOrders, int32 Seed)
@@ -2255,6 +2317,88 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map, double H
 	}
 }
 
+void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map,
+	const FMilStrategicLogisticsPackage& Logistics, double Hours)
+{
+	if (bPaused || Hours <= 0.0) return;
+
+	auto RouteProgressKm = [&Map](const FMilStrategicFormation& Formation)
+	{
+		double Progress = 0.0;
+		for (int32 Segment = 0; Segment < Formation.Order.SegmentIndex; ++Segment)
+		{
+			if (!Formation.Order.RouteNodeIds.IsValidIndex(Segment + 1)) break;
+			if (const FMilTransportLink* Link = FindLink(Map,
+				Formation.Order.RouteNodeIds[Segment], Formation.Order.RouteNodeIds[Segment + 1],
+				Formation.Order.Mode))
+			{
+				Progress += Link->LengthKm;
+			}
+		}
+		return Progress + FMath::Max(0.0, Formation.Order.SegmentProgressKm);
+	};
+
+	double RemainingHours = Hours;
+	while (RemainingHours > UE_DOUBLE_SMALL_NUMBER)
+	{
+		const double StepHours = FMath::Min(1.0, RemainingHours);
+		struct FMovementSnapshot
+		{
+			bool bWasMoving = false;
+			double RouteProgressKm = 0.0;
+		};
+		TMap<FName, FMovementSnapshot> Snapshots;
+		for (const FMilStrategicFormation& Formation : Formations)
+		{
+			FMovementSnapshot& Snapshot = Snapshots.Add(Formation.Id);
+			Snapshot.bWasMoving = Formation.MovementState == EMilStrategicMovementState::Moving
+				&& Formation.Order.IsValid();
+			Snapshot.RouteProgressKm = Snapshot.bWasMoving ? RouteProgressKm(Formation) : 0.0;
+		}
+
+		AdvanceHours(Map, StepHours);
+
+		for (FMilStrategicFormation& Formation : Formations)
+		{
+			const FMilStrategicFormationSupplyState* Supply = FindFormationSupply(Formation.Id);
+			const FMilStrategicLogisticsProfileDefinition* Profile = Supply
+				? Logistics.FindProfile(Supply->ProfileId) : nullptr;
+			const FMovementSnapshot* Snapshot = Snapshots.Find(Formation.Id);
+			if (!Supply || !Profile || !Supply->Inventory.bAmountsKnown || !Snapshot) continue;
+			const double DistanceKm = Snapshot->bWasMoving
+				? FMath::Max(0.0, RouteProgressKm(Formation) - Snapshot->RouteProgressKm) : 0.0;
+			for (const FMilStrategicLogisticsProfileEntry& Entry : Profile->Resources)
+			{
+				int64 HourlyRate = Entry.StationaryConsumptionPerHour;
+				if (Formation.Condition.Availability == EMilStrategicAvailability::Reserve)
+					HourlyRate = Entry.ReserveConsumptionPerHour;
+				else if (Snapshot->bWasMoving)
+					HourlyRate = Entry.MovingConsumptionPerHour;
+				int64 Requested = FMath::CeilToInt64(static_cast<double>(HourlyRate) * StepHours);
+				const FMilStrategicResourceDefinition* Resource = Logistics.FindResource(Entry.ResourceId);
+				const bool bFuel = Resource && Resource->Category == EMilStrategicResourceCategory::Fuel;
+				if (bFuel && Snapshot->bWasMoving && DistanceKm > UE_DOUBLE_SMALL_NUMBER)
+					Requested += FMath::CeilToInt64(DistanceKm * Entry.ConsumptionPerKilometer);
+				if (Requested <= 0) continue;
+				const bool bConsumeReserved = bFuel && Snapshot->bWasMoving
+					&& Formation.Order.ReservedFuelResourceId == Entry.ResourceId
+					&& Formation.Order.ReservedFuelQuantity > 0;
+				ConsumeFormationResource(Logistics, Formation.Id, Entry.ResourceId, Requested,
+					bConsumeReserved, Snapshot->bWasMoving
+						? TEXT("Verbrauch waehrend strategischem Marsch")
+						: TEXT("Strategischer Grundverbrauch"));
+			}
+			if (Snapshot->bWasMoving && Formation.MovementState != EMilStrategicMovementState::Moving)
+			{
+				ReleaseUnusedFormationFuel(Logistics, Formation.Id,
+					TEXT("Nicht benoetigter Marschtreibstoff freigegeben"));
+			}
+		}
+		RefreshSupplyDemands(Logistics);
+		RemainingHours -= StepHours;
+	}
+}
+
 const FMilControlArea* FMilWorldMapSession::FindControlAt(const FMilGeoCoordinate& Position) const
 {
 	for (int32 Index = ControlAreas.Num() - 1; Index >= 0; --Index)
@@ -2431,6 +2575,9 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 		return false;
 	}
 	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics)) return false;
+	// WK5-M3-Demanddaten sind reine Ableitungen. Dadurch bleiben bereits erzeugte
+	// Format-9-Sessions aus M1/M2 ohne erfundene Bestandsmigration ladbar.
+	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
 	TArray<FString> Errors;
 	if (!Candidate.Validate(Map, Forces, Politics, Logistics, Errors))
 	{

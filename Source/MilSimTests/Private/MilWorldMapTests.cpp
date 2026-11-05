@@ -2339,6 +2339,180 @@ bool FMilWorldMapStrategicInventoryTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicDemandConsumptionTest,
+	"MilSim.WorldMap.WK5.DemandConsumptionAndFuelMovement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicDemandConsumptionTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("politischer Slice initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+	const FName BlueActor = TEXT("actor:exercise:blue");
+	const FName BlueFormation = TEXT("formation:exercise:blue:111-battalion");
+	const FName LowFuelFormation = TEXT("formation:exercise:blue:112-battalion");
+	const FName Fuel = TEXT("resource:fuel");
+	const FName GeneralSupply = TEXT("resource:general-supply");
+	const FMilStrategicFormationSupplyState* InitialSupply = Session.FindFormationSupply(BlueFormation);
+	TestTrue(TEXT("M3 leitet Bedarfe aus den 80-Prozent-Seeds ab"), !Session.SupplyDemands.IsEmpty());
+	TestTrue(TEXT("Versorgungsstatus und Reichweite werden materialisiert"), InitialSupply
+		&& InitialSupply->SupplyLevel == EMilStrategicSupplyLevel::Sufficient
+		&& FMath::IsNearlyEqual(InitialSupply->LogisticalReadiness, 0.8, 0.001)
+		&& InitialSupply->EnduranceHours > 0.0);
+
+	const int64 FuelBeforeIdle = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel);
+	const int64 GeneralBeforeIdle = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, GeneralSupply);
+	Session.AdvanceHours(Map, Logistics, 2.0);
+	TestEqual(TEXT("zwei Stunden Stand verbrauchen exakt 160 Liter"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel), FuelBeforeIdle - 160);
+	TestEqual(TEXT("zwei Stunden Stand verbrauchen exakt 200 Versorgungseinheiten"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, GeneralSupply), GeneralBeforeIdle - 200);
+	TestTrue(TEXT("Grundverbrauch wird append-only gebucht"), Session.ResourceTransactions.ContainsByPredicate(
+		[](const FMilStrategicResourceTransaction& Transaction)
+		{
+			return Transaction.Type == EMilStrategicResourceTransactionType::Consumption;
+		}));
+
+	auto FindDirectDestination = [&Map, &Session](FName FormationId, FName& OutDestination,
+		EMilTransportMode& OutMode)
+	{
+		const FMilStrategicFormation* Formation = Session.FindFormation(FormationId);
+		if (!Formation) return false;
+		for (const FMilTransportLink& Link : Map.TransportLinks)
+		{
+			if (Link.FromNodeId == Formation->CurrentNodeId)
+			{
+				OutDestination = Link.ToNodeId;
+				OutMode = Link.Mode;
+				return true;
+			}
+			if (Link.ToNodeId == Formation->CurrentNodeId)
+			{
+				OutDestination = Link.FromNodeId;
+				OutMode = Link.Mode;
+				return true;
+			}
+		}
+		return false;
+	};
+
+	FName Destination;
+	EMilTransportMode Mode = EMilTransportMode::Road;
+	TestTrue(TEXT("Testformation besitzt eine direkte Verkehrsverbindung"),
+		FindDirectDestination(BlueFormation, Destination, Mode));
+	TestTrue(TEXT("ausreichender Testbestand wird autorisiert korrigiert"), Session.CorrectResourceAmount(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel, 5000000,
+		TEXT("M3 Reichweitentest vorbereitet"), &Error));
+	TestTrue(TEXT("separate Kraftstoffreserve wird vor dem Marsch angelegt"), Session.ReserveResource(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel, 123,
+		TEXT("M3 unabhaengige Testreserve"), &Error));
+	TestTrue(FString::Printf(TEXT("Marsch reserviert den berechneten Treibstoff: %s"), *Error),
+		Session.IssueControlledMove(Map, Forces, Logistics, BlueFormation, Destination, Mode,
+			EMilStrategicControlMode::Human, &Error));
+	const FMilStrategicFormation* Moving = Session.FindFormation(BlueFormation);
+	const int64 FuelBeforeMove = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel);
+	const int64 ReservedBeforeMove = Moving ? Moving->Order.ReservedFuelQuantity : 0;
+	TestTrue(TEXT("Marschauftrag traegt eine Kraftstoffreservierung"), Moving
+		&& Moving->MovementState == EMilStrategicMovementState::Moving
+		&& Moving->Order.ReservedFuelResourceId == Fuel && ReservedBeforeMove > 0);
+	Session.AdvanceHours(Map, Logistics, 1.0);
+	Moving = Session.FindFormation(BlueFormation);
+	TestTrue(TEXT("Marsch verbraucht Gesamtbestand und Reservierung"), Moving
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			BlueFormation, Fuel) < FuelBeforeMove
+		&& Moving->Order.ReservedFuelQuantity < ReservedBeforeMove);
+	const int64 TotalFuelAfterMove = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel);
+	const int64 AvailableFuelAfterMove = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel, true);
+	TestTrue(TEXT("Marschverbrauch und Restfreigabe lassen fremde Reservierung unangetastet"), Moving
+		&& TotalFuelAfterMove - AvailableFuelAfterMove == Moving->Order.ReservedFuelQuantity + 123);
+
+	FName RejectedDestination;
+	EMilTransportMode RejectedMode = EMilTransportMode::Road;
+	TestTrue(TEXT("Mangelformation besitzt eine direkte Verkehrsverbindung"),
+		FindDirectDestination(LowFuelFormation, RejectedDestination, RejectedMode));
+	TestTrue(TEXT("Mangellage wird explizit hergestellt"), Session.CorrectResourceAmount(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Formation, LowFuelFormation, Fuel, 1,
+		TEXT("M3 Treibstoffmangeltest"), &Error));
+	TestFalse(TEXT("Marsch ohne ausreichenden Treibstoff wird abgelehnt"), Session.IssueControlledMove(
+		Map, Forces, Logistics, LowFuelFormation, RejectedDestination, RejectedMode,
+		EMilStrategicControlMode::Human, &Error));
+	const FMilStrategicFormation* Rejected = Session.FindFormation(LowFuelFormation);
+	TestTrue(TEXT("abgelehnter Marsch hinterlaesst weder Auftrag noch Reservierung"), Rejected
+		&& Rejected->MovementState != EMilStrategicMovementState::Moving
+		&& Rejected->Order.ReservedFuelQuantity == 0);
+
+	TestTrue(TEXT("Versorgungsmangel wird autorisiert hergestellt"), Session.CorrectResourceAmount(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Formation, LowFuelFormation, GeneralSupply, 0,
+		TEXT("M3 Bedarfstest"), &Error));
+	const FMilStrategicSupplyDemandState* DepletedDemand = Session.SupplyDemands.FindByPredicate(
+		[LowFuelFormation, GeneralSupply](const FMilStrategicSupplyDemandState& Demand)
+		{
+			return Demand.FormationId == LowFuelFormation && Demand.ResourceId == GeneralSupply;
+		});
+	TestTrue(TEXT("Nullbestand erzeugt einen erschoepften Bedarf bis zur Sollmenge"), DepletedDemand
+		&& DepletedDemand->SupplyLevel == EMilStrategicSupplyLevel::Depleted
+		&& DepletedDemand->RequiredQuantity == 30000);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M3-Zustand und Buchungshistorie sind streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Session.Validate(Map, Forces, Politics, Logistics, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M3-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M3-Session besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics, Loaded, &Error));
+	FMilWorldMapSession PreM3Format9 = Session;
+	PreM3Format9.SupplyDemands.Reset();
+	for (FMilStrategicFormationSupplyState& Supply : PreM3Format9.FormationSupplyStates)
+	{
+		Supply.SupplyLevel = EMilStrategicSupplyLevel::Unknown;
+		Supply.LogisticalReadiness = 0.0;
+		Supply.EnduranceHours = -1.0;
+		Supply.SupplyStatusUpdatedAt = FDateTime();
+	}
+	FString PreM3Json;
+	TestTrue(TEXT("vor M3 erzeugter Format-9-Spielstand wird nachgebildet"),
+		PreM3Format9.ToJsonString(PreM3Json, &Error));
+	TestTrue(FString::Printf(TEXT("M1/M2-Format-9-Spielstand wird mit M3-Ableitungen geladen: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(PreM3Json, Map, Forces, Politics, Logistics, Loaded, &Error));
+	TestTrue(TEXT("M3-Ableitungen werden beim kompatiblen Laden rekonstruiert"),
+		!Loaded.SupplyDemands.IsEmpty() && Loaded.FormationSupplyStates[0].SupplyStatusUpdatedAt.GetTicks() > 0);
+	FMilWorldMapSession Broken = Session;
+	if (!Broken.SupplyDemands.IsEmpty()) ++Broken.SupplyDemands[0].RequiredQuantity;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierter abgeleiteter Bedarf wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

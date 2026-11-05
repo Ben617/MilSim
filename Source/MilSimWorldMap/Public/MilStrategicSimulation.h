@@ -83,6 +83,8 @@ struct MILSIMWORLDMAP_API FMilStrategicOrder
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SegmentIndex = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double SegmentProgressKm = 0.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime IssuedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ReservedFuelResourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 ReservedFuelQuantity = 0;
 
 	bool IsValid() const { return !DestinationNodeId.IsNone() && RouteNodeIds.Num() >= 2; }
 };
@@ -184,6 +186,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicStockpileState> StrategicStockpiles;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationSupplyState> FormationSupplyStates;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceTransaction> ResourceTransactions;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSupplyDemandState> SupplyDemands;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -235,6 +238,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
 		FName ContainerId, FName ResourceId, int64 NewQuantity, const FString& Reason,
 		FString* OutError = nullptr);
+	void RefreshSupplyDemands(const FMilStrategicLogisticsPackage& Logistics);
+	bool ConsumeFormationResource(const FMilStrategicLogisticsPackage& Logistics, FName FormationId,
+		FName ResourceId, int64 RequestedQuantity, bool bConsumeReserved, const FString& Reason);
+	void ReleaseUnusedFormationFuel(const FMilStrategicLogisticsPackage& Logistics, FName FormationId,
+		const FString& Reason);
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
 	FMilStrategicActorState* FindActorState(FName Id);
@@ -297,11 +305,16 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool IssueControlledMove(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		FName FormationId, FName DestinationNodeId, EMilTransportMode Mode,
 		EMilStrategicControlMode RequestingMode, FString* OutError = nullptr);
+	bool IssueControlledMove(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicLogisticsPackage& Logistics, FName FormationId, FName DestinationNodeId,
+		EMilTransportMode Mode, EMilStrategicControlMode RequestingMode, FString* OutError = nullptr);
 	int32 IssueTechnicalActorOrders(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		FName ActorId, const TArray<FName>& GoalNodeIds, int32 MaximumOrders, int32 Seed = 0);
 	bool IssueMove(const FMilWorldMapDocument& Map, FName FormationId, FName DestinationNodeId,
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
+	void AdvanceHours(const FMilWorldMapDocument& Map, const FMilStrategicLogisticsPackage& Logistics,
+		double Hours);
 	const FMilControlArea* FindControlAt(const FMilGeoCoordinate& Position) const;
 	TArray<const FMilTerritorialClaim*> FindClaimsAt(const FMilGeoCoordinate& Position) const;
 	bool MoveControlPoint(FName ControlAreaId, int32 PolygonIndex, int32 PointIndex,

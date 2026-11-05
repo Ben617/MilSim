@@ -672,9 +672,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		}
 		if (bLogisticsPackageLoaded) Session.InitializeLogisticsFromPackage(LogisticsPackage);
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M2: %d Lager, %d Formationsbestaende, %d Buchungen."),
+			? FString::Printf(TEXT("WK5-M3: %d Lager, %d Formationsbestaende, %d Bedarfe."),
 				Session.StrategicStockpiles.Num(), Session.FormationSupplyStates.Num(),
-				Session.ResourceTransactions.Num())
+				Session.SupplyDemands.Num())
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -841,8 +841,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 									const FMilStrategicActorDefinition* Actor = bForcePackageLoaded
 										? ForcePackage.FindActor(Formation->ActorId) : nullptr;
 									const FMilStrategicActorState* ActorState = Session.FindActorState(Formation->ActorId);
+									const FMilStrategicFormationSupplyState* Supply = bLogisticsPackageLoaded
+										? Session.FindFormationSupply(Formation->Id) : nullptr;
 									return FText::FromString(FString::Printf(
-										TEXT("%s  [%s]\nAkteur: %s (%s)\nOrg. Eltern: %s\nOperativ: %s\nBereitschaft: %s %.0f %%\nDatenstatus: %s\nKnoten: %s\nID: %s"),
+										TEXT("%s  [%s]\nAkteur: %s (%s)\nOrg. Eltern: %s\nOperativ: %s\nBereitschaft: %s %.0f %%\nVersorgung: %s%s\nDatenstatus: %s\nKnoten: %s\nID: %s"),
 										*Formation->DisplayName, *MilStrategicSymbolModifier(Formation->Echelon),
 										Actor ? *Actor->DisplayName : *Formation->ActorId.ToString(),
 										ActorState ? *LexToString(ActorState->ControlMode) : TEXT("-"),
@@ -852,6 +854,8 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 											? TEXT("organisatorisch") : *Formation->OperationalParentFormationId.ToString(),
 										Formation->Condition.bReadinessKnown ? TEXT("bekannt") : TEXT("unbekannt"),
 										Formation->Condition.Readiness * 100.0,
+										Supply ? *LexToString(Supply->SupplyLevel) : TEXT("nicht geladen"),
+										Supply ? *FString::Printf(TEXT(" (%.0f %%)"), Supply->LogisticalReadiness * 100.0) : TEXT(""),
 										*LexToString(Formation->Condition.DataQuality),
 										*Formation->CurrentNodeId.ToString(), *Formation->Id.ToString()));
 								}
@@ -1150,7 +1154,8 @@ void SMilWorldMap::ShiftExampleFront()
 
 void SMilWorldMap::AdvanceSixHours()
 {
-	Session.AdvanceHours(Document, 6.0);
+	if (bLogisticsPackageLoaded) Session.AdvanceHours(Document, LogisticsPackage, 6.0);
+	else Session.AdvanceHours(Document, 6.0);
 	RefreshMapView();
 	int32 Moving = 0;
 	int32 Blocked = 0;
@@ -1161,8 +1166,8 @@ void SMilWorldMap::AdvanceSixHours()
 		Blocked += Formation.MovementState == EMilStrategicMovementState::Blocked;
 		Arrived += Formation.MovementState == EMilStrategicMovementState::Arrived;
 	}
-	Status = FString::Printf(TEXT("WK-M7: %d Verbaende im Marsch, %d angehalten, %d angekommen; %d Ereignisse."),
-		Moving, Blocked, Arrived, Session.Events.Num());
+	Status = FString::Printf(TEXT("WK5-M3: %d Verbaende im Marsch, %d angehalten, %d angekommen; %d Bedarfe."),
+		Moving, Blocked, Arrived, Session.SupplyDemands.Num());
 }
 
 void SMilWorldMap::TogglePause()

@@ -35,6 +35,16 @@ enum class EMilStrategicResourceTransactionType : uint8
 	Consumption
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicSupplyLevel : uint8
+{
+	Unknown,
+	Sufficient,
+	Low,
+	Critical,
+	Depleted
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicResourceAmount
 {
@@ -187,7 +197,26 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationSupplyState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ProfileId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicSupplyLevel SupplyLevel = EMilStrategicSupplyLevel::Unknown;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double LogisticalReadiness = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double EnduranceHours = -1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime SupplyStatusUpdatedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicResourceInventoryState Inventory;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicSupplyDemandState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ResourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 RequiredQuantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicSupplyLevel SupplyLevel = EMilStrategicSupplyLevel::Unknown;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double HoursOfSupply = -1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime UpdatedAt;
 };
 
 USTRUCT(BlueprintType)
@@ -212,3 +241,4 @@ struct MILSIMWORLDMAP_API FMilStrategicResourceTransaction
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicResourceCategory Category);
+MILSIMWORLDMAP_API FString LexToString(EMilStrategicSupplyLevel Level);

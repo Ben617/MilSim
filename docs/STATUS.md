@@ -250,6 +250,17 @@ Buchungshistorie mit Transfer-Gegenkonto rekonstruiert jeden Endzustand und erke
 Manipulation oder fehlende Gegenbuchungen. Build, 2/2 WK5-Tests und 42/42 Weltkartentests sind grün. Keine
 Binärassets geändert. Nächster Schritt: WK5-M3 – Bedarf, Verbrauch und Versorgungswirkung.
 
+**WK5-M3 abgeschlossen 2026-11-05 – Bedarf, Verbrauch und Versorgungswirkung:** Die Session leitet für jedes
+Formationsinventar Versorgungsstufe, logistische Bereitschaft, Reichweite und auffüllbare Bedarfe aus dem
+zugewiesenen Profil ab. Der deterministische Zeitfortschritt bucht Ruhe-, Reserve- und Marschverbrauch in
+höchstens einstündigen Schritten. Ein kontrollierter Marsch reserviert vorab seinen profilabhängigen
+Stunden-/Streckentreibstoff, wird bei Mangel abgelehnt und gibt ungenutzte Mengen nach Ankunft oder Blockade
+frei. Die linke Verbandsansicht zeigt den Status; andere Mängel wirken noch nicht auf die Gefechtsbereitschaft.
+Bestehende Format-9-Spielstände aus M1/M2 bleiben ladbar, weil diese reinen Ableitungen aus den autoritativen
+Inventaren neu berechnet werden. Build, 3/3 WK5-Tests, 43/43 Weltkartentests und 323/323 reguläre
+`MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M4 – Routen und
+Transportkapazität.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

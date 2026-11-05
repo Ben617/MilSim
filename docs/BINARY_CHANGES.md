@@ -295,3 +295,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Inventarzustände, Befehlsgrenzen, `FMilStrategicResourceTransaction` und Validator gemeinsam
   übernehmen. Reservierte Menge nicht vom Gesamtbestand abziehen; Transfers müssen atomare Gegenbuchungen
   behalten. Keine Seeddefinition in die Session kopieren und keine Binärassets auswählen.
+
+## 2026-11-05 – WK5-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Bedarf, Verbrauch, Versorgungsstatus, Marschtreibstoffreservierung, UI-Text und Automationstest
+  sind reine C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** abgeleitete Bedarfe, Verbrauchsbuchungen, die Reservierungsfelder am Marschauftrag und den
+  logistikfähigen `AdvanceHours`-Pfad gemeinsam übernehmen. Treibstoff vor `IssueMove` reservieren, ausschließlich
+  aus der Marschreservierung verbrauchen und ungenutzte Mengen bei Ankunft oder Blockade freigeben. Keine
+  `.uasset`- oder `.umap`-Datei auswählen.
