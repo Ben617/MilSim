@@ -523,6 +523,7 @@ void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
 	AddIf(MilSimTags::Command_Repair, TEXT("Instandsetzen"));
 	AddIf(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"));
 	AddIf(MilSimTags::Command_Defuse, TEXT("Entschaerfen"));
+	AddIf(MilSimTags::Command_Extinguish, TEXT("Loeschen"));	// KA-M10
 	if (Available.HasTagExact(MilSimTags::Command_PlaceIED))
 	{
 		// Sprengfallen (Z-M6)

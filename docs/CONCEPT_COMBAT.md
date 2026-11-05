@@ -585,3 +585,87 @@ Feuerwechsel. Ohne Handgranaten entscheidet er, und genau das soll der Test zeig
 - Die Sicherungsposten stehen nur da: Sie schießen nicht auf Nachrückende und bemerken keinen
   Gegenangriff im Rücken. Das wäre der nächste Schritt, wenn es gebraucht wird.
 - Der Treppenfaktor unterscheidet nicht zwischen Auf- und Abstieg.
+
+### KA-M10: C6 Brand im Gebäude (2026-11-05)
+
+#### Bestand vor KA-M10
+
+Den Brand gibt es seit **H2-M6**: Ein Bauwerk hat eine Entzündlichkeit (`UMilStructureDefinition::Flammability`),
+brennt mit einer Intensität 0..1, wächst, nimmt Schaden bis zum Einsturz, die Besatzung nimmt Schaden und
+verlässt es ab `FireEvacuate` (0,3), eine Rauchwolke treibt mit dem Wind, und das Feuer greift mit dem Wind auf
+**Nachbargebäude** über (`FireSpreadRange` 20 m). Es fehlte der Brand **im** Gebäude: Ein Haus brannte als
+Ganzes, ein einzelner brennender Raum gab es nicht, und löschen konnte niemand.
+
+#### Ausbreitung über den Raumgraph
+
+`MilRoomFire.h/.cpp` (Core) mit `FMilRoomFireParams` (Projekteinstellungen > Game > MilSim > Combat) und der
+reinen Funktion `MilSim::RoomFire::Step`. Ein Gebäude mit Grundriss hat jetzt **Feuer und Rauch je Raum**
+(`FMilStructureState::RoomFire`, `RoomSmoke`); `Fire` des Gebäudes ist das **Mittel über die Räume** und steuert
+weiter Darstellung, Schaden am Gebäude und das Übergreifen auf Nachbargebäude.
+
+- `Ignite(Structure, Intensität, Raum)` zündet **einen Raum** an; ohne Raumangabe den Eingangsraum des
+  Erdgeschosses. Bauwerke ohne Grundriss brennen unverändert als Ganzes.
+- Je Schritt wächst das Feuer im Raum (`GrowthPerSecond` 0,06/s bei Entzündlichkeit 1) und erzeugt Rauch
+  (`SmokePerSecond` 0,5/s bei Vollbrand).
+- Es greift über Türen und Treppen (`FMilBuildingLayout::GetNeighbors`) auf Nachbarräume über:
+  `SpreadChancePerSecond` 0,25/s bei Vollbrand, mit der Entzündlichkeit skaliert. **Feuer steigt**:
+  `StairUpFactor` 2,0 nach oben, `StairDownFactor` 0,3 nach unten. In der Ebene wirkt der **Wind**
+  (`WindFactor` 1,5 bei vollem Wind, Windrichtung in den Gebäuderahmen zurückgedreht).
+- **Rauch im Treppenhaus:** Über jede Treppe steigt der Unterschied mit `StairSmokeRise` (0,8/s) nach oben –
+  nach unten nicht. Ohne Feuer zieht Rauch mit `SmokeFadePerSecond` (0,15/s) ab.
+- Entscheidungen laufen auf dem Stand **vor** dem Schritt, deterministisch aus `FRandomStream`.
+
+#### Räume werden unbenutzbar
+
+Ein Raum mit Feuer ab `BlockedFire` (0,3) oder Rauch ab `BlockedSmoke` (0,6) ist unbenutzbar. Das wirkt an drei
+Stellen:
+
+- `IsSlotUsable` gibt für Plätze in solchen Räumen `false` – sie werden beim Besetzen nicht vergeben und zählen
+  nicht als Deckungspunkt.
+- Die Besatzung leidet unter dem Feuer **in ihrem Raum** (nicht unter dem Mittel des Hauses) und räumt das
+  Gebäude, wenn ihr Raum unbenutzbar wird. Vorher verließen beim Erreichen von 0,3 **alle** gleichzeitig das
+  Haus, auch aus Räumen, in denen es nicht brannte.
+- Das Räumen Raum für Raum (KA-M9) **lässt brennende Räume aus**: Der Stoßtrupp zählt sie als erledigt und
+  rückt weiter (Log „Raum … brennt … übersprungen").
+
+#### Löschen durch Pioniere
+
+Neuer Befehl **`MilSim.Command.Extinguish` („Löschen")** auf dem Befehlsring, angeboten, sobald Pioniere dabei
+sind und irgendwo ein Gebäude brennt. `StartExtinguish` sucht das brennende Gebäude am Ziel (sonst das nächste
+brennende in 30 m), schickt die Pioniere zum nächsten Eingang und legt einen `FExtinguishTask` an.
+`UpdateExtinguish` lässt alle, die am Gebäude oder darin sind, mit `ExtinguishPerSecond` (0,06/s je Pionier)
+den **heißesten Raum** löschen; ist kein Raum mehr in Brand, endet der Auftrag und der Brand des Gebäudes ist
+aus. Als Löschfähigkeit genügt eine der drei Pionierfähigkeiten (`Fortify`, `Obstacle`, `Breaching`) – ein
+eigener Fähigkeitstag hätte in jedem Pionier-Data-Asset nachgetragen werden müssen (Editor-Schritt), und jede
+Pionierausbildung kann einen Brand bekämpfen.
+
+Daraus folgt eine Zahl, die man kennen muss: Ein Pionier nimmt 0,06/s, ein brennender Raum legt 0,06/s zu.
+**Drei Pioniere beherrschen also bis zu drei brennende Räume** – ein entwickelter Brand ist für einen Trupp
+verloren. Das ist beabsichtigt und im Test gemessen.
+
+#### Zahlen und Nachweise (KA-M10)
+
+| Nachweis | Test | Ergebnis |
+|---|---|---|
+| Ausbreitung, Wind, Rauch, Reproduzierbarkeit | `MilSim.Core.RoomFire.Spread` (neu) | Feuer wächst im Raum und erzeugt Rauch; Betonbau (Entzündlichkeit 0) bleibt auf einen Raum beschränkt; im Wohnhaus greift es über und steigt in die oberen Geschosse; Rauch steigt über die Treppe in den Raum darüber (ohne Feuer dort); mit dem Wind greift es weiter als dagegen (60 Läufe); gleicher Zufallsstrom → gleicher Brand |
+| Brand in der Welt, Räumen der Räume, Löschen | `MilSim.Game.Integration.BuildingFire` (neu) | Gruppe (9) besetzt ein Wohnhaus, ein Raum des Erdgeschosses brennt: nach 60 s **6 von 12 Räumen** in Brand, Feuer in den oberen Geschossen, Räume unbenutzbar, **7 von 9** noch im Haus (die anderen haben ihren Raum geräumt). Zweites Haus, früher Brand: Pioniertrupp (3) 40 m entfernt → **nach 23,3 s aus** (davon ~20 s Anmarsch), Haus steht. Das erste Haus brennt unterdessen in 8 Räumen weiter |
+| altes Verhalten unverändert | `MilSim.Game.Integration.Fire` | Scheune brennt, brennt aus, Nachbarscheune fängt im Wind Feuer, Betonbau nicht |
+
+Neue Abfragen: `GetRoomFire`, `GetRoomSmoke`, `NumBurningRooms`, `IsRoomUsable`, `IsExtinguishing`,
+`GetExtinguishWorkers`, `FireFightingAbilities`. Der Spielstand führt `RoomFire`/`RoomSmoke` mit (SL-M3).
+
+#### Platzhalter und Grenzen (KA-M10)
+
+- Alle elf Werte in `FMilRoomFireParams` sind **Platzhalter**.
+- Die **Darstellung** ist unverändert der Platzhalter aus H2-M6: ein Flammenkörper über dem Dach, dessen Größe
+  mit dem Brand des **ganzen** Gebäudes wächst. Welcher Raum brennt, ist im Spiel nicht zu sehen (nur im Log und
+  über die Abfragen). Eine Darstellung je Raum – auch in der Schnittansicht – wäre der nächste Schritt.
+- Rauch im Gebäude ist **keine Sichtsperre** für das Schießen: Er macht den Raum unbenutzbar, aber die
+  Rauchwolke der Sichtsperre (`UMilSmokeSubsystem`) hängt weiter am ganzen Gebäude.
+- Das Feuer greift **nicht** aus dem Fenster auf das Nachbargebäude über: Das Übergreifen zwischen Gebäuden
+  bleibt die Rechnung aus H2-M6 über den Abstand der Grundrisse.
+- Löschen ist eine Zahl je Pionier, kein Gerät: Wasser, Schläuche und Nachschub gibt es nicht.
+- Die Pioniere gehen zum **nächsten Eingang** und löschen von dort; sie bewegen sich nicht Raum für Raum zum
+  Brandherd und nehmen beim Löschen keinen Schaden.
+- Verteidiger, die aus einem brennenden Raum räumen, verlassen das **ganze** Gebäude; sie suchen sich keinen
+  freien Platz in einem kalten Raum.

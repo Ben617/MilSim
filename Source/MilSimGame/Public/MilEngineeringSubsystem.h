@@ -31,6 +31,10 @@ struct FMilStructureState
 	int32 StandingFloors = -1;
 	float Fire = 0.f;				// H2-M6: Brand 0 = keiner, bis 1 = Vollbrand
 	float FireSmokeTimer = 0.f;
+	// KA-M10: Brand je Raum des Grundrisses (0..1) und Rauch je Raum; leer, solange es im Gebaeude nicht brennt.
+	// `Fire` ist dann das Mittel ueber die Raeume (Darstellung, Schaden am Gebaeude, Ausbreitung auf Nachbarn).
+	TArray<float> RoomFire;
+	TArray<float> RoomSmoke;
 	int32 GetStandingFloors() const { return StandingFloors >= 0 ? StandingFloors : (Definition ? Definition->Floors : 0); }
 	bool IsRubble() const { return bDestroyed && Definition && Definition->Floors > 0; }
 };
@@ -268,9 +272,21 @@ public:
 	static constexpr float EnterSecondsWindow = 6.f;
 	// Brand (H2-M6): Entzuenden (Intensitaet 0..1), brennt?; Wachstum, Schaden am Gebaeude (Anteil der Lebenspunkte je Sekunde bei Vollbrand),
 	// an der Besatzung, Raeumen ab FireEvacuate, Ausbreitung auf Nachbarn (Abstand der Grundrisse, Wind), Rauchwolke
-	bool Ignite(int32 Structure, float Intensity = 0.2f);
+	// Room (KA-M10): Raum des Grundrisses, in dem es anfaengt (INDEX_NONE = Eingangsraum des Erdgeschosses)
+	bool Ignite(int32 Structure, float Intensity = 0.2f, int32 Room = INDEX_NONE);
 	bool IsBurning(int32 Structure) const { return Structures.IsValidIndex(Structure) && Structures[Structure].Fire > 0.f; }
 	int32 NumBurning() const { return Burning.Num(); }
+	// KA-M10 (C6): Brand und Rauch je Raum, Zahl der brennenden Raeume, Raum benutzbar? (Feuer/Rauch sperren ihn)
+	float GetRoomFire(int32 Structure, int32 Room) const;
+	float GetRoomSmoke(int32 Structure, int32 Room) const;
+	int32 NumBurningRooms(int32 Structure) const;
+	bool IsRoomUsable(int32 Structure, int32 Room) const;
+	// Loeschen durch Pioniere: Sie gehen in das Gebaeude und nehmen dem heissesten erreichbaren Raum das Feuer
+	bool StartExtinguish(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	bool IsExtinguishing(int32 Structure) const;
+	int32 GetExtinguishWorkers(int32 Structure) const;
+	// Faehigkeiten, die zum Loeschen genuegen (Pionierausbildung; ein eigener Faehigkeitstag waere ein Editor-Schritt)
+	static const FGameplayTagContainer& FireFightingAbilities();
 	static constexpr float FireGrowthPerSecond = 0.05f;
 	static constexpr float FireStructureDamagePerSecond = 0.015f;
 	static constexpr float FireOccupantDamagePerSecond = 5.f;
@@ -408,6 +424,12 @@ private:
 	bool BuildIndoorRoute(const FMilStructureState& Structure, const FVector& From, const FMilStructureSlot& Slot, TArray<FVector>& OutRoute) const;
 	void UpdateIndoorWalkers(float StepSeconds);
 	void UpdateFires();
+	void UpdateRoomFire(int32 Structure, float Dt, const FVector& WindDirection, float WindStrength);
+	void UpdateExtinguish();
+	// KA-M10: Loeschauftrag (Pioniere im Gebaeude); Room = Raum, an dem gerade geloescht wird
+	struct FExtinguishTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction;
+		int32 Room = INDEX_NONE; float WaitSeconds = 0.f; float Doused = 0.f; };
+	TArray<FExtinguishTask> ExtinguishTasks;
 	TArray<int32> Burning;
 	FRandomStream FireRandom = FRandomStream(4711);
 	TArray<FMilUnitId> IndoorWalkers;

@@ -607,6 +607,138 @@ bool FMilRoomFightTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// KA-M10 (C6): Brand im Gebaeude - ein Raum brennt, das Feuer greift auf Nachbarraeume ueber und steigt, die
+// Besatzung des brennenden Raumes raeumt ihn (nicht gleich das ganze Haus), brennende Raeume sind unbenutzbar,
+// und Pioniere loeschen auf Befehl. Vorher brannte ein Haus nur als Ganzes und niemand konnte loeschen.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildingFireTest, "MilSim.Game.Integration.BuildingFire",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBuildingFireTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		ClearMap(W);
+		const UMilStructureDefinition* House = LoadStructure(TEXT("DA_Building_House"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House) || !TestTrue(TEXT("Wohnhaus ist entzuendlich"), House->Flammability > 0.1f))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, -5000.f, 0.f);
+		const FTransform Transform(FRotator::ZeroRotator, Center + FVector(0.f, 0.f, House->GetTotalHeight() * 0.5f));
+		AMilStructureActor* Actor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+		Actor->Definition = House;
+		Actor->FinishSpawning(Transform);
+		const int32 Building = Actor->GetStructureIndex();
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FMilBuildingLayout& Layout = House->GetLayout();
+		// Eine Gruppe besetzt das Haus (Plaetze in allen Geschossen)
+		TArray<FMilUnitId> Squad;
+		Orgs->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_Squad"), FVector(-4200.f, -5000.f, 0.f), false), Squad);
+		Engineering->StartOccupy(Squad, Center, Blue);
+		for (int32 k = 0; k < 2400 && (Engineering->CountOccupants(Building) < Squad.Num() || Engineering->NumIndoorWalkers() > 0); ++k) { Simulation->RunStepsImmediately(1); }
+		const int32 Inside = Engineering->CountOccupants(Building);
+		if (!TestTrue(FString::Printf(TEXT("Gruppe im Haus (%d von %d)"), Inside, Squad.Num()), Inside >= 5))
+		{
+			return true;
+		}
+		// Es faengt in einem Raum des Erdgeschosses an
+		TestTrue(TEXT("Brand gelegt"), Engineering->Ignite(Building, 0.25f));
+		TestEqual(TEXT("ein Raum brennt, nicht das Haus"), Engineering->NumBurningRooms(Building), 1);
+		int32 FirstRoom = INDEX_NONE;
+		for (int32 r = 0; r < Layout.Rooms.Num(); ++r)
+		{
+			if (Engineering->GetRoomFire(Building, r) > 0.f) { FirstRoom = r; }
+		}
+		TestTrue(TEXT("der brennende Raum liegt im Erdgeschoss"), Layout.Rooms.IsValidIndex(FirstRoom) && Layout.Rooms[FirstRoom].Floor == 0);
+		// 60 s brennen lassen
+		int32 MaxRooms = 0;
+		bool bUpperFloor = false;
+		bool bBlocked = false;
+		for (int32 k = 0; k < 1200 && Engineering->IsBurning(Building); ++k)
+		{
+			Simulation->RunStepsImmediately(1);
+			MaxRooms = FMath::Max(MaxRooms, Engineering->NumBurningRooms(Building));
+			for (int32 r = 0; r < Layout.Rooms.Num(); ++r)
+			{
+				bUpperFloor |= Engineering->GetRoomFire(Building, r) > 0.f && Layout.Rooms[r].Floor > 0;
+				bBlocked |= !Engineering->IsRoomUsable(Building, r);
+			}
+		}
+		int32 StillInside = Engineering->CountOccupants(Building);
+		int32 Burning = Engineering->NumBurningRooms(Building);
+		AddInfo(FString::Printf(TEXT("Brand nach 60 s: %d brennende Raeume (hoechstens %d von %d), Brand des Hauses %.2f, noch %d von %d Soldaten im Haus"),
+			Burning, MaxRooms, Layout.Rooms.Num(), Engineering->GetStructures()[Building].Fire, StillInside, Inside));
+		TestTrue(FString::Printf(TEXT("Brand greift im Haus ueber (%d Raeume)"), MaxRooms), MaxRooms > 1);
+		TestTrue(TEXT("Feuer steigt in die oberen Geschosse"), bUpperFloor);
+		TestTrue(TEXT("brennende Raeume sind unbenutzbar"), bBlocked);
+		TestTrue(FString::Printf(TEXT("die Besatzung raeumt die brennenden Raeume (%d von %d noch im Haus)"), StillInside, Inside), StillInside < Inside);
+		// Loeschen: ein Pioniertrupp bekaempft den Brand. Zweites Haus 80 m weiter, damit das Feuer nicht
+		// uebergreift (Ausbreitung zwischen Gebaeuden bis 20 m Abstand, H2-M6).
+		const FVector SecondCenter(5000.f, -5000.f, 0.f);
+		const FTransform SecondTransform(FRotator::ZeroRotator, SecondCenter + FVector(0.f, 0.f, House->GetTotalHeight() * 0.5f));
+		AMilStructureActor* SecondActor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), SecondTransform);
+		SecondActor->Definition = House;
+		SecondActor->FinishSpawning(SecondTransform);
+		const int32 SecondBuilding = SecondActor->GetStructureIndex();
+		TArray<FMilUnitId> Engineers;
+		Orgs->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_TeamPioneer"), FVector(1000.f, -5000.f, 0.f), false), Engineers);
+		const bool bPioneers = Engineers.ContainsByPredicate([&](FMilUnitId U)
+		{
+			return W->GetSubsystem<UMilUnitSubsystem>()->HasAnyAbility(U, UMilEngineeringSubsystem::FireFightingAbilities());
+		});
+		if (!TestTrue(TEXT("Pioniere mit Loeschfaehigkeit vorhanden"), bPioneers))
+		{
+			return true;
+		}
+		// Frueher Brand: ein Raum brennt, die Pioniere kommen rechtzeitig
+		TestTrue(TEXT("zweites Haus brennt"), Engineering->Ignite(SecondBuilding, 0.25f));
+		FString Reason;
+		if (!TestTrue(FString::Printf(TEXT("Loeschen begonnen (%s)"), *Reason),
+			Engineering->StartExtinguish(Engineers, SecondCenter, Blue, &Reason)))
+		{
+			return true;
+		}
+		const float SecondBefore = Engineering->GetStructures()[SecondBuilding].Fire;
+		int32 Steps = 0;
+		for (; Steps < 4800 && Engineering->IsExtinguishing(SecondBuilding); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+		}
+		AddInfo(FString::Printf(TEXT("Loeschen (frueher Brand): %.1f s, Brand %.2f -> %.2f, %d Raeume brennen noch"), Steps / 20.f,
+			SecondBefore, Engineering->GetStructures()[SecondBuilding].Fire, Engineering->NumBurningRooms(SecondBuilding)));
+		TestFalse(TEXT("frueher Brand geloescht"), Engineering->IsBurning(SecondBuilding));
+		TestEqual(TEXT("kein Raum brennt mehr"), Engineering->NumBurningRooms(SecondBuilding), 0);
+		TestFalse(TEXT("zweites Haus steht noch"), Engineering->GetStructures()[SecondBuilding].bDestroyed);
+		// Das erste Haus ist unterdessen verloren: Es brennt weiter oder ist ausgebrannt. Gegen einen
+		// entwickelten Brand kommt ein Pioniertrupp nicht an (Wachstum je brennendem Raum gegen
+		// Loeschleistung je Pionier) - das ist beabsichtigt, nicht ein Fehler der Loeschrechnung.
+		AddInfo(FString::Printf(TEXT("erstes Haus nach dem Loescheinsatz: %d brennende Raeume, ausgebrannt %s"),
+			Engineering->NumBurningRooms(Building), Engineering->GetStructures()[Building].bDestroyed ? TEXT("ja") : TEXT("nein")));
+		TestTrue(TEXT("das erste Haus ist verloren (brennt weiter oder ausgebrannt)"),
+			Engineering->IsBurning(Building) || Engineering->GetStructures()[Building].bDestroyed);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 // H2-M6: Brand - Scheune brennt (Besatzung raeumt sie), brennt aus (Truemmer), die Nachbarscheune im Wind faengt Feuer; Betonbau entzuendet sich nicht
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFireTest, "MilSim.Game.Integration.Fire",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

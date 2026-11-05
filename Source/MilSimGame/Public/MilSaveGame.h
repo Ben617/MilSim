@@ -72,6 +72,9 @@ struct FMilSavedStructure
 	UPROPERTY(SaveGame) uint8 DamageStage = 0;
 	UPROPERTY(SaveGame) int32 StandingFloors = -1;
 	UPROPERTY(SaveGame) float Fire = 0.f;
+	// KA-M10: Brand und Rauch je Raum des Grundrisses (leer = brennt nicht bzw. Bauwerk ohne Grundriss)
+	UPROPERTY(SaveGame) TArray<float> RoomFire;
+	UPROPERTY(SaveGame) TArray<float> RoomSmoke;
 };
 
 // Geraeumte Gasse durch ein Minenfeld

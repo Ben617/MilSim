@@ -6,10 +6,11 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
 Stand: **2026-11-05, Kapitel KA Block KA-C in Arbeit** (Branch `korrekturen-ortschaft-wasser`): **KA-M8**
-(Waffenwirkung C1 bis C4: Batteriesalve, Vorhalt, Flugabwehr, Fallkurve) und **KA-M9** (C5 Raeumen Raum fuer
-Raum: Feuerkampf beim Eintritt, Sicherung geraeumter Raeume) sind umgesetzt und getestet, Stand in
-`docs/CONCEPT_COMBAT.md` §11. Offen in KA-C: **KA-M10** (C6 Brand im Gebaeude) und **KA-M11** (Abschluss,
-Lastfaelle, Tag `combat`). Davor abgeschlossen: Kapitel ST Strategie und Lagekarte (Tag `strategy`) sowie die
+(Waffenwirkung C1 bis C4: Batteriesalve, Vorhalt, Flugabwehr, Fallkurve), **KA-M9** (C5 Raeumen Raum fuer
+Raum: Feuerkampf beim Eintritt, Sicherung geraeumter Raeume) und **KA-M10** (C6 Brand im Gebaeude:
+Ausbreitung ueber den Raumgraph mit Wind, Rauch im Treppenhaus, Raeume unbenutzbar, Loeschen durch Pioniere
+mit neuem Befehl „Loeschen“) sind umgesetzt und getestet, Stand in `docs/CONCEPT_COMBAT.md` §11. Offen in
+KA-C: nur noch **KA-M11** (Abschluss, Lastfaelle, Tag `combat`); dazu der **Sichttest zum Brand**. Davor abgeschlossen: Kapitel ST Strategie und Lagekarte (Tag `strategy`) sowie die
 Bloecke KA-A und KA-B. Offen bleiben die Sichttests des Benutzers und der Editor-Schritt zu KA-M7.
 
 ### Kapitel ST abgeschlossen (ST-M1 bis ST-M9, 2026-11-05)

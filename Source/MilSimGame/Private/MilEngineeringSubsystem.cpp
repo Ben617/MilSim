@@ -11,6 +11,7 @@
 #include "MilWeaponCycle.h"
 #include "MilCommandSubsystem.h"
 #include "MilLogisticsSubsystem.h"
+#include "MilRoomFire.h"
 #include "MilSimSettings.h"
 #include "MilStructureActor.h"
 #include "MilVehicleDefinition.h"
@@ -138,6 +139,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 	{
 		UpdateBuildingOccupants();
 		UpdateFires();
+		UpdateExtinguish();	// KA-M10
 		UpdateClearing();
 		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
@@ -333,17 +335,84 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 	return Hit;
 }
 
-bool UMilEngineeringSubsystem::Ignite(int32 s, float Intensity)
+bool UMilEngineeringSubsystem::Ignite(int32 s, float Intensity, int32 Room)
 {
 	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed || !Structures[s].Definition || Structures[s].Fire > 0.f)
 	{
 		return false;
 	}
-	Structures[s].Fire = FMath::Clamp(Intensity, 0.01f, 1.f);
-	Structures[s].FireSmokeTimer = 0.f;
+	FMilStructureState& Structure = Structures[s];
+	const float Start = FMath::Clamp(Intensity, 0.01f, 1.f);
+	const FMilBuildingLayout& Layout = Structure.Definition->GetLayout();
+	Structure.RoomFire.Reset();
+	Structure.RoomSmoke.Reset();
+	if (!Layout.Rooms.IsEmpty())
+	{
+		// KA-M10: Es brennt in **einem Raum**, nicht im ganzen Haus. Ohne Vorgabe faengt es im Eingangsraum
+		// des Erdgeschosses an (dort schlaegt ein, dort wird gezuendet).
+		Structure.RoomFire.Init(0.f, Layout.Rooms.Num());
+		Structure.RoomSmoke.Init(0.f, Layout.Rooms.Num());
+		int32 StartRoom = Room;
+		if (!Layout.Rooms.IsValidIndex(StartRoom))
+		{
+			StartRoom = 0;
+			for (int32 r = 0; r < Layout.Rooms.Num(); ++r)
+			{
+				if (Layout.Rooms[r].Floor == 0 && Layout.IsEntranceRoom(r))
+				{
+					StartRoom = r;
+					break;
+				}
+			}
+		}
+		Structure.RoomFire[StartRoom] = Start;
+		Structure.Fire = MilSim::RoomFire::Intensity(Structure.RoomFire);
+		UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) in Raum %d (Geschoss %d)"), *Structure.Definition->DisplayName.ToString(), s,
+			StartRoom, Layout.Rooms[StartRoom].Floor);
+	}
+	else
+	{
+		Structure.Fire = Start;
+		UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) bei %s"), *Structure.Definition->DisplayName.ToString(), s, *Structure.Location.ToCompactString());
+	}
+	Structure.FireSmokeTimer = 0.f;
 	Burning.AddUnique(s);
-	UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) bei %s"), *Structures[s].Definition->DisplayName.ToString(), s, *Structures[s].Location.ToCompactString());
 	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateRoomFire(int32 s, float Dt, const FVector& WindDirection, float WindStrength)
+{
+	FMilStructureState& Structure = Structures[s];
+	// Der Grundriss liegt im Gebaeuderahmen (X nach vorn), der Wind in Weltkoordinaten - also zurueckdrehen
+	const FVector Local = FRotator(0.f, -Structure.Yaw, 0.f).RotateVector(WindDirection);
+	MilSim::RoomFire::Step(Structure.Definition->GetLayout(), GetDefault<UMilSimSettings>()->RoomFire,
+		Structure.Definition->Flammability, FVector2D(Local.X, Local.Y).GetSafeNormal(), WindStrength, Dt,
+		FireRandom, Structure.RoomFire, Structure.RoomSmoke);
+}
+
+float UMilEngineeringSubsystem::GetRoomFire(int32 s, int32 Room) const
+{
+	return Structures.IsValidIndex(s) && Structures[s].RoomFire.IsValidIndex(Room) ? Structures[s].RoomFire[Room] : 0.f;
+}
+
+float UMilEngineeringSubsystem::GetRoomSmoke(int32 s, int32 Room) const
+{
+	return Structures.IsValidIndex(s) && Structures[s].RoomSmoke.IsValidIndex(Room) ? Structures[s].RoomSmoke[Room] : 0.f;
+}
+
+int32 UMilEngineeringSubsystem::NumBurningRooms(int32 s) const
+{
+	return Structures.IsValidIndex(s) ? MilSim::RoomFire::BurningRooms(Structures[s].RoomFire) : 0;
+}
+
+bool UMilEngineeringSubsystem::IsRoomUsable(int32 s, int32 Room) const
+{
+	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed)
+	{
+		return false;
+	}
+	return MilSim::RoomFire::IsRoomUsable(GetDefault<UMilSimSettings>()->RoomFire, Structures[s].RoomFire,
+		Structures[s].RoomSmoke, Room);
 }
 
 void UMilEngineeringSubsystem::UpdateFires()
@@ -366,6 +435,8 @@ void UMilEngineeringSubsystem::UpdateFires()
 		if (Structure.bDestroyed || Structure.Fire <= 0.f)
 		{
 			Structure.Fire = 0.f;
+			Structure.RoomFire.Reset();
+			Structure.RoomSmoke.Reset();
 			Burning.Remove(s);
 			if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
 			{
@@ -373,14 +444,27 @@ void UMilEngineeringSubsystem::UpdateFires()
 			}
 			continue;
 		}
-		Structure.Fire = FMath::Min(1.f, Structure.Fire + FireGrowthPerSecond * Dt);
+		// KA-M10: Gebaeude mit Grundriss brennen Raum fuer Raum; `Fire` ist dann das Mittel ueber die Raeume
+		float Hottest = Structure.Fire;
+		if (!Structure.RoomFire.IsEmpty())
+		{
+			UpdateRoomFire(s, Dt, WindDirection, WindStrength);
+			Structure.Fire = MilSim::RoomFire::Intensity(Structure.RoomFire);
+			const int32 HottestRoom = MilSim::RoomFire::HottestRoom(Structure.RoomFire);
+			Hottest = Structure.RoomFire.IsValidIndex(HottestRoom) ? Structure.RoomFire[HottestRoom] : 0.f;
+		}
+		else
+		{
+			Structure.Fire = FMath::Min(1.f, Structure.Fire + FireGrowthPerSecond * Dt);
+			Hottest = Structure.Fire;
+		}
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
 		{
 			Actor->SetFireVisual(Structure.Fire);
 		}
 		// Rauch als Sichtsperre (Wolke treibt mit dem Wind)
 		Structure.FireSmokeTimer -= Dt;
-		if (Smoke && Structure.Fire >= FireEvacuate && Structure.FireSmokeTimer <= 0.f)
+		if (Smoke && Hottest >= FireEvacuate && Structure.FireSmokeTimer <= 0.f)
 		{
 			Structure.FireSmokeTimer = FireSmokeSeconds;
 			Smoke->AddCloud(Structure.Location + FVector(0.f, 0.f, Structure.Definition->GetTotalHeight()), Structure.Definition->HalfExtent.GetMax() * 1.5f);
@@ -394,8 +478,21 @@ void UMilEngineeringSubsystem::UpdateFires()
 			{
 				continue;
 			}
-			UnitSubsystem->ApplyDamage(Pair.Key, FireOccupantDamagePerSecond * Structure.Fire * Dt);
-			if (Structure.Fire >= FireEvacuate)
+			// KA-M10: Der Soldat leidet unter dem Feuer **in seinem Raum**, nicht unter dem Mittel des Hauses,
+			// und raeumt, wenn sein Raum unbenutzbar wird (Feuer oder dichter Rauch).
+			float Local = Structure.Fire;
+			bool bLeave = Structure.Fire >= FireEvacuate;
+			if (!Structure.RoomFire.IsEmpty() && Structure.Definition->GetSlots().IsValidIndex(Pair.Value.Slot))
+			{
+				const int32 Room = RoomOfSlot(*Structure.Definition, Structure.Definition->GetSlots()[Pair.Value.Slot]);
+				Local = Structure.RoomFire.IsValidIndex(Room) ? Structure.RoomFire[Room] : 0.f;
+				bLeave = Room != INDEX_NONE && !IsRoomUsable(s, Room);
+			}
+			if (Local > 0.f)
+			{
+				UnitSubsystem->ApplyDamage(Pair.Key, FireOccupantDamagePerSecond * Local * Dt);
+			}
+			if (bLeave)
 			{
 				Evacuate.Add(Pair.Key);
 			}
@@ -434,6 +531,8 @@ void UMilEngineeringSubsystem::UpdateFires()
 		{
 			UE_LOG(LogMilSim, Log, TEXT("Brand: %s (%d) ausgebrannt"), *Structure.Definition->DisplayName.ToString(), s);
 			Structure.Fire = 0.f;
+			Structure.RoomFire.Reset();
+			Structure.RoomSmoke.Reset();
 			Burning.Remove(s);
 			if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
 			{
@@ -444,6 +543,175 @@ void UMilEngineeringSubsystem::UpdateFires()
 		else
 		{
 			UpdateDamageStage(s);
+		}
+	}
+}
+
+const FGameplayTagContainer& UMilEngineeringSubsystem::FireFightingAbilities()
+{
+	// Loeschen ist Pionierarbeit. Es gibt keinen eigenen Faehigkeitstag dafuer: Ein neuer Tag muesste in jedem
+	// Pionier-Data-Asset nachgetragen werden (Editor-Schritt), und jede Pionierausbildung kann einen Brand
+	// bekaempfen. Darum genuegt eine der drei Pionierfaehigkeiten.
+	static const FGameplayTagContainer Abilities = []()
+	{
+		FGameplayTagContainer Container;
+		Container.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
+		Container.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Obstacle"), false));
+		Container.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Breaching"), false));
+		return Container;
+	}();
+	return Abilities;
+}
+
+bool UMilEngineeringSubsystem::IsExtinguishing(int32 Structure) const
+{
+	return ExtinguishTasks.ContainsByPredicate([Structure](const FExtinguishTask& T) { return T.Structure == Structure; });
+}
+
+int32 UMilEngineeringSubsystem::GetExtinguishWorkers(int32 Structure) const
+{
+	const FExtinguishTask* Task = ExtinguishTasks.FindByPredicate([Structure](const FExtinguishTask& T) { return T.Structure == Structure; });
+	return Task ? Task->Workers.Num() : 0;
+}
+
+bool UMilEngineeringSubsystem::StartExtinguish(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Loeschen: %s"), Reason); return false; };
+	// brennendes Gebaeude am Ziel, sonst das naechste brennende in 30 m
+	int32 s = FindBuildingAt(Location);
+	if (!Structures.IsValidIndex(s) || Structures[s].Fire <= 0.f)
+	{
+		s = INDEX_NONE;
+		double Best = FMath::Square(3000.0);
+		for (const int32 b : Burning)
+		{
+			const double Distance = FVector::DistSquared2D(Structures[b].Location, Location);
+			if (Distance < Best)
+			{
+				Best = Distance;
+				s = b;
+			}
+		}
+	}
+	if (s == INDEX_NONE)
+	{
+		return Fail(TEXT("kein brennendes Gebaeude am Ziel"));
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Workers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i) && UnitSubsystem->HasAnyAbility(Unit, FireFightingAbilities()))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	if (Workers.IsEmpty())
+	{
+		return Fail(TEXT("keine Pioniere zu Fuss"));
+	}
+	ExtinguishTasks.RemoveAll([s](const FExtinguishTask& T) { return T.Structure == s; });
+	FExtinguishTask& Task = ExtinguishTasks.AddDefaulted_GetRef();
+	Task.Structure = s;
+	Task.Workers = Workers;
+	Task.Faction = Faction;
+	FVector Centroid = Structures[s].Location;
+	Store.ComputeCentroid(Workers, Centroid);
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
+		Move.Units = Workers;
+		Move.TargetLocation = NearestEntrance(Structures[s], Centroid);
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Loeschen: %d Pioniere an %s (%d), %d Raeume brennen"), Workers.Num(),
+		*Structures[s].Definition->DisplayName.ToString(), s, NumBurningRooms(s));
+	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateExtinguish()
+{
+	if (ExtinguishTasks.IsEmpty())
+	{
+		return;
+	}
+	const FMilRoomFireParams& Params = GetDefault<UMilSimSettings>()->RoomFire;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (int32 t = ExtinguishTasks.Num() - 1; t >= 0; --t)
+	{
+		FExtinguishTask& Task = ExtinguishTasks[t];
+		if (!Structures.IsValidIndex(Task.Structure) || Structures[Task.Structure].bDestroyed || !Structures[Task.Structure].Definition)
+		{
+			ExtinguishTasks.RemoveAt(t);
+			continue;
+		}
+		FMilStructureState& Structure = Structures[Task.Structure];
+		Task.Workers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		if (Task.Workers.IsEmpty() || Structure.Fire <= 0.f)
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Loeschen %d beendet: %s (%.2f Feuer genommen)"), Task.Structure,
+				Structure.Fire <= 0.f ? TEXT("Brand aus") : TEXT("keine Pioniere mehr"), Task.Doused);
+			if (Structure.Fire <= 0.f)
+			{
+				Structure.RoomFire.Reset();
+				Structure.RoomSmoke.Reset();
+				Burning.Remove(Task.Structure);
+				if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+				{
+					Actor->SetFireVisual(0.f);
+				}
+			}
+			ExtinguishTasks.RemoveAt(t);
+			continue;
+		}
+		// Wer am Gebaeude bzw. darin ist, loescht; die anderen sind noch auf dem Weg
+		int32 AtWork = 0;
+		for (const FMilUnitId U : Task.Workers)
+		{
+			const int32 i = Store.IndexOf(U);
+			if (i == INDEX_NONE)
+			{
+				continue;
+			}
+			const FVector Location = Store.GetTransforms()[i].Location;
+			if (FVector::DistSquared2D(NearestEntrance(Structure, Location), Location) <= FMath::Square(EnterRange)
+				|| MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 300.f))
+			{
+				++AtWork;
+			}
+		}
+		Task.WaitSeconds += UpdateSeconds;
+		if (AtWork == 0)
+		{
+			if (Task.WaitSeconds > 180.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Loeschen %d aufgegeben (niemand am Gebaeude)"), Task.Structure);
+				ExtinguishTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		// Sie loeschen den heissesten Raum zuerst - der gibt das Feuer weiter
+		const float Work = Params.ExtinguishPerSecond * AtWork * UpdateSeconds;
+		if (!Structure.RoomFire.IsEmpty())
+		{
+			Task.Room = MilSim::RoomFire::HottestRoom(Structure.RoomFire);
+			if (Structure.RoomFire.IsValidIndex(Task.Room))
+			{
+				const float Before = Structure.RoomFire[Task.Room];
+				Structure.RoomFire[Task.Room] = FMath::Max(0.f, Before - Work);
+				Task.Doused += Before - Structure.RoomFire[Task.Room];
+			}
+			Structure.Fire = MilSim::RoomFire::Intensity(Structure.RoomFire);
+		}
+		else
+		{
+			const float Before = Structure.Fire;
+			Structure.Fire = FMath::Max(0.f, Before - Work);
+			Task.Doused += Before - Structure.Fire;
 		}
 	}
 }
@@ -2956,6 +3224,18 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 	{
 		return true;
 	}
+	// KA-M10: In einen brennenden oder verrauchten Raum geht niemand hinein - der Stosstrupp laesst ihn aus
+	if (!IsRoomUsable(Task.Structure, Room))
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: Raum %d brennt (%.2f) bzw. ist verraucht (%.2f) - uebersprungen"),
+			Task.Structure, Room, GetRoomFire(Task.Structure, Room), GetRoomSmoke(Task.Structure, Room));
+		++Task.RoomsCleared;
+		++Task.RoomStep;
+		Task.RoomSeconds = 0.f;
+		Task.bGrenadesThrown = false;
+		Task.bFireExchanged = false;
+		return false;
+	}
 	// Tueraufstellung: Angreifer stehen an der Tuer bzw. Treppe zum aktuellen Raum (bzw. im Raum, sobald er leer ist)
 	const FMilBuildingRoom& Target = Layout.Rooms[Room];
 	const int32 Via = Task.RoomVia[Task.RoomStep];
@@ -3150,6 +3430,16 @@ bool UMilEngineeringSubsystem::IsSlotUsable(const FMilStructureState& Structure,
 	if (Slot.Floor >= Structure.GetStandingFloors() && Structure.DamageStage >= 2)
 	{
 		return false; // eingestuerztes Geschoss bzw. Dach
+	}
+	// KA-M10: Der Raum hinter dem Platz brennt oder ist voller Rauch - dort haelt es niemand aus
+	if (!Structure.RoomFire.IsEmpty())
+	{
+		const int32 Room = RoomOfSlot(*Structure.Definition, Slot);
+		if (Room != INDEX_NONE && !MilSim::RoomFire::IsRoomUsable(GetDefault<UMilSimSettings>()->RoomFire,
+			Structure.RoomFire, Structure.RoomSmoke, Room))
+		{
+			return false;
+		}
 	}
 	// beschaedigt: jedes dritte Fenster verschuettet
 	return !(Structure.DamageStage >= 1 && Slot.Kind == EMilSlotKind::Window && SlotIndex % 3 == 2);
@@ -3427,6 +3717,8 @@ void UMilEngineeringSubsystem::CaptureState(TArray<FMilSavedStructure>& OutStruc
 		Saved.DamageStage = State.DamageStage;
 		Saved.StandingFloors = State.StandingFloors;
 		Saved.Fire = State.Fire;
+		Saved.RoomFire = State.RoomFire;	// KA-M10
+		Saved.RoomSmoke = State.RoomSmoke;
 	}
 	OutMinefields.Reset(Minefields.Num());
 	for (const FMilMinefieldState& Field : Minefields)
@@ -3531,6 +3823,8 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 		State.DamageStage = Saved.DamageStage;
 		State.StandingFloors = Saved.StandingFloors;
 		State.Fire = Saved.Fire;
+		State.RoomFire = Saved.RoomFire;	// KA-M10
+		State.RoomSmoke = Saved.RoomSmoke;
 		State.bDestroyed = Saved.bDestroyed;
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(State.Actor.Get()))
 		{

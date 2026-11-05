@@ -555,6 +555,15 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Entschaerfen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"));
 			continue;
 		}
+		// Loeschen (KA-M10): Pioniere gehen in das brennende Gebaeude
+		if (Pending.Request.CommandType == MilSimTags::Command_Extinguish)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FString ExtinguishReason;
+			const bool bStarted = Engineering && Engineering->StartExtinguish(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &ExtinguishReason);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Loeschen %s %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"), *ExtinguishReason);
+			continue;
+		}
 		// Minen verlegen (Z-M5): Ausrichtung aus der Vorschau, sonst vom Schwerpunkt zum Ziel
 		if (Pending.Request.CommandType == MilSimTags::Command_LayMines)
 		{
@@ -2419,6 +2428,13 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 		if (Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, EOD); }))
 		{
 			OutCommands.AddTag(MilSimTags::Command_Defuse);
+		}
+		// Loeschen (KA-M10): Pioniere dabei und irgendwo brennt ein Gebaeude
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			Engineering && Engineering->NumBurning() > 0
+			&& Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, UMilEngineeringSubsystem::FireFightingAbilities()); }))
+		{
+			OutCommands.AddTag(MilSimTags::Command_Extinguish);
 		}
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))

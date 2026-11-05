@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "MilCloseCombat.h"
 #include "MilRoomFight.h"
+#include "MilRoomFire.h"
 #include "MilSmoke.h"
 #include "MilAir.h"
 #include "MilSimSettings.generated.h"
@@ -63,6 +64,10 @@ public:
 	// Feuerkampf im Raum und Sicherung geraeumter Raeume (Kapitel KA, KA-M9), PLATZHALTER-Werte
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")
 	FMilRoomFightParams RoomFight;
+
+	// Brand im Gebaeude: Ausbreitung ueber den Raumgraph, Rauch, Loeschen (Kapitel KA, KA-M10), PLATZHALTER-Werte
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilRoomFireParams RoomFire;
 
 	// Trefferzonen und Koerperschutz (E-M2)
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")

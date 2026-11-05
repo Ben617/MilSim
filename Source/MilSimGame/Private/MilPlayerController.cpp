@@ -1666,6 +1666,10 @@ FString AMilPlayerController::GetArmedText() const
 	{
 		return TEXT("Entschaerfen");
 	}
+	if (ArmedCommand == MilSimTags::Command_Extinguish)
+	{
+		return TEXT("Loeschen");
+	}
 	if (ArmedCommand == MilSimTags::Command_ClearLane)
 	{
 		return TEXT("Gasse raeumen");
