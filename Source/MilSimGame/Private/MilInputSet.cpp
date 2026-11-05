@@ -63,6 +63,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->SpeedUp = MakeAction(Set, TEXT("IA_SpeedUp"), EInputActionValueType::Boolean);
 	Set->SpeedDown = MakeAction(Set, TEXT("IA_SpeedDown"), EInputActionValueType::Boolean);
 	Set->TogglePause = MakeAction(Set, TEXT("IA_TogglePause"), EInputActionValueType::Boolean);
+	Set->SituationMap = MakeAction(Set, TEXT("IA_SituationMap"), EInputActionValueType::Boolean);
 	Set->Mount = MakeAction(Set, TEXT("IA_Mount"), EInputActionValueType::Boolean);
 	Set->Dismount = MakeAction(Set, TEXT("IA_Dismount"), EInputActionValueType::Boolean);
 
@@ -116,6 +117,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->SpeedUp, EKeys::Add);
 	Map(Context, Set->SpeedDown, EKeys::Subtract);
 	Map(Context, Set->TogglePause, EKeys::P);
+	Map(Context, Set->SituationMap, EKeys::M);
 	Map(Context, Set->Mount, EKeys::I);
 	Map(Context, Set->Dismount, EKeys::K);
 

@@ -52,6 +52,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> SpeedUp;        // Bool:   Num + (Spieltempo hoeher)
 	UPROPERTY() TObjectPtr<UInputAction> SpeedDown;      // Bool:   Num - (Spieltempo niedriger)
 	UPROPERTY() TObjectPtr<UInputAction> TogglePause;    // Bool:   P (Pause ein/aus)
+	UPROPERTY() TObjectPtr<UInputAction> SituationMap;   // Bool:   M (Lagekarte ein/aus, ST-M6)
 	UPROPERTY() TObjectPtr<UInputAction> Mount;          // Bool:   I (Aufsitzen; Shift+I Sitz wechseln)
 	UPROPERTY() TObjectPtr<UInputAction> Dismount;       // Bool:   K (Absitzen/Aussteigen)
 

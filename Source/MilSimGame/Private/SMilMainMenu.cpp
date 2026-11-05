@@ -26,6 +26,7 @@
 #include "MilOrgTemplate.h"
 #include "MilScenarioSubsystem.h"
 #include "MilSimSettings.h"
+#include "MilStrategy.h"
 
 namespace
 {
@@ -98,6 +99,7 @@ void SMilMainMenu::Construct(const FArguments& InArgs)
 				+ SWidgetSwitcher::Slot()[BuildForces()]
 				+ SWidgetSwitcher::Slot()[BuildBuilder()]
 				+ SWidgetSwitcher::Slot()[BuildOptions()]
+				+ SWidgetSwitcher::Slot()[BuildStrategy()]
 				+ SWidgetSwitcher::Slot()[BuildLoad()]
 				+ SWidgetSwitcher::Slot()[BuildEditor()]
 			]
@@ -138,6 +140,10 @@ void SMilMainMenu::Show(EScreen Screen)
 					}, 420.f)
 			];
 		}
+	}
+	if (Screen == EScreen::Strategy)
+	{
+		RefreshStrategy();
 	}
 	if (Screen == EScreen::Forces)
 	{
@@ -1158,6 +1164,95 @@ TSharedRef<SWidget> SMilMainMenu::BuildOptions()
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Forces); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Strategie"), [this]() { Show(EScreen::Strategy); }, 200.f)]
+		];
+}
+
+// --------------------------------------------------------------------------------------------- Strategie
+
+// ST-M3: Der Angreifer waehlt seine Strategie, danach der Verteidiger. Der Spieler waehlt hier seine eigene;
+// die Gegenseite waehlt beim Aufbau des Gefechts nach ihrer Lage (UMilStrategySubsystem::SetupFromScenario),
+// und er erfaehrt ihre Wahl nicht - nur, was er aufklaert.
+void SMilMainMenu::RefreshStrategy()
+{
+	if (!StrategyBox.IsValid())
+	{
+		return;
+	}
+	StrategyBox->ClearChildren();
+	const EMilStrategyRole Role = MilSim::Scenario::StrategyRole(Setup, 0);
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+
+	TArray<const UMilStrategyDefinition*> Choices;
+	for (const TSoftObjectPtr<UMilStrategyDefinition>& Soft : Settings->Strategies)
+	{
+		if (const UMilStrategyDefinition* Definition = Soft.LoadSynchronous())
+		{
+			if (Definition->Role == Role)
+			{
+				Choices.Add(Definition);
+			}
+		}
+	}
+	Choices.Sort([](const UMilStrategyDefinition& A, const UMilStrategyDefinition& B) { return A.GetName() < B.GetName(); });
+
+	// Erster Eintrag: die KI waehlt auch fuer den Spieler (leerer Pfad in der Aufstellung)
+	StrategyBox->AddSlot().AutoHeight().Padding(0, 2)
+	[
+		Button(FString::Printf(TEXT("%sKeine Vorgabe (Fuehrung entscheidet nach der Lage)"),
+			Setup.Sides[0].Strategy.IsEmpty() ? TEXT("> ") : TEXT("   ")),
+			[this]() { Setup.Sides[0].Strategy.Reset(); RefreshStrategy(); }, 620.f)
+	];
+	for (const UMilStrategyDefinition* Definition : Choices)
+	{
+		const FString Path = Definition->GetPathName();
+		const bool bSelected = Setup.Sides[0].Strategy == Path;
+		StrategyBox->AddSlot().AutoHeight().Padding(0, 2)
+		[
+			Button(FString::Printf(TEXT("%s%s"), bSelected ? TEXT("> ") : TEXT("   "), *Definition->DisplayName.ToString()),
+				[this, Path]() { Setup.Sides[0].Strategy = Path; RefreshStrategy(); }, 620.f)
+		];
+		StrategyBox->AddSlot().AutoHeight().Padding(24, 0, 0, 6)
+		[
+			Label(Definition->Description.ToString(), DimColor)
+		];
+	}
+	if (Choices.IsEmpty())
+	{
+		StrategyBox->AddSlot().AutoHeight()
+		[
+			Label(TEXT("(keine Strategien eingetragen - Projekteinstellungen, MilSim: Strategies)"), DimColor)
+		];
+	}
+}
+
+TSharedRef<SWidget> SMilMainMenu::BuildStrategy()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[Title(TEXT("Strategie"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
+		[
+			SNew(STextBlock).Text_Lambda([this]()
+			{
+				const EMilStrategyRole Role = MilSim::Scenario::StrategyRole(Setup, 0);
+				return FText::FromString(Role == EMilStrategyRole::Attack
+					? TEXT("Du greifst an. Waehle deine Angriffsstrategie - sie legt Streifen, Schwerpunkt, Reserve und Ziele fest.")
+					: TEXT("Du verteidigst. Waehle deine Abwehrstrategie - sie legt Stellungen, Tiefe und Reserve fest."));
+			})
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
+		[
+			Label(TEXT("Die Gegenseite waehlt nach ihrer Lage; ihre Wahl erfaehrst du nicht. Die Fuehrungsmittel der "
+				"Strategie sind ein Vorschlag - auf der Lagekarte (M) kannst du sie verschieben."), DimColor)
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(StrategyBox, SVerticalBox)]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Options); }, 120.f)]
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Gefecht starten"), [this]() { StartBattle(Setup); }, 200.f)]
 		];
 }

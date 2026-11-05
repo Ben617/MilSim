@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "MilMinimap.h"
+#include "MilReportSubsystem.h"
+#include "MilSituationMap.h"
 #include "MilHUD.generated.h"
 
 // Canvas-HUD (PLATZHALTER-Optik): Auswahlrahmen und Markierung ausgewaehlter Einheiten.
@@ -51,6 +53,22 @@ public:
 	// Lage der Minimap im letzten Frame (Klicks im PlayerController)
 	const MilSim::Minimap::FLayout& GetMinimapLayout() const { return MinimapLayout; }
 
+	// --- Lagekarte (Kapitel ST, ST-M6) ---
+	// Vollbildkarte aus dem Untergrundbild der Minimap und den taktischen Zeichen. Das Spiel laeuft weiter
+	// (Pause bleibt P, Entscheidung des Benutzers zu Paragraph 9 Nr. 1). Der Zustand liegt hier, weil hier
+	// gezeichnet wird; die Eingaben kommen aus AMilPlayerController.
+	bool bSituationMapOpen = false;
+	MilSim::SituationMap::FView SituationView;
+	MilSim::SituationMap::ELevel SituationLevel = MilSim::SituationMap::ELevel::Platoon;
+
+	// Rand der Vollbildkarte in Pixeln (Platz fuer Kopf- und Fusszeile)
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float SituationMapMargin = 48.f;
+
+	// Abbildung und Zeichen des letzten Frames (Klicks im PlayerController)
+	const MilSim::Minimap::FLayout& GetSituationLayout() const { return SituationLayout; }
+	TConstArrayView<FMilSymbol> GetSituationSymbols() const { return SituationSymbols; }
+
 private:
 	void DrawSelectionBox();
 	void DrawSelectionMarkers();
@@ -62,11 +80,19 @@ private:
 	// Minimap: Hindernisse, eigene Einheiten/Fahrzeuge, bekannte Gegner (gesehen bzw. gehoert), Leuchtkugeln/Signale,
 	// Blickfeld der Kamera
 	void DrawMinimap();
-	void DrawMinimapCameraFootprint();
+	// Blickfeld der Kamera auf einer Karte (Minimap oder Lagekarte)
+	void DrawCameraFootprint(const MilSim::Minimap::FLayout& Layout);
+	// Ein taktisches Zeichen an einer Bildschirmstelle (gemeinsam fuer 3D-Ansicht und Lagekarte)
+	void DrawSymbol(const FVector2D& Screen, const FMilSymbol& Symbol, const FGameplayTag& PlayerFaction,
+		float Scale, bool bLabel);
 	// Meldungen der eigenen Fraktion (D-M6)
 	void DrawReports();
 	// Taktische Zeichen je Zoomstufe: eigene Verbaende blau (Rechteck), erkannte Gegner rot (Raute), Gattung im Zeichen, Groesse darueber
 	void DrawTacticalSymbols();
+	// Lagekarte (ST-M6): Gelaende, Zeichen je Ebene, Fuehrungsmittel, Raeume, Kamerarahmen
+	void DrawSituationMap();
 	MilSim::Minimap::FLayout MinimapLayout;
+	MilSim::Minimap::FLayout SituationLayout;
+	TArray<FMilSymbol> SituationSymbols;
 	TBitArray<> MinimapPixels;
 };

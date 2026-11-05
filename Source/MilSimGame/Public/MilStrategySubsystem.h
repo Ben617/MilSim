@@ -97,6 +97,11 @@ public:
 
 	// Takt der Lagebeurteilung (Vorgabe 10 s, Konzept Paragraph 6)
 	float AssessInterval = 10.f;
+
+	// Plaene beider Seiten aus der Aufstellung anlegen (ST-M3): **der Angreifer zuerst**, dann der
+	// Verteidiger - so, wie es das Konzept vorgibt. Wo die Aufstellung keine Strategie nennt, waehlt die KI
+	// selbst. Laeuft nach dem Szenarioaufbau von sich aus; `bForce` baut auch bestehende Plaene neu.
+	void SetupFromScenario(bool bForce = false);
 	// nur fuer Tests: Plan einer Seite direkt setzen (ohne Szenario). `SecondsSincePhase` stellt die Zeit
 	// seit der letzten erreichten Phase ein, die sonst im Tick waechst.
 	void SetPlanForTest(int32 Side, const FMilStrategyPlan& Plan, float SecondsSincePhase = 0.f);
@@ -113,6 +118,7 @@ private:
 	};
 	FSidePlan Sides[2];
 	bool bHasPlan[2] = { false, false };
+	bool bSetupDone = false;
 
 	UPROPERTY(Transient) TObjectPtr<UMilScenarioSubsystem> ScenarioSubsystem;
 	UPROPERTY(Transient) TObjectPtr<UMilOrganizationSubsystem> OrganizationSubsystem;

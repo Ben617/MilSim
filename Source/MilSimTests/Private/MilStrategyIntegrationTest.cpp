@@ -10,7 +10,9 @@
 #include "MilSimSettings.h"
 #include "MilStrategy.h"
 #include "MilStrategySubsystem.h"
+#include "MilTacticalProfile.h"
 #include "MilTestHelpers.h"
+#include "Misc/Paths.h"
 #include "MilUnitSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -463,6 +465,159 @@ bool FMilStrategyChoiceTest::RunTest(const FString& Parameters)
 		Settings->Strategies.Reset();
 		TestTrue(TEXT("Ohne Vorlagen keine Wahl"), Strategy->ChooseForAI(1, 1) == nullptr);
 		Settings->Strategies = Saved;
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));
+	return true;
+}
+
+// ST-M3/ST-M4: Die Aufstellung bringt die Strategien mit, der Angreifer waehlt zuerst; die Vorlagen des
+// Projekts stehen zur Wahl; der Plan rueckt mit den Phasenlinien vor und gibt die Reserve frei.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilStrategySetupTest, "MilSim.Game.Integration.StrategySetup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilStrategySetupTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStrategyIntegrationTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		// --- Die Vorlagen des Projekts sind eingetragen (Config, ST-M1) ---
+		UMilStrategySubsystem* Strategy = W->GetSubsystem<UMilStrategySubsystem>();
+		if (!Strategy)
+		{
+			AddError(TEXT("Strategie-Subsystem fehlt"));
+			return true;
+		}
+		const TArray<const UMilStrategyDefinition*> Attacks = Strategy->GetAvailable(EMilStrategyRole::Attack);
+		const TArray<const UMilStrategyDefinition*> Defences = Strategy->GetAvailable(EMilStrategyRole::Defend);
+		FString Names;
+		for (const UMilStrategyDefinition* Definition : Attacks)
+		{
+			Names += (Names.IsEmpty() ? TEXT("") : TEXT(", ")) + Definition->DisplayName.ToString();
+		}
+		for (const UMilStrategyDefinition* Definition : Defences)
+		{
+			Names += TEXT(", ") + Definition->DisplayName.ToString();
+		}
+		AddInfo(FString::Printf(TEXT("Strategien des Projekts: %d Angriff, %d Verteidigung (%s)"),
+			Attacks.Num(), Defences.Num(), *Names));
+		TestTrue(TEXT("Drei Angriffsstrategien im Projekt"), Attacks.Num() == 3);
+		TestTrue(TEXT("Drei Abwehrstrategien im Projekt"), Defences.Num() == 3);
+
+		// --- Aufstellung mit eigener Wahl fuer Blau, KI-Wahl fuer Rot ---
+		UMilMapInfo* Map = MakeTestMap();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		Setup.Sides[0].Forces = { Force(TEXT("DA_Org_Platoon"), 2), Force(TEXT("DA_Org_TankPlatoon"), 1) };
+		Setup.Sides[0].AIOrder = EMilScenarioAIOrder::Attack;
+		Setup.Sides[0].Strategy = TEXT("/Game/MilSim/Data/Strategies/DA_Strategy_Envelopment.DA_Strategy_Envelopment");
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Platoon"), 2) };
+		Setup.Sides[1].AIOrder = EMilScenarioAIOrder::Defend;
+		Setup.Sides[1].Strategy.Reset();	// die KI waehlt
+		Setup.Options.bPlacementPhase = false;
+		Setup.World.Seed = 4242;
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Aufbau (%s)"), *Error), Scenario->BuildScenario(Setup, *Map, &Error)))
+		{
+			return true;
+		}
+		// Die Rolle steht an einer Stelle fuer Menue und Subsystem
+		TestTrue(TEXT("Rolle aus der Aufstellung: Blau greift an"),
+			MilSim::Scenario::StrategyRole(Setup, 0) == EMilStrategyRole::Attack
+			&& Strategy->RoleOf(0) == EMilStrategyRole::Attack);
+
+		Strategy->SetupFromScenario(true);
+		const FMilStrategyPlan* Blue = Strategy->GetPlan(0);
+		const FMilStrategyPlan* Red = Strategy->GetPlan(1);
+		if (!Blue || !Red)
+		{
+			AddError(TEXT("nicht beide Seiten haben einen Plan"));
+			return true;
+		}
+		AddInfo(FString::Printf(TEXT("Aufstellung: Blau '%s' (%d Streifen), Rot '%s' (%d Streifen)"),
+			*FPaths::GetBaseFilename(Blue->Strategy), Blue->Lanes.Num(),
+			*FPaths::GetBaseFilename(Red->Strategy), Red->Lanes.Num()));
+		TestTrue(TEXT("Blau hat die gewaehlte Strategie (Umfassung)"), Blue->Strategy.Contains(TEXT("Envelopment")));
+		TestTrue(TEXT("Blau greift an"), Blue->Role == EMilStrategyRole::Attack);
+		TestTrue(TEXT("Umfassung: der Hauptstoss hat einen Zwischenpunkt"),
+			Blue->FindMainEffort() != nullptr && Blue->FindMainEffort()->bHasWaypoint);
+		TestTrue(TEXT("Rot hat eine Abwehrstrategie (von der KI gewaehlt)"), Red->Role == EMilStrategyRole::Defend);
+		TestTrue(TEXT("Rot hat eine der Vorlagen des Projekts"), Red->Strategy.Contains(TEXT("DA_Strategy_")));
+
+		// Reproduzierbar: dieselbe Aufstellung, dieselbe Wahl der KI
+		const FString RedChoice = Red->Strategy;
+		Strategy->SetupFromScenario(true);
+		TestTrue(TEXT("Dieselbe Aufstellung ergibt dieselbe KI-Wahl"), Strategy->GetPlan(1)->Strategy == RedChoice);
+
+		// Das taktische Profil der Strategie liegt an den Verbaenden (UT-M1)
+		const UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		const FMilStrategyPlan* Current = Strategy->GetPlan(0);
+		if (Orgs && Current && !Current->Assignments.IsEmpty())
+		{
+			const UMilTacticalProfile* Profile = Orgs->GetEffectiveProfile(Current->Assignments[0].Org);
+			TestTrue(TEXT("Verband hat ein taktisches Profil aus der Strategie"), Profile != nullptr);
+			if (Profile)
+			{
+				AddInfo(FString::Printf(TEXT("Profil des ersten Verbandes: %s"), *Profile->DisplayName.ToString()));
+			}
+		}
+
+		// --- ST-M4: Phasenfortschritt ---
+		// Plan von Hand mit einer Phasenlinie dicht vor dem Verband, damit der Fortschritt messbar ist.
+		FMilStrategyValues Values;
+		Values.Role = EMilStrategyRole::Attack;
+		Values.Lanes = 1;
+		Values.PhaseLines = 1;
+		Values.ReserveFraction = 0.5f;	// genug Verbaende fuer eine Reserve
+		FMilStrategyArea Area;
+		Area.Center = FVector2D(-6000.f, 0.f);
+		Area.HalfExtent = FVector2D(2500.f, 7000.f);
+		FMilStrategyPlan Phase = MilSim::Strategy::MakePlan(Values, Area, FVector2D(6000.f, 0.f));
+		TArray<FMilOrgId> Orgs0 = Scenario->GetSideOrgs(0);
+		TArray<float> Strengths;
+		for (int32 i = 0; i < Orgs0.Num(); ++i)
+		{
+			Strengths.Add(100.f - i);
+		}
+		MilSim::Strategy::AssignOrgs(Phase, Orgs0, Strengths);
+		TestTrue(TEXT("Eine Phasenlinie im Plan"), Phase.PhaseLinePoints.Num() == 2);
+		const int32 ReserveCount = Phase.Assignments.FilterByPredicate(
+			[](const FMilStrategyAssignment& A) { return A.Task == EMilStrategyTask::Reserve; }).Num();
+		AddInfo(FString::Printf(TEXT("Phasenplan: %d Verbaende, davon %d Reserve"), Phase.Assignments.Num(), ReserveCount));
+
+		// Die Phasenlinie liegt vor dem Verband: noch nicht erreicht
+		Strategy->SetPlanForTest(0, Phase);
+		Strategy->UpdatePhase(0);
+		TestTrue(TEXT("Phasenlinie noch nicht erreicht"), Strategy->GetPlan(0)->Phase == 0);
+
+		// Jetzt die Linie hinter den Verband legen (so, als haette er sie ueberschritten)
+		FMilStrategyPlan Reached = Phase;
+		Reached.PhaseLinePoints[0] = FVector2D(-20000.f, -7000.f);
+		Reached.PhaseLinePoints[1] = FVector2D(-20000.f, 7000.f);
+		Strategy->SetPlanForTest(0, Reached, 99.f);
+		Strategy->UpdatePhase(0);
+		const FMilStrategyPlan* After = Strategy->GetPlan(0);
+		TestTrue(TEXT("Phase erreicht"), After->Phase == 1);
+		if (ReserveCount > 0)
+		{
+			TestFalse(TEXT("Reserve ist frei (keine zurueckgehaltenen Verbaende mehr)"),
+				After->Assignments.ContainsByPredicate([](const FMilStrategyAssignment& A)
+					{ return A.Task == EMilStrategyTask::Reserve; }));
+		}
+		// Keine zweite Phase (es gab nur eine Linie)
+		Strategy->UpdatePhase(0);
+		TestTrue(TEXT("Keine weitere Phase ohne weitere Linie"), Strategy->GetPlan(0)->Phase == 1);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));

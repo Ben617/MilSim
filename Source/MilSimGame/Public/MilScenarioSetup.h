@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilIds.h"
+#include "MilStrategy.h"
 #include "MilWorldGenerator.h"
 #include "MilScenarioSetup.generated.h"
 
@@ -134,6 +135,11 @@ struct MILSIMGAME_API FMilScenarioSide
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	EMilScenarioAIOrder AIOrder = EMilScenarioAIOrder::None;
+
+	// Strategie dieser Seite (Kapitel ST, ST-M3): Pfad eines UMilStrategyDefinition. Leer = die KI waehlt
+	// nach ihrer Lage (gewichtet, reproduzierbar aus dem Startwert der Aufstellung).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FString Strategy;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	TArray<FMilScenarioForce> Forces;
@@ -302,6 +308,11 @@ namespace MilSim::Scenario
 {
 	// Generatorparameter aus den Menueeinstellungen und den Projekteinstellungen (W-M8)
 	MILSIMGAME_API FMilWorldGenParams MakeGenParams(const FMilWorldGenSetup& Setup);
+
+	// Rolle einer Seite fuer die Strategiewahl (Kapitel ST, ST-M3): Angreifer ist, wer den Auftrag Angriff
+	// hat - und der Spieler ohne KI-Auftrag, wenn die Gegenseite verteidigt. Eine Stelle fuer Menue und
+	// Strategie-Subsystem, damit sie nicht auseinanderlaufen.
+	MILSIMGAME_API EMilStrategyRole StrategyRole(const FMilScenarioSetup& Setup, int32 Side);
 
 	// JSON (FJsonObjectConverter): Aufstellung bzw. eigene Gliederung speichern/laden
 	MILSIMGAME_API bool ToJson(const FMilScenarioSetup& Setup, FString& OutJson);

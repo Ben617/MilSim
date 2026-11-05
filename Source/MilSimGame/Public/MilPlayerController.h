@@ -170,6 +170,11 @@ public:
 	FMilUnitId GetChosenFireUnit() const { return ChosenFireUnit; }
 	FMilVehicleId GetChosenFireVehicle() const { return ChosenFireVehicle; }
 
+	// Lagekarte (Kapitel ST, ST-M6): Vollbildkarte ein/aus (Taste M, Esc schliesst). Das Spiel laeuft weiter;
+	// anhalten bleibt P. Der Zustand liegt im HUD, weil dort gezeichnet wird.
+	void ToggleSituationMap();
+	bool IsSituationMapOpen() const;
+
 	// Spieltempo (Stufen aus UMilSimSettings::TimeScalePresets); Pause merkt sich das vorherige Tempo
 	void SetSimulationSpeed(float TimeScale);
 	void StepSimulationSpeed(int32 Direction);
@@ -220,6 +225,15 @@ private:
 	void OnSpeedUp(const FInputActionValue& Value) { StepSimulationSpeed(1); }
 	void OnSpeedDown(const FInputActionValue& Value) { StepSimulationSpeed(-1); }
 	void OnTogglePause(const FInputActionValue& Value) { ToggleSimulationPause(); }
+	void OnToggleSituationMap(const FInputActionValue& Value) { ToggleSituationMap(); }
+	// Klick auf der Lagekarte: Zeichen waehlt den Verband, Doppelklick springt mit der Kamera dorthin.
+	// true = der Klick gehoerte der Karte (die 3D-Auswahl bleibt unberuehrt).
+	bool HandleSituationMapClick(const FVector2D& Screen);
+	// Lagekarte verschieben/zoomen, solange sie offen ist; true = die Eingabe gehoerte der Karte
+	bool SituationMapPan(const FVector2D& Axis);
+	bool SituationMapZoom(float Steps);
+	class AMilHUD* GetMilHUD() const;
+	FMilDoubleTapDetector SituationDoubleClick;
 	float SpeedBeforePause = 1.f;
 	// Befehl ohne Ziel an die Auswahl (Halten, Beobachten, Rueckzug)
 	void SubmitSelectionOrder(const FGameplayTag& Type);

@@ -49,7 +49,7 @@ public:
 
 private:
 	FOnBack OnBack;
-	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Load, Editor };
+	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Strategy, Load, Editor };
 	void Show(EScreen Screen);
 
 	TSharedRef<SWidget> BuildStart();
@@ -62,6 +62,9 @@ private:
 	TSharedRef<SWidget> BuildSide(int32 Side);
 	TSharedRef<SWidget> BuildBuilder();
 	TSharedRef<SWidget> BuildOptions();
+	// Strategiewahl (Kapitel ST, ST-M3): eigener Schritt nach den Kraeften und vor dem Start
+	TSharedRef<SWidget> BuildStrategy();
+	void RefreshStrategy();
 	TSharedRef<SWidget> BuildLoad();
 	// Karteneditor (W-M9): erzeugte Welt ansehen und mit den Werkzeugen aus W-M4 veraendern
 	TSharedRef<SWidget> BuildEditor();
@@ -113,6 +116,9 @@ private:
 	TSharedPtr<SListView<TSharedPtr<FMilMenuEntry>>> BuilderList;
 	TArray<TSharedPtr<FMilMenuEntry>> BuilderEntries;
 	TSharedPtr<SVerticalBox> BuilderChildren;
+
+	// Strategiewahl (ST-M3)
+	TSharedPtr<SVerticalBox> StrategyBox;
 
 	// Laden/Speichern
 	TSharedPtr<SVerticalBox> LoadBox;

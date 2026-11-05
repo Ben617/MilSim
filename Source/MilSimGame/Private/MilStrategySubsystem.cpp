@@ -31,23 +31,7 @@ EMilStrategyRole UMilStrategySubsystem::RoleOf(int32 Side) const
 	{
 		return EMilStrategyRole::Defend;
 	}
-	const FMilScenarioSetup& Setup = ScenarioSubsystem->GetSetup();
-	if (!Setup.Sides.IsValidIndex(Side))
-	{
-		return EMilStrategyRole::Defend;
-	}
-	// Der Spieler ohne KI-Auftrag gilt als Angreifer, wenn die Gegenseite verteidigt - sonst verteidigt er.
-	if (Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::Attack)
-	{
-		return EMilStrategyRole::Attack;
-	}
-	const int32 Other = 1 - Side;
-	if (Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::None && Setup.Sides.IsValidIndex(Other)
-		&& Setup.Sides[Other].AIOrder == EMilScenarioAIOrder::Defend)
-	{
-		return EMilStrategyRole::Attack;
-	}
-	return EMilStrategyRole::Defend;
+	return MilSim::Scenario::StrategyRole(ScenarioSubsystem->GetSetup(), Side);
 }
 
 TArray<const UMilStrategyDefinition*> UMilStrategySubsystem::GetAvailable(TOptional<EMilStrategyRole> Role) const
@@ -802,9 +786,60 @@ void UMilStrategySubsystem::EvaluateStrategy(int32 Side)
 	}
 }
 
+void UMilStrategySubsystem::SetupFromScenario(bool bForce)
+{
+	if (!ScenarioSubsystem || !ScenarioSubsystem->IsBuilt())
+	{
+		return;
+	}
+	const FMilScenarioSetup& Setup = ScenarioSubsystem->GetSetup();
+	if (Setup.Sides.Num() < 2)
+	{
+		return;
+	}
+	// Reihenfolge: zuerst der Angreifer, dann der Verteidiger. Der Verteidiger erfaehrt die Wahl des
+	// Angreifers nicht - er waehlt gegen das, was er von der Aufstellung sieht (Kraefteverhaeltnis, Zeit).
+	int32 Order[2] = { 0, 1 };
+	if (RoleOf(1) == EMilStrategyRole::Attack && RoleOf(0) != EMilStrategyRole::Attack)
+	{
+		Order[0] = 1;
+		Order[1] = 0;
+	}
+	for (const int32 Side : Order)
+	{
+		if (bHasPlan[Side] && !bForce)
+		{
+			continue;
+		}
+		FString Error;
+		const FString& Chosen = Setup.Sides[Side].Strategy;
+		if (!Chosen.IsEmpty())
+		{
+			if (!SetStrategy(Side, Chosen, &Error))
+			{
+				UE_LOG(LogMilSimOrg, Warning, TEXT("Strategie der Seite %d nicht gesetzt: %s"), Side, *Error);
+			}
+			continue;
+		}
+		// Keine Wahl in der Aufstellung: die KI waehlt. Startwert aus der Aufstellung, damit dieselbe
+		// Aufstellung dieselbe Wahl ergibt (reproduzierbar); je Seite verschoben, damit nicht beide gleich.
+		const int32 Seed = Setup.World.Seed * 31 + Side * 7919;
+		if (!ChooseAndSetForAI(Side, Seed))
+		{
+			UE_LOG(LogMilSimOrg, Verbose, TEXT("Seite %d ohne Strategie (keine Vorlagen eingetragen)"), Side);
+		}
+	}
+	bSetupDone = true;
+}
+
 void UMilStrategySubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	// Nach dem Szenarioaufbau die Plaene einmal anlegen (auch nach dem Laden eines Spielstandes)
+	if (!bSetupDone && ScenarioSubsystem && ScenarioSubsystem->IsBuilt())
+	{
+		SetupFromScenario();
+	}
 	if (DeltaTime <= 0.f)
 	{
 		return;	// Platzierungsphase bzw. Pause: keine Beurteilung

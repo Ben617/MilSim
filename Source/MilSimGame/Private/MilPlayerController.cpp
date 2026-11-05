@@ -48,6 +48,7 @@
 #include "MilSimLog.h"
 #include "MilHUD.h"
 #include "MilMinimapSubsystem.h"
+#include "MilSituationMap.h"
 
 AMilPlayerController::AMilPlayerController()
 {
@@ -117,6 +118,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->SpeedUp, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedUp);
 	Input->BindAction(InputSet->SpeedDown, ETriggerEvent::Started, this, &AMilPlayerController::OnSpeedDown);
 	Input->BindAction(InputSet->TogglePause, ETriggerEvent::Started, this, &AMilPlayerController::OnTogglePause);
+	Input->BindAction(InputSet->SituationMap, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleSituationMap);
 	Input->BindAction(InputSet->Mount, ETriggerEvent::Started, this, &AMilPlayerController::OnMount);
 	Input->BindAction(InputSet->Dismount, ETriggerEvent::Started, this, &AMilPlayerController::OnDismount);
 	Input->BindAction(InputSet->SelectChildLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectChildLevel);
@@ -155,6 +157,11 @@ AMilRtsCameraPawn* AMilPlayerController::GetCameraPawn() const
 
 void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 {
+	// Lagekarte (ST-M6): WASD verschiebt den Kartenausschnitt, nicht die Kamera
+	if (SituationMapPan(Value.Get<FVector2D>()))
+	{
+		return;
+	}
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
 	{
 		CameraPawn->AddPanInput(Value.Get<FVector2D>(), IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift));
@@ -163,6 +170,11 @@ void AMilPlayerController::OnCameraPan(const FInputActionValue& Value)
 
 void AMilPlayerController::OnCameraZoom(const FInputActionValue& Value)
 {
+	// Lagekarte (ST-M6): Mausrad zoomt die Karte, nicht die Kamera
+	if (SituationMapZoom(Value.Get<float>()))
+	{
+		return;
+	}
 	// Steuerungsmittel (D-M1): Strg + Mausrad aendert Breite bzw. Radius
 	if (ArmedCommand == MilSimTags::Command_DrawMeasure && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
 	{
@@ -281,6 +293,11 @@ void AMilPlayerController::OnSelectStarted(const FInputActionValue& Value)
 {
 	float MouseX, MouseY;
 	FVector MapPoint;
+	// Lagekarte (ST-M6) liegt ueber allem: der Klick gehoert ihr
+	if (GetMousePosition(MouseX, MouseY) && HandleSituationMapClick(FVector2D(MouseX, MouseY)))
+	{
+		return;
+	}
 	if (GetMousePosition(MouseX, MouseY) && GetMinimapWorldAt(FVector2D(MouseX, MouseY), MapPoint))
 	{
 		// Minimap: Kamera an den Ort, keine Auswahl
@@ -361,13 +378,147 @@ void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 	}
 }
 
+// --- Lagekarte (Kapitel ST, ST-M6) ---
+
+AMilHUD* AMilPlayerController::GetMilHUD() const
+{
+	return Cast<AMilHUD>(GetHUD());
+}
+
+bool AMilPlayerController::IsSituationMapOpen() const
+{
+	const AMilHUD* Hud = Cast<AMilHUD>(GetHUD());
+	return Hud && Hud->bSituationMapOpen;
+}
+
+void AMilPlayerController::ToggleSituationMap()
+{
+	AMilHUD* Hud = GetMilHUD();
+	if (!Hud)
+	{
+		return;
+	}
+	Hud->bSituationMapOpen = !Hud->bSituationMapOpen;
+	if (Hud->bSituationMapOpen)
+	{
+		// Beim Oeffnen auf den Kameraausschnitt zeigen, damit der Spieler sich wiederfindet
+		if (const APawn* Camera = GetPawn())
+		{
+			Hud->SituationView.Center = FVector2D(Camera->GetActorLocation());
+		}
+		SituationDoubleClick.Reset();
+		SetCommandFeedback(FString::Printf(TEXT("Lagekarte: Ebene %s"),
+			MilSim::SituationMap::LevelName(Hud->SituationLevel)));
+	}
+	else
+	{
+		SetCommandFeedback(TEXT("Lagekarte geschlossen"));
+	}
+}
+
+bool AMilPlayerController::SituationMapZoom(float Steps)
+{
+	AMilHUD* Hud = GetMilHUD();
+	if (!Hud || !Hud->bSituationMapOpen)
+	{
+		return false;
+	}
+	const UMilMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMilMinimapSubsystem>();
+	float MouseX = 0.f, MouseY = 0.f;
+	GetMousePosition(MouseX, MouseY);
+	if (Minimap)
+	{
+		MilSim::SituationMap::ZoomAt(Hud->SituationView, const_cast<UMilMinimapSubsystem*>(Minimap)->GetWorldBounds(),
+			Hud->GetSituationLayout(), FVector2D(MouseX, MouseY), Steps > 0.f ? 1.f : -1.f);
+	}
+	return true;
+}
+
+bool AMilPlayerController::SituationMapPan(const FVector2D& Axis)
+{
+	AMilHUD* Hud = GetMilHUD();
+	if (!Hud || !Hud->bSituationMapOpen)
+	{
+		return false;
+	}
+	if (UMilMinimapSubsystem* Minimap = GetWorld()->GetSubsystem<UMilMinimapSubsystem>())
+	{
+		// Anteil des sichtbaren Ausschnitts je Sekunde (unabhaengig von der Bildrate)
+		const float Speed = 0.8f * GetWorld()->GetDeltaSeconds();
+		Hud->SituationView.Pan(Minimap->GetWorldBounds(), Axis * Speed);
+	}
+	return true;
+}
+
+bool AMilPlayerController::HandleSituationMapClick(const FVector2D& Screen)
+{
+	AMilHUD* Hud = GetMilHUD();
+	if (!Hud || !Hud->bSituationMapOpen || !SelectionComponent)
+	{
+		return false;
+	}
+	const MilSim::Minimap::FLayout& Layout = Hud->GetSituationLayout();
+	if (!Layout.IsValid() || !Layout.Contains(Screen))
+	{
+		return true;	// Klick neben der Karte: nichts tun, aber nicht in die 3D-Auswahl fallen
+	}
+	const TConstArrayView<FMilSymbol> Symbols = Hud->GetSituationSymbols();
+	TArray<FVector> Locations;
+	Locations.Reserve(Symbols.Num());
+	const FGameplayTag PlayerFaction = SelectionComponent->GetPlayerFaction();
+	TArray<int32> Own;		// nur eigene Verbaende sind waehlbar
+	for (int32 Index = 0; Index < Symbols.Num(); ++Index)
+	{
+		if (Symbols[Index].Faction == PlayerFaction)
+		{
+			Own.Add(Index);
+			Locations.Add(Symbols[Index].Location);
+		}
+	}
+	const int32 Hit = MilSim::SituationMap::FindSymbolAt(Layout, Locations, Screen, 28.f);
+	if (Hit == INDEX_NONE)
+	{
+		return true;
+	}
+	const FMilSymbol& Symbol = Symbols[Own[Hit]];
+	SelectionComponent->SelectOrganization(Symbol.Org, GetSelectionModeFromModifiers());
+	// Doppelklick auf dasselbe Zeichen: Kamera springt dorthin (die Karte bleibt offen)
+	if (SituationDoubleClick.Register(Own[Hit], GetWorld()->GetTimeSeconds(), UnitDoubleClickSeconds))
+	{
+		if (AMilRtsCameraPawn* Camera = GetCameraPawn())
+		{
+			Camera->FocusOn(Symbol.Location);
+		}
+		SetCommandFeedback(TEXT("Kamera springt zum Verband"));
+	}
+	return true;
+}
+
 void AMilPlayerController::OnSelectParentLevel(const FInputActionValue& Value)
 {
+	// Lagekarte (ST-M6): Bild auf waehlt die naechsthoehere Ebene der Zeichen
+	if (AMilHUD* Hud = GetMilHUD())
+	{
+		if (Hud->bSituationMapOpen)
+		{
+			Hud->SituationLevel = MilSim::SituationMap::StepLevel(Hud->SituationLevel, 1);
+			return;
+		}
+	}
 	SelectionComponent->SelectParentLevel();
 }
 
 void AMilPlayerController::OnSelectChildLevel(const FInputActionValue& Value)
 {
+	// Lagekarte (ST-M6): Bild ab waehlt die naechstniedrigere Ebene der Zeichen
+	if (AMilHUD* Hud = GetMilHUD())
+	{
+		if (Hud->bSituationMapOpen)
+		{
+			Hud->SituationLevel = MilSim::SituationMap::StepLevel(Hud->SituationLevel, -1);
+			return;
+		}
+	}
 	SelectionComponent->SelectChildLevel();
 }
 
@@ -381,9 +532,13 @@ void AMilPlayerController::CancelArmedCommand()
 
 void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 {
-	// Esc bzw. Ruecktaste: scharf geschalteten Befehl (z. B. Bauvorschau) abbrechen, laufenden Auswahlrahmen
-	// abbrechen, sonst Auswahl aufheben
-	if (ArmedCommand.IsValid())
+	// Esc bzw. Ruecktaste: offene Lagekarte schliessen, scharf geschalteten Befehl (z. B. Bauvorschau)
+	// abbrechen, laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
+	if (IsSituationMapOpen())
+	{
+		ToggleSituationMap();
+	}
+	else if (ArmedCommand.IsValid())
 	{
 		CancelArmedCommand();
 	}
@@ -657,6 +812,13 @@ void AMilPlayerController::UpdateContextPreview()
 
 void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 {
+	// Lagekarte (ST-M6): auf der Karte wird geplant, nicht befohlen. Aus der Planung wird erst mit dem Knopf
+	// "ausfuehren" ein Auftrag (ST-M8) - sonst waere die Karte eine Befehlsleiste, und ein Rechtsklick wuerde
+	// die Einheiten auf einen Punkt im Gelaende **hinter** der Karte schicken.
+	if (IsSituationMapOpen())
+	{
+		return;
+	}
 	if (SelectionComponent->IsSelectionEmpty() && ArmedCommand != MilSimTags::Command_DrawMeasure && ArmedCommand != MilSimTags::Command_DeleteMeasure)
 	{
 		return;

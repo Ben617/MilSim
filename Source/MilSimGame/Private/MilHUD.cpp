@@ -34,6 +34,7 @@ void AMilHUD::DrawHUD()
 	DrawTacticalSymbols();
 	DrawReports();
 	DrawMinimap();
+	DrawSituationMap();
 }
 
 void AMilHUD::DrawReports()
@@ -83,73 +84,12 @@ void AMilHUD::DrawTacticalSymbols()
 	const FGameplayTag PlayerFaction = SelectionComp->GetPlayerFaction();
 	TArray<FMilSymbol> Symbols;
 	Reports->CollectSymbols(PlayerFaction, FGameplayTag::RequestGameplayTag(EchelonName), Symbols);
-	const float HalfW = 18.f, HalfH = 12.f;
 	for (const FMilSymbol& Symbol : Symbols)
 	{
 		FVector2D P;
-		if (!PC->ProjectWorldLocationToScreen(Symbol.Location, P, true))
+		if (PC->ProjectWorldLocationToScreen(Symbol.Location, P, true))
 		{
-			continue;
-		}
-		const bool bOwn = Symbol.Faction == PlayerFaction;
-		const FLinearColor Line = bOwn ? FLinearColor(0.35f, 0.65f, 1.f) : FLinearColor(1.f, 0.3f, 0.25f);
-		const FLinearColor Fill = bOwn ? FLinearColor(0.1f, 0.25f, 0.6f, 0.55f) : FLinearColor(0.6f, 0.1f, 0.1f, 0.55f);
-		auto L = [&](double X0, double Y0, double X1, double Y1, float T = 1.5f)
-		{
-			DrawLine(static_cast<float>(P.X + X0), static_cast<float>(P.Y + Y0), static_cast<float>(P.X + X1), static_cast<float>(P.Y + Y1), Line, T);
-		};
-		if (bOwn)
-		{
-			DrawRect(Fill, P.X - HalfW, P.Y - HalfH, HalfW * 2.f, HalfH * 2.f);
-			L(-HalfW, -HalfH, HalfW, -HalfH, 2.f); L(HalfW, -HalfH, HalfW, HalfH, 2.f); L(HalfW, HalfH, -HalfW, HalfH, 2.f); L(-HalfW, HalfH, -HalfW, -HalfH, 2.f);
-		}
-		else
-		{
-			const float R = HalfW;
-			DrawRect(Fill, P.X - R * 0.5f, P.Y - R * 0.5f, R, R);
-			L(0, -R, R, 0, 2.f); L(R, 0, 0, R, 2.f); L(0, R, -R, 0, 2.f); L(-R, 0, 0, -R, 2.f);
-		}
-		// Gattung (angelehnt an NATO-Zeichen, Platzhalter): Kreuz Infanterie, Oval Panzer, beides mechanisiert, Punkt Artillerie,
-		// E-Balken Pioniere, Querbalken Logistik
-		const float W = bOwn ? HalfW : HalfW * 0.5f, H = bOwn ? HalfH : HalfW * 0.5f;
-		auto Oval = [&]()
-		{
-			const int32 N = 12;
-			for (int32 k = 0; k < N; ++k)
-			{
-				const double A0 = 2.0 * PI * k / N, A1 = 2.0 * PI * (k + 1) / N;
-				L(FMath::Cos(A0) * W * 0.65, FMath::Sin(A0) * H * 0.45, FMath::Cos(A1) * W * 0.65, FMath::Sin(A1) * H * 0.45);
-			}
-		};
-		switch (Symbol.Branch)
-		{
-		case EMilBranch::Infantry: L(-W, -H, W, H); L(-W, H, W, -H); break;
-		case EMilBranch::Armor: Oval(); break;
-		case EMilBranch::Mechanized: L(-W, -H, W, H); L(-W, H, W, -H); Oval(); break;
-		case EMilBranch::Artillery: DrawRect(Line, P.X - 3.f, P.Y - 3.f, 6.f, 6.f); break;
-		case EMilBranch::Engineer: L(-W * 0.5, -H * 0.4, W * 0.5, -H * 0.4); L(-W * 0.5, -H * 0.4, -W * 0.5, H * 0.3); L(0, -H * 0.4, 0, H * 0.3); L(W * 0.5, -H * 0.4, W * 0.5, H * 0.3); break;
-		case EMilBranch::Logistics: L(-W, H * 0.5, W, H * 0.5); break;
-		case EMilBranch::Recon: L(-W, H, W, -H); break;
-		case EMilBranch::AirDefense:
-			for (int32 k = 0; k < 8; ++k)
-			{
-				const double A0 = PI * k / 8, A1 = PI * (k + 1) / 8;
-				L(-FMath::Cos(A0) * W * 0.8, H - FMath::Sin(A0) * H * 0.9, -FMath::Cos(A1) * W * 0.8, H - FMath::Sin(A1) * H * 0.9);
-			}
-			break;
-		case EMilBranch::Medical: L(-W * 0.6, 0, W * 0.6, 0, 3.f); L(0, -H * 0.7, 0, H * 0.7, 3.f); break;
-		case EMilBranch::Signals: L(-W, -H, 0, H * 0.3); L(0, H * 0.3, 0, -H * 0.3); L(0, -H * 0.3, W, H); break;
-		case EMilBranch::Command: L(-W, -H * 0.3, W, -H * 0.3); L(-W, H * 0.3, W, H * 0.3); break;
-		}
-		const FString Mark = UMilReportSubsystem::EchelonMark(Symbol.Echelon);
-		float TW = 0.f, TH = 0.f;
-		GetTextSize(Mark, TW, TH);
-		DrawText(Mark, Line, P.X - TW * 0.5f, P.Y - (bOwn ? HalfH : HalfW) - TH - 1.f);
-		if (bOwn)
-		{
-			const FString Label = Symbol.Strength < 0.99f ? FString::Printf(TEXT("%s %d%%"), *Symbol.Name, FMath::RoundToInt(Symbol.Strength * 100.f)) : Symbol.Name;
-			GetTextSize(Label, TW, TH);
-			DrawText(Label, FLinearColor(0.85f, 0.9f, 1.f), P.X - TW * 0.5f, P.Y + HalfH + 2.f);
+			DrawSymbol(P, Symbol, PlayerFaction, 1.f, true);
 		}
 	}
 }
@@ -365,7 +305,7 @@ void AMilHUD::DrawMinimap()
 			}
 		}
 	}
-	DrawMinimapCameraFootprint();
+	DrawCameraFootprint(MinimapLayout);
 	// Rahmen
 	const FLinearColor Frame(0.8f, 0.85f, 0.8f, 0.9f);
 	const FVector2D C[] = { L.Origin, L.Origin + FVector2D(L.Size.X, 0.0), L.Origin + L.Size, L.Origin + FVector2D(0.0, L.Size.Y) };
@@ -375,10 +315,14 @@ void AMilHUD::DrawMinimap()
 	}
 }
 
-void AMilHUD::DrawMinimapCameraFootprint()
+void AMilHUD::DrawCameraFootprint(const MilSim::Minimap::FLayout& Layout)
 {
 	// Bildschirmecken auf den Boden (Hoehe des Kamerazentrums) projizieren; Strahlen ueber den Horizont: 1 km voraus
-	const MilSim::Minimap::FLayout& L = MinimapLayout;
+	const MilSim::Minimap::FLayout& L = Layout;
+	if (!L.IsValid())
+	{
+		return;
+	}
 	APlayerController* PC = GetOwningPlayerController();
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 	if (!PC || !Pawn)

@@ -22,6 +22,26 @@ FMilScenarioSetup FMilScenarioSetup::MakeDefault(const FString& MapInfoPath)
 
 namespace MilSim::Scenario
 {
+	EMilStrategyRole StrategyRole(const FMilScenarioSetup& Setup, int32 Side)
+	{
+		if (!Setup.Sides.IsValidIndex(Side))
+		{
+			return EMilStrategyRole::Defend;
+		}
+		if (Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::Attack)
+		{
+			return EMilStrategyRole::Attack;
+		}
+		// Der Spieler hat keinen KI-Auftrag: Er greift an, wenn die Gegenseite verteidigt.
+		const int32 Other = 1 - Side;
+		if (Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::None && Setup.Sides.IsValidIndex(Other)
+			&& Setup.Sides[Other].AIOrder == EMilScenarioAIOrder::Defend)
+		{
+			return EMilStrategyRole::Attack;
+		}
+		return EMilStrategyRole::Defend;
+	}
+
 	FMilWorldGenParams MakeGenParams(const FMilWorldGenSetup& Setup)
 	{
 		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
