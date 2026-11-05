@@ -243,6 +243,13 @@ Paket bei der Format-8-Migration, ohne dynamische Bestände zu erfinden oder sta
 duplizieren. Build, 1/1 WK5-Test und 41/41 Weltkartentests sind grün. Keine Binärassets geändert. Nächster
 Schritt: WK5-M2 – Bestände, Reservierungen und Bilanz.
 
+**WK5-M2 abgeschlossen 2026-11-05 – Bestände, Reservierungen und Bilanz:** Die Session materialisiert zwei
+ortsgebundene Lager und 50 Formationsinventare. Autorisierte Reservierung/Freigabe verändert nur den verfügbaren
+Anteil; Transfers belasten und entlasten Quelle/Ziel atomar, Korrekturen bleiben explizit. Eine append-only
+Buchungshistorie mit Transfer-Gegenkonto rekonstruiert jeden Endzustand und erkennt Überreservierung,
+Manipulation oder fehlende Gegenbuchungen. Build, 2/2 WK5-Tests und 42/42 Weltkartentests sind grün. Keine
+Binärassets geändert. Nächster Schritt: WK5-M3 – Bedarf, Verbrauch und Versorgungswirkung.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

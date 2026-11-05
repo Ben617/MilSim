@@ -264,6 +264,11 @@ Weltkartenpaket enthält acht Ressourcen, drei fiktive Logistikprofile, zwei Lag
 Sessionformat 9 bindet dieses Paket bei verlustfreier Format-8-Migration, ohne Bestände oder statische
 Definitionen in den Spielstand zu erfinden. Als Nächstes folgt WK5-M2 „Bestände, Reservierungen und Bilanz“.
 
+**Umsetzung 2026-11-05:** WK5-M2 „Bestände, Reservierungen und Bilanz“ ist abgeschlossen. Zwei Lager und 50
+Formationsinventare werden aus fiktiven Seeds materialisiert. Reservierung, Freigabe, Transfer und Korrektur
+laufen über autorisierte Befehle und eine lückenlos rekonstruierbare Buchungshistorie. Als Nächstes folgt WK5-M3
+„Bedarf, Verbrauch und Versorgungswirkung“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

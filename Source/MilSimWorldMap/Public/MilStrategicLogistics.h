@@ -17,6 +17,24 @@ enum class EMilStrategicResourceCategory : uint8
 	GeneralSupply
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicResourceContainerType : uint8
+{
+	Stockpile,
+	Formation
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicResourceTransactionType : uint8
+{
+	Reserve,
+	Release,
+	TransferOut,
+	TransferIn,
+	Correction,
+	Consumption
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicResourceAmount
 {
@@ -133,6 +151,64 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, FMilStrategicLogisticsPackage& OutPackage,
 		TArray<FString>& OutErrors);
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicResourceInventoryState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bAmountsKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> Amounts;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> ReservedAmounts;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicStockpileState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName NodeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName OwnerActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 CapacityKilograms = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 CapacityCubicMeters = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicResourceInventoryState Inventory;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationSupplyState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ProfileId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Priority = 0.5;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicResourceInventoryState Inventory;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicResourceTransaction
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicResourceTransactionType Type = EMilStrategicResourceTransactionType::Correction;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicResourceContainerType ContainerType = EMilStrategicResourceContainerType::Stockpile;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ContainerId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ResourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 PreviousQuantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 NewQuantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 PreviousReservedQuantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 NewReservedQuantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelatedTransactionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicResourceCategory Category);

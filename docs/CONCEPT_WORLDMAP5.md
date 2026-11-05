@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **WK5-M1 umgesetzt; WK5-M2 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M2 umgesetzt; WK5-M3 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -373,7 +373,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
 | **WK5-M1 Logistikvertrag und Migration – umgesetzt 2026-11-05** | Ressourcenpaket, stabile IDs, Mengenmodell, Paketbindung und verlustfreie Format-8→9-Migration | synthetisches Paket; unbekannt bleibt unbekannt; statische Definitionen fehlen im Save |
-| **WK5-M2 Bestände, Reservierungen und Bilanz** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
+| **WK5-M2 Bestände, Reservierungen und Bilanz – umgesetzt 2026-11-05** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
 | **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
 | **WK5-M4 Routen und Transportkapazität** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
 | **WK5-M5 Transporte und Störungen** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
@@ -446,3 +446,18 @@ Paket, erzeugt aber noch keine dynamischen Bestände. Der neue Vier-Paket-Ladepf
 Streitkräfte, Politik und Logistik transaktional. Ressourcendefinitionen, Profile und Seeds erscheinen nicht im
 Session-JSON. Build, 1/1 WK5-Test und 41/41 Weltkartentests sind grün. Keine Binärassets wurden geändert. Als
 Nächstes folgt WK5-M2 „Bestände, Reservierungen und Bilanz“.
+
+### 22.2 WK5-M2 – Bestände, Reservierungen und Bilanz
+
+Die Session materialisiert die zwei fiktiven Lagerseeds und alle 50 Formationsinventare als dynamische Zustände.
+Gesamtmenge und reservierte Menge bleiben getrennt; verfügbar ist ausschließlich die nicht reservierte Differenz.
+Geprüfte Befehle reservieren, geben frei, übertragen oder korrigieren Mengen nur für den tatsächlich als Human
+oder KI gesteuerten Eigentümer. Ein Transfer prüft freien Quellbestand und Zielkapazität vor der atomaren
+Belastung/Gutschrift.
+
+Jede Änderung erzeugt eine append-only `FMilStrategicResourceTransaction`. Transfers besitzen zwei über eine
+stabile Transfer-ID verbundene Gegenbuchungen. Der Validator rekonstruiert jedes Inventar aus dem statischen Seed
+und der lückenlosen Revisionsfolge; negative Mengen, Überreservierung, doppelte IDs, fehlende Gegenkonten und
+manipulierte Endzustände werden abgelehnt. Format-8-Migrationen materialisieren ausschließlich die ausdrücklich
+fiktiven Paket-Seeds und keine erfundenen zusätzlichen Werte. Build, 2/2 WK5-Tests und 42/42 Weltkartentests sind
+grün. Keine Binärassets wurden geändert. Als Nächstes folgt WK5-M3 „Bedarf, Verbrauch und Versorgungswirkung“.

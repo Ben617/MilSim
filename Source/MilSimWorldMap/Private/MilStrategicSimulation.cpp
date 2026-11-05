@@ -349,6 +349,34 @@ void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogi
 {
 	LogisticsPackageId = Logistics.PackageId;
 	LogisticsPackageRevision = Logistics.PackageRevision;
+	StrategicStockpiles.Reset(Logistics.StockpileSeeds.Num());
+	FormationSupplyStates.Reset(Logistics.FormationSupplySeeds.Num());
+	ResourceTransactions.Reset();
+	for (const FMilStrategicStockpileSeed& Seed : Logistics.StockpileSeeds)
+	{
+		FMilStrategicStockpileState& State = StrategicStockpiles.AddDefaulted_GetRef();
+		State.Id = Seed.Id;
+		State.NodeId = Seed.NodeId;
+		State.OwnerActorId = Seed.OwnerActorId;
+		State.CapacityKilograms = Seed.CapacityKilograms;
+		State.CapacityCubicMeters = Seed.CapacityCubicMeters;
+		State.Inventory.bAmountsKnown = Seed.bAmountsKnown;
+		State.Inventory.Amounts = Seed.Amounts;
+		State.Inventory.Revision = 1;
+		State.Inventory.ChangedAt = CurrentTime;
+		State.Inventory.ChangeReason = TEXT("Aus Logistikpaket initialisiert");
+	}
+	for (const FMilStrategicFormationSupplySeed& Seed : Logistics.FormationSupplySeeds)
+	{
+		FMilStrategicFormationSupplyState& State = FormationSupplyStates.AddDefaulted_GetRef();
+		State.FormationId = Seed.FormationId;
+		State.ProfileId = Seed.ProfileId;
+		State.Inventory.bAmountsKnown = Seed.bAmountsKnown;
+		State.Inventory.Amounts = Seed.Amounts;
+		State.Inventory.Revision = 1;
+		State.Inventory.ChangedAt = CurrentTime;
+		State.Inventory.ChangeReason = TEXT("Aus Logistikpaket initialisiert");
+	}
 }
 
 bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
@@ -1010,6 +1038,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Logistikpaket oder eine andere Revision"));
 	}
+	ValidateLogisticsState(Map, Forces, Logistics, OutErrors);
 	return OutErrors.IsEmpty();
 }
 

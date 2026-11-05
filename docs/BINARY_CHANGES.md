@@ -286,3 +286,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Quelle, Exportskript, generiertes Logistikpaket, C++-Vertrag und Sessionformat 9 gemeinsam
   übernehmen. Nach Konflikten den Export mit `--check` prüfen. Statische Definitionen/Seeds nicht in die Session
   kopieren, unbekannte Bestände nicht als Null interpretieren und keine `.uasset`-Datei auswählen.
+
+## 2026-11-05 – WK5-M2, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Lager-/Formationsinventare, Reservierungen, Transaktionshistorie, Bilanzvalidator, Status und Tests
+  sind reine C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** Inventarzustände, Befehlsgrenzen, `FMilStrategicResourceTransaction` und Validator gemeinsam
+  übernehmen. Reservierte Menge nicht vom Gesamtbestand abziehen; Transfers müssen atomare Gegenbuchungen
+  behalten. Keine Seeddefinition in die Session kopieren und keine Binärassets auswählen.

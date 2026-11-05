@@ -181,6 +181,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticProposal> DiplomaticProposals;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalEvent> PoliticalEvents;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilPoliticalAIDecision> PoliticalAIDecisions;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicStockpileState> StrategicStockpiles;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationSupplyState> FormationSupplyStates;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceTransaction> ResourceTransactions;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -205,6 +208,33 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
 		TArray<FString>& OutErrors) const;
+	bool ValidateLogisticsState(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicLogisticsPackage& Logistics, TArray<FString>& OutErrors) const;
+	FMilStrategicStockpileState* FindStrategicStockpile(FName Id);
+	const FMilStrategicStockpileState* FindStrategicStockpile(FName Id) const;
+	FMilStrategicFormationSupplyState* FindFormationSupply(FName FormationId);
+	const FMilStrategicFormationSupplyState* FindFormationSupply(FName FormationId) const;
+	int64 GetResourceQuantity(EMilStrategicResourceContainerType ContainerType, FName ContainerId,
+		FName ResourceId, bool bAvailableOnly = false) const;
+	bool ReserveResource(const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode,
+		EMilStrategicResourceContainerType ContainerType, FName ContainerId, FName ResourceId,
+		int64 Quantity, const FString& Reason, FString* OutError = nullptr);
+	bool ReleaseResourceReservation(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
+		FName ContainerId, FName ResourceId, int64 Quantity, const FString& Reason,
+		FString* OutError = nullptr);
+	bool TransferResource(const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode,
+		EMilStrategicResourceContainerType SourceType, FName SourceId,
+		EMilStrategicResourceContainerType DestinationType, FName DestinationId,
+		FName ResourceId, int64 Quantity, const FString& Reason, FString* OutError = nullptr);
+	bool CorrectResourceAmount(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
+		FName ContainerId, FName ResourceId, int64 NewQuantity, const FString& Reason,
+		FString* OutError = nullptr);
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
 	FMilStrategicActorState* FindActorState(FName Id);

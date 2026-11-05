@@ -194,6 +194,12 @@ Referenz. Sessionformat 9 speichert nur Paket-ID und Revision. Die Format-8-Migr
 Paket, materialisiert aber noch keinen dynamischen Bestand. Der strenge Vier-Paket-Ladepfad bleibt
 transaktional und hält `MilSimWorldMap` unabhängig von taktischen Assets und `MilSimGame`.
 
+WK5-M2: `FMilStrategicResourceInventoryState` trennt Gesamt- und reservierte Menge. Lager binden Inventar an
+Knoten und Eigentümer, Formationsinventare an die stabile Formation. Reservierung, Freigabe, Transfer und
+Korrektur sind autorisierte Sessionbefehle. `FMilStrategicResourceTransaction` hält Vorher/Nachher,
+Containerrevision, Akteur, Zeit und Grund; Transferpaare teilen eine stabile Gegenkonto-ID. Der Validator spielt
+die Historie ab dem Paket-Seed vollständig nach und vergleicht sie mit dem aktuellen Zustand.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

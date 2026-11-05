@@ -1,10 +1,139 @@
-#include "MilStrategicLogistics.h"
+#include "MilStrategicSimulation.h"
 
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
 
 namespace
 {
+	int64 FindAmount(const TArray<FMilStrategicResourceAmount>& Amounts, FName ResourceId)
+	{
+		const FMilStrategicResourceAmount* Amount = Amounts.FindByPredicate(
+			[ResourceId](const FMilStrategicResourceAmount& Candidate)
+			{
+				return Candidate.ResourceId == ResourceId;
+			});
+		return Amount ? Amount->Quantity : 0;
+	}
+
+	void SetAmount(TArray<FMilStrategicResourceAmount>& Amounts, FName ResourceId, int64 Quantity)
+	{
+		FMilStrategicResourceAmount* Amount = Amounts.FindByPredicate(
+			[ResourceId](const FMilStrategicResourceAmount& Candidate)
+			{
+				return Candidate.ResourceId == ResourceId;
+			});
+		if (Amount)
+		{
+			Amount->Quantity = Quantity;
+			return;
+		}
+		FMilStrategicResourceAmount& Added = Amounts.AddDefaulted_GetRef();
+		Added.ResourceId = ResourceId;
+		Added.Quantity = Quantity;
+	}
+
+	FString MakeContainerKey(EMilStrategicResourceContainerType Type, FName Id)
+	{
+		return FString::Printf(TEXT("%d:%s"), static_cast<int32>(Type), *Id.ToString());
+	}
+
+	struct FMutableInventoryView
+	{
+		FMilStrategicResourceInventoryState* Inventory = nullptr;
+		FName OwnerActorId;
+		FMilStrategicStockpileState* Stockpile = nullptr;
+	};
+
+	FMutableInventoryView ResolveMutableInventory(FMilWorldMapSession& Session,
+		EMilStrategicResourceContainerType Type, FName Id)
+	{
+		FMutableInventoryView Result;
+		if (Type == EMilStrategicResourceContainerType::Stockpile)
+		{
+			Result.Stockpile = Session.FindStrategicStockpile(Id);
+			if (Result.Stockpile)
+			{
+				Result.Inventory = &Result.Stockpile->Inventory;
+				Result.OwnerActorId = Result.Stockpile->OwnerActorId;
+			}
+			return Result;
+		}
+		FMilStrategicFormationSupplyState* Supply = Session.FindFormationSupply(Id);
+		FMilStrategicFormation* Formation = Session.FindFormation(Id);
+		if (Supply && Formation)
+		{
+			Result.Inventory = &Supply->Inventory;
+			Result.OwnerActorId = Formation->ActorId;
+		}
+		return Result;
+	}
+
+	bool IsAuthorized(const FMilWorldMapSession& Session, FName ActorId,
+		EMilStrategicControlMode Mode, FName OwnerActorId)
+	{
+		const FMilStrategicActorState* State = Session.FindActorState(ActorId);
+		return (Mode == EMilStrategicControlMode::Human || Mode == EMilStrategicControlMode::AI)
+			&& State && State->ControlMode == Mode && ActorId == OwnerActorId;
+	}
+
+	bool FitsStockpileCapacity(const FMilStrategicStockpileState* Stockpile,
+		const FMilStrategicLogisticsPackage& Logistics, FName ChangedResourceId, int64 NewQuantity)
+	{
+		if (!Stockpile) return true;
+		double Kilograms = 0.0;
+		double CubicMeters = 0.0;
+		for (const FMilStrategicResourceAmount& Amount : Stockpile->Inventory.Amounts)
+		{
+			const FMilStrategicResourceDefinition* Definition = Logistics.FindResource(Amount.ResourceId);
+			if (!Definition) continue;
+			const int64 Quantity = Amount.ResourceId == ChangedResourceId ? NewQuantity : Amount.Quantity;
+			Kilograms += Definition->KilogramsPerUnit * static_cast<double>(Quantity);
+			CubicMeters += Definition->CubicMetersPerUnit * static_cast<double>(Quantity);
+		}
+		if (!Stockpile->Inventory.Amounts.ContainsByPredicate([ChangedResourceId](const auto& Amount)
+		{
+			return Amount.ResourceId == ChangedResourceId;
+		}))
+		{
+			if (const FMilStrategicResourceDefinition* Definition = Logistics.FindResource(ChangedResourceId))
+			{
+				Kilograms += Definition->KilogramsPerUnit * static_cast<double>(NewQuantity);
+				CubicMeters += Definition->CubicMetersPerUnit * static_cast<double>(NewQuantity);
+			}
+		}
+		return (Stockpile->CapacityKilograms <= 0
+				|| Kilograms <= static_cast<double>(Stockpile->CapacityKilograms) + UE_DOUBLE_SMALL_NUMBER)
+			&& (Stockpile->CapacityCubicMeters <= 0
+				|| CubicMeters <= static_cast<double>(Stockpile->CapacityCubicMeters) + UE_DOUBLE_SMALL_NUMBER);
+	}
+
+	void AppendTransaction(FMilWorldMapSession& Session, EMilStrategicResourceTransactionType Type,
+		EMilStrategicResourceContainerType ContainerType, FName ContainerId, FName ResourceId,
+		FMilStrategicResourceInventoryState& Inventory, int64 PreviousQuantity, int64 NewQuantity,
+		int64 PreviousReserved, int64 NewReserved, FName RequestingActorId, FName RelatedTransactionId,
+		const FString& Reason)
+	{
+		FMilStrategicResourceTransaction& Transaction = Session.ResourceTransactions.AddDefaulted_GetRef();
+		Transaction.Id = FName(*FString::Printf(TEXT("resource-transaction:%08d"),
+			Session.ResourceTransactions.Num()));
+		Transaction.Type = Type;
+		Transaction.ContainerType = ContainerType;
+		Transaction.ContainerId = ContainerId;
+		Transaction.ResourceId = ResourceId;
+		Transaction.PreviousQuantity = PreviousQuantity;
+		Transaction.NewQuantity = NewQuantity;
+		Transaction.PreviousReservedQuantity = PreviousReserved;
+		Transaction.NewReservedQuantity = NewReserved;
+		Transaction.Revision = Inventory.Revision + 1;
+		Transaction.RequestingActorId = RequestingActorId;
+		Transaction.RelatedTransactionId = RelatedTransactionId;
+		Transaction.ChangedAt = Session.CurrentTime;
+		Transaction.Reason = Reason;
+		Inventory.Revision = Transaction.Revision;
+		Inventory.ChangedAt = Transaction.ChangedAt;
+		Inventory.ChangeReason = Reason;
+	}
+
 	bool HasStableLogisticsId(FName Id)
 	{
 		return !Id.IsNone() && Id.ToString().Contains(TEXT(":"));
@@ -25,6 +154,373 @@ namespace
 		}
 		return true;
 	}
+}
+
+FMilStrategicStockpileState* FMilWorldMapSession::FindStrategicStockpile(FName Id)
+{
+	return StrategicStockpiles.FindByPredicate([Id](const FMilStrategicStockpileState& State)
+	{
+		return State.Id == Id;
+	});
+}
+
+const FMilStrategicStockpileState* FMilWorldMapSession::FindStrategicStockpile(FName Id) const
+{
+	return StrategicStockpiles.FindByPredicate([Id](const FMilStrategicStockpileState& State)
+	{
+		return State.Id == Id;
+	});
+}
+
+FMilStrategicFormationSupplyState* FMilWorldMapSession::FindFormationSupply(FName FormationId)
+{
+	return FormationSupplyStates.FindByPredicate([FormationId](const FMilStrategicFormationSupplyState& State)
+	{
+		return State.FormationId == FormationId;
+	});
+}
+
+const FMilStrategicFormationSupplyState* FMilWorldMapSession::FindFormationSupply(FName FormationId) const
+{
+	return FormationSupplyStates.FindByPredicate([FormationId](const FMilStrategicFormationSupplyState& State)
+	{
+		return State.FormationId == FormationId;
+	});
+}
+
+int64 FMilWorldMapSession::GetResourceQuantity(EMilStrategicResourceContainerType ContainerType,
+	FName ContainerId, FName ResourceId, bool bAvailableOnly) const
+{
+	const FMilStrategicResourceInventoryState* Inventory = nullptr;
+	if (ContainerType == EMilStrategicResourceContainerType::Stockpile)
+	{
+		if (const FMilStrategicStockpileState* State = FindStrategicStockpile(ContainerId))
+			Inventory = &State->Inventory;
+	}
+	else if (const FMilStrategicFormationSupplyState* State = FindFormationSupply(ContainerId))
+	{
+		Inventory = &State->Inventory;
+	}
+	if (!Inventory || !Inventory->bAmountsKnown) return 0;
+	const int64 Total = FindAmount(Inventory->Amounts, ResourceId);
+	return bAvailableOnly ? Total - FindAmount(Inventory->ReservedAmounts, ResourceId) : Total;
+}
+
+bool FMilWorldMapSession::ReserveResource(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
+	FName ContainerId, FName ResourceId, int64 Quantity, const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	FMutableInventoryView View = ResolveMutableInventory(*this, ContainerType, ContainerId);
+	if (!View.Inventory || !Logistics.FindResource(ResourceId)) return Fail(TEXT("Unbekannter Ressourcenbehaelter oder Ressourcentyp"));
+	if (!IsAuthorized(*this, RequestingActorId, RequestingMode, View.OwnerActorId))
+		return Fail(TEXT("Akteur darf diesen Bestand nicht reservieren"));
+	if (!View.Inventory->bAmountsKnown || Quantity <= 0 || Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Reservierung benoetigt bekannten Bestand, positive Menge und Begruendung"));
+	const int64 Total = FindAmount(View.Inventory->Amounts, ResourceId);
+	const int64 Reserved = FindAmount(View.Inventory->ReservedAmounts, ResourceId);
+	if (Quantity > Total - Reserved) return Fail(TEXT("Nicht genuegend verfuegbarer Bestand"));
+	SetAmount(View.Inventory->ReservedAmounts, ResourceId, Reserved + Quantity);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Reserve, ContainerType, ContainerId,
+		ResourceId, *View.Inventory, Total, Total, Reserved, Reserved + Quantity, RequestingActorId,
+		NAME_None, Reason.TrimStartAndEnd());
+	return true;
+}
+
+bool FMilWorldMapSession::ReleaseResourceReservation(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
+	FName ContainerId, FName ResourceId, int64 Quantity, const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	FMutableInventoryView View = ResolveMutableInventory(*this, ContainerType, ContainerId);
+	if (!View.Inventory || !Logistics.FindResource(ResourceId)) return Fail(TEXT("Unbekannter Ressourcenbehaelter oder Ressourcentyp"));
+	if (!IsAuthorized(*this, RequestingActorId, RequestingMode, View.OwnerActorId))
+		return Fail(TEXT("Akteur darf diese Reservierung nicht freigeben"));
+	const int64 Total = FindAmount(View.Inventory->Amounts, ResourceId);
+	const int64 Reserved = FindAmount(View.Inventory->ReservedAmounts, ResourceId);
+	if (!View.Inventory->bAmountsKnown || Quantity <= 0 || Quantity > Reserved
+		|| Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Freigabe benoetigt bekannte ausreichende Reservierung und Begruendung"));
+	SetAmount(View.Inventory->ReservedAmounts, ResourceId, Reserved - Quantity);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Release, ContainerType, ContainerId,
+		ResourceId, *View.Inventory, Total, Total, Reserved, Reserved - Quantity, RequestingActorId,
+		NAME_None, Reason.TrimStartAndEnd());
+	return true;
+}
+
+bool FMilWorldMapSession::TransferResource(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType SourceType,
+	FName SourceId, EMilStrategicResourceContainerType DestinationType, FName DestinationId,
+	FName ResourceId, int64 Quantity, const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	FMutableInventoryView Source = ResolveMutableInventory(*this, SourceType, SourceId);
+	FMutableInventoryView Destination = ResolveMutableInventory(*this, DestinationType, DestinationId);
+	if (!Source.Inventory || !Destination.Inventory || (SourceType == DestinationType && SourceId == DestinationId)
+		|| !Logistics.FindResource(ResourceId))
+		return Fail(TEXT("Transfer benoetigt zwei verschiedene bekannte Behaelter und eine Ressource"));
+	if (!IsAuthorized(*this, RequestingActorId, RequestingMode, Source.OwnerActorId)
+		|| Destination.OwnerActorId != RequestingActorId)
+		return Fail(TEXT("Akteur muss Quelle und Ziel des Transfers kontrollieren"));
+	if (!Source.Inventory->bAmountsKnown || !Destination.Inventory->bAmountsKnown || Quantity <= 0
+		|| Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Transfer benoetigt bekannte Bestaende, positive Menge und Begruendung"));
+	const int64 SourceTotal = FindAmount(Source.Inventory->Amounts, ResourceId);
+	const int64 SourceReserved = FindAmount(Source.Inventory->ReservedAmounts, ResourceId);
+	const int64 DestinationTotal = FindAmount(Destination.Inventory->Amounts, ResourceId);
+	const int64 DestinationReserved = FindAmount(Destination.Inventory->ReservedAmounts, ResourceId);
+	if (Quantity > SourceTotal - SourceReserved) return Fail(TEXT("Transferquelle besitzt nicht genuegend freien Bestand"));
+	if (!FitsStockpileCapacity(Destination.Stockpile, Logistics, ResourceId, DestinationTotal + Quantity))
+		return Fail(TEXT("Transferziel besitzt nicht genuegend Lagerkapazitaet"));
+	const FName TransferId(*FString::Printf(TEXT("resource-transfer:%08d"), ResourceTransactions.Num() + 1));
+	SetAmount(Source.Inventory->Amounts, ResourceId, SourceTotal - Quantity);
+	SetAmount(Destination.Inventory->Amounts, ResourceId, DestinationTotal + Quantity);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::TransferOut, SourceType, SourceId,
+		ResourceId, *Source.Inventory, SourceTotal, SourceTotal - Quantity, SourceReserved, SourceReserved,
+		RequestingActorId, TransferId, Reason.TrimStartAndEnd());
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::TransferIn, DestinationType, DestinationId,
+		ResourceId, *Destination.Inventory, DestinationTotal, DestinationTotal + Quantity,
+		DestinationReserved, DestinationReserved, RequestingActorId, TransferId, Reason.TrimStartAndEnd());
+	return true;
+}
+
+bool FMilWorldMapSession::CorrectResourceAmount(const FMilStrategicForcePackage& Forces,
+	const FMilStrategicLogisticsPackage& Logistics, FName RequestingActorId,
+	EMilStrategicControlMode RequestingMode, EMilStrategicResourceContainerType ContainerType,
+	FName ContainerId, FName ResourceId, int64 NewQuantity, const FString& Reason, FString* OutError)
+{
+	auto Fail = [OutError](const TCHAR* Message) { if (OutError) *OutError = Message; return false; };
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	FMutableInventoryView View = ResolveMutableInventory(*this, ContainerType, ContainerId);
+	if (!View.Inventory || !Logistics.FindResource(ResourceId)) return Fail(TEXT("Unbekannter Ressourcenbehaelter oder Ressourcentyp"));
+	if (!IsAuthorized(*this, RequestingActorId, RequestingMode, View.OwnerActorId))
+		return Fail(TEXT("Akteur darf diesen Bestand nicht korrigieren"));
+	const int64 Previous = FindAmount(View.Inventory->Amounts, ResourceId);
+	const int64 Reserved = FindAmount(View.Inventory->ReservedAmounts, ResourceId);
+	if (!View.Inventory->bAmountsKnown || NewQuantity < Reserved || NewQuantity < 0
+		|| NewQuantity == Previous || Reason.TrimStartAndEnd().IsEmpty())
+		return Fail(TEXT("Korrektur benoetigt bekannten geaenderten Bestand oberhalb der Reservierung und Begruendung"));
+	if (!FitsStockpileCapacity(View.Stockpile, Logistics, ResourceId, NewQuantity))
+		return Fail(TEXT("Korrigierter Bestand ueberschreitet die Lagerkapazitaet"));
+	SetAmount(View.Inventory->Amounts, ResourceId, NewQuantity);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Correction, ContainerType, ContainerId,
+		ResourceId, *View.Inventory, Previous, NewQuantity, Reserved, Reserved, RequestingActorId,
+		NAME_None, Reason.TrimStartAndEnd());
+	return true;
+}
+
+bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+	TArray<FString>& OutErrors) const
+{
+	struct FReplayInventory
+	{
+		TMap<FName, int64> Amounts;
+		TMap<FName, int64> Reserved;
+		int32 Revision = 1;
+		const FMilStrategicResourceInventoryState* Final = nullptr;
+		FName OwnerActorId;
+	};
+	TMap<FString, FReplayInventory> Replay;
+	auto AddAmounts = [&OutErrors, &Logistics](const TArray<FMilStrategicResourceAmount>& Values,
+		TMap<FName, int64>& Target, const FString& Label)
+	{
+		TSet<FName> Seen;
+		for (const FMilStrategicResourceAmount& Value : Values)
+		{
+			if (!Logistics.FindResource(Value.ResourceId) || Seen.Contains(Value.ResourceId)
+				|| Value.Quantity < 0)
+			{
+				OutErrors.Add(FString::Printf(TEXT("Ungueltige Ressourcenmenge in %s: %s"),
+					*Label, *Value.ResourceId.ToString()));
+			}
+			Seen.Add(Value.ResourceId);
+			Target.Add(Value.ResourceId, Value.Quantity);
+		}
+	};
+	auto ValidateInventory = [&OutErrors, &AddAmounts](const FMilStrategicResourceInventoryState& Inventory,
+		FReplayInventory& State, const FString& Label)
+	{
+		TMap<FName, int64> CurrentAmounts;
+		TMap<FName, int64> CurrentReserved;
+		AddAmounts(Inventory.Amounts, CurrentAmounts, Label);
+		AddAmounts(Inventory.ReservedAmounts, CurrentReserved, Label + TEXT(" Reservierung"));
+		for (const TPair<FName, int64>& Pair : CurrentReserved)
+		{
+			if (Pair.Value > CurrentAmounts.FindRef(Pair.Key))
+				OutErrors.Add(FString::Printf(TEXT("Reservierung uebersteigt Bestand in %s: %s"),
+					*Label, *Pair.Key.ToString()));
+		}
+		if (!Inventory.bAmountsKnown && (!Inventory.Amounts.IsEmpty() || !Inventory.ReservedAmounts.IsEmpty()))
+			OutErrors.Add(FString::Printf(TEXT("Unbekannter Bestand enthaelt Mengen: %s"), *Label));
+		if (Inventory.Revision < 1 || Inventory.ChangedAt.GetTicks() <= 0 || Inventory.ChangeReason.IsEmpty())
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Revisionszustand: %s"), *Label));
+		State.Final = &Inventory;
+	};
+
+	TSet<FName> StockpileIds;
+	for (const FMilStrategicStockpileState& Stockpile : StrategicStockpiles)
+	{
+		const FMilStrategicStockpileSeed* Seed = Logistics.StockpileSeeds.FindByPredicate(
+			[&Stockpile](const FMilStrategicStockpileSeed& Candidate) { return Candidate.Id == Stockpile.Id; });
+		if (!Seed || StockpileIds.Contains(Stockpile.Id) || !Map.FindNode(Stockpile.NodeId)
+			|| !Forces.FindActor(Stockpile.OwnerActorId) || Stockpile.CapacityKilograms < 0
+			|| Stockpile.CapacityCubicMeters < 0
+			|| (Seed && (Stockpile.NodeId != Seed->NodeId || Stockpile.OwnerActorId != Seed->OwnerActorId
+				|| Stockpile.CapacityKilograms != Seed->CapacityKilograms
+				|| Stockpile.CapacityCubicMeters != Seed->CapacityCubicMeters
+				|| Stockpile.Inventory.bAmountsKnown != Seed->bAmountsKnown)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger strategischer Lagerzustand: %s"),
+				*Stockpile.Id.ToString()));
+		}
+		StockpileIds.Add(Stockpile.Id);
+		FReplayInventory& State = Replay.Add(MakeContainerKey(
+			EMilStrategicResourceContainerType::Stockpile, Stockpile.Id));
+		if (Seed) AddAmounts(Seed->Amounts, State.Amounts, Stockpile.Id.ToString() + TEXT(" Seed"));
+		State.OwnerActorId = Stockpile.OwnerActorId;
+		ValidateInventory(Stockpile.Inventory, State, Stockpile.Id.ToString());
+		if (!FitsStockpileCapacity(&Stockpile, Logistics, NAME_None, 0))
+			OutErrors.Add(FString::Printf(TEXT("Lagerkapazitaet ueberschritten: %s"), *Stockpile.Id.ToString()));
+	}
+	for (const FMilStrategicStockpileSeed& Seed : Logistics.StockpileSeeds)
+	{
+		if (!StockpileIds.Contains(Seed.Id))
+			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Zustand fuer Lager %s"), *Seed.Id.ToString()));
+	}
+
+	TSet<FName> FormationSupplyIds;
+	for (const FMilStrategicFormationSupplyState& Supply : FormationSupplyStates)
+	{
+		const FMilStrategicFormationSupplySeed* Seed = Logistics.FormationSupplySeeds.FindByPredicate(
+			[&Supply](const FMilStrategicFormationSupplySeed& Candidate)
+			{
+				return Candidate.FormationId == Supply.FormationId;
+			});
+		const FMilStrategicFormation* Formation = FindFormation(Supply.FormationId);
+		if (!Seed || FormationSupplyIds.Contains(Supply.FormationId) || !Formation
+			|| !Logistics.FindProfile(Supply.ProfileId) || Supply.Priority < 0.0 || Supply.Priority > 1.0
+			|| (Seed && (Supply.ProfileId != Seed->ProfileId
+				|| Supply.Inventory.bAmountsKnown != Seed->bAmountsKnown)))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Formationsversorgungszustand: %s"),
+				*Supply.FormationId.ToString()));
+		}
+		FormationSupplyIds.Add(Supply.FormationId);
+		FReplayInventory& State = Replay.Add(MakeContainerKey(
+			EMilStrategicResourceContainerType::Formation, Supply.FormationId));
+		if (Seed) AddAmounts(Seed->Amounts, State.Amounts, Supply.FormationId.ToString() + TEXT(" Seed"));
+		State.OwnerActorId = Formation ? Formation->ActorId : NAME_None;
+		ValidateInventory(Supply.Inventory, State, Supply.FormationId.ToString());
+	}
+	for (const FMilStrategicFormationSupplySeed& Seed : Logistics.FormationSupplySeeds)
+	{
+		if (!FormationSupplyIds.Contains(Seed.FormationId))
+			OutErrors.Add(FString::Printf(TEXT("Session besitzt keinen Versorgungszustand fuer Formation %s"),
+				*Seed.FormationId.ToString()));
+	}
+
+	TSet<FName> TransactionIds;
+	for (const FMilStrategicResourceTransaction& Transaction : ResourceTransactions)
+	{
+		const FString Key = MakeContainerKey(Transaction.ContainerType, Transaction.ContainerId);
+		FReplayInventory* State = Replay.Find(Key);
+		const int64 Current = State ? State->Amounts.FindRef(Transaction.ResourceId) : 0;
+		const int64 Reserved = State ? State->Reserved.FindRef(Transaction.ResourceId) : 0;
+		bool bTransitionValid = false;
+		switch (Transaction.Type)
+		{
+		case EMilStrategicResourceTransactionType::Reserve:
+			bTransitionValid = Transaction.NewQuantity == Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity > Transaction.PreviousReservedQuantity;
+			break;
+		case EMilStrategicResourceTransactionType::Release:
+			bTransitionValid = Transaction.NewQuantity == Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity < Transaction.PreviousReservedQuantity;
+			break;
+		case EMilStrategicResourceTransactionType::TransferOut:
+			bTransitionValid = Transaction.NewQuantity < Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity
+				&& !Transaction.RelatedTransactionId.IsNone();
+			break;
+		case EMilStrategicResourceTransactionType::TransferIn:
+			bTransitionValid = Transaction.NewQuantity > Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity
+				&& !Transaction.RelatedTransactionId.IsNone();
+			break;
+		case EMilStrategicResourceTransactionType::Correction:
+			bTransitionValid = Transaction.NewQuantity != Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
+			break;
+		case EMilStrategicResourceTransactionType::Consumption:
+			bTransitionValid = Transaction.NewQuantity < Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
+			break;
+		default: break;
+		}
+		if (Transaction.Id.IsNone() || TransactionIds.Contains(Transaction.Id) || !State
+			|| !Logistics.FindResource(Transaction.ResourceId) || !Forces.FindActor(Transaction.RequestingActorId)
+			|| Transaction.RequestingActorId != (State ? State->OwnerActorId : NAME_None)
+			|| Transaction.ChangedAt.GetTicks() <= 0 || Transaction.Reason.IsEmpty()
+			|| Transaction.Revision != (State ? State->Revision + 1 : 0)
+			|| Transaction.PreviousQuantity != Current || Transaction.PreviousReservedQuantity != Reserved
+			|| Transaction.NewQuantity < 0 || Transaction.NewReservedQuantity < 0
+			|| Transaction.NewReservedQuantity > Transaction.NewQuantity || !bTransitionValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder nicht anschliessende Ressourcenbuchung: %s"),
+				*Transaction.Id.ToString()));
+		}
+		TransactionIds.Add(Transaction.Id);
+		if (State)
+		{
+			State->Amounts.Add(Transaction.ResourceId, Transaction.NewQuantity);
+			State->Reserved.Add(Transaction.ResourceId, Transaction.NewReservedQuantity);
+			State->Revision = Transaction.Revision;
+		}
+	}
+
+	for (const FMilStrategicResourceTransaction& Transaction : ResourceTransactions)
+	{
+		if (Transaction.Type != EMilStrategicResourceTransactionType::TransferOut
+			&& Transaction.Type != EMilStrategicResourceTransactionType::TransferIn) continue;
+		const int64 Delta = Transaction.NewQuantity - Transaction.PreviousQuantity;
+		int32 Matches = 0;
+		for (const FMilStrategicResourceTransaction& Candidate : ResourceTransactions)
+		{
+			if (Candidate.Id != Transaction.Id
+				&& Candidate.RelatedTransactionId == Transaction.RelatedTransactionId
+				&& Candidate.ResourceId == Transaction.ResourceId
+				&& Candidate.NewQuantity - Candidate.PreviousQuantity == -Delta)
+			{
+				++Matches;
+			}
+		}
+		if (Matches != 1)
+			OutErrors.Add(FString::Printf(TEXT("Transferbuchung besitzt kein eindeutiges Gegenkonto: %s"),
+				*Transaction.Id.ToString()));
+	}
+
+	for (const TPair<FString, FReplayInventory>& Pair : Replay)
+	{
+		const FReplayInventory& State = Pair.Value;
+		if (!State.Final) continue;
+		bool bMatches = State.Final->Revision == State.Revision;
+		for (const FMilStrategicResourceDefinition& Resource : Logistics.ResourceDefinitions)
+		{
+			bMatches &= FindAmount(State.Final->Amounts, Resource.Id) == State.Amounts.FindRef(Resource.Id)
+				&& FindAmount(State.Final->ReservedAmounts, Resource.Id) == State.Reserved.FindRef(Resource.Id);
+		}
+		if (!bMatches)
+			OutErrors.Add(FString::Printf(TEXT("Ressourcenbestand und Buchungshistorie weichen ab: %s"),
+				*Pair.Key));
+	}
+	return OutErrors.IsEmpty();
 }
 
 FName FMilStrategicLogisticsPackage::ResolveAlias(FName Id) const

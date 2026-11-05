@@ -2218,9 +2218,12 @@ bool FMilWorldMapLogisticsPackageTest::RunTest(const FString& Parameters)
 		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
 	TestEqual(TEXT("Migration hebt Session auf Format 9"), Migrated.FormatVersion,
 		FMilWorldMapSession::LatestFormatVersion);
-	TestTrue(TEXT("Migration bindet das Logistikpaket ohne dynamische Werte zu erfinden"),
+	TestTrue(TEXT("Migration bindet das Logistikpaket und materialisiert nur ausdrueckliche Seeds"),
 		Migrated.LogisticsPackageId == Logistics.PackageId
-		&& Migrated.LogisticsPackageRevision == Logistics.PackageRevision);
+		&& Migrated.LogisticsPackageRevision == Logistics.PackageRevision
+		&& Migrated.StrategicStockpiles.Num() == Logistics.StockpileSeeds.Num()
+		&& Migrated.FormationSupplyStates.Num() == Logistics.FormationSupplySeeds.Num()
+		&& Migrated.ResourceTransactions.IsEmpty());
 	FString SessionJson;
 	TestTrue(TEXT("Format-9-Session wird serialisiert"), Migrated.ToJsonString(SessionJson, &Error));
 	TestFalse(TEXT("Session dupliziert keine Ressourcendefinitionen"),
@@ -2228,6 +2231,111 @@ bool FMilWorldMapLogisticsPackageTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Session dupliziert keine Logistikprofile"),
 		SessionJson.Contains(TEXT("logisticsProfiles")));
 	TestFalse(TEXT("Session dupliziert keine Ausgangslager"), SessionJson.Contains(TEXT("stockpileSeeds")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicInventoryTest,
+	"MilSim.WorldMap.WK5.InventoryReservationsAndLedger",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicInventoryTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("politischer Slice initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+	TestEqual(TEXT("zwei Lager werden materialisiert"), Session.StrategicStockpiles.Num(), 2);
+	TestEqual(TEXT("50 Formationsinventare werden materialisiert"), Session.FormationSupplyStates.Num(), 50);
+	TestEqual(TEXT("Seeds erzeugen keine vorgetaeuschten Aenderungsbuchungen"),
+		Session.ResourceTransactions.Num(), 0);
+
+	const FName BlueStockpile = TEXT("stockpile:exercise:blue:central");
+	const FName BlueFormation = TEXT("formation:exercise:blue:111-battalion");
+	const FName Fuel = TEXT("resource:fuel");
+	const int64 InitialDepotFuel = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel);
+	const int64 InitialFormationFuel = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel);
+	TestTrue(TEXT("1000 Liter werden reserviert"), Session.ReserveResource(Forces, Logistics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel, 1000,
+		TEXT("M2 Testreservierung"), &Error));
+	TestEqual(TEXT("Reservierung aendert Gesamtbestand nicht"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel), InitialDepotFuel);
+	TestEqual(TEXT("Reservierung vermindert verfuegbaren Bestand"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel, true), InitialDepotFuel - 1000);
+	const int32 BeforeRejected = Session.ResourceTransactions.Num();
+	TestFalse(TEXT("Ueberreservierung wird ohne Buchung abgelehnt"), Session.ReserveResource(Forces, Logistics,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel, InitialDepotFuel,
+		TEXT("M2 Ueberreservierung"), &Error));
+	TestEqual(TEXT("Ablehnung veraendert Historie nicht"), Session.ResourceTransactions.Num(), BeforeRejected);
+	TestTrue(TEXT("400 Liter Reservierung werden freigegeben"), Session.ReleaseResourceReservation(
+		Forces, Logistics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel, 400,
+		TEXT("M2 Teilfreigabe"), &Error));
+	TestTrue(TEXT("5000 freie Liter werden atomar zur Formation gebucht"), Session.TransferResource(
+		Forces, Logistics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile,
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel, 5000,
+		TEXT("M2 direkter Testtransfer"), &Error));
+	TestEqual(TEXT("Quelle wurde exakt belastet"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel), InitialDepotFuel - 5000);
+	TestEqual(TEXT("Ziel wurde exakt gutgeschrieben"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel), InitialFormationFuel + 5000);
+	TestFalse(TEXT("fremder Akteur darf blauen Bestand nicht veraendern"), Session.CorrectResourceAmount(
+		Forces, Logistics, TEXT("actor:exercise:red"), EMilStrategicControlMode::AI,
+		EMilStrategicResourceContainerType::Stockpile, BlueStockpile, Fuel, InitialDepotFuel,
+		TEXT("M2 unberechtigte Korrektur"), &Error));
+	TestTrue(TEXT("autorisierte Korrektur ist explizit gebucht"), Session.CorrectResourceAmount(
+		Forces, Logistics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Formation, BlueFormation, Fuel,
+		InitialFormationFuel + 5200, TEXT("M2 Inventurkorrektur"), &Error));
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Bestand und Buchungshistorie sind streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Session.Validate(Map, Forces, Politics, Logistics, Errors));
+
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M2-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M2-Session besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics, Loaded, &Error));
+	TestEqual(TEXT("Buchungshistorie bleibt erhalten"), Loaded.ResourceTransactions.Num(),
+		Session.ResourceTransactions.Num());
+	FMilWorldMapSession Broken = Session;
+	Broken.ResourceTransactions.Last().NewQuantity += 1;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Buchung wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
+	Broken = Session;
+	FMilStrategicStockpileState* BrokenStockpile = Broken.FindStrategicStockpile(BlueStockpile);
+	if (BrokenStockpile)
+	{
+		FMilStrategicResourceAmount* Reserved = BrokenStockpile->Inventory.ReservedAmounts.FindByPredicate(
+			[Fuel](const FMilStrategicResourceAmount& Amount) { return Amount.ResourceId == Fuel; });
+		if (Reserved) Reserved->Quantity = InitialDepotFuel + 1;
+	}
+	Errors.Reset();
+	TestFalse(TEXT("Reservierung ueber Gesamtbestand wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
 	return true;
 }
 

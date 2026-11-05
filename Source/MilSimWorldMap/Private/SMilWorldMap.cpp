@@ -672,9 +672,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		}
 		if (bLogisticsPackageLoaded) Session.InitializeLogisticsFromPackage(LogisticsPackage);
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M1: Logistikvertrag gebunden; %d Ressourcen, %d Profile, %d Verbaende."),
-				LogisticsPackage.ResourceDefinitions.Num(), LogisticsPackage.LogisticsProfiles.Num(),
-				Session.Formations.Num())
+			? FString::Printf(TEXT("WK5-M2: %d Lager, %d Formationsbestaende, %d Buchungen."),
+				Session.StrategicStockpiles.Num(), Session.FormationSupplyStates.Num(),
+				Session.ResourceTransactions.Num())
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
