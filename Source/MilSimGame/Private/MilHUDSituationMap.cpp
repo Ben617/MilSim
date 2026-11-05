@@ -184,11 +184,14 @@ void AMilHUD::DrawSituationMap()
 				continue;	// die Planung des Gegners bleibt verdeckt
 			}
 			MilSim::ControlMeasures::Outline(Measure, Outline);
-			const FLinearColor Color = Measure.Type == EMilControlMeasureType::Objective
-				? FLinearColor(1.f, 0.85f, 0.25f, 0.9f)
-				: Measure.Type == EMilControlMeasureType::PhaseLine
-					? FLinearColor(0.5f, 0.9f, 1.f, 0.9f)
-					: FLinearColor(0.75f, 0.85f, 0.95f, 0.8f);
+			// Planungsgrafik des Spielers (ST-M7) gruen, Fuehrungsmittel der Strategie blass
+			const FLinearColor Color = MilSim::ControlMeasures::IsPlanningGraphic(Measure.Type)
+				? FLinearColor(0.4f, 1.f, 0.5f, 0.95f)
+				: Measure.Type == EMilControlMeasureType::Objective
+					? FLinearColor(1.f, 0.85f, 0.25f, 0.9f)
+					: Measure.Type == EMilControlMeasureType::PhaseLine
+						? FLinearColor(0.5f, 0.9f, 1.f, 0.9f)
+						: FLinearColor(0.75f, 0.85f, 0.95f, 0.8f);
 			for (int32 k = 0; k + 1 < Outline.Num(); ++k)
 			{
 				WorldLine(Outline[k], Outline[k + 1], Color, 1.5f);
@@ -276,6 +279,28 @@ void AMilHUD::DrawSituationMap()
 		DrawSymbol(P, Symbol, PlayerFaction, 1.f, true);
 	}
 
+	// --- Laufendes Zeichen (ST-M7): gesetzte Punkte und der Zug bis zum Mauszeiger ---
+	const TConstArrayView<FVector2D> Draw = PC->GetSituationDrawPoints();
+	if (!Draw.IsEmpty())
+	{
+		const FLinearColor Color(0.4f, 1.f, 0.5f, 0.9f);
+		for (int32 k = 0; k < Draw.Num(); ++k)
+		{
+			const FVector2D P = L.WorldToScreen(FVector(Draw[k], 0.0));
+			DrawRect(Color, P.X - 3.f, P.Y - 3.f, 6.f, 6.f);
+			if (k + 1 < Draw.Num())
+			{
+				WorldLine(Draw[k], Draw[k + 1], Color, 2.f);
+			}
+		}
+		float MouseX = 0.f, MouseY = 0.f;
+		if (GetOwningPlayerController()->GetMousePosition(MouseX, MouseY))
+		{
+			WorldLine(Draw.Last(), FVector2D(L.ScreenToWorld(FVector2D(MouseX, MouseY))),
+				FLinearColor(0.4f, 1.f, 0.5f, 0.4f), 1.f);
+		}
+	}
+
 	// --- Kamerarahmen und Rahmen der Karte ---
 	DrawCameraFootprint(L);
 	const FLinearColor Frame(0.8f, 0.85f, 0.8f, 0.9f);
@@ -288,11 +313,27 @@ void AMilHUD::DrawSituationMap()
 	}
 
 	// --- Kopf- und Fusszeile ---
-	const FString Head = FString::Printf(TEXT("Lagekarte  -  Ebene: %s  -  Zoom %.1fx"),
-		MilSim::SituationMap::LevelName(SituationLevel), SituationView.Zoom);
+	const TCHAR* ToolName = TEXT("Auswahl");
+	switch (PC->GetSituationTool())
+	{
+	case AMilPlayerController::ESituationTool::Arrow:		ToolName = TEXT("Angriffspfeil (1)"); break;
+	case AMilPlayerController::ESituationTool::MainAttack:	ToolName = TEXT("Hauptstoss (2)"); break;
+	case AMilPlayerController::ESituationTool::Defence:		ToolName = TEXT("Stellung (3)"); break;
+	case AMilPlayerController::ESituationTool::Assembly:	ToolName = TEXT("Verfuegungsraum (4)"); break;
+	case AMilPlayerController::ESituationTool::PhaseLine:	ToolName = TEXT("Phasenlinie (5)"); break;
+	case AMilPlayerController::ESituationTool::Delete:		ToolName = TEXT("Loeschen (9)"); break;
+	default: break;
+	}
+	const FString Head = FString::Printf(TEXT("Lagekarte  -  Ebene: %s  -  Zoom %.1fx  -  Werkzeug: %s"),
+		MilSim::SituationMap::LevelName(SituationLevel), SituationView.Zoom, ToolName);
 	DrawText(Head, FLinearColor(0.9f, 0.95f, 1.f), L.Origin.X, FMath::Max(4.f, static_cast<float>(L.Origin.Y) - 22.f));
-	const FString Foot = TEXT("M / Esc schliesst  -  Mausrad Zoom  -  WASD verschieben  -  Klick waehlt  -  ")
-		TEXT("Doppelklick springt  -  Bild auf/ab wechselt die Ebene  -  P haelt das Spiel an");
-	DrawText(Foot, FLinearColor(0.7f, 0.75f, 0.8f), L.Origin.X,
-		FMath::Min(Canvas->ClipY - 16.f, static_cast<float>(L.Origin.Y + L.Size.Y) + 6.f));
+	const float FootY = FMath::Min(Canvas->ClipY - 30.f, static_cast<float>(L.Origin.Y + L.Size.Y) + 6.f);
+	const FLinearColor FootColor(0.7f, 0.75f, 0.8f);
+	DrawText(TEXT("M / Esc schliesst  -  Mausrad Zoom  -  WASD verschieben  -  Klick waehlt  -  ")
+		TEXT("Doppelklick springt  -  Bild auf/ab wechselt die Ebene  -  P haelt das Spiel an"),
+		FootColor, L.Origin.X, FootY);
+	// Zeichnen und Ausfuehren (ST-M7/ST-M8)
+	DrawText(TEXT("Zeichnen: 1 Pfeil, 2 Hauptstoss, 3 Stellung, 4 Raum, 5 Phasenlinie, 9 loeschen, 0 Auswahl  -  ")
+		TEXT("Shift-Klick setzt Zwischenpunkte  -  Eingabetaste schliesst ab bzw. fuehrt die Grafik aus"),
+		FootColor, L.Origin.X, FootY + 14.f);
 }

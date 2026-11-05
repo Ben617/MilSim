@@ -13,7 +13,13 @@ enum class EMilControlMeasureType : uint8
 	Objective,	// Ziel: Kreis (Mitte, Radius)
 	Assembly,	// Verfuegungsraum: Kreis
 	Rally,		// Sammelpunkt: Punkt (kleiner Kreis)
+	// Planungsgrafik des Spielers (Kapitel ST, ST-M7): was er auf der Lagekarte zeichnet
+	AttackArrow,	// Angriff: Pfeil (zwei oder mehr Punkte) mit Breite
+	MainAttack,		// verstaerkter Angriff (Hauptstoss): breiter Pfeil, gleiche Form, groessere Breite
+	DefenceLine,	// Stellung: Linie mit Zinnen zur Feindseite (rechts der Zeichenrichtung)
 };
+
+
 
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilControlMeasure
@@ -43,6 +49,14 @@ struct MILSIMCORE_API FMilControlMeasure
 
 namespace MilSim::ControlMeasures
 {
+	// Gehoert die Art zur Planungsgrafik des Spielers (ST-M7)? Sie wird auf der Lagekarte gezeichnet,
+	// verschoben und geloescht und laesst sich mit "ausfuehren" (ST-M8) in einen Auftrag verwandeln.
+	inline bool IsPlanningGraphic(EMilControlMeasureType Type)
+	{
+		return Type == EMilControlMeasureType::AttackArrow || Type == EMilControlMeasureType::MainAttack
+			|| Type == EMilControlMeasureType::DefenceLine;
+	}
+
 	// Benoetigte Klickpunkte je Art (Linie/Streifen 2, sonst 1) und Standardgroesse
 	MILSIMCORE_API int32 RequiredPoints(EMilControlMeasureType Type);
 	MILSIMCORE_API float DefaultSize(EMilControlMeasureType Type);

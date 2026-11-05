@@ -228,3 +228,172 @@ teuer wäre nur ein Neuzeichnen der Oberflächentextur (einmalig).
 6. **Reihenfolge:** Kapitel KA zuerst (Kampf) und ST danach, oder ST vorziehen? ST-M5 hängt am Kampfwert
    aus KA-M6; ohne ihn beurteilt die Lagebeurteilung weiter nach Kopfzahl. Vorschlag: KA-A und KA-B, dann ST,
    dann KA-C.
+
+## 10. Umsetzung (abgeschlossen 2026-11-05, Tag `strategy`)
+
+Alle Entscheidungen aus §9 gelten in der Fassung der Vorschläge (Freigabe des Benutzers 2026-11-04): Die
+Karte pausiert nicht (P bleibt die Pause), je drei Strategien zuerst, die Wahl des Gegners bleibt verdeckt,
+für die Spielerseite wechselt die KI die Strategie nicht von sich aus, und aus der Planungsgrafik wird nur
+über „ausführen" ein Auftrag. Reihenfolge KA-A → KA-B → ST → KA-C.
+
+### ST-M1 Strategie als Daten
+`Source/MilSimCore/Public|Private/MilStrategy.h/.cpp`:
+
+- `UMilStrategyDefinition` (Data Asset): Rolle, Anteil des Hauptstoßes, Seite des Schwerpunkts, Streifenzahl,
+  Reserve- und Sicherungsanteil, Staffeln, Gangart, Vorbereitungsfeuer, Phasenlinien, Umfassungsanteil,
+  taktisches Profil (UT-M1) für Hauptkräfte und Reserve, dazu die **Wechselregeln** als Daten
+  (`StalledSeconds`, `StalledLossFraction`, `AbandonStrengthRatio`, `MinimumSeconds`, `bCanAbandon`,
+  `bCanCounterAttack`).
+- `MilSim::Strategy::MakePlan` macht daraus einen `FMilStrategyPlan`: Streifen nebeneinander im
+  Aufstellungsraum, Umfassung als Zwischenpunkt über die Flanke, Staffeln hintereinander, Sicherungsstreifen,
+  Phasenlinien zwischen Front und Ziel, Verfügungsraum hinten.
+- `MilSim::Strategy::AssignOrgs` verteilt die Verbände: die stärksten (Kampfwert, KA-M6) in den Schwerpunkt,
+  dann Fesseln und Sicherung, der Rest ist Reserve; bei gleichem Wert entscheidet die Id, damit es
+  reproduzierbar bleibt.
+- Sechs Vorlagen im Inhalt (`Content/MilSim/Data/Strategies/`, angelegt von
+  `Scripts/Python/create_strategy_content.py`, eingetragen in `Config/DefaultGame.ini`): Frontalstoß mit
+  Schwerpunkt, Umfassung, Infiltration / starre Verteidigung vorn, Verteidigung in der Tiefe, beweglich und
+  verzögernd.
+
+### ST-M2 Plan erzeugt Führungsmittel
+`UMilStrategySubsystem` (`Source/MilSimGame/Public|Private/MilStrategySubsystem.*`) legt aus dem Plan die
+Führungsmittel der Seite an (D-M1): Streifen, Ziel, Phasenlinien, Verfügungsraum. Ein neuer Plan räumt die
+alten auf (`GetPlanMeasures`), sonst stapeln sich die Streifen. Für den Spieler sind sie ein **Vorschlag**,
+den er auf der Lagekarte verschieben kann; für die KI sind sie ihr Plan. Die Planung des Gegners wird nicht
+dargestellt.
+
+### ST-M3 Wahl im Menü
+- `FMilScenarioSide::Strategy` (leer = die Führung entscheidet) und `MilSim::Scenario::StrategyRole` – eine
+  Stelle für Menü und Subsystem.
+- Neuer Menüschritt `EScreen::Strategy` in `SMilMainMenu` **nach** den Kräften und vor dem Start, mit
+  Rollentext, Name und Beschreibung je Vorlage und dem Hinweis, dass die Wahl der Gegenseite verdeckt bleibt.
+- `UMilStrategySubsystem::SetupFromScenario`: **der Angreifer zuerst**, dann der Verteidiger. Wo die
+  Aufstellung keine Strategie nennt, wählt `ChooseForAI` gewichtet nach Lage (Kräfteverhältnis, Zeitdruck)
+  mit dem Startwert des Szenarios – gleiche Aufstellung, gleiche Wahl.
+
+### ST-M4 Die KI handelt nach dem Plan
+`FMilPlanOrder` (in `MilOrgAI.h`) ist die Vorgabe an die vorhandene Führungs-KI: Auftrag, Streifen (Achse und
+Breite), Ziel, Zwischenpunkt, Verfügungsraum. `DecideCommand` und `Decide` lesen sie:
+
+- ohne Feindlage gehen Hauptstoß und Fesseln auf das Ziel ihres Streifens vor (Umfassung erst auf den
+  Zwischenpunkt),
+- Reserve und Sicherung halten ihren Raum, auch wenn ein Szenarioziel steht,
+- Fesseln stößt nicht durch, auch bei Überlegenheit,
+- die Zielwahl nimmt Gruppen im eigenen Streifen zuerst,
+- **der Kontakt schlägt den Plan**: wer angegriffen wird, verteidigt sich, auch als Reserve.
+
+Phasenfortschritt: `UpdatePhase` prüft, ob ein Verband des Schwerpunkts die nächste Phasenlinie überschritten
+hat; dann rückt der Plan vor, die Zeit seit der letzten Phase beginnt neu, die Reserve wird frei und rückt in
+den Schwerpunkt, und es wird gemeldet (D-M5).
+
+### ST-M5 Anpassung
+`Assess` je Seite alle 10 s: Kampfwert beider Seiten (KA-M6), Verluste gesamt und im Schwerpunkt, Zeit seit
+der letzten Phase, Einbruch, schwächster Streifen aus der Gefahrenkarte (KA-M4). Daraus die Wechsel:
+Schwerpunkt verlagern (festgelaufen), Angriff aufgeben und verteidigen (unterlegen), Gegenstoß bzw. Rückzug
+beim Verteidiger. **Hysterese:** Mindestlaufzeit der bisherigen Strategie, und der neue Schwerpunkt muss der
+schwächste Streifen sein – sonst entsteht ein Hin und Her im Sekundentakt. Jeder Wechsel wird gezählt und
+gemeldet.
+
+### ST-M6 Lagekarte (Taste M)
+`Source/MilSimCore/Public|Private/MilSituationMap.h/.cpp` hält die Abbildung als reine Funktionen: Ausschnitt
+mit Zoom (1 = ganze Karte, höchstens 16×) und Mittelpunkt, der immer **innerhalb** der Karte bleibt,
+Vollbild-Abbildung mit dem Seitenverhältnis der Welt, Zoomen auf den Mauszeiger (der Weltpunkt darunter bleibt
+stehen), Ebenen Gruppe/Zug/Kompanie/Bataillon und der Treffer auf ein Zeichen.
+
+`AMilHUD::DrawSituationMap` (`MilHUDSituationMap.cpp`) zeichnet damit: Gelände aus dem Untergrundbild der
+Minimap (kein neues Rendern der Welt), Hindernisse, Aufstellungsräume, die eigenen Führungsmittel, Kontakte,
+die nicht mehr gesehen werden, mit dem Alter in Sekunden, die taktischen Zeichen der gewählten Ebene (eigene
+und erkannte Gegner, ausgewählte mit Ring), den Kamerarahmen und Kopf-/Fußzeile. Das Zeichnen eines
+taktischen Zeichens ist jetzt **eine** Funktion für die 3D-Ansicht und die Karte (`AMilHUD::DrawSymbol`).
+
+Bedienung: **M** öffnet und schließt, Esc schließt, Mausrad zoomt, WASD verschiebt, Klick wählt den Verband
+(dieselbe Auswahl wie in der 3D-Ansicht), Doppelklick springt mit der Kamera dorthin, Bild auf/ab wechselt die
+Ebene. Das Spiel läuft weiter. Die rechte Maustaste bleibt auf der Karte **aus**: dort wird geplant, nicht
+befohlen – sonst wäre die Karte eine Befehlsleiste, und ein Rechtsklick würde die Einheiten auf einen Punkt im
+Gelände hinter der Karte schicken.
+
+### ST-M7 Planungsgrafik
+Drei weitere Arten in `EMilControlMeasureType` – `AttackArrow` (Pfeil), `MainAttack` (breiter Pfeil,
+Hauptstoß), `DefenceLine` (Linie mit Zinnen zur Feindseite). Damit gelten Speichern (SL-M3), Darstellung und
+Zugriff der KI von selbst mit. `MilSim::ControlMeasures` kennt ihre Pflichtpunkte, Standardbreiten, Namen und
+Umrisse: Der Pfeil folgt einem Linienzug (Zwischenpunkte für Umfassungen), seine Spitze klappt bei kurzen
+Pfeilen nicht nach hinten um, die Stellung bekommt Zacken im Abstand der Breite. `Contains` und `Distance`
+arbeiten jetzt über **alle** Abschnitte eines Linienzugs, nicht nur über den ersten.
+
+Bedienung auf der Karte: Zifferntasten wählen das Werkzeug (1 Pfeil, 2 Hauptstoß, 3 Stellung, 4
+Verfügungsraum, 5 Phasenlinie, 9 löschen, 0 Auswahl), Klick setzt Punkte, Shift-Klick setzt Zwischenpunkte,
+die Eingabetaste schließt ab. Ohne Werkzeug zieht der Klick eine eigene Planungsgrafik (`SetPoints`/`Move` am
+Führungsmittel-Subsystem), das Löschwerkzeug entfernt die nächste. Esc legt erst das Werkzeug zurück und
+schließt erst danach die Karte.
+
+### ST-M8 Von der Planung zum Auftrag
+`AMilPlayerController::ExecuteSituationPlan` (Eingabetaste, wenn kein Zeichen in Arbeit ist): Es sucht die
+nächste eigene Grafik bei der Auswahl – bei Pfeilen zählt der **Anfang** (der Pfeil soll beim Verband
+beginnen), bei Stellung und Raum der Abstand; weiter als 500 m zählt nicht. Daraus wird ein Auftrag über das
+bestehende Befehlssystem:
+
+| Grafik | Auftrag |
+|---|---|
+| Pfeil | Vorgehen auf die Spitze, Angriffsart „direkt" |
+| breiter Pfeil | Vorgehen auf die Spitze, Angriffsart „Schwerpunkt" (Gefechtsbreite × 0,55, UT-M3) |
+| Stellung | Verteidigen auf der Mitte der Linie, Haltebedingung „Halten" |
+| Verfügungsraum | Verlegen in den Raum |
+
+Streifen, Phasenlinien und Ziele werden **nicht** zum Auftrag – sie sind Planung der Führung. Die Grafik
+bleibt nach dem Ausführen stehen. Angriffe auf eine Achse laufen als Marschbefehl mit Angriffsart, weil
+`MilSim.Command.Attack` eine erkannte Zieleinheit braucht und das Ziel hier ein Ort ist; die Angriffsart
+trägt der Auftrag weiter und bestimmt Tempo, Gefechtsbreite und was am Ziel folgt.
+
+### ST-M9 Lastfall
+Neuer Lastfall `MilSimPerf.Stress.Strategy_<500|1000|2500|5000>` (`UMilBenchmarkSubsystem::SetupStrategyPlans`):
+wie Fight, aber beide Seiten handeln nach einem Strategieplan. Raum, Schwerpunkt und Ziel entstehen aus den
+tatsächlichen Standorten der aufgestellten Verbände, die Verteilung nach Kampfwert (KA-M6). Seite 0 greift mit
+drei Streifen und Schwerpunkt in der Mitte an (ein Fünftel Reserve), Seite 1 verteidigt in zwei Staffeln mit
+Sicherung. Lagebeurteilung alle 5 s und Mindestlaufzeit 5 s, damit Phasenfortschritt und Wechsel in den
+gemessenen 30 s überhaupt vorkommen; die Aufgabeschwelle ist aus, der Lastfall soll im Angriff bleiben.
+`SetPlanForTest` nimmt dafür einen Fraktionsparameter, weil es im Lastfall keine Szenarioaufstellung gibt, die
+die Fraktion einer Seite liefert.
+
+Gemessen bei 5 040 Soldaten, 600 Schritten (Einzelheiten und Vergleichsfälle: `docs/PERFORMANCE.md`):
+
+| Lastfall | Ziel | Gemessen (Mittel / p99) | |
+|---|---|---|---|
+| Strategy | 8 / 12 ms | **4,56 / 8,23 ms** | ✓ |
+| Fight (Vergleich, selber Lauf) | 5,4 / 8 ms | 6,27 / 9,88 ms | unverändert gegenüber KA-B |
+| Combined (Vergleich) | 6 / 12 ms | 6,82 / 12,96 ms | unverändert |
+| Brigade (Vergleich) | 10 / 15 ms | 7,30 / 14,12 ms | unverändert |
+
+Strategy liegt **unter** Fight, obwohl Pläne, Führungsmittel und Lagebeurteilung zusätzlich laufen. Das ist
+kein Verdienst der Umsetzung, sondern Folge des Verhaltens: wer nach Plan handelt, läuft nicht frontal an –
+3 582 Schüsse statt 12 157, 25 m Weg je Soldat statt 82 m, 75 Sichtlinienprüfungen je Schritt statt 254. Die
+Kosten der Strategie zeigen sich im **Befehlstakt**: Spitze 10,45 ms gegen 4,30 ms bei Fight, weil dort die
+Planaufträge an die Führungs-KI gehen. Das ist die Spitze eines einzelnen Takts und bleibt unter dem Budget
+für einen Befehl an 5 000 Soldaten (30 ms).
+
+### Tests
+| Test | Prüft |
+|---|---|
+| `MilSim.Core.Strategy.Plan` / `.Assignment` / `.PlanOrder` | Vorlage → Plan, Verteilung der Verbände, Vorgabe an die KI |
+| `MilSim.Game.Integration.StrategyPlan` | Führungsmittel aus dem Plan, Rollen, alte Mittel verschwinden |
+| `MilSim.Game.Integration.StrategyAdapt` | Lagebeurteilung, Schwerpunktverlagerung, Aufgabe, Hysterese |
+| `MilSim.Game.Integration.StrategyChoice` | Wahl der KI nach Rolle, reproduzierbar, ohne Vorlagen keine Wahl |
+| `MilSim.Game.Integration.StrategySetup` | Vorlagen des Projekts, Aufstellung mit eigener und KI-Wahl, Phasenfortschritt |
+| `MilSim.Core.SituationMap.Layout` / `.Pick` | Ausschnitt, Grenzen, Verschieben, Zoom auf den Zeiger, Ebenen, Treffer |
+| `MilSim.Core.PlanGraphic.Shapes` | Umrisse von Pfeil und Stellung, kurze Pfeile, Zwischenpunkte, Abstand |
+| `MilSim.Game.Integration.PlanExecute` | „ausführen": Pfeil/Hauptstoß/Stellung → Auftrag, Entfernung, Streifen nicht |
+
+### Bekannte Einschränkungen
+- Die Lagekarte ist Canvas-Grafik (Platzhalteroptik), keine eigene Oberfläche: Werkzeuge liegen auf Tasten,
+  nicht auf Knöpfen. Der Hinweis in der Fußzeile nennt sie.
+- Der Umriss eines Pfeils mit Zwischenpunkten knickt an den Ecken (kein Versatz über die Winkelhalbierende).
+- „Ausführen" nimmt die nächste passende Grafik, nicht eine ausgewählte: eine Auswahl von Grafiken gibt es
+  noch nicht.
+- Vier der zehn Strategien aus §3 fehlen noch; sie sind Daten und jederzeit nachtragbar.
+- Die Lagebeurteilung des Verteidigers erkennt den Einbruch über die Stellungslinie, nicht über die
+  Gefechtslage im Rücken.
+- Der Lastfall Strategy prüft die Strategieschicht bei **geringerer** Gefechtslast als Fight (siehe oben); die
+  Kosten der Lagebeurteilung im dichten Gefecht sind damit nicht gemessen. Ein Fall mit erzwungenem
+  Zusammenstoß wäre dafür nötig.
+- Die Strategietests bauen mit `BuildScenario` ganze Aufstellungen in die PIE-Welt. Sie müssen die Sitzung am
+  Ende mit `FEndPlayMapCommand` beenden, sonst lädt `AutomationOpenMap` die bereits offene Karte nicht neu und
+  der nächste Test findet eine fremde Lage vor (`MilSim.Game.Integration.Strength` stürzte so ab).

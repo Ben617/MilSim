@@ -32,13 +32,14 @@ Stand: **Phase 4 abgeschlossen** (Tag `phase-4`). Budgets gelten weiter und werd
 - **Brigade** – Bataillone (256 Soldaten) je Seite mit dreifachem Abstand; Seite 0 greift je Bataillon nach Doktrin 200 m an (Ketten Bataillon → Kompanie → Zug → Gruppe), Seite 1 führt die Führungs-KI (Verteidigen, Angriff mit Schwerpunkt, Verzögern); Meldungen laufen mit; Kampf/KI an (D-M8)
 - **Mech2** – Züge aus drei Panzergrenadiergruppen (Schützenpanzer) und einer Panzerbesatzung, aufgesessen, Angriff nach Doktrin 200 m vor; Maschinenkanonen, Lenkflugkörper; Kampf/KI an (A-M11)
 - **UnitTactics** – die Einheitentaktik zugleich: jeder Verband mit einer anderen Profilvorlage, Seite 0 greift mit wechselnden Angriffsvarianten und Marscharten an (jeder vierte klärt stattdessen in Sprüngen auf), Seite 1 verteidigt mit wechselnden Verteidigungsvarianten, baut ihre Stellungen aus (je Soldat ein Loch) und hält jeden vierten Verband als Reserve; Kampf/KI an (UT-M12)
+- **Strategy** – wie Fight, aber beide Seiten handeln nach einem **Strategieplan** (ST-M9): Seite 0 greift mit drei Streifen und Schwerpunkt in der Mitte an (ein Fünftel Reserve), Seite 1 verteidigt in zwei Staffeln mit Sicherung; die Streifen und Ziele entstehen aus den tatsächlichen Standorten der Verbände, die Verteilung nach Kampfwert (KA-M6); Lagebeurteilung alle 5 s, Mindestlaufzeit 5 s, damit Phasenfortschritt und Wechsel in der Messzeit vorkommen; Kampf/KI an (ST-M9)
 - **Armor** – Züge mit drei motorisierten Gruppen und einer Panzerbesatzung (aufgesessen, 4 Fahrzeuge je Zug), je zwei Züge eine Nebelwolke 60 m vor der Front, alle schnell 100 m vor; Kampf/KI an (Z-M7)
 
 Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-Schritte, 600 Messschritte. Headless ohne GPU: „Representation“ misst nur den Spielthread-Anteil.
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel ST:** Lastfall Strategy ≤ 8 / ≤ 12 ms (wie Fight mit Aufschlag für die Strategieschicht) – gemessen **4,56 / 8,23 ms** bei 5 040 Soldaten (2026-11-05). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig).
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
@@ -233,6 +234,35 @@ Nachmessung ohne Rechnerlast (2026-10-13, Stand `equipment`):
 | Simulation Assault, Mittel / p99 | ≤ 5 / ≤ 10 ms | **3,91 / 5,60 ms** ✓ |
 | Idle / Move / Order / Far (Mittel) | – | 2,46 / 2,70 / 2,83 / 1,86 ms (wie N-M8) |
 | Darstellung (Frame headless) | ≤ 3 ms | **1,73 ms** (mit Minimap; headless wird das HUD vermutlich nicht gezeichnet – im Spiel Debug-Panel „HUD …“) |
+
+## Stand der Budgets (Kapitel ST, Strategie und Lagekarte, 2026-11-05)
+
+Gemessen nach ST-M9 mit dem neuen Lastfall **Strategy**, 5 032–5 120 Soldaten, 600 Schritte, im selben Lauf
+wie die drei Vergleichsfälle:
+
+| Lastfall | Ziel (Mittel / p99) | nach KA-B | nach ST | |
+|---|---|---|---|---|
+| Strategy | 8 / 12 ms | – | **4,56 / 8,23 ms** | ✓ (neu) |
+| Fight | 5,4 / 8 ms | 6,65 / 10,45 ms | **6,27 / 9,88 ms** | über dem Ziel (unverändert) |
+| Combined | 6 / 12 ms | 7,02 / 13,43 ms | **6,82 / 12,96 ms** | über dem Ziel (unverändert) |
+| Brigade | 10 / 15 ms | 7,42 / 13,45 ms | **7,30 / 14,12 ms** | ✓ |
+
+**Die Strategieschicht kostet im Simulationsschritt nichts.** Strategy liegt mit 4,56 ms deutlich **unter**
+Fight (6,27 ms) im selben Lauf, obwohl zusätzlich Pläne, Führungsmittel und Lagebeurteilung mitlaufen. Der
+Grund ist nicht Sparsamkeit, sondern das veränderte Verhalten: wer nach Plan handelt, läuft nicht frontal an.
+Im Lauf wurden 3 582 Schüsse abgegeben und 25 m je Soldat zurückgelegt, bei Fight 12 157 Schüsse und 82 m;
+die Sichtlinienprüfungen fallen von 254 auf 75 je Schritt. Die Strategie macht das Gefecht also **ruhiger**,
+nicht teurer. Fight, Combined und Brigade sind gegenüber KA-B unverändert (−0,38 bis +0,67 ms, Streuung
+zwischen zwei Läufen).
+
+Wo die Strategie Zeit braucht, ist der **Befehlstakt**: Spitze 10,45 ms gegen 4,30 ms bei Fight. Dort werden
+die Planaufträge (`OrderFor`) an die Führungs-KI gegeben; das ist die Spitze eines einzelnen Takts, nicht die
+Last je Schritt, und bleibt unter Combined (12,12 ms) und dem Budget für einen Befehl an 5 000 Soldaten
+(30 ms).
+
+Was dieser Lastfall **nicht** beweist: weil die Verbände weniger Kontakt haben, prüft er die Strategieschicht
+unter *geringerer* Gefechtslast als Fight. Für die Kosten der Lagebeurteilung bei dichtem Gefecht wäre ein
+Fall mit erzwungenem Zusammenstoß nötig; der Befehlstakt (10,45 ms) ist der bisher beste Anhalt dafür.
 
 ## Stand der Budgets (Block KA-B, Kampfwert und KI-Entscheidungen, 2026-11-05)
 

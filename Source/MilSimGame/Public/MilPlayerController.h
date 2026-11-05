@@ -175,6 +175,24 @@ public:
 	void ToggleSituationMap();
 	bool IsSituationMapOpen() const;
 
+	// Planungsgrafik auf der Lagekarte (ST-M7): Werkzeug waehlen (Zifferntasten, solange die Karte offen ist),
+	// Punkte setzen, abschliessen. Ohne Werkzeug waehlt der Klick Verbaende und zieht Fuehrungsmittel.
+	enum class ESituationTool : uint8 { None = 0, Arrow, MainAttack, Defence, Assembly, PhaseLine, Delete };
+	void SetSituationTool(ESituationTool Tool);
+	ESituationTool GetSituationTool() const { return SituationTool; }
+	TConstArrayView<FVector2D> GetSituationDrawPoints() const { return SituationDrawPoints; }
+	// Laufendes Zeichen abschliessen (Eingabetaste); false = zu wenige Punkte
+	bool FinishSituationDrawing();
+
+	// "Ausfuehren" (ST-M8): aus der gezeichneten Grafik bei der Auswahl wird ein Auftrag ueber das bestehende
+	// Befehlssystem - Pfeil = Angriff entlang der Achse, breiter Pfeil = Angriff mit Schwerpunkt,
+	// Stellung = Verteidigen auf der Linie, Raum = Verlegen in den Raum. Die Grafik bleibt stehen.
+	// false = keine Auswahl oder keine passende Grafik in der Naehe.
+	bool ExecuteSituationPlan();
+	// Reichweite, in der eine Grafik noch zur Auswahl gehoert (Vorgabe 500 m)
+	UPROPERTY(EditAnywhere, Category = "Selection", meta = (Units = "Centimeters"))
+	float SituationPlanRange = 50000.f;
+
 	// Spieltempo (Stufen aus UMilSimSettings::TimeScalePresets); Pause merkt sich das vorherige Tempo
 	void SetSimulationSpeed(float TimeScale);
 	void StepSimulationSpeed(int32 Direction);
@@ -234,6 +252,13 @@ private:
 	bool SituationMapZoom(float Steps);
 	class AMilHUD* GetMilHUD() const;
 	FMilDoubleTapDetector SituationDoubleClick;
+	// Zeichnen auf der Lagekarte (ST-M7)
+	ESituationTool SituationTool = ESituationTool::None;
+	TArray<FVector2D> SituationDrawPoints;
+	int32 SituationDragMeasure = 0;			// gezogenes Fuehrungsmittel (0 = keines)
+	FVector2D SituationDragLast = FVector2D::ZeroVector;
+	// true = der Klick wurde als Zeichnen/Loeschen/Ziehen verbraucht
+	bool HandleSituationTool(const FVector2D& Screen, const FVector& World);
 	float SpeedBeforePause = 1.f;
 	// Befehl ohne Ziel an die Auswahl (Halten, Beobachten, Rueckzug)
 	void SubmitSelectionOrder(const FGameplayTag& Type);

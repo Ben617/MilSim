@@ -549,8 +549,8 @@ Tests: Core `MilSim.Core.Land.Catalog`; PIE `MilSim.Game.Integration.{LightVehic
 
 | Baustein | Aufgabe |
 |---|---|
-| `MilControlMeasure.h` (Core) | `EMilControlMeasureType`, `FMilControlMeasure`, `MilSim::ControlMeasures::{RequiredPoints, DefaultSize, Center, Outline, Contains, SignedSide, Distance, LanePoint, DefaultName}` |
-| `UMilControlMeasureSubsystem` | Steuerungsmittel je Fraktion (`Add/Remove/SetSize/Find/FindNearest/GetAll`), `AMilControlMeasureActor` (Darstellung nur für die Spielerfraktion) |
+| `MilControlMeasure.h` (Core) | `EMilControlMeasureType` (seit ST-M7 auch `AttackArrow`, `MainAttack`, `DefenceLine`), `FMilControlMeasure`, `MilSim::ControlMeasures::{RequiredPoints, DefaultSize, IsPlanningGraphic, Center, Outline, Contains, SignedSide, Distance, LanePoint, DefaultName}` (`Contains`/`Distance` über alle Abschnitte eines Linienzugs) |
+| `UMilControlMeasureSubsystem` | Steuerungsmittel je Fraktion (`Add/Remove/SetSize/SetPoints/Move/Find/FindNearest/GetAll`), `AMilControlMeasureActor` (Darstellung nur für die Spielerfraktion) |
 | Aufträge | `EMilTaskRole::Reserve`, `FMilTacticalLane`, `MilSim::Tactics::Decompose` mit Reserveabstand und Streifen; `FMilCommandRequest::LaneStart/LaneEnd/LaneWidth`; Befehle `MilSim.Command.{Assembly, Secure, Delay}` |
 | Kettenüberwachung | `UMilCommandSubsystem::FChainInfo`, `UpdateChains` (alle 40 Schritte: Verzögern, Neuplanung), `CommitReserve` (in `HandleOrderFinished`), `NumReplans` |
 | Befehlsverzug | `MilCommandDelay.h` (Core: Sekunden je Ebene, Ausfallzeiten, Pfad), `FPendingCommand::ExecuteAtStep`, `UpdateCommandPosts`, `IsCommandPostOut`, `GetPendingDelaySeconds`; Schalter `AMilScenarioSettingsActor::bCommandDelay` |
@@ -661,6 +661,7 @@ Tests: Core `MilSim.Core.Corrections.FormationTrail`; PIE `MilSim.Game.Integrati
 | Steilfeuer (E-M8) | `UMilCombatSubsystem::RequestFireMission` (Kandidaten: Soldaten mit `bIndirect`-Zusatzwaffe, Fahrzeug-Waffenstationen mit `bIndirect`-Waffe; Reichweite inkl. Mindestschussweite, Funker oder Rufweite; freie zuerst, dann nächste zum Ziel), `UpdateMortar` (Aufbau, Bedienung `HasMortarCrew`, Takt, Einschießen), Geschütz in `UpdateStations` (nur Feueraufträge), `MissionDispersion` (Einschießen × Signalmarke); `FFireMissionReport` für die HUD-Rückmeldung; Befehl `MilSim.Command.FireMission` als **Sofortbefehl ohne Auftrag** (behält laufende Aufträge) |
 | Gruppierungen (E-M9) | `UMilOrgTemplate::DoctrineRole` → `FMilOrgNode::DoctrineRole` (`SetDoctrineRole`), `FMilTacticalChild::Role`, `FMilDoctrineTask::PreferredRoles`/`ExcludedRoles` in `MilSim::Tactics::Decompose` (Unterstützung bevorzugt Rolle, dann entferntester; ausgeschlossene erhalten keinen Teilauftrag) |
 | KI (E-M10) | `MilSim::OrgAI::ShouldRequestFireSupport` (Kontakt, Gegner um den Schwerpunkt nach Kontakten der Fraktion `EnemiesAtTarget`, Mindestentfernung, Pause je Verband) → Befehl Feueranforderung; Panzerabwehr, Granatpistole, Scharfschütze wirken über den Selbsteinsatz bzw. die Zielwahl |
+| Lagekarte (ST-M6) | `MilSim::SituationMap::{FView, MakeLayout, ZoomAt, FindSymbolAt, ELevel, StepLevel}` (Core, Ausschnitt mit Zoom und Mittelpunkt innerhalb der Karte), `AMilHUD::DrawSituationMap`/`DrawSymbol` (`MilHUDSituationMap.cpp`), `AMilPlayerController::{ToggleSituationMap, SituationMapZoom, SituationMapPan, HandleSituationMapClick, SetSituationTool, FinishSituationDrawing, ExecuteSituationPlan}` |
 | Minimap | `MilSim::Minimap::FLayout`/`MakeLayout` (Core, +X oben), `UMilMinimapSubsystem` (Ausschnitt aus NavMeshBoundsVolumes, sonst Einheiten + 100 m; Hindernisse aus statischen Meshes; Bodenhöhe), `AMilHUD::DrawMinimap` (ein Punkt je Bildpunkt und Durchgang, Gegner nur als Kontakte der Spielerfraktion, Kamerablickfeld), `AMilPlayerController::GetMinimapWorldAt` (Linksklick/Ziehen = Kamera, Rechtsklick/Zielklick = Kartenort über `ResolveCursorContext`) |
 | Szenario | `AMilScenarioSpawner::bMountOnSpawn` (sofort aufsitzen, z. B. Geschützbedienung) |
 
@@ -1023,6 +1024,29 @@ solange er laeuft (die Formation liest die Angriffsvariante noch waehrend des Ma
 - **Wer einzeln geht, muss aus der Formation geloest sein** – sonst zieht die Formationsfuehrung ihn auf
   seinen Sollplatz zurueck. Eingegliedert wird er am Ende seines **Teilauftrags**; der Auftrag des Verbandes
   endet sofort, sobald die Teilauftraege seine Einheiten uebernehmen.
+
+## Strategie und Lagekarte (Kapitel ST)
+
+| Baustein | Inhalt |
+|---|---|
+| `UMilStrategyDefinition` (Core, Data Asset) | Absicht einer Seite: Rolle, Anteil und Seite des Hauptstoßes, Streifen, Reserve, Sicherung, Staffeln, Gangart, Phasenlinien, Umfassungsanteil, taktische Profile (UT-M1) und die Wechselregeln als Daten |
+| `MilSim::Strategy::{ValuesOf, MakePlan, AssignOrgs, PaceFactor}` (Core) | Vorlage → `FMilStrategyPlan` (Streifen, Ziel, Phasenlinien, Reserveraum) und Verteilung der Verbände nach Kampfwert (KA-M6); rein und reproduzierbar |
+| `UMilStrategySubsystem` (Game) | Plan je Seite, Führungsmittel daraus (D-M1), `OrderFor` als Vorgabe an die Führungs-KI, `UpdatePhase` (Phasenfortschritt, Reserve frei), `Assess`/`EvaluateStrategy` (Lagebeurteilung alle 10 s, Wechsel mit Hysterese), `SetupFromScenario` (Angreifer wählt zuerst), `ChooseForAI` (gewichtet, mit Startwert des Szenarios) |
+| `FMilPlanOrder` (in `MilOrgAI.h`) | Auftrag, Streifen, Ziel, Zwischenpunkt, Raum – gelesen von `DecideCommand` und `Decide`; **der Kontakt schlägt den Plan** |
+| Lagekarte | siehe Zeile „Lagekarte (ST-M6)" oben; Planungsgrafik (ST-M7) sind drei weitere Arten von Führungsmitteln, „ausführen" (ST-M8) geht über das bestehende Befehlssystem |
+
+Grundsätze, die hier gelten:
+
+- **Die Strategie liegt eine Ebene über der Führungs-KI** und ändert deren Aufbau nicht: Sie gibt den Rahmen
+  (Streifen, Rolle, Ziel), entschieden wird weiter je Verband.
+- **Der Kontakt schlägt den Plan.** Wer angegriffen wird, verteidigt sich, auch als Reserve – dieselbe Regel
+  wie „der Befehl schlägt das Profil" (UT-M1).
+- **Wechselregeln sind Daten, keine Sonderfälle im Code**, und jeder Wechsel braucht eine Mindestlaufzeit und
+  einen Abstand in der Bewertung (sonst wechselt die KI im Sekundentakt).
+- **Auf der Karte wird geplant, nicht befohlen.** Gezeichnetes ist zunächst nur Grafik; erst „ausführen"
+  macht daraus einen Befehl.
+- **Die Karte zeichnet nur, wenn sie offen ist**, und benutzt das vorhandene Untergrundbild der Minimap –
+  kein zweites Rendern der Welt.
 
 ## Leitprinzipien
 

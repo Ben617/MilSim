@@ -5,8 +5,32 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-03, Spieltest-Befunde vierte und fuenfte Runde abgearbeitet** (Branch `korrekturen-ortschaft-wasser`);
-davor Kapitel UT abgeschlossen (Tag `unittactics`). Offen: Sichttests des Benutzers; S3-7 und das Kapitel UP (Einheitenpanel) sind seit 2026-11-04 fertig.
+Stand: **2026-11-05, Kapitel ST Strategie und Lagekarte abgeschlossen** (Tag `strategy`), davor die Bloecke
+KA-A und KA-B des Kampfkapitels (Branch `korrekturen-ortschaft-wasser`). Offen: Sichttests des Benutzers,
+der Editor-Schritt zu KA-M7, danach **KA-C** (Waffenwirkung).
+
+### Kapitel ST abgeschlossen (ST-M1 bis ST-M9, 2026-11-05)
+
+Strategie als Daten (`UMilStrategyDefinition`), Plan aus der Vorlage (`MilSim::Strategy::MakePlan`,
+Verteilung nach Kampfwert), Fuehrungsmittel und Vorgaben an die Fuehrungs-KI (`UMilStrategySubsystem`,
+`FMilPlanOrder` - der Kontakt schlaegt den Plan), Strategiewahl in der Aufstellung (Angreifer zuerst, Wahl des
+Gegners verdeckt), Lagebeurteilung mit Hysterese, **Lagekarte im Vollbild (Taste M)** mit Zoom, Ebenenwahl und
+taktischen Zeichen, **Planungsgrafik** (Angriffspfeil, Hauptstoss, Stellung) und „ausfuehren" (Eingabetaste),
+das daraus einen Auftrag ueber das bestehende Befehlssystem macht. Neuer Lastfall
+`MilSimPerf.Stress.Strategy_*`: **4,56 / 8,23 ms bei 5 040 Soldaten** (Ziel 8 / 12) - unter Fight im selben
+Lauf, weil nach Plan handelnde Verbaende nicht frontal anlaufen; die Kosten liegen im Befehlstakt
+(Spitze 10,45 ms gegen 4,30 ms). Gesamttestlauf **339 Tests, 0 Fehler**. Einzelheiten:
+`docs/CONCEPT_STRATEGY.md` §10, `docs/PERFORMANCE.md`.
+
+Ein Befund aus dem Gesamtlauf, der fuer alle kuenftigen Tests gilt: Tests, die mit `BuildScenario` ganze
+Aufstellungen in die PIE-Welt bauen, muessen die Sitzung am Ende mit `FEndPlayMapCommand` beenden. Sonst laedt
+`AutomationOpenMap` die bereits offene Karte **nicht** neu und der naechste Test findet eine fremde Lage vor -
+`MilSim.Game.Integration.Strength` stuerzte dadurch ab und brach den Gesamtlauf. Der Equipment-Testkontext
+waehlt jetzt zusaetzlich den ersten blauen Verband **mit Gruppen** statt den letzten blauen.
+
+**Offene Sichttests ST (Benutzer):** Lagekarte (Taste M: Zoom, Verschieben, Bild auf/ab fuer die Ebene,
+Zeichen und Auswahlring), Planungsgrafik (Zifferntasten 1-6, Eingabetaste zum Ausfuehren, Esc), Menueschritt
+Strategiewahl in der Gefechtsaufstellung.
 
 ### Kapitel UP abgeschlossen (UP-M4, 2026-11-04)
 

@@ -285,19 +285,25 @@ TConstArrayView<int32> UMilStrategySubsystem::GetPlanMeasures(int32 Side) const
 	return Side >= 0 && Side <= 1 ? TConstArrayView<int32>(Sides[Side].Measures) : TConstArrayView<int32>();
 }
 
-void UMilStrategySubsystem::SetPlanForTest(int32 Side, const FMilStrategyPlan& Plan, float SecondsSincePhase)
+void UMilStrategySubsystem::SetPlanForTest(int32 Side, const FMilStrategyPlan& Plan, float SecondsSincePhase,
+	const FGameplayTag& Faction)
 {
 	if (Side < 0 || Side > 1)
 	{
 		return;
 	}
 	ClearMeasures(Side);
-	// Fraktion bleibt: an ihr haengen Gefahrenkarte, Fuehrungsmittel und Meldungen
-	const FGameplayTag Faction = Sides[Side].Faction.IsValid() || !ScenarioSubsystem
+	// Fraktion bleibt: an ihr haengen Gefahrenkarte, Fuehrungsmittel und Meldungen. `Faction` setzt sie, wo keine
+	// Aufstellung sie liefert (Lastfall Strategy, ST-M9).
+	FGameplayTag KeepFaction = Sides[Side].Faction.IsValid() || !ScenarioSubsystem
 		? Sides[Side].Faction
 		: (ScenarioSubsystem->GetSetup().Sides.IsValidIndex(Side) ? ScenarioSubsystem->GetSetup().Sides[Side].Faction : FGameplayTag());
+	if (!KeepFaction.IsValid() && Faction.IsValid())
+	{
+		KeepFaction = Faction;
+	}
 	Sides[Side] = FSidePlan();
-	Sides[Side].Faction = Faction;
+	Sides[Side].Faction = KeepFaction;
 	Sides[Side].Plan = Plan;
 	Sides[Side].PhaseSeconds = SecondsSincePhase;
 	bHasPlan[Side] = true;

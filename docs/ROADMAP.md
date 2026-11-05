@@ -126,7 +126,7 @@ Leitlinien für alle Phasen: Kern in C++ und rein testbar in `MilSimCore`; jede 
 §11–§13; der Benutzer hat es vor Kapitel B vorgezogen). Entscheidungen getroffen 2026-10-24 – §10: eigener Platzhalter-Bauteilsatz, alle Gebäude in zwei Stufen, Keller und Dach, Türen schlank, Grabenanlagen mit Unterstand/Höhle/Bunker, Grafik zuerst).
 
 
-## Kapitel KA (Kampf) und ST (Strategie) – KA-A in Arbeit seit 2026-11-04
+## Kapitel KA (Kampf) und ST (Strategie) – KA-A, KA-B und ST abgeschlossen, KA-C offen
 
 Nach dem Kapitel UP hat der Benutzer nach dem **Kampfanteil** gefragt. Aus der vorgelegten Liste der offenen
 Kampfpunkte hat er gewählt: **1, dann 3, dann 6** – Deckung und Gefahr in drei Dimensionen, Gefechts-KI nach
@@ -147,6 +147,14 @@ Stellung und Sammel-/Bereitstellungsräume einzeichnen lassen, um Aktionen zu pl
 KA-C (Waffenwirkung). ST-M5 hängt am Kampfwert aus KA-M6. Weitere Entscheidungen: Lagekarte pausiert nicht
 (P bleibt die Pause), gezeichnete Grafik wird erst über den Knopf „ausführen" zum Auftrag, Räumen Raum für
 Raum mit Verlusten.
+
+**Kapitel ST ist abgeschlossen** (2026-11-05, Tag `strategy`, ST-M1 … ST-M9, Freigabe „ok, mache gesammtes
+ST"; alle Vorschläge aus §9 gelten als entschieden): Strategie als Daten, Plan und Verteilung nach Kampfwert,
+Führungsmittel und Vorgaben an die Führungs-KI, Strategiewahl in der Aufstellung, Lagebeurteilung mit
+Hysterese, Lagekarte im Vollbild (Taste M), Planungsgrafik und „ausführen", Lastfall Strategy
+**4,56 / 8,23 ms** (Ziel 8 / 12). Stand und Einschränkungen in `docs/CONCEPT_STRATEGY.md` §10. **Nächstes
+Kapitel: KA-C** (Waffenwirkung, KA-M8 bis KA-M11) – davor stehen die Sichttests des Benutzers zu KA-A, KA-B
+und ST und der Editor-Schritt zu `DA_OrgAI_Default` (KA-M7) offen.
 ## Phase 7 – Große Sandbox
 
 **Ziel:** große zusammenhängende Karte mit Land, Küste und Meer; kombinierte Kräfte; Sandbox-Konfiguration; Speichern/Laden.

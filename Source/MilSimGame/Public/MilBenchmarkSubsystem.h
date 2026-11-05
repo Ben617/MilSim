@@ -45,6 +45,10 @@ enum class EMilBenchmarkScenario : uint8
 	Naval,     // Kapitel B (B-M8): wie Fight, dazu der Seekrieg - je Seite Korvette und Fregatte auf See, Seite 0
 	           // bringt Landungsboote mit Infanterie an die Kueste, zwei Seeminensperren liegen davor, mittlerer
 	           // Seegang; zeigt die Kosten von Schiffen, Wassertiefe, Wassereinbruch und Sonar
+	Strategy,  // Kapitel ST (ST-M9): wie Fight, aber beide Seiten handeln nach einem Strategieplan - Seite 0
+	           // greift mit drei Streifen und Schwerpunkt in der Mitte an (Reserve zurueck), Seite 1 verteidigt
+	           // in zwei Linien mit Sicherung; die Lagebeurteilung laeuft mit kurzem Takt, damit Wechsel und
+	           // Phasenfortschritt in der Messzeit vorkommen; Kampf/KI an
 	Air,       // Kapitel C (C-M9): wie Mech, dazu Luftkrieg - je Seite Kampfhubschrauber im Deckungsflug und Drohnen, Seite 0 fordert
 	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
 };
@@ -152,6 +156,10 @@ private:
 	void SpawnFortifications();
 	// Lastfall Armor: je zwei Verbaende eine Nebelwolke vor der eigenen Front
 	void SpawnSmokeScreens();
+	// Lastfall Strategy (ST-M9): je Seite einen Strategieplan anlegen - Angriff mit Schwerpunkt gegen
+	// Verteidigung in der Tiefe. Der Raum kommt aus den Standorten der eigenen Verbaende, das Ziel aus dem
+	// Schwerpunkt der Gegenseite; die Verbandsstaerke aus der Zahl ihrer handlungsfaehigen Soldaten.
+	void SetupStrategyPlans();
 	// Lastfall Air (C-M9): Hubschrauber, Drohnen und Luftunterstuetzung je Seite
 	void SpawnAirWar(struct FMilBenchmarkResult& Result);
 	// Lastfall Naval (B-M8): Schiffe, Landungsboote und Seeminensperren

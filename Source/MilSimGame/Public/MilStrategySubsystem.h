@@ -102,9 +102,12 @@ public:
 	// Verteidiger - so, wie es das Konzept vorgibt. Wo die Aufstellung keine Strategie nennt, waehlt die KI
 	// selbst. Laeuft nach dem Szenarioaufbau von sich aus; `bForce` baut auch bestehende Plaene neu.
 	void SetupFromScenario(bool bForce = false);
-	// nur fuer Tests: Plan einer Seite direkt setzen (ohne Szenario). `SecondsSincePhase` stellt die Zeit
-	// seit der letzten erreichten Phase ein, die sonst im Tick waechst.
-	void SetPlanForTest(int32 Side, const FMilStrategyPlan& Plan, float SecondsSincePhase = 0.f);
+	// nur fuer Tests und Lastfaelle: Plan einer Seite direkt setzen (ohne Szenario). `SecondsSincePhase`
+	// stellt die Zeit seit der letzten erreichten Phase ein, die sonst im Tick waechst. `Faction` setzt die
+	// Fraktion der Seite, wo keine Aufstellung sie liefert (Lastfall Strategy, ST-M9); eine bereits
+	// bekannte Fraktion bleibt erhalten.
+	void SetPlanForTest(int32 Side, const FMilStrategyPlan& Plan, float SecondsSincePhase = 0.f,
+		const FGameplayTag& Faction = FGameplayTag());
 
 private:
 	struct FSidePlan

@@ -39,6 +39,8 @@
 #include "MilVehicleMovementSubsystem.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilScenarioSubsystem.h"
+#include "MilStrategy.h"
+#include "MilStrategySubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "MilLogisticsSubsystem.h"
@@ -75,7 +77,7 @@ namespace
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
 			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
 			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval
-			|| Scenario == EMilBenchmarkScenario::UnitTactics;
+			|| Scenario == EMilBenchmarkScenario::UnitTactics || Scenario == EMilBenchmarkScenario::Strategy;
 	}
 }
 
@@ -296,6 +298,88 @@ void UMilBenchmarkSubsystem::SpawnUrban(FMilBenchmarkResult& Result, bool bUrban
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Urban: %d Gebaeude, %d Soldaten besetzen"), Result.BuildingsAtStart, Result.OccupiedAtStart);
 }
 
+void UMilBenchmarkSubsystem::SetupStrategyPlans()
+{
+	UWorld* World = GetWorld();
+	UMilStrategySubsystem* Strategy = World ? World->GetSubsystem<UMilStrategySubsystem>() : nullptr;
+	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	const UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	if (!Strategy || !Orgs || !Units || SideFactions.Num() != 2)
+	{
+		return;
+	}
+	// Schwerpunkt und Ausdehnung je Seite aus den Standorten der Verbaende
+	FVector2D Centre[2] = { FVector2D::ZeroVector, FVector2D::ZeroVector };
+	FVector2D Extent[2] = { FVector2D::ZeroVector, FVector2D::ZeroVector };
+	TArray<float> Strength[2];
+	TArray<FVector2D> Spots[2];
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		for (const FMilOrgId Org : SpawnedOrgs[Side])
+		{
+			TArray<FMilUnitId> Members;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Members);
+			FVector Spot;
+			if (!Units->GetStore().ComputeCentroid(Members, Spot))
+			{
+				continue;
+			}
+			int32 Able = 0;
+			for (const FMilUnitId Unit : Members)
+			{
+				Able += Units->GetStore().CanAct(Unit) ? 1 : 0;
+			}
+			Spots[Side].Add(FVector2D(Spot));
+			Strength[Side].Add(static_cast<float>(Able));
+		}
+		if (Spots[Side].IsEmpty())
+		{
+			return;
+		}
+		FBox2D Box(ForceInit);
+		for (const FVector2D& Spot : Spots[Side])
+		{
+			Box += Spot;
+		}
+		Centre[Side] = Box.GetCenter();
+		// Mindestens 100 m x 300 m, damit Streifen und Raeume nicht entarten
+		Extent[Side] = FVector2D(FMath::Max(Box.GetExtent().X, 10000.0), FMath::Max(Box.GetExtent().Y, 30000.0));
+	}
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		FMilStrategyValues Values;
+		Values.Role = Side == 0 ? EMilStrategyRole::Attack : EMilStrategyRole::Defend;
+		Values.Lanes = Side == 0 ? 3 : 2;
+		Values.MainEffortFraction = Side == 0 ? 0.6f : 0.5f;
+		Values.MainEffortSide = EMilMainEffortSide::Center;
+		Values.ReserveFraction = 0.2f;
+		Values.ScreenFraction = Side == 0 ? 0.f : 0.15f;
+		Values.Echelons = Side == 0 ? 1 : 2;
+		Values.PhaseLines = Side == 0 ? 2 : 0;
+		// Kurze Fristen, damit Beurteilung, Phasenfortschritt und Wechsel in den gemessenen 30 s vorkommen
+		Values.MinimumSeconds = 5.f;
+		Values.StalledSeconds = 10.f;
+		Values.StalledLossFraction = 0.f;
+		Values.AbandonStrengthRatio = 0.f;	// kein Abbruch: der Lastfall soll im Angriff bleiben
+		FMilStrategyArea Area;
+		Area.Center = Centre[Side];
+		Area.HalfExtent = Extent[Side];
+		Area.FacingYaw = Side == 0 ? 0.f : 180.f;
+		FMilStrategyPlan Plan = MilSim::Strategy::MakePlan(Values, Area, Centre[1 - Side]);
+		TArray<FMilOrgId> Assigned;
+		for (int32 k = 0; k < Spots[Side].Num(); ++k)
+		{
+			Assigned.Add(SpawnedOrgs[Side][k]);
+		}
+		MilSim::Strategy::AssignOrgs(Plan, Assigned, Strength[Side]);
+		Strategy->SetPlanForTest(Side, Plan, 0.f, SideFactions[Side]);
+		UE_LOG(LogMilSim, Log, TEXT("Benchmark Strategy: Seite %d %s, %d Streifen, %d Verbaende verteilt"),
+			Side, Side == 0 ? TEXT("Angriff") : TEXT("Verteidigung"), Plan.Lanes.Num(), Plan.Assignments.Num());
+	}
+	Strategy->AssessInterval = 5.f;
+}
+
 void UMilBenchmarkSubsystem::SpawnSmokeScreens()
 {
 	UMilSmokeSubsystem* Smoke = GetWorld()->GetSubsystem<UMilSmokeSubsystem>();
@@ -344,7 +428,7 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 	int32 OrgCounter = 0;
 	auto Submit = [&](int32 Side, const TArray<FMilUnitId>& Units)
 	{
-		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade) && Side == 1))
+		if (Units.IsEmpty() || ((Scenario == EMilBenchmarkScenario::Fortified || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Strategy) && Side == 1))
 		{
 			return;
 		}
@@ -357,7 +441,10 @@ void UMilBenchmarkSubsystem::IssueScenarioOrders(EMilBenchmarkScenario Scenario)
 		FMilCommandRequest Request;
 		Request.IssuerFaction = SideFactions[Side];
 		// Angriff: Auftrag an genau einen Verband -> Befehlskette nach dessen Doktrin; 200 m nach vorn (Fronten treffen sich)
+		// Lastfall Strategy (ST-M9): wie Brigade - Seite 0 greift nach Doktrin an, Seite 1 fuehrt die KI nach
+		// ihrem Abwehrplan (kein Befehl, siehe oben)
 		const bool bAssault = Scenario == EMilBenchmarkScenario::Assault || Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Brigade
+			|| Scenario == EMilBenchmarkScenario::Strategy
 			|| Scenario == EMilBenchmarkScenario::Air
 			|| (Scenario == EMilBenchmarkScenario::Naval && Side == 0)	// B-M8: die Landung greift an
 			|| Scenario == EMilBenchmarkScenario::Mech2
@@ -556,6 +643,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 			{
 				Result.SmokeCloudsAtStart = Smoke->GetClouds().Num();
 			}
+		}
+		if (Config.Scenario == EMilBenchmarkScenario::Strategy)
+		{
+			SetupStrategyPlans();
 		}
 		if (Config.Scenario == EMilBenchmarkScenario::UnitTactics)
 		{
@@ -846,7 +937,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics, EMilBenchmarkScenario::Strategy })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -880,6 +971,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Urban3: return TEXT("Urban3");
 	case EMilBenchmarkScenario::Naval: return TEXT("Naval");
 	case EMilBenchmarkScenario::UnitTactics: return TEXT("UnitTactics");
+	case EMilBenchmarkScenario::Strategy: return TEXT("Strategy");
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	default: return TEXT("?");
 	}

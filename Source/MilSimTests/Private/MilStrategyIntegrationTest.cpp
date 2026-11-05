@@ -221,6 +221,10 @@ bool FMilStrategyMeasuresTest::RunTest(const FString& Parameters)
 		}
 		return true;
 	}));
+	// PIE beenden: der Test baut mit `BuildScenario` zusaetzliche Verbaende in die Welt. Ohne dieses Ende
+	// laedt `AutomationOpenMap` die bereits offene Karte nicht neu, und der naechste Test findet eine
+	// fremde Lage vor (so stuerzte MilSim.Game.Integration.Strength ab).
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));
 	return true;
 }
@@ -376,6 +380,10 @@ bool FMilStrategyAdaptTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Kein Wechsel zurueck in den Streifen mit dem Widerstand"), Strategy->GetPlan(0)->Changes == 1);
 		return true;
 	}));
+	// PIE beenden: der Test baut mit `BuildScenario` zusaetzliche Verbaende in die Welt. Ohne dieses Ende
+	// laedt `AutomationOpenMap` die bereits offene Karte nicht neu, und der naechste Test findet eine
+	// fremde Lage vor (so stuerzte MilSim.Game.Integration.Strength ab).
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));
 	return true;
 }
@@ -467,6 +475,10 @@ bool FMilStrategyChoiceTest::RunTest(const FString& Parameters)
 		Settings->Strategies = Saved;
 		return true;
 	}));
+	// PIE beenden: der Test baut mit `BuildScenario` zusaetzliche Verbaende in die Welt. Ohne dieses Ende
+	// laedt `AutomationOpenMap` die bereits offene Karte nicht neu, und der naechste Test findet eine
+	// fremde Lage vor (so stuerzte MilSim.Game.Integration.Strength ab).
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));
 	return true;
 }
@@ -620,6 +632,10 @@ bool FMilStrategySetupTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Keine weitere Phase ohne weitere Linie"), Strategy->GetPlan(0)->Phase == 1);
 		return true;
 	}));
+	// PIE beenden: der Test baut mit `BuildScenario` zusaetzliche Verbaende in die Welt. Ohne dieses Ende
+	// laedt `AutomationOpenMap` die bereits offene Karte nicht neu, und der naechste Test findet eine
+	// fremde Lage vor (so stuerzte MilSim.Game.Integration.Strength ab).
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetAIEnabled(true); MilTest::SetCombatEnabled(true); return true; }));
 	return true;
 }

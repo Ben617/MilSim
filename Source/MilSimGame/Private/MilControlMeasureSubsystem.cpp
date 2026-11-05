@@ -81,7 +81,10 @@ int32 UMilControlMeasureSubsystem::Add(EMilControlMeasureType Type, const FGamep
 	Measure.Id = NextId++;
 	Measure.Type = Type;
 	Measure.Faction = Faction;
-	Measure.Points = TArray<FVector2D>(Points.GetData(), MilSim::ControlMeasures::RequiredPoints(Type));
+	// Linien und Pfeile duerfen Zwischenpunkte haben (ST-M7), Kreise nur ihren Mittelpunkt
+	const int32 Keep = MilSim::ControlMeasures::RequiredPoints(Type) >= 2
+		? Points.Num() : MilSim::ControlMeasures::RequiredPoints(Type);
+	Measure.Points = TArray<FVector2D>(Points.GetData(), Keep);
 	Measure.Size = Size >= 0.f ? Size : MilSim::ControlMeasures::DefaultSize(Type);
 	Measure.Name = Name.IsEmpty() ? MilSim::ControlMeasures::DefaultName(Type, ++Counters.FindOrAdd(static_cast<uint8>(Type))) : Name;
 	UpdateActor(Measure);
@@ -108,6 +111,35 @@ bool UMilControlMeasureSubsystem::Remove(int32 Id)
 		}
 		Actors.Remove(Id);
 	}
+	OnChanged.Broadcast(Id);
+	return true;
+}
+
+bool UMilControlMeasureSubsystem::SetPoints(int32 Id, TConstArrayView<FVector2D> Points)
+{
+	FMilControlMeasure* Measure = Measures.FindByPredicate([Id](const FMilControlMeasure& M) { return M.Id == Id; });
+	if (!Measure || Points.Num() < MilSim::ControlMeasures::RequiredPoints(Measure->Type))
+	{
+		return false;
+	}
+	Measure->Points = TArray<FVector2D>(Points.GetData(), Points.Num());
+	UpdateActor(*Measure);
+	OnChanged.Broadcast(Id);
+	return true;
+}
+
+bool UMilControlMeasureSubsystem::Move(int32 Id, const FVector2D& Delta)
+{
+	FMilControlMeasure* Measure = Measures.FindByPredicate([Id](const FMilControlMeasure& M) { return M.Id == Id; });
+	if (!Measure)
+	{
+		return false;
+	}
+	for (FVector2D& Point : Measure->Points)
+	{
+		Point += Delta;
+	}
+	UpdateActor(*Measure);
 	OnChanged.Broadcast(Id);
 	return true;
 }

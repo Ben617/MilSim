@@ -53,14 +53,31 @@ namespace MilEquipmentTest
 			Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
 			Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
 			const FMilOrganizationModel& Model = Orgs->GetModel();
+			// Der blaue Zug der Testkarte: der erste Verband mit Gruppen. Fruehere Fassung nahm den letzten
+			// blauen Verband und waehlte damit, sobald ein anderer Test zusaetzliche Verbaende in dieselbe
+			// Welt gebaut hatte, zum Beispiel einen Panzerzug ohne Gruppen - `Squads[0]` stuerzte dann ab.
+			const FGameplayTag SquadEchelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Squad"));
 			for (const FMilOrgId Root : Model.GetRootOrgs())
 			{
-				if (Model.FindOrg(Root)->Faction == Blue) { Platoon = Root; }
+				if (Model.FindOrg(Root)->Faction != Blue)
+				{
+					continue;
+				}
+				TArray<FMilOrgId> RootSquads;
+				for (const FMilOrgId Child : Model.FindOrg(Root)->Children)
+				{
+					if (Model.FindOrg(Child)->Echelon == SquadEchelon) { RootSquads.Add(Child); }
+				}
+				if (!RootSquads.IsEmpty() && Squads.IsEmpty())
+				{
+					Platoon = Root;
+					Squads = RootSquads;
+				}
 			}
-			const FGameplayTag SquadEchelon = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Squad"));
-			for (const FMilOrgId Child : Model.FindOrg(Platoon)->Children)
+			if (Squads.IsEmpty())
 			{
-				if (Model.FindOrg(Child)->Echelon == SquadEchelon) { Squads.Add(Child); }
+				UE_LOG(LogTemp, Error, TEXT("Equipment-Test: kein blauer Zug mit Gruppen in der Welt"));
+				return false;
 			}
 			Model.CollectUnitsRecursive(Platoon, PlatoonUnits);
 			for (const FMilUnitIdentity& Identity : Store->GetIdentities())
@@ -73,7 +90,10 @@ namespace MilEquipmentTest
 		TArray<FMilUnitId> SquadUnits(int32 Index) const
 		{
 			TArray<FMilUnitId> Result;
-			Orgs->GetModel().CollectUnitsRecursive(Squads[Index], Result);
+			if (Squads.IsValidIndex(Index))
+			{
+				Orgs->GetModel().CollectUnitsRecursive(Squads[Index], Result);
+			}
 			return Result;
 		}
 

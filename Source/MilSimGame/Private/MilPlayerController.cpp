@@ -318,6 +318,13 @@ void AMilPlayerController::OnSelectStarted(const FInputActionValue& Value)
 void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 {
 	bMinimapDrag = false;
+	// Planungsgrafik auf der Lagekarte losgelassen (ST-M7)
+	if (SituationDragMeasure != 0)
+	{
+		SituationDragMeasure = 0;
+		SetCommandFeedback(TEXT("Grafik verschoben"));
+		return;
+	}
 	if (!bSelectPressed)
 	{
 		return; // abgebrochen (Escape) oder ausserhalb des Viewports begonnen
@@ -462,6 +469,11 @@ bool AMilPlayerController::HandleSituationMapClick(const FVector2D& Screen)
 	{
 		return true;	// Klick neben der Karte: nichts tun, aber nicht in die 3D-Auswahl fallen
 	}
+	// Zeichnen, Loeschen, Ziehen (ST-M7) gehen vor der Auswahl
+	if (HandleSituationTool(Screen, Layout.ScreenToWorld(Screen)))
+	{
+		return true;
+	}
 	const TConstArrayView<FMilSymbol> Symbols = Hud->GetSituationSymbols();
 	TArray<FVector> Locations;
 	Locations.Reserve(Symbols.Num());
@@ -492,6 +504,216 @@ bool AMilPlayerController::HandleSituationMapClick(const FVector2D& Screen)
 		SetCommandFeedback(TEXT("Kamera springt zum Verband"));
 	}
 	return true;
+}
+
+// --- Planungsgrafik auf der Lagekarte (Kapitel ST, ST-M7) ---
+
+// Art des Fuehrungsmittels zum Werkzeug (dateilokal: der Header kennt EMilControlMeasureType nicht)
+static EMilControlMeasureType MeasureTypeOf(AMilPlayerController::ESituationTool Tool)
+{
+	using ESituationTool = AMilPlayerController::ESituationTool;
+	switch (Tool)
+	{
+	case ESituationTool::MainAttack:	return EMilControlMeasureType::MainAttack;
+	case ESituationTool::Defence:		return EMilControlMeasureType::DefenceLine;
+	case ESituationTool::Assembly:		return EMilControlMeasureType::Assembly;
+	case ESituationTool::PhaseLine:		return EMilControlMeasureType::PhaseLine;
+	default:							return EMilControlMeasureType::AttackArrow;
+	}
+}
+
+void AMilPlayerController::SetSituationTool(ESituationTool Tool)
+{
+	SituationTool = Tool;
+	SituationDrawPoints.Reset();
+	switch (Tool)
+	{
+	case ESituationTool::None:		SetCommandFeedback(TEXT("Lagekarte: Auswahl (Zeichen waehlen, Grafik ziehen)")); break;
+	case ESituationTool::Arrow:		SetCommandFeedback(TEXT("Lagekarte: Angriffspfeil zeichnen")); break;
+	case ESituationTool::MainAttack:	SetCommandFeedback(TEXT("Lagekarte: Hauptstoss zeichnen (breiter Pfeil)")); break;
+	case ESituationTool::Defence:	SetCommandFeedback(TEXT("Lagekarte: Stellung zeichnen (Zinnen nach vorn)")); break;
+	case ESituationTool::Assembly:	SetCommandFeedback(TEXT("Lagekarte: Verfuegungsraum zeichnen")); break;
+	case ESituationTool::PhaseLine:	SetCommandFeedback(TEXT("Lagekarte: Phasenlinie zeichnen")); break;
+	case ESituationTool::Delete:	SetCommandFeedback(TEXT("Lagekarte: Grafik loeschen (Klick auf das Zeichen)")); break;
+	}
+}
+
+bool AMilPlayerController::FinishSituationDrawing()
+{
+	UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+	if (!Measures || SituationTool == ESituationTool::None || SituationTool == ESituationTool::Delete)
+	{
+		return false;
+	}
+	const EMilControlMeasureType Type = MeasureTypeOf(SituationTool);
+	if (SituationDrawPoints.Num() < MilSim::ControlMeasures::RequiredPoints(Type))
+	{
+		return false;
+	}
+	const int32 Id = Measures->Add(Type, SelectionComponent->GetPlayerFaction(), SituationDrawPoints);
+	SituationDrawPoints.Reset();
+	if (Id == 0)
+	{
+		return false;
+	}
+	const FMilControlMeasure* Added = Measures->Find(Id);
+	SetCommandFeedback(Added ? FString::Printf(TEXT("%s gezeichnet"), *Added->Name) : TEXT("Grafik gezeichnet"));
+	return true;
+}
+
+bool AMilPlayerController::HandleSituationTool(const FVector2D& Screen, const FVector& World)
+{
+	UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+	if (!Measures || !SelectionComponent)
+	{
+		return false;
+	}
+	const FGameplayTag Faction = SelectionComponent->GetPlayerFaction();
+	const FVector2D Point(World);
+
+	// Loeschen: das naechste eigene Zeichen in Reichweite
+	if (SituationTool == ESituationTool::Delete)
+	{
+		const int32 Id = Measures->FindNearest(Point, Faction, 20000.f);
+		if (const FMilControlMeasure* Measure = Measures->Find(Id))
+		{
+			const FString Name = Measure->Name;
+			Measures->Remove(Id);
+			SetCommandFeedback(FString::Printf(TEXT("%s geloescht"), *Name));
+		}
+		else
+		{
+			SetCommandFeedback(TEXT("Dort ist keine Grafik"));
+		}
+		return true;
+	}
+
+	// Zeichnen: Punkt setzen. Mit Shift bleibt der Zug offen (Zwischenpunkte fuer Pfeile und Stellungen),
+	// sonst wird mit dem letzten noetigen Punkt abgeschlossen.
+	if (SituationTool != ESituationTool::None)
+	{
+		SituationDrawPoints.Add(Point);
+		const EMilControlMeasureType Type = MeasureTypeOf(SituationTool);
+		const int32 Needed = MilSim::ControlMeasures::RequiredPoints(Type);
+		const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+		if (SituationDrawPoints.Num() >= Needed && !bShift)
+		{
+			FinishSituationDrawing();
+		}
+		else
+		{
+			SetCommandFeedback(FString::Printf(TEXT("%d Punkt(e) gesetzt - Eingabetaste schliesst ab"),
+				SituationDrawPoints.Num()));
+		}
+		return true;
+	}
+
+	// Ohne Werkzeug: eine eigene Planungsgrafik unter dem Zeiger wird gezogen (ST-M7)
+	const int32 Id = Measures->FindNearest(Point, Faction, 8000.f);
+	if (const FMilControlMeasure* Measure = Measures->Find(Id); Measure && MilSim::ControlMeasures::IsPlanningGraphic(Measure->Type))
+	{
+		SituationDragMeasure = Id;
+		SituationDragLast = Point;
+		return true;
+	}
+	return false;	// nichts getroffen: der Klick waehlt ein Zeichen
+}
+
+// --- "Ausfuehren": aus der Planungsgrafik wird ein Auftrag (Kapitel ST, ST-M8) ---
+
+bool AMilPlayerController::ExecuteSituationPlan()
+{
+	UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	if (!Measures || !Commands || !SelectionComponent)
+	{
+		return false;
+	}
+	if (SelectionComponent->GetSelection().IsEmpty())
+	{
+		SetCommandFeedback(TEXT("Erst einen Verband waehlen, dann ausfuehren"));
+		return false;
+	}
+	FVector Centroid;
+	if (!SelectionComponent->GetSelectionCentroid(Centroid))
+	{
+		return false;
+	}
+	const FVector2D At(Centroid);
+	const FGameplayTag Faction = SelectionComponent->GetPlayerFaction();
+
+	// Die naechste eigene Grafik: bei Pfeilen zaehlt der Anfang (der Pfeil soll beim Verband beginnen),
+	// bei Stellung und Raum der Abstand zur Linie bzw. zum Rand.
+	const FMilControlMeasure* Best = nullptr;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (const FMilControlMeasure& Measure : Measures->GetAll())
+	{
+		if (Measure.Faction != Faction)
+		{
+			continue;
+		}
+		const bool bArrow = Measure.Type == EMilControlMeasureType::AttackArrow
+			|| Measure.Type == EMilControlMeasureType::MainAttack;
+		if (!bArrow && Measure.Type != EMilControlMeasureType::DefenceLine
+			&& Measure.Type != EMilControlMeasureType::Assembly)
+		{
+			continue;	// Streifen, Phasenlinien und Ziele sind Planung der Fuehrung, kein Auftrag
+		}
+		const float Distance = bArrow
+			? static_cast<float>(FVector2D::Distance(Measure.Points[0], At))
+			: MilSim::ControlMeasures::Distance(Measure, At);
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = &Measure;
+		}
+	}
+	if (!Best || BestDistance > SituationPlanRange)
+	{
+		SetCommandFeedback(TEXT("Keine Grafik bei der Auswahl - Pfeil beim Verband beginnen"));
+		return false;
+	}
+
+	FMilCommandRequest Request;
+	Request.IssuerFaction = Faction;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.Options.MarchType = MarchType;
+	FString What;
+	switch (Best->Type)
+	{
+	// Der Angriff auf eine Achse ist ein Marschbefehl mit Angriffsart (UT-M3): MilSim.Command.Attack
+	// braucht eine erkannte Zieleinheit, hier ist das Ziel aber ein Ort. Die Angriffsart traegt der Auftrag
+	// weiter und bestimmt Tempo, Gefechtsbreite und was am Ziel folgt.
+	case EMilControlMeasureType::AttackArrow:
+		Request.CommandType = MilSimTags::Command_Move;
+		Request.TargetLocation = FVector(Best->Points.Last(), Centroid.Z);
+		Request.Options.AttackVariant = EMilAttackVariant::Direct;
+		What = TEXT("Angriff entlang der Achse");
+		break;
+	case EMilControlMeasureType::MainAttack:
+		Request.CommandType = MilSimTags::Command_Move;
+		Request.TargetLocation = FVector(Best->Points.Last(), Centroid.Z);
+		// Verstaerkter Angriff: Kraefte zusammengefasst, schmale Front (UT-M3)
+		Request.Options.AttackVariant = EMilAttackVariant::Focused;
+		What = TEXT("Angriff mit Schwerpunkt");
+		break;
+	case EMilControlMeasureType::DefenceLine:
+		Request.CommandType = MilSimTags::Command_Defend;
+		Request.TargetLocation = FVector(MilSim::ControlMeasures::Center(*Best), Centroid.Z);
+		Request.Options.DefenceVariant = EMilDefenceVariant::Hold;
+		What = TEXT("Stellung halten");
+		break;
+	default:
+		Request.CommandType = MilSimTags::Command_Move;
+		Request.TargetLocation = FVector(Best->Points[0], Centroid.Z);
+		What = TEXT("Verlegen in den Raum");
+		break;
+	}
+	const FMilCommandResult Result = Commands->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted()
+		? FString::Printf(TEXT("%s: %s, %d Einheiten"), *Best->Name, *What, Result.NumUnits)
+		: FString::Printf(TEXT("%s nicht ausfuehrbar"), *Best->Name));
+	return Result.IsAccepted();
 }
 
 void AMilPlayerController::OnSelectParentLevel(const FInputActionValue& Value)
@@ -534,7 +756,13 @@ void AMilPlayerController::OnCancel(const FInputActionValue& Value)
 {
 	// Esc bzw. Ruecktaste: offene Lagekarte schliessen, scharf geschalteten Befehl (z. B. Bauvorschau)
 	// abbrechen, laufenden Auswahlrahmen abbrechen, sonst Auswahl aufheben
-	if (IsSituationMapOpen())
+	if (IsSituationMapOpen() && (!SituationDrawPoints.IsEmpty() || SituationTool != ESituationTool::None))
+	{
+		// Erst das laufende Zeichen bzw. das Werkzeug zuruecklegen, dann schliesst Esc die Karte
+		SituationDrawPoints.Reset();
+		SetSituationTool(ESituationTool::None);
+	}
+	else if (IsSituationMapOpen())
 	{
 		ToggleSituationMap();
 	}
@@ -559,6 +787,21 @@ void AMilPlayerController::OnFocusSelection(const FInputActionValue& Value)
 
 void AMilPlayerController::OnControlGroup(int32 Index)
 {
+	// Lagekarte (ST-M7): die Zifferntasten waehlen das Zeichenwerkzeug statt eine Kontrollgruppe
+	if (IsSituationMapOpen())
+	{
+		switch (Index)
+		{
+		case 0: SetSituationTool(ESituationTool::None); return;
+		case 1: SetSituationTool(ESituationTool::Arrow); return;
+		case 2: SetSituationTool(ESituationTool::MainAttack); return;
+		case 3: SetSituationTool(ESituationTool::Defence); return;
+		case 4: SetSituationTool(ESituationTool::Assembly); return;
+		case 5: SetSituationTool(ESituationTool::PhaseLine); return;
+		case 9: SetSituationTool(ESituationTool::Delete); return;
+		default: return;
+		}
+	}
 	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
 	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 
@@ -712,6 +955,19 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 		{
 			bResultShown = true;
 			ShowPauseMenu(true);
+		}
+	}
+	// Planungsgrafik auf der Lagekarte ziehen (ST-M7)
+	if (SituationDragMeasure != 0)
+	{
+		const AMilHUD* Hud = Cast<AMilHUD>(GetHUD());
+		UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
+		float MouseX = 0.f, MouseY = 0.f;
+		if (Hud && Measures && Hud->GetSituationLayout().IsValid() && GetMousePosition(MouseX, MouseY))
+		{
+			const FVector2D Now(Hud->GetSituationLayout().ScreenToWorld(FVector2D(MouseX, MouseY)));
+			Measures->Move(SituationDragMeasure, Now - SituationDragLast);
+			SituationDragLast = Now;
 		}
 	}
 	if (bMinimapDrag)
@@ -1963,6 +2219,16 @@ void AMilPlayerController::HidePauseMenu()
 
 void AMilPlayerController::EndPlacementPhase()
 {
+	// Lagekarte (ST-M7/ST-M8): die Eingabetaste schliesst erst das laufende Zeichen ab, danach fuehrt sie die
+	// Planung aus. Die Aufstellung beendet man mit geschlossener Karte.
+	if (IsSituationMapOpen())
+	{
+		if (!FinishSituationDrawing())
+		{
+			ExecuteSituationPlan();
+		}
+		return;
+	}
 	if (UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
 		Scenario && Scenario->IsPlacementPhase())
 	{
