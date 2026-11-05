@@ -5,9 +5,12 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-Stand: **2026-11-05, Kapitel ST Strategie und Lagekarte abgeschlossen** (Tag `strategy`), davor die Bloecke
-KA-A und KA-B des Kampfkapitels (Branch `korrekturen-ortschaft-wasser`). Offen: Sichttests des Benutzers,
-der Editor-Schritt zu KA-M7, danach **KA-C** (Waffenwirkung).
+Stand: **2026-11-05, Kapitel KA Block KA-C in Arbeit** (Branch `korrekturen-ortschaft-wasser`): **KA-M8**
+(Waffenwirkung C1 bis C4: Batteriesalve, Vorhalt, Flugabwehr, Fallkurve) und **KA-M9** (C5 Raeumen Raum fuer
+Raum: Feuerkampf beim Eintritt, Sicherung geraeumter Raeume) sind umgesetzt und getestet, Stand in
+`docs/CONCEPT_COMBAT.md` §11. Offen in KA-C: **KA-M10** (C6 Brand im Gebaeude) und **KA-M11** (Abschluss,
+Lastfaelle, Tag `combat`). Davor abgeschlossen: Kapitel ST Strategie und Lagekarte (Tag `strategy`) sowie die
+Bloecke KA-A und KA-B. Offen bleiben die Sichttests des Benutzers und der Editor-Schritt zu KA-M7.
 
 ### Kapitel ST abgeschlossen (ST-M1 bis ST-M9, 2026-11-05)
 

@@ -6,6 +6,7 @@
 #include "Engine/DeveloperSettings.h"
 #include "GameplayTagContainer.h"
 #include "MilCloseCombat.h"
+#include "MilRoomFight.h"
 #include "MilSmoke.h"
 #include "MilAir.h"
 #include "MilSimSettings.generated.h"
@@ -58,6 +59,10 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")
 	FMilCloseCombatParams CloseCombat;
+
+	// Feuerkampf im Raum und Sicherung geraeumter Raeume (Kapitel KA, KA-M9), PLATZHALTER-Werte
+	UPROPERTY(Config, EditAnywhere, Category = "Combat")
+	FMilRoomFightParams RoomFight;
 
 	// Trefferzonen und Koerperschutz (E-M2)
 	UPROPERTY(Config, EditAnywhere, Category = "Combat")

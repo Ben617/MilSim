@@ -509,7 +509,7 @@ Tests: Core `MilSim.Core.Air.{Bands, Munition}`; PIE `MilSim.Game.Integration.{A
 | Querungen | `UMilEngineeringSubsystem::FindCrossingAt/BridgeLoadAt/PlanViaCrossing` (Brücke mit Traglast, Furt `bFord`); Fahrzeuge `PlanLandPath`/`PlanViaBridge`, Infanterie `UMilCommandSubsystem::BuildPath` + `WaterDistance` (Schwimmen) |
 | Grundriss | `MilBuildingLayout.h` (MilSimCore): `MilSim::Building::Generate/Validate/FindRoomPath`, `UMilStructureDefinition::GetLayout` (zwischengespeichert), `MilStructureSlot.h` (Platz) |
 | Begehbar | `UMilEngineeringSubsystem::BuildIndoorRoute/UpdateIndoorWalkers` (Besetzer laufen über den Raumgraphen), Schnittansicht `AMilStructureActor::SetCutaway` + `AMilRtsCameraPawn::UpdateCutaway` |
-| Räumen | `StepRoomClearing` (Raumfolge, Türaufstellung, Handgranate/Nahkampf je Raum, Treppe als Engstelle), `GetClearedRooms/GetClearingRoom` |
+| Räumen | `StepRoomClearing` (Raumfolge, Türaufstellung, Handgranate/Nahkampf je Raum, Treppe als Engstelle), `GetClearedRooms/GetClearingRoom`; **KA-M9**: Feuerwechsel beim Eintritt über `MilSim::RoomFight::Exchange` (`MilRoomFight.h`, `UMilSimSettings::RoomFight`) und Sicherung geräumter Räume (`FClearTask::Securing`, `GetSecuringCount/GetClearingFireHitsTaken/GetClearingFireHitsDealt`) |
 | Brand | `Ignite/UpdateFires` (Wachstum, Schaden, Räumen, Ausbreitung im Wind, Rauch über `UMilSmokeSubsystem`), `AMilStructureActor::SetFireVisual` |
 | Inhalte | `Scripts/Python/create_structures2_content.py` (Furt, Generator-Vorgaben, Entzündlichkeit, neue Typen, Bausteine 2.0), `create_structures2_map.py` (`L_Structures2_Test`) |
 

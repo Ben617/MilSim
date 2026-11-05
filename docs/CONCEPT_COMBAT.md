@@ -517,3 +517,71 @@ Wichtig fuer die Beurteilung: Die **Trefferquoten bleiben gleich** - Fight 18,8 
 Erhoehung gleicht den Fall aus), und der Vorhalt zeigt sich dort nicht, weil in diesen Lastfaellen kaum
 quer fahrende Fahrzeuge beschossen werden.
 
+
+### KA-M9: C5 Räumen Raum für Raum (2026-11-05)
+
+#### Bestand vor KA-M9 (nachgesehen, nicht vermutet)
+
+Die Bestandsaufnahme in §5 war zu pessimistisch. Das Räumen Raum für Raum gibt es bereits seit **H2-M5**
+(verfeinert in **S-M3**) in `UMilEngineeringSubsystem::StepRoomClearing`:
+
+- Reihenfolge der Räume per Breitensuche vom Eingangsraum, der den Angreifern am nächsten liegt
+  (`RoomOrder`, `RoomVia`).
+- Aufstellung an der Tür bzw. am Treppenaufgang des nächsten Raumes.
+- Handgranate vor dem Eintritt (höchstens zwei je Raum, Splitter auf Verteidiger **im Raum**).
+- Nahkampfrunden alle `ClearRoundSeconds` (2 s) mit Engstelle: höchstens `ClearDoorAttackers` (3) bzw.
+  `ClearStairAttackers` (2) gleichzeitig, Verteidiger stärker (`ClearDefenderFactor` 1,5; Treppe 2,5).
+- Leere Räume kosten `ClearEmptyRoomSeconds` (1 s) Durchsuchen.
+
+Es fehlten genau zwei Dinge, und die sind der Inhalt von KA-M9.
+
+#### Feuerkampf beim Eintritt
+
+`MilRoomFight.h/.cpp` (Core) mit `FMilRoomFightParams` (Projekteinstellungen > Game > MilSim > Combat) und
+der reinen Funktion `MilSim::RoomFight::Exchange`. Bisher ging es von der Handgranate unmittelbar in den
+**Nahkampf** – wer in einen besetzten Raum trat, wurde nicht beschossen. Jetzt gibt es einmal je Raum einen
+Feuerwechsel, nach der Handgranate und vor der ersten Nahkampfrunde:
+
+- Der **Verteidiger schießt zuerst** (er ist auf die Tür eingerichtet): je Verteidiger im Raum ein Schuss,
+  reihum auf die Eintretenden, Chance `DefenderHitChance` (Platzhalter 0,45).
+- Wer getroffen wurde, **erwidert nicht**. Die übrigen Eintretenden schießen mit `AttackerHitChance`
+  (Platzhalter 0,25) – sie sehen den Raum erst.
+- Im **Treppenhaus** gilt zusätzlich `StairDefenderFactor` (1,4): der Verteidiger oben sieht den Aufgang.
+- Beide Seiten rechnen ihre Treffsicherheit aus der **Erfahrung** (`FMilExperienceFactors::Dispersion`,
+  N-M2) ein; Schaden ist der Handwaffenschaden des Schützen, ohne Deckungsfaktor – im Raum steht man sich
+  ohne Schutz gegenüber. Jeder Beschossene bekommt `Suppression` (0,6).
+- Die Rechnung ist rein und deterministisch aus `FRandomStream` (Multiplayer-Grundsatz, reproduzierbar).
+
+#### Sicherung geräumter Räume
+
+Bisher zog der ganze Stoßtrupp als Klumpen weiter und ließ alles hinter sich offen. Jetzt bleibt je
+geräumtem Raum **ein Soldat** zurück, solange mehr als `MinAssaultStrength` (Platzhalter 3) handlungsfähig
+am Zugang stehen. Die Sicherungsposten stehen in der Raummitte, werden aus dem Stoßtrupp herausgefiltert
+(`FClearTask::Securing`) und gehen nicht mit in den nächsten Raum. Fällt der Stoßtrupp durch Verluste unter
+die Mindeststärke, **sammelt er die Posten wieder ein** (Log „Stoßtrupp zu schwach … rücken auf"). Ist das
+Gebäude geräumt, besetzt der ganze Verband es wie bisher (`StartOccupy`).
+
+#### Zahlen und Nachweise (KA-M9)
+
+| Nachweis | Test | Ergebnis |
+|---|---|---|
+| Feuerwechsel rechnerisch | `MilSim.Core.RoomFight.Exchange` | Verteidiger zuerst, reihum; Getroffene erwidern nicht; Treppe teurer als Tür (gemessen über 200 Läufe); gleicher Zufallsstrom → gleiches Ergebnis |
+| Feuerwechsel und Sicherung in der Welt | `MilSim.Game.Integration.RoomFight` (neu) | Trupp (4) verteidigt ein Wohnhaus, Gruppe (9) räumt **ohne Handgranaten**: 8 Räume in 21,1 s, bis zu **5 Sicherungsposten**, Feuerwechsel 2 Treffer auf den Stoßtrupp / 3 auf die Verteidiger, Blau 3 von 9 ausgefallen, Rot 0 von 4 übrig |
+| altes Verhalten unverändert | `MilSim.Game.Integration.RoomClearing` | läuft weiter (7 Räume, Verteidiger fallen aus) |
+
+Neue Abfragen für Test und Anzeige: `GetSecuringCount`, `GetClearingFireHitsTaken`,
+`GetClearingFireHitsDealt`.
+
+Der neue Test setzt den Angreifern bewusst **die Handgranaten auf 0**. Gegen einen schwachen Verteidiger
+räumt die Handgranate den Raum, bevor es zum Eintritt kommt – dann gibt es richtigerweise keinen
+Feuerwechsel. Ohne Handgranaten entscheidet er, und genau das soll der Test zeigen.
+
+#### Platzhalter und Grenzen (KA-M9)
+
+- Alle fünf Werte in `FMilRoomFightParams` sind **Platzhalter** (0,45 / 0,25 / 1,4 / 0,6 / 3).
+- Der Feuerwechsel findet **einmal je Raum** statt, nicht laufend. Danach übernimmt der bestehende Nahkampf.
+- Es gibt **keine Animation und keine Darstellung** des Schusswechsels; das Ergebnis steht im Log und in den
+  Abfragen (Entscheidung §8: „ohne Animation, Ergebnis als Meldung").
+- Die Sicherungsposten stehen nur da: Sie schießen nicht auf Nachrückende und bemerken keinen
+  Gegenangriff im Rücken. Das wäre der nächste Schritt, wenn es gebraucht wird.
+- Der Treppenfaktor unterscheidet nicht zwischen Auf- und Abstieg.

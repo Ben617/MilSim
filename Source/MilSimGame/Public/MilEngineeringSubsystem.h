@@ -284,6 +284,10 @@ public:
 	static constexpr float ClearEmptyRoomSeconds = 1.f;
 	static constexpr float ClearStairDefenderFactor = 2.5f;
 	static constexpr int32 ClearStairAttackers = 2;
+	// KA-M9: Soldaten, die geraeumte Raeume sichern, und die Treffer der Feuerwechsel (Test, Anzeige)
+	int32 GetSecuringCount(int32 Structure) const;
+	int32 GetClearingFireHitsTaken(int32 Structure) const;
+	int32 GetClearingFireHitsDealt(int32 Structure) const;
 	// Stand des Raeumens (Test, Anzeige): geraeumte Raeume, aktueller Raum (INDEX_NONE = keiner)
 	int32 GetClearedRooms(int32 Structure) const;
 	int32 GetClearingRoom(int32 Structure) const;
@@ -382,7 +386,9 @@ private:
 	struct FClearTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Attackers; FGameplayTag Faction; int32 Floor = 0; bool bAtDoor = false;
 		bool bGrenadesThrown = false; float Timer = 0.f; float WaitSeconds = 0.f; FMilCommandId Approach; int32 RandomSeed = 0;
 		// Raum fuer Raum (H2-M5): Reihenfolge der Raeume (Breitensuche vom Eingang), aktueller Raum, geraeumte Raeume
-		TArray<int32> RoomOrder; TArray<int32> RoomVia; int32 RoomStep = 0; int32 RoomsCleared = 0; float RoomSeconds = 0.f; };
+		TArray<int32> RoomOrder; TArray<int32> RoomVia; int32 RoomStep = 0; int32 RoomsCleared = 0; float RoomSeconds = 0.f;
+		// KA-M9: Feuerwechsel beim Eintritt (einmal je Raum) und Soldaten, die geraeumte Raeume sichern
+		bool bFireExchanged = false; TArray<FMilUnitId> Securing; int32 FireHitsTaken = 0; int32 FireHitsDealt = 0; };
 	TArray<FClearTask> ClearTasks;
 	void UpdateClearing();
 	// Raum fuer Raum (H2-M5): true = Gebaeude geraeumt

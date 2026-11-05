@@ -2752,6 +2752,23 @@ void UMilEngineeringSubsystem::UpdateClearing()
 				AtDoor.Add(i);
 			}
 		}
+		// KA-M9: Wer einen geraeumten Raum sichert, geht nicht mit in den naechsten. Faellt der Stosstrupp
+		// dabei unter die Mindeststaerke (Verluste), sammelt er die Sicherungsposten wieder ein.
+		if (!Task.Securing.IsEmpty())
+		{
+			const int32 MinStrength = GetDefault<UMilSimSettings>()->RoomFight.MinAssaultStrength;
+			TArray<int32> Assault = AtDoor.FilterByPredicate([&](int32 i) { return !Task.Securing.Contains(Store.GetIdentities()[i].Id); });
+			if (Assault.Num() >= MinStrength)
+			{
+				AtDoor = MoveTemp(Assault);
+			}
+			else
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: Stosstrupp zu schwach (%d), %d Sicherungsposten ruecken auf"),
+					Task.Structure, Assault.Num(), Task.Securing.Num());
+				Task.Securing.Reset();
+			}
+		}
 		Task.WaitSeconds += UpdateSeconds;
 		if (AtDoor.IsEmpty())
 		{
@@ -2979,6 +2996,25 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 			++Task.RoomStep;
 			Task.RoomSeconds = 0.f;
 			Task.bGrenadesThrown = false;
+			Task.bFireExchanged = false;
+			// Sicherung (KA-M9): Der geraeumte Raum bleibt besetzt, solange der Stosstrupp stark genug
+			// bleibt. Vorher zog der ganze Verband als Klumpen weiter und liess alles hinter sich offen.
+			const int32 MinStrength = GetDefault<UMilSimSettings>()->RoomFight.MinAssaultStrength;
+			if (MinStrength > 0 && AtDoor.Num() > MinStrength)
+			{
+				const int32 Guard = AtDoor.Last();
+				Task.Securing.Add(Store.GetIdentities()[Guard].Id);
+				Store.GetTransformsMutable()[Guard].Location = ToWorld(Target.Center(), Target.Floor);
+				Store.GetPathsMutable()[Guard].Reset();
+				Store.GetMovementsMutable()[Guard].DesiredSpeed = 0.f;
+				UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: %s sichert Raum %d (Geschoss %d), %d im Stosstrupp"),
+					Task.Structure, *Store.GetIdentities()[Guard].Id.ToString(), Room, Target.Floor, AtDoor.Num() - 1);
+			}
+			else
+			{
+				UE_LOG(LogMilSim, Verbose, TEXT("Raeumen %d: Raum %d leer, %d Angreifer am Zugang (keine Sicherung)"),
+					Task.Structure, Room, AtDoor.Num());
+			}
 		}
 		return false;
 	}
@@ -3008,6 +3044,49 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 		Task.RandomSeed = Random.GetCurrentSeed();
 		return false;
 	}
+	// Feuerkampf beim Eintritt (KA-M9): einmal je Raum, nach der Handgranate und vor dem Nahkampf. Der
+	// Verteidiger ist auf die Tuer eingerichtet und schiesst zuerst; wer getroffen wird, erwidert nicht mehr.
+	if (!Task.bFireExchanged)
+	{
+		Task.bFireExchanged = true;
+		const FMilRoomFightParams& Fight = GetDefault<UMilSimSettings>()->RoomFight;
+		const int32 Entering = FMath::Min(AtDoor.Num(), bStairs ? ClearStairAttackers : ClearDoorAttackers);
+		// Treffsicherheit beider Seiten aus Erfahrung (N-M2); Unterdrueckte treffen schlechter (P4-M6)
+		auto Accuracy = [&Store](TConstArrayView<int32> Side)
+		{
+			float Sum = 0.f;
+			for (const int32 i : Side)
+			{
+				Sum += 1.f / FMath::Max(0.2f, Store.GetExperience()[i].Factors.Dispersion);
+			}
+			return Side.IsEmpty() ? 1.f : Sum / Side.Num();
+		};
+		TArray<int32> EnteringUnits(AtDoor.GetData(), Entering);
+		TArray<MilSim::RoomFight::FHit> DefenderHits, AttackerHits;
+		MilSim::RoomFight::Exchange(Entering, Defenders.Num(), Fight, bStairs, Accuracy(EnteringUnits),
+			Accuracy(Defenders), Random, DefenderHits, AttackerHits);
+		auto ApplyHits = [&](const TArray<MilSim::RoomFight::FHit>& Hits, TConstArrayView<int32> Shooters,
+			TConstArrayView<int32> Victims)
+		{
+			for (const MilSim::RoomFight::FHit& Hit : Hits)
+			{
+				const int32 Victim = Victims[Hit.Victim];
+				// Schaden der Handwaffe des Schuetzen auf kuerzeste Entfernung. Deckung rechnet hier nichts mit:
+				// im Raum stehen sich beide ohne Schutz gegenueber.
+				UnitSubsystem->ApplyDamage(Store.GetIdentities()[Victim].Id, Store.GetWeaponStats()[Shooters[Hit.Shooter]].Damage);
+				Store.GetMoraleMutable()[Victim].Suppression = FMath::Max(Store.GetMorale()[Victim].Suppression, Fight.Suppression);
+			}
+		};
+		ApplyHits(DefenderHits, Defenders, EnteringUnits);
+		ApplyHits(AttackerHits, EnteringUnits, Defenders);
+		Task.FireHitsTaken += DefenderHits.Num();
+		Task.FireHitsDealt += AttackerHits.Num();
+		UE_LOG(LogMilSim, Log, TEXT("Raeumen %d: Feuerwechsel in Raum %d - %d Treffer der Verteidiger, %d der Angreifer%s"),
+			Task.Structure, Room, DefenderHits.Num(), AttackerHits.Num(), bStairs ? TEXT(" (Treppe)") : TEXT(""));
+		Task.Timer = 0.f;
+		Task.RandomSeed = Random.GetCurrentSeed();
+		return false;
+	}
 	Task.Timer += UpdateSeconds;
 	if (Task.Timer < ClearRoundSeconds)
 	{
@@ -3029,6 +3108,24 @@ bool UMilEngineeringSubsystem::StepRoomClearing(FClearTask& Task, const TArray<i
 	}
 	Task.RandomSeed = Random.GetCurrentSeed();
 	return false;
+}
+
+int32 UMilEngineeringSubsystem::GetSecuringCount(int32 Structure) const
+{
+	const FClearTask* Task = ClearTasks.FindByPredicate([Structure](const FClearTask& T) { return T.Structure == Structure; });
+	return Task ? Task->Securing.Num() : 0;
+}
+
+int32 UMilEngineeringSubsystem::GetClearingFireHitsTaken(int32 Structure) const
+{
+	const FClearTask* Task = ClearTasks.FindByPredicate([Structure](const FClearTask& T) { return T.Structure == Structure; });
+	return Task ? Task->FireHitsTaken : 0;
+}
+
+int32 UMilEngineeringSubsystem::GetClearingFireHitsDealt(int32 Structure) const
+{
+	const FClearTask* Task = ClearTasks.FindByPredicate([Structure](const FClearTask& T) { return T.Structure == Structure; });
+	return Task ? Task->FireHitsDealt : 0;
 }
 
 int32 UMilEngineeringSubsystem::GetClearedRooms(int32 Structure) const

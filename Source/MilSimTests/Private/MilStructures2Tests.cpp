@@ -475,6 +475,10 @@ bool FMilRoomClearingTest::RunTest(const FString& Parameters)
 		TSet<int32> Visited;
 		bool bUpstairs = false;
 		int32 Steps = 0;
+		// KA-M9: Sicherung und Verluste des Feuerwechsels nur waehrend des Raeumens abfragbar (danach ist der Auftrag weg)
+		int32 MaxSecuring = 0;
+		int32 HitsTaken = 0;
+		int32 HitsDealt = 0;
 		for (; Steps < 3600 && Engineering->IsClearing(Building); ++Steps)
 		{
 			Simulation->RunStepsImmediately(1);
@@ -484,15 +488,118 @@ bool FMilRoomClearingTest::RunTest(const FString& Parameters)
 				Visited.Add(Room);
 				bUpstairs |= House->GetLayout().Rooms[Room].Floor > 0;
 			}
+			MaxSecuring = FMath::Max(MaxSecuring, Engineering->GetSecuringCount(Building));
+			HitsTaken = FMath::Max(HitsTaken, Engineering->GetClearingFireHitsTaken(Building));
+			HitsDealt = FMath::Max(HitsDealt, Engineering->GetClearingFireHitsDealt(Building));
 		}
 		int32 RedAlive = 0;
 		for (const FMilUnitId U : RedUnits) { RedAlive += Store.CanAct(U) ? 1 : 0; }
 		AddInfo(FString::Printf(TEXT("Raeumen: %d Raeume besucht, %.1f s, Rot uebrig %d"), Visited.Num(), Steps / 20.f, RedAlive));
+		AddInfo(FString::Printf(TEXT("KA-M9: hoechstens %d Sicherungsposten, Feuerwechsel %d Treffer auf den Stosstrupp / %d auf die Verteidiger"),
+			MaxSecuring, HitsTaken, HitsDealt));
 		TestFalse(TEXT("Raeumen beendet"), Engineering->IsClearing(Building));
 		TestTrue(FString::Printf(TEXT("Raum fuer Raum (%d Raeume)"), Visited.Num()), Visited.Num() >= 3);
 		TestTrue(TEXT("Obergeschoss ueber die Treppe geraeumt"), bUpstairs);
 		TestTrue(FString::Printf(TEXT("Raeumen dauert (%.1f s)"), Steps / 20.f), Steps >= 3 * 20 * UMilEngineeringSubsystem::ClearEmptyRoomSeconds);
 		TestTrue(FString::Printf(TEXT("Verteidiger ausgefallen (%d von %d uebrig)"), RedAlive, RedUnits.Num()), RedAlive < RedUnits.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// KA-M9 (C5): Feuerkampf im Raum und Sicherung geraeumter Raeume. Der Test liegt bei den Strukturen, weil das
+// Raeumen hier zu Hause ist (H2-M5). Anders als MilSim.Game.Integration.RoomClearing verteidigt hier eine ganze
+// Gruppe, und der Stosstrupp hat keine Handgranaten - so bleibt der Raum beim Eintritt besetzt und der
+// Feuerwechsel entscheidet, statt dass die Handgranate den Raum vorher leerraeumt.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRoomFightTest, "MilSim.Game.Integration.RoomFight",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRoomFightTest::RunTest(const FString& Parameters)
+{
+	using namespace MilStruct2Test;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = World();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		ClearMap(W);
+		const UMilStructureDefinition* House = LoadStructure(TEXT("DA_Building_House"));
+		if (!TestNotNull(TEXT("Wohnhaus"), House))
+		{
+			return true;
+		}
+		const FVector Center(-3000.f, -5000.f, 0.f);
+		const FTransform Transform(FRotator::ZeroRotator, Center + FVector(0.f, 0.f, House->GetTotalHeight() * 0.5f));
+		AMilStructureActor* Actor = W->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform);
+		Actor->Definition = House;
+		Actor->FinishSpawning(Transform);
+		const int32 Building = Actor->GetStructureIndex();
+		UMilEngineeringSubsystem* Engineering = W->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilSimulationSubsystem* Simulation = W->GetSubsystem<UMilSimulationSubsystem>();
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		FMilUnitStore& Store = W->GetSubsystem<UMilUnitSubsystem>()->GetStoreMutable();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		// Rot (Trupp) besetzt das Haus. Eine ganze Gruppe im Haus haelt den Angriff ohne Handgranaten auf
+		// (so geht der Stosstrupp im Nahkampf unter); der Trupp besetzt mehrere Raeume und ist zu nehmen.
+		const UMilOrgTemplate* SquadTemplate = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		if (!TestNotNull(TEXT("Truppvorlage"), SquadTemplate))
+		{
+			return true;
+		}
+		const FMilOrgId RedSquad = Orgs->SpawnFromTemplate(*SquadTemplate, Red, FTransform(FVector(-1500.f, -5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> RedUnits, BlueUnits;
+		Orgs->GetModel().CollectUnitsRecursive(RedSquad, RedUnits);
+		Engineering->StartOccupy(RedUnits, Center, Red);
+		for (int32 k = 0; k < 2400 && (Engineering->CountOccupants(Building) < RedUnits.Num() || Engineering->NumIndoorWalkers() > 0); ++k) { Simulation->RunStepsImmediately(1); }
+		const int32 RedInside = Engineering->CountOccupants(Building);
+		if (!TestTrue(FString::Printf(TEXT("Rot im Haus (%d von %d)"), RedInside, RedUnits.Num()), RedInside >= 3))
+		{
+			return true;
+		}
+		// Blau (Gruppe) raeumt, dicht am Haus aufgestellt, damit der Stosstrupp zusammen eintritt
+		Orgs->GetModel().CollectUnitsRecursive(Spawn(W, TEXT("DA_Org_Squad"), FVector(-4200.f, -5000.f, 0.f), false), BlueUnits);
+		// Ohne Handgranaten: der Raum ist beim Eintritt noch besetzt (sonst raeumt die Handgranate ihn vorher)
+		for (const FMilUnitId U : BlueUnits) { Store.GetCombatMutable()[Store.IndexOf(U)].Grenades = 0; }
+		TestTrue(TEXT("Raeumen gestartet"), Engineering->StartClearing(BlueUnits, Center, Blue));
+		int32 Steps = 0;
+		int32 MaxSecuring = 0;
+		int32 HitsTaken = 0;
+		int32 HitsDealt = 0;
+		TSet<int32> Visited;
+		for (; Steps < 6000 && Engineering->IsClearing(Building); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			const int32 Room = Engineering->GetClearingRoom(Building);
+			if (Room != INDEX_NONE) { Visited.Add(Room); }
+			MaxSecuring = FMath::Max(MaxSecuring, Engineering->GetSecuringCount(Building));
+			HitsTaken = FMath::Max(HitsTaken, Engineering->GetClearingFireHitsTaken(Building));
+			HitsDealt = FMath::Max(HitsDealt, Engineering->GetClearingFireHitsDealt(Building));
+		}
+		int32 BlueDown = 0, RedAlive = 0;
+		for (const FMilUnitId U : BlueUnits) { BlueDown += Store.CanAct(U) ? 0 : 1; }
+		for (const FMilUnitId U : RedUnits) { RedAlive += Store.CanAct(U) ? 1 : 0; }
+		AddInfo(FString::Printf(TEXT("Raeumen ohne Handgranaten: %.1f s, %d Raeume, hoechstens %d Sicherungsposten"), Steps / 20.f, Visited.Num(), MaxSecuring));
+		AddInfo(FString::Printf(TEXT("Feuerwechsel: %d Treffer auf den Stosstrupp, %d auf die Verteidiger; Blau ausgefallen %d, Rot uebrig %d von %d"),
+			HitsTaken, HitsDealt, BlueDown, RedAlive, RedUnits.Num()));
+		// C5: Der Eintritt in einen besetzten Raum ist ein Feuerkampf - beide Seiten treffen, der Verteidiger
+		// an der Tuer oefter (das belegt der Kerntest MilSim.Core.RoomFight.Exchange)
+		TestTrue(FString::Printf(TEXT("Verteidiger schiessen auf die Eintretenden (%d Treffer)"), HitsTaken), HitsTaken > 0);
+		TestTrue(FString::Printf(TEXT("Eintretende erwidern (%d Treffer)"), HitsDealt), HitsDealt > 0);
+		TestTrue(FString::Printf(TEXT("der Eintritt kostet Blau etwas (%d ausgefallen)"), BlueDown), BlueDown > 0);
+		// C5: geraeumte Raeume bleiben gesichert, solange der Stosstrupp stark genug ist
+		TestTrue(FString::Printf(TEXT("geraeumte Raeume gesichert (%d Posten)"), MaxSecuring), MaxSecuring > 0);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
