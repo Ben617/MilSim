@@ -37,12 +37,19 @@ namespace MilPlaceholderBodyTest
 			Part.ColorGroup = Group;
 			Part.Center = FVector(0.f, 0.f, CenterZ);
 			Part.Size = FVector(0.5f, 0.5f, 0.3f);
+			// Gruppe 1 fuehrt eine eigene Farbe, Gruppe 0 nicht - dieselbe Aufteilung wie in den
+			// echten Saetzen: Koerper olivgruen, Abzeichen in der Fraktionsfarbe.
+			if (Group == 1)
+			{
+				Part.bUseOwnColor = true;
+				Part.OwnColor = FLinearColor(0.2f, 0.25f, 0.15f);
+			}
 			Set->PlaceholderParts.Add(Part);
 		};
-		Add(EMilPlaceholderShape::Cube, 0, 0.2f);	// Beine
-		Add(EMilPlaceholderShape::Cube, 0, 0.6f);	// Rumpf
-		Add(EMilPlaceholderShape::Sphere, 0, 0.9f);	// Kopf
-		Add(EMilPlaceholderShape::Cube, 1, 0.6f);	// Waffe
+		Add(EMilPlaceholderShape::Cube, 1, 0.2f);	// Beine (eigene Farbe)
+		Add(EMilPlaceholderShape::Cube, 1, 0.6f);	// Rumpf (eigene Farbe, gleiche Gruppe)
+		Add(EMilPlaceholderShape::Sphere, 1, 0.9f);	// Kopf (eigene Farbe, eigene Gruppe wegen der Form)
+		Add(EMilPlaceholderShape::Cube, 0, 0.78f);	// Abzeichen (ohne eigene Farbe -> Fraktion)
 		return Set;
 	}
 
@@ -148,9 +155,27 @@ bool FMilPlaceholderBodyTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("ohne Subsystem: nicht gebaut"),
 			Unknown->Build(nullptr, MilSimTags::Visual_Soldier, FVector(100.f)));
 
-		// --- 5. Farben setzen darf nichts an der Zahl der Aufrufe aendern -------------
-		Body->SetBaseColor(FLinearColor::Red);
+		// --- 5. Farben: eigene Farbe schlaegt die Grundfarbe ---------------------------
+		// Das ist die Korrektur vom 2026-11-05: vorher faerbte die Fraktionsfarbe den ganzen Koerper,
+		// ein Soldat war "einfach blau". Jetzt traegt nur die Gruppe OHNE eigene Farbe die Fraktion.
+		Body->SetBaseColor(FLinearColor::Blue);
+		TestEqual(TEXT("Gruppe ohne eigene Farbe traegt die Fraktionsfarbe"),
+			Body->ResolveGroupColor(0), FLinearColor::Blue);
+		const FLinearColor Own = Body->ResolveGroupColor(1);
+		TestTrue(TEXT("Gruppe mit eigener Farbe bleibt bei ihrer Farbe"),
+			Own.Equals(FLinearColor(0.2f, 0.25f, 0.15f), 0.001f));
+		TestFalse(TEXT("und ist nicht die Fraktionsfarbe"), Own.Equals(FLinearColor::Blue, 0.01f));
+
+		// Ausdruecklich gesetzt schlaegt beides
 		Body->SetGroupColor(1, FLinearColor::Black);
+		TestEqual(TEXT("SetGroupColor schlaegt die eigene Farbe"), Body->ResolveGroupColor(1), FLinearColor::Black);
+
+		// Toenung wirkt auf alle Gruppen und veraendert die aufgeloeste Farbe NICHT - sie kommt erst
+		// beim Setzen des Materials dazu. Sonst wuerde ein zweiter Zustandswechsel doppelt toenen.
+		Body->SetTint(FLinearColor(0.2f, 0.2f, 0.2f));
+		TestEqual(TEXT("Toenung aendert die Gruppenfarbe nicht"), Body->ResolveGroupColor(0), FLinearColor::Blue);
+		Body->SetTint(FLinearColor::White);
+
 		TestEqual(TEXT("Farbwechsel aendert die Zeichenaufrufe nicht"), Body->GetDrawGroupCount(), 3);
 
 		Host->Destroy();

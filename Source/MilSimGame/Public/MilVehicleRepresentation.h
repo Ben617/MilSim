@@ -38,6 +38,9 @@ private:
 	// GR-M3: Rumpf und Aufbau als zusammengesetzter Platzhalter; leer, wenn der Satz keine Teile fuehrt
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<UMilPlaceholderBodyComponent> PlaceholderBody;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+	// Farbe der Wanne aus dem Darstellungssatz; der Turm traegt sie, damit er zum Rumpf gehoert und
+	// nicht zur Fraktion (sonst ist das ganze Fahrzeug blau).
+	FLinearColor TurretColor = FLinearColor(0.3f, 0.32f, 0.22f);
 	FMilVehicleId VehicleId;
 	FLinearColor BaseColor = FLinearColor::White;
 };

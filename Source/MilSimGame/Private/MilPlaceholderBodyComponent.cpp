@@ -142,10 +142,7 @@ void UMilPlaceholderBodyComponent::ApplyGroupColor(int32 GroupIndex)
 		return;
 	}
 
-	const int32 ColorGroup = GroupColorIndex[GroupIndex];
-	const FLinearColor* Explicit = ExplicitGroupColors.Find(ColorGroup);
-	FLinearColor Color = Explicit ? *Explicit : BaseColor;
-
+	FLinearColor Color = ResolveGroupColor(GroupColorIndex[GroupIndex]);
 	// Helligkeit des ersten Teils der Gruppe gilt fuer die Gruppe - alle Teile einer Gruppe teilen
 	// zwangslaeufig ein Material, und genau das macht die Gruppe billig.
 	const TArray<int32>& Indices = GroupParts[GroupIndex];
@@ -153,6 +150,8 @@ void UMilPlaceholderBodyComponent::ApplyGroupColor(int32 GroupIndex)
 	{
 		Color *= Parts[Indices[0]].Brightness;
 	}
+	// Toenung zuletzt: sie soll jede Farbe treffen, auch die eigenen aus dem Satz
+	Color *= TintColor;
 	Color.A = 1.f;
 	GroupMaterials[GroupIndex]->SetVectorParameterValue(TEXT("Color"), Color);
 }
@@ -160,6 +159,43 @@ void UMilPlaceholderBodyComponent::ApplyGroupColor(int32 GroupIndex)
 void UMilPlaceholderBodyComponent::SetBaseColor(const FLinearColor& Color)
 {
 	BaseColor = Color;
+	for (int32 g = 0; g < Groups.Num(); ++g)
+	{
+		ApplyGroupColor(g);
+	}
+}
+
+FLinearColor UMilPlaceholderBodyComponent::ResolveGroupColor(int32 ColorGroup) const
+{
+	// Rangfolge: ausdruecklich gesetzt (SetGroupColor) > eigene Farbe im Satz > Grundfarbe.
+	// Die eigene Farbe kommt vom ersten Teil der Gruppe, wie die Helligkeit.
+	if (const FLinearColor* Explicit = ExplicitGroupColors.Find(ColorGroup))
+	{
+		return *Explicit;
+	}
+	for (int32 g = 0; g < GroupColorIndex.Num(); ++g)
+	{
+		if (GroupColorIndex[g] != ColorGroup || GroupParts[g].IsEmpty())
+		{
+			continue;
+		}
+		const FMilPlaceholderPart& First = Parts[GroupParts[g][0]];
+		if (First.bUseOwnColor)
+		{
+			return First.OwnColor;
+		}
+		break;
+	}
+	return BaseColor;
+}
+
+void UMilPlaceholderBodyComponent::SetTint(const FLinearColor& Tint)
+{
+	if (Tint.Equals(TintColor, 0.001f))
+	{
+		return;
+	}
+	TintColor = Tint;
 	for (int32 g = 0; g < Groups.Num(); ++g)
 	{
 		ApplyGroupColor(g);

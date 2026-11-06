@@ -97,15 +97,17 @@ void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 			: BaseColor;
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
-	// GR-M3: dieselbe Farbe auf die Silhouette; die Ausruestungsgruppe bleibt bei ihrer
-	// eigenen Helligkeit, damit Waffe und Gepaeck sich vom Koerper abheben.
+	// Der Zustand ist eine TOENUNG, keine Farbe (Korrektur 2026-11-05). Vorher setzte er die
+	// Grundfarbe und faerbte damit den ganzen Koerper um - der Soldat war durchgehend blau bzw. rot.
+	// Als Toenung bleibt der Koerper olivgruen, wird aber als Ganzes dunkel (gefallen, verwundet)
+	// oder blass (gefangen), und das Fraktionsabzeichen behaelt seine Farbe.
 	if (PlaceholderBody && PlaceholderBody->IsBuilt())
 	{
-		const FLinearColor Color = ShownCondition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
-			: ShownCondition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
-			: ShownCondition == MilSimTags::Condition_Captured ? FLinearColor::LerpUsingHSV(BaseColor, FLinearColor::White, 0.7f)
-			: BaseColor;
-		PlaceholderBody->SetBaseColor(Color);
+		const FLinearColor Tint = ShownCondition == MilSimTags::Condition_Dead ? FLinearColor(0.2f, 0.2f, 0.2f)
+			: ShownCondition == MilSimTags::Condition_Incapacitated ? FLinearColor(0.45f, 0.4f, 0.4f)
+			: ShownCondition == MilSimTags::Condition_Captured ? FLinearColor(1.7f, 1.7f, 1.8f)
+			: FLinearColor::White;
+		PlaceholderBody->SetTint(Tint);
 	}
 }
 

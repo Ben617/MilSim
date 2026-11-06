@@ -61,6 +61,18 @@ struct MILSIMCORE_API FMilPlaceholderPart
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part", meta = (ClampMin = "0", ClampMax = "4"))
 	float Brightness = 1.f;
 
+	// Eigene Farbe statt der Grundfarbe des Objekts. Ohne das traegt ein Soldat die Fraktionsfarbe am
+	// ganzen Koerper - er ist dann einfach "blau". Mit eigener Farbe bleibt der Koerper olivgruen und
+	// die Fraktion erscheint nur an den Teilen OHNE eigene Farbe (Abzeichen).
+	//
+	// Gilt je FARBGRUPPE, nicht je Teil: alle Teile einer Gruppe teilen zwangslaeufig ein Material -
+	// genau das macht die Gruppe billig. Gelesen wird das erste Teil der Gruppe, wie bei Brightness.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
+	bool bUseOwnColor = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part", meta = (EditCondition = "bUseOwnColor"))
+	FLinearColor OwnColor = FLinearColor(0.5f, 0.5f, 0.5f);
+
 	// Nur zur Lesbarkeit im Editor und in Meldungen
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part")
 	FName PartName;

@@ -55,6 +55,24 @@ SHAPE = {
     "cone": unreal.MilPlaceholderShape.CONE,
 }
 
+# Farben der Platzhalter (Korrektur 2026-11-05 nach dem Sichttest des Benutzers: "es ist blau").
+#
+# Vorher trug der ganze Koerper die Fraktionsfarbe - ein Soldat war einfach ein blauer Klotz. Jetzt
+# gilt: der KOERPER hat eigene Farben aus dem Satz (olivgruen, Ausruestung dunkel), und die
+# FRAKTIONSFARBE erscheint nur an Teilen OHNE eigene Farbe. Das sind die Abzeichen.
+#
+# Warum die Fraktion sichtbar bleiben muss: in einem Echtzeitstrategiespiel muss auf einen Blick zu
+# sehen sein, wer wem gehoert. Ein durchgehend olivgruener Soldat waere echter und unbrauchbar.
+#
+# Die Farbe gilt je FARBGRUPPE, nicht je Teil - alle Teile einer Gruppe teilen ein Material, und
+# genau das macht die Gruppe billig. Gelesen wird das erste Teil der Gruppe.
+# Gruppe 0 = Fraktion (keine eigene Farbe), 1 = Koerper, 2 = Ausruestung.
+BODY = (0.21, 0.23, 0.15)        # Olivgruen, matt
+HEAD = (0.30, 0.31, 0.23)        # Helm, etwas heller als der Koerper
+GEAR = (0.09, 0.09, 0.08)        # Waffe und Gepaeck: dunkles Grau
+HULL = (0.25, 0.27, 0.19)        # Fahrzeugwanne, Frontplatte, Aufbau (der Turm liest diese Gruppe)
+TRACK = (0.10, 0.10, 0.09)       # Laufwerk
+
 # -------------------------------------------------------------------- GR-M3: zusammengesetzte Teile
 #
 # Alle Werte sind ANTEILE der Gesamtgroesse (Einheitsrahmen): x vorwaerts, y rechts, z hoch,
@@ -62,27 +80,40 @@ SHAPE = {
 # die Darstellung gibt nur die Gesamtgroesse, nicht einzelne Teilmasse.
 #
 # Budget: nicht die Zahl der Teile kostet, sondern die Zahl der Paare (Form, Farbgruppe). Je Paar
-# eine Instanzkomponente und damit ein Zeichenaufruf. Darum sind Beine und Rumpf beide Wuerfel und
-# teilen eine Gruppe; nur der Kopf ist eine Kugel, weil die runde Form die Silhouette auf Entfernung
-# erkennbar macht, und nur Waffe und Gepaeck liegen in Gruppe 1 (dunkel).
+# eine Instanzkomponente und damit ein Zeichenaufruf.
 #
-# (Form, Mitte, Groesse, Drehung, Farbgruppe, Helligkeit, Name)
+# (Form, Mitte, Groesse, Drehung, Farbgruppe, Helligkeit, Name, eigene Farbe oder None)
 SOLDIER_PARTS = [
-    ("cube",   (0.0, 0.0, 0.21), (0.55, 0.55, 0.42), None, 0, 0.85, "Beine"),
-    ("cube",   (0.0, 0.0, 0.62), (0.70, 0.55, 0.40), None, 0, 1.0,  "Rumpf"),
-    ("sphere", (0.05, 0.0, 0.90), (0.40, 0.40, 0.16), None, 0, 1.05, "Kopf"),
-    ("cube",   (0.30, 0.22, 0.60), (0.75, 0.08, 0.07), None, 1, 1.0, "Waffe"),
-    ("cube",   (-0.28, 0.0, 0.66), (0.25, 0.42, 0.30), None, 1, 1.0, "Gepaeck"),
+    ("cube",   (0.0, 0.0, 0.21), (0.55, 0.55, 0.42), None, 1, 1.0, "Beine", BODY),
+    ("cube",   (0.0, 0.0, 0.62), (0.70, 0.55, 0.40), None, 1, 1.0, "Rumpf", BODY),
+    ("sphere", (0.05, 0.0, 0.90), (0.40, 0.40, 0.16), None, 1, 1.0, "Kopf", HEAD),
+    # Fraktionsabzeichen: duenne Platte auf den Schultern, etwas breiter als der Rumpf, damit sie von
+    # vorn, von der Seite und von oben zu sehen ist. KEINE eigene Farbe -> traegt die Fraktionsfarbe.
+    ("cube",   (0.0, 0.0, 0.775), (0.74, 0.60, 0.055), None, 0, 1.0, "Abzeichen", None),
+    ("cube",   (0.30, 0.22, 0.60), (0.75, 0.08, 0.07), None, 2, 1.0, "Waffe", GEAR),
+    ("cube",   (-0.28, 0.0, 0.66), (0.25, 0.42, 0.30), None, 2, 1.0, "Gepaeck", GEAR),
 ]
 
-# Fahrzeug: Wanne, Aufbau und zwei Laufwerke. Der TURM entsteht nicht hier, sondern je Waffenstation
-# im Actor - er muss sich mit der Station drehen (SetStationYaw) und kann darum keine feste Instanz
-# in dieser Liste sein.
+# Fahrzeug (Korrektur 2026-11-05: "zu kistenartig"). Vorher Wanne, Aufbau und zwei Laufwerke, alles
+# Quader, alles gleich gestapelt. Jetzt: flachere Wanne, SCHRAEGE FRONTPLATTE, schmalerer Aufbau -
+# und der Turm ist im Actor ein ZYLINDER statt eines Wuerfels.
+#
+# Der Turm entsteht nicht hier, sondern je Waffenstation im Actor: er muss sich mit der Station
+# drehen (SetStationYaw) und kann darum keine feste Instanz in dieser Liste sein. Seine Farbe liest
+# er aus Farbgruppe 1, damit er zum Rumpf gehoert und nicht zur Fraktion.
 VEHICLE_PARTS = [
-    ("cube", (0.0, 0.0, 0.30), (1.0, 1.0, 0.58), None, 0, 1.0, "Wanne"),
-    ("cube", (-0.08, 0.0, 0.78), (0.55, 0.80, 0.36), None, 0, 1.05, "Aufbau"),
-    ("cube", (0.0, 0.44, 0.18), (0.95, 0.12, 0.36), None, 1, 1.0, "Laufwerk rechts"),
-    ("cube", (0.0, -0.44, 0.18), (0.95, 0.12, 0.36), None, 1, 1.0, "Laufwerk links"),
+    ("cube", (0.0, 0.0, 0.26), (1.0, 1.0, 0.46), None, 1, 1.0, "Wanne", HULL),
+    # Schraege Front: flache Platte, nach vorn abfallend gekippt (Drehung = Pitch). Sollte sie im
+    # Sichttest nach oben statt nach unten zeigen, ist nur das Vorzeichen zu tauschen.
+    ("cube", (0.42, 0.0, 0.40), (0.35, 0.92, 0.10), (-35.0, 0.0, 0.0), 1, 1.0, "Frontplatte", HULL),
+    ("cube", (-0.10, 0.0, 0.68), (0.52, 0.74, 0.30), None, 1, 1.05, "Aufbau", HULL),
+    ("cube", (0.0, 0.44, 0.16), (0.95, 0.12, 0.32), None, 2, 1.0, "Laufwerk rechts", TRACK),
+    ("cube", (0.0, -0.44, 0.16), (0.95, 0.12, 0.32), None, 2, 1.0, "Laufwerk links", TRACK),
+    # Fraktionsabzeichen: Heckdeck und beide Flanken, damit die Zugehoerigkeit aus jeder Richtung zu
+    # sehen ist. Alle drei liegen in derselben Gruppe und kosten zusammen EINEN Zeichenaufruf.
+    ("cube", (-0.32, 0.0, 0.84), (0.16, 0.38, 0.05), None, 0, 1.0, "Abzeichen Heck", None),
+    ("cube", (-0.14, 0.51, 0.42), (0.18, 0.03, 0.16), None, 0, 1.0, "Abzeichen rechts", None),
+    ("cube", (-0.14, -0.51, 0.42), (0.18, 0.03, 0.16), None, 0, 1.0, "Abzeichen links", None),
 ]
 
 PARTS = {
@@ -93,18 +124,24 @@ PARTS = {
 
 def make_parts(name):
     out = []
-    for shape, center, size, rot, group, bright, part in PARTS.get(name, []):
+    for shape, center, size, rot, group, bright, part, own in PARTS.get(name, []):
         p = unreal.MilPlaceholderPart()
         p.set_editor_property("shape", SHAPE[shape])
         p.set_editor_property("center", unreal.Vector(center[0], center[1], center[2]))
         p.set_editor_property("size", unreal.Vector(size[0], size[1], size[2]))
         if rot:
-            p.set_editor_property("rotation", unreal.Rotator(rot[0], rot[1], rot[2]))
+            # unreal.Rotator(roll, pitch, yaw); unsere Tupel sind (Pitch, Yaw, Roll) wie FRotator
+            p.set_editor_property("rotation", unreal.Rotator(rot[2], rot[0], rot[1]))
         p.set_editor_property("color_group", group)
         p.set_editor_property("brightness", bright)
         p.set_editor_property("part_name", part)
+        # Ohne eigene Farbe traegt das Teil die Grundfarbe des Objekts, also die Fraktionsfarbe
+        p.set_editor_property("use_own_color", own is not None)
+        if own is not None:
+            p.set_editor_property("own_color", unreal.LinearColor(own[0], own[1], own[2], 1.0))
         out.append(p)
     return out
+
 
 # (Asset, Tag, Form, Groesse in cm, Farbe, Material, Anzeigename)
 # Die Groessen sind die heute im Code benutzten Werte; wo der Code die Groesse je Objekt selbst

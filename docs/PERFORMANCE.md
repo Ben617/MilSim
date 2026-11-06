@@ -340,8 +340,14 @@ ein Aufruf je Paar (Form, Farbgruppe), nicht je Teil.** Stand heute:
 
 | Darstellung | Teile | Zeichenaufrufe je Objekt | zusätzlich |
 |---|---|---|---|
-| Soldat (Actor-Stufe) | 5 | **3** (Quader/Gruppe 0, Kugel/Gruppe 0, Quader/Gruppe 1) | – |
-| Fahrzeug | 4 | **2** (Quader/Gruppe 0, Quader/Gruppe 1) | je Waffenstation ein Turm und ein Rohr |
+| Soldat (Actor-Stufe) | 6 | **4** (Quader/Körper, Kugel/Kopf, Quader/Ausrüstung, Quader/Abzeichen) | – |
+| Fahrzeug | 8 | **3** (Quader/Rumpf, Quader/Laufwerk, Quader/Abzeichen) | je Waffenstation ein Turm und ein Rohr |
+
+Stand nach der Korrektur vom 2026-11-05 (Farben und Fahrzeugform). Der Soldat kostet einen Aufruf mehr als
+zuvor, weil das **Fraktionsabzeichen** eine eigene Farbgruppe braucht – ohne es wäre der ganze Körper
+olivgrün und die Zugehörigkeit nicht zu erkennen. Beim Fahrzeug kamen Frontplatte und drei Abzeichen hinzu
+und kosten zusammen **einen** Aufruf: die Frontplatte liegt in der Rumpfgruppe, die drei Abzeichen teilen
+eine. Das ist die Budgetregel in Reinform – vier neue Teile, ein neuer Aufruf.
 
 `MilSim::Visual::CountDrawGroups` liefert diese Zahl aus den Daten, **bevor** Geometrie entsteht – das Budget
 ist damit ohne Welt und ohne Grafikausgabe prüfbar. Die Soldaten-Instanzen (mittel und fern) sind davon

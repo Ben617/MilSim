@@ -618,8 +618,37 @@ Tests: Core `MilSim.Core.Smoke`; PIE `MilSim.Game.Integration.{BuildPlacement, S
 | Navmesh | `UMilNavArea_VehicleBlocked` (nur Agent Vehicle), `UMilNavArea_Wire` (teuer); Laufzeit-Navmesh `Dynamic` |
 | Kampf | Schutzfaktor in Treffer- und Sprengwirkung, `ApplyExplosion` an Bauwerken, `ApplyMineHit`, `DetonateAt` |
 | Befehle | `MilSim.Command.{Build, ClearLane, Defuse}`; Sprengen über die vorhandene Zusatzwaffe (Sprengladung an einen Ort) |
+| Anzeige | Baufortschritt als Leiste über der Baustelle (`GetBuildSites` → `AMilHUD::DrawBuildProgress`) |
+
+**Baufortschritt anzeigen (Wunsch des Benutzers 2026-11-05).** `UMilEngineeringSubsystem::GetBuildSites`
+liefert je laufender Baustelle eine **Abschrift** (`FMilBuildSite`: Ort, Höhe, Fortschritt, Fraktion, Name,
+zugeteilte Arbeiter, Arbeiter am Bauwerk, Materialmangel, Leerlaufzeit). Bewusst eine Abschrift und kein
+Zeiger in den Simulationsspeicher: die Oberfläche rechnet nichts, und `FBuildTask` bleibt privat.
+
+`AMilHUD::DrawBuildProgress` zeichnet daraus eine Leiste am Bauwerkskopf. **Die Farbe sagt, woran es liegt:**
+grün es wird gearbeitet, orange das Baumaterial fehlt, grau niemand arbeitet dort – in dieser Reihenfolge
+geprüft, denn ohne Arbeiter ist der Materialstand belanglos. Nah (`BuildBarTextRange`) zusätzlich Name,
+Prozent und der Grund; steht die Baustelle leer, auch die Restzeit bis `AbandonSeconds` (180 s), nach der die
+Simulation sie aufgibt – das stand vorher nur im Protokoll.
+
+Drei Entscheidungen:
+- **Nur eigene Baustellen.** Der Fortschritt einer fremden ist eine Aufklärungsfrage; solange es dafür keine
+  Regel gibt, zeigt die Leiste nichts, was der Spieler nicht wissen darf. `GetBuildSites` filtert dafür nach
+  Fraktion (leerer Tag = alle, für Tests).
+- **Im HUD, nicht als Schild in der Welt.** Eine Leiste muss bei jeder Kameraneigung lesbar bleiben; ein
+  Weltobjekt müsste dafür gedreht und skaliert werden und wäre ein Zeichenaufruf je Baustelle.
+- **Obergrenze und Reichweite** (`MaxBuildBars` 16, `BuildBarRange` 250 m, nächste zuerst). Eine
+  Gruppenstellung besteht aus einem Loch je Soldat und den Gräben dazwischen – ohne Grenze wären das rasch
+  zwanzig Leisten auf einem Fleck.
+
+`WorkersOnSite` und `bMaterialShort` sind **nicht neu berechnet**, sondern der Stand des letzten Bauschritts
+(`UpdateConstruction`, alle 0,5 s). Sie in der Abfrage auszurechnen würde die Reichweiten- und
+Materialprüfung der Simulation doppeln – und ihr irgendwann widersprechen.
 
 Tests: Core `MilSim.Core.Engineering.Structure`; PIE `MilSim.Game.Integration.{Trench, Build, Bunker, TankTrap, Minefield, IED, EngineeringAI, EngineeringMap}`; Lasttest `MilSimPerf.Stress.Fortified_*`.
+`MilSim.Game.Integration.Build` prüft auch die Anzeige: zwei eigene Baustellen, fremde Fraktion sieht keine,
+Fortschritt der Abschrift gleich dem des Bauwerks, Arbeiter am Bauwerk werden gesehen, nach Fertigstellung
+keine Leiste mehr.
 
 ## Logistik (Phase 6, P6-M1 … P6-M7)
 
@@ -1156,15 +1185,43 @@ Quader nur **unsichtbar** (`SetVisibility(false)`) und bleibt Kollisionskörper.
 arbeiten damit genau wie vor GR-M3; die Instanzkomponenten haben `NoCollision`, keinen Navigationseinfluss
 und keinen Schattenwurf.
 
-**Farbe.** Gruppe 0 ist die Grundfarbe (Fraktion, Zustand); jede Gruppe hat eine eigene Helligkeit, damit
-Ausrüstung sich vom Körper abhebt. `SetBaseColor` wird von denselben Stellen gerufen, die vorher das
-Körpermaterial gefärbt haben – Zustand des Soldaten (`SetCondition`) und Zerstörung des Fahrzeugs
-(`SetDestroyed`).
+**Farbe (korrigiert 2026-11-05 nach dem Sichttest: „es ist blau").** Zuerst trug jede Gruppe die Grundfarbe
+des Objekts – also die Fraktionsfarbe –, und ein Soldat war damit schlicht ein blauer Klotz. Jetzt gilt eine
+Rangfolge, aufgelöst in `UMilPlaceholderBodyComponent::ResolveGroupColor`:
+
+1. **ausdrücklich gesetzt** (`SetGroupColor`),
+2. **eigene Farbe aus dem Satz** (`FMilPlaceholderPart::bUseOwnColor` / `OwnColor`),
+3. **Grundfarbe** (`SetBaseColor`) – das ist die Fraktionsfarbe.
+
+Damit tragen Körper und Ausrüstung eigene Farben (olivgrün, dunkelgrau) und **die Fraktionsfarbe erscheint
+nur an den Teilen ohne eigene Farbe**: beim Soldaten eine Platte auf den Schultern, beim Fahrzeug Heckdeck
+und beide Flanken. Dass die Fraktion sichtbar bleibt, ist keine Nachlässigkeit, sondern Pflicht – in einem
+Echtzeitstrategiespiel muss auf einen Blick zu sehen sein, wer wem gehört.
+
+Die eigene Farbe gilt je **Farbgruppe**, nicht je Teil, und wird vom ersten Teil der Gruppe gelesen – wie die
+Helligkeit. Anders geht es nicht: alle Teile einer Gruppe teilen zwangsläufig ein Material, und genau das
+macht die Gruppe billig.
+
+**Zustand ist eine Tönung, keine Farbe.** `SetTint` multipliziert über alle Gruppen. Vorher setzte der Zustand
+die Grundfarbe und färbte damit den ganzen Körper um; als Tönung bleibt der Körper olivgrün, wird aber als
+Ganzes dunkel (gefallen 0,2, verwundet 0,45, zerstörtes Fahrzeug 0,15) oder blass (gefangen 1,7 – Werte über
+1 hellen auf), und das Fraktionsabzeichen behält seine Farbe. Gerufen von `SetCondition` (Soldat) und
+`SetDestroyed` (Fahrzeug).
+
+Der **Fahrzeugturm** ist keine Instanz im Körper – er dreht sich und ist darum eine eigene Komponente –, holt
+seine Farbe aber über `ResolveGroupColor(1)` aus der Körpergruppe des Satzes. Sonst wäre der Turm das einzige
+Teil in Fraktionsfarbe.
 
 **Fahrzeug: Turm statt schwebendem Rohr.** `SetStationYaw` drehte bisher nur das Rohr, das frei auf
 Lafettenhöhe stand. Jetzt trägt ein Turmkörper je Waffenstation das Rohr und dreht mit ihm. Der Turm
 entsteht **nicht** in der Teileliste, sondern im Actor: er muss sich bewegen und kann darum keine feste
 Instanz sein. Seine Maße leiten sich aus der Fahrzeugbreite und -höhe ab, damit er zu jedem Typ passt.
+
+**Korrektur 2026-11-05 („zu kistenartig"):** Wanne, Aufbau, Laufwerk und Turm waren alle Quader, also ein
+Kistenstapel. Jetzt ist die Wanne flacher, eine **gekippte Frontplatte** bildet die schräge Front, der Aufbau
+ist schmaler, und der **Turm ist ein Zylinder** statt eines Würfels – das bricht die Kantenform auf und macht
+die Drehung besser erkennbar. Die Frontplatte kostet keinen zusätzlichen Zeichenaufruf: sie liegt in der
+Körpergruppe. Vorzeichen der Neigung ist im Sichttest zu prüfen.
 
 Tests: `MilSim.Core.Visual.Parts` (Einheitsrahmen auf verschiedene Gesamtgrößen, Drehung, Budgetregel,
 Teil ohne Form, leere Liste) und `MilSim.Game.Integration.PlaceholderBody` (vier Teile ergeben wirklich drei

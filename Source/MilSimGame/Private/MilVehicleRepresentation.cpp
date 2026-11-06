@@ -73,7 +73,12 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 
 	// Waffenrohre: eigener Schluessel, damit GR-M8 Turm und Rohr getrennt austauschen kann
 	UStaticMesh* Cylinder = Visual ? Visual->ResolveMesh(MilSimTags::Visual_VehicleTurret) : nullptr;
-	UStaticMesh* TurretMesh = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
+	// Turm als ZYLINDER, nicht als Wuerfel (Korrektur 2026-11-05): mit Wanne, Aufbau und Laufwerk aus
+	// Quadern sah das Fahrzeug wie ein Kistenstapel aus. Die runde Form bricht das auf und macht die
+	// Drehung ausserdem besser erkennbar.
+	UStaticMesh* TurretMesh = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cylinder) : nullptr;
+	// Farbe der Koerpergruppe (1 = Wanne/Aufbau im Satz); ohne zusammengesetzten Koerper die Fraktionsfarbe
+	TurretColor = PlaceholderBody->IsBuilt() ? PlaceholderBody->ResolveGroupColor(1) : Color;
 	for (int32 i = 0; i < Definition.WeaponStations.Num(); ++i)
 	{
 		const FMilWeaponStationDef& Station = Definition.WeaponStations[i];
@@ -103,7 +108,7 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 			Turret->RegisterComponent();
 			if (UMaterialInstanceDynamic* TurretMaterial = Turret->CreateDynamicMaterialInstance(0))
 			{
-				TurretMaterial->SetVectorParameterValue(TEXT("Color"), Color * 0.85f);
+				TurretMaterial->SetVectorParameterValue(TEXT("Color"), TurretColor * 0.95f);
 			}
 		}
 		Turrets.Add(Turret);
@@ -142,10 +147,18 @@ void AMilVehicleRepresentationActor::SetDestroyed(bool bDestroyed)
 	{
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
-	// GR-M3: derselbe Zustand auf dem zusammengesetzten Koerper
+	// Zerstoert ist eine TOENUNG (Korrektur 2026-11-05), damit der ausgebrannte Rumpf dunkel wird,
+	// ohne die Farben des Satzes zu verlieren - auch der Turm.
 	if (PlaceholderBody && PlaceholderBody->IsBuilt())
 	{
-		PlaceholderBody->SetBaseColor(Color);
+		PlaceholderBody->SetTint(bDestroyed ? FLinearColor(0.15f, 0.15f, 0.15f) : FLinearColor::White);
+	}
+	for (UStaticMeshComponent* Turret : Turrets)
+	{
+		if (UMaterialInstanceDynamic* M = Turret ? Cast<UMaterialInstanceDynamic>(Turret->GetMaterial(0)) : nullptr)
+		{
+			M->SetVectorParameterValue(TEXT("Color"), TurretColor * (bDestroyed ? 0.15f : 0.95f));
+		}
 	}
 }
 

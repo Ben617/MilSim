@@ -43,8 +43,19 @@ public:
 	void SetOverallSize(const FVector& OverallSize);
 	const FVector& GetOverallSize() const { return CurrentSize; }
 
-	// Grundfarbe (Farbgruppe 0 und alle weiteren, jeweils mit ihrer Helligkeit)
+	// Grundfarbe: gilt fuer jede Farbgruppe, die KEINE eigene Farbe im Satz fuehrt. Das ist die
+	// Fraktionsfarbe - sie erscheint damit nur noch an Abzeichen und nicht am ganzen Koerper.
 	void SetBaseColor(const FLinearColor& Color);
+
+	// Toenung ueber ALLE Gruppen (Zustand des Soldaten, zerstoertes Fahrzeug). Multiplikativ, damit
+	// sie unabhaengig von der Farbe jeder Gruppe wirkt: ein Gefallener wird dunkel, ohne dass der Satz
+	// seine Farben verliert. Werte ueber 1 hellen auf (gefangen).
+	void SetTint(const FLinearColor& Tint);
+
+	// Farbe, die eine Farbgruppe tatsaechlich bekommt (ohne Toenung). Fuer Teile, die NICHT als
+	// Instanz im Koerper liegen, aber zu ihm gehoeren - der Fahrzeugturm dreht sich und ist darum
+	// eine eigene Komponente, soll aber die Farbe der Wanne tragen.
+	FLinearColor ResolveGroupColor(int32 ColorGroup) const;
 
 	// Farbe einer einzelnen Gruppe ausdruecklich setzen (z. B. Ausruestung immer dunkel)
 	void SetGroupColor(int32 ColorGroup, const FLinearColor& Color);
@@ -72,6 +83,7 @@ private:
 
 	FVector CurrentSize = FVector(100.f);
 	FLinearColor BaseColor = FLinearColor::White;
+	FLinearColor TintColor = FLinearColor::White;
 	// Nur ausdruecklich gesetzte Gruppenfarben. Eine Zuordnung und kein Feld: bei einem Feld waeren
 	// alle niedrigeren Gruppen versehentlich "gesetzt" (und damit schwarz).
 	TMap<int32, FLinearColor> ExplicitGroupColors;

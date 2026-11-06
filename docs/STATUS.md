@@ -122,6 +122,72 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Baumaterial gab es nirgends (Fund und Behebung, 2026-11-05)
+
+Beim Bau der Fortschrittsleiste fragte der Benutzer, woher man Baumaterial bekommt. Antwort: **nirgends.**
+Das Gut `MilSim.Supply.BuildMaterial` existiert vollstaendig - Tag, Definition, 25 kg je Einheit, auf dem
+Transport-Lkw zugelassen - aber **kein Szenario legte welches hin**: die Depots der Logistikkarte fuehren
+Munition, Kraftstoff und Ersatzteile, das Depot der Landkarte hatte gar keinen Startbestand, und in der
+Sollbeladung des Lkw fehlte es. Folge: jedes Bauwerk mit Materialbedarf blieb **ewig bei 0 %** stehen
+(Sandsack 4, MG-Stellung 6, Unterstand 12, Stacheldraht 2, Panzersperre 10, Barrikade 4, Bunker 40); die
+Arbeiter waren da, also wurde die Baustelle auch nie aufgegeben. Ohne Material gingen nur Schuetzenloch,
+Graben, Fahrzeugstellung und Hoehle.
+
+Entscheidung des Benutzers: **Depots und Lkw bestuecken** - Befestigen bleibt damit eine Logistikaufgabe.
+Umgesetzt: Sollbeladung des Transport-Lkw +80 Einheiten (2000 kg / 4 m^3; er traegt 5000 kg / 20 m^3 und war
+bei ~2060 kg, es wird also nichts verdraengt), Depots der Logistikkarte +600, Depot der Landkarte +400.
+Lkw und Kartenskripte sind erledigt; fuer die **bereits angelegten** Karten liegt
+`Scripts/Python/add_build_material.py` bereit (idempotent, ergaenzt nur, aendert .umap-Dateien - **noch nicht
+ausgefuehrt, Freigabe offen**).
+
+**Dabei eine Falle in den Inhaltsskripten gefunden** (und behoben): `create_logistics_content.py` legte fuer
+den Transport-Lkw einen **neuen, leeren** Laderaum an, statt den vorhandenen weiterzuverwenden. Damit loescht
+jeder Lauf alles, was ein anderes Skript dort eingetragen hat - konkret die Panzer- und Schuetzenminen aus
+`create_deferred_content.py`. Mein Neulauf hat genau das getan: `MilSim.Game.Integration.AIMines` und
+`.LayMines` fielen aus, weil die Pionier-KI keine Minen mehr fand. Jetzt liest das Skript den vorhandenen
+Laderaum, ergaenzt die zugelassenen Gueter und **behaelt fremde Sollbeladung** (im Protokoll:
+`Fremdes Gut bleibt: MilSim.Supply.Mines.AntiTank (24)`). Die Reihenfolge der Inhaltsskripte spielt damit
+keine Rolle mehr - vorher war sie eine unsichtbare Abhaengigkeit.
+
+### Platzhalter nachgebessert: Farben und Fahrzeugform (Sichttest des Benutzers, 2026-11-05)
+
+Zwei Befunde aus dem Sichttest von GR-M3: **"es ist blau"** und das Fahrzeug **"zu kistenartig"**.
+
+**Farben.** Jede Farbgruppe trug die Grundfarbe des Objekts, also die Fraktionsfarbe - ein Soldat war ein
+blauer Klotz. Jetzt loest `ResolveGroupColor` eine Rangfolge auf: ausdruecklich gesetzt > eigene Farbe aus
+dem Satz (`FMilPlaceholderPart::bUseOwnColor`/`OwnColor`) > Grundfarbe. Koerper olivgruen, Ausruestung
+dunkelgrau, und die **Fraktionsfarbe nur noch an den Teilen ohne eigene Farbe**: beim Soldaten eine Platte
+auf den Schultern, beim Fahrzeug Heckdeck und beide Flanken. Die Fraktion muss sichtbar bleiben - in einem
+Echtzeitstrategiespiel muss auf einen Blick zu sehen sein, wer wem gehoert.
+
+**Zustand ist jetzt eine Toenung** (`SetTint`), keine Farbe: gefallen, verwundet, gefangen und das zerstoerte
+Fahrzeug toenen den ganzen Koerper, ohne die Farben des Satzes zu loeschen.
+
+**Fahrzeugform.** Flachere Wanne, eine gekippte **Frontplatte** als schraege Front, schmalerer Aufbau und ein
+**Turm als Zylinder** statt als Wuerfel. Die Frontplatte kostet keinen zusaetzlichen Zeichenaufruf (gleiche
+Farbgruppe wie die Wanne); der Soldat kostet durch das Abzeichen einen mehr: **vier** statt drei.
+
+Geaendert: `MilVisual.h`, `MilPlaceholderBodyComponent.h/.cpp`, `MilUnitRepresentationActor.cpp`,
+`MilVehicleRepresentation.h/.cpp`, `Scripts/Python/create_visual_content.py`,
+`MilPlaceholderBodyTests.cpp`. **Sichttest offen** - insbesondere das Vorzeichen der Frontplattenneigung.
+
+### Baufortschritt der Pionierbauwerke sichtbar (Wunsch des Benutzers, 2026-11-05)
+
+Eine Baustelle sah man bisher nur daran, dass das Bauwerk noch nicht dasteht; wie weit sie ist, stand
+nirgends. Jetzt zeichnet das HUD eine Leiste ueber jeder **eigenen** Baustelle: Fortschritt 0 bis 100 %,
+und die Farbe sagt, woran es liegt - gruen es wird gearbeitet, orange das Baumaterial fehlt, grau niemand
+arbeitet dort. Nah dazu Name, Prozent, Grund und (bei leerer Baustelle) die Restzeit, bis die Simulation sie
+nach 180 s aufgibt; das stand vorher nur im Protokoll.
+
+`UMilEngineeringSubsystem::GetBuildSites` liefert dafuer eine **Abschrift** (`FMilBuildSite`), keinen Zeiger
+in den Simulationsspeicher - die Oberflaeche rechnet nichts. Nur eigene Baustellen, weil der Fortschritt
+einer fremden eine Aufklaerungsfrage ist. Obergrenze 16 Leisten und 250 m Reichweite, naechste zuerst, weil
+eine Gruppenstellung aus einem Loch je Soldat und Graeben dazwischen besteht - sonst zwanzig Leisten auf
+einem Fleck. Alle Werte im HUD einstellbar.
+
+Geaendert: `MilEngineeringSubsystem.h/.cpp`, `MilHUD.h/.cpp`, `MilEngineeringTests.cpp`
+(`MilSim.Game.Integration.Build` prueft die Abschrift mit). 353 Tests gruen. **Sichttest offen.**
+
 ### Kapitel KA abgeschlossen (KA-M1 bis KA-M11, 2026-11-05)
 
 Drei Bloecke: **KA-A** Deckung in der Tiefe (Deckungspunkte in Gebaeuden `MilCoverBuild`, Teildeckung als
