@@ -91,6 +91,27 @@ struct FMilIEDState
 	FMilUnitId Placer;			// Z-M6: Leger (Spieler-Sprengfalle)
 };
 
+// Stand einer Baustelle, so wie die Oberflaeche ihn braucht. Bewusst eine Abschrift und keine Referenz:
+// die Anzeige rechnet nichts und haelt keinen Zeiger in den Simulationsspeicher (Multiplayer-Vorbereitung,
+// und die Felder von FBuildTask bleiben privat).
+//
+// `WorkersOnSite` und `bMaterialShort` sind kein Neuberechnen, sondern der Stand des letzten
+// Bauschritts (UpdateConstruction, alle UpdateSeconds). Sie hier noch einmal auszurechnen wuerde die
+// Reichweiten- und Materialpruefung der Simulation doppeln - und damit irgendwann widersprechen.
+struct FMilBuildSite
+{
+	int32 Structure = INDEX_NONE;
+	FVector Location = FVector::ZeroVector;		// Mitte des Grundrisses am Boden
+	float Height = 0.f;							// Gesamthoehe des fertigen Bauwerks
+	float Progress = 0.f;						// 0..1
+	FGameplayTag Faction;
+	FText DisplayName;
+	int32 Workers = 0;							// zugeteilte Arbeiter
+	int32 WorkersOnSite = 0;					// davon beim letzten Bauschritt wirklich am Bauwerk
+	bool bMaterialShort = false;				// Fortschritt haengt am Baumaterial, nicht an den Arbeitern
+	float IdleSeconds = 0.f;					// ohne Arbeiter seit; ab 180 s wird die Baustelle aufgegeben
+};
+
 // Pioniere/Feldbefestigung (Kapitel Pioniere): Bauwerksspeicher, Zuordnung Soldat -> Bauwerk (in Stellung), Schutzfaktor bei
 // Treffern/Explosionen, Plaetze als Deckungspunkte. Zuordnung gebuendelt alle 0,5 s ueber das Raumraster.
 UCLASS()
@@ -115,6 +136,12 @@ public:
 	void RestoreState(const TArray<struct FMilSavedStructure>& InStructures, const TArray<struct FMilSavedMinefield>& InMinefields,
 		const TArray<struct FMilSavedIED>& InIEDs);
 	TConstArrayView<FMilStructureState> GetStructures() const { return Structures; }
+
+	// Laufende Baustellen (BuildProgress < 1). Leere Fraktion = alle. Fuer die Anzeige des
+	// Baufortschritts im HUD und fuer Tests; aendert nichts am Zustand.
+	void GetBuildSites(TArray<FMilBuildSite>& OutSites, const FGameplayTag& Faction = FGameplayTag()) const;
+	// Zeit ohne Arbeiter, nach der eine Baustelle aufgegeben wird
+	static constexpr float AbandonSeconds = 180.f;
 
 	// Bauwerk, in dem der Soldat steht (INDEX_NONE = keins); Stand der letzten Zuordnung
 	int32 GetStructureOfUnit(int32 UnitIndex) const { return StructureOfUnit.IsValidIndex(UnitIndex) ? StructureOfUnit[UnitIndex] : INDEX_NONE; }
@@ -358,6 +385,10 @@ private:
 		TArray<FMilUnitId> Workers;
 		float MaterialPaid = 0.f;	// bereits verbrauchtes Material (Einheiten)
 		float IdleSeconds = 0.f;
+		// Stand des letzten Bauschritts, nur fuer die Anzeige (s. FMilBuildSite). Nichts in der
+		// Simulation liest diese beiden Felder.
+		int32 WorkersOnSite = 0;
+		bool bMaterialShort = false;
 	};
 	TArray<FBuildTask> BuildTasks;
 

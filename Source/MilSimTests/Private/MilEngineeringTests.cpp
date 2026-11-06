@@ -256,7 +256,27 @@ bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
 		}
 		const int32 TrenchIndex = Before, FoxholeIndex = Before + 1;
 		TestTrue(TEXT("Graben im Bau (Fortschritt 0)"), Engineering->IsUnderConstruction(TrenchIndex) && Engineering->GetStructures()[TrenchIndex].BuildProgress < 0.01f);
+
+		// Anzeige des Baufortschritts (2026-11-05): GetBuildSites ist die Abschrift, aus der das HUD
+		// seine Leiste zeichnet. Geprueft wird, dass sie den Simulationsstand wiedergibt - und dass sie
+		// nach fremder Fraktion filtert, damit die Leiste nichts verraet.
+		TArray<FMilBuildSite> Sites;
+		Engineering->GetBuildSites(Sites, Blue);
+		TestEqual(TEXT("zwei eigene Baustellen in der Anzeige"), Sites.Num(), 2);
+		for (const FMilBuildSite& Site : Sites)
+		{
+			TestTrue(TEXT("Baustelle zeigt auf ein Bauwerk"), Site.Structure == TrenchIndex || Site.Structure == FoxholeIndex);
+			TestTrue(TEXT("Fortschritt noch bei 0"), Site.Progress < 0.01f);
+			TestTrue(TEXT("Arbeiter zugeteilt"), Site.Workers > 0);
+			TestFalse(TEXT("Name nicht leer"), Site.DisplayName.IsEmpty());
+		}
+		Engineering->GetBuildSites(Sites, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red")));
+		TestEqual(TEXT("fremde Fraktion sieht keine Baustelle"), Sites.Num(), 0);
+		Engineering->GetBuildSites(Sites);
+		TestEqual(TEXT("ohne Filter beide Baustellen"), Sites.Num(), 2);
+
 		int32 Steps = 0, FoxholeDone = -1;
+		bool bSawWorkersOnSite = false, bSawProgress = false;
 		for (; Steps < 4000 && (Engineering->IsUnderConstruction(TrenchIndex) || Engineering->IsUnderConstruction(FoxholeIndex)); ++Steps)
 		{
 			Simulation->RunStepsImmediately(1);
@@ -264,7 +284,25 @@ bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
 			{
 				FoxholeDone = Steps;
 			}
+			// Waehrend des Bauens muss die Anzeige mitlaufen: irgendwann stehen Arbeiter am Bauwerk
+			// (anfangs laufen sie noch hin) und irgendwann ist der Fortschritt groesser als 0.
+			if (!bSawWorkersOnSite || !bSawProgress)
+			{
+				Engineering->GetBuildSites(Sites, Blue);
+				for (const FMilBuildSite& Site : Sites)
+				{
+					bSawWorkersOnSite |= Site.WorkersOnSite > 0;
+					bSawProgress |= Site.Progress > 0.f;
+					// Fortschritt und Bauwerkszustand sind dieselbe Zahl, nicht zwei
+					TestEqual(TEXT("Anzeige stimmt mit dem Bauwerk ueberein"), Site.Progress,
+						Engineering->GetStructures()[Site.Structure].BuildProgress, 0.0001f);
+				}
+			}
 		}
+		TestTrue(TEXT("Anzeige hat arbeitende Soldaten am Bauwerk gesehen"), bSawWorkersOnSite);
+		TestTrue(TEXT("Anzeige hat Fortschritt zwischen 0 und 1 gesehen"), bSawProgress);
+		Engineering->GetBuildSites(Sites, Blue);
+		TestEqual(TEXT("fertig: keine Leiste mehr"), Sites.Num(), 0);
 		AddInfo(FString::Printf(TEXT("Schuetzenloch nach %.0f s, Graben nach %.0f s"), FoxholeDone / 20.f, Steps / 20.f));
 		TestEqual(TEXT("Graben fertig"), Engineering->GetStructures()[TrenchIndex].BuildProgress, 1.f, 0.001f);
 		TestEqual(TEXT("Schuetzenloch fertig"), Engineering->GetStructures()[FoxholeIndex].BuildProgress, 1.f, 0.001f);

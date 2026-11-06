@@ -31,6 +31,21 @@ public:
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float BarWidth = 28.f;
 
+	// Baufortschritt der Pionierbauwerke: Leiste ueber der Baustelle bis zu dieser Entfernung von der
+	// Kamera (0 = aus). Daraus folgt auch, dass ein weit entferntes Feldlager das Bild nicht zupflastert.
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float BuildBarRange = 25000.f;
+
+	// Hoechstzahl gleichzeitig gezeichneter Baufortschritte (naechste zuerst). Eine Gruppenstellung
+	// besteht aus einem Loch je Soldat und den Graeben dazwischen - ohne Obergrenze waeren das rasch
+	// zwanzig Leisten auf einem Fleck.
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	int32 MaxBuildBars = 16;
+
+	// Name und Prozentzahl erst ab dieser Naehe; weiter weg bleibt nur die Leiste
+	UPROPERTY(EditAnywhere, Category = "MilSim")
+	float BuildBarTextRange = 9000.f;
+
 	// Taktische Zeichen (D-M6) ab dieser Kameraentfernung (Zug); Kompanie ab dem 2,5-fachen, Bataillon ab dem 5-fachen (0 = aus)
 	UPROPERTY(EditAnywhere, Category = "MilSim")
 	float TacticalSymbolArmLength = 15000.f;
@@ -76,6 +91,7 @@ private:
 	void DrawFormationPreview();
 	// Lebens-/Munitionsbalken: ausgewaehlte Einheiten immer, uebrige nur wenn verletzt
 	void DrawUnitBars();
+	void DrawBuildProgress();
 	void DrawBar(const FVector2D& TopLeft, float Fraction, const FLinearColor& Color);
 	// Minimap: Hindernisse, eigene Einheiten/Fahrzeuge, bekannte Gegner (gesehen bzw. gehoert), Leuchtkugeln/Signale,
 	// Blickfeld der Kamera

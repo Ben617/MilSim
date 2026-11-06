@@ -933,6 +933,41 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 	return Index;
 }
 
+void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, const FGameplayTag& Faction) const
+{
+	OutSites.Reset();
+	for (const FBuildTask& Task : BuildTasks)
+	{
+		if (!Structures.IsValidIndex(Task.Structure))
+		{
+			continue;
+		}
+		const FMilStructureState& Structure = Structures[Task.Structure];
+		// Zerstoert oder fertig: keine Baustelle mehr. Fertig kann vorkommen, bevor der Bauschritt die
+		// Aufgabe entfernt - dann ist die Leiste schon weg und nicht einen Augenblick lang voll.
+		if (Structure.bDestroyed || !Structure.Definition || Structure.BuildProgress >= 1.f)
+		{
+			continue;
+		}
+		if (Faction.IsValid() && Structure.Faction != Faction)
+		{
+			continue;
+		}
+
+		FMilBuildSite& Site = OutSites.AddDefaulted_GetRef();
+		Site.Structure = Task.Structure;
+		Site.Location = Structure.Location;
+		Site.Height = Structure.Definition->GetTotalHeight();
+		Site.Progress = Structure.BuildProgress;
+		Site.Faction = Structure.Faction;
+		Site.DisplayName = Structure.Definition->DisplayName;
+		Site.Workers = Task.Workers.Num();
+		Site.WorkersOnSite = Task.WorkersOnSite;
+		Site.bMaterialShort = Task.bMaterialShort;
+		Site.IdleSeconds = Task.IdleSeconds;
+	}
+}
+
 void UMilEngineeringSubsystem::UpdateConstruction()
 {
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
@@ -950,6 +985,7 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 		FMilStructureState& Structure = Structures[Task.Structure];
 		const UMilStructureDefinition& Definition = *Structure.Definition;
 		float Rate = 0.f;
+		int32 OnSite = 0;
 		for (const FMilUnitId Unit : Task.Workers)
 		{
 			const int32 i = Store.IndexOf(Unit);
@@ -959,11 +995,14 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 				continue;
 			}
 			Rate += UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f;
+			++OnSite;
 		}
+		Task.WorkersOnSite = OnSite;
 		if (Rate <= 0.f)
 		{
+			Task.bMaterialShort = false;
 			Task.IdleSeconds += UpdateSeconds;
-			if (Task.IdleSeconds > 180.f)
+			if (Task.IdleSeconds > AbandonSeconds)
 			{
 				UE_LOG(LogMilSim, Log, TEXT("Baustelle %d aufgegeben (keine Arbeiter)"), Task.Structure);
 				BuildTasks.RemoveAt(t);
@@ -978,11 +1017,18 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 			const float Needed = FMath::Min(Structure.BuildProgress + Progress, 1.f) * Definition.BuildMaterial - Task.MaterialPaid;
 			const float Paid = Needed > 0.f ? TakeSupply(Structure.Location, Structure.Faction, Material, Needed) : 0.f;
 			Task.MaterialPaid += Paid;
+			// Mangel heisst: es wurde weniger bezahlt als gebraucht, obwohl Arbeiter da sind. Nur dann
+			// steht die Baustelle am Material und nicht an den Leuten.
+			Task.bMaterialShort = Needed > 0.f && Paid < Needed;
 			if (Paid < Needed)
 			{
 				// Fortschritt nur, soweit Material bezahlt ist
 				Progress = FMath::Max(0.f, Task.MaterialPaid / Definition.BuildMaterial - Structure.BuildProgress);
 			}
+		}
+		else
+		{
+			Task.bMaterialShort = false;
 		}
 		Structure.BuildProgress = FMath::Min(1.f, Structure.BuildProgress + Progress);
 		UpdateActorVisual(Task.Structure);

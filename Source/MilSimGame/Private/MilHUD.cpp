@@ -22,12 +22,14 @@
 #include "MilPerceptionSubsystem.h"
 #include "MilReportSubsystem.h"
 #include "MilRtsCameraPawn.h"
+#include "Camera/PlayerCameraManager.h"
 
 void AMilHUD::DrawHUD()
 {
 	MILSIM_PROFILE_SCOPE(MilSim::Profiling::Get(GetWorld()), Hud);
 	Super::DrawHUD();
 	DrawUnitBars();
+	DrawBuildProgress();
 	DrawFormationPreview();
 	DrawSelectionMarkers();
 	DrawSelectionBox();
@@ -617,6 +619,111 @@ void AMilHUD::DrawSelectionMarkers()
 	{
 		const FString SpeedText = Speed <= 0.f ? TEXT("PAUSE  (P)") : FString::Printf(TEXT("Tempo x%s  (Num +/-)"), *FString::SanitizeFloat(Speed, 0));
 		DrawText(SpeedText, Speed <= 0.f ? FLinearColor(1.f, 0.4f, 0.3f) : FLinearColor(1.f, 0.85f, 0.3f), Canvas->ClipX - 260.f, 16.f, nullptr, 1.4f);
+	}
+}
+
+// Baufortschritt der Pionierbauwerke (Anzeige 2026-11-05).
+//
+// Warum im HUD und nicht als Schild in der Welt: eine Leiste soll lesbar bleiben, egal wie schraeg die
+// Kamera steht und wie weit sie weg ist. Ein Weltobjekt muesste dafuer gedreht und skaliert werden und
+// waere zudem ein Zeichenaufruf je Baustelle.
+//
+// Angezeigt werden nur eigene Baustellen. Der Fortschritt einer fremden ist eine Aufklaerungsfrage
+// (wer beobachtet dort?) und keine Sache der Oberflaeche - solange es dafuer keine Regel gibt, zeigt
+// die Leiste nichts, was der Spieler nicht wissen darf.
+void AMilHUD::DrawBuildProgress()
+{
+	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
+	const UMilSelectionComponent* SelectionComp = PC ? PC->GetSelectionComponent() : nullptr;
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	if (!Canvas || !PC || !SelectionComp || !Engineering || BuildBarRange <= 0.f || MaxBuildBars <= 0)
+	{
+		return;
+	}
+
+	TArray<FMilBuildSite> Sites;
+	Engineering->GetBuildSites(Sites, SelectionComp->GetPlayerFaction());
+	if (Sites.IsEmpty())
+	{
+		return;
+	}
+
+	const FVector Camera = PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	// Naechste zuerst: wird die Obergrenze erreicht, fallen die weitesten weg, nicht die wichtigsten.
+	Sites.Sort([&Camera](const FMilBuildSite& A, const FMilBuildSite& B)
+	{
+		return FVector::DistSquared(A.Location, Camera) < FVector::DistSquared(B.Location, Camera);
+	});
+
+	const float RangeSq = BuildBarRange * BuildBarRange;
+	int32 Drawn = 0;
+	for (const FMilBuildSite& Site : Sites)
+	{
+		if (Drawn >= MaxBuildBars)
+		{
+			break;
+		}
+		const float DistSq = FVector::DistSquared(Site.Location, Camera);
+		if (DistSq > RangeSq)
+		{
+			break;	// sortiert: alles Weitere liegt noch weiter weg
+		}
+
+		// Leiste ueber den Bauwerkskopf, nicht in ihn hinein
+		const FVector Above = Site.Location + FVector(0.f, 0.f, FMath::Max(Site.Height, 50.f) + 60.f);
+		FVector2D Screen;
+		if (!PC->ProjectWorldLocationToScreen(Above, Screen, true))
+		{
+			continue;
+		}
+
+		// Farbe sagt, woran es liegt: gruen es laeuft, orange das Material fehlt, grau keiner arbeitet.
+		// Die Reihenfolge ist wichtig - ohne Arbeiter ist der Materialstand belanglos.
+		FLinearColor Color(0.35f, 0.85f, 0.35f);
+		if (Site.WorkersOnSite <= 0)
+		{
+			Color = FLinearColor(0.55f, 0.55f, 0.55f);
+		}
+		else if (Site.bMaterialShort)
+		{
+			Color = FLinearColor(0.95f, 0.6f, 0.1f);
+		}
+
+		const FVector2D TopLeft(Screen.X - BarWidth * 0.5f, Screen.Y);
+		DrawBar(TopLeft, Site.Progress, Color);
+		++Drawn;
+
+		if (DistSq > BuildBarTextRange * BuildBarTextRange)
+		{
+			continue;
+		}
+
+		// Nah: Name, Prozent und warum es steht. Die Zahl der Arbeiter steht dabei, weil sie die
+		// einzige Angabe ist, auf die der Spieler unmittelbar reagieren kann.
+		FString Text = FString::Printf(TEXT("%s %d%%"), *Site.DisplayName.ToString(),
+			FMath::FloorToInt(Site.Progress * 100.f));
+		if (Site.WorkersOnSite <= 0)
+		{
+			Text += Site.Workers > 0
+				? FString::Printf(TEXT(" - keiner am Bau (%d zugeteilt)"), Site.Workers)
+				: FString(TEXT(" - keine Arbeiter"));
+			if (Site.IdleSeconds > 0.f)
+			{
+				// Die Baustelle wird nach AbandonSeconds aufgegeben; die Restzeit ist das Einzige,
+				// was aus der Wartezeit fuer den Spieler folgt.
+				const int32 Left = FMath::Max(0, FMath::CeilToInt(UMilEngineeringSubsystem::AbandonSeconds - Site.IdleSeconds));
+				Text += FString::Printf(TEXT(", aufgegeben in %d s"), Left);
+			}
+		}
+		else if (Site.bMaterialShort)
+		{
+			Text += FString::Printf(TEXT(" - Baumaterial fehlt (%d Arbeiter)"), Site.WorkersOnSite);
+		}
+		else
+		{
+			Text += FString::Printf(TEXT(" - %d Arbeiter"), Site.WorkersOnSite);
+		}
+		DrawText(Text, Color, TopLeft.X - 10.f, TopLeft.Y - 16.f, nullptr, 1.f);
 	}
 }
 
