@@ -102,7 +102,12 @@ SUPPLY_VEHICLES = [
       "MilSim.Supply.Explosives", "MilSim.Supply.BuildMaterial"],
      [("MilSim.Supply.Ammo.Rifle", 30000), ("MilSim.Supply.Ammo.VehicleMG", 8000), ("MilSim.Supply.Ammo.Grenade", 200),
       ("MilSim.Supply.Ammo.AntiTank", 40), ("MilSim.Supply.Ammo.Launcher", 200), ("MilSim.Supply.Ammo.Mortar", 120),
-      ("MilSim.Supply.SpareParts", 40)]),
+      ("MilSim.Supply.SpareParts", 40),
+      # Baumaterial (Entscheidung des Benutzers 2026-11-05): ohne das bleibt jede Baustelle mit
+      # Materialbedarf ewig bei 0 % stehen. 80 Einheiten = 2000 kg / 4 m^3; der Lkw traegt 5000 kg /
+      # 20 m^3 und ist sonst bei ~2060 kg / ~2,4 m^3, es wird also nichts verdraengt.
+      # Reicht fuer zwei Bunker (40) oder zwanzig Sandsackstellungen (4).
+      ("MilSim.Supply.BuildMaterial", 80)]),
     ("DA_Vehicle_FuelTruck", "Tank-Lkw (Platzhalter)", 5100.0, 6.0, ["MilSim.Supply.Fuel"], [("MilSim.Supply.Fuel", 6000)]),
     ("DA_Vehicle_Workshop", "Werkstattwagen (Platzhalter)", 1000.0, 6.0, ["MilSim.Supply.SpareParts"], [("MilSim.Supply.SpareParts", 100)]),
 ]
@@ -140,11 +145,31 @@ def create_supply_vehicles():
             zone("MilSim.VehicleZone.Fuel", 80.0, 1.0),
         ])
         vehicle.set_editor_property("weapon_stations", [])
-        cargo = unreal.MilVehicleCargoParams()
+        # Den VORHANDENEN Laderaum weiterverwenden, nicht einen neuen anlegen: create_deferred_content.py
+        # traegt Panzer- und Schuetzenminen in denselben Laderaum ein. Ein neuer, leerer Laderaum hat sie
+        # am 2026-11-05 geloescht und MilSim.Game.Integration.{AIMines, LayMines} zum Scheitern gebracht -
+        # die Pionier-KI fand keine Minen mehr. So spielt die Reihenfolge der Inhaltsskripte keine Rolle.
+        cargo = vehicle.get_editor_property("cargo")
         cargo.set_editor_property("capacity_kg", kg)
         cargo.set_editor_property("capacity_m3", m3)
-        cargo.set_editor_property("allowed_supplies", make_tags(allowed))
-        cargo.set_editor_property("initial_cargo", [item(t, a) for t, a in profile])
+
+        # Zugelassene Gueter: die eigenen dazu, fremde behalten
+        allowed_tags = cargo.get_editor_property("allowed_supplies")
+        for tag_name in allowed:
+            result = unreal.GameplayTagLibrary.add_gameplay_tag(allowed_tags, make_tag(tag_name))
+            if result is not None:
+                allowed_tags = result
+        cargo.set_editor_property("allowed_supplies", allowed_tags)
+
+        # Sollbeladung: eigene Gueter setzen, fremde behalten
+        own = set(t for t, _ in profile)
+        kept = [i for i in cargo.get_editor_property("initial_cargo")
+                if str(unreal.GameplayTagLibrary.get_tag_name(i.get_editor_property("supply"))) not in own]
+        for i in kept:
+            log("  Fremdes Gut bleibt: {} ({:.0f})".format(
+                unreal.GameplayTagLibrary.get_tag_name(i.get_editor_property("supply")),
+                i.get_editor_property("amount")))
+        cargo.set_editor_property("initial_cargo", kept + [item(t, a) for t, a in profile])
         vehicle.set_editor_property("cargo", cargo)
         save(vehicle)
         log("Nachschubfahrzeug {} ({} kg)".format(asset_name, kg))

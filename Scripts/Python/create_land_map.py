@@ -115,6 +115,13 @@ def create_map():
     structure(eas, "TankTrap_1", "DA_Structure_TankTrap", "Red", (-6000, -10000), 0.0)
     depot = spawn(eas, unreal.MilDepotActor, "Depot_Blue_Aid", unreal.Vector(-85000, -20000, 0))
     depot.set_editor_property("faction", make_tag("MilSim.Faction.Blue"))
+    # Baumaterial (Entscheidung des Benutzers 2026-11-05): dieses Depot hatte gar keinen Startbestand,
+    # darum war auf dieser Karte kein Bauwerk mit Materialbedarf baubar (Bunker, Sandsack, MG-Stellung,
+    # Unterstand, Stacheldraht, Panzersperre, Barrikade). 400 Einheiten = 10 t.
+    material = unreal.MilInventoryItem()
+    material.set_editor_property("supply", make_tag("MilSim.Supply.BuildMaterial"))
+    material.set_editor_property("amount", 400.0)
+    depot.set_editor_property("start_stock", [material])
 
     # Blau (Westen)
     for label, template, x, y, mount, spacing in [

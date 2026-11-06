@@ -94,6 +94,9 @@ STOCK = [
     ("MilSim.Supply.Ammo.Rifle", 60000), ("MilSim.Supply.Ammo.VehicleMG", 10000), ("MilSim.Supply.Ammo.Grenade", 300),
     ("MilSim.Supply.Ammo.AntiTank", 40), ("MilSim.Supply.Ammo.Launcher", 200), ("MilSim.Supply.Fuel", 20000),
     ("MilSim.Supply.SpareParts", 200),
+    # Baumaterial (Entscheidung des Benutzers 2026-11-05): fehlte bisher ueberall, dadurch war jedes
+    # Bauwerk mit Materialbedarf unbaubar. 600 Einheiten = 15 t; ein Depot ist kein Lkw.
+    ("MilSim.Supply.BuildMaterial", 600),
 ]
 
 
