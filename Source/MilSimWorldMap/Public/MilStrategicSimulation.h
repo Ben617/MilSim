@@ -153,7 +153,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 10;
+	static constexpr int32 LatestFormatVersion = 11;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -189,6 +189,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSupplyDemandState> SupplyDemands;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicTransportPoolState> TransportPools;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicCapacityReservation> CapacityReservations;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSupplyOrder> SupplyOrders;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicShipmentState> Shipments;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsDisruption> LogisticsDisruptions;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsEvent> LogisticsEvents;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -247,6 +251,43 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	void ReleaseUnusedFormationFuel(const FMilStrategicLogisticsPackage& Logistics, FName FormationId,
 		const FString& Reason);
 	const FMilStrategicTransportPoolState* FindTransportPool(FName Id) const;
+	FMilStrategicSupplyOrder* FindSupplyOrder(FName Id);
+	const FMilStrategicSupplyOrder* FindSupplyOrder(FName Id) const;
+	FMilStrategicShipmentState* FindShipment(FName Id);
+	const FMilStrategicShipmentState* FindShipment(FName Id) const;
+	bool CreateSupplyOrder(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		FName ActorId, EMilStrategicControlMode RequestingMode, FName OrderId,
+		EMilStrategicResourceContainerType SourceType, FName SourceId,
+		EMilStrategicResourceContainerType DestinationType, FName DestinationId,
+		const TArray<FMilStrategicResourceAmount>& Resources, const TArray<EMilTransportMode>& AllowedModes,
+		double Priority, const FDateTime& DesiredArrival, int32 RequiredGaugeMm, int32 MaximumTransfers,
+		const FString& Reason, FString* OutError = nullptr);
+	bool CancelSupplyOrder(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicLogisticsPackage& Logistics, FName ActorId,
+		EMilStrategicControlMode RequestingMode, FName OrderId, const FString& Reason,
+		FString* OutError = nullptr);
+	bool ApplyLogisticsDisruption(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName DisruptionId, FName LinkId,
+		const FDateTime& StartsAt, const FDateTime& EndsAt, double CapacityFactor,
+		double SpeedFactor, double CargoLossFraction, const FString& Reason,
+		FString* OutError = nullptr);
+	bool SetLogisticsDisruptionActive(const FMilStrategicForcePackage& Forces,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode,
+		FName DisruptionId, bool bActive, const FString& Reason, FString* OutError = nullptr);
+	bool LoseShipmentCargo(const FMilStrategicLogisticsPackage& Logistics,
+		FName ShipmentId, double LossFraction, const FString& Reason,
+		TArray<FMilStrategicResourceAmount>* OutLosses = nullptr);
+	bool RerouteShipment(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		FName ShipmentId, const FString& Reason, FString* OutError = nullptr);
+	void AdvanceShipments(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		double Hours);
+	bool ValidateTransportLifecycleState(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		TArray<FString>& OutErrors) const;
 	bool PlanLogisticsRoute(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
 		const FMilStrategicLogisticsRouteRequest& Request, FMilStrategicLogisticsRouteResult& OutRoute,
@@ -334,6 +375,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilTransportMode Mode, FString* OutError = nullptr);
 	void AdvanceHours(const FMilWorldMapDocument& Map, double Hours);
 	void AdvanceHours(const FMilWorldMapDocument& Map, const FMilStrategicLogisticsPackage& Logistics,
+		double Hours);
+	void AdvanceHours(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
 		double Hours);
 	const FMilControlArea* FindControlAt(const FMilGeoCoordinate& Position) const;
 	TArray<const FMilTerritorialClaim*> FindClaimsAt(const FMilGeoCoordinate& Position) const;

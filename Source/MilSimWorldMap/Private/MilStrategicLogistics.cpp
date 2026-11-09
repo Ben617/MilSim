@@ -69,6 +69,15 @@ namespace
 			}
 			return Result;
 		}
+		if (Type == EMilStrategicResourceContainerType::Shipment)
+		{
+			if (FMilStrategicShipmentState* Shipment = Session.FindShipment(Id))
+			{
+				Result.Inventory = &Shipment->Cargo;
+				Result.OwnerActorId = Shipment->ActorId;
+			}
+			return Result;
+		}
 		FMilStrategicFormationSupplyState* Supply = Session.FindFormationSupply(Id);
 		FMilStrategicFormation* Formation = Session.FindFormation(Id);
 		if (Supply && Formation)
@@ -208,9 +217,14 @@ int64 FMilWorldMapSession::GetResourceQuantity(EMilStrategicResourceContainerTyp
 		if (const FMilStrategicStockpileState* State = FindStrategicStockpile(ContainerId))
 			Inventory = &State->Inventory;
 	}
-	else if (const FMilStrategicFormationSupplyState* State = FindFormationSupply(ContainerId))
+	else if (ContainerType == EMilStrategicResourceContainerType::Formation)
 	{
-		Inventory = &State->Inventory;
+		if (const FMilStrategicFormationSupplyState* State = FindFormationSupply(ContainerId))
+			Inventory = &State->Inventory;
+	}
+	else if (const FMilStrategicShipmentState* Shipment = FindShipment(ContainerId))
+	{
+		Inventory = &Shipment->Cargo;
 	}
 	if (!Inventory || !Inventory->bAmountsKnown) return 0;
 	const int64 Total = FindAmount(Inventory->Amounts, ResourceId);
@@ -445,6 +459,40 @@ void FMilWorldMapSession::ReleaseUnusedFormationFuel(const FMilStrategicLogistic
 	Formation->Order.ReservedFuelQuantity = 0;
 }
 
+bool FMilWorldMapSession::LoseShipmentCargo(const FMilStrategicLogisticsPackage& Logistics,
+	FName ShipmentId, double LossFraction, const FString& Reason,
+	TArray<FMilStrategicResourceAmount>* OutLosses)
+{
+	FMilStrategicShipmentState* Shipment = FindShipment(ShipmentId);
+	if (OutLosses) OutLosses->Reset();
+	if (!Shipment || Shipment->Status == EMilStrategicShipmentStatus::Delivered
+		|| Shipment->Status == EMilStrategicShipmentStatus::Cancelled
+		|| LossFraction <= 0.0 || LossFraction > 1.0 || Reason.TrimStartAndEnd().IsEmpty()) return false;
+	bool bChanged = false;
+	for (FMilStrategicResourceAmount& Amount : Shipment->Cargo.Amounts)
+	{
+		if (!Logistics.FindResource(Amount.ResourceId) || Amount.Quantity <= 0) continue;
+		const int64 Previous = Amount.Quantity;
+		const int64 Lost = FMath::Clamp<int64>(FMath::FloorToInt64(
+			static_cast<double>(Previous) * LossFraction), 0, Previous);
+		if (Lost <= 0) continue;
+		const int64 Reserved = FindAmount(Shipment->Cargo.ReservedAmounts, Amount.ResourceId);
+		Amount.Quantity -= Lost;
+		AppendTransaction(*this, EMilStrategicResourceTransactionType::Loss,
+			EMilStrategicResourceContainerType::Shipment, ShipmentId, Amount.ResourceId, Shipment->Cargo,
+			Previous, Amount.Quantity, Reserved, Reserved, Shipment->ActorId, NAME_None,
+			Reason.TrimStartAndEnd());
+		if (OutLosses)
+		{
+			FMilStrategicResourceAmount& Loss = OutLosses->AddDefaulted_GetRef();
+			Loss.ResourceId = Amount.ResourceId;
+			Loss.Quantity = Lost;
+		}
+		bChanged = true;
+	}
+	return bChanged;
+}
+
 bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 	TArray<FString>& OutErrors) const
@@ -672,6 +720,13 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 			OutErrors.Add(FString::Printf(TEXT("Fehlender strategischer Versorgungsbedarf: %s"),
 				*ExpectedId.ToString()));
 	}
+	for (const FMilStrategicShipmentState& Shipment : Shipments)
+	{
+		FReplayInventory& State = Replay.Add(MakeContainerKey(
+			EMilStrategicResourceContainerType::Shipment, Shipment.Id));
+		State.OwnerActorId = Shipment.ActorId;
+		ValidateInventory(Shipment.Cargo, State, Shipment.Id.ToString());
+	}
 
 	TSet<FName> TransactionIds;
 	for (const FMilStrategicResourceTransaction& Transaction : ResourceTransactions)
@@ -710,6 +765,10 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 				&& Transaction.NewReservedQuantity <= Transaction.PreviousReservedQuantity
 				&& Transaction.PreviousReservedQuantity - Transaction.NewReservedQuantity
 					<= Transaction.PreviousQuantity - Transaction.NewQuantity;
+			break;
+		case EMilStrategicResourceTransactionType::Loss:
+			bTransitionValid = Transaction.NewQuantity < Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
 			break;
 		default: break;
 		}
@@ -770,6 +829,7 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 				*Pair.Key));
 	}
 	ValidateTransportCapacityState(Map, Forces, Logistics, OutErrors);
+	ValidateTransportLifecycleState(Map, Forces, Logistics, OutErrors);
 	return OutErrors.IsEmpty();
 }
 

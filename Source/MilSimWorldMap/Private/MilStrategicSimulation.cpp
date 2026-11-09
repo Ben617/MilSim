@@ -1179,6 +1179,13 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		InitializeTransportPoolsFromPackage(*Logistics);
 		if (!FormationSupplyStates.IsEmpty()) RefreshSupplyDemands(*Logistics);
 	}
+	if (FormatVersion <= 10)
+	{
+		SupplyOrders.Reset();
+		Shipments.Reset();
+		LogisticsDisruptions.Reset();
+		LogisticsEvents.Reset();
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }

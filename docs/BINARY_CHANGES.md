@@ -315,3 +315,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Quelle, Export, Paket, Sessionformat 10 und `MilStrategicTransport.cpp` gemeinsam
   übernehmen. Transitrecht nicht durch Bündnis oder militärischen Zugang ersetzen; Kanten- und Poolkapazität
   immer gemeinsam je Stunde prüfen. Keine `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-05 – WK5-M5, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Aufträge, Transporte, Störungen, Transportinventare, Verlustbuchungen, Migration, Status und Tests
+  sind ausschließlich C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** Sessionformat 11, `MilStrategicShipment.cpp`, Logistikbuchungen und Transportvalidator
+  gemeinsam übernehmen. Ladung beim Start atomar Quelle→Transport und bei Lieferung Transport→Ziel buchen;
+  bei erfolgloser Umleitung weder Ladung noch Fortschritt zurücksetzen. Keine `.uasset`- oder `.umap`-Datei
+  auswählen.

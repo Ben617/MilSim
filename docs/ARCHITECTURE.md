@@ -215,6 +215,13 @@ Infrastrukturzustand und `CanActorAccessInfrastructure`; Legs persistieren Modus
 sortiert Priorität absteigend, danach Anforderungszeit und stabile ID. Sessionformat 10 materialisiert Pools aus
 Paket-Seeds, ohne Aufträge oder Reservierungen rückwirkend zu erfinden.
 
+WK5-M5: `FMilStrategicSupplyOrder` ist der autorisierte Lieferwunsch; `FMilStrategicShipmentState` hält Route,
+Fortschritt und ein eigenes Ladungsinventar. Abfahrt und Lieferung sind Gegenbuchungen zwischen Quelle,
+Transport und Ziel. Verluste verwenden einen eigenen Transaktionstyp und bleiben damit von Verbrauch und
+Korrektur unterscheidbar. `FMilStrategicLogisticsDisruption` verändert Kapazität oder Ladung zeitbezogen;
+Umleitung ersetzt Kapazitätsreservierungen atomar, während eine erfolglose Suche Ladung und Fortschritt in
+`Suspended` erhält. Sessionformat 11 migriert Format 10 ohne Transportinstanzen zu erfinden.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -268,6 +268,15 @@ Kante sowie Pool in einstündigen Fenstern. Konkurrenz wird stabil nach Priorit�
 Format 10 migriert bestehende Format-9-Sessions ohne erfundene Transporte. Build, 4/4 WK5-Tests und 44/44
 Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M5 – Transporte und Störungen.
 
+**WK5-M5 abgeschlossen 2026-11-05 – Transporte und Störungen:** Persistente Versorgungsaufträge erzeugen
+aggregierte Transporte mit eigenem Ladungsinventar, ETA und revisioniertem Lebenszyklus. Abfahrt, Lieferung,
+Abbruch und Verlust sind vollständig zwischen Quelle, Transport und Ziel bilanziert. Sperren und verringerte
+Kapazität lösen eine atomare Umleitung oder einen unterbrochenen Zustand aus; Ladung und bisherige Zeitposition
+bleiben beim Warten erhalten und werden nach Freigabe fortgesetzt. Format 11 migriert bestehende
+Format-10-Sessions ohne erfundene Aufträge, Transporte oder Störungen. Build, 5/5 WK5-Tests, 45/45
+Weltkartentests und 325/325 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M6 – Depots, Produktion und Reparatur.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

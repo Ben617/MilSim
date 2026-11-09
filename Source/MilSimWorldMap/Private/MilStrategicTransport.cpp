@@ -110,8 +110,17 @@ bool FMilWorldMapSession::PlanLogisticsRoute(const FMilWorldMapDocument& Map,
 	FilteredMap.TransportLinks.Reset();
 	for (const FMilTransportLink& Link : Map.TransportLinks)
 	{
+		double DisruptionCapacityFactor = 1.0;
+		for (const FMilStrategicLogisticsDisruption& Disruption : LogisticsDisruptions)
+		{
+			if (Disruption.bActive && Disruption.LinkId == Link.Id
+				&& Disruption.StartsAt <= Departure
+				&& (Disruption.EndsAt.GetTicks() <= 0 || Disruption.EndsAt > Departure))
+				DisruptionCapacityFactor = FMath::Min(DisruptionCapacityFactor, Disruption.CapacityFactor);
+		}
 		if (!Request.AllowedModes.Contains(Link.Mode) || !PoolsByMode.Contains(Link.Mode)
 			|| !Logistics.FindCapacityProfile(Link.Mode) || Link.bBlocked
+			|| DisruptionCapacityFactor <= UE_DOUBLE_SMALL_NUMBER
 			|| (Request.RequiredGaugeMm > 0 && Link.Mode == EMilTransportMode::Rail
 				&& Link.GaugeMm != Request.RequiredGaugeMm)) continue;
 		const FMilInfrastructureStatus* Status = FindInfrastructureStatus(Link.Id, true);
@@ -174,10 +183,20 @@ bool FMilWorldMapSession::PlanLogisticsRoute(const FMilWorldMapDocument& Map,
 			Link->Id, true, Mode, &AgreementId);
 		if (!AgreementId.IsNone()) OutRoute.AgreementIds.AddUnique(AgreementId);
 
+		double DisruptionCapacityFactor = 1.0;
+		for (const FMilStrategicLogisticsDisruption& Disruption : LogisticsDisruptions)
+		{
+			if (Disruption.bActive && Disruption.LinkId == Link->Id
+				&& Disruption.StartsAt <= Leg.StartsAt
+				&& (Disruption.EndsAt.GetTicks() <= 0 || Disruption.EndsAt > Leg.StartsAt))
+				DisruptionCapacityFactor = FMath::Min(DisruptionCapacityFactor, Disruption.CapacityFactor);
+		}
 		const int64 LinkKilograms = FMath::FloorToInt64(Link->Capacity
-			* Profile->KilogramsPerCapacityUnit * Status->RemainingCapacityFactor);
+			* Profile->KilogramsPerCapacityUnit * Status->RemainingCapacityFactor
+			* DisruptionCapacityFactor);
 		const int64 LinkVolume = FMath::FloorToInt64(Link->Capacity
-			* Profile->CubicMetersPerCapacityUnit * Status->RemainingCapacityFactor);
+			* Profile->CubicMetersPerCapacityUnit * Status->RemainingCapacityFactor
+			* DisruptionCapacityFactor);
 		for (const FDateTime& Window : GetOccupiedHours(Leg.StartsAt, Leg.EndsAt))
 		{
 			int64 UsedLinkKg = 0;

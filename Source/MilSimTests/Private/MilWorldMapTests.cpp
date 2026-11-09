@@ -2728,6 +2728,230 @@ bool FMilWorldMapStrategicCapacityRouteTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicShipmentLifecycleTest,
+	"MilSim.WorldMap.WK5.ShipmentsAndDisruptions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicShipmentLifecycleTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("regionaler Slice initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	FMilStrategicAccessClause TransitClause;
+	TransitClause.GrantingActorId = TEXT("actor:state:de");
+	TransitClause.BeneficiaryActorId = TEXT("actor:exercise:blue");
+	TransitClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+	TransitClause.AllowedTransportModes.Add(EMilTransportMode::Road);
+	TransitClause.Purpose = TEXT("WK5-M5 fiktiver Logistiktransit");
+	TestTrue(TEXT("Transitvertrag fuer M5 wird aktiviert"), Session.ActivateDiplomaticAgreement(
+		Map, Forces, Politics, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human,
+		TEXT("agreement:fictional:blue-de-m5-transit"), TEXT("agreement-template:transit"),
+		{TEXT("actor:exercise:blue"), TEXT("actor:state:de")}, {TransitClause}, FDateTime(),
+		TEXT("Fiktiver Logistiktransit fuer WK5-M5"), &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+
+	FMilWorldMapSession LegacyM4 = Session;
+	LegacyM4.FormatVersion = 10;
+	FString LegacyJson;
+	FMilWorldMapSession Migrated;
+	TestTrue(TEXT("Format-10-Spielstand wird erzeugt"), LegacyM4.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 10 wird ohne erfundene Transporte nach 11 migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
+	TestTrue(TEXT("M5-Migration erzeugt keine Auftraege, Transporte oder Stoerungen"),
+		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated.SupplyOrders.IsEmpty() && Migrated.Shipments.IsEmpty()
+		&& Migrated.LogisticsDisruptions.IsEmpty());
+
+	const FName BlueActor = TEXT("actor:exercise:blue");
+	const FName BlueDepotId = TEXT("stockpile:exercise:blue:central");
+	const FName DestinationFormationId = TEXT("formation:exercise:blue:111-battalion");
+	const FMilStrategicStockpileState* Depot = Session.FindStrategicStockpile(BlueDepotId);
+	const FMilStrategicFormation* DestinationFormation = Session.FindFormation(DestinationFormationId);
+	const FMilInfrastructureNode* DepotNode = Depot ? Map.FindNode(Depot->NodeId) : nullptr;
+	const FMilWorldMapRegion* DepotRegion = DepotNode ? Map.FindRegion(DepotNode->RegionId) : nullptr;
+	if (!Depot || !DestinationFormation || !DepotRegion
+		|| Depot->NodeId == DestinationFormation->CurrentNodeId)
+	{
+		AddError(TEXT("M5-Testquelle oder -ziel fehlt beziehungsweise liegt am selben Knoten"));
+		return true;
+	}
+	FMilWorldMapDocument RouteMap = Map;
+	FMilTransportLink DirectLink;
+	DirectLink.Id = TEXT("link:test:wk5-m5:direct");
+	DirectLink.FromNodeId = Depot->NodeId;
+	DirectLink.ToNodeId = DestinationFormation->CurrentNodeId;
+	DirectLink.Mode = EMilTransportMode::Road;
+	DirectLink.LengthKm = 60.0;
+	DirectLink.SpeedKph = 60.0;
+	DirectLink.Capacity = 100.0;
+	DirectLink.CapacityClass = 4;
+	DirectLink.SourceId = RouteMap.Sources[0].Id;
+	DirectLink.SourceFeatureId = TEXT("wk5-m5-direct");
+	RouteMap.TransportLinks.Add(DirectLink);
+	FMilInfrastructureStatus& DirectStatus = Session.InfrastructureStates.AddDefaulted_GetRef();
+	DirectStatus.ObjectId = DirectLink.Id;
+	DirectStatus.bTransportLink = true;
+	DirectStatus.Condition = EMilInfrastructureCondition::Intact;
+	DirectStatus.ControllerStateId = DepotRegion->StateId;
+	DirectStatus.RemainingCapacityFactor = 1.0;
+	DirectStatus.ChangedAt = Session.CurrentTime;
+	DirectStatus.Reason = TEXT("WK5-M5 synthetische Direktkante");
+	FMilWorldMapDocument DirectMap = RouteMap;
+	DirectMap.TransportLinks = {DirectLink};
+
+	const FName GeneralSupply = TEXT("resource:general-supply");
+	const int64 DepotBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepotId, GeneralSupply);
+	const int64 DestinationBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, DestinationFormationId, GeneralSupply);
+	FMilStrategicResourceAmount DeliveryAmount;
+	DeliveryAmount.ResourceId = GeneralSupply;
+	DeliveryAmount.Quantity = 1000;
+	TestTrue(FString::Printf(TEXT("Versorgungsauftrag wird reserviert: %s"), *Error), Session.CreateSupplyOrder(
+		DirectMap, Forces, Politics, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("supply-order:test:m5:delivery"), EMilStrategicResourceContainerType::Stockpile,
+		BlueDepotId, EMilStrategicResourceContainerType::Formation, DestinationFormationId,
+		{DeliveryAmount}, {EMilTransportMode::Road}, 0.8,
+		Session.CurrentTime + FTimespan::FromHours(6.0), 0, 0,
+		TEXT("M5 End-to-End-Lieferung"), &Error));
+	TestEqual(TEXT("Reservierung laesst Gesamtbestand bis zur Abfahrt unveraendert"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepotId, GeneralSupply), DepotBefore);
+	TestEqual(TEXT("Reservierung mindert nur frei verfuegbaren Quellbestand"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepotId, GeneralSupply, true), DepotBefore - 1000);
+	const FMilStrategicSupplyOrder* DeliveryOrder =
+		Session.FindSupplyOrder(TEXT("supply-order:test:m5:delivery"));
+	const FMilStrategicShipmentState* DeliveryShipment = DeliveryOrder
+		? Session.FindShipment(DeliveryOrder->ShipmentId) : nullptr;
+	TestTrue(TEXT("Auftrag materialisiert reservierten Transport mit ETA"), DeliveryShipment
+		&& DeliveryShipment->Status == EMilStrategicShipmentStatus::Reserved
+		&& DeliveryShipment->EstimatedArrival > Session.CurrentTime
+		&& DeliveryShipment->Cargo.Amounts.IsEmpty());
+
+	TestTrue(TEXT("explizite Verluststoerung wird angelegt"), Session.ApplyLogisticsDisruption(
+		DirectMap, Forces, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("disruption:test:m5:loss"), DirectLink.Id, Session.CurrentTime,
+		Session.CurrentTime + FTimespan::FromHours(4.0), 1.0, 1.0, 0.1,
+		TEXT("Fiktiver zehnprozentiger Ladungsverlust"), &Error));
+	Session.AdvanceHours(DirectMap, Forces, Politics, Logistics, 1.0);
+	DeliveryOrder = Session.FindSupplyOrder(TEXT("supply-order:test:m5:delivery"));
+	DeliveryShipment = DeliveryOrder ? Session.FindShipment(DeliveryOrder->ShipmentId) : nullptr;
+	TestTrue(TEXT("Direkttransport wird mit explizitem Verlust zugestellt"), DeliveryOrder && DeliveryShipment
+		&& DeliveryOrder->Status == EMilStrategicSupplyOrderStatus::Delivered
+		&& DeliveryShipment->Status == EMilStrategicShipmentStatus::Delivered
+		&& DeliveryShipment->CurrentNodeId == DestinationFormation->CurrentNodeId
+		&& DeliveryShipment->Cargo.Amounts.ContainsByPredicate(
+			[GeneralSupply](const FMilStrategicResourceAmount& Amount)
+			{ return Amount.ResourceId == GeneralSupply && Amount.Quantity == 0; }));
+	TestEqual(TEXT("Quelle wird bei Abfahrt exakt um das Manifest belastet"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepotId, GeneralSupply), DepotBefore - 1000);
+	TestEqual(TEXT("Ziel erhaelt nach Grundverbrauch genau die Restladung"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			DestinationFormationId, GeneralSupply), DestinationBefore - 100 + 900);
+	TestTrue(TEXT("Ladungsverlust besitzt Ereignis und Loss-Buchung"),
+		Session.LogisticsEvents.ContainsByPredicate([](const FMilStrategicLogisticsEvent& Event)
+		{ return Event.EventType == TEXT("CargoLost"); })
+		&& Session.ResourceTransactions.ContainsByPredicate([](const FMilStrategicResourceTransaction& Transaction)
+		{ return Transaction.Type == EMilStrategicResourceTransactionType::Loss; }));
+	TestTrue(TEXT("Verluststoerung wird beendet"), Session.SetLogisticsDisruptionActive(
+		Forces, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("disruption:test:m5:loss"), false, TEXT("Verlusttest abgeschlossen"), &Error));
+
+	FMilStrategicResourceAmount MedicalAmount;
+	MedicalAmount.ResourceId = TEXT("resource:medical");
+	MedicalAmount.Quantity = 100;
+	TestTrue(TEXT("zweiter Auftrag wird vor Blockade reserviert"), Session.CreateSupplyOrder(
+		DirectMap, Forces, Politics, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("supply-order:test:m5:suspend"), EMilStrategicResourceContainerType::Stockpile,
+		BlueDepotId, EMilStrategicResourceContainerType::Formation, DestinationFormationId,
+		{MedicalAmount}, {EMilTransportMode::Road}, 0.7,
+		Session.CurrentTime + FTimespan::FromHours(6.0), 0, 0,
+		TEXT("M5 Blockade- und Wiederaufnahmetest"), &Error));
+	TestTrue(TEXT("vollstaendige Kantenblockade wird aktiviert"), Session.ApplyLogisticsDisruption(
+		DirectMap, Forces, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("disruption:test:m5:block"), DirectLink.Id, Session.CurrentTime,
+		Session.CurrentTime + FTimespan::FromHours(8.0), 0.0, 1.0, 0.0,
+		TEXT("Fiktive vollstaendige Streckenblockade"), &Error));
+	Session.AdvanceHours(DirectMap, Forces, Politics, Logistics, 1.0);
+	const FMilStrategicSupplyOrder* SuspendedOrder =
+		Session.FindSupplyOrder(TEXT("supply-order:test:m5:suspend"));
+	const FMilStrategicShipmentState* SuspendedShipment = SuspendedOrder
+		? Session.FindShipment(SuspendedOrder->ShipmentId) : nullptr;
+	TestTrue(TEXT("Blockade suspendiert am letzten Knoten ohne Zeit- oder Ladungsreset"),
+		SuspendedOrder && SuspendedShipment
+		&& SuspendedOrder->Status == EMilStrategicSupplyOrderStatus::Suspended
+		&& SuspendedShipment->Status == EMilStrategicShipmentStatus::Suspended
+		&& SuspendedShipment->CurrentNodeId == Depot->NodeId
+		&& SuspendedShipment->LegProgressHours == 0.0
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Shipment,
+			SuspendedShipment->Id, MedicalAmount.ResourceId) == 100);
+	TestTrue(TEXT("Blockade wird explizit aufgehoben"), Session.SetLogisticsDisruptionActive(
+		Forces, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("disruption:test:m5:block"), false, TEXT("Strecke wieder freigegeben"), &Error));
+	Session.AdvanceHours(DirectMap, Forces, Politics, Logistics, 1.0);
+	SuspendedOrder = Session.FindSupplyOrder(TEXT("supply-order:test:m5:suspend"));
+	SuspendedShipment = SuspendedOrder ? Session.FindShipment(SuspendedOrder->ShipmentId) : nullptr;
+	TestTrue(TEXT("Transport wird neu reserviert, fortgesetzt und zugestellt"), SuspendedOrder && SuspendedShipment
+		&& SuspendedOrder->Status == EMilStrategicSupplyOrderStatus::Delivered
+		&& SuspendedShipment->Status == EMilStrategicShipmentStatus::Delivered
+		&& Session.LogisticsEvents.ContainsByPredicate([](const FMilStrategicLogisticsEvent& Event)
+		{ return Event.EventType == TEXT("ShipmentRerouted"); }));
+
+	FMilStrategicResourceAmount CancelAmount;
+	CancelAmount.ResourceId = TEXT("resource:spare-parts");
+	CancelAmount.Quantity = 50;
+	const int64 CancelBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepotId, CancelAmount.ResourceId, true);
+	TestTrue(TEXT("stornierbarer Auftrag wird reserviert"), Session.CreateSupplyOrder(
+		DirectMap, Forces, Politics, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("supply-order:test:m5:cancel"), EMilStrategicResourceContainerType::Stockpile,
+		BlueDepotId, EMilStrategicResourceContainerType::Formation, DestinationFormationId,
+		{CancelAmount}, {EMilTransportMode::Road}, 0.5,
+		Session.CurrentTime + FTimespan::FromHours(6.0), 0, 0,
+		TEXT("M5 Stornotest"), &Error));
+	TestTrue(TEXT("Storno gibt Bestand und Kapazitaet vor Abfahrt frei"), Session.CancelSupplyOrder(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("supply-order:test:m5:cancel"), TEXT("M5 Auftrag bewusst storniert"), &Error));
+	TestEqual(TEXT("stornierter Auftrag veraendert freien Bestand nicht"), Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepotId, CancelAmount.ResourceId, true), CancelBefore);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M5-Lebenszyklus und Bilanz sind streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M5-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M5-Session besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, RouteMap, Forces, Politics, Logistics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	if (!Broken.Shipments.IsEmpty()) Broken.Shipments[0].CurrentLegIndex = 999;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierter Transportfortschritt wird abgelehnt"),
+		Broken.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

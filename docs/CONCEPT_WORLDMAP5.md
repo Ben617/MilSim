@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M4 umgesetzt; WK5-M5 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M5 umgesetzt; WK5-M6 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -376,7 +376,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | **WK5-M2 Bestände, Reservierungen und Bilanz – umgesetzt 2026-11-05** | ortsgebundene Lager/Formationsinventare und append-only Buchungen ohne Doppelverwendung | Einlagern, Reservieren, Transfer, Storno, Korrektur und strenger Bilanz-Roundtrip |
 | **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung – umgesetzt 2026-11-05** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
 | **WK5-M4 Routen und Transportkapazität – umgesetzt 2026-11-05** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
-| **WK5-M5 Transporte und Störungen** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
+| **WK5-M5 Transporte und Störungen – umgesetzt 2026-11-05** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
 | **WK5-M6 Depots, Produktion und Reparatur** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
 | **WK5-M7 Logistikoberfläche und deterministischer Planer** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
 | **WK5-M8 Regionaler Logistik-Slice** | fiktive End-to-End-Versorgung für zwölf Akteure und 50 Formationen mit Persistenz und Skalierung | Bedienfluss, Budgets, vollständige Suite und Sichttest |
@@ -498,3 +498,20 @@ Validator prüft Seeds, Fenster, Revisionen, Referenzen und aggregierte Kapazit�
 
 Build, 4/4 WK5-Tests und 44/44 Weltkartentests sind grün. Keine Binärassets wurden geändert. Als Nächstes folgt
 WK5-M5 „Transporte und Störungen“.
+
+### 22.5 WK5-M5 – Transporte und Störungen
+
+Persistente Versorgungsaufträge binden Akteur, Quelle, Ziel, Priorität und Ressourcen an einen aggregierten
+Transport. Vor Abfahrt bleiben Ladung und Streckenkapazität reserviert; bei Abfahrt wird der Bestand atomar in
+ein eigenes Transportinventar übertragen. Jede Lieferung, jeder Verlust und jeder Abbruch bleibt dadurch in der
+append-only Buchungshistorie von Quelle über Transport bis Ziel rekonstruierbar.
+
+Transporte durchlaufen reserviert, unterwegs, wartend, unterbrochen, geliefert oder abgebrochen. Aktive
+Störungen können Kapazität reduzieren, eine Route sperren oder einen ausdrücklich gebuchten Ladungsverlust
+auslösen. Eine Umleitung gibt die alte Kapazität frei und reserviert die neue Route atomar. Ist keine Route
+verfügbar, bleibt der Transport mit unveränderter Ladung und Zeitposition unterbrochen; nach Freigabe wird er
+fortgesetzt. Format 11 migriert Format-10-Spielstände ohne rückwirkend Aufträge, Transporte oder Störungen zu
+erfinden.
+
+Build, 5/5 WK5-Tests, 45/45 Weltkartentests und 325/325 reguläre `MilSim.`-Tests sind grün. Keine Binärassets
+wurden geändert. Als Nächstes folgt WK5-M6 „Depots, Produktion und Reparatur“.
