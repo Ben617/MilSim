@@ -285,6 +285,11 @@ Ressourcen über ein eigenes Transportinventar von der Quelle zum Ziel. Sperren 
 Umleitung oder Unterbrechung, ohne Ladung oder Fortschritt zu verlieren; Verluste und Lieferungen bleiben als
 Gegenbuchungen prüfbar. Als Nächstes folgt WK5-M6 „Depots, Produktion und Reparatur“.
 
+**Umsetzung 2026-11-09:** WK5-M6 „Depots, Produktion und Reparatur“ ist abgeschlossen. Zwei fiktive zentrale
+Standorte führen begrenzte, vollständig bilanzierte Produktionsrezepte aus. Materialgestützte Reparaturaufgaben
+pausieren bei Mangel und stellen Infrastrukturkapazität stündlich über dieselbe geprüfte Befehlsgrenze wieder
+her. Als Nächstes folgt WK5-M7 „Logistikoberfläche und deterministischer Planer“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

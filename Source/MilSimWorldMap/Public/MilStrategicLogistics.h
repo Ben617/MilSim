@@ -34,7 +34,8 @@ enum class EMilStrategicResourceTransactionType : uint8
 	TransferIn,
 	Correction,
 	Consumption,
-	Loss
+	Loss,
+	Production
 };
 
 UENUM(BlueprintType)
@@ -68,6 +69,34 @@ enum class EMilStrategicShipmentStatus : uint8
 	Suspended,
 	Cancelled,
 	Lost
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicLogisticsSiteCapability : uint8
+{
+	Depot,
+	Transfer,
+	Production,
+	Medical,
+	Repair
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicProductionOrderStatus : uint8
+{
+	Active,
+	Paused,
+	Completed,
+	Cancelled
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicRestorationTaskStatus : uint8
+{
+	Active,
+	Paused,
+	Completed,
+	Cancelled
 };
 
 USTRUCT(BlueprintType)
@@ -182,6 +211,40 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationSupplySeed
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsSiteDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName NodeId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName OwnerActorId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName StockpileId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicLogisticsSiteCapability> Capabilities;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 ProductionSlots = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RepairWorkHoursPerHour = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> RepairMaterialsPerWorkHour;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicProductionRecipe
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> Inputs;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> Outputs;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double CycleHours = 1.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 MaximumBatchesPerOrder = 1;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicLogisticsSiteCapability> RequiredCapabilities;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
 {
 	GENERATED_BODY()
@@ -203,12 +266,16 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsPackage
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicTransportPoolSeed> TransportPoolSeeds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicStockpileSeed> StockpileSeeds;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationSupplySeed> FormationSupplySeeds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsSiteDefinition> SiteDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicProductionRecipe> ProductionRecipes;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
 
 	FName ResolveAlias(FName Id) const;
 	const FMilStrategicResourceDefinition* FindResource(FName Id) const;
 	const FMilStrategicLogisticsProfileDefinition* FindProfile(FName Id) const;
 	const FMilStrategicCapacityProfile* FindCapacityProfile(EMilTransportMode Mode) const;
+	const FMilStrategicLogisticsSiteDefinition* FindSite(FName Id) const;
+	const FMilStrategicProductionRecipe* FindProductionRecipe(FName Id) const;
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		TArray<FString>& OutErrors) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
@@ -452,10 +519,56 @@ struct MILSIMWORLDMAP_API FMilStrategicLogisticsEvent
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName OrderId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ShipmentId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName DisruptionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RelatedObjectId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicResourceAmount> ResourceDeltas;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime Time;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicProductionOrder
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SiteId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RecipeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StockpileId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RequestedBatches = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 CompletedBatches = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double ProgressHours = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bInputsReservedForCurrentBatch = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bManuallyPaused = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicProductionOrderStatus Status = EMilStrategicProductionOrderStatus::Active;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicRestorationTask
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SiteId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName StockpileId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ObjectId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bTransportLink = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double StartingCapacityFactor = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double TargetCapacityFactor = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RequiredWorkHours = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 CompletedWorkHours = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bManuallyPaused = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicRestorationTaskStatus Status = EMilStrategicRestorationTaskStatus::Active;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
 };
 
 USTRUCT(BlueprintType)

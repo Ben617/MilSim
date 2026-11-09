@@ -538,6 +538,7 @@ void FMilWorldMapSession::AdvanceHours(const FMilWorldMapDocument& Map,
 	{
 		const double Step = FMath::Min(1.0, Remaining);
 		AdvanceHours(Map, Logistics, Step);
+		AdvanceLogisticsFacilities(Map, Forces, Logistics, Step);
 		AdvanceShipments(Map, Forces, Politics, Logistics, Step);
 		Remaining -= Step;
 	}

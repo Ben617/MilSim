@@ -325,3 +325,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   gemeinsam übernehmen. Ladung beim Start atomar Quelle→Transport und bei Lieferung Transport→Ziel buchen;
   bei erfolgloser Umleitung weder Ladung noch Fortschritt zurücksetzen. Keine `.uasset`- oder `.umap`-Datei
   auswählen.
+
+## 2026-11-09 – WK5-M6, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Werkzeug:** `Scripts/Python/export_worldmap_logistics.py`; reines Python/JSON ohne Unreal-Editor-Assetwrite.
+- **Warum:** Standort- und Rezeptdefinitionen, Produktions-/Reparaturaufträge, Ressourcenbuchungen, Migration,
+  Status und Tests sind ausschließlich C++-, JSON-, Python-, Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** Quelle, Export, Logistikpaket, Sessionformat 12 und `MilStrategicFacilities.cpp` gemeinsam
+  übernehmen. Produktionseingänge vor dem Zyklus reservieren und Ausgänge nur als `Production` buchen;
+  Infrastrukturkapazität erst nach gebuchtem Reparaturmaterial erhöhen. Keine `.uasset`- oder `.umap`-Datei
+  auswählen.

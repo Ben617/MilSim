@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-05. Status: **WK5-M1 bis WK5-M5 umgesetzt; WK5-M6 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-09. Status: **WK5-M1 bis WK5-M6 umgesetzt; WK5-M7 bis WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -377,7 +377,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | **WK5-M3 Bedarf, Verbrauch und Versorgungswirkung – umgesetzt 2026-11-05** | Profile, Bedarf, Mangelstatus und treibstoffgebundene strategische Bewegung | stündlicher Verbrauch; keine negativen Mengen; Bewegung stoppt ohne nachweisbaren Treibstoff |
 | **WK5-M4 Routen und Transportkapazität – umgesetzt 2026-11-05** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
 | **WK5-M5 Transporte und Störungen – umgesetzt 2026-11-05** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
-| **WK5-M6 Depots, Produktion und Reparatur** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
+| **WK5-M6 Depots, Produktion und Reparatur – umgesetzt 2026-11-09** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
 | **WK5-M7 Logistikoberfläche und deterministischer Planer** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
 | **WK5-M8 Regionaler Logistik-Slice** | fiktive End-to-End-Versorgung für zwölf Akteure und 50 Formationen mit Persistenz und Skalierung | Bedienfluss, Budgets, vollständige Suite und Sichttest |
 
@@ -515,3 +515,22 @@ erfinden.
 
 Build, 5/5 WK5-Tests, 45/45 Weltkartentests und 325/325 reguläre `MilSim.`-Tests sind grün. Keine Binärassets
 wurden geändert. Als Nächstes folgt WK5-M6 „Depots, Produktion und Reparatur“.
+
+### 22.6 WK5-M6 – Depots, Produktion und Reparatur
+
+Das statische Logistikpaket enthält zwei ausdrücklich fiktive zentrale Standorte mit Depot-, Umschlag-,
+Produktions-, Sanitäts- und Reparaturfähigkeit sowie zwei begrenzte Produktionsrezepte. Rezepte definieren
+Eingänge, Ausgänge, Zyklusdauer, Chargengrenze und benötigte Standortfähigkeiten. Diese Definitionen bleiben im
+Paket; der Spielstand persistiert nur Produktionsaufträge und ihren Fortschritt.
+
+Ein Produktionszyklus reserviert seine Eingänge vor Arbeitsbeginn. Erst nach Ablauf des festen Zeitfensters
+werden sie als Verbrauch gebucht und die Ausgänge über einen eigenen `Production`-Transaktionstyp erzeugt.
+Fehlendes Material, ein nicht kontrollierter beziehungsweise funktionsunfähiger Standort, belegte Arbeitsplätze
+oder volle Lagerkapazität pausieren den Auftrag nachvollziehbar. Reparaturaufgaben verbrauchen je gebuchter
+Arbeitsstunde Bau- und Ersatzteilmaterial und erhöhen `RemainingCapacityFactor` ausschließlich über den
+vorhandenen geprüften Infrastrukturbefehl. Ohne Material bleibt sowohl Fortschritt als auch Kapazität unverändert.
+
+Sessionformat 12 migriert Format 11 ohne rückwirkend Produktions- oder Reparaturaufträge zu erfinden; bestehende
+M5-Transporte bleiben erhalten. Build, 6/6 WK5-Tests, 46/46 Weltkartentests und 326/326 reguläre `MilSim.`-Tests
+sind grün. Keine Binärassets wurden geändert. Als Nächstes folgt WK5-M7 „Logistikoberfläche und
+deterministischer Planer“.

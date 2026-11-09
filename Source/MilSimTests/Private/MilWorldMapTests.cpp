@@ -2773,7 +2773,7 @@ bool FMilWorldMapStrategicShipmentLifecycleTest::RunTest(const FString& Paramete
 	FString LegacyJson;
 	FMilWorldMapSession Migrated;
 	TestTrue(TEXT("Format-10-Spielstand wird erzeugt"), LegacyM4.ToJsonString(LegacyJson, &Error));
-	TestTrue(FString::Printf(TEXT("Format 10 wird ohne erfundene Transporte nach 11 migriert: %s"), *Error),
+	TestTrue(FString::Printf(TEXT("Format 10 wird ohne erfundene Transporte ins aktuelle Format migriert: %s"), *Error),
 		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
 	TestTrue(TEXT("M5-Migration erzeugt keine Auftraege, Transporte oder Stoerungen"),
 		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
@@ -2949,6 +2949,179 @@ bool FMilWorldMapStrategicShipmentLifecycleTest::RunTest(const FString& Paramete
 	Errors.Reset();
 	TestFalse(TEXT("manipulierter Transportfortschritt wird abgelehnt"),
 		Broken.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapStrategicFacilitiesTest,
+	"MilSim.WorldMap.WK5.ProductionAndRestoration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapStrategicFacilitiesTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("M6-Paket enthaelt zwei fiktive Logistikstandorte"), Logistics.SiteDefinitions.Num(), 2);
+	TestEqual(TEXT("M6-Paket enthaelt zwei begrenzte Produktionsrezepte"), Logistics.ProductionRecipes.Num(), 2);
+	FMilStrategicLogisticsPackage BrokenPackage = Logistics;
+	BrokenPackage.SiteDefinitions[0].NodeId = TEXT("node:missing");
+	BrokenPackage.ProductionRecipes[0].Outputs[0].Quantity = 0;
+	Errors.Reset();
+	TestFalse(TEXT("ungueltige Standorte und Rezepte werden abgelehnt"),
+		BrokenPackage.Validate(Map, Forces, Errors));
+
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("regionaler Slice fuer M6 initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+	FMilWorldMapSession LegacyM5 = Session;
+	LegacyM5.FormatVersion = 11;
+	FString LegacyJson;
+	FMilWorldMapSession Migrated;
+	TestTrue(TEXT("Format-11-Spielstand wird erzeugt"), LegacyM5.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 11 wird ohne erfundene Produktion oder Reparatur migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
+	TestTrue(TEXT("M6-Migration erhaelt M5 und erzeugt keine neuen Auftraege"),
+		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated.ProductionOrders.IsEmpty() && Migrated.RestorationTasks.IsEmpty());
+
+	const FName BlueActor = TEXT("actor:exercise:blue");
+	const FName BlueSite = TEXT("logistics-site:exercise:blue:central");
+	const FName BlueDepot = TEXT("stockpile:exercise:blue:central");
+	const FName MedicalRecipe = TEXT("production-recipe:exercise:medical-kits");
+	const FName GeneralSupply = TEXT("resource:general-supply");
+	const FName Medical = TEXT("resource:medical");
+	const int64 GeneralBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, GeneralSupply);
+	const int64 MedicalBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, Medical);
+	TestTrue(FString::Printf(TEXT("Produktionsauftrag wird autorisiert: %s"), *Error),
+		Session.CreateProductionOrder(Map, Forces, Logistics, BlueActor,
+			EMilStrategicControlMode::Human, TEXT("production-order:test:m6:medical"),
+			BlueSite, MedicalRecipe, 1, TEXT("M6 fiktive medizinische Charge"), &Error));
+	Session.AdvanceHours(Map, Forces, Politics, Logistics, 1.0);
+	const FMilStrategicProductionOrder* Production =
+		Session.FindProductionOrder(TEXT("production-order:test:m6:medical"));
+	TestTrue(TEXT("erster Zyklusschritt reserviert Eingang ohne Gratisproduktion"), Production
+		&& Production->Status == EMilStrategicProductionOrderStatus::Active
+		&& Production->bInputsReservedForCurrentBatch
+		&& FMath::IsNearlyEqual(Production->ProgressHours, 1.0)
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, GeneralSupply) == GeneralBefore
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, GeneralSupply, true) == GeneralBefore - 400
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, Medical) == MedicalBefore);
+	Session.AdvanceHours(Map, Forces, Politics, Logistics, 1.0);
+	Production = Session.FindProductionOrder(TEXT("production-order:test:m6:medical"));
+	TestTrue(TEXT("zweiter Zyklusschritt bilanziert Eingang und Ausgang"), Production
+		&& Production->Status == EMilStrategicProductionOrderStatus::Completed
+		&& Production->CompletedBatches == 1 && !Production->bInputsReservedForCurrentBatch
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, GeneralSupply) == GeneralBefore - 400
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, Medical) == MedicalBefore + 100
+		&& Session.ResourceTransactions.ContainsByPredicate([](const FMilStrategicResourceTransaction& Transaction)
+		{ return Transaction.Type == EMilStrategicResourceTransactionType::Production; }));
+
+	const FMilStrategicLogisticsSiteDefinition* Site = Logistics.FindSite(BlueSite);
+	const FMilInfrastructureNode* SiteNode = Site ? Map.FindNode(Site->NodeId) : nullptr;
+	const FMilTransportLink* RepairLink = SiteNode ? Map.TransportLinks.FindByPredicate(
+		[SiteNode](const FMilTransportLink& Link)
+		{
+			return Link.FromNodeId == SiteNode->Id || Link.ToNodeId == SiteNode->Id;
+		}) : nullptr;
+	FMilInfrastructureStatus* RepairStatus = RepairLink
+		? Session.FindInfrastructureStatus(RepairLink->Id, true) : nullptr;
+	if (!Site || !RepairLink || !RepairStatus)
+	{
+		AddError(TEXT("M6-Reparaturstandort oder angeschlossene Testkante fehlt"));
+		return true;
+	}
+	const FName ControllerStateId = RepairStatus->ControllerStateId;
+	TestTrue(TEXT("Testkante wird explizit beschaedigt"), Session.SetInfrastructureCondition(
+		Map, RepairLink->Id, true, EMilInfrastructureCondition::Restricted, 0.25, 3.0,
+		TEXT("M6 synthetischer Reparaturschaden"), ControllerStateId));
+	const FName Construction = TEXT("resource:construction");
+	const FName SpareParts = TEXT("resource:spare-parts");
+	const int64 ConstructionOriginal = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, Construction);
+	const int64 SparePartsBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, SpareParts);
+	TestTrue(TEXT("Materialmangel wird explizit fuer den Test gesetzt"), Session.CorrectResourceAmount(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, Construction, 0,
+		TEXT("M6 Test: Baumaterial voruebergehend nicht verfuegbar"), &Error));
+	TestTrue(FString::Printf(TEXT("Reparaturauftrag wird autorisiert: %s"), *Error),
+		Session.CreateRestorationTask(Map, Forces, Logistics, BlueActor,
+			EMilStrategicControlMode::Human, TEXT("restoration-task:test:m6:link"), BlueSite,
+			RepairLink->Id, true, 1.0, 3, TEXT("M6 materialgestuetzte Testreparatur"), &Error));
+	Session.AdvanceHours(Map, Forces, Politics, Logistics, 1.0);
+	const FMilStrategicRestorationTask* Restoration =
+		Session.FindRestorationTask(TEXT("restoration-task:test:m6:link"));
+	RepairStatus = Session.FindInfrastructureStatus(RepairLink->Id, true);
+	TestTrue(TEXT("Reparatur pausiert ohne Material und veraendert Kapazitaet nicht"), Restoration && RepairStatus
+		&& Restoration->Status == EMilStrategicRestorationTaskStatus::Paused
+		&& Restoration->CompletedWorkHours == 0
+		&& FMath::IsNearlyEqual(RepairStatus->RemainingCapacityFactor, 0.25));
+	TestTrue(TEXT("Baumaterial wird nachvollziehbar wieder bereitgestellt"), Session.CorrectResourceAmount(
+		Forces, Logistics, BlueActor, EMilStrategicControlMode::Human,
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot, Construction, ConstructionOriginal,
+		TEXT("M6 Test: Baumaterial wieder angeliefert"), &Error));
+	Session.AdvanceHours(Map, Forces, Politics, Logistics, 1.0);
+	Restoration = Session.FindRestorationTask(TEXT("restoration-task:test:m6:link"));
+	RepairStatus = Session.FindInfrastructureStatus(RepairLink->Id, true);
+	TestTrue(TEXT("Reparatur nimmt automatisch wieder auf und stellt Teilkapazitaet her"), Restoration && RepairStatus
+		&& Restoration->Status == EMilStrategicRestorationTaskStatus::Active
+		&& Restoration->CompletedWorkHours == 1
+		&& RepairStatus->Condition == EMilInfrastructureCondition::Repairing
+		&& FMath::IsNearlyEqual(RepairStatus->RemainingCapacityFactor, 0.5));
+	Session.AdvanceHours(Map, Forces, Politics, Logistics, 2.0);
+	Restoration = Session.FindRestorationTask(TEXT("restoration-task:test:m6:link"));
+	RepairStatus = Session.FindInfrastructureStatus(RepairLink->Id, true);
+	TestTrue(TEXT("materialgestuetzte Reparatur schliesst mit voller Kapazitaet ab"), Restoration && RepairStatus
+		&& Restoration->Status == EMilStrategicRestorationTaskStatus::Completed
+		&& Restoration->CompletedWorkHours == 3
+		&& RepairStatus->Condition == EMilInfrastructureCondition::Intact
+		&& FMath::IsNearlyEqual(RepairStatus->RemainingCapacityFactor, 1.0)
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, Construction) == ConstructionOriginal - 600
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, SpareParts) == SparePartsBefore - 75);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M6-Produktion und Reparatur sind streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M6-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestFalse(TEXT("Session dupliziert keine statischen Standortdefinitionen"),
+		Json.Contains(TEXT("siteDefinitions")));
+	TestFalse(TEXT("Session dupliziert keine statischen Produktionsrezepte"),
+		Json.Contains(TEXT("productionRecipes")));
+	TestTrue(FString::Printf(TEXT("M6-Session besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	if (!Broken.ProductionOrders.IsEmpty()) Broken.ProductionOrders[0].CompletedBatches = 99;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierter Produktionsfortschritt wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
 	return true;
 }
 

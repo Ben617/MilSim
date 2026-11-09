@@ -352,6 +352,12 @@ void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogi
 	StrategicStockpiles.Reset(Logistics.StockpileSeeds.Num());
 	FormationSupplyStates.Reset(Logistics.FormationSupplySeeds.Num());
 	ResourceTransactions.Reset();
+	SupplyOrders.Reset();
+	Shipments.Reset();
+	LogisticsDisruptions.Reset();
+	LogisticsEvents.Reset();
+	ProductionOrders.Reset();
+	RestorationTasks.Reset();
 	for (const FMilStrategicStockpileSeed& Seed : Logistics.StockpileSeeds)
 	{
 		FMilStrategicStockpileState& State = StrategicStockpiles.AddDefaulted_GetRef();
@@ -1185,6 +1191,16 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		Shipments.Reset();
 		LogisticsDisruptions.Reset();
 		LogisticsEvents.Reset();
+	}
+	if (FormatVersion <= 11)
+	{
+		ProductionOrders.Reset();
+		RestorationTasks.Reset();
+		if (Logistics)
+		{
+			LogisticsPackageId = Logistics->PackageId;
+			LogisticsPackageRevision = Logistics->PackageRevision;
+		}
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;

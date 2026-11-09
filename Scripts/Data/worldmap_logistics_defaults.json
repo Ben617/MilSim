@@ -123,6 +123,44 @@
     { "mode": "Water", "capacityKilogramsPerHour": 12000000, "capacityCubicMetersPerHour": 30000 },
     { "mode": "Air", "capacityKilogramsPerHour": 500000, "capacityCubicMetersPerHour": 4000 }
   ],
+  "productionRecipes": [
+    {
+      "id": "production-recipe:exercise:medical-kits",
+      "displayName": "Fiktive medizinische Versorgungspakete",
+      "inputs": [
+        { "resourceId": "resource:general-supply", "quantity": 400 }
+      ],
+      "outputs": [
+        { "resourceId": "resource:medical", "quantity": 100 }
+      ],
+      "cycleHours": 2.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": ["Production", "Medical"]
+    },
+    {
+      "id": "production-recipe:exercise:spare-parts",
+      "displayName": "Fiktive regionale Ersatzteilfertigung",
+      "inputs": [
+        { "resourceId": "resource:equipment:general", "quantity": 1 },
+        { "resourceId": "resource:construction", "quantity": 100 }
+      ],
+      "outputs": [
+        { "resourceId": "resource:spare-parts", "quantity": 100 }
+      ],
+      "cycleHours": 4.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": ["Production", "Repair"]
+    }
+  ],
+  "centralSite": {
+    "capabilities": ["Depot", "Transfer", "Production", "Medical", "Repair"],
+    "productionSlots": 1,
+    "repairWorkHoursPerHour": 1,
+    "repairMaterialsPerWorkHour": [
+      { "resourceId": "resource:construction", "quantity": 200 },
+      { "resourceId": "resource:spare-parts", "quantity": 25 }
+    ]
+  },
   "centralDepotAmounts": [
     { "resourceId": "resource:personnel", "quantity": 12000 },
     { "resourceId": "resource:ammunition:general", "quantity": 12000000 },

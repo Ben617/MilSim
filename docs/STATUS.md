@@ -277,6 +277,15 @@ Format-10-Sessions ohne erfundene Aufträge, Transporte oder Störungen. Build, 
 Weltkartentests und 325/325 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
 WK5-M6 – Depots, Produktion und Reparatur.
 
+**WK5-M6 abgeschlossen 2026-11-09 – Depots, Produktion und Reparatur:** Zwei fiktive zentrale
+Logistikstandorte und zwei begrenzte Rezepte ergänzen das statische Paket. Produktionsaufträge reservieren ihre
+Eingänge je Zyklus, buchen Verbrauch und Ausgang getrennt und pausieren bei Material-, Kontroll-, Standort- oder
+Lagerengpässen. Reparaturaufgaben verbrauchen pro Arbeitsstunde Bau- und Ersatzteilmaterial und stellen
+Infrastrukturkapazität ausschließlich über den geprüften Infrastrukturbefehl schrittweise wieder her. Format 12
+migriert Format-11-Sessions ohne erfundene Produktion oder Reparatur. Build, 6/6 WK5-Tests, 46/46
+Weltkartentests und 326/326 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M7 – Logistikoberfläche und deterministischer Planer.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

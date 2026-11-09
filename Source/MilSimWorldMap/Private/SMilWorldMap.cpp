@@ -678,8 +678,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M5: %d Lager, %d Auftraege, %d aktive Transporte."),
-				Session.StrategicStockpiles.Num(), Session.SupplyOrders.Num(), ActiveShipments)
+			? FString::Printf(TEXT("WK5-M6: %d Lager, %d Standorte, %d Rezepte, %d aktive Transporte."),
+				Session.StrategicStockpiles.Num(), LogisticsPackage.SiteDefinitions.Num(),
+				LogisticsPackage.ProductionRecipes.Num(), ActiveShipments)
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -1181,8 +1182,14 @@ void SMilWorldMap::AdvanceSixHours()
 			&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		SuspendedShipments += Shipment.Status == EMilStrategicShipmentStatus::Suspended;
 	}
-	Status = FString::Printf(TEXT("WK5-M5: %d Transporte aktiv, %d unterbrochen; %d Verbaende im Marsch, %d angehalten, %d angekommen."),
-		ActiveShipments, SuspendedShipments, Moving, Blocked, Arrived);
+	int32 ActiveProduction = 0;
+	for (const FMilStrategicProductionOrder& Order : Session.ProductionOrders)
+		ActiveProduction += Order.Status == EMilStrategicProductionOrderStatus::Active;
+	int32 ActiveRestoration = 0;
+	for (const FMilStrategicRestorationTask& Task : Session.RestorationTasks)
+		ActiveRestoration += Task.Status == EMilStrategicRestorationTaskStatus::Active;
+	Status = FString::Printf(TEXT("WK5-M6: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
+		ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments, Moving, Blocked, Arrived);
 }
 
 void SMilWorldMap::TogglePause()

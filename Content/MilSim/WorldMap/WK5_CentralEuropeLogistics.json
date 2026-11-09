@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "packageId": "logistics-package:central-europe-pilot",
-  "packageRevision": "wk5-m1-738f7326c975",
+  "packageRevision": "wk5-m1-42f22e1a624f",
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
   "compatibleMapRevisions": [
@@ -18,7 +18,7 @@
       "license": "Project-internal fictional game data",
       "sourceUrl": "project://Scripts/Data/worldmap_logistics_defaults.json",
       "dataDate": "2026-11-05",
-      "sha256": "738F7326C97519CA0D6E29EDADD8D0ECAD7734884C1B257A3ECE1E669BA86C1E"
+      "sha256": "42F22E1A624F36AD1310429A034B8D7635EB94CD1DA8D13F5F6A9887C2095114"
     }
   ],
   "resourceDefinitions": [
@@ -1948,6 +1948,118 @@
           "resourceId": "resource:general-supply",
           "quantity": 24000
         }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "siteDefinitions": [
+    {
+      "id": "logistics-site:exercise:blue:central",
+      "displayName": "Fiktiver zentraler Logistikstandort blue",
+      "nodeId": "node:place:1159151529",
+      "ownerActorId": "actor:exercise:blue",
+      "stockpileId": "stockpile:exercise:blue:central",
+      "capabilities": [
+        "Depot",
+        "Transfer",
+        "Production",
+        "Medical",
+        "Repair"
+      ],
+      "productionSlots": 1,
+      "repairWorkHoursPerHour": 1,
+      "repairMaterialsPerWorkHour": [
+        {
+          "resourceId": "resource:construction",
+          "quantity": 200
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 25
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "logistics-site:exercise:red:central",
+      "displayName": "Fiktiver zentraler Logistikstandort red",
+      "nodeId": "node:place:1159151613",
+      "ownerActorId": "actor:exercise:red",
+      "stockpileId": "stockpile:exercise:red:central",
+      "capabilities": [
+        "Depot",
+        "Transfer",
+        "Production",
+        "Medical",
+        "Repair"
+      ],
+      "productionSlots": 1,
+      "repairWorkHoursPerHour": 1,
+      "repairMaterialsPerWorkHour": [
+        {
+          "resourceId": "resource:construction",
+          "quantity": 200
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 25
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "productionRecipes": [
+    {
+      "id": "production-recipe:exercise:medical-kits",
+      "displayName": "Fiktive medizinische Versorgungspakete",
+      "inputs": [
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 400
+        }
+      ],
+      "outputs": [
+        {
+          "resourceId": "resource:medical",
+          "quantity": 100
+        }
+      ],
+      "cycleHours": 2.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": [
+        "Production",
+        "Medical"
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "production-recipe:exercise:spare-parts",
+      "displayName": "Fiktive regionale Ersatzteilfertigung",
+      "inputs": [
+        {
+          "resourceId": "resource:equipment:general",
+          "quantity": 1
+        },
+        {
+          "resourceId": "resource:construction",
+          "quantity": 100
+        }
+      ],
+      "outputs": [
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 100
+        }
+      ],
+      "cycleHours": 4.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": [
+        "Production",
+        "Repair"
       ],
       "dataQuality": "Fictional",
       "sourceId": "source:wk5-fictional-logistics"

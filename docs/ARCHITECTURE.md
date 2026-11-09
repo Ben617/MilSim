@@ -222,6 +222,14 @@ Korrektur unterscheidbar. `FMilStrategicLogisticsDisruption` verändert Kapazit�
 Umleitung ersetzt Kapazitätsreservierungen atomar, während eine erfolglose Suche Ladung und Fortschritt in
 `Suspended` erhält. Sessionformat 11 migriert Format 10 ohne Transportinstanzen zu erfinden.
 
+WK5-M6: `FMilStrategicLogisticsSiteDefinition` und `FMilStrategicProductionRecipe` bleiben statische Bestandteile
+des Logistikpakets. `FMilStrategicProductionOrder` persistiert ausschließlich Chargenzahl, Reservierung und
+Fortschritt. Eingänge werden pro Zyklus reserviert und als Verbrauch gebucht; Ausgänge verwenden den eigenen
+Transaktionstyp `Production`, sodass der Bilanzvalidator keine Gratisressource mit einer Korrektur verwechselt.
+`FMilStrategicRestorationTask` bindet Standort, Lager und Infrastrukturstatus. Jede Arbeitsstunde reserviert und
+verbraucht die statisch definierten Reparaturmaterialien, bevor `SetInfrastructureCondition` die Kapazität
+erhöht. Sessionformat 12 erhält M5-Zustände und erzeugt keine Aufträge rückwirkend.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

@@ -437,6 +437,47 @@ bool FMilWorldMapSession::ConsumeFormationResource(const FMilStrategicLogisticsP
 	return true;
 }
 
+bool FMilWorldMapSession::ConsumeStockpileResource(const FMilStrategicLogisticsPackage& Logistics,
+	FName StockpileId, FName ResourceId, int64 RequestedQuantity, bool bConsumeReserved,
+	const FString& Reason)
+{
+	FMilStrategicStockpileState* Stockpile = FindStrategicStockpile(StockpileId);
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	if (!Stockpile || !Stockpile->Inventory.bAmountsKnown || !Logistics.FindResource(ResourceId)
+		|| RequestedQuantity <= 0 || Reason.TrimStartAndEnd().IsEmpty()) return false;
+	const int64 Total = FindAmount(Stockpile->Inventory.Amounts, ResourceId);
+	const int64 Reserved = FindAmount(Stockpile->Inventory.ReservedAmounts, ResourceId);
+	const int64 Maximum = bConsumeReserved ? Reserved : Total - Reserved;
+	if (RequestedQuantity > FMath::Max<int64>(0, Maximum)) return false;
+	const int64 NewReserved = bConsumeReserved ? Reserved - RequestedQuantity : Reserved;
+	SetAmount(Stockpile->Inventory.Amounts, ResourceId, Total - RequestedQuantity);
+	SetAmount(Stockpile->Inventory.ReservedAmounts, ResourceId, NewReserved);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Consumption,
+		EMilStrategicResourceContainerType::Stockpile, StockpileId, ResourceId, Stockpile->Inventory,
+		Total, Total - RequestedQuantity, Reserved, NewReserved, Stockpile->OwnerActorId, NAME_None,
+		Reason.TrimStartAndEnd());
+	return true;
+}
+
+bool FMilWorldMapSession::ProduceStockpileResource(const FMilStrategicLogisticsPackage& Logistics,
+	FName StockpileId, FName ResourceId, int64 Quantity, const FString& Reason)
+{
+	FMilStrategicStockpileState* Stockpile = FindStrategicStockpile(StockpileId);
+	ResourceId = Logistics.ResolveAlias(ResourceId);
+	if (!Stockpile || !Stockpile->Inventory.bAmountsKnown || !Logistics.FindResource(ResourceId)
+		|| Quantity <= 0 || Reason.TrimStartAndEnd().IsEmpty()) return false;
+	const int64 Total = FindAmount(Stockpile->Inventory.Amounts, ResourceId);
+	const int64 Reserved = FindAmount(Stockpile->Inventory.ReservedAmounts, ResourceId);
+	if (Quantity > MAX_int64 - Total
+		|| !FitsStockpileCapacity(Stockpile, Logistics, ResourceId, Total + Quantity)) return false;
+	SetAmount(Stockpile->Inventory.Amounts, ResourceId, Total + Quantity);
+	AppendTransaction(*this, EMilStrategicResourceTransactionType::Production,
+		EMilStrategicResourceContainerType::Stockpile, StockpileId, ResourceId, Stockpile->Inventory,
+		Total, Total + Quantity, Reserved, Reserved, Stockpile->OwnerActorId, NAME_None,
+		Reason.TrimStartAndEnd());
+	return true;
+}
+
 void FMilWorldMapSession::ReleaseUnusedFormationFuel(const FMilStrategicLogisticsPackage& Logistics,
 	FName FormationId, const FString& Reason)
 {
@@ -770,6 +811,11 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 			bTransitionValid = Transaction.NewQuantity < Transaction.PreviousQuantity
 				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
 			break;
+		case EMilStrategicResourceTransactionType::Production:
+			bTransitionValid = Transaction.ContainerType == EMilStrategicResourceContainerType::Stockpile
+				&& Transaction.NewQuantity > Transaction.PreviousQuantity
+				&& Transaction.NewReservedQuantity == Transaction.PreviousReservedQuantity;
+			break;
 		default: break;
 		}
 		if (Transaction.Id.IsNone() || TransactionIds.Contains(Transaction.Id) || !State
@@ -830,6 +876,7 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 	}
 	ValidateTransportCapacityState(Map, Forces, Logistics, OutErrors);
 	ValidateTransportLifecycleState(Map, Forces, Logistics, OutErrors);
+	ValidateLogisticsFacilityState(Map, Forces, Logistics, OutErrors);
 	return OutErrors.IsEmpty();
 }
 
@@ -874,6 +921,24 @@ const FMilStrategicCapacityProfile* FMilStrategicLogisticsPackage::FindCapacityP
 	return CapacityProfiles.FindByPredicate([Mode](const FMilStrategicCapacityProfile& Profile)
 	{
 		return Profile.Mode == Mode;
+	});
+}
+
+const FMilStrategicLogisticsSiteDefinition* FMilStrategicLogisticsPackage::FindSite(FName Id) const
+{
+	const FName Resolved = ResolveAlias(Id);
+	return SiteDefinitions.FindByPredicate([Resolved](const FMilStrategicLogisticsSiteDefinition& Site)
+	{
+		return Site.Id == Resolved;
+	});
+}
+
+const FMilStrategicProductionRecipe* FMilStrategicLogisticsPackage::FindProductionRecipe(FName Id) const
+{
+	const FName Resolved = ResolveAlias(Id);
+	return ProductionRecipes.FindByPredicate([Resolved](const FMilStrategicProductionRecipe& Recipe)
+	{
+		return Recipe.Id == Resolved;
 	});
 }
 
@@ -962,6 +1027,78 @@ bool FMilStrategicLogisticsPackage::Validate(const FMilWorldMapDocument& Map,
 	}
 	if (CapacityProfiles.Num() != 4)
 		OutErrors.Add(TEXT("Logistikpaket benoetigt genau ein Kapazitaetsprofil je Verkehrsart"));
+
+	for (const FMilStrategicLogisticsSiteDefinition& Site : SiteDefinitions)
+	{
+		const FMilStrategicStockpileSeed* Stockpile = StockpileSeeds.FindByPredicate(
+			[&Site](const FMilStrategicStockpileSeed& Seed) { return Seed.Id == Site.StockpileId; });
+		TSet<EMilStrategicLogisticsSiteCapability> Capabilities;
+		bool bCapabilitiesValid = !Site.Capabilities.IsEmpty();
+		for (EMilStrategicLogisticsSiteCapability Capability : Site.Capabilities)
+		{
+			bCapabilitiesValid &= !Capabilities.Contains(Capability);
+			Capabilities.Add(Capability);
+		}
+		TSet<FName> RepairResourceIds;
+		bool bRepairMaterialsValid = !Site.RepairMaterialsPerWorkHour.IsEmpty();
+		for (const FMilStrategicResourceAmount& Amount : Site.RepairMaterialsPerWorkHour)
+		{
+			bRepairMaterialsValid &= Amount.Quantity > 0 && FindResource(Amount.ResourceId) != nullptr
+				&& !RepairResourceIds.Contains(Amount.ResourceId);
+			RepairResourceIds.Add(Amount.ResourceId);
+		}
+		if (!HasStableLogisticsId(Site.Id) || ObjectIds.Contains(Site.Id) || Site.DisplayName.IsEmpty()
+			|| !Map.FindNode(Site.NodeId) || !Forces.FindActor(Site.OwnerActorId) || !Stockpile
+			|| (Stockpile && (Stockpile->NodeId != Site.NodeId || Stockpile->OwnerActorId != Site.OwnerActorId))
+			|| !bCapabilitiesValid || Site.ProductionSlots < 0 || Site.RepairWorkHoursPerHour < 0
+			|| (Capabilities.Contains(EMilStrategicLogisticsSiteCapability::Production)
+				&& Site.ProductionSlots <= 0)
+			|| (Capabilities.Contains(EMilStrategicLogisticsSiteCapability::Repair)
+				&& (Site.RepairWorkHoursPerHour <= 0 || !bRepairMaterialsValid))
+			|| !SourceIds.Contains(Site.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger oder doppelter Logistikstandort: %s"),
+				*Site.Id.ToString()));
+		}
+		ObjectIds.Add(Site.Id);
+	}
+	if (SiteDefinitions.IsEmpty()) OutErrors.Add(TEXT("Logistikpaket besitzt keine Standortdefinitionen"));
+
+	for (const FMilStrategicProductionRecipe& Recipe : ProductionRecipes)
+	{
+		TSet<FName> RecipeResources;
+		TSet<EMilStrategicLogisticsSiteCapability> RequiredCapabilities;
+		bool bAmountsValid = !Recipe.Inputs.IsEmpty() && !Recipe.Outputs.IsEmpty();
+		for (const FMilStrategicResourceAmount& Amount : Recipe.Inputs)
+		{
+			bAmountsValid &= Amount.Quantity > 0 && FindResource(Amount.ResourceId)
+				&& !RecipeResources.Contains(Amount.ResourceId);
+			RecipeResources.Add(Amount.ResourceId);
+		}
+		for (const FMilStrategicResourceAmount& Amount : Recipe.Outputs)
+		{
+			bAmountsValid &= Amount.Quantity > 0 && FindResource(Amount.ResourceId)
+				&& !RecipeResources.Contains(Amount.ResourceId);
+			RecipeResources.Add(Amount.ResourceId);
+		}
+		bool bRequirementsValid = Recipe.RequiredCapabilities.Contains(
+			EMilStrategicLogisticsSiteCapability::Production);
+		for (EMilStrategicLogisticsSiteCapability Capability : Recipe.RequiredCapabilities)
+		{
+			bRequirementsValid &= !RequiredCapabilities.Contains(Capability);
+			RequiredCapabilities.Add(Capability);
+		}
+		if (!HasStableLogisticsId(Recipe.Id) || ObjectIds.Contains(Recipe.Id)
+			|| Recipe.DisplayName.IsEmpty() || !bAmountsValid || !bRequirementsValid
+			|| !FMath::IsFinite(Recipe.CycleHours) || Recipe.CycleHours < 1.0
+			|| Recipe.MaximumBatchesPerOrder <= 0 || !SourceIds.Contains(Recipe.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges oder doppeltes Produktionsrezept: %s"),
+				*Recipe.Id.ToString()));
+		}
+		ObjectIds.Add(Recipe.Id);
+	}
+	if (ProductionRecipes.IsEmpty()) OutErrors.Add(TEXT("Logistikpaket besitzt keine Produktionsrezepte"));
 
 	for (const FMilStrategicTransportPoolSeed& Seed : TransportPoolSeeds)
 	{
