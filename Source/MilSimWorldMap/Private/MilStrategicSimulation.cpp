@@ -262,6 +262,7 @@ void FMilWorldMapSession::InitializeActorStates(const FMilStrategicForcePackage&
 		State.ChangedAt = CurrentTime;
 		State.ChangeReason = TEXT("Akteurszustand initialisiert");
 		State.NextPoliticalPlanningAt = CurrentTime;
+		State.NextLogisticsPlanningAt = CurrentTime;
 	}
 }
 
@@ -358,6 +359,7 @@ void FMilWorldMapSession::InitializeLogisticsFromPackage(const FMilStrategicLogi
 	LogisticsEvents.Reset();
 	ProductionOrders.Reset();
 	RestorationTasks.Reset();
+	LogisticsAIDecisions.Reset();
 	for (const FMilStrategicStockpileSeed& Seed : Logistics.StockpileSeeds)
 	{
 		FMilStrategicStockpileState& State = StrategicStockpiles.AddDefaulted_GetRef();
@@ -1202,6 +1204,12 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			LogisticsPackageRevision = Logistics->PackageRevision;
 		}
 	}
+	if (FormatVersion <= 12)
+	{
+		LogisticsAIDecisions.Reset();
+		for (FMilStrategicActorState& State : ActorStates)
+			State.NextLogisticsPlanningAt = CurrentTime;
+	}
 	FormatVersion = LatestFormatVersion;
 	return true;
 }
@@ -2001,6 +2009,8 @@ bool FMilWorldMapSession::SetActorControlMode(const FMilStrategicForcePackage& F
 	State->ChangeReason = Reason;
 	if (Mode == EMilStrategicControlMode::AI && State->NextPoliticalPlanningAt.GetTicks() <= 0)
 		State->NextPoliticalPlanningAt = CurrentTime;
+	if (Mode == EMilStrategicControlMode::AI && State->NextLogisticsPlanningAt.GetTicks() <= 0)
+		State->NextLogisticsPlanningAt = CurrentTime;
 	return true;
 }
 

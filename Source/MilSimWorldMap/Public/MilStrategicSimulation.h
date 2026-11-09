@@ -146,6 +146,7 @@ struct MILSIMWORLDMAP_API FMilStrategicActorState
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime NextPoliticalPlanningAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime NextLogisticsPlanningAt;
 };
 
 USTRUCT(BlueprintType)
@@ -153,7 +154,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 12;
+	static constexpr int32 LatestFormatVersion = 13;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -195,6 +196,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsEvent> LogisticsEvents;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicProductionOrder> ProductionOrders;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicRestorationTask> RestorationTasks;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsAIDecision> LogisticsAIDecisions;
 
 	FDateTime GetCurrentTime() const { return CurrentTime; }
 	void Initialize(const FMilWorldMapDocument& Map, int32 FormationCount = 12);
@@ -320,6 +322,16 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 		double Hours);
 	bool ValidateLogisticsFacilityState(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
+		TArray<FString>& OutErrors) const;
+	bool PlanLogisticsAIDecision(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, FName ActorId, int32 Seed,
+		FMilStrategicLogisticsAIDecision& OutDecision, FString* OutError = nullptr) const;
+	int32 RunLogisticsAI(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		int32 Seed = 0, int32 MaximumDecisions = 12);
+	bool ValidateLogisticsAIState(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 		TArray<FString>& OutErrors) const;
 	bool PlanLogisticsRoute(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,

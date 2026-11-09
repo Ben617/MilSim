@@ -336,3 +336,13 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   übernehmen. Produktionseingänge vor dem Zyklus reservieren und Ausgänge nur als `Production` buchen;
   Infrastrukturkapazität erst nach gebuchtem Reparaturmaterial erhöhen. Keine `.uasset`- oder `.umap`-Datei
   auswählen.
+
+## 2026-11-09 – WK5-M7, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Logistikarbeitsfläche, fünf View-Overlays, deterministischer Planer, Sessionformat 13, Status und
+  Tests sind ausschließlich C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** `MilStrategicLogisticsAI.cpp`, die KI-Entscheidungsstrukturen, Sessionformat 13 und die
+  Slate-Ansichten gemeinsam übernehmen. Wertungsfaktoren und Ablehnungsgründe persistieren; KI-Ausführung muss
+  weiter ausschließlich die vorhandenen autorisierten Auftragsbefehle aufrufen. Keine `.uasset`- oder
+  `.umap`-Datei auswählen.

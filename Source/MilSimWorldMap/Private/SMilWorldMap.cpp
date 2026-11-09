@@ -10,6 +10,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SGridPanel.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -35,14 +36,15 @@ namespace
 
 TArray<FName> FMilWorldMapWorkspaceLayout::LeftPanelOrder()
 {
-	return {TEXT("Politics"), TEXT("Military")};
+	return {TEXT("Politics"), TEXT("Military"), TEXT("Logistics")};
 }
 
 TArray<FName> FMilWorldMapWorkspaceLayout::RightOverlayOrder()
 {
 	return {TEXT("Boundaries"), TEXT("Grid"), TEXT("Claims"), TEXT("Control"), TEXT("Relations"),
 		TEXT("Alliances"), TEXT("Access"), TEXT("Tension"), TEXT("Infrastructure"), TEXT("Road"),
-		TEXT("Rail"), TEXT("Water"), TEXT("Forces"), TEXT("Fronts")};
+		TEXT("Rail"), TEXT("Water"), TEXT("Forces"), TEXT("Fronts"), TEXT("Supply"),
+		TEXT("LogisticsRoutes"), TEXT("Capacity"), TEXT("LogisticsSites"), TEXT("LogisticsDisruptions")};
 }
 
 FName FMilWorldMapWorkspaceLayout::ResolveActorForSelection(const FMilWorldMapDocument& Map,
@@ -175,6 +177,65 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(),
 				{ViewTransform.GeoToScreen(From->Position, ViewSize), ViewTransform.GeoToScreen(To->Position, ViewSize)},
 				ESlateDrawEffect::None, bRoute ? SelectedColor : Color, true, bRoute ? 5.f : 2.f);
+		}
+	}
+
+	auto DrawLogisticsLink = [this, &OutDrawElements, &AllottedGeometry, ViewSize, LayerId](
+		FName LinkId, const FLinearColor& Color, float Thickness)
+	{
+		const FMilTransportLink* Link = Document.TransportLinks.FindByPredicate(
+			[LinkId](const FMilTransportLink& Candidate) { return Candidate.Id == LinkId; });
+		const FMilInfrastructureNode* From = Link ? Document.FindNode(Link->FromNodeId) : nullptr;
+		const FMilInfrastructureNode* To = Link ? Document.FindNode(Link->ToNodeId) : nullptr;
+		if (!From || !To) return;
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 12, AllottedGeometry.ToPaintGeometry(),
+			{ViewTransform.GeoToScreen(From->Position, ViewSize), ViewTransform.GeoToScreen(To->Position, ViewSize)},
+			ESlateDrawEffect::None, Color, true, Thickness);
+	};
+	if (bShowCapacity)
+	{
+		for (const FMilStrategicCapacityReservation& Reservation : CapacityReservations)
+			if (Reservation.bActive) DrawLogisticsLink(Reservation.LinkId,
+				FLinearColor(0.15f, 0.82f, 0.95f, 0.9f), 4.f);
+	}
+	if (bShowLogisticsRoutes)
+	{
+		for (const FMilStrategicShipmentState& Shipment : Shipments)
+		{
+			if ((!SelectedPoliticalActorId.IsNone() && Shipment.ActorId != SelectedPoliticalActorId)
+				|| Shipment.Status == EMilStrategicShipmentStatus::Delivered
+				|| Shipment.Status == EMilStrategicShipmentStatus::Cancelled) continue;
+			for (const FMilStrategicLogisticsRouteLeg& Leg : Shipment.RouteLegs)
+				DrawLogisticsLink(Leg.LinkId, Shipment.Status == EMilStrategicShipmentStatus::Suspended
+					? FLinearColor(1.f, 0.45f, 0.12f) : FLinearColor(0.25f, 1.f, 0.55f), 6.f);
+		}
+	}
+	if (bShowLogisticsDisruptions)
+	{
+		for (const FMilStrategicLogisticsDisruption& Disruption : LogisticsDisruptions)
+			if (Disruption.bActive) DrawLogisticsLink(Disruption.LinkId,
+				FLinearColor(1.f, 0.12f, 0.2f, 0.95f), 8.f);
+	}
+	if (bShowLogisticsSites)
+	{
+		for (const FMilStrategicLogisticsSiteDefinition& Site : LogisticsSites)
+		{
+			if (!SelectedPoliticalActorId.IsNone() && Site.OwnerActorId != SelectedPoliticalActorId) continue;
+			const FMilInfrastructureNode* Node = Document.FindNode(Site.NodeId);
+			if (!Node) continue;
+			const FVector2D Position = ViewTransform.GeoToScreen(Node->Position, ViewSize);
+			const FVector2D Size(15.f, 15.f);
+			const bool bBusy = ProductionOrders.ContainsByPredicate([&Site](const FMilStrategicProductionOrder& Order)
+			{
+				return Order.SiteId == Site.Id && Order.Status == EMilStrategicProductionOrderStatus::Active;
+			}) || RestorationTasks.ContainsByPredicate([&Site](const FMilStrategicRestorationTask& Task)
+			{
+				return Task.SiteId == Site.Id && Task.Status == EMilStrategicRestorationTaskStatus::Active;
+			});
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 13,
+				AllottedGeometry.ToPaintGeometry(Size, FSlateLayoutTransform(Position - Size * 0.5)),
+				FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None,
+				bBusy ? FLinearColor(0.95f, 0.65f, 0.15f) : FLinearColor(0.35f, 0.85f, 1.f));
 		}
 	}
 
@@ -401,7 +462,16 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 	{
 		const FVector2D Position = ViewTransform.GeoToScreen(Formation.Position, ViewSize);
 		const FMilWorldMapState* State = Document.FindState(Formation.StateId);
+		const FMilStrategicFormationSupplyState* Supply = bShowSupply
+			? FormationSupplyStates.FindByPredicate([&Formation](const FMilStrategicFormationSupplyState& Candidate)
+			{ return Candidate.FormationId == Formation.Id; }) : nullptr;
+		const FLinearColor SupplyColor = !Supply ? FLinearColor(0.55f, 0.55f, 0.55f)
+			: Supply->SupplyLevel == EMilStrategicSupplyLevel::Depleted ? FLinearColor(0.85f, 0.05f, 0.05f)
+			: Supply->SupplyLevel == EMilStrategicSupplyLevel::Critical ? FLinearColor(1.f, 0.2f, 0.05f)
+			: Supply->SupplyLevel == EMilStrategicSupplyLevel::Low ? FLinearColor(1.f, 0.7f, 0.1f)
+			: FLinearColor(0.2f, 0.9f, 0.35f);
 		const FLinearColor Color = Formation.Id == SelectedFormationId ? SelectedColor
+			: bShowSupply ? SupplyColor
 			: State ? State->MapColor : FLinearColor(0.9f, 0.9f, 0.9f);
 		const FVector2D Size = Formation.Id == SelectedFormationId ? FVector2D(24.0, 16.0) : FVector2D(20.0, 13.0);
 		const FVector2D TopLeft = Position - Size * 0.5;
@@ -422,7 +492,7 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 				FCoreStyle::GetDefaultFontStyle("Bold", 8), ESlateDrawEffect::None, FLinearColor::White);
 		}
 	}
-	return LayerId + 11;
+	return LayerId + 13;
 }
 
 FReply SMilWorldMapView::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -625,6 +695,20 @@ void SMilWorldMapView::SetPoliticalData(const FMilStrategicForcePackage& Forces,
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
+void SMilWorldMapView::SetLogisticsData(const FMilStrategicLogisticsPackage& Logistics,
+	const FMilWorldMapSession& Session, FName SelectedActorId)
+{
+	FormationSupplyStates = Session.FormationSupplyStates;
+	Shipments = Session.Shipments;
+	CapacityReservations = Session.CapacityReservations;
+	LogisticsSites = Logistics.SiteDefinitions;
+	ProductionOrders = Session.ProductionOrders;
+	RestorationTasks = Session.RestorationTasks;
+	LogisticsDisruptions = Session.LogisticsDisruptions;
+	SelectedPoliticalActorId = SelectedActorId;
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
 void SMilWorldMap::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
@@ -678,9 +762,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M6: %d Lager, %d Standorte, %d Rezepte, %d aktive Transporte."),
+			? FString::Printf(TEXT("WK5-M7: %d Lager, %d Standorte, %d Rezepte, %d aktive Transporte; %d KI-Entscheidungen."),
 				Session.StrategicStockpiles.Num(), LogisticsPackage.SiteDefinitions.Num(),
-				LogisticsPackage.ProductionRecipes.Num(), ActiveShipments)
+				LogisticsPackage.ProductionRecipes.Num(), ActiveShipments, Session.LogisticsAIDecisions.Num())
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -782,6 +866,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				[
 					SNew(SBorder).Padding(12.f)
 					[
+						SNew(SScrollBox)
+						+ SScrollBox::Slot()
+						[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
@@ -898,6 +985,32 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.65f, 0.68f, 0.7f))
 							.Text(FText::FromString(TEXT("Linksklick: Verband, Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\n+6 h: strategische Bewegung fortsetzen")))
 						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 6)
+						[
+							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 6)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("LOGISTIK")))
+							.ColorAndOpacity(FLinearColor(0.35f, 0.95f, 0.65f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Logistik-KI planen"), [this]() { RunLogisticsPlanner(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true).Text_Lambda([this]()
+							{
+								return FText::FromString(LogisticsSelectionText());
+							})
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.68f, 0.78f, 0.72f))
+							.Text_Lambda([this]() { return FText::FromString(LogisticsAIText()); })
+						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 18, 0, 4)
 						[
 							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
@@ -919,6 +1032,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 								return FText::FromString(FString::Printf(TEXT("%s · %s\n%s"),
 									*Event.Time.ToString(TEXT("%d.%m. %H:%M")), *Event.FormationId.ToString(), *Event.Message));
 							})
+						]
 						]
 					]
 				]
@@ -962,8 +1076,18 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[ ToolButton(TEXT("Wasser"), [this]() { if (MapView.IsValid()) MapView->SetTransportModeVisible(EMilTransportMode::Water, !MapView->IsTransportModeVisible(EMilTransportMode::Water)); }) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 						[ ToolButton(TEXT("Streitkraefte"), [this]() { if (MapView.IsValid()) MapView->SetFormationsVisible(!MapView->AreFormationsVisible()); }) ]
-						+ SVerticalBox::Slot().AutoHeight()
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 						[ ToolButton(TEXT("Fronten"), [this]() { if (MapView.IsValid()) MapView->SetFrontsVisible(!MapView->AreFrontsVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Versorgung"), [this]() { if (MapView.IsValid()) MapView->SetSupplyVisible(!MapView->IsSupplyVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Nachschubrouten"), [this]() { if (MapView.IsValid()) MapView->SetLogisticsRoutesVisible(!MapView->AreLogisticsRoutesVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Kapazitaet"), [this]() { if (MapView.IsValid()) MapView->SetCapacityVisible(!MapView->IsCapacityVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Logistikstandorte"), [this]() { if (MapView.IsValid()) MapView->SetLogisticsSitesVisible(!MapView->AreLogisticsSitesVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight()
+						[ ToolButton(TEXT("Engpaesse/Stoerungen"), [this]() { if (MapView.IsValid()) MapView->SetLogisticsDisruptionsVisible(!MapView->AreLogisticsDisruptionsVisible()); }) ]
 					]
 				]
 			]
@@ -1117,6 +1241,18 @@ void SMilWorldMap::RunTechnicalController()
 		*SelectedActorId.ToString(), Issued, State ? *LexToString(State->ControlMode) : TEXT("fehlt"));
 }
 
+void SMilWorldMap::RunLogisticsPlanner()
+{
+	if (!bForcePackageLoaded || !bPoliticsPackageLoaded || !bLogisticsPackageLoaded) return;
+	const int32 Before = Session.LogisticsAIDecisions.Num();
+	const int32 Executed = Session.RunLogisticsAI(
+		Document, ForcePackage, PoliticsPackage, LogisticsPackage, 73, 12);
+	const int32 Planned = Session.LogisticsAIDecisions.Num() - Before;
+	RefreshMapView();
+	Status = FString::Printf(TEXT("WK5-M7 Logistik-KI: %d Entscheidungen, %d ausgefuehrt; nur faellige AI-Akteure."),
+		Planned, Executed);
+}
+
 void SMilWorldMap::ShowImportReport()
 {
 	FMilWorldMapImportReport Report;
@@ -1188,8 +1324,9 @@ void SMilWorldMap::AdvanceSixHours()
 	int32 ActiveRestoration = 0;
 	for (const FMilStrategicRestorationTask& Task : Session.RestorationTasks)
 		ActiveRestoration += Task.Status == EMilStrategicRestorationTaskStatus::Active;
-	Status = FString::Printf(TEXT("WK5-M6: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
-		ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments, Moving, Blocked, Arrived);
+	Status = FString::Printf(TEXT("WK5-M7: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
+		ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments,
+		Session.LogisticsAIDecisions.Num(), Moving, Blocked, Arrived);
 }
 
 void SMilWorldMap::TogglePause()
@@ -1266,6 +1403,7 @@ void SMilWorldMap::RefreshMapView()
 	if (!MapView.IsValid()) return;
 	MapView->SetSessionData(Session);
 	if (bForcePackageLoaded) MapView->SetPoliticalData(ForcePackage, Session, SelectedActorId);
+	if (bLogisticsPackageLoaded) MapView->SetLogisticsData(LogisticsPackage, Session, SelectedActorId);
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const
@@ -1339,4 +1477,78 @@ FString SMilWorldMap::PoliticalAgreementsText() const
 		: FString::Printf(TEXT("KI-Entscheidungen (%d)\n%s"), DecisionRows.Num(),
 			*FString::Join(DecisionRows, TEXT("\n")));
 	return Agreements + TEXT("\n") + Proposals + TEXT("\n") + Goals + TEXT("\n") + Decisions;
+}
+
+FString SMilWorldMap::LogisticsSelectionText() const
+{
+	if (!bLogisticsPackageLoaded) return TEXT("Logistikdaten nicht geladen.");
+	TArray<FString> Rows;
+	if (const FMilStrategicFormationSupplyState* Supply = Session.FindFormationSupply(SelectedFormationId))
+	{
+		Rows.Add(FString::Printf(TEXT("Formation: %s · %.0f %% · Reichweite %s"),
+			*LexToString(Supply->SupplyLevel), Supply->LogisticalReadiness * 100.0,
+			Supply->EnduranceHours >= 0.0 ? *FString::Printf(TEXT("%.1f h"), Supply->EnduranceHours) : TEXT("unbekannt")));
+		for (const FMilStrategicResourceAmount& Amount : Supply->Inventory.Amounts)
+		{
+			const int64 Free = Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+				Supply->FormationId, Amount.ResourceId, true);
+			Rows.Add(FString::Printf(TEXT("%s: %lld frei"), *Amount.ResourceId.ToString(), Free));
+			if (Rows.Num() >= 6) break;
+		}
+		const int32 Demands = Session.SupplyDemands.FilterByPredicate([this](const FMilStrategicSupplyDemandState& Demand)
+		{ return Demand.FormationId == SelectedFormationId; }).Num();
+		Rows.Add(FString::Printf(TEXT("Offene Bedarfe: %d"), Demands));
+	}
+	else
+	{
+		for (const FMilStrategicStockpileState& Stockpile : Session.StrategicStockpiles)
+		{
+			if (Stockpile.OwnerActorId != SelectedActorId
+				|| (!SelectedNodeId.IsNone() && Stockpile.NodeId != SelectedNodeId)) continue;
+			Rows.Add(FString::Printf(TEXT("Depot %s"), *Stockpile.Id.ToString()));
+			for (const FMilStrategicResourceAmount& Amount : Stockpile.Inventory.Amounts)
+			{
+				Rows.Add(FString::Printf(TEXT("%s: %lld frei"), *Amount.ResourceId.ToString(),
+					Session.GetResourceQuantity(EMilStrategicResourceContainerType::Stockpile,
+						Stockpile.Id, Amount.ResourceId, true)));
+				if (Rows.Num() >= 6) break;
+			}
+			break;
+		}
+	}
+	int32 OpenOrders = 0;
+	int32 ActiveShipments = 0;
+	for (const FMilStrategicSupplyOrder& Order : Session.SupplyOrders)
+		OpenOrders += Order.ActorId == SelectedActorId
+			&& Order.Status != EMilStrategicSupplyOrderStatus::Delivered
+			&& Order.Status != EMilStrategicSupplyOrderStatus::Cancelled;
+	for (const FMilStrategicShipmentState& Shipment : Session.Shipments)
+		ActiveShipments += Shipment.ActorId == SelectedActorId
+			&& Shipment.Status != EMilStrategicShipmentStatus::Delivered
+			&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
+	Rows.Add(FString::Printf(TEXT("Auftraege: %d · Transporte: %d"), OpenOrders, ActiveShipments));
+	if (!Session.ResourceTransactions.IsEmpty())
+	{
+		const FMilStrategicResourceTransaction& Last = Session.ResourceTransactions.Last();
+		Rows.Add(FString::Printf(TEXT("Letzte Buchung: %s · %s · %lld→%lld"),
+			*Last.ContainerId.ToString(), *Last.ResourceId.ToString(), Last.PreviousQuantity, Last.NewQuantity));
+	}
+	return Rows.IsEmpty() ? TEXT("Keine Logistikdaten fuer die gemeinsame Auswahl.")
+		: FString::Join(Rows, TEXT("\n"));
+}
+
+FString SMilWorldMap::LogisticsAIText() const
+{
+	for (int32 Index = Session.LogisticsAIDecisions.Num() - 1; Index >= 0; --Index)
+	{
+		const FMilStrategicLogisticsAIDecision& Decision = Session.LogisticsAIDecisions[Index];
+		if (Decision.ActorId != SelectedActorId) continue;
+		return FString::Printf(TEXT("Letzte Logistik-KI: Typ %d · Wert %.2f · %s\n%s%s"),
+			static_cast<int32>(Decision.Type), Decision.Score,
+			Decision.bExecuted ? TEXT("ausgefuehrt") : TEXT("keine Aktion"),
+			*Decision.Explanation,
+			Decision.FailureReason.IsEmpty() ? TEXT("")
+				: *FString::Printf(TEXT("\nGrund: %s"), *Decision.FailureReason));
+	}
+	return TEXT("Noch keine Logistik-KI-Entscheidung fuer diesen Akteur.");
 }

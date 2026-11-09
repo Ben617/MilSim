@@ -1412,18 +1412,23 @@ bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
 {
 	const TArray<FName> LeftPanels = FMilWorldMapWorkspaceLayout::LeftPanelOrder();
 	const TArray<FName> RightOverlays = FMilWorldMapWorkspaceLayout::RightOverlayOrder();
-	TestTrue(TEXT("Politik und Militaer stehen in dieser Reihenfolge im linken vertikalen Arbeitsdock"),
-		LeftPanels.Num() == 2 && LeftPanels[0] == TEXT("Politics") && LeftPanels[1] == TEXT("Military"));
+	TestTrue(TEXT("Politik, Militaer und Logistik stehen in dieser Reihenfolge im linken vertikalen Arbeitsdock"),
+		LeftPanels.Num() == 3 && LeftPanels[0] == TEXT("Politics")
+		&& LeftPanels[1] == TEXT("Military") && LeftPanels[2] == TEXT("Logistics"));
 	TestTrue(TEXT("linker Arbeitsdock ist breiter als die rechte reine Overlayleiste"),
 		FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth == 360.f
 		&& FMilWorldMapWorkspaceLayout::RightOverlayWidth == 220.f
 		&& FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth
 			> FMilWorldMapWorkspaceLayout::RightOverlayWidth);
-	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle vierzehn Kartenoverlays"), RightOverlays.Num(), 14);
+	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle neunzehn Kartenoverlays"), RightOverlays.Num(), 19);
 	TestTrue(TEXT("politische und militaerische Overlays liegen ausschliesslich in der rechten Reihenfolge"),
 		RightOverlays.Contains(TEXT("Relations")) && RightOverlays.Contains(TEXT("Alliances"))
 		&& RightOverlays.Contains(TEXT("Access")) && RightOverlays.Contains(TEXT("Tension"))
 		&& RightOverlays.Contains(TEXT("Forces")) && RightOverlays.Contains(TEXT("Fronts")));
+	TestTrue(TEXT("alle fuenf Logistikoverlays liegen ausschliesslich in der rechten Reihenfolge"),
+		RightOverlays.Contains(TEXT("Supply")) && RightOverlays.Contains(TEXT("LogisticsRoutes"))
+		&& RightOverlays.Contains(TEXT("Capacity")) && RightOverlays.Contains(TEXT("LogisticsSites"))
+		&& RightOverlays.Contains(TEXT("LogisticsDisruptions")));
 	TestFalse(TEXT("Overlaysteuerung ist laut Layoutvertrag reiner Darstellungszustand"),
 		FMilWorldMapWorkspaceLayout::bOverlaysModifySimulation);
 	FMilWorldMapDocument Map;
@@ -3122,6 +3127,210 @@ bool FMilWorldMapStrategicFacilitiesTest::RunTest(const FString& Parameters)
 	Errors.Reset();
 	TestFalse(TEXT("manipulierter Produktionsfortschritt wird abgelehnt"),
 		Broken.Validate(Map, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapLogisticsPlannerTest,
+	"MilSim.WorldMap.WK5.LogisticsUIAndDeterministicPlanner",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapLogisticsPlannerTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	if (!FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		|| !FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		|| !FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		|| !FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors))
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("regionaler Slice fuer M7 initialisiert"),
+		Session.InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error));
+	Session.InitializeLogisticsFromPackage(Logistics);
+	FMilWorldMapSession LegacyM6 = Session;
+	LegacyM6.FormatVersion = 12;
+	FString LegacyJson;
+	FMilWorldMapSession Migrated;
+	TestTrue(TEXT("Format-12-Spielstand wird erzeugt"), LegacyM6.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 12 wird ohne erfundene KI-Entscheidungen migriert: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics, Migrated, &Error));
+	const FMilStrategicActorState* MigratedBlue = Migrated.FindActorState(TEXT("actor:exercise:blue"));
+	TestTrue(TEXT("M7-Migration erzeugt keine Planung und setzt naechsten Planzeitpunkt"),
+		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated.LogisticsAIDecisions.IsEmpty() && MigratedBlue
+		&& MigratedBlue->NextLogisticsPlanningAt == Migrated.CurrentTime);
+
+	const FName BlueActor = TEXT("actor:exercise:blue");
+	const FName BlueDepot = TEXT("stockpile:exercise:blue:central");
+	const FName BlueSite = TEXT("logistics-site:exercise:blue:central");
+	const FName DestinationFormation = TEXT("formation:exercise:blue:111-battalion");
+	const FMilStrategicStockpileState* Depot = Session.FindStrategicStockpile(BlueDepot);
+	const FMilStrategicFormation* Destination = Session.FindFormation(DestinationFormation);
+	const FMilInfrastructureNode* DepotNode = Depot ? Map.FindNode(Depot->NodeId) : nullptr;
+	const FMilWorldMapRegion* DepotRegion = DepotNode ? Map.FindRegion(DepotNode->RegionId) : nullptr;
+	if (!Depot || !Destination || !DepotRegion || Depot->NodeId == Destination->CurrentNodeId)
+	{
+		AddError(TEXT("M7-Testquelle oder -ziel fehlt"));
+		return true;
+	}
+	FMilStrategicAccessClause TransitClause;
+	TransitClause.GrantingActorId = TEXT("actor:state:de");
+	TransitClause.BeneficiaryActorId = BlueActor;
+	TransitClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+	TransitClause.AllowedTransportModes.Add(EMilTransportMode::Road);
+	TransitClause.Purpose = TEXT("WK5-M7 fiktiver Logistiktransit");
+	TestTrue(TEXT("Transitvertrag fuer M7 wird aktiviert"), Session.ActivateDiplomaticAgreement(
+		Map, Forces, Politics, BlueActor, EMilStrategicControlMode::Human,
+		TEXT("agreement:fictional:blue-de-m7-transit"), TEXT("agreement-template:transit"),
+		{BlueActor, TEXT("actor:state:de")}, {TransitClause}, FDateTime(),
+		TEXT("Fiktiver Logistiktransit fuer WK5-M7"), &Error));
+	TestTrue(TEXT("blauer Akteur wird fuer den Planertest auf AI gesetzt"), Session.SetActorControlMode(
+		Forces, BlueActor, EMilStrategicControlMode::AI, TEXT("M7 deterministischer Planertest"), &Error));
+
+	FMilWorldMapDocument RouteMap = Map;
+	FMilTransportLink DirectLink;
+	DirectLink.Id = TEXT("link:test:wk5-m7:direct");
+	DirectLink.FromNodeId = Depot->NodeId;
+	DirectLink.ToNodeId = Destination->CurrentNodeId;
+	DirectLink.Mode = EMilTransportMode::Road;
+	DirectLink.LengthKm = 60.0;
+	DirectLink.SpeedKph = 60.0;
+	DirectLink.Capacity = 100.0;
+	DirectLink.CapacityClass = 4;
+	DirectLink.SourceId = RouteMap.Sources[0].Id;
+	DirectLink.SourceFeatureId = TEXT("wk5-m7-direct");
+	RouteMap.TransportLinks.Add(DirectLink);
+	FMilInfrastructureStatus& DirectStatus = Session.InfrastructureStates.AddDefaulted_GetRef();
+	DirectStatus.ObjectId = DirectLink.Id;
+	DirectStatus.bTransportLink = true;
+	DirectStatus.Condition = EMilInfrastructureCondition::Intact;
+	DirectStatus.ControllerStateId = DepotRegion->StateId;
+	DirectStatus.RemainingCapacityFactor = 1.0;
+	DirectStatus.ChangedAt = Session.CurrentTime;
+	DirectStatus.Reason = TEXT("WK5-M7 synthetische Direktkante");
+
+	FMilStrategicSupplyDemandState Demand;
+	Demand.Id = TEXT("demand:test:m7:general-supply");
+	Demand.FormationId = DestinationFormation;
+	Demand.ResourceId = TEXT("resource:general-supply");
+	Demand.RequiredQuantity = 1000;
+	Demand.Priority = 0.9;
+	Demand.SupplyLevel = EMilStrategicSupplyLevel::Critical;
+	Demand.HoursOfSupply = 2.0;
+	Demand.UpdatedAt = Session.CurrentTime;
+	Session.SupplyDemands = {Demand};
+	FMilStrategicLogisticsAIDecision FirstPlan;
+	FMilStrategicLogisticsAIDecision RepeatedPlan;
+	TestTrue(FString::Printf(TEXT("Logistik-KI plant gepruefte Lieferung: %s"), *Error),
+		Session.PlanLogisticsAIDecision(RouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, FirstPlan, &Error));
+	TestTrue(TEXT("identischer Zustand erzeugt identische Entscheidung und Faktoren"),
+		Session.PlanLogisticsAIDecision(RouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, RepeatedPlan, &Error)
+		&& FirstPlan.Type == EMilStrategicLogisticsAIDecisionType::SupplyOrder
+		&& FirstPlan.Type == RepeatedPlan.Type && FirstPlan.DemandId == RepeatedPlan.DemandId
+		&& FirstPlan.SourceStockpileId == RepeatedPlan.SourceStockpileId
+		&& FirstPlan.DestinationFormationId == RepeatedPlan.DestinationFormationId
+		&& FirstPlan.Quantity == RepeatedPlan.Quantity
+		&& FMath::IsNearlyEqual(FirstPlan.Score, RepeatedPlan.Score)
+		&& FirstPlan.Factors.Num() == RepeatedPlan.Factors.Num());
+	TestTrue(TEXT("Entscheidung erklaert alle benannten M7-Faktoren"),
+		FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("criticality"); })
+		&& FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("target_priority"); })
+		&& FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("endurance"); })
+		&& FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("availability"); })
+		&& FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("eta"); })
+		&& FirstPlan.Factors.ContainsByPredicate([](const FMilStrategicLogisticsAIFactor& Factor)
+		{ return Factor.Id == TEXT("route_safety"); }));
+
+	FMilWorldMapSession HumanSession = Session;
+	TestTrue(TEXT("Testkopie wird auf Human gesetzt"), HumanSession.SetActorControlMode(
+		Forces, BlueActor, EMilStrategicControlMode::Human, TEXT("M7 Nicht-AI-Abnahme"), &Error));
+	FMilStrategicLogisticsAIDecision RejectedHumanPlan;
+	TestFalse(TEXT("Planer bearbeitet keinen menschlich gesteuerten Akteur"),
+		HumanSession.PlanLogisticsAIDecision(RouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, RejectedHumanPlan, &Error));
+
+	FMilWorldMapDocument NoRouteMap = RouteMap;
+	NoRouteMap.TransportLinks.Reset();
+	FMilStrategicLogisticsAIDecision NoRoutePlan;
+	TestTrue(TEXT("nicht erfuellbarer Bedarf wird als erklaerte Nichtaktion persistierbar"),
+		Session.PlanLogisticsAIDecision(NoRouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, NoRoutePlan, &Error)
+		&& NoRoutePlan.Type == EMilStrategicLogisticsAIDecisionType::NoAction
+		&& !NoRoutePlan.bExecutable && !NoRoutePlan.FailureReason.IsEmpty());
+
+	FMilWorldMapSession ProductionSession = Session;
+	Demand.Id = TEXT("demand:test:m7:medical");
+	Demand.ResourceId = TEXT("resource:medical");
+	ProductionSession.SupplyDemands = {Demand};
+	TestTrue(TEXT("medizinischer Depotbestand wird fuer Produktionskandidat geleert"),
+		ProductionSession.CorrectResourceAmount(Forces, Logistics, BlueActor,
+			EMilStrategicControlMode::AI, EMilStrategicResourceContainerType::Stockpile,
+			BlueDepot, Demand.ResourceId, 0, TEXT("M7 Produktionsplanertest"), &Error));
+	FMilStrategicLogisticsAIDecision ProductionPlan;
+	TestTrue(TEXT("Planer waehlt bei fehlendem Ausgangsbestand dasselbe Produktionskommando"),
+		ProductionSession.PlanLogisticsAIDecision(RouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, ProductionPlan, &Error)
+		&& ProductionPlan.Type == EMilStrategicLogisticsAIDecisionType::ProductionOrder
+		&& ProductionPlan.SiteId == BlueSite
+		&& ProductionPlan.RecipeId == TEXT("production-recipe:exercise:medical-kits"));
+
+	FMilWorldMapSession RestorationSession = Session;
+	RestorationSession.SupplyDemands.Reset();
+	TestTrue(TEXT("Planertestkante wird kontrolliert beschaedigt"), RestorationSession.SetInfrastructureCondition(
+		RouteMap, DirectLink.Id, true, EMilInfrastructureCondition::Restricted, 0.25, 4.0,
+		TEXT("M7 Reparaturplanertest"), DepotRegion->StateId));
+	FMilStrategicLogisticsAIDecision RestorationPlan;
+	TestTrue(TEXT("Planer waehlt materialgedeckte Reparatur ueber dieselbe Befehlsgrenze"),
+		RestorationSession.PlanLogisticsAIDecision(RouteMap, Forces, Politics, Logistics,
+			BlueActor, 73, RestorationPlan, &Error)
+		&& RestorationPlan.Type == EMilStrategicLogisticsAIDecisionType::RestorationTask
+		&& RestorationPlan.InfrastructureObjectId == DirectLink.Id
+		&& RestorationPlan.SiteId == BlueSite);
+
+	const int32 Executed = Session.RunLogisticsAI(RouteMap, Forces, Politics, Logistics, 73, 12);
+	const FMilStrategicLogisticsAIDecision* ExecutedBlue = Session.LogisticsAIDecisions.FindByPredicate(
+		[BlueActor](const FMilStrategicLogisticsAIDecision& Decision) { return Decision.ActorId == BlueActor; });
+	TestTrue(TEXT("Ausfuehrung persistiert Planung und nutzt CreateSupplyOrder"), Executed >= 1
+		&& ExecutedBlue && ExecutedBlue->bExecuted
+		&& Session.SupplyOrders.ContainsByPredicate([BlueActor](const FMilStrategicSupplyOrder& Order)
+		{ return Order.ActorId == BlueActor && Order.Id.ToString().StartsWith(TEXT("supply-order:ai:")); }));
+	Session.RefreshSupplyDemands(Logistics);
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M7-Planung, Ausfuehrung und Layoutzustand sind streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	FString Json;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M7-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M7-Session besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, RouteMap, Forces, Politics, Logistics, Loaded, &Error));
+	FMilWorldMapSession Broken = Session;
+	if (!Broken.LogisticsAIDecisions.IsEmpty())
+	{
+		const FMilStrategicLogisticsAIFactor DuplicateFactor = Broken.LogisticsAIDecisions[0].Factors[0];
+		Broken.LogisticsAIDecisions[0].Factors.Add(DuplicateFactor);
+	}
+	Errors.Reset();
+	TestFalse(TEXT("doppelter KI-Faktor wird abgelehnt"),
+		Broken.Validate(RouteMap, Forces, Politics, Logistics, Errors));
 	return true;
 }
 

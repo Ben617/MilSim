@@ -877,6 +877,7 @@ bool FMilWorldMapSession::ValidateLogisticsState(const FMilWorldMapDocument& Map
 	ValidateTransportCapacityState(Map, Forces, Logistics, OutErrors);
 	ValidateTransportLifecycleState(Map, Forces, Logistics, OutErrors);
 	ValidateLogisticsFacilityState(Map, Forces, Logistics, OutErrors);
+	ValidateLogisticsAIState(Map, Forces, Logistics, OutErrors);
 	return OutErrors.IsEmpty();
 }
 

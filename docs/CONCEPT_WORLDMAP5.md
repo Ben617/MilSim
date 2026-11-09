@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-09. Status: **WK5-M1 bis WK5-M6 umgesetzt; WK5-M7 bis WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-09. Status: **WK5-M1 bis WK5-M7 umgesetzt; WK5-M8 offen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -378,7 +378,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | **WK5-M4 Routen und Transportkapazität – umgesetzt 2026-11-05** | politische Zugangsprüfung, multimodale Wege, Umschlag sowie Zeitfenster-/Poolreservierungen | Engpass, Sperre, Kontrollwechsel und konkurrierende Aufträge werden deterministisch gelöst |
 | **WK5-M5 Transporte und Störungen – umgesetzt 2026-11-05** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
 | **WK5-M6 Depots, Produktion und Reparatur – umgesetzt 2026-11-09** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
-| **WK5-M7 Logistikoberfläche und deterministischer Planer** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
+| **WK5-M7 Logistikoberfläche und deterministischer Planer – umgesetzt 2026-11-09** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
 | **WK5-M8 Regionaler Logistik-Slice** | fiktive End-to-End-Versorgung für zwölf Akteure und 50 Formationen mit Persistenz und Skalierung | Bedienfluss, Budgets, vollständige Suite und Sichttest |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäränderungen werden in `docs/BINARY_CHANGES.md`
@@ -534,3 +534,21 @@ Sessionformat 12 migriert Format 11 ohne rückwirkend Produktions- oder Reparatu
 M5-Transporte bleiben erhalten. Build, 6/6 WK5-Tests, 46/46 Weltkartentests und 326/326 reguläre `MilSim.`-Tests
 sind grün. Keine Binärassets wurden geändert. Als Nächstes folgt WK5-M7 „Logistikoberfläche und
 deterministischer Planer“.
+
+### 22.7 WK5-M7 – Logistikoberfläche und deterministischer Planer
+
+Die linke Arbeitsfläche ordnet Politik, Militär und Logistik senkrecht in einem Scrollbereich an. Die
+Logistikauswahl zeigt Bestände, Bedarfe, Aufträge und die letzte Buchung; ein eigener Knopf stößt die fällige
+Logistikplanung an. Rechts stehen zusätzlich Versorgung, Logistikrouten, Kapazität, Standorte und Störungen als
+unabhängige Overlays. Diese Ansichten leiten ihren Zustand ausschließlich aus Session und statischem Paket ab und
+verändern die Simulation nicht.
+
+`PlanLogisticsAIDecision` bewertet Liefer-, Produktions- und Reparaturkandidaten in stabiler Reihenfolge. Die
+Entscheidung persistiert Wertungsfaktoren, Begründung, Ablehnungsgrund und Revision. `RunLogisticsAI` plant für
+fällige KI-Akteure im festen Sechs-Stunden-Rhythmus und führt ausschließlich die vorhandenen geprüften
+`CreateSupplyOrder`-, `CreateProductionOrder`- und `CreateRestorationTask`-Befehle aus; menschlich gesteuerte
+Akteure werden abgelehnt. Sessionformat 13 migriert Format 12 ohne rückwirkende Entscheidungen und setzt nur
+den nächsten Planzeitpunkt.
+
+Build, 7/7 WK5-Tests, 47/47 Weltkartentests und 327/327 reguläre `MilSim.`-Tests sind grün. Keine Binärassets
+wurden geändert. Als Nächstes folgt WK5-M8 „Regionaler Logistik-Slice“.

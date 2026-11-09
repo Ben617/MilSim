@@ -286,6 +286,15 @@ migriert Format-11-Sessions ohne erfundene Produktion oder Reparatur. Build, 6/6
 Weltkartentests und 326/326 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
 WK5-M7 – Logistikoberfläche und deterministischer Planer.
 
+**WK5-M7 abgeschlossen 2026-11-09 – Logistikoberfläche und deterministischer Planer:** Politik, Militär und
+Logistik sind links senkrecht angeordnet; Versorgung, Logistikrouten, Kapazität, Standorte und Störungen stehen
+als reine View-Overlays rechts. Auswahltexte zeigen Bestand, Bedarf, Aufträge und Buchungen. Der
+deterministische Planer bewertet Liefer-, Produktions- und Reparaturkandidaten, persistiert seine Faktoren und
+Ablehnungsgründe und führt Entscheidungen ausschließlich über die bestehenden autorisierten Befehle aus.
+Format 13 migriert Format-12-Sessions ohne erfundene KI-Entscheidungen. Build, 7/7 WK5-Tests, 47/47
+Weltkartentests und 327/327 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M8 – Regionaler Logistik-Slice.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

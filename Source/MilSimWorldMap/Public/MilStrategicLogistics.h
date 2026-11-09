@@ -99,6 +99,15 @@ enum class EMilStrategicRestorationTaskStatus : uint8
 	Cancelled
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicLogisticsAIDecisionType : uint8
+{
+	NoAction,
+	SupplyOrder,
+	ProductionOrder,
+	RestorationTask
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicResourceAmount
 {
@@ -569,6 +578,44 @@ struct MILSIMWORLDMAP_API FMilStrategicRestorationTask
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsAIFactor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicLogisticsAIDecision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicLogisticsAIDecisionType Type = EMilStrategicLogisticsAIDecisionType::NoAction;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName DemandId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SourceStockpileId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName DestinationFormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ResourceId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int64 Quantity = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SiteId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RecipeId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName InfrastructureObjectId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bTransportLink = true;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double TargetCapacityFactor = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Score = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicLogisticsAIFactor> Factors;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bExecutable = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bExecuted = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime PlannedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Explanation;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString FailureReason;
 };
 
 USTRUCT(BlueprintType)

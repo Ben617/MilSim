@@ -42,11 +42,18 @@ public:
 	void SetAccessVisible(bool bVisible) { bShowAccess = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetTensionVisible(bool bVisible) { bShowTension = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetFormationsVisible(bool bVisible) { bShowFormations = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetSupplyVisible(bool bVisible) { bShowSupply = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetLogisticsRoutesVisible(bool bVisible) { bShowLogisticsRoutes = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetCapacityVisible(bool bVisible) { bShowCapacity = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetLogisticsSitesVisible(bool bVisible) { bShowLogisticsSites = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetLogisticsDisruptionsVisible(bool bVisible) { bShowLogisticsDisruptions = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
 	bool FocusFormation(FName Id);
 	void SetSessionData(const FMilWorldMapSession& Session);
 	void SetPoliticalData(const FMilStrategicForcePackage& Forces,
+		const FMilWorldMapSession& Session, FName SelectedActorId);
+	void SetLogisticsData(const FMilStrategicLogisticsPackage& Logistics,
 		const FMilWorldMapSession& Session, FName SelectedActorId);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
@@ -61,6 +68,11 @@ public:
 	bool IsAccessVisible() const { return bShowAccess; }
 	bool IsTensionVisible() const { return bShowTension; }
 	bool AreFormationsVisible() const { return bShowFormations; }
+	bool IsSupplyVisible() const { return bShowSupply; }
+	bool AreLogisticsRoutesVisible() const { return bShowLogisticsRoutes; }
+	bool IsCapacityVisible() const { return bShowCapacity; }
+	bool AreLogisticsSitesVisible() const { return bShowLogisticsSites; }
+	bool AreLogisticsDisruptionsVisible() const { return bShowLogisticsDisruptions; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
@@ -77,6 +89,13 @@ private:
 	TArray<FMilInfrastructureStatus> InfrastructureStates;
 	TArray<FMilDiplomaticRelationState> DiplomaticRelations;
 	TArray<FMilDiplomaticAgreementState> DiplomaticAgreements;
+	TArray<FMilStrategicFormationSupplyState> FormationSupplyStates;
+	TArray<FMilStrategicShipmentState> Shipments;
+	TArray<FMilStrategicCapacityReservation> CapacityReservations;
+	TArray<FMilStrategicLogisticsSiteDefinition> LogisticsSites;
+	TArray<FMilStrategicProductionOrder> ProductionOrders;
+	TArray<FMilStrategicRestorationTask> RestorationTasks;
+	TArray<FMilStrategicLogisticsDisruption> LogisticsDisruptions;
 	TMap<FName, FName> ActorByStateId;
 	FName SelectedPoliticalActorId;
 	bool bPanning = false;
@@ -94,6 +113,11 @@ private:
 	bool bShowAccess = false;
 	bool bShowTension = false;
 	bool bShowFormations = true;
+	bool bShowSupply = false;
+	bool bShowLogisticsRoutes = false;
+	bool bShowCapacity = false;
+	bool bShowLogisticsSites = false;
+	bool bShowLogisticsDisruptions = false;
 };
 
 struct MILSIMWORLDMAP_API FMilWorldMapWorkspaceLayout
@@ -154,8 +178,11 @@ private:
 	void SelectParentFormation();
 	void SelectFirstChildFormation();
 	void RunTechnicalController();
+	void RunLogisticsPlanner();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;
+	FString LogisticsSelectionText() const;
+	FString LogisticsAIText() const;
 	FString SessionFilePath() const;
 };

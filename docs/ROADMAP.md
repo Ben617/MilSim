@@ -290,6 +290,12 @@ Standorte führen begrenzte, vollständig bilanzierte Produktionsrezepte aus. Ma
 pausieren bei Mangel und stellen Infrastrukturkapazität stündlich über dieselbe geprüfte Befehlsgrenze wieder
 her. Als Nächstes folgt WK5-M7 „Logistikoberfläche und deterministischer Planer“.
 
+**Umsetzung 2026-11-09:** WK5-M7 „Logistikoberfläche und deterministischer Planer“ ist abgeschlossen. Politik,
+Militär und Logistik stehen links senkrecht; fünf neue Logistikoverlays stehen rechts. Der erklärbare Planer
+bewertet Lieferung, Produktion und Infrastrukturreparatur deterministisch, persistiert Faktoren und
+Ablehnungsgründe und nutzt dieselben autorisierten Befehlsgrenzen wie Spieleraktionen. Als Nächstes folgt
+WK5-M8 „Regionaler Logistik-Slice“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

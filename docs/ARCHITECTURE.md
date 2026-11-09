@@ -230,6 +230,14 @@ Transaktionstyp `Production`, sodass der Bilanzvalidator keine Gratisressource m
 verbraucht die statisch definierten Reparaturmaterialien, bevor `SetInfrastructureCondition` die Kapazität
 erhöht. Sessionformat 12 erhält M5-Zustände und erzeugt keine Aufträge rückwirkend.
 
+WK5-M7: `PlanLogisticsAIDecision` ist eine reine, deterministische Planung über Session und vier statische
+Pakete. Liefer-, Produktions- und Reparaturkandidaten tragen benannte Wertungsfaktoren und werden nach
+Ausführbarkeit, Wert und stabiler Kennung sortiert. `RunLogisticsAI` persistiert jede Entscheidung und ruft für
+die Ausführung ausschließlich `CreateSupplyOrder`, `CreateProductionOrder` oder `CreateRestorationTask` auf.
+Der sechs-stündige Planzeitpunkt liegt je Akteur im Sessionzustand; Format 13 erfindet bei der Migration keine
+Entscheidung. Slate kopiert nur View-Daten: Politik, Militär und Logistik stehen links, sämtliche Kartenoverlays
+rechts. Overlay-Schalter und Auswahltexte besitzen keine eigene Simulationsautorität.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 
