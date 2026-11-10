@@ -319,6 +319,100 @@ bool FMilBuildIntegrationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Pioniere bringen ihr Baumaterial selbst (Entscheidung des Benutzers 2026-11-09).
+// Vorher fuhr die Pioniergruppe den Truppentransport-Lkw (0 m^3, kein zugelassenes Gut): wer im Menue nur
+// Pioniere kaufte, bekam kein Bauwerk mit Materialbedarf ueber 0 % hinaus. Der Test stellt genau diese Lage
+// her - eine Pioniergruppe, kein Depot, kein Nachschub-Lkw - und verlangt eine fertige Sandsackstellung.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilEngineerTruckIntegrationTest, "MilSim.Game.Integration.EngineerTruck",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilEngineerTruckIntegrationTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Material = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"));
+		const UMilStructureDefinition* SandbagDef = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Sandbag")));
+		const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_PiGrp.DA_Org_PiGrp"));
+		if (!TestNotNull(TEXT("Sandsack-Definition"), SandbagDef) || !TestNotNull(TEXT("Pioniergruppe"), Template))
+		{
+			return true;
+		}
+		TestTrue(TEXT("Sandsackstellung kostet Material (sonst prueft der Test nichts)"), SandbagDef->BuildMaterial > 0.f);
+
+		const int32 VehiclesBefore = Vehicles->GetStore().Num();
+		const FMilOrgId Group = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, FVector(-3000.f, 5000.f, 0.f)), 250.f);
+		Simulation->RunStepsImmediately(2);
+		TArray<FMilUnitId> Pioneers;
+		Orgs->GetModel().CollectUnitsRecursive(Group, Pioneers);
+		if (!TestEqual(TEXT("Die Gruppe bringt genau ein Fahrzeug"), Vehicles->GetStore().Num(), VehiclesBefore + 1))
+		{
+			return true;
+		}
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		const int32 TruckIndex = VehiclesBefore;
+		TestEqual(TEXT("und zwar den Pionier-Lkw"), VStore.GetDefinitions()[TruckIndex]->GetName(), FString(TEXT("DA_Vehicle_EngineerTruck")));
+		const float Before = VStore.GetRuntimes()[TruckIndex].Cargo.Get(Material);
+		TestTrue(FString::Printf(TEXT("Pionier-Lkw fuehrt Baumaterial (%.0f)"), Before), Before >= SandbagDef->BuildMaterial);
+
+		// Bauplatz 10 m neben dem Lkw: innerhalb von MaterialRange, aber kein Depot und kein Nachschub-Lkw
+		const FVector Site = VStore.GetTransforms()[TruckIndex].Location + FVector(0.f, 1000.f, 0.f);
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Blue;
+		Request.CommandType = MilSimTags::Command_Build;
+		Request.ParameterTag = SandbagDef->StructureType;
+		Request.Units = Pioneers;
+		Request.TargetLocation = Site;
+		const int32 StructuresBefore = Engineering->GetStructures().Num();
+		TestTrue(TEXT("Bauen angenommen"), Commands->SubmitRequest(Request).IsAccepted());
+		Simulation->RunStepsImmediately(1);
+		if (!TestEqual(TEXT("Eine Baustelle"), Engineering->GetStructures().Num(), StructuresBefore + 1))
+		{
+			return true;
+		}
+		const int32 Index = StructuresBefore;
+		int32 Steps = 0;
+		bool bEverShort = false;
+		TArray<FMilBuildSite> Sites;
+		for (; Steps < 4000 && Engineering->IsUnderConstruction(Index); ++Steps)
+		{
+			Simulation->RunStepsImmediately(1);
+			Engineering->GetBuildSites(Sites, Blue);
+			for (const FMilBuildSite& S : Sites)
+			{
+				bEverShort |= S.Structure == Index && S.bMaterialShort;
+			}
+		}
+		TestEqual(TEXT("Sandsackstellung fertig - ohne Depot, ohne Nachschub-Lkw"), Engineering->GetStructures()[Index].BuildProgress, 1.f, 0.001f);
+		TestFalse(TEXT("Die Leiste stand nie auf 'Baumaterial fehlt'"), bEverShort);
+		TestEqual(TEXT("Material kam aus dem Pionier-Lkw"), VStore.GetRuntimes()[TruckIndex].Cargo.Get(Material),
+			Before - SandbagDef->BuildMaterial, 0.01f);
+		AddInfo(FString::Printf(TEXT("Sandsackstellung nach %.0f s, Lkw %.0f -> %.0f Einheiten"), Steps / 20.f, Before,
+			VStore.GetRuntimes()[TruckIndex].Cargo.Get(Material)));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 // Z-M1: Bauplatzpruefung der Bauvorschau (frei gueltig, Ueberlappung und ausserhalb des Gelaendes ungueltig) und Bauen mit Ausrichtung
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBuildPlacementIntegrationTest, "MilSim.Game.Integration.BuildPlacement",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

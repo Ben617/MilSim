@@ -259,7 +259,8 @@ SURF_TRACK = [("Road", 1.0, 1.0, 1.0), ("Terrain", 0.85, 1.3, 1.1), ("Forest", 0
 
 def vehicle(name, display, role, dims, speed, cruise, seats, protection="None", armor=(0, 0, 0, 0), tracked=False, caps=(),
             stations=(), weight=5.0, fuel=(150.0, 0.3), noise=(30000.0, 80000.0), sight=100000.0, smoke=0, setup=0.0,
-            mast=0.0, surfaces=None, cargo_kg=0.0, accel=None, turn=None, conceal=1.0):
+            mast=0.0, surfaces=None, cargo_kg=0.0, accel=None, turn=None, conceal=1.0,
+            cargo_m3=0.0, cargo_allowed=(), cargo_load=()):
     v = get_or_create(DATA_ROOT + "/Vehicles", name, unreal.MilVehicleDefinition)
     v.set_editor_property("display_name", unreal.Text(display + " (Platzhalter)"))
     v.set_editor_property("category", unreal.MilVehicleCategory.LAND)
@@ -330,8 +331,29 @@ def vehicle(name, display, role, dims, speed, cruise, seats, protection="None", 
     v.set_editor_property("smoke_launcher_salvos", smoke)
     v.set_editor_property("weapon_stations", list(stations))
     if cargo_kg > 0.0:
+        # Den VORHANDENEN Laderaum weiterverwenden und nur ergaenzen (Lehre vom 2026-11-05: ein neu
+        # angelegter Laderaum loescht, was andere Inhaltsskripte dort eingetragen haben).
         c = v.get_editor_property("cargo")
         c.set_editor_property("capacity_kg", cargo_kg)
+        if cargo_m3 > 0.0:
+            c.set_editor_property("capacity_m3", cargo_m3)
+        if cargo_allowed:
+            allowed = c.get_editor_property("allowed_supplies")
+            for tag_name in cargo_allowed:
+                result = unreal.GameplayTagLibrary.add_gameplay_tag(allowed, make_tag(tag_name))
+                if result is not None:
+                    allowed = result
+            c.set_editor_property("allowed_supplies", allowed)
+        if cargo_load:
+            own = set(t for t, _ in cargo_load)
+            items = [i for i in c.get_editor_property("initial_cargo")
+                     if str(unreal.GameplayTagLibrary.get_tag_name(i.get_editor_property("supply"))) not in own]
+            for tag_name, amount in cargo_load:
+                entry = unreal.MilInventoryItem()
+                entry.set_editor_property("supply", make_tag(tag_name))
+                entry.set_editor_property("amount", float(amount))
+                items.append(entry)
+            c.set_editor_property("initial_cargo", items)
         v.set_editor_property("cargo", c)
     save(v)
     return v
@@ -474,6 +496,20 @@ def create_vehicles(w):
     vehicle("DA_Vehicle_Truck", "Lkw Truppentransport", "Truck", (850, 250, 320), 2400, 1100,
             [("Fahrer", D, -1, False), ("Beifahrer", C, -1, False)] + passengers(12), caps=["Tow"], weight=10.0,
             fuel=(300.0, 0.4), cargo_kg=2000.0)
+    # Pionier-Lkw (Entscheidung des Benutzers 2026-11-09): die Pioniere bringen ihr Baumaterial selbst.
+    # Vorher fuhr die Pioniergruppe den Truppentransport-Lkw - 0 m^3, kein zugelassenes Gut. Wer im
+    # Menue Pioniere kaufte, konnte nichts bauen, was Material kostet, ohne zusaetzlich eine
+    # Logistikkompanie mitzunehmen. Ein EIGENES Fahrzeug und nicht der Truppentransport-Lkw selbst,
+    # weil den auch Aufklaerung und Radar fahren - die sollen kein Baumaterial tragen.
+    # 60 Einheiten = 1500 kg / 3 m^3 von 2500 kg / 10 m^3: reicht fuer einen Bunker (40) und fuenf
+    # Sandsackstellungen. Sprengmittel und Minen sind ZUGELASSEN (am Depot ladbar), aber nicht
+    # geladen: geladene Minen wuerden die Pionier-KI ueberall Minenfelder legen lassen.
+    vehicle("DA_Vehicle_EngineerTruck", "Pionier-Lkw", "Truck", (850, 250, 320), 2400, 1100,
+            [("Fahrer", D, -1, False), ("Beifahrer", C, -1, False)] + passengers(12), caps=["Tow"], weight=10.0,
+            fuel=(300.0, 0.4), cargo_kg=2500.0, cargo_m3=10.0,
+            cargo_allowed=["MilSim.Supply.BuildMaterial", "MilSim.Supply.Explosives",
+                           "MilSim.Supply.Mines.AntiTank", "MilSim.Supply.Mines.AntiPersonnel"],
+            cargo_load=[("MilSim.Supply.BuildMaterial", 60)])
     vehicle("DA_Vehicle_CommandTruck", "Kommando-Lkw", "Command", (850, 250, 330), 2400, 1100,
             [("Fahrer", D, -1, False), ("Kommandant", C, -1, False)] + passengers(3),
             protection="Light", armor=(10, 10, 5, 5), caps=["CommandPost", "Tow"], weight=12.0, setup=60.0)
