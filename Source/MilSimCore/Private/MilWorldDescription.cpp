@@ -227,6 +227,23 @@ bool UMilWorldDescription::Validate(TArray<FString>& OutProblems) const
 			OutProblems.Add(FString::Printf(TEXT("Bauwerk %d steht im Wasser"), s));
 		}
 	}
+	// Depots (W-M10): innerhalb der Karte, nicht im Wasser, einer der beiden Seiten zugeordnet
+	for (int32 d = 0; d < Depots.Num(); ++d)
+	{
+		if (Depots[d].Side != 0 && Depots[d].Side != 1)
+		{
+			OutProblems.Add(FString::Printf(TEXT("Depot %d gehoert keiner Seite"), d));
+		}
+		if (!Inside(Depots[d].Location))
+		{
+			OutProblems.Add(FString::Printf(TEXT("Depot %d liegt ausserhalb der Karte"), d));
+			continue;
+		}
+		if (WaterTag.IsValid() && SurfaceAt(FVector(Depots[d].Location.X, Depots[d].Location.Y, 0.f)) == WaterTag)
+		{
+			OutProblems.Add(FString::Printf(TEXT("Depot %d steht im Wasser"), d));
+		}
+	}
 	TSet<int32> Sides;
 	for (const FMilWorldZone& Zone : Zones)
 	{
@@ -967,6 +984,56 @@ void UMilWorldDescription::SetZone(int32 Side, FVector2D WorldCenter, FVector2D 
 		}
 	}
 	Zones.Add(Zone);
+}
+
+int32 UMilWorldDescription::AddDepot(int32 Side, FVector2D WorldLocation, const TArray<FMilInventoryItem>& Stock, float Radius)
+{
+	const float UseRadius = FMath::Max(Radius, 100.f);
+	// Versetzen statt verdoppeln (s. Kopfdatei)
+	for (int32 d = 0; d < Depots.Num(); ++d)
+	{
+		if (Depots[d].Side == Side && FVector2D::Distance(Depots[d].Location, WorldLocation) <= Depots[d].Radius)
+		{
+			Depots[d].Location = WorldLocation;
+			Depots[d].Radius = UseRadius;
+			Depots[d].Stock = Stock;
+			return d;
+		}
+	}
+	FMilWorldDepot& Depot = Depots.AddDefaulted_GetRef();
+	Depot.Side = Side;
+	Depot.Location = WorldLocation;
+	Depot.Radius = UseRadius;
+	Depot.Stock = Stock;
+	// Namen zaehlen je Seite, damit Meldungen ("Depot Blau 2 eingenommen") eindeutig sind
+	int32 Number = 0;
+	for (const FMilWorldDepot& Other : Depots)
+	{
+		Number += Other.Side == Side ? 1 : 0;
+	}
+	Depot.DisplayName = FText::FromString(FString::Printf(TEXT("Depot %s %d"), Side == 0 ? TEXT("Blau") : TEXT("Rot"), Number));
+	return Depots.Num() - 1;
+}
+
+bool UMilWorldDescription::RemoveDepotAt(FVector2D WorldLocation, float Tolerance)
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = Tolerance;
+	for (int32 d = 0; d < Depots.Num(); ++d)
+	{
+		const double Distance = FVector2D::Distance(Depots[d].Location, WorldLocation);
+		if (Distance <= BestDistance)
+		{
+			BestDistance = Distance;
+			Best = d;
+		}
+	}
+	if (Best == INDEX_NONE)
+	{
+		return false;
+	}
+	Depots.RemoveAt(Best);
+	return true;
 }
 
 void UMilWorldDescription::ClearZones()

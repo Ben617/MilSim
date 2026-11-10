@@ -6,6 +6,8 @@
 #include "MilSimLog.h"
 #include "MilStructure.h"
 #include "MilStructureActor.h"
+#include "MilDepotActor.h"
+#include "MilScenarioSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "MilGridPath.h"
@@ -64,6 +66,14 @@ void UMilWorldSubsystem::Clear()
 			Structure->Destroy();
 		}
 	}
+	for (const TWeakObjectPtr<AMilDepotActor>& Depot : Depots)
+	{
+		if (Depot.IsValid())
+		{
+			Depot->Destroy();
+		}
+	}
+	Depots.Reset();
 	for (const TWeakObjectPtr<AMilSurfaceVolume>& Volume : WaterVolumes)
 	{
 		if (Volume.IsValid())
@@ -191,6 +201,40 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		Actor->Definition = Definition;
 		Actor->FinishSpawning(Where);
 		Structures.Add(Actor);
+	}
+
+	// Depots (W-M10): auf dem Gelaende. Aufgeschoben erzeugen wie die Bauwerke - AMilDepotActor meldet sich
+	// in BeginPlay bei der Logistik an und braucht Fraktion und Bestand dafuer VORHER.
+	// Die Fraktion kommt aus der Aufstellung (Seite 0/1); ohne Aufstellung (Tests, Editorvorschau) gilt die
+	// uebliche Zuordnung Blau/Rot.
+	{
+		const UMilScenarioSubsystem* Scenario = World->GetSubsystem<UMilScenarioSubsystem>();
+		static const FGameplayTag DefaultFactions[2] = {
+			FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false),
+			FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"), false) };
+		for (const FMilWorldDepot& Entry : InDescription->Depots)
+		{
+			if (Entry.Side != 0 && Entry.Side != 1)
+			{
+				UE_LOG(LogMilSim, Warning, TEXT("Weltbauer: Depot ohne Seite uebersprungen"));
+				continue;
+			}
+			const FVector Ground(Entry.Location.X, Entry.Location.Y, GetHeightAt(FVector(Entry.Location.X, Entry.Location.Y, 0.f)));
+			const FTransform Where(FRotator::ZeroRotator, Ground + FVector(0.f, 0.f, 75.f));
+			AMilDepotActor* Actor = World->SpawnActorDeferred<AMilDepotActor>(AMilDepotActor::StaticClass(), Where);
+			if (!Actor)
+			{
+				continue;
+			}
+			const bool bFromSetup = Scenario && Scenario->GetSetup().Sides.IsValidIndex(Entry.Side)
+				&& Scenario->GetSetup().Sides[Entry.Side].Faction.IsValid();
+			Actor->Faction = bFromSetup ? Scenario->GetSetup().Sides[Entry.Side].Faction : DefaultFactions[Entry.Side];
+			Actor->DepotName = Entry.DisplayName.IsEmpty() ? FString(TEXT("Depot")) : Entry.DisplayName.ToString();
+			Actor->Radius = Entry.Radius;
+			Actor->StartStock = Entry.Stock;
+			Actor->FinishSpawning(Where);
+			Depots.Add(Actor);
+		}
 	}
 	// Grosse Karte (W-M3): Navmesh nur um die Rufer. Das gilt seit dem Spieltest-Befund S3-4 auch fuer grosse
 	// Welten **ohne** Gelaende-Streaming: Es haengt an der Flaeche, nicht daran, wie das Gelaende geladen wird.

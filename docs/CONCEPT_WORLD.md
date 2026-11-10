@@ -449,6 +449,23 @@ genau die Werkzeuge aus W-M4:
 bearbeitete Welt besteht die Prüfung, die Vorschau zeigt die Änderung) und `MilSim.Game.Integration.WorldEdited`
 (eine im Menü bearbeitete Welt wird im Gefecht gebaut, die zusätzliche Straße steht in der Welt).
 
+### Nachtrag W-M10: Depot-Werkzeug (2026-11-09)
+
+Der Karteneditor konnte Gelaende, Wege, Orte, Raeume und Ziele setzen, aber **keinen Nachschub**. Ein dort
+gebautes Gefecht hatte Munition, Kraftstoff und Baumaterial nur in den Fahrzeugen der Kraeftewahl. Jetzt:
+
+- **Werkzeuge** "Depot Blau", "Depot Rot" (ein Klick setzt; ein Klick in den Ladebereich eines vorhandenen
+  Depots derselben Seite versetzt es) und "Depot weg" (entfernt das naechste im Umkreis von 60 m).
+- **Beschreibung:** `UMilWorldDescription::Depots` (`FMilWorldDepot`: Seite 0/1 wie beim Aufstellungsraum,
+  Ort, Ladebereich 30 m, Name, Bestand). Die Seite wird erst beim Bauen zur Fraktion der Aufstellung.
+- **Bestand** aus `UMilSimSettings::EditorDepotStock` - Daten, kein Code.
+- **Pruefen** beanstandet Depots im Wasser, ausserhalb der Karte und ohne Seite.
+- **Weltbauer** erzeugt `AMilDepotActor` aufgeschoben (Fraktion und Bestand muessen vor `BeginPlay` stehen,
+  dort meldet sich das Depot bei der Logistik an) und raeumt sie beim Neubau wieder ab.
+
+Bewusst nicht enthalten: Bestand je Depot im Menue einstellen (heute ein Standardbestand fuer alle),
+Depots im Generator (er setzt keine), Fahrzeuge oder Einheiten im Editor setzen.
+
 ### Stand des Kapitels
 
 Umgesetzt: Weltbeschreibung und Weltbauer, Relief in der Simulation, große Karte mit Streaming und Fernwegplanung,

@@ -122,6 +122,45 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Baumaterial im Gefecht aus dem Karteneditor: Pionier-Lkw und Depot-Werkzeug (2026-11-09)
+
+Frage des Benutzers: wie bekommt man in einem Gefecht aus dem **Karteneditor im Spielmenue** Baumaterial?
+Antwort bis dahin: nur ueber eine Logistikkompanie. Der Editor konnte kein Depot setzen, und Pionierzug,
+-kompanie und -bataillon fuhren den Truppentransport-Lkw - **0 m^3 Laderaum, kein zugelassenes Gut**. Wer
+Pioniere kaufte, konnte nichts bauen, was Material kostet. Beides behoben ("mach beides").
+
+**A - Pioniere bringen ihr Material selbst.** Neues Fahrzeug `DA_Vehicle_EngineerTruck` (Pionier-Lkw: Kopie
+des Truppentransport-Lkw mit 2500 kg / 10 m^3; zugelassen Baumaterial, Sprengmittel, Panzer- und
+Schuetzenminen; **geladen 60 Einheiten Baumaterial**). Die Pioniergruppe `DA_Org_PiGrp` faehrt ihn; PiZg (3),
+PiKp (6) und PiBtl (12) bestehen aus Pioniergruppen und erben ihn. Ein eigenes Fahrzeug und nicht der
+Truppentransport-Lkw selbst, weil den auch Aufklaerung und Radar fahren. Minen sind zugelassen, aber nicht
+geladen - geladene Minen liessen die Pionier-KI ueberall Minenfelder legen. Gezielt angelegt ueber
+`Scripts/Python/add_engineer_truck.py` (zwei Assets) statt die Inhaltsskripte neu laufen zu lassen; dieselben
+Werte stehen in `create_land_content.py` und `Scripts/Data/organizations.json`.
+Test `MilSim.Game.Integration.EngineerTruck`: eine Pioniergruppe allein, kein Depot, kein Nachschub-Lkw -
+Sandsackstellung fertig in 21 s, Lkw 60 -> 56 Einheiten, Leiste nie auf "Baumaterial fehlt".
+
+**B - Depot-Werkzeug im Karteneditor (W-M10).** Drei neue Knoepfe: **Depot Blau, Depot Rot, Depot weg**.
+`FMilWorldDepot` (Seite, Ort, Ladebereich, Name, Bestand) in der Weltbeschreibung; `AddDepot` versetzt ein
+Depot derselben Seite, wenn man in seinen Ladebereich klickt, statt ein zweites daneben zu stellen (der Editor
+kennt kein Rueckgaengig). Pruefung beanstandet Depots im Wasser, ausserhalb der Karte und ohne Seite; das
+Vorschaubild zeigt sie in der Farbe der Seite. Der Weltbauer erzeugt daraus `AMilDepotActor` auf
+Gelaendehoehe, die Fraktion kommt aus der Aufstellung. Der Startbestand steht in den Einstellungen
+(`EditorDepotStock` in `DefaultGame.ini`: Munition, Kraftstoff, Ersatzteile, **600 Einheiten Baumaterial**) -
+keine Gueterart ist im Menue fest verdrahtet. Speichern/Laden: die bearbeitete Welt wandert ohnehin gepackt in
+den Spielstand, der Depotzustand ueber die Logistik.
+Tests `MilSim.Core.World.Depot` (setzen, versetzen, zweite Seite, Vorschaubild, Pruefung, entfernen) und
+`MilSim.Game.Integration.WorldDepot` (zwei Depots gebaut, Seite wird Fraktion, Bestand kommt an, und ein
+Pioniertrupp **ohne Fahrzeug** baut am Depot eine Sandsackstellung: 33 s, Depot 600 -> 596).
+
+**Beobachtung, nicht untersucht:** In einer frueheren Fassung des Tests stand ein Pioniertrupp 60 s lang
+allein an einem Depot abseits der eigenen Kraefte und war danach 100 bis 170 m weit weg. Vermutlich hat die
+Fuehrungs-KI der eigenen Seite ueber ihn verfuegt. Der Test stellt den Trupp jetzt erst unmittelbar vor dem
+Baubefehl auf; ob ein untaetiger Trupp des Spielers so wandern darf, ist eine offene Frage fuer den Spieltest.
+
+**Sichttest offen:** Karteneditor -> Welt erzeugen -> "Depot Blau" in den eigenen Aufstellungsraum klicken ->
+Weiter: Kraefte -> Gefecht. Am Depot muss sich mit jedem Pioniertrupp ein Bunker bauen lassen.
+
 ### Baumaterial gab es nirgends (Fund und Behebung, 2026-11-05)
 
 Beim Bau der Fortschrittsleiste fragte der Benutzer, woher man Baumaterial bekommt. Antwort: **nirgends.**

@@ -125,7 +125,8 @@ private:
 	FString SaveName = TEXT("Meine Aufstellung");
 
 	// Karteneditor (W-M9)
-	enum class ETool : uint8 { None, Road, Settlement, Forest, Flatten, ZoneBlue, ZoneRed, Objective, Crossing };
+	enum class ETool : uint8 { None, Road, Settlement, Forest, Flatten, ZoneBlue, ZoneRed, Objective, Crossing,
+		DepotBlue, DepotRed, DepotRemove };
 	ETool Tool = ETool::None;
 	TArray<FVector2D> ToolPoints;		// Punkte des laufenden Zuges (Strasse) bzw. Anfang eines Rechtecks
 	bool bEditorDragging = false;

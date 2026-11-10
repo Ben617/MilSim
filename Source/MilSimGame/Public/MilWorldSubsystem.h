@@ -92,6 +92,7 @@ public:
 	AMilTerrainActor* GetTerrain() const { return Terrain.Get(); }
 	int32 NumBuiltRoads() const { return Roads.Num(); }
 	int32 NumBuiltStructures() const { return Structures.Num(); }
+	int32 NumBuiltDepots() const { return Depots.Num(); }
 
 	// Kantenlaenge einer Zelle der Fernwegplanung (200 m, Gefechtsbreite eines Zuges)
 	static constexpr float CoarseCellSize = 20000.f;
@@ -109,6 +110,7 @@ private:
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
 	TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
+	TArray<TWeakObjectPtr<class AMilDepotActor>> Depots;
 	TArray<TWeakObjectPtr<class AMilSurfaceVolume>> WaterVolumes;	// sperren das Wasser fuer die Wegsuche
 
 	// Aus der Flaechenkarte Sperrquader ueber den Wasserflaechen bauen (zusammengefasste Rechtecke)

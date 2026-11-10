@@ -10,6 +10,8 @@
 #include "MilRoomFire.h"
 #include "MilSmoke.h"
 #include "MilAir.h"
+#include "MilSupply.h"
+
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -271,6 +273,11 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TSoftObjectPtr<class UMilStructureDefinition> GeneratorFord;
+
+	// Karteneditor (W-M10): Startbestand eines Depots, das mit dem Depot-Werkzeug gesetzt wird.
+	// Daten statt Code, damit keine Gueterart im Menue fest verdrahtet ist.
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TArray<FMilInventoryItem> EditorDepotStock;
 
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TSoftObjectPtr<class UMilStructureDefinition> GeneratorHedge;

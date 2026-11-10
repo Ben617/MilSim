@@ -458,6 +458,28 @@ void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 			EditorInfo = TEXT("Furt gesetzt");
 		}
 		break;
+	case ETool::DepotBlue:
+	case ETool::DepotRed:
+	{
+		// W-M10: Depot mit dem Standardbestand aus den Einstellungen. Ein Klick in den Ladebereich eines
+		// vorhandenen Depots derselben Seite versetzt es (AddDepot), statt ein zweites daneben zu stellen.
+		const int32 Side = Tool == ETool::DepotBlue ? 0 : 1;
+		const int32 Before = World->Depots.Num();
+		const int32 Index = World->AddDepot(Side, At, Settings->EditorDepotStock, 3000.f);
+		float BuildMaterial = 0.f;
+		static const FGameplayTag Material = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"), false);
+		for (const FMilInventoryItem& Item : World->Depots[Index].Stock)
+		{
+			BuildMaterial += Item.Supply == Material ? Item.Amount : 0.f;
+		}
+		EditorInfo = FString::Printf(TEXT("%s %s (%d Gueterarten, %.0f Einheiten Baumaterial, Ladebereich 30 m)"),
+			*World->Depots[Index].DisplayName.ToString(), World->Depots.Num() > Before ? TEXT("gesetzt") : TEXT("versetzt"),
+			World->Depots[Index].Stock.Num(), BuildMaterial);
+		break;
+	}
+	case ETool::DepotRemove:
+		EditorInfo = World->RemoveDepotAt(At, 6000.f) ? TEXT("Depot entfernt") : TEXT("Dort steht kein Depot (Umkreis 60 m)");
+		break;
 	default:
 		EditorInfo = TEXT("Erst ein Werkzeug waehlen");
 		return;
@@ -649,8 +671,10 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
 				TEXT("Welt erzeugen, dann mit den Werkzeugen veraendern. Wald und Einebnen malen beim Ziehen; eine Strasse "
 					"entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; Aufstellungsraeume und Ziele "
-					"zieht man als Rechteck auf, das Mausrad dreht sie. Norden ist oben. Die Aenderungen gelten fuer das "
-					"naechste Gefecht; gespeichert werden sie nicht.")))
+					"zieht man als Rechteck auf, das Mausrad dreht sie. Ein Depot (Klick) bringt Munition, Kraftstoff und "
+					"Baumaterial ins Gefecht - gebaut wird mit Material nur im Umkreis eines Depots oder neben einem "
+					"beladenen Lkw. Norden ist oben. Die Aenderungen gelten fuer das naechste Gefecht; gespeichert "
+					"werden sie nicht.")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
@@ -664,6 +688,9 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Blau"), ETool::ZoneBlue)]
 			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Rot"), ETool::ZoneRed)]
 			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Ziel"), ETool::Objective)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot Blau"), ETool::DepotBlue)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot Rot"), ETool::DepotRed)]
+			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot weg"), ETool::DepotRemove)]
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[

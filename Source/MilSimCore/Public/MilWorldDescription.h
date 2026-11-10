@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilSupply.h"
 #include "MilWorldDescription.generated.h"
 
 // Weltbeschreibung (Kapitel W, W-M1): Eine Karte als reine Daten - Hoehenfeld, Flaechenkarte (Untergrund je Zelle),
@@ -145,6 +146,34 @@ struct MILSIMCORE_API FMilWorldZone
 	bool IsDeployment() const { return Side >= 0; }
 };
 
+// Depot (W-M10, Wunsch des Benutzers 2026-11-09): Nachschublager einer Seite mit Startbestand.
+// Der Weltbauer macht daraus einen AMilDepotActor. Ohne das hatte ein im Karteneditor gebautes Gefecht
+// keine Quelle fuer Baumaterial, Munition oder Kraftstoff ausser den Fahrzeugen der Kraeftewahl.
+//
+// Die Seite ist wie beim Aufstellungsraum eine Zahl (0/1), keine Fraktion: welche Fraktion eine Seite
+// spielt, legt erst die Aufstellung fest.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldDepot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	int32 Side = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Location = FVector2D::ZeroVector;
+
+	// Ladebereich; aus ihm (plus Reichweite der Pioniere) wird auch Baumaterial entnommen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "100", Units = "Centimeters"))
+	float Radius = 3000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FText DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilInventoryItem> Stock;
+};
+
 UCLASS(BlueprintType)
 class MILSIMCORE_API UMilWorldDescription : public UPrimaryDataAsset
 {
@@ -174,6 +203,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	TArray<FMilWorldZone> Zones;
+
+	// Depots (W-M10)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldDepot> Depots;
 
 	// Grosse Karte (W-M3): Gelaende wird nur um die Einheiten herum als Netz mit Kollision aufgebaut, das Navmesh
 	// entsteht nur um Navigations-Rufer (Invoker). Fuer kleine Karten aus (alles auf einmal).
@@ -312,6 +345,16 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	void ClearZones();
+
+	// Depot setzen (W-M10). Liefert den Index in Depots. Ein Klick nahe einem vorhandenen Depot derselben
+	// Seite (innerhalb seines Radius) VERSETZT es, statt ein zweites daneben zu stellen - der Karteneditor
+	// kennt kein Rueckgaengig, also muss ein Fehlklick korrigierbar sein.
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 AddDepot(int32 Side, FVector2D WorldLocation, const TArray<FMilInventoryItem>& Stock, float Radius = 3000.f);
+
+	// Depot im Umkreis entfernen; liefert true, wenn eines dort stand
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	bool RemoveDepotAt(FVector2D WorldLocation, float Tolerance = 3000.f);
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 

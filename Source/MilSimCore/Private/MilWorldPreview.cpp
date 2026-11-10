@@ -124,6 +124,14 @@ namespace MilSim::WorldPreview
 		{
 			Plot(Structure.Location, FColor(60, 50, 44), 1);
 		}
+		// Depots (W-M10): dunkler Rahmen mit Kern in der Farbe der Seite - gross genug, um auf 640 Bildpunkten
+		// neben Gebaeuden (ein Punkt) aufzufallen
+		for (const FMilWorldDepot& Depot : World.Depots)
+		{
+			Plot(Depot.Location, FColor(20, 20, 20), 4);
+			Plot(Depot.Location, Depot.Side == 0 ? FColor(70, 110, 220) : FColor(210, 70, 60), 3);
+			Plot(Depot.Location, FColor(245, 245, 235), 1);
+		}
 		for (const FMilWorldZone& Zone : World.Zones)
 		{
 			const FColor Color = Zone.Side == 0 ? FColor(70, 110, 220) : Zone.Side == 1 ? FColor(210, 70, 60) : FColor(240, 210, 90);
