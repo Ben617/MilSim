@@ -115,13 +115,14 @@ namespace MilSim::Formation
 
 		void LayoutShape(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets);
 		bool LayoutOrderedSubunits(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, int32 FirstSubunit,
+			TConstArrayView<bool> Rear,
 			TArray<FVector2D>& OutOffsets);
 	}
 
 	void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets, TArray<float>* OutFacings,
-		int32 FirstSubunit)
+		int32 FirstSubunit, TConstArrayView<bool> Rear)
 	{
-		if (LayoutOrderedSubunits(Params, Elements, FirstSubunit, OutOffsets))
+		if (LayoutOrderedSubunits(Params, Elements, FirstSubunit, Rear, OutOffsets))
 		{
 			if (OutFacings)
 			{
@@ -141,7 +142,7 @@ namespace MilSim::Formation
 	// Verbaende nebeneinander: Unterverbaende in ihrer Reihenfolge nebeneinander, Fuehrung und eigene Soldaten
 	// dahinter in der Mitte. Liefert false, wenn die Form nicht passt (dann gilt die allgemeine Regel).
 	bool LayoutOrderedSubunits(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, int32 FirstSubunit,
-		TArray<FVector2D>& OutOffsets)
+		TConstArrayView<bool> Rear, TArray<FVector2D>& OutOffsets)
 	{
 		const int32 Num = Elements.Num();
 		if (!Params.bOrderedSubunits || Params.Shape != EMilFormationShape::Line || Params.bFlattenSubunits
@@ -152,6 +153,81 @@ namespace MilSim::Formation
 		OutOffsets.Reset(Num);
 		OutOffsets.SetNumZeroed(Num);
 		const float D = FMath::Max(Params.DepthSpacing, 200.f);
+
+		// Aufstellung in zwei Linien (Vorgabe des Benutzers 2026-11-09): vordere Linie in der Reihenfolge der
+		// Unterverbaende von links nach rechts, die hintere Linie geschlossen dahinter. Jeder Unterverband bleibt
+		// ein Block - sein Inneres legt er selbst fest, hier wird nur der Block als Ganzes gesetzt. Deshalb kann
+		// kein Zug auf zwei Linien verteilt werden.
+		if (Rear.Num() == Num && Rear.Contains(true))
+		{
+			TArray<int32, TInlineAllocator<16>> Front, Back;
+			for (int32 i = FirstSubunit; i < Num; ++i)
+			{
+				(Rear[i] ? Back : Front).Add(i);
+			}
+			if (!Front.IsEmpty())
+			{
+				auto PlaceRow = [&Elements, &OutOffsets](TConstArrayView<int32> Row, float X, float Gap)
+				{
+					float Total = 0.f;
+					for (const int32 i : Row)
+					{
+						Total += Elements[i].MaxY - Elements[i].MinY;
+					}
+					Total += FMath::Max(0, Row.Num() - 1) * Gap;
+					float RowCursor = -Total * 0.5f;
+					for (const int32 i : Row)
+					{
+						OutOffsets[i] = FVector2D(X, RowCursor - Elements[i].MinY);
+						RowCursor += Elements[i].MaxY - Elements[i].MinY + Gap;
+					}
+				};
+				// Vordere Linie: Abstand wie in der einen Linie, die Gefechtsbreite gilt fuer die vordere Linie
+				float FrontOwn = 0.f, FrontBack = 0.f, BackFront = 0.f;
+				for (const int32 i : Front)
+				{
+					FrontOwn += Elements[i].MaxY - Elements[i].MinY;
+					FrontBack = FMath::Min(FrontBack, Elements[i].MinX);
+				}
+				for (const int32 i : Back)
+				{
+					BackFront = FMath::Max(BackFront, Elements[i].MaxX);
+				}
+				float FrontGap = Params.Spacing;
+				if (Params.TargetWidth > 0.f && Front.Num() > 1)
+				{
+					FrontGap = FMath::Clamp((Params.TargetWidth - FrontOwn) / (Front.Num() - 1), Params.Spacing * 0.25f, Params.Spacing * 8.f);
+				}
+				PlaceRow(Front, 0.f, FrontGap);
+				// Eigene Soldaten (Gefechtsstand) wie bisher eine Tiefe hinter der vorderen Linie
+				for (int32 i = 1; i < FirstSubunit; ++i)
+				{
+					const float Side = ((i % 2 == 1) ? 1.f : -1.f) * Params.Spacing * 0.5f * FMath::CeilToFloat(i * 0.5f);
+					OutOffsets[i] = FVector2D(-D, Side);
+				}
+				if (FirstSubunit > 1)
+				{
+					FrontBack = FMath::Min(FrontBack, -D);
+				}
+				// Hintere Linie: ihre Vorderkante liegt einen Linienabstand hinter der Hinterkante der vorderen.
+				// Der Abstand ist mindestens der seitliche Abstand der Unterverbaende - sonst stuenden die Linien
+				// dichter hintereinander als die Zuege nebeneinander und waeren nicht als Linien zu erkennen.
+				const float LineGap = FMath::Max(D, Params.Spacing);
+				PlaceRow(Back, FrontBack - LineGap - BackFront, Params.Spacing);
+				// Das Fuehrungselement bleibt der Ursprung des Rahmens, auch wenn es hinten steht
+				if (FirstSubunit == 0)
+				{
+					const FVector2D Leader = OutOffsets[0];
+					for (FVector2D& Offset : OutOffsets)
+					{
+						Offset -= Leader;
+					}
+				}
+				ApplyFocus(Params, OutOffsets);
+				return true;
+			}
+		}
+
 		// Eigenbreite der Unterverbaende
 		float Own = 0.f;
 		for (int32 i = FirstSubunit; i < Num; ++i)
@@ -574,7 +650,18 @@ namespace MilSim::Formation
 				}
 				const bool bOrdered = OrgParams.bOrderedSubunits && FirstSubunit != INDEX_NONE && !OrgParams.bFlattenSubunits
 					&& OrgParams.Shape == EMilFormationShape::Line && Elements.Num() > 2;
-				LayoutElements(OrgParams, Extents, Offsets, &Facings, FirstSubunit);
+				// Aufstellung in zwei Linien: welche Elemente hinten stehen, kommt als Liste von Unterverbaenden
+				TArray<bool> Rear;
+				if (bOrdered && (!OrgParams.RearSubunits.IsEmpty() || OrgParams.bLeaderSubunitRear))
+				{
+					Rear.SetNumZeroed(Elements.Num());
+					for (int32 i = 0; i < Elements.Num(); ++i)
+					{
+						Rear[i] = Elements[i].Org.IsValid()
+							&& (OrgParams.RearSubunits.Contains(Elements[i].Org) || (i == 0 && OrgParams.bLeaderSubunitRear));
+					}
+				}
+				LayoutElements(OrgParams, Extents, Offsets, &Facings, FirstSubunit, Rear);
 				if (Poses && !bOrdered)
 				{
 					// Stellvertreter der Schuetzenreihe bleibt hinten (nicht nach Lage tauschen)
@@ -884,6 +971,69 @@ namespace MilSim::Formation
 			{
 				OutAssignments.Add({ Layout->Anchor, FMilUnitId(), FVector2D::ZeroVector });
 				Builder.EmitAssignments(Root, OutAssignments);
+			}
+		}
+	}
+
+	void SelectRearSubunits(const FMilSubunitLineRule& Rule, TConstArrayView<FGameplayTag> Branches,
+		const FGameplayTagContainer& CombatBranches, TArray<bool>& OutRear)
+	{
+		OutRear.Reset();
+		OutRear.SetNumZeroed(Branches.Num());
+		int32 FrontCount = 0;
+		for (int32 k = 0; k < Branches.Num(); ++k)
+		{
+			bool bRear = k < Rule.RearFirst;
+			bRear |= Rule.bRearNonCombat && !(Branches[k].IsValid() && CombatBranches.HasTag(Branches[k]));
+			// Die Grenze der vorderen Linie zaehlt nur, wer nicht schon aus anderem Grund hinten steht
+			bRear |= !bRear && Rule.MaxFront > 0 && FrontCount >= Rule.MaxFront;
+			OutRear[k] = bRear;
+			FrontCount += bRear ? 0 : 1;
+		}
+		if (FrontCount == 0)
+		{
+			// Niemand vorn (z. B. ein Verband nur aus Unterstuetzung): dann gibt es keine zweite Linie
+			for (bool& bRear : OutRear)
+			{
+				bRear = false;
+			}
+		}
+	}
+
+	void ComputeRearSubunits(const FMilOrganizationModel& Model, FMilOrgId Org, const FMilSubunitLineRule& Rule,
+		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear)
+	{
+		OutRear.Reset();
+		const FMilOrgNode* Node = Model.FindOrg(Org);
+		if (!Node)
+		{
+			return;
+		}
+		const FMilUnitId Anchor = FindAnchorUnit(Model, Org, IsAvailable);
+		TArray<FMilOrgId, TInlineAllocator<16>> Subunits;
+		TArray<FGameplayTag, TInlineAllocator<16>> Branches;
+		for (const FMilOrgId Child : Node->Children)
+		{
+			const FMilOrgNode* ChildNode = Model.FindOrg(Child);
+			if (!ChildNode || ChildNode->bIndependent)
+			{
+				continue;
+			}
+			const FMilUnitId ChildAnchor = FindAnchorUnit(Model, Child, IsAvailable);
+			if (!ChildAnchor.IsValid() || ChildAnchor == Anchor)
+			{
+				continue;	// leer, oder das Fuehrungselement: zaehlt nicht mit
+			}
+			Subunits.Add(Child);
+			Branches.Add(ChildNode->Branch);
+		}
+		TArray<bool> Rear;
+		SelectRearSubunits(Rule, Branches, CombatBranches, Rear);
+		for (int32 k = 0; k < Subunits.Num(); ++k)
+		{
+			if (Rear[k])
+			{
+				OutRear.Add(Subunits[k]);
 			}
 		}
 	}

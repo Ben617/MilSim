@@ -11,7 +11,7 @@
 #include "MilSmoke.h"
 #include "MilAir.h"
 #include "MilSupply.h"
-
+#include "MilFormationLayout.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -273,6 +273,15 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TSoftObjectPtr<class UMilStructureDefinition> GeneratorFord;
+
+	// Aufstellung in zwei Linien (Vorgabe des Benutzers 2026-11-09): je Ebene, wer vorn und wer dahinter steht.
+	// Ebene ohne Regel = eine Linie wie bisher.
+	UPROPERTY(Config, EditAnywhere, Category = "Formation")
+	TArray<FMilSubunitLineRule> DeploymentLineRules;
+
+	// Gattungen, die als Kampftruppen gelten (Regel bRearNonCombat)
+	UPROPERTY(Config, EditAnywhere, Category = "Formation", meta = (Categories = "MilSim.Branch"))
+	FGameplayTagContainer CombatBranches;
 
 	// Karteneditor (W-M10): Startbestand eines Depots, das mit dem Depot-Werkzeug gesetzt wird.
 	// Daten statt Code, damit keine Gueterart im Menue fest verdrahtet ist.

@@ -832,6 +832,8 @@ FVector2D UMilFormationSubsystem::EstimateDeploymentFootprint(const UMilOrgTempl
 	{
 		Extents.AddDefaulted(FMath::Max(1, Slot.Count)); // eigene Soldaten sind Punkte
 	}
+	const int32 FirstSubunit = Extents.Num();
+	TArray<FGameplayTag> Branches;
 	for (const FMilOrgTemplateChild& Child : Template.Children)
 	{
 		if (!Child.Template)
@@ -847,14 +849,38 @@ FVector2D UMilFormationSubsystem::EstimateDeploymentFootprint(const UMilOrgTempl
 		for (int32 n = 0; n < FMath::Max(1, Child.Count); ++n)
 		{
 			Extents.Add(ChildExtent);
+			Branches.Add(Child.Template->Branch);
 		}
 	}
 	if (Extents.IsEmpty())
 	{
 		return FVector2D::ZeroVector;
 	}
+	// Dieselbe Aufstellung wie SnapOrgToFormation, damit der geschaetzte Platz zur wirklichen Aufstellung passt:
+	// geordnete Reihe und - je nach Ebene - zwei Linien. Ohne eigene Soldaten ist der erste Unterverband das
+	// Fuehrungselement (dort steht der Fuehrer): er zaehlt nicht mit und steht hinten.
+	TArray<bool> Rear;
+	Params.bOrderedSubunits = SpacingScale < 1.f && !Branches.IsEmpty();
+	const FMilSubunitLineRule* Rule = GetDefault<UMilSimSettings>()->DeploymentLineRules.FindByPredicate(
+		[&Template](const FMilSubunitLineRule& R) { return R.Echelon == Template.Echelon; });
+	if (Params.bOrderedSubunits && Rule)
+	{
+		const bool bLeaderIsSubunit = FirstSubunit == 0;
+		TArray<bool> SubRear;
+		SelectRearSubunits(*Rule, TConstArrayView<FGameplayTag>(Branches).RightChop(bLeaderIsSubunit ? 1 : 0),
+			GetDefault<UMilSimSettings>()->CombatBranches, SubRear);
+		Rear.SetNumZeroed(Extents.Num());
+		if (bLeaderIsSubunit)
+		{
+			Rear[0] = true;
+		}
+		for (int32 k = 0; k < SubRear.Num(); ++k)
+		{
+			Rear[FirstSubunit + (bLeaderIsSubunit ? 1 : 0) + k] = SubRear[k];
+		}
+	}
 	TArray<FVector2D> Offsets;
-	LayoutElements(Params, Extents, Offsets, nullptr);
+	LayoutElements(Params, Extents, Offsets, nullptr, Params.bOrderedSubunits ? FirstSubunit : INDEX_NONE, Rear);
 	FExtent Total;
 	for (int32 k = 0; k < Extents.Num(); ++k)
 	{
@@ -869,7 +895,7 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	const MilSim::Formation::FOrgFormation Formation = MilSim::Formation::ComputeOrgFormation(OrganizationSubsystem->GetModel(), Org,
-		[this, SpacingScale](FMilOrgId InOrg)
+		[this, SpacingScale, &Store](FMilOrgId InOrg)
 		{
 			FMilFormationParams Params = GetParamsForOrg(InOrg);
 			Params.Spacing *= SpacingScale;
@@ -880,6 +906,21 @@ void UMilFormationSubsystem::SnapOrgToFormation(FMilOrgId Org, const FTransform&
 			Params.TargetWidth = 0.f;
 			// Beim Aufstellen stehen die Unterverbaende in ihrer Reihenfolge nebeneinander (Spieltest 2026-10-25)
 			Params.bOrderedSubunits = SpacingScale < 1.f;
+			// ... und je nach Ebene in zwei Linien (Vorgabe 2026-11-09): Regel aus den Einstellungen
+			if (Params.bOrderedSubunits)
+			{
+				const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+				const FMilOrgNode* Node = Model.FindOrg(InOrg);
+				const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+				const FMilSubunitLineRule* Rule = Node ? Settings->DeploymentLineRules.FindByPredicate(
+					[Node](const FMilSubunitLineRule& R) { return R.Echelon == Node->Echelon; }) : nullptr;
+				if (Rule)
+				{
+					MilSim::Formation::ComputeRearSubunits(Model, InOrg, *Rule, Settings->CombatBranches,
+						[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); }, Params.RearSubunits);
+					Params.bLeaderSubunitRear = true;
+				}
+			}
 			return Params;
 		},
 		[&Store](FMilUnitId Unit) { return Store.CanAct(Unit); });

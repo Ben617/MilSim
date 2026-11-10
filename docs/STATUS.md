@@ -122,6 +122,37 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Aufstellung in zwei Linien (Vorgabe des Benutzers, 2026-11-09)
+
+Vorgabe: **Kompanie** 1. -> 2. -> 3. -> 4. Zug vorn, der 5. dahinter; **Bataillon** 2. -> 3. -> 4. -> 5.
+Kompanie vorn, die 1. dahinter; **Brigade** Kampftruppen vorn, alle anderen in der zweiten Linie; und in jeder
+Aufstellung bleiben die Zuege/Einheiten zusammen.
+
+Umgesetzt als **Daten**, nicht als Kompanie- oder Bataillonslogik im Code: `FMilSubunitLineRule` je Ebene
+(`MaxFront`, `RearFirst`, `bRearNonCombat`) in `UMilSimSettings::DeploymentLineRules`, dazu `CombatBranches`
+(Infanterie, Mechanisiert, Panzer) - beides in `Config/DefaultGame.ini`. Eine Ebene ohne Regel steht wie
+bisher in einer Linie.
+
+- Gezaehlt werden die **echten** Unterverbaende in ihrer Reihenfolge. Das **Fuehrungselement** (der
+  Unterverband, in dem der Fuehrer steht - Kompanietrupp, Bataillonsfuehrung, Stabskompanie) zaehlt nicht mit
+  und steht in der hinteren Linie. Nur so passt die Zaehlung des Benutzers zu den Gliederungen: im Bataillon
+  ist die Stabs-/Versorgungskompanie die 1., die Kampfkompanien sind die 2. bis 4., die schwere die 5.
+- **Zusammenhalt durch Bauart:** die Aufstellung setzt jeden Unterverband als ganzen Block; sein Inneres legt
+  er selbst fest. Ein Zug kann damit nicht auf zwei Linien verteilt werden. Die hintere Linie liegt mindestens
+  einen seitlichen Verbandsabstand hinter der vorderen, sonst waeren die Linien nicht als Linien zu erkennen.
+- Niemand vorn (ein Verband nur aus Unterstuetzung): dann gibt es keine zweite Linie, alle stehen vorn.
+- Die Platzschaetzung (`EstimateDeploymentFootprint`) benutzt dieselbe Regel, damit der geschaetzte Platz zur
+  wirklichen Aufstellung passt.
+
+**Geltung:** beim **Aufstellen** (Bereitstellung im Aufstellungsraum, `SnapOrgToFormation`). Die Formation im
+**laufenden Gefecht** ist unveraendert - die geordnete Reihe dort ist weiterhin der zurueckgestellte Punkt aus
+Abschnitt 8j.
+
+Kern: `MilFormationLayout.h/.cpp` (`SelectRearSubunits`, `ComputeRearSubunits`, zweite Linie in
+`LayoutOrderedSubunits`). Test `MilSim.Core.Formation.TwoLines`: Kompanie mit fuenf und mit drei Zuegen,
+Bataillon, Brigade mit gemischt gereihten Gattungen, Ebene ohne Regel; je Fall Reihenfolge, Linie und dass
+kein Block in einen anderen ragt. **Sichttest offen.**
+
 ### Baumaterial im Gefecht aus dem Karteneditor: Pionier-Lkw und Depot-Werkzeug (2026-11-09)
 
 Frage des Benutzers: wie bekommt man in einem Gefecht aus dem **Karteneditor im Spielmenue** Baumaterial?

@@ -1079,6 +1079,21 @@ Grundsätze, die hier gelten:
 - **Die Karte zeichnet nur, wenn sie offen ist**, und benutzt das vorhandene Untergrundbild der Minimap –
   kein zweites Rendern der Welt.
 
+## Aufstellung in zwei Linien (2026-11-09)
+
+Beim Aufstellen stehen die Unterverbände einer Ebene geordnet nebeneinander (`bOrderedSubunits`). Je Ebene kann
+eine Regel (`FMilSubunitLineRule` aus `UMilSimSettings::DeploymentLineRules`) einen Teil davon in eine zweite
+Linie stellen: `MaxFront` (Kompanie: höchstens vier Züge vorn), `RearFirst` (Bataillon: die 1. Kompanie hinten),
+`bRearNonCombat` (Brigade: nur Gattungen aus `CombatBranches` vorn). Im Kern steht keine Kompanie und kein
+Bataillon – nur die Regel.
+
+`MilSim::Formation::SelectRearSubunits` wendet die Regel auf eine Reihe von Gattungen an (rein, ohne Modell);
+`ComputeRearSubunits` tut dasselbe auf dem Organisationsmodell und lässt das Führungselement aus der Zählung.
+Die Aufstellung selbst (`LayoutOrderedSubunits`) setzt **Blöcke**: vordere Linie in Reihenfolge von links nach
+rechts, hintere Linie geschlossen dahinter. Weil nur ganze Blöcke gesetzt werden, bleibt jeder Unterverband
+zusammen. Gilt für die Bereitstellung (`SnapOrgToFormation`, `EstimateDeploymentFootprint`), nicht für die
+Formation im laufenden Gefecht. Test: `MilSim.Core.Formation.TwoLines`.
+
 ## Darstellung: Austauschpunkt (Kapitel GR, GR-M1)
 
 Konzept: `docs/CONCEPT_CONTENT.md` §5. Ziel des Blocks GR ist, die Platzhalterkörper gegen echte Inhalte

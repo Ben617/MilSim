@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "MilIds.h"
+#include "GameplayTagContainer.h"
 #include "MilFormationLayout.generated.h"
 
 struct FMilOrganizationModel;
@@ -22,6 +23,35 @@ enum class EMilFormationShape : uint8
 	Perimeter,		// 360-Grad-Sicherung: Ring, Blick nach aussen; ab 5 Elementen Fuehrer in der Mitte (F-M2)
 	FileBlock,		// Kolonne als Block (Zug 3 x n): Fuehrer vorne, dahinter Reihen zu Columns Elementen (F-M3)
 	Dispersed,		// verteilte Aufstellung: Raster mit reproduzierbarem Versatz (Fahrzeuge, F-M4)
+};
+
+// Aufstellung in zwei Linien (Vorgabe des Benutzers 2026-11-09): welche Unterverbaende einer Ebene in der
+// vorderen Linie stehen und welche dahinter. Eine Regel je Ebene, als Daten - im Kern steht keine Kompanie und
+// kein Bataillon. Gezaehlt werden die ECHTEN Unterverbaende in ihrer Reihenfolge; das Fuehrungselement (der
+// Unterverband, in dem der Fuehrer steht, z. B. der Kompanietrupp) zaehlt nicht mit und steht hinten.
+//
+//   Kompanie:  1. bis 4. Zug vorn, der 5. dahinter            -> MaxFront = 4
+//   Bataillon: 2. bis 5. Kompanie vorn, die 1. dahinter       -> RearFirst = 1
+//   Brigade:   Kampftruppen vorn, alle anderen zweite Linie   -> bRearNonCombat
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilSubunitLineRule
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (Categories = "MilSim.Echelon"))
+	FGameplayTag Echelon;
+
+	// Hoechstzahl in der vorderen Linie; weitere Unterverbaende stehen dahinter (0 = keine Grenze)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0"))
+	int32 MaxFront = 0;
+
+	// So viele Unterverbaende vom Anfang der Reihenfolge stehen hinten (Bataillon: die 1. Kompanie)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation", meta = (ClampMin = "0"))
+	int32 RearFirst = 0;
+
+	// Unterverbaende, deren Gattung keine Kampftruppe ist, stehen hinten (Brigade)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Formation")
+	bool bRearNonCombat = false;
 };
 
 // Blickrichtung je Platz (F-M1)
@@ -134,6 +164,12 @@ struct MILSIMCORE_API FMilFormationParams
 
 	// Zur Laufzeit: Startwert fuer reproduzierbaren Versatz (Dispersed; z. B. aus der Verbands-ID)
 	uint32 Seed = 0;
+
+	// Zur Laufzeit (Aufstellung in zwei Linien): Unterverbaende, die hinter der vorderen Linie stehen, und ob
+	// das Fuehrungselement (Unterverband des Fuehrers) ebenfalls hinten steht. Leer / false = eine Linie wie bisher.
+	// Wirkt nur zusammen mit bOrderedSubunits.
+	TArray<FMilOrgId> RearSubunits;
+	bool bLeaderSubunitRear = false;
 };
 
 // Fahrzeugformation fuer einen Fahrbefehl (F-M4): Form am Ziel und Form waehrend der Fahrt (bei "nur im Stand" die Ersatzform)
@@ -165,8 +201,16 @@ namespace MilSim::Formation
 	// "Verbaende nebeneinander" werden sie dann **in ihrer Reihenfolge** von links nach rechts gesetzt und die
 	// Fuehrung bleibt dahinter - sonst verteilt die Linie sie abwechselnd rechts und links um den Fuehrer, und ein
 	// Zug steht an zwei Stellen. INDEX_NONE = wie bisher (Soldaten in einer Gruppe).
+	// Rear (optional, Aufstellung in zwei Linien): je Element true = steht in der hinteren Linie. Nur fuer die
+	// geordnete Reihe; leer = eine Linie.
 	MILSIMCORE_API void LayoutElements(const FMilFormationParams& Params, TConstArrayView<FExtent> Elements, TArray<FVector2D>& OutOffsets,
-		TArray<float>* OutFacings = nullptr, int32 FirstSubunit = INDEX_NONE);
+		TArray<float>* OutFacings = nullptr, int32 FirstSubunit = INDEX_NONE, TConstArrayView<bool> Rear = TConstArrayView<bool>());
+
+	// Regel auf eine Reihe echter Unterverbaende anwenden (ohne Fuehrungselement): je Unterverband true = hinten.
+	// Branches: Gattung je Unterverband in seiner Reihenfolge. Mindestens einer bleibt vorn - eine Linie, in der
+	// niemand steht, gibt es nicht; dann stehen alle vorn.
+	MILSIMCORE_API void SelectRearSubunits(const FMilSubunitLineRule& Rule, TConstArrayView<FGameplayTag> Branches,
+		const FGameplayTagContainer& CombatBranches, TArray<bool>& OutRear);
 
 	// Versatz (Formationsrahmen) -> Weltversatz bei gegebener Blickrichtung
 	MILSIMCORE_API FVector RotateOffset(const FVector2D& Offset, float YawDegrees);
@@ -220,4 +264,9 @@ namespace MilSim::Formation
 	};
 
 	MILSIMCORE_API FOrgFormation ComputeOrgFormation(const FMilOrganizationModel& Model, FMilOrgId Org, FParamsLookup Params, FUnitFilter IsAvailable);
+
+	// Dieselbe Regel auf einen Verband des Modells: liefert die Unterverbaende, die hinten stehen. Das
+	// Fuehrungselement (Unterverband mit dem Anker des Verbandes) und selbststaendige Unterverbaende zaehlen nicht mit.
+	MILSIMCORE_API void ComputeRearSubunits(const FMilOrganizationModel& Model, FMilOrgId Org, const FMilSubunitLineRule& Rule,
+		const FGameplayTagContainer& CombatBranches, FUnitFilter IsAvailable, TArray<FMilOrgId>& OutRear);
 }
