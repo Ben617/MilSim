@@ -122,6 +122,34 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Befehlsleisten getrennt: allgemein rechts, einheitenspezifisch unten (Vorgabe des Benutzers, 2026-11-11)
+
+Vorgabe: allgemeine, einheitenunabhaengige Befehle in einem eigenen Bereich **rechts direkt unter dem Einheiten-
+bzw. Fahrzeugbaum**; einheitenspezifische Befehle **unten in der Mitte**, dynamisch nach der Auswahl; beides klar
+getrennt, die bestehende Oberflaeche moeglichst erhalten.
+
+- **Zuordnung als Tabelle** (`MilCommandBarLayout.h/.cpp`): jeder Befehl mit Bereich, Gruppe, Beschriftung und Art
+  (sofort ausfuehren oder scharf schalten). Beide Leisten zeichnen aus dieser einen Tabelle, gefiltert nach
+  `GetAvailableCommands` - kein Befehl kann in beiden oder in keiner stehen. **Welche** Befehle eine Auswahl hat,
+  entscheidet unveraendert das Befehlssystem.
+- **Rechts (allgemein):** Bewegen (Bewegen, Schnell, Langsam, Angreifen, Verteidigen - als Knopf scharf, Ziel per
+  Rechtsklick; Rechtsklick mit Shift/Strg/Alt wie bisher), Haltung (Stehen, Knien, Liegen), Bereitschaft (Halt,
+  Halten, Beobachten, Rueckzug, Nachladen, Sammeln, Bereitstellen, Sichern, Reserve), Einsatzregel, Gliederung
+  (Trupp bilden, Kampfgruppe, Rueckfuehren, Unterstellen). 420 px breit wie der Baum.
+- **Unten (speziell):** Kurzbeschreibung der Auswahl, Formationen (Fuss bzw. Fahrzeug - der PlayerController liefert
+  nur die, die zur Auswahl passen: abgesessen, aufgesessen, gepanzert), Taktiken, Kampf, Gebaeude, Fahrzeuge,
+  Pioniere mit **Bauen** (Bauwerke und Hindernisse), Logistik, Zusatzwaffen, Waffe der Feueranforderung.
+- Neu: Bewegen aus der Leiste nimmt wie der Rechtsklick die ausgewaehlten Fahrzeuge mit und lehnt Ziele im Wasser ab.
+- `SMilCommandBar` hat dafuer ein Argument `Section`; dieselbe Klasse zeichnet beide Leisten.
+- Test `MilSim.Game.CommandBar.Layout`: jeder Befehl der bisherigen Leiste hat genau einen Platz, die Beispiele des
+  Benutzers stehen im richtigen Bereich, Infanterie sieht keine Pionierbefehle, Pioniere sehen Minen und Gasse,
+  Schuetzenminen nur, wenn das Szenario sie erlaubt.
+
+**Sichttest offen:** Gefecht starten, eine Infanteriegruppe, einen Pioniertrupp und ein Fahrzeug nacheinander
+auswaehlen - rechts unter dem Baum muessen jeweils dieselben allgemeinen Befehle stehen, unten wechseln die
+speziellen. Platzhalter-Optik wie bisher; die Hoehe rechts reicht bei 1080 Zeilen, bei kleineren Fenstern kann der
+Bereich unter den Bildschirmrand reichen (noch nicht geprueft).
+
 ### GR-M11 umgesetzt: Grafikeinstellungen (2026-11-11)
 
 Die Einstellungen im Menue hatten bisher keine Wirkung (Platzhalter M2-M5). Jetzt wirkt der Abschnitt **Bild**.
@@ -152,8 +180,11 @@ Stufen wirken ueber die Zahl der einzeln dargestellten Soldaten. Voller Testsatz
 **Offen:** Sichttest des Menues (Einstellungen -> Bild: Stufe waehlen, Regler ziehen, Spiel neu starten - die
 Wahl muss erhalten bleiben); Werte von Hoch nur ein Vorschlag; Messung auf dem Mindestziel.
 
-**Gefunden beim Nachmessen, nicht untersucht:** Lastfall `MilSimPerf.World.Mech_5000` (grosse Karte) 137 ms je
-Schritt statt 7,4 ms - bereits seit dem 2026-11-05 so, also vor dieser Sitzung entstanden.
+**Gefunden beim Nachmessen und behoben:** Lastfall `MilSimPerf.World.Mech_5000` (grosse Karte) lag seit dem
+2026-11-05 bei 137 ms je Schritt statt 7,4 ms. Ursache: `AMilRoadActor::Contains` pruefte bei jeder
+Untergrundabfrage alle Punkte einer Strasse, und die Strassen der erzeugten Welt sind Linienzuege mit tausenden
+Punkten. Jetzt ein Raster der Teilstuecke: **11,9 ms**. Test `MilSim.Game.Integration.RoadContains`.
+Offen: Mech auf der Stress-Karte 10 bis 12 ms statt frueher 7,4 bis 8,5 - andere Ursache, nicht untersucht.
 
 ### GR-M4 umgesetzt: Grafik-Lastfall und Messwerkzeug (2026-11-11)
 

@@ -1089,6 +1089,14 @@ die Auswertung (`MilSim::Graphics::Summarize`, `MeetsFrameBudget`) liegt rein im
 nichts an Simulation oder Darstellung; die Qualitätsstufe setzt nur der Lastfall bzw. die Konsole
 (`Scalability::SetQualityLevels`) – die eigenen Stufen des Spiels gehören zu GR-M11.
 
+## Befehlsleisten (2026-11-11)
+
+Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten
+in der Mitte. Wo ein Befehl steht, legt die Tabelle `MilSim::CommandBar::GetEntries` fest (Bereich, Gruppe,
+Beschriftung, sofort/scharf); was die Auswahl kann, liefert `UMilCommandSubsystem::GetAvailableCommands`. Die je
+Auswahl wechselnden Listen (Formationen, Taktiken, Zusatzwaffen, Bauwerke, Feuerunterstuetzung) kommen weiter vom
+`AMilPlayerController` und stehen im speziellen Bereich. Klicks gehen an `SubmitBarCommand` bzw. `ArmCommand`.
+
 ## Grafikeinstellungen (Kapitel GR, GR-M11)
 
 `FMilGraphicsLevel` (Kern) ist ein Satz Darstellungswerte; die Stufen liegen als Daten in

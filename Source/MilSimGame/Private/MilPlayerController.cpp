@@ -1109,6 +1109,18 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		Armed.TargetLocation = Location;
 		Armed.TargetUnit = Context.bUsesTargetUnit ? Unit : FMilUnitId();
 		Armed.TargetVehicle = Armed.CommandType == MilSimTags::Command_Secondary ? CursorEnemyVehicle : FMilVehicleId();
+		// Bewegen aus der Befehlsleiste (2026-11-11): wie der Rechtsklick - Fahrzeuge fahren mit, Ziel nicht im Wasser
+		const bool bArmedMove = ArmedCommand == MilSimTags::Command_Move || ArmedCommand == MilSimTags::Command_MoveFast
+			|| ArmedCommand == MilSimTags::Command_MoveSlow || ArmedCommand == MilSimTags::Command_Attack || ArmedCommand == MilSimTags::Command_Defend;
+		if (bArmedMove)
+		{
+			if (ClassifyWaterTarget(Location) == 1)
+			{
+				SetCommandFeedback(TEXT("Ziel im Wasser: fuer Soldaten und Landfahrzeuge nicht erreichbar"));
+				return;
+			}
+			Armed.Vehicles = SelectionComponent->GetSelectedVehicles();
+		}
 		Armed.Options.AttackVariant = AttackVariant;	// UT-M3
 		Armed.Options.DefenceVariant = DefenceVariant;	// UT-M8: auch "Stellung ausbauen" richtet sich danach
 		Armed.Options.WithdrawVariant = WithdrawVariant;	// UT-M9
@@ -1867,6 +1879,14 @@ void AMilPlayerController::CreateDebugUI()
 				SAssignNew(DebugPanel, SMilOrgTreePanel)
 				.PlayerController(this)
 			]
+			// Allgemeine Befehle (2026-11-11): direkt unter dem Einheiten-/Fahrzeugbaum, so breit wie er
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0, 4, 0, 0)
+			[
+				SNew(SBox).WidthOverride(420.f)
+				[
+					SNew(SMilCommandBar).PlayerController(this).Section(EMilBarSection::General).MaxWidth(420.f)
+				]
+			]
 		];
 	Viewport->AddViewportWidgetContent(DebugPanelRoot.ToSharedRef(), 10);
 
@@ -1880,7 +1900,8 @@ void AMilPlayerController::CreateDebugUI()
 			SNew(SMilUnitPanel).PlayerController(this)
 		];
 	Viewport->AddViewportWidgetContent(UnitPanelRoot.ToSharedRef(), 10);
-	// Befehlsleiste (K-M4): unten, rechts neben der Minimap, nur bei Auswahl sichtbar
+	// Befehlsleiste der einheitenspezifischen Befehle (K-M4, seit 2026-11-11 nur noch diese): unten, rechts neben
+	// der Minimap, nur bei Auswahl sichtbar. Die allgemeinen Befehle stehen rechts unter dem Baum.
 	const AMilHUD* Hud = Cast<AMilHUD>(GetHUD());
 	const float LeftMargin = (Hud ? Hud->MinimapSize : 280.f) + 32.f;
 	CommandBarRoot = SNew(SBox)
@@ -1889,7 +1910,7 @@ void AMilPlayerController::CreateDebugUI()
 		.VAlign(VAlign_Bottom)
 		.Padding(FMargin(LeftMargin, 0.f, 16.f, 16.f))
 		[
-			SNew(SMilCommandBar).PlayerController(this)
+			SNew(SMilCommandBar).PlayerController(this).Section(EMilBarSection::Specific)
 		];
 	Viewport->AddViewportWidgetContent(CommandBarRoot.ToSharedRef(), 10);
 }

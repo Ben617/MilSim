@@ -147,6 +147,7 @@ void SMilTopBar::Construct(const FArguments& InArgs)
 void SMilCommandBar::Construct(const FArguments& InArgs)
 {
 	PlayerController = InArgs._PlayerController;
+	Section = InArgs._Section;
 	SetVisibility(TAttribute<EVisibility>::CreateLambda([this]()
 	{
 		return PlayerController.IsValid() && !PlayerController->IsSelectionEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
@@ -154,7 +155,7 @@ void SMilCommandBar::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SBox)
-		.MaxDesiredWidth(900.f)
+		.MaxDesiredWidth(InArgs._MaxWidth)
 		[
 			SNew(SBorder)
 			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
@@ -189,60 +190,64 @@ FString SMilCommandBar::BuildSignature() const
 	AMilPlayerController* PC = PlayerController.Get();
 	FGameplayTagContainer Available;
 	PC->GetAvailableCommands(Available);
-	FString Result = PC->GetSelectionSummary() + TEXT("|") + Available.ToStringSimple();
-	AMilPlayerController::FFormationChoices Formations;
-	if (PC->GetFormationChoices(Formations))
+	FString Result = PC->GetSelectionSummary() + TEXT("|") + Available.ToStringSimple() + TEXT("|") + PC->GetArmedText();
+	if (Section == EMilBarSection::Specific)
 	{
-		Result += Formations.Header;
-		for (const TArray<AMilPlayerController::FFormationChoice>* List : { &Formations.Infantry, &Formations.Vehicles })
+		AMilPlayerController::FFormationChoices Formations;
+		if (PC->GetFormationChoices(Formations))
 		{
-			for (const AMilPlayerController::FFormationChoice& Choice : *List)
+			Result += Formations.Header;
+			for (const TArray<AMilPlayerController::FFormationChoice>* List : { &Formations.Infantry, &Formations.Vehicles })
 			{
-				Result += Choice.Tag.ToString() + (Choice.bActive ? TEXT("*") : TEXT("")) + (Choice.bSubstituted ? TEXT("~") : TEXT(""));
+				for (const AMilPlayerController::FFormationChoice& Choice : *List)
+				{
+					Result += Choice.Tag.ToString() + (Choice.bActive ? TEXT("*") : TEXT("")) + (Choice.bSubstituted ? TEXT("~") : TEXT(""));
+				}
+			}
+		}
+		TArray<TPair<FGameplayTag, FString>> Tactics;
+		FString Running;
+		PC->GetTacticChoices(Tactics, Running);
+		Result += Running;
+		for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
+		{
+			Result += Tactic.Key.ToString();
+		}
+		TArray<TPair<FGameplayTag, FString>> Secondaries;
+		PC->GetSecondaryChoices(Secondaries);
+		for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
+		{
+			Result += Secondary.Value;
+		}
+		TArray<TPair<FGameplayTag, FString>> Builds;
+		PC->GetBuildChoices(Builds);
+		for (const TPair<FGameplayTag, FString>& Build : Builds)
+		{
+			Result += Build.Value;
+		}
+		if (PC->GetArmedCommand() == MilSimTags::Command_FireMission)
+		{
+			TArray<FMilFireSupportChoice> Choices;
+			PC->GetFireSupportChoices(Choices);
+			for (const FMilFireSupportChoice& Choice : Choices)
+			{
+				Result += Choice.Label + (Choice.bChosen ? TEXT("*") : TEXT(""));
 			}
 		}
 	}
-	TArray<TPair<FGameplayTag, FString>> Tactics;
-	FString Running;
-	PC->GetTacticChoices(Tactics, Running);
-	Result += Running;
-	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
+	else
 	{
-		Result += Tactic.Key.ToString();
-	}
-	TArray<TPair<FGameplayTag, FString>> Secondaries;
-	PC->GetSecondaryChoices(Secondaries);
-	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
-	{
-		Result += Secondary.Value;
-	}
-	TArray<TPair<FGameplayTag, FString>> Builds;
-	PC->GetBuildChoices(Builds);
-	for (const TPair<FGameplayTag, FString>& Build : Builds)
-	{
-		Result += Build.Value;
-	}
-	Result += PC->GetArmedText();
-	if (PC->GetArmedCommand() == MilSimTags::Command_FireMission)
-	{
-		TArray<FMilFireSupportChoice> Choices;
-		PC->GetFireSupportChoices(Choices);
-		for (const FMilFireSupportChoice& Choice : Choices)
+		// Haltung und Einsatzregel der Auswahl (gemeinsam oder gemischt) - fuer die Hervorhebung
+		const FMilUnitStore& Store = PC->GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		TSet<FGameplayTag> Postures, ROEs;
+		for (const FMilUnitId Unit : PC->GetSelectionComponent()->GetSelection().GetUnits())
 		{
-			Result += Choice.Label + (Choice.bChosen ? TEXT("*") : TEXT(""));
+			if (const FMilUnitPosture* Posture = Store.FindPosture(Unit)) { Postures.Add(Posture->Current); }
+			if (const FMilUnitCombat* Combat = Store.FindCombat(Unit)) { ROEs.Add(Combat->ROE); }
 		}
+		Result += Postures.Num() == 1 ? Postures.Array()[0].ToString() : FString(TEXT("gemischt"));
+		Result += ROEs.Num() == 1 ? ROEs.Array()[0].ToString() : FString(TEXT("gemischt"));
 	}
-	// Haltung der Auswahl (gemeinsam oder gemischt)
-	const FMilUnitStore& Store = PC->GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
-	TSet<FGameplayTag> Postures;
-	for (const FMilUnitId Unit : PC->GetSelectionComponent()->GetSelection().GetUnits())
-	{
-		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit))
-		{
-			Postures.Add(Posture->Current);
-		}
-	}
-	Result += Postures.Num() == 1 ? Postures.Array()[0].ToString() : FString(TEXT("gemischt"));
 	return Result;
 }
 
@@ -251,6 +256,30 @@ void SMilCommandBar::Rebuild()
 	Content->ClearChildren();
 	FGameplayTagContainer Available;
 	PlayerController->GetAvailableCommands(Available);
+	if (Section == EMilBarSection::General)
+	{
+		const FMilUnitStore& Store = PlayerController->GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+		SelectionPostures.Reset();
+		SelectionROEs.Reset();
+		for (const FMilUnitId Unit : PlayerController->GetSelectionComponent()->GetSelection().GetUnits())
+		{
+			if (const FMilUnitPosture* Posture = Store.FindPosture(Unit)) { SelectionPostures.Add(Posture->Current); }
+			if (const FMilUnitCombat* Combat = Store.FindCombat(Unit)) { SelectionROEs.Add(Combat->ROE); }
+		}
+		Content->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("Allgemeine Befehle"))).ColorAndOpacity(FLinearColor(0.7f, 0.9f, 1.f))
+		];
+		AddTableRows(Available);
+		Content->AddSlot().AutoHeight().Padding(0, 4, 0, 0)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(TEXT("Rechtsklick: Bewegen · Shift schnell · Strg Angreifen · Alt Verteidigen")))
+			.ColorAndOpacity(LabelColor).AutoWrapText(true)
+		];
+		return;
+	}
+	// Speziell: was die Auswahl nach Typ und Faehigkeit kann
 	Content->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
 	[
 		SNew(STextBlock)
@@ -258,141 +287,67 @@ void SMilCommandBar::Rebuild()
 		.ColorAndOpacity(FLinearColor(0.7f, 0.9f, 1.f))
 		.AutoWrapText(true)
 	];
-	AddCommandRow(Available);
-	AddPostureAndROERow(Available);
 	AddFormationRows();
-	AddTacticRows(Available);
+	AddTacticRow();
+	AddTableRows(Available);
+	AddSecondaryRow(Available);
+	AddBuildRow(Available);
 	AddFireSupportRow();
-	// Bauen (ENG-M2): Bauwerke, die die Auswahl bauen darf; danach Rechtsklick auf den Bauort
-	if (Available.HasTagExact(MilSimTags::Command_Build))
+}
+
+bool SMilCommandBar::IsEntryActive(const FMilBarEntry& Entry) const
+{
+	if (Entry.Command == MilSimTags::Command_SetPosture)
 	{
-		TArray<TPair<FGameplayTag, FString>> Choices;
-		PlayerController->GetBuildChoices(Choices);
-		if (!Choices.IsEmpty())
+		return SelectionPostures.Num() == 1 && SelectionPostures.Contains(Entry.Parameter);
+	}
+	if (Entry.Command == MilSimTags::Command_SetROE)
+	{
+		return Entry.Parameter != MilSimTags::ROE_Inherit && SelectionROEs.Num() == 1 && SelectionROEs.Contains(Entry.Parameter);
+	}
+	return Entry.Action == EMilBarAction::Arm && PlayerController.IsValid() && PlayerController->GetArmedCommand() == Entry.Command
+		&& PlayerController->GetArmedTactic() == Entry.Parameter;
+}
+
+void SMilCommandBar::AddTableRows(const FGameplayTagContainer& Available)
+{
+	TArray<const FMilBarEntry*> Entries;
+	MilSim::CommandBar::CollectEntries(Section, Available, UMilEngineeringSubsystem::AntiPersonnelMinesAllowed(PlayerController->GetWorld()), Entries);
+	TSharedPtr<SWrapBox> Row;
+	EMilBarGroup RowGroup = EMilBarGroup::Count;
+	for (const FMilBarEntry* Entry : Entries)
+	{
+		if (!Row.IsValid() || Entry->Group != RowGroup)
 		{
-			TSharedRef<SWrapBox> Row = MakeRow(TEXT("Bauen:"));
-			const FString Armed = PlayerController->GetArmedText();
-			for (const TPair<FGameplayTag, FString>& Choice : Choices)
+			Row = MakeRow(MilSim::CommandBar::GroupLabel(Entry->Group));
+			RowGroup = Entry->Group;
+			Content->AddSlot().AutoHeight()[Row.ToSharedRef()];
+		}
+		const FGameplayTag Command = Entry->Command;
+		const FGameplayTag Parameter = Entry->Parameter;
+		const bool bArm = Entry->Action == EMilBarAction::Arm;
+		Row->AddSlot()
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Entry->Label))
+			.ButtonColorAndOpacity(IsEntryActive(*Entry) ? ActiveColor : FLinearColor::White)
+			.OnClicked_Lambda([this, Command, Parameter, bArm]()
 			{
-				const FGameplayTag StructureTag = Choice.Key;
-				Row->AddSlot()
-				[
-					SNew(SButton)
-					.Text(FText::FromString(Choice.Value))
-					.ButtonColorAndOpacity(Armed.Contains(Choice.Value) ? ActiveColor : FLinearColor::White)
-					.OnClicked_Lambda([this, StructureTag]()
+				if (PlayerController.IsValid())
+				{
+					if (bArm)
 					{
-						if (PlayerController.IsValid())
-						{
-							PlayerController->ArmCommand(MilSimTags::Command_Build, StructureTag);
-						}
-						return FReply::Handled();
-					})
-				];
-			}
-			Content->AddSlot().AutoHeight()[Row];
-		}
-	}
-}
-
-void SMilCommandBar::AddCommandRow(const FGameplayTagContainer& Available)
-{
-	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Befehle:"));
-	auto Add = [this, &Row, &Available](const FGameplayTag& Command, const TCHAR* Label)
-	{
-		if (!Available.HasTagExact(Command))
-		{
-			return;
-		}
-		Row->AddSlot()
-		[
-			SNew(SButton)
-			.Text(FText::FromString(Label))
-			.OnClicked_Lambda([this, Command]()
-			{
-				if (PlayerController.IsValid())
-				{
-					PlayerController->SubmitBarCommand(Command);
+						PlayerController->ArmCommand(Command, Parameter);
+					}
+					else
+					{
+						PlayerController->SubmitBarCommand(Command, Parameter);
+					}
 				}
 				return FReply::Handled();
 			})
 		];
-	};
-	Add(MilSimTags::Command_Stop, TEXT("Halt [H]"));
-	Add(MilSimTags::Command_Hold, TEXT("Halten [G]"));
-	Add(MilSimTags::Command_Observe, TEXT("Beobachten [O]"));
-	Add(MilSimTags::Command_Withdraw, TEXT("Rueckzug [U]"));
-	Add(MilSimTags::Command_Reload, TEXT("Nachladen [N]"));
-	Add(MilSimTags::Command_FormTeam, TEXT("Trupp bilden [T]"));
-	Add(MilSimTags::Command_Mount, TEXT("Aufsitzen [I]"));
-	Add(MilSimTags::Command_SwitchSeat, TEXT("Sitz wechseln [Shift+I]"));
-	Add(MilSimTags::Command_Dismount, TEXT("Absitzen [K]"));
-	Add(MilSimTags::Command_Load, TEXT("Laden (Depot)"));
-	Add(MilSimTags::Command_Unload, TEXT("Entladen (Depot)"));
-	Add(MilSimTags::Command_FormTaskForce, TEXT("Kampfgruppe bilden"));
-	Add(MilSimTags::Command_RestoreOrg, TEXT("Rueckfuehren"));
-	Add(MilSimTags::Command_Unhitch, TEXT("Abkoppeln"));
-	Add(MilSimTags::Command_ToggleRelocate, TEXT("Stellungswechsel an/aus"));
-	Add(MilSimTags::Command_RecoverBridge, TEXT("Bruecke aufnehmen"));
-	Row->AddSlot().VAlign(VAlign_Center)
-	[
-		SNew(STextBlock)
-		.Text(FText::FromString(TEXT("Rechtsklick: Bewegen · Shift schnell · Strg Angreifen · Alt Verteidigen")))
-		.ColorAndOpacity(LabelColor)
-	];
-	Content->AddSlot().AutoHeight()[Row];
-}
-
-void SMilCommandBar::AddPostureAndROERow(const FGameplayTagContainer& Available)
-{
-	if (!Available.HasTagExact(MilSimTags::Command_SetPosture) && !Available.HasTagExact(MilSimTags::Command_SetROE))
-	{
-		return;
 	}
-	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Haltung:"));
-	const FMilUnitStore& Store = PlayerController->GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
-	TSet<FGameplayTag> Postures, ROEs;
-	for (const FMilUnitId Unit : PlayerController->GetSelectionComponent()->GetSelection().GetUnits())
-	{
-		if (const FMilUnitPosture* Posture = Store.FindPosture(Unit)) { Postures.Add(Posture->Current); }
-		if (const FMilUnitCombat* Combat = Store.FindCombat(Unit)) { ROEs.Add(Combat->ROE); }
-	}
-	auto Add = [this, &Row](const FGameplayTag& Command, const FGameplayTag& Parameter, const TCHAR* Label, bool bActive)
-	{
-		Row->AddSlot()
-		[
-			SNew(SButton)
-			.Text(FText::FromString(Label))
-			.ButtonColorAndOpacity(bActive ? ActiveColor : FLinearColor::White)
-			.OnClicked_Lambda([this, Command, Parameter]()
-			{
-				if (PlayerController.IsValid())
-				{
-					PlayerController->SubmitBarCommand(Command, Parameter);
-				}
-				return FReply::Handled();
-			})
-		];
-	};
-	if (Available.HasTagExact(MilSimTags::Command_SetPosture))
-	{
-		const bool bOne = Postures.Num() == 1;
-		Add(MilSimTags::Command_SetPosture, MilSimTags::Posture_Standing, TEXT("Stehen [Y]"), bOne && Postures.Contains(MilSimTags::Posture_Standing));
-		Add(MilSimTags::Command_SetPosture, MilSimTags::Posture_Kneeling, TEXT("Knien [X]"), bOne && Postures.Contains(MilSimTags::Posture_Kneeling));
-		Add(MilSimTags::Command_SetPosture, MilSimTags::Posture_Prone, TEXT("Liegen [C]"), bOne && Postures.Contains(MilSimTags::Posture_Prone));
-	}
-	if (Available.HasTagExact(MilSimTags::Command_SetROE))
-	{
-		Row->AddSlot().VAlign(VAlign_Center).Padding(FMargin(12.f, 0.f, 4.f, 0.f))
-		[
-			SNew(STextBlock).Text(FText::FromString(TEXT("Einsatzregel [B]:"))).ColorAndOpacity(LabelColor)
-		];
-		const bool bOne = ROEs.Num() == 1;
-		Add(MilSimTags::Command_SetROE, MilSimTags::ROE_FireAtWill, TEXT("Feuer frei"), bOne && ROEs.Contains(MilSimTags::ROE_FireAtWill));
-		Add(MilSimTags::Command_SetROE, MilSimTags::ROE_HoldFire, TEXT("Feuer halten"), bOne && ROEs.Contains(MilSimTags::ROE_HoldFire));
-		Add(MilSimTags::Command_SetROE, MilSimTags::ROE_Inherit, TEXT("Uebernehmen"), false);
-	}
-	Content->AddSlot().AutoHeight()[Row];
 }
 
 void SMilCommandBar::AddFormationRows()
@@ -402,6 +357,8 @@ void SMilCommandBar::AddFormationRows()
 	{
 		return;
 	}
+	// Formationen haengen davon ab, ob die Auswahl zu Fuss, aufgesessen oder gepanzert ist: Der PlayerController
+	// liefert nur, was zur Auswahl passt (Fuss- und Fahrzeugformationen getrennt, ersetzte Formationen markiert).
 	auto AddList = [this](const TArray<AMilPlayerController::FFormationChoice>& List, bool bVehicle)
 	{
 		if (List.IsEmpty())
@@ -444,118 +401,114 @@ void SMilCommandBar::AddFormationRows()
 	AddList(Choices.Vehicles, true);
 }
 
-void SMilCommandBar::AddTacticRows(const FGameplayTagContainer& Available)
+void SMilCommandBar::AddTacticRow()
 {
 	TArray<TPair<FGameplayTag, FString>> Tactics;
 	FString Running;
 	PlayerController->GetTacticChoices(Tactics, Running);
-	TArray<TPair<FGameplayTag, FString>> Secondaries;
-	PlayerController->GetSecondaryChoices(Secondaries);
-	const FString Armed = PlayerController->GetArmedText();
-	auto MakeButton = [this, &Armed](TSharedRef<SWrapBox>& Row, const FString& Label, const FGameplayTag& Command, const FGameplayTag& Tactic)
+	if (Tactics.IsEmpty() && Running.IsEmpty())
 	{
-		const bool bArmed = !Armed.IsEmpty() && Armed.Contains(Label);
+		return;
+	}
+	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Taktik:"));
+	for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
+	{
+		const FGameplayTag TacticTag = Tactic.Key;
+		const bool bArmed = PlayerController->GetArmedCommand() == MilSimTags::Command_Tactic && PlayerController->GetArmedTactic() == TacticTag;
 		Row->AddSlot()
 		[
 			SNew(SButton)
-			.Text(FText::FromString(Label))
+			.Text(FText::FromString(Tactic.Value))
 			.ButtonColorAndOpacity(bArmed ? ActiveColor : FLinearColor::White)
-			.OnClicked_Lambda([this, Command, Tactic]()
+			.OnClicked_Lambda([this, TacticTag]()
 			{
 				if (PlayerController.IsValid())
 				{
-					PlayerController->ArmCommand(Command, Tactic);
+					PlayerController->ArmCommand(MilSimTags::Command_Tactic, TacticTag);
 				}
 				return FReply::Handled();
 			})
 		];
-	};
-	if (!Tactics.IsEmpty() || !Running.IsEmpty())
-	{
-		TSharedRef<SWrapBox> Row = MakeRow(TEXT("Taktik:"));
-		for (const TPair<FGameplayTag, FString>& Tactic : Tactics)
-		{
-			MakeButton(Row, Tactic.Value, MilSimTags::Command_Tactic, Tactic.Key);
-		}
-		if (!Running.IsEmpty())
-		{
-			Row->AddSlot().VAlign(VAlign_Center)
-			[
-				SNew(STextBlock).Text(FText::FromString(TEXT("laeuft: ") + Running)).ColorAndOpacity(FLinearColor(1.f, 0.75f, 0.5f))
-			];
-		}
-		Content->AddSlot().AutoHeight()[Row];
 	}
-	TSharedRef<SWrapBox> Fire = MakeRow(TEXT("Feuer:"));
-	int32 Buttons = 0;
-	auto AddIf = [&](const FGameplayTag& Command, const TCHAR* Label)
+	if (!Running.IsEmpty())
 	{
-		if (Available.HasTagExact(Command))
-		{
-			MakeButton(Fire, Label, Command, FGameplayTag());
-			++Buttons;
-		}
-	};
-	AddIf(MilSimTags::Command_Suppress, TEXT("Niederhalten"));
-	AddIf(MilSimTags::Command_Neutralize, TEXT("Unterdruecken"));
-	AddIf(MilSimTags::Command_Grenade, TEXT("Handgranate"));
-	AddIf(MilSimTags::Command_Smoke, TEXT("Nebelgranate"));
-	AddIf(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"));
-	AddIf(MilSimTags::Command_ClearBuilding, TEXT("Gebaeude raeumen"));
-	AddIf(MilSimTags::Command_AttachOrg, TEXT("Unterstellen"));
-	AddIf(MilSimTags::Command_Tow, TEXT("Anhaengen"));
-	AddIf(MilSimTags::Command_LayBridge, TEXT("Bruecke legen"));
-	AddIf(MilSimTags::Command_Assembly, TEXT("Bereitstellen"));
-	AddIf(MilSimTags::Command_Secure, TEXT("Sichern"));
-	AddIf(MilSimTags::Command_Fortify, TEXT("Stellung ausbauen"));	// UT-M8
-	AddIf(MilSimTags::Command_Recon, TEXT("Aufklaeren"));	// UT-M11
-	AddIf(MilSimTags::Command_Rally, TEXT("Sammeln"));
-	AddIf(MilSimTags::Command_Reserve, TEXT("Reserve"));
-	AddIf(MilSimTags::Command_Delay, TEXT("Verzoegern"));
-	AddIf(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"));
-	AddIf(MilSimTags::Command_FireMission, TEXT("Feueranforderung"));
-	if (Available.HasTagExact(MilSimTags::Command_FireMission))
-	{
-		MakeButton(Fire, TEXT("Feuer Nebel"), MilSimTags::Command_FireMission, MilSimTags::Ammo_Smoke); // Z-M2
-		++Buttons;
+		Row->AddSlot().VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("laeuft: ") + Running)).ColorAndOpacity(FLinearColor(1.f, 0.75f, 0.5f))
+		];
 	}
-	AddIf(MilSimTags::Command_Resupply, TEXT("Versorgen"));
-	AddIf(MilSimTags::Command_Repair, TEXT("Instandsetzen"));
-	AddIf(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"));
-	AddIf(MilSimTags::Command_Defuse, TEXT("Entschaerfen"));
-	AddIf(MilSimTags::Command_Extinguish, TEXT("Loeschen"));	// KA-M10
-	if (Available.HasTagExact(MilSimTags::Command_PlaceIED))
+	Content->AddSlot().AutoHeight()[Row];
+}
+
+void SMilCommandBar::AddSecondaryRow(const FGameplayTagContainer& Available)
+{
+	if (!Available.HasTagExact(MilSimTags::Command_Secondary))
 	{
-		// Sprengfallen (Z-M6)
-		MakeButton(Fire, TEXT("Sprengfalle (Druck)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Pressure);
-		MakeButton(Fire, TEXT("Sprengfalle (Annaeherung)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Proximity);
-		MakeButton(Fire, TEXT("Sprengfalle (Fern)"), MilSimTags::Command_PlaceIED, MilSimTags::IEDTrigger_Remote);
-		Buttons += 3;
+		return;
 	}
-	AddIf(MilSimTags::Command_Detonate, TEXT("Zuenden"));
-	if (Available.HasTagExact(MilSimTags::Command_LayMines))
+	TArray<TPair<FGameplayTag, FString>> Secondaries;
+	PlayerController->GetSecondaryChoices(Secondaries);
+	if (Secondaries.IsEmpty())
 	{
-		// Minen verlegen (Z-M5): Schuetzenminen nur, wenn das Szenario sie erlaubt
-		MakeButton(Fire, TEXT("Panzerminen"), MilSimTags::Command_LayMines, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiTank")));
-		++Buttons;
-		if (UMilEngineeringSubsystem::AntiPersonnelMinesAllowed(PlayerController->GetWorld()))
-		{
-			MakeButton(Fire, TEXT("Schuetzenminen"), MilSimTags::Command_LayMines, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Mines.AntiPersonnel")));
-			++Buttons;
-		}
+		return;
 	}
-	if (Available.HasTagExact(MilSimTags::Command_Secondary))
+	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Zusatzwaffen:"));
+	for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
 	{
-		for (const TPair<FGameplayTag, FString>& Secondary : Secondaries)
-		{
-			MakeButton(Fire, Secondary.Value, MilSimTags::Command_Secondary, Secondary.Key);
-			++Buttons;
-		}
+		const FGameplayTag WeaponTag = Secondary.Key;
+		const bool bArmed = PlayerController->GetArmedCommand() == MilSimTags::Command_Secondary && PlayerController->GetArmedTactic() == WeaponTag;
+		Row->AddSlot()
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Secondary.Value))
+			.ButtonColorAndOpacity(bArmed ? ActiveColor : FLinearColor::White)
+			.OnClicked_Lambda([this, WeaponTag]()
+			{
+				if (PlayerController.IsValid())
+				{
+					PlayerController->ArmCommand(MilSimTags::Command_Secondary, WeaponTag);
+				}
+				return FReply::Handled();
+			})
+		];
 	}
-	if (Buttons > 0)
+	Content->AddSlot().AutoHeight()[Row];
+}
+
+void SMilCommandBar::AddBuildRow(const FGameplayTagContainer& Available)
+{
+	// Bauen (ENG-M2): Bauwerke und Hindernisse, die die Auswahl bauen darf; danach Rechtsklick auf den Bauort
+	if (!Available.HasTagExact(MilSimTags::Command_Build))
 	{
-		Content->AddSlot().AutoHeight()[Fire];
+		return;
 	}
+	TArray<TPair<FGameplayTag, FString>> Choices;
+	PlayerController->GetBuildChoices(Choices);
+	if (Choices.IsEmpty())
+	{
+		return;
+	}
+	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Bauen:"));
+	for (const TPair<FGameplayTag, FString>& Choice : Choices)
+	{
+		const FGameplayTag StructureTag = Choice.Key;
+		const bool bArmed = PlayerController->GetArmedCommand() == MilSimTags::Command_Build && PlayerController->GetArmedTactic() == StructureTag;
+		Row->AddSlot()
+		[
+			SNew(SButton)
+			.Text(FText::FromString(Choice.Value))
+			.ButtonColorAndOpacity(bArmed ? ActiveColor : FLinearColor::White)
+			.OnClicked_Lambda([this, StructureTag]()
+			{
+				if (PlayerController.IsValid())
+				{
+					PlayerController->ArmCommand(MilSimTags::Command_Build, StructureTag);
+				}
+				return FReply::Handled();
+			})
+		];
+	}
+	Content->AddSlot().AutoHeight()[Row];
 }
 
 void SMilCommandBar::AddFireSupportRow()
