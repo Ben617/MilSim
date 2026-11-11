@@ -122,6 +122,39 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### GR-M11 umgesetzt: Grafikeinstellungen (2026-11-11)
+
+Die Einstellungen im Menue hatten bisher keine Wirkung (Platzhalter M2-M5). Jetzt wirkt der Abschnitt **Bild**.
+
+- **Werte als Daten:** `FMilGraphicsLevel` (`MilGraphicsSettings.h`, Kern): Gruppen der Engine (Schatten,
+  Texturen, Effekte, Vegetation, Sichtweite der Darstellung, Nachbearbeitung), Lumen an/aus, die **eigenen
+  Schalter** (Nahdarstellung der Soldaten bis, Hoechstzahl, sichtbar bis) und die Bildausgabe (Bildgrenze, VSync).
+  Bereinigen, Stufe erkennen, Stufe uebernehmen (Bildgrenze und VSync bleiben, sie sind Vorliebe des Spielers).
+- **Stufen:** Niedrig, Mittel, Hoch in `UMilSimSettings::GraphicsPresets` (`Config/DefaultGame.ini`), Standard
+  Mittel. Mittel entspricht genau der bisherigen Darstellung (80 m, 256 Actor, 3000 m).
+- **`UMilGraphicsSubsystem`** (Spielinstanz): haelt, wendet an, speichert in der Datei des Spielers
+  (`GameUserSettings.ini`, Klasse `UMilGraphicsUserSettings`). Im unbeaufsichtigten Lauf (Tests, Lastfaelle) liest
+  und schreibt es diese Datei **nicht** und wendet nichts von selbst an - sonst hinge ein Testergebnis davon ab,
+  was jemand zuletzt im Menue gewaehlt hat. Konsole: `MilSim.Gfx.Preset <Index>`, `MilSim.Gfx.Show`.
+- **Darstellung:** `UMilRepresentationSubsystem::GetLODParams` / `SetLODParams`; eine neue Welt uebernimmt die
+  Wahl des Spielers.
+- **Menue:** Knoepfe je Stufe (die aktive hervorgehoben, sonst "benutzerdefiniert"), Gruppen zum Durchschalten,
+  Regler fuer die eigenen Schalter (uebernommen beim Loslassen), Bildgrenze, VSync. Aufloesung, Anzeigemodus, Ton,
+  Steuerung und Spiel bleiben **ausgegraute Platzhalter**; der Hinweis im Bildschirm sagt das.
+- **Nur Darstellung:** Test `MilSim.Game.Integration.GraphicsSettings` prueft, dass nach einem Stufenwechsel die
+  Einheiten an denselben Orten stehen und die Stufen des Simulations-LOD unveraendert sind; dazu weniger Actor bei
+  Niedrig, mehr bei Hoch, niemand verschwindet. Kerntest `MilSim.Core.Graphics.Settings`.
+- **Grafik-Lastfall** misst jetzt je Spielstufe (`Fight_<N>_<Near|Wide>_P<0..2>`, 12 Laeufe).
+
+**Ergebnis** (`docs/PERFORMANCE.md`): 5000 Soldaten in Nahsicht Niedrig 80, Mittel 57, Hoch 36 Bilder/s - die
+Stufen wirken ueber die Zahl der einzeln dargestellten Soldaten. Voller Testsatz: **364 gruen.**
+
+**Offen:** Sichttest des Menues (Einstellungen -> Bild: Stufe waehlen, Regler ziehen, Spiel neu starten - die
+Wahl muss erhalten bleiben); Werte von Hoch nur ein Vorschlag; Messung auf dem Mindestziel.
+
+**Gefunden beim Nachmessen, nicht untersucht:** Lastfall `MilSimPerf.World.Mech_5000` (grosse Karte) 137 ms je
+Schritt statt 7,4 ms - bereits seit dem 2026-11-05 so, also vor dieser Sitzung entstanden.
+
 ### GR-M4 umgesetzt: Grafik-Lastfall und Messwerkzeug (2026-11-11)
 
 Bisher liefen alle Lastfaelle mit `-NullRHI`: gemessen wurde die Simulation, nie ein Bild. GR-M4 liefert das

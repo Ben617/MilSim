@@ -3,23 +3,29 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 
-// Einstellungen (Kapitel M2, M2-M5): **PLATZHALTER**. Der Bildschirm zeigt die vorgesehenen Bereiche - Bild,
-// Ton, Steuerung, Spiel -, aber **keines der Bedienelemente wirkt**. Entscheidung des Benutzers vom
-// 2026-10-26: "Einstellungsbildschirm, ja, aber erstmal ohne Funktion."
+class UMilGraphicsSubsystem;
+
+// Einstellungen (Kapitel M2, M2-M5; Bild seit GR-M11).
 //
-// Der Hinweis darauf steht im Bildschirm selbst, nicht nur in der Doku: Wer die Regler sieht, soll nicht
-// glauben, sie taeten etwas.
+// Der Abschnitt **Bild** wirkt: Grafikstufe (Niedrig/Mittel/Hoch aus den Projekteinstellungen) und
+// Einzelschalter, sofort angewendet und beim Spieler gespeichert - alles ueber UMilGraphicsSubsystem, im Widget
+// steht keine Logik. Die Abschnitte Ton, Steuerung und Spiel sind weiterhin **PLATZHALTER** (Entscheidung des
+// Benutzers vom 2026-10-26) und deshalb ausgegraut; der Hinweis darauf steht im Bildschirm selbst.
 class SMilSettingsMenu : public SCompoundWidget
 {
 public:
 	DECLARE_DELEGATE(FOnBack)
 
 	SLATE_BEGIN_ARGS(SMilSettingsMenu) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<UMilGraphicsSubsystem>, Graphics)
 		SLATE_EVENT(FOnBack, OnBack)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
 
 private:
+	TSharedRef<SWidget> BuildGraphicsSection();
+
+	TWeakObjectPtr<UMilGraphicsSubsystem> Graphics;
 	FOnBack OnBack;
 };

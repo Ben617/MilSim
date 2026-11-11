@@ -7,6 +7,8 @@
 #include "MilBenchmarkSubsystem.h"
 #include "MilGraphicsProbeSubsystem.h"
 #include "MilGraphicsStats.h"
+#include "MilGraphicsSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "MilRtsCameraPawn.h"
 #include "MilSimulationSubsystem.h"
 
@@ -116,7 +118,8 @@ bool FMilGraphicsProbeTest::RunTest(const FString& Parameters)
 // GR-M4: Grafik-Lastfall. Laeuft NICHT mit -NullRHI (dann wird er uebersprungen) - Aufruf ueber
 // Scripts/run_gfx.sh. Je Lauf: Verbaende wie im Lastfall Fight, Gefecht in Echtzeit, Kamera nah (mitten in
 // einer Front, Einheiten als eigene Actor) oder weit (Uebersicht, Einheiten als Instanzen), eine
-// Qualitaetsstufe der Engine. Gemessen werden 300 Bilder nach dem Einschwingen.
+// Grafikstufe des Spiels (GR-M11: P0 Niedrig, P1 Mittel, P2 Hoch aus den Projekteinstellungen).
+// Gemessen werden 300 Bilder nach dem Einschwingen.
 // Das Budget (60 Bilder/s bei "mittel" auf dem Mindestziel) wird hier NICHT geprueft: Es gilt fuer eine
 // Rechnerklasse, nicht fuer den Rechner, auf dem der Test gerade laeuft. Die Zahlen stehen im Bericht.
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilGraphicsLoadTest, "MilSimPerf.Graphics",
@@ -128,9 +131,9 @@ void FMilGraphicsLoadTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<
 	{
 		for (const TCHAR* View : { TEXT("Near"), TEXT("Wide") })
 		{
-			for (const int32 Quality : { 0, 1, 2, 3 })
+			for (const int32 Quality : { 0, 1, 2 })
 			{
-				OutBeautifiedNames.Add(FString::Printf(TEXT("Fight_%d_%s_Q%d"), Soldiers, View, Quality));
+				OutBeautifiedNames.Add(FString::Printf(TEXT("Fight_%d_%s_P%d"), Soldiers, View, Quality));
 				OutTestCommands.Add(FString::Printf(TEXT("%d %s %d"), Soldiers, View, Quality));
 			}
 		}
@@ -161,10 +164,9 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 	{
 		int32 Phase = 0;
 		double Since = 0.0;
-		int32 PreviousQuality = 0;
 	};
 	const TSharedRef<FState> State = MakeShared<FState>();
-	const FString Label = FString::Printf(TEXT("Fight_%d_%s_Q%d"), Soldiers, *Args[1], Quality);
+	const FString Label = FString::Printf(TEXT("Fight_%d_%s_P%d"), Soldiers, *Args[1], Quality);
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Soldiers, bWide, Quality, Label]()
 	{
 		UWorld* World = AutomationCommon::GetAnyGameWorld();
@@ -173,7 +175,8 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
 		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
 		AMilRtsCameraPawn* Camera = Controller ? Cast<AMilRtsCameraPawn>(Controller->GetPawn()) : nullptr;
-		if (!Bench || !Probe || !Simulation || !Camera)
+		UMilGraphicsSubsystem* Graphics = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UMilGraphicsSubsystem>() : nullptr;
+		if (!Bench || !Probe || !Simulation || !Camera || !Graphics)
 		{
 			return false;
 		}
@@ -183,11 +186,12 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 		case 0:
 		{
 			// Keine Bildbegrenzung: gemessen wird, was der Rechner leistet
-			GEngine->Exec(World, TEXT("t.MaxFPS 0"));
-			GEngine->Exec(World, TEXT("r.VSync 0"));
+			// (die Stufen der Projekteinstellungen haben keine Bildbegrenzung und kein VSync)
 			GEngine->Exec(World, TEXT("t.IdleWhenNotForeground 0"));
-			State->PreviousQuality = UMilGraphicsProbeSubsystem::GetQualityLevel();
-			UMilGraphicsProbeSubsystem::SetQualityLevel(Quality);
+			if (!TestTrue(FString::Printf(TEXT("Grafikstufe %d vorhanden"), Quality), Graphics->ApplyPreset(Quality)))
+			{
+				return true;
+			}
 			const int32 Spawned = Bench->SpawnForces(Soldiers);
 			TestTrue(FString::Printf(TEXT("mindestens %d Soldaten erzeugt (%d)"), Soldiers, Spawned), Spawned >= Soldiers);
 			Simulation->RunStepsImmediately(20);
@@ -207,7 +211,7 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 			}
 			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
 			{
-				UMilGraphicsProbeSubsystem::SetQualityLevel(State->PreviousQuality);
+				Graphics->ResetToDefault();
 				return true;
 			}
 			State->Phase = 2;
@@ -231,7 +235,7 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
 		TestTrue(TEXT("Zeichenaufrufe gezaehlt"), S.DrawCalls.Mean > 0.0);
 		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
-		UMilGraphicsProbeSubsystem::SetQualityLevel(State->PreviousQuality);
+		Graphics->ResetToDefault();
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

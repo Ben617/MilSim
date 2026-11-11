@@ -520,7 +520,7 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 | **GR-M7** | Soldaten: Skeletal nah, gebackene Animation in der Masse, Haltungen und Gangarten | Grafik-Lastfall mit 5 000 Soldaten | 2 |
 | **GR-M8** | Fahrzeuge: Rumpf/Turm/Rohr, Ketten, Luken, Schadenszustände | Sichttest, Grafik-Lastfall | 2 |
 | **GR-M9** | Effekte (Niagara) und Landschaftsmaterial | Grafik-Lastfall | 2 |
-| **GR-M11** | **Grafikeinstellungen** (§5.9): Stufen und Einzelschalter für Lumen, Schatten, Vegetation, Texturen, Nanite-Rückfall und Zahl voll animierter Soldaten; Wirkung nur auf die Darstellung | Grafik-Lastfall je Stufe; Integrationstest „Simulation unverändert"; Sichttest | 1 |
+| **GR-M11** ✓ (2026-11-11: `FMilGraphicsLevel`, `UMilGraphicsSubsystem`, Stufen als Daten, Menue Bild wirksam; Lumen, Schatten, Texturen, Vegetation, Nahdarstellung - Nanite-Rueckfall folgt mit den ersten Nanite-Modellen) | **Grafikeinstellungen** (§5.9): Stufen und Einzelschalter für Lumen, Schatten, Vegetation, Texturen, Nanite-Rückfall und Zahl voll animierter Soldaten; Wirkung nur auf die Darstellung | Grafik-Lastfall je Stufe; Integrationstest „Simulation unverändert"; Sichttest | 1 |
 | **GR-M12** | **Lizenzanzeige im Menü** (§5.9), gespeist aus `Content/MilSim/Art/CREDITS.md` | Test „jeder Registereintrag erscheint"; Sichttest | 1 |
 | **GR-M10** | Abschluss: Budgets, Lizenzregister, Doku, Tag `graphics` | alle Lastfälle | – |
 

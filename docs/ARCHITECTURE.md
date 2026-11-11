@@ -1089,6 +1089,16 @@ die Auswertung (`MilSim::Graphics::Summarize`, `MeetsFrameBudget`) liegt rein im
 nichts an Simulation oder Darstellung; die Qualitätsstufe setzt nur der Lastfall bzw. die Konsole
 (`Scalability::SetQualityLevels`) – die eigenen Stufen des Spiels gehören zu GR-M11.
 
+## Grafikeinstellungen (Kapitel GR, GR-M11)
+
+`FMilGraphicsLevel` (Kern) ist ein Satz Darstellungswerte; die Stufen liegen als Daten in
+`UMilSimSettings::GraphicsPresets`. `UMilGraphicsSubsystem` (GameInstance) hält die aktuelle Einstellung, wendet
+sie auf die Engine (`Scalability::SetQualityLevels`, `r.DynamicGlobalIlluminationMethod`, `r.ReflectionMethod`,
+`r.VSync`, `t.MaxFPS`) und auf die Darstellungsstufen (`UMilRepresentationSubsystem::SetLODParams`) an und
+speichert sie in `GameUserSettings.ini`. **Kein Wert erreicht die Simulation** – Wahrnehmung, Kampf und
+Simulations-LOD (`UMilSimLODSubsystem`) lesen nichts davon. Das Menü (`SMilSettingsMenu`) ruft nur das Subsystem.
+Im unbeaufsichtigten Lauf bleibt die Datei des Spielers unberührt.
+
 ## Wegfindung über lange Strecken (2026-11-10)
 
 Drei Stufen, jede mit ihrer Reichweite:

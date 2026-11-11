@@ -14,6 +14,7 @@
 #include "MilScenarioSubsystem.h"
 #include "SMilMainMenu.h"
 #include "SMilSettingsMenu.h"
+#include "MilGraphicsSubsystem.h"
 #include "SMilWorldMenu.h"
 
 namespace
@@ -66,7 +67,9 @@ void SMilShell::Construct(const FArguments& InArgs)
 				+ SWidgetSwitcher::Slot()[BuildSaves()]
 				+ SWidgetSwitcher::Slot()
 				[
-					SNew(SMilSettingsMenu).OnBack(SMilSettingsMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
+					SNew(SMilSettingsMenu)
+					.Graphics(GameInstance.IsValid() ? GameInstance->GetSubsystem<UMilGraphicsSubsystem>() : nullptr)
+					.OnBack(SMilSettingsMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
 				]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)

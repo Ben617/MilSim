@@ -1,4 +1,6 @@
 #include "MilRepresentationSubsystem.h"
+#include "MilGraphicsSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "MilCrewSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -45,6 +47,16 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	LODParams.ActorDistance = Settings->RepresentationActorDistance;
 	LODParams.HiddenDistance = Settings->RepresentationHiddenDistance;
 	LODParams.MaxActors = Settings->MaxRepresentationActors;
+	// GR-M11: Hat der Spieler eine Grafikeinstellung gewaehlt, gilt sie auch fuer jede neue Welt
+	if (const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+	{
+		if (const UMilGraphicsSubsystem* Graphics = GameInstance->GetSubsystem<UMilGraphicsSubsystem>(); Graphics && Graphics->HasChoice())
+		{
+			LODParams.ActorDistance = Graphics->GetCurrent().ActorDistance;
+			LODParams.MaxActors = Graphics->GetCurrent().MaxActors;
+			LODParams.HiddenDistance = Graphics->GetCurrent().HiddenDistance;
+		}
+	}
 	// GR-M2: dasselbe Mesh wie der Darstellungs-Actor, aber ueber den Austauschpunkt und in der
 	// Instanzstufe - so kann GR-M7 fuer die Masse ein anderes (groberes) Modell eintragen als fuer nah.
 	InstanceMesh = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Soldier, EMilRepresentationLevel::Instanced) : nullptr;

@@ -42,6 +42,11 @@ public:
 	};
 	const FStats& GetStats() const { return Stats; }
 
+	// Abstaende und Hoechstzahl der Darstellungsstufen (GR-M11: die Grafikeinstellung setzt sie zur Laufzeit).
+	// Nur Darstellung - mit dem Simulations-LOD (UMilSimLODSubsystem) hat das nichts zu tun.
+	const FMilRepresentationLODParams& GetLODParams() const { return LODParams; }
+	void SetLODParams(const FMilRepresentationLODParams& Params) { LODParams = Params; }
+
 	// Tests/Debug: feste Betrachterpositionen statt der Kameras (leer = wieder Kameras)
 	void SetViewerOverride(TArray<FVector> Viewers) { ViewerOverride = MoveTemp(Viewers); bUseViewerOverride = true; }
 	void ClearViewerOverride() { ViewerOverride.Reset(); bUseViewerOverride = false; }

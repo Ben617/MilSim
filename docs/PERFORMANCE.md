@@ -705,6 +705,44 @@ Fight in Echtzeit, je 300 Bilder nach dem Einschwingen. Kamera **nah** (60 m, mi
 
 Berichte: `Saved/Benchmarks/Graphics_<Name>_<Zeit>.json`, Zeilen in `Saved/Benchmarks/graphics.csv`.
 
+### GR-M11 – Grafikstufen des Spiels gemessen (2026-11-11)
+
+Grafik-Lastfall jetzt je **Spielstufe** (P0 Niedrig, P1 Mittel, P2 Hoch aus `UMilSimSettings::GraphicsPresets`),
+nach der Korrektur der Profilabfrage. Lastfall Fight, 300 Bilder, AMD Radeon RX 9060 XT, rund 1900 x 900.
+
+| Lauf | Actor | Bilder/s | Bild ms (p95) | Grafikkarte ms | Darstellung ms |
+|---|---|---|---|---|---|
+| 1000 nah, Niedrig / Mittel / Hoch | 0 / 46 / 135 | 111 / 89 / 70 | 9,0 / 11,2 / 14,4 (12,5 / 16,4 / 18,3) | 2,0 / 2,7 / 4,0 | 0,35 / 0,87 / 1,63 |
+| 1000 weit, Niedrig / Mittel / Hoch | 0 | 112 / 110 / 112 | 8,9–9,1 (12,0–13,8) | 2,0 / 2,5 / 3,4 | 0,36–0,38 |
+| 5000 nah, Niedrig / Mittel / Hoch | 0 / 106 / 344 | 80 / 57 / 36 | 12,4 / 17,6 / 27,7 (20,6 / 25,6 / 35,7) | 1,9 / 2,6 / 3,8 | 1,60 / 2,65 / 4,84 |
+| 5000 weit, Niedrig / Mittel / Hoch | 0 | 78 / 77 / 76 | 12,8–13,2 (20,0–23,1) | 2,2 / 2,6 / 3,4 | 1,60–1,64 |
+
+**Was die Zahlen sagen:**
+- Die Stufen wirken jetzt, und zwar dort, wo es zaehlt: **die Zahl der einzeln dargestellten Soldaten.** Bei 5000
+  Soldaten in Nahsicht liegen Niedrig und Hoch 15 ms je Bild auseinander (80 gegen 36 Bilder/s); die Gruppen der
+  Engine allein brachten in GR-M4 fast nichts.
+- **Mittel** haelt auf diesem Rechner 60 Bilder/s im Mittel knapp nicht (57 bei 5000 nah, p95 25,6 ms); Weitsicht
+  und 1000 Soldaten liegen klar darueber.
+- **Hoch** ist bei 5000 Soldaten in Nahsicht zu teuer (344 Actor, Darstellung 4,8 ms) - so gewollt: "Hoch ist fuer
+  staerkere Rechner" (Konzept, Entscheidung 12). Die Werte von Hoch sind ein erster Vorschlag.
+- Bei **Niedrig** steht die Kamera mit 60 m knapp ausserhalb der Nahdarstellung (40 m): keine Actor. Das ist die
+  Stufe "alle Soldaten als Instanzen".
+- Die Grafikkarte bleibt mit Platzhaltern bei 2 bis 4 ms; Lumen aus (Niedrig) spart rund 0,7 ms.
+
+**Nicht nachgewiesen:** das Budget auf dem Mindestziel; die Stufen sind auf einem staerkeren Rechner gemessen.
+
+### Lastfaelle nach Wegfindung und Profil-Korrektur (2026-11-11)
+
+Alle `_5000`-Lastfaelle ohne Grafik neu gemessen, 33 gruen. Im Rahmen der bisherigen Werte (Mittel ms): Idle 3,54,
+Move 4,35, Fight 6,42–7,29, Order 4,87, Far 3,35, Assault 5,36, Tactics 6,19, Combined 7,75, Supply 8,65,
+Fortified 5,08, Armor 9,08–9,69, Urban 4,86–5,52, Brigade 8,23, Mech2 9,08, Urban2 6,23–6,79, Urban3 6,83,
+UnitTactics 7,92 (p95 20,7 - Spitzen wie bisher), Naval 6,35, Strategy 6,21, Air 5,91. Mech auf der Stress-Karte
+**10,25** (vorher 7,4–9,0) - leicht hoeher, zu beobachten.
+
+**Auffaellig: `MilSimPerf.World.Mech_5000` 136,8 ms** (Abschnitt Commands 127 ms - Fahrzeugbewegung und Weltsystem).
+Das ist **kein Folgefehler dieser Sitzung**: Der Wert stand schon am 2026-11-05 bei 126,8 ms (`summary.csv`), am
+2026-10-24 noch bei 7,40. Die Ursache liegt also zwischen diesen beiden Tagen und ist **noch nicht untersucht**.
+
 ### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
 
 Die Grafikmessung teilt den Spiel-Thread jetzt auf (aus dem Simulations-Profiler): Simulationsschritte,

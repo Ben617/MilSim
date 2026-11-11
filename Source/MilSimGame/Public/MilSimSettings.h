@@ -12,6 +12,7 @@
 #include "MilAir.h"
 #include "MilSupply.h"
 #include "MilFormationLayout.h"
+#include "MilGraphicsSettings.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -347,6 +348,14 @@ public:
 	// Ab diesem Abstand zur Kamera werden Einheiten nicht gezeichnet
 	UPROPERTY(Config, EditAnywhere, Category = "Representation", meta = (ClampMin = "0", Units = "Centimeters"))
 	float RepresentationHiddenDistance = 300000.f;
+
+	// Grafikstufen (GR-M11): Niedrig / Mittel / Hoch als Daten. Die Stufe DefaultGraphicsPreset gilt, solange der
+	// Spieler nichts gewaehlt hat; ihre Darstellungswerte sollen den drei Werten oben entsprechen.
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics")
+	TArray<FMilGraphicsLevel> GraphicsPresets;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics", meta = (ClampMin = "0"))
+	int32 DefaultGraphicsPreset = 1;
 
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 
