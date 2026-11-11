@@ -184,7 +184,12 @@ Wahl muss erhalten bleiben); Werte von Hoch nur ein Vorschlag; Messung auf dem M
 2026-11-05 bei 137 ms je Schritt statt 7,4 ms. Ursache: `AMilRoadActor::Contains` pruefte bei jeder
 Untergrundabfrage alle Punkte einer Strasse, und die Strassen der erzeugten Welt sind Linienzuege mit tausenden
 Punkten. Jetzt ein Raster der Teilstuecke: **11,9 ms**. Test `MilSim.Game.Integration.RoadContains`.
-Offen: Mech auf der Stress-Karte 10 bis 12 ms statt frueher 7,4 bis 8,5 - andere Ursache, nicht untersucht.
+Mech auf der Stress-Karte (untersucht 2026-11-11): ohne Rechnerlast 9,7-9,8 ms statt frueher 7,4-8,5 (die 11,9 ms
+waren Hintergrundlast). Ursache ist ein anderes Gefecht - 28 % mehr Schuesse, 2,5-mal so viele Befehle (KA-B, UT) -
+und etwas hoehere Kosten je Schuss (Fallkurve, Vorhalt aus KA-M8); kein Fehler. Behoben: Die Moral fragte Profil und
+Deckung fuer jeden Soldaten in jedem Schritt ab (0,51 -> 0,30 ms, `MilMoraleSubsystem.cpp`). Das akzeptierte
+Mech-Budget (7,95 ms) war ueberschritten; **Entscheidung des Benutzers 2026-11-11: Budget angepasst auf Mittel
+≤ 10,5 ms, p99 ≤ 16 ms.** Einzelheiten in `docs/PERFORMANCE.md`.
 
 ### GR-M4 umgesetzt: Grafik-Lastfall und Messwerkzeug (2026-11-11)
 
@@ -986,7 +991,7 @@ dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind vo
 - Ausrüstung: Explosionen/Leuchtkugel/Signal nur als Platzhalter (Würfelring, Kugel mit Licht, grüner Ring), **keine Rauchwolke als Sichtsperre**; Panzerfaust ohne Vorhalt; Pionier/Ansturm laufen ohne Wegfindung direkt aufs Ziel; ein Mörser je Mörsertrupp; Feldgeschütz ohne Zugmittel und nur flache Bahn; Funker hebt die Rufweite nur für die Anfordernden selbst auf (kein Funknetz); Hindernisse der Minimap als achsenparallele Rechtecke, Minimap ohne Zoom und nicht ausblendbar; geschützte Fahrzeuge (leicht/schwer) nur als Daten vorbereitet, noch kein Fahrzeug damit.
 - Panzerfahrer/Flugzeugpilot nur vorbereitet (keine Panzer/Flugzeuge); Sanitäter ohne Funktion (Phase 6).
 
-- **Mech-Budget:** 7,95 ms Mittel statt ≤ 6 ms (p99 erfüllt), vom Benutzer akzeptiert; darf nicht schlechter werden.
+- **Mech-Budget:** 7,95 ms Mittel statt ≤ 6 ms (p99 erfüllt), vom Benutzer akzeptiert; darf nicht schlechter werden. (Seit 2026-11-11 ersetzt: Mittel ≤ 10,5 ms, p99 ≤ 16 ms.)
 - **Sichttest Phase 5** bestanden („passt soweit“).
 - **Fight-Budget:** 4,52 ms Mittel statt ≤ 4 ms (p99 6,60 ms erfüllt), vom Benutzer akzeptiert; Ursache Standardform Schützenreihe.
 - **Sichttest Formationskapitel:** Benutzer: „Die Formationen sehen so erstmal gut aus“ (2026-10-12). **Sichttests Taktik- und Nahkampfkapitel** stehen aus (Checklisten `docs/EDITOR_SETUP.md`).

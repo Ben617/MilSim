@@ -69,7 +69,14 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 		// Haltung nach Lage (UT-M4): Die Schwelle, ab der sich ein Soldat hinwirft, haengt an der
 		// Deckungsprioritaet seines Verbandes (UT-M1) - wer Deckung hochhaelt, geht frueher zu Boden.
 		FMilMoraleParams Params = Store.GetStats()[i].Morale;
-		if (const UMilTacticalProfile* Profile = OrganizationSubsystem
+		// Das Profil kann die Schwellen nur senken, nie unter LowestProfileProne. Wer nicht liegt und darunter
+		// unterdrueckt ist, wird davon nicht beruehrt - die Suche ueber die Gliederung entfaellt dann (das ist
+		// fast jeder Soldat in fast jedem Schritt; vorher kostete sie im Lastfall Mech rund 0,3 ms je Schritt).
+		static const float LowestProfileProne = 2.f * FMath::Min(
+			FMath::Min(MilSim::Tactical::CoverSuppressionThreshold(EMilCoverPriority::Low), MilSim::Tactical::CoverSuppressionThreshold(EMilCoverPriority::Normal)),
+			FMath::Min(MilSim::Tactical::CoverSuppressionThreshold(EMilCoverPriority::High), MilSim::Tactical::CoverSuppressionThreshold(EMilCoverPriority::VeryHigh)));
+		const bool bProfileMatters = Morale.bSuppressedProne || Morale.Suppression >= LowestProfileProne;
+		if (const UMilTacticalProfile* Profile = OrganizationSubsystem && bProfileMatters
 			? OrganizationSubsystem->GetProfileOfUnit(Store.GetIdentities()[i].Id) : nullptr)
 		{
 			// Dieselbe Schwelle wie fuer die Deckungssuche, aber nie hoeher als der Wert der Einheit
@@ -90,12 +97,16 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 		// stoss noch den Stehenden, und erst danach geht er tiefer.
 		// Nicht bei eigenem Feuerauftrag: Wer niederhaelt, bleibt in seiner Stellung. Und nicht, wer gerade
 		// eine Deckung ansteuert - der soll den Weg zuegig zu Ende gehen statt kniend hinzukriechen.
-		const bool bHeadingForCover = CoverSubsystem && CoverSubsystem->IsUsingCover(Store.GetIdentities()[i].Id)
-			&& !CoverSubsystem->IsInCover(Store.GetIdentities()[i].Id);
+		// Deckungszustand erst fragen, wenn alles andere schon fuer das Knien spricht (zwei Kartenzugriffe)
+		auto IsHeadingForCover = [&]()
+		{
+			return CoverSubsystem && CoverSubsystem->IsUsingCover(Store.GetIdentities()[i].Id)
+				&& !CoverSubsystem->IsInCover(Store.GetIdentities()[i].Id);
+		};
 		if (!Result.bGoProne && Posture.Target == MilSimTags::Posture_Standing
 			&& Store.GetCombat()[i].FireMode == EMilFireMode::Normal
-			&& Morale.Suppression >= KneelSuppression && !bHeadingForCover
-			&& Store.GetMovements()[i].Velocity.Size2D() < 10.f)
+			&& Morale.Suppression >= KneelSuppression
+			&& Store.GetMovements()[i].Velocity.Size2D() < 10.f && !IsHeadingForCover())
 		{
 			MilSim::Posture::Request(Posture, MilSimTags::Posture_Kneeling, Stats);
 		}

@@ -747,9 +747,27 @@ mit tausenden Punkten - die Karte hat nur 3 Strassen, aber sehr lange. Jetzt ein
 **Mech auf der grossen Karte 11,9 / 18,0 ms** (Mittel / p99) statt 136,8 / 166,7. Der Test
 `MilSim.Game.Integration.RoadContains` vergleicht das Raster an 6574 Orten mit der vollstaendigen Pruefung (keine
 Abweichung) und misst 1000 Abfragen in 0,09 ms.
-Mech auf der Stress-Karte liegt im selben Lauf ebenfalls bei 11,9 ms (heute frueher 10,25, bis 2026-10-24 7,4-8,5) -
-dieser Anstieg hat mit den Strassen nichts zu tun (die Stress-Karte hat keine erzeugten Strassen) und ist **noch
-offen**.
+Mech auf der Stress-Karte lag im selben Lauf ebenfalls bei 11,9 ms (heute frueher 10,25, bis 2026-10-24 7,4-8,5) -
+dieser Anstieg hat mit den Strassen nichts zu tun (die Stress-Karte hat keine erzeugten Strassen).
+
+**Untersucht (2026-11-11):**
+- Die 11,9 ms waren **Rechnerlast**: Der Lauf vom Morgen (10,25) und der vom Abend (11,85) rechnen genau dasselbe
+  Gefecht (gleiche Schuesse und Treffer), der Abendlauf ist in jedem Abschnitt gleichmaessig rund 15 % langsamer.
+  Neu gemessen ohne Last: **9,73 / 9,77 ms**.
+- Der Rest gegenueber Oktober (7,6 ms) ist **ein anderes Gefecht, kein Fehler**: 27 332 statt 21 400 Schuesse
+  (+28 %), 1301 statt 521 Befehle (Gefechts-KI und Koordination aus KA-B, Feuerfuehrung UT). Abschnitte (Mittel ms,
+  2026-10-21 -> heute): Kampf 4,13 -> 5,59 (Feuern 1,85 -> 2,88, Waffenstationen 1,65 -> 2,06, Geschosse 0,13 ->
+  0,31 - seit KA-M8 fliegt jede Kugel mit Fallkurve als Geschoss), Moral 0,16 -> 0,51, Befehle 0,87 -> 1,12,
+  Bewegung 0,22 -> 0,45, Wahrnehmung 0,45 -> 0,64. Je Schuss kostet das Feuern rund 20 % mehr (Fallkurve,
+  Vorhalt).
+- **Behoben:** Die Moral suchte fuer jeden Soldaten in jedem Schritt das taktische Profil ueber die Gliederung und
+  den Deckungszustand, auch wenn beides das Ergebnis nicht aendern konnte (das Profil senkt nur die Schwelle zum
+  Hinwerfen, nie unter 0,1). Jetzt nur noch dann: **Moral 0,51 -> 0,30 ms**, gleiches Gefecht. Mech danach 9,79 /
+  10,05 ms - im Gesamtwert geht der Gewinn in der Streuung unter.
+- Das akzeptierte Mech-Budget (7,95 ms, 2026-10-12) ist damit ueberschritten; p99 14,7-15,6 ms liegt ueber 12 ms.
+  **Entscheidung des Benutzers (2026-11-11): Budget anpassen.** Neues Mech-Budget **Mittel ≤ 10,5 ms, p99 ≤ 16 ms**
+  (gemessen 9,7-10,1 / 14,7-15,6). Es gilt wie das alte: darf nicht schlechter werden; Schussmenge und Kosten je
+  Schuss bleiben unveraendert.
 
 ### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
 
