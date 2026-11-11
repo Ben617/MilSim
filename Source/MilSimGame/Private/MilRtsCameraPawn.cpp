@@ -149,6 +149,12 @@ void AMilRtsCameraPawn::FocusOn(const FVector& WorldLocation)
 	SnapToGround();
 }
 
+void AMilRtsCameraPawn::SetZoomDistance(float ArmLength)
+{
+	TargetArmLength = FMath::Clamp(ArmLength, MinArmLength, MaxArmLength);
+	SpringArm->TargetArmLength = TargetArmLength;
+}
+
 float AMilRtsCameraPawn::GetCurrentArmLength() const
 {
 	return SpringArm->TargetArmLength;

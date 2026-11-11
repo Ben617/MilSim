@@ -667,6 +667,44 @@ Fight 5 040: Mittel **3,80 ms**, p99 **6,82 ms** (Budget erfüllt). Deckungssuch
 
 Fight 5 040 nach P4-M6: Mittel **3,52 ms**, p99 **6,53 ms** (Budget erfüllt). Moral-Tick und Beinahetreffer kosten ~0,1 ms; durch Unterdrückung weniger Schüsse in 30 s (8 011 → 5 702) bei etwa gleich vielen Treffern. Move 2,52 / Idle 1,85 / Far 1,76 ms.
 
+### GR-M4 – Grafik-Lastfall (2026-11-11)
+
+Erste Messung **mit** Grafik (`sh Scripts/run_gfx.sh "MilSimPerf.Graphics." 16`): Karte L_Phase3_Stress, Lastfall
+Fight in Echtzeit, je 300 Bilder nach dem Einschwingen. Kamera **nah** (60 m, mitten in einer Front) und **weit**
+(800 m, Uebersicht); Qualitaetsstufen der Engine 0 bis 3. AMD Radeon RX 9060 XT, rund 1900 x 900 (s. Grenzen).
+
+| Lauf | Bilder/s | Bild ms (p95) | Spiel-Thread ms | Grafikkarte ms | Zeichenaufrufe | Actor / Instanzen |
+|---|---|---|---|---|---|---|
+| 1000, nah, niedrig / mittel / hoch / episch | 87 / 84 / 78 / 85 | 11,6–12,9 (15,1–16,8) | 11,5–12,9 | 1,9 / 2,6 / 3,5 / 4,3 | 497–537 | 45 / 1275 |
+| 1000, weit, niedrig / mittel / hoch / episch | 108 / 88 / 105 / 102 | 9,3–11,3 (12,7–16,6) | 9,1–11,3 | 1,8 / 2,4 / 3,1 / 3,8 | 191–203 | 0 / 1008 |
+| 5000, nah, niedrig / mittel / hoch / episch | 42 / 42 / 42 / 42 | 23,8–24,1 (34,2–34,9) | 23,8–24,1 | 1,9 / 2,5 / 3,2 / 4,0 | 674–699 | 111 / 5595 |
+| 5000, weit, niedrig / mittel / hoch / episch | 59 / 57 / 58 / 58 | 17,0–17,7 (28,9–29,7) | 17,0–17,7 | 2,3 / 2,6 / 3,1 / 3,6 | 189–203 | 0 / 5514 |
+
+**Was die Zahlen sagen:**
+- **Die Grafikkarte ist mit Platzhaltern nicht die Grenze** (2 bis 4 ms). Begrenzend ist der **Spiel-Thread**:
+  Simulation des Gefechts plus Fortschreiben der Darstellung. Bei 5000 Soldaten im Gefecht liegt dieser Rechner
+  bei 42 Bildern/s (nah) bzw. 58 (weit) - **unter 60**, und das auf einem Rechner oberhalb des Mindestziels.
+- **Nah kostet rund 7 ms mehr als weit** bei 5000 Soldaten (111 Einheiten als eigene Actor, dazu fast 500
+  Zeichenaufrufe mehr). Das ist der Preis der Nahdarstellung, nicht der Masse.
+- **Die Qualitaetsstufen der Engine aendern fast nichts** (nur die Grafikkarten-Zeit, 1,9 -> 4,0 ms). Mit
+  Platzhaltern gibt es nichts, was sie abschalten koennten. Die Stufen des Spiels (GR-M11) lassen sich daraus
+  **noch nicht** ableiten - sie brauchen echte Inhalte oder eigene Schalter (Sichtweite der Nahdarstellung,
+  Zahl der Actor).
+
+**Grenzen der Messung:**
+- Ein Rechner (AMD Radeon RX 9060 XT), nicht das Mindestziel aus dem Konzept. Das Budget "60 Bilder/s bei mittel
+  auf dem Mindestziel" ist damit **nicht** nachgewiesen und wird vom Test bewusst nicht geprueft.
+- Der Lauf rechnet das Bild ausserhalb des Bildschirms (`-RenderOffscreen`) im Editor-Prozess. Die
+  **Render-Thread-Zeit** meldet die Engine so nicht (sie wird nur beim Zeichnen eines Fensters gesetzt) - Spalte
+  0. Im Spielfenster liefert `MilSim.Gfx.Measure` sie.
+- Die Aufloesung war nicht fest: das Fenster schrumpfte von Lauf zu Lauf (1914 x 1042 bis 1872 x 728). Bei 2 bis
+  4 ms Grafikkarten-Zeit aendert das die Aussage nicht, fuer echte Inhalte muss es behoben werden.
+- **Dreiecke:** Die Engine zaehlte 9 000 bis 15 000 je Bild. Das ist fuer 5000 Instanzen auffaellig wenig und
+  **nicht nachgeprueft** - der Zaehler ist mit Vorsicht zu lesen, bis ein Lauf mit bekanntem Modell ihn bestaetigt.
+- Editor-Prozess, kein gepacktes Spiel: Der Spiel-Thread traegt Editor-Last mit.
+
+Berichte: `Saved/Benchmarks/Graphics_<Name>_<Zeit>.json`, Zeilen in `Saved/Benchmarks/graphics.csv`.
+
 ### Navmesh um die Rufer (2026-11-10)
 
 Erzeugte Welt 3 x 3 km, eine neu aufgestellte Gruppe abseits der Kamera (`MilSim.Game.Integration.NavBuildRate`):

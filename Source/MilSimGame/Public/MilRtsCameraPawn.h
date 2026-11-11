@@ -31,6 +31,8 @@ public:
 	void FocusOn(const FVector& WorldLocation);
 
 	float GetCurrentArmLength() const;
+	// Zoomabstand unmittelbar setzen (innerhalb der Grenzen) - fuer Tests und die Grafikmessung (GR-M4)
+	void SetZoomDistance(float ArmLength);
 
 	// Begehbare Gebaeude (H2-M4): unter diesem Zoomabstand werden Gebaeude nahe dem Fokus aufgeschnitten (0 = aus)
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))

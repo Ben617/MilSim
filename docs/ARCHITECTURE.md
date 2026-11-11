@@ -1079,6 +1079,16 @@ Grundsätze, die hier gelten:
 - **Die Karte zeichnet nur, wenn sie offen ist**, und benutzt das vorhandene Untergrundbild der Minimap –
   kein zweites Rendern der Welt.
 
+## Grafikmessung (Kapitel GR, GR-M4)
+
+Zwei getrennte Messwege: Die **Lastfälle** (`UMilBenchmarkSubsystem`, `MilSimPerf.Stress`) messen die Simulation
+ohne Grafik in festen Schritten; der **Grafik-Lastfall** (`MilSimPerf.Graphics`) misst Bilder in Echtzeit mit
+Rendering. `UMilGraphicsProbeSubsystem` liest je Bild die Zähler der Engine (`FApp::GetDeltaTime`,
+`GGameThreadTime`, `GRenderThreadTime`, `RHIGetGPUFrameCycles`, `GNumDrawCallsRHI`, `GNumPrimitivesDrawnRHI`),
+die Auswertung (`MilSim::Graphics::Summarize`, `MeetsFrameBudget`) liegt rein im Kernmodul. Das Werkzeug verändert
+nichts an Simulation oder Darstellung; die Qualitätsstufe setzt nur der Lastfall bzw. die Konsole
+(`Scalability::SetQualityLevels`) – die eigenen Stufen des Spiels gehören zu GR-M11.
+
 ## Wegfindung über lange Strecken (2026-11-10)
 
 Drei Stufen, jede mit ihrer Reichweite:

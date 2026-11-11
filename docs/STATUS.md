@@ -122,6 +122,39 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### GR-M4 umgesetzt: Grafik-Lastfall und Messwerkzeug (2026-11-11)
+
+Bisher liefen alle Lastfaelle mit `-NullRHI`: gemessen wurde die Simulation, nie ein Bild. GR-M4 liefert das
+Werkzeug, mit dem die Darstellung gemessen wird, und die erste Messreihe.
+
+- **Auswertung (rein, `MilGraphicsStats.h`):** Kennwerte einer Messreihe (Mittel, p50, p95, p99, Max) fuer
+  Bildzeit, Spiel-Thread, Render-Thread, Grafikkarte, Zeichenaufrufe, Dreiecke; Budgetpruefung am **p95** der
+  Bildzeit. Test `MilSim.Core.Graphics.Stats`.
+- **Messwerkzeug (`UMilGraphicsProbeSubsystem`):** sammelt je Bild die Zaehler der Engine und schreibt Kennwerte
+  samt Rahmen (Grafikkarte, Aufloesung, Qualitaetsstufe, Soldaten, Actor, Instanzen, Arbeits- und
+  Texturspeicher, Kameraabstand) als JSON und als Zeile nach `Saved/Benchmarks/graphics.csv`. Ohne Rendering
+  lehnt es ab. Konsole: `MilSim.Gfx.Measure [Bilder] [Name]`, `MilSim.Gfx.Quality <0..3>`.
+  Test `MilSim.Game.Integration.GraphicsProbe`.
+- **Grafik-Lastfall (`MilSimPerf.Graphics`, 16 Laeufe):** 1000 und 5000 Soldaten im Gefecht, Kamera nah und
+  weit, vier Qualitaetsstufen. Aufruf `sh Scripts/run_gfx.sh` (mit Rendering, `-RenderOffscreen`); im normalen
+  Testsatz und in `run_perf.sh` ueberspringt er sich selbst.
+- Neu an der Kamera: `AMilRtsCameraPawn::SetZoomDistance` (Zoomabstand unmittelbar setzen).
+
+**Ergebnis** (Tabelle und Grenzen in `docs/PERFORMANCE.md`): Mit Platzhaltern begrenzt nicht die Grafikkarte
+(2 bis 4 ms), sondern der Spiel-Thread - 5000 Soldaten im Gefecht: 42 Bilder/s nah, 58 weit. Die
+Qualitaetsstufen der Engine aendern fast nichts.
+
+**Folgen fuer die naechsten Meilensteine:**
+- **GR-M11 (Grafikeinstellungen)** kann seine Stufen nicht aus diesen Zahlen ableiten: Es gibt noch nichts, was
+  eine Stufe abschalten koennte. Sinnvoll sind dort zuerst die eigenen Schalter (Reichweite und Zahl der
+  Nahdarstellung), die Engine-Gruppen erst mit echten Inhalten.
+- Der Spiel-Thread bei 5000 Soldaten **mit** Darstellung ist der Punkt, der zuerst zu untersuchen ist (die
+  Lastfaelle ohne Grafik zeigen ihn nicht: Fight 5000 liegt dort bei rund 7 ms je Schritt).
+
+**Offen:** Messung auf dem Mindestziel (16 GB, mittlere Grafikkarte), feste Aufloesung im Lauf, Bestaetigung des
+Dreieckszaehlers, Render-Thread-Zeit im Offscreen-Lauf. **Sichttest:** im Spiel `MilSim.Gfx.Measure 600 Probe`
+eingeben und die Zeile im Log bzw. in `Saved/Benchmarks/graphics.csv` ansehen.
+
 ### Wegfindung ueber lange Strecken (Frage des Benutzers, 2026-11-10)
 
 Frage: "Funktioniert jetzt das Pathfinding ueber lange Strecken mit Hindernissen?" Antwort vor dieser Arbeit:
