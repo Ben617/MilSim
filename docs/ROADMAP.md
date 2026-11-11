@@ -303,6 +303,13 @@ Buchungshistorie, indizierter Transportfortschritt und prioritätsgebundene Plan
 Build, 8/8 WK5-, 48/48 Weltkarten- und 328/328 reguläre Tests sind grün. Die nächste Weltkartenphase wird vor
 der Umsetzung als eigenes Konzept festgelegt.
 
+**Konzept 2026-11-11:** Version 0.5.5 ist als WK6-M1 bis WK6-M8 in `docs/CONCEPT_WORLDMAP6.md` ausgearbeitet.
+Ein quellengebundenes Einheitenwertepaket, differenzierte Personal- und Ausrüstungszustände, ein erklärbarer
+mehrdimensionaler Fähigkeitsvektor, Ausbildung/Moral/Bereitschaft sowie die atomare Kopplung an WK5 bilden den
+gemeinsamen Zustand. Das bestehende Fensterlayout bleibt erhalten: Arbeitsfenster links, Overlays rechts
+senkrecht. Frontabschnitte und Gefechtsauslösung bleiben WK7 / Version 0.5.6 vorbehalten. Als Nächstes folgt
+WK6-M1 „Datenvertrag und Migration“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

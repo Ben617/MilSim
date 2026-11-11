@@ -4,6 +4,14 @@ Diese Datei protokolliert Änderungen an nicht sinnvoll zusammenführbaren Unrea
 `.uasset` und `.umap`. Jeder Eintrag nennt Zeitpunkt, Branch, Dateien, verwendetes Skript oder Editor-Verfahren,
 Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 
+## 2026-11-11 – WK6-Konzept
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** `docs/CONCEPT_WORLDMAP6.md` sowie Roadmap und Status dokumentieren Version 0.5.5 und die
+  Meilensteine WK6-M1 bis WK6-M8.
+- **Merge-Hinweis:** rein textbasierte Konzeptänderung; es gibt keine `.uasset`-, Karten- oder Blueprint-Version,
+  die mit einem anderen Branch abgeglichen werden muss.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

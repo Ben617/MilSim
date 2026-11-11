@@ -306,6 +306,14 @@ priorisiert. Finale Messwerte: Paketladen `122,174 ms`, Route `1,2416 ms`, Planu
 `docs/WK5_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK5 / Version 0.5.4 ist abgeschlossen; als Nächstes
 wird die folgende Weltkartenphase konzipiert.
 
+**WK6 konzipiert 2026-11-11 – Militärische Einheitenwerte:** `docs/CONCEPT_WORLDMAP6.md` beschreibt WK6-M1 bis
+WK6-M8. Ein fünftes, quellengebundenes Paket ergänzt Personalgruppen, Ausrüstungssysteme und Fähigkeitsprofile;
+der dynamische Istzustand bleibt in der Session und wird atomar mit WK5-Ressourcen gekoppelt. Fähigkeiten werden
+mehrdimensional und erklärbar statt als undurchsichtiger Einzelwert abgeleitet. Der Abschluss-Slice bleibt klar
+fiktiv; reale Werte benötigen Quelle, Stichtag und Qualitätskennzeichnung. Arbeitsfenster bleiben links und
+Overlays rechts senkrecht. Fronten und Gefechtsauslösung folgen erst in WK7. Keine Binärassets geändert.
+Nächster Schritt: WK6-M1 – Datenvertrag und Format-14→15-Migration.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
