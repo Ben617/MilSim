@@ -225,6 +225,9 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 			*Label, *C.Adapter, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Game.Mean, S.Render.Mean,
 			S.Gpu.Mean, S.DrawCalls.Mean, S.Triangles.Mean, C.Soldiers, C.RepresentationActors, C.Instances,
 			C.UsedPhysicalBytes / 1048576.0, C.TextureBytes / 1048576.0));
+		AddInfo(FString::Printf(TEXT("  Spiel-Thread je Bild: Simulation %.2f ms (%.2f Schritte zu %.2f ms), Darstellung %.2f, HUD %.2f, Rest %.2f; Schritt: %s"),
+			C.SimMsPerFrame, C.StepsPerFrame, C.StepMs, C.RepresentationMs, C.HudMs,
+			S.Game.Mean - C.SimMsPerFrame - C.RepresentationMs - C.HudMs, *C.TopSegments));
 		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
 		TestTrue(TEXT("Zeichenaufrufe gezaehlt"), S.DrawCalls.Mean > 0.0);
 		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));

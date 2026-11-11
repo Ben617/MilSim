@@ -465,7 +465,7 @@ const UMilTacticalProfile* UMilOrganizationSubsystem::GetEffectiveProfile(FMilOr
 		}
 		if (!Node->Profile.IsNull())
 		{
-			if (const UMilTacticalProfile* Profile = Node->Profile.LoadSynchronous())
+			if (const UMilTacticalProfile* Profile = ResolveProfile(Node->Profile))
 			{
 				return Profile;
 			}
@@ -473,7 +473,31 @@ const UMilTacticalProfile* UMilOrganizationSubsystem::GetEffectiveProfile(FMilOr
 		Org = Node->Parent;
 	}
 	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
-	return Settings && !Settings->DefaultTacticalProfile.IsNull() ? Settings->DefaultTacticalProfile.LoadSynchronous() : nullptr;
+	return Settings && !Settings->DefaultTacticalProfile.IsNull() ? ResolveProfile(Settings->DefaultTacticalProfile) : nullptr;
+}
+
+const UMilTacticalProfile* UMilOrganizationSubsystem::ResolveProfile(const TSoftObjectPtr<UMilTacticalProfile>& Profile) const
+{
+	const FSoftObjectPath& Path = Profile.ToSoftObjectPath();
+	for (FProfileCacheEntry& Entry : ProfileCache)
+	{
+		if (Entry.Path == Path)
+		{
+			if (const UMilTacticalProfile* Cached = Entry.Profile.Get())
+			{
+				return Cached;
+			}
+			const UMilTacticalProfile* Reloaded = Profile.LoadSynchronous();	// inzwischen entladen
+			Entry.Profile = Reloaded;
+			return Reloaded;
+		}
+	}
+	const UMilTacticalProfile* Loaded = Profile.LoadSynchronous();
+	if (Loaded)
+	{
+		ProfileCache.Add({ Path, Loaded });
+	}
+	return Loaded;
 }
 
 void UMilOrganizationSubsystem::SetProfile(FMilOrgId Org, const UMilTacticalProfile* Profile)

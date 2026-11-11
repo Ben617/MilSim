@@ -35,6 +35,10 @@ public:
 	void SetProfile(FMilOrgId Org, const class UMilTacticalProfile* Profile);
 	// Wirksames Profil der Einheit ueber ihren Verband
 	const class UMilTacticalProfile* GetProfileOfUnit(FMilUnitId Unit) const;
+	// Soft-Zeiger auf ein Profil aufloesen, mit eigenem Merker (GR-M4, 2026-11-11). LoadSynchronous() je Soldat und
+	// Schritt war im laufenden Spiel 13-mal so teuer wie im Lastfall ohne Grafik: Der Merker im Soft-Zeiger
+	// verfaellt, sobald irgendwo ein Objekt geladen wird, und dann sucht jeder Aufruf das Profil ueber den Pfad.
+	const class UMilTacticalProfile* ResolveProfile(const TSoftObjectPtr<class UMilTacticalProfile>& Profile) const;
 
 	const FMilOrganizationModel& GetModel() const { return Model; }
 	FMilOrganizationModel& GetModelMutable() { return Model; }
@@ -96,4 +100,13 @@ private:
 	TMap<FMilOrgId, FMilOrgId> OriginalParents;
 	TSet<FMilOrgId> TaskForces;
 	int32 TaskForceCounter = 0;
+
+private:
+	struct FProfileCacheEntry
+	{
+		FSoftObjectPath Path;
+		TWeakObjectPtr<const class UMilTacticalProfile> Profile;
+	};
+	// wenige Eintraege (so viele, wie es Profile gibt): lineare Suche
+	mutable TArray<FProfileCacheEntry> ProfileCache;
 };

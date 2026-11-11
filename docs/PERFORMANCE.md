@@ -705,6 +705,38 @@ Fight in Echtzeit, je 300 Bilder nach dem Einschwingen. Kamera **nah** (60 m, mi
 
 Berichte: `Saved/Benchmarks/Graphics_<Name>_<Zeit>.json`, Zeilen in `Saved/Benchmarks/graphics.csv`.
 
+### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
+
+Die Grafikmessung teilt den Spiel-Thread jetzt auf (aus dem Simulations-Profiler): Simulationsschritte,
+Darstellung fortschreiben, HUD, Rest. Dabei fiel auf, dass ein Schritt im laufenden Spiel **16,1 ms** kostete, im
+Lastfall ohne Grafik aber 7,4 ms - und dass der Unterschied fast ganz im Abschnitt Moral lag (8,8 statt 0,66 ms).
+
+**Ursache:** `UMilOrganizationSubsystem::GetEffectiveProfile` rief fuer jeden Soldaten in jedem Schritt
+`TSoftObjectPtr::LoadSynchronous()`. Der Soft-Zeiger merkt sich sein Ziel nur, solange nirgends ein Objekt geladen
+wird; im laufenden Spiel mit Rendering verfaellt dieser Merker staendig, und jeder Aufruf sucht das Profil neu
+ueber seinen Pfad. Ohne Grafik geschieht das nicht - **darum haben die Lastfaelle es nie gezeigt.**
+**Behebung:** eigener Merker im Organisationssystem (`ResolveProfile`).
+
+| 5000 Soldaten im Gefecht, Stufe mittel | vorher | nachher |
+|---|---|---|
+| Simulationsschritt | 16,1 ms | 6,6 ms |
+| davon Moral | 8,8 ms | 0,48 ms |
+| Kamera nah: Bilder/s (Bild p95) | 41 (35,1 ms) | 55 (24,1 ms) |
+| Kamera weit: Bilder/s (Bild p95) | 56 (30,4 ms) | 75 (19,2 ms) |
+
+Aufteilung des Spiel-Threads je Bild nachher (nah / weit): Simulation 2,4 / 1,7 ms, Darstellung 2,7 / 1,6 ms,
+HUD 1,8 / 1,9 ms, **Rest 11,4 / 8,2 ms**. Der Rest faellt auch bei 1000 Soldaten an (9,3 ms) und ist damit
+ueberwiegend Sockel des Editor-Prozesses im Hintergrundlauf; die rund 3 ms Unterschied zwischen nah und weit
+gehoeren zu den etwa 110 Einheiten als eigene Actor. **Nicht getrennt gemessen** - dafuer braucht es einen Lauf
+als eigenstaendiges Spiel.
+
+Die Tabelle der ersten Messreihe unten ist **vor** dieser Korrektur entstanden.
+Lastfall ohne Grafik zum Vergleich (nach der Wegfindungs-Aenderung vom 2026-11-10): Fight 5000 **7,42 / 10,16 ms**
+(vorher 7,21 / 12,52) - in der Messstreuung.
+
+**Lehre:** `LoadSynchronous()` gehoert nicht in eine Schleife ueber Einheiten. Die uebrigen 57 Stellen im Code
+sind durchgesehen: Sie liegen in der Initialisierung oder in seltenen Abfragen.
+
 ### Navmesh um die Rufer (2026-11-10)
 
 Erzeugte Welt 3 x 3 km, eine neu aufgestellte Gruppe abseits der Kamera (`MilSim.Game.Integration.NavBuildRate`):

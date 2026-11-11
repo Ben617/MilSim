@@ -144,6 +144,15 @@ Werkzeug, mit dem die Darstellung gemessen wird, und die erste Messreihe.
 (2 bis 4 ms), sondern der Spiel-Thread - 5000 Soldaten im Gefecht: 42 Bilder/s nah, 58 weit. Die
 Qualitaetsstufen der Engine aendern fast nichts.
 
+**Nachtrag am selben Tag - der Spiel-Thread untersucht:** Die Messung teilt den Spiel-Thread jetzt auf
+(Simulation, Darstellung, HUD, Rest). Fund: Im laufenden Spiel kostete ein Simulationsschritt 16,1 ms statt
+7,4 ms im Lastfall ohne Grafik, fast alles im Abschnitt Moral. Ursache war `LoadSynchronous()` auf das taktische
+Profil **je Soldat und Schritt** (`GetEffectiveProfile`) - mit Rendering verfaellt der Merker des Soft-Zeigers
+staendig. Behoben mit einem eigenen Merker (`UMilOrganizationSubsystem::ResolveProfile`): Schritt **6,6 ms**,
+5000 Soldaten **55 Bilder/s nah, 75 weit** (vorher 41 / 56). Zahlen in `docs/PERFORMANCE.md`.
+Offen bleibt ein Sockel von 8 bis 11 ms im Spiel-Thread, der nicht von der Soldatenzahl abhaengt (vermutlich
+Editor-Prozess) - zu klaeren mit einem Lauf als eigenstaendiges Spiel.
+
 **Folgen fuer die naechsten Meilensteine:**
 - **GR-M11 (Grafikeinstellungen)** kann seine Stufen nicht aus diesen Zahlen ableiten: Es gibt noch nichts, was
   eine Stufe abschalten koennte. Sinnvoll sind dort zuerst die eigenen Schalter (Reichweite und Zahl der
@@ -755,6 +764,7 @@ Tests: **230 Automation-Tests** (`MilSim.*`, ~45 min), davon rund 142 Ende-zu-En
 - **Kleine, testbare Schritte;** reine Logik zuerst in Core mit Unit-Test, dann Anbindung im Spielmodul, dann PIE-Ende-zu-Ende-Test.
 - **Größere Mehrfach-Änderungen** über Python-Patchskripte im Scratchpad (`edit(path, [(alt, neu), ...])` mit `assert alt in s`). Lange Bash-Heredocs scheitern; PowerShell-`Replace` scheitert gelegentlich an Zeilenenden → dann Edit-Werkzeug.
 - **Engine-APIs vor Nutzung im Engine-Quelltext prüfen** (`D:\UE_5.7\Engine\Source`, `...\Plugins`). Bewährt: grep nach Signatur.
+- **Leistung im Spiel ist nicht Leistung im Lastfall:** Die Lastfaelle laufen ohne Grafik, Schritt an Schritt. Was nur im laufenden Spiel teuer ist (z. B. `LoadSynchronous()` in einer Schleife ueber Einheiten), zeigen sie nicht - dafuer `sh Scripts/run_gfx.sh` bzw. `MilSim.Gfx.Measure`, die den Spiel-Thread aufteilen.
 - **Fehlersuche:** bei fehlschlagenden PIE-Tests zuerst Diagnose-Ausgabe in den Test einbauen (Positionen, Zustände, Navmesh-Abfragen), dann Ursache beheben – nicht raten.
 - **Doku je Meilenstein:** `ARCHITECTURE.md` (Abschnitt + Testtabelle), `EDITOR_SETUP.md` (Tasten/Assets), `MULTIPLAYER.md` bei Relevanz, dieses Dokument bei Phasenwechsel.
 - **Antworten an den Benutzer auf Deutsch**, nach dem Meilenstein-Schema; ehrlich über Nicht-Geprüftes (Optik/Bedienung prüft der Benutzer im Sichttest).

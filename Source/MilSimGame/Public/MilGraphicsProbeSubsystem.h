@@ -21,6 +21,15 @@ struct FMilGraphicsContext
 	int64 TextureBytes = 0;				// Texturspeicher (streaming + fest), soweit die Grafikschnittstelle ihn meldet
 	int64 VideoMemoryBytes = 0;			// Grafikspeicher der Karte
 	float CameraDistance = 0.f;
+	// Aufteilung des Spiel-Threads je Bild (aus dem Simulations-Profiler, ms): Simulationsschritte, Darstellung
+	// fortschreiben, HUD zeichnen. Der Rest (Spiel-Thread minus diese drei) ist Engine: Actor, Bauteile, Slate,
+	// Warten auf den Render-Thread.
+	double SimMsPerFrame = 0.0;
+	double RepresentationMs = 0.0;
+	double HudMs = 0.0;
+	double StepMs = 0.0;			// mittlere Dauer eines Simulationsschritts
+	double StepsPerFrame = 0.0;
+	FString TopSegments;			// die teuersten Abschnitte des Schritts, "Name ms; ..."
 };
 
 // Grafik-Messwerkzeug (Kapitel GR, GR-M4): sammelt ueber eine feste Zahl von Bildern Bildzeit (gesamt,

@@ -1,6 +1,7 @@
 #include "MilGraphicsProbeSubsystem.h"
 #include "MilRtsCameraPawn.h"
 #include "MilSimLog.h"
+#include "MilSimProfiling.h"
 #include "MilUnitRepresentationActor.h"
 #include "MilUnitSubsystem.h"
 #include "MilVehicleSubsystem.h"
@@ -63,6 +64,11 @@ bool UMilGraphicsProbeSubsystem::Start(int32 Frames, const FString& Label, int32
 	Samples.Reserve(FramesWanted);
 	Context = FMilGraphicsContext();
 	Context.Label = Label;
+	// Die Statistik der Simulation beginnt mit der Messung neu, damit die Aufteilung dieselben Bilder meint
+	if (FMilSimProfiler* Profiler = MilSim::Profiling::Get(GetWorld()))
+	{
+		Profiler->Reset();
+	}
 	bMeasuring = true;
 	bHasResult = false;
 	return true;
@@ -128,6 +134,27 @@ void UMilGraphicsProbeSubsystem::CollectContext()
 	RHIGetTextureMemoryStats(Textures);
 	Context.TextureBytes = static_cast<int64>(Textures.StreamingMemorySize + Textures.NonStreamingMemorySize);
 	Context.VideoMemoryBytes = Textures.DedicatedVideoMemory;
+	if (const FMilSimProfiler* Profiler = MilSim::Profiling::Get(World))
+	{
+		const int32 Frames = FMath::Max(1, Samples.Num() + 30);	// die Statistik laeuft seit Start(), also samt Einschwingen
+		Context.StepMs = Profiler->GetSeries(EMilSimSegment::Step).Mean();
+		Context.StepsPerFrame = static_cast<double>(Profiler->GetSeries(EMilSimSegment::Step).Num()) / Frames;
+		Context.SimMsPerFrame = Context.StepMs * Context.StepsPerFrame;
+		Context.RepresentationMs = Profiler->GetSeries(EMilSimSegment::Representation).Mean();
+		Context.HudMs = Profiler->GetSeries(EMilSimSegment::Hud).Mean();
+		// die teuersten Abschnitte des Schritts (ohne den Schritt selbst und ohne Unterabschnitte doppelt zu werten)
+		TArray<TPair<double, const TCHAR*>> Segments;
+		for (int32 k = static_cast<int32>(EMilSimSegment::Commands); k < static_cast<int32>(EMilSimSegment::Frame); ++k)
+		{
+			const EMilSimSegment Segment = static_cast<EMilSimSegment>(k);
+			Segments.Emplace(Profiler->GetSeries(Segment).Mean(), FMilSimProfiler::GetSegmentName(Segment));
+		}
+		Segments.Sort([](const TPair<double, const TCHAR*>& A, const TPair<double, const TCHAR*>& B) { return A.Key > B.Key; });
+		for (int32 k = 0; k < Segments.Num() && k < 8; ++k)
+		{
+			Context.TopSegments += FString::Printf(TEXT("%s%s %.2f"), k > 0 ? TEXT(", ") : TEXT(""), Segments[k].Value, Segments[k].Key);
+		}
+	}
 	if (const APlayerController* Controller = World->GetFirstPlayerController())
 	{
 		if (const AMilRtsCameraPawn* Camera = Cast<AMilRtsCameraPawn>(Controller->GetPawn()))
@@ -144,6 +171,9 @@ void UMilGraphicsProbeSubsystem::Finish()
 	CollectContext();
 	ReportPath = WriteReport();
 	bHasResult = true;
+	UE_LOG(LogMilSim, Log, TEXT("Grafikmessung %s, Spiel-Thread je Bild: Simulation %.2f ms (%.2f Schritte zu %.2f ms), Darstellung %.2f, HUD %.2f, Rest %.2f; Schritt: %s"),
+		*Context.Label, Context.SimMsPerFrame, Context.StepsPerFrame, Context.StepMs, Context.RepresentationMs, Context.HudMs,
+		Summary.Game.Mean - Context.SimMsPerFrame - Context.RepresentationMs - Context.HudMs, *Context.TopSegments);
 	UE_LOG(LogMilSim, Log, TEXT("Grafikmessung %s: %d Bilder, %.1f Bilder/s im Mittel (p99 %.1f); Bild %.2f ms (p95 %.2f, p99 %.2f), Spiel %.2f, Render %.2f, Grafikkarte %.2f ms; %.0f Zeichenaufrufe, %.0f Dreiecke; Stufe %d, %dx%d, %d Soldaten (%d Actor, %d Instanzen in %d Bauteilen)"),
 		*Context.Label, Summary.Frames, Summary.FpsMean, Summary.FpsP99, Summary.Frame.Mean, Summary.Frame.P95, Summary.Frame.P99,
 		Summary.Game.Mean, Summary.Render.Mean, Summary.Gpu.Mean, Summary.DrawCalls.Mean, Summary.Triangles.Mean,
@@ -170,6 +200,8 @@ FString UMilGraphicsProbeSubsystem::WriteReport() const
 		Context.Soldiers, Context.Vehicles, Context.RepresentationActors, Context.InstancedComponents, Context.Instances);
 	Json += FString::Printf(TEXT("  \"cameraDistanceCm\": %.0f,\n  \"usedPhysicalMB\": %.0f,\n  \"textureMB\": %.0f,\n  \"videoMemoryMB\": %.0f,\n"),
 		Context.CameraDistance, Context.UsedPhysicalBytes / 1048576.0, Context.TextureBytes / 1048576.0, Context.VideoMemoryBytes / 1048576.0);
+	Json += FString::Printf(TEXT("  \"simMsPerFrame\": %.3f,\n  \"stepMs\": %.3f,\n  \"stepsPerFrame\": %.3f,\n  \"representationMs\": %.3f,\n  \"hudMs\": %.3f,\n  \"stepSegments\": \"%s\",\n"),
+		Context.SimMsPerFrame, Context.StepMs, Context.StepsPerFrame, Context.RepresentationMs, Context.HudMs, *Context.TopSegments);
 	Json += FString::Printf(TEXT("  \"frames\": %d,\n  \"fpsMean\": %.2f,\n  \"fpsP99\": %.2f,\n"), Summary.Frames, Summary.FpsMean, Summary.FpsP99);
 	Json += Series(TEXT("frameMs"), Summary.Frame) + TEXT(",\n") + Series(TEXT("gameMs"), Summary.Game) + TEXT(",\n")
 		+ Series(TEXT("renderMs"), Summary.Render) + TEXT(",\n") + Series(TEXT("gpuMs"), Summary.Gpu) + TEXT(",\n")
@@ -178,17 +210,18 @@ FString UMilGraphicsProbeSubsystem::WriteReport() const
 	FFileHelper::SaveStringToFile(Json, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
 	// Eine Zeile je Messung fuer den schnellen Vergleich
-	const FString CsvPath = Directory / TEXT("graphics.csv");
+	const FString CsvPath = Directory / TEXT("graphics2.csv");
 	FString Line;
 	if (!IFileManager::Get().FileExists(*CsvPath))
 	{
-		Line += TEXT("Zeit;Name;Stufe;Aufloesung;Soldaten;Actor;Instanzen;Kamera m;Bilder/s;Bild ms;Bild p95;Bild p99;Spiel ms;Render ms;Grafikkarte ms;Zeichenaufrufe;Dreiecke;RAM MB;Textur MB\n");
+		Line += TEXT("Zeit;Name;Stufe;Aufloesung;Soldaten;Actor;Instanzen;Kamera m;Bilder/s;Bild ms;Bild p95;Bild p99;Spiel ms;Render ms;Grafikkarte ms;Zeichenaufrufe;Dreiecke;RAM MB;Textur MB;Simulation ms;Darstellung ms;HUD ms;Schritt ms\n");
 	}
-	Line += FString::Printf(TEXT("%s;%s;%d;%dx%d;%d;%d;%d;%.0f;%.1f;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f;%.0f;%.0f;%.0f;%.0f\n"),
+	Line += FString::Printf(TEXT("%s;%s;%d;%dx%d;%d;%d;%d;%.0f;%.1f;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f;%.0f;%.0f;%.0f;%.0f;%.2f;%.2f;%.2f;%.2f\n"),
 		*Stamp, *Context.Label, Context.QualityLevel, Context.Resolution.X, Context.Resolution.Y, Context.Soldiers,
 		Context.RepresentationActors, Context.Instances, Context.CameraDistance / 100.f, Summary.FpsMean, Summary.Frame.Mean,
 		Summary.Frame.P95, Summary.Frame.P99, Summary.Game.Mean, Summary.Render.Mean, Summary.Gpu.Mean, Summary.DrawCalls.Mean,
-		Summary.Triangles.Mean, Context.UsedPhysicalBytes / 1048576.0, Context.TextureBytes / 1048576.0);
+		Summary.Triangles.Mean, Context.UsedPhysicalBytes / 1048576.0, Context.TextureBytes / 1048576.0,
+		Context.SimMsPerFrame, Context.RepresentationMs, Context.HudMs, Context.StepMs);
 	FFileHelper::SaveStringToFile(Line, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 	return Path;
 }
