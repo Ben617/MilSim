@@ -346,3 +346,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Slate-Ansichten gemeinsam übernehmen. Wertungsfaktoren und Ablehnungsgründe persistieren; KI-Ausführung muss
   weiter ausschließlich die vorhandenen autorisierten Auftragsbefehle aufrufen. Keine `.uasset`- oder
   `.umap`-Datei auswählen.
+
+## 2026-11-11 – WK5-M8, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** regionaler Logistikinitialisierer, Format-13→14-Migration, kompakte Sessionhistorie,
+  Skalierungsoptimierungen, Abschluss-/Leistungstest, Statusanzeige und Dokumentation sind ausschließlich
+  C++-/Slate- und Markdown-Änderungen.
+- **Merge-Hinweis:** `InitializeRegionalLogisticsSlice`, Sessionformat 14, JSON-Callbacks, den indizierten
+  Transportfortschritt und den M8-Test gemeinsam übernehmen. Alte objektbasierte Transaktionsarrays müssen
+  weiterhin ladbar bleiben; kompakte Zeilen vor der strengen Bilanzprüfung vollständig expandieren. Keine
+  `.uasset`- oder `.umap`-Datei auswählen.

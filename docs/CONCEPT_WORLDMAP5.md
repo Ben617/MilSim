@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP5.md – WK5: Ressourcen und strategische Logistik
 
-Stand: 2026-11-09. Status: **WK5-M1 bis WK5-M7 umgesetzt; WK5-M8 offen**. Grundlage sind
+Stand: 2026-11-11. Status: **WK5-M1 bis WK5-M8 umgesetzt; WK5 / Version 0.5.4 abgeschlossen**. Grundlage sind
 `docs/VISION_LONGTERM.md` Version 0.5.4, der abgeschlossene WK4-Stand und die vorhandenen strategischen Karten-,
 Streitkräfte- und Politikverträge.
 
@@ -379,7 +379,7 @@ bis WK4-Regressionstests und die vollständige reguläre `MilSim.`-Suite bestehe
 | **WK5-M5 Transporte und Störungen – umgesetzt 2026-11-05** | aggregierter Transportlebenszyklus mit ETA, Umleitung, Warten und expliziten Verlusten | Quelle→Route→Ziel bilanziert; Unterbrechung setzt weder Zeit noch Ladung zurück |
 | **WK5-M6 Depots, Produktion und Reparatur – umgesetzt 2026-11-09** | Logistikstandorte, begrenzte Rezepte und materialgebundene Wiederherstellung von Infrastruktur | Produktion ohne Gratisressourcen; Reparatur pausiert ohne Material und stellt Kapazität geprüft her |
 | **WK5-M7 Logistikoberfläche und deterministischer Planer – umgesetzt 2026-11-09** | Logistik links, Overlays rechts und erklärbare KI-Priorisierung über dieselben Befehlsgrenzen | Layout, Auswahl, View-Zustand, identische KI-Entscheidung und keine unerlaubte Route |
-| **WK5-M8 Regionaler Logistik-Slice** | fiktive End-to-End-Versorgung für zwölf Akteure und 50 Formationen mit Persistenz und Skalierung | Bedienfluss, Budgets, vollständige Suite und Sichttest |
+| **WK5-M8 Regionaler Logistik-Slice – umgesetzt 2026-11-11** | fiktive End-to-End-Versorgung für zwölf Akteure und 50 Formationen mit Persistenz und Skalierung | Bedienfluss, Budgets, vollständige Suite und Sichttest |
 
 Jeder Meilenstein erhält einen eigenen lokalen Commit. Binäränderungen werden in `docs/BINARY_CHANGES.md`
 protokolliert. Der geplante WK5-Pfad ist textbasiert beziehungsweise C++/Slate; neue `.uasset`- oder
@@ -552,3 +552,23 @@ den nächsten Planzeitpunkt.
 
 Build, 7/7 WK5-Tests, 47/47 Weltkartentests und 327/327 reguläre `MilSim.`-Tests sind grün. Keine Binärassets
 wurden geändert. Als Nächstes folgt WK5-M8 „Regionaler Logistik-Slice“.
+
+### 22.8 WK5-M8 – Regionaler Logistik-Slice
+
+`InitializeRegionalLogisticsSlice` komponiert die vier statischen Pakete über die vorhandenen autorisierten
+Befehlsgrenzen zu einer reproduzierbaren fiktiven Übungslage: zwölf Akteure, 50 Formationen, zwei Zentrallager,
+ein kapazitätsreservierter Versorgungstransport, Regionalproduktion, materialgebundene Infrastrukturreparatur
+und eine zeitlich begrenzte Störung. Die Weltkartenoberfläche startet direkt mit diesem Zustand. Produktion,
+Reparatur, Transport, KI-Planung und `+6 h` verwenden weiterhin denselben Sessionzustand.
+
+Sessionformat 14 ergänzt bei alten Format-13-Sessions den kontrollierenden Staat realer Verkehrsverbindungen
+aus dem Startknoten, damit die politische Zugangsprüfung auch auf dem realen Paketgraphen wirksam ist. Die
+append-only Ressourcenhistorie bleibt verlustfrei und rückwärtskompatibel, wird im JSON jedoch als kompakte,
+versionierte Zeilenfolge gespeichert. Der Transportfortschritt baut je Stunde stabile Indizes für Aufträge auf;
+der Planer beendet die Routenbewertung nach dem höchsten ausführbaren, bereits stabil priorisierten Bedarf.
+
+Gemessen im finalen Development-Editor-Build: vier Pakete `122,174 ms`, regionale Route `1,2416 ms`, Planung
+für 50 Formationen `0,9237 ms`, UI-/Overlayableitung `0,0001 ms`, 500 Formationen/1.000 Lager/5.000 Transporte
+`13,523 ms` und der strenge Roundtrip mit 10.000 Buchungen `699,670 ms` bei `10,18 MB` JSON. Alle Budgets sind
+eingehalten. Build, 8/8 WK5-Tests, 48/48 Weltkartentests und 328/328 reguläre `MilSim.`-Tests sind grün.
+Sichttest: `docs/WK5_M8_SIGHT_TEST.md`. Keine Binärassets wurden geändert. WK5 / Version 0.5.4 ist abgeschlossen.

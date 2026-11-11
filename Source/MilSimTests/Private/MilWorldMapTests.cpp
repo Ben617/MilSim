@@ -2,6 +2,7 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "JsonObjectConverter.h"
 #include "MilStrategicForces.h"
 #include "MilStrategicLogistics.h"
 #include "MilStrategicPolitics.h"
@@ -588,9 +589,9 @@ bool FMilWorldMapSessionPersistenceTest::RunTest(const FString& Parameters)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Latitude, SourceFormation->Position.Latitude)
 		&& FMath::IsNearlyEqual(LoadedFormation->Position.Longitude, SourceFormation->Position.Longitude));
 
-	const FString CurrentVersionField = FString::Printf(TEXT("\"formatVersion\": %d"),
+	const FString CurrentVersionField = FString::Printf(TEXT("\"formatVersion\":%d"),
 		FMilWorldMapSession::LatestFormatVersion);
-	FString InvalidJson = Json.Replace(*CurrentVersionField, TEXT("\"formatVersion\": 99"));
+	FString InvalidJson = Json.Replace(*CurrentVersionField, TEXT("\"formatVersion\":99"));
 	TestFalse(TEXT("unbekannte Formatversion wird abgelehnt"), FMilWorldMapSession::FromJsonString(InvalidJson, Document, Loaded, &Error));
 
 	const FString SaveDirectory = FPaths::ProjectSavedDir() / TEXT("Automation");
@@ -3331,6 +3332,249 @@ bool FMilWorldMapLogisticsPlannerTest::RunTest(const FString& Parameters)
 	Errors.Reset();
 	TestFalse(TEXT("doppelter KI-Faktor wird abgelehnt"),
 		Broken.Validate(RouteMap, Forces, Politics, Logistics, Errors));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapRegionalLogisticsSliceTest,
+	"MilSim.WorldMap.WK5.RegionalLogisticsSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapRegionalLogisticsSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FString Error;
+	TArray<FString> Errors;
+	const double LoadStart = FPlatformTime::Seconds();
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors);
+	const double LoadMs = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	AddInfo(FString::Printf(TEXT("WK5-M8 vier Pakete laden/validieren: %.3f ms"), LoadMs));
+	TestTrue(FString::Printf(TEXT("vier Pakete bleiben unter 1 s: %.3f ms"), LoadMs), LoadMs < 1000.0);
+
+	FMilWorldMapSession Slice;
+	if (!Slice.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("regionaler Logistik-Slice konnte nicht initialisiert werden: %s"), *Error));
+		return true;
+	}
+	TestTrue(TEXT("regionaler Logistik-Slice initialisiert"), true);
+	TestEqual(TEXT("Slice besitzt zwoelf Akteure"), Slice.ActorStates.Num(), 12);
+	TestEqual(TEXT("Slice besitzt 50 Formationen"), Slice.Formations.Num(), 50);
+	TestEqual(TEXT("Slice besitzt zwei fiktive Zentrallager"), Slice.StrategicStockpiles.Num(), 2);
+	TestTrue(TEXT("Bedienfluss verbindet Lieferung, Produktion, Reparatur und Stoerung"),
+		Slice.SupplyOrders.Num() == 1 && Slice.Shipments.Num() == 1
+		&& Slice.ProductionOrders.Num() == 1 && Slice.RestorationTasks.Num() == 1
+		&& Slice.LogisticsDisruptions.Num() == 1);
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M8-Ausgangsslice ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Slice.Validate(Map, Forces, Politics, Logistics, Errors));
+	FMilWorldMapSession LegacyM7 = Slice;
+	LegacyM7.FormatVersion = 13;
+	for (FMilInfrastructureStatus& Status : LegacyM7.InfrastructureStates)
+		if (Status.bTransportLink) Status.ControllerStateId = NAME_None;
+	FString LegacyJson;
+	FMilWorldMapSession MigratedM8;
+	TestTrue(TEXT("Format-13-Spielstand wird erzeugt"), LegacyM7.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 13 ergaenzt reale Kantenkontrolle verlustfrei: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics,
+			Logistics, MigratedM8, &Error));
+	const FName MigratedRouteLinkId = Slice.Shipments[0].RouteLegs[0].LinkId;
+	const FMilInfrastructureStatus* MigratedRouteStatus =
+		MigratedM8.FindInfrastructureStatus(MigratedRouteLinkId, true);
+	TestTrue(TEXT("M8-Migration bindet Verkehrsverbindungen an den Staat des Startknotens"),
+		MigratedRouteStatus && !MigratedRouteStatus->ControllerStateId.IsNone());
+	FString LegacyObjectJson;
+	FMilWorldMapSession MigratedObjectHistory;
+	TestTrue(TEXT("alte objektbasierte Buchungshistorie wird erzeugt"),
+		FJsonObjectConverter::UStructToJsonObjectString(
+			LegacyM7, LegacyObjectJson, 0, 0, 0, nullptr, false));
+	TestTrue(FString::Printf(TEXT("objektbasierte Format-13-Historie bleibt ladbar: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyObjectJson, Map, Forces, Politics,
+			Logistics, MigratedObjectHistory, &Error));
+	TestEqual(TEXT("alte Buchungen bleiben bei kompakter Migration erhalten"),
+		MigratedObjectHistory.ResourceTransactions.Num(), LegacyM7.ResourceTransactions.Num());
+
+	const FName InitialShipmentId = Slice.Shipments[0].Id;
+	const FMilStrategicStockpileState* Source = Slice.FindStrategicStockpile(
+		TEXT("stockpile:exercise:blue:central"));
+	const FMilStrategicFormation* Destination = Slice.FindFormation(Slice.SupplyOrders[0].DestinationId);
+	FMilStrategicLogisticsRouteRequest RouteRequest;
+	RouteRequest.RequestId = TEXT("route:test:wk5-m8:budget");
+	RouteRequest.ActorId = TEXT("actor:exercise:blue");
+	RouteRequest.FromNodeId = Source ? Source->NodeId : NAME_None;
+	RouteRequest.ToNodeId = Destination ? Destination->CurrentNodeId : NAME_None;
+	RouteRequest.AllowedModes = {EMilTransportMode::Road, EMilTransportMode::Rail,
+		EMilTransportMode::Water, EMilTransportMode::Air};
+	RouteRequest.CargoKilograms = 1;
+	RouteRequest.CargoCubicMeters = 1;
+	RouteRequest.DepartureTime = Slice.CurrentTime + FTimespan::FromHours(24.0);
+	RouteRequest.MaximumTransfers = 2;
+	RouteRequest.Priority = 0.5;
+	RouteRequest.RequestedAt = Slice.CurrentTime;
+	FMilStrategicLogisticsRouteResult Route;
+	const double RouteStart = FPlatformTime::Seconds();
+	const bool bRoute = Slice.PlanLogisticsRoute(Map, Forces, Politics, Logistics,
+		RouteRequest, Route, &Error);
+	const double RouteMs = (FPlatformTime::Seconds() - RouteStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK5-M8 regionale Logistikroute: %.4f ms"), RouteMs));
+	TestTrue(FString::Printf(TEXT("regionale Route wird gefunden: %s"), *Error), bRoute);
+	TestTrue(FString::Printf(TEXT("regionale Route bleibt unter 5 ms: %.4f ms"), RouteMs), RouteMs < 5.0);
+
+	const int32 ViewIterations = 1000;
+	volatile int32 ViewChecksum = 0;
+	const double ViewStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < ViewIterations; ++Iteration)
+	{
+		for (const FMilStrategicFormationSupplyState& Supply : Slice.FormationSupplyStates)
+			ViewChecksum += static_cast<int32>(Supply.SupplyLevel);
+		for (const FMilStrategicShipmentState& Shipment : Slice.Shipments)
+			ViewChecksum += Shipment.RouteLegs.Num();
+		for (const FMilStrategicCapacityReservation& Reservation : Slice.CapacityReservations)
+			ViewChecksum += Reservation.bActive ? 1 : 0;
+		for (const FMilStrategicLogisticsDisruption& Disruption : Slice.LogisticsDisruptions)
+			ViewChecksum += Disruption.bActive ? 1 : 0;
+		ViewChecksum += Logistics.SiteDefinitions.Num();
+	}
+	const double ViewMs = (FPlatformTime::Seconds() - ViewStart) * 1000.0 / ViewIterations;
+	AddInfo(FString::Printf(TEXT("WK5-M8 UI-/Overlayableitung: %.4f ms"), ViewMs));
+	TestTrue(FString::Printf(TEXT("UI-/Overlayableitung bleibt unter 4 ms: %.4f ms"), ViewMs), ViewMs < 4.0);
+
+	FMilWorldMapSession Planning = Slice;
+	for (FMilStrategicActorState& State : Planning.ActorStates)
+	{
+		State.ControlMode = EMilStrategicControlMode::AI;
+		State.NextLogisticsPlanningAt = Planning.CurrentTime;
+	}
+	const int32 PlanningIterations = 50;
+	const double PlanningStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < PlanningIterations; ++Iteration)
+	{
+		Planning.RefreshSupplyDemands(Logistics);
+		for (const FMilStrategicActorState& State : Planning.ActorStates)
+		{
+			FMilStrategicLogisticsAIDecision Decision;
+			Planning.PlanLogisticsAIDecision(Map, Forces, Politics, Logistics,
+				State.ActorId, 73, Decision, &Error);
+		}
+	}
+	const double PlanningMs = (FPlatformTime::Seconds() - PlanningStart) * 1000.0 / PlanningIterations;
+	AddInfo(FString::Printf(TEXT("WK5-M8 Planung fuer 50 Formationen: %.4f ms"), PlanningMs));
+	TestTrue(FString::Printf(TEXT("Planung bleibt unter 20 ms je Stunde: %.4f ms"), PlanningMs),
+		PlanningMs < 20.0);
+
+	const FName DestinationId = Slice.SupplyOrders[0].DestinationId;
+	const int64 DestinationBefore = Slice.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, DestinationId,
+		TEXT("resource:general-supply"));
+	Slice.AdvanceHours(Map, Forces, Politics, Logistics, 168.0);
+	const FMilStrategicShipmentState* Delivered = Slice.FindShipment(InitialShipmentId);
+	const int64 DestinationAfter = Slice.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, DestinationId,
+		TEXT("resource:general-supply"));
+	TestTrue(TEXT("End-to-End-Lieferung erreicht den Zielverband"), Delivered
+		&& Delivered->Status == EMilStrategicShipmentStatus::Delivered
+		&& DestinationAfter > DestinationBefore);
+	TestTrue(TEXT("Regionalproduktion wird abgeschlossen"),
+		Slice.ProductionOrders[0].Status == EMilStrategicProductionOrderStatus::Completed);
+	TestTrue(TEXT("Infrastruktur wird materialgebunden wiederhergestellt"),
+		Slice.RestorationTasks[0].Status == EMilStrategicRestorationTaskStatus::Completed);
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("fortgeschrittener M8-Slice bleibt streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))), Slice.Validate(Map, Forces, Politics, Logistics, Errors));
+	FString SliceJson;
+	FMilWorldMapSession LoadedSlice;
+	TestTrue(TEXT("M8-Slice wird serialisiert"), Slice.ToJsonString(SliceJson, &Error));
+	TestTrue(FString::Printf(TEXT("M8-Slice besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(SliceJson, Map, Forces, Politics,
+			Logistics, LoadedSlice, &Error));
+
+	FMilWorldMapSession Scale = Slice;
+	while (Scale.Formations.Num() < 500)
+	{
+		FMilStrategicFormation Copy = Scale.Formations[Scale.Formations.Num() % Slice.Formations.Num()];
+		Copy.Id = FName(*FString::Printf(TEXT("formation:stress:%04d"), Scale.Formations.Num()));
+		Scale.Formations.Add(MoveTemp(Copy));
+	}
+	while (Scale.StrategicStockpiles.Num() < 1000)
+	{
+		FMilStrategicStockpileState Copy = Scale.StrategicStockpiles[0];
+		Copy.Id = FName(*FString::Printf(TEXT("stockpile:stress:%04d"), Scale.StrategicStockpiles.Num()));
+		Scale.StrategicStockpiles.Add(MoveTemp(Copy));
+	}
+	const FMilStrategicSupplyOrder OrderTemplate = Slice.SupplyOrders[0];
+	FMilStrategicShipmentState ShipmentTemplate = Slice.Shipments[0];
+	ShipmentTemplate.Status = EMilStrategicShipmentStatus::InTransit;
+	ShipmentTemplate.CurrentLegIndex = 0;
+	ShipmentTemplate.LegProgressHours = 0.0;
+	ShipmentTemplate.RouteLegs[0].TravelHours = 10000.0;
+	Scale.SupplyOrders.Reset(5000);
+	Scale.Shipments.Reset(5000);
+	Scale.LogisticsDisruptions.Reset();
+	for (int32 Index = 0; Index < 5000; ++Index)
+	{
+		FMilStrategicSupplyOrder Order = OrderTemplate;
+		Order.Id = FName(*FString::Printf(TEXT("supply-order:stress:%04d"), Index));
+		Order.ShipmentId = FName(*FString::Printf(TEXT("shipment:stress:%04d"), Index));
+		Order.Status = EMilStrategicSupplyOrderStatus::InTransit;
+		Scale.SupplyOrders.Add(MoveTemp(Order));
+		FMilStrategicShipmentState Shipment = ShipmentTemplate;
+		Shipment.Id = FName(*FString::Printf(TEXT("shipment:stress:%04d"), Index));
+		Shipment.OrderId = FName(*FString::Printf(TEXT("supply-order:stress:%04d"), Index));
+		Scale.Shipments.Add(MoveTemp(Shipment));
+	}
+	const double ScaleStart = FPlatformTime::Seconds();
+	Scale.AdvanceShipments(Map, Forces, Politics, Logistics, 1.0);
+	const double ScaleMs = (FPlatformTime::Seconds() - ScaleStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK5-M8 500 Formationen, 1000 Lager, 5000 Transporte: %.3f ms"), ScaleMs));
+	TestTrue(FString::Printf(TEXT("5000er Transportstunde bleibt unter 50 ms: %.3f ms"), ScaleMs),
+		ScaleMs < 50.0);
+
+	FMilWorldMapSession Persistence = LoadedSlice;
+	const FMilStrategicActorState* BlueState = Persistence.FindActorState(TEXT("actor:exercise:blue"));
+	for (int32 Index = 0; Index < 10000; ++Index)
+	{
+		const int64 Quantity = 250000 + (Index % 2);
+		if (!Persistence.CorrectResourceAmount(Forces, Logistics, TEXT("actor:exercise:blue"),
+			BlueState ? BlueState->ControlMode : EMilStrategicControlMode::Human,
+			EMilStrategicResourceContainerType::Stockpile,
+			TEXT("stockpile:exercise:blue:central"), TEXT("resource:medical"), Quantity,
+			TEXT("WK5-M8 10000er Persistenzlast"), &Error))
+		{
+			AddError(FString::Printf(TEXT("Persistenzbuchung %d fehlgeschlagen: %s"), Index, *Error));
+			return true;
+		}
+	}
+	const double PersistenceStart = FPlatformTime::Seconds();
+	FString Json;
+	FMilWorldMapSession PersistenceLoaded;
+	const bool bRoundTrip = Persistence.ToJsonString(Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, PersistenceLoaded, &Error);
+	const double PersistenceMs = (FPlatformTime::Seconds() - PersistenceStart) * 1000.0;
+	const double JsonMb = Json.Len() / (1024.0 * 1024.0);
+	AddInfo(FString::Printf(TEXT("WK5-M8 10000 Buchungen Roundtrip: %.3f ms, %.2f MB JSON"),
+		PersistenceMs, JsonMb));
+	TestTrue(FString::Printf(TEXT("10000er Logistikzustand besteht Roundtrip: %s"), *Error), bRoundTrip);
+	TestTrue(FString::Printf(TEXT("10000er Roundtrip bleibt unter 1 s: %.3f ms"), PersistenceMs),
+		PersistenceMs < 1000.0);
+	TestTrue(FString::Printf(TEXT("10000er Session bleibt unter 15 MB: %.2f MB"), JsonMb), JsonMb < 15.0);
+	TestFalse(TEXT("Session dupliziert keine Ressourcendefinitionen"), Json.Contains(TEXT("resourceDefinitions")));
+	TestFalse(TEXT("Session dupliziert keine Standortdefinitionen"), Json.Contains(TEXT("siteDefinitions")));
+	TestFalse(TEXT("Session dupliziert keine Produktionsrezepte"), Json.Contains(TEXT("productionRecipes")));
 	return true;
 }
 

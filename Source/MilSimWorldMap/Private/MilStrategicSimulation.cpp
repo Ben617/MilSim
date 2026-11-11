@@ -1,6 +1,7 @@
 #include "MilStrategicSimulation.h"
 
 #include "JsonObjectConverter.h"
+#include "Misc/Base64.h"
 #include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
 
@@ -9,6 +10,98 @@ namespace
 	const FName RuntimeForcePackageId(TEXT("force-package:synthetic-runtime"));
 	const FName RuntimeBattalionStructureId(TEXT("structure:synthetic:runtime-battalion"));
 	const FName LegacyBattalionStructureId(TEXT("structure:legacy:wk2-battalion"));
+	const FName ResourceTransactionsPropertyName(
+		GET_MEMBER_NAME_CHECKED(FMilWorldMapSession, ResourceTransactions));
+
+	TSharedPtr<FJsonValue> ExportSessionProperty(FProperty* Property, const void* Value)
+	{
+		if (!Property || Property->GetFName() != ResourceTransactionsPropertyName) return nullptr;
+		const TArray<FMilStrategicResourceTransaction>& Transactions =
+			*static_cast<const TArray<FMilStrategicResourceTransaction>*>(Value);
+		TArray<TSharedPtr<FJsonValue>> Rows;
+		Rows.Reserve(Transactions.Num());
+		for (const FMilStrategicResourceTransaction& Transaction : Transactions)
+		{
+			const FString Row = FString::Printf(
+				TEXT("%s|%d|%d|%s|%s|%lld|%lld|%lld|%lld|%d|%s|%s|%lld|%s"),
+				*Transaction.Id.ToString(), static_cast<int32>(Transaction.Type),
+				static_cast<int32>(Transaction.ContainerType), *Transaction.ContainerId.ToString(),
+				*Transaction.ResourceId.ToString(), Transaction.PreviousQuantity, Transaction.NewQuantity,
+				Transaction.PreviousReservedQuantity, Transaction.NewReservedQuantity, Transaction.Revision,
+				*Transaction.RequestingActorId.ToString(), *Transaction.RelatedTransactionId.ToString(),
+				Transaction.ChangedAt.GetTicks(), *FBase64::Encode(Transaction.Reason));
+			Rows.Add(MakeShared<FJsonValueString>(Row));
+		}
+		return MakeShared<FJsonValueArray>(MoveTemp(Rows));
+	}
+
+	bool ImportSessionProperty(const TSharedPtr<FJsonValue>& JsonValue, FProperty* Property, void* Value)
+	{
+		if (!Property || Property->GetFName() != ResourceTransactionsPropertyName || !JsonValue.IsValid()
+			|| JsonValue->Type != EJson::Array) return false;
+		const TArray<TSharedPtr<FJsonValue>>& Rows = JsonValue->AsArray();
+		// Format 13 and older used the generic object representation. Returning false
+		// delegates those rows to FJsonObjectConverter and keeps saves backward compatible.
+		if (!Rows.IsEmpty() && Rows[0]->Type == EJson::Object) return false;
+		TArray<FMilStrategicResourceTransaction> Parsed;
+		Parsed.Reserve(Rows.Num());
+		for (const TSharedPtr<FJsonValue>& RowValue : Rows)
+		{
+			if (!RowValue.IsValid()) return false;
+			if (RowValue->Type == EJson::String)
+			{
+				TArray<FString> Cells;
+				RowValue->AsString().ParseIntoArray(Cells, TEXT("|"), false);
+				if (Cells.Num() != 14) return false;
+				FMilStrategicResourceTransaction& Transaction = Parsed.AddDefaulted_GetRef();
+				Transaction.Id = FName(*Cells[0]);
+				Transaction.Type = static_cast<EMilStrategicResourceTransactionType>(FCString::Atoi(*Cells[1]));
+				Transaction.ContainerType = static_cast<EMilStrategicResourceContainerType>(FCString::Atoi(*Cells[2]));
+				Transaction.ContainerId = FName(*Cells[3]);
+				Transaction.ResourceId = FName(*Cells[4]);
+				Transaction.PreviousQuantity = FCString::Atoi64(*Cells[5]);
+				Transaction.NewQuantity = FCString::Atoi64(*Cells[6]);
+				Transaction.PreviousReservedQuantity = FCString::Atoi64(*Cells[7]);
+				Transaction.NewReservedQuantity = FCString::Atoi64(*Cells[8]);
+				Transaction.Revision = FCString::Atoi(*Cells[9]);
+				Transaction.RequestingActorId = FName(*Cells[10]);
+				Transaction.RelatedTransactionId = FName(*Cells[11]);
+				Transaction.ChangedAt = FDateTime(FCString::Atoi64(*Cells[12]));
+				if (!FBase64::Decode(Cells[13], Transaction.Reason)) return false;
+				continue;
+			}
+			if (RowValue->Type != EJson::Array) return false;
+			const TArray<TSharedPtr<FJsonValue>>& Cells = RowValue->AsArray();
+			if (Cells.Num() != 14) return false;
+			FMilStrategicResourceTransaction& Transaction = Parsed.AddDefaulted_GetRef();
+			Transaction.Id = FName(*Cells[0]->AsString());
+			Transaction.Type = static_cast<EMilStrategicResourceTransactionType>(
+				FMath::RoundToInt(Cells[1]->AsNumber()));
+			Transaction.ContainerType = static_cast<EMilStrategicResourceContainerType>(
+				FMath::RoundToInt(Cells[2]->AsNumber()));
+			Transaction.ContainerId = FName(*Cells[3]->AsString());
+			Transaction.ResourceId = FName(*Cells[4]->AsString());
+			Transaction.PreviousQuantity = FCString::Atoi64(*Cells[5]->AsString());
+			Transaction.NewQuantity = FCString::Atoi64(*Cells[6]->AsString());
+			Transaction.PreviousReservedQuantity = FCString::Atoi64(*Cells[7]->AsString());
+			Transaction.NewReservedQuantity = FCString::Atoi64(*Cells[8]->AsString());
+			Transaction.Revision = FMath::RoundToInt(Cells[9]->AsNumber());
+			Transaction.RequestingActorId = FName(*Cells[10]->AsString());
+			Transaction.RelatedTransactionId = FName(*Cells[11]->AsString());
+			Transaction.ChangedAt = FDateTime(FCString::Atoi64(*Cells[12]->AsString()));
+			Transaction.Reason = Cells[13]->AsString();
+		}
+		*static_cast<TArray<FMilStrategicResourceTransaction>*>(Value) = MoveTemp(Parsed);
+		return true;
+	}
+
+	bool SessionJsonToStruct(const FString& Json, FMilWorldMapSession& OutSession)
+	{
+		const FJsonObjectConverter::CustomImportCallback ImportCallback =
+			FJsonObjectConverter::CustomImportCallback::CreateStatic(&ImportSessionProperty);
+		return FJsonObjectConverter::JsonObjectStringToUStruct(
+			Json, &OutSession, 0, 0, false, nullptr, &ImportCallback);
+	}
 
 	bool AreDiplomaticMetricsValid(bool bKnown, double Trust, double Tension, double Threat)
 	{
@@ -210,6 +303,9 @@ void FMilWorldMapSession::Initialize(const FMilWorldMapDocument& Map, int32 Form
 		FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
 		Status.ObjectId = Link.Id;
 		Status.bTransportLink = true;
+		const FMilInfrastructureNode* FromNode = Map.FindNode(Link.FromNodeId);
+		const FMilWorldMapRegion* Region = FromNode ? Map.FindRegion(FromNode->RegionId) : nullptr;
+		Status.ControllerStateId = Region ? Region->StateId : NAME_None;
 		Status.Condition = Link.bBlocked ? EMilInfrastructureCondition::Blocked : EMilInfrastructureCondition::Intact;
 		Status.RemainingCapacityFactor = Link.bBlocked ? 0.0 : 1.0;
 		Status.ChangedAt = CurrentTime;
@@ -469,6 +565,107 @@ bool FMilWorldMapSession::InitializeRegionalPoliticalSlice(const FMilWorldMapDoc
 		TEXT("Fiktives WK4-M6 Waffenstillstandsangebot"), &Error))) return false;
 	TArray<FString> Errors;
 	if (!Validate(Map, Forces, Politics, Errors))
+	{
+		if (OutError) *OutError = FString::Join(Errors, TEXT("; "));
+		return false;
+	}
+	return true;
+}
+
+bool FMilWorldMapSession::InitializeRegionalLogisticsSlice(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, FString* OutError)
+{
+	FString Error;
+	auto Require = [OutError, &Error](bool bResult)
+	{
+		if (!bResult && OutError) *OutError = Error;
+		return bResult;
+	};
+	if (!InitializeRegionalPoliticalSlice(Map, Forces, Politics, &Error))
+	{
+		if (OutError) *OutError = Error;
+		return false;
+	}
+	InitializeLogisticsFromPackage(Logistics);
+
+	const FName BlueActor = TEXT("actor:exercise:blue");
+	const FName BlueDepot = TEXT("stockpile:exercise:blue:central");
+	const FName BlueSite = TEXT("logistics-site:exercise:blue:central");
+	FMilStrategicAccessClause TransitClause;
+	TransitClause.GrantingActorId = TEXT("actor:state:de");
+	TransitClause.BeneficiaryActorId = BlueActor;
+	TransitClause.AllowedDomains.Add(EMilStrategicDomain::Land);
+	TransitClause.AllowedTransportModes = {EMilTransportMode::Road, EMilTransportMode::Rail,
+		EMilTransportMode::Water, EMilTransportMode::Air};
+	TransitClause.Purpose = TEXT("Fiktiver WK5-M8 Logistiktransit");
+	if (!Require(ActivateDiplomaticAgreement(Map, Forces, Politics, BlueActor,
+		EMilStrategicControlMode::Human, TEXT("agreement:fictional:blue-de-wk5-m8-transit"),
+		TEXT("agreement-template:transit"), {BlueActor, TEXT("actor:state:de")},
+		{TransitClause}, FDateTime(), TEXT("Fiktiver Logistiktransit fuer WK5-M8"), &Error))) return false;
+	const FMilStrategicStockpileState* Depot = FindStrategicStockpile(BlueDepot);
+	const FMilStrategicLogisticsSiteDefinition* Site = Logistics.FindSite(BlueSite);
+	const FMilStrategicFormation* Destination = Formations.FindByPredicate(
+		[BlueActor, Depot](const FMilStrategicFormation& Formation)
+		{
+			return Depot && Formation.ActorId == BlueActor && Formation.CurrentNodeId != Depot->NodeId;
+		});
+	if (!Depot || !Site || !Destination)
+	{
+		if (OutError) *OutError = TEXT("WK5-M8 benoetigt fiktives blaues Depot, Standort und erreichbares Ziel");
+		return false;
+	}
+
+	FMilStrategicResourceAmount Supply;
+	Supply.ResourceId = TEXT("resource:general-supply");
+	Supply.Quantity = 100000;
+	if (!Require(CreateSupplyOrder(Map, Forces, Politics, Logistics, BlueActor,
+		EMilStrategicControlMode::Human, TEXT("supply-order:fictional:wk5-m8:blue"),
+		EMilStrategicResourceContainerType::Stockpile, BlueDepot,
+		EMilStrategicResourceContainerType::Formation, Destination->Id, {Supply},
+		{EMilTransportMode::Road, EMilTransportMode::Rail, EMilTransportMode::Water,
+			EMilTransportMode::Air}, 0.9, CurrentTime + FTimespan::FromHours(168.0),
+		0, 2, TEXT("Fiktiver WK5-M8 End-to-End-Versorgungsauftrag"), &Error))) return false;
+
+	if (!Require(CreateProductionOrder(Map, Forces, Logistics, BlueActor,
+		EMilStrategicControlMode::Human, TEXT("production-order:fictional:wk5-m8:medical"),
+		BlueSite, TEXT("production-recipe:exercise:medical-kits"), 2,
+		TEXT("Fiktive WK5-M8 Regionalproduktion"), &Error))) return false;
+
+	const FMilTransportLink* RepairLink = nullptr;
+	for (const FMilTransportLink& Link : Map.TransportLinks)
+	{
+		if (Link.FromNodeId != Site->NodeId && Link.ToNodeId != Site->NodeId) continue;
+		if (!RepairLink || Link.Id.ToString() < RepairLink->Id.ToString()) RepairLink = &Link;
+	}
+	if (!RepairLink)
+	{
+		if (OutError) *OutError = TEXT("WK5-M8 Logistikstandort besitzt keine reparierbare Verkehrsverbindung");
+		return false;
+	}
+	const FMilInfrastructureStatus* ExistingStatus = FindInfrastructureStatus(RepairLink->Id, true);
+	const FName ControllerStateId = ExistingStatus ? ExistingStatus->ControllerStateId : NAME_None;
+	if (!Require(SetInfrastructureCondition(Map, RepairLink->Id, true,
+		EMilInfrastructureCondition::Restricted, 0.5, 2.0,
+		TEXT("Fiktiver WK5-M8 Instandsetzungsbedarf"), ControllerStateId))) return false;
+	if (!Require(CreateRestorationTask(Map, Forces, Logistics, BlueActor,
+		EMilStrategicControlMode::Human, TEXT("restoration-task:fictional:wk5-m8:blue"),
+		BlueSite, RepairLink->Id, true, 1.0, 2,
+		TEXT("Fiktive WK5-M8 Infrastrukturwiederherstellung"), &Error))) return false;
+
+	FMilStrategicShipmentState* Shipment = FindShipment(TEXT("shipment:supply-order:fictional:wk5-m8:blue"));
+	if (!Shipment || Shipment->RouteLegs.IsEmpty())
+	{
+		if (OutError) *OutError = TEXT("WK5-M8 Versorgungsauftrag besitzt keine Route");
+		return false;
+	}
+	if (!Require(ApplyLogisticsDisruption(Map, Forces, BlueActor,
+		EMilStrategicControlMode::Human, TEXT("disruption:fictional:wk5-m8:exercise"),
+		Shipment->RouteLegs[0].LinkId, CurrentTime, CurrentTime + FTimespan::FromHours(6.0),
+		0.75, 0.75, 0.0, TEXT("Fiktive WK5-M8 Uebungsstoerung"), &Error))) return false;
+
+	TArray<FString> Errors;
+	if (!Validate(Map, Forces, Politics, Logistics, Errors))
 	{
 		if (OutError) *OutError = FString::Join(Errors, TEXT("; "));
 		return false;
@@ -1109,6 +1306,9 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 				FMilInfrastructureStatus& Status = InfrastructureStates.AddDefaulted_GetRef();
 				Status.ObjectId = Link.Id;
 				Status.bTransportLink = true;
+				const FMilInfrastructureNode* FromNode = Map.FindNode(Link.FromNodeId);
+				const FMilWorldMapRegion* Region = FromNode ? Map.FindRegion(FromNode->RegionId) : nullptr;
+				Status.ControllerStateId = Region ? Region->StateId : NAME_None;
 				Status.Condition = Link.bBlocked ? EMilInfrastructureCondition::Blocked : EMilInfrastructureCondition::Intact;
 				Status.RemainingCapacityFactor = Link.bBlocked ? 0.0 : 1.0;
 				Status.ChangedAt = CurrentTime;
@@ -1209,6 +1409,18 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		LogisticsAIDecisions.Reset();
 		for (FMilStrategicActorState& State : ActorStates)
 			State.NextLogisticsPlanningAt = CurrentTime;
+	}
+	if (FormatVersion <= 13)
+	{
+		for (FMilInfrastructureStatus& Status : InfrastructureStates)
+		{
+			if (!Status.bTransportLink || !Status.ControllerStateId.IsNone()) continue;
+			const FMilTransportLink* Link = Map.TransportLinks.FindByPredicate(
+				[&Status](const FMilTransportLink& Candidate) { return Candidate.Id == Status.ObjectId; });
+			const FMilInfrastructureNode* FromNode = Link ? Map.FindNode(Link->FromNodeId) : nullptr;
+			const FMilWorldMapRegion* Region = FromNode ? Map.FindRegion(FromNode->RegionId) : nullptr;
+			Status.ControllerStateId = Region ? Region->StateId : NAME_None;
+		}
 	}
 	FormatVersion = LatestFormatVersion;
 	return true;
@@ -2555,7 +2767,10 @@ bool FMilWorldMapSession::SetInfrastructureCondition(const FMilWorldMapDocument&
 
 bool FMilWorldMapSession::ToJsonString(FString& OutJson, FString* OutError) const
 {
-	if (!FJsonObjectConverter::UStructToJsonObjectString(*this, OutJson, 0, 0, 0, nullptr, true))
+	const FJsonObjectConverter::CustomExportCallback ExportCallback =
+		FJsonObjectConverter::CustomExportCallback::CreateStatic(&ExportSessionProperty);
+	if (!FJsonObjectConverter::UStructToJsonObjectString(
+		*this, OutJson, 0, 0, 0, &ExportCallback, false))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Session konnte nicht in JSON umgewandelt werden");
 		return false;
@@ -2567,7 +2782,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	if (!SessionJsonToStruct(Json, Candidate))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;
@@ -2587,7 +2802,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	const FMilStrategicForcePackage& Forces, FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	if (!SessionJsonToStruct(Json, Candidate))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;
@@ -2608,7 +2823,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	if (!SessionJsonToStruct(Json, Candidate))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;
@@ -2630,7 +2845,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	const FMilStrategicLogisticsPackage& Logistics, FMilWorldMapSession& OutSession, FString* OutError)
 {
 	FMilWorldMapSession Candidate;
-	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, false))
+	if (!SessionJsonToStruct(Json, Candidate))
 	{
 		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
 		return false;

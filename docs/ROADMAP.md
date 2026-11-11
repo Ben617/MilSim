@@ -296,6 +296,13 @@ bewertet Lieferung, Produktion und Infrastrukturreparatur deterministisch, persi
 Ablehnungsgründe und nutzt dieselben autorisierten Befehlsgrenzen wie Spieleraktionen. Als Nächstes folgt
 WK5-M8 „Regionaler Logistik-Slice“.
 
+**Umsetzung 2026-11-11:** WK5-M8 „Regionaler Logistik-Slice“ und damit WK5 / Version 0.5.4 sind abgeschlossen.
+Der gemeinsame Initialisierer verbindet zwölf Akteure und 50 Formationen mit fiktiver Lieferung, Produktion,
+Reparatur und Störung. Format 14 aktiviert politische Zugangskontrolle auf realen Verkehrskanten; kompakte
+Buchungshistorie, indizierter Transportfortschritt und prioritätsgebundene Planung halten alle Abschlussbudgets.
+Build, 8/8 WK5-, 48/48 Weltkarten- und 328/328 reguläre Tests sind grün. Die nächste Weltkartenphase wird vor
+der Umsetzung als eigenes Konzept festgelegt.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

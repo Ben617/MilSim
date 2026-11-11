@@ -745,8 +745,11 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		if (bPoliticsPackageLoaded)
 		{
 			FString SliceError;
-			bPoliticsPackageLoaded = Session.InitializeRegionalPoliticalSlice(
-				Document, ForcePackage, PoliticsPackage, &SliceError);
+			bPoliticsPackageLoaded = bLogisticsPackageLoaded
+				? Session.InitializeRegionalLogisticsSlice(
+					Document, ForcePackage, PoliticsPackage, LogisticsPackage, &SliceError)
+				: Session.InitializeRegionalPoliticalSlice(
+					Document, ForcePackage, PoliticsPackage, &SliceError);
 			if (!bPoliticsPackageLoaded) PoliticsErrors.Add(SliceError);
 		}
 		else
@@ -754,7 +757,8 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			Session.InitializeFormationsFromPackage(Document, ForcePackage);
 			Session.AddFictionalTrainingOverlay(Document);
 		}
-		if (bLogisticsPackageLoaded) Session.InitializeLogisticsFromPackage(LogisticsPackage);
+		if (bLogisticsPackageLoaded && !bPoliticsPackageLoaded)
+			Session.InitializeLogisticsFromPackage(LogisticsPackage);
 		int32 ActiveShipments = 0;
 		for (const FMilStrategicShipmentState& Shipment : Session.Shipments)
 		{
@@ -762,9 +766,9 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M7: %d Lager, %d Standorte, %d Rezepte, %d aktive Transporte; %d KI-Entscheidungen."),
-				Session.StrategicStockpiles.Num(), LogisticsPackage.SiteDefinitions.Num(),
-				LogisticsPackage.ProductionRecipes.Num(), ActiveShipments, Session.LogisticsAIDecisions.Num())
+			? FString::Printf(TEXT("WK5-M8: regionaler Logistik-Slice mit %d Verbaenden, %d Lagern, %d aktiven Transporten und %d Standortauftraegen."),
+				Session.Formations.Num(), Session.StrategicStockpiles.Num(), ActiveShipments,
+				Session.ProductionOrders.Num() + Session.RestorationTasks.Num())
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -1324,7 +1328,7 @@ void SMilWorldMap::AdvanceSixHours()
 	int32 ActiveRestoration = 0;
 	for (const FMilStrategicRestorationTask& Task : Session.RestorationTasks)
 		ActiveRestoration += Task.Status == EMilStrategicRestorationTaskStatus::Active;
-	Status = FString::Printf(TEXT("WK5-M7: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
+	Status = FString::Printf(TEXT("WK5-M8: %d Produktion, %d Reparatur aktiv; %d Transporte, %d unterbrochen; %d KI-Entscheidungen; Verbaende %d/%d/%d (Marsch/Halt/Ziel)."),
 		ActiveProduction, ActiveRestoration, ActiveShipments, SuspendedShipments,
 		Session.LogisticsAIDecisions.Num(), Moving, Blocked, Arrived);
 }

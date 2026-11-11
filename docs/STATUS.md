@@ -295,6 +295,17 @@ Format 13 migriert Format-12-Sessions ohne erfundene KI-Entscheidungen. Build, 7
 Weltkartentests und 327/327 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
 WK5-M8 – Regionaler Logistik-Slice.
 
+**WK5-M8 abgeschlossen 2026-11-11 – Regionaler Logistik-Slice:** Ein gemeinsamer Initialisierer verbindet die
+vier statischen Pakete zu einer fiktiven Übungslage mit zwölf Akteuren, 50 Formationen, Lieferung, Produktion,
+materialgebundener Reparatur und zeitlicher Störung. Format 14 ergänzt die Kontrolle realer Verkehrskanten und
+lädt ältere objektbasierte Buchungshistorien weiterhin; neue Sessions speichern dieselben typisierten Buchungen
+kompakt. Transportfortschritt und Bedarfsplanung sind für den Abschlusslastfall indiziert beziehungsweise früh
+priorisiert. Finale Messwerte: Paketladen `122,174 ms`, Route `1,2416 ms`, Planung `0,9237 ms`, View
+`0,0001 ms`, 5.000 Transporte `13,523 ms`, 10.000-Buchungen-Roundtrip `699,670 ms` / `10,18 MB`. Build, 8/8 WK5-Tests,
+48/48 Weltkartentests und 328/328 reguläre `MilSim.`-Tests sind grün. Sichttest:
+`docs/WK5_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK5 / Version 0.5.4 ist abgeschlossen; als Nächstes
+wird die folgende Weltkartenphase konzipiert.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

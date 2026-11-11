@@ -154,7 +154,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 13;
+	static constexpr int32 LatestFormatVersion = 14;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -210,6 +210,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool InitializeRegionalPoliticalSlice(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		FString* OutError = nullptr);
+	bool InitializeRegionalLogisticsSlice(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, FString* OutError = nullptr);
 	int32 InitializeRegionalSlice(const FMilWorldMapDocument& Map, int32 FormationCount = 50,
 		int32 MaximumOrders = 16);
 	int32 IssuePilotOrders(const FMilWorldMapDocument& Map, int32 MaximumOrders);

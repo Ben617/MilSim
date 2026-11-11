@@ -92,6 +92,7 @@ bool FMilWorldMapSession::PlanLogisticsAIDecision(const FMilWorldMapDocument& Ma
 	{
 		const FMilStrategicFormation* Formation = FindFormation(Demand->FormationId);
 		if (!Formation) continue;
+		bool bDemandExecutable = false;
 		const double Criticality = CriticalityScore(Demand->SupplyLevel);
 		const double Endurance = Demand->HoursOfSupply < 0.0 ? 0.0
 			: FMath::Clamp(1.0 - Demand->HoursOfSupply / 168.0, 0.0, 1.0);
@@ -146,6 +147,7 @@ bool FMilWorldMapSession::PlanLogisticsAIDecision(const FMilWorldMapDocument& Ma
 			Candidate.Decision.Score = FMath::Clamp(Criticality * 0.30 + Demand->Priority * 0.20
 				+ Endurance * 0.15 + Availability * 0.15 + Eta * 0.10 + RouteSafety * 0.10, 0.0, 1.0);
 			Candidate.Decision.bExecutable = true;
+			bDemandExecutable = true;
 			Candidate.Decision.PlannedAt = CurrentTime;
 			Candidate.Decision.Explanation = FString::Printf(
 				TEXT("Bedarf %s kann aus %s ueber eine gepruefte Route beliefert werden."),
@@ -191,6 +193,7 @@ bool FMilWorldMapSession::PlanLogisticsAIDecision(const FMilWorldMapDocument& Ma
 				Candidate.Decision.Score = FMath::Clamp(Criticality * 0.40 + Demand->Priority * 0.30
 					+ InputAvailability * 0.20 + 0.10, 0.0, 1.0);
 				Candidate.Decision.bExecutable = InputAvailability >= 1.0;
+				bDemandExecutable |= Candidate.Decision.bExecutable;
 				Candidate.Decision.PlannedAt = CurrentTime;
 				Candidate.Decision.Explanation = FString::Printf(TEXT("Rezept %s kann Bedarf %s lokal erzeugen."),
 					*Recipe.Id.ToString(), *Demand->Id.ToString());
@@ -203,6 +206,10 @@ bool FMilWorldMapSession::PlanLogisticsAIDecision(const FMilWorldMapDocument& Ma
 					*Demand->Id.ToString(), *Site.Id.ToString(), *Recipe.Id.ToString());
 			}
 		}
+		// Bedarfe sind bereits stabil nach Prioritaet und ID sortiert. Sobald die hoechste
+		// ausfuehrbare Bedarfsklasse gefunden ist, duerfen niedrigere Bedarfe sie nicht
+		// verdraengen und benoetigen auch keine weiteren teuren Routenberechnungen.
+		if (bDemandExecutable) break;
 	}
 
 	for (const FMilStrategicLogisticsSiteDefinition& Site : Logistics.SiteDefinitions)

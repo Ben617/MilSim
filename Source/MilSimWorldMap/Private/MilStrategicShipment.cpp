@@ -389,13 +389,22 @@ void FMilWorldMapSession::AdvanceShipments(const FMilWorldMapDocument& Map,
 	const FMilStrategicLogisticsPackage& Logistics, double Hours)
 {
 	if (Hours <= 0.0) return;
-	TArray<FName> ShipmentIds;
-	for (const FMilStrategicShipmentState& Shipment : Shipments) ShipmentIds.Add(Shipment.Id);
-	ShipmentIds.Sort([](FName A, FName B) { return A.ToString() < B.ToString(); });
-	for (FName ShipmentId : ShipmentIds)
+	TArray<int32> ShipmentIndices;
+	ShipmentIndices.Reserve(Shipments.Num());
+	for (int32 Index = 0; Index < Shipments.Num(); ++Index) ShipmentIndices.Add(Index);
+	ShipmentIndices.Sort([this](int32 A, int32 B)
 	{
-		FMilStrategicShipmentState* Shipment = FindShipment(ShipmentId);
-		FMilStrategicSupplyOrder* Order = Shipment ? FindSupplyOrder(Shipment->OrderId) : nullptr;
+		return Shipments[A].Id.ToString() < Shipments[B].Id.ToString();
+	});
+	TMap<FName, int32> OrderIndices;
+	OrderIndices.Reserve(SupplyOrders.Num());
+	for (int32 Index = 0; Index < SupplyOrders.Num(); ++Index)
+		OrderIndices.Add(SupplyOrders[Index].Id, Index);
+	for (int32 ShipmentIndex : ShipmentIndices)
+	{
+		FMilStrategicShipmentState* Shipment = &Shipments[ShipmentIndex];
+		const int32* OrderIndex = OrderIndices.Find(Shipment->OrderId);
+		FMilStrategicSupplyOrder* Order = OrderIndex ? &SupplyOrders[*OrderIndex] : nullptr;
 		if (!Shipment || !Order) continue;
 		const FMilStrategicActorState* ActorState = FindActorState(Shipment->ActorId);
 		const EMilStrategicControlMode Mode = ActorState ? ActorState->ControlMode : EMilStrategicControlMode::Inactive;
@@ -437,8 +446,6 @@ void FMilWorldMapSession::AdvanceShipments(const FMilWorldMapDocument& Map,
 		{
 			RerouteShipment(Map, Forces, Politics, Logistics, Shipment->Id,
 				TEXT("Automatischer Wiederaufnahmeversuch"));
-			Shipment = FindShipment(ShipmentId);
-			Order = Shipment ? FindSupplyOrder(Shipment->OrderId) : nullptr;
 			if (!Shipment || !Order || Shipment->Status != EMilStrategicShipmentStatus::InTransit) continue;
 		}
 		if (Shipment->Status != EMilStrategicShipmentStatus::InTransit
@@ -468,7 +475,6 @@ void FMilWorldMapSession::AdvanceShipments(const FMilWorldMapDocument& Map,
 		{
 			if (!RerouteShipment(Map, Forces, Politics, Logistics, Shipment->Id,
 				TEXT("Naechstes Leg durch Stoerung blockiert"))) continue;
-			Shipment = FindShipment(ShipmentId);
 			if (!Shipment || !Shipment->RouteLegs.IsValidIndex(Shipment->CurrentLegIndex)) continue;
 		}
 		const FMilStrategicLogisticsRouteLeg& ActiveLeg = Shipment->RouteLegs[Shipment->CurrentLegIndex];

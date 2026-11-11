@@ -238,6 +238,14 @@ Der sechs-stündige Planzeitpunkt liegt je Akteur im Sessionzustand; Format 13 e
 Entscheidung. Slate kopiert nur View-Daten: Politik, Militär und Logistik stehen links, sämtliche Kartenoverlays
 rechts. Overlay-Schalter und Auswahltexte besitzen keine eigene Simulationsautorität.
 
+WK5-M8: `InitializeRegionalLogisticsSlice` ist die gemeinsame Kompositionsgrenze für Politik und Logistik im
+regionalen Abschluss-Slice. Er ruft ausschließlich öffentliche Befehle für Transitvertrag, Versorgung,
+Produktion, Reparatur und Störung auf. Format 14 ergänzt fehlende Controller realer Verkehrsverbindungen aus
+dem Staat des Startknotens. Ressourcenbuchungen bleiben im Arbeitsspeicher typisierte Strukturen, werden im
+Session-JSON aber als kompakte positionale Zeilen exportiert und vor Migration/Validierung verlustfrei wieder
+importiert; alte objektbasierte Historien bleiben ladbar. `AdvanceShipments` sortiert stabile Arrayindizes und
+baut die Auftragszuordnung einmal je Schritt auf, statt für jeden Transport linear zu suchen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

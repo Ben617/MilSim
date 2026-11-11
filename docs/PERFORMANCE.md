@@ -93,6 +93,25 @@ Objektumfang Welt/Region/Nah: Regionen **10/218/218**, Infrastrukturknoten **33/
 Verkehrsverbindungen **183/443/482**. Zwei Indizes mit unterschiedlicher technischer Zellgröße liefern dieselbe
 Objektmenge und dieselbe Region für München; damit ist die fachliche Unabhängigkeit von Indexzellen getestet.
 
+## Stand der Budgets (WK5-M8 strategische Logistik, 2026-11-11)
+
+Headless-Abnahme des regionalen Logistik-Slice im Development-Editor-Build. Test:
+`MilSim.WorldMap.WK5.RegionalLogisticsSlice`.
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| vier Pakete laden und streng validieren | `< 1.000 ms` | **122,174 ms** |
+| einzelne regionale Logistikroute | `< 5 ms` | **1,2416 ms** |
+| Planung für 50 Formationen | `< 20 ms` | **0,9237 ms** |
+| UI-/Overlayableitung | `< 4 ms` | **0,0001 ms** |
+| 500 Formationen, 1.000 Lager, 5.000 aktive Transporte | `< 50 ms` | **13,523 ms** |
+| Roundtrip mit 10.000 Buchungen | `< 1.000 ms`, `< 15 MB` | **699,670 ms**, **10,18 MB** |
+
+Der Transportfortschritt verwendet eine stabile Indexliste und eine einmal je Schritt gebaute Auftragsmap.
+Der Planer berechnet Routen nur bis zum höchsten ausführbaren, bereits nach Priorität/ID sortierten Bedarf.
+Die typisierte Buchungshistorie wird im Session-JSON als kompakte Zeilenfolge gespeichert; Import, Migration und
+strenger Bilanzvalidator stellen weiterhin den vollständigen Strukturzustand her.
+
 ## Stand der Budgets (W-M9 Abschluss Kapitel W, 2026-10-24)
 
 Neuer Testsatz **`MilSimPerf.World`**: Lastfälle auf der großen Karte `L_World_Brigade` (20 × 40 km, Relief,
