@@ -16,6 +16,8 @@
 #include "MilWeaponCycle.h"
 #include "MilUnitSubsystem.h"
 #include "NavigationSystem.h"
+#include "MilNavigationUtils.h"
+#include "MilRouteRefine.h"
 
 static TAutoConsoleVariable<int32> CVarMilShowPaths(
 	TEXT("MilSim.Debug.ShowPaths"), 0,
@@ -128,6 +130,34 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 	else if (SurfaceStep % 20 == 1)
 	{
 		SurfaceFactors.Reset();
+	}
+
+	// Fernweg unterwegs verfeinern (MilRouteRefine.h): nur Wege aus der Grobplanung, gestaffelt ueber die Schritte
+	{
+		const TArrayView<FMilUnitPath> Paths = Store.GetPathsMutable();
+		const TConstArrayView<FMilUnitTransform> Transforms = Store.GetTransforms();
+		const MilSim::Route::FRefineParams RefineParams;
+		int32 Budget = MaxRefinesPerStep;
+		for (int32 i = 0; i < Paths.Num() && Budget > 0; ++i)
+		{
+			FMilUnitPath& Path = Paths[i];
+			if (Path.RefinedUpTo == INDEX_NONE || (i + SurfaceStep) % RefineInterval != 0)
+			{
+				continue;
+			}
+			if (!Path.HasRemainingWaypoints() || !MilSim::Health::CanAct(Health[i]))
+			{
+				Path.RefinedUpTo = INDEX_NONE;
+				continue;
+			}
+			--Budget;
+			MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
+			MilSim::Route::Refine(Transforms[i].Location, Path.Waypoints, Path.NextWaypoint, Path.RefinedUpTo, RefineParams,
+				[this](const FVector& From, const FVector& To, TArray<FVector>& OutPoints)
+				{
+					return MilSim::Navigation::CheckLeg(GetWorld(), From, To, 0.f, 0.f, OutPoints);
+				});
+		}
 	}
 
 	FinishedScratch.Reset();

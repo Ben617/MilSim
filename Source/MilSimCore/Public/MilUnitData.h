@@ -102,8 +102,13 @@ struct MILSIMCORE_API FMilUnitPath
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	bool bFormationRoute = false;
 
+	// Fernweg (2026-11-10): Index des ersten Wegpunkts, der noch nicht gegen das Navmesh geprueft ist.
+	// INDEX_NONE = kein Grobweg (der Weg stammt schon vom Navmesh). Siehe MilRouteRefine.h.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	int32 RefinedUpTo = INDEX_NONE;
+
 	bool HasRemainingWaypoints() const { return Waypoints.IsValidIndex(NextWaypoint); }
-	void Reset() { Waypoints.Reset(); NextWaypoint = 0; bFormationRoute = false; }
+	void Reset() { Waypoints.Reset(); NextWaypoint = 0; bFormationRoute = false; RefinedUpTo = INDEX_NONE; }
 };
 
 // Platz einer Einheit in der Formation ihres Verbandes (wird vom Formationssystem berechnet).

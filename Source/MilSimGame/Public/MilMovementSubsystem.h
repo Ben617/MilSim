@@ -49,6 +49,9 @@ private:
 	// Untergrund der Infanterie (A-M2, Schnee): Faktor je Einheit, gestaffelt 1 Hz aufgefrischt, nur wenn es Schnee gibt
 	TArray<float> SurfaceFactors;
 	int64 SurfaceStep = 0;
+	// Fernweg verfeinern: je Einheit alle RefineInterval Schritte, hoechstens MaxRefinesPerStep Einheiten je Schritt
+	static constexpr int32 RefineInterval = 10;
+	static constexpr int32 MaxRefinesPerStep = 16;
 	TArray<FVector> SeparationBefore;
 	TArray<float> RadiusScratch;
 	TArray<float> RemainingScratch;

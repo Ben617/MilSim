@@ -1079,6 +1079,29 @@ Grundsätze, die hier gelten:
 - **Die Karte zeichnet nur, wenn sie offen ist**, und benutzt das vorhandene Untergrundbild der Minimap –
   kein zweites Rendern der Welt.
 
+## Wegfindung über lange Strecken (2026-11-10)
+
+Drei Stufen, jede mit ihrer Reichweite:
+
+1. **Grobplanung** (`UMilWorldDescription::FindCoarsePath`, 200-m-Raster): ab 1 km oder wenn das Navmesh nicht
+   bis zum Ziel reicht. Kennt Wasser, Steigung, Straßen, Brücken und Furten – keine Gebäude.
+2. **Navmesh** nur um die Rufer (`UMilWorldSubsystem::UpdateInterestPoints` / `UpdateInvokers`: Einheiten in
+   Zellen von höchstens 0,7 × Umkreis gebündelt, je Zelle ein Rufer mit `NavInvokerRadius`, höchstens 24).
+   `UMilNavigationSystem::ConfigureInvokerNavMesh` schaltet die Generatoren um und setzt Kachel- und Zellgröße
+   (`UMilSimSettings::InvokerNavTileSize`, `InvokerNavVehicleCellSize`; die Kachel wächst mit der Karte, damit
+   die Kachelzahl unter der Grenze der Engine bleibt). **Das Flag allein genügt nicht** – ohne die Weitergabe an
+   die Generatoren wird die ganze Karte gebaut.
+3. **Verfeinerung unterwegs** (`MilSim::Route::Refine`, `MilRouteRefine.h`, rein und ohne Engine): Ein Weg aus
+   Stufe 1 (oder eine Rückfall-Gerade, oder ein Teilweg) trägt `RefinedUpTo` (`FMilUnitPath`,
+   `FMilVehicleMotion`; INDEX_NONE = Navmesh-Weg, nichts zu tun). Die Bewegungssysteme prüfen gestaffelt den
+   nächsten ungeprüften Abschnitt über `MilSim::Navigation::CheckLeg` (frei / Umweg / unbekannt) und setzen
+   Umwege in die Wegpunktliste ein. Ein Zwischenpunkt des Rasters, der im Hindernis liegt, wird durch das Ende des
+   Umwegs ersetzt; das Ziel des Auftrags bleibt stehen.
+
+Fahrzeuge vor Wasser oder Hang: auf einem Grobweg anhalten, Weg behalten, Abschnitt neu prüfen lassen
+(`BlockedGiveUpSeconds`); auf einem Navmesh-Weg wie bisher anhalten und den Weg verwerfen.
+Tests: `MilSim.Core.Route.Refine`, `MilSim.Game.Integration.LongRoute`, `MilSim.Game.Integration.NavBuildRate`.
+
 ## Aufstellung in zwei Linien (2026-11-09)
 
 Beim Aufstellen stehen die Unterverbände einer Ebene geordnet nebeneinander (`bOrderedSubunits`). Je Ebene kann

@@ -667,6 +667,20 @@ Fight 5 040: Mittel **3,80 ms**, p99 **6,82 ms** (Budget erfüllt). Deckungssuch
 
 Fight 5 040 nach P4-M6: Mittel **3,52 ms**, p99 **6,53 ms** (Budget erfüllt). Moral-Tick und Beinahetreffer kosten ~0,1 ms; durch Unterdrückung weniger Schüsse in 30 s (8 011 → 5 702) bei etwa gleich vielen Treffern. Move 2,52 / Idle 1,85 / Far 1,76 ms.
 
+### Navmesh um die Rufer (2026-11-10)
+
+Erzeugte Welt 3 x 3 km, eine neu aufgestellte Gruppe abseits der Kamera (`MilSim.Game.Integration.NavBuildRate`):
+
+| | vorher | nachher |
+|---|---|---|
+| gebaute Flaeche | ganze Karte (Schalter wirkungslos) | 600 m um jeden Rufer |
+| Kachel / Zelle | 128 m / 19 cm (beide Navmeshs) | 32 m / 19 cm Infanterie, 50 cm Fahrzeuge |
+| Bauauftraege | 1136, rund 3 je Sekunde | rund 4400 kleine, alle in 12 s |
+| Navmesh am Standort der Gruppe | nach 202 s | nach 9 s |
+
+Die Verfeinerung der Grobwege kostet je Schritt hoechstens 16 Einheiten x 3 Abfragen (Infanterie) und laeuft nur
+fuer Wege aus der Grobplanung. **Lastfaelle danach noch nicht neu gemessen.**
+
 ### P4-M1 … P4-M3 (2026-10-11)
 
 Fight 5 040 nach P4-M3: Mittel **3,45 ms**, p99 **7,15 ms** (Budget 4 / 8 ms erfüllt, Reserve kleiner). Mehrkosten durch Formationszuordnung mit Platzzuordnung nach Lage und Spreizung im Gefecht (FormationAssign Mittel 0,41 ms, einzelne Neuberechnung bis 3,1 ms); Spreizung deshalb nur je Sekunde geprüft und mit Ausfall-Neuberechnungen gebündelt. Move/Far unverändert (2,2 / 1,6 ms). Kandidat für später: Neuberechnung je oberstem Verband statt der ganzen Hierarchie.

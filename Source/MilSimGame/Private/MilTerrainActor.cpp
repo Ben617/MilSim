@@ -8,15 +8,41 @@
 AMilTerrainActor::AMilTerrainActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Terrain"));
-	RootComponent = Mesh;
-	Mesh->bUseComplexAsSimpleCollision = true;
-	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-	Mesh->SetCollisionObjectType(ECC_WorldStatic);
-	Mesh->SetCollisionResponseToAllChannels(ECR_Block);
-	Mesh->SetMobility(EComponentMobility::Static);
-	Mesh->SetCanEverAffectNavigation(true);
-	Mesh->bFillCollisionUnderneathForNavmesh = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
+}
+
+UProceduralMeshComponent* AMilTerrainActor::FindOrAddTileMesh(int32 TileIndex)
+{
+	if (TileMeshes.Num() < Tiles.Num())
+	{
+		TileMeshes.SetNum(Tiles.Num());
+	}
+	if (!TileMeshes[TileIndex])
+	{
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, *FString::Printf(TEXT("Terrain_%d"), TileIndex));
+		Mesh->bUseComplexAsSimpleCollision = true;
+		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		Mesh->SetCollisionObjectType(ECC_WorldStatic);
+		Mesh->SetCollisionResponseToAllChannels(ECR_Block);
+		Mesh->SetMobility(EComponentMobility::Static);
+		Mesh->SetCanEverAffectNavigation(true);
+		Mesh->bFillCollisionUnderneathForNavmesh = true;
+		Mesh->SetupAttachment(RootComponent);
+		Mesh->RegisterComponent();
+		TileMeshes[TileIndex] = Mesh;
+	}
+	return TileMeshes[TileIndex];
+}
+
+int32 AMilTerrainActor::NumTileMeshes() const
+{
+	int32 Count = 0;
+	for (const UProceduralMeshComponent* Mesh : TileMeshes)
+	{
+		Count += Mesh && Mesh->GetNumSections() > 0 ? 1 : 0;
+	}
+	return Count;
 }
 
 int32 AMilTerrainActor::NumNearTiles() const
@@ -42,7 +68,14 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 		TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilTerrain.M_MilTerrain"));
 		UE_CLOG(!TerrainMaterial, LogTemp, Warning, TEXT("Gelaendematerial M_MilTerrain fehlt - Kacheln bleiben ungefaerbt"));
 	}
-	Mesh->ClearAllMeshSections();
+	for (UProceduralMeshComponent* Old : TileMeshes)
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	TileMeshes.Reset();
 	Tiles.Reset();
 	NumVertices = 0;
 	NumSections = 0;
@@ -84,9 +117,6 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 		{
 			BuildTile(t, ETileState::Near);
 		}
-		Mesh->UpdateBounds();
-		Mesh->MarkRenderStateDirty();
-		NotifyNavigation();
 	}
 }
 
@@ -95,11 +125,11 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 // zu diesem Zeitpunkt hat er keine Ausdehnung, und ohne Ausdehnung nimmt ihn die Navigation nicht auf.
 // Danach kommt das Netz dazu, aber niemand sagt es ihr. Gemessen: In der erzeugten Welt lag auf **keinem**
 // von 81 Punkten Navmesh, auch nach zwei Minuten nicht, und keine einzige Kachel wurde gebaut.
-void AMilTerrainActor::NotifyNavigation()
+void AMilTerrainActor::NotifyNavigation(int32 TileIndex)
 {
-	if (Mesh)
+	if (TileMeshes.IsValidIndex(TileIndex) && TileMeshes[TileIndex])
 	{
-		FNavigationSystem::UpdateComponentData(*Mesh);
+		FNavigationSystem::UpdateComponentData(*TileMeshes[TileIndex]);
 	}
 }
 
@@ -158,11 +188,15 @@ void AMilTerrainActor::BuildTile(int32 TileIndex, ETileState State)
 			Colors.Add(MilSim::WorldPreview::SurfaceColorAt(Source->SurfaceAt(At), FVector2D(At.X, At.Y)));
 		}
 	}
-	Mesh->CreateMeshSection(TileIndex, Vertices, Triangles, Normals, UVs, Colors, Tangents, State == ETileState::Near);
+	UProceduralMeshComponent* Mesh = FindOrAddTileMesh(TileIndex);
+	Mesh->CreateMeshSection(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, State == ETileState::Near);
 	if (TerrainMaterial)
 	{
-		Mesh->SetMaterial(TileIndex, TerrainMaterial);
+		Mesh->SetMaterial(0, TerrainMaterial);
 	}
+	Mesh->UpdateBounds();
+	Mesh->MarkRenderStateDirty();
+	NotifyNavigation(TileIndex);
 	Tile.State = State;
 	NumVertices += Vertices.Num();
 	++NumSections;
@@ -175,11 +209,16 @@ void AMilTerrainActor::ClearTile(int32 TileIndex)
 	{
 		return;
 	}
-	if (const FProcMeshSection* Section = Mesh->GetProcMeshSection(TileIndex))
+	if (UProceduralMeshComponent* Mesh = TileMeshes.IsValidIndex(TileIndex) ? TileMeshes[TileIndex].Get() : nullptr)
 	{
-		NumVertices -= Section->ProcVertexBuffer.Num();
+		if (const FProcMeshSection* Section = Mesh->GetProcMeshSection(0))
+		{
+			NumVertices -= Section->ProcVertexBuffer.Num();
+		}
+		Mesh->ClearAllMeshSections();
+		Mesh->UpdateBounds();
+		NotifyNavigation(TileIndex);
 	}
-	Mesh->ClearMeshSection(TileIndex);
 	Tile.State = ETileState::None;
 	--NumSections;
 }
@@ -221,12 +260,6 @@ int32 AMilTerrainActor::UpdateStreaming(TConstArrayView<FVector> InterestPoints,
 			BuildTile(t, Wanted);
 		}
 		++Changes;
-	}
-	if (Changes > 0)
-	{
-		Mesh->UpdateBounds();
-		Mesh->MarkRenderStateDirty();
-		NotifyNavigation();
 	}
 	return Changes;
 }

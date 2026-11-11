@@ -7,9 +7,13 @@
 namespace MilSim::Navigation
 {
 	bool FindPath(UWorld* World, const FVector& Start, const FVector& Goal, TArray<FVector>& OutPoints, double CostLimit,
-		TSubclassOf<UNavigationQueryFilter> FilterClass)
+		TSubclassOf<UNavigationQueryFilter> FilterClass, bool* bOutPartial)
 	{
 		OutPoints.Reset();
+		if (bOutPartial)
+		{
+			*bOutPartial = false;
+		}
 		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
 		const ANavigationData* NavData = Navigation ? Navigation->GetDefaultNavDataInstance() : nullptr;
 		if (!NavData)
@@ -29,6 +33,10 @@ namespace MilSim::Navigation
 		if (Points.Num() < 2)
 		{
 			return false;
+		}
+		if (bOutPartial)
+		{
+			*bOutPartial = Result.Path->IsPartial();
 		}
 		OutPoints.Reserve(Points.Num() - 1);
 		for (int32 i = 1; i < Points.Num(); ++i)
@@ -54,9 +62,13 @@ namespace MilSim::Navigation
 	}
 
 	bool FindPathForAgent(UWorld* World, const FVector& Start, const FVector& Goal, float AgentRadius, float AgentHeight, TArray<FVector>& OutPoints,
-		TSubclassOf<UNavigationQueryFilter> FilterClass)
+		TSubclassOf<UNavigationQueryFilter> FilterClass, bool* bOutPartial)
 	{
 		OutPoints.Reset();
+		if (bOutPartial)
+		{
+			*bOutPartial = false;
+		}
 		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
 		const ANavigationData* NavData = FindNavData(World, AgentRadius, AgentHeight);
 		if (!Navigation || !NavData)
@@ -75,7 +87,70 @@ namespace MilSim::Navigation
 		{
 			OutPoints.Add(Points[i].Location);
 		}
+		if (bOutPartial)
+		{
+			*bOutPartial = Result.Path->IsPartial();
+		}
 		return true;
+	}
+
+	MilSim::Route::ELeg CheckLeg(UWorld* World, const FVector& From, const FVector& To, float AgentRadius, float AgentHeight,
+		TArray<FVector>& OutPoints, TSubclassOf<UNavigationQueryFilter> FilterClass)
+	{
+		using MilSim::Route::ELeg;
+		OutPoints.Reset();
+		UNavigationSystemV1* Navigation = World ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(World) : nullptr;
+		const ANavigationData* NavData = !Navigation ? nullptr
+			: AgentRadius > 0.f ? FindNavData(World, AgentRadius, AgentHeight) : Navigation->GetDefaultNavDataInstance();
+		if (!NavData)
+		{
+			return ELeg::Unknown;
+		}
+		// Der Start muss auf dem Navmesh liegen (eng gesucht). Das Ende darf daneben liegen: Ein Rasterpunkt des
+		// Grobwegs kann mitten in einem Haus oder im Bach liegen - dann gilt der naechste begehbare Punkt.
+		FNavLocation A, B;
+		if (!Navigation->ProjectPointToNavigation(From, A, FVector(200.f, 200.f, 500.f), NavData))
+		{
+			return ELeg::Unknown;
+		}
+		if (!Navigation->ProjectPointToNavigation(To, B, FVector(200.f, 200.f, 500.f), NavData)
+			&& !Navigation->ProjectPointToNavigation(To, B, FVector(1500.f, 1500.f, 1000.f), NavData))
+		{
+			return ELeg::Unknown;
+		}
+		const FSharedConstNavQueryFilter Filter = FilterClass
+			? UNavigationQueryFilter::GetQueryFilter(*NavData, World, FilterClass) : NavData->GetDefaultQueryFilter();
+		const bool bMovedEnd = FVector::Dist2D(B.Location, To) > 150.f;
+		FVector Hit;
+		if (!NavData->Raycast(A.Location, B.Location, Hit, Filter))
+		{
+			if (bMovedEnd)
+			{
+				OutPoints.Add(B.Location);
+				return ELeg::Detour;
+			}
+			return ELeg::Clear;
+		}
+		FPathFindingQuery Query(nullptr, *NavData, A.Location, B.Location, Filter);
+		Query.SetAllowPartialPaths(false);
+		const FPathFindingResult Result = Navigation->FindPathSync(Query, EPathFindingMode::Regular);
+		if (!Result.IsSuccessful() || !Result.Path.IsValid() || Result.Path->IsPartial() || Result.Path->GetPathPoints().Num() < 2)
+		{
+			return ELeg::Unknown;
+		}
+		const TArray<FNavPathPoint>& Points = Result.Path->GetPathPoints();
+		double Length = 0.0;
+		for (int32 i = 1; i < Points.Num(); ++i)
+		{
+			Length += FVector::Dist2D(Points[i - 1].Location, Points[i].Location);
+			OutPoints.Add(Points[i].Location);
+		}
+		if (Length > 4.0 * FVector::Dist2D(A.Location, B.Location) + 50000.0)
+		{
+			OutPoints.Reset();
+			return ELeg::Unknown;
+		}
+		return ELeg::Detour;
 	}
 
 	bool ProjectForAgent(UWorld* World, const FVector& Point, float AgentRadius, float AgentHeight, FVector& OutPoint, const FVector& Extent)

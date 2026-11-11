@@ -29,8 +29,15 @@ public:
 	// Kacheln um die Interessenpunkte auf- bzw. abbauen (nur mit Streaming); liefert die Zahl der Aenderungen
 	int32 UpdateStreaming(TConstArrayView<FVector> InterestPoints, float NearRadius, float FarRadius);
 
-	UPROPERTY(VisibleAnywhere, Category = "MilSim")
-	TObjectPtr<UProceduralMeshComponent> Mesh;
+	// Ein Netzbauteil **je Kachel** (2026-11-10), nicht eines fuer das ganze Gelaende: Die Navigation fuehrt
+	// jedes Bauteil als ein Stueck Geometrie und reicht es fuer jede Navmesh-Kachel, die es beruehrt, vollstaendig
+	// durch. Mit einem einzigen Bauteil waren das 281 000 Dreiecke je Navmesh-Kachel - gemessen 3 Kacheln je
+	// Sekunde, 202 s bis um eine neu aufgestellte Gruppe ueberhaupt ein Navmesh lag.
+	UPROPERTY(VisibleAnywhere, Transient, Category = "MilSim")
+	TArray<TObjectPtr<UProceduralMeshComponent>> TileMeshes;
+
+	// Zahl der Netzbauteile, die gerade Geometrie tragen (Test und Fehlersuche)
+	int32 NumTileMeshes() const;
 
 	int32 NumVertices = 0;			// aufgebaute Eckpunkte
 	int32 NumSections = 0;			// aufgebaute Kacheln
@@ -54,8 +61,9 @@ private:
 	};
 
 	void BuildTile(int32 TileIndex, ETileState State);
-	// Der Navigation sagen, dass sich das Gelaendenetz geaendert hat (sonst bleibt es aus dem Navmesh)
-	void NotifyNavigation();
+	// Der Navigation sagen, dass sich das Netz einer Kachel geaendert hat (sonst bleibt es aus dem Navmesh)
+	void NotifyNavigation(int32 TileIndex);
+	UProceduralMeshComponent* FindOrAddTileMesh(int32 TileIndex);
 	void ClearTile(int32 TileIndex);
 
 	const class UMilWorldDescription* Source = nullptr;

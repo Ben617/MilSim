@@ -1,4 +1,6 @@
 #include "MilWorldSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilVehicleMovementSubsystem.h"
 #include "MilMinimapSubsystem.h"
 #include "MilWorldGenerator.h"
 #include "Engine/World.h"
@@ -242,7 +244,9 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	{
 		if (UMilNavigationSystem* Navigation = Cast<UMilNavigationSystem>(FNavigationSystem::GetCurrent<UNavigationSystemV1>(World)))
 		{
-			Navigation->SetGenerateOnlyAroundInvokers(true);
+			const UMilSimSettings* NavSettings = GetDefault<UMilSimSettings>();
+			Navigation->ConfigureInvokerNavMesh(NavSettings->InvokerNavTileSize, NavSettings->InvokerNavVehicleCellSize,
+				UMilVehicleMovementSubsystem::NavAgentRadius);
 		}
 		else
 		{
@@ -467,7 +471,11 @@ void UMilWorldSubsystem::UpdateInterestPoints()
 {
 	// Haufen bilden: Einheiten und Fahrzeuge in grobe Zellen werfen, die staerksten Zellen gewinnen; dazu die Kamera
 	InterestPoints.Reset();
-	const float Cell = FMath::Max(10000.f, Description->NearRadius);
+	// Zellgroesse (2026-11-10): hoechstens 0,7 x Umkreis der Rufer. Dann liegt jede Einheit ihrer Zelle im Umkreis
+	// des Rufers, der im Schwerpunkt der Zelle steht (groesster Abstand = Zelldiagonale < Umkreis). Frueher waren
+	// die Zellen so gross wie der Nahbereich des Gelaendes (1200 m) bei 600 m Umkreis - eine Einheit am Zellrand
+	// stand ohne Navmesh. Das fiel nicht auf, solange faelschlich die ganze Karte gebaut wurde.
+	const float Cell = FMath::Max(10000.f, FMath::Min(Description->NearRadius, Description->NavInvokerRadius * 0.7f));
 	TMap<FIntPoint, TPair<int32, FVector>> Buckets;
 	auto Add = [&Buckets, Cell](const FVector& Location)
 	{

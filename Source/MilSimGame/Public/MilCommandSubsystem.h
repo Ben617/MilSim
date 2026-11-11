@@ -150,8 +150,10 @@ public:
 	FString DescribeROE(FMilUnitId Unit) const;
 	// FilterClass (UT-M10): Wegkosten je Marschart; nullptr = Standardfilter.
 	// Oeffentlich, damit Tests den geplanten Weg messen koennen (Spieltest-Befund S4-2, Gewaesser).
+	// bOutCoarse: der Weg stammt aus der Grobplanung bzw. ist nur eine Gerade - er wird unterwegs ueber das
+	// Navmesh verfeinert (FMilUnitPath::RefinedUpTo).
 	void BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
-		TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr);
+		TSubclassOf<class UNavigationQueryFilter> FilterClass = nullptr, bool* bOutCoarse = nullptr);
 private:
 	void HandleUnitConditionChanged(FMilUnitId Unit, const FGameplayTag& Before, const FGameplayTag& After);
 	void DetachUnitFromCurrentCommand(FMilUnitId Unit, EMilOrderExit Exit);

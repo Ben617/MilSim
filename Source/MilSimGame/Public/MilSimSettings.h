@@ -283,6 +283,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Formation", meta = (Categories = "MilSim.Branch"))
 	FGameplayTagContainer CombatBranches;
 
+	// Navmesh um die Rufer (grosse und erzeugte Welten): Kantenlaenge einer Navmesh-Kachel. Klein, damit die
+	// erste Kachel am Standort einer Einheit schnell steht (Befund 2026-11-10: bei 128 m kostete eine Kachel
+	// rund 6 s Rechenzeit). 0 = Wert der Karte lassen.
+	UPROPERTY(Config, EditAnywhere, Category = "World", meta = (ClampMin = "0", Units = "Centimeters"))
+	float InvokerNavTileSize = 3200.f;
+
+	// Zellgroesse des Fahrzeug-Navmesh in solchen Welten. Fahrzeuge (Agent 150 cm) brauchen keine 19-cm-Zellen;
+	// groebere Zellen bauen um ein Vielfaches schneller. 0 = Wert der Karte lassen.
+	UPROPERTY(Config, EditAnywhere, Category = "World", meta = (ClampMin = "0", Units = "Centimeters"))
+	float InvokerNavVehicleCellSize = 50.f;
+
 	// Karteneditor (W-M10): Startbestand eines Depots, das mit dem Depot-Werkzeug gesetzt wird.
 	// Daten statt Code, damit keine Gueterart im Menue fest verdrahtet ist.
 	UPROPERTY(Config, EditAnywhere, Category = "World")

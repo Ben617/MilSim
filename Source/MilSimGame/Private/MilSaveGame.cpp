@@ -217,6 +217,7 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 		Entry.TargetLocation = Motion.TargetLocation;
 		Entry.Waypoints = Motion.Waypoints;
 		Entry.NextWaypoint = Motion.NextWaypoint;
+		Entry.RefinedUpTo = Motion.RefinedUpTo;
 		Entry.Altitude = Motion.Altitude;
 		Entry.bAirborne = Motion.bAirborne;
 		Entry.Fuel = State.Fuel;
@@ -411,6 +412,7 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 		Motion.TargetLocation = Entry.TargetLocation;
 		Motion.Waypoints = Entry.Waypoints;
 		Motion.NextWaypoint = Entry.NextWaypoint;
+		Motion.RefinedUpTo = Entry.RefinedUpTo;
 		Motion.Altitude = Entry.Altitude;
 		Motion.bAirborne = Entry.bAirborne;
 		FMilVehicleState State;

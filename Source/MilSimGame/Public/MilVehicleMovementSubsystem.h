@@ -83,8 +83,14 @@ public:
 	// Wegplanung an Land (H2-M1: Strassenvorzug ueber UMilNavFilter_Vehicle; WeightTons: nur Bruecken mit ausreichender Traglast, 0 = alle)
 	// bAmphibious: Ein Schwimmpanzer darf ins Wasser; jedes andere Landfahrzeug haelt am Ufer, wenn es keine
 	// tragfaehige Querung gibt (Spieltest 2026-10-27).
+	// bOutCoarse: der Weg stammt aus der Grobplanung bzw. ist nur eine Gerade - er wird unterwegs ueber das
+	// Navmesh verfeinert (FMilVehicleMotion::RefinedUpTo).
 	bool PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction = FGameplayTag(),
-		float WeightTons = 0.f, bool bAmphibious = false) const;
+		float WeightTons = 0.f, bool bAmphibious = false, bool* bOutCoarse = nullptr) const;
+	// Fernweg verfeinern: je Fahrzeug alle RefineInterval Schritte
+	static constexpr int32 RefineInterval = 10;
+	// So lange steht ein Fahrzeug auf einem Grobweg vor Wasser oder Hang, bevor es den Weg aufgibt
+	static constexpr float BlockedGiveUpSeconds = 45.f;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
 
@@ -115,6 +121,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilSurfaceSubsystem> SurfaceSubsystem;
 
 	TArray<float> NoiseRanges;
+	int64 RefineStep = 0;
 	// Ort der letzten Bodenhoehen-Messung je Fahrzeugindex (P5-M9: Spur nur nach 2 m Fahrt)
 	TArray<FVector> LastGroundTrace;
 	TArray<FGameplayTag> Surfaces;

@@ -11,6 +11,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilNavigationUtils.h"
+#include "MilRouteRefine.h"
 #include "MilSimLog.h"
 #include "MilSurfaceSubsystem.h"
 #include "MilVehicleDefinition.h"
@@ -123,6 +124,8 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		}
 		Motion.Waypoints.Reset();
 		Motion.NextWaypoint = 0;
+		Motion.RefinedUpTo = INDEX_NONE;
+		Motion.BlockedSeconds = 0.f;
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
 		if (Definition->Category == EMilVehicleCategory::Water)
 		{
@@ -147,7 +150,9 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		else
 		{
 			// H2-M1: Strassenvorzug und Flussquerung ueber tragfaehige Bruecken (inkl. bekannter Minenfelder, ENG-M7)
-			PlanLandPath(Transform.Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Definition->WeightTons, Definition->Movement.bAmphibious);
+			bool bCoarse = false;
+			PlanLandPath(Transform.Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Definition->WeightTons, Definition->Movement.bAmphibious, &bCoarse);
+			Motion.RefinedUpTo = bCoarse ? 0 : INDEX_NONE;
 		}
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Goal;
@@ -443,6 +448,8 @@ void UMilVehicleMovementSubsystem::Stop(TConstArrayView<FMilVehicleId> Vehicles)
 		{
 			Motion->Waypoints.Reset();
 			Motion->NextWaypoint = 0;
+			Motion->RefinedUpTo = INDEX_NONE;
+			Motion->BlockedSeconds = 0.f;
 			Motion->FollowVehicle = FMilVehicleId();
 			Motion->bHasFinalYaw = false;
 		}
@@ -536,8 +543,12 @@ bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVec
 }
 
 bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction,
-	float WeightTons, bool bAmphibious) const
+	float WeightTons, bool bAmphibious, bool* bOutCoarse) const
 {
+	if (bOutCoarse)
+	{
+		*bOutCoarse = false;
+	}
 	ON_SCOPE_EXIT
 	{
 		if (const UMilEngineeringSubsystem* Engineering = Faction.IsValid() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
@@ -565,6 +576,10 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		if (WorldSubsystem->FindCoarsePath(From, Target, CoarsePathMaxSlopeDegrees, Coarse))
 		{
 			OutWaypoints = MoveTemp(Coarse);
+			if (bOutCoarse)
+			{
+				*bOutCoarse = true;
+			}
 			return true;
 		}
 	}
@@ -598,15 +613,45 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		}
 		return false;
 	};
-	const bool bDirect = MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, OutWaypoints, GetPathFilter());
+	bool bPartial = false;
+	const bool bDirect = MilSim::Navigation::FindPathForAgent(GetWorld(), From, Target, NavAgentRadius, NavAgentHeight, OutWaypoints, GetPathFilter(), &bPartial);
 	if (!bDirect || OutWaypoints.IsEmpty())
 	{
+		// Ohne Navmesh-Weg (das Ziel liegt z. B. ausserhalb des Umkreises der Rufer): lieber grob ueber das
+		// Kostenraster als die Gerade. Beides wird unterwegs verfeinert.
+		if (bOutCoarse)
+		{
+			*bOutCoarse = true;
+		}
+		TArray<FVector> Coarse;
+		if (const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+			WorldSubsystem && (WorldSubsystem->IsStreaming() || WorldSubsystem->UsesNavInvokers())
+				&& WorldSubsystem->FindCoarsePath(From, Target, CoarsePathMaxSlopeDegrees, Coarse))
+		{
+			OutWaypoints = MoveTemp(Coarse);
+			return true;
+		}
 		OutWaypoints = { Target }; // ohne Navmesh: gerade Linie
 		return false;
 	}
 	// Teilweg, der vor Wasser endet (Ufer), bzw. Weg durch Wasser ohne tragfaehige Bruecke (H2-M1): ueber eine tragfaehige Bruecke;
 	// andere Teilwege (Ziel im Hindernis) bleiben wie bisher
 	const bool bShore = FVector::Dist2D(OutWaypoints.Last(), Target) > 500.f && CrossesWater(OutWaypoints.Last(), { Target });
+	// Teilweg in einer Welt mit Navmesh nur um die Rufer: bis zum Ziel fuehren und unterwegs verfeinern (wie bei
+	// der Infanterie, UMilCommandSubsystem::BuildPath) - sonst endet der Weg am Rand des gerade gebauten Navmesh.
+	if (bPartial && !bShore && FVector::Dist2D(OutWaypoints.Last(), Target) > 300.f && !CrossesWater(From, OutWaypoints))
+	{
+		const UMilWorldSubsystem* PartialWorld = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+		if (PartialWorld && PartialWorld->UsesNavInvokers() && PartialWorld->GetDescription() && PartialWorld->GetDescription()->Contains(Target))
+		{
+			OutWaypoints.Add(Target);
+			if (bOutCoarse)
+			{
+				*bOutCoarse = true;
+			}
+			return true;
+		}
+	}
 	if (bShore || CrossesWater(From, OutWaypoints))
 	{
 		TArray<FVector> Via;
@@ -744,7 +789,8 @@ void UMilVehicleMovementSubsystem::DriveColumn(TConstArrayView<int32> InIndices,
 	TArray<FVector> LeaderPath;
 	float ColumnWeight = 0.f; // die schwerste Kolonne bestimmt die Bruecke (H2-M1)
 	for (const int32 Index : Indices) { ColumnWeight = FMath::Max(ColumnWeight, Store.GetDefinitions()[Index]->WeightTons); }
-	PlanLandPath(LeaderStart, Goal, LeaderPath, Store.GetIdentities()[Indices[0]].Faction, ColumnWeight);
+	bool bLeaderCoarse = false;
+	PlanLandPath(LeaderStart, Goal, LeaderPath, Store.GetIdentities()[Indices[0]].Faction, ColumnWeight, false, &bLeaderCoarse);
 	TArray<FVector> Track = LeaderPath;
 	Track.Insert(LeaderStart, 0);
 	for (int32 k = 0; k < Indices.Num(); ++k)
@@ -780,6 +826,9 @@ void UMilVehicleMovementSubsystem::DriveColumn(TConstArrayView<int32> InIndices,
 		const bool bAny = k == 0 ? Points.Num() >= 2 : TrimPathEnd(Points, k * Distance);
 		Motion.Waypoints.Reset();
 		Motion.NextWaypoint = 0;
+		// Die Folger fahren die Spur des Fuehrungsfahrzeugs: ist sie grob, verfeinert sie jedes Fahrzeug selbst
+		Motion.RefinedUpTo = bLeaderCoarse ? 0 : INDEX_NONE;
+		Motion.BlockedSeconds = 0.f;
 		Motion.bHasFinalYaw = false;
 		Motion.FollowVehicle = k > 0 ? Store.GetIdentities()[Indices[k - 1]].Id : FMilVehicleId();
 		Motion.FollowDistance = Distance;
@@ -831,12 +880,16 @@ void UMilVehicleMovementSubsystem::DriveToSlots(TConstArrayView<int32> Indices, 
 		Motion.FinalYaw = FRotator::NormalizeAxis(Yaw + Facings[Slot]);
 		Motion.Waypoints.Reset();
 		Motion.NextWaypoint = 0;
+		Motion.RefinedUpTo = INDEX_NONE;
+		Motion.BlockedSeconds = 0.f;
 		if (FVector::Dist2D(Location, Goal) < 300.f)
 		{
 			continue; // schon am Platz (nur ausrichten)
 		}
+		bool bCoarse = false;
 		PlanLandPath(Location, Goal, Motion.Waypoints, Store.GetIdentities()[Index].Faction, Store.GetDefinitions()[Index]->WeightTons,
-			Store.GetDefinitions()[Index]->Movement.bAmphibious);
+			Store.GetDefinitions()[Index]->Movement.bAmphibious, &bCoarse);
+		Motion.RefinedUpTo = bCoarse ? 0 : INDEX_NONE;
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[Index];
 		Motion.DesiredSpeed = bFast ? Definition->Movement.MaxSpeed : Definition->Movement.CruiseSpeed;
 		Motion.TargetLocation = Motion.Waypoints.Last();
@@ -886,6 +939,7 @@ void UMilVehicleMovementSubsystem::UpdatePendingPlacements()
 
 void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 {
+	++RefineStep;
 	UpdatePopUp(StepSeconds); // Kampfhubschrauber (C-M3): Deckungsflug und Pop-up
 	if (UMilAirLiftSubsystem* AirLift = GetWorld()->GetSubsystem<UMilAirLiftSubsystem>())
 	{
@@ -934,6 +988,24 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			MilSim::VehicleMovement::ConsumeFuel(State, Definition->Fuel, Flight.Distance, 1.f, StepSeconds);
 			NoiseRanges[i] = MilSim::VehicleMovement::NoiseRange(Definition->Noise, State.bEngineOn, Motion.bAirborne, 1.f);
 			continue;
+		}
+		// Fernweg unterwegs verfeinern (MilRouteRefine.h): den Grobweg Stueck fuer Stueck gegen das Fahrzeug-Navmesh
+		// pruefen und Umwege einsetzen. Vor dem Blick voraus, damit ein eben gefundener Umweg sofort gilt.
+		if (Definition->Category == EMilVehicleCategory::Land && Motion.RefinedUpTo != INDEX_NONE && (i + RefineStep) % RefineInterval == 0)
+		{
+			if (!Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
+			{
+				Motion.RefinedUpTo = INDEX_NONE;
+			}
+			else
+			{
+				const TSubclassOf<UNavigationQueryFilter> RefineFilter = GetPathFilter();
+				MilSim::Route::Refine(Transform.Location, Motion.Waypoints, Motion.NextWaypoint, Motion.RefinedUpTo, MilSim::Route::FRefineParams(),
+					[this, RefineFilter](const FVector& From, const FVector& To, TArray<FVector>& OutPoints)
+					{
+						return MilSim::Navigation::CheckLeg(GetWorld(), From, To, NavAgentRadius, NavAgentHeight, OutPoints, RefineFilter);
+					});
+			}
 		}
 		// Wasser (P5-M6): Boote nur auf Wasser, Landfahrzeuge halten am Wasserrand (Blick voraus)
 		// Richtung zum naechsten Wegpunkt (so kommt ein angelegtes Boot bzw. ein Fahrzeug am Wasserrand wieder los)
@@ -1007,11 +1079,35 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			Transform.Yaw = FMath::FixedTurn(Transform.Yaw, Motion.FinalYaw, AlignYawRate * StepSeconds);
 			Motion.bHasFinalYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, Motion.FinalYaw)) > 0.5f;
 		}
-		if ((MediumFactor <= 0.f || SlopeFactor <= 0.f) && Motion.Speed > 0.f)
+		const bool bBlocked = MediumFactor <= 0.f || SlopeFactor <= 0.f;
+		if (bBlocked && Motion.RefinedUpTo != INDEX_NONE && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
+		{
+			// Grobweg vor Wasser oder Hang (Befund 2026-11-10: das Fahrzeug verwarf hier seinen Weg und blieb
+			// 108 m vor dem Ziel fuer immer stehen): anhalten, den Weg **behalten** und den Abschnitt voraus neu
+			// pruefen lassen - sobald das Navmesh steht, setzt die Verfeinerung den Umweg ein. Erst nach
+			// BlockedGiveUpSeconds ohne Ausweg gibt das Fahrzeug auf.
+			Motion.Speed = 0.f;
+			Motion.BlockedSeconds += StepSeconds;
+			Motion.RefinedUpTo = FMath::Min(Motion.RefinedUpTo, Motion.NextWaypoint);
+			if (Motion.BlockedSeconds > BlockedGiveUpSeconds)
+			{
+				UE_LOG(LogMilSimMovement, Warning, TEXT("Fahrzeug %s: kein Weg an Wasser bzw. Hang vorbei gefunden - haelt bei %s"),
+					*Store.GetIdentities()[i].Id.ToString(), *Transform.Location.ToCompactString());
+				Motion.Waypoints.Reset();
+				Motion.NextWaypoint = 0;
+				Motion.RefinedUpTo = INDEX_NONE;
+				Motion.BlockedSeconds = 0.f;
+			}
+		}
+		else if (bBlocked && Motion.Speed > 0.f)
 		{
 			Motion.Speed = 0.f; // Ufer, Wasserrand bzw. zu steiler Hang: anhalten
 			Motion.Waypoints.Reset();
 			Motion.NextWaypoint = 0;
+		}
+		else if (!bBlocked)
+		{
+			Motion.BlockedSeconds = 0.f;
 		}
 		// Fahrzeugdeck (B-M3): Wer getragen wird, faehrt nicht selbst - er steht auf dem Traeger
 		if (State.Carrier.IsValid())

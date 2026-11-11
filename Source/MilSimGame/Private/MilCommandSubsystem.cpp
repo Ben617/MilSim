@@ -199,6 +199,7 @@ void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Reques
 	}
 	if (Request.CommandType == MilSimTags::Command_Stop || !MilSim::Orders::GetTraits(Request.CommandType).bMoves)
 	{
+		UE_LOG(LogMilSimCommand, Verbose, TEXT("Fahrzeuge halten: Befehl %s (%d fahren, %d folgen)"), *Request.CommandType.ToString(), Drive.Num(), Follow.Num());
 		VehicleMovementSubsystem->Stop(Drive);
 		VehicleMovementSubsystem->Stop(Follow);
 		return;
@@ -891,7 +892,9 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 		const FMilUnitId Anchor = Elements[i].Anchor;
 		const FVector Goal = Request.TargetLocation + MilSim::Formation::RotateOffset(ElementOffsets[i] - GroupCenter, Facing);
 		FMilUnitPath* Path = Store.FindPathMutable(Anchor);
-		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints, MarchFilter(Request.Options.MarchType));
+		bool bCoarse = false;
+		BuildPath(Store.FindTransform(Anchor)->Location, Goal, Path->Waypoints, MarchFilter(Request.Options.MarchType), &bCoarse);
+		Path->RefinedUpTo = bCoarse ? 0 : INDEX_NONE;
 		Store.FindOrderStateMutable(Anchor)->TargetLocation = Goal;
 		// Blickrichtung am Ziel (S4-4): dieselbe, die auch die Vorschau zeigt. Die Folger stehen zum Anker, also
 		// dreht sich mit ihm die ganze Aufstellung in die befohlene Richtung.
@@ -1934,8 +1937,12 @@ TSubclassOf<UNavigationQueryFilter> UMilCommandSubsystem::MarchFilter(EMilMarchT
 }
 
 void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, TArray<FVector>& OutWaypoints,
-	TSubclassOf<UNavigationQueryFilter> FilterClass)
+	TSubclassOf<UNavigationQueryFilter> FilterClass, bool* bOutCoarse)
 {
+	if (bOutCoarse)
+	{
+		*bOutCoarse = false;
+	}
 	// Fernwegplanung (Spieltest-Befund S4-2, 2026-11-03: "Das Umgehen von Gewaessern funktioniert nur, wenn
 	// sie schon nah am Wasser sind"): Das Navmesh entsteht nur um die Rufer, also um die eigenen Einheiten
 	// und die Kamera. Ein Ziel 2 km weiter liegt auf keinem Netz; die Wegsuche scheiterte und der Rueckfall
@@ -1954,13 +1961,35 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		if (CoarsePath(Start, Goal, Coarse))
 		{
 			OutWaypoints.Append(Coarse);
+			if (bOutCoarse)
+			{
+				*bOutCoarse = true;
+			}
 			return;
 		}
 	}
 	MILSIM_PROFILE_COUNT(MilSim::Profiling::Get(GetWorld()), PathQueries, 1);
 	TArray<FVector> Points;
-	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points, TNumericLimits<double>::Max(), FilterClass))
+	bool bPartial = false;
+	if (MilSim::Navigation::FindPath(GetWorld(), Start, Goal, Points, TNumericLimits<double>::Max(), FilterClass, &bPartial))
 	{
+		// Teilweg in einer Welt mit Navmesh nur um die Rufer (Befund 2026-11-10): Das Navmesh entsteht noch oder
+		// reicht nicht bis zum Ziel. Frueher endete der Weg dann an seinem Rand - ein Pioniertrupp blieb 5 bis
+		// 13 m vor dem Bauplatz stehen. Jetzt fuehrt er bis zum Ziel, und der Rest wird unterwegs verfeinert.
+		// Nur fuer Ziele auf der Karte und nicht ueber Wasser (das regelt der Zweig darunter).
+		const UMilWorldSubsystem* PartialWorld = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+		if (bPartial && !Points.IsEmpty() && FVector::Dist2D(Points.Last(), Goal) > 100.f
+			&& PartialWorld && PartialWorld->UsesNavInvokers() && PartialWorld->GetDescription()
+			&& PartialWorld->GetDescription()->Contains(Goal) && WaterDistance(Points.Last(), Goal) <= 0.0)
+		{
+			OutWaypoints.Append(Points);
+			OutWaypoints.Add(Goal);
+			if (bOutCoarse)
+			{
+				*bOutCoarse = true;
+			}
+			return;
+		}
 		// Gewaesser (H2-M2): Weg endet am Ufer -> ueber Bruecke/Furt oder schwimmend (langsam), je nachdem was schneller ist
 		if (!Points.IsEmpty() && FVector::Dist2D(Points.Last(), Goal) > 500.f)
 		{
@@ -2026,6 +2055,10 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		if (CoarsePath(Start, Goal, Coarse))
 		{
 			OutWaypoints.Append(Coarse);
+			if (bOutCoarse)
+			{
+				*bOutCoarse = true;
+			}
 			return;
 		}
 	}
@@ -2035,6 +2068,10 @@ void UMilCommandSubsystem::BuildPath(const FVector& Start, const FVector& Goal, 
 		bWarnedNoNavigation = true;
 	}
 	OutWaypoints.Add(Goal);
+	if (bOutCoarse)
+	{
+		*bOutCoarse = true;	// die Gerade wird unterwegs geprueft, sobald das Navmesh steht
+	}
 }
 
 double UMilCommandSubsystem::WaterDistance(const FVector& A, const FVector& B) const

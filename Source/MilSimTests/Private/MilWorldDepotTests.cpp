@@ -327,7 +327,11 @@ bool FMilWorldDepotBattleTest::RunTest(const FString& Parameters)
 		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
 		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(W);
 		FNavLocation Projected;
-		if (!Navigation || !Navigation->ProjectPointToNavigation(Pending->Ground, Projected, FVector(300.f, 300.f, 400.f)))
+		// Nicht nur der eine Punkt: das Navmesh um den Rufer muss fertig sein (keine offenen Bauauftraege). Seit das
+		// Navmesh wirklich nur um die Rufer entsteht (2026-11-10), liegt der erste Punkt nach Sekunden, die
+		// Nachbarkacheln aber erst kurz danach - Folger ohne Navmesh unter den Fuessen kommen nicht voran.
+		if (!Navigation || !Navigation->ProjectPointToNavigation(Pending->Ground, Projected, FVector(300.f, 300.f, 400.f))
+			|| Navigation->GetNumRemainingBuildTasks() > 0)
 		{
 			++Pending->Frames;
 			if (Pending->StartSeconds <= 0.0)

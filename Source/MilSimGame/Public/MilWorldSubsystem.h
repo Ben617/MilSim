@@ -97,7 +97,7 @@ public:
 	// Kantenlaenge einer Zelle der Fernwegplanung (200 m, Gefechtsbreite eines Zuges)
 	static constexpr float CoarseCellSize = 20000.f;
 	// Hoechstzahl Interessenpunkte (Einheitenhaufen, Kamera), die Gelaende und Navmesh nachziehen
-	static constexpr int32 MaxInterestPoints = 12;
+	static constexpr int32 MaxInterestPoints = 24;	// kleinere Zellen (s. UpdateInterestPoints) brauchen mehr Rufer
 	// Streaming nur jede Sekunde pruefen
 	static constexpr float StreamingInterval = 1.f;
 

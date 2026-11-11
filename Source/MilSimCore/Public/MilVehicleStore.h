@@ -56,6 +56,10 @@ struct FMilVehicleMotion
 	float DesiredSpeed = 0.f;
 	TArray<FVector> Waypoints;	// Pfad (P5-M4)
 	int32 NextWaypoint = 0;
+	// Fernweg (2026-11-10): erster noch nicht gegen das Navmesh gepruefte Wegpunkt; INDEX_NONE = kein Grobweg
+	int32 RefinedUpTo = INDEX_NONE;
+	// Sekunden, die das Fahrzeug auf einem Grobweg vor Wasser oder Hang steht (danach gibt es den Weg auf)
+	float BlockedSeconds = 0.f;
 	FVector TargetLocation = FVector::ZeroVector;
 	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
 	bool bAirborne = false;

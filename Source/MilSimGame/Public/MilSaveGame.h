@@ -206,6 +206,7 @@ struct FMilSavedVehicle
 	UPROPERTY(SaveGame) FVector TargetLocation = FVector::ZeroVector;
 	UPROPERTY(SaveGame) TArray<FVector> Waypoints;
 	UPROPERTY(SaveGame) int32 NextWaypoint = 0;
+	UPROPERTY(SaveGame) int32 RefinedUpTo = INDEX_NONE;
 	UPROPERTY(SaveGame) float Altitude = 0.f;
 	UPROPERTY(SaveGame) bool bAirborne = false;
 	UPROPERTY(SaveGame) float Fuel = 0.f;

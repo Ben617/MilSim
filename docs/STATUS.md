@@ -122,6 +122,50 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Wegfindung ueber lange Strecken (Frage des Benutzers, 2026-11-10)
+
+Frage: "Funktioniert jetzt das Pathfinding ueber lange Strecken mit Hindernissen?" Antwort vor dieser Arbeit:
+nein. Gemessen mit dem neuen Test `MilSim.Game.Integration.LongRoute` (erzeugte Welt 3 x 3 km, 1,5 km quer durch
+eine Ortschaft, eine Gruppe zu Fuss und eine aufgesessene Gruppe). Drei Ursachen, alle behoben:
+
+| Befund | Ursache | Behebung |
+|---|---|---|
+| Um eine neu aufgestellte Gruppe lag **202 s** lang kein Navmesh; der Aufbau der Karte dauerte rund 6 Minuten | Der Schalter "Navmesh nur um die Rufer" setzte nur das Flag im Navigationssystem. Die Navmesh-Generatoren merken sich das beim Anlegen und erfuhren es nie - gebaut wurde die **ganze Karte** (2 x 576 Kacheln zu 128 m bei 19 cm Zellen, rund 6 s Rechenzeit je Kachel) | `UMilNavigationSystem::ConfigureInvokerNavMesh` gibt das Flag weiter (`OnGenerateNavigationOnlyAroundNavigationInvokersChanged`), setzt 32-m-Kacheln (`InvokerNavTileSize`) und 50-cm-Zellen fuer das Fahrzeug-Navmesh (`InvokerNavVehicleCellSize`). Gemessen: Navmesh am Standort nach **9 s**, um alle Rufer fertig nach 12 s |
+| Grobwege wurden in gerader Linie abgelaufen | Ab 1 km plant das Spiel ueber ein 200-m-Raster (Wasser, Steigung, Strassen). Das Raster kennt keine Gebaeude, Hecken und schmalen Baeche; eine Nachplanung ueber das Navmesh gab es nicht, obwohl mehrere Kommentare sie behaupteten | **Verfeinerung unterwegs** (`MilRouteRefine.h`): Der Grobweg wird Stueck fuer Stueck (150 m, 250 m voraus) gegen das Navmesh geprueft - frei bleibt, versperrt wird durch den Navmesh-Weg ersetzt, ohne Navmesh spaeter erneut. Fuer Infanterie (`UMilMovementSubsystem`) und Fahrzeuge (`UMilVehicleMovementSubsystem`) |
+| Fahrzeuge blieben **108 m vor dem Ziel** fuer immer stehen | "Wasser oder zu steiler Hang voraus -> anhalten **und den Weg verwerfen**", ohne Neuplanung und ohne Meldung. Der letzte Abschnitt des Grobwegs schnitt einen Bach | Auf einem Grobweg behaelt das Fahrzeug den Weg, haelt und laesst den Abschnitt voraus neu pruefen; erst nach 45 s ohne Ausweg gibt es auf (mit Warnung im Log) |
+
+Dazu drei Folgekorrekturen, die erst sichtbar wurden, als das Navmesh wirklich nur noch um die Rufer lag:
+
+- **Rufer decken ihre Zelle ab:** Die Einheiten wurden in 1200-m-Zellen gebuendelt, der Rufer im Schwerpunkt hat
+  aber nur 600 m Umkreis. Jetzt Zellen von hoechstens 0,7 x Umkreis und bis zu 24 statt 12 Rufer.
+- **Teilwege:** Reicht das Navmesh (noch) nicht bis zum Ziel, endete der Weg an seinem Rand. In Welten mit Rufern
+  fuehrt er jetzt bis zum Ziel und wird unterwegs verfeinert (`BuildPath`, `PlanLandPath`).
+- **Kachelgroesse nach Kartengroesse:** Die Engine fuehrt hoechstens rund eine Million Kacheln und zaehlt dabei
+  ein Quadrat ueber die doppelte laengste Seite. Die 20 x 40-km-Karte bekommt darum selbsttaetig 103-m-Kacheln.
+
+**Messwerte LongRoute (nachher):** Infanterie 1823 m Weg fuer 1500 m Luftlinie, am Ziel; Fahrzeuge 1790 m, am Ziel
+nach 5800 Schritten (vorher Stillstand), 0 m durch Gebaeude, 0 m durch offenes Wasser.
+
+Neue Tests: `MilSim.Core.Route.Refine` (Buchfuehrung der Wegpunktliste), `MilSim.Game.Integration.LongRoute`,
+`MilSim.Game.Integration.NavBuildRate` (Navmesh am Standort binnen 45 s; gemessen 9 s).
+
+**Bekannte Grenzen:**
+- Ein Verband, der **sofort** nach dem Aufstellen fernab aller anderen einen Befehl bekommt, hat in den ersten
+  Sekunden noch kein Navmesh; Folger, die nicht vorankommen, gelten nach kurzer Zeit als "Platz eingenommen"
+  (`UMilFormationSubsystem::UpdateStalls`). Der Test WorldDepot wartet darum auf das fertige Navmesh. Im Spiel
+  stehen die Kraefte vor dem ersten Befehl laenger als diese Sekunden.
+- Mehr als 24 weit verstreute Haufen: die schwaecheren bleiben ohne Rufer (dann Grobweg bzw. Gerade wie bisher).
+- Die Infanterie in LongRoute lief im Mittel 2 m je Soldat durch den Grundriss von Gebaeuden - Folger der
+  Formation, die eine Hausecke schneiden. Die Verfeinerung fuehrt nur den Anker; die Folger regelt die Formation.
+- Das Gelaende ist jetzt **ein Netzbauteil je Kachel** statt eines Bauteils mit 281 000 Dreiecken
+  (`AMilTerrainActor::TileMeshes`). Das war die erste, falsche Vermutung zur Ursache; bei 128-m-Kacheln aenderte
+  es die Bauzeit nicht. Es bleibt, weil kleine Navmesh-Kacheln so nur das Gelaende ihrer Umgebung durchreichen -
+  ein eigener Messwert dazu fehlt.
+- Lastfaelle (`MilSimPerf.`) nach dieser Aenderung noch **nicht** neu gemessen.
+
+**Sichttest offen:** Karte generieren, Kraefte aufstellen, einen Verband zu Fuss und einen aufgesessen ueber
+mehr als 1 km durch eine Ortschaft und ueber einen Bach schicken (`MilSim.Debug.ShowPaths 1` zeigt die Wege).
+
 ### Aufstellung in zwei Linien (Vorgabe des Benutzers, 2026-11-09)
 
 Vorgabe: **Kompanie** 1. -> 2. -> 3. -> 4. Zug vorn, der 5. dahinter; **Bataillon** 2. -> 3. -> 4. -> 5.
@@ -752,7 +796,7 @@ Editor muss für Builds geschlossen sein (sonst „Unable to build while Live Co
 Diese Punkte hat der Benutzer in den Spieltests gemeldet und ausdrücklich auf später verschoben. Die Korrekturen
 dieser Sitzung (Wassersperren für die Wegsuche, kompaktere Aufstellung) sind von ihm **noch nicht bestätigt**.
 
-- **Wegfindung funktioniert noch nicht.** Einheiten wählen keinen durchgängig gangbaren Weg zum Ziel. Zuletzt behoben:
+- **Wegfindung: am 2026-11-10 bearbeitet** (Abschnitt „Wegfindung ueber lange Strecken“ oben: Navmesh entstand nicht um die Rufer, Grobwege wurden nicht verfeinert, Fahrzeuge verwarfen ihren Weg vor Wasser) – vom Benutzer **noch nicht bestätigt**. Stand davor: Einheiten wählen keinen durchgängig gangbaren Weg zum Ziel. Zuletzt behoben:
   Wasserflächen der erzeugten Welt waren für das Navmesh offen (`UMilWorldSubsystem::BuildWaterVolumes`,
   `docs/CONCEPT_WORLD.md` §19). Ob das reicht, ist offen – nächster Schritt: beobachten, wo ein Weg weiterhin
   scheitert (Furt/Brücke nicht gefunden, Weg endet am Ufer, Fahrzeuge gegen Hang oder Bauwerk).
