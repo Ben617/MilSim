@@ -43,15 +43,54 @@ void AMilRoadActor::GetWorldPoints(TArray<FVector>& Out) const
 	}
 }
 
+void AMilRoadActor::BuildSegmentGrid() const
+{
+	WorldPoints2D.Reset(Points.Num());
+	SegmentCells.Reset();
+	GridTransform = GetActorTransform();
+	for (const FVector& P : Points)
+	{
+		const FVector World = GridTransform.TransformPosition(P);
+		WorldPoints2D.Add(FVector2D(World.X, World.Y));
+	}
+	// Jedes Teilstueck in alle Zellen eintragen, die sein um die halbe Breite vergroessertes Rechteck beruehrt.
+	// Damit findet eine Abfrage in ihrer Zelle jedes Teilstueck, das sie treffen kann.
+	const float Half = GetWidth() * 0.5f;
+	for (int32 k = 0; k + 1 < WorldPoints2D.Num(); ++k)
+	{
+		const FVector2D A = WorldPoints2D[k], B = WorldPoints2D[k + 1];
+		const int32 X0 = FMath::FloorToInt((FMath::Min(A.X, B.X) - Half) / SegmentCellSize);
+		const int32 X1 = FMath::FloorToInt((FMath::Max(A.X, B.X) + Half) / SegmentCellSize);
+		const int32 Y0 = FMath::FloorToInt((FMath::Min(A.Y, B.Y) - Half) / SegmentCellSize);
+		const int32 Y1 = FMath::FloorToInt((FMath::Max(A.Y, B.Y) + Half) / SegmentCellSize);
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int32 X = X0; X <= X1; ++X)
+			{
+				SegmentCells.FindOrAdd(FIntPoint(X, Y)).Add(k);
+			}
+		}
+	}
+	bSegmentGridValid = true;
+}
+
 bool AMilRoadActor::Contains(const FVector& Location) const
 {
-	TArray<FVector> World;
-	GetWorldPoints(World);
-	const float Half = GetWidth() * 0.5f;
-	for (int32 k = 0; k + 1 < World.Num(); ++k)
+	if (!bSegmentGridValid || !GridTransform.Equals(GetActorTransform(), 1.f))
 	{
-		const FVector Closest = FMath::ClosestPointOnSegment(Location * FVector(1.f, 1.f, 0.f), World[k] * FVector(1.f, 1.f, 0.f), World[k + 1] * FVector(1.f, 1.f, 0.f));
-		if (FVector::DistSquared2D(Closest, Location) <= FMath::Square(Half))
+		BuildSegmentGrid();
+	}
+	const FVector2D Here(Location.X, Location.Y);
+	const TArray<int32>* Segments = SegmentCells.Find(FIntPoint(FMath::FloorToInt(Here.X / SegmentCellSize), FMath::FloorToInt(Here.Y / SegmentCellSize)));
+	if (!Segments)
+	{
+		return false;
+	}
+	const float HalfSq = FMath::Square(GetWidth() * 0.5f);
+	for (const int32 k : *Segments)
+	{
+		const FVector2D Closest = FMath::ClosestPointOnSegment2D(Here, WorldPoints2D[k], WorldPoints2D[k + 1]);
+		if (FVector2D::DistSquared(Closest, Here) <= HalfSq)
 		{
 			return true;
 		}
@@ -61,6 +100,7 @@ bool AMilRoadActor::Contains(const FVector& Location) const
 
 void AMilRoadActor::Rebuild()
 {
+	bSegmentGridValid = false;
 	for (UBoxComponent* Box : NavBoxes) { if (Box) { Box->DestroyComponent(); } }
 	for (UStaticMeshComponent* Mesh : Surfaces) { if (Mesh) { Mesh->DestroyComponent(); } }
 	NavBoxes.Reset();

@@ -42,8 +42,14 @@ public:
 	float GetWidth() const;
 	// Punkte in Weltkoordinaten
 	void GetWorldPoints(TArray<FVector>& Out) const;
-	// Liegt der Ort auf der Strasse (2D)?
+	// Liegt der Ort auf der Strasse (2D)? Schnell auch fuer lange Linienzuege: geprueft werden nur die Teilstuecke
+	// in der Rasterzelle des Ortes (Befund 2026-11-11: Die erzeugte Welt legt eine Strasse als **einen** Linienzug
+	// mit tausenden Punkten an; die Abfrage kopierte und pruefte bei jedem Aufruf alle - 0,13 ms je Aufruf, im
+	// Lastfall Mech auf der grossen Karte 135 ms je Schritt).
 	bool Contains(const FVector& Location) const;
+
+	// Kantenlaenge einer Zelle des Teilstueck-Rasters
+	static constexpr float SegmentCellSize = 5000.f;
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -52,6 +58,13 @@ protected:
 
 private:
 	void Rebuild();
+	// Raster der Teilstuecke (Weltkoordinaten); wird bei Bedarf aufgebaut und bei Rebuild verworfen.
+	// Annahme: Eine Strasse bewegt sich nach dem Aufbau nicht (Actor wird vom Weltbauer gesetzt und bleibt).
+	void BuildSegmentGrid() const;
+	mutable TArray<FVector2D> WorldPoints2D;
+	mutable TMap<FIntPoint, TArray<int32>> SegmentCells;
+	mutable FTransform GridTransform;
+	mutable bool bSegmentGridValid = false;
 	UPROPERTY(Transient) TArray<TObjectPtr<UBoxComponent>> NavBoxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Surfaces;
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<USceneComponent> Root;

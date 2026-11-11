@@ -739,9 +739,17 @@ Fortified 5,08, Armor 9,08–9,69, Urban 4,86–5,52, Brigade 8,23, Mech2 9,08, 
 UnitTactics 7,92 (p95 20,7 - Spitzen wie bisher), Naval 6,35, Strategy 6,21, Air 5,91. Mech auf der Stress-Karte
 **10,25** (vorher 7,4–9,0) - leicht hoeher, zu beobachten.
 
-**Auffaellig: `MilSimPerf.World.Mech_5000` 136,8 ms** (Abschnitt Commands 127 ms - Fahrzeugbewegung und Weltsystem).
-Das ist **kein Folgefehler dieser Sitzung**: Der Wert stand schon am 2026-11-05 bei 126,8 ms (`summary.csv`), am
-2026-10-24 noch bei 7,40. Die Ursache liegt also zwischen diesen beiden Tagen und ist **noch nicht untersucht**.
+**Auffaellig war `MilSimPerf.World.Mech_5000` mit 136,8 ms** (am 2026-11-05 schon 126,8, am 2026-10-24 noch 7,40).
+**Untersucht und behoben (2026-11-11):** Die Zeit lag ganz in der Untergrundabfrage der Fahrzeuge (1080 Aufrufe je
+Schritt zu 0,13 ms). `AMilRoadActor::Contains` kopierte bei jedem Aufruf alle Punkte des Linienzugs in Weltkoordinaten
+und pruefte jedes Teilstueck. Seit den Strassen der erzeugten Welt (S3-7, 2026-11-02) ist eine Strasse ein Linienzug
+mit tausenden Punkten - die Karte hat nur 3 Strassen, aber sehr lange. Jetzt ein Raster der Teilstuecke (50-m-Zellen):
+**Mech auf der grossen Karte 11,9 / 18,0 ms** (Mittel / p99) statt 136,8 / 166,7. Der Test
+`MilSim.Game.Integration.RoadContains` vergleicht das Raster an 6574 Orten mit der vollstaendigen Pruefung (keine
+Abweichung) und misst 1000 Abfragen in 0,09 ms.
+Mech auf der Stress-Karte liegt im selben Lauf ebenfalls bei 11,9 ms (heute frueher 10,25, bis 2026-10-24 7,4-8,5) -
+dieser Anstieg hat mit den Strassen nichts zu tun (die Stress-Karte hat keine erzeugten Strassen) und ist **noch
+offen**.
 
 ### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
 
