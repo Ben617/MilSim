@@ -769,6 +769,29 @@ dieser Anstieg hat mit den Strassen nichts zu tun (die Stress-Karte hat keine er
   (gemessen 9,7-10,1 / 14,7-15,6). Es gilt wie das alte: darf nicht schlechter werden; Schussmenge und Kosten je
   Schuss bleiben unveraendert.
 
+### Vegetation GR-M5 (2026-11-11)
+
+Lastfall `MilSimPerf.GraphicsForest` (`sh Scripts/run_gfx.sh "MilSimPerf.GraphicsForest." 8`): Talkarte
+`L_World_Valley`, keine Einheiten, Vegetation aus ("Off", sonst Mittel) und Stufen P0-P2, Kamera nah (60 m) ueber
+einem Waldstueck bzw. weit (800 m). Mittel ms / Grafikkarte ms:
+
+| Fall | Pflanzen | Nah: Bild / GPU | Weit: Bild / GPU |
+|---|---|---|---|
+| Off | 0 | 9,75 / 2,72 | 9,28 / 2,64 |
+| P0 Niedrig | 1 033 | 8,96 / 1,89 | 9,25 / 1,98 |
+| P1 Mittel | 2 059 | 10,21 / 2,65 | 9,94 / 2,75 |
+| P2 Hoch | 4 112 | 10,52 / 3,82 | 9,94 / 3,64 |
+
+(Zweite Reihe nach dem Wechsel auf `UInstancedStaticMeshComponent`; die erste mit der hierarchischen Variante ergab
+dasselbe Bild: Mittel wie "aus", Hoch GPU +1,0 ms.)
+Das Bild begrenzt der Spiel-Thread (Grundlast des Editorprozesses, ~11 ms); die Grafikkarte zahlt auf Hoch rund 1 ms
+mehr (dort auch Schatten der Baeume und die uebrigen Hoch-Werte). Auf Mittel kein messbarer Unterschied zu "aus".
+Zusaetzlich auf der erzeugten Karte `L_World_Generated` (4 x 4 km, 64 Kacheln; Lauf formal rot wegen der
+Navmesh-Meldung der Karte): Mittel 8 627 Pflanzen, Bild 11,6 / GPU 2,7 ms wie ohne; **Hoch 17 293 Pflanzen in der
+Uebersicht 15,4 ms (p95 25,3), GPU 4,5 ms** gegenueber 11,7 / 3,1 ohne - Hoch ist fuer staerkere Rechner gedacht.
+Der Dreieckszaehler ist weiterhin nicht verlaesslich (gleiche Werte bei verschiedener Pflanzenzahl).
+**Nicht nachgewiesen:** Kosten auf dem Mindestziel.
+
 ### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
 
 Die Grafikmessung teilt den Spiel-Thread jetzt auf (aus dem Simulations-Profiler): Simulationsschritte,

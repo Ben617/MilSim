@@ -1,4 +1,7 @@
 #include "MilGraphicsSubsystem.h"
+#include "EngineUtils.h"
+#include "MilTerrainActor.h"
+#include "MilVegetationComponent.h"
 #include "MilRepresentationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
@@ -138,6 +141,17 @@ void UMilGraphicsSubsystem::Apply() const
 
 void UMilGraphicsSubsystem::ApplyToWorld(UWorld* World) const
 {
+	// Vegetation (GR-M5): Dichte und Ausblendabstand
+	if (World)
+	{
+		for (TActorIterator<AMilTerrainActor> It(World); It; ++It)
+		{
+			if (It->Vegetation)
+			{
+				It->Vegetation->SetQuality(Current.FoliageQuality, Current.ViewDistanceQuality);
+			}
+		}
+	}
 	UMilRepresentationSubsystem* Representation = World ? World->GetSubsystem<UMilRepresentationSubsystem>() : nullptr;
 	if (!Representation)
 	{

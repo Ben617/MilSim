@@ -11,6 +11,10 @@
 #include "Engine/GameInstance.h"
 #include "MilRtsCameraPawn.h"
 #include "MilSimulationSubsystem.h"
+#include "MilTerrainActor.h"
+#include "MilVegetationComponent.h"
+#include "MilWorldDescription.h"
+#include "MilWorldSubsystem.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -234,6 +238,138 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 			S.Game.Mean - C.SimMsPerFrame - C.RepresentationMs - C.HudMs, *C.TopSegments));
 		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
 		TestTrue(TEXT("Zeichenaufrufe gezaehlt"), S.DrawCalls.Mean > 0.0);
+		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
+		Graphics->ResetToDefault();
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// GR-M5: Kosten der Vegetation mit Rendering - Talkarte 2,4 km (L_World_Valley; L_World_Generated meldet beim Oeffnen
+// "Navmesh bounds are too large", unabhaengig von der Vegetation),
+// ohne Einheiten. Faelle: Vegetation aus (Off) und die drei Grafikstufen, je nah ueber einem Waldstueck und in der
+// Uebersicht. Wie MilSimPerf.Graphics: nur Zahlen im Bericht, kein Budget-Urteil.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilGraphicsForestTest, "MilSimPerf.GraphicsForest",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilGraphicsForestTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* View : { TEXT("Near"), TEXT("Wide") })
+	{
+		for (const TCHAR* Quality : { TEXT("Off"), TEXT("P0"), TEXT("P1"), TEXT("P2") })
+		{
+			OutBeautifiedNames.Add(FString::Printf(TEXT("Forest_%s_%s"), View, Quality));
+			OutTestCommands.Add(FString::Printf(TEXT("%s %s"), View, Quality));
+		}
+	}
+}
+
+bool FMilGraphicsForestTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() == 2))
+	{
+		return false;
+	}
+	const bool bWide = Args[0] == TEXT("Wide");
+	const bool bOff = Args[1] == TEXT("Off");
+	// "Off" misst mit der mittleren Stufe, nur ohne Pflanzen
+	const int32 Quality = bOff ? 1 : FCString::Atoi(*Args[1].RightChop(1));
+	if (!UMilGraphicsProbeSubsystem::CanMeasure())
+	{
+		AddInfo(TEXT("uebersprungen: ohne Rendering (-NullRHI) gibt es nichts zu messen - Aufruf ueber Scripts/run_gfx.sh"));
+		return true;
+	}
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	struct FState
+	{
+		int32 Phase = 0;
+		double Since = 0.0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const FString Label = FString::Printf(TEXT("Forest_%s_%s"), *Args[0], *Args[1]);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, bWide, bOff, Quality, Label]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilGraphicsProbeSubsystem* Probe = World ? World->GetSubsystem<UMilGraphicsProbeSubsystem>() : nullptr;
+		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		AMilRtsCameraPawn* Camera = Controller ? Cast<AMilRtsCameraPawn>(Controller->GetPawn()) : nullptr;
+		UMilGraphicsSubsystem* Graphics = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UMilGraphicsSubsystem>() : nullptr;
+		AMilTerrainActor* Terrain = WorldSubsystem ? WorldSubsystem->GetTerrain() : nullptr;
+		if (!Probe || !Camera || !Graphics || !Terrain || !WorldSubsystem->GetDescription() || !Terrain->Vegetation)
+		{
+			return false;	// warten, bis der Weltbauer gelaufen ist
+		}
+		const double Now = FPlatformTime::Seconds();
+		switch (State->Phase)
+		{
+		case 0:
+		{
+			GEngine->Exec(World, TEXT("t.IdleWhenNotForeground 0"));
+			if (!TestTrue(FString::Printf(TEXT("Grafikstufe %d vorhanden"), Quality), Graphics->ApplyPreset(Quality)))
+			{
+				return true;
+			}
+			if (bOff)
+			{
+				Terrain->Vegetation->SetRules({});
+			}
+			// Nah: ueber dem Waldpunkt, der der Kartenmitte am naechsten liegt; weit: Uebersicht ueber die Mitte
+			const UMilWorldDescription* Description = WorldSubsystem->GetDescription();
+			const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"));
+			const FVector2D Center = Description->Center;
+			FVector Focus(Center.X, Center.Y, 0.f);
+			bool bFound = false;
+			for (float Radius = 0.f; Radius < 200000.f && !bFound; Radius += 5000.f)
+			{
+				for (int32 a = 0; a < 16 && !bFound; ++a)
+				{
+					const FVector P(Center.X + Radius * FMath::Cos(a * UE_PI / 8.f), Center.Y + Radius * FMath::Sin(a * UE_PI / 8.f), 0.f);
+					if (Description->SurfaceAt(P) == Forest)
+					{
+						Focus = P;
+						bFound = true;
+					}
+				}
+			}
+			TestTrue(TEXT("Waldstueck gefunden"), bFound);
+			Camera->FocusOn(bWide ? FVector(Center.X, Center.Y, 0.f) : Focus);
+			Camera->SetZoomDistance(bWide ? 80000.f : 6000.f);
+			State->Since = Now;
+			State->Phase = 1;
+			return false;
+		}
+		case 1:
+			if (Now - State->Since < 6.0)
+			{
+				return false;
+			}
+			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
+			{
+				Graphics->ResetToDefault();
+				return true;
+			}
+			State->Phase = 2;
+			return false;
+		default:
+			break;
+		}
+		if (Probe->IsMeasuring())
+		{
+			return false;
+		}
+		const FMilGraphicsSummary& S = Probe->GetSummary();
+		const FMilGraphicsContext& C = Probe->GetContext();
+		AddInfo(FString::Printf(TEXT("%s, %dx%d: %.1f Bilder/s (p99 %.1f); Bild %.2f ms (p95 %.2f), Spiel %.2f, Grafikkarte %.2f ms; %.0f Zeichenaufrufe, %.0f Dreiecke; %d Pflanzen in %d Kacheln, %d Instanzkomponenten"),
+			*Label, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Game.Mean, S.Gpu.Mean,
+			S.DrawCalls.Mean, S.Triangles.Mean, Terrain->Vegetation->NumPlants(), Terrain->Vegetation->NumTiles(), Terrain->Vegetation->NumComponents()));
+		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
 		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
 		Graphics->ResetToDefault();
 		return true;

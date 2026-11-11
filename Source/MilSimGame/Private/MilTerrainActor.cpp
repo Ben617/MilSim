@@ -1,4 +1,5 @@
 #include "MilTerrainActor.h"
+#include "MilVegetationComponent.h"
 #include "MilWorldDescription.h"
 #include "MilWorldPreview.h"
 #include "Materials/MaterialInterface.h"
@@ -10,6 +11,9 @@ AMilTerrainActor::AMilTerrainActor()
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
+	// Vegetation aus der Landnutzung (GR-M5), folgt den nahen Kacheln
+	Vegetation = CreateDefaultSubobject<UMilVegetationComponent>(TEXT("Vegetation"));
+	Vegetation->SetupAttachment(RootComponent);
 }
 
 UProceduralMeshComponent* AMilTerrainActor::FindOrAddTileMesh(int32 TileIndex)
@@ -83,6 +87,10 @@ void AMilTerrainActor::BuildFrom(const UMilWorldDescription& Description, bool b
 	Field = &HeightField;
 	Origin = InOrigin;
 	bStreamed = bStreaming;
+	if (Vegetation)
+	{
+		Vegetation->Setup(Description);
+	}
 	if (!HeightField.IsValid())
 	{
 		return;
@@ -198,6 +206,12 @@ void AMilTerrainActor::BuildTile(int32 TileIndex, ETileState State)
 	Mesh->MarkRenderStateDirty();
 	NotifyNavigation(TileIndex);
 	Tile.State = State;
+	// Vegetation nur auf nahen Kacheln: das grobe Netz ferner Kacheln liegt neben der wahren Hoehe
+	if (Vegetation && State == ETileState::Near)
+	{
+		Vegetation->BuildTile(TileIndex, Origin + FVector2D(Tile.X0, Tile.Y0) * Field->CellSize,
+			Origin + FVector2D(Tile.X1, Tile.Y1) * Field->CellSize);
+	}
 	NumVertices += Vertices.Num();
 	++NumSections;
 }
@@ -218,6 +232,10 @@ void AMilTerrainActor::ClearTile(int32 TileIndex)
 		Mesh->ClearAllMeshSections();
 		Mesh->UpdateBounds();
 		NotifyNavigation(TileIndex);
+	}
+	if (Vegetation)
+	{
+		Vegetation->ClearTile(TileIndex);
 	}
 	Tile.State = ETileState::None;
 	--NumSections;

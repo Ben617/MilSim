@@ -1089,6 +1089,24 @@ die Auswertung (`MilSim::Graphics::Summarize`, `MeetsFrameBudget`) liegt rein im
 nichts an Simulation oder Darstellung; die Qualitätsstufe setzt nur der Lastfall bzw. die Konsole
 (`Scalability::SetQualityLevels`) – die eigenen Stufen des Spiels gehören zu GR-M11.
 
+## Vegetation (Kapitel GR, GR-M5)
+
+Reine Rechnung im Kern: `MilSim::Vegetation::Scatter` (`MilVegetation.h`) legt je Regel ein Gitter ueber die ganze
+Welt (Abstand aus Pflanzen je Hektar und Dichte), jede Zelle traegt hoechstens eine Pflanze mit Versatz, Drehung und
+Groesse aus einem Hash von (Startwert, Regel, Zelle). Damit ist der Wald reproduzierbar und **unabhaengig von der
+Kachelung** - zwei Kacheln ergeben dasselbe wie ein Rechteck ueber beide. Regeln (`FMilVegetationRule`: Untergrund,
+Darstellungsschluessel, je Hektar, Groessenstreuung) stehen als `VegetationRules` in den Projekteinstellungen,
+das Budget je Kachel als `MaxVegetationPerTile`.
+
+Im Spiel: `UMilVegetationComponent` haengt am `AMilTerrainActor` und folgt dessen **nahen** Kacheln (Aufbau ->
+streuen, grob/abgebaut -> entfernen); ferne Kacheln tragen keine Vegetation, weil ihr grobes Netz neben der wahren
+Hoehe liegt. Je Kachel und Zeichengruppe (Form, Farbgruppe) eine `UInstancedStaticMeshComponent` (Instanzen vor dem Anmelden; die hierarchische Variante brach beim Nachtragen waehrend ihres asynchronen Baumaufbaus mit einer Engine-Pruefung ab), ohne
+Kollision und ohne Navigation. Gezeichnet wird ueber den Austauschpunkt: echtes Modell im Satz -> das Modell,
+sonst die Teileliste (Platzhalter 2.0, Baum = Stamm und zwei Kegel), sonst der einfache Platzhalter. Strassen
+meldet `UMilWorldSubsystem` nach ihrem Bau (`SetRoads`), darauf waechst nichts. Dichte und Ausblendabstand folgen
+den Grafikeinstellungen (`FoliageQuality`, `ViewDistanceQuality`; `UMilGraphicsSubsystem::ApplyToWorld` ruft
+`SetQuality`). **Nur Darstellung:** Tarnung und Geschwindigkeit im Wald haengen weiter am Untergrund.
+
 ## Befehlsleisten (2026-11-11)
 
 Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten

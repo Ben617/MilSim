@@ -122,6 +122,22 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### GR-M5 Vegetation aus der Landnutzung (2026-11-11)
+
+Wald ist jetzt nicht mehr nur gruene Flaeche: Auf Wald, Sumpf und offenem Gelaende werden Baeume gestreut (Regeln
+`VegetationRules` in `DefaultGame.ini`: Wald 100, Sumpf 6, offenes Gelaende 0,6 je Hektar bei voller Dichte;
+Niedrig/Mittel/Hoch = 25/50/100 %). Platzhalter 2.0: Stamm (Zylinder, braun) und Krone aus zwei Kegeln
+(dunkelgruen), Satz `DA_Visual_Tree` ueber `Scripts/Python/create_visual_content.py` (ausgefuehrt). Nur auf nahen
+Gelaendekacheln, nicht auf Strassen, ohne Kollision - Sichtlinie, Navmesh und Gefecht bleiben unveraendert.
+
+Neu: `MilVegetation.h/.cpp` (Kern), `MilVegetationComponent.h/.cpp`; geaendert: `MilTerrainActor`,
+`MilWorldSubsystem` (Strassen an die Vegetation), `MilGraphicsSubsystem::ApplyToWorld`, `MilSimSettings.h`,
+`DefaultGame.ini`, Tag-Kommentar `MilSim.Visual.Tree`. Tests: `MilSim.Core.Vegetation.Scatter`,
+`MilSim.Game.Integration.Vegetation`; Lastfall `MilSimPerf.GraphicsForest` (8 Faelle, `Scripts/run_gfx.sh`).
+Messung in `docs/PERFORMANCE.md`. **Sichttest offen** (u. a. ob der Kegel richtig herum steht und die Krone ueber
+dem Stamm sitzt). Bekannt: Baumkronen koennen in den Strassenrand ragen (geprueft wird nur der Fusspunkt);
+`L_World_Generated` meldet beim Oeffnen "Navmesh bounds are too large" (Karteneinstellung, unabhaengig von GR-M5).
+
 ### Befehlsleisten getrennt: allgemein rechts, einheitenspezifisch unten (Vorgabe des Benutzers, 2026-11-11)
 
 Vorgabe: allgemeine, einheitenunabhaengige Befehle in einem eigenen Bereich **rechts direkt unter dem Einheiten-

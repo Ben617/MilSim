@@ -116,9 +116,21 @@ VEHICLE_PARTS = [
     ("cube", (-0.14, -0.51, 0.42), (0.18, 0.03, 0.16), None, 0, 1.0, "Abzeichen links", None),
 ]
 
+# Baum (GR-M5): Stamm und Krone. Zwei Farbgruppen = zwei Zeichenaufrufe je Kachel, gleich wie viele Baeume.
+# Die Krone aus zwei Kegeln (unten breit, oben schmal) liest sich aus der RTS-Hoehe als Nadelbaum und zeigt,
+# wo der Wald dicht ist. PLATZHALTER - echte Baeume kommen als Modell in denselben Satz (Stufe 2).
+TRUNK = (0.20, 0.14, 0.09)      # Rinde, dunkelbraun
+CROWN = (0.08, 0.20, 0.07)      # Nadeln, dunkelgruen
+TREE_PARTS = [
+    ("cylinder", (0.0, 0.0, 0.18), (0.10, 0.10, 0.36), None, 1, 1.0, "Stamm", TRUNK),
+    ("cone",     (0.0, 0.0, 0.50), (1.00, 1.00, 0.55), None, 2, 1.0, "Krone unten", CROWN),
+    ("cone",     (0.0, 0.0, 0.78), (0.70, 0.70, 0.44), None, 2, 1.0, "Krone oben", CROWN),
+]
+
 PARTS = {
     "DA_Visual_Soldier": SOLDIER_PARTS,
     "DA_Visual_Vehicle": VEHICLE_PARTS,
+    "DA_Visual_Tree": TREE_PARTS,
 }
 
 
@@ -173,10 +185,9 @@ SETS = [
      (100.0, 100.0, 100.0), (0.4, 0.8, 1.0), WATER, "Bauvorschau"),
     ("DA_Visual_ControlMeasure", "MilSim.Visual.ControlMeasure", "cube",
      (100.0, 100.0, 100.0), (0.9, 0.9, 0.2), None, "Fuehrungsmittel"),
-    # Baum: es gibt heute keine Vegetationsdarstellung. Der Satz steht schon bereit, damit GR-M5
-    # nur noch Inhalte eintragen muss.
+    # Baum (GR-M5): gestreut aus der Landnutzung (MilVegetationComponent), Teile siehe TREE_PARTS
     ("DA_Visual_Tree", "MilSim.Visual.Tree", "cylinder",
-     (300.0, 300.0, 900.0), (0.2, 0.4, 0.15), None, "Baum (noch unbenutzt)"),
+     (450.0, 450.0, 1200.0), (0.08, 0.20, 0.07), None, "Baum"),
 ]
 
 

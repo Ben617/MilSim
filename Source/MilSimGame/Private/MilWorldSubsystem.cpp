@@ -14,6 +14,7 @@
 #include "Components/BoxComponent.h"
 #include "MilGridPath.h"
 #include "MilTerrainActor.h"
+#include "MilVegetationComponent.h"
 #include "MilUnitSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilNavigationSystem.h"
@@ -173,6 +174,11 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		}
 		Actor->RerunConstructionScripts();
 		Roads.Add(Actor);
+	}
+	// Vegetation (GR-M5): nicht auf den Strassen
+	if (TerrainActor->Vegetation)
+	{
+		TerrainActor->Vegetation->SetRoads(Roads);
 	}
 
 	// Bauwerke: auf dem Gelaende

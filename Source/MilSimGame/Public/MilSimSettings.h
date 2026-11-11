@@ -10,6 +10,7 @@
 #include "MilRoomFire.h"
 #include "MilSmoke.h"
 #include "MilAir.h"
+#include "MilVegetation.h"
 #include "MilSupply.h"
 #include "MilFormationLayout.h"
 #include "MilGraphicsSettings.h"
@@ -356,6 +357,15 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics", meta = (ClampMin = "0"))
 	int32 DefaultGraphicsPreset = 1;
+
+	// Vegetation aus der Landnutzung (GR-M5): je Untergrund eine Darstellung und eine Dichte je Hektar bei voller
+	// Vegetationsstufe. Nur Darstellung - die Simulation liest den Untergrund, nicht die Baeume.
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vegetation")
+	TArray<FMilVegetationRule> VegetationRules;
+
+	// Budget: hoechstens so viele Pflanzen je Gelaendekachel (bei mehr wird abgeschnitten und gemeldet)
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vegetation", meta = (ClampMin = "0"))
+	int32 MaxVegetationPerTile = 20000;
 
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 

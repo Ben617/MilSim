@@ -36,6 +36,10 @@ public:
 	UPROPERTY(VisibleAnywhere, Transient, Category = "MilSim")
 	TArray<TObjectPtr<UProceduralMeshComponent>> TileMeshes;
 
+	// Vegetation aus der Landnutzung (GR-M5) - nur Darstellung, auf den nahen Kacheln
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<class UMilVegetationComponent> Vegetation;
+
 	// Zahl der Netzbauteile, die gerade Geometrie tragen (Test und Fehlersuche)
 	int32 NumTileMeshes() const;
 

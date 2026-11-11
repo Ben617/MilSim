@@ -128,5 +128,5 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Effect_Explosion, "MilSim.Visual.Effect.Explosion", "Explosion (heute Kugel)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_BuildPreview, "MilSim.Visual.BuildPreview", "Bauvorschau (heute Quader)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_ControlMeasure, "MilSim.Visual.ControlMeasure", "Fuehrungsmittel auf der Karte (heute Quader)");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Tree, "MilSim.Visual.Tree", "Baum - heute nicht vorhanden, ab GR-M5 aus der Landnutzung");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Tree, "MilSim.Visual.Tree", "Baum - aus der Landnutzung gestreut (GR-M5, MilVegetationComponent)");
 }
