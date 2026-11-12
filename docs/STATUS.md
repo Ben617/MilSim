@@ -346,6 +346,13 @@ M1-/M2-/M3-Paketrevisionen bleiben kompatibel. Build, 4/4 WK6-, 52/52 Weltkarten
 sind grün; 237 erwartete Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Nächster Schritt:
 WK6-M5 – Ausbildung, Erfahrung, Moral und Bereitschaft.
 
+**WK6-M5 abgeschlossen 2026-11-13 – Ausbildung, Moral und Einsatzbereitschaft:** Ausbildung, Erfahrung, Moral
+und Zusammenhalt sind getrennte revisionierte Grundwerte. Personal, Material, Versorgung und Führung werden aus
+dem Istzustand abgeleitet. Das Paket bestimmt Gewichte und betroffene Fähigkeitsdimensionen; unbekannte Faktoren
+werden ausgelassen und als unvollständig ausgewiesen. Der Gesamtwert und die angepassten Fähigkeiten bleiben
+transient. Build und 5/5 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M6 – Logistik-
+und Verlustkopplung.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

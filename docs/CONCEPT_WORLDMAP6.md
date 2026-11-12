@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M4 umgesetzt; als Nächstes WK6-M5**. Grundlage sind die
+Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M5 umgesetzt; als Nächstes WK6-M6**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -377,8 +377,8 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 | **WK6-M1 Datenvertrag und Migration – umgesetzt 2026-11-12** | Einheitenwertepaket, Faktmetadaten, stabile IDs, Paketbindung und Format 15 | synthetisches Minimalpaket; Format 14 migriert verlustfrei; unbekannt bleibt unbekannt |
 | **WK6-M2 Personal und Gliederungswerte – umgesetzt 2026-11-12** | Kategorien, Soll-/Ist-Personal, Verfügbarkeit und korrekte Aggregation | keine negativen Werte oder Doppelzählung; revisionierte Änderungen rekonstruieren den Istzustand |
 | **WK6-M3 Ausrüstung und Waffensysteme – umgesetzt 2026-11-12** | Kategorien, Varianten, Sollausstattung und operative Zustände | Systembestand bleibt konsistent; unbekannte Variante erzeugt einen Datenfehler |
-| **WK6-M4 Abgeleitete militärische Fähigkeiten** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
-| **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
+| **WK6-M4 Abgeleitete militärische Fähigkeiten – umgesetzt 2026-11-13** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
+| **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft – umgesetzt 2026-11-13** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
 | **WK6-M6 Logistik- und Verlustkopplung** | atomare Auffüllung, Ersatz, Schaden und Reparatur über WK5-Buchungen | keine Gratisressourcen oder Doppelbuchungen; Storno und Wiederholung sind sicher |
 | **WK6-M7 Einheitenwerte-Oberfläche und Vergleich** | Detail/Quellen/Vergleich links und fünf Einheitenwerte-Overlays rechts | verbindliches Layout, reine View-Ableitung und verständliche Datenqualität |
 | **WK6-M8 Regionaler Einheitenwerte-Slice** | fiktive End-to-End-Werte für zwölf Akteure und 50 Formationen mit Skalierung | Bedienfluss, Persistenz, 500er/2.000er Lastfälle, vollständige Suite und Sichttest |
@@ -496,3 +496,13 @@ nicht als zweite Wahrheit in der Session gespeichert. Die M1-/M2-/M3-Paketrevisi
 angehoben. Build, 4/4 WK6-, 52/52 Weltkarten- und 332/332 reguläre Tests sind grün; 237 erwartete
 Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Als Nächstes folgt WK6-M5 „Ausbildung,
 Erfahrung, Moral und Bereitschaft“.
+
+### 22.5 WK6-M5 – Ausbildung, Moral und Einsatzbereitschaft
+
+Umgesetzt am 2026-11-13. Ausbildung, Erfahrung, Moral und Zusammenhalt sind getrennte, revisionierte
+Grundwerte. Personal-, Material-, Versorgungs- und Führungsfaktor werden aus dem aktuellen Zustand abgeleitet.
+Das Paket definiert Gewichte und betroffene Fähigkeitsdimensionen; daher senkt etwa Erfahrung die Wirkung, aber
+nicht automatisch die Mobilität. Teilbekannte Faktoren ergeben einen klar markierten Teilwert statt einer
+erfundenen Null. Bereitschaft, Faktoren und angepasste Fähigkeiten bleiben transient. Migration M4→M5,
+append-only Historie und strenger Roundtrip sind mit 5/5 WK6-Tests grün. Keine Binärassets geändert. Als
+Nächstes folgt WK6-M6 „Logistik- und Verlustkopplung“.

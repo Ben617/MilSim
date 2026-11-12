@@ -276,6 +276,13 @@ Ausrüstung ausschließlich als operative Systeme. Unbekannte Eingaben setzen `b
 keinen Nullbeitrag. Rohwert und Begrenzungsstatus bleiben sichtbar. Das Ergebnis ist weder `SaveGame`-Zustand
 noch Bestandteil der Session-Serialisierung; M1 bis M3 bleiben als kompatible Paketrevisionen ladbar.
 
+WK6-M5: `FMilStrategicReadinessBaseState` hält nur Ausbildung, Erfahrung, Moral und Zusammenhalt mit eigener
+Revision; `FMilStrategicReadinessChange` macht Änderungen rekonstruierbar. Personal-, Ausrüstungs-, Logistik-
+und Führungsfaktor werden aus dem aktuellen Zustand abgeleitet. `ReadinessFactorDefinitions` legt Gewicht,
+Referenz und betroffene Dimensionen datengetrieben fest. `DeriveReadiness` liefert Teilwert, Vollständigkeit,
+acht Erklärfaktoren und dimensionsbezogene Modifikatoren transient; keine abgeleitete Bereitschaft wird als
+zweite Wahrheit gespeichert.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

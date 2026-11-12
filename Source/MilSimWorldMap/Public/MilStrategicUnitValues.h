@@ -37,6 +37,19 @@ enum class EMilStrategicCapabilityDimension : uint8
 	CommandAndControl
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicReadinessFactorType : uint8
+{
+	Training,
+	Experience,
+	Morale,
+	Cohesion,
+	Personnel,
+	Equipment,
+	Logistics,
+	CommandAndControl
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicCapabilityContribution
 {
@@ -139,6 +152,35 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationEquipmentSeed
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessFactorDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicReadinessFactorType Factor = EMilStrategicReadinessFactorType::Training;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double OverallWeight = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double ReferenceValue = 1.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicCapabilityDimension> AffectedDimensions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessBaseSeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bTrainingKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Training = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bExperienceKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Experience = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bMoraleKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Morale = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bCohesionKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double Cohesion = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FMilStrategicFactMetadata Metadata;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 {
 	GENERATED_BODY()
@@ -163,6 +205,8 @@ struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentCategoryDefinition> EquipmentCategoryDefinitions;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentSystemDefinition> EquipmentSystemDefinitions;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationEquipmentSeed> FormationEquipmentSeeds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicReadinessFactorDefinition> ReadinessFactorDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicReadinessBaseSeed> FormationReadinessSeeds;
 
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicLogisticsPackage& Logistics, TArray<FString>& OutErrors) const;
@@ -172,6 +216,8 @@ struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 	const FMilStrategicEquipmentCategoryDefinition* FindEquipmentCategory(FName Id) const;
 	const FMilStrategicEquipmentSystemDefinition* FindEquipmentSystem(FName Id) const;
 	const FMilStrategicFormationEquipmentSeed* FindEquipmentSeed(FName FormationId) const;
+	const FMilStrategicReadinessFactorDefinition* FindReadinessFactor(EMilStrategicReadinessFactorType Factor) const;
+	const FMilStrategicReadinessBaseSeed* FindReadinessSeed(FName FormationId) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,

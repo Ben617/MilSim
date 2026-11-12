@@ -4035,7 +4035,7 @@ bool FMilWorldMapCapabilityDerivationTest::RunTest(const FString& Parameters)
 		Session.DeriveCapabilities(UnitValues, BattalionId, Second, &Error));
 	TestTrue(TEXT("vollstaendige Seed-Fakten ergeben vollstaendigen Vektor"), First.bComplete);
 	TestEqual(TEXT("Vektor besitzt feste Reihenfolge mit elf Dimensionen"), First.Values.Num(), 11);
-	TestEqual(TEXT("jede Herleitung bleibt als Einzelfaktor sichtbar"), First.Factors.Num(), 8);
+	TestEqual(TEXT("jede Herleitung bleibt als Einzelfaktor sichtbar"), First.Factors.Num(), 9);
 	TestEqual(TEXT("wiederholte Ableitung besitzt gleiche Faktorzahl"),
 		Second.Factors.Num(), First.Factors.Num());
 	for (int32 Index = 0; Index < First.Values.Num() && Index < Second.Values.Num(); ++Index)
@@ -4098,12 +4098,161 @@ bool FMilWorldMapCapabilityDerivationTest::RunTest(const FString& Parameters)
 		Unknown.DeriveCapabilities(UnitValues, BattalionId, UnknownResult, &Error));
 	TestFalse(TEXT("unbekannter Bestand wird nicht als Null ausgegeben"), UnknownResult.bComplete);
 	TestEqual(TEXT("unbekanntes System erzeugt keine erfundenen Systemfaktoren"),
-		UnknownResult.Factors.Num(), 4);
+		UnknownResult.Factors.Num(), 5);
 
 	FString SessionJson;
 	TestTrue(TEXT("M4-Session wird serialisiert"), Session.ToJsonString(SessionJson, &Error));
 	TestFalse(TEXT("abgeleiteter Vektor wird nicht als zweite Wahrheit persistiert"),
 		SessionJson.Contains(TEXT("capabilityFactors")) || SessionJson.Contains(TEXT("rawValue")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapReadinessDerivationTest,
+	"MilSim.WorldMap.WK6.ReadinessDerivation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapReadinessDerivationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("M5 definiert acht getrennte Bereitschaftsfaktoren"),
+		UnitValues.ReadinessFactorDefinitions.Num(), 8);
+	TestEqual(TEXT("vier fiktive Grundwert-Seeds"), UnitValues.FormationReadinessSeeds.Num(), 4);
+	FMilStrategicUnitValuesPackage BrokenPackage = UnitValues;
+	BrokenPackage.ReadinessFactorDefinitions[0].OverallWeight = -1.0;
+	BrokenPackage.FormationReadinessSeeds[0].Training = 1.1;
+	Errors.Reset();
+	TestFalse(TEXT("negative Gewichte und Grundwerte ausserhalb 0 bis 1 werden abgelehnt"),
+		BrokenPackage.Validate(Map, Forces, Logistics, Errors));
+	TestTrue(TEXT("M5-Validator sammelt mehrere Profilfehler"), Errors.Num() >= 2);
+
+	FMilWorldMapSession M4Session;
+	if (!M4Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("M4-Ausgangssession fehlt: %s"), *Error));
+		return true;
+	}
+	M4Session.InitializePersonnelFromPackage(UnitValues);
+	M4Session.InitializeEquipmentFromPackage(UnitValues);
+	M4Session.UnitValuesPackageRevision = TEXT("wk6-m4-7c04c91e58b2");
+	FString M4Json;
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("WK6-M4-Session wird serialisiert"), M4Session.ToJsonString(M4Json, &Error));
+	TestTrue(FString::Printf(TEXT("kompatible M4-Paketrevision wird auf M5 angehoben: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(M4Json, Map, Forces, Politics,
+			Logistics, UnitValues, Session, &Error));
+	TestEqual(TEXT("M5 bindet die aktuelle Einheitenwerterevision"),
+		Session.UnitValuesPackageRevision, UnitValues.PackageRevision);
+
+	const FName BattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	const FMilStrategicFormation* Battalion = Session.FindFormation(BattalionId);
+	TestTrue(TEXT("M5 materialisiert getrennte fiktive Grundwerte"), Battalion
+		&& Battalion->Condition.ReadinessBase.Revision == 1
+		&& Battalion->Condition.ReadinessBase.bTrainingKnown
+		&& FMath::IsNearlyEqual(Battalion->Condition.ReadinessBase.Training, 0.82)
+		&& Battalion->Condition.ReadinessBase.bCohesionKnown);
+
+	FMilStrategicReadinessResult Initial;
+	TestTrue(FString::Printf(TEXT("Bereitschaft wird abgeleitet: %s"), *Error),
+		Session.DeriveReadiness(Logistics, UnitValues, BattalionId, Initial, &Error));
+	TestTrue(TEXT("vollstaendige Fakten ergeben vollstaendige Bereitschaft"),
+		Initial.bValueKnown && Initial.bComplete && Initial.Value > 0.0 && Initial.Value <= 1.0);
+	TestEqual(TEXT("alle acht Faktoren bleiben erklaerbar"), Initial.Factors.Num(), 8);
+	TestEqual(TEXT("jede Faehigkeitsdimension erhaelt einen getrennten Modifikator"),
+		Initial.AdjustedCapabilities.Num(), 11);
+	for (const FMilStrategicReadinessFactor& Factor : Initial.Factors)
+		TestFalse(TEXT("Bereitschaftsfaktor besitzt Erklaerung"), Factor.Explanation.IsEmpty());
+
+	const FMilStrategicActorState* Blue = Session.FindActorState(TEXT("actor:exercise:blue"));
+	if (!Battalion || !Blue)
+	{
+		AddError(TEXT("Bereitschaftsverband oder Akteur fehlt"));
+		return true;
+	}
+	FMilStrategicReadinessBaseState LessExperienced = Battalion->Condition.ReadinessBase;
+	LessExperienced.Experience = 0.20;
+	TestTrue(FString::Printf(TEXT("autorisierte Grundwertaenderung wird angewendet: %s"), *Error),
+		Session.UpdateReadinessBase(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, LessExperienced, 1,
+			TEXT("Fiktive Erfahrungsanpassung"), &Error));
+	TestEqual(TEXT("Bereitschaftsaenderung ist revisioniert"), Session.ReadinessChanges.Num(), 1);
+	TestFalse(TEXT("veraltete Bereitschaftsrevision wird abgewiesen"),
+		Session.UpdateReadinessBase(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, LessExperienced, 1,
+			TEXT("Veraltete Wiederholung"), &Error));
+	FMilStrategicReadinessBaseState Invalid = LessExperienced;
+	Invalid.Morale = 1.1;
+	TestFalse(TEXT("Grundwert ausserhalb 0 bis 1 wird abgewiesen"),
+		Session.UpdateReadinessBase(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Invalid, 2, TEXT("Ungueltiger Testwert"), &Error));
+
+	FMilStrategicReadinessResult Changed;
+	TestTrue(TEXT("geaenderte Bereitschaft wird neu abgeleitet"),
+		Session.DeriveReadiness(Logistics, UnitValues, BattalionId, Changed, &Error));
+	TestTrue(TEXT("geringere Erfahrung senkt den Gesamtwert"), Changed.Value < Initial.Value);
+	auto AdjustedFor = [](const FMilStrategicReadinessResult& Result,
+		EMilStrategicCapabilityDimension Dimension)
+	{
+		const FMilStrategicAdjustedCapabilityValue* Value = Result.AdjustedCapabilities.FindByPredicate(
+			[Dimension](const FMilStrategicAdjustedCapabilityValue& Candidate)
+			{
+				return Candidate.Dimension == Dimension;
+			});
+		return Value ? Value->Modifier : -1.0;
+	};
+	TestEqual(TEXT("Erfahrung wirkt nicht auf Mobilitaet"),
+		AdjustedFor(Initial, EMilStrategicCapabilityDimension::Mobility),
+		AdjustedFor(Changed, EMilStrategicCapabilityDimension::Mobility));
+	TestTrue(TEXT("Erfahrung wirkt auf direkte Wirkung"),
+		AdjustedFor(Changed, EMilStrategicCapabilityDimension::DirectFireHard)
+		< AdjustedFor(Initial, EMilStrategicCapabilityDimension::DirectFireHard));
+
+	FMilStrategicReadinessResult Partial;
+	TestTrue(TEXT("teilweise bekannte Bereitschaft wird abgeleitet"), Session.DeriveReadiness(
+		Logistics, UnitValues, TEXT("formation:exercise:blue:112-battalion"), Partial, &Error));
+	TestTrue(TEXT("bekannte Faktoren ergeben einen markierten Teilwert"),
+		Partial.bValueKnown && !Partial.bComplete && Partial.Value > 0.0);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M5-Bereitschaftszustand ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M5-Zustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M5-Zustand besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, UnitValues, RoundTrip, &Error));
+	TestEqual(TEXT("Bereitschaftshistorie bleibt erhalten"), RoundTrip.ReadinessChanges.Num(), 1);
+	TestFalse(TEXT("abgeleitete Faktoren werden nicht als zweite Wahrheit persistiert"),
+		Json.Contains(TEXT("adjustedCapabilities")) || Json.Contains(TEXT("readinessFactors")));
+
+	FMilWorldMapSession Broken = Session;
+	Broken.ReadinessChanges[0].NewState.Experience += 0.01;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Bereitschaftshistorie wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
 	return true;
 }
 

@@ -1,11 +1,12 @@
 {
   "formatVersion": 1,
   "packageId": "unit-values-package:central-europe-pilot",
-  "packageRevision": "wk6-m4-7c04c91e58b2",
+  "packageRevision": "wk6-m5-2f7b10d4c6e9",
   "compatiblePackageRevisions": [
     "wk6-m1-6b13db7343fa",
     "wk6-m2-53d1c9a6e802",
-    "wk6-m3-a94e2c781d65"
+    "wk6-m3-a94e2c781d65",
+    "wk6-m4-7c04c91e58b2"
   ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
@@ -41,7 +42,8 @@
     ] },
     { "id": "personnel-category:combat-support", "displayName": "Kampfunterstützung", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
       { "dimension": "IndirectFire", "valuePerUnit": 0.6, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,6 fiktive indirekte Feuerpunkte." },
-      { "dimension": "Engineering", "valuePerUnit": 0.4, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,4 fiktive Pionierpunkte." }
+      { "dimension": "Engineering", "valuePerUnit": 0.4, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,4 fiktive Pionierpunkte." },
+      { "dimension": "CommandAndControl", "valuePerUnit": 0.3, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,3 fiktive Führungspunkte." }
     ] },
     { "id": "personnel-category:logistics", "displayName": "Logistik und Instandsetzung", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
       { "dimension": "LogisticsSupport", "valuePerUnit": 1.2, "explanation": "Je 100 einsetzbare Logistikkräfte entstehen 1,2 fiktive Unterstützungspunkte." }
@@ -204,5 +206,21 @@
         }
       ]
     }
+  ],
+  "readinessFactorDefinitions": [
+    { "factor": "Training", "overallWeight": 0.15, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport", "CommandAndControl"], "explanation": "Ausbildungsstand wirkt auf alle koordinierten Fähigkeiten." },
+    { "factor": "Experience", "overallWeight": 0.10, "referenceValue": 1.0, "affectedDimensions": ["DirectFireSoft", "DirectFireHard", "IndirectFire", "Reconnaissance", "CommandAndControl"], "explanation": "Erfahrung wirkt auf Wirkung, Aufklärung und Führung, nicht unmittelbar auf Transport- oder Sanitätskapazität." },
+    { "factor": "Morale", "overallWeight": 0.10, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport", "CommandAndControl"], "explanation": "Moral beeinflusst die Nutzung aller vorhandenen Fähigkeiten." },
+    { "factor": "Cohesion", "overallWeight": 0.15, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport", "CommandAndControl"], "explanation": "Zusammenhalt beeinflusst das gemeinsame Handeln in allen Dimensionen." },
+    { "factor": "Personnel", "overallWeight": 0.15, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport", "CommandAndControl"], "explanation": "Einsetzbares Personal relativ zum zugewiesenen Personal begrenzt alle Fähigkeiten." },
+    { "factor": "Equipment", "overallWeight": 0.15, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport"], "explanation": "Operative Systeme relativ zum vorhandenen Bestand begrenzen materialgebundene Fähigkeiten." },
+    { "factor": "Logistics", "overallWeight": 0.10, "referenceValue": 1.0, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport"], "explanation": "Versorgungsgrad wirkt nur auf verbrauchs- und materialabhängige Dimensionen." },
+    { "factor": "CommandAndControl", "overallWeight": 0.10, "referenceValue": 0.5, "affectedDimensions": ["Mobility", "DirectFireSoft", "DirectFireHard", "IndirectFire", "Protection", "Reconnaissance", "AirDefense", "Engineering", "LogisticsSupport", "MedicalSupport", "CommandAndControl"], "explanation": "Führungsfähigkeit wird relativ zum fiktiven Referenzbeitrag normalisiert und wirkt auf alle Dimensionen." }
+  ],
+  "formationReadinessSeeds": [
+    { "formationId": "formation:exercise:blue:11-brigade", "bTrainingKnown": true, "training": 0.78, "bExperienceKnown": true, "experience": 0.62, "bMoraleKnown": true, "morale": 0.84, "bCohesionKnown": true, "cohesion": 0.76, "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 0.62, "bestEstimate": 0.75, "maximum": 0.84, "derivationNote": "" } },
+    { "formationId": "formation:exercise:blue:111-battalion", "bTrainingKnown": true, "training": 0.82, "bExperienceKnown": true, "experience": 0.68, "bMoraleKnown": true, "morale": 0.86, "bCohesionKnown": true, "cohesion": 0.80, "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 0.68, "bestEstimate": 0.79, "maximum": 0.86, "derivationNote": "" } },
+    { "formationId": "formation:exercise:blue:112-battalion", "bTrainingKnown": true, "training": 0.74, "bExperienceKnown": false, "experience": 0.0, "bMoraleKnown": true, "morale": 0.79, "bCohesionKnown": true, "cohesion": 0.72, "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 0.72, "bestEstimate": 0.75, "maximum": 0.79, "derivationNote": "" } },
+    { "formationId": "formation:exercise:red:211-battalion", "bTrainingKnown": true, "training": 0.70, "bExperienceKnown": true, "experience": 0.58, "bMoraleKnown": true, "morale": 0.73, "bCohesionKnown": false, "cohesion": 0.0, "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 0.58, "bestEstimate": 0.67, "maximum": 0.73, "derivationNote": "" } }
   ]
 }

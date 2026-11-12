@@ -121,6 +121,26 @@ const FMilStrategicFormationEquipmentSeed* FMilStrategicUnitValuesPackage::FindE
 		});
 }
 
+const FMilStrategicReadinessFactorDefinition* FMilStrategicUnitValuesPackage::FindReadinessFactor(
+	EMilStrategicReadinessFactorType Factor) const
+{
+	return ReadinessFactorDefinitions.FindByPredicate(
+		[Factor](const FMilStrategicReadinessFactorDefinition& Definition)
+		{
+			return Definition.Factor == Factor;
+		});
+}
+
+const FMilStrategicReadinessBaseSeed* FMilStrategicUnitValuesPackage::FindReadinessSeed(
+	FName FormationId) const
+{
+	return FormationReadinessSeeds.FindByPredicate(
+		[FormationId](const FMilStrategicReadinessBaseSeed& Seed)
+		{
+			return Seed.FormationId == FormationId;
+		});
+}
+
 bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 	TArray<FString>& OutErrors) const
@@ -264,6 +284,53 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 				*Seed.FormationId.ToString()));
 		}
 		EquipmentSeedFormationIds.Add(Seed.FormationId);
+	}
+
+	TSet<EMilStrategicReadinessFactorType> ReadinessFactors;
+	for (const FMilStrategicReadinessFactorDefinition& Definition : ReadinessFactorDefinitions)
+	{
+		TSet<EMilStrategicCapabilityDimension> Dimensions;
+		bool bDimensionsValid = !Definition.AffectedDimensions.IsEmpty();
+		for (EMilStrategicCapabilityDimension Dimension : Definition.AffectedDimensions)
+		{
+			bDimensionsValid &= !Dimensions.Contains(Dimension);
+			Dimensions.Add(Dimension);
+		}
+		if (ReadinessFactors.Contains(Definition.Factor)
+			|| !FMath::IsFinite(Definition.OverallWeight) || Definition.OverallWeight <= 0.0
+			|| !FMath::IsFinite(Definition.ReferenceValue) || Definition.ReferenceValue <= 0.0
+			|| !bDimensionsValid || Definition.Explanation.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(TEXT("Ungueltige oder doppelte Bereitschaftsfaktordefinition"));
+		}
+		ReadinessFactors.Add(Definition.Factor);
+	}
+	if (ReadinessFactors.Num() != 8)
+		OutErrors.Add(TEXT("Einheitenwertepaket benoetigt genau acht Bereitschaftsfaktoren"));
+
+	TSet<FName> ReadinessSeedFormationIds;
+	for (const FMilStrategicReadinessBaseSeed& Seed : FormationReadinessSeeds)
+	{
+		auto ValidValue = [](bool bKnown, double Value)
+		{
+			return FMath::IsFinite(Value) && (bKnown ? Value >= 0.0 && Value <= 1.0 : Value == 0.0);
+		};
+		FString MetadataError;
+		const bool bAnyKnown = Seed.bTrainingKnown || Seed.bExperienceKnown
+			|| Seed.bMoraleKnown || Seed.bCohesionKnown;
+		if (!Forces.FindFormation(Seed.FormationId)
+			|| ReadinessSeedFormationIds.Contains(Seed.FormationId)
+			|| !ValidValue(Seed.bTrainingKnown, Seed.Training)
+			|| !ValidValue(Seed.bExperienceKnown, Seed.Experience)
+			|| !ValidValue(Seed.bMoraleKnown, Seed.Morale)
+			|| !ValidValue(Seed.bCohesionKnown, Seed.Cohesion)
+			|| Seed.Metadata.bValueKnown != bAnyKnown
+			|| !Seed.Metadata.Validate(SourceIds, &MetadataError))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger oder doppelter Bereitschafts-Seed: %s"),
+				*Seed.FormationId.ToString()));
+		}
+		ReadinessSeedFormationIds.Add(Seed.FormationId);
 	}
 
 	TSet<FName> LegacyIds;

@@ -55,6 +55,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   M4-Test gemeinsam übernehmen. Den Fähigkeitsvektor nicht als zweite Wahrheit in die Session aufnehmen;
   unbekannte Fakten bleiben unvollständig statt null. Keine `.uasset`- oder `.umap`-Datei auswählen.
 
+## 2026-11-13 – WK6-M5, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Bereitschaftsgrundwerte, datengetriebene Faktorprofile, transiente Ableitung, Historie und Tests
+  wurden ausschließlich in C++/JSON/Markdown ergänzt.
+- **Merge-Hinweis:** Paketrevision M5, `MilStrategicReadiness.cpp`, Sessionstrukturen und M5-Test gemeinsam
+  übernehmen. Abgeleitete Bereitschaft nicht persistieren. Keine `.uasset`- oder `.umap`-Datei auswählen.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

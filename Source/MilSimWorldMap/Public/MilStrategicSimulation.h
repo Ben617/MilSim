@@ -188,6 +188,80 @@ struct MILSIMWORLDMAP_API FMilStrategicCapabilityResult
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessBaseState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bTrainingKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Training = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bExperienceKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Experience = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bMoraleKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Morale = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bCohesionKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Cohesion = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+
+	bool Validate(FString* OutError = nullptr) const;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicReadinessBaseState PreviousState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicReadinessBaseState NewState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessFactor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") EMilStrategicReadinessFactorType Factor = EMilStrategicReadinessFactorType::Training;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Weight = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicAdjustedCapabilityValue
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") EMilStrategicCapabilityDimension Dimension = EMilStrategicCapabilityDimension::Mobility;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double BaseValue = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bModifierKnown = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bComplete = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Modifier = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double AdjustedValue = 0.0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicReadinessResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bValueKnown = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bComplete = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicReadinessFactor> Factors;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicAdjustedCapabilityValue> AdjustedCapabilities;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 {
 	GENERATED_BODY()
@@ -196,6 +270,7 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategoryState> PersonnelCategories;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentState> Equipment;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentSystemState> EquipmentSystems;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicReadinessBaseState ReadinessBase;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bReadinessKnown = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Training = 0.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Experience = 0.0;
@@ -319,6 +394,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelChange> PersonnelChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentChange> EquipmentChanges;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicReadinessChange> ReadinessChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationState> DiplomaticRelations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationChange> DiplomaticRelationChanges;
@@ -350,6 +426,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces);
 	void InitializePersonnelFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
 	void InitializeEquipmentFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
+	void InitializeReadinessFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
 	void InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics);
 	void InitializeLogisticsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
 	void InitializeTransportPoolsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
@@ -523,6 +600,14 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FString& Reason, FString* OutError = nullptr);
 	bool DeriveCapabilities(const FMilStrategicUnitValuesPackage& UnitValues, FName FormationId,
 		FMilStrategicCapabilityResult& OutResult, FString* OutError = nullptr) const;
+	bool UpdateReadinessBase(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName FormationId,
+		const FMilStrategicReadinessBaseState& DesiredState, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
+	bool DeriveReadiness(const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName FormationId,
+		FMilStrategicReadinessResult& OutResult, FString* OutError = nullptr) const;
 	FMilStrategicActorState* FindActorState(FName Id);
 	const FMilStrategicActorState* FindActorState(FName Id) const;
 	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);

@@ -301,6 +301,13 @@ bool FMilStrategicFormationCondition::Validate(FName FormationId, TArray<FString
 		}
 		EquipmentSystemIds.Add(State.SystemId);
 	}
+	FString ReadinessError;
+	if (!ReadinessBase.Validate(&ReadinessError))
+	{
+		OutErrors.Add(FString::Printf(TEXT("Ungueltige Bereitschaftsgrundwerte fuer Verband %s: %s"),
+			*FormationId.ToString(), *ReadinessError));
+		bValid = false;
+	}
 	if (bReadinessKnown)
 	{
 		bValid &= Training >= 0.0 && Training <= 1.0 && Experience >= 0.0 && Experience <= 1.0
@@ -1507,6 +1514,66 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				OutErrors.Add(FString::Printf(TEXT("Ausruestungssysteme und Kategorieansicht weichen ab: %s/%s"),
 					*Formation.Id.ToString(), *Pair.Key.ToString()));
 			}
+		}
+	}
+	TSet<FName> ReadinessChangeIds;
+	auto SameReadiness = [](const FMilStrategicReadinessBaseState& A,
+		const FMilStrategicReadinessBaseState& B)
+	{
+		return A.bTrainingKnown == B.bTrainingKnown && A.Training == B.Training
+			&& A.bExperienceKnown == B.bExperienceKnown && A.Experience == B.Experience
+			&& A.bMoraleKnown == B.bMoraleKnown && A.Morale == B.Morale
+			&& A.bCohesionKnown == B.bCohesionKnown && A.Cohesion == B.Cohesion
+			&& A.DataQuality == B.DataQuality && A.Revision == B.Revision;
+	};
+	for (const FMilStrategicReadinessChange& Change : ReadinessChanges)
+	{
+		const FMilStrategicFormation* Formation = FindFormation(Change.FormationId);
+		FString PreviousError;
+		FString NewError;
+		if (Change.Id.IsNone() || ReadinessChangeIds.Contains(Change.Id) || !Formation
+			|| !Change.PreviousState.Validate(&PreviousError) || !Change.NewState.Validate(&NewError)
+			|| Change.Revision != Change.NewState.Revision
+			|| Change.NewState.Revision != Change.PreviousState.Revision + 1
+			|| (Formation && Formation->ActorId != Change.RequestingActorId)
+			|| Change.ChangedAt.GetTicks() <= 0 || Change.Reason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Bereitschaftsrevision: %s"),
+				*Change.Id.ToString()));
+		}
+		ReadinessChangeIds.Add(Change.Id);
+	}
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		FMilStrategicReadinessBaseState Reconstructed;
+		if (const FMilStrategicReadinessBaseSeed* Seed = UnitValues.FindReadinessSeed(Formation.Id))
+		{
+			Reconstructed.bTrainingKnown = Seed->bTrainingKnown;
+			Reconstructed.Training = Seed->Training;
+			Reconstructed.bExperienceKnown = Seed->bExperienceKnown;
+			Reconstructed.Experience = Seed->Experience;
+			Reconstructed.bMoraleKnown = Seed->bMoraleKnown;
+			Reconstructed.Morale = Seed->Morale;
+			Reconstructed.bCohesionKnown = Seed->bCohesionKnown;
+			Reconstructed.Cohesion = Seed->Cohesion;
+			Reconstructed.DataQuality = Seed->Metadata.DataQuality;
+			Reconstructed.Revision = 1;
+		}
+		for (const FMilStrategicReadinessChange& Change : ReadinessChanges)
+		{
+			if (Change.FormationId != Formation.Id) continue;
+			if (!SameReadiness(Change.PreviousState, Reconstructed)
+				|| Change.Revision != Reconstructed.Revision + 1)
+			{
+				OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Bereitschaftsrevisionskette fuer %s"),
+					*Formation.Id.ToString()));
+			}
+			Reconstructed = Change.NewState;
+		}
+		if (!SameReadiness(Formation.Condition.ReadinessBase, Reconstructed))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Bereitschaftsgrundwerte und Historie weichen ab: %s"),
+				*Formation.Id.ToString()));
 		}
 	}
 	return OutErrors.IsEmpty();
@@ -3136,6 +3203,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	{
 		Candidate.InitializePersonnelFromPackage(UnitValues);
 		Candidate.InitializeEquipmentFromPackage(UnitValues);
+		Candidate.InitializeReadinessFromPackage(UnitValues);
 	}
 	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
 	TArray<FString> Errors;

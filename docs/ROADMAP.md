@@ -333,6 +333,11 @@ bleibt mit Menge, Profilwert und Erklärung sichtbar; unbekannte Eingaben markie
 Der begrenzte Vektor ist transient und wird nicht zusätzlich persistiert. Als Nächstes folgt WK6-M5
 „Ausbildung, Erfahrung, Moral und Bereitschaft“.
 
+**Umsetzung 2026-11-13:** WK6-M5 „Ausbildung, Moral und Einsatzbereitschaft“ ist abgeschlossen. Vier getrennte
+Grundwerte sind revisioniert; vier weitere Faktoren werden aus Personal, Systemen, Versorgung und Führung
+abgeleitet. Datengetriebene Dimensionszuordnung verhindert unpassende Engpasswirkungen, Teilwerte bleiben als
+unvollständig markiert. Als Nächstes folgt WK6-M6 „Logistik- und Verlustkopplung“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
