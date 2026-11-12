@@ -8,6 +8,8 @@
 #include "MilVisualSubsystem.h"
 #include "Engine/World.h"
 #include "MilPlaceholderBodyComponent.h"
+#include "MilSimSettings.h"
+#include "MilVisual.h"
 
 AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 {
@@ -26,6 +28,14 @@ AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 	// sie baut ihre Instanzkomponenten erst, wenn der Satz Teile fuehrt.
 	PlaceholderBody = CreateDefaultSubobject<UMilPlaceholderBodyComponent>(TEXT("PlaceholderBody"));
 	PlaceholderBody->SetupAttachment(Root);
+
+	// FM-6: Figur (unsichtbar, bis ein Modell vorliegt); keine Kollision - Auswahl ueber Body
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	Figure->SetupAttachment(Root);
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Figure->SetCanEverAffectNavigation(false);
+	Figure->SetGenerateOverlapEvents(false);
+	Figure->SetVisibility(false);
 
 	// Nur Abfragen (Klick-Trace ueber Visibility), keine Physik, kein Einfluss auf Navigation
 	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -47,10 +57,27 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 		{
 			Visual->ApplyTo(Body, MilSimTags::Visual_Soldier);
 
+			// FM-6: Figuren je Haltung. Body behaelt den Platzhalter-Zylinder als Klickkoerper (das Modell hat keine
+			// Kollision), wird aber nicht gezeichnet; der Teilekoerper entfaellt.
+			UStaticMesh* Figures[3] = { nullptr, nullptr, nullptr };
+			bFigures = ResolveFigures(Visual, EMilRepresentationLevel::Actor, Figures);
+			for (int32 k = 0; k < 3; ++k)
+			{
+				FigureMeshes[k] = Figures[k];
+			}
+			if (bFigures)
+			{
+				Body->SetStaticMesh(Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cylinder));
+				Body->SetVisibility(false);
+				Figure->SetStaticMesh(FigureMeshes[0]);
+				Figure->SetVisibility(true);
+				FigureMaterial = Figure->CreateDynamicMaterialInstance(0);
+			}
+
 			// GR-M3: Silhouette aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt.
 			// Der Zylinder in Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur
 			// unsichtbar - so bleiben Auswahl und Klick-Trace genau wie vor GR-M3.
-			if (PlaceholderBody->Build(Visual, MilSimTags::Visual_Soldier,
+			if (!bFigures && PlaceholderBody->Build(Visual, MilSimTags::Visual_Soldier,
 				FVector(Stats.Radius * 2.f, Stats.Radius * 2.f, BodyHeight)))
 			{
 				Body->SetVisibility(false);
@@ -75,15 +102,61 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 	{
 		PlaceholderBody->SetBaseColor(Color);
 	}
+	if (FigureMaterial)
+	{
+		FigureMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
 
 #if WITH_EDITOR
 	SetActorLabel(FString::Printf(TEXT("Unit_%s"), *UnitId.ToString()));
 #endif
 }
 
+bool AMilUnitRepresentationActor::ResolveFigures(UMilVisualSubsystem* Visual, EMilRepresentationLevel Level, UStaticMesh* OutMeshes[3])
+{
+	OutMeshes[0] = OutMeshes[1] = OutMeshes[2] = nullptr;
+	if (!Visual || !GetDefault<UMilSimSettings>()->bUseSoldierFigures)
+	{
+		return false;
+	}
+	const FGameplayTag Keys[3] = { MilSimTags::Visual_Soldier, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Visual.SoldierKneel"), false),
+		FGameplayTag::RequestGameplayTag(TEXT("MilSim.Visual.SoldierProne"), false) };
+	for (int32 k = 0; k < 3; ++k)
+	{
+		if (!Keys[k].IsValid())
+		{
+			return false;
+		}
+		const FMilVisualResult Result = Visual->Resolve(Keys[k], Level);
+		if (!Result.Mesh || Result.bPlaceholder)
+		{
+			return false;
+		}
+		OutMeshes[k] = Result.Mesh;
+	}
+	return true;
+}
+
+uint8 AMilUnitRepresentationActor::FigureClass(const FGameplayTag& Posture, bool bDown)
+{
+	return (bDown || Posture == MilSimTags::Posture_Prone) ? 2 : Posture == MilSimTags::Posture_Kneeling ? 1 : 0;
+}
+
+FLinearColor AMilUnitRepresentationActor::ConditionColor(const FGameplayTag& Condition) const
+{
+	return Condition == MilSimTags::Condition_Dead ? FLinearColor(0.15f, 0.15f, 0.15f)
+		: Condition == MilSimTags::Condition_Incapacitated ? BaseColor * 0.35f
+		: Condition == MilSimTags::Condition_Captured ? FLinearColor::LerpUsingHSV(BaseColor, FLinearColor::White, 0.7f)
+		: BaseColor;
+}
+
 void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 {
 	ShownCondition = Condition;
+	if (FigureMaterial)
+	{
+		FigureMaterial->SetVectorParameterValue(TEXT("Color"), ConditionColor(Condition));
+	}
 	const bool bDown = Condition == MilSimTags::Condition_Incapacitated || Condition == MilSimTags::Condition_Dead;
 	if (bDown)
 	{
@@ -139,6 +212,16 @@ void AMilUnitRepresentationActor::UpdateBodyShape(float Height, bool bLying)
 		{
 			PlaceholderBody->SetRelativeRotation(FRotator::ZeroRotator);
 			PlaceholderBody->SetRelativeLocation(FVector::ZeroVector);
+		}
+	}
+
+	// FM-6: Figur der Haltung (die Hoehe der Haltung waehlt kniend; der Zylinder darunter bleibt Klickkoerper)
+	if (bFigures)
+	{
+		const uint8 Class = bLying ? 2 : Height < BodyHeight * 0.8f ? 1 : 0;
+		if (FigureMeshes[Class] && Figure->GetStaticMesh() != FigureMeshes[Class])
+		{
+			Figure->SetStaticMesh(FigureMeshes[Class]);
 		}
 	}
 

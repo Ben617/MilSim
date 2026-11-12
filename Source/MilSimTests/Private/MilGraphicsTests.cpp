@@ -241,6 +241,7 @@ bool FMilGraphicsLoadTest::RunTest(const FString& Parameters)
 			{
 				return false;
 			}
+			MilGfxShot::Request(Label);
 			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
 			{
 				Graphics->ResetToDefault();

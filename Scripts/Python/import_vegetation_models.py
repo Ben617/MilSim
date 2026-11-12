@@ -35,7 +35,12 @@ def ensure_material():
     full = MATERIALS + "/" + name
     # Vorhandenes Material weiterverwenden (Loeschen scheitert, solange Pflanzen darauf verweisen)
     if eal.does_asset_exist(full):
-        return eal.load_asset(full)
+        m = eal.load_asset(full)
+        if not m.get_editor_property("used_with_nanite"):
+            m.set_editor_property("used_with_nanite", True)
+            mel.recompile_material(m)
+            eal.save_loaded_asset(m, only_if_is_dirty=False)
+        return m
     m = tools.create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
     vc = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -800, 0)
     wet = mel.create_material_expression(m, unreal.MaterialExpressionCollectionParameter, -800, 200)
@@ -59,6 +64,7 @@ def ensure_material():
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
     m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)   # sonst nimmt Nanite das Standardmaterial
     mel.recompile_material(m)
     eal.save_loaded_asset(m, only_if_is_dirty=False)
     log("Material " + full)

@@ -60,6 +60,17 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	// GR-M2: dasselbe Mesh wie der Darstellungs-Actor, aber ueber den Austauschpunkt und in der
 	// Instanzstufe - so kann GR-M7 fuer die Masse ein anderes (groberes) Modell eintragen als fuer nah.
 	InstanceMesh = Visual ? Visual->ResolveMesh(MilSimTags::Visual_Soldier, EMilRepresentationLevel::Instanced) : nullptr;
+	// FM-6: Figuren je Haltung (nur wenn alle drei als Modell vorliegen)
+	UStaticMesh* Figures[3] = { nullptr, nullptr, nullptr };
+	bFigures = AMilUnitRepresentationActor::ResolveFigures(Visual, EMilRepresentationLevel::Instanced, Figures);
+	for (int32 k = 0; k < 3; ++k)
+	{
+		FigureMeshes[k] = Figures[k];
+	}
+	if (bFigures)
+	{
+		InstanceMesh = FigureMeshes[0];
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Darstellung: %s, Actors bis %.0f m (max. %d), Instanzen bis %.0f m."),
 		*RepresentationClass->GetName(), LODParams.ActorDistance / 100.f, LODParams.MaxActors, LODParams.HiddenDistance / 100.f);
 }
@@ -111,6 +122,11 @@ FTransform UMilRepresentationSubsystem::ComputeBodyTransform(int32 Index, float 
 	const bool bDown = !MilSim::Health::CanAct(Store.GetHealth()[Index]);
 	const bool bLying = bDown || Posture == MilSimTags::Posture_Prone;
 	const float Radius = Store.GetStats()[Index].Radius;
+	if (bFigures)
+	{
+		// Die Figur traegt Haltung und Groesse selbst - nur Ort und Blickrichtung
+		return FTransform(FRotator(0.f, Yaw, 0.f), Location);
+	}
 	const float Height = bLying ? 180.f : MilSim::Posture::FindModifiers(Store.GetStats()[Index], Posture).Height;
 	const FVector Scale(Radius * 2.f / 100.f, Radius * 2.f / 100.f, Height / 100.f);
 	const FTransform Body = bLying
@@ -205,7 +221,12 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		else if (Visual.Level == EMilRepresentationLevel::Instanced)
 		{
 			++Stats.Instances;
-			const TPair<FGameplayTag, uint8> Key(Identities[i].Faction, ConditionClassOf(Store.GetHealth()[i].Condition));
+			uint8 Code = ConditionClassOf(Store.GetHealth()[i].Condition);
+			if (bFigures)
+			{
+				Code += 4 * AMilUnitRepresentationActor::FigureClass(Store.GetPostures()[i].Current, !MilSim::Health::CanAct(Store.GetHealth()[i]));
+			}
+			const TPair<FGameplayTag, uint8> Key(Identities[i].Faction, Code);
 			FInstanceGroup* Group = InstanceGroups.Find(Key);
 			if (!Group)
 			{
@@ -321,8 +342,12 @@ UInstancedStaticMeshComponent* UMilRepresentationSubsystem::GetOrCreateInstanceC
 #endif
 	}
 
+	// FM-6: Haltungsklasse steckt im Schluessel (Zustand + 4 * Haltung)
+	const uint8 Code = ConditionClass;
+	UStaticMesh* Mesh = bFigures ? FigureMeshes[FMath::Min(Code / 4, 2)].Get() : InstanceMesh.Get();
+	ConditionClass = Code % 4;
 	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(InstanceHolder);
-	Component->SetStaticMesh(InstanceMesh);
+	Component->SetStaticMesh(Mesh);
 	Component->SetMobility(EComponentMobility::Movable);
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision); // Auswahl ueber Simulationsdaten, nicht ueber Treffer
 	Component->SetCanEverAffectNavigation(false);
@@ -337,7 +362,7 @@ UInstancedStaticMeshComponent* UMilRepresentationSubsystem::GetOrCreateInstanceC
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 	}
-	FInstanceGroup& Group = InstanceGroups.Add(TPair<FGameplayTag, uint8>(Faction, ConditionClass));
+	FInstanceGroup& Group = InstanceGroups.Add(TPair<FGameplayTag, uint8>(Faction, Code));
 	Group.Component = Component;
 	return Component;
 }

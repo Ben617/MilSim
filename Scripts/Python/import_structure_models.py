@@ -35,7 +35,12 @@ def ensure_material(name):
     """Eckpunktfarben-Material (wie M_MilFoliage); ein vorhandenes wird weiterverwendet."""
     full = MATERIALS + "/" + name
     if eal.does_asset_exist(full):
-        return eal.load_asset(full)
+        m = eal.load_asset(full)
+        if not m.get_editor_property("used_with_nanite"):
+            m.set_editor_property("used_with_nanite", True)
+            mel.recompile_material(m)
+            eal.save_loaded_asset(m, only_if_is_dirty=False)
+        return m
     m = tools.create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
     vc = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -800, 0)
     wet = mel.create_material_expression(m, unreal.MaterialExpressionCollectionParameter, -800, 200)
@@ -54,6 +59,7 @@ def ensure_material(name):
     mel.connect_material_expressions(wet, "", rough, "Alpha")
     mel.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    m.set_editor_property("used_with_nanite", True)   # sonst nimmt Nanite das Standardmaterial
     mel.recompile_material(m)
     eal.save_loaded_asset(m, only_if_is_dirty=False)
     log("Material " + full)

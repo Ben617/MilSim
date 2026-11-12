@@ -200,6 +200,12 @@ SETS = [
     # Baum (GR-M5): gestreut aus der Landnutzung (MilVegetationComponent), Teile siehe TREE_PARTS
     ("DA_Visual_Tree", "MilSim.Visual.Tree", "cylinder",
      (450.0, 450.0, 1200.0), (0.08, 0.20, 0.07), None, "Baum"),
+    # Soldatenfiguren kniend und liegend (FM-6 Vorstufe): Platzhalter wie der Soldat, bis import_soldier_models.py
+    # die Figuren eintraegt
+    ("DA_Visual_SoldierKneel", "MilSim.Visual.SoldierKneel", "cylinder",
+     (80.0, 80.0, 120.0), (0.8, 0.8, 0.8), None, "Soldat kniend"),
+    ("DA_Visual_SoldierProne", "MilSim.Visual.SoldierProne", "cylinder",
+     (80.0, 80.0, 60.0), (0.8, 0.8, 0.8), None, "Soldat liegend"),
     ("DA_Visual_TreeLeaf", "MilSim.Visual.TreeLeaf", "sphere",
      (680.0, 680.0, 1000.0), (0.10, 0.22, 0.06), None, "Laubbaum"),
     ("DA_Visual_Bush", "MilSim.Visual.Bush", "sphere",

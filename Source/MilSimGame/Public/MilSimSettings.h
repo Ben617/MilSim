@@ -407,6 +407,10 @@ public:
 	TSoftObjectPtr<class UMilVehicleModelCatalog> StructureModels = TSoftObjectPtr<class UMilVehicleModelCatalog>(
 		FSoftObjectPath(TEXT("/Game/MilSim/Art/Structures/DA_StructureModels.DA_StructureModels")));
 
+	// Soldatenfiguren je Haltung (FM-6 Vorstufe) statt Zylinder/Teilekoerper; aus = Platzhalter (Vergleichsmessung)
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers")
+	bool bUseSoldierFigures = true;
+
 	// Aus = alle Fahrzeuge als Platzhalter (Vergleichsmessung, Rueckfall bei Problemen)
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
 	bool bUseVehicleModels = true;

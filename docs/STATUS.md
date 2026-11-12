@@ -314,6 +314,25 @@ bisher (gekennzeichnet). Einfuhr ohne Warnungen ("Ersatz ohne Wirkung" 0).
   `git lfs prune` nichts ab (ungepushte Fassungen bleiben). Verkleinern nur durch Loeschen alter Fassungen -
   Entscheidung des Benutzers offen.
 
+**Soldatenfiguren (FM-6 Vorstufe ohne MetaHuman, 2026-11-12).** `Scripts/Blender/build_soldiers.py`: drei
+statische Figuren (stehend mit Gewehr im Vorhalt, kniend im Anschlag, liegend im Anschlag; Helm, Weste mit Taschen,
+Rucksack; ~1 400-1 700 Dreiecke; Eckpunktfarben). Der Alphakanal markiert Helmband, Rucksackflaeche und Armbinde - das
+Material `M_MilSoldier` faerbt sie in der Fraktionsfarbe (Parameter "Color", Zustand wie beim Platzhalter: verwundet
+dunkler, gefallen grau). Saetze `DA_Visual_Soldier`, neu `DA_Visual_SoldierKneel`/`DA_Visual_SoldierProne` (Tags in
+`DefaultGameplayTags.ini`), Einfuhr `import_soldier_models.py`. `AMilUnitRepresentationActor` zeigt die Figur der
+Haltung (Komponente `Figure`; der Zylinder bleibt unsichtbarer Klickkoerper), `UMilRepresentationSubsystem` gruppiert
+die Instanzen zusaetzlich nach Haltung (Schluessel Zustand + 4 x Haltung). Einstellung `bUseSoldierFigures`.
+Messung Fight 5000, Mittel: Figuren nah 63-66 / weit 73-76 Bilder/s, Platzhalter 53,5 / 71,4 (Figuren billiger:
+198 statt 671 Zeichenaufrufe nah). Keine Animation (Figuren gleiten in fester Haltung) - echte Bewegung bleibt FM-6a.
+- **Material-Freigabe:** Allen fuenf eigenen Werkstoffen fehlte das gespeicherte `bUsedWithNanite` (die Engine
+  kompilierte bei jedem Start nach; M_MilSoldier fiel im Spiel auf das Standardmaterial). `fix_material_usage.py`
+  setzt es; die Einfuhrskripte setzen es kuenftig selbst.
+- **Zen-Cache nicht erreichbar:** Unreal-Laeufe brachen ab ("no writable nodes"), weil der lokale Zen-Dienst
+  (Port 8558) zeitweise nicht antwortete - vermutlich VPN. `run_tests.sh` und `run_gfx.sh` nutzen jetzt
+  `-ddc=InstalledNoZenLocalFallback` (Cache im Dateisystem); `run_gfx.sh` nimmt Zusatzschalter ueber `GFX_EXTRA`.
+- **LFS aufgeraeumt** (Zustimmung des Benutzers): 952 alte Fassungen (1,78 GB) geloescht, `.git` 2,9 -> 1,1 GB;
+  aeltere Commits haben ihre Modell-Binaerdateien nicht mehr. Aktueller Stand vollstaendig (`git lfs fsck` OK).
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
 Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung

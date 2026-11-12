@@ -99,4 +99,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> InstanceMesh;
+
+	// FM-6: Figuren je Haltung; der Gruppenschluessel traegt dann Zustandsklasse + 4 * Haltungsklasse
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMesh> FigureMeshes[3];
+	bool bFigures = false;
 };
