@@ -7,6 +7,7 @@
 #include "MilFatigue.h"
 #include "MilMorale.h"
 #include "MilPerception.h"
+#include "MilRealData.h"
 #include "MilUnitDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -92,6 +93,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit")
 	FText DisplayName;
+
+	// Reales Modell (Block E Realdaten): Nation, Bezeichnung, Stand, Typvorlage, Herkunft; leer = generischer Typ
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Real")
+	FMilRealIdentity Real;
 
 	// z. B. MilSim.UnitCategory.Infantry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit", meta = (Categories = "MilSim.UnitCategory"))

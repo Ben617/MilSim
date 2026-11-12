@@ -1,0 +1,62 @@
+# Quellenregister Realdaten (Block E)
+
+Alle Werte in `Data/Real/*.csv` sind **Spielwerte**, abgeleitet aus öffentlich zugänglichen Angaben. Die Spalte
+`source` jeder Zeile nennt den Kurzbeleg; hier stehen die Seiten im Einzelnen. Abruf aller Seiten: 2026-11-12.
+
+Es gibt drei Grade der Belastbarkeit, und die Spalte `note` sagt, welcher gilt:
+
+1. **belegt** – Wert steht so auf einer Hersteller-, Streitkräfte- oder Nachschlageseite (unten verlinkt).
+2. **Schätzung** – Panzerung (mm RHA) und Durchschlag sind nicht öffentlich; eingetragen sind gerundete
+   Schätzungen aus Sekundärquellen, ausdrücklich als Spielwert. Sie sind bewusst **relativ stimmig** gewählt
+   (Leopard 2A7 und M1A2 SEPv3 frontal über der 125-mm-Munition, T-72B3M darunter), nicht als Messwert.
+3. **nicht einzeln belegt** – allgemein veröffentlichte Angaben ohne eigene Prüfung; vor einer Veröffentlichung
+   nachzuweisen (betrifft u. a. M109A7, Handwaffen-Kadenzen, Munitionsmassen).
+
+Es werden **keine** Hoheitszeichen, Wappen oder Herstellerlogos geführt; Nationsfarben sind frei gewählt.
+Typbezeichnungen dienen nur der Beschreibung.
+
+## Kampfpanzer
+
+| Modell | Seiten |
+|---|---|
+| Leopard 2A7 | [bundeswehr.de – Superlative Landfahrzeuge](https://www.bundeswehr.de/de/meldungen/superlative-bundeswehr-landfahrzeuge), [bundeswehr.de – Leopard 2 A7V](https://www.bundeswehr.de/de/organisation/heer/aktuelles/kampfpanzer-leopard-2-a7v), [knds.de – Leopard 2 A7](https://knds.de/en/systems-products/tracked-vehicles/main-battle-tank/leopard-2-a7) |
+| M1A2 SEPv3 | [army.gov.au – M1A2 Abrams](https://www.army.gov.au/equipment/vehicles-and-surveillance/m1a2-abrams-tank), [globalsecurity.org – M1 specs](https://www.globalsecurity.org/military//systems/////ground/m1-specs.htm) |
+| T-72B3M | [armyrecognition.com – T-72B3M](https://armyrecognition.com/military-products/army/main-battle-tanks/main-battle-tanks/t-72b3m-t-72b4-main-battle-tank-technical-data-sheet-specifications-pictures-video-12003163), [www1.ru – T-72B3M mit V-92S2F](https://www1.ru/en/articles/2025/01/08/griazi-ne-boiatsia-raskryty-vozmoznosti-noveisego-t-72b3m-s-dizelnym-dvigatelem-v-92s2f.html) |
+
+## Schützenpanzer und Transportpanzer
+
+| Modell | Seiten |
+|---|---|
+| Puma | [army-technology.com – Puma](https://www.army-technology.com/?p=20139), [stuttgarter-zeitung.de – Puma](https://www.stuttgarter-zeitung.de/panorama/panzer-puma_-hersteller_-bewaffnung_-probleme-alle-infos-zum-schuetzenpanzer-68286137.html) |
+| M2A3 Bradley | [Wikipedia – M2 Bradley](https://en.wikipedia.org/wiki/M2_Bradley), [afvdatabase.com – M2 Bradley](https://afvdatabase.com/usa/m2bradley.html) |
+| BMP-3 | [man.fas.org – BMP-3](https://man.fas.org/dod-101/sys/land/row/bmp-3.htm) |
+| GTK Boxer | [bundeswehr.de – GTK Boxer](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/gtk-boxer), [thinkdefence.co.uk – Boxer](https://thinkdefence.co.uk/?p=58890), [auto-motor-und-sport.de – Boxer RCT30](https://www.auto-motor-und-sport.de/neuheiten/knds-boxer-rct30-fuer-die-bundeswehr-neuer-schuetzenpanzer-heisst-schakal/) |
+| M1126 Stryker ICV | [Wikipedia – M1126](https://en.wikipedia.org/wiki/M1126_infantry_carrier_vehicle), [globalsecurity.org – IAV ICV](https://www.globalsecurity.org/military/systems/ground/iav-icv.htm) |
+| BTR-82A | [roe.ru – BTR-82A](https://roe.ru/en/production/land-forces/armored-combat-vehicles/bronetransporter-btr-82a/), [armyrecognition.com – BTR-82](https://armyrecognition.com/military-products/army/armoured-personnel-carriers/wheeled-vehicles/btr-82-russia-uk) |
+
+## Artillerie
+
+| Modell | Seiten |
+|---|---|
+| Panzerhaubitze 2000 | [bundeswehr.de – PzH 2000](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/panzerhaubitze-2000), [rheinmetall.com – Artillerie](https://www.rheinmetall.com/de/produkte/waffen-und-munition/grosskaliberwaffen-und-munition/spitzentechnologie-fuer-die-artillerie) |
+| M109A7 Paladin | nicht einzeln belegt |
+| 2S19M2 Msta-S | [man.fas.org – 2S19](https://man.fas.org/dod-101/sys/land/row/2s19.htm), [Wikipedia – 2S19 Msta](https://en.wikipedia.com/wiki/Msta-S) |
+
+## Hubschrauber
+
+| Modell | Seiten |
+|---|---|
+| Tiger UHT | [bundeswehr.de – Kampfhubschrauber Tiger](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/kampfhubschrauber-tiger) |
+| AH-64E | [army.mil – AH-64E](https://www.army.mil/article/137579/ah_64e_apache_attack_helicopter), [army.mod.uk – AH-64E](https://www.army.mod.uk/learn-and-explore/equipment/aircraft/ah-64e-apache-attack-helicopter) |
+| Ka-52 | [globalmilitary.net – AH-64 vs Ka-52](https://www.globalmilitary.net/compare/aircraft/ah-64-apache-vs-ka-52-hokum-b/) |
+
+## Waffen, Munition, Infanterie, Schiff
+
+Bordwaffen, Munition (APFSDS), Handwaffen, Panzerabwehrhandwaffen und die Fregatte Klasse 125 sind **nicht einzeln
+belegt** bzw. beim Durchschlag **Schätzung** (siehe Spalte `note`). Schaden von Wuchtgeschossen bis 40 mm kommt
+aus der Mündungsenergie (`MilSim::RealData::KineticDamage`), nicht aus einer Quelle.
+
+## Gliederungen
+
+`organizations.csv` ist eine **eigene Ableitung**: generische Gliederung mit ersetzten Typen. Stärke und
+Gliederung sind noch generisch (z. B. Absitzstärke, Dreimannbesatzung des T-72 mit Ladeautomat).

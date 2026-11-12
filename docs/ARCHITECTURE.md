@@ -1107,6 +1107,38 @@ meldet `UMilWorldSubsystem` nach ihrem Bau (`SetRoads`), darauf waechst nichts. 
 den Grafikeinstellungen (`FoliageQuality`, `ViewDistanceQuality`; `UMilGraphicsSubsystem::ApplyToWorld` ruft
 `SetQuality`). **Nur Darstellung:** Tarnung und Geschwindigkeit im Wald haengen weiter am Untergrund.
 
+## Realdaten (Block E, E-M1 bis E-M3)
+
+Reale Modelle sind Data Assets **derselben Klasse** wie die generischen Typen, abgelegt unter
+`/Game/MilSim/Data/Real/<Gattung>/` und gekennzeichnet durch `FMilRealIdentity Real` (`MilRealData.h`; Nation,
+Bezeichnung, Stand, Typvorlage, Herkunft). Leere Kennung = generischer Typ. Die Simulation unterscheidet nicht -
+ein reales Modell ist fuer sie ein Typ wie jeder andere.
+
+Quelle sind CSV-Dateien unter `Data/Real/` (im Git, in jedem Editor bearbeitbar). `Scripts/Python/import_real_data.py`
+legt je Zeile das Asset an, **erbt** alles von der Vorlage (`UMilRealDataLibrary::CopyFromTemplate`: alle
+editierbaren Eigenschaften ausser `Real`) und setzt dann die Spalten der Zeile in Spielwerte um. Die Umrechnung
+lebt nur im C++-Kern (`MilSim::RealData`), das Skript ruft sie ueber `UMilRealDataLibrary` - so gibt es eine
+Formel, nicht zwei. Nationen: `UMilNationDefinition` (Asset-Typ `MilNationDefinition`), Tags `MilSim.Nation.*`.
+Pruefmass ist der Kampfwert (`MilSim::Combat::VehicleFromDefinition`, gemeinsam mit der Fuehrungs-KI), den der
+Pruefbericht fuer Modell und Vorlage nebeneinander schreibt.
+
+Gliederungen je Nation (E-M6) entstehen ebenfalls durch Ableitung: `organizations.csv` nennt eine generische
+Gliederung und eine Ersetzungsliste ("DA_Vehicle_Tank=DA_Vehicle_DEU_Leopard2A7;..."), die auf Soldaten,
+Fahrzeuge und Unterverbaende wirkt; Unterverbaende werden vorher als eigene Zeilen abgeleitet. Gliederungen mit
+`catalog = 1` stehen in `UMilForceCatalog::RealEntries` (eigene Liste, damit Einfuhr und
+`create_organizations_content.py` sich nicht ueberschreiben). `FMilScenarioSide::Nation` waehlt im Menue nur die
+Katalogauswahl (`GetEntriesFor(Faction, Nation, ...)`: eigene reale Gliederungen zuerst, danach alle
+generischen); gespielt wird, was die Gliederung an Typen mitbringt.
+
+## Lizenz- und Quellenregister (GR-M12)
+
+`Content/MilSim/Credits/CREDITS.md` ist das Register fuer jeden fremden Inhalt (Markdown-Tabelle Inhalt, Pfad,
+Quelle, Lizenz, Urheber, Nennung). `MilSim::Credits` (`MilCredits.h`, Kern) liest es; das Startmenue
+(`SMilShell`, Seite "Lizenzen und Quellen") zeigt genau `FormatLines` an, damit Register und Anzeige nicht
+auseinanderlaufen. Beim Verpacken wird der Ordner als UFS mitgeliefert (`DirectoriesToAlwaysStageAsUFS` in
+`DefaultGame.ini`) - deshalb ein eigener Ordner statt `Art/`, sonst kaemen Grafik-Assets als lose Dateien mit.
+Quellen der Realdaten stehen getrennt in `Data/Real/SOURCES.md`.
+
 ## Befehlsleisten (2026-11-11)
 
 Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten

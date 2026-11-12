@@ -12,7 +12,9 @@
 #include "MilStructure.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilUnitDefinition.h"
 #include "MilVehicleDefinition.h"
+#include "MilWeaponDefinition.h"
 #include "MilVehicleSubsystem.h"
 #include "MilVehicleDamage.h"
 #include "MilCombatSubsystem.h"
@@ -61,7 +63,11 @@ namespace MilDeferredTest
 
 		FMilOrgId Spawn(const TCHAR* TemplateName, const FGameplayTag& Faction, const FVector& Location, float Yaw = 0.f)
 		{
-			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), TemplateName, TemplateName));
+			// Name einer generischen Gliederung oder voller Pfad (reale Gliederungen unter Data/Real, Block E)
+			const FString Name(TemplateName);
+			const FString Path = Name.StartsWith(TEXT("/")) ? FString::Printf(TEXT("%s.%s"), *Name, *FPaths::GetBaseFilename(Name))
+				: FString::Printf(TEXT("/Game/MilSim/Data/Organizations/%s.%s"), TemplateName, TemplateName);
+			const UMilOrgTemplate* Template = LoadObject<UMilOrgTemplate>(nullptr, *Path);
 			if (!Template)
 			{
 				return FMilOrgId();
@@ -551,6 +557,150 @@ bool FMilDeferredMapTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Stacheldraht vorhanden"), C.Engineering->GetStructures().Num() >= 4);
 		C.Simulation->RunStepsImmediately(400);
 		TestTrue(TEXT("Nach 20 s noch Einheiten"), C.Units->GetStore().Num() > 0);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Block E Realdaten, E-M4: Gefecht zweier realer Panzerzuege (Leopard 2A7 gegen T-72B3M, Gliederungen aus
+// Data/Real/organizations.csv). Geprueft wird, dass reale Modelle wie generische Typen in der Simulation laufen
+// (aufsitzen, Feuer, Wirkung) und dass die Werte durchschlagen: die staerkere Frontpanzerung des Leopard haelt die
+// 125-mm-Munition ab (650 gegen 780 mm), die DM63 durchschlaegt den T-72 (700 gegen 600 mm).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRealPlatoonsIntegrationTest, "MilSim.Game.Integration.RealPlatoons",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRealPlatoonsIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		C.ClearMap();
+		const FMilOrgId BlueOrg = C.Spawn(TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_DEU_TankPlatoon"), C.Blue, FVector(-10000.f, -9000.f, 0.f));
+		const FMilOrgId RedOrg = C.Spawn(TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_RUS_TankPlatoon"), C.Red, FVector(10000.f, -9000.f, 0.f), 180.f);
+		const TArray<FMilUnitId> BlueUnits = C.UnitsOf(BlueOrg);
+		const TArray<FMilUnitId> RedUnits = C.UnitsOf(RedOrg);
+		TArray<FMilVehicleId> BlueTanks, RedTanks;
+		C.Orgs->GetModel().CollectVehiclesRecursive(BlueOrg, BlueTanks);
+		C.Orgs->GetModel().CollectVehiclesRecursive(RedOrg, RedTanks);
+		if (!TestTrue(TEXT("beide Zuege mit Panzern"), !BlueTanks.IsEmpty() && !RedTanks.IsEmpty()))
+		{
+			return true;
+		}
+		const FMilVehicleStore& VStore = C.Vehicles->GetStore();
+		const FGameplayTag Germany = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany"));
+		const FGameplayTag Russia = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Russia"));
+		for (const FMilVehicleId V : BlueTanks)
+		{
+			TestEqual(TEXT("blau faehrt Leopard 2A7"), VStore.FindDefinition(V)->Real.Nation, Germany);
+		}
+		for (const FMilVehicleId V : RedTanks)
+		{
+			TestEqual(TEXT("rot faehrt T-72B3M"), VStore.FindDefinition(V)->Real.Nation, Russia);
+		}
+
+		TArray<FMilUnitId> All = BlueUnits;
+		All.Append(RedUnits);
+		C.Submit(C.Blue, MilSimTags::Command_Mount, BlueUnits);
+		C.Submit(C.Red, MilSimTags::Command_Mount, RedUnits);
+		C.RunUntil([&]() { for (const FMilUnitId U : All) { if (!C.Crew->IsMounted(U)) { return false; } } return true; }, 1200);
+		int32 Mounted = 0;
+		for (const FMilUnitId U : All) { Mounted += C.Crew->IsMounted(U) ? 1 : 0; }
+		TestEqual(TEXT("alle Besatzungen aufgesessen"), Mounted, All.Num());
+		C.Submit(C.Blue, MilSimTags::Command_SetROE, BlueUnits, FVector::ZeroVector, {}, MilSimTags::ROE_FireAtWill);
+		C.Submit(C.Red, MilSimTags::Command_SetROE, RedUnits, FVector::ZeroVector, {}, MilSimTags::ROE_FireAtWill);
+
+		auto Destroyed = [&](const TArray<FMilVehicleId>& Tanks)
+		{
+			int32 N = 0;
+			for (const FMilVehicleId V : Tanks) { N += VStore.GetStates()[VStore.IndexOf(V)].bDestroyed ? 1 : 0; }
+			return N;
+		};
+		MilTest::SetCombatEnabled(true);
+		const int32 Steps = C.RunUntil([&]() { return Destroyed(BlueTanks) == BlueTanks.Num() || Destroyed(RedTanks) == RedTanks.Num(); }, 20 * 180);
+		const int32 BlueLost = Destroyed(BlueTanks);
+		const int32 RedLost = Destroyed(RedTanks);
+		AddInfo(FString::Printf(TEXT("Gefecht %.1f s: Leopard verloren %d von %d, T-72 verloren %d von %d"),
+			Steps / 20.f, BlueLost, BlueTanks.Num(), RedLost, RedTanks.Num()));
+		TestTrue(TEXT("Gefecht mit Wirkung (mindestens ein Panzer zerstoert)"), BlueLost + RedLost > 0);
+		TestTrue(TEXT("der Leopard-Zug verliert weniger Panzer als der T-72-Zug"), BlueLost < RedLost);
+		return true;
+	}));
+	Finish();
+	return true;
+}
+
+// Block E Realdaten, E-M6: Aufstellung je Nation - die Gliederung aus dem Katalog bringt nur Fahrzeuge und Soldaten
+// ihrer Nation mit (Fahrer generisch), und jede Waffe der Soldaten gehoert zur selben Nation.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilRealDeploymentIntegrationTest, "MilSim.Game.Integration.RealDeployment",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilRealDeploymentIntegrationTest::RunTest(const FString& Parameters)
+{
+	using namespace MilDeferredTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		C.ClearMap();
+		struct FCase { const TCHAR* Template; const TCHAR* Nation; };
+		const FCase Cases[] = {
+			{ TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_DEU_PlatoonIFV"), TEXT("MilSim.Nation.Germany") },
+			{ TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_USA_PlatoonIFV"), TEXT("MilSim.Nation.USA") },
+			{ TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_RUS_PlatoonIFV"), TEXT("MilSim.Nation.Russia") },
+		};
+		float Y = -20000.f;
+		for (const FCase& Case : Cases)
+		{
+			const FGameplayTag Nation = FGameplayTag::RequestGameplayTag(Case.Nation);
+			const FMilOrgId Org = C.Spawn(Case.Template, C.Blue, FVector(0.f, Y, 0.f));
+			Y += 15000.f;
+			TArray<FMilVehicleId> Vehicles;
+			C.Orgs->GetModel().CollectVehiclesRecursive(Org, Vehicles);
+			const TArray<FMilUnitId> Units = C.UnitsOf(Org);
+			if (!TestTrue(FString::Printf(TEXT("%s aufgestellt"), Case.Nation), Vehicles.Num() == 4 && Units.Num() > 20))
+			{
+				continue;
+			}
+			int32 Foreign = 0;
+			for (const FMilVehicleId V : Vehicles)
+			{
+				Foreign += C.Vehicles->GetStore().FindDefinition(V)->Real.Nation == Nation ? 0 : 1;
+			}
+			TestEqual(FString::Printf(TEXT("%s: nur eigene Fahrzeuge"), Case.Nation), Foreign, 0);
+			int32 National = 0, Generic = 0;
+			for (const FMilUnitId U : Units)
+			{
+				const UMilUnitDefinition* Def = C.Units->FindDefinition(U);
+				if (!Def->Real.IsReal())
+				{
+					++Generic;		// Fahrer bleiben generisch
+					continue;
+				}
+				++National;
+				TestEqual(FString::Printf(TEXT("%s: Soldat der Nation"), Case.Nation), Def->Real.Nation, Nation);
+				TestTrue(FString::Printf(TEXT("%s: %s mit Waffe der Nation"), Case.Nation, *Def->GetName()),
+					Def->PrimaryWeapon && Def->PrimaryWeapon->Real.Nation == Nation);
+			}
+			TestEqual(FString::Printf(TEXT("%s: generisch nur die Fahrer"), Case.Nation), Generic, Vehicles.Num());
+			TestTrue(FString::Printf(TEXT("%s: Soldaten der Nation"), Case.Nation), National > 0);
+		}
 		return true;
 	}));
 	Finish();

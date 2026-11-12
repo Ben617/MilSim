@@ -145,5 +145,7 @@ namespace MilSimTags
 	// Wurzeln fuer Tag-Filter (meta = (Categories = ...)) und Pruefungen
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Echelon);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Faction);
+	// Nationen der Realdaten (Block E): Wurzel; die Nationen selbst stehen in DefaultGameplayTags.ini
+	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Nation);
 	MILSIMCORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Formation);
 }

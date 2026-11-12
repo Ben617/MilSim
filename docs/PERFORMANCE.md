@@ -43,6 +43,28 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Block E Realdaten abgeschlossen (E-M7, 2026-11-12)
+
+Alle 21 Lastfälle mit 5 000 Soldaten wurden einzeln gemessen (je ein Prozess: Zwei Läufe über die ganze Reihe
+brachen nach etwa 6 Minuten mitten im Kartenladen ab, ohne Absturzmeldung). **Die Zeiten sind nicht
+verwertbar.** Der Rechner war ohne Unreal zu 45–93 % ausgelastet, und alle Fälle lagen gleichmäßig 20–35 % über
+früheren Messungen (Fight 9,05 ms, Mech 13,0, Armor 12,2, Combined 9,4).
+
+**Aussagekräftig ist der Vergleich der Schüsse und Treffer, und die sind identisch.** Die Simulation ist mit
+Block E also unverändert, wie vorgesehen: reale Modelle sind eigene Assets, die generischen Typen bleiben
+unberührt, und die Lastfälle nutzen nur generische Typen.
+
+| Lastfall | Schüsse / Treffer jetzt | früher gleich (Datum) |
+|---|---|---|
+| Combined | 6303 / 10960 | 2026-11-11 |
+| Mech | 6308 / 27332 | 2026-11-11 (Budgetmessung 10,05 ms) |
+| Armor | 6298 / 18990 | 2026-11-12, vor E-M4 |
+| Urban | 6263 / 3770 | 2026-11-11 |
+| Tactics | 6278 / 5085 | 2026-11-11 |
+| Fight | 6268 / 11744 | 2026-11-12, vor E-M4 |
+
+Eine **Zeitmessung auf einem ruhigen Rechner steht noch aus.** Bis dahin gelten die Budgets unverändert.
+
 ## Stand der Budgets (W-M9 Abschluss Kapitel W, 2026-10-24)
 
 Neuer Testsatz **`MilSimPerf.World`**: Lastfälle auf der großen Karte `L_World_Brigade` (20 × 40 km, Relief,

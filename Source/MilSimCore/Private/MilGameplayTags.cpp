@@ -113,6 +113,7 @@ namespace MilSimTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Echelon, "MilSim.Echelon", "Wurzel der Hierarchieebenen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Faction, "MilSim.Faction", "Wurzel der Fraktionen");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Nation, "MilSim.Nation", "Wurzel der Nationen (Realdaten, Block E)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Formation, "MilSim.Formation", "Wurzel der Formationen");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual, "MilSim.Visual", "Wurzel der Darstellungsschluessel (GR-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Visual_Soldier, "MilSim.Visual.Soldier", "Soldat (heute Zylinder)");

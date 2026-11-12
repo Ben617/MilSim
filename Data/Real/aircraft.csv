@@ -1,0 +1,4 @@
+id,nation,type,designation,year,source,note,mass_t,speed_max_kmh,range_km,fuel_l,sight_range_m,length_m,width_m,height_m,thermal,main_weapon,main_ammo
+DA_Vehicle_DEU_TigerUHT,MilSim.Nation.Germany,DA_Vehicle_AttackHeli,Tiger UHT,2022,bundeswehr.de (Abruf 2026-11-12),Bewaffnung von der Vorlage (UHT ohne Bordkanone - Abweichung bekannt),6.1,268,725,,,,,,1,,
+DA_Vehicle_USA_AH64E,MilSim.Nation.USA,DA_Vehicle_AttackHeli,AH-64E Apache Guardian,2022,army.mil; army.mod.uk (Abruf 2026-11-12),Masse = hoechstes Abfluggewicht,10.4,293,480,,,,,,1,DA_Weapon_USA_M230,DA_Ammo_30_HE:1200
+DA_Vehicle_RUS_Ka52,MilSim.Nation.Russia,DA_Vehicle_AttackHeli,Ka-52 Alligator,2022,Sekundaerquellen (Abruf 2026-11-12),Masse = hoechstes Abfluggewicht,10.8,300,460,,,,,,1,DA_Weapon_RUS_2A42,DA_Ammo_30_HE:460

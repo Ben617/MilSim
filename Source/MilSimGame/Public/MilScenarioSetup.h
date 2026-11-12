@@ -136,6 +136,11 @@ struct MILSIMGAME_API FMilScenarioSide
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	EMilScenarioAIOrder AIOrder = EMilScenarioAIOrder::None;
 
+	// Nation dieser Seite (Block E Realdaten, E-M6): bestimmt nur die Auswahl im Kraeftekatalog (ihre realen
+	// Gliederungen zuerst); leer = generisch wie bisher. Die Gliederungen selbst tragen ihre Typen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Nation"))
+	FGameplayTag Nation;
+
 	// Strategie dieser Seite (Kapitel ST, ST-M3): Pfad eines UMilStrategyDefinition. Leer = die KI waehlt
 	// nach ihrer Lage (gewichtet, reproduzierbar aus dem Startwert der Aufstellung).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")

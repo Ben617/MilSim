@@ -22,6 +22,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilForceCatalog.h"
+#include "MilRealData.h"
 #include "MilSaveGame.h"
 #include "MilOrgTemplate.h"
 #include "MilScenarioSubsystem.h"
@@ -757,7 +758,7 @@ void SMilMainMenu::RefreshCatalog()
 		TArray<const UMilOrgTemplate*> Templates;
 		if (Catalog)
 		{
-			Catalog->GetEntriesFor(Setup.Sides[Side].Faction, Templates);
+			Catalog->GetEntriesFor(Setup.Sides[Side].Faction, Setup.Sides[Side].Nation, Templates);
 		}
 		for (const UMilOrgTemplate* Template : Templates)
 		{
@@ -765,8 +766,11 @@ void SMilMainMenu::RefreshCatalog()
 			Entry->Template = FSoftObjectPath(Template).ToString();
 			// Gliederungen der Gegenseite stehen ebenfalls zur Wahl und sind gekennzeichnet
 			const bool bOtherSide = Template->CatalogFaction.IsValid() && Template->CatalogFaction != Setup.Sides[Side].Faction;
-			Entry->Label = FString::Printf(TEXT("%s  -  %s (%s)%s"), *Template->ShortName, *Template->DisplayName.ToString(),
-				*EchelonName(Template->Echelon), bOtherSide ? TEXT("  [andere Seite]") : TEXT(""));
+			// Mit gewaehlter Nation: deren reale Gliederungen zuerst, die generischen sind gekennzeichnet (E-M6)
+			const bool bGenericWithNation = Setup.Sides[Side].Nation.IsValid() && !Template->Real.IsReal();
+			Entry->Label = FString::Printf(TEXT("%s  -  %s (%s)%s%s"), *Template->ShortName, *Template->DisplayName.ToString(),
+				*EchelonName(Template->Echelon), bOtherSide && !Template->Real.IsReal() ? TEXT("  [andere Seite]") : TEXT(""),
+				bGenericWithNation ? TEXT("  [generisch]") : TEXT(""));
 			Entry->Search = (Template->ShortName + TEXT(" ") + Template->DisplayName.ToString() + TEXT(" ") + Template->Branch.ToString()).ToLower();
 			Entry->Strength = MilSim::Scenario::ComputeStrength(*Template);
 			Entry->Echelon = Template->Echelon;
@@ -876,6 +880,37 @@ TSharedRef<SWidget> SMilMainMenu::BuildSide(int32 Side)
 	const bool bRed = Side == 1;
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Title(bRed ? TEXT("Rot (Gegner)") : TEXT("Blau (Spieler)"), 16)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+		[
+			// Nation (Block E Realdaten, E-M6): generisch -> Nationen der Reihe nach; aendert nur die Katalogauswahl
+			SNew(SButton)
+			.OnClicked_Lambda([this, Side]()
+			{
+				TArray<const UMilNationDefinition*> Nations;
+				UMilForceCatalog::FindNations(Nations);
+				FGameplayTag& Nation = Setup.Sides[Side].Nation;
+				const int32 Current = Nations.IndexOfByPredicate([&](const UMilNationDefinition* N) { return N->Nation == Nation; });
+				Nation = Nations.IsValidIndex(Current + 1) ? Nations[Current + 1]->Nation : FGameplayTag();
+				RefreshCatalog();
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Text_Lambda([this, Side]()
+				{
+					FString Name = TEXT("generisch");
+					TArray<const UMilNationDefinition*> Nations;
+					UMilForceCatalog::FindNations(Nations);
+					for (const UMilNationDefinition* N : Nations)
+					{
+						if (N->Nation == Setup.Sides[Side].Nation)
+						{
+							Name = FString::Printf(TEXT("%s (%s, Stand %d)"), *N->DisplayName.ToString(), *N->ShortCode, N->ServiceYear);
+						}
+					}
+					return FText::FromString(FString::Printf(TEXT("Nation: %s"), *Name));
+				})
+			]
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 		[
 			SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Suche: Kurzname, Name, Gattung (z. B. PzBtl)")))

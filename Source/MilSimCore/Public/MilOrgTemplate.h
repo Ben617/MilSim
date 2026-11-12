@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
+#include "MilRealData.h"
 #include "MilOrgTemplate.generated.h"
 
 class UMilOrgTemplate;
@@ -73,6 +74,10 @@ public:
 	// Bezeichnung; Unterverbaende erhalten "<Index>. <DisplayName>"
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
 	FText DisplayName;
+
+	// Gliederung einer Nation (Block E Realdaten): von einer generischen Gliederung abgeleitet, Typen ersetzt; leer = generisch
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Real")
+	FMilRealIdentity Real;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Template")
 	TArray<FMilOrgTemplateUnitSlot> Units;

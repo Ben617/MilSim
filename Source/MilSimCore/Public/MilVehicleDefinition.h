@@ -6,6 +6,7 @@
 #include "MilPerception.h"
 #include "MilAir.h"
 #include "MilSupply.h"
+#include "MilRealData.h"
 #include "MilVehicleDefinition.generated.h"
 
 class UMilWeaponDefinition;
@@ -24,6 +25,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo")
 	FText DisplayName;
+
+	// Reales Modell (Block E Realdaten): Nation, Bezeichnung, Stand, Typvorlage, Herkunft; leer = generischer Typ
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Real")
+	FMilRealIdentity Real;
 
 	// MilSim.Ammo.*
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ammo", meta = (Categories = "MilSim.Ammo"))
@@ -511,6 +516,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	FText DisplayName;
+
+	// Reales Modell (Block E Realdaten): Nation, Bezeichnung, Stand, Typvorlage, Herkunft; leer = generischer Typ
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Real")
+	FMilRealIdentity Real;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
 	EMilVehicleCategory Category = EMilVehicleCategory::Land;

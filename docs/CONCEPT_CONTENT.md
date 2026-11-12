@@ -231,13 +231,13 @@ diese kommen aus einer CSV (`Data/Real/organizations.csv`), weil sie reine Struk
 
 | Meilenstein | Inhalt | Nachweis | Stufe |
 |---|---|---|---|
-| **E-M1** | Datenformat, Einfuhrskript, Prüfbericht; eine Beispielzeile je Gattung | Einfuhr zweimal ausführen → gleiche Assets; Prüfbericht liegt vor | 1 |
-| **E-M2** | Kennung am Datenmodell (`Nation`, `Designation`, `ServiceYear`, `SourceNote`), `UMilNationDefinition`, Tag-Baum | Core-Test; vorhandene Tests unverändert | 1 |
-| **E-M3** | Umrechnungen `MilRealData` mit Core-Tests | je Größe ein Test mit bekannten Stützpunkten | 1 |
-| **E-M4** | **Erster Vertikalschnitt:** 3 Nationen × je Kampfpanzer, SPz, TPz, Haubitze, Hubschrauber | Kampfwertvergleich im Bericht; Integrationstest „Gefecht zweier realer Züge" | 2 (Werte) |
-| **E-M5** | Infanterie: reale Handwaffen und Ausrüstungssätze je Nation | Core-Test Waffenwirkung; Lastfall Fight unverändert | 2 |
-| **E-M6** | Gliederungen je Nation, Nationswahl im Menü und im Kräftekatalog | Integrationstest Aufstellung; Sichttest | 2 |
-| **E-M7** | Abschluss: alle Lastfälle, Doku, Lizenz-/Quellenregister | `docs/PERFORMANCE.md`, Tag `realdata` | – |
+| **E-M1** ✓ (2026-11-12: `Data/Real/*.csv`, `Scripts/Python/import_real_data.py`, Bericht `Saved/Reports/RealData_*.md`; zweimal ausgefuehrt byte-gleich) | Datenformat, Einfuhrskript, Prüfbericht; eine Beispielzeile je Gattung | Einfuhr zweimal ausführen → gleiche Assets; Prüfbericht liegt vor | 1 |
+| **E-M2** ✓ (2026-11-12: `FMilRealIdentity Real` an Fahrzeug, Waffe, Munition, Einheit; zusaetzlich `Template`) | Kennung am Datenmodell (`Nation`, `Designation`, `ServiceYear`, `SourceNote`), `UMilNationDefinition`, Tag-Baum | Core-Test; vorhandene Tests unverändert | 1 |
+| **E-M3** ✓ (2026-11-12: `MilSim::RealData`, fuer Python `UMilRealDataLibrary`; Optik/Waermebild noch ohne Wirkung) | Umrechnungen `MilRealData` mit Core-Tests | je Größe ein Test mit bekannten Stützpunkten | 1 |
+| **E-M4** ✓ (2026-11-12: 15 Modelle, 12 Waffen, 7 Munitionen; Panzerung/Durchschlag Schaetzung; `RealPlatoons`) | **Erster Vertikalschnitt:** 3 Nationen × je Kampfpanzer, SPz, TPz, Haubitze, Hubschrauber | Kampfwertvergleich im Bericht; Integrationstest „Gefecht zweier realer Züge" | 2 (Werte) |
+| **E-M5** ✓ (2026-11-12: 8 Handwaffen, 12 Soldaten, Weste 5 als Spielwert; `RealData.Infantry`) | Infanterie: reale Handwaffen und Ausrüstungssätze je Nation | Core-Test Waffenwirkung; Lastfall Fight unverändert | 2 |
+| **E-M6** ✓ (2026-11-12: `organizations.csv` mit Ersetzung, `RealEntries`, Nationsschalter im Menue; `RealDeployment`; Staerken noch generisch) | Gliederungen je Nation, Nationswahl im Menü und im Kräftekatalog | Integrationstest Aufstellung; Sichttest | 2 |
+| **E-M7** ✓ (2026-11-12: `Data/Real/SOURCES.md`) | Abschluss: alle Lastfälle, Doku, Lizenz-/Quellenregister | `docs/PERFORMANCE.md`, Tag `realdata` | – |
 
 **Rechtliches (aus `CONCEPT_FORCES.md` §6 übernommen und erweitert):** Typbezeichnungen als Beschreibung sind
 üblich und unproblematisch. **Hoheitszeichen, Wappen, Herstellerlogos und 3D-Modelle** sind es nicht – die nur
@@ -521,7 +521,7 @@ Spielname und Marke, rechtliche Hinweise, Alterseinstufung, Vertriebsweg. Das ge
 | **GR-M8** | Fahrzeuge: Rumpf/Turm/Rohr, Ketten, Luken, Schadenszustände | Sichttest, Grafik-Lastfall | 2 |
 | **GR-M9** | Effekte (Niagara) und Landschaftsmaterial | Grafik-Lastfall | 2 |
 | **GR-M11** ✓ (2026-11-11: `FMilGraphicsLevel`, `UMilGraphicsSubsystem`, Stufen als Daten, Menue Bild wirksam; Lumen, Schatten, Texturen, Vegetation, Nahdarstellung - Nanite-Rueckfall folgt mit den ersten Nanite-Modellen) | **Grafikeinstellungen** (§5.9): Stufen und Einzelschalter für Lumen, Schatten, Vegetation, Texturen, Nanite-Rückfall und Zahl voll animierter Soldaten; Wirkung nur auf die Darstellung | Grafik-Lastfall je Stufe; Integrationstest „Simulation unverändert"; Sichttest | 1 |
-| **GR-M12** | **Lizenzanzeige im Menü** (§5.9), gespeist aus `Content/MilSim/Art/CREDITS.md` | Test „jeder Registereintrag erscheint"; Sichttest | 1 |
+| **GR-M12** ✓ (2026-11-12: Register `Content/MilSim/Credits/CREDITS.md` statt `Art/` - wird beim Verpacken als eigener Ordner mitgeliefert; `MilCredits.h`, Startmenue "Lizenzen und Quellen") | **Lizenzanzeige im Menü** (§5.9), gespeist aus `Content/MilSim/Art/CREDITS.md` | Test „jeder Registereintrag erscheint"; Sichttest | 1 |
 | **GR-M10** | Abschluss: Budgets, Lizenzregister, Doku, Tag `graphics` | alle Lastfälle | – |
 
 **Korrektur am Umfang von GR-M3 (2026-11-05):** Die Zeile nannte ursprünglich auch **Baum** und

@@ -122,6 +122,64 @@ Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/cre
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
 
+### Block E Realdaten abgeschlossen: E-M4 bis E-M7 (2026-11-12)
+
+- **E-M4 Vertikalschnitt:** 3 Nationen x Kampfpanzer, Schuetzenpanzer, Transportpanzer, Panzerhaubitze und
+  Kampfhubschrauber (15 Modelle) mit eigenen Hauptwaffen (12) und Munition (7). Werte aus offenen Quellen
+  (Abruf 2026-11-12, Register `Data/Real/SOURCES.md`); **Panzerung und Durchschlag sind gekennzeichnete
+  Schaetzungen**, relativ stimmig gewaehlt (Leopard 2A7/M1A2 frontal ueber der 125-mm-Munition, T-72B3M darunter).
+  Neu in der Einfuhr: Spalte `main_ammo` (Beladung der Hauptwaffe), Kampfwertvergleich je Vorlage im
+  Pruefbericht mit Warnung ueber Faktor 3. Der Vergleich hat einen eigenen Datenfehler gefunden (Kadenz uneinheitlich:
+  jetzt gilt bei waehlbarer Kadenz die niedrige). Grenze: indirektes Feuer zaehlt im Kampfwert nicht.
+  Integrationstest `MilSim.Game.Integration.RealPlatoons`: Leopard-2A7-Zug gegen T-72B3M-Zug, 180 s - 0 zu 2
+  Verluste.
+- **E-M5 Infanterie:** reale Handwaffen je Nation (G36, MG4, Panzerfaust 3; M4A1, M249, M136; AK-74M, PKM,
+  RPG-7V2), Schaden aus der Muendungsenergie; Ausruestungssatz mit Schutzklassen (Spalten `helmet_class`,
+  `vest_class`, `grenades`). **Spielwertentscheidung:** Weste 5 statt 4 - Gewehrtreffer werden abgeschwaecht,
+  nicht ganz gehalten (Platten decken den Rumpf nicht ganz); generische Soldaten unveraendert.
+- **E-M6 Gliederungen und Nationswahl:** `organizations.csv` leitet Gliederungen aus generischen ab (Spalte
+  `replace` "alt=neu;...", auch Unterverbaende); je Nation Panzerzug und Grenadierzug im Katalog
+  (`UMilForceCatalog::RealEntries`, eigene Liste - die generischen `Entries` bleiben Sache von
+  `create_organizations_content.py`). `FMilScenarioSide::Nation`; im Menue je Seite ein Schalter
+  "Nation: generisch/Deutschland/Russland/Vereinigte Staaten" - mit Nation stehen ihre Gliederungen oben, die
+  generischen darunter mit "[generisch]". `FMilOrgTemplate::Real`. Test `MilSim.Game.Integration.RealDeployment`.
+  Grenze: Staerke und Gliederung noch generisch (Absitzstaerke, Dreimannbesatzung T-72).
+- **E-M7 Abschluss:** Lastfaelle siehe `docs/PERFORMANCE.md`, Quellenregister `Data/Real/SOURCES.md`.
+- Nebenbei: `MilSim.Game.Integration.TankTrap` wartet jetzt auch auf die Navmesh-Warteschlange; der Test schlaegt
+  in **einer** Reihenfolge (RealPlatoons + Tank + TankTrap) trotzdem fehl (Pfad ignoriert die Sperre) - alleine,
+  paarweise und in der vollen Reihe gruen; bekannt, nicht von den Realdaten verursacht, offen.
+- **Sichttest offen:** Nationswahl im Menue (Gefecht -> Kraefte).
+
+### Block E Realdaten begonnen: E-M1 bis E-M3 (2026-11-12)
+
+Reale Modelle sind jetzt **Daten neben den generischen Typen**: Je Gattung eine CSV unter `Data/Real/` (nations,
+vehicles, aircraft, ships, weapons, ammo, soldiers), eingefuehrt mit `Scripts/Python/import_real_data.py` nach
+`/Game/MilSim/Data/Real/<Gattung>/`. Ein reales Modell **erbt** von seiner Typvorlage (Spalte `type`): das Skript
+kopiert die Vorlage (`UMilRealDataLibrary::CopyFromTemplate`) und ueberschreibt nur, was die Zeile nennt.
+Generische Typen werden nie veraendert (geprueft: nach der Einfuhr ist kein generisches Asset geaendert).
+
+- **E-M2 Kennung:** `FMilRealIdentity Real` (Nation, Bezeichnung, Stand, Typvorlage, Herkunft) an Fahrzeug, Waffe,
+  Munition und Einheit; leer = generisch. `UMilNationDefinition` (Name, ISO-Kurzzeichen, zwei Farben, Sprache,
+  Stand; keine Hoheitszeichen), Asset-Typ `MilNationDefinition`, Tags `MilSim.Nation.Germany/USA/Russia`.
+- **E-M3 Umrechnung** (`MilRealData.h/.cpp`, reine Funktionen, fuer Python ueber `UMilRealDataLibrary` - dieselben
+  Formeln, nicht nachgebaut): km/h -> cm/s; Schaden eines Wuchtgeschosses = 35 x (Muendungsenergie / 1 748 J)^0,3,
+  geeicht an 9 mm, 5,56, 7,62, 12,7 und 30 mm (alle innerhalb 10 % der generischen Werte; ueber 40 mm muss der
+  Schaden direkt in die CSV); Beschleunigung aus PS/t als Kennlinie 10/25/40 -> 120/220/320 (Rad x 300/220);
+  Steigfaehigkeit % -> Grad; Verbrauch = Tank / Reichweite; Gelaendefaktor = Gelaende- / Strassengeschwindigkeit;
+  Marschgeschwindigkeit im Verhaeltnis der Vorlage. Panzerung und Durchschlag direkt in mm RHA.
+- **E-M1 Einfuhr:** Pflichtspalten geprueft, unbekannte Spalten gemeldet, doppelte Zeilen abgelehnt, Vorlage muss
+  generisch sein. Pruefbericht `Saved/Reports/RealData_<Zeit>.md` mit gesetzten Werten, Kampfwert gegen die Vorlage
+  und Auffaelligkeiten (z. B. Abweichung > Faktor 2). **Zweimal ausgefuehrt: byte-gleiche Assets, gleicher Bericht.**
+- Beispielzeilen (je Gattung eine, Werte gerundet und **vor E-M4 zu belegen**): Leopard 2A7, Tiger UHT, Fregatte
+  Klasse 125, G36, 7,62 x 51 mm DM111, Schuetze mit G36; dazu die drei Nationen.
+- Nebenbei: Kampfwert eines Fahrzeugtyps als `MilSim::Combat::VehicleFromDefinition` herausgezogen (Fuehrungs-KI
+  und Pruefbericht rechnen gleich).
+
+Tests: `MilSim.Core.RealData.Conversion`, `.Identity`, `.Assets`. Offen: Waermebild/Optik je Geraet hat noch keine
+Wirkung (die Sicht kennt nur Tag/Nacht global; Spalte `thermal` wird gefuehrt und im Bericht genannt); Nationswahl
+im Spiel kommt mit E-M6. Als Naechstes: E-M4 erster Vertikalschnitt (3 Nationen x Kampfpanzer, SPz, TPz, Haubitze,
+Hubschrauber) - dafuer braucht es belegte Werte.
+
 ### GR-M5 Vegetation aus der Landnutzung (2026-11-11)
 
 Wald ist jetzt nicht mehr nur gruene Flaeche: Auf Wald, Sumpf und offenem Gelaende werden Baeume gestreut (Regeln

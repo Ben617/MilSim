@@ -1,0 +1,2 @@
+id,nation,type,designation,year,source,note,mass_t,speed_kn,range_km,crew_complement,sight_range_m,length_m,width_m,height_m,main_weapon
+DA_Vehicle_DEU_F125,MilSim.Nation.Germany,DA_Vehicle_Frigate,Fregatte Klasse 125,2022,Beispielzeile E-M1: gerundete allgemein veroeffentlichte Angaben - vor E-M4 belegen,Masse = Wasserverdraengung,7200,26,,120,,149,18.8,,

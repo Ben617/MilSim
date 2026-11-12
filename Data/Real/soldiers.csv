@@ -1,0 +1,13 @@
+id,nation,type,designation,year,source,note,primary_weapon,secondary_weapon,magazines,grenades,helmet_class,vest_class,protection_weight_kg
+DA_Unit_DEU_Schuetze,MilSim.Nation.Germany,DA_Unit_Rifleman,Schuetze,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert: Weste mit Platten schwaecht Gewehrtreffer (Rumpf nicht ganz bedeckt),DA_Weapon_DEU_G36,,,,3,5,
+DA_Unit_DEU_MGSchuetze,MilSim.Nation.Germany,DA_Unit_MachineGunner,MG-Schuetze,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_DEU_MG4,,,,3,5,
+DA_Unit_DEU_PzFSchuetze,MilSim.Nation.Germany,DA_Unit_AntiTank,Panzerfaustschuetze,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_DEU_G36,DA_Weapon_DEU_PzF3,,,3,5,
+DA_Unit_DEU_Fuehrer,MilSim.Nation.Germany,DA_Unit_Leader,Gruppenfuehrer,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_DEU_G36,,,,3,5,
+DA_Unit_USA_Rifleman,MilSim.Nation.USA,DA_Unit_Rifleman,Rifleman,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_USA_M4A1,,,,3,5,
+DA_Unit_USA_AutoRifleman,MilSim.Nation.USA,DA_Unit_MachineGunner,Automatic Rifleman,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_USA_M249,,,,3,5,
+DA_Unit_USA_AntiTank,MilSim.Nation.USA,DA_Unit_AntiTank,Rifleman (AT4),2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_USA_M4A1,DA_Weapon_USA_M136,,,3,5,
+DA_Unit_USA_Leader,MilSim.Nation.USA,DA_Unit_Leader,Team Leader,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_USA_M4A1,,,,3,5,
+DA_Unit_RUS_Strelok,MilSim.Nation.Russia,DA_Unit_Rifleman,Strelok,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_RUS_AK74M,,,,3,5,
+DA_Unit_RUS_Pulemetchik,MilSim.Nation.Russia,DA_Unit_MachineGunner,Pulemetchik,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_RUS_PKM,,,,3,5,
+DA_Unit_RUS_Granatometchik,MilSim.Nation.Russia,DA_Unit_AntiTank,Granatometchik,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_RUS_AK74M,DA_Weapon_RUS_RPG7V2,,,3,5,
+DA_Unit_RUS_Komandir,MilSim.Nation.Russia,DA_Unit_Leader,Komandir otdeleniya,2022,eigene Ableitung (E-M5),Schutzklassen Spielwert,DA_Weapon_RUS_AK74M,,,,3,5,

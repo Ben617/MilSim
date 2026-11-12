@@ -16,6 +16,7 @@
 #include "SMilSettingsMenu.h"
 #include "MilGraphicsSubsystem.h"
 #include "SMilWorldMenu.h"
+#include "MilCredits.h"
 
 namespace
 {
@@ -71,6 +72,7 @@ void SMilShell::Construct(const FArguments& InArgs)
 					.Graphics(GameInstance.IsValid() ? GameInstance->GetSubsystem<UMilGraphicsSubsystem>() : nullptr)
 					.OnBack(SMilSettingsMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
 				]
+				+ SWidgetSwitcher::Slot()[BuildCredits()]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
@@ -150,6 +152,10 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 				.Text(FText::FromString(TEXT("Bild, Ton, Steuerung, Spiel. Noch ohne Funktion - der Bildschirm zeigt, was vorgesehen ist.")))
 			]
 		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)
+		[
+			ShellButton(TEXT("Lizenzen und Quellen"), [this]() { Show(EPage::Credits); })
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 0)
 		[
 			ShellButton(TEXT("Beenden"), [this]()
@@ -159,6 +165,48 @@ TSharedRef<SWidget> SMilShell::BuildStart()
 					UKismetSystemLibrary::QuitGame(PlayerController.Get(), PlayerController.Get(), EQuitPreference::Quit, false);
 				}
 			})
+		];
+}
+
+TSharedRef<SWidget> SMilShell::BuildCredits()
+{
+	TArray<FMilCreditEntry> Entries;
+	TArray<FString> Problems;
+	const bool bFound = MilSim::Credits::LoadRegister(Entries, &Problems);
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	for (const FString& Line : MilSim::Credits::FormatLines(Entries))
+	{
+		List->AddSlot().AutoHeight().Padding(0, 2)
+		[
+			SNew(STextBlock).ColorAndOpacity(ShellTextColor).AutoWrapText(true).Text(FText::FromString(Line))
+		];
+	}
+	if (Entries.IsEmpty())
+	{
+		List->AddSlot().AutoHeight()
+		[
+			SNew(STextBlock).ColorAndOpacity(ShellDimColor)
+			.Text(FText::FromString(bFound ? TEXT("Noch keine fremden Inhalte eingetragen.") : TEXT("Register nicht gefunden.")))
+		];
+	}
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 24)).ColorAndOpacity(ShellTitleColor)
+			.Text(FText::FromString(TEXT("Lizenzen und Quellen")))
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+		[
+			SNew(STextBlock).ColorAndOpacity(ShellDimColor).AutoWrapText(true)
+			.Text(FText::FromString(TEXT("Fremde Inhalte im Spiel mit Urheber, Lizenz und Quelle. Werte realer Fahrzeuge und Waffen sind Spielwerte aus oeffentlichen Angaben; Typbezeichnungen dienen nur der Beschreibung.")))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SNew(SScrollBox) + SScrollBox::Slot()[List]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 0)
+		[
+			ShellButton(TEXT("Zurueck"), [this]() { Show(EPage::Start); }, 160.f)
 		];
 }
 

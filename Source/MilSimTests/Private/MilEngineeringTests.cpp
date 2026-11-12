@@ -618,7 +618,9 @@ namespace MilObstacleTest
 	bool NavigationReady(UWorld* World)
 	{
 		UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
-		return Navigation && !Navigation->IsNavigationBuildInProgress();
+		// Auch die Warteschlange abwarten: zwischen Aufstellen und Baubeginn ist kein Bau "in Arbeit", das Navmesh aber
+		// noch alt (Reihenfolgefehler 2026-11-12, je nach vorherigen Tests)
+		return Navigation && !Navigation->IsNavigationBuildInProgress() && !Navigation->HasDirtyAreasQueued();
 	}
 }
 

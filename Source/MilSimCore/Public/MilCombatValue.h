@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "MilCombatValue.generated.h"
 
+class UMilVehicleDefinition;
+
 // Kampfwert (Kapitel KA, KA-M6). Die Fuehrungs-KI rechnete bisher mit Kopfzahlen: Ein Panzerzug und ein
 // Moersertrupp waren gleich stark, solange sie gleich viele Koepfe hatten (`FMilCommandAIPerception::ActiveUnits`
 // gegen `Enemies[].Count`, Schwelle `AttackStrengthRatio`). Hier entsteht daraus ein Wert, der Bewaffnung,
@@ -173,4 +175,8 @@ namespace MilSim::Combat
 
 	// Geschaetzter Kampfwert der Gegenseite aus den Kontakten (Soldaten und Fahrzeuge)
 	MILSIMCORE_API float EstimateValue(int32 SoldierContacts, int32 VehicleContacts, const FMilCombatValueWeights& Weights);
+
+	// Feste Werte eines Fahrzeugtyps (staerkste Waffenstation, mittlere Panzerung); Zustand (beweglich, Waffen
+	// einsatzbereit) setzt der Aufrufer. Gemeinsam fuer die Fuehrungs-KI und den Pruefbericht der Realdaten.
+	MILSIMCORE_API FMilCombatValueVehicle VehicleFromDefinition(const UMilVehicleDefinition& Definition);
 }

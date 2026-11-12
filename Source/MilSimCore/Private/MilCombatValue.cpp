@@ -1,4 +1,6 @@
 #include "MilCombatValue.h"
+#include "MilVehicleDefinition.h"
+#include "MilWeaponDefinition.h"
 
 const FPrimaryAssetType UMilCombatValueDefinition::PrimaryAssetType(TEXT("MilCombatValueDefinition"));
 
@@ -74,5 +76,30 @@ namespace MilSim::Combat
 	{
 		return FMath::Max(0, SoldierContacts) * Weights.EnemySoldierEstimate
 			+ FMath::Max(0, VehicleContacts) * Weights.EnemyVehicleEstimate;
+	}
+
+	FMilCombatValueVehicle VehicleFromDefinition(const UMilVehicleDefinition& Definition)
+	{
+		FMilCombatValueVehicle Value;
+		// Staerkste Waffenstation zaehlt (ein Panzer mit Kanone und MG ist nicht die Summe beider)
+		for (const FMilWeaponStationDef& Station : Definition.WeaponStations)
+		{
+			if (!Station.Weapon)
+			{
+				continue;
+			}
+			const FMilWeaponStats& Stats = Station.Weapon->Stats;
+			const float DamagePerMinute = Stats.Damage * Stats.RoundsPerMinute;
+			if (DamagePerMinute > Value.DamagePerMinute)
+			{
+				Value.DamagePerMinute = DamagePerMinute;
+				Value.EffectiveRange = Stats.EffectiveRange;
+				Value.Penetration = Stats.Penetration;
+			}
+		}
+		const FMilVehicleArmor& Armor = Definition.Armor;
+		Value.ArmorMm = 0.25f * (Armor.Front + Armor.Side + Armor.Rear + Armor.Top);
+		Value.bArmed = !Definition.WeaponStations.IsEmpty();
+		return Value;
 	}
 }

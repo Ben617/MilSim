@@ -1,0 +1,8 @@
+id,nation,type,designation,year,source,note,caliber_mm,projectile_g,muzzle_velocity_mps,damage,penetration_mm_rha,splash_radius_m
+DA_Ammo_DEU_762x51_DM111,MilSim.Nation.Germany,DA_Ammo_762_Ball,7.62 x 51 mm DM111,2022,allgemein veroeffentlichte Angaben - nicht einzeln belegt,Schaden aus der Muendungsenergie; Durchschlag von der Vorlage,7.62,9.5,830,,,
+DA_Ammo_DEU_120_DM63,MilSim.Nation.Germany,DA_Ammo_120_AP,120 mm DM63 (APFSDS),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert); Schaden von der Vorlage,120,,,,700,
+DA_Ammo_USA_120_M829A4,MilSim.Nation.USA,DA_Ammo_120_AP,120 mm M829A4 (APFSDS),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert); Schaden von der Vorlage,120,,,,760,
+DA_Ammo_RUS_125_3BM60,MilSim.Nation.Russia,DA_Ammo_120_AP,125 mm 3BM60 Svinets-2 (APFSDS),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert); Schaden von der Vorlage,125,,,,650,
+DA_Ammo_DEU_30_APFSDS,MilSim.Nation.Germany,DA_Ammo_30_AP,30 x 173 mm APFSDS-T,2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert),30,,,,110,
+DA_Ammo_USA_25_M919,MilSim.Nation.USA,DA_Ammo_30_AP,25 x 137 mm M919 (APFSDS-T),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert); Schaden aus der Muendungsenergie,25,96,1385,,85,
+DA_Ammo_RUS_30_3UBR8,MilSim.Nation.Russia,DA_Ammo_30_AP,30 x 165 mm 3UBR8 (APDS),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag: Schaetzung aus offenen Sekundaerquellen (Spielwert),30,,,,55,

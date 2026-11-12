@@ -25,7 +25,7 @@ public:
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 	// Reihenfolge wie die Seiten des Switchers
-	enum class EPage : int32 { Start = 0, Battle, World, Saves, Settings };
+	enum class EPage : int32 { Start = 0, Battle, World, Saves, Settings, Credits };
 	void Show(EPage Page);
 
 private:
@@ -38,4 +38,6 @@ private:
 	TSharedRef<SWidget> BuildStart();
 	TSharedRef<SWidget> BuildSaves();
 	void RefreshSaves();
+	// Lizenzen und Quellen (GR-M12): das Register Content/MilSim/Credits/CREDITS.md
+	TSharedRef<SWidget> BuildCredits();
 };

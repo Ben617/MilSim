@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "MilAir.h"
+#include "MilRealData.h"
 #include "MilWeaponDefinition.generated.h"
 
 // Simulationswerte einer Waffe (spaeter Mass-Const-Shared-Fragment).
@@ -253,7 +254,7 @@ struct FMilFireMission
 	}
 };
 
-// Datengetriebene Waffe. PLATZHALTER-Werte, keine reale Waffe nachgebildet.
+// Datengetriebene Waffe. Generische Typen tragen PLATZHALTER-Werte; reale Modelle (Kennung `Real`) erben von ihnen.
 UCLASS(BlueprintType)
 class MILSIMCORE_API UMilWeaponDefinition : public UPrimaryDataAsset
 {
@@ -264,6 +265,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FText DisplayName;
+
+	// Reales Modell (Block E Realdaten): Nation, Bezeichnung, Stand, Typvorlage, Herkunft; leer = generischer Typ
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Real")
+	FMilRealIdentity Real;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	FMilWeaponStats Stats;
