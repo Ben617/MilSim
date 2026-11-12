@@ -791,6 +791,22 @@ dieser Anstieg hat mit den Strassen nichts zu tun (die Stress-Karte hat keine er
   (gemessen 9,7-10,1 / 14,7-15,6). Es gilt wie das alte: darf nicht schlechter werden; Schussmenge und Kosten je
   Schuss bleiben unveraendert.
 
+### Szenenbild FM-0 (2026-11-12)
+
+Grafik-Lastfall Mittel (P1), 1914 x 1042, im direkten Wechsel ohne (`-ini:Game:[/Script/MilSimGame.MilSimSettings]:bApplySceneLook=False`)
+und mit Szenenbild (eigene Sonne, Himmelslicht in Echtzeit, Hoehennebel mit volumetrischem Nebel, volumetrische
+Wolken, feste Belichtung):
+
+| Lauf | Bilder/s ohne / mit | Bild ms (p95) ohne / mit | Grafikkarte ms ohne / mit | Zeichenaufrufe |
+|---|---|---|---|---|
+| 5000 nah | 56,3 / 54,7 | 17,8 (23,2) / 18,3 (24,7) | 3,49 / 3,76 | 646 / 650 |
+| 5000 weit | 74,2 / 76,8 | 13,5 (19,1) / 13,0 (18,4) | 3,59 / 3,78 | 188 / 193 |
+| 1000 nah | 87,4 / 87,6 | 11,4 (14,2) / 11,4 (14,3) | 3,34 / 3,55 | 507 / 512 |
+
+**Das Szenenbild kostet die Grafikkarte rund 0,2 ms**; die Bildzeit begrenzt weiter der Spiel-Thread, die
+Unterschiede liegen in der Streuung (weit sogar schneller). Werte wie bei GR-M11 (5000 nah Mittel 57 Bilder/s) -
+"Lastfall Graphics unveraendert im Budget" ist erfuellt. Die Fahrzeuge werfen jetzt Schatten (+5 Zeichenaufrufe).
+
 ### Vegetation GR-M5 (2026-11-11)
 
 Lastfall `MilSimPerf.GraphicsForest` (`sh Scripts/run_gfx.sh "MilSimPerf.GraphicsForest." 8`): Talkarte

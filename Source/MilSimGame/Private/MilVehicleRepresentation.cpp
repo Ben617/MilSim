@@ -10,6 +10,12 @@
 #include "MilVisualSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilPlaceholderBodyComponent.h"
+#include "MilForceCatalog.h"
+#include "MilRealData.h"
+#include "MilSceneLookSubsystem.h"
+#include "MilSimLog.h"
+#include "MilVehicleMovementSubsystem.h"
+#include "Engine/Texture2D.h"
 
 namespace
 {
@@ -62,9 +68,20 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 		BodyMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 
+	// FM-1: Vorlagenmaterial und Anstrich (Nation des realen Modells, sonst allgemein)
+	UMaterialInterface* LookMaterial = nullptr;
+	FMilCamouflage Camouflage;
+	UMilVehicleRepresentationSubsystem* Representation = GetWorld() ? GetWorld()->GetSubsystem<UMilVehicleRepresentationSubsystem>() : nullptr;
+	bLookMaterial = Representation && Representation->ResolveLook(Definition, LookMaterial, Camouflage);
+
 	// GR-M3: Rumpf und Aufbau aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt. Der Quader in
 	// Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur unsichtbar - Auswahl und
 	// Klick-Trace bleiben damit genau wie vor GR-M3.
+	PlaceholderBody->SetCastShadows(true);
+	if (bLookMaterial)
+	{
+		PlaceholderBody->SetMaterialOverride(LookMaterial);
+	}
 	if (Visual && PlaceholderBody->Build(Visual, MilSimTags::Visual_Vehicle, Size))
 	{
 		PlaceholderBody->SetBaseColor(Color);
@@ -106,17 +123,66 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 			Turret->SetRelativeScale3D(FVector(TurretWidth * 1.2f, TurretWidth, TurretHeight) / 100.f);
 			Turret->SetRelativeLocation(FVector(0.f, 0.f, Station.MountHeight - TurretHeight * 0.4f));
 			Turret->RegisterComponent();
+			if (bLookMaterial)
+			{
+				Turret->SetMaterial(0, LookMaterial);
+			}
 			if (UMaterialInstanceDynamic* TurretMaterial = Turret->CreateDynamicMaterialInstance(0))
 			{
 				TurretMaterial->SetVectorParameterValue(TEXT("Color"), TurretColor * 0.95f);
+				// Der Turm traegt den Anstrich der Wanne
+				TurretMaterial->SetScalarParameterValue(TEXT("CamoAmount"), 1.f);
+				PartMaterials.Add(TurretMaterial);
 			}
 		}
 		Turrets.Add(Turret);
+		if (bLookMaterial)
+		{
+			Barrel->SetMaterial(0, LookMaterial);
+		}
 		if (UMaterialInstanceDynamic* Material = Barrel->CreateDynamicMaterialInstance(0))
 		{
 			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.08f, 0.08f, 0.08f));
+			// Rohr: dunkel, ohne Anstrich, aber mit Schmutz und Brand wie der Rest
+			Material->SetScalarParameterValue(TEXT("CamoAmount"), 0.f);
+			PartMaterials.Add(Material);
 		}
 		Barrels.Add(Barrel);
+	}
+
+	// FM-1: Anstrich, Abrieb, Ausgangsverschmutzung. Die Wanne (Gruppen mit eigener Farbe) traegt den Anstrich, das
+	// Abzeichen in Fraktionsfarbe bleibt einfarbig.
+	if (bLookMaterial)
+	{
+		const FMilVehicleLookParams& Look = GetDefault<UMilSimSettings>()->VehicleLook;
+		const bool bCamo = Camouflage.IsSet();
+		PlaceholderBody->SetScalarParameterByOwnColor(TEXT("CamoAmount"), bCamo ? 1.f : 0.f, 0.f);
+		if (!bCamo)
+		{
+			for (UMaterialInstanceDynamic* Material : PartMaterials)
+			{
+				Material->SetScalarParameterValue(TEXT("CamoAmount"), 0.f);
+			}
+		}
+		for (int32 c = 0; c < 4; ++c)
+		{
+			SetLookVector(*FString::Printf(TEXT("CamoColor%d"), c), MilSim::VehicleLook::CamoColor(Camouflage, c, TurretColor));
+		}
+		SetLookScalar(TEXT("CamoScale"), Camouflage.Scale);
+		if (UTexture2D* Pattern = Camouflage.Pattern.LoadSynchronous())
+		{
+			PlaceholderBody->SetTextureParameter(TEXT("CamoPattern"), Pattern);
+			for (UMaterialInstanceDynamic* Material : PartMaterials)
+			{
+				Material->SetTextureParameterValue(TEXT("CamoPattern"), Pattern);
+			}
+		}
+		SetLookScalar(TEXT("VehicleHeight"), FMath::Max(Size.Z, 100.f));
+		SetLookScalar(TEXT("EdgeWear"), Look.EdgeWear);
+		SetLookVector(TEXT("DirtColor"), Look.DirtColor);
+		SetLookScalar(TEXT("Burn"), 0.f);
+		AppliedDirt = -1.f;
+		SetDirt(Look.StartDirt);
 	}
 #if WITH_EDITOR
 	SetActorLabel(FString::Printf(TEXT("Vehicle_%s"), *VehicleId.ToString()));
@@ -140,8 +206,55 @@ void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float Relative
 	}
 }
 
+void AMilVehicleRepresentationActor::SetLookScalar(FName Name, float Value)
+{
+	PlaceholderBody->SetScalarParameter(Name, Value);
+	for (UMaterialInstanceDynamic* Material : PartMaterials)
+	{
+		Material->SetScalarParameterValue(Name, Value);
+	}
+}
+
+void AMilVehicleRepresentationActor::SetLookVector(FName Name, const FLinearColor& Value)
+{
+	PlaceholderBody->SetVectorParameter(Name, Value);
+	for (UMaterialInstanceDynamic* Material : PartMaterials)
+	{
+		Material->SetVectorParameterValue(Name, Value);
+	}
+}
+
+void AMilVehicleRepresentationActor::SetDirt(float Dirt, float ApplyThreshold)
+{
+	if (!bLookMaterial)
+	{
+		return;
+	}
+	CurrentDirt = FMath::Clamp(Dirt, 0.f, 1.f);
+	// Kleinschritte sammeln: der Wert lebt im Actor, das Material bekommt ihn erst ab einer merklichen Aenderung
+	// (und immer an den Grenzen 0 und 1, damit "ganz sauber" und "ganz verschmutzt" wirklich ankommen)
+	const bool bEdge = (CurrentDirt <= 0.f || CurrentDirt >= 1.f) && CurrentDirt != AppliedDirt;
+	if (FMath::Abs(CurrentDirt - AppliedDirt) >= FMath::Max(ApplyThreshold, 1e-4f) || bEdge)
+	{
+		AppliedDirt = CurrentDirt;
+		SetLookScalar(TEXT("Dirt"), AppliedDirt);
+	}
+}
+
 void AMilVehicleRepresentationActor::SetDestroyed(bool bDestroyed)
 {
+	// FM-1: mit dem Vorlagenmaterial ist "zerstoert" ein ausgebrannter Werkstoff (Russ, verbrannter Lack) statt einer
+	// Toenung; der Zustand wird nur bei einer Aenderung an die Materialien gegeben.
+	if (bLookMaterial)
+	{
+		const float Burn = bDestroyed ? 1.f : 0.f;
+		if (Burn != CurrentBurn)
+		{
+			CurrentBurn = Burn;
+			SetLookScalar(TEXT("Burn"), Burn);
+		}
+		return;
+	}
 	const FLinearColor Color = bDestroyed ? FLinearColor(0.1f, 0.1f, 0.1f) : BaseColor;
 	if (BodyMaterial)
 	{
@@ -237,6 +350,76 @@ void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		}
 		(*Found)->SetDestroyed(Store.GetStates()[i].bDestroyed);
 	}
+	if (const UWorld* World = GetWorld())
+	{
+		UpdateLook(World->GetDeltaSeconds());
+	}
+}
+
+void UMilVehicleRepresentationSubsystem::UpdateLook(float DeltaSeconds)
+{
+	if (DeltaSeconds <= 0.f || !VehicleSubsystem)
+	{
+		return;
+	}
+	const FMilVehicleLookParams& Params = GetDefault<UMilSimSettings>()->VehicleLook;
+	const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+	const UMilSceneLookSubsystem* Scene = GetWorld()->GetSubsystem<UMilSceneLookSubsystem>();
+	const float Wetness = Scene && Scene->IsActive() ? Scene->GetState().Wetness : 0.f;
+	const FMilVehicleStore& Store = VehicleSubsystem->GetStore();
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const TObjectPtr<AMilVehicleRepresentationActor>* Found = Actors.Find(Store.GetIdentities()[i].Id);
+		AMilVehicleRepresentationActor* Actor = Found ? Found->Get() : nullptr;
+		if (!Actor || !Actor->UsesLookMaterial() || Store.GetStates()[i].bDestroyed)
+		{
+			continue;
+		}
+		const FGameplayTag Surface = Movement ? Movement->GetSurface(i) : FGameplayTag();
+		const float Dirt = MilSim::VehicleLook::UpdateDirt(Params, Actor->GetDirt(), Surface, Store.GetMotions()[i].Speed, Wetness, DeltaSeconds);
+		// Erst ab einer merklichen Aenderung an die Materialien (sonst je Bild ein Aufruf je Gruppe)
+		Actor->SetDirt(Dirt, Params.ApplyThreshold);
+	}
+}
+
+bool UMilVehicleRepresentationSubsystem::ResolveLook(const UMilVehicleDefinition& Definition, UMaterialInterface*& OutMaterial,
+	FMilCamouflage& OutCamouflage)
+{
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	if (!bLookResolved)
+	{
+		bLookResolved = true;
+		LookMaterial = Settings->VehicleMaterial.IsNull() ? nullptr : Settings->VehicleMaterial.LoadSynchronous();
+		UE_CLOG(!Settings->VehicleMaterial.IsNull() && !LookMaterial, LogMilSimVisual, Warning,
+			TEXT("Fahrzeugmaterial laedt nicht (%s) - Fahrzeuge bleiben einfache Platzhalter."), *Settings->VehicleMaterial.ToString());
+	}
+	if (!LookMaterial)
+	{
+		return false;
+	}
+	OutMaterial = LookMaterial;
+	OutCamouflage = Settings->DefaultCamouflage;
+	if (Definition.Real.Nation.IsValid())
+	{
+		if (!bNationsLoaded)
+		{
+			bNationsLoaded = true;
+			TArray<const UMilNationDefinition*> Nations;
+			UMilForceCatalog::FindNations(Nations);
+			for (const UMilNationDefinition* Nation : Nations)
+			{
+				if (Nation && Nation->Camouflage.IsSet())
+				{
+					NationCamouflage.Add(Nation->Nation, Nation->Camouflage);
+				}
+			}
+		}
+		if (const FMilCamouflage* Own = NationCamouflage.Find(Definition.Real.Nation))
+		{
+			OutCamouflage = *Own;
+		}
+	}
+	return true;
 }
 
 AMilVehicleRepresentationActor* UMilVehicleRepresentationSubsystem::FindActor(FMilVehicleId Vehicle) const

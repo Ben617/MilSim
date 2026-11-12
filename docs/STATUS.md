@@ -5,6 +5,12 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
+**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-2 umgesetzt** (Szenenbild mit
+fester Belichtung, Fotostudio, Werkstoffsystem `M_MilVehicle` mit eigenen Tarnmustern, Grundkoerper und
+Einlese-Pruefung fuer Fahrzeugmodelle) - Abschnitt "Kapitel FM" unten. Davor Block E Realdaten und GR-M12
+(Tag `realdata`). **Blender ist auf diesem Rechner nicht lauffaehig installiert** (nur Reste unter
+`C:\Program Files\Blender Foundation\Blender 4.2`); die Grundkoerper entstehen darum in Unreal.
+
 Stand: **2026-11-05, Kapitel GR Grafik begonnen: GR-M1 und GR-M2 umgesetzt** (Austauschpunkt der
 Darstellung und Umstellung aller 14 Stellen darauf, Branch `korrekturen-ortschaft-wasser`,
 **351 Tests gruen**, Lastfaelle in der Messstreuung; **Sichttest offen**), davor Kapitel KA Kampf in der Tiefe abgeschlossen
@@ -121,6 +127,66 @@ Neu: `MilVisual.h/.cpp` (`FMilPlaceholderPart`, `PartTransform`, `BuildDrawGroup
 Form `Cone`), `UMilPlaceholderBodyComponent`, Teilelisten in `Scripts/Python/create_visual_content.py`.
 Tests: `MilSim.Core.Visual.Parts`, `MilSim.Game.Integration.PlaceholderBody`. **Sichttest offen** - die
 Lastfaelle laufen mit `-NullRHI` und die Tests pruefen Zahlen, keine Pixel.
+
+### Kapitel FM: FM-0 bis FM-2 umgesetzt (2026-11-12)
+
+Konzept `docs/CONCEPT_MODELS.md` (freigegeben 2026-11-12, Pilot Boxer, eigene Tarnmuster; offen: wer modelliert,
+Fotogrammetrie). Der Benutzer hat "bis FM-2" freigegeben.
+
+**FM-0 Szenenbild und Fotostudio.**
+- `MilSceneLook.h/.cpp` (Kern, rein): Sonnenstand aus Stunde, Breite (51 Grad) und Tag im Jahr; feste Belichtung
+  aus einer Belichtungstabelle nach Sonnenhoehe (EV100, Lichtmesser-Formel, um den Sonnenuntergang knapp eine Blende
+  knapper); Dunst aus der Sichtweite nach Koschmieder (`FogDensity = 3912 / V[cm]`); Mond unter -6 Grad; Saettigung
+  und Weissabgleich nach Wetter und Nacht. Einstellwerte `UMilSimSettings::SceneLook`, an/aus `bApplySceneLook`.
+- `UMilSceneLookSubsystem`: schaltet in jeder Spielwelt die Lichter der Karte ab und stellt einen eigenen,
+  beweglichen Satz auf (Sonne/Mond mit echter Beleuchtungsstaerke, Himmelslicht in Echtzeit, Hoehennebel mit Farbe
+  aus der Atmosphaere, volumetrische Wolken, Nachbearbeitung mit fester Belichtung `AEM_Manual`, Bias = -EV100);
+  liest Tageszeit und Wetter aus `FMilScenarioOptions` (je Sekunde geprueft); schreibt Naesse und Nacht in
+  `MPC_MilScene`. Konsole `MilSim.Look.Time/Weather/Reset/Show`.
+- Fotostudio: Karte `L_FM_Studio` mit `AMilStudioActor` (Fahrzeugreihe als Darstellung ohne Simulation, zweite Reihe
+  Modelle, Graukarte 90/18/4 %, Blicke 50/150/300 m, Lichtlagen Mittag/Morgen/Abend/Regen/Nebel/Nacht), Konsole
+  `MilSim.Studio.View/Light`, Kamera `AMilRtsCameraPawn::SetViewAngles`. Lastfall `MilSimPerf.Studio` (mit
+  Rendering) schreibt Bilder und `Saved/Studio/studio.md` und misst die Graukarte im Bild: Mittelgrau am Mittag
+  109/255, Morgen 112-117, Abend 103-106, Regen 109 - einheitlich; Nebel bewusst heller (135-146), Nacht 32.
+- Fahrzeug-Platzhalter werfen jetzt Schatten (`UMilPlaceholderBodyComponent::SetCastShadows`, Soldaten nicht).
+- Offen: Bedeckungsgrad der Wolken wird gerechnet, aber nicht angewendet (das mitgelieferte Wolkenmaterial wurde
+  nicht untersucht - Regen zeigt aufgelockerte Bewoelkung); Nacht ist ein Platzhalter (Mond fest auf 35 Grad,
+  keine Sterne); Fotovorlagen neben dem Bild vergleicht der Benutzer selbst.
+
+**FM-1 Werkstoffsystem.**
+- `M_MilVehicle` (erzeugt von `create_models_content.py`, ein HLSL-Knoten): Anstrich aus Muster und vier Farben
+  (dreiseitig projiziert in Fahrzeugkoordinaten, dreht mit dem Turm), Kantenabrieb (Platzhalter: aus der Lage im
+  Grundkoerper), Staub und Schlamm von unten nach oben, Brand (ausgebrannt statt Toenung), Naesse aus `MPC_MilScene`.
+- Eigene Tarnmuster `Scripts/generate_camo.py` (Flecken, Dreifarb, Digital; je Farbe ein eigenes Rauschfeld,
+  kachelbar, fester Startwert) -> `Data/Art/Camo/*.png` -> `/Game/MilSim/Art/Camo`. Anstrich je Nation in
+  `Data/Real/nations.csv` (`camo_pattern`, `camo_colors`, `camo_scale_cm`) -> `UMilNationDefinition::Camouflage`;
+  allgemeiner Anstrich `UMilSimSettings::DefaultCamouflage`.
+- `MilVehicleLook.h/.cpp` (Kern, rein): Verschmutzung je Untergrund und Fahrt, nasser Boden doppelt, Regen waescht,
+  Strasse und Wasser machen sauber. `UMilVehicleRepresentationSubsystem::UpdateLook` liest Untergrund
+  (`UMilVehicleMovementSubsystem::GetSurface`) und Geschwindigkeit nur und schreibt nur in den Darstellungs-Actor;
+  das Material bekommt einen neuen Wert erst ab 0,01 Aenderung.
+- Test "Verschmutzung steigt mit der Fahrt, Simulation unveraendert": `MilSim.Game.Integration.VehicleLook`
+  (Fahrzeugspeicher vor und nach dem Fortschreiben gleich).
+
+**FM-2 Werkzeugkette.** Blender fehlt (siehe oben); darum:
+- `MilModelCheck.h/.cpp` (Kern, rein): Grundkoerper (Kette, Rad, Hubschrauber; Turm gross/klein/Waffenstation;
+  Sockets `Turret`, `Gun_i`, `Muzzle_i`, `Seat_n`, `Exhaust`, `Hatch_n`, `Rotor`; UVs 1 je Meter) und
+  Einlese-Pruefung (Masse, Ursprung, Sockets je Definition samt Reihenfolge und Richtung Muendung vor Rohransatz,
+  Texeldichte, Nanite, Rueckfall <= 25 000 Dreiecke, <= 2 Werkstoffplaetze, Lizenz).
+- `UMilModelEditorLibrary` (Editor): Grundkoerper als Static Mesh (MeshDescription, Nanite an, Sockets),
+  Vermessung beliebiger Static Meshes.
+- `Scripts/Python/import_vehicle_models.py`: je Zeile in `Data/Art/Vehicles/models.csv` Handmodell
+  (`Data/Art/Vehicles/Source/<id>.fbx`) oder Grundkoerper, Pruefung, Bericht `Saved/Reports/ModelCheck_*.md`,
+  zweite Reihe im Fotostudio. **15 von 15 bestanden.** FBX-Rundlauf (Leopard): Grenzen, Ursprung, Achsen unveraendert;
+  Sockets gehen verloren, weil der FBX-Exporter von Unreal keine schreibt (der Importer liest `SOCKET_`-Knoten, wie
+  Blender sie ausgibt - in `FbxStaticMeshImport.cpp` geprueft).
+- **Modellmasse getrennt von der Simulation:** `length_m/width_m/height_m` in `vehicles.csv` sind leer (die realen
+  Modelle erben die Masse der Vorlage, die Trefferflaechen bestimmen). Die Masse der Modelle stehen in
+  `models.csv`, **ungeprueft aus dem Gedaechtnis**, vor einer Veroeffentlichung zu belegen. Ob sie auch in die
+  Simulation sollen, entscheidet der Benutzer.
+
+**Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
+`import_real_data.py` (Anstriche der Nationen) -> `import_vehicle_models.py`.
 
 ### Block E Realdaten abgeschlossen: E-M4 bis E-M7 (2026-11-12)
 

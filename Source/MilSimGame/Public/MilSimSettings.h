@@ -14,6 +14,8 @@
 #include "MilSupply.h"
 #include "MilFormationLayout.h"
 #include "MilGraphicsSettings.h"
+#include "MilSceneLook.h"
+#include "MilVehicleLook.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -366,6 +368,32 @@ public:
 	// Budget: hoechstens so viele Pflanzen je Gelaendekachel (bei mehr wird abgeschnitten und gemeldet)
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vegetation", meta = (ClampMin = "0"))
 	int32 MaxVegetationPerTile = 20000;
+
+	// Szenenbild (FM-0): Licht, feste Belichtung, Dunst und Farbbild aus Tageszeit und Wetter. Aus = jede Karte
+	// behaelt ihre eigenen Lichter (Zustand vor FM-0).
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|SceneLook")
+	bool bApplySceneLook = true;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|SceneLook")
+	FMilSceneLookParams SceneLook;
+
+	// Werte fuer alle Werkstoffe (Naesse, Sonnenhoehe): Material Parameter Collection, die das Szenenbild fuellt
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|SceneLook")
+	TSoftObjectPtr<class UMaterialParameterCollection> SceneParameters = TSoftObjectPtr<class UMaterialParameterCollection>(
+		FSoftObjectPath(TEXT("/Game/MilSim/Materials/MPC_MilScene.MPC_MilScene")));
+
+	// Werkstoffsystem der Fahrzeuge (FM-1): Vorlagenmaterial mit Anstrich, Abrieb, Schmutz, Naesse und Brand.
+	// Leer = die Fahrzeuge behalten das einfache Platzhaltermaterial (Zustand vor FM-1).
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
+	TSoftObjectPtr<class UMaterialInterface> VehicleMaterial = TSoftObjectPtr<class UMaterialInterface>(
+		FSoftObjectPath(TEXT("/Game/MilSim/Materials/M_MilVehicle.M_MilVehicle")));
+
+	// Anstrich fuer Fahrzeuge ohne Nation (generische Typen) und fuer Nationen ohne eigenen Anstrich
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
+	FMilCamouflage DefaultCamouflage;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
+	FMilVehicleLookParams VehicleLook;
 
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 

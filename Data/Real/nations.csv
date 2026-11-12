@@ -1,4 +1,4 @@
-id,nation,type,designation,year,source,note,short_code,color_primary,color_secondary,language
-DA_Nation_Germany,MilSim.Nation.Germany,,Deutschland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,DEU,#5B6B4E,#D9D4C0,de
-DA_Nation_USA,MilSim.Nation.USA,,Vereinigte Staaten,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,USA,#6E6A4F,#C9B98F,en
-DA_Nation_Russia,MilSim.Nation.Russia,,Russland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,RUS,#4F5B3A,#B8B49A,ru
+id,nation,type,designation,year,source,note,short_code,color_primary,color_secondary,language,camo_pattern,camo_colors,camo_scale_cm
+DA_Nation_Germany,MilSim.Nation.Germany,,Deutschland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,DEU,#5B6B4E,#D9D4C0,de,Dreifarb,#49543A;#5A4632;#262622,450
+DA_Nation_USA,MilSim.Nation.USA,,Vereinigte Staaten,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,USA,#6E6A4F,#C9B98F,en,Flecken,#55593E;#6B5A3E;#3B4530;#22221E,380
+DA_Nation_Russia,MilSim.Nation.Russia,,Russland,2022,eigene Festlegung,Farben frei gewaehlt; keine Hoheitszeichen,RUS,#4F5B3A,#B8B49A,ru,Digital,#4C5636;#8A7F5E;#33382A;#1F1F1B,300

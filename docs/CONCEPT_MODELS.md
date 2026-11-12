@@ -1,6 +1,6 @@
 # Konzept: Fotorealistische Modelle bauen (Kapitel FM)
 
-Stand: 2026-11-12 – **Entwurf, nicht freigegeben.** Baut auf `docs/CONCEPT_CONTENT.md` §5 auf (Austauschpunkt
+Stand: 2026-11-12 – **freigegeben 2026-11-12** (Entscheidungen in §9). Baut auf `docs/CONCEPT_CONTENT.md` §5 auf (Austauschpunkt
 GR-M1, Platzhalter 2.0, Grafik-Lastfall GR-M4, Einstellungen GR-M11, Lizenzregister GR-M12) und auf den
 Entscheidungen vom 2026-11-05: **Stilziel Fotorealismus über lange Zeit**, Herkunft **frei, sonst selbst
 erstellt**, **Veröffentlichung geplant**, Mindestziel mittlere Grafikkarte.
@@ -67,9 +67,13 @@ Stufe Nähe ist ausdrücklich Kür und kann je Modell später folgen.
 nur für kleine Ausrüstungsteile und nur mit geklärter Lizenz. Für Wannen und Türme reicht sie heute nicht, und die
 Rechte an solchen Ergebnissen sind ungeklärt.
 
-**Blender 4.2 ist installiert.** Skripte laufen unbeaufsichtigt (`blender --background --python ...`). Damit kann
-ich Grundkörper erzeugen, Teile aus dem Baukasten einsetzen, Sockets setzen, Ausgaben backen und exportieren. Die
-Formarbeit, also Kanten, Schrägen und das Aussehen der einzelnen Typen, bleibt Handarbeit.
+**Berichtigung 2026-11-12:** Blender ist auf diesem Rechner **nicht** lauffähig installiert. Unter
+`C:\Program Files\Blender Foundation\Blender 4.2` liegen nur Reste (`python`, `scripts`), ein `blender.exe` gibt es
+weder dort noch auf den Laufwerken oder in der Registry. Die frühere Aussage „Blender 4.2 ist installiert“ beruhte
+nur auf dem Ordnernamen. Darum entstehen die Grundkörper (Weg C) in Unreal selbst (`MilSim::BaseBody`,
+`UMilModelEditorLibrary`, FM-2). Für die Handarbeit (Weg A) braucht der Benutzer ein installiertes Blender; der
+Einleseweg (FBX mit Knoten `SOCKET_<Name>`) und die Prüfung stehen bereit. Die Formarbeit, also Kanten, Schrägen
+und das Aussehen der einzelnen Typen, bleibt Handarbeit.
 
 ### 3.2 Der Teilebaukasten (einmal bauen, überall verwenden)
 
@@ -196,9 +200,18 @@ hebt auch Platzhalter:
 
 | Meilenstein | Inhalt | Nachweis |
 |---|---|---|
-| **FM-0** | **Abnahmekarte und Bildaufbau:** Karte „Fotostudio“ mit fester Kamera in Spielabstand, Tageslicht/Dämmerung/Regen, Fotovorlage daneben; Belichtung, Atmosphäre, Dunst, Farbbild | Bildvergleich, Lastfall Graphics unverändert in Budget |
-| **FM-1** | **Werkstoffsystem** `M_MilVehicle` auf den Platzhaltern: Tarnung je Nation, Abrieb, Schmutz aus dem Untergrund, Nässe, Schaden/Brand | Test „Verschmutzung steigt im Schlamm, Simulation unverändert“; Sichttest |
-| **FM-2** | **Werkzeugkette:** Blender-Skripte (Grundkörper aus CSV-Maßen, Sockets, Backen, Export), Einlese-Prüfung mit Bericht, Socket-Abgleich mit der Definition | Grundkörper aller 15 E-M4-Fahrzeuge erzeugt und geprüft |
+| **FM-0** ✓ | **Abnahmekarte und Bildaufbau:** Karte „Fotostudio“ mit fester Kamera in Spielabstand, Tageslicht/Dämmerung/Regen, Fotovorlage daneben; Belichtung, Atmosphäre, Dunst, Farbbild | Bildvergleich, Lastfall Graphics unverändert in Budget |
+| **FM-1** ✓ | **Werkstoffsystem** `M_MilVehicle` auf den Platzhaltern: Tarnung je Nation, Abrieb, Schmutz aus dem Untergrund, Nässe, Schaden/Brand | Test „Verschmutzung steigt im Schlamm, Simulation unverändert“; Sichttest |
+| **FM-2** ✓ | **Werkzeugkette:** Grundkörper aus Maßen (in Unreal statt Blender, siehe §3.1), Sockets, Einlese-Prüfung mit Bericht, Socket-Abgleich mit der Definition, FBX-Rundlauf | Grundkörper aller 15 E-M4-Fahrzeuge erzeugt und geprüft |
+
+**Umsetzung FM-0 bis FM-2 (2026-11-12):** Einzelheiten in `docs/STATUS.md` (Abschnitt „Kapitel FM“). Abweichungen
+vom Plan:
+- **Kein Backen:** Ohne Blender gibt es keine Krümmungs- und Verdeckungskarten. Der Kantenabrieb der Platzhalter
+  wird aus der Lage im Grundkörper geschätzt; echte Modelle bringen die Karte beim Einlesen mit (FM-3).
+- **Modellmaße getrennt:** Die Maße stehen in `Data/Art/Vehicles/models.csv` statt in `vehicles.csv`, weil
+  diese Spalten in der Simulation die Trefferflächen bestimmen. Sie sind ungeprüft und vor einer Veröffentlichung
+  zu belegen.
+- **Wolkenbedeckung** wird gerechnet, aber noch nicht an die Wolken gegeben.
 | **FM-3** | **Pilotfahrzeug** vollständig (Vorschlag: **GTK Boxer** – Räder statt Ketten, klare Flächen; danach Kampfpanzer) | Aufwand in Stunden festhalten, Messung 500× im Bild, **Entscheidungspunkt** für den Rest |
 | **FM-4** | **Teilebaukasten** Fahrwerk, Aufbau, Bewaffnung, Stauraum | jedes Teil einzeln geprüft (Ursprung, Sockets, Texeldichte) |
 | **FM-5** | **Fahrzeugreihe** nach Familien: Kampfpanzer, Schützenpanzer, Radfahrzeuge, Haubitzen, Hubschrauber | je Familie Sichttest und Messung |
@@ -214,11 +227,12 @@ hebt auch Platzhalter:
 
 ---
 
-## 9. Offene Entscheidungen
+## 9. Entscheidungen (Benutzer, 2026-11-12)
 
-1. **Freigabe des Kapitels** und der Reihenfolge FM-0 → FM-7.
-2. **Wer modelliert?** Du selbst in Blender, ein Mitwirkender, oder zunächst nur FM-0/FM-1/FM-2 (meine Teile) und
-   die Modellfrage später?
-3. **Pilotfahrzeug:** Boxer (einfacher, Räder) oder gleich Leopard 2A7 (Ketten, Turm, mehr Aussage)?
-4. **Fotogrammetrie:** Kommt ein Museumsbesuch infrage (z. B. für Abnutzungs- und Werkstoffvorlagen)?
-5. **Tarnmuster:** einverstanden mit eigenen, nur gattungsähnlichen Mustern statt der Originale?
+1. **Freigabe des Kapitels** und der Reihenfolge FM-0 → FM-7: **freigegeben.**
+2. **Wer modelliert?** **Noch offen.** Bis dahin gilt: zuerst FM-0, FM-1 und FM-2 (ohne fremde Modellarbeit);
+   die Modellfrage wird spätestens vor FM-3 entschieden.
+3. **Pilotfahrzeug:** **GTK Boxer.**
+4. **Fotogrammetrie** (aus vielen Fotos ein 3D-Modell mit echter Oberfläche errechnen): **noch offen**, nach
+   Erläuterung erneut gefragt. Für FM-0 bis FM-2 nicht nötig.
+5. **Tarnmuster:** **eigene, nur gattungsähnliche Muster** – einverstanden.

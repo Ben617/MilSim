@@ -155,6 +155,14 @@ void AMilRtsCameraPawn::SetZoomDistance(float ArmLength)
 	SpringArm->TargetArmLength = TargetArmLength;
 }
 
+void AMilRtsCameraPawn::SetViewAngles(float InYaw, float InPitch)
+{
+	Yaw = FRotator::NormalizeAxis(InYaw);
+	Pitch = FMath::Clamp(InPitch, MinPitch, MaxPitch);
+	SetActorRotation(FRotator(0.f, Yaw, 0.f));
+	SpringArm->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+}
+
 float AMilRtsCameraPawn::GetCurrentArmLength() const
 {
 	return SpringArm->TargetArmLength;

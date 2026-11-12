@@ -32,7 +32,8 @@ REQUIRED = ["id", "nation", "type", "designation", "year", "source", "note"]
 
 # Fachspalten je Gattung (alles andere ist unbekannt und wird gemeldet)
 COLUMNS = {
-    "nations": ["short_code", "color_primary", "color_secondary", "language"],
+    # Anstrich (FM-1): Muster T_Camo_<camo_pattern>, Farben "#hex;#hex;..." (Farbe 0 zuerst), Kachel in cm
+    "nations": ["short_code", "color_primary", "color_secondary", "language", "camo_pattern", "camo_colors", "camo_scale_cm"],
     "ammo": ["caliber_mm", "projectile_g", "muzzle_velocity_mps", "damage", "penetration_mm_rha", "splash_radius_m"],
     "weapons": ["caliber_mm", "projectile_g", "muzzle_velocity_mps", "damage", "penetration_mm_rha", "rate_per_min",
                 "magazine", "reload_s", "effective_range_m", "max_range_m"],
@@ -183,6 +184,22 @@ def apply_nation(asset, row, info):
         if text(row, key):
             asset.set_editor_property(prop, color(text(row, key)))
             info.put(key, text(row, key))
+    if text(row, "camo_colors"):
+        camo = unreal.MilCamouflage()
+        colors = [color(c.strip()) for c in text(row, "camo_colors").split(";") if c.strip()]
+        camo.set_editor_property("colors", colors)
+        if text(row, "camo_pattern"):
+            path = "/Game/MilSim/Art/Camo/T_Camo_" + text(row, "camo_pattern")
+            pattern = eal.load_asset(path) if eal.does_asset_exist(path) else None
+            if pattern is None:
+                info.warn.append("Tarnmuster fehlt ({}; create_models_content.py gelaufen?) - einfarbig".format(path))
+            else:
+                camo.set_editor_property("pattern", pattern)
+        if num(row, "camo_scale_cm") is not None:
+            camo.set_editor_property("scale", num(row, "camo_scale_cm"))
+        asset.set_editor_property("camouflage", camo)
+        info.put("Anstrich", "{} in {} Farben, Kachel {} cm".format(text(row, "camo_pattern") or "einfarbig", len(colors),
+                                                                    text(row, "camo_scale_cm") or "400"))
 
 
 def apply_ammo(asset, row, info):

@@ -63,10 +63,10 @@ bool UMilPlaceholderBodyComponent::Build(UMilVisualSubsystem* Visual, const FGam
 		// Auswahl und Klick-Trace bleibt dort, wo sie vor GR-M3 war - an der Komponente des Actors.
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCanEverAffectNavigation(false);
-		Component->SetCastShadow(false);
+		Component->SetCastShadow(bCastShadows);
 		Component->RegisterComponent();
 
-		if (UMaterialInterface* Material = Visual->GetPlaceholderMaterial())
+		if (UMaterialInterface* Material = MaterialOverride ? MaterialOverride.Get() : Visual->GetPlaceholderMaterial())
 		{
 			Component->SetMaterial(0, Material);
 		}
@@ -199,6 +199,52 @@ void UMilPlaceholderBodyComponent::SetTint(const FLinearColor& Tint)
 	for (int32 g = 0; g < Groups.Num(); ++g)
 	{
 		ApplyGroupColor(g);
+	}
+}
+
+void UMilPlaceholderBodyComponent::SetScalarParameter(FName Name, float Value)
+{
+	for (UMaterialInstanceDynamic* Material : GroupMaterials)
+	{
+		if (Material)
+		{
+			Material->SetScalarParameterValue(Name, Value);
+		}
+	}
+}
+
+void UMilPlaceholderBodyComponent::SetVectorParameter(FName Name, const FLinearColor& Value)
+{
+	for (UMaterialInstanceDynamic* Material : GroupMaterials)
+	{
+		if (Material)
+		{
+			Material->SetVectorParameterValue(Name, Value);
+		}
+	}
+}
+
+void UMilPlaceholderBodyComponent::SetTextureParameter(FName Name, UTexture* Value)
+{
+	for (UMaterialInstanceDynamic* Material : GroupMaterials)
+	{
+		if (Material)
+		{
+			Material->SetTextureParameterValue(Name, Value);
+		}
+	}
+}
+
+void UMilPlaceholderBodyComponent::SetScalarParameterByOwnColor(FName Name, float OwnColorValue, float OtherValue)
+{
+	for (int32 g = 0; g < Groups.Num(); ++g)
+	{
+		if (!GroupMaterials.IsValidIndex(g) || !GroupMaterials[g] || GroupParts[g].IsEmpty())
+		{
+			continue;
+		}
+		const bool bOwn = Parts[GroupParts[g][0]].bUseOwnColor;
+		GroupMaterials[g]->SetScalarParameterValue(Name, bOwn ? OwnColorValue : OtherValue);
 	}
 }
 

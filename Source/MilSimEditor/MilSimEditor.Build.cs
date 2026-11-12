@@ -9,6 +9,7 @@ public class MilSimEditor : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "MilSimCore", "MilSimGame" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "NavigationSystem", "LevelEditor", "EditorScriptingUtilities", "AssetRegistry", "GameplayTags" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "NavigationSystem", "LevelEditor", "EditorScriptingUtilities", "AssetRegistry", "GameplayTags",
+			"MeshDescription", "StaticMeshDescription" });
 	}
 }

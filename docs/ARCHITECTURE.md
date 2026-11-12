@@ -1139,6 +1139,47 @@ auseinanderlaufen. Beim Verpacken wird der Ordner als UFS mitgeliefert (`Directo
 `DefaultGame.ini`) - deshalb ein eigener Ordner statt `Art/`, sonst kaemen Grafik-Assets als lose Dateien mit.
 Quellen der Realdaten stehen getrennt in `Data/Real/SOURCES.md`.
 
+## Szenenbild (Kapitel FM, FM-0)
+
+`MilSim::SceneLook` (`MilSceneLook.h`, Kern, rein) rechnet aus Tageszeit und Wetter (`FMilScenarioOptions`) einen
+`FMilSceneLookState`: Sonnenstand, Licht in Lux (Sonne bzw. Mond), feste Belichtung EV100 aus einer
+Belichtungstabelle nach Sonnenhoehe, Dunst aus der Sichtweite (Koschmieder), Wolken, Naesse, Saettigung,
+Weissabgleich. `UMilSceneLookSubsystem` (Weltsubsystem, Spiel/PIE) stellt dafuer einen eigenen beweglichen Satz
+Engine-Objekte auf und schaltet die Lichter der Karte ab, damit alle Karten gleich aussehen; die Nachbearbeitung
+belichtet fest (`AEM_Manual`, `AutoExposureBias = -EV100`, physikalische Kamera aus - geprueft in
+`PostProcessEyeAdaptation.cpp`, `CalculateManualAutoExposure`). Die Farbe des Hoehennebels kommt allein aus der
+SkyAtmosphere (`r.SupportSkyAtmosphereAffectsHeightFog` ist Standard 1), sonst passte sie nicht zur Belichtung.
+Werte fuer alle Werkstoffe gehen ueber `MPC_MilScene` (Naesse, Nacht), nicht je Objekt. Nur Darstellung: die
+Sichtweite der Einheiten bleibt `MilSim::Perception::DaylightFactor/WeatherFactor`.
+
+Abnahme: `AMilStudioActor` auf `L_FM_Studio` (Reihen, Graukarte, feste Blicke und Lichtlagen); `MilSimPerf.Studio`
+nimmt die Bilder ueber `UGameViewportClient::OnScreenshotCaptured` auf (statt sie die Engine speichern zu lassen),
+misst die Graukarte ueber `ProjectWorldLocationToScreen` und schreibt PNG und Bericht nach `Saved/Studio`.
+
+## Werkstoffsystem der Fahrzeuge (Kapitel FM, FM-1)
+
+Ein Vorlagenmaterial `M_MilVehicle` (Python, ein HLSL-Knoten) fuer alle Fahrzeuge, heute auf den Platzhaltern:
+Lage im Fahrzeug = Weltposition minus Actor-Ursprung, gedreht in die Achsen des Teils (Local->World der
+Einheitsvektoren) - so bleibt der Anstrich am fahrenden Fahrzeug und dreht mit dem Turm, und Wanne, Turm und Rohr
+teilen ein durchgehendes Muster. Anstrich (`FMilCamouflage`: Muster mit Masken R/G/B, vier Farben, Kachel) je
+Nation in `UMilNationDefinition`, sonst `UMilSimSettings::DefaultCamouflage`; `UMilVehicleRepresentationSubsystem::
+ResolveLook` waehlt. Der Platzhalterkoerper reicht Werte an alle Zeichengruppen weiter (`SetScalarParameter`,
+`SetScalarParameterByOwnColor`: die Wanne traegt den Anstrich, das Abzeichen in Fraktionsfarbe nicht).
+Verschmutzung (`MilSim::VehicleLook`, rein) lebt im Darstellungs-Actor; das Subsystem liest Untergrund und
+Geschwindigkeit nur. Zerstoert = Brand 1 im Werkstoff statt Toenung. Ohne Vorlagenmaterial (Einstellung leer)
+bleibt alles wie vor FM-1.
+
+## Werkzeugkette Fahrzeugmodelle (Kapitel FM, FM-2)
+
+`MilSim::BaseBody` und `MilSim::ModelCheck` (`MilModelCheck.h`, Kern, rein, getestet) erzeugen Grundkoerper aus
+Massen und Definition und pruefen jedes Modell gegen §3.4 von `docs/CONCEPT_MODELS.md`. Windungssinn der Dreiecke
+wie `FStaticMeshOperations` (Normale = (P2-P0) x (P1-P0)). `UMilModelEditorLibrary` (Editor) macht daraus ein
+Static Mesh (MeshDescription, Nanite, Sockets) und vermisst beliebige Static Meshes (Grenzen, Sockets, Dreiecke,
+Werkstoffplaetze, Texeldichte aus der Quellgeometrie). `import_vehicle_models.py` fuehrt das je Zeile von
+`Data/Art/Vehicles/models.csv` aus; ein Handmodell unter `Data/Art/Vehicles/Source/<id>.fbx` hat Vorrang vor dem
+Grundkoerper. Der Einleseweg nimmt den klassischen Importer (`FbxFactory`, `TextureFactory`): Interchange greift
+im unbeaufsichtigten Lauf auf den Inhaltsbrowser zu und stuerzt ab (Assertion `CurrentApplication.IsValid()`).
+
 ## Befehlsleisten (2026-11-11)
 
 Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten

@@ -8,6 +8,8 @@
 
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UTexture;
 class UMilVisualSet;
 class UMilVisualSubsystem;
 
@@ -36,6 +38,22 @@ public:
 	// dann bleibt die bisherige Darstellung der aufrufenden Klasse zustaendig (einfacher Platzhalter).
 	bool Build(UMilVisualSubsystem* Visual, const FGameplayTag& Key, const FVector& OverallSize);
 
+	// Schatten werfen (vor Build setzen). Aus fuer die vielen Soldaten (Budget), an fuer Fahrzeuge (FM-0: ohne
+	// Schatten schweben sie ueber dem Boden - im Fotostudio der auffaelligste Fehler).
+	void SetCastShadows(bool bInCastShadows) { bCastShadows = bInCastShadows; }
+
+	// Eigenes Material statt des Platzhaltermaterials (vor Build setzen; FM-1: M_MilVehicle). Es muss wie das
+	// Platzhaltermaterial einen Farbwert "Color" fuehren.
+	void SetMaterialOverride(UMaterialInterface* Material) { MaterialOverride = Material; }
+
+	// Werte an alle Gruppen geben (Werkstoffsystem FM-1: Schmutz, Brand, Anstrich)
+	void SetScalarParameter(FName Name, float Value);
+	void SetVectorParameter(FName Name, const FLinearColor& Value);
+	void SetTextureParameter(FName Name, UTexture* Value);
+	// Wert nur an die Gruppen mit eigener Farbe im Satz (Wanne, Aufbau) bzw. an die uebrigen (Abzeichen in
+	// Fraktionsfarbe). So traegt der Rumpf den Anstrich und das Abzeichen bleibt einfarbig.
+	void SetScalarParameterByOwnColor(FName Name, float OwnColorValue, float OtherValue);
+
 	// true, sobald Build einen zusammengesetzten Koerper erzeugt hat
 	bool IsBuilt() const { return Groups.Num() > 0; }
 
@@ -62,6 +80,8 @@ public:
 
 	// Zahl der Zeichenaufrufe dieses Koerpers (= Zahl der Gruppen). Fuer Tests und Messung.
 	int32 GetDrawGroupCount() const { return Groups.Num(); }
+	// Material einer Zeichengruppe (fuer Tests)
+	UMaterialInstanceDynamic* GetGroupMaterial(int32 Group) const { return GroupMaterials.IsValidIndex(Group) ? GroupMaterials[Group].Get() : nullptr; }
 	int32 GetPartCount() const { return PartCount; }
 
 private:
@@ -88,4 +108,8 @@ private:
 	// alle niedrigeren Gruppen versehentlich "gesetzt" (und damit schwarz).
 	TMap<int32, FLinearColor> ExplicitGroupColors;
 	int32 PartCount = 0;
+	bool bCastShadows = false;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> MaterialOverride;
 };

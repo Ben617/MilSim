@@ -33,6 +33,8 @@ public:
 	float GetCurrentArmLength() const;
 	// Zoomabstand unmittelbar setzen (innerhalb der Grenzen) - fuer Tests und die Grafikmessung (GR-M4)
 	void SetZoomDistance(float ArmLength);
+	// Blickrichtung fest setzen (Fotostudio FM-0): Gierwinkel und Neigung in Grad, Neigung in den Grenzen der Kamera
+	void SetViewAngles(float InYaw, float InPitch);
 
 	// Begehbare Gebaeude (H2-M4): unter diesem Zoomabstand werden Gebaeude nahe dem Fokus aufgeschnitten (0 = aus)
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))

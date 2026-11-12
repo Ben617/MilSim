@@ -4,6 +4,7 @@
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "MilVehicleLook.h"
 #include "MilRealData.generated.h"
 
 class UMilVehicleDefinition;
@@ -78,6 +79,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Nation", meta = (MultiLine = true))
 	FString SourceNote;
+
+	// Anstrich der Fahrzeuge (FM-1): eigenes, nur gattungsaehnliches Muster mit den Farben der Nation
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Nation|Look")
+	FMilCamouflage Camouflage;
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override { return FPrimaryAssetId(PrimaryAssetType, GetFName()); }
 };
