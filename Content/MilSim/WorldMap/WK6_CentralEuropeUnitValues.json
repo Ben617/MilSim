@@ -1,10 +1,11 @@
 {
   "formatVersion": 1,
   "packageId": "unit-values-package:central-europe-pilot",
-  "packageRevision": "wk6-m3-a94e2c781d65",
+  "packageRevision": "wk6-m4-7c04c91e58b2",
   "compatiblePackageRevisions": [
     "wk6-m1-6b13db7343fa",
-    "wk6-m2-53d1c9a6e802"
+    "wk6-m2-53d1c9a6e802",
+    "wk6-m3-a94e2c781d65"
   ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
@@ -31,12 +32,27 @@
   ],
   "idAliases": [],
   "personnelCategoryDefinitions": [
-    { "id": "personnel-category:command", "displayName": "Führung und Stab", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "personnel-category:combat", "displayName": "Kampftruppe", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "personnel-category:combat-support", "displayName": "Kampfunterstützung", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "personnel-category:logistics", "displayName": "Logistik und Instandsetzung", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "personnel-category:medical", "displayName": "Sanität", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "personnel-category:other-support", "displayName": "Sonstige Unterstützung", "sourceId": "source:wk6-fictional-unit-values" }
+    { "id": "personnel-category:command", "displayName": "Führung und Stab", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "CommandAndControl", "valuePerUnit": 2.0, "explanation": "Je 100 einsetzbare Führungs- und Stabskräfte entstehen zwei fiktive Führungspunkte." }
+    ] },
+    { "id": "personnel-category:combat", "displayName": "Kampftruppe", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "DirectFireSoft", "valuePerUnit": 1.0, "explanation": "Je 100 einsetzbare Kampftruppenkräfte entsteht ein fiktiver Punkt gegen weiche Ziele." },
+      { "dimension": "Protection", "valuePerUnit": 0.2, "explanation": "Je 100 einsetzbare Kampftruppenkräfte entstehen 0,2 fiktive Schutzpunkte." }
+    ] },
+    { "id": "personnel-category:combat-support", "displayName": "Kampfunterstützung", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "IndirectFire", "valuePerUnit": 0.6, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,6 fiktive indirekte Feuerpunkte." },
+      { "dimension": "Engineering", "valuePerUnit": 0.4, "explanation": "Je 100 einsetzbare Kampfunterstützungskräfte entstehen 0,4 fiktive Pionierpunkte." }
+    ] },
+    { "id": "personnel-category:logistics", "displayName": "Logistik und Instandsetzung", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "LogisticsSupport", "valuePerUnit": 1.2, "explanation": "Je 100 einsetzbare Logistikkräfte entstehen 1,2 fiktive Unterstützungspunkte." }
+    ] },
+    { "id": "personnel-category:medical", "displayName": "Sanität", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "MedicalSupport", "valuePerUnit": 1.2, "explanation": "Je 100 einsetzbare Sanitätskräfte entstehen 1,2 fiktive Sanitätspunkte." }
+    ] },
+    { "id": "personnel-category:other-support", "displayName": "Sonstige Unterstützung", "sourceId": "source:wk6-fictional-unit-values", "personnelPerContributionUnit": 100, "capabilityContributions": [
+      { "dimension": "Reconnaissance", "valuePerUnit": 0.3, "explanation": "Je 100 einsetzbare sonstige Unterstützungskräfte entstehen 0,3 fiktive Aufklärungspunkte." },
+      { "dimension": "CommandAndControl", "valuePerUnit": 0.3, "explanation": "Je 100 einsetzbare sonstige Unterstützungskräfte entstehen 0,3 fiktive Führungspunkte." }
+    ] }
   ],
   "formationPersonnelSeeds": [
     {
@@ -112,14 +128,30 @@
     { "id": "equipment-category:reconnaissance", "displayName": "Aufklärungssystem", "sourceId": "source:wk6-fictional-unit-values" }
   ],
   "equipmentSystemDefinitions": [
-    { "id": "equipment-system:exercise:blue-tank-a", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 4, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:red-tank-b", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Rot", "variantName": "Variante B", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:blue-ifv-a", "categoryId": "equipment-category:infantry-fighting-vehicle", "displayName": "Übungsschützenpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:artillery-a", "categoryId": "equipment-category:artillery", "displayName": "Übungsartilleriesystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 5, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:engineer-a", "categoryId": "equipment-category:engineering", "displayName": "Übungspionierfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:truck-a", "categoryId": "equipment-category:transport", "displayName": "Übungstransportfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 2, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:air-defense-a", "categoryId": "equipment-category:air-defense", "displayName": "Übungsluftverteidigungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
-    { "id": "equipment-system:exercise:recon-a", "categoryId": "equipment-category:reconnaissance", "displayName": "Übungsaufklärungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" }
+    { "id": "equipment-system:exercise:blue-tank-a", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 4, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Mobility", "valuePerUnit": 0.7, "explanation": "Jedes operative fiktive System trägt 0,7 Mobilitätspunkte bei." }, { "dimension": "DirectFireSoft", "valuePerUnit": 1.0, "explanation": "Jedes operative fiktive System trägt einen Punkt gegen weiche Ziele bei." }, { "dimension": "DirectFireHard", "valuePerUnit": 1.4, "explanation": "Jedes operative fiktive System trägt 1,4 Punkte gegen harte Ziele bei." }, { "dimension": "Protection", "valuePerUnit": 1.2, "explanation": "Jedes operative fiktive System trägt 1,2 Schutzpunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:red-tank-b", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Rot", "variantName": "Variante B", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Mobility", "valuePerUnit": 0.65, "explanation": "Jedes operative fiktive System trägt 0,65 Mobilitätspunkte bei." }, { "dimension": "DirectFireSoft", "valuePerUnit": 0.9, "explanation": "Jedes operative fiktive System trägt 0,9 Punkte gegen weiche Ziele bei." }, { "dimension": "DirectFireHard", "valuePerUnit": 1.3, "explanation": "Jedes operative fiktive System trägt 1,3 Punkte gegen harte Ziele bei." }, { "dimension": "Protection", "valuePerUnit": 1.1, "explanation": "Jedes operative fiktive System trägt 1,1 Schutzpunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:blue-ifv-a", "categoryId": "equipment-category:infantry-fighting-vehicle", "displayName": "Übungsschützenpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Mobility", "valuePerUnit": 0.8, "explanation": "Jedes operative fiktive System trägt 0,8 Mobilitätspunkte bei." }, { "dimension": "DirectFireSoft", "valuePerUnit": 1.0, "explanation": "Jedes operative fiktive System trägt einen Punkt gegen weiche Ziele bei." }, { "dimension": "DirectFireHard", "valuePerUnit": 0.7, "explanation": "Jedes operative fiktive System trägt 0,7 Punkte gegen harte Ziele bei." }, { "dimension": "Protection", "valuePerUnit": 0.65, "explanation": "Jedes operative fiktive System trägt 0,65 Schutzpunkte bei." }, { "dimension": "Reconnaissance", "valuePerUnit": 0.15, "explanation": "Jedes operative fiktive System trägt 0,15 Aufklärungspunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:artillery-a", "categoryId": "equipment-category:artillery", "displayName": "Übungsartilleriesystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 5, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "IndirectFire", "valuePerUnit": 1.5, "explanation": "Jedes operative fiktive System trägt 1,5 indirekte Feuerpunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:engineer-a", "categoryId": "equipment-category:engineering", "displayName": "Übungspionierfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Mobility", "valuePerUnit": 0.2, "explanation": "Jedes operative fiktive System trägt 0,2 Mobilitätspunkte bei." }, { "dimension": "Engineering", "valuePerUnit": 1.4, "explanation": "Jedes operative fiktive System trägt 1,4 Pionierpunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:truck-a", "categoryId": "equipment-category:transport", "displayName": "Übungstransportfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 2, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Mobility", "valuePerUnit": 0.15, "explanation": "Jedes operative fiktive System trägt 0,15 Mobilitätspunkte bei." }, { "dimension": "LogisticsSupport", "valuePerUnit": 0.6, "explanation": "Jedes operative fiktive System trägt 0,6 Logistikpunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:air-defense-a", "categoryId": "equipment-category:air-defense", "displayName": "Übungsluftverteidigungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Reconnaissance", "valuePerUnit": 0.2, "explanation": "Jedes operative fiktive System trägt 0,2 Aufklärungspunkte bei." }, { "dimension": "AirDefense", "valuePerUnit": 1.5, "explanation": "Jedes operative fiktive System trägt 1,5 Luftverteidigungspunkte bei." }
+    ] },
+    { "id": "equipment-system:exercise:recon-a", "categoryId": "equipment-category:reconnaissance", "displayName": "Übungsaufklärungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values", "capabilityContributions": [
+      { "dimension": "Reconnaissance", "valuePerUnit": 1.3, "explanation": "Jedes operative fiktive System trägt 1,3 Aufklärungspunkte bei." }, { "dimension": "CommandAndControl", "valuePerUnit": 0.25, "explanation": "Jedes operative fiktive System trägt 0,25 Führungspunkte bei." }
+    ] }
   ],
   "formationEquipmentSeeds": [
     {

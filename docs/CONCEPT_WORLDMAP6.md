@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-12. Status: **WK6-M1 bis WK6-M3 umgesetzt; als Nächstes WK6-M4**. Grundlage sind die
+Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M4 umgesetzt; als Nächstes WK6-M5**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -480,3 +480,19 @@ den Systemvarianten abgeleitet und besitzt keinen zweiten Bestand. Die M1-/M2-Pa
 auf M3 angehoben. Build, 3/3 WK6-, 51/51 Weltkarten- und 331/331 reguläre Tests sind grün; 236 erwartete
 Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Als Nächstes folgt WK6-M4 „Abgeleitete
 militärische Fähigkeiten“.
+
+### 22.4 WK6-M4 – Abgeleitete militärische Fähigkeiten
+
+Umgesetzt am 2026-11-13. Elf fest geordnete Dimensionen bilden Mobilität, direkte Wirkung gegen weiche und
+harte Ziele, indirektes Feuer, Schutz, Aufklärung, Luftverteidigung, Pionier-, Logistik-, Sanitäts- und
+Führungsunterstützung ab. Die fiktiven Personal- und Systemdefinitionen tragen dokumentierte Beiträge; die
+Ableitung verwendet ausschließlich einsetzbares Personal und operative Systeme.
+
+`DeriveCapabilities` erzeugt daraus einen auf 0 bis 100 begrenzten Vektor und eine stabile Liste aller
+Einzelfaktoren mit Menge, Wert je Einheit, Beitrag und Erklärung. Rohwert und Begrenzung bleiben sichtbar.
+Gleicher Zustand ergibt dieselben Dimensionen, Werte und Faktor-IDs. Unbekannte Eingaben liefern ein als
+unvollständig markiertes Ergebnis und werden nicht als Null gewertet. Der Vektor ist rein abgeleitet und wird
+nicht als zweite Wahrheit in der Session gespeichert. Die M1-/M2-/M3-Paketrevisionen werden kompatibel auf M4
+angehoben. Build, 4/4 WK6-, 52/52 Weltkarten- und 332/332 reguläre Tests sind grün; 237 erwartete
+Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Als Nächstes folgt WK6-M5 „Ausbildung,
+Erfahrung, Moral und Bereitschaft“.

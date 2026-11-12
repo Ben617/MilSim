@@ -46,6 +46,15 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** keine `.uasset`- oder `.umap`-Datei betroffen. Das aktualisierte WK6-JSON-Paket, die neuen
   Ausrüstungsstrukturen und die Paketrevision M3 müssen gemeinsam übernommen werden.
 
+## 2026-11-13 – WK6-M4, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Fähigkeitsdimensionen, deklarative Beitragsprofile, transiente Ableitung, Tests und
+  Dokumentation wurden ausschließlich in C++/JSON/Markdown ergänzt.
+- **Merge-Hinweis:** WK6-JSON, `MilStrategicCapabilities.cpp`, öffentliche Ergebnistypen, Paketvalidierung und
+  M4-Test gemeinsam übernehmen. Den Fähigkeitsvektor nicht als zweite Wahrheit in die Session aufnehmen;
+  unbekannte Fakten bleiben unvollständig statt null. Keine `.uasset`- oder `.umap`-Datei auswählen.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

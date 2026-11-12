@@ -21,6 +21,32 @@ struct MILSIMWORLDMAP_API FMilStrategicFactMetadata
 	bool Validate(const TSet<FName>& SourceIds, FString* OutError = nullptr) const;
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicCapabilityDimension : uint8
+{
+	Mobility,
+	DirectFireSoft,
+	DirectFireHard,
+	IndirectFire,
+	Protection,
+	Reconnaissance,
+	AirDefense,
+	Engineering,
+	LogisticsSupport,
+	MedicalSupport,
+	CommandAndControl
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapabilityContribution
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicCapabilityDimension Dimension = EMilStrategicCapabilityDimension::Mobility;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double ValuePerUnit = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Explanation;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategoryDefinition
 {
@@ -29,6 +55,8 @@ struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategoryDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 PersonnelPerContributionUnit = 100;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityContribution> CapabilityContributions;
 };
 
 USTRUCT(BlueprintType)
@@ -81,6 +109,7 @@ struct MILSIMWORLDMAP_API FMilStrategicEquipmentSystemDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 CrewRequired = 0;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityContribution> CapabilityContributions;
 };
 
 USTRUCT(BlueprintType)

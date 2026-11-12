@@ -9,6 +9,24 @@ namespace
 	{
 		return !Id.IsNone() && Id.ToString().Contains(TEXT(":"));
 	}
+
+	bool HasValidCapabilityContributions(
+		const TArray<FMilStrategicCapabilityContribution>& Contributions)
+	{
+		if (Contributions.IsEmpty()) return false;
+		TSet<EMilStrategicCapabilityDimension> Dimensions;
+		for (const FMilStrategicCapabilityContribution& Contribution : Contributions)
+		{
+			if (Dimensions.Contains(Contribution.Dimension)
+				|| !FMath::IsFinite(Contribution.ValuePerUnit) || Contribution.ValuePerUnit < 0.0
+				|| Contribution.Explanation.TrimStartAndEnd().IsEmpty())
+			{
+				return false;
+			}
+			Dimensions.Add(Contribution.Dimension);
+		}
+		return true;
+	}
 }
 
 bool FMilStrategicFactMetadata::Validate(const TSet<FName>& SourceIds, FString* OutError) const
@@ -137,7 +155,9 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	for (const FMilStrategicPersonnelCategoryDefinition& Category : PersonnelCategoryDefinitions)
 	{
 		if (!HasStableUnitValuesId(Category.Id) || CategoryIds.Contains(Category.Id)
-			|| Category.DisplayName.IsEmpty() || !SourceIds.Contains(Category.SourceId))
+			|| Category.DisplayName.IsEmpty() || !SourceIds.Contains(Category.SourceId)
+			|| Category.PersonnelPerContributionUnit <= 0
+			|| !HasValidCapabilityContributions(Category.CapabilityContributions))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Personalkategorie: %s"),
 				*Category.Id.ToString()));
@@ -203,7 +223,8 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 			|| !EquipmentCategoryIds.Contains(System.CategoryId) || System.DisplayName.IsEmpty()
 			|| System.VariantName.IsEmpty() || !Resource
 			|| (Resource && Resource->Category != EMilStrategicResourceCategory::Equipment)
-			|| System.CrewRequired <= 0 || !SourceIds.Contains(System.SourceId))
+			|| System.CrewRequired <= 0 || !SourceIds.Contains(System.SourceId)
+			|| !HasValidCapabilityContributions(System.CapabilityContributions))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Ausruestungsvariante: %s"),
 				*System.Id.ToString()));

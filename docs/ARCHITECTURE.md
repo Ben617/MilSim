@@ -268,6 +268,14 @@ append-only Kette. `InitializeEquipmentFromPackage` materialisiert nur ausdrück
 `FMilStrategicEquipmentState`-Kategorieansicht wird daraus abgeleitet und ist kein zweiter Bestand. M1- und
 M2-Paketrevision sind explizit mit M3 kompatibel.
 
+WK6-M4: `FMilStrategicCapabilityContribution` liegt ausschließlich in den statischen Personal- und
+Systemdefinitionen. `FMilWorldMapSession::DeriveCapabilities` liest den revisionierten Istzustand und erzeugt
+einen transienten `FMilStrategicCapabilityResult`: elf fest geordnete, auf 0–100 begrenzte Dimensionen plus
+stabil sortierte Erklärfaktoren. Personal zählt als einsetzbare Kräfte je dokumentierter Bezugsgröße,
+Ausrüstung ausschließlich als operative Systeme. Unbekannte Eingaben setzen `bComplete=false` und erzeugen
+keinen Nullbeitrag. Rohwert und Begrenzungsstatus bleiben sichtbar. Das Ergebnis ist weder `SaveGame`-Zustand
+noch Bestandteil der Session-Serialisierung; M1 bis M3 bleiben als kompatible Paketrevisionen ladbar.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

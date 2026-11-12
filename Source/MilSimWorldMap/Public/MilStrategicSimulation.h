@@ -143,6 +143,50 @@ struct MILSIMWORLDMAP_API FMilStrategicEquipmentChange
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
+UENUM(BlueprintType)
+enum class EMilStrategicCapabilitySourceKind : uint8
+{
+	Personnel,
+	Equipment
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapabilityValue
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") EMilStrategicCapabilityDimension Dimension = EMilStrategicCapabilityDimension::Mobility;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double RawValue = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Value = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bClamped = false;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapabilityFactor
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") EMilStrategicCapabilitySourceKind SourceKind = EMilStrategicCapabilitySourceKind::Personnel;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName SourceDefinitionId;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") EMilStrategicCapabilityDimension Dimension = EMilStrategicCapabilityDimension::Mobility;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Quantity = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double ValuePerUnit = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") double Contribution = 0.0;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicCapabilityResult
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") bool bComplete = false;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityValue> Values;
+	UPROPERTY(VisibleAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityFactor> Factors;
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 {
@@ -477,6 +521,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilStrategicControlMode RequestingMode, FName FormationId,
 		const FMilStrategicEquipmentSystemState& DesiredState, int32 ExpectedRevision,
 		const FString& Reason, FString* OutError = nullptr);
+	bool DeriveCapabilities(const FMilStrategicUnitValuesPackage& UnitValues, FName FormationId,
+		FMilStrategicCapabilityResult& OutResult, FString* OutError = nullptr) const;
 	FMilStrategicActorState* FindActorState(FName Id);
 	const FMilStrategicActorState* FindActorState(FName Id) const;
 	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);

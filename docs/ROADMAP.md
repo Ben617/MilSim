@@ -327,6 +327,12 @@ Instandsetzung, Teilemangel und Ersatzanforderung ohne Doppelzählung. Änderung
 und aus Seed plus Historie rekonstruierbar; die alte Kategorieansicht wird ausschließlich abgeleitet. Als
 Nächstes folgt WK6-M4 „Abgeleitete militärische Fähigkeiten“.
 
+**Umsetzung 2026-11-13:** WK6-M4 „Abgeleitete militärische Fähigkeiten“ ist abgeschlossen. Elf fest geordnete
+Dimensionen werden deterministisch aus einsetzbarem Personal und operativen Systemen abgeleitet. Jeder Beitrag
+bleibt mit Menge, Profilwert und Erklärung sichtbar; unbekannte Eingaben markieren das Ergebnis unvollständig.
+Der begrenzte Vektor ist transient und wird nicht zusätzlich persistiert. Als Nächstes folgt WK6-M5
+„Ausbildung, Erfahrung, Moral und Bereitschaft“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

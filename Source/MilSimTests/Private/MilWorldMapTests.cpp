@@ -3960,6 +3960,153 @@ bool FMilWorldMapEquipmentSystemsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapCapabilityDerivationTest,
+	"MilSim.WorldMap.WK6.CapabilityDerivation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapCapabilityDerivationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	TestEqual(TEXT("M4 definiert elf feste Faehigkeitsdimensionen"),
+		static_cast<int32>(EMilStrategicCapabilityDimension::CommandAndControl) + 1, 11);
+	const FMilStrategicEquipmentSystemDefinition* TankDefinition =
+		UnitValues.FindEquipmentSystem(TEXT("equipment-system:exercise:blue-tank-a"));
+	TestTrue(TEXT("fiktives System besitzt dokumentierte Beitraege"), TankDefinition
+		&& TankDefinition->CapabilityContributions.Num() == 4
+		&& !TankDefinition->CapabilityContributions[0].Explanation.IsEmpty());
+
+	FMilStrategicUnitValuesPackage BrokenPackage = UnitValues;
+	const FMilStrategicCapabilityContribution DuplicateContribution =
+		BrokenPackage.PersonnelCategoryDefinitions[0].CapabilityContributions[0];
+	BrokenPackage.PersonnelCategoryDefinitions[0].CapabilityContributions.Add(DuplicateContribution);
+	BrokenPackage.EquipmentSystemDefinitions[0].CapabilityContributions[0].ValuePerUnit = -1.0;
+	Errors.Reset();
+	TestFalse(TEXT("doppelte Dimension und negativer Beitrag werden abgelehnt"),
+		BrokenPackage.Validate(Map, Forces, Logistics, Errors));
+	TestTrue(TEXT("M4-Validator sammelt mehrere Profilfehler"), Errors.Num() >= 2);
+
+	FMilWorldMapSession M3Session;
+	if (!M3Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("M3-Ausgangssession fehlt: %s"), *Error));
+		return true;
+	}
+	M3Session.InitializePersonnelFromPackage(UnitValues);
+	M3Session.InitializeEquipmentFromPackage(UnitValues);
+	M3Session.UnitValuesPackageRevision = TEXT("wk6-m3-a94e2c781d65");
+	FString M3Json;
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("WK6-M3-Session wird serialisiert"), M3Session.ToJsonString(M3Json, &Error));
+	TestTrue(FString::Printf(TEXT("kompatible M3-Paketrevision wird auf M4 angehoben: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(M3Json, Map, Forces, Politics,
+			Logistics, UnitValues, Session, &Error));
+	TestEqual(TEXT("M4 bindet die aktuelle Einheitenwerterevision"),
+		Session.UnitValuesPackageRevision, UnitValues.PackageRevision);
+
+	const FName BattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	FMilStrategicCapabilityResult First;
+	FMilStrategicCapabilityResult Second;
+	TestTrue(FString::Printf(TEXT("Faehigkeitsvektor wird abgeleitet: %s"), *Error),
+		Session.DeriveCapabilities(UnitValues, BattalionId, First, &Error));
+	TestTrue(TEXT("Wiederholte Ableitung gelingt"),
+		Session.DeriveCapabilities(UnitValues, BattalionId, Second, &Error));
+	TestTrue(TEXT("vollstaendige Seed-Fakten ergeben vollstaendigen Vektor"), First.bComplete);
+	TestEqual(TEXT("Vektor besitzt feste Reihenfolge mit elf Dimensionen"), First.Values.Num(), 11);
+	TestEqual(TEXT("jede Herleitung bleibt als Einzelfaktor sichtbar"), First.Factors.Num(), 8);
+	TestEqual(TEXT("wiederholte Ableitung besitzt gleiche Faktorzahl"),
+		Second.Factors.Num(), First.Factors.Num());
+	for (int32 Index = 0; Index < First.Values.Num() && Index < Second.Values.Num(); ++Index)
+	{
+		TestEqual(FString::Printf(TEXT("Dimension %d bleibt stabil"), Index),
+			First.Values[Index].Dimension, Second.Values[Index].Dimension);
+		TestEqual(FString::Printf(TEXT("Wert %d bleibt deterministisch"), Index),
+			First.Values[Index].Value, Second.Values[Index].Value);
+	}
+	for (int32 Index = 0; Index < First.Factors.Num() && Index < Second.Factors.Num(); ++Index)
+	{
+		TestEqual(FString::Printf(TEXT("Faktor-ID %d bleibt stabil"), Index),
+			First.Factors[Index].Id, Second.Factors[Index].Id);
+		TestFalse(FString::Printf(TEXT("Faktor %d ist erklaert"), Index),
+			First.Factors[Index].Explanation.IsEmpty());
+	}
+
+	auto ValueFor = [&First](EMilStrategicCapabilityDimension Dimension)
+	{
+		const FMilStrategicCapabilityValue* Value = First.Values.FindByPredicate(
+			[Dimension](const FMilStrategicCapabilityValue& Candidate)
+			{
+				return Candidate.Dimension == Dimension;
+			});
+		return Value ? Value->Value : -1.0;
+	};
+	TestEqual(TEXT("Mobilitaet folgt 36 operativen Systemen"),
+		ValueFor(EMilStrategicCapabilityDimension::Mobility), 25.2);
+	TestEqual(TEXT("Wirkung gegen weiche Ziele kombiniert Personal und Systeme"),
+		ValueFor(EMilStrategicCapabilityDimension::DirectFireSoft), 40.2);
+	TestEqual(TEXT("Wirkung gegen harte Ziele bleibt systembasiert"),
+		ValueFor(EMilStrategicCapabilityDimension::DirectFireHard), 50.4);
+	TestEqual(TEXT("indirektes Feuer folgt einsetzbarer Kampfunterstuetzung"),
+		ValueFor(EMilStrategicCapabilityDimension::IndirectFire), 0.99);
+	TestEqual(TEXT("Schutz kombiniert Personal und Systeme"),
+		ValueFor(EMilStrategicCapabilityDimension::Protection), 44.04);
+	TestEqual(TEXT("Pionierfaehigkeit folgt einsetzbarer Kampfunterstuetzung"),
+		ValueFor(EMilStrategicCapabilityDimension::Engineering), 0.66);
+
+	FMilWorldMapSession Damaged = Session;
+	FMilStrategicEquipmentSystemState* DamagedTank = Damaged.FindEquipmentSystemState(
+		BattalionId, TEXT("equipment-system:exercise:blue-tank-a"));
+	if (DamagedTank)
+	{
+		DamagedTank->Operational -= 1;
+		DamagedTank->Damaged += 1;
+	}
+	FMilStrategicCapabilityResult AfterDamage;
+	TestTrue(TEXT("geanderter operativer Bestand wird neu abgeleitet"),
+		Damaged.DeriveCapabilities(UnitValues, BattalionId, AfterDamage, &Error));
+	TestEqual(TEXT("ein ausgefallenes System senkt Mobilitaet exakt um Profilbeitrag"),
+		AfterDamage.Values[0].Value, 24.5);
+
+	FMilWorldMapSession Unknown = Session;
+	FMilStrategicEquipmentSystemState* UnknownTank = Unknown.FindEquipmentSystemState(
+		BattalionId, TEXT("equipment-system:exercise:blue-tank-a"));
+	if (UnknownTank) UnknownTank->bKnown = false;
+	FMilStrategicCapabilityResult UnknownResult;
+	TestTrue(TEXT("unbekannter Fakt verhindert die Ableitung nicht"),
+		Unknown.DeriveCapabilities(UnitValues, BattalionId, UnknownResult, &Error));
+	TestFalse(TEXT("unbekannter Bestand wird nicht als Null ausgegeben"), UnknownResult.bComplete);
+	TestEqual(TEXT("unbekanntes System erzeugt keine erfundenen Systemfaktoren"),
+		UnknownResult.Factors.Num(), 4);
+
+	FString SessionJson;
+	TestTrue(TEXT("M4-Session wird serialisiert"), Session.ToJsonString(SessionJson, &Error));
+	TestFalse(TEXT("abgeleiteter Vektor wird nicht als zweite Wahrheit persistiert"),
+		SessionJson.Contains(TEXT("capabilityFactors")) || SessionJson.Contains(TEXT("rawValue")));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

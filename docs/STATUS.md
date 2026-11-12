@@ -337,6 +337,15 @@ abgewiesen. Die bisherige Kategorieansicht wird aus den Systemvarianten abgeleit
 Weltkarten- und 331/331 reguläre Tests sind grün; 236 erwartete Warnungen, null Fehler. Keine Binärassets
 geändert. Nächster Schritt: WK6-M4 – Abgeleitete militärische Fähigkeiten.
 
+**WK6-M4 abgeschlossen 2026-11-13 – Abgeleitete militärische Fähigkeiten:** Elf fest geordnete Dimensionen
+werden aus einsetzbarem Personal und operativen Systemen erzeugt. Deklarative fiktive Beitragsprofile ersetzen
+Sonderwerte im Kerncode. Jeder Ergebniswert besitzt stabile Einzelfaktoren mit Menge, Profilwert, Beitrag und
+Erklärung; Rohwert und Begrenzung auf 0–100 bleiben sichtbar. Unbekannte Eingaben werden nicht als Null
+interpretiert, sondern machen das Ergebnis unvollständig. Der Vektor wird nicht im Spielstand dupliziert. Die
+M1-/M2-/M3-Paketrevisionen bleiben kompatibel. Build, 4/4 WK6-, 52/52 Weltkarten- und 332/332 reguläre Tests
+sind grün; 237 erwartete Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Nächster Schritt:
+WK6-M5 – Ausbildung, Erfahrung, Moral und Bereitschaft.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
