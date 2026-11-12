@@ -15,6 +15,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "MilVehicleLook.h"
+#include "MilVehicleModel.h"
+#include "Engine/StaticMeshSocket.h"
 
 namespace
 {
@@ -34,9 +36,10 @@ AMilStudioActor::AMilStudioActor()
 		{ TEXT("Naehe 50 m"), 5000.f, -20.f, 35.f },
 		{ TEXT("Gefecht 150 m"), 15000.f, -30.f, 35.f },
 		{ TEXT("Gefecht 300 m"), 30000.f, -40.f, 35.f },
-		// FM-3: Abnahme des Pilotmodells (erstes Modell der zweiten Reihe) aus der Naehe, vorn und hinten
-		{ TEXT("Modell 12 m vorn"), 1200.f, -12.f, 145.f, 0 },
-		{ TEXT("Modell 12 m hinten"), 1200.f, -12.f, -35.f, 0 },
+		// FM-3: Abnahme des Pilotmodells aus der Naehe - so, wie das Spiel es zeichnet (erstes Fahrzeug der ersten
+		// Reihe: Modell, drehbare Station, Erkennungszeichen), vorn und hinten
+		{ TEXT("Spiel 12 m vorn"), 1200.f, -12.f, 145.f, -1, 0 },
+		{ TEXT("Spiel 12 m hinten"), 1200.f, -12.f, -35.f, -1, 0 },
 	};
 	Lights = {
 		{ TEXT("Mittag"), 12.f, 0.f, 0.f },
@@ -187,6 +190,53 @@ void AMilStudioActor::Build()
 			}
 		}
 		ModelComponents.Add(Model);
+
+		// FM-3: Stationsteile aus dem Modellkatalog in den Drehpunkt-Sockets der Wanne (gleiche Materialinstanz)
+		const UMilVehicleModelCatalog* Catalog = Settings->VehicleModels.IsNull() ? nullptr : Settings->VehicleModels.LoadSynchronous();
+		const FMilVehicleModel* Entry = nullptr;
+		if (Catalog)
+		{
+			for (const TPair<FName, FMilVehicleModel>& Pair : Catalog->Models)
+			{
+				if (Pair.Value.Hull.ToSoftObjectPath() == Models[i].ToSoftObjectPath())
+				{
+					Entry = &Pair.Value;
+					break;
+				}
+			}
+		}
+		for (int32 s = 0; Entry && s < Entry->Stations.Num(); ++s)
+		{
+			UStaticMesh* StationMesh = Entry->Stations[s].LoadSynchronous();
+			const UStaticMeshSocket* Pivot = Mesh->FindSocket(FMilVehicleModel::TurretSocket(s));
+			if (!StationMesh || !Pivot)
+			{
+				continue;
+			}
+			UStaticMeshComponent* Station = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Model%dStation%d"), i, s));
+			Station->SetStaticMesh(StationMesh);
+			Station->SetupAttachment(Model);
+			Station->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Station->SetCanEverAffectNavigation(false);
+			Station->SetRelativeLocation(Pivot->RelativeLocation);
+			Station->RegisterComponent();
+			Station->SetMaterial(0, Model->GetMaterial(0));
+		}
+		// Rotor (Hubschrauber) im Socket "Rotor" - im Studio steht er still
+		if (UStaticMesh* RotorMesh = Entry ? Entry->Rotor.LoadSynchronous() : nullptr)
+		{
+			if (const UStaticMeshSocket* Hub = Mesh->FindSocket(FMilVehicleModel::RotorSocket()))
+			{
+				UStaticMeshComponent* Rotor = NewObject<UStaticMeshComponent>(this, *FString::Printf(TEXT("Model%dRotor"), i));
+				Rotor->SetStaticMesh(RotorMesh);
+				Rotor->SetupAttachment(Model);
+				Rotor->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Rotor->SetCanEverAffectNavigation(false);
+				Rotor->SetRelativeLocation(Hub->RelativeLocation);
+				Rotor->RegisterComponent();
+				Rotor->SetMaterial(0, Model->GetMaterial(0));
+			}
+		}
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Fotostudio: %d Fahrzeuge, %d Modelle, Graukarte, %d Blicke, %d Lichtlagen."), Spawned.Num(), ModelComponents.Num(), Views.Num(), Lights.Num());
 }
@@ -200,8 +250,16 @@ bool AMilStudioActor::ApplyView(int32 Index)
 		return false;
 	}
 	const FMilStudioView& View = Views[Index];
-	Camera->FocusOn(ModelComponents.IsValidIndex(View.Model) && ModelComponents[View.Model]
-		? ModelComponents[View.Model]->GetComponentLocation() : GetFocus());
+	FVector Focus = GetFocus();
+	if (Spawned.IsValidIndex(View.Vehicle) && Spawned[View.Vehicle])
+	{
+		Focus = Spawned[View.Vehicle]->GetActorLocation();
+	}
+	else if (ModelComponents.IsValidIndex(View.Model) && ModelComponents[View.Model])
+	{
+		Focus = ModelComponents[View.Model]->GetComponentLocation();
+	}
+	Camera->FocusOn(Focus);
 	Camera->SetViewAngles(GetActorRotation().Yaw + View.Yaw, View.Pitch);
 	Camera->SetZoomDistance(View.Distance);
 	return true;

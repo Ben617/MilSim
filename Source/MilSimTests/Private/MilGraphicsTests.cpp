@@ -15,6 +15,11 @@
 #include "MilVegetationComponent.h"
 #include "MilWorldDescription.h"
 #include "MilWorldSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleRepresentation.h"
+#include "MilVehicleSubsystem.h"
+#include "GameFramework/HUD.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -369,6 +374,169 @@ bool FMilGraphicsForestTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("%s, %dx%d: %.1f Bilder/s (p99 %.1f); Bild %.2f ms (p95 %.2f), Spiel %.2f, Grafikkarte %.2f ms; %.0f Zeichenaufrufe, %.0f Dreiecke; %d Pflanzen in %d Kacheln, %d Instanzkomponenten"),
 			*Label, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Game.Mean, S.Gpu.Mean,
 			S.DrawCalls.Mean, S.Triangles.Mean, Terrain->Vegetation->NumPlants(), Terrain->Vegetation->NumTiles(), Terrain->Vegetation->NumComponents()));
+		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
+		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
+		Graphics->ResetToDefault();
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// FM-3: 500 Fahrzeuge im Bild - das echte Modell (Boxer, Nanite, 57 000 Dreiecke) gegen den Platzhalter desselben
+// Typs. Fotostudio-Karte (eben, ohne Gelaende und Gefecht), Raster 25 x 20 mit 12 m Abstand, Fahrzeuge stehen.
+// Nah: Spielabstand ueber der Mitte des Rasters; weit: Uebersicht, alle 500 im Bild. Mittlere Grafikstufe.
+// Wie MilSimPerf.Graphics nur Zahlen im Bericht (Saved/Benchmarks/graphics2.csv), kein Budget-Urteil.
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilGraphicsVehiclesTest, "MilSimPerf.GraphicsVehicles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilGraphicsVehiclesTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	for (const TCHAR* Kind : { TEXT("Model"), TEXT("Placeholder"), TEXT("Mixed"), TEXT("MixedPlaceholder") })
+	{
+		for (const TCHAR* View : { TEXT("Near"), TEXT("Wide") })
+		{
+			OutBeautifiedNames.Add(FString::Printf(TEXT("Vehicles_500_%s_%s"), Kind, View));
+			OutTestCommands.Add(FString::Printf(TEXT("%s %s"), Kind, View));
+		}
+	}
+}
+
+bool FMilGraphicsVehiclesTest::RunTest(const FString& Parameters)
+{
+	TArray<FString> Args;
+	Parameters.ParseIntoArrayWS(Args);
+	if (!TestTrue(TEXT("Parameter gueltig"), Args.Num() == 2))
+	{
+		return false;
+	}
+	// Mixed: alle 15 realen Typen reihum (FM-5); *Placeholder: dieselbe Aufstellung ohne Modelle
+	const bool bModel = !Args[0].EndsWith(TEXT("Placeholder"));
+	const bool bMixed = Args[0].StartsWith(TEXT("Mixed"));
+	const bool bWide = Args[1] == TEXT("Wide");
+	if (!UMilGraphicsProbeSubsystem::CanMeasure())
+	{
+		AddInfo(TEXT("uebersprungen: ohne Rendering (-NullRHI) gibt es nichts zu messen - Aufruf ueber Scripts/run_gfx.sh"));
+		return true;
+	}
+	if (!TestTrue(TEXT("Fotostudio geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_FM_Studio"))))
+	{
+		return false;
+	}
+	struct FState
+	{
+		int32 Phase = 0;
+		double Since = 0.0;
+	};
+	const TSharedRef<FState> State = MakeShared<FState>();
+	const FString Label = FString::Printf(TEXT("%s_500_%s_%s"), bMixed ? TEXT("Mixed") : TEXT("Boxer"),
+		bMixed ? (bModel ? TEXT("Model") : TEXT("Placeholder")) : *Args[0], *Args[1]);
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, bModel, bMixed, bWide, Label]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilGraphicsProbeSubsystem* Probe = World ? World->GetSubsystem<UMilGraphicsProbeSubsystem>() : nullptr;
+		UMilSimulationSubsystem* Simulation = World ? World->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
+		UMilVehicleSubsystem* Vehicles = World ? World->GetSubsystem<UMilVehicleSubsystem>() : nullptr;
+		UMilVehicleRepresentationSubsystem* Representation = World ? World->GetSubsystem<UMilVehicleRepresentationSubsystem>() : nullptr;
+		APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		AMilRtsCameraPawn* Camera = Controller ? Cast<AMilRtsCameraPawn>(Controller->GetPawn()) : nullptr;
+		UMilGraphicsSubsystem* Graphics = World && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UMilGraphicsSubsystem>() : nullptr;
+		if (!Probe || !Simulation || !Vehicles || !Representation || !Camera || !Graphics)
+		{
+			return false;
+		}
+		const double Now = FPlatformTime::Seconds();
+		switch (State->Phase)
+		{
+		case 0:
+		{
+			GEngine->Exec(World, TEXT("t.IdleWhenNotForeground 0"));
+			if (AHUD* Hud = Controller->GetHUD())
+			{
+				Hud->bShowHUD = false;
+			}
+			if (!TestTrue(TEXT("Grafikstufe 1 vorhanden"), Graphics->ApplyPreset(1)))
+			{
+				return true;
+			}
+			static const TCHAR* const Types[] = { TEXT("Vehicles/DA_Vehicle_DEU_Boxer"), TEXT("Vehicles/DA_Vehicle_DEU_Leopard2A7"), TEXT("Vehicles/DA_Vehicle_USA_M1A2SEPv3"), TEXT("Vehicles/DA_Vehicle_RUS_T72B3M"),
+				TEXT("Vehicles/DA_Vehicle_DEU_Puma"), TEXT("Vehicles/DA_Vehicle_USA_M2A3"), TEXT("Vehicles/DA_Vehicle_RUS_BMP3"), TEXT("Vehicles/DA_Vehicle_USA_M1126"), TEXT("Vehicles/DA_Vehicle_RUS_BTR82A"), TEXT("Vehicles/DA_Vehicle_DEU_PzH2000"),
+				TEXT("Vehicles/DA_Vehicle_USA_M109A7"), TEXT("Vehicles/DA_Vehicle_RUS_2S19M2"), TEXT("Aircraft/DA_Vehicle_DEU_TigerUHT"), TEXT("Aircraft/DA_Vehicle_USA_AH64E"), TEXT("Aircraft/DA_Vehicle_RUS_Ka52") };
+			TArray<const UMilVehicleDefinition*> Definitions;
+			for (int32 t = 0; t < (bMixed ? int32(UE_ARRAY_COUNT(Types)) : 1); ++t)
+			{
+				const FString Path = FString::Printf(TEXT("/Game/MilSim/Data/Real/%s.%s"), Types[t], *FPaths::GetBaseFilename(Types[t]));
+				if (const UMilVehicleDefinition* Definition = LoadObject<UMilVehicleDefinition>(nullptr, *Path))
+				{
+					Definitions.Add(Definition);
+				}
+			}
+			if (!TestEqual(TEXT("Typen geladen"), Definitions.Num(), bMixed ? int32(UE_ARRAY_COUNT(Types)) : 1))
+			{
+				return true;
+			}
+			UMilSimSettings* Settings = GetMutableDefault<UMilSimSettings>();
+			const bool bBefore = Settings->bUseVehicleModels;
+			Settings->bUseVehicleModels = bModel;
+			FMilVehicleSpawnParams Params;
+			int32 Created = 0;
+			int32 WithModel = 0;
+			// Raster hinter dem Studio (die Studioreihen liegen um den Ursprung), Blickrichtung wechselnd
+			const FVector Origin(30000.f, 0.f, 0.f);
+			for (int32 Row = 0; Row < 20; ++Row)
+			{
+				for (int32 Col = 0; Col < 25; ++Col)
+				{
+					Params.Faction = FGameplayTag::RequestGameplayTag(Col % 2 ? TEXT("MilSim.Faction.Red") : TEXT("MilSim.Faction.Blue"));
+					// Gemischt: Raster 16 m (Hubschrauber, Haubitzen mit langem Rohr)
+					const float Pitch = bMixed ? 1600.f : 1200.f;
+					Params.Location = Origin + FVector((Row - 9.5f) * Pitch, (Col - 12.f) * Pitch, 0.f);
+					Params.Yaw = (Row * 25 + Col) * 37.f;
+					const FMilVehicleId Id = Vehicles->CreateVehicle(*Definitions[(Row * 25 + Col) % Definitions.Num()], Params);
+					Created += Id.IsValid() ? 1 : 0;
+				}
+			}
+			Simulation->RunStepsImmediately(1);
+			Settings->bUseVehicleModels = bBefore;
+			for (const FMilVehicleIdentity& Identity : Vehicles->GetStore().GetIdentities())
+			{
+				const AMilVehicleRepresentationActor* Actor = Representation->FindActor(Identity.Id);
+				WithModel += Actor && Actor->UsesModel() ? 1 : 0;
+			}
+			TestEqual(TEXT("500 Boxer erzeugt"), Created, 500);
+			TestEqual(bModel ? TEXT("alle als Modell") : TEXT("alle als Platzhalter"), WithModel, bModel ? 500 : 0);
+			Camera->FocusOn(Origin);
+			Camera->SetViewAngles(35.f, bWide ? -50.f : -30.f);
+			Camera->SetZoomDistance(bWide ? 40000.f : 6000.f);
+			State->Since = Now;
+			State->Phase = 1;
+			return false;
+		}
+		case 1:
+			// Einschwingen: Nanite-Streaming, Shader, Lumen, Schatten
+			if (Now - State->Since < 10.0)
+			{
+				return false;
+			}
+			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
+			{
+				Graphics->ResetToDefault();
+				return true;
+			}
+			State->Phase = 2;
+			return false;
+		default:
+			break;
+		}
+		if (Probe->IsMeasuring())
+		{
+			return false;
+		}
+		const FMilGraphicsSummary& S = Probe->GetSummary();
+		const FMilGraphicsContext& C = Probe->GetContext();
+		AddInfo(FString::Printf(TEXT("%s auf %s, %dx%d: %.1f Bilder/s (p99 %.1f); Bild %.2f ms (p95 %.2f), Spiel %.2f, Render %.2f, Grafikkarte %.2f ms; %.0f Zeichenaufrufe, %.0f Dreiecke; RAM %.0f MB, Texturen %.0f MB"),
+			*Label, *C.Adapter, C.Resolution.X, C.Resolution.Y, S.FpsMean, S.FpsP99, S.Frame.Mean, S.Frame.P95, S.Game.Mean, S.Render.Mean,
+			S.Gpu.Mean, S.DrawCalls.Mean, S.Triangles.Mean, C.UsedPhysicalBytes / 1048576.0, C.TextureBytes / 1048576.0));
 		TestEqual(TEXT("300 Bilder gemessen"), S.Frames, 300);
 		TestTrue(TEXT("Bericht geschrieben"), FPaths::FileExists(Probe->GetReportPath()));
 		Graphics->ResetToDefault();

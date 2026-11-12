@@ -5,7 +5,8 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-2 umgesetzt, FM-3 begonnen**
+**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-5 umgesetzt** (FM-3 bis auf den
+Entscheidungspunkt; alle 15 realen Fahrzeuge als Blender-Modelle im Spiel)
 (Szenenbild mit fester Belichtung, Fotostudio, Werkstoffsystem `M_MilVehicle` mit eigenen Tarnmustern, Grundkoerper
 und Einlese-Pruefung fuer Fahrzeugmodelle; **Pilotmodell Boxer per Blender-Skript** bis ins Fotostudio) - Abschnitt
 "Kapitel FM" unten. Davor Block E Realdaten und GR-M12 (Tag `realdata`). **Blender 4.2.23 LTS liegt unter
@@ -205,14 +206,55 @@ Fotogrammetrie). Der Benutzer hat "bis FM-2" freigegeben.
 - Fotostudio: neue Blicke "Modell 12 m vorn/hinten" (`FMilStudioView::Model`); Modelle mit eigener Instanz des
   Fahrzeugmaterials behalten sie (Detailkarte, Abrieb).
 - Aufwand bis zum Studiobild: ca. 0,6 h (Skript und Pruefung, keine Handarbeit).
-- **Offen in FM-3:** Einbau ins Spiel (die Darstellung zeichnet Fahrzeuge noch aus Platzhalterteilen; der Boxer
-  braucht Wanne und Waffenstation als getrennte Teile, damit die Station dreht), Messung 500x im Bild,
-  Entscheidungspunkt. Kleinere Punkte: verdeckte Unterseiten belegen Flaeche der Detailkarte (FM-4), Masse weiter
-  ungeprueft, Sichttest durch den Benutzer.
+- **Einbau ins Spiel:** Blender gibt Wanne (`<id>.fbx`, Socket `Turret` = Drehpunkt) und Waffenstation
+  (`<id>_Station0.fbx`, Ursprung im Drehpunkt, `Gun_0`/`Muzzle_0`) getrennt aus; getrennt wird nach dem Backen, beide
+  teilen Detailkarte und Normalen. `import_vehicle_models.py` prueft Wanne und Stationen zusammen (Grenzen und Sockets
+  um den Drehpunkt versetzt) und schreibt den Modellkatalog `DA_VehicleModels` (`UMilVehicleModelCatalog`,
+  `MilVehicleModel.h`: Definition -> Wanne + Stationen). `AMilVehicleRepresentationActor::BuildModel` zeichnet das
+  Modell statt des Platzhalters (Quader bleibt unsichtbarer Klickkoerper, Station dreht mit `SetStationYaw`,
+  Werkstoff an allen Teilen); **PLATZHALTER-Erkennungszeichen** in Fraktionsfarbe auf dem Heckdach. Einstellung
+  `bUseVehicleModels` (aus = Platzhalter). Test `MilSim.Game.Integration.VehicleModel`.
+- **Messung 500x im Bild** (`MilSimPerf.GraphicsVehicles`, `docs/PERFORMANCE.md`): Modell 110 / 99 Bilder/s
+  (nah / weit), Platzhalter 99 / 84 - das Modell ist billiger (weniger Zeichenaufrufe durch Nanite).
+- Fotostudio: Blicke "Spiel 12 m vorn/hinten" zeigen das erste Fahrzeug der Spielreihe (`FMilStudioView::Vehicle`).
+- **Offen in FM-3:** Entscheidungspunkt des Benutzers (Qualitaet fuer die uebrigen Fahrzeuge). Kleinere Punkte:
+  verdeckte Unterseiten belegen Flaeche der Detailkarte (FM-4), Masse weiter ungeprueft, richtiges Abzeichen statt
+  Platte, Raeder drehen nicht, Sichttest durch den Benutzer.
+
+**FM-4 Teilebaukasten (2026-11-12).** `Scripts/Blender/milkit.py`: Bauwerkzeuge (`Kit` mit konvexen Koerpern,
+Quadern, Zylindern/Kegeln, Profilkoerpern, Zahnscheiben; Bereiche fuer UV-Gewicht und Teil), 27 Teile (Rad,
+Laufrolle, Treibrad, Leitrad, Stuetzrolle, Kette um beliebige Raeder, Seitenschuerze, Gitter, Luken, Winkelspiegel,
+Staukasten, Korb, Leuchten, Haken, Antennenfuss, Nebelwurfanlage, Optikkopf, Rohre mit Waermeschutzhuelle,
+Rauchabsauger und Muendungsbremse, MG, Waffenstation, Rotor, Stummelfluegel) und die gemeinsame Verarbeitung
+`finish` (zusammenfuegen, **verdeckte Flaechen entfernen** - Flaechen, die auf einer Gegenflaeche aufliegen, beim
+Boxer 1 097 -, Dreiecke, UV 0/1, Normalen, Backen, Stationen und Rotor abtrennen, FBX). `build_parts.py` prueft jedes
+Teil einzeln (Bezugspunkt Achse/Unterseite/Ansatz/Drehpunkt auf 1 cm, Sockets, Texeldichte, Flaechen nach aussen):
+**27 von 27 bestanden** (`Saved/Reports/Parts_*.md`, Tafel `Saved/Blender/Parts_tafel.png`). Der Boxer ist auf den
+Baukasten umgestellt (gleiches Ergebnis, 55 364 Dreiecke).
+
+**FM-5 Fahrzeugreihe (2026-11-12).** `Scripts/Blender/build_vehicles.py` baut die uebrigen 14 Fahrzeuge aus dem
+Baukasten, je Familie eine Baufunktion und je Fahrzeug ein Satz Formwerte (`STYLES`): Kettenfahrzeuge (Laufwerk mit
+Kette um Treibrad, Laufrollen, Leitrad und Stuetzrollen; Unter- und Oberwanne; Turm aus Hoehenschichten - Keilturm,
+flacher Kantturm, Gussturm mit Reaktivpanzerung, Kastenturm; Blende, Rohr, Koax-MG, Werfer, Optiken, Luken, Koerbe;
+je Fahrzeug Extras wie Faesser, Bug-Reaktivpanzerung, Heckrampe, Zurrung), Radfahrzeuge (Bootswanne mit Schwallbrett
+bzw. Kantwanne, Turm oder Waffenstation) und Hubschrauber (runder Rumpf aus Ellipsenquerschnitten, Kanzel, Ausleger,
+Leitwerke, Triebwerke, Fahrwerk, Stummelfluegel mit Werfern, Kinnturm bzw. Seitenkanone, Rotor als eigenes Teil;
+Koaxialrotor beim Ka-52). Masse aus `models.csv`, Stationen und Sitze wie die Definitionen. Formen gattungstypisch
+und frei gestaltet. Ketten-/Radfahrzeuge 48 000-59 000 Dreiecke, Hubschrauber ~5 000.
+- **Einlese-Pruefung: 15 von 15 bestanden.** Sie fand zwei echte Fehler (T-72-Faesser ueber das Heck, Radnaben des
+  M1126 zu breit) - behoben.
+- Rotor: `FMilVehicleModel::Rotor` (`<id>_Rotor.fbx`, Socket `Rotor`), dreht in der Darstellung mit 2 U/s
+  (`AMilVehicleRepresentationActor::UpdateRotor`), steht bei Zerstoerung; Test in `MilSim.Game.Integration.VehicleModel`.
+- Messung `MilSimPerf.GraphicsVehicles` um gemischte Faelle erweitert (`Vehicles_500_Mixed_*`): 500 Fahrzeuge aller
+  15 Typen - Modelle 98 / 94 Bilder/s (nah / weit), Platzhalter 88 / 73 (`docs/PERFORMANCE.md`).
+- Aufwand FM-4 und FM-5 zusammen rund 2 h (Skripte, Pruefung, Messung); ein Fahrzeug kostet danach einen Satz
+  Formwerte und ~3 min Rechenzeit.
+- **Offen:** Sichttest und Qualitaetsurteil des Benutzers (Entscheidungspunkt FM-3), Masse belegen, Hubschrauber
+  feiner (Kanzelrahmen, Sensoren), Raeder/Ketten drehen nicht, richtige Abzeichen.
 
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
-Scripts/Blender/build_boxer.py`) -> `import_vehicle_models.py`.
+Scripts/Blender/build_boxer.py`, `build_vehicles.py`, Pruefung `build_parts.py`) -> `import_vehicle_models.py`.
 
 ### Block E Realdaten abgeschlossen: E-M4 bis E-M7 (2026-11-12)
 

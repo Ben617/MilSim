@@ -217,9 +217,9 @@ vom Plan:
   diese Spalten in der Simulation die Trefferflächen bestimmen. Sie sind ungeprüft und vor einer Veröffentlichung
   zu belegen.
 - **Wolkenbedeckung** wird gerechnet, aber noch nicht an die Wolken gegeben.
-| **FM-3** (begonnen) | **Pilotfahrzeug** vollständig (Vorschlag: **GTK Boxer** – Räder statt Ketten, klare Flächen; danach Kampfpanzer) | Aufwand in Stunden festhalten, Messung 500× im Bild, **Entscheidungspunkt** für den Rest |
-| **FM-4** | **Teilebaukasten** Fahrwerk, Aufbau, Bewaffnung, Stauraum | jedes Teil einzeln geprüft (Ursprung, Sockets, Texeldichte) |
-| **FM-5** | **Fahrzeugreihe** nach Familien: Kampfpanzer, Schützenpanzer, Radfahrzeuge, Haubitzen, Hubschrauber | je Familie Sichttest und Messung |
+| **FM-3** (umgesetzt bis auf den Entscheidungspunkt) | **Pilotfahrzeug** vollständig (Vorschlag: **GTK Boxer** – Räder statt Ketten, klare Flächen; danach Kampfpanzer) | Aufwand in Stunden festhalten, Messung 500× im Bild, **Entscheidungspunkt** für den Rest |
+| **FM-4** ✓ | **Teilebaukasten** Fahrwerk, Aufbau, Bewaffnung, Stauraum | jedes Teil einzeln geprüft (Ursprung, Sockets, Texeldichte) |
+| **FM-5** ✓ | **Fahrzeugreihe** nach Familien: Kampfpanzer, Schützenpanzer, Radfahrzeuge, Haubitzen, Hubschrauber | je Familie Sichttest und Messung |
 | **FM-6a** | **Soldat Messmuster:** ein MetaHuman mit Uniform und Waffe in drei Stufen, AnimToTexture für fern | Lastfall 5 000 Soldaten je Grafikstufe; **Entscheidungspunkt** Zahl „nah“ |
 | **FM-6b** | Soldaten je Nation: Grundfiguren, Uniform, Ausrüstung, Waffen, Variation | Sichttest, Messung |
 | **FM-7** | Effekte und Zustände (Niagara: Mündungsfeuer, Einschlag, Staubfahne, Brand; Fahrzeug ausgebrannt) | Stückzahlbudget, Lastfall |

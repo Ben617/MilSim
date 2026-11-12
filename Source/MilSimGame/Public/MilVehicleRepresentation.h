@@ -15,6 +15,9 @@ class UMaterialInstanceDynamic;
 class UMilVehicleDefinition;
 class UMilVehicleSubsystem;
 class UMilPlaceholderBodyComponent;
+class UMilVisualSubsystem;
+class UMilVehicleModelCatalog;
+struct FMilVehicleModel;
 
 // PLATZHALTER-Darstellung eines Fahrzeugs (P5-M2, erweitert in GR-M3): Rumpf und Aufbau als
 // zusammengesetzter Platzhalter aus dem Darstellungssatz MilSim.Visual.Vehicle, je Waffenstation ein
@@ -44,8 +47,22 @@ public:
 	// true, wenn das Vorlagenmaterial M_MilVehicle traegt (sonst einfacher Platzhalter wie vor FM-1)
 	bool UsesLookMaterial() const { return bLookMaterial; }
 	UMilPlaceholderBodyComponent* GetPlaceholderBody() const { return PlaceholderBody; }
+	// FM-3: true, wenn ein echtes Modell (Wanne und Stationen) statt des Platzhalters gezeichnet wird
+	bool UsesModel() const { return ModelHull != nullptr; }
+	UStaticMeshComponent* GetModelHull() const { return ModelHull; }
+	UStaticMeshComponent* GetStationComponent(int32 Station) const { return Turrets.IsValidIndex(Station) ? Turrets[Station].Get() : nullptr; }
+	UStaticMeshComponent* GetRotorComponent() const { return ModelRotor; }
+	// Rotor weiterdrehen (nur Darstellung; steht still, wenn das Fahrzeug zerstoert ist)
+	void UpdateRotor(float DeltaSeconds);
 
 private:
+	// Zusammengesetzter Platzhalter mit Zylinderturm und Rohr je Station (GR-M3)
+	void BuildPlaceholder(UMilVisualSubsystem* Visual, const UMilVehicleDefinition& Definition, const FVector& Size,
+		const FLinearColor& Color, UMaterialInterface* LookMaterial);
+	// Echtes Modell (FM-3): Wanne, je Station ein drehbares Teil im Socket "Turret"/"Turret_<i>"
+	void BuildModel(const FMilVehicleModel& Entry, UStaticMesh* HullMesh, const UMilVehicleDefinition& Definition,
+		UMilVisualSubsystem* Visual);
+	UStaticMeshComponent* AddModelPart(UStaticMesh* Mesh, const TCHAR* Name);
 	void SetLookScalar(FName Name, float Value);
 	void SetLookVector(FName Name, const FLinearColor& Value);
 
@@ -63,6 +80,13 @@ private:
 	// GR-M3: Rumpf und Aufbau als zusammengesetzter Platzhalter; leer, wenn der Satz keine Teile fuehrt
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<UMilPlaceholderBodyComponent> PlaceholderBody;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;
+	// FM-3: Wanne des echten Modells (die Stationsteile stehen in Turrets, Barrels bleibt leer)
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelHull;
+	// FM-3: PLATZHALTER-Erkennungszeichen in Fraktionsfarbe auf dem Dach (das Modell selbst traegt keine Fraktion)
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FactionMarker;
+	// FM-5: Rotor (Hubschrauber), dreht um die Hochachse
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelRotor;
+	float RotorAngle = 0.f;
 	// Farbe der Wanne aus dem Darstellungssatz; der Turm traegt sie, damit er zum Rumpf gehoert und
 	// nicht zur Fraktion (sonst ist das ganze Fahrzeug blau).
 	FLinearColor TurretColor = FLinearColor(0.3f, 0.32f, 0.22f);
@@ -93,11 +117,16 @@ public:
 	// realen Modells, sonst der allgemeine. false = kein Vorlagenmaterial (einfacher Platzhalter).
 	bool ResolveLook(const UMilVehicleDefinition& Definition, UMaterialInterface*& OutMaterial, FMilCamouflage& OutCamouflage);
 
+	// Echtes Modell zur Definition (FM-3) aus dem Katalog der Einstellungen; nullptr = Platzhalter
+	const FMilVehicleModel* ResolveModel(const UMilVehicleDefinition& Definition);
+
 private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> LookMaterial;
 	bool bLookResolved = false;
 	TMap<FGameplayTag, FMilCamouflage> NationCamouflage;
 	bool bNationsLoaded = false;
+	UPROPERTY(Transient) TObjectPtr<UMilVehicleModelCatalog> ModelCatalog;
+	bool bModelsResolved = false;
 
 	void HandleVehicleCreated(FMilVehicleId Vehicle);
 	void HandleVehicleRemoved(FMilVehicleId Vehicle);

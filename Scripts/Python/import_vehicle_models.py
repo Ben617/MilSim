@@ -147,8 +147,9 @@ def import_detail_map(model_id):
     return tex
 
 
-def assign_model_materials(mesh, model_id, parent):
-    """Instanz MI_<kurz> mit Detailkarte; Werkstoffplaetze nach Namen: Lack -> Instanz, Glas -> Optik."""
+def assign_model_materials(meshes, model_id, parent):
+    """Instanz MI_<kurz> mit Detailkarte fuer alle Teile eines Modells (Wanne und Stationen teilen sich die Karte);
+    Werkstoffplaetze nach Namen: Lack -> Instanz, Glas -> Optik."""
     name = "MI_" + short(model_id)
     full = "{}/{}".format(MODEL_PATH, name)
     if eal.does_asset_exist(full):
@@ -162,14 +163,87 @@ def assign_model_materials(mesh, model_id, parent):
     mel.update_material_instance(mi)
     eal.save_loaded_asset(mi, only_if_is_dirty=False)
     optic = eal.load_asset(OPTIC)
-    slots = mesh.get_editor_property("static_materials")
     names = []
-    for i, slot in enumerate(slots):
-        slot_name = str(slot.get_editor_property("material_slot_name"))
-        names.append(slot_name)
-        mesh.set_material(i, optic if (optic and slot_name.lower().startswith("glas")) else mi)
-    eal.save_loaded_asset(mesh, only_if_is_dirty=False)
-    return "Werkstoffplaetze {} - Detailkarte {}".format(", ".join(names), "ja" if detail else "nein")
+    for mesh in meshes:
+        slots = mesh.get_editor_property("static_materials")
+        for i, slot in enumerate(slots):
+            slot_name = str(slot.get_editor_property("material_slot_name"))
+            names.append(slot_name)
+            mesh.set_material(i, optic if (optic and slot_name.lower().startswith("glas")) else mi)
+        eal.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return "{} Teile, Werkstoffplaetze {} - Detailkarte {}".format(len(meshes), ", ".join(names), "ja" if detail else "nein")
+
+
+def import_stations(model_id, count):
+    """Stationsteile <id>_Station<i>.fbx (Ursprung im Drehpunkt); Luecken bleiben None."""
+    stations = []
+    for i in range(count):
+        fbx = "{}/{}_Station{}.fbx".format(SOURCE_DIR, model_id, i)
+        stations.append(import_fbx(fbx, MODEL_PATH, "SM_{}_Station{}".format(short(model_id), i)) if os.path.exists(fbx) else None)
+    return stations
+
+
+def turret_socket(i):
+    return "Turret" if i == 0 else "Turret_{}".format(i)
+
+
+def merge_stations(measure, stations, licensed):
+    """Vermessung der Wanne um die Stationen ergaenzen: Grenzen und Sockets, versetzt um den Drehpunkt-Socket.
+    So prueft die Einlese-Pruefung das ganze Fahrzeug, obwohl es in Teilen vorliegt."""
+    sockets = list(measure.get_editor_property("sockets"))
+    pivots = {str(sk.get_editor_property("name")): sk.get_editor_property("location") for sk in sockets}
+    bmin, bmax = measure.get_editor_property("bounds_min"), measure.get_editor_property("bounds_max")
+    tris = measure.get_editor_property("triangles")
+    fallback = measure.get_editor_property("fallback_triangles")
+    missing = []
+    for i, station in enumerate(stations):
+        if station is None:
+            continue
+        pivot = pivots.get(turret_socket(i))
+        if pivot is None:
+            missing.append(turret_socket(i))
+            continue
+        m = lib.inspect_static_mesh(station, licensed)
+        smin = m.get_editor_property("bounds_min") + pivot
+        smax = m.get_editor_property("bounds_max") + pivot
+        bmin = unreal.Vector(min(bmin.x, smin.x), min(bmin.y, smin.y), min(bmin.z, smin.z))
+        bmax = unreal.Vector(max(bmax.x, smax.x), max(bmax.y, smax.y), max(bmax.z, smax.z))
+        for sk in m.get_editor_property("sockets"):
+            moved = unreal.MilModelSocket()
+            moved.set_editor_property("name", sk.get_editor_property("name"))
+            moved.set_editor_property("location", sk.get_editor_property("location") + pivot)
+            sockets.append(moved)
+        tris += m.get_editor_property("triangles")
+        fallback += m.get_editor_property("fallback_triangles")
+    measure.set_editor_property("bounds_min", bmin)
+    measure.set_editor_property("bounds_max", bmax)
+    measure.set_editor_property("sockets", sockets)
+    measure.set_editor_property("triangles", tris)
+    measure.set_editor_property("fallback_triangles", fallback)
+    return measure, missing
+
+
+CATALOG = "/Game/MilSim/Art/Vehicles/DA_VehicleModels"
+
+
+def write_catalog(entries):
+    """Modellkatalog (UMilVehicleModelCatalog) neu fuellen: Definition -> Wanne und Stationen."""
+    catalog = eal.load_asset(CATALOG) if eal.does_asset_exist(CATALOG) else None
+    if catalog is None:
+        factory = unreal.DataAssetFactory()
+        factory.set_editor_property("data_asset_class", unreal.MilVehicleModelCatalog)
+        catalog = tools.create_asset("DA_VehicleModels", CATALOG.rsplit("/", 1)[0], unreal.MilVehicleModelCatalog, factory)
+    models = {}
+    for model_id, hull, stations, rotor in entries:
+        entry = unreal.MilVehicleModel()
+        entry.set_editor_property("hull", hull)
+        entry.set_editor_property("stations", [st for st in stations])
+        if rotor:
+            entry.set_editor_property("rotor", rotor)
+        models[model_id] = entry
+    catalog.set_editor_property("models", models)
+    eal.save_loaded_asset(catalog, only_if_is_dirty=False)
+    log("Modellkatalog: {} Modelle".format(len(models)))
 
 
 def registered(path_text):
@@ -225,6 +299,7 @@ def main():
     problems = []
     passed = 0
     roundtrip = None
+    catalog_entries = []
     for row in rows:
         definition = find_definition(row["id"])
         if definition is None:
@@ -236,16 +311,26 @@ def main():
             origin = "Handmodell (FBX)"
             mesh = import_fbx(fbx, MODEL_PATH, "SM_" + short(row["id"]))
             licensed = registered("Data/Art/Vehicles/Source/{}.fbx".format(row["id"]))
+            stations = import_stations(row["id"], spec.stations) if mesh is not None else []
+            rotor_fbx = "{}/{}_Rotor.fbx".format(SOURCE_DIR, row["id"])
+            rotor = import_fbx(rotor_fbx, MODEL_PATH, "SM_{}_Rotor".format(short(row["id"])))                 if mesh is not None and os.path.exists(rotor_fbx) else None
             if mesh is not None:
-                problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(mesh, row["id"], material)))
+                parts = [mesh] + [st for st in stations if st is not None] + ([rotor] if rotor else [])
+                problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(parts, row["id"], material)))
+                catalog_entries.append((row["id"], mesh, stations, rotor))
         else:
             origin = "Grundkoerper"
+            stations = []
             mesh = lib.build_base_body_asset(spec, "{}/SM_Base_{}".format(BASE_PATH, short(row["id"])), material)
             licensed = True  # eigene Erzeugung aus Skript und Massen
         if mesh is None:
             problems.append("{}: kein Mesh".format(row["id"]))
             continue
         measure = lib.inspect_static_mesh(mesh, licensed)
+        if origin.startswith("Handmodell") and any(st is not None for st in stations):
+            measure, missing = merge_stations(measure, stations, licensed)
+            for name in missing:
+                problems.append("{}: Drehpunkt-Socket {} fehlt in der Wanne".format(row["id"], name))
         result = lib.check_model(measure, spec)
         ok = lib.passed(result)
         passed += 1 if ok else 0
@@ -304,13 +389,14 @@ def main():
         else:
             rt_lines.append("- Rundlauf: Ausgabe als FBX fehlgeschlagen")
 
+    write_catalog(catalog_entries)
     update_studio()
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     report = ["# Fahrzeugmodelle (FM-2) {}".format(stamp), "",
               "{} von {} Modellen bestanden. Masse in cm (L x B x H; Laenge ohne Rohr bzw. Rotor). Simulation = "
               "`Dimensions` der Definition (Trefferflaechen) - nur zum Vergleich, die Pruefung nutzt models.csv.".format(passed, len(rows)), "",
               "| Fahrzeug | Herkunft | Soll | Ist (mit Rohr) | Simulation | Sockets | Dreiecke (Rueckfall) | Texel px/m | Nanite | Ergebnis |",
-              "|---|---|---|---|---|---|---|---|---|---|"] + lines + ["", "## Rundlauf FBX (Weg der Handmodelle)", ""] + (rt_lines or ["- nicht gelaufen"]) + \
+              "|---|---|---|---|---|---|---|---|---|---|"] + lines + ["", "## Rundlauf FBX (Weg der Handmodelle)", ""] + (rt_lines or ["- entfaellt: alle Modelle kommen aus Blender; Einheiten, Achsen und Sockets des Einlesewegs prueft jedes Modell oben"]) + \
              ["", "## Fehler und Hinweise", ""] + (["- " + p for p in problems] or ["- keine"])
     out = "{}/Saved/Reports/ModelCheck_{}.md".format(PROJECT, stamp)
     os.makedirs(os.path.dirname(out), exist_ok=True)

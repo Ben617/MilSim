@@ -31,6 +31,10 @@ struct MILSIMGAME_API FMilStudioView
 	// Nahblick auf ein Modell der zweiten Reihe (Index in Models); -1 = Mitte der Fahrzeugreihe
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
 	int32 Model = -1;
+
+	// Nahblick auf ein Fahrzeug der ersten Reihe (Spieldarstellung, Index in Vehicles); hat Vorrang vor Model
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
+	int32 Vehicle = -1;
 };
 
 // Eine Lichtlage: Tageszeit und Wetter fuer das Szenenbild

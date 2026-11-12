@@ -16,6 +16,8 @@
 #include "MilSimLog.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "Engine/Texture2D.h"
+#include "Engine/StaticMeshSocket.h"
+#include "MilVehicleModel.h"
 
 namespace
 {
@@ -74,6 +76,62 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 	UMilVehicleRepresentationSubsystem* Representation = GetWorld() ? GetWorld()->GetSubsystem<UMilVehicleRepresentationSubsystem>() : nullptr;
 	bLookMaterial = Representation && Representation->ResolveLook(Definition, LookMaterial, Camouflage);
 
+	// FM-3: echtes Modell, wenn der Katalog eines fuehrt (nur mit dem Vorlagenmaterial - das Modell bringt dessen
+	// Instanz mit Detailkarte mit); sonst der zusammengesetzte Platzhalter
+	const FMilVehicleModel* ModelEntry = bLookMaterial && Representation ? Representation->ResolveModel(Definition) : nullptr;
+	UStaticMesh* HullMesh = ModelEntry ? ModelEntry->Hull.LoadSynchronous() : nullptr;
+	UE_CLOG(ModelEntry && !HullMesh, LogMilSimVisual, Warning, TEXT("Fahrzeugmodell laedt nicht (%s) - Platzhalter."), *ModelEntry->Hull.ToString());
+	if (HullMesh)
+	{
+		BuildModel(*ModelEntry, HullMesh, Definition, Visual);
+	}
+	else
+	{
+		BuildPlaceholder(Visual, Definition, Size, Color, LookMaterial);
+	}
+
+	// FM-1: Anstrich, Abrieb, Ausgangsverschmutzung. Die Wanne (Gruppen mit eigener Farbe) traegt den Anstrich, das
+	// Abzeichen in Fraktionsfarbe bleibt einfarbig.
+	if (bLookMaterial)
+	{
+		const FMilVehicleLookParams& Look = GetDefault<UMilSimSettings>()->VehicleLook;
+		const bool bCamo = Camouflage.IsSet();
+		PlaceholderBody->SetScalarParameterByOwnColor(TEXT("CamoAmount"), bCamo ? 1.f : 0.f, 0.f);
+		if (!bCamo)
+		{
+			for (UMaterialInstanceDynamic* Material : PartMaterials)
+			{
+				Material->SetScalarParameterValue(TEXT("CamoAmount"), 0.f);
+			}
+		}
+		for (int32 c = 0; c < 4; ++c)
+		{
+			SetLookVector(*FString::Printf(TEXT("CamoColor%d"), c), MilSim::VehicleLook::CamoColor(Camouflage, c, TurretColor));
+		}
+		SetLookScalar(TEXT("CamoScale"), Camouflage.Scale);
+		if (UTexture2D* Pattern = Camouflage.Pattern.LoadSynchronous())
+		{
+			PlaceholderBody->SetTextureParameter(TEXT("CamoPattern"), Pattern);
+			for (UMaterialInstanceDynamic* Material : PartMaterials)
+			{
+				Material->SetTextureParameterValue(TEXT("CamoPattern"), Pattern);
+			}
+		}
+		SetLookScalar(TEXT("VehicleHeight"), FMath::Max(Size.Z, 100.f));
+		SetLookScalar(TEXT("EdgeWear"), Look.EdgeWear);
+		SetLookVector(TEXT("DirtColor"), Look.DirtColor);
+		SetLookScalar(TEXT("Burn"), 0.f);
+		AppliedDirt = -1.f;
+		SetDirt(Look.StartDirt);
+	}
+#if WITH_EDITOR
+	SetActorLabel(FString::Printf(TEXT("Vehicle_%s"), *VehicleId.ToString()));
+#endif
+}
+
+void AMilVehicleRepresentationActor::BuildPlaceholder(UMilVisualSubsystem* Visual, const UMilVehicleDefinition& Definition,
+	const FVector& Size, const FLinearColor& Color, UMaterialInterface* LookMaterial)
+{
 	// GR-M3: Rumpf und Aufbau aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt. Der Quader in
 	// Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur unsichtbar - Auswahl und
 	// Klick-Trace bleiben damit genau wie vor GR-M3.
@@ -149,44 +207,78 @@ void AMilVehicleRepresentationActor::InitializeRepresentation(FMilVehicleId InVe
 		}
 		Barrels.Add(Barrel);
 	}
+}
 
-	// FM-1: Anstrich, Abrieb, Ausgangsverschmutzung. Die Wanne (Gruppen mit eigener Farbe) traegt den Anstrich, das
-	// Abzeichen in Fraktionsfarbe bleibt einfarbig.
-	if (bLookMaterial)
+UStaticMeshComponent* AMilVehicleRepresentationActor::AddModelPart(UStaticMesh* Mesh, const TCHAR* Name)
+{
+	UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this, Name);
+	Part->SetStaticMesh(Mesh);
+	Part->SetupAttachment(GetRootComponent());
+	// Keine Kollision: Auswahl und Klick-Trace bleiben am unsichtbaren Quader (Body), wie beim Platzhalter
+	Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Part->SetCanEverAffectNavigation(false);
+	Part->SetGenerateOverlapEvents(false);
+	Part->SetCastShadow(true);
+	Part->RegisterComponent();
+	// Werkstoffplatz 0 = Lack (Instanz von M_MilVehicle mit Detailkarte) -> eigene dynamische Instanz fuer Anstrich,
+	// Schmutz und Brand; Platz 1 = Glas bleibt unberuehrt
+	if (UMaterialInstanceDynamic* Material = Part->CreateDynamicMaterialInstance(0))
 	{
-		const FMilVehicleLookParams& Look = GetDefault<UMilSimSettings>()->VehicleLook;
-		const bool bCamo = Camouflage.IsSet();
-		PlaceholderBody->SetScalarParameterByOwnColor(TEXT("CamoAmount"), bCamo ? 1.f : 0.f, 0.f);
-		if (!bCamo)
-		{
-			for (UMaterialInstanceDynamic* Material : PartMaterials)
-			{
-				Material->SetScalarParameterValue(TEXT("CamoAmount"), 0.f);
-			}
-		}
-		for (int32 c = 0; c < 4; ++c)
-		{
-			SetLookVector(*FString::Printf(TEXT("CamoColor%d"), c), MilSim::VehicleLook::CamoColor(Camouflage, c, TurretColor));
-		}
-		SetLookScalar(TEXT("CamoScale"), Camouflage.Scale);
-		if (UTexture2D* Pattern = Camouflage.Pattern.LoadSynchronous())
-		{
-			PlaceholderBody->SetTextureParameter(TEXT("CamoPattern"), Pattern);
-			for (UMaterialInstanceDynamic* Material : PartMaterials)
-			{
-				Material->SetTextureParameterValue(TEXT("CamoPattern"), Pattern);
-			}
-		}
-		SetLookScalar(TEXT("VehicleHeight"), FMath::Max(Size.Z, 100.f));
-		SetLookScalar(TEXT("EdgeWear"), Look.EdgeWear);
-		SetLookVector(TEXT("DirtColor"), Look.DirtColor);
-		SetLookScalar(TEXT("Burn"), 0.f);
-		AppliedDirt = -1.f;
-		SetDirt(Look.StartDirt);
+		Material->SetVectorParameterValue(TEXT("Color"), TurretColor);
+		Material->SetScalarParameterValue(TEXT("CamoAmount"), 1.f);
+		PartMaterials.Add(Material);
 	}
-#if WITH_EDITOR
-	SetActorLabel(FString::Printf(TEXT("Vehicle_%s"), *VehicleId.ToString()));
-#endif
+	return Part;
+}
+
+void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, UStaticMesh* HullMesh, const UMilVehicleDefinition& Definition,
+	UMilVisualSubsystem* Visual)
+{
+	// Der Quader bleibt als Kollisionskoerper (Auswahl), wird aber nicht gezeichnet
+	Body->SetVisibility(false);
+	ModelHull = AddModelPart(HullMesh, TEXT("ModelHull"));
+	for (int32 i = 0; i < Definition.WeaponStations.Num(); ++i)
+	{
+		UStaticMesh* StationMesh = Entry.Stations.IsValidIndex(i) ? Entry.Stations[i].LoadSynchronous() : nullptr;
+		UStaticMeshComponent* Station = nullptr;
+		if (StationMesh)
+		{
+			Station = AddModelPart(StationMesh, *FString::Printf(TEXT("ModelStation%d"), i));
+			const UStaticMeshSocket* Pivot = HullMesh->FindSocket(FMilVehicleModel::TurretSocket(i));
+			UE_CLOG(!Pivot, LogMilSimVisual, Warning, TEXT("Modell %s: Socket %s fehlt - Station %d am Ursprung."),
+				*HullMesh->GetName(), *FMilVehicleModel::TurretSocket(i).ToString(), i);
+			Station->SetRelativeLocation(Pivot ? Pivot->RelativeLocation : FVector::ZeroVector);
+		}
+		Turrets.Add(Station);
+		Barrels.Add(nullptr);
+	}
+	// Rotor (Hubschrauber) im Socket "Rotor"
+	if (UStaticMesh* RotorMesh = Entry.Rotor.LoadSynchronous())
+	{
+		const UStaticMeshSocket* Hub = HullMesh->FindSocket(FMilVehicleModel::RotorSocket());
+		UE_CLOG(!Hub, LogMilSimVisual, Warning, TEXT("Modell %s: Socket Rotor fehlt - Rotor am Ursprung."), *HullMesh->GetName());
+		ModelRotor = AddModelPart(RotorMesh, TEXT("ModelRotor"));
+		ModelRotor->SetRelativeLocation(Hub ? Hub->RelativeLocation : FVector::ZeroVector);
+	}
+	// PLATZHALTER: Erkennungszeichen in Fraktionsfarbe (flache Platte auf dem Heckdach). Ohne Zeichen waeren Freund und
+	// Feind mit echtem Modell nicht zu unterscheiden; ein richtiges Abzeichen (Decal, taktisches Zeichen) folgt.
+	UStaticMesh* Plate = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
+	if (Plate && BodyMaterial)
+	{
+		const FBox Bounds = HullMesh->GetBoundingBox();
+		const UStaticMeshSocket* Pivot = HullMesh->FindSocket(FMilVehicleModel::TurretSocket(0));
+		const float Roof = Pivot ? Pivot->RelativeLocation.Z : Bounds.Max.Z;
+		FactionMarker = NewObject<UStaticMeshComponent>(this, TEXT("FactionMarker"));
+		FactionMarker->SetStaticMesh(Plate);
+		FactionMarker->SetupAttachment(GetRootComponent());
+		FactionMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FactionMarker->SetCanEverAffectNavigation(false);
+		FactionMarker->SetCastShadow(false);
+		FactionMarker->SetRelativeScale3D(FVector(0.7f, 0.7f, 0.03f));
+		FactionMarker->SetRelativeLocation(FVector(Bounds.Min.X * 0.55f, 0.f, Roof + 2.f));
+		FactionMarker->RegisterComponent();
+		FactionMarker->SetMaterial(0, BodyMaterial);
+	}
 }
 
 void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float RelativeYaw)
@@ -204,6 +296,17 @@ void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float Relative
 		Barrels[Station]->SetRelativeLocation(Yaw.RotateVector(FVector(60.f, 0.f, 0.f)) + FVector(0.f, 0.f, Height));
 		Barrels[Station]->SetRelativeRotation(FRotator(-90.f, RelativeYaw, 0.f));
 	}
+}
+
+void AMilVehicleRepresentationActor::UpdateRotor(float DeltaSeconds)
+{
+	if (!ModelRotor || CurrentBurn > 0.5f || DeltaSeconds <= 0.f)
+	{
+		return;
+	}
+	// Zwei Umdrehungen je Sekunde: schnell genug fuer den Eindruck, langsam genug gegen Flimmern bei 60 Bildern/s
+	RotorAngle = FMath::Fmod(RotorAngle + 720.f * DeltaSeconds, 360.f);
+	ModelRotor->SetRelativeRotation(FRotator(0.f, RotorAngle, 0.f));
 }
 
 void AMilVehicleRepresentationActor::SetLookScalar(FName Name, float Value)
@@ -349,6 +452,10 @@ void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 			(*Found)->SetStationYaw(s, Runtime.Stations[s].Yaw);
 		}
 		(*Found)->SetDestroyed(Store.GetStates()[i].bDestroyed);
+		if (const UWorld* World = GetWorld())
+		{
+			(*Found)->UpdateRotor(World->GetDeltaSeconds());
+		}
 	}
 	if (const UWorld* World = GetWorld())
 	{
@@ -420,6 +527,21 @@ bool UMilVehicleRepresentationSubsystem::ResolveLook(const UMilVehicleDefinition
 		}
 	}
 	return true;
+}
+
+const FMilVehicleModel* UMilVehicleRepresentationSubsystem::ResolveModel(const UMilVehicleDefinition& Definition)
+{
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	if (!Settings->bUseVehicleModels)
+	{
+		return nullptr;
+	}
+	if (!bModelsResolved)
+	{
+		bModelsResolved = true;
+		ModelCatalog = Settings->VehicleModels.IsNull() ? nullptr : Settings->VehicleModels.LoadSynchronous();
+	}
+	return ModelCatalog ? ModelCatalog->Find(Definition.GetFName()) : nullptr;
 }
 
 AMilVehicleRepresentationActor* UMilVehicleRepresentationSubsystem::FindActor(FMilVehicleId Vehicle) const

@@ -807,6 +807,37 @@ Wolken, feste Belichtung):
 Unterschiede liegen in der Streuung (weit sogar schneller). Werte wie bei GR-M11 (5000 nah Mittel 57 Bilder/s) -
 "Lastfall Graphics unveraendert im Budget" ist erfuellt. Die Fahrzeuge werfen jetzt Schatten (+5 Zeichenaufrufe).
 
+### Pilotmodell Boxer, 500 im Bild (FM-3, 2026-11-12)
+
+Lastfall `MilSimPerf.GraphicsVehicles` (`sh Scripts/run_gfx.sh "MilSimPerf.GraphicsVehicles." 4`): Fotostudio-Karte,
+500 stehende Boxer im Raster 25 x 20 (12 m), Grafikstufe Mittel, 1914 x ~1000. Modell = Wanne 55 588 + Station
+1 412 Dreiecke (Nanite), Detailkarte 4096; Platzhalter = derselbe Typ mit `bUseVehicleModels` aus.
+
+| Lauf | Bilder/s (p99) | Bild ms (p95) | Spiel ms | Grafikkarte ms | Zeichenaufrufe | Dreiecke |
+|---|---|---|---|---|---|---|
+| Modell nah (6000) | 110,5 | 9,05 (10,07) | 7,20 | 5,15 | 2 214 | 3,66 Mio. |
+| Modell weit (40000, alle 500) | 99,0 | 10,10 (11,52) | 7,20 | 5,85 | 3 235 | 5,17 Mio. |
+| Platzhalter nah | 98,6 | 10,15 (11,66) | 7,62 | 5,23 | 3 570 | 0,32 Mio. |
+| Platzhalter weit | 84,4 | 11,85 (13,16) | 7,71 | 5,75 | 4 836 | 0,38 Mio. |
+
+**Das echte Modell ist billiger als der Platzhalter:** weniger Zeichenaufrufe (Nanite fasst die Wanne zu einem
+Aufruf je Werkstoff zusammen, der Platzhalter braucht Gruppen, Turm und Rohr je Fahrzeug), Grafikkarte gleich
+(5,2 / 5,9 ms), Spiel-Thread etwas kleiner. Speicher: Modell + Karte rund 16 MB auf der Platte, RAM unveraendert
+(~3 GB). Die Bedingung "Messung 500x im Bild" von FM-3 ist erfuellt, mit Reserve bis 60 Bilder/s.
+
+**Gemischter Bestand (FM-5):** 500 Fahrzeuge aller 15 Typen reihum (Raster 16 m), `Vehicles_500_Mixed*`:
+
+| Lauf | Bilder/s | Bild ms (p95) | Spiel ms | Grafikkarte ms | Zeichenaufrufe | Dreiecke | Texturen MB |
+|---|---|---|---|---|---|---|---|
+| Modelle nah | 97,9 | 10,21 (12,63) | 8,88 | 5,00 | 2 023 | 2,55 Mio. | 586 |
+| Modelle weit | 94,1 | 10,62 (12,99) | 7,86 | 5,81 | 3 099 | 3,91 Mio. | 520 |
+| Platzhalter nah | 87,9 | 11,37 (13,15) | 8,33 | 5,36 | 4 057 | 0,37 Mio. | 520 |
+| Platzhalter weit | 73,0 | 13,70 (15,63) | 8,09 | 6,43 | 6 185 | 0,69 Mio. | 520 |
+
+Auch gemischt sind die Modelle billiger. Die 15 Detailkarten (4096, Masken) kosten im nahen Fall ~66 MB
+Texturspeicher (Streaming). Wiederholung der Boxer-Faelle nach dem Umbau (verdeckte Flaechen entfernt): 98 / 87
+Bilder/s Modell gegen 88 / 77 Platzhalter - die Laeufe streuen zwischen Sitzungen um ~10 %, das Verhaeltnis bleibt.
+
 ### Vegetation GR-M5 (2026-11-11)
 
 Lastfall `MilSimPerf.GraphicsForest` (`sh Scripts/run_gfx.sh "MilSimPerf.GraphicsForest." 8`): Talkarte

@@ -1189,6 +1189,20 @@ aus der Datei, **keine erzeugte Lichtkarten-Abwicklung** (sie wuerde UV 1 uebers
 Namen (`Lack` -> `MI_<kurz>` mit `DetailMap`/`UseDetailMap`, `Glas` -> `M_MilOptic`). `FMilModelMeasure::Triangles`
 zaehlt die Quellgeometrie, `FallbackTriangles` das Nanite-Rueckfallmodell.
 
+**Modelle im Spiel (FM-3).** `UMilVehicleModelCatalog` (`MilVehicleModel.h`, Kern) ordnet dem Asset-Namen einer
+Definition Wanne und Stationsteile zu; `UMilSimSettings::VehicleModels` verweist darauf, `bUseVehicleModels` schaltet
+ab. `UMilVehicleRepresentationSubsystem::ResolveModel` liefert den Eintrag (nur mit Vorlagenmaterial).
+`AMilVehicleRepresentationActor` baut dann `BuildModel` statt `BuildPlaceholder`: Wanne und je Station ein Teil im
+Socket `Turret`/`Turret_<i>` (dreht in `SetStationYaw`), jedes Teil mit eigener dynamischer Instanz der Modell-MI
+(`PartMaterials`: Anstrich, Schmutz, Brand wie beim Platzhalter). Der Quader `Body` bleibt unsichtbar als
+Klickkoerper - Auswahl und Trefferbild aendern sich nicht. Modelle sind billiger als die Platzhalter (Nanite).
+
+**Baukasten (FM-4/FM-5).** `Scripts/Blender/milkit.py` ist die einzige Stelle mit Blender-Bauwerkzeugen, Teilen und
+der Verarbeitung (`finish`); `build_boxer.py` und `build_vehicles.py` beschreiben nur noch Fahrzeuge (Familien-
+Baufunktionen + Formwerte), `build_parts.py` prueft jedes Teil einzeln. Teile tragen zwei Flaechenattribute:
+`uv_weight` (Anteil an der Detailkarte) und `part` (0 Wanne, 1 + i Station i, 99 Rotor) - nach dem Backen wird nach
+`part` getrennt, sodass alle Teile eine Detailkarte teilen. Rotoren: `FMilVehicleModel::Rotor` im Socket `Rotor`.
+
 ## Befehlsleisten (2026-11-11)
 
 Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten

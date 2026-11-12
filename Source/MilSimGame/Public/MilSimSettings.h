@@ -395,6 +395,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
 	FMilVehicleLookParams VehicleLook;
 
+	// Echte Fahrzeugmodelle (FM-3): Zuordnung Definition -> Wanne und Stationen. Fehlt der Katalog oder ein Eintrag,
+	// bleibt das Fahrzeug ein Platzhalter.
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
+	TSoftObjectPtr<class UMilVehicleModelCatalog> VehicleModels = TSoftObjectPtr<class UMilVehicleModelCatalog>(
+		FSoftObjectPath(TEXT("/Game/MilSim/Art/Vehicles/DA_VehicleModels.DA_VehicleModels")));
+
+	// Aus = alle Fahrzeuge als Platzhalter (Vergleichsmessung, Rueckfall bei Problemen)
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
+	bool bUseVehicleModels = true;
+
 	FLinearColor GetFactionColor(const FGameplayTag& Faction) const;
 
 	// Belastungstest (P3-M1): Verbandsvorlage, aus der die Szenarien aufgebaut werden

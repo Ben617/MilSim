@@ -14,6 +14,10 @@
 #include "MilVehicleLook.h"
 #include "MilVehicleRepresentation.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVehicleModel.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -160,10 +164,20 @@ bool FMilVehicleLookWorldTest::RunTest(const FString& Parameters)
 		const UMilNationDefinition* const* Germany = Nations.FindByPredicate([&](const UMilNationDefinition* N) { return N && N->Nation == Leopard->Real.Nation; });
 		if (TestNotNull(TEXT("Nation des Leopard"), Germany) && TestTrue(TEXT("Deutschland hat einen Anstrich"), (*Germany)->Camouflage.IsSet()))
 		{
-			bool bFoundCamo = false;
+			// Seit FM-5 ist der Leopard ein echtes Modell: dann traegt die Wanne des Modells den Anstrich, sonst die
+			// Gruppen des Platzhalters
+			TArray<UMaterialInstanceDynamic*> HullMaterials;
+			if (Tank->UsesModel())
+			{
+				HullMaterials.Add(Cast<UMaterialInstanceDynamic>(Tank->GetModelHull()->GetMaterial(0)));
+			}
 			for (int32 g = 0; g < Tank->GetPlaceholderBody()->GetDrawGroupCount(); ++g)
 			{
-				UMaterialInstanceDynamic* Material = Tank->GetPlaceholderBody()->GetGroupMaterial(g);
+				HullMaterials.Add(Tank->GetPlaceholderBody()->GetGroupMaterial(g));
+			}
+			bool bFoundCamo = false;
+			for (UMaterialInstanceDynamic* Material : HullMaterials)
+			{
 				FLinearColor Color0;
 				if (Material && ScalarOf(Material, TEXT("CamoAmount")) > 0.5f
 					&& Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("CamoColor0")), Color0))
@@ -195,9 +209,133 @@ bool FMilVehicleLookWorldTest::RunTest(const FString& Parameters)
 		// Zerstoert: ausgebrannter Werkstoff statt Toenung
 		Tank->SetDestroyed(true);
 		TestEqual(TEXT("zerstoert: Brand 1"), Tank->GetBurn(), 1.f, 1e-6f);
-		TestEqual(TEXT("zerstoert: im Material"), ScalarOf(Tank->GetPlaceholderBody()->GetGroupMaterial(0), TEXT("Burn")), 1.f, 1e-6f);
+		UMaterialInstanceDynamic* BurnMaterial = Tank->UsesModel() ? Cast<UMaterialInstanceDynamic>(Tank->GetModelHull()->GetMaterial(0))
+			: Tank->GetPlaceholderBody()->GetGroupMaterial(0);
+		TestEqual(TEXT("zerstoert: im Material"), ScalarOf(BurnMaterial, TEXT("Burn")), 1.f, 1e-6f);
 		Tank->SetDestroyed(false);
 		TestEqual(TEXT("wieder heil: Brand 0"), Tank->GetBurn(), 0.f, 1e-6f);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// FM-3: Echtes Modell im Spiel. Der Boxer hat einen Eintrag im Modellkatalog: Wanne und drehbare Waffenstation statt
+// Platzhalter, Station im Drehpunkt-Socket, Werkstoff (Detailkarte, Schmutz, Brand) an beiden Teilen. Ohne Modelle
+// (Einstellung aus) bleibt er Platzhalter.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilVehicleModelWorldTest, "MilSim.Game.Integration.VehicleModel",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilVehicleModelWorldTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		UMilSimulationSubsystem* Simulation = World->GetSubsystem<UMilSimulationSubsystem>();
+		UMilVehicleRepresentationSubsystem* Representation = World->GetSubsystem<UMilVehicleRepresentationSubsystem>();
+		const UMilVehicleDefinition* Boxer = LoadObject<UMilVehicleDefinition>(nullptr,
+			TEXT("/Game/MilSim/Data/Real/Vehicles/DA_Vehicle_DEU_Boxer.DA_Vehicle_DEU_Boxer"));
+		if (!TestNotNull(TEXT("Boxer"), Boxer) || !TestNotNull(TEXT("Darstellung"), Representation))
+		{
+			return true;
+		}
+		const FMilVehicleModel* Entry = Representation->ResolveModel(*Boxer);
+		if (!TestNotNull(TEXT("Boxer im Modellkatalog (import_vehicle_models.py gelaufen?)"), Entry))
+		{
+			return true;
+		}
+		FMilVehicleSpawnParams Params;
+		Params.Faction = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		Params.Location = FVector(-5000.f, 3000.f, 0.f);
+		const FMilVehicleId Id = Vehicles->CreateVehicle(*Boxer, Params);
+		Simulation->RunStepsImmediately(1);
+		AMilVehicleRepresentationActor* Actor = Representation->FindActor(Id);
+		if (!TestNotNull(TEXT("Boxer dargestellt"), Actor) || !TestTrue(TEXT("echtes Modell statt Platzhalter"), Actor->UsesModel()))
+		{
+			return true;
+		}
+		UStaticMeshComponent* Hull = Actor->GetModelHull();
+		TestFalse(TEXT("kein zusammengesetzter Platzhalter"), Actor->GetPlaceholderBody()->IsBuilt());
+		TestEqual(TEXT("Wanne ohne Kollision (Auswahl bleibt am Quader)"), Hull->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+		TestTrue(TEXT("Wanne wirft Schatten"), Hull->CastShadow);
+
+		// Station im Drehpunkt-Socket, dreht um die Hochachse ohne zu wandern
+		UStaticMeshComponent* Station = Actor->GetStationComponent(0);
+		const UStaticMeshSocket* Pivot = Hull->GetStaticMesh()->FindSocket(FMilVehicleModel::TurretSocket(0));
+		if (TestNotNull(TEXT("Stationsteil"), Station) && TestNotNull(TEXT("Socket Turret in der Wanne"), Pivot))
+		{
+			TestTrue(TEXT("Station im Drehpunkt"), Station->GetRelativeLocation().Equals(Pivot->RelativeLocation, 0.1));
+			Actor->SetStationYaw(0, 90.f);
+			TestEqual(TEXT("Station dreht"), Station->GetRelativeRotation().Yaw, 90.0, 0.01);
+			TestTrue(TEXT("Station bleibt im Drehpunkt"), Station->GetRelativeLocation().Equals(Pivot->RelativeLocation, 0.1));
+			TestNotNull(TEXT("Muendung am Stationsteil"), Station->GetStaticMesh()->FindSocket(TEXT("Muzzle_0")));
+		}
+
+		// Werkstoff: Instanz mit Detailkarte, Anstrich, Schmutz und Brand an Wanne und Station
+		UMaterialInstanceDynamic* HullMaterial = Cast<UMaterialInstanceDynamic>(Hull->GetMaterial(0));
+		UMaterialInstanceDynamic* StationMaterial = Station ? Cast<UMaterialInstanceDynamic>(Station->GetMaterial(0)) : nullptr;
+		if (TestNotNull(TEXT("Wanne: dynamische Instanz"), HullMaterial) && TestNotNull(TEXT("Station: dynamische Instanz"), StationMaterial))
+		{
+			TestEqual(TEXT("Detailkarte an"), ScalarOf(HullMaterial, TEXT("UseDetailMap")), 1.f, 1e-6f);
+			TestEqual(TEXT("Anstrich an"), ScalarOf(HullMaterial, TEXT("CamoAmount")), 1.f, 1e-6f);
+			Actor->SetDirt(0.8f);
+			TestEqual(TEXT("Schmutz an der Wanne"), ScalarOf(HullMaterial, TEXT("Dirt")), 0.8f, 1e-4f);
+			TestEqual(TEXT("Schmutz an der Station"), ScalarOf(StationMaterial, TEXT("Dirt")), 0.8f, 1e-4f);
+			Actor->SetDestroyed(true);
+			TestEqual(TEXT("Brand an der Wanne"), ScalarOf(HullMaterial, TEXT("Burn")), 1.f, 1e-6f);
+			Actor->SetDestroyed(false);
+		}
+
+		// FM-5: Hubschrauber mit drehendem Rotor in der Nabe; zerstoert steht er still
+		const UMilVehicleDefinition* Apache = LoadObject<UMilVehicleDefinition>(nullptr,
+			TEXT("/Game/MilSim/Data/Real/Aircraft/DA_Vehicle_USA_AH64E.DA_Vehicle_USA_AH64E"));
+		if (TestNotNull(TEXT("AH-64E"), Apache) && Representation->ResolveModel(*Apache))
+		{
+			Params.Location = FVector(-9000.f, 3000.f, 0.f);
+			const FMilVehicleId HeliId = Vehicles->CreateVehicle(*Apache, Params);
+			Simulation->RunStepsImmediately(1);
+			AMilVehicleRepresentationActor* Heli = Representation->FindActor(HeliId);
+			UStaticMeshComponent* Rotor = Heli ? Heli->GetRotorComponent() : nullptr;
+			if (TestNotNull(TEXT("Hubschrauber mit Rotor"), Rotor))
+			{
+				const UStaticMeshSocket* Hub = Heli->GetModelHull()->GetStaticMesh()->FindSocket(FMilVehicleModel::RotorSocket());
+				TestTrue(TEXT("Rotor in der Nabe"), Hub && Rotor->GetRelativeLocation().Equals(Hub->RelativeLocation, 0.1));
+				const double Before = Rotor->GetRelativeRotation().Yaw;
+				Heli->UpdateRotor(0.1f);
+				TestTrue(TEXT("Rotor dreht"), !FMath::IsNearlyEqual(Rotor->GetRelativeRotation().Yaw, Before, 1.0));
+				Heli->SetDestroyed(true);
+				const double Stopped = Rotor->GetRelativeRotation().Yaw;
+				Heli->UpdateRotor(0.1f);
+				TestEqual(TEXT("zerstoert: Rotor steht"), Rotor->GetRelativeRotation().Yaw, Stopped, 1e-6);
+			}
+		}
+
+		// Einstellung aus: derselbe Typ als Platzhalter
+		UMilSimSettings* Settings = GetMutableDefault<UMilSimSettings>();
+		Settings->bUseVehicleModels = false;
+		Params.Location = FVector(-5000.f, 6000.f, 0.f);
+		const FMilVehicleId PlainId = Vehicles->CreateVehicle(*Boxer, Params);
+		Simulation->RunStepsImmediately(1);
+		Settings->bUseVehicleModels = true;
+		AMilVehicleRepresentationActor* Plain = Representation->FindActor(PlainId);
+		if (TestNotNull(TEXT("zweiter Boxer dargestellt"), Plain))
+		{
+			TestFalse(TEXT("Modelle aus: Platzhalter"), Plain->UsesModel());
+			TestTrue(TEXT("Modelle aus: zusammengesetzter Platzhalter"), Plain->GetPlaceholderBody()->IsBuilt());
+		}
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
