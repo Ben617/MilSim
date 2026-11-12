@@ -71,6 +71,38 @@ const FMilStrategicFormationPersonnelSeed* FMilStrategicUnitValuesPackage::FindP
 		});
 }
 
+const FMilStrategicEquipmentCategoryDefinition* FMilStrategicUnitValuesPackage::FindEquipmentCategory(
+	FName Id) const
+{
+	const FName Resolved = ResolveAlias(Id);
+	return EquipmentCategoryDefinitions.FindByPredicate(
+		[Resolved](const FMilStrategicEquipmentCategoryDefinition& Category)
+		{
+			return Category.Id == Resolved;
+		});
+}
+
+const FMilStrategicEquipmentSystemDefinition* FMilStrategicUnitValuesPackage::FindEquipmentSystem(
+	FName Id) const
+{
+	const FName Resolved = ResolveAlias(Id);
+	return EquipmentSystemDefinitions.FindByPredicate(
+		[Resolved](const FMilStrategicEquipmentSystemDefinition& System)
+		{
+			return System.Id == Resolved;
+		});
+}
+
+const FMilStrategicFormationEquipmentSeed* FMilStrategicUnitValuesPackage::FindEquipmentSeed(
+	FName FormationId) const
+{
+	return FormationEquipmentSeeds.FindByPredicate(
+		[FormationId](const FMilStrategicFormationEquipmentSeed& Seed)
+		{
+			return Seed.FormationId == FormationId;
+		});
+}
+
 bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 	TArray<FString>& OutErrors) const
@@ -145,6 +177,72 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 				*Seed.FormationId.ToString()));
 		}
 		SeedFormationIds.Add(Seed.FormationId);
+	}
+
+	TSet<FName> EquipmentCategoryIds;
+	for (const FMilStrategicEquipmentCategoryDefinition& Category : EquipmentCategoryDefinitions)
+	{
+		if (!HasStableUnitValuesId(Category.Id) || CategoryIds.Contains(Category.Id)
+			|| EquipmentCategoryIds.Contains(Category.Id) || Category.DisplayName.IsEmpty()
+			|| !SourceIds.Contains(Category.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Ausruestungskategorie: %s"),
+				*Category.Id.ToString()));
+		}
+		EquipmentCategoryIds.Add(Category.Id);
+	}
+	if (EquipmentCategoryDefinitions.IsEmpty())
+		OutErrors.Add(TEXT("Einheitenwertepaket besitzt keine Ausruestungskategorien"));
+
+	TSet<FName> EquipmentSystemIds;
+	for (const FMilStrategicEquipmentSystemDefinition& System : EquipmentSystemDefinitions)
+	{
+		const FMilStrategicResourceDefinition* Resource = Logistics.FindResource(System.ReplacementResourceId);
+		if (!HasStableUnitValuesId(System.Id) || CategoryIds.Contains(System.Id)
+			|| EquipmentCategoryIds.Contains(System.Id) || EquipmentSystemIds.Contains(System.Id)
+			|| !EquipmentCategoryIds.Contains(System.CategoryId) || System.DisplayName.IsEmpty()
+			|| System.VariantName.IsEmpty() || !Resource
+			|| (Resource && Resource->Category != EMilStrategicResourceCategory::Equipment)
+			|| System.CrewRequired <= 0 || !SourceIds.Contains(System.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Ausruestungsvariante: %s"),
+				*System.Id.ToString()));
+		}
+		EquipmentSystemIds.Add(System.Id);
+	}
+	if (EquipmentSystemDefinitions.IsEmpty())
+		OutErrors.Add(TEXT("Einheitenwertepaket besitzt keine Ausruestungsvarianten"));
+
+	TSet<FName> EquipmentSeedFormationIds;
+	for (const FMilStrategicFormationEquipmentSeed& Seed : FormationEquipmentSeeds)
+	{
+		TSet<FName> SeedSystemIds;
+		bool bSystemsValid = !Seed.Systems.IsEmpty();
+		for (const FMilStrategicEquipmentSystemSeed& System : Seed.Systems)
+		{
+			FString MetadataError;
+			const bool bCountsValid = System.bKnown
+				? System.Authorized >= 0 && System.Present >= 0 && System.Present <= System.Authorized
+					&& System.Operational >= 0 && System.Damaged >= 0 && System.InMaintenance >= 0
+					&& System.AwaitingParts >= 0 && System.ReplacementPending >= 0
+					&& System.Operational + System.Damaged + System.InMaintenance + System.AwaitingParts
+						== System.Present
+				: System.Authorized == 0 && System.Present == 0 && System.Operational == 0
+					&& System.Damaged == 0 && System.InMaintenance == 0 && System.AwaitingParts == 0
+					&& System.ReplacementPending == 0;
+			bSystemsValid &= EquipmentSystemIds.Contains(System.SystemId)
+				&& !SeedSystemIds.Contains(System.SystemId) && bCountsValid
+				&& System.Metadata.bValueKnown == System.bKnown
+				&& System.Metadata.Validate(SourceIds, &MetadataError);
+			SeedSystemIds.Add(System.SystemId);
+		}
+		if (!Forces.FindFormation(Seed.FormationId)
+			|| EquipmentSeedFormationIds.Contains(Seed.FormationId) || !bSystemsValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger oder doppelter Ausruestungs-Seed: %s"),
+				*Seed.FormationId.ToString()));
+		}
+		EquipmentSeedFormationIds.Add(Seed.FormationId);
 	}
 
 	TSet<FName> LegacyIds;

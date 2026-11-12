@@ -260,6 +260,14 @@ und Zählerinvarianten. `BuildPersonnelAggregate` unterscheidet Auswahl und Blat
 effektive Unterstellung und verhindert so die Doppelzählung von Eltern- und Kindverbänden. Format 15 bleibt
 bestehen; die Paketrevision M1 wird explizit auf M2 angehoben.
 
+WK6-M3: `FMilStrategicEquipmentSystemDefinition` trennt datengetriebene Variante und Kategorie von
+`FMilStrategicEquipmentSystemState` in der Session. Der Istbestand ist disjunkt in einsatzbereit, beschädigt, in
+Instandsetzung und auf Teile wartend aufgeteilt; deren Summe muss `Present` entsprechen. Soll und angeforderter
+Ersatz bleiben getrennt. `FMilStrategicEquipmentChange` bildet eine autorisierte, optimistisch revisionierte
+append-only Kette. `InitializeEquipmentFromPackage` materialisiert nur ausdrückliche Seeds; die frühere
+`FMilStrategicEquipmentState`-Kategorieansicht wird daraus abgeleitet und ist kein zweiter Bestand. M1- und
+M2-Paketrevision sind explizit mit M3 kompatibel.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

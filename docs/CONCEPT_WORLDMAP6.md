@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-12. Status: **WK6-M1 und WK6-M2 umgesetzt; als Nächstes WK6-M3**. Grundlage sind die
+Stand: 2026-11-12. Status: **WK6-M1 bis WK6-M3 umgesetzt; als Nächstes WK6-M4**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -376,7 +376,7 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 |---|---|---|
 | **WK6-M1 Datenvertrag und Migration – umgesetzt 2026-11-12** | Einheitenwertepaket, Faktmetadaten, stabile IDs, Paketbindung und Format 15 | synthetisches Minimalpaket; Format 14 migriert verlustfrei; unbekannt bleibt unbekannt |
 | **WK6-M2 Personal und Gliederungswerte – umgesetzt 2026-11-12** | Kategorien, Soll-/Ist-Personal, Verfügbarkeit und korrekte Aggregation | keine negativen Werte oder Doppelzählung; revisionierte Änderungen rekonstruieren den Istzustand |
-| **WK6-M3 Ausrüstung und Waffensysteme** | Kategorien, Varianten, Sollausstattung und operative Zustände | Systembestand bleibt konsistent; unbekannte Variante erzeugt einen Datenfehler |
+| **WK6-M3 Ausrüstung und Waffensysteme – umgesetzt 2026-11-12** | Kategorien, Varianten, Sollausstattung und operative Zustände | Systembestand bleibt konsistent; unbekannte Variante erzeugt einen Datenfehler |
 | **WK6-M4 Abgeleitete militärische Fähigkeiten** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
 | **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
 | **WK6-M6 Logistik- und Verlustkopplung** | atomare Auffüllung, Ersatz, Schaden und Reparatur über WK5-Buchungen | keine Gratisressourcen oder Doppelbuchungen; Storno und Wiederholung sind sicher |
@@ -465,3 +465,18 @@ Roundtrip rekonstruieren den aktuellen Zustand aus Seed und Revisionen. Die Aggr
 Bataillonen. Fehlende Kategorien machen das Ergebnis unvollständig statt null. Die M1-Paketrevision wird
 kompatibel auf M2 angehoben. Build, 2/2 WK6-, 50/50 Weltkarten- und 330/330 reguläre Tests sind grün. Keine
 Binärassets geändert. Als Nächstes folgt WK6-M3 „Ausrüstung und Waffensysteme“.
+
+### 22.3 WK6-M3 – Ausrüstung und Waffensysteme
+
+Umgesetzt am 2026-11-12. Sieben datengetriebene Ausrüstungskategorien und acht ausdrücklich fiktive
+Systemvarianten beschreiben stabile Identität, Variante, optionalen taktischen Verweis, Ersatzressource und
+Besatzungsbedarf. Vier fiktive Formations-Seeds unterscheiden Sollbestand, vorhanden, einsatzbereit, beschädigt,
+in Instandsetzung, auf Teile wartend und als Ersatz angefordert. Die vier Istzustände sind disjunkt und ergeben
+zusammen exakt den vorhandenen Bestand; nicht gesetzte Verbände bleiben unbekannt.
+
+`FMilStrategicEquipmentSystemState` und `FMilStrategicEquipmentChange` bilden denselben autorisierten,
+optimistisch revisionierten und rekonstruierbaren Pfad wie M2-Personal. Die bisherige Kategorieansicht wird aus
+den Systemvarianten abgeleitet und besitzt keinen zweiten Bestand. Die M1-/M2-Paketrevisionen werden kompatibel
+auf M3 angehoben. Build, 3/3 WK6-, 51/51 Weltkarten- und 331/331 reguläre Tests sind grün; 236 erwartete
+Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Als Nächstes folgt WK6-M4 „Abgeleitete
+militärische Fähigkeiten“.

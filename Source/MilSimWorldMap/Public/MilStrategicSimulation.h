@@ -106,6 +106,44 @@ struct MILSIMWORLDMAP_API FMilStrategicEquipmentState
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicEquipmentSystemState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SystemId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Authorized = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Present = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Operational = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Damaged = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 InMaintenance = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 AwaitingParts = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ReplacementPending = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+
+	bool Validate(FString* OutError = nullptr) const;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicEquipmentChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SystemId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicEquipmentSystemState PreviousState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicEquipmentSystemState NewState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 {
 	GENERATED_BODY()
@@ -113,6 +151,7 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicPersonnelState Personnel;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategoryState> PersonnelCategories;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentState> Equipment;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentSystemState> EquipmentSystems;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bReadinessKnown = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Training = 0.0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Experience = 0.0;
@@ -235,6 +274,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelChange> PersonnelChanges;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentChange> EquipmentChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationState> DiplomaticRelations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationChange> DiplomaticRelationChanges;
@@ -265,6 +305,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	void InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces);
 	void InitializePersonnelFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
+	void InitializeEquipmentFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
 	void InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics);
 	void InitializeLogisticsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
 	void InitializeTransportPoolsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
@@ -429,6 +470,13 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	FMilStrategicPersonnelAggregate BuildPersonnelAggregate(const FMilStrategicForcePackage& Forces,
 		const FMilStrategicUnitValuesPackage& UnitValues, FName RootFormationId,
 		EMilStrategicPersonnelAggregationMode Mode) const;
+	FMilStrategicEquipmentSystemState* FindEquipmentSystemState(FName FormationId, FName SystemId);
+	const FMilStrategicEquipmentSystemState* FindEquipmentSystemState(FName FormationId, FName SystemId) const;
+	bool UpdateEquipmentSystem(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName FormationId,
+		const FMilStrategicEquipmentSystemState& DesiredState, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
 	FMilStrategicActorState* FindActorState(FName Id);
 	const FMilStrategicActorState* FindActorState(FName Id) const;
 	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);

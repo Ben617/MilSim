@@ -1,9 +1,10 @@
 {
   "formatVersion": 1,
   "packageId": "unit-values-package:central-europe-pilot",
-  "packageRevision": "wk6-m2-53d1c9a6e802",
+  "packageRevision": "wk6-m3-a94e2c781d65",
   "compatiblePackageRevisions": [
-    "wk6-m1-6b13db7343fa"
+    "wk6-m1-6b13db7343fa",
+    "wk6-m2-53d1c9a6e802"
   ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
@@ -97,6 +98,77 @@
           "authorized": 480, "assigned": 430, "deployable": 390,
           "wounded": 10, "unavailable": 20, "inTraining": 10, "replacementPending": 50,
           "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 480, "bestEstimate": 480, "maximum": 480, "derivationNote": "" }
+        }
+      ]
+    }
+  ],
+  "equipmentCategoryDefinitions": [
+    { "id": "equipment-category:main-battle-tank", "displayName": "Kampfpanzer", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:infantry-fighting-vehicle", "displayName": "Schützenpanzer", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:artillery", "displayName": "Artilleriesystem", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:engineering", "displayName": "Pionierfahrzeug", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:transport", "displayName": "Transportfahrzeug", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:air-defense", "displayName": "Luftverteidigung", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-category:reconnaissance", "displayName": "Aufklärungssystem", "sourceId": "source:wk6-fictional-unit-values" }
+  ],
+  "equipmentSystemDefinitions": [
+    { "id": "equipment-system:exercise:blue-tank-a", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 4, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:red-tank-b", "categoryId": "equipment-category:main-battle-tank", "displayName": "Übungskampfpanzer Rot", "variantName": "Variante B", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:blue-ifv-a", "categoryId": "equipment-category:infantry-fighting-vehicle", "displayName": "Übungsschützenpanzer Blau", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:artillery-a", "categoryId": "equipment-category:artillery", "displayName": "Übungsartilleriesystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 5, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:engineer-a", "categoryId": "equipment-category:engineering", "displayName": "Übungspionierfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:truck-a", "categoryId": "equipment-category:transport", "displayName": "Übungstransportfahrzeug", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 2, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:air-defense-a", "categoryId": "equipment-category:air-defense", "displayName": "Übungsluftverteidigungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "equipment-system:exercise:recon-a", "categoryId": "equipment-category:reconnaissance", "displayName": "Übungsaufklärungssystem", "variantName": "Variante A", "tacticalDefinitionId": "", "replacementResourceId": "resource:equipment:general", "crewRequired": 3, "dataQuality": "Fictional", "sourceId": "source:wk6-fictional-unit-values" }
+  ],
+  "formationEquipmentSeeds": [
+    {
+      "formationId": "formation:exercise:blue:11-brigade",
+      "systems": [
+        {
+          "systemId": "equipment-system:exercise:truck-a", "bKnown": true,
+          "authorized": 120, "present": 110, "operational": 95,
+          "damaged": 5, "inMaintenance": 7, "awaitingParts": 3, "replacementPending": 10,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 120, "bestEstimate": 120, "maximum": 120, "derivationNote": "" }
+        },
+        {
+          "systemId": "equipment-system:exercise:air-defense-a", "bKnown": true,
+          "authorized": 12, "present": 10, "operational": 8,
+          "damaged": 1, "inMaintenance": 1, "awaitingParts": 0, "replacementPending": 2,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 12, "bestEstimate": 12, "maximum": 12, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:blue:111-battalion",
+      "systems": [
+        {
+          "systemId": "equipment-system:exercise:blue-tank-a", "bKnown": true,
+          "authorized": 44, "present": 42, "operational": 36,
+          "damaged": 2, "inMaintenance": 3, "awaitingParts": 1, "replacementPending": 2,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 44, "bestEstimate": 44, "maximum": 44, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:blue:112-battalion",
+      "systems": [
+        {
+          "systemId": "equipment-system:exercise:blue-ifv-a", "bKnown": true,
+          "authorized": 44, "present": 40, "operational": 34,
+          "damaged": 2, "inMaintenance": 3, "awaitingParts": 1, "replacementPending": 4,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 44, "bestEstimate": 44, "maximum": 44, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:red:211-battalion",
+      "systems": [
+        {
+          "systemId": "equipment-system:exercise:red-tank-b", "bKnown": true,
+          "authorized": 40, "present": 36, "operational": 30,
+          "damaged": 2, "inMaintenance": 3, "awaitingParts": 1, "replacementPending": 4,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 40, "bestEstimate": 40, "maximum": 40, "derivationNote": "" }
         }
       ]
     }

@@ -321,6 +321,12 @@ Session trennen unbekannt von bekannt null. Die Blattaggregation vermeidet Doppe
 Bataillonen und kennzeichnet unvollständige Unterverbände. Als Nächstes folgt WK6-M3 „Ausrüstung und
 Waffensysteme“.
 
+**Umsetzung 2026-11-12:** WK6-M3 „Ausrüstung und Waffensysteme“ ist abgeschlossen. Sieben Kategorien, acht
+fiktive Systemvarianten und vier Formations-Seeds führen Soll, vorhanden, einsatzbereit, beschädigt,
+Instandsetzung, Teilemangel und Ersatzanforderung ohne Doppelzählung. Änderungen sind autorisiert, revisioniert
+und aus Seed plus Historie rekonstruierbar; die alte Kategorieansicht wird ausschließlich abgeleitet. Als
+Nächstes folgt WK6-M4 „Abgeleitete militärische Fähigkeiten“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

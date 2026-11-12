@@ -3816,6 +3816,150 @@ bool FMilWorldMapPersonnelAndHierarchyTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapEquipmentSystemsTest,
+	"MilSim.WorldMap.WK6.EquipmentSystems",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapEquipmentSystemsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("sieben strategische Ausruestungskategorien"),
+		UnitValues.EquipmentCategoryDefinitions.Num(), 7);
+	TestEqual(TEXT("acht fiktive Systemvarianten"), UnitValues.EquipmentSystemDefinitions.Num(), 8);
+	TestEqual(TEXT("vier ausdrueckliche Ausruestungs-Seeds"), UnitValues.FormationEquipmentSeeds.Num(), 4);
+	const FMilStrategicEquipmentSystemDefinition* TankDefinition =
+		UnitValues.FindEquipmentSystem(TEXT("equipment-system:exercise:blue-tank-a"));
+	TestTrue(TEXT("Systemvariante bindet Kategorie, Ersatzressource und Besatzungsbedarf"), TankDefinition
+		&& TankDefinition->CategoryId == TEXT("equipment-category:main-battle-tank")
+		&& TankDefinition->ReplacementResourceId == TEXT("resource:equipment:general")
+		&& TankDefinition->CrewRequired == 4
+		&& TankDefinition->DataQuality == EMilStrategicDataQuality::Fictional);
+
+	FMilStrategicUnitValuesPackage BrokenPackage = UnitValues;
+	BrokenPackage.EquipmentSystemDefinitions[0].CategoryId = TEXT("equipment-category:missing");
+	BrokenPackage.FormationEquipmentSeeds[0].Systems[0].SystemId = TEXT("equipment-system:missing");
+	Errors.Reset();
+	TestFalse(TEXT("unbekannte Kategorie und Systemvariante werden abgelehnt"),
+		BrokenPackage.Validate(Map, Forces, Logistics, Errors));
+	TestTrue(TEXT("Ausruestungsvalidator sammelt mehrere Fehler"), Errors.Num() >= 2);
+
+	FMilWorldMapSession M2Session;
+	if (!M2Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("M2-Ausgangssession fehlt: %s"), *Error));
+		return true;
+	}
+	M2Session.InitializePersonnelFromPackage(UnitValues);
+	M2Session.UnitValuesPackageRevision = TEXT("wk6-m2-53d1c9a6e802");
+	for (FMilStrategicFormation& Formation : M2Session.Formations)
+	{
+		Formation.Condition.EquipmentSystems.Reset();
+		Formation.Condition.Equipment.Reset();
+	}
+	M2Session.EquipmentChanges.Reset();
+	FString M2Json;
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("WK6-M2-Session wird serialisiert"), M2Session.ToJsonString(M2Json, &Error));
+	TestTrue(FString::Printf(TEXT("kompatible M2-Paketrevision wird auf M3 angehoben: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(M2Json, Map, Forces, Politics,
+			Logistics, UnitValues, Session, &Error));
+	TestEqual(TEXT("M3 bindet die aktuelle Einheitenwerterevision"),
+		Session.UnitValuesPackageRevision, UnitValues.PackageRevision);
+
+	const FName BattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	const FName TankId(TEXT("equipment-system:exercise:blue-tank-a"));
+	const FMilStrategicEquipmentSystemState* Initial = Session.FindEquipmentSystemState(BattalionId, TankId);
+	TestTrue(TEXT("expliziter Seed materialisiert die fiktive Systemvariante"), Initial
+		&& Initial->bKnown && Initial->Authorized == 44 && Initial->Present == 42
+		&& Initial->Operational == 36 && Initial->Damaged == 2
+		&& Initial->InMaintenance == 3 && Initial->AwaitingParts == 1 && Initial->Revision == 1);
+	const FMilStrategicFormation* Battalion = Session.FindFormation(BattalionId);
+	const FMilStrategicEquipmentState* CategoryState = Battalion
+		? Battalion->Condition.Equipment.FindByPredicate([](const FMilStrategicEquipmentState& State)
+		{
+			return State.CategoryId == TEXT("equipment-category:main-battle-tank");
+		}) : nullptr;
+	TestTrue(TEXT("Kategorieansicht wird ohne zweiten Bestand aus Varianten abgeleitet"), CategoryState
+		&& CategoryState->bKnown && CategoryState->Authorized == 44 && CategoryState->Present == 42
+		&& CategoryState->Operational == 36 && CategoryState->InMaintenance == 6);
+	const FMilStrategicFormation* Unseeded = Session.FindFormation(
+		TEXT("formation:exercise:blue:121-battalion"));
+	TestTrue(TEXT("nicht gesetzter Verband bleibt bei Ausruestung unbekannt"), Unseeded
+		&& Unseeded->Condition.EquipmentSystems.IsEmpty() && Unseeded->Condition.Equipment.IsEmpty());
+
+	const FMilStrategicActorState* Blue = Session.FindActorState(TEXT("actor:exercise:blue"));
+	if (!Initial || !Blue)
+	{
+		AddError(TEXT("Ausruestungszustand oder blauer Akteur fehlt"));
+		return true;
+	}
+	FMilStrategicEquipmentSystemState Desired = *Initial;
+	Desired.Operational -= 1;
+	Desired.Damaged += 1;
+	TestTrue(FString::Printf(TEXT("autorisierter Systemschaden wird angewendet: %s"), *Error),
+		Session.UpdateEquipmentSystem(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Desired, 1, TEXT("Fiktiver M3-Schaden"), &Error));
+	const FMilStrategicEquipmentSystemState* Updated = Session.FindEquipmentSystemState(BattalionId, TankId);
+	TestTrue(TEXT("Systemaenderung ist revisioniert und rekonstruierbar"), Updated
+		&& Updated->Operational == 35 && Updated->Damaged == 3 && Updated->Revision == 2
+		&& Session.EquipmentChanges.Num() == 1
+		&& Session.EquipmentChanges[0].PreviousState.Operational == 36
+		&& Session.EquipmentChanges[0].NewState.Operational == 35);
+	TestFalse(TEXT("veraltete Ausruestungsrevision wird abgewiesen"),
+		Session.UpdateEquipmentSystem(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Desired, 1, TEXT("Veraltete Wiederholung"), &Error));
+	FMilStrategicEquipmentSystemState Invalid = *Updated;
+	Invalid.Operational += 1;
+	TestFalse(TEXT("doppelt klassifizierter Istbestand wird abgewiesen"),
+		Session.UpdateEquipmentSystem(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Invalid, 2, TEXT("Ungueltiger Testwert"), &Error));
+	TestEqual(TEXT("abgewiesene Anforderungen erzeugen keine Ausruestungshistorie"),
+		Session.EquipmentChanges.Num(), 1);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M3-Ausruestungszustand ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M3-Ausruestungszustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M3-Ausruestungszustand besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, UnitValues, RoundTrip, &Error));
+	TestEqual(TEXT("Ausruestungshistorie bleibt im Roundtrip erhalten"), RoundTrip.EquipmentChanges.Num(), 1);
+	TestFalse(TEXT("Session dupliziert keine Systemdefinitionen"),
+		Json.Contains(TEXT("\"equipmentSystemDefinitions\":")));
+
+	FMilWorldMapSession Broken = Session;
+	Broken.EquipmentChanges[0].NewState.Operational += 1;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Ausruestungshistorie wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

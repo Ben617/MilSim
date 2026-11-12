@@ -120,6 +120,17 @@ namespace
 			&& A.Revision == B.Revision;
 	}
 
+	bool SameEquipmentStateValues(const FMilStrategicEquipmentSystemState& A,
+		const FMilStrategicEquipmentSystemState& B)
+	{
+		return A.SystemId == B.SystemId && A.bKnown == B.bKnown
+			&& A.Authorized == B.Authorized && A.Present == B.Present
+			&& A.Operational == B.Operational && A.Damaged == B.Damaged
+			&& A.InMaintenance == B.InMaintenance && A.AwaitingParts == B.AwaitingParts
+			&& A.ReplacementPending == B.ReplacementPending && A.DataQuality == B.DataQuality
+			&& A.Revision == B.Revision;
+	}
+
 	bool IsM3FormalTransitionAllowed(EMilDiplomaticFormalState From, EMilDiplomaticFormalState To)
 	{
 		return From == To
@@ -277,6 +288,18 @@ bool FMilStrategicFormationCondition::Validate(FName FormationId, TArray<FString
 		}
 		bValid &= bItemValid;
 		EquipmentCategories.Add(Item.CategoryId);
+	}
+	TSet<FName> EquipmentSystemIds;
+	for (const FMilStrategicEquipmentSystemState& State : EquipmentSystems)
+	{
+		FString EquipmentError;
+		if (EquipmentSystemIds.Contains(State.SystemId) || !State.Validate(&EquipmentError))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Ausruestungssystemstatus fuer Verband %s: %s"),
+				*FormationId.ToString(), *EquipmentError));
+			bValid = false;
+		}
+		EquipmentSystemIds.Add(State.SystemId);
 	}
 	if (bReadinessKnown)
 	{
@@ -1377,6 +1400,112 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 			{
 				OutErrors.Add(FString::Printf(TEXT("Personalzustand und Historie weichen ab: %s/%s"),
 					*Formation.Id.ToString(), *State.CategoryId.ToString()));
+			}
+		}
+	}
+	TSet<FName> EquipmentChangeIds;
+	for (const FMilStrategicEquipmentChange& Change : EquipmentChanges)
+	{
+		const FMilStrategicFormation* Formation = FindFormation(Change.FormationId);
+		FString NewStateError;
+		const bool bNewStateValid = Change.NewState.Validate(&NewStateError);
+		bool bPreviousStateValid = Change.PreviousState.Revision == 0;
+		if (!bPreviousStateValid)
+		{
+			FString PreviousStateError;
+			bPreviousStateValid = Change.PreviousState.Validate(&PreviousStateError);
+		}
+		if (Change.Id.IsNone() || EquipmentChangeIds.Contains(Change.Id) || !Formation
+			|| !UnitValues.FindEquipmentSystem(Change.SystemId)
+			|| Change.SystemId != Change.PreviousState.SystemId
+			|| Change.SystemId != Change.NewState.SystemId
+			|| Change.Revision != Change.NewState.Revision
+			|| Change.NewState.Revision != Change.PreviousState.Revision + 1
+			|| !bNewStateValid || !bPreviousStateValid
+			|| (Formation && Formation->ActorId != Change.RequestingActorId)
+			|| Change.ChangedAt.GetTicks() <= 0 || Change.Reason.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Ausruestungsrevision: %s"), *Change.Id.ToString()));
+		}
+		EquipmentChangeIds.Add(Change.Id);
+	}
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		TMap<FName, FMilStrategicEquipmentState> ExpectedCategories;
+		for (const FMilStrategicEquipmentSystemState& State : Formation.Condition.EquipmentSystems)
+		{
+			const FMilStrategicEquipmentSystemDefinition* System = UnitValues.FindEquipmentSystem(State.SystemId);
+			if (!System)
+			{
+				OutErrors.Add(FString::Printf(TEXT("Verband %s verwendet unbekannte Ausruestungsvariante %s"),
+					*Formation.Id.ToString(), *State.SystemId.ToString()));
+				continue;
+			}
+			FMilStrategicEquipmentSystemState Reconstructed;
+			Reconstructed.SystemId = State.SystemId;
+			Reconstructed.Revision = 0;
+			if (const FMilStrategicFormationEquipmentSeed* Seed = UnitValues.FindEquipmentSeed(Formation.Id))
+			{
+				if (const FMilStrategicEquipmentSystemSeed* SystemSeed = Seed->Systems.FindByPredicate(
+					[&State](const FMilStrategicEquipmentSystemSeed& Candidate)
+					{
+						return Candidate.SystemId == State.SystemId;
+					}))
+				{
+					Reconstructed.bKnown = SystemSeed->bKnown;
+					Reconstructed.Authorized = SystemSeed->Authorized;
+					Reconstructed.Present = SystemSeed->Present;
+					Reconstructed.Operational = SystemSeed->Operational;
+					Reconstructed.Damaged = SystemSeed->Damaged;
+					Reconstructed.InMaintenance = SystemSeed->InMaintenance;
+					Reconstructed.AwaitingParts = SystemSeed->AwaitingParts;
+					Reconstructed.ReplacementPending = SystemSeed->ReplacementPending;
+					Reconstructed.DataQuality = SystemSeed->Metadata.DataQuality;
+					Reconstructed.Revision = 1;
+				}
+			}
+			for (const FMilStrategicEquipmentChange& Change : EquipmentChanges)
+			{
+				if (Change.FormationId != Formation.Id || Change.SystemId != State.SystemId) continue;
+				if (!SameEquipmentStateValues(Change.PreviousState, Reconstructed)
+					|| Change.Revision != Reconstructed.Revision + 1)
+				{
+					OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Ausruestungsrevisionskette fuer %s/%s"),
+						*Formation.Id.ToString(), *State.SystemId.ToString()));
+				}
+				Reconstructed = Change.NewState;
+			}
+			if (!SameEquipmentStateValues(State, Reconstructed))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Ausruestungszustand und Historie weichen ab: %s/%s"),
+					*Formation.Id.ToString(), *State.SystemId.ToString()));
+			}
+
+			const bool bNewCategory = !ExpectedCategories.Contains(System->CategoryId);
+			FMilStrategicEquipmentState& Expected = ExpectedCategories.FindOrAdd(System->CategoryId);
+			Expected.CategoryId = System->CategoryId;
+			if (bNewCategory) Expected.bKnown = true;
+			if (!State.bKnown) Expected.bKnown = false;
+			else
+			{
+				Expected.Authorized += State.Authorized;
+				Expected.Present += State.Present;
+				Expected.Operational += State.Operational;
+				Expected.InMaintenance += State.Damaged + State.InMaintenance + State.AwaitingParts;
+			}
+		}
+		for (const TPair<FName, FMilStrategicEquipmentState>& Pair : ExpectedCategories)
+		{
+			const FMilStrategicEquipmentState* Actual = Formation.Condition.Equipment.FindByPredicate(
+				[&Pair](const FMilStrategicEquipmentState& State) { return State.CategoryId == Pair.Key; });
+			const FMilStrategicEquipmentState& Expected = Pair.Value;
+			if (!Actual || Actual->bKnown != Expected.bKnown
+				|| (Expected.bKnown && (Actual->Authorized != Expected.Authorized
+					|| Actual->Present != Expected.Present || Actual->Operational != Expected.Operational
+					|| Actual->InMaintenance != Expected.InMaintenance)))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Ausruestungssysteme und Kategorieansicht weichen ab: %s/%s"),
+					*Formation.Id.ToString(), *Pair.Key.ToString()));
 			}
 		}
 	}
@@ -3006,6 +3135,7 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 			|| UnitValues.CompatiblePackageRevisions.Contains(Candidate.UnitValuesPackageRevision)))
 	{
 		Candidate.InitializePersonnelFromPackage(UnitValues);
+		Candidate.InitializeEquipmentFromPackage(UnitValues);
 	}
 	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
 	TArray<FString> Errors;

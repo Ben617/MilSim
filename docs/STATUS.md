@@ -329,6 +329,14 @@ Kategorien als unvollständig. Die M1-Paketrevision bleibt kompatibel. Build, 2/
 330/330 reguläre Tests sind grün; die 237 Warnungen stammen aus erwarteten Negativfällen, Fehlerzahl null. Keine
 Binärassets geändert. Nächster Schritt: WK6-M3 – Ausrüstung und Waffensysteme.
 
+**WK6-M3 abgeschlossen 2026-11-12 – Ausrüstung und Waffensysteme:** Sieben datengetriebene Kategorien, acht
+klar fiktive Systemvarianten und vier Formations-Seeds führen disjunkte operative Zustände, deren Summe exakt dem
+vorhandenen Bestand entspricht. Autorisierte Änderungen prüfen die erwartete Revision und schreiben eine
+rekonstruierbare Historie; unbekannte Varianten, inkonsistente Zähler und manipulierte Historien werden
+abgewiesen. Die bisherige Kategorieansicht wird aus den Systemvarianten abgeleitet. Build, 3/3 WK6-, 51/51
+Weltkarten- und 331/331 reguläre Tests sind grün; 236 erwartete Warnungen, null Fehler. Keine Binärassets
+geändert. Nächster Schritt: WK6-M4 – Abgeleitete militärische Fähigkeiten.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
