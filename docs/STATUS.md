@@ -276,6 +276,19 @@ Ein Zeichenaufruf je Pflanzenart und Kachel. `MilSimPerf.GraphicsForest` schreib
   Modelle; das scheiterte, weil die Modelle darauf verwiesen, und der Lackplatz blieb leer (Test VehicleModel schlug
   an). Instanzen und Pflanzenmaterial werden jetzt weiterverwendet.
 
+**Bauwerksmodelle (2026-11-12).** `Scripts/Blender/build_structures.py`: 24 Modelle fuer Feldbefestigungen und
+Gelaendeobjekte (Graben mit Laufrosten, Verschalung und Brustwehr; Schuetzenloch; MG-Nest und Sandsackwand aus
+versetzt geschichteten Saecken; Bunker mit Scharte, Eingang und Erddecke; Unterstand; Hoehle; Fahrzeugdeckung;
+Panzersperren; Stacheldrahtrollen; Barrikade; Kontrollpunkt mit Schlagbaum; Zaun; Hecke; Mauern; Strommast;
+Gittermast; Stein- und Holzstapel; Wrack; Bruecke, Steg, Panzerschnellbruecke). Masse aus
+`Data/Art/Structures/structures.csv` (= HalfExtent/Height der Definitionen), Eckpunktfarben, Material `M_MilProp`.
+`import_structure_models.py` -> Katalog `DA_StructureModels` (Typ wie bei den Fahrzeugen),
+`UMilSimSettings::StructureModels`. `AMilStructureActor` zeigt das Modell (Komponente `Model`), wenn das Bauwerk
+fertig und unbeschaedigt ist; Schaden, Zerstoerung und Truemmer fallen auf Bauteile bzw. Quader zurueck, Sicht und
+Schuss laufen weiter ueber den unsichtbaren Quader. Fotostudio: dritte Reihe mit 17 Bauwerken, Blicke "Bauwerke
+25 m". Bestehende Bauwerks-, Stellungs- und Schadenstests gruen. Nicht als Modell: Gebaeude mit Geschossen (bleiben
+Bauteile), Wald, Allee, Graben/Damm/Bahndamm, Furt.
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
 Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung

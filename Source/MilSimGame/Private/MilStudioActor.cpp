@@ -16,6 +16,8 @@
 #include "Engine/Texture2D.h"
 #include "MilVehicleLook.h"
 #include "MilVehicleModel.h"
+#include "MilStructureActor.h"
+#include "MilStructure.h"
 #include "Engine/StaticMeshSocket.h"
 
 namespace
@@ -40,7 +42,19 @@ AMilStudioActor::AMilStudioActor()
 		// Reihe: Modell, drehbare Station, Erkennungszeichen), vorn und hinten
 		{ TEXT("Spiel 12 m vorn"), 1200.f, -12.f, 145.f, -1, 0 },
 		{ TEXT("Spiel 12 m hinten"), 1200.f, -12.f, -35.f, -1, 0 },
+		// Bauwerke: Graben bis Bunker aus 25 m (Mitte der dritten Reihe)
+		{ TEXT("Bauwerke 25 m"), 2500.f, -30.f, 145.f, -1, -1, 4 },
+		{ TEXT("Bauwerke 25 m rechts"), 2500.f, -30.f, 145.f, -1, -1, 9 },
 	};
+	// Dritte Reihe: alle Feldbefestigungen und einige Gelaendeobjekte
+	for (const TCHAR* Name : { TEXT("Structure_Trench"), TEXT("Structure_Foxhole"), TEXT("Structure_MGNest"), TEXT("Structure_Sandbag"),
+		TEXT("Structure_Bunker"), TEXT("Structure_Dugout"), TEXT("Structure_Cave"), TEXT("Structure_VehiclePit"),
+		TEXT("Structure_TankTrap"), TEXT("Structure_Wire"), TEXT("Structure_Barricade"), TEXT("Terrain_Checkpoint"),
+		TEXT("Terrain_Hedge"), TEXT("Terrain_WallLow"), TEXT("Terrain_RockPile"), TEXT("Terrain_WoodPile"), TEXT("Terrain_Wreck") })
+	{
+		Structures.Add(TSoftObjectPtr<UMilStructureDefinition>(FSoftObjectPath(
+			FString::Printf(TEXT("/Game/MilSim/Data/Structures/DA_%s.DA_%s"), Name, Name))));
+	}
 	Lights = {
 		{ TEXT("Mittag"), 12.f, 0.f, 0.f },
 		{ TEXT("Morgen"), 7.f, 0.f, 0.f },
@@ -238,6 +252,28 @@ void AMilStudioActor::Build()
 			}
 		}
 	}
+	// Dritte Reihe: Bauwerke (fertig gebaut, ohne Fraktion)
+	const float StructureWidth = StructureSpacing * FMath::Max(Structures.Num() - 1, 0);
+	for (int32 i = 0; i < Structures.Num(); ++i)
+	{
+		const UMilStructureDefinition* Definition = Structures[i].LoadSynchronous();
+		if (!Definition)
+		{
+			continue;
+		}
+		const FVector Local(StructureRowOffset, -StructureWidth * 0.5f + StructureSpacing * i,
+			FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f);
+		const FTransform Where(GetActorRotation(), GetActorTransform().TransformPosition(Local));
+		AMilStructureActor* Structure = World->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where,
+			nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (Structure)
+		{
+			Structure->Definition = Definition;
+			Structure->BuildProgress = 1.f;
+			Structure->FinishSpawning(Where);
+			SpawnedStructures.Add(Structure);
+		}
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Fotostudio: %d Fahrzeuge, %d Modelle, Graukarte, %d Blicke, %d Lichtlagen."), Spawned.Num(), ModelComponents.Num(), Views.Num(), Lights.Num());
 }
 
@@ -251,7 +287,11 @@ bool AMilStudioActor::ApplyView(int32 Index)
 	}
 	const FMilStudioView& View = Views[Index];
 	FVector Focus = GetFocus();
-	if (Spawned.IsValidIndex(View.Vehicle) && Spawned[View.Vehicle])
+	if (SpawnedStructures.IsValidIndex(View.Structure) && SpawnedStructures[View.Structure])
+	{
+		Focus = SpawnedStructures[View.Structure]->GetActorLocation();
+	}
+	else if (Spawned.IsValidIndex(View.Vehicle) && Spawned[View.Vehicle])
 	{
 		Focus = Spawned[View.Vehicle]->GetActorLocation();
 	}

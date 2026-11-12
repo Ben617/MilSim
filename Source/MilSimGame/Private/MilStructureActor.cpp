@@ -14,6 +14,8 @@
 #include "MilStructureParts.h"
 #include "MilBuildingLayout.h"
 #include "MilVisualSubsystem.h"
+#include "MilVehicleModel.h"
+#include "MilSimSettings.h"
 #include "MilGameplayTags.h"
 
 AMilStructureActor::AMilStructureActor()
@@ -60,6 +62,40 @@ AMilStructureActor::AMilStructureActor()
 		Extra->SetCanEverAffectNavigation(false);
 		Extra->SetCastShadow(false);
 		Extra->SetVisibility(false);
+	}
+	// Kapitel FM: Modell (von Anfang an vorhanden, unsichtbar - Komponenten zur Laufzeit anzumelden stoert das Navmesh)
+	Model = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Model"));
+	Model->SetupAttachment(Mesh);
+	Model->SetAbsolute(false, false, true);
+	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);	// Sicht und Schuss weiter ueber den Quader
+	Model->SetCanEverAffectNavigation(false);
+	Model->SetVisibility(false);
+}
+
+UStaticMesh* AMilStructureActor::FindModel() const
+{
+	if (!Definition)
+	{
+		return nullptr;
+	}
+	// Katalog einmal laden (klein, nur weiche Verweise)
+	static TWeakObjectPtr<UMilVehicleModelCatalog> Cached;
+	static bool bTried = false;
+	if (!bTried || (!Cached.IsValid() && !GetDefault<UMilSimSettings>()->StructureModels.IsNull()))
+	{
+		bTried = true;
+		Cached = GetDefault<UMilSimSettings>()->StructureModels.LoadSynchronous();
+	}
+	const FMilVehicleModel* Entry = Cached.IsValid() ? Cached->Find(Definition->GetFName()) : nullptr;
+	return Entry ? Entry->Hull.LoadSynchronous() : nullptr;
+}
+
+void AMilStructureActor::HideModel()
+{
+	if (bModelShown)
+	{
+		Model->SetVisibility(false);
+		bModelShown = false;
 	}
 }
 
@@ -164,6 +200,22 @@ void AMilStructureActor::UpdateMesh()
 	{
 		Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(Definition->PlaceholderColor.R, Definition->PlaceholderColor.G, Definition->PlaceholderColor.B));
 	}
+	// Kapitel FM: echtes Modell fuer Feldbefestigungen und Gelaendeobjekte - fertig, unbeschaedigt, ohne Geschosse
+	if (BuildProgress >= 1.f && Definition->Floors <= 0 && DamageVisual == 0)
+	{
+		if (UStaticMesh* ModelMesh = FindModel())
+		{
+			Model->SetStaticMesh(ModelMesh);
+			Model->SetRelativeLocation(FVector(0.f, 0.f, -TotalHeight * 0.5f));	// Ursprung des Modells = Boden
+			Model->SetVisibility(true);
+			bModelShown = true;
+			Mesh->SetVisibility(false, false);
+			ClearParts();
+			Openings->ClearInstances();
+			return;
+		}
+	}
+	HideModel();
 	// Gebaeude aus Bauteilen (S-M1); der Quader bleibt als unsichtbarer Koerper fuer Sicht und Schuss stehen.
 	// Erst ab einem fertigen Bau: eine Baustelle bleibt der wachsende Quader.
 	if (BuildProgress >= 1.f && BuildParts(-1))
@@ -297,6 +349,7 @@ void AMilStructureActor::ClearParts()
 
 void AMilStructureActor::SetDestroyedVisual()
 {
+	HideModel();
 	ClearParts();
 	Mesh->SetVisibility(true, false);
 	if (Definition)
@@ -330,6 +383,7 @@ void AMilStructureActor::SetRubble()
 	{
 		return;
 	}
+	HideModel();
 	ClearParts();	// Truemmerhaufen: keine Waende mehr
 	Mesh->SetVisibility(true, false);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -352,6 +406,11 @@ void AMilStructureActor::SetDamageVisual(uint8 Stage)
 		return;
 	}
 	DamageVisual = Stage;
+	if (bModelShown && Stage > 0)
+	{
+		UpdateMesh();	// Modell weg, Bauteile mit Schadensbild
+		return;
+	}
 	if (bHasParts)
 	{
 		BuildParts(-1);

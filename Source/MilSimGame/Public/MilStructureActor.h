@@ -113,6 +113,16 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Flames;
+
+	// Kapitel FM: echtes Modell der Feldbefestigung bzw. des Gelaendeobjekts (Katalog UMilSimSettings::StructureModels).
+	// Sichtbar nur fertig und unbeschaedigt; Schaden, Zerstoerung und Truemmer zeigen weiter die Bauteile bzw. den Quader.
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
+	TObjectPtr<UStaticMeshComponent> Model;
+	bool bModelShown = false;
+	// Modell zur Definition oder nullptr
+	UStaticMesh* FindModel() const;
+	void HideModel();
+
 	bool bCutaway = false;
 
 	int32 CutawayFloors = -1;	// S-M5: sichtbare Geschosse (-1 = alle)

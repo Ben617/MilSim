@@ -6,6 +6,8 @@
 
 class AMilVehicleRepresentationActor;
 class UMilVehicleDefinition;
+class UMilStructureDefinition;
+class AMilStructureActor;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -35,6 +37,10 @@ struct MILSIMGAME_API FMilStudioView
 	// Nahblick auf ein Fahrzeug der ersten Reihe (Spieldarstellung, Index in Vehicles); hat Vorrang vor Model
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
 	int32 Vehicle = -1;
+
+	// Blick auf ein Bauwerk der dritten Reihe (Index in Structures); hat Vorrang vor Vehicle und Model
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
+	int32 Structure = -1;
 };
 
 // Eine Lichtlage: Tageszeit und Wetter fuer das Szenenbild
@@ -92,6 +98,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio", meta = (Units = "Centimeters"))
 	float ModelRowOffset = 2500.f;
 
+	// Dritte Reihe: Feldbefestigungen und Gelaendeobjekte als echte Bauwerks-Actor (Spieldarstellung)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
+	TArray<TSoftObjectPtr<UMilStructureDefinition>> Structures;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio", meta = (Units = "Centimeters"))
+	float StructureRowOffset = 5500.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio", meta = (Units = "Centimeters"))
+	float StructureSpacing = 1500.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
 	TArray<FMilStudioView> Views;
 
@@ -123,6 +139,7 @@ protected:
 
 private:
 	UPROPERTY(Transient) TArray<TObjectPtr<AMilVehicleRepresentationActor>> Spawned;
+	UPROPERTY(Transient) TArray<TObjectPtr<AMilStructureActor>> SpawnedStructures;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> CardFields;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> ModelComponents;
 	bool bBuilt = false;

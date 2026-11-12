@@ -401,6 +401,12 @@ public:
 	TSoftObjectPtr<class UMilVehicleModelCatalog> VehicleModels = TSoftObjectPtr<class UMilVehicleModelCatalog>(
 		FSoftObjectPath(TEXT("/Game/MilSim/Art/Vehicles/DA_VehicleModels.DA_VehicleModels")));
 
+	// Feldbefestigungen und Gelaendeobjekte (Kapitel FM): Zuordnung Bauwerksdefinition -> Modell (Feld Hull), gleicher
+	// Katalogtyp wie bei den Fahrzeugen. Fehlt ein Eintrag, bleibt die Darstellung aus Bauteilen.
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Structures")
+	TSoftObjectPtr<class UMilVehicleModelCatalog> StructureModels = TSoftObjectPtr<class UMilVehicleModelCatalog>(
+		FSoftObjectPath(TEXT("/Game/MilSim/Art/Structures/DA_StructureModels.DA_StructureModels")));
+
 	// Aus = alle Fahrzeuge als Platzhalter (Vergleichsmessung, Rueckfall bei Problemen)
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Vehicles")
 	bool bUseVehicleModels = true;
