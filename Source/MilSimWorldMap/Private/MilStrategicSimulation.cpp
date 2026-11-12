@@ -109,6 +109,17 @@ namespace
 			&& Threat >= 0.0 && Threat <= 1.0);
 	}
 
+	bool SamePersonnelStateValues(const FMilStrategicPersonnelCategoryState& A,
+		const FMilStrategicPersonnelCategoryState& B)
+	{
+		return A.CategoryId == B.CategoryId && A.bKnown == B.bKnown
+			&& A.Authorized == B.Authorized && A.Assigned == B.Assigned
+			&& A.Deployable == B.Deployable && A.Wounded == B.Wounded
+			&& A.Unavailable == B.Unavailable && A.InTraining == B.InTraining
+			&& A.ReplacementPending == B.ReplacementPending && A.DataQuality == B.DataQuality
+			&& A.Revision == B.Revision;
+	}
+
 	bool IsM3FormalTransitionAllowed(EMilDiplomaticFormalState From, EMilDiplomaticFormalState To)
 	{
 		return From == To
@@ -240,6 +251,18 @@ bool FMilStrategicFormationCondition::Validate(FName FormationId, TArray<FString
 			&& Personnel.Unavailable >= 0 && Personnel.Assigned <= Personnel.Authorized
 			&& Personnel.Deployable <= Personnel.Assigned && Personnel.Unavailable <= Personnel.Assigned
 			&& Personnel.Deployable + Personnel.Unavailable <= Personnel.Assigned;
+	}
+	TSet<FName> PersonnelCategoryIds;
+	for (const FMilStrategicPersonnelCategoryState& State : PersonnelCategories)
+	{
+		FString PersonnelError;
+		if (PersonnelCategoryIds.Contains(State.CategoryId) || !State.Validate(&PersonnelError))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Personalgruppenstatus fuer Verband %s: %s"),
+				*FormationId.ToString(), *PersonnelError));
+			bValid = false;
+		}
+		PersonnelCategoryIds.Add(State.CategoryId);
 	}
 	TSet<FName> EquipmentCategories;
 	for (const FMilStrategicEquipmentState& Item : Equipment)
@@ -1279,6 +1302,83 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 		|| UnitValuesPackageRevision != UnitValues.PackageRevision)
 	{
 		OutErrors.Add(TEXT("Session verweist auf ein anderes Einheitenwertepaket oder eine andere Revision"));
+	}
+	TSet<FName> ChangeIds;
+	for (const FMilStrategicPersonnelChange& Change : PersonnelChanges)
+	{
+		const FMilStrategicFormation* Formation = FindFormation(Change.FormationId);
+		FString NewStateError;
+		const bool bNewStateValid = Change.NewState.Validate(&NewStateError);
+		bool bPreviousStateValid = Change.PreviousState.Revision == 0;
+		if (!bPreviousStateValid)
+		{
+			FString PreviousStateError;
+			bPreviousStateValid = Change.PreviousState.Validate(&PreviousStateError);
+		}
+		if (Change.Id.IsNone() || ChangeIds.Contains(Change.Id) || !Formation
+			|| !UnitValues.FindPersonnelCategory(Change.CategoryId)
+			|| Change.CategoryId != Change.PreviousState.CategoryId
+			|| Change.CategoryId != Change.NewState.CategoryId
+			|| Change.Revision != Change.NewState.Revision
+			|| Change.NewState.Revision != Change.PreviousState.Revision + 1
+			|| !bNewStateValid || !bPreviousStateValid
+			|| !Formation || (Formation && Formation->ActorId != Change.RequestingActorId)
+			|| Change.ChangedAt.GetTicks() <= 0 || Change.Reason.IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Personalrevision: %s"), *Change.Id.ToString()));
+		}
+		ChangeIds.Add(Change.Id);
+	}
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		for (const FMilStrategicPersonnelCategoryState& State : Formation.Condition.PersonnelCategories)
+		{
+			if (!UnitValues.FindPersonnelCategory(State.CategoryId))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Verband %s verwendet unbekannte Personalkategorie %s"),
+					*Formation.Id.ToString(), *State.CategoryId.ToString()));
+				continue;
+			}
+			FMilStrategicPersonnelCategoryState Reconstructed;
+			Reconstructed.CategoryId = State.CategoryId;
+			Reconstructed.Revision = 0;
+			if (const FMilStrategicFormationPersonnelSeed* Seed = UnitValues.FindPersonnelSeed(Formation.Id))
+			{
+				if (const FMilStrategicPersonnelCategorySeed* CategorySeed = Seed->Categories.FindByPredicate(
+					[&State](const FMilStrategicPersonnelCategorySeed& Candidate)
+					{
+						return Candidate.CategoryId == State.CategoryId;
+					}))
+				{
+					Reconstructed.bKnown = CategorySeed->bKnown;
+					Reconstructed.Authorized = CategorySeed->Authorized;
+					Reconstructed.Assigned = CategorySeed->Assigned;
+					Reconstructed.Deployable = CategorySeed->Deployable;
+					Reconstructed.Wounded = CategorySeed->Wounded;
+					Reconstructed.Unavailable = CategorySeed->Unavailable;
+					Reconstructed.InTraining = CategorySeed->InTraining;
+					Reconstructed.ReplacementPending = CategorySeed->ReplacementPending;
+					Reconstructed.DataQuality = CategorySeed->Metadata.DataQuality;
+					Reconstructed.Revision = 1;
+				}
+			}
+			for (const FMilStrategicPersonnelChange& Change : PersonnelChanges)
+			{
+				if (Change.FormationId != Formation.Id || Change.CategoryId != State.CategoryId) continue;
+				if (!SamePersonnelStateValues(Change.PreviousState, Reconstructed)
+					|| Change.Revision != Reconstructed.Revision + 1)
+				{
+					OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Personalrevisionskette fuer %s/%s"),
+						*Formation.Id.ToString(), *State.CategoryId.ToString()));
+				}
+				Reconstructed = Change.NewState;
+			}
+			if (!SamePersonnelStateValues(State, Reconstructed))
+			{
+				OutErrors.Add(FString::Printf(TEXT("Personalzustand und Historie weichen ab: %s/%s"),
+					*Formation.Id.ToString(), *State.CategoryId.ToString()));
+			}
+		}
 	}
 	return OutErrors.IsEmpty();
 }
@@ -2901,6 +3001,12 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 		return false;
 	}
 	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics, &UnitValues)) return false;
+	if (Candidate.UnitValuesPackageId == UnitValues.PackageId
+		&& (Candidate.UnitValuesPackageRevision == UnitValues.PackageRevision
+			|| UnitValues.CompatiblePackageRevisions.Contains(Candidate.UnitValuesPackageRevision)))
+	{
+		Candidate.InitializePersonnelFromPackage(UnitValues);
+	}
 	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
 	TArray<FString> Errors;
 	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors))

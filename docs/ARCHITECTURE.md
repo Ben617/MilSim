@@ -252,6 +252,14 @@ militärische Einheitenwerte. Es referenziert Karte, Streitkräfte und Logistik,
 `FMilWorldMapSession` Format 15 hält ausschließlich Paket-ID und Revision; Format 14 bleibt ohne Erfindung neuer
 Werte migrierbar. Laden mit dem fünften Paket prüft dessen Bindung zusätzlich zu allen WK1–WK5-Invarianten.
 
+WK6-M2: `FMilStrategicPersonnelCategoryState` hält den revisionierten Istzustand einer datengetriebenen
+Personalkategorie; `FMilStrategicPersonnelChange` protokolliert vorherigen und neuen Zustand samt Autorität,
+Zeitpunkt und Grund. `InitializePersonnelFromPackage` materialisiert ausschließlich ausdrückliche Seeds und lässt
+alle anderen Verbände unbekannt. `UpdatePersonnelCategory` prüft Eigentümer, Steuerungsart, erwartete Revision
+und Zählerinvarianten. `BuildPersonnelAggregate` unterscheidet Auswahl und Blattnachkommen, berücksichtigt die
+effektive Unterstellung und verhindert so die Doppelzählung von Eltern- und Kindverbänden. Format 15 bleibt
+bestehen; die Paketrevision M1 wird explizit auf M2 angehoben.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

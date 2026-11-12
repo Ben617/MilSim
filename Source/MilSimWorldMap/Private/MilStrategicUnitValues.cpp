@@ -51,6 +51,26 @@ FName FMilStrategicUnitValuesPackage::ResolveAlias(FName Id) const
 	return Current;
 }
 
+const FMilStrategicPersonnelCategoryDefinition* FMilStrategicUnitValuesPackage::FindPersonnelCategory(FName Id) const
+{
+	const FName Resolved = ResolveAlias(Id);
+	return PersonnelCategoryDefinitions.FindByPredicate(
+		[Resolved](const FMilStrategicPersonnelCategoryDefinition& Category)
+		{
+			return Category.Id == Resolved;
+		});
+}
+
+const FMilStrategicFormationPersonnelSeed* FMilStrategicUnitValuesPackage::FindPersonnelSeed(
+	FName FormationId) const
+{
+	return FormationPersonnelSeeds.FindByPredicate(
+		[FormationId](const FMilStrategicFormationPersonnelSeed& Seed)
+		{
+			return Seed.FormationId == FormationId;
+		});
+}
+
 bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
 	TArray<FString>& OutErrors) const
@@ -81,6 +101,52 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	}
 	if (Sources.IsEmpty()) OutErrors.Add(TEXT("Einheitenwertepaket besitzt keine Quellen"));
 
+	TSet<FName> CategoryIds;
+	for (const FMilStrategicPersonnelCategoryDefinition& Category : PersonnelCategoryDefinitions)
+	{
+		if (!HasStableUnitValuesId(Category.Id) || CategoryIds.Contains(Category.Id)
+			|| Category.DisplayName.IsEmpty() || !SourceIds.Contains(Category.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Personalkategorie: %s"),
+				*Category.Id.ToString()));
+		}
+		CategoryIds.Add(Category.Id);
+	}
+	if (PersonnelCategoryDefinitions.IsEmpty())
+		OutErrors.Add(TEXT("Einheitenwertepaket besitzt keine Personalkategorien"));
+
+	TSet<FName> SeedFormationIds;
+	for (const FMilStrategicFormationPersonnelSeed& Seed : FormationPersonnelSeeds)
+	{
+		TSet<FName> SeedCategoryIds;
+		bool bCategoriesValid = !Seed.Categories.IsEmpty();
+		for (const FMilStrategicPersonnelCategorySeed& Category : Seed.Categories)
+		{
+			FString MetadataError;
+			const bool bCountsValid = Category.bKnown
+				? Category.Authorized >= 0 && Category.Assigned >= 0 && Category.Assigned <= Category.Authorized
+					&& Category.Deployable >= 0 && Category.Wounded >= 0 && Category.Unavailable >= 0
+					&& Category.InTraining >= 0 && Category.ReplacementPending >= 0
+					&& Category.Deployable + Category.Wounded + Category.Unavailable + Category.InTraining
+						== Category.Assigned
+				: Category.Authorized == 0 && Category.Assigned == 0 && Category.Deployable == 0
+					&& Category.Wounded == 0 && Category.Unavailable == 0 && Category.InTraining == 0
+					&& Category.ReplacementPending == 0;
+			bCategoriesValid &= CategoryIds.Contains(Category.CategoryId)
+				&& !SeedCategoryIds.Contains(Category.CategoryId) && bCountsValid
+				&& Category.Metadata.bValueKnown == Category.bKnown
+				&& Category.Metadata.Validate(SourceIds, &MetadataError);
+			SeedCategoryIds.Add(Category.CategoryId);
+		}
+		if (!Forces.FindFormation(Seed.FormationId) || SeedFormationIds.Contains(Seed.FormationId)
+			|| !bCategoriesValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger oder doppelter Personal-Seed: %s"),
+				*Seed.FormationId.ToString()));
+		}
+		SeedFormationIds.Add(Seed.FormationId);
+	}
+
 	TSet<FName> LegacyIds;
 	for (const FMilWorldMapIdAlias& Alias : IdAliases)
 	{
@@ -91,6 +157,13 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 				*Alias.LegacyId.ToString()));
 		}
 		LegacyIds.Add(Alias.LegacyId);
+	}
+	TSet<FString> CompatibleRevisions;
+	for (const FString& Revision : CompatiblePackageRevisions)
+	{
+		if (Revision.IsEmpty() || Revision == PackageRevision || CompatibleRevisions.Contains(Revision))
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige kompatible Einheitenwerterevision: %s"), *Revision));
+		CompatibleRevisions.Add(Revision);
 	}
 	return OutErrors.IsEmpty();
 }

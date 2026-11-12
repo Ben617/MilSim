@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-12. Status: **WK6-M1 umgesetzt; als Nächstes WK6-M2**. Grundlage sind die
+Stand: 2026-11-12. Status: **WK6-M1 und WK6-M2 umgesetzt; als Nächstes WK6-M3**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -375,7 +375,7 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
 | **WK6-M1 Datenvertrag und Migration – umgesetzt 2026-11-12** | Einheitenwertepaket, Faktmetadaten, stabile IDs, Paketbindung und Format 15 | synthetisches Minimalpaket; Format 14 migriert verlustfrei; unbekannt bleibt unbekannt |
-| **WK6-M2 Personal und Gliederungswerte** | Kategorien, Soll-/Ist-Personal, Verfügbarkeit und korrekte Aggregation | keine negativen Werte oder Doppelzählung; revisionierte Änderungen rekonstruieren den Istzustand |
+| **WK6-M2 Personal und Gliederungswerte – umgesetzt 2026-11-12** | Kategorien, Soll-/Ist-Personal, Verfügbarkeit und korrekte Aggregation | keine negativen Werte oder Doppelzählung; revisionierte Änderungen rekonstruieren den Istzustand |
 | **WK6-M3 Ausrüstung und Waffensysteme** | Kategorien, Varianten, Sollausstattung und operative Zustände | Systembestand bleibt konsistent; unbekannte Variante erzeugt einen Datenfehler |
 | **WK6-M4 Abgeleitete militärische Fähigkeiten** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
 | **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
@@ -451,3 +451,17 @@ Bandbreiten und verlangt für abgeleitete Werte eine Herleitungsnotiz. Das textb
 Sessionformat 15 speichert nur Paket-ID und Revision. Format 14 migriert verlustfrei und erfindet weder Personal-
 noch Ausrüstungswerte. Build, 1/1 WK6-Test und 49/49 Weltkartentests sind grün. Keine Binärassets geändert. Als
 Nächstes folgt WK6-M2 „Personal und Gliederungswerte“.
+
+### 22.2 WK6-M2 – Personal und Gliederungswerte
+
+Umgesetzt am 2026-11-12. Sechs datengetriebene Personalkategorien unterscheiden Führung, Kampftruppe,
+Kampfunterstützung, Logistik/Instandsetzung, Sanität und sonstige Unterstützung. Vier ausdrücklich fiktive Seeds
+belegen Soll, zugewiesenes, einsetzbares, verwundetes, nicht verfügbares, in Ausbildung befindliches und
+angefordertes Personal; ungesetzte Verbände bleiben unbekannt.
+
+Autorisierte Änderungen verwenden eine erwartete Revision und eine append-only Historie. Validator und
+Roundtrip rekonstruieren den aktuellen Zustand aus Seed und Revisionen. Die Aggregation bietet ausdrücklich
+„nur Auswahl“ oder „Blattnachkommen“ und zählt dadurch einen Brigadezustand nicht zusätzlich zu den enthaltenen
+Bataillonen. Fehlende Kategorien machen das Ergebnis unvollständig statt null. Die M1-Paketrevision wird
+kompatibel auf M2 angehoben. Build, 2/2 WK6-, 50/50 Weltkarten- und 330/330 reguläre Tests sind grün. Keine
+Binärassets geändert. Als Nächstes folgt WK6-M3 „Ausrüstung und Waffensysteme“.

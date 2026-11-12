@@ -321,6 +321,14 @@ Paket-ID und Revision und migriert Format 14 ohne erfundene Detailwerte. Build, 
 Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M2 – Personal und
 Gliederungswerte.
 
+**WK6-M2 abgeschlossen 2026-11-12 – Personal und Gliederungswerte:** Sechs Personalkategorien und vier klar
+fiktive Seeds materialisieren differenzierte Soll-/Istzustände; nicht gesetzte Verbände bleiben unbekannt.
+Autorisierte Änderungen prüfen die erwartete Revision und schreiben eine rekonstruierbare append-only Historie.
+Die explizite Blattaggregation zählt Brigaden nicht zusätzlich zu ihren Bataillonen und markiert fehlende
+Kategorien als unvollständig. Die M1-Paketrevision bleibt kompatibel. Build, 2/2 WK6-, 50/50 Weltkarten- und
+330/330 reguläre Tests sind grün; die 237 Warnungen stammen aus erwarteten Negativfällen, Fehlerzahl null. Keine
+Binärassets geändert. Nächster Schritt: WK6-M3 – Ausrüstung und Waffensysteme.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

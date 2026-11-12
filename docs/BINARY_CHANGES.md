@@ -30,6 +30,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** keine `.uasset`- oder `.umap`-Datei betroffen. Das neue JSON-Paket und die C++-Migration
   müssen gemeinsam übernommen werden.
 
+## 2026-11-12 – WK6-M2, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Personalkategorien, fiktive JSON-Seeds, revisionierter Sessionzustand, Historienprüfung und
+  hierarchiesichere Aggregation wurden ausschließlich in C++/JSON und Dokumentation ergänzt.
+- **Merge-Hinweis:** keine `.uasset`- oder `.umap`-Datei betroffen. Das aktualisierte WK6-JSON-Paket muss mit den
+  neuen Personalstrukturen und der M1→M2-Paketrevision gemeinsam übernommen werden.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

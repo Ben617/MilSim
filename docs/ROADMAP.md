@@ -315,6 +315,12 @@ bindet Karte, Streitkräfte und Logistik, Faktmetadaten erhalten Quelle, Stichta
 Bandbreite. Sessionformat 15 migriert Format 14 ohne erfundene Personal- oder Ausrüstungswerte. Als Nächstes
 folgt WK6-M2 „Personal und Gliederungswerte“.
 
+**Umsetzung 2026-11-12:** WK6-M2 „Personal und Gliederungswerte“ ist abgeschlossen. Sechs datengetriebene
+Kategorien, explizite fiktive Seeds, revisionierte Änderungen und eine aus Seed plus Historie rekonstruierbare
+Session trennen unbekannt von bekannt null. Die Blattaggregation vermeidet Doppelzählung zwischen Brigade und
+Bataillonen und kennzeichnet unvollständige Unterverbände. Als Nächstes folgt WK6-M3 „Ausrüstung und
+Waffensysteme“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

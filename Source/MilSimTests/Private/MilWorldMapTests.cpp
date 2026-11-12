@@ -3684,6 +3684,138 @@ bool FMilWorldMapUnitValuesPackageTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapPersonnelAndHierarchyTest,
+	"MilSim.WorldMap.WK6.PersonnelAndHierarchy",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapPersonnelAndHierarchyTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("sechs strategische Personalkategorien"),
+		UnitValues.PersonnelCategoryDefinitions.Num(), 6);
+	TestEqual(TEXT("vier ausdrueckliche fiktive Personal-Seeds"),
+		UnitValues.FormationPersonnelSeeds.Num(), 4);
+
+	FMilWorldMapSession M1Session;
+	if (!M1Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("M1-Ausgangssession fehlt: %s"), *Error));
+		return true;
+	}
+	M1Session.UnitValuesPackageId = UnitValues.PackageId;
+	M1Session.UnitValuesPackageRevision = TEXT("wk6-m1-6b13db7343fa");
+	for (FMilStrategicFormation& Formation : M1Session.Formations)
+		Formation.Condition.PersonnelCategories.Reset();
+	M1Session.PersonnelChanges.Reset();
+	FString M1Json;
+	FMilWorldMapSession Session;
+	TestTrue(TEXT("WK6-M1-Session wird serialisiert"), M1Session.ToJsonString(M1Json, &Error));
+	TestTrue(FString::Printf(TEXT("kompatible M1-Paketrevision wird auf M2 angehoben: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(M1Json, Map, Forces, Politics,
+			Logistics, UnitValues, Session, &Error));
+	TestEqual(TEXT("M2 bindet die aktuelle Einheitenwerterevision"),
+		Session.UnitValuesPackageRevision, UnitValues.PackageRevision);
+
+	const FName BattalionId(TEXT("formation:exercise:blue:111-battalion"));
+	const FName CombatId(TEXT("personnel-category:combat"));
+	const FMilStrategicPersonnelCategoryState* Initial =
+		Session.FindPersonnelCategoryState(BattalionId, CombatId);
+	TestTrue(TEXT("expliziter Seed materialisiert bekannten Personalzustand"), Initial
+		&& Initial->bKnown && Initial->Authorized == 500 && Initial->Assigned == 460
+		&& Initial->Deployable == 420 && Initial->Revision == 1);
+	const FMilStrategicFormation* Unseeded = Session.FindFormation(
+		TEXT("formation:exercise:blue:121-battalion"));
+	TestTrue(TEXT("nicht gesetzter Verband bleibt unbekannt"), Unseeded
+		&& Unseeded->Condition.PersonnelCategories.IsEmpty()
+		&& !Unseeded->Condition.Personnel.bKnown);
+
+	const FMilStrategicActorState* Blue = Session.FindActorState(TEXT("actor:exercise:blue"));
+	if (!Initial || !Blue)
+	{
+		AddError(TEXT("Personalzustand oder blauer Akteur fehlt"));
+		return true;
+	}
+	FMilStrategicPersonnelCategoryState Desired = *Initial;
+	Desired.Assigned -= 1;
+	Desired.Deployable -= 1;
+	TestTrue(FString::Printf(TEXT("autorisierte Personalaenderung wird angewendet: %s"), *Error),
+		Session.UpdatePersonnelCategory(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Desired, 1, TEXT("Fiktiver M2-Ausfall"), &Error));
+	const FMilStrategicPersonnelCategoryState* Updated =
+		Session.FindPersonnelCategoryState(BattalionId, CombatId);
+	TestTrue(TEXT("Personalaenderung ist revisioniert und rekonstruierbar"), Updated
+		&& Updated->Assigned == 459 && Updated->Deployable == 419 && Updated->Revision == 2
+		&& Session.PersonnelChanges.Num() == 1
+		&& Session.PersonnelChanges[0].PreviousState.Assigned == 460
+		&& Session.PersonnelChanges[0].NewState.Assigned == 459);
+	TestFalse(TEXT("veraltete erwartete Revision wird abgewiesen"),
+		Session.UpdatePersonnelCategory(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Desired, 1, TEXT("Veraltete Wiederholung"), &Error));
+	FMilStrategicPersonnelCategoryState Invalid = *Updated;
+	Invalid.Assigned = Invalid.Authorized + 1;
+	TestFalse(TEXT("inkonsistente Personalzaehler werden abgewiesen"),
+		Session.UpdatePersonnelCategory(Forces, UnitValues, TEXT("actor:exercise:blue"),
+			Blue->ControlMode, BattalionId, Invalid, 2, TEXT("Ungueltiger Testwert"), &Error));
+	TestEqual(TEXT("abgewiesene Anforderungen erzeugen keine Historie"), Session.PersonnelChanges.Num(), 1);
+
+	const FMilStrategicPersonnelAggregate BrigadeOnly = Session.BuildPersonnelAggregate(Forces, UnitValues,
+		TEXT("formation:exercise:blue:11-brigade"),
+		EMilStrategicPersonnelAggregationMode::SelectedOnly);
+	const FMilStrategicPersonnelCategoryState* BrigadeCombat = BrigadeOnly.Categories.FindByPredicate(
+		[CombatId](const FMilStrategicPersonnelCategoryState& State) { return State.CategoryId == CombatId; });
+	TestTrue(TEXT("ausgewaehlter Brigadezustand bleibt separat"), BrigadeCombat
+		&& BrigadeOnly.IncludedFormationCount == 1 && BrigadeCombat->Authorized == 1400);
+	const FMilStrategicPersonnelAggregate Leaves = Session.BuildPersonnelAggregate(Forces, UnitValues,
+		TEXT("formation:exercise:blue:11-brigade"),
+		EMilStrategicPersonnelAggregationMode::LeafDescendants);
+	const FMilStrategicPersonnelCategoryState* LeafCombat = Leaves.Categories.FindByPredicate(
+		[CombatId](const FMilStrategicPersonnelCategoryState& State) { return State.CategoryId == CombatId; });
+	TestTrue(TEXT("Blattaggregation zaehlt Brigade nicht zusaetzlich zu Bataillonen"), LeafCombat
+		&& Leaves.IncludedFormationCount > 2 && LeafCombat->Authorized == 1000
+		&& LeafCombat->Assigned == 909 && !Leaves.bComplete);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M2-Personalzustand ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M2-Personalzustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M2-Personalzustand besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, UnitValues, RoundTrip, &Error));
+	TestEqual(TEXT("Personalhistorie bleibt im Roundtrip erhalten"), RoundTrip.PersonnelChanges.Num(), 1);
+
+	FMilWorldMapSession Broken = Session;
+	Broken.PersonnelChanges[0].NewState.Assigned += 1;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Personalhistorie wird abgelehnt"),
+		Broken.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

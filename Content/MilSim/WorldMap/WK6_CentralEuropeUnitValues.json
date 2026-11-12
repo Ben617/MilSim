@@ -1,7 +1,10 @@
 {
   "formatVersion": 1,
   "packageId": "unit-values-package:central-europe-pilot",
-  "packageRevision": "wk6-m1-6b13db7343fa",
+  "packageRevision": "wk6-m2-53d1c9a6e802",
+  "compatiblePackageRevisions": [
+    "wk6-m1-6b13db7343fa"
+  ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
   "compatibleMapRevisions": [
@@ -25,5 +28,77 @@
       "sha256": "6B13DB7343FA0A8EC64451D9F827E2FDDA21809C05736FEC1B1168EDDD0B64FA"
     }
   ],
-  "idAliases": []
+  "idAliases": [],
+  "personnelCategoryDefinitions": [
+    { "id": "personnel-category:command", "displayName": "Führung und Stab", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "personnel-category:combat", "displayName": "Kampftruppe", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "personnel-category:combat-support", "displayName": "Kampfunterstützung", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "personnel-category:logistics", "displayName": "Logistik und Instandsetzung", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "personnel-category:medical", "displayName": "Sanität", "sourceId": "source:wk6-fictional-unit-values" },
+    { "id": "personnel-category:other-support", "displayName": "Sonstige Unterstützung", "sourceId": "source:wk6-fictional-unit-values" }
+  ],
+  "formationPersonnelSeeds": [
+    {
+      "formationId": "formation:exercise:blue:11-brigade",
+      "categories": [
+        {
+          "categoryId": "personnel-category:combat", "bKnown": true,
+          "authorized": 1400, "assigned": 1300, "deployable": 1200,
+          "wounded": 20, "unavailable": 50, "inTraining": 30, "replacementPending": 100,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 1400, "bestEstimate": 1400, "maximum": 1400, "derivationNote": "" }
+        },
+        {
+          "categoryId": "personnel-category:combat-support", "bKnown": true,
+          "authorized": 600, "assigned": 550, "deployable": 500,
+          "wounded": 10, "unavailable": 20, "inTraining": 20, "replacementPending": 50,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 600, "bestEstimate": 600, "maximum": 600, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:blue:111-battalion",
+      "categories": [
+        {
+          "categoryId": "personnel-category:combat", "bKnown": true,
+          "authorized": 500, "assigned": 460, "deployable": 420,
+          "wounded": 10, "unavailable": 20, "inTraining": 10, "replacementPending": 40,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 500, "bestEstimate": 500, "maximum": 500, "derivationNote": "" }
+        },
+        {
+          "categoryId": "personnel-category:combat-support", "bKnown": true,
+          "authorized": 200, "assigned": 180, "deployable": 165,
+          "wounded": 5, "unavailable": 5, "inTraining": 5, "replacementPending": 20,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 200, "bestEstimate": 200, "maximum": 200, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:blue:112-battalion",
+      "categories": [
+        {
+          "categoryId": "personnel-category:combat", "bKnown": true,
+          "authorized": 500, "assigned": 450, "deployable": 410,
+          "wounded": 10, "unavailable": 20, "inTraining": 10, "replacementPending": 50,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 500, "bestEstimate": 500, "maximum": 500, "derivationNote": "" }
+        },
+        {
+          "categoryId": "personnel-category:combat-support", "bKnown": true,
+          "authorized": 200, "assigned": 170, "deployable": 155,
+          "wounded": 5, "unavailable": 5, "inTraining": 5, "replacementPending": 30,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 200, "bestEstimate": 200, "maximum": 200, "derivationNote": "" }
+        }
+      ]
+    },
+    {
+      "formationId": "formation:exercise:red:211-battalion",
+      "categories": [
+        {
+          "categoryId": "personnel-category:combat", "bKnown": true,
+          "authorized": 480, "assigned": 430, "deployable": 390,
+          "wounded": 10, "unavailable": 20, "inTraining": 10, "replacementPending": 50,
+          "metadata": { "sourceId": "source:wk6-fictional-unit-values", "asOfDate": "2022-01-01", "dataQuality": "Fictional", "bValueKnown": true, "minimum": 480, "bestEstimate": 480, "maximum": 480, "derivationNote": "" }
+        }
+      ]
+    }
+  ]
 }

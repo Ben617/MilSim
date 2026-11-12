@@ -38,6 +38,61 @@ struct MILSIMWORLDMAP_API FMilStrategicPersonnelState
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategoryState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CategoryId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Authorized = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Assigned = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Deployable = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Wounded = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Unavailable = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 InTraining = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ReplacementPending = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+
+	bool Validate(FString* OutError = nullptr) const;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelChange
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName CategoryId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicPersonnelCategoryState PreviousState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicPersonnelCategoryState NewState;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicPersonnelAggregationMode : uint8
+{
+	SelectedOnly,
+	LeafDescendants
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelAggregate
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategoryState> Categories;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 IncludedFormationCount = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bComplete = false;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicEquipmentState
 {
 	GENERATED_BODY()
@@ -56,6 +111,7 @@ struct MILSIMWORLDMAP_API FMilStrategicFormationCondition
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicPersonnelState Personnel;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategoryState> PersonnelCategories;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEquipmentState> Equipment;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bReadinessKnown = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double Training = 0.0;
@@ -178,6 +234,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicActorState> ActorStates;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFormation> Formations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicSubordinationChange> SubordinationChanges;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelChange> PersonnelChanges;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEvent> Events;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationState> DiplomaticRelations;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilDiplomaticRelationChange> DiplomaticRelationChanges;
@@ -207,6 +264,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		EMilStrategicControlMode DefaultMode = EMilStrategicControlMode::Observer);
 	void InitializeFormationsFromPackage(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces);
+	void InitializePersonnelFromPackage(const FMilStrategicUnitValuesPackage& UnitValues);
 	void InitializePoliticsFromPackage(const FMilStrategicPoliticsPackage& Politics);
 	void InitializeLogisticsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
 	void InitializeTransportPoolsFromPackage(const FMilStrategicLogisticsPackage& Logistics);
@@ -361,6 +419,16 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		TArray<FString>& OutErrors) const;
 	FMilStrategicFormation* FindFormation(FName Id);
 	const FMilStrategicFormation* FindFormation(FName Id) const;
+	FMilStrategicPersonnelCategoryState* FindPersonnelCategoryState(FName FormationId, FName CategoryId);
+	const FMilStrategicPersonnelCategoryState* FindPersonnelCategoryState(FName FormationId, FName CategoryId) const;
+	bool UpdatePersonnelCategory(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName FormationId,
+		const FMilStrategicPersonnelCategoryState& DesiredState, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
+	FMilStrategicPersonnelAggregate BuildPersonnelAggregate(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicUnitValuesPackage& UnitValues, FName RootFormationId,
+		EMilStrategicPersonnelAggregationMode Mode) const;
 	FMilStrategicActorState* FindActorState(FName Id);
 	const FMilStrategicActorState* FindActorState(FName Id) const;
 	FMilDiplomaticRelationState* FindDiplomaticRelation(FName ActorAId, FName ActorBId);

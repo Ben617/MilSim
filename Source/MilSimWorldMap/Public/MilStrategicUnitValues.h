@@ -22,6 +22,42 @@ struct MILSIMWORLDMAP_API FMilStrategicFactMetadata
 };
 
 USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategoryDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategorySeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName CategoryId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bKnown = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Authorized = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Assigned = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Deployable = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Wounded = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 Unavailable = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 InTraining = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 ReplacementPending = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FMilStrategicFactMetadata Metadata;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFormationPersonnelSeed
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategorySeed> Categories;
+};
+
+USTRUCT(BlueprintType)
 struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 {
 	GENERATED_BODY()
@@ -31,6 +67,7 @@ struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatiblePackageRevisions;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ReferenceDate;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName MapPackageId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleMapRevisions;
@@ -40,10 +77,14 @@ struct MILSIMWORLDMAP_API FMilStrategicUnitValuesPackage
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleLogisticsRevisions;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicPersonnelCategoryDefinition> PersonnelCategoryDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicFormationPersonnelSeed> FormationPersonnelSeeds;
 
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicLogisticsPackage& Logistics, TArray<FString>& OutErrors) const;
 	FName ResolveAlias(FName Id) const;
+	const FMilStrategicPersonnelCategoryDefinition* FindPersonnelCategory(FName Id) const;
+	const FMilStrategicFormationPersonnelSeed* FindPersonnelSeed(FName FormationId) const;
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicLogisticsPackage& Logistics,
