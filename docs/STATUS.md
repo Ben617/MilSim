@@ -182,8 +182,8 @@ Fotogrammetrie). Der Benutzer hat "bis FM-2" freigegeben.
   Blender sie ausgibt - in `FbxStaticMeshImport.cpp` geprueft).
 - **Modellmasse getrennt von der Simulation:** `length_m/width_m/height_m` in `vehicles.csv` sind leer (die realen
   Modelle erben die Masse der Vorlage, die Trefferflaechen bestimmen). Die Masse der Modelle stehen in
-  `models.csv`, **ungeprueft aus dem Gedaechtnis**, vor einer Veroeffentlichung zu belegen. Ob sie auch in die
-  Simulation sollen, entscheidet der Benutzer.
+  `models.csv`, **ungeprueft aus dem Gedaechtnis**, vor einer Veroeffentlichung zu belegen. Entscheidung des
+  Benutzers (2026-11-12): vorerst **nicht** in die Simulation uebernehmen.
 
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> `import_vehicle_models.py`.
