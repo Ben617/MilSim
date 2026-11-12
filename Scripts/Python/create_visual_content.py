@@ -127,10 +127,22 @@ TREE_PARTS = [
     ("cone",     (0.0, 0.0, 0.78), (0.70, 0.70, 0.44), None, 2, 1.0, "Krone oben", CROWN),
 ]
 
+# Laubbaum und Busch (Vegetation Stufe 2): Platzhalter, bis import_vegetation_models.py die Modelle eintraegt
+LEAF = (0.10, 0.22, 0.06)
+LEAF_TREE_PARTS = [
+    ("cylinder", (0.0, 0.0, 0.25), (0.08, 0.08, 0.50), None, 1, 1.0, "Stamm", TRUNK),
+    ("sphere",   (0.0, 0.0, 0.70), (0.90, 0.90, 0.60), None, 2, 1.0, "Krone", LEAF),
+]
+BUSH_PARTS = [
+    ("sphere",   (0.0, 0.0, 0.45), (1.00, 1.00, 0.90), None, 2, 1.0, "Busch", LEAF),
+]
+
 PARTS = {
     "DA_Visual_Soldier": SOLDIER_PARTS,
     "DA_Visual_Vehicle": VEHICLE_PARTS,
     "DA_Visual_Tree": TREE_PARTS,
+    "DA_Visual_TreeLeaf": LEAF_TREE_PARTS,
+    "DA_Visual_Bush": BUSH_PARTS,
 }
 
 
@@ -188,6 +200,10 @@ SETS = [
     # Baum (GR-M5): gestreut aus der Landnutzung (MilVegetationComponent), Teile siehe TREE_PARTS
     ("DA_Visual_Tree", "MilSim.Visual.Tree", "cylinder",
      (450.0, 450.0, 1200.0), (0.08, 0.20, 0.07), None, "Baum"),
+    ("DA_Visual_TreeLeaf", "MilSim.Visual.TreeLeaf", "sphere",
+     (680.0, 680.0, 1000.0), (0.10, 0.22, 0.06), None, "Laubbaum"),
+    ("DA_Visual_Bush", "MilSim.Visual.Bush", "sphere",
+     (240.0, 240.0, 150.0), (0.10, 0.22, 0.06), None, "Busch"),
 ]
 
 
@@ -217,7 +233,9 @@ def main():
                                   unreal.Vector(size[0], size[1], size[2]))
         # Bewusster Platzhaltersatz: ein fehlender Inhalt ist hier kein Mangel und wird nicht
         # gemeldet. Wird auf True gesetzt, sobald echte Modelle eingetragen sind.
-        asset.set_editor_property("content_expected", False)
+        # (Saetze mit eingetragenen Modellen - Vegetation Stufe 2 - behalten ihren Anspruch)
+        if not asset.get_editor_property("meshes"):
+            asset.set_editor_property("content_expected", False)
         eal.save_asset(asset.get_path_name())
         created.append(asset)
 

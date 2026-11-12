@@ -252,9 +252,35 @@ und frei gestaltet. Ketten-/Radfahrzeuge 48 000-59 000 Dreiecke, Hubschrauber ~5
 - **Offen:** Sichttest und Qualitaetsurteil des Benutzers (Entscheidungspunkt FM-3), Masse belegen, Hubschrauber
   feiner (Kanzelrahmen, Sensoren), Raeder/Ketten drehen nicht, richtige Abzeichen.
 
+**FM-5 Erweiterung: allgemeine Vorlagen (2026-11-12).** 38 Modelle fuer die Vorlagen unter `Data/Vehicles`, mit
+denen jedes Gefecht ohne Nationenwahl laeuft: `build_generic.py` (Kampf-, Schuetzen-, Transport-, Moerser-,
+Flugabwehrpanzer, Panzerhaubitze, Humvee, Jeep, Spaehwagen, Panzerjaegerwagen, Lkw mit Plane/Koffer/Tank, Sanka,
+Fuehrungs-, Pionier-Lkw, Raketenwerfer, Transport- und Kampfhubschrauber) und `build_generic2.py` (Pionier-, Berge-,
+Brueckenlege-, Minenraeumpanzer, Schwimmpanzer, Drohnenabwehr, Flugabwehr-Startgeraet, Radar-, Feuerleit-, EloKa-,
+Satelliten-, Mast-, Werkstatt-Lkw, gezogenes Geschuetz, Krad, Quad, Spezialkraefte-Fahrzeug, schwerer und leichter
+Hubschrauber). Neue Familien: Lkw, leichtes Radfahrzeug, Arbeitspanzer, Geschuetz, Zweirad/Quad. Masse der Vorlagen
+= Simulationsmasse (Modell und Trefferflaeche passen). Detailkarte 2048 px. Einlese-Pruefung jetzt **53 von 53**;
+sie fand neun Formfehler (Reserverad hinter dem Heck, Sporn, Heckrotor ueber Heck und Hoehe, zu schmales Fahrwerk,
+zu hoher Kran/Leitwerk) - behoben (Heckrotor jetzt allgemein innerhalb der Masse, auch Tiger/AH-64E neu).
+Noch ohne Modell: Schiffe, Boote, Flugzeuge, Drohnen, Radaranhaenger, Gelaende-Kettenfahrzeug.
+
+**Vegetation Stufe 2 (2026-11-12).** Auf Hinweis des Benutzers (Baeume wirkten nur wie Staemme):
+`Scripts/Blender/build_vegetation.py` erzeugt Nadelbaum (472 Dreiecke), Laubbaum (1 772) und Busch (398) als
+geschlossene Kronenkoerper mit Eckpunktfarben (linear ausgegeben - Unreal liest Eckpunktfarben ohne Gamma), ein
+Material `M_MilFoliage` (Eckpunktfarbe, Naesse aus MPC_MilScene), Nanite. `import_vegetation_models.py` traegt sie
+in `DA_Visual_Tree`, neu `DA_Visual_TreeLeaf` und `DA_Visual_Bush` ein (Tags in `DefaultGameplayTags.ini`). Regeln:
+Wald 50 Nadel-, 35 Laubbaeume, 25 Buesche je ha; Sumpf Laubbaeume; Offenland vereinzelte Laubbaeume und Buesche.
+Ein Zeichenaufruf je Pflanzenart und Kachel. `MilSimPerf.GraphicsForest` schreibt jetzt ein Bild nach
+`Saved/Studio/` (Weit, Mittel: 102-108 Bilder/s).
+- **Fehler gefunden und behoben:** `import_vehicle_models.py` loeschte beim erneuten Lauf die Materialinstanzen der
+  Modelle; das scheiterte, weil die Modelle darauf verwiesen, und der Lackplatz blieb leer (Test VehicleModel schlug
+  an). Instanzen und Pflanzenmaterial werden jetzt weiterverwendet.
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
-Scripts/Blender/build_boxer.py`, `build_vehicles.py`, Pruefung `build_parts.py`) -> `import_vehicle_models.py`.
+Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung
+`build_parts.py`) -> `import_vehicle_models.py`; Vegetation: `build_vegetation.py` -> `create_visual_content.py` ->
+`import_vegetation_models.py`.
 
 ### Block E Realdaten abgeschlossen: E-M4 bis E-M7 (2026-11-12)
 

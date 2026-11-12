@@ -201,6 +201,11 @@ def tank_like(kit, mid, p):
                     i = p["roof_mg_station"]
                     sockets["Gun_{}".format(i)], sockets["Muzzle_{}".format(i)] = o, m
                     station_names += ["Gun_{}".format(i), "Muzzle_{}".format(i)]
+            elif kind == "radar":
+                # Suchradar: Mast und schraeg gestellte Antennenflaeche (Flugabwehr)
+                kit.cylinder("Radarmast", q + Vector((0, 0, 0.3)), 0.08, 0.6, "Z", 12, 0.006)
+                kit.box("Radarantenne", q + Vector((0, 0, 0.78)), (0.12, 1.2, 0.5), 0.01, rot=mk.rot("Y", 15))
+                kit.box("Radarfuss", q + Vector((0, 0, 0.06)), (0.4, 0.4, 0.12), 0.01)
             elif kind == "era":
                 # Reaktivpanzerung: Bloecke im Bogen vorn am Turm (Winkel in Grad, Radius, Hoehe)
                 for (ang, rad, dz) in rest[0]:
@@ -506,11 +511,13 @@ def heli(kit, mid, p):
     else:
         kit.box("Seitenleitwerk", (-hl + 0.6, 0, bz + fin_h * 0.5), (1.0, 0.12, fin_h), 0.02, rot=mk.rot("Y", 25))
         # Heckrotor (steht still, klein)
+        # Nabe so, dass die Blaetter weder hinter das Heck noch ueber die Hoehe ragen
         hr = p.get("tail_rotor_r", 1.3)
+        hub = Vector((-hl + hr + 0.05, -0.22, min(bz + fin_h * 0.7, H - 0.15 - hr)))
+        kit.cylinder("Heckrotornabe", hub, 0.1, 0.12, "Y", 12, 0.0)
         for k in range(4):
             r = mk.rot("Y", 45 + 90 * k)
-            kit.box("Heckrotorblatt", Vector((-hl + 0.65, -0.22, bz + fin_h * 0.7)) + r @ Vector((hr * 0.5, 0, 0)),
-                    (hr, 0.03, 0.18), 0.004, rot=r)
+            kit.box("Heckrotorblatt", hub + r @ Vector((hr * 0.5, 0, 0)), (hr, 0.03, 0.18), 0.004, rot=r)
     kit.box("Hoehenleitwerk", (-hl + p.get("stab_x", 1.4), 0, bz + p.get("stab_dz", 0.0)), (0.7, p["stab_span"], 0.08), 0.02)
     # Triebwerke beiderseits oben
     ex, ew = p["engines"]
@@ -533,10 +540,16 @@ def heli(kit, mid, p):
             kit.cylinder("Federbein", (x, y + ry * 0.5, r + ln * 0.5), 0.05, math.hypot(ln, ry), "Z", 10, 0.0,
                          rot=mk.rot("X", -tilt))
     # Stummelfluegel mit Werfern
-    wx, wz = p["wings"]
     root_y = secs[2][1]
-    for s in S:
-        mk.stub_wing(kit, "Fluegel", (nose - wx, s * root_y, wz), s, W / 2 - root_y - 0.05, 1.1, p.get("pylons", 2))
+    if p.get("wings"):
+        wx, wz = p["wings"]
+        for s in S:
+            mk.stub_wing(kit, "Fluegel", (nose - wx, s * root_y, wz), s, W / 2 - root_y - 0.05, 1.1, p.get("pylons", 2))
+    # Kabinentueren (Transporthubschrauber)
+    for (dx, ln, z0, z1) in p.get("doors", []):
+        for s in S:
+            kit.box("Kabinentuer", (nose - dx, s * (root_y + 0.01), (z0 + z1) * 0.5), (ln, 0.03, z1 - z0), 0.008)
+            kit.box("Kabinenfenster", (nose - dx, s * (root_y + 0.025), z1 - 0.3), (ln * 0.5, 0.01, 0.3), 0.0, mat=mk.GLASS)
     # Rotor: Mast in der Zelle, Nabe und Blaetter als drehendes Teil
     hub = Vector((nose - p["mast_x"], 0, H - 0.12))
     mast_len = H - 0.12 - secs[2][3]
@@ -550,13 +563,20 @@ def heli(kit, mid, p):
     # Waffen: Station 0 Kanone (Kinn oder Rumpfseite), Station 1 Werfer am linken Fluegel
     g = p["gun"]
     gun_o = Vector((nose - g[0], g[1], g[2]))
-    if p.get("chin_turret"):
-        kit.cylinder("Kinnturm", gun_o + Vector((-0.15, 0, 0.12)), 0.22, 0.25, "Z", 20, 0.01)
-    gun_len = float(ROWS[mid]["gun_length_m"] or 0) or 1.6
-    muzzle = mk.gun_barrel(kit, "Kanone", gun_o, gun_len, 30.0, sleeve=False)
-    ls = Vector((nose - wx + 0.1 - 0.7, (W / 2 - 0.05) * 0.85, wz - 0.38))
-    sockets = {"Gun_0": gun_o, "Muzzle_0": muzzle, "Gun_1": ls, "Muzzle_1": ls + Vector((1.4, 0, 0)),
-               "Exhaust": Vector((nose - ex - 1.2, ew + 0.2, secs[2][3] - 0.05)), "Rotor": hub}
+    sockets = {"Exhaust": Vector((nose - ex - 1.2, ew + 0.2, secs[2][3] - 0.05)), "Rotor": hub}
+    if p.get("door_mg"):
+        # Tuer-MG: Lafette an der Kabinenseite, Rohr nach vorn
+        kit.box("MGLafette", gun_o + Vector((-0.35, 0, -0.1)), (0.1, 0.1, 0.25), 0.004)
+        sockets["Gun_0"], sockets["Muzzle_0"] = gun_o, mk.machine_gun(kit, "TuerMG", gun_o, 0.6, 7.62)
+    else:
+        if p.get("chin_turret"):
+            kit.cylinder("Kinnturm", gun_o + Vector((-0.15, 0, 0.12)), 0.22, 0.25, "Z", 20, 0.01)
+        gun_len = float(ROWS[mid]["gun_length_m"] or 0) or 1.6
+        sockets["Gun_0"], sockets["Muzzle_0"] = gun_o, mk.gun_barrel(kit, "Kanone", gun_o, gun_len, 30.0, sleeve=False)
+    if p.get("wings"):
+        wx, wz = p["wings"]
+        ls = Vector((nose - wx + 0.1 - 0.7, (W / 2 - 0.05) * 0.85, wz - 0.38))
+        sockets["Gun_1"], sockets["Muzzle_1"] = ls, ls + Vector((1.4, 0, 0))
     for i, q in enumerate(p["seats"]):
         sockets["Seat_{}".format(i)] = Vector((nose - q[0], q[1], q[2]))
     return sockets, [], hub
@@ -614,4 +634,5 @@ def main():
         build(mid)
 
 
-main()
+if __name__ == "__main__":
+    main()

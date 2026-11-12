@@ -20,8 +20,31 @@
 #include "MilVehicleRepresentation.h"
 #include "MilVehicleSubsystem.h"
 #include "GameFramework/HUD.h"
+#include "Engine/GameViewportClient.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
+#include "UnrealClient.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+namespace MilGfxShot
+{
+	// Bild des Lastfalls fuer den Sichtcheck nach Saved/Studio/<Name>.png (ueber das Bildfang-Ereignis wie im
+	// Fotostudio - beim Rechnen ausserhalb des Bildschirms schreibt die Engine selbst keine Datei)
+	void Request(const FString& Name)
+	{
+		const FString File = FPaths::ProjectSavedDir() / TEXT("Studio") / (Name + TEXT(".png"));
+		const TSharedRef<FDelegateHandle> Handle = MakeShared<FDelegateHandle>();
+		*Handle = UGameViewportClient::OnScreenshotCaptured().AddLambda([Handle, File](int32 Width, int32 Height, const TArray<FColor>& Colors)
+		{
+			TArray64<uint8> Png;
+			FImageUtils::PNGCompressImageArray(Width, Height, TArrayView64<const FColor>(Colors.GetData(), Colors.Num()), Png);
+			FFileHelper::SaveArrayToFile(Png, *File);
+			UGameViewportClient::OnScreenshotCaptured().Remove(*Handle);
+		});
+		FScreenshotRequest::RequestScreenshot(false);
+	}
+}
 
 // GR-M4: Auswertung der Messreihe (rein)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilGraphicsStatsTest, "MilSim.Core.Graphics.Stats",
@@ -355,6 +378,7 @@ bool FMilGraphicsForestTest::RunTest(const FString& Parameters)
 			{
 				return false;
 			}
+			MilGfxShot::Request(Label);
 			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
 			{
 				Graphics->ResetToDefault();
@@ -518,6 +542,7 @@ bool FMilGraphicsVehiclesTest::RunTest(const FString& Parameters)
 			{
 				return false;
 			}
+			MilGfxShot::Request(Label);
 			if (!TestTrue(TEXT("Messung gestartet"), Probe->Start(300, Label, 30)))
 			{
 				Graphics->ResetToDefault();

@@ -152,9 +152,13 @@ def assign_model_materials(meshes, model_id, parent):
     Werkstoffplaetze nach Namen: Lack -> Instanz, Glas -> Optik."""
     name = "MI_" + short(model_id)
     full = "{}/{}".format(MODEL_PATH, name)
-    if eal.does_asset_exist(full):
-        eal.delete_asset(full)
-    mi = tools.create_asset(name, MODEL_PATH, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    # Vorhandene Instanz weiterverwenden: Loeschen scheitert, solange Modelle auf sie verweisen - dann schlug auch das
+    # Neuanlegen fehl und der Lackplatz blieb leer (gefunden 2026-11-12)
+    mi = eal.load_asset(full) if eal.does_asset_exist(full) else None
+    if mi is None:
+        mi = tools.create_asset(name, MODEL_PATH, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    if mi is None:
+        raise RuntimeError("Materialinstanz nicht angelegt: " + full)
     mel.set_material_instance_parent(mi, parent)
     detail = import_detail_map(model_id)
     if detail:

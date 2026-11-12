@@ -14,3 +14,41 @@ DA_Vehicle_RUS_2S19M2,tracked,7.15,3.38,2.99,0,6,7.90,152,large,Sekundaerquellen
 DA_Vehicle_DEU_TigerUHT,heli,14.08,4.53,3.83,0,0,0.00,0,none,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Breite mit Stummelfluegeln
 DA_Vehicle_USA_AH64E,heli,15.06,5.23,3.87,0,0,1.70,30,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor
 DA_Vehicle_RUS_Ka52,heli,13.53,7.30,4.93,0,0,1.80,30,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor
+DA_Vehicle_Tank,tracked,7.40,3.70,2.40,0,6,4.80,120,large,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge Wanne ohne Rohr
+DA_Vehicle_IFV,tracked,6.90,3.40,3.00,0,6,2.60,30,small,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_APC,wheeled,7.90,3.00,2.40,4,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_SPG,tracked,7.60,3.60,3.40,0,7,6.50,155,large,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge Wanne ohne Rohr
+DA_Vehicle_MortarCarrier,tracked,6.50,2.80,2.30,0,5,0.00,120,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_AAGun,tracked,7.50,3.40,4.00,0,6,2.30,30,small,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Hoehe mit Radar
+DA_Vehicle_Humvee,wheeled,4.90,2.20,1.90,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Jeep,wheeled,4.90,2.20,1.90,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Recon,wheeled,5.80,2.60,2.30,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_ATGMCarrier,wheeled,6.00,2.60,2.40,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Truck,wheeled,8.50,2.50,3.20,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_SupplyTruck,wheeled,8.00,2.50,3.00,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_FuelTruck,wheeled,8.00,2.50,3.00,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Ambulance,wheeled,6.50,2.50,2.80,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_CommandTruck,wheeled,8.50,2.50,3.30,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_EngineerTruck,wheeled,8.50,2.50,3.20,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_MLRS,wheeled,9.00,2.90,3.10,3,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_TransportHeli,heli,17.00,3.20,4.00,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Rotor
+DA_Vehicle_AttackHeli,heli,16.00,3.00,3.80,0,0,1.60,30,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Rotor
+DA_Vehicle_EngineerTank,tracked,7.60,3.60,2.80,0,6,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Raeumschild
+DA_Vehicle_Recovery,tracked,7.60,3.60,2.70,0,6,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_BridgeLayer,tracked,8.00,4.00,3.60,0,6,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Bruecke zusammengelegt
+DA_Vehicle_MineClearer,tracked,7.60,3.60,2.60,0,6,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Minenpflug
+DA_Vehicle_AmphibiousAPC,tracked,7.00,3.00,2.50,0,5,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_CounterUAV,tracked,7.50,3.40,4.00,0,6,2.00,35,small,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Hoehe mit Radar
+DA_Vehicle_SAMLauncher,wheeled,8.00,2.60,3.00,3,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_SAMCommand,wheeled,8.00,2.60,3.20,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_RadarTruck,wheeled,8.00,2.60,3.30,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_EW,wheeled,7.50,2.60,3.30,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Satcom,wheeled,6.50,2.40,3.20,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_CommsMast,wheeled,7.00,2.50,3.00,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Workshop,wheeled,8.00,2.50,3.00,3,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_FieldGun,wheeled,4.50,2.20,1.60,1,0,3.00,105,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Rohr
+DA_Vehicle_Motorcycle,wheeled,2.10,0.80,1.10,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_Quad,wheeled,2.00,1.20,1.20,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_SpecialForces,wheeled,5.20,2.20,2.00,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_HeavyHeli,heli,28.00,5.00,5.70,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Rotor
+DA_Vehicle_SpecOpsHeli,heli,10.00,2.50,3.00,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge ohne Rotor
