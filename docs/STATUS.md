@@ -289,6 +289,20 @@ Schuss laufen weiter ueber den unsichtbaren Quader. Fotostudio: dritte Reihe mit
 25 m". Bestehende Bauwerks-, Stellungs- und Schadenstests gruen. Nicht als Modell: Gebaeude mit Geschossen (bleiben
 Bauteile), Wald, Allee, Graben/Damm/Bahndamm, Furt.
 
+**Schiffe, Flugzeuge, Container (2026-11-12).** `Scripts/Blender/build_naval_air.py`: 21 Schiffe und Boote
+(Korvette bis Schlachtschiff mit drehbarem Geschuetzturm, Flugkoerperstartern, Torpedorohren, Hangar; drei Traeger
+mit Flugdeck und Insel; Landungs-, Lazarett-, Versorgungs-, Instandsetzungs-, Bergungs-, Aufklaerungs-, Minenjagd-
+und Minenlegeschiff mit Containern, Kranen, Radomen; Patrouillen-, Sturm-, Schlauchboot, Landungsfahrzeug, U-Boot) und
+16 Luftfahrzeuge (Jaeger, Erdkampf, Bomber, Transport- und Tankflugzeug, Fruehwarnung mit Radarscheibe,
+Fuehrungs-, Seefernaufklaerer, Aufklaerer, Drohnen bis zum Quadrokopter). Neue Katalogfelder
+`FMilVehicleModel::ZOffset` (Schiffe liegen mit dem Tiefgang im Wasser; Pruefung misst ab Kiel) und `PaintColor`
+(Marine-/Luftwaffengrau statt Tarnmuster), Spalten `z_offset_m`/`paint` in `models.csv`. Flugzeuge in zwei
+Durchgaengen gebaut (erst messen, dann um die Tiefe der Triebwerke angehoben). **Einlese-Pruefung 90 von 90.**
+Versorgungs- und Werkstatt-Lkw tragen jetzt einen 20-Fuss-Container (Wechsellader); das Nachschublager
+(`AMilDepotActor`, Satz `DA_Visual_Depot`) ist ein Modell aus Containern, Kistenpaletten, Faessern, Tarnnetz und
+Sandsaecken (`build_structures.py --only Depot`). Offen: Schiffe/Flugzeuge noch nicht im Spiel angesehen (nur
+Blender-Vorschau), Detail der Schiffe gering (2-3 Tsd. Dreiecke), reale Lkw-Typen fehlen als Daten.
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
 Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung

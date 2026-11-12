@@ -187,7 +187,7 @@ STYLES = {
     "DA_Vehicle_EW": dict(family="truck", axles=(2.4, -1.2, -2.45), body="mast", antenna_h=0.75, seats=3),
     "DA_Vehicle_Satcom": dict(family="truck", axles=(2.1, -1.9), body="dish", antenna_h=1.2, cab=1.9, cab_h=2.6, seats=2),
     "DA_Vehicle_CommsMast": dict(family="truck", axles=(2.25, -2.0), body="mast", antenna_h=0.75, seats=2),
-    "DA_Vehicle_Workshop": dict(family="truck", axles=(2.65, -1.3, -2.7), body="box", seats=2),
+    "DA_Vehicle_Workshop": dict(family="truck", axles=(2.65, -1.3, -2.7), body="container", seats=2),
     "DA_Vehicle_FieldGun": dict(family="fieldgun", seats=2),
     "DA_Vehicle_Motorcycle": dict(family="bike", wheel_r=0.33),
     "DA_Vehicle_Quad": dict(family="bike", wheel_r=0.29, quad=True),

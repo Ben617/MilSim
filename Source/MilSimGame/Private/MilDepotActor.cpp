@@ -30,7 +30,14 @@ void AMilDepotActor::BeginPlay()
 	// GR-M2: Darstellung ueber den Austauschpunkt
 	if (UMilVisualSubsystem* Visual = GetWorld()->GetSubsystem<UMilVisualSubsystem>())
 	{
-		Visual->ApplyTo(Mesh, MilSimTags::Visual_Depot);
+		const FMilVisualResult Result = Visual->ApplyTo(Mesh, MilSimTags::Visual_Depot);
+		// Kapitel FM: echtes Modell (Container, Kisten, Faesser) in Originalgroesse, Ursprung am Boden - die
+		// Wuerfel-Skalierung gilt nur fuer den Platzhalter; die Beschriftung steht ueber dem Modell
+		if (Result.Mesh && !Result.bPlaceholder)
+		{
+			Mesh->SetRelativeScale3D(FVector::OneVector);
+			Label->SetRelativeLocation(FVector(0.f, 0.f, Result.Mesh->GetBoundingBox().Max.Z + 150.f));
+		}
 	}
 	if (UMilLogisticsSubsystem* Logistics = GetWorld()->GetSubsystem<UMilLogisticsSubsystem>())
 	{

@@ -94,6 +94,22 @@ def truck(kit, mid, p):
                 kit.box("Abstuetzung", (bx1 - 0.3, s * (hw - 0.15), frame_top - 0.1), (0.25, 0.3, 0.35), 0.01)
             kit.box("Kranende", (bx0 + 0.3, 0, H - 0.15), (0.3, 0.3, 0.3), 0.01)
             kit.box("Werkzeugkasten", (bc - 0.5, 0, frame_top + 0.4), (1.6, 1.4, 0.55), 0.015)
+    elif kind == "container":
+        # Wechselladerpritsche mit 20-Fuss-Container (Rippen, Tueren, Eckbeschlaege)
+        kit.box("Ladepritsche", (bc, 0, frame_top + 0.08), (bl, W - 0.3, 0.12), 0.008)
+        kit.box("Hakenarm", (bx1 - 0.25, 0, frame_top + 0.7), (0.25, 0.4, 1.2), 0.01)
+        cl = min(bl - 0.5, 6.06)
+        ch = H - frame_top - 0.2
+        cc = Vector((bx0 + 0.15 + cl * 0.5, 0, frame_top + 0.16 + ch * 0.5))
+        kit.box("Container", cc, (cl, W - 0.1, ch), 0.02)
+        for k in range(int(cl / 0.3)):
+            for s in S:
+                kit.box("Rippe", cc + Vector((-cl * 0.5 + 0.15 + k * 0.3, s * (hw - 0.05), 0)), (0.07, 0.03, ch - 0.15), 0.0)
+        kit.box("Containertuer", cc + Vector((-cl * 0.5 - 0.01, 0, 0)), (0.03, W - 0.3, ch - 0.15), 0.004)
+        for s in S:
+            for z in (-ch * 0.5 + 0.08, ch * 0.5 - 0.08):
+                for x in (-cl * 0.5 + 0.09, cl * 0.5 - 0.09):
+                    kit.box("Eckbeschlag", cc + Vector((x, s * (hw - 0.09), z)), (0.18, 0.18, 0.16), 0.0)
     elif kind in ("box", "shelter", "ambulance"):
         kit.box("Koffer", (bc, 0, (frame_top + H) * 0.5 + 0.02), (bl, W - 0.1, H - frame_top - 0.04), 0.03)
         kit.box("Kofferfuss", (bc, 0, frame_top + 0.04), (bl - 0.2, W - 0.4, 0.08), 0.006)
@@ -337,7 +353,7 @@ STYLES = {
     "DA_Vehicle_Jeep": dict(family="light", wheel_r=0.40, axles=(1.55, -1.5), roof=1.55, hood=1.45, belt=1.0,
                             open=True, weapon="mg", weapon_x=-1.2, seats=5, spare=True),
     "DA_Vehicle_Truck": dict(family="truck", axles=(2.9, -1.4, -2.85), body="cargo", seats=14),
-    "DA_Vehicle_SupplyTruck": dict(family="truck", axles=(2.65, -1.3, -2.7), body="box", seats=2),
+    "DA_Vehicle_SupplyTruck": dict(family="truck", axles=(2.65, -1.3, -2.7), body="container", seats=2),
     "DA_Vehicle_FuelTruck": dict(family="truck", axles=(2.65, -1.3, -2.7), body="tank", seats=2),
     "DA_Vehicle_Ambulance": dict(family="truck", axles=(2.25, -2.0), body="ambulance", cab=1.8, cab_h=2.6, seats=6),
     "DA_Vehicle_CommandTruck": dict(family="truck", axles=(2.9, -1.4, -2.85), body="shelter", seats=5),

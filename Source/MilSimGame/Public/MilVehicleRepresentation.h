@@ -87,6 +87,8 @@ private:
 	// FM-5: Rotor (Hubschrauber), dreht um die Hochachse
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelRotor;
 	float RotorAngle = 0.f;
+	// Eigener Anstrich des Modells (kein Tarnmuster) - der Anstrich der Nation wird dann nicht gesetzt
+	bool bOwnPaint = false;
 	// Farbe der Wanne aus dem Darstellungssatz; der Turm traegt sie, damit er zum Rumpf gehoert und
 	// nicht zur Fraktion (sonst ist das ganze Fahrzeug blau).
 	FLinearColor TurretColor = FLinearColor(0.3f, 0.32f, 0.22f);

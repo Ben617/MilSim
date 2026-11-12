@@ -410,6 +410,44 @@ def bridge(p, hx, hy, h, kind="road"):
             p.box((x, 0, -deck - 1.5), (0.8, hy * 1.6, 3.0), CONCRETE2)
 
 
+def container(p, center, yaw, color, length=6.06):
+    """ISO-Container 20 Fuss mit Rippen, Tueren und Eckbeschlaegen; center = Mitte der Unterseite."""
+    c = Vector(center)
+    r = mk.rot("Z", yaw)
+    p.box(c + Vector((0, 0, 1.3)), (length, 2.44, 2.59), color, rot=r)
+    for k in range(int(length / 0.3)):
+        x = -length * 0.5 + 0.15 + k * 0.3
+        for s in (-1, 1):
+            p.box(c + r @ Vector((x, s * 1.23, 1.3)), (0.08, 0.04, 2.4), color, rot=r)
+    p.box(c + r @ Vector((-length * 0.5 - 0.02, 0, 1.3)), (0.04, 2.3, 2.45), DARK, rot=r)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for z in (0.08, 2.52):
+                p.box(c + r @ Vector((sx * (length * 0.5 - 0.09), sy * 1.13, z)), (0.18, 0.18, 0.16), STEEL, rot=r)
+
+
+def depot(p, hx, hy, h):
+    """Nachschublager: Container, Kistenpaletten unter Tarnnetz, Faesser, Sandsackschutz."""
+    olive = [(0.10, 0.12, 0.07), (0.13, 0.12, 0.08), (0.09, 0.10, 0.08)]
+    container(p, (-2.5, -2.0, 0), 0, olive[0])
+    container(p, (-2.5, 0.8, 0), 0, olive[1])
+    container(p, (-2.5, -0.6, 2.62), 0, olive[2])
+    for k in range(4):
+        for j in range(2):
+            x, y = 1.5 + k * 1.3, -2.6 + j * 1.3
+            p.box((x, y, 0.07), (1.2, 1.0, 0.14), WOOD2)
+            for t in range(2):
+                p.box((x, y, 0.42 + t * 0.55), (1.1, 0.9, 0.55), WOOD if (k + j + t) % 2 else (0.14, 0.12, 0.06), bevel=0.02)
+    for k in range(10):
+        p.cyl((2.0 + (k % 5) * 0.65, 1.6 + (k // 5) * 0.65, 0.45), 0.29, 0.88, "Z", (0.06, 0.09, 0.05) if k % 3 else RUST, 14)
+    # Tarnnetz ueber den Paletten: flacher, verbeulter Koerper auf vier Stangen
+    for sx in (1.0, 6.4):
+        for sy in (-3.4, 2.6):
+            p.cyl((sx, sy, 1.4), 0.04, 2.8, "Z", WOOD2, 6)
+    p.blob((3.7, -0.4, 2.7), 4.2, (0.07, 0.09, 0.05), 77, squash=0.08, rough=0.35, subdiv=3)
+    p.sandbag_wall(7.3, -3.5, 3.5, 4)
+
+
 BUILDERS = {
     "DA_Structure_Trench": trench, "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
     "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker, "DA_Structure_Dugout": dugout,
@@ -421,6 +459,8 @@ BUILDERS = {
     "DA_Terrain_Wreck": wreck, "DA_Terrain_Bridge": bridge,
     "DA_Terrain_Footbridge": lambda p, hx, hy, h: bridge(p, hx, hy, h, "foot"),
     "DA_Terrain_BridgeAVLB": lambda p, hx, hy, h: bridge(p, hx, hy, h, "avlb"),
+    # Nachschublager (Darstellungssatz MilSim.Visual.Depot, kein Bauwerk)
+    "Depot": depot,
 }
 
 
@@ -445,7 +485,7 @@ def main():
     built = []
     for sid in ([only] if only else list(BUILDERS)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        r = ROWS[sid]
+        r = ROWS.get(sid, {"half_x_m": 7.5, "half_y_m": 4.0, "height_m": 5.2})
         p = Prop(seed=len(sid))
         BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
         ob = p.to_object("SM_" + sid.replace("DA_", ""))

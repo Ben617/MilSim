@@ -109,6 +109,17 @@ def main():
         factory = unreal.DataAssetFactory()
         factory.set_editor_property("data_asset_class", unreal.MilVehicleModelCatalog)
         catalog = tools.create_asset("DA_StructureModels", DEST, unreal.MilVehicleModelCatalog, factory)
+    # Nachschublager: Modell in den Darstellungssatz DA_Visual_Depot (kein Bauwerk, eigener Actor)
+    if os.path.exists(SOURCE + "/SM_Depot.fbx"):
+        depot = import_mesh("SM_Depot")
+        visual = eal.load_asset("/Game/MilSim/Data/Visuals/DA_Visual_Depot")
+        if depot and visual:
+            depot.set_material(0, material)
+            eal.save_loaded_asset(depot, only_if_is_dirty=False)
+            visual.set_editor_property("meshes", [depot, depot])
+            visual.set_editor_property("content_expected", True)
+            eal.save_loaded_asset(visual, only_if_is_dirty=False)
+            log("Nachschublager -> DA_Visual_Depot")
     catalog.set_editor_property("models", models)
     eal.save_loaded_asset(catalog, only_if_is_dirty=False)
     log("{} von {} Bauwerken eingetragen".format(len(models), len(rows)))

@@ -237,6 +237,7 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 	// Der Quader bleibt als Kollisionskoerper (Auswahl), wird aber nicht gezeichnet
 	Body->SetVisibility(false);
 	ModelHull = AddModelPart(HullMesh, TEXT("ModelHull"));
+	ModelHull->SetRelativeLocation(FVector(0.f, 0.f, Entry.ZOffset));
 	for (int32 i = 0; i < Definition.WeaponStations.Num(); ++i)
 	{
 		UStaticMesh* StationMesh = Entry.Stations.IsValidIndex(i) ? Entry.Stations[i].LoadSynchronous() : nullptr;
@@ -247,7 +248,7 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 			const UStaticMeshSocket* Pivot = HullMesh->FindSocket(FMilVehicleModel::TurretSocket(i));
 			UE_CLOG(!Pivot, LogMilSimVisual, Warning, TEXT("Modell %s: Socket %s fehlt - Station %d am Ursprung."),
 				*HullMesh->GetName(), *FMilVehicleModel::TurretSocket(i).ToString(), i);
-			Station->SetRelativeLocation(Pivot ? Pivot->RelativeLocation : FVector::ZeroVector);
+			Station->SetRelativeLocation((Pivot ? Pivot->RelativeLocation : FVector::ZeroVector) + FVector(0.f, 0.f, Entry.ZOffset));
 		}
 		Turrets.Add(Station);
 		Barrels.Add(nullptr);
@@ -258,7 +259,17 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 		const UStaticMeshSocket* Hub = HullMesh->FindSocket(FMilVehicleModel::RotorSocket());
 		UE_CLOG(!Hub, LogMilSimVisual, Warning, TEXT("Modell %s: Socket Rotor fehlt - Rotor am Ursprung."), *HullMesh->GetName());
 		ModelRotor = AddModelPart(RotorMesh, TEXT("ModelRotor"));
-		ModelRotor->SetRelativeLocation(Hub ? Hub->RelativeLocation : FVector::ZeroVector);
+		ModelRotor->SetRelativeLocation((Hub ? Hub->RelativeLocation : FVector::ZeroVector) + FVector(0.f, 0.f, Entry.ZOffset));
+	}
+	// Eigener Anstrich (Schiffe, Flugzeuge): kein Tarnmuster, feste Farbe
+	if (Entry.PaintColor.A > 0.f)
+	{
+		for (UMaterialInstanceDynamic* Material : PartMaterials)
+		{
+			Material->SetScalarParameterValue(TEXT("CamoAmount"), 0.f);
+			Material->SetVectorParameterValue(TEXT("Color"), Entry.PaintColor);
+		}
+		bOwnPaint = true;
 	}
 	// PLATZHALTER: Erkennungszeichen in Fraktionsfarbe (flache Platte auf dem Heckdach). Ohne Zeichen waeren Freund und
 	// Feind mit echtem Modell nicht zu unterscheiden; ein richtiges Abzeichen (Decal, taktisches Zeichen) folgt.
@@ -275,7 +286,7 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 		FactionMarker->SetCanEverAffectNavigation(false);
 		FactionMarker->SetCastShadow(false);
 		FactionMarker->SetRelativeScale3D(FVector(0.7f, 0.7f, 0.03f));
-		FactionMarker->SetRelativeLocation(FVector(Bounds.Min.X * 0.55f, 0.f, Roof + 2.f));
+		FactionMarker->SetRelativeLocation(FVector(Bounds.Min.X * 0.55f, 0.f, Roof + 2.f + Entry.ZOffset));
 		FactionMarker->RegisterComponent();
 		FactionMarker->SetMaterial(0, BodyMaterial);
 	}

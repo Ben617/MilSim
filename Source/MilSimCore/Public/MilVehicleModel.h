@@ -29,6 +29,15 @@ struct MILSIMCORE_API FMilVehicleModel
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
 	TSoftObjectPtr<UStaticMesh> Rotor;
 
+	// Hoehenversatz des Modells im Spiel (cm): Schiffe liegen mit dem Tiefgang im Wasser (negativ). Die Einlese-Pruefung
+	// misst das Modell ohne Versatz (Ursprung am Kiel).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
+	float ZOffset = 0.f;
+
+	// Eigener Anstrich statt Tarnmuster (Alpha > 0): Marinegrau, Luftwaffengrau
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
+	FLinearColor PaintColor = FLinearColor(0.f, 0.f, 0.f, 0.f);
+
 	bool IsSet() const { return !Hull.IsNull(); }
 
 	static FName RotorSocket() { return FName(TEXT("Rotor")); }

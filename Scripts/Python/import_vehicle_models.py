@@ -41,7 +41,9 @@ lib = unreal.MilModelEditorLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 
 LAYOUT = {"tracked": unreal.MilBaseBodyLayout.TRACKED, "wheeled": unreal.MilBaseBodyLayout.WHEELED,
-          "heli": unreal.MilBaseBodyLayout.HELI}
+          "heli": unreal.MilBaseBodyLayout.HELI,
+          # Schiffe pruefen wie Bodenfahrzeuge (Ursprung am Kiel), Flugzeuge wie Hubschrauber (ohne Turm-Socket)
+          "ship": unreal.MilBaseBodyLayout.WHEELED, "plane": unreal.MilBaseBodyLayout.HELI}
 TURRET = {"none": unreal.MilTurretKind.NONE, "station": unreal.MilTurretKind.STATION,
           "small": unreal.MilTurretKind.SMALL, "large": unreal.MilTurretKind.LARGE}
 
@@ -238,8 +240,14 @@ def write_catalog(entries):
         factory.set_editor_property("data_asset_class", unreal.MilVehicleModelCatalog)
         catalog = tools.create_asset("DA_VehicleModels", CATALOG.rsplit("/", 1)[0], unreal.MilVehicleModelCatalog, factory)
     models = {}
-    for model_id, hull, stations, rotor in entries:
+    for model_id, hull, stations, rotor, row in entries:
         entry = unreal.MilVehicleModel()
+        # Tiefgang und eigener Anstrich (Schiffe, Flugzeuge) aus models.csv
+        if row.get("z_offset_m"):
+            entry.set_editor_property("z_offset", float(row["z_offset_m"]) * 100.0)
+        if row.get("paint"):
+            r, g, b = (float(v) for v in row["paint"].split(";"))
+            entry.set_editor_property("paint_color", unreal.LinearColor(r, g, b, 1.0))
         entry.set_editor_property("hull", hull)
         entry.set_editor_property("stations", [st for st in stations])
         if rotor:
@@ -321,7 +329,7 @@ def main():
             if mesh is not None:
                 parts = [mesh] + [st for st in stations if st is not None] + ([rotor] if rotor else [])
                 problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(parts, row["id"], material)))
-                catalog_entries.append((row["id"], mesh, stations, rotor))
+                catalog_entries.append((row["id"], mesh, stations, rotor, row))
         else:
             origin = "Grundkoerper"
             stations = []
