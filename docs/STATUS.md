@@ -303,6 +303,17 @@ Versorgungs- und Werkstatt-Lkw tragen jetzt einen 20-Fuss-Container (Wechsellade
 Sandsaecken (`build_structures.py --only Depot`). Offen: Schiffe/Flugzeuge noch nicht im Spiel angesehen (nur
 Blender-Vorschau), Detail der Schiffe gering (2-3 Tsd. Dreiecke), reale Lkw-Typen fehlen als Daten.
 
+**Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
+erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
+M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie
+(PzH 2000, M109A7, 2S19M2; Kette, weil `replace` nur die direkte Ebene ersetzt), Kampfhubschrauber (Tiger, AH-64E,
+Ka-52). Im Kraeftekatalog bei gewaehlter Nation: Zug, Batterie, Hubschrauber. Staerke und Gliederung generisch wie
+bisher (gekennzeichnet). Einfuhr ohne Warnungen ("Ersatz ohne Wirkung" 0).
+- **Git LFS** war bereits eingerichtet (`.gitattributes`: uasset, umap, fbx, png, ...). Die 2,9 GB sind der
+  LFS-Speicher: 1,16 GB aktuelle Fassungen, ~1,7 GB alte Fassungen aus den Neubauten. Ohne Remote raeumt
+  `git lfs prune` nichts ab (ungepushte Fassungen bleiben). Verkleinern nur durch Loeschen alter Fassungen -
+  Entscheidung des Benutzers offen.
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
 `import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
 Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung
