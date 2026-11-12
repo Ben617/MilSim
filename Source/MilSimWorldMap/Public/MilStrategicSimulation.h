@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "MilStrategicLogistics.h"
 #include "MilStrategicPolitics.h"
+#include "MilStrategicUnitValues.h"
 #include "MilWorldMapData.h"
 #include "MilStrategicSimulation.generated.h"
 
@@ -154,7 +155,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 {
 	GENERATED_BODY()
 
-	static constexpr int32 LatestFormatVersion = 14;
+	static constexpr int32 LatestFormatVersion = 15;
 
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName MapPackageId;
@@ -165,6 +166,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString PoliticsPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName LogisticsPackageId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString LogisticsPackageRevision;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName UnitValuesPackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString UnitValuesPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CurrentTime;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
@@ -225,6 +228,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
 		TArray<FString>& OutErrors) const;
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, TArray<FString>& OutErrors) const;
 	bool ValidateLogisticsState(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicLogisticsPackage& Logistics, TArray<FString>& OutErrors) const;
 	FMilStrategicStockpileState* FindStrategicStockpile(FName Id);
@@ -442,7 +448,8 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError = nullptr);
 	bool MigrateToLatest(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage* Forces,
 		FString* OutError = nullptr, const FMilStrategicPoliticsPackage* Politics = nullptr,
-		const FMilStrategicLogisticsPackage* Logistics = nullptr);
+		const FMilStrategicLogisticsPackage* Logistics = nullptr,
+		const FMilStrategicUnitValuesPackage* UnitValues = nullptr);
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
@@ -455,6 +462,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		const FMilStrategicLogisticsPackage& Logistics, FMilWorldMapSession& OutSession,
 		FString* OutError = nullptr);
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
 	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
 		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
@@ -467,6 +478,10 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		const FMilStrategicLogisticsPackage& Logistics, FMilWorldMapSession& OutSession,
 		FString* OutError = nullptr);
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FMilWorldMapSession& OutSession, FString* OutError = nullptr);
 };
 
 MILSIMWORLDMAP_API FString LexToString(EMilStrategicMovementState State);

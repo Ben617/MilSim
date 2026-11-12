@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-11. Status: **Konzept für WK6-M1 bis WK6-M8; noch nicht umgesetzt**. Grundlage sind die
+Stand: 2026-11-12. Status: **WK6-M1 umgesetzt; als Nächstes WK6-M2**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -374,7 +374,7 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
-| **WK6-M1 Datenvertrag und Migration** | Einheitenwertepaket, Faktmetadaten, stabile IDs, Paketbindung und Format 15 | synthetisches Minimalpaket; Format 14 migriert verlustfrei; unbekannt bleibt unbekannt |
+| **WK6-M1 Datenvertrag und Migration – umgesetzt 2026-11-12** | Einheitenwertepaket, Faktmetadaten, stabile IDs, Paketbindung und Format 15 | synthetisches Minimalpaket; Format 14 migriert verlustfrei; unbekannt bleibt unbekannt |
 | **WK6-M2 Personal und Gliederungswerte** | Kategorien, Soll-/Ist-Personal, Verfügbarkeit und korrekte Aggregation | keine negativen Werte oder Doppelzählung; revisionierte Änderungen rekonstruieren den Istzustand |
 | **WK6-M3 Ausrüstung und Waffensysteme** | Kategorien, Varianten, Sollausstattung und operative Zustände | Systembestand bleibt konsistent; unbekannte Variante erzeugt einen Datenfehler |
 | **WK6-M4 Abgeleitete militärische Fähigkeiten** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
@@ -441,5 +441,13 @@ Nach Freigabe dieses Konzepts beginnt die Umsetzung mit **WK6-M1 – Datenvertra
 
 ## 22. Umsetzungsstand
 
-Noch keine WK6-Implementierung. Dieser Abschnitt wird nach jedem abgeschlossenen Meilenstein mit Datum, Ergebnis,
-Messwerten, Tests, Binäränderungen und nächstem Schritt fortgeschrieben.
+### 22.1 WK6-M1 – Datenvertrag und Migration
+
+Umgesetzt am 2026-11-12. `FMilStrategicUnitValuesPackage` ist das fünfte statische Weltkartenpaket und bindet
+Karten-, Streitkräfte- und Logistikrevision. `FMilStrategicFactMetadata` trennt unbekannte Fakten von bekannten
+Bandbreiten und verlangt für abgeleitete Werte eine Herleitungsnotiz. Das textbasierte Pilotpaket
+`WK6_CentralEuropeUnitValues.json` enthält ausschließlich eine klar fiktive Projektquelle.
+
+Sessionformat 15 speichert nur Paket-ID und Revision. Format 14 migriert verlustfrei und erfindet weder Personal-
+noch Ausrüstungswerte. Build, 1/1 WK6-Test und 49/49 Weltkartentests sind grün. Keine Binärassets geändert. Als
+Nächstes folgt WK6-M2 „Personal und Gliederungswerte“.

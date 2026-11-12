@@ -22,6 +22,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
    Branch übernehmen und das dokumentierte Skript beziehungsweise den Editor-Schritt des anderen Branches erneut
    anwenden.
 
+## 2026-11-12 – WK6-M1, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Einheitenwertevertrag, textbasiertes JSON-Pilotpaket und Format-15-Migration wurden in C++/JSON
+  umgesetzt; Dokumentation und Automationstest wurden ergänzt.
+- **Merge-Hinweis:** keine `.uasset`- oder `.umap`-Datei betroffen. Das neue JSON-Paket und die C++-Migration
+  müssen gemeinsam übernommen werden.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

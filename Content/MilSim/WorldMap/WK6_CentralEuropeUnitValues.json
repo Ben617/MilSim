@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "packageId": "unit-values-package:central-europe-pilot",
+  "packageRevision": "wk6-m1-6b13db7343fa",
+  "referenceDate": "2022-01-01",
+  "mapPackageId": "package:central-europe-pilot",
+  "compatibleMapRevisions": [
+    "wk2-m5-natural-earth-ca96624a-tol-0.015"
+  ],
+  "forcePackageId": "force-package:central-europe-pilot",
+  "compatibleForceRevisions": [
+    "wk3-m7-regional-5df2e2f44b4b"
+  ],
+  "logisticsPackageId": "logistics-package:central-europe-pilot",
+  "compatibleLogisticsRevisions": [
+    "wk5-m1-42f22e1a624f"
+  ],
+  "sources": [
+    {
+      "id": "source:wk6-fictional-unit-values",
+      "title": "WK6 fictional unit-values baseline",
+      "license": "Project-internal fictional game data",
+      "sourceUrl": "project://Content/MilSim/WorldMap/WK6_CentralEuropeUnitValues.json",
+      "dataDate": "2026-11-12",
+      "sha256": "6B13DB7343FA0A8EC64451D9F827E2FDDA21809C05736FEC1B1168EDDD0B64FA"
+    }
+  ],
+  "idAliases": []
+}

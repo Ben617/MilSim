@@ -246,6 +246,12 @@ Session-JSON aber als kompakte positionale Zeilen exportiert und vor Migration/V
 importiert; alte objektbasierte Historien bleiben ladbar. `AdvanceShipments` sortiert stabile Arrayindizes und
 baut die Auftragszuordnung einmal je Schritt auf, statt für jeden Transport linear zu suchen.
 
+WK6-M1: `FMilStrategicUnitValuesPackage` bildet als fünftes statisches Paket die versionsgebundene Grenze für
+militärische Einheitenwerte. Es referenziert Karte, Streitkräfte und Logistik, während
+`FMilStrategicFactMetadata` Quelle, Stichtag, Qualitätsstatus und eine optionale bekannte Bandbreite beschreibt.
+`FMilWorldMapSession` Format 15 hält ausschließlich Paket-ID und Revision; Format 14 bleibt ohne Erfindung neuer
+Werte migrierbar. Laden mit dem fünften Paket prüft dessen Bindung zusätzlich zu allen WK1–WK5-Invarianten.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

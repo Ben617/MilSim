@@ -310,6 +310,11 @@ gemeinsamen Zustand. Das bestehende Fensterlayout bleibt erhalten: Arbeitsfenste
 senkrecht. Frontabschnitte und Gefechtsauslösung bleiben WK7 / Version 0.5.6 vorbehalten. Als Nächstes folgt
 WK6-M1 „Datenvertrag und Migration“.
 
+**Umsetzung 2026-11-12:** WK6-M1 „Datenvertrag und Migration“ ist abgeschlossen. Das fünfte statische Paket
+bindet Karte, Streitkräfte und Logistik, Faktmetadaten erhalten Quelle, Stichtag, Qualität und optionale
+Bandbreite. Sessionformat 15 migriert Format 14 ohne erfundene Personal- oder Ausrüstungswerte. Als Nächstes
+folgt WK6-M2 „Personal und Gliederungswerte“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

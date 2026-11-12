@@ -1269,6 +1269,20 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	return OutErrors.IsEmpty();
 }
 
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	TArray<FString>& OutErrors) const
+{
+	Validate(Map, Forces, Politics, Logistics, OutErrors);
+	if (UnitValuesPackageId != UnitValues.PackageId
+		|| UnitValuesPackageRevision != UnitValues.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Einheitenwertepaket oder eine andere Revision"));
+	}
+	return OutErrors.IsEmpty();
+}
+
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
 {
 	return MigrateToLatest(Map, nullptr, OutError, nullptr, nullptr);
@@ -1276,7 +1290,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FStri
 
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage* Forces, FString* OutError, const FMilStrategicPoliticsPackage* Politics,
-	const FMilStrategicLogisticsPackage* Logistics)
+	const FMilStrategicLogisticsPackage* Logistics, const FMilStrategicUnitValuesPackage* UnitValues)
 {
 	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
 	{
@@ -1420,6 +1434,16 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 			const FMilInfrastructureNode* FromNode = Link ? Map.FindNode(Link->FromNodeId) : nullptr;
 			const FMilWorldMapRegion* Region = FromNode ? Map.FindRegion(FromNode->RegionId) : nullptr;
 			Status.ControllerStateId = Region ? Region->StateId : NAME_None;
+		}
+	}
+	if (FormatVersion <= 14)
+	{
+		UnitValuesPackageId = NAME_None;
+		UnitValuesPackageRevision.Reset();
+		if (UnitValues)
+		{
+			UnitValuesPackageId = UnitValues->PackageId;
+			UnitValuesPackageRevision = UnitValues->PackageRevision;
 		}
 	}
 	FormatVersion = LatestFormatVersion;
@@ -2865,6 +2889,30 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	return true;
 }
 
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!SessionJsonToStruct(Json, Candidate))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics, &UnitValues)) return false;
+	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"),
+			*FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
 {
 	FString Json;
@@ -2925,6 +2973,20 @@ bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldM
 		return false;
 	}
 	return FromJsonString(Json, Map, Forces, Politics, Logistics, OutSession, OutError);
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, Forces, Politics, Logistics, UnitValues, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)

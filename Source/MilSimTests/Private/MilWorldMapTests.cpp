@@ -7,6 +7,7 @@
 #include "MilStrategicLogistics.h"
 #include "MilStrategicPolitics.h"
 #include "MilStrategicSimulation.h"
+#include "MilStrategicUnitValues.h"
 #include "MilWorldMapData.h"
 #include "MilWorldMapTools.h"
 #include "SMilWorldMap.h"
@@ -3575,6 +3576,111 @@ bool FMilWorldMapRegionalLogisticsSliceTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Session dupliziert keine Ressourcendefinitionen"), Json.Contains(TEXT("resourceDefinitions")));
 	TestFalse(TEXT("Session dupliziert keine Standortdefinitionen"), Json.Contains(TEXT("siteDefinitions")));
 	TestFalse(TEXT("Session dupliziert keine Produktionsrezepte"), Json.Contains(TEXT("productionRecipes")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapUnitValuesPackageTest,
+	"MilSim.WorldMap.WK6.UnitValuesPackageAndMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapUnitValuesPackageTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("Einheitenwertepaket besitzt Format 1"), UnitValues.FormatVersion,
+		FMilStrategicUnitValuesPackage::LatestFormatVersion);
+	TestEqual(TEXT("Einheitenwertepaket bindet die Logistikrevision"), UnitValues.LogisticsPackageId,
+		Logistics.PackageId);
+	TestEqual(TEXT("M1-Paket besitzt eine klar fiktive Quelle"), UnitValues.Sources.Num(), 1);
+
+	FString PackageJson;
+	FMilStrategicUnitValuesPackage RoundTrip;
+	TestTrue(TEXT("Einheitenwertepaket wird serialisiert"), UnitValues.ToJsonString(PackageJson, &Error));
+	TestTrue(TEXT("Einheitenwertepaket besteht validierten Roundtrip"),
+		FMilStrategicUnitValuesPackage::FromJsonString(
+			PackageJson, Map, Forces, Logistics, RoundTrip, Errors));
+	FMilStrategicUnitValuesPackage Broken = UnitValues;
+	Broken.MapPackageId = TEXT("package:missing");
+	const FMilWorldMapSource DuplicateSource = Broken.Sources[0];
+	Broken.Sources.Add(DuplicateSource);
+	Errors.Reset();
+	TestFalse(TEXT("inkompatibles Paket und doppelte Quelle werden abgelehnt"),
+		Broken.Validate(Map, Forces, Logistics, Errors));
+	TestTrue(TEXT("Paketvalidator sammelt mehrere Fehler"), Errors.Num() >= 2);
+
+	TSet<FName> SourceIds = {UnitValues.Sources[0].Id};
+	FMilStrategicFactMetadata UnknownFact;
+	UnknownFact.SourceId = UnitValues.Sources[0].Id;
+	UnknownFact.AsOfDate = TEXT("2022-01-01");
+	TestTrue(TEXT("unbekannter Fakt ohne erfundene Zahl ist gueltig"), UnknownFact.Validate(SourceIds, &Error));
+	UnknownFact.BestEstimate = 1.0;
+	TestFalse(TEXT("unbekannter Fakt darf keine Zahl tragen"), UnknownFact.Validate(SourceIds, &Error));
+	FMilStrategicFactMetadata DerivedFact;
+	DerivedFact.SourceId = UnitValues.Sources[0].Id;
+	DerivedFact.AsOfDate = TEXT("2022-01-01");
+	DerivedFact.DataQuality = EMilStrategicDataQuality::Derived;
+	DerivedFact.bValueKnown = true;
+	DerivedFact.Minimum = 1.0;
+	DerivedFact.BestEstimate = 2.0;
+	DerivedFact.Maximum = 3.0;
+	TestFalse(TEXT("abgeleiteter Fakt braucht eine Herleitungsnotiz"),
+		DerivedFact.Validate(SourceIds, &Error));
+
+	FMilWorldMapSession Legacy;
+	if (!Legacy.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("Format-14-Ausgangsslice fehlt: %s"), *Error));
+		return true;
+	}
+	Legacy.FormatVersion = 14;
+	Legacy.UnitValuesPackageId = NAME_None;
+	Legacy.UnitValuesPackageRevision.Reset();
+	const FMilStrategicFormationCondition BeforeCondition = Legacy.Formations[0].Condition;
+	FString LegacyJson;
+	FMilWorldMapSession Migrated;
+	TestTrue(TEXT("Format-14-Spielstand wird erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 14 migriert mit Einheitenwertebindung: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics,
+			Logistics, UnitValues, Migrated, &Error));
+	TestTrue(TEXT("Format-15-Session bindet nur ID und Revision des statischen Pakets"),
+		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated.UnitValuesPackageId == UnitValues.PackageId
+		&& Migrated.UnitValuesPackageRevision == UnitValues.PackageRevision);
+	TestTrue(TEXT("Migration erfindet keine Personal- oder Ausruestungswerte"),
+		Migrated.Formations[0].Condition.Personnel.bKnown == BeforeCondition.Personnel.bKnown
+		&& Migrated.Formations[0].Condition.Personnel.Authorized == BeforeCondition.Personnel.Authorized
+		&& Migrated.Formations[0].Condition.Equipment.Num() == BeforeCondition.Equipment.Num());
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Format-15-Session ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Migrated.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FString SessionJson;
+	TestTrue(TEXT("Format-15-Session wird serialisiert"), Migrated.ToJsonString(SessionJson, &Error));
+	TestFalse(TEXT("Session dupliziert keine Einheitenwertequellen"),
+		SessionJson.Contains(TEXT("\"sources\":")));
+	TestFalse(TEXT("Session dupliziert keine statischen Einheitenwertedefinitionen"),
+		SessionJson.Contains(TEXT("personnelCategoryDefinitions")));
 	return true;
 }
 

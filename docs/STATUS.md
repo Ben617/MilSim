@@ -314,6 +314,13 @@ fiktiv; reale Werte benötigen Quelle, Stichtag und Qualitätskennzeichnung. Arb
 Overlays rechts senkrecht. Fronten und Gefechtsauslösung folgen erst in WK7. Keine Binärassets geändert.
 Nächster Schritt: WK6-M1 – Datenvertrag und Format-14→15-Migration.
 
+**WK6-M1 abgeschlossen 2026-11-12 – Datenvertrag und Migration:** Das fünfte statische Weltkartenpaket bindet
+Karten-, Streitkräfte- und Logistikrevision. Faktmetadaten unterscheiden unbekannte, dokumentierte, abgeleitete,
+ungefähre und fiktive Angaben; abgeleitete Werte benötigen eine Herleitungsnotiz. Format 15 speichert nur
+Paket-ID und Revision und migriert Format 14 ohne erfundene Detailwerte. Build, 1/1 WK6-Test und 49/49
+Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M2 – Personal und
+Gliederungswerte.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
