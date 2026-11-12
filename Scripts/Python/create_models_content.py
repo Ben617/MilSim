@@ -5,6 +5,10 @@ FM-1:
   /Game/MilSim/Art/Camo, als lineare Masken.
 - M_MilVehicle: Vorlagenmaterial der Fahrzeuge (Anstrich, Kantenabrieb, Schmutz, Brand, Naesse aus MPC_MilScene).
   Die Anstriche je Nation setzt danach import_real_data.py (Spalten camo_* in Data/Real/nations.csv).
+  FM-3: echte Modelle bringen eine gebackene Detailkarte (UV 1; R = Verdeckung, G = Kanten) mit - Parameter
+  DetailMap und UseDetailMap; die Instanz je Modell legt import_vehicle_models.py an. Ohne Karte (Platzhalter)
+  gilt der neutrale T_Detail_Neutral und der Abrieb aus der Lage im Grundkoerper.
+- M_MilOptic: Glas und Optiken (Werkstoffplatz 1 der Modelle).
 
 FM-0:
 - MPC_MilScene: Werte fuer alle Werkstoffe (Naesse, Nacht), gefuellt von UMilSceneLookSubsystem.
@@ -15,6 +19,10 @@ FM-0:
 Ausfuehren (Editor geschlossen):
   UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_models_content.py" -unattended -nopause -nosplash
 """
+
+import os
+import struct
+import zlib
 
 import unreal
 
@@ -152,14 +160,19 @@ camo = lerp(camo, C2.rgb, m.g);
 camo = lerp(camo, C3.rgb, m.b);
 float3 col = lerp(Base.rgb, camo, saturate(CamoAmount));
 float grain = m.a - 0.5;
-// Kantenabrieb (Platzhalter: aus der Lage im 100-cm-Grundkoerper; echte Modelle bringen eine Kruemmungskarte)
+// Kantenabrieb. Platzhalter: aus der Lage im 100-cm-Grundkoerper. Echte Modelle (UseDetail = 1): gebackene
+// Kantenkarte (G), nur an offenen Kanten (gut belichtet, R hoch), vom Rauschen aufgebrochen
+float useD = saturate(UseDetail);
 float3 e = saturate((abs(LP) - 43.0) / 7.0);
-float edge = saturate(e.x * e.y + e.y * e.z + e.x * e.z + grain * 0.6) * Wear;
+float edgeBox = saturate(e.x * e.y + e.y * e.z + e.x * e.z + grain * 0.6);
+float edgeMap = saturate((Detail.g - 0.25 + grain * 0.5) * 2.5) * saturate((Detail.r - 0.55) * 3.0);
+float edge = lerp(edgeBox, edgeMap, useD) * Wear;
+float cavity = 1.0 - lerp(1.0, Detail.r, useD);
 col = lerp(col, float3(0.20, 0.19, 0.17), edge);
 // Staub und Schlamm: von unten nach oben, Dirt schiebt die Grenze hoch; Staub auch auf waagerechten Flaechen
 float h = saturate(p.z / max(Height, 1.0));
 float mud = saturate((Dirt * 1.1 - h + grain * 0.25) * 5.0) * saturate(Dirt * 4.0);
-float dust = saturate(n.z) * Dirt * 0.45;
+float dust = saturate(n.z) * Dirt * 0.45 + cavity * Dirt * 0.8;
 float dirtMask = saturate(max(mud, dust));
 col = lerp(col, DirtColor.rgb, dirtMask);
 // Brand: Russ, verbrannter Lack mit wenig Rest
@@ -208,7 +221,7 @@ def import_camo_textures():
     return textures
 
 
-def ensure_vehicle_material(textures):
+def ensure_vehicle_material(textures, neutral):
     name = "M_MilVehicle"
     full = MATERIALS + "/" + name
     if eal.does_asset_exist(full):
@@ -236,7 +249,7 @@ def ensure_vehicle_material(textures):
     custom = node(unreal.MaterialExpressionCustom, 0, 0, code=VEHICLE_HLSL,
                   output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT4, description="MilVehicleLook")
     pins = ["Offset", "AX", "AY", "AZ", "N", "LP", "Tex", "CamoScale", "C0", "C1", "C2", "C3", "Base", "CamoAmount",
-            "Wear", "Dirt", "DirtColor", "Height", "Burn", "Wet"]
+            "Wear", "Dirt", "DirtColor", "Height", "Burn", "Wet", "Detail", "UseDetail"]
     inputs = []
     for pin in pins:
         ci = unreal.CustomInput()
@@ -279,6 +292,19 @@ def ensure_vehicle_material(textures):
     collection = eal.load_asset(MATERIALS + "/MPC_MilScene")
     wet = node(unreal.MaterialExpressionCollectionParameter, -900, 1290, collection=collection, parameter_name="Wetness")
     link(wet, custom, "Wet")
+    # FM-3: Detailkarte auf UV 1 (Platzhalter ohne Karte: neutral, UseDetailMap = 0)
+    uv1 = node(unreal.MaterialExpressionTextureCoordinate, -1200, 1380, coordinate_index=1)
+    detail = node(unreal.MaterialExpressionTextureSampleParameter2D, -900, 1380, parameter_name="DetailMap",
+                  texture=neutral, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    link(uv1, detail, "UVs")
+    link(detail, custom, "Detail", "RGBA")
+    use_detail = sparam("UseDetailMap", 0.0, -900, 1560)
+    link(use_detail, custom, "UseDetail")
+    # Verdeckung auch an den Werkstoff (wirkt auf das indirekte Licht)
+    ao = node(unreal.MaterialExpressionLinearInterpolate, 300, 200, const_a=1.0)
+    link(detail, ao, "B", "R")
+    link(use_detail, ao, "Alpha")
+    connect(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION, "Fahrzeug Verdeckung")
 
     rgb = node(unreal.MaterialExpressionComponentMask, 300, -60, r=True, g=True, b=True, a=False)
     alpha = node(unreal.MaterialExpressionComponentMask, 300, 60, r=False, g=False, b=False, a=True)
@@ -297,12 +323,79 @@ def ensure_vehicle_material(textures):
     log("Fahrzeugmaterial angelegt: {} ({} Eingaenge)".format(full, len(pins)))
 
 
+NEUTRAL_PNG = "D:/MilSimClaude/Data/Art/Vehicles/T_Detail_Neutral.png"
+VEHICLE_ART = "/Game/MilSim/Art/Vehicles"
+
+
+def write_png(path, width, height, rgb):
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def import_mask_texture(filename, dest_path, address=unreal.TextureAddress.TA_CLAMP):
+    """Masken-Textur einfuehren (linear, TC_MASKS); klassischer Importer wie bei den Tarnmustern."""
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", filename)
+    task.set_editor_property("destination_path", dest_path)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", False)
+    task.set_editor_property("factory", unreal.TextureFactory())
+    tools.import_asset_tasks([task])
+    path = "{}/{}".format(dest_path, os.path.splitext(os.path.basename(filename))[0])
+    tex = eal.load_asset(path)
+    if tex is None:
+        raise RuntimeError("Textur nicht eingefuehrt: " + path)
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("address_x", address)
+    tex.set_editor_property("address_y", address)
+    if not eal.save_loaded_asset(tex, only_if_is_dirty=False):
+        raise RuntimeError("Textur nicht gespeichert: " + path)
+    return tex
+
+
+def import_neutral_detail():
+    """Neutrale Detailkarte: keine Verdeckung (R = 1), keine Kante (G = 0)."""
+    write_png(NEUTRAL_PNG, 4, 4, (255, 0, 0))
+    tex = import_mask_texture(NEUTRAL_PNG, VEHICLE_ART)
+    log("Neutrale Detailkarte: " + tex.get_path_name())
+    return tex
+
+
+def ensure_optic_material():
+    """Glas und Optiken: fast schwarz, glatt (Werkstoffplatz 1 der Modelle). PLATZHALTER ohne Beschichtungsfarbe."""
+    name = "M_MilOptic"
+    full = MATERIALS + "/" + name
+    if eal.does_asset_exist(full):
+        eal.delete_asset(full)
+    m = tools.create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+    color = mel.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -400, 0)
+    color.set_editor_property("constant", unreal.LinearColor(0.008, 0.01, 0.012, 1.0))
+    rough = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -400, 200)
+    rough.set_editor_property("r", 0.06)
+    connect(color, "", unreal.MaterialProperty.MP_BASE_COLOR, "Optik Grundfarbe")
+    connect(rough, "", unreal.MaterialProperty.MP_ROUGHNESS, "Optik Rauheit")
+    mel.recompile_material(m)
+    if not eal.save_loaded_asset(m, only_if_is_dirty=False):
+        raise RuntimeError(name + " konnte nicht gespeichert werden")
+    log("Optikmaterial angelegt: " + full)
+
+
 def main():
     ensure_scene_collection()
     ground = ensure_ground_material()
     create_studio_map(ground)
     textures = import_camo_textures()
-    ensure_vehicle_material(textures)
+    neutral = import_neutral_detail()
+    ensure_vehicle_material(textures, neutral)
+    ensure_optic_material()
 
 
 main()

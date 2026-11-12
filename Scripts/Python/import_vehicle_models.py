@@ -3,6 +3,9 @@
 Je Zeile in Data/Art/Vehicles/models.csv:
   - Liegt ein Handmodell unter Data/Art/Vehicles/Source/<id>.fbx (z. B. aus Blender), wird es eingelesen
     (klassischer FBX-Importer, Sockets aus Knoten "SOCKET_<Name>", Nanite an) nach /Game/MilSim/Art/Vehicles/Models.
+    Dazu (FM-3): Detailkarte <id>_Detail.png (UV 1; R = Verdeckung, G = Kanten) und eine Instanz MI_<kurz> von
+    M_MilVehicle mit UseDetailMap = 1; Werkstoffplatz "Lack" -> Instanz, "Glas" -> M_MilOptic.
+    Erzeugt z. B. von Scripts/Blender/build_boxer.py.
   - Sonst entsteht der Grundkoerper (Weg C) aus Massen und Definition nach /Game/MilSim/Art/Vehicles/Base.
   - Danach die Einlese-Pruefung (UMilModelEditorLibrary / MilSim::ModelCheck): Masse, Ursprung, Sockets je Definition
     (Stationen und Sitze, Reihenfolge), Texeldichte, Nanite, Rueckfallmodell, Werkstoffplaetze, Lizenz.
@@ -30,6 +33,8 @@ MODEL_PATH = "/Game/MilSim/Art/Vehicles/Models"
 ROUNDTRIP_ID = "DA_Vehicle_DEU_Leopard2A7"
 ROUNDTRIP_DIR = PROJECT + "/Saved/ModelRoundtrip"
 MATERIAL = "/Game/MilSim/Materials/M_MilVehicle"
+OPTIC = "/Game/MilSim/Materials/M_MilOptic"
+mel = unreal.MaterialEditingLibrary
 
 eal = unreal.EditorAssetLibrary
 lib = unreal.MilModelEditorLibrary
@@ -87,6 +92,10 @@ def import_fbx(filename, dest_path, dest_name):
     data.set_editor_property("combine_meshes", True)
     data.set_editor_property("build_nanite", True)
     data.set_editor_property("auto_generate_collision", False)
+    # Normalen aus der Datei (gewichtete Normalen aus Blender); UV 1 traegt die Detailkarte und darf nicht von
+    # einer erzeugten Lichtkarten-Abwicklung ueberschrieben werden
+    data.set_editor_property("normal_import_method", unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS)
+    data.set_editor_property("generate_lightmap_u_vs", False)
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", filename)
     task.set_editor_property("destination_path", dest_path)
@@ -111,6 +120,56 @@ def export_fbx(mesh, filename):
     task.set_editor_property("prompt", False)
     task.set_editor_property("exporter", unreal.StaticMeshExporterFBX())
     return unreal.Exporter.run_asset_export_task(task)
+
+
+def import_detail_map(model_id):
+    """Gebackene Detailkarte einfuehren (linear, Maske, nicht kachelnd); None, wenn keine vorliegt."""
+    filename = "{}/{}_Detail.png".format(SOURCE_DIR, model_id)
+    if not os.path.exists(filename):
+        return None
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", filename)
+    task.set_editor_property("destination_path", MODEL_PATH)
+    task.set_editor_property("destination_name", "T_{}_Detail".format(short(model_id)))
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", False)
+    task.set_editor_property("factory", unreal.TextureFactory())
+    tools.import_asset_tasks([task])
+    tex = eal.load_asset("{}/T_{}_Detail".format(MODEL_PATH, short(model_id)))
+    if tex is None:
+        return None
+    tex.set_editor_property("srgb", False)
+    tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    eal.save_loaded_asset(tex, only_if_is_dirty=False)
+    return tex
+
+
+def assign_model_materials(mesh, model_id, parent):
+    """Instanz MI_<kurz> mit Detailkarte; Werkstoffplaetze nach Namen: Lack -> Instanz, Glas -> Optik."""
+    name = "MI_" + short(model_id)
+    full = "{}/{}".format(MODEL_PATH, name)
+    if eal.does_asset_exist(full):
+        eal.delete_asset(full)
+    mi = tools.create_asset(name, MODEL_PATH, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, parent)
+    detail = import_detail_map(model_id)
+    if detail:
+        mel.set_material_instance_texture_parameter_value(mi, "DetailMap", detail)
+        mel.set_material_instance_scalar_parameter_value(mi, "UseDetailMap", 1.0)
+    mel.update_material_instance(mi)
+    eal.save_loaded_asset(mi, only_if_is_dirty=False)
+    optic = eal.load_asset(OPTIC)
+    slots = mesh.get_editor_property("static_materials")
+    names = []
+    for i, slot in enumerate(slots):
+        slot_name = str(slot.get_editor_property("material_slot_name"))
+        names.append(slot_name)
+        mesh.set_material(i, optic if (optic and slot_name.lower().startswith("glas")) else mi)
+    eal.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return "Werkstoffplaetze {} - Detailkarte {}".format(", ".join(names), "ja" if detail else "nein")
 
 
 def registered(path_text):
@@ -177,6 +236,8 @@ def main():
             origin = "Handmodell (FBX)"
             mesh = import_fbx(fbx, MODEL_PATH, "SM_" + short(row["id"]))
             licensed = registered("Data/Art/Vehicles/Source/{}.fbx".format(row["id"]))
+            if mesh is not None:
+                problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(mesh, row["id"], material)))
         else:
             origin = "Grundkoerper"
             mesh = lib.build_base_body_asset(spec, "{}/SM_Base_{}".format(BASE_PATH, short(row["id"])), material)
@@ -191,7 +252,7 @@ def main():
         sim = definition.get_editor_property("dimensions")
         lines.append("| {} | {} | {:.0f} x {:.0f} x {:.0f} | {} | {:.0f} x {:.0f} x {:.0f} | {} | {} | {:.0f} | {} | {} |".format(
             row["id"], origin, spec.length, spec.width, spec.height, measure_text(measure), sim.x, sim.y, sim.z,
-            len(measure.get_editor_property("sockets")), measure.get_editor_property("triangles"),
+            len(measure.get_editor_property("sockets")), "{} ({})".format(measure.get_editor_property("triangles"), measure.get_editor_property("fallback_triangles")),
             measure.get_editor_property("texel_density"), "an" if measure.get_editor_property("nanite") else "aus",
             "bestanden" if ok else "**Fehler**"))
         for e in result.get_editor_property("errors"):
@@ -248,7 +309,7 @@ def main():
     report = ["# Fahrzeugmodelle (FM-2) {}".format(stamp), "",
               "{} von {} Modellen bestanden. Masse in cm (L x B x H; Laenge ohne Rohr bzw. Rotor). Simulation = "
               "`Dimensions` der Definition (Trefferflaechen) - nur zum Vergleich, die Pruefung nutzt models.csv.".format(passed, len(rows)), "",
-              "| Fahrzeug | Herkunft | Soll | Ist (mit Rohr) | Simulation | Sockets | Dreiecke | Texel px/m | Nanite | Ergebnis |",
+              "| Fahrzeug | Herkunft | Soll | Ist (mit Rohr) | Simulation | Sockets | Dreiecke (Rueckfall) | Texel px/m | Nanite | Ergebnis |",
               "|---|---|---|---|---|---|---|---|---|---|"] + lines + ["", "## Rundlauf FBX (Weg der Handmodelle)", ""] + (rt_lines or ["- nicht gelaufen"]) + \
              ["", "## Fehler und Hinweise", ""] + (["- " + p for p in problems] or ["- keine"])
     out = "{}/Saved/Reports/ModelCheck_{}.md".format(PROJECT, stamp)

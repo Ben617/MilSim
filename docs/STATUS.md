@@ -5,11 +5,12 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-2 umgesetzt** (Szenenbild mit
-fester Belichtung, Fotostudio, Werkstoffsystem `M_MilVehicle` mit eigenen Tarnmustern, Grundkoerper und
-Einlese-Pruefung fuer Fahrzeugmodelle) - Abschnitt "Kapitel FM" unten. Davor Block E Realdaten und GR-M12
-(Tag `realdata`). **Blender ist auf diesem Rechner nicht lauffaehig installiert** (nur Reste unter
-`C:\Program Files\Blender Foundation\Blender 4.2`); die Grundkoerper entstehen darum in Unreal.
+**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-2 umgesetzt, FM-3 begonnen**
+(Szenenbild mit fester Belichtung, Fotostudio, Werkstoffsystem `M_MilVehicle` mit eigenen Tarnmustern, Grundkoerper
+und Einlese-Pruefung fuer Fahrzeugmodelle; **Pilotmodell Boxer per Blender-Skript** bis ins Fotostudio) - Abschnitt
+"Kapitel FM" unten. Davor Block E Realdaten und GR-M12 (Tag `realdata`). **Blender 4.2.23 LTS liegt unter
+`D:\blender.exe`** (vom Benutzer installiert 2026-11-12; die Reste unter `C:\Program Files\Blender Foundation` sind
+ohne Belang).
 
 Stand: **2026-11-05, Kapitel GR Grafik begonnen: GR-M1 und GR-M2 umgesetzt** (Austauschpunkt der
 Darstellung und Umstellung aller 14 Stellen darauf, Branch `korrekturen-ortschaft-wasser`,
@@ -185,8 +186,33 @@ Fotogrammetrie). Der Benutzer hat "bis FM-2" freigegeben.
   `models.csv`, **ungeprueft aus dem Gedaechtnis**, vor einer Veroeffentlichung zu belegen. Entscheidung des
   Benutzers (2026-11-12): vorerst **nicht** in die Simulation uebernehmen.
 
+**FM-3 Pilotmodell Boxer (begonnen 2026-11-12).** Weg: Blender-Skript statt Handarbeit.
+- `Scripts/Blender/build_boxer.py` (Blender 4.2, ohne Fenster, ca. 3 min mit Backen): 276 Teile aus einem kleinen
+  Baukasten (`Kit`: konvexe Koerper mit Fasen, Zylinder, Reifen als gedrehtes Profil mit Pfeilstollen), 8 Raeder mit
+  Felge, Nabe und Muttern, Ober- und Unterwanne (V-Boden), Zusatzplatten mit Bolzen, Kuehlergitter, Luken,
+  Winkelspiegel, Nebelwurfanlagen, Heckrampe mit Tuer, fernbediente Waffenstation 12,7 mm. **57 000 Dreiecke**
+  (Rueckfallmodell 9 432), Masse 796 x 301 x 237 cm. Form gattungstypisch und frei gestaltet, keine
+  Herstellerzeichnung.
+- UV 0 = 1 UV je Meter (Texeldichte 1001 px/m), UV 1 = eindeutige Abwicklung; Kleinteile (Stollen, Muttern, Bolzen)
+  bekommen auf UV 1 weniger Flaeche (`uv_weight`), sonst haette die Wanne nur ~80 px/m. Detailkarte 4096 px
+  (R = Verdeckung, G = Kanten aus dem Fasen-Shader) nach `Data/Art/Vehicles/Source/DA_Vehicle_DEU_Boxer_Detail.png`.
+- Ausgabe FBX mit Leerobjekten `SOCKET_<Name>`: **alle 17 Sockets kommen in Unreal an**, Achsen und Ursprung stimmen
+  - damit ist der Socket-Weg aus Blender jetzt praktisch geprueft. Lizenzregister: eigenes Werk.
+- `M_MilVehicle`: neue Parameter `DetailMap` (UV 1) und `UseDetailMap`; Abrieb aus der Kantenkarte nur an offenen
+  Kanten, Staub in Vertiefungen, Verdeckung auch an den Werkstoff. `M_MilOptic` (Glas, Werkstoffplatz 1).
+  `import_vehicle_models.py` legt je Handmodell `MI_<kurz>` an. Die Einlese-Pruefung zaehlt jetzt Quell- und
+  Rueckfall-Dreiecke getrennt (`FMilModelMeasure::FallbackTriangles`; die Grenze 25 000 gilt dem Rueckfall).
+- Fotostudio: neue Blicke "Modell 12 m vorn/hinten" (`FMilStudioView::Model`); Modelle mit eigener Instanz des
+  Fahrzeugmaterials behalten sie (Detailkarte, Abrieb).
+- Aufwand bis zum Studiobild: ca. 0,6 h (Skript und Pruefung, keine Handarbeit).
+- **Offen in FM-3:** Einbau ins Spiel (die Darstellung zeichnet Fahrzeuge noch aus Platzhalterteilen; der Boxer
+  braucht Wanne und Waffenstation als getrennte Teile, damit die Station dreht), Messung 500x im Bild,
+  Entscheidungspunkt. Kleinere Punkte: verdeckte Unterseiten belegen Flaeche der Detailkarte (FM-4), Masse weiter
+  ungeprueft, Sichttest durch den Benutzer.
+
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
-`import_real_data.py` (Anstriche der Nationen) -> `import_vehicle_models.py`.
+`import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
+Scripts/Blender/build_boxer.py`) -> `import_vehicle_models.py`.
 
 ### Block E Realdaten abgeschlossen: E-M4 bis E-M7 (2026-11-12)
 

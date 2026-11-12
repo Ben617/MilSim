@@ -121,8 +121,13 @@ struct MILSIMCORE_API FMilModelMeasure
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Model")
 	TArray<FMilModelSocket> Sockets;
 
+	// Dreiecke der Quellgeometrie (Nanite)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Model")
 	int32 Triangles = 0;
+
+	// Dreiecke des Rueckfallmodells (Darstellung ohne Nanite); 0 = unbekannt, dann gilt Triangles
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Model")
+	int32 FallbackTriangles = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Model")
 	int32 MaterialSlots = 0;

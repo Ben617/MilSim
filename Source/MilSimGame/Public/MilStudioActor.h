@@ -27,6 +27,10 @@ struct MILSIMGAME_API FMilStudioView
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
 	float Yaw = 35.f;
+
+	// Nahblick auf ein Modell der zweiten Reihe (Index in Models); -1 = Mitte der Fahrzeugreihe
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Studio")
+	int32 Model = -1;
 };
 
 // Eine Lichtlage: Tageszeit und Wetter fuer das Szenenbild

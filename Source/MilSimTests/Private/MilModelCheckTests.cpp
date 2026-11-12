@@ -128,6 +128,17 @@ bool FMilModelCheckTest::RunTest(const FString& Parameters)
 	Heavy.bNanite = false;
 	Heavy.Triangles = 40000;
 	TestTrue(TEXT("zu viele Dreiecke ohne Nanite"), HasError(Heavy, Tank, TEXT("Dreiecke ohne Nanite")));
+	// Nanite: die Quellgeometrie darf gross sein, die Grenze gilt fuer das Rueckfallmodell (FM-3)
+	auto FallbackWarning = [&](const FMilModelMeasure& M)
+	{
+		return ModelCheck::Check(M, Tank, Limits).Warnings.ContainsByPredicate([](const FString& W) { return W.Contains(TEXT("Rueckfallmodell")); });
+	};
+	FMilModelMeasure Detailed = Good;
+	Detailed.Triangles = 60000;
+	Detailed.FallbackTriangles = 9000;
+	TestFalse(TEXT("Nanite-Quelle gross, Rueckfall klein: kein Hinweis"), FallbackWarning(Detailed));
+	Detailed.FallbackTriangles = 30000;
+	TestTrue(TEXT("Rueckfallmodell zu gross: Hinweis"), FallbackWarning(Detailed));
 	FMilModelMeasure Doubled = Good;
 	const FMilModelSocket First = Doubled.Sockets[0];
 	Doubled.Sockets.Add(First);

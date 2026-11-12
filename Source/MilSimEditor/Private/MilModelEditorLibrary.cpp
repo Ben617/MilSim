@@ -106,7 +106,9 @@ FMilModelMeasure UMilModelEditorLibrary::InspectStaticMesh(UStaticMesh* Mesh, bo
 			Out.Sockets.Add(Entry);
 		}
 	}
+	// Darstellungsdaten: bei Nanite das Rueckfallmodell; die Quellgeometrie zaehlt die Beschreibung unten
 	Out.Triangles = Mesh->GetNumTriangles(0);
+	Out.FallbackTriangles = Out.Triangles;
 	Out.MaterialSlots = Mesh->GetStaticMaterials().Num();
 	Out.bNanite = Mesh->GetNaniteSettings().bEnabled;
 	Out.bLicensed = bLicensed;
@@ -114,6 +116,7 @@ FMilModelMeasure UMilModelEditorLibrary::InspectStaticMesh(UStaticMesh* Mesh, bo
 	// Texeldichte aus der Quellgeometrie (UV-Kanal 0)
 	if (const FMeshDescription* Description = Mesh->GetMeshDescription(0))
 	{
+		Out.Triangles = Description->Triangles().Num();
 		FStaticMeshConstAttributes Attributes(*Description);
 		const TVertexAttributesConstRef<FVector3f> Positions = Attributes.GetVertexPositions();
 		const TVertexInstanceAttributesConstRef<FVector2f> UVs = Attributes.GetVertexInstanceUVs();

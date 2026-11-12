@@ -1180,6 +1180,15 @@ Werkstoffplaetze, Texeldichte aus der Quellgeometrie). `import_vehicle_models.py
 Grundkoerper. Der Einleseweg nimmt den klassischen Importer (`FbxFactory`, `TextureFactory`): Interchange greift
 im unbeaufsichtigten Lauf auf den Inhaltsbrowser zu und stuerzt ab (Assertion `CurrentApplication.IsValid()`).
 
+**Modelle aus Blender (FM-3).** `Scripts/Blender/build_boxer.py` baut das Modell aus Teilen (`Kit`), fuegt es
+zusammen, zerlegt in Dreiecke (damit Blender und Unreal dieselben Dreiecke backen bzw. zeichnen), legt UV 0 (1 je
+Meter, Kachel-Texturen) und UV 1 (eindeutig, Detailkarte) an, setzt gewichtete Normalen, backt R = Verdeckung und
+G = Kanten (Fasen-Shader gegen Flaechennormale) und schreibt FBX mit Leerobjekten `SOCKET_<Name>` (Achsen
+`-Z`/`Y`, Einheitenskala der Datei; X nach vorn in Blender ergibt X nach vorn in Unreal). Beim Einlesen: Normalen
+aus der Datei, **keine erzeugte Lichtkarten-Abwicklung** (sie wuerde UV 1 ueberschreiben), Werkstoffplaetze nach
+Namen (`Lack` -> `MI_<kurz>` mit `DetailMap`/`UseDetailMap`, `Glas` -> `M_MilOptic`). `FMilModelMeasure::Triangles`
+zaehlt die Quellgeometrie, `FallbackTriangles` das Nanite-Rueckfallmodell.
+
 ## Befehlsleisten (2026-11-11)
 
 Zwei Instanzen von `SMilCommandBar` (`Section` General bzw. Specific): rechts unter `SMilOrgTreePanel` und unten

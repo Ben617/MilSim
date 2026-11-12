@@ -448,11 +448,12 @@ namespace MilSim::ModelCheck
 		{
 			R.Errors.Add(TEXT("Nanite aus (Vorgabe: an fuer Wanne, Turm, Rohr, Raeder)"));
 		}
-		if (M.Triangles > Limits.MaxFallbackTriangles)
+		const int32 Fallback = M.FallbackTriangles > 0 ? M.FallbackTriangles : M.Triangles;
+		if (M.bNanite ? Fallback > Limits.MaxFallbackTriangles : M.Triangles > Limits.MaxFallbackTriangles)
 		{
 			if (M.bNanite)
 			{
-				R.Warnings.Add(FString::Printf(TEXT("%d Dreiecke: Nanite-Rueckfallmodell auf <= %d pruefen"), M.Triangles, Limits.MaxFallbackTriangles));
+				R.Warnings.Add(FString::Printf(TEXT("Rueckfallmodell %d Dreiecke, erlaubt %d"), Fallback, Limits.MaxFallbackTriangles));
 			}
 			else
 			{

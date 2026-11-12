@@ -34,6 +34,9 @@ AMilStudioActor::AMilStudioActor()
 		{ TEXT("Naehe 50 m"), 5000.f, -20.f, 35.f },
 		{ TEXT("Gefecht 150 m"), 15000.f, -30.f, 35.f },
 		{ TEXT("Gefecht 300 m"), 30000.f, -40.f, 35.f },
+		// FM-3: Abnahme des Pilotmodells (erstes Modell der zweiten Reihe) aus der Naehe, vorn und hinten
+		{ TEXT("Modell 12 m vorn"), 1200.f, -12.f, 145.f, 0 },
+		{ TEXT("Modell 12 m hinten"), 1200.f, -12.f, -35.f, 0 },
 	};
 	Lights = {
 		{ TEXT("Mittag"), 12.f, 0.f, 0.f },
@@ -154,7 +157,14 @@ void AMilStudioActor::Build()
 		Model->RegisterComponent();
 		if (LookMaterial)
 		{
-			Model->SetMaterial(0, LookMaterial);
+			// Modelle mit eigener Instanz des Fahrzeugmaterials (FM-3: Detailkarte) behalten sie; der Abrieb kommt
+			// dann aus der Kantenkarte. Grundkoerper bekommen das Vorlagenmaterial ohne Abrieb.
+			UMaterialInterface* Own = Mesh->GetMaterial(0);
+			const bool bOwnLook = Own && Own != LookMaterial && Own->GetBaseMaterial() == LookMaterial->GetBaseMaterial();
+			if (!bOwnLook)
+			{
+				Model->SetMaterial(0, LookMaterial);
+			}
 			if (UMaterialInstanceDynamic* Dynamic = Model->CreateDynamicMaterialInstance(0))
 			{
 				Dynamic->SetScalarParameterValue(TEXT("CamoAmount"), Camo.IsSet() ? 1.f : 0.f);
@@ -170,7 +180,10 @@ void AMilStudioActor::Build()
 				}
 				Dynamic->SetScalarParameterValue(TEXT("VehicleHeight"), FMath::Max(Mesh->GetBoundingBox().Max.Z, 100.f));
 				Dynamic->SetScalarParameterValue(TEXT("Dirt"), Settings->VehicleLook.StartDirt);
-				Dynamic->SetScalarParameterValue(TEXT("EdgeWear"), 0.f);	// der Abrieb der Platzhalter passt nicht auf echte Formen
+				if (!bOwnLook)
+				{
+					Dynamic->SetScalarParameterValue(TEXT("EdgeWear"), 0.f);	// der Abrieb der Platzhalter passt nicht auf echte Formen
+				}
 			}
 		}
 		ModelComponents.Add(Model);
@@ -187,7 +200,8 @@ bool AMilStudioActor::ApplyView(int32 Index)
 		return false;
 	}
 	const FMilStudioView& View = Views[Index];
-	Camera->FocusOn(GetFocus());
+	Camera->FocusOn(ModelComponents.IsValidIndex(View.Model) && ModelComponents[View.Model]
+		? ModelComponents[View.Model]->GetComponentLocation() : GetFocus());
 	Camera->SetViewAngles(GetActorRotation().Yaw + View.Yaw, View.Pitch);
 	Camera->SetZoomDistance(View.Distance);
 	return true;

@@ -15,3 +15,4 @@ Die Werte der realen Modelle (Block E) sind Spielwerte aus oeffentlichen Angaben
 | Inhalt | Pfad | Quelle | Lizenz | Urheber | Nennung |
 |---|---|---|---|---|---|
 | Schrift Roboto (Oberflaeche) | Engine/Content/Slate/Fonts | mit der Unreal Engine geliefert | Apache License 2.0 | Google | ja |
+| Fahrzeugmodell GTK Boxer (gattungstypisch, frei gestaltet) | Data/Art/Vehicles/Source/DA_Vehicle_DEU_Boxer.fbx | eigene Erzeugung: Scripts/Blender/build_boxer.py (Blender 4.2) | Projektlizenz (eigenes Werk) | MilSim-Projekt | nein |

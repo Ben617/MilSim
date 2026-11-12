@@ -75,6 +75,11 @@ nur auf dem Ordnernamen. Darum entstehen die Grundkörper (Weg C) in Unreal selb
 Einleseweg (FBX mit Knoten `SOCKET_<Name>`) und die Prüfung stehen bereit. Die Formarbeit, also Kanten, Schrägen
 und das Aussehen der einzelnen Typen, bleibt Handarbeit.
 
+**Nachtrag 2026-11-12:** Der Benutzer hat Blender 4.2.23 LTS installiert (`D:\blender.exe`). Das Pilotmodell Boxer
+entsteht seitdem per Blender-Skript (`Scripts/Blender/build_boxer.py`) - ein Weg zwischen B und C: Formarbeit als
+Programm aus Baukastenteilen, mit Fasen, Abwicklung, Backen und FBX-Ausgabe samt Sockets. Ob die Qualität für die
+übrigen Fahrzeuge reicht, entscheidet der Benutzer am Entscheidungspunkt von FM-3.
+
 ### 3.2 Der Teilebaukasten (einmal bauen, überall verwenden)
 
 | Gruppe | Teile |
@@ -212,7 +217,7 @@ vom Plan:
   diese Spalten in der Simulation die Trefferflächen bestimmen. Sie sind ungeprüft und vor einer Veröffentlichung
   zu belegen.
 - **Wolkenbedeckung** wird gerechnet, aber noch nicht an die Wolken gegeben.
-| **FM-3** | **Pilotfahrzeug** vollständig (Vorschlag: **GTK Boxer** – Räder statt Ketten, klare Flächen; danach Kampfpanzer) | Aufwand in Stunden festhalten, Messung 500× im Bild, **Entscheidungspunkt** für den Rest |
+| **FM-3** (begonnen) | **Pilotfahrzeug** vollständig (Vorschlag: **GTK Boxer** – Räder statt Ketten, klare Flächen; danach Kampfpanzer) | Aufwand in Stunden festhalten, Messung 500× im Bild, **Entscheidungspunkt** für den Rest |
 | **FM-4** | **Teilebaukasten** Fahrwerk, Aufbau, Bewaffnung, Stauraum | jedes Teil einzeln geprüft (Ursprung, Sockets, Texeldichte) |
 | **FM-5** | **Fahrzeugreihe** nach Familien: Kampfpanzer, Schützenpanzer, Radfahrzeuge, Haubitzen, Hubschrauber | je Familie Sichttest und Messung |
 | **FM-6a** | **Soldat Messmuster:** ein MetaHuman mit Uniform und Waffe in drei Stufen, AnimToTexture für fern | Lastfall 5 000 Soldaten je Grafikstufe; **Entscheidungspunkt** Zahl „nah“ |
