@@ -950,7 +950,7 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 					}
 				}
 			}
-			if (bAnyOnFoot && Engineering->FindBuildingAt(Hit.ImpactPoint) != INDEX_NONE)
+			if (bAnyOnFoot && Engineering->FindOccupiableAt(Hit.ImpactPoint) != INDEX_NONE)	// FW-M5: auch eingegrabene Bauwerke
 			{
 				Input.Target = EMilContextTarget::Building;
 			}
@@ -1385,8 +1385,8 @@ bool AMilPlayerController::GetLinePreview(TArray<FMilLineSegment>& OutSegments, 
 	OutSegments.Reset();
 	OutPoints = LinePoints;
 	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
-	// FW-M4: Verbindungsgraben der eingerasteten Vorschau (Bauen am Graben) - als Abschnitte zeigen
-	if (!bLineDrawing && bPreviewActive && PreviewAttach != EMilTrenchAttach::None && !PreviewConnectorLocations.IsEmpty())
+	// FW-M4: Verbindungsgraben der eingerasteten Vorschau (Bauen am Graben) bzw. Eingangsgraben (FW-M5) - als Abschnitte zeigen
+	if (!bLineDrawing && bPreviewActive && !PreviewConnectorLocations.IsEmpty())	// FW-M5: auch Eingangsgraben
 	{
 		for (int32 k = 0; k < PreviewConnectorLocations.Num(); ++k)
 		{
@@ -1811,6 +1811,18 @@ void AMilPlayerController::UpdateBuildPreview()
 		}
 		PreviewLocation = Snap.Location;
 		PreviewYaw = Snap.Yaw;
+	}
+	else if (!bMines && !bLineDrawing)
+	{
+		// FW-M5: frei gebaut - Eingangsgraben des eingegrabenen Bauwerks mit anzeigen
+		TArray<FMilLineSegment> Entrance;
+		Engineering->PlanEntrance(*Definition, PreviewLocation, PreviewYaw, Entrance);
+		for (const FMilLineSegment& Piece : Entrance)
+		{
+			PreviewConnectorLocations.Add(Piece.Location);
+			PreviewConnectorYaws.Add(Piece.Yaw);
+			PreviewConnectorHalf = Piece.HalfExtent;
+		}
 	}
 	bPreviewValid = bMines ? Engineering->CanPlaceArea(Half, PreviewLocation, PreviewYaw, false, &PreviewReason)
 		: Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason, PreviewAttach != EMilTrenchAttach::None);

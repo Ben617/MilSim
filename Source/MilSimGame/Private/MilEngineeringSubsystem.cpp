@@ -230,6 +230,7 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 			// er kniet. Dadurch liegt sein Auge unter dem Erdwall: gedeckte Bewegung im Graben, der Wall sperrt die
 			// Sicht. Aufgerichtet wird nicht automatisch; wer die Stellung verlaesst, bekommt die Haltung zurueck.
 			if (Structure.Definition->CoverSector > 0.f && Structure.Definition->GetTotalHeight() <= 150.f
+				&& Structure.Definition->DigDepth < 150.f	// FW-M5: im ganz eingegrabenen Bunker steht man
 				&& Store.GetPostures()[i].Current == MilSimTags::Posture_Standing)
 			{
 				UnitSubsystem->GetStoreMutable().GetPosturesMutable()[i].Current = MilSimTags::Posture_Kneeling;
@@ -1336,6 +1337,38 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 	{
 		return INDEX_NONE;
 	}
+	// FW-M5: eingegrabenes Bauwerk mit Eingangsgraben - Bauwerk und Graben als eine Folge derselben Soldaten
+	TArray<FMilLineSegment> Entrance;
+	PlanEntrance(Definition, Location, Yaw, Entrance);
+	if (!Entrance.IsEmpty())
+	{
+		FBuildLine Line;
+		Line.Workers = PickWorkers(Units, Definition);
+		Line.Faction = Faction;
+		if (Line.Workers.IsEmpty())
+		{
+			return INDEX_NONE;
+		}
+		auto Queue = [&](const UMilStructureDefinition& Def, const FVector& At, float AtYaw)
+		{
+			const int32 Site = CreateSite(Def, At, AtYaw, Faction);
+			FBuildTask& Queued = BuildTasks.AddDefaulted_GetRef();
+			Queued.Structure = Site;
+			Queued.bQueued = true;
+			Line.Structures.Add(Site);
+			return Site;
+		};
+		const int32 Main = Queue(Definition, Location, Yaw);
+		for (const FMilLineSegment& Segment : Entrance)
+		{
+			Queue(*Segment.Definition, Segment.Location, Segment.Yaw);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Baustelle %s bei %s mit Eingangsgraben (%d Stuecke): %d Arbeiter"), *Definition.DisplayName.ToString(),
+			*Location.ToCompactString(), Entrance.Num(), Line.Workers.Num());
+		BuildLines.Add(MoveTemp(Line));
+		UpdateBuildLines();
+		return Main;
+	}
 	const int32 Index = CreateSite(Definition, Location, Yaw, Faction);
 	FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
 	Task.Structure = Index;
@@ -1534,9 +1567,58 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	return Placed;
 }
 
-int32 UMilEngineeringSubsystem::PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
-	const FGameplayTag& Faction)
+void UMilEngineeringSubsystem::PlanEntrance(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
+	TArray<FMilLineSegment>& OutSegments) const
 {
+	OutSegments.Reset();
+	const UMilStructureDefinition* Piece = Definition.EntranceTrench;
+	if (!Piece || Definition.EntranceTrenchLength <= 0.f)
+	{
+		return;
+	}
+	// Vom Eingang (Rueckseite, -X) gerade nach hinten: Stuecke laengs (Y des Stuecks entlang -X des Bauwerks), am Ende
+	// die Stirnwand mit der geschlossenen Seite (+Y) nach aussen - wie das Linienende (FW-M4)
+	const FRotator Rotation(0.f, Yaw, 0.f);
+	const FVector2D Entrance = Definition.GetEntrance();
+	const FVector Outward = Rotation.RotateVector(FVector(-1.f, 0.f, 0.f));
+	const FVector Start = Location + Rotation.RotateVector(FVector(Entrance.X, Entrance.Y, 0.f));
+	const float PieceLength = FMath::Max(2.f * Piece->HalfExtent.Y - 10.f, 50.f);
+	const int32 Count = FMath::Max(FMath::CeilToInt(Definition.EntranceTrenchLength / PieceLength), 1);
+	const float Length = Count * PieceLength;
+	for (int32 k = 0; k < Count; ++k)
+	{
+		FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
+		Segment.Location = Start + Outward * ((k + 0.5f) * PieceLength);
+		Segment.Yaw = FRotator::NormalizeAxis(Yaw + 90.f);
+		Segment.Definition = Piece;
+		Segment.HalfExtent = Piece->HalfExtent;
+		Segment.bEnd = true;
+		Segment.bValid = true;
+	}
+	if (const UMilStructureDefinition* End = Definition.EntranceTrenchEnd)
+	{
+		FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
+		Segment.Location = Start + Outward * (Length + End->HalfExtent.Y - 10.f);
+		Segment.Yaw = FRotator::NormalizeAxis(Yaw + 90.f);	// +Y des Stuecks zeigt nach aussen (= -X des Bauwerks)
+		Segment.Definition = End;
+		Segment.HalfExtent = End->HalfExtent;
+		Segment.bEnd = true;
+		Segment.bValid = true;
+	}
+}
+
+int32 UMilEngineeringSubsystem::PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
+	const FGameplayTag& Faction, bool bEntrance)
+{
+	if (bEntrance && Definition.EntranceTrench)
+	{
+		TArray<FMilLineSegment> Entrance;
+		PlanEntrance(Definition, Location, Yaw, Entrance);
+		for (const FMilLineSegment& Segment : Entrance)
+		{
+			PlaceFinishedStructure(*Segment.Definition, Segment.Location, Segment.Yaw, Faction, false);
+		}
+	}
 	const FTransform Where(FRotator(0.f, Yaw, 0.f), Location + FVector(0.f, 0.f, FMath::Max(Definition.GetTotalHeight(), 10.f) * 0.5f));
 	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
 	if (!Actor)
@@ -1729,7 +1811,7 @@ int32 UMilEngineeringSubsystem::PlaceFinishedAttached(const UMilStructureDefinit
 	{
 		return INDEX_NONE;
 	}
-	const int32 Index = PlaceFinishedStructure(Definition, Snap.Location, Snap.Yaw, Faction);
+	const int32 Index = PlaceFinishedStructure(Definition, Snap.Location, Snap.Yaw, Faction, false);
 	for (const FMilLineSegment& Segment : Snap.Connectors)
 	{
 		PlaceFinishedStructure(*Segment.Definition, Segment.Location, Segment.Yaw, Faction);
@@ -3461,6 +3543,63 @@ int32 UMilEngineeringSubsystem::FindBuildingAt(const FVector& Location, float Ma
 	return Best;
 }
 
+bool UMilEngineeringSubsystem::IsOccupiable(const UMilStructureDefinition& Definition)
+{
+	if (Definition.Floors > 0)
+	{
+		return true;
+	}
+	if (Definition.DigDepth <= 0.f)
+	{
+		return false;
+	}
+	for (const FMilStructureSlot& Slot : Definition.GetSlots())
+	{
+		if (Slot.Kind == EMilSlotKind::Window || Slot.Kind == EMilSlotKind::Interior)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+int32 UMilEngineeringSubsystem::FindOccupiableAt(const FVector& Location, float Margin) const
+{
+	const int32 Building = FindBuildingAt(Location, Margin);
+	if (Building != INDEX_NONE)
+	{
+		return Building;
+	}
+	int32 Best = INDEX_NONE;
+	double BestDistance = TNumericLimits<double>::Max();
+	TArray<FIntPoint> Cells;
+	StructureGridCells(Location, FVector2D(Margin + 500.f), Cells);
+	for (const FIntPoint& Cell : Cells)
+	{
+		const TArray<int32>* InCell = StructureGrid.Find(Cell);
+		if (!InCell)
+		{
+			continue;
+		}
+		for (const int32 s : *InCell)
+		{
+			const FMilStructureState& Structure = Structures[s];
+			if (Structure.bDestroyed || !Structure.Definition || Structure.BuildProgress < 1.f || !IsOccupiable(*Structure.Definition)
+				|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, Margin))
+			{
+				continue;
+			}
+			const double Distance = FVector::DistSquared2D(Structure.Location, Location);
+			if (Distance < BestDistance)
+			{
+				Best = s;
+				BestDistance = Distance;
+			}
+		}
+	}
+	return Best;
+}
+
 int32 UMilEngineeringSubsystem::CountOccupants(int32 Structure, bool bInsideOnly) const
 {
 	int32 Count = 0;
@@ -3475,6 +3614,12 @@ FVector UMilEngineeringSubsystem::NearestEntrance(const FMilStructureState& Stru
 {
 	const UMilStructureDefinition& Definition = *Structure.Definition;
 	FVector Best = Structure.Location + FRotator(0.f, Structure.Yaw, 0.f).RotateVector(FVector(-Definition.HalfExtent.X - 150.f, 0.f, 0.f));
+	if (Definition.Floors <= 0 && Definition.DigDepth > 0.f)
+	{
+		// FW-M5: eingegrabenes Bauwerk - hinter dem Eingang (dort endet Eingangs- bzw. Verbindungsgraben)
+		const FVector2D Entrance = Definition.GetEntrance();
+		Best = Structure.Location + FRotator(0.f, Structure.Yaw, 0.f).RotateVector(FVector(Entrance.X - 150.f, Entrance.Y, 0.f));
+	}
 	double BestDistance = TNumericLimits<double>::Max();
 	for (const FMilStructureSlot& Slot : Definition.GetSlots())
 	{
@@ -3505,7 +3650,7 @@ FVector UMilEngineeringSubsystem::NearestEntrance(const FMilStructureState& Stru
 int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Gebaeude besetzen: %s"), Reason); return 0; };
-	const int32 s = FindBuildingAt(Location);
+	const int32 s = FindOccupiableAt(Location);	// FW-M5: auch Bunker, Kampfstand, Unterstand
 	if (s == INDEX_NONE)
 	{
 		return Fail(TEXT("kein Gebaeude am Ziel"));
@@ -4687,6 +4832,20 @@ float UMilEngineeringSubsystem::GetFloorDropOfUnit(int32 UnitIndex, const FVecto
 		return 0.f;
 	}
 	return GetFloorDropAt(Location);
+}
+
+void UMilEngineeringSubsystem::SetStructureCutaway(int32 Structure, bool bCut)
+{
+	if (Structures.IsValidIndex(Structure))
+	{
+		Structures[Structure].bCutaway = bCut;
+	}
+}
+
+bool UMilEngineeringSubsystem::IsShownInCutaway(int32 UnitIndex) const
+{
+	const int32 s = GetStructureOfUnit(UnitIndex);
+	return Structures.IsValidIndex(s) && Structures[s].bCutaway && !Structures[s].bDestroyed;
 }
 
 float UMilEngineeringSubsystem::ConcealmentFactor(int32 UnitIndex) const

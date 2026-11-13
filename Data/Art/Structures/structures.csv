@@ -1,8 +1,8 @@
 id,half_x_m,half_y_m,height_m,source
 DA_Structure_Barricade,1.00,4.00,1.50,Simulationsmasse der Definition (HalfExtent/Height)
-DA_Structure_Bunker,3.00,4.00,2.20,Simulationsmasse der Definition (HalfExtent/Height)
+DA_Structure_Bunker,3.00,4.00,1.30,Kapitel FW (FW-M5): Bunker Holz - 1.5 m eingegraben
 DA_Structure_Cave,2.50,3.00,2.00,Simulationsmasse der Definition (HalfExtent/Height)
-DA_Structure_Dugout,2.00,2.50,1.80,Simulationsmasse der Definition (HalfExtent/Height)
+DA_Structure_Dugout,2.00,2.50,0.70,Kapitel FW (FW-M5): Unterstand - Sohle 1.8 m
 DA_Structure_Foxhole,0.80,1.20,0.30,Simulationsmasse der Definition (HalfExtent/Height)
 DA_Structure_MGNest,1.50,1.50,0.80,Simulationsmasse der Definition (HalfExtent/Height)
 DA_Structure_Sandbag,1.00,2.00,0.80,Simulationsmasse der Definition (HalfExtent/Height)
@@ -34,7 +34,7 @@ DA_Structure_TrenchShallow,1.60,1.50,0.40,Kapitel FW: Graben flach (Sohle 0.9 m)
 DA_Structure_TrenchDeep,1.80,1.50,0.50,Kapitel FW: Graben tief (Sohle 1.8 m) - Hoehe = Brustwehr
 DA_Structure_TrenchCornerShallow,1.60,0.90,0.40,Kapitel FW: Eckstueck flach
 DA_Structure_TrenchCornerDeep,1.80,0.90,0.50,Kapitel FW: Eckstueck tief
-DA_Structure_BunkerConcrete,3.00,4.00,2.20,Kapitel FW (FW-M3): Bunker Beton
+DA_Structure_BunkerConcrete,3.00,4.00,1.30,Kapitel FW (FW-M5): Bunker Beton - 1.5 m eingegraben
 DA_Structure_FightPosRifleWood,1.30,1.30,1.10,Kapitel FW (FW-M3): Kampfstand Schuetzen Holz - Sohle 0.8 m
 DA_Structure_FightPosRifleConcrete,1.30,1.30,1.10,Kapitel FW (FW-M3): Kampfstand Schuetzen Beton - Sohle 0.8 m
 DA_Structure_FightPosMGWood,1.50,1.60,1.10,Kapitel FW (FW-M3): Kampfstand MG Holz - Sohle 0.8 m
@@ -49,3 +49,12 @@ DA_Structure_TrenchShallow_JunctionFront,1.60,1.50,0.40,Kapitel FW (FW-M4): Grab
 DA_Structure_TrenchShallow_JunctionRear,1.60,1.50,0.40,Kapitel FW (FW-M4): Grabenabschnitt flach mit Abzweig nach hinten
 DA_Structure_TrenchDeep_JunctionFront,1.80,1.50,0.50,Kapitel FW (FW-M4): Grabenabschnitt tief mit Abzweig nach vorn
 DA_Structure_TrenchDeep_JunctionRear,1.80,1.50,0.50,Kapitel FW (FW-M4): Grabenabschnitt tief mit Abzweig nach hinten
+DA_Structure_Bunker_Cut,3.00,4.00,1.30,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_Dugout_Cut,2.00,2.50,0.70,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_BunkerConcrete_Cut,3.00,4.00,1.30,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosRifleWood_Cut,1.30,1.30,1.10,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosRifleConcrete_Cut,1.30,1.30,1.10,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosMGWood_Cut,1.50,1.60,1.10,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosMGConcrete_Cut,1.50,1.60,1.10,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosATWood_Cut,1.70,1.90,1.20,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_FightPosATConcrete_Cut,1.70,1.90,1.20,Kapitel FW (FW-M5): Schnittansicht ohne Decke

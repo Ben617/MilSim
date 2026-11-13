@@ -147,6 +147,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
 	TObjectPtr<UMilStructureDefinition> LineConnector;
 
+	// FW-M5: Eingangsgraben eines frei gebauten, eingegrabenen Bauwerks (Bunker, Unterstand): Stueck (Verbindungsgraben)
+	// vom Eingang nach hinten ueber EntranceTrenchLength, am Ende eine Stirnwand mit Steigbrettern. Am Graben gebaut
+	// (FW-M4) fuehrt stattdessen der Verbindungsgraben vom Graben zum Eingang.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	TObjectPtr<UMilStructureDefinition> EntranceTrench;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	TObjectPtr<UMilStructureDefinition> EntranceTrenchEnd;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
+	float EntranceTrenchLength = 0.f;
+
 	// Kapitel FW (FW-M1): eingegraben - so tief liegt die Sohle unter dem Gelaende (0 = aufgesetzt). Das Gelaende wird
 	// ueber dem Grundriss ausgeschnitten (Grabmaske), das Modell bringt Waende, Sohle und Brustwehr mit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))

@@ -53,14 +53,30 @@ def get_or_create(folder, name, cls):
     return asset_tools.create_asset(name, folder, cls, factory)
 
 
-def slot(x, y, yaw=0.0, floor=0, kind=None):
+def slot(x, y, yaw=0.0, floor=0, kind=None, arc=0.0):
     s = unreal.MilStructureSlot()
     s.set_editor_property("offset", unreal.Vector2D(x, y))
     s.set_editor_property("yaw", yaw)
     s.set_editor_property("floor", floor)
     if kind is not None:
         s.set_editor_property("kind", getattr(unreal.MilSlotKind, kind.upper()))
+    s.set_editor_property("fire_arc", arc)
     return s
+
+
+def embrasure(x, y, arc):
+    """FW-M5: Platz an einer Scharte (Schussfeld = halber Oeffnungswinkel der Scharte)."""
+    return slot(x, y, 0.0, 0, "Window", arc)
+
+
+def inside(x, y):
+    """FW-M5: Platz im Innenraum (verdeckt, nicht beschiessbar)."""
+    return slot(x, y, 0.0, 0, "Interior")
+
+
+# FW-M5: Plaetze der eingegrabenen Bunker - vier an den beiden Scharten, zwei im Innenraum (passend zu den Modellen)
+BUNKER_SLOTS = [embrasure(165, -185, 35), embrasure(165, -115, 35), embrasure(165, 115, 35), embrasure(165, 185, 35),
+                inside(-60, 120), inside(-60, 220)]
 
 
 def protection(rifle, fragment, indirect, anti_tank):
@@ -83,32 +99,32 @@ STRUCTURES = [
      (0.25, 0.5, 0.8, 0.8), 0.9, 600, 240, 4, []),
     ("DA_Structure_MGNest", "MilSim.Structure.MGNest", "MG-Stellung", (150, 150), 80, [slot(-20, -40), slot(-20, 60)],
      (0.2, 0.4, 0.7, 0.8), 0.7, 700, 360, 6, []),
-    ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Bunker Holz", (300, 400), 220,
-     [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
+    ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Bunker Holz", (300, 400), 130,
+     BUNKER_SLOTS, (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
      ["MilSim.Ability.Fortify"]),
     # Kapitel FW (FW-M3): Bunker Beton (Holz = DA_Structure_Bunker) und Kampfstaende je Holz/Beton. Kampfstand: kleine
     # Stellung mit Decke und Erdabdeckung, Scharte nach vorn, Eingang hinten. Beton schuetzt besser, haelt laenger,
     # braucht mehr Arbeit und das Gut Beton statt Baumaterial (BUILD_SUPPLY). PLATZHALTER-Werte.
-    ("DA_Structure_BunkerConcrete", "MilSim.Structure.BunkerConcrete", "Bunker Beton", (300, 400), 220,
-     [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.03, 0.05, 0.08, 0.4), 0.65, 8000, 5400, 40,
+    ("DA_Structure_BunkerConcrete", "MilSim.Structure.BunkerConcrete", "Bunker Beton", (300, 400), 130,
+     BUNKER_SLOTS, (0.03, 0.05, 0.08, 0.4), 0.65, 8000, 5400, 40,
      ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosRifleWood", "MilSim.Structure.FightPosRifleWood", "Kampfstand Schuetzen (Holz)", (130, 130), 110,
-     [slot(60, -35), slot(60, 35)], (0.08, 0.12, 0.2, 0.65), 0.6, 900, 900, 8, ["MilSim.Ability.Fortify"]),
+     [embrasure(30, -30, 40), embrasure(30, 30, 40)], (0.08, 0.12, 0.2, 0.65), 0.6, 900, 900, 8, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosRifleConcrete", "MilSim.Structure.FightPosRifleConcrete", "Kampfstand Schuetzen (Beton)", (130, 130), 110,
-     [slot(60, -35), slot(60, 35)], (0.04, 0.06, 0.1, 0.45), 0.65, 2200, 1500, 10, ["MilSim.Ability.Fortify"]),
+     [embrasure(30, -30, 40), embrasure(30, 30, 40)], (0.04, 0.06, 0.1, 0.45), 0.65, 2200, 1500, 10, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosMGWood", "MilSim.Structure.FightPosMGWood", "Kampfstand MG (Holz)", (150, 160), 110,
-     [slot(70, 0), slot(10, -70)], (0.08, 0.12, 0.2, 0.65), 0.6, 1000, 1100, 10, ["MilSim.Ability.Fortify"]),
+     [embrasure(45, 0, 35), inside(-20, -70)], (0.08, 0.12, 0.2, 0.65), 0.6, 1000, 1100, 10, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosMGConcrete", "MilSim.Structure.FightPosMGConcrete", "Kampfstand MG (Beton)", (150, 160), 110,
-     [slot(70, 0), slot(10, -70)], (0.04, 0.06, 0.1, 0.45), 0.65, 2600, 1800, 12, ["MilSim.Ability.Fortify"]),
+     [embrasure(45, 0, 35), inside(-20, -70)], (0.04, 0.06, 0.1, 0.45), 0.65, 2600, 1800, 12, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosATWood", "MilSim.Structure.FightPosATWood", "Kampfstand Panzerabwehr (Holz)", (170, 190), 120,
-     [slot(80, 0), slot(10, -80)], (0.08, 0.12, 0.2, 0.65), 0.6, 1100, 1300, 12, ["MilSim.Ability.Fortify"]),
+     [embrasure(60, 0, 45), inside(-30, -90)], (0.08, 0.12, 0.2, 0.65), 0.6, 1100, 1300, 12, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosATConcrete", "MilSim.Structure.FightPosATConcrete", "Kampfstand Panzerabwehr (Beton)", (170, 190), 120,
-     [slot(80, 0), slot(10, -80)], (0.04, 0.06, 0.1, 0.45), 0.65, 2800, 2100, 14, ["MilSim.Ability.Fortify"]),
+     [embrasure(60, 0, 45), inside(-30, -90)], (0.04, 0.06, 0.1, 0.45), 0.65, 2800, 2100, 14, ["MilSim.Ability.Fortify"]),
     # Kapitel S (S-M6/S-M7): Fahrzeugstellung, Unterstand am Graben, Hoehle/Stollen
     ("DA_Structure_VehiclePit", "MilSim.Structure.VehiclePit", "Fahrzeugstellung (Wanne)", (400, 300), 150, [],
      (0.3, 0.3, 0.5, 0.7), 0.8, 1500, 1800, 0, ["MilSim.Ability.Fortify"]),
-    ("DA_Structure_Dugout", "MilSim.Structure.Dugout", "Unterstand am Graben", (200, 250), 180,
-     [slot(0, -80, 0, 0, "Interior"), slot(0, 80, 0, 0, "Interior")], (0.05, 0.08, 0.12, 0.8), 0.6, 1200, 1200, 12,
+    ("DA_Structure_Dugout", "MilSim.Structure.Dugout", "Unterstand am Graben", (200, 250), 70,
+     [inside(60, -130), inside(60, 130), inside(-50, -130), inside(-50, 130)], (0.05, 0.08, 0.12, 0.8), 0.6, 1200, 1200, 12,
      ["MilSim.Ability.Fortify"]),
     ("DA_Structure_Cave", "MilSim.Structure.Cave", "Hoehle/Stollen", (250, 300), 200,
      [slot(0, -100, 0, 0, "Interior"), slot(0, 0, 0, 0, "Interior"), slot(0, 100, 0, 0, "Interior")],
@@ -215,8 +231,8 @@ TRENCH_PARTS = {
 # FW-M4: an bzw. in Graeben baubar, Eingang (lokal, cm; dorthin fuehrt der Verbindungsgraben) - passend zu den Modellen
 TRENCH_ATTACH = {
     "DA_Structure_Bunker": (-230, -120),
-    "DA_Structure_BunkerConcrete": (-240, -100),
-    "DA_Structure_Dugout": (-200, 0),
+    "DA_Structure_BunkerConcrete": (-230, -120),
+    "DA_Structure_Dugout": (-170, 0),
     "DA_Structure_FightPosRifleWood": (-95, 0),
     "DA_Structure_FightPosRifleConcrete": (-95, 0),
     "DA_Structure_FightPosMGWood": (-115, 0),
@@ -268,6 +284,18 @@ FIELDWORKS = {
     "DA_Structure_FightPosMGConcrete": (80, (85, 115), 0, None),
     "DA_Structure_FightPosATWood": (80, (105, 145), 0, None),
     "DA_Structure_FightPosATConcrete": (80, (105, 145), 0, None),
+    # FW-M5: Bunker 1,5 m eingegraben (Decke 0,55 m ueber Gelaende, Scharten knapp darueber), Unterstand ganz in der
+    # Erde (Sohle 1,8 m wie der tiefe Graben); Grube = Innenraum (bis in die Wand)
+    "DA_Structure_Bunker": (150, (205, 315), 0, None),
+    "DA_Structure_BunkerConcrete": (150, (205, 315), 0, None),
+    "DA_Structure_Dugout": (180, (150, 210), 0, None),
+}
+
+# FW-M5: Eingangsgraben frei gebauter, eingegrabener Bauwerke (Stueck, Stirnwand, Laenge cm)
+ENTRANCE_TRENCH = {
+    "DA_Structure_Bunker": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
+    "DA_Structure_BunkerConcrete": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
+    "DA_Structure_Dugout": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
 }
 
 
@@ -299,6 +327,10 @@ def main():
         end, connector = TRENCH_PARTS.get(name, (None, None))
         asset.set_editor_property("line_end", eal.load_asset(FOLDER + "/" + end) if end else None)
         asset.set_editor_property("line_connector", eal.load_asset(FOLDER + "/" + connector) if connector else None)
+        piece, end_wall, length = ENTRANCE_TRENCH.get(name, (None, None, 0))
+        asset.set_editor_property("entrance_trench", eal.load_asset(FOLDER + "/" + piece) if piece else None)
+        asset.set_editor_property("entrance_trench_end", eal.load_asset(FOLDER + "/" + end_wall) if end_wall else None)
+        asset.set_editor_property("entrance_trench_length", float(length))
         entrance = TRENCH_ATTACH.get(name)
         asset.set_editor_property("trench_attach", entrance is not None)
         asset.set_editor_property("entrance_offset", unreal.Vector2D(*(entrance or (0, 0))))

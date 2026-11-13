@@ -213,6 +213,14 @@ void AMilRtsCameraPawn::UpdateCutaway(float DeltaSeconds)
 			if (FVector::DistSquared2D(It->GetActorLocation(), Focus) < FMath::Square(CutawayRadius))
 			{
 				const int32 Floors = It->GetFloors();
+				if (Floors <= 0)
+				{
+					// FW-M5: eingegrabene Bauwerke (Bunker, Kampfstand, Unterstand) - Decke erst in der naeheren Haelfte ab,
+					// damit man sie beim Heranzoomen noch geschlossen sieht
+					It->SetCutawayFloors(Near >= 0.5f ? 0 : -1);
+					Cut.Add(*It);
+					continue;
+				}
 				const int32 Visible = FMath::Clamp(FMath::RoundToInt((1.f - Near) * FMath::Max(Floors - 1, 0)), 0, FMath::Max(Floors - 1, 0));
 				It->SetCutawayFloors(Visible);
 				Cut.Add(*It);

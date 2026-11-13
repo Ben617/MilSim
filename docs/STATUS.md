@@ -408,7 +408,10 @@ Modell, Bunker Beton, Kampfstände Schützen/MG/Panzerabwehr je Holz und Beton 0
 `MilSim.Supply.Concrete` mit `Scripts/Python/add_concrete.py`, Konsole `MilSim.Fw.Positions`; dabei zwei Höhenfehler aller gebauten Bauwerke behoben - gebaute Bunker standen bisher rund 2,4 m im Boden) - Einzelheiten
 `docs/CONCEPT_FIELDWORKS.md` §6; **FW-M4 umgesetzt** (Einbau in Gräben: Vorschau rastet am Graben ein - hinein,
 darüber mit Alt, davor und dahinter mit Verbindungsgraben und Abzweig; Stirnwände an offenen Grabenenden; Konsole
-`MilSim.Fw.Attach`); FW-M5 und FW-M6 offen, Sichttests offen.
+`MilSim.Fw.Attach`), **FW-M5 umgesetzt** (Bunker 1,5 m und Unterstand 1,8 m eingegraben, frei gebaut mit
+Eingangsgraben; Bunker, Kampfstände und Unterstand besetzbar wie Gebäude - Plätze an den Scharten mit Schussfeld,
+Innenplätze verdeckt; Schnittansicht nimmt beim nahen Zoom die Decke ab und zeigt die Besatzung; Unterstand jetzt im
+Baumenü); FW-M6 offen, Sichttests offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,

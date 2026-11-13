@@ -189,3 +189,34 @@ nicht darstellbar ist:
 - **Grenzen:** Ein Bauwerk am Graben, das beim Speichern noch im Bau ist, stellt den Graben nach dem Laden nicht mehr
   um; im überbauten Abschnitt liegt die Grabensohle (tiefer Graben 1,8 m) tiefer als die des Kampfstands (0,8 m) –
   eine Stufe an der Wand; „dahinter“ dreht das Bauwerk immer zum Graben; Abzweig nur einer je Abschnitt.
+
+**FW-M5 umgesetzt (2026-11-13): eingegrabene Bauwerke begehbar.**
+
+- **Eingegraben:** Bunker Holz und Beton 1,5 m in der Erde (Decke 0,55 m über Gelände, Scharten knapp darüber,
+  Höhe über Gelände 1,3 m statt 2,2 m), Unterstand ganz in der Erde (Sohle 1,8 m wie der tiefe Graben, Decke knapp
+  über dem Gelände unter einem flachen Erdhügel); Grube = Innenraum (`DigDepth`, `DigHalfExtent`), Sohlenhöhe wie
+  bei Gräben. Kampfstände bleiben 0,8 m eingegraben (teilweise). Modelle `build_structures.py` (`bunker_dug`,
+  `dugout_dug`, Einrichtung `room_interior`/`bunk`: Pritschen, Tisch, Ofen, Munitionskisten; Tür hinten zur Sohle,
+  Stufe zur Grabensohle; Vorschau `--fw5`). Die FW-M3-Bunker bleiben als `bunker_wood_fw3`/`bunker_concrete_fw3`.
+- **Eingangsgraben:** frei gebaute Bunker und Unterstände bekommen vom Eingang nach hinten 2,7 m tiefen Graben
+  mit Stirnwand und Steigbrettern (`UMilStructureDefinition::EntranceTrench`, `EntranceTrenchEnd`,
+  `EntranceTrenchLength`; `UMilEngineeringSubsystem::PlanEntrance`). Bau als Folge derselben Soldaten wie beim
+  Linienbau, Anzeige in der Bauvorschau. Am Graben gebaut (FW-M4) führt weiter der Verbindungsgraben zum Eingang.
+- **Besetzen:** Bunker, Kampfstände und Unterstand sind besetzbar wie Gebäude (`IsOccupiable`, `FindOccupiableAt`;
+  Rechtsklick mit Soldaten = besetzen). Plätze an den Scharten (`EMilSlotKind::Window` mit Schussfeld: Bunker vier
+  zu 35°, Schützenkampfstand zwei zu 40°, MG 35°, Panzerabwehr 45°) - sichtbar, schießen nur im Sektor; Innenplätze
+  (`Interior`: Bunker zwei, Unterstand vier, Helfer im MG-/Panzerabwehrkampfstand) - verdeckt, nicht beschießbar. Die
+  Soldaten gehen zum Eingang hinter dem Bauwerk und werden auf ihren Platz gesetzt; sie stehen auf der Sohle. Im ganz
+  eingegrabenen Bunker kniet niemand automatisch.
+- **Schnittansicht:** beim nahen Zoom (Kameraabstand unter etwa 25 m, Gebäude ab 40 m) zeigt das Bauwerk sein Modell
+  `<Definition>_Cut` - alles über 0,15 m abgeschnitten, Schnittflächen geschlossen (`Prop.cut_above`), beim Unterstand
+  0,04 m. `AMilStructureActor::SetRoofCut`, `FMilStructureState::bCutaway`; verdeckte Insassen werden dann gezeigt
+  (`IsShownInCutaway`, nur Darstellung - für den Gegner bleiben sie verdeckt).
+- **Unterstand im Baumenü:** `DA_Structure_Dugout` stand nicht in `StructureDefinitions` (nur Szenario) - jetzt baubar.
+- **Tests** `MilSim.Game.Integration.DugIn` (Inhalte, Eingangsgraben auf Grabentiefe, sechs Schützen besetzen den
+  Bunker - vier an den Scharten sichtbar, zwei innen verdeckt, alle auf der Sohle; Schnittansicht zeigt die Verdeckten;
+  Unterstand alle drei verdeckt); Bilder `MilSimPerf.Fw.Trenches` (`Fw_15` bis `Fw_17`).
+- **Grenzen:** Die Plätze sind feste Punkte (kein freies Laufen im Innenraum); Sicht und Schuss rechnen weiter von der
+  Geländehöhe, die Scharte wirkt über das Schussfeld des Platzes; Bunker „hinein“ in einen tiefen Graben: Sohle 1,5 m
+  gegen 1,8 m, die Seitenwände des Bunkers haben keine Öffnung zum Graben; im Bunker gibt es keinen Auftritt - die
+  Besatzung steht an der Scharte auf der Sohle (Kopfhöhe knapp über dem Gelände).

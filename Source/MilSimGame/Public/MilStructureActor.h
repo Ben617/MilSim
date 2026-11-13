@@ -62,6 +62,10 @@ public:
 	// -1 = volles Gebaeude. Die Waende des obersten sichtbaren Geschosses bleiben halbhoch, damit man hineinsieht.
 	void SetCutawayFloors(int32 Floors);
 	int32 GetCutawayFloors() const { return CutawayFloors; }
+	// FW-M5: eingegrabene Bauwerke (keine Geschosse) - Decke und Erdabdeckung abnehmen (Modell <Definition>_Cut), damit man
+	// die Insassen sieht. Ohne _Cut-Modell bleibt alles, wie es ist. Meldet den Zustand an das Pioniersystem.
+	void SetRoofCut(bool bCut);
+	bool IsRoofCut() const { return bRoofCut; }
 	int32 GetFloors() const;
 	// Brand (H2-M6, PLATZHALTER): orangefarbener Flammenquader auf dem Dach, Groesse nach Intensitaet (0 = aus)
 	void SetFireVisual(float Intensity);
@@ -130,6 +134,7 @@ private:
 	TObjectPtr<UStaticMeshComponent> Model;
 	bool bModelShown = false;
 	uint8 TrenchVariant = 0;
+	bool bRoofCut = false;	// FW-M5
 	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
 	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
 	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;

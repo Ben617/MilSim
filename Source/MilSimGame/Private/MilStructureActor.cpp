@@ -242,7 +242,8 @@ void AMilStructureActor::UpdateMesh()
 	// Kapitel FM: echtes Modell fuer Feldbefestigungen und Gelaendeobjekte - fertig, unbeschaedigt, ohne Geschosse
 	if (BuildProgress >= 1.f && Definition->Floors <= 0 && DamageVisual == 0)
 	{
-		UStaticMesh* ModelMesh = TrenchVariant == 2 ? FindModel(TEXT("_JunctionFront")) : TrenchVariant == 3 ? FindModel(TEXT("_JunctionRear")) : nullptr;
+		UStaticMesh* ModelMesh = TrenchVariant == 2 ? FindModel(TEXT("_JunctionFront")) : TrenchVariant == 3 ? FindModel(TEXT("_JunctionRear"))
+			: bRoofCut ? FindModel(TEXT("_Cut")) : nullptr;
 		if (!ModelMesh)
 		{
 			ModelMesh = FindModel();
@@ -587,9 +588,35 @@ int32 AMilStructureActor::GetFloors() const
 	return Definition ? Definition->Floors : 0;
 }
 
+void AMilStructureActor::SetRoofCut(bool bCut)
+{
+	if (bRoofCut == bCut || !Definition || Definition->Floors > 0)
+	{
+		return;
+	}
+	if (bCut && !FindModel(TEXT("_Cut")))
+	{
+		return;	// keine Schnittdarstellung fuer dieses Bauwerk
+	}
+	bRoofCut = bCut;
+	if (UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
+	{
+		Engineering->SetStructureCutaway(StructureIndex, bCut);
+	}
+	if (bModelShown)
+	{
+		UpdateMesh();
+	}
+}
+
 void AMilStructureActor::SetCutawayFloors(int32 Floors)
 {
-	if (!Definition || Definition->Floors <= 0)
+	if (Definition && Definition->Floors <= 0)
+	{
+		SetRoofCut(Floors >= 0);	// FW-M5: eingegrabene Bauwerke - Decke ab
+		return;
+	}
+	if (!Definition)
 	{
 		return;
 	}

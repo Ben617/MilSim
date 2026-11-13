@@ -168,9 +168,11 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 	// Verdeckt im Fahrzeug (P5-M3): nicht darstellen
 	if (const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>())
 	{
+		const UMilEngineeringSubsystem* CutEngineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 		for (int32 i = 0; i < Num; ++i)
 		{
-			if (Crew->IsHiddenInVehicle(i))
+			// FW-M5: im aufgeschnittenen Bunker/Unterstand sieht man die Insassen (nur Darstellung - fuer den Gegner bleiben sie verdeckt)
+			if (Crew->IsHiddenInVehicle(i) && !(CutEngineering && CutEngineering->IsShownInCutaway(i)))
 			{
 				LevelScratch[i] = EMilRepresentationLevel::Hidden;
 			}

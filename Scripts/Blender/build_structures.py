@@ -168,6 +168,38 @@ class Prop:
         self.colors = [palette[f[lay]] for f in merged.faces]
         self.bm = merged
 
+    def cut_above(self, z):
+        """FW-M5 (Schnittansicht): alles oberhalb z entfernen, die Schnittkanten mit Deckeln schliessen. Jeder Deckel
+        bekommt die Farbe einer angrenzenden Flaeche (Wand bleibt Holz/Beton, Erde bleibt Erde)."""
+        palette = []
+        for c in self.colors:
+            if c not in palette:
+                palette.append(c)
+        bm = self.bm
+        lay = bm.faces.layers.int.new("ci")
+        for f, c in zip(bm.faces, self.colors):
+            f[lay] = palette.index(c) + 1          # 0 = neu (Deckel)
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0.0, 0.0, z), plane_no=(0.0, 0.0, 1.0), clear_outer=True)
+        edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge) and e.is_valid and e.is_boundary]
+        if edges:
+            try:
+                bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+            except Exception as ex:   # noqa: BLE001 - Deckel sind Zierde
+                mk.log("Deckel nicht geschlossen: {}".format(ex))
+        for f in bm.faces:
+            if f[lay] == 0:
+                c = 0
+                for e in f.edges:
+                    for lf in e.link_faces:
+                        if lf is not f and lf[lay] > 0:
+                            c = lf[lay]
+                            break
+                    if c:
+                        break
+                f[lay] = c if c else 1
+        self.colors = [palette[f[lay] - 1] for f in bm.faces]
+
     def to_object(self, name):
         me = bpy.data.meshes.new(name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
@@ -852,7 +884,7 @@ def fight_pos(kind, concrete):
     return build
 
 
-def bunker_wood(p, hx, hy, h):
+def bunker_wood_fw3(p, hx, hy, h):
     """FW-M3: Holzbunker - Rundholzwaende und Balkendecke, dick mit Erde abgedeckt, zwei Scharten, Eingang hinten."""
     bx, by = hx - 0.7, hy - 0.6
     roof = h - 0.55
@@ -887,7 +919,7 @@ def bunker_wood(p, hx, hy, h):
     p.cyl((-bx * 0.4, by * 0.4, h + 0.25), 0.07, 0.8, "Z", STEEL, 8)
 
 
-def bunker_concrete(p, hx, hy, h):
+def bunker_concrete_fw3(p, hx, hy, h):
     """FW-M3: Betonbunker - gefaster Koerper mit ueberstehender Decke, zwei abgestufte Scharten, Erdanschuettung,
     Eingang hinten hinter einer Splitterschutzwand, Lueftung und Periskop."""
     bx, by = hx - 0.6, hy - 0.5
@@ -914,6 +946,185 @@ def bunker_concrete(p, hx, hy, h):
     p.box((bx * 0.3, by * 0.5, top + 0.45), (0.25, 0.25, 0.3), STEEL)
 
 
+# ---------------------------------------------------------------- Kapitel FW (FW-M5): eingegrabene Bauwerke
+# Bunker 1,5 m in der Erde (Decke 0,55 m ueber Gelaende, Scharten knapp ueber dem Boden), Unterstand ganz in der Erde
+# (Sohle 1,8 m). Grube = Innenraum (DigHalfExtent der Definition). Eingang hinten zur Sohle; dorthin fuehrt der
+# Eingangs- bzw. Verbindungsgraben (FW-M4/FW-M5). Die Schnittansicht (_Cut) schneidet alles ueber 0,15 m ab.
+BK_DEPTH = 1.5
+BK_ROOF = 0.55          # Unterkante der Decke ueber Gelaende
+BK_DOOR_Y = -1.2        # Tuer in der Rueckwand (EntranceOffset Y)
+DG_DEPTH = 1.8
+CUT_Z = 0.15            # Schnitthoehe der Schnittansicht
+
+
+def spans_without(a, b, gaps):
+    """Strecke [a, b] ohne die Luecken (Mitte, halbe Breite)."""
+    out = []
+    lo = a
+    for c, w in sorted(gaps):
+        if c - w > lo:
+            out.append((lo, c - w))
+        lo = max(lo, c + w)
+    if b > lo:
+        out.append((lo, b))
+    return out
+
+
+def log_wall(p, x_or_y, along, a, b, z0, z1, r, gaps=()):
+    """Rundholzwand laengs `along` ("X"/"Y") an der Stelle x_or_y, von a bis b, mit Luecken (Mitte, halbe Breite)."""
+    for lo, hi in spans_without(a, b, gaps):
+        c = (lo + hi) * 0.5
+        at = (x_or_y, c) if along == "Y" else (c, x_or_y)
+        log_stack(p, at, hi - lo, z0, z1, along, r=r)
+
+
+def bunk(p, x0, x1, y, depth_y, z_floor, tiers=2):
+    """Pritsche (ein- oder zweistoeckig) laengs X an der Wand bei y (depth_y zeigt in den Raum)."""
+    yc = y + depth_y * 0.5
+    for t in range(tiers):
+        z = z_floor + 0.45 + t * 0.75
+        p.box(((x0 + x1) * 0.5, yc, z), (x1 - x0, abs(depth_y), 0.06), PLANK)
+        p.box(((x0 + x1) * 0.5, yc, z + 0.06), (x1 - x0 - 0.2, abs(depth_y) - 0.15, 0.08), (0.20, 0.22, 0.14))  # Decke
+    for x in (x0 + 0.04, x1 - 0.04):
+        for yy in (y + depth_y * 0.08, y + depth_y * 0.92):
+            p.box((x, yy, z_floor + 0.1 + tiers * 0.38), (0.07, 0.07, 0.2 + tiers * 0.76), WOOD)
+
+
+def room_interior(p, ix, iy, d, roof, stove=(-1.4, 2.5)):
+    """Einrichtung: Pritschen an der Seitenwand +Y, Tisch mit Baenken, Ofen mit Rohr, Munitionskisten."""
+    z = -d
+    bunk(p, -ix + 0.15, -ix + 2.1, iy, -0.75, z)
+    p.box((-ix + 0.7, -iy + 0.9, z + 0.72), (1.0, 0.7, 0.05), PLANK)           # Tisch
+    for yy in (-iy + 0.45, -iy + 1.35):
+        p.box((-ix + 0.7, yy, z + 0.42), (1.0, 0.25, 0.05), PLANK)
+    for dx in (-0.4, 0.4):
+        p.box((-ix + 0.7 + dx, -iy + 0.9, z + 0.36), (0.06, 0.6, 0.7), WOOD)
+    sx, sy = stove
+    p.cyl((sx, sy, z + 0.35), 0.22, 0.7, "Z", STEEL, 10)
+    p.cyl((sx, sy, (z + 0.7 + roof + 0.9) * 0.5), 0.06, roof + 0.9 - z - 0.7, "Z", STEEL, 8)
+    for k in range(3):
+        p.box((ix - 0.35, -0.3 + k * 0.32, z + 0.14), (0.45, 0.28, 0.28), (0.20, 0.24, 0.12))   # Munition an der Front
+
+
+def bunker_dug(concrete):
+    def build(p, hx, hy, h):
+        d, zr = BK_DEPTH, BK_ROOF
+        bx, by = hx - 0.7, hy - 0.6
+        t = 0.35 if concrete else 0.28                  # Wandstaerke
+        ix, iy = bx - t, by - t
+        emb = [(-1.6, 0.55), (1.6, 0.55)] if concrete else [(-1.5, 0.7), (1.5, 0.7)]    # Scharten (Mitte, halbe Breite)
+        ez0, ez1 = 0.05, 0.40                           # Scharte ueber Gelaende
+        door = (BK_DOOR_Y, 0.45)
+        dz1 = -d + 1.85                                 # Oberkante der Tuer
+        # Boden
+        p.box((0, 0, -d + 0.02), (ix * 2 + 0.1, iy * 2 + 0.1, 0.04), CONCRETE2 if concrete else EARTH_CUT)
+        if not concrete:
+            for k in range(int(iy * 2 / 0.5)):
+                p.box((0, -iy + 0.25 + k * 0.5, -d + 0.07), (ix * 1.9, 0.44, 0.05), PLANK)
+        if concrete:
+            # Waende als Bloecke mit Aussparungen fuer Scharten und Tuer
+            for sgn in (-1, 1):
+                p.box((0, sgn * (by - t * 0.5), (zr - d) * 0.5), (bx * 2, t, zr + d), CONCRETE, bevel=0.03)
+            xf = bx - t * 0.5
+            p.box((xf, 0, (ez0 - d) * 0.5), (t, iy * 2, ez0 + d), CONCRETE)
+            p.box((xf, 0, (ez1 + zr) * 0.5), (t, iy * 2, zr - ez1), CONCRETE)
+            for lo, hi in spans_without(-iy, iy, emb):
+                p.box((xf, (lo + hi) * 0.5, (ez0 + ez1) * 0.5), (t, hi - lo, ez1 - ez0), CONCRETE)
+            xr = -bx + t * 0.5
+            for lo, hi in spans_without(-iy, iy, [door]):
+                p.box((xr, (lo + hi) * 0.5, (zr - d) * 0.5), (t, hi - lo, zr + d), CONCRETE)
+            p.box((xr, door[0], (dz1 + zr) * 0.5), (t, door[1] * 2, zr - dz1), CONCRETE)
+            p.box((0, 0, zr + 0.17), (bx * 2 + 0.4, by * 2 + 0.4, 0.34), CONCRETE2, bevel=0.05)     # Deckenplatte
+            for y, w in emb:   # abgestufte Laibung und Kragen
+                p.box((bx + 0.1, y, ez1 + 0.09), (0.2, w * 2 + 0.5, 0.12), CONCRETE2)
+                p.box((bx + 0.02, y, ez0 - 0.05), (0.06, w * 2 + 0.3, 0.1), CONCRETE2)
+                p.box((bx + 0.03, y, (ez0 + ez1) * 0.5), (0.03, w * 2 - 0.1, ez1 - ez0 - 0.06), DARK)
+            roof_top = zr + 0.34
+        else:
+            r = 0.14
+            log_wall(p, bx - r, "Y", -by, by, -d, ez0, r)                                   # Front: unten,
+            log_wall(p, bx - r, "Y", -by, by, ez0, ez1, r, emb)                             # Scharten,
+            log_wall(p, bx - r, "Y", -by, by, ez1, zr, r)                                   # oben
+            log_wall(p, -bx + r, "Y", -by, by, -d, dz1, r, [door])                          # Rueckwand mit Tuer
+            log_wall(p, -bx + r, "Y", -by, by, dz1, zr, r)
+            for sgn in (-1, 1):
+                log_wall(p, sgn * (by - r), "X", -bx + 2 * r, bx - 2 * r, -d, zr, r)
+                for c in (-1, 0, 1):
+                    p.cyl((sgn * (bx - r), c * (by - r), (zr - d) * 0.5), 0.15, zr + d + 0.1, "Z", WOOD, 8)
+            for c in (-1, 1):   # Tuerrahmen
+                p.cyl((-bx + r, door[0] + c * (door[1] + 0.05), (dz1 - d) * 0.5), 0.1, dz1 + d, "Z", WOOD, 8)
+            for k in range(int(by * 2 / 0.28)):
+                p.cyl((0, -by + 0.14 + k * 0.28, zr + 0.14), 0.14, bx * 2 + 0.6, "X", WOOD2 if k % 2 else WOOD, 8)
+            for y, w in emb:    # Scharten: Kanthoelzer, dunkle Laibung
+                p.box((bx + 0.12, y, ez1 + 0.07), (0.24, w * 2 + 0.4, 0.14), PLANK)
+                p.box((bx + 0.12, y, ez0 - 0.06), (0.24, w * 2 + 0.4, 0.12), PLANK)
+                p.box((bx + 0.01, y, (ez0 + ez1) * 0.5), (0.03, w * 2 - 0.1, ez1 - ez0 - 0.04), DARK)
+                p.sandbag_wall(bx + 0.35, y - w - 0.6, y - w - 0.05, 3)
+                p.sandbag_wall(bx + 0.35, y + w + 0.05, y + w + 0.6, 3)
+            roof_top = zr + 0.28
+        room_interior(p, ix, iy, d, zr)
+        # Erde: Seiten und Rueckseite angeschuettet (an der Tuer frei - dort kommt der Graben an), Erdabdeckung oben
+        for sgn in (-1, 1):
+            p.hull([(x, sgn * hy, 0.0) for x in (-bx, bx + 0.2)] + [(x, sgn * (by - 0.02), roof_top - 0.05) for x in (-bx + 0.2, bx)]
+                   + [(x, sgn * (by - 0.02), 0.0) for x in (-bx, bx + 0.2)], EARTH2)
+        for lo, hi in spans_without(-by, by, [(door[0], door[1] + 0.75)]):
+            p.hull([(-hx + 0.1, y, 0.0) for y in (lo, hi)] + [(-bx + 0.02, y, roof_top - 0.05) for y in (lo, hi)]
+                   + [(-bx + 0.02, y, 0.0) for y in (lo, hi)], EARTH2)
+        if concrete:
+            for k, (x, y) in enumerate(((0.6, -1.2), (-0.8, 1.4), (0.2, 2.0))):
+                p.blob((x, y, roof_top), 1.0, GRASS[k % 3], 53 + k, squash=0.15, rough=0.3, subdiv=2)
+            for k in range(3):
+                p.cyl((-bx * 0.4 + k * 0.45, -by * 0.5, roof_top + 0.15), 0.08, 0.35, "Z", STEEL, 8)
+            p.box((bx * 0.3, by * 0.5, roof_top + 0.15), (0.25, 0.25, 0.3), STEEL)            # Periskop
+        else:
+            earth_cover(p, bx, by, roof_top, h, 43)
+        # Treppenstufe von der Grabensohle (1,8 m) zur Bunkersohle (1,5 m) vor der Tuer
+        p.box((-bx - 0.25, door[0], -DG_DEPTH + (DG_DEPTH - d) * 0.5), (0.5, door[1] * 2, DG_DEPTH - d), PLANK)
+
+    return build
+
+
+def dugout_dug(p, hx, hy, h):
+    """FW-M5: Unterstand ganz in der Erde - Rundholzkasten, Sohle 1,8 m (wie der tiefe Graben), Decke knapp ueber dem
+    Gelaende unter einem flachen Erdhuegel, zweistoeckige Pritschen, Ofen, Eingang hinten in der Mitte."""
+    d, zr, r = DG_DEPTH, 0.1, 0.12
+    bx, by = hx - 0.3, hy - 0.2
+    ix, iy = bx - 2 * r, by - 2 * r
+    door = (0.0, 0.42)
+    dz1 = -d + 1.75
+    p.box((0, 0, -d + 0.02), (ix * 2 + 0.1, iy * 2 + 0.1, 0.04), EARTH_CUT)
+    for k in range(int(iy * 2 / 0.5)):
+        p.box((0, -iy + 0.25 + k * 0.5, -d + 0.07), (ix * 1.9, 0.44, 0.05), PLANK)
+    log_wall(p, bx - r, "Y", -by, by, -d, zr, r)
+    log_wall(p, -bx + r, "Y", -by, by, -d, dz1, r, [door])
+    log_wall(p, -bx + r, "Y", -by, by, dz1, zr, r)
+    for sgn in (-1, 1):
+        log_wall(p, sgn * (by - r), "X", -bx + 2 * r, bx - 2 * r, -d, zr, r)
+        for c in (-1, 1):
+            p.cyl((sgn * (bx - r), c * (by - r), (zr - d) * 0.5), 0.13, zr + d + 0.1, "Z", WOOD, 8)
+        bunk(p, -ix + 0.1, ix - 0.1, sgn * iy, -sgn * 0.75, -d)
+    for c in (-1, 1):
+        p.cyl((-bx + r, door[0] + c * (door[1] + 0.05), (dz1 - d) * 0.5), 0.09, dz1 + d, "Z", WOOD, 8)
+    for k in range(int(by * 2 / 0.24)):
+        p.cyl((0, -by + 0.12 + k * 0.24, zr + 0.12), 0.12, bx * 2 + 0.4, "X", WOOD2 if k % 2 else WOOD, 8)
+    p.cyl((ix - 0.35, 0, -d + 0.35), 0.2, 0.7, "Z", STEEL, 10)                                   # Ofen an der Stirnwand
+    p.cyl((ix - 0.35, 0, (-d + 0.7 + h + 0.3) * 0.5), 0.05, h + 0.3 + d - 0.7, "Z", STEEL, 8)
+    p.box((ix - 0.35, 0, -d + 1.4), (0.08, 0.08, 0.12), (0.6, 0.5, 0.2))                       # Lampe
+    earth_cover(p, bx + 0.2, by + 0.1, 0.45, h + 0.05, 61)     # Unterseite der Kuppel ueber dem Schnitt (0,15 m)
+    for lo, hi in spans_without(-hy, hy, [(door[0], door[1] + 0.7)]):
+        p.hull([(-hx, y, 0.0) for y in (lo, hi)] + [(-bx + 0.02, y, zr + 0.3) for y in (lo, hi)]
+               + [(-bx + 0.02, y, 0.0) for y in (lo, hi)], EARTH2)
+
+
+def cut_variant(builder, z=CUT_Z):
+    """FW-M5: Schnittansicht - dasselbe Modell, alles ueber z abgeschnitten (Decke, Erdabdeckung, obere Waende)."""
+    def build(p, hx, hy, h):
+        builder(p, hx, hy, h)
+        p.cut_above(z)
+
+    return build
+
+
 BUILDERS = {
     "DA_Structure_Trench": trench, "DA_Structure_TrenchShallow": trench_dug(0.9), "DA_Structure_TrenchDeep": trench_dug(1.8),
     "DA_Structure_TrenchCornerShallow": trench_corner(0.9), "DA_Structure_TrenchCornerDeep": trench_corner(1.8),
@@ -923,12 +1134,23 @@ BUILDERS = {
     "DA_Structure_TrenchShallow_JunctionFront": trench_dug(0.9, 1), "DA_Structure_TrenchShallow_JunctionRear": trench_dug(0.9, -1),
     "DA_Structure_TrenchDeep_JunctionFront": trench_dug(1.8, 1), "DA_Structure_TrenchDeep_JunctionRear": trench_dug(1.8, -1),
     "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
-    "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker_wood, "DA_Structure_Dugout": dugout,
+    "DA_Structure_Sandbag": sandbag,
+    # FW-M5: Bunker und Unterstand eingegraben (die FW-M3-Bunker bleiben als bunker_wood_fw3/bunker_concrete_fw3 im Skript)
+    "DA_Structure_Bunker": bunker_dug(False), "DA_Structure_Dugout": dugout_dug,
     # Kapitel FW (FW-M3): Bunker Beton (der bisherige Betonbunker `bunker` bleibt als Vorlage im Skript) und Kampfstaende
-    "DA_Structure_BunkerConcrete": bunker_concrete,
+    "DA_Structure_BunkerConcrete": bunker_dug(True),
     "DA_Structure_FightPosRifleWood": fight_pos("rifle", False), "DA_Structure_FightPosRifleConcrete": fight_pos("rifle", True),
     "DA_Structure_FightPosMGWood": fight_pos("mg", False), "DA_Structure_FightPosMGConcrete": fight_pos("mg", True),
     "DA_Structure_FightPosATWood": fight_pos("at", False), "DA_Structure_FightPosATConcrete": fight_pos("at", True),
+    # FW-M5: Schnittansicht (Katalogschluessel <Definition>_Cut)
+    "DA_Structure_Bunker_Cut": cut_variant(bunker_dug(False)), "DA_Structure_BunkerConcrete_Cut": cut_variant(bunker_dug(True)),
+    "DA_Structure_Dugout_Cut": cut_variant(dugout_dug, 0.04),    # Decke liegt knapp ueber dem Gelaende
+    "DA_Structure_FightPosRifleWood_Cut": cut_variant(fight_pos("rifle", False)),
+    "DA_Structure_FightPosRifleConcrete_Cut": cut_variant(fight_pos("rifle", True)),
+    "DA_Structure_FightPosMGWood_Cut": cut_variant(fight_pos("mg", False)),
+    "DA_Structure_FightPosMGConcrete_Cut": cut_variant(fight_pos("mg", True)),
+    "DA_Structure_FightPosATWood_Cut": cut_variant(fight_pos("at", False)),
+    "DA_Structure_FightPosATConcrete_Cut": cut_variant(fight_pos("at", True)),
     "DA_Structure_Cave": lambda p, hx, hy, h: dugout(p, hx, hy, h, cave=True), "DA_Structure_VehiclePit": vehicle_pit,
     "DA_Structure_TankTrap": tank_trap, "DA_Structure_Wire": wire, "DA_Structure_Barricade": barricade,
     "DA_Terrain_Checkpoint": checkpoint, "DA_Terrain_Fence": fence, "DA_Terrain_Hedge": hedge,
@@ -993,6 +1215,33 @@ def main():
             mk.previews(objs[0], "Bruecken", (0, y * 0.5, 10.0), 110.0,
                         {"tafel": ((90, y * 0.5 + 60, 50), (0, y * 0.5, 8.0), 28),
                          "nah": ((26, 18, 16), (0, -4, 9.0), 35)})
+        return
+    if mk.flag("--fw5"):
+        ids = ["DA_Structure_Bunker", "DA_Structure_BunkerConcrete", "DA_Structure_Dugout"]
+        ids += [k for k in BUILDERS if k.endswith("_Cut")]
+        for sid in ids:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            r = ROWS[sid]
+            p = Prop(seed=len(sid.replace("_Cut", "")))
+            BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+            export(p.to_object("SM_" + sid.replace("DA_", "")))
+        if not mk.flag("--no-preview"):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = []
+            y = 0.0
+            for sid in ["DA_Structure_Bunker", "DA_Structure_Bunker_Cut", "DA_Structure_BunkerConcrete_Cut", "DA_Structure_Dugout",
+                        "DA_Structure_Dugout_Cut", "DA_Structure_FightPosMGWood_Cut"]:
+                r = ROWS[sid]
+                p = Prop(seed=len(sid.replace("_Cut", "")))
+                BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+                ob = p.to_object(sid)
+                ob.location = (0, y - float(r["half_y_m"]), 2.0)   # angehoben: die Bodenplatte der Vorschau verdeckt sonst die Grube
+                y -= float(r["half_y_m"]) * 2 + 2.5
+                objs.append(ob)
+            mk.previews(objs[0], "Eingegraben", (0, y * 0.5, 1.5), abs(y) * 0.6,
+                        {"oben": ((10, y * 0.5 + 3, 18), (0, y * 0.5, 1.2), 40),
+                         "schnitt": ((7, -10.5, 8), (0, -12.5, 1.0), 40),
+                         "rueck": ((-12, y * 0.5 - 6, 7), (0, y * 0.5, 1.7), 34)})
         return
     if mk.flag("--fw"):
         ids = ["DA_Structure_Bunker", "DA_Structure_BunkerConcrete", "DA_Structure_FightPosRifleWood",

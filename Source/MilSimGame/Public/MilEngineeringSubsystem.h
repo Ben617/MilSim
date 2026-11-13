@@ -28,6 +28,8 @@ struct FMilStructureState
 	// FW-M4: Darstellung eines Grabenstuecks, an das gebaut wurde: 0 normal, 1 ueberbaut (Modell aus, Grube bleibt),
 	// 2 Abzweig nach vorn, 3 Abzweig nach hinten (Modell mit Oeffnung in der Wand)
 	uint8 TrenchVariant = 0;
+	// FW-M5: Schnittansicht aktiv (Decke abgenommen, nur Darstellung - nicht gespeichert): Insassen werden gezeigt
+	bool bCutaway = false;
 	TArray<FVector> Breaches;		// H-M3: zusaetzliche Eingaenge durch Sprengung (Weltkoordinaten am Boden)
 	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
 	uint8 DamageStage = 0;
@@ -188,6 +190,9 @@ public:
 	float GetFloorDropAt(const FVector& Location) const;
 	// Dasselbe fuer einen Soldaten; billig fuer alle, die in keinem eingegrabenen Bauwerk stehen (Darstellung je Bild)
 	float GetFloorDropOfUnit(int32 UnitIndex, const FVector& Location) const;
+	// FW-M5: Schnittansicht eines eingegrabenen Bauwerks (vom Actor, Kamera nah) - verdeckte Insassen werden dann gezeigt
+	void SetStructureCutaway(int32 Structure, bool bCut);
+	bool IsShownInCutaway(int32 UnitIndex) const;
 	// Ruhende Soldaten, die im Grundriss eines Grabens auf dem Wall stehen, ruecken in die Grube (cm vom Rand)
 	static constexpr float PitInsetCm = 25.f;
 
@@ -322,6 +327,10 @@ public:
 	// ist ihr eigener Anmarsch (Except)
 	void LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except = FMilCommandId());
 	int32 FindBuildingAt(const FVector& Location, float Margin = 300.f) const;
+	// FW-M5: besetzbar - Gebaeude mit Geschossen und eingegrabene Bauwerke mit Plaetzen an Scharten bzw. im Innenraum
+	// (Bunker, Kampfstand, Unterstand). FindOccupiableAt: wie FindBuildingAt, dazu fertige besetzbare Feldbefestigungen.
+	static bool IsOccupiable(const UMilStructureDefinition& Definition);
+	int32 FindOccupiableAt(const FVector& Location, float Margin = 300.f) const;
 	// S-M3: Oeffnung verbarrikadieren (Pionierarbeit, kurze Dauer): sperrt Sicht, Schuss und Durchstieg.
 	// Units muessen in der Naehe sein; liefert die Zahl begonnener Arbeiten (0 = nichts zu tun).
 	int32 StartBarricade(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason = nullptr);
@@ -474,7 +483,11 @@ public:
 	// FW-M1: Linie sofort fertig setzen (Szenario, Test, Konsole MilSim.Fw.Trench) - ohne Bautrupp; liefert die Zahl
 	// gesetzter Abschnitte (Eckstuecke eingeschlossen)
 	// FW-M3: ein fertiges Bauwerk setzen (Szenario, Tests, Konsole MilSim.Fw.Positions); Location = Boden. Liefert den Index.
-	int32 PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction);
+	// bEntrance (FW-M5): mit Eingangsgraben, wenn die Definition einen hat (am Graben gebaut: ohne)
+	int32 PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction,
+		bool bEntrance = true);
+	// FW-M5: Eingangsgraben eines frei gebauten, eingegrabenen Bauwerks (Stuecke und Stirnwand; leer = keiner)
+	void PlanEntrance(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, TArray<FMilLineSegment>& OutSegments) const;
 	int32 PlaceFinishedLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
 		const FGameplayTag& Faction);
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag

@@ -215,7 +215,7 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		int32 View = -1;
 		int32 Phase = 0;
 		double Since = 0.0;
-		FVector Focus[8];
+		FVector Focus[10];
 		bool bCaptured = false;
 		TArray<FColor> Bitmap;
 		int32 Width = 0, Height = 0;
@@ -240,6 +240,10 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		{ TEXT("Einbau_Davor"), 5, 230.f, -35.f, 1300.f },
 		{ TEXT("Einbau_Hinein"), 6, 200.f, -45.f, 1100.f },
 		{ TEXT("Einbau_Dahinter"), 7, 20.f, -35.f, 1700.f },
+		// FW-M5: eingegraben und besetzt - geschlossen (weiter weg) und in der Schnittansicht (nah, Decke ab)
+		{ TEXT("Eingegraben_Bunker"), 8, 210.f, -30.f, 3000.f },
+		{ TEXT("Eingegraben_Bunker_Schnitt"), 8, 200.f, -55.f, 1500.f },
+		{ TEXT("Eingegraben_Unterstand_Schnitt"), 9, 160.f, -60.f, 1300.f },
 	};
 	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Studio");
 	IFileManager::Get().MakeDirectory(*Folder, true);
@@ -393,6 +397,40 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 					if (k == 3) { State->Focus[2] = At; }
 					if (k == 5) { State->Focus[3] = At; }
 					Y += Def->HalfExtent.Y + 350.f;
+				}
+			}
+			// FW-M5: Bunker und Unterstand frei gebaut (mit Eingangsgraben) hinter der Reihe, besetzt
+			{
+				const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+				UMilUnitSubsystem* Units = World->GetSubsystem<UMilUnitSubsystem>();
+				const UMilUnitDefinition* Rifleman = LoadObject<UMilUnitDefinition>(nullptr, TEXT("/Game/MilSim/Data/Units/DA_Unit_Rifleman.DA_Unit_Rifleman"));
+				const FVector Row = State->Focus[4];
+				const TCHAR* DugTags[2] = { TEXT("MilSim.Structure.Bunker"), TEXT("MilSim.Structure.Dugout") };
+				for (int32 k = 0; k < 2; ++k)
+				{
+					const UMilStructureDefinition* Def = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(DugTags[k], false));
+					if (!Def || !Units || !Rifleman)
+					{
+						AddError(TEXT("Bunker/Unterstand oder Schuetze fehlt"));
+						continue;
+					}
+					FVector At = Row + FVector(-1800.f, k * 1200.f, 0.f);
+					FHitResult Hit;
+					if (World->LineTraceSingleByChannel(Hit, At + FVector(0.f, 0.f, 5000.f), At - FVector(0.f, 0.f, 5000.f), ECC_WorldStatic))
+					{
+						At.Z = Hit.ImpactPoint.Z;
+					}
+					Engineering->PlaceFinishedStructure(*Def, At, 0.f, Blue);
+					State->Focus[8 + k] = At;
+					TArray<FMilUnitId> Squad;
+					for (int32 n = 0; n < (k == 0 ? 6 : 4); ++n)
+					{
+						FMilUnitSpawnParams Params;
+						Params.Faction = Blue;
+						Params.Location = At + FVector(Def->GetEntrance().X - 300.f, -150.f + n * 80.f, 0.f);
+						Squad.Add(Units->CreateUnit(*Rifleman, Params));
+					}
+					Engineering->StartOccupy(Squad, At, Blue);
 				}
 			}
 			Engineering->UpdateOccupancy();
