@@ -96,3 +96,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 
 - Die Aufstellung (`FMilScenarioSetup`) ist reine Daten und wird serverseitig im `UMilScenarioSubsystem` aufgebaut; für Multiplayer muss sie vom Host an die Clients bzw. aus einer Lobby kommen (heute: `UMilGameInstance` lokal).
 - Seitenwahl (Spieler je Fraktion), Lobby und Bereitschaft fehlen; Pausemenü pausiert lokal (`SetPause`) – im Mehrspieler nur durch den Host.
+
+## WK7-M1 Operationsvertrag (2026-11-13)
+
+- Operationspaket, Auftragstypen und Auflösungsverträge sind statische, versionsgebundene Daten und werden
+  später vom Server vorgegeben; Clients dürfen keine eigenen Paketrevisionen anwenden.
+- Frontabschnitte, Zuweisungen, Operationsaufträge und Gefechte sind serverautoritativ. Die in Format 16
+  eingeführten stabilen IDs und Revisionen bilden die Grenze für spätere Befehlsanforderungen.
+- Battle-Package-Datensätze tragen Hash und Ausgangsrevision; Gefechtsberichte referenzieren diesen Hash und
+  werden nur einmal serverseitig angewendet. Transport, Signatur und Relevanzfilter folgen in späteren
+  WK7-Meilensteinen; WK7-M1 implementiert noch keinen Netzwerkverkehr.

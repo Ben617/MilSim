@@ -1596,6 +1596,138 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	return OutErrors.IsEmpty();
 }
 
+bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, TArray<FString>& OutErrors) const
+{
+	Validate(Map, Forces, Politics, Logistics, UnitValues, OutErrors);
+	if (OperationsPackageId != Operations.PackageId
+		|| OperationsPackageRevision != Operations.PackageRevision)
+	{
+		OutErrors.Add(TEXT("Session verweist auf ein anderes Operationspaket oder eine andere Revision"));
+	}
+
+	TSet<FName> SectionIds;
+	for (const FMilStrategicFrontSection& Section : FrontSections)
+	{
+		const FMilFrontLine* Front = FrontLines.FindByPredicate([&Section](const auto& Candidate)
+		{
+			return Candidate.Id == Section.FrontId;
+		});
+		bool bRegionsValid = true;
+		for (FName RegionId : Section.RegionIds) bRegionsValid &= Map.FindRegion(RegionId) != nullptr;
+		bool bNodesValid = true;
+		for (FName NodeId : Section.InfrastructureNodeIds) bNodesValid &= Map.FindNode(NodeId) != nullptr;
+		bool bLinksValid = true;
+		for (FName LinkId : Section.TransportLinkIds)
+			bLinksValid &= Map.TransportLinks.ContainsByPredicate([LinkId](const auto& Link)
+			{
+				return Link.Id == LinkId;
+			});
+		if (Section.Id.IsNone() || !Section.Id.ToString().Contains(TEXT(":"))
+			|| SectionIds.Contains(Section.Id) || !Front
+			|| !Forces.FindActor(Section.SideAActorId) || !Forces.FindActor(Section.SideBActorId)
+			|| Section.SideAActorId == Section.SideBActorId
+			|| !FMath::IsFinite(Section.StartDistanceKm) || !FMath::IsFinite(Section.EndDistanceKm)
+			|| Section.StartDistanceKm < 0.0 || Section.EndDistanceKm <= Section.StartDistanceKm
+			|| Section.Revision < 1 || Section.ChangedAt.GetTicks() <= 0
+			|| Section.ChangeReason.TrimStartAndEnd().IsEmpty()
+			|| !bRegionsValid || !bNodesValid || !bLinksValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Frontabschnitt: %s"), *Section.Id.ToString()));
+		}
+		SectionIds.Add(Section.Id);
+	}
+
+	TSet<FName> AssignmentIds;
+	TMap<FName, double> CommittedByFormation;
+	for (const FMilStrategicFrontAssignment& Assignment : FrontAssignments)
+	{
+		double& Committed = CommittedByFormation.FindOrAdd(Assignment.FormationId);
+		Committed += Assignment.CommittedFraction;
+		if (Assignment.Id.IsNone() || AssignmentIds.Contains(Assignment.Id)
+			|| !SectionIds.Contains(Assignment.SectionId) || !FindFormation(Assignment.FormationId)
+			|| !FMath::IsFinite(Assignment.CommittedFraction)
+			|| Assignment.CommittedFraction <= 0.0 || Assignment.CommittedFraction > 1.0
+			|| Committed > 1.0 + UE_DOUBLE_SMALL_NUMBER
+			|| Assignment.Revision < 1 || Assignment.ChangedAt.GetTicks() <= 0
+			|| Assignment.ChangeReason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontzuweisung: %s"), *Assignment.Id.ToString()));
+		}
+		AssignmentIds.Add(Assignment.Id);
+	}
+
+	TSet<FName> OrderIds;
+	for (const FMilStrategicOperationOrder& Order : OperationOrders)
+	{
+		bool bFormationsValid = !Order.FormationIds.IsEmpty();
+		TSet<FName> OrderFormationIds;
+		for (FName FormationId : Order.FormationIds)
+		{
+			bFormationsValid &= FindFormation(FormationId) != nullptr
+				&& !OrderFormationIds.Contains(FormationId);
+			OrderFormationIds.Add(FormationId);
+		}
+		if (Order.Id.IsNone() || OrderIds.Contains(Order.Id)
+			|| !Operations.FindOrderDefinition(Order.DefinitionId)
+			|| !Forces.FindActor(Order.RequestingActorId) || !SectionIds.Contains(Order.SectionId)
+			|| !bFormationsValid || Order.Revision < 1 || Order.ChangedAt.GetTicks() <= 0
+			|| Order.ChangeReason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Operationsauftrag: %s"), *Order.Id.ToString()));
+		}
+		OrderIds.Add(Order.Id);
+	}
+
+	TSet<FName> EngagementIds;
+	for (const FMilStrategicEngagement& Engagement : Engagements)
+	{
+		bool bFormationsValid = Engagement.FormationIds.Num() >= 2;
+		for (FName FormationId : Engagement.FormationIds) bFormationsValid &= FindFormation(FormationId) != nullptr;
+		if (Engagement.Id.IsNone() || EngagementIds.Contains(Engagement.Id)
+			|| !SectionIds.Contains(Engagement.SectionId)
+			|| !Forces.FindActor(Engagement.SideAActorId) || !Forces.FindActor(Engagement.SideBActorId)
+			|| Engagement.SideAActorId == Engagement.SideBActorId || !bFormationsValid
+			|| Engagement.Revision < 1 || Engagement.ChangedAt.GetTicks() <= 0
+			|| Engagement.ChangeReason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiges strategisches Gefecht: %s"),
+				*Engagement.Id.ToString()));
+		}
+		EngagementIds.Add(Engagement.Id);
+	}
+
+	TSet<FName> BattlePackageIds;
+	for (const FMilStrategicBattlePackageRecord& Package : BattlePackages)
+	{
+		if (Package.Id.IsNone() || BattlePackageIds.Contains(Package.Id)
+			|| !EngagementIds.Contains(Package.EngagementId) || Package.ContentHash.Len() != 64
+			|| Package.SourceSessionRevision < 1 || Package.CreatedAt.GetTicks() <= 0)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Battle-Package-Datensatz: %s"),
+				*Package.Id.ToString()));
+		}
+		BattlePackageIds.Add(Package.Id);
+	}
+	TSet<FName> ReportIds;
+	for (const FMilStrategicBattleReportRecord& Report : BattleReports)
+	{
+		if (Report.Id.IsNone() || ReportIds.Contains(Report.Id)
+			|| !BattlePackageIds.Contains(Report.BattlePackageId) || Report.BattlePackageHash.Len() != 64
+			|| Report.CreatedAt.GetTicks() <= 0
+			|| (Report.bApplied && Report.AppliedAt.GetTicks() <= 0)
+			|| (!Report.bApplied && Report.AppliedAt.GetTicks() > 0))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Gefechtsbericht-Datensatz: %s"),
+				*Report.Id.ToString()));
+		}
+		ReportIds.Add(Report.Id);
+	}
+	return OutErrors.IsEmpty();
+}
+
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FString* OutError)
 {
 	return MigrateToLatest(Map, nullptr, OutError, nullptr, nullptr);
@@ -1603,7 +1735,8 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map, FStri
 
 bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 	const FMilStrategicForcePackage* Forces, FString* OutError, const FMilStrategicPoliticsPackage* Politics,
-	const FMilStrategicLogisticsPackage* Logistics, const FMilStrategicUnitValuesPackage* UnitValues)
+	const FMilStrategicLogisticsPackage* Logistics, const FMilStrategicUnitValuesPackage* UnitValues,
+	const FMilStrategicOperationsPackage* Operations)
 {
 	if (FormatVersion > LatestFormatVersion || FormatVersion < 1)
 	{
@@ -1757,6 +1890,22 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		{
 			UnitValuesPackageId = UnitValues->PackageId;
 			UnitValuesPackageRevision = UnitValues->PackageRevision;
+		}
+	}
+	if (FormatVersion <= 15)
+	{
+		OperationsPackageId = NAME_None;
+		OperationsPackageRevision.Reset();
+		FrontSections.Reset();
+		FrontAssignments.Reset();
+		OperationOrders.Reset();
+		Engagements.Reset();
+		BattlePackages.Reset();
+		BattleReports.Reset();
+		if (Operations)
+		{
+			OperationsPackageId = Operations->PackageId;
+			OperationsPackageRevision = Operations->PackageRevision;
 		}
 	}
 	FormatVersion = LatestFormatVersion;
@@ -3234,6 +3383,39 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	return true;
 }
 
+bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FMilWorldMapSession Candidate;
+	if (!SessionJsonToStruct(Json, Candidate))
+	{
+		if (OutError) *OutError = TEXT("Weltkarten-Spielstand ist kein gueltiges Session-JSON");
+		return false;
+	}
+	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics, &UnitValues, &Operations))
+		return false;
+	if (Candidate.UnitValuesPackageId == UnitValues.PackageId
+		&& (Candidate.UnitValuesPackageRevision == UnitValues.PackageRevision
+			|| UnitValues.CompatiblePackageRevisions.Contains(Candidate.UnitValuesPackageRevision)))
+	{
+		Candidate.InitializePersonnelFromPackage(UnitValues);
+		Candidate.InitializeEquipmentFromPackage(UnitValues);
+		Candidate.InitializeReadinessFromPackage(UnitValues);
+	}
+	if (!Candidate.FormationSupplyStates.IsEmpty()) Candidate.RefreshSupplyDemands(Logistics);
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Weltkarten-Spielstand ungueltig: %s"),
+			*FString::Join(Errors, TEXT("; ")));
+		return false;
+	}
+	OutSession = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::SaveJsonFile(const FString& Filename, FString* OutError) const
 {
 	FString Json;
@@ -3308,6 +3490,20 @@ bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldM
 		return false;
 	}
 	return FromJsonString(Json, Map, Forces, Politics, Logistics, UnitValues, OutSession, OutError);
+}
+
+bool FMilWorldMapSession::LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations, FMilWorldMapSession& OutSession, FString* OutError)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Filename))
+	{
+		if (OutError) *OutError = FString::Printf(TEXT("Spielstand konnte nicht gelesen werden: %s"), *Filename);
+		return false;
+	}
+	return FromJsonString(Json, Map, Forces, Politics, Logistics, UnitValues, Operations, OutSession, OutError);
 }
 
 FString LexToString(EMilStrategicMovementState State)

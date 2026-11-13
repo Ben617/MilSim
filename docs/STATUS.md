@@ -380,6 +380,14 @@ Gefechtskandidaten, gemeinsames Battle-Package, drei Auflösungsarten und atomar
 End-to-End-Ablauf. Politik-, Militär- und Operationsfenster bleiben links, Overlays rechts, jeweils senkrecht.
 Keine Binärassets geändert. Nächster Schritt: WK7-M1 – Operationsvertrag und Migration.
 
+**WK7-M1 abgeschlossen 2026-11-13 – Operationsvertrag und Migration:** Das sechste statische Paket bindet
+Karte, Streitkräfte, Politik, Logistik und Einheitenwerte streng über ID und Revision. Neun Auftragstypen, eine
+fiktive Gefechtskartenreferenz und drei gemeinsame Auflösungsverträge sind datengetrieben. Sessionformat 16
+führt stabile Datensätze für Frontabschnitt, Zuweisung, Auftrag, Gefecht, Battle-Package und Bericht ein. Die
+Format-15-Migration erhält freie Frontlinien und Kontrollflächen, erzeugt aber keine operativen Instanzen.
+Build, 1/1 WK7-, 57/57 Weltkarten- und 337/337 MilSim-Tests sind grün. Keine Binärassets geändert. Nächster
+Schritt: WK7-M2 – Dynamische Fronten und Abschnitte.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

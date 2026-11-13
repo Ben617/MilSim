@@ -301,6 +301,14 @@ Aufruf einen Definitions-Elternindex und Kindlisten auf; dadurch bleibt die Trav
 die frühere quadratische Suche. Statische Paketdaten bleiben außerhalb der Session, die nur den dynamischen
 Istzustand und seine Historien persistiert.
 
+WK7-M1: `FMilStrategicOperationsPackage` ist das sechste statische Paket und bindet Karte, Streitkräfte,
+Politik, Logistik und Einheitenwerte über ID und kompatible Revision. Es hält ausschließlich Regeln und
+Kataloge: neun Auftragstypen, Gefechtskartenreferenzen, drei Auflösungsverträge sowie Front- und
+Kontaktschwellen. `FMilWorldMapSession` Format 16 speichert nur seine Paketbindung und dynamische Datensätze für
+Frontabschnitte, Zuweisungen, Aufträge, Gefechte, Battle-Packages und Berichte. Die Format-15-Migration erhält
+die vorhandenen freien Front- und Kontrollgeometrien, erzeugt aber keinen dieser neuen operativen Zustände.
+Damit bleibt das Operationspaket ohne `UWorld` und ohne Laden einer `.umap` streng per JSON testbar.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

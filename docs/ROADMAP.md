@@ -362,6 +362,13 @@ Gefechtsbericht, der Verluste, Verbrauch, Infrastruktur und Kontrolle atomar in 
 Arbeitsfenster bleiben links und Overlays rechts jeweils senkrecht. Als Nächstes folgt WK7-M1
 „Operationsvertrag und Migration“.
 
+**Umsetzung 2026-11-13:** WK7-M1 „Operationsvertrag und Migration“ ist abgeschlossen. Ein sechstes statisches
+Operationspaket bindet alle fünf vorhandenen Pakete und definiert neun Auftragstypen, eine fiktive
+Gefechtskartenreferenz, drei Auflösungsverträge sowie Front- und Kontaktschwellen. Sessionformat 16 besitzt die
+stabilen Vertragsdatensätze für Frontabschnitte bis Gefechtsbericht. Format 15 migriert vorhandene Front- und
+Kontrollgeometrie verlustfrei, erzeugt jedoch keine Abschnitte, Aufträge oder Gefechte. Build, 1/1 WK7-, 57/57
+Weltkarten- und 337/337 MilSim-Tests sind grün. Als Nächstes folgt WK7-M2 „Dynamische Fronten und Abschnitte“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

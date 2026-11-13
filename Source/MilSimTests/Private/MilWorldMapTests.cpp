@@ -4650,6 +4650,125 @@ bool FMilWorldMapUnitValuesRegionalSliceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapOperationsContractTest,
+	"MilSim.WorldMap.WK7.OperationsContractAndMigration",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapOperationsContractTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("Operationspaket verwendet Format 1"), Operations.FormatVersion,
+		FMilStrategicOperationsPackage::LatestFormatVersion);
+	TestEqual(TEXT("neun datengetriebene Operationsaufträge"), Operations.OrderDefinitions.Num(), 9);
+	TestEqual(TEXT("drei gemeinsame Auflösungsverträge"), Operations.ResolutionProfiles.Num(), 3);
+	TestEqual(TEXT("eine klar fiktive Pilot-Gefechtskarte"), Operations.BattleMapDefinitions.Num(), 1);
+	TestTrue(TEXT("stabile Aliasregel wird aufgelöst"),
+		Operations.ResolveAlias(TEXT("operation-order:hold")) == TEXT("operation-order-type:hold-front"));
+	TestNotNull(TEXT("Angriffsauftrag ist datengetrieben auffindbar"),
+		Operations.FindOrderDefinition(TEXT("operation-order-type:attack")));
+
+	FString PackageJson;
+	FMilStrategicOperationsPackage PackageRoundTrip;
+	TestTrue(TEXT("Operationspaket wird serialisiert"), Operations.ToJsonString(PackageJson, &Error));
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Operationspaket besteht strengen Roundtrip: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		FMilStrategicOperationsPackage::FromJsonString(PackageJson, Map, Forces, Politics,
+			Logistics, UnitValues, PackageRoundTrip, Errors));
+	TestEqual(TEXT("Roundtrip erhält Auftragsdefinitionen"), PackageRoundTrip.OrderDefinitions.Num(), 9);
+
+	FMilStrategicOperationsPackage BrokenBinding = Operations;
+	BrokenBinding.CompatibleUnitValuesRevisions.Reset();
+	Errors.Reset();
+	TestFalse(TEXT("fehlende Einheitenwertebindung wird abgewiesen"),
+		BrokenBinding.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FMilStrategicOperationsPackage BrokenOrders = Operations;
+	BrokenOrders.OrderDefinitions[1].Type = BrokenOrders.OrderDefinitions[0].Type;
+	Errors.Reset();
+	TestFalse(TEXT("doppelter Auftragstyp wird abgewiesen"),
+		BrokenOrders.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FMilStrategicOperationsPackage BrokenAlias = Operations;
+	BrokenAlias.IdAliases[0].CurrentId = TEXT("operation-order-type:missing");
+	Errors.Reset();
+	TestFalse(TEXT("Alias auf unbekannte Definition wird abgewiesen"),
+		BrokenAlias.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+
+	FMilWorldMapSession Legacy;
+	if (!Legacy.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(FString::Printf(TEXT("Format-15-Ausgangsslice fehlt: %s"), *Error));
+		return true;
+	}
+	Legacy.InitializePersonnelFromPackage(UnitValues);
+	Legacy.InitializeEquipmentFromPackage(UnitValues);
+	Legacy.InitializeReadinessFromPackage(UnitValues);
+	Legacy.FormatVersion = 15;
+	Legacy.OperationsPackageId = NAME_None;
+	Legacy.OperationsPackageRevision.Reset();
+	const int32 FrontCountBefore = Legacy.FrontLines.Num();
+	const int32 ControlCountBefore = Legacy.ControlAreas.Num();
+	FString LegacyJson;
+	FMilWorldMapSession Migrated;
+	TestTrue(TEXT("Format-15-Spielstand wird erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
+	TestTrue(FString::Printf(TEXT("Format 15 migriert mit Operationsbindung: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(LegacyJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Migrated, &Error));
+	TestTrue(TEXT("Format 16 bindet ID und Revision des Operationspakets"),
+		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
+		&& Migrated.OperationsPackageId == Operations.PackageId
+		&& Migrated.OperationsPackageRevision == Operations.PackageRevision);
+	TestTrue(TEXT("Migration erhält vorhandene freie Front- und Kontrollgeometrie"),
+		Migrated.FrontLines.Num() == FrontCountBefore && Migrated.ControlAreas.Num() == ControlCountBefore);
+	TestTrue(TEXT("Migration erfindet keine Frontabschnitte, Aufträge oder Gefechte"),
+		Migrated.FrontSections.IsEmpty() && Migrated.FrontAssignments.IsEmpty()
+		&& Migrated.OperationOrders.IsEmpty() && Migrated.Engagements.IsEmpty()
+		&& Migrated.BattlePackages.IsEmpty() && Migrated.BattleReports.IsEmpty());
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Format-16-Session ist streng gültig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Migrated.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString SessionJson;
+	TestTrue(TEXT("Format-16-Session wird serialisiert"), Migrated.ToJsonString(SessionJson, &Error));
+	TestFalse(TEXT("Session dupliziert keine Operationsdefinitionen"),
+		SessionJson.Contains(TEXT("orderDefinitions")) || SessionJson.Contains(TEXT("resolutionProfiles")));
+
+	FMilWorldMapSession WrongRevision = Migrated;
+	WrongRevision.OperationsPackageRevision = TEXT("wk7-m1-incompatible");
+	FString WrongJson;
+	FMilWorldMapSession Rejected;
+	TestTrue(TEXT("inkompatible Session wird serialisiert"), WrongRevision.ToJsonString(WrongJson, &Error));
+	TestFalse(TEXT("inkompatible Operationsrevision wird beim Laden abgewiesen"),
+		FMilWorldMapSession::FromJsonString(WrongJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Rejected, &Error));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

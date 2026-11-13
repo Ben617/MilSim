@@ -1,0 +1,259 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MilStrategicPolitics.h"
+#include "MilStrategicUnitValues.h"
+#include "MilStrategicOperations.generated.h"
+
+UENUM(BlueprintType)
+enum class EMilStrategicOperationOrderType : uint8
+{
+	HoldFront,
+	Defend,
+	PrepareAttack,
+	Attack,
+	Delay,
+	Reconnoitre,
+	Reserve,
+	PrepareCounterattack,
+	CoverWithdrawal
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicOperationOrderStatus : uint8
+{
+	Draft,
+	Issued,
+	Preparing,
+	Active,
+	Suspended,
+	Completed,
+	Cancelled
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicFrontAssignmentRole : uint8
+{
+	MainEffort,
+	Supporting,
+	Reserve,
+	Reconnaissance
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicEngagementStatus : uint8
+{
+	Candidate,
+	AwaitingDecision,
+	Resolving,
+	Completed,
+	Cancelled
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicBattleResolutionMode : uint8
+{
+	TacticalPlayer,
+	TacticalAI,
+	Aggregated
+};
+
+UENUM(BlueprintType)
+enum class EMilStrategicBattlePhase : uint8
+{
+	Reconnaissance,
+	Approach,
+	Fire,
+	Maneuver,
+	Endurance,
+	Withdrawal
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFrontSection
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FrontId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double StartDistanceKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double EndDistanceKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideAActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideBActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> RegionIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> InfrastructureNodeIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> TransportLinkIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicFrontAssignment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SectionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName FormationId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicFrontAssignmentRole Role = EMilStrategicFrontAssignmentRole::Supporting;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double CommittedFraction = 1.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicOperationOrder
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName DefinitionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SectionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> FormationIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilGeoCoordinate> Axis;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ObjectiveId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicOperationOrderStatus Status = EMilStrategicOperationOrderStatus::Draft;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicEngagement
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SectionId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideAActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideBActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> FormationIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicEngagementStatus Status = EMilStrategicEngagementStatus::Candidate;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicBattleResolutionMode ResolutionMode = EMilStrategicBattleResolutionMode::Aggregated;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicBattlePackageRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EngagementId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ContentHash;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceSessionRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 RandomSeed = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicBattleReportRecord
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BattlePackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString BattlePackageHash;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bApplied = false;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime CreatedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime AppliedAt;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicOperationOrderDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicOperationOrderType Type = EMilStrategicOperationOrderType::HoldFront;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bRequiresAxis = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bRequiresObjective = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bAllowsReserve = false;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double MinimumCommittedFraction = 0.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double MaximumCommittedFraction = 1.0;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicBattleMapDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString MapAssetPath;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FName> RegionIds;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") bool bFictional = true;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicResolutionProfileDefinition
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicBattleResolutionMode Mode = EMilStrategicBattleResolutionMode::Aggregated;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicCapabilityDimension> RequiredDimensions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<EMilStrategicBattlePhase> Phases;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString Explanation;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicOperationsPackage
+{
+	GENERATED_BODY()
+
+	static constexpr int32 LatestFormatVersion = 1;
+
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 FormatVersion = LatestFormatVersion;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString PackageRevision;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatiblePackageRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString ReferenceDate;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName MapPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleMapRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ForcePackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleForceRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName PoliticsPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatiblePoliticsRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName LogisticsPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleLogisticsRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName UnitValuesPackageId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FString> CompatibleUnitValuesRevisions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double MinimumSectionLengthKm = 5.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double MaximumSectionLengthKm = 150.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double ContactDistanceKm = 10.0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") double EscalationThreshold = 0.5;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapSource> Sources;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilWorldMapIdAlias> IdAliases;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrderDefinition> OrderDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicBattleMapDefinition> BattleMapDefinitions;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicResolutionProfileDefinition> ResolutionProfiles;
+
+	bool Validate(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicPoliticsPackage& Politics, const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues, TArray<FString>& OutErrors) const;
+	FName ResolveAlias(FName Id) const;
+	const FMilStrategicOperationOrderDefinition* FindOrderDefinition(FName Id) const;
+	const FMilStrategicBattleMapDefinition* FindBattleMap(FName Id) const;
+	const FMilStrategicResolutionProfileDefinition* FindResolutionProfile(FName Id) const;
+	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
+	static bool FromJsonString(const FString& Json, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FMilStrategicOperationsPackage& OutPackage, TArray<FString>& OutErrors);
+	bool SaveJsonFile(const FString& Filename, FString* OutError = nullptr) const;
+	static bool LoadJsonFile(const FString& Filename, const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FMilStrategicOperationsPackage& OutPackage, TArray<FString>& OutErrors);
+};

@@ -20,6 +20,15 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** rein textbasierte Konzeptänderung. Es gibt keine `.uasset`-, `.umap`- oder
   Blueprint-Version, die mit Claude oder einem anderen Branch abgeglichen werden muss.
 
+## 2026-11-13 – WK7-M1, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Operationsvertrag, Format-16-Migration, fiktives Operations-JSON, C++-Validierung,
+  Automationstest und Dokumentation wurden ausschließlich als Textdateien ergänzt.
+- **Merge-Hinweis:** `MilStrategicOperations.h/.cpp`, Sessionheader und -persistenz,
+  `WK7_CentralEuropeOperations.json` sowie der WK7-M1-Test gemeinsam übernehmen. Es wurde keine `.uasset`- oder
+  `.umap`-Datei gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

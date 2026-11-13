@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-13. Status: **Konzept erstellt; als Nächstes WK7-M1**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-13. Status: **WK7-M1 umgesetzt; als Nächstes WK7-M2**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -284,7 +284,7 @@ Mindestens erforderlich sind:
 
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
-| **WK7-M1 Operationsvertrag und Migration** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
+| **WK7-M1 Operationsvertrag und Migration – umgesetzt 2026-11-13** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
 | **WK7-M2 Dynamische Fronten und Abschnitte** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
 | **WK7-M3 Zuweisungen und Operationsaufträge** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
 | **WK7-M4 Kontakt und Gefechtskandidaten** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
@@ -314,3 +314,19 @@ und Merge-Hinweis in `docs/BINARY_CHANGES.md` protokolliert.
 WK7 startet mit **WK7-M1 – Operationsvertrag und Migration**. Vor einer ersten taktischen Levelübergabe werden
 Front-, Auftrag-, Gefechts-, Battle-Package- und Berichtvertrag vollständig textbasiert festgelegt und per
 Roundtrip getestet. So bleibt die spätere Unreal-Integration eine kontrollierte Adapteraufgabe.
+
+## 20. Umsetzungsstand
+
+### 20.1 WK7-M1 – Operationsvertrag und Migration
+
+Umgesetzt am 2026-11-13. `FMilStrategicOperationsPackage` bindet als sechstes statisches Weltkartenpaket Karte,
+Streitkräfte, Politik, Logistik und Einheitenwerte über stabile IDs und kompatible Revisionen. Das fiktive
+`WK7_CentralEuropeOperations.json` definiert neun Auftragstypen, eine Pilot-Gefechtskarte, drei gemeinsame
+Auflösungsverträge sowie Front- und Kontaktschwellen. Die öffentlichen Vertragsstrukturen umfassen bereits
+Frontabschnitt, Zuweisung, Operationsauftrag, Gefecht, Battle-Package-Datensatz und Gefechtsbericht-Datensatz;
+WK7-M1 erzeugt davon noch keine dynamischen Instanzen.
+
+Sessionformat 16 ergänzt die Operationspaketbindung. Format 15 übernimmt vorhandene freie Frontlinien und
+Kontrollflächen, bindet das bereitgestellte Operationspaket und lässt Abschnitte, Zuweisungen, Aufträge,
+Gefechte, Battle-Packages und Berichte leer. Build, 1/1 WK7-, 57/57 Weltkarten- und 337/337 MilSim-Tests sind
+grün. Keine Binärassets geändert. Als Nächstes folgt WK7-M2 „Dynamische Fronten und Abschnitte“.
