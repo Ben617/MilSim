@@ -15,6 +15,17 @@ enum class EMilSlotKind : uint8
 	Basement,	// Keller (S-M4): bester Schutz gegen Steilfeuer und Splitter, kein Schussfeld, Sammelplatz fuer Verwundete
 };
 
+// FW-M4: Wie ein Bauwerk an einen bestehenden Graben gesetzt wird (Bauvorschau rastet an der Grabenachse ein)
+UENUM(BlueprintType)
+enum class EMilTrenchAttach : uint8
+{
+	None,		// frei (kein Graben in der Naehe)
+	Into,		// hinein: ersetzt die Grabenstuecke unter sich, der Graben fuehrt seitlich hinein
+	Over,		// darueber: auf den Graben gesetzt, der Graben bleibt (Alt in der Vorschau)
+	Front,		// davor: vor der Brustwehr, Verbindungsgraben vom Graben zum Eingang
+	Rear,		// dahinter: hinter dem Graben, Eingang zum Graben (Unterstand), Verbindungsgraben
+};
+
 // Schutzfaktor des Geschosses gegen Steilfeuer und Splitter (S-M4): < 1 schuetzt besser als das Gebaeude im Mittel,
 // > 1 schlechter. Keller sehr gut, Erdgeschoss wie bisher, Obergeschosse schlechter, Dach ohne Deckung.
 MILSIMCORE_API float MilFloorProtectionFactor(EMilSlotKind Kind, int32 Floor, int32 Floors);

@@ -168,9 +168,19 @@ bool FMilTrenchCornerTest::RunTest(const FString& Parameters)
 			TArray<FVector> Points = { A, B, C, D };
 			TArray<FMilLineSegment> Plan;
 			Engineering->PlanStructureLine(*Def, Points, FVector(500.f, 4000.f, 0.f), false, Plan);
-			int32 Corners = 0, Pieces = 0;
+			int32 Corners = 0, Pieces = 0, Ends = 0;
 			for (const FMilLineSegment& Segment : Plan)
 			{
+				if (Segment.bEnd)
+				{
+					// FW-M4: Stirnwand an beiden Enden, eigene Definition, geschlossene Seite (+Y) nach aussen
+					++Ends;
+					TestTrue(TEXT("Stirnwand mit eigener Definition"), Segment.Definition == Def->LineEnd.Get());
+					const FVector Outward = FRotator(0.f, Segment.Yaw, 0.f).RotateVector(FVector(0.f, 1.f, 0.f));
+					const FVector Middle = (A + D) * 0.5;
+					TestTrue(TEXT("Stirnwand zeigt nach aussen"), FVector::DotProduct(Outward, (Segment.Location - Middle).GetSafeNormal2D()) > 0.5);
+					continue;
+				}
 				Corners += Segment.bCorner ? 1 : 0;
 				Pieces += Segment.bCorner ? 0 : 1;
 				TestTrue(TEXT("Eckstueck mit eigener Definition"), !Segment.bCorner || Segment.Definition == Def->LineCorner.Get());
@@ -178,11 +188,12 @@ bool FMilTrenchCornerTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("Front nach Norden (Yaw %.0f)"), Segment.Yaw), FRotator(0.f, Segment.Yaw, 0.f).Vector().Y > 0.3f);
 			}
 			TestEqual(TEXT("zwei Eckstuecke"), Corners, 2);
+			TestEqual(TEXT("zwei Stirnwaende"), Ends, Def->LineEnd ? 2 : 0);
 			TestTrue(FString::Printf(TEXT("etwa 3-m-Abschnitte (%d)"), Pieces), Pieces >= 12 && Pieces <= 16);
 			// Abstand benachbarter Abschnitte derselben Strecke = Abschnittslaenge (keine Luecke, keine Doppelung)
 			for (int32 k = 1; k < Plan.Num(); ++k)
 			{
-				if (!Plan[k].bCorner && !Plan[k - 1].bCorner)
+				if (!Plan[k].bCorner && !Plan[k - 1].bCorner && !Plan[k].bEnd && !Plan[k - 1].bEnd)
 				{
 					const double Gap = FVector::Dist2D(Plan[k].Location, Plan[k - 1].Location);
 					TestTrue(FString::Printf(TEXT("Abschnittsabstand %.0f cm"), Gap), Gap > 240.0 && Gap < 360.0);

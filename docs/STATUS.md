@@ -406,7 +406,9 @@ im Gelände, Konsole `MilSim.Fw.Trench [0|1]`), **FW-M2 umgesetzt** (Gräben beg
 Sohle, ruhende rücken vom Wall in die Grube, gedeckter Weg nur in der Grube), **FW-M3 umgesetzt** (Bunker Holz mit neuem
 Modell, Bunker Beton, Kampfstände Schützen/MG/Panzerabwehr je Holz und Beton 0,8 m eingegraben, Gut Beton
 `MilSim.Supply.Concrete` mit `Scripts/Python/add_concrete.py`, Konsole `MilSim.Fw.Positions`; dabei zwei Höhenfehler aller gebauten Bauwerke behoben - gebaute Bunker standen bisher rund 2,4 m im Boden) - Einzelheiten
-`docs/CONCEPT_FIELDWORKS.md` §6; FW-M4 bis FW-M6 offen, Sichttests offen.
+`docs/CONCEPT_FIELDWORKS.md` §6; **FW-M4 umgesetzt** (Einbau in Gräben: Vorschau rastet am Graben ein - hinein,
+darüber mit Alt, davor und dahinter mit Verbindungsgraben und Abzweig; Stirnwände an offenen Grabenenden; Konsole
+`MilSim.Fw.Attach`); FW-M5 und FW-M6 offen, Sichttests offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,

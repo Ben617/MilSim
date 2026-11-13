@@ -119,6 +119,16 @@ STRUCTURES = [
      [slot(0, 0)], (0.25, 0.35, 0.45, 0.75), 0.8, 300, 120, 0, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchCornerDeep", "MilSim.Structure.TrenchCornerDeep", "Grabenecke tief", (180, 90), 50,
      [slot(0, 0)], (0.12, 0.22, 0.3, 0.65), 0.75, 400, 260, 0, ["MilSim.Ability.Fortify"]),
+    # FW-M4: Stirnwand am offenen Linienende und Stueck des Verbindungsgrabens (nicht einzeln baubar - kommen mit
+    # dem Graben bzw. mit dem Bauwerk am Graben)
+    ("DA_Structure_TrenchEndShallow", "MilSim.Structure.TrenchEndShallow", "Grabenende flach", (160, 40), 40,
+     [], (0.25, 0.35, 0.45, 0.75), 0.8, 200, 60, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchEndDeep", "MilSim.Structure.TrenchEndDeep", "Grabenende tief", (180, 40), 50,
+     [], (0.12, 0.22, 0.3, 0.65), 0.75, 250, 120, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchConnectorShallow", "MilSim.Structure.TrenchConnectorShallow", "Verbindungsgraben flach", (160, 50), 40,
+     [], (0.25, 0.35, 0.45, 0.75), 0.8, 200, 50, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchConnectorDeep", "MilSim.Structure.TrenchConnectorDeep", "Verbindungsgraben tief", (180, 50), 50,
+     [], (0.12, 0.22, 0.3, 0.65), 0.75, 250, 110, 0, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchShallow", "MilSim.Structure.TrenchShallow", "Schuetzengraben flach (0,9 m)", (160, 150), 40,
      [slot(30, 0)], (0.25, 0.35, 0.45, 0.75), 0.8, 300, 150, 0, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchDeep", "MilSim.Structure.TrenchDeep", "Schuetzengraben tief (1,8 m)", (180, 150), 50,
@@ -143,6 +153,10 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_TrenchDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchCornerShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchCornerDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchEndShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchEndDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchConnectorShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchConnectorDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_Foxhole": ((0.0, 0.02, 0.2, 3.0), 0.0),
     "DA_Structure_Trench": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_Sandbag": ((0.0, 0.05, 0.3, 3.0), 0.0),
@@ -172,6 +186,10 @@ COVER_SECTOR = {
     "DA_Structure_TrenchDeep": 110.0,
     "DA_Structure_TrenchCornerShallow": 110.0,
     "DA_Structure_TrenchCornerDeep": 110.0,
+    "DA_Structure_TrenchEndShallow": 110.0,
+    "DA_Structure_TrenchEndDeep": 110.0,
+    "DA_Structure_TrenchConnectorShallow": 110.0,
+    "DA_Structure_TrenchConnectorDeep": 110.0,
     "DA_Structure_Foxhole": 110.0,
     "DA_Structure_Trench": 110.0,
     "DA_Structure_Sandbag": 100.0,
@@ -188,6 +206,25 @@ COVER_SECTOR = {
 }
 
 
+# FW-M4: Linienende und Verbindungsstueck je Graben
+TRENCH_PARTS = {
+    "DA_Structure_TrenchShallow": ("DA_Structure_TrenchEndShallow", "DA_Structure_TrenchConnectorShallow"),
+    "DA_Structure_TrenchDeep": ("DA_Structure_TrenchEndDeep", "DA_Structure_TrenchConnectorDeep"),
+}
+
+# FW-M4: an bzw. in Graeben baubar, Eingang (lokal, cm; dorthin fuehrt der Verbindungsgraben) - passend zu den Modellen
+TRENCH_ATTACH = {
+    "DA_Structure_Bunker": (-230, -120),
+    "DA_Structure_BunkerConcrete": (-240, -100),
+    "DA_Structure_Dugout": (-200, 0),
+    "DA_Structure_FightPosRifleWood": (-95, 0),
+    "DA_Structure_FightPosRifleConcrete": (-95, 0),
+    "DA_Structure_FightPosMGWood": (-115, 0),
+    "DA_Structure_FightPosMGConcrete": (-115, 0),
+    "DA_Structure_FightPosATWood": (-135, 0),
+    "DA_Structure_FightPosATConcrete": (-135, 0),
+}
+
 # Kapitel FW (FW-M3): Gut, aus dem das Baumaterial bezahlt wird (fehlt = MilSim.Supply.BuildMaterial, also Holz/Sandsaecke)
 BUILD_SUPPLY = {
     "DA_Structure_BunkerConcrete": "MilSim.Supply.Concrete",
@@ -202,6 +239,10 @@ OBSTACLE_NAV = {
     "DA_Structure_TrenchDeep": unreal.MilObstacleNav.TRENCH,
     "DA_Structure_TrenchCornerShallow": unreal.MilObstacleNav.TRENCH,
     "DA_Structure_TrenchCornerDeep": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchEndShallow": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchEndDeep": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchConnectorShallow": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchConnectorDeep": unreal.MilObstacleNav.TRENCH,
     "DA_Structure_Trench": unreal.MilObstacleNav.TRENCH,      # S-M7: eigener Weg im Graben (begehbar, gedeckt)
     "DA_Structure_Wire": unreal.MilObstacleNav.COSTLY,
     "DA_Structure_TankTrap": unreal.MilObstacleNav.VEHICLE_BLOCKED,
@@ -215,6 +256,11 @@ FIELDWORKS = {
     "DA_Structure_TrenchDeep": (180, (60, 155), 300, "DA_Structure_TrenchCornerDeep"),
     "DA_Structure_TrenchCornerShallow": (90, (60, 95), 0, None),
     "DA_Structure_TrenchCornerDeep": (180, (60, 95), 0, None),
+    # FW-M4: Stirnwand (Grube bis 10 cm vor die Wand bei +Y) und Verbindungsstueck (1 m, etwas ueberlappend)
+    "DA_Structure_TrenchEndShallow": (90, (60, 35), 0, None),
+    "DA_Structure_TrenchEndDeep": (180, (60, 35), 0, None),
+    "DA_Structure_TrenchConnectorShallow": (90, (60, 55), 0, None),
+    "DA_Structure_TrenchConnectorDeep": (180, (60, 55), 0, None),
     # FW-M3: Kampfstaende 0,8 m eingegraben, Grube = Innenraum (Modell: Koerper hx-0,35 / hy-0,15, Wand 0,32 m)
     "DA_Structure_FightPosRifleWood": (80, (65, 85), 0, None),
     "DA_Structure_FightPosRifleConcrete": (80, (65, 85), 0, None),
@@ -250,6 +296,12 @@ def main():
         asset.set_editor_property("dig_half_extent", unreal.Vector2D(pit[0], pit[1]))
         asset.set_editor_property("line_segment_length", float(piece))
         asset.set_editor_property("line_corner", eal.load_asset(FOLDER + "/" + corner) if corner else None)
+        end, connector = TRENCH_PARTS.get(name, (None, None))
+        asset.set_editor_property("line_end", eal.load_asset(FOLDER + "/" + end) if end else None)
+        asset.set_editor_property("line_connector", eal.load_asset(FOLDER + "/" + connector) if connector else None)
+        entrance = TRENCH_ATTACH.get(name)
+        asset.set_editor_property("trench_attach", entrance is not None)
+        asset.set_editor_property("entrance_offset", unreal.Vector2D(*(entrance or (0, 0))))
         save(asset)
         log("Bauwerk {} ({})".format(name, display))
     pioneer = eal.load_asset(DATA_ROOT + "/Units/DA_Unit_Pioneer")

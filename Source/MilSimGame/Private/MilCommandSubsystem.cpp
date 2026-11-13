@@ -638,6 +638,16 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 					*Pending.Request.ParameterTag.ToString(), Built, *LineReason);
 				continue;
 			}
+			// FW-M4: am Graben - Ort, Ausrichtung und Verbindungsgraben aus dem Einrasten
+			if (Definition && Definition->bTrenchAttach && Pending.Request.Options.TrenchAttach != EMilTrenchAttach::None)
+			{
+				FString AttachReason;
+				const int32 Sites = Engineering->StartBuildAttached(Units, *Definition, Pending.Request.TargetLocation,
+					Pending.Request.Options.TrenchAttach == EMilTrenchAttach::Over, Pending.Request.IssuerFaction, &AttachReason);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Bauen am Graben %s - %d Baustellen %s"), *Pending.Id.ToString(),
+					*Pending.Request.ParameterTag.ToString(), Sites, *AttachReason);
+				continue;
+			}
 			FVector Centroid = Pending.Request.TargetLocation;
 			UnitSubsystem->GetStore().ComputeCentroid(Units, Centroid);
 			const FVector Facing = (Pending.Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);

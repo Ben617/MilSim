@@ -1050,7 +1050,11 @@ void AMilPlayerController::UpdateContextPreview()
 	}
 	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && bPreviewActive)
 	{
-		ContextPreview = GetArmedText() + (bPreviewValid ? FString(TEXT(" - Rechtsklick: bauen, Strg+Mausrad: drehen, Shift: weiter"))
+		// FW-M4: eingerastet am Graben - Art nennen (Alt wechselt zwischen hinein und darueber)
+		static const TCHAR* AttachTexts[] = { TEXT(""), TEXT(" - in den Graben (Alt: darueber)"), TEXT(" - ueber den Graben"),
+			TEXT(" - vor den Graben, mit Verbindungsgraben"), TEXT(" - hinter den Graben, Eingang zum Graben") };
+		const TCHAR* Attach = AttachTexts[FMath::Clamp(static_cast<int32>(PreviewAttach), 0, 4)];
+		ContextPreview = GetArmedText() + Attach + (bPreviewValid ? FString(TEXT(" - Rechtsklick: bauen, Strg+Mausrad: drehen, Shift: weiter"))
 			: FString::Printf(TEXT(" - ungueltig: %s"), *PreviewReason));
 		return;
 	}
@@ -1194,9 +1198,10 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 				SetCommandFeedback(FString::Printf(TEXT("Bauplatz ungueltig: %s (Esc, Ruecktaste oder \"Abbrechen\" oben)"), *PreviewReason));
 				return;
 			}
-			Armed.TargetLocation = PreviewLocation;
+			Armed.TargetLocation = PreviewAttach != EMilTrenchAttach::None ? PreviewCursor : PreviewLocation;
 			Armed.bHasTargetYaw = true;
 			Armed.TargetYaw = PreviewYaw;
+			Armed.Options.TrenchAttach = PreviewAttach;	// FW-M4
 			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 			const FMilCommandResult BuildResult = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Armed);
 			SetCommandFeedback(BuildResult.IsAccepted() ? FString::Printf(TEXT("%s: angeordnet"), *GetArmedText()) : FString::Printf(TEXT("%s abgelehnt"), *GetArmedText()));
@@ -1380,6 +1385,21 @@ bool AMilPlayerController::GetLinePreview(TArray<FMilLineSegment>& OutSegments, 
 	OutSegments.Reset();
 	OutPoints = LinePoints;
 	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	// FW-M4: Verbindungsgraben der eingerasteten Vorschau (Bauen am Graben) - als Abschnitte zeigen
+	if (!bLineDrawing && bPreviewActive && PreviewAttach != EMilTrenchAttach::None && !PreviewConnectorLocations.IsEmpty())
+	{
+		for (int32 k = 0; k < PreviewConnectorLocations.Num(); ++k)
+		{
+			FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
+			Segment.Location = PreviewConnectorLocations[k];
+			Segment.Yaw = PreviewConnectorYaws[k];
+			Segment.HalfExtent = PreviewConnectorHalf;
+			Segment.bValid = bPreviewValid;
+		}
+		OutPoints = { PreviewLocation, PreviewConnectorLocations[0] };
+		OutHalf = PreviewConnectorHalf;
+		return true;
+	}
 	const UMilStructureDefinition* Definition = bLineDrawing && Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
 	if (!Definition || LinePoints.Num() < 2)
 	{
@@ -1772,8 +1792,28 @@ void AMilPlayerController::UpdateBuildPreview()
 		PreviewLocation = Cursor;
 	}
 	PreviewReason.Reset();
+	// FW-M4: In der Naehe eines fertigen Grabens rastet die Vorschau ein - auf der Achse hinein (Alt: darueber), vor der
+	// Brustwehr davor, hinter dem Graben dahinter (Eingang zum Graben); davor/dahinter mit Verbindungsgraben
+	PreviewAttach = EMilTrenchAttach::None;
+	PreviewConnectorLocations.Reset();
+	PreviewConnectorYaws.Reset();
+	PreviewCursor = Cursor;
+	FMilTrenchSnap Snap;
+	const bool bAlt = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+	if (!bMines && !bLineDrawing && !(bShift && bPreviewHasLast) && Engineering->SnapToTrench(*Definition, Cursor, bAlt, Snap))
+	{
+		PreviewAttach = Snap.Mode;
+		for (const FMilLineSegment& Connector : Snap.Connectors)
+		{
+			PreviewConnectorLocations.Add(Connector.Location);
+			PreviewConnectorYaws.Add(Connector.Yaw);
+			PreviewConnectorHalf = Connector.HalfExtent;
+		}
+		PreviewLocation = Snap.Location;
+		PreviewYaw = Snap.Yaw;
+	}
 	bPreviewValid = bMines ? Engineering->CanPlaceArea(Half, PreviewLocation, PreviewYaw, false, &PreviewReason)
-		: Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason);
+		: Engineering->CanPlaceStructure(*Definition, PreviewLocation, PreviewYaw, &PreviewReason, PreviewAttach != EMilTrenchAttach::None);
 	bPreviewActive = true;
 	if (!BuildPreview)
 	{

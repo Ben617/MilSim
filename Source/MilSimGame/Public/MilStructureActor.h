@@ -35,6 +35,10 @@ public:
 	float BuildProgress = 1.f;
 
 	int32 GetStructureIndex() const { return StructureIndex; }
+	// FW-M4: Grabenstueck, an das gebaut wurde - 1 ueberbaut (Modell aus, Grube bleibt), 2/3 Abzweig vorn/hinten
+	// (Modell <Definition>_JunctionFront bzw. _JunctionRear mit Oeffnung in der Wand)
+	void SetTrenchVariant(uint8 Variant);
+	uint8 GetTrenchVariant() const { return TrenchVariant; }
 	// Baustelle (ENG-M2): Hoehe der Darstellung nach Fortschritt (mindestens 10 %)
 	void SetVisualProgress(float Progress);
 	// Zerstoert (ENG-M3): flach, dunkel (Truemmer-Platzhalter); gibt es im Katalog ein Modell <Definition>_Destroyed
@@ -125,6 +129,7 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Model;
 	bool bModelShown = false;
+	uint8 TrenchVariant = 0;
 	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
 	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
 	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;

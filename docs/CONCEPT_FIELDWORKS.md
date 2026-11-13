@@ -157,3 +157,35 @@ nicht darstellbar ist:
 - **Grenzen:** Bunker noch nicht eingegraben und innen nicht begehbar (FW-M5); Kampfstände nicht an Gräben angeschlossen
   (FW-M4); die Scharte ist Darstellung – Sicht und Schuss rechnen wie bei den bisherigen Stellungen über Deckungssektor
   und Schutzwerte.
+
+**FW-M4 umgesetzt (2026-11-13): Einbau in Gräben, Stirnwände.**
+
+- **Einrasten** (`UMilEngineeringSubsystem::SnapToTrench`, `FMilTrenchSnap`): Bauwerke mit `bTrenchAttach` (Bunker
+  Holz/Beton, die sechs Kampfstände, Unterstand am Graben) rasten in der Bauvorschau an einem fertigen, eingegrabenen
+  Grabenabschnitt in der Nähe des Mauszeigers ein (`EMilTrenchAttach`):
+  - **hinein** (Mauszeiger auf der Achse): auf die Mitte des Abschnitts; die Grabenstücke unter dem Bauwerk werden
+    nach Fertigstellung **überbaut** (Modell aus, Grube und Grabenweg bleiben – der Graben führt seitlich hinein; die
+    Sohlenhöhe ist dort die des Bauwerks);
+  - **darüber** (mit Alt): auf den Graben gesetzt, der Graben bleibt;
+  - **davor** (vor der Brustwehr): neben dem Abschnitt, Front wie der Graben; ein **Verbindungsgraben**
+    (`LineConnector`, 1-m-Stücke) führt vom Graben zum Eingang (`EntranceOffset`), der Abschnitt wird zum **Abzweig**
+    (Modell `<Definition>_JunctionFront` mit Öffnung in Wand, Brustwehr und Schützenauftritt);
+  - **dahinter**: hinter dem Graben mit dem Eingang zum Graben (Unterstand, Rundumverteidigung), Verbindungsgraben,
+    Abzweig nach hinten (`_JunctionRear`).
+  Die Vorschau zeigt Art und Verbindungsgraben; der Bauplatz zählt Grabenstücke nicht als Überlappung.
+- **Bauen** (`StartBuildAttached`): Bauwerk und Verbindungsgraben als eine Folge derselben Soldaten (wie der
+  Linienbau); ist das Bauwerk fertig, werden die Grabenstücke umgestellt (`FMilStructureState::TrenchVariant`,
+  `AMilStructureActor::SetTrenchVariant`, gespeichert). Befehl über `FMilOrderOptions::TrenchAttach`.
+- **Stirnwände:** Gräben nach Zeichnung bekommen an beiden offenen Enden ein Stück mit geschlossener Wand
+  (`LineEnd`, `DA_Structure_TrenchEndShallow/Deep`; im tiefen Graben mit Steigbrettern) – man sieht nicht mehr unter
+  das Gelände.
+- **Modelle** (`build_structures.py`): `trench_end`, `trench_connector`, `trench_dug(depth, opening)`; Kampfstände mit
+  Eingang in der Mitte der Rückseite (ohne Splitterschutz davor), Bunker mit Splitterschutz neben der Tür.
+- **Konsole** `MilSim.Fw.Attach`: tiefer Graben mit Schützenkampfstand hinein, MG- und Panzerabwehr-Kampfstand davor,
+  Bunker dahinter.
+- **Tests** `MilSim.Game.Integration.TrenchAttach` (alle vier Arten, Verbindungsgraben auf Grabentiefe, Sohle im
+  Bauwerk, belegte Abschnitte rasten nicht erneut ein), `TrenchCorners` (Stirnwände nach außen); Bilder
+  `MilSimPerf.Fw.Trenches` (`Fw_11` bis `Fw_14`).
+- **Grenzen:** Ein Bauwerk am Graben, das beim Speichern noch im Bau ist, stellt den Graben nach dem Laden nicht mehr
+  um; im überbauten Abschnitt liegt die Grabensohle (tiefer Graben 1,8 m) tiefer als die des Kampfstands (0,8 m) –
+  eine Stufe an der Wand; „dahinter“ dreht das Bauwerk immer zum Graben; Abzweig nur einer je Abschnitt.

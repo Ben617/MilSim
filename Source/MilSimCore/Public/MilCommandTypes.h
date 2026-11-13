@@ -7,6 +7,7 @@
 #include "MilWithdraw.h"
 #include "MilMarch.h"
 #include "MilMissions.h"
+#include "MilStructureSlot.h"
 #include "MilCommandTypes.generated.h"
 
 struct FMilUnitStore;
@@ -82,6 +83,10 @@ struct MILSIMCORE_API FMilOrderOptions
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	int32 Priority = 0;
+
+	// FW-M4: Bauen am Graben (Bauvorschau); None = frei bauen
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
+	EMilTrenchAttach TrenchAttach = EMilTrenchAttach::None;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category = "MilSim")
 	EMilPosturePolicy PosturePolicy = EMilPosturePolicy::Auto;

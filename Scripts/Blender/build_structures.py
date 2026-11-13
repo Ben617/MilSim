@@ -648,8 +648,17 @@ PLANK = (0.34, 0.25, 0.16)      # Verschalung, heller als WOOD2 (das Innere des 
 EARTH_CUT = (0.24, 0.19, 0.13)  # frisch gegrabene Erde (Sohle, Auftritt)
 
 
-def trench_dug(depth):
+JUNCTION_GAP = 0.68    # halbe Breite der Oeffnung eines Abzweigs (Verbindungsgraben: Grube 0,6 m + Wand)
+
+
+def trench_dug(depth, opening=0):
     deep = depth >= 1.4
+
+    def spans(a, b, side):
+        """Laengsabschnitte [a, b] einer Seite - beim Abzweig (FW-M4) mit Luecke um die Mitte."""
+        if side != opening or opening == 0:
+            return [(a, b)]
+        return [(a, -JUNCTION_GAP), (JUNCTION_GAP, b)]
 
     def build(p, hx, hy, h):
         w = TRENCH_PIT
@@ -659,18 +668,69 @@ def trench_dug(depth):
         for k in range(int((y1 - y0) / 1.0)):
             p.box((0, y0 + 0.5 + k * 1.0, -depth + 0.07), (w * 1.2, 0.85, 0.05), WOOD2)       # Laufrost
         for s in (-1, 1):
-            p.box((s * (w + 0.03), 0, -depth * 0.5 + 0.03), (0.06, e1 - e0, depth + 0.06), PLANK)  # Verschalung
+            for a, b in spans(e0, e1, s):
+                p.box((s * (w + 0.03), (a + b) * 0.5, -depth * 0.5 + 0.03), (0.06, b - a, depth + 0.06), PLANK)  # Verschalung
+                p.box((s * (w + 0.35), (a + b) * 0.5, -0.25), (0.6, b - a, 0.5), EARTH2)   # Erde hinter der Wand
             for k in range(int((y1 - y0) / 1.5) + 1):
-                p.cyl((s * (w - 0.02), y0 + k * 1.5, -depth * 0.5 + 0.05), 0.06, depth + 0.1, "Z", WOOD, 6)
-            p.box((s * (w + 0.35), 0, -0.25), (0.6, e1 - e0, 0.5), EARTH2)   # Erde hinter der Wand (deckt den Schnittrand)
+                yk = y0 + k * 1.5
+                if s == opening and abs(yk) < JUNCTION_GAP:
+                    continue
+                p.cyl((s * (w - 0.02), yk, -depth * 0.5 + 0.05), 0.06, depth + 0.1, "Z", WOOD, 6)
+            if s == opening:
+                for c in (-1, 1):   # Rahmen der Oeffnung
+                    p.cyl((s * (w - 0.02), c * JUNCTION_GAP, -depth * 0.5 + 0.05), 0.07, depth + 0.1, "Z", WOOD, 6)
         if deep:
             # Schuetzenauftritt an der Front, Sandsaecke auf der Brustwehr
-            p.box((w - 0.22, 0, -depth + 0.3), (0.44, y1 - y0, 0.6), EARTH_CUT)
-            p.box((w - 0.22, 0, -depth + 0.62), (0.46, y1 - y0, 0.04), PLANK)
-        p.berm(w, hx, e0, e1, h, EARTH, seed=1, fade_ends=0.8)                  # Brustwehr (Front +X)
-        if deep:
-            p.sandbag_wall(w + 0.35, y0 + 0.1, y1 - 0.1, 2, z0=h * 0.6)
-        p.berm(-hx, -w, e0, e1, h * 0.6, EARTH2, seed=2, fade_ends=0.8)          # Rueckenwehr
+            for a, b in spans(y0, y1, 1):
+                p.box((w - 0.22, (a + b) * 0.5, -depth + 0.3), (0.44, b - a, 0.6), EARTH_CUT)
+                p.box((w - 0.22, (a + b) * 0.5, -depth + 0.62), (0.46, b - a, 0.04), PLANK)
+        for a, b in spans(e0, e1, 1):
+            p.berm(w, hx, a, b, h, EARTH, seed=1, fade_ends=0.8 if opening != 1 else 0.3)        # Brustwehr (Front +X)
+            if deep:
+                p.sandbag_wall(w + 0.35, max(a, y0) + 0.1, min(b, y1) - 0.1, 2, z0=h * 0.6)
+        for a, b in spans(e0, e1, -1):
+            p.berm(-hx, -w, a, b, h * 0.6, EARTH2, seed=2, fade_ends=0.8 if opening != -1 else 0.3)  # Rueckenwehr
+
+    return build
+
+
+def trench_end(depth):
+    """FW-M4: Stirnwand am offenen Linienende. Offen nach -Y (zur Linie), Wand bei +Y; Waelle umlaufend."""
+    def build(p, hx, hy, h):
+        w = TRENCH_PIT
+        y_wall = 0.36
+        a = -hy - 0.35
+        p.box((0, (a + y_wall) * 0.5, -depth + 0.02), (w * 2, y_wall - a, 0.04), EARTH_CUT)
+        for s in (-1, 1):
+            p.box((s * (w + 0.03), (a + y_wall + 0.06) * 0.5, -depth * 0.5 + 0.03), (0.06, y_wall + 0.06 - a, depth + 0.06), PLANK)
+            p.box((s * (w + 0.35), (a + y_wall) * 0.5, -0.25), (0.6, y_wall - a, 0.5), EARTH2)
+            p.cyl((s * (w - 0.02), y_wall - 0.04, -depth * 0.5 + 0.05), 0.07, depth + 0.1, "Z", WOOD, 6)
+        p.box((0, y_wall + 0.03, -depth * 0.5 + 0.03), (w * 2 + 0.12, 0.06, depth + 0.06), PLANK)       # Stirnwand
+        p.box((0, y_wall + 0.35, -0.25), (w * 2 + 1.2, 0.6, 0.5), EARTH2)
+        p.berm(w, hx, a, y_wall + 0.6, h * 0.85, EARTH, seed=5, steps=6, fade_ends=0.3)
+        p.berm(-hx, -w, a, y_wall + 0.6, h * 0.6, EARTH2, seed=6, steps=6, fade_ends=0.3)
+        p.hull([(x, y_wall + 0.06, 0.0) for x in (-hx, hx)] + [(x, y_wall + 1.1, 0.0) for x in (-hx + 0.3, hx - 0.3)]
+               + [(x, y_wall + 0.25, h * 0.6) for x in (-hx + 0.4, hx - 0.4)], EARTH)
+        if depth >= 1.4:
+            for k in range(3):   # Steigbrett zum Aussteigen
+                p.box((0, y_wall - 0.12 - k * 0.0, -depth + 0.35 + k * 0.45), (w * 1.4, 0.18, 0.05), PLANK)
+
+    return build
+
+
+def trench_connector(depth):
+    """FW-M4: Stueck des Verbindungsgrabens (1 m) - Waende genau ueber die Laenge, damit es weder in den Graben noch
+    in das Bauwerk ragt; flache Waelle."""
+    def build(p, hx, hy, h):
+        w = TRENCH_PIT
+        e = hy + 0.03
+        p.box((0, 0, -depth + 0.02), (w * 2, e * 2, 0.04), EARTH_CUT)
+        p.box((0, 0, -depth + 0.07), (w * 1.2, hy * 1.7, 0.05), WOOD2)
+        for s in (-1, 1):
+            p.box((s * (w + 0.03), 0, -depth * 0.5 + 0.03), (0.06, e * 2, depth + 0.06), PLANK)
+            p.box((s * (w + 0.35), 0, -0.25), (0.6, e * 2, 0.5), EARTH2)
+        p.berm(w + 0.05, hx - 0.3, -e, e, h * 0.5, EARTH, seed=7, steps=4)
+        p.berm(-hx + 0.3, -w - 0.05, -e, e, h * 0.5, EARTH2, seed=8, steps=4)
 
     return build
 
@@ -763,18 +823,20 @@ def fight_pos(kind, concrete):
         for sgn in (-1, 1):
             p.hull([(x, sgn * (by + 0.75), 0.0) for x in (-bx - 0.3, bx + 0.2)] + [(x, sgn * by, 0.0) for x in (-bx - 0.3, bx + 0.2)]
                    + [(x, sgn * (by - 0.02), top) for x in (-bx + 0.05, bx - 0.05)], EARTH2)
-        door = -by * 0.35
-        p.hull([(-bx - 0.7, y, 0.0) for y in (door + 0.5, by + 0.3)] + [(-bx, y, 0.0) for y in (door + 0.5, by + 0.3)]
-               + [(-bx + 0.02, y, top) for y in (door + 0.45, by - 0.05)], EARTH2)
+        for sgn in (-1, 1):   # beidseits des Eingangs (Mitte der Rueckseite, FW-M4: dort endet der Verbindungsgraben)
+            y_in, y_out = sgn * 0.5, sgn * (by + 0.3)
+            p.hull([(-bx - 0.7, y, 0.0) for y in (y_in, y_out)] + [(-bx, y, 0.0) for y in (y_in, y_out)]
+                   + [(-bx + 0.02, y, top) for y in (sgn * 0.45, sgn * (by - 0.05))], EARTH2)
         earth_cover(p, bx, by, top, h + (0.0 if concrete else 0.05), 33 if concrete else 34)
-        # Eingang hinten: Tuer zur Sohle, Stufen, Splitterschutz (Beton: Winkelwand, Holz: Sandsaecke)
-        p.box((-bx - 0.005, -by * 0.35, (roof - d) * 0.5 - 0.05), (0.04, 0.7, roof + d - 0.2), DARK)
+        # Eingang hinten in der Mitte: Tuer zur Sohle mit Rahmen (Beton: Laibung), Stufen
+        p.box((-bx - 0.005, 0, (roof - d) * 0.5 - 0.05), (0.04, 0.7, roof + d - 0.2), DARK)
+        for c in (-1, 1):
+            if concrete:
+                p.box((-bx - 0.06, c * 0.42, (roof - d) * 0.5), (0.12, 0.14, roof + d), CONCRETE2)
+            else:
+                p.cyl((-bx - 0.06, c * 0.42, (roof - d) * 0.5), 0.08, roof + d, "Z", WOOD, 8)
         for k in range(3):
-            p.box((-bx - 0.25 - k * 0.25, -by * 0.35, -d + 0.15 + k * 0.25), (0.25, 0.7, 0.06), EARTH_CUT if concrete else PLANK)
-        if concrete:
-            p.box((-bx - 1.0, -by * 0.35, 0.45), (0.25, 1.3, 0.9), CONCRETE, bevel=0.03)
-        else:
-            p.sandbag_wall(-bx - 1.0, -by * 0.35 - 0.6, -by * 0.35 + 0.6, 5)
+            p.box((-bx - 0.15 - k * 0.2, 0, -d + 0.15 + k * 0.22), (0.2, 0.7, 0.06), EARTH_CUT if concrete else PLANK)
         # Waffe in der Scharte (Dekor)
         if kind == "mg":
             p.cyl((bx - 0.1, 0, zc), 0.025, 0.9, "X", STEEL, 8)
@@ -821,7 +883,7 @@ def bunker_wood(p, hx, hy, h):
     for yy in (-1.7, -0.7):
         p.cyl((ex - 0.08, yy, 0.9), 0.1, 1.8, "Z", WOOD, 8)
     p.cyl((ex - 0.08, -1.2, 1.78), 0.1, 1.3, "Y", WOOD, 8)
-    p.sandbag_wall(-hx + 0.1, -2.1, -0.3, 8)
+    p.sandbag_wall(-hx + 0.1, -0.5, 1.5, 8)       # Splitterschutz neben der Tuer (FW-M4: davor kommt der Verbindungsgraben)
     p.cyl((-bx * 0.4, by * 0.4, h + 0.25), 0.07, 0.8, "Z", STEEL, 8)
 
 
@@ -846,8 +908,7 @@ def bunker_concrete(p, hx, hy, h):
         p.blob((x, y, top + 0.3), 1.0, GRASS[k % 3], 53 + k, squash=0.18, rough=0.3, subdiv=2)
     # Eingang hinten mit Splitterschutzwand (Winkel), Lueftung, Periskop
     p.box((-bx - 0.005, -1.0, 0.95), (0.04, 1.0, 1.9), DARK)
-    p.box((-hx + 0.15, -1.0, 0.9), (0.3, 2.6, 1.8), CONCRETE, bevel=0.03)
-    p.box((-hx + 0.55, -2.15, 0.9), (0.8, 0.3, 1.8), CONCRETE, bevel=0.03)
+    p.box((-hx + 0.15, 0.9, 0.9), (0.3, 1.6, 1.8), CONCRETE, bevel=0.03)   # Splitterschutz neben der Tuer (FW-M4)
     for k in range(3):
         p.cyl((-bx * 0.4 + k * 0.45, -by * 0.5, top + 0.45), 0.08, 0.35, "Z", STEEL, 8)
     p.box((bx * 0.3, by * 0.5, top + 0.45), (0.25, 0.25, 0.3), STEEL)
@@ -856,6 +917,11 @@ def bunker_concrete(p, hx, hy, h):
 BUILDERS = {
     "DA_Structure_Trench": trench, "DA_Structure_TrenchShallow": trench_dug(0.9), "DA_Structure_TrenchDeep": trench_dug(1.8),
     "DA_Structure_TrenchCornerShallow": trench_corner(0.9), "DA_Structure_TrenchCornerDeep": trench_corner(1.8),
+    # FW-M4: Stirnwand, Verbindungsgraben, Abschnitt mit Abzweig (Katalogschluessel <Definition>_JunctionFront/Rear)
+    "DA_Structure_TrenchEndShallow": trench_end(0.9), "DA_Structure_TrenchEndDeep": trench_end(1.8),
+    "DA_Structure_TrenchConnectorShallow": trench_connector(0.9), "DA_Structure_TrenchConnectorDeep": trench_connector(1.8),
+    "DA_Structure_TrenchShallow_JunctionFront": trench_dug(0.9, 1), "DA_Structure_TrenchShallow_JunctionRear": trench_dug(0.9, -1),
+    "DA_Structure_TrenchDeep_JunctionFront": trench_dug(1.8, 1), "DA_Structure_TrenchDeep_JunctionRear": trench_dug(1.8, -1),
     "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
     "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker_wood, "DA_Structure_Dugout": dugout,
     # Kapitel FW (FW-M3): Bunker Beton (der bisherige Betonbunker `bunker` bleibt als Vorlage im Skript) und Kampfstaende
@@ -932,6 +998,7 @@ def main():
         ids = ["DA_Structure_Bunker", "DA_Structure_BunkerConcrete", "DA_Structure_FightPosRifleWood",
                "DA_Structure_FightPosRifleConcrete", "DA_Structure_FightPosMGWood", "DA_Structure_FightPosMGConcrete",
                "DA_Structure_FightPosATWood", "DA_Structure_FightPosATConcrete"]
+        ids += [k for k in BUILDERS if k.startswith("DA_Structure_Trench") and ("End" in k or "Connector" in k or "Junction" in k)]
         for sid in ids:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             r = ROWS[sid]
@@ -942,7 +1009,7 @@ def main():
             bpy.ops.wm.read_factory_settings(use_empty=True)
             objs = []
             y = 0.0
-            for sid in ids:
+            for sid in ids[:8]:
                 r = ROWS[sid]
                 p = Prop(seed=len(sid))
                 BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))

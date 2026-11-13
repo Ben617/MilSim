@@ -41,3 +41,11 @@ DA_Structure_FightPosMGWood,1.50,1.60,1.10,Kapitel FW (FW-M3): Kampfstand MG Hol
 DA_Structure_FightPosMGConcrete,1.50,1.60,1.10,Kapitel FW (FW-M3): Kampfstand MG Beton - Sohle 0.8 m
 DA_Structure_FightPosATWood,1.70,1.90,1.20,Kapitel FW (FW-M3): Kampfstand Panzerabwehr Holz - Sohle 0.8 m
 DA_Structure_FightPosATConcrete,1.70,1.90,1.20,Kapitel FW (FW-M3): Kampfstand Panzerabwehr Beton - Sohle 0.8 m
+DA_Structure_TrenchEndShallow,1.60,0.40,0.40,Kapitel FW (FW-M4): Stirnwand am Grabenende flach
+DA_Structure_TrenchEndDeep,1.80,0.40,0.50,Kapitel FW (FW-M4): Stirnwand am Grabenende tief
+DA_Structure_TrenchConnectorShallow,1.60,0.50,0.40,Kapitel FW (FW-M4): Verbindungsgraben flach
+DA_Structure_TrenchConnectorDeep,1.80,0.50,0.50,Kapitel FW (FW-M4): Verbindungsgraben tief
+DA_Structure_TrenchShallow_JunctionFront,1.60,1.50,0.40,Kapitel FW (FW-M4): Grabenabschnitt flach mit Abzweig nach vorn
+DA_Structure_TrenchShallow_JunctionRear,1.60,1.50,0.40,Kapitel FW (FW-M4): Grabenabschnitt flach mit Abzweig nach hinten
+DA_Structure_TrenchDeep_JunctionFront,1.80,1.50,0.50,Kapitel FW (FW-M4): Grabenabschnitt tief mit Abzweig nach vorn
+DA_Structure_TrenchDeep_JunctionRear,1.80,1.50,0.50,Kapitel FW (FW-M4): Grabenabschnitt tief mit Abzweig nach hinten

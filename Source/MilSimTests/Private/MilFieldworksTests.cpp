@@ -171,6 +171,10 @@ bool FMilTrenchWalkTest::RunTest(const FString& Parameters)
 		int32 Low = 0, Samples = 0;
 		for (int32 k = 0; k + 1 < Plan.Num(); ++k)
 		{
+			if (Plan[k].bEnd || Plan[k + 1].bEnd)
+			{
+				continue;	// Stirnwaende (FW-M4) stehen am Ende der Liste, nicht in Linienfolge
+			}
 			for (int32 t = 0; t < 4; ++t, ++Samples)
 			{
 				const FVector P = FMath::Lerp(Plan[k].Location, Plan[k + 1].Location, t / 4.f);
@@ -211,7 +215,7 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		int32 View = -1;
 		int32 Phase = 0;
 		double Since = 0.0;
-		FVector Focus[5];
+		FVector Focus[8];
 		bool bCaptured = false;
 		TArray<FColor> Bitmap;
 		int32 Width = 0, Height = 0;
@@ -231,6 +235,11 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		{ TEXT("Kampfstaende_Nah_A"), 3, 160.f, -28.f, 1800.f },
 		{ TEXT("Kampfstaende_Nah_B"), 3, -20.f, -28.f, 1800.f },
 		{ TEXT("Bunker_Nah"), 4, 200.f, -25.f, 2000.f },
+		// FW-M4: eingebaut in den tiefen Graben (Focus 1): hinein, davor, dahinter
+		{ TEXT("Einbau_Ueberblick"), 1, 210.f, -45.f, 3200.f },
+		{ TEXT("Einbau_Davor"), 5, 230.f, -35.f, 1300.f },
+		{ TEXT("Einbau_Hinein"), 6, 200.f, -45.f, 1100.f },
+		{ TEXT("Einbau_Dahinter"), 7, 20.f, -35.f, 1700.f },
 	};
 	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Studio");
 	IFileManager::Get().MakeDirectory(*Folder, true);
@@ -294,6 +303,31 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 						}
 						Params.Yaw = Plan[k].Yaw;
 						Units->CreateUnit(*Rifleman, Params);
+					}
+					// FW-M4: in den tiefen Graben einbauen - Kampfstand hinein, MG-Kampfstand davor, Bunker dahinter
+					if (l == 1)
+					{
+						TArray<const FMilLineSegment*> Pieces;
+						for (const FMilLineSegment& Segment : Plan)
+						{
+							if (!Segment.bCorner && !Segment.bEnd)
+							{
+								Pieces.Add(&Segment);
+							}
+						}
+						auto Attach = [&](const TCHAR* Tag, int32 Piece, float Offset, int32 FocusIndex)
+						{
+							const UMilStructureDefinition* S = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false));
+							if (S && Pieces.IsValidIndex(Piece))
+							{
+								FMilTrenchSnap Snap;
+								Engineering->PlaceFinishedAttached(*S, Pieces[Piece]->Location + FRotator(0.f, Pieces[Piece]->Yaw, 0.f).Vector() * Offset, false, Blue, &Snap);
+								State->Focus[FocusIndex] = FVector(Snap.Location.X, Snap.Location.Y, Focus.Z);
+							}
+						};
+						Attach(TEXT("FightPosMGConcrete"), 5, 350.f, 5);
+						Attach(TEXT("FightPosRifleWood"), 2, 0.f, 6);
+						Attach(TEXT("Bunker"), 9, -500.f, 7);
 					}
 				}
 			}
@@ -411,6 +445,123 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		++State->View;
 		State->Phase = 0;
 		return false;
+	}));
+	return true;
+}
+
+// FW-M4: Einbau in Graeben - hinein (Abschnitt ueberbaut, Sohle des Bauwerks), davor (Verbindungsgraben, Abzweig nach vorn),
+// dahinter (Eingang zum Graben, Abzweig nach hinten), darueber (Graben bleibt); Stirnwaende an beiden Linienenden
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchAttachTest, "MilSim.Game.Integration.TrenchAttach",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchAttachTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		const UMilWorldDescription* Description = WorldSubsystem ? WorldSubsystem->GetDescription() : nullptr;
+		if (!Description || !WorldSubsystem->GetTerrain() || !Engineering)
+		{
+			return false;
+		}
+		auto Def = [Engineering](const TCHAR* Tag)
+		{
+			return Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false));
+		};
+		const UMilStructureDefinition* Deep = Def(TEXT("TrenchDeep"));
+		const UMilStructureDefinition* Rifle = Def(TEXT("FightPosRifleWood"));
+		const UMilStructureDefinition* MG = Def(TEXT("FightPosMGConcrete"));
+		const UMilStructureDefinition* Bunker = Def(TEXT("Bunker"));
+		if (!TestTrue(TEXT("Definitionen"), Deep && Rifle && MG && Bunker) || !TestNotNull(TEXT("Stirnwand"), Deep->LineEnd.Get())
+			|| !TestNotNull(TEXT("Verbindungsstueck"), Deep->LineConnector.Get()))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FVector2D C = Description->Center + FVector2D(-3000.f, -2500.f);
+		const FVector Focus(C.X, C.Y, Description->HeightAt(FVector(C, 0.f)));
+		const FVector From = Focus - FVector(0.f, 3000.f, 0.f);
+		TArray<FMilLineSegment> Plan;
+		Engineering->PlanStructureLine(*Deep, ZigZag(Focus), From, false, Plan);
+		const int32 First = Engineering->GetStructures().Num();
+		Engineering->PlaceFinishedLine(*Deep, ZigZag(Focus), From, false, Blue);
+		TArray<int32> Pieces;	// Plan-Index der Grabenabschnitte (ohne Ecken und Enden)
+		int32 Ends = 0;
+		for (int32 k = 0; k < Plan.Num(); ++k)
+		{
+			Ends += Plan[k].bEnd ? 1 : 0;
+			if (!Plan[k].bCorner && !Plan[k].bEnd)
+			{
+				Pieces.Add(k);
+			}
+		}
+		TestEqual(TEXT("Stirnwand an beiden Enden"), Ends, 2);
+		if (!TestTrue(FString::Printf(TEXT("genug Abschnitte (%d)"), Pieces.Num()), Pieces.Num() >= 11))
+		{
+			return true;
+		}
+		FMilTrenchSnap Probe;
+		TestFalse(TEXT("Graben selbst rastet nicht ein"), Engineering->SnapToTrench(*Deep, Plan[Pieces[1]].Location, false, Probe));
+		TestFalse(TEXT("fern vom Graben kein Einrasten"), Engineering->SnapToTrench(*Rifle, Focus + FVector(0.f, -6000.f, 0.f), false, Probe));
+
+		// hinein: Kampfstand auf der Achse eines Abschnitts
+		const FMilLineSegment& A = Plan[Pieces[1]];
+		FMilTrenchSnap Snap;
+		const int32 Into = Engineering->PlaceFinishedAttached(*Rifle, A.Location + FVector(20.f, 10.f, 0.f), false, Blue, &Snap);
+		TestTrue(TEXT("hinein: gesetzt"), Engineering->GetStructures().IsValidIndex(Into));
+		TestTrue(TEXT("hinein: Art"), Snap.Mode == EMilTrenchAttach::Into);
+		TestTrue(TEXT("hinein: auf der Mitte des Abschnitts"), FVector::Dist2D(Snap.Location, A.Location) < 1.0);
+		TestTrue(TEXT("hinein: Abschnitt ueberbaut"), Snap.Covered.Contains(Snap.Trench) && Engineering->GetStructures()[Snap.Trench].TrenchVariant == 1);
+		TestEqual(TEXT("hinein: Sohle des Kampfstands (0,8 m)"), Engineering->GetFloorDropAt(A.Location), Rifle->DigDepth, 1.f);
+
+		// davor: MG-Kampfstand vor der Brustwehr, Verbindungsgraben zum Eingang
+		const FMilLineSegment& B = Plan[Pieces[5]];
+		const FVector FrontB = FRotator(0.f, B.Yaw, 0.f).Vector();
+		const int32 Front = Engineering->PlaceFinishedAttached(*MG, B.Location + FrontB * 350.f, false, Blue, &Snap);
+		TestTrue(TEXT("davor: gesetzt"), Engineering->GetStructures().IsValidIndex(Front));
+		TestTrue(TEXT("davor: Art"), Snap.Mode == EMilTrenchAttach::Front);
+		TestEqual(TEXT("davor: neben dem Graben"), static_cast<float>(FVector::DotProduct(Snap.Location - B.Location, FrontB)),
+			static_cast<float>(Deep->HalfExtent.X + MG->HalfExtent.X), 2.f);
+		TestTrue(TEXT("davor: Front wie der Graben"), FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw, B.Yaw)) < 1.f);
+		TestTrue(TEXT("davor: Verbindungsgraben"), Snap.Connectors.Num() >= 1);
+		TestEqual(TEXT("davor: Abzweig nach vorn"), static_cast<int32>(Engineering->GetStructures()[Snap.Trench].TrenchVariant), 2);
+		int32 DeepConnector = 0;
+		for (const FMilLineSegment& Connector : Snap.Connectors)
+		{
+			DeepConnector += Engineering->GetFloorDropAt(Connector.Location) > Deep->DigDepth * 0.9f ? 1 : 0;
+		}
+		TestEqual(TEXT("davor: Verbindungsgraben auf Grabentiefe"), DeepConnector, Snap.Connectors.Num());
+		TestEqual(TEXT("davor: im Kampfstand dessen Sohle"), Engineering->GetFloorDropAt(Snap.Location), MG->DigDepth, 1.f);
+
+		// dahinter: Bunker hinter dem Graben, Eingang zum Graben
+		const FMilLineSegment& D = Plan[Pieces[9]];
+		const FVector FrontD = FRotator(0.f, D.Yaw, 0.f).Vector();
+		const int32 Rear = Engineering->PlaceFinishedAttached(*Bunker, D.Location - FrontD * 500.f, false, Blue, &Snap);
+		TestTrue(TEXT("dahinter: gesetzt"), Engineering->GetStructures().IsValidIndex(Rear));
+		TestTrue(TEXT("dahinter: Art"), Snap.Mode == EMilTrenchAttach::Rear);
+		TestTrue(TEXT("dahinter: Eingang zum Graben"), FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw, D.Yaw + 180.f)) < 1.f);
+		TestTrue(TEXT("dahinter: Verbindungsgraben"), Snap.Connectors.Num() >= 1);
+		TestEqual(TEXT("dahinter: Abzweig nach hinten"), static_cast<int32>(Engineering->GetStructures()[Snap.Trench].TrenchVariant), 3);
+
+		// darueber (Alt): Graben bleibt unveraendert
+		const FMilLineSegment& E = Plan[Pieces[Pieces.Num() - 1]];
+		Engineering->PlaceFinishedAttached(*Rifle, E.Location, true, Blue, &Snap);
+		TestTrue(TEXT("darueber: Art"), Snap.Mode == EMilTrenchAttach::Over);
+		TestEqual(TEXT("darueber: Graben bleibt"), static_cast<int32>(Engineering->GetStructures()[Snap.Trench].TrenchVariant), 0);
+		TestTrue(TEXT("darueber: kein Verbindungsgraben"), Snap.Connectors.IsEmpty() && Snap.Covered.IsEmpty());
+
+		// Ein ueberbauter bzw. abgezweigter Abschnitt rastet nicht noch einmal ein
+		TestTrue(TEXT("belegter Abschnitt wird uebergangen"), !Engineering->SnapToTrench(*Rifle, A.Location, false, Probe) || Probe.Trench != Into);
+		AddInfo(FString::Printf(TEXT("%d Grabenstuecke, Bauwerke ab Index %d"), Plan.Num(), First));
+		return true;
 	}));
 	return true;
 }

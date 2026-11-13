@@ -130,6 +130,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Obstacle")
 	EMilObstacleNav ObstacleNav = EMilObstacleNav::None;
 
+	// FW-M4: darf an bzw. in einen Graben gesetzt werden (Bunker, Kampfstaende, Unterstand)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	bool bTrenchAttach = false;
+
+	// FW-M4: Eingang (lokal, cm; Null = Mitte der Rueckseite); dorthin fuehrt der Verbindungsgraben
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	FVector2D EntranceOffset = FVector2D::ZeroVector;
+
+	FVector2D GetEntrance() const { return EntranceOffset.IsZero() ? FVector2D(-HalfExtent.X, 0.f) : EntranceOffset; }
+
+	// FW-M4: Linienende (Stirnwand) bzw. Verbindungsstueck des Grabens (nur Grabenabschnitte)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	TObjectPtr<UMilStructureDefinition> LineEnd;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	TObjectPtr<UMilStructureDefinition> LineConnector;
+
 	// Kapitel FW (FW-M1): eingegraben - so tief liegt die Sohle unter dem Gelaende (0 = aufgesetzt). Das Gelaende wird
 	// ueber dem Grundriss ausgeschnitten (Grabmaske), das Modell bringt Waende, Sohle und Brustwehr mit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))

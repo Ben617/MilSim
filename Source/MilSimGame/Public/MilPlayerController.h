@@ -379,6 +379,12 @@ private:
 	bool bPreviewValid = false;
 	bool bPreviewActive = false;
 	FString PreviewReason;
+	// FW-M4: eingerastet am Graben (Art, Verbindungsgraben fuer die Anzeige)
+	EMilTrenchAttach PreviewAttach = EMilTrenchAttach::None;
+	FVector PreviewCursor = FVector::ZeroVector;	// Mauszeiger beim Einrasten (der Befehl rastet damit erneut ein)
+	TArray<FVector> PreviewConnectorLocations;
+	TArray<float> PreviewConnectorYaws;
+	FVector2D PreviewConnectorHalf = FVector2D::ZeroVector;
 	FMilVehicleId ChosenFireVehicle;
 	FGameplayTag DefaultROE;
 	double CommandFeedbackTime = -1.0;

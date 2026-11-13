@@ -25,6 +25,9 @@ struct FMilStructureState
 	float BuildProgress = 1.f;		// 0..1 (ENG-M2: Baustelle)
 	TWeakObjectPtr<AActor> Actor;
 	bool bDestroyed = false;
+	// FW-M4: Darstellung eines Grabenstuecks, an das gebaut wurde: 0 normal, 1 ueberbaut (Modell aus, Grube bleibt),
+	// 2 Abzweig nach vorn, 3 Abzweig nach hinten (Modell mit Oeffnung in der Wand)
+	uint8 TrenchVariant = 0;
 	TArray<FVector> Breaches;		// H-M3: zusaetzliche Eingaenge durch Sprengung (Weltkoordinaten am Boden)
 	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
 	uint8 DamageStage = 0;
@@ -107,6 +110,7 @@ struct FMilLineSegment
 	const UMilStructureDefinition* Definition = nullptr;
 	FVector2D HalfExtent = FVector2D::ZeroVector;
 	bool bCorner = false;
+	bool bEnd = false;		// FW-M4: Stirnwand am offenen Linienende bzw. Stueck eines Verbindungsgrabens
 	bool bValid = false;
 	FString Reason;
 };
@@ -124,6 +128,18 @@ struct FMilBuildSite
 	bool bMaterialShort = false;				// Fortschritt haengt am Baumaterial, nicht an den Arbeitern
 	FGameplayTag MaterialSupply;				// FW-M3: welches Gut (Baumaterial oder Beton)
 	float IdleSeconds = 0.f;					// ohne Arbeiter seit; ab 180 s wird die Baustelle aufgegeben
+};
+
+// FW-M4: Bauwerk an einem Graben - Ort und Ausrichtung nach dem Einrasten, Verbindungsgraben und ueberbaute Stuecke
+struct FMilTrenchSnap
+{
+	EMilTrenchAttach Mode = EMilTrenchAttach::None;
+	int32 Trench = INDEX_NONE;			// eingerasteter Grabenabschnitt
+	FVector Location = FVector::ZeroVector;
+	float Yaw = 0.f;
+	TArray<FMilLineSegment> Connectors;	// Verbindungsgraben vom Graben zum Eingang (davor/dahinter)
+	TArray<int32> Covered;				// Grabenstuecke unter dem Bauwerk (hinein)
+	uint8 JunctionVariant = 0;			// Abzweig am eingerasteten Abschnitt (2 vorn, 3 hinten)
 };
 
 // Pioniere/Feldbefestigung (Kapitel Pioniere): Bauwerksspeicher, Zuordnung Soldat -> Bauwerk (in Stellung), Schutzfaktor bei
@@ -279,7 +295,25 @@ public:
 	// Aufgabe einer Einheit in der Stellung: aus Fuehrungsrolle und Waffe, nicht aus einem Namen
 	EMilPositionRole RoleOfUnit(FMilUnitId Unit) const;
 	// Bauplatz pruefen (Z-M1): Mitte und Ecken auf dem Navmesh, kein Wasser, keine Ueberlappung mit Bauwerken; Grund in OutReason
-	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr) const;
+	// bIgnoreTrenchWorks (FW-M4): Grabenstuecke zaehlen nicht als Ueberlappung (Bauen in bzw. an den Graben)
+	bool CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason = nullptr,
+		bool bIgnoreTrenchWorks = false) const;
+
+	// FW-M4: Einbau in Graeben. Rastet an einem fertigen, eingegrabenen Grabenabschnitt in der Naehe des Mauszeigers ein:
+	// auf der Achse hinein (bOver: darueber), vor der Brustwehr davor, sonst dahinter. Liefert false, wenn das Bauwerk
+	// nicht an Graeben gebaut wird oder kein Graben in Reichweite ist.
+	bool SnapToTrench(const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver, FMilTrenchSnap& Out) const;
+	// Bauen am Graben: Bauwerk und Verbindungsgraben als eine Folge (dieselben Soldaten); ist das Bauwerk fertig, werden
+	// die ueberbauten Stuecke ausgeblendet bzw. der Abschnitt zum Abzweig. Liefert die Zahl der Baustellen (0 = nicht moeglich).
+	int32 StartBuildAttached(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver,
+		const FGameplayTag& Faction, FString* OutReason = nullptr);
+	// Fertig setzen (Tests, Konsole): wie StartBuildAttached, ohne Bauzeit. Liefert den Index des Bauwerks.
+	int32 PlaceFinishedAttached(const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver, const FGameplayTag& Faction,
+		FMilTrenchSnap* OutSnap = nullptr);
+	static bool IsTrenchWork(const UMilStructureDefinition& Definition)
+	{
+		return Definition.DigDepth > 0.f && Definition.ObstacleNav == EMilObstacleNav::Trench;
+	}
 	// Gebaeude besetzen (H-M2): Gebaeude am Ort (mit Geschossen, nicht zerstoert); Plaetze nach Feindrichtung (vom Schwerpunkt der
 	// Soldaten weg) - Fenster/Dach zur Feindseite zuerst (MG-Schuetzen vorn), dann Innenplaetze, dann die uebrigen Fenster. Die Soldaten
 	// gehen zum naechsten Eingang und werden dort auf ihren Platz (mit Geschosshoehe) gesetzt. Liefert die Zahl zugewiesener Soldaten
@@ -416,7 +450,8 @@ public:
 	// Ortschaftsbaustein (H-M6) zur Laufzeit setzen: Bauwerke (Actors) und Strassen (Untergrund); liefert die Bauwerksindizes
 	TArray<int32> SpawnSettlementBlock(const class UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction = FGameplayTag());
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
-	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
+	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr,
+		bool bIgnoreTrenchWorks = false) const;
 
 	// Bauen nach Zeichnung (Korrektur 2026-11-13, Wunsch des Benutzers: Graeben nicht nur gerade, sondern so, wie
 	// sie gezeichnet werden). Laengliche Bauwerke (Laengsachse Y mindestens doppelt so lang wie X: Graben, Draht,
@@ -492,6 +527,17 @@ private:
 	};
 	TArray<FBuildLine> BuildLines;
 	void UpdateBuildLines();
+	// FW-M4: Bauwerke am Graben, deren Grabenstuecke nach Fertigstellung umgestellt werden
+	struct FAttachment
+	{
+		int32 Structure = INDEX_NONE;
+		TArray<int32> Covered;
+		int32 Junction = INDEX_NONE;
+		uint8 JunctionVariant = 0;
+	};
+	TArray<FAttachment> Attachments;
+	void UpdateAttachments();
+	void SetTrenchVariant(int32 Structure, uint8 Variant);
 	int32 CreateSite(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction);
 	TArray<FMilUnitId> PickWorkers(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition) const;
 

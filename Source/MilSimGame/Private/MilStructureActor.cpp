@@ -242,7 +242,12 @@ void AMilStructureActor::UpdateMesh()
 	// Kapitel FM: echtes Modell fuer Feldbefestigungen und Gelaendeobjekte - fertig, unbeschaedigt, ohne Geschosse
 	if (BuildProgress >= 1.f && Definition->Floors <= 0 && DamageVisual == 0)
 	{
-		if (UStaticMesh* ModelMesh = FindModel())
+		UStaticMesh* ModelMesh = TrenchVariant == 2 ? FindModel(TEXT("_JunctionFront")) : TrenchVariant == 3 ? FindModel(TEXT("_JunctionRear")) : nullptr;
+		if (!ModelMesh)
+		{
+			ModelMesh = FindModel();
+		}
+		if (ModelMesh)
 		{
 			Model->SetStaticMesh(ModelMesh);
 			// Kapitel FW: eingegrabene Bauwerke schneiden das Gelaende aus; ohne Gelaende (Bodenplatte) steht das Modell
@@ -253,7 +258,7 @@ void AMilStructureActor::UpdateMesh()
 			// der Versatz wird mit dessen Hoehenskalierung multipliziert und muss darum durch sie geteilt werden. Vorher
 			// stand ein 2,2-m-Bunker 1,3 m zu tief, ein Graben 12 cm zu hoch (FW-M3).
 			Model->SetRelativeLocation(FVector(0.f, 0.f, (-TotalHeight * 0.5f + Lift) / FMath::Max(Mesh->GetRelativeScale3D().Z, 0.01f)));
-			Model->SetVisibility(true);
+			Model->SetVisibility(TrenchVariant != 1);	// FW-M4: ueberbaut - das Bauwerk darueber bringt Waende und Sohle mit
 			bModelShown = true;
 			Mesh->SetVisibility(false, false);
 			ClearParts();
@@ -452,6 +457,15 @@ void AMilStructureActor::SetGapBlocked(bool bBlocked)
 		ApplyNavigation(true);	// eine Bruecke ohne Sperrwirkung bleibt dabei aus
 	}
 	FNavigationSystem::UpdateComponentData(*NavBox);
+}
+
+void AMilStructureActor::SetTrenchVariant(uint8 Variant)
+{
+	if (TrenchVariant != Variant)
+	{
+		TrenchVariant = Variant;
+		UpdateMesh();
+	}
 }
 
 void AMilStructureActor::SetVisualProgress(float Progress)
