@@ -75,5 +75,12 @@ private:
 	FVector2D Origin = FVector2D::ZeroVector;
 	TArray<FTile> Tiles;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> TerrainMaterial;
+	// Wasserflaeche (LA-M3): zweiter Netzteil je Kachel auf dem Wasserspiegel, ohne Kollision
+	UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> WaterMaterial;
+	void BuildWater(class UProceduralMeshComponent* Mesh, TConstArrayView<int32> Columns, TConstArrayView<int32> Rows) const;
+public:
+	// Wasserflaechen der aufgebauten Kacheln: Zahl der Dreiecke (Test und Fehlersuche)
+	int32 NumWaterTriangles() const;
+private:
 	bool bStreamed = false;
 };

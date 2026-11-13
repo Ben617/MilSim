@@ -29,6 +29,10 @@ BARK = (0.16, 0.11, 0.07)
 NEEDLES = [(0.05, 0.13, 0.05), (0.06, 0.15, 0.06), (0.045, 0.11, 0.05)]
 LEAVES = [(0.10, 0.22, 0.06), (0.13, 0.25, 0.07), (0.09, 0.19, 0.05), (0.15, 0.24, 0.08)]
 BUSH = [(0.09, 0.18, 0.05), (0.12, 0.21, 0.06), (0.10, 0.16, 0.06)]
+# Kapitel LA (LA-M4): Grasbueschel und Schilf
+GRASS = [(0.11, 0.20, 0.05), (0.15, 0.22, 0.06), (0.20, 0.22, 0.08), (0.09, 0.17, 0.04)]
+REED = [(0.16, 0.18, 0.07), (0.20, 0.20, 0.08), (0.24, 0.20, 0.10)]
+REED_HEAD = (0.22, 0.14, 0.07)
 
 
 class Plant:
@@ -149,6 +153,48 @@ def bush():
     return ob
 
 
+def blade(p, rnd, base, height, width, color, lean):
+    """Halm: schmaler dreikantiger Kegel, zur Seite geneigt."""
+    a = rnd.uniform(0, 2 * math.pi)
+    tip = Vector(base) + Vector((math.cos(a) * lean, math.sin(a) * lean, height))
+    d = tip - Vector(base)
+    before = len(p.bm.faces)
+    rotm = d.normalized().to_track_quat("Z", "Y").to_matrix().to_4x4()
+    bmesh.ops.create_cone(p.bm, cap_ends=False, cap_tris=False, segments=3, radius1=width, radius2=0.0,
+                          depth=d.length, matrix=Matrix.Translation(Vector(base) + d * 0.5) @ rotm)
+    p._tag(before, color)
+
+
+def grass_clump():
+    """Grasbueschel ~0,5 m: 18 Halme aus einem Fleck von 0,35 m, verschieden hoch und geneigt (LA-M4)."""
+    p = Plant()
+    rnd = random.Random(61)
+    for k in range(18):
+        r = 0.17 * math.sqrt(rnd.random())
+        a = rnd.uniform(0, 2 * math.pi)
+        h = rnd.uniform(0.28, 0.6)
+        blade(p, rnd, (math.cos(a) * r, math.sin(a) * r, -0.02), h, rnd.uniform(0.012, 0.022), GRASS[k % 4], h * rnd.uniform(0.15, 0.45))
+    return p.to_object("SM_Grass")
+
+
+def reed():
+    """Schilfhorst ~1,8 m: steile Halme mit Kolben (LA-M4)."""
+    p = Plant()
+    rnd = random.Random(73)
+    for k in range(14):
+        r = 0.22 * math.sqrt(rnd.random())
+        a = rnd.uniform(0, 2 * math.pi)
+        h = rnd.uniform(1.2, 1.9)
+        base = (math.cos(a) * r, math.sin(a) * r, -0.02)
+        blade(p, rnd, base, h, rnd.uniform(0.015, 0.025), REED[k % 3], h * rnd.uniform(0.05, 0.15))
+        if k % 3 == 0:
+            before = len(p.bm.faces)
+            bmesh.ops.create_cone(p.bm, cap_ends=True, cap_tris=True, segments=5, radius1=0.035, radius2=0.03, depth=0.22,
+                                  matrix=Matrix.Translation(Vector(base) + Vector((0, 0, h * 0.82))))
+            p._tag(before, REED_HEAD)
+    return p.to_object("SM_Reed")
+
+
 def export(ob):
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
@@ -166,12 +212,14 @@ def export(ob):
 def main():
     mk.set_log_name("Vegetation")
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    plants = [conifer(), leaf_tree(), bush()]
+    plants = [conifer(), leaf_tree(), bush(), grass_clump(), reed()]
     for ob in plants:
         export(ob)
     if not mk.flag("--no-preview"):
         plants[0].location = (-6, 0, 0)
         plants[2].location = (6, 0, 0)
+        plants[3].location = (3, -4, 0)
+        plants[4].location = (-3, -4, 0)
         mk.previews(plants[1], "Veg", (0, 0, 4.5), 26.0)
 
 

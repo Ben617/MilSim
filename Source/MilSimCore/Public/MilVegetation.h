@@ -37,6 +37,11 @@ struct MILSIMCORE_API FMilVegetationRule
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vegetation", meta = (ClampMin = "0.1", ClampMax = "5"))
 	float MaxScale = 1.2f;
+
+	// Eigene Sichtweite (cm, Kapitel LA): kleine Pflanzen wie Gras nur nah zeichnen. 0 = die der Grafikstufe;
+	// sonst gilt die kleinere von beiden.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vegetation", meta = (ClampMin = "0", Units = "Centimeters"))
+	float CullDistance = 0.f;
 };
 
 namespace MilSim::Vegetation

@@ -82,6 +82,10 @@ def build_world():
     world.add_hill(v2(600, 600), 30000.0, 3500.0)
     world.smooth_area(v2(0, 0), SIZE_X * 100.0, 1)
 
+    # Schlamm in der Niederung VOR dem Bach malen (2026-11-13): danach gemalt, ueberschrieb er den Bach auf ~3 km -
+    # dort war der Bach fuer die Simulation Schlamm (durchwatbar) und hatte keine Wasserflaeche
+    world.paint_surface_rect(make_tag("MilSim.Surface.Mud"), v2(-100, -650), v2(250, 120))
+
     # 2. Bach von Nord nach Sued (12 m breit, 2,5 m tief) - schneidet das Bett und malt Wasser
     river = [v2(-120, 880), v2(-60, 400), v2(-20, 0), v2(-80, -400), v2(-40, -880)]
     changed = world.add_river(river, 1200.0, 250.0)
@@ -102,10 +106,9 @@ def build_world():
         placed += world.place_settlement(load(DATA_ROOT + "/Settlements/" + block), v2(x, y), yaw, True)
     log("Dorf: {} Bauwerke gesetzt".format(placed))
 
-    # 6. Flaechen malen: Wald im Norden, Schlamm in der Niederung, Hecken an den Feldgrenzen
+    # 6. Flaechen malen: Wald im Norden, Hecken an den Feldgrenzen (Schlamm s. oben, vor dem Bach)
     world.paint_surface_rect(make_tag("MilSim.Surface.Forest"), v2(400, 650), v2(300, 180))
     world.paint_surface_circle(make_tag("MilSim.Surface.Forest"), v2(-850, -500), 20000.0)
-    world.paint_surface_rect(make_tag("MilSim.Surface.Mud"), v2(-100, -650), v2(250, 120))
     world.paint_surface_line(make_tag("MilSim.Surface.Forest"), [v2(200, -300), v2(700, -320), v2(900, -500)], 3000.0)
 
     # 7. Aufstellungsraeume und Ziele

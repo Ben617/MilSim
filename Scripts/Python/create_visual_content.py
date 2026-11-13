@@ -210,6 +210,11 @@ SETS = [
      (680.0, 680.0, 1000.0), (0.10, 0.22, 0.06), None, "Laubbaum"),
     ("DA_Visual_Bush", "MilSim.Visual.Bush", "sphere",
      (240.0, 240.0, 150.0), (0.10, 0.22, 0.06), None, "Busch"),
+    # Kapitel LA (LA-M4): Gras auf der Wiese, Schilf im Sumpf - Platzhalter, bis import_vegetation_models.py die Modelle eintraegt
+    ("DA_Visual_Grass", "MilSim.Visual.Grass", "cone",
+     (40.0, 40.0, 50.0), (0.12, 0.20, 0.05), None, "Gras"),
+    ("DA_Visual_Reed", "MilSim.Visual.Reed", "cone",
+     (50.0, 50.0, 180.0), (0.18, 0.19, 0.08), None, "Schilf"),
 ]
 
 

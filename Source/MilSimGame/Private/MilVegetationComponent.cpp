@@ -208,7 +208,9 @@ void UMilVegetationComponent::BuildTile(int32 TileIndex, const FVector2D& Min, c
 			Component->SetCanEverAffectNavigation(false);
 			// Schatten der Pflanzen erst ab der hoechsten Vegetationsstufe (viele tausend Werfer)
 			Component->SetCastShadow(FoliageQuality >= 3);
-			Component->SetCullDistances(Cull / 2, Cull);
+			// Eigene Sichtweite der Regel (Gras nur nah, Kapitel LA)
+			const int32 RuleCull = Rules[r].CullDistance > 0.f ? FMath::Min(Cull, FMath::RoundToInt32(Rules[r].CullDistance)) : Cull;
+			Component->SetCullDistances(RuleCull / 2, RuleCull);
 			// Instanzen in Weltkoordinaten, **vor** dem Anmelden: Die Komponente steht absolut im Ursprung, damit
 			// lokal = Welt gilt. Erst danach anmelden - einmal aufbauen statt nachtraeglich umbauen (die
 			// hierarchische Variante brach beim Nachtragen waehrend ihres asynchronen Baumaufbaus ab).

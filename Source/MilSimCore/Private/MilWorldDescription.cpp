@@ -696,6 +696,11 @@ void UMilWorldDescription::AddRoad(const TArray<FVector2D>& Points, int32 RoadCl
 	const float Step = FMath::Max(100.f, HeightField.CellSize * 0.5f);
 	TArray<FVector2D> Profile;		// abgetastete Punkte
 	TArray<float> Heights;
+	// Ueber Wasser (2026-11-13): dort steht die Bruecke - das Bett nicht zuschuetten und seine Sohle nicht in die
+	// Fahrbahnhoehe mitteln (vorher war der Bach unter der Bruecke der Talkarte bis auf 28 cm aufgefuellt)
+	TArray<bool> OverWater;
+	static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	auto IsWaterSurface = [this](const FVector& At) { return WaterTag.IsValid() && SurfaceAt(At) == WaterTag; };
 	for (int32 k = 0; k + 1 < Points.Num(); ++k)
 	{
 		const float Length = FVector2D::Distance(Points[k], Points[k + 1]);
@@ -705,6 +710,7 @@ void UMilWorldDescription::AddRoad(const TArray<FVector2D>& Points, int32 RoadCl
 			const FVector2D Point = FMath::Lerp(Points[k], Points[k + 1], static_cast<float>(n) / Steps);
 			Profile.Add(Point);
 			Heights.Add(HeightAt(FVector(Point.X, Point.Y, 0.f)));
+			OverWater.Add(IsWaterSurface(FVector(Point.X, Point.Y, 0.f)));
 		}
 	}
 	// gleitendes Mittel ueber rund 100 m Strecke
@@ -717,17 +723,24 @@ void UMilWorldDescription::AddRoad(const TArray<FVector2D>& Points, int32 RoadCl
 		int32 Count = 0;
 		for (int32 m = FMath::Max(0, n - Window); m <= FMath::Min(Heights.Num() - 1, n + Window); ++m)
 		{
-			Sum += Heights[m];
-			++Count;
+			if (!OverWater[m])
+			{
+				Sum += Heights[m];
+				++Count;
+			}
 		}
-		Smoothed[n] = Sum / FMath::Max(1, Count);
+		Smoothed[n] = Count > 0 ? Sum / Count : Heights[n];
 	}
 	for (int32 n = 0; n < Profile.Num(); ++n)
 	{
 		const float Target = Smoothed[n];
 		const FVector2D Local = Profile[n] - OriginCm();
-		ForEachSampleInRadius(HeightField, Local, Half * 2.f, [this, Target, Half](int32 X, int32 Y, float Distance)
+		ForEachSampleInRadius(HeightField, Local, Half * 2.f, [this, Target, Half, &IsWaterSurface](int32 X, int32 Y, float Distance)
 		{
+			if (IsWaterSurface(FVector(OriginCm().X + X * HeightField.CellSize, OriginCm().Y + Y * HeightField.CellSize, 0.f)))
+			{
+				return;	// Bett unter der Bruecke bleibt
+			}
 			// in der Fahrbahn voll, daneben auslaufend (Boeschung)
 			const float Weight = Distance <= Half ? 1.f : FMath::Clamp(1.f - (Distance - Half) / Half, 0.f, 1.f);
 			HeightField.SetSample(X, Y, FMath::Lerp(HeightField.SampleAt(X, Y), Target, Weight));

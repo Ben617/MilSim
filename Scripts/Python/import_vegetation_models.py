@@ -19,7 +19,8 @@ SOURCE = "D:/MilSimClaude/Data/Art/Vegetation/Source"
 DEST = "/Game/MilSim/Art/Vegetation"
 MATERIALS = "/Game/MilSim/Materials"
 VISUALS = "/Game/MilSim/Data/Visuals"
-PLANTS = [("SM_Tree_Conifer", "DA_Visual_Tree"), ("SM_Tree_Leaf", "DA_Visual_TreeLeaf"), ("SM_Bush", "DA_Visual_Bush")]
+PLANTS = [("SM_Tree_Conifer", "DA_Visual_Tree"), ("SM_Tree_Leaf", "DA_Visual_TreeLeaf"), ("SM_Bush", "DA_Visual_Bush"),
+          ("SM_Grass", "DA_Visual_Grass"), ("SM_Reed", "DA_Visual_Reed")]	# LA-M4
 
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary

@@ -861,6 +861,11 @@ Uebersicht 15,4 ms (p95 25,3), GPU 4,5 ms** gegenueber 11,7 / 3,1 ohne - Hoch is
 Der Dreieckszaehler ist weiterhin nicht verlaesslich (gleiche Werte bei verschiedener Pflanzenzahl).
 **Nicht nachgewiesen:** Kosten auf dem Mindestziel.
 
+**Nachmessung Kapitel LA (2026-11-13)** mit Gelaendefarbe 2.0, Gelaendematerial mit Feinrauschen, Wasserflaeche
+und Gras (2 000/ha, Sichtweite 150 m) bzw. Schilf: Bild / GPU ms bei 1594 x 862 - Nah P1 8,36 / 2,64 (343 176 Pflanzen
+inkl. Gras), Weit P1 8,38 / 2,67, Nah P2 8,72 / 4,76. Kein Mehrpreis gegenueber den Werten oben (Spiel-Thread begrenzt);
+auf Hoch zahlt die Grafikkarte ~1 ms mehr (Schatten aller Pflanzen).
+
 ### Spiel-Thread mit Darstellung: Profil je Soldat und Schritt (2026-11-11)
 
 Die Grafikmessung teilt den Spiel-Thread jetzt auf (aus dem Simulations-Profiler): Simulationsschritte,

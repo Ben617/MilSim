@@ -138,8 +138,18 @@ bool FMilVegetationWorldTest::RunTest(const FString& Parameters)
 		{
 			return true;
 		}
-		const TArray<FMilVegetationRule>& Rules = GetDefault<UMilSimSettings>()->VegetationRules;
+		// Baeume und Bueschel: Bodenbewuchs mit eigener Sichtweite (Gras, Schilf - Kapitel LA) zaehlt hier nicht mit,
+		// er wuerde Wald-Anteil und Budget ueberdecken
+		TArray<FMilVegetationRule> Rules;
+		for (const FMilVegetationRule& Rule : GetDefault<UMilSimSettings>()->VegetationRules)
+		{
+			if (Rule.CullDistance <= 0.f)
+			{
+				Rules.Add(Rule);
+			}
+		}
 		TestTrue(TEXT("Regeln in den Projekteinstellungen"), Rules.Num() > 0);
+		Vegetation->SetRules(Rules);
 
 		// Hohe Stufe fuer klare Zahlen
 		Vegetation->SetQuality(3, 3);

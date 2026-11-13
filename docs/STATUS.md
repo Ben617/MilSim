@@ -350,6 +350,34 @@ Klick setzt wie bisher ein einzelnes Stueck, Shift + Klick haengt wie bisher an.
 Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilCommandRequest::PathPoints`. Test
 `MilSim.Game.Integration.TrenchLine` (L-Form). Sichttest offen.
 
+**Kapitel LA Landschaftsgrafik (2026-11-13, Kapitel 1 der Reihe des Benutzers): `docs/CONCEPT_LANDSCAPE.md`.**
+
+- **Geländefarbe 2.0** (`MilSim::TerrainLook`):
+  - Wiese mit großflächigem Wechsel satt/trocken, Flecken und dunklerem Waldrand.
+  - Felder als Schläge (~150 × 90 m, gedreht) mit Frucht (gepflügt, Getreide, Saat, Raps, Stoppel), Reihen und
+    Fahrspuren, Grasstreifen am Rand.
+  - Uferband (10 m: Kies und Schlamm am Wasser, dann feucht und dunkel). Eckpunkt-Alpha = Nässe.
+- **Geländematerial 2.0:** Feinrauschen in drei Maßstäben aus der erzeugten Textur `T_TerrainNoise`. Die
+  Eckpunktfarben werden jetzt als sRGB richtig nach linear umgerechnet (vorher zu hell). Nasses Ufer ist dunkler und
+  glänzt.
+- **Wasserfläche** für Flüsse, Seen und Meer:
+  - Eigener Netzteil je Kachel auf dem Wasserspiegel, ohne Kollision.
+  - Farbe nach Tiefe, deckendes `M_MilWater` mit zwei bewegten Normalenlagen; Fluss läuft schneller.
+  - Das Gelände bestimmt die Uferlinie.
+- **Gras und Schilf** (`SM_Grass`, `SM_Reed` aus `build_vegetation.py`):
+  - Gras auf Wiesen 2 000/ha, nur bis 150 m (neues Regelfeld `CullDistance`).
+  - Schilf und Gras im Sumpf.
+- **Befunde:**
+  - Der Bach der Talkarte war auf ~3 km vom Schlammfeld überschrieben, also für die Simulation durchwatbar und ohne
+    Wasser. Korrigiert, die Talkarte ist neu erzeugt.
+  - `WaterDepthAt` liefert im Gefälle oft 0, siehe Konzept; die Simulation ist unverändert.
+- **Messung:** wie vorher, auf Hoch +1 ms GPU (`docs/PERFORMANCE.md`).
+- **Tests:** `MilSim.Core.TerrainLook`, `MilSim.Game.LandscapeWater`, Bilder `MilSimPerf.Landscape`.
+- **Offen:** Sichttest. Treppige Uferlinie im 4-m-Raster. Wind, Wellen und Schaum fehlen. Die Talkarte hat keine
+  Felder (dort nicht sichtbar).
+- **Bekannt:** Die Engine stürzt beim Bildlauf gelegentlich im Webbrowser-Modul ab (CEF,
+  `BUseSupportedRHIRenderer`). Ein zweiter Lauf geht durch.
+
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
 M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie
