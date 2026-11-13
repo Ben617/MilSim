@@ -174,8 +174,12 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	TSet<FName> CategoryIds;
 	for (const FMilStrategicPersonnelCategoryDefinition& Category : PersonnelCategoryDefinitions)
 	{
+		const FMilStrategicResourceDefinition* ReplacementResource =
+			Logistics.FindResource(Category.ReplacementResourceId);
 		if (!HasStableUnitValuesId(Category.Id) || CategoryIds.Contains(Category.Id)
 			|| Category.DisplayName.IsEmpty() || !SourceIds.Contains(Category.SourceId)
+			|| !ReplacementResource
+			|| (ReplacementResource && ReplacementResource->Category != EMilStrategicResourceCategory::Personnel)
 			|| Category.PersonnelPerContributionUnit <= 0
 			|| !HasValidCapabilityContributions(Category.CapabilityContributions))
 		{
@@ -238,12 +242,16 @@ bool FMilStrategicUnitValuesPackage::Validate(const FMilWorldMapDocument& Map,
 	for (const FMilStrategicEquipmentSystemDefinition& System : EquipmentSystemDefinitions)
 	{
 		const FMilStrategicResourceDefinition* Resource = Logistics.FindResource(System.ReplacementResourceId);
+		const FMilStrategicResourceDefinition* RepairResource = Logistics.FindResource(System.RepairResourceId);
 		if (!HasStableUnitValuesId(System.Id) || CategoryIds.Contains(System.Id)
 			|| EquipmentCategoryIds.Contains(System.Id) || EquipmentSystemIds.Contains(System.Id)
 			|| !EquipmentCategoryIds.Contains(System.CategoryId) || System.DisplayName.IsEmpty()
 			|| System.VariantName.IsEmpty() || !Resource
 			|| (Resource && Resource->Category != EMilStrategicResourceCategory::Equipment)
-			|| System.CrewRequired <= 0 || !SourceIds.Contains(System.SourceId)
+			|| !RepairResource
+			|| (RepairResource && RepairResource->Category != EMilStrategicResourceCategory::SpareParts)
+			|| System.CrewRequired <= 0 || System.RepairPartsPerSystem <= 0
+			|| !SourceIds.Contains(System.SourceId)
 			|| !HasValidCapabilityContributions(System.CapabilityContributions))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Ausruestungsvariante: %s"),

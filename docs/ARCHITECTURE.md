@@ -283,6 +283,12 @@ Referenz und betroffene Dimensionen datengetrieben fest. `DeriveReadiness` liefe
 acht Erklärfaktoren und dimensionsbezogene Modifikatoren transient; keine abgeleitete Bereitschaft wird als
 zweite Wahrheit gespeichert.
 
+WK6-M6: `MilStrategicUnitValueOperations.cpp` kapselt Personalersatz, Systemersatz und Reparatur als atomare
+Kopie-Commit-Vorgänge. Erst nach erfolgreichem Ressourcenverbrauch und erfolgreicher revisionierter
+Zustandsänderung ersetzt die Arbeitskopie die Session. `FMilStrategicUnitValueOperation` speichert eine stabile
+externe ID und lehnt Wiederholungen ab. Ersatz- und Reparaturressourcen sowie Reparaturmenge sind Teil der
+statischen Definition; der Kern enthält keine Systemsonderwerte.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

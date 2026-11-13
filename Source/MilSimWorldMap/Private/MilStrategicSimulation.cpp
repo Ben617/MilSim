@@ -1576,6 +1576,23 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				*Formation.Id.ToString()));
 		}
 	}
+	TSet<FName> OperationIds;
+	for (const FMilStrategicUnitValueOperation& Operation : UnitValueOperations)
+	{
+		const FMilStrategicFormation* Formation = FindFormation(Operation.FormationId);
+		const bool bDefinitionKnown = Operation.Type == EMilStrategicUnitValueOperationType::PersonnelIntegration
+			? UnitValues.FindPersonnelCategory(Operation.DefinitionId) != nullptr
+			: UnitValues.FindEquipmentSystem(Operation.DefinitionId) != nullptr;
+		if (Operation.Id.IsNone() || OperationIds.Contains(Operation.Id) || !Formation
+			|| !bDefinitionKnown || !Logistics.FindResource(Operation.ResourceId)
+			|| Operation.Quantity <= 0 || (Formation && Formation->ActorId != Operation.RequestingActorId)
+			|| Operation.ChangedAt.GetTicks() <= 0 || Operation.Reason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger atomarer Einheitenwertevorgang: %s"),
+				*Operation.Id.ToString()));
+		}
+		OperationIds.Add(Operation.Id);
+	}
 	return OutErrors.IsEmpty();
 }
 

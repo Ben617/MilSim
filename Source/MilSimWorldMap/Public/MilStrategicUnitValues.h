@@ -68,6 +68,7 @@ struct MILSIMWORLDMAP_API FMilStrategicPersonnelCategoryDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName Id;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString DisplayName;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ReplacementResourceId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 PersonnelPerContributionUnit = 100;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityContribution> CapabilityContributions;
 };
@@ -119,7 +120,9 @@ struct MILSIMWORLDMAP_API FMilStrategicEquipmentSystemDefinition
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FString VariantName;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName TacticalDefinitionId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName ReplacementResourceId;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName RepairResourceId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 CrewRequired = 0;
+	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") int32 RepairPartsPerSystem = 1;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") EMilStrategicDataQuality DataQuality = EMilStrategicDataQuality::Fictional;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") FName SourceId;
 	UPROPERTY(EditAnywhere, Category = "MilSim|WorldMap") TArray<FMilStrategicCapabilityContribution> CapabilityContributions;

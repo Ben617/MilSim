@@ -4256,6 +4256,140 @@ bool FMilWorldMapReadinessDerivationTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapAtomicUnitValueOperationsTest,
+	"MilSim.WorldMap.WK6.AtomicUnitValueOperations",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapAtomicUnitValueOperationsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	const FName ActorId(TEXT("actor:exercise:blue"));
+	const FName FormationId(TEXT("formation:exercise:blue:111-battalion"));
+	const FName StockpileId(TEXT("stockpile:exercise:blue:central"));
+	const FMilStrategicActorState* Blue = Session.FindActorState(ActorId);
+	if (!Blue)
+	{
+		AddError(TEXT("Blauer Akteur fehlt"));
+		return true;
+	}
+	TestTrue(TEXT("gelieferter Personalersatz erreicht den Verband"), Session.TransferResource(
+		Forces, Logistics, ActorId, Blue->ControlMode, EMilStrategicResourceContainerType::Stockpile,
+		StockpileId, EMilStrategicResourceContainerType::Formation, FormationId,
+		TEXT("resource:personnel"), 10, TEXT("Fiktive M6-Lieferung"), &Error));
+	TestTrue(TEXT("gelieferter Systemersatz erreicht den Verband"), Session.TransferResource(
+		Forces, Logistics, ActorId, Blue->ControlMode, EMilStrategicResourceContainerType::Stockpile,
+		StockpileId, EMilStrategicResourceContainerType::Formation, FormationId,
+		TEXT("resource:equipment:general"), 2, TEXT("Fiktive M6-Lieferung"), &Error));
+
+	const int64 PersonnelBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, FormationId, TEXT("resource:personnel"));
+	TestTrue(FString::Printf(TEXT("Personalersatz wird atomar eingegliedert: %s"), *Error),
+		Session.IntegratePersonnelReplacement(Forces, Logistics, UnitValues,
+			TEXT("unit-operation:test:personnel-1"), ActorId, Blue->ControlMode, FormationId,
+			TEXT("personnel-category:combat"), 5, 1, TEXT("Fiktive Eingliederung"), &Error));
+	const FMilStrategicPersonnelCategoryState* Personnel = Session.FindPersonnelCategoryState(
+		FormationId, TEXT("personnel-category:combat"));
+	TestTrue(TEXT("Ressource und Personalzustand aendern sich gemeinsam"), Personnel
+		&& Personnel->Assigned == 465 && Personnel->Deployable == 425
+		&& Personnel->ReplacementPending == 35 && Personnel->Revision == 2
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			FormationId, TEXT("resource:personnel")) == PersonnelBefore - 5);
+
+	const int64 EquipmentBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, FormationId, TEXT("resource:equipment:general"));
+	TestTrue(FString::Printf(TEXT("Systemersatz wird atomar eingegliedert: %s"), *Error),
+		Session.IntegrateEquipmentReplacement(Forces, Logistics, UnitValues,
+			TEXT("unit-operation:test:equipment-1"), ActorId, Blue->ControlMode, FormationId,
+			TEXT("equipment-system:exercise:blue-tank-a"), 1, 1,
+			TEXT("Fiktive Systemeingliederung"), &Error));
+	const FMilStrategicEquipmentSystemState* Equipment = Session.FindEquipmentSystemState(
+		FormationId, TEXT("equipment-system:exercise:blue-tank-a"));
+	TestTrue(TEXT("Ressource und Systembestand aendern sich gemeinsam"), Equipment
+		&& Equipment->Present == 43 && Equipment->Operational == 37
+		&& Equipment->ReplacementPending == 1 && Equipment->Revision == 2
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			FormationId, TEXT("resource:equipment:general")) == EquipmentBefore - 1);
+
+	const int64 PartsBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, FormationId, TEXT("resource:spare-parts"));
+	TestTrue(FString::Printf(TEXT("Reparatur verbraucht definierte Ersatzteile atomar: %s"), *Error),
+		Session.RepairEquipmentSystems(Forces, Logistics, UnitValues,
+			TEXT("unit-operation:test:repair-1"), ActorId, Blue->ControlMode, FormationId,
+			TEXT("equipment-system:exercise:blue-tank-a"), 1, 2,
+			TEXT("Fiktive Reparatur"), &Error));
+	Equipment = Session.FindEquipmentSystemState(FormationId,
+		TEXT("equipment-system:exercise:blue-tank-a"));
+	TestTrue(TEXT("repariertes System wechselt aus Schaden in operativ"), Equipment
+		&& Equipment->Operational == 38 && Equipment->Damaged == 1 && Equipment->Revision == 3
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			FormationId, TEXT("resource:spare-parts")) == PartsBefore - 120);
+
+	const int64 PartsAfter = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, FormationId, TEXT("resource:spare-parts"));
+	const int32 EquipmentRevisionAfter = Equipment ? Equipment->Revision : 0;
+	TestFalse(TEXT("unmoegliche Reparatur wird vollstaendig verworfen"),
+		Session.RepairEquipmentSystems(Forces, Logistics, UnitValues,
+			TEXT("unit-operation:test:repair-invalid"), ActorId, Blue->ControlMode, FormationId,
+			TEXT("equipment-system:exercise:blue-tank-a"), 99, EquipmentRevisionAfter,
+			TEXT("Ungueltiger Reparaturversuch"), &Error));
+	TestTrue(TEXT("Fehlschlag veraendert weder Ressource noch Revision"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			FormationId, TEXT("resource:spare-parts")) == PartsAfter
+		&& Session.FindEquipmentSystemState(FormationId,
+			TEXT("equipment-system:exercise:blue-tank-a"))->Revision == EquipmentRevisionAfter);
+	TestFalse(TEXT("doppelte externe Vorgangs-ID wird idempotent abgewiesen"),
+		Session.RepairEquipmentSystems(Forces, Logistics, UnitValues,
+			TEXT("unit-operation:test:repair-1"), ActorId, Blue->ControlMode, FormationId,
+			TEXT("equipment-system:exercise:blue-tank-a"), 1, EquipmentRevisionAfter,
+			TEXT("Doppelte Wiederholung"), &Error));
+	TestEqual(TEXT("nur drei erfolgreiche atomare Vorgaenge werden protokolliert"),
+		Session.UnitValueOperations.Num(), 3);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M6-Zustand ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Errors));
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M6-Zustand wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M6-Zustand besteht strengen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, UnitValues, RoundTrip, &Error));
+	TestEqual(TEXT("atomare Vorgangshistorie bleibt erhalten"), RoundTrip.UnitValueOperations.Num(), 3);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

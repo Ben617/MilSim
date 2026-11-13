@@ -353,6 +353,12 @@ werden ausgelassen und als unvollständig ausgewiesen. Der Gesamtwert und die an
 transient. Build und 5/5 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M6 – Logistik-
 und Verlustkopplung.
 
+**WK6-M6 abgeschlossen 2026-11-13 – Logistik- und Verlustkopplung:** Gelieferter Personal- und Systemersatz
+sowie Reparaturen koppeln WK5-Ressourcen atomar an revisionierte WK6-Zustände. Fehlschläge lassen Inventar,
+Formation und Historie unverändert; doppelte Vorgangs-IDs werden abgewiesen. Ressourcen und Reparaturmengen sind
+datengetrieben. Build und 6/6 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M7 –
+Einheitenwerte-Oberfläche und Vergleich.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

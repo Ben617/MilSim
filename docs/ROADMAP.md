@@ -338,6 +338,11 @@ Grundwerte sind revisioniert; vier weitere Faktoren werden aus Personal, Systeme
 abgeleitet. Datengetriebene Dimensionszuordnung verhindert unpassende Engpasswirkungen, Teilwerte bleiben als
 unvollständig markiert. Als Nächstes folgt WK6-M6 „Logistik- und Verlustkopplung“.
 
+**Umsetzung 2026-11-13:** WK6-M6 „Logistik- und Verlustkopplung“ ist abgeschlossen. Personal- und
+Systemeingliederung sowie Reparatur buchen Ressourcen und revisionierten Zustand atomar. Fehlschläge rollen über
+die Arbeitskopie vollständig zurück, externe Vorgangs-IDs verhindern Doppelanwendung. Als Nächstes folgt WK6-M7
+„Einheitenwerte-Oberfläche und Vergleich“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

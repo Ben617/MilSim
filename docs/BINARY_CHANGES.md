@@ -63,6 +63,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Paketrevision M5, `MilStrategicReadiness.cpp`, Sessionstrukturen und M5-Test gemeinsam
   übernehmen. Abgeleitete Bereitschaft nicht persistieren. Keine `.uasset`- oder `.umap`-Datei auswählen.
 
+## 2026-11-13 – WK6-M6, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** atomare Einheitenwertevorgänge, Ressourcenbindungen, Tests und Dokumentation wurden nur in
+  C++/JSON/Markdown ergänzt.
+- **Merge-Hinweis:** Paketrevision M6, Operationsdatei, Sessionhistorie und M6-Test gemeinsam übernehmen. Keine
+  `.uasset`- oder `.umap`-Datei auswählen.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.
