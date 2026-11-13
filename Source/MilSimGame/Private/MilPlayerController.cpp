@@ -47,6 +47,7 @@
 #include "MilOrganizationSubsystem.h"
 #include "MilSimLog.h"
 #include "MilHUD.h"
+#include "Misc/ScopeExit.h"
 #include "MilMinimapSubsystem.h"
 #include "MilSituationMap.h"
 
@@ -1013,6 +1014,23 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 void AMilPlayerController::UpdateContextPreview()
 {
 	ContextPreview.Reset();
+	// Kapitel BR: Ueber einer Bruecke stehen Art, Traglast und Zustand am Mauszeiger - auch ohne Auswahl
+	FString BridgeHint;
+	if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && (Engineering->HasBridges(false) || Engineering->HasBridges(true)))
+	{
+		FHitResult Hit;
+		if (GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+		{
+			BridgeHint = Engineering->DescribeBridgeAt(Hit.ImpactPoint);
+		}
+	}
+	ON_SCOPE_EXIT
+	{
+		if (!BridgeHint.IsEmpty())
+		{
+			ContextPreview = ContextPreview.IsEmpty() ? BridgeHint : ContextPreview + TEXT("  |  ") + BridgeHint;
+		}
+	};
 	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
 	if (SelectionComponent->IsSelectionEmpty())
 	{
@@ -1873,6 +1891,14 @@ FString AMilPlayerController::GetArmedText() const
 	if (ArmedCommand == MilSimTags::Command_Extinguish)
 	{
 		return TEXT("Loeschen");
+	}
+	if (ArmedCommand == MilSimTags::Command_DemolishBridge)
+	{
+		return TEXT("Bruecke sprengen");
+	}
+	if (ArmedCommand == MilSimTags::Command_RepairBridge)
+	{
+		return TEXT("Bruecke instand setzen");
 	}
 	if (ArmedCommand == MilSimTags::Command_ClearLane)
 	{

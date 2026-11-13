@@ -568,6 +568,19 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Loeschen %s %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"), *ExtinguishReason);
 			continue;
 		}
+		// Kapitel BR: Bruecke sprengen bzw. instand setzen
+		if (Pending.Request.CommandType == MilSimTags::Command_DemolishBridge || Pending.Request.CommandType == MilSimTags::Command_RepairBridge)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			const bool bDemolish = Pending.Request.CommandType == MilSimTags::Command_DemolishBridge;
+			FString BridgeReason;
+			const int32 Bridge = !Engineering ? INDEX_NONE : bDemolish
+				? Engineering->StartDemolishBridge(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &BridgeReason)
+				: Engineering->StartRepairBridge(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction, &BridgeReason);
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s %s %s"), *Pending.Id.ToString(), bDemolish ? TEXT("Bruecke sprengen") : TEXT("Bruecke instand setzen"),
+				Bridge != INDEX_NONE ? TEXT("begonnen") : TEXT("nicht moeglich"), *BridgeReason);
+			continue;
+		}
 		// Minen verlegen (Z-M5): Ausrichtung aus der Vorschau, sonst vom Schwerpunkt zum Ziel
 		if (Pending.Request.CommandType == MilSimTags::Command_LayMines)
 		{
@@ -2487,6 +2500,21 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 			&& Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, UMilEngineeringSubsystem::FireFightingAbilities()); }))
 		{
 			OutCommands.AddTag(MilSimTags::Command_Extinguish);
+		}
+		// Kapitel BR: Sprengen (Sprengausbildung, eine intakte Bruecke gibt es), Instandsetzen (Pioniere, eine gesprengte)
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			FGameplayTagContainer Blasting = Demolition;
+			Blasting.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Breaching"), false));
+			if (Engineering->HasBridges(false) && Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, Blasting); }))
+			{
+				OutCommands.AddTag(MilSimTags::Command_DemolishBridge);
+			}
+			if (Engineering->HasBridges(true)
+				&& Acting.ContainsByPredicate([&](FMilUnitId U) { return UnitSubsystem->HasAnyAbility(U, UMilEngineeringSubsystem::FireFightingAbilities()); }))
+			{
+				OutCommands.AddTag(MilSimTags::Command_RepairBridge);
+			}
 		}
 	}
 	if (LogisticsSubsystem->HasSupplyVehicles(Units, Vehicles))

@@ -70,4 +70,48 @@ Landschaft → Stadtgenerierung → Brücken).
 - Der Test wählt nur Strecken, die die Grobplanung verbinden kann, und keine Endpunkte im Sumpf.
 - Ergebnis: Infanterie 0,8 m, Fahrzeuge 0 m in Gebäuden, beide am Ziel.
 
-**Offen:** BR-M3 (Modelle je Art, eingestürzt) und BR-M4 (Sprengen, Instandsetzen, Hinweis Traglast).
+**BR-M3 Modelle umgesetzt**
+- `Scripts/Blender/build_structures.py --bridges` baut alle Brückenarten und ihren eingestürzten Zustand und rendert
+  eine Tafel (`Saved/Blender/Bruecken_*.png`). Konvention wie bisher: z = 0 ist die Fahrbahn, Querung entlang X,
+  Pfeiler bei ±1/3 der Länge (drei Felder), 9 m tief (das Gelände verdeckt, was im Boden steckt).
+  - Feldwegbrücke: Bohlenbelag auf Rundholzträgern, Pfahljoche mit Kreuzstreben, Radabweiser, Holzgeländer,
+    Widerlager aus Bruchstein.
+  - Straßenbrücke und lange Straßenbrücke: Betonplatte auf Längsträgern, Kappen mit Gehweg, Stahlgeländer, Wandpfeiler
+    mit runden Köpfen, Widerlager mit Flügelwänden; die lange mit Leuchten.
+  - Strombrücke: drei Stahlfachwerkfelder (Streben, Pfosten, Querriegel, Windverband) auf Strompfeilern mit Vorköpfen.
+  - Eingestürzt (`collapsed`): Das Mittelfeld wird herausgeschnitten (`Prop.cut_middle`, Farben wandern als
+    Flächenwert mit), die Bruchenden hängen schräg ins Wasser, Bewehrung ragt heraus, Trümmer auf der Sohle.
+- `structures.csv` hat je Art eine Zeile `<Definition>_Destroyed`; `import_structure_models.py` trägt sie unter
+  diesem Schlüssel in `DA_StructureModels` ein. `AMilStructureActor::FindModel(Suffix)` findet sie;
+  `SetDestroyedVisual` zeigt das Modell statt des dunklen Quaders, Schadensstufen ändern es danach nicht mehr.
+
+**BR-M4 Logik umgesetzt** (`UMilEngineeringSubsystem`)
+- **Sprengen** (`StartDemolishBridge`, Befehl `MilSim.Command.DemolishBridge`): Soldaten mit Sprengausbildung
+  (Demolition oder Breaching) zu Fuß gehen an das nähere Brückenende. Je angefangene 24 m Länge eine Ladung
+  (`DemolitionCharges`, höchstens 6), je Ladung 20 Soldatensekunden; Sprengmittel aus der eigenen Sprengladung,
+  sonst 10 kg aus Laderaum oder Depot. Danach Rückzug 40 m hinter das Brückenende und 10 s Zünder.
+- **Einsturz** (`CollapseBridge`): Soldaten und Landfahrzeuge auf dem Grundriss ohne die Auflager (je 4 m) stürzen
+  ab bzw. sind zerstört, dann `DestroyStructure`. Dort sperrt `AMilStructureActor::SetGapBlocked` bei jeder
+  zerstörten Brücke die Lücke im Navmesh (Null-Bereich).
+- **Instandsetzen** (`StartRepairBridge`, Befehl `MilSim.Command.RepairBridge`): Pioniere (Fortify/Obstacle/Breaching,
+  wie beim Löschen) arbeiten am Brückenende: 40 Soldatensekunden je Meter (Pioniere mit Fortify zählen 2,5-fach) und
+  1 Baumaterial je Meter, anteilig aus Laderaum/Depot. Der Fortschritt erscheint als Baustelle. Neue Arbeiter lösen
+  die alten ab, der Fortschritt bleibt. Fertig: `RestoreStructure` (Lebenspunkte voll, Darstellung, Navmesh).
+- **Neuplanung** (`UMilVehicleMovementSubsystem::ReplanAroundBridge`): Nach `OnStructureDestroyed` prüft die Bewegung
+  bis zu 10 s lang einmal je Sekunde, welche Landfahrzeuge mit ihrem restlichen Weg über die Brücke fahren würden,
+  und plant sie neu (andere tragfähige Querung oder um das Wasser herum).
+- **Hinweis am Mauszeiger** (`DescribeBridgeAt`): Art, Länge, Traglast und Zustand, auch ohne Auswahl.
+- **Befehlsleiste:** Sprengen erscheint, wenn eine intakte Brücke existiert und Sprengausbildung in der Auswahl ist;
+  Instandsetzen, wenn eine gesprengte existiert und Pioniere ausgewählt sind.
+- **Spielstand:** Gesprengte Brücken werden beim Laden eingestürzt gezeigt und gesperrt.
+- **Test** `MilSim.Game.Integration.BridgeDemolition`: zwei Brücken über einen Wasserstreifen. Die Pioniergruppe
+  sprengt A (Zünder läuft vorher), ein Trupp und ein Fahrzeug darauf stürzen ab, die Pioniere bleiben unverletzt,
+  Sprengmittel ist verbraucht. Ein Fahrzeug mit Weg über A plant über B um. Danach setzt die Gruppe A mit 24
+  Baumaterial aus ihrem Lkw instand; die Brücke trägt wieder.
+
+**Einschränkungen**
+- Laufende Sprengungen und Instandsetzungen werden nicht gespeichert.
+- Die Gegner-KI sprengt keine Brücken (nur Sperren).
+- Eine Brücke, die über Schaden zerstört wird (`DestroyStructure` ohne Sprengung), stürzt ohne Opfer auf der Fahrbahn
+  ein; Darstellung, Navmesh-Sperre und Neuplanung sind dieselben wie bei der Sprengung.
+- Sichttest der Modelle im Spiel offen (nur Blender-Vorschau geprüft).

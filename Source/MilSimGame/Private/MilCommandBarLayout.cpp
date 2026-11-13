@@ -105,6 +105,8 @@ namespace MilSim::CommandBar
 			Add(MilSimTags::Command_ClearLane, TEXT("Gasse raeumen"), G::Engineering, A::Arm);
 			Add(MilSimTags::Command_Defuse, TEXT("Entschaerfen"), G::Engineering, A::Arm);
 			Add(MilSimTags::Command_Extinguish, TEXT("Loeschen"), G::Engineering, A::Arm);
+			Add(MilSimTags::Command_DemolishBridge, TEXT("Bruecke sprengen"), G::Engineering, A::Arm);
+			Add(MilSimTags::Command_RepairBridge, TEXT("Bruecke instand setzen"), G::Engineering, A::Arm);
 			Add(MilSimTags::Command_LayBridge, TEXT("Bruecke legen"), G::Engineering, A::Arm);
 			Add(MilSimTags::Command_RecoverBridge, TEXT("Bruecke aufnehmen"), G::Engineering, A::Submit);
 			// ---- Speziell: Logistik

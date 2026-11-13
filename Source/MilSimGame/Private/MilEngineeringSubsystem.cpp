@@ -140,6 +140,8 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 		UpdateBuildingOccupants();
 		UpdateFires();
 		UpdateExtinguish();	// KA-M10
+		UpdateDemolitions();	// Kapitel BR
+		UpdateBridgeRepairs();
 		UpdateClearing();
 		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
@@ -564,6 +566,427 @@ const FGameplayTagContainer& UMilEngineeringSubsystem::FireFightingAbilities()
 	return Abilities;
 }
 
+// ================================================================== Kapitel BR: Bruecken sprengen und instand setzen
+
+int32 UMilEngineeringSubsystem::FindBridgeAt(const FVector& Location, float Range, bool bDestroyed) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		const FMilStructureState& S = Structures[s];
+		if (!IsBridge(S.Definition) || S.bDestroyed != bDestroyed || S.BuildProgress < 1.f
+			|| !MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Location, Range))
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(S.Location, Location);
+		if (Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Best = s;
+		}
+	}
+	return Best;
+}
+
+bool UMilEngineeringSubsystem::HasBridges(bool bDestroyed) const
+{
+	return Structures.ContainsByPredicate([bDestroyed](const FMilStructureState& S) { return IsBridge(S.Definition) && S.bDestroyed == bDestroyed && S.BuildProgress >= 1.f; });
+}
+
+int32 UMilEngineeringSubsystem::DemolitionCharges(const UMilStructureDefinition& Definition)
+{
+	return FMath::Clamp(FMath::CeilToInt(Definition.HalfExtent.X * 2.f / 2400.f), 1, 6);
+}
+
+FVector UMilEngineeringSubsystem::BridgeEndToward(const FMilStructureState& Bridge, const FVector& From) const
+{
+	const FVector Axis = FRotator(0.f, Bridge.Yaw, 0.f).Vector();
+	const float Along = FMath::Max(Bridge.Definition->HalfExtent.X - 200.f, 0.f);
+	const FVector EndA = Bridge.Location - Axis * Along;
+	const FVector EndB = Bridge.Location + Axis * Along;
+	return FVector::DistSquared2D(EndA, From) <= FVector::DistSquared2D(EndB, From) ? EndA : EndB;
+}
+
+void UMilEngineeringSubsystem::MoveUnitsTo(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction)
+{
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
+		Move.Units = TArray<FMilUnitId>(Units.GetData(), Units.Num());
+		Move.TargetLocation = Target;
+		Commands->SubmitRequest(Move);
+	}
+}
+
+int32 UMilEngineeringSubsystem::StartDemolishBridge(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Bruecke sprengen: %s"), Reason); return INDEX_NONE; };
+	const int32 s = FindBridgeAt(Location, 3000.f, false);
+	if (s == INDEX_NONE)
+	{
+		return Fail(TEXT("keine intakte Bruecke am Ziel"));
+	}
+	if (DemolishTasks.ContainsByPredicate([s](const FDemolishTask& T) { return T.Structure == s; }))
+	{
+		return Fail(TEXT("die Bruecke wird schon gesprengt"));
+	}
+	FGameplayTagContainer Demolition;
+	Demolition.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Demolition"), false));
+	Demolition.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Breaching"), false));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Workers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i) && UnitSubsystem->HasAnyAbility(Unit, Demolition))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	if (Workers.IsEmpty())
+	{
+		return Fail(TEXT("keine Soldaten mit Sprengausbildung zu Fuss"));
+	}
+	const FMilStructureState& Bridge = Structures[s];
+	FVector Centroid = Bridge.Location;
+	Store.ComputeCentroid(Workers, Centroid);
+	FDemolishTask& Task = DemolishTasks.AddDefaulted_GetRef();
+	Task.Structure = s;
+	Task.Workers = Workers;
+	Task.Faction = Faction;
+	Task.Charges = DemolitionCharges(*Bridge.Definition);
+	Task.WorkPoint = BridgeEndToward(Bridge, Centroid);
+	// Rueckzug: auf der eigenen Seite, DemolishRetreatCm hinter dem Brueckenende
+	const FVector Outward = (Task.WorkPoint - Bridge.Location).GetSafeNormal2D();
+	Task.Retreat = Task.WorkPoint + Outward * DemolishRetreatCm;
+	MoveUnitsTo(Workers, Task.WorkPoint, Faction);
+	UE_LOG(LogMilSim, Log, TEXT("Bruecke sprengen: %d Soldaten an %s (%d), %d Ladungen"), Workers.Num(),
+		*Bridge.Definition->DisplayName.ToString(), s, Task.Charges);
+	return s;
+}
+
+void UMilEngineeringSubsystem::UpdateDemolitions()
+{
+	if (DemolishTasks.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FGameplayTag Explosives = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Explosives"), false);
+	for (int32 t = DemolishTasks.Num() - 1; t >= 0; --t)
+	{
+		FDemolishTask& Task = DemolishTasks[t];
+		if (!Structures.IsValidIndex(Task.Structure) || Structures[Task.Structure].bDestroyed)
+		{
+			DemolishTasks.RemoveAt(t);
+			continue;
+		}
+		// Zuender laeuft: nichts haelt die Sprengung mehr auf
+		if (Task.Fuse >= 0.f)
+		{
+			Task.Fuse -= UpdateSeconds;
+			if (Task.Fuse <= 0.f)
+			{
+				const int32 Structure = Task.Structure;
+				DemolishTasks.RemoveAt(t);
+				UE_LOG(LogMilSim, Log, TEXT("Bruecke %d gesprengt"), Structure);
+				CollapseBridge(Structure);
+			}
+			continue;
+		}
+		Task.Workers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		int32 OnSite = 0;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const FMilUnitTransform* T = Store.FindTransform(Unit);
+			OnSite += T && FVector::DistSquared2D(T->Location, Task.WorkPoint) <= FMath::Square(BridgeWorkRange) ? 1 : 0;
+		}
+		if (Task.Workers.IsEmpty() || OnSite == 0)
+		{
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.Workers.IsEmpty() || Task.IdleSeconds > BridgeTaskAbandonSeconds)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Bruecke sprengen %d aufgegeben (%s)"), Task.Structure,
+					Task.Workers.IsEmpty() ? TEXT("keine Soldaten mehr") : TEXT("nicht angekommen"));
+				DemolishTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		// Wartezeit zuruecksetzen, solange es vorangeht (nicht, waehrend Sprengmittel fehlen: dann steht Work genau
+		// auf den angebrachten Ladungen)
+		if (Task.Work > Task.ChargesPlaced * DemolishSecondsPerCharge + 0.01f)
+		{
+			Task.IdleSeconds = 0.f;
+		}
+		Task.Work += OnSite * UpdateSeconds;
+		// Je volle DemolishSecondsPerCharge eine Ladung - Sprengmittel erst beim Anbringen
+		bool bRemoved = false;
+		while (Task.ChargesPlaced < Task.Charges && Task.Work >= (Task.ChargesPlaced + 1) * DemolishSecondsPerCharge)
+		{
+			bool bTaken = false;
+			for (const FMilUnitId Unit : Task.Workers)
+			{
+				FMilUnitSecondary* Secondary = Store.FindSecondaryMutable(Unit);
+				if (Secondary && Secondary->Weapon && Secondary->Weapon->Secondary.Effect == EMilSecondaryEffect::Demolition && Secondary->Ammo > 0)
+				{
+					--Secondary->Ammo;
+					bTaken = true;
+					break;
+				}
+			}
+			if (!bTaken)
+			{
+				bTaken = TakeSupply(Task.WorkPoint, Task.Faction, Explosives, DemolishExplosivesPerCharge) >= DemolishExplosivesPerCharge - 0.01f;
+			}
+			if (!bTaken)
+			{
+				Task.Work = Task.ChargesPlaced * DemolishSecondsPerCharge;	// wartet auf Sprengmittel
+				Task.IdleSeconds += UpdateSeconds;
+				if (Task.IdleSeconds > BridgeTaskAbandonSeconds)
+				{
+					UE_LOG(LogMilSim, Log, TEXT("Bruecke sprengen %d aufgegeben (keine Sprengmittel)"), Task.Structure);
+					DemolishTasks.RemoveAt(t);
+					bRemoved = true;
+				}
+				break;
+			}
+			++Task.ChargesPlaced;
+			UE_LOG(LogMilSim, Log, TEXT("Bruecke %d: Ladung %d/%d angebracht"), Task.Structure, Task.ChargesPlaced, Task.Charges);
+		}
+		if (!bRemoved && Task.ChargesPlaced >= Task.Charges)
+		{
+			Task.Fuse = DemolishFuseSeconds;
+			MoveUnitsTo(Task.Workers, Task.Retreat, Task.Faction);
+			UE_LOG(LogMilSim, Log, TEXT("Bruecke %d: Ladungen angebracht, Zuender laeuft (%.0f s)"), Task.Structure, DemolishFuseSeconds);
+		}
+	}
+}
+
+void UMilEngineeringSubsystem::CollapseBridge(int32 s)
+{
+	if (!Structures.IsValidIndex(s) || Structures[s].bDestroyed || !IsBridge(Structures[s].Definition))
+	{
+		return;
+	}
+	const FMilStructureState& Bridge = Structures[s];
+	// Wer auf dem Grundriss ohne die Auflager steht, stuerzt ab
+	const FVector2D Gap(FMath::Max(Bridge.Definition->HalfExtent.X - 400.f, 100.f), Bridge.Definition->HalfExtent.Y);
+	int32 Fallen = 0, Wrecked = 0;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Victims;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		if (MilSim::Health::CanAct(Store.GetHealth()[i]) && !CrewSubsystem->IsInVehicle(i)
+			&& MilSim::Structure::Contains(Bridge.Location, Bridge.Yaw, Gap, Store.GetTransforms()[i].Location))
+		{
+			Victims.Add(Store.GetIdentities()[i].Id);
+		}
+	}
+	for (const FMilUnitId Victim : Victims)
+	{
+		if (const int32 i = Store.IndexOf(Victim); i != INDEX_NONE)
+		{
+			UnitSubsystem->ApplyDamage(Victim, Store.GetHealth()[i].MaxHealth * 2.f);
+			++Fallen;
+		}
+	}
+	UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	if (Vehicles && Combat)
+	{
+		const FMilVehicleStore& VStore = Vehicles->GetStore();
+		for (int32 v = 0; v < VStore.Num(); ++v)
+		{
+			const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+			if (VStore.GetStates()[v].bDestroyed || !Definition || Definition->Category != EMilVehicleCategory::Land
+				|| !MilSim::Structure::Contains(Bridge.Location, Bridge.Yaw, Gap, VStore.GetTransforms()[v].Location))
+			{
+				continue;
+			}
+			Combat->ApplyVehicleHit(v, 1.0e6f, 1.0e6f, FGameplayTag(), FGameplayTag::RequestGameplayTag(TEXT("MilSim.WeaponClass.Explosive"), false));
+			++Wrecked;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Bruecke %s eingestuerzt: %d Soldaten abgestuerzt, %d Fahrzeuge zerstoert"),
+		*Bridge.Definition->DisplayName.ToString(), Fallen, Wrecked);
+	BridgeRepairTasks.RemoveAll([s](const FBridgeRepairTask& T) { return T.Structure == s; });
+	DestroyStructure(s);	// sperrt auch die Luecke im Navmesh
+}
+
+void UMilEngineeringSubsystem::RestoreStructure(int32 s)
+{
+	if (!Structures.IsValidIndex(s) || !Structures[s].bDestroyed || !Structures[s].Definition)
+	{
+		return;
+	}
+	FMilStructureState& Structure = Structures[s];
+	Structure.bDestroyed = false;
+	Structure.Health = Structure.Definition->MaxHealth;
+	Structure.DamageStage = 0;
+	Structure.BuildProgress = 1.f;
+	if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structure.Actor.Get()))
+	{
+		Actor->SetGapBlocked(false);
+		Actor->SetRestoredVisual();
+		Actor->SetObstacleActive(true);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s instand gesetzt"), *Structure.Definition->DisplayName.ToString(), *Structure.Location.ToCompactString());
+	OnStructureRestored.Broadcast(s);
+}
+
+int32 UMilEngineeringSubsystem::StartRepairBridge(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Bruecke instand setzen: %s"), Reason); return INDEX_NONE; };
+	const int32 s = FindBridgeAt(Location, 3000.f, true);
+	if (s == INDEX_NONE)
+	{
+		return Fail(TEXT("keine gesprengte Bruecke am Ziel"));
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Workers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i) && UnitSubsystem->HasAnyAbility(Unit, FireFightingAbilities()))
+		{
+			Workers.Add(Unit);
+		}
+	}
+	if (Workers.IsEmpty())
+	{
+		return Fail(TEXT("keine Pioniere zu Fuss"));
+	}
+	FVector Centroid = Structures[s].Location;
+	Store.ComputeCentroid(Workers, Centroid);
+	FBridgeRepairTask* Task = BridgeRepairTasks.FindByPredicate([s](const FBridgeRepairTask& T) { return T.Structure == s; });
+	if (!Task)
+	{
+		Task = &BridgeRepairTasks.AddDefaulted_GetRef();
+		Task->Structure = s;
+	}
+	Task->Workers = Workers;	// neue Arbeiter loesen die alten ab, der Fortschritt bleibt
+	Task->Faction = Faction;
+	Task->WorkPoint = BridgeEndToward(Structures[s], Centroid);
+	Task->IdleSeconds = 0.f;
+	MoveUnitsTo(Workers, Task->WorkPoint, Faction);
+	UE_LOG(LogMilSim, Log, TEXT("Bruecke instand setzen: %d Pioniere an %s (%d), %.0f %% erledigt"), Workers.Num(),
+		*Structures[s].Definition->DisplayName.ToString(), s, Task->Progress * 100.f);
+	return s;
+}
+
+void UMilEngineeringSubsystem::UpdateBridgeRepairs()
+{
+	if (BridgeRepairTasks.IsEmpty())
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	FGameplayTagContainer Fortify;
+	Fortify.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
+	const FGameplayTag Material = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"), false);
+	for (int32 t = BridgeRepairTasks.Num() - 1; t >= 0; --t)
+	{
+		FBridgeRepairTask& Task = BridgeRepairTasks[t];
+		if (!Structures.IsValidIndex(Task.Structure) || !Structures[Task.Structure].bDestroyed || !Structures[Task.Structure].Definition)
+		{
+			BridgeRepairTasks.RemoveAt(t);
+			continue;
+		}
+		const FMilStructureState& Bridge = Structures[Task.Structure];
+		Task.Workers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		float Rate = 0.f;
+		int32 OnSite = 0;
+		for (const FMilUnitId Unit : Task.Workers)
+		{
+			const FMilUnitTransform* T = Store.FindTransform(Unit);
+			if (T && FVector::DistSquared2D(T->Location, Task.WorkPoint) <= FMath::Square(BridgeWorkRange))
+			{
+				Rate += UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f;
+				++OnSite;
+			}
+		}
+		Task.WorkersOnSite = OnSite;
+		if (Rate <= 0.f)
+		{
+			Task.bMaterialShort = false;
+			Task.IdleSeconds += UpdateSeconds;
+			if (Task.IdleSeconds > BridgeTaskAbandonSeconds)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Bruecke instand setzen %d unterbrochen (%.0f %%, keine Pioniere)"), Task.Structure, Task.Progress * 100.f);
+				BridgeRepairTasks.RemoveAt(t);
+			}
+			continue;
+		}
+		Task.IdleSeconds = 0.f;
+		const float Meters = Bridge.Definition->HalfExtent.X * 2.f / 100.f;
+		float Progress = Rate * UpdateSeconds / FMath::Max(Meters * BridgeRepairSecondsPerMeter, 1.f);
+		// Baumaterial anteilig (wie beim Bauen): bis zum neuen Stand muss Stand x Bedarf bezahlt sein
+		const float Total = Meters * BridgeRepairMaterialPerMeter;
+		const float Needed = FMath::Min(Task.Progress + Progress, 1.f) * Total - Task.MaterialPaid;
+		const float Paid = Needed > 0.f ? TakeSupply(Task.WorkPoint, Task.Faction, Material, Needed) : 0.f;
+		Task.MaterialPaid += Paid;
+		Task.bMaterialShort = Needed > 0.f && Paid < Needed - 0.001f;
+		if (Task.bMaterialShort)
+		{
+			Progress = FMath::Max(0.f, Task.MaterialPaid / FMath::Max(Total, 0.001f) - Task.Progress);
+		}
+		Task.Progress = FMath::Min(1.f, Task.Progress + Progress);
+		if (Task.Progress >= 1.f)
+		{
+			const int32 Structure = Task.Structure;
+			BridgeRepairTasks.RemoveAt(t);
+			RestoreStructure(Structure);
+		}
+	}
+}
+
+float UMilEngineeringSubsystem::GetDemolishProgress(int32 Structure) const
+{
+	const FDemolishTask* Task = DemolishTasks.FindByPredicate([Structure](const FDemolishTask& T) { return T.Structure == Structure; });
+	return !Task ? -1.f : Task->Fuse >= 0.f ? 1.f : static_cast<float>(Task->ChargesPlaced) / FMath::Max(Task->Charges, 1);
+}
+
+float UMilEngineeringSubsystem::GetBridgeRepairProgress(int32 Structure) const
+{
+	const FBridgeRepairTask* Task = BridgeRepairTasks.FindByPredicate([Structure](const FBridgeRepairTask& T) { return T.Structure == Structure; });
+	return Task ? Task->Progress : -1.f;
+}
+
+FString UMilEngineeringSubsystem::DescribeBridgeAt(const FVector& Location) const
+{
+	int32 s = FindBridgeAt(Location, 0.f, false);
+	if (s == INDEX_NONE)
+	{
+		s = FindBridgeAt(Location, 0.f, true);
+	}
+	if (s == INDEX_NONE)
+	{
+		return FString();
+	}
+	const FMilStructureState& Bridge = Structures[s];
+	FString State;
+	if (Bridge.bDestroyed)
+	{
+		const float Repair = GetBridgeRepairProgress(s);
+		State = Repair >= 0.f ? FString::Printf(TEXT("gesprengt, Instandsetzung %.0f %%"), Repair * 100.f) : FString(TEXT("gesprengt - nicht befahrbar"));
+	}
+	else
+	{
+		const float Demolish = GetDemolishProgress(s);
+		const float Health = Bridge.Definition->MaxHealth > 0.f ? Bridge.Health / Bridge.Definition->MaxHealth : 1.f;
+		State = Demolish >= 1.f ? FString(TEXT("Zuender laeuft!"))
+			: Demolish >= 0.f ? FString::Printf(TEXT("Sprengung wird vorbereitet (%.0f %%)"), Demolish * 100.f)
+			: Health < 0.99f ? FString::Printf(TEXT("beschaedigt (%.0f %%)"), Health * 100.f) : FString(TEXT("intakt"));
+	}
+	return FString::Printf(TEXT("%s: %.0f m, Traglast %.0f t, %s"), *Bridge.Definition->DisplayName.ToString(),
+		Bridge.Definition->HalfExtent.X * 2.f / 100.f, Bridge.Definition->BridgeLoadTons, *State);
+}
+
 bool UMilEngineeringSubsystem::IsExtinguishing(int32 Structure) const
 {
 	return ExtinguishTasks.ContainsByPredicate([Structure](const FExtinguishTask& T) { return T.Structure == Structure; });
@@ -758,6 +1181,10 @@ void UMilEngineeringSubsystem::DestroyStructure(int32 s)
 			if (Structure.Definition->Floors > 0)
 			{
 				Actor->SetRubble(); // Truemmer (H-M4): Infanterie passiert, Fahrzeuge gesperrt
+			}
+			if (IsBridge(Structure.Definition))
+			{
+				Actor->SetGapBlocked(true); // Kapitel BR: Luecke im Navmesh sperren (Sprengung wie Beschuss)
 			}
 		}
 		Structure.DamageStage = 3;
@@ -1138,6 +1565,27 @@ void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, co
 		Site.Height = Structure.Definition->GetTotalHeight();
 		Site.Progress = Structure.BuildProgress;
 		Site.Faction = Structure.Faction;
+		Site.DisplayName = Structure.Definition->DisplayName;
+		Site.Workers = Task.Workers.Num();
+		Site.WorkersOnSite = Task.WorkersOnSite;
+		Site.bMaterialShort = Task.bMaterialShort;
+		Site.IdleSeconds = Task.IdleSeconds;
+	}
+	// Kapitel BR: Instandsetzung einer Bruecke erscheint wie eine Baustelle
+	for (const FBridgeRepairTask& Task : BridgeRepairTasks)
+	{
+		if (!Structures.IsValidIndex(Task.Structure) || !Structures[Task.Structure].Definition
+			|| (Faction.IsValid() && Task.Faction != Faction))
+		{
+			continue;
+		}
+		const FMilStructureState& Structure = Structures[Task.Structure];
+		FMilBuildSite& Site = OutSites.AddDefaulted_GetRef();
+		Site.Structure = Task.Structure;
+		Site.Location = Structure.Location;
+		Site.Height = Structure.Definition->GetTotalHeight();
+		Site.Progress = Task.Progress;
+		Site.Faction = Task.Faction;
 		Site.DisplayName = Structure.Definition->DisplayName;
 		Site.Workers = Task.Workers.Num();
 		Site.WorkersOnSite = Task.WorkersOnSite;
@@ -4064,6 +4512,12 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 			if (State.StandingFloors >= 0)
 			{
 				Actor->SetStandingFloors(State.StandingFloors);
+			}
+			// Kapitel BR: gesprengte Bruecke - eingestuerzt zeigen, Luecke im Navmesh sperren
+			if (State.bDestroyed && IsBridge(State.Definition))
+			{
+				Actor->SetDestroyedVisual();
+				Actor->SetGapBlocked(true);
 			}
 		}
 	}

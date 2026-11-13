@@ -323,6 +323,44 @@ public:
 	int32 GetExtinguishWorkers(int32 Structure) const;
 	// Faehigkeiten, die zum Loeschen genuegen (Pionierausbildung; ein eigener Faehigkeitstag waere ein Editor-Schritt)
 	static const FGameplayTagContainer& FireFightingAbilities();
+
+	// ---- Kapitel BR (BR-M4): Bruecken sprengen und instand setzen
+	static bool IsBridge(const UMilStructureDefinition* Definition) { return Definition && Definition->BridgeLoadTons > 0.f && !Definition->bFord; }
+	// Bruecke, deren Grundriss (plus Range) den Ort enthaelt - die naechste; bDestroyed: gesprengte statt intakter
+	int32 FindBridgeAt(const FVector& Location, float Range, bool bDestroyed) const;
+	// Gibt es eine (intakte bzw. gesprengte) Bruecke? - Befehlsleiste
+	bool HasBridges(bool bDestroyed) const;
+	// Sprengen: Soldaten mit Sprengausbildung (zu Fuss) gehen an das naechste Brueckenende und bringen
+	// DemolitionCharges Ladungen an (je DemolishSecondsPerCharge Arbeit; Sprengmittel: eigene Sprengladung, sonst
+	// DemolishExplosivesPerCharge kg aus Laderaum/Depot). Danach ziehen sie sich zurueck, nach DemolishFuseSeconds
+	// stuerzt die Bruecke ein. Liefert die Bruecke (INDEX_NONE mit Grund).
+	int32 StartDemolishBridge(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	// Instandsetzen: Pioniere (zu Fuss) bauen eine gesprengte Bruecke wieder auf - BridgeRepairSecondsPerMeter Arbeit
+	// und BridgeRepairMaterialPerMeter Baumaterial je Meter Laenge (anteilig aus Laderaum/Depot). Liefert die Bruecke.
+	int32 StartRepairBridge(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	// Einsturz (Sprengung, Tests): Wer auf der Bruecke steht, stuerzt ab (Soldaten tot, Fahrzeuge zerstoert), dann
+	// DestroyStructure und Sperre im Navmesh
+	void CollapseBridge(int32 Structure);
+	// Wieder intakt (Abschluss der Instandsetzung, Tests): Lebenspunkte voll, Darstellung und Navmesh wie vorher
+	void RestoreStructure(int32 Structure);
+	// Ladungen je Bruecke: eine je angefangene 24 m Laenge, hoechstens 6
+	static int32 DemolitionCharges(const UMilStructureDefinition& Definition);
+	// Stand der Sprengung: -1 = keine, 0..1 = Ladungen angebracht, 1 = Zuender laeuft
+	float GetDemolishProgress(int32 Structure) const;
+	// Stand der Instandsetzung: -1 = keine, sonst 0..1
+	float GetBridgeRepairProgress(int32 Structure) const;
+	// Hinweis am Mauszeiger: Art, Traglast und Zustand der Bruecke am Ort (leer = keine Bruecke)
+	FString DescribeBridgeAt(const FVector& Location) const;
+	static constexpr float DemolishSecondsPerCharge = 20.f;
+	static constexpr float DemolishExplosivesPerCharge = 10.f;
+	static constexpr float DemolishFuseSeconds = 10.f;
+	static constexpr float DemolishRetreatCm = 4000.f;
+	static constexpr float BridgeRepairSecondsPerMeter = 40.f;
+	static constexpr float BridgeRepairMaterialPerMeter = 1.f;
+	static constexpr float BridgeWorkRange = 1500.f;	// Abstand der Arbeiter zu ihrem Brueckenende
+	static constexpr float BridgeTaskAbandonSeconds = 120.f;
+	DECLARE_MULTICAST_DELEGATE_OneParam(FMilStructureRestored, int32 /*Structure*/);
+	FMilStructureRestored OnStructureRestored;
 	static constexpr float FireGrowthPerSecond = 0.05f;
 	static constexpr float FireStructureDamagePerSecond = 0.015f;
 	static constexpr float FireOccupantDamagePerSecond = 5.f;
@@ -502,6 +540,18 @@ private:
 	struct FExtinguishTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction;
 		int32 Room = INDEX_NONE; float WaitSeconds = 0.f; float Doused = 0.f; };
 	TArray<FExtinguishTask> ExtinguishTasks;
+	// Kapitel BR: Sprengung (Ladungen anbringen, zurueckziehen, Zuender) und Instandsetzung einer Bruecke
+	struct FDemolishTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; FVector WorkPoint = FVector::ZeroVector;
+		FVector Retreat = FVector::ZeroVector; int32 Charges = 1; int32 ChargesPlaced = 0; float Work = 0.f; float Fuse = -1.f; float IdleSeconds = 0.f; };
+	TArray<FDemolishTask> DemolishTasks;
+	struct FBridgeRepairTask { int32 Structure = INDEX_NONE; TArray<FMilUnitId> Workers; FGameplayTag Faction; FVector WorkPoint = FVector::ZeroVector;
+		float Progress = 0.f; float MaterialPaid = 0.f; float IdleSeconds = 0.f; int32 WorkersOnSite = 0; bool bMaterialShort = false; };
+	TArray<FBridgeRepairTask> BridgeRepairTasks;
+	void UpdateDemolitions();
+	void UpdateBridgeRepairs();
+	// Brueckenende (auf der Querachse, knapp innerhalb), das From naeher liegt
+	FVector BridgeEndToward(const FMilStructureState& Bridge, const FVector& From) const;
+	void MoveUnitsTo(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction);
 	TArray<int32> Burning;
 	FRandomStream FireRandom = FRandomStream(4711);
 	TArray<FMilUnitId> IndoorWalkers;

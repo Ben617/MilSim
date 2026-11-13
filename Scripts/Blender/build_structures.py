@@ -131,11 +131,47 @@ class Prop:
                 self.sandbag((x, y, z0 + 0.07 + r * 0.135), 90 + front_yaw + self.rnd.uniform(-4, 4),
                              SAND[(k + r) % 3])
 
+    def beam(self, a, b, w, color, d=None):
+        """Balken von a nach b (Querschnitt w x d)."""
+        a, b = Vector(a), Vector(b)
+        along = b - a
+        r = along.to_track_quat("X", "Z").to_matrix()
+        self.box((a + b) * 0.5, (along.length, w, d if d is not None else w), color, rot=r)
+
+    def cut_middle(self, g):
+        """Kapitel BR (eingestuerzt): alles mit |x| < g entfernen. Die Farben wandern als Flaechenwert mit, weil das
+        Schneiden Flaechen teilt und loescht."""
+        palette = []
+        for c in self.colors:
+            if c not in palette:
+                palette.append(c)
+        bm = self.bm
+        lay = bm.faces.layers.int.new("ci")
+        for f, c in zip(bm.faces, self.colors):
+            f[lay] = palette.index(c)
+        merged = bmesh.new()
+        for sign in (-1.0, 1.0):
+            part = bm.copy()
+            geom = part.verts[:] + part.edges[:] + part.faces[:]
+            # behalten: sign * x > g (die negative Seite der Ebene faellt weg)
+            bmesh.ops.bisect_plane(part, geom=geom, plane_co=(sign * g, 0.0, 0.0), plane_no=(sign, 0.0, 0.0), clear_inner=True)
+            me = bpy.data.meshes.new("cut")
+            part.to_mesh(me)
+            part.free()
+            merged.from_mesh(me)
+            bpy.data.meshes.remove(me)
+        bm.free()
+        lay = merged.faces.layers.int.get("ci")
+        self.colors = [palette[f[lay]] for f in merged.faces]
+        self.bm = merged
+
     def to_object(self, name):
         me = bpy.data.meshes.new(name)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
         self.bm.to_mesh(me)
         self.bm.free()
+        if "ci" in me.attributes:
+            me.attributes.remove(me.attributes["ci"])
         attr = me.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
         for poly, color in zip(me.polygons, self.colors):
             for li in poly.loop_indices:
@@ -410,6 +446,159 @@ def bridge(p, hx, hy, h, kind="road"):
             p.box((x, 0, -deck - 1.5), (0.8, hy * 1.6, 3.0), CONCRETE2)
 
 
+# ------------------------------------------------------------------ Kapitel BR: Brueckenarten
+# Konvention wie bisher: z = 0 ist die Fahrbahn (Ursprung = Boden des Bauwerks), Querung entlang X. Pfeiler stehen bei
+# x = +-hx/3 (drei Felder) und reichen bis PIER_DEPTH unter die Fahrbahn - das Gelaende verdeckt, was im Boden steckt.
+ASPHALT = (0.06, 0.06, 0.06)
+PIER_DEPTH = 9.0
+
+
+def railing(p, hx, y, h, color, every=2.0, z0=0.0, rails=2):
+    n = max(int(hx * 2 / every), 1)
+    for k in range(n + 1):
+        p.box((-hx + k * hx * 2 / n, y, z0 + h * 0.5), (0.1, 0.1, h), color)
+    for r in range(rails):
+        p.box((0, y, z0 + h * (1.0 - r * 0.5)), (hx * 2, 0.07, 0.07), color)
+
+
+def abutments(p, hx, hy, color, depth=4.0):
+    """Widerlager mit Fluegelwaenden an beiden Enden (liegen ueber dem Ufer)."""
+    for sx in (-1, 1):
+        p.box((sx * (hx - 0.4), 0, -depth * 0.5 - 0.3), (1.6, hy * 2 + 0.6, depth), color)
+        for s in (-1, 1):
+            p.box((sx * (hx + 1.2), s * (hy + 0.15), -depth * 0.5 + 0.4), (3.2, 0.4, depth), color)
+
+
+def bridge_field(p, hx, hy, h):
+    """Feldwegbruecke: Holz - Bohlenbelag auf Rundholztraegern, Pfahljoche, Radabweiser, Holzgelaender."""
+    n = int(hx * 2 / 0.25)
+    for k in range(n):
+        p.box((-hx + 0.125 + k * 0.25, 0, -0.06), (0.235, hy * 2, 0.12), WOOD if k % 3 else WOOD2)
+    for y in (-hy * 0.75, -hy * 0.25, hy * 0.25, hy * 0.75):
+        p.cyl((0, y, -0.32), 0.2, hx * 2, "X", WOOD2, 10)
+    for s in (-1, 1):
+        p.box((0, s * (hy - 0.35), 0.1), (hx * 2, 0.2, 0.2), WOOD2)     # Radabweiser
+        railing(p, hx, s * (hy - 0.06), 1.0, WOOD, every=2.0)
+    for x in (-hx / 3, hx / 3):
+        p.box((x, 0, -0.62), (0.32, hy * 2 + 0.4, 0.3), WOOD)          # Holm
+        for y in (-hy * 0.8, 0.0, hy * 0.8):
+            p.cyl((x, y, -0.8 - PIER_DEPTH * 0.3), 0.17, PIER_DEPTH * 0.6, "Z", WOOD2, 8)
+        for s in (-1, 1):
+            p.beam((x, -hy * 0.8, -0.9 - (1 + s) * 1.2), (x, hy * 0.8, -0.9 - (1 - s) * 1.2), 0.12, WOOD2)
+    abutments(p, hx, hy, STONE[1], depth=3.0)
+
+
+def bridge_beam(p, hx, hy, h, lamps=False):
+    """Balkenbruecke aus Beton: Platte auf Laengstraegern, Kappen mit Gehweg, Stahlgelaender, Wandpfeiler mit runden
+    Koepfen bis zur Sohle, Widerlager. lamps: Leuchten (lange Strassenbruecke)."""
+    deck = 0.6
+    p.box((0, 0, -deck * 0.5), (hx * 2, hy * 2, deck), CONCRETE, bevel=0.03)
+    p.box((0, 0, 0.012), (hx * 2, hy * 2 - 1.8, 0.025), ASPHALT)
+    for s in (-1, 1):
+        p.box((0, s * (hy - 0.45), 0.12), (hx * 2, 0.9, 0.24), CONCRETE2)
+        p.box((0, s * (hy + 0.06), -0.25), (hx * 2, 0.16, 0.6), CONCRETE)   # Gesims
+        railing(p, hx, s * (hy - 0.08), 1.1, STEEL, every=2.0, z0=0.24, rails=3)
+    girders = 4 if hy > 3.5 else 3
+    for k in range(girders):
+        y = -hy * 0.7 + k * hy * 1.4 / (girders - 1)
+        p.box((0, y, -deck - 0.55), (hx * 2, 0.5, 1.1), CONCRETE2)
+    for x in (-hx / 3, hx / 3):
+        top = -deck - 1.1
+        p.box((x, 0, top - 0.45), (1.6, hy * 2 - 0.4, 0.9), CONCRETE)      # Pfeilerkopf
+        p.box((x, 0, top - 0.9 - PIER_DEPTH * 0.5), (1.2, hy * 1.2, PIER_DEPTH), CONCRETE2)
+        for s in (-1, 1):
+            p.cyl((x, s * hy * 0.6, top - 0.9 - PIER_DEPTH * 0.5), 0.6, PIER_DEPTH, "Z", CONCRETE2, 16)
+    abutments(p, hx, hy, CONCRETE2)
+    if lamps:
+        k = 0
+        x = -hx + 6.0
+        while x < hx - 4.0:
+            s = 1 if k % 2 else -1
+            p.cyl((x, s * (hy - 0.3), 0.24 + 4.0), 0.08, 8.0, "Z", STEEL, 8)
+            p.beam((x, s * (hy - 0.3), 8.2), (x, s * (hy - 2.0), 8.4), 0.08, STEEL)
+            p.box((x, s * (hy - 2.1), 8.3), (0.6, 0.3, 0.15), WHITE)
+            x += 12.0
+            k += 1
+
+
+def bridge_truss(p, hx, hy, h):
+    """Strombruecke: drei Stahlfachwerkfelder (Strebenfachwerk mit Pfosten, oben Querriegel und Windverband) auf
+    massiven Strompfeilern mit Vorkoepfen."""
+    deck = 0.5
+    p.box((0, 0, -deck * 0.5), (hx * 2, hy * 2 - 0.6, deck), CONCRETE)
+    p.box((0, 0, 0.012), (hx * 2, hy * 2 - 2.4, 0.025), ASPHALT)
+    for s in (-1, 1):
+        p.box((0, s * (hy - 0.9), 0.12), (hx * 2, 0.9, 0.24), CONCRETE2)
+        railing(p, hx, s * (hy - 1.35), 1.0, STEEL, every=2.5, z0=0.24)
+    H = 7.0
+    spans = [(-hx, -hx / 3), (-hx / 3, hx / 3), (hx / 3, hx)]
+    for x0, x1 in spans:
+        x0 += 0.4
+        x1 -= 0.4
+        panels = max(int(round((x1 - x0) / 5.0)), 2)
+        dx = (x1 - x0) / panels
+        for s in (-1, 1):
+            y = s * (hy - 0.25)
+            p.box(((x0 + x1) * 0.5, y, -0.2), (x1 - x0, 0.45, 0.6), STEEL)          # Untergurt
+            p.box(((x0 + x1) * 0.5, y, H), (x1 - x0 - dx, 0.45, 0.45), STEEL)       # Obergurt
+            p.beam((x0, y, 0.0), (x0 + dx * 0.5, y, H), 0.4, STEEL)                 # Endstreben
+            p.beam((x1, y, 0.0), (x1 - dx * 0.5, y, H), 0.4, STEEL)
+            for k in range(panels):
+                a = x0 + k * dx
+                top = a + dx * 0.5
+                if 0 < k:
+                    p.beam((a, y, 0.0), (top, y, H), 0.25, STEEL)                    # Strebe
+                if k < panels - 1:
+                    p.beam((top, y, H), (a + dx, y, 0.0), 0.25, STEEL)
+                    p.box((a + dx, y, H * 0.5), (0.22, 0.3, H), STEEL)               # Pfosten
+        for k in range(panels):
+            top = x0 + dx * (k + 0.5)
+            if k < panels - 1:
+                p.box((top + dx * 0.5, 0, H + 0.1), (0.3, hy * 2 - 0.5, 0.35), STEEL)  # Querriegel
+            if 0 < k < panels - 1:
+                p.beam((top, -(hy - 0.25), H + 0.25), (top + dx, hy - 0.25, H + 0.25), 0.12, STEEL)  # Windverband
+                p.beam((top, hy - 0.25, H + 0.25), (top + dx, -(hy - 0.25), H + 0.25), 0.12, STEEL)
+        for k in range(panels + 1):
+            p.box((x0 + k * dx, 0, -0.65), (0.4, hy * 2 - 0.4, 0.5), STEEL)        # Quertraeger
+    for x in (-hx / 3, hx / 3):
+        depth = PIER_DEPTH + 2.0
+        p.box((x, 0, -1.0 - depth * 0.5), (2.6, hy * 2, depth), STONE[0])
+        for s in (-1, 1):
+            p.hull([(x + sx * 1.3, s * hy, z) for sx in (-1, 1) for z in (-1.0, -1.0 - depth)] +
+                   [(x, s * (hy + 2.2), z) for z in (-1.0, -1.0 - depth)], STONE[2])   # Vorkopf
+        p.box((x, 0, -0.95), (3.0, hy * 2 + 0.4, 0.3), CONCRETE2)                     # Auflagerbank
+    abutments(p, hx, hy, STONE[0], depth=5.0)
+
+
+def collapsed(builder, deck_color):
+    """Eingestuerzte Bruecke: das Mittelfeld fehlt, die Bruchenden haengen ins Wasser, Truemmer auf der Sohle."""
+    def build(p, hx, hy, h):
+        builder(p, hx, hy, h)
+        g = hx / 3 - 0.8
+        p.cut_middle(g)
+        drop = 4.0
+        length = g * 0.75
+        a = math.degrees(math.asin(min(drop / length, 0.85)))
+        for sign in (-1, 1):
+            # Bruchstueck: haengt von der Kante bei sign*g schraeg nach unten zur Mitte hin
+            d = Vector((-sign * math.cos(math.radians(a)), 0, -math.sin(math.radians(a))))
+            c = Vector((sign * g, 0, -0.3)) + d * (length * 0.5)
+            p.box(c, (length, hy * 1.7, 0.5), deck_color, rot=mk.rot("Y", sign * -a))
+            for k in range(3):
+                y = (k - 1) * hy * 0.6
+                p.beam((sign * g, y, -0.2), (sign * g + p.rnd.uniform(-0.4, 0.4), y + p.rnd.uniform(-0.6, 0.6), -0.2 - p.rnd.uniform(0.8, 1.6)),
+                       0.04, STEEL)   # Bewehrung bzw. Stahl ragt aus der Bruchkante
+        for k in range(10):
+            r = p.rnd.uniform(0.5, 1.2)
+            p.blob((p.rnd.uniform(-g * 0.6, g * 0.6), p.rnd.uniform(-hy, hy), -drop - 0.3), r,
+                   deck_color if k % 2 else CONCRETE2, 90 + k, squash=0.6, rough=0.35, subdiv=1)
+        for k in range(4):
+            x = p.rnd.uniform(-g * 0.5, g * 0.5)
+            p.beam((x, -hy * 0.8, -drop + 0.2), (x + p.rnd.uniform(-3, 3), hy * 0.8, -drop + p.rnd.uniform(-0.5, 1.5)),
+                   0.3, STEEL if deck_color != WOOD else WOOD2)
+    return build
+
+
 def container(p, center, yaw, color, length=6.06):
     """ISO-Container 20 Fuss mit Rippen, Tueren und Eckbeschlaegen; center = Mitte der Unterseite."""
     c = Vector(center)
@@ -456,7 +645,16 @@ BUILDERS = {
     "DA_Terrain_Checkpoint": checkpoint, "DA_Terrain_Fence": fence, "DA_Terrain_Hedge": hedge,
     "DA_Terrain_WallLow": wall, "DA_Terrain_WallHigh": wall, "DA_Terrain_PowerPole": power_pole,
     "DA_Terrain_Pylon": pylon, "DA_Terrain_RockPile": rock_pile, "DA_Terrain_WoodPile": wood_pile,
-    "DA_Terrain_Wreck": wreck, "DA_Terrain_Bridge": bridge,
+    "DA_Terrain_Wreck": wreck,
+    # Kapitel BR: Brueckenarten je Spannweite und ihr eingestuerzter Zustand (Katalogschluessel <Definition>_Destroyed)
+    "DA_Terrain_BridgeShort": bridge_field,
+    "DA_Terrain_Bridge": bridge_beam,
+    "DA_Terrain_BridgeLong": lambda p, hx, hy, h: bridge_beam(p, hx, hy, h, lamps=True),
+    "DA_Terrain_BridgeRiver": bridge_truss,
+    "DA_Terrain_BridgeShort_Destroyed": collapsed(bridge_field, WOOD),
+    "DA_Terrain_Bridge_Destroyed": collapsed(bridge_beam, CONCRETE),
+    "DA_Terrain_BridgeLong_Destroyed": collapsed(lambda p, hx, hy, h: bridge_beam(p, hx, hy, h, lamps=True), CONCRETE),
+    "DA_Terrain_BridgeRiver_Destroyed": collapsed(bridge_truss, CONCRETE),
     "DA_Terrain_Footbridge": lambda p, hx, hy, h: bridge(p, hx, hy, h, "foot"),
     "DA_Terrain_BridgeAVLB": lambda p, hx, hy, h: bridge(p, hx, hy, h, "avlb"),
     # Nachschublager (Darstellungssatz MilSim.Visual.Depot, kein Bauwerk)
@@ -482,6 +680,31 @@ def export(ob):
 def main():
     mk.set_log_name("Bauwerke")
     only = mk.arg("--only", "")
+    if mk.flag("--bridges"):
+        # Kapitel BR: nur die Brueckenarten samt eingestuerztem Zustand bauen und auf einer Tafel zeigen
+        ids = [k for k in BUILDERS if k.startswith("DA_Terrain_Bridge") and "AVLB" not in k]
+        for sid in ids:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            r = ROWS[sid]
+            p = Prop(seed=len(sid))
+            BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+            export(p.to_object("SM_" + sid.replace("DA_", "")))
+        if not mk.flag("--no-preview"):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = []
+            y = 0.0
+            for sid in ids:
+                r = ROWS[sid]
+                p = Prop(seed=len(sid))
+                BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+                ob = p.to_object(sid)
+                ob.location = (0, y, 12.0)   # ueber der Bodenplatte der Vorschau, damit die Pfeiler zu sehen sind
+                y -= float(r["half_y_m"]) * 2 + 14.0
+                objs.append(ob)
+            mk.previews(objs[0], "Bruecken", (0, y * 0.5, 10.0), 110.0,
+                        {"tafel": ((90, y * 0.5 + 60, 50), (0, y * 0.5, 8.0), 28),
+                         "nah": ((26, 18, 16), (0, -4, 9.0), 35)})
+        return
     built = []
     for sid in ([only] if only else list(BUILDERS)):
         bpy.ops.wm.read_factory_settings(use_empty=True)

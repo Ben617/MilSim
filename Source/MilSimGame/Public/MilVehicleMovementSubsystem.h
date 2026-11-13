@@ -113,6 +113,12 @@ public:
 	// Wegfilter der Landfahrzeuge: Strassenvorzug (UMilNavFilter_Vehicle), sobald die Karte Strassen hat (H2-M1)
 	TSubclassOf<class UNavigationQueryFilter> GetPathFilter() const;
 
+	// Kapitel BR: Landfahrzeuge, deren restlicher Weg ueber die (zerstoerte) Bruecke fuehrt, planen neu. Liefert die
+	// Zahl der Fahrzeuge, deren Weg danach noch ueber die Bruecke fuehrt (Navmesh noch nicht nachgezogen).
+	int32 ReplanAroundBridge(int32 Structure);
+	// So lange wird nach einer Sprengung nachgeplant, bis das Navmesh die Luecke kennt
+	static constexpr float BridgeReplanSeconds = 10.f;
+
 private:
 	float ComputeMobilityFactor(int32 VehicleIndex) const;
 	float TraceGround(const FVector& Location, float Fallback) const;
@@ -123,6 +129,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMilSurfaceSubsystem> SurfaceSubsystem;
 
 	TArray<float> NoiseRanges;
+	// Kapitel BR: zerstoerte Bruecken, um die noch nachgeplant wird (Bauwerk, Restzeit)
+	TArray<TPair<int32, float>> PendingBridgeReplans;
+	bool bBridgeEventsBound = false;
+	void OnStructureDestroyed(int32 Structure);
 	int64 RefineStep = 0;
 	// Ort der letzten Bodenhoehen-Messung je Fahrzeugindex (P5-M9: Spur nur nach 2 m Fahrt)
 	TArray<FVector> LastGroundTrace;

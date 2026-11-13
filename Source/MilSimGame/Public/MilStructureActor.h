@@ -37,8 +37,13 @@ public:
 	int32 GetStructureIndex() const { return StructureIndex; }
 	// Baustelle (ENG-M2): Hoehe der Darstellung nach Fortschritt (mindestens 10 %)
 	void SetVisualProgress(float Progress);
-	// Zerstoert (ENG-M3): flach, dunkel (Truemmer-Platzhalter)
+	// Zerstoert (ENG-M3): flach, dunkel (Truemmer-Platzhalter); gibt es im Katalog ein Modell <Definition>_Destroyed
+	// (Kapitel BR: eingestuerzte Bruecke), zeigt es dieses
 	void SetDestroyedVisual();
+	// Kapitel BR: wieder instand gesetzt - unbeschaedigte Darstellung
+	void SetRestoredVisual();
+	// Kapitel BR: gesprengte Bruecke - Grundriss ohne die Auflager fuer das Navmesh sperren (true) bzw. freigeben
+	void SetGapBlocked(bool bBlocked);
 	// Gebaeude (H-M4): Truemmerhaufen - keine Waende mehr (Sicht frei), Navmesh fuer Fahrzeuge gesperrt, Infanterie passiert
 	void SetRubble();
 	// Gebaeude (H-M4): teilweise eingestuerzt - nur noch Floors Geschosse
@@ -119,8 +124,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Structure")
 	TObjectPtr<UStaticMeshComponent> Model;
 	bool bModelShown = false;
-	// Modell zur Definition oder nullptr
-	UStaticMesh* FindModel() const;
+	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
+	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
+	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;
 	void HideModel();
 
 	bool bCutaway = false;

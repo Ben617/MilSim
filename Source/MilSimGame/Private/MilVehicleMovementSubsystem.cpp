@@ -165,6 +165,80 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 	return Indices.Num();
 }
 
+void UMilVehicleMovementSubsystem::OnStructureDestroyed(int32 Structure)
+{
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (Engineering && Engineering->GetStructures().IsValidIndex(Structure)
+		&& UMilEngineeringSubsystem::IsBridge(Engineering->GetStructures()[Structure].Definition))
+	{
+		// Erst im naechsten Schritt planen: Das Ereignis kommt mitten aus dem Pionierschritt
+		PendingBridgeReplans.Add({ Structure, BridgeReplanSeconds });
+	}
+}
+
+int32 UMilVehicleMovementSubsystem::ReplanAroundBridge(int32 Structure)
+{
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (!Engineering || !Engineering->GetStructures().IsValidIndex(Structure))
+	{
+		return 0;
+	}
+	const FMilStructureState& Bridge = Engineering->GetStructures()[Structure];
+	if (!Bridge.bDestroyed || !UMilEngineeringSubsystem::IsBridge(Bridge.Definition))
+	{
+		return 0;
+	}
+	auto Crosses = [&Bridge](const FVector& From, TConstArrayView<FVector> Path, int32 First)
+	{
+		FVector Last = From;
+		for (int32 w = First; w < Path.Num(); ++w)
+		{
+			const int32 Samples = FMath::Clamp(FMath::CeilToInt(FVector::Dist2D(Last, Path[w]) / 200.f), 1, 200);
+			for (int32 k = 0; k <= Samples; ++k)
+			{
+				if (MilSim::Structure::Contains(Bridge.Location, Bridge.Yaw, Bridge.Definition->HalfExtent,
+					FMath::Lerp(Last, Path[w], static_cast<float>(k) / Samples), 100.f))
+				{
+					return true;
+				}
+			}
+			Last = Path[w];
+		}
+		return false;
+	};
+	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
+	int32 Still = 0;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[i];
+		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[i];
+		const FVector Location = Store.GetTransforms()[i].Location;
+		if (!Definition || Definition->Category != EMilVehicleCategory::Land || Store.GetStates()[i].bDestroyed
+			|| !Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) || !Crosses(Location, Motion.Waypoints, Motion.NextWaypoint))
+		{
+			continue;
+		}
+		const FVector Goal = Motion.Waypoints.Last();
+		TArray<FVector> Path;
+		bool bCoarse = false;
+		const bool bFound = PlanLandPath(Location, Goal, Path, Store.GetIdentities()[i].Faction, Definition->WeightTons,
+			Definition->Movement.bAmphibious, &bCoarse) && !Path.IsEmpty();
+		if (bFound && !Crosses(Location, Path, 0))
+		{
+			Motion.Waypoints = MoveTemp(Path);
+			Motion.NextWaypoint = 0;
+			Motion.RefinedUpTo = bCoarse ? 0 : INDEX_NONE;
+			Motion.BlockedSeconds = 0.f;
+			UE_LOG(LogMilSim, Log, TEXT("%s plant um: Bruecke %d gesprengt (%d Wegpunkte)"), *Store.GetIdentities()[i].Id.ToString(), Structure, Motion.Waypoints.Num());
+			continue;
+		}
+		UE_LOG(LogMilSim, Verbose, TEXT("%s: Umplanung um Bruecke %d %s (%d Wegpunkte)"), *Store.GetIdentities()[i].Id.ToString(), Structure,
+			bFound ? TEXT("fuehrt noch darueber") : TEXT("ohne Weg"), Path.Num());
+		++Still;	// Navmesh kennt die Luecke noch nicht bzw. kein anderer Weg - im naechsten Schritt noch einmal
+	}
+	return Still;
+}
+
 float UMilVehicleMovementSubsystem::TraceGround(const FVector& Location, float Fallback) const
 {
 	FHitResult Hit;
@@ -962,6 +1036,29 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 	if (!PendingPlacements.IsEmpty())
 	{
 		UpdatePendingPlacements();
+	}
+	// Kapitel BR: gesprengte Bruecke - Fahrzeuge, deren Weg darueber fuehrt, planen um
+	if (!bBridgeEventsBound)
+	{
+		if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			Engineering->OnStructureDestroyed.AddUObject(this, &UMilVehicleMovementSubsystem::OnStructureDestroyed);
+			bBridgeEventsBound = true;
+		}
+	}
+	for (int32 p = PendingBridgeReplans.Num() - 1; p >= 0; --p)
+	{
+		// hoechstens einmal je Sekunde (Wegsuche je betroffenem Fahrzeug)
+		const float Before = PendingBridgeReplans[p].Value;
+		PendingBridgeReplans[p].Value -= StepSeconds;
+		if (FMath::FloorToInt(Before) == FMath::FloorToInt(PendingBridgeReplans[p].Value))
+		{
+			continue;
+		}
+		if (ReplanAroundBridge(PendingBridgeReplans[p].Key) == 0 || PendingBridgeReplans[p].Value <= 0.f)
+		{
+			PendingBridgeReplans.RemoveAt(p);
+		}
 	}
 	NoiseRanges.SetNumZeroed(Store.Num());
 	Surfaces.SetNum(Store.Num());

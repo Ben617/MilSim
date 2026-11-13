@@ -399,7 +399,7 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 - **Erzeugte Welt neu:** 6 Orte, 250 Gebäude, 138 ms.
 - **Tests:** `MilSim.Core.TownPlan`, Bilder `MilSimPerf.Landscape.Towns`. Sichttest offen.
 
-**Kapitel BR Brücken begonnen (2026-11-13, Kapitel 3): `docs/CONCEPT_BRIDGES.md`.**
+**Kapitel BR Brücken umgesetzt (2026-11-13, Kapitel 3): `docs/CONCEPT_BRIDGES.md`.**
 
 - **BR-M1 Spannweite:**
   - Brückenarten Feldweg 16 m/16 t, Straße 24 m/30 t, lang 48 m/60 t, Strom 90 m/70 t.
@@ -412,7 +412,25 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
   - Bebaute Zellen sind teurer, Wegpunkte liegen auf Straßen, Abkürzungen gehen nicht durch Häuser.
   - Fahrzeuge verwerfen ihren Weg beim Anstoßen nicht sofort.
   - Ergebnis LongRoute: Infanterie 0,8 m, Fahrzeuge 0 m in Gebäuden, beide am Ziel.
-- **Offen:** BR-M3 Modelle und eingestürzter Zustand; BR-M4 Sprengen, Instandsetzen und Hinweis zur Traglast.
+- **BR-M3 Modelle** (`build_structures.py --bridges`, 7 neue Modelle, Katalog 31/31):
+  - Feldwegbrücke aus Holz auf Pfahljochen; Straßenbrücke und lange Straßenbrücke als Betonbalkenbrücke mit
+    Wandpfeilern bis zur Sohle (die lange mit Leuchten); Strombrücke aus drei Stahlfachwerkfeldern auf Strompfeilern.
+  - Je Art ein eingestürzter Zustand (Katalogschlüssel `<Definition>_Destroyed`): Das Mittelfeld fehlt, die
+    Bruchenden hängen ins Wasser, Trümmer auf der Sohle. `AMilStructureActor::SetDestroyedVisual` zeigt ihn.
+- **BR-M4 Logik:**
+  - Befehl **„Brücke sprengen“** (`MilSim.Command.DemolishBridge`; Sprengausbildung, zu Fuß): an das nahe Brückenende,
+    je angefangene 24 m eine Ladung (20 s Arbeit, eigene Sprengladung oder 10 kg aus Laderaum/Depot), Rückzug 40 m,
+    10 s Zünder. Wer auf der Brücke steht, stürzt ab; Fahrzeuge darauf sind zerstört. Die Lücke ist im Navmesh gesperrt.
+  - Befehl **„Brücke instand setzen“** (`MilSim.Command.RepairBridge`; Pioniere): 40 Soldatensekunden und 1
+    Baumaterial je Meter Länge, Fortschritt wie eine Baustelle; danach trägt die Brücke wieder.
+  - **Hinweis am Mauszeiger** über jeder Brücke: Art, Länge, Traglast, Zustand (intakt, beschädigt, Sprengung wird
+    vorbereitet, Zünder läuft, gesprengt, Instandsetzung).
+  - **Fahrzeuge planen um**, wenn ihr restlicher Weg über eine gesprengte Brücke führt (über eine andere Querung oder
+    um das Wasser; einmal je Sekunde bis zu 10 s, bis das Navmesh die Lücke kennt).
+  - Spielstand: Gesprengte Brücken werden beim Laden wieder eingestürzt gezeigt und gesperrt. Laufende Sprengungen und
+    Instandsetzungen werden **nicht** gespeichert.
+  - Test `MilSim.Game.Integration.BridgeDemolition`.
+- **Offen:** Sichttest der Brückenmodelle im Spiel; die Gegner-KI sprengt noch keine Brücken.
 
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,

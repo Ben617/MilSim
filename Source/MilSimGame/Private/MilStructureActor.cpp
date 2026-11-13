@@ -72,7 +72,7 @@ AMilStructureActor::AMilStructureActor()
 	Model->SetVisibility(false);
 }
 
-UStaticMesh* AMilStructureActor::FindModel() const
+UStaticMesh* AMilStructureActor::FindModel(const TCHAR* Suffix) const
 {
 	if (!Definition)
 	{
@@ -86,7 +86,8 @@ UStaticMesh* AMilStructureActor::FindModel() const
 		bTried = true;
 		Cached = GetDefault<UMilSimSettings>()->StructureModels.LoadSynchronous();
 	}
-	const FMilVehicleModel* Entry = Cached.IsValid() ? Cached->Find(Definition->GetFName()) : nullptr;
+	const FName Key = Suffix ? FName(Definition->GetName() + Suffix) : Definition->GetFName();
+	const FMilVehicleModel* Entry = Cached.IsValid() ? Cached->Find(Key) : nullptr;
 	return Entry ? Entry->Hull.LoadSynchronous() : nullptr;
 }
 
@@ -349,6 +350,19 @@ void AMilStructureActor::ClearParts()
 
 void AMilStructureActor::SetDestroyedVisual()
 {
+	bDestroyedShown = true;
+	// Kapitel BR: eigenes Modell fuer den zerstoerten Zustand (eingestuerzte Bruecke)
+	if (UStaticMesh* Broken = Definition ? FindModel(TEXT("_Destroyed")) : nullptr)
+	{
+		ClearParts();
+		Openings->ClearInstances();
+		Model->SetStaticMesh(Broken);
+		Model->SetRelativeLocation(FVector(0.f, 0.f, -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f));
+		Model->SetVisibility(true);
+		bModelShown = true;
+		Mesh->SetVisibility(false, false);
+		return;
+	}
 	HideModel();
 	ClearParts();
 	Mesh->SetVisibility(true, false);
@@ -358,6 +372,41 @@ void AMilStructureActor::SetDestroyedVisual()
 		Openings->ClearInstances();
 	}
 	Mesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.1f, 0.1f, 0.1f));
+}
+
+void AMilStructureActor::SetRestoredVisual()
+{
+	bDestroyedShown = false;
+	DamageVisual = 0;
+	HideModel();
+	UpdateMesh();
+}
+
+void AMilStructureActor::SetGapBlocked(bool bBlocked)
+{
+	if (!Definition)
+	{
+		return;
+	}
+	if (bBlocked)
+	{
+		// Ohne die Auflager (je GapBearingCm an den Enden): Wer am Ufer steht, kommt noch an die Bruchkante
+		constexpr float GapBearingCm = 400.f;
+		NavBox->bDynamicObstacle = true;
+		NavBox->SetBoxExtent(FVector(FMath::Max(Definition->HalfExtent.X - GapBearingCm, 100.f), Definition->HalfExtent.Y + 100.f, 1000.f));
+		NavBox->SetAreaClassOverride(UNavArea_Null::StaticClass());
+		NavBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		NavBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+		NavBox->SetCanEverAffectNavigation(true);
+	}
+	else
+	{
+		NavBox->bDynamicObstacle = false;
+		NavBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		NavBox->SetCanEverAffectNavigation(false);
+		ApplyNavigation(true);	// eine Bruecke ohne Sperrwirkung bleibt dabei aus
+	}
+	FNavigationSystem::UpdateComponentData(*NavBox);
 }
 
 void AMilStructureActor::SetVisualProgress(float Progress)
@@ -404,6 +453,10 @@ void AMilStructureActor::SetDamageVisual(uint8 Stage)
 	if (DamageVisual == Stage)
 	{
 		return;
+	}
+	if (bDestroyedShown)
+	{
+		return;	// zerstoert bleibt zerstoert (Kapitel BR: eingestuerzte Bruecke)
 	}
 	DamageVisual = Stage;
 	if (bModelShown && Stage > 0)
