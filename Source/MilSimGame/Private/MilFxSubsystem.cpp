@@ -146,9 +146,10 @@ void AMilFxActor::Render(TConstArrayView<MilSim::Fx::FParticle> Particles, const
 		}
 		if (Count > 0)
 		{
+			// Kein MarkRenderStateDirty: Der Instanzdaten-Verwalter der Engine meldet geaenderte Instanzen selbst
+			// (MarkRenderInstancesDirty) - ein voller Neuaufbau je Bild kostete rund 3 ms Spiel-Thread (FX-M6)
 			Set->BatchUpdateInstancesTransforms(0, Transforms[l], true, false, true);
 			Set->SetCustomData(0, Count - 1, Data[l], false);
-			Set->MarkRenderStateDirty();
 		}
 		Used[l] = Need;
 	}

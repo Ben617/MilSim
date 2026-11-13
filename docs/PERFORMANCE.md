@@ -52,10 +52,12 @@ ohne Effekte mit `GFX_EXTRA="-dpcvars=MilSim.Fx.Enabled=0"`.
 |---|---|---|---|---|---|---|---|
 | ohne Effekte | 4 933 | 69,6 | 14,37 | 20,19 | 22,98 | 14,36 | 3,50 |
 | mit Effekten | 6 726 (etwa 1 800 Teilchen) | 56,4 | 17,73 | 25,14 | 29,30 | 17,73 | 3,57 |
+| mit Effekten, ohne vollen Neuaufbau | 6 558 | 67,5 | 14,81 | 20,84 | 22,35 | 14,80 | 3,55 |
 
-**Befund:** Die Effekte kosten den Spiel-Thread rund 3,4 ms, die Grafikkarte fast nichts. Verdacht: Die drei
-Instanzensätze werden jedes Bild vollständig neu übertragen (`MarkRenderStateDirty`). Optimierung ist Teil von FX-M6
-(offen), ebenso eine Messreihe statt eines Einzellaufs.
+**Befund:** Die Effekte kosteten den Spiel-Thread zuerst rund 3,4 ms: Die drei Instanzensätze wurden jedes Bild mit
+`MarkRenderStateDirty` vollständig neu aufgebaut. Der Instanzdaten-Verwalter der Engine meldet geänderte Instanzen
+aber selbst (`MarkRenderInstancesDirty`). Ohne den vollen Neuaufbau bleiben **rund 0,4 ms**. Einzelläufe; eine
+Messreihe steht noch aus.
 
 ## Block E Realdaten abgeschlossen (E-M7, 2026-11-12)
 

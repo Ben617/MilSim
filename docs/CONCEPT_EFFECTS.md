@@ -92,5 +92,8 @@ offen).
 - **Tests:** `MilSim.Core.Fx`, `MilSim.Game.Integration.FxEvents` (Gefecht 143 Effekte; Explosion ohne Ring; Wrack,
   Nebel, Brand; Budget). Bilder: `MilSimPerf.Fx.Shots` über `Scripts/run_gfx.sh` → `Saved/Studio/Fx_*.png`.
 
-**Offen:** FX-M6 Lastfall `MilSimPerf.Fx` und Messung im großen Gefecht, Sichttest des Benutzers, Feinabstimmung der
+**Messung** (`docs/PERFORMANCE.md`): Gefecht 5000, nah: 14,37 ms ohne, 14,81 ms mit Effekten (zuerst 17,73 ms,
+bis der volle Neuaufbau der Instanzensätze je Bild entfiel).
+
+**Offen:** FX-M6 Messreihe (statt Einzellauf) und eigener Lastfall, Sichttest des Benutzers, Feinabstimmung der
 Werte (Größen, Farben), Staub hinter fahrenden Fahrzeugen, Brandflecken am Boden.
