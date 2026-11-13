@@ -133,6 +133,34 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	TerrainActor->BuildFrom(*InDescription, InDescription->bStreamTerrain);
 	Terrain = TerrainActor;
 
+	// Bruecken (Kapitel BR, BR-M2): Die Fahrbahn liegt auf Uferhoehe - auf dem hoeheren der beiden Enden der
+	// Querachse -, nicht auf der Gelaendehoehe der Mitte (die ist die Flusssohle). Das Strassenband laeuft im
+	// Grundriss einer Bruecke ueber die Fahrbahn statt hinab ins Bett.
+	struct FDeck { FVector2D Location; float Yaw; FVector2D Half; float Z; };
+	TArray<FDeck> Decks;
+	for (const FMilWorldStructure& Entry : InDescription->Structures)
+	{
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (Definition && Definition->BridgeLoadTons > 0.f)
+		{
+			const FVector2D Axis(FMath::Cos(FMath::DegreesToRadians(Entry.Yaw)), FMath::Sin(FMath::DegreesToRadians(Entry.Yaw)));
+			const FVector2D EndA = Entry.Location - Axis * Definition->HalfExtent.X;
+			const FVector2D EndB = Entry.Location + Axis * Definition->HalfExtent.X;
+			const float Z = FMath::Max(GetHeightAt(FVector(EndA, 0.f)), GetHeightAt(FVector(EndB, 0.f)));
+			Decks.Add({ Entry.Location, Entry.Yaw, Definition->HalfExtent, Z + FMath::Max(Definition->Height, 10.f) });
+		}
+	}
+	auto RoadHeightAt = [this, &Decks](const FVector2D& At)
+	{
+		for (const FDeck& Deck : Decks)
+		{
+			if (MilSim::Structure::Contains(FVector(Deck.Location, 0.f), Deck.Yaw, Deck.Half, FVector(At, 0.f), 0.f))
+			{
+				return Deck.Z;
+			}
+		}
+		return GetHeightAt(FVector(At.X, At.Y, 0.f));
+	};
 	// Strassen: Punkte folgen dem Gelaende
 	for (const FMilWorldRoad& Road : InDescription->Roads)
 	{
@@ -140,7 +168,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		{
 			continue;
 		}
-		const FVector First(Road.Points[0].X, Road.Points[0].Y, GetHeightAt(FVector(Road.Points[0].X, Road.Points[0].Y, 0.f)));
+		const FVector First(Road.Points[0].X, Road.Points[0].Y, RoadHeightAt(Road.Points[0]));
 		AMilRoadActor* Actor = World->SpawnActor<AMilRoadActor>(AMilRoadActor::StaticClass(), FTransform(First), Params);
 		if (!Actor)
 		{
@@ -156,7 +184,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		for (int32 p = 0; p < Road.Points.Num(); ++p)
 		{
 			const FVector2D& Point = Road.Points[p];
-			const FVector At(Point.X, Point.Y, GetHeightAt(FVector(Point.X, Point.Y, 0.f)));
+			const FVector At(Point.X, Point.Y, RoadHeightAt(Point));
 			Actor->Points.Add(At - First);
 			if (p + 1 >= Road.Points.Num())
 			{
@@ -168,7 +196,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 			for (int32 k = 1; k <= Steps; ++k)
 			{
 				const FVector2D Between = FMath::Lerp(Point, Next, static_cast<float>(k) / (Steps + 1));
-				const FVector Sample(Between.X, Between.Y, GetHeightAt(FVector(Between.X, Between.Y, 0.f)));
+				const FVector Sample(Between.X, Between.Y, RoadHeightAt(Between));
 				Actor->Points.Add(Sample - First);
 			}
 		}
@@ -195,7 +223,14 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		{
 			Height = Definition->Floors * Definition->FloorHeight;
 		}
-		const FVector Ground(Entry.Location.X, Entry.Location.Y, GetHeightAt(FVector(Entry.Location.X, Entry.Location.Y, 0.f)));
+		FVector Ground(Entry.Location.X, Entry.Location.Y, GetHeightAt(FVector(Entry.Location.X, Entry.Location.Y, 0.f)));
+		if (Definition->BridgeLoadTons > 0.f)
+		{
+			// Bruecke auf Uferhoehe (BR-M2): hoeheres Ende der Querachse
+			const FVector2D Axis(FMath::Cos(FMath::DegreesToRadians(Entry.Yaw)), FMath::Sin(FMath::DegreesToRadians(Entry.Yaw)));
+			Ground.Z = FMath::Max(GetHeightAt(FVector(Entry.Location - Axis * Definition->HalfExtent.X, 0.f)),
+				GetHeightAt(FVector(Entry.Location + Axis * Definition->HalfExtent.X, 0.f)));
+		}
 		const FTransform Where(FRotator(0.f, Entry.Yaw, 0.f), Ground + FVector(0.f, 0.f, Height * 0.5f));
 		// Aufgeschoben erzeugen und die Definition **vor** FinishSpawning setzen: AMilStructureActor meldet
 		// sich in BeginPlay beim Pioniersubsystem an und braucht seine Definition dafuer. Mit einem gewoehnlichen
@@ -311,7 +346,10 @@ void UMilWorldSubsystem::BuildWaterVolumes(const UMilWorldDescription& InDescrip
 	Done.Init(0, Map.Cells.Num());
 	// Bruecken und Furten bleiben frei: Ueber eine Querung muss das Navmesh durchgehen, sonst endet jeder Weg am
 	// Ufer (Spieltest 2026-10-25). Ihre Grundflaeche samt Rand wird aus den Wasserzellen ausgenommen.
-	TArray<FBox2D> Crossings;
+	// Gedrehter Grundriss plus 6 m Auffahrt (Kapitel BR, 2026-11-13): Vorher ein achsparalleles Quadrat um den
+	// Umkreis - bei einer 90-m-Bruecke blieb so ein Wasserquadrat von 100 x 100 m offen.
+	struct FCrossingArea { FVector Location; float Yaw; FVector2D Half; };
+	TArray<FCrossingArea> Crossings;
 	for (const FMilWorldStructure& Entry : InDescription.Structures)
 	{
 		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
@@ -319,15 +357,13 @@ void UMilWorldSubsystem::BuildWaterVolumes(const UMilWorldDescription& InDescrip
 		{
 			continue;
 		}
-		// grosszuegig: der Umkreis der Querung plus 6 m Auffahrt
-		const float Reach = static_cast<float>(Definition->HalfExtent.Size()) + 600.f;
-		Crossings.Add(FBox2D(Entry.Location - FVector2D(Reach, Reach), Entry.Location + FVector2D(Reach, Reach)));
+		Crossings.Add({ FVector(Entry.Location, 0.f), Entry.Yaw, Definition->HalfExtent });
 	}
 	auto IsCrossing = [&Crossings](const FVector2D& At)
 	{
-		for (const FBox2D& Box : Crossings)
+		for (const FCrossingArea& Area : Crossings)
 		{
-			if (Box.IsInside(At))
+			if (MilSim::Structure::Contains(Area.Location, Area.Yaw, Area.Half, FVector(At, 0.f), 600.f))
 			{
 				return true;
 			}

@@ -259,7 +259,11 @@ bool FMilLongRouteTest::RunTest(const FString& Parameters)
 		auto Raise = [&](const FVector2D& At) { return FVector(At.X, At.Y, Worlds->GetHeightAt(FVector(At.X, At.Y, 0.f))); };
 		auto Usable = [&](const FVector& At)
 		{
-			return Description->Contains(At) && Surfaces->GetSurfaceAt(At) != Water && !InsideBuilding(*State, At, -500.f);
+			// Auch kein Sumpf: Radfahrzeuge kommen dort nicht hinein (2026-11-13: mit der neuen Welt lag ein Ziel im
+			// Sumpf - die Infanterie kam an, die Jeeps hielten zu Recht 68 m davor)
+			static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
+			return Description->Contains(At) && Surfaces->GetSurfaceAt(At) != Water && Surfaces->GetSurfaceAt(At) != Mud
+				&& !InsideBuilding(*State, At, -500.f);
 		};
 		// Schlimmster Fall: die Strecke, deren grober Plan am laengsten durch Gebaeude fuehrt
 		double Worst = -1.0;
@@ -272,6 +276,13 @@ bool FMilLongRouteTest::RunTest(const FString& Parameters)
 				const FVector From = Raise(State->Buildings[b].Center - Dir * Reach);
 				const FVector To = Raise(State->Buildings[b].Center + Dir * Reach);
 				if (!Usable(From) || !Usable(To))
+				{
+					continue;
+				}
+				// Nur Strecken, die die Grobplanung ueberhaupt verbinden kann (Kuesten und Fluesse ohne Uebergang
+				// trennen sonst Start und Ziel - geprueft wird hier das Verhalten in Orten, nicht die Erreichbarkeit)
+				TArray<FVector> Probe;
+				if (!Worlds->FindCoarsePath(From, To, 25.f, Probe))
 				{
 					continue;
 				}
@@ -458,6 +469,21 @@ bool FMilLongRouteTest::RunTest(const FString& Parameters)
 					FVector OnNav;
 					const bool bNav = MilSim::Navigation::ProjectForAgent(W, Transform->Location, 150.f, 250.f, OnNav, FVector(300.f, 300.f, 500.f));
 					const bool bHasNext = Motion->Waypoints.IsValidIndex(Motion->NextWaypoint);
+					// Was liegt voraus (Richtung Ziel, 10 und 20 m)? Wasser, Steigung, Uebergang
+					if (const UMilWorldSubsystem* Worlds = W->GetSubsystem<UMilWorldSubsystem>(); Worlds && Worlds->GetDescription())
+					{
+						const UMilWorldDescription* D = Worlds->GetDescription();
+						const FVector Dir = ((State->Goal - Transform->Location) * FVector(1.f, 1.f, 0.f)).GetSafeNormal();
+						FString Ahead;
+						for (const float Dist : { 0.f, 1000.f, 2000.f, 3000.f })
+						{
+							const FVector P = Transform->Location + Dir * Dist;
+							Ahead += FString::Printf(TEXT(" [%.0f m: %s, %.0f Grad, Tiefe %.0f]"), Dist / 100.f, *D->SurfaceAt(P).ToString(),
+								D->SlopeDegreesAt(P), D->WaterDepthAt(P));
+						}
+						AddInfo(FString::Printf(TEXT("  Fahrzeug %s bei %s, Ziel %s, voraus:%s"), *V.ToString(), *Transform->Location.ToCompactString(),
+							*State->Goal.ToCompactString(), *Ahead));
+					}
 					AddInfo(FString::Printf(TEXT("  Fahrzeug %s: %.0f m vor dem Ziel, Tempo %.0f cm/s (Soll %.0f), Wegpunkt %d/%d%s, Untergrund %s, Navmesh %s, im Gebaeude %s, folgt %s"),
 						*V.ToString(), FVector::Dist2D(Transform->Location, Target) / 100.f, Motion->Speed, Motion->DesiredSpeed,
 						Motion->NextWaypoint, Motion->Waypoints.Num(),

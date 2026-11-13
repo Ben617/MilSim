@@ -696,8 +696,140 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 		return Report;
 	}
 
-	// 2. Orte aus Bausteinen setzen (ein Baustein in der Mitte, weitere ringsum)
+	// Ortsausgaenge: Endpunkte der Verbindungsstrassen (Ortsgenerator); ohne Ortsplan die Ortsmitte
+	TArray<TArray<FVector2D>> Exits;
+	Exits.SetNum(Sites.Num());
 	for (int32 k = 0; k < Sites.Num(); ++k)
+	{
+		Exits[k] = { Sites[k] };
+	}
+
+	// 2a. Ortsgenerator (Kapitel OG): Orte wachsen aus einem Strassenplan - Hauptstrasse in Richtung des naechsten
+	//     Orts, Nebenstrassen, Platz -, Gebaeude mit dem Eingang zur Strasse
+	TArray<MilSim::Town::FKind> TownKinds;
+	for (const FMilTownBuilding& Building : Params.TownBuildings)
+	{
+		const UMilStructureDefinition* Definition = Building.Definition.LoadSynchronous();
+		if (!Definition || Building.Weight <= 0.f)
+		{
+			continue;
+		}
+		MilSim::Town::FKind& Kind = TownKinds.AddDefaulted_GetRef();
+		Kind.Definition = Definition;
+		Kind.Half = Definition->HalfExtent;
+		Kind.FrontYaw = MilSim::Town::FrontYawOf(*Definition);
+		Kind.Zones = Building.Zones;
+		Kind.Weight = Building.Weight;
+		Kind.Role = Building.Role;
+	}
+	if (!TownKinds.IsEmpty())
+	{
+		for (int32 k = 0; k < Sites.Num(); ++k)
+		{
+			// Hauptrichtung: zum naechsten anderen Ort (dort laeuft die Durchgangsstrasse hin)
+			float Nearest = TNumericLimits<float>::Max();
+			FVector2D Toward(1.f, 0.f);
+			for (int32 j = 0; j < Sites.Num(); ++j)
+			{
+				const float D = j == k ? Nearest : static_cast<float>(FVector2D::Distance(Sites[j], Sites[k]));
+				if (D < Nearest)
+				{
+					Nearest = D;
+					Toward = (Sites[j] - Sites[k]).GetSafeNormal();
+				}
+			}
+			MilSim::Town::FParams TownParams;
+			TownParams.Center = Sites[k];
+			TownParams.MainYaw = FMath::RadiansToDegrees(FMath::Atan2(Toward.Y, Toward.X));
+			TownParams.Size = SiteSizes[k];
+			TownParams.Seed = static_cast<uint32>(Params.Seed * 31 + k * 7919 + 17);
+			auto CanBuild = [World, &Params](const FVector2D& At, const FVector2D& Half, float Yaw)
+			{
+				const FRotator Rotation(0.f, Yaw, 0.f);
+				for (const FVector& Corner : { FVector::ZeroVector, FVector(Half.X, Half.Y, 0.f), FVector(Half.X, -Half.Y, 0.f),
+					FVector(-Half.X, Half.Y, 0.f), FVector(-Half.X, -Half.Y, 0.f) })
+				{
+					const FVector P = FVector(At.X, At.Y, 0.f) + Rotation.RotateVector(Corner);
+					if (!World->Contains(P) || (Water.IsValid() && World->SurfaceAt(P) == Water)
+						|| World->SlopeDegreesAt(P) > Params.MaxBuildSlopeDegrees * 1.5f)
+					{
+						return false;
+					}
+				}
+				// Bauwerke anderer Orte und Gelaendeobjekte (Furten, Bruecken)
+				for (const FMilWorldStructure& Entry : World->Structures)
+				{
+					const UMilStructureDefinition* Other = Entry.Definition.Get();
+					if (Other && FVector2D::DistSquared(Entry.Location, At) < FMath::Square(Half.Size() + Other->HalfExtent.Size() + 300.f)
+						&& MilSim::Town::BoxesOverlap(At, Half, Yaw, Entry.Location, Other->HalfExtent, Entry.Yaw, 300.f))
+					{
+						return false;
+					}
+				}
+				return true;
+			};
+			MilSim::Town::FPlan Plan;
+			MilSim::Town::Plan(TownParams, TownKinds, CanBuild, Plan);
+			if (Plan.Lots.IsEmpty())
+			{
+				continue;
+			}
+			// Erst die Bauplaetze einebnen und bebauen, danach die Strassen planieren - umgekehrt hob das Einebnen
+			// das Gelaende ueber den Strassenrand und die Ortsstrasse verschwand stueckweise darunter
+			// Gaerten und Hofflaechen: im Ort weder Wald noch Acker - Wiese um jedes Grundstueck
+			static const FGameplayTag Meadow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Terrain"), false);
+			for (const MilSim::Town::FLot& Lot : Plan.Lots)
+			{
+				const MilSim::Town::FKind& Kind = TownKinds[Lot.Kind];
+				if (Meadow.IsValid())
+				{
+					World->PaintSurfaceCircle(Meadow, Lot.Location, Kind.Half.Size() + 1000.f);
+				}
+				World->FlattenArea(Lot.Location, FMath::Max(Kind.Half.X, Kind.Half.Y) * 1.1f);
+				World->AddStructure(const_cast<UMilStructureDefinition*>(Kind.Definition), Lot.Location, Lot.Yaw);
+				++Report.Buildings;
+			}
+			// Strassen am Kartenrand abschneiden: der laengste zusammenhaengende Teil innerhalb der Karte bleibt
+			// (ein Ort am Rand ragte sonst mit seinen Strassen hinaus - die Weltpruefung lehnt das ab)
+			auto InsideRun = [World](const TArray<FVector2D>& Points)
+			{
+				TArray<FVector2D> Best, Current;
+				for (const FVector2D& P : Points)
+				{
+					if (World->Contains(FVector(P.X, P.Y, 0.f)))
+					{
+						Current.Add(P);
+					}
+					else
+					{
+						Best = Current.Num() > Best.Num() ? Current : Best;
+						Current.Reset();
+					}
+				}
+				return Current.Num() > Best.Num() ? Current : Best;
+			};
+			TArray<FVector2D> TownExits;
+			for (const MilSim::Town::FStreet& Street : Plan.Streets)
+			{
+				const TArray<FVector2D> Inside = InsideRun(Street.Points);
+				if (Inside.Num() < 2)
+				{
+					continue;
+				}
+				World->AddRoad(Inside, 2, Street.Width, true);
+				++Report.Roads;
+				if (Street.bMain)
+				{
+					TownExits = { Inside[0], Inside.Last() };
+				}
+			}
+			Exits[k] = TownExits.IsEmpty() ? TArray<FVector2D>{ Sites[k] } : TownExits;
+			++Report.Settlements;
+		}
+	}
+
+	// 2b. Ohne Gebaeudeliste: Orte aus Bausteinen setzen (ein Baustein in der Mitte, weitere ringsum)
+	for (int32 k = 0; k < Sites.Num() && TownKinds.IsEmpty(); ++k)
 	{
 		const int32 Count = SiteSizes[k];
 		int32 Placed = 0;
@@ -819,15 +951,28 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	// 4. Jede Verbindung ueber das Kostenfeld fuehren, als Strasse eintragen, Bruecken an Wasserquerungen setzen
 	UMilStructureDefinition* Bridge = Params.BridgeDefinition.LoadSynchronous();
 	TArray<FVector2D> BridgesPlaced;
+	// Endpunkte: der Ortsausgang, der dem anderen Ort am naechsten liegt (Ortsgenerator), sonst die Ortsmitte
+	auto ExitToward = [&Exits](int32 From, const FVector2D& Target)
+	{
+		const TArray<FVector2D>& Candidates = Exits[From];
+		int32 Best = 0;
+		for (int32 i = 1; i < Candidates.Num(); ++i)
+		{
+			Best = FVector2D::DistSquared(Candidates[i], Target) < FVector2D::DistSquared(Candidates[Best], Target) ? i : Best;
+		}
+		return Candidates[Best];
+	};
 	for (const FEdge& Edge : Chosen)
 	{
+		const FVector2D From = ExitToward(Edge.A, Sites[Edge.B]);
+		const FVector2D To = ExitToward(Edge.B, Sites[Edge.A]);
 		TArray<FIntPoint> Cells;
-		if (!MilSim::GridPath::FindPathWeighted(CellOf(Sites[Edge.A]), CellOf(Sites[Edge.B]), Cost, CoarsePathMaxNodesRoads, Cells) || Cells.Num() < 2)
+		if (!MilSim::GridPath::FindPathWeighted(CellOf(From), CellOf(To), Cost, CoarsePathMaxNodesRoads, Cells) || Cells.Num() < 2)
 		{
 			continue;
 		}
 		TArray<FVector2D> Points;
-		Points.Add(Sites[Edge.A]);
+		Points.Add(From);
 		for (int32 k = 1; k + 1 < Cells.Num(); ++k)
 		{
 			// nur Richtungswechsel behalten: kurze Zickzacklinien werden sonst zu Strassenknicken
@@ -839,7 +984,7 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 				Points.Add(FVector2D(Center.X, Center.Y));
 			}
 		}
-		Points.Add(Sites[Edge.B]);
+		Points.Add(To);
 		// Laendliche Hauptverbindung: Landstrasse, Zusatzkanten als Feldweg
 		const bool bMain = Chosen.IndexOfByPredicate([&Edge](const FEdge& E) { return E.A == Edge.A && E.B == Edge.B; }) < Chosen.Num() - ExtraCount;
 		World->AddRoad(Points, bMain ? 1 : 3, bMain ? 700.f : 400.f, true);
@@ -854,43 +999,114 @@ FMilWorldGenReport UMilWorldGenerator::GenerateSettlementsAndRoads(UMilWorldDesc
 	//    deshalb ueber alle Strassen der Beschreibung und nicht nur ueber die eben geplanten.
 	if (Bridge && Water.IsValid())
 	{
-		// vorhandene Uebergaenge (z. B. Furten aus W-M5) zaehlen mit
+		// vorhandene Uebergaenge (z. B. Furten aus W-M5) zaehlen mit. Eine Furt nur dort, wo sie die Querung wirklich
+		// abdeckt (2026-11-13): vorher genuegte eine Furt im Umkreis von 20-30 m, und eine Ortsstrasse kreuzte den Bach
+		// daneben ohne Bruecke - Fahrzeuge standen dort am Ufer (LongRoute).
+		TArray<FMilWorldStructure> Fords;
 		for (const FMilWorldStructure& Entry : World->Structures)
 		{
 			const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
-			if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+			if (Definition && Definition->BridgeLoadTons > 0.f)
 			{
 				BridgesPlaced.Add(Entry.Location);
 			}
+			else if (Definition && Definition->bFord)
+			{
+				Fords.Add(Entry);
+			}
 		}
 		const float DedupRadius = FMath::Max(2000.f, CellSize * 0.3f);
+		// Kapitel BR: Brueckenarten nach Spannweite (kuerzeste zuerst)
+		TArray<UMilStructureDefinition*> Kinds;
+		for (const TSoftObjectPtr<UMilStructureDefinition>& Soft : Params.BridgeDefinitions)
+		{
+			if (UMilStructureDefinition* Kind = Soft.LoadSynchronous(); Kind && Kind->BridgeLoadTons > 0.f)
+			{
+				Kinds.Add(Kind);
+			}
+		}
+		if (Kinds.IsEmpty())
+		{
+			Kinds.Add(Bridge);
+		}
+		Kinds.Sort([](const UMilStructureDefinition& A, const UMilStructureDefinition& B) { return A.HalfExtent.X < B.HalfExtent.X; });
 		const TArray<FMilWorldRoad> AllRoads = World->Roads;	// Kopie: AddStructure aendert die Beschreibung
 		for (const FMilWorldRoad& Road : AllRoads)
 		{
+			// Die Strasse in 2-m-Schritten abgehen; jede zusammenhaengende Wasserstrecke ist eine Querung. Gemessen wird
+			// ihre Laenge entlang der Strasse (schraege Querung = laengere Bruecke), gesetzt wird mittig darauf.
+			TArray<FVector2D> Line;
 			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
 			{
 				const float Length = FVector2D::Distance(Road.Points[k], Road.Points[k + 1]);
-				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 1000.f));	// alle 10 m pruefen
-				for (int32 n = 0; n <= Steps; ++n)
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 200.f));
+				for (int32 n = (k == 0 ? 0 : 1); n <= Steps; ++n)
 				{
-					const FVector2D At = FMath::Lerp(Road.Points[k], Road.Points[k + 1], static_cast<float>(n) / Steps);
-					if (World->SurfaceAt(FVector(At.X, At.Y, 0.f)) != Water)
+					Line.Add(FMath::Lerp(Road.Points[k], Road.Points[k + 1], static_cast<float>(n) / Steps));
+				}
+			}
+			int32 Enter = INDEX_NONE;
+			for (int32 i = 0; i <= Line.Num(); ++i)
+			{
+				const bool bWet = i < Line.Num() && World->SurfaceAt(FVector(Line[i].X, Line[i].Y, 0.f)) == Water;
+				if (bWet && Enter == INDEX_NONE)
+				{
+					Enter = i;
+				}
+				if (bWet || Enter == INDEX_NONE)
+				{
+					continue;
+				}
+				// Wasserstrecke [Enter, i-1]: Ufer davor und dahinter
+				const FVector2D From = Line[FMath::Max(Enter - 1, 0)];
+				const FVector2D To = Line[FMath::Min(i, Line.Num() - 1)];
+				Enter = INDEX_NONE;
+				const FVector2D At = (From + To) * 0.5f;
+				const float Span = FVector2D::Distance(From, To);
+				bool bHave = false;
+				for (const FVector2D& Other : BridgesPlaced)
+				{
+					bHave = bHave || FVector2D::Distance(Other, At) < DedupRadius;
+				}
+				for (const FMilWorldStructure& Ford : Fords)
+				{
+					const UMilStructureDefinition* FordDefinition = Ford.Definition.Get();
+					bHave = bHave || (FordDefinition && MilSim::Structure::Contains(FVector(Ford.Location, 0.f), Ford.Yaw,
+						FordDefinition->HalfExtent, FVector(At, 0.f), 300.f));
+				}
+				if (bHave)
+				{
+					continue;
+				}
+				// je Seite 4 m Auflager auf dem Ufer
+				UMilStructureDefinition* Picked = Kinds.Last();
+				for (UMilStructureDefinition* Kind : Kinds)
+				{
+					if (2.f * Kind->HalfExtent.X >= Span + 800.f)
 					{
-						continue;
+						Picked = Kind;
+						break;
 					}
-					bool bHave = false;
-					for (const FVector2D& Other : BridgesPlaced)
-					{
-						bHave = bHave || FVector2D::Distance(Other, At) < DedupRadius;
-					}
-					if (bHave)
-					{
-						continue;
-					}
-					const FVector2D Direction = (Road.Points[k + 1] - Road.Points[k]).GetSafeNormal();
-					World->AddStructure(Bridge, At, FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X)));
-					BridgesPlaced.Add(At);
+				}
+				const FVector2D Direction = (To - From).GetSafeNormal();
+				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X));
+				// Laenger als die laengste Bruecke: Felder aneinanderreihen, bis die Strecke samt Auflagern ueberspannt
+				// ist (vorher mittig nur ein Feld - es erreichte kein Ufer, das Ziel dahinter war unerreichbar)
+				const float Length = 2.f * Picked->HalfExtent.X;
+				const int32 Fields = FMath::Max(1, FMath::CeilToInt((Span + 800.f) / Length));
+				const float Covered = Fields * Length;
+				const FVector2D First = At - Direction * (Covered * 0.5f - Length * 0.5f);
+				for (int32 f = 0; f < Fields; ++f)
+				{
+					const FVector2D FieldAt = First + Direction * (Length * f);
+					World->AddStructure(Picked, FieldAt, Yaw);
+					BridgesPlaced.Add(FieldAt);
 					++Report.Bridges;
+				}
+				if (Fields > 1)
+				{
+					UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Wasserstrecke %.0f m bei %s - %d Brueckenfelder zu %.0f m"),
+						Span / 100.f, *At.ToString(), Fields, Length / 100.f);
 				}
 			}
 		}
@@ -1216,7 +1432,7 @@ FMilWorldGenReport UMilWorldGenerator::GenerateLandUseAndZones(UMilWorldDescript
 			{
 				const FVector At = CellCentre(X, Y);
 				if (Values[Y * Map.CountX + X] < Threshold || World->SurfaceAt(At) == Water
-					|| IsBuilt(At, Map.CellSize * 2.f) || IsOnRoad(At, Map.CellSize * 0.5f))
+					|| IsBuilt(At, FMath::Max(Map.CellSize * 2.f, 4000.f)) || IsOnRoad(At, Map.CellSize * 0.5f))
 				{
 					continue;
 				}

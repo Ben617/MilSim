@@ -14,6 +14,7 @@
 #include "MilGraphicsProbeSubsystem.h"
 #include "MilRtsCameraPawn.h"
 #include "MilTerrainActor.h"
+#include "MilStructure.h"
 #include "MilTerrainLook.h"
 #include "MilWorldDescription.h"
 #include "MilWorldSubsystem.h"
@@ -140,17 +141,27 @@ bool FMilLandscapeWaterTest::RunTest(const FString& Parameters)
 
 // Bilder der Landschaft MIT Rendering (Aufruf: sh Scripts/run_gfx.sh "MilSimPerf.Landscape"): Fluss mit Ufer, Feld,
 // Wiese am Waldrand und Uebersicht nach Saved/Studio/Landscape_<Blick>.png. Ohne Rendering uebersprungen.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilLandscapeShotsTest, "MilSimPerf.Landscape",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilLandscapeShotsTest, "MilSimPerf.Landscape",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::PerfFilter)
+
+void FMilLandscapeShotsTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
+{
+	// Valley: Fluss, Feld, Wiese (Kapitel LA); Towns: die dichtesten Orte der erzeugten Welt (Kapitel OG)
+	OutBeautifiedNames.Add(TEXT("Valley"));
+	OutTestCommands.Add(TEXT("Valley"));
+	OutBeautifiedNames.Add(TEXT("Towns"));
+	OutTestCommands.Add(TEXT("Towns"));
+}
 
 bool FMilLandscapeShotsTest::RunTest(const FString& Parameters)
 {
+	const bool bTowns = Parameters == TEXT("Towns");
 	if (!UMilGraphicsProbeSubsystem::CanMeasure())
 	{
 		AddInfo(TEXT("uebersprungen: ohne Rendering (-NullRHI) gibt es keine Bilder - Aufruf ueber Scripts/run_gfx.sh"));
 		return true;
 	}
-	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	if (!TestTrue(TEXT("Karte geoeffnet"), AutomationOpenMap(bTowns ? TEXT("/Game/MilSim/Maps/L_World_Generated") : TEXT("/Game/MilSim/Maps/L_World_Valley"))))
 	{
 		return false;
 	}
@@ -176,7 +187,7 @@ bool FMilLandscapeShotsTest::RunTest(const FString& Parameters)
 		State->Height = H;
 		State->bCaptured = true;
 	});
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Folder]()
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State, Folder, bTowns]()
 	{
 		UWorld* World = AutomationCommon::GetAnyGameWorld();
 		UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
@@ -200,6 +211,46 @@ bool FMilLandscapeShotsTest::RunTest(const FString& Parameters)
 			const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"));
 			const FGameplayTag Meadow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Terrain"), false);
 			FVector P;
+			if (bTowns)
+			{
+				// Orte: Gebaeude (Bauwerke mit Plaetzen) zu Gruppen in 400 m zusammenfassen, die drei groessten zeigen
+				TArray<FVector2D> Buildings;
+				for (const FMilWorldStructure& Entry : Description->Structures)
+				{
+					const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+					if (Definition && !Definition->GetSlots().IsEmpty())
+					{
+						Buildings.Add(Entry.Location);
+					}
+				}
+				TArray<TPair<int32, FVector2D>> Groups;
+				for (const FVector2D& B : Buildings)
+				{
+					int32 Count = 0;
+					for (const FVector2D& O : Buildings)
+					{
+						Count += FVector2D::Distance(B, O) < 25000.f ? 1 : 0;
+					}
+					Groups.Add({ Count, B });
+				}
+				Groups.Sort([](const TPair<int32, FVector2D>& A, const TPair<int32, FVector2D>& B) { return A.Key > B.Key; });
+				TArray<FVector2D> Shown;
+				for (const TPair<int32, FVector2D>& Group : Groups)
+				{
+					bool bNear = false;
+					for (const FVector2D& S : Shown) { bNear |= FVector2D::Distance(S, Group.Value) < 60000.f; }
+					if (bNear || Shown.Num() >= 3)
+					{
+						continue;
+					}
+					Shown.Add(Group.Value);
+					const FVector At(Group.Value.X, Group.Value.Y, Description->HeightAt(FVector(Group.Value, 0.f)));
+					State->Views.Add({ FString::Printf(TEXT("Ort%d_%dGeb_weit"), Shown.Num(), Group.Key), At, 45000.f, -50.f, 30.f });
+					State->Views.Add({ FString::Printf(TEXT("Ort%d_nah"), Shown.Num()), At, 15000.f, -35.f, 200.f });
+				}
+				State->Phase = 0;
+				return false;
+			}
 			if (MilLandscapeTest::FindSpot(*Description, Water, FGameplayTag(), 0.f, P))
 			{
 				State->Views.Add({ TEXT("Fluss_nah"), P, 5000.f, -30.f, 40.f });
@@ -259,7 +310,7 @@ bool FMilLandscapeShotsTest::RunTest(const FString& Parameters)
 		}
 		TArray64<uint8> Png;
 		FImageUtils::PNGCompressImageArray(State->Width, State->Height, TArrayView64<const FColor>(State->Bitmap.GetData(), State->Bitmap.Num()), Png);
-		FFileHelper::SaveArrayToFile(Png, *(Folder / FString::Printf(TEXT("Landscape_%d_%s.png"), State->View, *View.Name)));
+		FFileHelper::SaveArrayToFile(Png, *(Folder / FString::Printf(TEXT("%s_%d_%s.png"), bTowns ? TEXT("Towns") : TEXT("Landscape"), State->View, *View.Name)));
 		++State->View;
 		State->Phase = 0;
 		return false;

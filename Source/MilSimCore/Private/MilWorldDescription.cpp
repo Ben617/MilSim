@@ -333,7 +333,25 @@ float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegre
 			break;
 		}
 	}
-	return MilSim::World::TravelCost(SlopeDegreesAt(World), bRoad, Surface == Water, Surface == Forest, Surface == Mud, MaxSlopeDegrees);
+	float Cost = MilSim::World::TravelCost(SlopeDegreesAt(World), bRoad, Surface == Water, Surface == Forest, Surface == Mud, MaxSlopeDegrees);
+	// Bebaute Zelle ohne Strasse (Kapitel OG, 2026-11-13): Seit die Orte aus einem Strassenplan wachsen, stehen die
+	// Haeuser dicht in Reihen. Ohne Aufschlag lief der Grobweg quer durch die Grundstuecke, und die Fahrzeuge
+	// blieben zwischen den Haeusern haengen (LongRoute: 818 m in Gebaeuden). Im Ort gilt: auf der Strasse fahren.
+	if (Cost > 0.f && !bRoad)
+	{
+		int32 Buildings = 0;
+		for (const FMilWorldStructure& Entry : Structures)
+		{
+			if (FMath::Abs(Entry.Location.X - World.X) > Half || FMath::Abs(Entry.Location.Y - World.Y) > Half)
+			{
+				continue;
+			}
+			const UMilStructureDefinition* Definition = Entry.Definition.Get();
+			Buildings += Definition && Definition->Height >= 200.f && Definition->BridgeLoadTons <= 0.f && !Definition->bFord ? 1 : 0;
+		}
+		Cost *= 1.f + FMath::Min(Buildings, 3) * 0.5f;	// hoechstens x2,5: staerker trieb die Suche ueber ihre Knotengrenze
+	}
+	return Cost;
 }
 
 const FMilWorldStructure* UMilWorldDescription::FindCrossingInCell(const FVector& World, float CellSize) const
@@ -370,12 +388,36 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 	{
 		return FIntPoint(FMath::FloorToInt(Location.X / Size), FMath::FloorToInt(Location.Y / Size));
 	};
-	auto CenterOf = [this, Size](const FIntPoint& Cell)
+	auto CellCenter = [this, Size](const FIntPoint& Cell)
 	{
 		const FVector Flat((Cell.X + 0.5f) * Size, (Cell.Y + 0.5f) * Size, 0.f);
 		return FVector(Flat.X, Flat.Y, HeightAt(Flat));
 	};
-	auto Cost = [this, &CenterOf, MaxSlopeDegrees, Size](const FIntPoint& Cell) { return CoarseCost(CenterOf(Cell), MaxSlopeDegrees, Size); };
+	// Wegpunkt einer Zelle: Liegt eine Strasse darin, der naechste Strassenpunkt zur Zellmitte (Kapitel OG: die
+	// Zellmitte liegt im Ort oft in einem Haus), sonst die Zellmitte
+	auto CenterOf = [this, Size, &CellCenter](const FIntPoint& Cell)
+	{
+		const FVector Center = CellCenter(Cell);
+		const FVector2D C(Center.X, Center.Y);
+		double Best = Size * 0.5;
+		FVector2D BestPoint = C;
+		for (const FMilWorldRoad& Road : Roads)
+		{
+			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
+			{
+				const FVector2D Closest = FMath::ClosestPointOnSegment2D(C, Road.Points[k], Road.Points[k + 1]);
+				const double D = FVector2D::Distance(Closest, C);
+				if (D < Best && FMath::Abs(Closest.X - C.X) <= Size * 0.5 && FMath::Abs(Closest.Y - C.Y) <= Size * 0.5)
+				{
+					Best = D;
+					BestPoint = Closest;
+				}
+			}
+		}
+		const FVector Flat(BestPoint.X, BestPoint.Y, 0.f);
+		return FVector(Flat.X, Flat.Y, HeightAt(Flat));
+	};
+	auto Cost = [this, &CellCenter, MaxSlopeDegrees, Size](const FIntPoint& Cell) { return CoarseCost(CellCenter(Cell), MaxSlopeDegrees, Size); };
 	// Start und Ziel liegen oft selbst in einer gesperrten Zelle - eine Zelle ist schon gesperrt, wenn sie
 	// Wasser **beruehrt**, und genau am Ufer steht die Gruppe ja. Ohne diesen Schritt scheiterte die
 	// Grobplanung dort immer und der Rueckfall lief quer durch den See (Spieltest-Befund S4-2).
@@ -384,11 +426,13 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 	if (!MilSim::GridPath::FindNearestPassable(CellOf(From), 4, Passable, StartCell)
 		|| !MilSim::GridPath::FindNearestPassable(CellOf(To), 8, Passable, GoalCell))
 	{
+		UE_LOG(LogTemp, Verbose, TEXT("Grobweg: Start oder Ziel ohne passierbare Zelle (%s -> %s)"), *From.ToCompactString(), *To.ToCompactString());
 		return false;
 	}
 	TArray<FIntPoint> Cells;
 	if (!MilSim::GridPath::FindPathWeighted(StartCell, GoalCell, Cost, CoarsePathMaxNodes, Cells))
 	{
+		UE_LOG(LogTemp, Verbose, TEXT("Grobweg: keine Zellenkette gefunden (%s -> %s)"), *From.ToCompactString(), *To.ToCompactString());
 		return false;
 	}
 	// Punkte ausduennen: nur Richtungswechsel behalten (Glaetten ueber die Passierbarkeit wuerde die guenstige
@@ -414,6 +458,18 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 			{
 				return false;
 			}
+			// Kapitel OG (2026-11-13): auch nicht quer durch ein Gebaeude - in den dichten Orten schnitt die
+			// Abkuerzung sonst ganze Haeuserreihen (LongRoute: 661 m in Gebaeuden)
+			for (const FMilWorldStructure& Entry : Structures)
+			{
+				const UMilStructureDefinition* Definition = Entry.Definition.Get();
+				if (Definition && Definition->Height >= 200.f && Definition->BridgeLoadTons <= 0.f
+					&& FMath::Abs(Entry.Location.X - At.X) < 3000.f && FMath::Abs(Entry.Location.Y - At.Y) < 3000.f
+					&& MilSim::Structure::Contains(FVector(Entry.Location, 0.f), Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f))
+				{
+					return false;
+				}
+			}
 		}
 		return true;
 	};
@@ -425,7 +481,9 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 		const FIntPoint Out = k + 1 < Cells.Num() ? Cells[k + 1] - Cells[k] : FIntPoint::ZeroValue;
 		const FVector Centre = CenterOf(Cells[k]);
 		const FMilWorldStructure* Crossing = FindCrossingInCell(Centre, Size);
-		if (!Crossing && k + 1 != Cells.Num() && In == Out)
+		// Auf eine Strasse geschobene Punkte bleiben stehen: Sie fuehren den Weg durch den Ort (Kapitel OG)
+		const bool bOnRoad = !Centre.Equals(CellCenter(Cells[k]), 1.0);
+		if (!Crossing && !bOnRoad && k + 1 != Cells.Num() && In == Out)
 		{
 			continue;	// gerade weiter; der Punkt wird nur gebraucht, wenn die Abkuerzung nass waere
 		}

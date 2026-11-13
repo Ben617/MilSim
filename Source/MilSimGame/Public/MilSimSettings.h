@@ -16,6 +16,7 @@
 #include "MilGraphicsSettings.h"
 #include "MilSceneLook.h"
 #include "MilVehicleLook.h"
+#include "MilTownPlan.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -272,8 +273,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TArray<TSoftObjectPtr<class UMilSettlementBlock>> GeneratorSettlementBlocks;
 
+	// Ortsgenerator (Kapitel OG): Gebaeude der Orte mit Zone, Gewicht und Rolle; leer = Bausteine wie bisher
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TArray<FMilTownBuilding> GeneratorTownBuildings;
+
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TSoftObjectPtr<class UMilStructureDefinition> GeneratorBridge;
+
+	// Brueckenarten nach Spannweite (Kapitel BR)
+	UPROPERTY(Config, EditAnywhere, Category = "World")
+	TArray<TSoftObjectPtr<class UMilStructureDefinition>> GeneratorBridges;
 
 	UPROPERTY(Config, EditAnywhere, Category = "World")
 	TSoftObjectPtr<class UMilStructureDefinition> GeneratorFord;

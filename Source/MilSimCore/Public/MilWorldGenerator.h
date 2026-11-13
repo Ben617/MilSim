@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "MilTownPlan.h"
 #include "MilWorldGenerator.generated.h"
 
 class UMilWorldDescription;
@@ -104,6 +105,11 @@ struct MILSIMCORE_API FMilWorldGenParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen")
 	TArray<TSoftObjectPtr<UMilSettlementBlock>> SettlementBlocks;
 
+	// Ortsgenerator (Kapitel OG): Gebaeude, aus denen Orte entlang eines Strassenplans wachsen. Ist die Liste leer,
+	// setzt der Generator wie bisher Bausteine (SettlementBlocks).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen")
+	TArray<FMilTownBuilding> TownBuildings;
+
 	// Orte je Quadratkilometer (0 = keine Siedlungen)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Siedlungen", meta = (ClampMin = "0"))
 	float SettlementsPerSqKm = 0.15f;
@@ -131,6 +137,11 @@ struct MILSIMCORE_API FMilWorldGenParams
 	// Bruecke, die an Flusskreuzungen gesetzt wird
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen")
 	TSoftObjectPtr<UMilStructureDefinition> BridgeDefinition;
+
+	// Brueckenarten nach Spannweite (Kapitel BR): gewaehlt wird die kuerzeste, die das Wasser entlang der Strasse
+	// samt Auflager ueberspannt; reicht keine, die laengste. Leer = nur BridgeDefinition.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Generator|Strassen")
+	TArray<TSoftObjectPtr<UMilStructureDefinition>> BridgeDefinitions;
 
 	// --- W-M7: Landnutzung und Spielinformation ---
 

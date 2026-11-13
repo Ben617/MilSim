@@ -1093,6 +1093,14 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			Motion.bHasFinalYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Transform.Yaw, Motion.FinalYaw)) > 0.5f;
 		}
 		const bool bBlocked = MediumFactor <= 0.f || SlopeFactor <= 0.f;
+		// Auch ein schon verfeinerter Weg (RefinedUpTo = keiner) wird beim Anstossen nicht mehr sofort verworfen
+		// (2026-11-13, LongRoute: Fahrzeug stand 69 m vor dem Ziel): wie beim Grobweg anhalten, den Abschnitt voraus
+		// neu pruefen lassen und erst nach BlockedGiveUpSeconds aufgeben. Ausgenommen: Boote und Luftfahrzeuge.
+		if (bBlocked && Motion.RefinedUpTo == INDEX_NONE && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && Motion.Speed > 0.f
+			&& Definition->Category == EMilVehicleCategory::Land)
+		{
+			Motion.RefinedUpTo = Motion.NextWaypoint;
+		}
 		if (bBlocked && Motion.RefinedUpTo != INDEX_NONE && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint))
 		{
 			// Grobweg vor Wasser oder Hang (Befund 2026-11-10: das Fahrzeug verwarf hier seinen Weg und blieb

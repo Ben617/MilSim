@@ -58,7 +58,9 @@ namespace MilSim::Scenario
 		Params.CellSizeMeters = Area > 25.f ? 16.f : 8.f;
 		Params.SurfaceCellSizeMeters = Params.CellSizeMeters * 2.f;
 		Params.SettlementBlocks = Settings->GeneratorSettlementBlocks;
+		Params.TownBuildings = Settings->GeneratorTownBuildings;	// Kapitel OG
 		Params.BridgeDefinition = Settings->GeneratorBridge;
+		Params.BridgeDefinitions = Settings->GeneratorBridges;	// Kapitel BR
 		Params.FordDefinition = Settings->GeneratorFord;
 		Params.HedgeDefinition = Settings->GeneratorHedge;
 		return Params;

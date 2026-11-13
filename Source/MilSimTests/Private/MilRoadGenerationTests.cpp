@@ -79,6 +79,8 @@ bool FMilGeneratedRoadsTest::RunTest(const FString& Parameters)
 	// Dieselbe Messung, aber mit Stuetzpunkten alle 10 m (so baut UMilWorldSubsystem das Band seit S3-7).
 	// Sie begruendet den Abstand: Er muss klein genug sein, dass das Band dem Gelaende folgt.
 	float SampledWorst = 0.f;
+	FVector2D WorstAt = FVector2D::ZeroVector;
+	int32 WorstClass = -1;
 	for (const FMilWorldRoad& Road : World->Roads)
 	{
 		for (int32 p = 0; p + 1 < Road.Points.Num(); ++p)
@@ -97,13 +99,25 @@ bool FMilGeneratedRoadsTest::RunTest(const FString& Parameters)
 				{
 					const float T = j / 4.f;
 					const FVector2D At = FMath::Lerp(From, To, T);
-					SampledWorst = FMath::Max(SampledWorst, FMath::Abs(FMath::Lerp(HeightFrom, HeightTo, T)
-						- World->HeightAt(FVector(At.X, At.Y, 0.f))));
+					// Ueber Wasser traegt die Bruecke die Strasse; das Bett darunter bleibt (seit 2026-11-13 nicht mehr zugeschuettet)
+					static const FGameplayTag WaterSurface = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+					if (WaterSurface.IsValid() && World->SurfaceAt(FVector(At.X, At.Y, 0.f)) == WaterSurface)
+					{
+						continue;
+					}
+					const float Deviation = FMath::Abs(FMath::Lerp(HeightFrom, HeightTo, T) - World->HeightAt(FVector(At.X, At.Y, 0.f)));
+					if (Deviation > SampledWorst)
+					{
+						SampledWorst = Deviation;
+						WorstAt = At;
+						WorstClass = Road.RoadClass;
+					}
 				}
 			}
 		}
 	}
-	AddInfo(FString::Printf(TEXT("mit Stuetzpunkten alle 10 m: hoechstens %.2f m Abweichung"), SampledWorst / 100.f));
+	AddInfo(FString::Printf(TEXT("mit Stuetzpunkten alle 10 m: hoechstens %.2f m Abweichung (bei %s, Strassenklasse %d, Untergrund %s)"),
+		SampledWorst / 100.f, *WorstAt.ToString(), WorstClass, *World->SurfaceAt(FVector(WorstAt, 0.f)).ToString()));
 	TestTrue(FString::Printf(TEXT("das Strassenband folgt dem Gelaende (%.2f m)"), SampledWorst / 100.f),
 		SampledWorst < 100.f);	// 1 m
 

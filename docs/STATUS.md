@@ -378,6 +378,42 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 - **Bekannt:** Die Engine stürzt beim Bildlauf gelegentlich im Webbrowser-Modul ab (CEF,
   `BUseSupportedRHIRenderer`). Ein zweiter Lauf geht durch.
 
+**Kapitel OG Ortsgenerator (2026-11-13, Kapitel 2 der Reihe des Benutzers): `docs/CONCEPT_TOWNS.md`.**
+
+- **Bisher:** Ein Ort bestand aus 1–3 zufällig gedrehten Fertigbausteinen um die Mitte, die Verbindungsstraßen liefen
+  von Ortsmitte zu Ortsmitte hindurch.
+- **Jetzt wächst ein Ort aus einem Straßenplan** (`MilSim::Town::Plan`, `MilTownPlan.h`):
+  - Hauptstraße mit Schwung in Richtung des nächsten Orts, Nebenstraßen ±15° rechtwinklig, Platz in der Mitte;
+    in der Kleinstadt zusätzlich eine Parallelstraße.
+  - Grundstücke beidseitig jeder Straße, das Haus mit dem Eingang (`Entrances` der Definition) zur Straße.
+  - Zonen: Kern dicht (Reihenhäuser, Wohnblöcke), Mitte mit Gärten, Rand mit Höfen.
+  - Rollen: Kirche am Platz, Schule, Tankstelle am Ortsausgang, Gewerbe am anderen Ausgang.
+  - Anteile je Straße. Keine Überlappung mit Häusern und Straßen.
+  - Größen: Weiler ≤ 10 Gebäude, Dorf ≤ 40, Kleinstadt ≤ 140.
+- **Generator:**
+  - Bauplätze werden eingeebnet, danach die Ortsstraßen planiert.
+  - Gärten als Wiese um die Grundstücke; Wald hält 40 m Abstand zu Gebäuden.
+  - Verbindungsstraßen enden an den Ortsausgängen.
+  - Daten: `UMilSimSettings::GeneratorTownBuildings` mit 13 Gebäudearten; ohne Liste wird wie bisher mit Bausteinen
+    gebaut.
+- **Erzeugte Welt neu:** 6 Orte, 250 Gebäude, 138 ms.
+- **Tests:** `MilSim.Core.TownPlan`, Bilder `MilSimPerf.Landscape.Towns`. Sichttest offen.
+
+**Kapitel BR Brücken begonnen (2026-11-13, Kapitel 3): `docs/CONCEPT_BRIDGES.md`.**
+
+- **BR-M1 Spannweite:**
+  - Brückenarten Feldweg 16 m/16 t, Straße 24 m/30 t, lang 48 m/60 t, Strom 90 m/70 t.
+  - Der Generator misst die Wasserstrecke entlang der Straße und wählt die kürzeste passende Brücke, mittig gesetzt.
+    Zu lange Strecken bekommen aneinandergereihte Felder.
+  - Eine Furt verhindert die Brücke nur, wenn sie die Stelle abdeckt.
+- **BR-M2 Höhe:** Brücken stehen auf Uferhöhe, das Straßenband läuft über die Fahrbahn. Die Wassersperren sparen den
+  gedrehten Grundriss aus statt eines großen Quadrats.
+- **Grobplanung in dichten Orten:**
+  - Bebaute Zellen sind teurer, Wegpunkte liegen auf Straßen, Abkürzungen gehen nicht durch Häuser.
+  - Fahrzeuge verwerfen ihren Weg beim Anstoßen nicht sofort.
+  - Ergebnis LongRoute: Infanterie 0,8 m, Fahrzeuge 0 m in Gebäuden, beide am Ziel.
+- **Offen:** BR-M3 Modelle und eingestürzter Zustand; BR-M4 Sprengen, Instandsetzen und Hinweis zur Traglast.
+
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
 M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie

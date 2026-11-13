@@ -94,9 +94,26 @@ def main():
         load(DATA_ROOT + "/Settlements/DA_Settlement_Square"),
         load(DATA_ROOT + "/Settlements/DA_Settlement_Street"),
     ])
+    # Kapitel OG: Ortsgenerator - Orte aus einem Strassenplan statt aus Bausteinen (Liste wie in DefaultGame.ini)
+    town = []
+    for name, zones, weight, role in [("House", 7, 3.0, "HOUSE"), ("Rowhouse", 3, 3.0, "HOUSE"), ("Apartment", 1, 1.5, "HOUSE"),
+                                      ("Plattenbau", 1, 0.4, "HOUSE"), ("Church", 7, 1.0, "CHURCH"), ("School", 2, 1.0, "SCHOOL"),
+                                      ("FuelStation", 6, 1.0, "FUEL"), ("Industry", 6, 1.0, "INDUSTRY"), ("Warehouse", 6, 1.0, "INDUSTRY"),
+                                      ("Farmhouse", 4, 2.0, "FARM"), ("Barn", 4, 1.5, "FARM"), ("Silo", 4, 0.4, "FARM"),
+                                      ("Greenhouse", 4, 0.4, "FARM")]:
+        entry = unreal.MilTownBuilding()
+        entry.set_editor_property("definition", load(DATA_ROOT + "/Structures/DA_Building_" + name))
+        entry.set_editor_property("zones", zones)
+        entry.set_editor_property("weight", weight)
+        entry.set_editor_property("role", getattr(unreal.MilTownRole, role))
+        town.append(entry)
+    params.set_editor_property("town_buildings", town)
     params.set_editor_property("settlements_per_sq_km", 0.4)
     params.set_editor_property("min_settlement_spacing_meters", 900.0)
     params.set_editor_property("bridge_definition", load(DATA_ROOT + "/Structures/DA_Terrain_Bridge"))
+    # Kapitel BR: Brueckenarten nach Spannweite (create_bridges_content.py)
+    params.set_editor_property("bridge_definitions", [load(DATA_ROOT + "/Structures/DA_Terrain_" + n)
+                                                      for n in ("BridgeShort", "Bridge", "BridgeLong", "BridgeRiver")])
     params.set_editor_property("road_cell_size_meters", 80.0)
     towns = unreal.MilWorldGenerator.generate_settlements_and_roads(world, params)
     log("Siedlungen: {} Orte, {} Gebaeude, {} Strassen ({:.1f} km), {} Bruecken, {:.0f} ms".format(
