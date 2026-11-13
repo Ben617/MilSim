@@ -373,6 +373,13 @@ bei 0,49 MB. Build, 8/8 WK6-, 56/56 Weltkarten- und 336/336 MilSim-Tests sind gr
 in `docs/WK6_M8_SIGHT_TEST.md` offen. Keine Binärassets geändert. WK6 / Version 0.5.5 ist abgeschlossen;
 als Nächstes folgt das Konzept für WK7 / Version 0.5.6 „Fronten und Schlachtauslösung“.
 
+**WK7 konzipiert 2026-11-13 – Fronten und Schlachtauslösung:** `docs/CONCEPT_WORLDMAP7.md` beschreibt WK7-M1
+bis WK7-M8 mit kurzen Abnahmekriterien. Fronten sind freie Linien und Abschnitte sind Linienteile, keine
+Hexfelder oder Kartenpolygone; Kontrolle darf Verwaltungsregionen dynamisch durchschneiden. Operationsaufträge,
+Gefechtskandidaten, gemeinsames Battle-Package, drei Auflösungsarten und atomarer Gefechtsbericht bilden den
+End-to-End-Ablauf. Politik-, Militär- und Operationsfenster bleiben links, Overlays rechts, jeweils senkrecht.
+Keine Binärassets geändert. Nächster Schritt: WK7-M1 – Operationsvertrag und Migration.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

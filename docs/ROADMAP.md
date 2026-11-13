@@ -354,6 +354,14 @@ bleiben ebenfalls innerhalb der festgelegten Budgets. Build, 8/8 WK6-, 56/56 Wel
 MilSim-Tests sind grün. Der manuelle Sichttest ist in `docs/WK6_M8_SIGHT_TEST.md` beschrieben. WK6 / Version
 0.5.5 ist abgeschlossen; als Nächstes wird WK7 / Version 0.5.6 „Fronten und Schlachtauslösung“ konzipiert.
 
+**Konzept 2026-11-13:** Version 0.5.6 ist als WK7-M1 bis WK7-M8 in `docs/CONCEPT_WORLDMAP7.md` ausgearbeitet.
+Fronten bleiben frei verlaufende, revisionierte Linien und dürfen administrative Regionen durchschneiden; es
+entsteht keine Hex- oder Polygonkachelkarte. Zuweisungen und Operationsaufträge führen über Gefechtskandidaten
+in ein gemeinsames Battle-Package. Taktisches Spiel, KI-Übergabe und aggregierte Auflösung liefern denselben
+Gefechtsbericht, der Verluste, Verbrauch, Infrastruktur und Kontrolle atomar in die Weltkarte zurückführt.
+Arbeitsfenster bleiben links und Overlays rechts jeweils senkrecht. Als Nächstes folgt WK7-M1
+„Operationsvertrag und Migration“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

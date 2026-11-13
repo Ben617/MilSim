@@ -1,0 +1,316 @@
+# CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
+
+Stand: 2026-11-13. Status: **Konzept erstellt; als Nächstes WK7-M1**. WK7 entspricht Version 0.5.6 der
+Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
+
+## 1. Ziel
+
+WK7 macht aus politisch erklärten Kriegen, tatsächlicher Kontrolle, positionierten Formationen und ihren
+Einheitenwerten einen zusammenhängenden operativen Ablauf: dynamische Frontabschnitte, Aufträge,
+Feindberührung, Gefechtsentscheidung, taktisches oder aggregiertes Ergebnis und atomare Rückübertragung in
+denselben Weltkartenzustand.
+
+Am Kapitelende kann der fiktive regionale Slice mindestens ein Gefecht von der Weltkarte auslösen, auf drei
+Arten auflösen und sein Ergebnis ohne neue Ressourcen oder doppelte Verluste zurückführen. Damit ist die
+technische Voraussetzung für Version 0.6.0 – eine begrenzte strategische Sandbox – vorhanden.
+
+## 2. Verbindliche Entscheidungen
+
+1. **Keine Hexfelder und keine Kartenkacheln als Spielzustand.** Administrative Regionen bleiben Bundesländer,
+   Provinzen oder vergleichbare reale Verwaltungseinheiten. Die Welt wird nicht in regelmäßige Polygone
+   zerlegt.
+2. **Fronten sind freie Linien.** Eine Front ist eine georeferenzierte Polylinie mit umkämpfter Breite. Sie darf
+   administrative und umstrittene Regionen durchschneiden und ist nicht an deren Grenzen gebunden.
+3. **Frontabschnitte sind Teilstücke, keine Flächenkacheln.** Ein Abschnitt referenziert einen Bereich entlang
+   einer Frontlinie. Gelände, Orte und Infrastruktur werden räumlich abgefragt, nicht in eine neue Region
+   kopiert.
+4. **Politische Grenze, Anspruch und Kontrolle bleiben getrennt.** Eine Front verschiebt tatsächliche Kontrolle,
+   aber niemals stillschweigend Staats- oder Verwaltungsgrenzen und keine politischen Ansprüche.
+5. **Ein Zustand über alle Ebenen.** Das Battle-Package ist ein revisionsgebundener Schnappschuss derselben
+   Formationen, Ressourcen und Infrastruktur. Es erzeugt keinen zweiten dauerhaften Bestand.
+6. **Alle Auflösungsarten nutzen dieselben Eingaben.** Taktisches Spiel, KI-Auflösung und aggregierte Berechnung
+   erhalten dasselbe Gefechtsmanifest und liefern denselben Berichtstyp zurück.
+7. **Keine universelle Kampfstärke.** Kräfteverhältnis ist mehrdimensional und berücksichtigt mindestens
+   Gelände, Auftrag, Versorgung, Moral, Bereitschaft, Aufklärung, Unterstützung und Rückzugsweg.
+8. **Revisionen und Idempotenz.** Frontbefehle, Gefechtsmanifest und Ergebnisbericht besitzen stabile IDs,
+   Ausgangsrevisionen und externe Vorgangs-IDs. Ein Bericht kann genau einmal angewendet werden.
+9. **Unbekannt bleibt unbekannt.** Fehlende Feindaufklärung wird nicht aus vollständigen Sessiondaten ergänzt.
+   Unsicherheit beeinflusst Planung und Anzeige, nicht die tatsächliche Wahrheit des Simulationskerns.
+10. **Bestehendes Fensterlayout bleibt verbindlich.** Politik-, Militär- und Operationsfenster stehen links
+    senkrecht; Kartenoverlays stehen rechts senkrecht.
+
+## 3. Umfang
+
+### 3.1 Bestandteil von WK7
+
+- dynamische Frontlinien und stabile Frontabschnitte zwischen kriegführenden Seiten;
+- tatsächliche Kontrolle unabhängig von Verwaltungsregionen;
+- Zuweisung von Bataillonen und größeren Verbänden, Unterstützung und Reserven;
+- Aufträge Halten, Verteidigen, Angriff vorbereiten, Angreifen, Verzögern, Aufklären, Reserve,
+  Gegenangriff vorbereiten und Rückzug decken;
+- Angriffsraum, Achse, Ziel, Zeitpunkt, Schwerpunkt, Verhalten und Abbruchbedingungen;
+- Feindberührung, Gefechtskandidaten und eine explizite Gefechtsentscheidung;
+- ein serialisierbares, revisionsgebundenes Battle-Package;
+- taktisches Spiel, KI-Übergabe oder deterministische aggregierte Auflösung;
+- ein gemeinsamer Gefechtsbericht und atomarer Rücklauf von Verlusten, Verbrauch, Zustand, Infrastruktur und
+  Kontrollverschiebung;
+- Operationsansicht links sowie Front-, Kontrolle-, Auftrag-, Gefechts- und Aufklärungsoverlays rechts;
+- ein fiktiver End-to-End-Slice und skalierte Lastfälle.
+
+### 3.2 Nicht Bestandteil von WK7
+
+- flächendeckende Hex-, Quadrat- oder Voronoi-Karten;
+- endgültige reale Frontdaten oder eine Aussage zu aktuellen Konflikten;
+- Friedensverhandlungen, Besatzungspolitik oder vollständige Kampagnenlogik;
+- strategische Mobilisierung, Rekrutierung oder vollständige Kriegswirtschaft;
+- vollständige Wetter- und Jahreszeitensimulation;
+- mehrere gleichzeitig taktisch laufende Unreal-Level;
+- taktische Neuimplementierung vorhandener Kampf-, KI-, Gelände- oder Aufstellungssysteme;
+- einzelne Soldaten und Fahrzeuge als dauerhaft bewegte Weltkartenobjekte;
+- globale KI für alle möglichen Staaten und Kriegsschauplätze.
+
+Diese Punkte folgen ab Version 0.6.0 oder in späteren Kampagnenphasen.
+
+## 4. Anschluss an vorhandene Systeme
+
+`FMilFrontLine` und `FMilControlArea` aus WK2 werden erweitert, nicht ersetzt. Ihre Geometrie liegt bereits in
+der Session, besitzt Revisionen und ist von administrativen Regionen getrennt. Die bisherige fiktive Front ist
+Test- und Migrationsgrundlage.
+
+WK3 liefert Akteure, Formationsidentitäten, Hierarchie und Positionen. WK4 liefert Krieg, Waffenstillstand,
+Zugangsrechte und politische Ziele. Nur eine aktive, rechtlich zulässige Konfliktbeziehung darf eine operative
+Front erzeugen. WK5 liefert reale Versorgungswege, Bestände und Infrastrukturzustände. WK6 liefert Personal,
+Systeme, Fähigkeiten und Bereitschaft. Keine dieser Wahrheiten wird in WK7 dupliziert.
+
+Vorhandene taktische Karten, Gliederungen, Aufstellung, Logistik und Kampfmechanik werden über stabile
+Template-IDs angebunden. Das Weltkartenmodul muss ohne `UWorld` und ohne Laden taktischer Binärassets testbar
+bleiben.
+
+## 5. Räumliches Modell ohne Hexfelder
+
+Eine Frontlinie enthält stabile Seiten-IDs, geordnete Punkte, umkämpfte Breite, Revision und Änderungsgrund.
+Ihre Form darf Grenzen von Bundesländern, Provinzen und umstrittenen Gebieten beliebig schneiden.
+
+Ein `FMilStrategicFrontSection` enthält mindestens:
+
+- stabile `SectionId`, `FrontId` und Revision;
+- Abstandsbeginn und -ende entlang der Frontlinie statt eines eigenen Gebietspolygons;
+- primäre Seite A und B sowie beteiligte Akteure;
+- abgeleitete Länge, mittlere Tiefe und Schwerpunktkoordinate;
+- Referenzen auf geschnittene Regionen, Orte, Verkehrswege und Infrastruktur;
+- Gelände-, Aufklärungs-, Versorgungs- und Intensitätszusammenfassung;
+- zugewiesene Formationen, Unterstützung, Reserven, Ziele und aktive Gefechte.
+
+Die grafische Abschnittsfläche ist ein transienter Darstellungsstreifen um die Linie. Sie ist kein
+persistentes Kartenraster. Kontrollflächen dürfen als unregelmäßige geographische Ringe gespeichert werden,
+bilden aber keine lückenlose Polygonpartition. Überlappung oder Lücke bedeutet umstritten beziehungsweise
+unbekannt und wird ausdrücklich dargestellt.
+
+Abschnitte werden bei deutlicher Geometrieänderung geteilt oder zusammengeführt. Eine deterministische
+Überlappungszuordnung erhält die alte ID für das größte passende Teilstück; weitere Teile erhalten abgeleitete
+IDs und verweisen auf ihren Ursprung. Dadurch bleiben Aufträge und Historie nachvollziehbar.
+
+## 6. Operationspaket und Sessionformat
+
+Ein sechstes statisches `FMilStrategicOperationsPackage` enthält nur Regeln und Kataloge:
+
+- Paketbindung an Karte, Kräfte, Politik, Logistik und Einheitenwerte;
+- Abschnitts-, Kontakt- und Eskalationsschwellen;
+- datengetriebene Auftragsdefinitionen und zulässige Übergänge;
+- Terrain-, Wetter-, Tageszeit- und Gefechtskartenkatalog;
+- Profile für aggregierte Auflösung, Unterstützung und Rückzug;
+- Quellen, Qualitätsstatus, Aliase und kompatible Revisionen.
+
+Dynamische Fronten, Aufträge, Gefechte und Berichte gehören ausschließlich in die Session. WK7 erhöht das
+Sessionformat von 15 auf 16. Die Migration übernimmt bestehende Front- und Kontrollgeometrie, erzeugt aber
+keine Aufträge oder Gefechte. Das Paket für den fiktiven Slice heißt voraussichtlich
+`WK7_CentralEuropeOperations.json` und bleibt textbasiert.
+
+## 7. Frontbildung und Aktualisierung
+
+Der strategische Stundenschritt verarbeitet Fronten nach Politik, Bewegung und Logistik, aber vor neuer
+Gefechtsauflösung:
+
+1. aktive Kriegsbeziehungen und zulässige Konfliktseiten bestimmen;
+2. gegnerische Formationen, tatsächliche Kontrollflächen und nicht passierbare Räume räumlich indizieren;
+3. Kontaktkorridore entlang vorhandener oder neu abgeleiteter Linien bestimmen;
+4. Linie an Geländewechseln, Infrastrukturknoten, Auftragsgrenzen und großer Einsatzdichte in Abschnitte teilen;
+5. Abschnittsinformationen aus WK3 bis WK6 ableiten;
+6. bestehende IDs über räumliche Überlappung zuordnen und Revisionen nur bei tatsächlicher Änderung erhöhen;
+7. Ereignisse für Teilung, Vereinigung, Lücke, Durchbruch und Stabilisierung protokollieren.
+
+Zur Berechnung darf ein temporärer räumlicher Index oder ein Abtastraster verwendet werden. Es ist lediglich
+ein Algorithmusdetail und wird weder gespeichert noch als sichtbare Spielkachel behandelt.
+
+## 8. Zuweisungen und Operationsaufträge
+
+Ein `FMilStrategicFrontAssignment` verbindet Formation und Abschnitt mit Rolle, Anteil der verfügbaren Kräfte,
+Bereitstellungszeit, erwarteter Dauer und Ausgangsrevision. Eine Formation kann nicht gleichzeitig dieselben
+Kräfte mehreren Abschnitten vollständig versprechen. Organische Unterverbände und Unterstützung werden über
+explizite Anteile oder IDs reserviert.
+
+Ein `FMilStrategicOperationOrder` enthält Auftragstyp, Ausgangsraum, Frontabschnitt, Achse oder Richtung,
+Zielkoordinate beziehungsweise Zielobjekt, frühesten Beginn, Schwerpunkt, Reserve, Unterstützung,
+Einsatzregeln, Abbruchbedingungen und Rückzugsweg. Er durchläuft `Draft`, `Issued`, `Preparing`, `Active`,
+`Suspended`, `Completed` oder `Cancelled` und ist autorisiert, revisioniert und historisiert.
+
+Die KI nutzt dieselbe Befehlsgrenze wie der Spieler. Sie darf unvollständige Aufklärung bewerten, aber keine
+verborgenen Gegnerdaten lesen. Ein erklärbarer Bewertungsbericht nennt die verwendeten bekannten Faktoren.
+
+## 9. Kontakt und Gefechtsauslösung
+
+Ein Gefechtskandidat entsteht nur, wenn gegnerische, einsatzfähige Kräfte räumlich und zeitlich Kontakt haben
+oder ein aktiver Auftrag ein verteidigtes Ziel erreicht. Die Prüfung berücksichtigt Frontseite, Bewegung,
+Aufklärung, Reichweite, Auftrag, Unterstützung und Abbruchbedingungen.
+
+`FMilStrategicEngagement` besitzt stabile ID, beteiligte Seiten, Abschnitt, geografischen Gefechtsraum,
+Zeitfenster, Initiator, Ziel, Status und Ausgangsrevisionen. Mehrere Kontakte werden nur vereinigt, wenn Raum,
+Zeit, Auftrag und beteiligte Hierarchie dies rechtfertigen. Dadurch wird weder jeder Schuss zu einer Schlacht
+noch ein ganzer regionaler Krieg zu einem einzigen Gefecht.
+
+Für einen menschlich kontrollierten Akteur pausiert die Entscheidung an einer sicheren Grenze und bietet:
+
+- **Taktisch spielen:** Battle-Package materialisieren und ein geeignetes Gefechtslevel laden;
+- **KI überlassen:** dieselbe taktische Ausgangslage ohne Spielerentscheidung ausführen;
+- **Aggregiert berechnen:** deterministischen strategischen Resolver verwenden.
+
+KI-Akteure wählen anhand datengetriebener Richtlinien. Ein Gefecht besitzt genau einen aktiven
+Auflösungsmodus; Wiederholung oder parallele Auflösung wird abgewiesen.
+
+## 10. Battle-Package
+
+`FMilStrategicBattlePackage` ist ein unveränderlicher, serialisierbarer Schnappschuss mit:
+
+- Paket-ID, Gefechts-ID, Erzeugungszeit, Zufallsstartwert und allen Quellrevisionen;
+- beteiligten Formationen samt vollständiger Untergliederung und stabilen Herkunfts-IDs;
+- tatsächlichem Personal, Systemen, Schäden, Munition, Treibstoff und Versorgung;
+- Moral, Erfahrung, Bereitschaft und erklärbaren Fähigkeiten;
+- Auftrag, Achsen, Ziele, Aufstellungsräume, Reserve, Unterstützung und Rückzugswege;
+- bekanntem Feindbild getrennt vom vollständigen autoritativen Zustand;
+- Gelände-, Infrastruktur-, Wetter-, Tageszeit- und Kartenreferenzen;
+- Ressourcenreservierungen und Obergrenzen für zulässigen Verbrauch.
+
+Materialisierung validiert alle Referenzen und reserviert den betroffenen Weltkartenzustand. Sie erzeugt keine
+Soldaten, Fahrzeuge oder Vorräte über den aktuellen Bestand hinaus. Eine fehlende taktische Template-Zuordnung
+ist ein sichtbarer Datenfehler. Ein JSON-Roundtrip muss vor dem Levelwechsel erfolgreich sein.
+
+## 11. Auflösung und gemeinsamer Gefechtsbericht
+
+Der aggregierte Resolver arbeitet phasenweise – Aufklärung, Annäherung, Feuer, Manöver, Durchhalten und
+Rückzug – und verwendet Fähigkeitsdimensionen statt eines einzelnen Summenwerts. Zufall ist ausschließlich über
+den gespeicherten Startwert reproduzierbar. Jede Wirkung wird mit Eingabefaktoren erklärt und gegen mögliche
+Bestände begrenzt.
+
+Taktisches Spiel und KI-Lauf liefern denselben `FMilStrategicBattleReport` wie der Resolver. Der Bericht enthält
+mindestens Gefallene, Verwundete, Vermisste, Gefangene, Systemverluste und -schäden, Munitions- und
+Treibstoffverbrauch, Moral, Erfahrung, Infrastrukturwirkung, Positionsänderungen, Geländegewinn,
+Rückzugsbewegung und Abschlussgrund.
+
+## 12. Atomare Rückübertragung
+
+Der Import prüft Bericht-ID, Battle-Package-Hash, Quellrevisionen, Ressourcenerhaltung und zulässige Grenzen.
+Anschließend wird eine Arbeitskopie der Session verändert:
+
+1. Personal und Systeme über die revisionierten WK6-Grenzen aktualisieren;
+2. WK5-Bestände und Infrastrukturverbrauch buchen;
+3. Formationposition, Auftrag und Bereitschaft fortschreiben;
+4. tatsächliche Kontrollgeometrie und Frontlinie aus bestätigtem Geländegewinn verschieben;
+5. Historien und Frontrevisionen ergänzen;
+6. erst nach vollständiger Validierung die Arbeitskopie committen.
+
+Bei einem Fehler bleibt die Session unverändert. Eine externe Vorgangs-ID verhindert Doppelanwendung. Ein
+später Bericht mit veralteter Ausgangsrevision wird nicht stillschweigend gemischt, sondern erfordert eine
+explizite Konfliktentscheidung.
+
+## 13. Oberfläche
+
+Links stehen senkrecht Politik, Militär und Operationen. Das Operationsfenster zeigt Abschnittsliste,
+Zuweisungen, Auftragseditor, Zeitplan, Kräftevergleich, bekannte Feindlage, Versorgung, Reserven und offene
+Gefechtsentscheidungen. Detail und Quellen bleiben im jeweils passenden linken Fenster.
+
+Rechts stehen senkrecht die Overlays `Fronts`, `Control`, `Assignments`, `Orders`, `Engagements`,
+`Reconnaissance` und `BattleOutcome`. Overlays sind reine View-Ableitungen. Die Front darf sichtbar durch eine
+administrative Region laufen; Verwaltungsgrenzen bleiben als eigene Ebene erkennbar. Auf kleinen Zoomstufen
+werden Abschnitte zusammengefasst, ohne IDs oder Zustand zu verändern.
+
+## 14. Determinismus, Autorität und Persistenz
+
+Alle zustandsändernden Aktionen laufen über autorisierte Anforderungen. Befehle enthalten erwartete Revision,
+Anforderer, Kontrollmodus, Zeitpunkt und Grund. Sortierungen erfolgen nach stabilen IDs; geometrische
+Vergleiche nutzen dokumentierte Toleranzen.
+
+Das Modell bleibt für späteren Multiplayer serverautoritativ: Clientwünsche werden validiert, Battle-Packages
+signiert beziehungsweise gehasht und Berichte nur vom zuständigen Resolver akzeptiert. WK7 implementiert noch
+keinen Netzwerktransport.
+
+Autosave findet nicht mitten im atomaren Berichtimport statt. Ein Spielstand mit aktivem Gefecht enthält
+Gefechtsstatus, Battle-Package oder dessen verifizierte Referenz und die reservierten Ausgangsrevisionen.
+
+## 15. Performancebudgets
+
+Gemessen im Development-Editor mit `NullRHI`:
+
+| Vorgang | Budget |
+|---|---:|
+| fünf vorhandene Pakete plus Operationspaket laden und validieren | < 1.250 ms |
+| 500 Formationen räumlich Frontabschnitten zuordnen | < 75 ms |
+| 2.000 Formationen und 250 Frontabschnitte aktualisieren | < 150 ms |
+| 100 Gefechtskandidaten erkennen | < 20 ms |
+| Battle-Package für zwei Bataillone materialisieren | < 100 ms |
+| aggregiertes Bataillonsgefecht auflösen | < 50 ms |
+| Gefechtsbericht atomar importieren | < 100 ms |
+| Session mit Fronten und 25 Berichten serialisieren und laden | < 1.250 ms, < 25 MB |
+| UI-Detail oder Overlay aus vorhandenem Snapshot ableiten | < 4 ms |
+
+Überschreitungen werden profiliert und nicht durch höhere Budgets verdeckt.
+
+## 16. Tests und Abnahme
+
+Mindestens erforderlich sind:
+
+- Vertrags-, Alias-, Paketbindungs- und Format-15→16-Migrationstests;
+- Geometrietests für Linien durch Regionen, Teilung, Vereinigung, stabile IDs und umstrittene Lücken;
+- Auftrags-, Berechtigungs-, Reservierungs- und Revisionskonflikttests;
+- Kontaktfälle mit und ohne Gefechtsauslösung sowie Schutz vor Doppelauflösung;
+- bitgleiche Battle-Packages bei gleichem Zustand und Startwert;
+- Erhaltungstests: keine zusätzlichen Personen, Systeme, Munition oder Treibstoff;
+- identischer Berichtvertrag für taktische, KI- und aggregierte Auflösung;
+- atomarer Rücklauf, Rollback und idempotente Wiederholung;
+- Save/Load mit offenem Gefecht und strikter Paketbindung;
+- die Performancefälle aus §15;
+- ein manueller Sichttest für Linien, linke Operationsansicht und rechte Overlays.
+
+## 17. Meilensteine
+
+| Meilenstein | Kurze Beschreibung | Abnahme |
+|---|---|---|
+| **WK7-M1 Operationsvertrag und Migration** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
+| **WK7-M2 Dynamische Fronten und Abschnitte** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
+| **WK7-M3 Zuweisungen und Operationsaufträge** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
+| **WK7-M4 Kontakt und Gefechtskandidaten** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
+| **WK7-M5 Battle-Package und taktischer Übergang** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
+| **WK7-M6 KI- und aggregierte Auflösung** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
+| **WK7-M7 Gefechtsbericht und atomarer Rücklauf** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
+| **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
+
+Jeder Meilenstein endet mit Build, zielgerichteten Tests, Regression, Dokumentation und lokalem Commit auf
+Branch `weltkarte`. Änderungen an `.uasset` oder `.umap` werden vor dem Commit mit Zeitpunkt, Werkzeug, Grund
+und Merge-Hinweis in `docs/BINARY_CHANGES.md` protokolliert.
+
+## 18. Risiken und Gegenmaßnahmen
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Frontsystem wird unbemerkt zum Hexspiel | persistente Geometrie ausschließlich als freie Linien und unregelmäßige Kontrollringe; Raster nur transient intern |
+| Front springt bei kleinen Änderungen | Toleranzen, Überlappungszuordnung, stabile Abschnitts-IDs und revisionierte Historie |
+| taktischer und strategischer Bestand driften auseinander | unveränderliches Battle-Package, Reservierung, Quellrevisionen und atomarer Berichtimport |
+| aggregierter Resolver wird zu einer simplen Kampfstärke | phasenweise mehrdimensionale Beiträge und vollständige Faktorenerklärung |
+| Spieler erhält geheime Feinddaten | getrenntes bekanntes Feindbild im Manifest; KI und UI lesen nur freigegebene Aufklärung |
+| ein Bericht wird doppelt angewendet | externe Vorgangs-ID, Package-Hash und append-only Importhistorie |
+| Binärassets verursachen Merge-Konflikte | textbasierte Verträge zuerst; jede unvermeidbare Assetänderung reproduzierbar protokollieren |
+
+## 19. Empfohlener Beginn
+
+WK7 startet mit **WK7-M1 – Operationsvertrag und Migration**. Vor einer ersten taktischen Levelübergabe werden
+Front-, Auftrag-, Gefechts-, Battle-Package- und Berichtvertrag vollständig textbasiert festgelegt und per
+Roundtrip getestet. So bleibt die spätere Unreal-Integration eine kontrollierte Adapteraufgabe.

@@ -12,6 +12,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** rein textbasierte Konzeptänderung; es gibt keine `.uasset`-, Karten- oder Blueprint-Version,
   die mit einem anderen Branch abgeglichen werden muss.
 
+## 2026-11-13 – WK7-Konzept, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** `docs/CONCEPT_WORLDMAP7.md`, Roadmap und Status beschreiben WK7-M1 bis WK7-M8 für freie
+  Frontlinien, Operationsaufträge, Gefechtsauslösung, Battle-Package und atomaren Ergebnisrücklauf.
+- **Merge-Hinweis:** rein textbasierte Konzeptänderung. Es gibt keine `.uasset`-, `.umap`- oder
+  Blueprint-Version, die mit Claude oder einem anderen Branch abgeglichen werden muss.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen
