@@ -41,17 +41,199 @@ def hull_loft(kit, name, sections, mat=mk.PAINT, bevel=0.02):
         kit.hull(name, ring(*a) + ring(*b), bevel, 2, mat)
 
 
+class Deck:
+    """Deckkante des Rumpfs: halbe Breite und Deckhoehe an der Stelle x (lineare Zwischenwerte der Spanten)."""
+
+    def __init__(self, secs):
+        self.secs = [(x, hw * flare, zd) for (x, hw, zk, zd, flare) in secs]
+
+    def at(self, x):
+        pts = self.secs
+        if x <= pts[0][0]:
+            return pts[0][1], pts[0][2]
+        for (x0, h0, z0), (x1, h1, z1) in zip(pts[:-1], pts[1:]):
+            if x <= x1:
+                t = (x - x0) / max(x1 - x0, 1e-6)
+                return h0 + (h1 - h0) * t, z0 + (z1 - z0) * t
+        return pts[-1][1], pts[-1][2]
+
+
 def ship_hull(kit, L, W, deck, bow_rise=0.25, transom=0.85, keel_rise=0.15, beam_at=0.45):
+    """Rumpf aus 11 Spanten (feiner Bugverlauf, Spiegelheck) mit Scheuerleiste und Schanzkleid am Bug. Liefert die
+    Deckkante (Deck) fuer Reling und Ausstattung."""
     hl, hw = L / 2, W / 2
     secs = []
-    for t, beam, keel, sheer in ((0.0, transom, keel_rise, 0.0), (0.06, 0.95, 0.03, 0.0), (beam_at, 1.0, 0.0, 0.0),
-                                 (0.70, 0.95, 0.0, 0.03), (0.85, 0.72, 0.05, 0.08), (0.95, 0.35, 0.25, 0.16),
-                                 (1.0, 0.03, 0.55, bow_rise)):
+    for t, beam, keel, sheer in ((0.0, transom, keel_rise, 0.0), (0.03, 0.92, 0.07, 0.0), (0.08, 0.97, 0.02, 0.0),
+                                 (beam_at, 1.0, 0.0, 0.0), (0.62, 0.99, 0.0, 0.015), (0.72, 0.94, 0.0, 0.035),
+                                 (0.80, 0.84, 0.02, 0.06), (0.87, 0.68, 0.06, 0.09), (0.93, 0.47, 0.15, 0.13),
+                                 (0.97, 0.25, 0.3, 0.17), (1.0, 0.03, 0.55, bow_rise)):
         x = -hl + L * t
-        secs.append((x, hw * beam, deck * keel, deck * (1 + sheer), 1.0 if t < 0.8 else 1.08))
+        secs.append((x, hw * beam, deck * keel, deck * (1 + sheer), 1.0 if t < 0.75 else 1.0 + (t - 0.75) * 0.32))
     hull_loft(kit, "Rumpf", secs)
-    # Wasserpass (dunkler Streifen wird ueber den Werkstoff nicht abgebildet) - Scheuerleiste als Kante
-    kit.box("Scheuerleiste", (-hl * 0.1, hw * 0.0, deck * 0.98), (L * 0.75, W * 1.002, 0.04 * deck), 0.0)
+    edge = Deck(secs)
+    # Scheuerleiste knapp unter der Deckkante, je Seite in Abschnitten entlang der Kante
+    for s in S:
+        for a, b in zip(secs[1:-2], secs[2:-1]):
+            (h0, z0), (h1, z1) = edge.at(a[0]), edge.at(b[0])
+            kit.hull("Scheuerleiste", [(a[0], s * (h0 + 0.03), z0 - 0.35), (a[0], s * (h0 - 0.05), z0 - 0.35),
+                                       (a[0], s * (h0 + 0.03), z0 - 0.15), (a[0], s * (h0 - 0.05), z0 - 0.15),
+                                       (b[0], s * (h1 + 0.03), z1 - 0.35), (b[0], s * (h1 - 0.05), z1 - 0.35),
+                                       (b[0], s * (h1 + 0.03), z1 - 0.15), (b[0], s * (h1 - 0.05), z1 - 0.15)], 0.0, 1)
+    return edge
+
+
+# ================================================================== Schiffsausstattung
+
+def railing(kit, edge, x0, x1, step=2.0, height=1.0, inset=0.12, rail_every=3):
+    """Reling auf beiden Seiten der Deckkante: Stuetzen alle step m, zwei Handlaeufe (Abschnitte ueber rail_every Stuetzen)."""
+    n = max(int((x1 - x0) / step), 1)
+    xs = [x0 + (x1 - x0) * k / n for k in range(n + 1)]
+    for s in S:
+        pts = []
+        for x in xs:
+            h, z = edge.at(x)
+            y = s * max(h - inset, 0.1)
+            pts.append((x, y, z))
+            kit.box("Relingstuetze", (x, y, z + height * 0.5), (0.05, 0.05, height), 0.0)
+        for k in range(0, len(pts) - 1, rail_every):
+            a, b = pts[k], pts[min(k + rail_every, len(pts) - 1)]
+            for f in (0.5, 1.0):
+                kit.hull("Handlauf", [(p[0], p[1] + dy, p[2] + height * f + dz) for p in (a, b)
+                                      for dy in (-0.025, 0.025) for dz in (-0.025, 0.025)], 0.0, 1)
+
+
+def bollards(kit, edge, xs, inset=0.9):
+    """Doppelpoller an Deck (Festmacher)."""
+    for x in xs:
+        h, z = edge.at(x)
+        for s in S:
+            for dx in (-0.35, 0.35):
+                kit.cylinder("Poller", (x + dx, s * (h - inset), z + 0.3), 0.14, 0.6, "Z", 12, 0.02)
+            kit.box("Pollerplatte", (x, s * (h - inset), z + 0.02), (1.2, 0.5, 0.04), 0.0)
+
+
+def windlass(kit, edge, x, chain_to):
+    """Ankerspill auf dem Vorschiff: zwei Spillkoepfe, Ketten bis zur Kluese an der Bordwand."""
+    h, z = edge.at(x)
+    for s in S:
+        y = s * min(1.2, h * 0.3)
+        kit.cylinder("Spillkopf", (x, y, z + 0.45), 0.45, 0.6, "Z", 16, 0.03, radius2=0.35)
+        kit.box("Spillsockel", (x, y, z + 0.1), (1.2, 1.0, 0.2), 0.02)
+        hx, zx = edge.at(chain_to)
+        kit.hull("Ankerkette", [(x, y + dy, z + 0.12 + dz) for dy in (-0.12, 0.12) for dz in (0, 0.1)]
+                 + [(chain_to, s * (hx - 0.5) + dy, zx + 0.12 + dz) for dy in (-0.12, 0.12) for dz in (0, 0.1)], 0.0, 1)
+        kit.cylinder("Klueseplatte", (chain_to, s * (hx - 0.3), zx + 0.08), 0.4, 0.12, "Z", 14, 0.0)
+
+
+def window_row(kit, x0, x1, half, z, h=0.7, n=None, slope_inset=0.0):
+    """Fensterreihe auf beiden Seitenwaenden eines Aufbaus (Glas)."""
+    n = n or max(int((x1 - x0) / 2.2), 1)
+    w = min(1.1, (x1 - x0) / n * 0.6)
+    for s in S:
+        for k in range(n):
+            x = x0 + (x1 - x0) * (k + 0.5) / n
+            kit.box("Fenster", (x, s * (half - slope_inset + 0.01), z), (w, 0.04, h), 0.0, mat=mk.GLASS)
+
+
+def doors(kit, xs, half, z0, slope_inset=0.0):
+    for s in S:
+        for x in xs:
+            kit.box("Schott", (x, s * (half - slope_inset + 0.02), z0 + 1.0), (0.9, 0.05, 1.9), 0.01)
+
+
+def liferafts(kit, x0, x1, half, z, n):
+    """Rettungsinsel-Behaelter auf Gestellen an der Aufbauseite."""
+    for s in S:
+        for k in range(n):
+            x = x0 + (x1 - x0) * (k + 0.5) / n
+            kit.cylinder("Rettungsinsel", (x, s * (half + 0.45), z + 0.45), 0.38, 1.4, "X", 14, 0.08)
+            kit.box("Inselgestell", (x, s * (half + 0.3), z + 0.08), (1.6, 0.8, 0.16), 0.0)
+
+
+def ciws(kit, pos):
+    """Nahbereichsabwehr: Sockel, Kuppel, kurzes Rohrbuendel."""
+    p = Vector(pos)
+    kit.cylinder("NBSockel", p + Vector((0, 0, 0.4)), 0.9, 0.8, "Z", 18, 0.03)
+    kit.cylinder("NBKuppel", p + Vector((0, 0, 1.6)), 0.8, 1.6, "Z", 18, 0.25, radius2=0.55)
+    kit.cylinder("NBRohr", p + Vector((1.1, 0, 1.2)), 0.12, 1.4, "X", 10, 0.0)
+
+
+def ram_launcher(kit, pos):
+    """Flugkoerper-Nahbereichsstarter (Kastenstarter auf Sockel)."""
+    p = Vector(pos)
+    kit.cylinder("RAMSockel", p + Vector((0, 0, 0.4)), 0.7, 0.8, "Z", 16, 0.03)
+    kit.box("RAMStarter", p + Vector((0.2, 0, 1.45)), (2.2, 1.1, 1.1), 0.05, rot=mk.rot("Y", -15))
+
+
+def vls(kit, center, rows, cols, cell=0.9):
+    """Senkrechtstartanlage: Feld aus Zellendeckeln, leicht ueber Deck."""
+    c = Vector(center)
+    kit.box("VLSRahmen", c + Vector((0, 0, 0.06)), (rows * cell + 0.3, cols * cell + 0.3, 0.12), 0.01)
+    for i in range(rows):
+        for j in range(cols):
+            kit.box("VLSDeckel", c + Vector(((i - (rows - 1) / 2) * cell, (j - (cols - 1) / 2) * cell, 0.15)),
+                    (cell * 0.84, cell * 0.84, 0.06), 0.0)
+
+
+def dome(kit, name, center, r, n=10):
+    """Kuppel (Halbkugel) als konvexe Huelle."""
+    c = Vector(center)
+    pts = [c + Vector((r * math.cos(a) * math.cos(e), r * math.sin(a) * math.cos(e), r * math.sin(e)))
+           for a in [2 * math.pi * k / n for k in range(n)] for e in (0.0, 0.5, 1.0)]
+    pts.append(c + Vector((0, 0, r)))
+    kit.hull(name, pts, 0.0, 1)
+
+
+def radar_mast(kit, x, z0, z1, half):
+    """Moderner geschlossener Mast: Pyramidenstumpf mit vier flachen Radarpaneelen, darauf Antennenstock."""
+    top = z0 + (z1 - z0) * 0.62
+    kit.hull("Mastblock", [(x + dx * f, s * half * f, z) for dx in (-half, half) for s in S
+                           for (f, z) in ((1.0, z0), (0.62, top))], 0.05, 2)
+    mid = z0 + (z1 - z0) * 0.42
+    for k, (nx, ny) in enumerate(((1, 0), (-1, 0), (0, 1), (0, -1))):
+        f = 0.82
+        off = half * f + 0.06
+        size = (0.12, half * 0.9, half * 0.9) if nx else (half * 0.9, 0.12, half * 0.9)
+        kit.box("Radarpaneel", (x + nx * off, ny * off, mid), size, 0.02)
+    kit.cylinder("Antennenstock", (x, 0, (top + z1) * 0.5), 0.25, z1 - top, "Z", 10, 0.0, radius2=0.08)
+    for k, f in enumerate((0.3, 0.6)):
+        kit.box("Antennenrah", (x, 0, top + (z1 - top) * f), (0.15, half * (1.6 - 0.5 * k), 0.12), 0.0)
+
+
+def heli_deck(kit, x, z, r):
+    """Landedeck-Markierung: Kreis aus Segmenten, Mittellinie, Aufsetzmarke."""
+    for k in range(20):
+        a = 2 * math.pi * k / 20
+        kit.box("Landekreis", (x + r * math.cos(a), r * math.sin(a), z + 0.02), (0.35, r * 0.3, 0.03), 0.0,
+                rot=mk.rot("Z", math.degrees(a)))
+    kit.box("Landelinie", (x, 0, z + 0.02), (r * 2.4, 0.3, 0.03), 0.0)
+
+
+def hangar_door(kit, x, half, z0, z1):
+    """Rolltor an der Hangarrueckwand mit Querrippen."""
+    kit.box("Hangartor", (x - 0.03, 0, (z0 + z1) * 0.5), (0.06, half * 1.5, (z1 - z0) * 0.9), 0.0)
+    n = max(int((z1 - z0) / 0.6), 2)
+    for k in range(1, n):
+        kit.box("Torrippe", (x - 0.08, 0, z0 + (z1 - z0) * 0.9 * k / n + (z1 - z0) * 0.05), (0.05, half * 1.5, 0.06), 0.0)
+
+
+def bridge_wings(kit, x, half, z, reach):
+    """Brueckennocken: Plattformen seitlich der Bruecke mit Schanzkleid."""
+    for s in S:
+        kit.box("Nock", (x, s * (half + reach * 0.5), z), (1.6, reach, 0.15), 0.01)
+        kit.box("Nockwand", (x, s * (half + reach - 0.05), z + 0.55), (1.6, 0.06, 1.0), 0.0)
+
+
+def whip_antennas(kit, pts, h):
+    for p in pts:
+        kit.cylinder("Stabantenne", (p[0], p[1], p[2] + h * 0.5), 0.05, h, "Z", 6, 0.0, radius2=0.02)
+
+
+def funnel_top(kit, x0, x1, half, z):
+    """Schornsteinkappe mit Abgasrohren."""
+    kit.box("Kappe", ((x0 + x1) * 0.5, 0, z + 0.1), (x1 - x0 + 0.3, half * 2 + 0.3, 0.2), 0.02)
+    for k in range(2):
+        kit.cylinder("Abgasrohr", (x0 + (x1 - x0) * (0.3 + 0.4 * k), 0, z + 0.6), min(0.6, half * 0.5), 1.0, "Z", 14, 0.0)
 
 
 def block(kit, name, x0, x1, half, z0, z1, slope=0.15, windows=None):
@@ -129,19 +311,46 @@ def warship(kit, mid, p):
     L, W, H = bv.dims(mid)
     hl, hw = L / 2, W / 2
     deck = H * p.get("deck", 0.36)
-    ship_hull(kit, L, W, deck)
+    edge = ship_hull(kit, L, W, deck)
     sockets = {}
     pivots = []
     # Aufbau: Bruecke vorn, Hangar hinten, dazwischen Schornstein
     sx0, sx1 = -hl + L * p.get("super_from", 0.25), -hl + L * p.get("super_to", 0.62)
-    block(kit, "Aufbau", sx0, sx1, hw * 0.7, deck, deck + H * 0.17, 0.25)
-    block(kit, "Bruecke", sx1 - L * 0.12, sx1, hw * 0.62, deck + H * 0.17, deck + H * 0.27, 0.35, windows=True)
-    kit.hull("Schornstein", [(sx0 + L * 0.12 + dx, s * hw * 0.25, z) for dx in (0, L * 0.06) for s in S
-                            for z in (deck + H * 0.17, deck + H * 0.33)], 0.04, 2)
-    mast(kit, sx1 - L * 0.08, deck + H * 0.27, H - 0.1, W * 0.5)
+    h1, h2 = H * 0.17, H * 0.27
+    block(kit, "Aufbau", sx0, sx1, hw * 0.7, deck, deck + h1, 0.25)
+    block(kit, "Bruecke", sx1 - L * 0.12, sx1, hw * 0.62, deck + h1, deck + h2, 0.35, windows=True)
+    window_row(kit, sx1 - L * 0.11, sx1 - L * 0.02, hw * 0.62, deck + h2 - (h2 - h1) * 0.3, 0.6, slope_inset=0.35 * 0.3 * (h2 - h1) * 0.7)
+    window_row(kit, sx0 + L * 0.03, sx1 - L * 0.02, hw * 0.7, deck + h1 * 0.55, 0.45, slope_inset=0.25 * 0.3 * h1 * 0.55)
+    doors(kit, (sx0 + L * 0.02, sx1 - L * 0.04), hw * 0.7, deck, slope_inset=0.07)
+    bridge_wings(kit, sx1 - L * 0.04, hw * 0.55, deck + h1 + 0.1, min(hw * 0.35, 3.0))
+    fx = sx0 + L * 0.12
+    kit.hull("Schornstein", [(fx + dx, s * hw * 0.25, z) for dx in (0, L * 0.06) for s in S
+                            for z in (deck + h1, deck + H * 0.33)], 0.04, 2)
+    funnel_top(kit, fx, fx + L * 0.06, hw * 0.25, deck + H * 0.33)
+    mx = sx1 - L * 0.08
+    if p.get("modern_mast", L < 200 and not p.get("battleship")):
+        radar_mast(kit, mx, deck + h2, H - 0.1, min(hw * 0.32, 3.2))
+    else:
+        mast(kit, mx, deck + h2, H - 0.1, W * 0.5)
+    dome(kit, "Satkuppel", (fx + L * 0.03, hw * 0.45, deck + h1), min(1.2, hw * 0.12))
+    dome(kit, "Satkuppel", (fx + L * 0.03, -hw * 0.45, deck + h1), min(1.2, hw * 0.12))
+    whip_antennas(kit, [(sx0 + L * 0.02, s * hw * 0.55, deck + h1) for s in S], min(6.0, H - deck - h1 - 0.2))
+    liferafts(kit, sx0 + L * 0.06, sx0 + L * 0.06 + min(L * 0.12, 14.0), hw * 0.7, deck, 4 if L > 100 else 2)
     if p.get("hangar", True):
         block(kit, "Hangar", -hl + L * 0.12, sx0, hw * 0.75, deck, deck + H * 0.13, 0.05)
-        kit.box("Flugdeckmarke", (-hl + L * 0.06, 0, deck + 0.02), (L * 0.08, W * 0.5, 0.04), 0.0)
+        hangar_door(kit, -hl + L * 0.12, hw * 0.75 * 0.85, deck, deck + H * 0.13)
+        heli_deck(kit, -hl + L * 0.065, deck, min(hw * 0.75, L * 0.05))
+        ciws(kit, (-hl + L * 0.12 + L * 0.03, 0, deck + H * 0.13))
+    # Vorschiff: Senkrechtstartanlage zwischen Geschuetz und Bruecke, Ankerspill, Poller
+    if not p.get("battleship"):
+        vx = (hl - L * 0.2 + sx1) * 0.5
+        vh, _ = edge.at(vx)
+        cols = max(min(int(vh * 1.2 / 0.9), 8), 2)
+        vls(kit, (vx, 0, deck), max(int(L * 0.06 / 0.9), 2), cols)
+        ram_launcher(kit, (sx1 - L * 0.02, 0, deck + h2))
+    windlass(kit, edge, hl - L * 0.1, hl - L * 0.06)
+    bollards(kit, edge, (hl - L * 0.14, -hl + L * 0.04, (sx0 + sx1) * 0.5))
+    railing(kit, edge, -hl + 0.5, hl - L * 0.035, step=2.0 if L > 60 else 1.5)
     # Station 0: Geschuetz auf dem Vordeck
     stations = p.get("stations", 1)
     pivot = Vector((hl - L * 0.2, 0, deck))
@@ -163,11 +372,15 @@ def warship(kit, mid, p):
     if stations >= 3 and not p.get("battleship"):
         g, m = torpedo_tubes(kit, (sx0 + L * 0.05, hw * 0.75, deck), 1)
         sockets["Gun_2"], sockets["Muzzle_2"] = g, m
-    # Ausstattung: Boote, Reling als Leiste, Anker
+    # Ausstattung: Beiboote in Davits, Anker in der Klüse
     for s in S:
-        kit.cylinder("Beiboot", (sx0 + L * 0.05, s * hw * 0.82, deck + H * 0.08), 0.8, L * 0.06, "X", 12, 0.05)
-        kit.box("Reling", (hl - L * 0.3, s * hw * 0.9, deck + 0.5), (L * 0.18, 0.05, 1.0), 0.0)
-    kit.box("Anker", (hl - L * 0.07, hw * 0.35, deck * 0.8), (0.6, 0.1, 1.0), 0.0)
+        bx = sx0 + L * 0.2
+        kit.cylinder("Beiboot", (bx, s * hw * 0.8, deck + H * 0.08), 0.8, min(L * 0.06, 9.0), "X", 12, 0.3)
+        for dx in (-0.35, 0.35):
+            kit.box("Davit", (bx + dx * min(L * 0.06, 9.0), s * hw * 0.78, deck + H * 0.08 + 0.6), (0.15, 0.15, 1.3), 0.0)
+    ah, az = edge.at(hl - L * 0.06)
+    for s in S:
+        kit.box("Anker", (hl - L * 0.06, s * (ah + 0.02), az - 0.9), (0.6, 0.1, 1.0), 0.0)
     return finish_ship(sockets, pivots, L, W, H, deck, p)
 
 
@@ -184,17 +397,47 @@ def carrier(kit, mid, p):
     L, W, H = bv.dims(mid)
     hl, hw = L / 2, W / 2
     deck = H * 0.42
-    ship_hull(kit, L * 0.97, W * 0.72, deck * 0.92, bow_rise=0.1)
+    edge = ship_hull(kit, L * 0.97, W * 0.72, deck * 0.92, bow_rise=0.1)
     # Flugdeck ueber den ganzen Rumpf, an Steuerbord ueberstehend (Insel rechts)
     kit.hull("Flugdeck", [(x, s * hw * f, z) for (x, f) in ((-hl, 0.75), (hl * 0.86, 0.75), (hl, 0.35), (hl * 0.3, 1.0), (-hl * 0.6, 1.0))
                           for s in S for z in (deck * 0.92, deck)], 0.05, 2)
-    kit.box("Mittellinie", (0, 0, deck + 0.02), (L * 0.9, 0.4, 0.04), 0.0)
+    # Mittellinie gestrichelt, Landepunkte, Randlinien
+    for k in range(18):
+        kit.box("Mittellinie", (-hl * 0.9 + k * L * 0.1, 0, deck + 0.02), (L * 0.05, 0.4, 0.04), 0.0)
+    for k in range(5):
+        kit.box("Landepunkt", (-hl * 0.6 + k * L * 0.2, hw * 0.1, deck + 0.02), (3.0, 3.0, 0.04), 0.0)
+    for s in S:
+        kit.box("Randlinie", (-hl * 0.1, s * hw * 0.68, deck + 0.02), (L * 0.8, 0.3, 0.04), 0.0)
     for k in range(3):
         kit.box("Aufzug", (-hl * 0.4 + k * hl * 0.45, hw * 0.55, deck + 0.02), (12, 10, 0.05), 0.0)
     ix = -hl * 0.1
-    block(kit, "Insel", ix - L * 0.08, ix + L * 0.08, hw * 0.13, deck, deck + H * 0.25, 0.05, windows=True)
+    ih = H * 0.25
+    block(kit, "Insel", ix - L * 0.08, ix + L * 0.08, hw * 0.13, deck, deck + ih, 0.05, windows=True)
     kit.box("InselOffset", (ix, -hw * 0.82, deck + H * 0.12), (L * 0.16, hw * 0.26, H * 0.24), 0.03)
-    mast(kit, ix, deck + H * 0.25, H - 0.1, W * 0.25)
+    for k in range(3):
+        for s2 in (-1,):
+            kit.box("Inselfenster", (ix, -hw * 0.82 + s2 * hw * 0.13 - 0.01, deck + H * 0.05 + k * H * 0.06),
+                    (L * 0.13, 0.04, 0.6), 0.0, mat=mk.GLASS)
+    for k in range(3):
+        kit.box("Inselfenster", (ix + L * 0.08 + 0.01, -hw * 0.82, deck + H * 0.05 + k * H * 0.06), (0.04, hw * 0.2, 0.6), 0.0,
+                mat=mk.GLASS)
+    radar_mast(kit, ix, deck + ih, H - 0.1, min(hw * 0.12, 3.0))
+    dome(kit, "Satkuppel", (ix - L * 0.05, -hw * 0.82, deck + H * 0.24), 1.2)
+    # Nahbereichsabwehr an den Ecken, Rettungsinseln unter der Flugdeckkante
+    for (x, y) in ((hl * 0.8, hw * 0.6), (-hl * 0.9, -hw * 0.6), (-hl * 0.9, hw * 0.6)):
+        ciws(kit, (x, y, deck))
+    for s in S:
+        for k in range(8):
+            x = -hl * 0.5 + k * L * 0.08
+            kit.cylinder("Rettungsinsel", (x, s * hw * 0.74, deck * 0.8), 0.38, 1.4, "X", 14, 0.08)
+    # Abgestellte Hubschrauber am Rand (Rumpf, Heckausleger, Rotorkreuz)
+    for k in range(4):
+        x = hl * 0.55 - k * L * 0.06
+        y = -hw * 0.45
+        kit.box("HeliRumpf", (x, y, deck + 1.4), (8.0, 2.2, 2.4), 0.3)
+        kit.box("HeliHeck", (x - 7.0, y, deck + 2.0), (7.0, 0.5, 0.6), 0.1)
+        kit.box("HeliRotor", (x, y, deck + 2.8), (0.4, 7.0, 0.08), 0.0, rot=mk.rot("Z", 30))
+        kit.box("HeliRotor", (x, y, deck + 2.8), (0.4, 7.0, 0.08), 0.0, rot=mk.rot("Z", -60))
     if p.get("ramp"):
         kit.hull("Sprungschanze", [(x, s * hw * 0.35, z) for s in S for (x, z) in ((hl * 0.8, deck), (hl, deck), (hl, deck + 3.0))], 0.05, 2)
     if p.get("drones"):
@@ -207,13 +450,26 @@ def aux_ship(kit, mid, p):
     L, W, H = bv.dims(mid)
     hl, hw = L / 2, W / 2
     deck = H * p.get("deck", 0.38)
-    ship_hull(kit, L, W, deck, bow_rise=0.18)
+    edge = ship_hull(kit, L, W, deck, bow_rise=0.18)
     # Aufbau achtern (Handelsschiffsbauart), Schornstein, Mast
     sx0, sx1 = -hl + L * 0.05, -hl + L * 0.28
-    block(kit, "Aufbau", sx0, sx1, hw * 0.85, deck, deck + H * 0.25, 0.1, windows=True)
-    kit.hull("Schornstein", [(sx0 + L * 0.03 + dx, s * hw * 0.25, z) for dx in (0, L * 0.05) for s in S
-                            for z in (deck + H * 0.25, deck + H * 0.36)], 0.04, 2)
-    mast(kit, sx1 - L * 0.04, deck + H * 0.25, H - 0.1, W * 0.4)
+    ah = H * 0.25
+    block(kit, "Aufbau", sx0, sx1, hw * 0.85, deck, deck + ah, 0.1, windows=True)
+    for k in range(3):
+        window_row(kit, sx0 + L * 0.02, sx1 - L * 0.02, hw * 0.85, deck + ah * (0.22 + 0.27 * k), 0.55,
+                   slope_inset=0.1 * 0.3 * ah * (0.22 + 0.27 * k))
+    doors(kit, (sx1 - L * 0.03,), hw * 0.85, deck, slope_inset=0.03)
+    bridge_wings(kit, sx1 - L * 0.02, hw * 0.85 - 0.1 * 0.3 * ah, deck + ah - 1.2, min(hw * 0.13, 1.8))
+    fx = sx0 + L * 0.03
+    kit.hull("Schornstein", [(fx + dx, s * hw * 0.25, z) for dx in (0, L * 0.05) for s in S
+                            for z in (deck + ah, deck + H * 0.36)], 0.04, 2)
+    funnel_top(kit, fx, fx + L * 0.05, hw * 0.25, deck + H * 0.36)
+    mast(kit, sx1 - L * 0.04, deck + ah, H - 0.1, W * 0.4)
+    whip_antennas(kit, [(sx1 - L * 0.08, s * hw * 0.6, deck + ah) for s in S], min(5.0, H - deck - ah - 0.2))
+    liferafts(kit, sx0 + L * 0.03, sx1 - L * 0.03, hw * 0.85 - 0.1 * 0.3 * ah, deck + H * 0.08, 3)
+    windlass(kit, edge, hl - L * 0.08, hl - L * 0.05)
+    bollards(kit, edge, (hl - L * 0.12, -hl + L * 0.03, 0.0))
+    railing(kit, edge, -hl + 0.5, hl - L * 0.035, step=2.0 if L > 60 else 1.5)
     kind = p.get("kind", "supply")
     if kind in ("supply", "salvage", "repair"):
         containers(kit, sx1 + 2, hl - L * 0.15, hw * 0.9, deck, rows=int(W // 2.6), tiers=2 if kind == "supply" else 1)
@@ -264,6 +520,12 @@ def small_boat(kit, mid, p):
                                  (hl - L * 0.15, hw * 0.8, 0.05, deck * 1.05, 1.05), (hl, 0.05, deck * 0.6, deck * 1.12, 1.0)])
         if kind == "patrol":
             block(kit, "Kajuete", -hl + L * 0.3, hl - L * 0.3, hw * 0.7, deck, H - 0.2, 0.4, windows=True)
+            for s in S:
+                kit.box("Seitenfenster", (0.0, s * (hw * 0.7 - 0.4 * 0.3 * (H - 0.2 - deck) * 0.5 + 0.01), deck + (H - 0.2 - deck) * 0.6),
+                        (L * 0.25, 0.03, 0.3), 0.0, mat=mk.GLASS)
+                kit.cylinder("Fender", (-hl + L * 0.5, s * (hw - 0.05), deck - 0.25), 0.12, 0.5, "Z", 10, 0.06)
+                kit.box("Bootsreling", (hl - L * 0.12, s * (hw * 0.8), deck + 0.35), (L * 0.2, 0.03, 0.03), 0.0)
+            kit.cylinder("Rettungsinsel", (-hl + L * 0.15, 0, deck + 0.25), 0.25, 0.8, "Y", 12, 0.05)
             kit.cylinder("Mast", (-hl + L * 0.4, 0, H - 0.1), 0.06, 0.4, "Z", 8, 0.0)
             o = Vector((hl - L * 0.2, 0, deck + 0.9))
             kit.cylinder("MGLafette", o + Vector((-0.3, 0, -0.45)), 0.08, 0.8, "Z", 10, 0.0)
@@ -294,6 +556,12 @@ def submarine(kit, mid, p):
     kit.box("Ruderkreuz_h", (-hl + 1.0, 0, r), (1.6, W * 1.0, 0.2), 0.02)
     kit.box("Ruderkreuz_v", (-hl + 1.0, 0, r), (1.6, 0.2, H * 0.6), 0.02)
     kit.cylinder("Periskop", (L * 0.1, 0, H - 0.35), 0.15, 0.6, "Z", 10, 0.0)
+    kit.cylinder("Schnorchel", (L * 0.04, 0, H - 0.3), 0.18, 0.5, "Z", 10, 0.0)
+    kit.box("Antennenmast", (L * 0.0, 0, H - 0.3), (0.3, 0.2, 0.5), 0.02)
+    # Decksluken und Laufsteg auf dem Druckkoerper
+    for x in (L * 0.3, -L * 0.15, -L * 0.3):
+        kit.cylinder("Decksluke", (x, 0, 2 * r - 0.02), 0.45, 0.12, "Z", 16, 0.02)
+    kit.box("Laufsteg", (L * 0.05, 0, 2 * r - 0.03), (L * 0.6, 0.8, 0.06), 0.0)
     o = Vector((hl - 1.5, 0, r))
     sockets = {"Gun_0": o, "Muzzle_0": o + Vector((1.5, 0, 0)), "Exhaust": Vector((-hl, 0, r))}
     for i in range(p["seats"]):

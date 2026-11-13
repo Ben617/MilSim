@@ -119,6 +119,17 @@ public:
 	// unter dem Mauszeiger ginge. Liefert false, wenn es nichts zu zeigen gibt (keine Auswahl, kein Bodenziel).
 	// Die Plaetze stammen aus derselben Formationsrechnung wie die Ausfuehrung, nur um das Ziel gelegt.
 	bool GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget) const;
+	// Wie oben, dazu die Front am Ziel (Grad) und die geplanten Plaetze der mitfahrenden Fahrzeuge mit Laenge/Breite
+	// (Korrektur 2026-11-13: Fahrzeuge und abgesessene Soldaten bekommen unterschiedliche Ausrichtungszeichen)
+	bool GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget, float& OutYaw,
+		TArray<FVector>& OutVehicles, TArray<FVector2D>& OutVehicleSizes) const;
+	// Zielausrichtung des naechsten Bewegungsbefehls (Korrektur 2026-11-13): Rechte Maustaste gedrueckt halten und
+	// ziehen legt die Front fest (vom Druckpunkt zum Mauszeiger), Strg + Mausrad dreht sie in 15-Grad-Schritten.
+	bool IsDraggingFacing() const { return bCommandDrag; }
+	float GetMoveYawOffset() const { return MoveYawOffset; }
+	// Front fuer einen Bewegungsbefehl auf Ziel: aus dem Ziehen, sonst Richtung vom Schwerpunkt plus Versatz.
+	// false = keine Vorgabe (der Befehl bestimmt sie wie bisher selbst)
+	bool ComputeMoveFacing(const FVector& Target, const FVector& Cursor, float& OutYaw) const;
 
 	// Formation einstellen (UT-M7): Breite, Tiefe, Abstand und Schwerpunkt der vollstaendig gewaehlten
 	// Verbaende. Die Werte wirken sofort; die Vorschau zeigt das Ergebnis vor dem naechsten Befehl.
@@ -268,6 +279,15 @@ private:
 	void OnSelectChildLevel(const FInputActionValue& Value);
 	void OnControlGroup(int32 Index);
 	void OnCommand(const FInputActionValue& Value);
+	void OnCommandReleased(const FInputActionValue& Value);
+	// Befehl auf Bodenziel bzw. Ziel unter dem Mauszeiger absetzen (ohne scharf geschalteten Befehl)
+	void IssueContextOrder(const FMilContextResult& Context, FMilUnitId Unit, const FVector& Location, bool bHasYaw, float Yaw);
+	// Zielausrichtung (Korrektur 2026-11-13)
+	bool bCommandDrag = false;			// rechte Taste auf einem Bodenziel gedrueckt, Befehl kommt beim Loslassen
+	FMilContextResult CommandDragContext;
+	FMilUnitId CommandDragUnit;
+	FVector CommandDragAnchor = FVector::ZeroVector;
+	float MoveYawOffset = 0.f;
 	void OnStop(const FInputActionValue& Value);
 	void SetCommandFeedback(const FString& Text);
 	// Fahrzeug unter dem Mauszeiger aus der letzten Kontextbestimmung (P5-M3)

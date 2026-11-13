@@ -386,9 +386,10 @@ void AMilHUD::DrawSelectionBox()
 
 void AMilHUD::DrawFormationPreview()
 {
-	// Vorschau der Soldatenplaetze (UT-M7): Sie zeigt vor dem Klick, wie der Verband am Ziel stehen wird -
-	// Breite, Tiefe und Schwerpunkt also, bevor der Befehl heraus ist. Gezeichnet werden kleine Kreuze am
-	// Boden plus eine Linie vom Schwerpunkt der Auswahl zum Ziel.
+	// Vorschau der Plaetze am Ziel (UT-M7, Korrektur 2026-11-13): Sie zeigt vor dem Loslassen der rechten Maustaste,
+	// wie der Verband am Ziel stehen wird - und wohin seine Front zeigt. Abgesessene Soldaten erscheinen als kleine
+	// Pfeilspitzen in Blickrichtung, Fahrzeuge als Umriss in ihrer Groesse mit Bugkeil; am Ziel ein Pfeil fuer die
+	// Front. Waehrend die rechte Maustaste gezogen wird, steht das Ziel fest und der Pfeil folgt dem Mauszeiger.
 	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
 	if (!PC || PC->IsPauseMenuOpen())
 	{
@@ -396,30 +397,57 @@ void AMilHUD::DrawFormationPreview()
 	}
 	TArray<FVector> Positions;
 	FVector Target;
-	if (!PC->GetFormationPreview(Positions, Target))
+	float Yaw = 0.f;
+	TArray<FVector> Vehicles;
+	TArray<FVector2D> Sizes;
+	if (!PC->GetFormationPreview(Positions, Target, Yaw, Vehicles, Sizes))
 	{
 		return;
 	}
-	const FLinearColor Color(0.45f, 0.8f, 1.f, 0.75f);
+	const FVector Forward = FRotator(0.f, Yaw, 0.f).Vector();
+	const FVector Right(-Forward.Y, Forward.X, 0.f);
+	const FVector Lift(0.f, 0.f, 20.f);
+	auto Line = [this, PC](const FVector& A, const FVector& B, const FLinearColor& Color, float Thickness)
+	{
+		FVector2D PA, PB;
+		if (PC->ProjectWorldLocationToScreen(A, PA, true) && PC->ProjectWorldLocationToScreen(B, PB, true))
+		{
+			DrawLine(static_cast<float>(PA.X), static_cast<float>(PA.Y), static_cast<float>(PB.X), static_cast<float>(PB.Y), Color, Thickness);
+		}
+	};
+	// Soldaten: Pfeilspitze (Winkel) in Blickrichtung, 1,2 m gross
+	const FLinearColor Soldier(0.45f, 0.8f, 1.f, 0.8f);
 	for (const FVector& Position : Positions)
 	{
-		FVector2D P;
-		if (!PC->ProjectWorldLocationToScreen(Position + FVector(0.f, 0.f, 20.f), P, true))
-		{
-			continue;
-		}
-		const float H = 4.f;
-		DrawLine(static_cast<float>(P.X - H), static_cast<float>(P.Y), static_cast<float>(P.X + H), static_cast<float>(P.Y), Color, 1.5f);
-		DrawLine(static_cast<float>(P.X), static_cast<float>(P.Y - H), static_cast<float>(P.X), static_cast<float>(P.Y + H), Color, 1.5f);
+		const FVector Tip = Position + Lift + Forward * 80.f;
+		Line(Position + Lift - Forward * 40.f + Right * 55.f, Tip, Soldier, 1.5f);
+		Line(Position + Lift - Forward * 40.f - Right * 55.f, Tip, Soldier, 1.5f);
 	}
-	// Zielpunkt staerker betonen
-	FVector2D C;
-	if (PC->ProjectWorldLocationToScreen(Target + FVector(0.f, 0.f, 20.f), C, true))
+	// Fahrzeuge: Umriss (Laenge x Breite) mit Bugkeil, in Gelb
+	const FLinearColor Vehicle(1.f, 0.82f, 0.3f, 0.85f);
+	for (int32 k = 0; k < Vehicles.Num(); ++k)
 	{
-		const float H = 9.f;
-		DrawLine(static_cast<float>(C.X - H), static_cast<float>(C.Y - H), static_cast<float>(C.X + H), static_cast<float>(C.Y + H), Color, 2.f);
-		DrawLine(static_cast<float>(C.X - H), static_cast<float>(C.Y + H), static_cast<float>(C.X + H), static_cast<float>(C.Y - H), Color, 2.f);
+		const FVector C = Vehicles[k] + Lift;
+		const FVector F = Forward * (Sizes[k].X * 0.5f);
+		const FVector R = Right * (Sizes[k].Y * 0.5f);
+		Line(C + F + R, C - F + R, Vehicle, 2.f);
+		Line(C - F + R, C - F - R, Vehicle, 2.f);
+		Line(C - F - R, C + F - R, Vehicle, 2.f);
+		// Bug als Keil: Front zeigt in Fahrtrichtung
+		const FVector Nose = C + F + Forward * (Sizes[k].Y * 0.35f);
+		Line(C + F + R, Nose, Vehicle, 2.f);
+		Line(C + F - R, Nose, Vehicle, 2.f);
 	}
+	// Frontpfeil am Ziel (beim Ziehen hervorgehoben)
+	const bool bDrag = PC->IsDraggingFacing();
+	const FLinearColor Arrow = bDrag ? FLinearColor(1.f, 1.f, 1.f, 0.95f) : FLinearColor(0.45f, 0.8f, 1.f, 0.75f);
+	const float Length = 800.f;
+	const FVector Base = Target + Lift;
+	const FVector Head = Base + Forward * Length;
+	Line(Base, Head, Arrow, bDrag ? 3.f : 2.f);
+	Line(Head, Head - Forward * 220.f + Right * 160.f, Arrow, bDrag ? 3.f : 2.f);
+	Line(Head, Head - Forward * 220.f - Right * 160.f, Arrow, bDrag ? 3.f : 2.f);
+	Line(Base - Right * 300.f, Base + Right * 300.f, Arrow, bDrag ? 3.f : 2.f);
 }
 
 void AMilHUD::DrawSelectionMarkers()

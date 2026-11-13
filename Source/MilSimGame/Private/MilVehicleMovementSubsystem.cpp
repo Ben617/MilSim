@@ -76,7 +76,8 @@ bool UMilVehicleMovementSubsystem::IsMoving(FMilVehicleId Vehicle) const
 	return Motion && (Motion->Waypoints.IsValidIndex(Motion->NextWaypoint) || FMath::Abs(Motion->Speed) > 10.f);
 }
 
-int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, float BackOffset)
+int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, float BackOffset,
+	const FVector* Facing)
 {
 	FMilVehicleStore& Store = VehicleSubsystem->GetStoreMutable();
 	TArray<int32> Indices;
@@ -99,7 +100,7 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 	CancelPlacements(Vehicles);
 	// Reihenfolge nach Seitenlage (wer rechts steht, faehrt rechts) -> keine Kreuzungen
 	Centroid /= Indices.Num();
-	FVector Direction = (Target - Centroid) * FVector(1.f, 1.f, 0.f);
+	FVector Direction = Facing ? *Facing * FVector(1.f, 1.f, 0.f) : (Target - Centroid) * FVector(1.f, 1.f, 0.f);
 	Direction = Direction.IsNearlyZero() ? FRotator(0.f, Store.GetTransforms()[Indices[0]].Yaw, 0.f).Vector() : Direction.GetSafeNormal();
 	const FVector Right(-Direction.Y, Direction.X, 0.f);
 	Indices.Sort([&](int32 A, int32 B)
@@ -114,7 +115,9 @@ int32 UMilVehicleMovementSubsystem::ExecuteMove(TConstArrayView<FMilVehicleId> V
 		const FMilVehicleTransform& Transform = Store.GetTransforms()[Index];
 		FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
 		Motion.FollowVehicle = FMilVehicleId();
-		Motion.bHasFinalYaw = false;
+		// Vorgegebene Front: am Ziel darauf ausrichten (Landfahrzeuge; Boote legen an, Luftfahrzeuge landen)
+		Motion.bHasFinalYaw = Facing != nullptr && Store.GetDefinitions()[Index]->Category == EMilVehicleCategory::Land;
+		Motion.FinalYaw = static_cast<float>(Direction.Rotation().Yaw);
 		FVector Goal = Target + Right * ((k - (Indices.Num() - 1) * 0.5f) * Spacing) - Direction * BackOffset;
 		FVector Projected;
 		if (Store.GetDefinitions()[Index]->Category == EMilVehicleCategory::Land
@@ -717,7 +720,7 @@ int32 UMilVehicleMovementSubsystem::ExecuteFormationMove(TConstArrayView<FMilVeh
 		LandIds.Add(Vehicle);
 		Centroid += Store.GetTransforms()[Index].Location;
 	}
-	int32 Moved = Others.IsEmpty() ? 0 : ExecuteMove(Others, Target, bFast, BackOffset);
+	int32 Moved = Others.IsEmpty() ? 0 : ExecuteMove(Others, Target, bFast, BackOffset, Facing);
 	if (Land.IsEmpty())
 	{
 		return Moved;
@@ -725,12 +728,22 @@ int32 UMilVehicleMovementSubsystem::ExecuteFormationMove(TConstArrayView<FMilVeh
 	CancelPlacements(LandIds);
 	Centroid /= Land.Num();
 	FVector Direction = Facing ? *Facing * FVector(1.f, 1.f, 0.f) : (Target - Centroid) * FVector(1.f, 1.f, 0.f);
-	Direction = Direction.IsNearlyZero(1.f) ? FRotator(0.f, Store.GetTransforms()[Land[0]].Yaw, 0.f).Vector() : Direction.GetSafeNormal();
+	// Laenge statt Komponenten pruefen: IsNearlyZero(1.f) hielt jeden Einheitsvektor entlang einer Achse fuer null
+	Direction = Direction.SizeSquared() < 1e-4 ? FRotator(0.f, Store.GetTransforms()[Land[0]].Yaw, 0.f).Vector() : Direction.GetSafeNormal();
 	const FVector Goal = Target - Direction * BackOffset;
 	const FMilFormationParams& Travel = Formation.bStationaryOnly ? Formation.MovingParams : Formation.Params;
 	if (Travel.Shape == EMilFormationShape::Column)
 	{
 		DriveColumn(Land, Goal, Direction, Travel.DepthSpacing, bFast);
+		if (Facing)
+		{
+			// Vorgegebene Front (Korrektur 2026-11-13): die Kolonne richtet sich am Ziel darauf aus
+			for (const int32 Index : Land)
+			{
+				Store.GetMotionsMutable()[Index].bHasFinalYaw = true;
+				Store.GetMotionsMutable()[Index].FinalYaw = static_cast<float>(Direction.Rotation().Yaw);
+			}
+		}
 	}
 	else
 	{
@@ -740,8 +753,8 @@ int32 UMilVehicleMovementSubsystem::ExecuteFormationMove(TConstArrayView<FMilVeh
 	{
 		PendingPlacements.Add({ LandIds, Goal, Direction, Formation.Params });
 	}
-	UE_LOG(LogMilSim, Log, TEXT("Fahrzeugformation: %d Fahrzeuge, Form %d%s"), Land.Num(), static_cast<int32>(Travel.Shape),
-		Formation.bStationaryOnly ? TEXT(" (Aufstellung am Ziel)") : TEXT(""));
+	UE_LOG(LogMilSim, Log, TEXT("Fahrzeugformation: %d Fahrzeuge, Form %d%s, Front %.0f Grad%s"), Land.Num(), static_cast<int32>(Travel.Shape),
+		Formation.bStationaryOnly ? TEXT(" (Aufstellung am Ziel)") : TEXT(""), Direction.Rotation().Yaw, Facing ? TEXT(" (vorgegeben)") : TEXT(""));
 	return Moved + Land.Num();
 }
 

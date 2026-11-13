@@ -123,6 +123,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Dismount, ETriggerEvent::Started, this, &AMilPlayerController::OnDismount);
 	Input->BindAction(InputSet->SelectChildLevel, ETriggerEvent::Started, this, &AMilPlayerController::OnSelectChildLevel);
 	Input->BindAction(InputSet->Command, ETriggerEvent::Started, this, &AMilPlayerController::OnCommand);
+	Input->BindAction(InputSet->Command, ETriggerEvent::Completed, this, &AMilPlayerController::OnCommandReleased);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
 	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
@@ -190,6 +191,15 @@ void AMilPlayerController::OnCameraZoom(const FInputActionValue& Value)
 	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
 	{
 		PreviewYawOffset = FRotator::NormalizeAxis(PreviewYawOffset + (Value.Get<float>() > 0.f ? 15.f : -15.f));
+		return;
+	}
+	// Zielausrichtung (Korrektur 2026-11-13): Strg + Mausrad dreht die Front der Einheitenvorschau
+	if (!ArmedCommand.IsValid() && SelectionComponent
+		&& (!SelectionComponent->IsSelectionEmpty() || !SelectionComponent->GetSelectedVehicles().IsEmpty())
+		&& (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)))
+	{
+		MoveYawOffset = FRotator::NormalizeAxis(MoveYawOffset + (Value.Get<float>() > 0.f ? 15.f : -15.f));
+		SetCommandFeedback(FString::Printf(TEXT("Zielausrichtung %+.0f Grad (Strg + Mausrad)"), MoveYawOffset));
 		return;
 	}
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
@@ -1222,7 +1232,88 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		SetCommandFeedback(TEXT("Ziel im Wasser: fuer Soldaten und Landfahrzeuge nicht erreichbar"));
 		return;
 	}
+	// Bewegung auf ein Bodenziel (Korrektur 2026-11-13): Der Befehl geht erst beim Loslassen heraus. Wer dabei zieht,
+	// legt die Front am Ziel fest (vom Druckpunkt zum Mauszeiger).
+	if (!Context.bUsesTargetUnit && !Context.bUsesTargetVehicle && MilSim::Orders::GetTraits(Context.CommandType).bMoves)
+	{
+		bCommandDrag = true;
+		CommandDragContext = Context;
+		CommandDragUnit = Unit;
+		CommandDragAnchor = Location;
+		return;
+	}
+	IssueContextOrder(Context, Unit, Location, false, 0.f);
+}
+
+bool AMilPlayerController::ComputeMoveFacing(const FVector& Target, const FVector& Cursor, float& OutYaw) const
+{
+	// Mindestens 3 m gezogen: Front vom Druckpunkt zum Mauszeiger
+	const FVector Drag = (Cursor - Target) * FVector(1.f, 1.f, 0.f);
+	if (bCommandDrag && Drag.SizeSquared() > FMath::Square(300.f))
+	{
+		OutYaw = static_cast<float>(Drag.Rotation().Yaw);
+		return true;
+	}
+	if (FMath::IsNearlyZero(MoveYawOffset))
+	{
+		return false;
+	}
+	// Strg + Mausrad: Richtung vom Schwerpunkt der Auswahl zum Ziel, um den Versatz gedreht
+	const UWorld* World = GetWorld();
+	FVector Sum = FVector::ZeroVector;
+	int32 Count = 0;
+	if (const UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr)
+	{
+		FVector Centroid;
+		if (SelectionComponent && Units->GetStore().ComputeCentroid(SelectionComponent->GetSelection().GetUnits(), Centroid))
+		{
+			Sum = Centroid;
+			Count = 1;
+		}
+	}
+	if (Count == 0 && SelectionComponent)
+	{
+		if (const UMilVehicleSubsystem* Vehicles = World ? World->GetSubsystem<UMilVehicleSubsystem>() : nullptr)
+		{
+			for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+			{
+				const int32 Index = Vehicles->GetStore().IndexOf(Vehicle);
+				if (Index != INDEX_NONE)
+				{
+					Sum += Vehicles->GetStore().GetTransforms()[Index].Location;
+					++Count;
+				}
+			}
+		}
+	}
+	const FVector Centroid = Count > 0 ? Sum / Count : Target;
+	const FVector ToTarget = (Target - Centroid) * FVector(1.f, 1.f, 0.f);
+	OutYaw = FRotator::NormalizeAxis((ToTarget.SizeSquared() > 1.f ? static_cast<float>(ToTarget.Rotation().Yaw) : 0.f) + MoveYawOffset);
+	return true;
+}
+
+void AMilPlayerController::OnCommandReleased(const FInputActionValue& Value)
+{
+	if (!bCommandDrag)
+	{
+		return;
+	}
+	FMilContextResult Ignored;
+	FMilUnitId IgnoredUnit;
+	FVector Cursor = CommandDragAnchor;
+	ResolveCursorContext(Ignored, IgnoredUnit, Cursor);
+	float Yaw = 0.f;
+	const bool bYaw = ComputeMoveFacing(CommandDragAnchor, Cursor, Yaw);
+	bCommandDrag = false;
+	IssueContextOrder(CommandDragContext, CommandDragUnit, CommandDragAnchor, bYaw, Yaw);
+	MoveYawOffset = 0.f;	// gilt fuer einen Befehl
+}
+
+void AMilPlayerController::IssueContextOrder(const FMilContextResult& Context, FMilUnitId Unit, const FVector& Location, bool bHasYaw, float Yaw)
+{
 	FMilCommandRequest Request;
+	Request.bHasTargetYaw = bHasYaw;
+	Request.TargetYaw = Yaw;
 	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
 	Request.CommandType = Context.CommandType;
 	Request.Units = SelectionComponent->GetSelection().GetUnits();
@@ -2744,36 +2835,86 @@ void AMilPlayerController::CycleAttackVariant()
 
 bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget) const
 {
+	float Yaw = 0.f;
+	TArray<FVector> Vehicles;
+	TArray<FVector2D> Sizes;
+	return GetFormationPreview(OutPositions, OutTarget, Yaw, Vehicles, Sizes);
+}
+
+bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FVector& OutTarget, float& OutYaw,
+	TArray<FVector>& OutVehicles, TArray<FVector2D>& OutVehicleSizes) const
+{
 	OutPositions.Reset();
+	OutVehicles.Reset();
+	OutVehicleSizes.Reset();
 	const UWorld* World = GetWorld();
 	const UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
 	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
 	const UMilFormationSubsystem* Formations = World ? World->GetSubsystem<UMilFormationSubsystem>() : nullptr;
-	if (!Units || !Orgs || !Formations || !SelectionComponent || SelectionComponent->GetSelection().IsEmpty())
+	if (!Units || !Orgs || !Formations || !SelectionComponent
+		|| (SelectionComponent->GetSelection().IsEmpty() && SelectionComponent->GetSelectedVehicles().IsEmpty()))
 	{
 		return false;
 	}
-	// Ziel: der Ort unter dem Mauszeiger (derselbe Kontext, den der Klick benutzen wuerde)
+	// Ziel: der Ort unter dem Mauszeiger (derselbe Kontext, den der Klick benutzen wuerde); beim Ziehen der Druckpunkt
 	FMilContextResult Context;
 	FMilUnitId ContextUnit;
-	FVector Location;
-	if (!ResolveCursorContext(Context, ContextUnit, Location) || !Context.bValid
-		|| Context.bUsesTargetUnit || Context.bUsesTargetVehicle)
+	FVector Cursor;
+	if (!ResolveCursorContext(Context, ContextUnit, Cursor))
+	{
+		return false;
+	}
+	if (!bCommandDrag && (!Context.bValid || Context.bUsesTargetUnit || Context.bUsesTargetVehicle))
 	{
 		return false;	// nur fuer Bodenziele - bei einem Zielobjekt gibt es keine Formation zu zeigen
 	}
+	const FVector Location = bCommandDrag ? CommandDragAnchor : Cursor;
 	OutTarget = Location;
 
 	const FMilUnitStore& Store = Units->GetStore();
 	const TArray<FMilUnitId>& Selected = SelectionComponent->GetSelection().GetUnits();
-	FVector Centroid;
-	if (!Store.ComputeCentroid(Selected, Centroid))
+	FVector Centroid = Location;
+	const bool bHasUnits = Store.ComputeCentroid(Selected, Centroid);
+	// Front: aus dem Ziehen bzw. Strg + Mausrad, sonst vom jetzigen Schwerpunkt zum Ziel - wie beim Marschbefehl
+	float Facing = 0.f;
+	if (!ComputeMoveFacing(Location, Cursor, Facing))
 	{
-		return false;
+		const FVector ToTarget = (Location - Centroid) * FVector(1.f, 1.f, 0.f);
+		Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : bHasUnits ? Store.FindTransform(Selected[0])->Yaw : 0.f;
 	}
-	// Front zeigt vom jetzigen Schwerpunkt zum Ziel - wie beim Marschbefehl
-	const FVector ToTarget = (Location - Centroid) * FVector(1.f, 1.f, 0.f);
-	const float Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : Store.FindTransform(Selected[0])->Yaw;
+	OutYaw = Facing;
+	// Fahrzeuge (Vorschau): nebeneinander quer zur Front wie beim Fahrbefehl; folgen sie einer abgesessenen Gruppe,
+	// halten sie 20 m dahinter
+	if (const UMilVehicleSubsystem* VehicleSys = World->GetSubsystem<UMilVehicleSubsystem>())
+	{
+		TArray<FVector2D> Sizes;
+		for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+		{
+			const int32 Index = VehicleSys->GetStore().IndexOf(Vehicle);
+			if (Index != INDEX_NONE && !VehicleSys->GetStore().GetStates()[Index].bDestroyed)
+			{
+				const FVector D = VehicleSys->GetStore().GetDefinitions()[Index]->Dimensions;
+				Sizes.Add(FVector2D(D.X, D.Y));
+			}
+		}
+		float Spacing = 0.f;
+		for (const FVector2D& Size : Sizes)
+		{
+			Spacing = FMath::Max(Spacing, static_cast<float>(Size.Y) + 600.f);
+		}
+		const FVector Forward = FRotator(0.f, Facing, 0.f).Vector();
+		const FVector Right(-Forward.Y, Forward.X, 0.f);
+		const float Back = Selected.IsEmpty() ? 0.f : 2000.f;
+		for (int32 k = 0; k < Sizes.Num(); ++k)
+		{
+			OutVehicles.Add(Location + Right * ((k - (Sizes.Num() - 1) * 0.5f) * Spacing) - Forward * Back);
+			OutVehicleSizes.Add(Sizes[k]);
+		}
+	}
+	if (!bHasUnits)
+	{
+		return !OutVehicles.IsEmpty();
+	}
 
 	TArray<FMilOrgId> Covered;
 	Orgs->GetModel().FindTopOrgsFullyCovered(Selected, Covered);
@@ -2812,7 +2953,7 @@ bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FV
 			OutPositions.Add(Location + FVector(Rotated.X, Rotated.Y, 0.f));
 		}
 	}
-	return !OutPositions.IsEmpty();
+	return !OutPositions.IsEmpty() || !OutVehicles.IsEmpty();
 }
 
 namespace

@@ -223,14 +223,17 @@ void UMilCommandSubsystem::ExecuteVehicleOrders(const FMilCommandRequest& Reques
 	TArray<FMilOrgId> FormationOrgs;
 	CollectFormationOrgs({}, AllVehicles, FormationOrgs);
 	FMilVehicleFormationOrder Formation;
+	// Vorgegebene Front (Korrektur 2026-11-13) gilt auch fuer die Fahrzeuge
+	const FVector FacingVector = FRotator(0.f, Request.TargetYaw, 0.f).Vector();
+	const FVector* Facing = Request.bHasTargetYaw ? &FacingVector : nullptr;
 	if (FormationOrgs.Num() == 1 && FormationSubsystem->GetVehicleFormationOrder(FormationOrgs[0], Formation))
 	{
-		VehicleMovementSubsystem->ExecuteFormationMove(Drive, Target, bFast, Formation);
-		VehicleMovementSubsystem->ExecuteFormationMove(Follow, Target, bFast, Formation, UMilVehicleMovementSubsystem::FollowBackOffset);
+		VehicleMovementSubsystem->ExecuteFormationMove(Drive, Target, bFast, Formation, 0.f, Facing);
+		VehicleMovementSubsystem->ExecuteFormationMove(Follow, Target, bFast, Formation, UMilVehicleMovementSubsystem::FollowBackOffset, Facing);
 		return;
 	}
-	VehicleMovementSubsystem->ExecuteMove(Drive, Target, bFast);
-	VehicleMovementSubsystem->ExecuteMove(Follow, Target, bFast, UMilVehicleMovementSubsystem::FollowBackOffset);
+	VehicleMovementSubsystem->ExecuteMove(Drive, Target, bFast, 0.f, Facing);
+	VehicleMovementSubsystem->ExecuteMove(Follow, Target, bFast, UMilVehicleMovementSubsystem::FollowBackOffset, Facing);
 }
 
 void UMilCommandSubsystem::ProcessPendingCommands()
@@ -805,8 +808,10 @@ void UMilCommandSubsystem::ExecuteMove(FMilCommandId CommandId, const FMilComman
 	FormationSubsystem->SetDetached(FreeUnits, true);
 
 	// Blickrichtung zum Ziel; Elemente nebeneinander, Einheitenschwerpunkt auf dem Ziel
+	// Vorgegebene Front (Korrektur 2026-11-13: Ziehen mit der rechten Maustaste bzw. Strg + Mausrad) hat Vorrang
 	const FVector ToTarget = (Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);
-	const float Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : Store.FindTransform(Units[0])->Yaw;
+	const float Facing = Request.bHasTargetYaw ? Request.TargetYaw
+		: ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : Store.FindTransform(Units[0])->Yaw;
 	TArray<MilSim::Formation::FExtent> Extents;
 	for (const FMoveElement& Element : Elements)
 	{

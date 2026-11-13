@@ -308,6 +308,36 @@ Stationen, Masse ungeprueft), Gelaende-Kettenfahrzeug `OverSnow` (zwei Glieder m
 (zweiachsiger Anhaenger mit abgelegter Antenne, `build_generic2.py`). **Einlese-Pruefung 93 von 93** - jede
 Fahrzeugdefinition hat jetzt ein Modell. Noch nicht im Spiel angesehen.
 
+**Modellschauen `L_FM_Naval` und `L_FM_Air` (2026-11-13, Wunsch des Benutzers).** Abnahmekarten mit allen Modellen
+einer Gattung nach Groesse in einer Reihe, Spieldarstellung ueber `AMilStudioActor`: Schiffsschau mit allen 22 Schiffen
+und Booten (`layout = ship`, 60 m Abstand, mit Tiefgang im Wasser; Wasser `M_NavalWater` deckend und glatt -
+PLATZHALTER ohne Wellen, Schaum und Kielwasser) und Flugzeugschau mit allen 23 Luftfahrzeugen (`plane`/`heli`, 70 m
+Abstand, am Boden auf `M_AirfieldGround` - PLATZHALTER ohne Fugen und Markierungen). Anlegen:
+`Scripts/Python/create_model_shows.py` (Liste der Blicke im Log). Im Spiel: Karte oeffnen, Konsole
+`MilSim.Studio.View 0` (Ueberblick), `1` (flach), ab `2` je Modell vom kleinsten zum groessten; `MilSim.Studio.Light <n>`.
+Tests `MilSim.Game.ModelShow.{Naval,Air}` (alle als Modell, im Wasser bzw. auf dem Boden) und
+`MilSimPerf.ModelShow.{Naval,Air}` (Bilder `Saved/Studio/<Schau>_*.png` ueber `run_gfx.sh`).
+
+**Schiffe detaillierter (2026-11-13).** `build_naval_air.py`: Rumpf aus 11 statt 7 Spanten mit Scheuerleiste entlang
+der Deckkante (`Deck` liefert halbe Breite und Deckhoehe je Stelle), neue Schiffsausstattung: Reling aus Stuetzen und
+Handlaeufen entlang der echten Deckkante, Doppelpoller, Ankerspill mit Ketten und Kluesen, Fensterreihen und Schotten
+am Aufbau, Brueckennocken, Rettungsinseln auf Gestellen, Beiboote in Davits, Schornsteinkappen, Satellitenkuppeln,
+Stabantennen; Kampfschiffe zusaetzlich Senkrechtstartanlage, Nahbereichsabwehr, RAM-Starter, geschlossener Radarmast
+mit vier Paneelen (unter 200 m), Hangartor mit Rippen und Landedeck-Markierung; Traeger mit gestrichelter Mittellinie,
+Landepunkten, Inselfenstern, Radarmast, Nahbereichsabwehr an den Ecken und abgestellten Hubschraubern. 6-23 Tsd.
+statt 2-3 Tsd. Dreiecke. Pruefung 93/93.
+
+**Zielausrichtung bei Bewegungsbefehlen (Korrektur 2026-11-13, Wunsch des Benutzers).** Die Front am Ziel liess sich
+nicht drehen: Vorschau und Rechtsklick setzten nie eine Vorgabe, der Befehl rechnete sie immer vom Schwerpunkt zum
+Ziel. Jetzt: **rechte Maustaste gedrueckt halten und ziehen** legt die Front fest (vom Druckpunkt zum Mauszeiger,
+ab 3 m; der Befehl geht beim Loslassen heraus), **Strg + Mausrad** dreht sie in 15-Grad-Schritten (gilt fuer den
+naechsten Befehl). `FMilCommandRequest::bHasTargetYaw/TargetYaw` wirkt nun auch bei Marschbefehlen fuer Soldaten
+(Anker) und Fahrzeuge (`ExecuteMove`/`ExecuteFormationMove` mit `Facing`, Kolonne richtet sich am Ziel aus).
+Vorschau (`AMilHUD::DrawFormationPreview`): abgesessene Soldaten als Pfeilspitzen in Blickrichtung (hellblau),
+Fahrzeuge als Umriss in Laenge x Breite mit Bugkeil (gelb), Frontpfeil am Ziel (beim Ziehen weiss). Nebenbei
+behoben: `ExecuteFormationMove` hielt mit `IsNearlyZero(1.f)` jeden achsparallelen Einheitsvektor fuer null und fiel
+auf die alte Blickrichtung zurueck. Test `MilSim.Game.Integration.MoveFacing`. Sichttest offen.
+
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
 M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie

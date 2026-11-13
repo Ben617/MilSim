@@ -28,7 +28,9 @@ public:
 
 	// Fahrzeuge nebeneinander zum Ziel (Front zum Ziel); BackOffset: so weit hinter dem Ziel anhalten (Fahrzeug folgt
 	// der abgesessenen Gruppe). Liefert die Zahl der Fahrzeuge mit Weg.
-	int32 ExecuteMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, float BackOffset = 0.f);
+	// Facing: Front am Ziel vorgeben (Korrektur 2026-11-13) - Reihe quer dazu, Landfahrzeuge am Ziel darauf ausrichten
+	int32 ExecuteMove(TConstArrayView<FMilVehicleId> Vehicles, const FVector& Target, bool bFast, float BackOffset = 0.f,
+		const FVector* Facing = nullptr);
 	// Fahrzeugformation (F-M4, nur Landfahrzeuge; Boote/Luftfahrzeuge wie ExecuteMove): Kolonne faehrt in der Spur des ersten
 	// Fahrzeugs mit Abstand, andere Formen fahren ihre Plaetze an. Formen "nur im Stand" fahren in der Ersatzform und nehmen am
 	// Ziel ihre Plaetze ein (Ausrichten am Platz). Facing: Formationsfront vorgeben (sonst Richtung zum Ziel).
