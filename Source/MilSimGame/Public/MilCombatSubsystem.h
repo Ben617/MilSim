@@ -139,6 +139,21 @@ public:
 	// Abschuss eines berechneten Geschosses (Moerser, Geschuetz, Zusatzwaffen): Muendung, Zielpunkt (Debug-Anzeige)
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FMilShellLaunchEvent, const FVector& /*Muzzle*/, const FVector& /*Aim*/);
 	FMilShellLaunchEvent OnShellLaunched;
+	// Kapitel FX (FX-M2/M3): Schuesse und Einschlaege des Schritts fuer die Darstellung. Nur gesammelt, wenn jemand
+	// zuhoert (das Effektsystem); einmal am Ende jedes Schritts gesendet.
+	enum class EFxHit : uint8 { None, World, Unit, Vehicle };
+	struct FFxShot
+	{
+		FVector From = FVector::ZeroVector;		// Muendung (bMuzzle) bzw. Abschussort
+		FVector To = FVector::ZeroVector;		// Ende der Bahn (Einschlag bzw. Zielpunkt eines fliegenden Geschosses)
+		FVector Velocity = FVector::ZeroVector;	// Geschossgeschwindigkeit (Leuchtspur)
+		FGameplayTag WeaponClass;
+		EFxHit Hit = EFxHit::None;
+		bool bMuzzle = true;	// Abschuss: Muendungsfeuer und Leuchtspur
+		bool bImpact = true;	// Einschlag am Ende
+	};
+	DECLARE_MULTICAST_DELEGATE_OneParam(FMilFxShotsEvent, TConstArrayView<FFxShot> /*Shots*/);
+	FMilFxShotsEvent OnFxShots;
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -262,6 +277,8 @@ private:
 
 	TArray<FMilProjectile> Projectiles;
 	TArray<FShotTrace> Traces;
+	TArray<FFxShot> FxShots;
+	EFxHit LastFxHit = EFxHit::None;	// Ergebnis des letzten TraceAndHit fuer die Darstellung
 	TMap<FGameplayTag, FFactionStats> Stats;
 
 	// Je Schritt aufbereitete Daten (Index = Einheitenindex)

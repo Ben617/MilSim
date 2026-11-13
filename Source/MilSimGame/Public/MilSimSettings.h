@@ -416,6 +416,12 @@ public:
 	TSoftObjectPtr<class UMilVehicleModelCatalog> StructureModels = TSoftObjectPtr<class UMilVehicleModelCatalog>(
 		FSoftObjectPath(TEXT("/Game/MilSim/Art/Structures/DA_StructureModels.DA_StructureModels")));
 
+	// Kapitel FX: Effektkatalog (Emitter, Waffenklassen, Untergruende; Scripts/Python/create_fx_content.py). Fehlt er,
+	// gibt es keine Effekte (die Simulation laeuft unveraendert).
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Effects")
+	TSoftObjectPtr<class UMilFxCatalog> FxCatalog = TSoftObjectPtr<class UMilFxCatalog>(
+		FSoftObjectPath(TEXT("/Game/MilSim/Art/Fx/DA_FxCatalog.DA_FxCatalog")));
+
 	// Soldatenfiguren je Haltung (FM-6 Vorstufe) statt Zylinder/Teilekoerper; aus = Platzhalter (Vergleichsmessung)
 	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers")
 	bool bUseSoldierFigures = true;

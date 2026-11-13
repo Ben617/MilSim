@@ -312,6 +312,7 @@ public:
 	bool Ignite(int32 Structure, float Intensity = 0.2f, int32 Room = INDEX_NONE);
 	bool IsBurning(int32 Structure) const { return Structures.IsValidIndex(Structure) && Structures[Structure].Fire > 0.f; }
 	int32 NumBurning() const { return Burning.Num(); }
+	TConstArrayView<int32> GetBurning() const { return Burning; }
 	// KA-M10 (C6): Brand und Rauch je Raum, Zahl der brennenden Raeume, Raum benutzbar? (Feuer/Rauch sperren ihn)
 	float GetRoomFire(int32 Structure, int32 Room) const;
 	float GetRoomSmoke(int32 Structure, int32 Room) const;

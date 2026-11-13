@@ -19,6 +19,7 @@
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
 #include "DrawDebugHelpers.h"
+#include "Misc/ScopeExit.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "MilGameplayTags.h"
@@ -105,6 +106,16 @@ void UMilCombatSubsystem::SimulateStep(float StepSeconds, const FMilSpatialGrid&
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	Traces.RemoveAll([Now](const FShotTrace& T) { return Now - T.Time > 0.15; });
+	// Kapitel FX: Schuesse dieses Schritts am Ende an die Darstellung (auch bei abgeschaltetem Kampf)
+	FxShots.Reset();
+	ON_SCOPE_EXIT
+	{
+		if (!FxShots.IsEmpty() && OnFxShots.IsBound())
+		{
+			OnFxShots.Broadcast(FxShots);
+		}
+		FxShots.Reset();
+	};
 
 	FMilSimProfiler* Profiler = MilSim::Profiling::Get(GetWorld());
 	PrepareStepData();
@@ -911,12 +922,30 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 		Projectile.ShooterVehicle = ShooterVehicle;
 		Projectile.Faction = Faction;
 		Projectile.WeaponClass = Weapon.WeaponClass;
+		if (OnFxShots.IsBound())
+		{
+			FFxShot& Shot = FxShots.AddDefaulted_GetRef();
+			Shot.From = Muzzle;
+			Shot.To = Muzzle + Direction * Distance;
+			Shot.Velocity = Projectile.Velocity;
+			Shot.WeaponClass = Weapon.WeaponClass;
+			Shot.bImpact = false;	// der Einschlag kommt, wenn das Geschoss ankommt
+		}
 		return;
 	}
 	FVector End;
 	float BlockedAt;
 	const bool bHit = TraceAndHit(Muzzle, Direction, Weapon.MaxRange, ShooterIndex, Faction, Damage, Grid, End, BlockedAt, Penetration, ShooterVehicle, Weapon.WeaponClass);
 	AddTrace(Muzzle, End, bHit);
+	if (OnFxShots.IsBound())
+	{
+		FFxShot& Shot = FxShots.AddDefaulted_GetRef();
+		Shot.From = Muzzle;
+		Shot.To = End;
+		Shot.Velocity = Direction * FMath::Max(Weapon.MuzzleVelocity, 30000.f);
+		Shot.WeaponClass = Weapon.WeaponClass;
+		Shot.Hit = LastFxHit;
+	}
 }
 
 bool UMilCombatSubsystem::LaunchGuided(const FVector& Muzzle, const FMilWeaponStats& Weapon, float Damage, float Penetration, int32 ShooterIndex,
@@ -1435,6 +1464,8 @@ bool UMilCombatSubsystem::TraceAndHit(const FVector& Origin, const FVector& Dire
 		OutBlockedAt = VehicleDistance;
 	}
 	OutEnd = Origin + Direction * (Hit.IsValid() ? Hit.Distance : OutBlockedAt);
+	LastFxHit = VehicleHit != INDEX_NONE ? EFxHit::Vehicle : Hit.IsValid() ? EFxHit::Unit
+		: OutBlockedAt < MaxDistance - 1.f ? EFxHit::World : EFxHit::None;
 
 	// Beinahetreffer (P4-M6): Gegner nahe der Flugbahn werden unterdrueckt (Abstand Koerpermitte - Bahn); Faktor der Waffe (E-M7)
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
@@ -1518,6 +1549,16 @@ void UMilCombatSubsystem::StepProjectiles(float StepSeconds, const FMilSpatialGr
 		if (bHit || bBlocked || Projectile.TraveledDistance >= Projectile.MaxDistance - 1.f)
 		{
 			AddTrace(Projectile.Origin, End, bHit);
+			if (OnFxShots.IsBound() && (bHit || bBlocked))
+			{
+				FFxShot& Shot = FxShots.AddDefaulted_GetRef();
+				Shot.From = Projectile.Origin;
+				Shot.To = End;
+				Shot.Velocity = Projectile.Velocity;
+				Shot.WeaponClass = Projectile.WeaponClass;
+				Shot.Hit = bHit ? LastFxHit : EFxHit::World;
+				Shot.bMuzzle = false;
+			}
 			Projectiles.RemoveAt(p, EAllowShrinking::No);
 		}
 	}

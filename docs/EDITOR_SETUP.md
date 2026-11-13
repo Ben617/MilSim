@@ -104,6 +104,7 @@ Erzeugte Assets:
 | Maus an den Bildschirmrand | Kamera schwenken (Rand-Scrollen, am Pawn abschaltbar) |
 | Mittlere Maustaste halten + ziehen | Kamera schwenken |
 | Alt + mittlere Maustaste + ziehen | Drehen (X) und Neigen (Y) |
+| Rechte Maustaste halten + ziehen (**ohne Auswahl**, kein Befehl scharf) | Drehen (X) und Neigen (Y) – Wunsch 2026-11-13; mit Auswahl bleibt rechts ziehen Zielausrichtung bzw. Grabenlinie |
 | Mausrad | Zoomen |
 | Q / E | Drehen |
 | R / F | Neigen |

@@ -43,6 +43,20 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Kapitel FX Effekte – erste Messung (2026-11-13)
+
+`MilSimPerf.Graphics.Fight_5000_Near_P1` über `Scripts/run_gfx.sh`, gleicher Rechner, direkt nacheinander;
+ohne Effekte mit `GFX_EXTRA="-dpcvars=MilSim.Fx.Enabled=0"`.
+
+| Lauf | Instanzen | Bilder/s | Bild ms | p95 | p99 | Spiel ms | Grafikkarte ms |
+|---|---|---|---|---|---|---|---|
+| ohne Effekte | 4 933 | 69,6 | 14,37 | 20,19 | 22,98 | 14,36 | 3,50 |
+| mit Effekten | 6 726 (etwa 1 800 Teilchen) | 56,4 | 17,73 | 25,14 | 29,30 | 17,73 | 3,57 |
+
+**Befund:** Die Effekte kosten den Spiel-Thread rund 3,4 ms, die Grafikkarte fast nichts. Verdacht: Die drei
+Instanzensätze werden jedes Bild vollständig neu übertragen (`MarkRenderStateDirty`). Optimierung ist Teil von FX-M6
+(offen), ebenso eine Messreihe statt eines Einzellaufs.
+
 ## Block E Realdaten abgeschlossen (E-M7, 2026-11-12)
 
 Alle 21 Lastfälle mit 5 000 Soldaten wurden einzeln gemessen (je ein Prozess: Zwei Läufe über die ganze Reihe

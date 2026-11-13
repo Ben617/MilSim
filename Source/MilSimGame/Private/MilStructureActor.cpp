@@ -17,6 +17,7 @@
 #include "MilVehicleModel.h"
 #include "MilSimSettings.h"
 #include "MilGameplayTags.h"
+#include "MilFxSubsystem.h"
 
 AMilStructureActor::AMilStructureActor()
 {
@@ -720,7 +721,9 @@ int32 AMilStructureActor::AddBreach(const FVector& WorldPoint)
 
 void AMilStructureActor::SetFireVisual(float Intensity)
 {
-	if (Intensity <= 0.f)
+	// Kapitel FX: Mit Effektkatalog zeigt das Effektsystem den Brand (Flammen, Rauchsaeule) statt des Quaders
+	UMilFxSubsystem* Fx = GetWorld() ? GetWorld()->GetSubsystem<UMilFxSubsystem>() : nullptr;
+	if (Intensity <= 0.f || (Fx && Fx->IsActive()))
 	{
 		Flames->SetVisibility(false);
 		return;

@@ -1,4 +1,5 @@
 #include "MilEffectSubsystem.h"
+#include "MilFxSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -194,6 +195,13 @@ void UMilEffectSubsystem::HandleExplosion(const FVector& Location, float Radius)
 	if (ShowImpacts())
 	{
 		DrawImpactMarker(Location, Radius);
+	}
+	// Kapitel FX: Mit Effektkatalog zeigt das Effektsystem die Explosion (Feuerball, Rauch, Truemmer) - der Ring
+	// bleibt nur der Rueckfall ohne Katalog
+	if (UMilFxSubsystem* Fx = GetWorld()->GetSubsystem<UMilFxSubsystem>(); Fx && Fx->IsActive())
+	{
+		++EffectsSpawned;
+		return;
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

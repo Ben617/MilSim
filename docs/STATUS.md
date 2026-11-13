@@ -399,6 +399,18 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 - **Erzeugte Welt neu:** 6 Orte, 250 Gebäude, 138 ms.
 - **Tests:** `MilSim.Core.TownPlan`, Bilder `MilSimPerf.Landscape.Towns`. Sichttest offen.
 
+**Kapitel FX Effekte begonnen (2026-11-13, Wunsch des Benutzers): `docs/CONCEPT_EFFECTS.md`.**
+
+- Eigenes Partikelsystem aus Instanzen statt Niagara (Niagara lässt sich nicht per Skript bauen): Kern `MilFx.h`,
+  Darstellung `UMilFxSubsystem`/`AMilFxActor`, Effekte als Daten in `DA_FxCatalog` (`create_fx_content.py`).
+- Schüsse (Mündungsfeuer je Waffenklasse, Leuchtspur), Einschläge nach Untergrund, Treffer auf Soldaten und
+  Fahrzeuge, Explosionen (Boden, Wasser, Luft), Gebäudebrand, brennende Wracks, Nebel als Rauch.
+- Platzhalter Ring, Flammenquader und Nebelkugeln bleiben nur der Rückfall ohne Katalog.
+- Offen: Lastfall und Messung im großen Gefecht (FX-M6), Sichttest, Feinabstimmung.
+
+**Steuerung (Wunsch 2026-11-13):** Rechte Maustaste halten und ziehen dreht die Kamera, wenn nichts ausgewählt und
+kein Befehl scharf ist (Entscheidung des Benutzers); mit Auswahl bleibt es Zielausrichtung bzw. Grabenlinie.
+
 **Kapitel BR Brücken umgesetzt (2026-11-13, Kapitel 3): `docs/CONCEPT_BRIDGES.md`.**
 
 - **BR-M1 Spannweite:**

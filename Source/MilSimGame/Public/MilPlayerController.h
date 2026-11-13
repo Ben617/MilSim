@@ -288,6 +288,9 @@ private:
 	// Befehl auf Bodenziel bzw. Ziel unter dem Mauszeiger absetzen (ohne scharf geschalteten Befehl)
 	void IssueContextOrder(const FMilContextResult& Context, FMilUnitId Unit, const FVector& Location, bool bHasYaw, float Yaw);
 	// Zielausrichtung (Korrektur 2026-11-13)
+	// Kamera drehen mit gedrueckter rechter Taste (Wunsch 2026-11-13): nur ohne Auswahl und ohne scharfen Befehl -
+	// mit Auswahl bleibt rechts ziehen Zielausrichtung bzw. Grabenlinie
+	bool bCommandCameraRotate = false;
 	bool bCommandDrag = false;			// rechte Taste auf einem Bodenziel gedrueckt, Befehl kommt beim Loslassen
 	FMilContextResult CommandDragContext;
 	// Bauen nach Zeichnung (Korrektur 2026-11-13)

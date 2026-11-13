@@ -1,4 +1,5 @@
 #include "MilSmokeSubsystem.h"
+#include "MilFxSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -54,6 +55,15 @@ void AMilSmokeActor::UpdateCloud(const MilSim::Smoke::FCloud& Cloud)
 		}
 	}
 	SetActorLocation(Cloud.Center);
+	// Kapitel FX: Mit Effektkatalog zeigt das Effektsystem die Wolke als Rauch; die Kugeln bleiben der Rueckfall
+	if (UMilFxSubsystem* Fx = GetWorld() ? GetWorld()->GetSubsystem<UMilFxSubsystem>() : nullptr; Fx && Fx->IsActive())
+	{
+		for (UStaticMeshComponent* Puff : Puffs)
+		{
+			Puff->SetVisibility(false);
+		}
+		return;
+	}
 	for (int32 k = 0; k < Puffs.Num(); ++k)
 	{
 		const FVector4f& L = PuffLayout[k];

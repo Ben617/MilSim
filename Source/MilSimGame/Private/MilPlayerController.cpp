@@ -237,13 +237,17 @@ void AMilPlayerController::OnCameraDragCompleted(const FInputActionValue& Value)
 
 void AMilPlayerController::OnMouseDelta(const FInputActionValue& Value)
 {
-	if (!bCameraDragging)
+	if (bCommandCameraRotate && !IsInputKeyDown(EKeys::RightMouseButton))
+	{
+		bCommandCameraRotate = false;	// Loslassen verpasst (z. B. ueber der Oberflaeche)
+	}
+	if (!bCameraDragging && !bCommandCameraRotate)
 	{
 		return;
 	}
 	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
 	{
-		const bool bRotate = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+		const bool bRotate = bCommandCameraRotate || IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
 		CameraPawn->AddDragInput(Value.Get<FVector2D>(), bRotate);
 	}
 }
@@ -1103,6 +1107,11 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	{
 		return;
 	}
+	if (SelectionComponent->IsSelectionEmpty() && !ArmedCommand.IsValid())
+	{
+		bCommandCameraRotate = true;	// rechte Taste gedrueckt halten und ziehen dreht die Kamera
+		return;
+	}
 	if (SelectionComponent->IsSelectionEmpty() && ArmedCommand != MilSimTags::Command_DrawMeasure && ArmedCommand != MilSimTags::Command_DeleteMeasure)
 	{
 		return;
@@ -1388,6 +1397,11 @@ bool AMilPlayerController::GetLinePreview(TArray<FMilLineSegment>& OutSegments, 
 
 void AMilPlayerController::OnCommandReleased(const FInputActionValue& Value)
 {
+	if (bCommandCameraRotate)
+	{
+		bCommandCameraRotate = false;
+		return;
+	}
 	if (bLineDrawing)
 	{
 		FinishLineDrawing();
