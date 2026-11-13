@@ -289,6 +289,11 @@ Zustandsänderung ersetzt die Arbeitskopie die Session. `FMilStrategicUnitValueO
 externe ID und lehnt Wiederholungen ab. Ersatz- und Reparaturressourcen sowie Reparaturmenge sind Teil der
 statischen Definition; der Kern enthält keine Systemsonderwerte.
 
+WK6-M7: `FMilWorldMapWorkspaceLayout` erzeugt Detail-, Vergleichs- und fünf normierte Overlay-View-Models rein
+aus Session, Logistik- und Einheitenwertepaket. Das linke Militärdock enthält Einheitenwerte; die rechte
+Overlayleiste bleibt die einzige Schaltflächebene für Kartenfärbungen. `SMilWorldMapView` erhält nur eine
+Overlay-ID und abgeleitete Werte je Formation. View-Ableitungen sind `const` und verändern die Session nicht.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

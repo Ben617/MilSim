@@ -55,6 +55,12 @@ public:
 		const FMilWorldMapSession& Session, FName SelectedActorId);
 	void SetLogisticsData(const FMilStrategicLogisticsPackage& Logistics,
 		const FMilWorldMapSession& Session, FName SelectedActorId);
+	void SetUnitValueOverlay(FName OverlayId, const TMap<FName, double>& Values)
+	{
+		ActiveUnitValueOverlay = OverlayId;
+		UnitValueOverlayValues = Values;
+		Invalidate(EInvalidateWidgetReason::Paint);
+	}
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition);
 	bool AreAdministrativeBoundariesVisible() const { return bShowAdministrativeBoundaries; }
 	bool IsGridVisible() const { return bShowGrid; }
@@ -98,6 +104,8 @@ private:
 	TArray<FMilStrategicLogisticsDisruption> LogisticsDisruptions;
 	TMap<FName, FName> ActorByStateId;
 	FName SelectedPoliticalActorId;
+	FName ActiveUnitValueOverlay;
+	TMap<FName, double> UnitValueOverlayValues;
 	bool bPanning = false;
 	bool bShowAdministrativeBoundaries = true;
 	bool bShowGrid = true;
@@ -130,6 +138,15 @@ struct MILSIMWORLDMAP_API FMilWorldMapWorkspaceLayout
 	static FName ResolveActorForSelection(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilWorldMapSession& Session,
 		FName RegionId, FName NodeId, FName FormationId, FName CurrentActorId);
+	static TMap<FName, double> BuildUnitValueOverlayValues(const FMilWorldMapSession& Session,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FName OverlayId);
+	static FString BuildUnitValueDetailText(const FMilWorldMapSession& Session,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FName FormationId);
+	static FString BuildUnitValueComparisonText(const FMilWorldMapSession& Session,
+		const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+		FName LeftFormationId, FName RightFormationId);
 };
 
 	// Vollbild-Weltkartenmodus. Strategische Simulation bleibt von Gefechts-Subsystemen getrennt.
@@ -150,6 +167,7 @@ private:
 	FMilStrategicForcePackage ForcePackage;
 	FMilStrategicPoliticsPackage PoliticsPackage;
 	FMilStrategicLogisticsPackage LogisticsPackage;
+	FMilStrategicUnitValuesPackage UnitValuesPackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -161,6 +179,8 @@ private:
 	bool bForcePackageLoaded = false;
 	bool bPoliticsPackageLoaded = false;
 	bool bLogisticsPackageLoaded = false;
+	bool bUnitValuesPackageLoaded = false;
+	FName ActiveUnitValueOverlay;
 	FString Status;
 
 	void SelectFeature(FName RegionId, FName SeaAreaId, FName NodeId, FName FormationId);
@@ -184,5 +204,8 @@ private:
 	FString PoliticalAgreementsText() const;
 	FString LogisticsSelectionText() const;
 	FString LogisticsAIText() const;
+	FString UnitValueSelectionText() const;
+	FString UnitValueComparisonText() const;
+	void ToggleUnitValueOverlay(FName OverlayId);
 	FString SessionFilePath() const;
 };

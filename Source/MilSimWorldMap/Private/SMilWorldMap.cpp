@@ -44,7 +44,124 @@ TArray<FName> FMilWorldMapWorkspaceLayout::RightOverlayOrder()
 	return {TEXT("Boundaries"), TEXT("Grid"), TEXT("Claims"), TEXT("Control"), TEXT("Relations"),
 		TEXT("Alliances"), TEXT("Access"), TEXT("Tension"), TEXT("Infrastructure"), TEXT("Road"),
 		TEXT("Rail"), TEXT("Water"), TEXT("Forces"), TEXT("Fronts"), TEXT("Supply"),
-		TEXT("LogisticsRoutes"), TEXT("Capacity"), TEXT("LogisticsSites"), TEXT("LogisticsDisruptions")};
+		TEXT("LogisticsRoutes"), TEXT("Capacity"), TEXT("LogisticsSites"), TEXT("LogisticsDisruptions"),
+		TEXT("Readiness"), TEXT("Personnel"), TEXT("Equipment"), TEXT("Mobility"), TEXT("CapabilityGap")};
+}
+
+TMap<FName, double> FMilWorldMapWorkspaceLayout::BuildUnitValueOverlayValues(
+	const FMilWorldMapSession& Session, const FMilStrategicLogisticsPackage& Logistics,
+	const FMilStrategicUnitValuesPackage& UnitValues, FName OverlayId)
+{
+	TMap<FName, double> Result;
+	for (const FMilStrategicFormation& Formation : Session.Formations)
+	{
+		double Value = 0.0;
+		bool bKnown = false;
+		if (OverlayId == TEXT("Personnel"))
+		{
+			int64 Authorized = 0;
+			int64 Deployable = 0;
+			bKnown = !Formation.Condition.PersonnelCategories.IsEmpty();
+			for (const FMilStrategicPersonnelCategoryState& State : Formation.Condition.PersonnelCategories)
+			{
+				bKnown &= State.bKnown;
+				if (State.bKnown) { Authorized += State.Authorized; Deployable += State.Deployable; }
+			}
+			bKnown &= Authorized > 0;
+			if (bKnown) Value = static_cast<double>(Deployable) / static_cast<double>(Authorized);
+		}
+		else if (OverlayId == TEXT("Equipment"))
+		{
+			int64 Authorized = 0;
+			int64 Operational = 0;
+			bKnown = !Formation.Condition.EquipmentSystems.IsEmpty();
+			for (const FMilStrategicEquipmentSystemState& State : Formation.Condition.EquipmentSystems)
+			{
+				bKnown &= State.bKnown;
+				if (State.bKnown) { Authorized += State.Authorized; Operational += State.Operational; }
+			}
+			bKnown &= Authorized > 0;
+			if (bKnown) Value = static_cast<double>(Operational) / static_cast<double>(Authorized);
+		}
+		else
+		{
+			FMilStrategicReadinessResult Readiness;
+			if (Session.DeriveReadiness(Logistics, UnitValues, Formation.Id, Readiness))
+			{
+				if (OverlayId == TEXT("Readiness"))
+				{
+					bKnown = Readiness.bValueKnown;
+					Value = Readiness.Value;
+				}
+				else if (OverlayId == TEXT("Mobility"))
+				{
+					const FMilStrategicAdjustedCapabilityValue* Mobility =
+						Readiness.AdjustedCapabilities.FindByPredicate(
+						[](const FMilStrategicAdjustedCapabilityValue& Candidate)
+						{
+							return Candidate.Dimension == EMilStrategicCapabilityDimension::Mobility;
+						});
+					bKnown = Mobility && Mobility->bModifierKnown;
+					Value = Mobility ? Mobility->AdjustedValue / 100.0 : 0.0;
+				}
+				else if (OverlayId == TEXT("CapabilityGap"))
+				{
+					double Sum = 0.0;
+					int32 Count = 0;
+					for (const FMilStrategicAdjustedCapabilityValue& Capability : Readiness.AdjustedCapabilities)
+					{
+						if (!Capability.bModifierKnown || Capability.BaseValue <= 0.0) continue;
+						Sum += Capability.Modifier;
+						++Count;
+					}
+					bKnown = Count > 0;
+					Value = bKnown ? 1.0 - Sum / Count : 0.0;
+				}
+			}
+		}
+		if (bKnown) Result.Add(Formation.Id, FMath::Clamp(Value, 0.0, 1.0));
+	}
+	return Result;
+}
+
+FString FMilWorldMapWorkspaceLayout::BuildUnitValueDetailText(const FMilWorldMapSession& Session,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	FName FormationId)
+{
+	const FMilStrategicFormation* Formation = Session.FindFormation(FormationId);
+	if (!Formation) return TEXT("Kein Verband fuer Einheitenwerte ausgewaehlt.");
+	FMilStrategicCapabilityResult Capabilities;
+	FMilStrategicReadinessResult Readiness;
+	if (!Session.DeriveCapabilities(UnitValues, FormationId, Capabilities)
+		|| !Session.DeriveReadiness(Logistics, UnitValues, FormationId, Readiness))
+		return TEXT("Einheitenwerte konnten nicht abgeleitet werden.");
+	TArray<FString> Rows;
+	Rows.Add(FString::Printf(TEXT("EINHEITENWERTE · %s"), *Formation->DisplayName));
+	Rows.Add(FString::Printf(TEXT("Bereitschaft: %s %.1f %%"),
+		Readiness.bComplete ? TEXT("vollständig") : TEXT("teilbekannt"), Readiness.Value * 100.0));
+	for (const FMilStrategicCapabilityValue& Value : Capabilities.Values)
+	{
+		const UEnum* Enum = StaticEnum<EMilStrategicCapabilityDimension>();
+		Rows.Add(FString::Printf(TEXT("%s: %.2f"),
+			Enum ? *Enum->GetNameStringByValue(static_cast<int64>(Value.Dimension)) : TEXT("?"), Value.Value));
+	}
+	Rows.Add(FString::Printf(TEXT("Quellenfaktoren: %d Fähigkeiten · %d Bereitschaft"),
+		Capabilities.Factors.Num(), Readiness.Factors.Num()));
+	return FString::Join(Rows, TEXT("\n"));
+}
+
+FString FMilWorldMapWorkspaceLayout::BuildUnitValueComparisonText(const FMilWorldMapSession& Session,
+	const FMilStrategicLogisticsPackage& Logistics, const FMilStrategicUnitValuesPackage& UnitValues,
+	FName LeftFormationId, FName RightFormationId)
+{
+	FMilStrategicReadinessResult Left;
+	FMilStrategicReadinessResult Right;
+	if (!Session.DeriveReadiness(Logistics, UnitValues, LeftFormationId, Left)
+		|| !Session.DeriveReadiness(Logistics, UnitValues, RightFormationId, Right))
+		return TEXT("Vergleich nicht verfügbar.");
+	return FString::Printf(TEXT("VERGLEICH\n%s: %.1f %%\n%s: %.1f %%\nDifferenz: %+.1f Punkte"),
+		*LeftFormationId.ToString(), Left.Value * 100.0, *RightFormationId.ToString(), Right.Value * 100.0,
+		(Left.Value - Right.Value) * 100.0);
 }
 
 FName FMilWorldMapWorkspaceLayout::ResolveActorForSelection(const FMilWorldMapDocument& Map,
@@ -470,7 +587,13 @@ int32 SMilWorldMapView::OnPaint(const FPaintArgs& Args, const FGeometry& Allotte
 			: Supply->SupplyLevel == EMilStrategicSupplyLevel::Critical ? FLinearColor(1.f, 0.2f, 0.05f)
 			: Supply->SupplyLevel == EMilStrategicSupplyLevel::Low ? FLinearColor(1.f, 0.7f, 0.1f)
 			: FLinearColor(0.2f, 0.9f, 0.35f);
+		const double* UnitValue = UnitValueOverlayValues.Find(Formation.Id);
+		const FLinearColor UnitValueColor = UnitValue
+			? FLinearColor::LerpUsingHSV(FLinearColor(0.9f, 0.08f, 0.05f),
+				FLinearColor(0.15f, 0.9f, 0.3f), static_cast<float>(*UnitValue))
+			: FLinearColor(0.45f, 0.45f, 0.45f);
 		const FLinearColor Color = Formation.Id == SelectedFormationId ? SelectedColor
+			: !ActiveUnitValueOverlay.IsNone() ? UnitValueColor
 			: bShowSupply ? SupplyColor
 			: State ? State->MapColor : FLinearColor(0.9f, 0.9f, 0.9f);
 		const FVector2D Size = Formation.Id == SelectedFormationId ? FVector2D(24.0, 16.0) : FVector2D(20.0, 13.0);
@@ -735,12 +858,17 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 	{
 		TArray<FString> PoliticsErrors;
 		TArray<FString> LogisticsErrors;
+		TArray<FString> UnitValuesErrors;
 		bPoliticsPackageLoaded = FMilStrategicPoliticsPackage::LoadJsonFile(
 			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"),
 			ForcePackage, PoliticsPackage, PoliticsErrors);
 		bLogisticsPackageLoaded = FMilStrategicLogisticsPackage::LoadJsonFile(
 			FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"),
 			Document, ForcePackage, LogisticsPackage, LogisticsErrors);
+		bUnitValuesPackageLoaded = bLogisticsPackageLoaded
+			&& FMilStrategicUnitValuesPackage::LoadJsonFile(
+				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+				Document, ForcePackage, LogisticsPackage, UnitValuesPackage, UnitValuesErrors);
 		SelectedActorId = TEXT("actor:exercise:blue");
 		if (bPoliticsPackageLoaded)
 		{
@@ -759,16 +887,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		}
 		if (bLogisticsPackageLoaded && !bPoliticsPackageLoaded)
 			Session.InitializeLogisticsFromPackage(LogisticsPackage);
+		if (bUnitValuesPackageLoaded)
+		{
+			Session.InitializePersonnelFromPackage(UnitValuesPackage);
+			Session.InitializeEquipmentFromPackage(UnitValuesPackage);
+			Session.InitializeReadinessFromPackage(UnitValuesPackage);
+		}
 		int32 ActiveShipments = 0;
 		for (const FMilStrategicShipmentState& Shipment : Session.Shipments)
 		{
 			ActiveShipments += Shipment.Status != EMilStrategicShipmentStatus::Delivered
 				&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		}
-		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded
-			? FString::Printf(TEXT("WK5-M8: regionaler Logistik-Slice mit %d Verbaenden, %d Lagern, %d aktiven Transporten und %d Standortauftraegen."),
-				Session.Formations.Num(), Session.StrategicStockpiles.Num(), ActiveShipments,
-				Session.ProductionOrders.Num() + Session.RestorationTasks.Num())
+		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
+			? FString::Printf(TEXT("WK6-M7: Einheitenwerte fuer %d Verbaende; %d Lager und %d aktive Transporte."),
+				Session.Formations.Num(), Session.StrategicStockpiles.Num(), ActiveShipments)
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -989,6 +1122,21 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.65f, 0.68f, 0.7f))
 							.Text(FText::FromString(TEXT("Linksklick: Verband, Region oder Infrastruktur waehlen\nMittlere/rechte Maustaste: verschieben\nMausrad: zoomen\n+6 h: strategische Bewegung fortsetzen")))
 						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 4)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+							.Text(FText::FromString(TEXT("Einheitenwerte")))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true)
+							.Text_Lambda([this]() { return FText::FromString(UnitValueSelectionText()); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.78f, 0.72f, 0.55f))
+							.Text_Lambda([this]() { return FText::FromString(UnitValueComparisonText()); })
+						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 6)
 						[
 							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
@@ -1092,6 +1240,16 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[ ToolButton(TEXT("Logistikstandorte"), [this]() { if (MapView.IsValid()) MapView->SetLogisticsSitesVisible(!MapView->AreLogisticsSitesVisible()); }) ]
 						+ SVerticalBox::Slot().AutoHeight()
 						[ ToolButton(TEXT("Engpaesse/Stoerungen"), [this]() { if (MapView.IsValid()) MapView->SetLogisticsDisruptionsVisible(!MapView->AreLogisticsDisruptionsVisible()); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 4)
+						[ ToolButton(TEXT("Bereitschaft"), [this]() { ToggleUnitValueOverlay(TEXT("Readiness")); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Personal"), [this]() { ToggleUnitValueOverlay(TEXT("Personnel")); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Ausrüstung"), [this]() { ToggleUnitValueOverlay(TEXT("Equipment")); }) ]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+						[ ToolButton(TEXT("Mobilität"), [this]() { ToggleUnitValueOverlay(TEXT("Mobility")); }) ]
+						+ SVerticalBox::Slot().AutoHeight()
+						[ ToolButton(TEXT("Fähigkeitslücke"), [this]() { ToggleUnitValueOverlay(TEXT("CapabilityGap")); }) ]
 					]
 				]
 			]
@@ -1357,7 +1515,10 @@ void SMilWorldMap::LoadSession()
 {
 	FMilWorldMapSession Loaded;
 	FString Error;
-	const bool bLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+	const bool bLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
+		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage,
+			LogisticsPackage, UnitValuesPackage, Loaded, &Error)
+		: bPoliticsPackageLoaded && bLogisticsPackageLoaded
 		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage,
 			LogisticsPackage, Loaded, &Error)
 		: bPoliticsPackageLoaded
@@ -1380,7 +1541,9 @@ void SMilWorldMap::LoadSession()
 void SMilWorldMap::ValidateSession()
 {
 	TArray<FString> Errors;
-	const bool bValid = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+	const bool bValid = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
+		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage, UnitValuesPackage, Errors)
+		: bPoliticsPackageLoaded && bLogisticsPackageLoaded
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage, Errors)
 		: bPoliticsPackageLoaded
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, Errors)
@@ -1408,6 +1571,41 @@ void SMilWorldMap::RefreshMapView()
 	MapView->SetSessionData(Session);
 	if (bForcePackageLoaded) MapView->SetPoliticalData(ForcePackage, Session, SelectedActorId);
 	if (bLogisticsPackageLoaded) MapView->SetLogisticsData(LogisticsPackage, Session, SelectedActorId);
+	if (bUnitValuesPackageLoaded && !ActiveUnitValueOverlay.IsNone())
+	{
+		MapView->SetUnitValueOverlay(ActiveUnitValueOverlay,
+			FMilWorldMapWorkspaceLayout::BuildUnitValueOverlayValues(
+				Session, LogisticsPackage, UnitValuesPackage, ActiveUnitValueOverlay));
+	}
+	else MapView->SetUnitValueOverlay(NAME_None, {});
+}
+
+void SMilWorldMap::ToggleUnitValueOverlay(FName OverlayId)
+{
+	ActiveUnitValueOverlay = ActiveUnitValueOverlay == OverlayId ? NAME_None : OverlayId;
+	RefreshMapView();
+}
+
+FString SMilWorldMap::UnitValueSelectionText() const
+{
+	if (!bUnitValuesPackageLoaded) return TEXT("Einheitenwertepaket nicht geladen.");
+	return FMilWorldMapWorkspaceLayout::BuildUnitValueDetailText(
+		Session, LogisticsPackage, UnitValuesPackage, SelectedFormationId);
+}
+
+FString SMilWorldMap::UnitValueComparisonText() const
+{
+	if (!bUnitValuesPackageLoaded || SelectedFormationId.IsNone()) return TEXT("Vergleich: keine Auswahl.");
+	const FMilStrategicFormation* Selected = Session.FindFormation(SelectedFormationId);
+	const FMilStrategicFormation* Other = Selected ? Session.Formations.FindByPredicate(
+		[Selected](const FMilStrategicFormation& Candidate)
+		{
+			return Candidate.Id != Selected->Id && Candidate.ActorId == Selected->ActorId
+				&& Candidate.Condition.ReadinessBase.Revision > 0;
+		}) : nullptr;
+	return Other ? FMilWorldMapWorkspaceLayout::BuildUnitValueComparisonText(
+		Session, LogisticsPackage, UnitValuesPackage, SelectedFormationId, Other->Id)
+		: TEXT("Vergleich: kein zweiter bekannter Verband.");
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const

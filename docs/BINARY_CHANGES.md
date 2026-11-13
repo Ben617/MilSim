@@ -71,6 +71,14 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** Paketrevision M6, Operationsdatei, Sessionhistorie und M6-Test gemeinsam übernehmen. Keine
   `.uasset`- oder `.umap`-Datei auswählen.
 
+## 2026-11-13 – WK6-M7, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Slate-Detail/Comparison, fünf View-Overlays, Tests und Dokumentation sind reine C++-/Markdown-
+  Änderungen.
+- **Merge-Hinweis:** `SMilWorldMap` und View-Model-Test gemeinsam übernehmen. Keine `.uasset`- oder
+  `.umap`-Datei auswählen.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

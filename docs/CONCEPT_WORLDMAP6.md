@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M6 umgesetzt; als Nächstes WK6-M7**. Grundlage sind die
+Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M7 umgesetzt; als Nächstes WK6-M8**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -380,7 +380,7 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 | **WK6-M4 Abgeleitete militärische Fähigkeiten – umgesetzt 2026-11-13** | mehrdimensionaler Fähigkeitsvektor aus Personal, Systemen und Profilen | deterministische Ergebnisse mit vollständiger Faktorenerklärung |
 | **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft – umgesetzt 2026-11-13** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
 | **WK6-M6 Logistik- und Verlustkopplung – umgesetzt 2026-11-13** | atomare Auffüllung, Ersatz, Schaden und Reparatur über WK5-Buchungen | keine Gratisressourcen oder Doppelbuchungen; Storno und Wiederholung sind sicher |
-| **WK6-M7 Einheitenwerte-Oberfläche und Vergleich** | Detail/Quellen/Vergleich links und fünf Einheitenwerte-Overlays rechts | verbindliches Layout, reine View-Ableitung und verständliche Datenqualität |
+| **WK6-M7 Einheitenwerte-Oberfläche und Vergleich – umgesetzt 2026-11-13** | Detail/Quellen/Vergleich links und fünf Einheitenwerte-Overlays rechts | verbindliches Layout, reine View-Ableitung und verständliche Datenqualität |
 | **WK6-M8 Regionaler Einheitenwerte-Slice** | fiktive End-to-End-Werte für zwölf Akteure und 50 Formationen mit Skalierung | Bedienfluss, Persistenz, 500er/2.000er Lastfälle, vollständige Suite und Sichttest |
 
 Jeder Meilenstein folgt dem Schema aus `CLAUDE.md`: Ziel, Dateien, Architekturentscheidung, Implementierung,
@@ -514,3 +514,12 @@ und revisionierten WK6-Zustand über eine Kopie-Commit-Grenze. Ein Fehlschlag ve
 Formation oder Historie. Reparaturressource und Menge je System liegen im Paket. Stabile externe Vorgangs-IDs
 verhindern doppelte Anwendung. Build und 6/6 WK6-Tests sind grün. Keine Binärassets geändert. Als Nächstes folgt
 WK6-M7 „Einheitenwerte-Oberfläche und Vergleich“.
+
+### 22.7 WK6-M7 – Einheitenwerte-Oberfläche und Vergleich
+
+Umgesetzt am 2026-11-13. Das linke Militärfenster zeigt für die gewählte Formation Bereitschaft,
+Fähigkeitsdimensionen, Faktoranzahl und einen Vergleich mit einem zweiten Verband. Die rechte senkrechte Leiste
+ergänzt `Readiness`, `Personnel`, `Equipment`, `Mobility` und `CapabilityGap`. Die View-Model-Helfer leiten alle
+Werte aus Session und Paketen ab; Detail, Vergleich und Overlays verändern kein Simulationsfeld. Build, 7/7
+WK6-Tests und der bestehende Layouttest sind grün. Keine Binärassets geändert. Als Nächstes folgt WK6-M8
+„Regionaler Einheitenwerte-Slice“.

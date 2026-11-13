@@ -359,6 +359,12 @@ Formation und Historie unverändert; doppelte Vorgangs-IDs werden abgewiesen. Re
 datengetrieben. Build und 6/6 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M7 –
 Einheitenwerte-Oberfläche und Vergleich.
 
+**WK6-M7 abgeschlossen 2026-11-13 – Einheitenwerte-Oberfläche und Vergleich:** Detail und Vergleich liegen im
+linken Militärfenster. Bereitschaft, Personal, Ausrüstung, Mobilität und Fähigkeitslücke ergänzen die rechte
+senkrechte Overlayleiste. Sämtliche Werte sind reine Ableitungen; ein Test bestätigt unverändertes Session-JSON.
+Build, 7/7 WK6-Tests und Layouttest sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M8 – Regionaler
+Einheitenwerte-Slice.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

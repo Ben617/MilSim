@@ -343,6 +343,10 @@ Systemeingliederung sowie Reparatur buchen Ressourcen und revisionierten Zustand
 die Arbeitskopie vollständig zurück, externe Vorgangs-IDs verhindern Doppelanwendung. Als Nächstes folgt WK6-M7
 „Einheitenwerte-Oberfläche und Vergleich“.
 
+**Umsetzung 2026-11-13:** WK6-M7 „Einheitenwerte-Oberfläche und Vergleich“ ist abgeschlossen. Detail,
+Faktorhinweise und Vergleich liegen links im Militärdock; fünf reine View-Overlays liegen rechts. Als Nächstes
+folgt WK6-M8 „Regionaler Einheitenwerte-Slice“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

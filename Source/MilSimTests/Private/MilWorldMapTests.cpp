@@ -1422,7 +1422,7 @@ bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
 		&& FMilWorldMapWorkspaceLayout::RightOverlayWidth == 220.f
 		&& FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth
 			> FMilWorldMapWorkspaceLayout::RightOverlayWidth);
-	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle neunzehn Kartenoverlays"), RightOverlays.Num(), 19);
+	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle vierundzwanzig Kartenoverlays"), RightOverlays.Num(), 24);
 	TestTrue(TEXT("politische und militaerische Overlays liegen ausschliesslich in der rechten Reihenfolge"),
 		RightOverlays.Contains(TEXT("Relations")) && RightOverlays.Contains(TEXT("Alliances"))
 		&& RightOverlays.Contains(TEXT("Access")) && RightOverlays.Contains(TEXT("Tension"))
@@ -1431,6 +1431,10 @@ bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
 		RightOverlays.Contains(TEXT("Supply")) && RightOverlays.Contains(TEXT("LogisticsRoutes"))
 		&& RightOverlays.Contains(TEXT("Capacity")) && RightOverlays.Contains(TEXT("LogisticsSites"))
 		&& RightOverlays.Contains(TEXT("LogisticsDisruptions")));
+	TestTrue(TEXT("alle fuenf Einheitenwerteoverlays liegen ausschliesslich in der rechten Reihenfolge"),
+		RightOverlays.Contains(TEXT("Readiness")) && RightOverlays.Contains(TEXT("Personnel"))
+		&& RightOverlays.Contains(TEXT("Equipment")) && RightOverlays.Contains(TEXT("Mobility"))
+		&& RightOverlays.Contains(TEXT("CapabilityGap")));
 	TestFalse(TEXT("Overlaysteuerung ist laut Layoutvertrag reiner Darstellungszustand"),
 		FMilWorldMapWorkspaceLayout::bOverlaysModifySimulation);
 	FMilWorldMapDocument Map;
@@ -4387,6 +4391,75 @@ bool FMilWorldMapAtomicUnitValueOperationsTest::RunTest(const FString& Parameter
 		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
 			Logistics, UnitValues, RoundTrip, &Error));
 	TestEqual(TEXT("atomare Vorgangshistorie bleibt erhalten"), RoundTrip.UnitValueOperations.Num(), 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapUnitValueViewModelTest,
+	"MilSim.WorldMap.WK6.UnitValueViewModel",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapUnitValueViewModelTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	FString BeforeJson;
+	TestTrue(TEXT("Ausgangssession wird serialisiert"), Session.ToJsonString(BeforeJson, &Error));
+	const TArray<FName> OverlayIds = {TEXT("Readiness"), TEXT("Personnel"), TEXT("Equipment"),
+		TEXT("Mobility"), TEXT("CapabilityGap")};
+	for (FName OverlayId : OverlayIds)
+	{
+		const TMap<FName, double> Values = FMilWorldMapWorkspaceLayout::BuildUnitValueOverlayValues(
+			Session, Logistics, UnitValues, OverlayId);
+		TestTrue(FString::Printf(TEXT("Overlay %s besitzt bekannte Formationswerte"),
+			*OverlayId.ToString()), Values.Contains(TEXT("formation:exercise:blue:111-battalion")));
+		for (const TPair<FName, double>& Pair : Values)
+			TestTrue(TEXT("Overlaywert bleibt normiert"), Pair.Value >= 0.0 && Pair.Value <= 1.0);
+	}
+	const FString Detail = FMilWorldMapWorkspaceLayout::BuildUnitValueDetailText(
+		Session, Logistics, UnitValues, TEXT("formation:exercise:blue:111-battalion"));
+	TestTrue(TEXT("Detailansicht nennt Bereitschaft und Quellenfaktoren"),
+		Detail.Contains(TEXT("Bereitschaft")) && Detail.Contains(TEXT("Quellenfaktoren"))
+		&& Detail.Contains(TEXT("Mobility")));
+	const FString Comparison = FMilWorldMapWorkspaceLayout::BuildUnitValueComparisonText(
+		Session, Logistics, UnitValues, TEXT("formation:exercise:blue:111-battalion"),
+		TEXT("formation:exercise:blue:112-battalion"));
+	TestTrue(TEXT("Vergleich nennt beide stabile IDs und Differenz"),
+		Comparison.Contains(TEXT("blue:111-battalion"))
+		&& Comparison.Contains(TEXT("blue:112-battalion"))
+		&& Comparison.Contains(TEXT("Differenz")));
+	FString AfterJson;
+	TestTrue(TEXT("Session bleibt nach View-Ableitung serialisierbar"), Session.ToJsonString(AfterJson, &Error));
+	TestEqual(TEXT("Detail, Vergleich und Overlays veraendern keine Simulation"), AfterJson, BeforeJson);
 	return true;
 }
 
