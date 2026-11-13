@@ -67,6 +67,14 @@ def ensure_material(name):
 
 
 def import_mesh(name):
+    # Ein vorhandenes Asset liest mit seinen gespeicherten Einstellungen neu ein; stand dort "Eckpunktfarben ignorieren",
+    # kam ein Modell mit neuer Geometrie weiss an (FW-M3, Holzbunker). Darum vorher auf Ersetzen stellen.
+    existing = "{}/{}".format(DEST, name)
+    if eal.does_asset_exist(existing):
+        old = eal.load_asset(existing)
+        data_old = old.get_editor_property("asset_import_data") if old else None
+        if isinstance(data_old, unreal.FbxStaticMeshImportData):
+            data_old.set_editor_property("vertex_color_import_option", unreal.VertexColorImportOption.REPLACE)
     options = unreal.FbxImportUI()
     options.set_editor_property("import_mesh", True)
     options.set_editor_property("import_materials", False)

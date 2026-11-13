@@ -144,7 +144,11 @@ bool AMilStructureActor::ApplyNavigation(bool bActive)
 	NavBox->bDynamicObstacle = bNav;
 	if (bNav)
 	{
-		NavBox->SetBoxExtent(FVector(Definition->HalfExtent.X, Definition->HalfExtent.Y, FMath::Max(Definition->GetTotalHeight(), 100.f)));
+		// FW-M2: Beim eingegrabenen Graben ist nur die Grube Grabenweg - der gedeckte Marsch laeuft dann entlang der
+		// Achse auf der Sohle, nicht obenauf ueber die Waelle
+		const bool bPitOnly = Definition->DigDepth > 0.f && Definition->ObstacleNav == EMilObstacleNav::Trench && !Definition->bSolid;
+		const FVector2D Half = bPitOnly ? Definition->GetDigHalfExtent() : Definition->HalfExtent;
+		NavBox->SetBoxExtent(FVector(Half.X, Half.Y, FMath::Max(Definition->GetTotalHeight(), 100.f)));
 		switch (Definition->bSolid ? EMilObstacleNav::Blocked : Definition->ObstacleNav)
 		{
 		case EMilObstacleNav::VehicleBlocked: NavBox->SetAreaClassOverride(UMilNavArea_VehicleBlocked::StaticClass()); break;
@@ -245,7 +249,10 @@ void AMilStructureActor::UpdateMesh()
 			// um die Grabtiefe hoeher - aufgesetzt wie vor FW-M1, damit Graben und Sohle sichtbar bleiben
 			const bool bDug = Definition->DigDepth > 0.f && UpdateDig(true);
 			const float Lift = Definition->DigDepth > 0.f && !bDug ? Definition->DigDepth : 0.f;
-			Model->SetRelativeLocation(FVector(0.f, 0.f, -TotalHeight * 0.5f + Lift));	// Ursprung des Modells = Boden
+			// Ursprung des Modells = Boden. Das Modell haengt am skalierten Quader (Skalierung absolut, Ort aber relativ):
+			// der Versatz wird mit dessen Hoehenskalierung multipliziert und muss darum durch sie geteilt werden. Vorher
+			// stand ein 2,2-m-Bunker 1,3 m zu tief, ein Graben 12 cm zu hoch (FW-M3).
+			Model->SetRelativeLocation(FVector(0.f, 0.f, (-TotalHeight * 0.5f + Lift) / FMath::Max(Mesh->GetRelativeScale3D().Z, 0.01f)));
 			Model->SetVisibility(true);
 			bModelShown = true;
 			Mesh->SetVisibility(false, false);
@@ -395,7 +402,7 @@ void AMilStructureActor::SetDestroyedVisual()
 		ClearParts();
 		Openings->ClearInstances();
 		Model->SetStaticMesh(Broken);
-		Model->SetRelativeLocation(FVector(0.f, 0.f, -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f));
+		Model->SetRelativeLocation(FVector(0.f, 0.f, -FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f / FMath::Max(Mesh->GetRelativeScale3D().Z, 0.01f)));
 		Model->SetVisibility(true);
 		bModelShown = true;
 		Mesh->SetVisibility(false, false);

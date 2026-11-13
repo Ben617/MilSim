@@ -66,6 +66,7 @@ SUPPLIES = [
     ("DA_Supply_SpareParts", "MilSim.Supply.SpareParts", "Ersatzteile", "Stueck", 10.0, 0.02, [], []),
     ("DA_Supply_Explosives", "MilSim.Supply.Explosives", "Sprengmittel", "kg", 1.0, 0.001, [], ["MilSim.WeaponClass.Explosive"]),
     ("DA_Supply_BuildMaterial", "MilSim.Supply.BuildMaterial", "Baumaterial", "Einheit", 25.0, 0.05, [], []),
+    ("DA_Supply_Concrete", "MilSim.Supply.Concrete", "Beton", "Einheit", 50.0, 0.02, [], []),   # FW-M3 (add_concrete.py)
 ]
 
 
@@ -99,7 +100,7 @@ SUPPLY_VEHICLES = [
     ("DA_Vehicle_SupplyTruck", "Transport-Lkw (Platzhalter)", 5000.0, 20.0,
      ["MilSim.Supply.Ammo.Rifle", "MilSim.Supply.Ammo.VehicleMG", "MilSim.Supply.Ammo.Grenade", "MilSim.Supply.Ammo.AntiTank",
       "MilSim.Supply.Ammo.Launcher", "MilSim.Supply.Ammo.Mortar", "MilSim.Supply.Ammo.Artillery", "MilSim.Supply.SpareParts",
-      "MilSim.Supply.Explosives", "MilSim.Supply.BuildMaterial"],
+      "MilSim.Supply.Explosives", "MilSim.Supply.BuildMaterial", "MilSim.Supply.Concrete"],
      [("MilSim.Supply.Ammo.Rifle", 30000), ("MilSim.Supply.Ammo.VehicleMG", 8000), ("MilSim.Supply.Ammo.Grenade", 200),
       ("MilSim.Supply.Ammo.AntiTank", 40), ("MilSim.Supply.Ammo.Launcher", 200), ("MilSim.Supply.Ammo.Mortar", 120),
       ("MilSim.Supply.SpareParts", 40),

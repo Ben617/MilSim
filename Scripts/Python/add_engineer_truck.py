@@ -21,9 +21,9 @@ SRC = VEHICLES + "DA_Vehicle_Truck"
 DST = VEHICLES + "DA_Vehicle_EngineerTruck"
 GROUP = "/Game/MilSim/Data/Organizations/DA_Org_PiGrp"
 
-ALLOWED = ["MilSim.Supply.BuildMaterial", "MilSim.Supply.Explosives",
+ALLOWED = ["MilSim.Supply.BuildMaterial", "MilSim.Supply.Concrete", "MilSim.Supply.Explosives",
            "MilSim.Supply.Mines.AntiTank", "MilSim.Supply.Mines.AntiPersonnel"]
-LOAD = [("MilSim.Supply.BuildMaterial", 60.0)]
+LOAD = [("MilSim.Supply.BuildMaterial", 60.0), ("MilSim.Supply.Concrete", 15.0)]   # Beton: FW-M3
 
 
 def log(msg):

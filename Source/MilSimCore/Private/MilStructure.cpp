@@ -63,6 +63,19 @@ namespace MilSim::Structure
 		return FMath::Abs(Local.X) <= HalfExtent.X + Margin && FMath::Abs(Local.Y) <= HalfExtent.Y + Margin;
 	}
 
+	float FloorDrop(const FVector& Center, float YawDegrees, const FVector2D& Pit, float Depth, const FVector& Point, float RampCm)
+	{
+		if (Depth <= 0.f)
+		{
+			return 0.f;
+		}
+		const FVector Local = FRotator(0.f, -YawDegrees, 0.f).RotateVector((Point - Center) * FVector(1.f, 1.f, 0.f));
+		const float Ramp = FMath::Max(RampCm, 1.f);
+		const float Across = FMath::Clamp((Pit.X + 20.f - FMath::Abs(static_cast<float>(Local.X))) / 35.f, 0.f, 1.f);	// voll bis 15 cm vor der Wand
+		const float Along = FMath::Clamp((Pit.Y + Ramp - FMath::Abs(static_cast<float>(Local.Y))) / Ramp, 0.f, 1.f);
+		return Depth * FMath::Min(Across, Along);
+	}
+
 	float OverlapDepth(const FVector2D& CenterA, float YawA, const FVector2D& HalfA,
 		const FVector2D& CenterB, float YawB, const FVector2D& HalfB)
 	{

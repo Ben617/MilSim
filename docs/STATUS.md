@@ -402,7 +402,11 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 **Spieltest sechste Runde und Kapitel FW Feldbefestigung 2.0 (2026-11-13): `docs/CONCEPT_FIELDWORKS.md`.**
 Neun Punkte des Benutzers; Teil A (Korrekturen K6-1 bis K6-5) umgesetzt; Teil B: **FW-M1 umgesetzt** (Graben nach
 Zeichnung mit 3-m-Abschnitten, Eckstücken und einheitlicher Front, flacher und tiefer Graben eingegraben, Grabmaske
-im Gelände, Konsole `MilSim.Fw.Trench [0|1]` - Einzelheiten `docs/CONCEPT_FIELDWORKS.md` §6), FW-M2 bis FW-M6 offen.
+im Gelände, Konsole `MilSim.Fw.Trench [0|1]`), **FW-M2 umgesetzt** (Gräben begehbar: Soldaten stehen auf der
+Sohle, ruhende rücken vom Wall in die Grube, gedeckter Weg nur in der Grube), **FW-M3 umgesetzt** (Bunker Holz mit neuem
+Modell, Bunker Beton, Kampfstände Schützen/MG/Panzerabwehr je Holz und Beton 0,8 m eingegraben, Gut Beton
+`MilSim.Supply.Concrete` mit `Scripts/Python/add_concrete.py`, Konsole `MilSim.Fw.Positions`; dabei zwei Höhenfehler aller gebauten Bauwerke behoben - gebaute Bunker standen bisher rund 2,4 m im Boden) - Einzelheiten
+`docs/CONCEPT_FIELDWORKS.md` §6; FW-M4 bis FW-M6 offen, Sichttests offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,

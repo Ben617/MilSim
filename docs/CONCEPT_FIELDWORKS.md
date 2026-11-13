@@ -104,3 +104,56 @@ nicht darstellbar ist:
 - **Grenzen:** Kollision und Höhenfeld unverändert – Soldaten stehen noch auf Geländehöhe, nicht auf der Sohle
   (FW-M2); am offenen Linienende fehlt eine Stirnwand (man sieht kurz unter das Gelände; FW-M4 bringt End- und
   Anschlussstücke); der 12-m-Graben bleibt für Karten und Lastfälle.
+
+**FW-M2 umgesetzt (2026-11-13): Gräben begehbar.**
+
+- **Sohlenhöhe** `MilSim::Structure::FloorDrop` (Kern, Test `MilSim.Core.Fieldworks.FloorDrop`): in der Grube volle
+  Grabtiefe, quer zur Achse bis 15 cm vor der Wand, dann über 35 cm auslaufend (Ein- und Ausstieg über die Wand);
+  längs 40 cm über das Ende hinaus – an Fugen und Ecken übernimmt der Nachbar, am offenen Linienende steigt der
+  Soldat aus. `UMilEngineeringSubsystem::GetFloorDropAt` (größtes Maß aller fertigen Gruben am Ort, über das
+  Bauwerksraster) und `GetFloorDropOfUnit` (billig für alle, die in keinem eingegrabenen Bauwerk stehen). Nur mit
+  Grabmaske (Gelände-Actor); auf Karten mit Bodenplatte bleibt alles auf Geländehöhe.
+- **Darstellung:** Soldaten (Actor und Instanzen) werden um die Sohlenhöhe tiefer gezeichnet – im flachen Graben
+  kniet der Soldat mit der Waffe über der Brustwehr, im tiefen steht er ganz in der Grube. Die Simulation behält
+  die Geländehöhe; Deckung und Sicht kommen weiter aus Bauwerk, Deckungssektor und Haltung (S-M6/S-M7).
+- **In die Grube rücken:** Wer ruhend (ohne Weg) im Grundriss eines fertigen eingegrabenen Grabens auf dem Wall
+  steht, rückt bei der Zuordnung (alle 0,5 s) in die Grube, 25 cm vor die Wand.
+- **Wege entlang der Achse:** Beim eingegrabenen Graben ist nur die Grube Grabenfläche des Navmesh
+  (`UMilNavArea_Trench`), nicht die Wälle – der gedeckte Marsch läuft auf der Sohle.
+- **Abschnittszahl aufgerundet** (Linienplanung mit Eckstück): Ein Abstand über die Modelllänge ließ Lücken in Grube
+  und Wand (bis 4,5 m bei gerundeter Zahl); jetzt höchstens 3,3 m.
+- **Tests** `MilSim.Game.Integration.TrenchWalk` (Soldat auf der Brustwehr rückt in die Grube, steht 1,8 m tief;
+  entlang der ganzen Zickzacklinie durchgehend auf der Sohle); Bilder `MilSimPerf.Fw.Trenches` mit Soldaten.
+- **Grenzen:** Fahrzeuge fahren über Gräben auf Geländehöhe; die Sichtlinie rechnet weiter von der Geländehöhe
+  (das Knien in der Stellung bildet die Deckung nach); im tiefen Graben steht niemand auf dem Schützenauftritt.
+
+**FW-M3 umgesetzt (2026-11-13): Bunker neu, Kampfstände, Holz und Beton.**
+
+- **Gut Beton** `MilSim.Supply.Concrete`, `DA_Supply_Concrete` (Einheit 50 kg / 0,02 m³, PLATZHALTER), zugelassen
+  auf Transport- und Pionier-Lkw (Pionier-Lkw führt 15 Einheiten), Startbestand der Depots (`EditorDepotStock` 300,
+  Testkarten über `Scripts/Python/add_concrete.py`). Feld `UMilStructureDefinition::BuildSupply` (leer = Baumaterial):
+  aus diesem Gut wird `BuildMaterial` bezahlt; die Baustelle meldet „Beton fehlt“ bzw. „Baumaterial fehlt“.
+- **Bunker:** `DA_Structure_Bunker` heißt jetzt „Bunker Holz“ und hat ein neues Modell (Rundholzwände, Balkendecke,
+  dick mit Erde abgedeckt, zwei Scharten mit Kanthölzern, Sandsäcke, Eingang hinten mit Splitterschutz, Ofenrohr);
+  neu `DA_Structure_BunkerConcrete` „Bunker Beton“ (gefaster Betonkörper, überstehende Decke, abgestufte Scharten mit
+  Kragen, Splitterschutzwand am Eingang, Erdanschüttung) – besserer Schutz, doppelte Haltbarkeit, Sprengladungen
+  schaden halb so viel, braucht Beton.
+- **Kampfstände** je Holz und Beton: Schützen (2 Plätze), MG (Schütze und Helfer) und Panzerabwehr (breite Scharte),
+  `DA_Structure_FightPos{Rifle,MG,AT}{Wood,Concrete}`. 0,8 m eingegraben (Grube = Innenraum, Grabmaske wie beim
+  Graben), Decke mit Erdabdeckung, Scharte nach vorn, Eingang hinten; Modelle `build_structures.py` (`fight_pos`,
+  `bunker_wood`, `bunker_concrete`; Vorschau `--fw`). Beton schützt besser und hält länger, dauert länger.
+- **Konsole** `MilSim.Fw.Positions`: beide Bunker und die sechs Kampfstände fertig in einer Reihe vor die Kamera.
+- **Zwei Höhenfehler aller gebauten Bauwerke behoben** (beim Bunker sichtbar, beim flachen Graben kaum):
+  (1) `CreateSite` setzte den Actor auf den Boden, Szenario und Ortschaften in halbe Höhe – gebaute Bauwerke steckten
+  um die halbe Höhe im Gelände; jetzt wie das Szenario (auch `PlaceFinishedStructure`). (2) Das Modell hängt am
+  skalierten Platzhalterquader (Skalierung absolut, Ort relativ) – sein Höhenversatz wurde mit der Quaderhöhe
+  multipliziert (Bunker 1,3 m zu tief, Graben 12 cm zu hoch); jetzt durch die Skalierung geteilt. Zusammen stand ein
+  gebauter Bunker bisher rund 2,4 m im Boden.
+- **Einlesen:** `import_structure_models.py` stellt bei vorhandenen Assets die gespeicherte Einleseeinstellung auf
+  „Eckpunktfarben ersetzen“ – der neue Holzbunker kam sonst weiß an.
+- **Tests** `MilSim.Core.Fieldworks.FightPositions` (Inhalte, Gut, Plätze in der Grube), `MilSim.Game.Integration.
+  ConcreteBuild` (Betonkampfstand verbraucht Beton aus dem Pionier-Lkw, der zweite bleibt am Beton hängen); Bilder
+  `MilSimPerf.Fw.Trenches` (Stellungen).
+- **Grenzen:** Bunker noch nicht eingegraben und innen nicht begehbar (FW-M5); Kampfstände nicht an Gräben angeschlossen
+  (FW-M4); die Scharte ist Darstellung – Sicht und Schuss rechnen wie bei den bisherigen Stellungen über Deckungssektor
+  und Schutzwerte.

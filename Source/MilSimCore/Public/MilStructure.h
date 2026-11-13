@@ -114,6 +114,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "0"))
 	float BuildMaterial = 0.f;
 
+	// FW-M3: Gut, aus dem BuildMaterial bezahlt wird (leer = MilSim.Supply.BuildMaterial; Betonbauten: MilSim.Supply.Concrete)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (Categories = "MilSim.Supply"))
+	FGameplayTag BuildSupply;
+
+	FGameplayTag GetBuildSupply() const
+	{
+		return BuildSupply.IsValid() ? BuildSupply : FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"), false);
+	}
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (Categories = "MilSim.Ability"))
 	FGameplayTagContainer RequiredAbilities;
 
@@ -243,6 +252,12 @@ namespace MilSim::Structure
 	// weil ihre Diagonale den Kreis bestimmt - dort fielen Nachbargebaeude aus, die gar nicht anstossen.
 	MILSIMCORE_API float OverlapDepth(const FVector2D& CenterA, float YawA, const FVector2D& HalfA,
 		const FVector2D& CenterB, float YawB, const FVector2D& HalfB);
+
+	// FW-M2: Absenkung (cm) eines Soldaten in der Grube eines eingegrabenen Bauwerks. Voll in der Grube (Pit = halbe
+	// lichte Weite und Laenge), zum Rand hin ueber RampCm auslaufend: quer etwas innerhalb der Wand (Einstieg ueber die
+	// Wand), laengs ueber das Ende hinaus - aneinanderstossende Abschnitte haben an der Fuge keine Delle, am offenen
+	// Linienende steigt der Soldat aus.
+	MILSIMCORE_API float FloorDrop(const FVector& Center, float YawDegrees, const FVector2D& Pit, float Depth, const FVector& Point, float RampCm = 40.f);
 
 	// Minenfeld (ENG-M5): Wahrscheinlichkeit, auf Distance cm im Feld mindestens eine Mine auszuloesen (Dichte je Meter)
 	MILSIMCORE_API float MineTriggerChance(float DensityPerMeter, float DistanceCm);

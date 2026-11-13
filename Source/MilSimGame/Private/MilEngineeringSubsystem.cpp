@@ -1,4 +1,5 @@
 #include "MilEngineeringSubsystem.h"
+#include "MilTerrainActor.h"
 #include "MilCoverBuild.h"
 #include "MilSaveGame.h"
 #include "Engine/World.h"
@@ -204,6 +205,26 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 				continue;
 			}
 			StructureOfUnit[i] = s;
+			// FW-M2: Wer ruhend auf dem Wall eines eingegrabenen Grabens steht, rueckt in die Grube - so stehen die
+			// Soldaten einer Stellung im Graben und nicht obenauf. Nur ohne Weg (keine Ruckler beim Durchqueren).
+			const float Dig = Structure.Definition->DigDepth;
+			if (Dig > 0.f && Structure.BuildProgress >= 1.f && !Structure.bDestroyed && HasDigTerrain()
+				&& !Store.GetPaths()[i].HasRemainingWaypoints() && MilSim::Health::CanAct(Store.GetHealth()[i]))
+			{
+				FMilUnitTransform& Transform = UnitSubsystem->GetStoreMutable().GetTransformsMutable()[i];
+				if (GetFloorDropAt(Transform.Location) < Dig * 0.5f)
+				{
+					const FVector2D Pit = Structure.Definition->GetDigHalfExtent();
+					const FRotator Rotation(0.f, Structure.Yaw, 0.f);
+					FVector Local = Rotation.UnrotateVector((Transform.Location - Structure.Location) * FVector(1.f, 1.f, 0.f));
+					const float Limit = FMath::Max(Pit.X - PitInsetCm, 0.f);
+					Local.X = FMath::Clamp(Local.X, -Limit, Limit);
+					Local.Y = FMath::Clamp(Local.Y, -Pit.Y, Pit.Y);
+					const FVector Target = Structure.Location + Rotation.RotateVector(Local);
+					Transform.Location.X = Target.X;
+					Transform.Location.Y = Target.Y;
+				}
+			}
 			// S-M7: In einer flachen Stellung (Graben, Schuetzenloch, Sandsackstellung) geht der Soldat in Deckung -
 			// er kniet. Dadurch liegt sein Auge unter dem Erdwall: gedeckte Bewegung im Graben, der Wall sperrt die
 			// Sicht. Aufgerichtet wird nicht automatisch; wer die Stellung verlaesst, bekommt die Haltung zurueck.
@@ -1335,15 +1356,18 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 
 int32 UMilEngineeringSubsystem::CreateSite(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction)
 {
-	// Baustelle mit Darstellung (Hoehe waechst mit dem Fortschritt)
-	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), Location));
+	// Baustelle mit Darstellung (Hoehe waechst mit dem Fortschritt). Location ist der Boden; der Actor steht wie bei
+	// Szenario und Ortschaften in halber Hoehe (BeginPlay rechnet den Boden zurueck, das Modell haengt -Hoehe/2 darunter).
+	// Vorher stand er am Boden - jedes gebaute Bauwerk steckte um die halbe Hoehe im Gelaende (FW-M3, Bunker 1,1 m).
+	const FTransform Where(FRotator(0.f, Yaw, 0.f), Location + FVector(0.f, 0.f, FMath::Max(Definition.GetTotalHeight(), 10.f) * 0.5f));
+	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
 	int32 Index = INDEX_NONE;
 	if (Actor)
 	{
 		Actor->Definition = &Definition;
 		Actor->Faction = Faction;
 		Actor->BuildProgress = 0.f;
-		Actor->FinishSpawning(FTransform(FRotator(0.f, Yaw, 0.f), Location));
+		Actor->FinishSpawning(Where);
 		Index = Actor->GetStructureIndex();
 	}
 	if (Index == INDEX_NONE)
@@ -1451,7 +1475,8 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			{
 				continue;	// Strecke kuerzer als die Ecke: nur das Eckstueck
 			}
-			const int32 Count = FMath::Max(FMath::RoundToInt((End - Start) / Piece), 1);
+			// Aufrunden (mit 10 % Spielraum): Ein laengerer Abstand als das Modell liesse Luecken in Grube und Wand (FW-M2)
+			const int32 Count = FMath::Max(FMath::CeilToInt((End - Start) / Piece - 0.1), 1);
 			const double Step = (End - Start) / Count;
 			for (int32 k = 0; k < Count && OutSegments.Num() < MaxLineSegments; ++k)
 			{
@@ -1484,22 +1509,59 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	int32 Placed = 0;
 	for (const FMilLineSegment& Segment : Segments)
 	{
-		const UMilStructureDefinition& Def = Segment.Definition ? *Segment.Definition : Definition;
-		const FTransform Where(FRotator(0.f, Segment.Yaw, 0.f), Segment.Location);
-		AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
-		if (!Actor)
-		{
-			continue;
-		}
-		Actor->Definition = &Def;
-		Actor->Faction = Faction;
-		Actor->BuildProgress = 1.f;
-		Actor->FinishSpawning(Where);
-		Placed += Actor->GetStructureIndex() != INDEX_NONE ? 1 : 0;
+		Placed += PlaceFinishedStructure(Segment.Definition ? *Segment.Definition : Definition, Segment.Location, Segment.Yaw, Faction)
+			!= INDEX_NONE ? 1 : 0;
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Linie %s fertig gesetzt: %d Abschnitte"), *Definition.DisplayName.ToString(), Placed);
 	return Placed;
 }
+
+int32 UMilEngineeringSubsystem::PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
+	const FGameplayTag& Faction)
+{
+	const FTransform Where(FRotator(0.f, Yaw, 0.f), Location + FVector(0.f, 0.f, FMath::Max(Definition.GetTotalHeight(), 10.f) * 0.5f));
+	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
+	if (!Actor)
+	{
+		return INDEX_NONE;
+	}
+	Actor->Definition = &Definition;
+	Actor->Faction = Faction;
+	Actor->BuildProgress = 1.f;
+	Actor->FinishSpawning(Where);
+	return Actor->GetStructureIndex();
+}
+
+// FW-M3: Bunker und Kampfstaende (Holz/Beton) in einer Reihe 25 m vor der Kamera, Scharten von der Kamera weg
+static FAutoConsoleCommandWithWorld GMilFwPositionsCommand(
+	TEXT("MilSim.Fw.Positions"),
+	TEXT("Kapitel FW: Bunker Holz/Beton und die sechs Kampfstaende fertig in einer Reihe vor die Kamera setzen."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		if (!Engineering || !Pawn)
+		{
+			return;
+		}
+		const TCHAR* Tags[] = { TEXT("Bunker"), TEXT("BunkerConcrete"), TEXT("FightPosRifleWood"), TEXT("FightPosRifleConcrete"),
+			TEXT("FightPosMGWood"), TEXT("FightPosMGConcrete"), TEXT("FightPosATWood"), TEXT("FightPosATConcrete") };
+		const FRotator Yaw(0.f, Pawn->GetActorRotation().Yaw, 0.f);
+		float Y = -1800.f;
+		for (const TCHAR* Tag : Tags)
+		{
+			const UMilStructureDefinition* Def = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false));
+			if (!Def)
+			{
+				continue;
+			}
+			Y += Def->HalfExtent.Y;
+			const FVector At = Pawn->GetActorLocation() + Yaw.RotateVector(FVector(2500.f, Y, 0.f));
+			Engineering->PlaceFinishedStructure(*Def, At, Yaw.Yaw, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false));
+			Y += Def->HalfExtent.Y + 300.f;
+		}
+	}));
 
 static FAutoConsoleCommandWithWorldAndArgs GMilFwTrenchCommand(
 	TEXT("MilSim.Fw.Trench"),
@@ -1668,6 +1730,7 @@ void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, co
 		Site.Workers = Task.Workers.Num();
 		Site.WorkersOnSite = Task.WorkersOnSite;
 		Site.bMaterialShort = Task.bMaterialShort;
+		Site.MaterialSupply = Structure.Definition->GetBuildSupply();
 		Site.IdleSeconds = Task.IdleSeconds;
 	}
 	// Kapitel BR: Instandsetzung einer Bruecke erscheint wie eine Baustelle
@@ -1689,6 +1752,7 @@ void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, co
 		Site.Workers = Task.Workers.Num();
 		Site.WorkersOnSite = Task.WorkersOnSite;
 		Site.bMaterialShort = Task.bMaterialShort;
+		Site.MaterialSupply = Structure.Definition->GetBuildSupply();
 		Site.IdleSeconds = Task.IdleSeconds;
 	}
 }
@@ -1698,7 +1762,6 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	FGameplayTagContainer Fortify;
 	Fortify.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
-	const FGameplayTag Material = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.BuildMaterial"), false);
 	for (int32 t = BuildTasks.Num() - 1; t >= 0; --t)
 	{
 		FBuildTask& Task = BuildTasks[t];
@@ -1744,7 +1807,7 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 		if (Definition.BuildMaterial > 0.f)
 		{
 			const float Needed = FMath::Min(Structure.BuildProgress + Progress, 1.f) * Definition.BuildMaterial - Task.MaterialPaid;
-			const float Paid = Needed > 0.f ? TakeSupply(Structure.Location, Structure.Faction, Material, Needed) : 0.f;
+			const float Paid = Needed > 0.f ? TakeSupply(Structure.Location, Structure.Faction, Definition.GetBuildSupply(), Needed) : 0.f;
 			Task.MaterialPaid += Paid;
 			// Mangel heisst: es wurde weniger bezahlt als gebraucht, obwohl Arbeiter da sind. Nur dann
 			// steht die Baustelle am Material und nicht an den Leuten.
@@ -4265,6 +4328,52 @@ void UMilEngineeringSubsystem::UpdateDamageStage(int32 s)
 		}
 	}
 	LeaveBuildings(Displaced);
+}
+
+bool UMilEngineeringSubsystem::HasDigTerrain() const
+{
+	if (!bDigTerrainSearched)
+	{
+		bDigTerrainSearched = true;
+		DigTerrain = AMilTerrainActor::Find(GetWorld());
+	}
+	return DigTerrain.IsValid();
+}
+
+float UMilEngineeringSubsystem::GetFloorDropAt(const FVector& Location) const
+{
+	if (!HasDigTerrain())
+	{
+		return 0.f;
+	}
+	const TArray<int32>* Cell = StructureGrid.Find(FIntPoint(FMath::FloorToInt(Location.X / StructureGridCellCm),
+		FMath::FloorToInt(Location.Y / StructureGridCellCm)));
+	if (!Cell)
+	{
+		return 0.f;
+	}
+	float Drop = 0.f;
+	for (const int32 s : *Cell)
+	{
+		const FMilStructureState& Structure = Structures[s];
+		if (!Structure.Definition || Structure.Definition->DigDepth <= 0.f || Structure.BuildProgress < 1.f || Structure.bDestroyed)
+		{
+			continue;
+		}
+		Drop = FMath::Max(Drop, MilSim::Structure::FloorDrop(Structure.Location, Structure.Yaw, Structure.Definition->GetDigHalfExtent(),
+			Structure.Definition->DigDepth, Location));
+	}
+	return Drop;
+}
+
+float UMilEngineeringSubsystem::GetFloorDropOfUnit(int32 UnitIndex, const FVector& Location) const
+{
+	const int32 s = GetStructureOfUnit(UnitIndex);
+	if (!Structures.IsValidIndex(s) || !Structures[s].Definition || Structures[s].Definition->DigDepth <= 0.f)
+	{
+		return 0.f;
+	}
+	return GetFloorDropAt(Location);
 }
 
 float UMilEngineeringSubsystem::ConcealmentFactor(int32 UnitIndex) const

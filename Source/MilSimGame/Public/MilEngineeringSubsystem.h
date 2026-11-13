@@ -122,6 +122,7 @@ struct FMilBuildSite
 	int32 Workers = 0;							// zugeteilte Arbeiter
 	int32 WorkersOnSite = 0;					// davon beim letzten Bauschritt wirklich am Bauwerk
 	bool bMaterialShort = false;				// Fortschritt haengt am Baumaterial, nicht an den Arbeitern
+	FGameplayTag MaterialSupply;				// FW-M3: welches Gut (Baumaterial oder Beton)
 	float IdleSeconds = 0.f;					// ohne Arbeiter seit; ab 180 s wird die Baustelle aufgegeben
 };
 
@@ -164,6 +165,15 @@ public:
 
 	// Zuordnung sofort neu bestimmen (Tests, Szenariostart)
 	void UpdateOccupancy();
+
+	// FW-M2: Wie tief steht ein Soldat an diesem Ort unter dem Gelaende (cm, 0 = auf dem Gelaende)? Nur fertige,
+	// tatsaechlich eingegrabene Bauwerke (Grabmaske im Gelaende, nicht auf Karten mit Bodenplatte); das groesste
+	// Mass aller Gruben am Ort - an Fugen und Ecken uebernimmt der Nachbar.
+	float GetFloorDropAt(const FVector& Location) const;
+	// Dasselbe fuer einen Soldaten; billig fuer alle, die in keinem eingegrabenen Bauwerk stehen (Darstellung je Bild)
+	float GetFloorDropOfUnit(int32 UnitIndex, const FVector& Location) const;
+	// Ruhende Soldaten, die im Grundriss eines Grabens auf dem Wall stehen, ruecken in die Grube (cm vom Rand)
+	static constexpr float PitInsetCm = 25.f;
 
 	// Explosion (ENG-M3): Bauwerke, deren Grundriss im Wirkungsradius liegt, verlieren BlastDamage x StructureDamage(Bedrohung);
 	// bei 0 zerstoert (kein Schutz, Einsturzschaden fuer Soldaten darin, Darstellung flach). Liefert die Zahl getroffener Bauwerke
@@ -428,6 +438,8 @@ public:
 	int32 NumBuildLines() const { return BuildLines.Num(); }
 	// FW-M1: Linie sofort fertig setzen (Szenario, Test, Konsole MilSim.Fw.Trench) - ohne Bautrupp; liefert die Zahl
 	// gesetzter Abschnitte (Eckstuecke eingeschlossen)
+	// FW-M3: ein fertiges Bauwerk setzen (Szenario, Tests, Konsole MilSim.Fw.Positions); Location = Boden. Liefert den Index.
+	int32 PlaceFinishedStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction);
 	int32 PlaceFinishedLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
 		const FGameplayTag& Faction);
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
@@ -595,5 +607,9 @@ private:
 	static void StructureGridCells(const FVector& Location, const FVector2D& Half, TArray<FIntPoint>& OutCells);
 	void AddToStructureGrid(int32 Index);
 	TArray<int32> StructureOfUnit;
+	// FW-M2: Gelaende mit Grabmaske (gesucht beim ersten Bedarf; ohne Gelaende keine Absenkung)
+	mutable TWeakObjectPtr<class AMilTerrainActor> DigTerrain;
+	mutable bool bDigTerrainSearched = false;
+	bool HasDigTerrain() const;
 	float Accumulator = 0.f;
 };

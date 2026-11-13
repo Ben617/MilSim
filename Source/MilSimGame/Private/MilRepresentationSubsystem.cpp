@@ -2,6 +2,7 @@
 #include "MilGraphicsSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "MilCrewSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -114,7 +115,12 @@ FTransform UMilRepresentationSubsystem::ComputeBodyTransform(int32 Index, float 
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const FMilUnitTransform& Previous = Store.GetPreviousTransforms()[Index];
 	const FMilUnitTransform& Current = Store.GetTransforms()[Index];
-	const FVector Location = FMath::Lerp(Previous.Location, Current.Location, Alpha);
+	FVector Location = FMath::Lerp(Previous.Location, Current.Location, Alpha);
+	// FW-M2: im Graben auf der Sohle
+	if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+	{
+		Location.Z -= Engineering->GetFloorDropOfUnit(Index, Location);
+	}
 	const float Yaw = Previous.Yaw + FMath::FindDeltaAngleDegrees(Previous.Yaw, Current.Yaw) * Alpha;
 
 	// Wie AMilUnitRepresentationActor::UpdateBodyShape: Basiszylinder 100 x 100 cm, Pivot in der Mitte
@@ -183,6 +189,7 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 	}
 
 	// 3) Actors aktualisieren, Instanzen sammeln
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 	for (TPair<TPair<FGameplayTag, uint8>, FInstanceGroup>& Pair : InstanceGroups)
 	{
 		Pair.Value.Transforms.Reset();
@@ -204,7 +211,11 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 				continue;
 			}
 			++Stats.Actors;
-			const FVector NewLocation = FMath::Lerp(Previous[i].Location, Transforms[i].Location, T);
+			FVector NewLocation = FMath::Lerp(Previous[i].Location, Transforms[i].Location, T);
+			if (Engineering)
+			{
+				NewLocation.Z -= Engineering->GetFloorDropOfUnit(i, NewLocation);	// FW-M2: im Graben auf der Sohle
+			}
 			const FRotator NewRotation(0.f, Previous[i].Yaw + FMath::FindDeltaAngleDegrees(Previous[i].Yaw, Transforms[i].Yaw) * T, 0.f);
 			if (!Actor->GetActorLocation().Equals(NewLocation, 0.1f) || !Actor->GetActorRotation().Equals(NewRotation, 0.1f))
 			{

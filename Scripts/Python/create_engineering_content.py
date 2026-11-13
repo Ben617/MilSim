@@ -83,9 +83,27 @@ STRUCTURES = [
      (0.25, 0.5, 0.8, 0.8), 0.9, 600, 240, 4, []),
     ("DA_Structure_MGNest", "MilSim.Structure.MGNest", "MG-Stellung", (150, 150), 80, [slot(-20, -40), slot(-20, 60)],
      (0.2, 0.4, 0.7, 0.8), 0.7, 700, 360, 6, []),
-    ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Unterstand/Bunker", (300, 400), 220,
+    ("DA_Structure_Bunker", "MilSim.Structure.Bunker", "Bunker Holz", (300, 400), 220,
      [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.05, 0.1, 0.15, 0.6), 0.6, 4000, 3600, 40,
      ["MilSim.Ability.Fortify"]),
+    # Kapitel FW (FW-M3): Bunker Beton (Holz = DA_Structure_Bunker) und Kampfstaende je Holz/Beton. Kampfstand: kleine
+    # Stellung mit Decke und Erdabdeckung, Scharte nach vorn, Eingang hinten. Beton schuetzt besser, haelt laenger,
+    # braucht mehr Arbeit und das Gut Beton statt Baumaterial (BUILD_SUPPLY). PLATZHALTER-Werte.
+    ("DA_Structure_BunkerConcrete", "MilSim.Structure.BunkerConcrete", "Bunker Beton", (300, 400), 220,
+     [slot(150, -250), slot(150, -80), slot(150, 80), slot(150, 250), slot(-100, 0)], (0.03, 0.05, 0.08, 0.4), 0.65, 8000, 5400, 40,
+     ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosRifleWood", "MilSim.Structure.FightPosRifleWood", "Kampfstand Schuetzen (Holz)", (130, 130), 110,
+     [slot(60, -35), slot(60, 35)], (0.08, 0.12, 0.2, 0.65), 0.6, 900, 900, 8, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosRifleConcrete", "MilSim.Structure.FightPosRifleConcrete", "Kampfstand Schuetzen (Beton)", (130, 130), 110,
+     [slot(60, -35), slot(60, 35)], (0.04, 0.06, 0.1, 0.45), 0.65, 2200, 1500, 10, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosMGWood", "MilSim.Structure.FightPosMGWood", "Kampfstand MG (Holz)", (150, 160), 110,
+     [slot(70, 0), slot(10, -70)], (0.08, 0.12, 0.2, 0.65), 0.6, 1000, 1100, 10, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosMGConcrete", "MilSim.Structure.FightPosMGConcrete", "Kampfstand MG (Beton)", (150, 160), 110,
+     [slot(70, 0), slot(10, -70)], (0.04, 0.06, 0.1, 0.45), 0.65, 2600, 1800, 12, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosATWood", "MilSim.Structure.FightPosATWood", "Kampfstand Panzerabwehr (Holz)", (170, 190), 120,
+     [slot(80, 0), slot(10, -80)], (0.08, 0.12, 0.2, 0.65), 0.6, 1100, 1300, 12, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosATConcrete", "MilSim.Structure.FightPosATConcrete", "Kampfstand Panzerabwehr (Beton)", (170, 190), 120,
+     [slot(80, 0), slot(10, -80)], (0.04, 0.06, 0.1, 0.45), 0.65, 2800, 2100, 14, ["MilSim.Ability.Fortify"]),
     # Kapitel S (S-M6/S-M7): Fahrzeugstellung, Unterstand am Graben, Hoehle/Stollen
     ("DA_Structure_VehiclePit", "MilSim.Structure.VehiclePit", "Fahrzeugstellung (Wanne)", (400, 300), 150, [],
      (0.3, 0.3, 0.5, 0.7), 0.8, 1500, 1800, 0, ["MilSim.Ability.Fortify"]),
@@ -130,6 +148,13 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_Sandbag": ((0.0, 0.05, 0.3, 3.0), 0.0),
     "DA_Structure_MGNest": ((0.0, 0.05, 0.3, 3.0), 0.0),
     "DA_Structure_Bunker": ((0.0, 0.0, 0.2, 30.0), 0.6),        # haelt Steilfeuer, faellt durch eine Sprengladung
+    "DA_Structure_BunkerConcrete": ((0.0, 0.0, 0.1, 15.0), 0.6),  # FW-M3: Beton - halber Schaden durch Sprengladungen
+    "DA_Structure_FightPosRifleWood": ((0.0, 0.02, 0.25, 20.0), 0.5),
+    "DA_Structure_FightPosMGWood": ((0.0, 0.02, 0.25, 20.0), 0.5),
+    "DA_Structure_FightPosATWood": ((0.0, 0.02, 0.25, 20.0), 0.5),
+    "DA_Structure_FightPosRifleConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
+    "DA_Structure_FightPosMGConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
+    "DA_Structure_FightPosATConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
     "DA_Structure_Building": ((0.0, 0.05, 0.6, 10.0), 0.5),     # Einsturz nach Artillerie/Sprengung
     "DA_Structure_Wire": ((0.0, 0.5, 1.0, 5.0), 0.0),           # Handgranaten/Sprengung zerreissen den Draht
     "DA_Structure_TankTrap": ((0.0, 0.0, 0.1, 5.0), 0.0),       # eine Sprengladung (150 x 5 = 750 > 600)
@@ -153,6 +178,22 @@ COVER_SECTOR = {
     "DA_Structure_MGNest": 90.0,
     "DA_Structure_VehiclePit": 100.0,
     "DA_Structure_Bunker": 150.0,
+    "DA_Structure_BunkerConcrete": 150.0,
+    "DA_Structure_FightPosRifleWood": 150.0,
+    "DA_Structure_FightPosRifleConcrete": 150.0,
+    "DA_Structure_FightPosMGWood": 150.0,
+    "DA_Structure_FightPosMGConcrete": 150.0,
+    "DA_Structure_FightPosATWood": 150.0,
+    "DA_Structure_FightPosATConcrete": 150.0,
+}
+
+
+# Kapitel FW (FW-M3): Gut, aus dem das Baumaterial bezahlt wird (fehlt = MilSim.Supply.BuildMaterial, also Holz/Sandsaecke)
+BUILD_SUPPLY = {
+    "DA_Structure_BunkerConcrete": "MilSim.Supply.Concrete",
+    "DA_Structure_FightPosRifleConcrete": "MilSim.Supply.Concrete",
+    "DA_Structure_FightPosMGConcrete": "MilSim.Supply.Concrete",
+    "DA_Structure_FightPosATConcrete": "MilSim.Supply.Concrete",
 }
 
 
@@ -174,6 +215,13 @@ FIELDWORKS = {
     "DA_Structure_TrenchDeep": (180, (60, 155), 300, "DA_Structure_TrenchCornerDeep"),
     "DA_Structure_TrenchCornerShallow": (90, (60, 95), 0, None),
     "DA_Structure_TrenchCornerDeep": (180, (60, 95), 0, None),
+    # FW-M3: Kampfstaende 0,8 m eingegraben, Grube = Innenraum (Modell: Koerper hx-0,35 / hy-0,15, Wand 0,32 m)
+    "DA_Structure_FightPosRifleWood": (80, (65, 85), 0, None),
+    "DA_Structure_FightPosRifleConcrete": (80, (65, 85), 0, None),
+    "DA_Structure_FightPosMGWood": (80, (85, 115), 0, None),
+    "DA_Structure_FightPosMGConcrete": (80, (85, 115), 0, None),
+    "DA_Structure_FightPosATWood": (80, (105, 145), 0, None),
+    "DA_Structure_FightPosATConcrete": (80, (105, 145), 0, None),
 }
 
 
@@ -190,6 +238,7 @@ def main():
         asset.set_editor_property("max_health", float(health))
         asset.set_editor_property("build_work", float(work))
         asset.set_editor_property("build_material", float(material))
+        asset.set_editor_property("build_supply", make_tag(BUILD_SUPPLY[name]) if name in BUILD_SUPPLY else unreal.GameplayTag())
         asset.set_editor_property("required_abilities", make_tags(abilities))
         damage, collapse = STRUCTURE_DAMAGE.get(name, ((0.0, 0.1, 1.0, 2.0), 0.0))
         asset.set_editor_property("structure_damage", protection(*damage))

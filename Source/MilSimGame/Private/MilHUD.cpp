@@ -795,7 +795,9 @@ void AMilHUD::DrawBuildProgress()
 		}
 		else if (Site.bMaterialShort)
 		{
-			Text += FString::Printf(TEXT(" - Baumaterial fehlt (%d Arbeiter)"), Site.WorkersOnSite);
+			static const FGameplayTag Concrete = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Supply.Concrete"), false);
+			Text += FString::Printf(TEXT(" - %s fehlt (%d Arbeiter)"), Concrete.IsValid() && Site.MaterialSupply == Concrete ? TEXT("Beton") : TEXT("Baumaterial"),
+				Site.WorkersOnSite);
 		}
 		else
 		{

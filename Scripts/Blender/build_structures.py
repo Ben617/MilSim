@@ -692,11 +692,177 @@ def trench_corner(depth):
     return build
 
 
+# ---------------------------------------------------------------- Kapitel FW: Bunker und Kampfstaende (FW-M3)
+# Holz: Rundholzwaende und Balkendecke unter Erdabdeckung; Beton: Betonkoerper mit abgestuften Scharten, Splitterschutz-
+# wand am Eingang, Erdanschuettung an den Seiten. +X = Feindseite (Scharten), -X = Eingang.
+FP_DEPTH = 0.8          # Kampfstaende: Sohle 0,8 m unter Gelaende (DigDepth der Definition), Grube = Innenraum
+FP_WALL = 0.32          # Wandstaerke; die Grube (Definition DigHalfExtent) endet 0,3 m innerhalb der Aussenkante
+LOG_R = 0.11
+
+
+def log_stack(p, a, b, z0, z1, axis, r=LOG_R):
+    """Rundholzwand: liegende Staemme von z0 bis z1 entlang axis ("X"/"Y") zwischen a und b (Mitte, Laenge)."""
+    k = 0
+    z = z0 + r
+    while z <= z1 - r * 0.5:
+        p.cyl((a[0], a[1], z), r, b, axis, WOOD if k % 2 else WOOD2, 8)
+        z += r * 1.9
+        k += 1
+
+
+def earth_cover(p, bx, by, z, top, seed):
+    """Erdabdeckung ueber der Decke (abgeflachte Kuppel) und Grasnarbe."""
+    r = max(bx, by) * 1.02
+    p.blob((-0.1, 0, z), r, EARTH, seed, squash=max(top - z, 0.1) / r, rough=0.18, subdiv=3)
+    p.blob((-0.1, 0, z + (top - z) * 0.35), r * 0.8, GRASS[seed % 3], seed + 1, squash=max(top - z, 0.1) * 0.7 / (r * 0.8),
+           rough=0.2, subdiv=3)
+
+
+def fight_pos(kind, concrete):
+    emb_w = {"rifle": 1.3, "mg": 1.0, "at": 2.0}[kind]
+    emb_z0, emb_z1 = 0.25, (0.6 if kind != "at" else 0.68)
+
+    def build(p, hx, hy, h):
+        d = FP_DEPTH
+        bx, by = hx - 0.35, hy - 0.15          # Koerper; vorn bleibt Platz fuer die Erdbrustwehr
+        ix, iy = bx - FP_WALL, by - FP_WALL    # Innenraum (= Grube)
+        roof = 0.78
+        # Sohle und Boden
+        p.box((0, 0, -d + 0.02), (ix * 2 + 0.1, iy * 2 + 0.1, 0.04), EARTH_CUT)
+        if not concrete:
+            for k in range(int(iy * 2 / 0.5)):
+                p.box((0, -iy + 0.25 + k * 0.5, -d + 0.07), (ix * 1.7, 0.42, 0.05), PLANK)
+        # Waende
+        if concrete:
+            for sgn in (-1, 1):
+                p.box((sgn * (bx - FP_WALL * 0.5), 0, (roof - d) * 0.5), (FP_WALL, by * 2, roof + d), CONCRETE, bevel=0.03)
+                p.box((0, sgn * (by - FP_WALL * 0.5), (roof - d) * 0.5), (bx * 2, FP_WALL, roof + d), CONCRETE, bevel=0.03)
+            p.box((0, 0, roof + 0.12), (bx * 2 + 0.25, by * 2 + 0.25, 0.24), CONCRETE2, bevel=0.04)   # Deckenplatte
+        else:
+            for sgn in (-1, 1):
+                log_stack(p, (sgn * (bx - LOG_R), 0), by * 2, -d, roof, "Y")
+                log_stack(p, (0, sgn * (by - LOG_R)), bx * 2 - LOG_R * 2, -d, roof, "X")
+                for c in (-1, 1):
+                    p.cyl((sgn * (bx - 0.12), c * (by - 0.12), (roof - d) * 0.5), 0.12, roof + d + 0.1, "Z", WOOD, 8)
+            for k in range(int(by * 2 / 0.22)):
+                p.cyl((0, -by + 0.11 + k * 0.22, roof + 0.11), 0.11, bx * 2 + 0.3, "X", WOOD2 if k % 2 else WOOD, 8)
+        # Scharte vorn (dunkel, aussen und innen); Beton: abgestufte Laibung mit Kragen
+        zc, zh = (emb_z0 + emb_z1) * 0.5, emb_z1 - emb_z0
+        if concrete:
+            p.box((bx + 0.07, 0, emb_z1 + 0.08), (0.14, emb_w + 0.6, 0.12), CONCRETE2)
+            p.box((bx + 0.01, 0, zc), (0.04, emb_w + 0.3, zh + 0.14), CONCRETE2)
+        p.box((bx + 0.05, 0, zc), (0.06, emb_w, zh), DARK)
+        p.box((ix - 0.02, 0, zc), (0.04, emb_w - 0.1, zh - 0.04), DARK)
+        # Erde: Brustwehr vor der Scharte (bis knapp darunter), Erdabdeckung auf der Decke
+        p.berm(bx - 0.05, hx + 0.25, -by - 0.25, by + 0.25, emb_z0 - 0.02, EARTH, seed=31, steps=6, fade_ends=0.3)
+        if not concrete:
+            p.sandbag_wall(bx + 0.2, -emb_w * 0.5 - 0.55, -emb_w * 0.5 - 0.02, 3, z0=emb_z0 - 0.05)
+            p.sandbag_wall(bx + 0.2, emb_w * 0.5 + 0.02, emb_w * 0.5 + 0.55, 3, z0=emb_z0 - 0.05)
+        # Anschuettung an den Seiten und hinten (neben dem Eingang): das Bauwerk steckt in der Erde
+        top = roof + (0.22 if concrete else 0.2)
+        for sgn in (-1, 1):
+            p.hull([(x, sgn * (by + 0.75), 0.0) for x in (-bx - 0.3, bx + 0.2)] + [(x, sgn * by, 0.0) for x in (-bx - 0.3, bx + 0.2)]
+                   + [(x, sgn * (by - 0.02), top) for x in (-bx + 0.05, bx - 0.05)], EARTH2)
+        door = -by * 0.35
+        p.hull([(-bx - 0.7, y, 0.0) for y in (door + 0.5, by + 0.3)] + [(-bx, y, 0.0) for y in (door + 0.5, by + 0.3)]
+               + [(-bx + 0.02, y, top) for y in (door + 0.45, by - 0.05)], EARTH2)
+        earth_cover(p, bx, by, top, h + (0.0 if concrete else 0.05), 33 if concrete else 34)
+        # Eingang hinten: Tuer zur Sohle, Stufen, Splitterschutz (Beton: Winkelwand, Holz: Sandsaecke)
+        p.box((-bx - 0.005, -by * 0.35, (roof - d) * 0.5 - 0.05), (0.04, 0.7, roof + d - 0.2), DARK)
+        for k in range(3):
+            p.box((-bx - 0.25 - k * 0.25, -by * 0.35, -d + 0.15 + k * 0.25), (0.25, 0.7, 0.06), EARTH_CUT if concrete else PLANK)
+        if concrete:
+            p.box((-bx - 1.0, -by * 0.35, 0.45), (0.25, 1.3, 0.9), CONCRETE, bevel=0.03)
+        else:
+            p.sandbag_wall(-bx - 1.0, -by * 0.35 - 0.6, -by * 0.35 + 0.6, 5)
+        # Waffe in der Scharte (Dekor)
+        if kind == "mg":
+            p.cyl((bx - 0.1, 0, zc), 0.025, 0.9, "X", STEEL, 8)
+            p.box((ix - 0.35, 0, zc - 0.05), (0.6, 0.12, 0.12), STEEL)
+            p.cyl((ix - 0.5, 0, zc - 0.5), 0.05, 0.9, "Z", STEEL, 6)
+        elif kind == "at":
+            p.cyl((ix - 0.2, 0.2, zc), 0.06, 1.2, "X", (0.18, 0.2, 0.12), 10)
+            p.box((ix - 0.35, 0.2, zc - 0.1), (0.2, 0.08, 0.12), STEEL)
+            p.cyl((ix - 0.35, 0.2, zc - 0.55), 0.04, 0.9, "Z", STEEL, 6)
+        else:
+            p.sandbag_wall(ix - 0.2, -emb_w * 0.45, emb_w * 0.45, 1, z0=emb_z0 - 0.17)
+
+    return build
+
+
+def bunker_wood(p, hx, hy, h):
+    """FW-M3: Holzbunker - Rundholzwaende und Balkendecke, dick mit Erde abgedeckt, zwei Scharten, Eingang hinten."""
+    bx, by = hx - 0.7, hy - 0.6
+    roof = h - 0.55
+    p.box((0, 0, 0.02), (bx * 2, by * 2, 0.04), DARK)
+    for sgn in (-1, 1):
+        log_stack(p, (sgn * (bx - LOG_R), 0), by * 2, 0.0, roof, "Y", r=0.14)
+        log_stack(p, (0, sgn * (by - LOG_R)), bx * 2 - 0.28, 0.0, roof, "X", r=0.14)
+        for c in (-1, 0, 1):
+            p.cyl((sgn * (bx - 0.14), c * (by - 0.14), roof * 0.5), 0.15, roof + 0.1, "Z", WOOD, 8)
+    for k in range(int(by * 2 / 0.28)):
+        p.cyl((0, -by + 0.14 + k * 0.28, roof + 0.14), 0.14, bx * 2 + 0.6, "X", WOOD2 if k % 2 else WOOD, 8)
+    # Scharten: Rahmen aus Kanthoelzern, dunkle Oeffnung
+    for y in (-1.5, 1.5):
+        p.box((bx + 0.07, y, 1.15), (0.06, 1.4, 0.3), DARK)
+        p.box((bx + 0.12, y, 1.36), (0.24, 1.8, 0.14), PLANK)
+        p.box((bx + 0.12, y, 0.94), (0.24, 1.8, 0.14), PLANK)
+    # Erde: Brustwehr vorn mit Sandsaecken, Anschuettung an den Seiten, Kuppel auf der Decke
+    p.berm(bx - 0.1, hx, -hy + 0.3, hy - 0.3, 0.9, EARTH, seed=41, steps=8, fade_ends=0.4)
+    p.sandbag_wall(bx + 0.35, -hy + 0.6, hy - 0.6, 2, z0=0.75)
+    for sgn in (-1, 1):
+        y_out, y_in = sgn * hy, sgn * (by - 0.05)
+        p.hull([(x, y_out, 0.0) for x in (-bx, bx + 0.3)] + [(x, y_in, roof * 0.9) for x in (-bx + 0.3, bx)] +
+               [(x, y_in, 0.0) for x in (-bx, bx + 0.3)], EARTH2)
+    earth_cover(p, bx, by, roof + 0.28, h + 0.1, 43)
+    # Eingang hinten: Rahmen, Tuer, Splitterschutz aus Sandsaecken, Ofenrohr
+    ex = -bx - 0.02
+    p.box((ex, -1.2, 0.85), (0.04, 0.9, 1.7), DARK)
+    for yy in (-1.7, -0.7):
+        p.cyl((ex - 0.08, yy, 0.9), 0.1, 1.8, "Z", WOOD, 8)
+    p.cyl((ex - 0.08, -1.2, 1.78), 0.1, 1.3, "Y", WOOD, 8)
+    p.sandbag_wall(-hx + 0.1, -2.1, -0.3, 8)
+    p.cyl((-bx * 0.4, by * 0.4, h + 0.25), 0.07, 0.8, "Z", STEEL, 8)
+
+
+def bunker_concrete(p, hx, hy, h):
+    """FW-M3: Betonbunker - gefaster Koerper mit ueberstehender Decke, zwei abgestufte Scharten, Erdanschuettung,
+    Eingang hinten hinter einer Splitterschutzwand, Lueftung und Periskop."""
+    bx, by = hx - 0.6, hy - 0.5
+    top = h - 0.3
+    p.box((0, 0, top * 0.5), (bx * 2, by * 2, top), CONCRETE, bevel=0.08)
+    p.box((0, 0, top + 0.15), (bx * 2 + 0.35, by * 2 + 0.35, 0.3), CONCRETE2, bevel=0.05)
+    for y in (-1.6, 1.6):
+        p.box((bx + 0.12, y, 1.42), (0.24, 1.9, 0.14), CONCRETE2)          # Kragen gegen Abpraller
+        p.box((bx + 0.01, y, 1.12), (0.04, 1.5, 0.52), CONCRETE2)          # Stufe der Laibung
+        p.box((bx + 0.03, y, 1.12), (0.04, 1.1, 0.3), DARK)
+    # Erde: Vorlage bis unter die Scharten, Seiten angeschuettet, Tarnflecken auf der Decke
+    p.berm(bx - 0.1, hx, -hy + 0.3, hy - 0.3, 0.8, EARTH, seed=51, steps=8, fade_ends=0.4)
+    for sgn in (-1, 1):
+        y_out, y_in = sgn * hy, sgn * (by - 0.02)
+        p.hull([(x, y_out, 0.0) for x in (-bx + 0.6, bx + 0.3)] + [(x, y_in, top * 0.8) for x in (-bx + 0.9, bx)] +
+               [(x, y_in, 0.0) for x in (-bx + 0.6, bx + 0.3)], EARTH2)
+    for k, (x, y) in enumerate(((0.6, -1.2), (-0.8, 1.4), (0.2, 2.0))):
+        p.blob((x, y, top + 0.3), 1.0, GRASS[k % 3], 53 + k, squash=0.18, rough=0.3, subdiv=2)
+    # Eingang hinten mit Splitterschutzwand (Winkel), Lueftung, Periskop
+    p.box((-bx - 0.005, -1.0, 0.95), (0.04, 1.0, 1.9), DARK)
+    p.box((-hx + 0.15, -1.0, 0.9), (0.3, 2.6, 1.8), CONCRETE, bevel=0.03)
+    p.box((-hx + 0.55, -2.15, 0.9), (0.8, 0.3, 1.8), CONCRETE, bevel=0.03)
+    for k in range(3):
+        p.cyl((-bx * 0.4 + k * 0.45, -by * 0.5, top + 0.45), 0.08, 0.35, "Z", STEEL, 8)
+    p.box((bx * 0.3, by * 0.5, top + 0.45), (0.25, 0.25, 0.3), STEEL)
+
+
 BUILDERS = {
     "DA_Structure_Trench": trench, "DA_Structure_TrenchShallow": trench_dug(0.9), "DA_Structure_TrenchDeep": trench_dug(1.8),
     "DA_Structure_TrenchCornerShallow": trench_corner(0.9), "DA_Structure_TrenchCornerDeep": trench_corner(1.8),
     "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
-    "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker, "DA_Structure_Dugout": dugout,
+    "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker_wood, "DA_Structure_Dugout": dugout,
+    # Kapitel FW (FW-M3): Bunker Beton (der bisherige Betonbunker `bunker` bleibt als Vorlage im Skript) und Kampfstaende
+    "DA_Structure_BunkerConcrete": bunker_concrete,
+    "DA_Structure_FightPosRifleWood": fight_pos("rifle", False), "DA_Structure_FightPosRifleConcrete": fight_pos("rifle", True),
+    "DA_Structure_FightPosMGWood": fight_pos("mg", False), "DA_Structure_FightPosMGConcrete": fight_pos("mg", True),
+    "DA_Structure_FightPosATWood": fight_pos("at", False), "DA_Structure_FightPosATConcrete": fight_pos("at", True),
     "DA_Structure_Cave": lambda p, hx, hy, h: dugout(p, hx, hy, h, cave=True), "DA_Structure_VehiclePit": vehicle_pit,
     "DA_Structure_TankTrap": tank_trap, "DA_Structure_Wire": wire, "DA_Structure_Barricade": barricade,
     "DA_Terrain_Checkpoint": checkpoint, "DA_Terrain_Fence": fence, "DA_Terrain_Hedge": hedge,
@@ -761,6 +927,33 @@ def main():
             mk.previews(objs[0], "Bruecken", (0, y * 0.5, 10.0), 110.0,
                         {"tafel": ((90, y * 0.5 + 60, 50), (0, y * 0.5, 8.0), 28),
                          "nah": ((26, 18, 16), (0, -4, 9.0), 35)})
+        return
+    if mk.flag("--fw"):
+        ids = ["DA_Structure_Bunker", "DA_Structure_BunkerConcrete", "DA_Structure_FightPosRifleWood",
+               "DA_Structure_FightPosRifleConcrete", "DA_Structure_FightPosMGWood", "DA_Structure_FightPosMGConcrete",
+               "DA_Structure_FightPosATWood", "DA_Structure_FightPosATConcrete"]
+        for sid in ids:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            r = ROWS[sid]
+            p = Prop(seed=len(sid))
+            BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+            export(p.to_object("SM_" + sid.replace("DA_", "")))
+        if not mk.flag("--no-preview"):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = []
+            y = 0.0
+            for sid in ids:
+                r = ROWS[sid]
+                p = Prop(seed=len(sid))
+                BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+                ob = p.to_object(sid)
+                ob.location = (0, y - float(r["half_y_m"]), 0)
+                y -= float(r["half_y_m"]) * 2 + 2.5
+                objs.append(ob)
+            mk.previews(objs[0], "Kampfstaende", (0, y * 0.5, 0.6), abs(y) * 0.6,
+                        {"front": ((16, y * 0.5 + 6, 6), (0, y * 0.5, 0.5), 30),
+                         "rueck": ((-12, y * 0.5 - 8, 6), (0, y * 0.5, 0.5), 30),
+                         "nah": ((7, -2.0, 2.6), (0, -4.5, 0.5), 30)})
         return
     built = []
     for sid in ([only] if only else list(BUILDERS)):
