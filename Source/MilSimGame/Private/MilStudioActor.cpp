@@ -88,6 +88,20 @@ FVector AMilStudioActor::GetFocus() const
 	return GetActorLocation();
 }
 
+FBox2D AMilStudioActor::GetContentBounds()
+{
+	Build();
+	FBox Box = GetComponentsBoundingBox(true);
+	for (const TObjectPtr<AMilVehicleRepresentationActor>& Vehicle : Spawned)
+	{
+		if (Vehicle)
+		{
+			Box += Vehicle->GetComponentsBoundingBox(true);
+		}
+	}
+	return Box.IsValid ? FBox2D(FVector2D(Box.Min), FVector2D(Box.Max)) : FBox2D(ForceInit);
+}
+
 FVector AMilStudioActor::GetGreyCardLocation() const
 {
 	return GetActorTransform().TransformPosition(CardOffset + FVector(0.f, 0.f, 5.f));

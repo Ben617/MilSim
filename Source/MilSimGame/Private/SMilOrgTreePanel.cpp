@@ -656,6 +656,41 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		}
 	}
 
+	// Lage der Feueraufträge (Spieltest 2026-11-13): je Steilfeuerwaffe der Auswahl Zustand, Schuss, Ziel; dazu die
+	// letzte Feueranforderung der eigenen Seite
+	if (const UMilCombatSubsystem* CombatSys = World->GetSubsystem<UMilCombatSubsystem>())
+	{
+		TArray<UMilCombatSubsystem::FFireSupportStatus> Fire;
+		CombatSys->GetFireSupportStatus(Selected, Selection->GetSelectedVehicles(), Fire);
+		if (!Fire.IsEmpty())
+		{
+			int32 Active = 0;
+			for (const UMilCombatSubsystem::FFireSupportStatus& Line : Fire) { Active += Line.bActive ? 1 : 0; }
+			Text += FString::Printf(TEXT("\nFeuerunterstuetzung: %d Waffen, %d im Auftrag"), Fire.Num(), Active);
+			const int32 Shown = FMath::Min(Fire.Num(), 8);
+			for (int32 k = 0; k < Shown; ++k)
+			{
+				const UMilCombatSubsystem::FFireSupportStatus& Line = Fire[k];
+				Text += FString::Printf(TEXT("\n   - %s: %s"), *Line.Name, *Line.State);
+				if (Line.bActive)
+				{
+					Text += FString::Printf(TEXT(", %s %d/%d Schuss, Ziel %.1f km"), Line.bSmoke ? TEXT("Nebel") : TEXT("Spreng"),
+						Line.RoundsFired, Line.RoundsTotal, Line.Distance / 100000.f);
+				}
+				Text += FString::Printf(TEXT(", Bestand %d"), Line.Ammo);
+			}
+			if (Fire.Num() > Shown)
+			{
+				Text += FString::Printf(TEXT("\n   ... und %d weitere"), Fire.Num() - Shown);
+			}
+			const UMilCombatSubsystem::FFireMissionReport& Report = CombatSys->GetLastFireMissionReport();
+			if (Report.Time >= 0.0 && !Report.Text.IsEmpty())
+			{
+				Text += FString::Printf(TEXT("\n   Letzte Anforderung (vor %.0f s): %s"), World->GetTimeSeconds() - Report.Time, *Report.Text);
+			}
+		}
+	}
+
 	// Der Grund muss stimmen: "keine eigenen Einheiten" war irrefuehrend, wenn die eigenen nur ausgefallen
 	// waren (Spieltest-Befund S4-6).
 	Text += Own > 0

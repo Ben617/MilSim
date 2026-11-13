@@ -300,6 +300,44 @@ def containers(kit, x0, x1, half, z, rows=2, tiers=2):
         x += 6.3
 
 
+def hatches(kit, x0, x1, half, z, length=9.0):
+    """Lukendeckel auf freiem Deck: Suellrand und Deckel mit Rippen."""
+    n = max(int((x1 - x0) / (length + 2.0)), 1)
+    step = (x1 - x0) / n
+    for k in range(n):
+        cx = x0 + step * (k + 0.5)
+        kit.box("Lukensuell", (cx, 0, z + 0.45), (step - 2.0, half * 2, 0.9), 0.03)
+        kit.box("Lukendeckel", (cx, 0, z + 1.0), (step - 1.6, half * 2 + 0.3, 0.2), 0.03)
+        for j in range(4):
+            kit.box("Deckelrippe", (cx - (step - 2.0) * 0.375 + j * (step - 2.0) * 0.25, 0, z + 1.15), (0.15, half * 2 + 0.2, 0.12), 0.0)
+
+
+def deck_walkways(kit, edge, x0, x1, hw):
+    """Laufwege entlang beider Decksseiten (helle Streifen leicht ueber dem Deck) - machen das Deck lesbar."""
+    n = max(int((x1 - x0) / 12.0), 1)
+    for k in range(n):
+        a, b = x0 + (x1 - x0) * k / n, x0 + (x1 - x0) * (k + 1) / n
+        (h, z) = edge.at((a + b) / 2)
+        for sd in S:
+            kit.box("Laufweg", ((a + b) / 2, sd * (h - 1.4), z + 0.03), (b - a - 0.4, 1.0, 0.06), 0.0)
+
+
+def ras_gantry(kit, x, half, z, h, max_half=99.0):
+    """Uebergabeportal (Versorgung in See): zwei Pfosten, Quertraeger, Ausleger je Seite."""
+    for sd in S:
+        kit.box("RASPfosten", (x, sd * half, z + h / 2), (0.6, 0.6, h), 0.02)
+        reach = max(0.5, min(3.0, max_half - half))
+        kit.box("RASAusleger", (x, sd * (half + reach / 2), z + h - 0.6), (0.4, reach, 0.4), 0.0)
+    kit.box("RASTraeger", (x, 0, z + h), (0.6, half * 2 + 0.6, 0.6), 0.02)
+
+
+def a_frame(kit, x, half, z, h):
+    """Heckportal (Bergungsschiff)."""
+    for sd in S:
+        kit.box("APortalbein", (x, sd * half, z + h / 2), (0.7, 0.7, h), 0.02, rot=mk.rot("Y", -12))
+    kit.box("APortaltraeger", (x - h * 0.2, 0, z + h), (0.8, half * 2 + 0.7, 0.8), 0.02)
+
+
 def crane(kit, x, y, z, length):
     kit.cylinder("Kransaeule", (x, y, z + 3), 0.6, 6, "Z", 16, 0.02)
     kit.box("Kranausleger", (x - length * 0.4, y, z + 6.5), (length, 0.5, 0.5), 0.02, rot=mk.rot("Y", -12))
@@ -472,12 +510,35 @@ def aux_ship(kit, mid, p):
     railing(kit, edge, -hl + 0.5, hl - L * 0.035, step=2.0 if L > 60 else 1.5)
     kind = p.get("kind", "supply")
     if kind in ("supply", "salvage", "repair"):
-        containers(kit, sx1 + 2, hl - L * 0.15, hw * 0.9, deck, rows=int(W // 2.6), tiers=2 if kind == "supply" else 1)
-        for k in range(2 if kind != "supply" else 3):
-            crane(kit, sx1 + L * (0.15 + 0.2 * k), (-1) ** k * hw * 0.6, deck, W * 0.7)
+        # Ladung in getrennten Buchten mit Gang dazwischen, davor Lukendeckel; Versorger mit Uebergabeportalen
+        bays = 3 if kind == "supply" else 2
+        x0, x1 = sx1 + 3.0, hl - L * 0.16
+        bay = (x1 - x0) / bays
+        for k in range(bays):
+            bx0 = x0 + k * bay
+            if kind == "supply" or k == 0:
+                containers(kit, bx0 + 1.5, bx0 + bay - 2.5, hw * 0.62, deck, rows=max(int(W * 0.55 // 2.6), 1), tiers=1)
+            else:
+                hatches(kit, bx0 + 1.5, bx0 + bay - 2.5, hw * 0.55, deck)
+            if kind == "supply":
+                ras_gantry(kit, bx0 + bay - 1.0, hw * 0.75, deck, H * 0.22, max_half=edge.at(bx0 + bay - 1.0)[0] - 0.2)
+        for k in range(2 if kind != "supply" else 1):
+            crane(kit, sx1 + L * (0.12 + 0.25 * k), (-1) ** k * hw * 0.6, deck, W * 0.7)
+        deck_walkways(kit, edge, sx1 + 1.0, hl - L * 0.12, hw)
+        if kind == "salvage":
+            a_frame(kit, -hl + 1.5, hw * 0.7, deck, H * 0.2)
     elif kind == "hospital":
-        block(kit, "Krankenstation", sx1, hl - L * 0.2, hw * 0.8, deck, deck + H * 0.18, 0.05)
+        # Aufbau gestuft und kuerzer, Vorschiff frei mit Luken, Hubschrauberdeck vorn
+        hx1 = sx1 + L * 0.3
+        block(kit, "Krankenstation", sx1, hx1, hw * 0.8, deck, deck + H * 0.11, 0.05)
+        block(kit, "Krankenstation2", sx1 + L * 0.02, hx1 - L * 0.04, hw * 0.62, deck + H * 0.11, deck + H * 0.19, 0.1, windows=True)
+        window_row(kit, sx1 + L * 0.02, hx1 - L * 0.02, hw * 0.8, deck + H * 0.06, 0.6, slope_inset=0.05 * 0.3 * H * 0.06)
+        for sd in S:
+            kit.box("Rotkreuzfeld", ((sx1 + hx1) / 2, sd * (hw * 0.8 + 0.02), deck + H * 0.055), (8.0, 0.04, 6.0), 0.0)
+        hatches(kit, hx1 + 3.0, hl - L * 0.22, hw * 0.5, deck)
+        deck_walkways(kit, edge, sx1 + 1.0, hl - L * 0.2, hw)
         kit.box("Hubschrauberdeck", (hl - L * 0.12, 0, deck + 0.05), (L * 0.14, W * 0.8, 0.1), 0.0)
+        heli_deck(kit, hl - L * 0.12, deck + 0.1, min(W * 0.35, L * 0.06))
     elif kind == "recon":
         block(kit, "Aufbau2", sx1, hl - L * 0.35, hw * 0.7, deck, deck + H * 0.15, 0.1)
         for k in range(3):
@@ -544,28 +605,71 @@ def small_boat(kit, mid, p):
 
 
 def submarine(kit, mid, p):
+    """U-Boot (Spieltest 2026-11-13 neu): runder Druckkoerper mit stumpfem Bug und langem Heckkegel, stromlinienfoermiger
+    Turm mittig-vorn mit Turmrudern, flaches Oberdeck, X-Ruder und siebenfluegelige Schraube. Der Turm ragt ueber die
+    Wasserlinie (z_offset in models.csv), der Rumpfruecken knapp."""
     L, W, H = bv.dims(mid)
     hl, hw = L / 2, W / 2
-    r = hw
-    kit.cylinder("Druckkoerper", (-L * 0.05, 0, r), r, L * 0.7, "X", 32, 0.05)
-    kit.cylinder("Bug", (hl - L * 0.15 + 0.05, 0, r), r, L * 0.3 - 0.1, "X", 32, 0.05, radius2=r * 0.25)
-    kit.cylinder("Heck", (-hl + L * 0.1, 0, r), r * 0.2, L * 0.2, "X", 24, 0.05, radius2=r)
-    kit.hull("Turm", [(x, s * w, z) for (x, w) in ((L * 0.15, 0.5), (-L * 0.02, 0.7)) for s in S for z in (r * 1.8, H - 0.05)], 0.1, 2)
-    for s in S:
-        kit.box("Turmruder", (L * 0.07, s * 1.6, H - 1.2), (1.6, 2.4, 0.15), 0.02)
-    kit.box("Ruderkreuz_h", (-hl + 1.0, 0, r), (1.6, W * 1.0, 0.2), 0.02)
-    kit.box("Ruderkreuz_v", (-hl + 1.0, 0, r), (1.6, 0.2, H * 0.6), 0.02)
-    kit.cylinder("Periskop", (L * 0.1, 0, H - 0.35), 0.15, 0.6, "Z", 10, 0.0)
-    kit.cylinder("Schnorchel", (L * 0.04, 0, H - 0.3), 0.18, 0.5, "Z", 10, 0.0)
-    kit.box("Antennenmast", (L * 0.0, 0, H - 0.3), (0.3, 0.2, 0.5), 0.02)
-    # Decksluken und Laufsteg auf dem Druckkoerper
-    for x in (L * 0.3, -L * 0.15, -L * 0.3):
-        kit.cylinder("Decksluke", (x, 0, 2 * r - 0.02), 0.45, 0.12, "Z", 16, 0.02)
-    kit.box("Laufsteg", (L * 0.05, 0, 2 * r - 0.03), (L * 0.6, 0.8, 0.06), 0.0)
-    o = Vector((hl - 1.5, 0, r))
-    sockets = {"Gun_0": o, "Muzzle_0": o + Vector((1.5, 0, 0)), "Exhaust": Vector((-hl, 0, r))}
+    r = min(hw * 0.8, (H - 3.0) / 2)          # Druckkoerper; der Rest der Hoehe ist der Turm
+    zc = r
+    bow, stern = L * 0.11, L * 0.3
+    xb, xs = hl - bow, -hl + stern
+    kit.cylinder("Druckkoerper", ((xb + xs) / 2, 0, zc), r, xb - xs, "X", 32, 0.02)
+    n = 5
+    for k in range(n):                          # Bug als Halbellipse
+        t0, t1 = k / n, (k + 1) / n
+        r0 = r * math.sqrt(max(1 - t0 * t0, 0.0))
+        r1 = max(r * math.sqrt(max(1 - t1 * t1, 0.0)), r * 0.14)
+        kit.cylinder("Bug", (xb + bow * (t0 + t1) / 2, 0, zc), r0, bow * (t1 - t0), "X", 32, 0.0, radius2=r1)
+
+    def stern_r(t):
+        return r * (1 - 0.86 * t ** 1.4)
+    n = 5
+    for k in range(n):                          # Heck: gewoelbter Kegel bis zur Schraube
+        t0, t1 = k / n, (k + 1) / n
+        kit.cylinder("Heck", (xs - stern * (t0 + t1) / 2, 0, zc), stern_r(t1), stern * (t1 - t0), "X", 32, 0.0,
+                     radius2=stern_r(t0))
+    # Schraube: Nabe und sieben Fluegel, dahinter keine Ruder
+    hub_x = -hl + 0.5
+    kit.cylinder("Schraubennabe", (hub_x, 0, zc), r * 0.06, 1.0, "X", 16, 0.02, radius2=r * 0.14)
+    for k in range(7):
+        a = 360.0 * k / 7
+        rr = mk.rot("X", a)
+        d = r * 0.14 + r * 0.32
+        kit.box("Schraubenfluegel", Vector((hub_x + 0.1, 0, zc)) + rr @ Vector((0, 0, d)), (0.5, 0.08, r * 0.62), 0.01,
+                rot=rr @ mk.rot("Z", 25))
+    # Kreuzruder vor der Schraube; die Tiefenruder reichen bis zur Breite des Modells
+    fx = -hl + stern * 0.25
+    rad = stern_r(0.75)
+    for k in range(4):
+        rr = mk.rot("X", 90 * k)
+        span = (hw if k % 2 else min(hw, zc - 0.05)) - rad   # das untere Seitenruder endet am Kiel
+        kit.box("XRuder", Vector((fx, 0, zc)) + rr @ Vector((0, 0, rad + span / 2 - 0.1)), (2.6, 0.18, span + 0.2), 0.03, rot=rr)
+    # Oberdeck (flache Verkleidung auf dem Druckkoerper) mit Luken und Pollern
+    kit.box("Oberdeck", ((xb + bow * 0.4 + xs - stern * 0.3) / 2, 0, 2 * r - 0.05), (xb + bow * 0.4 - xs + stern * 0.3, 1.8, 0.3), 0.04)
+    for x in (xb - L * 0.05, -L * 0.18, xs + L * 0.02):
+        kit.cylinder("Decksluke", (x, 0, 2 * r + 0.12), 0.4, 0.1, "Z", 16, 0.02)
+    for x in (xb, xs + L * 0.05):
+        for sd in S:
+            kit.cylinder("Poller", (x, sd * 0.6, 2 * r + 0.2), 0.12, 0.25, "Z", 10, 0.0)
+    # Turm: stromlinienfoermig (vorn rund, hinten schmal), etwas vor der Mitte
+    tx0, tl = L * 0.2, L * 0.15
+    zb, zt = 2 * r - 0.3, H - 1.35          # Ausfahrgeraete reichen bis H
+    prof = ((0.0, 0.35), (0.06, 0.62), (0.18, 0.8), (0.55, 0.8), (0.85, 0.6), (1.0, 0.25))
+    pts = []
+    for (t, w) in prof:
+        for sd in S:
+            pts += [(tx0 - tl * t, sd * w, zb), (tx0 - tl * t, sd * w * 0.9, zt)]
+    kit.hull("Turm", pts, 0.08, 3)
+    for sd in S:                                # Turmruder
+        kit.box("Turmruder", (tx0 - tl * 0.3, sd * (0.8 + 1.0), zt - 1.1), (1.6, 2.0, 0.14), 0.03)
+    kit.box("Brueckenfenster", (tx0 - tl * 0.08, 0, zt - 0.25), (0.6, 1.1, 0.2), 0.0, mat=mk.GLASS)
+    for (dx, rr_, h) in ((0.3, 0.12, 1.3), (0.45, 0.15, 1.1), (0.6, 0.1, 0.9), (0.75, 0.18, 0.8)):   # Periskop, Schnorchel, Antennen
+        kit.cylinder("Ausfahrgeraet", (tx0 - tl * dx, 0, zt + h / 2), rr_, h, "Z", 10, 0.0)
+    o = Vector((hl - 1.0, 0, zc))
+    sockets = {"Gun_0": o, "Muzzle_0": o + Vector((1.2, 0, 0)), "Exhaust": Vector((tx0 - tl * 0.75, 0, zt + 0.9))}
     for i in range(p["seats"]):
-        sockets["Seat_{}".format(i)] = Vector((L * 0.1 - i * 2.0, 0, r))
+        sockets["Seat_{}".format(i)] = Vector((L * 0.1 - i * 2.0, 0, zc))
     return sockets, []
 
 

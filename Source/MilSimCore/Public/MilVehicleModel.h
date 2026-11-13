@@ -25,6 +25,11 @@ struct MILSIMCORE_API FMilVehicleModel
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
 	TArray<TSoftObjectPtr<UStaticMesh>> Stations;
 
+	// Hoehenrichtteil je Station (Rohr mit Blende, Spieltest 2026-11-13): Ursprung im Schildzapfen, sitzt im Socket
+	// "Elevation_<i>" des Stationsteils und kippt um Y. Leer = das Rohr ist Teil der Station.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
+	TArray<TSoftObjectPtr<UStaticMesh>> Elevations;
+
 	// Hubschrauber: Nabe und Blaetter (dreht im Spiel), Ursprung in der Nabe, sitzt im Socket "Rotor" der Wanne
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Model")
 	TSoftObjectPtr<UStaticMesh> Rotor;
@@ -41,6 +46,7 @@ struct MILSIMCORE_API FMilVehicleModel
 	bool IsSet() const { return !Hull.IsNull(); }
 
 	static FName RotorSocket() { return FName(TEXT("Rotor")); }
+	static FName ElevationSocket(int32 Station) { return FName(*FString::Printf(TEXT("Elevation_%d"), Station)); }
 
 	// Name des Drehpunkt-Sockets der Station in der Wanne
 	static FName TurretSocket(int32 Station)

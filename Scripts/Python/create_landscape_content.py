@@ -154,8 +154,8 @@ float detail = (0.78 + 0.44 * n1) * (0.88 + 0.24 * n2) * (0.93 + 0.14 * n3);
 // Eckpunktfarben sind sRGB-Werte: nach linear umrechnen
 float3 col = pow(saturate(VC.rgb), 2.2) * detail;
 float wet = saturate(VA);
-col *= lerp(1.0, 0.78, wet);
-float rough = lerp(0.93, 0.32, wet);
+col *= lerp(1.0, 0.9, wet);
+float rough = lerp(0.93, 0.5, wet);
 return float4(col, rough);
 """
 
@@ -261,7 +261,7 @@ def build_water_material(normal):
     link(mel.create_material_expression(m, unreal.MaterialExpressionTime, -600, 200), waves, "T")
     connect(waves, "", unreal.MaterialProperty.MP_NORMAL, "Wasser Normale")
     rough = mel.create_material_expression(m, unreal.MaterialExpressionConstant, 250, 160)
-    rough.set_editor_property("r", 0.05)
+    rough.set_editor_property("r", 0.12)
     connect(rough, "", unreal.MaterialProperty.MP_ROUGHNESS, "Wasser Rauheit")
     spec = mel.create_material_expression(m, unreal.MaterialExpressionConstant, 250, 260)
     spec.set_editor_property("r", 0.5)

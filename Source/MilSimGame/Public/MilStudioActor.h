@@ -123,6 +123,9 @@ public:
 
 	// Mittelpunkt der Reihe (Blickziel)
 	FVector GetFocus() const;
+	// Ausdehnung aller Reihen (Fahrzeuge, Modelle, Bauwerke) in der Ebene; baut das Studio bei Bedarf auf.
+	// Die Kamera nimmt sie in ihren Bewegungsbereich (Spieltest 2026-11-13: Modellschauen ohne Navmesh).
+	FBox2D GetContentBounds();
 
 	// Blick bzw. Lichtlage anwenden; false bei ungueltigem Index oder ohne Kamera/Szenenbild
 	bool ApplyView(int32 Index);

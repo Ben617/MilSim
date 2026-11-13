@@ -269,6 +269,26 @@ bool FMilArtilleryIntegrationTest::RunTest(const FString& Parameters)
 		const int32 ShotsBefore = C.Combat->GetFactionStats(C.Blue).IndirectShots;
 		const FString Shooter = C.Combat->RequestFireMission(C.Blue, Team, RedCenter);
 		TestFalse(FString::Printf(TEXT("Anforderung an das Geschuetz (%s)"), *Shooter), Shooter.IsEmpty());
+		// Spieltest 2026-11-13: Lage der Feueraufträge im Detailfenster, Geschuetz richtet Seite und Hoehe
+		TArray<UMilCombatSubsystem::FFireSupportStatus> Status;
+		C.Combat->GetFireSupportStatus(Team, {}, Status);
+		TestTrue(FString::Printf(TEXT("Lage: ein Geschuetz im Auftrag (%d Zeilen)"), Status.Num()),
+			Status.Num() == 1 && Status[0].bActive && Status[0].RoundsTotal > 0 && Status[0].RoundsFired == 0);
+		bool bAimed = false;
+		for (int32 k = 0; k < 400 && !bAimed; ++k)
+		{
+			C.Simulation->RunStepsImmediately(1);
+			bAimed = C.Combat->GetFactionStats(C.Blue).IndirectShots > ShotsBefore;
+			if (bAimed)
+			{
+				const FMilWeaponStationState& Station = VStore.FindRuntime(Guns[0])->Stations[0];
+				const FMilVehicleTransform* GunTransform = VStore.FindTransform(Guns[0]);
+				const float WantYaw = FRotator::NormalizeAxis((RedCenter - GunTransform->Location).Rotation().Yaw - GunTransform->Yaw);
+				TestTrue(FString::Printf(TEXT("Erster Schuss erst ausgerichtet (Seite %.1f / %.1f, Hoehe %.1f Grad)"), Station.Yaw, WantYaw, Station.Pitch),
+					FMath::Abs(FMath::FindDeltaAngleDegrees(Station.Yaw, WantYaw)) < 3.f && Station.Pitch > 0.3f); // flacher Bogen auf 500 m: unter 1 Grad
+			}
+		}
+		TestTrue(TEXT("Geschuetz feuert nach dem Ausrichten"), bAimed);
 		C.Simulation->RunStepsImmediately(800);
 		TestEqual(TEXT("Vier Schuss aus dem Geschuetz"), C.Combat->GetFactionStats(C.Blue).IndirectShots - ShotsBefore, 4);
 		TestEqual(TEXT("Munition verbraucht"), VStore.FindRuntime(Guns[0])->Stations[0].Rounds[0], 36);

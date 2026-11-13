@@ -2,6 +2,7 @@
 // Signal- und Leuchtpistole, Sprengladung. Teil von UMilCombatSubsystem (gleiche Schrittdaten: Bases, Raster, Fahrzeugraster).
 #include "MilBattery.h"
 #include "MilCombatSubsystem.h"
+#include "MilVehicleSystemsSubsystem.h"
 #include "MilCloseCombat.h"
 #include "MilCoverSubsystem.h"
 #include "MilCrewSubsystem.h"
@@ -677,6 +678,95 @@ void UMilCombatSubsystem::CollectFireSupport(const FGameplayTag& Faction, TConst
 		return A.bBusy != B.bBusy ? !A.bBusy
 			: (A.Distance != B.Distance ? A.Distance < B.Distance : (A.UnitIndex != B.UnitIndex ? A.UnitIndex < B.UnitIndex : A.VehicleIndex < B.VehicleIndex));
 	});
+}
+
+void UMilCombatSubsystem::GetFireSupportStatus(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> SelectedVehicles, TArray<FFireSupportStatus>& Out) const
+{
+	Out.Reset();
+	if (!UnitSubsystem || !VehicleSubsystem)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	const UMilVehicleSystemsSubsystem* Systems = GetWorld() ? GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>() : nullptr;
+	auto Fill = [](FFireSupportStatus& Line, const FMilFireMission& Mission, const FVector& From)
+	{
+		Line.bActive = Mission.IsActive();
+		Line.bSmoke = Mission.bSmoke;
+		Line.RoundsTotal = Mission.RoundsTotal;
+		Line.RoundsFired = FMath::Max(Mission.RoundsTotal - Mission.RoundsLeft, 0);
+		Line.Target = Mission.Target;
+		Line.Distance = static_cast<float>(FVector::Dist2D(From, Mission.Target));
+	};
+	TSet<FMilVehicleId> Vehicles(SelectedVehicles);
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i == INDEX_NONE)
+		{
+			continue;
+		}
+		if (CrewSubsystem)
+		{
+			const FMilVehicleId Vehicle = CrewSubsystem->GetVehicleOf(Unit);
+			if (Vehicle.IsValid())
+			{
+				Vehicles.Add(Vehicle);
+			}
+		}
+		const FMilUnitSecondary& Secondary = Store.GetSecondary()[i];
+		if (!Secondary.Weapon || !Secondary.Weapon->Secondary.bIndirect)
+		{
+			continue;
+		}
+		FFireSupportStatus& Line = Out.AddDefaulted_GetRef();
+		Line.Name = Secondary.Weapon->DisplayName.ToString();
+		Line.Ammo = Secondary.Ammo;
+		Fill(Line, Secondary.Mission, Store.GetTransforms()[i].Location);
+		const bool bMoving = Store.GetMovements()[i].Velocity.SizeSquared2D() > FMath::Square(30.f);
+		Line.State = !MilSim::Health::CanAct(Store.GetHealth()[i]) ? TEXT("ausgefallen")
+			: Secondary.Ammo <= 0 ? TEXT("keine Munition")
+			: !Line.bActive ? (bMoving ? TEXT("frei, in Bewegung") : Secondary.SetupLeft > 0.f ? FString::Printf(TEXT("frei, baut auf (%.0f s)"), Secondary.SetupLeft) : TEXT("frei, feuerbereit"))
+			: bMoving ? TEXT("Auftrag, in Bewegung - feuert erst im Stand")
+			: Secondary.SetupLeft > 0.f ? FString::Printf(TEXT("baut auf (%.0f s)"), Secondary.SetupLeft)
+			: Secondary.Mission.IsWaiting() ? FString::Printf(TEXT("wartet auf Einschiessen (%.0f s)"), Secondary.Mission.DelayLeft)
+			: Secondary.Cooldown > 0.f ? TEXT("feuert (laedt)") : TEXT("feuert");
+	}
+	for (const FMilVehicleId Vehicle : Vehicles)
+	{
+		const int32 v = VStore.IndexOf(Vehicle);
+		if (v == INDEX_NONE)
+		{
+			continue;
+		}
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		for (int32 s = 0; Definition && s < Definition->WeaponStations.Num(); ++s)
+		{
+			const UMilWeaponDefinition* Weapon = Definition->WeaponStations[s].Weapon;
+			if (!Weapon || !Weapon->Secondary.bIndirect || !VStore.GetRuntimes()[v].Stations.IsValidIndex(s))
+			{
+				continue;
+			}
+			const FMilWeaponStationState& Station = VStore.GetRuntimes()[v].Stations[s];
+			FFireSupportStatus& Line = Out.AddDefaulted_GetRef();
+			Line.Name = FString::Printf(TEXT("%s (%s)"), *Weapon->DisplayName.ToString(), *Definition->DisplayName.ToString());
+			for (const int32 Rounds : Station.Rounds)
+			{
+				Line.Ammo += Rounds;
+			}
+			Fill(Line, Station.Mission, VStore.GetTransforms()[v].Location);
+			const float Setup = Systems ? Systems->GetSetupProgress(Vehicle) : 1.f;
+			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
+			Line.State = VStore.GetStates()[v].bDestroyed ? TEXT("zerstoert")
+				: Line.Ammo <= 0 ? TEXT("keine Munition")
+				: !Line.bActive ? (bMoving ? TEXT("frei, faehrt") : Setup < 1.f ? FString::Printf(TEXT("frei, baut auf (%.0f %%)"), Setup * 100.f) : TEXT("frei, feuerbereit"))
+				: bMoving ? TEXT("Auftrag, Stellungswechsel")
+				: Setup < 1.f ? FString::Printf(TEXT("baut auf (%.0f %%)"), Setup * 100.f)
+				: Station.Mission.IsWaiting() ? FString::Printf(TEXT("wartet auf Einschiessen (%.0f s)"), Station.Mission.DelayLeft)
+				: TEXT("feuert");
+		}
+	}
 }
 
 FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,

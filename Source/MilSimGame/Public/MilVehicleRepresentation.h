@@ -34,6 +34,8 @@ public:
 
 	void InitializeRepresentation(FMilVehicleId InVehicle, const UMilVehicleDefinition& Definition, const FLinearColor& Color);
 	void SetStationYaw(int32 Station, float RelativeYaw);
+	// Rohrerhoehung in Grad (nur Modelle mit Hoehenrichtteil)
+	void SetStationPitch(int32 Station, float Pitch);
 	void SetDestroyed(bool bDestroyed);
 	FMilVehicleId GetVehicleId() const { return VehicleId; }
 
@@ -77,6 +79,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Barrels;
 	// GR-M3: je Waffenstation ein Turmkoerper, der das Rohr traegt und mit ihm dreht
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Turrets;
+	// Hoehenrichtteile je Station (am Stationsteil)
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Elevations;
 	// GR-M3: Rumpf und Aufbau als zusammengesetzter Platzhalter; leer, wenn der Satz keine Teile fuehrt
 	UPROPERTY(VisibleAnywhere, Category = "MilSim") TObjectPtr<UMilPlaceholderBodyComponent> PlaceholderBody;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BodyMaterial;

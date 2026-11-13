@@ -189,11 +189,20 @@ def import_stations(model_id, count):
     return stations
 
 
+def import_elevations(model_id, count):
+    """Hoehenrichtteile <id>_Elevation<i>.fbx (Rohr mit Blende, Ursprung im Schildzapfen); Luecken bleiben None."""
+    parts = []
+    for i in range(count):
+        fbx = "{}/{}_Elevation{}.fbx".format(SOURCE_DIR, model_id, i)
+        parts.append(import_fbx(fbx, MODEL_PATH, "SM_{}_Elevation{}".format(short(model_id), i)) if os.path.exists(fbx) else None)
+    return parts
+
+
 def turret_socket(i):
     return "Turret" if i == 0 else "Turret_{}".format(i)
 
 
-def merge_stations(measure, stations, licensed):
+def merge_stations(measure, stations, licensed, elevations=()):
     """Vermessung der Wanne um die Stationen ergaenzen: Grenzen und Sockets, versetzt um den Drehpunkt-Socket.
     So prueft die Einlese-Pruefung das ganze Fahrzeug, obwohl es in Teilen vorliegt."""
     sockets = list(measure.get_editor_property("sockets"))
@@ -210,6 +219,28 @@ def merge_stations(measure, stations, licensed):
             missing.append(turret_socket(i))
             continue
         m = lib.inspect_static_mesh(station, licensed)
+        # Hoehenrichtteil: Grenzen und Sockets (Muzzle_<i>) versetzt um Drehpunkt + Schildzapfen
+        elev = elevations[i] if i < len(elevations) else None
+        if elev is not None:
+            trunnion = None
+            for sk in m.get_editor_property("sockets"):
+                if str(sk.get_editor_property("name")) == "Elevation_{}".format(i):
+                    trunnion = sk.get_editor_property("location") + pivot
+            if trunnion is None:
+                missing.append("Elevation_{}".format(i))
+            else:
+                e = lib.inspect_static_mesh(elev, licensed)
+                emin = e.get_editor_property("bounds_min") + trunnion
+                emax = e.get_editor_property("bounds_max") + trunnion
+                bmin = unreal.Vector(min(bmin.x, emin.x), min(bmin.y, emin.y), min(bmin.z, emin.z))
+                bmax = unreal.Vector(max(bmax.x, emax.x), max(bmax.y, emax.y), max(bmax.z, emax.z))
+                for sk in e.get_editor_property("sockets"):
+                    moved = unreal.MilModelSocket()
+                    moved.set_editor_property("name", sk.get_editor_property("name"))
+                    moved.set_editor_property("location", sk.get_editor_property("location") + trunnion)
+                    sockets.append(moved)
+                tris += e.get_editor_property("triangles")
+                fallback += e.get_editor_property("fallback_triangles")
         smin = m.get_editor_property("bounds_min") + pivot
         smax = m.get_editor_property("bounds_max") + pivot
         bmin = unreal.Vector(min(bmin.x, smin.x), min(bmin.y, smin.y), min(bmin.z, smin.z))
@@ -240,7 +271,7 @@ def write_catalog(entries):
         factory.set_editor_property("data_asset_class", unreal.MilVehicleModelCatalog)
         catalog = tools.create_asset("DA_VehicleModels", CATALOG.rsplit("/", 1)[0], unreal.MilVehicleModelCatalog, factory)
     models = {}
-    for model_id, hull, stations, rotor, row in entries:
+    for model_id, hull, stations, rotor, row, elevations in entries:
         entry = unreal.MilVehicleModel()
         # Tiefgang und eigener Anstrich (Schiffe, Flugzeuge) aus models.csv
         if row.get("z_offset_m"):
@@ -250,6 +281,7 @@ def write_catalog(entries):
             entry.set_editor_property("paint_color", unreal.LinearColor(r, g, b, 1.0))
         entry.set_editor_property("hull", hull)
         entry.set_editor_property("stations", [st for st in stations])
+        entry.set_editor_property("elevations", [e for e in elevations])
         if rotor:
             entry.set_editor_property("rotor", rotor)
         models[model_id] = entry
@@ -324,15 +356,17 @@ def main():
             mesh = import_fbx(fbx, MODEL_PATH, "SM_" + short(row["id"]))
             licensed = registered("Data/Art/Vehicles/Source/{}.fbx".format(row["id"]))
             stations = import_stations(row["id"], spec.stations) if mesh is not None else []
+            elevations = import_elevations(row["id"], spec.stations) if mesh is not None else []
             rotor_fbx = "{}/{}_Rotor.fbx".format(SOURCE_DIR, row["id"])
             rotor = import_fbx(rotor_fbx, MODEL_PATH, "SM_{}_Rotor".format(short(row["id"])))                 if mesh is not None and os.path.exists(rotor_fbx) else None
             if mesh is not None:
-                parts = [mesh] + [st for st in stations if st is not None] + ([rotor] if rotor else [])
+                parts = [mesh] + [st for st in stations if st is not None] + [e for e in elevations if e is not None] + ([rotor] if rotor else [])
                 problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(parts, row["id"], material)))
-                catalog_entries.append((row["id"], mesh, stations, rotor, row))
+                catalog_entries.append((row["id"], mesh, stations, rotor, row, elevations))
         else:
             origin = "Grundkoerper"
             stations = []
+            elevations = []
             mesh = lib.build_base_body_asset(spec, "{}/SM_Base_{}".format(BASE_PATH, short(row["id"])), material)
             licensed = True  # eigene Erzeugung aus Skript und Massen
         if mesh is None:
@@ -340,7 +374,7 @@ def main():
             continue
         measure = lib.inspect_static_mesh(mesh, licensed)
         if origin.startswith("Handmodell") and any(st is not None for st in stations):
-            measure, missing = merge_stations(measure, stations, licensed)
+            measure, missing = merge_stations(measure, stations, licensed, elevations)
             for name in missing:
                 problems.append("{}: Drehpunkt-Socket {} fehlt in der Wanne".format(row["id"], name))
         result = lib.check_model(measure, spec)

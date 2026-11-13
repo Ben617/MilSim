@@ -110,6 +110,20 @@ public:
 		int32 UnitIndex = INDEX_NONE, VehicleIndex = INDEX_NONE; // intern
 	};
 	void CollectFireSupport(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector* Target, TArray<FFireSupportOption>& OutOptions) const;
+	// Lage der Feueraufträge (Spieltest 2026-11-13): je Steilfeuerwaffe der Auswahl (Moerserschuetze bzw. Geschuetz, in dem
+	// ein ausgewaehlter Soldat sitzt) eine Zeile mit Zustand. Nur Anzeige, rechnet nichts in der Simulation.
+	struct FFireSupportStatus
+	{
+		FString Name;				// Waffe, bei Geschuetzen mit Fahrzeugtyp
+		FString State;				// frei, baut auf, wartet, feuert, ausser Reichweite ...
+		int32 RoundsFired = 0, RoundsTotal = 0;
+		int32 Ammo = 0;
+		bool bActive = false;
+		bool bSmoke = false;
+		FVector Target = FVector::ZeroVector;
+		float Distance = 0.f;		// zum Ziel
+	};
+	void GetFireSupportStatus(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> SelectedVehicles, TArray<FFireSupportStatus>& Out) const;
 	// Letzte Feueranforderung (Anzeige im HUD): Fraktion, Text, Weltzeit
 	struct FFireMissionReport { FGameplayTag Faction; FString Text; double Time = -1.0; };
 	const FFireMissionReport& GetLastFireMissionReport() const { return LastFireMissionReport; }

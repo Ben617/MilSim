@@ -1,4 +1,5 @@
 #include "MilCombatSubsystem.h"
+#include "MilBallisticShell.h"
 #include "MilTacticalProfile.h"
 #include "MilFatigue.h"
 #include "MilStructureActor.h"
@@ -48,6 +49,17 @@ static TAutoConsoleVariable<int32> CVarMilShowShots(
 bool UMilCombatSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+// Steilfeuerwaffe ausrichten (Spieltest 2026-11-13): Seite mit TraverseRate, Hoehe mit ElevationRate (Grad/s).
+// Liefert true, wenn beide Winkel bis auf 1 Grad stehen.
+static bool AimStation(FMilWeaponStationState& Station, float WantYaw, float WantPitch, float StepSeconds)
+{
+	constexpr float TraverseRate = 30.f, ElevationRate = 12.f;
+	const float DeltaYaw = FMath::FindDeltaAngleDegrees(Station.Yaw, WantYaw);
+	Station.Yaw = FRotator::NormalizeAxis(Station.Yaw + FMath::Clamp(DeltaYaw, -TraverseRate * StepSeconds, TraverseRate * StepSeconds));
+	Station.Pitch += FMath::Clamp(WantPitch - Station.Pitch, -ElevationRate * StepSeconds, ElevationRate * StepSeconds);
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(Station.Yaw, WantYaw)) <= 1.f && FMath::Abs(WantPitch - Station.Pitch) <= 1.f;
 }
 
 void UMilCombatSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -1113,6 +1125,15 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 		const UMilVehicleSystemsSubsystem* Systems = GetWorld()->GetSubsystem<UMilVehicleSystemsSubsystem>();
 		if (Systems && !Systems->IsOperational(Identity.Id))
 		{
+			// Marschlage: Steilfeuerwaffen schwenken zurueck (Turm nach vorn, Rohr ab)
+			for (int32 s = 0; s < Runtime.Stations.Num() && s < Definition->WeaponStations.Num(); ++s)
+			{
+				const UMilWeaponDefinition* Weapon = Definition->WeaponStations[s].Weapon;
+				if (Weapon && Weapon->Secondary.bIndirect)
+				{
+					AimStation(Runtime.Stations[s], 0.f, 0.f, StepSeconds);
+				}
+			}
 			continue;
 		}
 		const bool bRadarCovered = Systems && Systems->HasRadarCoverage(Identity.Faction, Transform.Location);
@@ -1162,7 +1183,21 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				}
 				if (!Mission.IsActive() || Ammo == INDEX_NONE)
 				{
+					AimStation(Station, 0.f, 0.f, StepSeconds);
 					continue;
+				}
+				// Ausrichten (Spieltest 2026-11-13): Turm bzw. Geschuetz zum Ziel, Rohr auf die Erhoehung der Flugbahn;
+				// geschossen wird erst, wenn beides steht
+				{
+					const float WantYaw = FRotator::NormalizeAxis((Mission.Target - Muzzle).GetSafeNormal2D().Rotation().Yaw - Transform.Yaw);
+					FVector Velocity;
+					const float WantPitch = MilSim::Shell::VelocityForSpeed(Muzzle, Mission.Target, StationDef.Weapon->Stats.MuzzleVelocity,
+						StationDef.Weapon->Secondary.bHighArc, Velocity)
+						? FMath::RadiansToDegrees(FMath::Atan2(Velocity.Z, Velocity.Size2D())) : 45.f;
+					if (!AimStation(Station, WantYaw, WantPitch, StepSeconds))
+					{
+						continue;
+					}
 				}
 				// Batteriesalve (KA-M8): Wartezeit vor dem ersten Schuss dieses Rohrs
 				if (Mission.IsWaiting())
@@ -1185,7 +1220,6 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				++Station.ShotsFired;
 				--Mission.RoundsLeft;
 				Mission.AdjustFactor = FMath::Max(P.MinAdjust, Mission.AdjustFactor * P.AdjustPerRound);
-				Station.Yaw = FRotator::NormalizeAxis((Mission.Target - Muzzle).GetSafeNormal2D().Rotation().Yaw - Transform.Yaw);
 				Stats.FindOrAdd(Faction).IndirectShots++;
 				PerceptionSubsystem->NotifyShot(GunnerIndex);
 				UE_LOG(LogMilSim, Log, TEXT("%s: Geschuetzfeuer auf %s (noch %d im Auftrag)"), *Identity.Id.ToString(), *Mission.Target.ToCompactString(), Mission.RoundsLeft);

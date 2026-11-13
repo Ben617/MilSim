@@ -1,5 +1,6 @@
 #include "MilRtsCameraPawn.h"
 #include "MilStructureActor.h"
+#include "MilStudioActor.h"
 #include "EngineUtils.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -39,6 +40,15 @@ void AMilRtsCameraPawn::BeginPlay()
 			const FBox Box = It->GetComponentsBoundingBox(true);
 			LevelBounds += FVector2D(Box.Min);
 			LevelBounds += FVector2D(Box.Max);
+		}
+		// Modellschauen und Fotostudio haben kein Navmesh: die Reihen des Studios gehoeren zur Karte
+		for (TActorIterator<AMilStudioActor> It(GetWorld()); It; ++It)
+		{
+			const FBox2D Content = It->GetContentBounds();
+			if (Content.bIsValid)
+			{
+				LevelBounds += Content;
+			}
 		}
 		if (LevelBounds.bIsValid)
 		{

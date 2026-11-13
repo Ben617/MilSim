@@ -909,6 +909,7 @@ def previews(ob, prefix, target=(0.3, 0, 1.1), distance=12.0, extra=None):
 
 
 ROTOR_PART = 99
+ELEV_PART_BASE = 50     # Hoehenrichtteil der Station i: Teil ELEV_PART_BASE + i (Rohr mit Blende)
 
 
 def finish(kit, model_id, sockets, pivots, bake_size=4096, samples=16, preview=True, preview_name=None,
@@ -940,7 +941,21 @@ def finish(kit, model_id, sockets, pivots, bake_size=4096, samples=16, preview=T
     # Stationen abtrennen; jede Station nimmt ihre Sockets mit (Gun_i/Muzzle_i der ihr zugeordneten Stationen)
     hull_sockets = dict(sockets)
     outputs = []
-    for i, (pivot, names) in enumerate(pivots):
+    # Hoehenrichtteile zuerst (sie liegen innerhalb der Station): pivots-Eintrag (Drehpunkt, Namen, Schildzapfen,
+    # Namen des Rohrs); die Station bekommt den Socket Elevation_<i> im Schildzapfen
+    for i, entry in enumerate(pivots):
+        if len(entry) < 4 or entry[2] is None:
+            continue
+        trunnion, elev_names = entry[2], entry[3]
+        piece = split_part(ob, ELEV_PART_BASE + i, trunnion, "SM_{}_Elevation{}".format(short, i))
+        if piece is None:
+            continue
+        own = {n: hull_sockets.pop(n) for n in elev_names if n in hull_sockets}
+        outputs.append(("{}/{}_Elevation{}.fbx".format(SOURCE_DIR, model_id, i), piece, own, Vector(trunnion)))
+        hull_sockets["Elevation_{}".format(i)] = Vector(trunnion)
+        entry[1].append("Elevation_{}".format(i))
+    for i, entry in enumerate(pivots):
+        pivot, names = entry[0], entry[1]
         piece = split_part(ob, i + 1, pivot, "SM_{}_Station{}".format(short, i))
         if piece is None:
             continue

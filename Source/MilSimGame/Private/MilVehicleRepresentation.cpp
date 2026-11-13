@@ -252,6 +252,19 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 		}
 		Turrets.Add(Station);
 		Barrels.Add(nullptr);
+		// Hoehenrichtteil (Rohr) am Stationsteil im Socket Elevation_<i>
+		UStaticMesh* ElevationMesh = Station && Entry.Elevations.IsValidIndex(i) ? Entry.Elevations[i].LoadSynchronous() : nullptr;
+		UStaticMeshComponent* Elevation = nullptr;
+		if (ElevationMesh)
+		{
+			Elevation = AddModelPart(ElevationMesh, *FString::Printf(TEXT("ModelElevation%d"), i));
+			Elevation->AttachToComponent(Station, FAttachmentTransformRules::KeepRelativeTransform);
+			const UStaticMeshSocket* Trunnion = StationMesh->FindSocket(FMilVehicleModel::ElevationSocket(i));
+			UE_CLOG(!Trunnion, LogMilSimVisual, Warning, TEXT("Modell %s: Socket %s fehlt - Rohr am Drehpunkt."),
+				*StationMesh->GetName(), *FMilVehicleModel::ElevationSocket(i).ToString());
+			Elevation->SetRelativeLocation(Trunnion ? Trunnion->RelativeLocation : FVector::ZeroVector);
+		}
+		Elevations.Add(Elevation);
 	}
 	// Rotor (Hubschrauber) im Socket "Rotor"
 	if (UStaticMesh* RotorMesh = Entry.Rotor.LoadSynchronous())
@@ -306,6 +319,14 @@ void AMilVehicleRepresentationActor::SetStationYaw(int32 Station, float Relative
 		const float Height = Barrels[Station]->GetRelativeLocation().Z;
 		Barrels[Station]->SetRelativeLocation(Yaw.RotateVector(FVector(60.f, 0.f, 0.f)) + FVector(0.f, 0.f, Height));
 		Barrels[Station]->SetRelativeRotation(FRotator(-90.f, RelativeYaw, 0.f));
+	}
+}
+
+void AMilVehicleRepresentationActor::SetStationPitch(int32 Station, float Pitch)
+{
+	if (Elevations.IsValidIndex(Station) && Elevations[Station])
+	{
+		Elevations[Station]->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
 	}
 }
 
@@ -461,6 +482,7 @@ void UMilVehicleRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		for (int32 s = 0; s < Runtime.Stations.Num(); ++s)
 		{
 			(*Found)->SetStationYaw(s, Runtime.Stations[s].Yaw);
+			(*Found)->SetStationPitch(s, Runtime.Stations[s].Pitch);
 		}
 		(*Found)->SetDestroyed(Store.GetStates()[i].bDestroyed);
 		if (const UWorld* World = GetWorld())

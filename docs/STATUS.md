@@ -399,6 +399,26 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 - **Erzeugte Welt neu:** 6 Orte, 250 Gebäude, 138 ms.
 - **Tests:** `MilSim.Core.TownPlan`, Bilder `MilSimPerf.Landscape.Towns`. Sichttest offen.
 
+**Spieltest sechste Runde und Kapitel FW Feldbefestigung 2.0 (2026-11-13): `docs/CONCEPT_FIELDWORKS.md`.**
+Neun Punkte des Benutzers; Teil A (Korrekturen K6-1 bis K6-5) umgesetzt, Teil B (FW-M1 bis FW-M6) offen.
+
+- **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
+  ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,
+  Atmosphäre, Himmelslicht), Schauwasser heller und matter.
+- **K6-2 Modelle:** U-Boot neu (Druckkörper mit rundem Bug und Heckkegel, Turm mit Turmrudern, Oberdeck, X-Ruder,
+  Schraube; vorher lag der Turm im Rumpf), Hilfsschiffe mit sichtbarem Deck (Ladung in Buchten, Lukendeckel,
+  Laufwege, Übergabeportale, Heckportal; Lazarettschiff mit gestuftem, kürzerem Aufbau), Hubschrauber mit runder
+  Nase und Rotorblatttiefe 5,5 % des Radius.
+- **K6-3 Wasser und Ufer heller:** `MilSim::TerrainLook::WaterColor`, Uferband, Nässe-Abdunklung und Rauheit.
+- **K6-4 Lage der Feueraufträge** im Detailfenster unter dem Baum: je Steilfeuerwaffe der Auswahl Zustand (frei,
+  baut auf, Stellungswechsel, wartet auf Einschießen, feuert, keine Munition), Schuss abgegeben/gesamt, Art,
+  Zielentfernung, Bestand, letzte Anforderung (`UMilCombatSubsystem::GetFireSupportStatus`).
+- **K6-5 Artillerie richtet sich aus:** Steilfeuer-Stationen schwenken mit 30 °/s zum Ziel und heben das Rohr mit
+  12 °/s auf den Abgangswinkel der Flugbahn (`FMilWeaponStationState::Pitch`); erst dann fällt der Schuss. Ohne
+  Auftrag bzw. beim Verlegen zurück in Marschlage. Panzerhaubitzen (PzH 2000, M109A7, 2S19M2) haben ein eigenes
+  Höhenrichtteil (Rohr mit Blende, `<id>_Elevation0.fbx`, Socket `Elevation_0`, `FMilVehicleModel::Elevations`).
+  Test `MilSim.Game.Integration.Artillery` erweitert.
+
 **Kapitel FX Effekte begonnen (2026-11-13, Wunsch des Benutzers): `docs/CONCEPT_EFFECTS.md`.**
 
 - Eigenes Partikelsystem aus Instanzen statt Niagara (Niagara lässt sich nicht per Skript bauen): Kern `MilFx.h`,

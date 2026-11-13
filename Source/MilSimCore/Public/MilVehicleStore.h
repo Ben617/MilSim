@@ -94,6 +94,7 @@ struct FMilVehicleState
 struct FMilWeaponStationState
 {
 	float Yaw = 0.f;			// relativ zur Fahrzeugfront
+	float Pitch = 0.f;			// Rohrerhoehung in Grad (Steilfeuer richtet sich aus, Spieltest 2026-11-13)
 	TArray<int32, TInlineAllocator<3>> Rounds; // je Munitionssorte der Definition
 	int32 SelectedAmmo = 0;
 	// Waffe (P5-M5): Werte der Stationswaffe, Zyklus (Feuerstoss, Abklingzeit, Nachladen), Ziel

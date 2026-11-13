@@ -225,6 +225,7 @@ struct FMilFireMission
 	FVector Target = FVector::ZeroVector;
 	FVector LastTarget = FVector(TNumericLimits<float>::Max());
 	int32 RoundsLeft = 0;
+	int32 RoundsTotal = 0;	// Schuss im Auftrag (Anzeige der Lage, Spieltest 2026-11-13)
 	float AdjustFactor = 1.f;
 	bool bSmoke = false;	// Z-M2: Nebelgeschosse statt Spreng
 	// Batteriesalve (KA-M8): So lange wartet dieses Rohr noch, bevor es den ersten Schuss abgibt - das
@@ -250,6 +251,7 @@ struct FMilFireMission
 		Target = InTarget;
 		LastTarget = InTarget;
 		RoundsLeft = Rounds;
+		RoundsTotal = Rounds;
 		DelayLeft = Delay;
 	}
 };

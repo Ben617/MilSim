@@ -160,10 +160,12 @@ def tank_like(kit, mid, p):
     with kit.scope(part=1):
         roof = turret_body(kit, "Turm", pivot, p["turret"](H - deck - p.get("roof_extra", 0.1)))
         gun_o = pivot + Vector(p["gun_at"]) + Vector((0, 0, 0))
-        # Blende vor dem Rohransatz
-        kit.box("Blende", gun_o + Vector((-0.12, 0, 0)), (0.32, p.get("mantlet_w", 0.55), p.get("mantlet_h", 0.40)), 0.03)
-        muzzle = mk.gun_barrel(kit, "Rohr", gun_o, gun_len, cal, sleeve=p.get("sleeve", cal >= 100),
-                               fume=p.get("fume"), brake=p.get("brake", False))
+        # Blende vor dem Rohransatz; Panzerhaubitzen (elevate): Blende und Rohr als Hoehenrichtteil, kippt im Spiel
+        # um den Schildzapfen (Spieltest 2026-11-13: Artillerie richtet sich beim Schiessen aus)
+        with kit.scope(part=mk.ELEV_PART_BASE if p.get("elevate") else 1):
+            kit.box("Blende", gun_o + Vector((-0.12, 0, 0)), (0.32, p.get("mantlet_w", 0.55), p.get("mantlet_h", 0.40)), 0.03)
+            muzzle = mk.gun_barrel(kit, "Rohr", gun_o, gun_len, cal, sleeve=p.get("sleeve", cal >= 100),
+                                   fume=p.get("fume"), brake=p.get("brake", False))
         sockets["Gun_0"], sockets["Muzzle_0"] = gun_o, muzzle
         station_names += ["Gun_0", "Muzzle_0"]
         # Koax-MG (Station 1) neben der Hauptwaffe
@@ -221,6 +223,9 @@ def tank_like(kit, mid, p):
                       deck - 0.75, 0.55)
     for i, q in enumerate(seats):
         sockets["Seat_{}".format(i)] = q
+    if p.get("elevate"):
+        station_names.remove("Muzzle_0")
+        return sockets, [(pivot, station_names, gun_o + Vector((-0.12, 0, 0)), ["Muzzle_0"])], h
     return sockets, [(pivot, station_names)], h
 
 
@@ -349,7 +354,7 @@ STYLES = {
         hull_extra=[rear_ramp], seats=9, exhaust=(-3.0, 1.5, 1.4)),
     # ---- Panzerhaubitzen
     "DA_Vehicle_DEU_PzH2000": dict(
-        family="tracked", wheel_r=0.33, track_w=0.55, skirt=0.05, deck=1.78, glacis=1.6, turret_x=-0.85,
+        family="tracked", elevate=True, wheel_r=0.33, track_w=0.55, skirt=0.05, deck=1.78, glacis=1.6, turret_x=-0.85,
         sprocket_front=True, engine_front=True,
         turret=box_turret(1.40, 2.55, 1.62, 0.35), roof_extra=0.15, gun_at=(1.45, 0.0, 0.58), fume=(0.55, 0.65),
         brake=True, mantlet_w=0.85, mantlet_h=0.6, cmd_hatch=(-0.6, 0.85), driver_y=-0.8,
@@ -357,14 +362,14 @@ STYLES = {
                     ("smoke", (0.9, 1.40)), ("smoke", (0.9, -1.40))], roof_mg_station=1,
         hull_extra=[travel_lock], seats=5, exhaust=(2.4, 1.79, 1.4)),
     "DA_Vehicle_USA_M109A7": dict(
-        family="tracked", wheel_r=0.30, track_w=0.50, skirt=0.0, deck=1.62, glacis=1.3, turret_x=-0.55,
+        family="tracked", elevate=True, wheel_r=0.30, track_w=0.50, skirt=0.0, deck=1.62, glacis=1.3, turret_x=-0.55,
         sprocket_front=True, engine_front=True, rear_gap=0.6,
         turret=box_turret(1.40, 2.50, 1.48, 0.45), roof_extra=0.30, gun_at=(1.45, 0.0, 0.55), fume=(0.55, 0.55),
         brake=True, mantlet_w=0.75, mantlet_h=0.55, cmd_hatch=(-0.3, -0.85), driver_y=0.85,
         roof_items=[("hatch", (-0.3, -0.85), 0.32), ("mg", (-0.3, -0.85)), ("hatch", (-1.4, 0.75), 0.28)], roof_mg_station=1,
         hull_extra=[travel_lock], seats=5, exhaust=(2.0, -1.58, 1.4)),
     "DA_Vehicle_RUS_2S19M2": dict(
-        family="tracked", wheel_r=0.33, track_w=0.58, skirt=0.04, deck=1.55, glacis=1.6, turret_x=-0.35,
+        family="tracked", elevate=True, wheel_r=0.33, track_w=0.58, skirt=0.04, deck=1.55, glacis=1.6, turret_x=-0.35,
         turret=box_turret(1.65, 2.55, 1.62, 0.45), roof_extra=0.22, gun_at=(1.70, 0.0, 0.58), fume=(0.5, 0.6),
         brake=True, mantlet_w=0.9, mantlet_h=0.6, cmd_hatch=(-0.5, 0.85), driver_y=0.0,
         roof_items=[("hatch", (-0.5, 0.85), 0.30), ("mg", (-0.2, -0.85)), ("box", (-1.6, 0.0), (0.8, 0.9, 0.2))],
@@ -474,7 +479,17 @@ STYLES.update({
 def heli(kit, mid, p):
     L, W, H = dims(mid)
     hl = L / 2
-    secs = p["sections"]                       # [(x relativ zur Nase, halbe Breite, unten, oben), ...]
+    secs = list(p["sections"])                 # [(x relativ zur Nase, halbe Breite, unten, oben), ...]
+    # Nase rund statt spitz (Spieltest 2026-11-13): die Querschnitte bis zum zweiten werden als Viertelellipse neu
+    # gesetzt (Breite und Hoehe wachsen mit sqrt(1 - (1 - t)^2)), Mittelhoehe gleitet von der Spitze zum Querschnitt
+    (d0, w0, b0, t0), (d1, w1, b1, t1) = secs[0], secs[1]
+    zc0, zc1, hh1 = (b0 + t0) * 0.5, (b1 + t1) * 0.5, (t1 - b1) * 0.5
+    nose_secs = []
+    for t in (0.0, 0.3, 0.6, 0.85):
+        f = max(math.sqrt(max(1.0 - (1.0 - t) ** 2, 0.0)), 0.18)
+        zc = zc0 + (zc1 - zc0) * t
+        nose_secs.append((d0 + (d1 - d0) * t, w1 * f, zc - hh1 * f, zc + hh1 * f))
+    secs = nose_secs + secs[1:]
     nose = hl
     # Rumpf: konvexe Abschnitte zwischen benachbarten Querschnitten
     def ring(dx, hw, zb, zt, n=16):
@@ -522,8 +537,8 @@ def heli(kit, mid, p):
     # Triebwerke beiderseits oben
     ex, ew = p["engines"]
     for s in S:
-        kit.cylinder("Triebwerk", (nose - ex, s * ew, secs[2][3] - 0.05), 0.35, 1.9, "X", 24, 0.02)
-        kit.cylinder("Austritt", (nose - ex - 1.05, s * (ew + 0.08), secs[2][3] - 0.05), 0.24, 0.35, "X", 16, 0.01,
+        kit.cylinder("Triebwerk", (nose - ex, s * ew, p["sections"][2][3] - 0.05), 0.35, 1.9, "X", 24, 0.02)
+        kit.cylinder("Austritt", (nose - ex - 1.05, s * (ew + 0.08), p["sections"][2][3] - 0.05), 0.24, 0.35, "X", 16, 0.01,
                      rot=mk.rot("Z", s * 25))
     # Fahrwerk
     for (gx, gy, r) in p["gear"]:
@@ -540,7 +555,7 @@ def heli(kit, mid, p):
             kit.cylinder("Federbein", (x, y + ry * 0.5, r + ln * 0.5), 0.05, math.hypot(ln, ry), "Z", 10, 0.0,
                          rot=mk.rot("X", -tilt))
     # Stummelfluegel mit Werfern
-    root_y = secs[2][1]
+    root_y = p["sections"][2][1]
     if p.get("wings"):
         wx, wz = p["wings"]
         for s in S:
@@ -552,18 +567,19 @@ def heli(kit, mid, p):
             kit.box("Kabinenfenster", (nose - dx, s * (root_y + 0.025), z1 - 0.3), (ln * 0.5, 0.01, 0.3), 0.0, mat=mk.GLASS)
     # Rotor: Mast in der Zelle, Nabe und Blaetter als drehendes Teil
     hub = Vector((nose - p["mast_x"], 0, H - 0.12))
-    mast_len = H - 0.12 - secs[2][3]
-    mk.rotor(kit, "Rotor", hub, p["rotor_r"], p.get("blades", 4), 0.55, mast=mast_len + 0.1)
+    mast_len = H - 0.12 - p["sections"][2][3]
+    chord = min(max(p["rotor_r"] * 0.055, 0.28), 0.75)    # Blatttiefe etwa 5,5 % des Radius (vorher fest 0,55 m)
+    mk.rotor(kit, "Rotor", hub, p["rotor_r"], p.get("blades", 4), chord, mast=mast_len + 0.1)
     if p.get("coaxial"):
         with kit.scope(part=mk.ROTOR_PART):
-            mk.rotor(kit, "UntererRotor", hub - Vector((0, 0, 0.95)), p["rotor_r"], 3, 0.5, start_deg=0.0, mast=0.0)
+            mk.rotor(kit, "UntererRotor", hub - Vector((0, 0, 0.95)), p["rotor_r"], 3, chord, start_deg=0.0, mast=0.0)
     if p.get("mast_radar"):
         kit.cylinder("Mastradar", hub + Vector((0, 0, -0.05)), 0.48, 0.30, "Z", 24, 0.04)
 
     # Waffen: Station 0 Kanone (Kinn oder Rumpfseite), Station 1 Werfer am linken Fluegel
     g = p["gun"]
     gun_o = Vector((nose - g[0], g[1], g[2]))
-    sockets = {"Exhaust": Vector((nose - ex - 1.2, ew + 0.2, secs[2][3] - 0.05)), "Rotor": hub}
+    sockets = {"Exhaust": Vector((nose - ex - 1.2, ew + 0.2, p["sections"][2][3] - 0.05)), "Rotor": hub}
     if p.get("door_mg"):
         # Tuer-MG: Lafette an der Kabinenseite, Rohr nach vorn
         kit.box("MGLafette", gun_o + Vector((-0.35, 0, -0.1)), (0.1, 0.1, 0.25), 0.004)

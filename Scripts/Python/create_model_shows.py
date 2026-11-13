@@ -26,7 +26,7 @@ GROUND_SIZE_M = 60000.0
 SHOWS = [
     dict(name="Schiffsschau", map="/Game/MilSim/Maps/L_FM_Naval", label="NavalStudio", layouts=("ship",),
          size=lambda r: float(r["length_m"]), spacing_cm=6000.0,
-         ground=dict(name="M_NavalWater", color=(0.008, 0.022, 0.03), roughness=0.06)),
+         ground=dict(name="M_NavalWater", color=(0.07, 0.13, 0.16), roughness=0.3)),
     dict(name="Flugzeugschau", map="/Game/MilSim/Maps/L_FM_Air", label="AirStudio", layouts=("plane", "heli"),
          size=lambda r: max(float(r["length_m"]), float(r["width_m"])), spacing_cm=7000.0,
          ground=dict(name="M_AirfieldGround", color=(0.2, 0.2, 0.19), roughness=0.8)),
@@ -80,7 +80,8 @@ def ground_plane(eas, label, material):
     comp = actor.static_mesh_component
     comp.set_static_mesh(eal.load_asset("/Engine/BasicShapes/Plane"))
     comp.set_material(0, material)
-    comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    # Abfrage-Kollision: die Kamera haelt ihren Fokus auf dem Boden (Spieltest 2026-11-13)
+    comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_ONLY)
     actor.set_actor_scale3d(unreal.Vector(GROUND_SIZE_M, GROUND_SIZE_M, 1.0))
     return actor
 
@@ -112,6 +113,17 @@ def create_show(show, rows):
     if not les.new_level(show["map"]):
         raise RuntimeError("Karte konnte nicht angelegt werden: " + show["map"])
     ground_plane(eas, "Ground", material)
+    # Licht fuer die Editoransicht (Spieltest 2026-11-13: Schau ohne Lichtquelle); im Spiel schaltet das
+    # Szenenbild (UMilSceneLookSubsystem) sie ab und setzt eigene, drehbare Lichter
+    sun = eas.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1000), unreal.Rotator(roll=0.0, pitch=-50.0, yaw=30.0))
+    sun.set_actor_label("Sun")
+    eas.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0)).set_actor_label("SkyAtmosphere")
+    sky = eas.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 500))
+    sky.set_actor_label("SkyLight")
+    try:
+        sky.light_component.set_editor_property("real_time_capture", True)
+    except Exception as exc:  # nur Optik
+        unreal.log_warning("[MilSim] SkyLight real_time_capture nicht gesetzt: {}".format(exc))
     start = eas.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(-20000, 0, 2000))
     start.set_actor_label("PlayerStart")
 

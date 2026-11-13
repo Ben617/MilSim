@@ -155,8 +155,8 @@ namespace MilSim::TerrainLook
 		if (!bDryShore && WaterDistanceCm < ShoreBandCm)
 		{
 			const float T = FMath::Clamp(WaterDistanceCm / ShoreBandCm, 0.f, 1.f);
-			const FLinearColor Gravel = FMath::Lerp(FLinearColor(112.f, 102.f, 80.f), FLinearColor(84.f, 74.f, 54.f), Mid);
-			const FLinearColor Damp = Color * 0.72f + FLinearColor(6.f, 4.f, 0.f);
+			const FLinearColor Gravel = FMath::Lerp(FLinearColor(150.f, 138.f, 110.f), FLinearColor(122.f, 110.f, 84.f), Mid);
+			const FLinearColor Damp = Color * 0.86f + FLinearColor(6.f, 4.f, 0.f);
 			Color = T < 0.3f ? FMath::Lerp(Gravel, Damp, T / 0.3f) : FMath::Lerp(Damp, Color, FMath::SmoothStep(0.3f, 1.f, T));
 			Wet = FMath::Max(Wet, 255.f * (1.f - FMath::SmoothStep(0.f, 0.8f, T)));
 		}
@@ -202,7 +202,8 @@ namespace MilSim::TerrainLook
 	FColor WaterColor(float DepthCm, bool bFlowing)
 	{
 		const float T = FMath::Clamp(DepthCm / 300.f, 0.f, 1.f);
-		const FLinearColor Shallow(58.f, 70.f, 52.f), Deep(14.f, 32.f, 46.f);
+		// Spieltest 2026-11-13: Wasser war kaum zu sehen - heller und blauer (sRGB 0..255)
+		const FLinearColor Shallow(104.f, 122.f, 108.f), Deep(44.f, 86.f, 112.f);
 		return ToColor(FMath::Lerp(Shallow, Deep, FMath::SmoothStep(0.f, 1.f, T)), bFlowing ? 255.f : 0.f);
 	}
 }
