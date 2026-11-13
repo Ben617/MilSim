@@ -197,6 +197,12 @@ struct MILSIMCORE_API FMilCommandRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	bool bImmediate = false;
 
+	// Bauen entlang einer gezeichneten Linie (Korrektur 2026-11-13, z. B. Graben): Punkte der Linie in Zeichenreihenfolge.
+	// Mit mindestens zwei Punkten legt der Baubefehl Abschnitt fuer Abschnitt entlang der Linie an; TargetYaw = 180 dreht
+	// dann die Front aller Abschnitte um (sonst zeigt sie vom Schwerpunkt der Bauenden weg).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	TArray<FVector> PathPoints;
+
 };
 
 USTRUCT(BlueprintType)

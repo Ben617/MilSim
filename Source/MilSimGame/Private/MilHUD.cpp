@@ -31,6 +31,7 @@ void AMilHUD::DrawHUD()
 	DrawUnitBars();
 	DrawBuildProgress();
 	DrawFormationPreview();
+	DrawLinePreview();
 	DrawSelectionMarkers();
 	DrawSelectionBox();
 	DrawTacticalSymbols();
@@ -382,6 +383,54 @@ void AMilHUD::DrawSelectionBox()
 	DrawLine(Rect.Max.X, Rect.Min.Y, Rect.Max.X, Rect.Max.Y, C, 1.f);
 	DrawLine(Rect.Max.X, Rect.Max.Y, Rect.Min.X, Rect.Max.Y, C, 1.f);
 	DrawLine(Rect.Min.X, Rect.Max.Y, Rect.Min.X, Rect.Min.Y, C, 1.f);
+}
+
+void AMilHUD::DrawLinePreview()
+{
+	// Bauen nach Zeichnung (Korrektur 2026-11-13): gezogene Linie und die Abschnitte entlang der Linie als Umriss -
+	// gruen gueltig, rot ungueltig (wird ausgelassen); ein kurzer Strich zeigt die Front (Erdwall)
+	const AMilPlayerController* PC = Cast<AMilPlayerController>(GetOwningPlayerController());
+	TArray<FMilLineSegment> Segments;
+	TArray<FVector> Points;
+	FVector2D Half;
+	if (!PC || !PC->GetLinePreview(Segments, Points, Half))
+	{
+		return;
+	}
+	auto Line = [this, PC](const FVector& A, const FVector& B, const FLinearColor& Color, float Thickness)
+	{
+		FVector2D PA, PB;
+		if (PC->ProjectWorldLocationToScreen(A, PA, true) && PC->ProjectWorldLocationToScreen(B, PB, true))
+		{
+			DrawLine(static_cast<float>(PA.X), static_cast<float>(PA.Y), static_cast<float>(PB.X), static_cast<float>(PB.Y), Color, Thickness);
+		}
+	};
+	const FVector Lift(0.f, 0.f, 30.f);
+	for (int32 i = 1; i < Points.Num(); ++i)
+	{
+		Line(Points[i - 1] + Lift, Points[i] + Lift, FLinearColor(1.f, 1.f, 1.f, 0.5f), 1.f);
+	}
+	int32 Valid = 0;
+	for (const FMilLineSegment& Segment : Segments)
+	{
+		const FLinearColor Color = Segment.bValid ? FLinearColor(0.3f, 1.f, 0.4f, 0.9f) : FLinearColor(1.f, 0.3f, 0.25f, 0.9f);
+		Valid += Segment.bValid ? 1 : 0;
+		const FRotator Rotation(0.f, Segment.Yaw, 0.f);
+		const FVector C = Segment.Location + Lift;
+		const FVector X = Rotation.RotateVector(FVector(Half.X, 0.f, 0.f));
+		const FVector Y = Rotation.RotateVector(FVector(0.f, Half.Y, 0.f));
+		Line(C + X + Y, C + X - Y, Color, 2.f);
+		Line(C + X - Y, C - X - Y, Color, 1.5f);
+		Line(C - X - Y, C - X + Y, Color, 1.5f);
+		Line(C - X + Y, C + X + Y, Color, 1.5f);
+		Line(C + X, C + X * 2.2f, Color, 2.f);	// Front
+	}
+	FVector2D P;
+	if (PC->ProjectWorldLocationToScreen(Points.Last() + Lift, P, true))
+	{
+		DrawText(FString::Printf(TEXT("%d Abschnitte%s"), Valid, Valid < Segments.Num() ? *FString::Printf(TEXT(", %d ungueltig"), Segments.Num() - Valid) : TEXT("")),
+			FLinearColor::White, static_cast<float>(P.X) + 12.f, static_cast<float>(P.Y) - 8.f);
+	}
 }
 
 void AMilHUD::DrawFormationPreview()

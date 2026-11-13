@@ -98,6 +98,15 @@ struct FMilIEDState
 // `WorkersOnSite` und `bMaterialShort` sind kein Neuberechnen, sondern der Stand des letzten
 // Bauschritts (UpdateConstruction, alle UpdateSeconds). Sie hier noch einmal auszurechnen wuerde die
 // Reichweiten- und Materialpruefung der Simulation doppeln - und damit irgendwann widersprechen.
+// Ein Abschnitt eines entlang einer Linie geplanten Bauwerks (Korrektur 2026-11-13, Graben nach Zeichnung)
+struct FMilLineSegment
+{
+	FVector Location = FVector::ZeroVector;
+	float Yaw = 0.f;
+	bool bValid = false;
+	FString Reason;
+};
+
 struct FMilBuildSite
 {
 	int32 Structure = INDEX_NONE;
@@ -355,6 +364,22 @@ public:
 	TArray<int32> SpawnSettlementBlock(const class UMilSettlementBlock& Block, const FVector& Origin, float Yaw, const FGameplayTag& Faction = FGameplayTag());
 	// Flaeche pruefen (Z-M5: auch Minenfelder): Navmesh, Wasser, optional Ueberlappung mit Bauwerken
 	bool CanPlaceArea(const FVector2D& HalfExtent, const FVector& Location, float Yaw, bool bCheckStructures, FString* OutReason = nullptr) const;
+
+	// Bauen nach Zeichnung (Korrektur 2026-11-13, Wunsch des Benutzers: Graeben nicht nur gerade, sondern so, wie
+	// sie gezeichnet werden). Laengliche Bauwerke (Laengsachse Y mindestens doppelt so lang wie X: Graben, Draht,
+	// Sandsackwand) lassen sich als Linie ziehen.
+	static bool IsLineStructure(const UMilStructureDefinition& Definition) { return Definition.HalfExtent.Y >= 2.f * Definition.HalfExtent.X; }
+	static constexpr int32 MaxLineSegments = 40;
+	// Linie in Abschnitte von Bauwerkslaenge teilen (der letzte reicht bis zum Ende, Abschnitte ueberlappen eher, als
+	// dass Luecken bleiben), je Abschnitt Mitte, Ausrichtung (Laengsachse entlang der Linie, Front +X vom Schwerpunkt
+	// From weg bzw. mit bFlip zu ihm hin) und Gueltigkeit des Bauplatzes.
+	void PlanStructureLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
+		TArray<FMilLineSegment>& OutSegments) const;
+	// Alle gueltigen Abschnitte als Baustellen anlegen; die Soldaten bauen sie der Reihe nach (vom Linienanfang her).
+	// Liefert die Zahl angelegter Abschnitte.
+	int32 StartBuildLine(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,
+		bool bFlip, const FGameplayTag& Faction, FString* OutReason = nullptr);
+	int32 NumBuildLines() const { return BuildLines.Num(); }
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
 	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
 	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;
@@ -389,8 +414,24 @@ private:
 		// Simulation liest diese beiden Felder.
 		int32 WorkersOnSite = 0;
 		bool bMaterialShort = false;
+		// Abschnitt einer Linie, der noch wartet (Korrektur 2026-11-13): keine Arbeiter, wird nicht aufgegeben
+		bool bQueued = false;
 	};
 	TArray<FBuildTask> BuildTasks;
+
+	// Bauwerk entlang einer Linie (Korrektur 2026-11-13): Abschnitte in Bau-Reihenfolge, dieselben Soldaten bauen einen
+	// nach dem anderen. Wird ein Abschnitt aufgegeben (keine Arbeiter mehr da, z. B. anderer Befehl), endet die Linie.
+	struct FBuildLine
+	{
+		TArray<int32> Structures;
+		TArray<FMilUnitId> Workers;
+		FGameplayTag Faction;
+		int32 Active = INDEX_NONE;
+	};
+	TArray<FBuildLine> BuildLines;
+	void UpdateBuildLines();
+	int32 CreateSite(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction);
+	TArray<FMilUnitId> PickWorkers(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition) const;
 
 	// Eine Gruppenstellung im Bau (UT-M8). Sie laeuft in zwei Phasen: Erst graebt jeder Soldat sein eigenes
 	// Loch, danach werden die Graeben dazwischen angelegt. Ohne diese Reihenfolge liefen die Soldaten zum

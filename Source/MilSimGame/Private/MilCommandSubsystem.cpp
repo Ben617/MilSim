@@ -615,6 +615,16 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		{
 			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 			const UMilStructureDefinition* Definition = Engineering ? Engineering->FindDefinition(Pending.Request.ParameterTag) : nullptr;
+			// Gezeichnete Linie (Korrektur 2026-11-13): Abschnitt fuer Abschnitt entlang der Linie
+			if (Definition && Pending.Request.PathPoints.Num() >= 2)
+			{
+				FString LineReason;
+				const bool bFlip = Pending.Request.bHasTargetYaw && FMath::Abs(FRotator::NormalizeAxis(Pending.Request.TargetYaw)) > 90.f;
+				const int32 Built = Engineering->StartBuildLine(Units, *Definition, Pending.Request.PathPoints, bFlip, Pending.Request.IssuerFaction, &LineReason);
+				UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Bauen entlang Linie %s - %d Abschnitte %s"), *Pending.Id.ToString(),
+					*Pending.Request.ParameterTag.ToString(), Built, *LineReason);
+				continue;
+			}
 			FVector Centroid = Pending.Request.TargetLocation;
 			UnitSubsystem->GetStore().ComputeCentroid(Units, Centroid);
 			const FVector Facing = (Pending.Request.TargetLocation - Centroid) * FVector(1.f, 1.f, 0.f);

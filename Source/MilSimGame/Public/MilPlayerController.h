@@ -82,7 +82,7 @@ public:
 	// Zusatzwaffen der Auswahl (E-M6): Waffenkategorie -> Beschriftung mit Bestand, z. B. "Panzerfaust (2)"
 	void GetSecondaryChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	void ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic = FGameplayTag());
-	void ClearArmedCommand() { ArmedCommand = FGameplayTag(); ArmedTactic = FGameplayTag(); }
+	void ClearArmedCommand() { ArmedCommand = FGameplayTag(); ArmedTactic = FGameplayTag(); bLineDrawing = false; LinePoints.Reset(); }
 	// Scharf geschalteten Befehl samt Vorschau verwerfen (Esc, Ruecktaste, Knopf in der Leiste oben)
 	void CancelArmedCommand();
 	bool HasArmedCommand() const { return ArmedCommand.IsValid(); }
@@ -178,6 +178,11 @@ public:
 	void GetBuildChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	// Bauvorschau (Z-M1): Ort, Ausrichtung und Gueltigkeit der aktuellen Vorschau (false, wenn keine)
 	bool GetBuildPreview(FVector& OutLocation, float& OutYaw, bool& bOutValid, FString& OutReason) const;
+	// Bauen nach Zeichnung (Korrektur 2026-11-13): Mit scharf geschaltetem laenglichem Bauwerk (Graben, Draht,
+	// Sandsackwand) die rechte Maustaste gedrueckt halten und die Linie ziehen; beim Loslassen werden die Abschnitte
+	// entlang der Linie angelegt. Ein kurzer Klick setzt wie bisher ein einzelnes Stueck. Liefert false ohne Zeichnung.
+	bool GetLinePreview(TArray<struct FMilLineSegment>& OutSegments, TArray<FVector>& OutPoints, FVector2D& OutHalf) const;
+	bool IsDrawingLine() const { return bLineDrawing; }
 	FMilUnitId GetChosenFireUnit() const { return ChosenFireUnit; }
 	FMilVehicleId GetChosenFireVehicle() const { return ChosenFireVehicle; }
 
@@ -285,6 +290,11 @@ private:
 	// Zielausrichtung (Korrektur 2026-11-13)
 	bool bCommandDrag = false;			// rechte Taste auf einem Bodenziel gedrueckt, Befehl kommt beim Loslassen
 	FMilContextResult CommandDragContext;
+	// Bauen nach Zeichnung (Korrektur 2026-11-13)
+	bool bLineDrawing = false;
+	bool bLineReplay = false;			// kurzer Zug: als einfacher Klick wiederholen
+	TArray<FVector> LinePoints;
+	void FinishLineDrawing();
 	FMilUnitId CommandDragUnit;
 	FVector CommandDragAnchor = FVector::ZeroVector;
 	float MoveYawOffset = 0.f;

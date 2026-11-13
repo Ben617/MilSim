@@ -338,6 +338,18 @@ Fahrzeuge als Umriss in Laenge x Breite mit Bugkeil (gelb), Frontpfeil am Ziel (
 behoben: `ExecuteFormationMove` hielt mit `IsNearlyZero(1.f)` jeden achsparallelen Einheitsvektor fuer null und fiel
 auf die alte Blickrichtung zurueck. Test `MilSim.Game.Integration.MoveFacing`. Sichttest offen.
 
+**Graben nach Zeichnung (Korrektur 2026-11-13, Wunsch des Benutzers).** Graeben (und andere laengliche Bauwerke:
+Laengsachse mindestens doppelt so lang wie breit, `UMilEngineeringSubsystem::IsLineStructure` - Draht,
+Sandsackwand) werden nicht mehr nur gerade gesetzt: Bauwerk in der Leiste waehlen, **rechte Maustaste gedrueckt
+halten und die Linie ziehen**, loslassen. Die Linie wird in Abschnitte von Bauwerkslaenge geteilt
+(`PlanStructureLine`, hoechstens 40; Laengsachse entlang der Linie, Front/Erdwall vom Bautrupp weg, **Strg +
+Mausrad** ueber 90 Grad dreht die Front um), ungueltige Bauplaetze werden ausgelassen. Alle Abschnitte erscheinen als
+Baustellen; der Trupp baut sie der Reihe nach vom Linienanfang her (`StartBuildLine`, `FBuildLine`, wartende
+Abschnitte `bQueued` werden nicht aufgegeben; wird der laufende Abschnitt aufgegeben, endet die Linie). Ein kurzer
+Klick setzt wie bisher ein einzelnes Stueck, Shift + Klick haengt wie bisher an. Vorschau im HUD: gezogene Linie,
+Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilCommandRequest::PathPoints`. Test
+`MilSim.Game.Integration.TrenchLine` (L-Form). Sichttest offen.
+
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
 M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie

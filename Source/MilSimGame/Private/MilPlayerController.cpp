@@ -1143,6 +1143,19 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 			Armed.Options.ReserveTrigger.NeighbourStrengthBelow = 0.5f;
 			Armed.Options.ReserveTrigger.EnemyWithinCm = 30000.f;
 		}
+		if (Armed.CommandType == MilSimTags::Command_Build && !bLineReplay
+			&& !(IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)))
+		{
+			// Bauen nach Zeichnung (Korrektur 2026-11-13): laengliche Bauwerke werden beim Ziehen als Linie gelegt
+			const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			const UMilStructureDefinition* Definition = Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
+			if (Definition && UMilEngineeringSubsystem::IsLineStructure(*Definition))
+			{
+				bLineDrawing = true;
+				LinePoints = { Location };
+				return;
+			}
+		}
 		if (Armed.CommandType == MilSimTags::Command_Build || Armed.CommandType == MilSimTags::Command_LayMines)
 		{
 			// Bauvorschau (Z-M1), auch fuer Minenfelder (Z-M5): Ort und Ausrichtung der Vorschau; ungueltig -> scharf bleiben
@@ -1292,8 +1305,76 @@ bool AMilPlayerController::ComputeMoveFacing(const FVector& Target, const FVecto
 	return true;
 }
 
+void AMilPlayerController::FinishLineDrawing()
+{
+	bLineDrawing = false;
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	const UMilStructureDefinition* Definition = Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
+	FMilContextResult Ignored;
+	FMilUnitId IgnoredUnit;
+	FVector Cursor;
+	if (ResolveCursorContext(Ignored, IgnoredUnit, Cursor) && !LinePoints.IsEmpty() && FVector::Dist2D(Cursor, LinePoints.Last()) > 50.f)
+	{
+		LinePoints.Add(Cursor);
+	}
+	double Length = 0.0;
+	for (int32 i = 1; i < LinePoints.Num(); ++i)
+	{
+		Length += FVector::Dist2D(LinePoints[i - 1], LinePoints[i]);
+	}
+	// Kurzer Zug (unter drei Vierteln eines Stuecks): wie ein Klick - ein Stueck an der Vorschau
+	if (!Definition || Length < 1.5 * Definition->HalfExtent.Y)
+	{
+		LinePoints.Reset();
+		bLineReplay = true;
+		OnCommand(FInputActionValue());
+		bLineReplay = false;
+		return;
+	}
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_Build;
+	Request.ParameterTag = ArmedTactic;
+	Request.Units = SelectionComponent->GetSelection().GetUnits();
+	Request.TargetLocation = LinePoints[0];
+	Request.PathPoints = LinePoints;
+	Request.bHasTargetYaw = FMath::Abs(PreviewYawOffset) > 90.f;	// Strg + Mausrad: Front umdrehen
+	Request.TargetYaw = Request.bHasTargetYaw ? 180.f : 0.f;
+	const FString Text = GetArmedText();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s entlang der Linie (%.0f m): angeordnet"), *Text, Length / 100.0)
+		: FString::Printf(TEXT("%s abgelehnt (%s)"), *Text, LexToString(Result.RejectReason)));
+	LinePoints.Reset();
+	ClearArmedCommand();
+}
+
+bool AMilPlayerController::GetLinePreview(TArray<FMilLineSegment>& OutSegments, TArray<FVector>& OutPoints, FVector2D& OutHalf) const
+{
+	OutSegments.Reset();
+	OutPoints = LinePoints;
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	const UMilStructureDefinition* Definition = bLineDrawing && Engineering ? Engineering->FindDefinition(ArmedTactic) : nullptr;
+	if (!Definition || LinePoints.Num() < 2)
+	{
+		return false;
+	}
+	FVector From = LinePoints[0];
+	if (const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>())
+	{
+		Units->GetStore().ComputeCentroid(SelectionComponent->GetSelection().GetUnits(), From);
+	}
+	Engineering->PlanStructureLine(*Definition, LinePoints, From, FMath::Abs(PreviewYawOffset) > 90.f, OutSegments);
+	OutHalf = Definition->HalfExtent;
+	return !OutSegments.IsEmpty();
+}
+
 void AMilPlayerController::OnCommandReleased(const FInputActionValue& Value)
 {
+	if (bLineDrawing)
+	{
+		FinishLineDrawing();
+		return;
+	}
 	if (!bCommandDrag)
 	{
 		return;
@@ -1668,9 +1749,29 @@ void AMilPlayerController::UpdateBuildPreview()
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		BuildPreview = GetWorld()->SpawnActor<AMilBuildPreviewActor>(AMilBuildPreviewActor::StaticClass(), FTransform::Identity, Params);
 	}
+	// Bauen nach Zeichnung (Korrektur 2026-11-13): Punkte der Linie sammeln (alle 1 m); sobald sie laenger als ein
+	// Stueck ist, zeigt das HUD die Abschnitte und die Einzelvorschau verschwindet
+	bool bLineShown = false;
+	if (bLineDrawing && Definition)
+	{
+		if (LinePoints.IsEmpty() || FVector::Dist2D(LinePoints.Last(), Cursor) > 100.f)
+		{
+			LinePoints.Add(Cursor);
+		}
+		double Length = 0.0;
+		for (int32 i = 1; i < LinePoints.Num(); ++i)
+		{
+			Length += FVector::Dist2D(LinePoints[i - 1], LinePoints[i]);
+		}
+		bLineShown = Length >= 1.5 * Definition->HalfExtent.Y;
+	}
 	if (BuildPreview)
 	{
-		if (bMines)
+		if (bLineShown)
+		{
+			BuildPreview->HidePreview();
+		}
+		else if (bMines)
 		{
 			BuildPreview->ShowArea(Half, 20.f, PreviewLocation, PreviewYaw, bPreviewValid);
 		}

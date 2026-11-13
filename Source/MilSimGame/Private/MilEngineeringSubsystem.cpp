@@ -144,6 +144,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
 		UpdateConstruction();
+		UpdateBuildLines();	// Graben nach Zeichnung (Korrektur 2026-11-13)
 		UpdateGroupPositions();	// UT-M8: zweite Bauphase der Gruppenstellung
 		UpdateMinefields();
 		UpdateIEDs();
@@ -886,6 +887,27 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 	{
 		return INDEX_NONE;
 	}
+	const int32 Index = CreateSite(Definition, Location, Yaw, Faction);
+	FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
+	Task.Structure = Index;
+	Task.Workers = PickWorkers(Units, Definition);
+	// Arbeiter gehen zur Baustelle (normaler Befehlsweg)
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
+		Move.Units = Task.Workers;
+		Move.TargetLocation = Location;
+		Commands->SubmitRequest(Move);
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Baustelle %s bei %s: %d Arbeiter"), *Definition.DisplayName.ToString(), *Location.ToCompactString(), Task.Workers.Num());
+	return Index;
+}
+
+int32 UMilEngineeringSubsystem::CreateSite(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, const FGameplayTag& Faction)
+{
 	// Baustelle mit Darstellung (Hoehe waechst mit dem Fortschritt)
 	AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), FTransform(FRotator(0.f, Yaw, 0.f), Location));
 	int32 Index = INDEX_NONE;
@@ -901,9 +923,13 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 	{
 		Index = RegisterStructure(Definition, Location, Yaw, Faction, 0.f);
 	}
-	FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
-	Task.Structure = Index;
+	return Index;
+}
+
+TArray<FMilUnitId> UMilEngineeringSubsystem::PickWorkers(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition) const
+{
 	// Arbeiter: hoechstens zwei je Platz (mindestens zwei), mit Faehigkeit zuerst
+	TArray<FMilUnitId> Workers;
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	const int32 MaxWorkers = FMath::Max(2, Definition.Slots.Num() * MaxWorkersPerSlot);
 	FGameplayTagContainer Fortify;
@@ -912,25 +938,177 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 	Sorted.StableSort([&](FMilUnitId A, FMilUnitId B) { return UnitSubsystem->HasAnyAbility(A, Fortify) && !UnitSubsystem->HasAnyAbility(B, Fortify); });
 	for (const FMilUnitId Unit : Sorted)
 	{
-		if (Task.Workers.Num() < MaxWorkers && Store.CanAct(Unit)
+		if (Workers.Num() < MaxWorkers && Store.CanAct(Unit)
 			&& (Definition.RequiredAbilities.IsEmpty() || UnitSubsystem->HasAnyAbility(Unit, Definition.RequiredAbilities)))
 		{
-			Task.Workers.Add(Unit);
+			Workers.Add(Unit);
 		}
 	}
-	// Arbeiter gehen zur Baustelle (normaler Befehlsweg)
-	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	return Workers;
+}
+
+void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,
+	const FVector& From, bool bFlip, TArray<FMilLineSegment>& OutSegments) const
+{
+	OutSegments.Reset();
+	if (Points.Num() < 2)
 	{
-		FMilCommandRequest Move;
-		Move.IssuerFaction = Faction;
-		Move.CommandType = MilSimTags::Command_Move;
-		Move.bImmediate = true; // intern (D-M4: kein Befehlsverzug)
-		Move.Units = Task.Workers;
-		Move.TargetLocation = Location;
-		Commands->SubmitRequest(Move);
+		return;
 	}
-	UE_LOG(LogMilSim, Log, TEXT("Baustelle %s bei %s: %d Arbeiter"), *Definition.DisplayName.ToString(), *Location.ToCompactString(), Task.Workers.Num());
-	return Index;
+	// Bogenlaenge der Linie
+	TArray<double> Arc;
+	Arc.Add(0.0);
+	for (int32 i = 1; i < Points.Num(); ++i)
+	{
+		Arc.Add(Arc.Last() + FVector::Dist2D(Points[i - 1], Points[i]));
+	}
+	const double Total = Arc.Last();
+	const double Piece = FMath::Max(2.0 * Definition.HalfExtent.Y, 100.0);
+	if (Total < 1.0)
+	{
+		return;
+	}
+	const int32 Count = FMath::Clamp(FMath::CeilToInt(Total / Piece), 1, MaxLineSegments);
+	const double Step = Total / Count;
+	auto At = [&](double S)
+	{
+		int32 i = 1;
+		while (i < Arc.Num() - 1 && Arc[i] < S)
+		{
+			++i;
+		}
+		const double Length = FMath::Max(Arc[i] - Arc[i - 1], 1e-3);
+		return FMath::Lerp(Points[i - 1], Points[i], FMath::Clamp((S - Arc[i - 1]) / Length, 0.0, 1.0));
+	};
+	for (int32 k = 0; k < Count; ++k)
+	{
+		const FVector A = At(k * Step);
+		const FVector B = At((k + 1) * Step);
+		FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
+		Segment.Location = (A + B) * 0.5;
+		const FVector Along = (B - A).GetSafeNormal2D();
+		// Laengsachse (Y) entlang der Linie; +X (Front, Erdwall) vom Schwerpunkt der Bauenden weg
+		float Yaw = static_cast<float>(Along.Rotation().Yaw) - 90.f;
+		const FVector Front = FRotator(0.f, Yaw, 0.f).Vector();
+		if ((FVector::DotProduct(Front, (Segment.Location - From) * FVector(1.f, 1.f, 0.f)) < 0.0) != bFlip)
+		{
+			Yaw += 180.f;
+		}
+		Segment.Yaw = FRotator::NormalizeAxis(Yaw);
+		Segment.bValid = CanPlaceStructure(Definition, Segment.Location, Segment.Yaw, &Segment.Reason);
+	}
+}
+
+int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition,
+	TConstArrayView<FVector> Points, bool bFlip, const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const FString& Reason) { if (OutReason) { *OutReason = Reason; } return 0; };
+	if (!CanBuild(Units, Definition))
+	{
+		return Fail(TEXT("keine geeigneten Soldaten"));
+	}
+	FVector From = Points.IsEmpty() ? FVector::ZeroVector : Points[0];
+	UnitSubsystem->GetStore().ComputeCentroid(Units, From);
+	TArray<FMilLineSegment> Segments;
+	PlanStructureLine(Definition, Points, From, bFlip, Segments);
+	FBuildLine Line;
+	Line.Workers = PickWorkers(Units, Definition);
+	Line.Faction = Faction;
+	FString FirstReason;
+	for (const FMilLineSegment& Segment : Segments)
+	{
+		if (!Segment.bValid)
+		{
+			FirstReason = FirstReason.IsEmpty() ? Segment.Reason : FirstReason;
+			continue;
+		}
+		const int32 Index = CreateSite(Definition, Segment.Location, Segment.Yaw, Faction);
+		FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
+		Task.Structure = Index;
+		Task.bQueued = true;
+		Line.Structures.Add(Index);
+	}
+	if (Line.Structures.IsEmpty() || Line.Workers.IsEmpty())
+	{
+		return Fail(FirstReason.IsEmpty() ? FString(TEXT("kein gueltiger Abschnitt")) : FirstReason);
+	}
+	if (OutReason && !FirstReason.IsEmpty())
+	{
+		*OutReason = FString::Printf(TEXT("%d Abschnitte ausgelassen (%s)"), Segments.Num() - Line.Structures.Num(), *FirstReason);
+	}
+	const int32 Built = Line.Structures.Num();
+	UE_LOG(LogMilSim, Log, TEXT("Linie %s: %d von %d Abschnitten, %d Arbeiter"), *Definition.DisplayName.ToString(), Built, Segments.Num(), Line.Workers.Num());
+	BuildLines.Add(MoveTemp(Line));
+	UpdateBuildLines();	// ersten Abschnitt sofort beginnen
+	return Built;
+}
+
+void UMilEngineeringSubsystem::UpdateBuildLines()
+{
+	for (int32 l = BuildLines.Num() - 1; l >= 0; --l)
+	{
+		FBuildLine& Line = BuildLines[l];
+		auto FindTask = [this](int32 Structure) { return BuildTasks.IndexOfByPredicate([Structure](const FBuildTask& T) { return T.Structure == Structure; }); };
+		// Laufender Abschnitt: noch in Arbeit -> nichts zu tun. Aufgegeben (ohne Aufgabe, nicht fertig) -> Linie endet.
+		if (Line.Active != INDEX_NONE)
+		{
+			const int32 Structure = Line.Structures[Line.Active];
+			const bool bDone = !Structures.IsValidIndex(Structure) || Structures[Structure].bDestroyed || Structures[Structure].BuildProgress >= 1.f;
+			if (!bDone && FindTask(Structure) != INDEX_NONE)
+			{
+				continue;
+			}
+			if (!bDone)
+			{
+				// Aufgegeben: die wartenden Abschnitte werden normale Baustellen ohne Arbeiter (und spaeter aufgegeben)
+				for (int32 k = Line.Active + 1; k < Line.Structures.Num(); ++k)
+				{
+					const int32 TaskIndex = FindTask(Line.Structures[k]);
+					if (TaskIndex != INDEX_NONE)
+					{
+						BuildTasks[TaskIndex].bQueued = false;
+					}
+				}
+				UE_LOG(LogMilSim, Log, TEXT("Linie abgebrochen (Abschnitt %d aufgegeben)"), Line.Active + 1);
+				BuildLines.RemoveAt(l);
+				continue;
+			}
+		}
+		// Naechster Abschnitt, der noch eine Aufgabe hat
+		int32 Next = Line.Active + 1;
+		while (Next < Line.Structures.Num() && FindTask(Line.Structures[Next]) == INDEX_NONE)
+		{
+			++Next;
+		}
+		TArray<FMilUnitId> Workers;
+		for (const FMilUnitId Unit : Line.Workers)
+		{
+			if (UnitSubsystem->GetStore().CanAct(Unit))
+			{
+				Workers.Add(Unit);
+			}
+		}
+		if (Next >= Line.Structures.Num() || Workers.IsEmpty())
+		{
+			BuildLines.RemoveAt(l);
+			continue;
+		}
+		Line.Active = Next;
+		FBuildTask& Task = BuildTasks[FindTask(Line.Structures[Next])];
+		Task.bQueued = false;
+		Task.Workers = Workers;
+		Task.IdleSeconds = 0.f;
+		if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+		{
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Line.Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.bImmediate = true;
+			Move.Units = Workers;
+			Move.TargetLocation = Structures[Line.Structures[Next]].Location;
+			Commands->SubmitRequest(Move);
+		}
+	}
 }
 
 void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, const FGameplayTag& Faction) const
@@ -1001,6 +1179,10 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 		if (Rate <= 0.f)
 		{
 			Task.bMaterialShort = false;
+			if (Task.bQueued)
+			{
+				continue;	// Abschnitt einer Linie wartet auf seine Reihe
+			}
 			Task.IdleSeconds += UpdateSeconds;
 			if (Task.IdleSeconds > AbandonSeconds)
 			{
