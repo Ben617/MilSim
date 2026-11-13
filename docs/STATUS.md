@@ -365,6 +365,14 @@ senkrechte Overlayleiste. Sämtliche Werte sind reine Ableitungen; ein Test best
 Build, 7/7 WK6-Tests und Layouttest sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M8 – Regionaler
 Einheitenwerte-Slice.
 
+**WK6-M8 abgeschlossen 2026-11-13 – Regionaler Einheitenwerte-Slice:** Alle 50 Formationen der fiktiven zwölf
+Akteure besitzen reproduzierbare Personal-, System- und Bereitschafts-Seeds. Die Hierarchieaggregation wurde
+von quadratischen Vollscans auf einen linearen Eltern-/Kind-Index umgestellt: 2.000 Formationen benötigen
+2,480 ms. Fünf Pakete laden in 100,360 ms, 500 Ableitungen benötigen 14,819 ms, der strenge Roundtrip 75,226 ms
+bei 0,49 MB. Build, 8/8 WK6-, 56/56 Weltkarten- und 336/336 MilSim-Tests sind grün. Der manuelle Sichttest ist
+in `docs/WK6_M8_SIGHT_TEST.md` offen. Keine Binärassets geändert. WK6 / Version 0.5.5 ist abgeschlossen;
+als Nächstes folgt das Konzept für WK7 / Version 0.5.6 „Fronten und Schlachtauslösung“.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

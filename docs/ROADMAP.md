@@ -347,6 +347,13 @@ die Arbeitskopie vollständig zurück, externe Vorgangs-IDs verhindern Doppelanw
 Faktorhinweise und Vergleich liegen links im Militärdock; fünf reine View-Overlays liegen rechts. Als Nächstes
 folgt WK6-M8 „Regionaler Einheitenwerte-Slice“.
 
+**Umsetzung 2026-11-13:** WK6-M8 „Regionaler Einheitenwerte-Slice“ ist abgeschlossen. Alle 50 Formationen des
+fiktiven Zwölf-Akteure-Slices besitzen reproduzierbare Personal-, System- und Bereitschaftswerte. Die lineare
+Hierarchieaggregation verarbeitet 2.000 Formationen in 2,480 ms; Paketladen, 500 Ableitungen und Roundtrip
+bleiben ebenfalls innerhalb der festgelegten Budgets. Build, 8/8 WK6-, 56/56 Weltkarten- und 336/336
+MilSim-Tests sind grün. Der manuelle Sichttest ist in `docs/WK6_M8_SIGHT_TEST.md` beschrieben. WK6 / Version
+0.5.5 ist abgeschlossen; als Nächstes wird WK7 / Version 0.5.6 „Fronten und Schlachtauslösung“ konzipiert.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

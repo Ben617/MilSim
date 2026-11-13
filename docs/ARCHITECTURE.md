@@ -294,6 +294,13 @@ aus Session, Logistik- und Einheitenwertepaket. Das linke Militärdock enthält 
 Overlayleiste bleibt die einzige Schaltflächebene für Kartenfärbungen. `SMilWorldMapView` erhält nur eine
 Overlay-ID und abgeleitete Werte je Formation. View-Ableitungen sind `const` und verändern die Session nicht.
 
+WK6-M8: Das Einheitenwertepaket enthält für jede der 50 Formationen des regionalen Slices ausdrückliche
+Personal-, System- und Bereitschafts-Seeds. `extend_worldmap_unit_values_m8.py` erzeugt fehlende Seeds
+deterministisch aus dem WK3-Paket und bewahrt die handgepflegten Piloteinträge. Die Blattaggregation baut pro
+Aufruf einen Definitions-Elternindex und Kindlisten auf; dadurch bleibt die Traversierung linear und vermeidet
+die frühere quadratische Suche. Statische Paketdaten bleiben außerhalb der Session, die nur den dynamischen
+Istzustand und seine Historien persistiert.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

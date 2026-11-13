@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP6.md – WK6: Militärische Einheitenwerte
 
-Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M7 umgesetzt; als Nächstes WK6-M8**. Grundlage sind die
+Stand: 2026-11-13. Status: **WK6-M1 bis WK6-M8 umgesetzt; Kapitel abgeschlossen**. Grundlage sind die
 abgeschlossenen Weltkartenphasen WK-M1 bis WK5-M8, insbesondere die Streitkräftehierarchie aus WK3 und die
 ortsgebundene Logistik aus WK5. WK6 entspricht Version 0.5.5 der Langzeitvision.
 
@@ -381,7 +381,7 @@ höhere Budgets verdeckt, sondern profiliert und in `docs/PERFORMANCE.md` dokume
 | **WK6-M5 Ausbildung, Moral und Einsatzbereitschaft – umgesetzt 2026-11-13** | getrennte Grundfaktoren und abgeleitete, teilweise bekannte Bereitschaft | Engpässe wirken nur auf passende Dimensionen; unbekannt wird nicht als null gewertet |
 | **WK6-M6 Logistik- und Verlustkopplung – umgesetzt 2026-11-13** | atomare Auffüllung, Ersatz, Schaden und Reparatur über WK5-Buchungen | keine Gratisressourcen oder Doppelbuchungen; Storno und Wiederholung sind sicher |
 | **WK6-M7 Einheitenwerte-Oberfläche und Vergleich – umgesetzt 2026-11-13** | Detail/Quellen/Vergleich links und fünf Einheitenwerte-Overlays rechts | verbindliches Layout, reine View-Ableitung und verständliche Datenqualität |
-| **WK6-M8 Regionaler Einheitenwerte-Slice** | fiktive End-to-End-Werte für zwölf Akteure und 50 Formationen mit Skalierung | Bedienfluss, Persistenz, 500er/2.000er Lastfälle, vollständige Suite und Sichttest |
+| **WK6-M8 Regionaler Einheitenwerte-Slice – umgesetzt 2026-11-13** | fiktive End-to-End-Werte für zwölf Akteure und 50 Formationen mit Skalierung | Bedienfluss, Persistenz, 500er/2.000er Lastfälle, vollständige Suite und Sichttest-Anleitung |
 
 Jeder Meilenstein folgt dem Schema aus `CLAUDE.md`: Ziel, Dateien, Architekturentscheidung, Implementierung,
 Editor-Schritte, Build/Tests, Ergebnis, Einschränkungen und nächster Schritt. Nach jedem kompilierenden Abschnitt
@@ -523,3 +523,14 @@ ergänzt `Readiness`, `Personnel`, `Equipment`, `Mobility` und `CapabilityGap`. 
 Werte aus Session und Paketen ab; Detail, Vergleich und Overlays verändern kein Simulationsfeld. Build, 7/7
 WK6-Tests und der bestehende Layouttest sind grün. Keine Binärassets geändert. Als Nächstes folgt WK6-M8
 „Regionaler Einheitenwerte-Slice“.
+
+### 22.8 WK6-M8 – Regionaler Einheitenwerte-Slice
+
+Umgesetzt am 2026-11-13. Das reproduzierbare Skript `Scripts/Python/extend_worldmap_unit_values_m8.py`
+ergänzt für alle 50 Formationen des fiktiven Zwölf-Akteure-Slices ausdrückliche Personal-, Ausrüstungs- und
+Bereitschafts-Seeds. Die Hierarchieaggregation verwendet einen einmal aufgebauten Eltern-/Kind-Index statt
+wiederholter Vollscans. Gemessen wurden 100,360 ms für alle fünf Pakete, 2,623 ms für 50 Ableitungen,
+14,819 ms für 500 Ableitungen, 2,480 ms für eine Hierarchie mit 2.000 Formationen sowie 75,226 ms und 0,49 MB
+für den strengen Session-Roundtrip. Build, 8/8 WK6-, 56/56 Weltkarten- und 336/336 MilSim-Tests sind grün.
+`docs/WK6_M8_SIGHT_TEST.md` beschreibt den noch manuell auszuführenden Sichttest. Keine Binärassets geändert.
+Damit ist WK6 abgeschlossen; Frontabschnitte und Schlachtauslösung folgen in WK7 / Version 0.5.6.

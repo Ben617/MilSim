@@ -79,6 +79,15 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `SMilWorldMap` und View-Model-Test gemeinsam übernehmen. Keine `.uasset`- oder
   `.umap`-Datei auswählen.
 
+## 2026-11-13 – WK6-M8, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Der vollständige regionale Einheitenwerte-Slice, das deterministische Erzeugungsskript,
+  die lineare Hierarchieaggregation, Abschluss- und Skalierungstests sowie Dokumentation wurden ausschließlich
+  in JSON, Python, C++ und Markdown umgesetzt.
+- **Merge-Hinweis:** `WK6_CentralEuropeUnitValues.json`, `extend_worldmap_unit_values_m8.py`, Aggregationscode
+  und M8-Tests gemeinsam übernehmen. Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert.
+
 ## 2026-10-30 – WK-M1 bis WK-M3, Branch `weltkarte`
 
 - **Binärdateien verändert:** keine.

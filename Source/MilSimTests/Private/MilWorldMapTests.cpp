@@ -3660,7 +3660,6 @@ bool FMilWorldMapUnitValuesPackageTest::RunTest(const FString& Parameters)
 	Legacy.FormatVersion = 14;
 	Legacy.UnitValuesPackageId = NAME_None;
 	Legacy.UnitValuesPackageRevision.Reset();
-	const FMilStrategicFormationCondition BeforeCondition = Legacy.Formations[0].Condition;
 	FString LegacyJson;
 	FMilWorldMapSession Migrated;
 	TestTrue(TEXT("Format-14-Spielstand wird erzeugt"), Legacy.ToJsonString(LegacyJson, &Error));
@@ -3671,10 +3670,21 @@ bool FMilWorldMapUnitValuesPackageTest::RunTest(const FString& Parameters)
 		Migrated.FormatVersion == FMilWorldMapSession::LatestFormatVersion
 		&& Migrated.UnitValuesPackageId == UnitValues.PackageId
 		&& Migrated.UnitValuesPackageRevision == UnitValues.PackageRevision);
-	TestTrue(TEXT("Migration erfindet keine Personal- oder Ausruestungswerte"),
-		Migrated.Formations[0].Condition.Personnel.bKnown == BeforeCondition.Personnel.bKnown
-		&& Migrated.Formations[0].Condition.Personnel.Authorized == BeforeCondition.Personnel.Authorized
-		&& Migrated.Formations[0].Condition.Equipment.Num() == BeforeCondition.Equipment.Num());
+	const FMilStrategicFormation& MigratedFormation = Migrated.Formations[0];
+	const FMilStrategicFormationPersonnelSeed* MigratedPersonnelSeed =
+		UnitValues.FormationPersonnelSeeds.FindByPredicate([&MigratedFormation](const auto& Seed)
+		{
+			return Seed.FormationId == MigratedFormation.Id;
+		});
+	const FMilStrategicFormationEquipmentSeed* MigratedEquipmentSeed =
+		UnitValues.FormationEquipmentSeeds.FindByPredicate([&MigratedFormation](const auto& Seed)
+		{
+			return Seed.FormationId == MigratedFormation.Id;
+		});
+	TestTrue(TEXT("Migration materialisiert ausschließlich ausdrückliche M8-Seeds"),
+		MigratedPersonnelSeed && MigratedEquipmentSeed
+		&& MigratedFormation.Condition.PersonnelCategories.Num() == MigratedPersonnelSeed->Categories.Num()
+		&& MigratedFormation.Condition.EquipmentSystems.Num() == MigratedEquipmentSeed->Systems.Num());
 	Errors.Reset();
 	TestTrue(FString::Printf(TEXT("Format-15-Session ist streng gueltig: %s"),
 		*FString::Join(Errors, TEXT("; "))),
@@ -3719,8 +3729,8 @@ bool FMilWorldMapPersonnelAndHierarchyTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("sechs strategische Personalkategorien"),
 		UnitValues.PersonnelCategoryDefinitions.Num(), 6);
-	TestEqual(TEXT("vier ausdrueckliche fiktive Personal-Seeds"),
-		UnitValues.FormationPersonnelSeeds.Num(), 4);
+	TestEqual(TEXT("fuenfzig ausdrueckliche fiktive Personal-Seeds"),
+		UnitValues.FormationPersonnelSeeds.Num(), 50);
 
 	FMilWorldMapSession M1Session;
 	if (!M1Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
@@ -3749,11 +3759,11 @@ bool FMilWorldMapPersonnelAndHierarchyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("expliziter Seed materialisiert bekannten Personalzustand"), Initial
 		&& Initial->bKnown && Initial->Authorized == 500 && Initial->Assigned == 460
 		&& Initial->Deployable == 420 && Initial->Revision == 1);
-	const FMilStrategicFormation* Unseeded = Session.FindFormation(
+	const FMilStrategicFormation* RegionalFormation = Session.FindFormation(
 		TEXT("formation:exercise:blue:121-battalion"));
-	TestTrue(TEXT("nicht gesetzter Verband bleibt unbekannt"), Unseeded
-		&& Unseeded->Condition.PersonnelCategories.IsEmpty()
-		&& !Unseeded->Condition.Personnel.bKnown);
+	TestTrue(TEXT("M8-Regionalslice materialisiert Personal für jeden Verband"), RegionalFormation
+		&& RegionalFormation->Condition.PersonnelCategories.Num() == 6
+		&& RegionalFormation->Condition.Personnel.bKnown);
 
 	const FMilStrategicActorState* Blue = Session.FindActorState(TEXT("actor:exercise:blue"));
 	if (!Initial || !Blue)
@@ -3796,9 +3806,26 @@ bool FMilWorldMapPersonnelAndHierarchyTest::RunTest(const FString& Parameters)
 		EMilStrategicPersonnelAggregationMode::LeafDescendants);
 	const FMilStrategicPersonnelCategoryState* LeafCombat = Leaves.Categories.FindByPredicate(
 		[CombatId](const FMilStrategicPersonnelCategoryState& State) { return State.CategoryId == CombatId; });
+	int32 ExpectedLeafCount = 0;
+	int32 ExpectedLeafAuthorized = 0;
+	int32 ExpectedLeafAssigned = 0;
+	for (const FMilStrategicFormation& Formation : Session.Formations)
+	{
+		const FMilStrategicFormationDefinition* Definition = Forces.FindFormation(Formation.FormationDefinitionId);
+		if (!Definition || Definition->ParentFormationId != TEXT("formation:exercise:blue:11-brigade")) continue;
+		++ExpectedLeafCount;
+		if (const FMilStrategicPersonnelCategoryState* State =
+			Formation.Condition.PersonnelCategories.FindByPredicate(
+				[CombatId](const auto& Candidate) { return Candidate.CategoryId == CombatId; }))
+		{
+			ExpectedLeafAuthorized += State->Authorized;
+			ExpectedLeafAssigned += State->Assigned;
+		}
+	}
 	TestTrue(TEXT("Blattaggregation zaehlt Brigade nicht zusaetzlich zu Bataillonen"), LeafCombat
-		&& Leaves.IncludedFormationCount > 2 && LeafCombat->Authorized == 1000
-		&& LeafCombat->Assigned == 909 && !Leaves.bComplete);
+		&& Leaves.IncludedFormationCount == ExpectedLeafCount
+		&& LeafCombat->Authorized == ExpectedLeafAuthorized
+		&& LeafCombat->Assigned == ExpectedLeafAssigned && !Leaves.bComplete);
 
 	Errors.Reset();
 	TestTrue(FString::Printf(TEXT("M2-Personalzustand ist streng gueltig: %s"),
@@ -3852,7 +3879,7 @@ bool FMilWorldMapEquipmentSystemsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("sieben strategische Ausruestungskategorien"),
 		UnitValues.EquipmentCategoryDefinitions.Num(), 7);
 	TestEqual(TEXT("acht fiktive Systemvarianten"), UnitValues.EquipmentSystemDefinitions.Num(), 8);
-	TestEqual(TEXT("vier ausdrueckliche Ausruestungs-Seeds"), UnitValues.FormationEquipmentSeeds.Num(), 4);
+	TestEqual(TEXT("fuenfzig ausdrueckliche Ausruestungs-Seeds"), UnitValues.FormationEquipmentSeeds.Num(), 50);
 	const FMilStrategicEquipmentSystemDefinition* TankDefinition =
 		UnitValues.FindEquipmentSystem(TEXT("equipment-system:exercise:blue-tank-a"));
 	TestTrue(TEXT("Systemvariante bindet Kategorie, Ersatzressource und Besatzungsbedarf"), TankDefinition
@@ -3908,10 +3935,11 @@ bool FMilWorldMapEquipmentSystemsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Kategorieansicht wird ohne zweiten Bestand aus Varianten abgeleitet"), CategoryState
 		&& CategoryState->bKnown && CategoryState->Authorized == 44 && CategoryState->Present == 42
 		&& CategoryState->Operational == 36 && CategoryState->InMaintenance == 6);
-	const FMilStrategicFormation* Unseeded = Session.FindFormation(
+	const FMilStrategicFormation* RegionalFormation = Session.FindFormation(
 		TEXT("formation:exercise:blue:121-battalion"));
-	TestTrue(TEXT("nicht gesetzter Verband bleibt bei Ausruestung unbekannt"), Unseeded
-		&& Unseeded->Condition.EquipmentSystems.IsEmpty() && Unseeded->Condition.Equipment.IsEmpty());
+	TestTrue(TEXT("M8-Regionalslice materialisiert Ausrüstung für jeden Verband"), RegionalFormation
+		&& !RegionalFormation->Condition.EquipmentSystems.IsEmpty()
+		&& !RegionalFormation->Condition.Equipment.IsEmpty());
 
 	const FMilStrategicActorState* Blue = Session.FindActorState(TEXT("actor:exercise:blue"));
 	if (!Initial || !Blue)
@@ -4142,7 +4170,7 @@ bool FMilWorldMapReadinessDerivationTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("M5 definiert acht getrennte Bereitschaftsfaktoren"),
 		UnitValues.ReadinessFactorDefinitions.Num(), 8);
-	TestEqual(TEXT("vier fiktive Grundwert-Seeds"), UnitValues.FormationReadinessSeeds.Num(), 4);
+	TestEqual(TEXT("fuenfzig fiktive Grundwert-Seeds"), UnitValues.FormationReadinessSeeds.Num(), 50);
 	FMilStrategicUnitValuesPackage BrokenPackage = UnitValues;
 	BrokenPackage.ReadinessFactorDefinitions[0].OverallWeight = -1.0;
 	BrokenPackage.FormationReadinessSeeds[0].Training = 1.1;
@@ -4460,6 +4488,165 @@ bool FMilWorldMapUnitValueViewModelTest::RunTest(const FString& Parameters)
 	FString AfterJson;
 	TestTrue(TEXT("Session bleibt nach View-Ableitung serialisierbar"), Session.ToJsonString(AfterJson, &Error));
 	TestEqual(TEXT("Detail, Vergleich und Overlays veraendern keine Simulation"), AfterJson, BeforeJson);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapUnitValuesRegionalSliceTest,
+	"MilSim.WorldMap.WK6.RegionalSliceAndScale",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapUnitValuesRegionalSliceTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FString Error;
+	TArray<FString> Errors;
+	const double LoadStart = FPlatformTime::Seconds();
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors);
+	const double LoadMs = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	AddInfo(FString::Printf(TEXT("WK6-M8 fünf Pakete: %.3f ms"), LoadMs));
+	TestTrue(FString::Printf(TEXT("fünf Pakete bleiben unter 1000 ms: %.3f ms"), LoadMs), LoadMs < 1000.0);
+	TestEqual(TEXT("regionaler Slice besitzt zwölf Akteure"), Forces.Actors.Num(), 12);
+	TestEqual(TEXT("regionaler Slice besitzt fünfzig Formationen"), Forces.Formations.Num(), 50);
+	TestEqual(TEXT("jede Formation besitzt Personalwerte"), UnitValues.FormationPersonnelSeeds.Num(), 50);
+	TestEqual(TEXT("jede Formation besitzt Systemwerte"), UnitValues.FormationEquipmentSeeds.Num(), 50);
+	TestEqual(TEXT("jede Formation besitzt Bereitschaftsgrundwerte"), UnitValues.FormationReadinessSeeds.Num(), 50);
+
+	FMilWorldMapSession Slice;
+	if (!Slice.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Slice.InitializePersonnelFromPackage(UnitValues);
+	Slice.InitializeEquipmentFromPackage(UnitValues);
+	Slice.InitializeReadinessFromPackage(UnitValues);
+	const double FiftyStart = FPlatformTime::Seconds();
+	int32 KnownReadiness = 0;
+	for (const FMilStrategicFormation& Formation : Slice.Formations)
+	{
+		FMilStrategicCapabilityResult Capability;
+		FMilStrategicReadinessResult Readiness;
+		if (!Slice.DeriveCapabilities(UnitValues, Formation.Id, Capability, &Error)
+			|| !Slice.DeriveReadiness(Logistics, UnitValues, Formation.Id, Readiness, &Error))
+		{
+			AddError(Error);
+			return true;
+		}
+		KnownReadiness += Readiness.bValueKnown;
+	}
+	const double FiftyMs = (FPlatformTime::Seconds() - FiftyStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK6-M8 50 Ableitungen: %.3f ms"), FiftyMs));
+	TestEqual(TEXT("alle fünfzig Formationen liefern einen Bereitschaftswert"), KnownReadiness, 50);
+	TestTrue(FString::Printf(TEXT("50 Ableitungen bleiben unter 10 ms: %.3f ms"), FiftyMs), FiftyMs < 10.0);
+
+	FMilWorldMapSession Scale = Slice;
+	const TArray<FMilStrategicFormation> FormationTemplates = Slice.Formations;
+	const TArray<FMilStrategicFormationSupplyState> SupplyTemplates = Slice.FormationSupplyStates;
+	while (Scale.Formations.Num() < 500)
+	{
+		const int32 Index = Scale.Formations.Num();
+		FMilStrategicFormation Copy = FormationTemplates[Index % FormationTemplates.Num()];
+		Copy.Id = FName(*FString::Printf(TEXT("formation:wk6-scale:%04d"), Index));
+		Scale.Formations.Add(Copy);
+		if (!SupplyTemplates.IsEmpty())
+		{
+			FMilStrategicFormationSupplyState Supply = SupplyTemplates[Index % SupplyTemplates.Num()];
+			Supply.FormationId = Copy.Id;
+			Scale.FormationSupplyStates.Add(MoveTemp(Supply));
+		}
+	}
+	const double ScaleStart = FPlatformTime::Seconds();
+	for (const FMilStrategicFormation& Formation : Scale.Formations)
+	{
+		FMilStrategicReadinessResult Readiness;
+		if (!Scale.DeriveReadiness(Logistics, UnitValues, Formation.Id, Readiness, &Error))
+		{
+			AddError(Error);
+			return true;
+		}
+	}
+	const double ScaleMs = (FPlatformTime::Seconds() - ScaleStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK6-M8 500 Ableitungen: %.3f ms"), ScaleMs));
+	TestTrue(FString::Printf(TEXT("500 Ableitungen bleiben unter 50 ms: %.3f ms"), ScaleMs), ScaleMs < 50.0);
+
+	FMilWorldMapSession Hierarchy = Slice;
+	FMilStrategicForcePackage HierarchyForces = Forces;
+	const FMilStrategicFormation* TemplateFormation = Slice.FindFormation(
+		TEXT("formation:exercise:blue:111-battalion"));
+	const FMilStrategicFormationDefinition* TemplateDefinition = Forces.FindFormation(
+		TEXT("formation:exercise:blue:111-battalion"));
+	if (!TemplateFormation || !TemplateDefinition)
+	{
+		AddError(TEXT("Hierarchievorlage fehlt"));
+		return true;
+	}
+	while (Hierarchy.Formations.Num() < 2000)
+	{
+		const int32 Index = Hierarchy.Formations.Num();
+		const FName Id(*FString::Printf(TEXT("formation:wk6-hierarchy:%04d"), Index));
+		FMilStrategicFormation Copy = *TemplateFormation;
+		Copy.Id = Id;
+		Copy.FormationDefinitionId = Id;
+		Copy.OperationalParentFormationId = NAME_None;
+		Hierarchy.Formations.Add(MoveTemp(Copy));
+		FMilStrategicFormationDefinition Definition = *TemplateDefinition;
+		Definition.Id = Id;
+		Definition.ParentFormationId = TEXT("formation:exercise:blue:1-division");
+		HierarchyForces.Formations.Add(MoveTemp(Definition));
+	}
+	const double HierarchyStart = FPlatformTime::Seconds();
+	const FMilStrategicPersonnelAggregate Aggregate = Hierarchy.BuildPersonnelAggregate(
+		HierarchyForces, UnitValues, TEXT("formation:exercise:blue:1-division"),
+		EMilStrategicPersonnelAggregationMode::LeafDescendants);
+	const double HierarchyMs = (FPlatformTime::Seconds() - HierarchyStart) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK6-M8 2000er Hierarchie: %.3f ms"), HierarchyMs));
+	TestTrue(TEXT("2000er Hierarchie bezieht synthetische Blätter ein"), Aggregate.IncludedFormationCount > 1900);
+	TestTrue(FString::Printf(TEXT("2000er Aggregation bleibt unter 100 ms: %.3f ms"), HierarchyMs),
+		HierarchyMs < 100.0);
+
+	const double ViewStart = FPlatformTime::Seconds();
+	const FString Detail = FMilWorldMapWorkspaceLayout::BuildUnitValueDetailText(Slice, Logistics, UnitValues,
+		TEXT("formation:exercise:blue:111-battalion"));
+	const FString Comparison = FMilWorldMapWorkspaceLayout::BuildUnitValueComparisonText(
+		Slice, Logistics, UnitValues, TEXT("formation:exercise:blue:111-battalion"),
+		TEXT("formation:exercise:blue:112-battalion"));
+	const double ViewMs = (FPlatformTime::Seconds() - ViewStart) * 1000.0;
+	TestFalse(TEXT("M8-Detail ist vorhanden"), Detail.IsEmpty());
+	TestFalse(TEXT("M8-Vergleich ist vorhanden"), Comparison.IsEmpty());
+	TestTrue(FString::Printf(TEXT("Detail und Vergleich bleiben unter 4 ms: %.3f ms"), ViewMs), ViewMs < 4.0);
+
+	const double RoundTripStart = FPlatformTime::Seconds();
+	FString Json;
+	FMilWorldMapSession Loaded;
+	const bool bRoundTrip = Slice.ToJsonString(Json, &Error)
+		&& FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics,
+			Logistics, UnitValues, Loaded, &Error);
+	const double RoundTripMs = (FPlatformTime::Seconds() - RoundTripStart) * 1000.0;
+	const double JsonMb = Json.Len() / (1024.0 * 1024.0);
+	AddInfo(FString::Printf(TEXT("WK6-M8 Roundtrip: %.3f ms, %.2f MB"), RoundTripMs, JsonMb));
+	TestTrue(FString::Printf(TEXT("M8-Slice besteht strengen Roundtrip: %s"), *Error), bRoundTrip);
+	TestTrue(FString::Printf(TEXT("M8-Roundtrip bleibt unter 1000 ms: %.3f ms"), RoundTripMs),
+		RoundTripMs < 1000.0);
+	TestTrue(FString::Printf(TEXT("M8-Session bleibt unter 15 MB: %.2f MB"), JsonMb), JsonMb < 15.0);
 	return true;
 }
 

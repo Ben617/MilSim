@@ -197,21 +197,44 @@ FMilStrategicPersonnelAggregate FMilWorldMapSession::BuildPersonnelAggregate(
 	const FMilStrategicFormation* Root = FindFormation(RootFormationId);
 	if (!Root) return Result;
 
+	TMap<FName, FName> DefinitionParents;
+	DefinitionParents.Reserve(Forces.Formations.Num());
+	for (const FMilStrategicFormationDefinition& Definition : Forces.Formations)
+		DefinitionParents.Add(Definition.Id, Definition.ParentFormationId);
+
+	TMap<FName, TArray<FName>> ChildrenByParent;
+	ChildrenByParent.Reserve(Formations.Num());
+	for (const FMilStrategicFormation& Formation : Formations)
+	{
+		FName ParentId = Formation.OperationalParentFormationId;
+		if (ParentId.IsNone())
+		{
+			if (const FName* DefinitionParent = DefinitionParents.Find(Formation.FormationDefinitionId))
+				ParentId = *DefinitionParent;
+		}
+		if (!ParentId.IsNone()) ChildrenByParent.FindOrAdd(ParentId).Add(Formation.Id);
+	}
+	for (TPair<FName, TArray<FName>>& Pair : ChildrenByParent)
+		Pair.Value.Sort(FNameLexicalLess());
+
 	TSet<FName> IncludedIds;
 	IncludedIds.Add(RootFormationId);
 	if (Mode == EMilStrategicPersonnelAggregationMode::LeafDescendants)
 	{
-		bool bAdded = true;
-		while (bAdded)
+		TArray<FName> Pending;
+		Pending.Add(RootFormationId);
+		while (!Pending.IsEmpty())
 		{
-			bAdded = false;
-			for (const FMilStrategicFormation& Formation : Formations)
+			const FName ParentId = Pending.Pop(EAllowShrinking::No);
+			if (const TArray<FName>* Children = ChildrenByParent.Find(ParentId))
 			{
-				if (!IncludedIds.Contains(Formation.Id)
-					&& IncludedIds.Contains(EffectiveParentId(Formation, Forces)))
+				for (const FName ChildId : *Children)
 				{
-					IncludedIds.Add(Formation.Id);
-					bAdded = true;
+					if (!IncludedIds.Contains(ChildId))
+					{
+						IncludedIds.Add(ChildId);
+						Pending.Add(ChildId);
+					}
 				}
 			}
 		}
@@ -223,12 +246,9 @@ FMilStrategicPersonnelAggregate FMilWorldMapSession::BuildPersonnelAggregate(
 		if (!IncludedIds.Contains(Formation.Id)) continue;
 		if (Mode == EMilStrategicPersonnelAggregationMode::LeafDescendants)
 		{
-			const bool bHasIncludedChild = Formations.ContainsByPredicate(
-				[&](const FMilStrategicFormation& Candidate)
-				{
-					return IncludedIds.Contains(Candidate.Id)
-						&& EffectiveParentId(Candidate, Forces) == Formation.Id;
-				});
+			const TArray<FName>* Children = ChildrenByParent.Find(Formation.Id);
+			const bool bHasIncludedChild = Children && Children->ContainsByPredicate(
+				[&IncludedIds](const FName ChildId) { return IncludedIds.Contains(ChildId); });
 			if (bHasIncludedChild) continue;
 		}
 		Selected.Add(&Formation);
