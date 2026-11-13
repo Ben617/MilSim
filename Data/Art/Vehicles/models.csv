@@ -89,3 +89,6 @@ DA_Vehicle_ReconUAV,plane,6.00,10.00,1.50,0,0,0.00,0,none,Vorlage (Simulationsma
 DA_Vehicle_LoiteringMunition,plane,1.20,1.50,0.30,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Fahrwerk eingefahren,0.00,0.30;0.32;0.33
 DA_Vehicle_SmallUAV,plane,0.40,0.40,0.20,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Fahrwerk eingefahren,0.00,0.30;0.32;0.33
 DA_Vehicle_FPV,plane,0.40,0.40,0.20,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Fahrwerk eingefahren,0.00,0.30;0.32;0.33
+DA_Vehicle_DEU_F125,ship,149.50,18.80,30.00,0,0,0.00,0,none,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Ursprung am Kiel,-6.00,0.20;0.22;0.24
+DA_Vehicle_OverSnow,tracked,8.50,1.90,2.20,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; zwei Glieder,,
+DA_Vehicle_RadarTrailer,wheeled,4.50,2.20,2.80,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Radar abgelegt,,

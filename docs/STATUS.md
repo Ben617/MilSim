@@ -303,6 +303,11 @@ Versorgungs- und Werkstatt-Lkw tragen jetzt einen 20-Fuss-Container (Wechsellade
 Sandsaecken (`build_structures.py --only Depot`). Offen: Schiffe/Flugzeuge noch nicht im Spiel angesehen (nur
 Blender-Vorschau), Detail der Schiffe gering (2-3 Tsd. Dreiecke), reale Lkw-Typen fehlen als Daten.
 
+**Letzte fehlende Fahrzeuge (2026-11-13).** Fregatte F125 (`build_naval_air.py`, Kriegsschiff-Vorlage mit drei
+Stationen, Masse ungeprueft), Gelaende-Kettenfahrzeug `OverSnow` (zwei Glieder mit Knickgelenk) und `RadarTrailer`
+(zweiachsiger Anhaenger mit abgelegter Antenne, `build_generic2.py`). **Einlese-Pruefung 93 von 93** - jede
+Fahrzeugdefinition hat jetzt ein Modell. Noch nicht im Spiel angesehen.
+
 **Reale Gliederungen ergaenzt (2026-11-12, Wunsch des Benutzers).** Damit alle 15 realen Modelle im Gefecht
 erreichbar sind, je Nation sechs neue Zeilen in `Data/Real/organizations.csv`: Transportpanzergruppe und -zug (Boxer,
 M1126, BTR-82A; Zug aus der Vorlage des Grenadierzugs), Geschuetzbesatzung, Geschuetzzug und Panzerartilleriebatterie

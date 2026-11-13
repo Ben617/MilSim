@@ -157,6 +157,88 @@ def small_bike(kit, mid, p):
     return sockets, []
 
 
+# ================================================================== Geländekettenfahrzeug (zwei Glieder) und Radaranhaenger
+
+def over_snow(kit, mid, p):
+    """Zweiglied-Kettenfahrzeug: zwei Wagen mit je eigenem Laufwerk (breite Gummiketten), Knickgelenk dazwischen;
+    vorn Fahrerkabine mit Motor, hinten Mannschaftsraum."""
+    L, W, H = bv.dims(mid)
+    hl, hw = L / 2, W / 2
+    unit = (L - 0.6) / 2
+    G = 0.05
+    tw = 0.62
+    ty = hw - tw / 2 - 0.01
+    sockets = {}
+    for k, (cx, kind) in enumerate(((hl - unit / 2, "front"), (-hl + unit / 2, "rear"))):
+        x0, x1 = cx - unit / 2 + 0.15, cx + unit / 2 - 0.15
+        for s in S:
+            circles = []
+            n = 4
+            for i in range(n):
+                x = x1 - 0.35 - (x1 - x0 - 0.7) * i / (n - 1)
+                kit.cylinder("Laufrolle", (x, s * ty, G + 0.22), 0.22, tw * 0.8, "Y", 20, 0.01)
+                circles.append((x, G + 0.22, 0.22))
+            circles += [(x1, G + 0.42, 0.26), (x0, G + 0.40, 0.24)]
+            kit.cylinder("Treibrad", (x1, s * ty, G + 0.42), 0.26, tw * 0.7, "Y", 20, 0.01)
+            kit.cylinder("Leitrad", (x0, s * ty, G + 0.40), 0.24, tw * 0.7, "Y", 20, 0.01)
+            mk.track(kit, "Gummikette", s * ty, tw, circles, pitch=0.12, thickness=G)
+        floor = G + 0.72
+        roof = H - 0.05 if kind == "front" else H - 0.12
+        nose = 0.5 if kind == "front" else 0.15
+        pts = []
+        for s2 in S:
+            pts += [(cx + unit / 2, s2 * (hw - 0.25), floor + 0.25), (cx + unit / 2 - nose, s2 * (hw - 0.12), roof - 0.35),
+                    (cx + unit / 2 - nose - 0.2, s2 * (hw - 0.2), roof), (cx - unit / 2 + 0.05, s2 * (hw - 0.2), roof),
+                    (cx - unit / 2, s2 * (hw - 0.05), floor), (cx + unit / 2 - 0.1, s2 * (hw - 0.05), floor)]
+        kit.hull("Wagenkasten", pts, 0.05, 3)
+        for s2 in S:
+            for j in range(2 if kind == "front" else 3):
+                kit.box("Fenster", (cx + unit / 2 - nose - 0.6 - j * 0.9, s2 * (hw - 0.14), roof - 0.35), (0.6, 0.01, 0.35), 0.0,
+                        mat=mk.GLASS)
+        if kind == "front":
+            kit.box("Frontscheibe", (cx + unit / 2 - nose * 0.5 - 0.05, 0, roof - 0.2), (0.02, W - 0.6, 0.4), 0.0, mat=mk.GLASS,
+                    rot=mk.rot("Y", -30))
+            mk.light_cluster(kit, "Scheinwerfer", (cx + unit / 2 - 0.05, 0.45, floor + 0.45), 1, 2)
+            sockets["Exhaust"] = Vector((cx, hw - 0.1, roof))
+            kit.cylinder("Auspuff", (cx - 0.2, hw - 0.2, roof + 0.0), 0.04, 0.3, "Z", 10, 0.0)
+        else:
+            kit.box("Hecktuer", (cx - unit / 2 - 0.01, 0, (floor + roof) * 0.5), (0.02, W - 0.7, roof - floor - 0.3), 0.004)
+            mk.stowage_box(kit, "Dachgepaeck", (cx, 0, roof), (unit * 0.6, W - 0.6, 0.0), lid=False)
+            mk.basket(kit, "Dachkorb", (cx, 0, roof), (unit * 0.6, W - 0.6, 0.1))
+    # Knickgelenk
+    kit.box("Knickgelenk", (hl - unit - 0.3, 0, G + 0.75), (0.6, 0.5, 0.3), 0.03)
+    kit.cylinder("Gelenkachse", (hl - unit - 0.3, 0, G + 0.75), 0.12, 0.6, "Z", 12, 0.0)
+    sockets["Hatch_1"] = Vector((hl - unit / 2, 0, H))
+    for i, q in enumerate(bv.seat_list(p["seats"], hl - unit * 0.3, -hl + unit * 0.3, G + 1.0, 0.45)):
+        sockets["Seat_{}".format(i)] = q
+    return sockets, []
+
+
+def radar_trailer(kit, mid, p):
+    """Zweiachsiger Anhaenger mit Deichsel, Rahmen, Stuetzen und abgelegter Radarantenne auf Drehteller."""
+    L, W, H = bv.dims(mid)
+    hl, hw = L / 2, W / 2
+    wr = 0.42
+    for x in (0.45, -0.75):
+        for s in S:
+            mk.wheel(kit, "Rad", (x, s * (hw - 0.32), wr + 0.024), s, wr, wr * 0.55, 0.3, 22)
+    kit.box("Rahmen", (-0.2, 0, wr + 0.3), (L - 1.4, W - 0.7, 0.18), 0.01)
+    kit.box("Plattform", (-0.2, 0, wr + 0.45), (L - 1.5, W - 0.2, 0.12), 0.01)
+    for s in S:
+        kit.box("Deichsel", (hl - 0.65, s * 0.25, wr + 0.3), (1.3, 0.08, 0.08), 0.0, rot=mk.rot("Z", -s * 12))
+        for x in (hl - 1.4, -hl + 0.25):
+            kit.box("Stuetze", (x, s * (hw - 0.2), wr * 0.6), (0.12, 0.12, wr * 1.2), 0.0)
+            kit.box("Stuetzfuss", (x, s * (hw - 0.2), 0.03), (0.3, 0.3, 0.06), 0.0)
+    kit.cylinder("Zugoese", (hl - 0.05, 0, wr + 0.3), 0.08, 0.04, "Z", 12, 0.0)
+    top = wr + 0.51
+    kit.box("Geraetekasten", (-0.9, 0, top + 0.45), (1.6, W - 0.5, 0.9), 0.03)
+    kit.cylinder("Drehteller", (0.5, 0, top + 0.1), 0.6, 0.2, "Z", 24, 0.01)
+    # Antenne abgelegt: flache Platte nach hinten geneigt, auf der Hoehe des Anhaengers
+    kit.box("Radarantenne", (0.3, 0, H - 0.5), (0.25, W - 0.3, 1.1), 0.02, rot=mk.rot("Y", -60))
+    kit.box("Antennenstuetze", (0.6, 0, top + 0.6), (0.2, 0.3, 1.0), 0.01)
+    return {"Exhaust": Vector((-0.9, hw - 0.25, top + 0.9))}, []
+
+
 # ================================================================== Formwerte
 
 STYLES = {
@@ -189,6 +271,8 @@ STYLES = {
     "DA_Vehicle_CommsMast": dict(family="truck", axles=(2.25, -2.0), body="mast", antenna_h=0.75, seats=2),
     "DA_Vehicle_Workshop": dict(family="truck", axles=(2.65, -1.3, -2.7), body="container", seats=2),
     "DA_Vehicle_FieldGun": dict(family="fieldgun", seats=2),
+    "DA_Vehicle_OverSnow": dict(family="oversnow", seats=10),
+    "DA_Vehicle_RadarTrailer": dict(family="trailer", seats=0),
     "DA_Vehicle_Motorcycle": dict(family="bike", wheel_r=0.33),
     "DA_Vehicle_Quad": dict(family="bike", wheel_r=0.29, quad=True),
     "DA_Vehicle_SpecialForces": dict(family="light", wheel_r=0.42, axles=(1.65, -1.6), roof=1.62, hood=1.4, belt=1.0,
@@ -233,6 +317,10 @@ def build(mid):
         sockets, pivots = field_gun(kit, mid, p)
     elif fam == "bike":
         sockets, pivots = small_bike(kit, mid, p)
+    elif fam == "oversnow":
+        sockets, pivots = over_snow(kit, mid, p)
+    elif fam == "trailer":
+        sockets, pivots = radar_trailer(kit, mid, p)
     else:
         sockets, pivots, rotor = bv.heli(kit, mid, p)
     mk.finish(kit, mid, sockets, pivots, mk.arg("--bake", 2048), mk.arg("--samples", 16), not mk.flag("--no-preview"),
