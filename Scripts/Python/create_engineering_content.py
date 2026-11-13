@@ -95,6 +95,16 @@ STRUCTURES = [
     ("DA_Structure_Cave", "MilSim.Structure.Cave", "Hoehle/Stollen", (250, 300), 200,
      [slot(0, -100, 0, 0, "Interior"), slot(0, 0, 0, 0, "Interior"), slot(0, 100, 0, 0, "Interior")],
      (0.0, 0.02, 0.05, 0.5), 0.5, 3000, 2400, 0, ["MilSim.Ability.Fortify"]),
+    # Kapitel FW (FW-M1): eingegrabene Grabenabschnitte von 3 m und ihre Eckstuecke (Eckstuecke zuerst - die Abschnitte
+    # verweisen auf sie). Flach: Sohle 0,9 m (kniend gedeckt), tief: 1,8 m (stehend gedeckt, Schuetzenauftritt).
+    ("DA_Structure_TrenchCornerShallow", "MilSim.Structure.TrenchCornerShallow", "Grabenecke flach", (160, 90), 40,
+     [slot(0, 0)], (0.25, 0.35, 0.45, 0.75), 0.8, 300, 120, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchCornerDeep", "MilSim.Structure.TrenchCornerDeep", "Grabenecke tief", (180, 90), 50,
+     [slot(0, 0)], (0.12, 0.22, 0.3, 0.65), 0.75, 400, 260, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchShallow", "MilSim.Structure.TrenchShallow", "Schuetzengraben flach (0,9 m)", (160, 150), 40,
+     [slot(30, 0)], (0.25, 0.35, 0.45, 0.75), 0.8, 300, 150, 0, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_TrenchDeep", "MilSim.Structure.TrenchDeep", "Schuetzengraben tief (1,8 m)", (180, 150), 50,
+     [slot(30, 0)], (0.12, 0.22, 0.3, 0.65), 0.75, 400, 330, 0, ["MilSim.Ability.Fortify"]),
     # Sperren (ENG-M4): keine Plaetze, kein Schutz; Wirkung ueber das Navmesh
     ("DA_Structure_Wire", "MilSim.Structure.Wire", "Stacheldraht (10 m)", (60, 500), 80, [], (1.0, 1.0, 1.0, 1.0), 1.0, 100, 120, 2,
      ["MilSim.Ability.Obstacle"]),
@@ -111,6 +121,10 @@ STRUCTURES = [
 
 # Schaden am Bauwerk je Bedrohung (Faktor auf den Sprengschaden) und Einsturz (ENG-M3)
 STRUCTURE_DAMAGE = {
+    "DA_Structure_TrenchShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchCornerShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_TrenchCornerDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_Foxhole": ((0.0, 0.02, 0.2, 3.0), 0.0),
     "DA_Structure_Trench": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_Sandbag": ((0.0, 0.05, 0.3, 3.0), 0.0),
@@ -129,6 +143,10 @@ STRUCTURE_DAMAGE = {
 # Deckungssektor (S-M6): halber Oeffnungswinkel um die Frontrichtung; von hinten ist die Stellung offen.
 # 0 = rundum (Bunker mit Decke, Hoehle, Gebaeude).
 COVER_SECTOR = {
+    "DA_Structure_TrenchShallow": 110.0,
+    "DA_Structure_TrenchDeep": 110.0,
+    "DA_Structure_TrenchCornerShallow": 110.0,
+    "DA_Structure_TrenchCornerDeep": 110.0,
     "DA_Structure_Foxhole": 110.0,
     "DA_Structure_Trench": 110.0,
     "DA_Structure_Sandbag": 100.0,
@@ -139,10 +157,23 @@ COVER_SECTOR = {
 
 
 OBSTACLE_NAV = {
+    "DA_Structure_TrenchShallow": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchDeep": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchCornerShallow": unreal.MilObstacleNav.TRENCH,
+    "DA_Structure_TrenchCornerDeep": unreal.MilObstacleNav.TRENCH,
     "DA_Structure_Trench": unreal.MilObstacleNav.TRENCH,      # S-M7: eigener Weg im Graben (begehbar, gedeckt)
     "DA_Structure_Wire": unreal.MilObstacleNav.COSTLY,
     "DA_Structure_TankTrap": unreal.MilObstacleNav.VEHICLE_BLOCKED,
     "DA_Structure_Barricade": unreal.MilObstacleNav.VEHICLE_BLOCKED,
+}
+
+
+# Kapitel FW: Grabtiefe (cm), Grube der Grabmaske (halbe X/Y, cm), Abschnittslaenge (cm), Eckstueck
+FIELDWORKS = {
+    "DA_Structure_TrenchShallow": (90, (60, 155), 300, "DA_Structure_TrenchCornerShallow"),
+    "DA_Structure_TrenchDeep": (180, (60, 155), 300, "DA_Structure_TrenchCornerDeep"),
+    "DA_Structure_TrenchCornerShallow": (90, (60, 95), 0, None),
+    "DA_Structure_TrenchCornerDeep": (180, (60, 95), 0, None),
 }
 
 
@@ -165,6 +196,11 @@ def main():
         asset.set_editor_property("collapse_damage_fraction", collapse)
         asset.set_editor_property("obstacle_nav", OBSTACLE_NAV.get(name, unreal.MilObstacleNav.NONE))
         asset.set_editor_property("cover_sector", COVER_SECTOR.get(name, 0.0))
+        dig, pit, piece, corner = FIELDWORKS.get(name, (0, (0, 0), 0, None))
+        asset.set_editor_property("dig_depth", float(dig))
+        asset.set_editor_property("dig_half_extent", unreal.Vector2D(pit[0], pit[1]))
+        asset.set_editor_property("line_segment_length", float(piece))
+        asset.set_editor_property("line_corner", eal.load_asset(FOLDER + "/" + corner) if corner else None)
         save(asset)
         log("Bauwerk {} ({})".format(name, display))
     pioneer = eal.load_asset(DATA_ROOT + "/Units/DA_Unit_Pioneer")

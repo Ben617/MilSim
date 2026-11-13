@@ -159,6 +159,12 @@ float rough = lerp(0.93, 0.5, wet);
 return float4(col, rough);
 """
 
+DIG_HLSL = r"""
+float2 uv = (WP.xy - TileOrigin.xy) / max(TileSize, 1.0);
+if (any(uv < 0.0) || any(uv > 1.0)) return 1.0;
+return 1.0 - Texture2DSampleLevel(Dig, DigSampler, uv, 0).r;
+"""
+
 WATER_HLSL = r"""
 float2 p = WP.xy;
 float speed = lerp(1.0, 4.0, saturate(VA));
@@ -238,6 +244,26 @@ def build_terrain_material(noise):
     spec = mel.create_material_expression(m, unreal.MaterialExpressionConstant, 250, 160)
     spec.set_editor_property("r", 0.3)
     connect(spec, "", unreal.MaterialProperty.MP_SPECULAR, "Gelaende Glanz")
+    # Grabmaske (Kapitel FW, FW-M1): je Kachel mit Grube setzt AMilTerrainActor eine Instanz mit DigMask (1 = aus-
+    # geschnitten), DigTileOrigin (Suedwestecke der Kachel, Welt) und DigTileSize. Ohne Grube schwarz = nichts fehlt.
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("opacity_mask_clip_value", 0.5)
+    dig = custom_node(m, DIG_HLSL, ["WP", "Dig", "TileOrigin", "TileSize"], unreal.CustomMaterialOutputType.CMOT_FLOAT1,
+                      "MilDigMask", 0, 400)
+    link(mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -600, 300), dig, "WP")
+    dtex = mel.create_material_expression(m, unreal.MaterialExpressionTextureObjectParameter, -600, 400)
+    dtex.set_editor_property("parameter_name", "DigMask")
+    dtex.set_editor_property("texture", eal.load_asset("/Engine/EngineResources/Black"))
+    dtex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    link(dtex, dig, "Dig")
+    origin = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -600, 500)
+    origin.set_editor_property("parameter_name", "DigTileOrigin")
+    link(origin, dig, "TileOrigin")
+    size = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -600, 600)
+    size.set_editor_property("parameter_name", "DigTileSize")
+    size.set_editor_property("default_value", 1.0)
+    link(size, dig, "TileSize")
+    connect(dig, "", unreal.MaterialProperty.MP_OPACITY_MASK, "Gelaende Grabmaske")
     save_checked(m, "M_MilTerrain")
     log("M_MilTerrain neu aufgebaut")
 

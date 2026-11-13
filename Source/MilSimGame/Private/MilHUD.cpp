@@ -417,8 +417,9 @@ void AMilHUD::DrawLinePreview()
 		Valid += Segment.bValid ? 1 : 0;
 		const FRotator Rotation(0.f, Segment.Yaw, 0.f);
 		const FVector C = Segment.Location + Lift;
-		const FVector X = Rotation.RotateVector(FVector(Half.X, 0.f, 0.f));
-		const FVector Y = Rotation.RotateVector(FVector(0.f, Half.Y, 0.f));
+		const FVector2D H = Segment.HalfExtent.IsZero() ? Half : Segment.HalfExtent;	// FW-M1: Eckstuecke haben eigenen Grundriss
+		const FVector X = Rotation.RotateVector(FVector(H.X, 0.f, 0.f));
+		const FVector Y = Rotation.RotateVector(FVector(0.f, H.Y, 0.f));
 		Line(C + X + Y, C + X - Y, Color, 2.f);
 		Line(C + X - Y, C - X - Y, Color, 1.5f);
 		Line(C - X - Y, C - X + Y, Color, 1.5f);

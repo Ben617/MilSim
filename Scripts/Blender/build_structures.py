@@ -88,8 +88,9 @@ class Prop:
         bpy.data.meshes.remove(me)
         self._tag(before, color)
 
-    def berm(self, x0, x1, y0, y1, h, color, rough=0.25, seed=0, steps=10):
-        """Erdwall: laengs Y, Querschnitt Trapez mit verbeulter Oberseite."""
+    def berm(self, x0, x1, y0, y1, h, color, rough=0.25, seed=0, steps=10, fade_ends=0.0):
+        """Erdwall: laengs Y, Querschnitt Trapez mit verbeulter Oberseite. fade_ends (m): die Beulen laufen zu den Enden
+        hin aus - aneinandergesetzte Abschnitte (Graben, FW-M1) haben dort dieselbe Hoehe und keine Stufe."""
         before = len(self.bm.faces)
         verts = []
         for i in range(steps + 1):
@@ -98,6 +99,8 @@ class Prop:
             w = (x1 - x0)
             for j, (fx, fz) in enumerate(((0.0, 0.0), (0.3, 0.85), (0.5, 1.0), (0.7, 0.85), (1.0, 0.0))):
                 n = noise.noise(Vector((y * 0.7 + seed, fx * 2, 0.3))) * rough
+                if fade_ends > 0:
+                    n *= min(1.0, min(y - y0, y1 - y) / fade_ends)
                 z = max(h * fz * (1 + n) if fz > 0 else 0.0, 0.0)
                 row.append(self.bm.verts.new((x0 + w * fx, y, z)))
             verts.append(row)
@@ -637,8 +640,62 @@ def depot(p, hx, hy, h):
     p.sandbag_wall(7.3, -3.5, 3.5, 4)
 
 
+# ---------------------------------------------------------------- Kapitel FW: eingegrabene Graeben (FW-M1)
+# Ursprung = Gelaendeoberflaeche in der Mitte; die Grube (halbe Breite PIT) reicht bis -depth. Das Gelaende ueber der
+# Grube schneidet die Grabmaske im Spiel aus; Waende, Sohle, Brustwehr (+X, Front) und Rueckenwehr bringt das Modell mit.
+TRENCH_PIT = 0.6        # halbe lichte Breite (m), passt zu DigHalfExtent.X der Definition
+PLANK = (0.34, 0.25, 0.16)      # Verschalung, heller als WOOD2 (das Innere des tiefen Grabens soll lesbar bleiben)
+EARTH_CUT = (0.24, 0.19, 0.13)  # frisch gegrabene Erde (Sohle, Auftritt)
+
+
+def trench_dug(depth):
+    deep = depth >= 1.4
+
+    def build(p, hx, hy, h):
+        w = TRENCH_PIT
+        y0, y1 = -hy - 0.05, hy + 0.05          # Abschnitte stossen leicht ueberlappend aneinander
+        e0, e1 = -hy - 0.35, hy + 0.35          # Waende und Waelle reichen weiter: schliessen Fugen und Ecken
+        p.box((0, 0, -depth + 0.02), (w * 2, e1 - e0, 0.04), EARTH_CUT)
+        for k in range(int((y1 - y0) / 1.0)):
+            p.box((0, y0 + 0.5 + k * 1.0, -depth + 0.07), (w * 1.2, 0.85, 0.05), WOOD2)       # Laufrost
+        for s in (-1, 1):
+            p.box((s * (w + 0.03), 0, -depth * 0.5 + 0.03), (0.06, e1 - e0, depth + 0.06), PLANK)  # Verschalung
+            for k in range(int((y1 - y0) / 1.5) + 1):
+                p.cyl((s * (w - 0.02), y0 + k * 1.5, -depth * 0.5 + 0.05), 0.06, depth + 0.1, "Z", WOOD, 6)
+            p.box((s * (w + 0.35), 0, -0.25), (0.6, e1 - e0, 0.5), EARTH2)   # Erde hinter der Wand (deckt den Schnittrand)
+        if deep:
+            # Schuetzenauftritt an der Front, Sandsaecke auf der Brustwehr
+            p.box((w - 0.22, 0, -depth + 0.3), (0.44, y1 - y0, 0.6), EARTH_CUT)
+            p.box((w - 0.22, 0, -depth + 0.62), (0.46, y1 - y0, 0.04), PLANK)
+        p.berm(w, hx, e0, e1, h, EARTH, seed=1, fade_ends=0.8)                  # Brustwehr (Front +X)
+        if deep:
+            p.sandbag_wall(w + 0.35, y0 + 0.1, y1 - 0.1, 2, z0=h * 0.6)
+        p.berm(-hx, -w, e0, e1, h * 0.6, EARTH2, seed=2, fade_ends=0.8)          # Rueckenwehr
+
+    return build
+
+
+def trench_corner(depth):
+    def build(p, hx, hy, h):
+        # Eckstueck: quadratische Grube, offen nach +-Y (dort schliessen die Abschnitte an), Waende vorn und hinten
+        w = TRENCH_PIT
+        p.box((0, 0, -depth + 0.02), (w * 2 + 0.4, hy * 2 + 0.6, 0.04), EARTH_CUT)
+        p.box((0, 0, -depth + 0.07), (w * 1.4, hy * 1.6, 0.05), PLANK)
+        for s in (-1, 1):
+            p.box((s * (w + 0.03), 0, -depth * 0.5 + 0.03), (0.06, hy * 2 + 0.7, depth + 0.06), PLANK)
+            p.box((s * (w + 0.35), 0, -0.25), (0.6, hy * 2 + 0.7, 0.5), EARTH2)
+            for c in (-1, 1):
+                p.cyl((s * (w - 0.02), c * (hy - 0.05), -depth * 0.5 + 0.05), 0.07, depth + 0.1, "Z", WOOD, 6)
+        p.berm(w, hx, -hy - 0.35, hy + 0.35, h, EARTH, seed=3, steps=6, fade_ends=0.5)
+        p.berm(-hx, -w, -hy - 0.35, hy + 0.35, h * 0.6, EARTH2, seed=4, steps=6, fade_ends=0.5)
+
+    return build
+
+
 BUILDERS = {
-    "DA_Structure_Trench": trench, "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
+    "DA_Structure_Trench": trench, "DA_Structure_TrenchShallow": trench_dug(0.9), "DA_Structure_TrenchDeep": trench_dug(1.8),
+    "DA_Structure_TrenchCornerShallow": trench_corner(0.9), "DA_Structure_TrenchCornerDeep": trench_corner(1.8),
+    "DA_Structure_Foxhole": foxhole, "DA_Structure_MGNest": mg_nest,
     "DA_Structure_Sandbag": sandbag, "DA_Structure_Bunker": bunker, "DA_Structure_Dugout": dugout,
     "DA_Structure_Cave": lambda p, hx, hy, h: dugout(p, hx, hy, h, cave=True), "DA_Structure_VehiclePit": vehicle_pit,
     "DA_Structure_TankTrap": tank_trap, "DA_Structure_Wire": wire, "DA_Structure_Barricade": barricade,

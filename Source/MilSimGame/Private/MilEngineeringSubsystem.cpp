@@ -1378,53 +1378,152 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 	const FVector& From, bool bFlip, TArray<FMilLineSegment>& OutSegments) const
 {
 	OutSegments.Reset();
-	if (Points.Num() < 2)
+	// Doppelte Punkte entfernen (Zeichnung mit stehender Maus)
+	TArray<FVector> P;
+	for (const FVector& Point : Points)
 	{
-		return;
-	}
-	// Bogenlaenge der Linie
-	TArray<double> Arc;
-	Arc.Add(0.0);
-	for (int32 i = 1; i < Points.Num(); ++i)
-	{
-		Arc.Add(Arc.Last() + FVector::Dist2D(Points[i - 1], Points[i]));
-	}
-	const double Total = Arc.Last();
-	const double Piece = FMath::Max(2.0 * Definition.HalfExtent.Y, 100.0);
-	if (Total < 1.0)
-	{
-		return;
-	}
-	const int32 Count = FMath::Clamp(FMath::CeilToInt(Total / Piece), 1, MaxLineSegments);
-	const double Step = Total / Count;
-	auto At = [&](double S)
-	{
-		int32 i = 1;
-		while (i < Arc.Num() - 1 && Arc[i] < S)
+		if (P.IsEmpty() || FVector::DistSquared2D(P.Last(), Point) > 1.0)
 		{
-			++i;
+			P.Add(Point);
 		}
-		const double Length = FMath::Max(Arc[i] - Arc[i - 1], 1e-3);
-		return FMath::Lerp(Points[i - 1], Points[i], FMath::Clamp((S - Arc[i - 1]) / Length, 0.0, 1.0));
-	};
-	for (int32 k = 0; k < Count; ++k)
+	}
+	if (P.Num() < 2)
 	{
-		const FVector A = At(k * Step);
-		const FVector B = At((k + 1) * Step);
+		return;
+	}
+	const double Piece = FMath::Max(static_cast<double>(Definition.GetLineSegmentLength()), 100.0);
+	const UMilStructureDefinition* Corner = Definition.LineCorner;
+	auto Add = [&](const FVector& Location, const FVector& Along, const UMilStructureDefinition* Def, bool bCorner)
+	{
 		FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
-		Segment.Location = (A + B) * 0.5;
-		const FVector Along = (B - A).GetSafeNormal2D();
-		// Laengsachse (Y) entlang der Linie; +X (Front, Erdwall) vom Schwerpunkt der Bauenden weg
-		float Yaw = static_cast<float>(Along.Rotation().Yaw) - 90.f;
-		const FVector Front = FRotator(0.f, Yaw, 0.f).Vector();
-		if ((FVector::DotProduct(Front, (Segment.Location - From) * FVector(1.f, 1.f, 0.f)) < 0.0) != bFlip)
+		Segment.Location = Location;
+		// Laengsachse (Y) entlang der Linie; die Front (+X) zunaechst nach links der Zeichnung (Seite folgt unten)
+		Segment.Yaw = static_cast<float>(Along.GetSafeNormal2D().Rotation().Yaw) + 90.f;
+		Segment.Definition = Def == &Definition ? nullptr : Def;
+		Segment.HalfExtent = Def->HalfExtent;
+		Segment.bCorner = bCorner;
+	};
+	if (!Corner)
+	{
+		// Ohne Eckstueck (bisheriges Verhalten): gleich lange Abschnitte ueber die ganze Bogenlaenge
+		TArray<double> Arc;
+		Arc.Add(0.0);
+		for (int32 i = 1; i < P.Num(); ++i)
 		{
-			Yaw += 180.f;
+			Arc.Add(Arc.Last() + FVector::Dist2D(P[i - 1], P[i]));
 		}
-		Segment.Yaw = FRotator::NormalizeAxis(Yaw);
-		Segment.bValid = CanPlaceStructure(Definition, Segment.Location, Segment.Yaw, &Segment.Reason);
+		const double Total = Arc.Last();
+		const int32 Count = FMath::Clamp(FMath::CeilToInt(Total / Piece), 1, MaxLineSegments);
+		const double Step = Total / Count;
+		auto At = [&](double S)
+		{
+			int32 i = 1;
+			while (i < Arc.Num() - 1 && Arc[i] < S)
+			{
+				++i;
+			}
+			const double Length = FMath::Max(Arc[i] - Arc[i - 1], 1e-3);
+			return FMath::Lerp(P[i - 1], P[i], FMath::Clamp((S - Arc[i - 1]) / Length, 0.0, 1.0));
+		};
+		for (int32 k = 0; k < Count; ++k)
+		{
+			const FVector A = At(k * Step);
+			const FVector B = At((k + 1) * Step);
+			Add((A + B) * 0.5, B - A, &Definition, false);
+		}
+	}
+	else
+	{
+		// FW-M1: je Strecke der Zeichnung eigene Abschnitte; an jedem Knick ein Eckstueck, das die Strecken verbindet
+		// (Laengsachse auf der Winkelhalbierenden). Die Strecken enden an der Kante des Eckstuecks.
+		const double CornerHalf = Corner->HalfExtent.Y;	// entlang der Linie (X ist die Breite samt Waellen)
+		for (int32 e = 0; e + 1 < P.Num() && OutSegments.Num() < MaxLineSegments; ++e)
+		{
+			const FVector Dir = (P[e + 1] - P[e]).GetSafeNormal2D();
+			const double Start = e > 0 ? CornerHalf : 0.0;
+			const double End = FVector::Dist2D(P[e], P[e + 1]) - (e + 2 < P.Num() ? CornerHalf : 0.0);
+			if (e > 0)
+			{
+				const FVector In = (P[e] - P[e - 1]).GetSafeNormal2D();
+				Add(P[e], In + Dir, Corner, true);
+			}
+			if (End - Start < 50.0)
+			{
+				continue;	// Strecke kuerzer als die Ecke: nur das Eckstueck
+			}
+			const int32 Count = FMath::Max(FMath::RoundToInt((End - Start) / Piece), 1);
+			const double Step = (End - Start) / Count;
+			for (int32 k = 0; k < Count && OutSegments.Num() < MaxLineSegments; ++k)
+			{
+				Add(P[e] + Dir * (Start + (k + 0.5) * Step), Dir, &Definition, false);
+			}
+		}
+	}
+	// Einheitliche Front (Spieltest 2026-11-13: Abschnitte zeigten in verschiedene Richtungen): eine Seite der Zeichnung
+	// fuer die ganze Linie - die Seite, die ueberwiegend (nach Laenge) von den Bauenden weg zeigt; bFlip dreht sie um.
+	double Away = 0.0;
+	for (const FMilLineSegment& Segment : OutSegments)
+	{
+		const FVector Front = FRotator(0.f, Segment.Yaw, 0.f).Vector();
+		Away += FVector::DotProduct(Front, (Segment.Location - From) * FVector(1.f, 1.f, 0.f)) >= 0.0 ? Segment.HalfExtent.Y : -Segment.HalfExtent.Y;
+	}
+	const bool bTurn = (Away < 0.0) != bFlip;
+	for (FMilLineSegment& Segment : OutSegments)
+	{
+		Segment.Yaw = FRotator::NormalizeAxis(Segment.Yaw + (bTurn ? 180.f : 0.f));
+		const UMilStructureDefinition& Def = Segment.Definition ? *Segment.Definition : Definition;
+		Segment.bValid = CanPlaceStructure(Def, Segment.Location, Segment.Yaw, &Segment.Reason);
 	}
 }
+
+int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,
+	const FVector& From, bool bFlip, const FGameplayTag& Faction)
+{
+	TArray<FMilLineSegment> Segments;
+	PlanStructureLine(Definition, Points, From, bFlip, Segments);
+	int32 Placed = 0;
+	for (const FMilLineSegment& Segment : Segments)
+	{
+		const UMilStructureDefinition& Def = Segment.Definition ? *Segment.Definition : Definition;
+		const FTransform Where(FRotator(0.f, Segment.Yaw, 0.f), Segment.Location);
+		AMilStructureActor* Actor = GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Where);
+		if (!Actor)
+		{
+			continue;
+		}
+		Actor->Definition = &Def;
+		Actor->Faction = Faction;
+		Actor->BuildProgress = 1.f;
+		Actor->FinishSpawning(Where);
+		Placed += Actor->GetStructureIndex() != INDEX_NONE ? 1 : 0;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Linie %s fertig gesetzt: %d Abschnitte"), *Definition.DisplayName.ToString(), Placed);
+	return Placed;
+}
+
+static FAutoConsoleCommandWithWorldAndArgs GMilFwTrenchCommand(
+	TEXT("MilSim.Fw.Trench"),
+	TEXT("Kapitel FW: fertigen Zickzack-Graben 25 m vor dem Kamerafokus setzen (MilSim.Fw.Trench [0 flach | 1 tief])."),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		const bool bDeep = Args.Num() > 0 && FCString::Atoi(*Args[0]) != 0;
+		const UMilStructureDefinition* Def = Engineering ? Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(
+			bDeep ? TEXT("MilSim.Structure.TrenchDeep") : TEXT("MilSim.Structure.TrenchShallow"), false)) : nullptr;
+		if (!Def || !Pawn)
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("MilSim.Fw.Trench: Grabendefinition oder Kamera fehlt"));
+			return;
+		}
+		const FRotator Yaw(0.f, Pawn->GetActorRotation().Yaw, 0.f);
+		const FVector Base = Pawn->GetActorLocation() + Yaw.RotateVector(FVector(2500.f, 0.f, 0.f));
+		auto P = [&](float X, float Y) { return Base + Yaw.RotateVector(FVector(X, Y, 0.f)); };
+		const TArray<FVector> Points = { P(0.f, -2000.f), P(0.f, -700.f), P(-800.f, 100.f), P(-800.f, 900.f), P(0.f, 1700.f) };
+		Engineering->PlaceFinishedLine(*Def, Points, Pawn->GetActorLocation(), false,
+			FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false));
+	}));
 
 int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition,
 	TConstArrayView<FVector> Points, bool bFlip, const FGameplayTag& Faction, FString* OutReason)
@@ -1449,7 +1548,7 @@ int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units
 			FirstReason = FirstReason.IsEmpty() ? Segment.Reason : FirstReason;
 			continue;
 		}
-		const int32 Index = CreateSite(Definition, Segment.Location, Segment.Yaw, Faction);
+		const int32 Index = CreateSite(Segment.Definition ? *Segment.Definition : Definition, Segment.Location, Segment.Yaw, Faction);
 		FBuildTask& Task = BuildTasks.AddDefaulted_GetRef();
 		Task.Structure = Index;
 		Task.bQueued = true;

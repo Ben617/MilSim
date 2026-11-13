@@ -1,4 +1,5 @@
 #include "MilStructureActor.h"
+#include "MilTerrainActor.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -99,6 +100,38 @@ void AMilStructureActor::HideModel()
 		Model->SetVisibility(false);
 		bModelShown = false;
 	}
+	UpdateDig(false);
+}
+
+bool AMilStructureActor::UpdateDig(bool bDug)
+{
+	AMilTerrainActor* Terrain = AMilTerrainActor::Find(GetWorld());
+	if (!Terrain)
+	{
+		bDigRegistered = false;
+		return false;
+	}
+	const int32 Key = GetUniqueID();
+	if (bDug && Definition)
+	{
+		Terrain->SetDig(Key, GetActorLocation(), GetActorRotation().Yaw, Definition->GetDigHalfExtent());
+		bDigRegistered = true;
+	}
+	else if (bDigRegistered)
+	{
+		Terrain->RemoveDig(Key);
+		bDigRegistered = false;
+	}
+	return true;
+}
+
+void AMilStructureActor::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (bDigRegistered && Reason == EEndPlayReason::Destroyed)
+	{
+		UpdateDig(false);
+	}
+	Super::EndPlay(Reason);
 }
 
 bool AMilStructureActor::ApplyNavigation(bool bActive)
@@ -208,7 +241,11 @@ void AMilStructureActor::UpdateMesh()
 		if (UStaticMesh* ModelMesh = FindModel())
 		{
 			Model->SetStaticMesh(ModelMesh);
-			Model->SetRelativeLocation(FVector(0.f, 0.f, -TotalHeight * 0.5f));	// Ursprung des Modells = Boden
+			// Kapitel FW: eingegrabene Bauwerke schneiden das Gelaende aus; ohne Gelaende (Bodenplatte) steht das Modell
+			// um die Grabtiefe hoeher - aufgesetzt wie vor FW-M1, damit Graben und Sohle sichtbar bleiben
+			const bool bDug = Definition->DigDepth > 0.f && UpdateDig(true);
+			const float Lift = Definition->DigDepth > 0.f && !bDug ? Definition->DigDepth : 0.f;
+			Model->SetRelativeLocation(FVector(0.f, 0.f, -TotalHeight * 0.5f + Lift));	// Ursprung des Modells = Boden
 			Model->SetVisibility(true);
 			bModelShown = true;
 			Mesh->SetVisibility(false, false);

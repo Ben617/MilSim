@@ -58,7 +58,9 @@ bool FMilTrenchLineTest::RunTest(const FString& Parameters)
 		const FVector End = Corner + FVector(0.f, 3.f * Piece, 0.f);
 		TArray<FVector> Points = { Start, Corner, End };
 
-		// Planung: 7 Abschnitte, Laengsachse (Y) entlang der Linie, Front (+X) vom Trupp weg (der steht suedlich)
+		// Planung: 7 Abschnitte, Laengsachse (Y) entlang der Linie. Front (FW-M1, Spieltest 2026-11-13): eine Seite der
+		// Zeichnung fuer die ganze Linie - die, die ueberwiegend vom Trupp weg zeigt. Der Trupp steht suedwestlich: der
+		// Ostschenkel (4 Stuecke) zeigt nach Norden (weg), der Nordschenkel (3) nach Westen (dieselbe Seite, links)
 		TArray<FMilLineSegment> Plan;
 		FVector From;
 		Units->GetStore().ComputeCentroid(Pioneers, From);
@@ -70,7 +72,8 @@ bool FMilTrenchLineTest::RunTest(const FString& Parameters)
 			const FVector Along = k < 4 ? FVector(1.f, 0.f, 0.f) : FVector(0.f, 1.f, 0.f);
 			TestTrue(FString::Printf(TEXT("Abschnitt %d entlang der Linie"), k), FMath::Abs(FVector::DotProduct(AxisY, Along)) > 0.99f);
 			const FVector Front = FRotator(0.f, Plan[k].Yaw, 0.f).Vector();
-			TestTrue(FString::Printf(TEXT("Abschnitt %d: Front vom Trupp weg"), k), FVector::DotProduct(Front, Plan[k].Location - From) > 0.f);
+			const FVector Left = k < 4 ? FVector(0.f, 1.f, 0.f) : FVector(-1.f, 0.f, 0.f);
+			TestTrue(FString::Printf(TEXT("Abschnitt %d: Front links der Zeichnung (einheitlich)"), k), FVector::DotProduct(Front, Left) > 0.99f);
 		}
 		TArray<FMilLineSegment> Flipped;
 		Engineering->PlanStructureLine(*TrenchDef, Points, From, true, Flipped);
@@ -124,6 +127,68 @@ bool FMilTrenchLineTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("alle Abschnitte fertig (erster nach %d, letzter nach %d Schritten)"), FirstDone, LastDone), Finished, Created);
 		TestTrue(TEXT("der Reihe nach gebaut"), bOrderKept);
 		TestEqual(TEXT("Linie abgeschlossen"), Engineering->NumBuildLines(), 0);
+		return true;
+	}));
+	return true;
+}
+
+// FW-M1: kurzer Graben (Abschnitt 3 m) mit Eckstueck an jedem Knick; alle Abschnitte auf derselben Seite
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchCornerTest, "MilSim.Game.Integration.TrenchCorners",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchCornerTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		UMilUnitSubsystem* Units = World ? World->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		if (!Units || Units->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+		for (const TCHAR* Tag : { TEXT("MilSim.Structure.TrenchShallow"), TEXT("MilSim.Structure.TrenchDeep") })
+		{
+			const UMilStructureDefinition* Def = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(Tag, false));
+			if (!TestNotNull(FString::Printf(TEXT("Definition %s"), Tag), Def) || !TestNotNull(TEXT("Eckstueck"), Def->LineCorner.Get()))
+			{
+				continue;
+			}
+			TestTrue(TEXT("Linienbauwerk"), UMilEngineeringSubsystem::IsLineStructure(*Def));
+			TestTrue(TEXT("eingegraben"), Def->DigDepth >= 80.f);
+			TestTrue(TEXT("Abschnitt etwa 3 m"), FMath::IsNearlyEqual(Def->GetLineSegmentLength(), 300.f, 1.f));
+			// Zickzack wie im Bild des Benutzers: Ost 15 m, Nordost 12 m, Ost 15 m
+			const FVector A(-1000.f, 6000.f, 0.f), B = A + FVector(1500.f, 0.f, 0.f), C = B + FVector(850.f, 850.f, 0.f), D = C + FVector(1500.f, 0.f, 0.f);
+			TArray<FVector> Points = { A, B, C, D };
+			TArray<FMilLineSegment> Plan;
+			Engineering->PlanStructureLine(*Def, Points, FVector(500.f, 4000.f, 0.f), false, Plan);
+			int32 Corners = 0, Pieces = 0;
+			for (const FMilLineSegment& Segment : Plan)
+			{
+				Corners += Segment.bCorner ? 1 : 0;
+				Pieces += Segment.bCorner ? 0 : 1;
+				TestTrue(TEXT("Eckstueck mit eigener Definition"), !Segment.bCorner || Segment.Definition == Def->LineCorner.Get());
+				// einheitlich: alle Fronten auf der Nordseite (Trupp steht suedlich)
+				TestTrue(FString::Printf(TEXT("Front nach Norden (Yaw %.0f)"), Segment.Yaw), FRotator(0.f, Segment.Yaw, 0.f).Vector().Y > 0.3f);
+			}
+			TestEqual(TEXT("zwei Eckstuecke"), Corners, 2);
+			TestTrue(FString::Printf(TEXT("etwa 3-m-Abschnitte (%d)"), Pieces), Pieces >= 12 && Pieces <= 16);
+			// Abstand benachbarter Abschnitte derselben Strecke = Abschnittslaenge (keine Luecke, keine Doppelung)
+			for (int32 k = 1; k < Plan.Num(); ++k)
+			{
+				if (!Plan[k].bCorner && !Plan[k - 1].bCorner)
+				{
+					const double Gap = FVector::Dist2D(Plan[k].Location, Plan[k - 1].Location);
+					TestTrue(FString::Printf(TEXT("Abschnittsabstand %.0f cm"), Gap), Gap > 240.0 && Gap < 360.0);
+				}
+			}
+		}
 		return true;
 	}));
 	return true;

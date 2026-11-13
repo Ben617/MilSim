@@ -81,6 +81,26 @@ heller, K6-4 Lage der Feueraufträge im Detailfenster, K6-5 Ausrichten der Steil
 Rohrteil der Panzerhaubitzen). Offen: Sichttest des Benutzers; Mörserträger und Raketenwerfer ohne eigenes Rohrteil
 (drehen nur, soweit sie eine Station haben).
 
-**Teil B:** noch nicht begonnen. Plan für FW-M1: eigene Grabenabschnitte von 3 m (flach 0,9 m, tief 1,8 m) statt
-des 12-m-Grabens, Eckstück an jedem Knick der Zeichnung (Winkelhalbierende), Front einmal für die ganze Linie aus der
-Lage der Bauenden zur Gesamtrichtung der Zeichnung.
+**FW-M1 umgesetzt (2026-11-13)**, dazu der sichtbare Teil von FW-M2 (Grabmaske), weil ein tiefer Graben aufgesetzt
+nicht darstellbar ist:
+
+- **Linienplanung** (`UMilEngineeringSubsystem::PlanStructureLine`): Abschnittslänge je Bauwerk
+  (`UMilStructureDefinition::LineSegmentLength`), mit Eckstück (`LineCorner`) je Strecke der Zeichnung eigene
+  Abschnitte und an jedem Knick ein Eckstück auf der Winkelhalbierenden. **Einheitliche Front:** eine Seite der
+  Zeichnung für die ganze Linie – die, die nach Länge überwiegend von den Bauenden weg zeigt (vorher je Abschnitt vom
+  Schwerpunkt weg, daher die wechselnden Richtungen); Umdrehen wie bisher. Bis 80 Abschnitte je Linie.
+- **Bauwerke** `DA_Structure_TrenchShallow` (Sohle 0,9 m) und `DA_Structure_TrenchDeep` (1,8 m, Schützenauftritt,
+  Sandsäcke), je 3 m, mit `DA_Structure_TrenchCornerShallow/Deep`; Feld `DigDepth`, Grube `DigHalfExtent`. Modelle
+  `build_structures.py` (`trench_dug`, `trench_corner`): Sohle mit Laufrost, verschalte Wände, Erde hinter den Wänden,
+  Brust- und Rückenwehr; Wände und Wälle laufen 0,35 m über die Enden (keine Fugen, keine Lücken an Ecken).
+- **Grabmaske** (`AMilTerrainActor::SetDig/RemoveDig`): je Geländekachel mit Grube eine Maskentextur 2048² (12,5 cm)
+  in eigener Instanz von `M_MilTerrain` (jetzt maskiert, Parameter `DigMask`, `DigTileOrigin`, `DigTileSize`). Das
+  Bauwerk meldet die Grube an, sobald sein Modell steht. Karten ohne Gelände-Actor: Modell um die Grabtiefe
+  angehoben (aufgesetzt wie bisher).
+- **Konsole** `MilSim.Fw.Trench [0|1]`: fertiger Zickzackgraben (flach/tief) 25 m vor dem Kamerafokus.
+- **Tests** `MilSim.Game.Integration.TrenchLine` (Front einheitlich), `TrenchCorners` (3-m-Abschnitte, zwei Eckstücke,
+  eine Seite), `TrenchDig` (Maske über jeder Grube, nicht unter der Brustwehr); Bilder `MilSimPerf.Fw.Trenches`
+  (`Saved/Studio/Fw_*.png`).
+- **Grenzen:** Kollision und Höhenfeld unverändert – Soldaten stehen noch auf Geländehöhe, nicht auf der Sohle
+  (FW-M2); am offenen Linienende fehlt eine Stirnwand (man sieht kurz unter das Gelände; FW-M4 bringt End- und
+  Anschlussstücke); der 12-m-Graben bleibt für Karten und Lastfälle.

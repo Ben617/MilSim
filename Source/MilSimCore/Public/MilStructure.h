@@ -121,6 +121,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Obstacle")
 	EMilObstacleNav ObstacleNav = EMilObstacleNav::None;
 
+	// Kapitel FW (FW-M1): eingegraben - so tief liegt die Sohle unter dem Gelaende (0 = aufgesetzt). Das Gelaende wird
+	// ueber dem Grundriss ausgeschnitten (Grabmaske), das Modell bringt Waende, Sohle und Brustwehr mit.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
+	float DigDepth = 0.f;
+
+	// Grube, die die Grabmaske ausschneidet (halbe Ausdehnung X/Y; Null = Grundriss). Kleiner als der Grundriss, weil
+	// Brust- und Rueckenwehr auf dem Gelaende liegen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (Units = "Centimeters"))
+	FVector2D DigHalfExtent = FVector2D::ZeroVector;
+
+	FVector2D GetDigHalfExtent() const { return DigHalfExtent.IsZero() ? HalfExtent : DigHalfExtent; }
+
+	// Bauen nach Zeichnung (FW-M1): Laenge eines Abschnitts entlang der Linie (0 = Laenge des Grundrisses) und das
+	// Eckstueck, das an jedem Knick der Zeichnung sitzt (leer = keine Eckstuecke)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
+	float LineSegmentLength = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	TObjectPtr<UMilStructureDefinition> LineCorner;
+
+	float GetLineSegmentLength() const { return LineSegmentLength > 0.f ? LineSegmentLength : 2.f * HalfExtent.Y; }
+
 	// Ab diesem Baufortschritt bietet das Bauwerk Schutz (anteilig)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Build", meta = (ClampMin = "0", ClampMax = "1"))
 	float UsableFraction = 0.5f;

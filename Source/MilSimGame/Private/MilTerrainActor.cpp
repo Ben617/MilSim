@@ -6,6 +6,9 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "AI/NavigationSystemBase.h"
+#include "EngineUtils.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 AMilTerrainActor::AMilTerrainActor()
 {
@@ -204,10 +207,7 @@ void AMilTerrainActor::BuildTile(int32 TileIndex, ETileState State)
 	}
 	UProceduralMeshComponent* Mesh = FindOrAddTileMesh(TileIndex);
 	Mesh->CreateMeshSection(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, State == ETileState::Near);
-	if (TerrainMaterial)
-	{
-		Mesh->SetMaterial(0, TerrainMaterial);
-	}
+	ApplyTileMaterial(TileIndex);
 	BuildWater(Mesh, Columns, Rows);
 	Mesh->UpdateBounds();
 	Mesh->MarkRenderStateDirty();
@@ -536,4 +536,199 @@ int32 AMilTerrainActor::UpdateStreaming(TConstArrayView<FVector> InterestPoints,
 		++Changes;
 	}
 	return Changes;
+}
+
+
+// ---------------------------------------------------------------- Grabmaske (Kapitel FW, FW-M1)
+
+AMilTerrainActor* AMilTerrainActor::Find(const UWorld* World)
+{
+	if (World)
+	{
+		for (TActorIterator<AMilTerrainActor> It(const_cast<UWorld*>(World)); It; ++It)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+FBox2D AMilTerrainActor::TileBoundsWorld(int32 TileIndex) const
+{
+	const FTile& Tile = Tiles[TileIndex];
+	return FBox2D(Origin + FVector2D(Tile.X0, Tile.Y0) * Field->CellSize, Origin + FVector2D(Tile.X1, Tile.Y1) * Field->CellSize);
+}
+
+void AMilTerrainActor::TilesOfDig(const FDig& Dig, TArray<int32>& OutTiles) const
+{
+	OutTiles.Reset();
+	if (!Field)
+	{
+		return;
+	}
+	const double Reach = Dig.Half.Size() + 50.0;
+	const FBox2D Box(Dig.Center - FVector2D(Reach), Dig.Center + FVector2D(Reach));
+	for (int32 t = 0; t < Tiles.Num(); ++t)
+	{
+		if (TileBoundsWorld(t).Intersect(Box))
+		{
+			OutTiles.Add(t);
+		}
+	}
+}
+
+void AMilTerrainActor::SetDig(int32 Key, const FVector& Center, float YawDegrees, const FVector2D& HalfExtent)
+{
+	TArray<int32> Affected;
+	if (const FDig* Old = Digs.Find(Key))
+	{
+		TilesOfDig(*Old, Affected);
+	}
+	FDig& Dig = Digs.Add(Key);
+	Dig.Center = FVector2D(Center);
+	Dig.Yaw = YawDegrees;
+	Dig.Half = HalfExtent;
+	TArray<int32> Now;
+	TilesOfDig(Dig, Now);
+	for (const int32 T : Now)
+	{
+		Affected.AddUnique(T);
+	}
+	for (const int32 T : Affected)
+	{
+		RebuildDigTile(T);
+	}
+}
+
+void AMilTerrainActor::RemoveDig(int32 Key)
+{
+	FDig Old;
+	if (!Digs.RemoveAndCopyValue(Key, Old))
+	{
+		return;
+	}
+	TArray<int32> Affected;
+	TilesOfDig(Old, Affected);
+	for (const int32 T : Affected)
+	{
+		RebuildDigTile(T);
+	}
+}
+
+void AMilTerrainActor::RebuildDigTile(int32 TileIndex)
+{
+	if (!Field || !Tiles.IsValidIndex(TileIndex))
+	{
+		return;
+	}
+	const FBox2D Bounds = TileBoundsWorld(TileIndex);
+	const int32 Res = DigMaskResolution;
+	const FVector2D Texel = Bounds.GetSize() / Res;
+	FDigTile* Existing = DigTiles.Find(TileIndex);
+	TArray<uint8> Pixels;
+	Pixels.SetNumZeroed(Res * Res);
+	bool bAny = false;
+	for (const TPair<int32, FDig>& Pair : Digs)
+	{
+		const FDig& Dig = Pair.Value;
+		const double Reach = Dig.Half.Size() + 2.0 * Texel.X;
+		if (Dig.Center.X + Reach < Bounds.Min.X || Dig.Center.X - Reach > Bounds.Max.X || Dig.Center.Y + Reach < Bounds.Min.Y || Dig.Center.Y - Reach > Bounds.Max.Y)
+		{
+			continue;
+		}
+		const int32 X0 = FMath::Clamp(FMath::FloorToInt32((Dig.Center.X - Reach - Bounds.Min.X) / Texel.X), 0, Res - 1);
+		const int32 X1 = FMath::Clamp(FMath::CeilToInt32((Dig.Center.X + Reach - Bounds.Min.X) / Texel.X), 0, Res - 1);
+		const int32 Y0 = FMath::Clamp(FMath::FloorToInt32((Dig.Center.Y - Reach - Bounds.Min.Y) / Texel.Y), 0, Res - 1);
+		const int32 Y1 = FMath::Clamp(FMath::CeilToInt32((Dig.Center.Y + Reach - Bounds.Min.Y) / Texel.Y), 0, Res - 1);
+		const double C = FMath::Cos(FMath::DegreesToRadians(Dig.Yaw)), S = FMath::Sin(FMath::DegreesToRadians(Dig.Yaw));
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int32 X = X0; X <= X1; ++X)
+			{
+				const FVector2D P = Bounds.Min + FVector2D(X + 0.5, Y + 0.5) * Texel - Dig.Center;
+				const double Lx = P.X * C + P.Y * S, Ly = -P.X * S + P.Y * C;
+				// weicher Rand ueber ein Texel: bilineare Filterung und Schwelle 0,5 ergeben eine glatte Kante
+				const double Inside = FMath::Min(Dig.Half.X - FMath::Abs(Lx), Dig.Half.Y - FMath::Abs(Ly)) / Texel.X + 0.5;
+				const uint8 V = static_cast<uint8>(FMath::Clamp(Inside, 0.0, 1.0) * 255.0);
+				uint8& Pixel = Pixels[Y * Res + X];
+				Pixel = FMath::Max(Pixel, V);
+				bAny |= V > 0;
+			}
+		}
+	}
+	if (!bAny)
+	{
+		if (Existing)
+		{
+			DigKeepAlive.Remove(Existing->Texture);
+			DigKeepAlive.Remove(Existing->Material);
+			DigTiles.Remove(TileIndex);
+			ApplyTileMaterial(TileIndex);
+		}
+		return;
+	}
+	FDigTile& Entry = Existing ? *Existing : DigTiles.Add(TileIndex);
+	Entry.Pixels = MoveTemp(Pixels);
+	if (!Entry.Texture)
+	{
+		UTexture2D* Texture = UTexture2D::CreateTransient(Res, Res, PF_G8);
+		Texture->SRGB = false;
+		Texture->Filter = TF_Bilinear;
+		Texture->AddressX = TA_Clamp;
+		Texture->AddressY = TA_Clamp;
+		Texture->CompressionSettings = TC_Grayscale;
+		Texture->UpdateResource();
+		Entry.Texture = Texture;
+		DigKeepAlive.Add(Texture);
+	}
+	// Daten fuer den Renderthread kopieren (der Abschluss gibt die Kopie frei)
+	uint8* Copy = static_cast<uint8*>(FMemory::Malloc(Entry.Pixels.Num()));
+	FMemory::Memcpy(Copy, Entry.Pixels.GetData(), Entry.Pixels.Num());
+	FUpdateTextureRegion2D* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, Res, Res);
+	Entry.Texture->UpdateTextureRegions(0, 1, Region, Res, 1, Copy,
+		[](uint8* Data, const FUpdateTextureRegion2D* Regions) { FMemory::Free(Data); delete Regions; });
+	if (!Entry.Material && TerrainMaterial)
+	{
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(TerrainMaterial, this);
+		Entry.Material = Material;
+		DigKeepAlive.Add(Material);
+	}
+	if (Entry.Material)
+	{
+		Entry.Material->SetTextureParameterValue(TEXT("DigMask"), Entry.Texture);
+		Entry.Material->SetVectorParameterValue(TEXT("DigTileOrigin"), FLinearColor(static_cast<float>(Bounds.Min.X), static_cast<float>(Bounds.Min.Y), 0.f, 0.f));
+		Entry.Material->SetScalarParameterValue(TEXT("DigTileSize"), static_cast<float>(Bounds.GetSize().X));
+	}
+	ApplyTileMaterial(TileIndex);
+}
+
+void AMilTerrainActor::ApplyTileMaterial(int32 TileIndex)
+{
+	UProceduralMeshComponent* Mesh = TileMeshes.IsValidIndex(TileIndex) ? TileMeshes[TileIndex].Get() : nullptr;
+	if (!Mesh)
+	{
+		return;
+	}
+	const FDigTile* Dig = DigTiles.Find(TileIndex);
+	UMaterialInterface* Material = Dig && Dig->Material ? static_cast<UMaterialInterface*>(Dig->Material.Get()) : TerrainMaterial.Get();
+	if (Material)
+	{
+		Mesh->SetMaterial(0, Material);
+	}
+}
+
+float AMilTerrainActor::DigMaskAt(const FVector2D& World) const
+{
+	for (const TPair<int32, FDigTile>& Pair : DigTiles)
+	{
+		const FBox2D Bounds = TileBoundsWorld(Pair.Key);
+		if (Bounds.IsInsideOrOn(World))
+		{
+			const FVector2D UV = (World - Bounds.Min) / Bounds.GetSize();
+			const int32 X = FMath::Clamp(static_cast<int32>(UV.X * DigMaskResolution), 0, DigMaskResolution - 1);
+			const int32 Y = FMath::Clamp(static_cast<int32>(UV.Y * DigMaskResolution), 0, DigMaskResolution - 1);
+			return Pair.Value.Pixels[Y * DigMaskResolution + X] / 255.f;
+		}
+	}
+	return 0.f;
 }

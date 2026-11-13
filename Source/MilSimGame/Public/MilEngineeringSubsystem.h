@@ -103,6 +103,10 @@ struct FMilLineSegment
 {
 	FVector Location = FVector::ZeroVector;
 	float Yaw = 0.f;
+	// FW-M1: Bauwerk dieses Abschnitts (Eckstueck oder nullptr = das gewaehlte Bauwerk) und sein Grundriss
+	const UMilStructureDefinition* Definition = nullptr;
+	FVector2D HalfExtent = FVector2D::ZeroVector;
+	bool bCorner = false;
 	bool bValid = false;
 	FString Reason;
 };
@@ -407,8 +411,11 @@ public:
 	// Bauen nach Zeichnung (Korrektur 2026-11-13, Wunsch des Benutzers: Graeben nicht nur gerade, sondern so, wie
 	// sie gezeichnet werden). Laengliche Bauwerke (Laengsachse Y mindestens doppelt so lang wie X: Graben, Draht,
 	// Sandsackwand) lassen sich als Linie ziehen.
-	static bool IsLineStructure(const UMilStructureDefinition& Definition) { return Definition.HalfExtent.Y >= 2.f * Definition.HalfExtent.X; }
-	static constexpr int32 MaxLineSegments = 40;
+	static bool IsLineStructure(const UMilStructureDefinition& Definition)
+	{
+		return Definition.LineSegmentLength > 0.f || Definition.HalfExtent.Y >= 2.f * Definition.HalfExtent.X;	// FW-M1: kurze Grabenabschnitte
+	}
+	static constexpr int32 MaxLineSegments = 80;
 	// Linie in Abschnitte von Bauwerkslaenge teilen (der letzte reicht bis zum Ende, Abschnitte ueberlappen eher, als
 	// dass Luecken bleiben), je Abschnitt Mitte, Ausrichtung (Laengsachse entlang der Linie, Front +X vom Schwerpunkt
 	// From weg bzw. mit bFlip zu ihm hin) und Gueltigkeit des Bauplatzes.
@@ -419,6 +426,10 @@ public:
 	int32 StartBuildLine(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,
 		bool bFlip, const FGameplayTag& Faction, FString* OutReason = nullptr);
 	int32 NumBuildLines() const { return BuildLines.Num(); }
+	// FW-M1: Linie sofort fertig setzen (Szenario, Test, Konsole MilSim.Fw.Trench) - ohne Bautrupp; liefert die Zahl
+	// gesetzter Abschnitte (Eckstuecke eingeschlossen)
+	int32 PlaceFinishedLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
+		const FGameplayTag& Faction);
 	// Bauwerksarten aus den Einstellungen; Suche nach Tag
 	TConstArrayView<const UMilStructureDefinition*> GetBuildableDefinitions() const;
 	const UMilStructureDefinition* FindDefinition(const FGameplayTag& StructureType) const;

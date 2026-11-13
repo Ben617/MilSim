@@ -400,7 +400,9 @@ Abschnitte gruen/rot mit Frontstrich und Zahl der Abschnitte. Befehl: `FMilComma
 - **Tests:** `MilSim.Core.TownPlan`, Bilder `MilSimPerf.Landscape.Towns`. Sichttest offen.
 
 **Spieltest sechste Runde und Kapitel FW Feldbefestigung 2.0 (2026-11-13): `docs/CONCEPT_FIELDWORKS.md`.**
-Neun Punkte des Benutzers; Teil A (Korrekturen K6-1 bis K6-5) umgesetzt, Teil B (FW-M1 bis FW-M6) offen.
+Neun Punkte des Benutzers; Teil A (Korrekturen K6-1 bis K6-5) umgesetzt; Teil B: **FW-M1 umgesetzt** (Graben nach
+Zeichnung mit 3-m-Abschnitten, Eckstücken und einheitlicher Front, flacher und tiefer Graben eingegraben, Grabmaske
+im Gelände, Konsole `MilSim.Fw.Trench [0|1]` - Einzelheiten `docs/CONCEPT_FIELDWORKS.md` §6), FW-M2 bis FW-M6 offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,

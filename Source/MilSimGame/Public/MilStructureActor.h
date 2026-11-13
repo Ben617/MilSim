@@ -80,6 +80,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 private:
@@ -128,6 +129,10 @@ private:
 	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
 	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;
 	void HideModel();
+	// Kapitel FW (FW-M1): Grube im Gelaende ausschneiden (eingegrabene Bauwerke mit sichtbarem Modell) bzw. freigeben.
+	// Liefert false, wenn es kein Gelaende zum Ausschneiden gibt (Testkarten mit Bodenplatte).
+	bool UpdateDig(bool bDug);
+	bool bDigRegistered = false;
 
 	bool bCutaway = false;
 

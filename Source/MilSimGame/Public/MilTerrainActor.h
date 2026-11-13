@@ -48,6 +48,18 @@ public:
 	int32 NumTiles = 0;				// Kacheln insgesamt
 	int32 NumNearTiles() const;		// Kacheln mit voller Aufloesung und Kollision
 
+	// Grabmaske (Kapitel FW, FW-M1): eingegrabene Bauwerke schneiden das Gelaende ueber ihrer Grube aus. Je Kachel mit
+	// Grube eine Maskentextur (DigMaskResolution^2, 1 = ausgeschnitten) in einer eigenen Materialinstanz; das Material
+	// M_MilTerrain ist maskiert. Kollision und Hoehenfeld bleiben unveraendert (nur Darstellung).
+	void SetDig(int32 Key, const FVector& Center, float YawDegrees, const FVector2D& HalfExtent);
+	void RemoveDig(int32 Key);
+	int32 NumDigs() const { return Digs.Num(); }
+	int32 NumDigTiles() const { return DigTiles.Num(); }
+	// Anteil ausgeschnitten (0..1) an einem Weltpunkt nach der Maske (Test)
+	float DigMaskAt(const FVector2D& World) const;
+	static AMilTerrainActor* Find(const UWorld* World);
+	static constexpr int32 DigMaskResolution = 2048;
+
 	// Hoechstzahl Stuetzstellen je Kachel und Achse
 	static constexpr int32 SectionCells = 64;
 	// Grobe Kacheln nehmen nur jede vierte Stuetzstelle
@@ -83,4 +95,21 @@ public:
 	int32 NumWaterTriangles() const;
 private:
 	bool bStreamed = false;
+
+	struct FDig { FVector2D Center = FVector2D::ZeroVector; float Yaw = 0.f; FVector2D Half = FVector2D::ZeroVector; };
+	TMap<int32, FDig> Digs;
+	struct FDigTile
+	{
+		TArray<uint8> Pixels;
+		TObjectPtr<class UTexture2D> Texture;
+		TObjectPtr<class UMaterialInstanceDynamic> Material;
+	};
+	TMap<int32, FDigTile> DigTiles;
+	// Kacheln, die die Grube beruehrt
+	void TilesOfDig(const FDig& Dig, TArray<int32>& OutTiles) const;
+	void RebuildDigTile(int32 TileIndex);
+	void ApplyTileMaterial(int32 TileIndex);
+	FBox2D TileBoundsWorld(int32 TileIndex) const;
+	// Haelt Texturen und Materialinstanzen der Grabmaske gegen die Muellabfuhr
+	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> DigKeepAlive;
 };

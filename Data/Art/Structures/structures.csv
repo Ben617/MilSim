@@ -30,3 +30,7 @@ DA_Terrain_BridgeShort_Destroyed,8.00,2.50,0.50,Eingestuerzter Zustand (Kapitel 
 DA_Terrain_Bridge_Destroyed,12.00,3.00,0.50,Eingestuerzter Zustand (Kapitel BR; Masse wie DA_Terrain_Bridge)
 DA_Terrain_BridgeLong_Destroyed,24.00,4.00,0.50,Eingestuerzter Zustand (Kapitel BR; Masse wie DA_Terrain_BridgeLong)
 DA_Terrain_BridgeRiver_Destroyed,45.00,5.00,0.50,Eingestuerzter Zustand (Kapitel BR; Masse wie DA_Terrain_BridgeRiver)
+DA_Structure_TrenchShallow,1.60,1.50,0.40,Kapitel FW: Graben flach (Sohle 0.9 m) - Hoehe = Brustwehr
+DA_Structure_TrenchDeep,1.80,1.50,0.50,Kapitel FW: Graben tief (Sohle 1.8 m) - Hoehe = Brustwehr
+DA_Structure_TrenchCornerShallow,1.60,0.90,0.40,Kapitel FW: Eckstueck flach
+DA_Structure_TrenchCornerDeep,1.80,0.90,0.50,Kapitel FW: Eckstueck tief
