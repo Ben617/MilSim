@@ -26,6 +26,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "SMilOrgTreePanel.h"
+#include "MilSoundSubsystem.h"
 #include "SMilFireSupportPanel.h"
 #include "InputActionValue.h"
 #include "MilInputSet.h"
@@ -65,6 +66,17 @@ void AMilPlayerController::BeginPlay()
 	Super::BeginPlay();
 
 	DefaultROE = GetDefault<UMilSimSettings>()->DefaultROE;
+	if (IsLocalController() && SelectionComponent)
+	{
+		// TO-M3: leiser Ton bei geaenderter Auswahl
+		SelectionComponent->OnSelectionChanged.AddWeakLambda(this, [this]()
+		{
+			if (UMilSoundSubsystem* Sound = GetWorld() ? GetWorld()->GetSubsystem<UMilSoundSubsystem>() : nullptr)
+			{
+				Sound->PlayUI(EMilUISound::Select);
+			}
+		});
+	}
 	if (IsLocalController())
 	{
 		FInputModeGameAndUI InputMode;
@@ -420,6 +432,10 @@ bool AMilPlayerController::IsSituationMapOpen() const
 
 void AMilPlayerController::ToggleSituationMap()
 {
+	if (UMilSoundSubsystem* Sound = GetWorld() ? GetWorld()->GetSubsystem<UMilSoundSubsystem>() : nullptr)
+	{
+		Sound->PlayUI(EMilUISound::Map);
+	}
 	AMilHUD* Hud = GetMilHUD();
 	if (!Hud)
 	{
@@ -2235,6 +2251,10 @@ void AMilPlayerController::OnStop(const FInputActionValue& Value)
 
 void AMilPlayerController::SetCommandFeedback(const FString& Text)
 {
+	if (UMilSoundSubsystem* Sound = GetWorld() ? GetWorld()->GetSubsystem<UMilSoundSubsystem>() : nullptr)
+	{
+		Sound->PlayUI(EMilUISound::Click);	// TO-M3: leise Rueckmeldung zu jeder Eingabe
+	}
 	CommandFeedback = Text;
 	CommandFeedbackTime = GetWorld()->GetRealTimeSeconds();
 }

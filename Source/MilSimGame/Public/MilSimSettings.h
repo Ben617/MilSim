@@ -17,6 +17,7 @@
 #include "MilSceneLook.h"
 #include "MilVehicleLook.h"
 #include "MilTownPlan.h"
+#include "MilSound.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -481,6 +482,14 @@ public:
 
 	UPROPERTY(Config, EditAnywhere, Category = "AirSupport", meta = (ClampMin = "0", Units = "Seconds"))
 	float DefaultAirSupportApproachSeconds = 60.f;
+
+	// Block TO (Ton): Auswahl, Stimmenbudget je Klasse, Hoerweiten, Gefechtslaerm-Bett (PLATZHALTER-Werte)
+	UPROPERTY(Config, EditAnywhere, Category = "Sound")
+	FMilSoundParams Sound;
+
+	// Tonkatalog (Austauschpunkt); leer = still, die Auswahl laeuft trotzdem
+	UPROPERTY(Config, EditAnywhere, Category = "Sound")
+	TSoftObjectPtr<class UMilSoundCatalog> SoundCatalog;
 
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))

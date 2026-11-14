@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 
 class UMilGraphicsSubsystem;
+class UMilAudioSubsystem;
 
 // Einstellungen (Kapitel M2, M2-M5; Bild seit GR-M11).
 //
@@ -18,6 +19,7 @@ public:
 
 	SLATE_BEGIN_ARGS(SMilSettingsMenu) {}
 		SLATE_ARGUMENT(TWeakObjectPtr<UMilGraphicsSubsystem>, Graphics)
+		SLATE_ARGUMENT(TWeakObjectPtr<UMilAudioSubsystem>, Audio)
 		SLATE_EVENT(FOnBack, OnBack)
 	SLATE_END_ARGS()
 
@@ -25,7 +27,9 @@ public:
 
 private:
 	TSharedRef<SWidget> BuildGraphicsSection();
+	TSharedRef<SWidget> BuildAudioSection();	// TO-M3
 
 	TWeakObjectPtr<UMilGraphicsSubsystem> Graphics;
+	TWeakObjectPtr<UMilAudioSubsystem> Audio;
 	FOnBack OnBack;
 };

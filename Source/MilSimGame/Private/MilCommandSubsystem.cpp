@@ -8,6 +8,7 @@
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilAirSupportSubsystem.h"
+#include "MilSoundSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
@@ -2955,6 +2956,14 @@ void UMilCommandSubsystem::ExecutePanelCommand(const FPendingCommand& Pending)
 
 void UMilCommandSubsystem::ReportImpossible(const FMilCommandRequest& Request, const TCHAR* Reason) const
 {
+	// TO-M3: Warnton fuer den Spieler, wenn sein Befehl nicht ausfuehrbar ist
+	if (Request.IssuerFaction == GetDefault<UMilSimSettings>()->DefaultPlayerFaction)
+	{
+		if (UMilSoundSubsystem* Sound = GetWorld() ? GetWorld()->GetSubsystem<UMilSoundSubsystem>() : nullptr)
+		{
+			Sound->PlayUI(EMilUISound::Warning);
+		}
+	}
 	UMilReportSubsystem* Reports = GetWorld() ? GetWorld()->GetSubsystem<UMilReportSubsystem>() : nullptr;
 	if (!Reports || Request.IssuerFaction != GetDefault<UMilSimSettings>()->DefaultPlayerFaction)
 	{

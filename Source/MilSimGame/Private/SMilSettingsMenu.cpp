@@ -1,5 +1,6 @@
 #include "SMilSettingsMenu.h"
 #include "MilGraphicsSubsystem.h"
+#include "MilAudioSubsystem.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -268,10 +269,71 @@ TSharedRef<SWidget> SMilSettingsMenu::BuildGraphicsSection()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[CheckLive(TEXT("Vertikale Synchronisation"), &FMilGraphicsLevel::bVSync)];
 }
 
+TSharedRef<SWidget> SMilSettingsMenu::BuildAudioSection()
+{
+	const TWeakObjectPtr<UMilAudioSubsystem> Weak = Audio;
+	// Regler 0..100 %; uebernommen beim Loslassen (wie im Abschnitt Bild)
+	auto Slider = [Weak](const FString& Label, float FMilAudioLevels::* Member, const FString& Hint = FString())
+	{
+		const TSharedRef<float> Pending = MakeShared<float>(-1.f);
+		auto Current = [Weak, Member, Pending]() { return *Pending >= 0.f ? *Pending : Weak.IsValid() ? Weak->GetLevels().*Member : 0.f; };
+		return LiveRow(Label,
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			[
+				SNew(SSlider).MinValue(0.f).MaxValue(1.f)
+				.Value_Lambda(Current)
+				.OnValueChanged_Lambda([Pending](float Value) { *Pending = Value; })
+				.OnMouseCaptureEnd_Lambda([Weak, Member, Pending]()
+				{
+					if (*Pending >= 0.f)
+					{
+						if (UMilAudioSubsystem* A = Weak.Get())
+						{
+							FMilAudioLevels Levels = A->GetLevels();
+							Levels.*Member = *Pending;
+							A->SetLevels(Levels);
+						}
+						*Pending = -1.f;
+					}
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+			[
+				SNew(SBox).MinDesiredWidth(70.f)
+				[
+					SNew(STextBlock).ColorAndOpacity(SettingsTextColor)
+					.Text_Lambda([Current]() { return FText::FromString(FString::Printf(TEXT("%d %%"), FMath::RoundToInt(Current() * 100.f))); })
+				]
+			], Hint);
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Slider(TEXT("Gesamtlautstaerke"), &FMilAudioLevels::Master)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Slider(TEXT("Gefechtsgeraeusche"), &FMilAudioLevels::Combat, TEXT("Schuesse, Einschlaege, Explosionen, Gefechtslaerm"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Slider(TEXT("Fahrzeuge"), &FMilAudioLevels::Vehicles, TEXT("Motoren und Luftfahrzeuge"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Slider(TEXT("Oberflaeche"), &FMilAudioLevels::UI, TEXT("Klick bei Befehl, Auswahl, Warnung, Lagekarte"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)
+		[
+			LiveRow(TEXT("Oberflaechengeraeusche"),
+				SNew(SCheckBox)
+				.IsChecked_Lambda([Weak]() { return Weak.IsValid() && Weak->GetLevels().bUISounds ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([Weak](ECheckBoxState State)
+				{
+					if (UMilAudioSubsystem* A = Weak.Get())
+					{
+						FMilAudioLevels Levels = A->GetLevels();
+						Levels.bUISounds = State == ECheckBoxState::Checked;
+						A->SetLevels(Levels);
+					}
+				}), TEXT("aus: nur die Oberflaeche verstummt, der Gefechtston bleibt"))
+		];
+}
+
 void SMilSettingsMenu::Construct(const FArguments& InArgs)
 {
 	OnBack = InArgs._OnBack;
 	Graphics = InArgs._Graphics;
+	Audio = InArgs._Audio;
 
 	ChildSlot
 	[
@@ -289,8 +351,8 @@ void SMilSettingsMenu::Construct(const FArguments& InArgs)
 			.Padding(FMargin(10.f, 7.f))
 			[
 				SNew(STextBlock).ColorAndOpacity(SettingsWarnColor).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("Der Abschnitt Bild wirkt sofort und wird gespeichert. ")
-					TEXT("PLATZHALTER: Aufloesung und Anzeigemodus sowie Ton, Steuerung und Spiel wirken noch nicht - sie sind deshalb ausgegraut.")))
+				.Text(FText::FromString(TEXT("Die Abschnitte Bild und Ton wirken sofort und werden gespeichert. ")
+					TEXT("PLATZHALTER: Aufloesung und Anzeigemodus sowie Steuerung und Spiel wirken noch nicht - sie sind deshalb ausgegraut.")))
 			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.f)
@@ -305,10 +367,7 @@ void SMilSettingsMenu::Construct(const FArguments& InArgs)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ValueRow(TEXT("Anzeigemodus"), TEXT("Vollbild"))]
 
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 6)[Group(TEXT("Ton"))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[SliderRow(TEXT("Gesamtlautstaerke"), 0.8f)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[SliderRow(TEXT("Gefechtsgeraeusche"), 0.7f)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[SliderRow(TEXT("Meldungen"), 0.9f)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[SliderRow(TEXT("Musik"), 0.5f)]
+				+ SVerticalBox::Slot().AutoHeight()[BuildAudioSection()]
 
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 16, 0, 6)[Group(TEXT("Steuerung"))]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[SliderRow(TEXT("Kamerageschwindigkeit"), 0.6f)]

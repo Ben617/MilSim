@@ -15,6 +15,7 @@
 #include "SMilMainMenu.h"
 #include "SMilSettingsMenu.h"
 #include "MilGraphicsSubsystem.h"
+#include "MilAudioSubsystem.h"
 #include "SMilWorldMenu.h"
 #include "MilCredits.h"
 
@@ -70,6 +71,7 @@ void SMilShell::Construct(const FArguments& InArgs)
 				[
 					SNew(SMilSettingsMenu)
 					.Graphics(GameInstance.IsValid() ? GameInstance->GetSubsystem<UMilGraphicsSubsystem>() : nullptr)
+					.Audio(GameInstance.IsValid() ? GameInstance->GetSubsystem<UMilAudioSubsystem>() : nullptr)
 					.OnBack(SMilSettingsMenu::FOnBack::CreateLambda([this]() { Show(EPage::Start); }))
 				]
 				+ SWidgetSwitcher::Slot()[BuildCredits()]
