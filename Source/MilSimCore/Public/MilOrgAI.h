@@ -118,6 +118,14 @@ struct MILSIMCORE_API FMilOrgAIParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
 	float SameTargetDistance = 8000.f;
 
+	// Abrundung GK: eigenen Graben besetzen bis zu dieser Entfernung vom Verband; gegnerischen Graben stuermen, wenn der
+	// Gegner (mit Grabenplaetzen) hoechstens so weit weg ist
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
+	float TrenchOccupyRange = 10000.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Tactics", meta = (ClampMin = "0", Units = "Centimeters"))
+	float TrenchAssaultRange = 8000.f;
+
 	// Steilfeuer (E-M10): bei Kontakt mit mindestens FireSupportMinEnemies Gegnern, die weiter als FireSupportMinDistance
 	// entfernt sind, Feueranforderung auf ihren Schwerpunkt; hoechstens alle FireSupportInterval Sekunden je Verband
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|FireSupport")

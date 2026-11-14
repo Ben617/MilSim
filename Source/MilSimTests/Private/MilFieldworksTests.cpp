@@ -657,8 +657,8 @@ bool FMilTrenchAttachTest::RunTest(const FString& Parameters)
 		const int32 Rear = Engineering->PlaceFinishedAttached(*Bunker, D.Location - FrontD * 500.f, false, Blue, &Snap);
 		TestTrue(TEXT("dahinter: gesetzt"), Engineering->GetStructures().IsValidIndex(Rear));
 		TestTrue(TEXT("dahinter: Art"), Snap.Mode == EMilTrenchAttach::Rear);
-		// Benutzer 2026-11-14: Bauwerke mit Scharten schauen auch dahinter zur Front (Verbindungsgraben neben ihnen vorbei)
-		TestTrue(TEXT("dahinter: Scharten zur Front"), FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw, D.Yaw)) < 1.f);
+		// Spieltest 2026-11-14: Bunker dahinter wie bisher mit dem Eingang zum Graben (nur Kampfstaende schauen dahinter zur Front)
+		TestTrue(TEXT("dahinter: Eingang zum Graben"), FMath::Abs(FMath::FindDeltaAngleDegrees(Snap.Yaw, D.Yaw + 180.f)) < 1.f);
 		TestTrue(TEXT("dahinter: Verbindungsgraben"), Snap.Connectors.Num() >= 1);
 		TestEqual(TEXT("dahinter: Abzweig nach hinten"), static_cast<int32>(Engineering->GetStructures()[Snap.Trench].TrenchVariant), 3);
 

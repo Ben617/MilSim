@@ -268,6 +268,7 @@ UMilSaveGame* UMilSaveSubsystem::CreateSnapshot(const FString& DisplayName) cons
 	if (const UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
 		Engineering->CaptureState(Save->Structures, Save->Minefields, Save->IEDs);
+		Engineering->CaptureTrenchState(Save->TrenchPosts, Save->TrenchAssaults);	// Kapitel GK
 	}
 	if (const UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
 	{
@@ -434,6 +435,7 @@ bool UMilSaveSubsystem::ApplySnapshot(const UMilSaveGame& Save, FString* OutReas
 	if (UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr)
 	{
 		Engineering->RestoreState(Save.Structures, Save.Minefields, Save.IEDs);
+		Engineering->RestoreTrenchState(Save.TrenchPosts, Save.TrenchAssaults);	// Kapitel GK
 	}
 	if (UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr)
 	{

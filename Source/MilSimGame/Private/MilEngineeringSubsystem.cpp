@@ -1518,8 +1518,19 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		TunnelEndB = SnapTunnelEnd(P.Last(), TunnelEndA);
 		auto Trim = [this](FVector& End, const FVector& Toward, int32 s)
 		{
-			if (!Structures.IsValidIndex(s) || !Structures[s].Definition || IsTrenchLinePiece(s))	// im Graben: Mundloch auf der Sohle
+			if (!Structures.IsValidIndex(s) || !Structures[s].Definition)
 			{
+				return;
+			}
+			if (IsTrenchLinePiece(s))
+			{
+				// Spieltest 2026-11-14: Mundloch an der Grabenwand (nicht auf der Achse - sonst laege das erste Stueck im Graben)
+				const float Wall = TrenchLines[Structures[s].TrenchLine].Profile.PitHalf + 30.f;
+				const FVector Dir = (Toward - End).GetSafeNormal2D();
+				if (FVector::Dist2D(End, Toward) > Wall + 100.f)
+				{
+					End += Dir * Wall;
+				}
 				return;
 			}
 			const FMilStructureState& S = Structures[s];
@@ -1942,7 +1953,8 @@ bool UMilEngineeringSubsystem::SnapToTrenchLine(const UMilStructureDefinition& D
 	// Front; der Verbindungsgraben fuehrt dann neben dem Bauwerk vorbei zum Eingang hinten. Unterstaende (nur Innenplaetze)
 	// drehen sich wie bisher mit dem Eingang zum Graben.
 	bool bRearFacingFront = false;
-	if (Out.Mode == EMilTrenchAttach::Rear)
+	// Spieltest 2026-11-14: nur Kampfstaende (klein) - Bunker behalten den geraden Verbindungsgraben zum Eingang hinten
+	if (Out.Mode == EMilTrenchAttach::Rear && Half.X <= 200.f && Half.Y <= 200.f)
 	{
 		for (const FMilStructureSlot& Slot : Definition.GetSlots())
 		{
@@ -5554,6 +5566,8 @@ void UMilEngineeringSubsystem::CaptureState(TArray<FMilSavedStructure>& OutStruc
 			&& &Structures[TrenchLines[State.TrenchLine].Pieces[0]] == &State)
 		{
 			Saved.TrenchLinePoints = TrenchLines[State.TrenchLine].RawPoints;	// die Zeichnung beim ersten Stueck
+			Saved.TrenchSectionOwners = TrenchLines[State.TrenchLine].SectionOwner;	// GK-M3
+			Saved.TrenchSectionBlocked = TrenchLines[State.TrenchLine].SectionBlocked;
 		}
 		Saved.Fire = State.Fire;
 		Saved.RoomFire = State.RoomFire;	// KA-M10
@@ -5622,6 +5636,10 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 	Tunnels.Reset();	// FW-M6
 	Travelers.Reset();
 	TrenchLines.Reset();	// K7-4
+	TrenchPosts.Reset();	// Kapitel GK (RestoreTrenchState setzt sie danach)
+	TrenchAssaults.Reset();
+	RestoredLineIndex.Reset();
+	TMap<int32, TPair<TArray<FGameplayTag>, TArray<uint8>>> LineOwners;
 	TMap<int32, TArray<int32>> LinePieces;
 	TMap<int32, TArray<FVector>> LinePoints;
 	Minefields.Reset();
@@ -5689,6 +5707,7 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 			if (!Saved.TrenchLinePoints.IsEmpty())
 			{
 				LinePoints.Add(Saved.TrenchLine, Saved.TrenchLinePoints);
+				LineOwners.Add(Saved.TrenchLine, { Saved.TrenchSectionOwners, Saved.TrenchSectionBlocked });
 			}
 		}
 			Actor->SetTrenchVariant(State.TrenchVariant);
@@ -5708,13 +5727,43 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 	for (const TPair<int32, TArray<int32>>& Pair : LinePieces)
 	{
 		const TArray<FVector>* Points = LinePoints.Find(Pair.Key);
-		const int32* Section = Pair.Value.FindByPredicate([this](int32 s)
+		// Grabenart der Linie: ein gerades Stueck traegt sie; frei gezeichnete Graeben bestehen oft nur aus Eck- und
+		// Endstuecken - dann die Grabenart, zu der das Eckstueck gehoert (Spieltest 2026-11-14: solche Linien gingen
+		// beim Laden verloren)
+		const UMilStructureDefinition* LineDefinition = nullptr;
+		for (const int32 s : Pair.Value)
 		{
-			return Structures[s].Definition && Structures[s].Definition->LineCorner != nullptr;
-		});
-		if (Points && Section)
+			const UMilStructureDefinition* Def = Structures[s].Definition;
+			if (Def && Def->LineCorner)
+			{
+				LineDefinition = Def;
+				break;
+			}
+			for (const UMilStructureDefinition* Candidate : GetBuildableDefinitions())
+			{
+				if (!LineDefinition && Def && (Candidate->LineCorner == Def || Candidate->LineEnd == Def))
+				{
+					LineDefinition = Candidate;
+				}
+			}
+		}
+		if (Points && LineDefinition)
 		{
-			RegisterTrenchLine(*Structures[*Section].Definition, *Points, Pair.Value);
+			const int32 NewIndex = RegisterTrenchLine(*LineDefinition, *Points, Pair.Value);
+			if (TrenchLines.IsValidIndex(NewIndex))
+			{
+				RestoredLineIndex.Add(Pair.Key, NewIndex);
+				// GK-M3: Besitz der Abschnitte (aeltere Staende ohne: wie gebaut)
+				const TPair<TArray<FGameplayTag>, TArray<uint8>>* Owners = LineOwners.Find(Pair.Key);
+				if (Owners && Owners->Key.Num() == TrenchLines[NewIndex].SectionOwner.Num())
+				{
+					TrenchLines[NewIndex].SectionOwner = Owners->Key;
+					if (Owners->Value.Num() == Owners->Key.Num())
+					{
+						TrenchLines[NewIndex].SectionBlocked = Owners->Value;
+					}
+				}
+			}
 		}
 	}
 	// K7-5: ueberbaute Grabenstuecke wieder dem Bauwerk darueber zuordnen (nach den Linien)
@@ -7360,6 +7409,144 @@ void UMilEngineeringSubsystem::UpdateTrenchAssaults()
 			Combat->ResolveCloseCombat(Near[k], Defender, FMath::Max(1, Near.Num() / Defenders.Num()), false, Factor);
 		}
 		Task.Seed = Random.GetCurrentSeed();
+	}
+}
+
+// ---------------------------------------------------------------- Abrundung GK: KI und Speichern
+
+int32 UMilEngineeringSubsystem::FindOwnTrenchNear(const FVector& Center, float Radius, const FGameplayTag& Faction, FVector& OutPoint) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = TNumericLimits<double>::Max();
+	for (int32 Line = 0; Line < TrenchLines.Num(); ++Line)
+	{
+		const FMilTrenchLineState& LineState = TrenchLines[Line];
+		if (!LineState.Line.IsValid() || LineState.Pieces.IsEmpty())
+		{
+			continue;
+		}
+		const float S = LineState.Line->Project(Center);
+		FVector2D Pos, T, F;
+		float Scale;
+		LineState.Line->Frame(S, Pos, T, F, Scale);
+		const double Distance = FVector2D::Distance(Pos, FVector2D(Center));
+		const FGameplayTag Owner = GetTrenchSectionOwner(Line, S);
+		const int32 Piece = TrenchPieceAtS(Line, S);
+		// frei: weniger Besatzung als Plaetze auf der Linie
+		const int32 Capacity = FMath::Max(1, FMath::FloorToInt32(LineState.Line->Length() / TrenchPostSpacing));
+		if (Distance > Radius || Distance >= BestDistance || Piece == INDEX_NONE || (Owner.IsValid() && Owner != Faction)
+			|| CountTrenchOccupants(Line, false) >= Capacity)
+		{
+			continue;
+		}
+		Best = Piece;
+		BestDistance = Distance;
+		OutPoint = FVector(Pos, Structures[Piece].Location.Z);
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::FindEnemyTrenchNear(const FVector& Center, float Radius, const FGameplayTag& Faction, FVector& OutPoint) const
+{
+	// Grabenplaetze des Gegners im Umkreis: der naechste davon ist das Ziel des Sturms
+	int32 Best = INDEX_NONE;
+	double BestDistance = FMath::Square(static_cast<double>(Radius));
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (const TPair<FMilUnitId, FTrenchPost>& Pair : TrenchPosts)
+	{
+		const FMilUnitIdentity* Identity = Store.FindIdentity(Pair.Key);
+		if (!Identity || Identity->Faction == Faction || !Store.CanAct(Pair.Key) || !TrenchLines.IsValidIndex(Pair.Value.Line))
+		{
+			continue;
+		}
+		const double Distance = FVector::DistSquared2D(Pair.Value.Location, Center);
+		const int32 Piece = TrenchPieceAtS(Pair.Value.Line, Pair.Value.S);
+		if (Distance < BestDistance && Piece != INDEX_NONE)
+		{
+			Best = Piece;
+			BestDistance = Distance;
+			OutPoint = Pair.Value.Location;
+		}
+	}
+	return Best;
+}
+
+void UMilEngineeringSubsystem::CaptureTrenchState(TArray<FMilSavedTrenchPost>& OutPosts, TArray<FMilSavedTrenchAssault>& OutAssaults) const
+{
+	OutPosts.Reset();
+	for (const TPair<FMilUnitId, FTrenchPost>& Pair : TrenchPosts)
+	{
+		FMilSavedTrenchPost& Saved = OutPosts.AddDefaulted_GetRef();
+		Saved.Unit = Pair.Key;
+		Saved.Line = Pair.Value.Line;
+		Saved.S = Pair.Value.S;
+		Saved.Kind = static_cast<uint8>(Pair.Value.Kind);
+		Saved.bCover = Pair.Value.bCover;
+		Saved.bRear = Pair.Value.bRear;
+		Saved.bArrived = Pair.Value.bArrived;
+	}
+	OutAssaults.Reset();
+	for (const FTrenchAssault& Task : TrenchAssaults)
+	{
+		FMilSavedTrenchAssault& Saved = OutAssaults.AddDefaulted_GetRef();
+		Saved.Line = Task.Line;
+		Saved.Attackers = Task.Attackers;
+		Saved.Faction = Task.Faction;
+		Saved.Section = Task.Section;
+		Saved.Dir = Task.Dir;
+		Saved.bEntered = Task.bEntered;
+		Saved.Cleared = Task.Cleared;
+		Saved.Entry = Task.Entry;
+	}
+}
+
+void UMilEngineeringSubsystem::RestoreTrenchState(const TArray<FMilSavedTrenchPost>& InPosts, const TArray<FMilSavedTrenchAssault>& InAssaults)
+{
+	TrenchPosts.Reset();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Arrived;
+	for (const FMilSavedTrenchPost& Saved : InPosts)
+	{
+		const int32* Line = RestoredLineIndex.Find(Saved.Line);
+		if (!Line || !TrenchLines.IsValidIndex(*Line) || Store.IndexOf(Saved.Unit) == INDEX_NONE)
+		{
+			continue;
+		}
+		FTrenchPost& Post = TrenchPosts.Add(Saved.Unit);
+		Post.Line = *Line;
+		Post.S = Saved.S;
+		Post.Kind = static_cast<EMilTrenchPost>(Saved.Kind);
+		Post.bCover = Saved.bCover;
+		Post.bRear = Saved.bRear;
+		Post.bArrived = Saved.bArrived;
+		PlaceTrenchPost(Post);
+		if (Post.bArrived)
+		{
+			Arrived.Add(Saved.Unit);
+		}
+	}
+	if (UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>(); Formations && !Arrived.IsEmpty())
+	{
+		Formations->SetDetached(Arrived, true);
+	}
+	TrenchAssaults.Reset();
+	for (const FMilSavedTrenchAssault& Saved : InAssaults)
+	{
+		const int32* Line = RestoredLineIndex.Find(Saved.Line);
+		if (!Line || !TrenchLines.IsValidIndex(*Line))
+		{
+			continue;
+		}
+		FTrenchAssault& Task = TrenchAssaults.AddDefaulted_GetRef();
+		Task.Line = *Line;
+		Task.Attackers = Saved.Attackers;
+		Task.Faction = Saved.Faction;
+		Task.Section = FMath::Clamp(Saved.Section, 0, FMath::Max(0, NumSections(*Line) - 1));
+		Task.Dir = Saved.Dir;
+		Task.bEntered = Saved.bEntered;
+		Task.Cleared = Saved.Cleared;
+		Task.Entry = Saved.Entry;
+		Task.Seed = 7919 + *Line * 31 + Task.Section;
 	}
 }
 

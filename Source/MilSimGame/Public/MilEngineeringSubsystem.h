@@ -454,6 +454,13 @@ public:
 	// Graben am Ort gehoert (in diesem Abschnitt) dem Gegner der Fraktion
 	bool IsEnemyTrench(int32 Piece, const FVector& Location, const FGameplayTag& Faction) const;
 	static constexpr float TrenchSectionLength = 1000.f;
+	// KI (Abrundung GK): eigener Graben mit freien Plaetzen im Umkreis (Punkt auf der Achse) bzw. gegnerischer, besetzter
+	// Graben im Umkreis eines Ziels; INDEX_NONE = keiner
+	int32 FindOwnTrenchNear(const FVector& Center, float Radius, const FGameplayTag& Faction, FVector& OutPoint) const;
+	int32 FindEnemyTrenchNear(const FVector& Center, float Radius, const FGameplayTag& Faction, FVector& OutPoint) const;
+	// Speichern und Laden (Abrundung GK): Grabenplaetze und laufende Grabenkaempfe
+	void CaptureTrenchState(TArray<struct FMilSavedTrenchPost>& OutPosts, TArray<struct FMilSavedTrenchAssault>& OutAssaults) const;
+	void RestoreTrenchState(const TArray<struct FMilSavedTrenchPost>& InPosts, const TArray<struct FMilSavedTrenchAssault>& InAssaults);
 	static constexpr float TrenchDefenderFactor = 1.2f;
 	static constexpr float TrenchBlockedFactor = 1.6f;
 	int32 NumTrenchPosts() const { return TrenchPosts.Num(); }
@@ -811,6 +818,8 @@ private:
 	FVector SectionPoint(int32 Line, int32 Section) const;
 	int32 NumSections(int32 Line) const;
 	TMap<FMilUnitId, FTrenchPost> TrenchPosts;
+	// Laden: gespeicherter Index einer Grabenlinie -> neuer Index (RestoreState; RestoreTrenchState uebersetzt damit)
+	TMap<int32, int32> RestoredLineIndex;
 	// GK-M4: besetzbare Bauwerke, die an die Linie gebaut sind (hinein, davor, dahinter), mit ihrer Bogenlaenge
 	void CollectTrenchAttachments(int32 Line, TArray<TPair<int32, float>>& Out) const;
 	// Einen Soldaten auf einen Platz eines Bauwerks schicken (wie StartOccupy, einzeln)

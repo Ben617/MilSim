@@ -55,6 +55,34 @@ struct FMilSavedScenario
 // Hilfsstrukturen). Fuer den Spielstand gibt es deshalb je Art eine reflektierte Entsprechung; jedes Subsystem
 // schreibt sie in CaptureState und baut daraus in RestoreState seinen Zustand samt Darstellung wieder auf.
 
+// Kapitel GK: Grabenplatz eines Soldaten bzw. laufender Grabenkampf (Linie = gespeicherter Index der Grabenlinie)
+USTRUCT()
+struct FMilSavedTrenchPost
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) FMilUnitId Unit;
+	UPROPERTY(SaveGame) int32 Line = -1;
+	UPROPERTY(SaveGame) float S = 0.f;
+	UPROPERTY(SaveGame) uint8 Kind = 0;
+	UPROPERTY(SaveGame) bool bCover = false;
+	UPROPERTY(SaveGame) bool bRear = false;
+	UPROPERTY(SaveGame) bool bArrived = false;
+};
+
+USTRUCT()
+struct FMilSavedTrenchAssault
+{
+	GENERATED_BODY()
+	UPROPERTY(SaveGame) int32 Line = -1;
+	UPROPERTY(SaveGame) TArray<FMilUnitId> Attackers;
+	UPROPERTY(SaveGame) FGameplayTag Faction;
+	UPROPERTY(SaveGame) int32 Section = 0;
+	UPROPERTY(SaveGame) int32 Dir = 0;
+	UPROPERTY(SaveGame) bool bEntered = false;
+	UPROPERTY(SaveGame) int32 Cleared = 0;
+	UPROPERTY(SaveGame) FVector Entry = FVector::ZeroVector;
+};
+
 // Bauwerk und Feldbefestigung (Pioniere)
 USTRUCT()
 struct FMilSavedStructure
@@ -75,6 +103,8 @@ struct FMilSavedStructure
 	UPROPERTY(SaveGame) int32 Tunnel = -1;		// FW-M6: Tunnel des Abschnitts (Gruppe)
 	UPROPERTY(SaveGame) int32 TrenchLine = -1;	// K7-4: Grabenlinie (Gruppe)
 	UPROPERTY(SaveGame) TArray<FVector> TrenchLinePoints;	// K7-4: Zeichnung der Linie (nur beim ersten Stueck)
+	UPROPERTY(SaveGame) TArray<FGameplayTag> TrenchSectionOwners;	// GK-M3: Besitzer je Abschnitt (nur beim ersten Stueck)
+	UPROPERTY(SaveGame) TArray<uint8> TrenchSectionBlocked;
 	UPROPERTY(SaveGame) uint8 AttachVariant = 0;	// K7-5: Einbau-Variante
 	UPROPERTY(SaveGame) int32 CoveredBy = -1;		// K7-5: ueberbautes Grabenstueck: Bauwerk darueber
 	UPROPERTY(SaveGame) float Fire = 0.f;
@@ -287,6 +317,9 @@ public:
 	UPROPERTY(SaveGame) TArray<FMilSavedDepot> Depots;
 	UPROPERTY(SaveGame) TArray<FMilSavedOrder> Orders;
 	UPROPERTY(SaveGame) TArray<FMilSavedShip> Ships;
+	// Kapitel GK: Grabenplaetze und laufende Grabenkaempfe (aeltere Staende: leer)
+	UPROPERTY(SaveGame) TArray<FMilSavedTrenchPost> TrenchPosts;
+	UPROPERTY(SaveGame) TArray<FMilSavedTrenchAssault> TrenchAssaults;
 };
 
 // Kopfdaten eines Spielstands fuer die Liste im Menue (SL-M4): ohne den ganzen Stand zu laden waere das nicht

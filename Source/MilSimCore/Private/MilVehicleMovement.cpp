@@ -24,11 +24,34 @@ namespace MilSim::VehicleMovement
 			const FVector ToTarget = (Target - Transform.Location) * FVector(1.f, 1.f, 0.f);
 			const bool bLast = Motion.NextWaypoint == Motion.Waypoints.Num() - 1;
 			const float DistanceToTarget = static_cast<float>(ToTarget.Size());
-			if (bLast && DistanceToTarget <= ArriveRadius)
+			// Annaeherung an den letzten Wegpunkt beobachten (vorher zuruecksetzen)
+			if (!bLast)
 			{
+				Motion.ClosestToGoal = TNumericLimits<float>::Max();
+				Motion.StallSeconds = 0.f;
+			}
+			else if (DistanceToTarget < Motion.ClosestToGoal - StallProgress)
+			{
+				Motion.ClosestToGoal = DistanceToTarget;
+				Motion.StallSeconds = 0.f;
+			}
+			else if (FMath::Abs(Motion.Speed) > 50.f && DistanceToTarget <= FMath::Max(3.f * Params.TurnRadius, 1500.f))
+			{
+				Motion.StallSeconds += DeltaSeconds;	// nur in Fahrt und nahe am Ziel (Wenden, Warten in der Kolonne, Umwege zaehlen nicht)
+			}
+			const bool bStalled = bLast && Motion.StallSeconds >= StallSeconds;
+			if (bLast && (DistanceToTarget <= ArriveRadius || bStalled))
+			{
+				// erreicht bzw. kommt nicht naeher heran (Ziel im Wendekreis oder hinter einem Hindernis): anhalten
 				Motion.Waypoints.Reset();
 				Motion.NextWaypoint = 0;
-				Result.bArrived = FMath::Abs(Motion.Speed) < 50.f;
+				Motion.ClosestToGoal = TNumericLimits<float>::Max();
+				Motion.StallSeconds = 0.f;
+				Result.bArrived = FMath::Abs(Motion.Speed) < 50.f || bStalled;
+				if (bStalled)
+				{
+					Motion.Speed = 0.f;
+				}
 			}
 			else
 			{

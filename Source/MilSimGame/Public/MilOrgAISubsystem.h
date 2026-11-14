@@ -55,6 +55,8 @@ private:
 	// sehen den Anspruch im naechsten Takt und halten dasselbe Ziel nieder statt es zweimal anzugreifen.
 	struct FAttackClaim { FGameplayTag Faction; FVector Target = FVector::ZeroVector; };
 	TMap<FMilOrgId, FAttackClaim> AttackClaims;
+	// Abrundung GK: naechster Zeitpunkt (Weltzeit), zu dem der Verband Graeben besetzt bzw. stuermt
+	TMap<FMilOrgId, double> TrenchActionAt;
 	TMap<FMilOrgId, FCommandMemory> CommandMemories;
 	int32 CommandDecisions = 0;
 

@@ -168,7 +168,14 @@ KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default` (KA-M7) und di
 Spieltest nach K7: Gräben als Bauwerk mit eigenem Grabenkampf und Stellungsmöglichkeiten, Einbau an jeder Stelle
 der Linie, offene Kampfstände, Tunnel; sämtliche Feuerunterstützung in einem eigenen Panel. Konzept und
 Entscheidungen: `docs/CONCEPT_TRENCHWARFARE.md`. Reihenfolge **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**;
-FU-M1 umgesetzt (2026-11-14).
+FU-M1 umgesetzt (2026-11-14), GK-M1 bis GK-M5 umgesetzt (2026-11-14). Abrundung (Benutzer 2026-11-14): Graeben
+vollstaendig speichern, KI nutzt Graeben (besetzen, stuermen, abriegeln), Fahrzeugabzeichen auf der Oberflaeche.
+
+## Vorgemerkt (Benutzer 2026-11-14): Oberflaeche ueberarbeiten - nach Kapitel GK und Block TO Ton
+
+- Karteneditor-Menue und die uebrigen Menues umbauen
+- Oberflaeche im Gefecht nochmals anpassen
+Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**.
 
 ## Phase 7 – Große Sandbox
 

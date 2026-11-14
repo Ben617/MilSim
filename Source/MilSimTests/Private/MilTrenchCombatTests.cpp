@@ -4,6 +4,9 @@
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
 #include "MilCommandSubsystem.h"
+#include "MilOrgTemplate.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilSaveGame.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilGameplayTags.h"
 #include "MilSimulationSubsystem.h"
@@ -436,6 +439,100 @@ bool FMilTrenchFrontTunnelTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Enden an zwei verschiedenen Graeben"), Sc.Engineering->IsTrenchLinePiece(State.EndA) && Sc.Engineering->IsTrenchLinePiece(State.EndB)
 				&& Sc.Engineering->GetStructures()[State.EndA].TrenchLine != Sc.Engineering->GetStructures()[State.EndB].TrenchLine);
 		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// Abrundung GK (Benutzer 2026-11-14): Graeben vollstaendig speichern (Grabenplaetze mit Art/Deckung/Front, Besitz der
+// Abschnitte) und die KI nutzt eigene Graeben - ein roter Trupp ohne Feindkontakt besetzt den Graben neben sich.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchSaveAITest, "MilSim.Game.Integration.TrenchSaveAI",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchSaveAITest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		using namespace MilTrenchCombatTest;
+		FTrenchScene Sc;
+		if (!Sc.Init())
+		{
+			return false;
+		}
+		const UMilStructureDefinition* Shallow = Sc.Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.TrenchShallow"), false));
+		UMilOrganizationSubsystem* Orgs = Sc.World->GetSubsystem<UMilOrganizationSubsystem>();
+		const UMilOrgTemplate* Fireteam = LoadObject<UMilOrgTemplate>(nullptr, TEXT("/Game/MilSim/Data/Organizations/DA_Org_Fireteam.DA_Org_Fireteam"));
+		if (!TestTrue(TEXT("Graben, Gliederung, Vorlage"), Shallow && Orgs && Fireteam))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		const FVector2D Candidates[] = { { 6000.f, 14000.f }, { -6000.f, 14000.f }, { 14000.f, 6000.f }, { -14000.f, -6000.f } };
+		const FVector2D C = FindDry(*Sc.Description, Candidates, 2500.f);
+
+		// 1) Speichern und Laden: blauer Graben, Trupp auf Plaetzen (einer in Deckung, einer umgekehrt), ein Abschnitt rot
+		const int32 Line = Sc.Trench(*Shallow, FVector(C, 0.f) - FVector(0.f, 1200.f, 0.f), 17, Blue);
+		const float Mid = Sc.Engineering->GetTrenchLines()[Line].Line->Length() * 0.5f;
+		TArray<FMilUnitId> Squad;
+		for (int32 k = 0; k < 3; ++k)
+		{
+			Squad.Add(Sc.Spawn(TEXT("DA_Unit_Rifleman"), Blue, Sc.At(Line, Mid - 150.f + k * 150.f, -500.f)));
+		}
+		Sc.Engineering->StartOccupy(Squad, Sc.At(Line, Mid, 0.f), Blue);
+		for (int32 Step = 0; Step < 1600 && Sc.Engineering->CountTrenchOccupants(Line) < 3; ++Step)
+		{
+			Sc.Simulation->RunStepsImmediately(1);
+		}
+		Sc.Engineering->SetTrenchCover({ Squad[0] }, true);
+		Sc.Engineering->ReverseTrenchFront({ Squad[1] });
+		TArray<FMilSavedStructure> Saved;
+		TArray<FMilSavedMinefield> Fields;
+		TArray<FMilSavedIED> IEDs;
+		TArray<FMilSavedTrenchPost> Posts;
+		TArray<FMilSavedTrenchAssault> Assaults;
+		Sc.Engineering->CaptureState(Saved, Fields, IEDs);
+		Sc.Engineering->CaptureTrenchState(Posts, Assaults);
+		TestEqual(TEXT("drei Grabenplaetze gespeichert"), Posts.Num(), 3);
+		Sc.Engineering->RestoreState(Saved, Fields, IEDs);
+		Sc.Engineering->RestoreTrenchState(Posts, Assaults);
+		TestEqual(TEXT("geladen: drei Grabenplaetze"), Sc.Engineering->NumTrenchPosts(), 3);
+		EMilTrenchPost Kind = EMilTrenchPost::FireStep;
+		bool bCover = false, bRear = false;
+		TestTrue(TEXT("geladen: in Deckung"), Sc.Engineering->GetTrenchPostState(Squad[0], Kind, bCover, bRear) && bCover);
+		TestTrue(TEXT("geladen: Front umgekehrt"), Sc.Engineering->GetTrenchPostState(Squad[1], Kind, bCover, bRear) && bRear);
+		int32 NewLine = INDEX_NONE;
+		for (int32 l = 0; l < Sc.Engineering->GetTrenchLines().Num(); ++l)
+		{
+			if (Sc.Engineering->GetTrenchLines()[l].Line->Project(Sc.At(Line, Mid, 0.f)) > 0.f
+				&& FVector::Dist2D(Sc.At(l, Sc.Engineering->GetTrenchLines()[l].Line->Project(Sc.At(Line, Mid, 0.f)), 0.f), Sc.At(Line, Mid, 0.f)) < 10.f)
+			{
+				NewLine = l;
+			}
+		}
+		TestTrue(TEXT("geladen: Abschnitte gehoeren weiter Blau"), NewLine != INDEX_NONE && Sc.Engineering->GetTrenchSectionOwner(NewLine, Mid) == Blue);
+
+		// 2) KI: roter Feuertrupp ohne Feindkontakt neben einem roten Graben besetzt ihn
+		const int32 RedLine = Sc.Trench(*Shallow, FVector(C, 0.f) + FVector(0.f, 1500.f, 0.f), 17, Red);
+		const float RedMid = Sc.Engineering->GetTrenchLines()[RedLine].Line->Length() * 0.5f;
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Fireteam, Red, FTransform(FRotator::ZeroRotator, Sc.At(RedLine, RedMid, -1500.f)), 250.f);
+		TestTrue(TEXT("roter Feuertrupp"), Team.IsValid());
+		MilTest::SetAIEnabled(true);
+		for (int32 Step = 0; Step < 2400 && Sc.Engineering->CountTrenchOccupants(RedLine, false) == 0; ++Step)
+		{
+			Sc.Simulation->RunStepsImmediately(1);
+		}
+		MilTest::SetAIEnabled(false);
+		TestTrue(FString::Printf(TEXT("KI besetzt den eigenen Graben (%d)"), Sc.Engineering->CountTrenchOccupants(RedLine, false)),
+			Sc.Engineering->CountTrenchOccupants(RedLine, false) > 0);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -60,6 +60,10 @@ struct FMilVehicleMotion
 	int32 RefinedUpTo = INDEX_NONE;
 	// Sekunden, die das Fahrzeug auf einem Grobweg vor Wasser oder Hang steht (danach gibt es den Weg auf)
 	float BlockedSeconds = 0.f;
+	// Spieltest 2026-11-14: kein Kreisen um ein unerreichbares Ziel - naechster Abstand zum letzten Wegpunkt und Zeit
+	// ohne Annaeherung (MilSim::VehicleMovement::StallSeconds)
+	float ClosestToGoal = TNumericLimits<float>::Max();
+	float StallSeconds = 0.f;
 	FVector TargetLocation = FVector::ZeroVector;
 	float Altitude = 0.f;		// Luftfahrzeuge: Hoehe ueber Grund (P5-M7)
 	bool bAirborne = false;

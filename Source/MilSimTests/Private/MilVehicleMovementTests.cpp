@@ -111,4 +111,44 @@ bool FMilVehicleKinematicsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// Spieltest 2026-11-14: Ein Rad-Fahrzeug, dessen Ziel im eigenen Wendekreis liegt, kreiste endlos darum. Jetzt haelt es
+// an, sobald es dem letzten Wegpunkt einige Sekunden nicht naeher kommt; ein erreichbares Ziel faehrt es weiter an.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilVehicleNoCirclingTest, "MilSim.Core.Vehicle.NoCircling",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilVehicleNoCirclingTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::VehicleMovement;
+	FMilVehicleMovementParams Params;
+	Params.Acceleration = 300.f;
+	Params.Deceleration = 700.f;
+	Params.TurnRadius = 750.f;
+	const float Dt = 1.f / 64.f;
+	FMilVehicleTransform T;
+	FMilVehicleMotion M;
+	M.Waypoints = { FVector(0.f, 400.f, 0.f) };	// 4 m links, mitten im Wendekreis (7,5 m)
+	M.DesiredSpeed = 800.f;
+	int32 Steps = 0;
+	bool bArrived = false;
+	for (; Steps < 64 * 60 && !bArrived; ++Steps)
+	{
+		bArrived = Step(T, M, Params, 1.f, true, Dt).bArrived;
+	}
+	TestTrue(FString::Printf(TEXT("haelt an statt zu kreisen (%.1f s)"), Steps * Dt), bArrived && Steps * Dt < 30.f);
+	TestTrue(TEXT("steht"), FMath::Abs(M.Speed) < 1.f && M.Waypoints.IsEmpty());
+	// erreichbares Ziel: wird wie bisher angefahren (keine vorzeitige Ankunft)
+	FMilVehicleTransform T2;
+	FMilVehicleMotion M2;
+	M2.Waypoints = { FVector(6000.f, 3000.f, 0.f) };
+	M2.DesiredSpeed = 800.f;
+	bArrived = false;
+	for (int32 i = 0; i < 64 * 60 && !bArrived; ++i)
+	{
+		bArrived = Step(T2, M2, Params, 1.f, true, Dt).bArrived || (M2.Waypoints.IsEmpty() && M2.Speed < 1.f);
+	}
+	TestTrue(FString::Printf(TEXT("erreichbares Ziel erreicht (%.0f cm)"), FVector::Dist2D(T2.Location, FVector(6000.f, 3000.f, 0.f))),
+		bArrived && FVector::Dist2D(T2.Location, FVector(6000.f, 3000.f, 0.f)) < ArriveRadius + 150.f);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

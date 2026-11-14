@@ -40,4 +40,8 @@ namespace MilSim::VehicleMovement
 	// Abstand, ab dem ein Wegpunkt als erreicht gilt, und Ankunftsradius am Ziel
 	constexpr float WaypointRadius = 300.f;
 	constexpr float ArriveRadius = 150.f;
+	// Spieltest 2026-11-14: Fahrzeuge, die ihr Ziel nicht erreichen (im Wendekreis, Hindernis), kreisten endlos darum.
+	// Kommt ein Fahrzeug dem letzten Wegpunkt so lange nicht um StallProgress naeher, haelt es an und gilt als angekommen.
+	constexpr float StallSeconds = 4.f;
+	constexpr float StallProgress = 50.f;
 }

@@ -193,3 +193,30 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
 | Tunnel funktionieren nicht | Ein Klick setzte ein einzelnes Tunnelstück ohne Enden; bei zwei nahen Gräben rasteten beide Enden an derselben Linie ein; Ziele nur bis 4,5/6 m | Tunnel nur als Zug (Hinweis beim Klick); Einrasten am **nächsten** Ziel (Graben bis 6 m von der Grubenwand, Bauwerk bis 8 m vom Grundriss), das zweite Ende **schließt das Ziel des ersten aus**; Planen, Bauen und Anmelden nutzen dieselben Ziele; Test `TrenchFrontTunnel` (Tunnel zwischen zwei Gräben 6 m auseinander) |
 | Depot hat viel zu wenig Beton | `EditorDepotStock` 300 Einheiten (Betonbunker braucht 40) | 3000 Einheiten (PLATZHALTER); der Pionier-Lkw trägt weiter 15 (2500 kg Zuladung) |
 
+**Spieltest danach (2026-11-14), weitere Korrekturen:**
+
+| Befund | Ursache | Korrektur |
+|---|---|---|
+| Farbfehler (eingebaute Kampfstände weiß) | Beim erneuten Einlesen blieb bei 88 Bauwerksmodellen „Eckpunktfarben ignorieren" stehen - mit neuer Geometrie kamen sie ohne Farbe an | `import_structure_models.py` legt solche Modelle neu an (Ausnahme `SM_Structure_TankTrap`, steht in `L_Land_Test`) |
+| Übergang Bunker - Graben | „dahinter zur Front" mit geknicktem Verbindungsgraben passt bei großen Bauwerken nicht | nur noch für Kampfstände (Grundriss bis 2 x 2 m halbe Ausdehnung); Bunker dahinter wieder mit Eingang zum Graben |
+| Übergang Tunnel - Graben | Das Tunnelende lag auf der Grabenachse - das erste Stück lag im Graben | Gang beginnt an der Grabenwand (Grube + 30 cm); das Mundloch zum Hineingehen bleibt im Graben |
+| Fahrzeuge kreisen um ein unerreichbares Ziel | mit Mindesttempo 1 m/s und Wenderadius erreicht ein Rad-Fahrzeug ein Ziel im eigenen Wendekreis nie | `FMilVehicleMotion::ClosestToGoal/StallSeconds`: nahe am Ziel (3 Wenderadien, mind. 15 m) und 4 s ohne Annäherung in Fahrt - anhalten, angekommen; Test `MilSim.Core.Vehicle.NoCircling` |
+| Platte über den Fahrzeugen | Platzhalter des Fraktionszeichens auf Turmdrehpunkt- bzw. Dachhöhe | ersetzt durch ein Decal von oben aufs Heck (`M_MilFactionMarker`, `create_vehicle_marker.py`): Quadrat in Fraktionsfarbe mit dunklem Rand, liegt auf der Oberfläche |
+
+**Abrundung GK (2026-11-14):**
+
+- **Speichern und Laden:** Grabenplätze (Art, Deckung, Front umgekehrt, angekommen), laufende Grabenkämpfe
+  (`FMilSavedTrenchPost`, `FMilSavedTrenchAssault` im Spielstand) und der Besitz der Abschnitte (beim ersten Stück
+  der Linie). Beim Laden bekommen die Linien neue Nummern - `RestoredLineIndex` übersetzt. Dabei gefunden: frei
+  gezeichnete Linien (nur Eck- und Endstücke) wurden beim Laden **gar nicht** wieder angemeldet; jetzt wird die
+  Grabenart über das Eckstück gefunden.
+- **KI nutzt Gräben** (`UMilOrgAISubsystem`): Verbände, die halten bzw. im Gefecht stehen (Hold, Engage, Delay,
+  Observe, Suppress), zu Fuß sind und noch keinen Grabenplatz haben, besetzen einen eigenen Graben mit freien
+  Plätzen im Umkreis (`TrenchOccupyRange` 100 m); angreifende Verbände stürmen einen vom Gegner besetzten Graben am
+  Ziel (`TrenchAssaultRange` 80 m, `FindEnemyTrenchNear`). Abriegeln tat die KI schon (GK-M3). Pausen 30 bzw. 60 s.
+- **Fahrzeugabzeichen** auf der Oberfläche (siehe oben).
+- **Test** `MilSim.Game.Integration.TrenchSaveAI` (Speichern/Laden mit Deckung und umgekehrter Front, Besitz;
+  roter Feuertrupp ohne Kontakt besetzt den Graben neben sich).
+- **Grenzen:** Gebäudebesetzer werden weiterhin nicht gespeichert (älter, nicht Teil von GK); das Stürmen durch die
+  KI ist nur über die Abfrage abgedeckt, nicht durch einen eigenen Test.
+

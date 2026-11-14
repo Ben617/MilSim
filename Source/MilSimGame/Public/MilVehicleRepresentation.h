@@ -68,6 +68,7 @@ private:
 	void SetLookScalar(FName Name, float Value);
 	void SetLookVector(FName Name, const FLinearColor& Value);
 
+	UPROPERTY(Transient) TObjectPtr<class UDecalComponent> FactionDecal;	// Erkennungszeichen (Spieltest 2026-11-14)
 	// Materialien von Turm und Rohr (die Wanne fuehrt ihre Gruppen im Platzhalterkoerper)
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> PartMaterials;
 	bool bLookMaterial = false;
@@ -87,7 +88,6 @@ private:
 	// FM-3: Wanne des echten Modells (die Stationsteile stehen in Turrets, Barrels bleibt leer)
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelHull;
 	// FM-3: PLATZHALTER-Erkennungszeichen in Fraktionsfarbe auf dem Dach (das Modell selbst traegt keine Fraktion)
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FactionMarker;
 	// FM-5: Rotor (Hubschrauber), dreht um die Hochachse
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ModelRotor;
 	float RotorAngle = 0.f;

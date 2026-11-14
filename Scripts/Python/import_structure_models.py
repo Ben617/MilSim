@@ -69,12 +69,16 @@ def ensure_material(name):
 def import_mesh(name):
     # Ein vorhandenes Asset liest mit seinen gespeicherten Einstellungen neu ein; stand dort "Eckpunktfarben ignorieren",
     # kam ein Modell mit neuer Geometrie weiss an (FW-M3, Holzbunker). Darum vorher auf Ersetzen stellen.
+    # Spieltest 2026-11-14: Das Umstellen genuegte nicht - beim Ersetzen blieb IGNORE stehen (eingebaute Kampfstaende weiss).
+    # Ein so eingestelltes, erzeugtes Modell wird darum geloescht und neu angelegt (der Katalog wird unten neu gesetzt).
     existing = "{}/{}".format(DEST, name)
     if eal.does_asset_exist(existing):
         old = eal.load_asset(existing)
         data_old = old.get_editor_property("asset_import_data") if old else None
-        if isinstance(data_old, unreal.FbxStaticMeshImportData):
-            data_old.set_editor_property("vertex_color_import_option", unreal.VertexColorImportOption.REPLACE)
+        # SM_Structure_TankTrap steht direkt in L_Land_Test - nicht loeschen (der Verweis ginge verloren)
+        if isinstance(data_old, unreal.FbxStaticMeshImportData) and name != "SM_Structure_TankTrap" and                 data_old.get_editor_property("vertex_color_import_option") != unreal.VertexColorImportOption.REPLACE:
+            log("Eckpunktfarben waren ausgeschaltet - neu angelegt: " + name)
+            eal.delete_asset(existing)
     options = unreal.FbxImportUI()
     options.set_editor_property("import_mesh", True)
     options.set_editor_property("import_materials", False)

@@ -1,4 +1,5 @@
-﻿#include "MilOrgAISubsystem.h"
+﻿#include "MilEngineeringSubsystem.h"
+#include "MilOrgAISubsystem.h"
 #include "NavigationSystem.h"
 #include "MilTacticalProfile.h"
 #include "MilControlMeasureSubsystem.h"
@@ -659,6 +660,38 @@ void UMilOrgAISubsystem::DecideFor(FMilOrgId Org, FMilOrgAIMemory& Memory, float
 	{
 		// Auftrag (Angriff, Halten, Bewegen); Verbaende mit Doktrin werden dabei als Befehlskette zerlegt
 		Submit(Actions.OrderType, Actions.OrderParameter, Actions.OrderTarget);
+	}
+	// Abrundung GK (Benutzer 2026-11-14): Graeben nutzen. Wer haelt bzw. im Gefecht steht, besetzt einen eigenen Graben in
+	// der Naehe mit freien Plaetzen; wer angreift, stuermt einen vom Gegner besetzten Graben am Ziel (Grabenkampf). Nur zu
+	// Fuss, nur wenn in diesem Takt kein anderer Auftrag ergeht; danach eine Pause, damit nichts hin und her springt.
+	if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		Engineering && !Actions.bOrder && !Actions.bMove && Perception.MountedUnits == 0 && Perception.BoardingUnits == 0 && !Active.IsEmpty())
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		double& Next = TrenchActionAt.FindOrAdd(Org);
+		if (Now >= Next)
+		{
+			Next = Now + 5.0;
+			FVector Point;
+			const bool bHolding = Memory.State == EMilOrgAIState::Hold || Memory.State == EMilOrgAIState::Engage
+				|| Memory.State == EMilOrgAIState::Delay || Memory.State == EMilOrgAIState::Observe || Memory.State == EMilOrgAIState::Suppress;
+			const bool bPosted = Active.ContainsByPredicate([Engineering](FMilUnitId U) { return Engineering->HasTrenchPost(U); });
+			if (Memory.State == EMilOrgAIState::Attack && Perception.bContact
+				&& FVector::Dist2D(Perception.OwnCentroid, Perception.EnemyCentroid) <= Params.TrenchAssaultRange
+				&& Engineering->FindEnemyTrenchNear(Perception.EnemyCentroid, 2500.f, Node->Faction, Point) != INDEX_NONE)
+			{
+				Submit(MilSimTags::Command_Occupy, FGameplayTag(), Point);	// gegnerischer Graben: Grabenkampf
+				Next = Now + 60.0;
+				UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': stuermt den Graben bei %s"), *Org.ToString(), *Node->Name, *Point.ToCompactString());
+			}
+			else if (bHolding && !bPosted && !Perception.bMoving
+				&& Engineering->FindOwnTrenchNear(Perception.OwnCentroid, Params.TrenchOccupyRange, Node->Faction, Point) != INDEX_NONE)
+			{
+				Submit(MilSimTags::Command_Occupy, FGameplayTag(), Point);	// eigener Graben: besetzen
+				Next = Now + 30.0;
+				UE_LOG(LogMilSimOrg, Log, TEXT("KI %s '%s': besetzt den Graben bei %s"), *Org.ToString(), *Node->Name, *Point.ToCompactString());
+			}
+		}
 	}
 	// Steilfeuer (E-M10): Feueranforderung auf erkannte Gegner auf Distanz (Moerser/Geschuetz der Fraktion uebernimmt, falls erreichbar)
 	FVector FireTarget;

@@ -1,5 +1,6 @@
 #include "MilVehicleRepresentation.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DecalComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -284,24 +285,32 @@ void AMilVehicleRepresentationActor::BuildModel(const FMilVehicleModel& Entry, U
 		}
 		bOwnPaint = true;
 	}
-	// PLATZHALTER: Erkennungszeichen in Fraktionsfarbe (flache Platte auf dem Heckdach). Ohne Zeichen waeren Freund und
-	// Feind mit echtem Modell nicht zu unterscheiden; ein richtiges Abzeichen (Decal, taktisches Zeichen) folgt.
-	UStaticMesh* Plate = Visual ? Visual->GetPlaceholderMesh(EMilPlaceholderShape::Cube) : nullptr;
-	if (Plate && BodyMaterial)
+	// Spieltest 2026-11-14: Erkennungszeichen in Fraktionsfarbe als Decal, von oben auf das Heck projiziert - es liegt auf der
+	// Oberflaeche des Modells (vorher schwebte eine flache Platte in Turmdrehpunkt- bzw. Dachhoehe ueber dem Aufbau).
+	// Der Projektionsquader reicht nur ueber das obere Drittel, damit weder Boden noch Raeder etwas abbekommen.
+	if (UMaterialInterface* Marker = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilFactionMarker.M_MilFactionMarker")))
 	{
 		const FBox Bounds = HullMesh->GetBoundingBox();
-		const UStaticMeshSocket* Pivot = HullMesh->FindSocket(FMilVehicleModel::TurretSocket(0));
-		const float Roof = Pivot ? Pivot->RelativeLocation.Z : Bounds.Max.Z;
-		FactionMarker = NewObject<UStaticMeshComponent>(this, TEXT("FactionMarker"));
-		FactionMarker->SetStaticMesh(Plate);
-		FactionMarker->SetupAttachment(GetRootComponent());
-		FactionMarker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		FactionMarker->SetCanEverAffectNavigation(false);
-		FactionMarker->SetCastShadow(false);
-		FactionMarker->SetRelativeScale3D(FVector(0.7f, 0.7f, 0.03f));
-		FactionMarker->SetRelativeLocation(FVector(Bounds.Min.X * 0.55f, 0.f, Roof + 2.f + Entry.ZOffset));
-		FactionMarker->RegisterComponent();
-		FactionMarker->SetMaterial(0, BodyMaterial);
+		const float Height = static_cast<float>(Bounds.Max.Z - Bounds.Min.Z);
+		const float Depth = FMath::Max(Height * 0.35f, 40.f);
+		const float Size = FMath::Clamp(static_cast<float>(Bounds.Max.Y - Bounds.Min.Y) * 0.22f, 25.f, 45.f);
+		FactionDecal = NewObject<UDecalComponent>(this, TEXT("FactionDecal"));
+		FactionDecal->SetupAttachment(GetRootComponent());
+		FactionDecal->DecalSize = FVector(Depth * 0.5f, Size, Size);
+		// Decal projiziert entlang seiner X-Achse: nach unten drehen
+		FactionDecal->SetRelativeRotation(FRotator(-90.f, 0.f, 0.f));
+		FactionDecal->SetRelativeLocation(FVector(Bounds.Min.X * 0.55f, 0.f, Bounds.Max.Z - Depth * 0.5f + Entry.ZOffset));
+		FLinearColor FactionColor = FLinearColor::Blue;
+		if (BodyMaterial)
+		{
+			BodyMaterial->GetVectorParameterValue(TEXT("Color"), FactionColor);
+		}
+		if (UMaterialInstanceDynamic* MarkerMaterial = UMaterialInstanceDynamic::Create(Marker, this))
+		{
+			MarkerMaterial->SetVectorParameterValue(TEXT("Color"), FactionColor);
+			FactionDecal->SetDecalMaterial(MarkerMaterial);
+		}
+		FactionDecal->RegisterComponent();
 	}
 }
 
