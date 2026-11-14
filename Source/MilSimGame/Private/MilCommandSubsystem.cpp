@@ -320,6 +320,27 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			ReportImpossible(Pending.Request, RejectReasonText(Reason));
 			continue;
 		}
+		// FW-M6: Bewegen und Besetzen - wer nah am Mundloch eines Tunnels steht, dessen anderes Ende am Ziel liegt, geht
+		// hindurch (verdeckt); die uebrigen wie bisher
+		if (Pending.Request.CommandType == MilSimTags::Command_Move || Pending.Request.CommandType == MilSimTags::Command_MoveFast
+			|| Pending.Request.CommandType == MilSimTags::Command_MoveSlow || Pending.Request.CommandType == MilSimTags::Command_Occupy)
+		{
+			if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>(); Engineering && !Engineering->GetTunnels().IsEmpty())
+			{
+				TArray<FMilUnitId> Sent;
+				Engineering->StartTunnelTransit(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction,
+					Pending.Request.CommandType == MilSimTags::Command_Occupy, &Sent);
+				if (!Sent.IsEmpty())
+				{
+					Units.RemoveAll([&Sent](FMilUnitId Unit) { return Sent.Contains(Unit); });
+					UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %d Soldaten durch den Tunnel"), *Pending.Id.ToString(), Sent.Num());
+					if (Units.IsEmpty())
+					{
+						continue;
+					}
+				}
+			}
+		}
 		// Gebaeude (H-M2): Bewegungsauftraege holen Besetzer am Eingang heraus; Feuer, Haltung, Halten u. a. nicht
 		{
 			const FGameplayTag& Type = Pending.Request.CommandType;

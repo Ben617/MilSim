@@ -58,3 +58,6 @@ DA_Structure_FightPosMGWood_Cut,1.50,1.60,1.10,Kapitel FW (FW-M5): Schnittansich
 DA_Structure_FightPosMGConcrete_Cut,1.50,1.60,1.10,Kapitel FW (FW-M5): Schnittansicht ohne Decke
 DA_Structure_FightPosATWood_Cut,1.70,1.90,1.20,Kapitel FW (FW-M5): Schnittansicht ohne Decke
 DA_Structure_FightPosATConcrete_Cut,1.70,1.90,1.20,Kapitel FW (FW-M5): Schnittansicht ohne Decke
+DA_Structure_Tunnel,0.80,1.50,0.10,Kapitel FW (FW-M6): Tunnelabschnitt - Spur an der Oberflaeche
+DA_Structure_Tunnel_Cut,0.80,1.50,0.10,Kapitel FW (FW-M6): Tunnel in der Schnittansicht
+DA_Structure_Tunnel_Destroyed,0.80,1.50,0.10,Kapitel FW (FW-M6): eingestuerzter Tunnel (Erdfall)

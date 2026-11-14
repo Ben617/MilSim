@@ -159,6 +159,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
 	float EntranceTrenchLength = 0.f;
 
+	// FW-M6: Tunnelabschnitt (unterirdischer Gang, nach Zeichnung zwischen zwei eingegrabenen Bauwerken bzw. Graeben).
+	// Das Gelaende wird nicht ausgeschnitten (ausser in der Schnittansicht); an der Oberflaeche liegt nur eine Spur.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	bool bTunnel = false;
+
+	// FW-M6: Sohle des Tunnels unter dem Gelaende (Darstellung der Durchgehenden in der Schnittansicht)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
+	float TunnelDepth = 0.f;
+
+	// FW-M6: unterirdisch - Sprengwirkungen darunter schaden nicht, und nur Treffer nahe dem Grundriss zaehlen
+	// (0 = jede Wirkung im Radius wie bisher). Ein schwerer Treffer laesst den Abschnitt einstuerzen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0"))
+	float MinBlastDamage = 0.f;
+
 	// Kapitel FW (FW-M1): eingegraben - so tief liegt die Sohle unter dem Gelaende (0 = aufgesetzt). Das Gelaende wird
 	// ueber dem Grundriss ausgeschnitten (Grabmaske), das Modell bringt Waende, Sohle und Brustwehr mit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))

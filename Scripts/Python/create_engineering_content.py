@@ -145,6 +145,10 @@ STRUCTURES = [
      [], (0.25, 0.35, 0.45, 0.75), 0.8, 200, 50, 0, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchConnectorDeep", "MilSim.Structure.TrenchConnectorDeep", "Verbindungsgraben tief", (180, 50), 50,
      [], (0.12, 0.22, 0.3, 0.65), 0.75, 250, 110, 0, ["MilSim.Ability.Fortify"]),
+    # FW-M6: Tunnelabschnitt (3 m, 2 m unter Gelaende, abgestuetzt) - nach Zeichnung zwischen zwei eingegrabenen Bauwerken
+    # bzw. Graeben; kein Schutz noetig (Durchgehende sind verdeckt), Einsturz nur durch schwere Treffer (TUNNEL)
+    ("DA_Structure_Tunnel", "MilSim.Structure.Tunnel", "Tunnel (Abschnitt 3 m)", (80, 150), 10,
+     [], (1.0, 1.0, 1.0, 1.0), 1.0, 400, 1500, 6, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchShallow", "MilSim.Structure.TrenchShallow", "Schuetzengraben flach (0,9 m)", (160, 150), 40,
      [slot(30, 0)], (0.25, 0.35, 0.45, 0.75), 0.8, 300, 150, 0, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_TrenchDeep", "MilSim.Structure.TrenchDeep", "Schuetzengraben tief (1,8 m)", (180, 150), 50,
@@ -169,6 +173,7 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_TrenchDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchCornerShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchCornerDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
+    "DA_Structure_Tunnel": ((0.0, 0.0, 1.0, 1.0), 0.0),     # FW-M6: Verschuetten regelt der Tunnel selbst
     "DA_Structure_TrenchEndShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchEndDeep": ((0.0, 0.01, 0.1, 3.0), 0.0),
     "DA_Structure_TrenchConnectorShallow": ((0.0, 0.01, 0.1, 3.0), 0.0),
@@ -291,6 +296,12 @@ FIELDWORKS = {
     "DA_Structure_Dugout": (180, (150, 210), 0, None),
 }
 
+# FW-M6: Tunnel - Abschnittslaenge (cm), Sohle unter Gelaende (cm), kleinste Sprengwirkung, die ihn trifft (Granatwerfer
+# 110 nicht, Artillerie ab 150, Sprengladung 150, Bomben ja), Grube fuer die Schnittansicht (halbe X/Y, cm)
+TUNNEL = {
+    "DA_Structure_Tunnel": (300, 200, 140, (60, 155)),
+}
+
 # FW-M5: Eingangsgraben frei gebauter, eingegrabener Bauwerke (Stueck, Stirnwand, Laenge cm)
 ENTRANCE_TRENCH = {
     "DA_Structure_Bunker": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
@@ -327,6 +338,13 @@ def main():
         end, connector = TRENCH_PARTS.get(name, (None, None))
         asset.set_editor_property("line_end", eal.load_asset(FOLDER + "/" + end) if end else None)
         asset.set_editor_property("line_connector", eal.load_asset(FOLDER + "/" + connector) if connector else None)
+        if name in TUNNEL:
+            piece_len, depth, min_blast, pit = TUNNEL[name]
+            asset.set_editor_property("line_segment_length", float(piece_len))
+            asset.set_editor_property("dig_half_extent", unreal.Vector2D(pit[0], pit[1]))
+        asset.set_editor_property("tunnel", name in TUNNEL)
+        asset.set_editor_property("tunnel_depth", float(TUNNEL[name][1]) if name in TUNNEL else 0.0)
+        asset.set_editor_property("min_blast_damage", float(TUNNEL[name][2]) if name in TUNNEL else 0.0)
         piece, end_wall, length = ENTRANCE_TRENCH.get(name, (None, None, 0))
         asset.set_editor_property("entrance_trench", eal.load_asset(FOLDER + "/" + piece) if piece else None)
         asset.set_editor_property("entrance_trench_end", eal.load_asset(FOLDER + "/" + end_wall) if end_wall else None)

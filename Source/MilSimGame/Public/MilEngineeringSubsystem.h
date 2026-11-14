@@ -30,6 +30,8 @@ struct FMilStructureState
 	uint8 TrenchVariant = 0;
 	// FW-M5: Schnittansicht aktiv (Decke abgenommen, nur Darstellung - nicht gespeichert): Insassen werden gezeigt
 	bool bCutaway = false;
+	// FW-M6: Tunnel, zu dem der Abschnitt gehoert (Index in GetTunnels, INDEX_NONE = keiner)
+	int32 Tunnel = INDEX_NONE;
 	TArray<FVector> Breaches;		// H-M3: zusaetzliche Eingaenge durch Sprengung (Weltkoordinaten am Boden)
 	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
 	uint8 DamageStage = 0;
@@ -42,6 +44,21 @@ struct FMilStructureState
 	TArray<float> RoomSmoke;
 	int32 GetStandingFloors() const { return StandingFloors >= 0 ? StandingFloors : (Definition ? Definition->Floors : 0); }
 	bool IsRubble() const { return bDestroyed && Definition && Definition->Floors > 0; }
+};
+
+// FW-M6: Tunnel - Abschnitte in Reihenfolge, Weg von Mundloch A ueber die Abschnittsmitten zu Mundloch B, die
+// eingegrabenen Bauwerke bzw. Graeben an beiden Enden. Offen, wenn alle Abschnitte fertig und keiner eingestuerzt ist.
+struct FMilTunnelState
+{
+	TArray<int32> Sections;
+	TArray<FVector> Path;		// Mundloch A, Abschnittsmitten, Mundloch B
+	TArray<float> Arc;			// Bogenlaenge je Wegpunkt
+	int32 EndA = INDEX_NONE;
+	int32 EndB = INDEX_NONE;
+	FGameplayTag Faction;
+	bool bCollapsed = false;
+	float Length() const { return Arc.IsEmpty() ? 0.f : Arc.Last(); }
+	FVector At(float Distance) const;
 };
 
 // Panzerminenfeld (ENG-M5): Flaeche mit Dichte; bekannt fuer den Leger, fuer andere nach Ausloesung bzw. Aufklaerung
@@ -190,6 +207,26 @@ public:
 	float GetFloorDropAt(const FVector& Location) const;
 	// Dasselbe fuer einen Soldaten; billig fuer alle, die in keinem eingegrabenen Bauwerk stehen (Darstellung je Bild)
 	float GetFloorDropOfUnit(int32 UnitIndex, const FVector& Location) const;
+	// FW-M6: Tunnel. Bau als Linie (StartBuildLine/PlaceFinishedLine mit einer Tunneldefinition); beide Enden muessen in
+	// einem eingegrabenen Bauwerk bzw. Graben liegen. Durchgang: Soldaten in der Naehe des einen Mundlochs, deren Ziel
+	// (Bewegen oder Besetzen) am anderen Ende liegt, gehen durch den Tunnel - unsichtbar und nicht beschiessbar, mit
+	// TunnelWalkSpeed - und setzen am anderen Ende ihren Auftrag fort. Ein schwerer Treffer (MinBlastDamage) laesst einen
+	// Abschnitt einstuerzen: wer dort ist, wird verschuettet, die uebrigen kehren um bzw. gehen weiter.
+	TConstArrayView<FMilTunnelState> GetTunnels() const { return Tunnels; }
+	bool IsTunnelOpen(int32 Tunnel) const;
+	// eingegrabenes Bauwerk bzw. Graben am Ort (Ende eines Tunnels), sonst INDEX_NONE
+	int32 FindTunnelEnd(const FVector& Location) const;
+	// Liefert die Zahl der Soldaten, die den Tunnel nehmen (OutSent: welche); die uebrigen fuehrt der Aufrufer wie bisher
+	int32 StartTunnelTransit(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, bool bOccupy,
+		TArray<FMilUnitId>* OutSent = nullptr);
+	bool IsInTunnel(FMilUnitId Unit) const;	// unterwegs zum Mundloch oder im Tunnel
+	bool IsInsideTunnel(FMilUnitId Unit) const;	// im Tunnel (verdeckt)
+	int32 NumTunnelTravelers() const { return Travelers.Num(); }
+	static constexpr float TunnelWalkSpeed = 120.f;		// gebueckt, cm/s
+	static constexpr float TunnelReach = 3000.f;		// so nah am Mundloch nimmt ein Soldat den Tunnel
+	static constexpr float TunnelTargetReach = 2500.f;	// so nah am anderen Mundloch muss das Ziel liegen
+	static constexpr float TunnelBuryFraction = 0.7f;	// Schaden (Anteil der Lebenspunkte) fuer Verschuettete
+
 	// FW-M5: Schnittansicht eines eingegrabenen Bauwerks (vom Actor, Kamera nah) - verdeckte Insassen werden dann gezeigt
 	void SetStructureCutaway(int32 Structure, bool bCut);
 	bool IsShownInCutaway(int32 UnitIndex) const;
@@ -656,6 +693,25 @@ private:
 	mutable bool bBuildableLoaded = false;
 
 	TArray<FMilStructureState> Structures;
+	// FW-M6: Tunnel und Durchgehende
+	TArray<FMilTunnelState> Tunnels;
+	struct FTunnelTraveler
+	{
+		int32 Tunnel = INDEX_NONE;
+		bool bForward = true;		// von A nach B
+		bool bInside = false;		// im Tunnel (sonst unterwegs zum Mundloch)
+		bool bReturning = false;	// nach Einsturz umgekehrt - am Mundloch kein Folgeauftrag
+		bool bOccupy = false;
+		float Distance = 0.f;		// Bogenlaenge ab Mundloch A
+		float WaitSeconds = 0.f;
+		FVector Target = FVector::ZeroVector;
+		FGameplayTag Faction;
+	};
+	TMap<FMilUnitId, FTunnelTraveler> Travelers;
+	int32 RegisterTunnel(const TArray<int32>& Sections, const FVector& MouthA, const FVector& MouthB, const FGameplayTag& Faction);
+	void UpdateTunnelTravelers(float StepSeconds);
+	void OnTunnelSectionDestroyed(int32 Section);
+	const FTunnelTraveler* FindTraveler(int32 UnitIndex) const;
 	// Raster der Bauwerke (UT-M12): Die Ueberlappungspruefung lief ueber **alle** Bauwerke - je Platz neun
 	// Punkttests gegen jedes vorhandene Bauwerk. Beim Eingraben wird das quadratisch: Gemessen im Lastfall
 	// UnitTactics 0,6 ms je Bauplatz bei 1 260 Bauwerken und 1,7 ms bei 2 520. Bauwerke werden nur angehaengt

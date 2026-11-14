@@ -220,3 +220,35 @@ nicht darstellbar ist:
   Geländehöhe, die Scharte wirkt über das Schussfeld des Platzes; Bunker „hinein“ in einen tiefen Graben: Sohle 1,5 m
   gegen 1,8 m, die Seitenwände des Bunkers haben keine Öffnung zum Graben; im Bunker gibt es keinen Auftritt - die
   Besatzung steht an der Scharte auf der Sohle (Kopfhöhe knapp über dem Gelände).
+
+**FW-M6 umgesetzt (2026-11-14): Tunnel und Verbindungsgänge.** Damit ist Teil B des Kapitels FW abgeschlossen
+(unterirdische Räume bleiben auf Wunsch des Benutzers zurückgestellt).
+
+- **Bauwerk** `DA_Structure_Tunnel` „Tunnel (Abschnitt 3 m)“ (`UMilStructureDefinition::bTunnel`, `TunnelDepth` 2 m,
+  `MinBlastDamage` 140; 1500 Soldaten-Sekunden und 6 Baumaterial je Abschnitt, PLATZHALTER-Werte). Gezeichnet wie
+  ein Graben (Linienbau); beide Enden müssen in einem eingegrabenen Bauwerk bzw. Graben liegen
+  (`FindTunnelEnd`), sonst ist die Planung ungültig („Tunnel braucht an beiden Enden …“). Ein Tunnel wird nur ganz
+  gebaut. Er darf unter Bauwerken, Gräben und Hindernissen hindurch (kein Navmesh nötig), nicht unter Wasser.
+- **Tunnel** (`FMilTunnelState`, `GetTunnels`, `IsTunnelOpen`): Abschnitte, Weg über die Abschnittsmitten, Enden;
+  offen, wenn alle Abschnitte fertig sind und keiner eingestürzt ist. Wer über einem Tunnel steht, steht nicht darin
+  (keine Zuordnung, kein Schutz).
+- **Durchgang** (`StartTunnelTransit`, aus den Befehlen Bewegen und Besetzen): Soldaten bis 30 m vom Mundloch, deren
+  Ziel am anderen Ende liegt (bis 25 m vom Mundloch oder im Bauwerk am Ende), gehen zum Mundloch (Besatzer des
+  Bauwerks am Mundloch gleich hinein) und gebückt mit 1,2 m/s durch den Tunnel - **verdeckt und nicht beschießbar** wie
+  innen im Gebäude. Am anderen Ende setzen sie den Auftrag fort (besetzen bzw. weiter zum Ziel). Die übrigen Soldaten
+  des Befehls gehen wie bisher oben.
+- **Einsturz:** Granatwerfer (110) und leichtere Wirkungen schaden dem Tunnel nicht; Artillerie, Sprengladung und
+  Bomben (ab 140) nahe über einem Abschnitt lassen ihn einstürzen. Wer dort ist, wird verschüttet (70 % der
+  Lebenspunkte), wer auf den Einsturz zugeht, kehrt um, wer ihn hinter sich hat, geht weiter. Der Tunnel ist zu.
+- **Darstellung** (`build_structures.py`): an der Oberfläche eine Erdspur mit Luftschacht je Abschnitt; Schnittansicht
+  (`_Cut`, nahe Kamera) schneidet das Gelände über dem Gang aus und zeigt den abgestützten Gang mit den Durchgehenden
+  auf der Sohle; eingestürzt ein Erdfall (`_Destroyed`).
+- **Speichern:** Abschnitte merken ihren Tunnel (`FMilSavedStructure::Tunnel`), beim Laden wird er wieder angemeldet.
+  Dabei behoben: Geladene Bauwerke standen um die halbe Höhe zu tief (derselbe Fehler wie beim Bauen in FW-M3).
+- **Konsole** `MilSim.Fw.Tunnel`: tiefer Graben und Bunker mit fertigem Tunnel vor der Kamera.
+- **Tests** `MilSim.Game.Integration.Tunnel` (Planung ohne Enden ungültig, Speichern und Laden, Besetzen durch den
+  Tunnel, verdeckt unterwegs, Granatwerfer hält, schwerer Treffer: eingestürzt, Rückkehrer, kein neuer Durchgang);
+  Bilder `MilSimPerf.Fw.Trenches` (`Fw_18` Spur, `Fw_19` Schnitt).
+- **Grenzen:** Soldaten im Tunnel werden beim Speichern nicht gemerkt (nach dem Laden stehen sie an ihrer Stelle über
+  dem Tunnel); Durchgang nur, wenn der Soldat schon nahe am Mundloch ist - die Wegsuche plant Tunnel nicht ein;
+  Fahrzeuge nutzen keine Tunnel; ein eingestürzter Abschnitt wird nicht wieder aufgebaut (neu zeichnen).

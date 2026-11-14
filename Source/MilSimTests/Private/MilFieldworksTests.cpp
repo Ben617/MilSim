@@ -215,7 +215,8 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		int32 View = -1;
 		int32 Phase = 0;
 		double Since = 0.0;
-		FVector Focus[10];
+		FVector Focus[11];
+		TArray<FMilUnitId> TunnelSquad;	// FW-M6: Besatzung des Bunkers, die beim Tunnelbild durch den Tunnel geht
 		bool bCaptured = false;
 		TArray<FColor> Bitmap;
 		int32 Width = 0, Height = 0;
@@ -244,6 +245,9 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		{ TEXT("Eingegraben_Bunker"), 8, 210.f, -30.f, 3000.f },
 		{ TEXT("Eingegraben_Bunker_Schnitt"), 8, 200.f, -55.f, 1500.f },
 		{ TEXT("Eingegraben_Unterstand_Schnitt"), 9, 160.f, -60.f, 1300.f },
+		// FW-M6: Tunnel vom Bunker zum Unterstand - Spur von aussen, Schnitt mit Durchgehenden
+		{ TEXT("Tunnel_Spur"), 10, 150.f, -40.f, 3200.f },
+		{ TEXT("Tunnel_Schnitt"), 10, 120.f, -60.f, 1300.f },
 	};
 	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Studio");
 	IFileManager::Get().MakeDirectory(*Folder, true);
@@ -431,6 +435,21 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 						Squad.Add(Units->CreateUnit(*Rifleman, Params));
 					}
 					Engineering->StartOccupy(Squad, At, Blue);
+					if (k == 0)
+					{
+						State->TunnelSquad = Squad;
+					}
+				}
+				// FW-M6: Tunnel vom Bunker zum Unterstand
+				if (const UMilStructureDefinition* Tunnel = Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Structure.Tunnel"), false)))
+				{
+					const TArray<FVector> Line = { State->Focus[8], State->Focus[9] };
+					Engineering->PlaceFinishedLine(*Tunnel, Line, State->Focus[8] - FVector(2000.f, 0.f, 0.f), false, Blue);
+					State->Focus[10] = (State->Focus[8] + State->Focus[9]) * 0.5f;
+				}
+				else
+				{
+					AddError(TEXT("Tunnel fehlt"));
 				}
 			}
 			Engineering->UpdateOccupancy();
@@ -448,6 +467,12 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		const FView& View = State->Views[State->View];
 		if (State->Phase == 0)
 		{
+			if (View.Name == TEXT("Tunnel_Schnitt"))
+			{
+				// FW-M6: die Bunkerbesatzung geht durch den Tunnel in den Unterstand
+				const int32 Sent = Engineering->StartTunnelTransit(State->TunnelSquad, State->Focus[9], FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue")), true);
+				AddInfo(FString::Printf(TEXT("Tunnel: %d Soldaten gehen hindurch"), Sent));
+			}
 			Camera->FocusOn(State->Focus[View.Line]);
 			Camera->SetViewAngles(View.Yaw, View.Pitch);
 			Camera->SetZoomDistance(View.Distance);

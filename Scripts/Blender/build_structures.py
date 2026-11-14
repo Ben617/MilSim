@@ -1116,6 +1116,48 @@ def dugout_dug(p, hx, hy, h):
                + [(-bx + 0.02, y, 0.0) for y in (lo, hi)], EARTH2)
 
 
+# ---------------------------------------------------------------- Kapitel FW (FW-M6): Tunnel
+TN_DEPTH = 2.0          # Sohle (TunnelDepth der Definition)
+TN_HALF = 0.55          # halbe lichte Breite
+
+
+def tunnel_trace(p, hx, hy, h):
+    """Spur an der Oberflaeche: aufgeschuetteter, leicht eingesunkener Erdstreifen ueber dem Gang, Luftschacht."""
+    p.box((0, 0, 0.015), (1.3, hy * 2 + 0.1, 0.03), EARTH2)
+    for k in range(3):
+        y = -hy + 0.5 + k * hy * 2 / 3
+        p.blob((0.25 * (1 if k % 2 else -1), y, 0.0), 0.35, EARTH, 70 + k, squash=0.25, rough=0.3, subdiv=1)
+    p.cyl((0.35, 0.0, 0.18), 0.06, 0.36, "Z", STEEL, 8)          # Luftschacht
+    p.cyl((0.35, 0.0, 0.37), 0.09, 0.04, "Z", STEEL, 8)
+
+
+def tunnel_cut(p, hx, hy, h):
+    """Schnittansicht: der Gang offen von oben - Sohle mit Laufbrettern, verschalte Waende bis zum Gelaende, Tuerstock-
+    Rahmen (Stempel und Kappe) je Meter."""
+    d, w = TN_DEPTH, TN_HALF
+    e = hy + 0.05
+    p.box((0, 0, -d + 0.02), (w * 2, e * 2, 0.04), EARTH_CUT)
+    p.box((0, 0, -d + 0.07), (w * 1.2, e * 2 - 0.1, 0.05), WOOD2)
+    for s in (-1, 1):
+        p.box((s * (w + 0.03), 0, -d * 0.5 + 0.02), (0.06, e * 2, d + 0.04), PLANK)
+        p.box((s * (w + 0.3), 0, -0.1), (0.5, e * 2, 0.2), EARTH2)
+    for k in range(int(e * 2 / 1.0) + 1):
+        y = -e + 0.1 + k * 1.0
+        for s in (-1, 1):
+            p.cyl((s * (w - 0.05), y, -d + 0.9), 0.08, 1.8, "Z", WOOD, 8)
+        p.cyl((0, y, -d + 1.85), 0.09, w * 2 + 0.1, "X", WOOD, 8)
+    p.box((0, 0.2, -d + 1.55), (0.06, 0.06, 0.1), (0.6, 0.5, 0.2))     # Lampe
+
+
+def tunnel_destroyed(p, hx, hy, h):
+    """Eingestuerzt: Erdfall an der Oberflaeche - Trichter, Rand aus Erde, gebrochene Stempel."""
+    p.blob((0, 0, -0.05), 1.2, DARK, 81, squash=0.12, rough=0.3, subdiv=2)
+    for k, (x, y) in enumerate(((0.9, 0.6), (-0.8, -0.7), (0.2, -1.2), (-0.5, 1.1))):
+        p.blob((x, y, 0.0), 0.5, EARTH, 82 + k, squash=0.35, rough=0.35, subdiv=1)
+    p.beam((-0.4, -0.3, 0.05), (0.5, 0.4, 0.35), 0.12, WOOD)
+    p.beam((0.3, -0.6, 0.0), (-0.2, 0.5, 0.25), 0.1, WOOD2)
+
+
 def cut_variant(builder, z=CUT_Z):
     """FW-M5: Schnittansicht - dasselbe Modell, alles ueber z abgeschnitten (Decke, Erdabdeckung, obere Waende)."""
     def build(p, hx, hy, h):
@@ -1151,6 +1193,8 @@ BUILDERS = {
     "DA_Structure_FightPosMGConcrete_Cut": cut_variant(fight_pos("mg", True)),
     "DA_Structure_FightPosATWood_Cut": cut_variant(fight_pos("at", False)),
     "DA_Structure_FightPosATConcrete_Cut": cut_variant(fight_pos("at", True)),
+    # FW-M6: Tunnel (Spur, Schnittansicht, Erdfall)
+    "DA_Structure_Tunnel": tunnel_trace, "DA_Structure_Tunnel_Cut": tunnel_cut, "DA_Structure_Tunnel_Destroyed": tunnel_destroyed,
     "DA_Structure_Cave": lambda p, hx, hy, h: dugout(p, hx, hy, h, cave=True), "DA_Structure_VehiclePit": vehicle_pit,
     "DA_Structure_TankTrap": tank_trap, "DA_Structure_Wire": wire, "DA_Structure_Barricade": barricade,
     "DA_Terrain_Checkpoint": checkpoint, "DA_Terrain_Fence": fence, "DA_Terrain_Hedge": hedge,

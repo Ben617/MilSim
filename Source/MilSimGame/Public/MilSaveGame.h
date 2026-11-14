@@ -72,6 +72,7 @@ struct FMilSavedStructure
 	UPROPERTY(SaveGame) uint8 DamageStage = 0;
 	UPROPERTY(SaveGame) int32 StandingFloors = -1;
 	UPROPERTY(SaveGame) uint8 TrenchVariant = 0;	// FW-M4: ueberbaut / Abzweig
+	UPROPERTY(SaveGame) int32 Tunnel = -1;		// FW-M6: Tunnel des Abschnitts (Gruppe)
 	UPROPERTY(SaveGame) float Fire = 0.f;
 	// KA-M10: Brand und Rauch je Raum des Grundrisses (leer = brennt nicht bzw. Bauwerk ohne Grundriss)
 	UPROPERTY(SaveGame) TArray<float> RoomFire;

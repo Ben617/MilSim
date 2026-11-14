@@ -63,7 +63,7 @@ Erzeugte Assets:
 
 | Skript | Inhalt |
 |---|---|
-| `create_engineering_content.py` | Bauwerke `/Game/MilSim/Data/Structures/DA_Structure_*` (Schützenloch, Graben, Sandsack-/MG-Stellung, Bunker, Gebäude, Stacheldraht, Panzersperre, Barrikade; Kapitel FW: Gräben flach/tief mit Eckstücken, Bunker Beton, Kampfstände Schützen/MG/Panzerabwehr je Holz/Beton; FW-M5: Bunker/Unterstand eingegraben mit Eingangsgraben, Plätze an Scharten und innen), Fähigkeitsprofil des Pioniers |
+| `create_engineering_content.py` | Bauwerke `/Game/MilSim/Data/Structures/DA_Structure_*` (Schützenloch, Graben, Sandsack-/MG-Stellung, Bunker, Gebäude, Stacheldraht, Panzersperre, Barrikade; Kapitel FW: Gräben flach/tief mit Eckstücken, Bunker Beton, Kampfstände Schützen/MG/Panzerabwehr je Holz/Beton; FW-M5: Bunker/Unterstand eingegraben mit Eingangsgraben, Plätze an Scharten und innen; FW-M6: Tunnelabschnitt), Fähigkeitsprofil des Pioniers |
 | `add_concrete.py` | Kapitel FW (FW-M3): Gut Beton `DA_Supply_Concrete`, Zulassung auf Transport- und Pionier-Lkw (Pionier-Lkw 15 Einheiten), Startbestand der Depots auf `L_Logistics_Test`/`L_Land_Test` (vor `create_engineering_content.py`, ergänzt nur) |
 | `create_engineering_map.py` | Übungskarte `L_Engineering_Test` (Pioniertrupp, Zug, Gruppe mot.; Draht, Panzersperre, Minenfeld, IEDs; roter Bunker, Gräben, Gebäude; wird jedes Mal neu angelegt) |
 

@@ -253,7 +253,13 @@ void AMilStructureActor::UpdateMesh()
 			Model->SetStaticMesh(ModelMesh);
 			// Kapitel FW: eingegrabene Bauwerke schneiden das Gelaende aus; ohne Gelaende (Bodenplatte) steht das Modell
 			// um die Grabtiefe hoeher - aufgesetzt wie vor FW-M1, damit Graben und Sohle sichtbar bleiben
-			const bool bDug = Definition->DigDepth > 0.f && UpdateDig(true);
+			// FW-M6: Tunnel nur in der Schnittansicht ausgeschnitten (sonst liegt er unter dem Gelaende)
+			const bool bWantDig = Definition->DigDepth > 0.f || (Definition->bTunnel && bRoofCut);
+			const bool bDug = bWantDig && UpdateDig(true);
+			if (!bWantDig && bDigRegistered)
+			{
+				UpdateDig(false);
+			}
 			const float Lift = Definition->DigDepth > 0.f && !bDug ? Definition->DigDepth : 0.f;
 			// Ursprung des Modells = Boden. Das Modell haengt am skalierten Quader (Skalierung absolut, Ort aber relativ):
 			// der Versatz wird mit dessen Hoehenskalierung multipliziert und muss darum durch sie geteilt werden. Vorher

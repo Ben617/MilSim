@@ -129,6 +129,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 {
 	UpdateIndoorWalkers(StepSeconds); // jeden Schritt (fluessige Bewegung), nur Soldaten auf dem Weg zum Platz
+	UpdateTunnelTravelers(StepSeconds);	// FW-M6
 	Accumulator += StepSeconds;
 	if (Accumulator < UpdateSeconds)
 	{
@@ -183,7 +184,8 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 	for (int32 s = 0; s < Structures.Num(); ++s)
 	{
 		const FMilStructureState& Structure = Structures[s];
-		if ((Structure.bDestroyed && !Structure.IsRubble()) || !Structure.Definition)
+		if ((Structure.bDestroyed && !Structure.IsRubble()) || !Structure.Definition
+			|| Structure.Definition->bTunnel)	// FW-M6: wer ueber dem Tunnel geht, steht nicht darin
 		{
 			continue;
 		}
@@ -310,6 +312,12 @@ int32 UMilEngineeringSubsystem::ApplyExplosion(const FVector& Location, float Ra
 		}
 		const float Damage = BlastDamage * Structure.Definition->StructureDamage.For(Threat);
 		if (Damage <= 0.f)
+		{
+			continue;
+		}
+		// FW-M6: unterirdisch (Tunnel) - nur schwere Treffer nahe dem Grundriss
+		if (Structure.Definition->MinBlastDamage > 0.f && (Damage < Structure.Definition->MinBlastDamage
+			|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Structure.Definition->HalfExtent, Location, 150.f)))
 		{
 			continue;
 		}
@@ -1174,6 +1182,10 @@ void UMilEngineeringSubsystem::DestroyStructure(int32 s)
 		// Zerstoert: Einsturz trifft die Soldaten darin, Schutz entfaellt
 		Structure.Health = 0.f;
 		Structure.bDestroyed = true;
+		if (Structure.Tunnel != INDEX_NONE)
+		{
+			OnTunnelSectionDestroyed(s);	// FW-M6
+		}
 		if (Structure.Definition->CollapseDamageFraction > 0.f)
 		{
 			const FMilUnitStore& Store = UnitSubsystem->GetStore();
@@ -1533,6 +1545,20 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		const UMilStructureDefinition& Def = Segment.Definition ? *Segment.Definition : Definition;
 		Segment.bValid = CanPlaceStructure(Def, Segment.Location, Segment.Yaw, &Segment.Reason);
 	}
+	// FW-M6: ein Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk bzw. einen Graben (verschiedene)
+	if (Definition.bTunnel)
+	{
+		const int32 A = FindTunnelEnd(P[0]);
+		const int32 B = FindTunnelEnd(P.Last());
+		if (A == INDEX_NONE || B == INDEX_NONE || A == B)
+		{
+			for (FMilLineSegment& Segment : OutSegments)
+			{
+				Segment.bValid = false;
+				Segment.Reason = TEXT("Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk oder einen Graben");
+			}
+		}
+	}
 	// FW-M4: Stirnwand an beiden offenen Enden (Stueck mit geschlossener Seite nach aussen; +Y des Stuecks zeigt hinaus)
 	if (Corner && Definition.LineEnd && P.Num() >= 2 && OutSegments.Num() + 2 <= MaxLineSegments)
 	{
@@ -1558,10 +1584,27 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	TArray<FMilLineSegment> Segments;
 	PlanStructureLine(Definition, Points, From, bFlip, Segments);
 	int32 Placed = 0;
+	TArray<int32> Sections;
 	for (const FMilLineSegment& Segment : Segments)
 	{
-		Placed += PlaceFinishedStructure(Segment.Definition ? *Segment.Definition : Definition, Segment.Location, Segment.Yaw, Faction)
-			!= INDEX_NONE ? 1 : 0;
+		if (Definition.bTunnel && !Segment.bValid)
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("Tunnel nicht gesetzt: %s"), *Segment.Reason);
+			return 0;
+		}
+	}
+	for (const FMilLineSegment& Segment : Segments)
+	{
+		const int32 Index = PlaceFinishedStructure(Segment.Definition ? *Segment.Definition : Definition, Segment.Location, Segment.Yaw, Faction);
+		Placed += Index != INDEX_NONE ? 1 : 0;
+		if (Index != INDEX_NONE)
+		{
+			Sections.Add(Index);
+		}
+	}
+	if (Definition.bTunnel && !Sections.IsEmpty())
+	{
+		RegisterTunnel(Sections, Points[0], Points.Last(), Faction);	// FW-M6
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Linie %s fertig gesetzt: %d Abschnitte"), *Definition.DisplayName.ToString(), Placed);
 	return Placed;
@@ -1995,6 +2038,21 @@ int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units
 	Line.Workers = PickWorkers(Units, Definition);
 	Line.Faction = Faction;
 	FString FirstReason;
+	if (Definition.bTunnel)
+	{
+		// FW-M6: ein Tunnel mit Luecke waere keiner - nur ganz
+		for (const FMilLineSegment& Segment : Segments)
+		{
+			if (!Segment.bValid)
+			{
+				return Fail(Segment.Reason);
+			}
+		}
+		if (Segments.IsEmpty())
+		{
+			return Fail(TEXT("Tunnel zu kurz"));
+		}
+	}
 	for (const FMilLineSegment& Segment : Segments)
 	{
 		if (!Segment.bValid)
@@ -2017,6 +2075,10 @@ int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units
 		*OutReason = FString::Printf(TEXT("%d Abschnitte ausgelassen (%s)"), Segments.Num() - Line.Structures.Num(), *FirstReason);
 	}
 	const int32 Built = Line.Structures.Num();
+	if (Definition.bTunnel)
+	{
+		RegisterTunnel(Line.Structures, Points[0], Points.Last(), Faction);
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Linie %s: %d von %d Abschnitten, %d Arbeiter"), *Definition.DisplayName.ToString(), Built, Segments.Num(), Line.Workers.Num());
 	BuildLines.Add(MoveTemp(Line));
 	UpdateBuildLines();	// ersten Abschnitt sofort beginnen
@@ -3041,6 +3103,21 @@ void UMilEngineeringSubsystem::UpdateAIEngineering()
 bool UMilEngineeringSubsystem::CanPlaceStructure(const UMilStructureDefinition& Definition, const FVector& Location, float Yaw, FString* OutReason,
 	bool bIgnoreTrenchWorks) const
 {
+	// FW-M6: ein Tunnel liegt unter der Erde - er darf unter Bauwerken, Graeben und Hindernissen hindurch (kein Navmesh noetig),
+	// nur nicht unter Wasser
+	if (Definition.bTunnel)
+	{
+		if (const UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>())
+		{
+			static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+			if (Water.IsValid() && const_cast<UMilSurfaceSubsystem*>(Surfaces)->GetSurfaceAt(Location) == Water)
+			{
+				if (OutReason) { *OutReason = TEXT("unter Wasser"); }
+				return false;
+			}
+		}
+		return true;
+	}
 	return CanPlaceArea(Definition.HalfExtent, Location, Yaw, true, OutReason, bIgnoreTrenchWorks);
 }
 
@@ -3953,12 +4030,22 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 	BuildingMask.Init(0, Store.Num());
 	FireArcs.Init(FMilFireArc(), Store.Num());
 	Hidden.Init(0, Store.Num());
-	if (Occupants.IsEmpty())
+	if (Occupants.IsEmpty() && Travelers.IsEmpty())
 	{
 		CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
 		return;
 	}
 	TArray<FMilUnitId> Lost, Entered;
+	// FW-M6: im Tunnel - verdeckt wie innen im Gebaeude
+	for (const TPair<FMilUnitId, FTunnelTraveler>& Pair : Travelers)
+	{
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i != INDEX_NONE && Pair.Value.bInside)
+		{
+			BuildingMask[i] = 2;
+			Hidden[i] = 1;
+		}
+	}
 	for (TPair<FMilUnitId, FOccupant>& Pair : Occupants)
 	{
 		FOccupant& Occupant = Pair.Value;
@@ -4826,6 +4913,13 @@ float UMilEngineeringSubsystem::GetFloorDropAt(const FVector& Location) const
 
 float UMilEngineeringSubsystem::GetFloorDropOfUnit(int32 UnitIndex, const FVector& Location) const
 {
+	if (const FTunnelTraveler* Traveler = FindTraveler(UnitIndex); Traveler && Traveler->bInside)
+	{
+		// FW-M6: im Tunnel auf dessen Sohle (sichtbar nur in der Schnittansicht)
+		const FMilTunnelState& Tunnel = Tunnels[Traveler->Tunnel];
+		const int32 Section = Tunnel.Sections.IsEmpty() ? INDEX_NONE : Tunnel.Sections[0];
+		return Structures.IsValidIndex(Section) && Structures[Section].Definition ? Structures[Section].Definition->TunnelDepth : 0.f;
+	}
 	const int32 s = GetStructureOfUnit(UnitIndex);
 	if (!Structures.IsValidIndex(s) || !Structures[s].Definition || Structures[s].Definition->DigDepth <= 0.f)
 	{
@@ -4844,6 +4938,21 @@ void UMilEngineeringSubsystem::SetStructureCutaway(int32 Structure, bool bCut)
 
 bool UMilEngineeringSubsystem::IsShownInCutaway(int32 UnitIndex) const
 {
+	if (const FTunnelTraveler* Traveler = FindTraveler(UnitIndex); Traveler && Traveler->bInside)
+	{
+		// FW-M6: Durchgehende sieht man, wenn der Abschnitt, unter dem sie gerade sind, aufgeschnitten ist
+		const FMilTunnelState& Tunnel = Tunnels[Traveler->Tunnel];
+		const FVector At = Tunnel.At(Traveler->Distance);
+		for (const int32 Section : Tunnel.Sections)
+		{
+			const FMilStructureState& S = Structures[Section];
+			if (S.bCutaway && MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, At, 50.f))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 	const int32 s = GetStructureOfUnit(UnitIndex);
 	return Structures.IsValidIndex(s) && Structures[s].bCutaway && !Structures[s].bDestroyed;
 }
@@ -5073,6 +5182,7 @@ void UMilEngineeringSubsystem::CaptureState(TArray<FMilSavedStructure>& OutStruc
 		Saved.DamageStage = State.DamageStage;
 		Saved.StandingFloors = State.StandingFloors;
 		Saved.TrenchVariant = State.TrenchVariant;
+		Saved.Tunnel = State.Tunnel;	// FW-M6
 		Saved.Fire = State.Fire;
 		Saved.RoomFire = State.RoomFire;	// KA-M10
 		Saved.RoomSmoke = State.RoomSmoke;
@@ -5137,6 +5247,8 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 	}
 	Structures.Reset();
 	StructureGrid.Reset();
+	Tunnels.Reset();	// FW-M6
+	Travelers.Reset();
 	Minefields.Reset();
 	IEDs.Reset();
 	BuildTasks.Reset();
@@ -5155,8 +5267,10 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 			++MissingDefinitions;
 			continue;
 		}
-		// Mit Actor, damit das Bauwerk auch zu sehen ist; der Actor meldet sich selbst an.
-		const FTransform Transform(FRotator(0.f, Saved.Yaw, 0.f), Saved.Location);
+		// Mit Actor, damit das Bauwerk auch zu sehen ist; der Actor meldet sich selbst an. Er steht wie beim Bauen in halber
+		// Hoehe (BeginPlay rechnet den Boden zurueck) - vorher sank jedes geladene Bauwerk um die halbe Hoehe ein (FW-M6).
+		const FTransform Transform(FRotator(0.f, Saved.Yaw, 0.f),
+			Saved.Location + FVector(0.f, 0.f, FMath::Max(Definition->GetTotalHeight(), 10.f) * 0.5f));
 		int32 Index = INDEX_NONE;
 		if (AMilStructureActor* Actor = GetWorld() ? GetWorld()->SpawnActorDeferred<AMilStructureActor>(AMilStructureActor::StaticClass(), Transform) : nullptr)
 		{
@@ -5191,6 +5305,7 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 			}
 			Actor->SetDamageVisual(State.DamageStage);
 			State.TrenchVariant = Saved.TrenchVariant;	// FW-M4
+		State.Tunnel = Saved.Tunnel;	// FW-M6 (Gruppe; RegisterTunnel vergibt danach neue Indizes)
 			Actor->SetTrenchVariant(State.TrenchVariant);
 			if (State.StandingFloors >= 0)
 			{
@@ -5202,6 +5317,33 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 				Actor->SetDestroyedVisual();
 				Actor->SetGapBlocked(true);
 			}
+		}
+	}
+	// FW-M6: Tunnel aus den Abschnitten (Reihenfolge wie gespeichert); Mundloecher aus dem ersten und letzten Abschnitt
+	{
+		TMap<int32, TArray<int32>> Groups;
+		for (int32 s = 0; s < Structures.Num(); ++s)
+		{
+			if (Structures[s].Tunnel != INDEX_NONE)
+			{
+				Groups.FindOrAdd(Structures[s].Tunnel).Add(s);
+			}
+		}
+		Groups.KeySort([](int32 A, int32 B) { return A < B; });
+		for (TPair<int32, TArray<int32>>& Group : Groups)
+		{
+			const TArray<int32>& Sections = Group.Value;
+			const FMilStructureState& First = Structures[Sections[0]];
+			const FMilStructureState& Last = Structures[Sections.Last()];
+			auto Along = [](const FMilStructureState& S) { return FRotator(0.f, S.Yaw - 90.f, 0.f).Vector(); };
+			FVector DirA = Sections.Num() > 1 ? (Structures[Sections[1]].Location - First.Location).GetSafeNormal2D() : Along(First);
+			FVector DirB = Sections.Num() > 1 ? (Last.Location - Structures[Sections[Sections.Num() - 2]].Location).GetSafeNormal2D() : Along(Last);
+			const float HalfA = First.Definition->HalfExtent.Y, HalfB = Last.Definition->HalfExtent.Y;
+			for (const int32 Section : Sections)
+			{
+				Structures[Section].Tunnel = INDEX_NONE;	// RegisterTunnel setzt neu
+			}
+			RegisterTunnel(Sections, First.Location - DirA * HalfA, Last.Location + DirB * HalfB, First.Faction);
 		}
 	}
 	for (const FMilSavedMinefield& Saved : InMinefields)
@@ -5260,3 +5402,408 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 		Structures.Num(), Minefields.Num(), IEDs.Num(),
 		MissingDefinitions > 0 ? *FString::Printf(TEXT(" (%d Bauwerke ohne Definition)"), MissingDefinitions) : TEXT(""));
 }
+
+// ---------------------------------------------------------------- FW-M6: Tunnel und Verbindungsgaenge
+
+FVector FMilTunnelState::At(float Distance) const
+{
+	if (Path.IsEmpty())
+	{
+		return FVector::ZeroVector;
+	}
+	const float D = FMath::Clamp(Distance, 0.f, Length());
+	int32 k = 1;
+	while (k < Arc.Num() - 1 && Arc[k] < D)
+	{
+		++k;
+	}
+	if (k >= Path.Num())
+	{
+		return Path.Last();
+	}
+	const float Span = FMath::Max(Arc[k] - Arc[k - 1], 1.f);
+	return FMath::Lerp(Path[k - 1], Path[k], FMath::Clamp((D - Arc[k - 1]) / Span, 0.f, 1.f));
+}
+
+int32 UMilEngineeringSubsystem::FindTunnelEnd(const FVector& Location) const
+{
+	int32 Best = INDEX_NONE;
+	double BestDistance = TNumericLimits<double>::Max();
+	TArray<FIntPoint> Cells;
+	StructureGridCells(Location, FVector2D(400.f), Cells);
+	for (const FIntPoint& Cell : Cells)
+	{
+		const TArray<int32>* InCell = StructureGrid.Find(Cell);
+		if (!InCell)
+		{
+			continue;
+		}
+		for (const int32 s : *InCell)
+		{
+			const FMilStructureState& S = Structures[s];
+			if (S.bDestroyed || !S.Definition || S.Definition->DigDepth <= 0.f || S.Definition->bTunnel
+				|| !MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Location, 150.f))
+			{
+				continue;
+			}
+			const double Distance = FVector::DistSquared2D(S.Location, Location);
+			if (Distance < BestDistance)
+			{
+				Best = s;
+				BestDistance = Distance;
+			}
+		}
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::RegisterTunnel(const TArray<int32>& Sections, const FVector& MouthA, const FVector& MouthB, const FGameplayTag& Faction)
+{
+	FMilTunnelState Tunnel;
+	Tunnel.Sections = Sections;
+	Tunnel.Faction = Faction;
+	Tunnel.EndA = FindTunnelEnd(MouthA);
+	Tunnel.EndB = FindTunnelEnd(MouthB);
+	Tunnel.Path.Add(MouthA);
+	for (const int32 s : Sections)
+	{
+		Tunnel.Path.Add(Structures[s].Location);
+	}
+	Tunnel.Path.Add(MouthB);
+	Tunnel.Arc.Add(0.f);
+	for (int32 k = 1; k < Tunnel.Path.Num(); ++k)
+	{
+		Tunnel.Arc.Add(Tunnel.Arc.Last() + static_cast<float>(FVector::Dist2D(Tunnel.Path[k - 1], Tunnel.Path[k])));
+	}
+	const int32 Index = Tunnels.Add(MoveTemp(Tunnel));
+	for (const int32 s : Sections)
+	{
+		Structures[s].Tunnel = Index;
+		Tunnels[Index].bCollapsed |= Structures[s].bDestroyed;
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Tunnel %d: %d Abschnitte, %.0f m, Enden %d und %d"), Index, Sections.Num(), Tunnels[Index].Length() / 100.f,
+		Tunnels[Index].EndA, Tunnels[Index].EndB);
+	return Index;
+}
+
+bool UMilEngineeringSubsystem::IsTunnelOpen(int32 Index) const
+{
+	if (!Tunnels.IsValidIndex(Index))
+	{
+		return false;
+	}
+	const FMilTunnelState& Tunnel = Tunnels[Index];
+	if (Tunnel.bCollapsed || Tunnel.Sections.IsEmpty() || !Structures.IsValidIndex(Tunnel.EndA) || !Structures.IsValidIndex(Tunnel.EndB)
+		|| Structures[Tunnel.EndA].bDestroyed || Structures[Tunnel.EndB].bDestroyed)
+	{
+		return false;
+	}
+	for (const int32 s : Tunnel.Sections)
+	{
+		if (Structures[s].bDestroyed || Structures[s].BuildProgress < 1.f)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool UMilEngineeringSubsystem::IsInTunnel(FMilUnitId Unit) const
+{
+	return Travelers.Contains(Unit);
+}
+
+bool UMilEngineeringSubsystem::IsInsideTunnel(FMilUnitId Unit) const
+{
+	const FTunnelTraveler* Traveler = Travelers.Find(Unit);
+	return Traveler && Traveler->bInside;
+}
+
+const UMilEngineeringSubsystem::FTunnelTraveler* UMilEngineeringSubsystem::FindTraveler(int32 UnitIndex) const
+{
+	if (Travelers.IsEmpty() || !UnitSubsystem)
+	{
+		return nullptr;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	return Store.GetIdentities().IsValidIndex(UnitIndex) ? Travelers.Find(Store.GetIdentities()[UnitIndex].Id) : nullptr;
+}
+
+int32 UMilEngineeringSubsystem::StartTunnelTransit(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction,
+	bool bOccupy, TArray<FMilUnitId>* OutSent)
+{
+	if (Tunnels.IsEmpty())
+	{
+		return 0;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	// Tunnel mit einem Ende am Ziel (Mundloch nah oder Ziel im Bauwerk am Ende)
+	struct FCandidate { int32 Tunnel; bool bForward; };
+	TArray<FCandidate> Candidates;
+	for (int32 t = 0; t < Tunnels.Num(); ++t)
+	{
+		const FMilTunnelState& Tunnel = Tunnels[t];
+		if (!IsTunnelOpen(t) || (Tunnel.Faction.IsValid() && Faction.IsValid() && Tunnel.Faction != Faction))
+		{
+			continue;
+		}
+		// Abstand des Ziels zu jedem Ende (im Bauwerk am Ende = 0); das naehere Ende ist das Ziel des Durchgangs
+		auto EndDistance = [&](int32 End, const FVector& Mouth)
+		{
+			const FMilStructureState& S = Structures[End];
+			return MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Target, 300.f) ? 0.f
+				: static_cast<float>(FVector::Dist2D(Mouth, Target));
+		};
+		const float ToB = EndDistance(Tunnel.EndB, Tunnel.Path.Last());
+		const float ToA = EndDistance(Tunnel.EndA, Tunnel.Path[0]);
+		if (FMath::Min(ToA, ToB) <= TunnelTargetReach && FMath::Abs(ToA - ToB) > 500.f)
+		{
+			Candidates.Add({ t, ToB < ToA });
+		}
+	}
+	if (Candidates.IsEmpty())
+	{
+		return 0;
+	}
+	TMap<int32, TArray<FMilUnitId>> Approach;	// je Tunnel*2+Richtung: zum Mundloch
+	int32 Sent = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i == INDEX_NONE || !Store.CanAct(Unit) || CrewSubsystem->IsInVehicle(i) || Travelers.Contains(Unit))
+		{
+			continue;
+		}
+		const FVector Location = Store.GetTransforms()[i].Location;
+		int32 Best = INDEX_NONE;
+		double BestDistance = FMath::Square(static_cast<double>(TunnelReach));
+		for (int32 c = 0; c < Candidates.Num(); ++c)
+		{
+			const FMilTunnelState& Tunnel = Tunnels[Candidates[c].Tunnel];
+			const FVector Mouth = Candidates[c].bForward ? Tunnel.Path[0] : Tunnel.Path.Last();
+			const FVector Exit = Candidates[c].bForward ? Tunnel.Path.Last() : Tunnel.Path[0];
+			const double Distance = FVector::DistSquared2D(Mouth, Location);
+			// lohnt nur, wenn der Soldat nicht schon am Ziel steht
+			if (Distance < BestDistance && FVector::DistSquared2D(Location, Target) > FVector::DistSquared2D(Exit, Target) + FMath::Square(500.0))
+			{
+				Best = c;
+				BestDistance = Distance;
+			}
+		}
+		if (Best == INDEX_NONE)
+		{
+			continue;
+		}
+		FTunnelTraveler& Traveler = Travelers.Add(Unit);
+		Traveler.Tunnel = Candidates[Best].Tunnel;
+		Traveler.bForward = Candidates[Best].bForward;
+		Traveler.Distance = Traveler.bForward ? 0.f : Tunnels[Traveler.Tunnel].Length();
+		Traveler.bOccupy = bOccupy;
+		Traveler.Target = Target;
+		Traveler.Faction = Faction;
+		// Besetzer des Bauwerks am Mundloch und wer schon dort steht, gehen gleich hinein
+		const FOccupant* Occupant = Occupants.Find(Unit);
+		const int32 Start = Traveler.bForward ? Tunnels[Traveler.Tunnel].EndA : Tunnels[Traveler.Tunnel].EndB;
+		if ((Occupant && Occupant->Structure == Start) || BestDistance <= FMath::Square(300.0))
+		{
+			Occupants.Remove(Unit);
+			IndoorWalkers.Remove(Unit);
+			Traveler.bInside = true;
+		}
+		else
+		{
+			Approach.FindOrAdd(Traveler.Tunnel * 2 + (Traveler.bForward ? 1 : 0)).Add(Unit);
+		}
+		if (OutSent)
+		{
+			OutSent->Add(Unit);
+		}
+		++Sent;
+	}
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		for (const TPair<int32, TArray<FMilUnitId>>& Pair : Approach)
+		{
+			const FMilTunnelState& Tunnel = Tunnels[Pair.Key / 2];
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.bImmediate = true;	// intern
+			Move.Units = Pair.Value;
+			Move.TargetLocation = (Pair.Key % 2) ? Tunnel.Path[0] : Tunnel.Path.Last();
+			Commands->SubmitRequest(Move);
+		}
+	}
+	if (Sent > 0)
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Tunnel: %d Soldaten gehen hindurch (%s)"), Sent, bOccupy ? TEXT("besetzen") : TEXT("bewegen"));
+	}
+	return Sent;
+}
+
+void UMilEngineeringSubsystem::UpdateTunnelTravelers(float StepSeconds)
+{
+	if (Travelers.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	TArray<FMilUnitId> Done;
+	TMap<FIntPoint, TArray<FMilUnitId>> Follow;	// (Tunnel*2+Richtung, besetzen) -> am Mundloch angekommen
+	TMap<FIntPoint, FVector> FollowTarget;
+	TMap<FIntPoint, FGameplayTag> FollowFaction;
+	for (TPair<FMilUnitId, FTunnelTraveler>& Pair : Travelers)
+	{
+		FTunnelTraveler& Traveler = Pair.Value;
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i == INDEX_NONE || !Tunnels.IsValidIndex(Traveler.Tunnel) || !MilSim::Health::CanAct(Store.GetHealth()[i]))
+		{
+			Done.Add(Pair.Key);
+			continue;
+		}
+		const FMilTunnelState& Tunnel = Tunnels[Traveler.Tunnel];
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		if (!Traveler.bInside)
+		{
+			// Anmarsch zum Mundloch
+			Traveler.WaitSeconds += StepSeconds;
+			const FVector Mouth = Traveler.bForward ? Tunnel.Path[0] : Tunnel.Path.Last();
+			const float Distance = static_cast<float>(FVector::Dist2D(Mouth, Transform.Location));
+			const bool bStopped = Traveler.WaitSeconds > 2.f && !Store.GetPaths()[i].HasRemainingWaypoints();
+			if (!IsTunnelOpen(Traveler.Tunnel) || Traveler.WaitSeconds > 120.f)
+			{
+				Done.Add(Pair.Key);
+			}
+			else if (Distance < 250.f || (bStopped && Distance < 1000.f))
+			{
+				Traveler.bInside = true;
+				Occupants.Remove(Pair.Key);
+			}
+			continue;
+		}
+		// im Tunnel: gebueckt entlang des Weges; Ort an der Oberflaeche ueber dem Tunnel (fuer Lage und Zuordnung)
+		Traveler.Distance += (Traveler.bForward ? 1.f : -1.f) * TunnelWalkSpeed * StepSeconds;
+		const FVector At = Tunnel.At(Traveler.Distance);
+		const FVector Ahead = Tunnel.At(Traveler.Distance + (Traveler.bForward ? 50.f : -50.f));
+		Transform.Location = At;
+		if (!Ahead.Equals(At, 1.f))
+		{
+			Transform.Yaw = static_cast<float>((Ahead - At).Rotation().Yaw);
+		}
+		Store.GetPathsMutable()[i].Reset();
+		Store.GetMovementsMutable()[i].Velocity = FVector::ZeroVector;
+		Store.GetMovementsMutable()[i].DesiredSpeed = 0.f;
+		const bool bArrived = Traveler.bForward ? Traveler.Distance >= Tunnel.Length() : Traveler.Distance <= 0.f;
+		if (!bArrived)
+		{
+			continue;
+		}
+		Done.Add(Pair.Key);
+		if (!Traveler.bReturning)
+		{
+			const FIntPoint Key(Traveler.Tunnel * 2 + (Traveler.bForward ? 1 : 0), Traveler.bOccupy ? 1 : 0);
+			Follow.FindOrAdd(Key).Add(Pair.Key);
+			FollowTarget.Add(Key, Traveler.Target);
+			FollowFaction.Add(Key, Traveler.Faction);
+		}
+	}
+	for (const FMilUnitId Unit : Done)
+	{
+		Travelers.Remove(Unit);
+	}
+	// Am anderen Ende: Auftrag fortsetzen (besetzen bzw. weiter zum Ziel)
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	for (const TPair<FIntPoint, TArray<FMilUnitId>>& Pair : Follow)
+	{
+		const FVector Target = FollowTarget[Pair.Key];
+		const FGameplayTag Faction = FollowFaction[Pair.Key];
+		if (Pair.Key.Y)
+		{
+			StartOccupy(Pair.Value, Target, Faction);
+		}
+		else if (Commands)
+		{
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.bImmediate = true;
+			Move.Units = Pair.Value;
+			Move.TargetLocation = Target;
+			Commands->SubmitRequest(Move);
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Tunnel %d: %d Soldaten am anderen Ende"), Pair.Key.X / 2, Pair.Value.Num());
+	}
+}
+
+void UMilEngineeringSubsystem::OnTunnelSectionDestroyed(int32 Section)
+{
+	const int32 Index = Structures[Section].Tunnel;
+	if (!Tunnels.IsValidIndex(Index))
+	{
+		return;
+	}
+	FMilTunnelState& Tunnel = Tunnels[Index];
+	Tunnel.bCollapsed = true;
+	const int32 k = Tunnel.Sections.Find(Section);
+	const float Collapse = Tunnel.Arc.IsValidIndex(k + 1) ? Tunnel.Arc[k + 1] : 0.f;	// Path[k+1] = Mitte des Abschnitts
+	const float Half = Structures[Section].Definition ? Structures[Section].Definition->HalfExtent.Y : 150.f;
+	int32 Buried = 0, Turned = 0;
+	for (TPair<FMilUnitId, FTunnelTraveler>& Pair : Travelers)
+	{
+		FTunnelTraveler& Traveler = Pair.Value;
+		if (Traveler.Tunnel != Index || !Traveler.bInside)
+		{
+			continue;
+		}
+		if (FMath::Abs(Traveler.Distance - Collapse) <= Half + 50.f)
+		{
+			const int32 i = UnitSubsystem->GetStore().IndexOf(Pair.Key);
+			if (i != INDEX_NONE)
+			{
+				UnitSubsystem->ApplyDamage(Pair.Key, UnitSubsystem->GetStore().GetHealth()[i].MaxHealth * TunnelBuryFraction);
+				++Buried;
+			}
+		}
+		// Wer auf den Einsturz zugeht, kehrt um; wer ihn hinter sich hat, geht weiter
+		const bool bTowards = Traveler.bForward ? Traveler.Distance < Collapse : Traveler.Distance > Collapse;
+		if (bTowards)
+		{
+			Traveler.bForward = !Traveler.bForward;
+			Traveler.bReturning = true;
+			++Turned;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Tunnel %d eingestuerzt (Abschnitt %d): %d verschuettet, %d kehren um"), Index, Section, Buried, Turned);
+}
+
+// FW-M6: tiefer Graben und Bunker vor der Kamera, dazwischen ein fertiger Tunnel
+static FAutoConsoleCommandWithWorld GMilFwTunnelCommand(
+	TEXT("MilSim.Fw.Tunnel"),
+	TEXT("Kapitel FW: tiefen Graben und Bunker 25 m vor die Kamera setzen und mit einem fertigen Tunnel verbinden."),
+	FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+	{
+		UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+		const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
+		auto Def = [Engineering](const TCHAR* Tag)
+		{
+			return Engineering ? Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false)) : nullptr;
+		};
+		const UMilStructureDefinition* Deep = Def(TEXT("TrenchDeep"));
+		const UMilStructureDefinition* Bunker = Def(TEXT("Bunker"));
+		const UMilStructureDefinition* Tunnel = Def(TEXT("Tunnel"));
+		if (!Deep || !Bunker || !Tunnel || !Pawn)
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("MilSim.Fw.Tunnel: Definitionen oder Kamera fehlen"));
+			return;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false);
+		const FRotator Yaw(0.f, Pawn->GetActorRotation().Yaw, 0.f);
+		const FVector Base = Pawn->GetActorLocation() + Yaw.RotateVector(FVector(2500.f, 0.f, 0.f));
+		auto P = [&](float X, float Y) { return Base + Yaw.RotateVector(FVector(X, Y, 0.f)); };
+		const TArray<FVector> TrenchLine = { P(0.f, -1200.f), P(0.f, 1200.f) };
+		const TArray<FVector> TunnelLine = { P(0.f, 0.f), P(2500.f, 0.f) };
+		Engineering->PlaceFinishedLine(*Deep, TrenchLine, Pawn->GetActorLocation(), false, Blue);
+		Engineering->PlaceFinishedStructure(*Bunker, P(2500.f, 0.f), Yaw.Yaw, Blue);
+		Engineering->PlaceFinishedLine(*Tunnel, TunnelLine, Pawn->GetActorLocation(), false, Blue);
+	}));

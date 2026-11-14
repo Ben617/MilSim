@@ -411,7 +411,10 @@ darüber mit Alt, davor und dahinter mit Verbindungsgraben und Abzweig; Stirnwä
 `MilSim.Fw.Attach`), **FW-M5 umgesetzt** (Bunker 1,5 m und Unterstand 1,8 m eingegraben, frei gebaut mit
 Eingangsgraben; Bunker, Kampfstände und Unterstand besetzbar wie Gebäude - Plätze an den Scharten mit Schussfeld,
 Innenplätze verdeckt; Schnittansicht nimmt beim nahen Zoom die Decke ab und zeigt die Besatzung; Unterstand jetzt im
-Baumenü); FW-M6 offen, Sichttests offen.
+Baumenü), **FW-M6 umgesetzt** (Tunnel nach Zeichnung zwischen zwei eingegrabenen Bauwerken bzw. Gräben,
+Durchgang verdeckt aus Bewegen/Besetzen, Einsturz nur durch schwere Treffer, Schnittansicht, Konsole
+`MilSim.Fw.Tunnel`; Fehler behoben: geladene Bauwerke standen um die halbe Höhe zu tief) - Kapitel FW Teil B
+abgeschlossen; unterirdische Räume zurückgestellt; Sichttests offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,
