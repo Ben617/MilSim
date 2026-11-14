@@ -52,6 +52,10 @@ public:
 	// Grube eine Maskentextur (DigMaskResolution^2, 1 = ausgeschnitten) in einer eigenen Materialinstanz; das Material
 	// M_MilTerrain ist maskiert. Kollision und Hoehenfeld bleiben unveraendert (nur Darstellung).
 	void SetDig(int32 Key, const FVector& Center, float YawDegrees, const FVector2D& HalfExtent);
+	// K7-4: mehrere gedrehte Rechtecke unter einem Schluessel (Grabennetz: Grube in kurzen Stuecken entlang der Linie) -
+	// ein Neuaufbau der Kacheln fuer alle
+	struct FDig { FVector2D Center = FVector2D::ZeroVector; float Yaw = 0.f; FVector2D Half = FVector2D::ZeroVector; };
+	void SetDigGroup(int32 Key, TConstArrayView<FDig> Rects);
 	void RemoveDig(int32 Key);
 	int32 NumDigs() const { return Digs.Num(); }
 	int32 NumDigTiles() const { return DigTiles.Num(); }
@@ -96,8 +100,7 @@ public:
 private:
 	bool bStreamed = false;
 
-	struct FDig { FVector2D Center = FVector2D::ZeroVector; float Yaw = 0.f; FVector2D Half = FVector2D::ZeroVector; };
-	TMap<int32, FDig> Digs;
+	TMap<int32, TArray<FDig>> Digs;
 	struct FDigTile
 	{
 		TArray<uint8> Pixels;
@@ -107,6 +110,7 @@ private:
 	TMap<int32, FDigTile> DigTiles;
 	// Kacheln, die die Grube beruehrt
 	void TilesOfDig(const FDig& Dig, TArray<int32>& OutTiles) const;
+	void TilesOfDigs(TConstArrayView<FDig> Group, TArray<int32>& OutTiles) const;
 	void RebuildDigTile(int32 TileIndex);
 	void ApplyTileMaterial(int32 TileIndex);
 	FBox2D TileBoundsWorld(int32 TileIndex) const;

@@ -166,12 +166,17 @@ def truck(kit, mid, p):
     elif kind == "launcher":
         kit.box("Werferplattform", (bc, 0, frame_top + 0.15), (bl, W - 0.3, 0.2), 0.01)
         pivot = Vector((bc - 0.4, 0, frame_top + 0.25))
+        pod_len = bl - 0.4
+        pod_h = H - frame_top - 0.55
+        tilt = mk.rot("Y", -6)
+        pod_c = Vector((pivot.x + 0.2, 0, frame_top + 0.30 + pod_h * 0.5))
+        trunnion = pod_c - tilt @ Vector((pod_len * 0.5, 0, pod_h * 0.5))     # Hinterkante unten: Kipplager
         with kit.scope(part=1):
             kit.cylinder("Drehkranz", pivot + Vector((0, 0, 0.06)), 0.7, 0.12, "Z", 32, 0.01)
-            pod_len = bl - 0.4
-            tilt = mk.rot("Y", -6)
-            pod_h = H - frame_top - 0.55
-            pod_c = Vector((pivot.x + 0.2, 0, frame_top + 0.30 + pod_h * 0.5))
+            for s_ in (-1, 1):
+                kit.box("Kipplager", trunnion + Vector((0, s_ * (W - 0.7) * 0.5, -0.12)), (0.3, 0.12, 0.3), 0.01)
+        # K7-2: der Werferkasten ist Hoehenrichtteil - er hebt sich im Spiel auf den Abgangswinkel
+        with kit.scope(part=mk.ELEV_PART_BASE):
             kit.box("Werferkasten", pod_c, (pod_len, W - 0.55, pod_h), 0.02, rot=tilt)
             front = pod_c + tilt @ Vector((pod_len * 0.5 + 0.01, 0, 0))
             for r_ in range(2):
@@ -180,7 +185,7 @@ def truck(kit, mid, p):
                                  rot=tilt)
             gun = pod_c - tilt @ Vector((pod_len * 0.5, 0, 0))
         sockets["Turret"], sockets["Gun_0"], sockets["Muzzle_0"] = pivot, gun, front
-        pivots = [(pivot, ["Gun_0", "Muzzle_0"])]
+        pivots = [(pivot, ["Gun_0"], trunnion, ["Muzzle_0"])]
     for i, q in enumerate(bv.seat_list(p["seats"], hl - cab_len * 0.5, bx0 + 0.5, frame_top + 0.5, 0.5)):
         sockets["Seat_{}".format(i)] = q
     sockets["Hatch_1"] = Vector((hl - cab_len * 0.6, 0.3, cab_h + 0.05))
@@ -284,26 +289,32 @@ def mortar_carrier(kit, mid, p):
     L, W, H, deck, hl = h["L"], h["W"], h["H"], h["deck"], h["hl"]
     # Grosse Dachluke hinten (offen), Moerser darin nach vorn oben gerichtet
     mk.hatch_rect(kit, "Moerserluke", (-hl + 1.6, 0, deck), (1.6, 1.4))
+    # K7-2: Drehscheibe (Station 0) mit Moerserrohr als Hoehenrichtteil. Ruhelage waagerecht (Marschlage im Kampfraum);
+    # im Spiel hebt es sich auf den Abgangswinkel des Steilfeuers (45-85 Grad) und dreht zum Ziel.
     base = Vector((-hl + 1.4, 0, deck - 0.65))
-    tilt = mk.rot("Y", -50)
-    kit.box("Bodenplatte", base, (0.5, 0.5, 0.1), 0.01)
+    turntable = base + Vector((0.3, 0, -0.08))
+    with kit.scope(part=1):
+        kit.cylinder("Drehscheibe", turntable, 0.55, 0.06, "Z", 24, 0.005)
+        kit.box("Bodenplatte", base, (0.5, 0.5, 0.1), 0.01)
+        kit.box("Lagerbock", base + Vector((0.0, 0, 0.12)), (0.2, 0.32, 0.16), 0.01)
     tube_len = 1.3
-    tube_c = base + tilt @ Vector((tube_len * 0.5, 0, 0))
-    kit.cylinder("Moerserrohr", tube_c, 0.075, tube_len, "X", 20, 0.004, rot=tilt)
-    kit.cylinder("Zweibein", base + Vector((0.45, 0, 0.35)), 0.025, 0.7, "Z", 8, 0.0)
-    muzzle = base + tilt @ Vector((tube_len, 0, 0))
+    with kit.scope(part=mk.ELEV_PART_BASE):
+        kit.cylinder("Moerserrohr", base + Vector((tube_len * 0.5, 0, 0.12)), 0.075, tube_len, "X", 20, 0.004)
+        kit.cylinder("Zweibein", base + Vector((0.75, 0, 0.0)), 0.025, 0.26, "Z", 8, 0.0)
+    gun = base + Vector((0, 0, 0.12))
+    muzzle = base + Vector((tube_len, 0, 0.12))
     # MG an der Kommandantenluke
     o = Vector((h["driver"].x - 0.9, 0.55, deck + 0.25))
     mk.hatch_round(kit, "Kommandantenluke", (o.x - 0.3, o.y, deck), 0.28)
     mg = mk.machine_gun(kit, "MG", o, 0.9, 12.7)
-    sockets = {"Gun_0": base, "Muzzle_0": muzzle, "Gun_1": o, "Muzzle_1": mg,
+    sockets = {"Turret": turntable, "Gun_0": gun, "Muzzle_0": muzzle, "Gun_1": o, "Muzzle_1": mg,
                "Hatch_0": Vector((-hl + 1.6, 0, deck + 0.05)), "Hatch_1": h["driver"] + Vector((0, 0, 0.07)),
                "Exhaust": Vector((hl - 1.2, 1.2, deck))}
     for fn in p.get("hull_extra", []):
         fn(kit, h)
     for i, q in enumerate(bv.seat_list(p["seats"], hl - h["gl"] - 0.3, -hl + 0.9, deck - 0.75, 0.5)):
         sockets["Seat_{}".format(i)] = q
-    return sockets, []
+    return sockets, [(turntable, ["Gun_0"], gun, ["Muzzle_0"])]
 
 
 # ================================================================== Formwerte
@@ -325,7 +336,7 @@ STYLES = {
         roof_items=[("sight", (0.0, 0.45), (0.24, 0.22, 0.22)), ("hatch", (-0.45, -0.4), 0.27)],
         hull_extra=[bv.rear_ramp, bv.side_stowage], seats=9, exhaust=(2.4, -1.65, 1.6)),
     "DA_Vehicle_SPG": dict(
-        family="tracked", wheel_r=0.33, track_w=0.55, skirt=0.05, deck=1.75, glacis=1.5, turret_x=-0.75,
+        family="tracked", elevate=True, wheel_r=0.33, track_w=0.55, skirt=0.05, deck=1.75, glacis=1.5, turret_x=-0.75,
         sprocket_front=True, engine_front=True,
         turret=bv.box_turret(1.45, 2.4, 1.58, 0.4), roof_extra=0.15, gun_at=(1.5, 0.0, 0.58), fume=(0.55, 0.6),
         brake=True, mantlet_w=0.85, mantlet_h=0.6, cmd_hatch=(-0.6, 0.85), driver_y=-0.75,

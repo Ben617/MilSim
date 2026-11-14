@@ -68,4 +68,19 @@ namespace MilSim::Shell
 		}
 		return (-B - FMath::Sqrt(Discriminant)) / (2.f * A);
 	}
+
+	float ChargeSpeed(const FVector& From, const FVector& To, float MaxSpeed)
+	{
+		const float D = static_cast<float>(FVector::Dist2D(From, To)) * 1.15f;
+		const float H = static_cast<float>(To.Z - From.Z);
+		for (const float Fraction : ChargeFractions)
+		{
+			const float V2 = FMath::Square(MaxSpeed * Fraction);
+			if (V2 * V2 - Gravity * (Gravity * D * D + 2.f * H * V2) >= 0.f)
+			{
+				return MaxSpeed * Fraction;
+			}
+		}
+		return MaxSpeed;
+	}
 }

@@ -4,12 +4,27 @@
 #include "GameFramework/Actor.h"
 #include "GameplayTagContainer.h"
 #include "MilBuildingLayout.h"
+#include "MilTrenchMesh.h"
 #include "MilStructureActor.generated.h"
 
 class UMilStructureDefinition;
 class UStaticMeshComponent;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
+
+// K7-4: Stueck eines Grabennetzes (Linie, Querschnitt, Bereich der Bogenlaenge, Stirnwaende)
+struct FMilTrenchSlice
+{
+	TSharedPtr<const MilSim::TrenchMesh::FLine> Line;
+	MilSim::TrenchMesh::FProfile Profile;
+	float S0 = 0.f, S1 = 0.f, SCenter = 0.f;
+	bool bEnd0 = false, bEnd1 = false;
+	// K7-5: ueberbaut (Einbau "hinein") - im Grundriss des Bauwerks keine Grabenwaende [CoverA, CoverB] bzw. keine
+	// Grube [DigCoverA, DigCoverB]; ausserhalb bleibt der Graben
+	bool bCover = false;
+	float CoverA = 0.f, CoverB = 0.f, DigCoverA = 0.f, DigCoverB = 0.f;
+};
 
 // Bauwerk im Szenario (ENG-M1, PLATZHALTER-Darstellung): Quader in der Groesse des Grundrisses. Meldet sich beim
 // Pioniersystem an; Schutz, Plaetze und Zustand leben dort. Kein Takt.
@@ -38,6 +53,17 @@ public:
 	// FW-M4: Grabenstueck, an das gebaut wurde - 1 ueberbaut (Modell aus, Grube bleibt), 2/3 Abzweig vorn/hinten
 	// (Modell <Definition>_JunctionFront bzw. _JunctionRear mit Oeffnung in der Wand)
 	void SetTrenchVariant(uint8 Variant);
+	// K7-4: Grabenabschnitt als Stueck des durchgehenden Grabennetzes zeichnen (statt des festen Modells)
+	void SetTrenchSlice(const FMilTrenchSlice& InSlice);
+	bool HasTrenchSlice() const { return Slice.Line.IsValid(); }
+	int32 GetSliceTriangles() const { return SliceTriangles; }
+	bool IsSliceShown() const;
+	// K7-5: Bereich des Bauwerks, das den Abschnitt ueberbaut (Bogenlaengen); ohne Aufruf wird er ganz ausgeblendet
+	void SetTrenchCover(float CoverA, float CoverB, float DigCoverA, float DigCoverB);
+	// K7-5: Einbau-Variante (0 frei, 1/2 hinein flach/tief, 3/4 Tuer zum Verbindungsgraben flach/tief) - Modell
+	// <Definition>_InShallow, _InDeep, _DoorShallow, _DoorDeep
+	void SetAttachVariant(uint8 Variant);
+	uint8 GetAttachVariant() const { return AttachVariant; }
 	uint8 GetTrenchVariant() const { return TrenchVariant; }
 	// Baustelle (ENG-M2): Hoehe der Darstellung nach Fortschritt (mindestens 10 %)
 	void SetVisualProgress(float Progress);
@@ -135,6 +161,16 @@ private:
 	bool bModelShown = false;
 	uint8 TrenchVariant = 0;
 	bool bRoofCut = false;	// FW-M5
+	uint8 AttachVariant = 0;	// K7-5
+	// K7-4: Grabennetz
+	UPROPERTY(VisibleAnywhere, Category = "Structure")
+	TObjectPtr<UProceduralMeshComponent> SliceMesh;
+	FMilTrenchSlice Slice;
+	bool bSliceBuilt = false;
+	uint8 SliceVariant = 255;
+	int32 SliceTriangles = 0;
+	// Netz aufbauen und Grube anmelden; false, wenn es kein Gelaende gibt (dann festes Modell wie bisher)
+	bool ShowSlice();
 	bool bDestroyedShown = false;	// Darstellung "zerstoert" aktiv (Schadensstufen aendern sie nicht mehr)
 	// Modell zur Definition oder nullptr; Suffix: Zustand (z. B. "_Destroyed")
 	UStaticMesh* FindModel(const TCHAR* Suffix = nullptr) const;

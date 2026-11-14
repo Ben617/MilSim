@@ -26,6 +26,13 @@ namespace MilSim::Shell
 	// false, wenn das Ziel ausser Reichweite ist.
 	MILSIMCORE_API bool VelocityForSpeed(const FVector& From, const FVector& To, float Speed, bool bHighArc, FVector& OutVelocity);
 
+	// Spieltest 2026-11-14 (K7-2): Ladung eines Geschuetzes im flachen Bogen - die kleinste Ladung (Anteil der
+	// Muendungsgeschwindigkeit, ChargeFractions), deren Reichweite die Entfernung mit 15 % Reserve deckt. Mit voller
+	// Ladung lag das Rohr auf ueblichen Entfernungen (1-5 km) bei 1-2 Grad; mit Ladungen wie bei echten Haubitzen
+	// deutlich hoeher (sichtbar), die Flugzeit wird laenger. Liefert die Geschwindigkeit (volle Ladung, wenn keine reicht).
+	MILSIMCORE_API float ChargeSpeed(const FVector& From, const FVector& To, float MaxSpeed);
+	inline constexpr float ChargeFractions[] = { 0.12f, 0.16f, 0.22f, 0.3f, 0.4f, 0.55f, 0.75f, 1.f };	// Stufen etwa 1,8fache Reichweite: 14-30 Grad
+
 	// Flugzeit bis zur Hoehe des Ziels (ohne Widerstand); negativ, wenn nicht erreicht
 	MILSIMCORE_API float FlightTime(const FVector& From, const FVector& Velocity, float TargetZ);
 }

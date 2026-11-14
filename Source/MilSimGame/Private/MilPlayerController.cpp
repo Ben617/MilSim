@@ -1257,6 +1257,11 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 			// Feueranforderung (K-M6): Ziel ist der Ort; TargetUnit/TargetVehicle tragen die gewaehlte Waffe (leer = automatisch)
 			Armed.TargetUnit = ChosenFireUnit;
 			Armed.TargetVehicle = ChosenFireVehicle;
+			// K7-3: auch mit nur Fahrzeugen in der Auswahl (Geschuetz angeklickt) - deren Besatzung fordert an
+			if (Armed.Vehicles.IsEmpty())
+			{
+				Armed.Vehicles = SelectionComponent->GetSelectedVehicles();
+			}
 			ChosenFireUnit = FMilUnitId();
 			ChosenFireVehicle = FMilVehicleId();
 		}

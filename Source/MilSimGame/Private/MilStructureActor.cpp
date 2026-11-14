@@ -19,6 +19,8 @@
 #include "MilSimSettings.h"
 #include "MilGameplayTags.h"
 #include "MilFxSubsystem.h"
+#include "MilWorldSubsystem.h"
+#include "ProceduralMeshComponent.h"
 
 AMilStructureActor::AMilStructureActor()
 {
@@ -72,6 +74,13 @@ AMilStructureActor::AMilStructureActor()
 	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);	// Sicht und Schuss weiter ueber den Quader
 	Model->SetCanEverAffectNavigation(false);
 	Model->SetVisibility(false);
+	// K7-4: Grabennetz (Weltkoordinaten: Ort, Drehung und Skalierung absolut)
+	SliceMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SliceMesh"));
+	SliceMesh->SetupAttachment(Mesh);
+	SliceMesh->SetAbsolute(true, true, true);
+	SliceMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SliceMesh->SetCanEverAffectNavigation(false);
+	SliceMesh->SetVisibility(false);
 }
 
 UStaticMesh* AMilStructureActor::FindModel(const TCHAR* Suffix) const
@@ -100,7 +109,127 @@ void AMilStructureActor::HideModel()
 		Model->SetVisibility(false);
 		bModelShown = false;
 	}
+	SliceMesh->SetVisibility(false);
 	UpdateDig(false);
+}
+
+void AMilStructureActor::SetTrenchSlice(const FMilTrenchSlice& InSlice)
+{
+	Slice = InSlice;
+	bSliceBuilt = false;
+	UpdateMesh();
+}
+
+void AMilStructureActor::SetTrenchCover(float CoverA, float CoverB, float DigCoverA, float DigCoverB)
+{
+	Slice.bCover = true;
+	Slice.CoverA = CoverA;
+	Slice.CoverB = CoverB;
+	Slice.DigCoverA = DigCoverA;
+	Slice.DigCoverB = DigCoverB;
+	bSliceBuilt = false;
+	UpdateMesh();
+}
+
+void AMilStructureActor::SetAttachVariant(uint8 Variant)
+{
+	if (AttachVariant != Variant)
+	{
+		AttachVariant = Variant;
+		UpdateMesh();
+	}
+}
+
+bool AMilStructureActor::IsSliceShown() const
+{
+	return SliceMesh && SliceMesh->IsVisible() && SliceTriangles > 0;
+}
+
+bool AMilStructureActor::ShowSlice()
+{
+	AMilTerrainActor* Terrain = AMilTerrainActor::Find(GetWorld());
+	const UMilWorldSubsystem* WorldSubsystem = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+	if (!Terrain || !Slice.Line.IsValid() || !WorldSubsystem)
+	{
+		return false;
+	}
+	if (!bSliceBuilt || SliceVariant != TrenchVariant)
+	{
+		using namespace MilSim::TrenchMesh;
+		TArray<FOpening> Open;
+		if (TrenchVariant == 2 || TrenchVariant == 3)
+		{
+			FOpening& O = Open.AddDefaulted_GetRef();	// FW-M4: Abzweig zum Verbindungsgraben
+			O.S = Slice.SCenter;
+			O.Side = TrenchVariant == 2 ? 1 : -1;
+		}
+		FMesh Out;
+		auto Ground = [WorldSubsystem](const FVector2D& P) { return WorldSubsystem->GetHeightAt(FVector(P, 0.f)); };
+		// Bereiche: ganz, bzw. beim Ueberbauen (K7-5) die Teile ausserhalb des Bauwerks
+		TArray<TPair<float, float>> Ranges, DigRanges;
+		const bool bCovered = TrenchVariant == 1;
+		if (!bCovered)
+		{
+			Ranges.Add({ Slice.S0, Slice.S1 });
+			DigRanges.Add({ Slice.S0, Slice.S1 });
+		}
+		else if (Slice.bCover)
+		{
+			for (const TPair<float, float>& R : { TPair<float, float>(Slice.S0, FMath::Min(Slice.S1, Slice.CoverA)), TPair<float, float>(FMath::Max(Slice.S0, Slice.CoverB), Slice.S1) })
+			{
+				if (R.Value > R.Key + 5.f)
+				{
+					Ranges.Add(R);
+				}
+			}
+			for (const TPair<float, float>& R : { TPair<float, float>(Slice.S0, FMath::Min(Slice.S1, Slice.DigCoverA)), TPair<float, float>(FMath::Max(Slice.S0, Slice.DigCoverB), Slice.S1) })
+			{
+				if (R.Value > R.Key + 5.f)
+				{
+					DigRanges.Add(R);
+				}
+			}
+		}
+		for (const TPair<float, float>& R : Ranges)
+		{
+			BuildSlice(*Slice.Line, R.Key, R.Value, Slice.Profile, Open, Slice.bEnd0 && R.Key <= Slice.S0, Slice.bEnd1 && R.Value >= Slice.S1, Ground, Out);
+		}
+		SliceMesh->CreateMeshSection_LinearColor(0, Out.Positions, Out.Triangles, Out.Normals, TArray<FVector2D>(), Out.Colors,
+			TArray<FProcMeshTangent>(), false, false);	// Farben wie die Modelle (linear, ohne sRGB-Umrechnung)
+		if (UMaterialInterface* Prop = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/MilSim/Materials/M_MilProp.M_MilProp")))
+		{
+			SliceMesh->SetMaterial(0, Prop);
+		}
+		SliceMesh->SetWorldTransform(FTransform::Identity);
+		SliceTriangles = Out.NumTriangles();
+		// Grube in kurzen Stuecken entlang der Linie (deckt auch die Knicke)
+		TArray<AMilTerrainActor::FDig> Digs;
+		for (const TPair<float, float>& Range : DigRanges)
+		{
+			TArray<FRect> Rects;
+			PitRects(*Slice.Line, Range.Key, Range.Value, Slice.Profile.PitHalf, Rects);
+			for (const FRect& R : Rects)
+			{
+				AMilTerrainActor::FDig& Dig = Digs.AddDefaulted_GetRef();
+				Dig.Center = R.Center;
+				Dig.Yaw = R.Yaw;
+				Dig.Half = R.Half;
+			}
+		}
+		if (Digs.IsEmpty())
+		{
+			Terrain->RemoveDig(GetUniqueID());
+		}
+		else
+		{
+			Terrain->SetDigGroup(GetUniqueID(), Digs);
+		}
+		bDigRegistered = !Digs.IsEmpty();
+		bSliceBuilt = true;
+		SliceVariant = TrenchVariant;
+	}
+	SliceMesh->SetVisibility(SliceTriangles > 0);	// ueberbaut ohne Bereich: das Bauwerk bringt Waende und Sohle mit
+	return true;
 }
 
 bool AMilStructureActor::UpdateDig(bool bDug)
@@ -114,7 +243,10 @@ bool AMilStructureActor::UpdateDig(bool bDug)
 	const int32 Key = GetUniqueID();
 	if (bDug && Definition)
 	{
-		Terrain->SetDig(Key, GetActorLocation(), GetActorRotation().Yaw, Definition->GetDigHalfExtent());
+		// K7-5: 8 cm innerhalb der Grube - die Maske schneidet mit weichem Rand etwas weiter; so bleibt der Rand ueber dem
+		// Boden des Modells (vorher sah man zwischen Boden und Wand durch das Gelaende)
+		const FVector2D Half = Definition->GetDigHalfExtent();
+		Terrain->SetDig(Key, GetActorLocation(), GetActorRotation().Yaw, FVector2D(FMath::Max(Half.X - 8.f, 10.f), FMath::Max(Half.Y - 8.f, 10.f)));
 		bDigRegistered = true;
 	}
 	else if (bDigRegistered)
@@ -242,8 +374,35 @@ void AMilStructureActor::UpdateMesh()
 	// Kapitel FM: echtes Modell fuer Feldbefestigungen und Gelaendeobjekte - fertig, unbeschaedigt, ohne Geschosse
 	if (BuildProgress >= 1.f && Definition->Floors <= 0 && DamageVisual == 0)
 	{
-		UStaticMesh* ModelMesh = TrenchVariant == 2 ? FindModel(TEXT("_JunctionFront")) : TrenchVariant == 3 ? FindModel(TEXT("_JunctionRear"))
-			: bRoofCut ? FindModel(TEXT("_Cut")) : nullptr;
+		// K7-4: Stueck des Grabennetzes statt festem Modell
+		if (Slice.Line.IsValid() && ShowSlice())
+		{
+			Model->SetVisibility(false);
+			bModelShown = true;
+			Mesh->SetVisibility(false, false);
+			ClearParts();
+			Openings->ClearInstances();
+			return;
+		}
+		UStaticMesh* ModelMesh = TrenchVariant == 2 ? FindModel(TEXT("_JunctionFront")) : TrenchVariant == 3 ? FindModel(TEXT("_JunctionRear")) : nullptr;
+		if (!ModelMesh && TrenchVariant != 2 && TrenchVariant != 3)
+		{
+			// K7-5: Einbau-Variante (je Grabentiefe), mit Schnittansicht zuerst
+			static const TCHAR* AttachSuffix[] = { TEXT(""), TEXT("_InShallow"), TEXT("_InDeep"), TEXT("_DoorShallow"), TEXT("_DoorDeep") };
+			const FString Suffix = AttachSuffix[FMath::Min<int32>(AttachVariant, 4)];
+			if (bRoofCut && !Suffix.IsEmpty())
+			{
+				ModelMesh = FindModel(*(Suffix + TEXT("_Cut")));
+			}
+			if (!ModelMesh && bRoofCut)
+			{
+				ModelMesh = FindModel(TEXT("_Cut"));
+			}
+			if (!ModelMesh && !Suffix.IsEmpty())
+			{
+				ModelMesh = FindModel(*Suffix);
+			}
+		}
 		if (!ModelMesh)
 		{
 			ModelMesh = FindModel();

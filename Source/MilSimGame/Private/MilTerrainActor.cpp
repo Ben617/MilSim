@@ -577,19 +577,40 @@ void AMilTerrainActor::TilesOfDig(const FDig& Dig, TArray<int32>& OutTiles) cons
 	}
 }
 
+void AMilTerrainActor::TilesOfDigs(TConstArrayView<FDig> Group, TArray<int32>& OutTiles) const
+{
+	OutTiles.Reset();
+	TArray<int32> One;
+	for (const FDig& Dig : Group)
+	{
+		TilesOfDig(Dig, One);
+		for (const int32 T : One)
+		{
+			OutTiles.AddUnique(T);
+		}
+	}
+}
+
 void AMilTerrainActor::SetDig(int32 Key, const FVector& Center, float YawDegrees, const FVector2D& HalfExtent)
 {
-	TArray<int32> Affected;
-	if (const FDig* Old = Digs.Find(Key))
-	{
-		TilesOfDig(*Old, Affected);
-	}
-	FDig& Dig = Digs.Add(Key);
+	FDig Dig;
 	Dig.Center = FVector2D(Center);
 	Dig.Yaw = YawDegrees;
 	Dig.Half = HalfExtent;
+	SetDigGroup(Key, MakeArrayView(&Dig, 1));
+}
+
+void AMilTerrainActor::SetDigGroup(int32 Key, TConstArrayView<FDig> Rects)
+{
+	TArray<int32> Affected;
+	if (const TArray<FDig>* Old = Digs.Find(Key))
+	{
+		TilesOfDigs(*Old, Affected);
+	}
+	TArray<FDig>& Group = Digs.Add(Key);
+	Group = TArray<FDig>(Rects.GetData(), Rects.Num());
 	TArray<int32> Now;
-	TilesOfDig(Dig, Now);
+	TilesOfDigs(Group, Now);
 	for (const int32 T : Now)
 	{
 		Affected.AddUnique(T);
@@ -602,13 +623,13 @@ void AMilTerrainActor::SetDig(int32 Key, const FVector& Center, float YawDegrees
 
 void AMilTerrainActor::RemoveDig(int32 Key)
 {
-	FDig Old;
+	TArray<FDig> Old;
 	if (!Digs.RemoveAndCopyValue(Key, Old))
 	{
 		return;
 	}
 	TArray<int32> Affected;
-	TilesOfDig(Old, Affected);
+	TilesOfDigs(Old, Affected);
 	for (const int32 T : Affected)
 	{
 		RebuildDigTile(T);
@@ -628,9 +649,17 @@ void AMilTerrainActor::RebuildDigTile(int32 TileIndex)
 	TArray<uint8> Pixels;
 	Pixels.SetNumZeroed(Res * Res);
 	bool bAny = false;
-	for (const TPair<int32, FDig>& Pair : Digs)
+	TArray<const FDig*> All;
+	for (const TPair<int32, TArray<FDig>>& Pair : Digs)
 	{
-		const FDig& Dig = Pair.Value;
+		for (const FDig& Dig : Pair.Value)
+		{
+			All.Add(&Dig);
+		}
+	}
+	for (const FDig* DigPtr : All)
+	{
+		const FDig& Dig = *DigPtr;
 		const double Reach = Dig.Half.Size() + 2.0 * Texel.X;
 		if (Dig.Center.X + Reach < Bounds.Min.X || Dig.Center.X - Reach > Bounds.Max.X || Dig.Center.Y + Reach < Bounds.Min.Y || Dig.Center.Y - Reach > Bounds.Max.Y)
 		{

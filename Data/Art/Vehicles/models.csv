@@ -18,7 +18,7 @@ DA_Vehicle_Tank,tracked,7.40,3.70,2.40,0,6,4.80,120,large,Vorlage (Simulationsma
 DA_Vehicle_IFV,tracked,6.90,3.40,3.00,0,6,2.60,30,small,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
 DA_Vehicle_APC,wheeled,7.90,3.00,2.40,4,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
 DA_Vehicle_SPG,tracked,7.60,3.60,3.40,0,7,6.50,155,large,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Laenge Wanne ohne Rohr
-DA_Vehicle_MortarCarrier,tracked,6.50,2.80,2.30,0,5,0.00,120,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
+DA_Vehicle_MortarCarrier,tracked,6.50,2.80,2.30,0,5,0.00,120,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
 DA_Vehicle_AAGun,tracked,7.50,3.40,4.00,0,6,2.30,30,small,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Hoehe mit Radar
 DA_Vehicle_Humvee,wheeled,4.90,2.20,1.90,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet
 DA_Vehicle_Jeep,wheeled,4.90,2.20,1.90,2,0,0.00,0,station,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet

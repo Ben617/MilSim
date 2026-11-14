@@ -716,6 +716,25 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		if (Pending.Request.CommandType == MilSimTags::Command_FireMission)
 		{
 			// Gewaehlte Waffe (K-M6): TargetUnit = Moerserschuetze bzw. TargetVehicle = Geschuetzfahrzeug, sonst automatisch
+			// K7-3: nur Fahrzeuge gewaehlt - deren Besatzung fordert an
+			if (Units.IsEmpty())
+			{
+				const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+				for (const FMilVehicleId Vehicle : Pending.Request.Vehicles)
+				{
+					const int32 v = VStore.IndexOf(Vehicle);
+					if (v != INDEX_NONE && VStore.GetIdentities()[v].Faction == Pending.Request.IssuerFaction)
+					{
+						for (const FMilUnitId Seat : VStore.GetRuntimes()[v].Seats)
+						{
+							if (Seat.IsValid())
+							{
+								Units.Add(Seat);
+							}
+						}
+					}
+				}
+			}
 			const FString Shooter = CombatSubsystem->RequestFireMission(Pending.Request.IssuerFaction, Units, Pending.Request.TargetLocation, 0,
 				Pending.Request.TargetUnit, Pending.Request.TargetVehicle, Pending.Request.ParameterTag == MilSimTags::Ammo_Smoke);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Feueranforderung auf %s: %s"), *Pending.Request.TargetLocation.ToCompactString(),

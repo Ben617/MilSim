@@ -73,6 +73,10 @@ struct FMilSavedStructure
 	UPROPERTY(SaveGame) int32 StandingFloors = -1;
 	UPROPERTY(SaveGame) uint8 TrenchVariant = 0;	// FW-M4: ueberbaut / Abzweig
 	UPROPERTY(SaveGame) int32 Tunnel = -1;		// FW-M6: Tunnel des Abschnitts (Gruppe)
+	UPROPERTY(SaveGame) int32 TrenchLine = -1;	// K7-4: Grabenlinie (Gruppe)
+	UPROPERTY(SaveGame) TArray<FVector> TrenchLinePoints;	// K7-4: Zeichnung der Linie (nur beim ersten Stueck)
+	UPROPERTY(SaveGame) uint8 AttachVariant = 0;	// K7-5: Einbau-Variante
+	UPROPERTY(SaveGame) int32 CoveredBy = -1;		// K7-5: ueberbautes Grabenstueck: Bauwerk darueber
 	UPROPERTY(SaveGame) float Fire = 0.f;
 	// KA-M10: Brand und Rauch je Raum des Grundrisses (leer = brennt nicht bzw. Bauwerk ohne Grundriss)
 	UPROPERTY(SaveGame) TArray<float> RoomFire;

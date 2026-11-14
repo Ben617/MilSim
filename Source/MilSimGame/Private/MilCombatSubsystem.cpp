@@ -1191,7 +1191,9 @@ void UMilCombatSubsystem::UpdateStations(float StepSeconds, const FMilSpatialGri
 				{
 					const float WantYaw = FRotator::NormalizeAxis((Mission.Target - Muzzle).GetSafeNormal2D().Rotation().Yaw - Transform.Yaw);
 					FVector Velocity;
-					const float WantPitch = MilSim::Shell::VelocityForSpeed(Muzzle, Mission.Target, StationDef.Weapon->Stats.MuzzleVelocity,
+					const float MaxSpeed = StationDef.Weapon->Stats.MuzzleVelocity;
+					const float Speed = StationDef.Weapon->Secondary.bHighArc ? MaxSpeed : MilSim::Shell::ChargeSpeed(Muzzle, Mission.Target, MaxSpeed);	// K7-2
+					const float WantPitch = MilSim::Shell::VelocityForSpeed(Muzzle, Mission.Target, Speed,
 						StationDef.Weapon->Secondary.bHighArc, Velocity)
 						? FMath::RadiansToDegrees(FMath::Atan2(Velocity.Z, Velocity.Size2D())) : 45.f;
 					if (!AimStation(Station, WantYaw, WantPitch, StepSeconds))

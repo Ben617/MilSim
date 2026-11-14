@@ -440,8 +440,8 @@ def carrier(kit, mid, p):
     kit.hull("Flugdeck", [(x, s * hw * f, z) for (x, f) in ((-hl, 0.75), (hl * 0.86, 0.75), (hl, 0.35), (hl * 0.3, 1.0), (-hl * 0.6, 1.0))
                           for s in S for z in (deck * 0.92, deck)], 0.05, 2)
     # Mittellinie gestrichelt, Landepunkte, Randlinien
-    for k in range(18):
-        kit.box("Mittellinie", (-hl * 0.9 + k * L * 0.1, 0, deck + 0.02), (L * 0.05, 0.4, 0.04), 0.0)
+    for k in range(10):     # K7-1: vorher 18 Striche ueber 1,8 Schiffslaengen - die Haelfte schwebte vor dem Bug
+        kit.box("Mittellinie", (-hl * 0.85 + k * hl * 0.19, 0, deck + 0.02), (L * 0.05, 0.4, 0.04), 0.0)
     for k in range(5):
         kit.box("Landepunkt", (-hl * 0.6 + k * L * 0.2, hw * 0.1, deck + 0.02), (3.0, 3.0, 0.04), 0.0)
     for s in S:

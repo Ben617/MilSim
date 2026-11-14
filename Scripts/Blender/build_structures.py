@@ -168,6 +168,40 @@ class Prop:
         self.colors = [palette[f[lay]] for f in merged.faces]
         self.bm = merged
 
+    def carve(self, x0, x1, y0, y1, z0, z1):
+        """K7-5: Quader [x0,x1]x[y0,y1]x[z0,z1] herausschneiden - erst an den sechs Ebenen teilen, dann alle Flaechen mit
+        Mittelpunkt im Quader loeschen. Die Farben wandern als Flaechenwert mit."""
+        palette = []
+        for c in self.colors:
+            if c not in palette:
+                palette.append(c)
+        bm = self.bm
+        lay = bm.faces.layers.int.new("ci")
+        for f, c in zip(bm.faces, self.colors):
+            f[lay] = palette.index(c)
+        for co, no in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, y0, 0), (0, 1, 0)), ((0, y1, 0), (0, 1, 0)),
+                       ((0, 0, z0), (0, 0, 1)), ((0, 0, z1), (0, 0, 1))):
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
+        dead = []
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if x0 < c.x < x1 and y0 < c.y < y1 and z0 < c.z < z1:
+                dead.append(f)
+        bmesh.ops.delete(bm, geom=dead, context="FACES")
+        # Netz verdichten (ueber ein Mesh): sonst belegt bmesh geloeschte Plaetze neu, und spaeter angefuegte Teile
+        # stuenden nicht am Ende der Flaechenliste - ihre Farben verrutschten
+        me = bpy.data.meshes.new("carve")
+        bm.to_mesh(me)
+        bm.free()
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+        lay = bm.faces.layers.int.get("ci")
+        self.colors = [palette[f[lay]] for f in bm.faces]
+        bm.faces.layers.int.remove(lay)
+        self.bm = bm
+
     def cut_above(self, z):
         """FW-M5 (Schnittansicht): alles oberhalb z entfernen, die Schnittkanten mit Deckeln schliessen. Jeder Deckel
         bekommt die Farbe einer angrenzenden Flaeche (Wand bleibt Holz/Beton, Erde bleibt Erde)."""
@@ -727,7 +761,9 @@ def trench_dug(depth, opening=0):
 
 
 def trench_end(depth):
-    """FW-M4: Stirnwand am offenen Linienende. Offen nach -Y (zur Linie), Wand bei +Y; Waelle umlaufend."""
+    """FW-M4: Stirnwand am offenen Linienende. Offen nach -Y (zur Linie), Wand bei +Y; Waelle umlaufend.
+    K7-5: Unreal spiegelt Y beim Einlesen (rechts- zu linkshaendig) - im Spiel liegt die Wand darum bei -Y; der
+    Eingangsgraben dreht das Stueck entsprechend (vorher offen nach aussen: blaues Loch)."""
     def build(p, hx, hy, h):
         w = TRENCH_PIT
         y_wall = 0.36
@@ -819,7 +855,8 @@ def fight_pos(kind, concrete):
         bx, by = hx - 0.35, hy - 0.15          # Koerper; vorn bleibt Platz fuer die Erdbrustwehr
         ix, iy = bx - FP_WALL, by - FP_WALL    # Innenraum (= Grube)
         roof = 0.78
-        # Sohle und Boden
+        # Sohle und Boden - bis unter die Aussenwaende: die Grabmaske schneidet mit weichem Rand etwas ueber die Grube
+        # hinaus, sonst saehe man zwischen Boden und Wand durch das Gelaende (K7-5, blauer Streifen)
         p.box((0, 0, -d + 0.02), (ix * 2 + 0.1, iy * 2 + 0.1, 0.04), EARTH_CUT)
         if not concrete:
             for k in range(int(iy * 2 / 0.5)):
@@ -1016,7 +1053,7 @@ def bunker_dug(concrete):
         ez0, ez1 = 0.05, 0.40                           # Scharte ueber Gelaende
         door = (BK_DOOR_Y, 0.45)
         dz1 = -d + 1.85                                 # Oberkante der Tuer
-        # Boden
+        # Boden (bis unter die Aussenwaende, K7-5)
         p.box((0, 0, -d + 0.02), (ix * 2 + 0.1, iy * 2 + 0.1, 0.04), CONCRETE2 if concrete else EARTH_CUT)
         if not concrete:
             for k in range(int(iy * 2 / 0.5)):
@@ -1158,6 +1195,95 @@ def tunnel_destroyed(p, hx, hy, h):
     p.beam((0.3, -0.6, 0.0), (-0.2, 0.5, 0.25), 0.1, WOOD2)
 
 
+# ---------------------------------------------------------------- Spieltest 2026-11-14 (K7-5): Einbau je Grabentiefe
+# Geometrie der eingegrabenen Bauwerke fuer den Einbau: Sohle, halbe Innenweite quer zum Graben (Y), Unterkante der
+# Decke, Tuer (x der Rueckwand, Mitte y, halbe Breite). Die Grube des Grabens laeuft beim Einbau "hinein" bis an die
+# Innenkante, die Waende des Grabennetzes enden ausserhalb des Grundrisses (HalfExtent.Y - 0,2 m).
+TRENCH_GAP = 0.72       # halbe Breite des Durchgangs (Grube 0,6 m + Verschalung)
+
+
+def attach_geometry(sid, hx, hy):
+    if "FightPos" in sid:
+        bx, by = hx - 0.35, hy - 0.15
+        return dict(d=FP_DEPTH, ix=bx - FP_WALL, iy=by - FP_WALL, by=by, roof=0.78, door_x=-bx, door_y=0.0, door_w=0.36, clear=False)
+    if "Dugout" in sid:
+        bx, by = hx - 0.3, hy - 0.2
+        return dict(d=DG_DEPTH, ix=bx - 0.24, iy=by - 0.24, by=by, roof=0.1, door_x=-bx, door_y=0.0, door_w=0.40, clear=True)
+    bx, by = hx - 0.7, hy - 0.6
+    t = 0.35 if "Concrete" in sid else 0.28
+    return dict(d=BK_DEPTH, ix=bx - t, iy=by - t, by=by, roof=BK_ROOF, door_x=-bx, door_y=BK_DOOR_Y, door_w=0.42, clear=True)
+
+
+def steps(p, axis, a, b, z_from, z_to, half_w, color, at=0.0):
+    """Stufen von a nach b entlang axis ("X"/"Y"), Hoehe von z_from (bei a) nach z_to (bei b); Stufen bis 0,3 m."""
+    rise = z_to - z_from
+    n = max(1, int(math.ceil(abs(rise) / 0.3)))
+    lo = min(z_from, z_to) - 0.02
+    for k in range(n):
+        t0, t1 = k / n, (k + 1) / n
+        top = z_from + rise * (k + 1) / n if rise < 0 else z_from + rise * t1
+        top = z_from + rise * t1
+        c0, c1 = a + (b - a) * t0, a + (b - a) * t1
+        mid = (c0 + c1) * 0.5
+        length = abs(c1 - c0)
+        if axis == "Y":
+            p.box((at, mid, (lo + top) * 0.5), (half_w * 2, length, top - lo), color)
+        else:
+            p.box((mid, at, (lo + top) * 0.5), (length, half_w * 2, top - lo), color)
+
+
+def attach_variant(builder, sid, mode, td):
+    """Einbau-Variante eines eingegrabenen Bauwerks fuer einen Graben der Tiefe td: mode "in" - Durchgang in beiden
+    Seitenwaenden (der Graben fuehrt laengs Y hindurch), Verschalung, Sohle auf Grabentiefe und Stufen zur Sohle des
+    Bauwerks; mode "door" - an der Tuer Stufen auf die Tiefe des Verbindungsgrabens."""
+    def build(p, hx, hy, h):
+        builder(p, hx, hy, h)
+        g = attach_geometry(sid, hx, hy)
+        d, iy, by, roof = g["d"], g["iy"], g["by"], g["roof"]
+        low = max(d, td) + 0.15
+        if mode == "in":
+            y_out = hy - 0.15
+            for sgn in (-1, 1):
+                y0, y1 = sorted((sgn * (iy - 0.02), sgn * (hy + 0.6)))
+                p.carve(-TRENCH_GAP, TRENCH_GAP, y0, y1, -low, roof - 0.02)
+                # innen (Bunker, Unterstand): Einrichtung vor dem Durchgang frei machen - nur innerhalb der Innenweite,
+                # sonst schnitte es Front- und Rueckwand an (Kampfstand: innen schmaler als der Graben)
+                if g["clear"]:
+                    y0, y1 = sorted((sgn * (iy - 0.85), sgn * (iy - 0.02)))
+                    half = min(TRENCH_GAP + 0.1, g["ix"] - 0.03)
+                    p.carve(-half, half, y0, y1, -d + 0.1, roof - 0.02)
+            for sgn in (-1, 1):
+                ya, yb = sgn * (iy - 0.02), sgn * y_out
+                for xs in (-1, 1):   # Verschalung des Durchgangs
+                    p.box((xs * (TRENCH_GAP - 0.07), (ya + yb) * 0.5, (-low + 0.05) * 0.5), (0.06, abs(yb - ya), low + 0.05), PLANK)
+                    p.cyl((xs * (TRENCH_GAP - 0.1), sgn * (iy + 0.02), (roof - low) * 0.5), 0.08, roof + low, "Z", WOOD, 8)
+                p.cyl((0, sgn * (iy + 0.02), roof - 0.08), 0.09, TRENCH_GAP * 2, "X", WOOD, 8)   # Kappe ueber dem Durchgang
+                if abs(td - d) < 0.05:
+                    p.box((0, (ya + yb) * 0.5, -d + 0.02), (TRENCH_GAP * 2 - 0.1, abs(yb - ya), 0.04), EARTH_CUT)
+                else:
+                    steps(p, "Y", ya, yb, -d, -td, TRENCH_GAP - 0.1, PLANK)
+        else:
+            dx, dy, dw = g["door_x"], g["door_y"], g["door_w"]
+            # alte Stufen bzw. Schwelle vor der Tuer entfernen (sie fuehrten zum Gelaende bzw. auf 1,8 m)
+            p.carve(dx - 0.9, dx - 0.06, dy - dw, dy + dw, -low - 0.3, -0.02)
+            if abs(td - d) < 0.05:
+                p.box((dx - 0.35, dy, -d + 0.02), (0.6, dw * 2, 0.04), EARTH_CUT)
+            else:
+                steps(p, "X", dx + 0.05, dx - 0.65, -d, -td, dw - 0.02, PLANK, at=dy)
+
+    return build
+
+
+ATTACH_BASES = {
+    "DA_Structure_Bunker": lambda: bunker_dug(False), "DA_Structure_BunkerConcrete": lambda: bunker_dug(True),
+    "DA_Structure_Dugout": lambda: dugout_dug,
+    "DA_Structure_FightPosRifleWood": lambda: fight_pos("rifle", False), "DA_Structure_FightPosRifleConcrete": lambda: fight_pos("rifle", True),
+    "DA_Structure_FightPosMGWood": lambda: fight_pos("mg", False), "DA_Structure_FightPosMGConcrete": lambda: fight_pos("mg", True),
+    "DA_Structure_FightPosATWood": lambda: fight_pos("at", False), "DA_Structure_FightPosATConcrete": lambda: fight_pos("at", True),
+}
+ATTACH_VARIANTS = {"_InShallow": ("in", 0.9), "_InDeep": ("in", 1.8), "_DoorShallow": ("door", 0.9), "_DoorDeep": ("door", 1.8)}
+
+
 def cut_variant(builder, z=CUT_Z):
     """FW-M5: Schnittansicht - dasselbe Modell, alles ueber z abgeschnitten (Decke, Erdabdeckung, obere Waende)."""
     def build(p, hx, hy, h):
@@ -1217,16 +1343,33 @@ BUILDERS = {
 }
 
 
+# K7-5: Einbau-Varianten je Grabentiefe samt Schnittansicht (<Definition>_In|Door<Shallow|Deep>[_Cut])
+for _sid, _base in ATTACH_BASES.items():
+    for _suffix, (_mode, _td) in ATTACH_VARIANTS.items():
+        BUILDERS[_sid + _suffix] = attach_variant(_base(), _sid, _mode, _td)
+        BUILDERS[_sid + _suffix + "_Cut"] = cut_variant(attach_variant(_base(), _sid, _mode, _td), 0.04 if "Dugout" in _sid else CUT_Z)
+
+
 def export(ob):
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     path = "{}/{}.fbx".format(OUT, ob.name)
-    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, apply_unit_scale=True,
-                             apply_scale_options="FBX_SCALE_NONE", axis_forward="-Z", axis_up="Y",
-                             mesh_smooth_type="FACE", colors_type="LINEAR", add_leaf_bones=False, bake_anim=False,
-                             path_mode="STRIP")
+    # Wiederholen: frisch geschriebene Dateien sperrt zeitweise ein anderer Prozess (Virenscanner) - "Invalid argument"
+    import time
+    for attempt in range(5):
+        try:
+            bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, apply_unit_scale=True,
+                                     apply_scale_options="FBX_SCALE_NONE", axis_forward="-Z", axis_up="Y",
+                                     mesh_smooth_type="FACE", colors_type="LINEAR", add_leaf_bones=False, bake_anim=False,
+                                     path_mode="STRIP")
+            break
+        except (RuntimeError, OSError) as ex:
+            if attempt == 4:
+                raise
+            mk.log("Export {} gesperrt, neuer Versuch ({})".format(ob.name, ex.__class__.__name__))
+            time.sleep(1.0 + attempt)
     lo, hi = mk.bounds(ob)
     mk.log("{}: {} Dreiecke, {:.1f} x {:.1f} x {:.1f} m".format(ob.name, len(ob.data.polygons), hi.x - lo.x, hi.y - lo.y,
                                                               hi.z - lo.z))
@@ -1259,6 +1402,32 @@ def main():
             mk.previews(objs[0], "Bruecken", (0, y * 0.5, 10.0), 110.0,
                         {"tafel": ((90, y * 0.5 + 60, 50), (0, y * 0.5, 8.0), 28),
                          "nah": ((26, 18, 16), (0, -4, 9.0), 35)})
+        return
+    if mk.flag("--k75"):
+        ids = [k for k in BUILDERS if any(k.startswith(b + v) for b in ATTACH_BASES for v in ATTACH_VARIANTS)]
+        only_ids = [i for i in ids if mk.arg("--only", "") in i] if mk.arg("--only", "") else ids
+        for sid in only_ids:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            r = ROWS[sid]
+            p = Prop(seed=len(sid.split("_In")[0].split("_Door")[0]))
+            BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+            export(p.to_object("SM_" + sid.replace("DA_", "")))
+        if not mk.flag("--no-preview"):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = []
+            y = 0.0
+            for sid in ["DA_Structure_FightPosMGWood_InDeep_Cut", "DA_Structure_FightPosRifleConcrete_InShallow_Cut",
+                        "DA_Structure_Bunker_InDeep_Cut", "DA_Structure_FightPosATWood_DoorDeep_Cut"]:
+                r = ROWS[sid]
+                p = Prop(seed=3)
+                BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+                ob = p.to_object(sid)
+                ob.location = (0, y - float(r["half_y_m"]), 2.0)
+                y -= float(r["half_y_m"]) * 2 + 3.0
+                objs.append(ob)
+            mk.previews(objs[0], "Einbau", (0, y * 0.5, 1.5), abs(y) * 0.6,
+                        {"oben": ((9, y * 0.5 + 2, 16), (0, y * 0.5, 1.0), 40),
+                         "nah": ((5, -3.5, 5.5), (0, -2.0, 0.8), 40)})
         return
     if mk.flag("--fw5"):
         ids = ["DA_Structure_Bunker", "DA_Structure_BunkerConcrete", "DA_Structure_Dugout"]

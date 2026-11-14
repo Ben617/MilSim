@@ -240,6 +240,7 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		{ TEXT("Einbau_Ueberblick"), 1, 210.f, -45.f, 3200.f },
 		{ TEXT("Einbau_Davor"), 5, 230.f, -35.f, 1300.f },
 		{ TEXT("Einbau_Hinein"), 6, 200.f, -45.f, 1100.f },
+		{ TEXT("Einbau_Hinein_Oben"), 6, 200.f, -88.f, 1000.f },
 		{ TEXT("Einbau_Dahinter"), 7, 20.f, -35.f, 1700.f },
 		// FW-M5: eingegraben und besetzt - geschlossen (weiter weg) und in der Schnittansicht (nah, Decke ab)
 		{ TEXT("Eingegraben_Bunker"), 8, 210.f, -30.f, 3000.f },

@@ -430,7 +430,9 @@ bool UMilCombatSubsystem::LaunchShell(const FVector& Muzzle, FVector Aim, const 
 	}
 	else
 	{
-		bSolved = MilSim::Shell::VelocityForSpeed(Muzzle, Aim, W.MuzzleVelocity, P.bHighArc, Velocity);
+		// K7-2: Geschuetze im flachen Bogen mit Ladung nach Entfernung (wie das Ausrichten des Rohrs)
+		const float Speed = P.bIndirect && !P.bHighArc ? MilSim::Shell::ChargeSpeed(Muzzle, Aim, W.MuzzleVelocity) : W.MuzzleVelocity;
+		bSolved = MilSim::Shell::VelocityForSpeed(Muzzle, Aim, Speed, P.bHighArc, Velocity);
 	}
 	if (!bSolved)
 	{
@@ -767,6 +769,45 @@ void UMilCombatSubsystem::GetFireSupportStatus(TConstArrayView<FMilUnitId> Units
 				: TEXT("feuert");
 		}
 	}
+}
+
+void UMilCombatSubsystem::GetActiveFireMissions(const FGameplayTag& Faction, TArray<FFireSupportStatus>& Out) const
+{
+	Out.Reset();
+	if (!UnitSubsystem || !VehicleSubsystem)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	TArray<FMilUnitId> Units;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitSecondary& Secondary = Store.GetSecondary()[i];
+		if (Store.GetIdentities()[i].Faction == Faction && Secondary.Weapon && Secondary.Weapon->Secondary.bIndirect && Secondary.Mission.IsActive())
+		{
+			Units.Add(Store.GetIdentities()[i].Id);
+		}
+	}
+	TArray<FMilVehicleId> Vehicles;
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		if (VStore.GetIdentities()[v].Faction != Faction)
+		{
+			continue;
+		}
+		for (const FMilWeaponStationState& Station : VStore.GetRuntimes()[v].Stations)
+		{
+			if (Station.Mission.IsActive())
+			{
+				Vehicles.Add(VStore.GetIdentities()[v].Id);
+				break;
+			}
+		}
+	}
+	// Nur die Waffen selbst (ohne die Fahrzeuge ihrer Besatzung), nur laufende Auftraege
+	GetFireSupportStatus(Units, Vehicles, Out);
+	Out.RemoveAll([](const FFireSupportStatus& Line) { return !Line.bActive; });
 }
 
 FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,

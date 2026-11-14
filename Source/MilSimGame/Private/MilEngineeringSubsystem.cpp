@@ -1371,6 +1371,7 @@ int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, co
 			return Site;
 		};
 		const int32 Main = Queue(Definition, Location, Yaw);
+		SetAttachVariant(Main, AttachVariantFor(EMilTrenchAttach::Rear, Entrance[0].Definition->DigDepth));	// K7-5: Tuer zum Eingangsgraben
 		for (const FMilLineSegment& Segment : Entrance)
 		{
 			Queue(*Segment.Definition, Segment.Location, Segment.Yaw);
@@ -1460,6 +1461,36 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 	if (P.Num() < 2)
 	{
 		return;
+	}
+	// K7-5: Tunnel beginnen erst am Rand der Bauwerke an seinen Enden (sonst laege der Gang in deren Innenraum)
+	if (Definition.bTunnel)
+	{
+		auto Trim = [this](FVector& End, const FVector& Toward)
+		{
+			const int32 s = FindTunnelEnd(End);
+			if (!Structures.IsValidIndex(s) || !Structures[s].Definition)
+			{
+				return;
+			}
+			const FMilStructureState& S = Structures[s];
+			FVector Lo = End, Hi = Toward;	// Lo innen, Hi aussen (Halbierung)
+			if (MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Hi, 0.f))
+			{
+				return;
+			}
+			for (int32 k = 0; k < 20; ++k)
+			{
+				const FVector Mid = (Lo + Hi) * 0.5;
+				(MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Mid, 0.f) ? Lo : Hi) = Mid;
+			}
+			End = Hi;
+		};
+		Trim(P[0], P[1]);
+		Trim(P.Last(), P[P.Num() - 2]);
+		if (FVector::DistSquared2D(P[0], P.Last()) < FMath::Square(100.0))
+		{
+			return;
+		}
 	}
 	const double Piece = FMath::Max(static_cast<double>(Definition.GetLineSegmentLength()), 100.0);
 	const UMilStructureDefinition* Corner = Definition.LineCorner;
@@ -1606,6 +1637,10 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	{
 		RegisterTunnel(Sections, Points[0], Points.Last(), Faction);	// FW-M6
 	}
+	else if (Definition.LineCorner && Definition.DigDepth > 0.f && !Sections.IsEmpty())
+	{
+		RegisterTrenchLine(Definition, Points, Sections);	// K7-4
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Linie %s fertig gesetzt: %d Abschnitte"), *Definition.DisplayName.ToString(), Placed);
 	return Placed;
 }
@@ -1642,7 +1677,9 @@ void UMilEngineeringSubsystem::PlanEntrance(const UMilStructureDefinition& Defin
 	{
 		FMilLineSegment& Segment = OutSegments.AddDefaulted_GetRef();
 		Segment.Location = Start + Outward * (Length + End->HalfExtent.Y - 10.f);
-		Segment.Yaw = FRotator::NormalizeAxis(Yaw + 90.f);	// +Y des Stuecks zeigt nach aussen (= -X des Bauwerks)
+		// K7-5: Das Modell kommt aus Blender an Y gespiegelt an - seine Wand liegt im Spiel bei -Y; -Y zeigt nach aussen
+		// (= -X des Bauwerks). Vorher zeigte die Wand nach innen und das Grabenende war offen (blaues Loch).
+		Segment.Yaw = FRotator::NormalizeAxis(Yaw - 90.f);
 		Segment.Definition = End;
 		Segment.HalfExtent = End->HalfExtent;
 		Segment.bEnd = true;
@@ -1672,6 +1709,10 @@ int32 UMilEngineeringSubsystem::PlaceFinishedStructure(const UMilStructureDefini
 	Actor->Faction = Faction;
 	Actor->BuildProgress = 1.f;
 	Actor->FinishSpawning(Where);
+	if (bEntrance && Definition.EntranceTrench)
+	{
+		SetAttachVariant(Actor->GetStructureIndex(), AttachVariantFor(EMilTrenchAttach::Rear, Definition.EntranceTrench->DigDepth));	// K7-5
+	}
 	return Actor->GetStructureIndex();
 }
 
@@ -1830,6 +1871,7 @@ int32 UMilEngineeringSubsystem::StartBuildAttached(TConstArrayView<FMilUnitId> U
 	};
 	FAttachment Attachment;
 	Attachment.Structure = Queue(Definition, Snap.Location, Snap.Yaw);
+	SetAttachVariant(Attachment.Structure, AttachVariantFor(Snap.Mode, Structures[Snap.Trench].Definition->DigDepth));	// K7-5
 	for (const FMilLineSegment& Segment : Snap.Connectors)
 	{
 		Queue(*Segment.Definition, Segment.Location, Segment.Yaw);
@@ -1855,6 +1897,7 @@ int32 UMilEngineeringSubsystem::PlaceFinishedAttached(const UMilStructureDefinit
 		return INDEX_NONE;
 	}
 	const int32 Index = PlaceFinishedStructure(Definition, Snap.Location, Snap.Yaw, Faction, false);
+	SetAttachVariant(Index, AttachVariantFor(Snap.Mode, Structures[Snap.Trench].Definition->DigDepth));	// K7-5
 	for (const FMilLineSegment& Segment : Snap.Connectors)
 	{
 		PlaceFinishedStructure(*Segment.Definition, Segment.Location, Segment.Yaw, Faction);
@@ -1862,6 +1905,7 @@ int32 UMilEngineeringSubsystem::PlaceFinishedAttached(const UMilStructureDefinit
 	for (const int32 Covered : Snap.Covered)
 	{
 		SetTrenchVariant(Covered, 1);
+		ApplyCover(Covered, Index);
 	}
 	if (Snap.JunctionVariant != 0)
 	{
@@ -1896,6 +1940,7 @@ void UMilEngineeringSubsystem::UpdateAttachments()
 		for (const int32 Covered : Attachment.Covered)
 		{
 			SetTrenchVariant(Covered, 1);
+			ApplyCover(Covered, Attachment.Structure);
 		}
 		if (Attachment.Junction != INDEX_NONE)
 		{
@@ -2078,6 +2123,10 @@ int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units
 	if (Definition.bTunnel)
 	{
 		RegisterTunnel(Line.Structures, Points[0], Points.Last(), Faction);
+	}
+	else if (Definition.LineCorner && Definition.DigDepth > 0.f)
+	{
+		RegisterTrenchLine(Definition, Points, Line.Structures);	// K7-4
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Linie %s: %d von %d Abschnitten, %d Arbeiter"), *Definition.DisplayName.ToString(), Built, Segments.Num(), Line.Workers.Num());
 	BuildLines.Add(MoveTemp(Line));
@@ -4900,10 +4949,18 @@ float UMilEngineeringSubsystem::GetFloorDropAt(const FVector& Location) const
 	for (const int32 s : *Cell)
 	{
 		const FMilStructureState& Structure = Structures[s];
-		if (!Structure.Definition || Structure.Definition->DigDepth <= 0.f || Structure.BuildProgress < 1.f || Structure.bDestroyed
-			|| Structure.TrenchVariant == 1)
+		if (!Structure.Definition || Structure.Definition->DigDepth <= 0.f || Structure.BuildProgress < 1.f || Structure.bDestroyed)
 		{
 			continue;
+		}
+		if (Structure.TrenchVariant == 1)
+		{
+			// K7-5: ueberbaut - im Bauwerk gilt dessen Sohle, daneben weiter die des Grabens
+			const FMilStructureState* Over = Structures.IsValidIndex(Structure.CoveredBy) ? &Structures[Structure.CoveredBy] : nullptr;
+			if (!Over || !Over->Definition || MilSim::Structure::Contains(Over->Location, Over->Yaw, Over->Definition->HalfExtent, Location, -10.f))
+			{
+				continue;
+			}
 		}
 		Drop = FMath::Max(Drop, MilSim::Structure::FloorDrop(Structure.Location, Structure.Yaw, Structure.Definition->GetDigHalfExtent(),
 			Structure.Definition->DigDepth, Location));
@@ -5183,6 +5240,14 @@ void UMilEngineeringSubsystem::CaptureState(TArray<FMilSavedStructure>& OutStruc
 		Saved.StandingFloors = State.StandingFloors;
 		Saved.TrenchVariant = State.TrenchVariant;
 		Saved.Tunnel = State.Tunnel;	// FW-M6
+		Saved.TrenchLine = State.TrenchLine;	// K7-4
+		Saved.AttachVariant = State.AttachVariant;	// K7-5
+		Saved.CoveredBy = State.CoveredBy;
+		if (TrenchLines.IsValidIndex(State.TrenchLine) && TrenchLines[State.TrenchLine].Pieces.IsValidIndex(0)
+			&& &Structures[TrenchLines[State.TrenchLine].Pieces[0]] == &State)
+		{
+			Saved.TrenchLinePoints = TrenchLines[State.TrenchLine].RawPoints;	// die Zeichnung beim ersten Stueck
+		}
 		Saved.Fire = State.Fire;
 		Saved.RoomFire = State.RoomFire;	// KA-M10
 		Saved.RoomSmoke = State.RoomSmoke;
@@ -5249,6 +5314,9 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 	StructureGrid.Reset();
 	Tunnels.Reset();	// FW-M6
 	Travelers.Reset();
+	TrenchLines.Reset();	// K7-4
+	TMap<int32, TArray<int32>> LinePieces;
+	TMap<int32, TArray<FVector>> LinePoints;
 	Minefields.Reset();
 	IEDs.Reset();
 	BuildTasks.Reset();
@@ -5306,6 +5374,16 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 			Actor->SetDamageVisual(State.DamageStage);
 			State.TrenchVariant = Saved.TrenchVariant;	// FW-M4
 		State.Tunnel = Saved.Tunnel;	// FW-M6 (Gruppe; RegisterTunnel vergibt danach neue Indizes)
+		SetAttachVariant(Index, Saved.AttachVariant);	// K7-5
+		State.CoveredBy = Saved.CoveredBy;
+		if (Saved.TrenchLine != INDEX_NONE)
+		{
+			LinePieces.FindOrAdd(Saved.TrenchLine).Add(Index);	// K7-4
+			if (!Saved.TrenchLinePoints.IsEmpty())
+			{
+				LinePoints.Add(Saved.TrenchLine, Saved.TrenchLinePoints);
+			}
+		}
 			Actor->SetTrenchVariant(State.TrenchVariant);
 			if (State.StandingFloors >= 0)
 			{
@@ -5317,6 +5395,27 @@ void UMilEngineeringSubsystem::RestoreState(const TArray<FMilSavedStructure>& In
 				Actor->SetDestroyedVisual();
 				Actor->SetGapBlocked(true);
 			}
+		}
+	}
+	// K7-4: Grabenlinien aus der gespeicherten Zeichnung wieder anmelden
+	for (const TPair<int32, TArray<int32>>& Pair : LinePieces)
+	{
+		const TArray<FVector>* Points = LinePoints.Find(Pair.Key);
+		const int32* Section = Pair.Value.FindByPredicate([this](int32 s)
+		{
+			return Structures[s].Definition && Structures[s].Definition->LineCorner != nullptr;
+		});
+		if (Points && Section)
+		{
+			RegisterTrenchLine(*Structures[*Section].Definition, *Points, Pair.Value);
+		}
+	}
+	// K7-5: ueberbaute Grabenstuecke wieder dem Bauwerk darueber zuordnen (nach den Linien)
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		if (Structures[s].TrenchVariant == 1 && Structures.IsValidIndex(Structures[s].CoveredBy))
+		{
+			ApplyCover(s, Structures[s].CoveredBy);
 		}
 	}
 	// FW-M6: Tunnel aus den Abschnitten (Reihenfolge wie gespeichert); Mundloecher aus dem ersten und letzten Abschnitt
@@ -5807,3 +5906,144 @@ static FAutoConsoleCommandWithWorld GMilFwTunnelCommand(
 		Engineering->PlaceFinishedStructure(*Bunker, P(2500.f, 0.f), Yaw.Yaw, Blue);
 		Engineering->PlaceFinishedLine(*Tunnel, TunnelLine, Pawn->GetActorLocation(), false, Blue);
 	}));
+
+// ---------------------------------------------------------------- K7-4: Grabennetz
+
+int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> RawPoints, const TArray<int32>& Pieces)
+{
+	using namespace MilSim::TrenchMesh;
+	TArray<FVector> P;
+	for (const FVector& Point : RawPoints)
+	{
+		if (P.IsEmpty() || FVector::DistSquared2D(P.Last(), Point) > 1.0)
+		{
+			P.Add(Point);
+		}
+	}
+	if (P.Num() < 2 || Pieces.IsEmpty())
+	{
+		return INDEX_NONE;
+	}
+	FMilTrenchLineState State;
+	State.RawPoints = P;
+	State.Pieces = Pieces;
+	TSharedPtr<FLine> Line = MakeShared<FLine>();
+	// Enden verlaengert um die Stirnwandstuecke (sie liegen vor dem ersten bzw. hinter dem letzten Zeichenpunkt)
+	const float EndLength = Definition.LineEnd ? 2.f * Definition.LineEnd->HalfExtent.Y : 0.f;
+	Line->Points = P;
+	if (EndLength > 0.f)
+	{
+		Line->Points.Insert(P[0] - (P[1] - P[0]).GetSafeNormal2D() * EndLength, 0);
+		Line->Points.Add(P.Last() + (P.Last() - P[P.Num() - 2]).GetSafeNormal2D() * EndLength);
+	}
+	Line->Finish();
+	// Front der Linie aus einem Abschnitt (einheitliche Front, FW-M1)
+	for (const int32 s : Pieces)
+	{
+		const FMilStructureState& Piece = Structures[s];
+		if (Piece.Definition == &Definition)
+		{
+			FVector2D Pos, T, F;
+			float Scale;
+			Line->FrontSign = 1.f;
+			Line->Frame(Line->Project(Piece.Location), Pos, T, F, Scale);
+			Line->FrontSign = FVector2D::DotProduct(FVector2D(FRotator(0.f, Piece.Yaw, 0.f).Vector()), F) >= 0.f ? 1.f : -1.f;
+			break;
+		}
+	}
+	// Querschnitt aus der Grabendefinition (gleich fuer alle Stuecke, damit die Fugen passen)
+	State.Profile.Depth = Definition.DigDepth;
+	State.Profile.PitHalf = Definition.GetDigHalfExtent().X;
+	State.Profile.FrontOuter = Definition.HalfExtent.X;
+	State.Profile.FrontHeight = FMath::Max(Definition.Height, 20.f);
+	State.Profile.RearOuter = Definition.HalfExtent.X * 0.85f;
+	State.Profile.RearHeight = FMath::Max(Definition.Height * 0.6f, 12.f);
+	State.Profile.bDeep = Definition.DigDepth >= 140.f;
+	// Stuecke nach ihrer Lage auf der Linie ordnen; Grenze zweier Nachbarn in der Mitte ihrer Ueberlappung bzw. Luecke
+	struct FItem { int32 Structure; float C; float H; };
+	TArray<FItem> Items;
+	for (const int32 s : Pieces)
+	{
+		const FMilStructureState& Piece = Structures[s];
+		Items.Add({ s, Line->Project(Piece.Location), Piece.Definition ? static_cast<float>(Piece.Definition->HalfExtent.Y) : 150.f });
+	}
+	Items.Sort([](const FItem& A, const FItem& B) { return A.C < B.C; });
+	State.Line = Line;
+	const int32 Index = TrenchLines.Add(State);
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		const FItem& It = Items[i];
+		float S0 = FMath::Max(It.C - It.H, 0.f);
+		float S1 = FMath::Min(It.C + It.H, Line->Length());
+		if (i > 0)
+		{
+			const FItem& Prev = Items[i - 1];
+			S0 = FMath::Max((Prev.C + Prev.H + It.C - It.H) * 0.5f, It.C - It.H - 30.f);
+		}
+		if (i + 1 < Items.Num())
+		{
+			const FItem& Next = Items[i + 1];
+			S1 = FMath::Min((It.C + It.H + Next.C - Next.H) * 0.5f, It.C + It.H + 30.f);
+		}
+		FMilStructureState& Piece = Structures[It.Structure];
+		Piece.TrenchLine = Index;
+		Piece.LineS0 = S0;
+		Piece.LineS1 = S1;
+		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Piece.Actor.Get()))
+		{
+			FMilTrenchSlice Slice;
+			Slice.Line = Line;
+			Slice.Profile = TrenchLines[Index].Profile;
+			Slice.S0 = S0;
+			Slice.S1 = S1;
+			Slice.SCenter = It.C;
+			const bool bEndPiece = Piece.Definition && Piece.Definition == Definition.LineEnd;
+			Slice.bEnd0 = bEndPiece && i == 0;
+			Slice.bEnd1 = bEndPiece && i + 1 == Items.Num();
+			Actor->SetTrenchSlice(Slice);
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Grabenlinie %d: %d Stuecke, %.0f m, Front %+.0f"), Index, Items.Num(), Line->Length() / 100.f, Line->FrontSign);
+	return Index;
+}
+
+// ---------------------------------------------------------------- K7-5: Einbau je Grabentiefe
+
+void UMilEngineeringSubsystem::SetAttachVariant(int32 Structure, uint8 Variant)
+{
+	if (!Structures.IsValidIndex(Structure))
+	{
+		return;
+	}
+	Structures[Structure].AttachVariant = Variant;
+	if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Structures[Structure].Actor.Get()))
+	{
+		Actor->SetAttachVariant(Variant);
+	}
+}
+
+void UMilEngineeringSubsystem::ApplyCover(int32 Piece, int32 Structure)
+{
+	if (!Structures.IsValidIndex(Piece) || !Structures.IsValidIndex(Structure) || !Structures[Structure].Definition)
+	{
+		return;
+	}
+	FMilStructureState& State = Structures[Piece];
+	State.CoveredBy = Structure;
+	if (!TrenchLines.IsValidIndex(State.TrenchLine))
+	{
+		return;	// ohne Grabennetz: das Stueck wird wie bisher ganz ausgeblendet
+	}
+	const FMilStructureState& Over = Structures[Structure];
+	const MilSim::TrenchMesh::FLine& Line = *TrenchLines[State.TrenchLine].Line;
+	// Das Bauwerk steht quer zur Linie mittig auf ihr (Einbau "hinein", Laengsachse Y entlang des Grabens)
+	const float C = Line.Project(Over.Location);
+	const float Walls = FMath::Max(Over.Definition->HalfExtent.Y - 20.f, 50.f);		// Grabenwaende enden ausserhalb des Koerpers
+	const float Pit = FMath::Max(Over.Definition->GetDigHalfExtent().Y - 2.f, 40.f);	// Grube bis an die Innenkante
+	UE_LOG(LogMilSim, Log, TEXT("Ueberbaut: Stueck %d [%.0f, %.0f] unter %s (Mitte %.0f, Waende +-%.0f, Grube +-%.0f)"), Piece, State.LineS0, State.LineS1,
+		*Over.Definition->GetName(), C, Walls, Pit);
+	if (AMilStructureActor* Actor = Cast<AMilStructureActor>(State.Actor.Get()))
+	{
+		Actor->SetTrenchCover(C - Walls, C + Walls, C - Pit, C + Pit);
+	}
+}

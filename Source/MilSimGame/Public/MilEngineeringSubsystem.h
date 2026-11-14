@@ -6,6 +6,7 @@
 #include "MilDefence.h"
 #include "MilStructure.h"
 #include "MilIds.h"
+#include "MilTrenchMesh.h"
 #include "MilEngineeringSubsystem.generated.h"
 
 class UMilUnitSubsystem;
@@ -32,6 +33,13 @@ struct FMilStructureState
 	bool bCutaway = false;
 	// FW-M6: Tunnel, zu dem der Abschnitt gehoert (Index in GetTunnels, INDEX_NONE = keiner)
 	int32 Tunnel = INDEX_NONE;
+	// K7-4: Grabenlinie (Grabennetz), zu der das Stueck gehoert, und sein Bereich der Bogenlaenge
+	int32 TrenchLine = INDEX_NONE;
+	float LineS0 = 0.f, LineS1 = 0.f;
+	// K7-5: Einbau-Variante (0 frei, 1/2 hinein flach/tief, 3/4 Tuer zum Verbindungsgraben flach/tief) und bei
+	// ueberbauten Grabenstuecken das Bauwerk darueber
+	uint8 AttachVariant = 0;
+	int32 CoveredBy = INDEX_NONE;
 	TArray<FVector> Breaches;		// H-M3: zusaetzliche Eingaenge durch Sprengung (Weltkoordinaten am Boden)
 	// H-M4: Schadensstufe 0 intakt, 1 beschaedigt, 2 teilweise eingestuerzt, 3 Truemmer; stehende Geschosse (-1 = alle)
 	uint8 DamageStage = 0;
@@ -44,6 +52,15 @@ struct FMilStructureState
 	TArray<float> RoomSmoke;
 	int32 GetStandingFloors() const { return StandingFloors >= 0 ? StandingFloors : (Definition ? Definition->Floors : 0); }
 	bool IsRubble() const { return bDestroyed && Definition && Definition->Floors > 0; }
+};
+
+// K7-4: gezeichnete Grabenlinie - Linie (mit verlaengerten Enden fuer die Stirnwaende), Querschnitt, Stuecke
+struct FMilTrenchLineState
+{
+	TSharedPtr<MilSim::TrenchMesh::FLine> Line;
+	MilSim::TrenchMesh::FProfile Profile;
+	TArray<int32> Pieces;
+	TArray<FVector> RawPoints;	// Zeichnung (gespeichert)
 };
 
 // FW-M6: Tunnel - Abschnitte in Reihenfolge, Weg von Mundloch A ueber die Abschnittsmitten zu Mundloch B, die
@@ -213,6 +230,8 @@ public:
 	// TunnelWalkSpeed - und setzen am anderen Ende ihren Auftrag fort. Ein schwerer Treffer (MinBlastDamage) laesst einen
 	// Abschnitt einstuerzen: wer dort ist, wird verschuettet, die uebrigen kehren um bzw. gehen weiter.
 	TConstArrayView<FMilTunnelState> GetTunnels() const { return Tunnels; }
+	// K7-4: Grabenlinien (durchgehendes Grabennetz je gezeichneter Linie)
+	TConstArrayView<FMilTrenchLineState> GetTrenchLines() const { return TrenchLines; }
 	bool IsTunnelOpen(int32 Tunnel) const;
 	// eingegrabenes Bauwerk bzw. Graben am Ort (Ende eines Tunnels), sonst INDEX_NONE
 	int32 FindTunnelEnd(const FVector& Location) const;
@@ -693,6 +712,19 @@ private:
 	mutable bool bBuildableLoaded = false;
 
 	TArray<FMilStructureState> Structures;
+	// K7-4: Grabenlinien
+	TArray<FMilTrenchLineState> TrenchLines;
+	int32 RegisterTrenchLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> RawPoints, const TArray<int32>& Pieces);
+	// K7-5: Einbau-Variante setzen bzw. ueberbautes Grabenstueck dem Bauwerk darueber zuordnen
+	void SetAttachVariant(int32 Structure, uint8 Variant);
+	void ApplyCover(int32 Piece, int32 Structure);
+public:
+	static uint8 AttachVariantFor(EMilTrenchAttach Mode, float TrenchDepth)
+	{
+		const bool bDeep = TrenchDepth >= 140.f;
+		return Mode == EMilTrenchAttach::Into ? (bDeep ? 2 : 1) : (Mode == EMilTrenchAttach::Front || Mode == EMilTrenchAttach::Rear) ? (bDeep ? 4 : 3) : 0;
+	}
+private:
 	// FW-M6: Tunnel und Durchgehende
 	TArray<FMilTunnelState> Tunnels;
 	struct FTunnelTraveler

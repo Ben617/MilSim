@@ -73,6 +73,23 @@ offene Entscheidung, Teil B das Kapitel Feldbefestigung 2.0. Entscheidungen des 
 - Unter der Erde: **eingegrabene Bauwerke** und **Tunnel/Verbindungsgänge** jetzt; **unterirdische Räume später**.
 - **Beton ist ein eigenes Versorgungsgut**, Holz bleibt das heutige Baumaterial.
 
+## 5a. Spieltest siebte Runde (Benutzer 2026-11-14)
+
+Befunde des Benutzers: Schiffsmodelle durchsichtig; Bunker und Kampfstände fügen sich schlecht in flache und tiefe
+Gräben; Grafikfehler an den Gräben; Artillerie dreht und hebt sich nicht sichtbar; Anzeige der Feueraufträge ohne
+Daten. Entscheidungen: Gräben als **durchgehendes Netz**; Einbau **passend je Grabentiefe**.
+
+| Nr. | Ursache | Behebung |
+|---|---|---|
+| K7-1 | `milkit.remove_hidden_faces` löschte eine Fläche, sobald über ihrem *Mittelpunkt* etwas auflag - die Markierungsstreifen auf der Mittellinie löschten das ganze Flugdeck; die Mittellinie der Träger reichte 1,8 Schiffslängen weit (schwebende Striche) | Fläche nur noch gelöscht, wenn Mitte **und alle Ecken** bedeckt sind; Mittellinie auf dem Deck; 38 Schiffs- und Flugzeugmodelle neu |
+| K7-2 | Auf `L_World_Runtime` fahren die allgemeinen Panzerhaubitzen und Raketenwerfer - ohne Höhenrichtteil; die Haubitze schoss mit voller Ladung (1-2 Grad Erhöhung, erster Schuss sofort) | **Ladungen** (`MilSim::Shell::ChargeSpeed`, 8 Stufen): kleinste Ladung mit 15 % Reserve - 15-30 Grad auf üblichen Entfernungen, Flugzeit länger, Simulation und Rohr rechnen gleich; **Höhenrichtteile** für `DA_Vehicle_SPG` (Rohr), `DA_Vehicle_MLRS` (Werferkasten) und `DA_Vehicle_MortarCarrier` (Drehscheibe mit Mörser) |
+| K7-3 | Abschnitt „Feuerunterstützung“ nur mit Geschütz in der Auswahl; Feueranforderung mit nur Fahrzeugen abgelehnt („keine eigenen Einheiten“) | ohne Geschütz in der Auswahl die **laufenden Feueraufträge der eigenen Seite** (`GetActiveFireMissions`) und die letzte Anforderung; nur Fahrzeuge gewählt: deren Besatzung fordert an |
+| K7-4 | Feste 3-m-Modelle mit 35 cm Überstand, Eckstücke fester Form - an Knicken überlappten Bretter, Wälle und Sandsäcke | **Grabennetz** (`MilTrenchMesh.h`, `FMilTrenchLineState`, `RegisterTrenchLine`): Querschnitt (Sohle, Verschalung, Brust- und Rückenwehr, Schützenauftritt, Sandsäcke, Laufrost, Pfosten) entlang der Zeichnung mit **Gehrung** an jedem Knick; jedes Stück der Simulation zeichnet seinen Bereich (prozedurales Netz `SliceMesh`); Grube in kurzen Rechtecken (`SetDigGroup`), deckt auch die Knicke; Abzweige als Öffnung; Stirnwände an den Enden; gespeichert (`TrenchLine`, Zeichnung beim ersten Stück) |
+| K7-5 | Kampfstand (0,8 m) und Bunker (1,5 m) mit anderer Sohle als der Graben, ohne Öffnung; das überbaute 3-m-Stück wurde ganz ausgeblendet, seine Grube blieb offen (Loch, blauer Himmel); Unreal spiegelt Blender-Modelle an Y - die Stirnwand des Eingangsgrabens lag innen, die Bunkertür 2,4 m neben dem Eingang; Spalt zwischen Boden und Wand der Kampfstände (weicher Rand der Grabmaske) | **Einbau-Modelle je Grabentiefe** (`<Definition>_InShallow/_InDeep`: Durchgang in beiden Seitenwänden mit Verschalung und Stufen zur Grabensohle; `_DoorShallow/_DoorDeep`: Stufen an der Tür zum Verbindungsgraben; je mit Schnittansicht), `FMilStructureState::AttachVariant`; überbaute Stücke sparen nur den Grundriss aus (`CoveredBy`, `ApplyCover`), Sohle daneben weiter die des Grabens; Endstück im Eingangsgraben gedreht, Bunkereingang `(-230, 120)`; Grabmaske der Bauwerke 8 cm innerhalb der Grube; Tunnel beginnen am Rand der Bauwerke |
+
+Außerdem: Export der Bauwerksmodelle wiederholt bei gesperrter Datei (Virenscanner); `Prop.carve` verdichtet das
+Netz (sonst verrutschten die Farben später angefügter Teile).
+
 ## 6. Stand
 
 **Teil A umgesetzt (2026-11-13)**, Einzelheiten in `docs/STATUS.md` (Abschnitt „Spieltest sechste Runde“):
@@ -252,3 +269,10 @@ nicht darstellbar ist:
 - **Grenzen:** Soldaten im Tunnel werden beim Speichern nicht gemerkt (nach dem Laden stehen sie an ihrer Stelle über
   dem Tunnel); Durchgang nur, wenn der Soldat schon nahe am Mundloch ist - die Wegsuche plant Tunnel nicht ein;
   Fahrzeuge nutzen keine Tunnel; ein eingestürzter Abschnitt wird nicht wieder aufgebaut (neu zeichnen).
+
+**Spieltest siebte Runde umgesetzt (2026-11-14)**, §5a: K7-1 Schiffe, K7-2 Artillerie (Ladungen, Höhenrichtteile),
+K7-3 Anzeige der Feueraufträge, K7-4 Grabennetz, K7-5 Einbau je Grabentiefe. Tests `MilSim.Core.Fieldworks.TrenchMesh`,
+`MilSim.Core.Ballistics.Charge`, `MilSim.Game.Integration.TrenchNet`; Bilder `MilSimPerf.Fw.Trenches` (neu
+`Fw_14 Einbau_Hinein_Oben`), `MilSimPerf.ModelShow`. Grenzen: Einzelne Gräben ohne Linie (12-m-Graben, Szenario)
+behalten das feste Modell; beim Einbau „hinein“ gilt eine Stufe zwischen Sohle des Bauwerks und des Grabens (Kampfstand
+0,8 m im tiefen Graben: 1 m, mit Stufen); Mörsertrupps (Infanterie) zeigen das Ausrichten nicht.

@@ -414,7 +414,12 @@ Innenplätze verdeckt; Schnittansicht nimmt beim nahen Zoom die Decke ab und zei
 Baumenü), **FW-M6 umgesetzt** (Tunnel nach Zeichnung zwischen zwei eingegrabenen Bauwerken bzw. Gräben,
 Durchgang verdeckt aus Bewegen/Besetzen, Einsturz nur durch schwere Treffer, Schnittansicht, Konsole
 `MilSim.Fw.Tunnel`; Fehler behoben: geladene Bauwerke standen um die halbe Höhe zu tief) - Kapitel FW Teil B
-abgeschlossen; unterirdische Räume zurückgestellt; Sichttests offen.
+abgeschlossen; unterirdische Räume zurückgestellt; **Spieltest siebte Runde umgesetzt (2026-11-14)**, §5a:
+Schiffe nicht mehr durchsichtig (Aufräumen löscht nur ganz bedeckte Flächen), Artillerie mit Ladungen (sichtbare
+Rohrerhöhung) und Höhenrichtteilen für allgemeine Panzerhaubitze, Raketenwerfer und Mörserträger, Feueraufträge der
+eigenen Seite immer in der Anzeige, Gräben als durchgehendes Netz mit Gehrung, Bunker und Kampfstände passend je
+Grabentiefe eingebaut (Blender-Modelle kommen in Unreal an Y gespiegelt an - Eingänge und Stirnwand berichtigt);
+Sichttests offen.
 
 - **K6-1 Modellschauen:** Kamerabereich umfasst die Studio-Reihen (`AMilStudioActor::GetContentBounds`; vorher ±200 m
   ohne Navmesh, die Blicke landeten neben dem Modell), Boden mit Abfrage-Kollision, Editor-Lichter (Sonne,

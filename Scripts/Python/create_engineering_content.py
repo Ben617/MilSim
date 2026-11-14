@@ -235,8 +235,9 @@ TRENCH_PARTS = {
 
 # FW-M4: an bzw. in Graeben baubar, Eingang (lokal, cm; dorthin fuehrt der Verbindungsgraben) - passend zu den Modellen
 TRENCH_ATTACH = {
-    "DA_Structure_Bunker": (-230, -120),
-    "DA_Structure_BunkerConcrete": (-230, -120),
+    # K7-5: Unreal spiegelt die Blender-Modelle an Y - die Tuer (Blender y = -1,2 m) liegt im Spiel bei +1,2 m
+    "DA_Structure_Bunker": (-230, 120),
+    "DA_Structure_BunkerConcrete": (-230, 120),
     "DA_Structure_Dugout": (-170, 0),
     "DA_Structure_FightPosRifleWood": (-95, 0),
     "DA_Structure_FightPosRifleConcrete": (-95, 0),

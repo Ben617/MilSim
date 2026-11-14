@@ -598,15 +598,22 @@ def remove_hidden_faces(ob, gap=0.002):
     bm.faces.ensure_lookup_table()
     tree = BVHTree.FromBMesh(bm)
     dead = []
+    def covered(f, p):
+        for (co, normal, index, dist) in tree.find_nearest_range(p + f.normal * 0.0005, gap):
+            if index != f.index and normal.dot(f.normal) < -0.9:
+                return True
+        return False
+
     for f in bm.faces:
         n = f.normal
         if n.length < 0.5 or f.calc_area() < 1e-6:
             continue
-        p = f.calc_center_median() + n * 0.0005
-        for (co, normal, index, dist) in tree.find_nearest_range(p, gap):
-            if index != f.index and normal.dot(n) < -0.9:
-                dead.append(f)
-                break
+        # Spieltest 2026-11-14 (K7-1): nur ganz bedeckte Flaechen - Mitte UND jede Ecke (leicht nach innen geruckt)
+        # muessen eine Gegenflaeche haben. Vorher genuegte die Mitte: ein Markierungsstreifen auf der Mittellinie des
+        # Flugdecks loeschte das ganze Deck, das Schiff wurde durchsichtig.
+        c = f.calc_center_median()
+        if all(covered(f, c + (v.co - c) * 0.97) for v in f.verts) and covered(f, c):
+            dead.append(f)
     bmesh.ops.delete(bm, geom=dead, context="FACES")
     bm.to_mesh(me)
     bm.free()

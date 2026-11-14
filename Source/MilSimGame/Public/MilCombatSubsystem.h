@@ -124,6 +124,8 @@ public:
 		float Distance = 0.f;		// zum Ziel
 	};
 	void GetFireSupportStatus(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> SelectedVehicles, TArray<FFireSupportStatus>& Out) const;
+	// K7-3: laufende Feuerauftraege aller Steilfeuerwaffen einer Seite (Anzeige ohne Geschuetz in der Auswahl)
+	void GetActiveFireMissions(const FGameplayTag& Faction, TArray<FFireSupportStatus>& Out) const;
 	// Letzte Feueranforderung (Anzeige im HUD): Fraktion, Text, Weltzeit
 	struct FFireMissionReport { FGameplayTag Faction; FString Text; double Time = -1.0; };
 	const FFireMissionReport& GetLastFireMissionReport() const { return LastFireMissionReport; }
