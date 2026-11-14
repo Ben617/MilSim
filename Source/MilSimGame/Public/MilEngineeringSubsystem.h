@@ -248,7 +248,7 @@ public:
 	int32 FindTunnelEnd(const FVector& Location) const;
 	// GK-M5: Tunnelenden rasten ein - an einem eingegrabenen Bauwerk (Mitte, der Gang beginnt an dessen Rand) bzw. an der
 	// Achse einer Grabenlinie (bis 4,5 m daneben bzw. 6 m vom Bauwerk). Liefert das Bauwerk bzw. Grabenstueck (INDEX_NONE = keins).
-	int32 SnapTunnelEnd(FVector& InOutPoint) const;
+	int32 SnapTunnelEnd(FVector& InOutPoint, int32 Exclude = INDEX_NONE) const;
 	void SnapTunnelEnds(TArray<FVector>& InOutPoints) const;
 	// Enden gleich, wenn dasselbe Bauwerk bzw. dieselbe Grabenlinie (zwei Stuecke einer Linie sind kein Tunnelziel)
 	bool SameTunnelEnd(int32 A, int32 B) const;

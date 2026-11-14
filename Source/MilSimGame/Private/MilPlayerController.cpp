@@ -1392,8 +1392,15 @@ void AMilPlayerController::FinishLineDrawing()
 	{
 		Length += FVector::Dist2D(LinePoints[i - 1], LinePoints[i]);
 	}
+	// Spieltest 2026-11-14: ein Tunnel ist nur als Zug zwischen zwei Zielen sinnvoll - ein Klick setzt kein einzelnes Stueck
+	if (Definition && Definition->bTunnel && Length < 200.0)
+	{
+		LinePoints.Reset();
+		SetCommandFeedback(TEXT("Tunnel: mit gedrueckter rechter Taste von einem Graben bzw. Bunker zum anderen ziehen"));
+		return;
+	}
 	// Kurzer Zug (unter drei Vierteln eines Stuecks): wie ein Klick - ein Stueck an der Vorschau
-	if (!Definition || Length < 1.5 * Definition->HalfExtent.Y)
+	if (!Definition || (!Definition->bTunnel && Length < 1.5 * Definition->HalfExtent.Y))
 	{
 		LinePoints.Reset();
 		bLineReplay = true;

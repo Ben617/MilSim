@@ -184,3 +184,12 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
   Gräben nicht von sich aus mit dem Grabenkampf an (nur über Graben besetzen bzw. Räumen); der Kampf ist abstrakt
   (keine Bewegung Mann gegen Mann im Graben).
 
+**Spieltest nach GK (2026-11-14), Korrekturen:**
+
+| Befund | Ursache | Korrektur |
+|---|---|---|
+| Richtung des Grabens gelegentlich falsch, Unterstände falsch herum | Die Front einer Linie kam aus dem ersten **geraden** Abschnitt; frei gezeichnete Gräben haben keinen - die Front blieb dann immer links der Zeichnung (Protokoll: jede Linie „Front +1") | Front aus dem ersten Stück, das kein Ende/Verbindungsstück ist (auch Eckstücke); Test `TrenchFrontTunnel` (beide Zeichenrichtungen, Bauende vorn und hinten) |
+| Kampfstand hat eine Tür ins Erdreich (blau) | Einbau „hinein": der Graben führt durch die Seitenwände, die Tür hinten führte ins Leere, die Grabmaske machte das Gelände dahinter unsichtbar | Einbau-Varianten „hinein" (`_InShallow/_InDeep`, alle Bauwerke): Tür bzw. Eingang mit Wand geschlossen, Stufen entfernt (84 Modelle neu) |
+| Tunnel funktionieren nicht | Ein Klick setzte ein einzelnes Tunnelstück ohne Enden; bei zwei nahen Gräben rasteten beide Enden an derselben Linie ein; Ziele nur bis 4,5/6 m | Tunnel nur als Zug (Hinweis beim Klick); Einrasten am **nächsten** Ziel (Graben bis 6 m von der Grubenwand, Bauwerk bis 8 m vom Grundriss), das zweite Ende **schließt das Ziel des ersten aus**; Planen, Bauen und Anmelden nutzen dieselben Ziele; Test `TrenchFrontTunnel` (Tunnel zwischen zwei Gräben 6 m auseinander) |
+| Depot hat viel zu wenig Beton | `EditorDepotStock` 300 Einheiten (Betonbunker braucht 40) | 3000 Einheiten (PLATZHALTER); der Pionier-Lkw trägt weiter 15 (2500 kg Zuladung) |
+

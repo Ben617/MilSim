@@ -1393,7 +1393,7 @@ bool UMilEngineeringSubsystem::IsUnderConstruction(int32 Structure) const
 int32 UMilEngineeringSubsystem::StartBuild(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Location, float Yaw,
 	const FGameplayTag& Faction)
 {
-	if (!CanBuild(Units, Definition))
+	if (!CanBuild(Units, Definition) || Definition.bTunnel)	// Tunnel nur als Linie zwischen zwei Zielen (StartBuildLine)
 	{
 		return INDEX_NONE;
 	}
@@ -1511,12 +1511,13 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		return;
 	}
 	// K7-5: Tunnel beginnen erst am Rand der Bauwerke an seinen Enden (sonst laege der Gang in deren Innenraum)
+	int32 TunnelEndA = INDEX_NONE, TunnelEndB = INDEX_NONE;
 	if (Definition.bTunnel)
 	{
-		SnapTunnelEnds(P);	// GK-M5
-		auto Trim = [this](FVector& End, const FVector& Toward)
+		TunnelEndA = SnapTunnelEnd(P[0]);	// GK-M5
+		TunnelEndB = SnapTunnelEnd(P.Last(), TunnelEndA);
+		auto Trim = [this](FVector& End, const FVector& Toward, int32 s)
 		{
-			const int32 s = FindTunnelEnd(End);
 			if (!Structures.IsValidIndex(s) || !Structures[s].Definition || IsTrenchLinePiece(s))	// im Graben: Mundloch auf der Sohle
 			{
 				return;
@@ -1534,8 +1535,8 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			}
 			End = Hi;
 		};
-		Trim(P[0], P[1]);
-		Trim(P.Last(), P[P.Num() - 2]);
+		Trim(P[0], P[1], TunnelEndA);
+		Trim(P.Last(), P[P.Num() - 2], TunnelEndB);
 		if (FVector::DistSquared2D(P[0], P.Last()) < FMath::Square(100.0))
 		{
 			return;
@@ -1628,8 +1629,13 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 	// FW-M6: ein Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk bzw. einen Graben (verschiedene)
 	if (Definition.bTunnel)
 	{
-		const int32 A = FindTunnelEnd(P[0]);
-		const int32 B = FindTunnelEnd(P.Last());
+		const int32 A = TunnelEndA;
+		int32 B = TunnelEndB;
+		if (A != INDEX_NONE && B == INDEX_NONE)
+		{
+			FVector Probe = P.Last();
+			B = SnapTunnelEnd(Probe);	// ohne Ausschluss: dasselbe Ziel wie der Anfang? (dann diesen Grund nennen)
+		}
 		if (A == INDEX_NONE || B == INDEX_NONE || SameTunnelEnd(A, B))
 		{
 			for (FMilLineSegment& Segment : OutSegments)
@@ -5858,13 +5864,16 @@ int32 UMilEngineeringSubsystem::FindTunnelEnd(const FVector& Location) const
 	return Best;
 }
 
-int32 UMilEngineeringSubsystem::SnapTunnelEnd(FVector& InOutPoint) const
+int32 UMilEngineeringSubsystem::SnapTunnelEnd(FVector& InOutPoint, int32 Exclude) const
 {
-	// Bauwerk, in dessen Grundriss bzw. naher Umgebung der Punkt liegt (eingegraben, kein Tunnel, keine Grabenlinie)
-	int32 Building = INDEX_NONE;
-	double BuildingDistance = TNumericLimits<double>::Max();
+	// Naechstes Ziel: eingegrabenes Bauwerk (Abstand zum Grundriss, bis 8 m) bzw. Grabenlinie (Abstand zur Grubenwand,
+	// bis 6 m); Exclude = Ziel des anderen Endes (dieselbe Linie bzw. dasselbe Bauwerk zaehlt nicht)
+	int32 Best = INDEX_NONE;
+	float BestDistance = TNumericLimits<float>::Max();
+	FVector BestPoint = InOutPoint;
 	TArray<FIntPoint> Cells;
-	StructureGridCells(InOutPoint, FVector2D(800.f), Cells);
+	StructureGridCells(InOutPoint, FVector2D(1000.f), Cells);
+	TSet<int32> Seen;
 	for (const FIntPoint& Cell : Cells)
 	{
 		const TArray<int32>* InCell = StructureGrid.Find(Cell);
@@ -5874,47 +5883,62 @@ int32 UMilEngineeringSubsystem::SnapTunnelEnd(FVector& InOutPoint) const
 		}
 		for (const int32 s : *InCell)
 		{
-			const FMilStructureState& S = Structures[s];
-			if (S.bDestroyed || !S.Definition || S.Definition->DigDepth <= 0.f || S.Definition->bTunnel || IsTrenchLinePiece(s)
-				|| S.Definition->ObstacleNav == EMilObstacleNav::Trench	// lose Grabenstuecke ohne Linie: wie bisher ueber den Grundriss
-				|| !MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, InOutPoint, 600.f))
+			if (Seen.Contains(s))
 			{
 				continue;
 			}
-			const double Distance = FVector::DistSquared2D(S.Location, InOutPoint);
-			if (Distance < BuildingDistance)
+			Seen.Add(s);
+			const FMilStructureState& S = Structures[s];
+			if (S.bDestroyed || !S.Definition || S.Definition->DigDepth <= 0.f || S.Definition->bTunnel || S.BuildProgress < 1.f
+				|| (Exclude != INDEX_NONE && SameTunnelEnd(s, Exclude)))
 			{
-				Building = s;
-				BuildingDistance = Distance;
+				continue;
+			}
+			if (IsTrenchLinePiece(s))
+			{
+				FTrenchLocal L;
+				if (!TrenchLocal(S, InOutPoint, L) || L.S < S.LineS0 - 1.f || L.S > S.LineS1 + 1.f)
+				{
+					continue;
+				}
+				const float Distance = FMath::Max(FMath::Abs(L.Lateral) - TrenchLines[S.TrenchLine].Profile.PitHalf, 0.f) + L.Overshoot;
+				if (Distance <= 600.f && Distance < BestDistance)
+				{
+					Best = s;
+					BestDistance = Distance;
+					BestPoint = FVector(L.Pos, InOutPoint.Z);	// Mundloch auf der Grabenachse
+				}
+			}
+			else if (S.Definition->ObstacleNav != EMilObstacleNav::Trench)
+			{
+				const FVector Local = FRotator(0.f, -S.Yaw, 0.f).RotateVector((InOutPoint - S.Location) * FVector(1.f, 1.f, 0.f));
+				const float Dx = FMath::Max(FMath::Abs(static_cast<float>(Local.X)) - S.Definition->HalfExtent.X, 0.f);
+				const float Dy = FMath::Max(FMath::Abs(static_cast<float>(Local.Y)) - S.Definition->HalfExtent.Y, 0.f);
+				const float Distance = FMath::Sqrt(Dx * Dx + Dy * Dy);
+				if (Distance <= 800.f && Distance < BestDistance)
+				{
+					Best = s;
+					BestDistance = Distance;
+					BestPoint = FVector(FVector2D(S.Location), InOutPoint.Z);	// Mitte; der Gang beginnt am Rand
+				}
 			}
 		}
 	}
-	const bool bInBuilding = Building != INDEX_NONE && MilSim::Structure::Contains(Structures[Building].Location, Structures[Building].Yaw,
-		Structures[Building].Definition->HalfExtent, InOutPoint, 150.f);
-	const int32 Trench = bInBuilding ? INDEX_NONE : FindTrenchPieceAt(InOutPoint, 450.f);
-	if (Trench != INDEX_NONE)
+	if (Best == INDEX_NONE)
 	{
-		FTrenchLocal L;
-		if (TrenchLocal(Structures[Trench], InOutPoint, L))
-		{
-			InOutPoint = FVector(L.Pos, InOutPoint.Z);	// auf die Grabenachse
-		}
-		return Trench;
+		const int32 Loose = FindTunnelEnd(InOutPoint);	// lose Grabenstuecke ohne Linie wie bisher
+		return Loose != INDEX_NONE && (Exclude == INDEX_NONE || !SameTunnelEnd(Loose, Exclude)) ? Loose : INDEX_NONE;
 	}
-	if (Building != INDEX_NONE)
-	{
-		InOutPoint = FVector(FVector2D(Structures[Building].Location), InOutPoint.Z);	// Mitte; der Gang beginnt am Rand
-		return Building;
-	}
-	return FindTunnelEnd(InOutPoint);	// lose Grabenstuecke wie bisher
+	InOutPoint = BestPoint;
+	return Best;
 }
 
 void UMilEngineeringSubsystem::SnapTunnelEnds(TArray<FVector>& InOutPoints) const
 {
 	if (InOutPoints.Num() >= 2)
 	{
-		SnapTunnelEnd(InOutPoints[0]);
-		SnapTunnelEnd(InOutPoints.Last());
+		const int32 A = SnapTunnelEnd(InOutPoints[0]);
+		SnapTunnelEnd(InOutPoints.Last(), A);
 	}
 }
 
@@ -5935,7 +5959,12 @@ FString UMilEngineeringSubsystem::DescribeTunnelLine(TConstArrayView<FVector> Po
 	}
 	TArray<FVector> P(Points);
 	const int32 A = SnapTunnelEnd(P[0]);
-	const int32 B = SnapTunnelEnd(P.Last());
+	int32 B = SnapTunnelEnd(P.Last(), A);
+	if (A != INDEX_NONE && B == INDEX_NONE)
+	{
+		FVector Probe = Points.Last();
+		B = SnapTunnelEnd(Probe);	// dasselbe Ziel wie der Anfang?
+	}
 	auto Name = [this](int32 s)
 	{
 		return !Structures.IsValidIndex(s) ? FString(TEXT("nichts"))
@@ -5962,8 +5991,10 @@ int32 UMilEngineeringSubsystem::RegisterTunnel(const TArray<int32>& Sections, co
 	FMilTunnelState Tunnel;
 	Tunnel.Sections = Sections;
 	Tunnel.Faction = Faction;
-	Tunnel.EndA = FindTunnelEnd(MouthA);
-	Tunnel.EndB = FindTunnelEnd(MouthB);
+	// GK-M5: dieselben Ziele wie beim Planen (die Mundloecher sind schon eingerastet)
+	FVector SnapA = MouthA, SnapB = MouthB;
+	Tunnel.EndA = SnapTunnelEnd(SnapA);
+	Tunnel.EndB = SnapTunnelEnd(SnapB, Tunnel.EndA);
 	Tunnel.Path.Add(MouthA);
 	for (const int32 s : Sections)
 	{
@@ -6339,10 +6370,12 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 	}
 	Line->Finish();
 	// Front der Linie aus einem Abschnitt (einheitliche Front, FW-M1)
+	// Spieltest 2026-11-14: frei gezeichnete Graeben bestehen fast nur aus Eckstuecken - dann bestimmt das erste Eckstueck
+	// die Front (vorher blieb sie ohne geraden Abschnitt immer links der Zeichnung)
 	for (const int32 s : Pieces)
 	{
 		const FMilStructureState& Piece = Structures[s];
-		if (Piece.Definition == &Definition)
+		if (Piece.Definition && Piece.Definition != Definition.LineEnd && Piece.Definition != Definition.LineConnector)
 		{
 			FVector2D Pos, T, F;
 			float Scale;

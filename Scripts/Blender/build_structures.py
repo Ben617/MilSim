@@ -1296,6 +1296,17 @@ def attach_variant(builder, sid, mode, td):
         d, iy, by, roof = g["d"], g["iy"], g["by"], g["roof"]
         low = max(d, td) + 0.15
         if mode == "in":
+            # Spieltest 2026-11-14: eingebaut fuehrt der Graben durch die Seitenwaende - die Tuer hinten ginge ins Erdreich.
+            # Stufen davor entfernen, Tuer bzw. Eingang mit einer Wand schliessen.
+            dx, dy, dw = g["door_x"], g["door_y"], g["door_w"]
+            if g.get("open"):
+                p.carve(dx + 0.01, dx + 0.65, dy - dw, dy + dw, -d + 0.1, 0.3)
+                p.box((dx - 0.03, dy, (0.06 - d) * 0.5), (0.06, dw * 2 + 0.12, d + 0.06), PLANK)
+                p.hull([(x, y, 0.0) for x in (-hx, dx - 0.08) for y in (dy - dw - 0.15, dy + dw + 0.15)]
+                       + [(dx - 0.25, y, 0.18) for y in (dy - dw - 0.05, dy + dw + 0.05)], EARTH2)
+            else:
+                p.carve(dx - 1.0, dx - 0.07, dy - dw - 0.05, dy + dw + 0.05, -d - 0.3, 0.0)
+                p.box((dx - 0.04, dy, (roof - d) * 0.5), (0.1, dw * 2 + 0.16, roof + d), WOOD2)
             y_out = hy - 0.15
             for sgn in (-1, 1):
                 y0, y1 = sorted((sgn * (iy - 0.02), sgn * (hy + 0.6)))

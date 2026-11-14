@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Algo/Reverse.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -348,6 +349,92 @@ bool FMilTrenchAssaultTest::RunTest(const FString& Parameters)
 				Sc.Engineering->GetTrenchPost(Holders[0], Post, Yaw);
 				TestTrue(TEXT("im naechsten Abschnitt"), Sc.Engineering->TrenchSectionAt(Line, L.Project(Post)) != Before);
 			}
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+// Spieltest 2026-11-14: Front frei gezeichneter Graeben (lauter Eckstuecke) haengt von den Bauenden ab, nicht von der
+// Zeichenrichtung; Tunnel zwischen zwei nahen Graeben (6 m) verbindet beide (nicht zweimal derselbe)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilTrenchFrontTunnelTest, "MilSim.Game.Integration.TrenchFrontTunnel",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilTrenchFrontTunnelTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Talkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Valley"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		using namespace MilTrenchCombatTest;
+		FTrenchScene Sc;
+		if (!Sc.Init())
+		{
+			return false;
+		}
+		auto Def = [&Sc](const TCHAR* Tag)
+		{
+			return Sc.Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false));
+		};
+		const UMilStructureDefinition* Shallow = Def(TEXT("TrenchShallow"));
+		const UMilStructureDefinition* Deep = Def(TEXT("TrenchDeep"));
+		const UMilStructureDefinition* Tunnel = Def(TEXT("Tunnel"));
+		if (!TestTrue(TEXT("Definitionen"), Shallow && Deep && Tunnel))
+		{
+			return true;
+		}
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FVector2D Candidates[] = { { 0.f, 12000.f }, { 12000.f, 0.f }, { -12000.f, 0.f }, { 6000.f, 14000.f } };
+		const FVector2D C = FindDry(*Sc.Description, Candidates, 2500.f);
+		const FVector Focus = Sc.Ground(FVector(C, 0.f));
+		auto Freehand = [&](float X, bool bReverse)
+		{
+			TArray<FVector> P;
+			for (int32 k = 0; k <= 16; ++k)
+			{
+				P.Add(Sc.Ground(Focus + FVector(X + FMath::Sin(k * 0.5f) * 60.f, -1040.f + k * 130.f, 0.f)));
+			}
+			if (bReverse)
+			{
+				Algo::Reverse(P);
+			}
+			return P;
+		};
+		// beide Zeichenrichtungen, Bauende hinten (-X): Front jeweils nach +X; Bauende vorn: Front nach -X
+		const struct { float X; bool bReverse; float FromX; float Expected; } Cases[] = {
+			{ -1500.f, false, -4500.f, 1.f }, { -1500.f, true, -4500.f, 1.f }, { 1500.f, false, 4500.f, -1.f }, { 1500.f, true, 4500.f, -1.f } };
+		TArray<int32> Lines;
+		for (const auto& Case : Cases)
+		{
+			const TArray<FVector> P = Freehand(Case.X + (Lines.Num() % 2) * 600.f, Case.bReverse);
+			Sc.Engineering->PlaceFinishedLine(*Shallow, P, Focus + FVector(Case.FromX, 0.f, 0.f), false, Blue);
+			const int32 Line = Sc.Engineering->GetTrenchLines().Num() - 1;
+			Lines.Add(Line);
+			const float S = Sc.Engineering->GetTrenchLines()[Line].Line->Length() * 0.5f;
+			TestTrue(FString::Printf(TEXT("Front von den Bauenden weg (Linie %d, %s gezeichnet)"), Line, Case.bReverse ? TEXT("rueckwaerts") : TEXT("vorwaerts")),
+				Sc.FrontAt(Line, S).X * Case.Expected > 0.7f);
+		}
+		// Tunnel zwischen den beiden nahen Graeben links (6 m auseinander): beide Enden an verschiedenen Linien
+		const FVector From = Sc.At(Lines[0], 900.f, 100.f);
+		const FVector To = Sc.At(Lines[1], 900.f, -100.f);
+		const TArray<FVector> TunnelLine = { From, To };
+		TArray<FMilLineSegment> Plan;
+		Sc.Engineering->PlanStructureLine(*Tunnel, TunnelLine, From, false, Plan);
+		TestTrue(FString::Printf(TEXT("Tunnel zwischen nahen Graeben gueltig (%s)"), Plan.IsEmpty() ? TEXT("leer") : *Plan[0].Reason),
+			!Plan.IsEmpty() && Plan[0].bValid);
+		const int32 Before = Sc.Engineering->GetTunnels().Num();
+		Sc.Engineering->PlaceFinishedLine(*Tunnel, TunnelLine, From, false, Blue);
+		if (TestEqual(TEXT("Tunnel gesetzt"), Sc.Engineering->GetTunnels().Num(), Before + 1))
+		{
+			const FMilTunnelState& State = Sc.Engineering->GetTunnels().Last();
+			TestTrue(TEXT("Enden an zwei verschiedenen Graeben"), Sc.Engineering->IsTrenchLinePiece(State.EndA) && Sc.Engineering->IsTrenchLinePiece(State.EndB)
+				&& Sc.Engineering->GetStructures()[State.EndA].TrenchLine != Sc.Engineering->GetStructures()[State.EndB].TrenchLine);
 		}
 		return true;
 	}));
