@@ -61,6 +61,17 @@ struct FMilTrenchLineState
 	MilSim::TrenchMesh::FProfile Profile;
 	TArray<int32> Pieces;
 	TArray<FVector> RawPoints;	// Zeichnung (gespeichert)
+	// GK-M3: Grabenkampf abschnittsweise - Besitzer je Abschnitt (TrenchSectionLength) und abgeriegelte Abschnitte
+	TArray<FGameplayTag> SectionOwner;
+	TArray<uint8> SectionBlocked;
+};
+
+// GK-M2: Art eines Grabenplatzes
+enum class EMilTrenchPost : uint8
+{
+	FireStep,	// Schuetzenauftritt: feuert ueber die Brustwehr
+	Observer,	// Beobachter (Fuehrer, Funker): weites Blickfeld
+	MG,			// MG-Platz (MG-Schuetze, Panzerabwehr): groesseres Schussfeld
 };
 
 // FW-M6: Tunnel - Abschnitte in Reihenfolge, Weg von Mundloch A ueber die Abschnittsmitten zu Mundloch B, die
@@ -409,13 +420,42 @@ public:
 	// Graben besetzen (GK-M1): Die Soldaten verteilen sich um den angeklickten Punkt auf Plaetze entlang der Linie
 	// (TrenchPostSpacing), an der Brustwehr mit Blick zur Front; Reihenfolge wie sie stehen (keiner kreuzt). Ueberbaute
 	// Stuecke, Baustellen und besetzte Plaetze werden ausgelassen. Liefert die Zahl zugewiesener Soldaten.
+	// ExcludeS0/S1: Bereich der Linie ohne Plaetze (Abriegeln: der aufgegebene Abschnitt)
 	int32 StartOccupyTrench(TConstArrayView<FMilUnitId> Units, int32 Piece, const FVector& Location, const FGameplayTag& Faction,
-		FString* OutReason = nullptr);
+		FString* OutReason = nullptr, float ExcludeS0 = -1.f, float ExcludeS1 = -1.f);
 	static constexpr float TrenchPostSpacing = 250.f;
 	static constexpr float TrenchPostFireArc = 80.f;	// halber Oeffnungswinkel des Schussfelds an der Brustwehr
 	// Grabenplatz eines Soldaten (false = keiner); bArrived = am Platz angekommen
 	bool GetTrenchPost(FMilUnitId Unit, FVector& OutLocation, float& OutYaw, bool* bOutArrived = nullptr) const;
 	int32 CountTrenchOccupants(int32 Line, bool bArrivedOnly = true) const;
+	// GK-M2: Stellungsmoeglichkeiten im Graben. In Deckung: geduckt (liegend), feuert nicht, besser geschuetzt; Feuerbereit:
+	// zurueck an die Brustwehr; Front umkehren: an die Rueckwand, Blick und Schussfeld nach hinten. Liefern die Zahl betroffener.
+	int32 SetTrenchCover(TConstArrayView<FMilUnitId> Units, bool bCover);
+	int32 ReverseTrenchFront(TConstArrayView<FMilUnitId> Units);
+	bool HasTrenchPost(FMilUnitId Unit) const { return TrenchPosts.Contains(Unit); }
+	bool GetTrenchPostState(FMilUnitId Unit, EMilTrenchPost& OutKind, bool& bOutCover, bool& bOutRear) const;
+	FString DescribeTrenchPost(FMilUnitId Unit) const;	// Anzeige, leer = kein Grabenplatz
+	static constexpr float TrenchCoverDirect = 0.25f;	// Schadensfaktor in Deckung gegen Gewehr- und Panzerabwehrfeuer
+	static constexpr float TrenchCoverBlast = 0.5f;		// gegen Splitter und Steilfeuer
+	static constexpr float TrenchObserverArc = 120.f;
+	static constexpr float TrenchMGArc = 110.f;
+	// GK-M3: Grabenkampf abschnittsweise. Angreifer brechen am angeklickten Punkt ein und kaempfen sich Abschnitt fuer
+	// Abschnitt vor (Handgranaten in den Abschnitt, dann Nahkampf; Ueberzahl zaehlt, Verteidiger im Vorteil, abgeriegelt mehr).
+	// Eroberte Abschnitte gehoeren den Angreifern. Graben besetzen bzw. Gebaeude raeumen auf einen gegnerischen Graben
+	// startet ihn. Liefert die Zahl der Angreifer.
+	int32 StartTrenchAssault(TConstArrayView<FMilUnitId> Units, int32 Piece, const FVector& Location, const FGameplayTag& Faction,
+		FString* OutReason = nullptr);
+	// Abriegeln: Soldaten auf Grabenplaetzen geben ihren Abschnitt auf und halten den naechsten (weg vom Angriff); dort
+	// kaempfen die Verteidiger mit TrenchBlockedFactor. KI-Verteidiger riegeln selbst ab, wenn sie unterlegen sind.
+	int32 StartTrenchBlock(TConstArrayView<FMilUnitId> Units, FString* OutReason = nullptr);
+	int32 NumTrenchAssaults() const { return TrenchAssaults.Num(); }
+	int32 TrenchSectionAt(int32 Line, float S) const;
+	FGameplayTag GetTrenchSectionOwner(int32 Line, float S) const;
+	// Graben am Ort gehoert (in diesem Abschnitt) dem Gegner der Fraktion
+	bool IsEnemyTrench(int32 Piece, const FVector& Location, const FGameplayTag& Faction) const;
+	static constexpr float TrenchSectionLength = 1000.f;
+	static constexpr float TrenchDefenderFactor = 1.2f;
+	static constexpr float TrenchBlockedFactor = 1.6f;
 	int32 NumTrenchPosts() const { return TrenchPosts.Num(); }
 	// S-M3: Oeffnung verbarrikadieren (Pionierarbeit, kurze Dauer): sperrt Sicht, Schuss und Durchstieg.
 	// Units muessen in der Naehe sein; liefert die Zahl begonnener Arbeiten (0 = nichts zu tun).
@@ -756,7 +796,20 @@ private:
 	// fertiges, nicht ueberbautes Stueck der Linie an der Bogenlaenge (INDEX_NONE = keins)
 	int32 TrenchPieceAtS(int32 Line, float S) const;
 	struct FTrenchPost { int32 Line = INDEX_NONE; float S = 0.f; FVector Location = FVector::ZeroVector; float Yaw = 0.f;
-		FMilCommandId Approach; bool bArrived = false; float WaitSeconds = 0.f; };
+		FMilCommandId Approach; bool bArrived = false; float WaitSeconds = 0.f;
+		EMilTrenchPost Kind = EMilTrenchPost::FireStep; bool bCover = false; bool bRear = false; };
+	// Ort und Blick eines Grabenplatzes (an der Brustwehr bzw. umgekehrt an der Rueckwand)
+	void PlaceTrenchPost(FTrenchPost& Post) const;
+	const FTrenchPost* Store_FindPost(int32 UnitIndex) const;
+	void ApplyTrenchPosture(FMilUnitId Unit, const FTrenchPost& Post);
+	struct FTrenchAssault { int32 Line = INDEX_NONE; TArray<FMilUnitId> Attackers; FGameplayTag Faction; int32 Section = 0;
+		int32 Dir = 0; bool bEntered = false; bool bGrenades = false; float Timer = 0.f; float WaitSeconds = 0.f; int32 Seed = 1;
+		int32 Cleared = 0; FVector Entry = FVector::ZeroVector; };
+	TArray<FTrenchAssault> TrenchAssaults;
+	void UpdateTrenchAssaults();
+	void SectionDefenders(int32 Line, int32 Section, const FGameplayTag& Attacker, TArray<int32>& Out) const;
+	FVector SectionPoint(int32 Line, int32 Section) const;
+	int32 NumSections(int32 Line) const;
 	TMap<FMilUnitId, FTrenchPost> TrenchPosts;
 	// GK-M4: besetzbare Bauwerke, die an die Linie gebaut sind (hinein, davor, dahinter), mit ihrer Bogenlaenge
 	void CollectTrenchAttachments(int32 Line, TArray<TPair<int32, float>>& Out) const;

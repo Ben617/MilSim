@@ -86,6 +86,11 @@ namespace MilSim::CommandBar
 			// ---- Speziell: Gebaeude
 			Add(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"), G::Buildings, A::Arm);
 			Add(MilSimTags::Command_ClearBuilding, TEXT("Gebaeude raeumen"), G::Buildings, A::Arm);
+			// GK-M2/GK-M3: nur fuer Soldaten auf Grabenplaetzen
+			Add(MilSimTags::Command_TrenchCover, TEXT("In Deckung"), G::Buildings, A::Submit);
+			Add(MilSimTags::Command_TrenchReady, TEXT("Feuerbereit"), G::Buildings, A::Submit);
+			Add(MilSimTags::Command_TrenchReverse, TEXT("Front umkehren"), G::Buildings, A::Submit);
+			Add(MilSimTags::Command_TrenchBlock, TEXT("Abriegeln"), G::Buildings, A::Submit);
 			// ---- Speziell: Fahrzeuge
 			Add(MilSimTags::Command_Mount, TEXT("Aufsitzen [I]"), G::Vehicles, A::Submit);
 			Add(MilSimTags::Command_Dismount, TEXT("Absitzen [K]"), G::Vehicles, A::Submit);

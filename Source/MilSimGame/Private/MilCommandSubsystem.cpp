@@ -357,7 +357,9 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				|| Type == MilSimTags::Command_Grenade || Type == MilSimTags::Command_Smoke || Type == MilSimTags::Command_Secondary
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
 				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate
-				|| Type == MilSimTags::Command_Unhitch || Type == MilSimTags::Command_ToggleRelocate;
+				|| Type == MilSimTags::Command_Unhitch || Type == MilSimTags::Command_ToggleRelocate
+				|| Type == MilSimTags::Command_TrenchCover || Type == MilSimTags::Command_TrenchReady
+				|| Type == MilSimTags::Command_TrenchReverse || Type == MilSimTags::Command_TrenchBlock;
 			if (!bStays)
 			{
 				if (UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
@@ -452,6 +454,27 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				// Kein einziges Loch begonnen: Das Gelaende gibt die Stellung nicht her (kein begehbarer
 				// Boden, Fels, Wasser). Der Grund kommt aus dem Pioniersystem, das es gemessen hat.
 				ReportImpossible(Pending.Request, FortifyReason.IsEmpty() ? TEXT("Gelaende gibt keine Stellung her") : *FortifyReason);
+			}
+			continue;
+		}
+		// GK-M2/GK-M3: Befehle an Soldaten auf Grabenplaetzen (Sofortbefehle ohne eigenen Auftrag)
+		if (Pending.Request.CommandType == MilSimTags::Command_TrenchCover || Pending.Request.CommandType == MilSimTags::Command_TrenchReady
+			|| Pending.Request.CommandType == MilSimTags::Command_TrenchReverse || Pending.Request.CommandType == MilSimTags::Command_TrenchBlock)
+		{
+			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+			FString TrenchReason;
+			int32 Count = 0;
+			if (Engineering)
+			{
+				Count = Pending.Request.CommandType == MilSimTags::Command_TrenchReverse ? Engineering->ReverseTrenchFront(Units)
+					: Pending.Request.CommandType == MilSimTags::Command_TrenchBlock ? Engineering->StartTrenchBlock(Units, &TrenchReason)
+					: Engineering->SetTrenchCover(Units, Pending.Request.CommandType == MilSimTags::Command_TrenchCover);
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s fuer %d Soldaten im Graben %s"), *Pending.Id.ToString(),
+				*Pending.Request.CommandType.ToString(), Count, *TrenchReason);
+			if (Count == 0)
+			{
+				ReportImpossible(Pending.Request, TrenchReason.IsEmpty() ? TEXT("niemand der Auswahl hat einen Grabenplatz") : *TrenchReason);
 			}
 			continue;
 		}
@@ -2426,6 +2449,17 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 	if (bOnFoot)
 	{
 		OutCommands.AddTag(MilSimTags::Command_Occupy); // H-M2
+		// GK-M2/GK-M3: Befehle im Graben, sobald jemand der Auswahl einen Grabenplatz hat
+		if (const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			if (Acting.ContainsByPredicate([Engineering](FMilUnitId U) { return Engineering->HasTrenchPost(U); }))
+			{
+				OutCommands.AddTag(MilSimTags::Command_TrenchCover);
+				OutCommands.AddTag(MilSimTags::Command_TrenchReady);
+				OutCommands.AddTag(MilSimTags::Command_TrenchReverse);
+				OutCommands.AddTag(MilSimTags::Command_TrenchBlock);
+			}
+		}
 		OutCommands.AddTag(MilSimTags::Command_Fortify); // UT-M8: Gruppenstellung
 		OutCommands.AddTag(MilSimTags::Command_AttachOrg); // D-M5
 		OutCommands.AddTag(MilSimTags::Command_FormTaskForce);

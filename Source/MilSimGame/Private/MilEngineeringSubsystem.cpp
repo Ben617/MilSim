@@ -145,6 +145,7 @@ void UMilEngineeringSubsystem::SimulateStep(float StepSeconds)
 		UpdateDemolitions();	// Kapitel BR
 		UpdateBridgeRepairs();
 		UpdateClearing();
+		UpdateTrenchAssaults();	// GK-M3
 		UpdateBarricades();	// S-M3
 		UpdateOccupancy();
 		UpdateConstruction();
@@ -283,6 +284,21 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 	const FMilStructureState& Structure = Structures[s];
 	// S-M6: Stellungen mit Deckungssektor schuetzen nur nach vorn. Kommt das Feuer von hinten oder weit von der
 	// Seite, wirkt die Deckung nicht (ein Schuetzenloch ist nach hinten offen).
+	// GK-M2: Grabenplatz - Front aus der Linie (bzw. umgekehrt), in Deckung zusaetzlich geschuetzt
+	const FTrenchPost* Post = Store_FindPost(UnitIndex);
+	float CoverYaw = Structure.Yaw;
+	if (Post)
+	{
+		CoverYaw = Post->Yaw;
+	}
+	else if (TrenchLines.IsValidIndex(Structure.TrenchLine) && UnitSubsystem->GetStore().GetTransforms().IsValidIndex(UnitIndex))
+	{
+		FTrenchLocal L;
+		if (TrenchLocal(Structure, UnitSubsystem->GetStore().GetTransforms()[UnitIndex].Location, L))
+		{
+			CoverYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(L.Front.Y, L.Front.X)));
+		}
+	}
 	if (From && Structure.Definition->CoverSector > 0.f)
 	{
 		const FMilUnitStore& Store = UnitSubsystem->GetStore();
@@ -293,7 +309,7 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 			if (!Delta.IsNearlyZero())
 			{
 				const float ToShooter = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
-				if (FMath::Abs(FMath::FindDeltaAngleDegrees(Structure.Yaw, ToShooter)) > Structure.Definition->CoverSector)
+				if (FMath::Abs(FMath::FindDeltaAngleDegrees(CoverYaw, ToShooter)) > Structure.Definition->CoverSector)
 				{
 					return 1.f;	// ungedeckt aus dieser Richtung
 				}
@@ -323,6 +339,10 @@ float UMilEngineeringSubsystem::DamageFactor(int32 UnitIndex, EMilStructureThrea
 				Factor = FMath::Clamp(Factor * MilFloorProtectionFactor(Slot.Kind, Slot.Floor, Structure.Definition->Floors), 0.f, 1.f);
 			}
 		}
+	}
+	if (Post && Post->bCover && Post->bArrived)
+	{
+		Factor *= Threat == EMilStructureThreat::Indirect || Threat == EMilStructureThreat::Fragment ? TrenchCoverBlast : TrenchCoverDirect;
 	}
 	return Factor;
 }
@@ -4643,6 +4663,11 @@ bool UMilEngineeringSubsystem::IsClearing(int32 Structure) const
 bool UMilEngineeringSubsystem::StartClearing(TConstArrayView<FMilUnitId> Units, const FVector& Location, const FGameplayTag& Faction, FString* OutReason)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Gebaeude raeumen: %s"), Reason); return false; };
+	// GK-M3: auf einen gegnerischen Graben - Grabenkampf
+	if (const int32 Trench = FindTrenchPieceAt(Location, 150.f); Trench != INDEX_NONE && FindBuildingAt(Location) == INDEX_NONE && IsEnemyTrench(Trench, Location, Faction))
+	{
+		return StartTrenchAssault(Units, Trench, Location, Faction, OutReason) > 0;
+	}
 	const int32 s = FindBuildingAt(Location);
 	if (s == INDEX_NONE)
 	{
@@ -6345,6 +6370,9 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 	}
 	Items.Sort([](const FItem& A, const FItem& B) { return A.C < B.C; });
 	State.Line = Line;
+	// GK-M3: Abschnitte gehoeren zunaechst der Seite, die den Graben gebaut hat
+	State.SectionOwner.Init(Structures[Pieces[0]].Faction, FMath::Max(1, FMath::CeilToInt(Line->Length() / TrenchSectionLength)));
+	State.SectionBlocked.Init(0, State.SectionOwner.Num());
 	const int32 Index = TrenchLines.Add(State);
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
@@ -6504,7 +6532,7 @@ int32 UMilEngineeringSubsystem::FindTrenchPieceAt(const FVector& Location, float
 }
 
 int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Units, int32 PieceIndex, const FVector& Location,
-	const FGameplayTag& Faction, FString* OutReason)
+	const FGameplayTag& Faction, FString* OutReason, float ExcludeS0, float ExcludeS1)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Graben besetzen: %s"), Reason); return 0; };
 	if (!IsTrenchLinePiece(PieceIndex))
@@ -6512,9 +6540,9 @@ int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Un
 		return Fail(TEXT("kein Graben am Ziel"));
 	}
 	const FMilStructureState& Clicked = Structures[PieceIndex];
-	if (Clicked.Faction.IsValid() && Clicked.Faction != Faction)
+	if (IsEnemyTrench(PieceIndex, Location, Faction))
 	{
-		return Fail(TEXT("Graben des Gegners (Grabenkampf folgt mit GK-M3)"));
+		return StartTrenchAssault(Units, PieceIndex, Location, Faction, OutReason);	// GK-M3
 	}
 	const int32 LineIndex = Clicked.TrenchLine;
 	const FMilTrenchLineState& LineState = TrenchLines[LineIndex];
@@ -6545,7 +6573,9 @@ int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Un
 	}
 	auto Free = [&](float S)
 	{
-		if (S < 60.f || S > Line.Length() - 60.f || TrenchPieceAtS(LineIndex, S) == INDEX_NONE)
+		const FGameplayTag Owner = GetTrenchSectionOwner(LineIndex, S);
+		if (S < 60.f || S > Line.Length() - 60.f || TrenchPieceAtS(LineIndex, S) == INDEX_NONE || (Owner.IsValid() && Owner != Faction)
+			|| (S >= ExcludeS0 && S <= ExcludeS1))
 		{
 			return false;
 		}
@@ -6624,7 +6654,6 @@ int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Un
 	const int32 Count = FMath::Min(Places.Num(), Order.Num());
 	const int32 Skip = (Order.Num() - Count) / 2;
 	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
-	const float Inset = FMath::Max(LineState.Profile.PitHalf - PitInsetCm, 0.f);
 	for (int32 n = 0; n < Count; ++n)
 	{
 		const FMilUnitId Unit = Order[Skip + n].Value;
@@ -6633,16 +6662,24 @@ int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Un
 			AssignOccupant(Unit, Places[n].Structure, Places[n].Slot, Faction);	// GK-M4: Kampfstand bzw. Bunker am Graben
 			continue;
 		}
-		FVector2D Pos, T, F;
-		float Scale;
-		Line.Frame(Places[n].S, Pos, T, F, Scale);
-		const FVector2D Front = F.GetSafeNormal();
-		const int32 p = TrenchPieceAtS(LineIndex, Places[n].S);
 		FTrenchPost& Post = TrenchPosts.Add(Unit);
 		Post.Line = LineIndex;
 		Post.S = Places[n].S;
-		Post.Location = FVector(Pos + Front * Inset, Structures.IsValidIndex(p) ? Structures[p].Location.Z : Location.Z);
-		Post.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)));
+		// GK-M2: Platzart nach Rolle - MG und Panzerabwehr an MG-Plaetze, Fuehrer und Funker beobachten
+		{
+			static const FGameplayTag MachineGunner = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.MachineGunner"), false);
+			static const FGameplayTag AntiTank = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.AntiTank"), false);
+			static const FGameplayTag Leader = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.Leader"), false);
+			static const FGameplayTag Radio = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Role.Radio"), false);
+			const FGameplayTag& Role = Store.FindIdentity(Unit)->Role;
+			Post.Kind = Role == MachineGunner || Role == AntiTank ? EMilTrenchPost::MG : Role == Leader || Role == Radio ? EMilTrenchPost::Observer
+				: EMilTrenchPost::FireStep;
+		}
+		PlaceTrenchPost(Post);
+		if (Post.Location.Z == 0.0)
+		{
+			Post.Location.Z = Location.Z;
+		}
 		if (Commands)
 		{
 			// Jeder zu seinem Platz (intern ohne Befehlsverzug); Blick zur Front nach der Ankunft
@@ -6757,7 +6794,9 @@ void UMilEngineeringSubsystem::UpdateTrenchPosts(TArray<FMilFireArc>& InOutFireA
 			}
 		}
 		// Platz halten: Schussfeld zur Front, zurueck an den Platz, wenn er verschoben wurde (Formation ist aus)
-		InOutFireArcs[i] = { Post.Yaw, TrenchPostFireArc };
+		// GK-M2: in Deckung kein Schussfeld (feuert nicht), sonst je Platzart
+		InOutFireArcs[i] = { Post.Yaw, Post.bCover ? 0.01f : Post.Kind == EMilTrenchPost::MG ? TrenchMGArc
+			: Post.Kind == EMilTrenchPost::Observer ? TrenchObserverArc : TrenchPostFireArc };
 		if (!bMoving && Distance > 30.0)
 		{
 			Transform.Location.X = Post.Location.X;
@@ -6771,6 +6810,10 @@ void UMilEngineeringSubsystem::UpdateTrenchPosts(TArray<FMilFireArc>& InOutFireA
 	if (Formations && !Arrived.IsEmpty())
 	{
 		Formations->SetDetached(Arrived, true);
+	}
+	for (const FMilUnitId Unit : Arrived)
+	{
+		ApplyTrenchPosture(Unit, TrenchPosts[Unit]);
 	}
 	TArray<FMilUnitId> Release;
 	for (const FMilUnitId Unit : Lost)
@@ -6811,6 +6854,480 @@ int32 UMilEngineeringSubsystem::CountTrenchOccupants(int32 Line, bool bArrivedOn
 		Count += Pair.Value.Line == Line && (Pair.Value.bArrived || !bArrivedOnly) ? 1 : 0;
 	}
 	return Count;
+}
+
+// ---------------------------------------------------------------- GK-M2: Stellungsmoeglichkeiten im Graben
+
+void UMilEngineeringSubsystem::PlaceTrenchPost(FTrenchPost& Post) const
+{
+	if (!TrenchLines.IsValidIndex(Post.Line))
+	{
+		return;
+	}
+	const FMilTrenchLineState& LineState = TrenchLines[Post.Line];
+	FVector2D Pos, T, F;
+	float Scale;
+	LineState.Line->Frame(Post.S, Pos, T, F, Scale);
+	const FVector2D Front = F.GetSafeNormal() * (Post.bRear ? -1.f : 1.f);
+	const float Inset = FMath::Max(LineState.Profile.PitHalf - PitInsetCm, 0.f);
+	const int32 p = TrenchPieceAtS(Post.Line, Post.S);
+	Post.Location = FVector(Pos + Front * Inset, Structures.IsValidIndex(p) ? Structures[p].Location.Z : Post.Location.Z);
+	Post.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)));
+}
+
+void UMilEngineeringSubsystem::ApplyTrenchPosture(FMilUnitId Unit, const FTrenchPost& Post)
+{
+	FMilUnitPosture* Posture = UnitSubsystem->GetStoreMutable().FindPostureMutable(Unit);
+	if (!Posture || !TrenchLines.IsValidIndex(Post.Line))
+	{
+		return;
+	}
+	// In Deckung liegt (duckt) sich der Soldat; feuerbereit kniet er im flachen Graben bzw. steht im tiefen auf dem Auftritt
+	const FGameplayTag Wanted = Post.bCover ? MilSimTags::Posture_Prone
+		: TrenchLines[Post.Line].Profile.bDeep ? MilSimTags::Posture_Standing : MilSimTags::Posture_Kneeling;
+	Posture->Current = Posture->Target = Wanted;
+}
+
+const UMilEngineeringSubsystem::FTrenchPost* UMilEngineeringSubsystem::Store_FindPost(int32 UnitIndex) const
+{
+	if (TrenchPosts.IsEmpty() || !UnitSubsystem->GetStore().GetIdentities().IsValidIndex(UnitIndex))
+	{
+		return nullptr;
+	}
+	return TrenchPosts.Find(UnitSubsystem->GetStore().GetIdentities()[UnitIndex].Id);
+}
+
+int32 UMilEngineeringSubsystem::SetTrenchCover(TConstArrayView<FMilUnitId> Units, bool bCover)
+{
+	int32 Count = 0;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (FTrenchPost* Post = TrenchPosts.Find(Unit))
+		{
+			Post->bCover = bCover;
+			if (Post->bArrived)
+			{
+				ApplyTrenchPosture(Unit, *Post);
+			}
+			++Count;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Graben: %d Soldaten %s"), Count, bCover ? TEXT("in Deckung") : TEXT("feuerbereit"));
+	return Count;
+}
+
+int32 UMilEngineeringSubsystem::ReverseTrenchFront(TConstArrayView<FMilUnitId> Units)
+{
+	int32 Count = 0;
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	for (const FMilUnitId Unit : Units)
+	{
+		FTrenchPost* Post = TrenchPosts.Find(Unit);
+		if (!Post)
+		{
+			continue;
+		}
+		Post->bRear = !Post->bRear;
+		PlaceTrenchPost(*Post);
+		if (Post->bArrived)
+		{
+			if (FMilUnitTransform* Transform = Store.FindTransformMutable(Unit))
+			{
+				Transform->Location.X = Post->Location.X;
+				Transform->Location.Y = Post->Location.Y;
+				Transform->Yaw = Post->Yaw;
+			}
+		}
+		++Count;
+	}
+	return Count;
+}
+
+bool UMilEngineeringSubsystem::GetTrenchPostState(FMilUnitId Unit, EMilTrenchPost& OutKind, bool& bOutCover, bool& bOutRear) const
+{
+	const FTrenchPost* Post = TrenchPosts.Find(Unit);
+	if (!Post)
+	{
+		return false;
+	}
+	OutKind = Post->Kind;
+	bOutCover = Post->bCover;
+	bOutRear = Post->bRear;
+	return true;
+}
+
+FString UMilEngineeringSubsystem::DescribeTrenchPost(FMilUnitId Unit) const
+{
+	const FTrenchPost* Post = TrenchPosts.Find(Unit);
+	if (!Post)
+	{
+		return FString();
+	}
+	const TCHAR* Kind = Post->Kind == EMilTrenchPost::MG ? TEXT("MG-Platz") : Post->Kind == EMilTrenchPost::Observer ? TEXT("Beobachter")
+		: TEXT("Schuetzenauftritt");
+	return FString::Printf(TEXT("%s%s%s%s"), Kind, Post->bCover ? TEXT(", in Deckung") : TEXT(", feuerbereit"),
+		Post->bRear ? TEXT(", Front nach hinten") : TEXT(""), Post->bArrived ? TEXT("") : TEXT(" (unterwegs)"));
+}
+
+// ---------------------------------------------------------------- GK-M3: Grabenkampf abschnittsweise
+
+int32 UMilEngineeringSubsystem::NumSections(int32 Line) const
+{
+	return TrenchLines.IsValidIndex(Line) ? TrenchLines[Line].SectionOwner.Num() : 0;
+}
+
+int32 UMilEngineeringSubsystem::TrenchSectionAt(int32 Line, float S) const
+{
+	const int32 Count = NumSections(Line);
+	return Count > 0 ? FMath::Clamp(FMath::FloorToInt(S / TrenchSectionLength), 0, Count - 1) : INDEX_NONE;
+}
+
+FGameplayTag UMilEngineeringSubsystem::GetTrenchSectionOwner(int32 Line, float S) const
+{
+	const int32 k = TrenchSectionAt(Line, S);
+	return k != INDEX_NONE ? TrenchLines[Line].SectionOwner[k] : FGameplayTag();
+}
+
+bool UMilEngineeringSubsystem::IsEnemyTrench(int32 Piece, const FVector& Location, const FGameplayTag& Faction) const
+{
+	if (!IsTrenchLinePiece(Piece))
+	{
+		return false;
+	}
+	const int32 Line = Structures[Piece].TrenchLine;
+	const FGameplayTag Owner = GetTrenchSectionOwner(Line, TrenchLines[Line].Line->Project(Location));
+	return Owner.IsValid() && Owner != Faction;
+}
+
+FVector UMilEngineeringSubsystem::SectionPoint(int32 Line, int32 Section) const
+{
+	const MilSim::TrenchMesh::FLine& L = *TrenchLines[Line].Line;
+	const float S = FMath::Clamp((Section + 0.5f) * TrenchSectionLength, 60.f, FMath::Max(L.Length() - 60.f, 60.f));
+	FVector2D Pos, T, F;
+	float Scale;
+	L.Frame(S, Pos, T, F, Scale);
+	const int32 p = TrenchPieceAtS(Line, S);
+	return FVector(Pos, Structures.IsValidIndex(p) ? Structures[p].Location.Z : Structures[TrenchLines[Line].Pieces[0]].Location.Z);
+}
+
+void UMilEngineeringSubsystem::SectionDefenders(int32 Line, int32 Section, const FGameplayTag& Attacker, TArray<int32>& Out) const
+{
+	Out.Reset();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilTrenchLineState& LineState = TrenchLines[Line];
+	const FMilStructureState& Any = Structures[LineState.Pieces[0]];
+	const float S0 = Section * TrenchSectionLength, S1 = (Section + 1) * TrenchSectionLength;
+	const FVector Center = SectionPoint(Line, Section);
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	TArray<int32> Candidates;
+	if (Simulation && Simulation->GetSpatialGrid().Num() == Store.Num())
+	{
+		Simulation->GetSpatialGrid().QueryRadius(Center, TrenchSectionLength + LineState.Profile.FrontOuter, Candidates);
+	}
+	else
+	{
+		for (int32 i = 0; i < Store.Num(); ++i) { Candidates.Add(i); }
+	}
+	for (const int32 i : Candidates)
+	{
+		const FGameplayTag& Faction = Store.GetIdentities()[i].Faction;
+		if (!Faction.IsValid() || Faction == Attacker || !MilSim::Health::CanAct(Store.GetHealth()[i]) || CrewSubsystem->IsInVehicle(i))
+		{
+			continue;
+		}
+		FTrenchLocal L;
+		if (TrenchLocal(Any, Store.GetTransforms()[i].Location, L) && L.S >= S0 && L.S < S1 && L.Overshoot <= 100.f
+			&& FMath::Abs(L.Lateral) <= LineState.Profile.FrontOuter + 50.f)
+		{
+			Out.Add(i);
+		}
+	}
+	Out.Sort();
+}
+
+int32 UMilEngineeringSubsystem::StartTrenchAssault(TConstArrayView<FMilUnitId> Units, int32 Piece, const FVector& Location,
+	const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: %s"), Reason); return 0; };
+	if (!IsTrenchLinePiece(Piece))
+	{
+		return Fail(TEXT("kein Graben am Ziel"));
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Attackers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i) && Store.GetIdentities()[i].Faction == Faction)
+		{
+			Attackers.Add(Unit);
+		}
+	}
+	if (Attackers.IsEmpty())
+	{
+		return Fail(TEXT("keine Soldaten zu Fuss"));
+	}
+	LeaveBuildings(Attackers);
+	const int32 Line = Structures[Piece].TrenchLine;
+	// Wer schon einen Angriff auf diese Linie fuehrt, wird neu eingeteilt
+	for (FTrenchAssault& Other : TrenchAssaults)
+	{
+		Other.Attackers.RemoveAll([&](FMilUnitId U) { return Attackers.Contains(U); });
+	}
+	TrenchAssaults.RemoveAll([](const FTrenchAssault& A) { return A.Attackers.IsEmpty(); });
+	FTrenchAssault& Task = TrenchAssaults.AddDefaulted_GetRef();
+	Task.Line = Line;
+	Task.Attackers = Attackers;
+	Task.Faction = Faction;
+	const float S = TrenchLines[Line].Line->Project(Location);
+	Task.Section = TrenchSectionAt(Line, S);
+	FVector2D Pos, T, F;
+	float Scale;
+	TrenchLines[Line].Line->Frame(S, Pos, T, F, Scale);
+	Task.Entry = FVector(Pos, Location.Z);
+	Task.Seed = 7919 + Line * 31 + Task.Section;
+	MoveUnitsTo(Attackers, Task.Entry, Faction);
+	UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: %d Angreifer auf Graben %d, Einbruch in Abschnitt %d"), Attackers.Num(), Line, Task.Section);
+	return Attackers.Num();
+}
+
+int32 UMilEngineeringSubsystem::StartTrenchBlock(TConstArrayView<FMilUnitId> Units, FString* OutReason)
+{
+	// Je Linie: Abschnitt des Angriffs (bzw. naechster gegnerischer Abschnitt) -> einen Abschnitt weiter weg ausweichen
+	TMap<int32, TArray<FMilUnitId>> ByLine;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (const FTrenchPost* Post = TrenchPosts.Find(Unit))
+		{
+			ByLine.FindOrAdd(Post->Line).Add(Unit);
+		}
+	}
+	int32 Moved = 0;
+	for (TPair<int32, TArray<FMilUnitId>>& Pair : ByLine)
+	{
+		const int32 Line = Pair.Key;
+		const FMilUnitStore& Store = UnitSubsystem->GetStore();
+		const FGameplayTag Own = Store.FindIdentity(Pair.Value[0])->Faction;
+		const float MyS = TrenchPosts[Pair.Value[0]].S;
+		const int32 Mine = TrenchSectionAt(Line, MyS);
+		// Bedrohung: laufender Angriff des Gegners auf die Linie, sonst naechster gegnerischer Abschnitt
+		int32 Threat = INDEX_NONE;
+		for (const FTrenchAssault& Task : TrenchAssaults)
+		{
+			if (Task.Line == Line && Task.Faction != Own && (Threat == INDEX_NONE || FMath::Abs(Task.Section - Mine) < FMath::Abs(Threat - Mine)))
+			{
+				Threat = Task.Section;
+			}
+		}
+		for (int32 k = 0; Threat == INDEX_NONE && k < NumSections(Line); ++k)
+		{
+			const FGameplayTag& Owner = TrenchLines[Line].SectionOwner[k];
+			if (Owner.IsValid() && Owner != Own && (Threat == INDEX_NONE || FMath::Abs(k - Mine) < FMath::Abs(Threat - Mine)))
+			{
+				Threat = k;
+			}
+		}
+		if (Threat == INDEX_NONE)
+		{
+			if (OutReason) { *OutReason = TEXT("kein Gegner im Graben - nichts abzuriegeln"); }
+			continue;
+		}
+		// weg vom Angriff; steht der Angriff im eigenen Abschnitt, die Seite mit einem eigenen Nachbarabschnitt
+		auto OwnSection = [&](int32 k)
+		{
+			return k >= 0 && k < NumSections(Line) && (!TrenchLines[Line].SectionOwner[k].IsValid() || TrenchLines[Line].SectionOwner[k] == Own);
+		};
+		int32 Target = INDEX_NONE;
+		if (Mine != Threat)
+		{
+			Target = OwnSection(Mine + (Mine > Threat ? 1 : -1)) ? Mine + (Mine > Threat ? 1 : -1) : INDEX_NONE;
+		}
+		else
+		{
+			Target = OwnSection(Mine + 1) ? Mine + 1 : OwnSection(Mine - 1) ? Mine - 1 : INDEX_NONE;
+		}
+		if (Target == INDEX_NONE)
+		{
+			if (OutReason) { *OutReason = TEXT("kein eigener Abschnitt dahinter"); }
+			continue;
+		}
+		// Der aufgegebene Abschnitt bleibt unbesetzt; die Soldaten nehmen Plaetze im naechsten, der gilt als abgeriegelt
+		TrenchLines[Line].SectionBlocked[Target] = 1;
+		const FVector Point = SectionPoint(Line, Target);
+		const int32 Piece = TrenchPieceAtS(Line, TrenchLines[Line].Line->Project(Point));
+		const TArray<FMilUnitId> Group = Pair.Value;
+		LeaveBuildings(Group);
+		Moved += Structures.IsValidIndex(Piece) ? StartOccupyTrench(Group, Piece, Point, Own, nullptr,
+			Mine * TrenchSectionLength, (Mine + 1) * TrenchSectionLength) : 0;
+		UE_LOG(LogMilSim, Log, TEXT("Graben %d: Abschnitt %d aufgegeben, %d riegeln in Abschnitt %d ab"), Line, Mine, Group.Num(), Target);
+	}
+	return Moved;
+}
+
+void UMilEngineeringSubsystem::UpdateTrenchAssaults()
+{
+	if (TrenchAssaults.IsEmpty())
+	{
+		return;
+	}
+	UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	const FMilGrenadeParams& GrenadeParams = GetDefault<UMilSimSettings>()->Grenade;
+	const FGameplayTag Player = GetDefault<UMilSimSettings>()->DefaultPlayerFaction;
+	for (int32 t = TrenchAssaults.Num() - 1; t >= 0; --t)
+	{
+		FTrenchAssault& Task = TrenchAssaults[t];
+		if (!TrenchLines.IsValidIndex(Task.Line) || !Combat)
+		{
+			TrenchAssaults.RemoveAt(t);
+			continue;
+		}
+		FMilTrenchLineState& LineState = TrenchLines[Task.Line];
+		Task.Attackers.RemoveAll([&](FMilUnitId U) { return !Store.CanAct(U); });
+		if (Task.Attackers.IsEmpty())
+		{
+			UE_LOG(LogMilSim, Log, TEXT("Grabenkampf auf Graben %d gescheitert (keine Angreifer), %d Abschnitte genommen"), Task.Line, Task.Cleared);
+			TrenchAssaults.RemoveAt(t);
+			continue;
+		}
+		const FVector Target = Task.bEntered ? SectionPoint(Task.Line, Task.Section) : Task.Entry;
+		TArray<int32> Near;
+		for (const FMilUnitId U : Task.Attackers)
+		{
+			const int32 i = Store.IndexOf(U);
+			if (FVector::DistSquared2D(Store.GetTransforms()[i].Location, Target) <= FMath::Square(TrenchSectionLength * 0.7f))
+			{
+				Near.Add(i);
+			}
+		}
+		Task.WaitSeconds += UpdateSeconds;
+		if (Near.IsEmpty())
+		{
+			if (Task.WaitSeconds > 180.f)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Grabenkampf auf Graben %d aufgegeben (Angreifer kommen nicht heran)"), Task.Line);
+				TrenchAssaults.RemoveAt(t);
+			}
+			continue;
+		}
+		if (!Task.bEntered)
+		{
+			Task.bEntered = true;
+			UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: Einbruch in Graben %d, Abschnitt %d (%d Angreifer)"), Task.Line, Task.Section, Near.Num());
+		}
+		TArray<int32> Defenders;
+		SectionDefenders(Task.Line, Task.Section, Task.Faction, Defenders);
+		if (Defenders.IsEmpty())
+		{
+			// Abschnitt genommen: gehoert jetzt den Angreifern; naechster Abschnitt mit Verteidigern
+			if (LineState.SectionOwner[Task.Section] != Task.Faction)
+			{
+				++Task.Cleared;
+			}
+			LineState.SectionOwner[Task.Section] = Task.Faction;
+			LineState.SectionBlocked[Task.Section] = 0;
+			auto DefendersFrom = [&](int32 From, int32 Dir)
+			{
+				int32 Count = 0;
+				TArray<int32> Found;
+				for (int32 k = From; k >= 0 && k < NumSections(Task.Line); k += Dir)
+				{
+					SectionDefenders(Task.Line, k, Task.Faction, Found);
+					Count += Found.Num();
+				}
+				return Count;
+			};
+			int32 Dir = Task.Dir;
+			if (Dir == 0 || DefendersFrom(Task.Section + Dir, Dir) == 0)
+			{
+				const int32 Up = DefendersFrom(Task.Section + 1, 1), Down = DefendersFrom(Task.Section - 1, -1);
+				Dir = Up == 0 && Down == 0 ? 0 : Up >= Down ? 1 : -1;
+			}
+			if (Dir == 0)
+			{
+				UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: Graben %d genommen (%d Abschnitte), Angreifer besetzen"), Task.Line, Task.Cleared);
+				const TArray<FMilUnitId> Attackers = Task.Attackers;
+				const FVector Point = SectionPoint(Task.Line, Task.Section);
+				const int32 Piece = TrenchPieceAtS(Task.Line, LineState.Line->Project(Point));
+				const FGameplayTag Faction = Task.Faction;
+				TrenchAssaults.RemoveAt(t);
+				if (Structures.IsValidIndex(Piece))
+				{
+					StartOccupyTrench(Attackers, Piece, Point, Faction);
+				}
+				continue;
+			}
+			Task.Dir = Dir;
+			Task.Section += Dir;
+			Task.bGrenades = false;
+			Task.Timer = 0.f;
+			Task.WaitSeconds = 0.f;
+			MoveUnitsTo(Task.Attackers, SectionPoint(Task.Line, Task.Section), Task.Faction);
+			UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: Graben %d, weiter in Abschnitt %d"), Task.Line, Task.Section);
+			continue;
+		}
+		// KI-Verteidiger riegeln ab, wenn sie deutlich unterlegen sind (der Spieler entscheidet selbst: Befehl Abriegeln)
+		const FGameplayTag DefenderFaction = Store.GetIdentities()[Defenders[0]].Faction;
+		if (DefenderFaction != Player && Defenders.Num() * 2 <= Near.Num() && !Task.bGrenades)
+		{
+			TArray<FMilUnitId> Posted;
+			for (const int32 j : Defenders)
+			{
+				if (TrenchPosts.Contains(Store.GetIdentities()[j].Id))
+				{
+					Posted.Add(Store.GetIdentities()[j].Id);
+				}
+			}
+			if (!Posted.IsEmpty() && StartTrenchBlock(Posted) > 0)
+			{
+				continue;	// der Abschnitt ist geraeumt, im naechsten Takt gehoert er den Angreifern
+			}
+		}
+		FRandomStream Random(Task.Seed);
+		if (!Task.bGrenades)
+		{
+			// Handgranaten in den Abschnitt: je Angreifer vorn (hoechstens drei) eine, Splitter auf einen Verteidiger
+			Task.bGrenades = true;
+			int32 Thrown = 0;
+			for (const int32 i : Near)
+			{
+				FMilUnitCombat& AttackerCombat = Store.GetCombatMutable()[i];
+				if (Thrown >= 3 || AttackerCombat.Grenades <= 0)
+				{
+					continue;
+				}
+				--AttackerCombat.Grenades;
+				++Thrown;
+				const int32 Victim = Defenders[Random.RandRange(0, Defenders.Num() - 1)];
+				const float Damage = MilSim::CloseCombat::GrenadeDamage(GrenadeParams, Random.FRandRange(100.f, 400.f), false, false);
+				UnitSubsystem->ApplyDamage(Store.GetIdentities()[Victim].Id, Damage);
+				Store.GetMoraleMutable()[Victim].Suppression = FMath::Max(Store.GetMorale()[Victim].Suppression, 0.8f);
+			}
+			UE_LOG(LogMilSim, Log, TEXT("Grabenkampf: %d Handgranaten in Abschnitt %d von Graben %d (%d Verteidiger)"), Thrown, Task.Section, Task.Line, Defenders.Num());
+			Task.Timer = 0.f;
+			Task.Seed = Random.GetCurrentSeed();
+			continue;
+		}
+		Task.Timer += UpdateSeconds;
+		if (Task.Timer < ClearRoundSeconds)
+		{
+			continue;
+		}
+		Task.Timer = 0.f;
+		// Nahkampfrunde: Angreifer reihum gegen die Verteidiger (Ueberzahl je Verteidiger); im Graben haben die
+		// Verteidiger den Vorteil der Traverse, abgeriegelt mehr
+		const float Factor = LineState.SectionBlocked[Task.Section] ? TrenchBlockedFactor : TrenchDefenderFactor;
+		for (int32 k = 0; k < Near.Num(); ++k)
+		{
+			const int32 Defender = Defenders[k % Defenders.Num()];
+			if (!MilSim::Health::CanAct(Store.GetHealth()[Near[k]]) || !MilSim::Health::CanAct(Store.GetHealth()[Defender]))
+			{
+				continue;
+			}
+			Combat->ResolveCloseCombat(Near[k], Defender, FMath::Max(1, Near.Num() / Defenders.Num()), false, Factor);
+		}
+		Task.Seed = Random.GetCurrentSeed();
+	}
 }
 
 // ---------------------------------------------------------------- K7-5: Einbau je Grabentiefe

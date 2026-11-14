@@ -98,6 +98,10 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_FireSupport) { return TEXT("Feuerunterstuetzung"); }
 		if (CommandType == MilSimTags::Command_CeaseFire) { return TEXT("Feuer einstellen"); }
 		if (CommandType == MilSimTags::Command_AirStrike) { return TEXT("Luftunterstuetzung"); }
+		if (CommandType == MilSimTags::Command_TrenchCover) { return TEXT("In Deckung"); }
+		if (CommandType == MilSimTags::Command_TrenchReady) { return TEXT("Feuerbereit"); }
+		if (CommandType == MilSimTags::Command_TrenchReverse) { return TEXT("Front umkehren"); }
+		if (CommandType == MilSimTags::Command_TrenchBlock) { return TEXT("Abriegeln"); }
 		return TEXT("?");
 	}
 }

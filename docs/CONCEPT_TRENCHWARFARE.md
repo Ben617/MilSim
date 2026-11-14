@@ -152,3 +152,35 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
 - **Tests:** `MilSim.Game.Integration.TunnelSnap` (frei gezeichneter Graben und Bunker: zweimal derselbe Graben
   abgelehnt samt Grund, daneben angesetzte Enden rasten ein, Mundloch auf der Grabenachse, zwei Soldaten nehmen mit
   Bewegen den Tunnel und kommen am Bunker heraus); `MilSim.Game.Integration.Tunnel` unverändert grün.
+
+**GK-M2 umgesetzt (2026-11-14): Stellungsmöglichkeiten im Graben.**
+
+- **Platzarten nach Rolle** (`EMilTrenchPost`): MG-Schütze und Panzerabwehr an **MG-Plätze** (Schussfeld ±110°),
+  Führer und Funker als **Beobachter** (±120°), alle übrigen am **Schützenauftritt** (±80°). Anzeige im Fenster
+  unter dem Einheitenbaum („Graben: MG-Platz, feuerbereit").
+- **Befehle** (Befehlsleiste, Gruppe Gebäude, nur für Soldaten auf Grabenplätzen): **In Deckung**
+  (`MilSim.Command.TrenchCover`: liegend, kein Schussfeld, Schaden ×0,25 gegen Gewehr/Panzerabwehr, ×0,5 gegen
+  Splitter/Steilfeuer - z. B. unter Artilleriefeuer), **Feuerbereit** (`TrenchReady`: zurück, kniend im flachen,
+  stehend im tiefen Graben), **Front umkehren** (`TrenchReverse`: an die Rückwand, Blick, Schussfeld und
+  Deckungssektor nach hinten).
+- Der Deckungssektor eines Grabenstücks folgt jetzt der Linie (bzw. dem Platz), nicht mehr dem Grundriss des Stücks.
+- **Test** `MilSim.Game.Integration.TrenchPosts`.
+
+**GK-M3 umgesetzt (2026-11-14): Grabenkampf abschnittsweise.**
+
+- **Abschnitte** von 10 m (`TrenchSectionLength`) je Linie mit Besitzer (`SectionOwner`, zuerst die bauende Seite)
+  und Abriegelung (`SectionBlocked`).
+- **Stürmen:** Graben besetzen (Rechtsklick, Hinweis „Graben stürmen") bzw. Gebäude räumen auf einen gegnerischen
+  Abschnitt startet `StartTrenchAssault`: Die Angreifer laufen zum Einbruchspunkt, werfen Handgranaten in den
+  Abschnitt (höchstens drei), dann Nahkampfrunden (alle 2 s, Überzahl je Verteidiger, Verteidiger ×1,2, abgeriegelt
+  ×1,6). Ist der Abschnitt frei, gehört er den Angreifern; weiter in die Richtung mit mehr Verteidigern, bis keiner
+  mehr im Graben ist - dann besetzen die Angreifer.
+- **Abriegeln** (`MilSim.Command.TrenchBlock`): Soldaten auf Grabenplätzen geben ihren Abschnitt auf und halten den
+  nächsten eigenen weg vom Angriff (nicht im aufgegebenen); der gilt als abgeriegelt. KI-Verteidiger riegeln selbst
+  ab, wenn sie halb so viele sind wie die Angreifer vorn.
+- **Test** `MilSim.Game.Integration.TrenchAssault` (roter Graben, vier Verteidiger, acht blaue Angreifer: Einbruch,
+  Handgranaten, zwei Abschnitte genommen, kein Roter mehr im Graben, Blau besetzt; Abriegeln in den Nachbarabschnitt).
+- **Grenzen:** Besitz der Abschnitte, Grabenplätze und laufende Grabenkämpfe werden nicht gespeichert; die KI greift
+  Gräben nicht von sich aus mit dem Grabenkampf an (nur über Graben besetzen bzw. Räumen); der Kampf ist abstrakt
+  (keine Bewegung Mann gegen Mann im Graben).
+

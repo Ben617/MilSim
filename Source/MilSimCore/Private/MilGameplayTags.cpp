@@ -101,6 +101,10 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FireSupport, "MilSim.Command.FireSupport", "Steilfeuer direkt aus dem Panel Feuerunterstuetzung, ohne Anfordernde (FU-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_CeaseFire, "MilSim.Command.CeaseFire", "Feuer einstellen: Feuerauftrag einer Steilfeuerwaffe beenden (FU-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_AirStrike, "MilSim.Command.AirStrike", "Luftunterstuetzung anfordern bzw. neues Ziel fuer einen Einsatz (FU-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_TrenchCover, "MilSim.Command.TrenchCover", "Im Graben in Deckung: geduckt, feuert nicht, besser geschuetzt (GK-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_TrenchReady, "MilSim.Command.TrenchReady", "Im Graben feuerbereit: zurueck an die Brustwehr (GK-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_TrenchReverse, "MilSim.Command.TrenchReverse", "Im Graben Front umkehren: Verteidigung nach hinten (GK-M2)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_TrenchBlock, "MilSim.Command.TrenchBlock", "Im Graben abriegeln: Abschnitt aufgeben, den naechsten halten (GK-M3)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secondary, "MilSim.Command.Secondary", "Zusatzwaffe auf Ort bzw. Fahrzeug einsetzen; Parameter = Waffenkategorie (E-M6)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Idle, "MilSim.UnitState.Idle", "Einheit ohne aktiven Auftrag");

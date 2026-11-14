@@ -15,6 +15,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Input/SButton.h"
 #include "MilCombatSubsystem.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilOrgAISubsystem.h"
 #include "MilSimSettings.h"
 #include "MilVehicleSubsystem.h"
@@ -562,6 +563,15 @@ FText SMilOrgTreePanel::GetDetailsText() const
 			Text += Posture->IsTransitioning()
 				? FString::Printf(TEXT("\nHaltung: %s -> %s (%.1f s)"), *PostureDisplayName(Posture->Current).ToString(), *PostureDisplayName(Posture->Target).ToString(), Posture->TransitionRemaining)
 				: FString::Printf(TEXT("\nHaltung: %s"), *PostureDisplayName(Posture->Current).ToString());
+		}
+		// GK-M2: Grabenplatz
+		if (const UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>())
+		{
+			const FString TrenchPost = Engineering->DescribeTrenchPost(Unit);
+			if (!TrenchPost.IsEmpty())
+			{
+				Text += FString::Printf(TEXT("\nGraben: %s"), *TrenchPost);
+			}
 		}
 		if (const FMilUnitWeaponState* Weapon = Store.FindWeaponState(Unit); Weapon && Weapon->bHasWeapon)
 		{

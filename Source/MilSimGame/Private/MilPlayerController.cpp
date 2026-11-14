@@ -859,6 +859,7 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 {
 	FMilContextInput Input;
 	bool bTrenchTarget = false;
+	bool bEnemyTrench = false;
 	Input.bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 	Input.bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
 	Input.bAlt = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
@@ -961,13 +962,14 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 			{
 				Input.Target = EMilContextTarget::Building;
 				bTrenchTarget = Engineering->IsTrenchLinePiece(Occupiable);
+				bEnemyTrench = bTrenchTarget && Engineering->IsEnemyTrench(Occupiable, Hit.ImpactPoint, SelectionComponent->GetPlayerFaction());
 			}
 		}
 	}
 	OutResult = MilSim::Context::Resolve(Input);
 	if (bTrenchTarget && OutResult.CommandType == MilSimTags::Command_Occupy)
 	{
-		OutResult.DisplayName = TEXT("Graben besetzen");	// GK-M1
+		OutResult.DisplayName = bEnemyTrench ? TEXT("Graben stuermen") : TEXT("Graben besetzen");	// GK-M1, GK-M3
 	}
 	return OutResult.bValid;
 }

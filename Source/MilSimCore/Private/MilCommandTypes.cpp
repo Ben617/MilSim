@@ -55,6 +55,8 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke || CommandType == MilSimTags::Command_CloseCombat
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
 			|| IsPanelType(CommandType)
+			|| CommandType == MilSimTags::Command_TrenchCover || CommandType == MilSimTags::Command_TrenchReady
+			|| CommandType == MilSimTags::Command_TrenchReverse || CommandType == MilSimTags::Command_TrenchBlock
 			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
 			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build
 			|| CommandType == MilSimTags::Command_Fortify
