@@ -82,8 +82,7 @@ namespace MilSim::CommandBar
 			Add(MilSimTags::Command_CloseCombat, TEXT("Nahkampf"), G::Combat, A::Arm);
 			Add(MilSimTags::Command_Delay, TEXT("Verzoegern"), G::Combat, A::Arm);
 			Add(MilSimTags::Command_Recon, TEXT("Aufklaeren"), G::Combat, A::Arm);
-			Add(MilSimTags::Command_FireMission, TEXT("Feueranforderung"), G::Combat, A::Arm);
-			Add(MilSimTags::Command_FireMission, TEXT("Feuer Nebel"), G::Combat, A::Arm, MilSimTags::Ammo_Smoke);
+			// Feueranforderung und Feuer Nebel: seit FU-M1 im Panel Feuerunterstuetzung (Taste J), nicht mehr in der Leiste
 			// ---- Speziell: Gebaeude
 			Add(MilSimTags::Command_Occupy, TEXT("Gebaeude besetzen"), G::Buildings, A::Arm);
 			Add(MilSimTags::Command_ClearBuilding, TEXT("Gebaeude raeumen"), G::Buildings, A::Arm);

@@ -7,8 +7,8 @@
 //  - **Allgemein** (rechts, unter dem Einheiten-/Fahrzeugbaum): Befehle, die fuer alle oder viele Einheitentypen
 //    gleich gelten - Bewegen, Haltung, Bereitschaft, Einsatzregel, Gliederung.
 //  - **Speziell** (unten in der Mitte): Befehle, die vom Typ und den Faehigkeiten der Auswahl abhaengen - Kampf,
-//    Gebaeude, Fahrzeuge, Pioniere, Logistik; dazu Formationen, Taktiken, Zusatzwaffen, Bauwerke und die Waffe der
-//    Feueranforderung, die der PlayerController je Auswahl liefert.
+//    Gebaeude, Fahrzeuge, Pioniere, Logistik; dazu Formationen, Taktiken, Zusatzwaffen und Bauwerke, die der PlayerController
+//    je Auswahl liefert. Feuerunterstuetzung steht seit FU-M1 in einem eigenen Panel (Taste J).
 //
 // Die Zuordnung steht **einmal** hier, als Tabelle. Beide Leisten zeichnen daraus, gefiltert nach den Befehlen, die
 // die Auswahl ausfuehren kann (UMilCommandSubsystem::GetAvailableCommands). So kann kein Befehl in beiden Leisten
@@ -29,7 +29,7 @@ enum class EMilBarGroup : uint8
 	Roe,			// Einsatzregel
 	Organization,	// Trupp bilden, Kampfgruppe, Rueckfuehren, Unterstellen
 	// Speziell
-	Combat,			// Niederhalten, Unterdruecken, Handgranate, Nebel, Nahkampf, Verzoegern, Aufklaeren, Feueranforderung
+	Combat,			// Niederhalten, Unterdruecken, Handgranate, Nebel, Nahkampf, Verzoegern, Aufklaeren
 	Buildings,		// Besetzen, Raeumen
 	Vehicles,		// Aufsitzen, Absitzen, Sitz wechseln, Anhaengen, Abkoppeln, Stellungswechsel
 	Engineering,	// Stellung ausbauen, Gasse, Entschaerfen, Loeschen, Bruecke, Minen, Sprengfallen

@@ -163,6 +163,13 @@ Hysterese, Lagekarte im Vollbild (Taste M), Planungsgrafik und „ausführen", L
 abgeschlossen** (Tags `strategy` und `combat`). Offen bleiben die **Sichttests des Benutzers** zu KA-A, KA-B,
 KA-M9/KA-M10 und ST, der **Editor-Schritt** zu `DA_OrgAI_Default` (KA-M7) und die Untersuchung der
 **Grundlast** (~1 ms seit Mitte Oktober, `docs/PERFORMANCE.md`).
+## Kapitel GK Grabenkampf und FU Feuerunterstützung (Benutzer 2026-11-14)
+
+Spieltest nach K7: Gräben als Bauwerk mit eigenem Grabenkampf und Stellungsmöglichkeiten, Einbau an jeder Stelle
+der Linie, offene Kampfstände, Tunnel; sämtliche Feuerunterstützung in einem eigenen Panel. Konzept und
+Entscheidungen: `docs/CONCEPT_TRENCHWARFARE.md`. Reihenfolge **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**;
+FU-M1 umgesetzt (2026-11-14).
+
 ## Phase 7 – Große Sandbox
 
 **Ziel:** große zusammenhängende Karte mit Land, Küste und Meer; kombinierte Kräfte; Sandbox-Konfiguration; Speichern/Laden.

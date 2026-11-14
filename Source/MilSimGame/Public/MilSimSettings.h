@@ -468,6 +468,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TArray<TSoftObjectPtr<class UMilStructureDefinition>> BenchmarkUrban2Buildings;
 
+	// FU-M1: Luftunterstuetzung je Seite, solange Szenario bzw. Test keinen eigenen Vorrat setzen (PLATZHALTER: zwei
+	// Erdkampfeinsaetze je Seite). Ohne Flugzeug oder Beladung bzw. mit 0 Einsaetzen gibt es keine Luftunterstuetzung.
+	UPROPERTY(Config, EditAnywhere, Category = "AirSupport")
+	TSoftObjectPtr<class UMilVehicleDefinition> DefaultAirSupportAircraft;
+
+	UPROPERTY(Config, EditAnywhere, Category = "AirSupport")
+	TSoftObjectPtr<class UMilAirLoadout> DefaultAirSupportLoadout;
+
+	UPROPERTY(Config, EditAnywhere, Category = "AirSupport", meta = (ClampMin = "0"))
+	int32 DefaultAirSupportMissions = 0;
+
+	UPROPERTY(Config, EditAnywhere, Category = "AirSupport", meta = (ClampMin = "0", Units = "Seconds"))
+	float DefaultAirSupportApproachSeconds = 60.f;
+
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))
 	TArray<FGameplayTag> BenchmarkFactions;

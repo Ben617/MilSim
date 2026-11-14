@@ -172,6 +172,11 @@ private:
 	void HandleUnitMovementFinished(FMilUnitId Unit);
 	void HandleUnitRemoved(FMilUnitId Unit);
 
+public:
+	// FU-M1: Rueckmeldung des letzten Befehls aus dem Panel Feuerunterstuetzung (Anzeige im Panel)
+	struct FMilPanelReport { FGameplayTag Faction; FString Text; double Time = -1.0; bool bAccepted = false; };
+	const FMilPanelReport& GetLastPanelReport() const { return LastPanelReport; }
+private:
 	struct FPendingCommand
 	{
 		FMilCommandId Id;
@@ -225,6 +230,9 @@ private:
 
 	// Fahrbefehle (P5-M4): Fahrzeuge der Anforderung, der eingestiegenen Soldaten und der befohlenen Verbaende
 	void ExecuteVehicleOrders(const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// FU-M1: Steilfeuer, Feuer einstellen und Luftunterstuetzung aus dem Panel Feuerunterstuetzung
+	void ExecutePanelCommand(const FPendingCommand& Pending);
+	FMilPanelReport LastPanelReport;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMilMovementSubsystem> MovementSubsystem;

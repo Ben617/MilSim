@@ -11,14 +11,6 @@
 
 class AMilRtsCameraPawn;
 
-// Steilfeuerwaffe zur Auswahl in der Befehlsleiste (K-M6)
-struct FMilFireSupportChoice
-{
-	FMilUnitId Unit;
-	FMilVehicleId Vehicle;
-	FString Label;		// z. B. "Moerser 60 mm – 350 m, 12 Schuss, bereit"
-	bool bChosen = false;
-};
 class UMilSelectionComponent;
 class SMilOrgTreePanel;
 class SWidget;
@@ -171,9 +163,20 @@ public:
 	void FocusCameraOnSelection();
 	FGameplayTag GetArmedCommand() const { return ArmedCommand; }
 	FGameplayTag GetArmedTactic() const { return ArmedTactic; }
-	// Feueranforderung an eine gewaehlte Waffe (K-M6): erreichbare Steilfeuerwaffen der Auswahl; Wahl gilt fuer den naechsten Feuerauftrag
-	void GetFireSupportChoices(TArray<struct FMilFireSupportChoice>& OutChoices) const;
+	// Panel Feuerunterstuetzung (FU-M1, Taste J bzw. Schaltflaeche oben): der Spieler fordert selbst an, ohne Auswahl.
+	// Gewaehlte Waffe (ungueltig = automatisch), Munition und Schuss je Rohr gelten fuer die naechsten Feuerauftraege.
+	void ToggleFireSupportPanel();
+	bool IsFireSupportPanelOpen() const { return bFireSupportPanelOpen; }
 	void SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehicle);
+	void SetFireSupportSmoke(bool bSmoke);
+	bool IsFireSupportSmoke() const { return bFireSupportSmoke; }
+	void SetFireSupportRounds(int32 Rounds) { FireSupportRounds = FMath::Max(0, Rounds); }
+	int32 GetFireSupportRounds() const { return FireSupportRounds; }
+	// Ziel per Rechtsklick: Steilfeuer bzw. Luftunterstuetzung (MissionId gueltig = neues Ziel fuer diesen Einsatz)
+	void ArmFireSupport();
+	void ArmAirStrike(int32 MissionId = INDEX_NONE);
+	int32 GetArmedAirMission() const { return ArmedAirMission; }
+	void SubmitCeaseFire(FMilUnitId Unit, FMilVehicleId Vehicle);
 	// Bauen (ENG-M2): Bauwerke, die die Auswahl bauen darf (Tag, Name)
 	void GetBuildChoices(TArray<TPair<FGameplayTag, FString>>& OutChoices) const;
 	// Bauvorschau (Z-M1): Ort, Ausrichtung und Gueltigkeit der aktuellen Vorschau (false, wenn keine)
@@ -310,6 +313,8 @@ private:
 	bool bMinimapDrag = false;
 	mutable FMilVehicleId CursorEnemyVehicle;	// gegnerisches Fahrzeug unter dem Mauszeiger (Zusatzwaffe, E-M6)
 	void OnToggleDebugUI(const FInputActionValue& Value);
+	void OnToggleFireSupport(const FInputActionValue& Value);
+	void HandleFireSupportClick(const FVector& Location);
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);
 	void OnReload(const FInputActionValue& Value);
@@ -354,6 +359,11 @@ private:
 	TSharedPtr<SMilOrgTreePanel> DebugPanel;
 	TSharedPtr<SWidget> DebugPanelRoot;
 	TSharedPtr<SWidget> CommandBarRoot;	// Befehlsleiste unten (K-M4)
+	TSharedPtr<SWidget> FireSupportRoot;	// Panel Feuerunterstuetzung (FU-M1)
+	bool bFireSupportPanelOpen = false;
+	bool bFireSupportSmoke = false;
+	int32 FireSupportRounds = 0;			// 0 = Vorgabe der Waffe
+	int32 ArmedAirMission = INDEX_NONE;
 	TSharedPtr<SWidget> PauseRoot;		// Pausemenue bzw. Ergebnis (F1-M2/M5)
 	TSharedPtr<SWidget> PlacementRoot;	// Leiste der Aufstellungsphase (F1-M6)
 	bool bResultShown = false;

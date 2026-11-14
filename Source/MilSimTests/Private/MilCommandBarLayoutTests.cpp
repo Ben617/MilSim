@@ -25,13 +25,16 @@ bool FMilCommandBarLayoutTest::RunTest(const FString& Parameters)
 		MilSimTags::Command_Grenade, MilSimTags::Command_Smoke, MilSimTags::Command_Occupy, MilSimTags::Command_ClearBuilding,
 		MilSimTags::Command_AttachOrg, MilSimTags::Command_Tow, MilSimTags::Command_LayBridge, MilSimTags::Command_Assembly,
 		MilSimTags::Command_Secure, MilSimTags::Command_Fortify, MilSimTags::Command_Recon, MilSimTags::Command_Rally,
-		MilSimTags::Command_Reserve, MilSimTags::Command_Delay, MilSimTags::Command_CloseCombat, MilSimTags::Command_FireMission,
+		MilSimTags::Command_Reserve, MilSimTags::Command_Delay, MilSimTags::Command_CloseCombat,
 		MilSimTags::Command_Resupply, MilSimTags::Command_Repair, MilSimTags::Command_ClearLane, MilSimTags::Command_Defuse,
 		MilSimTags::Command_Extinguish, MilSimTags::Command_PlaceIED, MilSimTags::Command_Detonate, MilSimTags::Command_LayMines };
 	for (const FGameplayTag& Command : OldBar)
 	{
 		TestTrue(FString::Printf(TEXT("%s hat einen Platz in der Leiste"), *Command.ToString()), HasEntry(Command));
 	}
+
+	// FU-M1: Feueranforderung steht im Panel Feuerunterstuetzung, nicht in der Leiste
+	TestFalse(TEXT("Feueranforderung nicht in der Leiste"), HasEntry(MilSimTags::Command_FireMission));
 
 	// 2) Ein Befehl steht nie in beiden Bereichen
 	TMap<FGameplayTag, EMilBarSection> SectionOfCommand;
@@ -53,7 +56,7 @@ bool FMilCommandBarLayoutTest::RunTest(const FString& Parameters)
 		TestEqual(FString::Printf(TEXT("%s rechts (allgemein)"), *Command.ToString()), static_cast<int32>(Section(Command)), static_cast<int32>(EMilBarSection::General));
 	}
 	for (const FGameplayTag& Command : { MilSimTags::Command_LayMines.GetTag(), MilSimTags::Command_ClearLane.GetTag(), MilSimTags::Command_Mount.GetTag(),
-		MilSimTags::Command_Dismount.GetTag(), MilSimTags::Command_FireMission.GetTag(), MilSimTags::Command_Occupy.GetTag() })
+		MilSimTags::Command_Dismount.GetTag(), MilSimTags::Command_Occupy.GetTag() })
 	{
 		TestEqual(FString::Printf(TEXT("%s unten (speziell)"), *Command.ToString()), static_cast<int32>(Section(Command)), static_cast<int32>(EMilBarSection::Specific));
 	}

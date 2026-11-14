@@ -59,6 +59,25 @@ void SMilTopBar::Construct(const FArguments& InArgs)
 		[
 			SNew(STextBlock).Text(FText::FromString(TEXT("Tempo [P, +/-]:"))).ColorAndOpacity(FLinearColor::White)
 		];
+	// Feuerunterstuetzung (FU-M1): eigenes Panel fuer Steilfeuer und Luftunterstuetzung, unabhaengig von der Auswahl
+	Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 2, 0)
+	[
+		SNew(SButton)
+		.Text(FText::FromString(TEXT("Feuerunterstuetzung [J]")))
+		.ToolTipText(FText::FromString(TEXT("Moerser, Artillerie, Raketenwerfer und Luftunterstuetzung der eigenen Seite anfordern")))
+		.ButtonColorAndOpacity_Lambda([this]()
+		{
+			return PlayerController.IsValid() && PlayerController->IsFireSupportPanelOpen() ? ActiveColor : FLinearColor::White;
+		})
+		.OnClicked_Lambda([this]()
+		{
+			if (PlayerController.IsValid())
+			{
+				PlayerController->ToggleFireSupportPanel();
+			}
+			return FReply::Handled();
+		})
+	];
 	// Planung (D-M1): Steuerungsmittel zeichnen bzw. loeschen, unabhaengig von der Auswahl
 	Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 4, 0)
 	[
@@ -225,15 +244,6 @@ FString SMilCommandBar::BuildSignature() const
 		{
 			Result += Build.Value;
 		}
-		if (PC->GetArmedCommand() == MilSimTags::Command_FireMission)
-		{
-			TArray<FMilFireSupportChoice> Choices;
-			PC->GetFireSupportChoices(Choices);
-			for (const FMilFireSupportChoice& Choice : Choices)
-			{
-				Result += Choice.Label + (Choice.bChosen ? TEXT("*") : TEXT(""));
-			}
-		}
 	}
 	else
 	{
@@ -292,7 +302,6 @@ void SMilCommandBar::Rebuild()
 	AddTableRows(Available);
 	AddSecondaryRow(Available);
 	AddBuildRow(Available);
-	AddFireSupportRow();
 }
 
 bool SMilCommandBar::IsEntryActive(const FMilBarEntry& Entry) const
@@ -511,46 +520,3 @@ void SMilCommandBar::AddBuildRow(const FGameplayTagContainer& Available)
 	Content->AddSlot().AutoHeight()[Row];
 }
 
-void SMilCommandBar::AddFireSupportRow()
-{
-	// Feueranforderung scharf (K-M6): Waffe waehlen (oder im Gelaende anklicken), dann Ziel per Rechtsklick
-	if (PlayerController->GetArmedCommand() != MilSimTags::Command_FireMission)
-	{
-		return;
-	}
-	TArray<FMilFireSupportChoice> Choices;
-	PlayerController->GetFireSupportChoices(Choices);
-	TSharedRef<SWrapBox> Row = MakeRow(TEXT("Waffe:"));
-	bool bAnyChosen = false;
-	for (const FMilFireSupportChoice& Choice : Choices)
-	{
-		bAnyChosen |= Choice.bChosen;
-	}
-	auto Add = [this, &Row](const FString& Label, FMilUnitId Unit, FMilVehicleId Vehicle, bool bActive)
-	{
-		Row->AddSlot()
-		[
-			SNew(SButton)
-			.Text(FText::FromString(Label))
-			.ButtonColorAndOpacity(bActive ? ActiveColor : FLinearColor::White)
-			.OnClicked_Lambda([this, Unit, Vehicle]()
-			{
-				if (PlayerController.IsValid())
-				{
-					PlayerController->SelectFireSupport(Unit, Vehicle);
-				}
-				return FReply::Handled();
-			})
-		];
-	};
-	Add(TEXT("automatisch"), FMilUnitId(), FMilVehicleId(), !bAnyChosen);
-	for (const FMilFireSupportChoice& Choice : Choices)
-	{
-		Add(Choice.Label, Choice.Unit, Choice.Vehicle, Choice.bChosen);
-	}
-	Row->AddSlot().VAlign(VAlign_Center)
-	[
-		SNew(STextBlock).Text(FText::FromString(TEXT("(oder Moerser/Geschuetz anklicken)"))).ColorAndOpacity(LabelColor)
-	];
-	Content->AddSlot().AutoHeight()[Row];
-}

@@ -98,6 +98,9 @@ namespace MilSimTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Smoke, "MilSim.Command.Smoke", "Nebelhandgranate auf einen Ort werfen (Z-M2)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_CloseCombat, "MilSim.Command.CloseCombat", "Nahkampf gegen einen Gegner (N-M5)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FireMission, "MilSim.Command.FireMission", "Feueranforderung Moerser/Geschuetz auf einen Ort (E-M8)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_FireSupport, "MilSim.Command.FireSupport", "Steilfeuer direkt aus dem Panel Feuerunterstuetzung, ohne Anfordernde (FU-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_CeaseFire, "MilSim.Command.CeaseFire", "Feuer einstellen: Feuerauftrag einer Steilfeuerwaffe beenden (FU-M1)");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_AirStrike, "MilSim.Command.AirStrike", "Luftunterstuetzung anfordern bzw. neues Ziel fuer einen Einsatz (FU-M1)");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Command_Secondary, "MilSim.Command.Secondary", "Zusatzwaffe auf Ort bzw. Fahrzeug einsetzen; Parameter = Waffenkategorie (E-M6)");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(UnitState_Idle, "MilSim.UnitState.Idle", "Einheit ohne aktiven Auftrag");

@@ -1,0 +1,87 @@
+# Kapitel GK – Grabenkampf und Stellungen, Kapitel FU – Feuerunterstützung
+
+Stand: 2026-11-14. Spieltest siebte Runde (nach K7, Commit `9bfbbad`). Befunde und Wünsche des Benutzers, Plan und
+Entscheidungen. Freigabe des Benutzers am 2026-11-14 (Antworten auf die drei offenen Fragen, siehe §4).
+
+## 1. Punkte des Benutzers
+
+| Nr. | Befund bzw. Wunsch | Teil |
+|---|---|---|
+| 1 | Das Einrücken in den Graben funktioniert nicht | GK-M1 |
+| 2 | Kampfstände lassen sich nicht in den Graben bzw. an den Graben bauen | GK-M4 |
+| 3 | Das Ausrichten der Zusatzbauten funktioniert noch nicht richtig | GK-M4 |
+| 4 | Tunnel funktionieren nicht | GK-M5 |
+| 5 | Gräben wie Gebäude ansehen, mit eigenem Grabenkampfsystem und anderen Stellungsmöglichkeiten | GK-M1 … GK-M3 |
+| 6 | Kampfstände auch ohne Decke (beides: offen und überdacht) | GK-M4 |
+| 7 | Feueranforderung in eine eigene Schaltfläche bei der Kampfunterstützung auslagern: sämtliche Feuerunterstützung in ein eigenes Panel | FU-M1 |
+| – | Die Artillerie richtet sich jetzt aus (K7-2 bestätigt) | – |
+
+## 2. Befunde aus dem Protokoll des Spieltests
+
+- **Einbau (2, 3):** Die Gräben sind frei gezeichnet. Linie 0 hat 27 Stücke auf 28 m, Linie 1 21 Stücke auf 26 m –
+  fast alles **Eckstücke**. `UMilEngineeringSubsystem::SnapToTrench` sucht nur gerade Grabenstücke
+  (`TrenchVariant == 0`) und übergeht Ecken; darum rastete nichts ein, alle Kampfstände wurden frei gebaut
+  (`Baustelle Kampfstand ...: 3 Arbeiter` ohne „am Graben") und richteten sich nur nach Truppe bzw. Mausrad aus.
+  Seit K7-4 (durchgehendes Grabennetz) ist die Unterscheidung „gerade/Ecke" für den Einbau ohne Sinn.
+- **Einrücken (1):** Die Zuordnung (`UpdateOccupancy`) prüft Stück für Stück den Grundriss. Bei vielen kurzen
+  Eckstücken greift das unzuverlässig; die genaue Ursache wird in GK-M1 am Grabennetz selbst gelöst statt am Stück.
+- **Tunnel (4):** Der erste Versuch wurde abgelehnt („braucht an beiden Enden ein eingegrabenes Bauwerk oder einen
+  Graben"), der zweite verband zwei Stücke **derselben** Grabenlinie (8 m) – ohne Nutzen. Ein Bauauftrag brach ab,
+  weil die Arbeiter fehlten.
+- **Feueranforderung (7):** Die Schaltflächen „Feueranforderung" und „Feuer Nebel" stehen in der Befehlsleiste
+  (Gruppe Kampf) und gehen nur mit einer Auswahl, die eine Waffe erreicht (Rufweite oder Funker). Luftunterstützung
+  (`UMilAirSupportSubsystem::RequestStrike`, Kapitel C) hat **keine Bedienung** – sie wird nur im Lasttest
+  angefordert, und kein Szenario setzt einen Vorrat.
+
+## 3. Plan
+
+| Meilenstein | Inhalt |
+|---|---|
+| **FU-M1 Panel Feuerunterstützung** | Eigene Schaltfläche **„Feuer [J]"** oben und Taste **J**; das Panel zeigt **alle** Steilfeuerwaffen der eigenen Seite (Mörser, Geschütze, Raketenwerfer) mit Zustand, Bestand und Entfernung, unabhängig von der Auswahl, dazu die Luftunterstützung (Vorrat, laufende Einsätze). Wahl von Waffe (oder automatisch), Munition (Spreng/Nebel) und Schusszahl, dann Ziel per Rechtsklick. Laufende Aufträge mit Fortschritt und **Feuer einstellen**. Die Feuerschaltflächen verschwinden aus der Befehlsleiste. Der Spieler fordert **direkt aus dem Panel** an (ohne Anfordernde, ohne Rufweite); die KI fordert weiter über ihre Einheiten an (Rufweite bzw. Funker). |
+| **GK-M1 Graben als Bauwerk** | Eine gezeichnete Linie (mit Abzweigen) ist **ein** Bauwerk mit Plätzen entlang der Linie (`FMilTrenchLineState`). Rechtsklick auf den Graben = **„Graben besetzen"**: der Trupp verteilt sich um den angeklickten Punkt auf die Plätze, Blick zur Front. Einrücken und Bewegung im Graben auf der Linie statt Stück für Stück. Besetzung sichtbar. |
+| **GK-M2 Stellungsmöglichkeiten** | Platzarten: Schützenauftritt (feuert über die Brustwehr), Deckung (geduckt, feuert nicht, voll geschützt), Beobachter, MG-Platz (größeres Schussfeld), rückwärtig (Front umgedreht). Befehle „In Deckung" und „Feuerbereit" für alle im Graben (z. B. unter Artilleriefeuer). |
+| **GK-M3 Grabenkampf** | Abschnittsweise: Angreifer brechen an einer Stelle ein und kämpfen sich Abschnitt für Abschnitt (zwischen den Knicken) vor – Handgranate in den nächsten Abschnitt, dann Nahkampf; Verteidiger können abriegeln (Abschnitt aufgeben, nächsten halten); eroberte Abschnitte gehören den Angreifern. |
+| **GK-M4 Einbau neu, offene Kampfstände** | Einrasten an jeder Stelle der Linie (auch in Kurven), Ausrichtung nach Linie und Front; **offene Kampfstände** (Schützen, MG, Panzerabwehr; eine Ausführung, ohne Decke) zusätzlich zu den überdachten; die Soldaten passen sich an (Haltung je nach Stand); hinein, davor, dahinter; Plätze der Kampfstände gehören zum Graben. |
+| **GK-M5 Tunnel** | Enden rasten an Bauwerken bzw. Grabenlinien ein; nicht beide an derselben Linie; Vorschau und Meldung beim Zeichnen; Durchgang geprüft. |
+
+Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
+
+## 4. Entscheidungen des Benutzers (2026-11-14)
+
+| Frage | Entscheidung |
+|---|---|
+| Wer fordert Feuer an? | **Spieler direkt aus dem Panel, KI über ihre Einheiten** |
+| Offene Kampfstände | **eine Ausführung**, die Soldaten passen sich an |
+| Grabenkampf | **erst einmal abschnittsweise** |
+
+## 5. Umsetzung
+
+**FU-M1 umgesetzt (2026-11-14): Panel Feuerunterstützung.**
+
+- **Bedienung:** Schaltfläche „Feuerunterstützung [J]" in der Leiste oben rechts bzw. Taste **J** öffnet
+  `SMilFireSupportPanel` (oben in der Mitte). Inhalt: Munition (Spreng/Nebel), Schuss je Rohr (Vorgabe, 1, 3, 6, 12),
+  „automatisch" bzw. gewählte Waffe, „Feuer anfordern" → Rechtsklick ins Gelände (Shift hält die Anforderung für
+  weitere Ziele scharf); Liste **aller** Steilfeuerwaffen der eigenen Seite (Mörser, Geschütze, Raketenwerfer) mit
+  Verband, Zustand, Bestand, Reichweite und laufendem Auftrag, laufende zuerst; Klick wählt die Waffe (erneut =
+  automatisch), auch ein Klick auf die Waffe im Gelände; „Feuer einstellen" je Auftrag; Luftunterstützung mit Vorrat,
+  „Luftunterstützung anfordern" und „Neues Ziel" für Einsätze über dem Gefechtsfeld; letzte Meldung.
+- **Befehle ohne Einheiten:** `MilSim.Command.FireSupport`, `MilSim.Command.CeaseFire`, `MilSim.Command.AirStrike`
+  (`MilSim::Commands::IsPanelType`) sind ohne Einheiten gültig und laufen ohne Befehlsverzug
+  (`UMilCommandSubsystem::ExecutePanelCommand`); neue Felder `FMilCommandRequest::FireRounds` und
+  `SupportMissionId`. Rückmeldung `GetLastPanelReport`, Ablehnungen zusätzlich als Meldung.
+- **Steilfeuer direkt:** `UMilCombatSubsystem::RequestFireMission(..., bDirect)` bzw. `CollectFireSupport(..., bDirect)`
+  ohne Anfordernde und ohne Ruf-/Funkweite; Reichweite, Bestand und Batteriesalve (KA-M8) gelten weiter.
+  `GetAllFireSupport` (alle Waffen einer Seite), `CeaseFire` (Auftrag beenden). Die **KI** fordert unverändert über
+  `MilSim.Command.FireMission` mit ihren Einheiten an (Funker oder 300 m Rufweite).
+- **Luftunterstützung:** Kein Szenario setzte bisher einen Vorrat. Neu ein Vorgabevorrat in den Einstellungen
+  (`DefaultAirSupportAircraft/Loadout/Missions/ApproachSeconds`, **PLATZHALTER: zwei Erdkampfeinsätze je Seite, 60 s
+  Anflug**), gültig, solange Szenario bzw. Test keinen eigenen Vorrat setzen; beim ersten Abruf fest eingetragen.
+- **Befehlsleiste:** „Feueranforderung" und „Feuer Nebel" entfernt, ebenso die Zeile „Waffe"; unter dem
+  Einheitenbaum steht ohne Geschütz in der Auswahl nur noch die Zahl laufender Feueraufträge mit Hinweis auf [J].
+- **Tests:** `MilSim.Core.Commands.FireSupportPanel` (Panelbefehle ohne Einheiten gültig, Feueranforderung der
+  Einheiten nicht, nicht in der Leiste), `MilSim.Game.Integration.FireSupportPanel` (Mörser 2,5 km von jedem
+  eigenen Soldaten: KI-Weg ohne Funker abgelehnt, Panel mit gewählter Waffe und drei Schuss angenommen, Liste zeigt
+  den Auftrag, Feuer einstellen, Ziel außer Reichweite abgelehnt, automatisch, Luftunterstützung aus dem
+  Vorgabevorrat samt neuem Ziel); `MilSim.Game.CommandBar.Layout` angepasst.
+- **Grenzen:** Die KI fordert keine Luftunterstützung an (wie bisher); der Vorrat wird nicht gespeichert;
+  Luftunterstützung zielt auf einen Ort (ein Fahrzeug nur, wenn der Mauszeiger auf einem gegnerischen Fahrzeug liegt).

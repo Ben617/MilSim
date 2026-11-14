@@ -29,9 +29,31 @@ void UMilAirSupportSubsystem::SetStock(const FMilAirSupportStock& Stock)
 	Stocks.Add(Stock);
 }
 
+bool UMilAirSupportSubsystem::MakeDefaultStock(const FGameplayTag& Faction, FMilAirSupportStock& Out)
+{
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	if (!Faction.IsValid() || Settings->DefaultAirSupportMissions <= 0 || Settings->DefaultAirSupportAircraft.IsNull() || Settings->DefaultAirSupportLoadout.IsNull())
+	{
+		return false;
+	}
+	Out = FMilAirSupportStock();
+	Out.Faction = Faction;
+	Out.Aircraft = Settings->DefaultAirSupportAircraft;
+	Out.Loadout = Settings->DefaultAirSupportLoadout;
+	Out.Missions = Settings->DefaultAirSupportMissions;
+	Out.ApproachSeconds = Settings->DefaultAirSupportApproachSeconds;
+	return true;
+}
+
 const FMilAirSupportStock* UMilAirSupportSubsystem::FindStock(const FGameplayTag& Faction) const
 {
-	return Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; });
+	if (const FMilAirSupportStock* Own = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; }))
+	{
+		return Own;
+	}
+	// Vorgabevorrat (FU-M1): erst beim ersten Abruf fest eingetragen, bis dahin nur gezeigt
+	static FMilAirSupportStock Shown;
+	return MakeDefaultStock(Faction, Shown) ? &Shown : nullptr;
 }
 
 int32 UMilAirSupportSubsystem::GetMissionsLeft(const FGameplayTag& Faction) const
@@ -72,6 +94,11 @@ int32 UMilAirSupportSubsystem::RequestStrike(const FGameplayTag& Faction, const 
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Luftunterstuetzung: %s"), Reason); return INDEX_NONE; };
 	FMilAirSupportStock* Stock = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; });
+	FMilAirSupportStock Default;
+	if (!Stock && MakeDefaultStock(Faction, Default))
+	{
+		Stock = &Stocks.Add_GetRef(Default); // FU-M1: Vorgabevorrat beim ersten Abruf
+	}
 	if (!Stock || Stock->Missions <= 0)
 	{
 		return Fail(TEXT("keine Einsaetze mehr verfuegbar"));

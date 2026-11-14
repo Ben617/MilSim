@@ -5,7 +5,12 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-5 umgesetzt** (FM-3 bis auf den
+**Neuester Stand (2026-11-14): Kapitel GK Grabenkampf und FU Feuerunterstützung** (`docs/CONCEPT_TRENCHWARFARE.md`,
+Spieltest nach K7): Befunde zu Einbau, Einrücken und Tunnel, Plan FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3,
+Entscheidungen des Benutzers (Spieler fordert aus dem Panel an, KI über Einheiten; offene Kampfstände in einer
+Ausführung; Grabenkampf abschnittsweise). **FU-M1 Panel Feuerunterstützung umgesetzt** (Taste J; Sichttest offen).
+
+**Stand davor (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-5 umgesetzt** (FM-3 bis auf den
 Entscheidungspunkt; alle 15 realen Fahrzeuge als Blender-Modelle im Spiel)
 (Szenenbild mit fester Belichtung, Fotostudio, Werkstoffsystem `M_MilVehicle` mit eigenen Tarnmustern, Grundkoerper
 und Einlese-Pruefung fuer Fahrzeugmodelle; **Pilotmodell Boxer per Blender-Skript** bis ins Fotostudio) - Abschnitt

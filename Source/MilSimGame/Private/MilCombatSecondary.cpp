@@ -565,21 +565,23 @@ int32 UMilCombatSubsystem::DetonateAt(const FVector& Location, float BlastDamage
 }
 
 FString UMilCombatSubsystem::RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke)
+	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke, bool bDirect)
 {
-	const FString Shooter = RequestFireMissionInternal(Faction, Requesters, Target, Rounds, PreferredUnit, PreferredVehicle, bSmoke);
+	const FString Shooter = RequestFireMissionInternal(Faction, Requesters, Target, Rounds, PreferredUnit, PreferredVehicle, bSmoke, bDirect);
 	LastFireMissionReport.Faction = Faction;
 	LastFireMissionReport.Time = GetWorld()->GetTimeSeconds();
 	LastFireMissionReport.Text = Shooter.IsEmpty()
 		? FString(PreferredUnit.IsValid() || PreferredVehicle.IsValid()
-			? TEXT("Feueranforderung: gewaehlte Waffe nicht verfuegbar (Reichweite, Bestand, oder ohne Funker ueber 300 m Rufweite)")
-			: TEXT("Feueranforderung: keine Steilfeuerwaffe erreichbar (Reichweite, Bestand, oder ohne Funker ueber 300 m Rufweite)"))
+			? (bDirect ? TEXT("Feueranforderung: gewaehlte Waffe nicht verfuegbar (Ziel ausser Reichweite oder kein Bestand)")
+				: TEXT("Feueranforderung: gewaehlte Waffe nicht verfuegbar (Reichweite, Bestand, oder ohne Funker ueber 300 m Rufweite)"))
+			: (bDirect ? TEXT("Feueranforderung: keine Steilfeuerwaffe hat das Ziel in Reichweite und Bestand")
+				: TEXT("Feueranforderung: keine Steilfeuerwaffe erreichbar (Reichweite, Bestand, oder ohne Funker ueber 300 m Rufweite)")))
 		: FString::Printf(TEXT("Feueranforderung: %s uebernimmt"), *Shooter);
 	return Shooter;
 }
 
 void UMilCombatSubsystem::CollectFireSupport(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector* Target,
-	TArray<FFireSupportOption>& OutOptions) const
+	TArray<FFireSupportOption>& OutOptions, bool bDirect) const
 {
 	OutOptions.Reset();
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
@@ -597,14 +599,15 @@ void UMilCombatSubsystem::CollectFireSupport(const FGameplayTag& Faction, TConst
 			bRadio |= UnitSubsystem->HasAnyAbility(Unit, Radio);
 		}
 	}
-	if (Callers.IsEmpty())
+	// FU-M1: direkt aus dem Panel - der Spieler ist die Feuerleitstelle, Ruf- und Funkweite gelten nicht
+	if (Callers.IsEmpty() && !bDirect)
 	{
 		return;
 	}
-	const FVector Reference = Target ? *Target : Callers[0];
+	const FVector Reference = Target ? *Target : Callers.IsEmpty() ? FVector::ZeroVector : Callers[0];
 	auto Reachable = [&](const FVector& Weapon, const FMilSecondaryWeaponParams& P)
 	{
-		if (bRadio)
+		if (bRadio || bDirect)
 		{
 			return true;
 		}
@@ -725,6 +728,11 @@ void UMilCombatSubsystem::GetFireSupportStatus(TConstArrayView<FMilUnitId> Units
 		FFireSupportStatus& Line = Out.AddDefaulted_GetRef();
 		Line.Name = Secondary.Weapon->DisplayName.ToString();
 		Line.Ammo = Secondary.Ammo;
+		Line.Unit = Unit;
+		Line.Location = Store.GetTransforms()[i].Location;
+		Line.MinRange = Secondary.Weapon->Secondary.MinRange;
+		Line.MaxRange = Secondary.Weapon->Stats.MaxRange;
+		Line.bReady = MilSim::Health::CanAct(Store.GetHealth()[i]) && Secondary.Ammo > 0;
 		Fill(Line, Secondary.Mission, Store.GetTransforms()[i].Location);
 		const bool bMoving = Store.GetMovements()[i].Velocity.SizeSquared2D() > FMath::Square(30.f);
 		Line.State = !MilSim::Health::CanAct(Store.GetHealth()[i]) ? TEXT("ausgefallen")
@@ -758,6 +766,11 @@ void UMilCombatSubsystem::GetFireSupportStatus(TConstArrayView<FMilUnitId> Units
 				Line.Ammo += Rounds;
 			}
 			Fill(Line, Station.Mission, VStore.GetTransforms()[v].Location);
+			Line.Vehicle = Vehicle;
+			Line.Location = VStore.GetTransforms()[v].Location;
+			Line.MinRange = Weapon->Secondary.MinRange;
+			Line.MaxRange = Weapon->Stats.MaxRange;
+			Line.bReady = !VStore.GetStates()[v].bDestroyed && Line.Ammo > 0;
 			const float Setup = Systems ? Systems->GetSetupProgress(Vehicle) : 1.f;
 			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
 			Line.State = VStore.GetStates()[v].bDestroyed ? TEXT("zerstoert")
@@ -810,11 +823,88 @@ void UMilCombatSubsystem::GetActiveFireMissions(const FGameplayTag& Faction, TAr
 	Out.RemoveAll([](const FFireSupportStatus& Line) { return !Line.bActive; });
 }
 
+void UMilCombatSubsystem::GetAllFireSupport(const FGameplayTag& Faction, TArray<FFireSupportStatus>& Out) const
+{
+	Out.Reset();
+	if (!UnitSubsystem || !VehicleSubsystem)
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilVehicleStore& VStore = VehicleSubsystem->GetStore();
+	TArray<FMilUnitId> Units;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const FMilUnitSecondary& Secondary = Store.GetSecondary()[i];
+		if (Store.GetIdentities()[i].Faction == Faction && Secondary.Weapon && Secondary.Weapon->Secondary.bIndirect
+			&& Store.GetHealth()[i].Condition != MilSimTags::Condition_Dead && Store.GetHealth()[i].Condition != MilSimTags::Condition_Captured)
+		{
+			Units.Add(Store.GetIdentities()[i].Id);
+		}
+	}
+	TArray<FMilVehicleId> Vehicles;
+	for (int32 v = 0; v < VStore.Num(); ++v)
+	{
+		const UMilVehicleDefinition* Definition = VStore.GetDefinitions()[v];
+		if (VStore.GetIdentities()[v].Faction != Faction || VStore.GetStates()[v].bDestroyed || !Definition)
+		{
+			continue;
+		}
+		for (const FMilWeaponStationDef& Station : Definition->WeaponStations)
+		{
+			if (Station.Weapon && Station.Weapon->Secondary.bIndirect)
+			{
+				Vehicles.Add(VStore.GetIdentities()[v].Id);
+				break;
+			}
+		}
+	}
+	// Nur die Waffen selbst: Soldaten in Fahrzeugen bringen ihr Fahrzeug nicht mit (es steht schon in der Liste)
+	GetFireSupportStatus(Units, Vehicles, Out);
+}
+
+bool UMilCombatSubsystem::CeaseFire(const FGameplayTag& Faction, FMilUnitId Unit, FMilVehicleId Vehicle)
+{
+	bool bStopped = false;
+	if (Unit.IsValid())
+	{
+		FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.GetIdentities()[i].Faction == Faction && Store.GetSecondary()[i].Mission.IsActive())
+		{
+			FMilFireMission& Mission = Store.GetSecondaryMutable()[i].Mission;
+			Mission.RoundsLeft = 0;
+			Mission.DelayLeft = 0.f;
+			bStopped = true;
+		}
+	}
+	if (Vehicle.IsValid())
+	{
+		FMilVehicleStore& VStore = VehicleSubsystem->GetStoreMutable();
+		const int32 v = VStore.IndexOf(Vehicle);
+		if (v != INDEX_NONE && VStore.GetIdentities()[v].Faction == Faction)
+		{
+			for (FMilWeaponStationState& Station : VStore.GetRuntimesMutable()[v].Stations)
+			{
+				if (Station.Mission.IsActive())
+				{
+					Station.Mission.RoundsLeft = 0;
+					Station.Mission.DelayLeft = 0.f;
+					bStopped = true;
+				}
+			}
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Feuer einstellen %s: %s"), Unit.IsValid() ? *Unit.ToString() : *Vehicle.ToString(),
+		bStopped ? TEXT("Auftrag beendet") : TEXT("kein Auftrag"));
+	return bStopped;
+}
+
 FString UMilCombatSubsystem::RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke)
+	FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke, bool bDirect)
 {
 	TArray<FFireSupportOption> Candidates;
-	CollectFireSupport(Faction, Requesters, &Target, Candidates);
+	CollectFireSupport(Faction, Requesters, &Target, Candidates, bDirect);
 	// Gewaehlte Waffe (K-M6): nur diese
 	if (PreferredUnit.IsValid() || PreferredVehicle.IsValid())
 	{

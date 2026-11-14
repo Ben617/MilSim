@@ -95,6 +95,9 @@ namespace MilSim::Context
 		if (CommandType == MilSimTags::Command_CloseCombat) { return TEXT("Nahkampf"); }
 		if (CommandType == MilSimTags::Command_Secondary) { return TEXT("Zusatzwaffe"); }
 		if (CommandType == MilSimTags::Command_FireMission) { return TEXT("Feueranforderung"); }
+		if (CommandType == MilSimTags::Command_FireSupport) { return TEXT("Feuerunterstuetzung"); }
+		if (CommandType == MilSimTags::Command_CeaseFire) { return TEXT("Feuer einstellen"); }
+		if (CommandType == MilSimTags::Command_AirStrike) { return TEXT("Luftunterstuetzung"); }
 		return TEXT("?");
 	}
 }

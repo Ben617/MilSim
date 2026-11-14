@@ -34,6 +34,12 @@ const TCHAR* RejectReasonText(const EMilCommandRejectReason Reason)
 
 namespace MilSim::Commands
 {
+	bool IsPanelType(const FGameplayTag& CommandType)
+	{
+		return CommandType == MilSimTags::Command_FireSupport || CommandType == MilSimTags::Command_CeaseFire
+			|| CommandType == MilSimTags::Command_AirStrike;
+	}
+
 	bool IsSupportedType(const FGameplayTag& CommandType)
 	{
 		return CommandType == MilSimTags::Command_Move || CommandType == MilSimTags::Command_MoveFast
@@ -48,6 +54,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Tactic || CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Neutralize
 			|| CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke || CommandType == MilSimTags::Command_CloseCombat
 			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
+			|| IsPanelType(CommandType)
 			|| CommandType == MilSimTags::Command_Load || CommandType == MilSimTags::Command_Unload || CommandType == MilSimTags::Command_Resupply
 			|| CommandType == MilSimTags::Command_Repair || CommandType == MilSimTags::Command_Build
 			|| CommandType == MilSimTags::Command_Fortify
@@ -87,7 +94,8 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Recon || CommandType == MilSimTags::Command_Rally
 			|| CommandType == MilSimTags::Command_Reserve
 			|| CommandType == MilSimTags::Command_Suppress || CommandType == MilSimTags::Command_Grenade || CommandType == MilSimTags::Command_Smoke
-			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission;
+			|| CommandType == MilSimTags::Command_Secondary || CommandType == MilSimTags::Command_FireMission
+			|| CommandType == MilSimTags::Command_FireSupport || CommandType == MilSimTags::Command_AirStrike;
 	}
 
 	EMilCommandRejectReason Validate(const FMilCommandRequest& Request, const FMilUnitStore& Store, TArray<FMilUnitId>& OutUnits)
@@ -132,6 +140,11 @@ namespace MilSim::Commands
 			{
 				return EMilCommandRejectReason::InvalidTarget;
 			}
+		}
+		// FU-M1: Befehle aus dem Panel Feuerunterstuetzung kommen vom Spieler selbst, nicht von Einheiten
+		if (IsPanelType(Request.CommandType))
+		{
+			return EMilCommandRejectReason::None;
 		}
 		for (const FMilUnitId Unit : Request.Units)
 		{

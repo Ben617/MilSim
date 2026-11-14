@@ -66,6 +66,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Set->SituationMap = MakeAction(Set, TEXT("IA_SituationMap"), EInputActionValueType::Boolean);
 	Set->Mount = MakeAction(Set, TEXT("IA_Mount"), EInputActionValueType::Boolean);
 	Set->Dismount = MakeAction(Set, TEXT("IA_Dismount"), EInputActionValueType::Boolean);
+	Set->FireSupport = MakeAction(Set, TEXT("IA_FireSupport"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Set, TEXT("IMC_MilSimDefault"));
 	Set->MappingContext = Context;
@@ -120,6 +121,7 @@ UMilInputSet* UMilInputSet::CreateDefault(UObject* Outer)
 	Map(Context, Set->SituationMap, EKeys::M);
 	Map(Context, Set->Mount, EKeys::I);
 	Map(Context, Set->Dismount, EKeys::K);
+	Map(Context, Set->FireSupport, EKeys::J);
 
 	// Ziffernblock statt F-Tasten: F1-F4 sind im Editor (PIE) Ansichtsmodi -> Doppelbelegung
 	const FKey FormationKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,

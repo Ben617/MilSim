@@ -94,8 +94,11 @@ public:
 			FVector(0.f, 0.f, 1.f));
 	}
 	// Gewaehlte Waffe (K-M6): PreferredUnit (Moerserschuetze) bzw. PreferredVehicle (Geschuetz) - nur diese, wenn gueltig
+	// FU-M1: bDirect = Anforderung des Spielers aus dem Panel Feuerunterstuetzung - ohne Anfordernde, ohne Ruf-/Funkweite
 	FString RequestFireMission(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds = 0,
-		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId(), bool bSmoke = false);
+		FMilUnitId PreferredUnit = FMilUnitId(), FMilVehicleId PreferredVehicle = FMilVehicleId(), bool bSmoke = false, bool bDirect = false);
+	// FU-M1: Feuer einstellen - beendet den Feuerauftrag der Waffe (Moerserschuetze bzw. alle Stationen des Fahrzeugs); false = keiner lief
+	bool CeaseFire(const FGameplayTag& Faction, FMilUnitId Unit, FMilVehicleId Vehicle);
 	// Steilfeuerwaffen der Fraktion, die die Anfordernden erreichen (Funker oder Rufweite), mit Bestand (K-M4/K-M6);
 	// mit Target nur solche in Reichweite, sortiert wie bei der Vergabe (frei vor beschaeftigt, dann naechste zum Ziel)
 	struct FFireSupportOption
@@ -109,7 +112,8 @@ public:
 		int32 Ammo = 0;
 		int32 UnitIndex = INDEX_NONE, VehicleIndex = INDEX_NONE; // intern
 	};
-	void CollectFireSupport(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector* Target, TArray<FFireSupportOption>& OutOptions) const;
+	void CollectFireSupport(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector* Target, TArray<FFireSupportOption>& OutOptions,
+		bool bDirect = false) const;
 	// Lage der Feueraufträge (Spieltest 2026-11-13): je Steilfeuerwaffe der Auswahl (Moerserschuetze bzw. Geschuetz, in dem
 	// ein ausgewaehlter Soldat sitzt) eine Zeile mit Zustand. Nur Anzeige, rechnet nichts in der Simulation.
 	struct FFireSupportStatus
@@ -122,10 +126,18 @@ public:
 		bool bSmoke = false;
 		FVector Target = FVector::ZeroVector;
 		float Distance = 0.f;		// zum Ziel
+		// FU-M1 (Panel Feuerunterstuetzung): Waffe, Ort und Reichweite
+		FMilUnitId Unit;			// Moerserschuetze (sonst ungueltig)
+		FMilVehicleId Vehicle;		// Geschuetzfahrzeug (sonst ungueltig)
+		FVector Location = FVector::ZeroVector;
+		float MinRange = 0.f, MaxRange = 0.f;
+		bool bReady = false;		// handlungsfaehig, mit Bestand
 	};
 	void GetFireSupportStatus(TConstArrayView<FMilUnitId> Units, TConstArrayView<FMilVehicleId> SelectedVehicles, TArray<FFireSupportStatus>& Out) const;
 	// K7-3: laufende Feuerauftraege aller Steilfeuerwaffen einer Seite (Anzeige ohne Geschuetz in der Auswahl)
 	void GetActiveFireMissions(const FGameplayTag& Faction, TArray<FFireSupportStatus>& Out) const;
+	// FU-M1: alle Steilfeuerwaffen einer Seite (Panel Feuerunterstuetzung), unabhaengig von der Auswahl
+	void GetAllFireSupport(const FGameplayTag& Faction, TArray<FFireSupportStatus>& Out) const;
 	// Letzte Feueranforderung (Anzeige im HUD): Fraktion, Text, Weltzeit
 	struct FFireMissionReport { FGameplayTag Faction; FString Text; double Time = -1.0; };
 	const FFireMissionReport& GetLastFireMissionReport() const { return LastFireMissionReport; }
@@ -374,7 +386,7 @@ private:
 	bool FindAutoSecondaryTarget(int32 UnitIndex, const FMilSpatialGrid& Grid, FVector& OutLocation, FMilVehicleId& OutVehicle);
 	bool FireSecondary(int32 UnitIndex);
 	FString RequestFireMissionInternal(const FGameplayTag& Faction, TConstArrayView<FMilUnitId> Requesters, const FVector& Target, int32 Rounds,
-		FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke);
+		FMilUnitId PreferredUnit, FMilVehicleId PreferredVehicle, bool bSmoke, bool bDirect);
 	// Geschoss einer Waffe abfeuern (Streuung DispersionScale x Waffe x Entfernung); false = ausser Reichweite
 	bool LaunchShell(const FVector& Muzzle, FVector Aim, const UMilWeaponDefinition& Weapon, float DispersionScale, int32& InOutSeed,
 		FMilUnitId Shooter, const FGameplayTag& Faction, FMilVehicleId ShooterVehicle = FMilVehicleId(), bool bSmoke = false);

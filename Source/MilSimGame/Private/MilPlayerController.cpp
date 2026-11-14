@@ -26,6 +26,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "SMilOrgTreePanel.h"
+#include "SMilFireSupportPanel.h"
 #include "InputActionValue.h"
 #include "MilInputSet.h"
 #include "MilRtsCameraPawn.h"
@@ -127,6 +128,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Command, ETriggerEvent::Completed, this, &AMilPlayerController::OnCommandReleased);
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
+	Input->BindAction(InputSet->FireSupport, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleFireSupport);
 	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
 	Input->BindAction(InputSet->Reload, ETriggerEvent::Started, this, &AMilPlayerController::OnReload);
 	Input->BindAction(InputSet->PostureStand, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureStand);
@@ -349,18 +351,21 @@ void AMilPlayerController::OnSelectCompleted(const FInputActionValue& Value)
 	float MouseX, MouseY;
 	const FVector2D End = GetMousePosition(MouseX, MouseY) ? FVector2D(MouseX, MouseY) : SelectStartPosition;
 	const EMilSelectionMode Mode = GetSelectionModeFromModifiers();
-	if (ArmedCommand == MilSimTags::Command_FireMission && !MilSim::Selection::IsDragSelection(SelectStartPosition, End, DragSelectThresholdPixels))
+	if (ArmedCommand == MilSimTags::Command_FireSupport && !MilSim::Selection::IsDragSelection(SelectStartPosition, End, DragSelectThresholdPixels))
 	{
-		// Feueranforderung scharf (K-M6): Klick auf einen erreichbaren Moerser bzw. ein Geschuetz waehlt die Waffe statt der Auswahl
+		// Steilfeuer scharf (K-M6, FU-M1): Klick auf einen eigenen Moerser bzw. ein Geschuetz waehlt die Waffe statt der Auswahl
 		const FMilUnitId ClickedUnit = SelectionComponent->TraceUnitAt(SelectStartPosition);
 		const FMilVehicleId ClickedVehicle = SelectionComponent->TraceVehicleAt(SelectStartPosition);
-		TArray<FMilFireSupportChoice> Choices;
-		GetFireSupportChoices(Choices);
-		for (const FMilFireSupportChoice& Choice : Choices)
+		TArray<UMilCombatSubsystem::FFireSupportStatus> All;
+		if (const UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>())
 		{
-			if ((Choice.Unit.IsValid() && Choice.Unit == ClickedUnit) || (Choice.Vehicle.IsValid() && Choice.Vehicle == ClickedVehicle))
+			Combat->GetAllFireSupport(SelectionComponent->GetPlayerFaction(), All);
+		}
+		for (const UMilCombatSubsystem::FFireSupportStatus& Line : All)
+		{
+			if ((Line.Unit.IsValid() && Line.Unit == ClickedUnit) || (Line.Vehicle.IsValid() && Line.Vehicle == ClickedVehicle))
 			{
-				SelectFireSupport(Choice.Unit, Choice.Vehicle);
+				SelectFireSupport(Line.Unit, Line.Vehicle);
 				return;
 			}
 		}
@@ -1116,7 +1121,8 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 		bCommandCameraRotate = true;	// rechte Taste gedrueckt halten und ziehen dreht die Kamera
 		return;
 	}
-	if (SelectionComponent->IsSelectionEmpty() && ArmedCommand != MilSimTags::Command_DrawMeasure && ArmedCommand != MilSimTags::Command_DeleteMeasure)
+	const bool bPanelArmed = ArmedCommand == MilSimTags::Command_FireSupport || ArmedCommand == MilSimTags::Command_AirStrike;	// FU-M1: ohne Auswahl
+	if (SelectionComponent->IsSelectionEmpty() && ArmedCommand != MilSimTags::Command_DrawMeasure && ArmedCommand != MilSimTags::Command_DeleteMeasure && !bPanelArmed)
 	{
 		return;
 	}
@@ -1137,6 +1143,11 @@ void AMilPlayerController::OnCommand(const FInputActionValue& Value)
 	if (ArmedCommand == MilSimTags::Command_DrawMeasure || ArmedCommand == MilSimTags::Command_DeleteMeasure)
 	{
 		HandleMeasureClick(Location); // Steuerungsmittel (D-M1), unabhaengig von der Auswahl
+		return;
+	}
+	if (bPanelArmed)
+	{
+		HandleFireSupportClick(Location); // FU-M1: Panel Feuerunterstuetzung, unabhaengig von der Auswahl
 		return;
 	}
 	if (ArmedCommand.IsValid())
@@ -1672,29 +1683,6 @@ void AMilPlayerController::SubmitBarCommand(const FGameplayTag& Command, const F
 	}
 }
 
-void AMilPlayerController::GetFireSupportChoices(TArray<FMilFireSupportChoice>& OutChoices) const
-{
-	OutChoices.Reset();
-	const UMilCombatSubsystem* Combat = GetWorld()->GetSubsystem<UMilCombatSubsystem>();
-	if (!Combat)
-	{
-		return;
-	}
-	TArray<UMilCombatSubsystem::FFireSupportOption> Options;
-	Combat->CollectFireSupport(SelectionComponent->GetPlayerFaction(), GetSelectedUnitsWithCrews(), nullptr, Options);
-	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
-	for (const UMilCombatSubsystem::FFireSupportOption& Option : Options)
-	{
-		FMilFireSupportChoice& Choice = OutChoices.AddDefaulted_GetRef();
-		Choice.Unit = Option.Unit;
-		Choice.Vehicle = Option.Vehicle;
-		const FMilUnitSecondary* Secondary = Option.Unit.IsValid() ? Store.FindSecondary(Option.Unit) : nullptr;
-		const TCHAR* State = Option.bBusy ? TEXT("feuert") : Secondary && Secondary->SetupLeft > 0.f ? TEXT("baut auf") : TEXT("bereit");
-		Choice.Label = FString::Printf(TEXT("%s – %.0f m, %d Schuss, %s"), *Option.Name, Option.Distance / 100.f, Option.Ammo, State);
-		Choice.bChosen = (Option.Unit.IsValid() && Option.Unit == ChosenFireUnit) || (Option.Vehicle.IsValid() && Option.Vehicle == ChosenFireVehicle);
-	}
-}
-
 void AMilPlayerController::HandleMeasureClick(const FVector& Location)
 {
 	UMilControlMeasureSubsystem* Measures = GetWorld()->GetSubsystem<UMilControlMeasureSubsystem>();
@@ -1893,8 +1881,84 @@ void AMilPlayerController::SelectFireSupport(FMilUnitId Unit, FMilVehicleId Vehi
 {
 	ChosenFireUnit = Unit;
 	ChosenFireVehicle = Vehicle;
-	SetCommandFeedback(Unit.IsValid() || Vehicle.IsValid() ? FString(TEXT("Feueranforderung: Waffe gewaehlt – Ziel mit Rechtsklick"))
-		: FString(TEXT("Feueranforderung: Waffe automatisch – Ziel mit Rechtsklick")));
+	SetCommandFeedback(Unit.IsValid() || Vehicle.IsValid() ? FString(TEXT("Feuerunterstuetzung: Waffe gewaehlt"))
+		: FString(TEXT("Feuerunterstuetzung: Waffe automatisch (naechste freie mit Reichweite)")));
+}
+
+void AMilPlayerController::ToggleFireSupportPanel()
+{
+	bFireSupportPanelOpen = !bFireSupportPanelOpen;
+	if (!bFireSupportPanelOpen && (ArmedCommand == MilSimTags::Command_FireSupport || ArmedCommand == MilSimTags::Command_AirStrike))
+	{
+		ClearArmedCommand();
+	}
+}
+
+void AMilPlayerController::OnToggleFireSupport(const FInputActionValue& Value)
+{
+	ToggleFireSupportPanel();
+}
+
+void AMilPlayerController::SetFireSupportSmoke(bool bSmoke)
+{
+	bFireSupportSmoke = bSmoke;
+	if (ArmedCommand == MilSimTags::Command_FireSupport)
+	{
+		ArmedTactic = bSmoke ? MilSimTags::Ammo_Smoke.GetTag() : FGameplayTag();
+	}
+}
+
+void AMilPlayerController::ArmFireSupport()
+{
+	ArmedAirMission = INDEX_NONE;
+	ArmCommand(MilSimTags::Command_FireSupport, bFireSupportSmoke ? MilSimTags::Ammo_Smoke.GetTag() : FGameplayTag());
+}
+
+void AMilPlayerController::ArmAirStrike(int32 MissionId)
+{
+	ArmCommand(MilSimTags::Command_AirStrike, FGameplayTag());
+	ArmedAirMission = MissionId;
+}
+
+void AMilPlayerController::SubmitCeaseFire(FMilUnitId Unit, FMilVehicleId Vehicle)
+{
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = MilSimTags::Command_CeaseFire;
+	Request.TargetUnit = Unit;
+	Request.TargetVehicle = Vehicle;
+	GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	SetCommandFeedback(TEXT("Feuer einstellen"));
+}
+
+void AMilPlayerController::HandleFireSupportClick(const FVector& Location)
+{
+	// FU-M1: Der Spieler ist die Feuerleitstelle - Befehl ohne Einheiten; Shift laesst ihn fuer weitere Ziele scharf
+	FMilCommandRequest Request;
+	Request.IssuerFaction = SelectionComponent->GetPlayerFaction();
+	Request.CommandType = ArmedCommand;
+	Request.TargetLocation = Location;
+	if (ArmedCommand == MilSimTags::Command_FireSupport)
+	{
+		Request.ParameterTag = bFireSupportSmoke ? MilSimTags::Ammo_Smoke.GetTag() : FGameplayTag();
+		Request.TargetUnit = ChosenFireUnit;
+		Request.TargetVehicle = ChosenFireVehicle;
+		Request.FireRounds = FireSupportRounds;
+	}
+	else
+	{
+		Request.SupportMissionId = ArmedAirMission;
+		Request.TargetVehicle = CursorEnemyVehicle;
+	}
+	const FString Text = GetArmedText();
+	const FMilCommandResult Result = GetWorld()->GetSubsystem<UMilCommandSubsystem>()->SubmitRequest(Request);
+	if (!(IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)))
+	{
+		ClearArmedCommand();
+		ArmedAirMission = INDEX_NONE;
+	}
+	SetCommandFeedback(Result.IsAccepted() ? FString::Printf(TEXT("%s: angefordert (Lage im Panel Feuerunterstuetzung)"), *Text)
+		: FString::Printf(TEXT("%s: %s"), *Text, RejectReasonText(Result.RejectReason)));
 }
 
 void AMilPlayerController::ArmCommand(const FGameplayTag& Command, const FGameplayTag& Tactic)
@@ -1946,6 +2010,15 @@ FString AMilPlayerController::GetArmedText() const
 	if (ArmedCommand == MilSimTags::Command_FireMission && ArmedTactic == MilSimTags::Ammo_Smoke)
 	{
 		return TEXT("Feueranforderung Nebel");
+	}
+	if (ArmedCommand == MilSimTags::Command_FireSupport)
+	{
+		return FString::Printf(TEXT("Steilfeuer %s (%s)"), bFireSupportSmoke ? TEXT("Nebel") : TEXT("Spreng"),
+			ChosenFireUnit.IsValid() || ChosenFireVehicle.IsValid() ? TEXT("gewaehlte Waffe") : TEXT("automatisch"));
+	}
+	if (ArmedCommand == MilSimTags::Command_AirStrike)
+	{
+		return ArmedAirMission != INDEX_NONE ? TEXT("Luftunterstuetzung: neues Ziel") : TEXT("Luftunterstuetzung anfordern");
 	}
 	if (ArmedCommand == MilSimTags::Command_Resupply)
 	{
@@ -2202,6 +2275,16 @@ void AMilPlayerController::CreateDebugUI()
 			SNew(SMilCommandBar).PlayerController(this).Section(EMilBarSection::Specific)
 		];
 	Viewport->AddViewportWidgetContent(CommandBarRoot.ToSharedRef(), 10);
+	// Panel Feuerunterstuetzung (FU-M1): oben in der Mitte, ein/aus mit J bzw. der Schaltflaeche oben rechts
+	FireSupportRoot = SNew(SBox)
+		.Visibility_Lambda([this]() { return bFireSupportPanelOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Top)
+		.Padding(FMargin(0.f, 56.f, 0.f, 0.f))
+		[
+			SNew(SMilFireSupportPanel).PlayerController(this)
+		];
+	Viewport->AddViewportWidgetContent(FireSupportRoot.ToSharedRef(), 11);
 }
 
 void AMilPlayerController::DestroyDebugUI()
@@ -2219,12 +2302,17 @@ void AMilPlayerController::DestroyDebugUI()
 			{
 				Viewport->RemoveViewportWidgetContent(UnitPanelRoot.ToSharedRef());
 			}
+			if (FireSupportRoot.IsValid())
+			{
+				Viewport->RemoveViewportWidgetContent(FireSupportRoot.ToSharedRef());
+			}
 		}
 	}
 	DebugPanel.Reset();
 	DebugPanelRoot.Reset();
 	CommandBarRoot.Reset();
 	UnitPanelRoot.Reset();
+	FireSupportRoot.Reset();
 }
 
 void AMilPlayerController::OnToggleDebugUI(const FInputActionValue& Value)

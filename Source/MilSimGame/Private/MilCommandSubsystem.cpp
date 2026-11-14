@@ -7,6 +7,7 @@
 #include "MilReportSubsystem.h"
 #include "MilCrewSubsystem.h"
 #include "MilCombatSubsystem.h"
+#include "MilAirSupportSubsystem.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
@@ -318,6 +319,12 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			// D-M4): Das muss der Spieler erfahren - er hat den Befehl gegeben und sieht sonst nur, dass
 			// nichts geschieht.
 			ReportImpossible(Pending.Request, RejectReasonText(Reason));
+			continue;
+		}
+		// FU-M1: Panel Feuerunterstuetzung - der Spieler selbst fordert an (keine Einheiten, keine Rufweite)
+		if (MilSim::Commands::IsPanelType(Pending.Request.CommandType))
+		{
+			ExecutePanelCommand(Pending);
 			continue;
 		}
 		// FW-M6: Bewegen und Besetzen - wer nah am Mundloch eines Tunnels steht, dessen anderes Ende am Ziel liegt, geht
@@ -2864,6 +2871,51 @@ void UMilCommandSubsystem::UpdateDefencePositions()
 		{
 			It.RemoveCurrent();
 		}
+	}
+}
+
+void UMilCommandSubsystem::ExecutePanelCommand(const FPendingCommand& Pending)
+{
+	const FMilCommandRequest& Request = Pending.Request;
+	LastPanelReport.Faction = Request.IssuerFaction;
+	LastPanelReport.Time = GetWorld()->GetTimeSeconds();
+	if (Request.CommandType == MilSimTags::Command_FireSupport)
+	{
+		const FString Shooter = CombatSubsystem->RequestFireMission(Request.IssuerFaction, {}, Request.TargetLocation, Request.FireRounds,
+			Request.TargetUnit, Request.TargetVehicle, Request.ParameterTag == MilSimTags::Ammo_Smoke, true);
+		LastPanelReport.bAccepted = !Shooter.IsEmpty();
+		LastPanelReport.Text = CombatSubsystem->GetLastFireMissionReport().Text;
+	}
+	else if (Request.CommandType == MilSimTags::Command_CeaseFire)
+	{
+		LastPanelReport.bAccepted = CombatSubsystem->CeaseFire(Request.IssuerFaction, Request.TargetUnit, Request.TargetVehicle);
+		LastPanelReport.Text = LastPanelReport.bAccepted ? TEXT("Feuer eingestellt") : TEXT("Feuer einstellen: kein laufender Auftrag");
+	}
+	else if (Request.CommandType == MilSimTags::Command_AirStrike)
+	{
+		UMilAirSupportSubsystem* AirSupport = GetWorld()->GetSubsystem<UMilAirSupportSubsystem>();
+		FString Reason = TEXT("keine Luftunterstuetzung");
+		if (AirSupport && Request.SupportMissionId != INDEX_NONE)
+		{
+			// Erdkampfflugzeug ueber dem Gefechtsfeld: neues Ziel ("Anforderung, danach direkt", C-M4)
+			const FMilAirMission* Mission = AirSupport->FindMission(Request.SupportMissionId);
+			LastPanelReport.bAccepted = Mission && Mission->Faction == Request.IssuerFaction
+				&& AirSupport->AssignTarget(Request.SupportMissionId, Request.TargetLocation, Request.TargetVehicle);
+			Reason = TEXT("Einsatz nicht mehr ueber dem Gefechtsfeld oder ohne Waffen");
+		}
+		else if (AirSupport)
+		{
+			LastPanelReport.bAccepted = AirSupport->RequestStrike(Request.IssuerFaction, Request.TargetLocation, Request.TargetVehicle, &Reason) != INDEX_NONE;
+		}
+		const FMilAirSupportStock* Stock = AirSupport ? AirSupport->FindStock(Request.IssuerFaction) : nullptr;
+		LastPanelReport.Text = !LastPanelReport.bAccepted ? FString::Printf(TEXT("Luftunterstuetzung: %s"), *Reason)
+			: Request.SupportMissionId != INDEX_NONE ? FString(TEXT("Luftunterstuetzung: neues Ziel zugewiesen"))
+			: FString::Printf(TEXT("Luftunterstuetzung angefordert, Anflug %.0f s"), Stock ? Stock->ApproachSeconds : 0.f);
+	}
+	UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: %s - %s"), *Pending.Id.ToString(), *Request.CommandType.ToString(), *LastPanelReport.Text);
+	if (!LastPanelReport.bAccepted)
+	{
+		ReportImpossible(Request, *LastPanelReport.Text);
 	}
 }
 

@@ -664,22 +664,10 @@ FText SMilOrgTreePanel::GetDetailsText() const
 		CombatSys->GetFireSupportStatus(Selected, Selection->GetSelectedVehicles(), Fire);
 		if (Fire.IsEmpty())
 		{
-			// K7-3 (Spieltest 2026-11-14: "keine Daten"): ohne Geschuetz in der Auswahl die laufenden Feuerauftraege der
-			// eigenen Seite - wer ein Feuer angefordert hat, sieht so, wie es steht
+			// FU-M1: Lage aller Feuerauftraege, Anforderung von Steilfeuer und Luftunterstuetzung im eigenen Panel
 			TArray<UMilCombatSubsystem::FFireSupportStatus> Running;
 			CombatSys->GetActiveFireMissions(Selection->GetPlayerFaction(), Running);
-			Text += FString::Printf(TEXT("\nFeuerauftraege der eigenen Seite: %d laufend"), Running.Num());
-			for (int32 k = 0; k < FMath::Min(Running.Num(), 6); ++k)
-			{
-				const UMilCombatSubsystem::FFireSupportStatus& Line = Running[k];
-				Text += FString::Printf(TEXT("\n   - %s: %s, %s %d/%d Schuss, Ziel %.1f km"), *Line.Name, *Line.State,
-					Line.bSmoke ? TEXT("Nebel") : TEXT("Spreng"), Line.RoundsFired, Line.RoundsTotal, Line.Distance / 100000.f);
-			}
-			const UMilCombatSubsystem::FFireMissionReport& Last = CombatSys->GetLastFireMissionReport();
-			if (Last.Time >= 0.0 && !Last.Text.IsEmpty() && Last.Faction == Selection->GetPlayerFaction())
-			{
-				Text += FString::Printf(TEXT("\n   Letzte Anforderung (vor %.0f s): %s"), World->GetTimeSeconds() - Last.Time, *Last.Text);
-			}
+			Text += FString::Printf(TEXT("\nFeuerunterstuetzung [J]: %d Feuerauftraege laufend"), Running.Num());
 		}
 		else
 		{

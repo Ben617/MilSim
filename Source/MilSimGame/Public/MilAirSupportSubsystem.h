@@ -112,7 +112,10 @@ public:
 	// Vorrat setzen (Szenario bzw. Test)
 	void SetStock(const FMilAirSupportStock& Stock);
 	int32 GetMissionsLeft(const FGameplayTag& Faction) const;
+	// Ohne eigenen Vorrat gilt der Vorgabevorrat aus den Einstellungen (FU-M1); nullptr = keine Luftunterstuetzung
 	const FMilAirSupportStock* FindStock(const FGameplayTag& Faction) const;
+	// FU-M1: Vorgabevorrat aus UMilSimSettings (DefaultAirSupport*); false = keiner eingestellt
+	static bool MakeDefaultStock(const FGameplayTag& Faction, FMilAirSupportStock& Out);
 
 	// Einsatz anfordern: Ziel als Ort bzw. Fahrzeug; false = kein Vorrat, keine Beladung oder kein Flugzeug
 	int32 RequestStrike(const FGameplayTag& Faction, const FVector& Target, FMilVehicleId TargetVehicle = FMilVehicleId(), FString* OutReason = nullptr);

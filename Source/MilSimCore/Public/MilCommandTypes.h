@@ -208,6 +208,14 @@ struct MILSIMCORE_API FMilCommandRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
 	TArray<FVector> PathPoints;
 
+	// FU-M1: Schuss je Rohr (Steilfeuer aus dem Panel); 0 = Vorgabe der Waffe
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	int32 FireRounds = 0;
+
+	// FU-M1: laufender Luftunterstuetzungseinsatz, der ein neues Ziel bekommt; INDEX_NONE = neuer Einsatz
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "MilSim")
+	int32 SupportMissionId = INDEX_NONE;
+
 };
 
 USTRUCT(BlueprintType)
@@ -233,6 +241,8 @@ namespace MilSim::Commands
 	// Verteidigungsartiger Auftrag (UT-M8): Fuer diese gelten Variante und Haltebedingungen der Verteidigung
 	MILSIMCORE_API bool IsDefensiveType(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool IsSupportedType(const FGameplayTag& CommandType);
+	// FU-M1: Befehle aus dem Panel Feuerunterstuetzung (Steilfeuer, Feuer einstellen, Luftunterstuetzung) - ohne Einheiten gueltig
+	MILSIMCORE_API bool IsPanelType(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool RequiresTarget(const FGameplayTag& CommandType);
 	MILSIMCORE_API bool RequiresParameterTag(const FGameplayTag& CommandType);
 

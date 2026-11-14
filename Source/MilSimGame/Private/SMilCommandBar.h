@@ -38,7 +38,6 @@ private:
 	void AddTacticRow();
 	void AddSecondaryRow(const FGameplayTagContainer& Available);
 	void AddBuildRow(const FGameplayTagContainer& Available);
-	void AddFireSupportRow();
 	bool IsEntryActive(const FMilBarEntry& Entry) const;
 
 	TWeakObjectPtr<AMilPlayerController> PlayerController;

@@ -55,6 +55,7 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> SituationMap;   // Bool:   M (Lagekarte ein/aus, ST-M6)
 	UPROPERTY() TObjectPtr<UInputAction> Mount;          // Bool:   I (Aufsitzen; Shift+I Sitz wechseln)
 	UPROPERTY() TObjectPtr<UInputAction> Dismount;       // Bool:   K (Absitzen/Aussteigen)
+	UPROPERTY() TObjectPtr<UInputAction> FireSupport;    // Bool:   J (Panel Feuerunterstuetzung, FU-M1)
 
 	// Formationen, Index 0 = Ziffernblock 1
 	UPROPERTY() TArray<TObjectPtr<UInputAction>> FormationHotkeys;
