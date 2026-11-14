@@ -5,7 +5,17 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-14): Kapitel AN Soldaten-Animation abgeschlossen** (vom Benutzer vor die Oberfläche
+**Neuester Stand (2026-11-15): Rueckstaende und weitere Modelle.** (1) **Mech-Lastfall untersucht - keine Regression:**
+der Rechner war unter Dauerlast gedrosselt, ausgeruht 9,1-9,2 ms bei unveraendertem Code (`docs/PERFORMANCE.md`).
+(2) **Muendungsfeuer an der Waffe** naher Figuren mit Skelett (Knochen `muzzle`, `FFxShot::Shooter`,
+`UMilRepresentationSubsystem::GetMuzzleLocation`). (3) **`DA_OrgAI_Default` hat jetzt `DelayTactic`/`ObserveTactic`**
+(`Scripts/Python/set_orgai_tactics.py`; der offene Editor-Schritt aus KA-M7 entfaellt). (4) Die zweite Stufe See war
+bereits abgeschlossen (Tag `sea2`) - der Absatz in der Roadmap war veraltet. (5) **Zehn weitere reale Fahrzeuge** fuer
+USA und Russland (`Scripts/Blender/build_vehicles3.py`): M10 Booker, M1151 HMMWV, M142 HIMARS, M1083, UH-60M; T-90M,
+Tigr-M, BM-21, KamAZ-5350, Mi-8AMTSh - mit Realdaten-Zeilen und zwoelf Gliederungen im Kraeftekatalog. Werte aus dem
+Gedaechtnis, als ungeprueft gekennzeichnet.
+
+**Stand davor (2026-11-14): Kapitel AN Soldaten-Animation abgeschlossen** (vom Benutzer vor die Oberfläche
 gezogen, Tag `animation`, `docs/CONCEPT_ANIMATION.md` §7): Animationszustand je Soldat im Kern (`MilAnim.h`, Phase aus
 der Strecke, Einmalbewegungen aus Zustandswechseln), Figur mit 19 Knochen und 34 berechneten Bewegungen
 (`Scripts/Blender/build_soldier_rig.py`, Einlesen `import_soldier_anims.py`, Katalog `DA_AnimCatalog`), nahe Figuren
@@ -20,7 +30,7 @@ per Skript (`Scripts/generate_sounds.py` – Abweichung: WAV statt MetaSounds), 
 (`create_sound_content.py`), Mischung und Lautstärkeregler im Einstellungsmenü (`UMilAudioSubsystem`, Abschnitt Ton
 wirksam), leise abschaltbare Oberflächentöne, Motoren nach Last mit Gruppenbildung. Tonbudget 0,05 ms je Bild
 (`docs/PERFORMANCE.md`). **Offen:** Hörtest des Benutzers (Entscheidungspunkt: Skript-Töne genügen oder freie
-Aufnahmen), Mech-Lastfall ~11 ms über Budget 10,5 (nicht durch den Ton – Gegenprobe).
+Aufnahmen). Der Mech-Lastfall ueber Budget war Rechnerlast (geklaert 2026-11-15).
 
 **Stand davor (2026-11-14): Kapitel GK Grabenkampf und FU Feuerunterstützung** (`docs/CONCEPT_TRENCHWARFARE.md`,
 Spieltest nach K7): Befunde zu Einbau, Einrücken und Tunnel, Plan FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3,

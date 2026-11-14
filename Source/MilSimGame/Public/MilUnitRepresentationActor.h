@@ -59,6 +59,8 @@ public:
 	// Haltungsfigur nach Haltung wie ohne Animation)
 	void SetSkeletonActive(bool bActive, UStaticMesh* FigureMesh);
 	bool IsSkeletonActive() const { return bSkeleton && bSkeletonActive; }
+	// Muendung der Waffe in der Welt (nur mit aktivem Skelett; Knochen "muzzle")
+	bool GetMuzzleLocation(FVector& OutLocation) const;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")

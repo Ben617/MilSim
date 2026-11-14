@@ -60,3 +60,11 @@ aus der Mündungsenergie (`MilSim::RealData::KineticDamage`), nicht aus einer Qu
 
 `organizations.csv` ist eine **eigene Ableitung**: generische Gliederung mit ersetzten Typen. Stärke und
 Gliederung sind noch generisch (z. B. Absitzstärke, Dreimannbesatzung des T-72 mit Ladeautomat).
+
+## Erweiterung 2026-11-15: weitere Fahrzeuge USA und Russland
+
+M10 Booker, M1151 HMMWV, M142 HIMARS, M1083 MTV, UH-60M; T-90M, Tigr-M, BM-21 Grad, KamAZ-5350, Mi-8AMTSh sowie
+105 mm M35 und M900. **Alle Werte dieser Zeilen stammen aus dem Gedaechtnis (allgemein veroeffentlichte Angaben der
+Hersteller und Wikipedia) und sind nicht einzeln belegt** - in den Zeilen als ungeprueft gekennzeichnet. Vor einer
+Veroeffentlichung je Zeile eine Quelle mit Abrufdatum eintragen. Panzerung und Durchschlag sind wie ueberall
+Schaetzungen (Spielwerte). Werfer, Raketen und Bordwaffen der Lkw, Werfer und Hubschrauber kommen von der Typvorlage.

@@ -19,3 +19,4 @@ DA_Weapon_USA_M136,MilSim.Nation.USA,DA_Weapon_Panzerfaust,M136 AT4,2022,Sekunda
 DA_Weapon_RUS_AK74M,MilSim.Nation.Russia,DA_Weapon_Rifle,AK-74M,2022,allgemein veroeffentlichte Angaben - nicht einzeln belegt,Schaden aus der Muendungsenergie (5.45 x 39 mm),5.45,3.4,900,,,600,30,,,
 DA_Weapon_RUS_PKM,MilSim.Nation.Russia,DA_Weapon_LMG,PKM,2022,allgemein veroeffentlichte Angaben - nicht einzeln belegt,Schaden aus der Muendungsenergie (7.62 x 54 mmR); Durchschlag wie 7.62 x 51,7.62,9.6,825,,8,650,100,,,
 DA_Weapon_RUS_RPG7V2,MilSim.Nation.Russia,DA_Weapon_Panzerfaust,RPG-7V2 (PG-7VR),2022,Sekundaerquellen (Abruf 2026-11-12),Durchschlag Schaetzung Tandemladung (Spielwert),105,,,,600,,,,200,500
+DA_Weapon_USA_M35,MilSim.Nation.USA,DA_Weapon_TankCannon,M35 105 mm,2024,"allgemein veroeffentlichte Angaben (Hersteller/Wikipedia) - aus dem Gedaechtnis, nicht einzeln belegt",Kadenz/Reichweiten von der Vorlage; Werte ungeprueft - vor Veroeffentlichung belegen,105,,1500,,,,,,,

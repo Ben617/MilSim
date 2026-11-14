@@ -81,9 +81,15 @@ wuchs sie auf Zehntausende und kostete quadratisch); alle Töne des Katalogs bei
 **Gegenprobe Simulationsschritt** (Konsole `MilSim.Sound.Enabled 0`, Mech 5 040, Mittel ms): Ton aus 10,88 / 10,96,
 Ton an 11,22 / 10,90 / 10,95 – Unterschied in der Streuung. Fight 5 040 mit Ton: 7,49 / 7,81 / 8,04 ms.
 
-**Hinweis Mech:** Der Lastfall liegt mit ~10,9-11,0 ms **über dem angepassten Budget 10,5 ms** (Budgetmessung
-2026-11-11: 10,05). Das liegt nach der Gegenprobe nicht am Ton, sondern ist mit den Kapiteln seither (FU/GK)
-gekommen oder Streuung - zu untersuchen.
+**Mech über Budget - untersucht 2026-11-14/15, keine Regression:** Tagsüber maß Mech 10,8-11,5 ms (Budget 10,5).
+Vergleich der Berichte `Bench_Mech_5000_*.json`: identische Simulation wie bei der Budgetmessung (27 332 Schüsse,
+1 190 Treffer), aber **alle** Teilsysteme gleichmäßig 8-10 % langsamer (auch unveränderte wie Raster und Bewegung) -
+das Muster eines langsameren Rechners, nicht einer teuren Stelle. Nach einer Pause des Rechners mit **unverändertem
+Code**: Mech **9,12 / 9,20 / 9,20 ms** (p99 14,8-15,0), Fight **6,01 ms**. Der Rechner war also unter Dauerlast
+(Builds, Blender, Editorläufe) gedrosselt. Folgerung: Budgetmessungen nur auf dem ausgeruhten Rechner und mehrfach;
+ein einzelner Wert über dem Budget ist kein Befund. Aufteilung der Fahrzeugwaffen (1,9 ms): Zielsuche 0,84, Schuss
+0,85, Vorlauf 0,2 ms - kein Ausreißer. Einmalige Spitze im Abschnitt Engineering (8 ms in einem Schritt) fällt im
+Mittel nicht ins Gewicht.
 
 ## Kapitel FX Effekte – erste Messung (2026-11-13)
 

@@ -345,3 +345,14 @@ void AMilUnitRepresentationActor::SetSkeletonActive(bool bActive, UStaticMesh* I
 		}
 	}
 }
+
+bool AMilUnitRepresentationActor::GetMuzzleLocation(FVector& OutLocation) const
+{
+	static const FName Muzzle(TEXT("muzzle"));
+	if (!IsSkeletonActive() || IsHidden() || Skeleton->GetBoneIndex(Muzzle) == INDEX_NONE)
+	{
+		return false;
+	}
+	OutLocation = Skeleton->GetBoneLocation(Muzzle);
+	return true;
+}

@@ -1,4 +1,5 @@
 #include "MilFxSubsystem.h"
+#include "MilRepresentationSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
@@ -308,17 +309,24 @@ void UMilFxSubsystem::HandleShots(TConstArrayView<UMilCombatSubsystem::FFxShot> 
 	UMilSurfaceSubsystem* Surfaces = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
 	const UMilWorldSubsystem* WorldSub = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
 	const bool bRelief = WorldSub && WorldSub->HasRelief();
+	const UMilRepresentationSubsystem* Representation = GetWorld()->GetSubsystem<UMilRepresentationSubsystem>();
 	for (const UMilCombatSubsystem::FFxShot& Shot : Shots)
 	{
 		const FMilFxWeapon& Weapon = Catalog->FindWeapon(Shot.WeaponClass);
 		const FVector Dir = (Shot.To - Shot.From).GetSafeNormal();
 		if (Shot.bMuzzle)
 		{
-			Play(Weapon.Muzzle, Shot.From, Dir, Weapon.MuzzleScale);
+			// Kapitel AN: bei nahen Figuren mit Skelett sitzt das Muendungsfeuer an der Waffe
+			FVector From = Shot.From;
+			if (Shot.Shooter.IsValid() && Representation)
+			{
+				Representation->GetMuzzleLocation(Shot.Shooter, From);
+			}
+			Play(Weapon.Muzzle, From, Dir, Weapon.MuzzleScale);
 			const float Speed = static_cast<float>(Shot.Velocity.Size());
 			if (!Weapon.Tracer.IsNone() && Speed > 1.f)
 			{
-				PlayTracer(Weapon.Tracer, Shot.From, Shot.Velocity, static_cast<float>(FVector::Dist(Shot.From, Shot.To)) / Speed);
+				PlayTracer(Weapon.Tracer, From, Shot.Velocity, static_cast<float>(FVector::Dist(From, Shot.To)) / Speed);
 			}
 		}
 		if (!Shot.bImpact || Shot.Hit == EHit::None)

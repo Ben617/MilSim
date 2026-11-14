@@ -157,8 +157,8 @@ bool FMilAnimCatalogTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const FReferenceSkeleton& Ref = Mesh->GetRefSkeleton();
-	TestEqual(TEXT("19 Knochen"), Ref.GetNum(), 19);
-	for (const TCHAR* Bone : { TEXT("root"), TEXT("pelvis"), TEXT("chest"), TEXT("head"), TEXT("weapon"), TEXT("hand_r"), TEXT("foot_l") })
+	TestEqual(TEXT("20 Knochen"), Ref.GetNum(), 20);
+	for (const TCHAR* Bone : { TEXT("root"), TEXT("pelvis"), TEXT("chest"), TEXT("head"), TEXT("weapon"), TEXT("muzzle"), TEXT("hand_r"), TEXT("foot_l") })
 	{
 		TestTrue(FString::Printf(TEXT("Knochen %s"), Bone), Ref.FindBoneIndex(FName(Bone)) != INDEX_NONE);
 	}
@@ -286,6 +286,14 @@ bool FMilAnimIntegrationTest::RunTest(const FString& Parameters)
 			const FVector Root = Actor->GetActorLocation();
 			AddInfo(FString::Printf(TEXT("Kopf relativ %s, Grenzen %s"), *(Head - Root).ToString(), *Skel->Bounds.BoxExtent.ToString()));
 			TestTrue(TEXT("Kopf in Koerperhoehe ueber dem Ursprung"), FVector::Dist2D(Head, Root) < 100.f && Head.Z - Root.Z > 20.f && Head.Z - Root.Z < 200.f);
+			// Muendung der Waffe (Muendungsfeuer): vor der Figur in Waffenhoehe
+			FVector Muzzle;
+			if (TestTrue(TEXT("Muendung der nahen Figur"), Rep->GetMuzzleLocation(State->Probe, Muzzle)))
+			{
+				AddInfo(FString::Printf(TEXT("Muendung relativ %s"), *(Muzzle - Root).ToString()));
+				TestTrue(TEXT("Muendung an der Waffe"), FVector::Dist2D(Muzzle, Root) > 30.f && FVector::Dist2D(Muzzle, Root) < 160.f
+					&& Muzzle.Z - Root.Z > 10.f && Muzzle.Z - Root.Z < 190.f);
+			}
 		}
 		TestEqual(TEXT("Grundbewegung = Zustand"), Anim->GetFrameData().Base,
 			static_cast<const UAnimSequence*>(Catalog->FindSequence(UMilAnimCatalog::StateName(Track->State))));

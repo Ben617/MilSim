@@ -942,6 +942,7 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 			Shot.Velocity = Projectile.Velocity;
 			Shot.WeaponClass = Weapon.WeaponClass;
 			Shot.bImpact = false;	// der Einschlag kommt, wenn das Geschoss ankommt
+			Shot.Shooter = ShooterVehicle.IsValid() ? FMilUnitId() : Projectile.Shooter;
 		}
 		return;
 	}
@@ -957,6 +958,7 @@ void UMilCombatSubsystem::FireRound(const FVector& Muzzle, const FVector& Direct
 		Shot.Velocity = Direction * FMath::Max(Weapon.MuzzleVelocity, 30000.f);
 		Shot.WeaponClass = Weapon.WeaponClass;
 		Shot.Hit = LastFxHit;
+		Shot.Shooter = !ShooterVehicle.IsValid() && Store.GetIdentities().IsValidIndex(ShooterIndex) ? Store.GetIdentities()[ShooterIndex].Id : FMilUnitId();
 	}
 }
 

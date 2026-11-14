@@ -4,7 +4,7 @@ Ausfuehren (Blender 4.2 LTS):
   D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_soldier_rig.py -- [--preview] [--only Name,...]
 
 Ergebnis (Data/Art/Soldiers/):
-  Source/SK_Soldier.fbx                Figur mit Skelett (22 Knochen, starre Teile je Knochen)
+  Source/SK_Soldier.fbx                Figur mit Skelett (20 Knochen, starre Teile je Knochen; muzzle = Muendung)
   Anim/AS_Soldier_<Name>.fbx           je Bewegung ein Skelett mit einer Aufnahme (30 Bilder/s, am Ort)
   Source/SM_Soldier_<Loop>_<k>.fbx     Einzelbilder der Schleifen fuer die mittlere Stufe (8 je Schleife)
   Source/SM_Soldier_Stand/Kneel/Prone  statische Haltungsfiguren aus derselben Figur (ersetzen build_soldiers.py)
@@ -130,7 +130,7 @@ for _s in ("l", "r"):
 # ---------------------------------------------------------------------------------------------------------------
 # Figur aus starren Teilen
 # ---------------------------------------------------------------------------------------------------------------
-BONES = ["root", "pelvis", "spine", "chest", "neck", "head", "weapon",
+BONES = ["root", "pelvis", "spine", "chest", "neck", "head", "weapon", "muzzle",
          "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r",
          "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"]
 
@@ -290,6 +290,7 @@ def bone_table():
         "neck": (J["neck"], J["head"], "chest"),
         "head": (J["head"], J["head_end"], "neck"),
         "weapon": (G0, G0 + D0 * 0.3, "chest"),
+        "muzzle": (G0 + D0 * 0.68, G0 + D0 * 0.74, "weapon"),     # Muendung (Muendungsfeuer im Spiel)
     }
     for s in ("l", "r"):
         t["thigh_" + s] = (J["hip_" + s], J["knee_" + s], "pelvis")
@@ -413,6 +414,7 @@ def solve(p):
         g = g - d * p.kick.x
         d = (d * math.cos(p.kick.y) + u * math.sin(p.kick.y)).normalized()
     T["weapon"] = frame(g, d, u) @ W0.inverted()
+    T["muzzle"] = T["weapon"]
     Rw = T["weapon"].to_3x3().to_4x4()
     for s in ("l", "r"):
         S = T["chest"] @ J["shoulder_" + s]

@@ -1,8 +1,14 @@
 """Kapitel AN (AN-M2): Soldat mit Skelett, Bewegungen und Einzelbildern einlesen, Bewegungskatalog DA_AnimCatalog anlegen.
 
 Vorher: D:/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py
-Danach: import_soldier_models.py (statische Haltungsfiguren SM_Soldier_Stand/Kneel/Prone - stammen jetzt aus derselben
-Figur) - beide Skripte koennen in einem Lauf nacheinander laufen.
+Ausserdem: import_soldier_models.py (statische Haltungsfiguren SM_Soldier_Stand/Kneel/Prone - stammen jetzt aus
+derselben Figur); Reihenfolge und gemeinsamer Lauf sind egal.
+
+MASSSTAB: build_soldier_rig.py gibt Figur und Bewegungen mit FBX_SCALE_ALL aus - die Zahlen stehen in Metern, die
+Einheit in der Datei. Unreal muss deshalb die Einheit der Datei umrechnen (convert_scene_unit=True), fuer Figur UND
+Bewegungen. Die Option wird hier ausdruecklich gesetzt, weil Unreal die zuletzt benutzten FBX-Optionen in der
+Benutzerkonfiguration speichert - ohne die Festlegung hing das Ergebnis vom vorigen Import ab (Figur 2 cm gross bzw.
+Knochen in Metern). Die Groessenpruefung unten bricht bei falschem Massstab ab.
 
 - SK_Soldier (Skeletal Mesh) + Skelett nach /Game/MilSim/Art/Soldiers/Anim
 - AS_Soldier_<Name> (Anim Sequences) je FBX aus Data/Art/Soldiers/Anim
@@ -55,6 +61,13 @@ def task_for(filename, dest, name, options):
     return task
 
 
+def unit_scale(data):
+    """Einheit der Datei umrechnen (FBX_SCALE_ALL) - nicht den gespeicherten Benutzeroptionen ueberlassen."""
+    data.set_editor_property("convert_scene", True)
+    data.set_editor_property("convert_scene_unit", True)
+    data.set_editor_property("import_uniform_scale", 1.0)
+
+
 def import_skeletal():
     options = unreal.FbxImportUI()
     options.set_editor_property("import_mesh", True)
@@ -67,6 +80,7 @@ def import_skeletal():
     data = options.get_editor_property("skeletal_mesh_import_data")
     data.set_editor_property("vertex_color_import_option", unreal.VertexColorImportOption.REPLACE)
     data.set_editor_property("import_morph_targets", False)
+    unit_scale(data)
     run(task_for(SOURCE + "/SK_Soldier.fbx", DEST, "SK_Soldier", options))
     mesh = eal.load_asset(DEST + "/SK_Soldier")
     return mesh
@@ -84,6 +98,7 @@ def import_anim(path, name, skeleton):
     data.set_editor_property("animation_length", unreal.FBXAnimationLengthImportType.FBXALIT_EXPORTED_TIME)
     data.set_editor_property("remove_redundant_keys", False)
     data.set_editor_property("import_bone_tracks", True)
+    unit_scale(data)
     run(task_for(path, DEST, name, options))
     return eal.load_asset("{}/{}".format(DEST, name))
 
@@ -139,6 +154,9 @@ def main():
     bounds = mesh.get_bounds()
     log("SK_Soldier: Hoehe {:.0f} cm, {} Materialplaetze (Knochenzahl prueft MilSim.Game.Anim.Catalog)".format(
         bounds.box_extent.z * 2.0, len(mats)))
+    if not 150.0 < bounds.box_extent.z * 2.0 < 220.0:
+        log("FEHLER: Figur hat die falsche Groesse (Massstab des FBX-Imports) - Abbruch")
+        return
 
     sequences = {}
     for file in sorted(os.listdir(ANIMS)):

@@ -142,12 +142,15 @@ Budget (Vorschlag):
 | **AN-M2** | Blender-Skript mit eigenem Skelett (**19 Knochen** statt der geschätzten ~22: Becken, Bauch, Brust, Hals, Kopf, Waffe, je Seite Ober-/Unterschenkel, Fuß, Ober-/Unterarm, Hand; starre Teile je Knochen) und eigener Zwei-Knochen-IK; **34 Bewegungen** als berechnete Schlüsselbilder (11 Zustände, Schuss/Nachladen/Wurf/Treffer je Haltung, 5× Fallen, 6 Haltungswechsel), Vorschaubilder (`--preview`, Workbench). Einlesen per Skript, Katalog `DA_AnimCatalog` (`UMilAnimCatalog`, Namensschema im Kopf von `MilAnimCatalog.h`). Die statischen Haltungsfiguren `SM_Soldier_Stand/Kneel/Prone` kommen jetzt aus derselben Figur | `Scripts/Blender/build_soldier_rig.py`, `Scripts/Python/import_soldier_anims.py`, `MilAnimCatalog.h` |
 | **AN-M3** | `UMilSoldierAnimInstance` ohne Animations-Blueprint: eigener Proxy (`Evaluate`) tastet die Sequenzen ab, blendet Zustandswechsel 0,2 s über und legt eine Oberkörper-Schicht (Brust aufwärts, Arme, Waffe) mit 0,1 s Ein-/Ausblenden darüber; Anschlag im Gehen über dieselbe Schicht. Skelett-Komponente im Darstellungs-Actor, Fraktionsfarbe wie bisher | `MilSoldierAnimInstance.h/.cpp`, `MilUnitRepresentationActor.*` |
 | **AN-M4** | Mittlere Stufe: 4 Schleifen × 8 gebackene Einzelbilder (Gehen, Laufen, kniend Gehen, Kriechen) als statische Figuren in den vorhandenen Instanzgruppen (Schlüssel Zustand + 4 × Figur, Figur 3..34 = Einzelbild), bis `AnimFrameDistance` (300 m). **D2:** Einzelbilder genügen dem Budget; der AnimToTexture-Vergleich wurde **nicht** gemessen (nicht nötig, zurückgestellt) | `MilRepresentationSubsystem.*` |
-| **AN-M5** | Ereignisse sichtbar: Rückstoß (Oberkörper), Nachladen, Wurf, Treffer, Fallen in drei Richtungen bzw. je Haltung, Haltungswechsel als Ganzkörperbewegung. **Nicht umgesetzt:** Mündungsfeuer am Waffensockel – der Effekt bleibt am Simulationsort der Mündung (Kapitel FX); dafür bräuchte die Figur einen Sockel und das Kampfsystem den Schützen im Effektereignis | `MilAnim.cpp`, `MilSoldierAnimInstance.cpp` |
+| **AN-M5** | Ereignisse sichtbar: Rückstoß (Oberkörper), Nachladen, Wurf, Treffer, Fallen in drei Richtungen bzw. je Haltung, Haltungswechsel als Ganzkörperbewegung. **Mündungsfeuer an der Waffe (nachgezogen 2026-11-15):** Knochen `muzzle` an der Waffe (Skelett jetzt 20 Knochen), das Effektereignis nennt den Schützen (`FFxShot::Shooter`), `UMilFxSubsystem` fragt `UMilRepresentationSubsystem::GetMuzzleLocation` – bei nahen Figuren mit Skelett sitzen Mündungsfeuer und Leuchtspur an der Waffe, sonst wie bisher am Simulationsort | `MilAnim.cpp`, `MilSoldierAnimInstance.cpp` |
 | **AN-M6** | Messung (`docs/PERFORMANCE.md`): 107 Skelette nah kosteten ~15 % Bilder/s (Render-Thread, dynamische Figuren). Daher **Skelett nur bis `AnimSkeletonDistance` 40 m und höchstens `MaxAnimSkeletons` 64**; die übrigen nahen Figuren zeigen die gebackenen Einzelbilder (Komponente `Figure`). Danach −8 bis −9 % (Budget −10 %). Dazu Update-Raten-Optimierung der Engine und feste Grenzen | `MilUnitRepresentationActor.cpp`, Einstellungen |
 
 **Gelernt (Stolperfallen):**
-- Blender → Unreal mit Skelett: Figur und Bewegungen mit `apply_scale_options="FBX_SCALE_ALL"` ausgeben, sonst kommen die
-  Knochen der Bewegungen in **Metern** an (Kopf bei 1,6 cm, Figur unsichtbar). Statische Figuren bleiben bei `FBX_SCALE_NONE`.
+- Blender → Unreal mit Skelett: Figur und Bewegungen mit `apply_scale_options="FBX_SCALE_ALL"` ausgeben **und** beim
+  Einlesen `convert_scene_unit=True` ausdrücklich setzen (Figur und Bewegungen). Unreal speichert die zuletzt benutzten
+  FBX-Optionen in der Benutzerkonfiguration; ohne die Festlegung hing das Ergebnis vom vorigen Import ab (Figur 2 cm groß
+  bzw. Knochen in Metern). `import_soldier_anims.py` prüft die Größe und bricht sonst ab. Statische Figuren bleiben bei
+  `FBX_SCALE_NONE`.
 - Das Skelett-Asset ist ein eigenes Paket und muss ausdrücklich gespeichert werden, sonst finden die Bewegungen es beim
   nächsten Start nicht.
 - Materialplätze eines Skeletal Mesh per Python neu aufbauen (`unreal.SkeletalMaterial(...)`); das Ändern der
@@ -158,5 +161,5 @@ Budget (Vorschlag):
 **Tests:** `MilSim.Core.Anim.State`, `MilSim.Game.Anim.Catalog`, `MilSim.Game.Integration.Anim`; Bilder
 `MilSimPerf.Anim.Shots` über `Scripts/run_gfx.sh` (Saved/Studio/Anim_*.png).
 
-**Offen:** Sichttest des Benutzers; Stufe 2 (Bewegungsaufnahmen, MetaHuman über Retargeting); Mündungsfeuer am Sockel;
+**Offen:** Sichttest des Benutzers; Stufe 2 (Bewegungsaufnahmen, MetaHuman über Retargeting);
 Aufsitzen/Absitzen, Nahkampf, Graben, Tragen (zurückgestellt, §4).

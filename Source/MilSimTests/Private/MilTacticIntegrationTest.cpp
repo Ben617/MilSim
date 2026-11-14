@@ -686,11 +686,12 @@ bool FMilTacticAIDefendTest::RunTest(const FString& Parameters)
 		{
 			return false;
 		}
-		// (3) Unterlegen: Rot sieht den ganzen blauen Zug (28, Feuer halten) -> verteidigen
+		// (3) Unterlegen: Rot sieht den ganzen blauen Zug (28, Feuer halten) -> verzoegern (KA-M7, seit 2026-11-15 mit
+		// DelayTactic in DA_OrgAI_Default: ueberlegener Gegner und Raum im Ruecken) bzw. verteidigen
 		C.Submit(C.Blue, MilSimTags::Command_SetROE, C.PlatoonUnits, FVector::ZeroVector, MilSimTags::ROE_HoldFire);
 		C.Simulation->RunStepsImmediately(220); // Aufklaerung: Rot meldet den ganzen Zug
 		MilTest::SetAIEnabled(true);
-		TestTrue(TEXT("Rot (unterlegen) verteidigt"), SeenRedTactic(C, TEXT("Defend"), 1200));
+		TestTrue(TEXT("Rot (unterlegen) verzoegert bzw. verteidigt"), SeenRedTactic(C, TEXT("Delay"), 1200) || SeenRedTactic(C, TEXT("Defend"), 600));
 		return true;
 	}));
 	Finish();

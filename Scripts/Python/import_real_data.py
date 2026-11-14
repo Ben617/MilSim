@@ -47,7 +47,8 @@ COLUMNS = {
     "soldiers": ["primary_weapon", "secondary_weapon", "magazines", "grenades", "helmet_class", "vest_class",
                  "protection_weight_kg"],
     # Gliederung je Nation: generische Gliederung mit ersetzten Typen ("alt=neu;alt=neu"), auch Unterverbaende
-    "organizations": ["replace", "short_name", "catalog"],
+    # branch (optional): Truppengattung, wenn die generische Vorlage keine hat (sonst kein vollstaendiger Katalogeintrag)
+    "organizations": ["replace", "short_name", "catalog", "branch"],
 }
 
 # Reihenfolge: Bezuege (Waffe -> Fahrzeug/Soldat -> Gliederung) muessen vorher stehen
@@ -418,6 +419,11 @@ def apply_org(asset, row, info):
         asset.set_editor_property("short_name", text(row, "short_name"))
     # Im Kraeftekatalog nur bei Spalte catalog = 1; die Liste der realen Eintraege fuellt update_catalog (E-M6)
     asset.set_editor_property("catalog", (text(row, "catalog") or "0") == "1")
+    if text(row, "branch"):
+        branch = unreal.GameplayTag()
+        branch.import_text('(TagName="{}")'.format(text(row, "branch")))
+        asset.set_editor_property("branch", branch)
+        info.values["Gattung"] = text(row, "branch")
     mapping = {}
     for part in (text(row, "replace") or "").split(";"):
         old, _, new = part.strip().partition("=")

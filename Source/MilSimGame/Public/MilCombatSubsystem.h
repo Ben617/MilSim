@@ -179,6 +179,7 @@ public:
 		EFxHit Hit = EFxHit::None;
 		bool bMuzzle = true;	// Abschuss: Muendungsfeuer und Leuchtspur
 		bool bImpact = true;	// Einschlag am Ende
+		FMilUnitId Shooter;		// Schuetze zu Fuss (Kapitel AN: Muendungsfeuer an der Waffe der Figur); Bordwaffen: ungueltig
 	};
 	DECLARE_MULTICAST_DELEGATE_OneParam(FMilFxShotsEvent, TConstArrayView<FFxShot> /*Shots*/);
 	// Kapitel AN: Handgranate geworfen (Darstellung: Wurfbewegung)

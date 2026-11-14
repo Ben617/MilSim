@@ -573,3 +573,9 @@ void UMilRepresentationSubsystem::HandleUnitConditionChanged(FMilUnitId Id, cons
 		Actor->SetCondition(After);
 	}
 }
+
+bool UMilRepresentationSubsystem::GetMuzzleLocation(FMilUnitId Id, FVector& OutLocation) const
+{
+	const AMilUnitRepresentationActor* Actor = FindRepresentation(Id);
+	return Actor && Actor->GetMuzzleLocation(OutLocation);
+}

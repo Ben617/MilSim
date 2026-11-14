@@ -36,6 +36,8 @@ public:
 	// Kapitel AN: Animationszustand einer Einheit (nur nah und mittel gepflegt) - Tests/Debug
 	const MilSim::Anim::FTrack* FindAnimTrack(FMilUnitId Id) const;
 	bool HasAnimation() const { return AnimCatalog != nullptr; }
+	// Muendung der Waffe einer nahen Figur mit Skelett (sonst false - dann gilt der Ort aus der Simulation)
+	bool GetMuzzleLocation(FMilUnitId Id, FVector& OutLocation) const;
 	int32 NumAnimFrameMeshes() const { return LoopFrames.Num(); }
 
 	// Actor einer Einheit, nur wenn sie gerade in der Stufe "Actor" ist
