@@ -1745,6 +1745,7 @@ bool UMilCombatSubsystem::ThrowGrenade(int32 ThrowerIndex, const FVector& Target
 	Stats.FindOrAdd(Faction).GrenadesThrown++;
 	PerceptionSubsystem->NotifyShot(ThrowerIndex);
 	UE_LOG(LogMilSim, Log, TEXT("%s wirft Handgranate (%.0f m, noch %d)"), *Grenade.Thrower.ToString(), Distance / 100.f, Combat.Grenades);
+	OnGrenadeThrown.Broadcast(Grenade.Thrower);
 	return true;
 }
 

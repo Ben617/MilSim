@@ -14,6 +14,7 @@ Die Werte der realen Modelle (Block E) sind Spielwerte aus oeffentlichen Angaben
 
 | Inhalt | Pfad | Quelle | Lizenz | Urheber | Nennung |
 |---|---|---|---|---|---|
+| Soldatenfigur mit Skelett, 34 Bewegungen und 32 Einzelbilder (berechnete Schluesselbilder) | Data/Art/Soldiers | eigene Erzeugung: Scripts/Blender/build_soldier_rig.py (Blender 4.2) | Projektlizenz (eigenes Werk) | MilSim-Projekt | nein |
 | Platzhaltertoene (13 WAV: Schuesse, Einschlag, Explosionen, Abschuss, Gefechtslaerm, Motoren, Rotor, Strahl, Klick) | Data/Audio/Placeholder | eigene Erzeugung: Scripts/generate_sounds.py | Projektlizenz (eigenes Werk) | MilSim-Projekt | nein |
 | Schrift Roboto (Oberflaeche) | Engine/Content/Slate/Fonts | mit der Unreal Engine geliefert | Apache License 2.0 | Google | ja |
 | Fahrzeugmodell GTK Boxer (gattungstypisch, frei gestaltet) | Data/Art/Vehicles/Source/DA_Vehicle_DEU_Boxer.fbx | eigene Erzeugung: Scripts/Blender/build_boxer.py (Blender 4.2) | Projektlizenz (eigenes Werk) | MilSim-Projekt | nein |

@@ -5,12 +5,15 @@
 #include "MilIds.h"
 #include "MilRepresentationLOD.h"
 #include "GameplayTagContainer.h"
+#include "MilAnim.h"
 #include "MilRepresentationSubsystem.generated.h"
 
 class AMilUnitRepresentationActor;
 class UInstancedStaticMeshComponent;
 class UMilUnitSubsystem;
 class UStaticMesh;
+class UMilAnimCatalog;
+class UAnimSequence;
 
 // Verbindet Simulation und Darstellung, einmal pro Frame, interpoliert zwischen den letzten beiden Simulationsschritten.
 // Darstellungs-LOD (P3-M3): je Einheit eine Stufe nach Abstand zur naechsten Kamera (Core: MilRepresentationLOD) -
@@ -27,7 +30,13 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 	// Alpha = Anteil zwischen vorherigem und aktuellem Simulationsschritt (0..1)
-	void UpdateRepresentations(float Alpha);
+	// AnimDeltaSeconds: Spielzeit seit dem letzten Aufruf fuer die Bewegungen (Kapitel AN; 0 = Bewegungen stehen)
+	void UpdateRepresentations(float Alpha, float AnimDeltaSeconds = 0.f);
+
+	// Kapitel AN: Animationszustand einer Einheit (nur nah und mittel gepflegt) - Tests/Debug
+	const MilSim::Anim::FTrack* FindAnimTrack(FMilUnitId Id) const;
+	bool HasAnimation() const { return AnimCatalog != nullptr; }
+	int32 NumAnimFrameMeshes() const { return LoopFrames.Num(); }
 
 	// Actor einer Einheit, nur wenn sie gerade in der Stufe "Actor" ist
 	AMilUnitRepresentationActor* FindRepresentation(FMilUnitId Id) const;
@@ -39,6 +48,9 @@ public:
 		int32 Instances = 0;
 		int32 Hidden = 0;
 		int32 PooledActors = 0;
+		int32 Animated = 0;		// Kapitel AN: Einheiten mit Animationszustand (nah und mittel)
+		int32 FrameInstances = 0;	// Instanzen mit Einzelbild einer Schleife
+		int32 Skeletons = 0;		// AN-M6: nahe Figuren mit Skelett
 	};
 	const FStats& GetStats() const { return Stats; }
 
@@ -57,6 +69,7 @@ private:
 	{
 		EMilRepresentationLevel Level = EMilRepresentationLevel::Hidden;
 		TWeakObjectPtr<AMilUnitRepresentationActor> Actor;
+		MilSim::Anim::FTrack Anim;
 	};
 
 	void HandleUnitRemoved(FMilUnitId Id);
@@ -104,4 +117,17 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> FigureMeshes[3];
 	bool bFigures = false;
+
+	// Kapitel AN: Bewegungskatalog, festgehaltene Sequenzen, Einzelbilder je Schleife (Walk, Run, KneelWalk, Crawl x 8)
+	UPROPERTY(Transient)
+	TObjectPtr<const UMilAnimCatalog> AnimCatalog;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> HeldSequences;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMesh>> LoopFrames;
+	static constexpr int32 FramesPerLoop = 8;
+	TSet<FMilUnitId> PendingThrows;
+	FDelegateHandle ThrowHandle;
+	MilSim::Anim::FSample MakeAnimSample(int32 Index, float StepSeconds) const;
+	UStaticMesh* MeshForFigure(uint8 Figure) const;
 };

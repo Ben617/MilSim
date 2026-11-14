@@ -1,5 +1,9 @@
 #include "MilUnitRepresentationActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "MilAnimCatalog.h"
+#include "MilSoldierAnimInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -36,6 +40,18 @@ AMilUnitRepresentationActor::AMilUnitRepresentationActor()
 	Figure->SetCanEverAffectNavigation(false);
 	Figure->SetGenerateOverlapEvents(false);
 	Figure->SetVisibility(false);
+
+	// Kapitel AN: Figur mit Skelett; Pose nur berechnen, wenn sie gezeichnet wird
+	Skeleton = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Skeleton"));
+	Skeleton->SetupAttachment(Root);
+	Skeleton->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Skeleton->SetCanEverAffectNavigation(false);
+	Skeleton->SetGenerateOverlapEvents(false);
+	Skeleton->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	// AN-M6: kleine Figuren seltener rechnen (Engine-Update-Raten-Optimierung), feste Grenzen statt Grenzen je Bild
+	Skeleton->bEnableUpdateRateOptimizations = true;
+	Skeleton->bComponentUseFixedSkelBounds = true;
+	Skeleton->SetVisibility(false);
 
 	// Nur Abfragen (Klick-Trace ueber Visibility), keine Physik, kein Einfluss auf Navigation
 	Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -74,6 +90,29 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 				FigureMaterial = Figure->CreateDynamicMaterialInstance(0);
 			}
 
+			// Kapitel AN: Figur mit Skelett, wenn der Bewegungskatalog eine liefert (sonst bleibt die statische Figur)
+			const UMilAnimCatalog* Anim = bFigures ? GetDefault<UMilSimSettings>()->AnimCatalog.LoadSynchronous() : nullptr;
+			USkeletalMesh* SkeletalMesh = Anim ? Anim->Mesh.LoadSynchronous() : nullptr;
+			if (SkeletalMesh)
+			{
+				if (!bSkeleton)
+				{
+					Skeleton->SetSkeletalMesh(SkeletalMesh);
+					Skeleton->SetAnimInstanceClass(UMilSoldierAnimInstance::StaticClass());
+					SkeletonMaterial = Skeleton->CreateDynamicMaterialInstance(0);
+					bSkeleton = true;
+				}
+				Skeleton->SetVisibility(true);
+				Skeleton->SetComponentTickEnabled(true);
+				Figure->SetVisibility(false);
+				bSkeletonActive = true;
+				FrameMesh = nullptr;
+				if (UMilSoldierAnimInstance* Instance = GetSoldierAnim())
+				{
+					Instance->ResetBlend();
+				}
+			}
+
 			// GR-M3: Silhouette aus mehreren Grundkoerpern, wenn der Satz Teile fuehrt.
 			// Der Zylinder in Body bleibt dann als KOLLISIONSKOERPER bestehen und wird nur
 			// unsichtbar - so bleiben Auswahl und Klick-Trace genau wie vor GR-M3.
@@ -105,6 +144,10 @@ void AMilUnitRepresentationActor::InitializeRepresentation(FMilUnitId InUnitId, 
 	if (FigureMaterial)
 	{
 		FigureMaterial->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	if (SkeletonMaterial)
+	{
+		SkeletonMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 
 #if WITH_EDITOR
@@ -156,6 +199,10 @@ void AMilUnitRepresentationActor::SetCondition(const FGameplayTag& Condition)
 	if (FigureMaterial)
 	{
 		FigureMaterial->SetVectorParameterValue(TEXT("Color"), ConditionColor(Condition));
+	}
+	if (SkeletonMaterial)
+	{
+		SkeletonMaterial->SetVectorParameterValue(TEXT("Color"), ConditionColor(Condition));
 	}
 	const bool bDown = Condition == MilSimTags::Condition_Incapacitated || Condition == MilSimTags::Condition_Dead;
 	if (bDown)
@@ -216,7 +263,7 @@ void AMilUnitRepresentationActor::UpdateBodyShape(float Height, bool bLying)
 	}
 
 	// FM-6: Figur der Haltung (die Hoehe der Haltung waehlt kniend; der Zylinder darunter bleibt Klickkoerper)
-	if (bFigures)
+	if (bFigures && (!bSkeleton || !bSkeletonActive) && !FrameMesh)
 	{
 		const uint8 Class = bLying ? 2 : Height < BodyHeight * 0.8f ? 1 : 0;
 		if (FigureMeshes[Class] && Figure->GetStaticMesh() != FigureMeshes[Class])
@@ -238,5 +285,63 @@ void AMilUnitRepresentationActor::UpdateBodyShape(float Height, bool bLying)
 	{
 		Body->SetRelativeRotation(FRotator::ZeroRotator);
 		Body->SetRelativeLocation(FVector(0.f, 0.f, Height * 0.5f));
+	}
+}
+
+UMilSoldierAnimInstance* AMilUnitRepresentationActor::GetSoldierAnim() const
+{
+	return bSkeleton ? Cast<UMilSoldierAnimInstance>(Skeleton->GetAnimInstance()) : nullptr;
+}
+
+void AMilUnitRepresentationActor::DriveAnimation(const MilSim::Anim::FTrack& Track, float DeltaSeconds, const UMilAnimCatalog& Catalog,
+	const FMilAnimParams& Params)
+{
+	if (UMilSoldierAnimInstance* Instance = GetSoldierAnim())
+	{
+		Instance->Drive(Track, DeltaSeconds, Catalog, Params);
+	}
+}
+
+void AMilUnitRepresentationActor::SetSkeletonActive(bool bActive, UStaticMesh* InFrameMesh)
+{
+	if (!bSkeleton)
+	{
+		return;
+	}
+	if (bActive != bSkeletonActive)
+	{
+		bSkeletonActive = bActive;
+		Skeleton->SetVisibility(bActive);
+		Skeleton->SetComponentTickEnabled(bActive);
+		Figure->SetVisibility(!bActive);
+		if (bActive)
+		{
+			if (UMilSoldierAnimInstance* Instance = GetSoldierAnim())
+			{
+				Instance->ResetBlend();
+			}
+		}
+		else if (!FigureMaterial)
+		{
+			FigureMaterial = Figure->CreateDynamicMaterialInstance(0);
+			if (FigureMaterial)
+			{
+				FigureMaterial->SetVectorParameterValue(TEXT("Color"), ConditionColor(ShownCondition));
+			}
+		}
+	}
+	if (!bActive)
+	{
+		FrameMesh = InFrameMesh;
+		UStaticMesh* Mesh = InFrameMesh;
+		if (!Mesh)
+		{
+			const bool bDown = ShownCondition == MilSimTags::Condition_Incapacitated || ShownCondition == MilSimTags::Condition_Dead;
+			Mesh = FigureMeshes[FigureClass(ShownPosture, bDown)];
+		}
+		if (Mesh && Figure->GetStaticMesh() != Mesh)
+		{
+			Figure->SetStaticMesh(Mesh);
+		}
 	}
 }

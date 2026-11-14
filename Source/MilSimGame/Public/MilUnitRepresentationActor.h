@@ -7,6 +7,11 @@
 #include "MilUnitRepresentationActor.generated.h"
 
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
+class UMilSoldierAnimInstance;
+class UMilAnimCatalog;
+struct FMilAnimParams;
+namespace MilSim::Anim { struct FTrack; }
 class UMaterialInstanceDynamic;
 class UMilPlaceholderBodyComponent;
 class UMilVisualSubsystem;
@@ -45,6 +50,16 @@ public:
 	bool UsesFigure() const { return bFigures; }
 	UStaticMeshComponent* GetFigure() const { return Figure; }
 
+	// Kapitel AN: Figur mit Skelett und Bewegungen (aus dem Bewegungskatalog); sonst die statische Figur
+	bool UsesSkeleton() const { return bSkeleton; }
+	USkeletalMeshComponent* GetSkeleton() const { return Skeleton; }
+	UMilSoldierAnimInstance* GetSoldierAnim() const;
+	void DriveAnimation(const MilSim::Anim::FTrack& Track, float DeltaSeconds, const UMilAnimCatalog& Catalog, const FMilAnimParams& Params);
+	// AN-M6: Skelett nur ganz nah; sonst zeigt die Figur ein gebackenes Einzelbild bzw. die Haltungsfigur (Mesh = nullptr:
+	// Haltungsfigur nach Haltung wie ohne Animation)
+	void SetSkeletonActive(bool bActive, UStaticMesh* FigureMesh);
+	bool IsSkeletonActive() const { return bSkeleton && bSkeletonActive; }
+
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "MilSim")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -72,6 +87,15 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> FigureMeshes[3];
 	bool bFigures = false;
+
+	// Kapitel AN: Figur mit Skelett (unsichtbar, bis der Bewegungskatalog eine Figur liefert)
+	UPROPERTY(VisibleAnywhere, Category = "MilSim")
+	TObjectPtr<USkeletalMeshComponent> Skeleton;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> SkeletonMaterial;
+	bool bSkeleton = false;
+	bool bSkeletonActive = true;
+	TObjectPtr<UStaticMesh> FrameMesh;
 	FLinearColor ConditionColor(const FGameplayTag& Condition) const;
 
 	FLinearColor BaseColor = FLinearColor::White;

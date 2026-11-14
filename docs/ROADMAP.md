@@ -177,6 +177,8 @@ vollstaendig speichern, KI nutzt Graeben (besetzen, stuermen, abriegeln), Fahrze
 - Oberflaeche im Gefecht nochmals anpassen
 Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**. GK und TO sind abgeschlossen (TO: Tag `audio`, 2026-11-14) - als Naechstes die Oberflaeche.
 
+**Vorgezogen (Benutzer 2026-11-14): Kapitel AN Soldaten-Animation** vor die Oberflaeche - Konzept `docs/CONCEPT_ANIMATION.md` (AN-M1 bis AN-M6) - **abgeschlossen 2026-11-14, Tag `animation`**. Als Naechstes die Oberflaeche.
+
 ## Phase 7 – Große Sandbox
 
 **Ziel:** große zusammenhängende Karte mit Land, Küste und Meer; kombinierte Kräfte; Sandbox-Konfiguration; Speichern/Laden.

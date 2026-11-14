@@ -18,6 +18,7 @@
 #include "MilVehicleLook.h"
 #include "MilTownPlan.h"
 #include "MilSound.h"
+#include "MilAnim.h"
 #include "MilSimSettings.generated.h"
 
 class UMilEchelonDefinition;
@@ -490,6 +491,25 @@ public:
 	// Tonkatalog (Austauschpunkt); leer = still, die Auswahl laeuft trotzdem
 	UPROPERTY(Config, EditAnywhere, Category = "Sound")
 	TSoftObjectPtr<class UMilSoundCatalog> SoundCatalog;
+
+	// Kapitel AN (Soldaten-Animation): Schwellen, Strecke je Schleife, Dauer der Einmalbewegungen
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers")
+	FMilAnimParams Anim;
+
+	// Bewegungskatalog (Austauschpunkt): Figur mit Skelett, Bewegungen, Einzelbilder; leer = statische Figuren wie bisher
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers")
+	TSoftObjectPtr<class UMilAnimCatalog> AnimCatalog;
+
+	// mittlere Stufe: bis zu diesem Abstand zeigen Instanzen in Bewegung Einzelbilder der Schleife (0 = aus)
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers", meta = (ClampMin = "0", Units = "Centimeters"))
+	float AnimFrameDistance = 30000.f;
+
+	// AN-M6: Figuren mit Skelett nur bis zu diesem Abstand und hoechstens so viele (dynamische Skelette kosten den
+	// Render-Thread je Figur); weitere nahe Figuren zeigen die gebackenen Einzelbilder
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers", meta = (ClampMin = "0", Units = "Centimeters"))
+	float AnimSkeletonDistance = 4000.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Graphics|Soldiers", meta = (ClampMin = "0"))
+	int32 MaxAnimSkeletons = 64;
 
 	// Belastungstest: genau zwei Fraktionen (Seite West, Seite Ost)
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark", meta = (Categories = "MilSim.Faction"))

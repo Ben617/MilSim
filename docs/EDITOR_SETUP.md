@@ -315,3 +315,22 @@ Konsole: `MilSim.Sound.Enabled 0` schaltet den Ton ganz ab (Gegenprobe in Lastf�
 
 **Hörtest (offen):** Gefecht starten, nah heranzoomen und weit herauszoomen – nahe Schüsse einzeln, fernes Feuer
 als Rauschen aus der Richtung, Explosionen kommen verzögert, Fahrzeuge brummen nach Fahrt, Oberflächenklick leise.
+
+## Soldaten-Animation (Kapitel AN, 2026-11-14)
+
+Alles per Skript:
+
+1. Figur, Bewegungen und Einzelbilder erzeugen (Blender 4.2):
+   `D:/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py`
+   (Vorschau ohne Ausgabe: `-- --preview [--only=Walk,Run]` -> `Saved/Blender/Rig/*.png`)
+2. Editor schließen, dann erst `import_soldier_models.py` (statische Haltungsfiguren), dann `import_soldier_anims.py`
+   (Commandlet wie beim Ton, `-ddc=InstalledNoZenLocalFallback`). Legt `/Game/MilSim/Art/Soldiers/Anim/SK_Soldier`
+   (+ Skelett), 34 `AS_Soldier_*`, 32 Einzelbilder unter `/Game/MilSim/Art/Soldiers/Frames` und `DA_AnimCatalog` an.
+3. Katalog in `Config/DefaultGame.ini` (`AnimCatalog=`). Leer = statische Figuren wie vorher.
+
+Regler (Projekteinstellungen, Graphics|Soldiers): `Anim` (Schwellen, Strecke je Schleife, Dauern), `AnimFrameDistance`
+(Einzelbilder bis 300 m), `AnimSkeletonDistance` (Skelett bis 40 m), `MaxAnimSkeletons` (64).
+
+**Sichttest (offen):** Gefecht starten, ganz nah heranzoomen (unter 40 m): Soldaten gehen, laufen, knien, liegen,
+kriechen, gehen in Anschlag, schießen mit Rückstoß, laden nach, werfen, zucken bei Treffern, fallen; weiter weg
+wechseln bewegte Figuren die Einzelbilder. Bilder ohne Spiel: `sh Scripts/run_gfx.sh "MilSimPerf.Anim.Shots"`.

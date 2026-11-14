@@ -5,14 +5,22 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-14): Block TO Ton abgeschlossen** (Stufe 1, Tag `audio`, `docs/CONCEPT_CONTENT.md` §6.5):
+**Neuester Stand (2026-11-14): Kapitel AN Soldaten-Animation abgeschlossen** (vom Benutzer vor die Oberfläche
+gezogen, Tag `animation`, `docs/CONCEPT_ANIMATION.md` §7): Animationszustand je Soldat im Kern (`MilAnim.h`, Phase aus
+der Strecke, Einmalbewegungen aus Zustandswechseln), Figur mit 19 Knochen und 34 berechneten Bewegungen
+(`Scripts/Blender/build_soldier_rig.py`, Einlesen `import_soldier_anims.py`, Katalog `DA_AnimCatalog`), nahe Figuren
+mit Skelett über `UMilSoldierAnimInstance` (ohne Animations-Blueprint, Oberkörper-Schicht), mittlere Stufe mit
+gebackenen Einzelbildern, Skelett nur bis 40 m / 64 Figuren (Budget, `docs/PERFORMANCE.md`). Bilder
+`MilSimPerf.Anim.Shots`. **Offen:** Sichttest des Benutzers, Mündungsfeuer am Waffensockel, Stufe 2 (Aufnahmen).
+**Als Nächstes: Oberfläche (Karteneditor-Menü, Oberfläche im Gefecht).**
+
+**Stand davor (2026-11-14): Block TO Ton abgeschlossen** (Stufe 1, Tag `audio`, `docs/CONCEPT_CONTENT.md` §6.5):
 Auswahl mit Stimmenbudget, Schalllaufzeit und Gefechtslärm-Bett (`MilSound.h`, `UMilSoundSubsystem`), Platzhaltertöne
 per Skript (`Scripts/generate_sounds.py` – Abweichung: WAV statt MetaSounds), Katalog `DA_SoundCatalog`
 (`create_sound_content.py`), Mischung und Lautstärkeregler im Einstellungsmenü (`UMilAudioSubsystem`, Abschnitt Ton
 wirksam), leise abschaltbare Oberflächentöne, Motoren nach Last mit Gruppenbildung. Tonbudget 0,05 ms je Bild
 (`docs/PERFORMANCE.md`). **Offen:** Hörtest des Benutzers (Entscheidungspunkt: Skript-Töne genügen oder freie
-Aufnahmen), Mech-Lastfall ~11 ms über Budget 10,5 (nicht durch den Ton – Gegenprobe). **Als Nächstes: Oberfläche
-(Karteneditor-Menü, Oberfläche im Gefecht).**
+Aufnahmen), Mech-Lastfall ~11 ms über Budget 10,5 (nicht durch den Ton – Gegenprobe).
 
 **Stand davor (2026-11-14): Kapitel GK Grabenkampf und FU Feuerunterstützung** (`docs/CONCEPT_TRENCHWARFARE.md`,
 Spieltest nach K7): Befunde zu Einbau, Einrücken und Tunnel, Plan FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3,

@@ -16,9 +16,22 @@
 #include "MilGameplayTags.h"
 #include "MilWeaponCycle.h"
 #include "MilVisualSubsystem.h"
+#include "MilAnimCatalog.h"
+#include "MilCombatSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "Animation/AnimSequence.h"
 
 namespace
 {
+	// Kapitel AN: Index des Einzelbilds (Schleife x 8 + Bild) fuer einen Zustand in Bewegung, sonst INDEX_NONE
+	int32 AnLoopFrameIndex(const MilSim::Anim::FTrack& Track, int32 FramesPerLoop)
+	{
+		const EMilAnimState State = Track.State;
+		const int32 Loop = State == EMilAnimState::Walk ? 0 : State == EMilAnimState::Run ? 1 : State == EMilAnimState::KneelWalk ? 2
+			: State == EMilAnimState::Crawl ? 3 : INDEX_NONE;
+		return Loop == INDEX_NONE ? INDEX_NONE : Loop * FramesPerLoop + MilSim::Anim::FrameOf(Track.Phase, FramesPerLoop);
+	}
+
 	uint8 ConditionClassOf(const FGameplayTag& Condition)
 	{
 		return Condition == MilSimTags::Condition_Dead ? 2 : Condition == MilSimTags::Condition_Incapacitated ? 1 : 0;
@@ -72,6 +85,39 @@ void UMilRepresentationSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 	{
 		InstanceMesh = FigureMeshes[0];
 	}
+	// Kapitel AN: Bewegungskatalog - alle Sequenzen und Einzelbilder beim Start laden und festhalten
+	AnimCatalog = bFigures ? Settings->AnimCatalog.LoadSynchronous() : nullptr;
+	if (AnimCatalog)
+	{
+		for (const TPair<FName, TSoftObjectPtr<UAnimSequence>>& Pair : AnimCatalog->Sequences)
+		{
+			if (UAnimSequence* Sequence = Pair.Value.LoadSynchronous())
+			{
+				HeldSequences.Add(Sequence);
+			}
+		}
+		static const FName Loops[] = { TEXT("Walk"), TEXT("Run"), TEXT("KneelWalk"), TEXT("Crawl") };
+		bool bComplete = true;
+		for (const FName& Loop : Loops)
+		{
+			const FMilAnimFrames* Frames = AnimCatalog->Frames.Find(Loop);
+			for (int32 k = 0; k < FramesPerLoop; ++k)
+			{
+				UStaticMesh* Mesh = Frames && Frames->Frames.IsValidIndex(k) ? Frames->Frames[k].LoadSynchronous() : nullptr;
+				bComplete &= Mesh != nullptr;
+				LoopFrames.Add(Mesh);
+			}
+		}
+		if (!bComplete)
+		{
+			LoopFrames.Reset();	// unvollstaendig: mittlere Stufe ohne Einzelbilder
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Darstellung: Bewegungskatalog mit %d Bewegungen, %d Einzelbildern."), HeldSequences.Num(), LoopFrames.Num());
+	}
+	if (UMilCombatSubsystem* Combat = Collection.InitializeDependency<UMilCombatSubsystem>())
+	{
+		ThrowHandle = Combat->OnGrenadeThrown.AddWeakLambda(this, [this](FMilUnitId Thrower) { PendingThrows.Add(Thrower); });
+	}
 	UE_LOG(LogMilSim, Log, TEXT("Darstellung: %s, Actors bis %.0f m (max. %d), Instanzen bis %.0f m."),
 		*RepresentationClass->GetName(), LODParams.ActorDistance / 100.f, LODParams.MaxActors, LODParams.HiddenDistance / 100.f);
 }
@@ -82,6 +128,10 @@ void UMilRepresentationSubsystem::Deinitialize()
 	{
 		UnitSubsystem->OnUnitRemoved.RemoveAll(this);
 		UnitSubsystem->OnUnitConditionChanged.RemoveAll(this);
+	}
+	if (UMilCombatSubsystem* Combat = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr)
+	{
+		Combat->OnGrenadeThrown.Remove(ThrowHandle);
 	}
 	Visuals.Reset();
 	ActorPool.Reset();
@@ -141,7 +191,48 @@ FTransform UMilRepresentationSubsystem::ComputeBodyTransform(int32 Index, float 
 	return Body * FTransform(FRotator(0.f, Yaw, 0.f), Location);
 }
 
-void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
+MilSim::Anim::FSample UMilRepresentationSubsystem::MakeAnimSample(int32 Index, float StepSeconds) const
+{
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	auto PoseOf = [](const FGameplayTag& Posture)
+	{
+		return Posture == MilSimTags::Posture_Prone ? EMilAnimPose::Prone : Posture == MilSimTags::Posture_Kneeling ? EMilAnimPose::Kneel : EMilAnimPose::Stand;
+	};
+	MilSim::Anim::FSample Sample;
+	const FMilUnitPosture& Posture = Store.GetPostures()[Index];
+	Sample.Pose = PoseOf(Posture.Current);
+	Sample.TargetPose = Posture.IsTransitioning() && Posture.Target.IsValid() ? PoseOf(Posture.Target) : Sample.Pose;
+	const FVector Delta = Store.GetTransforms()[Index].Location - Store.GetPreviousTransforms()[Index].Location;
+	Sample.Speed = StepSeconds > 0.f ? static_cast<float>(Delta.Size2D()) / StepSeconds : 0.f;
+	const FMilUnitCombat& Combat = Store.GetCombat()[Index];
+	Sample.bAiming = Combat.Target.IsValid() || Combat.OrderedTarget.IsValid() || Combat.TargetVehicle.IsValid() || Combat.FireMode != EMilFireMode::Normal;
+	const FMilUnitWeaponState& Weapon = Store.GetWeaponStates()[Index];
+	Sample.bReloading = Weapon.IsReloading();
+	Sample.Rounds = Weapon.RoundsLoaded();
+	const FMilUnitHealth& Health = Store.GetHealth()[Index];
+	Sample.Health = Health.Health;
+	Sample.bDead = Health.Condition == MilSimTags::Condition_Dead;
+	Sample.bDown = !Sample.bDead && !MilSim::Health::CanAct(Health);
+	Sample.bThrow = PendingThrows.Contains(Store.GetIdentities()[Index].Id);
+	return Sample;
+}
+
+UStaticMesh* UMilRepresentationSubsystem::MeshForFigure(uint8 Figure) const
+{
+	if (Figure < 3)
+	{
+		return FigureMeshes[Figure].Get();
+	}
+	return LoopFrames.IsValidIndex(Figure - 3) ? LoopFrames[Figure - 3].Get() : FigureMeshes[0].Get();
+}
+
+const MilSim::Anim::FTrack* UMilRepresentationSubsystem::FindAnimTrack(FMilUnitId Id) const
+{
+	const FUnitVisual* Visual = Visuals.Find(Id);
+	return Visual && Visual->Anim.bInitialized ? &Visual->Anim : nullptr;
+}
+
+void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha, float AnimDeltaSeconds)
 {
 	if (!UnitSubsystem)
 	{
@@ -190,6 +281,34 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		Visual.Level = LevelScratch[i];
 	}
 
+	// Kapitel AN: Animationszustand nah und mittel fortschreiben (nur in Spielzeit; Pause haelt ihn an)
+	const FMilAnimParams& AnimParams = GetDefault<UMilSimSettings>()->Anim;
+	const float FrameDistance = GetDefault<UMilSimSettings>()->AnimFrameDistance;
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	const float StepSeconds = Simulation ? Simulation->GetClock().GetStepSeconds() : 0.05f;
+	int32 Animated = 0;
+	if (AnimCatalog)
+	{
+		for (int32 i = 0; i < Num; ++i)
+		{
+			FUnitVisual& Visual = Visuals.FindChecked(Identities[i].Id);
+			const bool bTracked = Visual.Level == EMilRepresentationLevel::Actor
+				|| (Visual.Level == EMilRepresentationLevel::Instanced && LoopFrames.Num() > 0 && DistanceScratch[i] < FrameDistance);
+			if (!bTracked)
+			{
+				Visual.Anim.bInitialized = false;	// beim Wiedereintritt keine Ereignisse aus der Zwischenzeit
+				continue;
+			}
+			++Animated;
+			if (AnimDeltaSeconds > 0.f || !Visual.Anim.bInitialized)
+			{
+				const MilSim::Anim::FSample Sample = MakeAnimSample(i, StepSeconds);
+				MilSim::Anim::Update(Visual.Anim, Sample, AnimDeltaSeconds, Sample.Speed * AnimDeltaSeconds, Identities[i].Id.Value, AnimParams);
+			}
+		}
+	}
+	PendingThrows.Reset();
+
 	// 3) Actors aktualisieren, Instanzen sammeln
 	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 	for (TPair<TPair<FGameplayTag, uint8>, FInstanceGroup>& Pair : InstanceGroups)
@@ -197,6 +316,10 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		Pair.Value.Transforms.Reset();
 	}
 	Stats = FStats();
+	Stats.Animated = Animated;
+	const float SkeletonDistance = GetDefault<UMilSimSettings>()->AnimSkeletonDistance;
+	const int32 MaxSkeletons = GetDefault<UMilSimSettings>()->MaxAnimSkeletons;
+	int32 Skeletons = 0;
 	for (int32 i = 0; i < Num; ++i)
 	{
 		FUnitVisual& Visual = Visuals.FindChecked(Identities[i].Id);
@@ -219,6 +342,23 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 				NewLocation.Z -= Engineering->GetFloorDropOfUnit(i, NewLocation);	// FW-M2: im Graben auf der Sohle
 			}
 			const FRotator NewRotation(0.f, Previous[i].Yaw + FMath::FindDeltaAngleDegrees(Previous[i].Yaw, Transforms[i].Yaw) * T, 0.f);
+			if (AnimCatalog && Actor->UsesSkeleton() && Visual.Anim.bInitialized)
+			{
+				// AN-M6: Skelett nur ganz nah (Abstand, Hoechstzahl); sonst gebackenes Einzelbild bzw. Haltungsfigur
+				const bool bSkeletonNear = DistanceScratch[i] <= SkeletonDistance && Skeletons < MaxSkeletons;
+				UStaticMesh* FrameMesh = nullptr;
+				if (!bSkeletonNear)
+				{
+					const int32 Frame = AnLoopFrameIndex(Visual.Anim, FramesPerLoop);
+					FrameMesh = LoopFrames.IsValidIndex(Frame) ? LoopFrames[Frame].Get() : nullptr;
+				}
+				Actor->SetSkeletonActive(bSkeletonNear, FrameMesh);
+				if (bSkeletonNear)
+				{
+					++Skeletons;
+					Actor->DriveAnimation(Visual.Anim, AnimDeltaSeconds, *AnimCatalog, AnimParams);
+				}
+			}
 			if (!Actor->GetActorLocation().Equals(NewLocation, 0.1f) || !Actor->GetActorRotation().Equals(NewRotation, 0.1f))
 			{
 				Actor->SetActorLocationAndRotation(NewLocation, NewRotation);
@@ -237,7 +377,18 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 			uint8 Code = ConditionClassOf(Store.GetHealth()[i].Condition);
 			if (bFigures)
 			{
-				Code += 4 * AMilUnitRepresentationActor::FigureClass(Store.GetPostures()[i].Current, !MilSim::Health::CanAct(Store.GetHealth()[i]));
+				uint8 Figure = AMilUnitRepresentationActor::FigureClass(Store.GetPostures()[i].Current, !MilSim::Health::CanAct(Store.GetHealth()[i]));
+				// Kapitel AN: in Bewegung das Einzelbild der Schleife (mittlere Stufe)
+				if (Visual.Anim.bInitialized && LoopFrames.Num() > 0)
+				{
+					const int32 Frame = AnLoopFrameIndex(Visual.Anim, FramesPerLoop);
+					if (Frame != INDEX_NONE)
+					{
+						Figure = static_cast<uint8>(3 + Frame);
+						++Stats.FrameInstances;
+					}
+				}
+				Code += 4 * Figure;
 			}
 			const TPair<FGameplayTag, uint8> Key(Identities[i].Faction, Code);
 			FInstanceGroup* Group = InstanceGroups.Find(Key);
@@ -286,6 +437,7 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha)
 		}
 	}
 	Stats.PooledActors = ActorPool.Num();
+	Stats.Skeletons = Skeletons;
 }
 
 AMilUnitRepresentationActor* UMilRepresentationSubsystem::AcquireActor(int32 Index)
@@ -357,7 +509,7 @@ UInstancedStaticMeshComponent* UMilRepresentationSubsystem::GetOrCreateInstanceC
 
 	// FM-6: Haltungsklasse steckt im Schluessel (Zustand + 4 * Haltung)
 	const uint8 Code = ConditionClass;
-	UStaticMesh* Mesh = bFigures ? FigureMeshes[FMath::Min(Code / 4, 2)].Get() : InstanceMesh.Get();
+	UStaticMesh* Mesh = bFigures ? MeshForFigure(Code / 4) : InstanceMesh.Get();
 	ConditionClass = Code % 4;
 	UInstancedStaticMeshComponent* Component = NewObject<UInstancedStaticMeshComponent>(InstanceHolder);
 	Component->SetStaticMesh(Mesh);

@@ -181,6 +181,9 @@ public:
 		bool bImpact = true;	// Einschlag am Ende
 	};
 	DECLARE_MULTICAST_DELEGATE_OneParam(FMilFxShotsEvent, TConstArrayView<FFxShot> /*Shots*/);
+	// Kapitel AN: Handgranate geworfen (Darstellung: Wurfbewegung)
+	DECLARE_MULTICAST_DELEGATE_OneParam(FMilGrenadeThrownEvent, FMilUnitId /*Thrower*/);
+	FMilGrenadeThrownEvent OnGrenadeThrown;
 	FMilFxShotsEvent OnFxShots;
 
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

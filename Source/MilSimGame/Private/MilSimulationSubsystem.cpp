@@ -111,7 +111,8 @@ void UMilSimulationSubsystem::Tick(float DeltaTime)
 
 	{
 		MILSIM_PROFILE_SCOPE(&Profiler, Representation);
-		RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
+		// Kapitel AN: Bewegungen laufen in Spielzeit (Pause haelt sie an, Zeitraffer beschleunigt sie)
+		RepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha(), DeltaTime * Clock.GetTimeScale());
 		VehicleRepresentationSubsystem->UpdateRepresentations(Clock.GetAlpha());
 	}
 	MovementSubsystem->DrawDebug();

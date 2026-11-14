@@ -43,6 +43,25 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Kapitel AN Soldaten-Animation (AN-M6, 2026-11-14)
+
+`MilSimPerf.Graphics.Fight_5000_Near_P1` über `Scripts/run_gfx.sh`, direkt nacheinander; ohne Animation mit
+`GFX_EXTRA="-ini:Game:[/Script/MilSimGame.MilSimSettings]:AnimCatalog="` (statische Haltungsfiguren wie bisher).
+Budget (Konzept §5): höchstens 10 % weniger Bilder/s, Animation nah ≤ 1 ms im Spiel-Thread.
+
+| Lauf | Nah | Bilder/s | Bild ms | Zeichenaufrufe | Darstellung ms |
+|---|---|---|---|---|---|
+| ohne Animation | 108 Actors, statische Figur | 64,9 | 15,40 | 207 | 1,98 |
+| alle 107 nahen mit Skelett | 107 Skelette | 53,6 / 55,3 | 18,67 / 18,09 | 386 | 2,63 / 2,60 |
+| dazu Update-Raten-Optimierung, feste Grenzen | 107 Skelette | 55,9 / 55,6 | 17,89 / 17,99 | 386 | 2,58 / 2,65 |
+| **Skelett bis 40 m, höchstens 64; sonst Einzelbilder** | 0 Skelette in dieser Ansicht (Kamera 60 m) | **59,8 / 59,1** | 16,72 / 16,91 | 207 | 2,39 / 2,41 |
+
+**Befund:** Die Kosten der Skelette hängen nicht am Ticken der Pose (Probe: Ticken aus – gleich teuer) und nicht an den
+Schatten, sondern an den dynamischen Figuren selbst (Render-Thread, keine zwischengespeicherten Zeichenbefehle): rund
+0,03 ms je Skelett. Mit der Begrenzung liegt der Lastfall bei −8 bis −9 % (im Budget). Die Darstellung im Spiel-Thread
+kostet +0,4 ms (Animationszustand für ~160 Soldaten nah und mittel, Bildwechsel). Ganz nah (Kamera unter 40 m) kommen bis
+zu 64 Skelette hinzu, also bis ~2 ms – der Regler ist `MaxAnimSkeletons`.
+
 ## Block TO Ton – Tonbudget (TO-M7, 2026-11-14)
 
 Budget (Claude, gilt bis auf Widerspruch): **Tonauswahl im Spiel-Thread ≤ 0,3 ms im Mittel, ≤ 2 ms Spitze je Bild**;
