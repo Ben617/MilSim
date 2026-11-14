@@ -921,6 +921,57 @@ def fight_pos(kind, concrete):
     return build
 
 
+def fight_pos_open(kind):
+    """GK-M4: offener Kampfstand ohne Decke - Grube 0,8 m mit Bretterverschalung, Brustwehr aus Erde mit Sandsaecken
+    vorn, niedrige Waelle an den Seiten, hinten in der Mitte der Eingang mit Stufen. Die Soldaten stehen bzw. knien
+    darin und feuern ueber die Brustwehr (Platz = Grube: ix = hx - 0,5, iy = hy - 0,35)."""
+    def build(p, hx, hy, h):
+        d = FP_DEPTH
+        ix, iy = hx - 0.5, hy - 0.35
+        gate = 0.35     # halbe Breite des Eingangs hinten
+        # Sohle bis unter die Verschalung (die Grabmaske schneidet etwas ueber die Grube hinaus, K7-5)
+        p.box((0, 0, -d + 0.02), (ix * 2 + 0.3, iy * 2 + 0.3, 0.04), EARTH_CUT)
+        for k in range(int(iy * 2 / 0.5)):
+            p.box((0, -iy + 0.25 + k * 0.5, -d + 0.07), (ix * 1.7, 0.42, 0.05), PLANK)
+        # Verschalung: vorn, an den Seiten, hinten beidseits des Eingangs; Pfosten
+        top = 0.06
+        p.box((ix + 0.03, 0, (top - d) * 0.5), (0.06, iy * 2 + 0.12, d + top), PLANK)
+        for sgn in (-1, 1):
+            p.box((0, sgn * (iy + 0.03), (top - d) * 0.5), (ix * 2 + 0.12, 0.06, d + top), PLANK)
+            seg = iy + 0.06 - gate
+            p.box((-ix - 0.03, sgn * (gate + seg * 0.5), (top - d) * 0.5), (0.06, seg, d + top), PLANK)
+            for x in (-ix - 0.08, ix + 0.08):
+                for y in (sgn * (iy + 0.08), sgn * gate * 1.05):
+                    p.cyl((x, y, (0.12 - d) * 0.5), 0.06, d + 0.12, "Z", WOOD, 8)
+        # Brustwehr vorn mit zwei Lagen Sandsaecke auf der Krone, Waelle an den Seiten, hinten niedriger
+        p.berm(ix + 0.08, hx + 0.2, -hy - 0.1, hy + 0.1, 0.42, EARTH, seed=41, steps=6, fade_ends=0.3)
+        p.sandbag_wall(ix + 0.28, -iy - 0.05, iy + 0.05, 2, z0=0.28)
+        for sgn in (-1, 1):
+            y0, y1 = sgn * (iy + 0.08), sgn * (hy + 0.15)
+            p.hull([(x, y, 0.0) for x in (-ix - 0.1, ix + 0.2) for y in (y0, y1)]
+                   + [(x, sgn * (iy + 0.25), 0.3) for x in (-ix + 0.05, ix + 0.1)], EARTH2)
+            y0, y1 = sgn * (gate + 0.1), sgn * (hy + 0.1)
+            p.hull([(x, y, 0.0) for x in (-hx, -ix - 0.08) for y in (y0, y1)]
+                   + [(-ix - 0.25, y, 0.18) for y in (sgn * (gate + 0.2), sgn * (hy - 0.1))], EARTH2)
+        # Eingang hinten: Stufen von der Sohle zum Gelaende (innen an der Rueckwand)
+        steps(p, "X", -ix + 0.6, -ix - 0.02, -d, 0.0, gate - 0.04, PLANK)
+        # Waffe auf der Brustwehr (Dekor)
+        if kind == "mg":
+            p.cyl((ix + 0.45, 0, 0.62), 0.025, 0.9, "X", STEEL, 8)
+            p.box((ix + 0.05, 0, 0.6), (0.6, 0.12, 0.12), STEEL)
+            for c in (-1, 1):
+                p.cyl((ix + 0.6, c * 0.1, 0.5), 0.015, 0.25, "Z", STEEL, 6)
+        elif kind == "at":
+            p.cyl((ix - 0.05, 0.25, 0.25), 0.06, 1.2, "X", (0.18, 0.2, 0.12), 10)
+            p.box((ix - 0.2, 0.25, 0.15), (0.2, 0.08, 0.12), STEEL)
+            for k in range(2):
+                p.cyl((ix - 0.45, -0.3 + k * 0.16, -d + 0.45), 0.06, 0.8, "Z", (0.18, 0.2, 0.12), 10)  # Reserve an der Wand
+        else:
+            p.sandbag_wall(ix - 0.12, -iy * 0.5, iy * 0.5, 1, z0=-0.3)   # Ellbogenauflage
+
+    return build
+
+
 def bunker_wood_fw3(p, hx, hy, h):
     """FW-M3: Holzbunker - Rundholzwaende und Balkendecke, dick mit Erde abgedeckt, zwei Scharten, Eingang hinten."""
     bx, by = hx - 0.7, hy - 0.6
@@ -1203,6 +1254,9 @@ TRENCH_GAP = 0.72       # halbe Breite des Durchgangs (Grube 0,6 m + Verschalung
 
 
 def attach_geometry(sid, hx, hy):
+    if "Open" in sid:   # GK-M4: offener Kampfstand - keine Decke, Eingang mit Stufen in der Grube
+        ix, iy = hx - 0.5, hy - 0.35
+        return dict(d=FP_DEPTH, ix=ix, iy=iy, by=iy, roof=0.32, door_x=-ix, door_y=0.0, door_w=0.35, clear=False, open=True)
     if "FightPos" in sid:
         bx, by = hx - 0.35, hy - 0.15
         return dict(d=FP_DEPTH, ix=bx - FP_WALL, iy=by - FP_WALL, by=by, roof=0.78, door_x=-bx, door_y=0.0, door_w=0.36, clear=False)
@@ -1257,7 +1311,8 @@ def attach_variant(builder, sid, mode, td):
                 for xs in (-1, 1):   # Verschalung des Durchgangs
                     p.box((xs * (TRENCH_GAP - 0.07), (ya + yb) * 0.5, (-low + 0.05) * 0.5), (0.06, abs(yb - ya), low + 0.05), PLANK)
                     p.cyl((xs * (TRENCH_GAP - 0.1), sgn * (iy + 0.02), (roof - low) * 0.5), 0.08, roof + low, "Z", WOOD, 8)
-                p.cyl((0, sgn * (iy + 0.02), roof - 0.08), 0.09, TRENCH_GAP * 2, "X", WOOD, 8)   # Kappe ueber dem Durchgang
+                if not g.get("open"):
+                    p.cyl((0, sgn * (iy + 0.02), roof - 0.08), 0.09, TRENCH_GAP * 2, "X", WOOD, 8)   # Kappe ueber dem Durchgang
                 if abs(td - d) < 0.05:
                     p.box((0, (ya + yb) * 0.5, -d + 0.02), (TRENCH_GAP * 2 - 0.1, abs(yb - ya), 0.04), EARTH_CUT)
                 else:
@@ -1266,6 +1321,8 @@ def attach_variant(builder, sid, mode, td):
             dx, dy, dw = g["door_x"], g["door_y"], g["door_w"]
             # alte Stufen bzw. Schwelle vor der Tuer entfernen (sie fuehrten zum Gelaende bzw. auf 1,8 m)
             p.carve(dx - 0.9, dx - 0.06, dy - dw, dy + dw, -low - 0.3, -0.02)
+            if g.get("open"):
+                p.carve(dx + 0.01, dx + 0.65, dy - dw, dy + dw, -d + 0.1, 0.3)   # Stufen zum Gelaende innen entfernen
             if abs(td - d) < 0.05:
                 p.box((dx - 0.35, dy, -d + 0.02), (0.6, dw * 2, 0.04), EARTH_CUT)
             else:
@@ -1280,6 +1337,9 @@ ATTACH_BASES = {
     "DA_Structure_FightPosRifleWood": lambda: fight_pos("rifle", False), "DA_Structure_FightPosRifleConcrete": lambda: fight_pos("rifle", True),
     "DA_Structure_FightPosMGWood": lambda: fight_pos("mg", False), "DA_Structure_FightPosMGConcrete": lambda: fight_pos("mg", True),
     "DA_Structure_FightPosATWood": lambda: fight_pos("at", False), "DA_Structure_FightPosATConcrete": lambda: fight_pos("at", True),
+    # GK-M4: offene Kampfstaende (ohne Decke, keine Schnittansicht noetig)
+    "DA_Structure_FightPosRifleOpen": lambda: fight_pos_open("rifle"), "DA_Structure_FightPosMGOpen": lambda: fight_pos_open("mg"),
+    "DA_Structure_FightPosATOpen": lambda: fight_pos_open("at"),
 }
 ATTACH_VARIANTS = {"_InShallow": ("in", 0.9), "_InDeep": ("in", 1.8), "_DoorShallow": ("door", 0.9), "_DoorDeep": ("door", 1.8)}
 
@@ -1310,6 +1370,8 @@ BUILDERS = {
     "DA_Structure_FightPosRifleWood": fight_pos("rifle", False), "DA_Structure_FightPosRifleConcrete": fight_pos("rifle", True),
     "DA_Structure_FightPosMGWood": fight_pos("mg", False), "DA_Structure_FightPosMGConcrete": fight_pos("mg", True),
     "DA_Structure_FightPosATWood": fight_pos("at", False), "DA_Structure_FightPosATConcrete": fight_pos("at", True),
+    "DA_Structure_FightPosRifleOpen": fight_pos_open("rifle"), "DA_Structure_FightPosMGOpen": fight_pos_open("mg"),
+    "DA_Structure_FightPosATOpen": fight_pos_open("at"),
     # FW-M5: Schnittansicht (Katalogschluessel <Definition>_Cut)
     "DA_Structure_Bunker_Cut": cut_variant(bunker_dug(False)), "DA_Structure_BunkerConcrete_Cut": cut_variant(bunker_dug(True)),
     "DA_Structure_Dugout_Cut": cut_variant(dugout_dug, 0.04),    # Decke liegt knapp ueber dem Gelaende
@@ -1347,7 +1409,8 @@ BUILDERS = {
 for _sid, _base in ATTACH_BASES.items():
     for _suffix, (_mode, _td) in ATTACH_VARIANTS.items():
         BUILDERS[_sid + _suffix] = attach_variant(_base(), _sid, _mode, _td)
-        BUILDERS[_sid + _suffix + "_Cut"] = cut_variant(attach_variant(_base(), _sid, _mode, _td), 0.04 if "Dugout" in _sid else CUT_Z)
+        if "Open" not in _sid:
+            BUILDERS[_sid + _suffix + "_Cut"] = cut_variant(attach_variant(_base(), _sid, _mode, _td), 0.04 if "Dugout" in _sid else CUT_Z)
 
 
 def export(ob):
@@ -1402,6 +1465,31 @@ def main():
             mk.previews(objs[0], "Bruecken", (0, y * 0.5, 10.0), 110.0,
                         {"tafel": ((90, y * 0.5 + 60, 50), (0, y * 0.5, 8.0), 28),
                          "nah": ((26, 18, 16), (0, -4, 9.0), 35)})
+        return
+    if mk.flag("--gk4"):
+        ids = [k for k in BUILDERS if "Open" in k and k.startswith("DA_Structure_FightPos")]
+        for sid in ids:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            r = ROWS[sid]
+            p = Prop(seed=len(sid.split("_In")[0].split("_Door")[0]))
+            BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+            export(p.to_object("SM_" + sid.replace("DA_", "")))
+        if not mk.flag("--no-preview"):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = []
+            y = 0.0
+            for sid in ["DA_Structure_FightPosRifleOpen", "DA_Structure_FightPosMGOpen", "DA_Structure_FightPosATOpen",
+                        "DA_Structure_FightPosMGOpen_InDeep", "DA_Structure_FightPosRifleOpen_DoorShallow"]:
+                r = ROWS[sid]
+                p = Prop(seed=3)
+                BUILDERS[sid](p, float(r["half_x_m"]), float(r["half_y_m"]), float(r["height_m"]))
+                ob = p.to_object(sid)
+                ob.location = (0, y - float(r["half_y_m"]), 2.0)
+                y -= float(r["half_y_m"]) * 2 + 3.0
+                objs.append(ob)
+            mk.previews(objs[0], "Offen", (0, y * 0.5, 1.5), abs(y) * 0.6,
+                        {"oben": ((9, y * 0.5 + 2, 16), (0, y * 0.5, 1.0), 40),
+                         "nah": ((5, -3.5, 5.5), (0, -2.0, 0.8), 40)})
         return
     if mk.flag("--k75"):
         ids = [k for k in BUILDERS if any(k.startswith(b + v) for b in ATTACH_BASES for v in ATTACH_VARIANTS)]

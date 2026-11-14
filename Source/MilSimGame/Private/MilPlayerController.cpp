@@ -858,6 +858,7 @@ void AMilPlayerController::FocusCameraOnSelection()
 bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FMilUnitId& OutUnit, FVector& OutLocation) const
 {
 	FMilContextInput Input;
+	bool bTrenchTarget = false;
 	Input.bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 	Input.bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
 	Input.bAlt = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
@@ -955,13 +956,19 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 					}
 				}
 			}
-			if (bAnyOnFoot && Engineering->FindOccupiableAt(Hit.ImpactPoint) != INDEX_NONE)	// FW-M5: auch eingegrabene Bauwerke
+			const int32 Occupiable = bAnyOnFoot ? Engineering->FindOccupiableAt(Hit.ImpactPoint) : INDEX_NONE;
+			if (Occupiable != INDEX_NONE)	// FW-M5: auch eingegrabene Bauwerke; GK-M1: auch Graeben
 			{
 				Input.Target = EMilContextTarget::Building;
+				bTrenchTarget = Engineering->IsTrenchLinePiece(Occupiable);
 			}
 		}
 	}
 	OutResult = MilSim::Context::Resolve(Input);
+	if (bTrenchTarget && OutResult.CommandType == MilSimTags::Command_Occupy)
+	{
+		OutResult.DisplayName = TEXT("Graben besetzen");	// GK-M1
+	}
 	return OutResult.bValid;
 }
 

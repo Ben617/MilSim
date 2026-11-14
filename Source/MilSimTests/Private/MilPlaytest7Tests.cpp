@@ -123,7 +123,7 @@ bool FMilTrenchNetTest::RunTest(const FString& Parameters)
 			return true;
 		}
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
-		const FVector2D C = Description->Center + FVector2D(-3000.f, -2500.f);
+		const FVector2D C = Description->Center + FVector2D(-3000.f, -7500.f);	// frei: TrenchAttach baut bei (-3000, -2500)
 		const FVector Focus(C.X, C.Y, Description->HeightAt(FVector(C, 0.f)));
 		const TArray<FVector> Points = { Focus + FVector(-1500.f, 0.f, 0.f), Focus, Focus + FVector(0.f, 1200.f, 0.f) };
 		TArray<FMilLineSegment> Plan;

@@ -364,6 +364,9 @@ public:
 	// auf der Achse hinein (bOver: darueber), vor der Brustwehr davor, sonst dahinter. Liefert false, wenn das Bauwerk
 	// nicht an Graeben gebaut wird oder kein Graben in Reichweite ist.
 	bool SnapToTrench(const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver, FMilTrenchSnap& Out) const;
+	// GK-M4: Einrasten an einer gezeichneten Grabenlinie - an jeder Stelle, auch in Kurven und an Eckstuecken; Ausrichtung
+	// nach Linie und Front an dieser Stelle. false = keine Linie in Reichweite (dann gilt das alte Einrasten am Stueck).
+	bool SnapToTrenchLine(const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver, FMilTrenchSnap& Out) const;
 	// Bauen am Graben: Bauwerk und Verbindungsgraben als eine Folge (dieselben Soldaten); ist das Bauwerk fertig, werden
 	// die ueberbauten Stuecke ausgeblendet bzw. der Abschnitt zum Abzweig. Liefert die Zahl der Baustellen (0 = nicht moeglich).
 	int32 StartBuildAttached(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver,
@@ -387,6 +390,25 @@ public:
 	// (Bunker, Kampfstand, Unterstand). FindOccupiableAt: wie FindBuildingAt, dazu fertige besetzbare Feldbefestigungen.
 	static bool IsOccupiable(const UMilStructureDefinition& Definition);
 	int32 FindOccupiableAt(const FVector& Location, float Margin = 300.f) const;
+	// GK-M1: Graben als Bauwerk. Ein fertiges Stueck einer gezeichneten Grabenlinie am Ort (INDEX_NONE = keins); Margin
+	// neben der Brust- bzw. Rueckenwehr. FindOccupiableAt liefert es, wenn dort kein Gebaeude bzw. eingegrabenes Bauwerk ist.
+	// bSkipCovered: ueberbaute Stuecke auslassen (Einrasten - dort steht schon ein Bauwerk)
+	int32 FindTrenchPieceAt(const FVector& Location, float Margin = 150.f, bool bSkipCovered = false) const;
+	bool IsTrenchLinePiece(int32 Structure) const
+	{
+		return Structures.IsValidIndex(Structure) && TrenchLines.IsValidIndex(Structures[Structure].TrenchLine);
+	}
+	// Graben besetzen (GK-M1): Die Soldaten verteilen sich um den angeklickten Punkt auf Plaetze entlang der Linie
+	// (TrenchPostSpacing), an der Brustwehr mit Blick zur Front; Reihenfolge wie sie stehen (keiner kreuzt). Ueberbaute
+	// Stuecke, Baustellen und besetzte Plaetze werden ausgelassen. Liefert die Zahl zugewiesener Soldaten.
+	int32 StartOccupyTrench(TConstArrayView<FMilUnitId> Units, int32 Piece, const FVector& Location, const FGameplayTag& Faction,
+		FString* OutReason = nullptr);
+	static constexpr float TrenchPostSpacing = 250.f;
+	static constexpr float TrenchPostFireArc = 80.f;	// halber Oeffnungswinkel des Schussfelds an der Brustwehr
+	// Grabenplatz eines Soldaten (false = keiner); bArrived = am Platz angekommen
+	bool GetTrenchPost(FMilUnitId Unit, FVector& OutLocation, float& OutYaw, bool* bOutArrived = nullptr) const;
+	int32 CountTrenchOccupants(int32 Line, bool bArrivedOnly = true) const;
+	int32 NumTrenchPosts() const { return TrenchPosts.Num(); }
 	// S-M3: Oeffnung verbarrikadieren (Pionierarbeit, kurze Dauer): sperrt Sicht, Schuss und Durchstieg.
 	// Units muessen in der Naehe sein; liefert die Zahl begonnener Arbeiten (0 = nichts zu tun).
 	int32 StartBarricade(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, FString* OutReason = nullptr);
@@ -714,6 +736,25 @@ private:
 	TArray<FMilStructureState> Structures;
 	// K7-4: Grabenlinien
 	TArray<FMilTrenchLineState> TrenchLines;
+	// GK-M1: Lage eines Punkts zur Linie eines Grabenstuecks - Bogenlaenge, Abstand quer (+ zur Front), Ueberstand ueber
+	// ein Linienende hinaus, Ort und Richtungen der Linie dort. false = kein Stueck einer Grabenlinie.
+	struct FTrenchLocal { float S = 0.f; float Lateral = 0.f; float Overshoot = 0.f; FVector2D Pos = FVector2D::ZeroVector;
+		FVector2D Front = FVector2D(1.f, 0.f); FVector2D Tangent = FVector2D(0.f, 1.f); };
+	bool TrenchLocal(const FMilStructureState& Piece, const FVector& Point, FTrenchLocal& Out) const;
+	// Punkt im Bereich des Stuecks (Bogenlaenge [LineS0, LineS1], quer bis zur Brustwehr + Margin)
+	bool InTrenchPiece(const FMilStructureState& Piece, const FVector& Point, float Margin) const;
+	// Sohlenhoehe aus der Linie (statt aus dem Grundriss des Stuecks): voll bis 15 cm vor der Wand, Ausstieg ueber die Wand
+	float TrenchLineFloorDrop(const FMilStructureState& Piece, const FVector& Point) const;
+	// fertiges, nicht ueberbautes Stueck der Linie an der Bogenlaenge (INDEX_NONE = keins)
+	int32 TrenchPieceAtS(int32 Line, float S) const;
+	struct FTrenchPost { int32 Line = INDEX_NONE; float S = 0.f; FVector Location = FVector::ZeroVector; float Yaw = 0.f;
+		FMilCommandId Approach; bool bArrived = false; float WaitSeconds = 0.f; };
+	TMap<FMilUnitId, FTrenchPost> TrenchPosts;
+	// GK-M4: besetzbare Bauwerke, die an die Linie gebaut sind (hinein, davor, dahinter), mit ihrer Bogenlaenge
+	void CollectTrenchAttachments(int32 Line, TArray<TPair<int32, float>>& Out) const;
+	// Einen Soldaten auf einen Platz eines Bauwerks schicken (wie StartOccupy, einzeln)
+	bool AssignOccupant(FMilUnitId Unit, int32 Structure, int32 Slot, const FGameplayTag& Faction);
+	void UpdateTrenchPosts(TArray<FMilFireArc>& InOutFireArcs);
 	int32 RegisterTrenchLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> RawPoints, const TArray<int32>& Pieces);
 	// K7-5: Einbau-Variante setzen bzw. ueberbautes Grabenstueck dem Bauwerk darueber zuordnen
 	void SetAttachVariant(int32 Structure, uint8 Variant);

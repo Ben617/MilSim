@@ -85,3 +85,50 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
   Vorgabevorrat samt neuem Ziel); `MilSim.Game.CommandBar.Layout` angepasst.
 - **Grenzen:** Die KI fordert keine Luftunterstützung an (wie bisher); der Vorrat wird nicht gespeichert;
   Luftunterstützung zielt auf einen Ort (ein Fahrzeug nur, wenn der Mauszeiger auf einem gegnerischen Fahrzeug liegt).
+
+**GK-M1 umgesetzt (2026-11-14): Graben als Bauwerk.**
+
+- **Ursache „Einrücken geht nicht":** Seit K7-4 folgt die Grube der Zeichnung (Grabennetz), Zuordnung, Sohlenhöhe und
+  Einrücken rechneten aber weiter mit dem Grundriss jedes Stücks. Bei frei gezeichneten Gräben (lauter kurze
+  Eckstücke mit anderer Lage als das Netz) passte beides nicht zusammen. Jetzt rechnen alle drei über die Linie:
+  `TrenchLocal` (Bogenlänge, Abstand quer mit Vorzeichen zur Front, Überstand am Ende), `InTrenchPiece`,
+  `TrenchLineFloorDrop` (wie `FloorDrop`, aber quer zur Linie), Einrücken an die nächste Wand der Grube. Stücke
+  stehen im Bauwerksraster auch dort, wohin ihr Bereich entlang der Linie reicht.
+- **Graben besetzen:** Rechtsklick mit Soldaten zu Fuß auf einen eigenen Graben (Hinweis „Graben besetzen") bzw.
+  Befehl Besetzen: `FindOccupiableAt` liefert ein Stück der Linie, wenn dort kein Gebäude bzw. eingegrabenes
+  Bauwerk ist (liegt der Klick im Graben und nicht im Grundriss eines Bauwerks daneben, gilt der Graben);
+  `StartOccupyTrench` verteilt die Soldaten um den angeklickten Punkt auf Plätze alle 2,5 m
+  (`TrenchPostSpacing`), an der Brustwehr, Blick zur Front; Reihenfolge wie sie stehen (keiner kreuzt); überbaute
+  Stücke, Baustellen und belegte Plätze werden ausgelassen. Jeder geht einzeln zu seinem Platz (interner
+  Bewegungsbefehl mit Zielrichtung), hält ihn danach (Formation aus, Schussfeld ±80° nach vorn), Bewegen gibt ihn
+  frei (`LeaveBuildings`). Gegnerische Gräben: abgelehnt (Grabenkampf folgt mit GK-M3).
+- **Tests:** `MilSim.Game.Integration.TrenchOccupy` (frei gezeichneter Graben aus 1,3-m-Stücken: Einrücken neben
+  einem Eckstück, Sohle entlang der ganzen Linie, sechs Soldaten besetzen, an der Brustwehr, auf der Sohle, Blick
+  zur Front, verteilt um den Klick, Bewegen gibt frei).
+- **Grenzen:** Grabenplätze werden nicht gespeichert (nach dem Laden stehen die Soldaten im Graben, halten aber
+  keinen Platz mehr); Platzarten (Deckung, Beobachter, MG) folgen mit GK-M2.
+
+**GK-M4 umgesetzt (2026-11-14): Einbau an jeder Stelle, offene Kampfstände.**
+
+- **Ursache „Einbau geht nicht":** `SnapToTrench` suchte nur gerade Stücke (`LineSegmentLength > 0`) - ein frei
+  gezeichneter Graben besteht fast nur aus Eckstücken. Neu `SnapToTrenchLine`: rastet an jedem fertigen,
+  nicht überbauten Stück einer Linie ein; hinein/darüber am Mauszeiger (so, dass das Bauwerk auf der Linie liegt),
+  davor/dahinter an der Mitte des Stücks (dort sitzt die Öffnung des Abzweigs); **Ausrichtung nach Linie und Front
+  an dieser Stelle**; überbaut sind alle Stücke, deren Bereich unter den Grundriss reicht; Verbindungsgraben quer
+  zur Linie. Das alte Einrasten gilt nur noch für Grabenstücke ohne Linie.
+- **Offene Kampfstände** (eine Ausführung, `DA_Structure_FightPos{Rifle,MG,AT}Open`, Tags
+  `MilSim.Structure.FightPos*Open`): Grube 0,8 m mit Bretterverschalung, Brustwehr aus Erde mit Sandsäcken, Wälle
+  an den Seiten, Eingang mit Stufen hinten; keine Decke, keine Schnittansicht; Plätze an der Brustwehr mit weitem
+  Schussfeld; Schutz nach vorn gegen Gewehr und Splitter, kaum gegen Steilfeuer (PLATZHALTER-Werte in
+  `create_engineering_content.py`); die Soldaten knien darin (Regel der flachen Stellungen). Modelle
+  `fight_pos_open` in `build_structures.py` samt Einbau-Varianten (`--gk4`), 15 Modelle.
+- **Plätze der Kampfstände gehören zum Graben:** Beim Besetzen des Grabens bekommen angebaute besetzbare Bauwerke
+  (Kampfstände, Bunker; `CollectTrenchAttachments`) in der Nähe zuerst Soldaten (`AssignOccupant`), die übrigen
+  gehen auf Grabenplätze.
+- **Tests:** `TrenchOccupy` (offener Kampfstand rastet an Eckstücken hinein ein, nach der Front ausgerichtet, auf der
+  Linie, überbaut; dahinter mit Verbindungsgraben; Graben neben dem Kampfstand besetzen füllt ihn mit);
+  `TrenchAttach` angepasst (hinein am Mauszeiger statt auf der Abschnittsmitte); `TrenchNet` an eine eigene Stelle
+  der Talkarte verlegt (zwei Tests bauten ihren Graben an dieselbe Stelle). Bilder `MilSimPerf.Fw.Trenches`
+  Fw_20–Fw_22 (`Offen_*`).
+- **Offen:** „dahinter" dreht das Bauwerk wie bisher mit der Front nach hinten (Eingang zum Graben) - für
+  Unterstände richtig, für Kampfstände fraglich (Frage an den Benutzer).

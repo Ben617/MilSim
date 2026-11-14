@@ -120,6 +120,14 @@ STRUCTURES = [
      [embrasure(60, 0, 45), inside(-30, -90)], (0.08, 0.12, 0.2, 0.65), 0.6, 1100, 1300, 12, ["MilSim.Ability.Fortify"]),
     ("DA_Structure_FightPosATConcrete", "MilSim.Structure.FightPosATConcrete", "Kampfstand Panzerabwehr (Beton)", (170, 190), 120,
      [embrasure(60, 0, 45), inside(-30, -90)], (0.04, 0.06, 0.1, 0.45), 0.65, 2800, 2100, 14, ["MilSim.Ability.Fortify"]),
+    # Kapitel GK (GK-M4): offene Kampfstaende ohne Decke, eine Ausfuehrung (Holz/Sandsack). Plaetze an der Brustwehr
+    # mit weitem Schussfeld; schuetzen nach vorn gegen Gewehr und Splitter, kaum gegen Steilfeuer. PLATZHALTER-Werte.
+    ("DA_Structure_FightPosRifleOpen", "MilSim.Structure.FightPosRifleOpen", "Kampfstand Schuetzen (offen)", (115, 130), 60,
+     [embrasure(40, -40, 65), embrasure(40, 40, 65)], (0.18, 0.3, 0.6, 0.85), 0.75, 700, 500, 4, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosMGOpen", "MilSim.Structure.FightPosMGOpen", "Kampfstand MG (offen)", (130, 150), 60,
+     [embrasure(55, 0, 70), embrasure(40, -75, 55)], (0.18, 0.3, 0.6, 0.85), 0.75, 800, 650, 5, ["MilSim.Ability.Fortify"]),
+    ("DA_Structure_FightPosATOpen", "MilSim.Structure.FightPosATOpen", "Kampfstand Panzerabwehr (offen)", (145, 175), 60,
+     [embrasure(70, 0, 70), embrasure(50, -95, 55)], (0.18, 0.3, 0.6, 0.85), 0.75, 900, 800, 6, ["MilSim.Ability.Fortify"]),
     # Kapitel S (S-M6/S-M7): Fahrzeugstellung, Unterstand am Graben, Hoehle/Stollen
     ("DA_Structure_VehiclePit", "MilSim.Structure.VehiclePit", "Fahrzeugstellung (Wanne)", (400, 300), 150, [],
      (0.3, 0.3, 0.5, 0.7), 0.8, 1500, 1800, 0, ["MilSim.Ability.Fortify"]),
@@ -190,6 +198,9 @@ STRUCTURE_DAMAGE = {
     "DA_Structure_FightPosRifleConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
     "DA_Structure_FightPosMGConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
     "DA_Structure_FightPosATConcrete": ((0.0, 0.0, 0.12, 10.0), 0.6),
+    "DA_Structure_FightPosRifleOpen": ((0.0, 0.03, 0.3, 4.0), 0.0),   # GK-M4: ohne Decke - nichts stuerzt ein
+    "DA_Structure_FightPosMGOpen": ((0.0, 0.03, 0.3, 4.0), 0.0),
+    "DA_Structure_FightPosATOpen": ((0.0, 0.03, 0.3, 4.0), 0.0),
     "DA_Structure_Building": ((0.0, 0.05, 0.6, 10.0), 0.5),     # Einsturz nach Artillerie/Sprengung
     "DA_Structure_Wire": ((0.0, 0.5, 1.0, 5.0), 0.0),           # Handgranaten/Sprengung zerreissen den Draht
     "DA_Structure_TankTrap": ((0.0, 0.0, 0.1, 5.0), 0.0),       # eine Sprengladung (150 x 5 = 750 > 600)
@@ -224,6 +235,9 @@ COVER_SECTOR = {
     "DA_Structure_FightPosMGConcrete": 150.0,
     "DA_Structure_FightPosATWood": 150.0,
     "DA_Structure_FightPosATConcrete": 150.0,
+    "DA_Structure_FightPosRifleOpen": 110.0,    # GK-M4: nach hinten offen wie der Graben
+    "DA_Structure_FightPosMGOpen": 110.0,
+    "DA_Structure_FightPosATOpen": 110.0,
 }
 
 
@@ -245,6 +259,9 @@ TRENCH_ATTACH = {
     "DA_Structure_FightPosMGConcrete": (-115, 0),
     "DA_Structure_FightPosATWood": (-135, 0),
     "DA_Structure_FightPosATConcrete": (-135, 0),
+    "DA_Structure_FightPosRifleOpen": (-95, 0),     # GK-M4: Eingang hinten in der Mitte (Grube ix + 0,3 m)
+    "DA_Structure_FightPosMGOpen": (-110, 0),
+    "DA_Structure_FightPosATOpen": (-125, 0),
 }
 
 # Kapitel FW (FW-M3): Gut, aus dem das Baumaterial bezahlt wird (fehlt = MilSim.Supply.BuildMaterial, also Holz/Sandsaecke)
@@ -290,6 +307,10 @@ FIELDWORKS = {
     "DA_Structure_FightPosMGConcrete": (80, (85, 115), 0, None),
     "DA_Structure_FightPosATWood": (80, (105, 145), 0, None),
     "DA_Structure_FightPosATConcrete": (80, (105, 145), 0, None),
+    # GK-M4: offene Kampfstaende 0,8 m, Grube = Raum innerhalb der Verschalung (Modell: hx - 0,5 / hy - 0,35)
+    "DA_Structure_FightPosRifleOpen": (80, (65, 95), 0, None),
+    "DA_Structure_FightPosMGOpen": (80, (80, 115), 0, None),
+    "DA_Structure_FightPosATOpen": (80, (95, 140), 0, None),
     # FW-M5: Bunker 1,5 m eingegraben (Decke 0,55 m ueber Gelaende, Scharten knapp darueber), Unterstand ganz in der
     # Erde (Sohle 1,8 m wie der tiefe Graben); Grube = Innenraum (bis in die Wand)
     "DA_Structure_Bunker": (150, (205, 315), 0, None),

@@ -190,10 +190,23 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 			continue;
 		}
 		const FVector2D& Half = Structure.Definition->HalfExtent;
+		// GK-M1: Stueck einer Grabenlinie - Bereich aus der Linie (Mitte und Laenge des Stuecks)
+		const bool bLine = TrenchLines.IsValidIndex(Structure.TrenchLine);
+		FVector QueryCenter = Structure.Location;
+		float QueryRadius = static_cast<float>(Half.Size()) + 100.f;
+		if (bLine)
+		{
+			const FMilTrenchLineState& LineState = TrenchLines[Structure.TrenchLine];
+			FVector2D Pos, T, F;
+			float Scale;
+			LineState.Line->Frame((Structure.LineS0 + Structure.LineS1) * 0.5f, Pos, T, F, Scale);
+			QueryCenter = FVector(Pos, Structure.Location.Z);
+			QueryRadius = FMath::Max(QueryRadius, (Structure.LineS1 - Structure.LineS0) * 0.5f + LineState.Profile.FrontOuter + 100.f);
+		}
 		Candidates.Reset();
 		if (bGrid)
 		{
-			Simulation->GetSpatialGrid().QueryRadius(Structure.Location, static_cast<float>(Half.Size()) + 100.f, Candidates);
+			Simulation->GetSpatialGrid().QueryRadius(QueryCenter, QueryRadius, Candidates);
 		}
 		else
 		{
@@ -203,7 +216,8 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 		{
 			if (!Store.GetIdentities().IsValidIndex(i) || StructureOfUnit[i] != INDEX_NONE || CrewSubsystem->IsInVehicle(i)
 				|| (Structure.Faction.IsValid() && Store.GetIdentities()[i].Faction != Structure.Faction)
-				|| !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Half, Store.GetTransforms()[i].Location, 50.f))
+				|| (bLine ? !InTrenchPiece(Structure, Store.GetTransforms()[i].Location, 50.f)
+					: !MilSim::Structure::Contains(Structure.Location, Structure.Yaw, Half, Store.GetTransforms()[i].Location, 50.f)))
 			{
 				continue;
 			}
@@ -215,7 +229,21 @@ void UMilEngineeringSubsystem::UpdateOccupancy()
 				&& !Store.GetPaths()[i].HasRemainingWaypoints() && MilSim::Health::CanAct(Store.GetHealth()[i]))
 			{
 				FMilUnitTransform& Transform = UnitSubsystem->GetStoreMutable().GetTransformsMutable()[i];
-				if (GetFloorDropAt(Transform.Location) < Dig * 0.5f)
+				FTrenchLocal L;
+				if (bLine && GetFloorDropAt(Transform.Location) < Dig * 0.5f && TrenchLocal(Structure, Transform.Location, L))
+				{
+					// GK-M1: quer zur Linie an die naechste Wand der Grube (Seite bleibt), laengs in den Bereich des Stuecks
+					const FMilTrenchLineState& LineState = TrenchLines[Structure.TrenchLine];
+					const float Limit = FMath::Max(LineState.Profile.PitHalf - PitInsetCm, 0.f);
+					const float S = FMath::Clamp(L.S, Structure.LineS0 + 1.f, Structure.LineS1 - 1.f);
+					FVector2D Pos, T, F;
+					float Scale;
+					LineState.Line->Frame(S, Pos, T, F, Scale);
+					const FVector2D Target = Pos + F * FMath::Clamp(L.Lateral, -Limit, Limit);
+					Transform.Location.X = Target.X;
+					Transform.Location.Y = Target.Y;
+				}
+				else if (!bLine && GetFloorDropAt(Transform.Location) < Dig * 0.5f)
 				{
 					const FVector2D Pit = Structure.Definition->GetDigHalfExtent();
 					const FRotator Rotation(0.f, Structure.Yaw, 0.f);
@@ -1725,6 +1753,11 @@ bool UMilEngineeringSubsystem::SnapToTrench(const UMilStructureDefinition& Defin
 	{
 		return false;
 	}
+	if (SnapToTrenchLine(Definition, Cursor, bOver, Out))
+	{
+		return true;	// GK-M4
+	}
+	Out = FMilTrenchSnap();
 	// Naechster fertiger Grabenabschnitt (keine Ecken, Enden, Verbindungsstuecke) in Reichweite des Mauszeigers
 	const FVector2D Half = Definition.HalfExtent;
 	TArray<FIntPoint> Cells;
@@ -1748,7 +1781,7 @@ bool UMilEngineeringSubsystem::SnapToTrench(const UMilStructureDefinition& Defin
 			Seen.Add(s);
 			const FMilStructureState& S = Structures[s];
 			if (!S.Definition || S.bDestroyed || S.BuildProgress < 1.f || !IsTrenchWork(*S.Definition) || S.Definition->LineSegmentLength <= 0.f
-				|| S.TrenchVariant != 0)
+				|| S.TrenchVariant != 0 || IsTrenchLinePiece(s))
 			{
 				continue;
 			}
@@ -1831,6 +1864,115 @@ bool UMilEngineeringSubsystem::SnapToTrench(const UMilStructureDefinition& Defin
 			Segment.bValid = true;
 		}
 		Out.JunctionVariant = Sign > 0.f ? 2 : 3;
+	}
+	return true;
+}
+
+bool UMilEngineeringSubsystem::SnapToTrenchLine(const UMilStructureDefinition& Definition, const FVector& Cursor, bool bOver, FMilTrenchSnap& Out) const
+{
+	// Naechstes fertiges Stueck einer Linie in Reichweite (quer: Brustwehr + doppelte Tiefe des Bauwerks + 2 m)
+	const FVector2D Half = Definition.HalfExtent;
+	const int32 Piece = FindTrenchPieceAt(Cursor, Half.X * 2.f + 200.f, true);
+	if (Piece == INDEX_NONE)
+	{
+		return false;
+	}
+	const FMilStructureState& Clicked = Structures[Piece];
+	const FMilTrenchLineState& LineState = TrenchLines[Clicked.TrenchLine];
+	const MilSim::TrenchMesh::FLine& Line = *LineState.Line;
+	const MilSim::TrenchMesh::FProfile& Profile = LineState.Profile;
+	FTrenchLocal L;
+	if (!TrenchLocal(Clicked, Cursor, L) || L.Overshoot > 50.f)
+	{
+		return false;
+	}
+	Out.Mode = bOver ? EMilTrenchAttach::Over : FMath::Abs(L.Lateral) <= Profile.PitHalf + 60.f ? EMilTrenchAttach::Into
+		: L.Lateral > 0.f ? EMilTrenchAttach::Front : EMilTrenchAttach::Rear;
+	// Lage auf der Linie: hinein/darueber am Mauszeiger (so, dass das Bauwerk ganz auf der Linie liegt); davor/dahinter
+	// an der Mitte des Stuecks - dort setzt die Oeffnung des Abzweigs an (FMilTrenchSlice::SCenter)
+	float S = L.S;
+	if (Out.Mode == EMilTrenchAttach::Front || Out.Mode == EMilTrenchAttach::Rear)
+	{
+		if (Clicked.TrenchVariant != 0)
+		{
+			return false;	// dort ist schon ein Abzweig bzw. ueberbaut
+		}
+		S = Line.Project(Clicked.Location);
+	}
+	else
+	{
+		const float Margin = Half.Y + 60.f;
+		if (Line.Length() < Margin * 2.f)
+		{
+			return false;
+		}
+		S = FMath::Clamp(S, Margin, Line.Length() - Margin);
+	}
+	FVector2D Pos, Tangent, Front;
+	float Scale;
+	Line.Frame(S, Pos, Tangent, Front, Scale);
+	Front = Front.GetSafeNormal();
+	const float FrontYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)));
+	const int32 AtS = TrenchPieceAtS(Clicked.TrenchLine, S);
+	Out.Trench = AtS != INDEX_NONE ? AtS : Piece;
+	const float Side = (Out.Mode == EMilTrenchAttach::Front ? Profile.FrontOuter : Profile.RearOuter) + Half.X;
+	const float X = Out.Mode == EMilTrenchAttach::Front ? Side : Out.Mode == EMilTrenchAttach::Rear ? -Side : 0.f;
+	const FVector Origin(Pos, Cursor.Z);
+	const FRotator Rotation(0.f, FrontYaw, 0.f);
+	Out.Location = Origin + Rotation.RotateVector(FVector(X, 0.f, 0.f));
+	Out.Yaw = FRotator::NormalizeAxis(FrontYaw + (Out.Mode == EMilTrenchAttach::Rear ? 180.f : 0.f));
+	if (Out.Mode == EMilTrenchAttach::Into)
+	{
+		// Ueberbaut: alle Stuecke der Linie, deren Bereich unter den Grundriss reicht (laengs Y des Bauwerks)
+		for (const int32 p : LineState.Pieces)
+		{
+			const FMilStructureState& P = Structures[p];
+			if (P.Definition && !P.bDestroyed && P.TrenchVariant == 0 && P.LineS1 > S - Half.Y + 20.f && P.LineS0 < S + Half.Y - 20.f)
+			{
+				Out.Covered.AddUnique(p);
+			}
+		}
+	}
+	else if ((Out.Mode == EMilTrenchAttach::Front || Out.Mode == EMilTrenchAttach::Rear) && Structures[Out.Trench].Definition)
+	{
+		// Verbindungsgraben quer zur Linie: vom Rand der Grube bis in den Eingang
+		const UMilStructureDefinition* TrenchDef = Structures[Out.Trench].Definition;
+		const UMilStructureDefinition* Connector = TrenchDef->LineConnector;
+		if (!Connector)
+		{
+			// Eckstuecke tragen kein Verbindungsstueck - das der Linie (erstes Stueck mit einem)
+			for (const int32 p : LineState.Pieces)
+			{
+				if (Structures[p].Definition && Structures[p].Definition->LineConnector)
+				{
+					Connector = Structures[p].Definition->LineConnector;
+					break;
+				}
+			}
+		}
+		if (Connector)
+		{
+			const FVector Entrance = Out.Location + FRotator(0.f, Out.Yaw, 0.f).RotateVector(FVector(Definition.GetEntrance(), 0.f));
+			const FVector Local = Rotation.UnrotateVector((Entrance - Origin) * FVector(1.f, 1.f, 0.f));
+			const float Sign = Local.X >= 0.f ? 1.f : -1.f;
+			const float Start = Profile.PitHalf;
+			const float Length = FMath::Max(FMath::Abs(static_cast<float>(Local.X)) + 30.f - Start, 50.f);
+			const float PieceLength = FMath::Max(2.f * Connector->HalfExtent.Y - 10.f, 50.f);
+			const int32 Count = FMath::Max(FMath::CeilToInt(Length / PieceLength), 1);
+			for (int32 k = 0; k < Count; ++k)
+			{
+				const float Along = Start + (k + 0.5f) * Length / Count;
+				FMilLineSegment& Segment = Out.Connectors.AddDefaulted_GetRef();
+				Segment.Location = Origin + Rotation.RotateVector(FVector(Sign * Along, Local.Y, 0.f));
+				Segment.Location.Z = Cursor.Z;
+				Segment.Yaw = FRotator::NormalizeAxis(FrontYaw - 90.f);	// Laengsachse (Y) des Stuecks quer zum Graben
+				Segment.Definition = Connector;
+				Segment.HalfExtent = Connector->HalfExtent;
+				Segment.bEnd = true;
+				Segment.bValid = true;
+			}
+			Out.JunctionVariant = Sign > 0.f ? 2 : 3;
+		}
 	}
 	return true;
 }
@@ -3723,7 +3865,15 @@ int32 UMilEngineeringSubsystem::FindOccupiableAt(const FVector& Location, float 
 			}
 		}
 	}
-	return Best;
+	// GK-M1: Graben als Bauwerk - wenn kein eingegrabenes Bauwerk am Ort ist. Liegt der Ort im Graben und nicht im
+	// Grundriss des Bauwerks (das nur ueber den Spielraum gefunden wurde), gilt der Graben.
+	const int32 Trench = FindTrenchPieceAt(Location, FMath::Min(Margin, 150.f));
+	if (Best != INDEX_NONE && Trench != INDEX_NONE && InTrenchPiece(Structures[Trench], Location, 30.f)
+		&& !MilSim::Structure::Contains(Structures[Best].Location, Structures[Best].Yaw, Structures[Best].Definition->HalfExtent, Location, 0.f))
+	{
+		return Trench;
+	}
+	return Best != INDEX_NONE ? Best : Trench;
 }
 
 int32 UMilEngineeringSubsystem::CountOccupants(int32 Structure, bool bInsideOnly) const
@@ -3780,6 +3930,10 @@ int32 UMilEngineeringSubsystem::StartOccupy(TConstArrayView<FMilUnitId> Units, c
 	if (s == INDEX_NONE)
 	{
 		return Fail(TEXT("kein Gebaeude am Ziel"));
+	}
+	if (IsTrenchLinePiece(s))
+	{
+		return StartOccupyTrench(Units, s, Location, Faction, OutReason);	// GK-M1
 	}
 	const FMilStructureState& Structure = Structures[s];
 	const UMilStructureDefinition& Definition = *Structure.Definition;
@@ -4035,12 +4189,24 @@ bool UMilEngineeringSubsystem::GetIndoorRoute(FMilUnitId Unit, TArray<FVector>& 
 
 void UMilEngineeringSubsystem::LeaveBuildings(TConstArrayView<FMilUnitId> Units, FMilCommandId Except)
 {
-	if (Occupants.IsEmpty())
+	if (Occupants.IsEmpty() && TrenchPosts.IsEmpty())
 	{
 		return;
 	}
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	TArray<FMilUnitId> Released;
+	// GK-M1: Grabenplaetze freigeben (der eigene Anmarsch zum Platz nicht)
+	for (const FMilUnitId Unit : Units)
+	{
+		if (const FTrenchPost* Post = TrenchPosts.Find(Unit); Post && !(Except.IsValid() && Post->Approach == Except))
+		{
+			if (Post->bArrived)
+			{
+				Released.Add(Unit);
+			}
+			TrenchPosts.Remove(Unit);
+		}
+	}
 	for (const FMilUnitId Unit : Units)
 	{
 		const FOccupant* Occupant = Occupants.Find(Unit);
@@ -4079,6 +4245,7 @@ void UMilEngineeringSubsystem::UpdateBuildingOccupants()
 	BuildingMask.Init(0, Store.Num());
 	FireArcs.Init(FMilFireArc(), Store.Num());
 	Hidden.Init(0, Store.Num());
+	UpdateTrenchPosts(FireArcs);	// GK-M1
 	if (Occupants.IsEmpty() && Travelers.IsEmpty())
 	{
 		CrewSubsystem->SetBuildingHidden(MoveTemp(Hidden));
@@ -4962,7 +5129,9 @@ float UMilEngineeringSubsystem::GetFloorDropAt(const FVector& Location) const
 				continue;
 			}
 		}
-		Drop = FMath::Max(Drop, MilSim::Structure::FloorDrop(Structure.Location, Structure.Yaw, Structure.Definition->GetDigHalfExtent(),
+		// GK-M1: Stuecke einer Grabenlinie aus der Linie (die Grube folgt seit K7-4 der Zeichnung, nicht dem Grundriss)
+		Drop = FMath::Max(Drop, TrenchLines.IsValidIndex(Structure.TrenchLine) ? TrenchLineFloorDrop(Structure, Location)
+			: MilSim::Structure::FloorDrop(Structure.Location, Structure.Yaw, Structure.Definition->GetDigHalfExtent(),
 			Structure.Definition->DigDepth, Location));
 	}
 	return Drop;
@@ -5989,6 +6158,19 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 		Piece.TrenchLine = Index;
 		Piece.LineS0 = S0;
 		Piece.LineS1 = S1;
+		// GK-M1: im Bauwerksraster auch dort, wohin das Stueck entlang der Linie reicht (Knicke, Gehrung)
+		for (const float S : { S0, (S0 + S1) * 0.5f, S1 })
+		{
+			FVector2D Pos, T, F;
+			float Scale;
+			Line->Frame(S, Pos, T, F, Scale);
+			TArray<FIntPoint> Cells;
+			StructureGridCells(FVector(Pos, 0.f), FVector2D(State.Profile.FrontOuter + 50.f), Cells);
+			for (const FIntPoint& Cell : Cells)
+			{
+				StructureGrid.FindOrAdd(Cell).AddUnique(It.Structure);
+			}
+		}
 		if (AMilStructureActor* Actor = Cast<AMilStructureActor>(Piece.Actor.Get()))
 		{
 			FMilTrenchSlice Slice;
@@ -6005,6 +6187,423 @@ int32 UMilEngineeringSubsystem::RegisterTrenchLine(const UMilStructureDefinition
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Grabenlinie %d: %d Stuecke, %.0f m, Front %+.0f"), Index, Items.Num(), Line->Length() / 100.f, Line->FrontSign);
 	return Index;
+}
+
+// ---------------------------------------------------------------- GK-M1: Graben als Bauwerk
+
+bool UMilEngineeringSubsystem::TrenchLocal(const FMilStructureState& Piece, const FVector& Point, FTrenchLocal& Out) const
+{
+	if (!TrenchLines.IsValidIndex(Piece.TrenchLine) || !TrenchLines[Piece.TrenchLine].Line.IsValid())
+	{
+		return false;
+	}
+	const MilSim::TrenchMesh::FLine& Line = *TrenchLines[Piece.TrenchLine].Line;
+	Out.S = Line.Project(Point);
+	float Scale = 1.f;
+	Line.Frame(Out.S, Out.Pos, Out.Tangent, Out.Front, Scale);
+	const FVector2D Delta = FVector2D(Point) - Out.Pos;
+	const bool bAtEnd = Out.S <= 0.5f || Out.S >= Line.Length() - 0.5f;
+	if (bAtEnd)
+	{
+		// Am Linienende: quer ueber die Front, laengs ueber das Ende hinaus
+		Out.Lateral = static_cast<float>(FVector2D::DotProduct(Delta, Out.Front.GetSafeNormal()));
+		Out.Overshoot = FMath::Abs(static_cast<float>(FVector2D::DotProduct(Delta, Out.Tangent.GetSafeNormal())));
+	}
+	else
+	{
+		// Innen ist der naechste Linienpunkt der Fusspunkt - sein Abstand ist der Abstand zur Achse (auch am Knick)
+		const float Distance = static_cast<float>(Delta.Size());
+		Out.Lateral = FVector2D::DotProduct(Delta, Out.Front) >= 0.0 ? Distance : -Distance;
+		Out.Overshoot = 0.f;
+	}
+	Out.Front = Out.Front.GetSafeNormal();
+	return true;
+}
+
+bool UMilEngineeringSubsystem::InTrenchPiece(const FMilStructureState& Piece, const FVector& Point, float Margin) const
+{
+	FTrenchLocal L;
+	if (!TrenchLocal(Piece, Point, L))
+	{
+		return false;
+	}
+	const MilSim::TrenchMesh::FProfile& Profile = TrenchLines[Piece.TrenchLine].Profile;
+	const float Wall = L.Lateral >= 0.f ? Profile.FrontOuter : Profile.RearOuter;
+	return L.S >= Piece.LineS0 - 1.f && L.S <= Piece.LineS1 + 1.f && FMath::Abs(L.Lateral) <= Wall + Margin && L.Overshoot <= Margin;
+}
+
+float UMilEngineeringSubsystem::TrenchLineFloorDrop(const FMilStructureState& Piece, const FVector& Point) const
+{
+	FTrenchLocal L;
+	if (!TrenchLocal(Piece, Point, L) || L.S < Piece.LineS0 - 1.f || L.S > Piece.LineS1 + 1.f)
+	{
+		return 0.f;
+	}
+	const MilSim::TrenchMesh::FProfile& Profile = TrenchLines[Piece.TrenchLine].Profile;
+	// wie MilSim::Structure::FloorDrop: voll bis 15 cm vor der Wand, dann ueber 35 cm auslaufend; am Linienende 40 cm
+	const float Across = FMath::Clamp((Profile.PitHalf + 20.f - FMath::Abs(L.Lateral)) / 35.f, 0.f, 1.f);
+	const float Along = FMath::Clamp(1.f - L.Overshoot / 40.f, 0.f, 1.f);
+	return Profile.Depth * FMath::Min(Across, Along);
+}
+
+int32 UMilEngineeringSubsystem::TrenchPieceAtS(int32 Line, float S) const
+{
+	if (!TrenchLines.IsValidIndex(Line))
+	{
+		return INDEX_NONE;
+	}
+	for (const int32 p : TrenchLines[Line].Pieces)
+	{
+		const FMilStructureState& Piece = Structures[p];
+		if (Piece.TrenchLine == Line && S >= Piece.LineS0 && S <= Piece.LineS1)
+		{
+			return Piece.Definition && !Piece.bDestroyed && Piece.BuildProgress >= 1.f && Piece.TrenchVariant != 1 ? p : INDEX_NONE;
+		}
+	}
+	return INDEX_NONE;
+}
+
+int32 UMilEngineeringSubsystem::FindTrenchPieceAt(const FVector& Location, float Margin, bool bSkipCovered) const
+{
+	TArray<FIntPoint> Cells;
+	StructureGridCells(Location, FVector2D(Margin + 200.f), Cells);
+	int32 Best = INDEX_NONE;
+	float BestLateral = TNumericLimits<float>::Max();
+	for (const FIntPoint& Cell : Cells)
+	{
+		const TArray<int32>* InCell = StructureGrid.Find(Cell);
+		if (!InCell)
+		{
+			continue;
+		}
+		for (const int32 s : *InCell)
+		{
+			const FMilStructureState& Piece = Structures[s];
+			FTrenchLocal L;
+			if (!Piece.Definition || Piece.bDestroyed || Piece.BuildProgress < 1.f || Piece.Definition->DigDepth <= 0.f || !IsTrenchLinePiece(s)
+				|| (bSkipCovered && Piece.TrenchVariant == 1)
+				|| !InTrenchPiece(Piece, Location, Margin) || !TrenchLocal(Piece, Location, L))
+			{
+				continue;
+			}
+			if (FMath::Abs(L.Lateral) < BestLateral)
+			{
+				BestLateral = FMath::Abs(L.Lateral);
+				Best = s;
+			}
+		}
+	}
+	return Best;
+}
+
+int32 UMilEngineeringSubsystem::StartOccupyTrench(TConstArrayView<FMilUnitId> Units, int32 PieceIndex, const FVector& Location,
+	const FGameplayTag& Faction, FString* OutReason)
+{
+	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Graben besetzen: %s"), Reason); return 0; };
+	if (!IsTrenchLinePiece(PieceIndex))
+	{
+		return Fail(TEXT("kein Graben am Ziel"));
+	}
+	const FMilStructureState& Clicked = Structures[PieceIndex];
+	if (Clicked.Faction.IsValid() && Clicked.Faction != Faction)
+	{
+		return Fail(TEXT("Graben des Gegners (Grabenkampf folgt mit GK-M3)"));
+	}
+	const int32 LineIndex = Clicked.TrenchLine;
+	const FMilTrenchLineState& LineState = TrenchLines[LineIndex];
+	const MilSim::TrenchMesh::FLine& Line = *LineState.Line;
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilUnitId> Soldiers;
+	for (const FMilUnitId Unit : Units)
+	{
+		const int32 i = Store.IndexOf(Unit);
+		if (i != INDEX_NONE && Store.CanAct(Unit) && !CrewSubsystem->IsInVehicle(i))
+		{
+			Soldiers.Add(Unit);
+		}
+	}
+	if (Soldiers.IsEmpty())
+	{
+		return Fail(TEXT("keine Soldaten zu Fuss"));
+	}
+	LeaveBuildings(Soldiers);	// aus Gebaeude bzw. anderem Grabenplatz heraus
+	// Belegte Plaetze dieser Linie (andere Soldaten)
+	TArray<float> Taken;
+	for (const TPair<FMilUnitId, FTrenchPost>& Pair : TrenchPosts)
+	{
+		if (Pair.Value.Line == LineIndex)
+		{
+			Taken.Add(Pair.Value.S);
+		}
+	}
+	auto Free = [&](float S)
+	{
+		if (S < 60.f || S > Line.Length() - 60.f || TrenchPieceAtS(LineIndex, S) == INDEX_NONE)
+		{
+			return false;
+		}
+		for (const float T : Taken)
+		{
+			if (FMath::Abs(T - S) < TrenchPostSpacing * 0.6f)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	// GK-M4: Plaetze angebauter Kampfstaende und Bunker gehoeren zum Graben - die naechsten zum angeklickten Punkt zuerst
+	const float Center = Line.Project(Location);
+	struct FPlace { float S; int32 Structure; int32 Slot; };
+	TArray<FPlace> Places;
+	{
+		TArray<TPair<int32, float>> Attached;
+		CollectTrenchAttachments(LineIndex, Attached);
+		TSet<TPair<int32, int32>> Used;
+		for (const TPair<FMilUnitId, FOccupant>& Pair : Occupants)
+		{
+			Used.Add({ Pair.Value.Structure, Pair.Value.Slot });
+		}
+		Attached.Sort([Center](const TPair<int32, float>& A, const TPair<int32, float>& B) { return FMath::Abs(A.Value - Center) < FMath::Abs(B.Value - Center); });
+		for (const TPair<int32, float>& It : Attached)
+		{
+			const FMilStructureState& Att = Structures[It.Key];
+			if (FMath::Abs(It.Value - Center) > (Soldiers.Num() + 1) * TrenchPostSpacing * 0.5f + Att.Definition->HalfExtent.Y)
+			{
+				continue;	// zu weit weg fuer diesen Trupp
+			}
+			for (int32 k = 0; k < Att.Definition->GetSlots().Num(); ++k)
+			{
+				if (!Used.Contains({ It.Key, k }) && IsSlotUsable(Att, k))
+				{
+					Places.Add({ It.Value, It.Key, k });
+				}
+			}
+			Taken.Add(It.Value);	// kein Grabenplatz unter bzw. vor dem Bauwerk
+		}
+	}
+	if (Places.Num() > Soldiers.Num())
+	{
+		Places.SetNum(Soldiers.Num());
+	}
+	// Grabenplaetze um den angeklickten Punkt, abwechselnd nach beiden Seiten
+	TArray<float> Posts;
+	for (int32 k = 0; Places.Num() + Posts.Num() < Soldiers.Num() && k * TrenchPostSpacing <= Line.Length() * 2.f + TrenchPostSpacing; ++k)
+	{
+		const int32 Step = (k + 1) / 2;
+		const float S = Center + (k % 2 == 1 ? Step : -Step) * TrenchPostSpacing;
+		if (Free(S))
+		{
+			Posts.Add(S);
+			Taken.Add(S);
+		}
+	}
+	for (const float S : Posts)
+	{
+		Places.Add({ S, INDEX_NONE, INDEX_NONE });
+	}
+	if (Places.IsEmpty())
+	{
+		return Fail(TEXT("keine freien Plaetze im Graben"));
+	}
+	// Reihenfolge wie sie stehen: der linke Soldat an den linken Platz - so kreuzt keiner den anderen
+	Places.StableSort([](const FPlace& A, const FPlace& B) { return A.S < B.S; });
+	TArray<TPair<float, FMilUnitId>> Order;
+	for (const FMilUnitId Unit : Soldiers)
+	{
+		Order.Add({ Line.Project(Store.FindTransform(Unit)->Location), Unit });
+	}
+	Order.Sort([](const TPair<float, FMilUnitId>& A, const TPair<float, FMilUnitId>& B) { return A.Key < B.Key; });
+	// Mehr Soldaten als Plaetze: die mittleren bekommen einen Platz, die aeusseren bleiben, wo sie sind
+	const int32 Count = FMath::Min(Places.Num(), Order.Num());
+	const int32 Skip = (Order.Num() - Count) / 2;
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	const float Inset = FMath::Max(LineState.Profile.PitHalf - PitInsetCm, 0.f);
+	for (int32 n = 0; n < Count; ++n)
+	{
+		const FMilUnitId Unit = Order[Skip + n].Value;
+		if (Places[n].Structure != INDEX_NONE)
+		{
+			AssignOccupant(Unit, Places[n].Structure, Places[n].Slot, Faction);	// GK-M4: Kampfstand bzw. Bunker am Graben
+			continue;
+		}
+		FVector2D Pos, T, F;
+		float Scale;
+		Line.Frame(Places[n].S, Pos, T, F, Scale);
+		const FVector2D Front = F.GetSafeNormal();
+		const int32 p = TrenchPieceAtS(LineIndex, Places[n].S);
+		FTrenchPost& Post = TrenchPosts.Add(Unit);
+		Post.Line = LineIndex;
+		Post.S = Places[n].S;
+		Post.Location = FVector(Pos + Front * Inset, Structures.IsValidIndex(p) ? Structures[p].Location.Z : Location.Z);
+		Post.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Front.Y, Front.X)));
+		if (Commands)
+		{
+			// Jeder zu seinem Platz (intern ohne Befehlsverzug); Blick zur Front nach der Ankunft
+			FMilCommandRequest Move;
+			Move.IssuerFaction = Faction;
+			Move.CommandType = MilSimTags::Command_Move;
+			Move.bImmediate = true;
+			Move.Units = { Unit };
+			Move.TargetLocation = Post.Location;
+			Move.bHasTargetYaw = true;
+			Move.TargetYaw = Post.Yaw;
+			Post.Approach = Commands->SubmitRequest(Move).CommandId;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Graben besetzen: Linie %d, %d Soldaten auf %.0f m (Platz bei %.0f m)"), LineIndex, Count,
+		(Places.Last().S - Places[0].S) / 100.f, Center / 100.f);
+	return Count;
+}
+
+void UMilEngineeringSubsystem::CollectTrenchAttachments(int32 LineIndex, TArray<TPair<int32, float>>& Out) const
+{
+	Out.Reset();
+	if (!TrenchLines.IsValidIndex(LineIndex) || TrenchLines[LineIndex].Pieces.IsEmpty())
+	{
+		return;
+	}
+	const FMilTrenchLineState& LineState = TrenchLines[LineIndex];
+	const FMilStructureState& Any = Structures[LineState.Pieces[0]];
+	for (int32 s = 0; s < Structures.Num(); ++s)
+	{
+		const FMilStructureState& S = Structures[s];
+		if (!S.Definition || S.bDestroyed || S.BuildProgress < 1.f || S.AttachVariant == 0 || !S.Definition->bTrenchAttach
+			|| !IsOccupiable(*S.Definition))
+		{
+			continue;
+		}
+		FTrenchLocal L;
+		if (TrenchLocal(Any, S.Location, L) && L.Overshoot <= 100.f
+			&& FMath::Abs(L.Lateral) <= LineState.Profile.FrontOuter + S.Definition->HalfExtent.X * 2.f + 150.f)
+		{
+			Out.Add({ s, L.S });
+		}
+	}
+}
+
+bool UMilEngineeringSubsystem::AssignOccupant(FMilUnitId Unit, int32 StructureIndex, int32 Slot, const FGameplayTag& Faction)
+{
+	if (!Structures.IsValidIndex(StructureIndex) || !Structures[StructureIndex].Definition)
+	{
+		return false;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+	if (!Transform)
+	{
+		return false;
+	}
+	FOccupant& Occupant = Occupants.Add(Unit);
+	Occupant.Structure = StructureIndex;
+	Occupant.Slot = Slot;
+	if (UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>())
+	{
+		FMilCommandRequest Move;
+		Move.IssuerFaction = Faction;
+		Move.CommandType = MilSimTags::Command_Move;
+		Move.bImmediate = true;
+		Move.Units = { Unit };
+		Move.TargetLocation = NearestEntrance(Structures[StructureIndex], Transform->Location);
+		Occupant.Approach = Commands->SubmitRequest(Move).CommandId;
+	}
+	return true;
+}
+
+void UMilEngineeringSubsystem::UpdateTrenchPosts(TArray<FMilFireArc>& InOutFireArcs)
+{
+	if (TrenchPosts.IsEmpty())
+	{
+		return;
+	}
+	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
+	TArray<FMilUnitId> Lost, Arrived;
+	for (TPair<FMilUnitId, FTrenchPost>& Pair : TrenchPosts)
+	{
+		FTrenchPost& Post = Pair.Value;
+		const int32 i = Store.IndexOf(Pair.Key);
+		if (i == INDEX_NONE || !MilSim::Health::CanAct(Store.GetHealth()[i]) || !TrenchLines.IsValidIndex(Post.Line)
+			|| CrewSubsystem->IsInVehicle(i))
+		{
+			Lost.Add(Pair.Key);
+			continue;
+		}
+		FMilUnitTransform& Transform = Store.GetTransformsMutable()[i];
+		const bool bMoving = Store.GetPaths()[i].HasRemainingWaypoints();
+		const double Distance = FVector::Dist2D(Transform.Location, Post.Location);
+		if (!Post.bArrived)
+		{
+			Post.WaitSeconds += UpdateSeconds;
+			// angekommen bzw. stehengeblieben nahe am Platz (Navmesh-Ende knapp daneben)
+			if (!bMoving && (Distance <= 250.0 || (Post.WaitSeconds > 3.f && Distance <= 600.0)))
+			{
+				Post.bArrived = true;
+				Arrived.Add(Pair.Key);
+			}
+			else if (Post.WaitSeconds > 150.f)
+			{
+				Lost.Add(Pair.Key);
+				continue;
+			}
+			else
+			{
+				continue;
+			}
+		}
+		// Platz halten: Schussfeld zur Front, zurueck an den Platz, wenn er verschoben wurde (Formation ist aus)
+		InOutFireArcs[i] = { Post.Yaw, TrenchPostFireArc };
+		if (!bMoving && Distance > 30.0)
+		{
+			Transform.Location.X = Post.Location.X;
+			Transform.Location.Y = Post.Location.Y;
+			Transform.Yaw = Post.Yaw;
+			Store.GetMovementsMutable()[i].Velocity = FVector::ZeroVector;
+			Store.GetMovementsMutable()[i].DesiredSpeed = 0.f;
+		}
+	}
+	UMilFormationSubsystem* Formations = GetWorld()->GetSubsystem<UMilFormationSubsystem>();
+	if (Formations && !Arrived.IsEmpty())
+	{
+		Formations->SetDetached(Arrived, true);
+	}
+	TArray<FMilUnitId> Release;
+	for (const FMilUnitId Unit : Lost)
+	{
+		if (TrenchPosts[Unit].bArrived)
+		{
+			Release.Add(Unit);
+		}
+		TrenchPosts.Remove(Unit);
+	}
+	if (Formations && !Release.IsEmpty())
+	{
+		Formations->SetDetached(Release, false);
+	}
+}
+
+bool UMilEngineeringSubsystem::GetTrenchPost(FMilUnitId Unit, FVector& OutLocation, float& OutYaw, bool* bOutArrived) const
+{
+	const FTrenchPost* Post = TrenchPosts.Find(Unit);
+	if (!Post)
+	{
+		return false;
+	}
+	OutLocation = Post->Location;
+	OutYaw = Post->Yaw;
+	if (bOutArrived)
+	{
+		*bOutArrived = Post->bArrived;
+	}
+	return true;
+}
+
+int32 UMilEngineeringSubsystem::CountTrenchOccupants(int32 Line, bool bArrivedOnly) const
+{
+	int32 Count = 0;
+	for (const TPair<FMilUnitId, FTrenchPost>& Pair : TrenchPosts)
+	{
+		Count += Pair.Value.Line == Line && (Pair.Value.bArrived || !bArrivedOnly) ? 1 : 0;
+	}
+	return Count;
 }
 
 // ---------------------------------------------------------------- K7-5: Einbau je Grabentiefe

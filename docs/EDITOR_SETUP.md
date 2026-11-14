@@ -150,6 +150,8 @@ Erzeugte Assets:
 | Y / X / C | Haltung: Stehen / Knien / Liegen (mit Wechselzeit; liegend ≈ 15 % Geschwindigkeit) |
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Panel „Taktik“ → Zusatzwaffe (z. B. „Panzerfaust (2)“), Rechtsklick | Zusatzwaffe einsetzen (Ort bzw. Feindfahrzeug); Panzerfaust und Granatpistole schießen bei „Feuer frei“ auch selbstständig |
+| **Graben besetzen** (GK-M1) | Soldaten zu Fuß wählen, Rechtsklick auf einen eigenen fertigen Graben (Hinweis „Graben besetzen“): Verteilung alle 2,5 m um den Klick an der Brustwehr, Blick zur Front; angebaute Kampfstände und Bunker in der Nähe werden mitbesetzt; Bewegen gibt die Plätze frei |
+| **Offene Kampfstände** (GK-M4) | Bauen: „Kampfstand Schützen/MG/Panzerabwehr (offen)“; rasten wie die überdachten an jeder Stelle eines Grabens ein (hinein, Alt: darüber, davor, dahinter) |
 | (bis FU-M1) Panel „Taktik“ → „Feueranforderung“ | ersetzt durch das Panel Feuerunterstützung (Taste J); die Feueranforderung der KI-Einheiten braucht weiter Funker oder ≤ 300 m Rufweite |
 | Minimap (unten links): Linksklick/Ziehen, Rechtsklick | Kamera versetzen; Befehl an den Kartenort (auch scharf geschaltete Befehle) |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |

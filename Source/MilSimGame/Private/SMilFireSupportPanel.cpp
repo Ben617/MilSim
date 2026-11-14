@@ -19,29 +19,29 @@
 
 namespace
 {
-	const FLinearColor ActiveColor(1.f, 0.8f, 0.2f);
-	const FLinearColor LabelColor(0.75f, 0.75f, 0.75f);
-	const FLinearColor TitleColor(1.f, 0.9f, 0.6f);
+	const FLinearColor FsActiveColor(1.f, 0.8f, 0.2f);
+	const FLinearColor FsLabelColor(0.75f, 0.75f, 0.75f);
+	const FLinearColor FsTitleColor(1.f, 0.9f, 0.6f);
 
-	TSharedRef<SWrapBox> MakeRow(const TCHAR* Label)
+	TSharedRef<SWrapBox> FsMakeRow(const TCHAR* Label)
 	{
 		TSharedRef<SWrapBox> Wrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(2.f, 2.f));
 		Wrap->AddSlot().VAlign(VAlign_Center)
 		[
 			SNew(SBox).MinDesiredWidth(96.f)
 			[
-				SNew(STextBlock).Text(FText::FromString(Label)).ColorAndOpacity(LabelColor)
+				SNew(STextBlock).Text(FText::FromString(Label)).ColorAndOpacity(FsLabelColor)
 			]
 		];
 		return Wrap;
 	}
 
-	FString Km(float Cm)
+	FString FsKm(float Cm)
 	{
 		return FString::Printf(TEXT("%.1f"), Cm / 100000.f);
 	}
 
-	const TCHAR* AirStateText(EMilAirMissionState State)
+	const TCHAR* FsAirStateText(EMilAirMissionState State)
 	{
 		switch (State)
 		{
@@ -142,11 +142,11 @@ void SMilFireSupportPanel::Gather()
 				}
 			}
 			Row.Name = OrgName.IsEmpty() ? Line.Name : FString::Printf(TEXT("%s - %s"), *Line.Name, *OrgName);
-			Row.State = FString::Printf(TEXT("%s, %d Schuss, Reichweite %s-%s km"), *Line.State, Line.Ammo, *Km(Line.MinRange), *Km(Line.MaxRange));
+			Row.State = FString::Printf(TEXT("%s, %d Schuss, Reichweite %s-%s km"), *Line.State, Line.Ammo, *FsKm(Line.MinRange), *FsKm(Line.MaxRange));
 			if (Line.bActive)
 			{
 				Row.State += FString::Printf(TEXT("\n   Auftrag: %s %d/%d Schuss, Ziel %s km entfernt"), Line.bSmoke ? TEXT("Nebel") : TEXT("Spreng"),
-					Line.RoundsFired, Line.RoundsTotal, *Km(Line.Distance));
+					Line.RoundsFired, Line.RoundsTotal, *FsKm(Line.Distance));
 			}
 		}
 	}
@@ -173,10 +173,10 @@ void SMilFireSupportPanel::Gather()
 			Row.MissionId = Mission.Id;
 			Row.bCanRetarget = Mission.State != EMilAirMissionState::Departing && Mission.RoundsLeft > 0;
 			Row.Text = Mission.State == EMilAirMissionState::Approaching
-				? FString::Printf(TEXT("Einsatz %d: %s (%.0f s), %d Waffen"), Mission.Id, AirStateText(Mission.State), Mission.StateSeconds, Mission.RoundsLeft)
+				? FString::Printf(TEXT("Einsatz %d: %s (%.0f s), %d Waffen"), Mission.Id, FsAirStateText(Mission.State), Mission.StateSeconds, Mission.RoundsLeft)
 				: Mission.State == EMilAirMissionState::OnStation
-				? FString::Printf(TEXT("Einsatz %d: %s, noch %.0f s, %d Waffen"), Mission.Id, AirStateText(Mission.State), Mission.StationLeft, Mission.RoundsLeft)
-				: FString::Printf(TEXT("Einsatz %d: %s"), Mission.Id, AirStateText(Mission.State));
+				? FString::Printf(TEXT("Einsatz %d: %s, noch %.0f s, %d Waffen"), Mission.Id, FsAirStateText(Mission.State), Mission.StationLeft, Mission.RoundsLeft)
+				: FString::Printf(TEXT("Einsatz %d: %s"), Mission.Id, FsAirStateText(Mission.State));
 		}
 	}
 	if (const UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>())
@@ -220,7 +220,7 @@ void SMilFireSupportPanel::Rebuild()
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).Text(FText::FromString(TEXT("Feuerunterstuetzung"))).ColorAndOpacity(TitleColor)
+			SNew(STextBlock).Text(FText::FromString(TEXT("Feuerunterstuetzung"))).ColorAndOpacity(FsTitleColor)
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
@@ -243,7 +243,7 @@ void SMilFireSupportPanel::Rebuild()
 	{
 		Content->AddSlot().AutoHeight().Padding(0, 6, 0, 0)
 		[
-			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Letzte Meldung: %s"), *Report))).ColorAndOpacity(LabelColor).AutoWrapText(true)
+			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Letzte Meldung: %s"), *Report))).ColorAndOpacity(FsLabelColor).AutoWrapText(true)
 		];
 	}
 }
@@ -252,14 +252,14 @@ void SMilFireSupportPanel::AddControlRows()
 {
 	AMilPlayerController* PC = PlayerController.Get();
 	// Munition
-	TSharedRef<SWrapBox> Ammo = MakeRow(TEXT("Munition:"));
+	TSharedRef<SWrapBox> Ammo = FsMakeRow(TEXT("Munition:"));
 	for (const bool bSmoke : { false, true })
 	{
 		Ammo->AddSlot()
 		[
 			SNew(SButton)
 			.Text(FText::FromString(bSmoke ? TEXT("Nebel") : TEXT("Spreng")))
-			.ButtonColorAndOpacity(PC->IsFireSupportSmoke() == bSmoke ? ActiveColor : FLinearColor::White)
+			.ButtonColorAndOpacity(PC->IsFireSupportSmoke() == bSmoke ? FsActiveColor : FLinearColor::White)
 			.OnClicked_Lambda([this, bSmoke]()
 			{
 				if (PlayerController.IsValid())
@@ -272,14 +272,14 @@ void SMilFireSupportPanel::AddControlRows()
 	}
 	Content->AddSlot().AutoHeight()[Ammo];
 	// Schuss je Rohr (0 = Vorgabe der Waffe)
-	TSharedRef<SWrapBox> Rounds = MakeRow(TEXT("Schuss je Rohr:"));
+	TSharedRef<SWrapBox> Rounds = FsMakeRow(TEXT("Schuss je Rohr:"));
 	for (const int32 Count : { 0, 1, 3, 6, 12 })
 	{
 		Rounds->AddSlot()
 		[
 			SNew(SButton)
 			.Text(FText::FromString(Count == 0 ? FString(TEXT("Vorgabe")) : FString::FromInt(Count)))
-			.ButtonColorAndOpacity(PC->GetFireSupportRounds() == Count ? ActiveColor : FLinearColor::White)
+			.ButtonColorAndOpacity(PC->GetFireSupportRounds() == Count ? FsActiveColor : FLinearColor::White)
 			.OnClicked_Lambda([this, Count]()
 			{
 				if (PlayerController.IsValid())
@@ -294,13 +294,13 @@ void SMilFireSupportPanel::AddControlRows()
 	// Ziel waehlen
 	const bool bArmed = PC->GetArmedCommand() == MilSimTags::Command_FireSupport;
 	const bool bAuto = !PC->GetChosenFireUnit().IsValid() && !PC->GetChosenFireVehicle().IsValid();
-	TSharedRef<SWrapBox> Fire = MakeRow(TEXT("Steilfeuer:"));
+	TSharedRef<SWrapBox> Fire = FsMakeRow(TEXT("Steilfeuer:"));
 	Fire->AddSlot()
 	[
 		SNew(SButton)
 		.Text(FText::FromString(TEXT("automatisch")))
 		.ToolTipText(FText::FromString(TEXT("naechste freie Waffe mit dem Ziel in Reichweite (mit ihrer Batterie)")))
-		.ButtonColorAndOpacity(bAuto ? ActiveColor : FLinearColor::White)
+		.ButtonColorAndOpacity(bAuto ? FsActiveColor : FLinearColor::White)
 		.OnClicked_Lambda([this]()
 		{
 			if (PlayerController.IsValid())
@@ -315,7 +315,7 @@ void SMilFireSupportPanel::AddControlRows()
 		SNew(SButton)
 		.Text(FText::FromString(bArmed ? TEXT("Ziel: Rechtsklick (Shift: weitere)") : TEXT("Feuer anfordern")))
 		.ToolTipText(FText::FromString(TEXT("Ziel mit Rechtsklick im Gelaende; Shift haelt die Anforderung fuer weitere Ziele scharf")))
-		.ButtonColorAndOpacity(bArmed ? ActiveColor : FLinearColor::White)
+		.ButtonColorAndOpacity(bArmed ? FsActiveColor : FLinearColor::White)
 		.OnClicked_Lambda([this, bArmed]()
 		{
 			if (PlayerController.IsValid())
@@ -342,7 +342,7 @@ void SMilFireSupportPanel::AddWeaponRows()
 		SNew(STextBlock)
 		.Text(FText::FromString(Weapons.IsEmpty() ? FString(TEXT("Keine Steilfeuerwaffen auf der eigenen Seite."))
 			: FString::Printf(TEXT("Waffen (%d) - Klick waehlt die Waffe, erneuter Klick wieder automatisch:"), Weapons.Num() + HiddenWeapons)))
-		.ColorAndOpacity(TitleColor)
+		.ColorAndOpacity(FsTitleColor)
 	];
 	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 	for (const FWeaponRow& Row : Weapons)
@@ -355,7 +355,7 @@ void SMilFireSupportPanel::AddWeaponRows()
 			+ SHorizontalBox::Slot().FillWidth(1.f)
 			[
 				SNew(SButton)
-				.ButtonColorAndOpacity(bChosen ? ActiveColor : FLinearColor(0.35f, 0.35f, 0.35f))
+				.ButtonColorAndOpacity(bChosen ? FsActiveColor : FLinearColor(0.35f, 0.35f, 0.35f))
 				.OnClicked_Lambda([this, Unit, Vehicle, bChosen]()
 				{
 					if (PlayerController.IsValid())
@@ -393,7 +393,7 @@ void SMilFireSupportPanel::AddWeaponRows()
 	{
 		List->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("... und %d weitere"), HiddenWeapons))).ColorAndOpacity(LabelColor)
+			SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("... und %d weitere"), HiddenWeapons))).ColorAndOpacity(FsLabelColor)
 		];
 	}
 	Content->AddSlot().AutoHeight()
@@ -415,17 +415,17 @@ void SMilFireSupportPanel::AddAirRows()
 	AMilPlayerController* PC = PlayerController.Get();
 	Content->AddSlot().AutoHeight().Padding(0, 6, 0, 2)
 	[
-		SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Luftunterstuetzung: %s"), *AirHeader))).ColorAndOpacity(TitleColor).AutoWrapText(true)
+		SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Luftunterstuetzung: %s"), *AirHeader))).ColorAndOpacity(FsTitleColor).AutoWrapText(true)
 	];
 	const bool bArmedNew = PC->GetArmedCommand() == MilSimTags::Command_AirStrike && PC->GetArmedAirMission() == INDEX_NONE;
 	if (bAirAvailable)
 	{
-		TSharedRef<SWrapBox> Row = MakeRow(TEXT("Einsatz:"));
+		TSharedRef<SWrapBox> Row = FsMakeRow(TEXT("Einsatz:"));
 		Row->AddSlot()
 		[
 			SNew(SButton)
 			.Text(FText::FromString(bArmedNew ? TEXT("Ziel: Rechtsklick") : TEXT("Luftunterstuetzung anfordern")))
-			.ButtonColorAndOpacity(bArmedNew ? ActiveColor : FLinearColor::White)
+			.ButtonColorAndOpacity(bArmedNew ? FsActiveColor : FLinearColor::White)
 			.OnClicked_Lambda([this, bArmedNew]()
 			{
 				if (PlayerController.IsValid())
@@ -459,7 +459,7 @@ void SMilFireSupportPanel::AddAirRows()
 			[
 				SNew(SButton)
 				.Text(FText::FromString(bArmed ? TEXT("Ziel: Rechtsklick") : TEXT("Neues Ziel")))
-				.ButtonColorAndOpacity(bArmed ? ActiveColor : FLinearColor::White)
+				.ButtonColorAndOpacity(bArmed ? FsActiveColor : FLinearColor::White)
 				.OnClicked_Lambda([this, Id, bArmed]()
 				{
 					if (PlayerController.IsValid())

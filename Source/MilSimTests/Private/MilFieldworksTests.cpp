@@ -215,7 +215,7 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		int32 View = -1;
 		int32 Phase = 0;
 		double Since = 0.0;
-		FVector Focus[11];
+		FVector Focus[13];
 		TArray<FMilUnitId> TunnelSquad;	// FW-M6: Besatzung des Bunkers, die beim Tunnelbild durch den Tunnel geht
 		bool bCaptured = false;
 		TArray<FColor> Bitmap;
@@ -248,6 +248,11 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 		{ TEXT("Eingegraben_Unterstand_Schnitt"), 9, 160.f, -60.f, 1300.f },
 		// FW-M6: Tunnel vom Bunker zum Unterstand - Spur von aussen, Schnitt mit Durchgehenden
 		{ TEXT("Tunnel_Spur"), 10, 150.f, -40.f, 3200.f },
+		// GK-M1/GK-M4: frei gezeichneter flacher Graben, offener MG-Kampfstand hinein, offener Schuetzen-Kampfstand dahinter,
+		// ein Trupp besetzt den Graben
+		{ TEXT("Offen_Graben_besetzt"), 11, 200.f, -40.f, 2400.f },
+		{ TEXT("Offen_Kampfstand_Nah"), 12, 215.f, -38.f, 1000.f },
+		{ TEXT("Offen_Kampfstand_Oben"), 12, 200.f, -85.f, 900.f },
 		{ TEXT("Tunnel_Schnitt"), 10, 120.f, -60.f, 1300.f },
 	};
 	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Studio");
@@ -453,6 +458,46 @@ bool FMilTrenchShotsTest::RunTest(const FString& Parameters)
 					AddError(TEXT("Tunnel fehlt"));
 				}
 			}
+			// GK-M1/GK-M4: frei gezeichneter Graben mit offenen Kampfstaenden, besetzt
+			{
+				const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+				UMilUnitSubsystem* Units = World->GetSubsystem<UMilUnitSubsystem>();
+				const UMilUnitDefinition* Rifleman = LoadObject<UMilUnitDefinition>(nullptr, TEXT("/Game/MilSim/Data/Units/DA_Unit_Rifleman.DA_Unit_Rifleman"));
+				auto Def = [Engineering](const TCHAR* Tag) { return Engineering->FindDefinition(FGameplayTag::RequestGameplayTag(*(FString(TEXT("MilSim.Structure.")) + Tag), false)); };
+				const UMilStructureDefinition* Shallow = Def(TEXT("TrenchShallow"));
+				const UMilStructureDefinition* OpenMG = Def(TEXT("FightPosMGOpen"));
+				const UMilStructureDefinition* OpenRifle = Def(TEXT("FightPosRifleOpen"));
+				if (Shallow && OpenMG && OpenRifle && Units && Rifleman)
+				{
+					const FVector Base = State->Focus[4] + FVector(-4500.f, 0.f, 0.f);
+					TArray<FVector> Points;
+					for (int32 k = 0; k <= 16; ++k)
+					{
+						FVector P = Base + FVector(FMath::Sin(k * 0.35f) * 150.f + (k % 2 ? 20.f : -20.f), -1000.f + k * 130.f, 0.f);
+						P.Z = Description->HeightAt(P);
+						Points.Add(P);
+					}
+					Engineering->PlaceFinishedLine(*Shallow, Points, Base - FVector(3000.f, 0.f, 0.f), false, Blue);	// Front nach +X
+					FMilTrenchSnap Snap;
+					Engineering->PlaceFinishedAttached(*OpenMG, Points[10], false, Blue, &Snap);
+					State->Focus[12] = Snap.Location;
+					Engineering->PlaceFinishedAttached(*OpenRifle, Points[14] - FVector(350.f, 0.f, 0.f), false, Blue);
+					TArray<FMilUnitId> Squad;
+					for (int32 n = 0; n < 8; ++n)
+					{
+						FMilUnitSpawnParams Params;
+						Params.Faction = Blue;
+						Params.Location = Points[3 + n] - FVector(500.f, 0.f, 0.f);
+						Squad.Add(Units->CreateUnit(*Rifleman, Params));
+					}
+					Engineering->StartOccupy(Squad, Points[8], Blue);
+					State->Focus[11] = Points[8];
+				}
+				else
+				{
+					AddError(TEXT("flacher Graben, offene Kampfstaende oder Schuetze fehlen"));
+				}
+			}
 			Engineering->UpdateOccupancy();
 			State->View = 0;
 			State->Phase = 0;
@@ -582,7 +627,8 @@ bool FMilTrenchAttachTest::RunTest(const FString& Parameters)
 		const int32 Into = Engineering->PlaceFinishedAttached(*Rifle, A.Location + FVector(20.f, 10.f, 0.f), false, Blue, &Snap);
 		TestTrue(TEXT("hinein: gesetzt"), Engineering->GetStructures().IsValidIndex(Into));
 		TestTrue(TEXT("hinein: Art"), Snap.Mode == EMilTrenchAttach::Into);
-		TestTrue(TEXT("hinein: auf der Mitte des Abschnitts"), FVector::Dist2D(Snap.Location, A.Location) < 1.0);
+		// GK-M4: hinein rastet auf der Grabenachse am Mauszeiger ein (nicht mehr auf der Mitte des 3-m-Abschnitts)
+		TestTrue(TEXT("hinein: auf der Grabenachse am Mauszeiger"), FVector::Dist2D(Snap.Location, A.Location) < 25.0);
 		TestTrue(TEXT("hinein: Abschnitt ueberbaut"), Snap.Covered.Contains(Snap.Trench) && Engineering->GetStructures()[Snap.Trench].TrenchVariant == 1);
 		TestEqual(TEXT("hinein: Sohle des Kampfstands (0,8 m)"), Engineering->GetFloorDropAt(A.Location), Rifle->DigDepth, 1.f);
 
