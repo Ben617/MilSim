@@ -33,6 +33,20 @@ struct MILSIMGAME_API FMilSoundWeapon
 	float Pitch = 1.f;
 };
 
+// TO-M4: Motorgeraeusch je Art (Schleife; Tonhoehe und Lautstaerke folgen der Last)
+USTRUCT(BlueprintType)
+struct MILSIMGAME_API FMilSoundEngine
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sound")
+	TSoftObjectPtr<USoundBase> Loop;
+
+	// Lautstaerke an der Quelle (Radfahrzeug 0,7, Kette 1, Hubschrauber 1,2, Strahlflugzeug 1,5)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sound", meta = (ClampMin = "0"))
+	float Strength = 1.f;
+};
+
 // Block TO: Tonkatalog (Austauschpunkt wie UMilVisualCatalog). Was fehlt, bleibt still - die Auswahl laeuft trotzdem.
 // Platzhaltertoene aus Scripts/Python/create_sound_content.py (TO-M2), spaeter durch Aufnahmen ersetzbar (TO-M6).
 UCLASS(BlueprintType)
@@ -69,6 +83,15 @@ public:
 	// Gefechtslaerm-Bett (Schleife), je Richtung ein Exemplar
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bed")
 	TSoftObjectPtr<USoundBase> BedLoop;
+
+	// Motoren je EMilEngineKind (Wheeled, Tracked, Rotor, Jet); fehlende Eintraege bleiben still
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, EditFixedSize, Category = "Engines")
+	TArray<FMilSoundEngine> Engines;
+
+	const FMilSoundEngine* FindEngine(EMilEngineKind Kind) const
+	{
+		return Engines.IsValidIndex(static_cast<int32>(Kind)) ? &Engines[static_cast<int32>(Kind)] : nullptr;
+	}
 
 	// Oberflaeche (TO-M3): ein leiser Klick, je Anlass in anderer Tonhoehe
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")

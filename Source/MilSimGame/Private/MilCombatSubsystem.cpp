@@ -1896,7 +1896,10 @@ int32 UMilCombatSubsystem::ApplyBlast(const FVector& Location, const FMilGrenade
 {
 	FMilUnitStore& Store = UnitSubsystem->GetStoreMutable();
 	TArray<int32> Candidates;
-	UnitGridForBlast->QueryRadius(Location, Params.FragRadius, Candidates);
+	if (UnitGridForBlast)	// vor dem ersten Kampfschritt (Kampf aus) gibt es noch kein Raster: dann keine Wirkung auf Soldaten
+	{
+		UnitGridForBlast->QueryRadius(Location, Params.FragRadius, Candidates);
+	}
 	TArray<TPair<FMilUnitId, float>> Damages;
 	const FVector Blast = Location + FVector(0.f, 0.f, 50.f);
 	for (const int32 j : Candidates)

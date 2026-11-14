@@ -6,6 +6,7 @@ Vorher: python -I Scripts/generate_sounds.py (WAV nach Data/Audio/Placeholder).
 - DA_SoundCatalog: Ton, Klasse und Staerke je Waffenklasse (PLATZHALTER-Werte), Einschlag, Explosionen, Abschuss, Bett
 - TO-M3: Tonklassen SC_MilCombat/SC_MilVehicles/SC_MilUI, Mischung SM_MilVolumes (Lautstaerken aus den Einstellungen,
   UMilAudioSubsystem), jede Welle ihrer Klasse zugeordnet; Oberflaechenklick im Katalog
+- TO-M4: Motorschleifen je Art (Rad, Kette, Rotor, Strahl)
 Eintrag in Config/DefaultGame.ini: SoundCatalog=/Game/MilSim/Audio/DA_SoundCatalog.DA_SoundCatalog
 
 Ausfuehren (Editor geschlossen):
@@ -164,6 +165,14 @@ def main():
     catalog.set_editor_property("launch", waves["SW_Launch"])
     catalog.set_editor_property("bed_loop", waves["SW_Bed_Loop"])
     catalog.set_editor_property("ui_click", waves["SW_UI_Click"])
+    # TO-M4: Motoren je EMilEngineKind (Wheeled, Tracked, Rotor, Jet) - Schleife und Staerke (PLATZHALTER)
+    engines = []
+    for wave, strength in (("SW_Engine_Wheeled_Loop", 0.7), ("SW_Engine_Tracked_Loop", 1.0), ("SW_Rotor_Loop", 1.2), ("SW_Jet_Loop", 1.5)):
+        e = unreal.MilSoundEngine()
+        e.set_editor_property("loop", waves[wave])
+        e.set_editor_property("strength", strength)
+        engines.append(e)
+    catalog.set_editor_property("engines", engines)
     catalog.set_editor_property("spatial", att)
     eal.save_loaded_asset(catalog, only_if_is_dirty=False)
     log("DA_SoundCatalog: {} Waffenklassen".format(len(entries)))

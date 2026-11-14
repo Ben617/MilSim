@@ -11,7 +11,15 @@
 #include "MilSimulationSubsystem.h"
 #include "MilSoundCatalog.h"
 #include "MilAudioSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/GameInstance.h"
+
+// Gegenprobe in Lastfaellen: Ton ganz aus (keine Meldungen, keine Auswahl)
+static TAutoConsoleVariable<int32> CVarMilSoundEnabled(TEXT("MilSim.Sound.Enabled"), 1,
+	TEXT("Ton an (1) oder ganz aus (0, Gegenprobe der Kosten)"));
 
 const FMilSoundWeapon& UMilSoundCatalog::FindWeapon(const FGameplayTag& WeaponClass) const
 {
@@ -39,6 +47,26 @@ void UMilSoundSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LaunchHandle = Combat->OnShellLaunched.AddUObject(this, &UMilSoundSubsystem::HandleShellLaunched);
 	Catalog = GetDefault<UMilSimSettings>()->SoundCatalog.LoadSynchronous();
 	UE_CLOG(!Catalog, LogMilSim, Log, TEXT("Ton: kein Tonkatalog (SoundCatalog) - Auswahl laeuft, es klingt nichts"));
+	if (Catalog)
+	{
+		auto Keep = [this](UObject* Object) { if (Object) { Preloaded.AddUnique(Object); } };
+		for (const FMilSoundWeapon& Weapon : Catalog->Weapons)
+		{
+			Keep(Weapon.Shot.LoadSynchronous());
+		}
+		Keep(Catalog->DefaultWeapon.Shot.LoadSynchronous());
+		Keep(Catalog->Impact.LoadSynchronous());
+		Keep(Catalog->ExplosionSmall.LoadSynchronous());
+		Keep(Catalog->ExplosionLarge.LoadSynchronous());
+		Keep(Catalog->Launch.LoadSynchronous());
+		Keep(Catalog->BedLoop.LoadSynchronous());
+		Keep(Catalog->UIClick.LoadSynchronous());
+		Keep(Catalog->Spatial.LoadSynchronous());
+		for (const FMilSoundEngine& Engine : Catalog->Engines)
+		{
+			Keep(Engine.Loop.LoadSynchronous());
+		}
+	}
 }
 
 void UMilSoundSubsystem::Deinitialize()
@@ -58,6 +86,30 @@ void UMilSoundSubsystem::Deinitialize()
 		}
 	}
 	BedComponents.Reset();
+	auto StopAll = [](auto& Components)
+	{
+		for (auto& Component : Components)
+		{
+			if (Component)
+			{
+				Component->Stop();
+				Component->DestroyComponent();
+			}
+		}
+	};
+	TArray<TObjectPtr<UAudioComponent>> Engines;
+	EngineComponents.GenerateValueArray(Engines);
+	StopAll(Engines);
+	StopAll(GroupComponents);
+	EngineComponents.Reset();
+	GroupComponents.Reset();
+	if (Stats.ProcessCalls > 0)
+	{
+		UE_LOG(LogMilSim, Log, TEXT("Ton: %d gemeldet, %d ins Bett, Motoren zuletzt %d (einzeln %d, Gruppen %d mit %d), Auswahl im Mittel %.3f ms, hoechstens %.3f ms (Summen ms: Auswahl %.2f, Abspielen %.2f, Bett %.2f, Motoren %.2f; %d Aufrufe)"),
+			Stats.Reported, Stats.Bedded, Stats.EngineSources, Stats.EngineVoices, Stats.EngineGroups, Stats.EngineGrouped,
+			Stats.ProcessSeconds * 1000.0 / Stats.ProcessCalls, Stats.ProcessMaxSeconds * 1000.0,
+			Stats.SelectSeconds * 1000.0, Stats.PlaySeconds * 1000.0, Stats.BedSeconds * 1000.0, Stats.EngineSeconds * 1000.0, Stats.ProcessCalls);
+	}
 	Pending.Reset();
 	Active.Reset();
 	Super::Deinitialize();
@@ -134,6 +186,10 @@ void UMilSoundSubsystem::PlayUI(EMilUISound Sound)
 
 void UMilSoundSubsystem::Enqueue(const MilSim::Sound::FEvent& Event, float Pitch)
 {
+	if (CVarMilSoundEnabled.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
 	++Stats.Reported;
 	FVector Listener;
 	const float Distance = GetListener(Listener) ? static_cast<float>(FVector::Dist(Listener, Event.Location)) : 0.f;
@@ -147,17 +203,16 @@ void UMilSoundSubsystem::Enqueue(const MilSim::Sound::FEvent& Event, float Pitch
 	Entry.Event = Event;
 	Entry.Pitch = Pitch;
 	Entry.Due = Now() + (Event.Class == EMilSoundClass::UI ? 0.f : MilSim::Sound::TravelSeconds(Distance, Params));
-	// nach Faelligkeit einsortieren (meist ans Ende)
-	int32 Index = Pending.Num();
-	while (Index > 0 && Pending[Index - 1].Due > Entry.Due)
-	{
-		--Index;
-	}
-	Pending.Insert(MoveTemp(Entry), Index);
+	// Haufen nach Faelligkeit (O(log n) auch bei Tausenden wartender Ereignisse, z. B. im blockierenden Lastfall)
+	Pending.HeapPush(MoveTemp(Entry), FPendingEarlier());
 }
 
 void UMilSoundSubsystem::HandleShots(TConstArrayView<UMilCombatSubsystem::FFxShot> Shots)
 {
+	if (CVarMilSoundEnabled.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
 	using EHit = UMilCombatSubsystem::EFxHit;
 	for (const UMilCombatSubsystem::FFxShot& Shot : Shots)
 	{
@@ -240,21 +295,49 @@ void UMilSoundSubsystem::Tick(float DeltaTime)
 	Process(DeltaTime);
 }
 
+void UMilSoundSubsystem::SetLoopsPaused(bool bPaused)
+{
+	bLoopsPaused = bPaused;
+	auto Apply = [bPaused](UAudioComponent* Component)
+	{
+		if (Component)
+		{
+			Component->SetPaused(bPaused);
+		}
+	};
+	for (UAudioComponent* Component : BedComponents)
+	{
+		Apply(Component);
+	}
+	for (UAudioComponent* Component : GroupComponents)
+	{
+		Apply(Component);
+	}
+	for (const TPair<uint32, TObjectPtr<UAudioComponent>>& Pair : EngineComponents)
+	{
+		Apply(Pair.Value);
+	}
+}
+
 void UMilSoundSubsystem::Process(float DeltaSeconds)
+{
+	// TO-M7: Kosten der Tonauswahl messen (Lastfaelle)
+	const double Start = FPlatformTime::Seconds();
+	ProcessInner(DeltaSeconds);
+	const double Spent = FPlatformTime::Seconds() - Start;
+	Stats.ProcessSeconds += Spent;
+	Stats.ProcessMaxSeconds = FMath::Max(Stats.ProcessMaxSeconds, Spent);
+	++Stats.ProcessCalls;
+}
+
+void UMilSoundSubsystem::ProcessInner(float DeltaSeconds)
 {
 	// TO-M3: Spieltempo 0 (Pause) - Schleifen anhalten; die Simulationszeit steht, faellig wird nichts
 	const UMilSimulationSubsystem* Simulation = GetWorld() ? GetWorld()->GetSubsystem<UMilSimulationSubsystem>() : nullptr;
 	const bool bPaused = Simulation && Simulation->GetTimeScale() <= 0.f;
 	if (bPaused != bLoopsPaused)
 	{
-		bLoopsPaused = bPaused;
-		for (UAudioComponent* Component : BedComponents)
-		{
-			if (Component)
-			{
-				Component->SetPaused(bPaused);
-			}
-		}
+		SetLoopsPaused(bPaused);
 	}
 	if (bPaused)
 	{
@@ -263,11 +346,14 @@ void UMilSoundSubsystem::Process(float DeltaSeconds)
 	const double T = Now();
 	Active.RemoveAll([T](const FActive& A) { return A.Ends <= T; });
 	// faellige Ereignisse
-	int32 DueCount = 0;
-	while (DueCount < Pending.Num() && Pending[DueCount].Due <= T)
+	TArray<FPending> DueList;
+	while (Pending.Num() > 0 && Pending.HeapTop().Due <= T)
 	{
-		++DueCount;
+		FPending Entry;
+		Pending.HeapPop(Entry, FPendingEarlier(), EAllowShrinking::No);
+		DueList.Add(MoveTemp(Entry));
 	}
+	const int32 DueCount = DueList.Num();
 	FVector Listener;
 	const bool bListener = GetListener(Listener);
 	const FMilSoundParams& Params = GetParams();
@@ -278,7 +364,7 @@ void UMilSoundSubsystem::Process(float DeltaSeconds)
 		Events.Reserve(DueCount);
 		for (int32 k = 0; k < DueCount; ++k)
 		{
-			Events.Add(Pending[k].Event);
+			Events.Add(DueList[k].Event);
 		}
 		TArray<int32> ActiveVoices;
 		ActiveVoices.Init(0, static_cast<int32>(EMilSoundClass::Num));
@@ -287,11 +373,14 @@ void UMilSoundSubsystem::Process(float DeltaSeconds)
 			++ActiveVoices[static_cast<int32>(A.Class)];
 		}
 		TArray<MilSim::Sound::FVoice> Voices;
+		const double T0 = FPlatformTime::Seconds();
 		MilSim::Sound::Select(Events, Listener, Params, ActiveVoices, Voices, Added);
+		const double T1 = FPlatformTime::Seconds();
+		Stats.SelectSeconds += T1 - T0;
 		const USoundAttenuation* Spatial = Catalog ? Catalog->Spatial.LoadSynchronous() : nullptr;
 		for (const MilSim::Sound::FVoice& Voice : Voices)
 		{
-			const FPending& Entry = Pending[Voice.Event];
+			const FPending& Entry = DueList[Voice.Event];
 			const EMilSoundClass Class = Entry.Event.Class;
 			++Stats.Played[static_cast<int32>(Class)];
 			USoundBase* Sound = SoundFor(Entry.Event);
@@ -310,6 +399,7 @@ void UMilSoundSubsystem::Process(float DeltaSeconds)
 				}
 			}
 		}
+		Stats.PlaySeconds += FPlatformTime::Seconds() - T1;
 		const int32 Heard = Voices.Num();
 		int32 BedCount = 0;
 		for (int32 k = 0; k < Events.Num(); ++k)
@@ -319,16 +409,152 @@ void UMilSoundSubsystem::Process(float DeltaSeconds)
 			BedCount += Volume > 0.001f && P.BedWeight > 0.f ? 1 : 0;
 		}
 		Stats.Bedded += FMath::Max(0, BedCount - Heard);
-		Pending.RemoveAt(0, DueCount, EAllowShrinking::No);
 	}
-	else if (DueCount > 0)
-	{
-		Pending.RemoveAt(0, DueCount, EAllowShrinking::No);	// ohne Hoerer (kein Spieler): verwerfen
-	}
+	// ohne Hoerer (kein Spieler) sind die faelligen Ereignisse damit verworfen
 	MilSim::Sound::AdvanceBed(BedLevel, Added, FMath::Max(DeltaSeconds, 1e-3f), Params);
 	if (bListener)
 	{
+		const double B0 = FPlatformTime::Seconds();
 		UpdateBed(Listener);
+		Stats.BedSeconds += FPlatformTime::Seconds() - B0;
+		EngineClock += DeltaSeconds;
+		if (EngineClock >= EngineInterval)
+		{
+			EngineClock = 0.f;
+			const double E0 = FPlatformTime::Seconds();
+			UpdateEngines(Listener);
+			Stats.EngineSeconds += FPlatformTime::Seconds() - E0;
+		}
+	}
+}
+
+void UMilSoundSubsystem::RefreshEngines()
+{
+	FVector Listener;
+	if (GetListener(Listener))
+	{
+		UpdateEngines(Listener);
+	}
+}
+
+void UMilSoundSubsystem::UpdateEngines(const FVector& Listener)
+{
+	const UMilVehicleSubsystem* Vehicles = GetWorld() ? GetWorld()->GetSubsystem<UMilVehicleSubsystem>() : nullptr;
+	if (!Vehicles)
+	{
+		return;
+	}
+	// Quellen: fahrende Fahrzeuge und fliegende Luftfahrzeuge (die Simulation kennt keinen Leerlauf - PLATZHALTER:
+	// stehende Fahrzeuge schweigen)
+	const FMilVehicleStore& Store = Vehicles->GetStore();
+	const TConstArrayView<const UMilVehicleDefinition*> Definitions = Store.GetDefinitions();
+	const TConstArrayView<FMilVehicleIdentity> Identities = Store.GetIdentities();
+	const TConstArrayView<FMilVehicleTransform> Transforms = Store.GetTransforms();
+	const TConstArrayView<FMilVehicleMotion> Motions = Store.GetMotions();
+	const TConstArrayView<FMilVehicleState> States = Store.GetStates();
+	TArray<MilSim::Sound::FEngineSource> Sources;
+	for (int32 i = 0; i < Store.Num(); ++i)
+	{
+		const UMilVehicleDefinition* Definition = Definitions[i];
+		if (!Definition || States[i].bDestroyed)
+		{
+			continue;
+		}
+		const bool bAir = Definition->Category == EMilVehicleCategory::Air;
+		const float Speed = FMath::Abs(Motions[i].Speed);
+		if (bAir ? !Motions[i].bAirborne : Speed < 30.f)
+		{
+			continue;
+		}
+		MilSim::Sound::FEngineSource Source;
+		Source.Id = Identities[i].Id.Value;
+		Source.Kind = bAir ? (Definition->Flight.bRotaryWing ? EMilEngineKind::Rotor : EMilEngineKind::Jet)
+			: Definition->Movement.bTracked ? EMilEngineKind::Tracked : EMilEngineKind::Wheeled;
+		Source.Location = Transforms[i].Location;
+		const float Load = Speed / FMath::Max(Definition->Movement.MaxSpeed, 1.f);
+		Source.Load = bAir ? FMath::Max(Load, 0.6f) : Load;	// in der Luft laeuft der Antrieb nie im Leerlauf
+		const FMilSoundEngine* Engine = Catalog ? Catalog->FindEngine(Source.Kind) : nullptr;
+		Source.Strength = Engine ? Engine->Strength : 1.f;
+		Sources.Add(Source);
+	}
+	TArray<MilSim::Sound::FEngineVoice> Voices;
+	TArray<MilSim::Sound::FEngineGroup> Groups;
+	MilSim::Sound::SelectEngines(Sources, Listener, GetParams(), Voices, Groups);
+	Stats.EngineSources = Sources.Num();
+	Stats.EngineVoices = Voices.Num();
+	Stats.EngineGroups = Groups.Num();
+	Stats.EngineGrouped = 0;
+	for (const MilSim::Sound::FEngineGroup& Group : Groups)
+	{
+		Stats.EngineGrouped += Group.Count;
+	}
+	if (!Catalog)
+	{
+		return;
+	}
+	USoundAttenuation* Spatial = const_cast<USoundAttenuation*>(Catalog->Spatial.LoadSynchronous());
+	auto Loop = [this](EMilEngineKind Kind) -> USoundBase*
+	{
+		const FMilSoundEngine* Engine = Catalog->FindEngine(Kind);
+		return Engine ? Engine->Loop.LoadSynchronous() : nullptr;
+	};
+	// Einzelstimmen: Schleife je Fahrzeug-ID behalten, bis es nicht mehr gewaehlt ist
+	TSet<uint32> Keep;
+	for (const MilSim::Sound::FEngineVoice& Voice : Voices)
+	{
+		const MilSim::Sound::FEngineSource& Source = Sources[Voice.Source];
+		Keep.Add(Source.Id);
+		TObjectPtr<UAudioComponent>& Component = EngineComponents.FindOrAdd(Source.Id);
+		if (!Component)
+		{
+			if (USoundBase* Sound = Loop(Source.Kind))
+			{
+				Component = UGameplayStatics::SpawnSoundAtLocation(this, Sound, Source.Location, FRotator::ZeroRotator, Voice.Volume,
+					Voice.Pitch, FMath::FRand() * 2.f, Spatial, nullptr, false);
+			}
+		}
+		if (Component)
+		{
+			Component->SetWorldLocation(Source.Location);
+			Component->SetVolumeMultiplier(FMath::Max(Voice.Volume, 0.001f));
+			Component->SetPitchMultiplier(Voice.Pitch);
+		}
+	}
+	for (auto It = EngineComponents.CreateIterator(); It; ++It)
+	{
+		if (!Keep.Contains(It.Key()))
+		{
+			if (It.Value())
+			{
+				It.Value()->Stop();
+				It.Value()->DestroyComponent();
+			}
+			It.RemoveCurrent();
+		}
+	}
+	// Gruppen: eine Schleife je Art, stumm wenn leer
+	GroupComponents.SetNum(static_cast<int32>(EMilEngineKind::Num));
+	for (int32 K = 0; K < GroupComponents.Num(); ++K)
+	{
+		const MilSim::Sound::FEngineGroup* Group = Groups.FindByPredicate([K](const MilSim::Sound::FEngineGroup& G) { return static_cast<int32>(G.Kind) == K; });
+		TObjectPtr<UAudioComponent>& Component = GroupComponents[K];
+		if (!Component && Group)
+		{
+			if (USoundBase* Sound = Loop(static_cast<EMilEngineKind>(K)))
+			{
+				Component = UGameplayStatics::SpawnSoundAtLocation(this, Sound, Group->Location, FRotator::ZeroRotator, Group->Volume,
+					Group->Pitch, FMath::FRand() * 2.f, Spatial, nullptr, false);
+			}
+		}
+		if (Component)
+		{
+			if (Group)
+			{
+				Component->SetWorldLocation(Group->Location);
+				Component->SetPitchMultiplier(Group->Pitch);
+			}
+			Component->SetVolumeMultiplier(Group ? FMath::Max(Group->Volume, 0.001f) : 0.001f);
+		}
 	}
 }
 

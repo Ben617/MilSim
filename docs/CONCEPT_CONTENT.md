@@ -604,6 +604,19 @@ vollständig festgelegt (§10.13).
 | **TO-M6** | Echte Tonaufnahmen ersetzen die Platzhalter; Musik | Hörtest, Lizenzregister | 2 |
 | **TO-M7** | Abschluss: Tonbudget, Doku, Tag `audio` | `docs/PERFORMANCE.md` | – |
 
+### 6.5 Umsetzung Stufe 1 (TO-M1 bis TO-M4, TO-M7 – 2026-11-14, Tag `audio`)
+
+| Meilenstein | Umgesetzt | Dateien |
+|---|---|---|
+| **TO-M1** | Auswahl als reine Funktion `MilSim::Sound::Select`: Schalllaufzeit (343 m/s, in Simulationszeit – steht in der Pause, läuft mit dem Spieltempo), Abstandsdämpfung je Klasse, Stimmenbudget je Klasse abzüglich der noch klingenden, Rest nach Richtung in ein **Gefechtslärm-Bett** (8 Sektoren, je eine Schleife 30 m um den Hörer, Pegel mit Halbwertszeit 1,5 s). `UMilSoundSubsystem` hört auf `OnFxShots`/`OnExplosion`/`OnShellLaunched` des Kampfsystems (dieselben Ereignisse wie die Effekte), Warteschlange als Haufen nach Fälligkeit. Kein Spielwert hängt am Ton | `MilSound.h/.cpp` (Kern), `MilSoundSubsystem.h/.cpp`, Einstellung `Sound` |
+| **TO-M2** | **Abweichung:** Platzhaltertöne nicht als MetaSounds, sondern als **per Skript erzeugte WAV** (`Scripts/generate_sounds.py`: gefilterte Impulse, Rauschen, Oszillatorschichten – eigenes Werk, keine fremden Aufnahmen). Grund: MetaSound-Graphen lassen sich per Python nicht zuverlässig aufbauen, WAV sind derselbe Austauschpunkt. Katalog `DA_SoundCatalog` (`UMilSoundCatalog`): Ton, Klasse, Stärke und Tonhöhe je Waffenklasse (24, PLATZHALTER-Werte), Einschlag, kleine/große Explosion, Abschuss, Bett, Klick, Motoren | `Scripts/generate_sounds.py`, `Scripts/Python/create_sound_content.py`, `MilSoundCatalog.h`, `Content/MilSim/Audio/` |
+| **TO-M3** | Mischung über Tonklassen `SC_MilCombat`/`SC_MilVehicles`/`SC_MilUI` und Sound-Mix `SM_MilVolumes`; Gesamtlautstärke als Faktor auf jeden Kanal (keine Klassenhierarchie – `ParentClass` ist aus Python nicht setzbar). `UMilAudioSubsystem` hält die Benutzereinstellung (GameUserSettings) und wendet sie auf jede Spielwelt an. Einstellungsmenü Abschnitt **Ton wirksam** (Gesamt, Gefecht, Fahrzeuge, Oberfläche, Schalter Oberflächengeräusche; „Meldungen“ und „Musik“ entfallen, TO-M5 zurückgestellt). Oberflächentöne: Klick bei Befehl, Auswahl, Warnung bei unmöglichem Befehl, Lagekarte – leise voreingestellt (0,3), abschaltbar. Spieltempo 0: Schleifen angehalten | `MilAudioSubsystem.h/.cpp`, `SMilSettingsMenu.*`, Hooks in `MilPlayerController.cpp`, `MilCommandSubsystem.cpp` |
+| **TO-M4** | Motoren: `MilSim::Sound::SelectEngines` – fahrende Fahrzeuge und fliegende Luftfahrzeuge als Quellen (Last = Geschwindigkeit / Höchstgeschwindigkeit, in der Luft mindestens 0,6), Tonhöhe und Lautstärke nach Last, je Klasse die lautesten einzeln (Fahrzeuge 8, Luft 4), der hörbare Rest **je Art als eine Gruppenschleife** am gewichteten Schwerpunkt. Arten Rad, Kette, Rotor, Strahl (`EMilEngineKind`), Auswahl alle 0,25 s, Schleife bleibt an der Fahrzeug-ID. PLATZHALTER: stehende Fahrzeuge schweigen (die Simulation kennt keinen Leerlauf), kein Anlassen/Abstellen | `MilSound.h/.cpp`, `MilSoundSubsystem.cpp`, Katalogfeld `Engines` |
+| **TO-M7** | Tonbudget gemessen (`docs/PERFORMANCE.md`), Gegenprobe `MilSim.Sound.Enabled 0`, alle Töne beim Start geladen und festgehalten | – |
+
+Offen: **Hörtest des Benutzers** (Entscheidungspunkt TO-M2: genügen die Skript-Töne, sonst freie Aufnahmen über
+denselben Katalog), TO-M6 (echte Aufnahmen, Musik), TO-M5 bleibt zurückgestellt.
+
 ---
 
 ## 7. Reihenfolge – Vorschlag

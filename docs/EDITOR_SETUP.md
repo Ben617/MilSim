@@ -296,3 +296,22 @@ Karte `L_FireSupport_Test` (Content Browser → `/Game/MilSim/Maps`), Play:
 4. Leuchtpistole/Signalpistole/Panzerfaust/Sprengladung: Verband mit der Spezialisierung wählen (z. B. eigenes Template auf der Sandbox) → Schaltfläche im Panel → Rechtsklick. *(offen)*
 5. HUD-Stärke und Ampel im Baum nach Verlusten. *(bestätigt: „Stärkeanzeige passt“, 2026-10-13)*
 
+
+## Ton (Block TO, 2026-11-14)
+
+Alles per Skript, keine Handarbeit im Editor:
+
+1. Platzhaltertöne erzeugen: `python -I Scripts/generate_sounds.py` (13 WAV nach `Data/Audio/Placeholder`).
+2. Editor schließen, dann einlesen und Katalog anlegen:
+   `UnrealEditor-Cmd.exe "D:/MilSimClaude/MilSim.uproject" -run=pythonscript -script="D:/MilSimClaude/Scripts/Python/create_sound_content.py" -unattended -nopause -nosplash -ddc=InstalledNoZenLocalFallback`
+   – legt `/Game/MilSim/Audio/Placeholder/*`, `SA_MilSpatial`, `SC_MilCombat`/`SC_MilVehicles`/`SC_MilUI`,
+   `SM_MilVolumes` und `DA_SoundCatalog` an. Ein `Ensure condition failed: Factory` (SoundWave.cpp) im Commandlet ist
+   harmlos (kein Tongerät).
+3. Der Katalog ist in `Config/DefaultGame.ini` eingetragen (`SoundCatalog=`). Echte Aufnahmen ersetzen später nur die
+   Einträge im Katalog (Lizenzregister `Content/MilSim/Credits/CREDITS.md` vorher ausfüllen).
+
+Lautstärken: Startmenü → Einstellungen → Ton (gespeichert in `GameUserSettings.ini`, Abschnitt `MilAudioUserSettings`).
+Konsole: `MilSim.Sound.Enabled 0` schaltet den Ton ganz ab (Gegenprobe in Lastfällen).
+
+**Hörtest (offen):** Gefecht starten, nah heranzoomen und weit herauszoomen – nahe Schüsse einzeln, fernes Feuer
+als Rauschen aus der Richtung, Explosionen kommen verzögert, Fahrzeuge brummen nach Fahrt, Oberflächenklick leise.

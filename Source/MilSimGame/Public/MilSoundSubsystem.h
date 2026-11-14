@@ -56,12 +56,24 @@ public:
 		int32 Bedded = 0;		// ins Bett gegangene Ereignisse
 		int32 Inaudible = 0;	// zu leise bzw. ausser Hoerweite
 		int32 UISuppressed = 0;	// Oberflaechengeraeusche, die wegen "aus" entfielen
+		// TO-M4: Motoren bei der letzten Auswahl
+		int32 EngineSources = 0;	// laufende Motoren in der Welt
+		int32 EngineVoices = 0;		// einzeln gespielt
+		int32 EngineGroups = 0;		// Gruppenschleifen
+		int32 EngineGrouped = 0;	// Motoren in Gruppen
+		// TO-M7: Kosten der Tonauswahl im Spiel-Thread
+		double ProcessSeconds = 0.0;
+		int32 ProcessCalls = 0;
+		double ProcessMaxSeconds = 0.0;
+		double SelectSeconds = 0.0, PlaySeconds = 0.0, BedSeconds = 0.0, EngineSeconds = 0.0;
 	};
 	const FStats& GetStats() const { return Stats; }
 	void ResetStats() { Stats = FStats(); }
 	int32 NumPending() const { return Pending.Num(); }
 	int32 NumActive(EMilSoundClass Class) const;
 	TConstArrayView<float> GetBedLevels() const { return BedLevel; }
+	// TO-M4: Motorauswahl sofort (sonst alle 0,25 s im Ablauf)
+	void RefreshEngines();
 	const FMilSoundParams& GetParams() const;
 
 private:
@@ -72,7 +84,11 @@ private:
 		FGameplayTag WeaponClass;
 		float Pitch = 1.f;
 	};
-	TArray<FPending> Pending;	// nach Faelligkeit sortiert
+	struct FPendingEarlier
+	{
+		bool operator()(const FPending& A, const FPending& B) const { return A.Due < B.Due; }
+	};
+	TArray<FPending> Pending;	// Haufen nach Faelligkeit (oben das frueheste)
 	struct FActive
 	{
 		EMilSoundClass Class = EMilSoundClass::SmallArms;
@@ -82,6 +98,8 @@ private:
 	TArray<float> BedLevel;
 	UPROPERTY(Transient) TArray<TObjectPtr<UAudioComponent>> BedComponents;
 	UPROPERTY(Transient) TObjectPtr<const UMilSoundCatalog> Catalog;
+	// alle Toene des Katalogs beim Start geladen und festgehalten (keine Ladespitze im Gefecht, kein Verwerfen durch GC)
+	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> Preloaded;
 	FStats Stats;
 	FVector ListenerOverride = FVector::ZeroVector;
 	bool bListenerOverride = false;
@@ -94,5 +112,13 @@ private:
 	void Enqueue(const MilSim::Sound::FEvent& Event, float Pitch);
 	USoundBase* SoundFor(const MilSim::Sound::FEvent& Event) const;
 	void UpdateBed(const FVector& Listener);
+	// TO-M4: Motoren auswaehlen und die Schleifen nachfuehren (alle EngineInterval s)
+	void UpdateEngines(const FVector& Listener);
+	void SetLoopsPaused(bool bPaused);
+	void ProcessInner(float DeltaSeconds);
+	static constexpr float EngineInterval = 0.25f;
+	float EngineClock = 0.f;
+	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UAudioComponent>> EngineComponents;
+	UPROPERTY(Transient) TArray<TObjectPtr<UAudioComponent>> GroupComponents;
 	double Now() const;
 };

@@ -175,7 +175,7 @@ vollstaendig speichern, KI nutzt Graeben (besetzen, stuermen, abriegeln), Fahrze
 
 - Karteneditor-Menue und die uebrigen Menues umbauen
 - Oberflaeche im Gefecht nochmals anpassen
-Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**.
+Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**. GK und TO sind abgeschlossen (TO: Tag `audio`, 2026-11-14) - als Naechstes die Oberflaeche.
 
 ## Phase 7 – Große Sandbox
 

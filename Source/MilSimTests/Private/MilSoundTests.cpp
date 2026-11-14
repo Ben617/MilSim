@@ -7,6 +7,8 @@
 #include "MilSound.h"
 #include "MilSoundSubsystem.h"
 #include "MilAudioSubsystem.h"
+#include "MilVehicleDefinition.h"
+#include "MilVehicleSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "MilTestHelpers.h"
 
@@ -82,6 +84,56 @@ bool FMilSoundSelectTest::RunTest(const FString& Parameters)
 }
 
 // TO-M1 im Spiel: Ereignisse aus dem Kampfsystem (Explosion) und direkt gemeldete Schuesse laufen durch Schalllaufzeit
+
+// TO-M4: Motoren - Budget je Klasse (Vehicle 8, Air 4), Rest je Art als Gruppe, Last hebt Tonhoehe und Lautstaerke
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSoundEnginesTest, "MilSim.Core.Sound.Engines",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilSoundEnginesTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Sound;
+	const FMilSoundParams Params;
+	TestTrue(TEXT("Vollgas hoeher und lauter"), EnginePitch(1.f) > EnginePitch(0.f) && EngineLevel(1.f) > EngineLevel(0.f));
+	TestEqual(TEXT("Rotor ist Luft"), EngineClass(EMilEngineKind::Rotor), EMilSoundClass::Air);
+	TestEqual(TEXT("Kette ist Fahrzeug"), EngineClass(EMilEngineKind::Tracked), EMilSoundClass::Vehicle);
+	TArray<FEngineSource> Sources;
+	// 20 Panzer in 50..240 m, 3 Radfahrzeuge in 300 m, 6 Hubschrauber in 1 km, einer ausser Hoerweite
+	for (int32 k = 0; k < 20; ++k)
+	{
+		Sources.Add({ static_cast<uint32>(k + 1), EMilEngineKind::Tracked, FVector(5000.f + k * 1000.f, 0.f, 0.f), 0.5f, 1.f });
+	}
+	for (int32 k = 0; k < 3; ++k)
+	{
+		Sources.Add({ static_cast<uint32>(100 + k), EMilEngineKind::Wheeled, FVector(0.f, 30000.f + k * 100.f, 0.f), 0.8f, 0.7f });
+	}
+	for (int32 k = 0; k < 6; ++k)
+	{
+		Sources.Add({ static_cast<uint32>(200 + k), EMilEngineKind::Rotor, FVector(-100000.f, k * 1000.f, 5000.f), 0.7f, 1.2f });
+	}
+	Sources.Add({ 999u, EMilEngineKind::Tracked, FVector(900000.f, 0.f, 0.f), 1.f, 1.f });
+	TArray<FEngineVoice> Voices;
+	TArray<FEngineGroup> Groups;
+	SelectEngines(Sources, FVector::ZeroVector, Params, Voices, Groups);
+	int32 Ground = 0, Air = 0;
+	for (const FEngineVoice& V : Voices)
+	{
+		(EngineClass(Sources[V.Source].Kind) == EMilSoundClass::Air ? Air : Ground)++;
+	}
+	TestEqual(TEXT("Bodenmotoren: Budget 8"), Ground, Params.For(EMilSoundClass::Vehicle).Voices);
+	TestEqual(TEXT("Luft: Budget 4"), Air, Params.For(EMilSoundClass::Air).Voices);
+	TestEqual(TEXT("naechster Panzer klingt einzeln"), Sources[Voices[0].Source].Id, 1u);
+	int32 Grouped = 0;
+	for (const FEngineGroup& G : Groups)
+	{
+		Grouped += G.Count;
+		TestTrue(TEXT("Gruppe hoerbar und begrenzt"), G.Volume > 0.f && G.Volume <= 1.f);
+	}
+	TestEqual(TEXT("Rest gruppiert, Unhoerbares faellt weg"), Voices.Num() + Grouped, Sources.Num() - 1);
+	const FEngineGroup* Rotors = Groups.FindByPredicate([](const FEngineGroup& G) { return G.Kind == EMilEngineKind::Rotor; });
+	TestTrue(TEXT("zwei Hubschrauber als Gruppe"), Rotors && Rotors->Count == 2 && Rotors->Location.X < -90000.f);
+	return true;
+}
+
 // und Auswahl; ohne Tongeraet zaehlt das Tonsystem nur mit
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilSoundSubsystemTest, "MilSim.Game.Integration.Sound",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
@@ -158,6 +210,41 @@ bool FMilSoundSubsystemTest::RunTest(const FString& Parameters)
 			Sound->PlayUI(EMilUISound::Select);
 			Run(0.1f);
 			TestEqual(TEXT("Oberflaeche an: gespielt"), Sound->GetStats().Played[static_cast<int32>(EMilSoundClass::UI)], UIBefore + 1);
+		}
+		// TO-M4: 12 fahrende Panzer 50..160 m entfernt: 8 einzeln, 4 als Gruppe; stehende schweigen
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		const UMilVehicleDefinition* TankDef = LoadObject<UMilVehicleDefinition>(nullptr, TEXT("/Game/MilSim/Data/Vehicles/DA_Vehicle_Tank.DA_Vehicle_Tank"));
+		if (TestTrue(TEXT("Panzer"), Vehicles && TankDef))
+		{
+			const FVector Origin(-250000.f, 250000.f, 0.f);
+			Sound->SetListenerOverride(Origin);
+			TArray<FMilVehicleId> Tanks;
+			for (int32 k = 0; k < 13; ++k)
+			{
+				FMilVehicleSpawnParams Spawn;
+				Spawn.Location = Origin + FVector(5000.f + k * 1000.f, 0.f, 0.f);
+				Tanks.Add(Vehicles->CreateVehicle(*TankDef, Spawn));
+			}
+			FMilVehicleStore& Store = Vehicles->GetStoreMutable();
+			for (int32 k = 0; k < 12; ++k)	// der letzte steht
+			{
+				const int32 Index = Store.IndexOf(Tanks[k]);
+				if (Index != INDEX_NONE)
+				{
+					Store.GetMotionsMutable()[Index].Speed = 800.f;
+				}
+			}
+			Sound->RefreshEngines();
+			const UMilSoundSubsystem::FStats& S = Sound->GetStats();
+			TestTrue(FString::Printf(TEXT("Motoren gefunden (%d)"), S.EngineSources), S.EngineSources >= 12);
+			TestEqual(TEXT("Motoren einzeln"), S.EngineVoices, Sound->GetParams().For(EMilSoundClass::Vehicle).Voices);
+			TestEqual(TEXT("Rest als Gruppe"), S.EngineVoices + S.EngineGrouped, S.EngineSources);
+			for (const FMilVehicleId Tank : Tanks)
+			{
+				Vehicles->RemoveVehicle(Tank);
+			}
+			Sound->RefreshEngines();
+			Sound->SetListenerOverride(FVector::ZeroVector);
 		}
 		Sound->ClearListenerOverride();
 		return true;

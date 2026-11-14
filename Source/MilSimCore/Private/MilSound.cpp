@@ -138,4 +138,88 @@ namespace MilSim::Sound
 	{
 		return FMath::Clamp(Level / FMath::Max(Params.BedFullLevel, 0.01f), 0.f, 1.f);
 	}
+
+	EMilSoundClass EngineClass(EMilEngineKind Kind)
+	{
+		return Kind == EMilEngineKind::Rotor || Kind == EMilEngineKind::Jet ? EMilSoundClass::Air : EMilSoundClass::Vehicle;
+	}
+
+	float EnginePitch(float Load)
+	{
+		return 0.75f + 0.55f * FMath::Clamp(Load, 0.f, 1.f);
+	}
+
+	float EngineLevel(float Load)
+	{
+		return 0.45f + 0.55f * FMath::Clamp(Load, 0.f, 1.f);
+	}
+
+	void SelectEngines(TConstArrayView<FEngineSource> Sources, const FVector& Listener, const FMilSoundParams& Params,
+		TArray<FEngineVoice>& OutVoices, TArray<FEngineGroup>& OutGroups)
+	{
+		OutVoices.Reset();
+		OutGroups.Reset();
+		struct FCandidate
+		{
+			int32 Source;
+			float Volume;
+		};
+		TArray<FCandidate> ByClass[2];	// 0 = Vehicle, 1 = Air
+		for (int32 k = 0; k < Sources.Num(); ++k)
+		{
+			const FEngineSource& Source = Sources[k];
+			const EMilSoundClass Class = EngineClass(Source.Kind);
+			const float Volume = Source.Strength * EngineLevel(Source.Load)
+				* Attenuation(static_cast<float>(FVector::Dist(Listener, Source.Location)), Params.For(Class));
+			if (Volume > 0.005f)
+			{
+				ByClass[Class == EMilSoundClass::Air ? 1 : 0].Add({ k, Volume });
+			}
+		}
+		const int32 Kinds = static_cast<int32>(EMilEngineKind::Num);
+		TArray<float> SumSq, SumW, SumPitch;
+		TArray<FVector> SumLoc;
+		TArray<int32> Count;
+		SumSq.Init(0.f, Kinds);
+		SumW.Init(0.f, Kinds);
+		SumPitch.Init(0.f, Kinds);
+		SumLoc.Init(FVector::ZeroVector, Kinds);
+		Count.Init(0, Kinds);
+		for (int32 c = 0; c < 2; ++c)
+		{
+			TArray<FCandidate>& List = ByClass[c];
+			// stabil sortieren: gleich laute behalten ihre Reihenfolge (kein Springen der Schleifen)
+			List.StableSort([](const FCandidate& A, const FCandidate& B) { return A.Volume > B.Volume; });
+			const int32 Budget = Params.For(c == 1 ? EMilSoundClass::Air : EMilSoundClass::Vehicle).Voices;
+			for (int32 n = 0; n < List.Num(); ++n)
+			{
+				const FEngineSource& Source = Sources[List[n].Source];
+				if (n < Budget)
+				{
+					OutVoices.Add({ List[n].Source, FMath::Min(List[n].Volume, 1.f), EnginePitch(Source.Load) });
+					continue;
+				}
+				const int32 K = static_cast<int32>(Source.Kind);
+				const float V = List[n].Volume;
+				SumSq[K] += V * V;
+				SumW[K] += V;
+				SumLoc[K] += Source.Location * V;
+				SumPitch[K] += EnginePitch(Source.Load) * V;
+				++Count[K];
+			}
+		}
+		for (int32 K = 0; K < Kinds; ++K)
+		{
+			if (Count[K] > 0 && SumW[K] > 0.f)
+			{
+				FEngineGroup Group;
+				Group.Kind = static_cast<EMilEngineKind>(K);
+				Group.Location = SumLoc[K] / SumW[K];
+				Group.Volume = FMath::Min(FMath::Sqrt(SumSq[K]), 1.f);
+				Group.Pitch = SumPitch[K] / SumW[K];
+				Group.Count = Count[K];
+				OutGroups.Add(Group);
+			}
+		}
+	}
 }

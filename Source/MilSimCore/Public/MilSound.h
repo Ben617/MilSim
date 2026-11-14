@@ -20,6 +20,17 @@ enum class EMilSoundClass : uint8
 	Num UMETA(Hidden)
 };
 
+// TO-M4: Art des Motorgeraeuschs (je eine Schleife im Katalog)
+UENUM(BlueprintType)
+enum class EMilEngineKind : uint8
+{
+	Wheeled,	// Radfahrzeug, Boot
+	Tracked,	// Kettenfahrzeug
+	Rotor,		// Hubschrauber
+	Jet,		// Starrfluegler
+	Num UMETA(Hidden)
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMCORE_API FMilSoundClassParams
 {
@@ -102,6 +113,44 @@ namespace MilSim::Sound
 	// Summe von Lautstaerke x BedWeight). UI wird nie zusammengefasst. Unhoerbares faellt weg.
 	MILSIMCORE_API void Select(TConstArrayView<FEvent> Events, const FVector& Listener, const FMilSoundParams& Params,
 		TConstArrayView<int32> ActiveVoices, TArray<FVoice>& OutVoices, TArray<float>& OutBed);
+
+	// TO-M4: Motor einer Quelle (Fahrzeug, Luftfahrzeug); Last 0..1 aus Geschwindigkeit bzw. Flugzustand
+	struct FEngineSource
+	{
+		uint32 Id = 0;				// stabile Fahrzeug-ID (Zuordnung der Schleife ueber die Takte)
+		EMilEngineKind Kind = EMilEngineKind::Wheeled;
+		FVector Location = FVector::ZeroVector;
+		float Load = 0.f;
+		float Strength = 1.f;		// Lautstaerke an der Quelle
+	};
+
+	struct FEngineVoice
+	{
+		int32 Source = INDEX_NONE;	// Index in der Quellenliste
+		float Volume = 0.f;
+		float Pitch = 1.f;
+	};
+
+	// ferne bzw. ueberzaehlige Motoren einer Art als eine Schleife am gewichteten Schwerpunkt
+	struct FEngineGroup
+	{
+		EMilEngineKind Kind = EMilEngineKind::Wheeled;
+		FVector Location = FVector::ZeroVector;
+		float Volume = 0.f;
+		float Pitch = 1.f;
+		int32 Count = 0;
+	};
+
+	// Klasse fuer Hoerweite und Stimmenbudget: Rotor/Jet -> Air, sonst Vehicle
+	MILSIMCORE_API EMilSoundClass EngineClass(EMilEngineKind Kind);
+	// Drehzahl als Tonhoehe und Lautstaerke nach Last (Leerlauf 0 .. Vollgas 1)
+	MILSIMCORE_API float EnginePitch(float Load);
+	MILSIMCORE_API float EngineLevel(float Load);
+
+	// Auswahl: je Klasse (Vehicle, Air) die lautesten bis zum Budget einzeln, der hoerbare Rest je Art zu einer Gruppe
+	// zusammengefasst (Lautstaerke als Wurzel der Quadratsumme, hoechstens 1). Unhoerbares faellt weg.
+	MILSIMCORE_API void SelectEngines(TConstArrayView<FEngineSource> Sources, const FVector& Listener, const FMilSoundParams& Params,
+		TArray<FEngineVoice>& OutVoices, TArray<FEngineGroup>& OutGroups);
 
 	// Bett-Pegel nachfuehren: abklingen lassen und die neuen Beitraege (je Sekunde gerechnet) hinzunehmen
 	MILSIMCORE_API void AdvanceBed(TArray<float>& InOutLevel, TConstArrayView<float> Added, float DeltaSeconds, const FMilSoundParams& Params);

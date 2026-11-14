@@ -52,6 +52,10 @@ bool UMilCombatSubsystem::HasFriendlyNear(const FGameplayTag& Faction, const FVe
 {
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	TArray<int32> Near;
+	if (!UnitGridForBlast)
+	{
+		return false;
+	}
 	UnitGridForBlast->QueryRadius(Location, Radius, Near);
 	for (const int32 j : Near)
 	{

@@ -43,6 +43,29 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Block TO Ton – Tonbudget (TO-M7, 2026-11-14)
+
+Budget (Claude, gilt bis auf Widerspruch): **Tonauswahl im Spiel-Thread ≤ 0,3 ms im Mittel, ≤ 2 ms Spitze je Bild**;
+Simulationsschritt durch den Ton nicht messbar schlechter. Gemessen mit `UMilSoundSubsystem::FStats`
+(Logzeile `Ton:` beim Ende der Welt):
+
+| Lastfall | Ton gemeldet | ins Bett | Auswahl je Bild Mittel / Spitze |
+|---|---|---|---|
+| `MilSimPerf.Frame.Fight_5000` (10 s Echtzeit, ~1 000 Bilder) | 3 037 | 1 007 | **0,050 / 0,169 ms** |
+| `MilSimPerf.Stress.Fight_5000` (blockierend, 2 Aufrufe) | 21 453 | 11 280 | 2,0 ms für ~10 000 Ereignisse je Aufruf |
+| `MilSimPerf.Stress.Mech_5000` (blockierend, 2 Aufrufe) | 53 232 | 27 935 | 5,5 ms für ~26 000 Ereignisse je Aufruf |
+
+Verbesserungen während der Messung: Warteschlange als Haufen statt linearem Einsortieren (im blockierenden Lastfall
+wuchs sie auf Zehntausende und kostete quadratisch); alle Töne des Katalogs beim Start geladen und festgehalten
+(erste Spitze 1,58 → 0,17 ms).
+
+**Gegenprobe Simulationsschritt** (Konsole `MilSim.Sound.Enabled 0`, Mech 5 040, Mittel ms): Ton aus 10,88 / 10,96,
+Ton an 11,22 / 10,90 / 10,95 – Unterschied in der Streuung. Fight 5 040 mit Ton: 7,49 / 7,81 / 8,04 ms.
+
+**Hinweis Mech:** Der Lastfall liegt mit ~10,9-11,0 ms **über dem angepassten Budget 10,5 ms** (Budgetmessung
+2026-11-11: 10,05). Das liegt nach der Gegenprobe nicht am Ton, sondern ist mit den Kapiteln seither (FU/GK)
+gekommen oder Streuung - zu untersuchen.
+
 ## Kapitel FX Effekte – erste Messung (2026-11-13)
 
 `MilSimPerf.Graphics.Fight_5000_Near_P1` über `Scripts/run_gfx.sh`, gleicher Rechner, direkt nacheinander;

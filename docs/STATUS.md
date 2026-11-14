@@ -5,7 +5,16 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-14): Kapitel GK Grabenkampf und FU Feuerunterstützung** (`docs/CONCEPT_TRENCHWARFARE.md`,
+**Neuester Stand (2026-11-14): Block TO Ton abgeschlossen** (Stufe 1, Tag `audio`, `docs/CONCEPT_CONTENT.md` §6.5):
+Auswahl mit Stimmenbudget, Schalllaufzeit und Gefechtslärm-Bett (`MilSound.h`, `UMilSoundSubsystem`), Platzhaltertöne
+per Skript (`Scripts/generate_sounds.py` – Abweichung: WAV statt MetaSounds), Katalog `DA_SoundCatalog`
+(`create_sound_content.py`), Mischung und Lautstärkeregler im Einstellungsmenü (`UMilAudioSubsystem`, Abschnitt Ton
+wirksam), leise abschaltbare Oberflächentöne, Motoren nach Last mit Gruppenbildung. Tonbudget 0,05 ms je Bild
+(`docs/PERFORMANCE.md`). **Offen:** Hörtest des Benutzers (Entscheidungspunkt: Skript-Töne genügen oder freie
+Aufnahmen), Mech-Lastfall ~11 ms über Budget 10,5 (nicht durch den Ton – Gegenprobe). **Als Nächstes: Oberfläche
+(Karteneditor-Menü, Oberfläche im Gefecht).**
+
+**Stand davor (2026-11-14): Kapitel GK Grabenkampf und FU Feuerunterstützung** (`docs/CONCEPT_TRENCHWARFARE.md`,
 Spieltest nach K7): Befunde zu Einbau, Einrücken und Tunnel, Plan FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3,
 Entscheidungen des Benutzers (Spieler fordert aus dem Panel an, KI über Einheiten; offene Kampfstände in einer
 Ausführung; Grabenkampf abschnittsweise). **FU-M1 Panel Feuerunterstützung umgesetzt** (Taste J), **GK-M1 Graben als Bauwerk** (Graben besetzen, Einrücken
