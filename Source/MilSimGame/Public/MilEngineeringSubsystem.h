@@ -235,6 +235,14 @@ public:
 	bool IsTunnelOpen(int32 Tunnel) const;
 	// eingegrabenes Bauwerk bzw. Graben am Ort (Ende eines Tunnels), sonst INDEX_NONE
 	int32 FindTunnelEnd(const FVector& Location) const;
+	// GK-M5: Tunnelenden rasten ein - an einem eingegrabenen Bauwerk (Mitte, der Gang beginnt an dessen Rand) bzw. an der
+	// Achse einer Grabenlinie (bis 4,5 m daneben bzw. 6 m vom Bauwerk). Liefert das Bauwerk bzw. Grabenstueck (INDEX_NONE = keins).
+	int32 SnapTunnelEnd(FVector& InOutPoint) const;
+	void SnapTunnelEnds(TArray<FVector>& InOutPoints) const;
+	// Enden gleich, wenn dasselbe Bauwerk bzw. dieselbe Grabenlinie (zwei Stuecke einer Linie sind kein Tunnelziel)
+	bool SameTunnelEnd(int32 A, int32 B) const;
+	// Beschreibung fuer die Vorschau beim Zeichnen: woran die Enden liegen bzw. warum es nicht geht
+	FString DescribeTunnelLine(TConstArrayView<FVector> Points) const;
 	// Liefert die Zahl der Soldaten, die den Tunnel nehmen (OutSent: welche); die uebrigen fuehrt der Aufrufer wie bisher
 	int32 StartTunnelTransit(TConstArrayView<FMilUnitId> Units, const FVector& Target, const FGameplayTag& Faction, bool bOccupy,
 		TArray<FMilUnitId>* OutSent = nullptr);

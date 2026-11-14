@@ -9,7 +9,8 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 Spieltest nach K7): Befunde zu Einbau, Einrücken und Tunnel, Plan FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3,
 Entscheidungen des Benutzers (Spieler fordert aus dem Panel an, KI über Einheiten; offene Kampfstände in einer
 Ausführung; Grabenkampf abschnittsweise). **FU-M1 Panel Feuerunterstützung umgesetzt** (Taste J), **GK-M1 Graben als Bauwerk** (Graben besetzen, Einrücken
-über die Linie) und **GK-M4 Einbau an jeder Stelle, offene Kampfstände** umgesetzt; Sichttests offen. Volle
+über die Linie) und **GK-M4 Einbau an jeder Stelle, offene Kampfstände** (dahinter zur Front) sowie **GK-M5 Tunnel** (Enden rasten ein,
+zwei verschiedene Ziele, Vorschau) umgesetzt; Sichttests offen; als Nächstes GK-M2, GK-M3. Volle
 Testreihe erst am Kapitelende (Vorgabe des Benutzers).
 
 **Stand davor (2026-11-12): Kapitel FM fotorealistische Modelle, FM-0 bis FM-5 umgesetzt** (FM-3 bis auf den

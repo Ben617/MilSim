@@ -1493,10 +1493,11 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 	// K7-5: Tunnel beginnen erst am Rand der Bauwerke an seinen Enden (sonst laege der Gang in deren Innenraum)
 	if (Definition.bTunnel)
 	{
+		SnapTunnelEnds(P);	// GK-M5
 		auto Trim = [this](FVector& End, const FVector& Toward)
 		{
 			const int32 s = FindTunnelEnd(End);
-			if (!Structures.IsValidIndex(s) || !Structures[s].Definition)
+			if (!Structures.IsValidIndex(s) || !Structures[s].Definition || IsTrenchLinePiece(s))	// im Graben: Mundloch auf der Sohle
 			{
 				return;
 			}
@@ -1609,12 +1610,13 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 	{
 		const int32 A = FindTunnelEnd(P[0]);
 		const int32 B = FindTunnelEnd(P.Last());
-		if (A == INDEX_NONE || B == INDEX_NONE || A == B)
+		if (A == INDEX_NONE || B == INDEX_NONE || SameTunnelEnd(A, B))
 		{
 			for (FMilLineSegment& Segment : OutSegments)
 			{
 				Segment.bValid = false;
-				Segment.Reason = TEXT("Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk oder einen Graben");
+				Segment.Reason = A != INDEX_NONE && B != INDEX_NONE ? TEXT("Tunnel braucht zwei verschiedene Ziele (nicht zweimal derselbe Graben bzw. dasselbe Bauwerk)")
+					: TEXT("Tunnel braucht an beiden Enden ein eingegrabenes Bauwerk oder einen Graben");
 			}
 		}
 	}
@@ -1663,7 +1665,9 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	}
 	if (Definition.bTunnel && !Sections.IsEmpty())
 	{
-		RegisterTunnel(Sections, Points[0], Points.Last(), Faction);	// FW-M6
+		TArray<FVector> Ends(Points);
+		SnapTunnelEnds(Ends);	// GK-M5
+		RegisterTunnel(Sections, Ends[0], Ends.Last(), Faction);	// FW-M6
 	}
 	else if (Definition.LineCorner && Definition.DigDepth > 0.f && !Sections.IsEmpty())
 	{
@@ -1908,6 +1912,25 @@ bool UMilEngineeringSubsystem::SnapToTrenchLine(const UMilStructureDefinition& D
 		}
 		S = FMath::Clamp(S, Margin, Line.Length() - Margin);
 	}
+	// Benutzer 2026-11-14: Kampfstaende (Bauwerke mit Scharten bzw. Plaetzen an der Brustwehr) schauen auch dahinter zur
+	// Front; der Verbindungsgraben fuehrt dann neben dem Bauwerk vorbei zum Eingang hinten. Unterstaende (nur Innenplaetze)
+	// drehen sich wie bisher mit dem Eingang zum Graben.
+	bool bRearFacingFront = false;
+	if (Out.Mode == EMilTrenchAttach::Rear)
+	{
+		for (const FMilStructureSlot& Slot : Definition.GetSlots())
+		{
+			bRearFacingFront |= Slot.Kind == EMilSlotKind::Window;
+		}
+	}
+	const float Junction = S;	// Abzweig an der Mitte des Stuecks
+	if (bRearFacingFront)
+	{
+		// Bauwerk seitlich versetzt, so dass der Verbindungsgraben neben ihm vorbeifuehrt
+		const float Off = Half.Y + 110.f;
+		const float Lo = Half.Y + 60.f, Hi = Line.Length() - Half.Y - 60.f;
+		S = Junction + Off <= Hi ? Junction + Off : Junction - Off >= Lo ? Junction - Off : FMath::Clamp(Junction + Off, Lo, Hi);
+	}
 	FVector2D Pos, Tangent, Front;
 	float Scale;
 	Line.Frame(S, Pos, Tangent, Front, Scale);
@@ -1920,7 +1943,89 @@ bool UMilEngineeringSubsystem::SnapToTrenchLine(const UMilStructureDefinition& D
 	const FVector Origin(Pos, Cursor.Z);
 	const FRotator Rotation(0.f, FrontYaw, 0.f);
 	Out.Location = Origin + Rotation.RotateVector(FVector(X, 0.f, 0.f));
-	Out.Yaw = FRotator::NormalizeAxis(FrontYaw + (Out.Mode == EMilTrenchAttach::Rear ? 180.f : 0.f));
+	Out.Yaw = FRotator::NormalizeAxis(FrontYaw + (Out.Mode == EMilTrenchAttach::Rear && !bRearFacingFront ? 180.f : 0.f));
+	if (bRearFacingFront)
+	{
+		const UMilStructureDefinition* Connector = nullptr;
+		for (const int32 p : LineState.Pieces)
+		{
+			if (Structures[p].Definition && Structures[p].Definition->LineConnector)
+			{
+				Connector = Structures[p].Definition->LineConnector;
+				break;
+			}
+		}
+		if (!Connector)
+		{
+			return false;
+		}
+		// Abzweig am Stueck: erst quer zur Linie nach hinten bis auf Hoehe des Eingangs, dann laengs zum Eingang
+		FVector2D PosJ, TanJ, FrontJ;
+		Line.Frame(Junction, PosJ, TanJ, FrontJ, Scale);
+		FrontJ = FrontJ.GetSafeNormal();
+		TanJ = TanJ.GetSafeNormal();
+		// Lage und Ausrichtung vom Abzweig aus gerade zur Seite (nicht vom versetzten Linienpunkt - hinter einem Knick
+		// stuende das Bauwerk sonst schief zum Abzweig)
+		{
+			const float JunctionYawDeg = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(FrontJ.Y, FrontJ.X)));
+			const float Along = S >= Junction ? 1.f : -1.f;
+			const FVector2D At = PosJ - FrontJ * (Profile.RearOuter + Half.X) + TanJ * Along * (Half.Y + 110.f);
+			Out.Location = FVector(At, Cursor.Z);
+			Out.Yaw = FRotator::NormalizeAxis(JunctionYawDeg);
+		}
+		const FVector Entrance = Out.Location + FRotator(0.f, Out.Yaw, 0.f).RotateVector(FVector(Definition.GetEntrance(), 0.f));
+		const FVector2D E(Entrance);
+		const float Back = FMath::Max(static_cast<float>(FVector2D::DotProduct(PosJ - E, FrontJ)), Profile.PitHalf + 60.f);
+		const FVector2D Corner = PosJ - FrontJ * Back;
+		const float Sideways = static_cast<float>(FVector2D::DotProduct(E - Corner, TanJ));
+		const float PieceLength = FMath::Max(2.f * Connector->HalfExtent.Y - 10.f, 50.f);
+		const float JunctionYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(FrontJ.Y, FrontJ.X)));
+		auto Leg = [&](const FVector2D& From, const FVector2D& Dir, float Length, float Yaw)
+		{
+			const int32 Count = FMath::Max(FMath::CeilToInt(Length / PieceLength), 1);
+			for (int32 k = 0; k < Count; ++k)
+			{
+				FMilLineSegment& Segment = Out.Connectors.AddDefaulted_GetRef();
+				Segment.Location = FVector(From + Dir * ((k + 0.5f) * Length / Count), Cursor.Z);
+				Segment.Yaw = Yaw;
+				Segment.Definition = Connector;
+				Segment.HalfExtent = Connector->HalfExtent;
+				Segment.bEnd = true;
+				Segment.bValid = true;
+			}
+		};
+		// quer: Laengsachse (Y) des Stuecks quer zum Graben; laengs: Laengsachse entlang der Linie
+		Leg(PosJ - FrontJ * Profile.PitHalf, -FrontJ, Back - Profile.PitHalf + (FMath::Abs(Sideways) > 60.f ? 30.f : 60.f), FRotator::NormalizeAxis(JunctionYaw - 90.f));
+		// Stirnwand am Knick (aussen hinter dem laengs laufenden Stueck) - sonst bleibt dort ein Loch in der Grube
+		const UMilStructureDefinition* EndWall = nullptr;
+		for (const int32 p : LineState.Pieces)
+		{
+			if (Structures[p].Definition && Structures[p].Definition->LineEnd)
+			{
+				EndWall = Structures[p].Definition->LineEnd;
+				break;
+			}
+		}
+		if (EndWall && FMath::Abs(Sideways) > 60.f)
+		{
+			const FVector2D Outward = -FrontJ;
+			FMilLineSegment& Segment = Out.Connectors.AddDefaulted_GetRef();
+			Segment.Location = FVector(Corner + Outward * (Profile.PitHalf + EndWall->HalfExtent.Y - 30.f), Cursor.Z);
+			Segment.Yaw = FRotator::NormalizeAxis(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Outward.Y, Outward.X))) - 90.f);
+			Segment.Definition = EndWall;
+			Segment.HalfExtent = EndWall->HalfExtent;
+			Segment.bEnd = true;
+			Segment.bValid = true;
+		}
+		if (FMath::Abs(Sideways) > 60.f)
+		{
+			const FVector2D Dir = Sideways >= 0.f ? TanJ : -TanJ;
+			Leg(Corner + Dir * 60.f, Dir, FMath::Abs(Sideways) - 60.f + 30.f, JunctionYaw);
+		}
+		Out.Trench = TrenchPieceAtS(Clicked.TrenchLine, Junction) != INDEX_NONE ? TrenchPieceAtS(Clicked.TrenchLine, Junction) : Piece;
+		Out.JunctionVariant = 3;
+		return true;
+	}
 	if (Out.Mode == EMilTrenchAttach::Into)
 	{
 		// Ueberbaut: alle Stuecke der Linie, deren Bereich unter den Grundriss reicht (laengs Y des Bauwerks)
@@ -2264,7 +2369,9 @@ int32 UMilEngineeringSubsystem::StartBuildLine(TConstArrayView<FMilUnitId> Units
 	const int32 Built = Line.Structures.Num();
 	if (Definition.bTunnel)
 	{
-		RegisterTunnel(Line.Structures, Points[0], Points.Last(), Faction);
+		TArray<FVector> Ends(Points);
+		SnapTunnelEnds(Ends);	// GK-M5
+		RegisterTunnel(Line.Structures, Ends[0], Ends.Last(), Faction);
 	}
 	else if (Definition.LineCorner && Definition.DigDepth > 0.f)
 	{
@@ -5710,7 +5817,8 @@ int32 UMilEngineeringSubsystem::FindTunnelEnd(const FVector& Location) const
 		{
 			const FMilStructureState& S = Structures[s];
 			if (S.bDestroyed || !S.Definition || S.Definition->DigDepth <= 0.f || S.Definition->bTunnel
-				|| !MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Location, 150.f))
+				|| !(IsTrenchLinePiece(s) ? InTrenchPiece(S, Location, 150.f)
+					: MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, Location, 150.f)))
 			{
 				continue;
 			}
@@ -5723,6 +5831,105 @@ int32 UMilEngineeringSubsystem::FindTunnelEnd(const FVector& Location) const
 		}
 	}
 	return Best;
+}
+
+int32 UMilEngineeringSubsystem::SnapTunnelEnd(FVector& InOutPoint) const
+{
+	// Bauwerk, in dessen Grundriss bzw. naher Umgebung der Punkt liegt (eingegraben, kein Tunnel, keine Grabenlinie)
+	int32 Building = INDEX_NONE;
+	double BuildingDistance = TNumericLimits<double>::Max();
+	TArray<FIntPoint> Cells;
+	StructureGridCells(InOutPoint, FVector2D(800.f), Cells);
+	for (const FIntPoint& Cell : Cells)
+	{
+		const TArray<int32>* InCell = StructureGrid.Find(Cell);
+		if (!InCell)
+		{
+			continue;
+		}
+		for (const int32 s : *InCell)
+		{
+			const FMilStructureState& S = Structures[s];
+			if (S.bDestroyed || !S.Definition || S.Definition->DigDepth <= 0.f || S.Definition->bTunnel || IsTrenchLinePiece(s)
+				|| S.Definition->ObstacleNav == EMilObstacleNav::Trench	// lose Grabenstuecke ohne Linie: wie bisher ueber den Grundriss
+				|| !MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, InOutPoint, 600.f))
+			{
+				continue;
+			}
+			const double Distance = FVector::DistSquared2D(S.Location, InOutPoint);
+			if (Distance < BuildingDistance)
+			{
+				Building = s;
+				BuildingDistance = Distance;
+			}
+		}
+	}
+	const bool bInBuilding = Building != INDEX_NONE && MilSim::Structure::Contains(Structures[Building].Location, Structures[Building].Yaw,
+		Structures[Building].Definition->HalfExtent, InOutPoint, 150.f);
+	const int32 Trench = bInBuilding ? INDEX_NONE : FindTrenchPieceAt(InOutPoint, 450.f);
+	if (Trench != INDEX_NONE)
+	{
+		FTrenchLocal L;
+		if (TrenchLocal(Structures[Trench], InOutPoint, L))
+		{
+			InOutPoint = FVector(L.Pos, InOutPoint.Z);	// auf die Grabenachse
+		}
+		return Trench;
+	}
+	if (Building != INDEX_NONE)
+	{
+		InOutPoint = FVector(FVector2D(Structures[Building].Location), InOutPoint.Z);	// Mitte; der Gang beginnt am Rand
+		return Building;
+	}
+	return FindTunnelEnd(InOutPoint);	// lose Grabenstuecke wie bisher
+}
+
+void UMilEngineeringSubsystem::SnapTunnelEnds(TArray<FVector>& InOutPoints) const
+{
+	if (InOutPoints.Num() >= 2)
+	{
+		SnapTunnelEnd(InOutPoints[0]);
+		SnapTunnelEnd(InOutPoints.Last());
+	}
+}
+
+bool UMilEngineeringSubsystem::SameTunnelEnd(int32 A, int32 B) const
+{
+	if (A == B)
+	{
+		return true;
+	}
+	return IsTrenchLinePiece(A) && IsTrenchLinePiece(B) && Structures[A].TrenchLine == Structures[B].TrenchLine;
+}
+
+FString UMilEngineeringSubsystem::DescribeTunnelLine(TConstArrayView<FVector> Points) const
+{
+	if (Points.Num() < 2)
+	{
+		return TEXT("Anfang an einem Bunker, Unterstand oder Graben setzen");
+	}
+	TArray<FVector> P(Points);
+	const int32 A = SnapTunnelEnd(P[0]);
+	const int32 B = SnapTunnelEnd(P.Last());
+	auto Name = [this](int32 s)
+	{
+		return !Structures.IsValidIndex(s) ? FString(TEXT("nichts"))
+			: IsTrenchLinePiece(s) ? FString::Printf(TEXT("Graben %d"), Structures[s].TrenchLine + 1)
+			: Structures[s].Definition->DisplayName.ToString();
+	};
+	if (A == INDEX_NONE)
+	{
+		return TEXT("Anfang liegt an keinem Bunker, Unterstand oder Graben");
+	}
+	if (B == INDEX_NONE)
+	{
+		return FString::Printf(TEXT("von %s - Ende an einen anderen Graben bzw. ein eingegrabenes Bauwerk ziehen"), *Name(A));
+	}
+	if (SameTunnelEnd(A, B))
+	{
+		return FString::Printf(TEXT("beide Enden an %s - der Tunnel braucht zwei verschiedene Ziele"), *Name(A));
+	}
+	return FString::Printf(TEXT("von %s nach %s, %.0f m - loslassen: bauen"), *Name(A), *Name(B), FVector::Dist2D(P[0], P.Last()) / 100.f);
 }
 
 int32 UMilEngineeringSubsystem::RegisterTunnel(const TArray<int32>& Sections, const FVector& MouthA, const FVector& MouthB, const FGameplayTag& Faction)

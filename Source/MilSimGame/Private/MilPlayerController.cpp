@@ -1060,11 +1060,24 @@ void AMilPlayerController::UpdateContextPreview()
 		ContextPreview = TEXT("kein gueltiges Ziel");
 		return;
 	}
+	// GK-M5: Tunnel zeichnen - woran die Enden einrasten bzw. warum es nicht geht
+	if (ArmedCommand == MilSimTags::Command_Build && bLineDrawing && LinePoints.Num() >= 1)
+	{
+		const UMilEngineeringSubsystem* Eng = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+		const UMilStructureDefinition* Def = Eng ? Eng->FindDefinition(ArmedTactic) : nullptr;
+		if (Def && Def->bTunnel)
+		{
+			TArray<FVector> Points(LinePoints);
+			Points.Add(Location);
+			ContextPreview = FString::Printf(TEXT("Tunnel %s"), *Eng->DescribeTunnelLine(Points));
+			return;
+		}
+	}
 	if ((ArmedCommand == MilSimTags::Command_Build || ArmedCommand == MilSimTags::Command_LayMines) && bPreviewActive)
 	{
 		// FW-M4: eingerastet am Graben - Art nennen (Alt wechselt zwischen hinein und darueber)
 		static const TCHAR* AttachTexts[] = { TEXT(""), TEXT(" - in den Graben (Alt: darueber)"), TEXT(" - ueber den Graben"),
-			TEXT(" - vor den Graben, mit Verbindungsgraben"), TEXT(" - hinter den Graben, Eingang zum Graben") };
+			TEXT(" - vor den Graben, mit Verbindungsgraben"), TEXT(" - hinter den Graben, mit Verbindungsgraben") };
 		const TCHAR* Attach = AttachTexts[FMath::Clamp(static_cast<int32>(PreviewAttach), 0, 4)];
 		ContextPreview = GetArmedText() + Attach + (bPreviewValid ? FString(TEXT(" - Rechtsklick: bauen, Strg+Mausrad: drehen, Shift: weiter"))
 			: FString::Printf(TEXT(" - ungueltig: %s"), *PreviewReason));

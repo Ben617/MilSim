@@ -130,5 +130,25 @@ Reihenfolge: **FU-M1 → GK-M1 → GK-M4 → GK-M5 → GK-M2 → GK-M3**.
   `TrenchAttach` angepasst (hinein am Mauszeiger statt auf der Abschnittsmitte); `TrenchNet` an eine eigene Stelle
   der Talkarte verlegt (zwei Tests bauten ihren Graben an dieselbe Stelle). Bilder `MilSimPerf.Fw.Trenches`
   Fw_20–Fw_22 (`Offen_*`).
-- **Offen:** „dahinter" dreht das Bauwerk wie bisher mit der Front nach hinten (Eingang zum Graben) - für
-  Unterstände richtig, für Kampfstände fraglich (Frage an den Benutzer).
+- **Dahinter zur Front** (Entscheidung des Benutzers 2026-11-14): Bauwerke mit Scharten bzw. Plätzen an der
+  Brustwehr (Kampfstände, Bunker) schauen auch dahinter zur Front. Sie stehen dann vom Abzweig aus seitlich versetzt
+  (halbe Länge + 1,1 m), der Verbindungsgraben führt erst quer nach hinten, knickt ab (Stirnwand am Knick) und
+  läuft längs zum Eingang hinten. Unterstände (nur Innenplätze) drehen sich wie bisher mit dem Eingang zum Graben.
+  `TrenchAttach` erwartet für den Bunker dahinter jetzt die Front des Grabens; `TrenchOccupy` prüft Blick, Lage hinter
+  dem Graben, Knick und Ende am Eingang.
+
+**GK-M5 umgesetzt (2026-11-14): Tunnel.**
+
+- **Befund:** Die Enden mussten im Grundriss eines Bauwerks bzw. Grabenstücks liegen (bei frei gezeichneten Gräben
+  kaum zu treffen), und zwei Stücke **derselben** Grabenlinie galten als verschiedene Enden - daher der 8-m-Tunnel
+  im Spieltest, der den Graben mit sich selbst verband.
+- **Einrasten** (`SnapTunnelEnd`): an einem eingegrabenen Bauwerk bis 6 m daneben (Mitte; der Gang beginnt an
+  seinem Rand) bzw. an der Achse einer Grabenlinie bis 4,5 m daneben (Mundloch auf der Grabensohle); beim Planen,
+  Bauen und Setzen gleich. `FindTunnelEnd` erkennt Stücke einer Linie über deren Bereich.
+- **Verschiedene Ziele** (`SameTunnelEnd`): zwei Stücke derselben Linie sind dasselbe Ziel - abgelehnt mit dem
+  Grund „Tunnel braucht zwei verschiedene Ziele".
+- **Vorschau beim Zeichnen** (`DescribeTunnelLine`): am Mauszeiger „Tunnel von Graben 2 nach Bunker Holz, 25 m -
+  loslassen: bauen" bzw. was fehlt.
+- **Tests:** `MilSim.Game.Integration.TunnelSnap` (frei gezeichneter Graben und Bunker: zweimal derselbe Graben
+  abgelehnt samt Grund, daneben angesetzte Enden rasten ein, Mundloch auf der Grabenachse, zwei Soldaten nehmen mit
+  Bewegen den Tunnel und kommen am Bunker heraus); `MilSim.Game.Integration.Tunnel` unverändert grün.

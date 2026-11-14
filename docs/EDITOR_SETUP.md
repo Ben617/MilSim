@@ -151,7 +151,8 @@ Erzeugte Assets:
 | Tab | Debug-Panel (Organisationsbaum + Auswahldetails) ein/aus; Klick auf einen Verband wählt dessen Einheiten |
 | Panel „Taktik“ → Zusatzwaffe (z. B. „Panzerfaust (2)“), Rechtsklick | Zusatzwaffe einsetzen (Ort bzw. Feindfahrzeug); Panzerfaust und Granatpistole schießen bei „Feuer frei“ auch selbstständig |
 | **Graben besetzen** (GK-M1) | Soldaten zu Fuß wählen, Rechtsklick auf einen eigenen fertigen Graben (Hinweis „Graben besetzen“): Verteilung alle 2,5 m um den Klick an der Brustwehr, Blick zur Front; angebaute Kampfstände und Bunker in der Nähe werden mitbesetzt; Bewegen gibt die Plätze frei |
-| **Offene Kampfstände** (GK-M4) | Bauen: „Kampfstand Schützen/MG/Panzerabwehr (offen)“; rasten wie die überdachten an jeder Stelle eines Grabens ein (hinein, Alt: darüber, davor, dahinter) |
+| **Offene Kampfstände** (GK-M4) | Bauen: „Kampfstand Schützen/MG/Panzerabwehr (offen)“; rasten wie die überdachten an jeder Stelle eines Grabens ein (hinein, Alt: darüber, davor, dahinter); Kampfstände und Bunker schauen auch dahinter zur Front (Verbindungsgraben mit Knick zum Eingang) |
+| **Tunnel** (GK-M5) | „Tunnel“ wählen, mit gedrückter rechter Taste von einem Graben bzw. eingegrabenen Bauwerk zu einem anderen ziehen; die Enden rasten ein (Graben bis 4,5 m, Bauwerk bis 6 m daneben), der Hinweis am Mauszeiger nennt beide Enden bzw. den Grund; zweimal derselbe Graben geht nicht. Bewegen bzw. Besetzen zum anderen Ende führt hindurch |
 | (bis FU-M1) Panel „Taktik“ → „Feueranforderung“ | ersetzt durch das Panel Feuerunterstützung (Taste J); die Feueranforderung der KI-Einheiten braucht weiter Funker oder ≤ 300 m Rufweite |
 | Minimap (unten links): Linksklick/Ziehen, Rechtsklick | Kamera versetzen; Befehl an den Kartenort (auch scharf geschaltete Befehle) |
 | Escape | Rahmen abbrechen bzw. Auswahl aufheben (**im PIE beendet Escape die Sitzung** – dort im Standalone-Modus testen oder Klick ins Leere nutzen) |
