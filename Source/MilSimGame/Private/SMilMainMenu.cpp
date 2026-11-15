@@ -2,6 +2,7 @@
 #include "Engine/Texture2D.h"
 #include "MilSettlement.h"
 #include "MilStructure.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilWorldPreview.h"
@@ -432,6 +433,32 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 	PreviewBrush->ImageSize = FVector2D(PreviewSizeX, PreviewSizeY);
 }
 
+const UMilStructureDefinition* SMilMainMenu::FortDefinition() const
+{
+	return FortPalette.IsValidIndex(FortChoice) ? FortPalette[FortChoice].Get() : nullptr;
+}
+
+bool SMilMainMenu::FortIsLine() const
+{
+	const UMilStructureDefinition* Definition = FortDefinition();
+	return Definition && UMilEngineeringSubsystem::IsLineStructure(*Definition);
+}
+
+float SMilMainMenu::FortAutoYaw(const UMilWorldDescription& World, const FVector2D& At) const
+{
+	// Front (+X) zum gegnerischen Aufstellungsraum, ohne ihn von der eigenen Seite weg; Umschalt+Mausrad dreht dazu
+	const FMilWorldZone* Enemy = nullptr;
+	const FMilWorldZone* Own = nullptr;
+	for (const FMilWorldZone& Zone : World.Zones)
+	{
+		Enemy = Zone.Side == 1 - FortSide && FortSide >= 0 ? &Zone : Enemy;
+		Own = Zone.Side == FortSide && FortSide >= 0 ? &Zone : Own;
+	}
+	FVector2D Direction = Enemy ? Enemy->Center - At : Own ? At - Own->Center : FVector2D(1.0, 0.0);
+	Direction = Direction.IsNearlyZero() ? FVector2D(1.0, 0.0) : Direction;
+	return FRotator::NormalizeAxis(FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X)) + ZoneYaw);
+}
+
 void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 {
 	UMilGameInstance* Instance = GameInstance.Get();
@@ -502,6 +529,24 @@ void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 	case ETool::DepotRemove:
 		EditorInfo = World->RemoveDepotAt(At, 6000.f) ? TEXT("Depot entfernt") : TEXT("Dort steht kein Depot (Umkreis 60 m)");
 		break;
+	case ETool::Fortify:
+	{
+		// Einzelbauwerk (Linien entstehen beim Ziehen, siehe OnEditorImageMove/Rechtsklick)
+		UMilStructureDefinition* Definition = FortPalette.IsValidIndex(FortChoice) ? FortPalette[FortChoice].Get() : nullptr;
+		if (!Definition)
+		{
+			EditorInfo = TEXT("Erst eine Befestigungsart waehlen");
+			return;
+		}
+		const float Yaw = FortAutoYaw(*World, At);
+		World->AddFortification(Definition, { At }, Yaw, FortSide, bFortFlip);
+		EditorInfo = FString::Printf(TEXT("%s (%s) gesetzt, Front %.0f Grad"), *Definition->DisplayName.ToString(),
+			FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), Yaw);
+		break;
+	}
+	case ETool::FortRemove:
+		EditorInfo = World->RemoveFortificationAt(At, 2000.f) ? TEXT("Befestigung bzw. Minenfeld entfernt") : TEXT("Dort ist keine Befestigung (Umkreis 20 m)");
+		break;
 	default:
 		EditorInfo = TEXT("Erst ein Werkzeug waehlen");
 		return;
@@ -553,6 +598,21 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 			EditorInfo = FString::Printf(TEXT("Strasse mit %d Punkten gezeichnet"), ToolPoints.Num());
 			RefreshEditorPreview();
 		}
+		else if (Tool == ETool::Fortify && FortIsLine() && ToolPoints.Num() >= 2)
+		{
+			// KE-M4: Graben-, Draht- bzw. Sandsacklinie abschliessen
+			UMilWorldDescription* World = GameInstance->GetEditedWorld();
+			UMilStructureDefinition* Definition = FortPalette[FortChoice].Get();
+			World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
+			double Length = 0.0;
+			for (int32 p = 1; p < ToolPoints.Num(); ++p)
+			{
+				Length += FVector2D::Distance(ToolPoints[p - 1], ToolPoints[p]);
+			}
+			EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
+				FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), bFortFlip ? TEXT(", Front umgedreht") : TEXT(""));
+			RefreshEditorPreview();
+		}
 		else
 		{
 			EditorInfo = TEXT("Abgebrochen");
@@ -574,6 +634,20 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 	case ETool::Road:
 		ToolPoints.Add(At);
 		EditorInfo = TEXT("Strasse: ziehen, Rechtsklick schliesst sie ab");
+		break;
+	case ETool::Minefield:
+	case ETool::MinefieldAP:
+		ToolPoints = { At };
+		EditorInfo = TEXT("Minenfeld: Rechteck aufziehen und loslassen (Umschalt+Mausrad dreht)");
+		break;
+	case ETool::Fortify:
+		if (FortIsLine())
+		{
+			ToolPoints.Add(At);
+			EditorInfo = TEXT("Linie: ziehen, Rechtsklick schliesst sie ab");
+			break;
+		}
+		ApplyEditorTool(At);
 		break;
 	default:
 		ApplyEditorTool(At);
@@ -630,6 +704,14 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 			EditorInfo = FString::Printf(TEXT("Strasse: %d Punkte (Rechtsklick schliesst ab)"), ToolPoints.Num());
 		}
 		break;
+	case ETool::Fortify:
+		// Linie: Punkte mindestens 3 m auseinander (Abschnittslaenge), sonst wie die Strasse
+		if (FortIsLine() && (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > FMath::Max(MinStep, 300.f)))
+		{
+			ToolPoints.Add(At);
+			EditorInfo = FString::Printf(TEXT("Linie: %d Punkte (Rechtsklick schliesst ab)"), ToolPoints.Num());
+		}
+		break;
 	case ETool::Forest:
 	case ETool::Flatten:
 		if (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > MinStep)
@@ -679,6 +761,23 @@ FReply SMilMainMenu::OnEditorImageReleased(const FGeometry& Geometry, const FPoi
 		ToolPoints.Reset();
 		RefreshEditorPreview();
 	}
+	else if (bEditorDragging && World && bInside && !ToolPoints.IsEmpty() && (Tool == ETool::Minefield || Tool == ETool::MinefieldAP))
+	{
+		// KE-M4: Minenfeld als Rechteck im eigenen System (gedreht um ZoneYaw); Minenzahl nach Flaeche
+		const FVector2D Start = ToolPoints[0];
+		const FVector2D Centre = (Start + At) * 0.5;
+		const FVector2D Half = ((At - Start) * 0.5).GetRotated(-ZoneYaw).GetAbs();
+		const FVector2D Extent(FMath::Max(Half.X, 1000.0), FMath::Max(Half.Y, 500.0));
+		const bool bAP = Tool == ETool::MinefieldAP;
+		const double AreaM2 = 4.0 * Extent.X * Extent.Y / 10000.0;
+		const int32 Mines = FMath::Clamp(FMath::RoundToInt(AreaM2 / (bAP ? 25.0 : 100.0)), 5, 400);
+		const int32 Side = FortSide >= 0 ? FortSide : 0;	// Minen gehoeren immer einer Seite
+		World->AddMinefield(Side, Centre, Extent, ZoneYaw, Mines, bAP);
+		EditorInfo = FString::Printf(TEXT("%s (%s): %.0f x %.0f m, %d Minen"), bAP ? TEXT("Schuetzenminenfeld") : TEXT("Panzerminenfeld"),
+			Side == 0 ? TEXT("Blau") : TEXT("Rot"), Extent.X / 50.0, Extent.Y / 50.0, Mines);
+		ToolPoints.Reset();
+		RefreshEditorPreview();
+	}
 	else if (Tool == ETool::Forest || Tool == ETool::Flatten || Tool == ETool::Settlement)
 	{
 		ToolPoints.Reset();
@@ -702,7 +801,8 @@ FReply SMilMainMenu::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEv
 
 FReply SMilMainMenu::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
 {
-	const bool bZoneTool = Tool == ETool::ZoneBlue || Tool == ETool::ZoneRed || Tool == ETool::Objective;
+	const bool bZoneTool = Tool == ETool::ZoneBlue || Tool == ETool::ZoneRed || Tool == ETool::Objective
+		|| Tool == ETool::Fortify || Tool == ETool::Minefield || Tool == ETool::MinefieldAP;
 	if (!Event.IsShiftDown() || !bZoneTool)
 	{
 		// KE-M2: Mausrad ueber der Karte vergroessert um den Mauszeiger (Umschalt+Mausrad dreht Raeume)
@@ -724,7 +824,7 @@ FReply SMilMainMenu::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent
 		return FReply::Handled();
 	}
 	ZoneYaw = FMath::UnwindDegrees(ZoneYaw + (Event.GetWheelDelta() > 0.f ? 15.f : -15.f));
-	EditorInfo = FString::Printf(TEXT("Drehung des naechsten Raums: %.0f Grad"), ZoneYaw);
+	EditorInfo = FString::Printf(TEXT("Drehung des naechsten Raums bzw. Bauwerks: %.0f Grad"), ZoneYaw);
 	return FReply::Handled();
 }
 
@@ -810,6 +910,63 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		+ SWrapBox::Slot()[ToolButton(TEXT("Depot Rot"), ETool::DepotRed)]
 		+ SWrapBox::Slot()[ToolButton(TEXT("Depot weg"), ETool::DepotRemove)];
 
+	// KE-M4: Befestigungen - Arten aus den Bauwerksarten der Einstellungen (ohne Tunnel: der braucht zwei Enden im
+	// Graben), Seite, Front; Minenfelder als Rechteck
+	FortPalette.Reset();
+	for (const TSoftObjectPtr<UMilStructureDefinition>& Soft : GetDefault<UMilSimSettings>()->StructureDefinitions)
+	{
+		UMilStructureDefinition* Definition = Soft.LoadSynchronous();
+		if (Definition && !Definition->bTunnel)
+		{
+			FortPalette.Emplace(Definition);
+		}
+	}
+	TSharedRef<SWrapBox> FortTypes = SNew(SWrapBox).UseAllottedSize(true);
+	for (int32 k = 0; k < FortPalette.Num(); ++k)
+	{
+		const bool bLine = UMilEngineeringSubsystem::IsLineStructure(*FortPalette[k]);
+		const FString Name = FortPalette[k]->DisplayName.ToString() + (bLine ? TEXT(" ~") : TEXT(""));
+		FortTypes->AddSlot()
+		[
+			SNew(SBox).Padding(FMargin(0, 0, 6, 4))
+			[
+				SNew(SCheckBox).Style(FAppStyle::Get(), "RadioButton")
+					.IsChecked_Lambda([this, k]() { return Tool == ETool::Fortify && FortChoice == k ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this, k](ECheckBoxState) { Tool = ETool::Fortify; FortChoice = k; ToolPoints.Reset(); })
+					[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
+			]
+		];
+	}
+	auto SideButton = [this](const TCHAR* Name, int32 Side)
+	{
+		return SNew(SBox).Padding(FMargin(0, 0, 6, 4))
+		[
+			SNew(SCheckBox).Style(FAppStyle::Get(), "RadioButton")
+				.IsChecked_Lambda([this, Side]() { return FortSide == Side ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+				.OnCheckStateChanged_Lambda([this, Side](ECheckBoxState) { FortSide = Side; })
+				[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
+		];
+	};
+	TSharedRef<SWrapBox> FortOptions = SNew(SWrapBox).UseAllottedSize(true)
+		+ SWrapBox::Slot()[SNew(STextBlock).ColorAndOpacity(DimColor).Text(FText::FromString(TEXT("Seite:  ")))]
+		+ SWrapBox::Slot()[SideButton(TEXT("Blau"), 0)]
+		+ SWrapBox::Slot()[SideButton(TEXT("Rot"), 1)]
+		+ SWrapBox::Slot()[SideButton(TEXT("neutral"), -1)]
+		+ SWrapBox::Slot()
+		[
+			SNew(SBox).Padding(FMargin(12, 0, 6, 4))
+			[
+				SNew(SCheckBox)
+					.IsChecked_Lambda([this]() { return bFortFlip ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+					.OnCheckStateChanged_Lambda([this](ECheckBoxState State) { bFortFlip = State == ECheckBoxState::Checked; })
+					[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(TEXT("Front umdrehen")))]
+			]
+		];
+	TSharedRef<SWrapBox> FortTools = SNew(SWrapBox).UseAllottedSize(true)
+		+ SWrapBox::Slot()[ToolButton(TEXT("Panzerminen"), ETool::Minefield)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Schuetzenminen"), ETool::MinefieldAP)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Befestigung weg"), ETool::FortRemove)];
+
 	TSharedRef<SVerticalBox> Left = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Karteneditor"))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
@@ -825,6 +982,10 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		+ SVerticalBox::Slot().AutoHeight()[TerrainTools]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Spiel"))]
 		+ SVerticalBox::Slot().AutoHeight()[GameTools]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Befestigungen  (~ = als Linie ziehen, Rechtsklick schliesst ab; Front zeigt zum Gegner)"))]
+		+ SVerticalBox::Slot().AutoHeight()[FortOptions]
+		+ SVerticalBox::Slot().AutoHeight()[FortTypes]
+		+ SVerticalBox::Slot().AutoHeight()[FortTools]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)
 		[
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(TextColor).Text_Lambda([this]() { return FText::FromString(EditorInfo); })

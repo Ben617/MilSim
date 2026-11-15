@@ -5,6 +5,7 @@
 #include "Widgets/Views/SListView.h"
 #include "MilScenarioSetup.h"
 #include "MilWorldPreview.h"
+#include "UObject/StrongObjectPtr.h"
 
 class APlayerController;
 class SVerticalBox;
@@ -129,7 +130,7 @@ private:
 
 	// Karteneditor (W-M9)
 	enum class ETool : uint8 { None, Road, Settlement, Forest, Flatten, ZoneBlue, ZoneRed, Objective, Crossing,
-		DepotBlue, DepotRed, DepotRemove };
+		DepotBlue, DepotRed, DepotRemove, Fortify, Minefield, MinefieldAP, FortRemove };
 	ETool Tool = ETool::None;
 	TArray<FVector2D> ToolPoints;		// Punkte des laufenden Zuges (Strasse) bzw. Anfang eines Rechtecks
 	bool bEditorDragging = false;
@@ -142,6 +143,14 @@ private:
 	FVector2D PanStartLocal = FVector2D::ZeroVector;
 	FVector2D PanStartCenter = FVector2D::ZeroVector;
 	float ZoneYaw = 0.f;				// Drehung des naechsten Aufstellungsraums (Mausrad)
+	// KE-M4: Befestigungen - Auswahl aus den Bauwerksarten der Einstellungen, Seite (0 Blau, 1 Rot, -1 neutral), Front
+	TArray<TStrongObjectPtr<class UMilStructureDefinition>> FortPalette;
+	int32 FortChoice = 0;
+	int32 FortSide = 0;
+	bool bFortFlip = false;
+	const class UMilStructureDefinition* FortDefinition() const;
+	bool FortIsLine() const;
+	float FortAutoYaw(const class UMilWorldDescription& World, const FVector2D& At) const;
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
 	TSharedPtr<class SBorder> EditorImage;	// Vorschaubild des Karteneditors (faengt beim Ziehen die Maus)
