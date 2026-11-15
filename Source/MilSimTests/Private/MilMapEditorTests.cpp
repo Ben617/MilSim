@@ -149,6 +149,17 @@ bool FMilMapEditorFortDataTest::RunTest(const FString& Parameters)
 	int32 SizeY = 0;
 	MilSim::WorldPreview::Render(*Back, 512, Pixels, SizeY);
 	TestTrue(TEXT("Vorschau mit Befestigungen"), Pixels.Num() == 512 * SizeY);
+	// Spieltest 2026-11-15 ("zeichnen klappt nicht"): die Befestigungen muessen im Bild zu sehen sein - Blau (Graben)
+	// und Rot (Bunker, Minenfeld) in Seitenfarbe
+	int32 BluePixels = 0, RedPixels = 0;
+	for (const FColor& Pixel : Pixels)
+	{
+		BluePixels += Pixel == FColor(90, 140, 255) ? 1 : 0;
+		RedPixels += Pixel == FColor(255, 90, 70) ? 1 : 0;
+	}
+	AddInfo(FString::Printf(TEXT("Vorschau: %d blaue, %d rote Bildpunkte der Befestigungen"), BluePixels, RedPixels));
+	TestTrue(TEXT("Graben (Blau) im Bild"), BluePixels >= 10);
+	TestTrue(TEXT("Bunker und Minenfeld (Rot) im Bild"), RedPixels >= 10);
 
 	// Entfernen: neben der Grabenlinie (Mitte des zweiten Abschnitts, 5 m daneben), dann im Minenfeld, dann nichts
 	TestTrue(TEXT("Graben neben der Linie entfernt"), World->RemoveFortificationAt(C + FVector2D(4500.0, 1000.0), 2000.f));

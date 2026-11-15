@@ -409,6 +409,39 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 	{
 		return;
 	}
+	// Laufender Zug (Strasse, Befestigungslinie) gelb, damit man sieht, was beim Abschluss entsteht
+	if (!ToolPoints.IsEmpty() && (Tool == ETool::Road || Tool == ETool::Fortify))
+	{
+		const MilSim::WorldPreview::FView View = EditorView(*World);
+		auto Dot = [&](const FVector2D& WorldPoint, int32 Thickness)
+		{
+			const FVector2D Pixel = MilSim::WorldPreview::WorldToImageView(View, SizeX, SizeY, WorldPoint);
+			for (int32 Dy = -Thickness; Dy <= Thickness; ++Dy)
+			{
+				for (int32 Dx = -Thickness; Dx <= Thickness; ++Dx)
+				{
+					const int32 X = FMath::RoundToInt(Pixel.X) + Dx, Y = FMath::RoundToInt(Pixel.Y) + Dy;
+					if (X >= 0 && Y >= 0 && X < SizeX && Y < SizeY)
+					{
+						Pixels[Y * SizeX + X] = FColor(255, 220, 40);
+					}
+				}
+			}
+		};
+		const double CmPerPixel = FMath::Max(1.0, View.SizeCm.X / SizeX);
+		for (int32 p = 0; p < ToolPoints.Num(); ++p)
+		{
+			Dot(ToolPoints[p], 2);
+			if (p + 1 < ToolPoints.Num())
+			{
+				const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(ToolPoints[p], ToolPoints[p + 1]) / CmPerPixel), 1, 8192);
+				for (int32 Step = 0; Step <= Steps; ++Step)
+				{
+					Dot(FMath::Lerp(ToolPoints[p], ToolPoints[p + 1], static_cast<double>(Step) / Steps), 1);
+				}
+			}
+		}
+	}
 	PreviewSizeX = SizeX;
 	PreviewSizeY = SizeY;
 	// Vorhandene Textur weiterverwenden, solange die Groesse passt: beim Malen im Ziehen wird die Vorschau
@@ -449,6 +482,28 @@ bool SMilMainMenu::FortIsLine() const
 {
 	const UMilStructureDefinition* Definition = FortDefinition();
 	return Definition && UMilEngineeringSubsystem::IsLineStructure(*Definition);
+}
+
+bool SMilMainMenu::FinishFortLine()
+{
+	// KE-M4: Graben-, Draht- bzw. Sandsacklinie anlegen (Spieltest 2026-11-15: abschliessen beim Loslassen)
+	UMilWorldDescription* World = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
+	UMilStructureDefinition* Definition = FortPalette.IsValidIndex(FortChoice) ? FortPalette[FortChoice].Get() : nullptr;
+	double Length = 0.0;
+	for (int32 p = 1; p < ToolPoints.Num(); ++p)
+	{
+		Length += FVector2D::Distance(ToolPoints[p - 1], ToolPoints[p]);
+	}
+	if (!World || !Definition || ToolPoints.Num() < 2 || Length < 300.0)
+	{
+		return false;
+	}
+	World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
+	EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
+		FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), bFortFlip ? TEXT(", Front umgedreht") : TEXT(""));
+	ToolPoints.Reset();
+	RefreshEditorPreview();
+	return true;
 }
 
 float SMilMainMenu::FortAutoYaw(const UMilWorldDescription& World, const FVector2D& At) const
@@ -605,20 +660,8 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 			EditorInfo = FString::Printf(TEXT("Strasse mit %d Punkten gezeichnet"), ToolPoints.Num());
 			RefreshEditorPreview();
 		}
-		else if (Tool == ETool::Fortify && FortIsLine() && ToolPoints.Num() >= 2)
+		else if (Tool == ETool::Fortify && FortIsLine() && FinishFortLine())
 		{
-			// KE-M4: Graben-, Draht- bzw. Sandsacklinie abschliessen
-			UMilWorldDescription* World = GameInstance->GetEditedWorld();
-			UMilStructureDefinition* Definition = FortPalette[FortChoice].Get();
-			World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
-			double Length = 0.0;
-			for (int32 p = 1; p < ToolPoints.Num(); ++p)
-			{
-				Length += FVector2D::Distance(ToolPoints[p - 1], ToolPoints[p]);
-			}
-			EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
-				FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), bFortFlip ? TEXT(", Front umgedreht") : TEXT(""));
-			RefreshEditorPreview();
 		}
 		else
 		{
@@ -651,7 +694,8 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 		if (FortIsLine())
 		{
 			ToolPoints.Add(At);
-			EditorInfo = TEXT("Linie: ziehen, Rechtsklick schliesst sie ab");
+			EditorInfo = TEXT("Linie: ziehen und loslassen - oder Punkte klicken, Rechtsklick schliesst ab");
+			RefreshEditorPreview(true);
 			break;
 		}
 		ApplyEditorTool(At);
@@ -709,6 +753,7 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 		{
 			ToolPoints.Add(At);
 			EditorInfo = FString::Printf(TEXT("Strasse: %d Punkte (Rechtsklick schliesst ab)"), ToolPoints.Num());
+			RefreshEditorPreview(true);	// gelbe Linie folgt der Maus
 		}
 		break;
 	case ETool::Fortify:
@@ -716,7 +761,8 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 		if (FortIsLine() && (ToolPoints.IsEmpty() || FVector2D::Distance(ToolPoints.Last(), At) > FMath::Max(MinStep, 300.f)))
 		{
 			ToolPoints.Add(At);
-			EditorInfo = FString::Printf(TEXT("Linie: %d Punkte (Rechtsklick schliesst ab)"), ToolPoints.Num());
+			EditorInfo = FString::Printf(TEXT("Linie: %d Punkte (loslassen legt sie an)"), ToolPoints.Num());
+			RefreshEditorPreview(true);
 		}
 		break;
 	case ETool::Forest:
@@ -784,6 +830,19 @@ FReply SMilMainMenu::OnEditorImageReleased(const FGeometry& Geometry, const FPoi
 			Side == 0 ? TEXT("Blau") : TEXT("Rot"), Extent.X / 50.0, Extent.Y / 50.0, Mines);
 		ToolPoints.Reset();
 		RefreshEditorPreview();
+	}
+	else if (bEditorDragging && World && Tool == ETool::Fortify && FortIsLine() && !ToolPoints.IsEmpty())
+	{
+		// Linie beim Loslassen anlegen (gezogen bzw. zweiter Klick); ein einzelner Klick setzt nur den Anfang
+		if (bInside && FVector2D::Distance(ToolPoints.Last(), At) > 50.0)
+		{
+			ToolPoints.Add(At);
+		}
+		if (!FinishFortLine())
+		{
+			EditorInfo = TEXT("Linie: Anfang gesetzt - zum Ende ziehen oder klicken");
+			RefreshEditorPreview(true);
+		}
 	}
 	else if (Tool == ETool::Forest || Tool == ETool::Flatten || Tool == ETool::Settlement)
 	{
@@ -999,11 +1058,12 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Welt erzeugen"), [this]() { GenerateEditorWorld(); }, 160.f)]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Ganze Karte"), [this]() { ResetEditorView(); RefreshEditorPreview(); }, 130.f)]
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Pruefen"), [this]()
+			// Spieltest 2026-11-15: in einer Zeile wurde "Weiter: Kraefte" am Spaltenrand abgeschnitten - zwei Zeilen
+			SNew(SWrapBox).UseAllottedSize(true)
+			+ SWrapBox::Slot().Padding(0, 0, 8, 6)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
+			+ SWrapBox::Slot().Padding(0, 0, 8, 6)[Button(TEXT("Welt erzeugen"), [this]() { GenerateEditorWorld(); }, 160.f)]
+			+ SWrapBox::Slot().Padding(0, 0, 8, 6)[Button(TEXT("Ganze Karte"), [this]() { ResetEditorView(); RefreshEditorPreview(); }, 130.f)]
+			+ SWrapBox::Slot().Padding(0, 0, 8, 6)[Button(TEXT("Pruefen"), [this]()
 			{
 				UMilGameInstance* Instance = GameInstance.Get();
 				UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
@@ -1016,7 +1076,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 				EditorInfo = Problems.IsEmpty() ? TEXT("Pruefung: in Ordnung")
 					: FString::Printf(TEXT("Pruefung: %d Beanstandungen - %s"), Problems.Num(), *FString::Join(Problems, TEXT("; ")));
 			}, 130.f)]
-			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Kraefte"), [this]()
+			+ SWrapBox::Slot().Padding(0, 0, 8, 6)[Button(TEXT("Weiter: Kraefte >"), [this]()
 			{
 				UMilGameInstance* Instance = GameInstance.Get();
 				if (!Instance || !Instance->GetEditedWorld())
@@ -1030,7 +1090,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 				SelectedMap = MapPaths.IndexOfByKey(Generated);
 				SetStatus(TEXT("Karte aus dem Editor uebernommen."));
 				Show(EScreen::Forces);
-			}, 170.f)]
+			}, 240.f)]
 		];
 	// KE-M1: links Werkzeuge und Einstellungen (rollbar), rechts die Karte
 	return SNew(SHorizontalBox)

@@ -153,6 +153,8 @@ private:
 	bool bFortFlip = false;
 	const class UMilStructureDefinition* FortDefinition() const;
 	bool FortIsLine() const;
+	// Laufende Befestigungslinie anlegen (ToolPoints); false = zu kurz bzw. keine Linie
+	bool FinishFortLine();
 	float FortAutoYaw(const class UMilWorldDescription& World, const FVector2D& At) const;
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
