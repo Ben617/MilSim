@@ -5,6 +5,7 @@
 #include "MilWorldPreview.h"
 #include "MilStructure.h"
 #include "MilPreparedPositions.h"
+#include "MilLineSimplify.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
@@ -249,6 +250,54 @@ bool FMilMapEditorPreparedTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(TEXT("schmaler Raum: Graben hoechstens Raumbreite"), FVector2D::Distance(Narrow[0].Points[0], Narrow[0].Points.Last()) <= 6000.0 + 1.0);
 	}
+	return true;
+}
+
+
+// Spieltest 2026-11-15: im Editor gezogene Graeben hatten falsche Uebergaenge. Eine gezogene Linie (Zittern, kurze
+// Strecken, Rueckwaertsknick) wird vereinfacht: Anfang und Ende bleiben, keine Strecke kuerzer als MinEdge, kein Knick
+// spitzer als 100 Grad. Die Front steht links bzw. rechts der Zeichnung, weg vom eigenen Raum.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMapEditorLineTest, "MilSim.Core.MapEditor.LineSimplify",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilMapEditorLineTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Line;
+	// Gerade 60 m nach Osten mit Mauszittern (+-1 m) alle 2 m, dazu ein Rueckwaertsknick bei 40 m
+	TArray<FVector2D> Points;
+	FRandomStream Random(7);
+	for (int32 k = 0; k <= 30; ++k)
+	{
+		Points.Add(FVector2D(k * 200.0, Random.FRandRange(-100.f, 100.f)));
+		if (k == 20)
+		{
+			Points.Add(FVector2D(k * 200.0 - 300.0, 50.0));	// zurueck
+		}
+	}
+	const FVector2D First = Points[0], Last = Points.Last();
+	Simplify(Points, 200.0, 800.0);
+	AddInfo(FString::Printf(TEXT("Linie: %d Punkte nach der Vereinfachung"), Points.Num()));
+	TestTrue(TEXT("Anfang und Ende bleiben"), Points.Num() >= 2 && Points[0].Equals(First, 0.1) && Points.Last().Equals(Last, 0.1));
+	TestTrue(TEXT("Zittern geglaettet (hoechstens 3 Punkte)"), Points.Num() <= 3);
+	for (int32 i = 1; i < Points.Num(); ++i)
+	{
+		TestTrue(TEXT("keine Strecke unter 8 m"), FVector2D::Distance(Points[i - 1], Points[i]) >= 800.0 || Points.Num() == 2);
+	}
+	for (int32 i = 1; i + 1 < Points.Num(); ++i)
+	{
+		const double Cos = FVector2D::DotProduct((Points[i] - Points[i - 1]).GetSafeNormal(), (Points[i + 1] - Points[i]).GetSafeNormal());
+		TestTrue(TEXT("kein spitzer Knick"), Cos >= FMath::Cos(FMath::DegreesToRadians(100.0)));
+	}
+	// Ein echter rechter Winkel (L-Form, je 40 m) bleibt
+	TArray<FVector2D> L = { FVector2D(0, 0), FVector2D(2000, 0), FVector2D(4000, 0), FVector2D(4000, 2000), FVector2D(4000, 4000) };
+	Simplify(L, 200.0, 800.0);
+	TestTrue(TEXT("rechter Winkel bleibt (3 Punkte)"), L.Num() == 3 && L[1].Equals(FVector2D(4000, 0), 0.1));
+
+	// Front: Linie nach Osten, eigener Raum im Sueden (Y < 0) -> Front links (Norden, +Y); Raum im Norden -> rechts
+	const TArray<FVector2D> East = { FVector2D(0, 0), FVector2D(5000, 0) };
+	TestEqual(TEXT("Raum im Sueden: Front links (+Y)"), FrontSide(East, FVector2D(2500, -10000), false), 1);
+	TestEqual(TEXT("Raum im Norden: Front rechts"), FrontSide(East, FVector2D(2500, 10000), false), -1);
+	TestEqual(TEXT("umgedreht"), FrontSide(East, FVector2D(2500, -10000), true), -1);
 	return true;
 }
 

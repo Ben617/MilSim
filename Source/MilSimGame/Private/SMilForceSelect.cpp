@@ -92,35 +92,6 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 			[
 				SelText(Side == 0 ? TEXT("Schritt 1/2: Blau (Spieler)") : TEXT("Schritt 2/2: Rot (Gegner)"), SelTitleColor, 18)
 			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[SelText(TEXT("Land:"))]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 24, 0)
-			[
-				SNew(SBox).MinDesiredWidth(220.f)
-				[
-					SNew(SComboBox<TSharedPtr<int32>>)
-					.OptionsSource(&NationOptions)
-					.OnGenerateWidget_Lambda([this](TSharedPtr<int32> Option) -> TSharedRef<SWidget>
-					{
-						return SNew(STextBlock).Text(FText::FromString(Nations.IsValidIndex(*Option) ? Nations[*Option].Value : FString()));
-					})
-					.OnSelectionChanged_Lambda([this](TSharedPtr<int32> Option, ESelectInfo::Type)
-					{
-						if (Option.IsValid() && Nations.IsValidIndex(*Option))
-						{
-							Model.SetNation(Nations[*Option].Key);
-							if (Setup)
-							{
-								Setup->Sides[Side].Nation = Nations[*Option].Key;
-							}
-							Marked = INDEX_NONE;
-							RefreshLeft();
-						}
-					})
-					[
-						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(NationName(Model.GetNation())); })
-					]
-				]
-			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).ColorAndOpacity(SelTitleColor).Text_Lambda([this]()
@@ -137,6 +108,41 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().FillWidth(1.5f).Padding(0, 0, 16, 0)
 			[
 				SNew(SScrollBox)
+				// Spieltest 2026-11-15: das Land-Menue stand klein rechts oben neben den Punkten und wurde uebersehen - jetzt der
+				// erste Schritt links, gross
+				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[SelText(TEXT("Land"), SelDimColor)]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 10)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SBox).MinDesiredWidth(340.f)
+						[
+							SNew(SComboBox<TSharedPtr<int32>>)
+					.OptionsSource(&NationOptions)
+					.OnGenerateWidget_Lambda([this](TSharedPtr<int32> Option) -> TSharedRef<SWidget>
+					{
+						return SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).Text(FText::FromString(Nations.IsValidIndex(*Option) ? Nations[*Option].Value : FString()));
+					})
+					.OnSelectionChanged_Lambda([this](TSharedPtr<int32> Option, ESelectInfo::Type)
+					{
+						if (Option.IsValid() && Nations.IsValidIndex(*Option))
+						{
+							Model.SetNation(Nations[*Option].Key);
+							if (Setup)
+							{
+								Setup->Sides[Side].Nation = Nations[*Option].Key;
+							}
+							Marked = INDEX_NONE;
+							RefreshLeft();
+						}
+					})
+					[
+						SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13)).Text_Lambda([this]() { return FText::FromString(NationName(Model.GetNation())); })
+					]
+						]
+					]
+				]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[SelText(TEXT("Teilstreitkraft"), SelDimColor)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(ServiceBox, SWrapBox).UseAllottedSize(true)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 4)
@@ -351,4 +357,9 @@ void SMilForceSelect::RefreshRight()
 			WindowBoxes[w]->AddSlot().AutoHeight()[SelText(w == 3 ? TEXT("(vorerst keine Einheiten)") : TEXT("(leer)"), SelDimColor)];
 		}
 	}
+}
+
+TSharedRef<SWidget> MakeForceSelectWidget(FMilScenarioSetup* Setup, int32 Side)
+{
+	return SNew(SMilForceSelect).Setup(Setup).Side(Side);
 }

@@ -3,6 +3,7 @@
 #include "MilSettlement.h"
 #include "MilStructure.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilLineSimplify.h"
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilWorldPreview.h"
@@ -498,6 +499,10 @@ bool SMilMainMenu::FinishFortLine()
 	{
 		return false;
 	}
+	// Spieltest 2026-11-15 (falsche Uebergaenge): Mauszittern glaetten (Toleranz 1,5 Bildpunkte, mindestens 2 m),
+	// Strecken kuerzer als zwei Abschnitte und spitze Rueckwaertsknicke entfernen - jede Ecke wird ein Eckstueck
+	const double CmPerPixel = PreviewSizeX > 0 ? EditorView(*World).SizeCm.X / PreviewSizeX : 100.0;
+	MilSim::Line::Simplify(ToolPoints, FMath::Max(200.0, 1.5 * CmPerPixel), FMath::Max(800.0, 2.0 * Definition->GetLineSegmentLength()));
 	World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
 	EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
 		FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), bFortFlip ? TEXT(", Front umgedreht") : TEXT(""));

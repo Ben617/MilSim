@@ -10,6 +10,6 @@ public class MilSimEditor : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "MilSimCore", "MilSimGame" });
 		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "NavigationSystem", "LevelEditor", "EditorScriptingUtilities", "AssetRegistry", "GameplayTags",
-			"MeshDescription", "StaticMeshDescription" });
+			"MeshDescription", "StaticMeshDescription", "UMG", "Slate", "SlateCore", "RenderCore" });
 	}
 }

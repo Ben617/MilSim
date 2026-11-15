@@ -1,5 +1,6 @@
 #include "MilWorldPreview.h"
 #include "MilWorldDescription.h"
+#include "MilLineSimplify.h"
 
 namespace MilSim::WorldPreview
 {
@@ -224,6 +225,43 @@ namespace MilSim::WorldPreview
 				Plot(FMath::Lerp(A, B, static_cast<double>(Step) / Steps), Color, Thickness);
 			}
 		};
+		// Front (Spieltest 2026-11-15: die Ausrichtung war im Editor nicht zu sehen): kurze Striche zur Feindseite, bei
+		// Linien wie beim Bau (vom eigenen Aufstellungsraum weg, ohne Raum von der Kartenmitte weg; bFlip dreht)
+		auto Tick = [&Plot, CmPerPixelFort](const FVector2D& At, const FVector2D& Direction, const FColor& Color, double LengthPixels)
+		{
+			const FVector2D Dir = Direction.GetSafeNormal();
+			for (double d = 0.0; d <= LengthPixels; d += 0.5)
+			{
+				Plot(At + Dir * (d * CmPerPixelFort), Color, 0);
+			}
+		};
+		for (const FMilWorldFortification& Fort : World.Fortifications)
+		{
+			const FColor TickColor = SideColor(Fort.Side);
+			if (Fort.IsLine())
+			{
+				FVector2D From = World.Center;
+				for (const FMilWorldZone& Zone : World.Zones)
+				{
+					From = Zone.Side == Fort.Side && Fort.Side >= 0 ? Zone.Center : From;
+				}
+				const int32 Front = MilSim::Line::FrontSide(Fort.Points, From, Fort.bFlip);
+				for (int32 p = 0; p + 1 < Fort.Points.Num(); ++p)
+				{
+					const FVector2D Along = Fort.Points[p + 1] - Fort.Points[p];
+					const FVector2D Normal = FVector2D(-Along.Y, Along.X) * Front;
+					const int32 Count = FMath::Max(1, FMath::FloorToInt(Along.Size() / (CmPerPixelFort * 10.0)));
+					for (int32 k = 0; k < Count; ++k)
+					{
+						Tick(Fort.Points[p] + Along * ((k + 0.5) / Count), Normal, TickColor, 5.0);
+					}
+				}
+			}
+			else if (!Fort.Points.IsEmpty())
+			{
+				Tick(Fort.Points[0], FVector2D(1.0, 0.0).GetRotated(Fort.Yaw), TickColor, 7.0);
+			}
+		}
 		for (const FMilWorldFortification& Fort : World.Fortifications)
 		{
 			const FColor Color = SideColor(Fort.Side);

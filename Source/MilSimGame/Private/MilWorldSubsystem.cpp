@@ -10,6 +10,7 @@
 #include "MilStructureActor.h"
 #include "MilDepotActor.h"
 #include "MilEngineeringSubsystem.h"
+#include "MilLineSimplify.h"
 #include "MilScenarioSubsystem.h"
 #include "MilSurfaceSubsystem.h"
 #include "Components/BoxComponent.h"
@@ -698,6 +699,8 @@ int32 UMilWorldSubsystem::PlaceFortifications(TConstArrayView<FMilWorldFortifica
 			{
 				Points.Add(GroundAt(Point));
 			}
+			// Spieltest 2026-11-15: gezogene Linien ohne Zittern, zu kurze Strecken und spitze Knicke (falsche Ecken)
+			MilSim::Line::Simplify(Points, 100.0, FMath::Max(800.0, 2.0 * Definition->GetLineSegmentLength()));
 			Placed += Engineering->PlaceFinishedLine(*Definition, Points, GroundAt(From), Entry.bFlip, Faction);
 		}
 		else

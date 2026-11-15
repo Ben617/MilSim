@@ -71,3 +71,6 @@ private:
 	FString Search;
 	TArray<MilSim::ForceSelect::FEntry> EntriesCache;	// Items[k].Entry, fuer die Kernfunktionen
 };
+
+// Einheitenauswahl als Widget (fuer Bildlaeufe und Werkzeuge ausserhalb des Menues); Setup muss das Widget ueberleben
+MILSIMGAME_API TSharedRef<class SWidget> MakeForceSelectWidget(FMilScenarioSetup* Setup, int32 Side);
