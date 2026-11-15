@@ -175,6 +175,7 @@ vollstaendig speichern, KI nutzt Graeben (besetzen, stuermen, abriegeln), Fahrze
 
 - Karteneditor-Menue und die uebrigen Menues umbauen
   - **Kapitel KE abgeschlossen 2026-11-15** (Tag `mapeditor`, `docs/CONCEPT_MAPEDITOR.md` §8): Karte rechts unverzerrt, Zoom/Verschieben, Befestigungen im Editor, vorbereitete Stellungen, Befestigen in der Aufstellungsphase mit Budget; als Naechstes EA Einheitenauswahl, dann FK
+  - **Kapitel EA abgeschlossen 2026-11-15** (Tag `forceselect`, `docs/CONCEPT_FORCESELECT.md` §9): Einheitenauswahl Blau/Rot nacheinander, Staat -> TSK -> Gattung -> Groesse, vier Fenster, Gattungstabelle je Staat, nationale Gliederungen bis zur Brigade; Division zurueckgestellt; als Naechstes FK
 - Oberflaeche im Gefecht nochmals anpassen
 Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**. GK und TO sind abgeschlossen (TO: Tag `audio`, 2026-11-14) - als Naechstes die Oberflaeche.
 

@@ -5,7 +5,23 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-15, dritter Teil): Kapitel KE Karteneditor und vorbereitete Befestigungen abgeschlossen**
+**Neuester Stand (2026-11-15, vierter Teil): Kapitel EA Einheitenauswahl abgeschlossen**
+(Tag `forceselect`, `docs/CONCEPT_FORCESELECT.md` §9).
+- **Neue Kräfteauswahl:** erst Blau, dann Rot.
+  - Oben ein Auswahlmenü für das Land (Benutzerdefiniert, Deutschland, USA, Russland).
+  - Links Knopfflächen Teilstreitkraft → Truppengattung → Größe; was es im Staat nicht gibt, erscheint nicht.
+    Größen ohne Gliederung und die Division sind ausgegraut.
+  - Rechts vier Fenster Land, See, Luft, Weltraum; die Bau-Punkte für Befestigungen stehen jetzt hier.
+- **Gattungstabelle je Staat** `Data/Real/branches.csv` (ungeprüft), dazu die Größe Regiment und
+  `UMilOrgTemplate::Service`.
+- **Fünf falsche Gattungen im Katalog berichtigt.**
+- **37 nationale Gliederungen bis zur Brigade** durch Ersetzung (Panzer, Panzergrenadiere/Mot-Schützen,
+  Infanterie, Artillerie).
+
+**Offen:** Sichttest der neuen Auswahl; Aufklärung und Pioniere je Staat; Quellenprüfung der Tabelle.
+**Als Nächstes:** FK Brücken und Straßen (`docs/CONCEPT_FIX_CROSSINGS.md`).
+
+**Stand davor (2026-11-15, dritter Teil): Kapitel KE Karteneditor und vorbereitete Befestigungen abgeschlossen**
 (Tag `mapeditor`, `docs/CONCEPT_MAPEDITOR.md` §8; Branch `korrekturen-ortschaft-wasser`).
 - **Karteneditor zweispaltig:** links die Werkzeuge, rechts die Karte unverzerrt im Seitenverhaeltnis der Welt
   (KE-M1).

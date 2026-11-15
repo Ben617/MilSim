@@ -1,6 +1,6 @@
 # CONCEPT_FORCESELECT.md – Kapitel EA: Einheitenauswahl (Kräftezusammenstellung)
 
-Stand: 2026-11-15, Auftrag des Benutzers. Entscheidungen des Benutzers vom 2026-11-15 eingearbeitet (§8): **vier**
+Stand: 2026-11-15, Auftrag des Benutzers. **Umgesetzt 2026-11-15 (EA-M1 bis EA-M4, EA-M3a, EA-M6; Tag `forceselect`, §9).** Entscheidungen des Benutzers vom 2026-11-15 eingearbeitet (§8): **vier**
 Fenster rechts (mit Marine), **Division ausgegraut** (kein EA-M5 in diesem Kapitel), Befestigungs-Budget aus der
 Einheitenauswahl.
 
@@ -147,3 +147,29 @@ Schritt 1/2: Blau (Spieler)                                   Land: [Deutschland
 5. Benutzerdefiniert mit Knopfflächen aller allgemeinen Gattungen? – offen, Empfehlung: ja.
 6. ~~Befestigungen~~ – **mit Budget, das aus der Einheitenauswahl kommt** (Benutzer 2026-11-15): Bau-Punkte werden in
    der Einheitenauswahl wie eine Einheit „gekauft“ und in der Aufstellungsphase verbaut.
+
+## 9. Umsetzung (2026-11-15)
+
+| Meilenstein | Umgesetzt | Nachweis |
+|---|---|---|
+| EA-M1 | Tags `MilSim.Service.{Army, AirForce, Navy, Space}`, Größe `MilSim.Echelon.Regiment`, neue Gattungen `Aviation`, `SpecialForces`, `Airborne`, `CombatAviation`, `Naval`. `UMilOrgTemplate::Service` (leer = aus den Fahrzeugen abgeleitet, `MilSim::ForceSelect::ServiceOf`). Gattungstabelle `Data/Real/branches.csv` (Staat, Teilstreitkraft, Gattung, Name, Originalname, Größen, Reihenfolge, Quelle; `*` = benutzerdefiniert). Gelesen und geprüft von `MilSim::ForceSelect::ParseBranchTable`/`GetBranchTable`. Die Prüfung `CheckEntries` fand fünf falsche Gattungen im Katalog (Kampfhubschrauber als „Panzer“, zwei russische Gruppen als „Infanterie“), berichtigt in `organizations.csv`. | `MilSim.Core.ForceSelect.Table` |
+| EA-M2 | Reine Auswahl-Logik `Services`, `Branches`, `Echelons` (Zustand vorhanden / keine Gliederung / ausgegraut) und `EntriesFor` | `MilSim.Core.ForceSelect.Logic` |
+| EA-M3 | Widget `SMilForceSelect` mit Modell `FMilForceSelectModel`. Oben das Land als Auswahlmenü und die Punkte, links Knopfflächen Teilstreitkraft → Truppengattung → Größe, dazu Einheitenliste mit Suche und Beschreibung, rechts vier Fenster Land, See, Luft, Weltraum. Blau und Rot sind zwei Bildschirme (`EScreen::Forces`, `EScreen::ForcesRed`); die alte Seite `BuildForces` ist nicht mehr eingehängt. | `MilSim.Game.Integration.ForceSelectFlow` |
+| EA-M3a | Bau-Punkte für Befestigungen im Fenster rechts; Punkte der Seite = Kräfte + Bau-Punkte ÷ `FortificationPointsPerForcePoint` | `MilSim.Game.Integration.ForceSelectFlow` |
+| EA-M4 | 37 Zeilen in `organizations.csv` durch Ersetzung. DEU und USA: Panzer- und Panzergrenadier- bzw. Mech-Kompanie und -Bataillon, Jäger- bzw. Infanteriezug, -kompanie und -bataillon, Artilleriebataillon, Brigade. RUS: Panzerzug, -kompanie und -bataillon nach roter Gliederung (3/10 Panzer), Mot-Schützenkompanie und -bataillon, Artilleriebataillon, Mot-Schützenbrigade. Die Bataillonsstäbe sind ebenfalls national. | `MilSim.Game.Integration.ForceSelectNations` (59 reale Gliederungen aufgestellt, 7 940 Soldaten, keine allgemeinen Kampf- bzw. Schützenpanzer) |
+| EA-M5 | Division – zurückgestellt, ausgegraut | – |
+| EA-M6 | Doku, volle Testreihe, Tag `forceselect` | – |
+
+**Entscheidungen §8:**
+- 2: Gattungen deutsch, der Originalname steht im Tooltip.
+- 4: Regiment als eigene Größe, umgesetzt.
+- 5: Benutzerdefiniert zeigt alle allgemeinen Gattungen, umgesetzt.
+
+**Grenzen:**
+- Die Gattungstabelle ist eine eigene Zusammenstellung, **ungeprüft** (Spalte `source`). Die nationalen Gliederungen
+  sind generisch bis auf ersetzte Züge und Fahrzeuge, nationale Stärken sind noch nicht eingetragen.
+- Aufklärung und Pioniere je Staat fehlen noch, weil es keine nationalen Züge gibt. Diese Größen erscheinen als
+  „keine Gliederung“.
+- Luftwaffe, Marine und Weltraum haben kaum oder keine Gliederungen (Fenster leer).
+- `branches.csv` wird zur Laufzeit aus `Data/Real` gelesen. Ein gepacktes Spiel braucht dafür einen Kopierschritt.
+  Das ist noch nicht eingerichtet (PLATZHALTER).
