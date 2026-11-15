@@ -445,6 +445,8 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 	}
 	PreviewSizeX = SizeX;
 	PreviewSizeY = SizeY;
+	PreviewDisplayX = MilSim::WorldPreview::SizeXForLongSide(*World, 1024);
+	PreviewDisplayY = FMath::Clamp(FMath::RoundToInt(PreviewDisplayX * FullCm.Y / FMath::Max(1.0, FullCm.X)), 64, 4096);
 	// Vorhandene Textur weiterverwenden, solange die Groesse passt: beim Malen im Ziehen wird die Vorschau
 	// viele Male je Sekunde neu gezeichnet - jedes Mal eine neue Textur anzulegen kostet spuerbar Zeit.
 	UTexture2D* Texture = PreviewBrush.IsValid() ? Cast<UTexture2D>(PreviewBrush->GetResourceObject()) : nullptr;
@@ -471,7 +473,7 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 		PreviewBrush = MakeShared<FSlateBrush>();
 	}
 	PreviewBrush->SetResourceObject(Texture);
-	PreviewBrush->ImageSize = FVector2D(PreviewSizeX, PreviewSizeY);
+	PreviewBrush->ImageSize = FVector2D(PreviewDisplayX, PreviewDisplayY);
 }
 
 const UMilStructureDefinition* SMilMainMenu::FortDefinition() const
@@ -501,7 +503,7 @@ bool SMilMainMenu::FinishFortLine()
 	}
 	// Spieltest 2026-11-15 (falsche Uebergaenge): Mauszittern glaetten (Toleranz 1,5 Bildpunkte, mindestens 2 m),
 	// Strecken kuerzer als zwei Abschnitte und spitze Rueckwaertsknicke entfernen - jede Ecke wird ein Eckstueck
-	const double CmPerPixel = PreviewSizeX > 0 ? EditorView(*World).SizeCm.X / PreviewSizeX : 100.0;
+	const double CmPerPixel = PreviewDisplayX > 0 ? EditorView(*World).SizeCm.X / PreviewDisplayX : 100.0;
 	MilSim::Line::Simplify(ToolPoints, FMath::Max(200.0, 1.5 * CmPerPixel), FMath::Max(800.0, 2.0 * Definition->GetLineSegmentLength()));
 	World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
 	EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
@@ -647,9 +649,9 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 	{
 		return FReply::Unhandled();
 	}
-	if (Event.GetEffectingButton() == EKeys::MiddleMouseButton)
+	if (Event.GetEffectingButton() == EKeys::MiddleMouseButton || (Event.GetEffectingButton() == EKeys::LeftMouseButton && Event.IsControlDown()))
 	{
-		// KE-M2: Ausschnitt verschieben
+		// KE-M2: Ausschnitt verschieben (Spieltest 2026-11-15: auch Strg + linke Maustaste)
 		bEditorPanning = true;
 		PanStartLocal = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
 		PanStartCenter = ViewCenter;
@@ -926,8 +928,8 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 				SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
 				[
 					SNew(SBox)
-					.WidthOverride_Lambda([this]() { return FOptionalSize(PreviewSizeX > 0 ? PreviewSizeX : 1024); })
-					.HeightOverride_Lambda([this]() { return FOptionalSize(PreviewSizeY > 0 ? PreviewSizeY : 768); })
+					.WidthOverride_Lambda([this]() { return FOptionalSize(PreviewDisplayX > 0 ? PreviewDisplayX : 1024); })
+					.HeightOverride_Lambda([this]() { return FOptionalSize(PreviewDisplayY > 0 ? PreviewDisplayY : 768); })
 					[
 						SAssignNew(EditorImage, SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
 							.Padding(0.f)
@@ -952,7 +954,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 					return FText::FromString(TEXT("Noch keine Welt - links \"Welt erzeugen\""));
 				}
 				const FVector2D Size = World->SizeMeters();
-				const double MetersPerPixel = EditorView(*World).SizeCm.X / 100.0 / PreviewSizeX;
+				const double MetersPerPixel = EditorView(*World).SizeCm.X / 100.0 / FMath::Max(1, PreviewDisplayX);
 				FString Text = FString::Printf(TEXT("Karte %.1f x %.1f km  |  1 Bildpunkt = %.1f m  |  Norden oben"), Size.X / 1000.0, Size.Y / 1000.0, MetersPerPixel);
 				if (ViewZoom > 1.0)
 				{
@@ -1045,7 +1047,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
 				TEXT("Welt erzeugen, dann rechts auf der Karte mit den Werkzeugen veraendern. Wald und Einebnen malen beim "
 					"Ziehen; eine Strasse entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; "
-					"Aufstellungsraeume und Ziele zieht man als Rechteck auf, Umschalt+Mausrad dreht sie. Mausrad vergroessert, die mittlere Maustaste verschiebt die Karte. Ein Depot bringt "
+					"Aufstellungsraeume und Ziele zieht man als Rechteck auf, Umschalt+Mausrad dreht sie. Mausrad vergroessert, die mittlere Maustaste (oder Strg + linke) verschiebt die Karte. Ein Depot bringt "
 					"Munition, Kraftstoff und Baumaterial ins Gefecht. Die Aenderungen gelten fuer das naechste Gefecht.")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]

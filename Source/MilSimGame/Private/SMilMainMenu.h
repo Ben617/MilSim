@@ -161,4 +161,8 @@ private:
 	TSharedPtr<class SBorder> EditorImage;	// Vorschaubild des Karteneditors (faengt beim Ziehen die Maus)
 	int32 PreviewSizeX = 0;
 	int32 PreviewSizeY = 0;
+	// Spieltest 2026-11-15 ("beim Zeichnen zoomt der Editor raus"): Anzeigegroesse immer die der feinen Vorschau -
+	// die grobe Vorschau beim Ziehen (384 statt 1024 Bildpunkte) liess das Bild sonst auf dem Bildschirm schrumpfen
+	int32 PreviewDisplayX = 0;
+	int32 PreviewDisplayY = 0;
 };
