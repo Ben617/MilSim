@@ -1,0 +1,116 @@
+# CONCEPT_FIX_CROSSINGS.md – Fehlerkorrektur: Brückenquerung und Straßen
+
+Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** – Fragen in §6.
+
+> Nochmal die Straßen und die Brückenüberquerlogik anschauen: Bei Gefechtsgliederung passieren alle gleichzeitig,
+> das sieht komisch aus.
+
+---
+
+## 1. Befund Brückenquerung
+
+**Erwartung:** Ein Verband in Gefechtsgliederung (Linie, Keil, Reihe nebeneinander) schließt vor einer Brücke auf,
+geht in eine Reihe bzw. Kolonne über und quert **nacheinander** mit Abstand. Auf der anderen Seite entfaltet er sich
+wieder zur Gefechtsgliederung.
+
+**Ist:** Alle queren gleichzeitig, nebeneinander gedrängt bzw. ineinander. Vermutete Ursache nach dem Code, noch mit
+einem Test zu bestätigen:
+
+1. In Bewegung liegt jeder Folger auf seinem Platz im Formationsraster neben dem Anker
+   (`UMilFormationSubsystem`, Spur-Plätze `MilSim::Formation::TrailSlot`). Der Querversatz bleibt auch über dem
+   Wasser erhalten.
+2. Liegt der Platz im Wasser oder hinter dem Ufer, verwirft die Schrittprüfung den Schritt (`ValidateFollowerSteps`,
+   Navmesh-Strahl) und fordert für **jeden Folger einzeln** einen Umweg an (`NeedsRoute`).
+3. Jeder plant für sich über die nächste Querung (`PlanViaCrossing`). Alle kommen fast zur selben Zeit an der Brücke
+   an und laufen gleichzeitig darüber. Es gibt keine Engstellen-Regel, nur den eigenen Abstand.
+4. Bei Fahrzeugen gilt Ähnliches. Die Kolonne fährt hintereinander; ein Zug in Gefechtsgliederung plant aber je
+   Fahrzeug über dieselbe Brücke.
+
+**Wirkung:** Neben dem Bild leidet auch die Simulation:
+- Soldaten stehen auf der Brücke übereinander.
+- Ein Fahrzeug über Traglast wird umgeplant, die anderen nicht.
+- Es gibt keinen Stau vor der Brücke, also auch kein lohnendes Ziel für den Gegner an der Engstelle.
+
+## 2. Lösung: Engstellen im Verband
+
+1. **Engstelle erkennen.**
+   - Auf dem Weg des Ankers liegt eine Brücke, eine Furt oder ein Durchlass, der schmaler ist als die Front der
+     Gliederung.
+   - Die Querungen kennt `UMilEngineeringSubsystem` schon (Lage, Breite, Traglast).
+   - Neu: `FindDefileOnPath(Path, Width)` liefert Einfahrt, Ausfahrt und nutzbare Breite.
+2. **Vor der Engstelle verdichten.**
+   - In einem Abstand von etwa 30 m (Einstellung) wechselt der Verband für die Dauer der Querung in die Ersatzform
+     **Reihe** (Soldaten) bzw. **Kolonne** (Fahrzeuge).
+   - Die Reihenfolge ergibt sich aus dem Platz. Wer der Einfahrt am nächsten ist, geht zuerst; der Führer geht wie
+     vorgegeben.
+   - Das ist derselbe Mechanismus wie die Ersatzform „nur im Stand“ (`GetMovingFormationTag`), hier nach Ort statt nach
+     Bewegung.
+3. **Nacheinander queren.**
+   - Auf der Engstelle gilt der Marschabstand der Reihe.
+   - Bei einer Traglast unter dem doppelten Fahrzeuggewicht quert **ein Fahrzeug nach dem anderen**; die übrigen
+     warten vor der Einfahrt.
+   - Das Warten ist sichtbar: Wer nicht dran ist, hält mit Abstand.
+4. **Nach der Engstelle entfalten.**
+   - Hinter der Ausfahrt sammelt sich der Verband auf einer Linie quer zur Marschrichtung.
+   - Die Folger kehren auf ihre Plätze zurück, sobald der Letzte die Ausfahrt passiert hat oder nach spätestens
+     x Sekunden.
+   - Bis dahin ist die Gliederung „offen“. Das Panel zeigt das an (Rückmeldung UT-M10: „quert Brücke“).
+5. **Ohne Brücke im Weg** bleibt alles wie heute. Schwimmen und Furten werden genauso behandelt, die Furt mit ihrer
+   Breite.
+6. **Feindberührung während der Querung:**
+   - Die Einheiten auf und vor der Brücke reagieren wie sonst.
+   - Der Verband bricht die Entfaltung nicht ab, sondern entfaltet am Ufer, auf dem er gerade ist.
+
+**Kern-Funktion** (reine Funktion, testbar): `MilSim::Formation::PlanDefileCrossing(Slots, Entry, Exit, Width,
+Spacing)` liefert Reihenfolge, Wartepunkte vor der Einfahrt und Sammelplätze hinter der Ausfahrt.
+
+## 3. Straßen – zu prüfen
+
+Aus dem Auftrag geht nicht hervor, was an den Straßen stört. Bekannt bzw. naheliegend sind:
+
+- **S1 Straße in Gefechtsgliederung:** Die Fahrzeuge eines Zuges in Linie fahren nebeneinander, also neben der Straße.
+  Der Straßenvorzug (`UMilNavFilter_Vehicle`) gilt nur für den Anker. Soll ein Verband auf der Straße automatisch in
+  Kolonne gehen, wie an der Engstelle?
+- **S2 Straße und Brücke:** Die Straße an der Brückenrampe (Höhe, Übergang). Nach Kapitel BR geprüft, im Sichttest noch
+  offen.
+- **S3 Ortsdurchfahrt:** Engstellen zwischen Häusern werden behandelt wie §2, mit der Breite der Ortsstraße.
+- **S4 Darstellung:** Das Straßenband schneidet in Hängen ins Gelände bzw. schwebt; die Kreuzungen sind unsauber.
+
+Diese Punkte werden mit Bildern aus einem Lastfall (§4) geprüft und dann auf eine Liste gesetzt. Behoben wird nur, was
+der Benutzer bestätigt (§6).
+
+## 4. Nachweis
+
+- **Integrationstest Brücke Infanterie:** Zug in Linie, Ziel jenseits eines Flusses mit einer 4-m-Brücke.
+  - Zu keiner Zeit stehen mehr Soldaten auf der Brücke, als die Breite in Reihe zulässt.
+  - Es gibt keine Überlappung.
+  - Nach der Querung ist die Linie wieder eingenommen.
+  - Alle sind angekommen, und das in höchstens 1,5-facher Zeit der Querung ohne Gliederung.
+- **Integrationstest Brücke Fahrzeuge:** Panzerzug (4 Fahrzeuge) über eine Brücke mit 70 t Traglast. Höchstens ein
+  Fahrzeug ist zugleich auf der Brücke, alle kommen an, die Reihenfolge stimmt.
+- **Core-Test** `PlanDefileCrossing`: Reihenfolge, Wartepunkte, Sammelplätze; schmale und breite Engstelle; schräge
+  Brücke.
+- **Bilder** `MilSimPerf.Fix.Crossings` auf der Talkarte mit Zug, Panzerzug und Kolonne an der Brücke und im Ort. Sie
+  dienen dem Sichttest und klären die Straßenpunkte S1 bis S4.
+- **Lastfälle Mech und Fight:** Die Engstellenprüfung darf die Schrittzeit nicht messbar erhöhen. Geprüft wird nur,
+  wenn der Weg des Ankers eine Querung enthält.
+
+## 5. Schritte
+
+| Schritt | Inhalt |
+|---|---|
+| FK-1 | Test baut den Befund nach (Ursache bestätigen), Bildlauf mit Brücke und Ort |
+| FK-2 | `PlanDefileCrossing` im Kern, Core-Test |
+| FK-3 | Engstelle im Formationssystem: verdichten, nacheinander, entfalten (Soldaten) |
+| FK-4 | Fahrzeuge: Kolonne an der Engstelle, Traglast „eins nach dem anderen“ |
+| FK-5 | Straßenpunkte nach Bestätigung des Benutzers |
+| FK-6 | Messung Mech/Fight, Doku, Sichttest |
+
+## 6. Fragen an den Benutzer
+
+1. **Straßen:** Was genau sieht falsch aus bzw. verhält sich falsch? Die Liste S1 bis S4 ist eine Vermutung. Am besten
+   mit einem Bild oder einer Beschreibung der Lage.
+2. **S1:** Soll ein Verband auf einer Straße **von selbst** in Kolonne gehen, oder nur, wenn man „Marsch“ befiehlt?
+   Empfehlung: nur auf Befehl bzw. bei Marsch. In Gefechtsgliederung bleibt er im Gelände.
+3. **Wartezeit an der Brücke:** Darf ein Verband wegen der Querung merklich langsamer ankommen? Empfehlung: ja, das
+   ist gewollt und taktisch richtig.
