@@ -1,6 +1,7 @@
 # CONCEPT_MAPEDITOR.md – Kapitel KE: Karteneditor und vorbereitete Befestigungen
 
-Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** – Entscheidungen in §7.
+Stand: 2026-11-15, Auftrag des Benutzers. Entscheidung des Benutzers vom 2026-11-15: Befestigen in der Aufstellungsphase
+**mit Budget aus der Einheitenauswahl** (§7).
 
 > Die Karte soll rechts erscheinen und nicht verzerrt sein. Zusätzlich soll man einstellen können, dass irgendwo
 > bereits Befestigungen sind, bzw. sie selbst vor Gefechtsbeginn einfügen können.
@@ -90,7 +91,8 @@ Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** –
 - **(c) Aufstellungsphase:**
   - Die Leiste `SMilPlacementBar` bekommt den Reiter „Befestigen“ mit denselben Befestigungsarten wie im Editor.
   - Die Vorschau zeigt Kosten und Gültigkeit, nur im eigenen Aufstellungsraum.
-  - **Budget** in Bau-Punkten je Seite, nach Szenario-Option. Vorschlag: Punkte = Bauzeit-Sekunden der Definition.
+  - **Budget** in Bau-Punkten je Seite, **in der Einheitenauswahl aus den Punkten der Seite gekauft** (Entscheidung
+    2026-11-15, `CONCEPT_FORCESELECT.md` EA-M3a). Kosten je Bauwerk = Bauzeit-Sekunden der Definition (Vorschlag).
     Die KI-Seite erhält dasselbe Budget und baut nach Muster (b).
   - Mit „Gefecht beginnen“ stehen alle eingefügten Befestigungen fertig.
 - **Besetzen:** Eigene Verbände, die in der Aufstellungsphase auf einer Stellung stehen, besetzen sie beim Start, wie
@@ -115,11 +117,9 @@ Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** –
 - Der Editor bleibt ein Vorschaubild ohne 3D-Ansicht. Feinarbeit an der Stellung macht man in der Aufstellungsphase im
   3D-Bild.
 
-## 7. Offene Entscheidungen
+## 7. Entscheidungen
 
-1. **Budget in der Aufstellungsphase:** Bau-Punkte je Seite (Empfehlung, einstellbar wie die Punkte der Kräfte) oder
-   frei ohne Grenze?
-2. **Stufen der Szenario-Option:** keine, leicht, mittel, stark wie in §4 (Empfehlung) oder eine freie Zahl von
-   Kampfständen?
-3. **Zoomen im Editor** gleich mit in KE-M2 (Empfehlung, für große Karten nötig) oder später?
-4. **KI-Seite** baut in der Aufstellungsphase mit demselben Budget (Empfehlung) oder nur nach der Szenario-Option?
+1. ~~Budget in der Aufstellungsphase~~ – **mit Budget, kommt aus der Einheitenauswahl** (Benutzer 2026-11-15).
+2. Stufen der Szenario-Option (keine/leicht/mittel/stark) – offen, Empfehlung wie §4.
+3. Zoomen im Editor gleich in KE-M2 – offen, Empfehlung: ja.
+4. KI-Seite baut in der Aufstellungsphase mit demselben Budget – offen, Empfehlung: ja.

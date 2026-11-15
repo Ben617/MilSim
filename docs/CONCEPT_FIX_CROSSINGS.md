@@ -1,6 +1,7 @@
 # CONCEPT_FIX_CROSSINGS.md – Fehlerkorrektur: Brückenquerung und Straßen
 
-Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** – Fragen in §6.
+Stand: 2026-11-15, Auftrag des Benutzers. Antwort zu den Straßen (2026-11-15): „manchmal sinnlos und noch ein bisschen
+verbuggt“ – §3 entsprechend erweitert; die genaue Liste entsteht aus dem Bildlauf FK-1.
 
 > Nochmal die Straßen und die Brückenüberquerlogik anschauen: Bei Gefechtsgliederung passieren alle gleichzeitig,
 > das sieht komisch aus.
@@ -76,8 +77,23 @@ Aus dem Auftrag geht nicht hervor, was an den Straßen stört. Bekannt bzw. nahe
 - **S3 Ortsdurchfahrt:** Engstellen zwischen Häusern werden behandelt wie §2, mit der Breite der Ortsstraße.
 - **S4 Darstellung:** Das Straßenband schneidet in Hängen ins Gelände bzw. schwebt; die Kreuzungen sind unsauber.
 
-Diese Punkte werden mit Bildern aus einem Lastfall (§4) geprüft und dann auf eine Liste gesetzt. Behoben wird nur, was
-der Benutzer bestätigt (§6).
+Nach der Antwort des Benutzers („manchmal sinnlos und noch ein bisschen verbuggt“) kommen zwei Punkte dazu, die den
+**Straßengenerator** betreffen (`GeneratorTownBuildings`, Straßennetz als Spannbaum über ein Kostenfeld, W-M6):
+
+- **S5 sinnlose Führung:** Stichstraßen ins Nichts, Umwege und Schleifen, doppelte Parallelführung nahe beieinander,
+  Straßen, die einen Fluss ohne Brücke queren oder kurz vor dem Ufer enden.
+- **S6 Fehler:** Lücken im Band, Knicke und Zacken, Straßen durch Gebäude oder Wald, falsche Klasse (Feldweg als
+  Fernstraße).
+
+Vorgehen:
+- Der Bildlauf FK-1 erzeugt mehrere Welten mit verschiedenen Startwerten und zeigt Draufsicht und Nahbilder.
+- Dazu kommt eine **automatische Prüfung des Netzes** als Test, mit Kennzahlen je Welt:
+  - Sackgassen ohne Ziel (Ort, Kartenrand, Bauwerk),
+  - Umwegfaktor zwischen Orten (Straßenlänge zur Luftlinie),
+  - Abstand paralleler Straßen,
+  - Querungen ohne Brücke,
+  - Straßen durch Gebäude.
+- Daraus entsteht eine bebilderte Liste. Zuerst behoben wird, was sich messen lässt.
 
 ## 4. Nachweis
 
@@ -103,7 +119,7 @@ der Benutzer bestätigt (§6).
 | FK-2 | `PlanDefileCrossing` im Kern, Core-Test |
 | FK-3 | Engstelle im Formationssystem: verdichten, nacheinander, entfalten (Soldaten) |
 | FK-4 | Fahrzeuge: Kolonne an der Engstelle, Traglast „eins nach dem anderen“ |
-| FK-5 | Straßenpunkte nach Bestätigung des Benutzers |
+| FK-5 | Straßen: Netzprüfung als Test (Kennzahlen S5/S6), Generator-Korrekturen, S1-S4 nach Bildern |
 | FK-6 | Messung Mech/Fight, Doku, Sichttest |
 
 ## 6. Fragen an den Benutzer

@@ -1,6 +1,8 @@
 # CONCEPT_FORCESELECT.md – Kapitel EA: Einheitenauswahl (Kräftezusammenstellung)
 
-Stand: Entwurf 2026-11-15, Auftrag des Benutzers. **Noch nicht freigegeben** – Entscheidungen in §8.
+Stand: 2026-11-15, Auftrag des Benutzers. Entscheidungen des Benutzers vom 2026-11-15 eingearbeitet (§8): **vier**
+Fenster rechts (mit Marine), **Division ausgegraut** (kein EA-M5 in diesem Kapitel), Befestigungs-Budget aus der
+Einheitenauswahl.
 
 > Zwei Fenster nacheinander: zuerst Team Blau, danach Team Rot. Rechts drei Fenster untereinander für die gewählten
 > Einheiten aus Heer (Land), Luft und Weltraum (vorerst leer). Oben ein Auswahlmenü für das Land: benutzerdefiniert,
@@ -75,7 +77,7 @@ Schritt 1/2: Blau (Spieler)                                   Land: [Deutschland
     Hinweis „keine Gliederung“. So bleibt sichtbar, was die Daten noch brauchen.
 - **Einheiten:** die Gliederungen dieser Gattung und Größe mit Kurzangabe (Soldaten, Fahrzeuge, Punkte).
   - Die bisherige Suchzeile bleibt als Abkürzung über alles.
-- **Rechts drei Fenster** Land, Luft, Weltraum mit den gewählten Kräften, mit Anzahl, auf- bzw. abgesessen und
+- **Rechts vier Fenster** Land, See, Luft, Weltraum (Entscheidung 2026-11-15) mit den gewählten Kräften, mit Anzahl, auf- bzw. abgesessen und
   Entfernen wie bisher. Welche Teilstreitkraft eine Gliederung hat, steht in den Daten (§4).
 - **Erst Blau, dann Rot:** zwei Bildschirme nacheinander. „Weiter: Rot“, dann „Weiter: Optionen“ bzw. „Zurück“. Der
   Punktestand je Seite bleibt sichtbar.
@@ -114,7 +116,7 @@ Schritt 1/2: Blau (Spieler)                                   Land: [Deutschland
 
 - **Heer** und **Luft** sind vorhanden: Heeresflieger stehen beim Heer, Kampfflugzeuge und Drohnen der Luftwaffe bei
   Luft.
-- **Marine:** Schiffe und Boote gibt es (Kapitel B). Ob sie ein eigenes Fenster bekommen, ist Entscheidung 1.
+- **Marine:** Schiffe und Boote gibt es (Kapitel B); eigenes Fenster „See“ (Entscheidung 2026-11-15).
 - **Weltraum:** Fenster und Knopf vorhanden, leer, als „noch keine Einheiten“ gekennzeichnet.
 
 ## 6. Meilensteine
@@ -123,9 +125,10 @@ Schritt 1/2: Blau (Spieler)                                   Land: [Deutschland
 |---|---|---|
 | **EA-M1** | Datenmodell: `Service` an Gliederungen, Tags `MilSim.Service.*`, Größe Regiment, `branches.csv` mit Einfuhr und Prüfung (Größen je Gattung je Staat) | Core-Test: Tabelle gelesen, unzulässige Größe abgewiesen (z. B. Fernmelde-Division), jede Katalog-Gliederung hat Teilstreitkraft |
 | **EA-M2** | Auswahl-Logik ohne Oberfläche: Staat → TSK → Gattung → Größe → Einträge, mit Ausgrauen „keine Gliederung“ | Core-Test mit Testkatalog: nur zulässige Kombinationen, Reihenfolge, benutzerdefiniert |
+| **EA-M3a** | **Befestigungs-Budget** (Entscheidung 2026-11-15, „kommt aus der Einheitenphase“): je Seite ein Posten „Bau-Punkte für Befestigungen“, der aus denselben Punkten bezahlt wird wie die Kräfte; in der Aufstellungsphase ausgegeben (`CONCEPT_MAPEDITOR.md` KE-M6) | Test: Punkte der Seite = Kräfte + Bau-Punkte, Rest in der Aufstellungsphase verfügbar |
 | **EA-M3** | Widget `SMilForceSelect`: Landmenü, Knopfflächen, Einheitenliste, drei Fenster rechts, Suchzeile; Blau und Rot nacheinander; eingebunden in `SMilMainMenu` | Integrationstest Menüablauf (Blau wählen → Rot wählen → Optionen → Gefecht startet mit genau diesen Kräften); Sichttest |
 | **EA-M4** | Gliederungen je Staat für Kompanie, Bataillon und Brigade der Hauptgattungen (Panzer, Panzergrenadiere/Mot-Schützen, Infanterie, Aufklärung, Artillerie, Pioniere) durch Ersetzung, Quellen eingetragen | Prüfbericht der Einfuhr; Test: jede angebotene Gliederung lässt sich aufstellen |
-| **EA-M5** | Division: generische Gliederung der Divisionsebene (Kampf- und Unterstützungstruppen) und je Staat mindestens eine Division der Hauptgattung | Lastfall: eine Division gegen eine Brigade startet und läuft im Budget |
+| ~~EA-M5~~ | ~~Division~~ – **zurückgestellt** (Benutzer 2026-11-15: „Div ausgegraut, unsicher, ob ich das so groß haben will“); die Größe erscheint ausgegraut | – |
 | **EA-M6** | Abschluss: Doku, volle Testreihe, Tag `forceselect` | – |
 
 ## 7. Bekannte Grenzen
@@ -135,14 +138,12 @@ Schritt 1/2: Blau (Spieler)                                   Land: [Deutschland
 - Der Weltkarten-Branch hat ein eigenes Modell der Streitkräfte (WK3/WK6). Nach der Zusammenführung sollten beide
   dieselbe Gattungs- und Größentabelle nutzen. EA-M1 legt sie deshalb textbasiert und unabhängig vom Menü an.
 
-## 8. Offene Entscheidungen
+## 8. Entscheidungen
 
-1. **Rechte Fenster:** drei (Land, Luft, Weltraum) wie gewünscht, Schiffe dann unter Land? Oder vier mit **Marine**?
-   Empfehlung: vier, weil Schiffe im Spiel vorkommen.
-2. **Gattungsnamen** in der Sprache des Staates (Panzertruppe, Armor, Tankovye voyska) oder immer deutsch?
-   Empfehlung: deutsch mit dem Originalnamen klein darunter.
-3. **Division** schon in diesem Kapitel (EA-M5) oder bis dahin nur ausgegraut? Empfehlung: in diesem Kapitel, aber
-   als letzter Schritt.
-4. **Regiment** (Russland) als eigene Größe (Empfehlung) oder auf Brigade abgebildet?
-5. **Benutzerdefiniert:** auch dort die Knopfflächen mit allen allgemeinen Gattungen (Empfehlung) oder nur Liste und
-   Suche?
+1. ~~Rechte Fenster~~ – **vier mit See** (Benutzer 2026-11-15).
+2. Gattungsnamen in der Sprache des Staates oder deutsch? – offen, Empfehlung: deutsch, Originalname klein darunter.
+3. ~~Division~~ – **ausgegraut, nicht in diesem Kapitel** (Benutzer 2026-11-15).
+4. Regiment (Russland) als eigene Größe? – offen, Empfehlung: ja.
+5. Benutzerdefiniert mit Knopfflächen aller allgemeinen Gattungen? – offen, Empfehlung: ja.
+6. ~~Befestigungen~~ – **mit Budget, das aus der Einheitenauswahl kommt** (Benutzer 2026-11-15): Bau-Punkte werden in
+   der Einheitenauswahl wie eine Einheit „gekauft“ und in der Aufstellungsphase verbaut.
