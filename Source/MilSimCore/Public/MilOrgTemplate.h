@@ -100,6 +100,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (Categories = "MilSim.Branch"))
 	FGameplayTag Branch;
 
+	// Kapitel EA (EA-M1): Fenster der Einheitenauswahl (MilSim.Service.Army/AirForce/Navy/Space); leer = aus den
+	// Fahrzeugen abgeleitet (MilSim::ForceSelect::ServiceOf)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (Categories = "MilSim.Service"))
+	FGameplayTag Service;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (MultiLine = "true"))
 	FText Description;
 
