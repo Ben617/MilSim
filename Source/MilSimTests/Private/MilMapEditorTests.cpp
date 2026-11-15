@@ -3,6 +3,10 @@
 #include "GameplayTagContainer.h"
 #include "MilWorldDescription.h"
 #include "MilWorldPreview.h"
+#include "MilStructure.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -86,6 +90,78 @@ bool FMilMapEditorViewTest::RunTest(const FString& Parameters)
 	TArray<FColor> Pixels;
 	RenderView(*World, Mid, 256, 512, Pixels);
 	TestEqual(TEXT("RenderView: Pixelzahl"), Pixels.Num(), 256 * 512);
+	return true;
+}
+
+
+// KE-M3: Befestigungen und Minenfelder in der Weltbeschreibung. Rundreise ueber dieselbe Speicherform wie der
+// Spielstand (Serialize mit Feldnamen), Entfernen am Ort, und eine alte Karte (vor KE-M3 gespeichert) laedt ohne
+// Befestigungen.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMapEditorFortDataTest, "MilSim.Core.MapEditor.FortData",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilMapEditorFortDataTest::RunTest(const FString& Parameters)
+{
+	const FGameplayTag Terrain = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Terrain"), false);
+	UMilStructureDefinition* Trench = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Structure_TrenchShallow.DA_Structure_TrenchShallow"));
+	UMilStructureDefinition* Bunker = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Structure_Bunker.DA_Structure_Bunker"));
+	if (!TestNotNull(TEXT("Graben geladen"), Trench) || !TestNotNull(TEXT("Bunker geladen"), Bunker))
+	{
+		return false;
+	}
+	UMilWorldDescription* World = NewObject<UMilWorldDescription>();
+	FGCObjectScopeGuard Guard(World);
+	World->InitGrid(3000.f, 3000.f, 20.f, 40.f, Terrain);
+	const FVector2D C = World->OriginCm() + World->HeightField.SizeCm() * 0.5;
+	TestEqual(TEXT("ohne Definition nichts"), World->AddFortification(nullptr, { C }, 0.f, 0), static_cast<int32>(INDEX_NONE));
+	TestEqual(TEXT("Graben"), World->AddFortification(Trench, { C, C + FVector2D(3000.0, 0.0), C + FVector2D(6000.0, 1000.0) }, 0.f, 0, true), 0);
+	TestEqual(TEXT("Bunker"), World->AddFortification(Bunker, { C + FVector2D(0.0, 10000.0) }, 45.f, 1), 1);
+	TestEqual(TEXT("Minenfeld"), World->AddMinefield(1, C + FVector2D(0.0, -20000.0), FVector2D(3000.0, 1000.0), 30.f, 24, true), 0);
+
+	// Rundreise
+	TArray<uint8> Raw;
+	{
+		FMemoryWriter Writer(Raw, true);
+		FObjectAndNameAsStringProxyArchive Archive(Writer, true);
+		World->Serialize(Archive);
+	}
+	UMilWorldDescription* Back = NewObject<UMilWorldDescription>();
+	FGCObjectScopeGuard GuardBack(Back);
+	{
+		FMemoryReader Reader(Raw, true);
+		FObjectAndNameAsStringProxyArchive Archive(Reader, true);
+		Back->Serialize(Archive);
+	}
+	if (TestEqual(TEXT("Rundreise: Befestigungen"), Back->Fortifications.Num(), 2) && TestEqual(TEXT("Rundreise: Minenfelder"), Back->Minefields.Num(), 1))
+	{
+		const FMilWorldFortification& Line = Back->Fortifications[0];
+		TestTrue(TEXT("Rundreise: Graben ist Linie mit 3 Punkten, Seite 0, Front gedreht"), Line.IsLine() && Line.Points.Num() == 3 && Line.Side == 0 && Line.bFlip);
+		TestTrue(TEXT("Rundreise: Grabendefinition"), Line.Definition.ToSoftObjectPath() == FSoftObjectPath(Trench));
+		const FMilWorldFortification& Single = Back->Fortifications[1];
+		TestTrue(TEXT("Rundreise: Bunker einzeln, Seite 1, 45 Grad"), !Single.IsLine() && Single.Side == 1 && FMath::IsNearlyEqual(Single.Yaw, 45.f));
+		const FMilWorldMinefield& Field = Back->Minefields[0];
+		TestTrue(TEXT("Rundreise: Minenfeld"), Field.Side == 1 && Field.Mines == 24 && Field.bAntiPersonnel && FMath::IsNearlyEqual(Field.Yaw, 30.f)
+			&& Field.HalfExtent.Equals(FVector2D(3000.0, 1000.0), 1.0));
+	}
+	// Vorschau zeichnet ohne Fehler
+	TArray<FColor> Pixels;
+	int32 SizeY = 0;
+	MilSim::WorldPreview::Render(*Back, 512, Pixels, SizeY);
+	TestTrue(TEXT("Vorschau mit Befestigungen"), Pixels.Num() == 512 * SizeY);
+
+	// Entfernen: neben der Grabenlinie (Mitte des zweiten Abschnitts, 5 m daneben), dann im Minenfeld, dann nichts
+	TestTrue(TEXT("Graben neben der Linie entfernt"), World->RemoveFortificationAt(C + FVector2D(4500.0, 1000.0), 2000.f));
+	TestEqual(TEXT("ein Bauwerk uebrig (Bunker)"), World->Fortifications.Num(), 1);
+	TestTrue(TEXT("Minenfeld (gedreht) entfernt"), World->RemoveFortificationAt(C + FVector2D(0.0, -20000.0) + FVector2D(2500.0, 0.0).GetRotated(30.0), 100.f));
+	TestEqual(TEXT("kein Minenfeld uebrig"), World->Minefields.Num(), 0);
+	TestFalse(TEXT("weit weg nichts"), World->RemoveFortificationAt(C + FVector2D(-50000.0, 0.0), 2000.f));
+
+	// Alte Karte: vor KE-M3 gespeichert, laedt ohne die neuen Listen
+	const UMilWorldDescription* Old = LoadObject<UMilWorldDescription>(nullptr, TEXT("/Game/MilSim/Data/Worlds/DA_World_Valley.DA_World_Valley"));
+	if (TestNotNull(TEXT("alte Karte geladen"), Old))
+	{
+		TestTrue(TEXT("alte Karte: Gelaende da, keine Befestigungen"), Old->HeightField.IsValid() && Old->Fortifications.IsEmpty() && Old->Minefields.IsEmpty());
+	}
 	return true;
 }
 

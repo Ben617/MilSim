@@ -174,6 +174,62 @@ struct MILSIMCORE_API FMilWorldDepot
 	TArray<FMilInventoryItem> Stock;
 };
 
+// Kapitel KE (KE-M3): Befestigung als Teil der Karte, fertig gebaut beim Laden der Welt. Ein Punkt = einzelnes
+// Bauwerk (Kampfstand, Bunker, Unterstand, Sperre) mit Drehung Yaw; zwei und mehr Punkte = Linie (Graben, Draht,
+// Sandsackwand), gebaut wie UMilEngineeringSubsystem::PlaceFinishedLine. Die Front zeigt von der eigenen Seite weg,
+// bFlip dreht sie um. Seite wie beim Depot: 0 Blau, 1 Rot, -1 neutral (keiner Fraktion zugeordnet).
+// Eigene Liste statt eines erweiterten FMilWorldStructure: Gebaeude und Bruecken des Generators bleiben unberuehrt,
+// und eine alte Karte (ohne diese Liste) laedt unveraendert - die Weltbeschreibung wird mit Feldnamen gespeichert.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldFortification
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TSoftObjectPtr<UMilStructureDefinition> Definition;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FVector2D> Points;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	float Yaw = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	int32 Side = -1;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	bool bFlip = false;
+
+	bool IsLine() const { return Points.Num() >= 2; }
+};
+
+// Kapitel KE (KE-M3): Minenfeld als Teil der Karte (Rechteck, gedreht). Bekannt ist es wie im Spiel nur der Seite,
+// die es gelegt hat.
+USTRUCT(BlueprintType)
+struct MILSIMCORE_API FMilWorldMinefield
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	FVector2D Center = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (Units = "Centimeters"))
+	FVector2D HalfExtent = FVector2D(2500.f, 1000.f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	float Yaw = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	int32 Side = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World", meta = (ClampMin = "1"))
+	int32 Mines = 20;
+
+	// Schuetzenminen statt Panzerminen
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	bool bAntiPersonnel = false;
+};
+
 UCLASS(BlueprintType)
 class MILSIMCORE_API UMilWorldDescription : public UPrimaryDataAsset
 {
@@ -207,6 +263,13 @@ public:
 	// Depots (W-M10)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	TArray<FMilWorldDepot> Depots;
+
+	// Vorbereitete Befestigungen und Minenfelder (KE-M3)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldFortification> Fortifications;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	TArray<FMilWorldMinefield> Minefields;
 
 	// Grosse Karte (W-M3): Gelaende wird nur um die Einheiten herum als Netz mit Kollision aufgebaut, das Navmesh
 	// entsteht nur um Navigations-Rufer (Invoker). Fuer kleine Karten aus (alles auf einmal).
@@ -355,6 +418,18 @@ public:
 	// Depot im Umkreis entfernen; liefert true, wenn eines dort stand
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	bool RemoveDepotAt(FVector2D WorldLocation, float Tolerance = 3000.f);
+
+	// Befestigung bzw. Minenfeld anfuegen (KE-M3); liefert den Index, INDEX_NONE ohne Definition bzw. Punkte
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip = false);
+
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	int32 AddMinefield(int32 Side, FVector2D WorldCenter, FVector2D HalfExtent, float Yaw, int32 Mines = 20, bool bAntiPersonnel = false);
+
+	// Naechste Befestigung (Abstand zu Punkt bzw. Linie) oder das Minenfeld unter dem Ort entfernen; true, wenn etwas
+	// entfernt wurde
+	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
+	bool RemoveFortificationAt(FVector2D WorldLocation, float Tolerance = 2000.f);
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 

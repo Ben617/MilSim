@@ -209,6 +209,54 @@ namespace MilSim::WorldPreview
 			Plot(Depot.Location, Depot.Side == 0 ? FColor(70, 110, 220) : FColor(210, 70, 60), 3);
 			Plot(Depot.Location, FColor(245, 245, 235), 1);
 		}
+		// Befestigungen (KE-M3): Linien zweifach breit, Einzelbauwerke als Quadrat mit dunklem Rand, Minenfelder als
+		// Rahmen mit Kreuz; Farbe der Seite (neutral grau)
+		auto SideColor = [](int32 Side)
+		{
+			return Side == 0 ? FColor(90, 140, 255) : Side == 1 ? FColor(255, 90, 70) : FColor(200, 200, 200);
+		};
+		const double CmPerPixelFort = FMath::Max(1.0, SizeCm.X / SizeX);
+		auto Line = [&Plot, CmPerPixelFort](const FVector2D& A, const FVector2D& B, const FColor& Color, int32 Thickness)
+		{
+			const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(A, B) / CmPerPixelFort), 1, 8192);
+			for (int32 Step = 0; Step <= Steps; ++Step)
+			{
+				Plot(FMath::Lerp(A, B, static_cast<double>(Step) / Steps), Color, Thickness);
+			}
+		};
+		for (const FMilWorldFortification& Fort : World.Fortifications)
+		{
+			const FColor Color = SideColor(Fort.Side);
+			if (Fort.IsLine())
+			{
+				for (int32 p = 0; p + 1 < Fort.Points.Num(); ++p)
+				{
+					Line(Fort.Points[p], Fort.Points[p + 1], FColor(20, 20, 20), 2);
+				}
+				for (int32 p = 0; p + 1 < Fort.Points.Num(); ++p)
+				{
+					Line(Fort.Points[p], Fort.Points[p + 1], Color, 1);
+				}
+			}
+			else if (!Fort.Points.IsEmpty())
+			{
+				Plot(Fort.Points[0], FColor(20, 20, 20), 3);
+				Plot(Fort.Points[0], Color, 2);
+			}
+		}
+		for (const FMilWorldMinefield& Field : World.Minefields)
+		{
+			const FColor Color = SideColor(Field.Side);
+			auto Corner = [&Field](double Dx, double Dy) { return Field.Center + FVector2D(Dx, Dy).GetRotated(Field.Yaw); };
+			const FVector2D C[4] = { Corner(-Field.HalfExtent.X, -Field.HalfExtent.Y), Corner(Field.HalfExtent.X, -Field.HalfExtent.Y),
+				Corner(Field.HalfExtent.X, Field.HalfExtent.Y), Corner(-Field.HalfExtent.X, Field.HalfExtent.Y) };
+			for (int32 k = 0; k < 4; ++k)
+			{
+				Line(C[k], C[(k + 1) % 4], Color, 0);
+			}
+			Line(C[0], C[2], Color, 0);
+			Line(C[1], C[3], Color, 0);
+		}
 		for (const FMilWorldZone& Zone : World.Zones)
 		{
 			const FColor Color = Zone.Side == 0 ? FColor(70, 110, 220) : Zone.Side == 1 ? FColor(210, 70, 60) : FColor(240, 210, 90);

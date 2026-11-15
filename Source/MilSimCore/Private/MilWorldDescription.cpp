@@ -1107,6 +1107,71 @@ bool UMilWorldDescription::RemoveDepotAt(FVector2D WorldLocation, float Toleranc
 	return true;
 }
 
+int32 UMilWorldDescription::AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip)
+{
+	if (!Definition || Points.IsEmpty())
+	{
+		return INDEX_NONE;
+	}
+	FMilWorldFortification& Entry = Fortifications.AddDefaulted_GetRef();
+	Entry.Definition = Definition;
+	Entry.Points = Points;
+	Entry.Yaw = Yaw;
+	Entry.Side = FMath::Clamp(Side, -1, 1);
+	Entry.bFlip = bFlip;
+	return Fortifications.Num() - 1;
+}
+
+int32 UMilWorldDescription::AddMinefield(int32 Side, FVector2D WorldCenter, FVector2D HalfExtent, float Yaw, int32 Mines, bool bAntiPersonnel)
+{
+	FMilWorldMinefield& Entry = Minefields.AddDefaulted_GetRef();
+	Entry.Side = FMath::Clamp(Side, 0, 1);
+	Entry.Center = WorldCenter;
+	Entry.HalfExtent = FVector2D(FMath::Max(HalfExtent.X, 500.0), FMath::Max(HalfExtent.Y, 500.0));
+	Entry.Yaw = Yaw;
+	Entry.Mines = FMath::Max(1, Mines);
+	Entry.bAntiPersonnel = bAntiPersonnel;
+	return Minefields.Num() - 1;
+}
+
+bool UMilWorldDescription::RemoveFortificationAt(FVector2D WorldLocation, float Tolerance)
+{
+	// Minenfeld unter dem Ort zuerst (Flaeche, im eigenen System des Feldes)
+	for (int32 m = Minefields.Num() - 1; m >= 0; --m)
+	{
+		const FMilWorldMinefield& Field = Minefields[m];
+		const FVector2D Local = (WorldLocation - Field.Center).GetRotated(-Field.Yaw);
+		if (FMath::Abs(Local.X) <= Field.HalfExtent.X && FMath::Abs(Local.Y) <= Field.HalfExtent.Y)
+		{
+			Minefields.RemoveAt(m);
+			return true;
+		}
+	}
+	int32 Best = INDEX_NONE;
+	double BestDistance = Tolerance;
+	for (int32 f = 0; f < Fortifications.Num(); ++f)
+	{
+		const TArray<FVector2D>& Points = Fortifications[f].Points;
+		double Distance = Points.IsEmpty() ? TNumericLimits<double>::Max() : FVector2D::Distance(Points[0], WorldLocation);
+		for (int32 p = 0; p + 1 < Points.Num(); ++p)
+		{
+			const FVector Closest = FMath::ClosestPointOnSegment(FVector(WorldLocation, 0.0), FVector(Points[p], 0.0), FVector(Points[p + 1], 0.0));
+			Distance = FMath::Min(Distance, FVector2D::Distance(FVector2D(Closest), WorldLocation));
+		}
+		if (Distance <= BestDistance)
+		{
+			BestDistance = Distance;
+			Best = f;
+		}
+	}
+	if (Best == INDEX_NONE)
+	{
+		return false;
+	}
+	Fortifications.RemoveAt(Best);
+	return true;
+}
+
 void UMilWorldDescription::ClearZones()
 {
 	Zones.Reset();
