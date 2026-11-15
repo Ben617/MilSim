@@ -72,6 +72,7 @@ private:
 		EMilRepresentationLevel Level = EMilRepresentationLevel::Hidden;
 		TWeakObjectPtr<AMilUnitRepresentationActor> Actor;
 		MilSim::Anim::FTrack Anim;
+		bool bWasInVehicle = false;	// Kapitel AN: war zuletzt im Fahrzeug verdeckt (Absitzen als Ereignis)
 	};
 
 	void HandleUnitRemoved(FMilUnitId Id);
@@ -131,5 +132,6 @@ private:
 	TSet<FMilUnitId> PendingThrows;
 	FDelegateHandle ThrowHandle;
 	MilSim::Anim::FSample MakeAnimSample(int32 Index, float StepSeconds) const;
+	TSet<FMilUnitId> PendingDismounts;
 	UStaticMesh* MeshForFigure(uint8 Figure) const;
 };

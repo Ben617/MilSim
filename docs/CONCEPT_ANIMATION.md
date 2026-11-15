@@ -146,11 +146,11 @@ Budget (Vorschlag):
 | **AN-M6** | Messung (`docs/PERFORMANCE.md`): 107 Skelette nah kosteten ~15 % Bilder/s (Render-Thread, dynamische Figuren). Daher **Skelett nur bis `AnimSkeletonDistance` 40 m und höchstens `MaxAnimSkeletons` 64**; die übrigen nahen Figuren zeigen die gebackenen Einzelbilder (Komponente `Figure`). Danach −8 bis −9 % (Budget −10 %). Dazu Update-Raten-Optimierung der Engine und feste Grenzen | `MilUnitRepresentationActor.cpp`, Einstellungen |
 
 **Gelernt (Stolperfallen):**
-- Blender → Unreal mit Skelett: Figur und Bewegungen mit `apply_scale_options="FBX_SCALE_ALL"` ausgeben **und** beim
-  Einlesen `convert_scene_unit=True` ausdrücklich setzen (Figur und Bewegungen). Unreal speichert die zuletzt benutzten
-  FBX-Optionen in der Benutzerkonfiguration; ohne die Festlegung hing das Ergebnis vom vorigen Import ab (Figur 2 cm groß
-  bzw. Knochen in Metern). `import_soldier_anims.py` prüft die Größe und bricht sonst ab. Statische Figuren bleiben bei
-  `FBX_SCALE_NONE`.
+- Blender → Unreal mit Skelett: Figur und Bewegungen mit `apply_scale_options="FBX_SCALE_ALL"` ausgeben und beim
+  Einlesen `convert_scene_unit=True` setzen, sonst kommen die Knochen der Bewegungen in **Metern** an. Außerdem: Der
+  Import **über eine bestehende Figur** wechselte bei jedem Lauf zwischen richtiger Größe und 1/100 (190, 2, 190, 2 cm),
+  unabhängig von den Optionen. `import_soldier_anims.py` löscht die Figur deshalb vor dem Einlesen, prüft die Größe und
+  wiederholt notfalls. Statische Figuren bleiben bei `FBX_SCALE_NONE`.
 - Das Skelett-Asset ist ein eigenes Paket und muss ausdrücklich gespeichert werden, sonst finden die Bewegungen es beim
   nächsten Start nicht.
 - Materialplätze eines Skeletal Mesh per Python neu aufbauen (`unreal.SkeletalMaterial(...)`); das Ändern der
@@ -163,3 +163,24 @@ Budget (Vorschlag):
 
 **Offen:** Sichttest des Benutzers; Stufe 2 (Bewegungsaufnahmen, MetaHuman über Retargeting);
 Aufsitzen/Absitzen, Nahkampf, Graben, Tragen (zurückgestellt, §4).
+
+---
+
+## 8. Erweiterung: Tätigkeiten (2026-11-15)
+
+Aus der zurückgestellten Liste (§4) umgesetzt, soweit die Simulation den Zustand kennt:
+
+| Bewegung | Auslöser in der Simulation | Art |
+|---|---|---|
+| **Nahkampf** (`Melee`) | Nahkampf-Maske des Kampfsystems, am Ort | Schleife: Ausfallschritt und Stoß mit der Waffe |
+| **Schanzen** (`Dig`) | neu `UMilEngineeringSubsystem::IsWorkingOnSite` (wer beim letzten Bauschritt am Bauwerk gearbeitet hat) | Schleife: einstechen, anheben, zur Seite werfen – ohne Werkzeug (PLATZHALTER) |
+| **Erste Hilfe** (`Treat`) | neu `UMilMedicalSubsystem::IsTreating` (Sanitäter bzw. erster Helfer am Verwundeten) | Schleife: kniend über den Verwundeten gebeugt |
+| **Aufsitzen** (`Mount`) | `UMilCrewSubsystem::IsBoarding`, am Einstieg | Schleife: greift nach oben, setzt den Fuß auf |
+| **Absitzen** (`Dismount`) | Wechsel „im Fahrzeug“ → „draußen“ (Darstellung merkt es je Soldat) | einmalig: Absprung, Landung in der Hocke |
+
+Bei Schanzen, Erster Hilfe und Aufsitzen hängt die Waffe auf dem Rücken. Im Lauf gilt weiter die Gangart (der Ansturm
+im Nahkampf läuft). Der Katalog hat damit **39 Bewegungen**; das Skelett 20 Knochen (mit `muzzle`).
+
+**Nicht umgesetzt:** *Verwundete tragen* – die Simulation kennt kein Tragen (Verwundete werden am Ort versorgt und vom
+Sanitätsfahrzeug aufgenommen); dafür steht die Erste Hilfe. Sitzen im offenen Fahrzeug, Werkzeug in der Hand und
+Einzelbilder dieser Tätigkeiten für die mittlere Stufe fehlen ebenfalls.

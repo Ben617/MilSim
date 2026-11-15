@@ -707,6 +707,68 @@ def hands_down_kneel():
                         weapon=("world", (0.45, -0.18, 0.40), (1, 0.1, -0.3), (0, 0, 1)), epole_l=(0.3, 0.5, -1))
 
 
+# ---- Taetigkeiten (Erweiterung 2026-11-15): Waffe auf dem Ruecken, Haende frei
+BACK = ("chest", (-0.31, 0.02, 1.22), (0.05, 0.45, 0.90), (-1, 0, 0))
+
+
+def a_melee(t):
+    """Nahkampf: Ausfallschritt und Stoss mit der Waffe, zweimal je Schleife."""
+    base = aim_stand().copy(weapon=("chest", (0.26, -0.14, 1.22), (1, 0.12, 0.05), (0, 0, 1)), head=(0, 0.05, 0),
+                            neck=(0, 0.05, 0))
+    u = (t * 2) % 1.0
+    k = math.sin(math.pi * min(u / 0.45, 1.0)) if u < 0.45 else 0.0      # Stoss
+    p = base.copy()
+    p.pelvis = base.pelvis + V((0.12 * k, 0, -0.06 * k))
+    p.chest = base.chest + V((0, 0.18 * k, 0.10 * k))
+    p.foot_l = base.foot_l + V((0.18 * k, 0, 0))
+    p.weapon = ("chest", (0.26 + 0.34 * k, -0.14, 1.22 + 0.05 * k), (1, 0.12, 0.05 - 0.15 * k), (0, 0, 1))
+    return p
+
+
+def a_dig(t):
+    """Schanzen: gebeugt einstechen, anheben, zur Seite werfen (ohne Werkzeug - PLATZHALTER)."""
+    stance = stand().copy(weapon=BACK, foot_l=(0.18, 0.16, 0.10), foot_r=(-0.12, -0.16, 0.10), frot_r=(0, 0, -0.4),
+                          epole_l=(0, 0.6, -1), epole_r=(0, -0.6, -1))
+    stab = stance.copy(pelvis=(0.0, 0, 0.80), prot=(0, 0.25, 0), spine=(0, 0.35, 0), chest=(0, 0.25, 0), neck=(0, -0.3, 0),
+                       hand_r=("world", (0.44, -0.08, 0.80)), hand_l=("world", (0.56, 0.10, 0.64)))
+    push = stab.copy(pelvis=(0.03, 0, 0.74), spine=(0, 0.45, 0),
+                     hand_r=("world", (0.50, -0.08, 0.66)), hand_l=("world", (0.62, 0.10, 0.48)))
+    lift = stance.copy(pelvis=(0.0, 0, 0.88), prot=(0, 0.05, 0), spine=(0, 0.12, 0), chest=(0, 0.05, 0.25),
+                       hand_r=("world", (0.30, -0.02, 0.95)), hand_l=("world", (0.50, 0.18, 0.80)))
+    toss = stance.copy(pelvis=(0.0, 0, 0.90), spine=(0, 0.05, 0), chest=(0, 0.0, 0.75),
+                       hand_r=("world", (0.10, 0.30, 1.10)), hand_l=("world", (0.10, 0.62, 1.15)))
+    return keys(t, [(0.0, stab), (0.22, push), (0.50, lift), (0.72, toss), (1.0, stab)])
+
+
+def a_treat(t):
+    """Erste Hilfe: kniend ueber den Verwundeten gebeugt, die Haende arbeiten abwechselnd."""
+    b = math.sin(2 * math.pi * t * 2)
+    return kneel().copy(weapon=BACK, pelvis=(0.05, 0, 0.58), prot=(0, 0.45, 0.1), spine=(0, 0.25, 0), chest=(0, 0.20 + 0.04 * b, 0),
+                        neck=(0, -0.1, 0), head=(0, 0.15, 0.15 * math.sin(2 * math.pi * t)),
+                        epole_l=(0, 0.6, -0.6), epole_r=(0, -0.6, -0.6),
+                        hand_r=("world", (0.52, -0.12, 0.22 + 0.05 * b)), hand_l=("world", (0.56, 0.12, 0.22 - 0.05 * b)))
+
+
+def a_mount(t):
+    """Einsteigen: greift abwechselnd nach oben und setzt den Fuss auf."""
+    ph = 2 * math.pi * t
+    up_l = 0.5 + 0.5 * math.sin(ph)
+    up_r = 0.5 - 0.5 * math.sin(ph)
+    return stand().copy(weapon=BACK, pelvis=(0.05, 0, 0.94 + 0.05 * abs(math.sin(ph))), spine=(0, 0.12, 0), neck=(0, -0.2, 0),
+                        foot_l=(0.22, 0.12, 0.10 + 0.30 * up_l), foot_r=(0.18, -0.12, 0.10 + 0.30 * up_r),
+                        epole_l=(0, 0.4, -1), epole_r=(0, -0.4, -1),
+                        hand_l=("chest", (0.42, 0.20, 1.45 + 0.30 * up_r)), hand_r=("chest", (0.42, -0.20, 1.45 + 0.30 * up_l)))
+
+
+def a_dismount(t):
+    """Absitzen: Absprung aus ~0,5 m, Landung in der Hocke, aufrichten (am Ort)."""
+    air = stand().copy(pelvis=(0, 0, 1.38), spine=(0, 0.15, 0), foot_l=(0.10, 0.12, 0.55), foot_r=(-0.05, -0.12, 0.60),
+                       kpole_l=(1, 0.2, 0.2), kpole_r=(1, -0.2, 0.2))
+    land = stand().copy(pelvis=(0.05, 0, 0.66), spine=(0, 0.30, 0), chest=(0, 0.10, 0), foot_l=(0.12, 0.14, 0.10),
+                        foot_r=(-0.10, -0.14, 0.10), kpole_l=(1, 0.3, 0), kpole_r=(1, -0.3, 0))
+    return keys(t, [(0.0, air), (0.35, land), (0.55, land), (1.0, stand())], ease=lambda u: u * u if u < 1 else 1)
+
+
 ANIMS = {
     # Zustaende (Schleifen)
     "Stand": (60, True, a_stand),
@@ -720,6 +782,11 @@ ANIMS = {
     "AimKneel": (60, True, lambda t: sway(aim_kneel(), t)),
     "AimProne": (60, True, lambda t: sway(aim_prone(), t, 0.006)),
     "Down": (90, True, a_down),
+    "Melee": (30, True, a_melee),
+    "Dig": (40, True, a_dig),
+    "Treat": (60, True, a_treat),
+    "Mount": (30, True, a_mount),
+    "Dismount": (24, False, a_dismount),
     # Einmalbewegungen
     "Fire_Stand": (8, False, fire(aim_stand)),
     "Fire_Kneel": (8, False, fire(aim_kneel)),

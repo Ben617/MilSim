@@ -21,6 +21,7 @@ struct MILSIMGAME_API FMilAnimFrames
 
 // Kapitel AN: Bewegungskatalog (Austauschpunkt wie Ton- und Darstellungskatalog). Bewegungen unter festen Namen:
 //   Zustaende   Stand, Walk, Run, Kneel, KneelWalk, Prone, Crawl, AimStand, AimKneel, AimProne, Down
+//   Taetigkeit  Melee (Nahkampf), Dig (Schanzen), Treat (Erste Hilfe), Mount (Einsteigen); einmalig Dismount (Absitzen)
 //   Einmal      Fire_<Pose>, Reload_<Pose>, Throw_<Pose>, Hit_<Pose>   (Pose = Stand, Kneel, Prone)
 //   Fallen      Die_Stand_0..2 (vorn, hinten, seitlich), Die_Kneel_0, Die_Prone_0 - das letzte Bild ist "gefallen"
 //   Wechsel     StandToKneel, KneelToStand, KneelToProne, ProneToKneel, StandToProne, ProneToStand

@@ -2550,6 +2550,7 @@ void UMilEngineeringSubsystem::GetBuildSites(TArray<FMilBuildSite>& OutSites, co
 void UMilEngineeringSubsystem::UpdateConstruction()
 {
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	WorkersOnSite.Reset();
 	FGameplayTagContainer Fortify;
 	Fortify.AddTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Ability.Fortify"), false));
 	for (int32 t = BuildTasks.Num() - 1; t >= 0; --t)
@@ -2574,6 +2575,7 @@ void UMilEngineeringSubsystem::UpdateConstruction()
 			}
 			Rate += UnitSubsystem->HasAnyAbility(Unit, Fortify) ? BuildRateFortify : 1.f;
 			++OnSite;
+			WorkersOnSite.Add(Unit);
 		}
 		Task.WorkersOnSite = OnSite;
 		if (Rate <= 0.f)

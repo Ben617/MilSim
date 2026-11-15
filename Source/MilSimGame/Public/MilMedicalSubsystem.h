@@ -29,6 +29,8 @@ public:
 	void AddCasualty(FMilUnitId Unit);
 
 	bool IsCasualty(FMilUnitId Unit) const { return Casualties.Contains(Unit); }
+	// Kapitel AN: leistet gerade Erste Hilfe (Sanitaeter bzw. der erste Helfer am Verwundeten) - fuer die Darstellung
+	bool IsTreating(FMilUnitId Unit) const { return Treating.Contains(Unit); }
 	bool IsStabilized(FMilUnitId Unit) const { const FCasualty* C = Casualties.Find(Unit); return C && C->bStabilized; }
 	bool IsEvacuated(FMilUnitId Unit) const { const FCasualty* C = Casualties.Find(Unit); return C && C->Vehicle.IsValid(); }
 	int32 NumCasualties() const { return Casualties.Num(); }
@@ -49,6 +51,7 @@ private:
 	void FollowVehicles();
 	TMap<FMilUnitId, FCasualty> Casualties;
 	TMap<FMilUnitId, FMilUnitId> MedicTargets;	// Sanitaeter -> Verwundeter
+	TSet<FMilUnitId> Treating;	// Kapitel AN: wer bei der letzten Auswertung Erste Hilfe geleistet hat (Darstellung)
 	float Accumulator = 0.f;
 	uint32 HitCounter = 0;
 	int32 Recovered = 0;

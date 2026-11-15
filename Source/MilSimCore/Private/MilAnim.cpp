@@ -13,6 +13,14 @@ namespace MilSim::Anim
 			return EMilAnimState::Down;
 		}
 		const bool bMoving = Sample.Speed >= Params.MoveSpeed;
+		// Taetigkeiten am Ort (im Lauf gilt die Gangart): Nahkampf vor Erster Hilfe vor Schanzen vor Einsteigen
+		if (!bMoving)
+		{
+			if (Sample.bMelee) { return EMilAnimState::Melee; }
+			if (Sample.bTreating) { return EMilAnimState::Treat; }
+			if (Sample.bDigging) { return EMilAnimState::Dig; }
+			if (Sample.bBoarding) { return EMilAnimState::Mount; }
+		}
 		switch (Sample.Pose)
 		{
 		case EMilAnimPose::Prone:
@@ -35,6 +43,7 @@ namespace MilSim::Anim
 		case EMilAnimState::Kneel:
 		case EMilAnimState::KneelWalk:
 		case EMilAnimState::AimKneel:
+		case EMilAnimState::Treat:
 			return EMilAnimPose::Kneel;
 		case EMilAnimState::Prone:
 		case EMilAnimState::Crawl:
@@ -83,7 +92,7 @@ namespace MilSim::Anim
 
 	bool IsFullBody(EMilAnimAction Action)
 	{
-		return Action == EMilAnimAction::Die || Action == EMilAnimAction::Transition;
+		return Action == EMilAnimAction::Die || Action == EMilAnimAction::Transition || Action == EMilAnimAction::Dismount;
 	}
 
 	namespace
@@ -116,6 +125,11 @@ namespace MilSim::Anim
 			Track.DeathVariant = static_cast<uint8>((Id / 7u) % 3u);
 			Track.FromPose = Sample.Pose;
 			Track.bAimLayer = Sample.bAiming;
+			// Absitzen ist der eine Fall, in dem der erste Aufruf selbst das Ereignis ist (vorher im Fahrzeug verdeckt)
+			if (Sample.bDismounted && !Sample.bDown && !Sample.bDead)
+			{
+				Start(Track, EMilAnimAction::Dismount, EMilAnimPose::Stand, Params.DismountSeconds);
+			}
 			return;
 		}
 
@@ -163,6 +177,10 @@ namespace MilSim::Anim
 			if (Sample.Health < Track.LastHealth - 0.01f)
 			{
 				Start(Track, EMilAnimAction::Hit, Pose, Params.HitSeconds);
+			}
+			if (Sample.bDismounted)
+			{
+				Start(Track, EMilAnimAction::Dismount, EMilAnimPose::Stand, Params.DismountSeconds);
 			}
 			if (Sample.bThrow)
 			{

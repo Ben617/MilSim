@@ -18,7 +18,8 @@ UAnimSequence* UMilAnimCatalog::FindSequence(FName Name) const
 FName UMilAnimCatalog::StateName(EMilAnimState State)
 {
 	static const FName Names[] = { TEXT("Stand"), TEXT("Walk"), TEXT("Run"), TEXT("Kneel"), TEXT("KneelWalk"), TEXT("Prone"),
-		TEXT("Crawl"), TEXT("AimStand"), TEXT("AimKneel"), TEXT("AimProne"), TEXT("Down"), TEXT("Dead") };
+		TEXT("Crawl"), TEXT("AimStand"), TEXT("AimKneel"), TEXT("AimProne"), TEXT("Melee"), TEXT("Dig"), TEXT("Treat"), TEXT("Mount"),
+		TEXT("Down"), TEXT("Dead") };
 	const int32 Index = static_cast<int32>(State);
 	return Index >= 0 && Index < UE_ARRAY_COUNT(Names) ? Names[Index] : NAME_None;
 }
@@ -37,6 +38,7 @@ FName UMilAnimCatalog::ActionName(EMilAnimAction Action, EMilAnimPose Pose, EMil
 	case EMilAnimAction::Reload: return FName(*(TEXT("Reload_") + P));
 	case EMilAnimAction::Throw: return FName(*(TEXT("Throw_") + P));
 	case EMilAnimAction::Hit: return FName(*(TEXT("Hit_") + P));
+	case EMilAnimAction::Dismount: return FName(TEXT("Dismount"));
 	case EMilAnimAction::Die: return FName(*FString::Printf(TEXT("Die_%s_%d"), *P, Pose == EMilAnimPose::Stand ? FMath::Min<int32>(Variant, 2) : 0));
 	case EMilAnimAction::Transition: return FName(*(PoseName(FromPose).ToString() + TEXT("To") + P));
 	default: return NAME_None;

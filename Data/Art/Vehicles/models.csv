@@ -1,16 +1,16 @@
 id,layout,length_m,width_m,height_m,axles,road_wheels,gun_length_m,gun_caliber_mm,turret,source,note,z_offset_m,paint
-DA_Vehicle_DEU_Leopard2A7,tracked,7.70,3.75,3.00,0,7,5.30,120,large,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
-DA_Vehicle_USA_M1A2SEPv3,tracked,7.93,3.66,2.44,0,7,5.30,120,large,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
-DA_Vehicle_RUS_T72B3M,tracked,6.86,3.59,2.23,0,6,6.00,125,large,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
-DA_Vehicle_DEU_Puma,tracked,7.60,3.90,3.60,0,6,3.30,30,small,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Schutzstufe C
-DA_Vehicle_USA_M2A3,tracked,6.55,3.60,2.98,0,6,2.70,25,small,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen
-DA_Vehicle_RUS_BMP3,tracked,7.14,3.15,2.45,0,6,3.50,100,small,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen
-DA_Vehicle_DEU_Boxer,wheeled,7.93,2.99,2.37,4,0,0.00,0,station,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Pilotfahrzeug FM-3
+DA_Vehicle_DEU_Leopard2A7,tracked,7.70,3.75,3.00,0,7,5.30,120,large,fighting-vehicles.com; armyrecognition.com; knds.com (Abruf 2026-11-15),"Wanne 7,72 m, Breite 3,75-3,81 m, Turmdach ~3,0 m; Laenge Wanne ohne Rohr",,
+DA_Vehicle_USA_M1A2SEPv3,tracked,7.93,3.66,2.44,0,7,5.30,120,large,Wikipedia (M1 Abrams); armyrecognition.com (Abruf 2026-11-15),"Wanne 7,93 m, Breite 3,66 m, Hoehe 2,44 m; Laenge Wanne ohne Rohr",,
+DA_Vehicle_RUS_T72B3M,tracked,6.86,3.59,2.23,0,6,6.00,125,large,armyrecognition.com; deagel.com (Abruf 2026-11-15),"Breite 3,59 m, Hoehe 2,22 m; Wanne je Quelle 6,86-7,0 m; Laenge Wanne ohne Rohr",,
+DA_Vehicle_DEU_Puma,tracked,7.60,3.90,3.60,0,6,3.30,30,small,en.wikipedia.org (Puma IFV); armedforces.eu (Abruf 2026-11-15),"Laenge 7,4-7,6 m, Breite 3,7-4,0 m (Schutzstufe C), Hoehe 3,6 m ueber Optik",,
+DA_Vehicle_USA_M2A3,tracked,6.55,3.60,2.98,0,6,2.70,25,small,Wikipedia (Bradley); army-technology.com (Abruf 2026-11-15),"6,55 x 3,6 (mit Zusatzpanzerung) x 2,98 m; Hoehe je Quelle 2,6-3,4 m",,
+DA_Vehicle_RUS_BMP3,tracked,7.14,3.15,2.45,0,6,3.50,100,small,Wikipedia (BMP-3); man.fas.org (Abruf 2026-11-15),"7,14 m Gesamtlaenge (Wanne 6,72 m), Breite 3,15 m, Hoehe 2,3-2,45 m",,
+DA_Vehicle_DEU_Boxer,wheeled,7.93,2.99,2.37,4,0,0.00,0,station,army.mod.uk; knds.de; thinkdefence.co.uk (Abruf 2026-11-15),"7,9 x 2,99 x 2,37 m (niedriges Dach)",,
 DA_Vehicle_USA_M1126,wheeled,6.95,2.72,2.64,4,0,0.00,0,station,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen
 DA_Vehicle_RUS_BTR82A,wheeled,7.65,2.90,2.80,4,0,2.50,30,small,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen
-DA_Vehicle_DEU_PzH2000,tracked,7.87,3.58,3.06,0,7,8.06,155,large,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
-DA_Vehicle_USA_M109A7,tracked,6.19,3.15,3.24,0,7,6.10,155,large,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
-DA_Vehicle_RUS_2S19M2,tracked,7.15,3.38,2.99,0,6,7.90,152,large,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr
+DA_Vehicle_DEU_PzH2000,tracked,7.87,3.58,3.06,0,7,8.06,155,large,Wikipedia (PzH 2000); man.fas.org (Abruf 2026-11-15),"Wanne ~7,9 m (gesamt 11,7 m), Breite 3,6 m, Hoehe 3,1 m; Laenge Wanne ohne Rohr",,
+DA_Vehicle_USA_M109A7,tracked,6.19,3.15,3.24,0,7,6.10,155,large,thedefensewatch.com; intel-wiki (schwache Quellen) (Abruf 2026-11-15),"Breite 3,15-3,3 m; Wannenlaenge und Hoehe NICHT belegt (aus dem Gedaechtnis)",,
+DA_Vehicle_RUS_2S19M2,tracked,7.15,3.38,2.99,0,6,7.90,152,large,en.wikipedia.org/wiki/2S19_Msta-S (Abruf 2026-11-15),"Wanne 7,15 m, Breite 3,35-3,58 m, Hoehe 2,98-3,38 m; Laenge Wanne ohne Rohr",,
 DA_Vehicle_DEU_TigerUHT,heli,14.08,4.53,3.83,0,0,0.00,0,none,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Breite mit Stummelfluegeln
 DA_Vehicle_USA_AH64E,heli,15.06,5.23,3.87,0,0,1.70,30,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor
 DA_Vehicle_RUS_Ka52,heli,13.53,7.30,4.93,0,0,1.80,30,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor
@@ -92,13 +92,20 @@ DA_Vehicle_FPV,plane,0.40,0.40,0.20,0,0,0.00,0,none,Vorlage (Simulationsmasse de
 DA_Vehicle_DEU_F125,ship,149.50,18.80,30.00,0,0,0.00,0,none,Sekundaerquellen (Hersteller/Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Ursprung am Kiel,-6.00,0.20;0.22;0.24
 DA_Vehicle_OverSnow,tracked,8.50,1.90,2.20,0,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; zwei Glieder,,
 DA_Vehicle_RadarTrailer,wheeled,4.50,2.20,2.80,2,0,0.00,0,none,Vorlage (Simulationsmasse der Typvorlage),allgemeiner Typ - frei gestaltet; Radar abgelegt,,
-DA_Vehicle_USA_M10,tracked,7.00,3.50,2.75,0,6,5.00,105,large,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr,,
-DA_Vehicle_USA_M1151,wheeled,4.93,2.31,2.00,2,0,0.00,0,station,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_USA_M142,wheeled,7.00,2.40,3.20,3,0,0.00,0,station,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_USA_M1083,wheeled,6.94,2.44,2.85,3,0,0.00,0,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_USA_UH60M,heli,15.27,4.20,3.80,0,0,0.00,0,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor; Breite ueber das Hoehenleitwerk,,
-DA_Vehicle_RUS_T90M,tracked,6.86,3.78,2.35,0,6,6.00,125,large,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Laenge Wanne ohne Rohr,,
-DA_Vehicle_RUS_Tigr,wheeled,5.70,2.40,2.40,2,0,0.00,0,station,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_RUS_BM21,wheeled,7.35,2.40,3.09,3,0,0.00,0,station,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_RUS_KamAZ5350,wheeled,7.96,2.54,3.29,3,0,0.00,0,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen,,
-DA_Vehicle_RUS_Mi8AMTSh,heli,18.40,4.66,4.76,0,0,0.00,0,none,Sekundaerquellen (Wikipedia),Masse ungeprueft aus dem Gedaechtnis - vor Veroeffentlichung belegen; Rumpf ohne Rotor; Breite ueber das Hauptfahrwerk,,
+DA_Vehicle_USA_M10,tracked,7.00,3.50,2.75,0,6,5.00,105,large,en.wikipedia.org/wiki/M10_Booker (Abruf 2026-11-15),Abmessungen NICHT belegt (aus dem Gedaechtnis); Laenge Wanne ohne Rohr,,
+DA_Vehicle_USA_M1151,wheeled,4.93,2.31,1.99,2,0,0.00,0,station,amgeneral.com (Datenblatt M1151) (Abruf 2026-11-15),"4,93 x 2,31 x 1,99 m (Versandmasse M1151A1)",,
+DA_Vehicle_USA_M142,wheeled,6.94,2.44,3.18,3,0,0.00,0,station,en.wikipedia.org/wiki/M142_HIMARS (Abruf 2026-11-15),"6,94 x 2,44 x 3,18 m",,
+DA_Vehicle_USA_M1083,wheeled,7.27,2.44,2.83,3,0,0.00,0,none,"Wikipedia (FMTV, M1083A1P2); allisons.org (Abruf 2026-11-15)","7,27 x 2,44 x 2,83 m (A1P2); andere Quelle 7,77 m Laenge",,
+DA_Vehicle_USA_UH60M,heli,15.27,4.20,3.80,0,0,0.00,0,none,helis.com; lockheedmartin.com (Abruf 2026-11-15),"Gesamtlaenge mit Rotoren 19,4 m, Rotordurchmesser 16,36 m; Rumpflaenge und Rumpfhoehe NICHT belegt; Breite ueber das Hoehenleitwerk",,
+DA_Vehicle_RUS_T90M,tracked,6.86,3.78,2.35,0,6,6.00,125,large,armyrecognition.com; wardatalab; fair.org.ua (Abruf 2026-11-15),"Wanne 6,86 m, Breite 3,78 m, Hoehe 2,23 m zum Turmdach - Modell 2,35 m mit Fla-MG; Laenge Wanne ohne Rohr",,
+DA_Vehicle_RUS_Tigr,wheeled,5.70,2.30,2.40,2,0,0.00,0,station,roe.ru; armyrecognition.com (Abruf 2026-11-15),"5,7 x 2,3 x 2,3-2,4 m",,
+DA_Vehicle_RUS_BM21,wheeled,7.35,2.69,3.09,3,0,0.00,0,station,en.wikipedia.org/wiki/BM-21_Grad; Wikipedia (Ural-375) (Abruf 2026-11-15),"7,35 x 2,69 m (Ural-375D); Hoehe je Quelle 2,85-3,15 m",,
+DA_Vehicle_RUS_KamAZ5350,wheeled,7.96,2.54,3.29,3,0,0.00,0,none,weaponsystems.net; armsnet (Abruf 2026-11-15),"7,85-7,95 x 2,5 x 3,29 m",,
+DA_Vehicle_RUS_Mi8AMTSh,heli,18.40,4.66,4.76,0,0,0.00,0,none,Sekundaerquellen (Mi-8MTV-5); wiki.warthunder.com (Abruf 2026-11-15),"Rumpf 18,3-18,4 m, Rotordurchmesser 21,3 m; Hoehe zum Rotorkopf 5,65 m laut Quelle - Modell 4,76 m (Rumpf, nicht belegt); Breite ueber das Hauptfahrwerk",,
+DA_Vehicle_DEU_Marder1A5,tracked,6.79,3.24,2.90,0,6,2.00,20,small,en.wikipedia.org (Marder) (Abruf 2026-11-15),"6,79 x 3,24 x 2,98 m (Familie Marder 1) - Modell 2,9 m hoch",,
+DA_Vehicle_DEU_Fuchs1A8,wheeled,6.83,2.98,2.50,3,0,0.00,0,station,en.wikipedia.org/wiki/TPz_Fuchs (Abruf 2026-11-15),"6,83 x 2,98 x 2,50 m",,
+DA_Vehicle_DEU_EagleV,wheeled,5.40,2.20,2.40,2,0,0.00,0,station,Sekundaerquellen,Abmessungen NICHT belegt (aus dem Gedaechtnis),,
+DA_Vehicle_DEU_HX58,wheeled,8.68,2.55,3.40,3,0,0.00,0,none,army-technology.com (Abruf 2026-11-15),"Laenge 8,68 m belegt; Breite 2,55 m von HX3; Hoehe nicht belegt",,
+DA_Vehicle_DEU_Gepard1A2,tracked,7.68,3.71,3.55,0,7,3.15,35,small,greydynamics.com (Abruf 2026-11-15),"7,68 x 3,71 x 3,29 m (eine Quelle; Radar eingeklappt) - Modell 3,55 m mit Radar",,
+DA_Vehicle_RUS_2S6M1,tracked,7.90,3.24,3.50,0,6,2.40,30,small,en.wikipedia.org/wiki/2K22_Tunguska (Abruf 2026-11-15),"7,90 x 3,24 x 3,36 m (Radar eingeklappt; 4,01 m aufgestellt) - Modell 3,5 m",,
+DA_Vehicle_DEU_NH90,heli,16.13,3.06,4.20,0,0,0.00,0,none,helicopters.leonardo.com; Sekundaerquellen (Abruf 2026-11-15),"Rumpf 16,13 m (gesamt 19,56 m), Rotordurchmesser 16,30 m; Hoehe 5,31 m am Heckrotor laut Quelle - Modell 4,2 m zum Rotorkopf (nicht belegt); Breite ueber das Fahrwerk",,

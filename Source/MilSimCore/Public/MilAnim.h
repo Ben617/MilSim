@@ -21,6 +21,10 @@ enum class EMilAnimState : uint8
 	AimStand,
 	AimKneel,
 	AimProne,
+	Melee,		// Nahkampf am Gegner (Stoss mit der Waffe)
+	Dig,		// arbeitet an einem Bauwerk (Schanzen)
+	Treat,		// Erste Hilfe am Verwundeten (kniend)
+	Mount,		// steigt in ein Fahrzeug
 	Down,		// kampfunfaehig (liegt, lebt)
 	Dead,
 	Num UMETA(Hidden)
@@ -35,6 +39,7 @@ enum class EMilAnimAction : uint8
 	Reload,
 	Throw,
 	Hit,
+	Dismount,	// abgesessen: Absprung vom Fahrzeug (ganzer Koerper)
 	Transition,	// Haltungswechsel (ganzer Koerper)
 	Die,		// ganzer Koerper, endet in der Lage "gefallen" bzw. "kampfunfaehig"
 	Num UMETA(Hidden)
@@ -82,6 +87,8 @@ struct MILSIMCORE_API FMilAnimParams
 	float DieSeconds = 1.2f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anim", meta = (ClampMin = "0.05", Units = "Seconds"))
 	float TransitionSeconds = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anim", meta = (ClampMin = "0.05", Units = "Seconds"))
+	float DismountSeconds = 0.8f;
 
 	// Ueberblendung zwischen Zustaenden (s)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Anim", meta = (ClampMin = "0", Units = "Seconds"))
@@ -101,6 +108,11 @@ namespace MilSim::Anim
 		int32 Rounds = 0;			// Patronen im Magazin (weniger = Schuss)
 		float Health = 100.f;		// weniger = Treffer
 		bool bThrow = false;		// Wurf in diesem Schritt (Ereignis)
+		bool bDismounted = false;	// eben aus einem Fahrzeug gekommen (Ereignis)
+		bool bMelee = false;		// im Nahkampf-Ansturm
+		bool bDigging = false;		// arbeitet an einem Bauwerk
+		bool bTreating = false;		// leistet Erste Hilfe
+		bool bBoarding = false;		// wartet am Einstieg auf das Einsteigen
 		bool bDown = false;			// kampfunfaehig
 		bool bDead = false;
 	};

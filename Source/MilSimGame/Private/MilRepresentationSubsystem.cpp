@@ -17,6 +17,7 @@
 #include "MilWeaponCycle.h"
 #include "MilVisualSubsystem.h"
 #include "MilAnimCatalog.h"
+#include "MilMedicalSubsystem.h"
 #include "MilCombatSubsystem.h"
 #include "MilSimulationSubsystem.h"
 #include "Animation/AnimSequence.h"
@@ -213,7 +214,28 @@ MilSim::Anim::FSample UMilRepresentationSubsystem::MakeAnimSample(int32 Index, f
 	Sample.Health = Health.Health;
 	Sample.bDead = Health.Condition == MilSimTags::Condition_Dead;
 	Sample.bDown = !Sample.bDead && !MilSim::Health::CanAct(Health);
-	Sample.bThrow = PendingThrows.Contains(Store.GetIdentities()[Index].Id);
+	const FMilUnitId Id = Store.GetIdentities()[Index].Id;
+	Sample.bThrow = PendingThrows.Contains(Id);
+	// Taetigkeiten und Absitzen (Aufsitzen, Nahkampf, Schanzen, Erste Hilfe)
+	Sample.bDismounted = PendingDismounts.Contains(Id);
+	const UWorld* World = GetWorld();
+	if (const UMilCombatSubsystem* CombatSubsystem = World->GetSubsystem<UMilCombatSubsystem>())
+	{
+		const TConstArrayView<uint8> Mask = CombatSubsystem->GetCloseCombatMask();
+		Sample.bMelee = Mask.IsValidIndex(Index) && Mask[Index] != 0;
+	}
+	if (const UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>())
+	{
+		Sample.bDigging = Engineering->IsWorkingOnSite(Id);
+	}
+	if (const UMilMedicalSubsystem* Medical = World->GetSubsystem<UMilMedicalSubsystem>())
+	{
+		Sample.bTreating = Medical->IsTreating(Id);
+	}
+	if (const UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>())
+	{
+		Sample.bBoarding = Crew->IsBoarding(Id);
+	}
 	return Sample;
 }
 
@@ -267,6 +289,16 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha, float AnimD
 			{
 				LevelScratch[i] = EMilRepresentationLevel::Hidden;
 			}
+			// Kapitel AN: Absitzen als Ereignis - wer im Fahrzeug war und jetzt draussen ist
+			if (FUnitVisual* Seen = Visuals.Find(Identities[i].Id))
+			{
+				const bool bIn = Crew->IsInVehicle(i);
+				if (Seen->bWasInVehicle && !bIn)
+				{
+					PendingDismounts.Add(Identities[i].Id);
+				}
+				Seen->bWasInVehicle = bIn;
+			}
 		}
 	}
 
@@ -308,6 +340,7 @@ void UMilRepresentationSubsystem::UpdateRepresentations(float Alpha, float AnimD
 		}
 	}
 	PendingThrows.Reset();
+	PendingDismounts.Reset();
 
 	// 3) Actors aktualisieren, Instanzen sammeln
 	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();

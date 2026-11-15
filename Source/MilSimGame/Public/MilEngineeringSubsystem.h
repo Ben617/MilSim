@@ -476,6 +476,8 @@ public:
 	static constexpr float IndoorWalkSpeed = 150.f;
 	// je Einheitenindex: 0 nicht im Gebaeude, 1 Fenster/Tuer/Dach, 2 innen (verdeckt)
 	TConstArrayView<uint8> GetBuildingMask() const { return BuildingMask; }
+	// Kapitel AN: arbeitet gerade an einem Bauwerk (Stand des letzten Bauschritts) - fuer die Darstellung (Graben)
+	bool IsWorkingOnSite(FMilUnitId Unit) const { return WorkersOnSite.Contains(Unit); }
 
 	// Schussfeld eines Besetzers (S-M2): Blickrichtung in Weltkoordinaten und halber Oeffnungswinkel in Grad.
 	// HalfAngle <= 0 bedeutet "kein Sektor" (Dachplatz, Innenraum, nicht im Gebaeude).
@@ -661,6 +663,7 @@ private:
 		bool bQueued = false;
 	};
 	TArray<FBuildTask> BuildTasks;
+	TSet<FMilUnitId> WorkersOnSite;	// Kapitel AN: wer beim letzten Bauschritt am Bauwerk gearbeitet hat (Darstellung)
 
 	// Bauwerk entlang einer Linie (Korrektur 2026-11-13): Abschnitte in Bau-Reihenfolge, dieselben Soldaten bauen einen
 	// nach dem anderen. Wird ein Abschnitt aufgegeben (keine Arbeiter mehr da, z. B. anderer Befehl), endet die Linie.

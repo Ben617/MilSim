@@ -68,3 +68,25 @@ M10 Booker, M1151 HMMWV, M142 HIMARS, M1083 MTV, UH-60M; T-90M, Tigr-M, BM-21 Gr
 Hersteller und Wikipedia) und sind nicht einzeln belegt** - in den Zeilen als ungeprueft gekennzeichnet. Vor einer
 Veroeffentlichung je Zeile eine Quelle mit Abrufdatum eintragen. Panzerung und Durchschlag sind wie ueberall
 Schaetzungen (Spielwerte). Werfer, Raketen und Bordwaffen der Lkw, Werfer und Hubschrauber kommen von der Typvorlage.
+
+## Quellen nachgetragen und Erweiterung 2 (2026-11-15)
+
+Fuer alle realen Land- und Luftfahrzeuge wurden die Werte per Websuche geprueft (Abruf 2026-11-15); die Quelle steht je
+Zeile im Feld `source`, Abweichungen und offene Punkte im Feld `note`. Die Abmessungen in
+`Data/Art/Vehicles/models.csv` haben dieselbe Behandlung bekommen.
+
+**Belegt und teils korrigiert:** M10 Booker (Masse 38-42 t, 64 km/h, 400-560 km), M1151 (Hersteller-Datenblatt: 5 488 kg,
+190 PS, 4,93 x 2,31 x 1,99 m), M142 (16,25 t, 330 PS, 480 km, 6,94 x 2,44 x 3,18 m), M1083 (330 PS, 94 km/h, 483 km),
+UH-60M (9 980 kg, 149 kn, Rotor 16,36 m), T-90M (48 t, 1 130 PS, 60/45 km/h, 550 km, 6,86 x 3,78 x 2,23 m), Tigr-M
+(Katalog des Exporteurs: 7,8 t, 215 PS, 110 km/h, 1 000 km), BM-21 (13,7 t, 180 PS, 75 km/h), KamAZ-5350 (260 PS,
+Abmessungen), Mi-8AMTSh (13 t, 250 km/h), M109A7 (Hersteller: 38,1 t, 675 PS, 61 km/h, 300 km, 549 l), 2S19M2 (42 t,
+840 PS, 60 km/h, 500 km), Marder 1A5 (37,4 t, 600 PS), Fuchs 1A8 (320 PS, 105 km/h, 800 km), NH90 (10,6 t, 300 km/h),
+Gepard 1A2 (Hersteller: 47,5 t, 830 PS, 65 km/h, 550 km), 2S6M1 (34 t, 780 PS, 65 km/h, 500 km).
+
+**Weiterhin nicht belegt** (in der Zeile gekennzeichnet): Leistung und Abmessungen des M10; Reichweite und Tank des
+M1151; Gesamtgewicht, Geschwindigkeit und Reichweite des KamAZ-5350; Masse und Reichweite des HX58; Leistung,
+Geschwindigkeit, Reichweite und Abmessungen des Eagle V; Reichweite des Marder; Rumpfhoehen der Hubschrauber;
+Wannenlaenge und Hoehe des M109A7. Panzerung und Durchschlag bleiben ueberall Schaetzungen (Spielwerte).
+
+**Quellenlage uneinheitlich** (Wert gewaehlt, Spanne im Feld `note`): Masse T-90M, Reichweite BM-21, Laenge M1083,
+Reichweite Mi-8 und NH90, Masse Fuchs und Eagle V.

@@ -5,10 +5,10 @@ Ausserdem: import_soldier_models.py (statische Haltungsfiguren SM_Soldier_Stand/
 derselben Figur); Reihenfolge und gemeinsamer Lauf sind egal.
 
 MASSSTAB: build_soldier_rig.py gibt Figur und Bewegungen mit FBX_SCALE_ALL aus - die Zahlen stehen in Metern, die
-Einheit in der Datei. Unreal muss deshalb die Einheit der Datei umrechnen (convert_scene_unit=True), fuer Figur UND
-Bewegungen. Die Option wird hier ausdruecklich gesetzt, weil Unreal die zuletzt benutzten FBX-Optionen in der
-Benutzerkonfiguration speichert - ohne die Festlegung hing das Ergebnis vom vorigen Import ab (Figur 2 cm gross bzw.
-Knochen in Metern). Die Groessenpruefung unten bricht bei falschem Massstab ab.
+Einheit in der Datei; hier wird convert_scene_unit=True gesetzt (Figur UND Bewegungen). Zusaetzlich gilt: Der Import
+UEBER eine bestehende Figur wechselte bei jedem Lauf zwischen richtiger Groesse und 1/100 - unabhaengig von den
+Optionen (2026-11-15 nachgewiesen: 190, 2, 190, 2 cm). Deshalb loescht das Skript SK_Soldier vor dem Einlesen, prueft
+die Groesse und wiederholt notfalls. Die fruehere Vermutung (gespeicherte Benutzeroptionen) war falsch.
 
 - SK_Soldier (Skeletal Mesh) + Skelett nach /Game/MilSim/Art/Soldiers/Anim
 - AS_Soldier_<Name> (Anim Sequences) je FBX aus Data/Art/Soldiers/Anim
@@ -135,10 +135,21 @@ def main():
         eal.save_loaded_asset(material, only_if_is_dirty=False)
         log("M_MilSoldier fuer Skeletal Meshes freigegeben")
 
-    mesh = import_skeletal()
-    if mesh is None:
-        log("FEHLER: SK_Soldier nicht eingelesen")
-        return
+    # Der Import UEBER die bestehende Figur wechselte bei jedem Lauf zwischen richtiger Groesse und 1/100 (der Massstab
+    # wird offenbar relativ zum vorigen Stand angewendet). Deshalb: vorher loeschen, Groesse pruefen, notfalls einmal
+    # wiederholen.
+    mesh = None
+    for attempt in range(3):
+        if eal.does_asset_exist(DEST + "/SK_Soldier"):
+            eal.delete_asset(DEST + "/SK_Soldier")
+        mesh = import_skeletal()
+        if mesh is None:
+            log("FEHLER: SK_Soldier nicht eingelesen")
+            return
+        height = mesh.get_bounds().box_extent.z * 2.0
+        if 150.0 < height < 220.0:
+            break
+        log("Figur {:.0f} cm hoch - Import wird wiederholt (Versuch {})".format(height, attempt + 1))
     skeleton = mesh.get_editor_property("skeleton")
     # das Skelett ist ein eigenes Paket - ohne Speichern verlieren die Bewegungen beim naechsten Start ihr Skelett
     eal.save_loaded_asset(skeleton, only_if_is_dirty=False)

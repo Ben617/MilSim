@@ -133,6 +133,32 @@ bool FMilAnimStateTest::RunTest(const FString& Parameters)
 	Dead.bDead = true;
 	for (int32 k = 0; k < 60; ++k) { Update(E, Dead, 0.05f, 0.f, 12u, Params); }
 	TestTrue(TEXT("Fallen haelt (gefallen)"), E.Action == EMilAnimAction::Die && E.State == EMilAnimState::Dead);
+	// Taetigkeiten am Ort: Nahkampf, Erste Hilfe, Schanzen, Einsteigen - im Lauf gilt die Gangart
+	FSample Busy;
+	Busy.bMelee = true;
+	TestEqual(TEXT("Nahkampf am Gegner"), Classify(Busy, Params), EMilAnimState::Melee);
+	Busy.Speed = 400.f;
+	TestEqual(TEXT("Ansturm laeuft"), Classify(Busy, Params), EMilAnimState::Run);
+	Busy = FSample();
+	Busy.bTreating = true;
+	TestEqual(TEXT("Erste Hilfe"), Classify(Busy, Params), EMilAnimState::Treat);
+	TestEqual(TEXT("Erste Hilfe kniet"), PoseOf(EMilAnimState::Treat), EMilAnimPose::Kneel);
+	Busy = FSample();
+	Busy.bDigging = true;
+	TestEqual(TEXT("Schanzen"), Classify(Busy, Params), EMilAnimState::Dig);
+	Busy = FSample();
+	Busy.bBoarding = true;
+	TestEqual(TEXT("Einsteigen"), Classify(Busy, Params), EMilAnimState::Mount);
+	// Absitzen: auch als erstes Bild ein Ereignis (vorher im Fahrzeug verdeckt)
+	FSample Out;
+	Out.bDismounted = true;
+	FTrack G;
+	Update(G, Out, 0.f, 0.f, 21u, Params);
+	TestEqual(TEXT("Absitzen beim ersten Bild"), G.Action, EMilAnimAction::Dismount);
+	TestTrue(TEXT("Absitzen ist Ganzkoerper"), IsFullBody(EMilAnimAction::Dismount));
+	Out.bDismounted = false;
+	for (int32 k = 0; k < 20; ++k) { Update(G, Out, 0.05f, 0.f, 21u, Params); }
+	TestEqual(TEXT("Absitzen endet"), G.Action, EMilAnimAction::None);
 	FTrack F;
 	Update(F, Dead, 0.f, 0.f, 13u, Params);
 	TestEqual(TEXT("schon gefallen ins Bild: kein Fallen"), F.Action, EMilAnimAction::None);
@@ -192,7 +218,8 @@ bool FMilAnimCatalogTest::RunTest(const FString& Parameters)
 	}
 	Expected.Add(UMilAnimCatalog::ActionName(EMilAnimAction::Die, EMilAnimPose::Kneel, EMilAnimPose::Kneel, 0));
 	Expected.Add(UMilAnimCatalog::ActionName(EMilAnimAction::Die, EMilAnimPose::Prone, EMilAnimPose::Prone, 0));
-	TestEqual(TEXT("34 Bewegungen erwartet"), Expected.Num(), 34);
+	Expected.Add(UMilAnimCatalog::ActionName(EMilAnimAction::Dismount, EMilAnimPose::Stand, EMilAnimPose::Stand, 0));
+	TestEqual(TEXT("39 Bewegungen erwartet"), Expected.Num(), 39);
 	for (const FName& Name : Expected)
 	{
 		const UAnimSequence* Sequence = Catalog->FindSequence(Name);

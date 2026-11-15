@@ -5,7 +5,19 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-15): Rueckstaende und weitere Modelle.** (1) **Mech-Lastfall untersucht - keine Regression:**
+**Neuester Stand (2026-11-15, zweiter Teil): Grundlast, Quellen, weitere Modelle, Taetigkeiten.**
+(1) **Grundlast untersucht** (`docs/PERFORMANCE.md`): kein einzelner Schuldiger - Rechnerzustand plus viele kleine
+Durchlaeufe je Einheit; drei Einsparungen (Idle -9 %, Move -6 %, Fight -4 %). (2) **Quellen fuer die realen
+Fahrzeuge** per Websuche nachgetragen (`Data/Real/*.csv`, `Data/Art/Vehicles/models.csv`, Abruf 2026-11-15); was
+nicht zu belegen war, steht in der Zeile als "nicht belegt". Korrigiert u. a. M109A7 38,1 t, Tigr-M 110 km/h, UH-60M
+276 km/h / 511 km, Breite BM-21 2,69 m. (3) **Sieben weitere Modelle**: Marder 1A5, TPz Fuchs 1A8, Eagle V, HX58,
+NH90 TTH, Flakpanzer Gepard 1A2 (Deutschland) und 2S6M1 Tunguska (Russland) - jetzt 33 reale Fahrzeuge
+(DEU 12 mit F125, USA 10, RUS 11), 110 Modelle geprueft; neue Gliederungen im Kraeftekatalog, Spalte `branch`.
+(4) **Animation erweitert** (`docs/CONCEPT_ANIMATION.md` §8): Nahkampf, Schanzen, Erste Hilfe, Aufsitzen, Absitzen -
+39 Bewegungen; neue Abfragen `IsWorkingOnSite`, `IsTreating`. Tragen von Verwundeten gibt es in der Simulation nicht.
+**Offen:** Sicht- und Hoertests des Benutzers; Oberflaeche (Kritikpunkte sammelt der Benutzer).
+
+**Stand davor (2026-11-15): Rueckstaende und weitere Modelle.** (1) **Mech-Lastfall untersucht - keine Regression:**
 der Rechner war unter Dauerlast gedrosselt, ausgeruht 9,1-9,2 ms bei unveraendertem Code (`docs/PERFORMANCE.md`).
 (2) **Muendungsfeuer an der Waffe** naher Figuren mit Skelett (Knochen `muzzle`, `FFxShot::Shooter`,
 `UMilRepresentationSubsystem::GetMuzzleLocation`). (3) **`DA_OrgAI_Default` hat jetzt `DelayTactic`/`ObserveTactic`**

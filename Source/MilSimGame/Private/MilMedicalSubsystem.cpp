@@ -21,6 +21,7 @@ void UMilMedicalSubsystem::Deinitialize()
 {
 	Casualties.Reset();
 	MedicTargets.Reset();
+	Treating.Reset();
 	Super::Deinitialize();
 }
 
@@ -139,6 +140,7 @@ void UMilMedicalSubsystem::Evaluate()
 			}
 		}
 	}
+	Treating.Reset();
 	// 2) Erste Hilfe: Sanitaeter laufen hin (bis MedicRange), jeder handlungsfaehige Soldat der Seite daneben hilft (halbe Geschwindigkeit)
 	for (const FMilUnitId Unit : Keys)
 	{
@@ -149,6 +151,7 @@ void UMilMedicalSubsystem::Evaluate()
 			continue;
 		}
 		const FGameplayTag Faction = Store.FindIdentity(Unit)->Faction;
+		bool bHasHelper = false;
 		for (int32 i = 0; i < Store.Num(); ++i)
 		{
 			const FMilUnitId Helper = Store.GetIdentities()[i].Id;
@@ -161,6 +164,12 @@ void UMilMedicalSubsystem::Evaluate()
 			if (Distance <= 250.f)
 			{
 				C->Treatment += bMedic ? 1.f : 0.5f;
+				// Darstellung: Sanitaeter und der erste Helfer knien am Verwundeten (nicht jeder Umstehende)
+				if (bMedic || !bHasHelper)
+				{
+					Treating.Add(Helper);
+					bHasHelper = true;
+				}
 			}
 			else if (bMedic && Distance <= Settings->MedicRange && Commands)
 			{
