@@ -39,19 +39,67 @@ namespace MilSim::WorldPreview
 		return SurfaceColor(Surface);
 	}
 
+	FView FullView(const UMilWorldDescription& World)
+	{
+		FView View;
+		View.MinCm = World.OriginCm();
+		View.SizeCm = World.HeightField.SizeCm();
+		return View;
+	}
+
+	namespace
+	{
+		FView ClampView(const UMilWorldDescription& World, FView View)
+		{
+			const FView Full = FullView(World);
+			View.SizeCm.X = FMath::Min(View.SizeCm.X, Full.SizeCm.X);
+			View.SizeCm.Y = FMath::Min(View.SizeCm.Y, Full.SizeCm.Y);
+			View.MinCm.X = FMath::Clamp(View.MinCm.X, Full.MinCm.X, Full.MinCm.X + Full.SizeCm.X - View.SizeCm.X);
+			View.MinCm.Y = FMath::Clamp(View.MinCm.Y, Full.MinCm.Y, Full.MinCm.Y + Full.SizeCm.Y - View.SizeCm.Y);
+			return View;
+		}
+	}
+
+	FView MakeView(const UMilWorldDescription& World, const FVector2D& CenterCm, double Zoom)
+	{
+		const FView Full = FullView(World);
+		FView View;
+		View.SizeCm = Full.SizeCm / FMath::Max(1.0, Zoom);
+		View.MinCm = CenterCm - View.SizeCm * 0.5;
+		return ClampView(World, View);
+	}
+
+	FView ZoomViewAt(const UMilWorldDescription& World, const FView& View, const FVector2D& AnchorCm, double NewZoom)
+	{
+		const FView Full = FullView(World);
+		const FVector2D Fraction((AnchorCm.X - View.MinCm.X) / FMath::Max(1.0, View.SizeCm.X), (AnchorCm.Y - View.MinCm.Y) / FMath::Max(1.0, View.SizeCm.Y));
+		FView Result;
+		Result.SizeCm = Full.SizeCm / FMath::Max(1.0, NewZoom);
+		Result.MinCm = AnchorCm - Fraction * Result.SizeCm;
+		return ClampView(World, Result);
+	}
+
+	FVector2D ImageToWorldView(const FView& View, int32 SizeX, int32 SizeY, const FVector2D& Pixel)
+	{
+		const double LocalX = (Pixel.X + 0.5) / FMath::Max(1, SizeX) * View.SizeCm.X;
+		const double LocalY = (1.0 - (Pixel.Y + 0.5) / FMath::Max(1, SizeY)) * View.SizeCm.Y;	// Bild: Norden oben
+		return View.MinCm + FVector2D(LocalX, LocalY);
+	}
+
+	FVector2D WorldToImageView(const FView& View, int32 SizeX, int32 SizeY, const FVector2D& WorldCm)
+	{
+		const FVector2D Local = WorldCm - View.MinCm;
+		return FVector2D(Local.X / FMath::Max(1.0, View.SizeCm.X) * SizeX - 0.5, (1.0 - Local.Y / FMath::Max(1.0, View.SizeCm.Y)) * SizeY - 0.5);
+	}
+
 	FVector2D ImageToWorld(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& Pixel)
 	{
-		const FVector2D SizeCm = World.HeightField.SizeCm();
-		const double LocalX = (Pixel.X + 0.5) / FMath::Max(1, SizeX) * SizeCm.X;
-		const double LocalY = (1.0 - (Pixel.Y + 0.5) / FMath::Max(1, SizeY)) * SizeCm.Y;	// Bild: Norden oben
-		return World.OriginCm() + FVector2D(LocalX, LocalY);
+		return ImageToWorldView(FullView(World), SizeX, SizeY, Pixel);
 	}
 
 	FVector2D WorldToImage(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& WorldCm)
 	{
-		const FVector2D SizeCm = World.HeightField.SizeCm();
-		const FVector2D Local = WorldCm - World.OriginCm();
-		return FVector2D(Local.X / FMath::Max(1.0, SizeCm.X) * SizeX - 0.5, (1.0 - Local.Y / FMath::Max(1.0, SizeCm.Y)) * SizeY - 0.5);
+		return WorldToImageView(FullView(World), SizeX, SizeY, WorldCm);
 	}
 
 	int32 SizeXForLongSide(const UMilWorldDescription& World, int32 LongSide)
@@ -77,7 +125,17 @@ namespace MilSim::WorldPreview
 		const FVector2D SizeCm = World.HeightField.SizeCm();
 		const int32 SizeX = FMath::Clamp(InSizeX, 64, 2048);
 		OutSizeY = FMath::Clamp(FMath::RoundToInt(SizeX * SizeCm.Y / FMath::Max(1.0, SizeCm.X)), 64, 4096);
-		const int32 SizeY = OutSizeY;
+		RenderView(World, FullView(World), SizeX, OutSizeY, OutPixels);
+	}
+
+	void RenderView(const UMilWorldDescription& World, const FView& View, int32 SizeX, int32 SizeY, TArray<FColor>& OutPixels)
+	{
+		OutPixels.Reset();
+		if (!World.HeightField.IsValid() || SizeX <= 0 || SizeY <= 0 || View.SizeCm.X <= 0.0 || View.SizeCm.Y <= 0.0)
+		{
+			return;
+		}
+		const FVector2D SizeCm = View.SizeCm;	// Ausschnitt (KE-M2); Plot und Schrittweiten rechnen darin
 
 		float MinHeight = TNumericLimits<float>::Max(), MaxHeight = TNumericLimits<float>::Lowest();
 		for (int32 Y = 0; Y < World.HeightField.CountY; Y += 4)
@@ -97,7 +155,7 @@ namespace MilSim::WorldPreview
 		{
 			for (int32 Px = 0; Px < SizeX; ++Px)
 			{
-				const FVector2D At = ImageToWorld(World, SizeX, SizeY, FVector2D(Px, Py));
+				const FVector2D At = ImageToWorldView(View, SizeX, SizeY, FVector2D(Px, Py));
 				const FVector2D Local = At - World.OriginCm();
 				FColor Color = SurfaceColorAt(World.SurfaceAt(FVector(At.X, At.Y, 0.f)), At);
 				const FVector Normal = World.HeightField.NormalAtLocal(static_cast<float>(Local.X), static_cast<float>(Local.Y));
@@ -110,9 +168,9 @@ namespace MilSim::WorldPreview
 				OutPixels[Py * SizeX + Px] = Color;
 			}
 		}
-		auto Plot = [&OutPixels, &World, SizeX, SizeY, &SizeCm](const FVector2D& WorldPoint, const FColor& Color, int32 Thickness)
+		auto Plot = [&OutPixels, &View, SizeX, SizeY, &SizeCm](const FVector2D& WorldPoint, const FColor& Color, int32 Thickness)
 		{
-			const FVector2D Local = WorldPoint - World.OriginCm();
+			const FVector2D Local = WorldPoint - View.MinCm;
 			const int32 Px = FMath::RoundToInt(Local.X / FMath::Max(1.0, SizeCm.X) * SizeX);
 			const int32 Py = FMath::RoundToInt((1.0 - Local.Y / FMath::Max(1.0, SizeCm.Y)) * SizeY);
 			for (int32 Dy = -Thickness; Dy <= Thickness; ++Dy)
@@ -162,9 +220,10 @@ namespace MilSim::WorldPreview
 			};
 			const FVector2D Corners[4] = { Corner(-Zone.Extent.X, -Zone.Extent.Y), Corner(Zone.Extent.X, -Zone.Extent.Y),
 				Corner(Zone.Extent.X, Zone.Extent.Y), Corner(-Zone.Extent.X, Zone.Extent.Y) };
-			const int32 Steps = 64;
+			const double CmPerPixel = FMath::Max(1.0, SizeCm.X / SizeX);
 			for (int32 Side = 0; Side < 4; ++Side)
 			{
+				const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(Corners[Side], Corners[(Side + 1) % 4]) / CmPerPixel), 8, 8192);
 				for (int32 Step = 0; Step <= Steps; ++Step)
 				{
 					Plot(FMath::Lerp(Corners[Side], Corners[(Side + 1) % 4], static_cast<double>(Step) / Steps), Color, 0);

@@ -4,6 +4,7 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Views/SListView.h"
 #include "MilScenarioSetup.h"
+#include "MilWorldPreview.h"
 
 class APlayerController;
 class SVerticalBox;
@@ -69,7 +70,9 @@ private:
 	// Karteneditor (W-M9): erzeugte Welt ansehen und mit den Werkzeugen aus W-M4 veraendern
 	TSharedRef<SWidget> BuildEditor();
 	void GenerateEditorWorld();
-	void RefreshEditorPreview();
+	void RefreshEditorPreview(bool bQuick = false);	// bQuick: grobes Bild beim Verschieben (KE-M2)
+	void ResetEditorView();
+	MilSim::WorldPreview::FView EditorView(const class UMilWorldDescription& World) const;
 	void ApplyEditorTool(const FVector2D& At);
 	FReply OnEditorImageClicked(const FGeometry& Geometry, const FPointerEvent& Event);
 	FReply OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event);
@@ -132,6 +135,12 @@ private:
 	bool bEditorDragging = false;
 	FVector2D EditorMouse = FVector2D::ZeroVector;	// KE-M1: Mausort ueber der Karte (Welt, cm)
 	bool bEditorMouseValid = false;
+	// KE-M2: Bildausschnitt (Vergroesserung 1 = ganze Karte) und Verschieben mit der mittleren Maustaste
+	double ViewZoom = 1.0;
+	FVector2D ViewCenter = FVector2D::ZeroVector;
+	bool bEditorPanning = false;
+	FVector2D PanStartLocal = FVector2D::ZeroVector;
+	FVector2D PanStartCenter = FVector2D::ZeroVector;
 	float ZoneYaw = 0.f;				// Drehung des naechsten Aufstellungsraums (Mausrad)
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;

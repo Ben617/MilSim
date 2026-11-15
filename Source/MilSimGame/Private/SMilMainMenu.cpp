@@ -361,13 +361,27 @@ void SMilMainMenu::GenerateEditorWorld()
 	const FMilWorldGenReport Report = UMilWorldGenerator::GenerateWorld(World, MilSim::Scenario::MakeGenParams(Setup.World));
 	Instance->SetEditedWorld(World);
 	ToolPoints.Reset();
+	ResetEditorView();
 	EditorInfo = FString::Printf(TEXT("%s: %.0f x %.0f m, %d Orte, %d Gebaeude, %.1f km Strasse, %d Bruecken, %d Ziele (%.0f ms)"),
 		*World->DisplayName.ToString(), World->SizeMeters().X, World->SizeMeters().Y, Report.Settlements, Report.Buildings,
 		Report.RoadKilometers, Report.Bridges, Report.Objectives, Report.Seconds * 1000.f);
 	RefreshEditorPreview();
 }
 
-void SMilMainMenu::RefreshEditorPreview()
+void SMilMainMenu::ResetEditorView()
+{
+	ViewZoom = 1.0;
+	const UMilGameInstance* Instance = GameInstance.Get();
+	const UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+	ViewCenter = World ? World->OriginCm() + World->HeightField.SizeCm() * 0.5 : FVector2D::ZeroVector;
+}
+
+MilSim::WorldPreview::FView SMilMainMenu::EditorView(const UMilWorldDescription& World) const
+{
+	return ViewZoom <= 1.0 ? MilSim::WorldPreview::FullView(World) : MilSim::WorldPreview::MakeView(World, ViewCenter, ViewZoom);
+}
+
+void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 {
 	UMilGameInstance* Instance = GameInstance.Get();
 	UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
@@ -376,10 +390,13 @@ void SMilMainMenu::RefreshEditorPreview()
 		return;
 	}
 	TArray<FColor> Pixels;
-	int32 SizeY = 0;
-	// KE-M1: Seitenverhaeltnis der Karte, laengere Seite 1024 Pixel (vorher feste Breite 640 in einer 4:3-Flaeche - verzerrt)
-	const int32 SizeX = MilSim::WorldPreview::SizeXForLongSide(*World, 1024);
-	MilSim::WorldPreview::Render(*World, SizeX, Pixels, SizeY);
+	// KE-M1: Seitenverhaeltnis der Karte, laengere Seite 1024 Pixel (vorher feste Breite 640 in einer 4:3-Flaeche - verzerrt).
+	// KE-M2: gezeichnet wird der Ausschnitt; er hat dasselbe Seitenverhaeltnis wie die Karte, das Bild bleibt gleich gross.
+	// Beim Verschieben grob (384 Pixel), damit es fluessig folgt; beim Loslassen wieder fein.
+	const int32 SizeX = MilSim::WorldPreview::SizeXForLongSide(*World, bQuick ? 384 : 1024);
+	const FVector2D FullCm = World->HeightField.SizeCm();
+	const int32 SizeY = FMath::Clamp(FMath::RoundToInt(SizeX * FullCm.Y / FMath::Max(1.0, FullCm.X)), 64, 4096);
+	MilSim::WorldPreview::RenderView(*World, EditorView(*World), SizeX, SizeY, Pixels);
 	if (Pixels.IsEmpty())
 	{
 		return;
@@ -507,7 +524,7 @@ bool SMilMainMenu::EditorWorldAt(const FGeometry& Geometry, const FPointerEvent&
 		return false;
 	}
 	const FVector2D Pixel(Local.X / Size.X * PreviewSizeX, Local.Y / Size.Y * PreviewSizeY);
-	OutWorld = MilSim::WorldPreview::ImageToWorld(*World, PreviewSizeX, PreviewSizeY, Pixel);
+	OutWorld = MilSim::WorldPreview::ImageToWorldView(EditorView(*World), PreviewSizeX, PreviewSizeY, Pixel);
 	return true;
 }
 
@@ -517,6 +534,14 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 	if (!EditorWorldAt(Geometry, Event, At))
 	{
 		return FReply::Unhandled();
+	}
+	if (Event.GetEffectingButton() == EKeys::MiddleMouseButton)
+	{
+		// KE-M2: Ausschnitt verschieben
+		bEditorPanning = true;
+		PanStartLocal = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+		PanStartCenter = ViewCenter;
+		return EditorImage.IsValid() ? FReply::Handled().CaptureMouse(EditorImage.ToSharedRef()) : FReply::Handled();
 	}
 	if (Event.GetEffectingButton() == EKeys::RightMouseButton)
 	{
@@ -544,7 +569,7 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 	case ETool::ZoneRed:
 	case ETool::Objective:
 		ToolPoints = { At };
-		EditorInfo = TEXT("Rechteck aufziehen und loslassen (Mausrad dreht den Raum)");
+		EditorInfo = TEXT("Rechteck aufziehen und loslassen (Umschalt+Mausrad dreht den Raum)");
 		break;
 	case ETool::Road:
 		ToolPoints.Add(At);
@@ -563,6 +588,22 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	FVector2D At;
+	if (bEditorPanning)
+	{
+		const UMilWorldDescription* PanWorld = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
+		const FVector2D Size = Geometry.GetLocalSize();
+		if (PanWorld && Size.X > 0.f && Size.Y > 0.f)
+		{
+			const MilSim::WorldPreview::FView View = EditorView(*PanWorld);
+			const FVector2D Delta = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()) - PanStartLocal;
+			// Karte folgt der Maus: nach rechts ziehen schiebt den Ausschnitt nach Westen, nach unten nach Norden
+			FVector2D Center = PanStartCenter + FVector2D(-Delta.X / Size.X * View.SizeCm.X, Delta.Y / Size.Y * View.SizeCm.Y);
+			const MilSim::WorldPreview::FView Clamped = MilSim::WorldPreview::MakeView(*PanWorld, Center, ViewZoom);
+			ViewCenter = Clamped.MinCm + Clamped.SizeCm * 0.5;
+			RefreshEditorPreview(true);
+		}
+		return FReply::Handled();
+	}
 	bEditorMouseValid = EditorWorldAt(Geometry, Event, At);
 	if (bEditorMouseValid)
 	{
@@ -577,8 +618,9 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 	{
 		return FReply::Unhandled();
 	}
-	// Mindestabstand, damit ein Zug nicht aus hunderten Punkten besteht
-	const float MinStep = static_cast<float>(FMath::Max(World->HeightField.SizeCm().X, World->HeightField.SizeCm().Y)) * 0.01f;
+	// Mindestabstand, damit ein Zug nicht aus hunderten Punkten besteht (KE-M2: bezogen auf den Ausschnitt)
+	const MilSim::WorldPreview::FView StepView = EditorView(*World);
+	const float MinStep = static_cast<float>(FMath::Max(StepView.SizeCm.X, StepView.SizeCm.Y)) * 0.01f;
 	switch (Tool)
 	{
 	case ETool::Road:
@@ -612,6 +654,12 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 
 FReply SMilMainMenu::OnEditorImageReleased(const FGeometry& Geometry, const FPointerEvent& Event)
 {
+	if (bEditorPanning)
+	{
+		bEditorPanning = false;
+		RefreshEditorPreview();	// wieder fein
+		return FReply::Handled().ReleaseMouseCapture();
+	}
 	FVector2D At;
 	const bool bInside = EditorWorldAt(Geometry, Event, At);
 	UMilWorldDescription* World = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
@@ -646,6 +694,7 @@ FReply SMilMainMenu::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEv
 	if (HasMouseCapture())
 	{
 		bEditorDragging = false;
+		bEditorPanning = false;
 		return FReply::Handled().ReleaseMouseCapture();
 	}
 	return FReply::Unhandled();
@@ -653,9 +702,26 @@ FReply SMilMainMenu::OnMouseButtonUp(const FGeometry& Geometry, const FPointerEv
 
 FReply SMilMainMenu::OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event)
 {
-	if (Tool != ETool::ZoneBlue && Tool != ETool::ZoneRed && Tool != ETool::Objective)
+	const bool bZoneTool = Tool == ETool::ZoneBlue || Tool == ETool::ZoneRed || Tool == ETool::Objective;
+	if (!Event.IsShiftDown() || !bZoneTool)
 	{
-		return FReply::Unhandled();
+		// KE-M2: Mausrad ueber der Karte vergroessert um den Mauszeiger (Umschalt+Mausrad dreht Raeume)
+		UMilWorldDescription* World = GameInstance.IsValid() ? GameInstance->GetEditedWorld() : nullptr;
+		if (!World || !EditorImage.IsValid() || !Switcher.IsValid() || Switcher->GetActiveWidgetIndex() != static_cast<int32>(EScreen::Editor))
+		{
+			return FReply::Unhandled();
+		}
+		FVector2D Anchor;
+		if (!EditorWorldAt(EditorImage->GetTickSpaceGeometry(), Event, Anchor))
+		{
+			return FReply::Unhandled();
+		}
+		const double NewZoom = FMath::Clamp(ViewZoom * (Event.GetWheelDelta() > 0.f ? 1.5 : 1.0 / 1.5), 1.0, 32.0);
+		const MilSim::WorldPreview::FView View = MilSim::WorldPreview::ZoomViewAt(*World, EditorView(*World), Anchor, NewZoom);
+		ViewZoom = NewZoom < 1.01 ? 1.0 : NewZoom;
+		ViewCenter = View.MinCm + View.SizeCm * 0.5;
+		RefreshEditorPreview();
+		return FReply::Handled();
 	}
 	ZoneYaw = FMath::UnwindDegrees(ZoneYaw + (Event.GetWheelDelta() > 0.f ? 15.f : -15.f));
 	EditorInfo = FString::Printf(TEXT("Drehung des naechsten Raums: %.0f Grad"), ZoneYaw);
@@ -715,8 +781,12 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 					return FText::FromString(TEXT("Noch keine Welt - links \"Welt erzeugen\""));
 				}
 				const FVector2D Size = World->SizeMeters();
-				const double MetersPerPixel = Size.X / PreviewSizeX;
+				const double MetersPerPixel = EditorView(*World).SizeCm.X / 100.0 / PreviewSizeX;
 				FString Text = FString::Printf(TEXT("Karte %.1f x %.1f km  |  1 Bildpunkt = %.1f m  |  Norden oben"), Size.X / 1000.0, Size.Y / 1000.0, MetersPerPixel);
+				if (ViewZoom > 1.0)
+				{
+					Text += FString::Printf(TEXT("  |  Zoom %.1fx"), ViewZoom);
+				}
 				if (bEditorMouseValid)
 				{
 					const FVector2D Local = (EditorMouse - World->OriginCm()) / 100.0;
@@ -747,7 +817,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
 				TEXT("Welt erzeugen, dann rechts auf der Karte mit den Werkzeugen veraendern. Wald und Einebnen malen beim "
 					"Ziehen; eine Strasse entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; "
-					"Aufstellungsraeume und Ziele zieht man als Rechteck auf, das Mausrad dreht sie. Ein Depot bringt "
+					"Aufstellungsraeume und Ziele zieht man als Rechteck auf, Umschalt+Mausrad dreht sie. Mausrad vergroessert, die mittlere Maustaste verschiebt die Karte. Ein Depot bringt "
 					"Munition, Kraftstoff und Baumaterial ins Gefecht. Die Aenderungen gelten fuer das naechste Gefecht.")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]
@@ -764,6 +834,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Start); }, 120.f)]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Welt erzeugen"), [this]() { GenerateEditorWorld(); }, 160.f)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Ganze Karte"), [this]() { ResetEditorView(); RefreshEditorPreview(); }, 130.f)]
 			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Pruefen"), [this]()
 			{
 				UMilGameInstance* Instance = GameInstance.Get();
