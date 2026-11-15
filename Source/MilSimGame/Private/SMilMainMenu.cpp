@@ -25,6 +25,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Views/STableRow.h"
 #include "MilForceCatalog.h"
+#include "SMilForceSelect.h"
 #include "MilRealData.h"
 #include "MilSaveGame.h"
 #include "MilOrgTemplate.h"
@@ -100,12 +101,13 @@ void SMilMainMenu::Construct(const FArguments& InArgs)
 				SAssignNew(Switcher, SWidgetSwitcher)
 				+ SWidgetSwitcher::Slot()[BuildStart()]
 				+ SWidgetSwitcher::Slot()[BuildMap()]
-				+ SWidgetSwitcher::Slot()[BuildForces()]
+				+ SWidgetSwitcher::Slot()[BuildForceSelect(0)]
 				+ SWidgetSwitcher::Slot()[BuildBuilder()]
 				+ SWidgetSwitcher::Slot()[BuildOptions()]
 				+ SWidgetSwitcher::Slot()[BuildStrategy()]
 				+ SWidgetSwitcher::Slot()[BuildLoad()]
 				+ SWidgetSwitcher::Slot()[BuildEditor()]
+				+ SWidgetSwitcher::Slot()[BuildForceSelect(1)]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
@@ -118,6 +120,11 @@ void SMilMainMenu::Construct(const FArguments& InArgs)
 
 void SMilMainMenu::Show(EScreen Screen)
 {
+	// EA-M3: Einheitenauswahl liest Katalog und eigene Zusammenstellungen beim Oeffnen neu
+	if ((Screen == EScreen::Forces || Screen == EScreen::ForcesRed) && ForceSelect[Screen == EScreen::Forces ? 0 : 1].IsValid())
+	{
+		ForceSelect[Screen == EScreen::Forces ? 0 : 1]->Refresh();
+	}
 	if (Screen == EScreen::Map && MapBox.IsValid())
 	{
 		// Auswahl neu zeichnen
@@ -1307,6 +1314,26 @@ TSharedRef<SWidget> SMilMainMenu::BuildSide(int32 Side)
 		];
 }
 
+TSharedRef<SWidget> SMilMainMenu::BuildForceSelect(int32 Side)
+{
+	return SAssignNew(ForceSelect[Side], SMilForceSelect)
+		.Setup(&Setup)
+		.Side(Side)
+		.OnBack_Lambda([this, Side]() { Show(Side == 0 ? EScreen::Map : EScreen::Forces); })
+		.OnBuilder_Lambda([this, Side]() { DraftSide = Side; Show(EScreen::Builder); })
+		.OnNext_Lambda([this, Side]()
+		{
+			if (Setup.Sides[Side].Forces.IsEmpty())
+			{
+				SetStatus(Side == 0 ? TEXT("Blau braucht mindestens einen Verband.") : TEXT("Rot braucht mindestens einen Verband."));
+				return;
+			}
+			SetStatus(TEXT(""));
+			Show(Side == 0 ? EScreen::ForcesRed : EScreen::Options);
+		});
+}
+
+// Bisherige Kraefteseite (beide Seiten nebeneinander); seit EA-M3 ersetzt durch SMilForceSelect, nicht mehr eingehaengt
 TSharedRef<SWidget> SMilMainMenu::BuildForces()
 {
 	return SNew(SVerticalBox)
@@ -1561,7 +1588,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildOptions()
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::Forces); }, 120.f)]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("Zurueck"), [this]() { Show(EScreen::ForcesRed); }, 120.f)]
 			+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Weiter: Strategie"), [this]() { Show(EScreen::Strategy); }, 200.f)]
 		];
 }

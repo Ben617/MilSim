@@ -51,7 +51,8 @@ public:
 
 private:
 	FOnBack OnBack;
-	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Strategy, Load, Editor };
+	// Forces = Einheitenauswahl Blau, ForcesRed = Rot (Kapitel EA, EA-M3: zwei Bildschirme nacheinander)
+	enum class EScreen : int32 { Start = 0, Map, Forces, Builder, Options, Strategy, Load, Editor, ForcesRed };
 	void Show(EScreen Screen);
 
 	TSharedRef<SWidget> BuildStart();
@@ -61,6 +62,7 @@ private:
 	TSharedRef<SWidget> BuildGeneratorControls();
 	bool IsGeneratedMapSelected() const;
 	TSharedRef<SWidget> BuildForces();
+	TSharedRef<SWidget> BuildForceSelect(int32 Side);	// EA-M3
 	TSharedRef<SWidget> BuildSide(int32 Side);
 	TSharedRef<SWidget> BuildBuilder();
 	TSharedRef<SWidget> BuildOptions();
@@ -112,6 +114,7 @@ private:
 	TSharedPtr<FMilMenuEntry> Selected[2];
 	TSharedPtr<SListView<TSharedPtr<FMilMenuEntry>>> Lists[2];
 	TSharedPtr<SVerticalBox> ForceBoxes[2];
+	TSharedPtr<class SMilForceSelect> ForceSelect[2];	// EA-M3
 
 	// Baukasten
 	FMilCustomForce Draft;
