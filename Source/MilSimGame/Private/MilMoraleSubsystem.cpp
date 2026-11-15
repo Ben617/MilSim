@@ -68,7 +68,9 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 		FMilUnitMorale& Morale = Store.GetMoraleMutable()[i];
 		// Haltung nach Lage (UT-M4): Die Schwelle, ab der sich ein Soldat hinwirft, haengt an der
 		// Deckungsprioritaet seines Verbandes (UT-M1) - wer Deckung hochhaelt, geht frueher zu Boden.
-		FMilMoraleParams Params = Store.GetStats()[i].Morale;
+		// Grundlast (2026-11-15): die Parameter nur kopieren, wenn das Profil sie aendert (selten)
+		const FMilMoraleParams* ParamsPtr = &Store.GetStats()[i].Morale;
+		FMilMoraleParams Adjusted;
 		// Das Profil kann die Schwellen nur senken, nie unter LowestProfileProne. Wer nicht liegt und darunter
 		// unterdrueckt ist, wird davon nicht beruehrt - die Suche ueber die Gliederung entfaellt dann (das ist
 		// fast jeder Soldat in fast jedem Schritt; vorher kostete sie im Lastfall Mech rund 0,3 ms je Schritt).
@@ -80,11 +82,14 @@ void UMilMoraleSubsystem::SimulateStep(float StepSeconds)
 			? OrganizationSubsystem->GetProfileOfUnit(Store.GetIdentities()[i].Id) : nullptr)
 		{
 			// Dieselbe Schwelle wie fuer die Deckungssuche, aber nie hoeher als der Wert der Einheit
-			Params.ProneSuppression = FMath::Min(Params.ProneSuppression,
+			Adjusted = *ParamsPtr;
+			Adjusted.ProneSuppression = FMath::Min(Adjusted.ProneSuppression,
 				MilSim::Tactical::CoverSuppressionThreshold(Profile->CoverPriority) * 2.f);
-			Params.StandUpSuppression = FMath::Min(Params.StandUpSuppression, Params.ProneSuppression * 0.5f);
+			Adjusted.StandUpSuppression = FMath::Min(Adjusted.StandUpSuppression, Adjusted.ProneSuppression * 0.5f);
+			ParamsPtr = &Adjusted;
 		}
 		const FMilUnitStats& Stats = Store.GetStats()[i];
+		const FMilMoraleParams& Params = *ParamsPtr;
 		const MilSim::Morale::FTickResult Result = MilSim::Morale::Tick(Morale, Params, StepSeconds);
 		FMilUnitPosture& Posture = Store.GetPosturesMutable()[i];
 

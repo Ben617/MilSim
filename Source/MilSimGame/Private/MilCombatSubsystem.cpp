@@ -263,14 +263,20 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 	FocusTargets.Reset();
 	for (int32 i = 0; i < Combat.Num(); ++i)
 	{
-		const int32 TargetIndex = Store.IndexOf(Combat[i].Target);
-		const bool bValid = TargetIndex != INDEX_NONE && MilSim::Health::CanAct(Store.GetHealth()[TargetIndex])
-			&& FVector::Dist(Bases[i], Bases[TargetIndex]) <= Store.GetWeaponStats()[i].MaxRange;
-		if (!bValid)
+		// Grundlast (2026-11-15): Ohne Ziel gibt es nichts zu pruefen - die meisten Soldaten haben in den meisten
+		// Schritten keins, und jede Pruefung kostete zwei bis drei Nachschlagevorgaenge.
+		if (Combat[i].Target.IsValid())
 		{
-			Combat[i].Target = FMilUnitId();
+			const int32 TargetIndex = Store.IndexOf(Combat[i].Target);
+			const bool bValid = TargetIndex != INDEX_NONE && MilSim::Health::CanAct(Store.GetHealth()[TargetIndex])
+				&& FVector::Dist(Bases[i], Bases[TargetIndex]) <= Store.GetWeaponStats()[i].MaxRange;
+			if (!bValid)
+			{
+				Combat[i].Target = FMilUnitId();
+			}
 		}
-		if (Store.IndexOf(Combat[i].OrderedTarget) == INDEX_NONE || !Store.CanAct(Combat[i].OrderedTarget))
+		if (Combat[i].OrderedTarget.IsValid()
+			&& (Store.IndexOf(Combat[i].OrderedTarget) == INDEX_NONE || !Store.CanAct(Combat[i].OrderedTarget)))
 		{
 			Combat[i].OrderedTarget = FMilUnitId();
 		}

@@ -43,6 +43,38 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Grundlast untersucht (2026-11-15)
+
+Frage aus Kapitel KA: Warum ist die Grundlast seit Mitte Oktober in allen Lastfaellen um rund 1 ms gestiegen, auch
+im Leerlauf (Idle 2,48 -> 3,2-4,0 ms)? Vergleich der Berichte `Bench_Idle_5000_20261019` und `_20261115` je Abschnitt:
+
+| Abschnitt (Idle, ms) | 2026-10-19 | 2026-11-15 | Faktor |
+|---|---|---|---|
+| Schritt gesamt | 2,48 | 3,74 | 1,5 |
+| Bewegung (Haltung, Erschoepfung) | 0,11 | 0,32 | 3,0 |
+| Zielpruefung/-suche | 0,17 | 0,39 | 2,3 |
+| Moral | 0,08 | 0,16 | 1,9 |
+| Deckung | 0,04 | 0,08 | 1,9 |
+| Wahrnehmung | 0,22 | 0,36 | 1,7 |
+| Folgen | 0,69 | 0,90 | 1,3 |
+| Abstandhalten (unveraendert) | 0,44 | 0,51 | 1,15 |
+| Raster (unveraendert) | 0,21 | 0,25 | 1,2 |
+
+**Befund:** Es gibt **keinen einzelnen Schuldigen**. Zwei Anteile ueberlagern sich:
+1. **Rechnerzustand** - unveraenderte Abschnitte sind 15-20 % langsamer; derselbe Lastfall schwankt am selben Tag
+   um bis zu 35 % (Fight 6,0 bis 8,3 ms), je nachdem, wie lange der Rechner zuvor unter Last stand.
+2. **Viele kleine Durchlaeufe ueber alle Einheiten**, die mit den Kapiteln seither dazukamen (Erschoepfung UT-M4,
+   Erfahrung, Teildeckung KA-M3, befohlene Ziele, groessere Datensaetze je Soldat und damit mehr Cache-Fehlgriffe).
+
+**Eingespart** (gemessen relativ zum unveraenderten Abschnitt Abstandhalten, je drei Laeufe vorher/nachher, damit der
+Rechnerzustand herausfaellt): Zielpruefung ohne Nachschlagen fuer Soldaten ohne Ziel **-23 %**, Erschoepfung nur fuer
+bewegte oder ermuedete Soldaten **-32 %** im Abschnitt Bewegung, Moralparameter ohne Kopie je Soldat (kein messbarer
+Gewinn). Schritt gesamt: **Idle -9 %, Move -6 %, Fight -4 %** - gleiche Ergebnisse (Tests gruen).
+
+**Offen:** Der Rest verteilt sich (Wahrnehmung, Folgen, Vorbereitung der Trefferdaten). Weiterer Gewinn braucht ein
+Messwerkzeug mit Stichproben statt Abschnittszeiten; Vergleiche nur noch relativ zu einem unveraenderten Abschnitt
+oder in abwechselnden Laeufen fuehren.
+
 ## Kapitel AN Soldaten-Animation (AN-M6, 2026-11-14)
 
 `MilSimPerf.Graphics.Fight_5000_Near_P1` über `Scripts/run_gfx.sh`, direkt nacheinander; ohne Animation mit

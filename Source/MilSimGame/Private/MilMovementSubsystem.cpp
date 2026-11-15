@@ -68,6 +68,11 @@ void UMilMovementSubsystem::SimulateStep(float StepSeconds)
 		{
 			continue;
 		}
+		// Grundlast (2026-11-15): Wer steht und ausgeruht ist, bleibt es - Erholung von 0 ergibt 0, die Bremse ist 1
+		if (FatigueView[i].Value <= 0.f && Movements[i].Velocity.IsZero())
+		{
+			continue;
+		}
 		const float Fast = FMath::Max(Stats[i].FastMoveSpeed, 1.f);
 		const float SpeedFraction = FMath::Clamp(Movements[i].Velocity.Size2D() / Fast, 0.f, 1.5f);
 		const FGameplayTag Posture = Store.GetPostures()[i].Current;
