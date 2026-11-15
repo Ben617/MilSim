@@ -8,6 +8,9 @@
 #include "MilSimSettings.h"
 #include "MilStructure.h"
 #include "MilTestHelpers.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilSimulationSubsystem.h"
+#include "MilUnitSubsystem.h"
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilWorldSubsystem.h"
@@ -260,6 +263,133 @@ bool FMilPreparedPositionsBattleTest::RunTest(const FString& Parameters)
 			TestEqual(FString::Printf(TEXT("Seite %d: Draht nur bei stark"), Side), Wires > 0, Counts.bObstacle);
 			TestEqual(FString::Printf(TEXT("Seite %d: alles im eigenen Raum"), Side), Outside, 0);
 			TestEqual(FString::Printf(TEXT("Seite %d: alles fertig"), Side), Unfinished, 0);
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// KE-M6: Befestigen in der Aufstellungsphase. Blau hat 150 Bau-Punkte, Rot (KI, Verteidigen) 400.
+// - Blau setzt einen Kampfstand dort, wo sein Trupp steht: Budget sinkt um die Kosten, ausserhalb des Raums und ueber
+//   dem Budget wird abgelehnt.
+// - Mit "Gefecht beginnen" baut Rot selbst (Stufe nach Budget) und besetzt; der blaue Trupp besetzt seinen Kampfstand.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPlacementFortifyTest, "MilSim.Game.Integration.PlacementFortify",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPlacementFortifyTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	struct FState { int32 FightIndex = INDEX_NONE; TArray<FMilUnitId> Squad; };
+	const TSharedRef<FState> State = MakeShared<FState>();
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = W ? W->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilOrganizationSubsystem* Orgs = W ? W->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+		UMilUnitSubsystem* Units = W ? W->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!Scenario || !Engineering || !Orgs || !Units || !Instance)
+		{
+			return false;
+		}
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(Settings->GeneratedMapInfo.ToString());
+		Setup.bGenerateWorld = true;
+		Setup.World.Seed = 558;
+		Setup.World.SizeMetersX = 1500.f;
+		Setup.World.SizeMetersY = 1500.f;
+		Setup.World.SettlementsPerSqKm = 0.f;
+		Setup.Options.bPlacementPhase = true;
+		Setup.Sides[0].FortificationPoints = 150;
+		Setup.Sides[1].FortificationPoints = 400;
+		Setup.Sides[1].AIOrder = EMilScenarioAIOrder::Defend;
+		FMilScenarioForce Force;
+		Force.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad");
+		Force.bMounted = false;
+		Setup.Sides[0].Forces = { Force };
+		Setup.Sides[1].Forces = { Force, Force };
+		Instance->SetEditedWorld(nullptr);
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error))
+			|| !TestTrue(TEXT("Aufstellungsphase"), Scenario->IsPlacementPhase()))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Budget Blau"), Scenario->GetFortBudget(0), 150.f);
+		const UMilStructureDefinition* FightPos = LoadObject<UMilStructureDefinition>(nullptr, TEXT("/Game/MilSim/Data/Structures/DA_Structure_FightPosRifleOpen.DA_Structure_FightPosRifleOpen"));
+		const UMilStructureDefinition* Trench = Settings->PreparedTrench.LoadSynchronous();
+		if (!TestTrue(TEXT("Definitionen"), FightPos && Trench) || !TestTrue(TEXT("blauer Trupp"), !Scenario->GetSideOrgs(0).IsEmpty()))
+		{
+			return true;
+		}
+		Orgs->GetModel().CollectUnitsRecursive(Scenario->GetSideOrgs(0)[0], State->Squad);
+		FVector Centroid;
+		Units->GetStore().ComputeCentroid(State->Squad, Centroid);
+		const FMilDeploymentZone* Zone = Scenario->FindZone(0);
+		const FMilDeploymentZone* RedZone = Scenario->FindZone(1);
+		FString Reason;
+		float Cost = 0.f;
+		// ausserhalb des eigenen Raums: abgelehnt, Budget unveraendert
+		TestFalse(TEXT("im gegnerischen Raum abgelehnt"), Scenario->PlaceFortification(0, *FightPos, { FVector(RedZone->Center, 0.f) }, 0.f, &Reason));
+		TestEqual(TEXT("Budget unveraendert"), Scenario->GetFortBudget(0), 150.f);
+		// zu teuer: Graben ueber die ganze Raumbreite
+		const FVector2D Across = FVector2D(0.0, 1.0).GetRotated(Zone->FacingYaw);
+		const TArray<FVector> Long = { FVector(Zone->Center - Across * (Zone->HalfExtent.Y * 0.95), 0.f), FVector(Zone->Center + Across * (Zone->HalfExtent.Y * 0.95), 0.f) };
+		const bool bLong = Scenario->PlaceFortification(0, *Trench, Long, 0.f, &Reason, &Cost);
+		AddInfo(FString::Printf(TEXT("KE-M6: Graben ueber %.0f m kostet %.0f Bau-Punkte (%s)"), Zone->HalfExtent.Y * 1.9 / 100.0, Cost, bLong ? TEXT("gesetzt") : *Reason));
+		TestTrue(TEXT("Graben kostet nach Laenge"), Cost > UMilScenarioSubsystem::FortCost(*Trench));
+		if (Cost > 150.f)
+		{
+			TestFalse(TEXT("zu teurer Graben abgelehnt"), bLong);
+		}
+		const float Before = Scenario->GetFortBudget(0);
+		// Kampfstand dort, wo der Trupp steht
+		const bool bPlaced = Scenario->PlaceFortification(0, *FightPos, { Centroid }, Zone->FacingYaw, &Reason, &Cost);
+		if (!TestTrue(FString::Printf(TEXT("Kampfstand am Trupp gesetzt (%s)"), *Reason), bPlaced))
+		{
+			return true;
+		}
+		TestEqual(TEXT("Budget um die Kosten gesunken"), Scenario->GetFortBudget(0), Before - Cost, 0.01f);
+		TestEqual(TEXT("Kosten = Bauarbeit in Soldatenminuten"), Cost, UMilScenarioSubsystem::FortCost(*FightPos));
+		for (int32 s = Engineering->GetStructures().Num() - 1; s >= 0; --s)
+		{
+			if (Engineering->GetStructures()[s].Definition == FightPos)
+			{
+				State->FightIndex = s;
+				break;
+			}
+		}
+		const int32 RedBefore = Engineering->GetStructures().Num();
+		Scenario->EndPlacementPhase();
+		int32 Red = 0;
+		const FGameplayTag RedFaction = Setup.Sides[1].Faction;
+		for (int32 s = RedBefore; s < Engineering->GetStructures().Num(); ++s)
+		{
+			Red += Engineering->GetStructures()[s].Faction == RedFaction ? 1 : 0;
+		}
+		AddInfo(FString::Printf(TEXT("KE-M6: Rot baut beim Start %d Bauwerke, Rest %.0f Bau-Punkte"), Red, Scenario->GetFortBudget(1)));
+		TestTrue(TEXT("Rot baut selbst"), Red > 0 && Scenario->GetFortBudget(1) < 400.f);
+		W->GetSubsystem<UMilSimulationSubsystem>()->RunStepsImmediately(400);	// 20 s: hinlaufen und besetzen
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, State]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilEngineeringSubsystem* Engineering = W ? W->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		if (Engineering && State->FightIndex != INDEX_NONE)
+		{
+			const int32 Occupants = Engineering->CountOccupants(State->FightIndex, false);
+			AddInfo(FString::Printf(TEXT("KE-M6: %d Soldaten im Kampfstand"), Occupants));
+			TestTrue(TEXT("der Trupp besetzt seinen Kampfstand"), Occupants > 0);
 		}
 		return true;
 	}));

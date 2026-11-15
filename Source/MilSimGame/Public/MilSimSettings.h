@@ -106,6 +106,9 @@ public:
 	TSoftObjectPtr<class UMilStructureDefinition> PreparedFightPosition = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_FightPosRifleWood.DA_Structure_FightPosRifleWood")));
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> PreparedDugout = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_Dugout.DA_Structure_Dugout")));
+	// KE-M6: Bau-Punkte (Soldatenminuten) je Punkt der Kraefteauswahl
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering", meta = (ClampMin = "0.1"))
+	float FortificationPointsPerForcePoint = 10.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TSoftObjectPtr<class UMilStructureDefinition> PreparedObstacle = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_Wire.DA_Structure_Wire")));
 

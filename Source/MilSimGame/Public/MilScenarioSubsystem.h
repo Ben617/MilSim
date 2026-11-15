@@ -33,6 +33,21 @@ public:
 	bool IsPlacementPhase() const { return bPlacementPhase; }
 	// Verband des Spielers im eigenen Raum versetzen (Ort und Blickrichtung); false = nicht sein Verband bzw. ausserhalb des Raums
 	bool MoveForce(FMilOrgId Org, const FVector& Location, float Yaw, FString* OutReason = nullptr);
+	// Kapitel KE (KE-M6): Befestigen in der Aufstellungsphase. Kosten in Bau-Punkten (eine Soldatenminute Bauarbeit je
+	// Punkt, mindestens 1); eine Linie kostet die Summe ihrer Abschnitte. Gesetzt wird nur im eigenen Aufstellungsraum
+	// und nur, solange das Budget reicht; fertig ohne Bauzeit. bOutsidePhase: auch ohne Aufstellungsphase (KI, Start
+	// ohne Phase). Liefert false mit Grund; OutCost = Kosten (auch bei zu knappem Budget).
+	static float FortCost(const class UMilStructureDefinition& Definition);
+	float FortCost(const class UMilStructureDefinition& Definition, TConstArrayView<FVector> Points) const;
+	bool PlaceFortification(int32 Side, const class UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, float Yaw,
+		FString* OutReason = nullptr, float* OutCost = nullptr, bool bOutsidePhase = false);
+	float GetFortBudget(int32 Side) const { return FortBudget[FMath::Clamp(Side, 0, 1)]; }
+	// KI-Seite (bzw. Seite ohne Aufstellungsphase): Budget nach dem Muster der vorbereiteten Stellungen ausgeben (die
+	// groesste bezahlbare Stufe); liefert die gesetzten Anlagen
+	int32 AutoFortify(int32 Side);
+	// Besetzen beim Start: Soldaten zu Fuss, die auf bzw. an einer eigenen (oder neutralen) Stellung stehen, besetzen sie;
+	// ein verteidigender KI-Verband geht in die naechste freie Stellung seiner Seite. Liefert die erteilten Befehle.
+	int32 OccupyFortifications();
 	// Oberster Verband der Aufstellung, zu dem die Einheit gehoert (INDEX_NONE-Ersatz: ungueltige Id)
 	FMilOrgId FindForceOf(FMilUnitId Unit, int32* OutSide = nullptr) const;
 	// Verband der Aufstellung zu einem Fahrzeug (Auswahl kann nur aus Fahrzeugen bestehen)
@@ -81,6 +96,7 @@ private:
 	void ApplyOptions(const FMilScenarioOptions& Options);
 	// KE-M5: vorbereitete Stellungen je Seite (Setup.Sides[].PreparedPositions) fertig setzen
 	void BuildPreparedPositions();
+	float FortBudget[2] = { 0.f, 0.f };
 	void IssueAIOrders(const UMilMapInfo& Map);
 };
 

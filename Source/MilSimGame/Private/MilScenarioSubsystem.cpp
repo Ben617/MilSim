@@ -1,5 +1,6 @@
 #include "MilScenarioSubsystem.h"
 #include "MilPreparedPositions.h"
+#include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldSubsystem.h"
@@ -102,6 +103,10 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	}
 	ApplyOptions(Setup.Options);
 	BuildPreparedPositions();
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		FortBudget[Side] = static_cast<float>(FMath::Max(0, Setup.Sides[Side].FortificationPoints));
+	}
 	int32 Spawned = 0;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -262,6 +267,13 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 	{
 		BeginPlacementPhase();
 	}
+	else
+	{
+		// KE-M6: ohne Aufstellungsphase bauen beide Seiten ihr Budget selbst aus und besetzen
+		AutoFortify(0);
+		AutoFortify(1);
+		OccupyFortifications();
+	}
 	return true;
 }
 
@@ -347,6 +359,14 @@ void UMilScenarioSubsystem::EndPlacementPhase()
 	{
 		Simulation->SetTimeScale(1.f);
 	}
+	// KE-M6: Die KI-Seite baut erst jetzt (der Spieler sieht ihre Stellungen nicht beim Aufstellen); eine vom Spieler
+	// gefuehrte Seite mit KI-Auftrag ebenso. Danach besetzen alle ihre Stellungen.
+	AutoFortify(1);
+	if (Setup.Sides[0].AIOrder != EMilScenarioAIOrder::None)
+	{
+		AutoFortify(0);
+	}
+	OccupyFortifications();
 	UE_LOG(LogMilSim, Log, TEXT("Aufstellungsphase beendet, Gefecht beginnt"));
 }
 
@@ -680,4 +700,260 @@ void UMilScenarioSubsystem::BuildPreparedPositions()
 	const int32 Placed = WorldSubsystem->PlaceFortifications(Fortifications, {}, Rear[0], Rear[1], (Rear[0] + Rear[1]) * 0.5);
 	UE_LOG(LogMilSim, Log, TEXT("Szenario: vorbereitete Stellungen Blau %d, Rot %d - %d Bauwerke"),
 		static_cast<int32>(Setup.Sides[0].PreparedPositions), static_cast<int32>(Setup.Sides[1].PreparedPositions), Placed);
+}
+
+// ---------------------------------------------------------------- KE-M6: Befestigen in der Aufstellungsphase
+
+float UMilScenarioSubsystem::FortCost(const UMilStructureDefinition& Definition)
+{
+	return FMath::Max(1.f, FMath::RoundToFloat(Definition.BuildWork / 60.f));
+}
+
+float UMilScenarioSubsystem::FortCost(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points) const
+{
+	if (Points.Num() < 2)
+	{
+		return FortCost(Definition);
+	}
+	const UMilEngineeringSubsystem* Engineering = GetWorld() ? GetWorld()->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	if (!Engineering)
+	{
+		return FortCost(Definition);
+	}
+	TArray<FMilLineSegment> Segments;
+	Engineering->PlanStructureLine(Definition, Points, Points[0], false, Segments);
+	float Cost = 0.f;
+	for (const FMilLineSegment& Segment : Segments)
+	{
+		Cost += FortCost(Segment.Definition ? *Segment.Definition : Definition);
+	}
+	return Cost;
+}
+
+bool UMilScenarioSubsystem::PlaceFortification(int32 Side, const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, float Yaw,
+	FString* OutReason, float* OutCost, bool bOutsidePhase)
+{
+	auto Fail = [OutReason](const FString& Reason) { if (OutReason) { *OutReason = Reason; } return false; };
+	if (Side != 0 && Side != 1)
+	{
+		return Fail(TEXT("keine Seite"));
+	}
+	if (!bPlacementPhase && !bOutsidePhase)
+	{
+		return Fail(TEXT("keine Aufstellungsphase"));
+	}
+	if (Points.IsEmpty() || Definition.bTunnel)
+	{
+		return Fail(TEXT("diese Befestigung laesst sich hier nicht setzen"));
+	}
+	const bool bLine = UMilEngineeringSubsystem::IsLineStructure(Definition);
+	if (bLine && Points.Num() < 2)
+	{
+		return Fail(TEXT("eine Linie braucht Anfang und Ende"));
+	}
+	const FMilDeploymentZone* Zone = FindZone(Side);
+	if (!Zone)
+	{
+		return Fail(TEXT("kein Aufstellungsraum"));
+	}
+	const FTransform Frame(FRotator(0.f, Zone->FacingYaw, 0.f), FVector(Zone->Center.X, Zone->Center.Y, 0.f));
+	for (const FVector& Point : Points)
+	{
+		const FVector Local = Frame.InverseTransformPosition(Point);
+		if (FMath::Abs(Local.X) > Zone->HalfExtent.X || FMath::Abs(Local.Y) > Zone->HalfExtent.Y)
+		{
+			return Fail(TEXT("nur im eigenen Aufstellungsraum"));
+		}
+	}
+	const float Cost = FortCost(Definition, Points);
+	if (OutCost)
+	{
+		*OutCost = Cost;
+	}
+	if (Cost > FortBudget[Side] + KINDA_SMALL_NUMBER)
+	{
+		return Fail(FString::Printf(TEXT("zu wenig Bau-Punkte (%.0f noetig, %.0f uebrig)"), Cost, FortBudget[Side]));
+	}
+	UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+	if (!WorldSubsystem)
+	{
+		return Fail(TEXT("kein Weltsystem"));
+	}
+	FMilWorldFortification Entry;
+	Entry.Definition = const_cast<UMilStructureDefinition*>(&Definition);
+	Entry.Yaw = Yaw;
+	Entry.Side = Side;
+	for (const FVector& Point : Points)
+	{
+		Entry.Points.Add(FVector2D(Point));
+	}
+	if (!bLine)
+	{
+		Entry.Points.SetNum(1);
+	}
+	const int32 Placed = WorldSubsystem->PlaceFortifications({ Entry }, {}, Zone->Center, Zone->Center, Zone->Center);
+	if (Placed <= 0)
+	{
+		return Fail(TEXT("Bauplatz ungueltig"));
+	}
+	FortBudget[Side] -= Cost;
+	UE_LOG(LogMilSim, Log, TEXT("Aufstellung: Seite %d setzt %s fuer %.0f Bau-Punkte (%d Bauwerke, Rest %.0f)"), Side,
+		*Definition.DisplayName.ToString(), Cost, Placed, FortBudget[Side]);
+	return true;
+}
+
+int32 UMilScenarioSubsystem::AutoFortify(int32 Side)
+{
+	if ((Side != 0 && Side != 1) || FortBudget[Side] < 1.f)
+	{
+		return 0;
+	}
+	const FMilDeploymentZone* Zone = FindZone(Side);
+	if (!Zone)
+	{
+		return 0;
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	MilSim::Prepared::FKit Kit;
+	Kit.Trench = Settings->PreparedTrench.LoadSynchronous();
+	Kit.FightPosition = Settings->PreparedFightPosition.LoadSynchronous();
+	Kit.Dugout = Settings->PreparedDugout.LoadSynchronous();
+	Kit.Obstacle = Settings->PreparedObstacle.LoadSynchronous();
+	const UMilWorldSubsystem* WorldSubsystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>();
+	// Groesste Stufe, deren Anlage das Budget bezahlt; die vorbereiteten Stellungen (KE-M5) liegen an derselben Stelle,
+	// darum ein anderer Startwert (die Anlage rueckt etwas zur Seite)
+	for (int32 Level = 3; Level >= 1; --Level)
+	{
+		TArray<FMilWorldFortification> Plan;
+		MilSim::Prepared::Generate(Zone->Center, Zone->HalfExtent, Zone->FacingYaw, Level, Setup.World.Seed + 1000, Side, Kit, Plan);
+		float Total = 0.f;
+		TArray<TArray<FVector>> Points;
+		for (const FMilWorldFortification& Entry : Plan)
+		{
+			TArray<FVector>& Ground = Points.AddDefaulted_GetRef();
+			for (const FVector2D& Point : Entry.Points)
+			{
+				Ground.Add(WorldSubsystem ? WorldSubsystem->GroundAt(Point) : FVector(Point, 0.f));
+			}
+			Total += FortCost(*Entry.Definition.Get(), Ground);
+		}
+		if (Plan.IsEmpty() || Total > FortBudget[Side])
+		{
+			continue;
+		}
+		int32 Placed = 0;
+		for (int32 k = 0; k < Plan.Num(); ++k)
+		{
+			Placed += PlaceFortification(Side, *Plan[k].Definition.Get(), Points[k], Plan[k].Yaw, nullptr, nullptr, true) ? 1 : 0;
+		}
+		UE_LOG(LogMilSim, Log, TEXT("Aufstellung: Seite %d baut selbst Stufe %d (%d Anlagen, Rest %.0f Bau-Punkte)"), Side, Level, Placed, FortBudget[Side]);
+		return Placed;
+	}
+	return 0;
+}
+
+int32 UMilScenarioSubsystem::OccupyFortifications()
+{
+	UWorld* World = GetWorld();
+	UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
+	UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+	const UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+	const UMilUnitSubsystem* UnitSubsystem = World->GetSubsystem<UMilUnitSubsystem>();
+	if (!Engineering || !Commands || !Orgs || !UnitSubsystem)
+	{
+		return 0;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const TConstArrayView<FMilStructureState> Structures = Engineering->GetStructures();
+	auto Usable = [&Structures](int32 s, const FGameplayTag& Faction)
+	{
+		return Structures.IsValidIndex(s) && Structures[s].Definition && Structures[s].BuildProgress >= 1.f && !Structures[s].bDestroyed
+			&& (!Structures[s].Faction.IsValid() || Structures[s].Faction == Faction);
+	};
+	int32 Orders = 0;
+	auto Submit = [&](const FGameplayTag& Faction, const TArray<FMilUnitId>& Units, const FVector& Target)
+	{
+		FMilCommandRequest Request;
+		Request.IssuerFaction = Faction;
+		Request.CommandType = MilSimTags::Command_Occupy;
+		Request.bImmediate = true;	// Aufstellung: kein Befehlsverzug
+		Request.Units = Units;
+		Request.TargetLocation = Target;
+		Orders += Commands->SubmitRequest(Request).IsAccepted() ? 1 : 0;
+	};
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FGameplayTag Faction = Setup.Sides[Side].Faction;
+		TSet<int32> Taken;
+		// 1) Wer schon an einer Stellung steht (bis 6 m daneben), besetzt sie; gruppiert je Bauwerk
+		TMap<int32, TArray<FMilUnitId>> Groups;
+		TArray<FMilOrgId> Waiting;
+		for (const FMilOrgId Org : SideOrgs[Side])
+		{
+			TArray<FMilUnitId> Units;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+			bool bAny = false;
+			for (const FMilUnitId Unit : Units)
+			{
+				const FMilUnitTransform* Transform = Store.FindTransform(Unit);
+				const int32 s = Transform ? Engineering->FindOccupiableAt(Transform->Location, 600.f) : INDEX_NONE;
+				if (Usable(s, Faction))
+				{
+					Groups.FindOrAdd(s).Add(Unit);
+					bAny = true;
+				}
+			}
+			if (!bAny)
+			{
+				Waiting.Add(Org);
+			}
+		}
+		for (const TPair<int32, TArray<FMilUnitId>>& Group : Groups)
+		{
+			FVector Centroid;
+			Store.ComputeCentroid(Group.Value, Centroid);
+			Submit(Faction, Group.Value, Engineering->IsTrenchLinePiece(Group.Key) ? Centroid : Structures[Group.Key].Location);
+			Taken.Add(Group.Key);
+		}
+		// 2) KI-Seite ohne Angriffsauftrag: die uebrigen Verbaende gehen in die naechste freie Stellung (Bunker,
+		// Kampfstand, Unterstand bzw. Grabenstueck) - dafuer sind vorbereitete Stellungen da
+		const bool bAISide = Side == 1 || Setup.Sides[Side].AIOrder != EMilScenarioAIOrder::None;
+		if (!bAISide || Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::Attack)
+		{
+			continue;
+		}
+		for (const FMilOrgId Org : Waiting)
+		{
+			TArray<FMilUnitId> Units;
+			Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+			FVector Centroid;
+			if (Units.IsEmpty() || !Store.ComputeCentroid(Units, Centroid))
+			{
+				continue;
+			}
+			int32 Best = INDEX_NONE;
+			double BestDistance = 30000.0;	// hoechstens 300 m entfernt
+			for (int32 s = 0; s < Structures.Num(); ++s)
+			{
+				if (Taken.Contains(s) || !Usable(s, Faction) || !Structures[s].Faction.IsValid()
+					|| !(UMilEngineeringSubsystem::IsOccupiable(*Structures[s].Definition) || Engineering->IsTrenchLinePiece(s)))
+				{
+					continue;
+				}
+				const double Distance = FVector::Dist2D(Structures[s].Location, Centroid);
+				if (Distance < BestDistance)
+				{
+					BestDistance = Distance;
+					Best = s;
+				}
+			}
+			if (Best != INDEX_NONE)
+			{
+				Submit(Faction, Units, Structures[Best].Location);
+				Taken.Add(Best);
+			}
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Aufstellung: %d Befehle Stellung besetzen"), Orders);
+	return Orders;
 }

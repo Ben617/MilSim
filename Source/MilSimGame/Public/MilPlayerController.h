@@ -89,6 +89,11 @@ public:
 	// Aufstellungsphase beenden (Knopf in der Leiste bzw. Eingabetaste)
 	void EndPlacementPhase();
 	void HandlePlacementClick(const FVector& Location);
+	// KE-M6: Befestigen in der Aufstellungsphase. Gewaehlte Art (nullptr = Verbaende versetzen); Einzelbauwerk mit
+	// einem Rechtsklick (Front zum Feind), Linie mit zwei Rechtsklicks (Anfang, Ende)
+	void ArmPlacementFort(const class UMilStructureDefinition* Definition);
+	const class UMilStructureDefinition* GetPlacementFort() const { return PlacementFort.Get(); }
+	bool HasPlacementFortStart() const { return !PlacementFortPoints.IsEmpty(); }
 	void ShowPauseMenu(bool bResult);
 	void HidePauseMenu();
 	bool IsPauseMenuOpen() const { return PauseRoot.IsValid(); }
@@ -366,6 +371,8 @@ private:
 	int32 ArmedAirMission = INDEX_NONE;
 	TSharedPtr<SWidget> PauseRoot;		// Pausemenue bzw. Ergebnis (F1-M2/M5)
 	TSharedPtr<SWidget> PlacementRoot;	// Leiste der Aufstellungsphase (F1-M6)
+	TWeakObjectPtr<const class UMilStructureDefinition> PlacementFort;	// KE-M6
+	TArray<FVector> PlacementFortPoints;
 	bool bResultShown = false;
 	FString CommandFeedback;
 	FString ContextPreview;

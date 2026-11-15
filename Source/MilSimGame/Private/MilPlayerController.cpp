@@ -2683,6 +2683,8 @@ void AMilPlayerController::EndPlacementPhase()
 	if (UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
 		Scenario && Scenario->IsPlacementPhase())
 	{
+		PlacementFort.Reset();
+		PlacementFortPoints.Reset();
 		Scenario->EndPlacementPhase();
 		UpdatePlacementBar();
 		SetCommandFeedback(TEXT("Aufstellung beendet - das Gefecht laeuft"));
@@ -2710,9 +2712,51 @@ void AMilPlayerController::UpdatePlacementBar()
 	}
 }
 
+void AMilPlayerController::ArmPlacementFort(const UMilStructureDefinition* Definition)
+{
+	PlacementFort = Definition;
+	PlacementFortPoints.Reset();
+	SetCommandFeedback(!Definition ? FString(TEXT("Aufstellung: Verbaende versetzen"))
+		: UMilEngineeringSubsystem::IsLineStructure(*Definition)
+		? FString::Printf(TEXT("Befestigen: %s - rechte Maustaste setzt Anfang, dann Ende"), *Definition->DisplayName.ToString())
+		: FString::Printf(TEXT("Befestigen: %s - rechte Maustaste setzt es (Front zum Feind, Umschalt: zum Mauszeiger)"), *Definition->DisplayName.ToString()));
+}
+
 void AMilPlayerController::HandlePlacementClick(const FVector& Location)
 {
 	UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>();
+	// KE-M6: Befestigen statt versetzen, solange eine Art gewaehlt ist
+	if (const UMilStructureDefinition* Fort = PlacementFort.Get(); Fort && Scenario)
+	{
+		const FMilDeploymentZone* OwnZone = Scenario->FindZone(0);
+		const bool bLine = UMilEngineeringSubsystem::IsLineStructure(*Fort);
+		if (bLine && PlacementFortPoints.IsEmpty())
+		{
+			PlacementFortPoints.Add(Location);
+			SetCommandFeedback(FString::Printf(TEXT("Befestigen: %s - Anfang gesetzt, rechte Maustaste setzt das Ende"), *Fort->DisplayName.ToString()));
+			return;
+		}
+		TArray<FVector> Points(PlacementFortPoints);
+		Points.Add(Location);
+		float Yaw = OwnZone ? OwnZone->FacingYaw : 0.f;
+		if (!bLine && (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)) && OwnZone)
+		{
+			const FVector2D Delta = FVector2D(Location) - OwnZone->Center;
+			Yaw = Delta.IsNearlyZero() ? Yaw : static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X)));
+		}
+		FString Reason;
+		float Cost = 0.f;
+		PlacementFortPoints.Reset();
+		if (Scenario->PlaceFortification(0, *Fort, Points, Yaw, &Reason, &Cost))
+		{
+			SetCommandFeedback(FString::Printf(TEXT("Befestigen: %s gesetzt (%.0f Bau-Punkte, %.0f uebrig)"), *Fort->DisplayName.ToString(), Cost, Scenario->GetFortBudget(0)));
+		}
+		else
+		{
+			SetCommandFeedback(FString::Printf(TEXT("Befestigen: %s"), *Reason));
+		}
+		return;
+	}
 	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
 	const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
 	if (!Scenario || !Orgs || !Units || SelectionComponent->IsSelectionEmpty())

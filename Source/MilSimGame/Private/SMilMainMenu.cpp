@@ -1137,6 +1137,8 @@ float SMilMainMenu::SidePoints(int32 Side) const
 			}
 		}
 	}
+	// KE-M6: Bau-Punkte fuer Befestigungen werden aus den Punkten der Seite gekauft
+	Points += Setup.Sides[Side].FortificationPoints / FMath::Max(0.1f, GetDefault<UMilSimSettings>()->FortificationPointsPerForcePoint);
 	return Points;
 }
 
@@ -1264,6 +1266,28 @@ TSharedRef<SWidget> SMilMainMenu::BuildSide(int32 Side)
 			SNew(STextBlock).ColorAndOpacity(TitleColor).Text_Lambda([this, Side]() { return FText::FromString(FString::Printf(TEXT("Aufstellung (%.0f Punkte)"), SidePoints(Side))); })
 		]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).MaxDesiredHeight(180.f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(ForceBoxes[Side], SVerticalBox)]]]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+		[
+			// KE-M6 (vorlaeufig bis EA-M3a): Bau-Punkte fuer Befestigungen in der Aufstellungsphase
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+			[
+				SNew(STextBlock).ColorAndOpacity(TextColor).Text_Lambda([this, Side]()
+				{
+					const float PerPoint = FMath::Max(0.1f, GetDefault<UMilSimSettings>()->FortificationPointsPerForcePoint);
+					return FText::FromString(FString::Printf(TEXT("Bau-Punkte Befestigen (%.0f Punkte):"), Setup.Sides[Side].FortificationPoints / PerPoint));
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).MinDesiredWidth(110.f)
+				[
+					SNew(SSpinBox<int32>).MinValue(0).MaxValue(5000).MinSliderValue(0).MaxSliderValue(2000).Delta(10)
+					.Value_Lambda([this, Side]() { return Setup.Sides[Side].FortificationPoints; })
+					.OnValueChanged_Lambda([this, Side](int32 V) { Setup.Sides[Side].FortificationPoints = FMath::Max(0, V); })
+				]
+			]
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
 		[
 			SNew(SButton)

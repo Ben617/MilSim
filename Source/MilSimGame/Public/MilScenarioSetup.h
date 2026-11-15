@@ -162,6 +162,13 @@ struct MILSIMGAME_API FMilScenarioSide
 	// KE-M5: vorbereitete Stellungen beim Aufbau, fertig gebaut
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	EMilPreparedPositions PreparedPositions = EMilPreparedPositions::None;
+
+	// KE-M6: Bau-Punkte fuer Befestigungen in der Aufstellungsphase (1 Punkt = eine Soldatenminute Bauarbeit,
+	// UMilScenarioSubsystem::FortCost); in der Kraefteauswahl aus den Punkten der Seite gekauft
+	// (UMilSimSettings::FortificationPointsPerForcePoint). Die KI-Seite baut damit nach dem Muster der vorbereiteten
+	// Stellungen.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (ClampMin = "0"))
+	int32 FortificationPoints = 0;
 };
 
 USTRUCT(BlueprintType)

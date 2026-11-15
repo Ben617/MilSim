@@ -18,4 +18,6 @@ public:
 
 private:
 	TWeakObjectPtr<AMilPlayerController> PlayerController;
+	// KE-M6: Arten fuer "Befestigen" (Bauwerksarten der Einstellungen ohne Tunnel)
+	TArray<TWeakObjectPtr<const class UMilStructureDefinition>> FortTypes;
 };
