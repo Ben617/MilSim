@@ -5,7 +5,7 @@
 #include "MilSimSettings.h"
 #include "UObject/Package.h"
 
-using namespace MilSim::ForceSelect;
+namespace FS = MilSim::ForceSelect;
 
 void FMilForceSelectModel::Rebuild(const FGameplayTag& Faction)
 {
@@ -25,7 +25,7 @@ void FMilForceSelectModel::Rebuild(const FGameplayTag& Faction)
 		Item.Entry.Nation = bReal ? Template->Real.Nation : FGameplayTag();
 		Item.Entry.Branch = Template->Branch;
 		Item.Entry.Echelon = Template->Echelon;
-		Item.Entry.Service = ServiceOf(*Template);
+		Item.Entry.Service = FS::ServiceOf(*Template);
 		Item.Strength = MilSim::Scenario::ComputeStrength(*Template);
 		Item.Search = (Template->ShortName + TEXT(" ") + Item.Entry.Label + TEXT(" ") + Template->Branch.ToString()).ToLower();
 	};
@@ -60,7 +60,7 @@ void FMilForceSelectModel::Rebuild(const FGameplayTag& Faction)
 		Item.Entry.Label = TEXT("[Eigen] ") + Custom.Name;
 		Item.Entry.Branch = Custom.Branch;
 		Item.Entry.Echelon = Custom.Echelon;
-		Item.Entry.Service = ServiceOf(*Built);
+		Item.Entry.Service = FS::ServiceOf(*Built);
 		Item.Entry.bCustom = true;
 		Item.Strength = MilSim::Scenario::ComputeStrength(*Built);
 		Item.Search = (Custom.ShortName + TEXT(" ") + Custom.Name + TEXT(" eigen")).ToLower();
@@ -101,19 +101,19 @@ void FMilForceSelectModel::SetNation(const FGameplayTag& InNation)
 void FMilForceSelectModel::SetService(const FGameplayTag& InService)
 {
 	Service = InService;
-	TArray<const FBranchRow*> Rows;
+	TArray<const FS::FBranchRow*> Rows;
 	GetBranches(Rows);
-	const bool bKeep = Rows.ContainsByPredicate([this](const FBranchRow* Row) { return Row->Branch == Branch; });
+	const bool bKeep = Rows.ContainsByPredicate([this](const FS::FBranchRow* Row) { return Row->Branch == Branch; });
 	SetBranch(bKeep ? Branch : Rows.IsEmpty() ? FGameplayTag() : Rows[0]->Branch);
 }
 
 void FMilForceSelectModel::SetBranch(const FGameplayTag& InBranch)
 {
 	Branch = InBranch;
-	TArray<FEchelonChoice> Choices;
+	TArray<FS::FEchelonChoice> Choices;
 	GetEchelons(Choices);
-	const FEchelonChoice* Keep = Choices.FindByPredicate([this](const FEchelonChoice& C) { return C.Echelon == Echelon && C.State == EEchelonState::Available; });
-	const FEchelonChoice* First = Choices.FindByPredicate([](const FEchelonChoice& C) { return C.State == EEchelonState::Available; });
+	const FS::FEchelonChoice* Keep = Choices.FindByPredicate([this](const FS::FEchelonChoice& C) { return C.Echelon == Echelon && C.State == FS::EEchelonState::Available; });
+	const FS::FEchelonChoice* First = Choices.FindByPredicate([](const FS::FEchelonChoice& C) { return C.State == FS::EEchelonState::Available; });
 	Echelon = Keep ? Keep->Echelon : First ? First->Echelon : FGameplayTag();
 }
 
@@ -124,17 +124,17 @@ void FMilForceSelectModel::SetEchelon(const FGameplayTag& InEchelon)
 
 void FMilForceSelectModel::GetServices(TArray<FGameplayTag>& Out) const
 {
-	MilSim::ForceSelect::Services(GetBranchTable(), Nation, Out);
+	MilSim::ForceSelect::Services(FS::GetBranchTable(), Nation, Out);
 }
 
-void FMilForceSelectModel::GetBranches(TArray<const FBranchRow*>& Out) const
+void FMilForceSelectModel::GetBranches(TArray<const FS::FBranchRow*>& Out) const
 {
-	MilSim::ForceSelect::Branches(GetBranchTable(), Nation, Service, Out);
+	MilSim::ForceSelect::Branches(FS::GetBranchTable(), Nation, Service, Out);
 }
 
-void FMilForceSelectModel::GetEchelons(TArray<FEchelonChoice>& Out) const
+void FMilForceSelectModel::GetEchelons(TArray<FS::FEchelonChoice>& Out) const
 {
-	MilSim::ForceSelect::Echelons(GetBranchTable(), Nation, Branch, EntriesCache, DisabledEchelons(), Out);
+	MilSim::ForceSelect::Echelons(FS::GetBranchTable(), Nation, Branch, EntriesCache, DisabledEchelons(), Out);
 }
 
 void FMilForceSelectModel::GetVisible(TArray<int32>& Out) const
@@ -144,14 +144,14 @@ void FMilForceSelectModel::GetVisible(TArray<int32>& Out) const
 		Out.Reset();
 		for (int32 k = 0; k < Items.Num(); ++k)
 		{
-			if (MatchesNation(Items[k].Entry, Nation) && Items[k].Search.Contains(Search))
+			if (FS::MatchesNation(Items[k].Entry, Nation) && Items[k].Search.Contains(Search))
 			{
 				Out.Add(k);
 			}
 		}
 		return;
 	}
-	EntriesFor(Nation, Branch, Echelon, EntriesCache, Out);
+	FS::EntriesFor(Nation, Branch, Echelon, EntriesCache, Out);
 }
 
 void FMilForceSelectModel::Add(FMilScenarioSide& Side, int32 ItemIndex) const
@@ -186,7 +186,7 @@ const FMilForceSelectModel::FItem* FMilForceSelectModel::FindItem(const FMilScen
 FGameplayTag FMilForceSelectModel::WindowOf(const FMilScenarioForce& Force) const
 {
 	const FItem* Item = FindItem(Force);
-	return Item && Item->Entry.Service.IsValid() ? Item->Entry.Service : AllServices()[0];
+	return Item && Item->Entry.Service.IsValid() ? Item->Entry.Service : FS::AllServices()[0];
 }
 
 float FMilForceSelectModel::PointsOf(const FMilScenarioForce& Force) const

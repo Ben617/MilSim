@@ -13,17 +13,17 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
-using namespace MilSim::ForceSelect;
+namespace FS = MilSim::ForceSelect;
 
 namespace
 {
-	const FLinearColor TextColor(0.9f, 0.92f, 0.95f);
-	const FLinearColor DimColor(0.55f, 0.6f, 0.65f);
-	const FLinearColor TitleColor(1.f, 0.85f, 0.4f);
-	const FLinearColor ActiveColor(1.f, 0.75f, 0.3f);
-	const FLinearColor PanelColor(0.07f, 0.08f, 0.1f, 1.f);
+	const FLinearColor FsTextColor(0.9f, 0.92f, 0.95f);
+	const FLinearColor FsDimColor(0.55f, 0.6f, 0.65f);
+	const FLinearColor FsTitleColor(1.f, 0.85f, 0.4f);
+	const FLinearColor FsActiveColor(1.f, 0.75f, 0.3f);
+	const FLinearColor FsPanelColor(0.07f, 0.08f, 0.1f, 1.f);
 
-	TSharedRef<STextBlock> Text(const FString& Value, const FLinearColor& Color = TextColor, int32 Size = 10)
+	TSharedRef<STextBlock> FsText(const FString& Value, const FLinearColor& Color = FsTextColor, int32 Size = 10)
 	{
 		return SNew(STextBlock).Text(FText::FromString(Value)).ColorAndOpacity(Color).Font(FCoreStyle::GetDefaultFontStyle("Regular", Size));
 	}
@@ -41,16 +41,16 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 	{
 		NationOptions.Add(MakeShared<int32>(k));
 	}
-	static const TCHAR* WindowNames[4] = { TEXT("Land"), TEXT("Luft"), TEXT("See"), TEXT("Weltraum") };	// Reihenfolge AllServices
+	static const TCHAR* WindowNames[4] = { TEXT("Land"), TEXT("Luft"), TEXT("See"), TEXT("Weltraum") };	// Reihenfolge FS::AllServices
 	TSharedRef<SVerticalBox> Windows = SNew(SVerticalBox);
 	for (int32 w : { 0, 2, 1, 3 })	// Anzeige: Land, See, Luft, Weltraum
 	{
 		Windows->AddSlot().FillHeight(w == 3 ? 0.5f : 1.f).Padding(0, 0, 0, 6)
 		[
-			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(PanelColor).Padding(6.f)
+			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FsPanelColor).Padding(6.f)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[Text(WindowNames[w], TitleColor, 11)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[FsText(WindowNames[w], FsTitleColor, 11)]
 				+ SVerticalBox::Slot().FillHeight(1.f)[SNew(SScrollBox) + SScrollBox::Slot()[SAssignNew(WindowBoxes[w], SVerticalBox)]]
 			]
 		];
@@ -58,12 +58,12 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 	// EA-M3a: Bau-Punkte fuer Befestigungen - aus den Punkten der Seite gekauft, in der Aufstellungsphase verbaut
 	Windows->AddSlot().AutoHeight()
 	[
-		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(PanelColor).Padding(6.f)
+		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FsPanelColor).Padding(6.f)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).ColorAndOpacity(TextColor).Text_Lambda([this]()
+				SNew(STextBlock).ColorAndOpacity(FsTextColor).Text_Lambda([this]()
 				{
 					const int32 Points = Setup ? Setup->Sides[Side].FortificationPoints : 0;
 					return FText::FromString(FString::Printf(TEXT("Befestigungen: Bau-Punkte (= %.0f Punkte)"), FMilForceSelectModel::FortificationForcePoints(Points)));
@@ -90,9 +90,9 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				Text(Side == 0 ? TEXT("Schritt 1/2: Blau (Spieler)") : TEXT("Schritt 2/2: Rot (Gegner)"), TitleColor, 18)
+				FsText(Side == 0 ? TEXT("Schritt 1/2: Blau (Spieler)") : TEXT("Schritt 2/2: Rot (Gegner)"), FsTitleColor, 18)
 			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[Text(TEXT("Land:"))]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[FsText(TEXT("Land:"))]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 24, 0)
 			[
 				SNew(SBox).MinDesiredWidth(220.f)
@@ -123,7 +123,7 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).ColorAndOpacity(TitleColor).Text_Lambda([this]()
+				SNew(STextBlock).ColorAndOpacity(FsTitleColor).Text_Lambda([this]()
 				{
 					const float Own = Setup ? Model.SidePoints(Setup->Sides[Side]) : 0.f;
 					return FText::FromString(FString::Printf(TEXT("Punkte %.0f"), Own));
@@ -137,28 +137,28 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 			+ SHorizontalBox::Slot().FillWidth(1.5f).Padding(0, 0, 16, 0)
 			[
 				SNew(SScrollBox)
-				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[Text(TEXT("Teilstreitkraft"), DimColor)]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[FsText(TEXT("Teilstreitkraft"), FsDimColor)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(ServiceBox, SWrapBox).UseAllottedSize(true)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 4)
 				[
-					SNew(STextBlock).ColorAndOpacity(DimColor).Text_Lambda([this]()
+					SNew(STextBlock).ColorAndOpacity(FsDimColor).Text_Lambda([this]()
 					{
-						return FText::FromString(FString::Printf(TEXT("Truppengattung (%s)"), *ServiceName(Model.GetService())));
+						return FText::FromString(FString::Printf(TEXT("Truppengattung (%s)"), *FS::ServiceName(Model.GetService())));
 					})
 				]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(BranchBox, SWrapBox).UseAllottedSize(true)]
-				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[Text(TEXT("Groesse"), DimColor)]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[FsText(TEXT("Groesse"), FsDimColor)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(EchelonBox, SWrapBox).UseAllottedSize(true)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 6)
 				[
 					SNew(SEditableTextBox).HintText(FText::FromString(TEXT("Suche ueber alle Einheiten des Landes (Kurzname, Name, Gattung)")))
 					.OnTextChanged_Lambda([this](const FText& Value) { Model.SetSearch(Value.ToString()); RefreshLeft(); })
 				]
-				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[Text(TEXT("Einheiten (Doppelklick oder Hinzufuegen)"), DimColor)]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[FsText(TEXT("Einheiten (Doppelklick oder Hinzufuegen)"), FsDimColor)]
 				+ SScrollBox::Slot()[SAssignNew(EntryBox, SVerticalBox)]
 				+ SScrollBox::Slot().Padding(0, 8, 0, 0)
 				[
-					SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text_Lambda([this]()
+					SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FsDimColor).Text_Lambda([this]()
 					{
 						const TArray<FMilForceSelectModel::FItem>& Items = Model.GetItems();
 						if (!Items.IsValidIndex(Marked))
@@ -166,7 +166,7 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 							return FText::FromString(TEXT("Eintrag anklicken fuer die Beschreibung"));
 						}
 						const FMilForceSelectModel::FItem& Item = Items[Marked];
-						return FText::FromString(FString::Printf(TEXT("%s (%s): %s"), *Item.Entry.Label, *EchelonName(Item.Entry.Echelon),
+						return FText::FromString(FString::Printf(TEXT("%s (%s): %s"), *Item.Entry.Label, *FS::EchelonName(Item.Entry.Echelon),
 							Item.Description.IsEmpty() ? TEXT("keine Beschreibung") : *Item.Description));
 					})
 				]
@@ -211,7 +211,7 @@ TSharedRef<SWidget> SMilForceSelect::ChoiceButton(const FString& Label, bool bAc
 		SNew(SButton)
 		.IsEnabled(bEnabled)
 		.ToolTipText(FText::FromString(Tooltip))
-		.ButtonColorAndOpacity(bActive ? ActiveColor : FLinearColor::White)
+		.ButtonColorAndOpacity(bActive ? FsActiveColor : FLinearColor::White)
 		.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
 		[
 			SNew(SBox).Padding(FMargin(6.f, 2.f))[SNew(STextBlock).Text(FText::FromString(Label))]
@@ -238,19 +238,19 @@ void SMilForceSelect::RefreshLeft()
 	ServiceBox->ClearChildren();
 	TArray<FGameplayTag> Services;
 	Model.GetServices(Services);
-	for (const FGameplayTag& Service : AllServices())
+	for (const FGameplayTag& Service : FS::AllServices())
 	{
-		TArray<const FBranchRow*> Rows;
-		MilSim::ForceSelect::Branches(GetBranchTable(), Model.GetNation(), Service, Rows);
+		TArray<const FS::FBranchRow*> Rows;
+		MilSim::ForceSelect::Branches(FS::GetBranchTable(), Model.GetNation(), Service, Rows);
 		const bool bHas = !Rows.IsEmpty();
-		ServiceBox->AddSlot()[ChoiceButton(ServiceName(Service), Model.GetService() == Service, bHas,
+		ServiceBox->AddSlot()[ChoiceButton(FS::ServiceName(Service), Model.GetService() == Service, bHas,
 			bHas ? FString() : FString(TEXT("noch keine Einheiten")), [this, Service]() { Model.SetService(Service); Marked = INDEX_NONE; RefreshLeft(); })];
 	}
 	// Gattungen
 	BranchBox->ClearChildren();
-	TArray<const FBranchRow*> Rows;
+	TArray<const FS::FBranchRow*> Rows;
 	Model.GetBranches(Rows);
-	for (const FBranchRow* Row : Rows)
+	for (const FS::FBranchRow* Row : Rows)
 	{
 		const FGameplayTag Branch = Row->Branch;
 		const FString Tooltip = Row->Native.IsEmpty() ? Row->Source : FString::Printf(TEXT("%s - %s"), *Row->Native, *Row->Source);
@@ -259,18 +259,18 @@ void SMilForceSelect::RefreshLeft()
 	}
 	if (Rows.IsEmpty())
 	{
-		BranchBox->AddSlot()[Text(TEXT("noch keine Einheiten"), DimColor)];
+		BranchBox->AddSlot()[FsText(TEXT("noch keine Einheiten"), FsDimColor)];
 	}
 	// Groessen: nur, was es in der Gattung gibt; ohne Gliederung bzw. bewusst ausgegraut nicht waehlbar
 	EchelonBox->ClearChildren();
-	TArray<FEchelonChoice> Choices;
+	TArray<FS::FEchelonChoice> Choices;
 	Model.GetEchelons(Choices);
-	for (const FEchelonChoice& Choice : Choices)
+	for (const FS::FEchelonChoice& Choice : Choices)
 	{
 		const FGameplayTag Echelon = Choice.Echelon;
-		const bool bAvailable = Choice.State == EEchelonState::Available;
-		const FString Label = bAvailable ? FString::Printf(TEXT("%s (%d)"), *EchelonName(Echelon), Choice.Count) : EchelonName(Echelon);
-		const FString Tooltip = Choice.State == EEchelonState::Disabled ? TEXT("zurueckgestellt") : bAvailable ? FString() : TEXT("keine Gliederung");
+		const bool bAvailable = Choice.State == FS::EEchelonState::Available;
+		const FString Label = bAvailable ? FString::Printf(TEXT("%s (%d)"), *FS::EchelonName(Echelon), Choice.Count) : FS::EchelonName(Echelon);
+		const FString Tooltip = Choice.State == FS::EEchelonState::Disabled ? TEXT("zurueckgestellt") : bAvailable ? FString() : TEXT("keine Gliederung");
 		EchelonBox->AddSlot()[ChoiceButton(Label, Model.GetEchelon() == Echelon, bAvailable, Tooltip,
 			[this, Echelon]() { Model.SetEchelon(Echelon); Marked = INDEX_NONE; RefreshLeft(); })];
 	}
@@ -286,7 +286,7 @@ void SMilForceSelect::RefreshLeft()
 		EntryBox->AddSlot().AutoHeight().Padding(0, 1)
 		[
 			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-			.BorderBackgroundColor_Lambda([this, k]() { return Marked == k ? FLinearColor(0.16f, 0.14f, 0.08f) : PanelColor; })
+			.BorderBackgroundColor_Lambda([this, k]() { return Marked == k ? FLinearColor(0.16f, 0.14f, 0.08f) : FsPanelColor; })
 			.Padding(FMargin(6.f, 3.f))
 			.OnMouseButtonDown_Lambda([this, k](const FGeometry&, const FPointerEvent&) { Marked = k; return FReply::Handled(); })
 			.OnMouseDoubleClick_Lambda([this, k](const FGeometry&, const FPointerEvent&)
@@ -302,16 +302,16 @@ void SMilForceSelect::RefreshLeft()
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 				[
-					Text(Item.ShortName.IsEmpty() ? Item.Entry.Label : FString::Printf(TEXT("%s  -  %s"), *Item.ShortName, *Item.Entry.Label))
+					FsText(Item.ShortName.IsEmpty() ? Item.Entry.Label : FString::Printf(TEXT("%s  -  %s"), *Item.ShortName, *Item.Entry.Label))
 				]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0)[Text(Info, DimColor, 9)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0)[FsText(Info, FsDimColor, 9)]
 				+ SHorizontalBox::Slot().AutoWidth()[SmallButton(TEXT("Hinzufuegen"), [this, k]() { if (Setup) { Model.Add(Setup->Sides[Side], k); RefreshRight(); } }, 100.f)]
 			]
 		];
 	}
 	if (Visible.IsEmpty())
 	{
-		EntryBox->AddSlot().AutoHeight()[Text(Model.GetSearch().IsEmpty() ? TEXT("keine Gliederung in dieser Gattung und Groesse") : TEXT("nichts gefunden"), DimColor)];
+		EntryBox->AddSlot().AutoHeight()[FsText(Model.GetSearch().IsEmpty() ? TEXT("keine Gliederung in dieser Gattung und Groesse") : TEXT("nichts gefunden"), FsDimColor)];
 	}
 }
 
@@ -321,7 +321,7 @@ void SMilForceSelect::RefreshRight()
 	{
 		return;
 	}
-	const TArray<FGameplayTag> Services = AllServices();
+	const TArray<FGameplayTag> Services = FS::AllServices();
 	for (int32 w = 0; w < 4; ++w)
 	{
 		WindowBoxes[w]->ClearChildren();
@@ -337,7 +337,7 @@ void SMilForceSelect::RefreshRight()
 		WindowBoxes[w]->AddSlot().AutoHeight().Padding(0, 1)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[Text(FString::Printf(TEXT("%d x %s"), Forces[i].Count, *Label))]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[FsText(FString::Printf(TEXT("%d x %s"), Forces[i].Count, *Label))]
 			+ SHorizontalBox::Slot().AutoWidth()[SmallButton(TEXT("-"), [this, i]() { auto& F = Setup->Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Max(1, F[i].Count - 1); } RefreshRight(); })]
 			+ SHorizontalBox::Slot().AutoWidth()[SmallButton(TEXT("+"), [this, i]() { auto& F = Setup->Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].Count = FMath::Min(20, F[i].Count + 1); } RefreshRight(); })]
 			+ SHorizontalBox::Slot().AutoWidth()[SmallButton(Forces[i].bMounted ? TEXT("aufges.") : TEXT("abges."), [this, i]() { auto& F = Setup->Sides[Side].Forces; if (F.IsValidIndex(i)) { F[i].bMounted = !F[i].bMounted; } RefreshRight(); }, 60.f)]
@@ -348,7 +348,7 @@ void SMilForceSelect::RefreshRight()
 	{
 		if (Counts[w] == 0)
 		{
-			WindowBoxes[w]->AddSlot().AutoHeight()[Text(w == 3 ? TEXT("(vorerst keine Einheiten)") : TEXT("(leer)"), DimColor)];
+			WindowBoxes[w]->AddSlot().AutoHeight()[FsText(w == 3 ? TEXT("(vorerst keine Einheiten)") : TEXT("(leer)"), FsDimColor)];
 		}
 	}
 }
