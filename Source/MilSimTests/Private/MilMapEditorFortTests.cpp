@@ -275,7 +275,8 @@ bool FMilPreparedPositionsBattleTest::RunTest(const FString& Parameters)
 // KE-M6: Befestigen in der Aufstellungsphase. Blau hat 150 Bau-Punkte, Rot (KI, Verteidigen) 400.
 // - Blau setzt einen Kampfstand dort, wo sein Trupp steht: Budget sinkt um die Kosten, ausserhalb des Raums und ueber
 //   dem Budget wird abgelehnt.
-// - Mit "Gefecht beginnen" baut Rot selbst (Stufe nach Budget) und besetzt; der blaue Trupp besetzt seinen Kampfstand.
+// - Mit "Gefecht beginnen" baut Rot selbst (Stufe nach Budget) und besetzt; der blaue Trupp (Spieler) geht NICHT von
+//   selbst hinein (Spieltest 2026-11-16: Besetzen nur auf ausdruecklichen Befehl).
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPlacementFortifyTest, "MilSim.Game.Integration.PlacementFortify",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -389,7 +390,7 @@ bool FMilPlacementFortifyTest::RunTest(const FString& Parameters)
 		{
 			const int32 Occupants = Engineering->CountOccupants(State->FightIndex, false);
 			AddInfo(FString::Printf(TEXT("KE-M6: %d Soldaten im Kampfstand"), Occupants));
-			TestTrue(TEXT("der Trupp besetzt seinen Kampfstand"), Occupants > 0);
+			TestEqual(TEXT("der Trupp des Spielers besetzt seinen Kampfstand nicht von selbst"), Occupants, 0);
 		}
 		return true;
 	}));

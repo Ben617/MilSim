@@ -884,6 +884,12 @@ int32 UMilScenarioSubsystem::OccupyFortifications()
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		const FGameplayTag Faction = Setup.Sides[Side].Faction;
+		// Spieltest 2026-11-16: Die Spielerseite besetzt Stellungen nur auf ausdruecklichen Befehl - auch wer daneben steht
+		const bool bAISide = Side == 1 || Setup.Sides[Side].AIOrder != EMilScenarioAIOrder::None;
+		if (!bAISide)
+		{
+			continue;
+		}
 		TSet<int32> Taken;
 		// 1) Wer schon an einer Stellung steht (bis 6 m daneben), besetzt sie; gruppiert je Bauwerk
 		TMap<int32, TArray<FMilUnitId>> Groups;
@@ -917,8 +923,7 @@ int32 UMilScenarioSubsystem::OccupyFortifications()
 		}
 		// 2) KI-Seite ohne Angriffsauftrag: die uebrigen Verbaende gehen in die naechste freie Stellung (Bunker,
 		// Kampfstand, Unterstand bzw. Grabenstueck) - dafuer sind vorbereitete Stellungen da
-		const bool bAISide = Side == 1 || Setup.Sides[Side].AIOrder != EMilScenarioAIOrder::None;
-		if (!bAISide || Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::Attack)
+		if (Setup.Sides[Side].AIOrder == EMilScenarioAIOrder::Attack)
 		{
 			continue;
 		}
