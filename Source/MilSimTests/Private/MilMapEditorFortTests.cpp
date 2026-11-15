@@ -11,6 +11,7 @@
 #include "MilWorldDescription.h"
 #include "MilWorldGenerator.h"
 #include "MilWorldSubsystem.h"
+#include "MilPreparedPositions.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -165,6 +166,100 @@ bool FMilMapEditorFortBattleTest::RunTest(const FString& Parameters)
 			TestTrue(TEXT("Minenfeld Rot mit 30 Minen"), Field.Faction == Red && Field.Mines == 30);
 			TestTrue(TEXT("Rot kennt das Feld"), Engineering->IsMinefieldKnownBy(Index, Red));
 			TestFalse(TEXT("Blau kennt das Feld nicht"), Engineering->IsMinefieldKnownBy(Index, Blue));
+		}
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// KE-M5: Szenario-Einstellung "vorbereitete Stellungen". Blau leicht, Rot stark auf einer erzeugten Welt: die Anlagen
+// stehen fertig, gehoeren der Seite und liegen in ihrem Aufstellungsraum.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilPreparedPositionsBattleTest, "MilSim.Game.Integration.PreparedPositions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilPreparedPositionsBattleTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilEngineeringSubsystem* Engineering = W ? W->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!Scenario || !Engineering || !Instance)
+		{
+			return false;
+		}
+		const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
+		const FGameplayTag Red = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"));
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(Settings->GeneratedMapInfo.ToString());
+		Setup.bGenerateWorld = true;
+		Setup.World.Seed = 557;
+		Setup.World.SizeMetersX = 1500.f;
+		Setup.World.SizeMetersY = 1500.f;
+		Setup.World.SettlementsPerSqKm = 0.f;
+		Setup.Options.bPlacementPhase = false;
+		Setup.Sides[0].PreparedPositions = EMilPreparedPositions::Light;
+		Setup.Sides[1].PreparedPositions = EMilPreparedPositions::Strong;
+		FMilScenarioForce Force;
+		Force.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad");
+		Setup.Sides[0].Forces = { Force };
+		Setup.Sides[1].Forces = { Force };
+		Instance->SetEditedWorld(nullptr);
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error)))
+		{
+			return true;
+		}
+		const UMilStructureDefinition* Trench = Settings->PreparedTrench.LoadSynchronous();
+		const UMilStructureDefinition* FightPos = Settings->PreparedFightPosition.LoadSynchronous();
+		const UMilStructureDefinition* Dugout = Settings->PreparedDugout.LoadSynchronous();
+		const UMilStructureDefinition* Wire = Settings->PreparedObstacle.LoadSynchronous();
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const FGameplayTag Faction = Side == 0 ? Blue : Red;
+			const FMilDeploymentZone* Zone = Scenario->FindZone(Side);
+			if (!TestNotNull(TEXT("Aufstellungsraum"), Zone))
+			{
+				continue;
+			}
+			int32 Trenches = 0, Fights = 0, Dugouts = 0, Wires = 0, Outside = 0, Unfinished = 0;
+			for (const FMilStructureState& S : Engineering->GetStructures())
+			{
+				if (S.Faction != Faction || !S.Definition)
+				{
+					continue;
+				}
+				const bool bKit = S.Definition == Trench || S.Definition == FightPos || S.Definition == Dugout || S.Definition == Wire;
+				Trenches += S.Definition == Trench ? 1 : 0;
+				Fights += S.Definition == FightPos ? 1 : 0;
+				Dugouts += S.Definition == Dugout ? 1 : 0;
+				Wires += S.Definition == Wire ? 1 : 0;
+				if (bKit)
+				{
+					// Raum im eigenen System, 10 m Rand fuer die Ausdehnung der Bauwerke
+					const FVector2D Local = (FVector2D(S.Location) - Zone->Center).GetRotated(-Zone->FacingYaw);
+					Outside += FMath::Abs(Local.X) > Zone->HalfExtent.X + 1000.0 || FMath::Abs(Local.Y) > Zone->HalfExtent.Y + 1000.0 ? 1 : 0;
+					Unfinished += S.BuildProgress < 1.f ? 1 : 0;
+				}
+			}
+			const MilSim::Prepared::FCounts Counts = MilSim::Prepared::CountsFor(Side == 0 ? 1 : 3);
+			AddInfo(FString::Printf(TEXT("KE-M5 Seite %d: Graben %d Abschnitte, %d Kampfstaende, %d Unterstaende, Draht %d Abschnitte"), Side, Trenches, Fights, Dugouts, Wires));
+			TestTrue(FString::Printf(TEXT("Seite %d: Graben"), Side), Trenches >= 5);
+			TestEqual(FString::Printf(TEXT("Seite %d: Kampfstaende"), Side), Fights, Counts.FightPositions);
+			TestEqual(FString::Printf(TEXT("Seite %d: Unterstaende"), Side), Dugouts, Counts.Dugouts);
+			TestEqual(FString::Printf(TEXT("Seite %d: Draht nur bei stark"), Side), Wires > 0, Counts.bObstacle);
+			TestEqual(FString::Printf(TEXT("Seite %d: alles im eigenen Raum"), Side), Outside, 0);
+			TestEqual(FString::Printf(TEXT("Seite %d: alles fertig"), Side), Unfinished, 0);
 		}
 		return true;
 	}));

@@ -1476,6 +1476,25 @@ TSharedRef<SWidget> SMilMainMenu::BuildOptions()
 				]
 			];
 	};
+	// KE-M5: vorbereitete Stellungen je Seite (keine -> leicht -> mittel -> stark), im eigenen Aufstellungsraum fertig gebaut
+	auto Prepared = [this](int32 Side) -> TSharedRef<SWidget>
+	{
+		return SNew(SButton).OnClicked_Lambda([this, Side]()
+		{
+			EMilPreparedPositions& Level = Setup.Sides[Side].PreparedPositions;
+			Level = static_cast<EMilPreparedPositions>((static_cast<int32>(Level) + 1) % 4);
+			return FReply::Handled();
+		})
+		[
+			SNew(STextBlock).Text_Lambda([this, Side]()
+			{
+				const int32 Level = static_cast<int32>(Setup.Sides[Side].PreparedPositions);
+				static const TCHAR* Names[4] = { TEXT("keine"), TEXT("leicht (Graben, 2 Kampfstaende)"),
+					TEXT("mittel (Graben, 4 Kampfstaende, Unterstand)"), TEXT("stark (Graben, 6 Kampfstaende, 2 Unterstaende, Draht)") };
+				return FText::FromString(FString::Printf(TEXT("Vorbereitete Stellungen %s: %s"), Side == 0 ? TEXT("Blau") : TEXT("Rot"), Names[FMath::Clamp(Level, 0, 3)]));
+			})
+		];
+	};
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Optionen"))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Befehlsverzug (Gefechtsstaende, Funk)"), &FMilScenarioOptions::bCommandDelay)]
@@ -1484,6 +1503,8 @@ TSharedRef<SWidget> SMilMainMenu::BuildOptions()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windrichtung (Grad)"), &FMilScenarioOptions::WindDirectionYaw, 0.f, 359.f)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Spin(TEXT("Windstaerke (m/s)"), &FMilScenarioOptions::WindSpeed, 0.f, 20.f)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Check(TEXT("Aufstellungsphase vor dem Start (Verbaende selbst versetzen)"), &FMilScenarioOptions::bPlacementPhase)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Prepared(0)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Prepared(1)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
 		[
 			SNew(SButton).OnClicked_Lambda([this]()

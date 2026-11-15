@@ -125,6 +125,16 @@ struct MILSIMGAME_API FMilScenarioForce
 	FGameplayTag Formation;
 };
 
+// Kapitel KE (KE-M5): vorbereitete Stellungen im eigenen Aufstellungsraum (MilSim::Prepared::Generate)
+UENUM(BlueprintType)
+enum class EMilPreparedPositions : uint8
+{
+	None,
+	Light,		// Graben 40 m, 2 Kampfstaende
+	Medium,		// Graben 70 m, 4 Kampfstaende, 1 Unterstand
+	Strong,		// Graben 100 m, 6 Kampfstaende, 2 Unterstaende, Drahtsperre davor
+};
+
 USTRUCT(BlueprintType)
 struct MILSIMGAME_API FMilScenarioSide
 {
@@ -148,6 +158,10 @@ struct MILSIMGAME_API FMilScenarioSide
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
 	TArray<FMilScenarioForce> Forces;
+
+	// KE-M5: vorbereitete Stellungen beim Aufbau, fertig gebaut
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	EMilPreparedPositions PreparedPositions = EMilPreparedPositions::None;
 };
 
 USTRUCT(BlueprintType)

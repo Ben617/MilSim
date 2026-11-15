@@ -94,6 +94,16 @@ public:
 	int32 NumBuiltStructures() const { return Structures.Num(); }
 	int32 NumBuiltDepots() const { return Depots.Num(); }
 
+	// Kapitel KE (KE-M4/KE-M5): Befestigungen und Minenfelder fertig setzen (ohne Bauzeit, mit Grabmaske und Navmesh
+	// wie im Spiel). Eigentuemer ist die Fraktion der Seite aus der Aufstellung (ohne Aufstellung Blau/Rot), neutral
+	// keiner. Die Front einer Linie zeigt von Rear[Seite] weg (eigener Aufstellungsraum), neutral von RearNeutral.
+	// Auch ohne Weltbeschreibung nutzbar (feste Karten): die Hoehe kommt dann aus einem Strahl auf den Boden.
+	// Liefert die Zahl gesetzter Bauwerke.
+	int32 PlaceFortifications(TConstArrayView<FMilWorldFortification> InFortifications, TConstArrayView<FMilWorldMinefield> InMinefields,
+		const FVector2D& RearBlue, const FVector2D& RearRed, const FVector2D& RearNeutral);
+	// Bodenpunkt: Hoehenfeld, sonst Strahl nach unten (feste Karten), sonst Z = 0
+	FVector GroundAt(const FVector2D& At) const;
+
 	// Kantenlaenge einer Zelle der Fernwegplanung (200 m, Gefechtsbreite eines Zuges)
 	static constexpr float CoarseCellSize = 20000.f;
 	// Hoechstzahl Interessenpunkte (Einheitenhaufen, Kamera), die Gelaende und Navmesh nachziehen

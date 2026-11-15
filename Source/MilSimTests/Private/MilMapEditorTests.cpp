@@ -4,6 +4,7 @@
 #include "MilWorldDescription.h"
 #include "MilWorldPreview.h"
 #include "MilStructure.h"
+#include "MilPreparedPositions.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/ObjectAndNameAsStringProxyArchive.h"
@@ -161,6 +162,81 @@ bool FMilMapEditorFortDataTest::RunTest(const FString& Parameters)
 	if (TestNotNull(TEXT("alte Karte geladen"), Old))
 	{
 		TestTrue(TEXT("alte Karte: Gelaende da, keine Befestigungen"), Old->HeightField.IsValid() && Old->Fortifications.IsEmpty() && Old->Minefields.IsEmpty());
+	}
+	return true;
+}
+
+
+// KE-M5: vorbereitete Stellungen. Gleiche Stufe und gleicher Startwert ergeben dieselbe Anlage, ein anderer Startwert
+// eine andere; alles liegt im eigenen Aufstellungsraum, der Graben vor der Raummitte (zum Feind), die Stufen bringen
+// die zugesagte Zahl Bauwerke.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilMapEditorPreparedTest, "MilSim.Core.MapEditor.Prepared",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilMapEditorPreparedTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Prepared;
+	auto Load = [](const TCHAR* Name)
+	{
+		return LoadObject<UMilStructureDefinition>(nullptr, *FString::Printf(TEXT("/Game/MilSim/Data/Structures/DA_Structure_%s.DA_Structure_%s"), Name, Name));
+	};
+	FKit Kit;
+	Kit.Trench = Load(TEXT("TrenchShallow"));
+	Kit.FightPosition = Load(TEXT("FightPosRifleWood"));
+	Kit.Dugout = Load(TEXT("Dugout"));
+	Kit.Obstacle = Load(TEXT("Wire"));
+	if (!TestTrue(TEXT("Baukasten geladen"), Kit.Trench && Kit.FightPosition && Kit.Dugout && Kit.Obstacle))
+	{
+		return false;
+	}
+	const FVector2D Center(50000.0, -20000.0);
+	const FVector2D Half(15000.0, 25000.0);	// 150 m tief, 250 m breit
+	for (const float Facing : { 0.f, 90.f, 217.f })
+	{
+		const FVector2D Forward = FVector2D(1.0, 0.0).GetRotated(Facing);
+		for (int32 Level = 0; Level <= 3; ++Level)
+		{
+			const FCounts Counts = CountsFor(Level);
+			TArray<FMilWorldFortification> A, B, C;
+			Generate(Center, Half, Facing, Level, 42, 1, Kit, A);
+			Generate(Center, Half, Facing, Level, 42, 1, Kit, B);
+			Generate(Center, Half, Facing, Level, 43, 1, Kit, C);
+			const FString Name = FString::Printf(TEXT("Stufe %d, Front %.0f Grad"), Level, Facing);
+			const int32 Expected = Level == 0 ? 0 : 1 + Counts.FightPositions + Counts.Dugouts + (Counts.bObstacle ? 1 : 0);
+			TestEqual(*(Name + TEXT(": Zahl der Anlagen")), A.Num(), Expected);
+			bool bSame = A.Num() == B.Num(), bDifferent = false, bInside = true, bSide = true;
+			for (int32 k = 0; k < A.Num(); ++k)
+			{
+				bSide &= A[k].Side == 1;
+				for (int32 p = 0; p < A[k].Points.Num(); ++p)
+				{
+					bSame &= B.IsValidIndex(k) && B[k].Points.IsValidIndex(p) && B[k].Points[p].Equals(A[k].Points[p], 0.01);
+					bDifferent |= !C.IsValidIndex(k) || !C[k].Points.IsValidIndex(p) || !C[k].Points[p].Equals(A[k].Points[p], 1.0);
+					const FVector2D Local = (A[k].Points[p] - Center).GetRotated(-Facing);
+					bInside &= FMath::Abs(Local.X) <= Half.X && FMath::Abs(Local.Y) <= Half.Y;
+				}
+			}
+			TestTrue(*(Name + TEXT(": gleicher Startwert -> gleiche Anlage")), bSame);
+			TestTrue(*(Name + TEXT(": nur im eigenen Raum")), bInside);
+			TestTrue(*(Name + TEXT(": Seite Rot")), bSide);
+			if (Level > 0)
+			{
+				TestTrue(*(Name + TEXT(": anderer Startwert -> andere Anlage")), bDifferent);
+				const FMilWorldFortification& Trench = A[0];
+				TestTrue(*(Name + TEXT(": Graben als Linie")), Trench.IsLine() && Trench.Definition.Get() == Kit.Trench);
+				const FVector2D Mid = (Trench.Points[0] + Trench.Points.Last()) * 0.5;
+				TestTrue(*(Name + TEXT(": Graben vor der Raummitte")), FVector2D::DotProduct(Mid - Center, Forward) > Half.X * 0.3);
+				const double Length = FVector2D::Distance(Trench.Points[0], Trench.Points.Last());
+				TestTrue(*FString::Printf(TEXT("%s: Grabenlaenge %.0f m"), *Name, Length / 100.0), FMath::IsNearlyEqual(Length, static_cast<double>(Counts.TrenchLengthCm), 1.0));
+			}
+		}
+	}
+	// Schmaler Raum: der Graben wird kuerzer, bleibt im Raum
+	TArray<FMilWorldFortification> Narrow;
+	Generate(Center, FVector2D(5000.0, 3000.0), 0.f, 3, 1, 0, Kit, Narrow);
+	if (TestTrue(TEXT("schmaler Raum: Anlage da"), !Narrow.IsEmpty()))
+	{
+		TestTrue(TEXT("schmaler Raum: Graben hoechstens Raumbreite"), FVector2D::Distance(Narrow[0].Points[0], Narrow[0].Points.Last()) <= 6000.0 + 1.0);
 	}
 	return true;
 }

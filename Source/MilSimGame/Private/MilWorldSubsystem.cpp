@@ -280,80 +280,21 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 			Depots.Add(Actor);
 		}
 
-		// Befestigungen und Minenfelder der Karte (KE-M4): fertig gebaut, mit Grabmaske und Navmesh wie im Spiel,
-		// Eigentuemer ist die Fraktion der Seite (neutral: keine). Die Front einer Linie zeigt vom eigenen
-		// Aufstellungsraum weg (ohne Raum: von der Kartenmitte weg), bFlip dreht sie um.
-		UMilEngineeringSubsystem* Engineering = World->GetSubsystem<UMilEngineeringSubsystem>();
-		if (Engineering && (!InDescription->Fortifications.IsEmpty() || !InDescription->Minefields.IsEmpty()))
+		// Befestigungen und Minenfelder der Karte (KE-M4): Front vom eigenen Aufstellungsraum weg (ohne Raum: von der
+		// Kartenmitte weg)
+		if (!InDescription->Fortifications.IsEmpty() || !InDescription->Minefields.IsEmpty())
 		{
-			auto FactionOf = [Scenario](int32 Side)
+			FVector2D Rear[2] = { InDescription->Center, InDescription->Center };
+			for (const FMilWorldZone& Zone : InDescription->Zones)
 			{
-				if (Side != 0 && Side != 1)
+				if (Zone.Side == 0 || Zone.Side == 1)
 				{
-					return FGameplayTag();
-				}
-				const bool bFromSetup = Scenario && Scenario->GetSetup().Sides.IsValidIndex(Side) && Scenario->GetSetup().Sides[Side].Faction.IsValid();
-				return bFromSetup ? Scenario->GetSetup().Sides[Side].Faction : DefaultFactions[Side];
-			};
-			auto Ground = [this](const FVector2D& At) { return FVector(At.X, At.Y, GetHeightAt(FVector(At.X, At.Y, 0.f))); };
-			int32 Placed = 0, Lines = 0;
-			for (const FMilWorldFortification& Entry : InDescription->Fortifications)
-			{
-				const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
-				if (!Definition || Entry.Points.IsEmpty())
-				{
-					UE_LOG(LogMilSim, Warning, TEXT("Weltbauer: Befestigung ohne Definition bzw. Punkte uebersprungen (%s)"), *Entry.Definition.ToString());
-					continue;
-				}
-				const FGameplayTag Faction = FactionOf(Entry.Side);
-				if (Entry.IsLine())
-				{
-					FVector2D From = InDescription->Center;
-					for (const FMilWorldZone& Zone : InDescription->Zones)
-					{
-						if (Zone.Side == Entry.Side && Entry.Side >= 0)
-						{
-							From = Zone.Center;
-							break;
-						}
-					}
-					TArray<FVector> Points;
-					for (const FVector2D& Point : Entry.Points)
-					{
-						Points.Add(Ground(Point));
-					}
-					const int32 Count = Engineering->PlaceFinishedLine(*Definition, Points, Ground(From), Entry.bFlip, Faction);
-					Placed += Count;
-					Lines += Count > 0 ? 1 : 0;
-				}
-				else
-				{
-					const int32 Index = Engineering->PlaceFinishedStructure(*Definition, Ground(Entry.Points[0]), Entry.Yaw, Faction);
-					Placed += Index != INDEX_NONE ? 1 : 0;
+					Rear[Zone.Side] = Zone.Center;
 				}
 			}
-			for (const FMilWorldMinefield& Entry : InDescription->Minefields)
-			{
-				FMilMinefieldState Field;
-				Field.Location = Ground(Entry.Center);
-				Field.HalfExtent = Entry.HalfExtent;
-				Field.Yaw = Entry.Yaw;
-				Field.Faction = FactionOf(Entry.Side);
-				Field.bAntiPersonnel = Entry.bAntiPersonnel;
-				Field.Mines = Entry.Mines;
-				Field.MinesTarget = Entry.Mines;
-				Field.FullDensityPerMeter = Entry.bAntiPersonnel ? 0.15f : 0.1f;
-				Field.DensityPerMeter = Field.FullDensityPerMeter;
-				if (Entry.bAntiPersonnel)
-				{
-					Field.Damage = 120.f;		// wie beim Verlegen (StartLayMinefield)
-					Field.Penetration = 3.f;
-				}
-				Field.RandomSeed = static_cast<int32>(GetTypeHash(Entry.Center));
-				Engineering->RegisterMinefield(Field);
-			}
-			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Befestigungen (%d Bauwerke, davon %d Linien), %d Minenfelder fertig gesetzt"),
-				InDescription->Fortifications.Num(), Placed, Lines, InDescription->Minefields.Num());
+			const int32 Placed = PlaceFortifications(InDescription->Fortifications, InDescription->Minefields, Rear[0], Rear[1], InDescription->Center);
+			UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %d Befestigungen (%d Bauwerke), %d Minenfelder fertig gesetzt"),
+				InDescription->Fortifications.Num(), Placed, InDescription->Minefields.Num());
 		}
 	}
 	// Grosse Karte (W-M3): Navmesh nur um die Rufer. Das gilt seit dem Spieltest-Befund S3-4 auch fuer grosse
@@ -700,6 +641,91 @@ bool UMilWorldSubsystem::GenerateAndBuild(const FMilWorldGenParams& Params, FMil
 		"%d Waldzellen, %d Ziele in %.0f ms"), Params.Seed, Params.SizeMetersX, Params.SizeMetersY, Report.Settlements,
 		Report.Buildings, Report.RoadKilometers, Report.Bridges, Report.ForestCells, Report.Objectives, Report.Seconds * 1000.f);
 	return Build(GeneratedDescription, OutReason);
+}
+
+FVector UMilWorldSubsystem::GroundAt(const FVector2D& At) const
+{
+	if (HasRelief())
+	{
+		return FVector(At.X, At.Y, GetHeightAt(FVector(At.X, At.Y, 0.f)));
+	}
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MilFortGround), false);
+	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, 100000.f), FVector(At.X, At.Y, -100000.f), ECC_WorldStatic, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+	return FVector(At.X, At.Y, 0.f);
+}
+
+int32 UMilWorldSubsystem::PlaceFortifications(TConstArrayView<FMilWorldFortification> InFortifications, TConstArrayView<FMilWorldMinefield> InMinefields,
+	const FVector2D& RearBlue, const FVector2D& RearRed, const FVector2D& RearNeutral)
+{
+	UWorld* World = GetWorld();
+	UMilEngineeringSubsystem* Engineering = World ? World->GetSubsystem<UMilEngineeringSubsystem>() : nullptr;
+	if (!Engineering)
+	{
+		return 0;
+	}
+	const UMilScenarioSubsystem* Scenario = World->GetSubsystem<UMilScenarioSubsystem>();
+	static const FGameplayTag DefaultFactions[2] = {
+		FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"), false),
+		FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Red"), false) };
+	auto FactionOf = [Scenario](int32 Side)
+	{
+		if (Side != 0 && Side != 1)
+		{
+			return FGameplayTag();
+		}
+		const bool bFromSetup = Scenario && Scenario->GetSetup().Sides.IsValidIndex(Side) && Scenario->GetSetup().Sides[Side].Faction.IsValid();
+		return bFromSetup ? Scenario->GetSetup().Sides[Side].Faction : DefaultFactions[Side];
+	};
+	int32 Placed = 0;
+	for (const FMilWorldFortification& Entry : InFortifications)
+	{
+		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
+		if (!Definition || Entry.Points.IsEmpty())
+		{
+			UE_LOG(LogMilSim, Warning, TEXT("Befestigung ohne Definition bzw. Punkte uebersprungen (%s)"), *Entry.Definition.ToString());
+			continue;
+		}
+		const FGameplayTag Faction = FactionOf(Entry.Side);
+		if (Entry.IsLine())
+		{
+			const FVector2D From = Entry.Side == 0 ? RearBlue : Entry.Side == 1 ? RearRed : RearNeutral;
+			TArray<FVector> Points;
+			for (const FVector2D& Point : Entry.Points)
+			{
+				Points.Add(GroundAt(Point));
+			}
+			Placed += Engineering->PlaceFinishedLine(*Definition, Points, GroundAt(From), Entry.bFlip, Faction);
+		}
+		else
+		{
+			Placed += Engineering->PlaceFinishedStructure(*Definition, GroundAt(Entry.Points[0]), Entry.Yaw, Faction) != INDEX_NONE ? 1 : 0;
+		}
+	}
+	for (const FMilWorldMinefield& Entry : InMinefields)
+	{
+		FMilMinefieldState Field;
+		Field.Location = GroundAt(Entry.Center);
+		Field.HalfExtent = Entry.HalfExtent;
+		Field.Yaw = Entry.Yaw;
+		Field.Faction = FactionOf(Entry.Side);
+		Field.bAntiPersonnel = Entry.bAntiPersonnel;
+		Field.Mines = Entry.Mines;
+		Field.MinesTarget = Entry.Mines;
+		Field.FullDensityPerMeter = Entry.bAntiPersonnel ? 0.15f : 0.1f;
+		Field.DensityPerMeter = Field.FullDensityPerMeter;
+		if (Entry.bAntiPersonnel)
+		{
+			Field.Damage = 120.f;		// wie beim Verlegen (StartLayMinefield)
+			Field.Penetration = 3.f;
+		}
+		Field.RandomSeed = static_cast<int32>(GetTypeHash(Entry.Center));
+		Engineering->RegisterMinefield(Field);
+	}
+	return Placed;
 }
 
 float UMilWorldSubsystem::GetHeightAt(const FVector& Location, float Fallback) const

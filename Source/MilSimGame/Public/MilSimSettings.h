@@ -99,6 +99,16 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
 	TArray<TSoftObjectPtr<class UMilStructureDefinition>> StructureDefinitions;
 
+	// Kapitel KE (KE-M5): Baukasten der vorbereiteten Stellungen (Szenario-Einstellung je Seite)
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TSoftObjectPtr<class UMilStructureDefinition> PreparedTrench = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_TrenchShallow.DA_Structure_TrenchShallow")));
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TSoftObjectPtr<class UMilStructureDefinition> PreparedFightPosition = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_FightPosRifleWood.DA_Structure_FightPosRifleWood")));
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TSoftObjectPtr<class UMilStructureDefinition> PreparedDugout = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_Dugout.DA_Structure_Dugout")));
+	UPROPERTY(Config, EditAnywhere, Category = "Engineering")
+	TSoftObjectPtr<class UMilStructureDefinition> PreparedObstacle = TSoftObjectPtr<class UMilStructureDefinition>(FSoftObjectPath(TEXT("/Game/MilSim/Data/Structures/DA_Structure_Wire.DA_Structure_Wire")));
+
 	// Fraktion des lokalen Spielers (Phase 1: fest; spaeter aus Sandbox-Konfiguration)
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag DefaultPlayerFaction;

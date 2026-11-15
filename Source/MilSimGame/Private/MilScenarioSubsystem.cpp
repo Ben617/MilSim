@@ -1,4 +1,6 @@
 #include "MilScenarioSubsystem.h"
+#include "MilPreparedPositions.h"
+#include "MilStructure.h"
 #include "MilVehicleSubsystem.h"
 #include "MilWorldSubsystem.h"
 #include "Engine/World.h"
@@ -99,6 +101,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		UE_LOG(LogMilSim, Log, TEXT("Szenario: Welt erzeugt (%d Raeume aus dem Generator)"), Zones.Num());
 	}
 	ApplyOptions(Setup.Options);
+	BuildPreparedPositions();
 	int32 Spawned = 0;
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -640,4 +643,41 @@ void UMilScenarioSubsystem::RestoreState(const FMilSavedScenario& In)
 	// Die Platzierungsphase ist nach dem Laden vorbei: Ein Spielstand haelt ein laufendes Gefecht, kein Aufstellen.
 	bPlacementPhase = false;
 	VictoryTimer = 0.f;
+}
+
+void UMilScenarioSubsystem::BuildPreparedPositions()
+{
+	// KE-M5: vorbereitete Stellungen je Seite im eigenen Aufstellungsraum, reproduzierbar aus dem Startwert der Welt
+	UWorld* World = GetWorld();
+	UMilWorldSubsystem* WorldSubsystem = World ? World->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+	if (!WorldSubsystem)
+	{
+		return;
+	}
+	const UMilSimSettings* Settings = GetDefault<UMilSimSettings>();
+	MilSim::Prepared::FKit Kit;
+	Kit.Trench = Settings->PreparedTrench.LoadSynchronous();
+	Kit.FightPosition = Settings->PreparedFightPosition.LoadSynchronous();
+	Kit.Dugout = Settings->PreparedDugout.LoadSynchronous();
+	Kit.Obstacle = Settings->PreparedObstacle.LoadSynchronous();
+	FVector2D Rear[2] = { FVector2D::ZeroVector, FVector2D::ZeroVector };
+	TArray<FMilWorldFortification> Fortifications;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FMilDeploymentZone* Zone = FindZone(Side);
+		if (!Zone)
+		{
+			continue;
+		}
+		Rear[Side] = Zone->Center;
+		const int32 Level = static_cast<int32>(Setup.Sides[Side].PreparedPositions);
+		MilSim::Prepared::Generate(Zone->Center, Zone->HalfExtent, Zone->FacingYaw, Level, Setup.World.Seed, Side, Kit, Fortifications);
+	}
+	if (Fortifications.IsEmpty())
+	{
+		return;
+	}
+	const int32 Placed = WorldSubsystem->PlaceFortifications(Fortifications, {}, Rear[0], Rear[1], (Rear[0] + Rear[1]) * 0.5);
+	UE_LOG(LogMilSim, Log, TEXT("Szenario: vorbereitete Stellungen Blau %d, Rot %d - %d Bauwerke"),
+		static_cast<int32>(Setup.Sides[0].PreparedPositions), static_cast<int32>(Setup.Sides[1].PreparedPositions), Placed);
 }

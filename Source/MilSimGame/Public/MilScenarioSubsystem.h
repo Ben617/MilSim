@@ -79,6 +79,8 @@ private:
 	bool bDecided = false;
 	int32 Winner = INDEX_NONE;
 	void ApplyOptions(const FMilScenarioOptions& Options);
+	// KE-M5: vorbereitete Stellungen je Seite (Setup.Sides[].PreparedPositions) fertig setzen
+	void BuildPreparedPositions();
 	void IssueAIOrders(const UMilMapInfo& Map);
 };
 
