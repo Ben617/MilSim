@@ -1,0 +1,169 @@
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "MilForceCatalog.h"
+#include "MilForceSelect.h"
+#include "MilOrgTemplate.h"
+#include "MilUnitDefinition.h"
+#include "MilVehicleDefinition.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Spieltest 2026-11-16 ("teilweise vermischen sich Staaten in den Kategorien"): keine reale Gliederung fuehrt
+// Fahrzeuge, Soldaten oder Untergliederungen eines anderen Staates. Dazu eine Uebersicht aller Eintraege je Staat,
+// Gattung und Groesse mit den allgemeinen (staatenlosen) Fahrzeugen: Saved/Reports/ForceCatalog.md
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilForceSelectPurityTest, "MilSim.Game.ForceSelectPurity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+namespace MilForceSelectPurityTest
+{
+	struct FFindings
+	{
+		TSet<FString> Foreign;
+		TMap<FString, int32> GenericVehicles;
+		int32 GenericSoldiers = 0;
+		int32 Soldiers = 0;
+	};
+
+	void Walk(const UMilOrgTemplate& Template, const FGameplayTag& Nation, int32 Factor, FFindings& Out, int32 Depth = 0)
+	{
+		auto Foreign = [&Nation](const FMilRealIdentity& Real) { return Real.Nation.IsValid() && Real.Nation != Nation; };
+		if (Depth > 0 && Foreign(Template.Real))
+		{
+			Out.Foreign.Add(FString::Printf(TEXT("Gliederung %s (%s)"), *Template.GetName(), *Template.Real.Nation.ToString()));
+		}
+		for (const FMilOrgTemplateVehicleSlot& Slot : Template.Vehicles)
+		{
+			if (!Slot.Vehicle)
+			{
+				continue;
+			}
+			if (Foreign(Slot.Vehicle->Real))
+			{
+				Out.Foreign.Add(FString::Printf(TEXT("Fahrzeug %s (%s) in %s"), *Slot.Vehicle->GetName(), *Slot.Vehicle->Real.Nation.ToString(), *Template.GetName()));
+			}
+			else if (!Slot.Vehicle->Real.Nation.IsValid())
+			{
+				Out.GenericVehicles.FindOrAdd(Slot.Vehicle->GetName()) += Slot.Count * Factor;
+			}
+		}
+		for (const FMilOrgTemplateUnitSlot& Slot : Template.Units)
+		{
+			if (!Slot.Unit)
+			{
+				continue;
+			}
+			Out.Soldiers += Factor;
+			if (Foreign(Slot.Unit->Real))
+			{
+				Out.Foreign.Add(FString::Printf(TEXT("Soldat %s (%s) in %s"), *Slot.Unit->GetName(), *Slot.Unit->Real.Nation.ToString(), *Template.GetName()));
+			}
+			Out.GenericSoldiers += Slot.Unit->Real.Nation.IsValid() ? 0 : Factor;
+		}
+		if (Depth > 10)
+		{
+			return;
+		}
+		for (const FMilOrgTemplateChild& Child : Template.Children)
+		{
+			if (Child.Template)
+			{
+				Walk(*Child.Template, Nation, Factor * FMath::Max(1, Child.Count), Out, Depth + 1);
+			}
+		}
+	}
+}
+
+bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::ForceSelect;
+	const UMilForceCatalog* Catalog = LoadObject<UMilForceCatalog>(nullptr, TEXT("/Game/MilSim/Data/DA_ForceCatalog.DA_ForceCatalog"));
+	if (!TestNotNull(TEXT("Katalog"), Catalog))
+	{
+		return false;
+	}
+	TArray<FString> Lines;
+	for (const UMilOrgTemplate* Template : Catalog->RealEntries)
+	{
+		if (!Template)
+		{
+			continue;
+		}
+		MilForceSelectPurityTest::FFindings Found;
+		MilForceSelectPurityTest::Walk(*Template, Template->Real.Nation, 1, Found);
+		FString Generic;
+		for (const TPair<FString, int32>& Pair : Found.GenericVehicles)
+		{
+			Generic += FString::Printf(TEXT("%s%dx %s"), Generic.IsEmpty() ? TEXT("") : TEXT(", "), Pair.Value, *Pair.Key);
+		}
+		Lines.Add(FString::Printf(TEXT("| %s | %s | %s | %s (%s) | %d/%d | %s | %s |"), *Template->Real.Nation.ToString(),
+			*Template->Branch.ToString(), *EchelonName(Template->Echelon), *Template->DisplayName.ToString(), *Template->GetName(),
+			Found.GenericSoldiers, Found.Soldiers, Generic.IsEmpty() ? TEXT("-") : *Generic,
+			Found.Foreign.IsEmpty() ? TEXT("-") : *FString::Join(Found.Foreign.Array(), TEXT("; "))));
+		for (const FString& Entry : Found.Foreign)
+		{
+			AddError(FString::Printf(TEXT("%s (%s): fremder Staat - %s"), *Template->DisplayName.ToString(), *Template->Real.Nation.ToString(), *Entry));
+		}
+	}
+	Lines.Sort();
+	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
+	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);
+	// Allgemeine Vorlagen: unmittelbarer Inhalt (Grundlage fuer die Ersetzung in organizations.csv)
+	Lines.Add(TEXT("\n## Allgemeine Vorlagen (unmittelbarer Inhalt)\n\n| Gattung | Groesse | Vorlage | Soldaten | Fahrzeuge | Untergliederungen |\n|---|---|---|---|---|---|"));
+	TArray<FString> GenericLines;
+	// alle erreichbaren allgemeinen Vorlagen (auch Gruppen und Trupps, die nicht selbst im Katalog stehen)
+	TArray<const UMilOrgTemplate*> All;
+	for (const UMilOrgTemplate* Template : Catalog->Entries)
+	{
+		All.AddUnique(Template);
+	}
+	for (int32 k = 0; k < All.Num(); ++k)
+	{
+		for (const FMilOrgTemplateChild& Child : All[k] ? All[k]->Children : TArray<FMilOrgTemplateChild>())
+		{
+			if (Child.Template && !Child.Template->Real.Nation.IsValid())
+			{
+				All.AddUnique(Child.Template);
+			}
+		}
+	}
+	for (const UMilOrgTemplate* Template : All)
+	{
+		if (!Template)
+		{
+			continue;
+		}
+		TMap<FString, int32> Units, Vehicles, Children;
+		for (const FMilOrgTemplateUnitSlot& Slot : Template->Units)
+		{
+			Units.FindOrAdd(Slot.Unit ? Slot.Unit->GetName() : TEXT("?"))++;
+		}
+		for (const FMilOrgTemplateVehicleSlot& Slot : Template->Vehicles)
+		{
+			Vehicles.FindOrAdd(Slot.Vehicle ? Slot.Vehicle->GetName() : TEXT("?")) += Slot.Count;
+		}
+		for (const FMilOrgTemplateChild& Child : Template->Children)
+		{
+			Children.FindOrAdd(Child.Template ? Child.Template->GetName() : TEXT("?")) += Child.Count;
+		}
+		auto Join = [](const TMap<FString, int32>& Map)
+		{
+			FString Out;
+			for (const TPair<FString, int32>& Pair : Map)
+			{
+				Out += FString::Printf(TEXT("%s%dx %s"), Out.IsEmpty() ? TEXT("") : TEXT(", "), Pair.Value, *Pair.Key);
+			}
+			return Out.IsEmpty() ? FString(TEXT("-")) : Out;
+		};
+		GenericLines.Add(FString::Printf(TEXT("| %s | %s | %s | %s | %s | %s |"), *Template->Branch.ToString(), *EchelonName(Template->Echelon),
+			*Template->GetName(), *Join(Units), *Join(Vehicles), *Join(Children)));
+	}
+	GenericLines.Sort();
+	Lines.Append(GenericLines);
+	const FString Path = FPaths::ProjectSavedDir() / TEXT("Reports") / TEXT("ForceCatalog.md");
+	FFileHelper::SaveStringToFile(FString::Join(Lines, TEXT("\n")), *Path);
+	AddInfo(FString::Printf(TEXT("Uebersicht: %s (%d Eintraege)"), *Path, Lines.Num() - 2));
+	return true;
+}
+
+#endif
