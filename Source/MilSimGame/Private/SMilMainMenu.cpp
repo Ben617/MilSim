@@ -2,6 +2,7 @@
 #include "Engine/Texture2D.h"
 #include "MilSettlement.h"
 #include "MilStructure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilLineSimplify.h"
 #include "MilWorldDescription.h"
@@ -528,6 +529,69 @@ float SMilMainMenu::FortAutoYaw(const UMilWorldDescription& World, const FVector
 	return FRotator::NormalizeAxis(FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X)) + ZoneYaw);
 }
 
+int32 SMilMainMenu::FortSnap(const UMilWorldDescription& World, const UMilStructureDefinition& Definition, const FVector2D& At,
+	bool bOver, FVector2D& OutAt) const
+{
+	OutAt = At;
+	if (!Definition.bTrenchAttach)
+	{
+		return 0;
+	}
+	// Reichweite wie UMilEngineeringSubsystem::SnapToTrenchLine (Brustwehr + doppelte Tiefe des Bauwerks + 2 m)
+	double Best = Definition.HalfExtent.X * 2.0 + 200.0;
+	const FMilWorldFortification* Line = nullptr;
+	FVector2D Point = At, Along = FVector2D(1.0, 0.0);
+	for (const FMilWorldFortification& Fort : World.Fortifications)
+	{
+		const UMilStructureDefinition* LineDefinition = Fort.IsLine() ? Fort.Definition.LoadSynchronous() : nullptr;
+		if (!LineDefinition || LineDefinition->DigDepth <= 0.f || !LineDefinition->LineConnector || LineDefinition->bTunnel)
+		{
+			continue;	// nur Graeben (Draht, Sandsaecke, Tunnel nicht)
+		}
+		for (int32 p = 0; p + 1 < Fort.Points.Num(); ++p)
+		{
+			const FVector2D Q = FMath::ClosestPointOnSegment2D(At, Fort.Points[p], Fort.Points[p + 1]);
+			const double Distance = FVector2D::Distance(Q, At);
+			if (Distance < Best)
+			{
+				Best = Distance;
+				Line = &Fort;
+				Point = Q;
+				Along = Fort.Points[p + 1] - Fort.Points[p];
+			}
+		}
+	}
+	if (!Line)
+	{
+		return 0;
+	}
+	if (bOver || Best <= Line->Definition.LoadSynchronous()->GetDigHalfExtent().X + 60.0)
+	{
+		OutAt = Point;
+		return bOver ? 4 : 1;
+	}
+	// Front des Grabens wie in der Vorschau (vom eigenen Aufstellungsraum weg, bFlip dreht)
+	FVector2D From = World.Center;
+	for (const FMilWorldZone& Zone : World.Zones)
+	{
+		From = Zone.Side == Line->Side && Line->Side >= 0 ? Zone.Center : From;
+	}
+	const FVector2D Normal = FVector2D(-Along.Y, Along.X) * MilSim::Line::FrontSide(Line->Points, From, Line->bFlip);
+	return FVector2D::DotProduct(At - Point, Normal) > 0.0 ? 2 : 3;
+}
+
+const TCHAR* SMilMainMenu::FortSnapName(int32 Mode)
+{
+	switch (Mode)
+	{
+	case 1: return TEXT("in den Graben");
+	case 2: return TEXT("vor den Graben (Verbindungsgraben)");
+	case 3: return TEXT("hinter den Graben (Verbindungsgraben)");
+	case 4: return TEXT("ueber den Graben");
+	default: return TEXT("frei (mit Eingangsgraben)");
+	}
+}
+
 void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 {
 	UMilGameInstance* Instance = GameInstance.Get();
@@ -607,10 +671,15 @@ void SMilMainMenu::ApplyEditorTool(const FVector2D& At)
 			EditorInfo = TEXT("Erst eine Befestigungsart waehlen");
 			return;
 		}
-		const float Yaw = FortAutoYaw(*World, At);
-		World->AddFortification(Definition, { At }, Yaw, FortSide, bFortFlip);
-		EditorInfo = FString::Printf(TEXT("%s (%s) gesetzt, Front %.0f Grad"), *Definition->DisplayName.ToString(),
-			FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), Yaw);
+		// Am gezeichneten Graben: einrasten (Alt = darueber); die Lage am Graben bestimmt der Aufbau wie im Spiel
+		const bool bOver = FSlateApplication::Get().GetModifierKeys().IsAltDown();
+		FVector2D Snapped;
+		const int32 Snap = FortSnap(*World, *Definition, At, bOver, Snapped);
+		const float Yaw = FortAutoYaw(*World, Snapped);
+		World->AddFortification(Definition, { Snapped }, Yaw, FortSide, bFortFlip, Snap == 4);
+		EditorInfo = FString::Printf(TEXT("%s (%s) gesetzt: %s%s"), *Definition->DisplayName.ToString(),
+			FortSide == 0 ? TEXT("Blau") : FortSide == 1 ? TEXT("Rot") : TEXT("neutral"), FortSnapName(Snap),
+			Snap == 0 ? *FString::Printf(TEXT(", Front %.0f Grad"), Yaw) : TEXT(""));
 		break;
 	}
 	case ETool::FortRemove:
@@ -740,6 +809,15 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 	if (bEditorMouseValid)
 	{
 		EditorMouse = At;
+	}
+	if (!bEditorDragging && bEditorMouseValid && Tool == ETool::Fortify && !FortIsLine() && FortDefinition() && GameInstance.IsValid()
+		&& GameInstance->GetEditedWorld())
+	{
+		// Spieltest 2026-11-16: zeigen, wie das Bauwerk hier gesetzt wuerde (am Graben eingerastet oder frei)
+		FVector2D Snapped;
+		const int32 Snap = FortSnap(*GameInstance->GetEditedWorld(), *FortDefinition(), At, Event.IsAltDown(), Snapped);
+		EditorInfo = FString::Printf(TEXT("%s hier: %s%s"), *FortDefinition()->DisplayName.ToString(), FortSnapName(Snap),
+			Snap == 0 ? TEXT(" - nahe am Graben rastet es ein, Alt = darueber") : TEXT(""));
 	}
 	if (!bEditorDragging || !bEditorMouseValid)
 	{
@@ -1055,7 +1133,7 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 		+ SVerticalBox::Slot().AutoHeight()[TerrainTools]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Spiel"))]
 		+ SVerticalBox::Slot().AutoHeight()[GameTools]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Befestigungen  (~ = als Linie ziehen, Rechtsklick schliesst ab; Front zeigt zum Gegner)"))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Befestigungen  (~ = als Linie ziehen; Kampfstaende und Bunker am Graben rasten ein, Alt = darueber; Front zeigt zum Gegner)"))]
 		+ SVerticalBox::Slot().AutoHeight()[FortOptions]
 		+ SVerticalBox::Slot().AutoHeight()[FortTypes]
 		+ SVerticalBox::Slot().AutoHeight()[FortTools]

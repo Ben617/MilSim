@@ -1107,7 +1107,8 @@ bool UMilWorldDescription::RemoveDepotAt(FVector2D WorldLocation, float Toleranc
 	return true;
 }
 
-int32 UMilWorldDescription::AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip)
+int32 UMilWorldDescription::AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip,
+	bool bOver)
 {
 	if (!Definition || Points.IsEmpty())
 	{
@@ -1119,6 +1120,7 @@ int32 UMilWorldDescription::AddFortification(UMilStructureDefinition* Definition
 	Entry.Yaw = Yaw;
 	Entry.Side = FMath::Clamp(Side, -1, 1);
 	Entry.bFlip = bFlip;
+	Entry.bOver = bOver;
 	return Fortifications.Num() - 1;
 }
 

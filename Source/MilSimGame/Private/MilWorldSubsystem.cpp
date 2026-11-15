@@ -682,8 +682,15 @@ int32 UMilWorldSubsystem::PlaceFortifications(TConstArrayView<FMilWorldFortifica
 		return bFromSetup ? Scenario->GetSetup().Sides[Side].Faction : DefaultFactions[Side];
 	};
 	int32 Placed = 0;
+	// Spieltest 2026-11-16: zwei Durchgaenge - erst die Linien (Graeben), dann die Einzelbauwerke, damit diese in einen
+	// Graben eingebaut werden koennen, der in der Liste erst nach ihnen steht
+	for (int32 Pass = 0; Pass < 2; ++Pass)
 	for (const FMilWorldFortification& Entry : InFortifications)
 	{
+		if (Entry.IsLine() != (Pass == 0))
+		{
+			continue;
+		}
 		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
 		if (!Definition || Entry.Points.IsEmpty())
 		{
@@ -705,7 +712,12 @@ int32 UMilWorldSubsystem::PlaceFortifications(TConstArrayView<FMilWorldFortifica
 		}
 		else
 		{
-			Placed += Engineering->PlaceFinishedStructure(*Definition, GroundAt(Entry.Points[0]), Entry.Yaw, Faction) != INDEX_NONE ? 1 : 0;
+			// Am Graben (Reichweite wie beim Bauen im Spiel): eingebaut - hinein, davor, dahinter bzw. darueber, mit
+			// Durchgang und Verbindungsgraben; sonst frei, Kampfstaende und Bunker mit Eingangsgraben
+			const FVector At = GroundAt(Entry.Points[0]);
+			int32 Index = Definition->bTrenchAttach ? Engineering->PlaceFinishedAttached(*Definition, At, Entry.bOver, Faction) : INDEX_NONE;
+			Index = Index != INDEX_NONE ? Index : Engineering->PlaceFinishedStructure(*Definition, At, Entry.Yaw, Faction);
+			Placed += Index != INDEX_NONE ? 1 : 0;
 		}
 	}
 	for (const FMilWorldMinefield& Entry : InMinefields)

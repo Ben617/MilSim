@@ -156,6 +156,11 @@ private:
 	// Laufende Befestigungslinie anlegen (ToolPoints); false = zu kurz bzw. keine Linie
 	bool FinishFortLine();
 	float FortAutoYaw(const class UMilWorldDescription& World, const FVector2D& At) const;
+	// Spieltest 2026-11-16: Einzelbauwerk am gezeichneten Graben einrasten (wie beim Bauen im Spiel). Liefert die Art
+	// (0 frei, 1 hinein, 2 davor, 3 dahinter, 4 darueber) und den Punkt (hinein/darueber: auf der Grabenlinie).
+	int32 FortSnap(const class UMilWorldDescription& World, const class UMilStructureDefinition& Definition, const FVector2D& At,
+		bool bOver, FVector2D& OutAt) const;
+	static const TCHAR* FortSnapName(int32 Mode);
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
 	TSharedPtr<class SBorder> EditorImage;	// Vorschaubild des Karteneditors (faengt beim Ziehen die Maus)

@@ -329,6 +329,12 @@ ENTRANCE_TRENCH = {
     "DA_Structure_Bunker": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
     "DA_Structure_BunkerConcrete": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
     "DA_Structure_Dugout": ("DA_Structure_TrenchConnectorDeep", "DA_Structure_TrenchEndDeep", 250),
+    # Spieltest 2026-11-16: einzeln gesetzte Kampfstaende (nicht am Graben) bekommen einen kurzen flachen Eingangsgraben -
+    # ihr Eingang hinten fuehrte sonst ins Leere. Am Graben eingebaut entfaellt er (PlaceFinishedAttached/StartBuildAttached).
+    **{name: ("DA_Structure_TrenchConnectorShallow", "DA_Structure_TrenchEndShallow", 250) for name in (
+        "DA_Structure_FightPosRifleWood", "DA_Structure_FightPosRifleConcrete", "DA_Structure_FightPosMGWood",
+        "DA_Structure_FightPosMGConcrete", "DA_Structure_FightPosATWood", "DA_Structure_FightPosATConcrete",
+        "DA_Structure_FightPosRifleOpen", "DA_Structure_FightPosMGOpen", "DA_Structure_FightPosATOpen")},
 }
 
 

@@ -200,6 +200,10 @@ struct MILSIMCORE_API FMilWorldFortification
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
 	bool bFlip = false;
 
+	// Spieltest 2026-11-16: Einzelbauwerk am Graben ueber den Graben bauen (Alt im Editor) statt hinein/davor/dahinter
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "World")
+	bool bOver = false;
+
 	bool IsLine() const { return Points.Num() >= 2; }
 };
 
@@ -421,7 +425,8 @@ public:
 
 	// Befestigung bzw. Minenfeld anfuegen (KE-M3); liefert den Index, INDEX_NONE ohne Definition bzw. Punkte
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
-	int32 AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip = false);
+	int32 AddFortification(UMilStructureDefinition* Definition, const TArray<FVector2D>& Points, float Yaw, int32 Side, bool bFlip = false,
+		bool bOver = false);
 
 	UFUNCTION(BlueprintCallable, Category = "World|Werkzeuge")
 	int32 AddMinefield(int32 Side, FVector2D WorldCenter, FVector2D HalfExtent, float Yaw, int32 Mines = 20, bool bAntiPersonnel = false);
