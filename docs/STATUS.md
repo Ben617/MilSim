@@ -5,7 +5,33 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-15, zweiter Teil): Grundlast, Quellen, weitere Modelle, Taetigkeiten.**
+**Neuester Stand (2026-11-15, dritter Teil): Kapitel KE Karteneditor und vorbereitete Befestigungen abgeschlossen**
+(Tag `mapeditor`, `docs/CONCEPT_MAPEDITOR.md` §8; Branch `korrekturen-ortschaft-wasser`).
+- **Karteneditor zweispaltig:** links die Werkzeuge, rechts die Karte unverzerrt im Seitenverhaeltnis der Welt
+  (KE-M1).
+- **Zoomen und Verschieben:** Mausrad um den Mauszeiger bis 32x, mittlere Maustaste verschiebt, Knopf
+  "Ganze Karte"; Umschalt+Mausrad dreht jetzt Raeume und Bauwerke (KE-M2).
+- **Befestigungen als Teil der Karte** (`FMilWorldFortification`, `FMilWorldMinefield`; alte Karten laden
+  unveraendert) (KE-M3).
+- **Editor-Gruppe "Befestigungen"** mit Seite, "Front umdrehen", Linien zum Ziehen, Panzer- und Schuetzenminen sowie
+  "Befestigung weg"; der Weltbauer setzt alles fertig (`UMilWorldSubsystem::PlaceFortifications`) (KE-M4).
+- **Szenario-Option "Vorbereitete Stellungen"** je Seite: keine, leicht, mittel, stark (`MilPreparedPositions.h`,
+  reproduzierbar) (KE-M5).
+- **Aufstellungsphase mit Reihe "Befestigen":**
+  - Die Bau-Punkte werden in der Kraefteauswahl gekauft: 10 Bau-Punkte = 1 Punkt, 1 Bau-Punkt = 1 Soldatenminute.
+  - Setzen mit der rechten Maustaste, nur im eigenen Raum.
+  - Die KI-Seite baut beim Start selbst.
+  - Wer auf einer Stellung steht, besetzt sie; eine verteidigende KI geht in die naechste freie Stellung (KE-M6).
+
+**Offen:**
+- Sichttest Editor und Aufstellung.
+- Keine 3D-Vorschau beim Befestigen in der Aufstellung.
+- Die Bau-Punkte stehen vorlaeufig als Zahl in der Kraefteauswahl, bis EA-M3a sie ersetzt.
+
+**Als Naechstes:** EA Einheitenauswahl (`docs/CONCEPT_FORCESELECT.md`), dann FK Bruecken und Strassen
+(`docs/CONCEPT_FIX_CROSSINGS.md`).
+
+**Stand davor (2026-11-15, zweiter Teil): Grundlast, Quellen, weitere Modelle, Taetigkeiten.**
 (1) **Grundlast untersucht** (`docs/PERFORMANCE.md`): kein einzelner Schuldiger - Rechnerzustand plus viele kleine
 Durchlaeufe je Einheit; drei Einsparungen (Idle -9 %, Move -6 %, Fight -4 %). (2) **Quellen fuer die realen
 Fahrzeuge** per Websuche nachgetragen (`Data/Real/*.csv`, `Data/Art/Vehicles/models.csv`, Abruf 2026-11-15); was

@@ -174,6 +174,7 @@ vollstaendig speichern, KI nutzt Graeben (besetzen, stuermen, abriegeln), Fahrze
 ## Vorgemerkt (Benutzer 2026-11-14): Oberflaeche ueberarbeiten - nach Kapitel GK und Block TO Ton
 
 - Karteneditor-Menue und die uebrigen Menues umbauen
+  - **Kapitel KE abgeschlossen 2026-11-15** (Tag `mapeditor`, `docs/CONCEPT_MAPEDITOR.md` §8): Karte rechts unverzerrt, Zoom/Verschieben, Befestigungen im Editor, vorbereitete Stellungen, Befestigen in der Aufstellungsphase mit Budget; als Naechstes EA Einheitenauswahl, dann FK
 - Oberflaeche im Gefecht nochmals anpassen
 Reihenfolge: **GK (Abrundung) -> Block TO Ton -> Oberflaeche**. GK und TO sind abgeschlossen (TO: Tag `audio`, 2026-11-14) - als Naechstes die Oberflaeche.
 

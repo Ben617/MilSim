@@ -1,6 +1,6 @@
 # CONCEPT_MAPEDITOR.md – Kapitel KE: Karteneditor und vorbereitete Befestigungen
 
-Stand: 2026-11-15, Auftrag des Benutzers. Entscheidung des Benutzers vom 2026-11-15: Befestigen in der Aufstellungsphase
+Stand: 2026-11-15, Auftrag des Benutzers. **Umgesetzt 2026-11-15 (KE-M1 bis KE-M7, Tag `mapeditor`, §8).** Entscheidung des Benutzers vom 2026-11-15: Befestigen in der Aufstellungsphase
 **mit Budget aus der Einheitenauswahl** (§7).
 
 > Die Karte soll rechts erscheinen und nicht verzerrt sein. Zusätzlich soll man einstellen können, dass irgendwo
@@ -75,10 +75,11 @@ Stand: 2026-11-15, Auftrag des Benutzers. Entscheidung des Benutzers vom 2026-11
 
 ## 4. Befestigungen – Daten und Ablauf
 
-- **Weltbeschreibung erweitern** (Formatversion +1, alte Karten laden weiter):
-  - `FMilWorldStructure` bekommt `Side` (−1 neutral, 0 Blau, 1 Rot) und `bPrebuilt` (fertig, ohne Bauzeit).
-  - Neu `FMilWorldFortLine`: Definition, Punkte, Front-Seite, Seite. Sie nimmt Gräben und Sperrenlinien auf, gebaut wie
-    `PlaceFinishedLine`.
+- **Weltbeschreibung erweitern** (alte Karten laden weiter). **Umgesetzt anders als zuerst geplant:** statt
+  `FMilWorldStructure` zu erweitern gibt es eine eigene Liste `FMilWorldFortification` (Definition, Punkte, Drehung,
+  Seite, `bFlip`; ein Punkt = Einzelbauwerk, ab zwei Punkten Linie wie `PlaceFinishedLine`). Gebäude und Brücken des
+  Generators bleiben unberührt. Eine Formatversion ist nicht nötig, weil die Beschreibung mit Feldnamen gespeichert
+  wird.
   - Minenfelder als Fläche mit Seite. Bekannt sind sie nur der eigenen Seite, wie bisher.
 - **Beim Laden der Welt:** `UMilWorldSubsystem` baut die Befestigungen fertig auf, mit Grabmaske und Navmesh wie im
   Spiel. Eigentümer ist die Fraktion der Seite.
@@ -123,3 +124,27 @@ Stand: 2026-11-15, Auftrag des Benutzers. Entscheidung des Benutzers vom 2026-11
 2. Stufen der Szenario-Option (keine/leicht/mittel/stark) – offen, Empfehlung wie §4.
 3. Zoomen im Editor gleich in KE-M2 – offen, Empfehlung: ja.
 4. KI-Seite baut in der Aufstellungsphase mit demselben Budget – offen, Empfehlung: ja.
+
+## 8. Umsetzung (2026-11-15)
+
+| Meilenstein | Umgesetzt | Nachweis |
+|---|---|---|
+| KE-M1 | Zweispaltig; Karte im Seitenverhältnis der Welt (lange Seite 1024 px) in `SScaleBox`; Mausort und Maßstab in der Statuszeile; `WorldToImage`, `SizeXForLongSide` | `MilSim.Core.MapEditor.Aspect` |
+| KE-M2 | Ausschnitt `MilSim::WorldPreview::FView` mit `MakeView`, `ZoomViewAt` und `RenderView`; Mausrad zoomt um den Zeiger (1–32×), mittlere Maustaste verschiebt (grobes Bild beim Ziehen, fein beim Loslassen), „Ganze Karte“; Umschalt+Mausrad dreht | `MilSim.Core.MapEditor.View` |
+| KE-M3 | `FMilWorldFortification`, `FMilWorldMinefield`, `AddFortification`, `AddMinefield`, `RemoveFortificationAt`; Vorschau in Seitenfarbe (Linien, Quadrate, Minenfeld mit Kreuz) | `MilSim.Core.MapEditor.FortData` (Rundreise, Entfernen, alte Karte `DA_World_Valley`) |
+| KE-M4 | Editor-Gruppe „Befestigungen“: Arten aus `StructureDefinitions` (ohne Tunnel; „~“ = Linie), Seite Blau/Rot/neutral, „Front umdrehen“, Panzer-/Schützenminen als Rechteck, „Befestigung weg“. Einzelbauwerke zeigen mit der Front zum gegnerischen Raum. Aufbau `UMilWorldSubsystem::PlaceFortifications` (Fraktion der Seite, neutral ohne) | `MilSim.Game.Integration.MapEditorFort` |
+| KE-M5 | `EMilPreparedPositions` je Seite (`FMilScenarioSide::PreparedPositions`), Generator `MilSim::Prepared::Generate` (Graben 40/70/100 m, 2/4/6 Kampfstände 5 m davor, 0/1/2 Unterstände 25 m dahinter, Draht 30 m davor bei „stark“), Baukasten `Prepared*` in den Einstellungen, Optionen-Bildschirm | `MilSim.Core.MapEditor.Prepared`, `MilSim.Game.Integration.PreparedPositions` |
+| KE-M6 | `FMilScenarioSide::FortificationPoints`; Kosten `FortCost` = Bauarbeit in Soldatenminuten (Linie: Summe der Abschnitte); `PlaceFortification` nur im eigenen Raum und im Budget; Reihe „Befestigen“ in `SMilPlacementBar` (rechte Maustaste setzt, Linie mit zwei Klicks); `AutoFortify`: KI-Seite beim Start, größte bezahlbare Stufe; `OccupyFortifications`: wer an einer Stellung steht, besetzt sie, verteidigende KI geht in die nächste freie; ohne Aufstellungsphase bauen beide Seiten selbst | `MilSim.Game.Integration.PlacementFortify` |
+| KE-M7 | Doku, volle Testreihe, Tag `mapeditor` | – |
+
+**Grenzen:**
+- In der Aufstellungsphase gibt es keine 3D-Vorschau der Befestigung. Die Rückmeldung kommt als Text (Kosten, Grund
+  der Ablehnung).
+- Rückgängig gibt es nur über „Befestigung weg“ im Editor; in der Aufstellung bleibt Gesetztes stehen.
+- Die Bau-Punkte stehen vorläufig als Zahl in der Kräfteauswahl. Sie werden in EA-M3a in die neue Einheitenauswahl
+  übernommen.
+- Minenfelder der Karte kennen nur ihre eigene Seite. `Clear()` des Weltbauers entfernt die gesetzten Befestigungen
+  nicht; das ist unkritisch, weil Laden bzw. ein Neustart die Pionierdaten ersetzt.
+
+**Entscheidungen §7:** 2. Stufen wie empfohlen; 3. Zoomen in KE-M2 umgesetzt; 4. KI-Seite baut mit demselben Budget
+(umgesetzt).
