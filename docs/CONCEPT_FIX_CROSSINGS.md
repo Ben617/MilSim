@@ -27,6 +27,15 @@ einem Test zu bestätigen:
 4. Bei Fahrzeugen gilt Ähnliches. Die Kolonne fährt hintereinander; ein Zug in Gefechtsgliederung plant aber je
    Fahrzeug über dieselbe Brücke.
 
+**Gemessen (FK-1, 2026-11-15, Test `MilSim.Game.Integration.CrossingFormation`):** Ein Zug mit 28 Soldaten in
+„Verbände nebeneinander“ quert die Straßenbrücke der Talkarte (24 × 6 m).
+- **Alle 28 stehen zugleich auf der Brücke**, 19,8 s lang mindestens vier.
+- **Kleinster Abstand dort 0,00 m**, die Soldaten stehen also übereinander.
+- Die Querung dauert 21 s (77–98 s nach dem Befehl). Alle 28 kommen hinüber, **aber keiner am Ziel 120 m hinter der
+  Brücke** (nach 108 s Ende der Messung): Der Zug sammelt sich offenbar nicht wieder; das wird in FK-3 mit geprüft.
+
+Damit ist der Befund bestätigt; die Ursache aus Punkt 1 bis 3 ist die naheliegende.
+
 **Wirkung:** Neben dem Bild leidet auch die Simulation:
 - Soldaten stehen auf der Brücke übereinander.
 - Ein Fahrzeug über Traglast wird umgeplant, die anderen nicht.
