@@ -166,6 +166,10 @@ public:
 	void SubmitBarCommand(const FGameplayTag& Command, const FGameplayTag& Parameter = FGameplayTag());
 	bool IsSelectionEmpty() const;
 	void FocusCameraOnSelection();
+	// Gefechtsbeginn (Wunsch des Benutzers 2026-11-15): Kamera einmal mittig ueber die eigenen Verbaende bzw. den
+	// eigenen Aufstellungsraum, Blick zum gegnerischen Raum, Zoom so, dass die eigenen Kraefte im Bild sind.
+	// Liefert false, solange Gefecht oder Kamera noch nicht stehen.
+	bool PlaceCameraForScenario();
 	FGameplayTag GetArmedCommand() const { return ArmedCommand; }
 	FGameplayTag GetArmedTactic() const { return ArmedTactic; }
 	// Panel Feuerunterstuetzung (FU-M1, Taste J bzw. Schaltflaeche oben): der Spieler fordert selbst an, ohne Auswahl.
@@ -371,6 +375,7 @@ private:
 	int32 ArmedAirMission = INDEX_NONE;
 	TSharedPtr<SWidget> PauseRoot;		// Pausemenue bzw. Ergebnis (F1-M2/M5)
 	TSharedPtr<SWidget> PlacementRoot;	// Leiste der Aufstellungsphase (F1-M6)
+	bool bCameraPlacedForScenario = false;
 	TWeakObjectPtr<const class UMilStructureDefinition> PlacementFort;	// KE-M6
 	TArray<FVector> PlacementFortPoints;
 	bool bResultShown = false;

@@ -35,6 +35,10 @@ public:
 	void SetZoomDistance(float ArmLength);
 	// Blickrichtung fest setzen (Fotostudio FM-0): Gierwinkel und Neigung in Grad, Neigung in den Grenzen der Kamera
 	void SetViewAngles(float InYaw, float InPitch);
+	// Bewegungsbereich um eine Flaeche erweitern (erzeugte Welt: die Karte steht erst nach dem Spielstart)
+	void ExpandMovementBounds(const FBox2D& Area) { MovementBounds += Area.ExpandBy(LevelBoundsMargin); }
+	float GetDefaultPitch() const { return DefaultPitch; }
+	float GetMaxArmLength() const { return MaxArmLength; }
 
 	// Begehbare Gebaeude (H2-M4): unter diesem Zoomabstand werden Gebaeude nahe dem Fokus aufgeschnitten (0 = aus)
 	UPROPERTY(EditAnywhere, Category = "Camera|Zoom", meta = (Units = "Centimeters"))

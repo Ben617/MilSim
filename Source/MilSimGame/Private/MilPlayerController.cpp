@@ -1,5 +1,7 @@
 #include "MilPlayerController.h"
 #include "MilScenarioSubsystem.h"
+#include "MilWorldSubsystem.h"
+#include "MilWorldDescription.h"
 #include "MilCoverSubsystem.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilOrderSubsystem.h"
@@ -861,6 +863,67 @@ void AMilPlayerController::OnControlGroup(int32 Index)
 	}
 }
 
+bool AMilPlayerController::PlaceCameraForScenario()
+{
+	AMilRtsCameraPawn* CameraPawn = GetCameraPawn();
+	const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+	if (!CameraPawn || !Scenario || !Scenario->IsBuilt())
+	{
+		return false;
+	}
+	// Erzeugte Welt: Bewegungsbereich der Kamera auf die ganze Karte (das Navmesh-Volumen der Grundkarte ist kleiner)
+	if (const UMilWorldSubsystem* WorldSystem = GetWorld()->GetSubsystem<UMilWorldSubsystem>(); WorldSystem && WorldSystem->HasRelief())
+	{
+		const UMilWorldDescription* Description = WorldSystem->GetDescription();
+		CameraPawn->ExpandMovementBounds(FBox2D(Description->OriginCm(), Description->OriginCm() + Description->HeightField.SizeCm()));
+	}
+	// Eigene Seite: die der Spielerfraktion in der Aufstellung (sonst Blau = Seite 0)
+	const FGameplayTag Own = SelectionComponent ? SelectionComponent->GetPlayerFaction() : FGameplayTag();
+	const int32 Side = Scenario->GetSetup().Sides.IsValidIndex(1) && Own.IsValid() && Scenario->GetSetup().Sides[1].Faction == Own ? 1 : 0;
+	const FMilDeploymentZone* OwnZone = Scenario->FindZone(Side);
+	const FMilDeploymentZone* EnemyZone = Scenario->FindZone(1 - Side);
+	// Mitte: Schwerpunkt der eigenen Soldaten; Ausdehnung: weitester Soldat
+	FVector Centre = OwnZone ? FVector(OwnZone->Center.X, OwnZone->Center.Y, 0.f) : CameraPawn->GetActorLocation();
+	double Spread = OwnZone ? FMath::Max(OwnZone->HalfExtent.X, OwnZone->HalfExtent.Y) : 5000.0;
+	const UMilOrganizationSubsystem* Orgs = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>();
+	const UMilUnitSubsystem* UnitSystem = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+	if (Orgs && UnitSystem)
+	{
+		TArray<FMilUnitId> Units;
+		for (const FMilOrgId Org : Scenario->GetSideOrgs(Side))
+		{
+			Orgs->GetModel().CollectUnitsRecursive(Org, Units);
+		}
+		FVector Centroid;
+		if (!Units.IsEmpty() && UnitSystem->GetStore().ComputeCentroid(Units, Centroid))
+		{
+			Centre = Centroid;
+			Spread = 0.0;
+			for (const FMilUnitId Unit : Units)
+			{
+				if (const FMilUnitTransform* Transform = UnitSystem->GetStore().FindTransform(Unit))
+				{
+					Spread = FMath::Max(Spread, FVector::Dist2D(Transform->Location, Centroid));
+				}
+			}
+		}
+	}
+	// Blick zum Feind: zum gegnerischen Raum, sonst Blickrichtung des eigenen Raums
+	float Yaw = OwnZone ? OwnZone->FacingYaw : CameraPawn->GetActorRotation().Yaw;
+	if (EnemyZone)
+	{
+		const FVector2D ToEnemy = EnemyZone->Center - FVector2D(Centre);
+		Yaw = ToEnemy.IsNearlyZero() ? Yaw : static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToEnemy.Y, ToEnemy.X)));
+	}
+	CameraPawn->FocusOn(Centre);
+	CameraPawn->SetViewAngles(Yaw, CameraPawn->GetDefaultPitch());
+	// Zoom: die eigenen Kraefte ganz im Bild (Armlaenge etwa das Dreifache der Ausdehnung, mindestens 80 m)
+	CameraPawn->SetZoomDistance(static_cast<float>(FMath::Clamp(Spread * 3.0, 8000.0, static_cast<double>(CameraPawn->GetMaxArmLength()))));
+	UE_LOG(LogMilSim, Log, TEXT("Kamera zum Gefechtsbeginn: Seite %d, ueber %s, Blick %.0f Grad, Ausdehnung %.0f m"), Side,
+		*Centre.ToCompactString(), Yaw, Spread / 100.0);
+	return true;
+}
+
 void AMilPlayerController::FocusCameraOnSelection()
 {
 	FVector Centroid;
@@ -993,6 +1056,11 @@ bool AMilPlayerController::ResolveCursorContext(FMilContextResult& OutResult, FM
 void AMilPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	// Gefechtsbeginn: Kamera ueber die eigenen Kraefte (einmal, sobald Gefecht und Kamera stehen)
+	if (!bCameraPlacedForScenario && IsLocalController())
+	{
+		bCameraPlacedForScenario = PlaceCameraForScenario();
+	}
 	// Siegbedingung entschieden (F1-M5): Ergebnisbildschirm einmal zeigen
 	if (!bResultShown && IsLocalController())
 	{
