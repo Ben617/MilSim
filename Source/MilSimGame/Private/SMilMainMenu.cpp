@@ -16,6 +16,8 @@
 #include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
@@ -375,12 +377,14 @@ void SMilMainMenu::RefreshEditorPreview()
 	}
 	TArray<FColor> Pixels;
 	int32 SizeY = 0;
-	MilSim::WorldPreview::Render(*World, 640, Pixels, SizeY);
+	// KE-M1: Seitenverhaeltnis der Karte, laengere Seite 1024 Pixel (vorher feste Breite 640 in einer 4:3-Flaeche - verzerrt)
+	const int32 SizeX = MilSim::WorldPreview::SizeXForLongSide(*World, 1024);
+	MilSim::WorldPreview::Render(*World, SizeX, Pixels, SizeY);
 	if (Pixels.IsEmpty())
 	{
 		return;
 	}
-	PreviewSizeX = 640;
+	PreviewSizeX = SizeX;
 	PreviewSizeY = SizeY;
 	// Vorhandene Textur weiterverwenden, solange die Groesse passt: beim Malen im Ziehen wird die Vorschau
 	// viele Male je Sekunde neu gezeichnet - jedes Mal eine neue Textur anzulegen kostet spuerbar Zeit.
@@ -559,7 +563,12 @@ FReply SMilMainMenu::OnEditorImageClicked(const FGeometry& Geometry, const FPoin
 FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointerEvent& Event)
 {
 	FVector2D At;
-	if (!bEditorDragging || !EditorWorldAt(Geometry, Event, At))
+	bEditorMouseValid = EditorWorldAt(Geometry, Event, At);
+	if (bEditorMouseValid)
+	{
+		EditorMouse = At;
+	}
+	if (!bEditorDragging || !bEditorMouseValid)
 	{
 		return FReply::Unhandled();
 	}
@@ -665,47 +674,87 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 				[SNew(STextBlock).ColorAndOpacity(TextColor).Text(FText::FromString(Name))]
 		];
 	};
-	return SNew(SVerticalBox)
+	auto Group = [this](const TCHAR* Name)
+	{
+		return SNew(STextBlock).ColorAndOpacity(DimColor).Text(FText::FromString(Name));
+	};
+	// KE-M1: rechts die Karte im Seitenverhaeltnis der Welt, eingepasst (ScaleToFit); die Mausumrechnung arbeitet
+	// auf dem Bild selbst, der Rand ausserhalb nimmt keine Klicks an
+	TSharedRef<SWidget> MapView = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.02f, 0.025f, 0.03f, 1.f))
+			.HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(4.f)
+			[
+				SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+				[
+					SNew(SBox)
+					.WidthOverride_Lambda([this]() { return FOptionalSize(PreviewSizeX > 0 ? PreviewSizeX : 1024); })
+					.HeightOverride_Lambda([this]() { return FOptionalSize(PreviewSizeY > 0 ? PreviewSizeY : 768); })
+					[
+						SAssignNew(EditorImage, SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
+							.Padding(0.f)
+							.OnMouseButtonDown(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageClicked))
+							.OnMouseMove(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageMove))
+							.OnMouseButtonUp(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageReleased))
+						[
+							SNew(SImage).Image_Lambda([this]() { return PreviewBrush.IsValid() ? PreviewBrush.Get() : FCoreStyle::Get().GetBrush("WhiteBrush"); })
+						]
+					]
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+		[
+			SNew(STextBlock).ColorAndOpacity(DimColor).Text_Lambda([this]()
+			{
+				const UMilGameInstance* Instance = GameInstance.Get();
+				const UMilWorldDescription* World = Instance ? Instance->GetEditedWorld() : nullptr;
+				if (!World || !World->HeightField.IsValid() || PreviewSizeX <= 0)
+				{
+					return FText::FromString(TEXT("Noch keine Welt - links \"Welt erzeugen\""));
+				}
+				const FVector2D Size = World->SizeMeters();
+				const double MetersPerPixel = Size.X / PreviewSizeX;
+				FString Text = FString::Printf(TEXT("Karte %.1f x %.1f km  |  1 Bildpunkt = %.1f m  |  Norden oben"), Size.X / 1000.0, Size.Y / 1000.0, MetersPerPixel);
+				if (bEditorMouseValid)
+				{
+					const FVector2D Local = (EditorMouse - World->OriginCm()) / 100.0;
+					Text += FString::Printf(TEXT("  |  Maus %.0f / %.0f m"), Local.X, Local.Y);
+				}
+				return FText::FromString(Text);
+			})
+		];
+
+	TSharedRef<SWrapBox> TerrainTools = SNew(SWrapBox).UseAllottedSize(true)
+		+ SWrapBox::Slot()[ToolButton(TEXT("Strasse"), ETool::Road)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Ortschaft"), ETool::Settlement)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Wald"), ETool::Forest)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Einebnen"), ETool::Flatten)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Furt"), ETool::Crossing)];
+	TSharedRef<SWrapBox> GameTools = SNew(SWrapBox).UseAllottedSize(true)
+		+ SWrapBox::Slot()[ToolButton(TEXT("Raum Blau"), ETool::ZoneBlue)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Raum Rot"), ETool::ZoneRed)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Ziel"), ETool::Objective)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Depot Blau"), ETool::DepotBlue)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Depot Rot"), ETool::DepotRed)]
+		+ SWrapBox::Slot()[ToolButton(TEXT("Depot weg"), ETool::DepotRemove)];
+
+	TSharedRef<SVerticalBox> Left = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Title(TEXT("Karteneditor"))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 		[
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(DimColor).Text(FText::FromString(
-				TEXT("Welt erzeugen, dann mit den Werkzeugen veraendern. Wald und Einebnen malen beim Ziehen; eine Strasse "
-					"entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; Aufstellungsraeume und Ziele "
-					"zieht man als Rechteck auf, das Mausrad dreht sie. Ein Depot (Klick) bringt Munition, Kraftstoff und "
-					"Baumaterial ins Gefecht - gebaut wird mit Material nur im Umkreis eines Depots oder neben einem "
-					"beladenen Lkw. Norden ist oben. Die Aenderungen gelten fuer das naechste Gefecht; gespeichert "
-					"werden sie nicht.")))
+				TEXT("Welt erzeugen, dann rechts auf der Karte mit den Werkzeugen veraendern. Wald und Einebnen malen beim "
+					"Ziehen; eine Strasse entsteht durch Ziehen und wird mit der rechten Maustaste abgeschlossen; "
+					"Aufstellungsraeume und Ziele zieht man als Rechteck auf, das Mausrad dreht sie. Ein Depot bringt "
+					"Munition, Kraftstoff und Baumaterial ins Gefecht. Die Aenderungen gelten fuer das naechste Gefecht.")))
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[BuildGeneratorControls()]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Strasse"), ETool::Road)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Ortschaft"), ETool::Settlement)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Wald"), ETool::Forest)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Einebnen"), ETool::Flatten)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Furt"), ETool::Crossing)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Blau"), ETool::ZoneBlue)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Raum Rot"), ETool::ZoneRed)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Ziel"), ETool::Objective)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot Blau"), ETool::DepotBlue)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot Rot"), ETool::DepotRed)]
-			+ SHorizontalBox::Slot().AutoWidth()[ToolButton(TEXT("Depot weg"), ETool::DepotRemove)]
-		]
-		+ SVerticalBox::Slot().AutoHeight()
-		[
-			SNew(SBox).WidthOverride(640.f).HeightOverride(480.f)
-			[
-				SAssignNew(EditorImage, SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0.1f, 0.1f, 0.1f, 1.f))
-					.OnMouseButtonDown(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageClicked))
-					.OnMouseMove(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageMove))
-					.OnMouseButtonUp(FPointerEventHandler::CreateSP(this, &SMilMainMenu::OnEditorImageReleased))
-				[
-					SNew(SImage).Image_Lambda([this]() { return PreviewBrush.IsValid() ? PreviewBrush.Get() : FCoreStyle::Get().GetBrush("WhiteBrush"); })
-				]
-			]
-		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Gelaende"))]
+		+ SVerticalBox::Slot().AutoHeight()[TerrainTools]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 2)[Group(TEXT("Spiel"))]
+		+ SVerticalBox::Slot().AutoHeight()[GameTools]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)
 		[
 			SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(TextColor).Text_Lambda([this]() { return FText::FromString(EditorInfo); })
@@ -744,6 +793,16 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 				Show(EScreen::Forces);
 			}, 170.f)]
 		];
+	// KE-M1: links Werkzeuge und Einstellungen (rollbar), rechts die Karte
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 16, 0)
+		[
+			SNew(SBox).WidthOverride(620.f)
+			[
+				SNew(SScrollBox) + SScrollBox::Slot()[Left]
+			]
+		]
+		+ SHorizontalBox::Slot().FillWidth(1.f)[MapView];
 }
 
 // ------------------------------------------------------------------------------------------------ Kraefte

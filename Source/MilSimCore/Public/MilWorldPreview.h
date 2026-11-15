@@ -15,6 +15,10 @@ namespace MilSim::WorldPreview
 
 	// Ort im Bild -> Weltkoordinaten (Bildmitte eines Pixels); umgekehrt fuer den Karteneditor
 	MILSIMCORE_API FVector2D ImageToWorld(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& Pixel);
+	MILSIMCORE_API FVector2D WorldToImage(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& WorldCm);
+
+	// Kapitel KE (KE-M1): Bildbreite, bei der die laengere Bildseite LongSide Pixel hat (Seitenverhaeltnis der Karte)
+	MILSIMCORE_API int32 SizeXForLongSide(const UMilWorldDescription& World, int32 LongSide);
 
 	// Farbe eines Untergrunds (MilSim.Surface.*): dieselbe Tafel fuer Vorschaubild, Gelaende und Minimap
 	MILSIMCORE_API FColor SurfaceColor(const FGameplayTag& Surface);

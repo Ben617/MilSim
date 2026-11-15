@@ -47,6 +47,25 @@ namespace MilSim::WorldPreview
 		return World.OriginCm() + FVector2D(LocalX, LocalY);
 	}
 
+	FVector2D WorldToImage(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& WorldCm)
+	{
+		const FVector2D SizeCm = World.HeightField.SizeCm();
+		const FVector2D Local = WorldCm - World.OriginCm();
+		return FVector2D(Local.X / FMath::Max(1.0, SizeCm.X) * SizeX - 0.5, (1.0 - Local.Y / FMath::Max(1.0, SizeCm.Y)) * SizeY - 0.5);
+	}
+
+	int32 SizeXForLongSide(const UMilWorldDescription& World, int32 LongSide)
+	{
+		const FVector2D SizeCm = World.HeightField.SizeCm();
+		if (SizeCm.X <= 0.0 || SizeCm.Y <= 0.0)
+		{
+			return LongSide;
+		}
+		// Render begrenzt die Hoehe auf 4096 Pixel - sehr hohe Karten bekommen entsprechend weniger Breite
+		const double Width = SizeCm.X >= SizeCm.Y ? LongSide : LongSide * SizeCm.X / SizeCm.Y;
+		return FMath::Clamp(FMath::RoundToInt(Width), 64, 2048);
+	}
+
 	void Render(const UMilWorldDescription& World, int32 InSizeX, TArray<FColor>& OutPixels, int32& OutSizeY)
 	{
 		OutPixels.Reset();

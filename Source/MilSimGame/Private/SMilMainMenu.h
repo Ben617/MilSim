@@ -130,6 +130,8 @@ private:
 	ETool Tool = ETool::None;
 	TArray<FVector2D> ToolPoints;		// Punkte des laufenden Zuges (Strasse) bzw. Anfang eines Rechtecks
 	bool bEditorDragging = false;
+	FVector2D EditorMouse = FVector2D::ZeroVector;	// KE-M1: Mausort ueber der Karte (Welt, cm)
+	bool bEditorMouseValid = false;
 	float ZoneYaw = 0.f;				// Drehung des naechsten Aufstellungsraums (Mausrad)
 	FString EditorInfo;
 	TSharedPtr<struct FSlateBrush> PreviewBrush;
