@@ -414,7 +414,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSection> FrontSections;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSectionRevision> FrontSectionRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontAssignment> FrontAssignments;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontAssignmentRevision> FrontAssignmentRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrder> OperationOrders;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrderRevision> OperationOrderRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEngagement> Engagements;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattlePackageRecord> BattlePackages;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattleReportRecord> BattleReports;
@@ -743,6 +745,28 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	int32 RebuildFrontSections(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
 		const FMilStrategicOperationsPackage& Operations, const FString& Reason,
 		FString* OutError = nullptr);
+	FMilStrategicFrontAssignment* FindFrontAssignment(FName Id);
+	const FMilStrategicFrontAssignment* FindFrontAssignment(FName Id) const;
+	FMilStrategicOperationOrder* FindOperationOrder(FName Id);
+	const FMilStrategicOperationOrder* FindOperationOrder(FName Id) const;
+	bool SetFrontAssignment(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicOperationsPackage& Operations, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, FName AssignmentId, FName SectionId,
+		FName FormationId, EMilStrategicFrontAssignmentRole Role, double CommittedFraction,
+		const FDateTime& ReadyAt, const FDateTime& ExpectedReleaseAt, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
+	bool CancelFrontAssignment(const FMilStrategicForcePackage& Forces,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode,
+		FName AssignmentId, int32 ExpectedRevision, const FString& Reason,
+		FString* OutError = nullptr);
+	bool SetOperationOrder(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicOperationsPackage& Operations, FName RequestingActorId,
+		EMilStrategicControlMode RequestingMode, const FMilStrategicOperationOrder& DesiredOrder,
+		int32 ExpectedRevision, const FString& Reason, FString* OutError = nullptr);
+	bool TransitionOperationOrder(const FMilStrategicForcePackage& Forces,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName OrderId,
+		EMilStrategicOperationOrderStatus NewStatus, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

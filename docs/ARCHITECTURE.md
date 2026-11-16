@@ -1292,6 +1292,19 @@ Grundsätze und Umfang: `docs/CONCEPT_SAVELOAD.md`.
 Für den Mehrspieler (siehe `docs/MULTIPLAYER.md`) gilt: Der Spielstand ist der Zustand des Servers; gespeichert
 wird nur, was die Simulation führt, nicht die Darstellung.
 
+## WK7-M3 – Operative Befehlsgrenze (2026-11-16)
+
+- `FMilStrategicFrontAssignment` reserviert einen Anteil genau eines Verbands an einem freien
+  Frontlinienabschnitt. Die globale Summe aktiver Reservierungen je Verband ist auf 1,0 begrenzt.
+- Spieler und KI rufen dieselben autorisierten Funktionen mit Akteur, Steuerungsmodus und Soll-Revision auf.
+  Direkte UI-Mutation des Sessionzustands ist nicht vorgesehen.
+- `FMilStrategicOperationOrder` referenziert statische Auftragsdefinitionen aus dem Operationspaket. Achsen,
+  Ziele, Zeitplan, Schwerpunkt, Einsatzregeln, Rückzug und Abbruchbedingungen bleiben Sessionzustand.
+- `FMilStrategicFrontAssignmentRevision` und `FMilStrategicOperationOrderRevision` bilden append-only
+  Prüfketten. Der Validator gleicht die letzte vollständige Momentaufnahme mit dem aktuellen Datensatz ab.
+- `FMilStrategicFrontSideBinding` ordnet szenariospezifische Akteure einer vorhandenen freien Front zu. Diese
+  Zuordnung ist textbasiert und datengetrieben; Verwaltungsgrenzen und Frontgeometrie bleiben unverändert.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

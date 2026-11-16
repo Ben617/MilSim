@@ -396,6 +396,16 @@ protokolliert. Unveränderte Neuberechnung ist idempotent, Fehler bleiben atomar
 kompatible M1-Sessions kontrolliert an. Build, 2/2 WK7-, 58/58 Weltkarten- und 338/338 MilSim-Tests sind grün.
 Keine Binärassets geändert. Nächster Schritt: WK7-M3 – Zuweisungen und Operationsaufträge.
 
+**WK7-M3 abgeschlossen 2026-11-16 – Zuweisungen und Operationsaufträge:** Frontzuweisungen binden einen
+revisionierten Anteil eines verfügbaren Verbands zeitlich an einen Abschnitt und eine Rolle; die Summe aktiver
+Anteile darf 100 Prozent nicht überschreiten. Operationsaufträge prüfen datengetrieben Achse, Ziel, Zeit,
+Schwerpunkt, Einsatzregeln, Rückzugsweg und Abbruchbedingungen. Autorisierung, Soll-Revisionen und erlaubte
+Statusübergänge verhindern fremde, doppelte oder verlorene Befehle. Append-only Historien werden beim Laden
+gegen den aktuellen Zustand geprüft. Das linke Operationsfenster zeigt Abschnitte, Zuweisungen und Aufträge;
+der fiktive Slice bindet seine Frontseiten per JSON an Blau und Rot. Build, 3/3 WK7-, 59/59 Weltkarten- und
+339/339 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt:
+WK7-M4 – Kontakt und Gefechtskandidaten.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

@@ -869,6 +869,13 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			&& FMilStrategicUnitValuesPackage::LoadJsonFile(
 				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
 				Document, ForcePackage, LogisticsPackage, UnitValuesPackage, UnitValuesErrors);
+		TArray<FString> OperationsErrors;
+		bOperationsPackageLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded
+			&& bUnitValuesPackageLoaded
+			&& FMilStrategicOperationsPackage::LoadJsonFile(
+				FPaths::ProjectContentDir() / TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+				Document, ForcePackage, PoliticsPackage, LogisticsPackage, UnitValuesPackage,
+				OperationsPackage, OperationsErrors);
 		SelectedActorId = TEXT("actor:exercise:blue");
 		if (bPoliticsPackageLoaded)
 		{
@@ -893,6 +900,18 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 			Session.InitializeEquipmentFromPackage(UnitValuesPackage);
 			Session.InitializeReadinessFromPackage(UnitValuesPackage);
 		}
+		if (bOperationsPackageLoaded)
+		{
+			Session.OperationsPackageId = OperationsPackage.PackageId;
+			Session.OperationsPackageRevision = OperationsPackage.PackageRevision;
+			FString SectionError;
+			if (Session.RebuildFrontSections(Document, ForcePackage, OperationsPackage,
+				TEXT("WK7-M3 initiale Operationsansicht"), &SectionError) == INDEX_NONE)
+			{
+				bOperationsPackageLoaded = false;
+				OperationsErrors.Add(SectionError);
+			}
+		}
 		int32 ActiveShipments = 0;
 		for (const FMilStrategicShipmentState& Shipment : Session.Shipments)
 		{
@@ -900,8 +919,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 				&& Shipment.Status != EMilStrategicShipmentStatus::Cancelled;
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
-			? FString::Printf(TEXT("WK6-M7: Einheitenwerte fuer %d Verbaende; %d Lager und %d aktive Transporte."),
-				Session.Formations.Num(), Session.StrategicStockpiles.Num(), ActiveShipments)
+			? bOperationsPackageLoaded
+				? FString::Printf(TEXT("WK7-M3: %d Frontabschnitte; autorisierte Zuweisungen und Operationsauftraege bereit."),
+					Session.FrontSections.Num())
+				: FString::Printf(TEXT("Operationspaket nicht geladen: %s"), *FString::Join(OperationsErrors, TEXT("; ")))
 			: bPoliticsPackageLoaded
 				? FString::Printf(TEXT("Logistikpaket nicht geladen: %s"), *FString::Join(LogisticsErrors, TEXT("; ")))
 				: FString::Printf(TEXT("Politikpaket nicht geladen: %s"), *FString::Join(PoliticsErrors, TEXT("; ")));
@@ -1136,6 +1157,25 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(FLinearColor(0.78f, 0.72f, 0.55f))
 							.Text_Lambda([this]() { return FText::FromString(UnitValueComparisonText()); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 6)
+						[
+							SNew(SBorder).Padding(FMargin(0, 1)).BorderBackgroundColor(FLinearColor(0.2f, 0.25f, 0.3f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 6)
+						[
+							SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
+							.Text(FText::FromString(TEXT("OPERATIONEN")))
+							.ColorAndOpacity(FLinearColor(1.f, 0.5f, 0.38f))
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Auswahl zuweisen + Halten"), [this]() { IssueExampleOperation(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							SNew(STextBlock).AutoWrapText(true)
+							.Text_Lambda([this]() { return FText::FromString(OperationsText()); })
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 12, 0, 6)
 						[
@@ -1515,7 +1555,10 @@ void SMilWorldMap::LoadSession()
 {
 	FMilWorldMapSession Loaded;
 	FString Error;
-	const bool bLoaded = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
+	const bool bLoaded = bOperationsPackageLoaded
+		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage,
+			LogisticsPackage, UnitValuesPackage, OperationsPackage, Loaded, &Error)
+		: bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
 		? FMilWorldMapSession::LoadJsonFile(SessionFilePath(), Document, ForcePackage, PoliticsPackage,
 			LogisticsPackage, UnitValuesPackage, Loaded, &Error)
 		: bPoliticsPackageLoaded && bLogisticsPackageLoaded
@@ -1541,7 +1584,13 @@ void SMilWorldMap::LoadSession()
 void SMilWorldMap::ValidateSession()
 {
 	TArray<FString> Errors;
-	const bool bValid = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
+	int32 ActiveAssignmentCount = 0;
+	for (const FMilStrategicFrontAssignment& Assignment : Session.FrontAssignments)
+		ActiveAssignmentCount += Assignment.bActive ? 1 : 0;
+	const bool bValid = bOperationsPackageLoaded
+		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage,
+			UnitValuesPackage, OperationsPackage, Errors)
+		: bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage, UnitValuesPackage, Errors)
 		: bPoliticsPackageLoaded && bLogisticsPackageLoaded
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, LogisticsPackage, Errors)
@@ -1549,8 +1598,8 @@ void SMilWorldMap::ValidateSession()
 		? Session.Validate(Document, ForcePackage, PoliticsPackage, Errors)
 		: bForcePackageLoaded ? Session.Validate(Document, ForcePackage, Errors) : Session.Validate(Document, Errors);
 	Status = bValid
-		? FString::Printf(TEXT("WK-M8: Karte und Session gueltig; %d Verbaende, %d Fronten."),
-			Session.Formations.Num(), Session.FrontLines.Num())
+		? FString::Printf(TEXT("WK7-M3: Session gueltig; %d Abschnitte, %d aktive Zuweisungen, %d Auftraege."),
+			Session.FrontSections.Num(), ActiveAssignmentCount, Session.OperationOrders.Num())
 		: FString::Printf(TEXT("Sessionfehler: %s"), *FString::Join(Errors, TEXT("; ")));
 }
 
@@ -1606,6 +1655,116 @@ FString SMilWorldMap::UnitValueComparisonText() const
 	return Other ? FMilWorldMapWorkspaceLayout::BuildUnitValueComparisonText(
 		Session, LogisticsPackage, UnitValuesPackage, SelectedFormationId, Other->Id)
 		: TEXT("Vergleich: kein zweiter bekannter Verband.");
+}
+
+void SMilWorldMap::IssueExampleOperation()
+{
+	if (!bOperationsPackageLoaded)
+	{
+		Status = TEXT("WK7-Operationspaket ist nicht geladen.");
+		return;
+	}
+	const FMilStrategicFormation* Formation = Session.FindFormation(SelectedFormationId);
+	if (!Formation)
+	{
+		Formation = Session.Formations.FindByPredicate([this](const FMilStrategicFormation& Candidate)
+		{
+			return Candidate.ActorId == SelectedActorId
+				&& Candidate.Condition.Availability == EMilStrategicAvailability::Active;
+		});
+	}
+	if (!Formation)
+	{
+		Status = TEXT("Kein einsatzfaehiger Verband des ausgewaehlten Akteurs gefunden.");
+		return;
+	}
+	const FMilStrategicFrontSection* Section = Session.FrontSections.FindByPredicate(
+		[Formation](const FMilStrategicFrontSection& Candidate)
+		{
+			return Candidate.SideAActorId == Formation->ActorId || Candidate.SideBActorId == Formation->ActorId;
+		});
+	const FMilStrategicActorState* ActorState = Session.FindActorState(Formation->ActorId);
+	if (!Section || !ActorState)
+	{
+		Status = TEXT("Verband besitzt keinen befehlbaren Frontabschnitt.");
+		return;
+	}
+	const FName AssignmentId(*FString::Printf(TEXT("front-assignment:%s"), *Formation->Id.ToString()));
+	const FMilStrategicFrontAssignment* ExistingAssignment = Session.FindFrontAssignment(AssignmentId);
+	FString Error;
+	if (!Session.SetFrontAssignment(ForcePackage, OperationsPackage, Formation->ActorId,
+		ActorState->ControlMode, AssignmentId, Section->Id, Formation->Id,
+		EMilStrategicFrontAssignmentRole::MainEffort, 0.5, Session.CurrentTime,
+		Session.CurrentTime + FTimespan::FromDays(7.0), ExistingAssignment ? ExistingAssignment->Revision : 0,
+		TEXT("WK7-M3 Bedienprobe: Verband dem Frontabschnitt zugewiesen"), &Error))
+	{
+		Status = Error;
+		return;
+	}
+	const FName OrderId(*FString::Printf(TEXT("operation-order:%s:hold"), *Formation->Id.ToString()));
+	FMilStrategicOperationOrder Order;
+	if (const FMilStrategicOperationOrder* ExistingOrder = Session.FindOperationOrder(OrderId)) Order = *ExistingOrder;
+	Order.Id = OrderId;
+	Order.DefinitionId = TEXT("operation-order-type:hold-front");
+	Order.RequestingActorId = Formation->ActorId;
+	Order.SectionId = Section->Id;
+	Order.FormationIds = {Formation->Id};
+	Order.AssemblyNodeId = Formation->CurrentNodeId;
+	Order.EarliestStart = Session.CurrentTime;
+	Order.ExpectedEnd = Session.CurrentTime + FTimespan::FromDays(7.0);
+	Order.MainEffort = 0.5;
+	Order.RulesOfEngagementId = TEXT("roe:default-defensive");
+	Order.AbortConditions.MinimumReadiness = 0.25;
+	Order.AbortConditions.MinimumSupply = 0.20;
+	Order.AbortConditions.LatestEnd = Order.ExpectedEnd;
+	Order.Status = EMilStrategicOperationOrderStatus::Issued;
+	const FMilStrategicOperationOrder* ExistingOrder = Session.FindOperationOrder(OrderId);
+	if (!Session.SetOperationOrder(Document, ForcePackage, OperationsPackage, Formation->ActorId,
+		ActorState->ControlMode, Order, ExistingOrder ? ExistingOrder->Revision : 0,
+		TEXT("WK7-M3 Bedienprobe: Front halten ausgegeben"), &Error))
+	{
+		Status = Error;
+		return;
+	}
+	SelectedFormationId = Formation->Id;
+	Status = FString::Printf(TEXT("WK7-M3: %s ist %s mit Auftrag Front halten zugewiesen."),
+		*Formation->DisplayName, *Section->Id.ToString());
+}
+
+FString SMilWorldMap::OperationsText() const
+{
+	if (!bOperationsPackageLoaded) return TEXT("Operationspaket nicht geladen.");
+	TArray<FString> Rows;
+	Rows.Add(FString::Printf(TEXT("Frontabschnitte: %d"), Session.FrontSections.Num()));
+	for (const FMilStrategicFrontAssignment& Assignment : Session.FrontAssignments)
+	{
+		if (!Assignment.bActive) continue;
+		const FMilStrategicFormation* Formation = Session.FindFormation(Assignment.FormationId);
+		if (SelectedActorId != NAME_None && Formation && Formation->ActorId != SelectedActorId) continue;
+		const TCHAR* Role = Assignment.Role == EMilStrategicFrontAssignmentRole::MainEffort ? TEXT("Schwerpunkt")
+			: Assignment.Role == EMilStrategicFrontAssignmentRole::Reserve ? TEXT("Reserve")
+			: Assignment.Role == EMilStrategicFrontAssignmentRole::Reconnaissance ? TEXT("Aufklaerung")
+			: TEXT("Unterstuetzung");
+		Rows.Add(FString::Printf(TEXT("%s: %s %.0f %% -> %s"),
+			Formation ? *Formation->DisplayName : *Assignment.FormationId.ToString(), Role,
+			Assignment.CommittedFraction * 100.0, *Assignment.SectionId.ToString()));
+	}
+	for (const FMilStrategicOperationOrder& Order : Session.OperationOrders)
+	{
+		if (SelectedActorId != NAME_None && Order.RequestingActorId != SelectedActorId) continue;
+		const FMilStrategicOperationOrderDefinition* Definition = OperationsPackage.FindOrderDefinition(Order.DefinitionId);
+		const TCHAR* StatusText = Order.Status == EMilStrategicOperationOrderStatus::Draft ? TEXT("Entwurf")
+			: Order.Status == EMilStrategicOperationOrderStatus::Issued ? TEXT("Ausgegeben")
+			: Order.Status == EMilStrategicOperationOrderStatus::Preparing ? TEXT("Vorbereitung")
+			: Order.Status == EMilStrategicOperationOrderStatus::Active ? TEXT("Aktiv")
+			: Order.Status == EMilStrategicOperationOrderStatus::Suspended ? TEXT("Ausgesetzt")
+			: Order.Status == EMilStrategicOperationOrderStatus::Completed ? TEXT("Abgeschlossen")
+			: TEXT("Abgebrochen");
+		Rows.Add(FString::Printf(TEXT("Auftrag: %s · %s · r%d"),
+			Definition ? *Definition->DisplayName : *Order.DefinitionId.ToString(), StatusText, Order.Revision));
+	}
+	if (Rows.Num() == 1) Rows.Add(TEXT("Noch keine Zuweisung oder kein Auftrag fuer diesen Akteur."));
+	return FString::Join(Rows, TEXT("\n"));
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const

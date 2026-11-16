@@ -100,8 +100,12 @@ int32 FMilWorldMapSession::RebuildFrontSections(const FMilWorldMapDocument& Map,
 	int32 ChangedCount = 0;
 	for (const FMilFrontLine& Front : FrontLines)
 	{
-		const FMilStrategicActorDefinition* SideA = ActorForState(Forces, Front.SideAStateId);
-		const FMilStrategicActorDefinition* SideB = ActorForState(Forces, Front.SideBStateId);
+		const FMilStrategicFrontSideBinding* Binding = Operations.FrontSideBindings.FindByPredicate(
+			[&Front](const FMilStrategicFrontSideBinding& Candidate) { return Candidate.FrontId == Front.Id; });
+		const FMilStrategicActorDefinition* SideA = Binding
+			? Forces.FindActor(Binding->SideAActorId) : ActorForState(Forces, Front.SideAStateId);
+		const FMilStrategicActorDefinition* SideB = Binding
+			? Forces.FindActor(Binding->SideBActorId) : ActorForState(Forces, Front.SideBStateId);
 		const double TotalLength = FrontLengthKm(Front);
 		if (!SideA || !SideB || Front.Points.Num() < 2 || TotalLength <= UE_DOUBLE_SMALL_NUMBER)
 		{

@@ -4960,6 +4960,146 @@ bool FMilWorldMapDynamicFrontSectionsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapOperationsOrdersTest,
+	"MilSim.WorldMap.WK7.AssignmentsAndOperationOrders",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapOperationsOrdersTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	Session.OperationsPackageId = Operations.PackageId;
+	Session.OperationsPackageRevision = Operations.PackageRevision;
+	TestTrue(TEXT("M3 bildet Frontabschnitte fuer die fiktiven Operationsseiten"),
+		Session.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M3 Testfront"), &Error) > 0);
+	const FMilStrategicFrontSection* Section = Session.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			|| Candidate.SideBActorId == TEXT("actor:exercise:blue");
+	});
+	const FMilStrategicFormation* Formation = Session.Formations.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.ActorId == TEXT("actor:exercise:blue")
+			&& Candidate.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	if (!Section || !Formation)
+	{
+		AddError(TEXT("Fiktiver blauer Frontabschnitt oder Verband fehlt"));
+		return true;
+	}
+	const FName FormationId = Formation->Id;
+	const FName SectionId = Section->Id;
+	const FDateTime ReadyAt = Session.CurrentTime + FTimespan::FromHours(6.0);
+	const FDateTime ReleaseAt = Session.CurrentTime + FTimespan::FromDays(5.0);
+	TestTrue(FString::Printf(TEXT("autorisierte Zuweisung wird angelegt: %s"), *Error),
+		Session.SetFrontAssignment(Forces, Operations, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("front-assignment:test:blue-main"), SectionId,
+			FormationId, EMilStrategicFrontAssignmentRole::MainEffort, 0.6, ReadyAt, ReleaseAt, 0,
+			TEXT("WK7-M3 fiktive Schwerpunktzuweisung"), &Error));
+	TestEqual(TEXT("Zuweisung beginnt mit Revision eins"), Session.FrontAssignments[0].Revision, 1);
+	TestEqual(TEXT("Zuweisung besitzt eine unveraenderliche Historienzeile"),
+		Session.FrontAssignmentRevisions.Num(), 1);
+	TestFalse(TEXT("Doppelbelegung ueber hundert Prozent wird abgewiesen"),
+		Session.SetFrontAssignment(Forces, Operations, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("front-assignment:test:blue-duplicate"), SectionId,
+			FormationId, EMilStrategicFrontAssignmentRole::Supporting, 0.5, ReadyAt, ReleaseAt, 0,
+			TEXT("Absichtlicher Doppelbelegungstest"), &Error));
+	TestFalse(TEXT("fremder Akteur darf blauen Verband nicht zuweisen"),
+		Session.SetFrontAssignment(Forces, Operations, TEXT("actor:exercise:red"),
+			EMilStrategicControlMode::AI, TEXT("front-assignment:test:unauthorized"), SectionId,
+			FormationId, EMilStrategicFrontAssignmentRole::Supporting, 0.1, ReadyAt, ReleaseAt, 0,
+			TEXT("Absichtlicher Autorisierungstest"), &Error));
+
+	FMilStrategicOperationOrder Order;
+	Order.Id = TEXT("operation-order:test:blue-hold");
+	Order.DefinitionId = TEXT("operation-order-type:hold-front");
+	Order.RequestingActorId = TEXT("actor:exercise:blue");
+	Order.SectionId = SectionId;
+	Order.FormationIds = {FormationId};
+	Order.AssemblyNodeId = Formation->CurrentNodeId;
+	Order.EarliestStart = ReadyAt;
+	Order.ExpectedEnd = ReleaseAt;
+	Order.MainEffort = 0.75;
+	Order.RulesOfEngagementId = TEXT("roe:test:defensive");
+	Order.AbortConditions.MinimumReadiness = 0.25;
+	Order.AbortConditions.MinimumSupply = 0.20;
+	Order.AbortConditions.LatestEnd = ReleaseAt;
+	Order.Status = EMilStrategicOperationOrderStatus::Issued;
+	TestTrue(FString::Printf(TEXT("autorisierter Halteauftrag wird ausgegeben: %s"), *Error),
+		Session.SetOperationOrder(Map, Forces, Operations, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, Order, 0, TEXT("WK7-M3 fiktiver Halteauftrag"), &Error));
+	TestFalse(TEXT("veraltete Sollrevision verhindert verlorenes Update"),
+		Session.TransitionOperationOrder(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, Order.Id, EMilStrategicOperationOrderStatus::Preparing,
+			0, TEXT("Absichtlich veraltete Revision"), &Error));
+	TestTrue(TEXT("Auftrag wechselt autorisiert in Vorbereitung"),
+		Session.TransitionOperationOrder(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, Order.Id, EMilStrategicOperationOrderStatus::Preparing,
+			1, TEXT("Vorbereitung begonnen"), &Error));
+	TestTrue(TEXT("Auftrag wechselt autorisiert auf aktiv"),
+		Session.TransitionOperationOrder(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, Order.Id, EMilStrategicOperationOrderStatus::Active,
+			2, TEXT("Frontauftrag aktiviert"), &Error));
+	TestEqual(TEXT("Statuswechsel sind vollstaendig historisiert"),
+		Session.OperationOrderRevisions.Num(), 3);
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M3-Session ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M3-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("M3-Zuweisungen, Auftrag und Historie bestehen Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, RoundTrip, &Error));
+	TestTrue(TEXT("Roundtrip erhaelt aktuellen Auftrag und alle Revisionen"),
+		RoundTrip.OperationOrders.Num() == 1 && RoundTrip.OperationOrders[0].Revision == 3
+		&& RoundTrip.FrontAssignmentRevisions.Num() == 1
+		&& RoundTrip.OperationOrderRevisions.Num() == 3);
+	FMilWorldMapSession Tampered = Session;
+	Tampered.OperationOrderRevisions.Last().State.Status = EMilStrategicOperationOrderStatus::Cancelled;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Auftragshistorie wird abgewiesen"),
+		Tampered.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

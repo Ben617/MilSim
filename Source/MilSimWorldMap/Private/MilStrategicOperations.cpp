@@ -106,6 +106,19 @@ bool FMilStrategicOperationsPackage::Validate(const FMilWorldMapDocument& Map,
 	}
 	if (Sources.IsEmpty()) OutErrors.Add(TEXT("Operationspaket besitzt keine Quellen"));
 
+	TSet<FName> BoundFrontIds;
+	for (const FMilStrategicFrontSideBinding& Binding : FrontSideBindings)
+	{
+		if (!HasStableOperationsId(Binding.FrontId) || BoundFrontIds.Contains(Binding.FrontId)
+			|| !Forces.FindActor(Binding.SideAActorId) || !Forces.FindActor(Binding.SideBActorId)
+			|| Binding.SideAActorId == Binding.SideBActorId || !SourceIds.Contains(Binding.SourceId))
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontseitenbindung: %s"),
+				*Binding.FrontId.ToString()));
+		}
+		BoundFrontIds.Add(Binding.FrontId);
+	}
+
 	TSet<FName> DefinitionIds;
 	TSet<EMilStrategicOperationOrderType> OrderTypes;
 	for (const FMilStrategicOperationOrderDefinition& Definition : OrderDefinitions)

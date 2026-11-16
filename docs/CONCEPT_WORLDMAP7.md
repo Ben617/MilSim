@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-16. Status: **WK7-M1 bis WK7-M2 umgesetzt; als Nächstes WK7-M3**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-16. Status: **WK7-M1 bis WK7-M3 umgesetzt; als Nächstes WK7-M4**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -286,7 +286,7 @@ Mindestens erforderlich sind:
 |---|---|---|
 | **WK7-M1 Operationsvertrag und Migration – umgesetzt 2026-11-13** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
 | **WK7-M2 Dynamische Fronten und Abschnitte – umgesetzt 2026-11-16** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
-| **WK7-M3 Zuweisungen und Operationsaufträge** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
+| **WK7-M3 Zuweisungen und Operationsaufträge – umgesetzt 2026-11-16** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
 | **WK7-M4 Kontakt und Gefechtskandidaten** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
 | **WK7-M5 Battle-Package und taktischer Übergang** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
 | **WK7-M6 KI- und aggregierte Auflösung** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
@@ -345,3 +345,21 @@ Unveränderte Neuberechnung ist idempotent; ein Fehler an einer späteren Front 
 Historie. Die Operationspaketrevision M2 akzeptiert M1-Spielstände und hebt deren Bindung kontrolliert an.
 Build, 2/2 WK7-, 58/58 Weltkarten- und 338/338 MilSim-Tests sind grün. Keine Binärassets geändert. Als Nächstes
 folgt WK7-M3 „Zuweisungen und Operationsaufträge“.
+
+### 20.3 WK7-M3 – Zuweisungen und Operationsaufträge
+
+Umgesetzt am 2026-11-16. `SetFrontAssignment` und `CancelFrontAssignment` bilden die autorisierte Befehlsgrenze
+für Schwerpunkt, Unterstützung, Reserve und Aufklärung. Bereitschafts- und Freigabezeit, gebundener Anteil und
+Ausgangsrevision der Formation werden gespeichert. Aktive Anteile eines Verbands dürfen zusammen nie mehr als
+100 Prozent ergeben; fremde, inaktive oder nicht zum Frontabschnitt gehörende Verbände werden abgewiesen.
+
+`SetOperationOrder` validiert die neun datengetriebenen Auftragstypen gegen Abschnitt, aktive Zuweisungen,
+Achse, Ziel, Ausgangs- und Rückzugsraum, Zeitfenster, Schwerpunkt, Einsatzregeln und Abbruchbedingungen.
+`TransitionOperationOrder` erlaubt nur definierte Statusfolgen und verlangt eine Soll-Revision. Zuweisungs- und
+Auftragshistorien sind append-only und werden gegen den aktuellen Zustand streng geprüft. Die M3-Paketrevision
+bindet die fiktive Front datengetrieben an Übungsseite Blau und Rot; C++ enthält dafür keinen Akteurs-Sonderfall.
+
+Links unter Politik und Militär zeigt das neue Operationsfenster Abschnitte, aktive Zuweisungen und Aufträge.
+Eine Bedienprobe weist den gewählten Verband mit 50 Prozent als Schwerpunkt zu und gibt „Front halten“ aus.
+Build, 3/3 WK7-, 59/59 Weltkarten- und 339/339 projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen.
+Keine Binärassets geändert. Als Nächstes folgt WK7-M4 „Kontakt und Gefechtskandidaten“.

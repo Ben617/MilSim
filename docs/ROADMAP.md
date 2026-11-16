@@ -377,6 +377,15 @@ revisioniert. Unveränderte Neuberechnung ist idempotent und Fehlschläge sind a
 Weltkarten- und 338/338 MilSim-Tests sind grün. Als Nächstes folgt WK7-M3 „Zuweisungen und
 Operationsaufträge“.
 
+**Umsetzung 2026-11-16:** WK7-M3 „Zuweisungen und Operationsaufträge“ ist abgeschlossen. Autorisierte,
+revisionierte Befehlsgrenzen verwalten zeitgebundene Frontzuweisungen mit Schwerpunkt, Unterstützung, Reserve
+oder Aufklärung und verhindern eine Doppelbelegung über 100 Prozent. Die neun datengetriebenen Auftragstypen
+prüfen aktive Zuweisungen, Achse, Ziel, Zeit, Schwerpunkt, Einsatzregeln, Rückzugsweg und Abbruchbedingungen.
+Statusübergänge verwenden Soll-Revisionen; Zuweisungs- und Auftragshistorien sind append-only und streng
+validiert. Das linke Operationsfenster zeigt den neuen Zustand und bietet eine fiktive Bedienprobe. Build,
+3/3 WK7-, 59/59 Weltkarten- und 339/339 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Als Nächstes folgt
+WK7-M4 „Kontakt und Gefechtskandidaten“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

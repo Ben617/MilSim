@@ -115,3 +115,15 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   räumlichen Zuordnung sind weder SaveGame- noch Replikationszustand.
 - Verwaltungsregionen und nahe Infrastruktur werden nur per stabiler ID referenziert. Es gibt keine zu
   replizierende Hex- oder Kartenkachelstruktur.
+
+## WK7-M3 Zuweisungen und Operationsaufträge (2026-11-16)
+
+- `SetFrontAssignment`, `CancelFrontAssignment`, `SetOperationOrder` und `TransitionOperationOrder` sind die
+  späteren serverseitigen RPC-Ziele. Ein Client sendet nur IDs, gewünschte Werte, Soll-Revision und Begründung.
+- Der Server prüft Akteurssteuerung, Besitz des Verbands, Frontseite, verfügbare Anteile, Auftragsdefinition und
+  Statusübergang. Der Client darf weder gebundene Anteile noch Revisionen selbst festschreiben.
+- Append-only Revisionen ermöglichen Ablehnung veralteter Befehle und eine nachvollziehbare Zustandsfolge.
+  Repliziert werden später der aktuelle relevante Zustand und bestätigte Revisionen; die vollständige Historie
+  kann serverseitig bleiben oder nur für berechtigte Operationsstäbe übertragen werden.
+- Operationsansicht und Overlays sind reine Ableitungen. Verdeckte gegnerische Zuweisungen und Aufträge dürfen
+  später nur gemäß eigener Aufklärung und Relevanzfilter an Clients gelangen.

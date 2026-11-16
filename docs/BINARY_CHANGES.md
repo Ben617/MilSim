@@ -39,6 +39,16 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   `DynamicFrontSections`-Test gemeinsam übernehmen. Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert
   oder verändert.
 
+## 2026-11-16 – WK7-M3, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, Slate, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** Autorisierte Frontzuweisungen, Operationsaufträge, Statusübergänge, append-only Historien,
+  datengetriebene Frontseitenbindung, Operationsfenster und Automationstest wurden rein textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicOrders.cpp`, Operations-/Sessionstrukturen und -validator,
+  `WK7_CentralEuropeOperations.json`, Slate-Operationsfenster und den M3-Test gemeinsam übernehmen. Die
+  Paketrevision M3 akzeptiert M1 und M2. Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

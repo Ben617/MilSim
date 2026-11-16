@@ -168,6 +168,7 @@ private:
 	FMilStrategicPoliticsPackage PoliticsPackage;
 	FMilStrategicLogisticsPackage LogisticsPackage;
 	FMilStrategicUnitValuesPackage UnitValuesPackage;
+	FMilStrategicOperationsPackage OperationsPackage;
 	FMilWorldMapSession Session;
 	TSharedPtr<SMilWorldMapView> MapView;
 	TSharedPtr<class SEditableTextBox> SearchBox;
@@ -180,6 +181,7 @@ private:
 	bool bPoliticsPackageLoaded = false;
 	bool bLogisticsPackageLoaded = false;
 	bool bUnitValuesPackageLoaded = false;
+	bool bOperationsPackageLoaded = false;
 	FName ActiveUnitValueOverlay;
 	FString Status;
 
@@ -199,6 +201,7 @@ private:
 	void SelectFirstChildFormation();
 	void RunTechnicalController();
 	void RunLogisticsPlanner();
+	void IssueExampleOperation();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;
@@ -206,6 +209,7 @@ private:
 	FString LogisticsAIText() const;
 	FString UnitValueSelectionText() const;
 	FString UnitValueComparisonText() const;
+	FString OperationsText() const;
 	void ToggleUnitValueOverlay(FName OverlayId);
 	FString SessionFilePath() const;
 };

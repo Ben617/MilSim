@@ -1697,18 +1697,62 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	for (const FMilStrategicFrontAssignment& Assignment : FrontAssignments)
 	{
 		double& Committed = CommittedByFormation.FindOrAdd(Assignment.FormationId);
-		Committed += Assignment.CommittedFraction;
+		if (Assignment.bActive) Committed += Assignment.CommittedFraction;
+		const FMilStrategicFormation* Formation = FindFormation(Assignment.FormationId);
 		if (Assignment.Id.IsNone() || AssignmentIds.Contains(Assignment.Id)
-			|| !SectionIds.Contains(Assignment.SectionId) || !FindFormation(Assignment.FormationId)
+			|| !SectionIds.Contains(Assignment.SectionId) || !Formation
 			|| !FMath::IsFinite(Assignment.CommittedFraction)
 			|| Assignment.CommittedFraction <= 0.0 || Assignment.CommittedFraction > 1.0
-			|| Committed > 1.0 + UE_DOUBLE_SMALL_NUMBER
+			|| (Assignment.bActive && Committed > 1.0 + UE_DOUBLE_SMALL_NUMBER)
+			|| Assignment.ReadyAt.GetTicks() <= 0
+			|| Assignment.ExpectedReleaseAt <= Assignment.ReadyAt
+			|| Assignment.SourceFormationRevision < 1
 			|| Assignment.Revision < 1 || Assignment.ChangedAt.GetTicks() <= 0
 			|| Assignment.ChangeReason.TrimStartAndEnd().IsEmpty())
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontzuweisung: %s"), *Assignment.Id.ToString()));
 		}
 		AssignmentIds.Add(Assignment.Id);
+	}
+	TSet<FString> AssignmentRevisionKeys;
+	TMap<FName, int32> LatestAssignmentRevisions;
+	TMap<FName, bool> LatestAssignmentActivity;
+	TMap<FName, FMilStrategicFrontAssignment> LatestAssignmentStates;
+	for (const FMilStrategicFrontAssignmentRevision& Revision : FrontAssignmentRevisions)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%d"), *Revision.AssignmentId.ToString(), Revision.Revision);
+		const bool bValid = !Revision.AssignmentId.IsNone() && !AssignmentRevisionKeys.Contains(Key)
+			&& Revision.State.Id == Revision.AssignmentId && Revision.State.Revision == Revision.Revision
+			&& Revision.RequestingActorId == (FindFormation(Revision.State.FormationId)
+				? FindFormation(Revision.State.FormationId)->ActorId : NAME_None)
+			&& Revision.ChangedAt == Revision.State.ChangedAt
+			&& Revision.ChangedAt.GetTicks() > 0 && !Revision.Reason.TrimStartAndEnd().IsEmpty();
+		if (!bValid)
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontzuweisungsrevision: %s r%d"),
+				*Revision.AssignmentId.ToString(), Revision.Revision));
+		AssignmentRevisionKeys.Add(Key);
+		const int32 PreviousRevision = LatestAssignmentRevisions.FindRef(Revision.AssignmentId);
+		if (Revision.Revision != PreviousRevision + 1)
+			OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Frontzuweisungshistorie: %s"),
+				*Revision.AssignmentId.ToString()));
+		LatestAssignmentRevisions.Add(Revision.AssignmentId, Revision.Revision);
+		LatestAssignmentActivity.Add(Revision.AssignmentId, Revision.State.bActive);
+		LatestAssignmentStates.Add(Revision.AssignmentId, Revision.State);
+	}
+	for (const FMilStrategicFrontAssignment& Assignment : FrontAssignments)
+	{
+		const FMilStrategicFrontAssignment* Historical = LatestAssignmentStates.Find(Assignment.Id);
+		if (LatestAssignmentRevisions.FindRef(Assignment.Id) != Assignment.Revision
+			|| LatestAssignmentActivity.FindRef(Assignment.Id) != Assignment.bActive || !Historical
+			|| Historical->SectionId != Assignment.SectionId
+			|| Historical->FormationId != Assignment.FormationId || Historical->Role != Assignment.Role
+			|| !FMath::IsNearlyEqual(Historical->CommittedFraction, Assignment.CommittedFraction)
+			|| Historical->ReadyAt != Assignment.ReadyAt
+			|| Historical->ExpectedReleaseAt != Assignment.ExpectedReleaseAt
+			|| Historical->SourceFormationRevision != Assignment.SourceFormationRevision
+			|| Historical->ChangeReason != Assignment.ChangeReason)
+			OutErrors.Add(FString::Printf(TEXT("Frontzuweisung und Historie weichen ab: %s"),
+				*Assignment.Id.ToString()));
 	}
 
 	TSet<FName> OrderIds;
@@ -1722,15 +1766,84 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				&& !OrderFormationIds.Contains(FormationId);
 			OrderFormationIds.Add(FormationId);
 		}
+		const FMilStrategicOperationOrderDefinition* Definition = Operations.FindOrderDefinition(Order.DefinitionId);
+		bool bAxisValid = !Definition || !Definition->bRequiresAxis || Order.Axis.Num() >= 2;
+		for (const FMilGeoCoordinate& Point : Order.Axis) bAxisValid &= Point.IsValid();
+		const bool bObjectiveValid = Order.ObjectiveId.IsNone()
+			? !Definition || !Definition->bRequiresObjective
+			: Map.FindNode(Order.ObjectiveId) || Map.FindRegion(Order.ObjectiveId);
 		if (Order.Id.IsNone() || OrderIds.Contains(Order.Id)
-			|| !Operations.FindOrderDefinition(Order.DefinitionId)
+			|| !Definition
 			|| !Forces.FindActor(Order.RequestingActorId) || !SectionIds.Contains(Order.SectionId)
-			|| !bFormationsValid || Order.Revision < 1 || Order.ChangedAt.GetTicks() <= 0
+			|| !bFormationsValid || !bAxisValid || !bObjectiveValid
+			|| (!Order.AssemblyNodeId.IsNone() && !Map.FindNode(Order.AssemblyNodeId))
+			|| (!Order.WithdrawalNodeId.IsNone() && !Map.FindNode(Order.WithdrawalNodeId))
+			|| Order.EarliestStart.GetTicks() <= 0 || Order.ExpectedEnd <= Order.EarliestStart
+			|| !FMath::IsFinite(Order.MainEffort) || Order.MainEffort < 0.0 || Order.MainEffort > 1.0
+			|| Order.RulesOfEngagementId.IsNone()
+			|| !FMath::IsFinite(Order.AbortConditions.MinimumReadiness)
+			|| !FMath::IsFinite(Order.AbortConditions.MinimumSupply)
+			|| Order.AbortConditions.MinimumReadiness < 0.0 || Order.AbortConditions.MinimumReadiness > 1.0
+			|| Order.AbortConditions.MinimumSupply < 0.0 || Order.AbortConditions.MinimumSupply > 1.0
+			|| Order.Revision < 1 || Order.ChangedAt.GetTicks() <= 0
 			|| Order.ChangeReason.TrimStartAndEnd().IsEmpty())
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Operationsauftrag: %s"), *Order.Id.ToString()));
 		}
 		OrderIds.Add(Order.Id);
+	}
+	TSet<FString> OrderRevisionKeys;
+	TMap<FName, int32> LatestOrderRevisions;
+	TMap<FName, EMilStrategicOperationOrderStatus> LatestOrderStatuses;
+	TMap<FName, FMilStrategicOperationOrder> LatestOrderStates;
+	for (const FMilStrategicOperationOrderRevision& Revision : OperationOrderRevisions)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%d"), *Revision.OrderId.ToString(), Revision.Revision);
+		const bool bValid = !Revision.OrderId.IsNone() && !OrderRevisionKeys.Contains(Key)
+			&& Revision.State.Id == Revision.OrderId && Revision.State.Revision == Revision.Revision
+			&& Revision.RequestingActorId == Revision.State.RequestingActorId
+			&& Revision.ChangedAt == Revision.State.ChangedAt
+			&& Revision.ChangedAt.GetTicks() > 0 && !Revision.Reason.TrimStartAndEnd().IsEmpty();
+		if (!bValid)
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Operationsauftragsrevision: %s r%d"),
+				*Revision.OrderId.ToString(), Revision.Revision));
+		OrderRevisionKeys.Add(Key);
+		const int32 PreviousRevision = LatestOrderRevisions.FindRef(Revision.OrderId);
+		if (Revision.Revision != PreviousRevision + 1)
+			OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Operationsauftragshistorie: %s"),
+				*Revision.OrderId.ToString()));
+		LatestOrderRevisions.Add(Revision.OrderId, Revision.Revision);
+		LatestOrderStatuses.Add(Revision.OrderId, Revision.State.Status);
+		LatestOrderStates.Add(Revision.OrderId, Revision.State);
+	}
+	for (const FMilStrategicOperationOrder& Order : OperationOrders)
+	{
+		const FMilStrategicOperationOrder* Historical = LatestOrderStates.Find(Order.Id);
+		bool bAxisMatches = Historical && Historical->Axis.Num() == Order.Axis.Num();
+		for (int32 Index = 0; bAxisMatches && Index < Order.Axis.Num(); ++Index)
+			bAxisMatches = FMath::IsNearlyEqual(Historical->Axis[Index].Latitude, Order.Axis[Index].Latitude)
+				&& FMath::IsNearlyEqual(Historical->Axis[Index].Longitude, Order.Axis[Index].Longitude);
+		if (LatestOrderRevisions.FindRef(Order.Id) != Order.Revision
+			|| LatestOrderStatuses.FindRef(Order.Id) != Order.Status || !Historical || !bAxisMatches
+			|| Historical->DefinitionId != Order.DefinitionId
+			|| Historical->RequestingActorId != Order.RequestingActorId
+			|| Historical->SectionId != Order.SectionId || Historical->FormationIds != Order.FormationIds
+			|| Historical->ObjectiveId != Order.ObjectiveId
+			|| Historical->AssemblyNodeId != Order.AssemblyNodeId
+			|| Historical->WithdrawalNodeId != Order.WithdrawalNodeId
+			|| Historical->EarliestStart != Order.EarliestStart || Historical->ExpectedEnd != Order.ExpectedEnd
+			|| !FMath::IsNearlyEqual(Historical->MainEffort, Order.MainEffort)
+			|| Historical->RulesOfEngagementId != Order.RulesOfEngagementId
+			|| !FMath::IsNearlyEqual(Historical->AbortConditions.MinimumReadiness,
+				Order.AbortConditions.MinimumReadiness)
+			|| !FMath::IsNearlyEqual(Historical->AbortConditions.MinimumSupply,
+				Order.AbortConditions.MinimumSupply)
+			|| Historical->AbortConditions.LatestEnd != Order.AbortConditions.LatestEnd
+			|| Historical->AbortConditions.bAbortIfWithdrawalRouteUnavailable
+				!= Order.AbortConditions.bAbortIfWithdrawalRouteUnavailable
+			|| Historical->ChangeReason != Order.ChangeReason)
+			OutErrors.Add(FString::Printf(TEXT("Operationsauftrag und Historie weichen ab: %s"),
+				*Order.Id.ToString()));
 	}
 
 	TSet<FName> EngagementIds;
@@ -1951,7 +2064,9 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		FrontSections.Reset();
 		FrontSectionRevisions.Reset();
 		FrontAssignments.Reset();
+		FrontAssignmentRevisions.Reset();
 		OperationOrders.Reset();
+		OperationOrderRevisions.Reset();
 		Engagements.Reset();
 		BattlePackages.Reset();
 		BattleReports.Reset();
