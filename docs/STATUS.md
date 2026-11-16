@@ -5,7 +5,30 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-15, vierter Teil): Kapitel EA Einheitenauswahl abgeschlossen**
+**Neuester Stand (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**
+- **Kamera zu Gefechtsbeginn** mittig über den eigenen Verbänden, Blick zum gegnerischen Raum
+  (`AMilPlayerController::PlaceCameraForScenario`, Test `CameraStart`).
+- **Karteneditor:** Bild schrumpft beim Zeichnen nicht mehr (feste Anzeigegröße `PreviewDisplayX/Y`),
+  Verschieben auch mit Strg + linker Maustaste; Linien werden beim Abschluss vereinfacht (`MilLineSimplify.h`),
+  Front als Striche in der Vorschau.
+- **Einheitenauswahl:** Boxer- und Stryker-Zug zur Infanterie; Pioniere je Staat (Gruppe bis Bataillon, Pionier-Lkw,
+  schweres Gerät und Pioniersoldaten noch allgemein – PLATZHALTER); Prüfung `MilSim.Game.ForceSelectPurity` mit
+  Bericht `Saved/Reports/ForceCatalog.md` (kein fremder Staat; allgemeine Fahrzeuge und Soldaten in größeren
+  Verbänden, weil die Ersetzung nur eine Ebene wirkt – offen).
+- **Befestigungen:** Spielerseite besetzt Stellungen nur auf Befehl (KI-Seite weiter selbst); einzeln gesetzte
+  Kampfstände bekommen einen kurzen flachen Eingangsgraben (`ENTRANCE_TRENCH` in `create_engineering_content.py`);
+  im Karteneditor rasten Kampfstände und Bunker am gezeichneten Graben ein (hinein/davor/dahinter, Alt = darüber,
+  `FMilWorldFortification::bOver`), der Aufbau setzt erst die Linien und baut die Einzelbauwerke dann wie im Spiel
+  ein (`PlaceFinishedAttached`). Test `FightPosEntrance`.
+- **Kampfoberfläche:** Reiter Verbände | Fahrzeuge | Depots nebeneinander, darunter Heer | Luftwaffe | Marine
+  (aus der Gattung, `MilSim::ForceSelect::ServiceOfBranch`, `MilSim::VehicleList::ServiceIndexOf`); Fahrzeuge in der
+  vollen Gliederung (`MilSim::VehicleList::BuildHierarchy`); Depot-Reiter mit Bestand, Doppelklick fährt hin.
+  Tests `ServiceOfBranch`, `VehicleHierarchy`.
+
+**Offen:** Sichttests (Editor, Auswahl, Kamera, Befestigungen, Kampfoberfläche); Ersetzung durch alle Ebenen
+(nationale Soldaten und Fahrzeuge in Stäben und Versorgung); Rückfrage „Jäger: Eagle-Kompanie“.
+
+**Stand davor (2026-11-15, vierter Teil): Kapitel EA Einheitenauswahl abgeschlossen**
 (Tag `forceselect`, `docs/CONCEPT_FORCESELECT.md` §9).
 - **Neue Kräfteauswahl:** erst Blau, dann Rot.
   - Oben ein Auswahlmenü für das Land (Benutzerdefiniert, Deutschland, USA, Russland).

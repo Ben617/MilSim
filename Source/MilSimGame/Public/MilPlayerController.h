@@ -170,6 +170,8 @@ public:
 	// eigenen Aufstellungsraum, Blick zum gegnerischen Raum, Zoom so, dass die eigenen Kraefte im Bild sind.
 	// Liefert false, solange Gefecht oder Kamera noch nicht stehen.
 	bool PlaceCameraForScenario();
+	// Kamera auf einen Ort (Depot-Reiter des Panels)
+	void FocusCameraAt(const FVector& Location);
 	FGameplayTag GetArmedCommand() const { return ArmedCommand; }
 	FGameplayTag GetArmedTactic() const { return ArmedTactic; }
 	// Panel Feuerunterstuetzung (FU-M1, Taste J bzw. Schaltflaeche oben): der Spieler fordert selbst an, ohne Auswahl.

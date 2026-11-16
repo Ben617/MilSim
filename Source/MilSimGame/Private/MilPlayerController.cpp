@@ -924,6 +924,14 @@ bool AMilPlayerController::PlaceCameraForScenario()
 	return true;
 }
 
+void AMilPlayerController::FocusCameraAt(const FVector& Location)
+{
+	if (AMilRtsCameraPawn* CameraPawn = GetCameraPawn())
+	{
+		CameraPawn->FocusOn(Location);
+	}
+}
+
 void AMilPlayerController::FocusCameraOnSelection()
 {
 	FVector Centroid;

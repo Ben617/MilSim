@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "MilGameplayTags.h"
 #include "MilOrganizationSubsystem.h"
+#include "MilForceSelect.h"
 #include "MilVehicleDefinition.h"
 #include "MilVehicleSubsystem.h"
 #include "MilLogisticsSubsystem.h"
@@ -37,8 +38,118 @@ FString FMilVehicleListEntry::Describe() const
 	return Text;
 }
 
+int32 FMilVehicleTreeNode::CountVehicles() const
+{
+	int32 Count = Entry != INDEX_NONE ? 1 : 0;
+	for (const FMilVehicleTreeNode& Child : Children)
+	{
+		Count += Child.CountVehicles();
+	}
+	return Count;
+}
+
 namespace MilSim::VehicleList
 {
+	int32 ServiceIndexOf(const FMilOrganizationModel& Model, FMilOrgId Org)
+	{
+		TArray<FMilOrgId> Queue = { Org };
+		for (int32 k = 0; k < Queue.Num() && k < 4096; ++k)
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Queue[k]);
+			if (!Node)
+			{
+				continue;
+			}
+			const FGameplayTag Service = MilSim::ForceSelect::ServiceOfBranch(Node->Branch);
+			if (Service.IsValid())
+			{
+				const int32 Index = MilSim::ForceSelect::AllServices().IndexOfByKey(Service);
+				return Index >= 0 && Index <= 2 ? Index : 0;
+			}
+			Queue.Append(Node->Children);
+		}
+		return 0;
+	}
+
+	void BuildHierarchy(const FMilOrganizationModel& Model, TConstArrayView<FMilVehicleListEntry> Entries, int32 Service,
+		TArray<FMilVehicleTreeNode>& OutRoots)
+	{
+		OutRoots.Reset();
+		TMap<FMilOrgId, TArray<int32>> ByOrg;
+		TArray<FGameplayTag> Factions;
+		for (int32 e = 0; e < Entries.Num(); ++e)
+		{
+			ByOrg.FindOrAdd(Entries[e].Org).Add(e);
+			Factions.AddUnique(Entries[e].Faction);
+		}
+		TSet<int32> Placed;
+		TFunction<bool(FMilOrgId, FMilVehicleTreeNode&, int32)> BuildOrg = [&](FMilOrgId Org, FMilVehicleTreeNode& Out, int32 Depth)
+		{
+			const FMilOrgNode* Node = Model.FindOrg(Org);
+			if (!Node || Depth > 32)
+			{
+				return false;
+			}
+			Out.Org = Org;
+			Out.Text = Node->Name;
+			for (const FMilOrgId Child : Node->Children)
+			{
+				FMilVehicleTreeNode ChildNode;
+				if (BuildOrg(Child, ChildNode, Depth + 1))
+				{
+					Out.Children.Add(MoveTemp(ChildNode));
+				}
+			}
+			if (const TArray<int32>* Own = ByOrg.Find(Org))
+			{
+				for (const int32 e : *Own)
+				{
+					FMilVehicleTreeNode& Leaf = Out.Children.AddDefaulted_GetRef();
+					Leaf.Entry = e;
+					Leaf.Text = Entries[e].Name;
+					Placed.Add(e);
+				}
+			}
+			return !Out.Children.IsEmpty();
+		};
+		for (const FGameplayTag& Faction : Factions)
+		{
+			FMilVehicleTreeNode FactionNode;
+			FString Name = Faction.ToString();
+			int32 Dot;
+			FactionNode.Text = Name.FindLastChar(TEXT('.'), Dot) ? Name.RightChop(Dot + 1) : Name;
+			for (const FMilOrgId Root : Model.GetRootOrgs())
+			{
+				const FMilOrgNode* Node = Model.FindOrg(Root);
+				FMilVehicleTreeNode RootNode;
+				if (Node && Node->Faction == Faction && ServiceIndexOf(Model, Root) == Service && BuildOrg(Root, RootNode, 0))
+				{
+					FactionNode.Children.Add(MoveTemp(RootNode));
+				}
+			}
+			// Fahrzeuge ohne (bekannten) Verband: im Reiter Heer
+			FMilVehicleTreeNode Loose;
+			Loose.Text = TEXT("ohne Verband");
+			for (int32 e = 0; Service == 0 && e < Entries.Num(); ++e)
+			{
+				if (Entries[e].Faction == Faction && !Placed.Contains(e) && !Model.FindOrg(Entries[e].Org))
+				{
+					FMilVehicleTreeNode& Leaf = Loose.Children.AddDefaulted_GetRef();
+					Leaf.Entry = e;
+					Leaf.Text = Entries[e].Name;
+				}
+			}
+			if (!Loose.Children.IsEmpty())
+			{
+				FactionNode.Children.Add(MoveTemp(Loose));
+			}
+			if (!FactionNode.Children.IsEmpty())
+			{
+				OutRoots.Add(MoveTemp(FactionNode));
+			}
+		}
+	}
+
 	void Build(const UWorld* World, EMilVehicleListFilter Filter, const FGameplayTag& PlayerFaction, TArray<FMilVehicleListEntry>& OutEntries)
 	{
 		OutEntries.Reset();
@@ -64,6 +175,7 @@ namespace MilSim::VehicleList
 			Entry.Id = Identity.Id;
 			Entry.Faction = Identity.Faction;
 			// Oberster Verband der fuehrenden Gruppe
+			Entry.Org = Identity.Org;
 			FMilOrgId Org = Identity.Org;
 			for (int32 Guard = 0; Guard < 32 && Org.IsValid(); ++Guard)
 			{

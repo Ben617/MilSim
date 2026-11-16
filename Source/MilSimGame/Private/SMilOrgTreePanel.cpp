@@ -126,9 +126,13 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					[
 						BuildTabButton(0, TEXT("Verbaende"))
 					]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)
 					[
 						BuildTabButton(1, TEXT("Fahrzeuge"))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
+					[
+						BuildTabButton(2, TEXT("Depots"))
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 					[
@@ -136,6 +140,15 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 						.Text(LOCTEXT("Title", "[Tab] ein/aus"))
 						.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
 					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+				[
+					// Spieltest 2026-11-16: Teilstreitkraefte als Reiter nebeneinander (nicht untereinander im Baum)
+					SNew(SHorizontalBox)
+					.Visibility_Lambda([this]() { return ActiveTab < 2 ? EVisibility::Visible : EVisibility::Collapsed; })
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)[BuildServiceButton(0)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)[BuildServiceButton(1)]
+					+ SHorizontalBox::Slot().AutoWidth()[BuildServiceButton(2)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
 				[
@@ -179,14 +192,10 @@ void SMilOrgTreePanel::Construct(const FArguments& InArgs)
 					[
 						BuildVehicleTab()
 					]
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
-				[
-					SNew(STextBlock)
-					.Text(this, &SMilOrgTreePanel::GetDepotText)
-					.ColorAndOpacity(FLinearColor(0.75f, 0.9f, 0.75f))
-					.AutoWrapText(true)
-					.Visibility_Lambda([this]() { return GetDepotText().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+					+ SWidgetSwitcher::Slot()
+					[
+						BuildDepotTab()
+					]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 				[
@@ -255,6 +264,11 @@ void SMilOrgTreePanel::Tick(const FGeometry& AllottedGeometry, const double InCu
 		NextVehicleRefresh = InCurrentTime + 0.5;
 		RefreshVehicleTree();
 	}
+	if (ActiveTab == 2 && InCurrentTime >= NextDepotRefresh)
+	{
+		NextDepotRefresh = InCurrentTime + 0.5;
+		RefreshDepotTree();
+	}
 }
 
 void SMilOrgTreePanel::RebuildTree()
@@ -263,11 +277,17 @@ void SMilOrgTreePanel::RebuildTree()
 	RootItems.Reset();
 	UWorld* World = GetWorld();
 	const UMilOrganizationSubsystem* Orgs = World ? World->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+	ServiceCounts[0] = ServiceCounts[1] = ServiceCounts[2] = 0;
 	if (Orgs)
 	{
 		for (const FMilOrgId Root : Orgs->GetModel().GetRootOrgs())
 		{
-			RootItems.Add(BuildItem(Root));
+			const int32 Service = MilSim::VehicleList::ServiceIndexOf(Orgs->GetModel(), Root);
+			++ServiceCounts[Service];
+			if (Service == ActiveService)
+			{
+				RootItems.Add(BuildItem(Root));
+			}
 		}
 	}
 	if (TreeView.IsValid())
@@ -727,8 +747,128 @@ TSharedRef<SWidget> SMilOrgTreePanel::BuildTabButton(int32 Tab, const TCHAR* Lab
 		{
 			ActiveTab = Tab;
 			NextVehicleRefresh = 0.0;
+			NextDepotRefresh = 0.0;
 			return FReply::Handled();
 		});
+}
+
+TSharedRef<SWidget> SMilOrgTreePanel::BuildServiceButton(int32 Service)
+{
+	static const TCHAR* Names[3] = { TEXT("Heer"), TEXT("Luftwaffe"), TEXT("Marine") };
+	return SNew(SButton)
+		.Text_Lambda([this, Service]() { return FText::FromString(FString::Printf(TEXT("%s (%d)"), Names[Service], ServiceCounts[Service])); })
+		.ButtonColorAndOpacity_Lambda([this, Service]()
+		{
+			return ActiveService == Service ? FLinearColor(0.4f, 0.8f, 1.f) : ServiceCounts[Service] > 0 ? FLinearColor::White : FLinearColor(0.5f, 0.5f, 0.5f);
+		})
+		.OnClicked_Lambda([this, Service]()
+		{
+			ActiveService = Service;
+			VehicleSignature.Reset();
+			NextVehicleRefresh = 0.0;
+			RebuildTree();
+			return FReply::Handled();
+		});
+}
+
+TSharedRef<SWidget> SMilOrgTreePanel::BuildDepotTab()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("DepotHint", "Eigene Depots - Doppelklick faehrt die Kamera hin"))
+			.ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.7f))
+		]
+		+ SVerticalBox::Slot().FillHeight(1.f)
+		[
+			SAssignNew(DepotTree, STreeView<TSharedPtr<FMilDepotTreeItem>>)
+			.TreeItemsSource(&DepotRoots)
+			.SelectionMode(ESelectionMode::Single)
+			.OnGenerateRow(this, &SMilOrgTreePanel::GenerateDepotRow)
+			.OnGetChildren(this, &SMilOrgTreePanel::GetDepotChildren)
+			.OnMouseButtonDoubleClick(this, &SMilOrgTreePanel::OnDepotDoubleClick)
+		];
+}
+
+void SMilOrgTreePanel::RefreshDepotTree()
+{
+	const UWorld* World = GetWorld();
+	const UMilLogisticsSubsystem* Logistics = World ? World->GetSubsystem<UMilLogisticsSubsystem>() : nullptr;
+	if (!DepotTree.IsValid() || !Logistics || !PlayerController.IsValid())
+	{
+		return;
+	}
+	const FGameplayTag Own = PlayerController->GetSelectionComponent()->GetPlayerFaction();
+	const FMilSupplyCatalog& Catalog = Logistics->GetCatalog();
+	TArray<const FMilDepotState*> Depots;
+	FString Signature;
+	for (const FMilDepotState& Depot : Logistics->GetDepots())
+	{
+		if (!Own.IsValid() || Depot.Faction == Own)
+		{
+			Depots.Add(&Depot);
+			Signature += FString::Printf(TEXT("%s:%d,"), *Depot.Name, Depot.Stock.Items.Num());
+		}
+	}
+	if (Signature != DepotSignature)
+	{
+		// Zusammensetzung geaendert: neu aufbauen (Depot -> Gueter), Depots aufgeklappt
+		DepotSignature = Signature;
+		DepotRoots.Reset();
+		for (const FMilDepotState* Depot : Depots)
+		{
+			TSharedPtr<FMilDepotTreeItem> Item = MakeShared<FMilDepotTreeItem>();
+			Item->bDepot = true;
+			for (int32 k = 0; k < Depot->Stock.Items.Num(); ++k)
+			{
+				Item->Children.Add(MakeShared<FMilDepotTreeItem>());
+			}
+			DepotRoots.Add(Item);
+		}
+		DepotTree->RequestTreeRefresh();
+		for (const TSharedPtr<FMilDepotTreeItem>& Root : DepotRoots)
+		{
+			DepotTree->SetItemExpansion(Root, true);
+		}
+	}
+	// Bestaende in die vorhandenen Zeilen
+	for (int32 d = 0; d < Depots.Num() && d < DepotRoots.Num(); ++d)
+	{
+		const FMilDepotState& Depot = *Depots[d];
+		DepotRoots[d]->Text = FString::Printf(TEXT("%s  (Ladebereich %.0f m)"), *Depot.Name, Depot.Radius / 100.f);
+		DepotRoots[d]->Location = Depot.Location;
+		for (int32 k = 0; k < Depot.Stock.Items.Num() && k < DepotRoots[d]->Children.Num(); ++k)
+		{
+			const FMilInventoryItem& Item = Depot.Stock.Items[k];
+			const UMilSupplyDefinition* Definition = Catalog.Find(Item.Supply);
+			DepotRoots[d]->Children[k]->Text = FString::Printf(TEXT("%s  %.0f"), Definition ? *Definition->DisplayName.ToString() : *LastTagSegment(Item.Supply), Item.Amount);
+			DepotRoots[d]->Children[k]->Location = Depot.Location;
+		}
+	}
+}
+
+TSharedRef<ITableRow> SMilOrgTreePanel::GenerateDepotRow(TSharedPtr<FMilDepotTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable)
+{
+	return SNew(STableRow<TSharedPtr<FMilDepotTreeItem>>, OwnerTable)
+		[
+			SNew(STextBlock)
+			.Text_Lambda([Item]() { return FText::FromString(Item->Text); })
+			.ColorAndOpacity(Item->bDepot ? FLinearColor(0.75f, 0.9f, 0.75f) : FLinearColor(0.85f, 0.85f, 0.85f))
+		];
+}
+
+void SMilOrgTreePanel::GetDepotChildren(TSharedPtr<FMilDepotTreeItem> Item, TArray<TSharedPtr<FMilDepotTreeItem>>& OutChildren)
+{
+	OutChildren = Item->Children;
+}
+
+void SMilOrgTreePanel::OnDepotDoubleClick(TSharedPtr<FMilDepotTreeItem> Item)
+{
+	if (Item.IsValid() && PlayerController.IsValid())
+	{
+		PlayerController->FocusCameraAt(Item->Location);
+	}
 }
 
 TSharedRef<SWidget> SMilOrgTreePanel::BuildVehicleTab()
@@ -788,10 +928,10 @@ void SMilOrgTreePanel::RefreshVehicleTree()
 	}
 	TArray<FMilVehicleListEntry> Entries;
 	MilSim::VehicleList::Build(GetWorld(), VehicleFilter, PlayerController->GetSelectionComponent()->GetPlayerFaction(), Entries);
-	FString Signature = FString::Printf(TEXT("%d|"), static_cast<int32>(VehicleFilter));
+	FString Signature = FString::Printf(TEXT("%d|%d|"), static_cast<int32>(VehicleFilter), ActiveService);
 	for (const FMilVehicleListEntry& Entry : Entries)
 	{
-		Signature += FString::Printf(TEXT("%u:%u,"), Entry.Id.Value, Entry.TopOrg.Value);
+		Signature += FString::Printf(TEXT("%u:%u,"), Entry.Id.Value, Entry.Org.Value);
 	}
 	auto ColorOf = [](const FMilVehicleListEntry& Entry)
 	{
@@ -801,42 +941,50 @@ void SMilOrgTreePanel::RefreshVehicleTree()
 	};
 	if (Signature != VehicleSignature)
 	{
-		// Zusammensetzung geaendert: neu aufbauen (Fraktion -> oberster Verband -> Fahrzeug)
+		// Zusammensetzung geaendert: neu aufbauen (Spieltest 2026-11-16: in der Gliederung - Fraktion -> Verband -> ...
+		// -> Gruppe -> Fahrzeug, je Teilstreitkraft)
 		VehicleSignature = Signature;
 		VehicleRoots.Reset();
 		VehicleItems.Reset();
-		TSharedPtr<FMilVehicleTreeItem> FactionItem, OrgItem;
-		FGameplayTag CurrentFaction;
-		FMilOrgId CurrentOrg;
-		for (const FMilVehicleListEntry& Entry : Entries)
+		const UMilOrganizationSubsystem* Orgs = GetWorld() ? GetWorld()->GetSubsystem<UMilOrganizationSubsystem>() : nullptr;
+		TArray<FMilVehicleTreeNode> Nodes;
+		if (Orgs)
 		{
-			if (!FactionItem.IsValid() || Entry.Faction != CurrentFaction)
-			{
-				CurrentFaction = Entry.Faction;
-				FactionItem = MakeShared<FMilVehicleTreeItem>();
-				FactionItem->Text = LastTagSegment(Entry.Faction);
-				VehicleRoots.Add(FactionItem);
-				OrgItem.Reset();
-			}
-			if (!OrgItem.IsValid() || Entry.TopOrg != CurrentOrg)
-			{
-				CurrentOrg = Entry.TopOrg;
-				OrgItem = MakeShared<FMilVehicleTreeItem>();
-				OrgItem->Text = Entry.TopOrgName.IsEmpty() ? FString(TEXT("ohne Verband")) : Entry.TopOrgName;
-				FactionItem->Children.Add(OrgItem);
-			}
-			TSharedPtr<FMilVehicleTreeItem> Item = MakeShared<FMilVehicleTreeItem>();
-			Item->Vehicle = Entry.Id;
-			OrgItem->Children.Add(Item);
-			VehicleItems.Add(Entry.Id, Item);
+			MilSim::VehicleList::BuildHierarchy(Orgs->GetModel(), Entries, ActiveService, Nodes);
 		}
+		TFunction<TSharedPtr<FMilVehicleTreeItem>(const FMilVehicleTreeNode&)> Convert = [&](const FMilVehicleTreeNode& Node)
+		{
+			TSharedPtr<FMilVehicleTreeItem> Item = MakeShared<FMilVehicleTreeItem>();
+			if (Node.Entry != INDEX_NONE)
+			{
+				Item->Vehicle = Entries[Node.Entry].Id;
+				VehicleItems.Add(Item->Vehicle, Item);
+			}
+			else
+			{
+				Item->Text = FString::Printf(TEXT("%s  (%d Fahrzeuge)"), *Node.Text, Node.CountVehicles());
+			}
+			for (const FMilVehicleTreeNode& Child : Node.Children)
+			{
+				Item->Children.Add(Convert(Child));
+			}
+			return Item;
+		};
+		for (const FMilVehicleTreeNode& Node : Nodes)
+		{
+			VehicleRoots.Add(Convert(Node));
+		}
+		TFunction<void(const TSharedPtr<FMilVehicleTreeItem>&)> Expand = [&](const TSharedPtr<FMilVehicleTreeItem>& Item)
+		{
+			VehicleTree->SetItemExpansion(Item, true);
+			for (const TSharedPtr<FMilVehicleTreeItem>& Child : Item->Children)
+			{
+				Expand(Child);
+			}
+		};
 		for (const TSharedPtr<FMilVehicleTreeItem>& Root : VehicleRoots)
 		{
-			VehicleTree->SetItemExpansion(Root, true);
-			for (const TSharedPtr<FMilVehicleTreeItem>& Child : Root->Children)
-			{
-				VehicleTree->SetItemExpansion(Child, true);
-			}
+			Expand(Root);
 		}
 		VehicleTree->RequestTreeRefresh();
 	}
@@ -848,16 +996,6 @@ void SMilOrgTreePanel::RefreshVehicleTree()
 			(*Item)->Text = Entry.Describe();
 			(*Item)->Color = ColorOf(Entry);
 		}
-	}
-	for (const TSharedPtr<FMilVehicleTreeItem>& Root : VehicleRoots)
-	{
-		int32 Count = 0;
-		for (const TSharedPtr<FMilVehicleTreeItem>& Org : Root->Children)
-		{
-			Count += Org->Children.Num();
-		}
-		const int32 Space = Root->Text.Find(TEXT("  ("));
-		Root->Text = (Space == INDEX_NONE ? Root->Text : Root->Text.Left(Space)) + FString::Printf(TEXT("  (%d Fahrzeuge)"), Count);
 	}
 }
 

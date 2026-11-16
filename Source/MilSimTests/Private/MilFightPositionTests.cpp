@@ -154,14 +154,27 @@ bool FMilConcreteBuildTest::RunTest(const FString& Parameters)
 			const int32 Before = Engineering->GetStructures().Num();
 			TestTrue(FString::Printf(TEXT("Bauen %s angenommen"), *Def.GetName()), Commands->SubmitRequest(Request).IsAccepted());
 			Simulation->RunStepsImmediately(1);
-			if (Engineering->GetStructures().Num() != Before + 1)
+			// Spieltest 2026-11-16: frei gebaut kommt der Eingangsgraben dazu (Kampfstand zuerst, dann die Grabenstuecke)
+			if (Engineering->GetStructures().Num() < Before + 1 || Engineering->GetStructures()[Before].Definition != &Def)
 			{
 				AddError(TEXT("keine Baustelle"));
 				return INDEX_NONE;
 			}
 			TArray<FMilBuildSite> Sites;
 			bShortConcrete = false;
-			for (int32 Steps = 0; Steps < MaxSteps && Engineering->IsUnderConstruction(Before); ++Steps)
+			const int32 After = Engineering->GetStructures().Num();
+			auto Busy = [&]()
+			{
+				for (int32 s = Before; s < After; ++s)
+				{
+					if (Engineering->IsUnderConstruction(s))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+			for (int32 Steps = 0; Steps < MaxSteps && Busy(); ++Steps)
 			{
 				Simulation->RunStepsImmediately(1);
 				if (Steps % 20 == 0)

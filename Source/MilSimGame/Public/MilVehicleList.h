@@ -20,6 +20,7 @@ struct MILSIMGAME_API FMilVehicleListEntry
 {
 	FMilVehicleId Id;
 	FGameplayTag Faction;
+	FMilOrgId Org;				// fuehrende Gruppe (unmittelbarer Verband)
 	FMilOrgId TopOrg;			// oberster Verband der fuehrenden Gruppe
 	FString TopOrgName;
 	FString Name;				// Typ + Kennung
@@ -42,8 +43,31 @@ struct MILSIMGAME_API FMilVehicleListEntry
 	FString Describe() const;
 };
 
+// Spieltest 2026-11-16: Knoten des Fahrzeugbaums in der Gliederung (Fraktion -> Verband -> ... -> Fahrzeug)
+struct MILSIMGAME_API FMilVehicleTreeNode
+{
+	FString Text;
+	int32 Entry = INDEX_NONE;		// Fahrzeug (Index in der Liste); INDEX_NONE = Gruppe
+	FMilOrgId Org;
+	TArray<FMilVehicleTreeNode> Children;
+
+	int32 CountVehicles() const;
+};
+
+struct FMilOrganizationModel;
+
 namespace MilSim::VehicleList
 {
 	// Sortiert nach Fraktion, oberstem Verband, Kennung
 	MILSIMGAME_API void Build(const UWorld* World, EMilVehicleListFilter Filter, const FGameplayTag& PlayerFaction, TArray<FMilVehicleListEntry>& OutEntries);
+
+	// Teilstreitkraft eines Verbands als Reiter: 0 Heer, 1 Luftwaffe, 2 Marine - aus der Gattung des Verbands bzw. der
+	// ersten Untergliederung mit Gattung (Breitensuche); unbekannt = Heer
+	MILSIMGAME_API int32 ServiceIndexOf(const FMilOrganizationModel& Model, FMilOrgId Org);
+
+	// Fahrzeuge in ihrer Gliederung: je Fraktion die obersten Verbaende der Teilstreitkraft, darunter die Untergliederungen
+	// bis zur Gruppe und ihre Fahrzeuge; Verbaende ohne Fahrzeuge fallen weg. Fahrzeuge ohne Verband stehen unter
+	// "ohne Verband" (Reiter Heer).
+	MILSIMGAME_API void BuildHierarchy(const FMilOrganizationModel& Model, TConstArrayView<FMilVehicleListEntry> Entries, int32 Service,
+		TArray<FMilVehicleTreeNode>& OutRoots);
 }

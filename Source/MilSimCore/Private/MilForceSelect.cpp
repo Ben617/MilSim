@@ -248,6 +248,18 @@ namespace MilSim::ForceSelect
 		return Table;
 	}
 
+	FGameplayTag ServiceOfBranch(const FGameplayTag& Branch)
+	{
+		if (!Branch.IsValid())
+		{
+			return FGameplayTag();
+		}
+		const FBranchTable& Table = GetBranchTable();
+		const FBranchRow* Row = Table.Find(FGameplayTag(), Branch);
+		Row = Row ? Row : Table.Rows.FindByPredicate([&Branch](const FBranchRow& Candidate) { return Candidate.Branch == Branch; });
+		return Row ? Row->Service : FGameplayTag();
+	}
+
 	bool MatchesNation(const FEntry& Entry, const FGameplayTag& Nation)
 	{
 		return Nation.IsValid() ? Entry.Nation == Nation : !Entry.Nation.IsValid();

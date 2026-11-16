@@ -26,6 +26,9 @@ namespace MilSim::ForceSelect
 	// Fenster einer Gliederung: Template.Service, sonst aus den Fahrzeugen (rekursiv): Luftfahrzeug (ausser kleinen
 	// Drohnen der Truppe) -> AirForce, Wasserfahrzeug (ausser Sturmbooten) -> Navy, sonst Army
 	MILSIMCORE_API FGameplayTag ServiceOf(const UMilOrgTemplate& Template);
+	// Teilstreitkraft einer Gattung (Spalte service der Gattungstabelle; allgemeine Zeile, sonst die erste eines Staates).
+	// Heeresflieger gehoeren zum Heer, fliegende Verbaende zur Luftwaffe. Leer = Gattung unbekannt.
+	MILSIMCORE_API FGameplayTag ServiceOfBranch(const FGameplayTag& Branch);
 
 	// Zeile der Gattungstabelle (Data/Real/branches.csv). Nation leer = "benutzerdefiniert" (allgemeine Gliederungen).
 	struct MILSIMCORE_API FBranchRow

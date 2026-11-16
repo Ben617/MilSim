@@ -25,6 +25,15 @@ struct FMilVehicleTreeItem
 	TArray<TSharedPtr<FMilVehicleTreeItem>> Children;
 };
 
+// Depot-Reiter (Spieltest 2026-11-16): Depot bzw. Gut im Bestand
+struct FMilDepotTreeItem
+{
+	FString Text;
+	FVector Location = FVector::ZeroVector;
+	bool bDepot = false;
+	TArray<TSharedPtr<FMilDepotTreeItem>> Children;
+};
+
 // Debug-Oberflaeche (Phase 1, PLATZHALTER-Optik): Organisationshierarchie als Baum und Details zur Auswahl.
 // Liest nur Zustand ueber Subsysteme; Klick auf eine Organisation waehlt deren Einheiten aus (ueber die
 // Auswahlkomponente). Keine Spiellogik im Widget.
@@ -71,6 +80,14 @@ private:
 	void OnVehicleSelectionChanged(TSharedPtr<FMilVehicleTreeItem> Item, ESelectInfo::Type SelectInfo);
 	void OnVehicleDoubleClick(TSharedPtr<FMilVehicleTreeItem> Item);
 	FText GetPerfStatsText() const;
+	// Spieltest 2026-11-16: Reiter Teilstreitkraft (Heer, Luftwaffe, Marine) unter "Verbaende" und "Fahrzeuge"
+	TSharedRef<SWidget> BuildServiceButton(int32 Service);
+	// Reiter "Depots": eigene Depots mit Ladebereich und Bestand; Doppelklick faehrt die Kamera hin
+	TSharedRef<SWidget> BuildDepotTab();
+	void RefreshDepotTree();
+	TSharedRef<ITableRow> GenerateDepotRow(TSharedPtr<FMilDepotTreeItem> Item, const TSharedRef<STableViewBase>& OwnerTable);
+	void GetDepotChildren(TSharedPtr<FMilDepotTreeItem> Item, TArray<TSharedPtr<FMilDepotTreeItem>>& OutChildren);
+	void OnDepotDoubleClick(TSharedPtr<FMilDepotTreeItem> Item);
 
 	UWorld* GetWorld() const;
 
@@ -87,4 +104,10 @@ private:
 	TSharedPtr<STreeView<TSharedPtr<FMilVehicleTreeItem>>> VehicleTree;
 	FString VehicleSignature;
 	double NextVehicleRefresh = 0.0;
+	int32 ActiveService = 0;				// 0 Heer, 1 Luftwaffe, 2 Marine
+	int32 ServiceCounts[3] = { 0, 0, 0 };	// oberste Verbaende je Teilstreitkraft
+	TArray<TSharedPtr<FMilDepotTreeItem>> DepotRoots;
+	TSharedPtr<STreeView<TSharedPtr<FMilDepotTreeItem>>> DepotTree;
+	FString DepotSignature;
+	double NextDepotRefresh = 0.0;
 };
