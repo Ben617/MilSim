@@ -3,6 +3,7 @@
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
 #include "MilVehicleSubsystem.h"
+#include "MilVehicleDefinition.h"
 #include "MilWorldSubsystem.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -238,13 +239,58 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 				TArray<FMilVehicleId> OrgVehicles;
 				Orgs->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
 				FMilVehicleStore& VStore = World->GetSubsystem<UMilVehicleSubsystem>()->GetStoreMutable();
+				// Spieltest 2026-11-16 ("manche Einheiten spawnen an Orten, von denen sie mit Fahrzeugen nicht wegkommen"):
+				// Landfahrzeuge nicht auf Wasser bzw. an einen Hang, den ihr Fahrgestell nicht schafft - sonst gibt der
+				// Fahrbefehl gleich am Start auf ("kein Weg an Wasser bzw. Hang vorbei"). Naechster befahrbarer Punkt in
+				// Ringen bis 200 m; die Ecken des Fahrzeugs (3 m) zaehlen mit.
+				static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+				auto Drivable = [Heights](const FVector& At, const UMilVehicleDefinition& Def)
+				{
+					const float Limit = Def.Movement.MaxSlopeDegrees * 0.8f;
+					for (const FVector2D Offset : { FVector2D(0.0, 0.0), FVector2D(300.0, 0.0), FVector2D(-300.0, 0.0), FVector2D(0.0, 300.0), FVector2D(0.0, -300.0) })
+					{
+						const FVector P(At.X + Offset.X, At.Y + Offset.Y, 0.f);
+						if (!Heights->GetDescription()->Contains(P) || Heights->GetSurfaceAt(P) == WaterTag || Heights->GetSlopeDegreesAt(P) > Limit)
+						{
+							return false;
+						}
+					}
+					return true;
+				};
+				int32 Moved = 0;
 				for (const FMilVehicleId Vehicle : OrgVehicles)
 				{
 					const int32 Index = VStore.IndexOf(Vehicle);
-					if (Index != INDEX_NONE)
+					if (Index == INDEX_NONE)
 					{
-						VStore.GetTransformsMutable()[Index].Location.Z = Heights->GetHeightAt(VStore.GetTransforms()[Index].Location);
+						continue;
 					}
+					FVector& Location = VStore.GetTransformsMutable()[Index].Location;
+					const UMilVehicleDefinition* Def = VStore.GetDefinitions()[Index];
+					if (Def && Def->Category == EMilVehicleCategory::Land && Heights->GetDescription() && !Drivable(Location, *Def))
+					{
+						bool bFound = false;
+						for (float Radius = 1000.f; Radius <= 20000.f && !bFound; Radius += 1000.f)
+						{
+							const int32 Steps = FMath::Max(8, FMath::CeilToInt(2.f * PI * Radius / 1000.f));
+							for (int32 Step = 0; Step < Steps && !bFound; ++Step)
+							{
+								const float Angle = 2.f * PI * Step / Steps;
+								const FVector Candidate = Location + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
+								if (Drivable(Candidate, *Def))
+								{
+									Location = Candidate;
+									bFound = true;
+									++Moved;
+								}
+							}
+						}
+					}
+					Location.Z = Heights->GetHeightAt(Location);
+				}
+				if (Moved > 0)
+				{
+					UE_LOG(LogMilSim, Log, TEXT("Aufstellung: %d Fahrzeuge von Wasser bzw. zu steilem Hang auf befahrbaren Grund versetzt"), Moved);
 				}
 			}
 			SideOrgs[Side].Add(Org);

@@ -133,9 +133,11 @@ def boom(seed, length, cut, rumble_hz, decay, crackle=0.0):
         cr = [0.0] * n
         for _ in range(int(40 * crackle)):
             at = int(rnd.uniform(0.05, 0.6) * n)
-            for k in range(min(300, n - at)):
-                cr[at + k] += rnd.uniform(-1, 1) * math.exp(-k / 60.0) * 0.4
-        parts.append(highpass(cr, 800.0))
+            # Spieltest 2026-11-16 ("Knistern"): Abklingzeit in Sekunden statt Abtastwerten (bei 44,1 kHz war ein Stoss
+            # nur noch 1,4 ms lang und klang wie Knistern) und oben begrenzt
+            for k in range(min(int(0.014 * RATE), n - at)):
+                cr[at + k] += rnd.uniform(-1, 1) * math.exp(-k / (0.0027 * RATE)) * 0.4
+        parts.append(lowpass(highpass(cr, 800.0), 3500.0))
     return mix(*parts)
 
 
@@ -157,6 +159,11 @@ def bed(seed, length):
     for _ in range(70):
         at = rnd.randrange(n)
         s = lowpass(gunshot(rnd.randrange(10000), rnd.choice(("rifle", "mg"))), 1200.0)[: int(0.6 * RATE)]
+        # Spieltest 2026-11-16 ("Knistern"): nach dem Kuerzen weich ausblenden - hart abgeschnitten knackte jeder
+        # der 70 Schuesse im Bett
+        fade = int(0.08 * RATE)
+        for i in range(fade):
+            s[len(s) - fade + i] *= 1.0 - i / fade
         g = rnd.uniform(0.15, 0.6)
         for k, v in enumerate(s):
             out[(at + k) % n] += v * g
