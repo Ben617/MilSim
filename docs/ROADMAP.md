@@ -369,6 +369,14 @@ stabilen Vertragsdatensätze für Frontabschnitte bis Gefechtsbericht. Format 15
 Kontrollgeometrie verlustfrei, erzeugt jedoch keine Abschnitte, Aufträge oder Gefechte. Build, 1/1 WK7-, 57/57
 Weltkarten- und 337/337 MilSim-Tests sind grün. Als Nächstes folgt WK7-M2 „Dynamische Fronten und Abschnitte“.
 
+**Umsetzung 2026-11-16:** WK7-M2 „Dynamische Fronten und Abschnitte“ ist abgeschlossen. Frei verlaufende
+Frontlinien werden ohne Hex- oder Polygonkachelzustand in lückenlose Entfernungsintervalle gegliedert.
+Abschnitte referenzieren durchquerte Verwaltungsregionen und nahe Infrastruktur, sind aber nicht an deren
+Grenzen gebunden. Überlappungszuordnung erhält IDs; Erzeugung, Verschiebung, Split, Merge und Entfernung sind
+revisioniert. Unveränderte Neuberechnung ist idempotent und Fehlschläge sind atomar. Build, 2/2 WK7-, 58/58
+Weltkarten- und 338/338 MilSim-Tests sind grün. Als Nächstes folgt WK7-M3 „Zuweisungen und
+Operationsaufträge“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

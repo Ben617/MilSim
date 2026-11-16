@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-13. Status: **WK7-M1 umgesetzt; als Nächstes WK7-M2**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-16. Status: **WK7-M1 bis WK7-M2 umgesetzt; als Nächstes WK7-M3**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -285,7 +285,7 @@ Mindestens erforderlich sind:
 | Meilenstein | Kurze Beschreibung | Abnahme |
 |---|---|---|
 | **WK7-M1 Operationsvertrag und Migration – umgesetzt 2026-11-13** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
-| **WK7-M2 Dynamische Fronten und Abschnitte** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
+| **WK7-M2 Dynamische Fronten und Abschnitte – umgesetzt 2026-11-16** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
 | **WK7-M3 Zuweisungen und Operationsaufträge** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
 | **WK7-M4 Kontakt und Gefechtskandidaten** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
 | **WK7-M5 Battle-Package und taktischer Übergang** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
@@ -330,3 +330,18 @@ Sessionformat 16 ergänzt die Operationspaketbindung. Format 15 übernimmt vorha
 Kontrollflächen, bindet das bereitgestellte Operationspaket und lässt Abschnitte, Zuweisungen, Aufträge,
 Gefechte, Battle-Packages und Berichte leer. Build, 1/1 WK7-, 57/57 Weltkarten- und 337/337 MilSim-Tests sind
 grün. Keine Binärassets geändert. Als Nächstes folgt WK7-M2 „Dynamische Fronten und Abschnitte“.
+
+### 20.2 WK7-M2 – Dynamische Fronten und Abschnitte
+
+Umgesetzt am 2026-11-16. `RebuildFrontSections` zerlegt jede vorhandene freie `FMilFrontLine` nach den
+datengetriebenen Mindest- und Maximallängen des Operationspakets in lückenlose Entfernungsintervalle. Diese
+Abschnitte besitzen kein Gebietspolygon und kein Hexfeld; sie referenzieren lediglich geschnittene
+Verwaltungsregionen sowie nahe Infrastruktur. Eine Testfront von Bayern nach Sachsen bestätigt, dass die Linie
+Verwaltungsgrenzen durchquert, ohne daraus Spielkacheln zu erzeugen.
+
+Räumliche Überlappung erhält bei Verschiebung, Teilung und Vereinigung möglichst die bestehenden stabilen IDs.
+`FMilStrategicFrontSectionRevision` protokolliert Erzeugung, Änderung, Split, Merge und Entfernung append-only.
+Unveränderte Neuberechnung ist idempotent; ein Fehler an einer späteren Front verändert weder Abschnitte noch
+Historie. Die Operationspaketrevision M2 akzeptiert M1-Spielstände und hebt deren Bindung kontrolliert an.
+Build, 2/2 WK7-, 58/58 Weltkarten- und 338/338 MilSim-Tests sind grün. Keine Binärassets geändert. Als Nächstes
+folgt WK7-M3 „Zuweisungen und Operationsaufträge“.

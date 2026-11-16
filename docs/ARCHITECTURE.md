@@ -309,6 +309,14 @@ Frontabschnitte, Zuweisungen, Aufträge, Gefechte, Battle-Packages und Berichte.
 die vorhandenen freien Front- und Kontrollgeometrien, erzeugt aber keinen dieser neuen operativen Zustände.
 Damit bleibt das Operationspaket ohne `UWorld` und ohne Laden einer `.umap` streng per JSON testbar.
 
+WK7-M2: `MilStrategicFronts.cpp` bildet `FMilStrategicFrontSection` ausschließlich als Entfernungsintervall
+entlang einer freien `FMilFrontLine`. Region, Infrastrukturknoten und Verkehrswege sind räumlich abgeleitete
+Referenzen; kein Polygon, Hexfeld oder persistentes Abtastraster wird erzeugt. Bei Neuberechnung ordnet maximale
+Intervallüberlappung alte und neue Abschnitte deterministisch zu. Dadurch bleiben IDs bei kleinen
+Frontverschiebungen stabil, während `FMilStrategicFrontSectionRevision` Split, Merge, Änderung und Entfernung
+append-only festhält. Neue Abschnitte und Revisionen werden erst nach erfolgreicher Verarbeitung aller Fronten
+gemeinsam übernommen.
+
 Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
 Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
 

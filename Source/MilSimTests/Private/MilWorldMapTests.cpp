@@ -4746,7 +4746,8 @@ bool FMilWorldMapOperationsContractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Migration erhält vorhandene freie Front- und Kontrollgeometrie"),
 		Migrated.FrontLines.Num() == FrontCountBefore && Migrated.ControlAreas.Num() == ControlCountBefore);
 	TestTrue(TEXT("Migration erfindet keine Frontabschnitte, Aufträge oder Gefechte"),
-		Migrated.FrontSections.IsEmpty() && Migrated.FrontAssignments.IsEmpty()
+		Migrated.FrontSections.IsEmpty() && Migrated.FrontSectionRevisions.IsEmpty()
+		&& Migrated.FrontAssignments.IsEmpty()
 		&& Migrated.OperationOrders.IsEmpty() && Migrated.Engagements.IsEmpty()
 		&& Migrated.BattlePackages.IsEmpty() && Migrated.BattleReports.IsEmpty());
 	Errors.Reset();
@@ -4766,6 +4767,196 @@ bool FMilWorldMapOperationsContractTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("inkompatible Operationsrevision wird beim Laden abgewiesen"),
 		FMilWorldMapSession::FromJsonString(WrongJson, Map, Forces, Politics, Logistics,
 			UnitValues, Operations, Rejected, &Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapDynamicFrontSectionsTest,
+	"MilSim.WorldMap.WK7.DynamicFrontSections",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapDynamicFrontSectionsTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	Session.OperationsPackageId = Operations.PackageId;
+	Session.OperationsPackageRevision = Operations.PackageRevision;
+	const int32 InitialChanges = Session.RebuildFrontSections(Map, Forces, Operations,
+		TEXT("Fiktive WK7-M2-Erstbildung"), &Error);
+	TestTrue(FString::Printf(TEXT("freie Pilotfront wird in Abschnitte gegliedert: %s"), *Error),
+		InitialChanges > 0 && Session.FrontSections.Num() >= 3);
+	TestEqual(TEXT("jede Erstbildung besitzt eine Historienrevision"),
+		Session.FrontSectionRevisions.Num(), Session.FrontSections.Num());
+	for (int32 Index = 0; Index < Session.FrontSections.Num(); ++Index)
+	{
+		const FMilStrategicFrontSection& Section = Session.FrontSections[Index];
+		TestTrue(TEXT("Abschnitt ist ein Entfernungsintervall statt eines Polygons"),
+			Section.EndDistanceKm > Section.StartDistanceKm
+			&& Section.EndDistanceKm - Section.StartDistanceKm <= Operations.MaximumSectionLengthKm + 0.001);
+		if (Index > 0 && Session.FrontSections[Index - 1].FrontId == Section.FrontId)
+			TestTrue(TEXT("Abschnitte schließen lückenlos aneinander an"),
+				FMath::IsNearlyEqual(Session.FrontSections[Index - 1].EndDistanceKm,
+					Section.StartDistanceKm, 0.001));
+	}
+	const TArray<FMilStrategicFrontSection> InitialSections = Session.FrontSections;
+	const int32 InitialHistoryCount = Session.FrontSectionRevisions.Num();
+	TestEqual(TEXT("unveränderte Neuberechnung ist idempotent"),
+		Session.RebuildFrontSections(Map, Forces, Operations, TEXT("Unveränderte WK7-M2-Neuberechnung"), &Error), 0);
+	TestEqual(TEXT("idempotente Neuberechnung erzeugt keine Historie"),
+		Session.FrontSectionRevisions.Num(), InitialHistoryCount);
+	for (int32 Index = 0; Index < InitialSections.Num(); ++Index)
+		TestTrue(TEXT("unveränderte Neuberechnung erhält ID und Revision"),
+			Session.FrontSections[Index].Id == InitialSections[Index].Id
+			&& Session.FrontSections[Index].Revision == InitialSections[Index].Revision);
+
+	FMilFrontLine* Front = Session.FrontLines.IsEmpty() ? nullptr : &Session.FrontLines[0];
+	if (!Front || Front->Points.Num() < 3)
+	{
+		AddError(TEXT("Fiktive Frontvorlage fehlt"));
+		return true;
+	}
+	const FMilGeoCoordinate ShiftedMiddle(Front->Points[1].Latitude + 0.12,
+		Front->Points[1].Longitude + 0.08);
+	TestTrue(TEXT("freie Frontlinie kann innerhalb einer Verwaltungsregion verschoben werden"),
+		Session.MoveFrontPoint(Front->Id, 1, ShiftedMiddle, TEXT("Fiktive WK7-M2-Frontverschiebung")));
+	const int32 ShiftChanges = Session.RebuildFrontSections(Map, Forces, Operations,
+		TEXT("Abschnitte nach Frontverschiebung aktualisiert"), &Error);
+	TestTrue(TEXT("Frontverschiebung revisioniert betroffene Abschnitte"), ShiftChanges > 0);
+	int32 RetainedIds = 0;
+	for (const FMilStrategicFrontSection& Section : Session.FrontSections)
+		RetainedIds += InitialSections.ContainsByPredicate([&Section](const auto& Initial)
+		{
+			return Initial.Id == Section.Id;
+		});
+	TestTrue(TEXT("räumliche Überlappung erhält stabile Abschnitts-IDs"), RetainedIds > 0);
+
+	const int32 BeforeSplitCount = Session.FrontSections.Num();
+	FMilStrategicOperationsPackage SplitRules = Operations;
+	SplitRules.MaximumSectionLengthKm = 25.0;
+	const int32 SplitChanges = Session.RebuildFrontSections(Map, Forces, SplitRules,
+		TEXT("Fiktive WK7-M2-Abschnittsteilung"), &Error);
+	TestTrue(TEXT("kleinere Maximallänge teilt Abschnitte"),
+		SplitChanges > 0 && Session.FrontSections.Num() > BeforeSplitCount);
+	TestTrue(TEXT("Teilung wird ausdrücklich historisiert"),
+		Session.FrontSectionRevisions.ContainsByPredicate([](const auto& Revision)
+		{
+			return Revision.Type == EMilStrategicFrontSectionChangeType::Split;
+		}));
+
+	FMilStrategicOperationsPackage MergeRules = Operations;
+	MergeRules.MaximumSectionLengthKm = 500.0;
+	const int32 MergeChanges = Session.RebuildFrontSections(Map, Forces, MergeRules,
+		TEXT("Fiktive WK7-M2-Abschnittsvereinigung"), &Error);
+	TestTrue(TEXT("größere Maximallänge vereinigt Abschnitte"),
+		MergeChanges > 0 && Session.FrontSections.Num() == 1);
+	TestTrue(TEXT("Vereinigung wird ausdrücklich historisiert"),
+		Session.FrontSectionRevisions.ContainsByPredicate([](const auto& Revision)
+		{
+			return Revision.Type == EMilStrategicFrontSectionChangeType::Merged;
+		}));
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("vereinigter Frontzustand ist streng gültig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, MergeRules, Errors));
+	FMilWorldMapSession AtomicFailure = Session;
+	FMilFrontLine InvalidFront = AtomicFailure.FrontLines[0];
+	InvalidFront.Id = TEXT("front:fictional:wk7-invalid");
+	InvalidFront.SideBStateId = TEXT("state:missing");
+	AtomicFailure.FrontLines.Add(MoveTemp(InvalidFront));
+	const TArray<FMilStrategicFrontSection> SectionsBeforeFailure = AtomicFailure.FrontSections;
+	const int32 HistoryBeforeFailure = AtomicFailure.FrontSectionRevisions.Num();
+	TestEqual(TEXT("ungültige zweite Front bricht die gesamte Neuberechnung ab"),
+		AtomicFailure.RebuildFrontSections(Map, Forces, Operations,
+			TEXT("Absichtlich ungültiger Atomaritätstest"), &Error), INDEX_NONE);
+	bool bSectionsUnchanged = AtomicFailure.FrontSections.Num() == SectionsBeforeFailure.Num();
+	for (int32 Index = 0; bSectionsUnchanged && Index < SectionsBeforeFailure.Num(); ++Index)
+	{
+		bSectionsUnchanged = AtomicFailure.FrontSections[Index].Id == SectionsBeforeFailure[Index].Id
+			&& AtomicFailure.FrontSections[Index].Revision == SectionsBeforeFailure[Index].Revision
+			&& FMath::IsNearlyEqual(AtomicFailure.FrontSections[Index].StartDistanceKm,
+				SectionsBeforeFailure[Index].StartDistanceKm)
+			&& FMath::IsNearlyEqual(AtomicFailure.FrontSections[Index].EndDistanceKm,
+				SectionsBeforeFailure[Index].EndDistanceKm);
+	}
+	TestTrue(TEXT("Fehlschlag lässt Abschnitte und Historie unverändert"), bSectionsUnchanged
+		&& AtomicFailure.FrontSectionRevisions.Num() == HistoryBeforeFailure);
+
+	const FMilWorldMapRegion* Bavaria = Map.FindRegion(TEXT("region:de:de-by"));
+	const FMilWorldMapRegion* Saxony = Map.FindRegion(TEXT("region:de:de-sn"));
+	if (!Bavaria || !Saxony)
+	{
+		AddError(TEXT("Regionen für den Durchquerungstest fehlen"));
+		return true;
+	}
+	FMilWorldMapSession Crossing = Session;
+	Crossing.FrontSections.Reset();
+	Crossing.FrontSectionRevisions.Reset();
+	Crossing.FrontLines.SetNum(1);
+	Crossing.FrontLines[0].Id = TEXT("front:fictional:wk7-cross-region");
+	Crossing.FrontLines[0].SideAStateId = TEXT("state:de");
+	Crossing.FrontLines[0].SideBStateId = TEXT("state:at");
+	Crossing.FrontLines[0].Points = {Bavaria->LabelPosition(), Saxony->LabelPosition()};
+	Crossing.FrontLines[0].ContestedWidthKm = 12.0;
+	Crossing.FrontLines[0].Revision = 1;
+	TestTrue(TEXT("Frontabschnitte werden über Verwaltungsgrenzen hinweg gebildet"),
+		Crossing.RebuildFrontSections(Map, Forces, Operations,
+			TEXT("Fiktive WK7-M2-Regionsdurchquerung"), &Error) > 0);
+	TSet<FName> CrossedRegions;
+	for (const FMilStrategicFrontSection& Section : Crossing.FrontSections)
+		for (FName RegionId : Section.RegionIds) CrossedRegions.Add(RegionId);
+	TestTrue(TEXT("freie Front referenziert beide Verwaltungsregionen ohne Kartenzerlegung"),
+		CrossedRegions.Contains(Bavaria->Id) && CrossedRegions.Contains(Saxony->Id));
+
+	FMilWorldMapSession Compatible = Crossing;
+	Compatible.OperationsPackageRevision = TEXT("wk7-m1-7d5568a5b831");
+	FString CompatibleJson;
+	FMilWorldMapSession Upgraded;
+	TestTrue(TEXT("M1-Session wird serialisiert"), Compatible.ToJsonString(CompatibleJson, &Error));
+	TestTrue(FString::Printf(TEXT("kompatible M1-Operationsbindung wird auf M2 angehoben: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(CompatibleJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Upgraded, &Error));
+	TestEqual(TEXT("M2-Session bindet aktuelle Operationsrevision"),
+		Upgraded.OperationsPackageRevision, Operations.PackageRevision);
+
+	FMilWorldMapSession Broken = Crossing;
+	Broken.FrontSectionRevisions.Last().EndDistanceKm += 1.0;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Abschnittshistorie wird abgewiesen"),
+		Broken.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
 	return true;
 }
 

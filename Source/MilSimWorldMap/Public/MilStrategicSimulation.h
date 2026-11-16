@@ -412,6 +412,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") bool bPaused = false;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilFrontLine> FrontLines;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSection> FrontSections;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontSectionRevision> FrontSectionRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicFrontAssignment> FrontAssignments;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrder> OperationOrders;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEngagement> Engagements;
@@ -739,6 +740,9 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		const FMilGeoCoordinate& NewPosition, const FString& Reason);
 	bool MoveFrontPoint(FName FrontId, int32 PointIndex, const FMilGeoCoordinate& NewPosition,
 		const FString& Reason);
+	int32 RebuildFrontSections(const FMilWorldMapDocument& Map, const FMilStrategicForcePackage& Forces,
+		const FMilStrategicOperationsPackage& Operations, const FString& Reason,
+		FString* OutError = nullptr);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

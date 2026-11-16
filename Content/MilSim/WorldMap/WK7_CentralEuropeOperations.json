@@ -1,8 +1,10 @@
 {
   "formatVersion": 1,
   "packageId": "operations-package:central-europe-pilot",
-  "packageRevision": "wk7-m1-7d5568a5b831",
-  "compatiblePackageRevisions": [],
+  "packageRevision": "wk7-m2-dynamic-fronts-21b64f7a",
+  "compatiblePackageRevisions": [
+    "wk7-m1-7d5568a5b831"
+  ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
   "compatibleMapRevisions": [
@@ -25,7 +27,7 @@
     "wk6-m8-4d3b87e6a219"
   ],
   "minimumSectionLengthKm": 5.0,
-  "maximumSectionLengthKm": 150.0,
+  "maximumSectionLengthKm": 60.0,
   "contactDistanceKm": 10.0,
   "escalationThreshold": 0.5,
   "sources": [

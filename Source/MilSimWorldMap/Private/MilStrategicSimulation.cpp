@@ -1639,6 +1639,58 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 		}
 		SectionIds.Add(Section.Id);
 	}
+	TSet<FString> SectionRevisionKeys;
+	TMap<FName, int32> LatestSectionRevisions;
+	TMap<FName, EMilStrategicFrontSectionChangeType> LatestSectionRevisionTypes;
+	TMap<FName, double> LatestSectionStarts;
+	TMap<FName, double> LatestSectionEnds;
+	for (const FMilStrategicFrontSectionRevision& Revision : FrontSectionRevisions)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%d"), *Revision.SectionId.ToString(), Revision.Revision);
+		const bool bFrontKnown = FrontLines.ContainsByPredicate([&Revision](const auto& Front)
+		{
+			return Front.Id == Revision.FrontId;
+		});
+		bool bPreviousIdsValid = true;
+		TSet<FName> PreviousIds;
+		for (FName PreviousId : Revision.PreviousSectionIds)
+		{
+			bPreviousIdsValid &= !PreviousId.IsNone() && PreviousId.ToString().Contains(TEXT(":"))
+				&& !PreviousIds.Contains(PreviousId);
+			PreviousIds.Add(PreviousId);
+		}
+		if (Revision.SectionId.IsNone() || SectionRevisionKeys.Contains(Key) || !bFrontKnown
+			|| Revision.Revision < 1 || !FMath::IsFinite(Revision.StartDistanceKm)
+			|| !FMath::IsFinite(Revision.EndDistanceKm) || Revision.StartDistanceKm < 0.0
+			|| Revision.EndDistanceKm <= Revision.StartDistanceKm
+			|| Revision.ChangedAt.GetTicks() <= 0 || Revision.Reason.TrimStartAndEnd().IsEmpty()
+			|| !bPreviousIdsValid)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Frontabschnittsrevision: %s r%d"),
+				*Revision.SectionId.ToString(), Revision.Revision));
+		}
+		SectionRevisionKeys.Add(Key);
+		if (Revision.Revision >= LatestSectionRevisions.FindRef(Revision.SectionId))
+		{
+			LatestSectionRevisions.Add(Revision.SectionId, Revision.Revision);
+			LatestSectionRevisionTypes.Add(Revision.SectionId, Revision.Type);
+			LatestSectionStarts.Add(Revision.SectionId, Revision.StartDistanceKm);
+			LatestSectionEnds.Add(Revision.SectionId, Revision.EndDistanceKm);
+		}
+	}
+	for (const FMilStrategicFrontSection& Section : FrontSections)
+	{
+		if (LatestSectionRevisions.FindRef(Section.Id) != Section.Revision
+			|| LatestSectionRevisionTypes.FindRef(Section.Id) == EMilStrategicFrontSectionChangeType::Removed
+			|| !FMath::IsNearlyEqual(LatestSectionStarts.FindRef(Section.Id), Section.StartDistanceKm, 0.001)
+			|| !FMath::IsNearlyEqual(LatestSectionEnds.FindRef(Section.Id), Section.EndDistanceKm, 0.001)
+			|| Section.EndDistanceKm - Section.StartDistanceKm
+				> Operations.MaximumSectionLengthKm + 0.001)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Frontabschnitt und Revisionshistorie weichen ab: %s"),
+				*Section.Id.ToString()));
+		}
+	}
 
 	TSet<FName> AssignmentIds;
 	TMap<FName, double> CommittedByFormation;
@@ -1897,6 +1949,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		OperationsPackageId = NAME_None;
 		OperationsPackageRevision.Reset();
 		FrontSections.Reset();
+		FrontSectionRevisions.Reset();
 		FrontAssignments.Reset();
 		OperationOrders.Reset();
 		Engagements.Reset();
@@ -3396,6 +3449,11 @@ bool FMilWorldMapSession::FromJsonString(const FString& Json, const FMilWorldMap
 	}
 	if (!Candidate.MigrateToLatest(Map, &Forces, OutError, &Politics, &Logistics, &UnitValues, &Operations))
 		return false;
+	if (Candidate.OperationsPackageId == Operations.PackageId
+		&& Operations.CompatiblePackageRevisions.Contains(Candidate.OperationsPackageRevision))
+	{
+		Candidate.OperationsPackageRevision = Operations.PackageRevision;
+	}
 	if (Candidate.UnitValuesPackageId == UnitValues.PackageId
 		&& (Candidate.UnitValuesPackageRevision == UnitValues.PackageRevision
 			|| UnitValues.CompatiblePackageRevisions.Contains(Candidate.UnitValuesPackageRevision)))

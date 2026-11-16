@@ -106,3 +106,12 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Battle-Package-Datensätze tragen Hash und Ausgangsrevision; Gefechtsberichte referenzieren diesen Hash und
   werden nur einmal serverseitig angewendet. Transport, Signatur und Relevanzfilter folgen in späteren
   WK7-Meilensteinen; WK7-M1 implementiert noch keinen Netzwerkverkehr.
+
+## WK7-M2 Dynamische Frontabschnitte (2026-11-16)
+
+- Freie Frontlinie, Abschnittsintervalle und append-only Revisionen sind autoritativer Sessionzustand. Clients
+  senden später nur Änderungsanforderungen und erhalten relevante Linienpunkte, Abschnitts-IDs und Revisionen.
+- Die Neuberechnung ist deterministisch sortiert und übernimmt alle Fronten atomar. Temporäre Abtastpunkte zur
+  räumlichen Zuordnung sind weder SaveGame- noch Replikationszustand.
+- Verwaltungsregionen und nahe Infrastruktur werden nur per stabiler ID referenziert. Es gibt keine zu
+  replizierende Hex- oder Kartenkachelstruktur.

@@ -29,6 +29,16 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   `WK7_CentralEuropeOperations.json` sowie der WK7-M1-Test gemeinsam übernehmen. Es wurde keine `.uasset`- oder
   `.umap`-Datei gespeichert oder verändert.
 
+## 2026-11-16 – WK7-M2, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Änderung:** Dynamische Frontabschnittsbildung, append-only Revisionshistorie, kompatible M2-Paketrevision,
+  Geometrie-/Split-/Merge-/Atomaritätstests und Dokumentation wurden ausschließlich in C++, JSON und Markdown
+  umgesetzt.
+- **Merge-Hinweis:** `MilStrategicFronts.cpp`, Operations-/Sessionstrukturen, M2-Operations-JSON und
+  `DynamicFrontSections`-Test gemeinsam übernehmen. Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert
+  oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

@@ -388,6 +388,14 @@ Format-15-Migration erhält freie Frontlinien und Kontrollflächen, erzeugt aber
 Build, 1/1 WK7-, 57/57 Weltkarten- und 337/337 MilSim-Tests sind grün. Keine Binärassets geändert. Nächster
 Schritt: WK7-M2 – Dynamische Fronten und Abschnitte.
 
+**WK7-M2 abgeschlossen 2026-11-16 – Dynamische Fronten und Abschnitte:** Freie Frontlinien werden in stabile,
+lückenlose Entfernungsintervalle gegliedert. Die Abschnitte besitzen keine Polygone oder Hexfelder; sie
+referenzieren nur durchquerte Verwaltungsregionen und nahe Infrastruktur. Räumliche Überlappung erhält IDs bei
+Frontverschiebungen, während eine append-only Historie Erzeugung, Änderung, Split, Merge und Entfernung
+protokolliert. Unveränderte Neuberechnung ist idempotent, Fehler bleiben atomar. Die M2-Paketrevision hebt
+kompatible M1-Sessions kontrolliert an. Build, 2/2 WK7-, 58/58 Weltkarten- und 338/338 MilSim-Tests sind grün.
+Keine Binärassets geändert. Nächster Schritt: WK7-M3 – Zuweisungen und Operationsaufträge.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
