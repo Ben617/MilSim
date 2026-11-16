@@ -1,6 +1,6 @@
 """Block TO (TO-M2): Platzhaltertoene erzeugen - ohne Aufnahmen, nur aus Rauschen, Impulsen und Schwingungen.
 
-Schreibt WAV-Dateien (Mono, 16 bit, 22050 Hz) nach Data/Audio/Placeholder. Eingelesen werden sie mit
+Schreibt WAV-Dateien (Mono, 16 bit, 44100 Hz) nach Data/Audio/Placeholder. Eingelesen werden sie mit
 Scripts/Python/create_sound_content.py. Alle Toene sind PLATZHALTER (Hoerurteil des Benutzers entscheidet, ob es dabei
 bleibt oder auf freie Aufnahmen umgestellt wird - TO-M6).
 
@@ -13,7 +13,7 @@ import random
 import struct
 import wave
 
-RATE = 22050
+RATE = 44100	# Spieltest 2026-11-16: 22050 Hz klang beim Knall hart und klirrend
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Audio", "Placeholder")
 
 
@@ -74,6 +74,54 @@ def shot(seed, length, crack_decay, thump_hz, thump_decay, body_cut, crack_gain=
     return mix(gain(crack, crack_gain), gain(body, 1.6), gain(thump, 0.8))
 
 
+# Spieltest 2026-11-16 ("metallisches Scheppern, klingen unecht"): Schuss neu aufgebaut - ohne Sinuston (der klang nach
+# Blech), dafuer ein kurzer Druckstoss (N-Welle), gefiltertes Rauschen als Koerper, ein tiefer Stoss aus Rauschen, die
+# Bodenreflexion, ein diffuser Nachhall ueber offenem Gelaende und ein spaetes, dumpfes Echo. Eigene Werte je Waffe.
+GUNS = {
+    #            Stoss s, Koerper-Abkl. s, Koerper Hz, Tiefton-Abkl. s, Tiefton-Gew., Nachhall s, Echo s, Laenge s
+    "rifle":      (0.0012, 0.022, 3800.0, 0.035, 0.9, 0.35, 0.32, 1.1),
+    "mg":         (0.0012, 0.018, 3400.0, 0.030, 1.0, 0.28, 0.30, 0.9),
+    "autocannon": (0.0025, 0.045, 2200.0, 0.080, 1.6, 0.55, 0.40, 1.6),
+    "cannon":     (0.0050, 0.110, 1200.0, 0.220, 2.4, 1.10, 0.55, 3.0),
+}
+
+
+def two_pole_lowpass(samples, cutoff):
+    return lowpass(lowpass(samples, cutoff), cutoff)
+
+
+def gunshot(seed, kind):
+    blast_s, body_decay, body_hz, low_decay, low_gain, tail_decay, echo_at, length = GUNS[kind]
+    n = int(length * RATE)
+    # Druckstoss: von +1 linear auf -1, dann Ruhe; leicht geglaettet
+    m = max(2, int(blast_s * RATE))
+    blast = [(1.0 - 2.0 * i / m) if i < m else 0.0 for i in range(n)]
+    blast = lowpass(blast, 9000.0)
+    body = [x * e for x, e in zip(highpass(two_pole_lowpass(noise(n, seed), body_hz), 70.0), env(n, 0.0003, body_decay))]
+    low = [x * e for x, e in zip(two_pole_lowpass(noise(n, seed + 1), 180.0), env(n, 0.001, low_decay))]
+    direct = mix(gain(blast, 1.2), gain(body, 1.0), gain(low, low_gain * 6.0))
+    # Bodenreflexion nach 6 ms, dumpfer
+    d = int(0.006 * RATE)
+    ground = [0.0] * d + lowpass(direct, 2500.0)[: n - d]
+    # Nachhall: Rauschen mit weichem Einsatz, je spaeter desto dumpfer (zwei Baender)
+    tail_hi = [x * e for x, e in zip(two_pole_lowpass(noise(n, seed + 2), 1800.0), env(n, 0.012, tail_decay * 0.5))]
+    tail_lo = [x * e for x, e in zip(two_pole_lowpass(noise(n, seed + 3), 600.0), env(n, 0.03, tail_decay))]
+    # Echo vom Waldrand bzw. Hang
+    e0 = int(echo_at * RATE)
+    echo_src = two_pole_lowpass(direct, 700.0)
+    echo = [0.0] * n
+    for i in range(n - e0):
+        echo[e0 + i] = echo_src[i]
+    out = mix(direct, gain(ground, 0.45), gain(tail_hi, 0.10), gain(tail_lo, 0.16 * low_gain), gain(echo, 0.18))
+    # weich begrenzen (wie ein Mikrofon bzw. das Ohr bei sehr lautem Knall), Ende ausblenden
+    peak = max(1e-6, max(abs(x) for x in out))
+    out = [math.tanh(2.2 * x / peak) / math.tanh(2.2) for x in out]
+    fade = int(0.03 * RATE)
+    for i in range(fade):
+        out[n - fade + i] *= 1.0 - i / fade
+    return out
+
+
 def boom(seed, length, cut, rumble_hz, decay, crackle=0.0):
     """Explosion bzw. Abschuss: tiefes Rauschen mit langem Ausklang und Grollen."""
     n = int(length * RATE)
@@ -108,7 +156,7 @@ def bed(seed, length):
     out = [x * 0.15 for x in lowpass(lowpass(noise(n, seed), 120.0), 120.0)]
     for _ in range(70):
         at = rnd.randrange(n)
-        s = lowpass(shot(rnd.randrange(10000), 0.25, 0.015, 120.0, 0.04, 900.0, 0.3), 1800.0)
+        s = lowpass(gunshot(rnd.randrange(10000), rnd.choice(("rifle", "mg"))), 1200.0)[: int(0.6 * RATE)]
         g = rnd.uniform(0.15, 0.6)
         for k, v in enumerate(s):
             out[(at + k) % n] += v * g
@@ -164,9 +212,10 @@ def click(seed):
 
 
 def main():
-    write("SW_Shot_Rifle", shot(11, 0.45, 0.012, 140.0, 0.05, 2500.0))
-    write("SW_Shot_MG", shot(12, 0.35, 0.010, 120.0, 0.04, 2200.0))
-    write("SW_Shot_Heavy", shot(13, 1.2, 0.03, 60.0, 0.25, 900.0, 0.6))
+    write("SW_Shot_Rifle", gunshot(11, "rifle"))
+    write("SW_Shot_MG", gunshot(12, "mg"))
+    write("SW_Shot_Autocannon", gunshot(24, "autocannon"))
+    write("SW_Shot_Heavy", gunshot(13, "cannon"))
     write("SW_Launch", boom(14, 2.5, 160.0, 45.0, 0.45))
     write("SW_Impact", [x * e for x, e in zip(lowpass(noise(int(0.15 * RATE), 15), 1800.0), env(int(0.15 * RATE), 0.001, 0.02))])
     write("SW_Explosion_Small", boom(16, 1.6, 400.0, 55.0, 0.25, crackle=0.6))

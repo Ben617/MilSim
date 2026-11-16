@@ -274,8 +274,9 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 	const FMilFormationAdjust Adjust = OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org);
 	if (!Adjust.IsDefault())
 	{
+		// Abstand (Spieltest 2026-11-16): seitlich und nach hinten; die Tiefe kommt eigens dazu
 		Params.Spacing *= Adjust.SpacingScale;
-		Params.DepthSpacing *= Adjust.DepthScale;
+		Params.DepthSpacing *= Adjust.DepthScale * Adjust.SpacingScale;
 		Params.FocusOffset = Adjust.Focus == EMilFormationFocus::Left ? -0.5f
 			: Adjust.Focus == EMilFormationFocus::Right ? 0.5f : 0.f;
 	}
@@ -307,7 +308,8 @@ FMilFormationParams UMilFormationSubsystem::GetParamsForOrg(FMilOrgId Org) const
 		if (const FMilOrgNode* Node = OrganizationSubsystem->GetModel().FindOrg(Org))
 		{
 			Params.TargetWidth = MilSim::Formation::FrontageCm(Node->Echelon, GetFrontageTask(Org))
-				* OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org).WidthScale;	// UT-M7
+				* OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org).WidthScale	// UT-M7
+				* OrganizationSubsystem->GetModel().GetOrgFormationAdjust(Org).SpacingScale;	// Abstand auch zwischen den Teilen
 			// Variante des Angriffs (UT-M3): "breit" zieht die Front auseinander, "Schwerpunkt" zieht sie
 			// zusammen und verschiebt die Kraefte zu einer Seite.
 			if (const UMilOrderSubsystem* Orders = GetWorld() ? GetWorld()->GetSubsystem<UMilOrderSubsystem>() : nullptr)

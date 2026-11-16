@@ -224,7 +224,8 @@ void UMilSoundSubsystem::HandleShots(TConstArrayView<UMilCombatSubsystem::FFxSho
 			Event.Location = Shot.From;
 			Event.Strength = Weapon ? Weapon->Strength : 0.5f;
 			Event.Key = Shot.WeaponClass.GetTagName();
-			Enqueue(Event, Weapon ? Weapon->Pitch : 1.f);
+			// leicht schwankende Tonhoehe je Schuss (Spieltest 2026-11-16): Feuerstoesse klingen sonst wie eine Maschine
+			Enqueue(Event, (Weapon ? Weapon->Pitch : 1.f) * FMath::FRandRange(0.95f, 1.05f));
 		}
 		if (Shot.bImpact && Shot.Hit != EHit::None)
 		{
@@ -385,7 +386,10 @@ void UMilSoundSubsystem::ProcessInner(float DeltaSeconds)
 			++Stats.Played[static_cast<int32>(Class)];
 			USoundBase* Sound = SoundFor(Entry.Event);
 			const float Duration = Sound ? FMath::Max(Sound->GetDuration(), 0.05f) / FMath::Max(Entry.Pitch, 0.2f) : 0.3f;
-			Active.Add({ Class, T + FMath::Min(Duration, 4.f) });
+			// Spieltest 2026-11-16: Schuesse haben jetzt einen langen Nachhall - fuers Budget zaehlt nur der laute Teil,
+			// sonst kaemen im Feuergefecht weniger neue Schuesse durch (der Nachhall klingt trotzdem aus)
+			const bool bShot = Class == EMilSoundClass::SmallArms || Class == EMilSoundClass::HeavyWeapons;
+			Active.Add({ Class, T + FMath::Min(Duration, bShot ? 0.5f : 4.f) });
 			if (Sound)
 			{
 				if (Class == EMilSoundClass::UI)

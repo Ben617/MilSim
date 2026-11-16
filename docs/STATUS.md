@@ -29,6 +29,11 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
   Größenfelder „Breite Ost-West“ (Y) und „Tiefe Nord-Süd“ (X).
 - **Formationsvorschau:** aufgesessene Soldaten ohne eigenen Platz, ihr Fahrzeug steht am Ziel.
 - **Deutsche Jäger auf Boxer** (Gruppe bis Bataillon) statt Eagle V.
+- **Abstände:** „+“/„-“ im Einheitenpanel wirkt auf den Verband und alle Teileinheiten, seitlich und nach hinten,
+  bei Linien auch auf die Frontbreite.
+- **Schusstöne neu** (`Scripts/generate_sounds.py`, 44,1 kHz, ohne Sinuston: Druckstoß, Körper, Bodenreflexion,
+  Nachhall, Echo; eigener Ton `SW_Shot_Autocannon`), Tonhöhe je Schuss ±5 %, Budget zählt nur 0,5 s je Schuss.
+  Weiter PLATZHALTER – Hörtest offen.
 
 **Offen:** Sichttests (Editor, Auswahl, Kamera, Befestigungen, Kampfoberfläche); Ersetzung durch alle Ebenen
 (nationale Soldaten und Fahrzeuge in Stäben und Versorgung); Rückfrage „Jäger: Eagle-Kompanie“.

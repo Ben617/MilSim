@@ -129,6 +129,10 @@ bool FMilFormationAdjustTest::RunTest(const FString& Parameters)
 		// Grundzustand: keine Abweichung
 		TestTrue(TEXT("anfangs keine Einstellung"), PC->DescribeFormationAdjust().IsEmpty());
 		const FMilFormationParams Before = Formations->GetParamsForOrg(Platoon);
+		// Spieltest 2026-11-16: der Abstand wirkt auch in den Teileinheiten (erste Gruppe des Zuges)
+		const FMilOrgNode* PlatoonNode = Orgs->GetModel().FindOrg(Platoon);
+		const FMilOrgId Squad = PlatoonNode && !PlatoonNode->Children.IsEmpty() ? PlatoonNode->Children[0] : FMilOrgId();
+		const FMilFormationParams SquadBefore = Formations->GetParamsForOrg(Squad);
 
 		// Breiter und weiter auseinander
 		PC->AdjustFormationWidth(1.5f);
@@ -143,6 +147,9 @@ bool FMilFormationAdjustTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Abstand vorher %.0f cm, nachher %.0f cm; Schwerpunkt %.2f"),
 			Before.Spacing, After.Spacing, After.FocusOffset));
 		TestTrue(TEXT("der Abstand ist groesser"), After.Spacing > Before.Spacing * 1.5f);
+		const FMilFormationParams SquadAfter = Formations->GetParamsForOrg(Squad);
+		AddInfo(FString::Printf(TEXT("Gruppe: Abstand vorher %.0f cm, nachher %.0f cm"), SquadBefore.Spacing, SquadAfter.Spacing));
+		TestTrue(TEXT("auch in der Gruppe ist der Abstand groesser"), Squad.IsValid() && SquadAfter.Spacing > SquadBefore.Spacing * 1.5f);
 		TestTrue(TEXT("der Schwerpunkt liegt links"), After.FocusOffset < 0.f);
 
 		// Die Einstellung haengt am Verband und ueberlebt einen Blick auf einen anderen

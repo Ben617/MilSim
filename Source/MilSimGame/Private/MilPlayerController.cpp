@@ -3453,6 +3453,29 @@ namespace
 			OrgsMutable->GetModelMutable().SetOrgFormationAdjust(Org, Adjust);
 		}
 	}
+
+	// Spieltest 2026-11-16 ("Abstaende zwischen und in den Einheiten"): wie oben, aber fuer die gewaehlten Verbaende
+	// und alle ihre Teileinheiten bis zur Gruppe
+	template <typename TFunc>
+	void ForEachSelectedOrgAdjustRecursive(UMilOrganizationSubsystem* Orgs, TConstArrayView<FMilUnitId> Units, TFunc&& Change)
+	{
+		if (!Orgs)
+		{
+			return;
+		}
+		TArray<FMilOrgId> Queue;
+		Orgs->GetModel().FindTopOrgsFullyCovered(Units, Queue);
+		for (int32 k = 0; k < Queue.Num() && k < 100000; ++k)
+		{
+			FMilFormationAdjust Adjust = Orgs->GetModel().GetOrgFormationAdjust(Queue[k]);
+			Change(Adjust);
+			Orgs->GetModelMutable().SetOrgFormationAdjust(Queue[k], Adjust);
+			if (const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Queue[k]))
+			{
+				Queue.Append(Node->Children);
+			}
+		}
+	}
 }
 
 void AMilPlayerController::AdjustFormationWidth(float Factor)
@@ -3486,7 +3509,7 @@ void AMilPlayerController::AdjustFormationSpacing(float Factor)
 	{
 		return;
 	}
-	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+	ForEachSelectedOrgAdjustRecursive(Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[Factor](FMilFormationAdjust& Adjust) { Adjust.SpacingScale = FMath::Clamp(Adjust.SpacingScale * Factor, 0.25f, 4.f); });
 	MarkFormationChanged();
 }
@@ -3513,7 +3536,7 @@ void AMilPlayerController::ResetFormationAdjust()
 	{
 		return;
 	}
-	ForEachSelectedOrgAdjust(Orgs, Orgs, SelectionComponent->GetSelection().GetUnits(),
+	ForEachSelectedOrgAdjustRecursive(Orgs, SelectionComponent->GetSelection().GetUnits(),
 		[](FMilFormationAdjust& Adjust) { Adjust = FMilFormationAdjust(); });
 	MarkFormationChanged(TEXT("Formation zurueckgesetzt"));
 }
