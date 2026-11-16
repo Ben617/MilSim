@@ -39,7 +39,7 @@ COLUMNS = {
                 "magazine", "reload_s", "effective_range_m", "max_range_m"],
     "vehicles": ["mass_t", "power_hp", "speed_road_kmh", "speed_terrain_kmh", "range_km", "fuel_l", "gradient_pct",
                  "armor_front_mm_rha", "armor_side_mm_rha", "armor_rear_mm_rha", "armor_top_mm_rha", "sight_range_m",
-                 "length_m", "width_m", "height_m", "thermal", "main_weapon", "main_ammo"],
+                 "length_m", "width_m", "height_m", "thermal", "main_weapon", "main_ammo", "sensor_height_m"],
     "aircraft": ["mass_t", "speed_max_kmh", "range_km", "fuel_l", "sight_range_m", "length_m", "width_m", "height_m",
                  "thermal", "main_weapon", "main_ammo"],
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
@@ -63,7 +63,8 @@ FOLDER = {"nations": "Nations", "ammo": "Ammo", "weapons": "Weapons", "vehicles"
           "ships": "Ships", "soldiers": "Soldiers", "organizations": "Organizations"}
 
 # Spalten, die bislang keine Wirkung im Spiel haben (werden gefuehrt und im Bericht genannt)
-NO_EFFECT_YET = {"thermal": "Waermebild: die Sichtregel kennt noch keine Geraete je Fahrzeug (Tag/Nacht gilt global)"}
+# AU-M3 (2026-11-16): thermal wirkt jetzt (bThermalSight) - keine Spalte mehr ohne Wirkung
+NO_EFFECT_YET = {}
 
 
 def log(msg):
@@ -327,6 +328,12 @@ def apply_vehicle(asset, row, info, kind):
         asset.set_editor_property("perception", perception)
         info.put("Sichtweite cm", lib.cm_from_meters(num(row, "sight_range_m")))
 
+    # AU-M3: Waermebild und Sensorhoehe (Kopf des Mastes ueber Grund; Masthoehe = Rest ueber dem Fahrzeug)
+    if text(row, "thermal"):
+        thermal = text(row, "thermal").strip().lower() in ("1", "ja", "yes", "true")
+        asset.set_editor_property("thermal_sight", thermal)
+        info.put("Waermebild", "ja" if thermal else "nein")
+
     dims = asset.get_editor_property("dimensions")
     dims_set = False
     for key, axis in (("length_m", "x"), ("width_m", "y"), ("height_m", "z")):
@@ -336,6 +343,10 @@ def apply_vehicle(asset, row, info, kind):
     if dims_set:
         asset.set_editor_property("dimensions", dims)
         info.put("Abmessungen cm", "{:.0f} x {:.0f} x {:.0f}".format(dims.x, dims.y, dims.z))
+    if num(row, "sensor_height_m") is not None:
+        mast = max(0.0, lib.cm_from_meters(num(row, "sensor_height_m")) - asset.get_editor_property("dimensions").z)
+        asset.set_editor_property("mast_height", mast)
+        info.put("Masthoehe ueber dem Fahrzeug cm", round(mast))
 
     if num(row, "crew_complement") is not None:
         ship = asset.get_editor_property("ship")

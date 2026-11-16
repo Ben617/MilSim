@@ -105,6 +105,11 @@ namespace MilSim::Perception
 	// StundeDesTages 0..24, Bewoelkung/Niederschlag/Nebel je 0..1.
 	MILSIMCORE_API float DaylightFactor(float HourOfDay);
 	MILSIMCORE_API float WeatherFactor(float Precipitation, float Fog);
+	// AU-M3: Tageszeit und Wetter zusammen; mit Waermebild sieht der Beobachter nachts fast wie am Tag (mindestens
+	// ThermalNightFactor) und durch Nebel bzw. Niederschlag deutlich besser (halber Verlust bzw. ein Drittel).
+	// PLATZHALTER-Werte, ein Geraet fuer alle (kein Unterschied der Generationen).
+	inline constexpr float ThermalNightFactor = 0.85f;
+	MILSIMCORE_API float ConditionFactor(float HourOfDay, float Precipitation, float Fog, bool bThermal);
 
 	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
 	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);

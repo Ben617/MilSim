@@ -144,11 +144,12 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 	const FMilUnitStore& Store = UnitSubsystem->GetStore();
 	// Tageszeit und Wetter (UT-M5): gelten fuer alle Beobachter gleich, deshalb einmal je Durchlauf bestimmt
 	float SightConditionFactor = 1.f;
+	float ThermalConditionFactor = 1.f;	// AU-M3: Beobachter mit Waermebild (im Fahrzeug)
 	if (const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
 	{
 		const FMilScenarioOptions& Options = Scenario->GetSetup().Options;
-		SightConditionFactor = MilSim::Perception::DaylightFactor(Options.HourOfDay)
-			* MilSim::Perception::WeatherFactor(Options.Precipitation, Options.Fog);
+		SightConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, false);
+		ThermalConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, true);
 	}
 	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
 	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
@@ -180,12 +181,17 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		float SightRange = Store.GetStats()[Observer].Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection; // Erfahrung (N-M2)
 		// Aufgesessen (A-M5): Optik des Fahrzeugs (Sichtweite der Definition) und Augenhoehe ueber dem Dach bzw. Mast
 		float EyeHeight = 150.f;
+		float ObserverCondition = SightConditionFactor;
 		{
 			const FMilVehicleId ObserverVehicle = CrewSubsystem->GetVehicleOf(Store.GetIdentities()[Observer].Id);
 			if (const UMilVehicleDefinition* VehicleDef = ObserverVehicle.IsValid() ? VehicleSubsystem->GetStore().FindDefinition(ObserverVehicle) : nullptr)
 			{
 				SightRange = FMath::Max(SightRange, VehicleDef->Perception.SightRange * Store.GetExperience()[Observer].Factors.Detection);
-				EyeHeight = VehicleDef->Dimensions.Z + VehicleDef->MastHeight;
+				// AU-M3: Mast nur im Stand (in Fahrt eingefahren), Waermebild der Besatzung bei Nacht und Nebel
+				const int32 VehicleIndex = VehicleSubsystem->GetStore().IndexOf(ObserverVehicle);
+				const bool bVehicleMoving = VehicleIndex != INDEX_NONE && FMath::Abs(VehicleSubsystem->GetStore().GetMotions()[VehicleIndex].Speed) > 50.f;
+				EyeHeight = VehicleDef->Dimensions.Z + (bVehicleMoving ? 0.f : VehicleDef->MastHeight);
+				ObserverCondition = VehicleDef->bThermalSight ? ThermalConditionFactor : SightConditionFactor;
 			}
 		}
 		const float SearchRadius = SightRange * MaxSignatureFactor;
@@ -236,7 +242,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 					Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,
 						Store.GetTransforms()[j].Location - ObserverLocation, Store.GetStats()[Observer].Perception);
 				}
-				Detection *= SightConditionFactor;	// Tageszeit und Wetter (UT-M5)
+				Detection *= ObserverCondition;	// Tageszeit und Wetter (UT-M5), Waermebild (AU-M3)
 				const float Distance = static_cast<float>(FVector::Dist(ObserverLocation, Store.GetTransforms()[j].Location));
 				if (Distance <= Detection)
 				{

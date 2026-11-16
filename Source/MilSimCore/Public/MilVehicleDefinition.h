@@ -540,6 +540,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle", meta = (ClampMin = "0", Units = "Centimeters"))
 	float MastHeight = 0.f;
 
+	// AU-M3 (2026-11-16): Waermebildgeraet der Besatzung (Realdaten-Spalte thermal) - Sicht bei Nacht und Nebel
+	// (MilSim::Perception::ConditionFactor). Der Mast wirkt nur im Stand (eingefahren in Fahrt).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	bool bThermalSight = false;
+
 	bool HasCapability(const FGameplayTag& Capability) const { return Capabilities.HasTag(Capability); }
 
 	// Abmessungen (Laenge X, Breite Y, Hoehe Z) - Trefferkoerper, Darstellung, Formation

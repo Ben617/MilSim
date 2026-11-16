@@ -201,6 +201,18 @@ namespace MilSim::Perception
 		return 0.35f;	// Nacht ohne Hilfsmittel; Nachtsichtgeraete waeren ein eigenes Thema
 	}
 
+	float ConditionFactor(float HourOfDay, float Precipitation, float Fog, bool bThermal)
+	{
+		if (!bThermal)
+		{
+			return DaylightFactor(HourOfDay) * WeatherFactor(Precipitation, Fog);
+		}
+		const float Light = FMath::Max(DaylightFactor(HourOfDay), ThermalNightFactor);
+		const float Rain = 1.f - FMath::Clamp(Precipitation, 0.f, 1.f) * 0.35f * 0.5f;
+		const float Mist = 1.f - FMath::Clamp(Fog, 0.f, 1.f) * 0.75f / 3.f;
+		return Light * Rain * Mist;
+	}
+
 	float WeatherFactor(float Precipitation, float Fog)
 	{
 		// Regen/Schnee kosten bis zu einem Drittel, Nebel bis zu drei Vierteln der Sicht.
