@@ -57,6 +57,10 @@ public:
 	struct FDig { FVector2D Center = FVector2D::ZeroVector; float Yaw = 0.f; FVector2D Half = FVector2D::ZeroVector; };
 	void SetDigGroup(int32 Key, TConstArrayView<FDig> Rects);
 	void RemoveDig(int32 Key);
+	// Spieltest 2026-11-16 (Uebergang ins Gefecht dauerte ueber eine Minute): beim Setzen vieler Grabenstuecke jede
+	// betroffene Kachel nur einmal neu bauen - zwischen Begin und End werden die Kacheln gesammelt (verschachtelbar)
+	void BeginDigBatch() { ++DigBatchDepth; }
+	void EndDigBatch();
 	int32 NumDigs() const { return Digs.Num(); }
 	int32 NumDigTiles() const { return DigTiles.Num(); }
 	// Anteil ausgeschnitten (0..1) an einem Weltpunkt nach der Maske (Test)
@@ -101,6 +105,8 @@ private:
 	bool bStreamed = false;
 
 	TMap<int32, TArray<FDig>> Digs;
+	int32 DigBatchDepth = 0;
+	TSet<int32> PendingDigTiles;
 	struct FDigTile
 	{
 		TArray<uint8> Pixels;

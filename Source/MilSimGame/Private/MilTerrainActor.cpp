@@ -3,6 +3,7 @@
 #include "MilWorldDescription.h"
 #include "MilWorldPreview.h"
 #include "MilTerrainLook.h"
+#include "MilSimLog.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "AI/NavigationSystemBase.h"
@@ -617,8 +618,32 @@ void AMilTerrainActor::SetDigGroup(int32 Key, TConstArrayView<FDig> Rects)
 	}
 	for (const int32 T : Affected)
 	{
+		if (DigBatchDepth > 0)
+		{
+			PendingDigTiles.Add(T);
+		}
+		else
+		{
+			RebuildDigTile(T);
+		}
+	}
+}
+
+void AMilTerrainActor::EndDigBatch()
+{
+	DigBatchDepth = FMath::Max(0, DigBatchDepth - 1);
+	if (DigBatchDepth > 0)
+	{
+		return;
+	}
+	const double Start = FPlatformTime::Seconds();
+	const int32 Count = PendingDigTiles.Num();
+	for (const int32 T : PendingDigTiles)
+	{
 		RebuildDigTile(T);
 	}
+	PendingDigTiles.Reset();
+	UE_LOG(LogMilSim, Log, TEXT("Gelaende: %d Kacheln mit Gruben neu gebaut (%.0f ms)"), Count, (FPlatformTime::Seconds() - Start) * 1000.0);
 }
 
 void AMilTerrainActor::RemoveDig(int32 Key)
@@ -632,7 +657,14 @@ void AMilTerrainActor::RemoveDig(int32 Key)
 	TilesOfDigs(Old, Affected);
 	for (const int32 T : Affected)
 	{
-		RebuildDigTile(T);
+		if (DigBatchDepth > 0)
+		{
+			PendingDigTiles.Add(T);
+		}
+		else
+		{
+			RebuildDigTile(T);
+		}
 	}
 }
 

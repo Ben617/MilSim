@@ -326,6 +326,7 @@ public:
 	// Fahrtkosten einer Zelle fuer die grobe Wegsuche (W-M3/W-M4): 0 = unpassierbar. CellSize ist die Kantenlaenge
 	// des Kostenrasters (Strassen zaehlen zellenweise).
 	float CoarseCost(const FVector& World, float MaxSlopeDegrees, float CellSize) const;
+	float CoarseCostUncached(const FVector& World, float MaxSlopeDegrees, float CellSize) const;
 	// Bruecke oder Furt in dieser Zelle (W-M4). Gibt es eine, ist die Zelle trotz Wasser passierbar - aber nur
 	// **an dieser Stelle**. Der Weg muss sie deshalb als Wegpunkt mitnehmen (Spieltest-Befund S4-2).
 	const FMilWorldStructure* FindCrossingInCell(const FVector& World, float CellSize) const;
@@ -333,6 +334,22 @@ public:
 	static constexpr int32 CoarsePathMaxNodes = 20000;
 	// Grober Weg ueber das Kostenraster (ohne Navmesh, ohne Welt); liefert die Wegpunkte ohne den Startpunkt.
 	bool FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, float CellSize, TArray<FVector>& OutPoints) const;
+	// Spieltest 2026-11-16 (Gefechtsbeginn hing 3,5 s je Befehl): Gebaeude ab 2 m Hoehe (ohne Bruecken) in einem Raster
+	// von 30 m - die Pruefung der Abkuerzungen ging sonst fuer jeden Pruefpunkt alle Bauwerke der Karte durch
+	// (13.000 mit Hecken). Neu aufgebaut, sobald sich die Zahl der Bauwerke aendert.
+	static constexpr float TallStructureCellCm = 3000.f;
+	void EnsureTallStructureGrid() const;
+	mutable TMap<FIntPoint, TArray<int32>> TallStructureGrid;
+	mutable int32 TallStructureGridCount = -1;
+	// Grobweg: Kosten je Zelle zwischengespeichert (Spieltest 2026-11-16 - jede Zelle ging bei jeder Suche alle
+	// Bauwerke zweimal und alle Strassenabschnitte durch). Gueltig, solange Zahl der Bauwerke und Strassen gleich
+	// bleibt; Werkzeuge, die Gelaende, Untergrund oder Wasser aendern, leeren ihn.
+	mutable TMap<FIntVector4, float> CoarseCostCache;
+	mutable int32 CoarseCacheStructures = -1;
+	mutable int32 CoarseCacheRoads = -1;
+	mutable TArray<int32> CrossingIndices;	// Bruecken und Furten (wenige)
+	void EnsureCoarseCache() const;
+	void InvalidateCoarseCache() const { CoarseCostCache.Reset(); CoarseCacheStructures = -1; CoarseCacheRoads = -1; }
 	// Gibt es ueberhaupt einen Weg? (Pruefwerkzeug W-M4)
 	UFUNCTION(BlueprintCallable, Category = "World|Pruefung")
 	bool IsReachable(FVector2D From, FVector2D To, float MaxSlopeDegrees = 30.f) const;

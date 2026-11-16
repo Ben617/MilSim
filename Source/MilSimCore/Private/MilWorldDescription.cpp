@@ -281,12 +281,46 @@ bool UMilWorldDescription::Validate(TArray<FString>& OutProblems) const
 	return OutProblems.Num() == Before;
 }
 
+void UMilWorldDescription::EnsureCoarseCache() const
+{
+	if (CoarseCacheStructures == Structures.Num() && CoarseCacheRoads == Roads.Num())
+	{
+		return;
+	}
+	CoarseCostCache.Reset();
+	CrossingIndices.Reset();
+	CoarseCacheStructures = Structures.Num();
+	CoarseCacheRoads = Roads.Num();
+	for (int32 i = 0; i < Structures.Num(); ++i)
+	{
+		const UMilStructureDefinition* Definition = Structures[i].Definition.LoadSynchronous();
+		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+		{
+			CrossingIndices.Add(i);
+		}
+	}
+}
+
 float UMilWorldDescription::CoarseCost(const FVector& World, float MaxSlopeDegrees, float CellSize) const
 {
 	if (!HeightField.IsValid() || !Contains(World))
 	{
 		return 0.f;
 	}
+	EnsureCoarseCache();
+	const FIntVector4 Key(FMath::RoundToInt(World.X / 10.0), FMath::RoundToInt(World.Y / 10.0), FMath::RoundToInt(MaxSlopeDegrees * 10.f),
+		FMath::RoundToInt(CellSize));
+	if (const float* Cached = CoarseCostCache.Find(Key))
+	{
+		return *Cached;
+	}
+	const float Result = CoarseCostUncached(World, MaxSlopeDegrees, CellSize);
+	CoarseCostCache.Add(Key, Result);
+	return Result;
+}
+
+float UMilWorldDescription::CoarseCostUncached(const FVector& World, float MaxSlopeDegrees, float CellSize) const
+{
 	static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
 	static const FGameplayTag Forest = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
 	static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
@@ -360,14 +394,11 @@ const FMilWorldStructure* UMilWorldDescription::FindCrossingInCell(const FVector
 	// Zellbreiten. Damit galt eine Zelle als passierbar, obwohl die Bruecke 400 m entfernt lag - der Weg lief
 	// daneben durch den Fluss (Spieltest-Befund S4-2).
 	const float Half = FMath::Max(1.f, CellSize) * 0.5f;
-	for (const FMilWorldStructure& Entry : Structures)
+	EnsureCoarseCache();	// nur Bruecken und Furten durchgehen, nicht alle Bauwerke (Spieltest 2026-11-16)
+	for (const int32 Index : CrossingIndices)
 	{
-		if (FMath::Abs(Entry.Location.X - World.X) > Half || FMath::Abs(Entry.Location.Y - World.Y) > Half)
-		{
-			continue;
-		}
-		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
-		if (Definition && (Definition->BridgeLoadTons > 0.f || Definition->bFord))
+		const FMilWorldStructure& Entry = Structures[Index];
+		if (FMath::Abs(Entry.Location.X - World.X) <= Half && FMath::Abs(Entry.Location.Y - World.Y) <= Half)
 		{
 			return &Entry;
 		}
@@ -375,10 +406,30 @@ const FMilWorldStructure* UMilWorldDescription::FindCrossingInCell(const FVector
 	return nullptr;
 }
 
+void UMilWorldDescription::EnsureTallStructureGrid() const
+{
+	if (TallStructureGridCount == Structures.Num())
+	{
+		return;
+	}
+	TallStructureGrid.Reset();
+	TallStructureGridCount = Structures.Num();
+	for (int32 i = 0; i < Structures.Num(); ++i)
+	{
+		const UMilStructureDefinition* Definition = Structures[i].Definition.Get();
+		if (Definition && Definition->Height >= 200.f && Definition->BridgeLoadTons <= 0.f)
+		{
+			const FVector2D& L = Structures[i].Location;
+			TallStructureGrid.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / TallStructureCellCm), FMath::FloorToInt(L.Y / TallStructureCellCm))).Add(i);
+		}
+	}
+}
+
 bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, float CellSize,
 	TArray<FVector>& OutPoints) const
 {
 	OutPoints.Reset();
+	EnsureTallStructureGrid();
 	if (!HeightField.IsValid())
 	{
 		return false;
@@ -459,15 +510,24 @@ bool UMilWorldDescription::FindCoarsePath(const FVector& From, const FVector& To
 				return false;
 			}
 			// Kapitel OG (2026-11-13): auch nicht quer durch ein Gebaeude - in den dichten Orten schnitt die
-			// Abkuerzung sonst ganze Haeuserreihen (LongRoute: 661 m in Gebaeuden)
-			for (const FMilWorldStructure& Entry : Structures)
+			// Abkuerzung sonst ganze Haeuserreihen (LongRoute: 661 m in Gebaeuden). Nur die Rasterzellen um den
+			// Punkt (Gebaeude bis 30 m entfernt, wie vorher die Grenze von 3000 cm je Achse)
+			const FIntPoint Cell(FMath::FloorToInt(At.X / TallStructureCellCm), FMath::FloorToInt(At.Y / TallStructureCellCm));
+			for (int32 Dx = -1; Dx <= 1; ++Dx)
 			{
-				const UMilStructureDefinition* Definition = Entry.Definition.Get();
-				if (Definition && Definition->Height >= 200.f && Definition->BridgeLoadTons <= 0.f
-					&& FMath::Abs(Entry.Location.X - At.X) < 3000.f && FMath::Abs(Entry.Location.Y - At.Y) < 3000.f
-					&& MilSim::Structure::Contains(FVector(Entry.Location, 0.f), Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f))
+				for (int32 Dy = -1; Dy <= 1; ++Dy)
 				{
-					return false;
+					const TArray<int32>* List = TallStructureGrid.Find(Cell + FIntPoint(Dx, Dy));
+					for (int32 Index = 0; List && Index < List->Num(); ++Index)
+					{
+						const FMilWorldStructure& Entry = Structures[(*List)[Index]];
+						const UMilStructureDefinition* Definition = Entry.Definition.Get();
+						if (Definition && FMath::Abs(Entry.Location.X - At.X) < 3000.f && FMath::Abs(Entry.Location.Y - At.Y) < 3000.f
+							&& MilSim::Structure::Contains(FVector(Entry.Location, 0.f), Entry.Yaw, Definition->HalfExtent, FVector(At.X, At.Y, 0.f), 200.f))
+						{
+							return false;
+						}
+					}
 				}
 			}
 		}
@@ -567,6 +627,7 @@ TArray<FString> UMilWorldDescription::CheckWorld() const
 
 void UMilWorldDescription::InitGrid(float SizeMetersX, float SizeMetersY, float CellSizeMeters, float SurfaceCellSizeMeters, FGameplayTag BaseSurface)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	HeightField.CellSize = FMath::Max(100.f, CellSizeMeters * 100.f);
 	HeightField.CountX = FMath::Max(2, FMath::RoundToInt(SizeMetersX * 100.f / HeightField.CellSize) + 1);
 	HeightField.CountY = FMath::Max(2, FMath::RoundToInt(SizeMetersY * 100.f / HeightField.CellSize) + 1);
@@ -581,6 +642,7 @@ void UMilWorldDescription::InitGrid(float SizeMetersX, float SizeMetersY, float 
 
 void UMilWorldDescription::FillPlaceholderRelief(int32 Seed, float AmplitudeMeters, float WavelengthMeters)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!HeightField.IsValid())
 	{
 		return;
@@ -608,6 +670,7 @@ void UMilWorldDescription::FillPlaceholderRelief(int32 Seed, float AmplitudeMete
 
 void UMilWorldDescription::AddHill(FVector2D WorldCenter, float Radius, float Height)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!HeightField.IsValid() || Radius <= 0.f)
 	{
 		return;
@@ -639,6 +702,7 @@ void UMilWorldDescription::AddHill(FVector2D WorldCenter, float Radius, float He
 
 void UMilWorldDescription::PaintSurfaceRect(FGameplayTag Surface, FVector2D WorldCenter, FVector2D Extent)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!SurfaceMap.IsValid() || !Surface.IsValid())
 	{
 		return;
@@ -691,6 +755,7 @@ namespace
 
 void UMilWorldDescription::PaintSurfaceCircle(FGameplayTag Surface, FVector2D WorldCenter, float Radius)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!SurfaceMap.IsValid() || !Surface.IsValid() || Radius <= 0.f)
 	{
 		return;
@@ -722,6 +787,7 @@ void UMilWorldDescription::PaintSurfaceCircle(FGameplayTag Surface, FVector2D Wo
 
 void UMilWorldDescription::PaintSurfaceLine(FGameplayTag Surface, const TArray<FVector2D>& Points, float Width)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	for (int32 k = 0; k + 1 < Points.Num(); ++k)
 	{
 		const float Length = FVector2D::Distance(Points[k], Points[k + 1]);
@@ -808,6 +874,7 @@ void UMilWorldDescription::AddRoad(const TArray<FVector2D>& Points, int32 RoadCl
 
 int32 UMilWorldDescription::AddRiver(const TArray<FVector2D>& Points, float Width, float Depth)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (Points.Num() < 2 || !HeightField.IsValid() || Width <= 0.f)
 	{
 		return 0;
@@ -986,6 +1053,7 @@ int32 UMilWorldDescription::PlaceSettlement(UMilSettlementBlock* Block, FVector2
 
 void UMilWorldDescription::FlattenArea(FVector2D WorldCenter, float Radius, float Height)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!HeightField.IsValid() || Radius <= 0.f)
 	{
 		return;
@@ -1017,6 +1085,7 @@ void UMilWorldDescription::FlattenArea(FVector2D WorldCenter, float Radius, floa
 
 void UMilWorldDescription::SmoothArea(FVector2D WorldCenter, float Radius, int32 Iterations)
 {
+	InvalidateCoarseCache();	// Grobweg-Kosten neu (Spieltest 2026-11-16)
 	if (!HeightField.IsValid() || Radius <= 0.f)
 	{
 		return;

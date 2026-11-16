@@ -83,7 +83,18 @@ def make_spec(row, definition):
     return spec
 
 
+def up_to_date(filename, dest_path, dest_name):
+    """Spieltest 2026-11-16: Asset ist neuer als die Quelldatei -> nicht neu einlesen. Ein erneutes Einlesen machte die
+    abgeleiteten Daten (Nanite, Texturen) ungueltig, und der Editor baute beim naechsten Gefecht jedes Modell neu
+    (2-3 s je Modell, ueber eine Minute beim Uebergang ins Gefecht)."""
+    asset_file = "{}/Content{}/{}.uasset".format(PROJECT, dest_path[len("/Game"):], dest_name)
+    return os.path.exists(asset_file) and os.path.getmtime(asset_file) >= os.path.getmtime(filename)         and eal.does_asset_exist("{}/{}".format(dest_path, dest_name))
+
+
 def import_fbx(filename, dest_path, dest_name):
+    if up_to_date(filename, dest_path, dest_name):
+        return eal.load_asset("{}/{}".format(dest_path, dest_name))
+    log("neu eingelesen: {}".format(dest_name))
     options = unreal.FbxImportUI()
     options.set_editor_property("import_mesh", True)
     options.set_editor_property("import_materials", False)
@@ -129,6 +140,8 @@ def import_detail_map(model_id):
     filename = "{}/{}_Detail.png".format(SOURCE_DIR, model_id)
     if not os.path.exists(filename):
         return None
+    if up_to_date(filename, MODEL_PATH, "T_{}_Detail".format(short(model_id))):
+        return eal.load_asset("{}/T_{}_Detail".format(MODEL_PATH, short(model_id)))
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", filename)
     task.set_editor_property("destination_path", MODEL_PATH)

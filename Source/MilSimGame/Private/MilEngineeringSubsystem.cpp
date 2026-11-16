@@ -121,7 +121,7 @@ int32 UMilEngineeringSubsystem::RegisterStructure(const UMilStructureDefinition&
 			CoverSubsystem->AddPoints(WallPoints, true);
 		}
 	}
-	UE_LOG(LogMilSim, Log, TEXT("Bauwerk %s bei %s (%s, %d Plaetze)"), *Definition.DisplayName.ToString(), *Location.ToCompactString(),
+	UE_LOG(LogMilSim, Verbose, TEXT("Bauwerk %s bei %s (%s, %d Plaetze)"), *Definition.DisplayName.ToString(), *Location.ToCompactString(),
 		Faction.IsValid() ? *Faction.ToString() : TEXT("neutral"), Definition.Slots.Num());
 	return Index;
 }

@@ -1,5 +1,6 @@
 #include "MilWorldSubsystem.h"
 #include "MilSimSettings.h"
+#include "Misc/ScopeExit.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilMinimapSubsystem.h"
 #include "MilWorldGenerator.h"
@@ -121,6 +122,15 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	}
 	Clear();
 	Description = InDescription;
+	// Spieltest 2026-11-16 ("Uebergang ins Gefecht dauert ueber eine Minute"): Dauer je Abschnitt im Log
+	double PhaseStart = FPlatformTime::Seconds();
+	TArray<FString> Phases;
+	auto Phase = [&PhaseStart, &Phases](const TCHAR* Name)
+	{
+		const double Now = FPlatformTime::Seconds();
+		Phases.Add(FString::Printf(TEXT("%s %.0f ms"), Name, (Now - PhaseStart) * 1000.0));
+		PhaseStart = Now;
+	};
 
 	// Gelaende
 	FActorSpawnParameters Params;
@@ -134,6 +144,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	}
 	TerrainActor->BuildFrom(*InDescription, InDescription->bStreamTerrain);
 	Terrain = TerrainActor;
+	Phase(TEXT("Gelaende"));
 
 	// Bruecken (Kapitel BR, BR-M2): Die Fahrbahn liegt auf Uferhoehe - auf dem hoeheren der beiden Enden der
 	// Querachse -, nicht auf der Gelaendehoehe der Mitte (die ist die Flusssohle). Das Strassenband laeuft im
@@ -210,6 +221,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	{
 		TerrainActor->Vegetation->SetRoads(Roads);
 	}
+	Phase(TEXT("Strassen"));
 
 	// Bauwerke: auf dem Gelaende
 	for (const FMilWorldStructure& Entry : InDescription->Structures)
@@ -247,6 +259,8 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 		Actor->FinishSpawning(Where);
 		Structures.Add(Actor);
 	}
+
+	Phase(TEXT("Bauwerke"));
 
 	// Depots (W-M10): auf dem Gelaende. Aufgeschoben erzeugen wie die Bauwerke - AMilDepotActor meldet sich
 	// in BeginPlay bei der Logistik an und braucht Fraktion und Bestand dafuer VORHER.
@@ -298,6 +312,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 				InDescription->Fortifications.Num(), Placed, InDescription->Minefields.Num());
 		}
 	}
+	Phase(TEXT("Depots und Befestigungen"));
 	// Grosse Karte (W-M3): Navmesh nur um die Rufer. Das gilt seit dem Spieltest-Befund S3-4 auch fuer grosse
 	// Welten **ohne** Gelaende-Streaming: Es haengt an der Flaeche, nicht daran, wie das Gelaende geladen wird.
 	if (UsesNavInvokers())
@@ -329,7 +344,9 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	{
 		StreamingChanges += TerrainActor->UpdateStreaming(InterestPoints, InDescription->NearRadius, InDescription->FarRadius);
 	}
+	Phase(TEXT("Navmesh-Rufer"));
 	BuildWaterVolumes(*InDescription);
+	Phase(TEXT("Wasser"));
 	// Die Minimap richtet sich nach der Spielfeldgroesse - sie muss ihren Ausschnitt jetzt neu bestimmen
 	if (UMilMinimapSubsystem* Minimap = World->GetSubsystem<UMilMinimapSubsystem>())
 	{
@@ -338,6 +355,7 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %s gebaut (%.0f x %.0f m, %d Eckpunkte, %d Strassen, %d Bauwerke)"),
 		*InDescription->GetName(), InDescription->SizeMeters().X, InDescription->SizeMeters().Y,
 		TerrainActor->NumVertices, Roads.Num(), Structures.Num());
+	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Dauer %s"), *FString::Join(Phases, TEXT(", ")));
 	return true;
 }
 
@@ -682,6 +700,19 @@ int32 UMilWorldSubsystem::PlaceFortifications(TConstArrayView<FMilWorldFortifica
 		return bFromSetup ? Scenario->GetSetup().Sides[Side].Faction : DefaultFactions[Side];
 	};
 	int32 Placed = 0;
+	// Gelaendekacheln mit Gruben erst am Ende einmal neu bauen (vorher je Grabenstueck - rund 45 ms je Stueck)
+	AMilTerrainActor* DigTerrain = Terrain.Get();
+	if (DigTerrain)
+	{
+		DigTerrain->BeginDigBatch();
+	}
+	ON_SCOPE_EXIT
+	{
+		if (DigTerrain)
+		{
+			DigTerrain->EndDigBatch();
+		}
+	};
 	// Spieltest 2026-11-16: zwei Durchgaenge - erst die Linien (Graeben), dann die Einzelbauwerke, damit diese in einen
 	// Graben eingebaut werden koennen, der in der Liste erst nach ihnen steht
 	for (int32 Pass = 0; Pass < 2; ++Pass)

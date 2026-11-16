@@ -43,6 +43,36 @@ Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldat
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
+## Übergang ins Gefecht (Spieltest 2026-11-16)
+
+Der Benutzer meldete, dass der Wechsel vom Karteneditor ins Gefecht und „Gefecht beginnen“ zeitweise eine Minute
+und länger dauerten. Im Log seiner Sitzung stand `LoadMap` mit 120 s. Nach „Gefecht beginnen“ blieb das Spiel
+mehr als 40 s im selben Bild hängen.
+
+Nachgestellt im Lastfall `MilSimPerf.Transition`: erzeugte Welt 6,7 × 3,5 km, Stellungen „stark“, beide Seiten
+mit KI-Auftrag, Aufstellungsphase. Gemessen werden Aufbau, „Gefecht beginnen“ und die ersten 20 s Simulation.
+Die Dauer je Abschnitt steht im Log: „Weltbauer: Dauer …“ sowie „Auftrag … dauerte“ für jeden Befehl über 100 ms.
+
+| Ursache | vorher | nachher | Abhilfe |
+|---|---|---|---|
+| Grabenstücke bauen je Stück die Geländekachel neu | ~45 ms je Stück, ~35 s auf der Karte des Benutzers | 3 ms gesamt | `AMilTerrainActor::BeginDigBatch/EndDigBatch` in `PlaceFortifications`: jede Kachel einmal |
+| Grobweg je Einheit: Kosten je Zelle gehen alle Bauwerke (13.000 mit Hecken) und Straßen durch, Abkürzungsprüfung ebenso | 3,5 s je Angriffsbefehl über 6 km; erste 20 s Simulation 12,8 s | unter 100 ms je Befehl; 2,2 s | Kosten je Zelle zwischengespeichert (`CoarseCostCache`, geleert von den Gelände- und Untergrundwerkzeugen), Brücken und Furten als eigene Liste, Gebäude für die Abkürzungsprüfung in einem 30-m-Raster |
+| Fahrzeugmodelle nach erneuter Einfuhr neu aufgebaut (DDC) | 2–3 s je Modell beim ersten Gefecht | einmalig | `import_vehicle_models.py` liest nur geänderte FBX bzw. Detailkarten neu ein |
+| 13.000 Zeilen „Bauwerk … bei …“ im Log | – | Verbose | |
+
+**Offen:**
+- **Bauwerke 14–16 s:** `SpawnActorDeferred` allein 11,7 s, knapp 1 ms je Actor mit 14 Unterobjekten. Davon sind
+  rund 12.000 Hecken.
+  - Erfolglos versucht: die Komponenten erst bei Bedarf anmelden. Keine Wirkung, wieder entfernt – die Kosten
+    entstehen beim Anlegen der Objekte, nicht beim Anmelden.
+  - Lösung wäre ein leichter Weg für Hecken, als Instanzen ohne eigenen Actor. Hecken sperren aber die Sicht über
+    ihre Kollision, können durchbrochen werden und haben ein Schadensbild – das ist ein eigener Abschnitt.
+- **Straßen ~5 s, Gelände ~2,5 s, Erzeugen der Welt ~2,5 s.**
+- Die 44 s Gelände und Straßen aus dem Log des Benutzers ließen sich nicht nachstellen (hier 7–8 s). Zur selben
+  Zeit lief vermutlich die volle Testreihe eines zweiten Arbeitsstands auf demselben Rechner.
+
+Stand nach der Abhilfe: Aufbau 25 s, „Gefecht beginnen“ unter 0,1 s, erste 20 s Simulation 2,2 s.
+
 ## Grundlast untersucht (2026-11-15)
 
 Frage aus Kapitel KA: Warum ist die Grundlast seit Mitte Oktober in allen Lastfaellen um rund 1 ms gestiegen, auch

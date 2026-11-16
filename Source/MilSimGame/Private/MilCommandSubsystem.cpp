@@ -830,7 +830,17 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			}
 			continue;
 		}
+		const double OrderStart = FPlatformTime::Seconds();
 		ExecuteOrder(Pending.Id, Pending.Request, Units);
+		const double OrderMs = (FPlatformTime::Seconds() - OrderStart) * 1000.0;
+		if (OrderMs > 100.0)
+		{
+			// Spieltest 2026-11-16 (Gefechtsbeginn haengt): lange Befehle sichtbar machen
+			FVector OrderCentre = Pending.Request.TargetLocation;
+			UnitSubsystem->GetStore().ComputeCentroid(Units, OrderCentre);
+			UE_LOG(LogMilSimCommand, Warning, TEXT("Auftrag %s %s dauerte %.0f ms (%d Einheiten, %.0f m Weg)"), *Pending.Id.ToString(),
+				*Pending.Request.CommandType.ToString(), OrderMs, Units.Num(), FVector::Dist2D(OrderCentre, Pending.Request.TargetLocation) / 100.0);
+		}
 		UE_LOG(LogMilSimCommand, Log, TEXT("Auftrag %s %s: %d Einheiten, Ziel %s"),
 			*Pending.Id.ToString(), *Pending.Request.CommandType.ToString(), Units.Num(), *Pending.Request.TargetLocation.ToCompactString());
 	}
