@@ -259,6 +259,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 		UpdateFlankThreats(); // Flankenbedrohung (UT-M12)
 		UpdateLinkLoss(); // Verhalten ohne Verbindung (UT-M12)
 		UpdateCohesion(); // Zusammenhalt auf dem Marsch (UT-M12)
+		UpdateRecon(); // Aufklaerer: Meldungen, Ausweichen nach Entdeckung (AU-M4)
 	}
 	if (PendingCommands.IsEmpty())
 	{
@@ -1747,16 +1748,40 @@ void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilComma
 		return;
 	}
 	// Ein Spaehtrupp geht nicht in einem Zug zum Ziel, sondern in Spruengen und beobachtet dazwischen.
+	// AU-M4: Aufgesessen (Spaehwagen) weitere Spruenge im Fahrzeugtempo - beobachtet wird im Stand mit dem Mast.
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	float VehicleSpeed = 0.f;
+	for (const FMilUnitId Unit : Units)
+	{
+		if (CrewSubsystem && Vehicles && CrewSubsystem->IsMounted(Unit))
+		{
+			const FMilVehicleId Vehicle = Vehicles->FindVehicleOfUnit(Unit);
+			if (const UMilVehicleDefinition* Definition = Vehicle.IsValid() ? Vehicles->GetStore().FindDefinition(Vehicle) : nullptr)
+			{
+				VehicleSpeed = VehicleSpeed > 0.f ? FMath::Min(VehicleSpeed, Definition->Movement.CruiseSpeed) : Definition->Movement.CruiseSpeed;
+			}
+		}
+	}
+	const bool bMounted = VehicleSpeed > 0.f;
 	TArray<FVector2D> Legs;
-	MilSim::Missions::ReconLegs(FVector2D(Centre.X, Centre.Y),
-		FVector2D(Request.TargetLocation.X, Request.TargetLocation.Y), MilSim::Missions::ReconLegCm, Legs);
+	MilSim::Missions::ReconLegs(FVector2D(Centre.X, Centre.Y), FVector2D(Request.TargetLocation.X, Request.TargetLocation.Y),
+		bMounted ? MilSim::Missions::ReconLegMountedCm : MilSim::Missions::ReconLegCm, Legs);
 
 	float Speed = 0.f;
 	for (const FMilUnitId Unit : Units)
 	{
 		Speed = FMath::Max(Speed, Store.FindStats(Unit)->MoveSpeed);
 	}
+	Speed = bMounted ? VehicleSpeed : Speed;
 	Speed = FMath::Max(Speed * MilSim::March::SpeedFactor(EMilMarchType::Covered), 1.f);
+	// Ein neuer Aufklaerungsauftrag ersetzt einen laufenden derselben Soldaten
+	ReconRuns.RemoveAll([&Units](const FReconRun& Run) { return Run.Units.ContainsByPredicate([&Units](FMilUnitId U) { return Units.Contains(U); }); });
+	FReconRun& Run = ReconRuns.AddDefaulted_GetRef();
+	Run.Id = CommandId;
+	Run.Units = TArray<FMilUnitId>(Units.GetData(), Units.Num());
+	Run.Faction = Request.IssuerFaction;
+	Run.Start = FVector2D(Centre.X, Centre.Y);
+	Run.Legs = Legs;
 
 	TArray<FMilOrgId> TopOrgs;
 	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
@@ -1786,13 +1811,185 @@ void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilComma
 		if (JumpId.IsValid())
 		{
 			OrderSubsystem->LinkChild(CommandId, JumpId, false);
+			ReconRuns.Last().Jumps.Add(JumpId);
 		}
 		// Der naechste Sprung beginnt erst, wenn dieser geschafft und beobachtet ist
 		At += static_cast<float>(FVector2D::Distance(From, Leg)) / Speed + MilSim::Missions::ReconObserveSeconds;
 		From = Leg;
 	}
-	UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %d Spruenge bis %s, Beobachtungshalt %.0f s"),
-		*CommandId.ToString(), Legs.Num(), *Request.TargetLocation.ToCompactString(), MilSim::Missions::ReconObserveSeconds);
+	// Unentdeckt bleiben (AU-M4): Feuer halten, bis der Trupp entdeckt ist
+	ExecuteSetROE(Units, MilSimTags::ROE_HoldFire);
+	UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %d Spruenge bis %s (%s), Beobachtungshalt %.0f s, Feuer halten"),
+		*CommandId.ToString(), Legs.Num(), *Request.TargetLocation.ToCompactString(), bMounted ? TEXT("aufgesessen") : TEXT("zu Fuss"),
+		MilSim::Missions::ReconObserveSeconds);
+}
+
+void UMilCommandSubsystem::UpdateRecon()
+{
+	if (ReconRuns.IsEmpty())
+	{
+		return;
+	}
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	const UMilPerceptionSubsystem* Perception = GetWorld()->GetSubsystem<UMilPerceptionSubsystem>();
+	UMilReportSubsystem* Reports = GetWorld()->GetSubsystem<UMilReportSubsystem>();
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	const double Now = Perception ? Perception->GetTime() : 0.0;
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	// Gegnerische Fraktionen (fuer "entdeckt": sieht uns ein Gegner?)
+	TArray<FGameplayTag> Factions;
+	for (const FMilUnitIdentity& Identity : Store.GetIdentities())
+	{
+		Factions.AddUnique(Identity.Faction);
+	}
+	auto CancelJumps = [this](const FReconRun& Run)
+	{
+		PendingCommands.RemoveAll([&Run](const FPendingCommand& Pending) { return Run.Jumps.Contains(Pending.Id); });
+	};
+	for (int32 r = ReconRuns.Num() - 1; r >= 0; --r)
+	{
+		FReconRun& Run = ReconRuns[r];
+		TArray<FMilUnitId> Active;
+		bool bSuperseded = false;
+		for (const FMilUnitId Unit : Run.Units)
+		{
+			if (!Store.CanAct(Unit))
+			{
+				continue;
+			}
+			Active.Add(Unit);
+			const FMilUnitOrderState* Order = Store.FindOrderState(Unit);
+			bSuperseded |= Order && Order->CurrentCommand.IsValid() && Order->CurrentCommand != Run.Id && !Run.Jumps.Contains(Order->CurrentCommand);
+		}
+		FVector Centre;
+		if (Active.IsEmpty() || bSuperseded || !Store.ComputeCentroid(Active, Centre))
+		{
+			// Anderer Befehl (oder niemand mehr da): restliche Spruenge streichen, Einsatzregel wieder die des Verbandes
+			CancelJumps(Run);
+			for (const FMilUnitId Unit : Active)
+			{
+				ExecuteSetROE(MakeArrayView(&Unit, 1), Model.ResolveROE(Model.GetOrgOfUnit(Unit), MilSimTags::ROE_FireAtWill.GetTag()));
+			}
+			ReconRuns.RemoveAt(r);
+			continue;
+		}
+		TArray<FMilOrgId> TopOrgs;
+		Model.FindTopOrgsFullyCovered(Active, TopOrgs);
+		const FMilOrgNode* TopNode = TopOrgs.IsEmpty() ? nullptr : Model.FindOrg(TopOrgs[0]);
+		const FString Name = TopNode ? TopNode->Name : FString(TEXT("Spaehtrupp"));
+		// Sichtweite des Trupps (Soldaten bzw. Fahrzeugoptik) - so weit werden Kontakte dem Trupp zugerechnet
+		float Range = 0.f;
+		for (const FMilUnitId Unit : Active)
+		{
+			Range = FMath::Max(Range, Store.FindStats(Unit)->Perception.SightRange);
+			const FMilVehicleId Vehicle = Vehicles && CrewSubsystem->IsMounted(Unit) ? Vehicles->FindVehicleOfUnit(Unit) : FMilVehicleId();
+			if (const UMilVehicleDefinition* Definition = Vehicle.IsValid() ? Vehicles->GetStore().FindDefinition(Vehicle) : nullptr)
+			{
+				Range = FMath::Max(Range, Definition->Perception.SightRange);
+			}
+		}
+		// 1) Melden: neu gesichtete Gegner im Umkreis des Trupps, zusammengefasst
+		if (const FMilContactList* Contacts = Perception ? Perception->FindContacts(Run.Faction) : nullptr)
+		{
+			int32 NewUnits = 0, NewVehicles = 0;
+			FVector Sum = FVector::ZeroVector;
+			TArray<const FMilContact*> Sorted;
+			Contacts->GetSorted(Sorted);
+			for (const FMilContact* Contact : Sorted)
+			{
+				if (Contact->Unit.IsValid() && !Run.ReportedUnits.Contains(Contact->Unit) && Contact->IsSeen(Now, MilSim::Missions::ReconReportFreshSeconds)
+					&& FVector::Dist2D(Contact->Location, Centre) <= Range)
+				{
+					Run.ReportedUnits.Add(Contact->Unit);
+					Sum += Contact->Location;
+					++NewUnits;
+				}
+			}
+			Contacts->GetSortedVehicles(Sorted);
+			for (const FMilContact* Contact : Sorted)
+			{
+				if (Contact->Vehicle.IsValid() && !Run.ReportedVehicles.Contains(Contact->Vehicle) && Contact->IsSeen(Now, MilSim::Missions::ReconReportFreshSeconds)
+					&& FVector::Dist2D(Contact->Location, Centre) <= Range)
+				{
+					Run.ReportedVehicles.Add(Contact->Vehicle);
+					Sum += Contact->Location;
+					++NewVehicles;
+				}
+			}
+			if (NewUnits + NewVehicles > 0)
+			{
+				const FVector Where = Sum / static_cast<double>(NewUnits + NewVehicles);
+				const FString Text = FString::Printf(TEXT("%s meldet Feind: %d Soldaten, %d Fahrzeuge (%.0f m entfernt)"), *Name,
+					NewUnits, NewVehicles, FVector::Dist2D(Where, Centre) / 100.0);
+				if (Reports)
+				{
+					Reports->AddReport(Run.Faction, Text, Where, EMilReportKind::Contact);
+				}
+				++ReconContactReports;
+				UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %s"), *Run.Id.ToString(), *Text);
+			}
+		}
+		// 2) Entdeckt? Unter Feuer, als Ziel eines Gegners oder von einem Gegner gesehen (Soldat bzw. sein Fahrzeug)
+		bool bDetected = false;
+		for (const FMilUnitId Unit : Active)
+		{
+			bDetected |= Store.FindMorale(Unit)->Suppression > 0.2f;
+		}
+		const TConstArrayView<FMilUnitCombat> Combat = Store.GetCombat();
+		const TConstArrayView<FMilUnitIdentity> Identities = Store.GetIdentities();
+		for (int32 j = 0; j < Combat.Num() && !bDetected; ++j)
+		{
+			bDetected = Identities[j].Faction != Run.Faction && Combat[j].Target.IsValid() && Active.Contains(Combat[j].Target);
+		}
+		for (const FGameplayTag& Enemy : Factions)
+		{
+			const FMilContactList* EnemyContacts = Enemy != Run.Faction && Perception ? Perception->FindContacts(Enemy) : nullptr;
+			for (int32 k = 0; EnemyContacts && k < Active.Num() && !bDetected; ++k)
+			{
+				const FMilVehicleId Vehicle = Vehicles && CrewSubsystem->IsMounted(Active[k]) ? Vehicles->FindVehicleOfUnit(Active[k]) : FMilVehicleId();
+				const FMilContact* SeenVehicle = Vehicle.IsValid() ? EnemyContacts->FindVehicle(Vehicle) : nullptr;
+				bDetected = EnemyContacts->IsSeen(Active[k], Now, 3.0) || (SeenVehicle && SeenVehicle->IsSeen(Now, 3.0));
+			}
+		}
+		if (!bDetected)
+		{
+			continue;
+		}
+		// 3) Ausweichen: zurueck zum letzten Beobachtungshalt (bzw. zum Ausgangspunkt), zuegig, Feuer erwidern
+		const FVector2D Here(Centre.X, Centre.Y);
+		TArray<FVector2D> Halts = { Run.Start };
+		Halts.Append(Run.Legs);
+		int32 Nearest = 0;
+		for (int32 k = 1; k < Halts.Num(); ++k)
+		{
+			Nearest = FVector2D::Distance(Halts[k], Here) < FVector2D::Distance(Halts[Nearest], Here) ? k : Nearest;
+		}
+		FVector2D Back = Halts[FMath::Max(0, Nearest - 1)];
+		if (FVector2D::Distance(Back, Here) < 5000.0)
+		{
+			// Schon am Ausgangspunkt: 200 m weiter zurueck, weg vom Ziel
+			const FVector2D Away = (Here - (Run.Legs.IsEmpty() ? Here : Run.Legs.Last())).GetSafeNormal();
+			Back = Here + (Away.IsNearlyZero() ? FVector2D(-1.0, 0.0) : Away) * 20000.0;
+		}
+		CancelJumps(Run);
+		ExecuteSetROE(Active, MilSimTags::ROE_FireAtWill);
+		FMilCommandRequest Evade;
+		Evade.IssuerFaction = Run.Faction;
+		Evade.CommandType = MilSimTags::Command_Move;
+		Evade.Units = Active;
+		Evade.TargetLocation = FVector(Back.X, Back.Y, Centre.Z);
+		Evade.bImmediate = true;
+		Evade.Options.MarchType = EMilMarchType::Forced;
+		QueueDelayed(Evade, 0.f);
+		++ReconEvasions;
+		const FString Text = FString::Printf(TEXT("%s entdeckt - weicht %.0f m aus"), *Name, FVector2D::Distance(Back, Here) / 100.0);
+		if (Reports)
+		{
+			Reports->AddReport(Run.Faction, Text, Centre, EMilReportKind::PositionChange);
+		}
+		UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %s"), *Run.Id.ToString(), *Text);
+		ReconRuns.RemoveAt(r);
+	}
 }
 
 bool UMilCommandSubsystem::ExecuteSecure(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units)

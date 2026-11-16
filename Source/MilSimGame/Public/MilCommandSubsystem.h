@@ -86,6 +86,23 @@ private:
 	TSet<FMilUnitId> WithdrawRejoin;
 	// Aufklaeren (UT-M11): in Spruengen vorgehen, zwischen den Spruengen beobachten
 	void ExecuteRecon(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
+	// Kapitel AU (AU-M4): laufende Aufklaerungen - Feuer halten, gesichtete Gegner melden, nach Entdeckung zum
+	// letzten Beobachtungshalt ausweichen. Der Lauf endet mit einem anderen Befehl an den Trupp oder dem Ausweichen.
+	struct FReconRun
+	{
+		FMilCommandId Id;
+		TArray<FMilUnitId> Units;
+		FGameplayTag Faction;
+		FVector2D Start = FVector2D::ZeroVector;
+		TArray<FVector2D> Legs;
+		TArray<FMilCommandId> Jumps;
+		TSet<FMilUnitId> ReportedUnits;
+		TSet<FMilVehicleId> ReportedVehicles;
+	};
+	TArray<FReconRun> ReconRuns;
+	int32 ReconEvasions = 0;
+	int32 ReconContactReports = 0;
+	void UpdateRecon();
 	// Sichern (UT-M12, offener Rest aus UT-M11): Posten auf einem Ring um den Raum, jeder mit eigenem
 	// Teilauftrag. false = kein Ring moeglich (ein einzelner Posten), dann laeuft der Auftrag wie bisher.
 	bool ExecuteSecure(FMilCommandId CommandId, const FMilCommandRequest& Request, TConstArrayView<FMilUnitId> Units);
@@ -206,6 +223,10 @@ private:
 	static constexpr int32 FortifyCommandWeight = 50;
 public:
 	int32 GetNumPendingCommands() const { return PendingCommands.Num(); }
+	// AU-M4 (Tests, Anzeige): laufende Aufklaerungen, ausgewichene Trupps, Kontaktmeldungen der Aufklaerer
+	int32 GetNumReconRuns() const { return ReconRuns.Num(); }
+	int32 GetReconEvasions() const { return ReconEvasions; }
+	int32 GetReconContactReports() const { return ReconContactReports; }
 	// Nach dem Laden eines Spielstands (SL-M3): Befehlskennungen bis einschliesslich Highest sind vergeben, neue
 	// Befehle muessen darueber beginnen - sonst bekaeme ein neuer Befehl die Kennung eines geladenen Auftrags.
 	void ReserveCommandIds(uint32 Highest) { CommandIdAllocator.ReserveUpTo(Highest); }

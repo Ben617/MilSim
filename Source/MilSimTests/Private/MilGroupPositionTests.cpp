@@ -588,9 +588,38 @@ bool FMilReconJumpsTest::RunTest(const FString& Parameters)
 			return true;
 		}
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));
-		const FVector Start(-3000.f, 5000.f, 0.f);
-		const FVector Target = Start + FVector(40000.f, 0.f, 0.f);	// 400 m: mehrere Spruenge
-		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(FRotator::ZeroRotator, Start), 300.f);
+		// AU-M4 (2026-11-16): Ein entdeckter Spaehtrupp weicht aus. Auf der Testkarte stehen gegnerische Einheiten -
+		// gemessen werden hier nur die Spruenge, deshalb abseits und vom Gegner weg
+		FVector RedCentre(0.f);
+		int32 RedCount = 0;
+		for (const FMilUnitIdentity& Identity : Units->GetStore().GetIdentities())
+		{
+			if (Identity.Faction != Blue)
+			{
+				RedCentre += Units->GetStore().FindTransform(Identity.Id)->Location;
+				++RedCount;
+			}
+		}
+		// Die gegnerischen Soldaten der Karte fallen aus - sonst entdecken sie den Trupp, und er weicht aus
+		TArray<FMilUnitId> Foes;
+		for (const FMilUnitIdentity& Identity : Units->GetStore().GetIdentities())
+		{
+			if (Identity.Faction != Blue)
+			{
+				Foes.Add(Identity.Id);
+			}
+		}
+		for (const FMilUnitId Foe : Foes)
+		{
+			Units->ApplyDamage(Foe, 100000.f);
+		}
+		const FVector Base(-3000.f, 5000.f, 0.f);
+		const FVector Away = RedCount > 0 ? (Base - RedCentre / RedCount).GetSafeNormal2D() : FVector(1.f, 0.f, 0.f);
+		const FVector Start = Base + Away * 30000.f;
+		const FVector Target = Start + Away * 40000.f;	// 400 m: mehrere Spruenge
+		AddInfo(FString::Printf(TEXT("%d gegnerische Soldaten auf der Karte; Spaehtrupp von %s nach %s"), RedCount,
+			*Start.ToCompactString(), *Target.ToCompactString()));
+		const FMilOrgId Team = Orgs->SpawnFromTemplate(*Template, Blue, FTransform(Away.Rotation(), Start), 300.f);
 		Simulation->RunStepsImmediately(20);
 		TArray<FMilUnitId> TeamUnits;
 		Orgs->GetModel().CollectUnitsRecursive(Team, TeamUnits);
@@ -620,7 +649,7 @@ bool FMilReconJumpsTest::RunTest(const FString& Parameters)
 			}
 			FVector Centre;
 			Units->GetStore().ComputeCentroid(TeamUnits, Centre);
-			Progress.Add(static_cast<float>(Centre.X - Start.X));
+			Progress.Add(static_cast<float>(FVector::DotProduct(Centre - Start, Away)));
 		}
 		FString Line;
 		for (const float Value : Progress)

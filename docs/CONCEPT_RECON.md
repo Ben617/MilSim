@@ -1,4 +1,4 @@
-# Kapitel AU – Aufklärer (Entwurf, 2026-11-16, noch nicht freigegeben)
+# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M4 umgesetzt)
 
 Wunsch des Benutzers (Spieltest 2026-11-16): „mach einen Plan für Aufklärer“. Die Heeresaufklärung fehlt je Staat
 in der Einheitenauswahl (Bericht `Saved/Reports/ForceCatalog.md`: keine Gliederung mit Gattung `Recon` bei
@@ -46,3 +46,59 @@ Deutschland, USA und Russland). Es gibt nur die allgemeinen Vorlagen.
 4. **Reihenfolge:** AU-M1 sofort (nur Daten), der Rest nach Freigabe?
 
 Alle Gliederungsdaten werden wie bisher als **ungeprüft** gekennzeichnet; reale Werte nur mit Quelle (`Data/Real/SOURCES.md`).
+
+## 4. Entscheidungen des Benutzers (2026-11-16)
+
+- Zuerst **nur Deutschland**, Gliederungen **bis zum Bataillon**.
+- Feldnachrichtenkräfte und elektronische Aufklärung **bleiben draußen**.
+- Umsetzen: **AU-M1 bis AU-M4**; AU-M5 bis AU-M7 später.
+
+## 5. Umsetzung
+
+### AU-M1 Gliederungen (DEU)
+Spähtrupp, Spähzug, Aufklärungskompanie, Aufklärungsbataillon durch Ersetzung in `Data/Real/organizations.csv`
+(`DA_Org_DEU_TeamRecon`, `_AufklZg`, `_AufklKp`, `_AufklBtl`). Führer und Schützen national, Stab und Versorgung
+allgemein (Ersetzung wirkt eine Ebene tief – offen). Stärke und Gliederung **ungeprüft**.
+
+### AU-M2 Spähwagen Fennek
+- Realdaten `DA_Vehicle_DEU_Fennek` (Vorlage `DA_Vehicle_Recon`) mit Quellen (Bundeswehr, KNDS, Wikipedia):
+  - zulässiges Gesamtgewicht 11,8 t, 240 PS, 115 km/h, rund 1000 km Straße;
+  - Länge 5,58 m, Breite 2,55 m, Dach 1,79 m;
+  - Sensorkopf ausgefahren rund 3,3 m über Grund;
+  - Panzerung geschätzt (Spielwert);
+  - Waffe von der Vorlage (real GMW 40 mm oder MG3).
+- Modell per Blender: `build_vehicles3.py`, mit eingefahrenem Sensorkopf, neue Option `sensor_mast` in
+  `build_generic.light`. Die Form ist gattungstypisch und frei gestaltet, keine Herstellerzeichnung.
+- Der Spähtrupp fährt Fennek.
+
+### AU-M3 Sensoren
+- **Wärmebild wirkt:** Spalte `thermal` → `UMilVehicleDefinition::bThermalSight`.
+  `MilSim::Perception::ConditionFactor` gilt je Beobachter. Mit Wärmebild sieht er nachts mindestens 0,85 der
+  Tagessicht (ohne: 0,35). Nebel kostet ihn ein Drittel, Niederschlag die Hälfte des Verlusts. PLATZHALTER-Werte,
+  ein Gerät für alle. Das wirkt für alle 22 Fahrzeuge mit `thermal = 1`.
+- **Sensorhöhe aus den Daten:** neue Spalte `sensor_height_m` (Kopf über Grund) → `MastHeight`. Der Mast wirkt
+  **nur im Stand**, in Fahrt ist er eingefahren.
+- **Abweichung vom Plan:**
+  - Bodenradar hat der Fennek nicht – entfällt.
+  - „Erkennen vs. Identifizieren“ gehört zum Tarnungskonzept (Erkennbarkeit) und ist dorthin verschoben.
+
+### AU-M4 Taktik (Befehl „Aufklären“ erweitert)
+- **Aufgesessen:** Sprünge von 400 m im Fahrzeugtempo (verdeckter Marsch), Beobachtungshalt 20 s im Stand mit
+  Mast. Zu Fuß wie bisher 100 m.
+- **Unentdeckt bleiben:** Feuer halten ab Befehl.
+- **Melden:** neu gesichtete Gegner im Sichtbereich des Trupps, zusammengefasst als Meldung „meldet Feind:
+  n Soldaten, m Fahrzeuge“ mit Ort. Zähler `GetReconContactReports`.
+- **Ausweichen nach Entdeckung:** Der Trupp gilt als entdeckt, wenn ein Gegner ihn bzw. sein Fahrzeug sieht, ihn
+  als Ziel hat oder er unter Feuer liegt. Dann gilt:
+  - Die restlichen Sprünge werden gestrichen.
+  - Der Trupp darf das Feuer erwidern.
+  - Er weicht im Eilmarsch zum letzten Beobachtungshalt aus bzw. 200 m zurück.
+  - Es kommt die Meldung „entdeckt – weicht aus“.
+- Ein anderer Befehl beendet die Aufklärung. Die Einsatzregel des Verbands gilt dann wieder.
+- **Nicht umgesetzt:** abgesetzter Beobachtungsposten zu Fuß, weil der Fennek mit dem Mast im Fahrzeug beobachtet.
+- Tests:
+  - `MilSim.Game.Integration.ReconTactics`: aufgesessen, Feuer halten, Meldung, Ausweichen, danach Feuer frei,
+    Abstand wächst.
+  - `MilSim.Core.Recon.ThermalCondition`
+  - `MilSim.Game.Recon.FennekData`
+  - `ReconJumps` angepasst: Die Gegner der Testkarte fallen dort aus, sonst würde der Trupp entdeckt.

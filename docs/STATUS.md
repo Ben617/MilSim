@@ -5,7 +5,18 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
-**Neuester Stand (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**
+**Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
+(`docs/CONCEPT_RECON.md` §4/§5)
+- Deutsche Aufklärung vom Spähtrupp bis zum Aufklärungsbataillon; Spähwagen Fennek (Realdaten mit Quellen,
+  Blender-Modell).
+- Wärmebild wirkt (Spalte `thermal`), Sensorhöhe aus den Daten (`sensor_height_m`), Mast nur im Stand.
+- Befehl „Aufklären“: aufgesessen 400-m-Sprünge, Feuer halten, Feindmeldungen, Ausweichen nach Entdeckung.
+- PzH 2000 wieder als Trupp und Zug in der Auswahl.
+
+**Offen:** AU-M5 bis AU-M7 (Drohnen, KI, Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
+Sichttest Fennek und Aufklärung.
+
+**Stand davor (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**
 - **Kamera zu Gefechtsbeginn** mittig über den eigenen Verbänden, Blick zum gegnerischen Raum
   (`AMilPlayerController::PlaceCameraForScenario`, Test `CameraStart`).
 - **Karteneditor:** Bild schrumpft beim Zeichnen nicht mehr (feste Anzeigegröße `PreviewDisplayX/Y`),

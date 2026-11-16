@@ -78,4 +78,9 @@ namespace MilSim::Missions
 	constexpr float ReconLegCm = 10000.f;		// 100 m
 	// Beobachtungshalt zwischen zwei Sprüngen
 	constexpr float ReconObserveSeconds = 20.f;
+	// AU-M4 (2026-11-16): aufgesessene Aufklärer (Spähwagen) springen weiter - von Halt zu Halt, beobachtet wird mit
+	// dem Mast im Stand. 400 m: bei verdecktem Marsch im Fahrzeugtempo rund eine Minute je Sprung.
+	constexpr float ReconLegMountedCm = 40000.f;
+	// Wie lange ein gesehener Kontakt als frisch für die Meldung gilt
+	constexpr double ReconReportFreshSeconds = 4.0;
 }
