@@ -248,6 +248,11 @@ def light(kit, mid, p):
     kit.box("Stossfaenger", (hl + 0.05, 0, base + 0.05), (0.1, W - 0.6, 0.12), 0.008)
     if p.get("spare"):
         kit.cylinder("Ersatzrad", (rear - 0.13, 0, belt), wr * 0.8, 0.24, "X", 24, 0.01)
+    if p.get("sensor_mast") is not None:
+        # Spaehwagen (AU-M2, 2026-11-16): Sensormast eingefahren - Kopf (Kamera, Waermebild, Laser) flach auf dem Dach
+        mx = p["sensor_mast"]
+        kit.cylinder("Mastfuss", (mx, 0, roof + 0.05), 0.14, 0.10, "Z", 16, 0.004)
+        mk.sight_head(kit, "Sensorkopf", Vector((mx, 0, roof + 0.10)), (0.34, 0.46, 0.26))
     # Waffe auf dem Dach (Station 0, dreht): Ring + MG, Waffenstation oder Lenkflugkoerper-Werfer
     pivot = Vector((p.get("weapon_x", cab1 + 0.9), 0, roof))
     sockets = {"Exhaust": Vector((-hl + 0.3, -side - 0.02, base + 0.2)), "Turret": pivot}

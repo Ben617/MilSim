@@ -5,7 +5,7 @@ Ausfuehren (Blender 4.2 LTS):
 
 USA:         M10 Booker, M1151 HMMWV, M142 HIMARS, M1083 MTV, UH-60M Black Hawk
 Russland:    T-90M, GAZ Tigr-M, BM-21 Grad, KamAZ-5350, Mi-8AMTSh, 2S6M1 Tunguska
-Deutschland: Marder 1A5, TPz Fuchs 1A8, Eagle V, HX58, NH90 TTH, Flakpanzer Gepard 1A2
+Deutschland: Marder 1A5, TPz Fuchs 1A8, Eagle V, HX58, NH90 TTH, Flakpanzer Gepard 1A2, Spaehwagen Fennek (AU-M2)
 
 Familien und Bauteile aus build_vehicles.py (Kette, Hubschrauber) und build_generic.py (Lkw, leichtes Radfahrzeug) -
 hier nur die Formwerte je Fahrzeug. Masse aus Data/Art/Vehicles/models.csv (UNGEPRUEFT, aus dem Gedaechtnis). Zahl
@@ -87,6 +87,9 @@ STYLES = {
         seats=11, exhaust=(-1.0, 1.44, 1.9), roof_hatches=2),
     "DA_Vehicle_DEU_EagleV": dict(family="light", wheel_r=0.50, axles=(1.75, -1.55), roof=2.05, hood=1.5, belt=1.30,
                                   weapon="hmg", weapon_x=-0.5, seats=5, windows=2),
+    # AU-M2 (2026-11-16): Spaehwagen Fennek - flach, kurze schraege Front, Waffenstation, Sensorkopf hinten (eingefahren)
+    "DA_Vehicle_DEU_Fennek": dict(family="light", wheel_r=0.50, axles=(1.70, -1.60), roof=1.79, hood=1.05, belt=1.20,
+                                  weapon="rws", weapon_x=0.1, seats=4, windows=1, sensor_mast=-1.75),
     "DA_Vehicle_DEU_HX58": dict(family="truck", wheel_r=0.62, axles=(3.10, -1.50, -3.00), body="cargo", cab=2.2, cab_h=3.0,
                                 seats=14),
     "DA_Vehicle_DEU_Gepard1A2": dict(
