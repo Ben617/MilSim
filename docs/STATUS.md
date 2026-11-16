@@ -25,6 +25,11 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
   vollen Gliederung (`MilSim::VehicleList::BuildHierarchy`); Depot-Reiter mit Bestand, Doppelklick fährt hin.
   Tests `ServiceOfBranch`, `VehicleHierarchy`.
 
+- **Editor-Karte wie im Spiel ausgerichtet** (Norden = +X oben, Osten = +Y rechts; vorher an der Diagonale gespiegelt),
+  Größenfelder „Breite Ost-West“ (Y) und „Tiefe Nord-Süd“ (X).
+- **Formationsvorschau:** aufgesessene Soldaten ohne eigenen Platz, ihr Fahrzeug steht am Ziel.
+- **Deutsche Jäger auf Boxer** (Gruppe bis Bataillon) statt Eagle V.
+
 **Offen:** Sichttests (Editor, Auswahl, Kamera, Befestigungen, Kampfoberfläche); Ersetzung durch alle Ebenen
 (nationale Soldaten und Fahrzeuge in Stäben und Versorgung); Rückfrage „Jäger: Eagle-Kompanie“.
 

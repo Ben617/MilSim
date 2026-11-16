@@ -82,15 +82,16 @@ namespace MilSim::WorldPreview
 
 	FVector2D ImageToWorldView(const FView& View, int32 SizeX, int32 SizeY, const FVector2D& Pixel)
 	{
-		const double LocalX = (Pixel.X + 0.5) / FMath::Max(1, SizeX) * View.SizeCm.X;
-		const double LocalY = (1.0 - (Pixel.Y + 0.5) / FMath::Max(1, SizeY)) * View.SizeCm.Y;	// Bild: Norden oben
+		// Bild wie im Spiel: Norden (+X) oben, Osten (+Y) rechts (Spieltest 2026-11-16: vorher an der Diagonale gespiegelt)
+		const double LocalY = (Pixel.X + 0.5) / FMath::Max(1, SizeX) * View.SizeCm.Y;
+		const double LocalX = (1.0 - (Pixel.Y + 0.5) / FMath::Max(1, SizeY)) * View.SizeCm.X;
 		return View.MinCm + FVector2D(LocalX, LocalY);
 	}
 
 	FVector2D WorldToImageView(const FView& View, int32 SizeX, int32 SizeY, const FVector2D& WorldCm)
 	{
 		const FVector2D Local = WorldCm - View.MinCm;
-		return FVector2D(Local.X / FMath::Max(1.0, View.SizeCm.X) * SizeX - 0.5, (1.0 - Local.Y / FMath::Max(1.0, View.SizeCm.Y)) * SizeY - 0.5);
+		return FVector2D(Local.Y / FMath::Max(1.0, View.SizeCm.Y) * SizeX - 0.5, (1.0 - Local.X / FMath::Max(1.0, View.SizeCm.X)) * SizeY - 0.5);
 	}
 
 	FVector2D ImageToWorld(const UMilWorldDescription& World, int32 SizeX, int32 SizeY, const FVector2D& Pixel)
@@ -111,7 +112,7 @@ namespace MilSim::WorldPreview
 			return LongSide;
 		}
 		// Render begrenzt die Hoehe auf 4096 Pixel - sehr hohe Karten bekommen entsprechend weniger Breite
-		const double Width = SizeCm.X >= SizeCm.Y ? LongSide : LongSide * SizeCm.X / SizeCm.Y;
+		const double Width = SizeCm.Y >= SizeCm.X ? LongSide : LongSide * SizeCm.Y / SizeCm.X;	// Bildbreite = Ost-West (Y)
 		return FMath::Clamp(FMath::RoundToInt(Width), 64, 2048);
 	}
 
@@ -125,7 +126,7 @@ namespace MilSim::WorldPreview
 		}
 		const FVector2D SizeCm = World.HeightField.SizeCm();
 		const int32 SizeX = FMath::Clamp(InSizeX, 64, 2048);
-		OutSizeY = FMath::Clamp(FMath::RoundToInt(SizeX * SizeCm.Y / FMath::Max(1.0, SizeCm.X)), 64, 4096);
+		OutSizeY = FMath::Clamp(FMath::RoundToInt(SizeX * SizeCm.X / FMath::Max(1.0, SizeCm.Y)), 64, 4096);	// Bildhoehe = Nord-Sued (X)
 		RenderView(World, FullView(World), SizeX, OutSizeY, OutPixels);
 	}
 
@@ -172,8 +173,8 @@ namespace MilSim::WorldPreview
 		auto Plot = [&OutPixels, &View, SizeX, SizeY, &SizeCm](const FVector2D& WorldPoint, const FColor& Color, int32 Thickness)
 		{
 			const FVector2D Local = WorldPoint - View.MinCm;
-			const int32 Px = FMath::RoundToInt(Local.X / FMath::Max(1.0, SizeCm.X) * SizeX);
-			const int32 Py = FMath::RoundToInt((1.0 - Local.Y / FMath::Max(1.0, SizeCm.Y)) * SizeY);
+			const int32 Px = FMath::RoundToInt(Local.Y / FMath::Max(1.0, SizeCm.Y) * SizeX);
+			const int32 Py = FMath::RoundToInt((1.0 - Local.X / FMath::Max(1.0, SizeCm.X)) * SizeY);
 			for (int32 Dy = -Thickness; Dy <= Thickness; ++Dy)
 			{
 				for (int32 Dx = -Thickness; Dx <= Thickness; ++Dx)
@@ -191,7 +192,7 @@ namespace MilSim::WorldPreview
 			for (int32 k = 0; k + 1 < Road.Points.Num(); ++k)
 			{
 				const double Length = FVector2D::Distance(Road.Points[k], Road.Points[k + 1]);
-				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / FMath::Max(100.0, SizeCm.X / SizeX)));
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / FMath::Max(100.0, SizeCm.Y / SizeX)));
 				for (int32 Step = 0; Step <= Steps; ++Step)
 				{
 					Plot(FMath::Lerp(Road.Points[k], Road.Points[k + 1], static_cast<double>(Step) / Steps), FColor(206, 196, 176), 0);
@@ -216,7 +217,7 @@ namespace MilSim::WorldPreview
 		{
 			return Side == 0 ? FColor(90, 140, 255) : Side == 1 ? FColor(255, 90, 70) : FColor(200, 200, 200);
 		};
-		const double CmPerPixelFort = FMath::Max(1.0, SizeCm.X / SizeX);
+		const double CmPerPixelFort = FMath::Max(1.0, SizeCm.Y / SizeX);
 		auto Line = [&Plot, CmPerPixelFort](const FVector2D& A, const FVector2D& B, const FColor& Color, int32 Thickness)
 		{
 			const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(A, B) / CmPerPixelFort), 1, 8192);
@@ -306,7 +307,7 @@ namespace MilSim::WorldPreview
 			};
 			const FVector2D Corners[4] = { Corner(-Zone.Extent.X, -Zone.Extent.Y), Corner(Zone.Extent.X, -Zone.Extent.Y),
 				Corner(Zone.Extent.X, Zone.Extent.Y), Corner(-Zone.Extent.X, Zone.Extent.Y) };
-			const double CmPerPixel = FMath::Max(1.0, SizeCm.X / SizeX);
+			const double CmPerPixel = FMath::Max(1.0, SizeCm.Y / SizeX);
 			for (int32 Side = 0; Side < 4; ++Side)
 			{
 				const int32 Steps = FMath::Clamp(FMath::CeilToInt(FVector2D::Distance(Corners[Side], Corners[(Side + 1) % 4]) / CmPerPixel), 8, 8192);

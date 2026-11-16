@@ -32,16 +32,20 @@ bool FMilMapEditorAspectTest::RunTest(const FString& Parameters)
 		MilSim::WorldPreview::Render(*World, SizeX, Pixels, SizeY);
 		const FString Name = FString::Printf(TEXT("%.0f x %.0f m"), Case.X, Case.Y);
 		TestTrue(*(Name + TEXT(": laengere Seite 1024")), FMath::Abs(FMath::Max(SizeX, SizeY) - 1024) <= 2);
-		TestEqual(*(Name + TEXT(": Seitenverhaeltnis wie die Karte")), static_cast<double>(SizeX) / SizeY, static_cast<double>(Case.X) / Case.Y, 0.01);
+		// Bildbreite = Ost-West (Welt-Y), Bildhoehe = Nord-Sued (Welt-X), wie die Karte im Spiel
+		TestEqual(*(Name + TEXT(": Seitenverhaeltnis wie die Karte")), static_cast<double>(SizeX) / SizeY, static_cast<double>(Case.Y) / Case.X, 0.01);
 		for (const FVector2D Pixel : { FVector2D(0, 0), FVector2D(SizeX - 1, SizeY - 1), FVector2D(SizeX * 0.3, SizeY * 0.7) })
 		{
 			const FVector2D Back = MilSim::WorldPreview::WorldToImage(*World, SizeX, SizeY, MilSim::WorldPreview::ImageToWorld(*World, SizeX, SizeY, Pixel));
 			TestTrue(*FString::Printf(TEXT("%s: Bild -> Welt -> Bild (%s)"), *Name, *Pixel.ToString()), Back.Equals(Pixel, 0.01));
 		}
-		// Norden oben: obere Bildkante = groesstes Y der Welt
+		// Norden oben: obere Bildkante = groesstes X der Welt; Osten rechts: rechte Bildkante = groesstes Y
+		// (Spieltest 2026-11-16: vorher an der Diagonale gespiegelt)
 		const FVector2D Top = MilSim::WorldPreview::ImageToWorld(*World, SizeX, SizeY, FVector2D(0, 0));
 		const FVector2D Bottom = MilSim::WorldPreview::ImageToWorld(*World, SizeX, SizeY, FVector2D(0, SizeY - 1));
-		TestTrue(*(Name + TEXT(": Norden oben")), Top.Y > Bottom.Y);
+		const FVector2D Right = MilSim::WorldPreview::ImageToWorld(*World, SizeX, SizeY, FVector2D(SizeX - 1, 0));
+		TestTrue(*(Name + TEXT(": Norden (+X) oben")), Top.X > Bottom.X);
+		TestTrue(*(Name + TEXT(": Osten (+Y) rechts")), Right.Y > Top.Y);
 	}
 	return true;
 }

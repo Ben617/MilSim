@@ -331,10 +331,10 @@ TSharedRef<SWidget> SMilMainMenu::BuildGeneratorControls()
 				Button(TEXT("Wuerfeln"), [this]() { Setup.World.Seed = FMath::Rand() % 99999999 + 1; }, 110.f)
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Breite (m)"), 1000.f, 8000.f,
-			[this]() { return Setup.World.SizeMetersX; }, [this](float V) { Setup.World.SizeMetersX = V; }, 0)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Tiefe (m)"), 1000.f, 8000.f,
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Breite Ost-West (m)"), 1000.f, 8000.f,
 			[this]() { return Setup.World.SizeMetersY; }, [this](float V) { Setup.World.SizeMetersY = V; }, 0)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Tiefe Nord-Sued (m)"), 1000.f, 8000.f,
+			[this]() { return Setup.World.SizeMetersX; }, [this](float V) { Setup.World.SizeMetersX = V; }, 0)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Orte je Quadratkilometer"), 0.f, 2.f,
 			[this]() { return Setup.World.SettlementsPerSqKm; }, [this](float V) { Setup.World.SettlementsPerSqKm = V; }, 2)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[Row(TEXT("Waldanteil"), 0.f, 0.6f,
@@ -405,7 +405,7 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 	// Beim Verschieben grob (384 Pixel), damit es fluessig folgt; beim Loslassen wieder fein.
 	const int32 SizeX = MilSim::WorldPreview::SizeXForLongSide(*World, bQuick ? 384 : 1024);
 	const FVector2D FullCm = World->HeightField.SizeCm();
-	const int32 SizeY = FMath::Clamp(FMath::RoundToInt(SizeX * FullCm.Y / FMath::Max(1.0, FullCm.X)), 64, 4096);
+	const int32 SizeY = FMath::Clamp(FMath::RoundToInt(SizeX * FullCm.X / FMath::Max(1.0, FullCm.Y)), 64, 4096);	// Hoehe = Nord-Sued (X)
 	MilSim::WorldPreview::RenderView(*World, EditorView(*World), SizeX, SizeY, Pixels);
 	if (Pixels.IsEmpty())
 	{
@@ -430,7 +430,7 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 				}
 			}
 		};
-		const double CmPerPixel = FMath::Max(1.0, View.SizeCm.X / SizeX);
+		const double CmPerPixel = FMath::Max(1.0, View.SizeCm.Y / SizeX);
 		for (int32 p = 0; p < ToolPoints.Num(); ++p)
 		{
 			Dot(ToolPoints[p], 2);
@@ -447,7 +447,7 @@ void SMilMainMenu::RefreshEditorPreview(bool bQuick)
 	PreviewSizeX = SizeX;
 	PreviewSizeY = SizeY;
 	PreviewDisplayX = MilSim::WorldPreview::SizeXForLongSide(*World, 1024);
-	PreviewDisplayY = FMath::Clamp(FMath::RoundToInt(PreviewDisplayX * FullCm.Y / FMath::Max(1.0, FullCm.X)), 64, 4096);
+	PreviewDisplayY = FMath::Clamp(FMath::RoundToInt(PreviewDisplayX * FullCm.X / FMath::Max(1.0, FullCm.Y)), 64, 4096);
 	// Vorhandene Textur weiterverwenden, solange die Groesse passt: beim Malen im Ziehen wird die Vorschau
 	// viele Male je Sekunde neu gezeichnet - jedes Mal eine neue Textur anzulegen kostet spuerbar Zeit.
 	UTexture2D* Texture = PreviewBrush.IsValid() ? Cast<UTexture2D>(PreviewBrush->GetResourceObject()) : nullptr;
@@ -504,7 +504,7 @@ bool SMilMainMenu::FinishFortLine()
 	}
 	// Spieltest 2026-11-15 (falsche Uebergaenge): Mauszittern glaetten (Toleranz 1,5 Bildpunkte, mindestens 2 m),
 	// Strecken kuerzer als zwei Abschnitte und spitze Rueckwaertsknicke entfernen - jede Ecke wird ein Eckstueck
-	const double CmPerPixel = PreviewDisplayX > 0 ? EditorView(*World).SizeCm.X / PreviewDisplayX : 100.0;
+	const double CmPerPixel = PreviewDisplayX > 0 ? EditorView(*World).SizeCm.Y / PreviewDisplayX : 100.0;
 	MilSim::Line::Simplify(ToolPoints, FMath::Max(200.0, 1.5 * CmPerPixel), FMath::Max(800.0, 2.0 * Definition->GetLineSegmentLength()));
 	World->AddFortification(Definition, ToolPoints, 0.f, FortSide, bFortFlip);
 	EditorInfo = FString::Printf(TEXT("%s: Linie %.0f m (%s)%s"), *Definition->DisplayName.ToString(), Length / 100.0,
@@ -797,8 +797,8 @@ FReply SMilMainMenu::OnEditorImageMove(const FGeometry& Geometry, const FPointer
 		{
 			const MilSim::WorldPreview::FView View = EditorView(*PanWorld);
 			const FVector2D Delta = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition()) - PanStartLocal;
-			// Karte folgt der Maus: nach rechts ziehen schiebt den Ausschnitt nach Westen, nach unten nach Norden
-			FVector2D Center = PanStartCenter + FVector2D(-Delta.X / Size.X * View.SizeCm.X, Delta.Y / Size.Y * View.SizeCm.Y);
+			// Karte folgt der Maus: nach rechts ziehen schiebt den Ausschnitt nach Westen (-Y), nach unten nach Norden (+X)
+			FVector2D Center = PanStartCenter + FVector2D(Delta.Y / Size.Y * View.SizeCm.X, -Delta.X / Size.X * View.SizeCm.Y);
 			const MilSim::WorldPreview::FView Clamped = MilSim::WorldPreview::MakeView(*PanWorld, Center, ViewZoom);
 			ViewCenter = Clamped.MinCm + Clamped.SizeCm * 0.5;
 			RefreshEditorPreview(true);
@@ -1032,8 +1032,9 @@ TSharedRef<SWidget> SMilMainMenu::BuildEditor()
 					return FText::FromString(TEXT("Noch keine Welt - links \"Welt erzeugen\""));
 				}
 				const FVector2D Size = World->SizeMeters();
-				const double MetersPerPixel = EditorView(*World).SizeCm.X / 100.0 / FMath::Max(1, PreviewDisplayX);
-				FString Text = FString::Printf(TEXT("Karte %.1f x %.1f km  |  1 Bildpunkt = %.1f m  |  Norden oben"), Size.X / 1000.0, Size.Y / 1000.0, MetersPerPixel);
+				const double MetersPerPixel = EditorView(*World).SizeCm.Y / 100.0 / FMath::Max(1, PreviewDisplayX);
+				FString Text = FString::Printf(TEXT("Karte %.1f km Ost-West x %.1f km Nord-Sued  |  1 Bildpunkt = %.1f m  |  Norden oben"),
+					Size.Y / 1000.0, Size.X / 1000.0, MetersPerPixel);
 				if (ViewZoom > 1.0)
 				{
 					Text += FString::Printf(TEXT("  |  Zoom %.1fx"), ViewZoom);

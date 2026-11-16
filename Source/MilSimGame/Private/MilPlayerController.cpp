@@ -3338,12 +3338,34 @@ bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FV
 		Facing = ToTarget.SizeSquared() > 1.f ? ToTarget.Rotation().Yaw : bHasUnits ? Store.FindTransform(Selected[0])->Yaw : 0.f;
 	}
 	OutYaw = Facing;
+	// Spieltest 2026-11-16: Aufgesessene Soldaten fahren mit - sie bekommen keinen eigenen Platz am Ziel, ihr Fahrzeug
+	// erscheint dafuer in der Vorschau (auch wenn nur die Soldaten gewaehlt sind)
+	const UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>();
+	const UMilVehicleSubsystem* VehicleSys = World->GetSubsystem<UMilVehicleSubsystem>();
+	auto IsMounted = [Crew](FMilUnitId Unit) { return Crew && Crew->IsMounted(Unit); };
+	TArray<FMilVehicleId> PreviewVehicles(SelectionComponent->GetSelectedVehicles());
+	bool bAnyDismounted = false;
+	for (const FMilUnitId Unit : Selected)
+	{
+		if (!IsMounted(Unit))
+		{
+			bAnyDismounted = true;
+		}
+		else if (VehicleSys)
+		{
+			const FMilVehicleId Vehicle = VehicleSys->FindVehicleOfUnit(Unit);
+			if (Vehicle.IsValid())
+			{
+				PreviewVehicles.AddUnique(Vehicle);
+			}
+		}
+	}
 	// Fahrzeuge (Vorschau): nebeneinander quer zur Front wie beim Fahrbefehl; folgen sie einer abgesessenen Gruppe,
 	// halten sie 20 m dahinter
-	if (const UMilVehicleSubsystem* VehicleSys = World->GetSubsystem<UMilVehicleSubsystem>())
+	if (VehicleSys)
 	{
 		TArray<FVector2D> Sizes;
-		for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+		for (const FMilVehicleId Vehicle : PreviewVehicles)
 		{
 			const int32 Index = VehicleSys->GetStore().IndexOf(Vehicle);
 			if (Index != INDEX_NONE && !VehicleSys->GetStore().GetStates()[Index].bDestroyed)
@@ -3359,14 +3381,14 @@ bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FV
 		}
 		const FVector Forward = FRotator(0.f, Facing, 0.f).Vector();
 		const FVector Right(-Forward.Y, Forward.X, 0.f);
-		const float Back = Selected.IsEmpty() ? 0.f : 2000.f;
+		const float Back = bAnyDismounted ? 2000.f : 0.f;
 		for (int32 k = 0; k < Sizes.Num(); ++k)
 		{
 			OutVehicles.Add(Location + Right * ((k - (Sizes.Num() - 1) * 0.5f) * Spacing) - Forward * Back);
 			OutVehicleSizes.Add(Sizes[k]);
 		}
 	}
-	if (!bHasUnits)
+	if (!bHasUnits || !bAnyDismounted)
 	{
 		return !OutVehicles.IsEmpty();
 	}
@@ -3374,7 +3396,7 @@ bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FV
 	TArray<FMilOrgId> Covered;
 	Orgs->GetModel().FindTopOrgsFullyCovered(Selected, Covered);
 	const auto ParamsLookup = [Formations](FMilOrgId Org) { return Formations->GetParamsForOrg(Org); };
-	const auto IsAvailable = [&Store](FMilUnitId Unit) { return Store.CanAct(Unit); };
+	const auto IsAvailable = [&Store, &IsMounted](FMilUnitId Unit) { return Store.CanAct(Unit) && !IsMounted(Unit); };
 
 	TSet<FMilUnitId> Shown;
 	for (const FMilOrgId Org : Covered)
@@ -3393,7 +3415,7 @@ bool AMilPlayerController::GetFormationPreview(TArray<FVector>& OutPositions, FV
 	TArray<FMilUnitId> Loose;
 	for (const FMilUnitId Unit : Selected)
 	{
-		if (!Shown.Contains(Unit) && Store.CanAct(Unit))
+		if (!Shown.Contains(Unit) && Store.CanAct(Unit) && !IsMounted(Unit))
 		{
 			Loose.Add(Unit);
 		}

@@ -1168,7 +1168,8 @@ bool FMilWorldEditorTest::RunTest(const FString& Parameters)
 	int32 SizeY = 0;
 	MilSim::WorldPreview::Render(*World, 300, Pixels, SizeY);
 	AddInfo(FString::Printf(TEXT("Vorschau: 300 x %d Bildpunkte"), SizeY));
-	TestEqual(TEXT("Bildgroesse folgt der Karte"), SizeY, 200);
+	TestEqual(TEXT("Bildgroesse folgt der Karte (Hoehe = Nord-Sued)"), SizeY,
+		static_cast<int32>(FMath::Clamp(FMath::RoundToInt(300.0 * World->HeightField.SizeCm().X / World->HeightField.SizeCm().Y), 64, 4096)));
 	TestEqual(TEXT("alle Bildpunkte gezeichnet"), Pixels.Num(), 300 * SizeY);
 	bool bAnyColor = false;
 	for (const FColor& Color : Pixels)
@@ -1179,7 +1180,7 @@ bool FMilWorldEditorTest::RunTest(const FString& Parameters)
 	// oben links im Bild = Nordwesten der Karte
 	const FVector2D NorthWest = MilSim::WorldPreview::ImageToWorld(*World, 300, SizeY, FVector2D(0.f, 0.f));
 	const FVector2D SouthEast = MilSim::WorldPreview::ImageToWorld(*World, 300, SizeY, FVector2D(299.f, SizeY - 1.f));
-	TestTrue(TEXT("oben links ist Nordwesten"), NorthWest.X < SouthEast.X && NorthWest.Y > SouthEast.Y);
+	TestTrue(TEXT("oben links ist Nordwesten (Norden +X, Westen -Y)"), NorthWest.X > SouthEast.X && NorthWest.Y < SouthEast.Y);
 	TestTrue(TEXT("die Ecken liegen in der Karte"), World->Contains(FVector(NorthWest.X, NorthWest.Y, 0.f))
 		&& World->Contains(FVector(SouthEast.X, SouthEast.Y, 0.f)));
 
