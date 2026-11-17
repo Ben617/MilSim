@@ -164,6 +164,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
 	bool bTunnel = false;
 
+	// Spieltest 2026-11-16: Gelaendeobjekt der Karte als Instanz statt als eigener Actor (Hecken - tausende je Karte).
+	// Nur wirksam ohne Plaetze, Grube und Navmesh-Wirkung und mit Modell (AMilInstancedStructures::CanInstance).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks")
+	bool bWorldInstance = false;
+
 	// FW-M6: Sohle des Tunnels unter dem Gelaende (Darstellung der Durchgehenden in der Schnittansicht)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fieldworks", meta = (ClampMin = "0", Units = "Centimeters"))
 	float TunnelDepth = 0.f;

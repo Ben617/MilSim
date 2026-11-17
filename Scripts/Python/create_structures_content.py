@@ -138,6 +138,8 @@ def protection(values):
 # (Asset, Tag, Name, halbe Ausdehnung m, Hoehe m, ObstacleNav, Sichtsperre, Wand (bSolid), Schutz, Tarnung, Fahrzeugfaktor, Traglast t,
 #  Farbe, Deckungsplaetze je Seite, Lebenspunkte)
 N = unreal.MilObstacleNav
+# Gelaendeobjekte, die die Karte als Instanzen baut (AMilInstancedStructures)
+WORLD_INSTANCE = {"DA_Terrain_Hedge"}
 TERRAIN = [
     ("DA_Terrain_WallLow", "MilSim.Structure.WallLow", "Mauer (niedrig)", (0.25, 5.0), 1.0, N.VEHICLE_BLOCKED, False, False, (0.4, 0.4, 0.8, 1.0), 0.8, 1.0, 0.0, None, 3, 800.0),
     ("DA_Terrain_WallHigh", "MilSim.Structure.WallHigh", "Mauer (hoch)", (0.25, 5.0), 3.0, N.NONE, True, True, (1.0, 1.0, 1.0, 1.0), 1.0, 1.0, 0.0, None, 0, 1200.0),
@@ -178,6 +180,8 @@ def create_terrain():
         asset.set_editor_property("max_health", health)
         asset.set_editor_property("build_work", 0.0)
         asset.set_editor_property("usable_fraction", 0.0)
+        # Spieltest 2026-11-16: Hecken als Instanzen statt als eigene Actors (tausende je erzeugter Karte)
+        asset.set_editor_property("world_instance", name in WORLD_INSTANCE)
         save(asset)
         log("Gelaende {}".format(display))
     for name, tons in WEIGHTS.items():

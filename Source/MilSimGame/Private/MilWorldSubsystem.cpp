@@ -1,6 +1,7 @@
 #include "MilWorldSubsystem.h"
 #include "MilSimSettings.h"
 #include "Misc/ScopeExit.h"
+#include "MilInstancedStructures.h"
 #include "MilVehicleMovementSubsystem.h"
 #include "MilMinimapSubsystem.h"
 #include "MilWorldGenerator.h"
@@ -72,6 +73,11 @@ void UMilWorldSubsystem::Clear()
 			Structure->Destroy();
 		}
 	}
+	if (AMilInstancedStructures* Instanced = InstancedStructures.Get())
+	{
+		Instanced->Destroy();
+	}
+	InstancedStructures.Reset();
 	for (const TWeakObjectPtr<AMilDepotActor>& Depot : Depots)
 	{
 		if (Depot.IsValid())
@@ -223,7 +229,9 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	}
 	Phase(TEXT("Strassen"));
 
-	// Bauwerke: auf dem Gelaende
+	// Bauwerke: auf dem Gelaende. Gelaendeobjekte mit Daten-Schalter (Hecken) als Instanzen in einem Actor.
+	AMilInstancedStructures* Instanced = World->SpawnActor<AMilInstancedStructures>(AMilInstancedStructures::StaticClass(), FTransform::Identity, Params);
+	InstancedStructures = Instanced;
 	for (const FMilWorldStructure& Entry : InDescription->Structures)
 	{
 		const UMilStructureDefinition* Definition = Entry.Definition.LoadSynchronous();
@@ -244,6 +252,10 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 			const FVector2D Axis(FMath::Cos(FMath::DegreesToRadians(Entry.Yaw)), FMath::Sin(FMath::DegreesToRadians(Entry.Yaw)));
 			Ground.Z = FMath::Max(GetHeightAt(FVector(Entry.Location - Axis * Definition->HalfExtent.X, 0.f)),
 				GetHeightAt(FVector(Entry.Location + Axis * Definition->HalfExtent.X, 0.f)));
+		}
+		if (Instanced && Definition->bWorldInstance && Instanced->Add(*Definition, Ground, Entry.Yaw))
+		{
+			continue;
 		}
 		const FTransform Where(FRotator(0.f, Entry.Yaw, 0.f), Ground + FVector(0.f, 0.f, Height * 0.5f));
 		// Aufgeschoben erzeugen und die Definition **vor** FinishSpawning setzen: AMilStructureActor meldet
@@ -354,7 +366,8 @@ bool UMilWorldSubsystem::Build(const UMilWorldDescription* InDescription, FStrin
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: %s gebaut (%.0f x %.0f m, %d Eckpunkte, %d Strassen, %d Bauwerke)"),
 		*InDescription->GetName(), InDescription->SizeMeters().X, InDescription->SizeMeters().Y,
-		TerrainActor->NumVertices, Roads.Num(), Structures.Num());
+		TerrainActor->NumVertices, Roads.Num(), NumBuiltStructures());
+	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: davon %d Gelaendeobjekte als Instanzen"), NumInstancedStructures());
 	UE_LOG(LogMilSim, Log, TEXT("Weltbauer: Dauer %s"), *FString::Join(Phases, TEXT(", ")));
 	return true;
 }
@@ -640,6 +653,16 @@ float UMilWorldSubsystem::CoarseCost(const FVector& Location, float MaxSlopeDegr
 {
 	// Kosten und Wege rechnet die Weltbeschreibung (W-M4: dieselbe Quelle wie das Pruefwerkzeug im Editor)
 	return HasRelief() ? Description->CoarseCost(Location, MaxSlopeDegrees, CoarseCellSize) : 0.f;
+}
+
+int32 UMilWorldSubsystem::NumBuiltStructures() const
+{
+	return Structures.Num() + NumInstancedStructures();
+}
+
+int32 UMilWorldSubsystem::NumInstancedStructures() const
+{
+	return InstancedStructures.IsValid() ? InstancedStructures->NumInstances() : 0;
 }
 
 bool UMilWorldSubsystem::FindCoarsePath(const FVector& From, const FVector& To, float MaxSlopeDegrees, TArray<FVector>& OutPoints) const

@@ -73,6 +73,14 @@ Die Dauer je Abschnitt steht im Log: „Weltbauer: Dauer …“ sowie „Auftrag
 
 Stand nach der Abhilfe: Aufbau 25 s, „Gefecht beginnen“ unter 0,1 s, erste 20 s Simulation 2,2 s.
 
+**Hecken als Instanzen (2026-11-17):**
+- `AMilInstancedStructures`: je Art ein sichtbarer Instanzsatz (Modell) und ein unsichtbarer Quader für Sicht und
+  Schuss. Angemeldet beim Pioniersystem ohne Actor; zerstört bzw. instand gesetzt über `OnStructureDestroyed` bzw.
+  `OnStructureRestored`.
+- Daten-Schalter `UMilStructureDefinition::bWorldInstance`, gesetzt für `DA_Terrain_Hedge`.
+- Ergebnis: Bauwerke 16 s → 0,8 s (10.730 Instanzen), Aufbau 25 s → 17,5 s.
+- Test `MilSim.Game.Integration.InstancedHedges`. Offen bleiben Straßen (5–7 s) und Gelände (2,5–3,5 s).
+
 ## Grundlast untersucht (2026-11-15)
 
 Frage aus Kapitel KA: Warum ist die Grundlast seit Mitte Oktober in allen Lastfaellen um rund 1 ms gestiegen, auch

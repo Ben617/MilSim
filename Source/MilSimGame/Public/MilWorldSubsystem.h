@@ -91,7 +91,8 @@ public:
 
 	AMilTerrainActor* GetTerrain() const { return Terrain.Get(); }
 	int32 NumBuiltRoads() const { return Roads.Num(); }
-	int32 NumBuiltStructures() const { return Structures.Num(); }
+	int32 NumBuiltStructures() const;
+	int32 NumInstancedStructures() const;
 	int32 NumBuiltDepots() const { return Depots.Num(); }
 
 	// Kapitel KE (KE-M4/KE-M5): Befestigungen und Minenfelder fertig setzen (ohne Bauzeit, mit Grabmaske und Navmesh
@@ -120,6 +121,8 @@ private:
 	TWeakObjectPtr<AMilTerrainActor> Terrain;
 	TArray<TWeakObjectPtr<AMilRoadActor>> Roads;
 	TArray<TWeakObjectPtr<AMilStructureActor>> Structures;
+	// Gelaendeobjekte als Instanzen (Hecken; Spieltest 2026-11-16)
+	TWeakObjectPtr<class AMilInstancedStructures> InstancedStructures;
 	TArray<TWeakObjectPtr<class AMilDepotActor>> Depots;
 	TArray<TWeakObjectPtr<class AMilSurfaceVolume>> WaterVolumes;	// sperren das Wasser fuer die Wegsuche
 
