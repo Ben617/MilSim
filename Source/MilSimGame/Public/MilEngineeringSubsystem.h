@@ -605,11 +605,15 @@ public:
 		return Definition.LineSegmentLength > 0.f || Definition.HalfExtent.Y >= 2.f * Definition.HalfExtent.X;	// FW-M1: kurze Grabenabschnitte
 	}
 	static constexpr int32 MaxLineSegments = 80;
+	// Spieltest 2026-11-16 ("lange Zeichnungen von Graeben werden nicht korrekt uebernommen"): Befestigungen der Karte
+	// werden fertig gesetzt, nicht Stueck fuer Stueck gebaut - dort gilt die Grenze von 80 Abschnitten (240 m bei 3 m)
+	// nicht; 3000 Abschnitte reichen fuer rund 9 km Graben je Linie.
+	static constexpr int32 MaxFinishedLineSegments = 3000;
 	// Linie in Abschnitte von Bauwerkslaenge teilen (der letzte reicht bis zum Ende, Abschnitte ueberlappen eher, als
 	// dass Luecken bleiben), je Abschnitt Mitte, Ausrichtung (Laengsachse entlang der Linie, Front +X vom Schwerpunkt
 	// From weg bzw. mit bFlip zu ihm hin) und Gueltigkeit des Bauplatzes.
 	void PlanStructureLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points, const FVector& From, bool bFlip,
-		TArray<FMilLineSegment>& OutSegments) const;
+		TArray<FMilLineSegment>& OutSegments, int32 MaxSegments = MaxLineSegments) const;
 	// Alle gueltigen Abschnitte als Baustellen anlegen; die Soldaten bauen sie der Reihe nach (vom Linienanfang her).
 	// Liefert die Zahl angelegter Abschnitte.
 	int32 StartBuildLine(TConstArrayView<FMilUnitId> Units, const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,

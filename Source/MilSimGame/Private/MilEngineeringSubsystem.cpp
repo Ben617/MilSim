@@ -1494,7 +1494,7 @@ TArray<FMilUnitId> UMilEngineeringSubsystem::PickWorkers(TConstArrayView<FMilUni
 }
 
 void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& Definition, TConstArrayView<FVector> Points,
-	const FVector& From, bool bFlip, TArray<FMilLineSegment>& OutSegments) const
+	const FVector& From, bool bFlip, TArray<FMilLineSegment>& OutSegments, int32 MaxSegments) const
 {
 	OutSegments.Reset();
 	// Doppelte Punkte entfernen (Zeichnung mit stehender Maus)
@@ -1575,7 +1575,7 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			Arc.Add(Arc.Last() + FVector::Dist2D(P[i - 1], P[i]));
 		}
 		const double Total = Arc.Last();
-		const int32 Count = FMath::Clamp(FMath::CeilToInt(Total / Piece), 1, MaxLineSegments);
+		const int32 Count = FMath::Clamp(FMath::CeilToInt(Total / Piece), 1, MaxSegments);
 		const double Step = Total / Count;
 		auto At = [&](double S)
 		{
@@ -1599,7 +1599,7 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		// FW-M1: je Strecke der Zeichnung eigene Abschnitte; an jedem Knick ein Eckstueck, das die Strecken verbindet
 		// (Laengsachse auf der Winkelhalbierenden). Die Strecken enden an der Kante des Eckstuecks.
 		const double CornerHalf = Corner->HalfExtent.Y;	// entlang der Linie (X ist die Breite samt Waellen)
-		for (int32 e = 0; e + 1 < P.Num() && OutSegments.Num() < MaxLineSegments; ++e)
+		for (int32 e = 0; e + 1 < P.Num() && OutSegments.Num() < MaxSegments; ++e)
 		{
 			const FVector Dir = (P[e + 1] - P[e]).GetSafeNormal2D();
 			const double Start = e > 0 ? CornerHalf : 0.0;
@@ -1616,7 +1616,7 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 			// Aufrunden (mit 10 % Spielraum): Ein laengerer Abstand als das Modell liesse Luecken in Grube und Wand (FW-M2)
 			const int32 Count = FMath::Max(FMath::CeilToInt((End - Start) / Piece - 0.1), 1);
 			const double Step = (End - Start) / Count;
-			for (int32 k = 0; k < Count && OutSegments.Num() < MaxLineSegments; ++k)
+			for (int32 k = 0; k < Count && OutSegments.Num() < MaxSegments; ++k)
 			{
 				Add(P[e] + Dir * (Start + (k + 0.5) * Step), Dir, &Definition, false);
 			}
@@ -1658,7 +1658,7 @@ void UMilEngineeringSubsystem::PlanStructureLine(const UMilStructureDefinition& 
 		}
 	}
 	// FW-M4: Stirnwand an beiden offenen Enden (Stueck mit geschlossener Seite nach aussen; +Y des Stuecks zeigt hinaus)
-	if (Corner && Definition.LineEnd && P.Num() >= 2 && OutSegments.Num() + 2 <= MaxLineSegments)
+	if (Corner && Definition.LineEnd && P.Num() >= 2 && OutSegments.Num() + 2 <= MaxSegments)
 	{
 		const UMilStructureDefinition* End = Definition.LineEnd;
 		auto AddEnd = [&](const FVector& At, const FVector& Outward)
@@ -1680,7 +1680,7 @@ int32 UMilEngineeringSubsystem::PlaceFinishedLine(const UMilStructureDefinition&
 	const FVector& From, bool bFlip, const FGameplayTag& Faction)
 {
 	TArray<FMilLineSegment> Segments;
-	PlanStructureLine(Definition, Points, From, bFlip, Segments);
+	PlanStructureLine(Definition, Points, From, bFlip, Segments, MaxFinishedLineSegments);
 	int32 Placed = 0;
 	TArray<int32> Sections;
 	for (const FMilLineSegment& Segment : Segments)

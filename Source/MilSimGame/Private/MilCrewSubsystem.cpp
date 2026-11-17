@@ -816,8 +816,16 @@ void UMilCrewSubsystem::SimulateStep(float StepSeconds)
 			}
 		}
 		TArray<TPair<int32, int32>> Moves;
+		// Spieltest 2026-11-16 ("Fahrzeuge bewegen sich nach einem Kampf nicht mehr, kaempfen aber"): Fiel der Panzerfahrer,
+		// durfte niemand nachruecken (Fahrersitz nur mit MilSim.Ability.TankDriver) - das Fahrzeug schoss weiter, fuhr
+		// aber nie wieder. Im Notfall uebernimmt bei Landfahrzeugen jedes Besatzungsmitglied das Steuer; Luftfahrzeuge
+		// brauchen weiter ihren Piloten.
+		const bool bLand = Definition->Category == EMilVehicleCategory::Land;
 		MilSim::Crew::ComputeReplacements(*Definition, Occupancy, [&Store, Reserved](FMilUnitId U) { return U == Reserved || Store.CanAct(U); }, Moves,
-			[this](FMilUnitId U, const FMilVehicleSeatDef& SeatDef) { return CanTakeSeat(U, SeatDef); });
+			[this, bLand](FMilUnitId U, const FMilVehicleSeatDef& SeatDef)
+			{
+				return CanTakeSeat(U, SeatDef) || (bLand && SeatDef.Role == MilSimTags::SeatRole_Driver);
+			});
 		for (const TPair<int32, int32>& Move : Moves)
 		{
 			const FMilUnitId Moving = Runtime.Seats[Move.Key];

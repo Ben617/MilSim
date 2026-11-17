@@ -83,6 +83,22 @@ bool FMilFightPosEntranceTest::RunTest(const FString& Parameters)
 			const int32 WithFight = Engineering->GetStructures().Num() - Start;
 			AddInfo(FString::Printf(TEXT("Graben allein %d Bauwerke, mit eingebautem Kampfstand %d"), LineOnly, WithFight));
 			TestEqual(TEXT("Kampfstand in den Graben eingebaut (ohne Eingangsgraben)"), WithFight, LineOnly + 1);
+
+			// Spieltest 2026-11-16: lange Zeichnung (900 m) kommt vollstaendig an - vorher endete jede Linie nach 80
+			// Abschnitten (240 m)
+			FMilWorldFortification Long = Trench;
+			Long.Points = { FVector2D(-20000.0, -90000.0), FVector2D(-20000.0, 0.0) };
+			Start = Engineering->GetStructures().Num();
+			WorldSystem->PlaceFortifications({ Long }, {}, FVector2D(-30000.0, -45000.0), FVector2D::ZeroVector, FVector2D::ZeroVector);
+			const int32 LongPieces = Engineering->GetStructures().Num() - Start;
+			float MinY = TNumericLimits<float>::Max(), MaxY = TNumericLimits<float>::Lowest();
+			for (int32 s = Start; s < Engineering->GetStructures().Num(); ++s)
+			{
+				MinY = FMath::Min(MinY, static_cast<float>(Engineering->GetStructures()[s].Location.Y));
+				MaxY = FMath::Max(MaxY, static_cast<float>(Engineering->GetStructures()[s].Location.Y));
+			}
+			AddInfo(FString::Printf(TEXT("900-m-Graben: %d Stuecke, von %.0f bis %.0f m"), LongPieces, MinY / 100.f, MaxY / 100.f));
+			TestTrue(TEXT("900-m-Graben vollstaendig (mehr als 80 Stuecke, reicht bis zum Ende)"), LongPieces > 80 && MaxY - MinY > 85000.f);
 		}
 		return true;
 	}));
