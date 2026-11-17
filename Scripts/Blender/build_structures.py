@@ -3,7 +3,7 @@ Bunker, Unterstand, Hoehle, Fahrzeugdeckung, Panzersperre, Draht, Barrikade, Kon
 Masten, Stein- und Holzstapel, Wrack, Bruecken).
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_structures.py -- [--only DA_Structure_Bunker] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_structures.py -- [--only DA_Structure_Bunker] [--no-preview]
 
 Masse aus Data/Art/Structures/structures.csv (aus den Definitionen: halbe Ausdehnung, Hoehe). Konvention wie die
 Bauteile (MilStructureParts): Ursprung Bodenmitte, +X = Feindseite (Wall, Scharte), -X = Eingang. Farben als

@@ -1,7 +1,7 @@
 """Kapitel FM, FM-3: Pilotmodell GTK Boxer in Blender erzeugen (Skript, kein Handmodell). Teile aus milkit (FM-4).
 
 Ausfuehren (Blender 4.2 LTS, ohne Fenster):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_boxer.py -- [--bake 4096] [--samples 16] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_boxer.py -- [--bake 4096] [--samples 16] [--no-preview]
 
 Ergebnis:
   Data/Art/Vehicles/Source/DA_Vehicle_DEU_Boxer.fbx          Wanne mit Sockets (Leerobjekte "SOCKET_<Name>")

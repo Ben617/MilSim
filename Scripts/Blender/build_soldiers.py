@@ -1,7 +1,7 @@
 """Kapitel FM, FM-6 (Vorstufe ohne MetaHuman): Soldatenfiguren je Haltung - stehend, kniend, liegend.
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_soldiers.py -- [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_soldiers.py -- [--no-preview]
 
 Ergebnis: Data/Art/Soldiers/Source/SM_Soldier_Stand.fbx, SM_Soldier_Kneel.fbx, SM_Soldier_Prone.fbx
 

@@ -1,7 +1,7 @@
 """Kapitel FM / GR-M5 Stufe 2: Pflanzenmodelle fuer die Vegetation (Nadelbaum, Laubbaum, Busch) in Blender.
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vegetation.py -- [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vegetation.py -- [--no-preview]
 
 Ergebnis: Data/Art/Vegetation/Source/SM_Tree_Conifer.fbx, SM_Tree_Leaf.fbx, SM_Bush.fbx (+ Vorschau Saved/Blender/Veg_*.png)
 

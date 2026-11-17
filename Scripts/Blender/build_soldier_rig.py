@@ -1,7 +1,7 @@
 """Kapitel AN (AN-M2): Soldat mit Skelett und Bewegungen - berechnete Schluesselbilder (Stufe 1, eigenes Werk).
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_soldier_rig.py -- [--preview] [--only Name,...]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_soldier_rig.py -- [--preview] [--only Name,...]
 
 Ergebnis (Data/Art/Soldiers/):
   Source/SK_Soldier.fbx                Figur mit Skelett (20 Knochen, starre Teile je Knochen; muzzle = Muendung)

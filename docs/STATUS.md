@@ -650,7 +650,7 @@ Messung Fight 5000, Mittel: Figuren nah 63-66 / weit 73-76 Bilder/s, Platzhalter
   aeltere Commits haben ihre Modell-Binaerdateien nicht mehr. Aktueller Stand vollstaendig (`git lfs fsck` OK).
 
 **Reihenfolge der Skripte:** `python -I Scripts/generate_camo.py` -> `create_models_content.py` ->
-`import_real_data.py` (Anstriche der Nationen) -> (`D:/blender.exe -b --factory-startup -P
+`import_real_data.py` (Anstriche der Nationen) -> (`D:/Blender/blender.exe -b --factory-startup -P
 Scripts/Blender/build_boxer.py`, `build_vehicles.py`, `build_generic.py`, `build_generic2.py`, Pruefung
 `build_parts.py`) -> `import_vehicle_models.py`; Vegetation: `build_vegetation.py` -> `create_visual_content.py` ->
 `import_vegetation_models.py`.

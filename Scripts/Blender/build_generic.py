@@ -1,7 +1,7 @@
 """Kapitel FM, FM-5 (Erweiterung): Modelle fuer die ALLGEMEINEN Fahrzeugvorlagen (Data/Vehicles, ohne Nation).
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_generic.py -- [--only DA_Vehicle_Truck] [--bake 2048] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_generic.py -- [--only DA_Vehicle_Truck] [--bake 2048] [--no-preview]
 
 Mit diesen Vorlagen laeuft jedes Gefecht ohne Nationenwahl. Masse aus Data/Art/Vehicles/models.csv, dort fuer die
 Vorlagen aus den Simulationsmassen abgeleitet (Modell und Trefferflaeche passen zusammen). Alle Formen sind frei

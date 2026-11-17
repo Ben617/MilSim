@@ -1,7 +1,7 @@
 """Kapitel FM, FM-5: Fahrzeugreihe nach Familien aus dem Teilebaukasten (milkit).
 
 Ausfuehren (Blender 4.2 LTS, ohne Fenster), alle oder einzelne Fahrzeuge:
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vehicles.py -- [--only DA_Vehicle_DEU_Leopard2A7] [--bake 4096] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vehicles.py -- [--only DA_Vehicle_DEU_Leopard2A7] [--bake 4096] [--no-preview]
 
 Familien: Kettenfahrzeug (Kampfpanzer, Schuetzenpanzer, Panzerhaubitze), Radfahrzeug, Hubschrauber. Je Fahrzeug ein
 Satz Formwerte (STYLES); Masse aus Data/Art/Vehicles/models.csv (UNGEPRUEFT, aus dem Gedaechtnis), Zahl der Stationen

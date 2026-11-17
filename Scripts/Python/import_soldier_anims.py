@@ -1,6 +1,6 @@
 """Kapitel AN (AN-M2): Soldat mit Skelett, Bewegungen und Einzelbildern einlesen, Bewegungskatalog DA_AnimCatalog anlegen.
 
-Vorher: D:/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py
+Vorher: D:/Blender/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py
 Ausserdem: import_soldier_models.py (statische Haltungsfiguren SM_Soldier_Stand/Kneel/Prone - stammen jetzt aus
 derselben Figur); Reihenfolge und gemeinsamer Lauf sind egal.
 

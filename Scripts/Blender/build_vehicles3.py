@@ -1,7 +1,7 @@
 """Kapitel FM (Erweiterung 2026-11-15): weitere reale Fahrzeuge fuer USA und Russland.
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vehicles3.py -- [--only DA_Vehicle_USA_M10] [--bake 4096] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_vehicles3.py -- [--only DA_Vehicle_USA_M10] [--bake 4096] [--no-preview]
 
 USA:         M10 Booker, M1151 HMMWV, M142 HIMARS, M1083 MTV, UH-60M Black Hawk
 Russland:    T-90M, GAZ Tigr-M, BM-21 Grad, KamAZ-5350, Mi-8AMTSh, 2S6M1 Tunguska

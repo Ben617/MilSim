@@ -1,7 +1,7 @@
 """Kapitel FM, FM-4: Einzelpruefung der Teile des Baukastens (milkit).
 
 Ausfuehren:
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_parts.py -- [--no-render]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_parts.py -- [--no-render]
 
 Jedes Teil wird allein an seinem Bezugspunkt gebaut und geprueft:
   - Bezugspunkt: "Achse" (Mitte der Grenzen in X und Z im Ursprung, Raeder), "Unterseite" (Unterkante z = 0, Mitte in

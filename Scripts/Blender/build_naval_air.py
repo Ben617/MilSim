@@ -1,7 +1,7 @@
 """Kapitel FM: Schiffe, Boote und Flugzeuge (allgemeine Vorlagen) aus dem Teilebaukasten.
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_naval_air.py -- [--only DA_Vehicle_Frigate] [--bake 2048] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_naval_air.py -- [--only DA_Vehicle_Frigate] [--bake 2048] [--no-preview]
 
 Masse aus Data/Art/Vehicles/models.csv (= Simulationsmasse der Vorlagen). Schiffe: Ursprung am Kiel (die Einlese-
 Pruefung misst ab Kiel), im Spiel um den Tiefgang abgesenkt (Spalte z_offset_m); Marinegrau statt Tarnmuster

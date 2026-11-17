@@ -1,7 +1,7 @@
 """Kapitel FM, FM-5 (Erweiterung, Runde 2): weitere ALLGEMEINE Fahrzeugvorlagen.
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_generic2.py -- [--only DA_Vehicle_FieldGun] [--bake 2048] [--no-preview]
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_generic2.py -- [--only DA_Vehicle_FieldGun] [--bake 2048] [--no-preview]
 
 Neu: Pionier-, Berge-, Brueckenlege- und Minenraeumpanzer (Kettenwanne mit Aufbau und Arbeitsgeraet),
 Schwimmpanzer, Drohnenabwehr, Lkw mit Radar, Satellitenschuessel, Mast und Flugabwehr-Startgeraet, gezogenes

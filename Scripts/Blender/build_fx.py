@@ -5,7 +5,7 @@
 - SM_FxChunk: kantiges Truemmerstueck, etwa 1 m gross, Mitte im Ursprung (wird auf wenige Zentimeter skaliert).
 
 Ausfuehren (Blender 4.2 LTS):
-  D:/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_fx.py
+  D:/Blender/blender.exe -b --factory-startup -P D:/MilSimClaude/Scripts/Blender/build_fx.py
 """
 
 import os

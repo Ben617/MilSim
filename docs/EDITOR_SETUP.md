@@ -321,7 +321,7 @@ als Rauschen aus der Richtung, Explosionen kommen verzögert, Fahrzeuge brummen 
 Alles per Skript:
 
 1. Figur, Bewegungen und Einzelbilder erzeugen (Blender 4.2):
-   `D:/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py`
+   `D:/Blender/blender.exe -b --factory-startup -P Scripts/Blender/build_soldier_rig.py`
    (Vorschau ohne Ausgabe: `-- --preview [--only=Walk,Run]` -> `Saved/Blender/Rig/*.png`)
 2. Editor schließen, dann erst `import_soldier_models.py` (statische Haltungsfiguren), dann `import_soldier_anims.py`
    (Commandlet wie beim Ton, `-ddc=InstalledNoZenLocalFallback`). Legt `/Game/MilSim/Art/Soldiers/Anim/SK_Soldier`
