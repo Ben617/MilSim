@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-17. Status: **WK7-M1 bis WK7-M4 umgesetzt; als Nächstes WK7-M5**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-17. Status: **WK7-M1 bis WK7-M5 umgesetzt; als Nächstes WK7-M6**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -288,7 +288,7 @@ Mindestens erforderlich sind:
 | **WK7-M2 Dynamische Fronten und Abschnitte – umgesetzt 2026-11-16** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
 | **WK7-M3 Zuweisungen und Operationsaufträge – umgesetzt 2026-11-16** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
 | **WK7-M4 Kontakt und Gefechtskandidaten – umgesetzt 2026-11-17** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
-| **WK7-M5 Battle-Package und taktischer Übergang** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
+| **WK7-M5 Battle-Package und taktischer Übergang – umgesetzt 2026-11-17** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
 | **WK7-M6 KI- und aggregierte Auflösung** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
 | **WK7-M7 Gefechtsbericht und atomarer Rücklauf** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
 | **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
@@ -384,3 +384,27 @@ KI-Kontakte bleiben automatisch entscheidbar. Das linke Operationsfenster kann K
 Status und Begründung und bietet die aggregierte Entscheidung für das erste offene Gefecht an. Build, 4/4
 WK7-, 60/60 Weltkarten- und 340/340 projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen. Keine
 Binärassets geändert. Als Nächstes folgt WK7-M5 „Battle-Package und taktischer Übergang“.
+
+### 20.5 WK7-M5 – Battle-Package und taktischer Übergang
+
+Umgesetzt am 2026-11-17. `MaterializeBattlePackage` friert ein bereits entschiedenes Gefecht atomar als
+unveränderlichen Datensatz ein. Das Paket bindet Gefechts- und Abschnittsrevision, alle sechs statischen
+Paketrevisionen, Auflösungsprofil, Kartenreferenz, Quellaufträge, geographischen Raum sowie die stabilen
+Herkunfts- und Struktur-IDs der beteiligten Formationen. Personal, Systeme, Versorgung, Bereitschaft und die
+mehrdimensionalen Fähigkeiten werden aus dem gemeinsamen Weltkartenzustand kopiert; sie bilden keinen zweiten
+fortschreibbaren Bestand.
+
+Je Seite liegt ein getrenntes, derzeit auf bestätigte Kontaktformationen begrenztes Feindbild vor. Für jede
+verfügbare Formationsressource reserviert die Materialisierung den datengetriebenen Anteil von 25 Prozent als
+maximale Gefechtsentnahme. Die Reservierung nutzt dieselbe autorisierte WK5-Bestandsgrenze, ist auf einer
+Arbeitskopie atomar und wird bei Wiederholung nicht doppelt gebucht. Bereits durch ein aktives Battle-Package
+gebundene Formationen können nicht parallel in ein zweites Paket gelangen.
+
+Ein portabel implementierter SHA-256 schützt den kanonischen Paketinhalt. `BuildBattleTransitionRequest`
+verlangt vor jeder Übergabe einen erfolgreichen JSON-Roundtrip mit demselben Hash. Taktischer Spieler und
+taktische KI erhalten denselben Manifesttyp und die datengetriebene Levelreferenz; die aggregierte Auflösung
+erhält dasselbe Manifest ohne Levelwechsel. Das linke Operationsfenster kann das erste entschiedene Gefecht
+materialisieren und zeigt Paket, Modus, Verbandszahl und Karte. Build, 5/5 WK7-, 61/61 Weltkarten- und 341/341
+projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen; die Materialisierung benötigt im Test 7,47 ms
+bei einem Budget von 100 ms. Keine Binärassets geändert. Als Nächstes folgt WK7-M6 „KI- und aggregierte
+Auflösung“.

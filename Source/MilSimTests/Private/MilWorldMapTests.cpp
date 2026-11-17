@@ -5341,6 +5341,225 @@ bool FMilWorldMapEngagementCandidatesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapBattlePackageTest,
+	"MilSim.WorldMap.WK7.BattlePackageAndTacticalTransition",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapBattlePackageTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	Session.OperationsPackageId = Operations.PackageId;
+	Session.OperationsPackageRevision = Operations.PackageRevision;
+	if (Session.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M5 Testfront"), &Error) <= 0)
+	{
+		AddError(Error.IsEmpty() ? TEXT("WK7-M5 Frontabschnitte fehlen") : Error);
+		return true;
+	}
+	const FMilStrategicFrontSection* Section = Session.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			&& Candidate.SideBActorId == TEXT("actor:exercise:red")
+			&& Candidate.RegionIds.Contains(TEXT("region:de"));
+	});
+	const FMilStrategicFormation* Blue = Session.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:blue")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	const FMilStrategicFormation* Red = Session.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:red")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	if (!Section || !Blue || !Red)
+	{
+		AddError(TEXT("WK7-M5 benoetigt deutschen Frontabschnitt sowie blauen und roten Verband"));
+		return true;
+	}
+	const FName SectionId = Section->Id;
+	const FName BlueId = Blue->Id;
+	const FName RedId = Red->Id;
+
+	FMilStrategicEngagement Engagement;
+	Engagement.Id = TEXT("engagement:test:wk7-m5");
+	Engagement.SectionId = SectionId;
+	Engagement.SideAActorId = TEXT("actor:exercise:blue");
+	Engagement.SideBActorId = TEXT("actor:exercise:red");
+	Engagement.FormationIds = {BlueId, RedId};
+	Engagement.InitiatorActorId = Engagement.SideAActorId;
+	Engagement.Center = Session.FrontLines[0].Points[0];
+	Engagement.RadiusKm = Operations.ContactDistanceKm;
+	Engagement.WindowStart = Session.CurrentTime;
+	Engagement.WindowEnd = Session.CurrentTime + FTimespan::FromHours(12.0);
+	Engagement.SourceSectionRevision = Section->Revision;
+	Engagement.SourceRelationRevision = 1;
+	Engagement.ClosestDistanceKm = 1.0;
+	Engagement.TriggerExplanation = TEXT("Fiktiver WK7-M5 materialisierbarer Kontakt");
+	Engagement.Status = EMilStrategicEngagementStatus::Resolving;
+	Engagement.ResolutionMode = EMilStrategicBattleResolutionMode::Aggregated;
+	Engagement.Revision = 1;
+	Engagement.ChangedAt = Session.CurrentTime;
+	Engagement.ChangeReason = TEXT("WK7-M5 aggregierte Testentscheidung");
+	Session.Engagements.Add(Engagement);
+	FMilStrategicEngagementRevision EngagementRevision;
+	EngagementRevision.EngagementId = Engagement.Id;
+	EngagementRevision.Revision = Engagement.Revision;
+	EngagementRevision.Type = EMilStrategicOperationsChangeType::Created;
+	EngagementRevision.State = Engagement;
+	EngagementRevision.RequestingActorId = Engagement.SideAActorId;
+	EngagementRevision.ChangedAt = Engagement.ChangedAt;
+	EngagementRevision.Reason = Engagement.ChangeReason;
+	Session.EngagementRevisions.Add(EngagementRevision);
+	FMilWorldMapSession TacticalSession = Session;
+
+	const FMilStrategicFormationSupplyState* InitialBlueSupply = Session.FindFormationSupply(BlueId);
+	if (!InitialBlueSupply || InitialBlueSupply->Inventory.Amounts.IsEmpty())
+	{
+		AddError(TEXT("WK7-M5 Testverband besitzt keinen Ausgangsbestand"));
+		return true;
+	}
+	const FName CheckedResource = InitialBlueSupply->Inventory.Amounts[0].ResourceId;
+	const int64 AvailableBefore = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueId, CheckedResource, true);
+	const double StartSeconds = FPlatformTime::Seconds();
+	FMilStrategicBattlePackageRecord Package;
+	TestTrue(FString::Printf(TEXT("Battle-Package wird atomar materialisiert: %s"), *Error),
+		Session.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Engagement.Id, 1, TEXT("WK7-M5 Ressourcen fuer Gefecht binden"), Package, &Error));
+	const double MaterializeMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK7-M5 Battle-Package materialisiert in %.3f ms"), MaterializeMs));
+	TestTrue(FString::Printf(TEXT("Battle-Package bleibt unter 100 ms: %.3f ms"), MaterializeMs),
+		MaterializeMs < 100.0);
+	TestTrue(TEXT("Paket bindet Gefecht, Karte, Profil und beide Verbaende"),
+		Package.EngagementId == Engagement.Id && Package.ContentHash.Len() == 64
+		&& Package.BattleMapId == TEXT("battle-map:fictional:central-europe-brigade")
+		&& Package.ResolutionProfileId == TEXT("resolution-profile:aggregated-default")
+		&& Package.Formations.Num() == 2 && !Package.ResourceReservations.IsEmpty());
+	TestTrue(TEXT("Feindbilder sind je Seite getrennt und nur kontaktbestaetigt"),
+		Package.SideAKnownEnemyFormationIds == TArray<FName>({RedId})
+		&& Package.SideBKnownEnemyFormationIds == TArray<FName>({BlueId}));
+	const FMilStrategicBattleResourceReservation* CheckedReservation =
+		Package.ResourceReservations.FindByPredicate([BlueId, CheckedResource](const auto& Reservation)
+		{
+			return Reservation.FormationId == BlueId && Reservation.ResourceId == CheckedResource;
+		});
+	TestTrue(TEXT("Verbrauchsobergrenze ueberschreitet keinen freien Ausgangsbestand"),
+		CheckedReservation && CheckedReservation->MaximumConsumption > 0
+		&& CheckedReservation->MaximumConsumption <= AvailableBefore
+		&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			BlueId, CheckedResource, true) == AvailableBefore - CheckedReservation->MaximumConsumption);
+
+	FString PackageJson;
+	FMilStrategicBattlePackageRecord PackageRoundTrip;
+	TestTrue(TEXT("Battle-Package wird als eigenes JSON serialisiert"), Package.ToJsonString(PackageJson, &Error));
+	TestTrue(FString::Printf(TEXT("Battle-Package besteht Hash-geprueften JSON-Roundtrip: %s"), *Error),
+		FMilStrategicBattlePackageRecord::FromJsonString(PackageJson, PackageRoundTrip, &Error));
+	TestEqual(TEXT("eigenstaendiger Roundtrip erhaelt Inhaltshash"),
+		PackageRoundTrip.ContentHash, Package.ContentHash);
+	FMilStrategicBattleTransitionRequest AggregatedTransition;
+	TestTrue(FString::Printf(TEXT("aggregierter Uebergabe-Request entsteht: %s"), *Error),
+		Session.BuildBattleTransitionRequest(Package.Id, AggregatedTransition, &Error));
+	TestFalse(TEXT("aggregierte Aufloesung laedt kein taktisches Level"),
+		AggregatedTransition.bRequiresLevelLoad);
+
+	const int64 AvailableAfterFirst = Session.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueId, CheckedResource, true);
+	FMilStrategicBattlePackageRecord Repeated;
+	TestTrue(TEXT("wiederholte Materialisierung liefert idempotent dasselbe Paket"),
+		Session.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Engagement.Id, 1, TEXT("WK7-M5 Wiederholung"), Repeated, &Error)
+		&& Repeated.ContentHash == Package.ContentHash && Session.BattlePackages.Num() == 1);
+	TestEqual(TEXT("idempotente Wiederholung reserviert Ressourcen nicht doppelt"),
+		Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			BlueId, CheckedResource, true), AvailableAfterFirst);
+	TestFalse(TEXT("veraltete Gefechtsrevision kann kein Paket erzeugen"),
+		Session.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Engagement.Id, 0, TEXT("WK7-M5 veraltet"), Repeated, &Error));
+
+	TacticalSession.Engagements[0].ResolutionMode = EMilStrategicBattleResolutionMode::TacticalPlayer;
+	TacticalSession.EngagementRevisions[0].State.ResolutionMode = EMilStrategicBattleResolutionMode::TacticalPlayer;
+	FMilStrategicBattlePackageRecord TacticalPackage;
+	TestTrue(TEXT("taktischer Modus materialisiert denselben Manifesttyp"),
+		TacticalSession.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Engagement.Id, 1, TEXT("WK7-M5 taktischer Uebergang"), TacticalPackage, &Error));
+	FMilStrategicBattleTransitionRequest TacticalTransition;
+	TestTrue(TEXT("taktischer Request besteht den Paket-Roundtrip"),
+		TacticalSession.BuildBattleTransitionRequest(TacticalPackage.Id, TacticalTransition, &Error));
+	TestTrue(TEXT("taktischer Request fordert Levelwechsel auf die datengetriebene Karte"),
+		TacticalTransition.bRequiresLevelLoad
+		&& TacticalTransition.MapAssetPath == TEXT("/Game/MilSim/Maps/L_World_Brigade"));
+
+	FMilWorldMapSession NoMapSession = TacticalSession;
+	NoMapSession.BattlePackages.Reset();
+	FMilStrategicOperationsPackage NoMapOperations = Operations;
+	NoMapOperations.BattleMapDefinitions.Reset();
+	const int64 NoMapAvailableBefore = NoMapSession.GetResourceQuantity(
+		EMilStrategicResourceContainerType::Formation, BlueId, CheckedResource, true);
+	TestFalse(TEXT("fehlende taktische Kartenzuordnung wird sichtbar abgewiesen"),
+		NoMapSession.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues,
+			NoMapOperations, Engagement.Id, 1, TEXT("WK7-M5 ohne Karte"), Repeated, &Error));
+	TestTrue(TEXT("fehlgeschlagene Materialisierung bleibt atomar"),
+		NoMapSession.BattlePackages.IsEmpty()
+		&& NoMapSession.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+			BlueId, CheckedResource, true) == NoMapAvailableBefore);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M5-Session ist streng gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString SessionJson;
+	FMilWorldMapSession LoadedSession;
+	TestTrue(TEXT("M5-Session wird serialisiert"), Session.ToJsonString(SessionJson, &Error));
+	TestTrue(FString::Printf(TEXT("Paket und Reservierungen bestehen Save/Load: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(SessionJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, LoadedSession, &Error));
+	TestTrue(TEXT("Save/Load erhaelt Paket und dessen Hash"), LoadedSession.BattlePackages.Num() == 1
+		&& LoadedSession.BattlePackages[0].ContentHash == Package.ContentHash);
+	FMilWorldMapSession Tampered = Session;
+	Tampered.BattlePackages[0].RandomSeed++;
+	FMilStrategicBattleTransitionRequest RejectedTransition;
+	TestFalse(TEXT("manipuliertes Paket darf keinen Uebergabe-Request erzeugen"),
+		Tampered.BuildBattleTransitionRequest(Package.Id, RejectedTransition, &Error));
+	Errors.Reset();
+	TestFalse(TEXT("manipuliertes Paket wird auch beim Laden streng abgewiesen"),
+		Tampered.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

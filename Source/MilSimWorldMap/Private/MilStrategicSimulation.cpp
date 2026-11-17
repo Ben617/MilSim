@@ -1929,11 +1929,148 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	}
 
 	TSet<FName> BattlePackageIds;
+	TSet<FName> ActiveBattleFormationIds;
 	for (const FMilStrategicBattlePackageRecord& Package : BattlePackages)
 	{
+		const FMilStrategicEngagement* Engagement = Engagements.FindByPredicate(
+			[&Package](const auto& Candidate) { return Candidate.Id == Package.EngagementId; });
+		const FMilStrategicFrontSection* Section = FrontSections.FindByPredicate(
+			[&Package](const auto& Candidate) { return Candidate.Id == Package.SectionId; });
+		const FMilStrategicBattleMapDefinition* BattleMap = Operations.FindBattleMap(Package.BattleMapId);
+		const FMilStrategicResolutionProfileDefinition* Profile =
+			Operations.FindResolutionProfile(Package.ResolutionProfileId);
+		TSet<FName> SnapshotFormationIds;
+		TMap<FName, const FMilStrategicBattleFormationSnapshot*> Snapshots;
+		bool bSnapshotsValid = !Package.Formations.IsEmpty();
+		for (const FMilStrategicBattleFormationSnapshot& Snapshot : Package.Formations)
+		{
+			const FMilStrategicFormation* Formation = FindFormation(Snapshot.FormationId);
+			const bool bDuplicateActive = Package.bActive
+				&& ActiveBattleFormationIds.Contains(Snapshot.FormationId);
+			TSet<FName> PersonnelIds;
+			bool bPersonnelValid = !Snapshot.Personnel.IsEmpty();
+			for (const FMilStrategicBattlePersonnelSnapshot& Personnel : Snapshot.Personnel)
+			{
+				bPersonnelValid &= !Personnel.CategoryId.IsNone() && !PersonnelIds.Contains(Personnel.CategoryId)
+					&& Personnel.Assigned >= 0 && Personnel.Deployable >= 0 && Personnel.Wounded >= 0
+					&& Personnel.Unavailable >= 0 && Personnel.Deployable <= Personnel.Assigned
+					&& Personnel.SourceRevision >= 1;
+				PersonnelIds.Add(Personnel.CategoryId);
+			}
+			TSet<FName> SystemIds;
+			bool bSystemsValid = !Snapshot.Systems.IsEmpty();
+			for (const FMilStrategicBattleSystemSnapshot& System : Snapshot.Systems)
+			{
+				bSystemsValid &= !System.SystemId.IsNone() && !SystemIds.Contains(System.SystemId)
+					&& System.Present >= 0 && System.Operational >= 0 && System.Damaged >= 0
+					&& System.InMaintenance >= 0 && System.Operational <= System.Present
+					&& System.SourceRevision >= 1;
+				SystemIds.Add(System.SystemId);
+			}
+			TSet<EMilStrategicCapabilityDimension> CapabilityDimensions;
+			bool bCapabilitiesValid = !Snapshot.Capabilities.IsEmpty();
+			for (const FMilStrategicBattleCapabilitySnapshot& Capability : Snapshot.Capabilities)
+			{
+				bCapabilitiesValid &= !CapabilityDimensions.Contains(Capability.Dimension)
+					&& FMath::IsFinite(Capability.BaseValue) && Capability.BaseValue >= 0.0
+					&& FMath::IsFinite(Capability.AdjustedValue) && Capability.AdjustedValue >= 0.0;
+				CapabilityDimensions.Add(Capability.Dimension);
+			}
+			if (Profile)
+			{
+				for (EMilStrategicCapabilityDimension Required : Profile->RequiredDimensions)
+					bCapabilitiesValid &= CapabilityDimensions.Contains(Required);
+			}
+			bSnapshotsValid &= Formation && !SnapshotFormationIds.Contains(Snapshot.FormationId)
+				&& !bDuplicateActive && Snapshot.ActorId == (Formation ? Formation->ActorId : NAME_None)
+				&& Snapshot.FormationDefinitionId == (Formation ? Formation->FormationDefinitionId : NAME_None)
+				&& Snapshot.Position.IsValid() && Snapshot.SourceFormationRevision >= 1
+				&& Snapshot.Supply.FormationId == Snapshot.FormationId
+				&& Snapshot.Supply.Inventory.bAmountsKnown
+				&& Snapshot.Supply.Inventory.Revision >= 1 && bPersonnelValid && bSystemsValid
+				&& bCapabilitiesValid
+				&& FMath::IsFinite(Snapshot.DerivedReadiness)
+				&& Snapshot.DerivedReadiness >= 0.0 && Snapshot.DerivedReadiness <= 1.0;
+			SnapshotFormationIds.Add(Snapshot.FormationId);
+			Snapshots.Add(Snapshot.FormationId, &Snapshot);
+			if (Package.bActive) ActiveBattleFormationIds.Add(Snapshot.FormationId);
+		}
+		bool bKnownEnemyValid = Engagement != nullptr;
+		TSet<FName> SideAKnown;
+		for (FName FormationId : Package.SideAKnownEnemyFormationIds)
+		{
+			const FMilStrategicFormation* Formation = FindFormation(FormationId);
+			bKnownEnemyValid &= Formation && Engagement && Formation->ActorId == Engagement->SideBActorId
+				&& SnapshotFormationIds.Contains(FormationId) && !SideAKnown.Contains(FormationId);
+			SideAKnown.Add(FormationId);
+		}
+		TSet<FName> SideBKnown;
+		for (FName FormationId : Package.SideBKnownEnemyFormationIds)
+		{
+			const FMilStrategicFormation* Formation = FindFormation(FormationId);
+			bKnownEnemyValid &= Formation && Engagement && Formation->ActorId == Engagement->SideAActorId
+				&& SnapshotFormationIds.Contains(FormationId) && !SideBKnown.Contains(FormationId);
+			SideBKnown.Add(FormationId);
+		}
+		TSet<FString> ReservationKeys;
+		bool bReservationsValid = !Package.ResourceReservations.IsEmpty();
+		for (const FMilStrategicBattleResourceReservation& Reservation : Package.ResourceReservations)
+		{
+			const FString Key = Reservation.FormationId.ToString() + TEXT("|") + Reservation.ResourceId.ToString();
+			const FMilStrategicBattleFormationSnapshot* const* SnapshotPtr = Snapshots.Find(Reservation.FormationId);
+			const FMilStrategicFormationSupplyState* CurrentSupply = FindFormationSupply(Reservation.FormationId);
+			const FMilStrategicBattleFormationSnapshot* Snapshot = SnapshotPtr ? *SnapshotPtr : nullptr;
+			auto FindAmount = [](const TArray<FMilStrategicResourceAmount>& Amounts, FName ResourceId)
+			{
+				const FMilStrategicResourceAmount* Amount = Amounts.FindByPredicate(
+					[ResourceId](const auto& Candidate) { return Candidate.ResourceId == ResourceId; });
+				return Amount ? Amount->Quantity : int64(0);
+			};
+			const int64 SourceTotal = Snapshot
+				? FindAmount(Snapshot->Supply.Inventory.Amounts, Reservation.ResourceId) : 0;
+			const int64 SourceReserved = Snapshot
+				? FindAmount(Snapshot->Supply.Inventory.ReservedAmounts, Reservation.ResourceId) : 0;
+			const int64 CurrentReserved = CurrentSupply
+				? FindAmount(CurrentSupply->Inventory.ReservedAmounts, Reservation.ResourceId) : 0;
+			bReservationsValid &= !Reservation.FormationId.IsNone() && !Reservation.ResourceId.IsNone()
+				&& !ReservationKeys.Contains(Key) && Snapshot && CurrentSupply
+				&& Reservation.MaximumConsumption > 0
+				&& Reservation.MaximumConsumption <= SourceTotal - SourceReserved
+				&& Reservation.SourceInventoryRevision == Snapshot->Supply.Inventory.Revision
+				&& CurrentReserved >= Reservation.MaximumConsumption;
+			ReservationKeys.Add(Key);
+		}
+		TSet<FName> SourceOrderIds;
+		bool bOrdersValid = Package.SourceOrderIds.Num() == Package.SourceOrders.Num();
+		for (const FMilStrategicOperationOrder& Order : Package.SourceOrders)
+		{
+			bOrdersValid &= Package.SourceOrderIds.Contains(Order.Id) && !SourceOrderIds.Contains(Order.Id);
+			SourceOrderIds.Add(Order.Id);
+		}
 		if (Package.Id.IsNone() || BattlePackageIds.Contains(Package.Id)
-			|| !EngagementIds.Contains(Package.EngagementId) || Package.ContentHash.Len() != 64
-			|| Package.SourceSessionRevision < 1 || Package.CreatedAt.GetTicks() <= 0)
+			|| !Engagement || Package.ContentHash.Len() != 64
+			|| Package.ContentHash != Package.ComputeContentHash()
+			|| Package.SourceSessionRevision != FormatVersion || Package.SourceEngagementRevision < 1
+			|| Package.SourceSectionRevision < 1 || Package.CreatedAt.GetTicks() <= 0
+			|| Package.SourceEngagementRevision != Engagement->Revision
+			|| Package.ResolutionMode != Engagement->ResolutionMode
+			|| !Section || Package.SourceSectionRevision != Section->Revision
+			|| Package.SectionId != Engagement->SectionId
+			|| !FMath::IsNearlyEqual(Package.Center.Latitude, Engagement->Center.Latitude)
+			|| !FMath::IsNearlyEqual(Package.Center.Longitude, Engagement->Center.Longitude)
+			|| !FMath::IsNearlyEqual(Package.RadiusKm, Engagement->RadiusKm)
+			|| Package.MapPackageRevision != MapPackageRevision
+			|| Package.ForcePackageRevision != ForcePackageRevision
+			|| Package.PoliticsPackageRevision != PoliticsPackageRevision
+			|| Package.LogisticsPackageRevision != LogisticsPackageRevision
+			|| Package.UnitValuesPackageRevision != UnitValuesPackageRevision
+			|| Package.OperationsPackageRevision != Operations.PackageRevision
+			|| !BattleMap || BattleMap->MapAssetPath != Package.MapAssetPath
+			|| !Profile || Profile->Mode != Package.ResolutionMode
+			|| !bSnapshotsValid || SnapshotFormationIds.Num() != Engagement->FormationIds.Num()
+			|| Engagement->FormationIds.ContainsByPredicate(
+				[&SnapshotFormationIds](FName Id) { return !SnapshotFormationIds.Contains(Id); })
+			|| !bKnownEnemyValid || !bReservationsValid || !bOrdersValid)
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Battle-Package-Datensatz: %s"),
 				*Package.Id.ToString()));

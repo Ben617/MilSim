@@ -777,6 +777,17 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName EngagementId,
 		EMilStrategicBattleResolutionMode ResolutionMode, int32 ExpectedRevision,
 		const FString& Reason, FString* OutError = nullptr);
+	FMilStrategicBattlePackageRecord* FindBattlePackage(FName Id);
+	const FMilStrategicBattlePackageRecord* FindBattlePackage(FName Id) const;
+	bool MaterializeBattlePackage(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, FName EngagementId,
+		int32 ExpectedEngagementRevision, const FString& Reason,
+		FMilStrategicBattlePackageRecord& OutPackage, FString* OutError = nullptr);
+	bool BuildBattleTransitionRequest(FName BattlePackageId,
+		FMilStrategicBattleTransitionRequest& OutRequest, FString* OutError = nullptr) const;
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

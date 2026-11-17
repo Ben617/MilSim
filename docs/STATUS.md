@@ -416,6 +416,16 @@ Modusentscheidung mit Soll-Revision. Build, 4/4 WK7-, 60/60 Weltkarten- und 340/
 Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt: WK7-M5 – Battle-Package und taktischer
 Übergang.
 
+**WK7-M5 abgeschlossen 2026-11-17 – Battle-Package und taktischer Übergang:** Ein entschiedenes Gefecht wird
+atomar als unveränderlicher, revisionsgebundener Schnappschuss materialisiert. Das Paket enthält stabile
+Herkunfts- und Struktur-IDs, tatsächliches Personal, Systeme, Versorgung, Bereitschaft, Fähigkeiten,
+Quellaufträge, getrennte kontaktbestätigte Feindbilder sowie die datengetriebene Gefechtskarte und das
+Auflösungsprofil. Pro Formationsressource werden 25 Prozent des freien Bestands als Verbrauchsobergrenze über
+die bestehende WK5-Befehlsgrenze reserviert. SHA-256 und JSON-Roundtrip schützen die gemeinsame Übergabe an
+taktischen Spieler, taktische KI oder aggregierten Resolver. Build, 5/5 WK7-, 61/61 Weltkarten- und 341/341
+MilSim-Tests sind ohne Fehlschlag abgeschlossen; Materialisierung 7,47 ms. Keine Binärassets geändert.
+Nächster Schritt: WK7-M6 – KI- und aggregierte Auflösung.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

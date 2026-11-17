@@ -62,6 +62,19 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   `HasStableNamespace` zu `HasStablePoliticsId` behebt lediglich einen zuvor verdeckten Unity-Build-Konflikt.
   Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert oder verändert.
 
+## 2026-11-17 – WK7-M5, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, Slate, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** Revisionsgebundene Battle-Package-Snapshots, atomare Ressourcenreservierung, SHA-256,
+  JSON-Roundtrip, gemeinsamer taktischer/aggregierter Übergabe-Request, Operationsanzeige und Automationstest
+  wurden rein textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicBattlePackages.cpp`, Operations-/Sessionstrukturen und Validator,
+  `MilStrategicOperations.cpp`, `WK7_CentralEuropeOperations.json`, Slate-Operationsfenster und den M5-Test
+  gemeinsam übernehmen. Die Paketrevision M5 akzeptiert M1 bis M4. Es wurde keine `.uasset`- oder `.umap`-
+  Datei gespeichert oder verändert; die referenzierte vorhandene Karte `L_World_Brigade` wurde nur als
+  Textpfad gelesen und nicht gespeichert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

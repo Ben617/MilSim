@@ -920,7 +920,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
 			? bOperationsPackageLoaded
-				? FString::Printf(TEXT("WK7-M3: %d Frontabschnitte; autorisierte Zuweisungen und Operationsauftraege bereit."),
+				? FString::Printf(TEXT("WK7-M5: %d Frontabschnitte; Battle-Package-Uebergabe bereit."),
 					Session.FrontSections.Num())
 				: FString::Printf(TEXT("Operationspaket nicht geladen: %s"), *FString::Join(OperationsErrors, TEXT("; ")))
 			: bPoliticsPackageLoaded
@@ -1179,6 +1179,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
 							ToolButton(TEXT("Erstes Gefecht aggregiert"), [this]() { DecideFirstEngagement(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Battle-Paket erstellen"), [this]() { MaterializeFirstBattlePackage(); })
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
@@ -1784,6 +1788,17 @@ FString SMilWorldMap::OperationsText() const
 			*Engagement.SectionId.ToString(), StatusText, Engagement.FormationIds.Num(),
 			*Engagement.TriggerExplanation));
 	}
+	for (const FMilStrategicBattlePackageRecord& Package : Session.BattlePackages)
+	{
+		const FMilStrategicEngagement* Engagement = Session.FindEngagement(Package.EngagementId);
+		if (SelectedActorId != NAME_None && Engagement
+			&& Engagement->SideAActorId != SelectedActorId && Engagement->SideBActorId != SelectedActorId) continue;
+		const TCHAR* Mode = Package.ResolutionMode == EMilStrategicBattleResolutionMode::TacticalPlayer
+			? TEXT("Taktisch Spieler") : Package.ResolutionMode == EMilStrategicBattleResolutionMode::TacticalAI
+				? TEXT("Taktisch KI") : TEXT("Aggregiert");
+		Rows.Add(FString::Printf(TEXT("Battle-Paket: %s · %s · %d Verbaende\nKarte: %s"),
+			*Package.Id.ToString(), Mode, Package.Formations.Num(), *Package.MapAssetPath));
+	}
 	if (Rows.Num() == 1) Rows.Add(TEXT("Noch keine Zuweisung oder kein Auftrag fuer diesen Akteur."));
 	return FString::Join(Rows, TEXT("\n"));
 }
@@ -1823,6 +1838,40 @@ void SMilWorldMap::DecideFirstEngagement()
 		TEXT("WK7-M4 manuelle aggregierte Aufloesungsentscheidung"), &Error)
 		? FString::Printf(TEXT("WK7-M4: %s wird aggregiert aufgeloest."), *Engagement->Id.ToString())
 		: Error;
+}
+
+void SMilWorldMap::MaterializeFirstBattlePackage()
+{
+	FMilStrategicEngagement* Engagement = Session.Engagements.FindByPredicate([this](const auto& Candidate)
+	{
+		return (Candidate.SideAActorId == SelectedActorId || Candidate.SideBActorId == SelectedActorId)
+			&& Candidate.Status == EMilStrategicEngagementStatus::Resolving;
+	});
+	if (!bOperationsPackageLoaded || !Engagement)
+	{
+		Status = TEXT("Kein entschiedenes Gefecht fuer ein Battle-Package vorhanden.");
+		return;
+	}
+	const FName EngagementId = Engagement->Id;
+	const int32 EngagementRevision = Engagement->Revision;
+	FMilStrategicBattlePackageRecord Package;
+	FString Error;
+	if (!Session.MaterializeBattlePackage(Document, ForcePackage, PoliticsPackage, LogisticsPackage,
+		UnitValuesPackage, OperationsPackage, EngagementId, EngagementRevision,
+		TEXT("WK7-M5 manuelle Battle-Package-Materialisierung"), Package, &Error))
+	{
+		Status = Error;
+		return;
+	}
+	FMilStrategicBattleTransitionRequest Transition;
+	if (!Session.BuildBattleTransitionRequest(Package.Id, Transition, &Error))
+	{
+		Status = Error;
+		return;
+	}
+	Status = FString::Printf(TEXT("WK7-M5: %s bereit; %s auf %s."), *Package.Id.ToString(),
+		Transition.bRequiresLevelLoad ? TEXT("Leveluebergang") : TEXT("Resolver-Uebergabe"),
+		*Transition.MapAssetPath);
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const

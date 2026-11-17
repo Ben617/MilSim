@@ -137,3 +137,15 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Relevanz und Aufklärung begrenzen später die replizierte Evidenz: Ein Client darf aus Gegner-IDs,
   Quellaufträgen oder Abständen keine unbekannten Feindinformationen gewinnen. Die vollständige
   Revisionshistorie kann serverseitig bleiben.
+
+## WK7-M5 Battle-Package und taktischer Übergang (2026-11-17)
+
+- Nur der Server materialisiert das Battle-Package und reserviert Formationsbestände. Ein Client kann weder
+  Quellrevisionen, Zufallsstartwert, Ressourcenobergrenzen noch den Inhaltshash festlegen.
+- Das vollständige Manifest bleibt autoritativ. An beteiligte Clients wird später nur das eigene Lagebild mit
+  dem je Seite getrennten bekannten Feindbild repliziert; vollständige gegnerische Snapshots sind
+  serverintern beziehungsweise ausschließlich für den zuständigen Resolver bestimmt.
+- Der SHA-256 und die Paket-ID binden Level-/Resolver-Übergabe und späteren Gefechtsbericht an exakt denselben
+  Schnappschuss. Netzwerktransport und Signatur kommen später, ohne den Datenvertrag zu ändern.
+- Ein Server kann ein taktisches Level laden oder einen KI-/Aggregat-Worker starten. Alle drei Wege erhalten
+  denselben roundtrip-geprüften Manifesttyp und dürfen nur innerhalb der reservierten Obergrenzen wirken.

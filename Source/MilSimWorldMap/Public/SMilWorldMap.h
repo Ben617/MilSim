@@ -204,6 +204,7 @@ private:
 	void IssueExampleOperation();
 	void RunContactCheck();
 	void DecideFirstEngagement();
+	void MaterializeFirstBattlePackage();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;

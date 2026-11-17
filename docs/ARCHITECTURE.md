@@ -1318,6 +1318,20 @@ wird nur, was die Simulation führt, nicht die Darstellung.
 - Kandidaten dürfen nach Kontaktverlust wieder öffnen. `Resolving` und `Completed` sind dagegen vor erneuter
   Erzeugung geschützt, damit genau ein Battle-Package beziehungsweise Ergebnisfluss folgt.
 
+## WK7-M5 – Battle-Package und taktischer Übergang (2026-11-17)
+
+- `FMilStrategicBattlePackageRecord` ist ein unveränderlicher Schnappschuss, kein zweiter fortschreibbarer
+  Bestand. Herkunfts-, Struktur-, Gefechts-, Abschnitts- und Paketrevisionen bleiben im Manifest erhalten.
+- Materialisierung arbeitet auf einer Sessionkopie. Erst nach erfolgreicher Karten-/Profilwahl, vollständiger
+  Zustandsableitung, Ressourcenreservierung und SHA-256-Bildung wird die Kopie übernommen.
+- Formationensnapshots enthalten Personal, Systeme, Versorgung, Bereitschaft und mehrdimensionale Fähigkeiten.
+  Das bekannte Feindbild wird je Seite getrennt vom vollständigen autoritativen Manifest gespeichert.
+- Ressourcenobergrenzen reservieren einen datengetriebenen Anteil des freien WK5-Bestands. Derselbe Verband
+  darf nicht gleichzeitig in zwei aktiven Battle-Packages gebunden sein; Wiederholung ist idempotent.
+- `FMilStrategicBattleTransitionRequest` ist der Adapter für taktischen Spieler, taktische KI und aggregierten
+  Resolver. Vor Ausgabe wird das Paket als JSON roundtrip-geprüft; nur taktische Modi verlangen einen
+  Levelwechsel auf die im Operationspaket referenzierte Karte.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).
