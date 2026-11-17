@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-16. Status: **WK7-M1 bis WK7-M3 umgesetzt; als Nächstes WK7-M4**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-17. Status: **WK7-M1 bis WK7-M4 umgesetzt; als Nächstes WK7-M5**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -287,7 +287,7 @@ Mindestens erforderlich sind:
 | **WK7-M1 Operationsvertrag und Migration – umgesetzt 2026-11-13** | Operationspaket, stabile IDs, Front-/Gefechtstypen und Sessionformat 16 | Format 15 migriert ohne erfundene Aufträge; Paketbindungen und Revisionen sind streng |
 | **WK7-M2 Dynamische Fronten und Abschnitte – umgesetzt 2026-11-16** | freie Frontlinien, tatsächliche Kontrolle, Abschnittsbildung sowie Teilung/Vereinigung | Linien schneiden Verwaltungsregionen; IDs bleiben deterministisch; kein Hex- oder Kachelzustand |
 | **WK7-M3 Zuweisungen und Operationsaufträge – umgesetzt 2026-11-16** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
-| **WK7-M4 Kontakt und Gefechtskandidaten** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
+| **WK7-M4 Kontakt und Gefechtskandidaten – umgesetzt 2026-11-17** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
 | **WK7-M5 Battle-Package und taktischer Übergang** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
 | **WK7-M6 KI- und aggregierte Auflösung** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
 | **WK7-M7 Gefechtsbericht und atomarer Rücklauf** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
@@ -363,3 +363,24 @@ Links unter Politik und Militär zeigt das neue Operationsfenster Abschnitte, ak
 Eine Bedienprobe weist den gewählten Verband mit 50 Prozent als Schwerpunkt zu und gibt „Front halten“ aus.
 Build, 3/3 WK7-, 59/59 Weltkarten- und 339/339 projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen.
 Keine Binärassets geändert. Als Nächstes folgt WK7-M4 „Kontakt und Gefechtskandidaten“.
+
+### 20.4 WK7-M4 – Kontakt und Gefechtskandidaten
+
+Umgesetzt am 2026-11-17. `RebuildEngagementCandidates` erzeugt Gefechtskandidaten ausschließlich zwischen
+Formationen von Akteuren mit formaler Kriegsbeziehung. Räumlicher Kontakt entsteht nur innerhalb des aus der
+freien Frontlinie abgeleiteten Abschnittskorridors; dieser Abtaststreifen ist transient und erzeugt weder
+Hexfelder noch persistente Gebietspolygone. Alternativ kann ein aktiver Angriffsauftrag Kontakt auslösen, wenn
+seine Achse den gegnerisch verteidigten Korridor erreicht und keine Zeit-, Bereitschafts- oder
+Versorgungs-Abbruchbedingung verletzt ist.
+
+Zusammenhängende Paarungen werden deterministisch zu einem Gefechtskandidaten gebündelt. Abschnitt und
+sortierte Verbands-IDs bilden dessen stabile ID; Kontaktverlust setzt ihn auf abgebrochen, erneuter Kontakt
+öffnet dieselbe ID wieder. Auslöser, kleinster Abstand, Quellaufträge sowie Abschnitts- und
+Beziehungsrevision werden als prüfbare Evidenz gespeichert und append-only historisiert. Unveränderte
+Neuberechnung ist idempotent; bereits aufgelöste oder laufende Gefechte werden nicht dupliziert.
+
+Bei menschlicher Beteiligung wartet der Kandidat auf eine autorisierte Entscheidung mit Soll-Revision; reine
+KI-Kontakte bleiben automatisch entscheidbar. Das linke Operationsfenster kann Kontakte neu prüfen, zeigt
+Status und Begründung und bietet die aggregierte Entscheidung für das erste offene Gefecht an. Build, 4/4
+WK7-, 60/60 Weltkarten- und 340/340 projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen. Keine
+Binärassets geändert. Als Nächstes folgt WK7-M5 „Battle-Package und taktischer Übergang“.

@@ -5100,6 +5100,247 @@ bool FMilWorldMapOperationsOrdersTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapEngagementCandidatesTest,
+	"MilSim.WorldMap.WK7.ContactAndEngagementCandidates",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapEngagementCandidatesTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	Session.OperationsPackageId = Operations.PackageId;
+	Session.OperationsPackageRevision = Operations.PackageRevision;
+	if (Session.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M4 Testfront"), &Error) <= 0)
+	{
+		AddError(Error.IsEmpty() ? TEXT("WK7-M4 Frontabschnitte fehlen") : Error);
+		return true;
+	}
+	const FMilStrategicFrontSection* Section = Session.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			&& Candidate.SideBActorId == TEXT("actor:exercise:red");
+	});
+	TArray<FMilStrategicFormation*> Blue;
+	FMilStrategicFormation* Red = nullptr;
+	for (FMilStrategicFormation& Formation : Session.Formations)
+	{
+		if (Formation.Condition.Availability != EMilStrategicAvailability::Active) continue;
+		if (Formation.ActorId == TEXT("actor:exercise:blue") && Blue.Num() < 2) Blue.Add(&Formation);
+		if (!Red && Formation.ActorId == TEXT("actor:exercise:red")) Red = &Formation;
+	}
+	if (!Section || Blue.Num() < 2 || !Red)
+	{
+		AddError(TEXT("WK7-M4 benoetigt Abschnitt, zwei blaue und einen roten Verband"));
+		return true;
+	}
+	const FName SectionId = Section->Id;
+	const FName BlueAId = Blue[0]->Id;
+	const FName BlueBId = Blue[1]->Id;
+	const FName RedId = Red->Id;
+	const FName RedNodeId = Red->CurrentNodeId;
+	const FMilGeoCoordinate Center = Session.FrontLines[0].Points[0];
+	Blue[0]->Condition.EarliestAvailability = Session.CurrentTime;
+	Blue[1]->Condition.EarliestAvailability = Session.CurrentTime;
+	Red->Condition.EarliestAvailability = Session.CurrentTime;
+	Blue[0]->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude - 0.01);
+	Blue[1]->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude - 0.005);
+	Red->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 0.01);
+	const FDateTime ReleaseAt = Session.CurrentTime + FTimespan::FromDays(5.0);
+	auto Assign = [&](FName Id, FName ActorId, EMilStrategicControlMode Mode, FName FormationId, double Fraction)
+	{
+		return Session.SetFrontAssignment(Forces, Operations, ActorId, Mode, Id, SectionId, FormationId,
+			EMilStrategicFrontAssignmentRole::MainEffort, Fraction, Session.CurrentTime, ReleaseAt, 0,
+			TEXT("WK7-M4 Kontaktzuweisung"), &Error);
+	};
+	TestTrue(TEXT("erster blauer Kontaktverband wird zugewiesen"), Assign(TEXT("front-assignment:m4:blue-a"),
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, BlueAId, 0.5));
+	TestTrue(TEXT("zweiter blauer Kontaktverband wird zugewiesen"), Assign(TEXT("front-assignment:m4:blue-b"),
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, BlueBId, 0.4));
+	TestTrue(TEXT("roter Kontaktverband wird durch dieselbe KI-Befehlsgrenze zugewiesen"),
+		Assign(TEXT("front-assignment:m4:red"), TEXT("actor:exercise:red"),
+			EMilStrategicControlMode::AI, RedId, 0.6));
+
+	TestEqual(TEXT("raeumlicher Kontakt erzeugt im Frieden kein Gefecht"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 Friedenskontrolle"), &Error), 0);
+	TestTrue(TEXT("Friedenskontrolle laesst Gefechtsliste leer"), Session.Engagements.IsEmpty());
+	const FMilDiplomaticRelationState* InitialRelation =
+		Session.FindDiplomaticRelation(TEXT("actor:exercise:blue"), TEXT("actor:exercise:red"));
+	if (InitialRelation && InitialRelation->FormalState == EMilDiplomaticFormalState::Peace)
+	{
+		TestTrue(TEXT("fiktive Uebungsbeziehung wird in Konflikt gesetzt"),
+			Session.UpdateDiplomaticRelation(Forces, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, TEXT("actor:exercise:red"),
+				EMilDiplomaticFormalState::Conflict, EMilDiplomaticAttitude::Hostile,
+				true, 0.0, 1.0, 1.0, TEXT("WK7-M4 fiktiver Konflikt"), &Error));
+	}
+	TArray<FName> BlockingAgreementIds;
+	for (const FMilDiplomaticAgreementState& Agreement : Session.DiplomaticAgreements)
+	{
+		if (!Agreement.bActive || !Agreement.SignatoryActorIds.Contains(TEXT("actor:exercise:blue"))
+			|| !Agreement.SignatoryActorIds.Contains(TEXT("actor:exercise:red"))) continue;
+		const FMilPoliticalAgreementTemplate* AgreementTemplate = Politics.AgreementTemplates.FindByPredicate(
+			[&Agreement](const FMilPoliticalAgreementTemplate& Candidate)
+			{
+				return Candidate.Id == Agreement.TemplateId;
+			});
+		if (AgreementTemplate && (AgreementTemplate->Type == EMilPoliticalAgreementType::Alliance
+			|| AgreementTemplate->Type == EMilPoliticalAgreementType::NonAggression
+			|| AgreementTemplate->Type == EMilPoliticalAgreementType::Neutrality))
+			BlockingAgreementIds.Add(Agreement.Id);
+	}
+	for (FName AgreementId : BlockingAgreementIds)
+	{
+		TestTrue(TEXT("fiktiver Schutzvertrag wird vor dem Krieg autorisiert beendet"),
+			Session.TerminateDiplomaticAgreement(Forces, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, AgreementId,
+				TEXT("WK7-M4 fiktiver Test beendet Schutzvertrag"), &Error));
+	}
+	const bool bWarDeclared = Session.DeclareWar(Forces, Politics, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, TEXT("actor:exercise:red"),
+			TEXT("WK7-M4 fiktiver Kontaktkrieg"), &Error);
+	TestTrue(FString::Printf(TEXT("fiktiver Krieg wird formal erklaert: %s"), *Error), bWarDeclared);
+	if (!bWarDeclared) return true;
+	FMilWorldMapSession OrderDriven = Session;
+
+	const int32 InitialCandidates = Session.RebuildEngagementCandidates(Forces, Operations,
+		TEXT("WK7-M4 raeumlicher Kontakt"), &Error);
+	TestEqual(TEXT("zwei benachbarte Kontakte werden zu einem Kandidaten gebuendelt"), InitialCandidates, 1);
+	TestTrue(TEXT("gebuendelter Kandidat enthaelt beide Seiten und drei Verbaende"),
+		Session.Engagements.Num() == 1 && Session.Engagements[0].FormationIds.Num() == 3
+		&& Session.Engagements[0].Status == EMilStrategicEngagementStatus::AwaitingDecision
+		&& Session.Engagements[0].Trigger == EMilStrategicEngagementTrigger::SpatialContact);
+	if (Session.Engagements.IsEmpty())
+	{
+		AddError(FString::Printf(TEXT("Kein Kandidat nach Kontaktpruefung: %s"), *Error));
+		return true;
+	}
+	TestEqual(TEXT("unveraenderte Kontaktpruefung ist idempotent"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 idempotente Kontaktpruefung"), &Error), 0);
+	const FName EngagementId = Session.Engagements[0].Id;
+	Red = Session.FindFormation(RedId);
+	Red->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 2.0);
+	TestEqual(TEXT("Kontaktabbruch storniert offenen Kandidaten genau einmal"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 Kontakt verloren"), &Error), 1);
+	TestTrue(TEXT("verlorener Kontakt ist storniert"),
+		Session.FindEngagement(EngagementId)->Status == EMilStrategicEngagementStatus::Cancelled);
+	Session.FindFormation(BlueAId)->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 3.0);
+	Session.FindFormation(BlueBId)->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 3.005);
+	Red->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 3.01);
+	TestEqual(TEXT("nahe Gegner ausserhalb des Abschnittskorridors erzeugen kein Gefecht"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 ausserhalb des Frontkorridors"), &Error), 0);
+	Session.FindFormation(BlueAId)->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude - 0.01);
+	Session.FindFormation(BlueBId)->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude - 0.005);
+	Red->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 0.01);
+	TestEqual(TEXT("erneuter Kontakt reaktiviert dieselbe stabile ID"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 Kontakt wiederhergestellt"), &Error), 1);
+	FMilStrategicEngagement* Reopened = Session.FindEngagement(EngagementId);
+	TestTrue(TEXT("reaktivierter Kandidat wartet wieder auf Entscheidung"), Reopened
+		&& Reopened->Status == EMilStrategicEngagementStatus::AwaitingDecision && Reopened->Revision == 3);
+	TestFalse(TEXT("veraltete Sollrevision kann keinen Aufloesungsmodus waehlen"),
+		Session.DecideEngagementResolution(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, EngagementId, EMilStrategicBattleResolutionMode::Aggregated,
+			1, TEXT("Absichtlich veraltete Entscheidung"), &Error));
+	TestTrue(TEXT("autorisierte Seite waehlt aggregierte Aufloesung"),
+		Session.DecideEngagementResolution(Forces, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, EngagementId, EMilStrategicBattleResolutionMode::Aggregated,
+			3, TEXT("WK7-M4 aggregierte Entscheidung"), &Error));
+	TestEqual(TEXT("laufendes Gefecht wird nicht doppelt neu erzeugt"),
+		Session.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 Schutz vor Doppelaufloesung"), &Error), 0);
+
+	FMilStrategicFormation* OrderBlue = OrderDriven.FindFormation(BlueAId);
+	FMilStrategicFormation* OrderRed = OrderDriven.FindFormation(RedId);
+	OrderBlue->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude - 1.0);
+	OrderRed->Position = FMilGeoCoordinate(Center.Latitude, Center.Longitude + 0.01);
+	FMilStrategicOperationOrder Attack;
+	Attack.Id = TEXT("operation-order:m4:attack-contact");
+	Attack.DefinitionId = TEXT("operation-order-type:attack");
+	Attack.RequestingActorId = TEXT("actor:exercise:blue");
+	Attack.SectionId = SectionId;
+	Attack.FormationIds = {BlueAId};
+	Attack.Axis = {OrderBlue->Position, OrderRed->Position};
+	Attack.ObjectiveId = RedNodeId;
+	Attack.AssemblyNodeId = OrderBlue->CurrentNodeId;
+	Attack.EarliestStart = OrderDriven.CurrentTime;
+	Attack.ExpectedEnd = ReleaseAt;
+	Attack.MainEffort = 1.0;
+	Attack.RulesOfEngagementId = TEXT("roe:test:attack");
+	Attack.AbortConditions.LatestEnd = ReleaseAt;
+	Attack.Status = EMilStrategicOperationOrderStatus::Issued;
+	TestTrue(TEXT("Angriffsauftrag fuer achsengetriebenen Kontakt wird ausgegeben"),
+		OrderDriven.SetOperationOrder(Map, Forces, Operations, TEXT("actor:exercise:blue"),
+			EMilStrategicControlMode::Human, Attack, 0, TEXT("WK7-M4 Testangriff"), &Error));
+	TestTrue(TEXT("Angriffsauftrag geht in Vorbereitung"), OrderDriven.TransitionOperationOrder(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, Attack.Id,
+		EMilStrategicOperationOrderStatus::Preparing, 1, TEXT("Testangriff vorbereiten"), &Error));
+	TestTrue(TEXT("Angriffsauftrag wird aktiv"), OrderDriven.TransitionOperationOrder(
+		Forces, TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, Attack.Id,
+		EMilStrategicOperationOrderStatus::Active, 2, TEXT("Testangriff aktivieren"), &Error));
+	TestEqual(TEXT("Angriffsachse am verteidigten Raum erzeugt Kontakt trotz grosser Ausgangsdistanz"),
+		OrderDriven.RebuildEngagementCandidates(Forces, Operations,
+			TEXT("WK7-M4 auftragsgetriebener Kontakt"), &Error), 1);
+	TestTrue(TEXT("Kandidat nennt Auftrag und erklaert auftragsgetriebenen Ausloeser"),
+		OrderDriven.Engagements.Num() == 1
+		&& OrderDriven.Engagements[0].Trigger == EMilStrategicEngagementTrigger::OrderReachedDefendedArea
+		&& OrderDriven.Engagements[0].SourceOrderIds.Contains(Attack.Id)
+		&& !OrderDriven.Engagements[0].TriggerExplanation.IsEmpty());
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M4-Session ist streng gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString Json;
+	FMilWorldMapSession RoundTrip;
+	TestTrue(TEXT("M4-Session wird serialisiert"), Session.ToJsonString(Json, &Error));
+	TestTrue(FString::Printf(TEXT("offenes/aufzuloesendes Gefecht besteht Roundtrip: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(Json, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, RoundTrip, &Error));
+	FMilWorldMapSession Tampered = Session;
+	Tampered.EngagementRevisions.Last().State.Status = EMilStrategicEngagementStatus::Cancelled;
+	Errors.Reset();
+	TestFalse(TEXT("manipulierte Gefechtshistorie wird abgewiesen"),
+		Tampered.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

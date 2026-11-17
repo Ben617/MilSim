@@ -1174,6 +1174,14 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
+							ToolButton(TEXT("Kontakte pruefen"), [this]() { RunContactCheck(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Erstes Gefecht aggregiert"), [this]() { DecideFirstEngagement(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
 							SNew(STextBlock).AutoWrapText(true)
 							.Text_Lambda([this]() { return FText::FromString(OperationsText()); })
 						]
@@ -1763,8 +1771,58 @@ FString SMilWorldMap::OperationsText() const
 		Rows.Add(FString::Printf(TEXT("Auftrag: %s · %s · r%d"),
 			Definition ? *Definition->DisplayName : *Order.DefinitionId.ToString(), StatusText, Order.Revision));
 	}
+	for (const FMilStrategicEngagement& Engagement : Session.Engagements)
+	{
+		if (SelectedActorId != NAME_None && Engagement.SideAActorId != SelectedActorId
+			&& Engagement.SideBActorId != SelectedActorId) continue;
+		const TCHAR* StatusText = Engagement.Status == EMilStrategicEngagementStatus::Candidate ? TEXT("Kandidat")
+			: Engagement.Status == EMilStrategicEngagementStatus::AwaitingDecision ? TEXT("Entscheidung offen")
+			: Engagement.Status == EMilStrategicEngagementStatus::Resolving ? TEXT("Aufloesung")
+			: Engagement.Status == EMilStrategicEngagementStatus::Completed ? TEXT("Abgeschlossen")
+			: TEXT("Entfallen");
+		Rows.Add(FString::Printf(TEXT("Gefecht: %s · %s · %d Verbaende\n%s"),
+			*Engagement.SectionId.ToString(), StatusText, Engagement.FormationIds.Num(),
+			*Engagement.TriggerExplanation));
+	}
 	if (Rows.Num() == 1) Rows.Add(TEXT("Noch keine Zuweisung oder kein Auftrag fuer diesen Akteur."));
 	return FString::Join(Rows, TEXT("\n"));
+}
+
+void SMilWorldMap::RunContactCheck()
+{
+	if (!bOperationsPackageLoaded)
+	{
+		Status = TEXT("WK7-Operationspaket ist nicht geladen.");
+		return;
+	}
+	FString Error;
+	const int32 Changes = Session.RebuildEngagementCandidates(ForcePackage, OperationsPackage,
+		TEXT("WK7-M4 manuelle Kontaktpruefung"), &Error);
+	Status = Changes == INDEX_NONE ? Error
+		: FString::Printf(TEXT("WK7-M4: Kontaktpruefung abgeschlossen; %d Aenderungen, %d Gefechtsdatensaetze."),
+			Changes, Session.Engagements.Num());
+}
+
+void SMilWorldMap::DecideFirstEngagement()
+{
+	const FMilStrategicActorState* ActorState = Session.FindActorState(SelectedActorId);
+	FMilStrategicEngagement* Engagement = Session.Engagements.FindByPredicate([this](const auto& Candidate)
+	{
+		return (Candidate.SideAActorId == SelectedActorId || Candidate.SideBActorId == SelectedActorId)
+			&& (Candidate.Status == EMilStrategicEngagementStatus::Candidate
+				|| Candidate.Status == EMilStrategicEngagementStatus::AwaitingDecision);
+	});
+	if (!ActorState || !Engagement)
+	{
+		Status = TEXT("Kein entscheidbarer Gefechtskandidat fuer den ausgewaehlten Akteur.");
+		return;
+	}
+	FString Error;
+	Status = Session.DecideEngagementResolution(ForcePackage, SelectedActorId, ActorState->ControlMode,
+		Engagement->Id, EMilStrategicBattleResolutionMode::Aggregated, Engagement->Revision,
+		TEXT("WK7-M4 manuelle aggregierte Aufloesungsentscheidung"), &Error)
+		? FString::Printf(TEXT("WK7-M4: %s wird aggregiert aufgeloest."), *Engagement->Id.ToString())
+		: Error;
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const

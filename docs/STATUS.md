@@ -406,6 +406,16 @@ der fiktive Slice bindet seine Frontseiten per JSON an Blau und Rot. Build, 3/3 
 339/339 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt:
 WK7-M4 – Kontakt und Gefechtskandidaten.
 
+**WK7-M4 abgeschlossen 2026-11-17 – Kontakt und Gefechtskandidaten:** Nur eine formale Kriegsbeziehung kann
+aus aktiven Frontzuweisungen einen Kontakt erzeugen. Räumliche Nähe zählt nur im transient aus der freien
+Frontlinie abgeleiteten Abschnittskorridor; Angriffsaufträge können alternativ über ihre gültige Achse
+auslösen. Zusammengehörige Kontaktpaare werden deterministisch gebündelt und erhalten stabile IDs, Evidenz,
+Quellrevisionen und eine append-only Historie. Kontaktverlust bricht den Kandidaten ab, erneuter Kontakt öffnet
+dieselbe ID; laufende Gefechte werden nicht dupliziert. Menschliche Seiten verlangen eine autorisierte
+Modusentscheidung mit Soll-Revision. Build, 4/4 WK7-, 60/60 Weltkarten- und 340/340 MilSim-Tests sind ohne
+Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt: WK7-M5 – Battle-Package und taktischer
+Übergang.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

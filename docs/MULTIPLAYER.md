@@ -127,3 +127,13 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   kann serverseitig bleiben oder nur für berechtigte Operationsstäbe übertragen werden.
 - Operationsansicht und Overlays sind reine Ableitungen. Verdeckte gegnerische Zuweisungen und Aufträge dürfen
   später nur gemäß eigener Aufklärung und Relevanzfilter an Clients gelangen.
+
+## WK7-M4 Kontakt und Gefechtskandidaten (2026-11-17)
+
+- Kandidaten werden serverseitig aus dem vollständigen autoritativen Zustand abgeleitet. Clients senden nur
+  eine gewünschte Auflösungsart, Akteur, Soll-Revision und Begründung.
+- Der Server prüft Kriegsbeziehung, Frontkorridor, Zuweisung, Auftrag und Zustandsübergang. Eine veraltete oder
+  fremde Entscheidung verändert weder Kandidat noch Historie.
+- Relevanz und Aufklärung begrenzen später die replizierte Evidenz: Ein Client darf aus Gegner-IDs,
+  Quellaufträgen oder Abständen keine unbekannten Feindinformationen gewinnen. Die vollständige
+  Revisionshistorie kann serverseitig bleiben.

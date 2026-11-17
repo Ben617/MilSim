@@ -49,6 +49,19 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   `WK7_CentralEuropeOperations.json`, Slate-Operationsfenster und den M3-Test gemeinsam übernehmen. Die
   Paketrevision M3 akzeptiert M1 und M2. Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert oder verändert.
 
+## 2026-11-17 – WK7-M4, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, Slate, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** Kontaktableitung im freien Frontkorridor, auftragsgetriebene Auslösung, deterministische
+  Bündelung, stabile Kandidaten-IDs, autorisierte Modusentscheidung, append-only Historie, Operationsanzeige
+  und Automationstest wurden rein textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicContacts.cpp`, Operations-/Sessionstrukturen und Validator,
+  `WK7_CentralEuropeOperations.json`, Slate-Operationsfenster und den M4-Test gemeinsam übernehmen. Die
+  Paketrevision M4 akzeptiert M1 bis M3. Die Umbenennung des lokalen Politik-Helfers
+  `HasStableNamespace` zu `HasStablePoliticsId` behebt lediglich einen zuvor verdeckten Unity-Build-Konflikt.
+  Es wurde keine `.uasset`- oder `.umap`-Datei gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

@@ -60,6 +60,13 @@ enum class EMilStrategicEngagementStatus : uint8
 };
 
 UENUM(BlueprintType)
+enum class EMilStrategicEngagementTrigger : uint8
+{
+	SpatialContact,
+	OrderReachedDefendedArea
+};
+
+UENUM(BlueprintType)
 enum class EMilStrategicBattleResolutionMode : uint8
 {
 	TacticalPlayer,
@@ -216,11 +223,37 @@ struct MILSIMWORLDMAP_API FMilStrategicEngagement
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideAActorId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName SideBActorId;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> FormationIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName InitiatorActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName ObjectiveId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilGeoCoordinate Center;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double RadiusKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime WindowStart;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime WindowEnd;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicEngagementTrigger Trigger = EMilStrategicEngagementTrigger::SpatialContact;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FName> SourceOrderIds;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceSectionRevision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceRelationRevision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") double ClosestDistanceKm = 0.0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString TriggerExplanation;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicEngagementStatus Status = EMilStrategicEngagementStatus::Candidate;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicBattleResolutionMode ResolutionMode = EMilStrategicBattleResolutionMode::Aggregated;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ChangeReason;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicEngagementRevision
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName EngagementId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 Revision = 1;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") EMilStrategicOperationsChangeType Type = EMilStrategicOperationsChangeType::Created;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FMilStrategicEngagement State;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName RequestingActorId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime ChangedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 USTRUCT(BlueprintType)

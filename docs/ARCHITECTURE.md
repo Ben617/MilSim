@@ -1305,6 +1305,19 @@ wird nur, was die Simulation führt, nicht die Darstellung.
 - `FMilStrategicFrontSideBinding` ordnet szenariospezifische Akteure einer vorhandenen freien Front zu. Diese
   Zuordnung ist textbasiert und datengetrieben; Verwaltungsgrenzen und Frontgeometrie bleiben unverändert.
 
+## WK7-M4 – Kontakt- und Gefechtskandidaten (2026-11-17)
+
+- `RebuildEngagementCandidates` ist eine deterministische Ableitung aus Politik, Frontabschnitt,
+  Zuweisungen, Verbandspositionen und Operationsaufträgen. Nur eine formale Kriegsbeziehung ist zulässig.
+- Der Abschnittskorridor wird zur Laufzeit durch Abtastung der freien Frontlinie bestimmt. Er ist kein
+  persistentes Polygon-, Hex- oder Kartenkachelmodell.
+- Räumlicher Kontakt und das Erreichen eines verteidigten Korridors durch eine gültige Angriffsachse sind
+  getrennte, erklärbare Auslöser. Zusammenhängende Kontakte werden als Komponente gebündelt.
+- Stabile Kandidaten-IDs entstehen aus Abschnitt und sortierten Verbands-IDs. Evidenz, Quellrevisionen und
+  Modusentscheidung liegen in vollständigen append-only Momentaufnahmen; Soll-Revisionen schützen Übergänge.
+- Kandidaten dürfen nach Kontaktverlust wieder öffnen. `Resolving` und `Completed` sind dagegen vor erneuter
+  Erzeugung geschützt, damit genau ein Battle-Package beziehungsweise Ergebnisfluss folgt.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

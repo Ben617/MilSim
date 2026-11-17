@@ -386,6 +386,14 @@ validiert. Das linke Operationsfenster zeigt den neuen Zustand und bietet eine f
 3/3 WK7-, 59/59 Weltkarten- und 339/339 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Als Nächstes folgt
 WK7-M4 „Kontakt und Gefechtskandidaten“.
 
+**Umsetzung 2026-11-17:** WK7-M4 „Kontakt und Gefechtskandidaten“ ist abgeschlossen. Formale Kriegsbeziehung,
+aktive Frontzuweisung und Kontakt innerhalb eines freien Frontkorridors oder eine gültige Angriffsachse
+erzeugen erklärbare Kandidaten. Zusammenhängende Kontakte werden deterministisch gebündelt, behalten über
+Kontaktverlust hinweg ihre stabile ID und besitzen eine append-only Revisionshistorie. Autorisierte
+Modusentscheidungen verlangen eine Soll-Revision; laufende Gefechte werden nicht doppelt erzeugt. Build, 4/4
+WK7-, 60/60 Weltkarten- und 340/340 MilSim-Tests sind grün. Als Nächstes folgt WK7-M5 „Battle-Package und
+taktischer Übergang“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

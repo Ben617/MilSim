@@ -418,6 +418,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrder> OperationOrders;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicOperationOrderRevision> OperationOrderRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEngagement> Engagements;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEngagementRevision> EngagementRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattlePackageRecord> BattlePackages;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattleReportRecord> BattleReports;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilTerritorialClaim> TerritorialClaims;
@@ -766,6 +767,15 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool TransitionOperationOrder(const FMilStrategicForcePackage& Forces,
 		FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName OrderId,
 		EMilStrategicOperationOrderStatus NewStatus, int32 ExpectedRevision,
+		const FString& Reason, FString* OutError = nullptr);
+	FMilStrategicEngagement* FindEngagement(FName Id);
+	const FMilStrategicEngagement* FindEngagement(FName Id) const;
+	int32 RebuildEngagementCandidates(const FMilStrategicForcePackage& Forces,
+		const FMilStrategicOperationsPackage& Operations, const FString& Reason,
+		FString* OutError = nullptr);
+	bool DecideEngagementResolution(const FMilStrategicForcePackage& Forces,
+		FName RequestingActorId, EMilStrategicControlMode RequestingMode, FName EngagementId,
+		EMilStrategicBattleResolutionMode ResolutionMode, int32 ExpectedRevision,
 		const FString& Reason, FString* OutError = nullptr);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;

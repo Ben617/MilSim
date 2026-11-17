@@ -202,6 +202,8 @@ private:
 	void RunTechnicalController();
 	void RunLogisticsPlanner();
 	void IssueExampleOperation();
+	void RunContactCheck();
+	void DecideFirstEngagement();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;

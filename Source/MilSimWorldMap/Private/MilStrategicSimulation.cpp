@@ -1850,11 +1850,36 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 	for (const FMilStrategicEngagement& Engagement : Engagements)
 	{
 		bool bFormationsValid = Engagement.FormationIds.Num() >= 2;
-		for (FName FormationId : Engagement.FormationIds) bFormationsValid &= FindFormation(FormationId) != nullptr;
+		bool bHasSideA = false;
+		bool bHasSideB = false;
+		TSet<FName> UniqueFormationIds;
+		for (FName FormationId : Engagement.FormationIds)
+		{
+			const FMilStrategicFormation* Formation = FindFormation(FormationId);
+			bFormationsValid &= Formation && !UniqueFormationIds.Contains(FormationId);
+			if (Formation) bHasSideA |= Formation->ActorId == Engagement.SideAActorId;
+			if (Formation) bHasSideB |= Formation->ActorId == Engagement.SideBActorId;
+			UniqueFormationIds.Add(FormationId);
+		}
+		bool bOrdersValid = true;
+		TSet<FName> UniqueOrderIds;
+		for (FName OrderId : Engagement.SourceOrderIds)
+		{
+			bOrdersValid &= FindOperationOrder(OrderId) != nullptr && !UniqueOrderIds.Contains(OrderId);
+			UniqueOrderIds.Add(OrderId);
+		}
 		if (Engagement.Id.IsNone() || EngagementIds.Contains(Engagement.Id)
 			|| !SectionIds.Contains(Engagement.SectionId)
 			|| !Forces.FindActor(Engagement.SideAActorId) || !Forces.FindActor(Engagement.SideBActorId)
-			|| Engagement.SideAActorId == Engagement.SideBActorId || !bFormationsValid
+			|| Engagement.SideAActorId == Engagement.SideBActorId || !bFormationsValid || !bHasSideA || !bHasSideB
+			|| (Engagement.InitiatorActorId != Engagement.SideAActorId
+				&& Engagement.InitiatorActorId != Engagement.SideBActorId)
+			|| !Engagement.Center.IsValid() || !FMath::IsFinite(Engagement.RadiusKm)
+			|| Engagement.RadiusKm < 0.0 || !FMath::IsFinite(Engagement.ClosestDistanceKm)
+			|| Engagement.ClosestDistanceKm < 0.0 || Engagement.WindowStart.GetTicks() <= 0
+			|| Engagement.WindowEnd <= Engagement.WindowStart || Engagement.SourceSectionRevision < 1
+			|| Engagement.SourceRelationRevision < 1 || !bOrdersValid
+			|| Engagement.TriggerExplanation.TrimStartAndEnd().IsEmpty()
 			|| Engagement.Revision < 1 || Engagement.ChangedAt.GetTicks() <= 0
 			|| Engagement.ChangeReason.TrimStartAndEnd().IsEmpty())
 		{
@@ -1862,6 +1887,45 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				*Engagement.Id.ToString()));
 		}
 		EngagementIds.Add(Engagement.Id);
+	}
+	TSet<FString> EngagementRevisionKeys;
+	TMap<FName, int32> LatestEngagementRevisions;
+	TMap<FName, FMilStrategicEngagement> LatestEngagementStates;
+	for (const FMilStrategicEngagementRevision& Revision : EngagementRevisions)
+	{
+		const FString Key = FString::Printf(TEXT("%s:%d"), *Revision.EngagementId.ToString(), Revision.Revision);
+		const bool bValid = !Revision.EngagementId.IsNone() && !EngagementRevisionKeys.Contains(Key)
+			&& Revision.State.Id == Revision.EngagementId && Revision.State.Revision == Revision.Revision
+			&& Revision.ChangedAt == Revision.State.ChangedAt && Revision.ChangedAt.GetTicks() > 0
+			&& !Revision.Reason.TrimStartAndEnd().IsEmpty()
+			&& (Revision.RequestingActorId.IsNone()
+				|| Revision.RequestingActorId == Revision.State.SideAActorId
+				|| Revision.RequestingActorId == Revision.State.SideBActorId);
+		if (!bValid)
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Gefechtskandidatenrevision: %s r%d"),
+				*Revision.EngagementId.ToString(), Revision.Revision));
+		EngagementRevisionKeys.Add(Key);
+		const int32 PreviousRevision = LatestEngagementRevisions.FindRef(Revision.EngagementId);
+		if (Revision.Revision != PreviousRevision + 1)
+			OutErrors.Add(FString::Printf(TEXT("Lueckenhafte Gefechtskandidatenhistorie: %s"),
+				*Revision.EngagementId.ToString()));
+		LatestEngagementRevisions.Add(Revision.EngagementId, Revision.Revision);
+		LatestEngagementStates.Add(Revision.EngagementId, Revision.State);
+	}
+	for (const FMilStrategicEngagement& Engagement : Engagements)
+	{
+		const FMilStrategicEngagement* Historical = LatestEngagementStates.Find(Engagement.Id);
+		if (!Historical || LatestEngagementRevisions.FindRef(Engagement.Id) != Engagement.Revision
+			|| Historical->SectionId != Engagement.SectionId || Historical->FormationIds != Engagement.FormationIds
+			|| Historical->Status != Engagement.Status || Historical->ResolutionMode != Engagement.ResolutionMode
+			|| Historical->SourceSectionRevision != Engagement.SourceSectionRevision
+			|| Historical->SourceRelationRevision != Engagement.SourceRelationRevision
+			|| Historical->SourceOrderIds != Engagement.SourceOrderIds
+			|| Historical->Trigger != Engagement.Trigger || Historical->ChangeReason != Engagement.ChangeReason)
+		{
+			OutErrors.Add(FString::Printf(TEXT("Gefechtskandidat und Historie weichen ab: %s"),
+				*Engagement.Id.ToString()));
+		}
 	}
 
 	TSet<FName> BattlePackageIds;
@@ -2068,6 +2132,7 @@ bool FMilWorldMapSession::MigrateToLatest(const FMilWorldMapDocument& Map,
 		OperationOrders.Reset();
 		OperationOrderRevisions.Reset();
 		Engagements.Reset();
+		EngagementRevisions.Reset();
 		BattlePackages.Reset();
 		BattleReports.Reset();
 		if (Operations)

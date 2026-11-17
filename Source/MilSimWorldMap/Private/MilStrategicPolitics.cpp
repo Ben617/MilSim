@@ -5,7 +5,7 @@
 
 namespace
 {
-	bool HasStableNamespace(FName Id)
+	bool HasStablePoliticsId(FName Id)
 	{
 		return !Id.IsNone() && Id.ToString().Contains(TEXT(":"));
 	}
@@ -55,14 +55,14 @@ bool FMilStrategicPoliticsPackage::Validate(const FMilStrategicForcePackage& For
 {
 	OutErrors.Reset();
 	if (FormatVersion != LatestFormatVersion) OutErrors.Add(TEXT("Ungueltige Politik-Paketversion"));
-	if (!HasStableNamespace(PackageId) || PackageRevision.IsEmpty() || ReferenceDate.IsEmpty())
+	if (!HasStablePoliticsId(PackageId) || PackageRevision.IsEmpty() || ReferenceDate.IsEmpty())
 		OutErrors.Add(TEXT("Politikpaket ohne stabile Identitaet, Revision oder Referenzdatum"));
 	if (ForcePackageId != Forces.PackageId || !CompatibleForceRevisions.Contains(Forces.PackageRevision))
 		OutErrors.Add(TEXT("Politikpaket ist nicht mit dem Streitkraeftepaket kompatibel"));
 	TSet<FName> SourceIds;
 	for (const FMilWorldMapSource& Source : Sources)
 	{
-		if (!HasStableNamespace(Source.Id) || SourceIds.Contains(Source.Id) || Source.Title.IsEmpty()
+		if (!HasStablePoliticsId(Source.Id) || SourceIds.Contains(Source.Id) || Source.Title.IsEmpty()
 			|| Source.License.IsEmpty() || Source.SourceUrl.IsEmpty() || Source.DataDate.IsEmpty()
 			|| Source.Sha256.Len() != 64)
 		{
@@ -75,7 +75,7 @@ bool FMilStrategicPoliticsPackage::Validate(const FMilStrategicForcePackage& For
 	for (const FMilDiplomaticRelationSeed& Relation : RelationSeeds)
 	{
 		const FString Pair = FMilStrategicPoliticsPackage::MakeRelationId(Relation.ActorAId, Relation.ActorBId).ToString();
-		if (!HasStableNamespace(Relation.Id) || ObjectIds.Contains(Relation.Id) || Pairs.Contains(Pair)
+		if (!HasStablePoliticsId(Relation.Id) || ObjectIds.Contains(Relation.Id) || Pairs.Contains(Pair)
 			|| Relation.ActorAId == Relation.ActorBId || !Forces.FindActor(Relation.ActorAId)
 			|| !Forces.FindActor(Relation.ActorBId) || Relation.Id != FMilStrategicPoliticsPackage::MakeRelationId(
 				Relation.ActorAId, Relation.ActorBId) || !SourceIds.Contains(Relation.SourceId)
@@ -90,7 +90,7 @@ bool FMilStrategicPoliticsPackage::Validate(const FMilStrategicForcePackage& For
 	}
 	for (const FMilPoliticalAgreementTemplate& Agreement : AgreementTemplates)
 	{
-		if (!HasStableNamespace(Agreement.Id) || ObjectIds.Contains(Agreement.Id) || Agreement.DisplayName.IsEmpty()
+		if (!HasStablePoliticsId(Agreement.Id) || ObjectIds.Contains(Agreement.Id) || Agreement.DisplayName.IsEmpty()
 			|| !SourceIds.Contains(Agreement.SourceId))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige oder doppelte Vertragsvorlage: %s"), *Agreement.Id.ToString()));
@@ -101,7 +101,7 @@ bool FMilStrategicPoliticsPackage::Validate(const FMilStrategicForcePackage& For
 	{
 		TSet<EMilPoliticalGoalType> Types;
 		for (EMilPoliticalGoalType Type : Goal.AllowedGoals) Types.Add(Type);
-		if (!HasStableNamespace(Goal.Id) || ObjectIds.Contains(Goal.Id) || Goal.DisplayName.IsEmpty()
+		if (!HasStablePoliticsId(Goal.Id) || ObjectIds.Contains(Goal.Id) || Goal.DisplayName.IsEmpty()
 			|| Goal.AllowedGoals.IsEmpty() || Types.Num() != Goal.AllowedGoals.Num()
 			|| !SourceIds.Contains(Goal.SourceId))
 		{
@@ -113,7 +113,7 @@ bool FMilStrategicPoliticsPackage::Validate(const FMilStrategicForcePackage& For
 	TSet<FName> LegacyIds;
 	for (const FMilWorldMapIdAlias& Alias : IdAliases)
 	{
-		if (!HasStableNamespace(Alias.LegacyId) || LegacyIds.Contains(Alias.LegacyId)
+		if (!HasStablePoliticsId(Alias.LegacyId) || LegacyIds.Contains(Alias.LegacyId)
 			|| Alias.LegacyId == Alias.CurrentId || !ObjectIds.Contains(Alias.CurrentId))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltige Politik-ID-Aliasregel: %s"), *Alias.LegacyId.ToString()));
