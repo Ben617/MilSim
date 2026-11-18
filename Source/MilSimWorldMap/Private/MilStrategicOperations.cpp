@@ -124,6 +124,46 @@ bool FMilStrategicBattlePackageRecord::FromJsonString(const FString& Json,
 	return true;
 }
 
+FString FMilStrategicBattleReportRecord::ComputeContentHash() const
+{
+	FMilStrategicBattleReportRecord Canonical = *this;
+	Canonical.ContentHash.Reset();
+	Canonical.bApplied = false;
+	Canonical.AppliedAt = FDateTime();
+	FString Json;
+	if (!FJsonObjectConverter::UStructToJsonObjectString(Canonical, Json, 0, 0, 0, nullptr, true)) return FString();
+	FTCHARToUTF8 Utf8(*Json);
+	return ComputeSha256(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+}
+
+bool FMilStrategicBattleReportRecord::ToJsonString(FString& OutJson, FString* OutError) const
+{
+	if (!FJsonObjectConverter::UStructToJsonObjectString(*this, OutJson, 0, 0, 0, nullptr, true))
+	{
+		if (OutError) *OutError = TEXT("Gefechtsbericht konnte nicht in JSON umgewandelt werden");
+		return false;
+	}
+	return true;
+}
+
+bool FMilStrategicBattleReportRecord::FromJsonString(const FString& Json,
+	FMilStrategicBattleReportRecord& OutReport, FString* OutError)
+{
+	FMilStrategicBattleReportRecord Candidate;
+	if (!FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Candidate, 0, 0, true))
+	{
+		if (OutError) *OutError = TEXT("Gefechtsbericht-JSON ist ungueltig");
+		return false;
+	}
+	if (Candidate.ContentHash.Len() != 64 || Candidate.ContentHash != Candidate.ComputeContentHash())
+	{
+		if (OutError) *OutError = TEXT("Gefechtsbericht-JSON besitzt keinen gueltigen Inhaltshash");
+		return false;
+	}
+	OutReport = MoveTemp(Candidate);
+	return true;
+}
+
 FName FMilStrategicOperationsPackage::ResolveAlias(FName Id) const
 {
 	TSet<FName> Visited;
@@ -166,6 +206,15 @@ const FMilStrategicResolutionProfileDefinition* FMilStrategicOperationsPackage::
 	return ResolutionProfiles.FindByPredicate([Resolved](const auto& Definition)
 	{
 		return Definition.Id == Resolved;
+	});
+}
+
+const FMilStrategicBattlePhaseDefinition* FMilStrategicOperationsPackage::FindBattlePhase(
+	EMilStrategicBattlePhase Phase) const
+{
+	return BattlePhaseDefinitions.FindByPredicate([Phase](const auto& Definition)
+	{
+		return Definition.Phase == Phase;
 	});
 }
 
@@ -299,6 +348,41 @@ bool FMilStrategicOperationsPackage::Validate(const FMilWorldMapDocument& Map,
 	}
 	if (ResolutionModes.Num() != 3)
 		OutErrors.Add(TEXT("Operationspaket benoetigt genau drei Aufloesungsprofile"));
+
+	TSet<EMilStrategicBattlePhase> DefinedPhases;
+	for (const FMilStrategicBattlePhaseDefinition& Definition : BattlePhaseDefinitions)
+	{
+		TSet<EMilStrategicCapabilityDimension> Dimensions;
+		double WeightSum = 0.0;
+		bool bWeightsValid = !Definition.CapabilityWeights.IsEmpty();
+		for (const FMilStrategicBattleCapabilityWeight& Weight : Definition.CapabilityWeights)
+		{
+			bWeightsValid &= !Dimensions.Contains(Weight.Dimension) && FMath::IsFinite(Weight.Weight)
+				&& Weight.Weight > 0.0;
+			Dimensions.Add(Weight.Dimension);
+			WeightSum += Weight.Weight;
+		}
+		if (DefinedPhases.Contains(Definition.Phase) || !bWeightsValid || WeightSum <= 0.0
+			|| !FMath::IsFinite(Definition.PersonnelExposure) || Definition.PersonnelExposure < 0.0
+			|| Definition.PersonnelExposure > 0.25 || !FMath::IsFinite(Definition.SystemExposure)
+			|| Definition.SystemExposure < 0.0 || Definition.SystemExposure > 0.25
+			|| !FMath::IsFinite(Definition.ResourceUseFraction) || Definition.ResourceUseFraction < 0.0
+			|| Definition.ResourceUseFraction > 1.0 || !FMath::IsFinite(Definition.RandomVariance)
+			|| Definition.RandomVariance < 0.0 || Definition.RandomVariance > 0.5
+			|| Definition.Explanation.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltige Gefechtsphasendefinition: %d"),
+				static_cast<int32>(Definition.Phase)));
+		}
+		DefinedPhases.Add(Definition.Phase);
+	}
+	if (DefinedPhases.Num() != 6)
+		OutErrors.Add(TEXT("Operationspaket benoetigt genau sechs Gefechtsphasendefinitionen"));
+	for (const FMilStrategicResolutionProfileDefinition& Profile : ResolutionProfiles)
+	{
+		for (EMilStrategicBattlePhase Phase : Profile.Phases)
+			if (!DefinedPhases.Contains(Phase)) OutErrors.Add(TEXT("Aufloesungsprofil referenziert undefinierte Phase"));
+	}
 
 	TSet<FName> LegacyIds;
 	for (const FMilWorldMapIdAlias& Alias : IdAliases)

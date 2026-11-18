@@ -788,6 +788,11 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 		FMilStrategicBattlePackageRecord& OutPackage, FString* OutError = nullptr);
 	bool BuildBattleTransitionRequest(FName BattlePackageId,
 		FMilStrategicBattleTransitionRequest& OutRequest, FString* OutError = nullptr) const;
+	FMilStrategicBattleReportRecord* FindBattleReport(FName Id);
+	const FMilStrategicBattleReportRecord* FindBattleReport(FName Id) const;
+	bool ResolveBattlePackage(const FMilStrategicOperationsPackage& Operations,
+		FName BattlePackageId, FMilStrategicBattleReportRecord& OutReport,
+		FString* OutError = nullptr);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

@@ -75,6 +75,19 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Datei gespeichert oder verändert; die referenzierte vorhandene Karte `L_World_Brigade` wurde nur als
   Textpfad gelesen und nicht gespeichert.
 
+## 2026-11-19 – WK7-M6, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, Slate, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** Sechs datengetriebene Gefechtsphasen, deterministischer KI-/Aggregatresolver, gemeinsamer
+  gehashter Gefechtsbericht, strikte Erhaltungsvalidierung, Operationsanzeige und Automationstest wurden rein
+  textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicBattleResolution.cpp`, Operations-/Berichtsstrukturen und Validator,
+  `MilStrategicOperations.cpp`, `WK7_CentralEuropeOperations.json`, Slate-Operationsfenster und den M6-Test
+  gemeinsam übernehmen. Die Paketrevision M6 akzeptiert M1 bis M5; bereits materialisierte M5-Battle-Packages
+  sollten wegen der erweiterten Seitenbindung neu materialisiert werden. Es wurde keine `.uasset`- oder
+  `.umap`-Datei gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

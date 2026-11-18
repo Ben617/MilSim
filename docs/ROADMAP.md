@@ -402,6 +402,14 @@ Bestände werden nicht überschritten und Formationen nicht parallel doppelt geb
 Weltkarten- und 341/341 MilSim-Tests sind grün; Materialisierung 7,47 ms. Als Nächstes folgt WK7-M6 „KI- und
 aggregierte Auflösung“.
 
+**Umsetzung 2026-11-19:** WK7-M6 „KI- und aggregierte Auflösung“ ist abgeschlossen. Sechs datengetriebene
+Phasen vergleichen ihre Fähigkeitsdimensionen getrennt und erklären Werte, Gewichte, Seitenanteil und
+deterministischen Zufallsfaktor; es gibt keine universelle Kampfstärke. Aggregat und taktische KI liefern
+denselben gehashten Berichtvertrag mit begrenzten Personal-, System-, Ressourcen-, Moral-, Erfahrungs-,
+Infrastruktur- und Raumwirkungen. Gleicher Seed ist reproduzierbar, Wiederholung idempotent und selbst neu
+gehashte Überwirkung wird abgewiesen. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 MilSim-Tests sind grün;
+Resolver 1,78 ms. Als Nächstes folgt WK7-M7 „Gefechtsbericht und atomarer Rücklauf“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

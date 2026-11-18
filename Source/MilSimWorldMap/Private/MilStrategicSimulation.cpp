@@ -2054,6 +2054,9 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 			|| Package.SourceSectionRevision < 1 || Package.CreatedAt.GetTicks() <= 0
 			|| Package.SourceEngagementRevision != Engagement->Revision
 			|| Package.ResolutionMode != Engagement->ResolutionMode
+			|| Package.SideAActorId != Engagement->SideAActorId
+			|| Package.SideBActorId != Engagement->SideBActorId
+			|| Package.InitiatorActorId != Engagement->InitiatorActorId
 			|| !Section || Package.SourceSectionRevision != Section->Revision
 			|| Package.SectionId != Engagement->SectionId
 			|| !FMath::IsNearlyEqual(Package.Center.Latitude, Engagement->Center.Latitude)
@@ -2078,11 +2081,122 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 		BattlePackageIds.Add(Package.Id);
 	}
 	TSet<FName> ReportIds;
+	TSet<FName> ReportedPackageIds;
 	for (const FMilStrategicBattleReportRecord& Report : BattleReports)
 	{
+		const FMilStrategicBattlePackageRecord* Package = BattlePackages.FindByPredicate(
+			[&Report](const auto& Candidate) { return Candidate.Id == Report.BattlePackageId; });
+		const FMilStrategicResolutionProfileDefinition* Profile = Package
+			? Operations.FindResolutionProfile(Package->ResolutionProfileId) : nullptr;
+		bool bPhasesValid = Package && Profile && Report.Phases.Num() == Profile->Phases.Num();
+		for (int32 PhaseIndex = 0; PhaseIndex < Report.Phases.Num(); ++PhaseIndex)
+		{
+			const FMilStrategicBattlePhaseResult& Phase = Report.Phases[PhaseIndex];
+			const FMilStrategicBattlePhaseDefinition* Definition = Operations.FindBattlePhase(Phase.Phase);
+			bPhasesValid &= Profile && PhaseIndex < Profile->Phases.Num()
+				&& Profile->Phases[PhaseIndex] == Phase.Phase && Definition
+				&& FMath::IsFinite(Phase.SideAPhaseShare) && Phase.SideAPhaseShare >= 0.0
+				&& Phase.SideAPhaseShare <= 1.0 && FMath::IsFinite(Phase.RandomFactor)
+				&& Phase.SideAPersonnelEffects >= 0 && Phase.SideBPersonnelEffects >= 0
+				&& Phase.SideASystemEffects >= 0 && Phase.SideBSystemEffects >= 0
+				&& !Phase.Explanation.TrimStartAndEnd().IsEmpty();
+			if (Definition)
+			{
+				bPhasesValid &= Phase.RandomFactor >= 1.0 - Definition->RandomVariance - UE_DOUBLE_SMALL_NUMBER
+					&& Phase.RandomFactor <= 1.0 + Definition->RandomVariance + UE_DOUBLE_SMALL_NUMBER
+					&& Phase.Dimensions.Num() == Definition->CapabilityWeights.Num();
+				TSet<EMilStrategicCapabilityDimension> Dimensions;
+				for (const FMilStrategicBattlePhaseDimensionResult& Dimension : Phase.Dimensions)
+				{
+					const FMilStrategicBattleCapabilityWeight* Weight =
+						Definition->CapabilityWeights.FindByPredicate([&Dimension](const auto& Candidate)
+						{ return Candidate.Dimension == Dimension.Dimension; });
+					bPhasesValid &= Weight && !Dimensions.Contains(Dimension.Dimension)
+						&& Weight && FMath::IsNearlyEqual(Weight->Weight, Dimension.Weight)
+						&& FMath::IsFinite(Dimension.SideAValue) && Dimension.SideAValue >= 0.0
+						&& FMath::IsFinite(Dimension.SideBValue) && Dimension.SideBValue >= 0.0
+						&& FMath::IsFinite(Dimension.SideAShare) && Dimension.SideAShare >= 0.0
+						&& Dimension.SideAShare <= 1.0
+						&& !Dimension.Explanation.TrimStartAndEnd().IsEmpty();
+					Dimensions.Add(Dimension.Dimension);
+				}
+			}
+		}
+		TSet<FName> OutcomeFormationIds;
+		bool bOutcomesValid = Package && Report.FormationOutcomes.Num() == Package->Formations.Num();
+		for (const FMilStrategicBattleFormationOutcome& Outcome : Report.FormationOutcomes)
+		{
+			const FMilStrategicBattleFormationSnapshot* Snapshot = Package
+				? Package->Formations.FindByPredicate([&Outcome](const auto& Candidate)
+				{ return Candidate.FormationId == Outcome.FormationId; }) : nullptr;
+			bOutcomesValid &= Snapshot && !OutcomeFormationIds.Contains(Outcome.FormationId)
+				&& FMath::IsFinite(Outcome.MoraleDelta) && Outcome.MoraleDelta >= -1.0
+				&& Outcome.MoraleDelta <= 1.0 && FMath::IsFinite(Outcome.ExperienceDelta)
+				&& Outcome.ExperienceDelta >= 0.0 && Outcome.ExperienceDelta <= 1.0
+				&& FMath::IsFinite(Outcome.DisplacementKm)
+				&& Package && FMath::Abs(Outcome.DisplacementKm) <= Package->RadiusKm + UE_DOUBLE_SMALL_NUMBER;
+			OutcomeFormationIds.Add(Outcome.FormationId);
+			TSet<FName> PersonnelIds;
+			for (const FMilStrategicBattlePersonnelEffect& Effect : Outcome.Personnel)
+			{
+				const FMilStrategicBattlePersonnelSnapshot* Source = Snapshot
+					? Snapshot->Personnel.FindByPredicate([&Effect](const auto& Candidate)
+					{ return Candidate.CategoryId == Effect.CategoryId; }) : nullptr;
+				const int32 Total = Effect.Killed + Effect.Wounded + Effect.Missing + Effect.Captured;
+				bOutcomesValid &= Source && !PersonnelIds.Contains(Effect.CategoryId)
+					&& Effect.Killed >= 0 && Effect.Wounded >= 0 && Effect.Missing >= 0
+					&& Effect.Captured >= 0 && Source && Total <= Source->Deployable;
+				PersonnelIds.Add(Effect.CategoryId);
+			}
+			bOutcomesValid &= Snapshot && Outcome.Personnel.Num() == Snapshot->Personnel.Num();
+			TSet<FName> SystemIds;
+			for (const FMilStrategicBattleSystemEffect& Effect : Outcome.Systems)
+			{
+				const FMilStrategicBattleSystemSnapshot* Source = Snapshot
+					? Snapshot->Systems.FindByPredicate([&Effect](const auto& Candidate)
+					{ return Candidate.SystemId == Effect.SystemId; }) : nullptr;
+				bOutcomesValid &= Source && !SystemIds.Contains(Effect.SystemId)
+					&& Effect.Destroyed >= 0 && Effect.Damaged >= 0
+					&& Source && Effect.Destroyed + Effect.Damaged <= Source->Operational;
+				SystemIds.Add(Effect.SystemId);
+			}
+			bOutcomesValid &= Snapshot && Outcome.Systems.Num() == Snapshot->Systems.Num();
+			TSet<FName> ResourceIds;
+			for (const FMilStrategicBattleResourceEffect& Effect : Outcome.Resources)
+			{
+				const FMilStrategicBattleResourceReservation* Reservation = Package
+					? Package->ResourceReservations.FindByPredicate([&Outcome, &Effect](const auto& Candidate)
+					{ return Candidate.FormationId == Outcome.FormationId
+						&& Candidate.ResourceId == Effect.ResourceId; }) : nullptr;
+				bOutcomesValid &= Reservation && !ResourceIds.Contains(Effect.ResourceId)
+					&& Effect.Consumed >= 0 && Reservation
+					&& Effect.Consumed <= Reservation->MaximumConsumption;
+				ResourceIds.Add(Effect.ResourceId);
+			}
+			const int32 ExpectedResources = Package ? Package->ResourceReservations.FilterByPredicate(
+				[&Outcome](const auto& Candidate) { return Candidate.FormationId == Outcome.FormationId; }).Num() : 0;
+			bOutcomesValid &= Outcome.Resources.Num() == ExpectedResources;
+		}
+		bool bInfrastructureValid = Package != nullptr;
+		TSet<FName> InfrastructureIds;
+		for (const FMilStrategicBattleInfrastructureEffect& Effect : Report.InfrastructureEffects)
+		{
+			bInfrastructureValid &= !Effect.ObjectId.IsNone() && Package
+				&& Package->InfrastructureNodeIds.Contains(Effect.ObjectId)
+				&& !InfrastructureIds.Contains(Effect.ObjectId) && FMath::IsFinite(Effect.DamageFraction)
+				&& Effect.DamageFraction >= 0.0 && Effect.DamageFraction <= 1.0
+				&& !Effect.Explanation.TrimStartAndEnd().IsEmpty();
+			InfrastructureIds.Add(Effect.ObjectId);
+		}
 		if (Report.Id.IsNone() || ReportIds.Contains(Report.Id)
-			|| !BattlePackageIds.Contains(Report.BattlePackageId) || Report.BattlePackageHash.Len() != 64
-			|| Report.CreatedAt.GetTicks() <= 0
+			|| ReportedPackageIds.Contains(Report.BattlePackageId) || !Package
+			|| Report.BattlePackageHash.Len() != 64 || Report.BattlePackageHash != Package->ContentHash
+			|| Report.ContentHash.Len() != 64 || Report.ContentHash != Report.ComputeContentHash()
+			|| Report.ResolutionMode != Package->ResolutionMode || Report.RandomSeed != Package->RandomSeed
+			|| Report.CreatedAt.GetTicks() <= 0 || !bPhasesValid || !bOutcomesValid
+			|| !bInfrastructureValid || !FMath::IsFinite(Report.TerritorialShiftKm)
+			|| FMath::Abs(Report.TerritorialShiftKm) > Package->RadiusKm + UE_DOUBLE_SMALL_NUMBER
+			|| Report.Summary.TrimStartAndEnd().IsEmpty()
 			|| (Report.bApplied && Report.AppliedAt.GetTicks() <= 0)
 			|| (!Report.bApplied && Report.AppliedAt.GetTicks() > 0))
 		{
@@ -2090,6 +2204,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				*Report.Id.ToString()));
 		}
 		ReportIds.Add(Report.Id);
+		ReportedPackageIds.Add(Report.BattlePackageId);
 	}
 	return OutErrors.IsEmpty();
 }

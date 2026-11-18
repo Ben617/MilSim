@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-17. Status: **WK7-M1 bis WK7-M5 umgesetzt; als Nächstes WK7-M6**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-19. Status: **WK7-M1 bis WK7-M6 umgesetzt; als Nächstes WK7-M7**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -289,7 +289,7 @@ Mindestens erforderlich sind:
 | **WK7-M3 Zuweisungen und Operationsaufträge – umgesetzt 2026-11-16** | Verbände, Reserven, Unterstützung, Achsen, Ziele, Zeit und Abbruchbedingungen | autorisierte Befehle verhindern Doppelbelegung und sind vollständig historisiert |
 | **WK7-M4 Kontakt und Gefechtskandidaten – umgesetzt 2026-11-17** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
 | **WK7-M5 Battle-Package und taktischer Übergang – umgesetzt 2026-11-17** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
-| **WK7-M6 KI- und aggregierte Auflösung** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
+| **WK7-M6 KI- und aggregierte Auflösung – umgesetzt 2026-11-19** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
 | **WK7-M7 Gefechtsbericht und atomarer Rücklauf** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
 | **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
 
@@ -408,3 +408,28 @@ materialisieren und zeigt Paket, Modus, Verbandszahl und Karte. Build, 5/5 WK7-,
 projektweite MilSim-Tests sind ohne Fehlschlag abgeschlossen; die Materialisierung benötigt im Test 7,47 ms
 bei einem Budget von 100 ms. Keine Binärassets geändert. Als Nächstes folgt WK7-M6 „KI- und aggregierte
 Auflösung“.
+
+### 20.6 WK7-M6 – KI- und aggregierte Auflösung
+
+Umgesetzt am 2026-11-19. Das Operationspaket definiert Aufklärung, Annäherung, Feuer, Manöver, Durchhalten und
+Rückzug mit jeweils eigenen Fähigkeitsgewichten, Personal- und Systemexposition, Ressourcenanteil,
+Zufallsband und Erklärung. Der Resolver bildet keinen globalen Kampfstärkewert. Stattdessen vergleicht er jede
+Fähigkeitsdimension innerhalb ihrer Phase und speichert Ausgangswerte, Gewicht, Seitenanteil und den aus dem
+M5-Startwert abgeleiteten Zufallsfaktor vollständig im Bericht.
+
+`ResolveBattlePackage` verarbeitet aggregierte und taktische KI-Pakete über denselben Berichtvertrag.
+Interaktive Spielerpakete bleiben dem taktischen Level vorbehalten und werden nicht automatisch simuliert.
+Personalwirkungen werden als Gefallene, Verwundete, Vermisste und Gefangene, Systemwirkungen als zerstört oder
+beschädigt sowie Ressourcenverbrauch je Formation ausgewiesen. Moral, Erfahrung, Verschiebung,
+Infrastrukturwirkung, Raumgewinn und Abschlussgrund werden reproduzierbar abgeleitet. Jede Wirkung ist direkt
+gegen Personal, einsatzfähige Systeme und die reservierten Ressourcenobergrenzen des unveränderten
+Battle-Packages begrenzt.
+
+Der gemeinsame Gefechtsbericht besitzt Paket-Hash, eigenen SHA-256, Modus, Startwert, sechs Phasenergebnisse,
+Formationsfolgen, Infrastrukturwirkung, Raumverschiebung und Abschlussgrund. Wiederholte Auflösung liefert
+idempotent denselben Bericht; gleicher Zustand und Startwert erzeugen denselben Inhaltshash. JSON-Roundtrip
+und Sessionvalidator prüfen Phasenfolge, Dimensionsgewichte, Zufallsband und Erhaltung auch dann, wenn ein
+manipulierter Bericht neu gehasht wurde. Das linke Operationsfenster kann ein vorbereitetes Paket auflösen und
+zeigt Bericht, Phasenzahl und Raumverschiebung. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 projektweite
+MilSim-Tests sind ohne Fehlschlag abgeschlossen. Der Resolver benötigt 1,78 ms bei einem Budget von 50 ms.
+Keine Binärassets geändert. Als Nächstes folgt WK7-M7 „Gefechtsbericht und atomarer Rücklauf“.

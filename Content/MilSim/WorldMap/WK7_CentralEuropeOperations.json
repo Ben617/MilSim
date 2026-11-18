@@ -1,12 +1,13 @@
 {
   "formatVersion": 1,
   "packageId": "operations-package:central-europe-pilot",
-  "packageRevision": "wk7-m5-battle-package-6c18d4e2",
+  "packageRevision": "wk7-m6-phased-resolution-93a7c5d1",
   "compatiblePackageRevisions": [
     "wk7-m1-7d5568a5b831",
     "wk7-m2-dynamic-fronts-21b64f7a",
     "wk7-m3-operations-orders-8f64c21d",
-    "wk7-m4-contact-candidates-49e7a2c1"
+    "wk7-m4-contact-candidates-49e7a2c1",
+    "wk7-m5-battle-package-6c18d4e2"
   ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",
@@ -244,6 +245,87 @@
         "Withdrawal"
       ],
       "explanation": "Mehrphasiger Vertrag für eine deterministische strategische Auflösung ohne Gesamtstärke."
+    }
+  ],
+  "battlePhaseDefinitions": [
+    {
+      "phase": "Reconnaissance",
+      "capabilityWeights": [
+        { "dimension": "Reconnaissance", "weight": 0.65 },
+        { "dimension": "CommandAndControl", "weight": 0.35 }
+      ],
+      "personnelExposure": 0.001,
+      "systemExposure": 0.0005,
+      "resourceUseFraction": 0.1,
+      "randomVariance": 0.04,
+      "explanation": "Aufklärung und Führung bestimmen Lagebild, Überraschung und Zielqualität."
+    },
+    {
+      "phase": "Approach",
+      "capabilityWeights": [
+        { "dimension": "Mobility", "weight": 0.45 },
+        { "dimension": "Engineering", "weight": 0.25 },
+        { "dimension": "Reconnaissance", "weight": 0.3 }
+      ],
+      "personnelExposure": 0.003,
+      "systemExposure": 0.001,
+      "resourceUseFraction": 0.15,
+      "randomVariance": 0.05,
+      "explanation": "Beweglichkeit, Pioniere und Aufklärung prägen die Annäherung."
+    },
+    {
+      "phase": "Fire",
+      "capabilityWeights": [
+        { "dimension": "DirectFireSoft", "weight": 0.25 },
+        { "dimension": "DirectFireHard", "weight": 0.2 },
+        { "dimension": "IndirectFire", "weight": 0.25 },
+        { "dimension": "Protection", "weight": 0.3 }
+      ],
+      "personnelExposure": 0.018,
+      "systemExposure": 0.014,
+      "resourceUseFraction": 0.25,
+      "randomVariance": 0.08,
+      "explanation": "Direktes und indirektes Feuer wirken getrennt gegen Schutz."
+    },
+    {
+      "phase": "Maneuver",
+      "capabilityWeights": [
+        { "dimension": "Mobility", "weight": 0.35 },
+        { "dimension": "Engineering", "weight": 0.2 },
+        { "dimension": "CommandAndControl", "weight": 0.25 },
+        { "dimension": "Protection", "weight": 0.2 }
+      ],
+      "personnelExposure": 0.011,
+      "systemExposure": 0.009,
+      "resourceUseFraction": 0.2,
+      "randomVariance": 0.07,
+      "explanation": "Beweglichkeit, Pioniere, Führung und Schutz bestimmen Raumgewinn."
+    },
+    {
+      "phase": "Endurance",
+      "capabilityWeights": [
+        { "dimension": "LogisticsSupport", "weight": 0.45 },
+        { "dimension": "MedicalSupport", "weight": 0.25 },
+        { "dimension": "Protection", "weight": 0.3 }
+      ],
+      "personnelExposure": 0.005,
+      "systemExposure": 0.003,
+      "resourceUseFraction": 0.2,
+      "randomVariance": 0.04,
+      "explanation": "Logistik, Sanität und Schutz bestimmen das Durchhaltevermögen."
+    },
+    {
+      "phase": "Withdrawal",
+      "capabilityWeights": [
+        { "dimension": "Mobility", "weight": 0.4 },
+        { "dimension": "CommandAndControl", "weight": 0.35 },
+        { "dimension": "Protection", "weight": 0.25 }
+      ],
+      "personnelExposure": 0.007,
+      "systemExposure": 0.004,
+      "resourceUseFraction": 0.1,
+      "randomVariance": 0.06,
+      "explanation": "Beweglichkeit, Führung und Schutz begrenzen Verluste beim Lösen."
     }
   ]
 }

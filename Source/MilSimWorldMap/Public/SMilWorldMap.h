@@ -205,6 +205,7 @@ private:
 	void RunContactCheck();
 	void DecideFirstEngagement();
 	void MaterializeFirstBattlePackage();
+	void ResolveFirstBattlePackage();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;

@@ -1332,6 +1332,19 @@ wird nur, was die Simulation führt, nicht die Darstellung.
   Resolver. Vor Ausgabe wird das Paket als JSON roundtrip-geprüft; nur taktische Modi verlangen einen
   Levelwechsel auf die im Operationspaket referenzierte Karte.
 
+## WK7-M6 – KI- und aggregierte Auflösung (2026-11-19)
+
+- `FMilStrategicBattlePhaseDefinition` hält je Phase Dimensionsgewichte, Expositionen, Ressourcenanteil und
+  Zufallsband im Operationspaket. Die sechs Definitionen sind vollständig und eindeutig validiert.
+- `ResolveBattlePackage` liest ausschließlich den unveränderlichen M5-Snapshot. Jede Dimension wird innerhalb
+  ihrer Phase verglichen; ein globaler oder gespeicherter Gesamtstärkewert existiert nicht.
+- `FMilStrategicBattleReportRecord` ist der gemeinsame Vertrag für Aggregat, taktische KI und später den
+  taktischen Spieleradapter. Phasenfaktoren und Formationsfolgen sind vollständig erklärt und gehasht.
+- Laufende Restbestände pro Personalgruppe, System und Reservierung begrenzen jede einzelne Phase. Die Summe
+  kann deshalb niemals den Paketbestand beziehungsweise die reservierte Verbrauchsobergrenze überschreiten.
+- Zufall stammt ausschließlich aus `BattlePackage.RandomSeed`; Berichtszeit und ID sind ebenfalls aus dem
+  Paket abgeleitet. Wiederholung und paralleler identischer Lauf ergeben denselben SHA-256.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

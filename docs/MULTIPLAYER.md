@@ -149,3 +149,16 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Schnappschuss. Netzwerktransport und Signatur kommen später, ohne den Datenvertrag zu ändern.
 - Ein Server kann ein taktisches Level laden oder einen KI-/Aggregat-Worker starten. Alle drei Wege erhalten
   denselben roundtrip-geprüften Manifesttyp und dürfen nur innerhalb der reservierten Obergrenzen wirken.
+
+## WK7-M6 KI- und aggregierte Auflösung (2026-11-19)
+
+- Der Server oder ein autorisierter Resolver-Worker führt die sechs Phasen aus. Clients dürfen weder Seed,
+  Phasengewichte, Zufallsfaktoren noch Ergebniswirkungen bestimmen.
+- Aggregierter Resolver und taktische KI benutzen denselben unveränderlichen Manifest- und Berichtvertrag.
+  Ein taktischer Spieler liefert später denselben Berichttyp zurück, wird aber nicht serverseitig automatisch
+  durch den Aggregatresolver ersetzt.
+- Paket-Hash und eigener Bericht-Hash erlauben dem Server, Wiederholung, Manipulation und einen Bericht für das
+  falsche Gefecht abzuweisen. Die vollständigen Dimensionswerte bleiben gemäß Aufklärung und Relevanzfilter
+  serverintern; Clients erhalten nur ihr zulässiges Lage- und Ergebnisbild.
+- Deterministischer Seed, stabile Sortierung und paketabgeleitete Zeit ermöglichen reproduzierbare Workerläufe.
+  Der atomare serverseitige Import der validierten Wirkung folgt in WK7-M7.

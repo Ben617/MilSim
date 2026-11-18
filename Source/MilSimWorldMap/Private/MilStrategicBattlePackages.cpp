@@ -116,6 +116,9 @@ bool FMilWorldMapSession::MaterializeBattlePackage(const FMilWorldMapDocument& M
 	FMilStrategicBattlePackageRecord Package;
 	Package.Id = FName(*(TEXT("battle-package:") + EngagementId.ToString()));
 	Package.EngagementId = EngagementId;
+	Package.SideAActorId = Engagement->SideAActorId;
+	Package.SideBActorId = Engagement->SideBActorId;
+	Package.InitiatorActorId = Engagement->InitiatorActorId;
 	Package.SourceSessionRevision = FormatVersion;
 	Package.SourceEngagementRevision = Engagement->Revision;
 	Package.SourceSectionRevision = Section->Revision;

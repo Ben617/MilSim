@@ -426,6 +426,16 @@ taktischen Spieler, taktische KI oder aggregierten Resolver. Build, 5/5 WK7-, 61
 MilSim-Tests sind ohne Fehlschlag abgeschlossen; Materialisierung 7,47 ms. Keine Binärassets geändert.
 Nächster Schritt: WK7-M6 – KI- und aggregierte Auflösung.
 
+**WK7-M6 abgeschlossen 2026-11-19 – KI- und aggregierte Auflösung:** Die sechs Phasen Aufklärung, Annäherung,
+Feuer, Manöver, Durchhalten und Rückzug sind mit eigenen Fähigkeitsgewichten, Expositionen,
+Ressourcenanteilen und Zufallsbändern datengetrieben. Der Resolver verwendet keinen Gesamtstärkewert, sondern
+pro Phase getrennte, erklärte Dimensionsvergleiche. Aggregierte und taktische KI-Auflösung liefern denselben
+SHA-256-geschützten Berichtvertrag mit begrenzten Personal-, System-, Ressourcen-, Moral-, Erfahrungs-,
+Infrastruktur- und Raumwirkungen; interaktive Pakete bleiben dem taktischen Level vorbehalten. Gleicher Seed
+liefert bitgleichen Inhalt, Wiederholung ist idempotent, und strikte Validierung verhindert auch neu gehashte
+Überwirkung. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 MilSim-Tests sind ohne Fehlschlag abgeschlossen;
+Resolver 1,78 ms. Keine Binärassets geändert. Nächster Schritt: WK7-M7 – Gefechtsbericht und atomarer Rücklauf.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

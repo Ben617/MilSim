@@ -920,7 +920,7 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 		}
 		Status = bPoliticsPackageLoaded && bLogisticsPackageLoaded && bUnitValuesPackageLoaded
 			? bOperationsPackageLoaded
-				? FString::Printf(TEXT("WK7-M5: %d Frontabschnitte; Battle-Package-Uebergabe bereit."),
+				? FString::Printf(TEXT("WK7-M6: %d Frontabschnitte; phasenweise Gefechtsaufloesung bereit."),
 					Session.FrontSections.Num())
 				: FString::Printf(TEXT("Operationspaket nicht geladen: %s"), *FString::Join(OperationsErrors, TEXT("; ")))
 			: bPoliticsPackageLoaded
@@ -1183,6 +1183,10 @@ void SMilWorldMap::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
 							ToolButton(TEXT("Battle-Paket erstellen"), [this]() { MaterializeFirstBattlePackage(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+						[
+							ToolButton(TEXT("Battle-Paket aufloesen"), [this]() { ResolveFirstBattlePackage(); })
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 						[
@@ -1799,6 +1803,15 @@ FString SMilWorldMap::OperationsText() const
 		Rows.Add(FString::Printf(TEXT("Battle-Paket: %s · %s · %d Verbaende\nKarte: %s"),
 			*Package.Id.ToString(), Mode, Package.Formations.Num(), *Package.MapAssetPath));
 	}
+	for (const FMilStrategicBattleReportRecord& Report : Session.BattleReports)
+	{
+		const FMilStrategicBattlePackageRecord* Package = Session.FindBattlePackage(Report.BattlePackageId);
+		const FMilStrategicEngagement* Engagement = Package ? Session.FindEngagement(Package->EngagementId) : nullptr;
+		if (SelectedActorId != NAME_None && Engagement
+			&& Engagement->SideAActorId != SelectedActorId && Engagement->SideBActorId != SelectedActorId) continue;
+		Rows.Add(FString::Printf(TEXT("Gefechtsbericht: %s · %d Phasen · %.2f km\n%s"),
+			*Report.Id.ToString(), Report.Phases.Num(), Report.TerritorialShiftKm, *Report.Summary));
+	}
 	if (Rows.Num() == 1) Rows.Add(TEXT("Noch keine Zuweisung oder kein Auftrag fuer diesen Akteur."));
 	return FString::Join(Rows, TEXT("\n"));
 }
@@ -1872,6 +1885,28 @@ void SMilWorldMap::MaterializeFirstBattlePackage()
 	Status = FString::Printf(TEXT("WK7-M5: %s bereit; %s auf %s."), *Package.Id.ToString(),
 		Transition.bRequiresLevelLoad ? TEXT("Leveluebergang") : TEXT("Resolver-Uebergabe"),
 		*Transition.MapAssetPath);
+}
+
+void SMilWorldMap::ResolveFirstBattlePackage()
+{
+	FMilStrategicBattlePackageRecord* Package = Session.BattlePackages.FindByPredicate([this](const auto& Candidate)
+	{
+		const FMilStrategicEngagement* Engagement = Session.FindEngagement(Candidate.EngagementId);
+		return Candidate.bActive && Engagement
+			&& (Engagement->SideAActorId == SelectedActorId || Engagement->SideBActorId == SelectedActorId);
+	});
+	if (!bOperationsPackageLoaded || !Package)
+	{
+		Status = TEXT("Kein aktives Battle-Package fuer den ausgewaehlten Akteur.");
+		return;
+	}
+	const FName PackageId = Package->Id;
+	FMilStrategicBattleReportRecord Report;
+	FString Error;
+	Status = Session.ResolveBattlePackage(OperationsPackage, PackageId, Report, &Error)
+		? FString::Printf(TEXT("WK7-M6: %s in %d Phasen aufgeloest; Raumverschiebung %.2f km."),
+			*PackageId.ToString(), Report.Phases.Num(), Report.TerritorialShiftKm)
+		: Error;
 }
 
 FString SMilWorldMap::PoliticalRelationsText() const

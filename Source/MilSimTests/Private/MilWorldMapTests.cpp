@@ -5560,6 +5560,260 @@ bool FMilWorldMapBattlePackageTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapBattleResolutionTest,
+	"MilSim.WorldMap.WK7.AIAndAggregatedBattleResolution",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapBattleResolutionTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestEqual(TEXT("M6 definiert genau sechs datengetriebene Gefechtsphasen"),
+		Operations.BattlePhaseDefinitions.Num(), 6);
+	FMilWorldMapSession Base;
+	if (!Base.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Base.InitializePersonnelFromPackage(UnitValues);
+	Base.InitializeEquipmentFromPackage(UnitValues);
+	Base.InitializeReadinessFromPackage(UnitValues);
+	Base.OperationsPackageId = Operations.PackageId;
+	Base.OperationsPackageRevision = Operations.PackageRevision;
+	if (Base.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M6 Testfront"), &Error) <= 0)
+	{
+		AddError(Error.IsEmpty() ? TEXT("WK7-M6 Frontabschnitte fehlen") : Error);
+		return true;
+	}
+	const FMilStrategicFrontSection* Section = Base.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			&& Candidate.SideBActorId == TEXT("actor:exercise:red")
+			&& Candidate.RegionIds.Contains(TEXT("region:de"));
+	});
+	const FMilStrategicFormation* Blue = Base.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:blue")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	const FMilStrategicFormation* Red = Base.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:red")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	if (!Section || !Blue || !Red)
+	{
+		AddError(TEXT("WK7-M6 benoetigt deutschen Frontabschnitt sowie blauen und roten Verband"));
+		return true;
+	}
+	const FName BlueId = Blue->Id;
+	const FName RedId = Red->Id;
+	FMilStrategicEngagement Engagement;
+	Engagement.Id = TEXT("engagement:test:wk7-m6");
+	Engagement.SectionId = Section->Id;
+	Engagement.SideAActorId = TEXT("actor:exercise:blue");
+	Engagement.SideBActorId = TEXT("actor:exercise:red");
+	Engagement.FormationIds = {BlueId, RedId};
+	Engagement.InitiatorActorId = Engagement.SideAActorId;
+	Engagement.Center = Base.FrontLines[0].Points[0];
+	Engagement.RadiusKm = Operations.ContactDistanceKm;
+	Engagement.WindowStart = Base.CurrentTime;
+	Engagement.WindowEnd = Base.CurrentTime + FTimespan::FromHours(12.0);
+	Engagement.SourceSectionRevision = Section->Revision;
+	Engagement.SourceRelationRevision = 1;
+	Engagement.ClosestDistanceKm = 1.0;
+	Engagement.TriggerExplanation = TEXT("Fiktiver WK7-M6 aufloesbarer Kontakt");
+	Engagement.Status = EMilStrategicEngagementStatus::Resolving;
+	Engagement.ResolutionMode = EMilStrategicBattleResolutionMode::Aggregated;
+	Engagement.Revision = 1;
+	Engagement.ChangedAt = Base.CurrentTime;
+	Engagement.ChangeReason = TEXT("WK7-M6 aggregierte Testentscheidung");
+	Base.Engagements.Add(Engagement);
+	FMilStrategicEngagementRevision Revision;
+	Revision.EngagementId = Engagement.Id;
+	Revision.Revision = 1;
+	Revision.Type = EMilStrategicOperationsChangeType::Created;
+	Revision.State = Engagement;
+	Revision.RequestingActorId = Engagement.SideAActorId;
+	Revision.ChangedAt = Engagement.ChangedAt;
+	Revision.Reason = Engagement.ChangeReason;
+	Base.EngagementRevisions.Add(Revision);
+
+	auto MaterializeForMode = [&](EMilStrategicBattleResolutionMode Mode, FMilWorldMapSession& OutSession,
+		FMilStrategicBattlePackageRecord& OutPackage)
+	{
+		OutSession = Base;
+		OutSession.Engagements[0].ResolutionMode = Mode;
+		OutSession.EngagementRevisions[0].State.ResolutionMode = Mode;
+		return OutSession.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Engagement.Id, 1, TEXT("WK7-M6 Battle-Package materialisieren"), OutPackage, &Error);
+	};
+	FMilWorldMapSession Aggregated;
+	FMilStrategicBattlePackageRecord AggregatedPackage;
+	if (!MaterializeForMode(EMilStrategicBattleResolutionMode::Aggregated,
+		Aggregated, AggregatedPackage))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession RepeatedRun = Aggregated;
+	const double StartSeconds = FPlatformTime::Seconds();
+	FMilStrategicBattleReportRecord Report;
+	TestTrue(FString::Printf(TEXT("aggregiertes Gefecht wird aufgeloest: %s"), *Error),
+		Aggregated.ResolveBattlePackage(Operations, AggregatedPackage.Id, Report, &Error));
+	const double ResolveMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK7-M6 aggregiertes Bataillonsgefecht in %.3f ms"), ResolveMs));
+	TestTrue(FString::Printf(TEXT("aggregierte Aufloesung bleibt unter 50 ms: %.3f ms"), ResolveMs),
+		ResolveMs < 50.0);
+	TestTrue(TEXT("Bericht nutzt sechs geordnete erklaerte Phasen"), Report.Phases.Num() == 6
+		&& Report.Phases[0].Phase == EMilStrategicBattlePhase::Reconnaissance
+		&& Report.Phases[1].Phase == EMilStrategicBattlePhase::Approach
+		&& Report.Phases[2].Phase == EMilStrategicBattlePhase::Fire
+		&& Report.Phases[3].Phase == EMilStrategicBattlePhase::Maneuver
+		&& Report.Phases[4].Phase == EMilStrategicBattlePhase::Endurance
+		&& Report.Phases[5].Phase == EMilStrategicBattlePhase::Withdrawal
+		&& Report.Phases.ContainsByPredicate([](const auto& Phase)
+		{ return Phase.Dimensions.Num() >= 3 && !Phase.Explanation.IsEmpty(); }));
+	TestTrue(TEXT("Bericht bindet Paket, Modus, Seed und Inhaltshash"),
+		Report.BattlePackageId == AggregatedPackage.Id
+		&& Report.BattlePackageHash == AggregatedPackage.ContentHash
+		&& Report.ResolutionMode == EMilStrategicBattleResolutionMode::Aggregated
+		&& Report.RandomSeed == AggregatedPackage.RandomSeed && Report.ContentHash.Len() == 64);
+
+	FMilStrategicBattleReportRecord RepeatedReport;
+	TestTrue(TEXT("gleicher Seed und Zustand erzeugen bitgleichen Bericht"),
+		RepeatedRun.ResolveBattlePackage(Operations, AggregatedPackage.Id, RepeatedReport, &Error)
+		&& RepeatedReport.ContentHash == Report.ContentHash);
+	const int32 ReportCount = Aggregated.BattleReports.Num();
+	TestTrue(TEXT("erneute Aufloesung ist idempotent"),
+		Aggregated.ResolveBattlePackage(Operations, AggregatedPackage.Id, RepeatedReport, &Error)
+		&& RepeatedReport.ContentHash == Report.ContentHash
+		&& Aggregated.BattleReports.Num() == ReportCount);
+
+	bool bEffectsBounded = Report.FormationOutcomes.Num() == AggregatedPackage.Formations.Num();
+	int32 TotalPersonnelEffects = 0;
+	int64 TotalResourceUse = 0;
+	for (const FMilStrategicBattleFormationOutcome& Outcome : Report.FormationOutcomes)
+	{
+		const FMilStrategicBattleFormationSnapshot* Snapshot = AggregatedPackage.Formations.FindByPredicate(
+			[&Outcome](const auto& Candidate) { return Candidate.FormationId == Outcome.FormationId; });
+		bEffectsBounded &= Snapshot != nullptr;
+		for (const FMilStrategicBattlePersonnelEffect& Effect : Outcome.Personnel)
+		{
+			const FMilStrategicBattlePersonnelSnapshot* Source = Snapshot
+				? Snapshot->Personnel.FindByPredicate([&Effect](const auto& Candidate)
+				{ return Candidate.CategoryId == Effect.CategoryId; }) : nullptr;
+			bEffectsBounded &= Source && Effect.Killed + Effect.Wounded + Effect.Missing + Effect.Captured
+				<= Source->Deployable;
+			TotalPersonnelEffects += Effect.Killed + Effect.Wounded + Effect.Missing + Effect.Captured;
+		}
+		for (const FMilStrategicBattleSystemEffect& Effect : Outcome.Systems)
+		{
+			const FMilStrategicBattleSystemSnapshot* Source = Snapshot
+				? Snapshot->Systems.FindByPredicate([&Effect](const auto& Candidate)
+				{ return Candidate.SystemId == Effect.SystemId; }) : nullptr;
+			bEffectsBounded &= Source && Effect.Destroyed + Effect.Damaged <= Source->Operational;
+		}
+		for (const FMilStrategicBattleResourceEffect& Effect : Outcome.Resources)
+		{
+			const FMilStrategicBattleResourceReservation* Reservation =
+				AggregatedPackage.ResourceReservations.FindByPredicate([&Outcome, &Effect](const auto& Candidate)
+				{ return Candidate.FormationId == Outcome.FormationId
+					&& Candidate.ResourceId == Effect.ResourceId; });
+			bEffectsBounded &= Reservation && Effect.Consumed <= Reservation->MaximumConsumption;
+			TotalResourceUse += Effect.Consumed;
+		}
+	}
+	TestTrue(TEXT("Personal-, System- und Ressourcenwirkungen bleiben innerhalb des Manifests"),
+		bEffectsBounded);
+	TestTrue(TEXT("Resolver erzeugt im fiktiven Bataillonsgefecht tatsaechliche begrenzte Wirkungen"),
+		TotalPersonnelEffects > 0 && TotalResourceUse > 0);
+
+	FString ReportJson;
+	FMilStrategicBattleReportRecord ReportRoundTrip;
+	TestTrue(TEXT("gemeinsamer Gefechtsbericht wird als JSON serialisiert"), Report.ToJsonString(ReportJson, &Error));
+	TestTrue(FString::Printf(TEXT("Gefechtsbericht besteht Hash-geprueften Roundtrip: %s"), *Error),
+		FMilStrategicBattleReportRecord::FromJsonString(ReportJson, ReportRoundTrip, &Error));
+	TestEqual(TEXT("Berichtsroundtrip bleibt bitgleich"), ReportRoundTrip.ContentHash, Report.ContentHash);
+	FMilStrategicBattleReportRecord AppliedView = Report;
+	AppliedView.bApplied = true;
+	AppliedView.AppliedAt = Report.CreatedAt + FTimespan::FromHours(1.0);
+	TestEqual(TEXT("spaeterer Importstatus veraendert den unveraenderlichen Ergebnis-Hash nicht"),
+		AppliedView.ComputeContentHash(), Report.ContentHash);
+
+	FMilWorldMapSession TacticalAI;
+	FMilStrategicBattlePackageRecord TacticalAIPackage;
+	TestTrue(TEXT("taktische KI nutzt denselben Battle-Package-Vertrag"),
+		MaterializeForMode(EMilStrategicBattleResolutionMode::TacticalAI, TacticalAI, TacticalAIPackage));
+	FMilStrategicBattleReportRecord TacticalAIReport;
+	TestTrue(TEXT("taktische KI liefert denselben Berichtvertrag mit sechs Phasen"),
+		TacticalAI.ResolveBattlePackage(Operations, TacticalAIPackage.Id, TacticalAIReport, &Error)
+		&& TacticalAIReport.ResolutionMode == EMilStrategicBattleResolutionMode::TacticalAI
+		&& TacticalAIReport.Phases.Num() == Report.Phases.Num()
+		&& TacticalAIReport.FormationOutcomes.Num() == Report.FormationOutcomes.Num());
+	FMilWorldMapSession TacticalPlayer;
+	FMilStrategicBattlePackageRecord TacticalPlayerPackage;
+	TestTrue(TEXT("interaktiver Modus materialisiert weiterhin denselben Manifesttyp"),
+		MaterializeForMode(EMilStrategicBattleResolutionMode::TacticalPlayer,
+			TacticalPlayer, TacticalPlayerPackage));
+	TestFalse(TEXT("strategischer Resolver simuliert kein interaktives Spiel automatisch"),
+		TacticalPlayer.ResolveBattlePackage(Operations, TacticalPlayerPackage.Id,
+			RepeatedReport, &Error));
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("M6-Session ist streng gueltig: %s"), *FString::Join(Errors, TEXT("; "))),
+		Aggregated.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString SessionJson;
+	FMilWorldMapSession LoadedSession;
+	TestTrue(TEXT("M6-Session wird serialisiert"), Aggregated.ToJsonString(SessionJson, &Error));
+	TestTrue(FString::Printf(TEXT("offener Bericht besteht Save/Load: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(SessionJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, LoadedSession, &Error));
+	FMilWorldMapSession Tampered = Aggregated;
+	FMilStrategicBattleFormationOutcome& TamperedOutcome = Tampered.BattleReports[0].FormationOutcomes[0];
+	if (!TamperedOutcome.Resources.IsEmpty())
+	{
+		TamperedOutcome.Resources[0].Consumed = MAX_int64;
+		Tampered.BattleReports[0].ContentHash = Tampered.BattleReports[0].ComputeContentHash();
+	}
+	Errors.Reset();
+	TestFalse(TEXT("auch neu gehashte Wirkung ueber Reservierungsgrenze wird abgewiesen"),
+		Tampered.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FMilStrategicBattleReportRecord HashTampered = Report;
+	HashTampered.RandomSeed++;
+	TestFalse(TEXT("ungehashte Berichtsmanipulation scheitert beim JSON-Import"),
+		FMilStrategicBattleReportRecord::FromJsonString(
+			[&HashTampered]() { FString Json; HashTampered.ToJsonString(Json); return Json; }(),
+			ReportRoundTrip, &Error));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
