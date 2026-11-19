@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 und ND-M2 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M3 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -175,3 +175,19 @@ Rollenbezeichnung.
     u. a.) bis ND-M4.
   - Modelle für Caracal, Mungo, Wiesel.
   - Belegte Werte für die drei Fahrzeuge.
+
+### ND-M3 Heer – Kampfunterstützer (2026-11-19)
+- **Fernspäher** (Gattung `LongRangeRecon`, `Scripts/Python/add_nd_m3_orgs.py`):
+  - Allgemein: Fernspähtrupp (Truppführer, Funker, Scharfschütze, zwei Schützen, zu Fuß), Fernspähzug
+    (Zugtrupp, vier Trupps), Fernspähkompanie (Kompanietrupp, drei Züge, Drohnentrupp).
+  - Deutsch: dieselben drei mit deutschen Soldaten über die Ersetzung durch alle Ebenen.
+  - Sie nutzen die vorhandene Taktik „Aufklären“ (AU-M4/M5).
+- **Heeresflugabwehr bis Batterie:**
+  - Neues Fahrzeug Skyranger 30 (Boxer). Werte aus dem Gedächtnis, nicht belegt; Modell PLATZHALTER (Form des
+    allgemeinen Flakpanzers).
+  - Gliederungen: Skyranger-Trupp, Flugabwehrzug, Flugabwehrbatterie.
+  - In der Batterie bleiben die Flugkörpertrupps allgemein (PLATZHALTER für LFK NNbS).
+  - Der Gepard bleibt als Trupp in der Auswahl.
+- **Aufklärer bis Kompanie:** schon mit ND-M1 erledigt (Bataillon aus der Auswahl).
+- **Test:** `ForceSelectPurity` prüft deutsche Fernspäher (Trupp, Kompanie) und Flugabwehrbatterie im Katalog.
+- **Offen:** Modell und belegte Werte für den Skyranger 30; Flugkörper der Heeresflugabwehr.

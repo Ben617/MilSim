@@ -483,7 +483,8 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 Kampfunterstützer, Führungsunterstützer, Basis, Spezialkräfte, sonstige; Marine und Luftwaffe eigene Rollen).
 Deutsche Gattungen und Größen nach der Tabelle des Benutzers (`docs/CONCEPT_NATIONAL_DEU.md`).
 **ND-M2:** Ersetzung durch alle Ebenen (nur noch deutsche Soldaten in deutschen Gliederungen), Panzer- und
-Jägerbrigade, Fallschirmjäger bis Regiment mit Caracal, Mungo, Wiesel (Werte unbelegt, Modelle PLATZHALTER). Offen: ND-M3 bis M8.
+Jägerbrigade, Fallschirmjäger bis Regiment mit Caracal, Mungo, Wiesel (Werte unbelegt, Modelle PLATZHALTER).
+**ND-M3:** Fernspäher Trupp bis Kompanie, Heeresflugabwehr Skyranger 30 bis Batterie (Modell PLATZHALTER). Offen: ND-M4 bis M8.
 
 **Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
 (`docs/CONCEPT_RECON.md` §4/§5)

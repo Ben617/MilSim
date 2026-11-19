@@ -110,6 +110,18 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 			AddError(FString::Printf(TEXT("%s (%s): fremder Staat - %s"), *Template->DisplayName.ToString(), *Template->Real.Nation.ToString(), *Entry));
 		}
 	}
+	// ND-M3: deutsche Fernspaeher (Trupp bis Kompanie) und Heeresflugabwehr bis zur Batterie im Katalog
+	auto HasDeu = [Catalog](const TCHAR* Branch, const TCHAR* Echelon)
+	{
+		return Catalog->RealEntries.ContainsByPredicate([&](const UMilOrgTemplate* T)
+		{
+			return T && T->Real.Nation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany"))
+				&& T->Branch == FGameplayTag::RequestGameplayTag(Branch) && T->Echelon == FGameplayTag::RequestGameplayTag(Echelon);
+		});
+	};
+	TestTrue(TEXT("DEU Fernspaehtrupp"), HasDeu(TEXT("MilSim.Branch.LongRangeRecon"), TEXT("MilSim.Echelon.Fireteam")));
+	TestTrue(TEXT("DEU Fernspaehkompanie"), HasDeu(TEXT("MilSim.Branch.LongRangeRecon"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU Flugabwehrbatterie"), HasDeu(TEXT("MilSim.Branch.AirDefense"), TEXT("MilSim.Echelon.Company")));
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);
