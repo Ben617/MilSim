@@ -77,7 +77,8 @@ namespace
 			|| Scenario == EMilBenchmarkScenario::Combined || Scenario == EMilBenchmarkScenario::Supply || Scenario == EMilBenchmarkScenario::Fortified
 			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
 			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval
-			|| Scenario == EMilBenchmarkScenario::UnitTactics || Scenario == EMilBenchmarkScenario::Strategy;
+			|| Scenario == EMilBenchmarkScenario::UnitTactics || Scenario == EMilBenchmarkScenario::Strategy
+			|| Scenario == EMilBenchmarkScenario::Recon;
 	}
 }
 
@@ -632,6 +633,10 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		{
 			SpawnAirWar(Result);
 		}
+		if (Config.Scenario == EMilBenchmarkScenario::Recon)
+		{
+			SpawnRecon(Result);
+		}
 		if (Config.Scenario == EMilBenchmarkScenario::Naval)
 		{
 			SpawnNaval(Result);
@@ -780,6 +785,13 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	Result.OrdersCreated = Orders ? Orders->GetCreatedOrderCount() - OrdersBefore : 0;
 	Result.CommandAIDecisions = OrgAI ? OrgAI->NumCommandDecisions() - DecisionsBefore : 0;
 	Result.Reports = ReportSys ? FMath::Max(0, ReportSys->GetAll().Num() - ReportsBefore) : 0;
+	if (Config.Scenario == EMilBenchmarkScenario::Recon)
+	{
+		const UMilDroneSubsystem* DroneSys = World->GetSubsystem<UMilDroneSubsystem>();
+		const UMilCommandSubsystem* CommandSys = World->GetSubsystem<UMilCommandSubsystem>();
+		Result.ReconDronesAtStart = DroneSys ? DroneSys->NumLaunches() : 0;
+		Result.ReconReports = CommandSys ? CommandSys->GetReconContactReports() : 0;
+	}
 	if (const UMilCoverSubsystem* Cover = World->GetSubsystem<UMilCoverSubsystem>())
 	{
 		for (const uint8 InCover : Cover->GetCoverMask())
@@ -937,7 +949,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics, EMilBenchmarkScenario::Strategy })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics, EMilBenchmarkScenario::Strategy, EMilBenchmarkScenario::Recon })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -973,6 +985,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::UnitTactics: return TEXT("UnitTactics");
 	case EMilBenchmarkScenario::Strategy: return TEXT("Strategy");
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
+	case EMilBenchmarkScenario::Recon: return TEXT("Recon");
 	default: return TEXT("?");
 	}
 }
@@ -981,14 +994,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);
@@ -1137,6 +1150,64 @@ void UMilBenchmarkSubsystem::SpawnNaval(FMilBenchmarkResult& Result)
 		Scenario->SetSetupForTest(Setup);
 	}
 	UE_LOG(LogMilSim, Log, TEXT("Benchmark Naval: %d Schiffe und Boote, %d Seeminensperren, Seegang mittel"), Ships, Minefields);
+}
+
+void UMilBenchmarkSubsystem::SpawnRecon(FMilBenchmarkResult& Result)
+{
+	// Lastfall Recon (AU-M7): zwei deutsche Aufklaerungskompanien 150 m hinter der Front von Seite 0, aufgesessen.
+	// Jeder Spaehzug bekommt "Aufklaeren" 400 m nach vorn: Spruenge, Feuer halten, Feindmeldungen, Ausweichen,
+	// Drohnenstart. Die Befehle laufen im ersten Schritt an (wie alle Befehle des Lastfalls).
+	UWorld* World = GetWorld();
+	UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+	UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>();
+	UMilCommandSubsystem* Commands = World->GetSubsystem<UMilCommandSubsystem>();
+	const UMilOrgTemplate* Company = LoadObject<UMilOrgTemplate>(nullptr,
+		TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_DEU_AufklKp.DA_Org_DEU_AufklKp"));
+	if (!Orgs || !Crew || !Commands || !Company || SideFactions.IsEmpty())
+	{
+		UE_LOG(LogMilSim, Error, TEXT("Benchmark Recon: Aufklaerungskompanie fehlt."));
+		return;
+	}
+	const FMilOrganizationModel& Model = Orgs->GetModel();
+	const FMilUnitStore& Store = World->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const FVector At(-FrontDistance - 15000.f, (k == 0 ? -1.f : 1.f) * 20000.f, 0.f);
+		const FMilOrgId Kp = Orgs->SpawnFromTemplate(*Company, SideFactions[0], FTransform(FRotator::ZeroRotator, At), 400.f);
+		if (!Kp.IsValid())
+		{
+			continue;
+		}
+		Crew->MountImmediately(Kp);
+		TArray<FMilUnitId> KpUnits;
+		Model.CollectUnitsRecursive(Kp, KpUnits);
+		Result.SpawnedSoldiers += KpUnits.Num();
+		const FMilOrgNode* Node = Model.FindOrg(Kp);
+		for (const FMilOrgId Child : Node ? Node->Children : TArray<FMilOrgId>())
+		{
+			const FMilOrgNode* ChildNode = Model.FindOrg(Child);
+			if (!ChildNode || !ChildNode->Branch.MatchesTag(FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Recon"))))
+			{
+				continue;	// Kompanietrupp und Radar bleiben stehen
+			}
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Child, Units);
+			FVector Center;
+			if (Units.IsEmpty() || !Store.ComputeCentroid(Units, Center))
+			{
+				continue;
+			}
+			FMilCommandRequest Request;
+			Request.IssuerFaction = SideFactions[0];
+			Request.CommandType = MilSimTags::Command_Recon;
+			Request.Units = Units;
+			Request.TargetLocation = Center + FVector(40000.f, 0.f, 0.f);
+			Request.bImmediate = true;
+			Commands->SubmitRequest(Request);
+			++Result.ReconRunsAtStart;
+		}
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Benchmark Recon: zwei Aufklaerungskompanien, %d Spaehzuege klaeren auf"), Result.ReconRunsAtStart);
 }
 
 void UMilBenchmarkSubsystem::SpawnAirWar(FMilBenchmarkResult& Result)

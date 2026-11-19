@@ -493,7 +493,11 @@ kreist vor ihm, meldet mit und landet am Ende wieder (Test `ReconDrone`).
 **AU-M6 (2026-11-19):** Die angreifende KI schickt eigene Aufklärer voraus; die übrigen Verbände greifen erst nach
 der ersten Feindmeldung bzw. nach 180 s an (Test `ReconBeforeAttack`).
 
-**Offen:** AU-M7 (Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
+**AU-M7 (2026-11-19):** Lastfall Recon: 8,12 / 13,81 ms gegen Fight 7,66 / 12,62 ms im selben Lauf. Budget ≤ 6 / ≤ 12
+nicht erreicht; die Grundlast Fight liegt seit 2026-11-15 bei rund 7,7 ms statt 5,4 ms (offen, Ursache unbekannt).
+Kapitel AU abgeschlossen.
+
+**Offen:** Tarnungskonzept (mit Erkennen/Identifizieren);
 Sichttest Fennek und Aufklärung.
 
 **Stand davor (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**

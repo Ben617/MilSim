@@ -51,6 +51,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // Phasenfortschritt in der Messzeit vorkommen; Kampf/KI an
 	Air,       // Kapitel C (C-M9): wie Mech, dazu Luftkrieg - je Seite Kampfhubschrauber im Deckungsflug und Drohnen, Seite 0 fordert
 	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
+	Recon,     // Kapitel AU (AU-M7): wie Fight, dazu zwei deutsche Aufklaerungskompanien hinter Seite 0 (Fennek, aufgesessen,
+	           // je Spaehzug ein Drohnentrupp); jeder Spaehzug klaert gegen die Front auf (Spruenge, Meldungen, Drohnen); Kampf/KI an
 };
 
 USTRUCT()
@@ -97,6 +99,9 @@ struct FMilBenchmarkResult
 	UPROPERTY() double MeanVehicleDistanceMeters = 0.0;
 	UPROPERTY() int32 SmokeCloudsAtStart = 0;
 	UPROPERTY() int32 AircraftAtStart = 0;		// Lastfall Air (C-M9)
+	UPROPERTY() int32 ReconRunsAtStart = 0;		// Lastfall Recon (AU-M7)
+	UPROPERTY() int32 ReconDronesAtStart = 0;
+	UPROPERTY() int32 ReconReports = 0;
 	UPROPERTY() int32 BuildingsAtStart = 0;
 	UPROPERTY() int32 OccupiedAtStart = 0;
 	// D-M8: Entscheidungen der Fuehrungs-KI und Meldungen waehrend der Messung
@@ -162,6 +167,7 @@ private:
 	void SetupStrategyPlans();
 	// Lastfall Air (C-M9): Hubschrauber, Drohnen und Luftunterstuetzung je Seite
 	void SpawnAirWar(struct FMilBenchmarkResult& Result);
+	void SpawnRecon(struct FMilBenchmarkResult& Result);
 	// Lastfall Naval (B-M8): Schiffe, Landungsboote und Seeminensperren
 	void SpawnNaval(struct FMilBenchmarkResult& Result);
 	// Lastfall Urban: Gebaeude je Zug der Seite 1, Besetzen

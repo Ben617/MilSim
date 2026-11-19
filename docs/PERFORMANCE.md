@@ -39,7 +39,7 @@ Messung im Editor-Build (Development, `UnrealEditor-Cmd -NullRHI`), 20 Warm-up-S
 
 ## Budgets (bestätigt)
 
-Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel ST:** Lastfall Strategy ≤ 8 / ≤ 12 ms (wie Fight mit Aufschlag für die Strategieschicht) – gemessen **4,56 / 8,23 ms** bei 5 040 Soldaten (2026-11-05). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig).
+Ryzen 5 3600 / 32 GB / RX 9060 XT. Simulation im Lastfall Fight mit 5 000 Soldaten: Mittel ≤ 4 ms, p99 ≤ 8 ms je 20-Hz-Schritt; einmaliger Befehl an 5 000 ≤ 30 ms; Darstellung ≤ 3 ms je Frame; 60 FPS; Simulationsdaten ≤ 50 MB. **Phase 4:** Lastfall Assault mit 5 000 Soldaten: Mittel ≤ 5 ms, p99 ≤ 10 ms. **Phase 5:** Lastfall Mech (5 000 Soldaten, ~500 Fahrzeuge): Mittel ≤ 6 ms, p99 ≤ 12 ms. **Taktikkapitel:** Lastfall Tactics (5 000 Soldaten): Mittel ≤ 5 ms, p99 ≤ 10 ms; erreicht 6,00 / 9,87 ms und Fight 5,41 / 7,72 ms – vom Benutzer akzeptiert (2026-10-12). **Formationskapitel:** Fight-Mittel 4,52 ms vom Benutzer akzeptiert (2026-10-12; Ursache: Standardform Schützenreihe), p99 ≤ 8 ms bleibt. **Ausrüstungskapitel:** akzeptierte Werte dürfen nicht schlechter werden; neuer Lastfall Combined (gemischte Züge mit MG-, Panzerabwehr- und Mörsertrupp) Mittel ≤ 6 ms, p99 ≤ 12 ms (Entscheidung an Claude übertragen, 2026-10-12). **Phase 6:** Lastfall Supply ≤ 6 / ≤ 12 ms (gilt bis auf Widerspruch). **Kapitel Pioniere:** Lastfall Fortified ≤ 6 / ≤ 12 ms (Entscheidung §8). **Kapitel Z:** Lastfall Armor ≤ 8 / ≤ 12 ms (Benutzer 2026-10-19). **Kapitel H:** Lastfall Urban ≤ 8 / ≤ 12 ms (Konzept §11). **Kapitel D:** Lastfall Brigade ≤ 10 / ≤ 15 ms (Konzept §12). **Kapitel A:** Lastfall Mech2 ≤ 9 / ≤ 13 ms (Konzept §6). **Kapitel H2:** Lastfall Urban2 ≤ 8 / ≤ 12 ms (wie Urban). **Kapitel C:** Lastfall Air ≤ 8 / ≤ 12 ms (Konzept §7). **Kapitel B:** Lastfall Naval ≤ 8 / ≤ 12 ms (Konzept §6) – gemessen **4,71 / 7,69 ms** bei 5 040 Soldaten (2026-10-25). **Kapitel ST:** Lastfall Strategy ≤ 8 / ≤ 12 ms (wie Fight mit Aufschlag für die Strategieschicht) – gemessen **4,56 / 8,23 ms** bei 5 040 Soldaten (2026-11-05). **Kapitel S:** Lastfall Urban3 ≤ 8 / ≤ 12 ms (wie Urban/Urban2) – gemessen **5,01 / 9,15 ms** bei 5 040 Soldaten (2026-10-25; die erste Messung am 2026-10-24 lief versehentlich ohne Gebäude und ist ungültig). **Kapitel AU:** Lastfall Recon wie Combined ≤ 6 / ≤ 12 ms (Konzept AU-M7); bewertet im Vergleich mit Fight im selben Lauf, siehe „Kapitel AU abgeschlossen“.
 
 **Testnamen:** `MilSimPerf.Stress.<Fall>_<N>` mit N = 500/1000/2500/**5000** (tatsächlich 5 040 Soldaten) – nicht `_5040`; ein falscher Filter misst nichts, `Scripts/run_perf.sh` zeigt dann die letzten alten Zeilen aus `summary.csv`.
 
@@ -176,6 +176,29 @@ ohne Effekte mit `GFX_EXTRA="-dpcvars=MilSim.Fx.Enabled=0"`.
 `MarkRenderStateDirty` vollständig neu aufgebaut. Der Instanzdaten-Verwalter der Engine meldet geänderte Instanzen
 aber selbst (`MarkRenderInstancesDirty`). Ohne den vollen Neuaufbau bleiben **rund 0,4 ms**. Einzelläufe; eine
 Messreihe steht noch aus.
+
+## Kapitel AU abgeschlossen (AU-M7, 2026-11-19)
+
+Neuer Lastfall **Recon**: wie Fight, dazu zwei deutsche Aufklärungskompanien hinter Seite 0. Sie fahren Fennek
+(aufgesessen) und haben je Spähzug einen Drohnentrupp. Jeder Spähzug klärt 400 m nach vorn auf: Sprünge,
+Feuer halten, Meldungen, Ausweichen, Drohnenstart.
+
+| Lastfall (5 000) | Soldaten | Mittel | p95 | p99 | Max | Schüsse / Treffer |
+|---|---|---|---|---|---|---|
+| Fight (Vergleich, derselbe Tag) | 5 040 | 7,66 | 10,72 | 12,62 | 18,95 | – |
+| Recon | 5 108 | 8,12 | 10,94 | 13,81 | 21,24 | 12 906 / 2 255 |
+| Recon (Wiederholung) | 5 108 | 8,24 | 11,31 | 13,65 | 20,19 | 12 906 / 2 255 |
+
+Kleinere Stufen (Mittel / p99): 500 → 1,70 / 2,85, 1 000 → 2,84 / 5,15, 2 500 → 5,45 / 8,75.
+
+**Befund:**
+- Die Aufklärung kostet gegenüber Fight rund **+0,5 ms im Mittel und +1 ms im p99**. Darin stecken 68 zusätzliche
+  Soldaten, die Fennek und vier Drohnen.
+- `UpdateRecon` läuft nur alle 2 s, die Drohnensicht 2 Hz mit Budget.
+- Das Budget ≤ 6 / ≤ 12 ms ist nicht erreicht. **Schon Fight liegt auf diesem Stand bei 7,7 ms**, in den Messungen
+  seit 2026-11-15 durchweg 7,6–8,1 ms statt der akzeptierten 5,4 ms.
+- Das ist eine offene Verschlechterung der Grundlast, nicht von Kapitel AU verursacht. Ob der Rechner wie bei E-M7
+  ausgelastet war, ist nicht geprüft. Die Ursache wird gesondert gesucht.
 
 ## Block E Realdaten abgeschlossen (E-M7, 2026-11-12)
 

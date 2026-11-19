@@ -1,4 +1,4 @@
-# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M6 umgesetzt)
+# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M7 umgesetzt, Kapitel abgeschlossen)
 
 Wunsch des Benutzers (Spieltest 2026-11-16): „mach einen Plan für Aufklärer“. Die Heeresaufklärung fehlt je Staat
 in der Einheitenauswahl (Bericht `Saved/Reports/ForceCatalog.md`: keine Gliederung mit Gattung `Recon` bei
@@ -139,3 +139,14 @@ allgemein (Ersetzung wirkt eine Ebene tief – offen). Stärke und Gliederung **
 - Lagebild aus Meldungen statt Allwissen: Die KI nutzt bereits die Kontaktliste ihrer Seite; hier keine Änderung.
 - Test `MilSim.Game.Integration.ReconBeforeAttack`: Der Zug wartet (bewegt sich höchstens 15 m), bis die
   Aufklärung meldet, und greift danach an.
+
+### AU-M7 Abschluss
+- Lastfall **Recon** (`MilSimPerf.Stress.Recon_*`, Konsole `MilSim.Bench.Run Recon 5000`):
+  - wie Fight, dazu zwei deutsche Aufklärungskompanien mit Fennek und Drohnentrupps;
+  - jeder Spähzug klärt 400 m nach vorn auf.
+  - Geprüft wird: mindestens vier Spähzüge, vier Drohnen gestartet, Feindmeldungen, Gefecht.
+- Messung (5 108 Soldaten): **8,12 / 13,81 ms**. Fight im selben Lauf: 7,66 / 12,62 ms. Die Aufklärung kostet
+  also rund +0,5 ms im Mittel.
+- Das Budget wie Combined (≤ 6 / ≤ 12) ist **nicht erreicht**. Die Grundlast (Fight) liegt seit 2026-11-15 selbst
+  bei rund 7,7 ms. Siehe `docs/PERFORMANCE.md` „Kapitel AU abgeschlossen“.
+- Volle Testreihe grün.
