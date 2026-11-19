@@ -466,6 +466,12 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
 
+**Gefechtsschnittstelle (2026-11-19, Kapitel GS):** verbindlicher Vertrag Weltkarte ↔ Gefecht im neuen Modul
+`MilSimContract` (`FMilBattleRequest`/`FMilBattleResult` als versioniertes JSON, Beispiele in `Data/Battle/Examples`);
+Gefecht nimmt Anfragen an (`MilSim::BattleGateway::MakeSetup`, `UMilGameInstance::StartBattle`, Herkunfts-IDs an
+den Verbänden), Weltkarte baut sie aus dem Gefechtspaket (`MilSim::WorldMap::MakeBattleRequest`). Offen: GS-M3 bis
+GS-M6 (`docs/CONCEPT_BATTLE_INTERFACE.md` §13).
+
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
 `PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`

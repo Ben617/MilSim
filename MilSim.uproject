@@ -18,6 +18,11 @@
 			]
 		},
 		{
+			"Name": "MilSimContract",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "MilSimWorldMap",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"

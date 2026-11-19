@@ -1,4 +1,5 @@
 #include "MilScenarioSubsystem.h"
+#include "MilBattleGateway.h"
 #include "MilPreparedPositions.h"
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
@@ -121,6 +122,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		// Templates (Anzahl ausgerollt) und Platzbedarf; Reihenfolge nach Gattung (F1-M6): Kampftruppen vorn, Versorgung hinten
 		TArray<const UMilOrgTemplate*> Templates;
 		TArray<bool> Mounted;
+		TArray<FName> OriginIds;	// Kapitel GS: Herkunft auf der Weltkarte
 		TArray<FVector2D> Footprints;
 		TArray<FGameplayTag> Formations;
 		TArray<bool> ExplicitFormations; // im Szenario ausdruecklich gewaehlt (sonst: Unterverbaende nebeneinander)
@@ -174,6 +176,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			{
 				Templates.Add(Template);
 				Mounted.Add(Force->bMounted);
+				OriginIds.Add(k == 0 ? Force->OriginId : NAME_None);
 				Footprints.Add(Footprint);
 				Formations.Add(Formation);
 				ExplicitFormations.Add(bExplicitFormation);
@@ -292,6 +295,10 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 				{
 					UE_LOG(LogMilSim, Log, TEXT("Aufstellung: %d Fahrzeuge von Wasser bzw. zu steilem Hang auf befahrbaren Grund versetzt"), Moved);
 				}
+			}
+			if (!OriginIds[k].IsNone())
+			{
+				Orgs->GetModelMutable().SetOrgOriginId(Org, OriginIds[k]);
 			}
 			SideOrgs[Side].Add(Org);
 			++Spawned;
@@ -609,6 +616,36 @@ bool UMilGameInstance::StartScenario(const FMilScenarioSetup& InSetup, FString* 
 	return true;
 }
 
+bool UMilGameInstance::StartBattle(const FMilBattleRequest& Request, FString* OutError)
+{
+	FMilScenarioSetup Setup;
+	TArray<FString> Problems;
+	int32 Sides[2] = { 0, 1 };
+	if (!MilSim::BattleGateway::MakeSetup(Request, Setup, Problems, Sides))
+	{
+		if (OutError)
+		{
+			*OutError = FString::Join(Problems, TEXT("; "));
+		}
+		UE_LOG(LogMilSim, Warning, TEXT("Gefechtsanfrage %s abgelehnt: %s"), *Request.RequestId.ToString(), *FString::Join(Problems, TEXT("; ")));
+		return false;
+	}
+	BattleRequest = MakeShared<FMilBattleRequest>(Request);
+	bHasBattleRequest = true;
+	RequestSides[0] = Sides[0];
+	RequestSides[1] = Sides[1];
+	SetEditedWorld(nullptr);
+	UE_LOG(LogMilSim, Log, TEXT("Gefechtsanfrage %s (Paket %s): %d Kraefte Blau, %d Kraefte Rot"), *Request.RequestId.ToString(),
+		*Request.PackageId.ToString(), Setup.Sides[0].Forces.Num(), Setup.Sides[1].Forces.Num());
+	return StartScenario(Setup, OutError);
+}
+
+const FMilBattleRequest& UMilGameInstance::GetBattleRequest() const
+{
+	static const FMilBattleRequest Empty;
+	return BattleRequest.IsValid() ? *BattleRequest : Empty;
+}
+
 bool UMilGameInstance::RestartScenario()
 {
 	return bHasSetup && StartScenario(FMilScenarioSetup(PendingSetup));
@@ -617,6 +654,8 @@ bool UMilGameInstance::RestartScenario()
 void UMilGameInstance::ReturnToMenu()
 {
 	bHasSetup = false;
+	bHasBattleRequest = false;
+	BattleRequest.Reset();
 	PendingLoadSlot.Reset();
 	UGameplayStatics::OpenLevel(this, FName(MenuMap));
 }

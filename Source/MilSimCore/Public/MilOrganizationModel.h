@@ -66,6 +66,11 @@ struct MILSIMCORE_API FMilOrgNode
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
 	FString ShortName;
 
+	// Kapitel GS (2026-11-19): Herkunft auf der Weltkarte (FormationId der Gefechtsanfrage); leer bei Menuegefechten.
+	// Der Gefechtsbericht spricht nur in diesen IDs.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim")
+	FName OriginId;
+
 	// Eigene Einsatzregel (K-M3); leer = uebernimmt die des Vorgesetzten
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "MilSim", meta = (Categories = "MilSim.ROE"))
 	FGameplayTag ROE;
@@ -136,6 +141,8 @@ struct MILSIMCORE_API FMilOrganizationModel
 	// Einsatzregel (K-M3): eigene Regel setzen (leer = uebernehmen); wirksame Regel = eigene oder die des naechsten Vorgesetzten
 	// mit eigener Regel, sonst Fallback
 	void SetOrgROE(FMilOrgId Id, const FGameplayTag& ROE) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->ROE = ROE; } }
+	// Kapitel GS: Herkunft auf der Weltkarte
+	void SetOrgOriginId(FMilOrgId Id, FName OriginId) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->OriginId = OriginId; } }
 	// Taktisches Profil (UT-M1) als Pfad; leerer Pfad = erbt wieder vom Vorgesetzten. Der Pfad statt eines
 	// Zeigers, weil der Knoten das Profil nur weich haelt (so steht im Spielstand sein Pfad).
 	void SetOrgProfile(FMilOrgId Id, const FSoftObjectPath& Profile) { if (FMilOrgNode* Node = Nodes.Find(Id)) { Node->Profile = Profile; } }

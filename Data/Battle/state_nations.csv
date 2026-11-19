@@ -1,0 +1,4 @@
+state_id,nation,source
+state:de,MilSim.Nation.Germany,eigene Zuordnung (Kapitel GS)
+state:us,MilSim.Nation.USA,eigene Zuordnung (Kapitel GS)
+state:ru,MilSim.Nation.Russia,eigene Zuordnung (Kapitel GS)

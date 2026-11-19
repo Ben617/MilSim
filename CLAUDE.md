@@ -142,6 +142,9 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   Fahrzeuge über `UMilVisualSet` und `UMilVisualSubsystem::Resolve`) und für den Ton (`UMilSoundSubsystem` mit
   Stimmenbudget, Zusammenfassung und Schalllaufzeit). Darin auch die Grenze: Datenwege, Austauschpunkte,
   Platzhalter, Budgets und Tests sind machbar – Modelle, Texturen, Animationen und Tonaufnahmen nicht.
+- **Gefechtsschnittstelle Weltkarte ↔ Gefecht (verbindlich für alle Arbeitsstränge, 2026-11-19):**
+  `docs/CONCEPT_BATTLE_INTERFACE.md` – Vertragstypen nur im Modul `MilSimContract`, neue Felder nur additiv,
+  Bedeutungsänderung = neue Schemaversion mit Migration; Referenzdateien `Data/Battle/Examples/`.
 - Performance-Budgets und Messwerte: `docs/PERFORMANCE.md`
 - Architektur: `docs/ARCHITECTURE.md`
 - Editor-Einrichtung: `docs/EDITOR_SETUP.md`

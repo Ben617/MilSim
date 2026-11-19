@@ -111,6 +111,15 @@ public:
 	bool StartScenario(const FMilScenarioSetup& InSetup, FString* OutError = nullptr);
 	bool RestartScenario();
 
+	// Kapitel GS (GS-M2): Gefecht aus einer Gefechtsanfrage (Weltkarte, Werkzeuge, Tests) - prueft sie, leitet die
+	// Aufstellung ab (MilSim::BattleGateway::MakeSetup) und oeffnet die Karte. Die Anfrage bleibt bis zum Ende des
+	// Gefechts gemerkt; das Ergebnis gehoert zu ihr. Ein Menuegefecht hat keine Anfrage.
+	bool StartBattle(const struct FMilBattleRequest& Request, FString* OutError = nullptr);
+	bool HasBattleRequest() const { return bHasBattleRequest; }
+	const struct FMilBattleRequest& GetBattleRequest() const;
+	// Szenarioseite -> Seite der Anfrage (der Mensch fuehrt Szenarioseite 0)
+	int32 GetRequestSideOf(int32 ScenarioSide) const { return ScenarioSide == 0 || ScenarioSide == 1 ? RequestSides[ScenarioSide] : ScenarioSide; }
+
 	// Karteneditor (W-M9): Welt, die im Menue erzeugt und bearbeitet wurde. Beim Aufbau wird sie gebaut, statt neu
 	// zu erzeugen (die Bearbeitung ginge sonst verloren). Nicht gespeichert - der Schnellstart erzeugt aus dem
 	// Startwert neu.
@@ -132,6 +141,11 @@ public:
 	bool ShouldBuildIn(const UWorld* World, bool* bOutSuppressSpawners = nullptr) const;
 
 	static constexpr const TCHAR* MenuMap = TEXT("/Game/MilSim/Maps/L_MainMenu");
+private:
+	TSharedPtr<struct FMilBattleRequest> BattleRequest;
+	bool bHasBattleRequest = false;
+	int32 RequestSides[2] = { 0, 1 };
+public:
 	static constexpr const TCHAR* LastSetupName = TEXT("Letzte");
 
 private:

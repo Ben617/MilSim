@@ -1,7 +1,7 @@
-# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (Entwurf, 2026-11-17)
+# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (GS-M1/GS-M2 umgesetzt 2026-11-19)
 
 Wunsch des Benutzers (2026-11-17): „eine gute und dauerhafte Schnittstelle, um aus dem darüberliegenden Spiel
-(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **Entwurf, noch nicht freigegeben.**
+(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **verbindlicher Vertrag** für beide Arbeitsstränge (Benutzer 2026-11-19: „zuerst die Schnittstelle, bevor wieder jeder abdriftet“). GS-M1 und GS-M2 sowie der Adapter der Weltkarte sind umgesetzt; Stand in §13.
 
 ## 1. Ziel
 
@@ -178,3 +178,56 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 4. **Granularität der Verluste:** Je Personalkategorie und System genügt der Weltkarte (WK6)? Einzelne
    Soldaten-IDs werden nicht zurückgegeben.
 5. **Reihenfolge:** Erst GS-M1/M2 vor dem Zusammenführen am Donnerstag, oder alles danach?
+
+## 13. Umsetzung (2026-11-19, Branch `zusammenfuehrung`)
+
+**Entscheidungen zu §12** – Vorgaben, bis der Benutzer anders entscheidet:
+1. **Karte:** Hat das Paket ein Kartenpaket, gilt die passende Karte aus `UMilSimSettings::MenuMaps`. Sonst wird
+   sie erzeugt: Größe = Durchmesser des Gefechtsraums, 1,5 bis 8 km; Startwert aus dem Paket.
+2. **Zeitlimit:** nur, wenn die Anfrage eines setzt (`timeLimitMinutes > 0`); sonst Siegbedingung bzw. Rückzug.
+3. **Abbruch durch den Spieler:** zählt als Rückzug der Spielerseite (`EMilBattleEndReason::Aborted`). Die Verluste
+   bis dahin gelten.
+4. **Verluste** je Personalkategorie und System, keine einzelnen Soldaten-IDs.
+5. **Reihenfolge:** GS-M1/M2 sofort, vor dem Weiterarbeiten beider Stränge.
+
+**Gebaut:**
+- **Modul `MilSimContract`:**
+  - Inhalt: `MilBattleContract.h/.cpp` mit `FMilBattleRequest` und `FMilBattleResult`, JSON lesen und schreiben,
+    Schemaversion (neuere wird abgelehnt), SHA-1-Prüfsumme (`Seal`), `Validate` mit allen Befunden,
+    `TopLevelFormations`, Georeferenz `GeoToLocal`/`LocalToGeo` (+X Norden, +Y Osten, cm).
+  - Hängt nur von Core, Json und JsonUtilities ab. Gefecht und Weltkarte nutzen es, keines kennt das andere.
+- **Gefecht (`MilSimGame`):**
+  - `MilSim::BattleGateway::MakeSetup`: Anfrage → `FMilScenarioSetup`. Der Mensch führt Szenarioseite 0 mit der
+    Spielerfraktion. Staaten `state:xx` werden über `Data/Battle/state_nations.csv` aufgelöst; ein unbekannter Staat
+    bekommt allgemeine Kräfte. Gliederungen kommen aus `tacticalTemplateId`, erst Realdaten, dann allgemein; fehlt
+    eine, wird die Anfrage abgelehnt.
+  - `UMilGameInstance::StartBattle`: Die Anfrage bleibt bis zum Ende gemerkt.
+  - `FMilOrgNode::OriginId` und `FMilScenarioForce::OriginId`: Herkunfts-IDs, mitgespeichert.
+- **Weltkarte (`MilSimWorldMap`):** `MilSim::WorldMap::MakeBattleRequest(Package, Engagement, Forces, Operations,
+  HumanActorId, …)` in `MilStrategicBattleRequest.h/.cpp`.
+- **Gemeinsame Referenz:** `Data/Battle/Examples/request_v1.json` und `result_v1.json`. Neu erzeugen mit
+  `MilSimPerf.Contract.WriteExamples`, aber nur bei einer bewussten Vertragsänderung.
+- **Tests:**
+  - `MilSim.Core.BattleContract`
+  - `MilSim.Game.BattleGateway.Setup`
+  - `MilSim.Game.Integration.BattleGateway`
+  - `MilSim.WorldMap.BattleRequest`: Paket → Anfrage → JSON → Gefecht nimmt an.
+- **Nebenbei:** `FrontLengthKm` in `MilStrategicContacts.cpp` heißt jetzt `ContactFrontLengthKm`. Im Unity-Build
+  stieß sie sonst mit der gleichnamigen Funktion in `MilStrategicFronts.cpp` zusammen.
+
+**Regeln für beide Stränge:**
+- Vertragstypen nur in `MilSimContract` ändern, neue Felder nur additiv.
+- Eine Bedeutungsänderung erhöht `SchemaVersion` und bringt eine Migration in `FromJson`.
+- Die Beispieldateien sind die gemeinsame Referenz.
+- Die Weltkarte ruft `MakeBattleRequest` und übergibt das JSON (bzw. die Struktur) an `UMilGameInstance::StartBattle`.
+  Den Weltkartenzustand verändert nur `ApplyBattleReport` (WK7-M7).
+
+**Offen:**
+- GS-M3 Ist-Stärke: Kürzen nach Personal und Systemen, Vorrat, Moral, Bereitschaft. Heute stellt das Gefecht die
+  volle Gliederung auf.
+- GS-M4 Ergebnis erfassen (`FMilBattleResult` aus dem Gefecht).
+- GS-M5:
+  - Aufstellungsräume und Ziele aus der Georeferenz; heute kommen sie aus Karte bzw. Generator.
+  - Rückkehr zur Weltkarte und Speichern/Laden mitten im Gefecht.
+- GS-M6: Verbindung `FMilBattleResult` → `FMilStrategicBattleReportRecord` und End-to-End-Lauf über die Oberfläche
+  der Weltkarte.

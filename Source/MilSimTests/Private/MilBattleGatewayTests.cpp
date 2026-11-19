@@ -1,0 +1,128 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/World.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Tests/AutomationCommon.h"
+#include "Tests/AutomationEditorCommon.h"
+#include "MilBattleContract.h"
+#include "MilBattleGateway.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilScenarioSubsystem.h"
+#include "MilSimSettings.h"
+#include "MilTestHelpers.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel GS (GS-M2): Gefecht aus einer Gefechtsanfrage. Grundlage ist die gemeinsame Beispielanfrage
+// Data/Battle/Examples/request_v1.json (der Mensch fuehrt dort Seite B).
+namespace MilBattleGatewayTest
+{
+	bool LoadExample(FMilBattleRequest& Out, FString& OutError)
+	{
+		FString Json;
+		return FFileHelper::LoadFileToString(Json, *(FPaths::ProjectDir() / TEXT("Data/Battle/Examples/request_v1.json")))
+			&& MilSim::BattleContract::FromJson(Json, Out, &OutError);
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBattleGatewaySetupTest, "MilSim.Game.BattleGateway.Setup",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBattleGatewaySetupTest::RunTest(const FString& Parameters)
+{
+	FMilBattleRequest Request;
+	FString Error;
+	if (!TestTrue(*FString::Printf(TEXT("Beispielanfrage gelesen (%s)"), *Error), MilBattleGatewayTest::LoadExample(Request, Error)))
+	{
+		return false;
+	}
+	FMilScenarioSetup Setup;
+	TArray<FString> Problems;
+	int32 Sides[2] = { -1, -1 };
+	const bool bOk = MilSim::BattleGateway::MakeSetup(Request, Setup, Problems, Sides);
+	for (const FString& P : Problems) { AddError(P); }
+	if (!TestTrue(TEXT("Aufstellung abgeleitet"), bOk))
+	{
+		return true;
+	}
+	TestTrue(TEXT("erzeugte Karte"), Setup.bGenerateWorld && Setup.World.Seed == 7 && FMath::IsNearlyEqual(Setup.World.SizeMetersX, 2000.f));
+	TestEqual(TEXT("Mensch (Anfrage-Seite B) fuehrt Szenarioseite 0"), Sides[0], 1);
+	TestEqual(TEXT("Spielerfraktion auf Seite 0"), Setup.Sides[0].Faction, GetDefault<UMilSimSettings>()->DefaultPlayerFaction);
+	TestEqual(TEXT("Mensch ohne KI-Auftrag"), static_cast<int32>(Setup.Sides[0].AIOrder), static_cast<int32>(EMilScenarioAIOrder::None));
+	TestEqual(TEXT("KI-Seite verteidigt"), static_cast<int32>(Setup.Sides[1].AIOrder), static_cast<int32>(EMilScenarioAIOrder::Defend));
+	TestEqual(TEXT("Staat aus der Weltkarte (state:ru)"), Setup.Sides[0].Nation, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Russia")));
+	TestEqual(TEXT("Staat aus der Weltkarte (state:de)"), Setup.Sides[1].Nation, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany")));
+	TestEqual(TEXT("ein Verband je Seite (die Untergliederung steckt in der Kompanie)"), Setup.Sides[0].Forces.Num() + Setup.Sides[1].Forces.Num(), 2);
+	if (Setup.Sides[1].Forces.Num() == 1)
+	{
+		TestEqual(TEXT("Herkunfts-ID am Verband"), Setup.Sides[1].Forces[0].OriginId, FName(TEXT("formation:de-pzgrenkp-1")));
+		TestTrue(TEXT("Gliederung aus den Realdaten"), Setup.Sides[1].Forces[0].Template.Contains(TEXT("/Real/Organizations/DA_Org_DEU_PzGrenKp")));
+	}
+	TestEqual(TEXT("Zeitlimit"), static_cast<int32>(Setup.Options.Victory), static_cast<int32>(EMilVictoryCondition::TimeLimit));
+	TestTrue(TEXT("Umwelt"), FMath::IsNearlyEqual(Setup.Options.HourOfDay, 9.f) && FMath::IsNearlyEqual(Setup.Options.Fog, 0.2f));
+
+	// Fehlende Zuordnung: kein stiller Ersatz
+	FMilBattleRequest Unknown = Request;
+	Unknown.ContentHash.Reset();
+	Unknown.Formations[2].TacticalTemplateId = TEXT("DA_Org_GibtEsNicht");
+	Problems.Reset();
+	TestFalse(TEXT("unbekannte Gliederung wird abgelehnt"), MilSim::BattleGateway::MakeSetup(Unknown, Setup, Problems));
+	AddInfo(FString::Printf(TEXT("Befund: %s"), *FString::Join(Problems, TEXT("; "))));
+	return true;
+}
+
+// Gefecht aufgebaut: die Verbaende tragen ihre Herkunfts-ID
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilBattleGatewayBuildTest, "MilSim.Game.Integration.BattleGateway",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilScenarioSubsystem* Scenario = W ? W->GetSubsystem<UMilScenarioSubsystem>() : nullptr;
+		UMilGameInstance* Instance = W ? Cast<UMilGameInstance>(W->GetGameInstance()) : nullptr;
+		if (!Scenario || !Instance)
+		{
+			return false;
+		}
+		FMilBattleRequest Request;
+		FString Error;
+		FMilScenarioSetup Setup;
+		TArray<FString> Problems;
+		if (!MilBattleGatewayTest::LoadExample(Request, Error) || !MilSim::BattleGateway::MakeSetup(Request, Setup, Problems))
+		{
+			AddError(FString::Printf(TEXT("Anfrage: %s %s"), *Error, *FString::Join(Problems, TEXT("; "))));
+			return true;
+		}
+		Instance->SetEditedWorld(nullptr);
+		TestTrue(*FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error));
+		const UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		TSet<FName> Origins;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			for (const FMilOrgId Org : Scenario->GetSideOrgs(Side))
+			{
+				if (const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Org))
+				{
+					Origins.Add(Node->OriginId);
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Herkunfts-IDs im Gefecht: %s"), *FString::JoinBy(Origins, TEXT(", "), [](FName N) { return N.ToString(); })));
+		TestTrue(TEXT("deutsche Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:de-pzgrenkp-1"))));
+		TestTrue(TEXT("russische Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:ru-msk-1"))));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+#endif

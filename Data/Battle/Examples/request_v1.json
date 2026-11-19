@@ -1,0 +1,157 @@
+{
+	"schema": 1,
+	"requestId": "battlepkg:example-001",
+	"packageId": "battlepkg:example-001",
+	"packageHash": "0000000000000000000000000000000000000000",
+	"engagementId": "engagement:example-001",
+	"operationId": "battlepkg:example-001@1",
+	"sourceSessionRevision": 42,
+	"seed": 7,
+	"map":
+	{
+		"mapInfo": "",
+		"mapAssetPath": "",
+		"seed": 7,
+		"sizeMetersX": 2000,
+		"sizeMetersY": 2000,
+		"terrain": "Hills",
+		"settlementsPerSqKm": 0,
+		"forestFraction": 0.25,
+		"bGeoReferenced": true,
+		"center":
+		{
+			"latitude": 51,
+			"longitude": 10
+		}
+	},
+	"environment":
+	{
+		"hourOfDay": 9,
+		"precipitation": 0,
+		"fog": 0.20000000298023224,
+		"windDirectionYaw": 0,
+		"windSpeed": 1
+	},
+	"sides": [
+		{
+			"actorId": "actor:de",
+			"faction": "MilSim.Faction.Blue",
+			"nation": "state:de",
+			"control": "AI",
+			"order": "Defend",
+			"strategy": "",
+			"knownEnemyFormationIds": [
+				"formation:ru-msk-1"
+			]
+		},
+		{
+			"actorId": "actor:ru",
+			"faction": "MilSim.Faction.Red",
+			"nation": "state:ru",
+			"control": "Player",
+			"order": "Attack",
+			"strategy": "",
+			"knownEnemyFormationIds": []
+		}
+	],
+	"formations": [
+		{
+			"formationId": "formation:de-pzgrenkp-1",
+			"parentFormationId": "None",
+			"tacticalTemplateId": "DA_Org_DEU_PzGrenKp",
+			"side": 0,
+			"position":
+			{
+				"latitude": 51.003999999999998,
+				"longitude": 10
+			},
+			"bMounted": true,
+			"personnel": [
+				{
+					"categoryId": "personnel:infantry",
+					"deployable": 110,
+					"wounded": 4
+				}
+			],
+			"systems": [
+				{
+					"systemId": "system:puma",
+					"operational": 12,
+					"damaged": 1
+				}
+			],
+			"supply": [
+				{
+					"resourceId": "resource:fuel",
+					"available": 12000,
+					"maximumConsumption": 6000
+				}
+			],
+			"morale": 1,
+			"experience": 0,
+			"readiness": 0.85000002384185791
+		},
+		{
+			"formationId": "formation:de-pzgrenkp-1-zug-1",
+			"parentFormationId": "formation:de-pzgrenkp-1",
+			"tacticalTemplateId": "DA_Org_DEU_PlatoonIFV",
+			"side": 0,
+			"position":
+			{
+				"latitude": 51.003999999999998,
+				"longitude": 10
+			},
+			"bMounted": true,
+			"personnel": [
+				{
+					"categoryId": "personnel:infantry",
+					"deployable": 110,
+					"wounded": 4
+				}
+			],
+			"systems": [],
+			"supply": [],
+			"morale": 1,
+			"experience": 0,
+			"readiness": 0.85000002384185791
+		},
+		{
+			"formationId": "formation:ru-msk-1",
+			"parentFormationId": "None",
+			"tacticalTemplateId": "DA_Org_RUS_MotSchtzKp",
+			"side": 1,
+			"position":
+			{
+				"latitude": 50.996000000000002,
+				"longitude": 10
+			},
+			"bMounted": true,
+			"personnel": [
+				{
+					"categoryId": "personnel:infantry",
+					"deployable": 95,
+					"wounded": 0
+				}
+			],
+			"systems": [],
+			"supply": [],
+			"morale": 1,
+			"experience": 0,
+			"readiness": 1
+		}
+	],
+	"objectives": [
+		{
+			"objectiveId": "objective:hill-212",
+			"position":
+			{
+				"latitude": 51,
+				"longitude": 10
+			},
+			"heldBySide": 0
+		}
+	],
+	"timeLimitMinutes": 45,
+	"bPlacementPhase": true,
+	"contentHash": "799A34B35C19E1F8C838149032072E97A80EB531"
+}

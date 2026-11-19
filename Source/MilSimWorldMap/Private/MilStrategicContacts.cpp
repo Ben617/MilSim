@@ -14,7 +14,7 @@ namespace
 		return FMath::Sqrt(DeltaX * DeltaX + DeltaY * DeltaY) * 111.32;
 	}
 
-	double FrontLengthKm(const FMilFrontLine& Front)
+	double ContactFrontLengthKm(const FMilFrontLine& Front)
 	{
 		double Length = 0.0;
 		for (int32 Index = 1; Index < Front.Points.Num(); ++Index)
@@ -164,7 +164,7 @@ int32 FMilWorldMapSession::RebuildEngagementCandidates(const FMilStrategicForceP
 		{
 			return Candidate.Id == Section.FrontId;
 		});
-		if (!Front || FrontLengthKm(*Front) <= UE_DOUBLE_SMALL_NUMBER) continue;
+		if (!Front || ContactFrontLengthKm(*Front) <= UE_DOUBLE_SMALL_NUMBER) continue;
 		const FMilDiplomaticRelationState* Relation =
 			FindDiplomaticRelation(Section.SideAActorId, Section.SideBActorId);
 		if (!Relation || Relation->FormalState != EMilDiplomaticFormalState::War) continue;

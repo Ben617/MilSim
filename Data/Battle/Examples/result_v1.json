@@ -1,0 +1,81 @@
+{
+	"schema": 1,
+	"resultId": "battleresult:example-001",
+	"requestId": "battlepkg:example-001",
+	"packageId": "battlepkg:example-001",
+	"packageHash": "0000000000000000000000000000000000000000",
+	"operationId": "battlepkg:example-001@1",
+	"endReason": "Victory",
+	"winningSide": 1,
+	"playedMinutes": 38.5,
+	"formations": [
+		{
+			"formationId": "formation:de-pzgrenkp-1",
+			"personnelLosses": [
+				{
+					"categoryId": "personnel:infantry",
+					"killed": 7,
+					"wounded": 15,
+					"missing": 2,
+					"captured": 0
+				}
+			],
+			"systemLosses": [
+				{
+					"systemId": "system:puma",
+					"destroyed": 3,
+					"damaged": 2,
+					"abandoned": 0
+				}
+			],
+			"consumption": [
+				{
+					"resourceId": "resource:fuel",
+					"consumed": 2400
+				}
+			],
+			"morale": 0.55000001192092896,
+			"experience": 0,
+			"endPosition":
+			{
+				"latitude": 51.009,
+				"longitude": 10.000999999999999
+			},
+			"bWithdrew": true
+		},
+		{
+			"formationId": "formation:ru-msk-1",
+			"personnelLosses": [
+				{
+					"categoryId": "personnel:infantry",
+					"killed": 11,
+					"wounded": 20,
+					"missing": 0,
+					"captured": 0
+				}
+			],
+			"systemLosses": [],
+			"consumption": [],
+			"morale": 0.69999998807907104,
+			"experience": 0,
+			"endPosition":
+			{
+				"latitude": 51,
+				"longitude": 10
+			},
+			"bWithdrew": false
+		}
+	],
+	"objectives": [
+		{
+			"objectiveId": "objective:hill-212",
+			"position":
+			{
+				"latitude": 51,
+				"longitude": 10
+			},
+			"heldBySide": 1
+		}
+	],
+	"contentHash": "A8CFD5FBB77971C7F540AEC05BEF77B450D33126"
+}

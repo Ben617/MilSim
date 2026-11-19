@@ -123,6 +123,11 @@ struct MILSIMGAME_API FMilScenarioForce
 	// Aufstellungsformation (F1-M6); leer = Standard der Ebene (MilSim::Scenario::DeploymentFormation)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario", meta = (Categories = "MilSim.Formation"))
 	FGameplayTag Formation;
+
+	// Kapitel GS: Herkunft auf der Weltkarte (FormationId der Gefechtsanfrage) - landet als OriginId am Verband;
+	// nur mit Count = 1 sinnvoll
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenario")
+	FName OriginId;
 };
 
 // Kapitel KE (KE-M5): vorbereitete Stellungen im eigenen Aufstellungsraum (MilSim::Prepared::Generate)
