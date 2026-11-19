@@ -98,7 +98,13 @@ private:
 		TArray<FMilCommandId> Jumps;
 		TSet<FMilUnitId> ReportedUnits;
 		TSet<FMilVehicleId> ReportedVehicles;
+		// AU-M5: Kleindrohnen des Verbands - starten beim Trupp, kreisen vor ihm Richtung Ziel, landen am Ende
+		TArray<FMilVehicleId> Drones;
+		FVector2D Target = FVector2D::ZeroVector;
 	};
+	void LaunchReconDrones(FReconRun& Run, TConstArrayView<FMilOrgId> TopOrgs);
+	void GuideReconDrones(const FReconRun& Run);
+	void RecallReconDrones(const FReconRun& Run);
 	TArray<FReconRun> ReconRuns;
 	int32 ReconEvasions = 0;
 	int32 ReconContactReports = 0;

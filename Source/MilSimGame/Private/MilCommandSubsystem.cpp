@@ -2,6 +2,7 @@
 #include "MilWorldSubsystem.h"
 #include "MilTacticalProfile.h"
 #include "MilVehicleDefinition.h"
+#include "MilDroneSubsystem.h"
 #include "MilWeaponDefinition.h"
 #include "MilVehicleSystemsSubsystem.h"
 #include "MilReportSubsystem.h"
@@ -1792,9 +1793,11 @@ void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilComma
 	Run.Faction = Request.IssuerFaction;
 	Run.Start = FVector2D(Centre.X, Centre.Y);
 	Run.Legs = Legs;
+	Run.Target = FVector2D(Request.TargetLocation.X, Request.TargetLocation.Y);
 
 	TArray<FMilOrgId> TopOrgs;
 	OrganizationSubsystem->GetModel().FindTopOrgsFullyCovered(Units, TopOrgs);
+	LaunchReconDrones(Run, TopOrgs);
 	for (const FMilUnitId Unit : Units)
 	{
 		DetachUnitFromCurrentCommand(Unit, EMilOrderExit::Superseded);
@@ -1829,6 +1832,7 @@ void UMilCommandSubsystem::ExecuteRecon(FMilCommandId CommandId, const FMilComma
 	}
 	// Unentdeckt bleiben (AU-M4): Feuer halten, bis der Trupp entdeckt ist
 	ExecuteSetROE(Units, MilSimTags::ROE_HoldFire);
+	GuideReconDrones(ReconRuns.Last());
 	UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %d Spruenge bis %s (%s), Beobachtungshalt %.0f s, Feuer halten"),
 		*CommandId.ToString(), Legs.Num(), *Request.TargetLocation.ToCompactString(), bMounted ? TEXT("aufgesessen") : TEXT("zu Fuss"),
 		MilSim::Missions::ReconObserveSeconds);
@@ -1876,6 +1880,7 @@ void UMilCommandSubsystem::UpdateRecon()
 		{
 			// Anderer Befehl (oder niemand mehr da): restliche Spruenge streichen, Einsatzregel wieder die des Verbandes
 			CancelJumps(Run);
+			RecallReconDrones(Run);
 			for (const FMilUnitId Unit : Active)
 			{
 				ExecuteSetROE(MakeArrayView(&Unit, 1), Model.ResolveROE(Model.GetOrgOfUnit(Unit), MilSimTags::ROE_FireAtWill.GetTag()));
@@ -1898,7 +1903,22 @@ void UMilCommandSubsystem::UpdateRecon()
 				Range = FMath::Max(Range, Definition->Perception.SightRange);
 			}
 		}
-		// 1) Melden: neu gesichtete Gegner im Umkreis des Trupps, zusammengefasst
+		// Drohnen folgen dem Trupp; ihr Blickfeld zaehlt fuer die Meldungen mit (AU-M5)
+		GuideReconDrones(Run);
+		TArray<TPair<FVector, float>> Eyes = { { Centre, Range } };
+		for (const FMilVehicleId Drone : Run.Drones)
+		{
+			const int32 D = Vehicles ? Vehicles->GetStore().IndexOf(Drone) : INDEX_NONE;
+			if (D != INDEX_NONE && Vehicles->GetStore().GetMotions()[D].bAirborne)
+			{
+				Eyes.Add({ Vehicles->GetStore().GetTransforms()[D].Location, Vehicles->GetStore().GetDefinitions()[D]->Perception.SightRange });
+			}
+		}
+		auto InView = [&Eyes](const FVector& Where)
+		{
+			return Eyes.ContainsByPredicate([&Where](const TPair<FVector, float>& Eye) { return FVector::Dist2D(Where, Eye.Key) <= Eye.Value; });
+		};
+		// 1) Melden: neu gesichtete Gegner im Umkreis des Trupps bzw. seiner Drohnen, zusammengefasst
 		if (const FMilContactList* Contacts = Perception ? Perception->FindContacts(Run.Faction) : nullptr)
 		{
 			int32 NewUnits = 0, NewVehicles = 0;
@@ -1908,7 +1928,7 @@ void UMilCommandSubsystem::UpdateRecon()
 			for (const FMilContact* Contact : Sorted)
 			{
 				if (Contact->Unit.IsValid() && !Run.ReportedUnits.Contains(Contact->Unit) && Contact->IsSeen(Now, MilSim::Missions::ReconReportFreshSeconds)
-					&& FVector::Dist2D(Contact->Location, Centre) <= Range)
+					&& InView(Contact->Location))
 				{
 					Run.ReportedUnits.Add(Contact->Unit);
 					Sum += Contact->Location;
@@ -1919,7 +1939,7 @@ void UMilCommandSubsystem::UpdateRecon()
 			for (const FMilContact* Contact : Sorted)
 			{
 				if (Contact->Vehicle.IsValid() && !Run.ReportedVehicles.Contains(Contact->Vehicle) && Contact->IsSeen(Now, MilSim::Missions::ReconReportFreshSeconds)
-					&& FVector::Dist2D(Contact->Location, Centre) <= Range)
+					&& InView(Contact->Location))
 				{
 					Run.ReportedVehicles.Add(Contact->Vehicle);
 					Sum += Contact->Location;
@@ -1982,6 +2002,7 @@ void UMilCommandSubsystem::UpdateRecon()
 			Back = Here + (Away.IsNearlyZero() ? FVector2D(-1.0, 0.0) : Away) * 20000.0;
 		}
 		CancelJumps(Run);
+		RecallReconDrones(Run);
 		ExecuteSetROE(Active, MilSimTags::ROE_FireAtWill);
 		FMilCommandRequest Evade;
 		Evade.IssuerFaction = Run.Faction;
@@ -1999,6 +2020,88 @@ void UMilCommandSubsystem::UpdateRecon()
 		}
 		UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %s"), *Run.Id.ToString(), *Text);
 		ReconRuns.RemoveAt(r);
+	}
+}
+
+void UMilCommandSubsystem::LaunchReconDrones(FReconRun& Run, TConstArrayView<FMilOrgId> TopOrgs)
+{
+	UMilDroneSubsystem* DroneSubsystem = GetWorld()->GetSubsystem<UMilDroneSubsystem>();
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	if (!DroneSubsystem || !Vehicles)
+	{
+		return;
+	}
+	const FMilOrganizationModel& Model = OrganizationSubsystem->GetModel();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	TArray<FMilVehicleId> Candidates;
+	for (const FMilOrgId Org : TopOrgs)
+	{
+		Model.CollectVehiclesRecursive(Org, Candidates);
+	}
+	for (const FMilVehicleId Vehicle : Candidates)
+	{
+		const UMilVehicleDefinition* Definition = Vehicles->GetStore().FindDefinition(Vehicle);
+		const int32 Index = Vehicles->GetStore().IndexOf(Vehicle);
+		// Nur Aufklaerungsdrohnen: ohne Waffen, nicht verbrauchbar (Kampfdrohnen und FPV bleiben beim Befehl "Angreifen")
+		if (!Definition || !Definition->Drone.bIsDrone || Definition->Drone.bExpendable || Definition->Drone.Rounds > 0
+			|| Index == INDEX_NONE || Vehicles->GetStore().GetStates()[Index].bDestroyed)
+		{
+			continue;
+		}
+		// Bediener: ein Soldat des eigenen Trupps der Drohne, sonst einer der Aufklaerer
+		TArray<FMilUnitId> TeamUnits;
+		Model.CollectUnitsRecursive(Model.GetOrgOfVehicle(Vehicle), TeamUnits);
+		TeamUnits.Append(Run.Units);
+		const FMilUnitId* Operator = TeamUnits.FindByPredicate([&Store](FMilUnitId U) { return Store.CanAct(U); });
+		if (!Operator)
+		{
+			continue;
+		}
+		if (!DroneSubsystem->Find(Vehicle) && !DroneSubsystem->Deploy(Vehicle, *Operator, nullptr, /*bFromGround*/ true))
+		{
+			continue;
+		}
+		Run.Drones.Add(Vehicle);
+		UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: Drohne %s startet beim Trupp"), *Run.Id.ToString(), *Vehicle.ToString());
+	}
+}
+
+void UMilCommandSubsystem::GuideReconDrones(const FReconRun& Run)
+{
+	UMilDroneSubsystem* DroneSubsystem = GetWorld()->GetSubsystem<UMilDroneSubsystem>();
+	const UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	const FMilUnitStore& Store = UnitSubsystem->GetStore();
+	for (const FMilVehicleId Drone : Run.Drones)
+	{
+		const FMilDroneState* State = DroneSubsystem ? DroneSubsystem->Find(Drone) : nullptr;
+		const FMilUnitTransform* Operator = State ? Store.FindTransform(State->Operator) : nullptr;
+		const UMilVehicleDefinition* Definition = Vehicles ? Vehicles->GetStore().FindDefinition(Drone) : nullptr;
+		if (!Operator || !Definition || State->Task == EMilDroneTask::Returning || State->Task == EMilDroneTask::Landing)
+		{
+			continue;
+		}
+		// Vor dem Trupp Richtung Ziel kreisen, innerhalb der Funkreichweite (Kreisbahn und etwas Reserve abgezogen)
+		const FVector2D From(Operator->Location.X, Operator->Location.Y);
+		const FVector2D ToTarget = Run.Target - From;
+		const float Reach = Definition->Drone.ControlRange > 0.f
+			? FMath::Max(0.f, Definition->Drone.ControlRange - UMilDroneSubsystem::LoiterRadius - 2000.f) : static_cast<float>(ToTarget.Size());
+		const FVector2D Point = From + ToTarget.GetSafeNormal() * FMath::Min(static_cast<float>(ToTarget.Size()), Reach);
+		const FVector Center(Point.X, Point.Y, Operator->Location.Z);
+		if (State->Task != EMilDroneTask::Loiter || FVector::Dist2D(State->Center, Center) > 2000.f)
+		{
+			DroneSubsystem->Loiter(Drone, Center);
+		}
+	}
+}
+
+void UMilCommandSubsystem::RecallReconDrones(const FReconRun& Run)
+{
+	if (UMilDroneSubsystem* DroneSubsystem = GetWorld()->GetSubsystem<UMilDroneSubsystem>())
+	{
+		for (const FMilVehicleId Drone : Run.Drones)
+		{
+			DroneSubsystem->Recall(Drone);
+		}
 	}
 }
 

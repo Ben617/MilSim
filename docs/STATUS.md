@@ -487,7 +487,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - Befehl „Aufklären“: aufgesessen 400-m-Sprünge, Feuer halten, Feindmeldungen, Ausweichen nach Entdeckung.
 - PzH 2000 wieder als Trupp und Zug in der Auswahl.
 
-**Offen:** AU-M5 bis AU-M7 (Drohnen, KI, Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
+**AU-M5 (2026-11-19):** Drohnentrupp der Aufklärung im Spähzug; die Kleindrohne startet mit „Aufklären“ beim Trupp,
+kreist vor ihm, meldet mit und landet am Ende wieder (Test `ReconDrone`).
+
+**Offen:** AU-M6 und AU-M7 (KI, Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
 Sichttest Fennek und Aufklärung.
 
 **Stand davor (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**

@@ -21,7 +21,7 @@ const FMilDroneState* UMilDroneSubsystem::Find(FMilVehicleId Drone) const
 	return Drones.FindByPredicate([Drone](const FMilDroneState& S) { return S.Drone == Drone; });
 }
 
-bool UMilDroneSubsystem::Deploy(FMilVehicleId Drone, FMilUnitId Operator, FString* OutReason)
+bool UMilDroneSubsystem::Deploy(FMilVehicleId Drone, FMilUnitId Operator, FString* OutReason, bool bFromGround)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } return false; };
 	UMilVehicleSubsystem* Vehicles = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
@@ -49,16 +49,33 @@ bool UMilDroneSubsystem::Deploy(FMilVehicleId Drone, FMilUnitId Operator, FStrin
 	FMilVehicleStore& Store = Vehicles->GetStoreMutable();
 	Store.GetStatesMutable()[Index].bAutonomous = true;
 	FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
-	Motion.bAirborne = true;
 	Motion.Band = EMilAltitudeBand::Low;
 	Motion.BaseBand = EMilAltitudeBand::Low;
-	if (const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+	if (!bFromGround)
 	{
-		Motion.Altitude = Movement->GetBandAltitude(EMilAltitudeBand::Low);
+		Motion.bAirborne = true;
+		if (const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>())
+		{
+			Motion.Altitude = Movement->GetBandAltitude(EMilAltitudeBand::Low);
+		}
 	}
 	Motion.DesiredSpeed = Definition->Movement.CruiseSpeed;
+	++Launches;
 	UE_LOG(LogMilSim, Log, TEXT("Drohne %s in Betrieb (%d Waffen%s)"), *Drone.ToString(), State.RoundsLeft,
 		State.bExpendable ? TEXT(", stuerzt sich ins Ziel") : TEXT(""));
+	return true;
+}
+
+bool UMilDroneSubsystem::Recall(FMilVehicleId Drone)
+{
+	FMilDroneState* State = Drones.FindByPredicate([Drone](const FMilDroneState& S) { return S.Drone == Drone; });
+	if (!State)
+	{
+		return false;
+	}
+	State->Task = EMilDroneTask::Landing;
+	State->TargetVehicle = FMilVehicleId();
+	UE_LOG(LogMilSim, Log, TEXT("Drohne %s kehrt zum Trupp zurueck und landet"), *Drone.ToString());
 	return true;
 }
 
@@ -145,6 +162,14 @@ void UMilDroneSubsystem::SimulateStep(float StepSeconds)
 			continue;
 		}
 		UpdateDrone(Drones[d], StepSeconds);
+		if (Drones[d].bLanded)
+		{
+			// Gelandet: ohne Bediener an Bord steht sie wieder still, bis sie neu gestartet wird
+			Vehicles->GetStoreMutable().GetStatesMutable()[Index].bAutonomous = false;
+			++Landings;
+			UE_LOG(LogMilSim, Log, TEXT("Drohne %s beim Trupp gelandet"), *Drones[d].Drone.ToString());
+			Drones.RemoveAtSwap(d, EAllowShrinking::No);
+		}
 	}
 }
 
@@ -157,7 +182,7 @@ void UMilDroneSubsystem::UpdateDrone(FMilDroneState& State, float StepSeconds)
 	FMilVehicleMotion& Motion = Store.GetMotionsMutable()[Index];
 	const FVector Location = Store.GetTransforms()[Index].Location;
 	// Verbindung verloren: zurueck zum Bediener (bzw. stehen bleiben, wenn keiner da ist)
-	if (!HasLink(State) && State.Task != EMilDroneTask::Returning)
+	if (State.Task != EMilDroneTask::Returning && State.Task != EMilDroneTask::Landing && !HasLink(State))
 	{
 		State.Task = EMilDroneTask::Returning;
 		if (UMilAirDefenseSubsystem* AirDefense = GetWorld()->GetSubsystem<UMilAirDefenseSubsystem>())
@@ -252,6 +277,25 @@ void UMilDroneSubsystem::UpdateDrone(FMilDroneState& State, float StepSeconds)
 				State.Task = EMilDroneTask::Loiter; // ohne Waffen weiter aufklaeren
 			}
 		}
+		return;
+	}
+	case EMilDroneTask::Landing:
+	{
+		// Zum Bediener; ueber ihm setzt das Schwebeflugmodell von selbst senkrecht auf
+		const UMilUnitSubsystem* Units = GetWorld()->GetSubsystem<UMilUnitSubsystem>();
+		const int32 OperatorIndex = Units ? Units->GetStore().IndexOf(State.Operator) : INDEX_NONE;
+		const FVector Home = OperatorIndex != INDEX_NONE ? Units->GetStore().GetTransforms()[OperatorIndex].Location + FVector(300.f, 0.f, 0.f) : Location;
+		if (FVector::Dist2D(Location, Home) > LandingRadius)
+		{
+			Motion.Waypoints = { Home };
+			Motion.NextWaypoint = 0;
+		}
+		else if (Motion.Waypoints.IsEmpty() && Motion.bAirborne)
+		{
+			Motion.Waypoints = { Location };	// angekommen: senkrecht aufsetzen
+			Motion.NextWaypoint = 0;
+		}
+		State.bLanded = !Motion.bAirborne && FVector::Dist2D(Location, Home) <= LandingRadius;
 		return;
 	}
 	case EMilDroneTask::Returning:

@@ -1,4 +1,4 @@
-# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M4 umgesetzt)
+# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M5 umgesetzt)
 
 Wunsch des Benutzers (Spieltest 2026-11-16): „mach einen Plan für Aufklärer“. Die Heeresaufklärung fehlt je Staat
 in der Einheitenauswahl (Bericht `Saved/Reports/ForceCatalog.md`: keine Gliederung mit Gattung `Recon` bei
@@ -52,6 +52,7 @@ Alle Gliederungsdaten werden wie bisher als **ungeprüft** gekennzeichnet; reale
 - Zuerst **nur Deutschland**, Gliederungen **bis zum Bataillon**.
 - Feldnachrichtenkräfte und elektronische Aufklärung **bleiben draußen**.
 - Umsetzen: **AU-M1 bis AU-M4**; AU-M5 bis AU-M7 später.
+- 2026-11-19: **AU-M5 bis AU-M7** freigegeben; ein Meilenstein wird nur begonnen, wenn die Tokens reichen.
 
 ## 5. Umsetzung
 
@@ -102,3 +103,25 @@ allgemein (Ersetzung wirkt eine Ebene tief – offen). Stärke und Gliederung **
   - `MilSim.Core.Recon.ThermalCondition`
   - `MilSim.Game.Recon.FennekData`
   - `ReconJumps` angepasst: Die Gegner der Testkarte fallen dort aus, sonst würde der Trupp entdeckt.
+
+### AU-M5 Drohnen der Aufklärung
+- **Daten:**
+  - Neuer Drohnentrupp `DA_Org_TeamReconUAV`: Truppführer und Bediener mit einer Kleindrohne
+    (`DA_Vehicle_SmallUAV`: Sicht 600 m, Funk 300 m).
+  - Er ist Teil des allgemeinen Spähzugs `DA_Org_AufklZgBtl`. Damit haben ihn auch der deutsche Spähzug und alle
+    Gliederungen darüber.
+  - Angelegt mit `Scripts/Python/add_recon_uav.py`, danach `import_real_data.py`.
+  - Zuordnung je Staat: vorerst dieselbe allgemeine Drohne für alle Staaten (PLATZHALTER). Eine nationale Drohne
+    käme später als Ersetzung in `organizations.csv` dazu.
+- **Starten und Landen aus dem Trupp:**
+  - Erhält ein Verband mit Aufklärungsdrohne den Befehl „Aufklären“, startet sie am Boden beim Bediener
+    (`UMilDroneSubsystem::Deploy(…, bFromGround)`).
+  - Sie kreist vor dem Trupp Richtung Ziel, innerhalb der Funkreichweite (300 m abzüglich Kreisbahn und Reserve),
+    und folgt ihm beim Vorgehen.
+  - Was sie sieht, meldet die Aufklärung mit: Kontakte im Blickfeld der Drohne zählen für „meldet Feind“.
+  - Ein anderer Befehl oder das Ausweichen nach Entdeckung beendet die Aufklärung. Dann fliegt die Drohne zum
+    Bediener und landet (`Recall`, Auftrag `Landing`) und kann beim nächsten Befehl wieder starten.
+  - Nur unbewaffnete, nicht verbrauchbare Drohnen; Kampfdrohnen und FPV bleiben außen vor.
+- **Test** `MilSim.Game.Integration.ReconDrone`:
+  - Gegner hinter einer Mauer, 350 m entfernt; die Drohne steigt und meldet ihn.
+  - Nach dem Rückmarschbefehl landet sie neben dem Trupp.
