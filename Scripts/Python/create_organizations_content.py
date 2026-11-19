@@ -141,7 +141,8 @@ def order(entries):
 
 def set_echelon_rules():
     rules = {"DA_Echelon_Platoon": ["Squad", "Fireteam"], "DA_Echelon_Company": ["Platoon", "Squad", "Fireteam"],
-             "DA_Echelon_Battalion": ["Company", "Platoon", "Squad", "Fireteam"], "DA_Echelon_Brigade": ["Battalion", "Company", "Platoon", "Squad"]}
+             "DA_Echelon_Battalion": ["Company", "Platoon", "Squad", "Fireteam"], "DA_Echelon_Brigade": ["Battalion", "Company", "Platoon", "Squad"],
+             "DA_Echelon_Regiment": ["Battalion", "Company", "Platoon", "Squad"]}
     for name, children in rules.items():
         echelon = load(DATA_ROOT + "/Echelons/" + name)
         echelon.set_editor_property("allowed_child_echelons", make_tags(["MilSim.Echelon." + c for c in children]))

@@ -468,11 +468,102 @@ def apply_org(asset, row, info):
             info.put("ersetzt", "{} -> {}".format(old, mapping[old]))
         else:
             info.warn.append("{} kommt in der Vorlage nicht vor - Ersatz ohne Wirkung".format(old))
+    # ND-M2: Staatsersatz auf allen Ebenen (Soldaten, Fahrzeuge, allgemeine Untergliederungen)
+    code = row["id"].split("_")[2] if row["id"].count("_") >= 3 else "X"
+    apply_nation_defaults(asset, row["nation"], code, info, 0, row["year"])
     # Uebrig gebliebene generische Fahrzeuge melden (eine Nation soll nur eigene Modelle fahren)
     for slot in asset.get_editor_property("vehicles"):
         v = slot.get_editor_property("vehicle")
         if v and not unreal.GameplayTagLibrary.is_gameplay_tag_valid(v.get_editor_property("real").get_editor_property("nation")):
             info.warn.append("generisches Fahrzeug {} bleibt in der Gliederung".format(v.get_name()))
+
+
+# ------------------------------------------------------------------ Ersetzung durch alle Ebenen (ND-M2)
+
+# Staat -> {allgemeines Asset: nationales Asset} aus Data/Real/nation_replace.csv. Gilt in jeder Gliederung des Staates
+# fuer alle Ebenen: eigene Plaetze nach der ausdruecklichen Ersetzung (replace geht vor), allgemeine Untergliederungen
+# bekommen eine automatische nationale Kopie (Real/Organizations/Auto, nicht im Katalog).
+NATION_DEFAULTS = {}
+AUTO_ORGS = {}
+
+
+def load_nation_defaults(problems):
+    path = os.path.join(DATA_DIR, "nation_replace.csv")
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for line, row in enumerate(csv.DictReader(f), start=2):
+            row = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if row.get("nation", "").startswith("#"):
+                continue
+            if not row.get("nation") or not row.get("generic") or not row.get("national"):
+                problems.append("nation_replace.csv Zeile {}: nation, generic, national noetig".format(line))
+                continue
+            NATION_DEFAULTS.setdefault(row["nation"], {})[row["generic"]] = row["national"]
+
+
+def is_real(asset):
+    return unreal.GameplayTagLibrary.is_gameplay_tag_valid(asset.get_editor_property("real").get_editor_property("nation"))
+
+
+def apply_nation_defaults(asset, nation, code, info, depth=0, year=2022):
+    mapping = NATION_DEFAULTS.get(nation, {})
+    if not mapping:
+        return
+    for list_prop, prop, cls in (("units", "unit", unreal.MilUnitDefinition),
+                                 ("vehicles", "vehicle", unreal.MilVehicleDefinition)):
+        slots = list(asset.get_editor_property(list_prop))
+        changed = False
+        for slot in slots:
+            current = slot.get_editor_property(prop)
+            if current and not is_real(current) and current.get_name() in mapping:
+                target = find_asset(mapping[current.get_name()], cls)
+                if target is None:
+                    info.warn.append("Staatsersatz {} nicht gefunden".format(mapping[current.get_name()]))
+                    continue
+                slot.set_editor_property(prop, target)
+                changed = True
+        if changed:
+            asset.set_editor_property(list_prop, slots)
+    if depth > 8:
+        return
+    children = list(asset.get_editor_property("children"))
+    changed = False
+    for child in children:
+        template = child.get_editor_property("template")
+        if template is None or is_real(template):
+            continue
+        auto = auto_org(template, nation, code, info, depth + 1, year)
+        if auto is not None:
+            child.set_editor_property("template", auto)
+            changed = True
+    if changed:
+        asset.set_editor_property("children", children)
+
+
+def auto_org(template, nation, code, info, depth, year=2022):
+    key = (nation, template.get_name())
+    if key in AUTO_ORGS:
+        return AUTO_ORGS[key]
+    name = "DA_Org_{}_A_{}".format(code, template.get_name()[len("DA_Org_"):])
+    asset, created = get_or_create(REAL_ROOT + "/Organizations/Auto", name, unreal.MilOrgTemplate)
+    if not lib.copy_from_template(asset, template):
+        info.warn.append("automatische Kopie {} fehlgeschlagen".format(name))
+        return None
+    ident = unreal.MilRealIdentity()
+    ident.set_editor_property("nation", make_tag(nation))
+    ident.set_editor_property("designation", template.get_editor_property("display_name"))
+    ident.set_editor_property("template", template.get_name())
+    ident.set_editor_property("service_year", int(year))
+    ident.set_editor_property("source_note", "automatische nationale Kopie (Ersetzung durch alle Ebenen, ND-M2); Gliederung allgemein, ungeprueft")
+    asset.set_editor_property("real", ident)
+    asset.set_editor_property("catalog", False)
+    AUTO_ORGS[key] = asset
+    apply_nation_defaults(asset, nation, code, info, depth, year)
+    if not eal.save_loaded_asset(asset, only_if_is_dirty=False):
+        info.warn.append("{}: Speichern fehlgeschlagen".format(name))
+    remember(asset, unreal.MilOrgTemplate)
+    return asset
 
 
 # ------------------------------------------------------------------ Ablauf
@@ -634,6 +725,7 @@ def write_report(results, problems):
 
 def main():
     results, problems = [], []
+    load_nation_defaults(problems)
     for kind in ORDER:
         import_kind(kind, results, problems)
     update_catalog(results, problems)

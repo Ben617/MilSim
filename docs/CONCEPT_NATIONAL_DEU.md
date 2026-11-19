@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 und ND-M2 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -141,3 +141,37 @@ Rollenbezeichnung.
 - **Tests** `MilSim.Core.ForceSelect.*`: Größen nach der Vorgabe, Rolle je Zeile, Zuordnung DEU (Kampftruppen,
   Spezialkräfte, Marine/Infanterie, Luftwaffe/Bomber).
 - **Offen:** Gliederungen der neuen Gattungen (ND-M2 bis ND-M7).
+
+### ND-M2 Heer – Kampftruppen und Ersetzung durch alle Ebenen (2026-11-19)
+- **Ersetzung durch alle Ebenen** (`import_real_data.py`, Tabelle `Data/Real/nation_replace.csv`):
+  - Je Staat gilt eine Zuordnung allgemeiner Soldaten und Fahrzeuge zu nationalen.
+  - Sie wirkt in jeder Gliederung des Staates nach der Spalte `replace`; die ausdrückliche Ersetzung geht vor.
+  - Allgemeine Untergliederungen bekommen automatisch eine nationale Kopie
+    (`Real/Organizations/Auto/DA_Org_DEU_A_*`, 57 Stück, nicht im Katalog).
+  - Ergebnis: **alle deutschen Gliederungen führen nur deutsche Soldaten**, auch in Stab, Versorgung und Sanität.
+  - Prüfung in `MilSim.Game.ForceSelectPurity`.
+- **18 neue deutsche Soldaten:** Kraftfahrer, Panzerfahrer, Funker, Sanitäter, Pionier, Instandsetzer,
+  Scharfschütze, Granatpistolenschütze, Mörserschütze/-lader, Kanonier, Panzerabwehr-, Flugabwehr-,
+  Drohnenabwehrschütze, Fliegerleitoffizier, Piloten, Störsender.
+  - Wo es keine deutsche Waffe in den Daten gibt, bleibt die allgemeine Waffe (PLATZHALTER).
+- **Neue Fahrzeuge:**
+  - Luftlandeplattform Caracal (Vorlage Jeep), Mungo ESK (Vorlage Lkw), Wiesel 1 TOW (Vorlage Waffenträger).
+  - Werte aus dem Gedächtnis, **nicht belegt**; Modelle PLATZHALTER (Form der Vorlage).
+  - Caracal und Wiesel gelten über den Staatsersatz überall, wo die Vorlage vorkommt.
+- **Allgemeine Gliederungen** (`Scripts/Python/add_nd_m2_orgs.py`):
+  - Panzerbrigade, Jägerbrigade;
+  - Luftlande: Fallschirmjägergruppe, -zugtrupp, -zug, -kompanie (mit Raketenjagdzug), -regiment.
+- **Deutsche Gliederungen:**
+  - Panzerbrigade, Jägerbrigade;
+  - Fallschirmjägergruppe Mungo, -zug, -kompanie, -regiment (Luftlande ohne Bataillon:
+    Gruppe, Zug, Kompanie, Regiment).
+- **Ebene Regiment:** Es gab keine Ebenendefinition dafür. Neu ist `DA_Echelon_Regiment`, eingetragen in
+  `DefaultGame.ini`; es führt Bataillone bis Gruppen.
+- **Tests angepasst:**
+  - `RealDeployment`: Deutschland hat keine allgemeinen Fahrer mehr.
+  - `ReconDrone`: Der deutsche Spähzug führt die nationale Kopie des Drohnentrupps.
+- **Offen:**
+  - Allgemeine Fahrzeuge der Führung und Versorgung bleiben (Führungs-, Versorgungs-, Tank-, Sanitätsfahrzeuge
+    u. a.) bis ND-M4.
+  - Modelle für Caracal, Mungo, Wiesel.
+  - Belegte Werte für die drei Fahrzeuge.

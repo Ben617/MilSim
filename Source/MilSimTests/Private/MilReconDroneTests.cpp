@@ -56,7 +56,11 @@ bool FMilReconDroneTest::RunTest(const FString& Parameters)
 			return true;
 		}
 		// Daten: der deutsche Spaehzug fuehrt den Drohnentrupp
-		const bool bInPlatoon = Platoon->Children.ContainsByPredicate([DroneTeam](const FMilOrgTemplateChild& C) { return C.Template == DroneTeam; });
+		// ND-M2: im deutschen Spaehzug steht die nationale Kopie des Drohnentrupps (DA_Org_DEU_A_TeamReconUAV)
+		const bool bInPlatoon = Platoon->Children.ContainsByPredicate([DroneTeam](const FMilOrgTemplateChild& C)
+		{
+			return C.Template && (C.Template == DroneTeam || C.Template->GetName().EndsWith(TEXT("_TeamReconUAV")));
+		});
 		TestTrue(TEXT("Spaehzug (DEU) mit Drohnentrupp"), bInPlatoon);
 
 		const FGameplayTag Blue = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Faction.Blue"));

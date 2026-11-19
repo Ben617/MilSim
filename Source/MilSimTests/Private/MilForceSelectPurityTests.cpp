@@ -100,6 +100,11 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 			*Template->Branch.ToString(), *EchelonName(Template->Echelon), *Template->DisplayName.ToString(), *Template->GetName(),
 			Found.GenericSoldiers, Found.Soldiers, Generic.IsEmpty() ? TEXT("-") : *Generic,
 			Found.Foreign.IsEmpty() ? TEXT("-") : *FString::Join(Found.Foreign.Array(), TEXT("; "))));
+		// ND-M2: Ersetzung durch alle Ebenen - deutsche Gliederungen fuehren nur deutsche Soldaten (auch Stab, Versorgung)
+		if (Template->Real.Nation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany")) && Found.GenericSoldiers > 0)
+		{
+			AddError(FString::Printf(TEXT("%s: %d allgemeine Soldaten trotz Ersetzung durch alle Ebenen"), *Template->GetName(), Found.GenericSoldiers));
+		}
 		for (const FString& Entry : Found.Foreign)
 		{
 			AddError(FString::Printf(TEXT("%s (%s): fremder Staat - %s"), *Template->DisplayName.ToString(), *Template->Real.Nation.ToString(), *Entry));

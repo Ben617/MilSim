@@ -50,7 +50,7 @@ MilSim.Nation.Russia,Navy,Naval,Flotte,VMF,Fireteam;Squad;Platoon;Company,10,Sch
 MilSim.Nation.Germany,Army,Armor,Panzertruppe,,Platoon;Company;Battalion;Brigade,10,Kampftruppen,eigene Zusammenstellung (Gliederung des Heeres, allgemein bekannt; ungeprueft - PLATZHALTER Quellenpruefung)
 MilSim.Nation.Germany,Army,Mechanized,Panzergrenadiertruppe,,Squad;Platoon;Company;Battalion;Brigade,20,Kampftruppen,eigene Zusammenstellung (ungeprueft)
 MilSim.Nation.Germany,Army,Infantry,Jaegertruppe,,Fireteam;Squad;Platoon;Company;Battalion;Brigade,30,Kampftruppen,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Airborne,Luftlandetruppe,,Fireteam;Squad;Platoon;Company;Battalion;Regiment,35,Kampftruppen,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Airborne,Luftlandetruppe,,Squad;Platoon;Company;Regiment,35,Kampftruppen,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
 MilSim.Nation.Germany,Army,Artillery,Artillerietruppe,,Fireteam;Squad;Platoon;Company;Battalion,40,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft; Fireteam = Geschuetzbedienung, Company = Batterie)
 MilSim.Nation.Germany,Army,Recon,Heeresaufklaerungstruppe,,Fireteam;Squad;Platoon;Company,45,Kampfunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
 MilSim.Nation.Germany,Army,LongRangeRecon,Fernspaeher,,Fireteam;Squad;Platoon;Company,50,Kampfunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
