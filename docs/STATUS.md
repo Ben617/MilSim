@@ -446,6 +446,16 @@ Konflikt- und Rollbacktests vergleichen den gesamten Session-JSON-Zustand. Build
 Weltkarten- und 343/343 MilSim-Tests sind grün; Rücklauf 10,15 ms. Keine Binärassets geändert. Nächster
 Schritt: WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice.
 
+**WK7-M8 abgeschlossen 2026-11-19 – Operationsoberfläche und regionaler End-to-End-Slice:** Das linke
+Operationsfenster entscheidet getrennt zwischen Aggregat, taktischer KI und taktischem Spieler, exportiert
+Spielerpakete und importiert externe Berichte vor dem atomaren Rücklauf. Die linke Reihenfolge lautet Politik,
+Militär, Operationsführung, Logistik; rechts ergänzen Auftrag, Gefecht und kenntnisbegrenzte Aufklärung die
+senkrechte Overlayleiste. Der automatisierte regionale Slice durchläuft alle drei Wege, offene und
+abgeschlossene Save/Load-Zustände sowie eine gültige Lastsession mit 25 Berichten. Build, 8/8 WK7-, 64/64
+Weltkarten- und 344/344 MilSim-Tests sind grün. Paketladen 82,13 ms; 25-Berichte-Roundtrip 179,89 ms bei
+0,999 MB; Overlay-Ableitung 1,029 ms. Manueller Sichttest: `docs/WK7_M8_SIGHT_TEST.md`. Keine Binärassets
+geändert. WK7 / Version 0.5.6 ist abgeschlossen; nächster Schritt ist das Konzept für WK8.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

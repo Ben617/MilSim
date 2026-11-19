@@ -1362,6 +1362,22 @@ wird nur, was die Simulation führt, nicht die Darstellung.
   Kontrollfront entlang der lokalen Frontnormalen. Verwaltungsregionen, politische Grenzen und Ansprüche
   werden weder geschnitten noch umgeschrieben; es entsteht kein Hex- oder Gebietskachelzustand.
 
+## WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice (2026-11-19)
+
+- `FMilWorldMapWorkspaceLayout` ordnet Politik, Militär, Operationsführung und Logistik links senkrecht an.
+  Auftrag, Gefecht und Aufklärung sind reine rechte View-Overlays und erzeugen keinen Simulationszustand.
+- `SMilWorldMapView` kopiert Frontabschnitte, Aufträge, Gefechte und aktive Battle-Packages aus der Session.
+  Das Aufklärungsoverlay zeichnet nur `SideAKnownEnemyFormationIds` beziehungsweise
+  `SideBKnownEnemyFormationIds` der gewählten Seite; der vollständige autoritative Snapshot bleibt verborgen.
+- Alle drei Bedienwege rufen `DecideEngagementResolution` und `MaterializeBattlePackage` auf. Aggregat und KI
+  nutzen `ResolveBattlePackage`; der Spielerweg serialisiert das Paket und nimmt denselben Berichtvertrag über
+  `ImportBattleReport` entgegen. Erst `ApplyBattleReport` verändert den Weltzustand.
+- `ImportBattleReport` validiert ID, Paket-/Berichtshash, Modus, Seed und den vollständigen Kandidatenzustand
+  auf einer Arbeitskopie. Dadurch ist der externe Adapter ebenso atomar wie der anschließende M7-Rücklauf.
+- Der M8-Abnahmetest deckt offene Spielerpakete, alle drei End-to-End-Wege, 25 abgeschlossene Berichte und die
+  Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
+  Polygonkacheln.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

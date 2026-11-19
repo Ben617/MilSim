@@ -101,6 +101,18 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   `SourceFrontRevision` und müssen vor einem M7-Rücklauf neu materialisiert werden. Keine `.uasset`- oder
   `.umap`-Datei gespeichert oder verändert.
 
+## 2026-11-19 – WK7-M8, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, Slate, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** Operationsbedienung für drei Auflösungswege, Paketexport, atomarer externer Berichtimport,
+  Auftrags-/Gefechts-/Aufklärungsoverlays, regionaler End-to-End- und 25-Berichte-Lasttest sowie Abschluss-
+  dokumentation wurden rein textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicBattleResolution.cpp`, öffentliche Session-API, `SMilWorldMap`, das M8-
+  Operations-JSON, Layouttest und `OperationsEndToEndSlice` gemeinsam übernehmen. Die Paketrevision M8
+  akzeptiert M1 bis M7. Die vorhandene taktische Kartenreferenz wurde nur als Textpfad gelesen; keine
+  `.uasset`- oder `.umap`-Datei wurde gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

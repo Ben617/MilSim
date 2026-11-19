@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-19. Status: **WK7-M1 bis WK7-M7 umgesetzt; als Nächstes WK7-M8**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-19. Status: **WK7-M1 bis WK7-M8 umgesetzt; Kapitel abgeschlossen**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -291,7 +291,7 @@ Mindestens erforderlich sind:
 | **WK7-M5 Battle-Package und taktischer Übergang – umgesetzt 2026-11-17** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
 | **WK7-M6 KI- und aggregierte Auflösung – umgesetzt 2026-11-19** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
 | **WK7-M7 Gefechtsbericht und atomarer Rücklauf – umgesetzt 2026-11-19** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
-| **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
+| **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice – umgesetzt 2026-11-19** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
 
 Jeder Meilenstein endet mit Build, zielgerichteten Tests, Regression, Dokumentation und lokalem Commit auf
 Branch `weltkarte`. Änderungen an `.uasset` oder `.umap` werden vor dem Commit mit Zeitpunkt, Werkzeug, Grund
@@ -455,3 +455,24 @@ behalten ihren unveränderlichen SHA-256, während `bActive`, `bApplied` und Zei
 Laufzeitzyklus abbilden. Build, 7/7 WK7-, 63/63 Weltkarten- und 343/343 projektweite MilSim-Tests sind grün.
 Der Rücklauf benötigt im Abnahmetest 10,15 ms. Keine Binärassets geändert. Als Nächstes folgt WK7-M8
 „Operationsoberfläche und regionaler End-to-End-Slice“.
+
+### 20.8 WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice
+
+Umgesetzt am 2026-11-19. Politik, Militär, Operationsführung und Logistik stehen links senkrecht; die rechte
+senkrechte Leiste ergänzt die vorhandenen Kartenansichten um Auftrag, Gefecht und Aufklärung. Aufträge zeigen
+Achsen beziehungsweise die Bindung an einen Frontabschnitt, Gefechte ihren Mittelpunkt und Zustand. Das
+Aufklärungsoverlay zeigt für die gewählte Seite ausschließlich die im aktiven Battle-Package bekannten
+gegnerischen Formationen und verrät keine unbekannten Kontakte.
+
+Die Operationsoberfläche bietet getrennte Entscheidungen für aggregierte Auflösung, taktische KI und
+taktischen Spieler. Alle drei Wege materialisieren denselben revisions- und hashgebundenen Paketvertrag.
+Aggregat und KI werden intern aufgelöst; der Spielerweg exportiert das Paket als JSON, importiert einen
+streng validierten externen Bericht und führt ihn anschließend über dieselbe atomare M7-Grenze zurück. Offene
+Spielerpakete sowie abgeschlossene Berichte und Anwendungshistorien überstehen Save/Load.
+
+Der regionale Abnahmetest durchläuft alle drei Wege vollständig und prüft außerdem einen streng gültigen
+Speicherstand mit 25 Berichten. Im finalen Gesamtlauf laden alle sechs Pakete in 82,13 ms; der
+25-Berichte-Roundtrip benötigt 179,89 ms bei 0,999 MB, die mittlere Overlay-Ableitung 1,029 ms. Damit bleiben
+alle M8-Budgets eingehalten. Build, 8/8 WK7-, 64/64 Weltkarten- und 344/344 projektweite MilSim-Tests sind
+grün. Der manuelle Sichttest steht in `docs/WK7_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK7 / Version
+0.5.6 ist abgeschlossen; als Nächstes folgt die Konzeption von WK8.

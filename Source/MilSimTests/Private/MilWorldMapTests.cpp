@@ -1414,19 +1414,23 @@ bool FMilWorldMapWorkspaceLayoutTest::RunTest(const FString& Parameters)
 {
 	const TArray<FName> LeftPanels = FMilWorldMapWorkspaceLayout::LeftPanelOrder();
 	const TArray<FName> RightOverlays = FMilWorldMapWorkspaceLayout::RightOverlayOrder();
-	TestTrue(TEXT("Politik, Militaer und Logistik stehen in dieser Reihenfolge im linken vertikalen Arbeitsdock"),
-		LeftPanels.Num() == 3 && LeftPanels[0] == TEXT("Politics")
-		&& LeftPanels[1] == TEXT("Military") && LeftPanels[2] == TEXT("Logistics"));
+	TestTrue(TEXT("Politik, Militaer, Operationen und Logistik stehen im linken vertikalen Arbeitsdock"),
+		LeftPanels.Num() == 4 && LeftPanels[0] == TEXT("Politics")
+		&& LeftPanels[1] == TEXT("Military") && LeftPanels[2] == TEXT("Operations")
+		&& LeftPanels[3] == TEXT("Logistics"));
 	TestTrue(TEXT("linker Arbeitsdock ist breiter als die rechte reine Overlayleiste"),
 		FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth == 360.f
 		&& FMilWorldMapWorkspaceLayout::RightOverlayWidth == 220.f
 		&& FMilWorldMapWorkspaceLayout::LeftWorkspaceWidth
 			> FMilWorldMapWorkspaceLayout::RightOverlayWidth);
-	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle vierundzwanzig Kartenoverlays"), RightOverlays.Num(), 24);
+	TestEqual(TEXT("rechte senkrechte Leiste besitzt alle siebenundzwanzig Kartenoverlays"), RightOverlays.Num(), 27);
 	TestTrue(TEXT("politische und militaerische Overlays liegen ausschliesslich in der rechten Reihenfolge"),
 		RightOverlays.Contains(TEXT("Relations")) && RightOverlays.Contains(TEXT("Alliances"))
 		&& RightOverlays.Contains(TEXT("Access")) && RightOverlays.Contains(TEXT("Tension"))
 		&& RightOverlays.Contains(TEXT("Forces")) && RightOverlays.Contains(TEXT("Fronts")));
+	TestTrue(TEXT("alle drei Operationsoverlays liegen ausschliesslich in der rechten Reihenfolge"),
+		RightOverlays.Contains(TEXT("OperationOrders")) && RightOverlays.Contains(TEXT("Engagements"))
+		&& RightOverlays.Contains(TEXT("Reconnaissance")));
 	TestTrue(TEXT("alle fuenf Logistikoverlays liegen ausschliesslich in der rechten Reihenfolge"),
 		RightOverlays.Contains(TEXT("Supply")) && RightOverlays.Contains(TEXT("LogisticsRoutes"))
 		&& RightOverlays.Contains(TEXT("Capacity")) && RightOverlays.Contains(TEXT("LogisticsSites"))
@@ -6093,6 +6097,255 @@ bool FMilWorldMapBattleReportApplicationTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Save/Load erhaelt genau eine Anwendung und inaktives Paket"),
 		Loaded.BattleReportApplications.Num() == 1 && Loaded.BattleReports[0].bApplied
 		&& !Loaded.BattlePackages[0].bActive);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapOperationsEndToEndTest,
+	"MilSim.WorldMap.WK7.OperationsEndToEndSlice",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapOperationsEndToEndTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const double LoadStart = FPlatformTime::Seconds();
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	const double LoadMs = (FPlatformTime::Seconds() - LoadStart) * 1000.0;
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+	TestTrue(FString::Printf(TEXT("sechs verkettete Weltkartenpakete laden unter 1250 ms: %.2f ms"), LoadMs),
+		LoadMs < 1250.0);
+
+	FMilWorldMapSession Base;
+	if (!Base.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Base.InitializePersonnelFromPackage(UnitValues);
+	Base.InitializeEquipmentFromPackage(UnitValues);
+	Base.InitializeReadinessFromPackage(UnitValues);
+	Base.OperationsPackageId = Operations.PackageId;
+	Base.OperationsPackageRevision = Operations.PackageRevision;
+	if (Base.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M8 regionale Operationslage"), &Error) <= 0)
+	{
+		AddError(Error.IsEmpty() ? TEXT("WK7-M8 Frontabschnitte fehlen") : Error);
+		return true;
+	}
+	const FMilStrategicFrontSection* Section = Base.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			&& Candidate.SideBActorId == TEXT("actor:exercise:red")
+			&& Candidate.RegionIds.Contains(TEXT("region:de"));
+	});
+	const FMilStrategicFormation* Blue = Base.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:blue")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	const FMilStrategicFormation* Red = Base.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:red")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	if (!Section || !Blue || !Red)
+	{
+		AddError(TEXT("WK7-M8 benoetigt deutschen Frontabschnitt sowie blauen und roten Verband"));
+		return true;
+	}
+	FMilStrategicEngagement Engagement;
+	Engagement.Id = TEXT("engagement:test:wk7-m8");
+	Engagement.SectionId = Section->Id;
+	Engagement.SideAActorId = TEXT("actor:exercise:blue");
+	Engagement.SideBActorId = TEXT("actor:exercise:red");
+	Engagement.FormationIds = {Blue->Id, Red->Id};
+	Engagement.InitiatorActorId = Engagement.SideAActorId;
+	Engagement.Center = Base.FrontLines[0].Points[0];
+	Engagement.RadiusKm = Operations.ContactDistanceKm;
+	Engagement.WindowStart = Base.CurrentTime;
+	Engagement.WindowEnd = Base.CurrentTime + FTimespan::FromHours(12.0);
+	Engagement.SourceSectionRevision = Section->Revision;
+	Engagement.SourceRelationRevision = 1;
+	Engagement.ClosestDistanceKm = 1.0;
+	Engagement.TriggerExplanation = TEXT("Fiktiver regionaler WK7-M8 End-to-End-Kontakt");
+	Engagement.Status = EMilStrategicEngagementStatus::AwaitingDecision;
+	Engagement.Revision = 1;
+	Engagement.ChangedAt = Base.CurrentTime;
+	Engagement.ChangeReason = TEXT("WK7-M8 Operationsoberflaeche meldet Kontakt");
+	Base.Engagements.Add(Engagement);
+	FMilStrategicEngagementRevision InitialRevision;
+	InitialRevision.EngagementId = Engagement.Id;
+	InitialRevision.Revision = 1;
+	InitialRevision.Type = EMilStrategicOperationsChangeType::Created;
+	InitialRevision.State = Engagement;
+	InitialRevision.RequestingActorId = Engagement.SideAActorId;
+	InitialRevision.ChangedAt = Engagement.ChangedAt;
+	InitialRevision.Reason = Engagement.ChangeReason;
+	Base.EngagementRevisions.Add(InitialRevision);
+
+	// Der KI-Bericht dient als syntaktisch und fachlich gueltiger externer Ruecklauf fuer den Spielermodus.
+	FMilWorldMapSession Donor = Base;
+	TestTrue(TEXT("KI-Spenderweg wird entschieden"), Donor.DecideEngagementResolution(Forces,
+		TEXT("actor:exercise:blue"), EMilStrategicControlMode::Human, Engagement.Id,
+		EMilStrategicBattleResolutionMode::TacticalAI, 1, TEXT("WK7-M8 KI-Spender"), &Error));
+	FMilStrategicBattlePackageRecord DonorPackage;
+	TestTrue(TEXT("KI-Spenderpaket wird materialisiert"), Donor.MaterializeBattlePackage(Map, Forces,
+		Politics, Logistics, UnitValues, Operations, Engagement.Id, 2,
+		TEXT("WK7-M8 KI-Spenderpaket"), DonorPackage, &Error));
+	FMilStrategicBattleReportRecord DonorReport;
+	TestTrue(TEXT("KI-Spenderbericht wird erzeugt"),
+		Donor.ResolveBattlePackage(Operations, DonorPackage.Id, DonorReport, &Error));
+
+	const TArray<EMilStrategicBattleResolutionMode> Modes = {
+		EMilStrategicBattleResolutionMode::Aggregated,
+		EMilStrategicBattleResolutionMode::TacticalAI,
+		EMilStrategicBattleResolutionMode::TacticalPlayer};
+	FMilWorldMapSession CompletedAggregated;
+	for (int32 ModeIndex = 0; ModeIndex < Modes.Num(); ++ModeIndex)
+	{
+		const EMilStrategicBattleResolutionMode Mode = Modes[ModeIndex];
+		FMilWorldMapSession Session = Base;
+		TestTrue(FString::Printf(TEXT("Aufloesungsweg %d wird aus der Operationsoberflaeche entschieden"), ModeIndex),
+			Session.DecideEngagementResolution(Forces, TEXT("actor:exercise:blue"),
+				EMilStrategicControlMode::Human, Engagement.Id, Mode, 1,
+				TEXT("WK7-M8 Bedienentscheidung"), &Error));
+		FMilStrategicBattlePackageRecord Package;
+		const double PackageStart = FPlatformTime::Seconds();
+		const bool bMaterialized = Session.MaterializeBattlePackage(Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Engagement.Id, 2, TEXT("WK7-M8 regionales Battle-Package"),
+			Package, &Error);
+		const double PackageMs = (FPlatformTime::Seconds() - PackageStart) * 1000.0;
+		TestTrue(FString::Printf(TEXT("Battle-Package %d wird unter 100 ms erzeugt: %.3f ms"),
+			ModeIndex, PackageMs), bMaterialized && PackageMs < 100.0);
+		if (!bMaterialized) continue;
+
+		if (Mode == EMilStrategicBattleResolutionMode::TacticalPlayer)
+		{
+			FString OpenJson;
+			FMilWorldMapSession OpenLoaded;
+			TestTrue(TEXT("offenes Spielerpaket wird gespeichert"), Session.ToJsonString(OpenJson, &Error));
+			TestTrue(FString::Printf(TEXT("offenes Spielerpaket besteht Save/Load: %s"), *Error),
+				FMilWorldMapSession::FromJsonString(OpenJson, Map, Forces, Politics, Logistics,
+					UnitValues, Operations, OpenLoaded, &Error));
+		}
+
+		FMilStrategicBattleReportRecord Report;
+		if (Mode == EMilStrategicBattleResolutionMode::TacticalPlayer)
+		{
+			Report = DonorReport;
+			Report.Id = TEXT("battle-report:external:wk7-m8-player");
+			Report.BattlePackageId = Package.Id;
+			Report.BattlePackageHash = Package.ContentHash;
+			Report.ResolutionMode = Mode;
+			Report.RandomSeed = Package.RandomSeed;
+			Report.bApplied = false;
+			Report.AppliedAt = FDateTime();
+			Report.ContentHash = Report.ComputeContentHash();
+			const double ImportStart = FPlatformTime::Seconds();
+			const bool bImported = Session.ImportBattleReport(Map, Forces, Politics, Logistics,
+				UnitValues, Operations, Report, &Error);
+			const double ImportMs = (FPlatformTime::Seconds() - ImportStart) * 1000.0;
+			TestTrue(FString::Printf(TEXT("externer Spielerbericht wird atomar unter 100 ms importiert: %.3f ms"),
+				ImportMs), bImported && ImportMs < 100.0);
+		}
+		else
+		{
+			const double ResolveStart = FPlatformTime::Seconds();
+			const bool bResolved = Session.ResolveBattlePackage(Operations, Package.Id, Report, &Error);
+			const double ResolveMs = (FPlatformTime::Seconds() - ResolveStart) * 1000.0;
+			TestTrue(FString::Printf(TEXT("interne Aufloesung %d bleibt unter 50 ms: %.3f ms"),
+				ModeIndex, ResolveMs), bResolved && ResolveMs < 50.0);
+		}
+		FMilStrategicBattleReportApplication Application;
+		const FName ApplicationId(*FString::Printf(TEXT("battle-application:wk7-m8:%d"), ModeIndex));
+		TestTrue(FString::Printf(TEXT("Bericht aus Aufloesungsweg %d wird atomar angewendet"), ModeIndex),
+			Session.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+				ApplicationId, Report.Id, TEXT("WK7-M8 regionaler Ruecklauf"), Application, &Error));
+		TestTrue(TEXT("Weg endet mit abgeschlossenem Gefecht, Paket, Bericht und Ruecklauf"),
+			Session.Engagements[0].Status == EMilStrategicEngagementStatus::Completed
+			&& !Session.BattlePackages[0].bActive && Session.BattleReports[0].bApplied
+			&& Session.BattleReportApplications.Num() == 1);
+		Errors.Reset();
+		TestTrue(FString::Printf(TEXT("Aufloesungsweg %d bleibt streng gueltig: %s"), ModeIndex,
+			*FString::Join(Errors, TEXT("; "))),
+			Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+		if (Mode == EMilStrategicBattleResolutionMode::Aggregated) CompletedAggregated = Session;
+	}
+
+	FMilWorldMapSession Scale = CompletedAggregated;
+	const FMilStrategicBattlePackageRecord SourcePackage = Scale.BattlePackages[0];
+	const FMilStrategicBattleReportRecord SourceReport = Scale.BattleReports[0];
+	const FMilStrategicBattleReportApplication SourceApplication = Scale.BattleReportApplications[0];
+	for (int32 Index = 1; Index < 25; ++Index)
+	{
+		FMilStrategicBattlePackageRecord Package = SourcePackage;
+		Package.Id = FName(*FString::Printf(TEXT("battle-package:scale:wk7-m8:%02d"), Index));
+		Package.ContentHash = Package.ComputeContentHash();
+		Scale.BattlePackages.Add(Package);
+		FMilStrategicBattleReportRecord Report = SourceReport;
+		Report.Id = FName(*FString::Printf(TEXT("battle-report:scale:wk7-m8:%02d"), Index));
+		Report.BattlePackageId = Package.Id;
+		Report.BattlePackageHash = Package.ContentHash;
+		Report.ContentHash = Report.ComputeContentHash();
+		Scale.BattleReports.Add(Report);
+		FMilStrategicBattleReportApplication Application = SourceApplication;
+		Application.Id = FName(*FString::Printf(TEXT("battle-application:scale:wk7-m8:%02d"), Index));
+		Application.BattlePackageId = Package.Id;
+		Application.BattleReportId = Report.Id;
+		Application.BattleReportHash = Report.ContentHash;
+		Scale.BattleReportApplications.Add(Application);
+	}
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("Lastsession mit 25 Berichten ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Scale.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString ScaleJson;
+	FMilWorldMapSession ScaleLoaded;
+	const double PersistenceStart = FPlatformTime::Seconds();
+	const bool bScaleSaved = Scale.ToJsonString(ScaleJson, &Error);
+	const bool bScaleLoaded = bScaleSaved && FMilWorldMapSession::FromJsonString(ScaleJson, Map, Forces,
+		Politics, Logistics, UnitValues, Operations, ScaleLoaded, &Error);
+	const double PersistenceMs = (FPlatformTime::Seconds() - PersistenceStart) * 1000.0;
+	FTCHARToUTF8 ScaleUtf8(*ScaleJson);
+	const double ScaleMegabytes = static_cast<double>(ScaleUtf8.Length()) / (1024.0 * 1024.0);
+	TestTrue(FString::Printf(TEXT("25-Berichte-Session speichert und laedt unter 1250 ms: %.2f ms"),
+		PersistenceMs), bScaleLoaded && PersistenceMs < 1250.0);
+	TestTrue(FString::Printf(TEXT("25-Berichte-Session bleibt unter 25 MB: %.3f MB"), ScaleMegabytes),
+		ScaleMegabytes < 25.0 && ScaleLoaded.BattleReports.Num() == 25);
+
+	const double OverlayStart = FPlatformTime::Seconds();
+	for (int32 Iteration = 0; Iteration < 50; ++Iteration)
+	{
+		FMilWorldMapWorkspaceLayout::BuildUnitValueOverlayValues(
+			Scale, Logistics, UnitValues, TEXT("Readiness"));
+	}
+	const double OverlayAverageMs = (FPlatformTime::Seconds() - OverlayStart) * 1000.0 / 50.0;
+	TestTrue(FString::Printf(TEXT("Detail-/Overlay-Ableitung bleibt unter 4 ms: %.3f ms"),
+		OverlayAverageMs), OverlayAverageMs < 4.0);
+	AddInfo(FString::Printf(TEXT("WK7-M8 Budgets: Paketladen %.2f ms, Persistenz %.2f ms / %.3f MB, Overlay %.3f ms"),
+		LoadMs, PersistenceMs, ScaleMegabytes, OverlayAverageMs));
 	return true;
 }
 

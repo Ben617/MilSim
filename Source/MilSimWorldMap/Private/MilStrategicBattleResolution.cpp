@@ -49,6 +49,43 @@ const FMilStrategicBattleReportRecord* FMilWorldMapSession::FindBattleReport(FNa
 	return BattleReports.FindByPredicate([Id](const auto& Report) { return Report.Id == Id; });
 }
 
+bool FMilWorldMapSession::ImportBattleReport(const FMilWorldMapDocument& Map,
+	const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+	const FMilStrategicLogisticsPackage& Logistics,
+	const FMilStrategicUnitValuesPackage& UnitValues,
+	const FMilStrategicOperationsPackage& Operations,
+	const FMilStrategicBattleReportRecord& Report, FString* OutError)
+{
+	auto Fail = [OutError](const FString& Message)
+	{
+		if (OutError) *OutError = Message;
+		return false;
+	};
+	const FMilStrategicBattlePackageRecord* Package = FindBattlePackage(Report.BattlePackageId);
+	if (!Package || !Package->bActive)
+		return Fail(TEXT("Kein aktives Battle-Package fuer den externen Gefechtsbericht"));
+	if (Report.Id.IsNone() || Report.bApplied || Report.AppliedAt.GetTicks() > 0
+		|| Report.ContentHash.Len() != 64 || Report.ContentHash != Report.ComputeContentHash()
+		|| Report.BattlePackageHash != Package->ContentHash
+		|| Report.ResolutionMode != Package->ResolutionMode
+		|| Report.RandomSeed != Package->RandomSeed)
+		return Fail(TEXT("Externer Gefechtsbericht passt nicht unveraenderlich zum Battle-Package"));
+	if (const FMilStrategicBattleReportRecord* Existing = BattleReports.FindByPredicate(
+		[&Report](const auto& Candidate) { return Candidate.BattlePackageId == Report.BattlePackageId; }))
+	{
+		return Existing->Id == Report.Id && Existing->ContentHash == Report.ContentHash
+			? true : Fail(TEXT("Battle-Package besitzt bereits einen anderen Gefechtsbericht"));
+	}
+	FMilWorldMapSession Candidate = *this;
+	Candidate.BattleReports.Add(Report);
+	TArray<FString> Errors;
+	if (!Candidate.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors))
+		return Fail(FString::Printf(TEXT("Externer Gefechtsbericht verletzt Sessioninvarianten: %s"),
+			*FString::Join(Errors, TEXT("; "))));
+	*this = MoveTemp(Candidate);
+	return true;
+}
+
 bool FMilWorldMapSession::ResolveBattlePackage(const FMilStrategicOperationsPackage& Operations,
 	FName BattlePackageId, FMilStrategicBattleReportRecord& OutReport, FString* OutError)
 {

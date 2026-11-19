@@ -47,6 +47,9 @@ public:
 	void SetCapacityVisible(bool bVisible) { bShowCapacity = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetLogisticsSitesVisible(bool bVisible) { bShowLogisticsSites = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetLogisticsDisruptionsVisible(bool bVisible) { bShowLogisticsDisruptions = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetOperationOrdersVisible(bool bVisible) { bShowOperationOrders = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetEngagementsVisible(bool bVisible) { bShowEngagements = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetReconnaissanceVisible(bool bVisible) { bShowReconnaissance = bVisible; Invalidate(EInvalidateWidgetReason::Paint); }
 	void SetHighlightedRoute(const TArray<FName>& NodeIds) { HighlightedRoute = NodeIds; Invalidate(EInvalidateWidgetReason::Paint); }
 	bool FocusFeature(EMilWorldMapFeatureKind Kind, FName Id);
 	bool FocusFormation(FName Id);
@@ -79,6 +82,9 @@ public:
 	bool IsCapacityVisible() const { return bShowCapacity; }
 	bool AreLogisticsSitesVisible() const { return bShowLogisticsSites; }
 	bool AreLogisticsDisruptionsVisible() const { return bShowLogisticsDisruptions; }
+	bool AreOperationOrdersVisible() const { return bShowOperationOrders; }
+	bool AreEngagementsVisible() const { return bShowEngagements; }
+	bool IsReconnaissanceVisible() const { return bShowReconnaissance; }
 	double GetZoom() const { return ViewTransform.Zoom; }
 
 private:
@@ -102,6 +108,11 @@ private:
 	TArray<FMilStrategicProductionOrder> ProductionOrders;
 	TArray<FMilStrategicRestorationTask> RestorationTasks;
 	TArray<FMilStrategicLogisticsDisruption> LogisticsDisruptions;
+	TArray<FMilStrategicFrontSection> FrontSections;
+	TArray<FMilStrategicFrontAssignment> FrontAssignments;
+	TArray<FMilStrategicOperationOrder> OperationOrders;
+	TArray<FMilStrategicEngagement> Engagements;
+	TArray<FMilStrategicBattlePackageRecord> BattlePackages;
 	TMap<FName, FName> ActorByStateId;
 	FName SelectedPoliticalActorId;
 	FName ActiveUnitValueOverlay;
@@ -126,6 +137,9 @@ private:
 	bool bShowCapacity = false;
 	bool bShowLogisticsSites = false;
 	bool bShowLogisticsDisruptions = false;
+	bool bShowOperationOrders = true;
+	bool bShowEngagements = true;
+	bool bShowReconnaissance = false;
 };
 
 struct MILSIMWORLDMAP_API FMilWorldMapWorkspaceLayout
@@ -203,9 +217,12 @@ private:
 	void RunLogisticsPlanner();
 	void IssueExampleOperation();
 	void RunContactCheck();
-	void DecideFirstEngagement();
+	void DecideFirstEngagement(EMilStrategicBattleResolutionMode Mode);
 	void MaterializeFirstBattlePackage();
 	void ResolveFirstBattlePackage();
+	void ExportFirstBattlePackage();
+	void ImportBattleReport();
+	void ApplyFirstBattleReport();
 	void RefreshMapView();
 	FString PoliticalRelationsText() const;
 	FString PoliticalAgreementsText() const;
@@ -216,4 +233,6 @@ private:
 	FString OperationsText() const;
 	void ToggleUnitValueOverlay(FName OverlayId);
 	FString SessionFilePath() const;
+	FString BattlePackageFilePath() const;
+	FString BattleReportFilePath() const;
 };

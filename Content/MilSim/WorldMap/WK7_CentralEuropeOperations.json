@@ -1,14 +1,15 @@
 {
   "formatVersion": 1,
   "packageId": "operations-package:central-europe-pilot",
-  "packageRevision": "wk7-m7-atomic-return-4e8b2c71",
+  "packageRevision": "wk7-m8-regional-slice-7a31d9e4",
   "compatiblePackageRevisions": [
     "wk7-m1-7d5568a5b831",
     "wk7-m2-dynamic-fronts-21b64f7a",
     "wk7-m3-operations-orders-8f64c21d",
     "wk7-m4-contact-candidates-49e7a2c1",
     "wk7-m5-battle-package-6c18d4e2",
-    "wk7-m6-phased-resolution-93a7c5d1"
+    "wk7-m6-phased-resolution-93a7c5d1",
+    "wk7-m7-atomic-return-4e8b2c71"
   ],
   "referenceDate": "2022-01-01",
   "mapPackageId": "package:central-europe-pilot",

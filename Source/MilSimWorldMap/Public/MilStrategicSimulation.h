@@ -794,6 +794,12 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool ResolveBattlePackage(const FMilStrategicOperationsPackage& Operations,
 		FName BattlePackageId, FMilStrategicBattleReportRecord& OutReport,
 		FString* OutError = nullptr);
+	bool ImportBattleReport(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations,
+		const FMilStrategicBattleReportRecord& Report, FString* OutError = nullptr);
 	bool ApplyBattleReport(const FMilWorldMapDocument& Map,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
 		const FMilStrategicLogisticsPackage& Logistics,

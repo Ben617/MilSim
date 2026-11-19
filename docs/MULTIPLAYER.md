@@ -176,3 +176,16 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 - Nach dem Commit werden nur autorisierte Ergebnisansichten, geänderte Formation-/Versorgungszustände und
   relevante freie Frontpunkte repliziert. Vollständige Verluste und gegnerische Detailwerte unterliegen weiter
   Aufklärung und Relevanzfilterung.
+
+## WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice (2026-11-19)
+
+- Die drei UI-Schaltflächen sind ausschließlich Anforderungen an die autoritative Befehlsgrenze. Der Client
+  darf Modus, Akteur und Soll-Revision vorschlagen, aber weder Paket, Seed, Reservierung noch Ergebnis erzeugen.
+- Taktische Spielerpakete können später an einen autorisierten Match-/Level-Worker übertragen werden. Dessen
+  Bericht wird serverseitig mit Paket-Hash, Modus, Seed und vollständigem Vertragsvalidator importiert, bevor
+  der atomare Rücklauf den replizierten Zustand verändert.
+- Auftrags- und Gefechtsoverlay erhalten nur relevanten bestätigten Zustand. Das Aufklärungsoverlay verwendet
+  ausdrücklich das seitenspezifische bekannte Feindbild; unbekannte Formationen und vollständige gegnerische
+  Snapshots dürfen nicht an den Client gelangen.
+- Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
+  angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.

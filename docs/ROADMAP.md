@@ -419,6 +419,15 @@ vollständigen Rollback; Wiederholung derselben Vorgangs-ID ist bitgenau idempot
 Weltkarten- und 343/343 MilSim-Tests sind grün; Rücklauf 10,15 ms. Als Nächstes folgt WK7-M8
 „Operationsoberfläche und regionaler End-to-End-Slice“.
 
+**Umsetzung 2026-11-19:** WK7-M8 „Operationsoberfläche und regionaler End-to-End-Slice“ ist abgeschlossen.
+Politik, Militär, Operationsführung und Logistik stehen links senkrecht; Auftrag, Gefecht und auf die eigene
+Kenntnis begrenzte Aufklärung ergänzen die rechte Overlayleiste. Aggregat, taktische KI und taktischer Spieler
+durchlaufen denselben Paket-/Berichtvertrag; der Spielerweg besitzt JSON-Export und streng validierten
+externen Berichtimport. Offene Pakete und abgeschlossene Rückläufe bestehen Save/Load. Build, 8/8 WK7-,
+64/64 Weltkarten- und 344/344 MilSim-Tests sind grün. Sechs Pakete laden in 82,13 ms; der gültige
+25-Berichte-Roundtrip benötigt 179,89 ms bei 0,999 MB, die Overlay-Ableitung 1,029 ms. WK7 / Version 0.5.6
+ist abgeschlossen; als Nächstes wird WK8 konzipiert.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für
