@@ -1,0 +1,143 @@
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 umgesetzt)
+
+Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
+**Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
+Rollenbezeichnung.
+
+## 1. Vorgabe des Benutzers
+
+| TSK | Rolle | Truppengattung | Größen |
+|---|---|---|---|
+| Heer | Kampftruppen | Panzertruppe | bis Brigade |
+| | | Mechanisierte Infanterie (Panzergrenadiere) | bis Brigade |
+| | | Motorisierte Infanterie (Jäger) | bis Brigade |
+| | | Luftlandetruppe | bis Regiment |
+| | Kampfunterstützer | Artillerie | bis Bataillon |
+| | | Aufklärer | bis Kompanie (Aufklärungsbataillon aus der Auswahl) |
+| | | Fernspäher | bis Kompanie |
+| | | Pioniere | bis Bataillon |
+| | | Heeresflugabwehr | bis Kompanie |
+| | Führungsunterstützer | Fernmeldetruppe | Zug und Kompanie |
+| | | Stab | Zug und Kompanie |
+| | Basis | Logistik | bis Bataillon |
+| | | Instandsetzung | bis Kompanie |
+| | | Sanität | bis Kompanie |
+| | Spezialkräfte | KSK | bis Kompanie |
+| | | EGB (Erweiterte Grundbefähigung) | bis Kompanie |
+| | sonstige | ABC-Abwehr | bis Kompanie |
+| | | Psychologische Kriegsführung | PLATZHALTER |
+| | | Elektronische Kampfführung | PLATZHALTER |
+| Marine | Infanterie | Seebataillon | bis Bataillon |
+| | Schiffe | Fregatten, Korvetten | Einzelschiff |
+| | Strukturen | Gliederung der Flottillen | Flottille |
+| Luftwaffe | Infanterie | Objektschutz | bis Kompanie |
+| | Flugabwehr | Flugabwehrraketen | bis Batterie/Staffel |
+| | Kampfflugzeuge | Eurofighter | Rotte/Staffel |
+| | Bomber | Tornado IDS (Jagdbomber) | Rotte/Staffel |
+| | Erdkampfflugzeuge | Tornado (Rolle Erdkampf) | Rotte/Staffel |
+
+**Entscheidungen (2026-11-19):**
+- Nur die **Menü-Kräfteauswahl** wird umgebaut. Der Einheitenbaum im Gefecht bleibt, wie er ist.
+- Bomber und Erdkampfflugzeuge gibt es bei der Bundeswehr nicht. Sie erscheinen über **reale Muster**.
+- „sonstige“: ABC-Abwehr, Psychologische Kriegsführung und Elektronische Kampfführung erscheinen **alle drei als
+  PLATZHALTER**. Sie haben Personal und Fahrzeuge, aber keine eigene Spielwirkung und sind gekennzeichnet.
+- ABC-Abwehr und Heeresflugabwehr gibt es **bis zur Kompanie**.
+
+## 2. Bestand (Bericht `Saved/Reports/ForceCatalog.md`)
+
+- **Vorhanden für DEU:**
+  - Panzertruppe bis Bataillon;
+  - Panzergrenadiere bis Brigade;
+  - Jäger bis Bataillon (Boxer, Fuchs);
+  - luftbewegliche Gruppe NH90;
+  - Artillerie bis Bataillon;
+  - Aufklärung bis Bataillon (AU);
+  - Pioniere bis Bataillon;
+  - Gepard (Trupp) und Tiger (Trupp).
+- **Fehlt:**
+  - Luftlande, Fernspäher, Heeresflugabwehr (modern), Fernmelder, Stab, Logistik, Instandsetzung, Sanität,
+    KSK, EGB, ABC-Abwehr, PsyOps, EloKa;
+  - die ganze Marine und die ganze Luftwaffe als deutsche Gliederungen.
+- Stab und Versorgung in den DEU-Gliederungen sind **noch allgemein**: Die Ersetzung wirkt nur eine Ebene tief.
+- Die Menü-Auswahl ist eine **flache Liste** mit Suchfeld. Gattungen gibt es als Tags `MilSim.Branch.*`, aber
+  keine Zuordnung zu TSK und Rolle.
+
+## 3. Grundsätze
+
+- **Die Zuordnung ist Daten, kein Code.** Eine Tabelle `Data/Real/branch_roles.csv` legt je Gattung fest: TSK,
+  Rolle, Anzeigename und Reihenfolge. Die Gliederung im Menü gilt für **alle Staaten**. Für Deutschland kommen die
+  Daten dazu.
+- Gliederungen entstehen wie bisher durch **Ersetzung** in `organizations.csv`, mit Quellenangabe und als
+  **ungeprüft** gekennzeichnet.
+- Neue reale Fahrzeuge stehen in `vehicles.csv` mit Quelle je Wert. Modelle kommen per Blender-Skript wie in FM-5.
+  Bis ein Modell steht, nutzt die Gliederung das allgemeine Fahrzeug, als **PLATZHALTER** markiert.
+- **Ersetzung durch alle Ebenen:** Bisher offen, ab ND-M2 umgesetzt. Damit sind auch Stab, Versorgung und
+  Sanität in deutschen Verbänden national.
+- Nichts aus der Tabelle wird stillschweigend weggelassen. Was fehlt, steht in der Auswahl als „noch nicht
+  verfügbar“ und im Bericht.
+
+## 4. Meilensteine
+
+| Nr. | Inhalt | Prüfung |
+|---|---|---|
+| **ND-M1** Auswahl nach TSK und Rolle | Tabelle `branch_roles.csv`; fehlende Gattungs-Tags (Fernspäher, Luftlande, Stab, ABC-Abwehr, PsyOps, EloKa, Seebataillon, Fregatte, Korvette, Objektschutz, Kampfflugzeug, Bomber, Erdkampf). Menü-Kräfteauswahl: Reiter Heer / Luftwaffe / Marine nebeneinander; darin Rollengruppen (Kampftruppen, Kampfunterstützer …) als aufklappbare Überschriften; darunter je Gattung die Gliederungen nach Größe; Suche wie bisher. Bestehende Gliederungen werden eingeordnet. | Kerntest der Zuordnung (jede Gattung genau einer Rolle); Menütest (DEU: Panzertruppe unter Heer/Kampftruppen); Sichttest |
+| **ND-M2** Heer – Kampftruppen und Ersetzung über alle Ebenen | Ersetzung wirkt rekursiv (Stab, Versorgung, Sanität national). Panzertruppe bis Brigade (Panzerbrigade), Jäger bis Brigade, Luftlandetruppe bis Regiment (Fallschirmjäger; Fahrzeuge siehe Frage 4) | `ForceSelectPurity`: keine allgemeinen Soldaten/Fahrzeuge mehr in DEU-Gliederungen, außer als PLATZHALTER markiert |
+| **ND-M3** Heer – Kampfunterstützer | Fernspäher bis Kompanie; Heeresflugabwehr bis Kompanie (Skyranger 30 auf Boxer, Modell neu); Aufklärer auf „bis Kompanie“ (Frage 2) | Katalogtest je Gattung und Größe; Modellprüfung |
+| **ND-M4** Heer – Führungsunterstützung und Basis | Fernmeldezug und -kompanie, Stabszug und -kompanie, Logistik bis Bataillon, Instandsetzung bis Kompanie, Sanität bis Kompanie (aus den allgemeinen Gliederungen mit nationalen Soldaten und Fahrzeugen) | Katalogtest; Versorgung und Sanität funktionieren wie bei den allgemeinen (vorhandene Tests mit DEU-Varianten) |
+| **ND-M5** Spezialkräfte und sonstige | KSK und EGB bis Kompanie (Trupps mit Spezialisten, Fahrzeug siehe Frage 4); ABC-Abwehr bis Kompanie (Fuchs ABC); PsyOps und EloKa als PLATZHALTER-Trupps | Katalogtest; PLATZHALTER-Kennzeichnung sichtbar |
+| **ND-M6** Marine | Seebataillon bis Bataillon; Fregatte F125 und Korvette K130 als reale Schiffe (Modelle neu); Strukturen siehe Frage 1 | Katalogtest; Seegefecht-Test mit DEU-Schiffen |
+| **ND-M7** Luftwaffe | Objektschutz, Flugabwehr (Patriot bzw. IRIS-T SLM), Eurofighter (Kampfflugzeug), Tornado (Bomber/Erdkampf) mit Modellen | Katalogtest; Luftunterstützung mit DEU-Mustern |
+| **ND-M8** Abschluss | Bericht `ForceCatalog.md` gegen die Tabelle, Dokumente, volle Testreihe, Lastfall unverändert (die Lastfälle nutzen allgemeine Typen) | Alles grün; Sichttest Auswahl |
+
+**Antworten (2026-11-19, zweiter Teil):**
+- Marine „Strukturen“ = **Gliederung der Flottillen**.
+- Das Aufklärungsbataillon **verschwindet aus der Auswahl** (Aufklärer bis Kompanie).
+- Objektschutz bis Kompanie, Flugabwehr bis Batterie/Staffel: **passt**.
+- Fahrzeuge Luftlande und KSK: **Caracal, Mungo, Wiesel**.
+- Umsetzen: **ND-M1**.
+
+## 5. Offene Fragen an den Benutzer
+
+1. **Marine „Strukturen“:** Was ist damit gemeint?
+   - Marinestützpunkt bzw. Hafenanlage als baubare Struktur?
+   - Küstenstellungen (Küstenartillerie oder Flugkörper)?
+   - Oder die Gliederung der Flottillen?
+2. **Aufklärer „bis Kp“:** In Kapitel AU ist das Aufklärungsbataillon schon gebaut. Soll es aus der Auswahl
+   verschwinden, oder bleibt es zusätzlich?
+3. **Luftwaffe Infanterie und Flugabwehr:** Bis zu welcher Größe? Vorschlag:
+   - Objektschutz bis Kompanie (Objektschutzregiment, Staffeln);
+   - Flugabwehr bis Staffel bzw. Batterie (Patriot, IRIS-T SLM).
+4. **Fahrzeuge für Luftlande und Spezialkräfte:**
+   - Luftlande: Wiesel 1/2, Caracal, Enok/LAPV.
+   - KSK und EGB: geschützte Fahrzeuge oder nur Hubschrauber (NH90, H145M)?
+   - Vorschlag: zuerst ein Fahrzeug je Gattung, Caracal für Luftlande und KSK.
+5. **Reihenfolge und Umfang je Sitzung:** Vorschlag:
+   - ND-M1 zuerst (nur Auswahl und Zuordnung, keine Modelle);
+   - danach ND-M2 bis ND-M5 (Heer);
+   - Marine und Luftwaffe zum Schluss, weil dort die meisten Modelle fehlen.
+   - Etwa acht neue Fahrzeugmodelle insgesamt.
+
+## 6. Umsetzung
+
+### ND-M1 Auswahl nach TSK und Rolle (2026-11-19)
+- **Abweichung vom Entwurf:** keine eigene Tabelle `branch_roles.csv`. Die vorhandene Gattungstabelle
+  `Data/Real/branches.csv` (Kapitel EA, je Staat mit TSK und zulässigen Größen) hat eine neue Spalte `role`.
+  Alle Zeilen haben eine Rolle, auch die allgemeinen, die der USA und die Russlands.
+- **Deutsche Zeilen nach der Tabelle des Benutzers:**
+  - Panzertruppe bis Brigade (keine Division mehr);
+  - Aufklärer bis Kompanie (Aufklärungsbataillon nicht mehr im Katalog, `organizations.csv` catalog = 0);
+  - Heeresflugabwehr bis Kompanie;
+  - Fernmelder und Stab: Zug und Kompanie;
+  - Sanität bis Kompanie;
+  - neu: Luftlande, Fernspäher, EGB, ABC-Abwehr, PsyOps und EloKa (PLATZHALTER);
+  - Marine: Seebataillon, Fregatten, Korvetten, Flottillen;
+  - Luftwaffe: Objektschutz, Flugabwehrraketen, Eurofighter, Tornado (Bomber und Erdkampf).
+  - Die bisherigen DEU-Zeilen „Fliegende Verbände“ und „Flotte“ entfallen; ersetzt durch die neuen Gattungen.
+  - Heeresflieger (Tiger, NH90) stehen nicht in der Tabelle des Benutzers. Sie bleiben unter Kampfunterstützer.
+- **Neue Gattungs-Tags:** `LongRangeRecon`, `EGB`, `CBRN`, `PsyOps`, `ElectronicWarfare`, `NavalInfantry`,
+  `Frigate`, `Corvette`, `Flotilla`, `AirBaseDefense`, `AirForceAirDefense`, `Fighter`, `Bomber`, `GroundAttack`.
+- **Kräfteauswahl** (`SMilForceSelect`): Nach der Teilstreitkraft stehen die Gattungsknöpfe unter ihrer Rolle.
+  Die Reihenfolge folgt der Tabelle. Gattungen ohne Gliederung zeigen ihre Größen ausgegraut, wie bisher.
+- **Tests** `MilSim.Core.ForceSelect.*`: Größen nach der Vorgabe, Rolle je Zeile, Zuordnung DEU (Kampftruppen,
+  Spezialkräfte, Marine/Infanterie, Luftwaffe/Bomber).
+- **Offen:** Gliederungen der neuen Gattungen (ND-M2 bis ND-M7).

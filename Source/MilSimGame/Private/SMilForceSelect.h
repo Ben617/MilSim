@@ -37,7 +37,8 @@ private:
 
 	TArray<TPair<FGameplayTag, FString>> Nations;
 	TArray<TSharedPtr<int32>> NationOptions;
-	TSharedPtr<SWrapBox> ServiceBox, BranchBox, EchelonBox;
+	TSharedPtr<SWrapBox> ServiceBox, EchelonBox;
+	TSharedPtr<SVerticalBox> BranchArea;	// ND-M1: Gattungen unter ihren Rollen
 	TSharedPtr<SVerticalBox> EntryBox;
 	TSharedPtr<SVerticalBox> WindowBoxes[4];
 

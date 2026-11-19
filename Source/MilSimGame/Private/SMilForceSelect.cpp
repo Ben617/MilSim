@@ -152,7 +152,7 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 						return FText::FromString(FString::Printf(TEXT("Truppengattung (%s)"), *FS::ServiceName(Model.GetService())));
 					})
 				]
-				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(BranchBox, SWrapBox).UseAllottedSize(true)]
+				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(BranchArea, SVerticalBox)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 4)[SelText(TEXT("Groesse"), SelDimColor)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 8)[SAssignNew(EchelonBox, SWrapBox).UseAllottedSize(true)]
 				+ SScrollBox::Slot().Padding(0, 0, 0, 6)
@@ -252,20 +252,38 @@ void SMilForceSelect::RefreshLeft()
 		ServiceBox->AddSlot()[ChoiceButton(FS::ServiceName(Service), Model.GetService() == Service, bHas,
 			bHas ? FString() : FString(TEXT("noch keine Einheiten")), [this, Service]() { Model.SetService(Service); Marked = INDEX_NONE; RefreshLeft(); })];
 	}
-	// Gattungen
-	BranchBox->ClearChildren();
+	// Gattungen unter ihrer Rolle (ND-M1): Kampftruppen, Kampfunterstuetzer, ... in der Reihenfolge der Tabelle
+	BranchArea->ClearChildren();
 	TArray<const FS::FBranchRow*> Rows;
 	Model.GetBranches(Rows);
+	TArray<FString> Roles;
 	for (const FS::FBranchRow* Row : Rows)
 	{
-		const FGameplayTag Branch = Row->Branch;
-		const FString Tooltip = Row->Native.IsEmpty() ? Row->Source : FString::Printf(TEXT("%s - %s"), *Row->Native, *Row->Source);
-		BranchBox->AddSlot()[ChoiceButton(Row->Name, Model.GetBranch() == Branch, true, Tooltip,
-			[this, Branch]() { Model.SetBranch(Branch); Marked = INDEX_NONE; RefreshLeft(); })];
+		Roles.AddUnique(Row->Role);
+	}
+	for (const FString& Role : Roles)
+	{
+		TSharedRef<SWrapBox> Box = SNew(SWrapBox).UseAllottedSize(true);
+		for (const FS::FBranchRow* Row : Rows)
+		{
+			if (Row->Role != Role)
+			{
+				continue;
+			}
+			const FGameplayTag Branch = Row->Branch;
+			const FString Tooltip = Row->Native.IsEmpty() ? Row->Source : FString::Printf(TEXT("%s - %s"), *Row->Native, *Row->Source);
+			Box->AddSlot()[ChoiceButton(Row->Name, Model.GetBranch() == Branch, true, Tooltip,
+				[this, Branch]() { Model.SetBranch(Branch); Marked = INDEX_NONE; RefreshLeft(); })];
+		}
+		if (!Role.IsEmpty())
+		{
+			BranchArea->AddSlot().AutoHeight().Padding(0, 4, 0, 2)[SelText(FS::RoleName(Role), SelTitleColor, 10)];
+		}
+		BranchArea->AddSlot().AutoHeight()[Box];
 	}
 	if (Rows.IsEmpty())
 	{
-		BranchBox->AddSlot()[SelText(TEXT("noch keine Einheiten"), SelDimColor)];
+		BranchArea->AddSlot().AutoHeight()[SelText(TEXT("noch keine Einheiten"), SelDimColor)];
 	}
 	// Groessen: nur, was es in der Gattung gibt; ohne Gliederung bzw. bewusst ausgegraut nicht waehlbar
 	EchelonBox->ClearChildren();

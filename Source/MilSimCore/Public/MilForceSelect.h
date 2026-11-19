@@ -20,6 +20,8 @@ namespace MilSim::ForceSelect
 	MILSIMCORE_API int32 EchelonOrder(const FGameplayTag& Echelon);
 	MILSIMCORE_API FString EchelonName(const FGameplayTag& Echelon);
 	MILSIMCORE_API FString ServiceName(const FGameplayTag& Service);
+	// ND-M1: Rolle aus der Tabelle (ASCII, z. B. "Kampfunterstuetzer") -> Anzeige ("Kampfunterstützer")
+	MILSIMCORE_API FString RoleName(const FString& Role);
 	// MilSim.Service.Army/AirForce/Navy/Space in fester Reihenfolge
 	MILSIMCORE_API TArray<FGameplayTag> AllServices();
 
@@ -40,6 +42,9 @@ namespace MilSim::ForceSelect
 		FString Native;
 		TArray<FGameplayTag> Echelons;	// zulaessige Groessen, aufsteigend
 		int32 Order = 0;
+		// Kapitel ND (ND-M1): Rolle innerhalb der Teilstreitkraft ("Kampftruppen", "Kampfunterstuetzer", ...); die
+		// Auswahl zeigt die Gattungen unter ihrer Rolle. Leer = ohne Rolle (aeltere Tabellen ohne Spalte role).
+		FString Role;
 		FString Source;
 	};
 

@@ -479,6 +479,10 @@ WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modulli
 zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnittstelle GS
 (`docs/CONCEPT_BATTLE_INTERFACE.md`) an die gebauten Typen von WK7-M5/M7 anpassen.
 
+**Kapitel ND (2026-11-19, ND-M1):** Kräfteauswahl zeigt die Gattungen unter ihrer Rolle (Kampftruppen,
+Kampfunterstützer, Führungsunterstützer, Basis, Spezialkräfte, sonstige; Marine und Luftwaffe eigene Rollen).
+Deutsche Gattungen und Größen nach der Tabelle des Benutzers (`docs/CONCEPT_NATIONAL_DEU.md`). Offen: ND-M2 bis M8.
+
 **Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
 (`docs/CONCEPT_RECON.md` §4/§5)
 - Deutsche Aufklärung vom Spähtrupp bis zum Aufklärungsbataillon; Spähwagen Fennek (Realdaten mit Quellen,

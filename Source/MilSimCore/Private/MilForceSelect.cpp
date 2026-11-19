@@ -135,6 +135,11 @@ namespace MilSim::ForceSelect
 		return Row && Row->Echelons.Contains(Echelon);
 	}
 
+	FString RoleName(const FString& Role)
+	{
+		return Role.Replace(TEXT("ue"), TEXT("\u00FC")).Replace(TEXT("ae"), TEXT("\u00E4")).Replace(TEXT("oe"), TEXT("\u00F6"));
+	}
+
 	bool ParseBranchTable(const FString& Csv, FBranchTable& Out, TArray<FString>& OutErrors)
 	{
 		Out.Rows.Reset();
@@ -151,7 +156,7 @@ namespace MilSim::ForceSelect
 		auto Column = [&Header](const TCHAR* Name) { return Header.IndexOfByPredicate([Name](const FString& H) { return Trimmed(H) == Name; }); };
 		const int32 CNation = Column(TEXT("nation")), CService = Column(TEXT("service")), CBranch = Column(TEXT("branch")),
 			CName = Column(TEXT("name")), CNative = Column(TEXT("native")), CEchelons = Column(TEXT("echelons")), COrder = Column(TEXT("order")),
-			CSource = Column(TEXT("source"));
+			CSource = Column(TEXT("source")), CRole = Column(TEXT("role"));
 		if (CNation < 0 || CService < 0 || CBranch < 0 || CName < 0 || CEchelons < 0)
 		{
 			OutErrors.Add(TEXT("Gattungstabelle: Spalten nation, service, branch, name, echelons noetig"));
@@ -189,6 +194,7 @@ namespace MilSim::ForceSelect
 			Row.Name = Cell(CName);
 			Row.Native = Cell(CNative);
 			Row.Order = COrder >= 0 ? FCString::Atoi(*Cell(COrder)) : 0;
+			Row.Role = Cell(CRole);
 			if (CSource >= 0 && Cells.IsValidIndex(CSource))
 			{
 				TArray<FString> Rest(Cells.GetData() + CSource, Cells.Num() - CSource);

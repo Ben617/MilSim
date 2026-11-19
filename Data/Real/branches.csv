@@ -1,65 +1,78 @@
-nation,service,branch,name,native,echelons,order,source
-*,Army,Armor,Panzertruppe,,Platoon;Company;Battalion;Regiment;Brigade;Division,10,Benutzerdefiniert: alle Groessen der allgemeinen Gliederungen
-*,Army,Mechanized,Panzergrenadiere,,Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,20,Benutzerdefiniert
-*,Army,Infantry,Infanterie,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,30,Benutzerdefiniert
-*,Army,Recon,Aufklaerung,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,40,Benutzerdefiniert
-*,Army,Artillery,Artillerie,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,50,Benutzerdefiniert
-*,Army,Engineer,Pioniere,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,60,Benutzerdefiniert
-*,Army,Aviation,Heeresflieger,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,70,Benutzerdefiniert
-*,Army,AirDefense,Flugabwehr,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,80,Benutzerdefiniert
-*,Army,Signals,Fernmelder,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,90,Benutzerdefiniert
-*,Army,Command,Stab und Fuehrung,,Fireteam;Squad;Platoon;Company;Battalion,100,Benutzerdefiniert
-*,Army,Logistics,Logistik,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,110,Benutzerdefiniert
-*,Army,Maintenance,Instandsetzung,,Fireteam;Squad;Platoon;Company;Battalion,120,Benutzerdefiniert
-*,Army,Medical,Sanitaetsdienst,,Fireteam;Squad;Platoon;Company;Battalion;Regiment,130,Benutzerdefiniert
-*,Army,SpecialForces,Spezialkraefte,,Fireteam;Squad;Platoon;Company,140,Benutzerdefiniert
-*,AirForce,CombatAviation,Fliegende Verbaende,,Fireteam;Squad;Platoon;Company;Battalion,10,Benutzerdefiniert
-*,Navy,Naval,Flotte,,Fireteam;Squad;Platoon;Company,10,Benutzerdefiniert
-MilSim.Nation.Germany,Army,Armor,Panzertruppe,,Platoon;Company;Battalion;Brigade;Division,10,eigene Zusammenstellung (Gliederung des Heeres, allgemein bekannt; ungeprueft - PLATZHALTER Quellenpruefung)
-MilSim.Nation.Germany,Army,Mechanized,Panzergrenadiertruppe,,Squad;Platoon;Company;Battalion;Brigade;Division,20,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Infantry,Jaegertruppe,,Fireteam;Squad;Platoon;Company;Battalion;Brigade,30,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Recon,Heeresaufklaerungstruppe,,Fireteam;Squad;Platoon;Company;Battalion,40,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Artillery,Artillerietruppe,,Fireteam;Squad;Platoon;Company;Battalion,50,eigene Zusammenstellung (ungeprueft; Fireteam = Geschuetzbedienung, Company = Batterie)
-MilSim.Nation.Germany,Army,Engineer,Pioniertruppe,,Fireteam;Squad;Platoon;Company;Battalion,60,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Aviation,Heeresfliegertruppe,,Fireteam;Squad;Platoon;Company;Regiment,70,eigene Zusammenstellung (ungeprueft; Kampfhubschrauberregiment)
-MilSim.Nation.Germany,Army,AirDefense,Heeresflugabwehrtruppe,,Fireteam;Squad;Platoon;Company;Battalion;Regiment,80,eigene Zusammenstellung (ungeprueft; Flugabwehrregiment seit 2024)
-MilSim.Nation.Germany,Army,Signals,Fernmeldetruppe,,Fireteam;Squad;Platoon;Company;Battalion,90,eigene Zusammenstellung (ungeprueft; keine Division)
-MilSim.Nation.Germany,Army,Command,Stab und Fuehrung,,Fireteam;Squad;Platoon;Company,100,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Logistics,Logistiktruppe,,Fireteam;Squad;Platoon;Company;Battalion,110,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Maintenance,Instandsetzung,,Fireteam;Squad;Platoon;Company,120,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,Army,Medical,Sanitaetsdienst,,Fireteam;Squad;Platoon;Company;Regiment,130,eigene Zusammenstellung (ungeprueft; Sanitaetsregiment)
-MilSim.Nation.Germany,Army,SpecialForces,Spezialkraefte,,Fireteam;Squad;Platoon;Company,140,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Germany,AirForce,CombatAviation,Fliegende Verbaende,,Fireteam;Squad;Platoon;Company,10,eigene Zusammenstellung (ungeprueft; Rotte/Schwarm/Staffel)
-MilSim.Nation.Germany,Navy,Naval,Flotte,,Fireteam;Squad;Platoon;Company,10,eigene Zusammenstellung (ungeprueft; Einzelschiff bis Geschwader)
-MilSim.Nation.USA,Army,Armor,Armor,Armor,Platoon;Company;Battalion;Brigade;Division,10,eigene Zusammenstellung (ungeprueft; Brigade = ABCT)
-MilSim.Nation.USA,Army,Mechanized,Mechanisierte Infanterie,Mechanized Infantry,Squad;Platoon;Company;Battalion;Brigade;Division,20,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Infantry,Infanterie,Infantry,Fireteam;Squad;Platoon;Company;Battalion;Brigade;Division,30,eigene Zusammenstellung (ungeprueft; IBCT)
-MilSim.Nation.USA,Army,Recon,Kavallerie,Cavalry,Fireteam;Squad;Platoon;Company;Battalion;Regiment,40,eigene Zusammenstellung (ungeprueft; Troop/Squadron)
-MilSim.Nation.USA,Army,Artillery,Feldartillerie,Field Artillery,Fireteam;Squad;Platoon;Company;Battalion;Brigade,50,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Engineer,Pioniere,Engineers,Fireteam;Squad;Platoon;Company;Battalion;Brigade,60,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Aviation,Heeresflieger,Army Aviation,Fireteam;Squad;Platoon;Company;Battalion;Brigade,70,eigene Zusammenstellung (ungeprueft; CAB)
-MilSim.Nation.USA,Army,AirDefense,Flugabwehr,Air Defense Artillery,Fireteam;Squad;Platoon;Company;Battalion;Brigade,80,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Signals,Fernmelder,Signal Corps,Fireteam;Squad;Platoon;Company;Battalion;Brigade,90,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Command,Stab und Fuehrung,Headquarters,Fireteam;Squad;Platoon;Company,100,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Logistics,Logistik,Sustainment,Fireteam;Squad;Platoon;Company;Battalion;Brigade,110,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Maintenance,Instandsetzung,Maintenance,Fireteam;Squad;Platoon;Company,120,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,Medical,Sanitaetsdienst,Medical,Fireteam;Squad;Platoon;Company;Battalion,130,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,Army,SpecialForces,Spezialkraefte,Special Forces,Fireteam;Squad;Platoon;Company,140,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.USA,AirForce,CombatAviation,Fliegende Verbaende,Air Force,Fireteam;Squad;Platoon;Company,10,eigene Zusammenstellung (ungeprueft; Flight/Squadron)
-MilSim.Nation.USA,Navy,Naval,Flotte,Navy,Fireteam;Squad;Platoon;Company,10,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Armor,Panzertruppen,Tankovye voyska,Platoon;Company;Battalion;Regiment;Brigade;Division,10,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Mechanized,Mot-Schuetzen,Motostrelkovye voyska,Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,20,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Airborne,Luftlandetruppen,VDV,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,30,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Recon,Aufklaerung,Razvedka,Fireteam;Squad;Platoon;Company;Battalion;Brigade,40,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Artillery,Raketentruppen und Artillerie,RViA,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,50,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Engineer,Pioniertruppen,Inzhenernye voyska,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,60,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,AirDefense,Truppenluftabwehr,PVO SV,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,80,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Signals,Fernmeldetruppen,Voyska svyazi,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,90,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Command,Stab und Fuehrung,Shtab,Fireteam;Squad;Platoon;Company,100,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Logistics,Materielle Sicherstellung,MTO,Fireteam;Squad;Platoon;Company;Battalion;Brigade,110,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Maintenance,Instandsetzung,Remont,Fireteam;Squad;Platoon;Company;Battalion,120,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,Medical,Sanitaetsdienst,Meditsinskaya sluzhba,Fireteam;Squad;Platoon;Company;Battalion,130,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Army,SpecialForces,Spezialkraefte,Spetsnaz,Fireteam;Squad;Platoon;Company;Battalion;Brigade,140,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,AirForce,Aviation,Heeresflieger der Luft- und Weltraumkraefte,Armeyskaya aviatsiya (VKS),Fireteam;Squad;Platoon;Company;Regiment;Brigade,20,eigene Zusammenstellung (ungeprueft; Heeresflieger gehoeren in Russland zu den VKS)
-MilSim.Nation.Russia,AirForce,CombatAviation,Fliegende Verbaende,VKS,Fireteam;Squad;Platoon;Company;Regiment,10,eigene Zusammenstellung (ungeprueft)
-MilSim.Nation.Russia,Navy,Naval,Flotte,VMF,Fireteam;Squad;Platoon;Company,10,eigene Zusammenstellung (ungeprueft)
+nation,service,branch,name,native,echelons,order,role,source
+*,Army,Armor,Panzertruppe,,Platoon;Company;Battalion;Regiment;Brigade;Division,10,Kampftruppen,Benutzerdefiniert: alle Groessen der allgemeinen Gliederungen
+*,Army,Mechanized,Panzergrenadiere,,Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,20,Kampftruppen,Benutzerdefiniert
+*,Army,Infantry,Infanterie,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,30,Kampftruppen,Benutzerdefiniert
+*,Army,Recon,Aufklaerung,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,40,Kampfunterstuetzer,Benutzerdefiniert
+*,Army,Artillery,Artillerie,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,50,Kampfunterstuetzer,Benutzerdefiniert
+*,Army,Engineer,Pioniere,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,60,Kampfunterstuetzer,Benutzerdefiniert
+*,Army,Aviation,Heeresflieger,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,70,Kampfunterstuetzer,Benutzerdefiniert
+*,Army,AirDefense,Flugabwehr,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,80,Kampfunterstuetzer,Benutzerdefiniert
+*,Army,Signals,Fernmelder,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,90,Fuehrungsunterstuetzer,Benutzerdefiniert
+*,Army,Command,Stab und Fuehrung,,Fireteam;Squad;Platoon;Company;Battalion,100,Fuehrungsunterstuetzer,Benutzerdefiniert
+*,Army,Logistics,Logistik,,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,110,Basis,Benutzerdefiniert
+*,Army,Maintenance,Instandsetzung,,Fireteam;Squad;Platoon;Company;Battalion,120,Basis,Benutzerdefiniert
+*,Army,Medical,Sanitaetsdienst,,Fireteam;Squad;Platoon;Company;Battalion;Regiment,130,Basis,Benutzerdefiniert
+*,Army,SpecialForces,Spezialkraefte,,Fireteam;Squad;Platoon;Company,140,Spezialkraefte,Benutzerdefiniert
+*,AirForce,CombatAviation,Fliegende Verbaende,,Fireteam;Squad;Platoon;Company;Battalion,10,Kampfflugzeuge,Benutzerdefiniert
+*,Navy,Naval,Flotte,,Fireteam;Squad;Platoon;Company,10,Schiffe,Benutzerdefiniert
+MilSim.Nation.USA,Army,Armor,Armor,Armor,Platoon;Company;Battalion;Brigade;Division,10,Kampftruppen,eigene Zusammenstellung (ungeprueft; Brigade = ABCT)
+MilSim.Nation.USA,Army,Mechanized,Mechanisierte Infanterie,Mechanized Infantry,Squad;Platoon;Company;Battalion;Brigade;Division,20,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Infantry,Infanterie,Infantry,Fireteam;Squad;Platoon;Company;Battalion;Brigade;Division,30,Kampftruppen,eigene Zusammenstellung (ungeprueft; IBCT)
+MilSim.Nation.USA,Army,Recon,Kavallerie,Cavalry,Fireteam;Squad;Platoon;Company;Battalion;Regiment,40,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft; Troop/Squadron)
+MilSim.Nation.USA,Army,Artillery,Feldartillerie,Field Artillery,Fireteam;Squad;Platoon;Company;Battalion;Brigade,50,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Engineer,Pioniere,Engineers,Fireteam;Squad;Platoon;Company;Battalion;Brigade,60,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Aviation,Heeresflieger,Army Aviation,Fireteam;Squad;Platoon;Company;Battalion;Brigade,70,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft; CAB)
+MilSim.Nation.USA,Army,AirDefense,Flugabwehr,Air Defense Artillery,Fireteam;Squad;Platoon;Company;Battalion;Brigade,80,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Signals,Fernmelder,Signal Corps,Fireteam;Squad;Platoon;Company;Battalion;Brigade,90,Fuehrungsunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Command,Stab und Fuehrung,Headquarters,Fireteam;Squad;Platoon;Company,100,Fuehrungsunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Logistics,Logistik,Sustainment,Fireteam;Squad;Platoon;Company;Battalion;Brigade,110,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Maintenance,Instandsetzung,Maintenance,Fireteam;Squad;Platoon;Company,120,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,Medical,Sanitaetsdienst,Medical,Fireteam;Squad;Platoon;Company;Battalion,130,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,Army,SpecialForces,Spezialkraefte,Special Forces,Fireteam;Squad;Platoon;Company,140,Spezialkraefte,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.USA,AirForce,CombatAviation,Fliegende Verbaende,Air Force,Fireteam;Squad;Platoon;Company,10,Kampfflugzeuge,eigene Zusammenstellung (ungeprueft; Flight/Squadron)
+MilSim.Nation.USA,Navy,Naval,Flotte,Navy,Fireteam;Squad;Platoon;Company,10,Schiffe,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Armor,Panzertruppen,Tankovye voyska,Platoon;Company;Battalion;Regiment;Brigade;Division,10,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Mechanized,Mot-Schuetzen,Motostrelkovye voyska,Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,20,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Airborne,Luftlandetruppen,VDV,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade;Division,30,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Recon,Aufklaerung,Razvedka,Fireteam;Squad;Platoon;Company;Battalion;Brigade,40,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Artillery,Raketentruppen und Artillerie,RViA,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,50,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Engineer,Pioniertruppen,Inzhenernye voyska,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,60,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,AirDefense,Truppenluftabwehr,PVO SV,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,80,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Signals,Fernmeldetruppen,Voyska svyazi,Fireteam;Squad;Platoon;Company;Battalion;Regiment;Brigade,90,Fuehrungsunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Command,Stab und Fuehrung,Shtab,Fireteam;Squad;Platoon;Company,100,Fuehrungsunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Logistics,Materielle Sicherstellung,MTO,Fireteam;Squad;Platoon;Company;Battalion;Brigade,110,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Maintenance,Instandsetzung,Remont,Fireteam;Squad;Platoon;Company;Battalion,120,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,Medical,Sanitaetsdienst,Meditsinskaya sluzhba,Fireteam;Squad;Platoon;Company;Battalion,130,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Army,SpecialForces,Spezialkraefte,Spetsnaz,Fireteam;Squad;Platoon;Company;Battalion;Brigade,140,Spezialkraefte,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,AirForce,Aviation,Heeresflieger der Luft- und Weltraumkraefte,Armeyskaya aviatsiya (VKS),Fireteam;Squad;Platoon;Company;Regiment;Brigade,20,Hubschrauber,eigene Zusammenstellung (ungeprueft; Heeresflieger gehoeren in Russland zu den VKS)
+MilSim.Nation.Russia,AirForce,CombatAviation,Fliegende Verbaende,VKS,Fireteam;Squad;Platoon;Company;Regiment,10,Kampfflugzeuge,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Russia,Navy,Naval,Flotte,VMF,Fireteam;Squad;Platoon;Company,10,Schiffe,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,Armor,Panzertruppe,,Platoon;Company;Battalion;Brigade,10,Kampftruppen,eigene Zusammenstellung (Gliederung des Heeres, allgemein bekannt; ungeprueft - PLATZHALTER Quellenpruefung)
+MilSim.Nation.Germany,Army,Mechanized,Panzergrenadiertruppe,,Squad;Platoon;Company;Battalion;Brigade,20,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,Infantry,Jaegertruppe,,Fireteam;Squad;Platoon;Company;Battalion;Brigade,30,Kampftruppen,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,Airborne,Luftlandetruppe,,Fireteam;Squad;Platoon;Company;Battalion;Regiment,35,Kampftruppen,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Artillery,Artillerietruppe,,Fireteam;Squad;Platoon;Company;Battalion,40,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft; Fireteam = Geschuetzbedienung, Company = Batterie)
+MilSim.Nation.Germany,Army,Recon,Heeresaufklaerungstruppe,,Fireteam;Squad;Platoon;Company,45,Kampfunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,LongRangeRecon,Fernspaeher,,Fireteam;Squad;Platoon;Company,50,Kampfunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Engineer,Pioniertruppe,,Fireteam;Squad;Platoon;Company;Battalion,60,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,AirDefense,Heeresflugabwehrtruppe,,Fireteam;Squad;Platoon;Company,70,Kampfunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Aviation,Heeresfliegertruppe,,Fireteam;Squad;Platoon;Company;Regiment,75,Kampfunterstuetzer,eigene Zusammenstellung (ungeprueft; Kampfhubschrauberregiment)
+MilSim.Nation.Germany,Army,Signals,Fernmeldetruppe,,Platoon;Company,90,Fuehrungsunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Command,Stab,,Platoon;Company,100,Fuehrungsunterstuetzer,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,Logistics,Logistiktruppe,,Fireteam;Squad;Platoon;Company;Battalion,110,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,Maintenance,Instandsetzung,,Fireteam;Squad;Platoon;Company,120,Basis,eigene Zusammenstellung (ungeprueft)
+MilSim.Nation.Germany,Army,Medical,Sanitaetsdienst,,Fireteam;Squad;Platoon;Company,130,Basis,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,SpecialForces,KSK,,Fireteam;Squad;Platoon;Company,140,Spezialkraefte,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,EGB,EGB,,Fireteam;Squad;Platoon;Company,145,Spezialkraefte,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,CBRN,ABC-Abwehrtruppe,,Fireteam;Squad;Platoon;Company,150,sonstige,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,PsyOps,Psychologische Kriegsfuehrung (PLATZHALTER),,Fireteam;Squad;Platoon,160,sonstige,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Army,ElectronicWarfare,Elektronische Kampffuehrung (PLATZHALTER),,Fireteam;Squad;Platoon,170,sonstige,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,AirForce,AirBaseDefense,Objektschutz,,Fireteam;Squad;Platoon;Company,10,Infanterie,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,AirForce,AirForceAirDefense,Flugabwehrraketen,,Fireteam;Platoon;Company,20,Flugabwehr,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,AirForce,Fighter,Kampfflugzeuge (Eurofighter),,Fireteam;Squad;Company,30,Kampfflugzeuge,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,AirForce,Bomber,Jagdbomber (Tornado),,Fireteam;Squad;Company,40,Bomber,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,AirForce,GroundAttack,Erdkampf (Tornado),,Fireteam;Squad;Company,50,Erdkampfflugzeuge,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Navy,NavalInfantry,Seebataillon,,Fireteam;Squad;Platoon;Company;Battalion,10,Infanterie,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Navy,Frigate,Fregatten,,Fireteam,20,Schiffe,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Navy,Corvette,Korvetten,,Fireteam,30,Schiffe,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)
+MilSim.Nation.Germany,Navy,Flotilla,Flottillen,,Regiment,40,Strukturen,eigene Zusammenstellung nach Vorgabe des Benutzers 2026-11-19 (Kapitel ND; ungeprueft)

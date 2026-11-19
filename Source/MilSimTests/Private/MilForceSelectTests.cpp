@@ -62,7 +62,21 @@ bool FMilForceSelectTableTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Tabelle hat Zeilen"), Table.Rows.Num() >= 40);
 	const FGameplayTag DEU = T(TEXT("MilSim.Nation.Germany")), RUS = T(TEXT("MilSim.Nation.Russia")), USA = T(TEXT("MilSim.Nation.USA"));
 	TestTrue(TEXT("DEU Panzertruppe: Kompanie"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Company"))));
-	TestTrue(TEXT("DEU Panzertruppe: Division"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Division"))));
+	// ND-M1 (Vorgabe des Benutzers 2026-11-19): Panzertruppe bis Brigade, Aufklaerer bis Kompanie
+	TestTrue(TEXT("DEU Panzertruppe: Brigade"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Brigade"))));
+	TestFalse(TEXT("DEU Panzertruppe: keine Division"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Division"))));
+	TestFalse(TEXT("DEU Aufklaerer: kein Bataillon"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Recon")), T(TEXT("MilSim.Echelon.Battalion"))));
+	// Rollen: jede Zeile hat eine; DEU nach der Tabelle des Benutzers
+	TestFalse(TEXT("jede Zeile mit Rolle"), Table.Rows.ContainsByPredicate([](const FBranchRow& R) { return R.Role.IsEmpty(); }));
+	const FBranchRow* DeArmor = Table.Find(DEU, T(TEXT("MilSim.Branch.Armor")));
+	TestTrue(TEXT("DEU Panzertruppe: Kampftruppen"), DeArmor && DeArmor->Role == TEXT("Kampftruppen"));
+	const FBranchRow* DeKsk = Table.Find(DEU, T(TEXT("MilSim.Branch.SpecialForces")));
+	TestTrue(TEXT("DEU KSK: Spezialkraefte"), DeKsk && DeKsk->Role == TEXT("Spezialkraefte"));
+	const FBranchRow* DeSeeBtl = Table.Find(DEU, T(TEXT("MilSim.Branch.NavalInfantry")));
+	TestTrue(TEXT("DEU Seebataillon: Marine, Infanterie"), DeSeeBtl && DeSeeBtl->Service == T(TEXT("MilSim.Service.Navy")) && DeSeeBtl->Role == TEXT("Infanterie"));
+	const FBranchRow* DeTornado = Table.Find(DEU, T(TEXT("MilSim.Branch.Bomber")));
+	TestTrue(TEXT("DEU Bomber: Luftwaffe"), DeTornado && DeTornado->Service == T(TEXT("MilSim.Service.AirForce")));
+	TestEqual(TEXT("Rollenanzeige mit Umlaut"), RoleName(TEXT("Kampfunterstuetzer")), FString(TEXT("Kampfunterst\u00FCtzer")));
 	TestFalse(TEXT("DEU Fernmelder: keine Division"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Signals")), T(TEXT("MilSim.Echelon.Division"))));
 	TestFalse(TEXT("DEU Panzertruppe: kein Regiment"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Regiment"))));
 	TestTrue(TEXT("RUS Panzertruppen: Regiment"), Table.Allows(RUS, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Regiment"))));
