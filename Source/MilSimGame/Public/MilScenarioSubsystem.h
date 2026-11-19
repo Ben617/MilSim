@@ -81,6 +81,15 @@ public:
 	void CaptureState(FMilSavedScenario& Out) const;
 	void RestoreState(const FMilSavedScenario& In);
 
+	// Kapitel AU (AU-M6): Aufklaerung vor dem Angriff. Hat eine angreifende KI-Seite eigene Aufklaerungsverbaende
+	// (Gattung Recon), klaeren diese zuerst auf; die uebrigen Verbaende halten, bis die erste Feindmeldung der Seite
+	// eingeht oder ReconWaitSeconds vergangen sind, und greifen dann an. Ohne Aufklaerer greift die Seite sofort an.
+	// Pruefung je Sekunde im Tick bzw. sofort (Tests).
+	void UpdateReconPhase();
+	bool IsHoldingForRecon(int32 Side) const { return ReconHolds.ContainsByPredicate([Side](const FReconHold& H) { return H.Side == Side; }); }
+	int32 GetReconReleases() const { return ReconReleases; }
+	float ReconWaitSeconds = 180.f;
+
 private:
 	FMilScenarioSetup Setup;
 	bool bBuilt = false;
@@ -98,6 +107,18 @@ private:
 	void BuildPreparedPositions();
 	float FortBudget[2] = { 0.f, 0.f };
 	void IssueAIOrders(const UMilMapInfo& Map);
+	struct FReconHold
+	{
+		int32 Side = 0;
+		FGameplayTag Faction;
+		TArray<FMilOrgId> Waiting;
+		FVector Target = FVector::ZeroVector;
+		uint64 StartStep = 0;
+		int32 ReportsAtStart = 0;
+	};
+	TArray<FReconHold> ReconHolds;
+	int32 ReconReleases = 0;
+	float ReconTimer = 0.f;
 };
 
 // Spielinstanz (F1-M1/M2): haelt die Aufstellung vom Menue bis zum Aufbau in der Karte; Start, Neustart, Rueckkehr ins Menue

@@ -1,4 +1,4 @@
-# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M5 umgesetzt)
+# Kapitel AU – Aufklärer (freigegeben 2026-11-16: nur DEU, bis Bataillon; AU-M1 bis AU-M6 umgesetzt)
 
 Wunsch des Benutzers (Spieltest 2026-11-16): „mach einen Plan für Aufklärer“. Die Heeresaufklärung fehlt je Staat
 in der Einheitenauswahl (Bericht `Saved/Reports/ForceCatalog.md`: keine Gliederung mit Gattung `Recon` bei
@@ -125,3 +125,17 @@ allgemein (Ersetzung wirkt eine Ebene tief – offen). Stärke und Gliederung **
 - **Test** `MilSim.Game.Integration.ReconDrone`:
   - Gegner hinter einer Mauer, 350 m entfernt; die Drohne steigt und meldet ihn.
   - Nach dem Rückmarschbefehl landet sie neben dem Trupp.
+
+### AU-M6 KI: Aufklärung vor dem Angriff
+- Hat eine angreifende KI-Seite eigene Aufklärungsverbände (Gattung `Recon`, z. B. Spähtrupp, Spähzug), gilt beim
+  Gefechtsbeginn (`UMilScenarioSubsystem::IssueAIOrders`):
+  - Die Aufklärer bekommen „Aufklären“ in Richtung Feindraum; mit Drohnentrupp startet auch die Drohne (AU-M5).
+  - Die übrigen Verbände halten („Verteidigen“ an Ort und Stelle).
+  - Sie greifen an, sobald die erste Feindmeldung der Aufklärung der eigenen Seite eingeht
+    (`GetReconContactReports(Fraktion)`), spätestens nach `ReconWaitSeconds` (180 s, PLATZHALTER).
+- Ohne Aufklärer, oder wenn die Seite nur aus Aufklärern besteht, greift sie wie bisher sofort an.
+- Berücksichtigt werden nur Aufklärer, die als eigener Verband aufgestellt sind. Ein Spähzug innerhalb eines
+  Bataillons folgt dem Befehl seines Bataillons.
+- Lagebild aus Meldungen statt Allwissen: Die KI nutzt bereits die Kontaktliste ihrer Seite; hier keine Änderung.
+- Test `MilSim.Game.Integration.ReconBeforeAttack`: Der Zug wartet (bewegt sich höchstens 15 m), bis die
+  Aufklärung meldet, und greift danach an.

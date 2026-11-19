@@ -108,6 +108,7 @@ private:
 	TArray<FReconRun> ReconRuns;
 	int32 ReconEvasions = 0;
 	int32 ReconContactReports = 0;
+	TMap<FGameplayTag, int32> ReconReportsByFaction;
 	void UpdateRecon();
 	// Sichern (UT-M12, offener Rest aus UT-M11): Posten auf einem Ring um den Raum, jeder mit eigenem
 	// Teilauftrag. false = kein Ring moeglich (ein einzelner Posten), dann laeuft der Auftrag wie bisher.
@@ -233,6 +234,8 @@ public:
 	int32 GetNumReconRuns() const { return ReconRuns.Num(); }
 	int32 GetReconEvasions() const { return ReconEvasions; }
 	int32 GetReconContactReports() const { return ReconContactReports; }
+	// AU-M6: Feindmeldungen der Aufklaerung einer Fraktion (die Fuehrung wartet auf die erste)
+	int32 GetReconContactReports(const FGameplayTag& Faction) const { const int32* N = ReconReportsByFaction.Find(Faction); return N ? *N : 0; }
 	// Nach dem Laden eines Spielstands (SL-M3): Befehlskennungen bis einschliesslich Highest sind vergeben, neue
 	// Befehle muessen darueber beginnen - sonst bekaeme ein neuer Befehl die Kennung eines geladenen Auftrags.
 	void ReserveCommandIds(uint32 Highest) { CommandIdAllocator.ReserveUpTo(Highest); }

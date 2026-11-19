@@ -118,7 +118,7 @@ bool FMilReconDroneTest::RunTest(const FString& Parameters)
 		Simulation->RunStepsImmediately(5);
 		TestEqual(TEXT("Drohne gestartet"), Drones->NumLaunches(), 1);
 		float MaxAltitude = 0.f;
-		for (int32 Step = 0; Step < 1800 && Commands->GetReconContactReports() == 0; ++Step)
+		for (int32 Step = 0; Step < 1800 && (Drones->NumContactsReported() == 0 || Commands->GetReconContactReports() == 0); ++Step)
 		{
 			Simulation->RunStepsImmediately(1);
 			MaxAltitude = FMath::Max(MaxAltitude, Vehicles->GetStore().GetMotions()[Vehicles->GetStore().IndexOf(Drone)].Altitude);

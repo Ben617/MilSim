@@ -352,6 +352,8 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
 	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
 	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	ReconHolds.Reset();
+	const FGameplayTag ReconBranch = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Recon"), false);
 	for (int32 Side = 0; Side < 2 && Commands; ++Side)
 	{
 		const EMilScenarioAIOrder Order = Setup.Sides[Side].AIOrder;
@@ -359,6 +361,36 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 		if (Order == EMilScenarioAIOrder::None)
 		{
 			continue;
+		}
+		// AU-M6: Aufklaerer voraus, die anderen warten auf die erste Meldung (nur mit Aufklaerern und weiteren Verbaenden)
+		TSet<FMilOrgId> Scouts;
+		if (Order == EMilScenarioAIOrder::Attack && Enemy && ReconBranch.IsValid())
+		{
+			for (const FMilOrgId Org : SideOrgs[Side])
+			{
+				const FMilOrgNode* Node = Model.FindOrg(Org);
+				if (Node && Node->Branch.MatchesTag(ReconBranch))
+				{
+					Scouts.Add(Org);
+				}
+			}
+			if (Scouts.Num() == SideOrgs[Side].Num())
+			{
+				Scouts.Reset();	// nur Aufklaerer: sie sind der Angriff
+			}
+		}
+		FReconHold* Hold = nullptr;
+		if (!Scouts.IsEmpty())
+		{
+			Hold = &ReconHolds.AddDefaulted_GetRef();
+			Hold->Side = Side;
+			Hold->Faction = Setup.Sides[Side].Faction;
+			Hold->Target = FVector(Enemy->Center.X, Enemy->Center.Y, 0.f);
+			const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+			Hold->StartStep = Simulation ? Simulation->GetSimulatedSteps() : 0;
+			Hold->ReportsAtStart = Commands->GetReconContactReports(Hold->Faction);
+			UE_LOG(LogMilSim, Log, TEXT("Seite %d: %d Aufklaerer voraus, %d Verbaende warten auf die erste Meldung (hoechstens %.0f s)"),
+				Side, Scouts.Num(), SideOrgs[Side].Num() - Scouts.Num(), ReconWaitSeconds);
 		}
 		for (const FMilOrgId Org : SideOrgs[Side])
 		{
@@ -372,7 +404,18 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 			FMilCommandRequest Request;
 			Request.IssuerFaction = Setup.Sides[Side].Faction;
 			Request.Units = Units;
-			if (Order == EMilScenarioAIOrder::Attack && Enemy)
+			if (Hold && Scouts.Contains(Org))
+			{
+				Request.CommandType = MilSimTags::Command_Recon;
+				Request.TargetLocation = FVector(Enemy->Center.X, Enemy->Center.Y, Center.Z);
+			}
+			else if (Hold)
+			{
+				Request.CommandType = MilSimTags::Command_Defend;	// halten bis zur Meldung
+				Request.TargetLocation = Center;
+				Hold->Waiting.Add(Org);
+			}
+			else if (Order == EMilScenarioAIOrder::Attack && Enemy)
 			{
 				Request.CommandType = MilSimTags::Command_Assault;
 				Request.TargetLocation = FVector(Enemy->Center.X, Enemy->Center.Y, Center.Z);
@@ -384,6 +427,50 @@ void UMilScenarioSubsystem::IssueAIOrders(const UMilMapInfo& Map)
 			}
 			Commands->SubmitRequest(Request);
 		}
+	}
+}
+
+void UMilScenarioSubsystem::UpdateReconPhase()
+{
+	UMilCommandSubsystem* Commands = GetWorld()->GetSubsystem<UMilCommandSubsystem>();
+	const UMilSimulationSubsystem* Simulation = GetWorld()->GetSubsystem<UMilSimulationSubsystem>();
+	if (ReconHolds.IsEmpty() || !Commands || !Simulation)
+	{
+		return;
+	}
+	const FMilOrganizationModel& Model = GetWorld()->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+	const FMilUnitStore& Store = GetWorld()->GetSubsystem<UMilUnitSubsystem>()->GetStore();
+	const float Rate = FMath::Max(1.f, GetDefault<UMilSimSettings>()->SimulationRate);
+	for (int32 h = ReconHolds.Num() - 1; h >= 0; --h)
+	{
+		const FReconHold& Hold = ReconHolds[h];
+		const float Waited = static_cast<float>(Simulation->GetSimulatedSteps() - Hold.StartStep) / Rate;
+		const bool bReported = Commands->GetReconContactReports(Hold.Faction) > Hold.ReportsAtStart;
+		if (!bReported && Waited < ReconWaitSeconds)
+		{
+			continue;
+		}
+		for (const FMilOrgId Org : Hold.Waiting)
+		{
+			TArray<FMilUnitId> Units;
+			Model.CollectUnitsRecursive(Org, Units);
+			Units.RemoveAll([&Store](FMilUnitId U) { return !Store.CanAct(U); });
+			FVector Center;
+			if (Units.IsEmpty() || !Store.ComputeCentroid(Units, Center))
+			{
+				continue;
+			}
+			FMilCommandRequest Request;
+			Request.IssuerFaction = Hold.Faction;
+			Request.Units = Units;
+			Request.CommandType = MilSimTags::Command_Assault;
+			Request.TargetLocation = FVector(Hold.Target.X, Hold.Target.Y, Center.Z);
+			Commands->SubmitRequest(Request);
+		}
+		++ReconReleases;
+		UE_LOG(LogMilSim, Log, TEXT("Seite %d: Angriff beginnt nach %.0f s (%s)"), Hold.Side, Waited,
+			bReported ? TEXT("erste Feindmeldung der Aufklaerung") : TEXT("Zeitgrenze ohne Meldung"));
+		ReconHolds.RemoveAt(h);
 	}
 }
 
@@ -548,6 +635,7 @@ void UMilScenarioSubsystem::Tick(float DeltaTime)
 	{
 		VictoryTimer = 0.f;
 		EvaluateVictory();
+		UpdateReconPhase();	// AU-M6
 	}
 }
 

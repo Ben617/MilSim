@@ -1956,6 +1956,7 @@ void UMilCommandSubsystem::UpdateRecon()
 					Reports->AddReport(Run.Faction, Text, Where, EMilReportKind::Contact);
 				}
 				++ReconContactReports;
+				++ReconReportsByFaction.FindOrAdd(Run.Faction);
 				UE_LOG(LogMilSimCommand, Log, TEXT("Aufklaerung %s: %s"), *Run.Id.ToString(), *Text);
 			}
 		}

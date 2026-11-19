@@ -490,7 +490,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 **AU-M5 (2026-11-19):** Drohnentrupp der Aufklärung im Spähzug; die Kleindrohne startet mit „Aufklären“ beim Trupp,
 kreist vor ihm, meldet mit und landet am Ende wieder (Test `ReconDrone`).
 
-**Offen:** AU-M6 und AU-M7 (KI, Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
+**AU-M6 (2026-11-19):** Die angreifende KI schickt eigene Aufklärer voraus; die übrigen Verbände greifen erst nach
+der ersten Feindmeldung bzw. nach 180 s an (Test `ReconBeforeAttack`).
+
+**Offen:** AU-M7 (Lastfall); Tarnungskonzept (mit Erkennen/Identifizieren);
 Sichttest Fennek und Aufklärung.
 
 **Stand davor (2026-11-16): Spieltest-Nacharbeit zu Editor, Auswahl, Befestigungen und Kampfoberfläche**
