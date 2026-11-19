@@ -199,6 +199,77 @@ unberührt, und die Lastfälle nutzen nur generische Typen.
 
 Eine **Zeitmessung auf einem ruhigen Rechner steht noch aus.** Bis dahin gelten die Budgets unverändert.
 
+## Stand der Budgets (WK3-M1 Datenvertrag, 2026-11-02)
+
+Das synthetische Paket mit zwei Akteuren, zwei Gliederungsdefinitionen und drei Formationen wird im
+Development-Editor-Build aus JSON geladen, vollständig validiert und einem JSON-Roundtrip unterzogen. Budget für
+Laden und Validieren: `< 1.000 ms`; gemessen wurden **0,874 ms**. Der gesamte Automationstest
+`MilSim.WorldMap.WK3.ForcePackage` liegt einschließlich Roundtrip, Alias- und Negativprüfungen bei `8,35 ms`.
+
+## Stand der Budgets (WK3-M7 regionaler Streitkräfte-Slice, 2026-11-03)
+
+Gemessen im Development-Editor-Build auf dem Mitteleuropa-Pilotpaket; Testname
+`MilSim.WorldMap.WK3.RegionalForcesSlice`:
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| Formationssuche im 50er Paket | `< 5 ms` | **0,078 ms** |
+| Hierarchiebaum mit 2.000 Formationen | `< 20 ms` | **0,452 ms** |
+| strategischer Tick mit 500 Formationen | `< 2 ms` im Mittel | **0,144 ms** |
+| 500er Session serialisieren, laden und validieren | `< 1.000 ms` | **220,166 ms** |
+
+Der 500er JSON-Zustand belegt 0,90 MB. Die statischen Akteurs-, Struktur- und Formationsdefinitionen werden nicht
+in der Session dupliziert. Der Hierarchieaufbau verwendet einen temporären ID-Index statt einer quadratischen
+Kindersuche.
+
+## Stand der Budgets (WK2-M7 regionaler Vertical-Slice, 2026-11-02)
+
+Gemessen im Development-Editor-Build auf dem realen Mitteleuropa-Pilotpaket mit 249 Knoten und 482 Kanten:
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| strategischer Tick mit 500 Verbänden und 500 aktiven Pilotaufträgen | `< 2 ms` im Mittel | **0,524 ms** |
+| 50-Verbände-Session serialisieren, deserialisieren und validieren | `< 1.000 ms` | **26,04 ms** |
+
+Der Session-Roundtrip enthält Anspruch, Kontrolle, Front, Infrastrukturzustände, Revisionen, Verbände, Aufträge
+und Ereignisse. Statische Regionen, Infrastrukturknoten, Verkehrswege und anerkannte Grenzen werden nicht
+dupliziert. Testnamen: `MilSim.WorldMap.WK2.RegionalScale` und `MilSim.WorldMap.WK2.RegionalVerticalSlice`.
+
+## Stand der Budgets (WK2-M6 skalierbare Weltkarte, 2026-11-02)
+
+Headless-Abnahme des realen Mitteleuropa-Pilotpakets im Development-Editor-Build. Der Automationstest wiederholt
+Indexabfragen, Sichtbarkeitsplanung und Routenwahl und prüft zusätzlich einen stabilen Kennzahlen-Fingerprint.
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| Paket laden und validieren | `< 2.000 ms` | **60,35 ms** |
+| räumliche Indexabfrage, Mittel aus 200 Läufen | `< 1 ms` | **0,0156 ms** |
+| Sichtbarkeit und LOD planen, Mittel | `< 4 ms` | **2,7132 ms** |
+| multimodale Route, Mittel | `< 5 ms` | **0,6711 ms** |
+
+Objektumfang Welt/Region/Nah: Regionen **10/218/218**, Infrastrukturknoten **33/60/249** und
+Verkehrsverbindungen **183/443/482**. Zwei Indizes mit unterschiedlicher technischer Zellgröße liefern dieselbe
+Objektmenge und dieselbe Region für München; damit ist die fachliche Unabhängigkeit von Indexzellen getestet.
+
+## Stand der Budgets (WK5-M8 strategische Logistik, 2026-11-11)
+
+Headless-Abnahme des regionalen Logistik-Slice im Development-Editor-Build. Test:
+`MilSim.WorldMap.WK5.RegionalLogisticsSlice`.
+
+| Vorgang | Budget | Gemessen |
+|---|---:|---:|
+| vier Pakete laden und streng validieren | `< 1.000 ms` | **122,174 ms** |
+| einzelne regionale Logistikroute | `< 5 ms` | **1,2416 ms** |
+| Planung für 50 Formationen | `< 20 ms` | **0,9237 ms** |
+| UI-/Overlayableitung | `< 4 ms` | **0,0001 ms** |
+| 500 Formationen, 1.000 Lager, 5.000 aktive Transporte | `< 50 ms` | **13,523 ms** |
+| Roundtrip mit 10.000 Buchungen | `< 1.000 ms`, `< 15 MB` | **699,670 ms**, **10,18 MB** |
+
+Der Transportfortschritt verwendet eine stabile Indexliste und eine einmal je Schritt gebaute Auftragsmap.
+Der Planer berechnet Routen nur bis zum höchsten ausführbaren, bereits nach Priorität/ID sortierten Bedarf.
+Die typisierte Buchungshistorie wird im Session-JSON als kompakte Zeilenfolge gespeichert; Import, Migration und
+strenger Bilanzvalidator stellen weiterhin den vollständigen Strukturzustand her.
+
 ## Stand der Budgets (W-M9 Abschluss Kapitel W, 2026-10-24)
 
 Neuer Testsatz **`MilSimPerf.World`**: Lastfälle auf der großen Karte `L_World_Brigade` (20 × 40 km, Relief,

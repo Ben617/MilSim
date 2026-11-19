@@ -1,9 +1,476 @@
 # STATUS.md – Projektstand und Übergabe
 
+**Branch `weltkarte`, 2026-10-30:** WK-M1 bis WK-M9 umgesetzt. Neues Runtime-Modul `MilSimWorldMap` ohne
+Gefechtsabhängigkeit; der Weltkartenpunkt im Startmenü zeigt eine bedienbare Vektorkarte. Geokoordinaten,
+administrative Regionen, Dokumentprüfung, Projektion, Punkt-in-Region-Auswahl, Zoom/Pan, Layer-Schalter und
+Detailpanel sind vorhanden. Build erfolgreich; drei Tests `MilSim.WorldMap.Core.*` und der vorhandene
+`MilSim.Game.Integration.MenuFlow` sind grün. Gesamtlauf: 282/283 zunächst grün; der vorhandene
+`SaveLoadSlots`-Test kollidierte mit einem vorhandenen Autostand und bestand im isolierten Wiederholungslauf.
+Keine `.uasset`- oder `.umap`-Datei verändert; Merge-Regeln und
+Eintrag stehen in `docs/BINARY_CHANGES.md`. WK-M4/WK-M5 ergänzen textbasierten JSON-Import, drei Staaten,
+acht Regionen auf zwei Verwaltungsebenen, Beschriftungen, neun Infrastrukturpunkte, elf Straßen-/Bahnlinks,
+Validierung und Routenfindung mit Sperren. Die geplanten Weltkartenmeilensteine WK-M1 bis WK-M9 sind gemäß
+`docs/CONCEPT_WORLDMAP.md` abgeschlossen.
+Build UE 5.7.4 erfolgreich; gezielte Weltkartenabnahme **11/11**, vollständige reguläre Suite isoliert
+**291/291 grün**.
+
+**WK-M6 abgeschlossen 2026-10-30:** freie dynamische Frontlinie mit zwei Staaten, umkämpftem Band,
+Kontrollabfrage und Revision; sie durchschneidet Verwaltungsregionen unabhängig von deren Grenzen. Front-Layer
+und sichtbares Verschiebewerkzeug vorhanden. Build und sechs Weltkarten-Kerntests grün.
+
+**WK-M7 abgeschlossen 2026-10-30:** eigener strategischer Sessionzustand mit Weltzeit, zwölf Bataillonen,
+Marschaufträgen, kontinuierlicher Bewegung im Verkehrsgraph und Ereignissen. Frontkontakt hält an, startet aber
+kein Gefecht. Verbände sind sichtbar/auswählbar; Build und acht Weltkarten-Kerntests grün. Keine Binärassets geändert.
+
+**WK-M8 abgeschlossen 2026-10-30:** versioniertes Session-JSON, verlustfreie Weltzeit, validierendes Laden sowie
+Speichern/Laden/Prüfen in der Oberfläche. In-Memory- und Datei-Roundtrip einschließlich laufendem Auftrag geprüft;
+Build und neun Weltkarten-Kerntests grün. Keine Binärassets geändert.
+
+**WK-M9 abgeschlossen 2026-10-30:** regionaler Vertical Slice mit 50 Verbänden, parallelen Marschaufträgen,
+Ereignisanzeige und durchgängigem Ablauf bis zum Session-Roundtrip. End-to-End- und 500-Verbände-Lasttest ergänzt;
+Build, elf Weltkarten-Kerntests und vollständige reguläre Suite **291/291** grün. Strategischer Tick mit 500
+Verbänden durchschnittlich `0,019 ms` bei `< 2 ms` Budget. Keine Binärassets geändert.
+
+**Nächste Weltkartenphase konzipiert 2026-10-30:** `docs/CONCEPT_WORLDMAP2.md`, WK2-M1 bis WK2-M7 für
+Version 0.5.1. Ziel ist ein begrenztes reales Pilotgebiet mit importierten Verwaltungsregionen, getrennten
+Grenz-/Anspruchs-/Kontrolllayern, strategischer Infrastruktur und skalierbarer Darstellung. Vor WK2-M1 stehen
+fünf Umfangsentscheidungen in §12; ohne Änderung gelten die dort genannten Standardannahmen.
+
+**WK2-M1 abgeschlossen 2026-10-30:** Paketformat 2 mit Herkunftsmanifest, Multi-Polygonen/Innenringen,
+ID-Aliasen und Migration alter Kartenpakete; Sessionformat 2 ist an Paket-ID und Revision gebunden und migriert
+alte WK-Sessions. Build und 13/13 Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M2.
+
+**WK2-M2 abgeschlossen 2026-10-30:** reproduzierbarer Natural-Earth-Import (Public Domain, Commit `ca96624a`,
+2022-06-02) für Deutschland und neun Nachbarstaaten, 208 Verwaltungseinheiten Ebene 1, zehn Länderflächen,
+neun Seegebiete und 353 Multi-Polygon-Teile. Karte und Auswahl verwenden das reale Pilotpaket; Build und 14/14
+Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M3.
+
+**WK2-M3 abgeschlossen 2026-10-30:** 434 anerkannte Natural-Earth-Referenzgrenzsegmente sowie getrennte
+Modelle für Ansprüche, tatsächliche Kontrollflächen, Fronten und revisionierte Änderungen. Fiktive Testlayer
+belegen mehrere Ansprüche auf derselben Region und dynamische Kontrolle ohne Änderung administrativer Geometrie.
+Build, 15/15 Weltkartentests und die vollständige Suite mit 295/295 Tests grün. Keine Binärassets geändert.
+Nächster Schritt: WK2-M4.
+
+**WK2-M4 abgeschlossen 2026-10-30:** Infrastrukturknoten tragen nun stabile ID, Typ, Verwaltungsregion,
+Natural-Earth-Herkunft, Quell-ID, Datenstand, Bedeutung und Qualitätsstufe. Das reale Pilotpaket enthält 249
+Knoten (142 Orte, 38 Flugplätze, 69 Häfen); das Detailpanel zeigt Herkunft und Einordnung. Build und 16/16
+Weltkartentests grün. Keine Binärassets geändert. Nächster Schritt: WK2-M5.
+
+**WK2-M5 abgeschlossen 2026-10-30:** 482 abstrahierte, quellengebundene Verkehrsverbindungen im Pilotpaket
+(199 Straße, 194 Bahn, 89 Wasser) mit Richtung, Kapazität, Geschwindigkeit, Spurweite und Engstellen. Der
+dynamische Sessionzustand umfasst Einschränkung, Sperre, Zerstörung, Reparatur, Restkapazität und Wiederherstellung.
+Die deterministische Routenwahl reagiert in Tests auf Schaden, Sperre, Richtung, Moduswechsel und Umleitung;
+Sessionformat 3 migriert ältere Spielstände. Build, 18/18 Weltkartentests und die vollständige Suite mit
+298/298 Tests grün. Keine Binärassets geändert.
+Nächster Schritt: WK2-M6.
+
+**WK2-M6 abgeschlossen 2026-11-02:** nicht serialisierter räumlicher Index ohne fachliche Kachelabhängigkeit,
+drei reproduzierbare Darstellungs-LOD, kollisionsgeprüfte Beschriftungen, getrennte Verkehrs-Layer, indexierte
+Auswahl sowie Suche nach Namen, stabiler ID und Quell-ID. Paketvergleich meldet Objekt-, Geometrie-, Metadaten-
+und ID-Migrationsänderungen. Der Importbericht führt neun Quellenprüfsummen, Objektzahlen, Warnungen und Fehler
+und wird gegen das Paket geprüft. Pilotmessung: Laden `60,35 ms`, Indexabfrage `0,0156 ms`,
+Sichtbarkeits-/LOD-Planung `2,7132 ms`, Route `0,6711 ms`; LOD-Umfang Welt/Region/Nah:
+`10/218/218` Regionen, `33/60/249` Knoten, `183/443/482` Verbindungen. Build, 22/22 Weltkartentests und die
+vollständige reguläre Suite mit 302/302 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt).
+Keine Binärassets geändert. Nächster Schritt: WK2-M7.
+
+**WK2-M7 abgeschlossen 2026-11-02:** regionaler End-to-End-Slice auf dem realen Mitteleuropa-Paket mit 50
+bedienbaren Verbänden, 16 deterministischen Startaufträgen, allen statischen Kartenebenen und einem ausdrücklich
+fiktiven Session-Overlay für Anspruch, Kontrolle und freie Front. Ein eingeschränkter Verkehrskorridor und die
+revisionierte Frontverschiebung verändern ausschließlich die Session. Der 50er Persistenz-Roundtrip dauert
+`26,04 ms` und dupliziert keine statischen Regionen, Knoten, Verkehrswege oder anerkannten Grenzen. Der reale
+500-Verbände-/500-Aufträge-Lastfall erreicht `0,524 ms` je Tick bei `< 2 ms` Budget. Build, 24/24
+Weltkartentests und die vollständige Suite mit 304/304 Tests grün (0 fehlgeschlagen, 0 nicht ausgeführt);
+Sichttest-Checkliste: `docs/WK2_M7_SIGHT_TEST.md`. Keine Binärassets geändert. WK2 ist damit abgeschlossen.
+
+**WK3 konzipiert 2026-11-02:** `docs/CONCEPT_WORLDMAP3.md` beschreibt WK3-M1 bis WK3-M7 für Version 0.5.2
+„Staaten und militärische Strukturen“. Kern sind ein separates quellengebundenes Streitkräftepaket, stabile
+Formation-IDs über Welt- und spätere Gefechtsauflösung, strategische Akteure, Division-/Brigade-/Bataillonsbäume,
+grober persistenter Soll-/Istzustand sowie eine begrenzte deterministische Zielverlegungs-KI. Die technische
+Abschlusslage verwendet standardmäßig zwei ausdrücklich fiktive Übungsstreitkräfte; reale Staatendaten und
+synthetische Truppenwerte bleiben sichtbar getrennt. Vor WK3-M1 stehen sechs Entscheidungen in §16; ohne Änderung
+gelten die dort empfohlenen Varianten.
+
+**WK3-M1 abgeschlossen 2026-11-02 – Datenvertrag und Migration:** Das neue textbasierte
+`FMilStrategicForcePackage` trennt statische Akteure, Gliederungen und Formationen vom dynamischen Sessionzustand,
+bindet sie an Kartenpaket und Revision und prüft Quellen, Qualitätsstatus, stabile IDs, Aliase, Referenzen und
+Hierarchie. Sessionformat 4 bindet zusätzlich das Streitkräftepaket; alte WK2-Spielstände aus Format 3 erhalten
+deterministisch eine explizite Gliederungsreferenz, ohne Zeit, Position, laufenden Auftrag oder Ereignisse zu
+verlieren. Das ausdrücklich fiktive Testpaket umfasst zwei Akteure, zwei Strukturen und drei Formationen. Laden
+und Validieren dauert `0,874 ms` bei `< 1.000 ms` Budget. Build, 26/26 Weltkartentests und die vollständige
+reguläre Suite mit 147/147 Tests sind grün (0 fehlgeschlagen, 0 nicht ausgeführt). Keine Binärassets geändert.
+Nächster Schritt: WK3-M2 – strategische Akteure.
+
+**WK3-M2 abgeschlossen 2026-11-02 – Strategische Akteure:** Alle zehn Staaten des realen Mitteleuropa-Pakets
+besitzen eine stabile Akteursdefinition mit Hauptstadt, quellengebundener Führungsrolle, Zielprofilreferenz und
+erlaubten Steuerungsarten. Sessionformat 5 persistiert `Human`, `AI`, `Observer` oder `Inactive` samt
+Änderungshinweis. Kontrollierte Knoten und Verkehrswege werden ausschließlich aus dem dynamischen
+Infrastrukturzustand abgeleitet; ein geprüfter Kontrollwechsel lässt Verwaltungsregion und Staatsgebiet
+unverändert. Build und 3/3 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M3 –
+Gliederungsdefinitionen.
+
+**WK3-M3 abgeschlossen 2026-11-02 – Gliederungsdefinitionen:** Ein reines Python-Werkzeug exportiert alle 91
+vorhandenen taktischen Organisationsvorlagen reproduzierbar in normalisierte Weltkarten-Sollstrukturen. Gattung,
+Ebene von Trupp bis Brigade, Doktrinrolle, Kinder und stabile `TacticalTemplateId` bleiben erhalten; der
+Eingabe-SHA-256 lautet `F7F123562D3FC925093F536277F8F3846EC6DB37050E32A1815AD799438A651D`.
+`--check` bestätigt einen byteidentischen aktuellen Export. Der C++-Validator lehnt Zyklen, nicht absteigende
+Ebenen, fehlende Kinder und doppelte taktische Referenzen ab. Build und 4/4 gezielte WK3-Tests sind grün. Keine
+Binärassets geändert. Nächster Schritt: WK3-M4 – persistente Streitkräftehierarchie.
+
+**WK3-M4 abgeschlossen 2026-11-02 – Persistente Streitkräftehierarchie:** Zwei ausdrücklich fiktive
+Übungsseiten besitzen jeweils eine Division, zwei Brigaden und vier Bataillone mit stabilen IDs, vorhandenen
+Kartenstandorten, Status, Eltern-/Kindbeziehungen, Alias und Revisionshistorie. Der Validator erzwingt reziproke,
+akteursgleiche und azyklische Hierarchien mit absteigenden Ebenen. Sessionformat 6 materialisiert alle 14
+Formationen mit identischer `Id` und `FormationDefinitionId`; Karten- und Baumansicht verwenden damit denselben
+Verband. Beide JSON-Exporte sind per `--check` reproduzierbar. Build und 5/5 gezielte WK3-Tests sind grün. Keine
+Binärassets geändert. Die vollständige Weltkarten-Suite besteht mit 29/29, die reguläre Gesamtsuite mit 150/150
+Tests (0 fehlgeschlagen, 0 nicht ausgeführt). Nächster Schritt: WK3-M5 – Personal, Ausrüstung und Reserve.
+
+**WK3-M5 abgeschlossen 2026-11-02 – Personal, Ausrüstung und Reserve:** Sessionformat 7 persistiert einen groben,
+revisionierten Soll-/Istzustand für Personal und Hauptausrüstung sowie Ausbildung, Erfahrung, Moral,
+Einsatzbereitschaft, Aktiv/Reserve/Mobilisierung und früheste Verfügbarkeit. Jeder Wert ist als bekannt oder
+unbekannt und mit Qualitätsstatus geführt; widersprüchliche Zahlen und Faktoren werden abgelehnt. Zeitweilige
+operative Unterstellung bleibt vom statischen Organisationsbaum getrennt, wird historisiert und auf Akteur,
+Ebene und Zyklen geprüft. Build, 6/6 gezielte WK3-Tests und 30/30 Weltkartentests sind grün; die unmittelbar zuvor
+geprüfte reguläre Gesamtsuite steht bei 150/150. Keine Binärassets geändert. Nächster Schritt: WK3-M6 – Bedienung
+und technischer Akteurscontroller.
+
+**WK3-M6 abgeschlossen 2026-11-02 – Bedienung und technischer Akteurscontroller:** Akteurswechsel,
+Formationssuche, Eltern-/Kindnavigation und Kartenfokus verwenden dieselbe stabile Formation-ID. Neutrale
+taktische Rahmen zeigen den Ebenenmodifikator; das Detailfeld weist Akteur, Steuerung, beide Unterstellungen,
+Bereitschaft und Datenstatus aus. Befehle prüfen `Human`/`AI`, Akteurszugehörigkeit und Aktivstatus. Der technische
+Controller erteilt deterministische, begrenzte Straßenverlegungen und erzeugt weder Diplomatie noch Gefecht.
+Build und 7/7 gezielte WK3-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK3-M7 – regionaler
+Staaten-/Streitkräfte-Slice mit 50 Bedienverbänden, Skalenprüfung, Persistenz und Sichttest.
+
+**WK3-M7 und damit WK3 abgeschlossen 2026-11-03 – regionaler Staaten-/Streitkräfte-Slice:** Zehn
+Staatsakteure und zwei ausdrücklich fiktive Übungsseiten bilden einen reproduzierbaren Regionaldatensatz mit 50
+bedienbaren Formationen. Der End-to-End-Test deckt Akteurswahl, Alias-Suche, Verlegung, operative Unterstellung und
+strikten Session-Roundtrip ohne statische Datenduplikation ab. Messwerte: Suche 0,078 ms, 2.000er Hierarchie
+0,452 ms, 500er Tick 0,144 ms und 500er Session-Roundtrip 220,166 ms (0,90 MB). Build, 8/8 WK3-Tests und die
+vollständige reguläre `MilSim.`-Suite mit 153/153 Tests (0 fehlgeschlagen, 0 nicht ausgeführt) sind grün. Ein
+vorheriger LOD-Messausreißer bestand isoliert mit 3,64 ms und im Gesamtlauf. Sichttest:
+`docs/WK3_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Als nächste Konzeptphase folgt gemäß Versionsplan 0.5.3
+das internationale Politiksystem; es ist nicht Teil von WK3.
+
+**WK4 konzipiert 2026-11-03 – Internationales Politiksystem:** `docs/CONCEPT_WORLDMAP4.md` beschreibt WK4-M1
+bis WK4-M8 für Version 0.5.3. Beziehungen, Verträge, Neutralität, Bündnisse, Konflikt/Krieg/Frieden, militärischer
+Zugang, politische Ziele und deterministische KI werden als revisionierter Sessionzustand geplant. Verbindliche
+UI-Vorgabe: Politik und Militär stehen links senkrecht übereinander; sämtliche Overlay-Schalter und Legenden
+stehen rechts in einer eigenen senkrechten Leiste. Der nächste Umsetzungsschritt ist WK4-M1 – politischer
+Datenvertrag und verlustfreie WK3-Migration. Keine Binärassets geändert.
+
+**WK4-M1 abgeschlossen 2026-11-03 – Politischer Datenvertrag und Migration:** Ein eigenes versioniertes
+Politikpaket bindet sich an das Streitkräftepaket und enthält quellengebundene Beziehungen, Vertragsvorlagen,
+Zielprofile und Aliase. Der reproduzierbare Export erzeugt für zwölf Akteure 66 kanonische, ausdrücklich fiktive
+und kennzahlenmäßig unbekannte neutrale Beziehungen. Sessionformat 8 persistiert Beziehungen, Verträge, Ziele und
+politische Ereignisse; die WK3-Format-7-Migration bindet das Politikpaket ohne erfundene reale Werte. Build, 1/1
+WK4-Test und 8/8 WK3-Regressionstests sind grün. Keine Binärassets geändert. Nächster Schritt: WK4-M2 – Politik
+und Militär links senkrecht, Overlays rechts senkrecht.
+
+**WK4-M2 abgeschlossen 2026-11-03 – Vertikale Politik-/Militär-Oberfläche:** Links stehen Politik und Militär
+senkrecht übereinander in einem 360-px-Arbeitsdock, die Karte bleibt mittig, und rechts stehen 14 Overlays
+senkrecht in einer reinen 220-px-Darstellungsleiste. Formation, Region und Infrastruktur synchronisieren denselben
+Akteur in beiden linken Bereichen. Politische Overlay-Schalter halten bereits View-Zustand; fachliche
+Beziehungsdarstellung folgt in WK4-M3. Speichern/Laden/Prüfen bindet alle drei Pakete. Build, 2/2 WK4-Tests und
+34/34 Weltkartentests sind grün. Sichttest: `docs/WK4_M2_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
+Schritt: WK4-M3 – Beziehungen und Spannungen.
+
+**WK4-M3 abgeschlossen 2026-11-03 – Beziehungen und Spannungen:** Friedens-/Konfliktlage, Haltung sowie
+bekannte Vertrauens-, Spannungs- und Bedrohungswerte werden ausschließlich über einen autorisierten Sessionbefehl
+geändert. Human und KI sind erlaubt; Observer, Inactive, falsche Akteure, ungültige Werte und vorgezogene Kriegs-/
+Waffenstillstandsübergänge werden abgelehnt. Jede Annahme erzeugt eine lückenlos validierte Revision mit Ursache.
+Die linke Beziehungsmatrix sowie die rechten Beziehungs- und Spannungsoverlays lesen denselben Sessionzustand und
+ändern weder Verwaltungsgrenzen noch erzeugen sie politische Polygone oder Hexfelder. Build, 3/3 WK4-Tests und
+35/35 Weltkartentests sind grün. Sichttest: `docs/WK4_M3_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster
+Schritt: WK4-M4 – Verträge und Zugangsrechte.
+
+**WK4-M4 abgeschlossen 2026-11-04 – Verträge und Zugangsrechte:** Revisionierte Verträge unterstützen Bündnis,
+Nichtangriff, Neutralität, militärischen Zugang und Durchmarsch. Klauseln begrenzen Raum, Domäne, Verkehrsart,
+Zweck und Verbandsebene. Die zentrale Zugangsprüfung verwendet den aktuellen Infrastruktur-Controller; ein
+Kontrollwechsel ändert die Berechtigung, ohne Vertrag oder Verwaltungsgrenze umzuschreiben. Aktivierung,
+Duplikate, Kündigung, Human-/KI-Berechtigung, Persistenz und Negativfälle sind geprüft. Build, 4/4 WK4-Tests und
+36/36 Weltkartentests sind grün. Sichttest: `docs/WK4_M4_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M5 –
+politische Ziele, Angebote und unveränderliche Ereignisse.
+
+**WK4-M5 abgeschlossen 2026-11-04 – Ziele, Angebote und Ereignisse:** Revisionierte Akteursziele besitzen
+Priorität, Fortschritt und Frist. Diplomatische Angebote bleiben bis zu autorisierter Annahme, Ablehnung oder
+Ablauf eigene Sessionobjekte; nur Annahme erzeugt einen Vertrag. Der strategische Zeitschritt verarbeitet Fristen
+deterministisch. Jede Aktion schreibt ein unveränderliches Ereignis mit Objektbezug, Revision und Ursache. UI,
+strenge Validierung und Persistenz sind ergänzt. Build, 5/5 WK4-Tests und 37/37 Weltkartentests sind grün.
+Sichttest: `docs/WK4_M5_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M6 – Krieg,
+Waffenstillstand und Frieden.
+
+**WK4-M6 abgeschlossen 2026-11-04 – Krieg, Waffenstillstand und Frieden:** Krieg ist ein eigener autorisierter
+Befehl und kann nicht über die allgemeine Beziehungsmutation gesetzt werden. Bündnis, Nichtangriff und Neutralität
+blockieren eine Kriegserklärung. Angenommene Waffenstillstands- und Friedensangebote führen den formalen Automaten
+`Conflict → War → Ceasefire → Peace`; Frieden ersetzt den Waffenstillstandsvertrag revisioniert. Jede formale
+Revision ist mit einem politischen Ereignis verknüpft. Der gesamte Ablauf erzeugt weder Formationen, Fronten noch
+taktische Gefechtsereignisse. Build, 6/6 WK4-Tests und 38/38 Weltkartentests sind grün. Sichttest:
+`docs/WK4_M6_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt: WK4-M7 – deterministische politische
+KI.
+
+**WK4-M7 abgeschlossen 2026-11-04 – Deterministische politische KI:** Offene Angebote und priorisierte Ziele
+werden mit benannten Faktoren für Vertrauen, Spannung, Bedrohung, Zielpassung und formale Lage bewertet.
+Identischer Zustand, Zeitpunkt und Seed erzeugen dieselbe Entscheidung. Fällige KI-Akteure werden stabil
+sortiert und sechs bis neun Stunden gestaffelt; jede Ausführung nutzt die bestehenden politischen Befehlsgrenzen.
+Krieg ist kein KI-Entscheidungstyp. Entscheidungen, Faktoren und Ausführungsstatus werden persistiert und
+validiert, ohne Formationen, Fronten oder taktische Ereignisse zu verändern. Build, 7/7 WK4-Tests und 39/39
+Weltkartentests sind grün. Sichttest: `docs/WK4_M7_SIGHT_TEST.md`. Keine Binärassets geändert. Nächster Schritt:
+WK4-M8 – regionaler Politik-Slice und Abschlussabnahme.
+
+**WK4-M8 abgeschlossen 2026-11-05 – Regionaler Politik-Slice:** Ein gemeinsamer Szenarioinitialisierer verbindet
+zwölf Akteure, 66 Beziehungen, 50 Formationen, Zugang, Ziele, Angebote, politische KI sowie eine fiktive
+Krieg-/Waffenstillstandslage. Anwendung und End-to-End-Test verwenden exakt dieselbe Komposition. Die gemessenen
+Budgets werden deutlich eingehalten; der 1.000-Verträge-Roundtrip benötigt 128,782 ms und 1,10 MB. Build, 8/8
+WK4-Tests, 40/40 Weltkartentests und die vollständige Suite mit 405/405 Tests sind grün. Sichttest:
+`docs/WK4_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK4 / Version 0.5.3 ist abgeschlossen. Als Nächstes wird
+Version 0.5.4 „Ressourcen und strategische Logistik“ konzipiert.
+
+**WK5 konzipiert 2026-11-05 – Ressourcen und strategische Logistik:** `docs/CONCEPT_WORLDMAP5.md` beschreibt
+WK5-M1 bis WK5-M8. Strategische Ressourcen liegen an Knoten oder Formationen, werden ganzzahlig bilanziert und
+über politisch zugängliche, kapazitätsreservierte multimodale Routen transportiert. Der Umfang enthält Bedarf,
+Verbrauch, aggregierte Transporte, Störungen, ausgewählte Produktion/Reparatur, Logistikoberfläche und
+deterministischen Planer; reale Verbandswerte, Gefechtsverbrauch und Frontinterdiktion bleiben späteren
+Versionen vorbehalten. Verbindliches Layout: Politik, Militär und Logistik links senkrecht, alle Overlays rechts
+senkrecht. Keine Binärassets geändert. Nächster Schritt: WK5-M1 – Logistikvertrag und Format-8→9-Migration.
+
+**WK5-M1 abgeschlossen 2026-11-05 – Logistikvertrag und Migration:** Das textbasierte
+`FMilStrategicLogisticsPackage` bindet Karte und Streitkräftepaket und definiert acht Ressourcen, drei fiktive
+Profile, zwei ortsgebundene Lagerseeds und Seeds für alle 50 Formationen. Ganzzahlige Mengen und optionale
+taktische Supply-Tag-Referenzen vermeiden Fließkommadrift und Assetabhängigkeit. Sessionformat 9 bindet das
+Paket bei der Format-8-Migration, ohne dynamische Bestände zu erfinden oder statische Definitionen zu
+duplizieren. Build, 1/1 WK5-Test und 41/41 Weltkartentests sind grün. Keine Binärassets geändert. Nächster
+Schritt: WK5-M2 – Bestände, Reservierungen und Bilanz.
+
+**WK5-M2 abgeschlossen 2026-11-05 – Bestände, Reservierungen und Bilanz:** Die Session materialisiert zwei
+ortsgebundene Lager und 50 Formationsinventare. Autorisierte Reservierung/Freigabe verändert nur den verfügbaren
+Anteil; Transfers belasten und entlasten Quelle/Ziel atomar, Korrekturen bleiben explizit. Eine append-only
+Buchungshistorie mit Transfer-Gegenkonto rekonstruiert jeden Endzustand und erkennt Überreservierung,
+Manipulation oder fehlende Gegenbuchungen. Build, 2/2 WK5-Tests und 42/42 Weltkartentests sind grün. Keine
+Binärassets geändert. Nächster Schritt: WK5-M3 – Bedarf, Verbrauch und Versorgungswirkung.
+
+**WK5-M3 abgeschlossen 2026-11-05 – Bedarf, Verbrauch und Versorgungswirkung:** Die Session leitet für jedes
+Formationsinventar Versorgungsstufe, logistische Bereitschaft, Reichweite und auffüllbare Bedarfe aus dem
+zugewiesenen Profil ab. Der deterministische Zeitfortschritt bucht Ruhe-, Reserve- und Marschverbrauch in
+höchstens einstündigen Schritten. Ein kontrollierter Marsch reserviert vorab seinen profilabhängigen
+Stunden-/Streckentreibstoff, wird bei Mangel abgelehnt und gibt ungenutzte Mengen nach Ankunft oder Blockade
+frei. Die linke Verbandsansicht zeigt den Status; andere Mängel wirken noch nicht auf die Gefechtsbereitschaft.
+Bestehende Format-9-Spielstände aus M1/M2 bleiben ladbar, weil diese reinen Ableitungen aus den autoritativen
+Inventaren neu berechnet werden. Build, 3/3 WK5-Tests, 43/43 Weltkartentests und 323/323 reguläre
+`MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M4 – Routen und
+Transportkapazität.
+
+**WK5-M4 abgeschlossen 2026-11-05 – Routen und Transportkapazität:** Vier fiktive modale Kapazitätsprofile und
+acht akteursgebundene Pools begrenzen Logistikverkehr nach Masse und Volumen. Die Routensuche filtert den
+vorhandenen Graphen nach Zustand, Spurweite und WK4-Transitrecht, erlaubt geprüfte Umschläge und reserviert
+Kante sowie Pool in einstündigen Fenstern. Konkurrenz wird stabil nach Priorität, Zeit und ID entschieden;
+Format 10 migriert bestehende Format-9-Sessions ohne erfundene Transporte. Build, 4/4 WK5-Tests und 44/44
+Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK5-M5 – Transporte und Störungen.
+
+**WK5-M5 abgeschlossen 2026-11-05 – Transporte und Störungen:** Persistente Versorgungsaufträge erzeugen
+aggregierte Transporte mit eigenem Ladungsinventar, ETA und revisioniertem Lebenszyklus. Abfahrt, Lieferung,
+Abbruch und Verlust sind vollständig zwischen Quelle, Transport und Ziel bilanziert. Sperren und verringerte
+Kapazität lösen eine atomare Umleitung oder einen unterbrochenen Zustand aus; Ladung und bisherige Zeitposition
+bleiben beim Warten erhalten und werden nach Freigabe fortgesetzt. Format 11 migriert bestehende
+Format-10-Sessions ohne erfundene Aufträge, Transporte oder Störungen. Build, 5/5 WK5-Tests, 45/45
+Weltkartentests und 325/325 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M6 – Depots, Produktion und Reparatur.
+
+**WK5-M6 abgeschlossen 2026-11-09 – Depots, Produktion und Reparatur:** Zwei fiktive zentrale
+Logistikstandorte und zwei begrenzte Rezepte ergänzen das statische Paket. Produktionsaufträge reservieren ihre
+Eingänge je Zyklus, buchen Verbrauch und Ausgang getrennt und pausieren bei Material-, Kontroll-, Standort- oder
+Lagerengpässen. Reparaturaufgaben verbrauchen pro Arbeitsstunde Bau- und Ersatzteilmaterial und stellen
+Infrastrukturkapazität ausschließlich über den geprüften Infrastrukturbefehl schrittweise wieder her. Format 12
+migriert Format-11-Sessions ohne erfundene Produktion oder Reparatur. Build, 6/6 WK5-Tests, 46/46
+Weltkartentests und 326/326 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M7 – Logistikoberfläche und deterministischer Planer.
+
+**WK5-M7 abgeschlossen 2026-11-09 – Logistikoberfläche und deterministischer Planer:** Politik, Militär und
+Logistik sind links senkrecht angeordnet; Versorgung, Logistikrouten, Kapazität, Standorte und Störungen stehen
+als reine View-Overlays rechts. Auswahltexte zeigen Bestand, Bedarf, Aufträge und Buchungen. Der
+deterministische Planer bewertet Liefer-, Produktions- und Reparaturkandidaten, persistiert seine Faktoren und
+Ablehnungsgründe und führt Entscheidungen ausschließlich über die bestehenden autorisierten Befehle aus.
+Format 13 migriert Format-12-Sessions ohne erfundene KI-Entscheidungen. Build, 7/7 WK5-Tests, 47/47
+Weltkartentests und 327/327 reguläre `MilSim.`-Tests sind grün. Keine Binärassets geändert. Nächster Schritt:
+WK5-M8 – Regionaler Logistik-Slice.
+
+**WK5-M8 abgeschlossen 2026-11-11 – Regionaler Logistik-Slice:** Ein gemeinsamer Initialisierer verbindet die
+vier statischen Pakete zu einer fiktiven Übungslage mit zwölf Akteuren, 50 Formationen, Lieferung, Produktion,
+materialgebundener Reparatur und zeitlicher Störung. Format 14 ergänzt die Kontrolle realer Verkehrskanten und
+lädt ältere objektbasierte Buchungshistorien weiterhin; neue Sessions speichern dieselben typisierten Buchungen
+kompakt. Transportfortschritt und Bedarfsplanung sind für den Abschlusslastfall indiziert beziehungsweise früh
+priorisiert. Finale Messwerte: Paketladen `122,174 ms`, Route `1,2416 ms`, Planung `0,9237 ms`, View
+`0,0001 ms`, 5.000 Transporte `13,523 ms`, 10.000-Buchungen-Roundtrip `699,670 ms` / `10,18 MB`. Build, 8/8 WK5-Tests,
+48/48 Weltkartentests und 328/328 reguläre `MilSim.`-Tests sind grün. Sichttest:
+`docs/WK5_M8_SIGHT_TEST.md`. Keine Binärassets geändert. WK5 / Version 0.5.4 ist abgeschlossen; als Nächstes
+wird die folgende Weltkartenphase konzipiert.
+
+**WK6 konzipiert 2026-11-11 – Militärische Einheitenwerte:** `docs/CONCEPT_WORLDMAP6.md` beschreibt WK6-M1 bis
+WK6-M8. Ein fünftes, quellengebundenes Paket ergänzt Personalgruppen, Ausrüstungssysteme und Fähigkeitsprofile;
+der dynamische Istzustand bleibt in der Session und wird atomar mit WK5-Ressourcen gekoppelt. Fähigkeiten werden
+mehrdimensional und erklärbar statt als undurchsichtiger Einzelwert abgeleitet. Der Abschluss-Slice bleibt klar
+fiktiv; reale Werte benötigen Quelle, Stichtag und Qualitätskennzeichnung. Arbeitsfenster bleiben links und
+Overlays rechts senkrecht. Fronten und Gefechtsauslösung folgen erst in WK7. Keine Binärassets geändert.
+Nächster Schritt: WK6-M1 – Datenvertrag und Format-14→15-Migration.
+
+**WK6-M1 abgeschlossen 2026-11-12 – Datenvertrag und Migration:** Das fünfte statische Weltkartenpaket bindet
+Karten-, Streitkräfte- und Logistikrevision. Faktmetadaten unterscheiden unbekannte, dokumentierte, abgeleitete,
+ungefähre und fiktive Angaben; abgeleitete Werte benötigen eine Herleitungsnotiz. Format 15 speichert nur
+Paket-ID und Revision und migriert Format 14 ohne erfundene Detailwerte. Build, 1/1 WK6-Test und 49/49
+Weltkartentests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M2 – Personal und
+Gliederungswerte.
+
+**WK6-M2 abgeschlossen 2026-11-12 – Personal und Gliederungswerte:** Sechs Personalkategorien und vier klar
+fiktive Seeds materialisieren differenzierte Soll-/Istzustände; nicht gesetzte Verbände bleiben unbekannt.
+Autorisierte Änderungen prüfen die erwartete Revision und schreiben eine rekonstruierbare append-only Historie.
+Die explizite Blattaggregation zählt Brigaden nicht zusätzlich zu ihren Bataillonen und markiert fehlende
+Kategorien als unvollständig. Die M1-Paketrevision bleibt kompatibel. Build, 2/2 WK6-, 50/50 Weltkarten- und
+330/330 reguläre Tests sind grün; die 237 Warnungen stammen aus erwarteten Negativfällen, Fehlerzahl null. Keine
+Binärassets geändert. Nächster Schritt: WK6-M3 – Ausrüstung und Waffensysteme.
+
+**WK6-M3 abgeschlossen 2026-11-12 – Ausrüstung und Waffensysteme:** Sieben datengetriebene Kategorien, acht
+klar fiktive Systemvarianten und vier Formations-Seeds führen disjunkte operative Zustände, deren Summe exakt dem
+vorhandenen Bestand entspricht. Autorisierte Änderungen prüfen die erwartete Revision und schreiben eine
+rekonstruierbare Historie; unbekannte Varianten, inkonsistente Zähler und manipulierte Historien werden
+abgewiesen. Die bisherige Kategorieansicht wird aus den Systemvarianten abgeleitet. Build, 3/3 WK6-, 51/51
+Weltkarten- und 331/331 reguläre Tests sind grün; 236 erwartete Warnungen, null Fehler. Keine Binärassets
+geändert. Nächster Schritt: WK6-M4 – Abgeleitete militärische Fähigkeiten.
+
+**WK6-M4 abgeschlossen 2026-11-13 – Abgeleitete militärische Fähigkeiten:** Elf fest geordnete Dimensionen
+werden aus einsetzbarem Personal und operativen Systemen erzeugt. Deklarative fiktive Beitragsprofile ersetzen
+Sonderwerte im Kerncode. Jeder Ergebniswert besitzt stabile Einzelfaktoren mit Menge, Profilwert, Beitrag und
+Erklärung; Rohwert und Begrenzung auf 0–100 bleiben sichtbar. Unbekannte Eingaben werden nicht als Null
+interpretiert, sondern machen das Ergebnis unvollständig. Der Vektor wird nicht im Spielstand dupliziert. Die
+M1-/M2-/M3-Paketrevisionen bleiben kompatibel. Build, 4/4 WK6-, 52/52 Weltkarten- und 332/332 reguläre Tests
+sind grün; 237 erwartete Negativfallwarnungen, null Fehler. Keine Binärassets geändert. Nächster Schritt:
+WK6-M5 – Ausbildung, Erfahrung, Moral und Bereitschaft.
+
+**WK6-M5 abgeschlossen 2026-11-13 – Ausbildung, Moral und Einsatzbereitschaft:** Ausbildung, Erfahrung, Moral
+und Zusammenhalt sind getrennte revisionierte Grundwerte. Personal, Material, Versorgung und Führung werden aus
+dem Istzustand abgeleitet. Das Paket bestimmt Gewichte und betroffene Fähigkeitsdimensionen; unbekannte Faktoren
+werden ausgelassen und als unvollständig ausgewiesen. Der Gesamtwert und die angepassten Fähigkeiten bleiben
+transient. Build und 5/5 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M6 – Logistik-
+und Verlustkopplung.
+
+**WK6-M6 abgeschlossen 2026-11-13 – Logistik- und Verlustkopplung:** Gelieferter Personal- und Systemersatz
+sowie Reparaturen koppeln WK5-Ressourcen atomar an revisionierte WK6-Zustände. Fehlschläge lassen Inventar,
+Formation und Historie unverändert; doppelte Vorgangs-IDs werden abgewiesen. Ressourcen und Reparaturmengen sind
+datengetrieben. Build und 6/6 WK6-Tests sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M7 –
+Einheitenwerte-Oberfläche und Vergleich.
+
+**WK6-M7 abgeschlossen 2026-11-13 – Einheitenwerte-Oberfläche und Vergleich:** Detail und Vergleich liegen im
+linken Militärfenster. Bereitschaft, Personal, Ausrüstung, Mobilität und Fähigkeitslücke ergänzen die rechte
+senkrechte Overlayleiste. Sämtliche Werte sind reine Ableitungen; ein Test bestätigt unverändertes Session-JSON.
+Build, 7/7 WK6-Tests und Layouttest sind grün. Keine Binärassets geändert. Nächster Schritt: WK6-M8 – Regionaler
+Einheitenwerte-Slice.
+
+**WK6-M8 abgeschlossen 2026-11-13 – Regionaler Einheitenwerte-Slice:** Alle 50 Formationen der fiktiven zwölf
+Akteure besitzen reproduzierbare Personal-, System- und Bereitschafts-Seeds. Die Hierarchieaggregation wurde
+von quadratischen Vollscans auf einen linearen Eltern-/Kind-Index umgestellt: 2.000 Formationen benötigen
+2,480 ms. Fünf Pakete laden in 100,360 ms, 500 Ableitungen benötigen 14,819 ms, der strenge Roundtrip 75,226 ms
+bei 0,49 MB. Build, 8/8 WK6-, 56/56 Weltkarten- und 336/336 MilSim-Tests sind grün. Der manuelle Sichttest ist
+in `docs/WK6_M8_SIGHT_TEST.md` offen. Keine Binärassets geändert. WK6 / Version 0.5.5 ist abgeschlossen;
+als Nächstes folgt das Konzept für WK7 / Version 0.5.6 „Fronten und Schlachtauslösung“.
+
+**WK7 konzipiert 2026-11-13 – Fronten und Schlachtauslösung:** `docs/CONCEPT_WORLDMAP7.md` beschreibt WK7-M1
+bis WK7-M8 mit kurzen Abnahmekriterien. Fronten sind freie Linien und Abschnitte sind Linienteile, keine
+Hexfelder oder Kartenpolygone; Kontrolle darf Verwaltungsregionen dynamisch durchschneiden. Operationsaufträge,
+Gefechtskandidaten, gemeinsames Battle-Package, drei Auflösungsarten und atomarer Gefechtsbericht bilden den
+End-to-End-Ablauf. Politik-, Militär- und Operationsfenster bleiben links, Overlays rechts, jeweils senkrecht.
+Keine Binärassets geändert. Nächster Schritt: WK7-M1 – Operationsvertrag und Migration.
+
+**WK7-M1 abgeschlossen 2026-11-13 – Operationsvertrag und Migration:** Das sechste statische Paket bindet
+Karte, Streitkräfte, Politik, Logistik und Einheitenwerte streng über ID und Revision. Neun Auftragstypen, eine
+fiktive Gefechtskartenreferenz und drei gemeinsame Auflösungsverträge sind datengetrieben. Sessionformat 16
+führt stabile Datensätze für Frontabschnitt, Zuweisung, Auftrag, Gefecht, Battle-Package und Bericht ein. Die
+Format-15-Migration erhält freie Frontlinien und Kontrollflächen, erzeugt aber keine operativen Instanzen.
+Build, 1/1 WK7-, 57/57 Weltkarten- und 337/337 MilSim-Tests sind grün. Keine Binärassets geändert. Nächster
+Schritt: WK7-M2 – Dynamische Fronten und Abschnitte.
+
+**WK7-M2 abgeschlossen 2026-11-16 – Dynamische Fronten und Abschnitte:** Freie Frontlinien werden in stabile,
+lückenlose Entfernungsintervalle gegliedert. Die Abschnitte besitzen keine Polygone oder Hexfelder; sie
+referenzieren nur durchquerte Verwaltungsregionen und nahe Infrastruktur. Räumliche Überlappung erhält IDs bei
+Frontverschiebungen, während eine append-only Historie Erzeugung, Änderung, Split, Merge und Entfernung
+protokolliert. Unveränderte Neuberechnung ist idempotent, Fehler bleiben atomar. Die M2-Paketrevision hebt
+kompatible M1-Sessions kontrolliert an. Build, 2/2 WK7-, 58/58 Weltkarten- und 338/338 MilSim-Tests sind grün.
+Keine Binärassets geändert. Nächster Schritt: WK7-M3 – Zuweisungen und Operationsaufträge.
+
+**WK7-M3 abgeschlossen 2026-11-16 – Zuweisungen und Operationsaufträge:** Frontzuweisungen binden einen
+revisionierten Anteil eines verfügbaren Verbands zeitlich an einen Abschnitt und eine Rolle; die Summe aktiver
+Anteile darf 100 Prozent nicht überschreiten. Operationsaufträge prüfen datengetrieben Achse, Ziel, Zeit,
+Schwerpunkt, Einsatzregeln, Rückzugsweg und Abbruchbedingungen. Autorisierung, Soll-Revisionen und erlaubte
+Statusübergänge verhindern fremde, doppelte oder verlorene Befehle. Append-only Historien werden beim Laden
+gegen den aktuellen Zustand geprüft. Das linke Operationsfenster zeigt Abschnitte, Zuweisungen und Aufträge;
+der fiktive Slice bindet seine Frontseiten per JSON an Blau und Rot. Build, 3/3 WK7-, 59/59 Weltkarten- und
+339/339 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt:
+WK7-M4 – Kontakt und Gefechtskandidaten.
+
+**WK7-M4 abgeschlossen 2026-11-17 – Kontakt und Gefechtskandidaten:** Nur eine formale Kriegsbeziehung kann
+aus aktiven Frontzuweisungen einen Kontakt erzeugen. Räumliche Nähe zählt nur im transient aus der freien
+Frontlinie abgeleiteten Abschnittskorridor; Angriffsaufträge können alternativ über ihre gültige Achse
+auslösen. Zusammengehörige Kontaktpaare werden deterministisch gebündelt und erhalten stabile IDs, Evidenz,
+Quellrevisionen und eine append-only Historie. Kontaktverlust bricht den Kandidaten ab, erneuter Kontakt öffnet
+dieselbe ID; laufende Gefechte werden nicht dupliziert. Menschliche Seiten verlangen eine autorisierte
+Modusentscheidung mit Soll-Revision. Build, 4/4 WK7-, 60/60 Weltkarten- und 340/340 MilSim-Tests sind ohne
+Fehlschlag abgeschlossen. Keine Binärassets geändert. Nächster Schritt: WK7-M5 – Battle-Package und taktischer
+Übergang.
+
+**WK7-M5 abgeschlossen 2026-11-17 – Battle-Package und taktischer Übergang:** Ein entschiedenes Gefecht wird
+atomar als unveränderlicher, revisionsgebundener Schnappschuss materialisiert. Das Paket enthält stabile
+Herkunfts- und Struktur-IDs, tatsächliches Personal, Systeme, Versorgung, Bereitschaft, Fähigkeiten,
+Quellaufträge, getrennte kontaktbestätigte Feindbilder sowie die datengetriebene Gefechtskarte und das
+Auflösungsprofil. Pro Formationsressource werden 25 Prozent des freien Bestands als Verbrauchsobergrenze über
+die bestehende WK5-Befehlsgrenze reserviert. SHA-256 und JSON-Roundtrip schützen die gemeinsame Übergabe an
+taktischen Spieler, taktische KI oder aggregierten Resolver. Build, 5/5 WK7-, 61/61 Weltkarten- und 341/341
+MilSim-Tests sind ohne Fehlschlag abgeschlossen; Materialisierung 7,47 ms. Keine Binärassets geändert.
+Nächster Schritt: WK7-M6 – KI- und aggregierte Auflösung.
+
+**WK7-M6 abgeschlossen 2026-11-19 – KI- und aggregierte Auflösung:** Die sechs Phasen Aufklärung, Annäherung,
+Feuer, Manöver, Durchhalten und Rückzug sind mit eigenen Fähigkeitsgewichten, Expositionen,
+Ressourcenanteilen und Zufallsbändern datengetrieben. Der Resolver verwendet keinen Gesamtstärkewert, sondern
+pro Phase getrennte, erklärte Dimensionsvergleiche. Aggregierte und taktische KI-Auflösung liefern denselben
+SHA-256-geschützten Berichtvertrag mit begrenzten Personal-, System-, Ressourcen-, Moral-, Erfahrungs-,
+Infrastruktur- und Raumwirkungen; interaktive Pakete bleiben dem taktischen Level vorbehalten. Gleicher Seed
+liefert bitgleichen Inhalt, Wiederholung ist idempotent, und strikte Validierung verhindert auch neu gehashte
+Überwirkung. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 MilSim-Tests sind ohne Fehlschlag abgeschlossen;
+Resolver 1,78 ms. Keine Binärassets geändert. Nächster Schritt: WK7-M7 – Gefechtsbericht und atomarer Rücklauf.
+
+**WK7-M7 abgeschlossen 2026-11-19 – Gefechtsbericht und atomarer Rücklauf:** `ApplyBattleReport` prüft
+unveränderliche Paket-/Berichtshashes sowie Front-, Abschnitts-, Gefechts-, Formations-, Personal-, System-,
+Inventar- und Infrastrukturrevisionen. Die Arbeitskopie bucht Personal- und Systemverluste, ausschließlich
+reservierten Verbrauch, Moral, Erfahrung, Infrastrukturschaden, Formationsposition und die freie
+Kontrollfront; ungenutzte Reservierungen werden freigegeben. Erst die vollständige Sessionvalidierung
+committet. Eine append-only Vorgangshistorie macht Wiederholung idempotent und Doppelanwendung unmöglich;
+Konflikt- und Rollbacktests vergleichen den gesamten Session-JSON-Zustand. Build, 7/7 WK7-, 63/63
+Weltkarten- und 343/343 MilSim-Tests sind grün; Rücklauf 10,15 ms. Keine Binärassets geändert. Nächster
+Schritt: WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice.
+
+**WK7-M8 abgeschlossen 2026-11-19 – Operationsoberfläche und regionaler End-to-End-Slice:** Das linke
+Operationsfenster entscheidet getrennt zwischen Aggregat, taktischer KI und taktischem Spieler, exportiert
+Spielerpakete und importiert externe Berichte vor dem atomaren Rücklauf. Die linke Reihenfolge lautet Politik,
+Militär, Operationsführung, Logistik; rechts ergänzen Auftrag, Gefecht und kenntnisbegrenzte Aufklärung die
+senkrechte Overlayleiste. Der automatisierte regionale Slice durchläuft alle drei Wege, offene und
+abgeschlossene Save/Load-Zustände sowie eine gültige Lastsession mit 25 Berichten. Build, 8/8 WK7-, 64/64
+Weltkarten- und 344/344 MilSim-Tests sind grün. Paketladen 82,13 ms; 25-Berichte-Roundtrip 179,89 ms bei
+0,999 MB; Overlay-Ableitung 1,029 ms. Manueller Sichttest: `docs/WK7_M8_SIGHT_TEST.md`. Keine Binärassets
+geändert. WK7 / Version 0.5.6 ist abgeschlossen; nächster Schritt ist das Konzept für WK8.
+
+**Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
+`Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
+Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest
+prüft Anzahl und identischen Anfangs-/Endpunkt der geschlossenen Linie.
+
 **Zweck:** Mit diesem Dokument kann eine neue Sitzung (neues Kontextfenster) ohne Vorwissen weiterarbeiten.
 Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (nächste Phasen) → `docs/VISION_LONGTERM.md`
 (langfristige Vision und Versionsplan, Vorgabe des Benutzers 2026-10-24) → bei Bedarf `docs/ARCHITECTURE.md`
 (Details je System) und `docs/VISION.md` (Spielbeschreibung des Gefechts).
+
+**Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
+WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,
+`PERFORMANCE.md` (beide Abschnitte behalten); doppelter Abschnitt `ProjectPackagingSettings` in `DefaultGame.ini`
+zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnittstelle GS
+(`docs/CONCEPT_BATTLE_INTERFACE.md`) an die gebauten Typen von WK7-M5/M7 anpassen.
 
 **Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
 (`docs/CONCEPT_RECON.md` §4/§5)

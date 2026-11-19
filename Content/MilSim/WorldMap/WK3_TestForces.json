@@ -1,0 +1,167 @@
+{
+  "formatVersion": 1,
+  "packageId": "force-package:wk3-test",
+  "packageRevision": "wk3-m1",
+  "referenceDate": "2022-01-01",
+  "mapPackageId": "package:legacy-wk-testregion",
+  "compatibleMapRevisions": ["wk1-m9"],
+  "sources": [
+    {
+      "id": "source:wk3-fictional-fixture",
+      "title": "WK3 fictional automation fixture",
+      "license": "Project-internal technical fixture",
+      "sourceUrl": "project://MilSim/WK3_TestForces",
+      "dataDate": "2022-01-01",
+      "sha256": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    }
+  ],
+  "idAliases": [
+    {
+      "legacyId": "structure:exercise:legacy-battalion",
+      "currentId": "structure:exercise:mechanized-battalion"
+    }
+  ],
+  "actors": [
+    {
+      "id": "actor:state:nordmark",
+      "kind": "State",
+      "stateId": "Nordmark",
+      "displayName": "Nordmark",
+      "shortName": "NM",
+      "capitalNodeId": "Nordstadt",
+      "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [
+        {
+          "id": "leadership:state:nordmark:strategic-command",
+          "title": "Fiktive strategische Fuehrung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-fictional-fixture"
+        }
+      ],
+      "strategicGoalProfileIds": ["goal-profile:state:nordmark:default"],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    },
+    {
+      "id": "actor:exercise:blue",
+      "kind": "ExerciseSide",
+      "stateId": "",
+      "displayName": "Uebungsseite Blau",
+      "shortName": "BLUEX",
+      "capitalNodeId": "MitteKnoten",
+      "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [
+        {
+          "id": "leadership:exercise:blue:command",
+          "title": "Fiktive Uebungsleitung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-fictional-fixture"
+        }
+      ],
+      "strategicGoalProfileIds": ["goal-profile:exercise:blue:default"],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    }
+  ],
+  "structures": [
+    {
+      "id": "structure:exercise:mechanized-battalion",
+      "displayName": "Fiktives mechanisiertes Uebungsbataillon",
+      "shortName": "UebMechBtl",
+      "description": "Synthetische technische Testgliederung.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Battalion",
+      "doctrineRole": "Maneuver",
+      "tacticalTemplateId": "DA_Org_PzGrenBtl",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    },
+    {
+      "id": "structure:exercise:mechanized-brigade",
+      "displayName": "Fiktive mechanisierte Uebungsbrigade",
+      "shortName": "UebMechBrig",
+      "description": "Synthetische technische Testgliederung.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Brigade",
+      "doctrineRole": "Maneuver",
+      "tacticalTemplateId": "DA_Org_PzGrenBrig",
+      "children": [
+        {
+          "structureId": "structure:exercise:mechanized-battalion",
+          "count": 2,
+          "role": "Maneuver"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    }
+  ],
+  "formations": [
+    {
+      "id": "formation:exercise:blue:11-brigade",
+      "displayName": "11. Uebungsbrigade",
+      "shortName": "11 UebBrig",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:exercise:mechanized-brigade",
+      "echelon": "Brigade",
+      "parentFormationId": "",
+      "childFormationIds": [
+        "formation:exercise:blue:111-battalion",
+        "formation:exercise:blue:112-battalion"
+      ],
+      "homeNodeId": "MitteKnoten",
+      "status": "Active",
+      "activatedDate": "",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    },
+    {
+      "id": "formation:exercise:blue:111-battalion",
+      "displayName": "111. Uebungsbataillon",
+      "shortName": "111 UebBtl",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:exercise:mechanized-battalion",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "Weststadt",
+      "status": "Active",
+      "activatedDate": "",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    },
+    {
+      "id": "formation:exercise:blue:112-battalion",
+      "displayName": "112. Uebungsbataillon",
+      "shortName": "112 UebBtl",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:exercise:mechanized-battalion",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "Nordstadt",
+      "status": "Active",
+      "activatedDate": "",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-fictional-fixture"
+    }
+  ]
+}

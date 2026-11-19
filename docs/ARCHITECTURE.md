@@ -1,5 +1,325 @@
 # ARCHITECTURE.md – Architekturübersicht
 
+## Strategische Weltkarte (Branch `weltkarte`, WK-M1 bis WK-M9)
+
+`MilSimWorldMap` ist ein eigenes Runtime-Modul für Geodaten, Projektion und Slate-Darstellung. Es hängt nur von
+Core, CoreUObject, InputCore, Json, Slate und SlateCore ab und kennt weder `MilSimGame` noch Kampfsubsysteme.
+`MilSimGame` hängt in dieser Richtung von `MilSimWorldMap` ab und bettet `SMilWorldMap` über `SMilWorldMenu` in
+das bestehende Startmenü ein.
+
+`FMilGeoCoordinate` speichert geografische Gradwerte. `FMilWorldMapRegion` beschreibt administrative Flächen,
+nicht Spielkacheln. `FMilWorldMapDocument` prüft IDs und Koordinaten und führt Punkt-in-Region-Abfragen aus.
+`MilSim::WorldMap::FViewTransform` hält Projektion, Kartenmittelpunkt und Zoom unabhängig vom gespeicherten
+Geozustand. `SMilWorldMapView` zeichnet Grenzen ereignisgesteuert in Slate und verarbeitet Auswahl, Pan und Zoom.
+
+Seit WK-M4 kommt die fiktive Testregion aus `Content/MilSim/WorldMap/WK_TestRegion.json`; der C++-Datensatz ist
+nur Rückfall. `FMilWorldMapState`, `StateId`, `ParentRegionId` und `AdministrativeLevel` bilden eine geprüfte,
+beliebig tiefe Verwaltungshierarchie. `FMilInfrastructureNode` und `FMilTransportLink` bilden seit WK-M5 den
+strategischen Verkehrsgraphen. `FindRoute` sucht deterministisch je Verkehrsmittel über die Verbindungslängen,
+ignoriert gesperrte Links und liefert stabile Knoten-IDs für Darstellung und spätere Bewegung.
+
+WK-M6: `FMilFrontLine` ist eine freie geografische Polylinie mit zwei beteiligten Staaten, umkämpfter Breite und
+Revision. `EvaluateControl` bestimmt aus dem nächsten Liniensegment Seite A, Seite B oder umkämpft. Fronten sind
+keine Verwaltungsflächen und verändern `FMilWorldMapRegion` nicht.
+
+WK-M7: `FMilWorldMapSession` hält ausschließlich den veränderlichen strategischen Zustand: Weltzeit, Fronten,
+Verbände, Marschaufträge und Ereignisse. `FMilStrategicFormation` bewegt sich deterministisch entlang der Knoten-IDs
+des Verkehrsgraphs. Frontkontakt erzeugt den Zustand `Blocked` und ein Ereignis; das Modul kennt weiterhin kein
+Combat-System. `SMilWorldMapView` erhält eine Momentaufnahme der Session und zeichnet die Verbände ohne Actors.
+
+WK-M8: `FJsonObjectConverter` serialisiert die Session in ein versioniertes JSON. Statische Kartenobjekte bleiben
+im Karten-JSON und werden beim Laden zur Referenzprüfung verwendet. Erst ein vollständig deserialisierter und
+validierter Kandidat ersetzt die laufende Session; unbekannte Formatversionen werden abgelehnt. `FDateTime`
+verhindert Genauigkeitsverlust bei Zeitwerten. Schnellspielstände liegen bewusst unter `Saved/WorldMap`.
+
+WK-M9: Der regionale Vertical Slice startet mit 50 Verbänden und mehreren parallelen Marschaufträgen. Er nutzt
+keinen zusätzlichen Sonderpfad: Darstellung, Zeitschritt, Frontkontakt und Persistenz laufen über dieselben
+Session-APIs wie die Einzeltests. Der Skalierungstest hält 500 Verbände im reinen Runtime-Datenmodell und misst
+100 strategische Ticks gegen ein Budget von durchschnittlich 2 ms; Abschlussmessung WK-M9: `0,019 ms/Tick`.
+
+WK2-M1: `FMilWorldMapDocument` ist Paketformat 2 und trägt Paket-ID, Revision, Referenzdatum und ein prüfbares
+Quellenmanifest. `FMilGeoPolygon` bildet mehrere Außenringe und Innenringe ab; `Boundary` bleibt ausschließlich
+als Migrationsfeld für alte WK-Pakete erhalten. Interne IDs können über explizite Aliase migriert werden.
+`FMilWorldMapSession` Format 2 ist an Paket-ID und Revision gebunden, damit dynamischer Zustand nicht gegen eine
+unpassende statische Karte geladen wird. Alte Paket-/Sessionversion 1 wird deterministisch hochgestuft.
+
+WK2-M2: `Scripts/Python/import_worldmap_natural_earth.py` filtert fest gepinnte Natural-Earth-GeoJSON-Dateien
+und erzeugt `Content/MilSim/WorldMap/WK2_CentralEurope.json` plus maschinenlesbaren Importbericht. Rohdaten
+bleiben unter `Saved/` unversioniert. `FMilWorldMapSeaArea` verwendet dieselbe Multi-Polygon-Geometrie wie
+Regionen. Die Slate-Karte lädt das Pilotpaket standardmäßig und zeichnet/selektiert Länder, Verwaltungsebene 1,
+Inseln, Innenringe und Seegebiete; technische Vereinfachungssegmente sind keine Simulationsgebiete.
+
+WK2-M3: `FMilRecognizedBoundary`, `FMilTerritorialClaim`, `FMilControlArea` und `FMilFrontLine` sind getrennte
+Layer. Nur anerkannte Grenzlinien gehören zum statischen Paket; Anspruch und Kontrolle werden in die Session
+kopiert und mit `FMilBoundaryRevision` historisiert. `MoveControlPoint` verändert ausschließlich die Sessionfläche,
+niemals `FMilWorldMapRegion`. Das reale Pilotpaket enthält Natural-Earth-Referenzgrenzen, aber keine erfundenen
+realen Ansprüche oder Fronten. Solche Überlagerungen liegen nur im klar fiktiven Testdatensatz.
+
+WK2-M4: `FMilInfrastructureNode` trennt den geografischen Standort und seine Funktion vom späteren Verkehrsgraph.
+Neben stabiler ID, Typ und Verwaltungsregion trägt jeder Knoten Quellen-ID, Quellobjekt-ID, Datenstand, Bedeutung
+und Qualitätsstufe. Der Import ordnet Punktobjekte geometrisch der feinsten enthaltenen Verwaltungsregion zu;
+der Validator lehnt fehlende oder nicht auflösbare Herkunft und Regionsbezüge ab. Natural-Earth-Orte, -Flughäfen
+und -Häfen ergeben 249 reale Pilotknoten; Depots und Engstellentypen bleiben im Vertrag und im fiktiven Testpaket
+prüfbar, ohne sie aus der Kartengrundlage zu erfinden.
+
+WK2-M5: `FMilTransportLink` beschreibt eine gerichtete oder bidirektionale statische Kante mit Modus, Länge,
+Geschwindigkeit, Kapazität/-klasse, Spurweite, Engstellen- und Quellenreferenz. `FMilInfrastructureStatus` liegt
+dagegen ausschließlich in `FMilWorldMapSession`: Zustand, kontrollierende Seite, Restkapazität,
+Wiederherstellungszeit, Änderungszeit und Ursache. Paketdaten werden bei Sperren oder Schäden nicht überschrieben.
+`FMilRouteRequest`/`FMilRouteResult` kapseln multimodale, kapazitäts- und spurweitenabhängige Routen. Dijkstra
+gewichtet Reisezeit und Zustandsaufschlag und löst Gleichstände über stabile IDs auf. Sessionformat 3 persistiert
+nur dynamische Zustände. Der Pilotimport reduziert Natural-Earth-Straßen/-Bahnlinien auf strategische Korridore;
+Wasserwege sind klar als technische Verbindungen benachbarter importierter Häfen dokumentiert.
+
+WK2-M6: `FMilWorldMapSpatialIndex` ist ein ausschließlich zur Laufzeit aufgebautes Hilfsmittel. Er indiziert
+statische und dynamische Kartenobjekte in technischen Zellen, wird weder gespeichert noch als Eigentums-,
+Bewegungs- oder Regionsmodell verwendet. Abfragen liefern stabile, sortierte Objekt-IDs unabhängig von der
+gewählten Zellgröße. `MilWorldMapTools` bündelt die drei zoomabhängigen Darstellungsstufen, Labelprioritäten,
+reproduzierbare Sichtbarkeitskennzahlen, Suche nach stabiler ID/Quell-ID/Name, Paketvergleich und Prüfung des
+JSON-Importberichts. `SMilWorldMapView` nutzt den Index nur für Culling und Auswahl; die Fachdaten bleiben
+unverändert im Paket beziehungsweise in der Session.
+
+WK2-M7: `FMilWorldMapSession::InitializeRegionalSlice` baut den bedienbaren regionalen Zustand ausschließlich
+aus stabilen IDs und vorhandenen Kanten des geladenen Pilotpakets auf. Verbände werden deterministisch auf
+verbundene Knoten verteilt; `IssuePilotOrders` wählt reproduzierbare, tatsächlich befahrbare Korridore. Der
+fiktive Übungsanspruch, die Übungskontrolle und die freie Übungsfront liegen nur in der Session und sind als
+fiktional markiert. `MoveFrontPoint` revisioniert Sessiongeometrie; das statische Paket bleibt unverändert.
+Persistiert werden Paketbindung und dynamischer Zustand, nicht Regionen, anerkannte Grenzen oder Verkehrsgraph.
+
+WK3-M1: `FMilStrategicForcePackage` ist der zweite statische, textbasierte Vertrag neben dem Kartenpaket. Er
+enthält Quellen, Qualitätsstatus, Akteure, wiederverwendbare `FMilForceStructureDefinition`-Sollstrukturen,
+`FMilStrategicFormationDefinition`-Hierarchien und ID-Aliase. Seine Validierung löst Karten-, Quellen-, Struktur-,
+Akteurs-, Standort- und Eltern-/Kindreferenzen auf und meldet alle gefundenen Inkonsistenzen in einem Lauf.
+`FMilWorldMapSession` Format 4 speichert nur die Paketbindung und den dynamischen Zustand; jede
+`FMilStrategicFormation` referenziert eine Strukturdefinition. Beim Laden alter WK2-Sessions wird zunächst
+transaktional migriert und danach gegen Karte und optional das konkrete Streitkräftepaket validiert. Das Modul
+bleibt unabhängig von `MilSimGame`; taktische Vorlagen sind lediglich stabile Namen im Datensatz.
+
+WK3-M2: `FMilStrategicActorDefinition` beschreibt staatliche, koalitionäre oder fiktive Übungsakteure mit
+Hauptstadtknoten, Führungsrollen, Zielprofilreferenzen und erlaubten Steuerungsarten. Der veränderliche
+`FMilStrategicActorState` liegt dagegen in Sessionformat 5. `SetActorControlMode` prüft die Berechtigung gegen die
+statische Definition; `GetControlledInfrastructureIds` leitet Kontrolle aus den dynamischen
+`FMilInfrastructureStatus`-Datensätzen ab. Dadurch bleibt tatsächliche Kontrolle technisch und fachlich von
+anerkanntem Staatsgebiet und administrativer Geometrie getrennt.
+
+WK3-M3: `Scripts/Python/export_worldmap_force_structures.py` liest die vorhandene textbasierte
+`organizations.json` ohne Unreal-Editor und ersetzt ausschließlich den Strukturabschnitt des WK3-Pakets. Das
+Quellenmanifest bindet den Eingabe-SHA-256; `--check` baut dasselbe JSON im Speicher erneut auf und vergleicht es
+bytegenau. `FMilForceStructureDefinition` bildet Ebenen von Trupp bis Division, Gattung, Doktrinrolle,
+Kind-Slots und die taktische Template-ID ab. Die Weltkarte lädt keine taktischen Assets. Der Paketvalidator prüft
+eindeutige Referenzen, absteigende Ebenen und einen azyklischen Strukturgraphen.
+
+WK3-M4: `FMilStrategicFormationDefinition` beschreibt die dauerhafte Identität mit Akteur, Struktur, Ebene,
+Heimatknoten, Status, aktuellem Revisionsstand und quellengebundener Historie. Eltern und geordnete Kinder liegen
+im selben Paket und werden reziprok, akteursgleich, ebenengerecht und azyklisch validiert.
+`BuildFormationHierarchy` liefert die stabile Baumreihenfolge; `InitializeFormationsFromPackage` materialisiert
+dieselben IDs als dynamische Sessionformationen. Sessionformat 6 speichert zusätzlich `FormationDefinitionId` und
+`ActorId`, ohne den statischen Baum zu duplizieren. Alte Sessions bleiben über den Legacy-Migrationspfad ohne
+erfundene Zuordnung ladbar.
+
+WK3-M5: `FMilStrategicFormationCondition` ist der dynamische, revisionierte Grobzustand einer Formation. Personal
+und Ausrüstung unterscheiden unbekannte Werte explizit von Null; bekannte Mengen folgen Soll ≥ vorhanden ≥
+einsatzfähig und werden zusammen mit Bereitschaftsfaktoren, Reserve-/Mobilisierungsstatus, Qualitätsklasse und
+Änderungsgrund validiert. `OperationalParentFormationId` überschreibt bei Bedarf nur die operative Sicht auf den
+Elternverband. `FMilStrategicSubordinationChange` historisiert diese Änderung, während die statische
+Organisationshierarchie unverändert bleibt. Sessionformat 7 migriert ältere Zustände ohne erfundene Werte.
+
+WK3-M6: Die Oberfläche hält Auswahl ausschließlich als `FormationId`; Suche, Hierarchie und Kartenfokus lösen
+dieselbe statische Definition beziehungsweise dynamische Sessionformation auf. `IssueControlledMove` ist die
+Berechtigungsgrenze vor `IssueMove`: Steuerungsmodus, Akteurszustand und Verfügbarkeit werden geprüft, ohne UI-
+Objektzeiger in die Simulation zu tragen. `IssueTechnicalActorOrders` ist ein deterministischer, seedbarer
+Controller für routierbare Zielverlegungen. Er kennt weder Diplomatie noch Gefechtsauslösung und bleibt damit ein
+technischer Akteurscontroller statt einer Politik- oder Kriegs-KI.
+
+WK3-M7: `worldmap_exercise_hierarchy.json` bleibt die kleine, prüfbare Basis und deklariert zusätzlich den
+regionalen Ausbau. Das Exportwerkzeug materialisiert daraus 50 fiktive Formationsdefinitionen und aktualisiert
+Eltern-/Kindreferenzen deterministisch. `BuildFormationHierarchy` baut pro Aufruf einen ID-Index und traversiert
+anschließend die geordneten Kind-IDs in O(n), wodurch auch 2.000 Formationen innerhalb des UI-Budgets bleiben.
+Die Session persistiert weiterhin nur veränderlichen Zustand und Paketbindung; statische Akteure, Sollstrukturen
+und Formationsdefinitionen bleiben im versionierten Streitkräftepaket.
+
+WK4-M1: `FMilStrategicPoliticsPackage` ist der dritte statische Weltkartenvertrag neben Karten- und
+Streitkräftepaket. Er referenziert Akteure ausschließlich über deren WK3-ID und enthält Beziehungsausgangslagen,
+Vertragsvorlagen und politische Zielprofile. Sessionformat 8 hält dagegen die veränderlichen Beziehungen,
+Verträge, Ziele und Ereignisse. Der strenge Ladepfad bindet alle drei Pakete; die Format-7-Migration erzeugt
+ausdrücklich unbekannte, fiktive Ausgangsbeziehungen statt vermeintlich realer politischer Tatsachen.
+
+WK4-M2: Die Slate-Weltkarte besitzt einen expliziten Drei-Spalten-Vertrag: `Politics` und `Military` im linken
+Arbeitsdock, die Karte flexibel in der Mitte und ausschließlich Darstellungs-Overlays rechts. Overlay-Schalter
+ändern nur booleschen View-Zustand im `SMilWorldMapView`; sie erhalten keinen veränderlichen Sessionzugriff.
+`ResolveActorForSelection` vereinheitlicht Formations-, Regions- und Infrastrukturwahl für beide linken Bereiche.
+
+WK4-M3: `FMilWorldMapSession::UpdateDiplomaticRelation` ist die einzige Mutationsgrenze für bilaterale
+Beziehungen. Sie prüft Akteursbeteiligung, tatsächlichen `Human`-/`AI`-Modus, Wertebereiche, Ursache und den für
+M3 begrenzten Zustandsautomaten. Der aktuelle Matrixeintrag und die append-only
+`FMilDiplomaticRelationChange`-Historie werden atomar revisioniert. Die strenge Validierung rekonstruiert den
+Eintrag aus Paket-Seed und Historie. `SMilWorldMapView` erhält nur Kopien von Akteursabbildung und
+Beziehungsmatrix; Beziehung und Spannung sind reine abgeleitete Konturoverlays auf vorhandenen Regionen.
+
+WK4-M4: `FMilDiplomaticAgreementState` hält nur dynamische Vertragsinstanzen und referenziert weiterhin die
+statische Paketvorlage. `FMilStrategicAccessClause` beschreibt gewährenden/berechtigten Akteur und räumlich-
+technischen Umfang. `CanActorAccessInfrastructure` löst den Controller aus dem Session-Infrastrukturzustand auf
+und prüft anschließend aktive Klauseln; anerkannte Staats- oder Regionszugehörigkeit gewährt allein keinen
+Zugriff. Vertragsänderungen werden separat in `FMilDiplomaticAgreementChange` revisioniert.
+
+WK4-M5: `FMilDiplomaticProposal` trennt Verhandlung und wirksamen Vertrag. `CreateDiplomaticProposal` erzeugt
+nur ein fristgebundenes Angebot; `RespondDiplomaticProposal` materialisiert bei Annahme über dieselbe M4-
+Vertragsgrenze eine Instanz. `FMilPoliticalGoalState` hält revisionierte Akteursabsichten. Alle Mutationen und
+Zeitabläufe hängen unveränderliche `FMilPoliticalEvent`-Einträge an; die UI liest Ziele, Angebote und Ereignisse,
+besitzt aber keinen direkten Array-Schreibzugriff.
+
+WK4-M6: Formale Eskalation ist nicht numerisch abgeleitet. `DeclareWar` prüft Steuerungsrecht, aktuellen
+Beziehungszustand und aktive Schutzverträge. Waffenstillstand und Frieden werden nur als Wirkung angenommener
+passender Angebote angewandt. `ApplyFormalTransition` revisioniert Matrix und Historie atomar und verknüpft den
+Änderungseintrag mit einem `FMilPoliticalEvent`; der Validator prüft diese Kette. Kein politischer Befehl ruft
+Weltkartenbewegung, Frontänderung oder ein taktisches Gefechtssystem auf.
+
+WK4-M7: Planung (`PlanPoliticalAIDecision`) ist von Ausführung (`RunPoliticalAI`) getrennt. Die Planung liest
+nur Session und statische Pakete, sortiert Kandidaten stabil und speichert benannte `FMilPoliticalAIFactor`-
+Beiträge. Die Ausführung ruft dieselben Angebots-, Antworts- und Beziehungsbefehle wie Humanaktionen auf.
+`NextPoliticalPlanningAt` staffelt Akteure deterministisch; es gibt weder Actor-Ticks noch einen versteckten
+Kriegspfad. Persistierte Entscheidungen bilden die technische Erklärungs- und Reproduzierbarkeitsgrenze.
+
+WK4-M8: `FMilWorldMapSession::InitializeRegionalPoliticalSlice` ist die gemeinsame Kompositionsgrenze für
+Anwendung und End-to-End-Test. Der Initialisierer baut keinen zweiten Politikpfad, sondern ruft nacheinander die
+geprüften M3- bis M7-Befehle auf. Damit bleiben Autorisierung, Revisionen und Ereignisse auch im Beispielszenario
+identisch zur Laufzeitlogik. Der Session-Roundtrip enthält ausschließlich dynamische Instanzen; die statischen
+Beziehungs-Seeds, Vertragsvorlagen und Zielprofile bleiben in ihren Paketen. Die Abnahme misst Paketladen,
+Matrix, Overlayableitung, Zugriff, KI-Zyklus und einen Lastfall mit 1.000 zusätzlichen Verträgen.
+
+WK5-M1: `FMilStrategicLogisticsPackage` ist der vierte statische Weltkartenvertrag. Er bindet Karte und
+Streitkräftepaket und enthält Ressourcen, fiktive Logistikprofile sowie Lager-/Formationsseeds. Strategische
+Mengen sind `int64` in der kleinsten definierten Einheit; eine optionale taktische Tag-ID bleibt eine reine
+Referenz. Sessionformat 9 speichert nur Paket-ID und Revision. Die Format-8-Migration bindet bei vorhandenem
+Paket, materialisiert aber noch keinen dynamischen Bestand. Der strenge Vier-Paket-Ladepfad bleibt
+transaktional und hält `MilSimWorldMap` unabhängig von taktischen Assets und `MilSimGame`.
+
+WK5-M2: `FMilStrategicResourceInventoryState` trennt Gesamt- und reservierte Menge. Lager binden Inventar an
+Knoten und Eigentümer, Formationsinventare an die stabile Formation. Reservierung, Freigabe, Transfer und
+Korrektur sind autorisierte Sessionbefehle. `FMilStrategicResourceTransaction` hält Vorher/Nachher,
+Containerrevision, Akteur, Zeit und Grund; Transferpaare teilen eine stabile Gegenkonto-ID. Der Validator spielt
+die Historie ab dem Paket-Seed vollständig nach und vergleicht sie mit dem aktuellen Zustand.
+
+WK5-M3: `FMilStrategicSupplyDemandState` und die abgeleiteten Felder am Formationsversorgungszustand bilden
+Mangel, Sollauffüllung, logistische Bereitschaft und Stundenreichweite ab. `AdvanceHours` besitzt einen
+logistikfähigen, in höchstens einstündige Schritte zerlegten Pfad, der Verbrauch ausschließlich über
+`FMilStrategicResourceTransaction` bucht. Der kontrollierte Marsch berechnet den Treibstoff aus Routenlänge,
+Fahrzeit und Profil, reserviert ihn atomar vor `IssueMove`, verbraucht aus dieser Reservierung und gibt den Rest
+bei Ende oder Blockade frei. Die Simulation bleibt im Sessionmodell; Slate zeigt nur den abgeleiteten Zustand.
+
+WK5-M4: `FMilStrategicCapacityProfile` übersetzt Kartenkapazität je Modus in Masse/Volumen;
+`FMilStrategicTransportPoolState` bildet die akteursgebundene zweite Kapazitätsgrenze. Eine
+`FMilStrategicCapacityReservation` bindet genau eine Kante und einen Pool in einem einstündigen Fenster.
+`PlanLogisticsRoute` verwendet den bestehenden Verkehrsgraphen, filtert ihn aber vorher gegen aktuellen
+Infrastrukturzustand und `CanActorAccessInfrastructure`; Legs persistieren Modus, Pool und Zeit. Batchvergabe
+sortiert Priorität absteigend, danach Anforderungszeit und stabile ID. Sessionformat 10 materialisiert Pools aus
+Paket-Seeds, ohne Aufträge oder Reservierungen rückwirkend zu erfinden.
+
+WK5-M5: `FMilStrategicSupplyOrder` ist der autorisierte Lieferwunsch; `FMilStrategicShipmentState` hält Route,
+Fortschritt und ein eigenes Ladungsinventar. Abfahrt und Lieferung sind Gegenbuchungen zwischen Quelle,
+Transport und Ziel. Verluste verwenden einen eigenen Transaktionstyp und bleiben damit von Verbrauch und
+Korrektur unterscheidbar. `FMilStrategicLogisticsDisruption` verändert Kapazität oder Ladung zeitbezogen;
+Umleitung ersetzt Kapazitätsreservierungen atomar, während eine erfolglose Suche Ladung und Fortschritt in
+`Suspended` erhält. Sessionformat 11 migriert Format 10 ohne Transportinstanzen zu erfinden.
+
+WK5-M6: `FMilStrategicLogisticsSiteDefinition` und `FMilStrategicProductionRecipe` bleiben statische Bestandteile
+des Logistikpakets. `FMilStrategicProductionOrder` persistiert ausschließlich Chargenzahl, Reservierung und
+Fortschritt. Eingänge werden pro Zyklus reserviert und als Verbrauch gebucht; Ausgänge verwenden den eigenen
+Transaktionstyp `Production`, sodass der Bilanzvalidator keine Gratisressource mit einer Korrektur verwechselt.
+`FMilStrategicRestorationTask` bindet Standort, Lager und Infrastrukturstatus. Jede Arbeitsstunde reserviert und
+verbraucht die statisch definierten Reparaturmaterialien, bevor `SetInfrastructureCondition` die Kapazität
+erhöht. Sessionformat 12 erhält M5-Zustände und erzeugt keine Aufträge rückwirkend.
+
+WK5-M7: `PlanLogisticsAIDecision` ist eine reine, deterministische Planung über Session und vier statische
+Pakete. Liefer-, Produktions- und Reparaturkandidaten tragen benannte Wertungsfaktoren und werden nach
+Ausführbarkeit, Wert und stabiler Kennung sortiert. `RunLogisticsAI` persistiert jede Entscheidung und ruft für
+die Ausführung ausschließlich `CreateSupplyOrder`, `CreateProductionOrder` oder `CreateRestorationTask` auf.
+Der sechs-stündige Planzeitpunkt liegt je Akteur im Sessionzustand; Format 13 erfindet bei der Migration keine
+Entscheidung. Slate kopiert nur View-Daten: Politik, Militär und Logistik stehen links, sämtliche Kartenoverlays
+rechts. Overlay-Schalter und Auswahltexte besitzen keine eigene Simulationsautorität.
+
+WK5-M8: `InitializeRegionalLogisticsSlice` ist die gemeinsame Kompositionsgrenze für Politik und Logistik im
+regionalen Abschluss-Slice. Er ruft ausschließlich öffentliche Befehle für Transitvertrag, Versorgung,
+Produktion, Reparatur und Störung auf. Format 14 ergänzt fehlende Controller realer Verkehrsverbindungen aus
+dem Staat des Startknotens. Ressourcenbuchungen bleiben im Arbeitsspeicher typisierte Strukturen, werden im
+Session-JSON aber als kompakte positionale Zeilen exportiert und vor Migration/Validierung verlustfrei wieder
+importiert; alte objektbasierte Historien bleiben ladbar. `AdvanceShipments` sortiert stabile Arrayindizes und
+baut die Auftragszuordnung einmal je Schritt auf, statt für jeden Transport linear zu suchen.
+
+WK6-M1: `FMilStrategicUnitValuesPackage` bildet als fünftes statisches Paket die versionsgebundene Grenze für
+militärische Einheitenwerte. Es referenziert Karte, Streitkräfte und Logistik, während
+`FMilStrategicFactMetadata` Quelle, Stichtag, Qualitätsstatus und eine optionale bekannte Bandbreite beschreibt.
+`FMilWorldMapSession` Format 15 hält ausschließlich Paket-ID und Revision; Format 14 bleibt ohne Erfindung neuer
+Werte migrierbar. Laden mit dem fünften Paket prüft dessen Bindung zusätzlich zu allen WK1–WK5-Invarianten.
+
+WK6-M2: `FMilStrategicPersonnelCategoryState` hält den revisionierten Istzustand einer datengetriebenen
+Personalkategorie; `FMilStrategicPersonnelChange` protokolliert vorherigen und neuen Zustand samt Autorität,
+Zeitpunkt und Grund. `InitializePersonnelFromPackage` materialisiert ausschließlich ausdrückliche Seeds und lässt
+alle anderen Verbände unbekannt. `UpdatePersonnelCategory` prüft Eigentümer, Steuerungsart, erwartete Revision
+und Zählerinvarianten. `BuildPersonnelAggregate` unterscheidet Auswahl und Blattnachkommen, berücksichtigt die
+effektive Unterstellung und verhindert so die Doppelzählung von Eltern- und Kindverbänden. Format 15 bleibt
+bestehen; die Paketrevision M1 wird explizit auf M2 angehoben.
+
+WK6-M3: `FMilStrategicEquipmentSystemDefinition` trennt datengetriebene Variante und Kategorie von
+`FMilStrategicEquipmentSystemState` in der Session. Der Istbestand ist disjunkt in einsatzbereit, beschädigt, in
+Instandsetzung und auf Teile wartend aufgeteilt; deren Summe muss `Present` entsprechen. Soll und angeforderter
+Ersatz bleiben getrennt. `FMilStrategicEquipmentChange` bildet eine autorisierte, optimistisch revisionierte
+append-only Kette. `InitializeEquipmentFromPackage` materialisiert nur ausdrückliche Seeds; die frühere
+`FMilStrategicEquipmentState`-Kategorieansicht wird daraus abgeleitet und ist kein zweiter Bestand. M1- und
+M2-Paketrevision sind explizit mit M3 kompatibel.
+
+WK6-M4: `FMilStrategicCapabilityContribution` liegt ausschließlich in den statischen Personal- und
+Systemdefinitionen. `FMilWorldMapSession::DeriveCapabilities` liest den revisionierten Istzustand und erzeugt
+einen transienten `FMilStrategicCapabilityResult`: elf fest geordnete, auf 0–100 begrenzte Dimensionen plus
+stabil sortierte Erklärfaktoren. Personal zählt als einsetzbare Kräfte je dokumentierter Bezugsgröße,
+Ausrüstung ausschließlich als operative Systeme. Unbekannte Eingaben setzen `bComplete=false` und erzeugen
+keinen Nullbeitrag. Rohwert und Begrenzungsstatus bleiben sichtbar. Das Ergebnis ist weder `SaveGame`-Zustand
+noch Bestandteil der Session-Serialisierung; M1 bis M3 bleiben als kompatible Paketrevisionen ladbar.
+
+WK6-M5: `FMilStrategicReadinessBaseState` hält nur Ausbildung, Erfahrung, Moral und Zusammenhalt mit eigener
+Revision; `FMilStrategicReadinessChange` macht Änderungen rekonstruierbar. Personal-, Ausrüstungs-, Logistik-
+und Führungsfaktor werden aus dem aktuellen Zustand abgeleitet. `ReadinessFactorDefinitions` legt Gewicht,
+Referenz und betroffene Dimensionen datengetrieben fest. `DeriveReadiness` liefert Teilwert, Vollständigkeit,
+acht Erklärfaktoren und dimensionsbezogene Modifikatoren transient; keine abgeleitete Bereitschaft wird als
+zweite Wahrheit gespeichert.
+
+WK6-M6: `MilStrategicUnitValueOperations.cpp` kapselt Personalersatz, Systemersatz und Reparatur als atomare
+Kopie-Commit-Vorgänge. Erst nach erfolgreichem Ressourcenverbrauch und erfolgreicher revisionierter
+Zustandsänderung ersetzt die Arbeitskopie die Session. `FMilStrategicUnitValueOperation` speichert eine stabile
+externe ID und lehnt Wiederholungen ab. Ersatz- und Reparaturressourcen sowie Reparaturmenge sind Teil der
+statischen Definition; der Kern enthält keine Systemsonderwerte.
+
+WK6-M7: `FMilWorldMapWorkspaceLayout` erzeugt Detail-, Vergleichs- und fünf normierte Overlay-View-Models rein
+aus Session, Logistik- und Einheitenwertepaket. Das linke Militärdock enthält Einheitenwerte; die rechte
+Overlayleiste bleibt die einzige Schaltflächebene für Kartenfärbungen. `SMilWorldMapView` erhält nur eine
+Overlay-ID und abgeleitete Werte je Formation. View-Ableitungen sind `const` und verändern die Session nicht.
+
+WK6-M8: Das Einheitenwertepaket enthält für jede der 50 Formationen des regionalen Slices ausdrückliche
+Personal-, System- und Bereitschafts-Seeds. `extend_worldmap_unit_values_m8.py` erzeugt fehlende Seeds
+deterministisch aus dem WK3-Paket und bewahrt die handgepflegten Piloteinträge. Die Blattaggregation baut pro
+Aufruf einen Definitions-Elternindex und Kindlisten auf; dadurch bleibt die Traversierung linear und vermeidet
+die frühere quadratische Suche. Statische Paketdaten bleiben außerhalb der Session, die nur den dynamischen
+Istzustand und seine Historien persistiert.
+
+WK7-M1: `FMilStrategicOperationsPackage` ist das sechste statische Paket und bindet Karte, Streitkräfte,
+Politik, Logistik und Einheitenwerte über ID und kompatible Revision. Es hält ausschließlich Regeln und
+Kataloge: neun Auftragstypen, Gefechtskartenreferenzen, drei Auflösungsverträge sowie Front- und
+Kontaktschwellen. `FMilWorldMapSession` Format 16 speichert nur seine Paketbindung und dynamische Datensätze für
+Frontabschnitte, Zuweisungen, Aufträge, Gefechte, Battle-Packages und Berichte. Die Format-15-Migration erhält
+die vorhandenen freien Front- und Kontrollgeometrien, erzeugt aber keinen dieser neuen operativen Zustände.
+Damit bleibt das Operationspaket ohne `UWorld` und ohne Laden einer `.umap` streng per JSON testbar.
+
+WK7-M2: `MilStrategicFronts.cpp` bildet `FMilStrategicFrontSection` ausschließlich als Entfernungsintervall
+entlang einer freien `FMilFrontLine`. Region, Infrastrukturknoten und Verkehrswege sind räumlich abgeleitete
+Referenzen; kein Polygon, Hexfeld oder persistentes Abtastraster wird erzeugt. Bei Neuberechnung ordnet maximale
+Intervallüberlappung alte und neue Abschnitte deterministisch zu. Dadurch bleiben IDs bei kleinen
+Frontverschiebungen stabil, während `FMilStrategicFrontSectionRevision` Split, Merge, Änderung und Entfernung
+append-only festhält. Neue Abschnitte und Revisionen werden erst nach erfolgreicher Verarbeitung aller Fronten
+gemeinsam übernommen.
+
+Politische Grenzen, administrative Grenzen und die ab WK-M6 geplante tatsächliche Kontrolle bleiben getrennte
+Datenebenen. Binäränderungen werden in `docs/BINARY_CHANGES.md` protokolliert.
+
 Stand: **Phase 3 abgeschlossen** (Tags `phase-1`, `phase-2`, `phase-3`). Wird mit jedem Meilenstein fortgeschrieben.
 Übergabe/Projektstand: `docs/STATUS.md`. Grobplanung der Phasen 3–7: `docs/ROADMAP.md`.
 Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs/EDITOR_SETUP.md`.
@@ -9,6 +329,7 @@ Multiplayer-Vorbereitung: siehe `docs/MULTIPLAYER.md`. Editor-Einrichtung: `docs
 | Modul | Typ | Abhängigkeiten | Inhalt |
 |---|---|---|---|
 | `MilSimCore` | Runtime | Core, CoreUObject, Engine, GameplayTags | Reine Simulationsdaten und -logik: IDs, Definitionen, Hierarchiemodell, Befehlstypen, Validierung. `Engine` nur für `UPrimaryDataAsset` (GameplayTags hängt ohnehin öffentlich davon ab). **Regel:** keine `UWorld`, keine Actors, keine Komponenten – ohne Welt testbar. |
+| `MilSimWorldMap` | Runtime | Core, CoreUObject, InputCore, Json, JsonUtilities, Slate, SlateCore | Strategische Geodaten, Verwaltungshierarchie, Infrastruktur- und Verkehrsgraph, Fronten, strategische Verbände/Weltzeit, JSON-Persistenz, Projektion und Kartenoberfläche; keine Gefechtsabhängigkeit. |
 | `MilSimGame` | Runtime (primäres Spielmodul) | Engine, InputCore, EnhancedInput, GameplayTags, DeveloperSettings, NavigationSystem, MilSimCore; privat Slate, SlateCore | Welt-Subsysteme, Darstellung (Actors), Kamera, Eingabe, Auswahl, Befehle, Bewegung, Debug-UI. |
 | `MilSimEditor` | Editor | UnrealEd, NavigationSystem | Editor-Hilfen für Python-Skripte (`UMilSimEditorLibrary`, z. B. NavMeshBoundsVolume mit Brush anlegen). |
 | `MilSimTests` | Editor | MilSimCore, MilSimGame, UnrealEd, NavigationSystem | Automation-Tests unter `MilSim.*`, inkl. PIE-Integrationstest. |
@@ -1413,6 +1734,92 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 
 **Noch offen:** Ein Sichttest ist der einzige Nachweis dafür, dass das Bild stimmt – die Lastfälle laufen mit
 `-NullRHI`, also ohne Grafikausgabe, und die Tests prüfen Zahlen und Zustände, keine Pixel.
+
+## WK7-M3 – Operative Befehlsgrenze (2026-11-16)
+
+- `FMilStrategicFrontAssignment` reserviert einen Anteil genau eines Verbands an einem freien
+  Frontlinienabschnitt. Die globale Summe aktiver Reservierungen je Verband ist auf 1,0 begrenzt.
+- Spieler und KI rufen dieselben autorisierten Funktionen mit Akteur, Steuerungsmodus und Soll-Revision auf.
+  Direkte UI-Mutation des Sessionzustands ist nicht vorgesehen.
+- `FMilStrategicOperationOrder` referenziert statische Auftragsdefinitionen aus dem Operationspaket. Achsen,
+  Ziele, Zeitplan, Schwerpunkt, Einsatzregeln, Rückzug und Abbruchbedingungen bleiben Sessionzustand.
+- `FMilStrategicFrontAssignmentRevision` und `FMilStrategicOperationOrderRevision` bilden append-only
+  Prüfketten. Der Validator gleicht die letzte vollständige Momentaufnahme mit dem aktuellen Datensatz ab.
+- `FMilStrategicFrontSideBinding` ordnet szenariospezifische Akteure einer vorhandenen freien Front zu. Diese
+  Zuordnung ist textbasiert und datengetrieben; Verwaltungsgrenzen und Frontgeometrie bleiben unverändert.
+
+## WK7-M4 – Kontakt- und Gefechtskandidaten (2026-11-17)
+
+- `RebuildEngagementCandidates` ist eine deterministische Ableitung aus Politik, Frontabschnitt,
+  Zuweisungen, Verbandspositionen und Operationsaufträgen. Nur eine formale Kriegsbeziehung ist zulässig.
+- Der Abschnittskorridor wird zur Laufzeit durch Abtastung der freien Frontlinie bestimmt. Er ist kein
+  persistentes Polygon-, Hex- oder Kartenkachelmodell.
+- Räumlicher Kontakt und das Erreichen eines verteidigten Korridors durch eine gültige Angriffsachse sind
+  getrennte, erklärbare Auslöser. Zusammenhängende Kontakte werden als Komponente gebündelt.
+- Stabile Kandidaten-IDs entstehen aus Abschnitt und sortierten Verbands-IDs. Evidenz, Quellrevisionen und
+  Modusentscheidung liegen in vollständigen append-only Momentaufnahmen; Soll-Revisionen schützen Übergänge.
+- Kandidaten dürfen nach Kontaktverlust wieder öffnen. `Resolving` und `Completed` sind dagegen vor erneuter
+  Erzeugung geschützt, damit genau ein Battle-Package beziehungsweise Ergebnisfluss folgt.
+
+## WK7-M5 – Battle-Package und taktischer Übergang (2026-11-17)
+
+- `FMilStrategicBattlePackageRecord` ist ein unveränderlicher Schnappschuss, kein zweiter fortschreibbarer
+  Bestand. Herkunfts-, Struktur-, Gefechts-, Abschnitts- und Paketrevisionen bleiben im Manifest erhalten.
+- Materialisierung arbeitet auf einer Sessionkopie. Erst nach erfolgreicher Karten-/Profilwahl, vollständiger
+  Zustandsableitung, Ressourcenreservierung und SHA-256-Bildung wird die Kopie übernommen.
+- Formationensnapshots enthalten Personal, Systeme, Versorgung, Bereitschaft und mehrdimensionale Fähigkeiten.
+  Das bekannte Feindbild wird je Seite getrennt vom vollständigen autoritativen Manifest gespeichert.
+- Ressourcenobergrenzen reservieren einen datengetriebenen Anteil des freien WK5-Bestands. Derselbe Verband
+  darf nicht gleichzeitig in zwei aktiven Battle-Packages gebunden sein; Wiederholung ist idempotent.
+- `FMilStrategicBattleTransitionRequest` ist der Adapter für taktischen Spieler, taktische KI und aggregierten
+  Resolver. Vor Ausgabe wird das Paket als JSON roundtrip-geprüft; nur taktische Modi verlangen einen
+  Levelwechsel auf die im Operationspaket referenzierte Karte.
+
+## WK7-M6 – KI- und aggregierte Auflösung (2026-11-19)
+
+- `FMilStrategicBattlePhaseDefinition` hält je Phase Dimensionsgewichte, Expositionen, Ressourcenanteil und
+  Zufallsband im Operationspaket. Die sechs Definitionen sind vollständig und eindeutig validiert.
+- `ResolveBattlePackage` liest ausschließlich den unveränderlichen M5-Snapshot. Jede Dimension wird innerhalb
+  ihrer Phase verglichen; ein globaler oder gespeicherter Gesamtstärkewert existiert nicht.
+- `FMilStrategicBattleReportRecord` ist der gemeinsame Vertrag für Aggregat, taktische KI und später den
+  taktischen Spieleradapter. Phasenfaktoren und Formationsfolgen sind vollständig erklärt und gehasht.
+- Laufende Restbestände pro Personalgruppe, System und Reservierung begrenzen jede einzelne Phase. Die Summe
+  kann deshalb niemals den Paketbestand beziehungsweise die reservierte Verbrauchsobergrenze überschreiten.
+- Zufall stammt ausschließlich aus `BattlePackage.RandomSeed`; Berichtszeit und ID sind ebenfalls aus dem
+  Paket abgeleitet. Wiederholung und paralleler identischer Lauf ergeben denselben SHA-256.
+
+## WK7-M7 – Gefechtsbericht und atomarer Rücklauf (2026-11-19)
+
+- `ApplyBattleReport` ist eine Kopie-Prüfen-Commit-Grenze. Vor der Arbeitskopie müssen Paket-/Berichtshash,
+  Operationspaket, freie Front, Frontabschnitt, Gefecht, Formationszustände, Detailrevisionen,
+  Inventarrevisionen, Reservierungen und betroffene Infrastruktur exakt zum M5-Snapshot passen.
+- Die Arbeitskopie verwendet die bestehenden revisionierten WK5-/WK6-Befehle für Personal, Systeme,
+  Bereitschaft und Ressourcen. Verbrauch wird aus der Gefechtsreservierung gebucht; deren ungenutzter Anteil
+  wird freigegeben. Erst eine vollständige Sessionvalidierung ersetzt den autoritativen Zustand.
+- `FMilStrategicBattleReportApplication` speichert externe Vorgangs-ID, Paket, Berichtshash, Quellrevision,
+  resultierende Frontrevision, Wirkungszähler und Zeitpunkt append-only. Dieselbe ID ist idempotent; Bericht
+  oder ID können nicht für einen zweiten Import wiederverwendet werden.
+- Der Battle-Package-Hash schließt den Laufzeitwert `bActive` ebenso aus wie der Berichtshash `bApplied` und
+  `AppliedAt`. Der fachliche Inhalt bleibt unveränderlich, während der Lebenszyklus separat fortgeschrieben wird.
+- Raumwirkung verschiebt Formationen und den nächstgelegenen Stützpunkt der freien militärischen
+  Kontrollfront entlang der lokalen Frontnormalen. Verwaltungsregionen, politische Grenzen und Ansprüche
+  werden weder geschnitten noch umgeschrieben; es entsteht kein Hex- oder Gebietskachelzustand.
+
+## WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice (2026-11-19)
+
+- `FMilWorldMapWorkspaceLayout` ordnet Politik, Militär, Operationsführung und Logistik links senkrecht an.
+  Auftrag, Gefecht und Aufklärung sind reine rechte View-Overlays und erzeugen keinen Simulationszustand.
+- `SMilWorldMapView` kopiert Frontabschnitte, Aufträge, Gefechte und aktive Battle-Packages aus der Session.
+  Das Aufklärungsoverlay zeichnet nur `SideAKnownEnemyFormationIds` beziehungsweise
+  `SideBKnownEnemyFormationIds` der gewählten Seite; der vollständige autoritative Snapshot bleibt verborgen.
+- Alle drei Bedienwege rufen `DecideEngagementResolution` und `MaterializeBattlePackage` auf. Aggregat und KI
+  nutzen `ResolveBattlePackage`; der Spielerweg serialisiert das Paket und nimmt denselben Berichtvertrag über
+  `ImportBattleReport` entgegen. Erst `ApplyBattleReport` verändert den Weltzustand.
+- `ImportBattleReport` validiert ID, Paket-/Berichtshash, Modus, Seed und den vollständigen Kandidatenzustand
+  auf einer Arbeitskopie. Dadurch ist der externe Adapter ebenso atomar wie der anschließende M7-Rücklauf.
+- Der M8-Abnahmetest deckt offene Spielerpakete, alle drei End-to-End-Wege, 25 abgeschlossene Berichte und die
+  Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
+  Polygonkacheln.
 
 ## Leitprinzipien
 

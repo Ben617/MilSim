@@ -1,0 +1,2069 @@
+{
+  "formatVersion": 1,
+  "packageId": "logistics-package:central-europe-pilot",
+  "packageRevision": "wk5-m1-42f22e1a624f",
+  "referenceDate": "2022-01-01",
+  "mapPackageId": "package:central-europe-pilot",
+  "compatibleMapRevisions": [
+    "wk2-m5-natural-earth-ca96624a-tol-0.015"
+  ],
+  "forcePackageId": "force-package:central-europe-pilot",
+  "compatibleForceRevisions": [
+    "wk3-m7-regional-5df2e2f44b4b"
+  ],
+  "sources": [
+    {
+      "id": "source:wk5-fictional-logistics",
+      "title": "WK5 fictional strategic logistics baseline",
+      "license": "Project-internal fictional game data",
+      "sourceUrl": "project://Scripts/Data/worldmap_logistics_defaults.json",
+      "dataDate": "2026-11-05",
+      "sha256": "42F22E1A624F36AD1310429A034B8D7635EB94CD1DA8D13F5F6A9887C2095114"
+    }
+  ],
+  "resourceDefinitions": [
+    {
+      "id": "resource:personnel",
+      "displayName": "Personalersatz",
+      "category": "Personnel",
+      "smallestUnitName": "Person",
+      "kilogramsPerUnit": 100.0,
+      "cubicMetersPerUnit": 0.25,
+      "tacticalSupplyTag": "",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:ammunition:general",
+      "displayName": "Allgemeine Munition",
+      "category": "Ammunition",
+      "smallestUnitName": "Schussaequivalent",
+      "kilogramsPerUnit": 0.03,
+      "cubicMetersPerUnit": 3e-05,
+      "tacticalSupplyTag": "MilSim.Supply.Ammo.Rifle",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:fuel",
+      "displayName": "Treibstoff",
+      "category": "Fuel",
+      "smallestUnitName": "Liter",
+      "kilogramsPerUnit": 0.84,
+      "cubicMetersPerUnit": 0.001,
+      "tacticalSupplyTag": "MilSim.Supply.Fuel",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:spare-parts",
+      "displayName": "Ersatzteile",
+      "category": "SpareParts",
+      "smallestUnitName": "Kilogramm",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.0015,
+      "tacticalSupplyTag": "MilSim.Supply.SpareParts",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:medical",
+      "displayName": "Medizinische Versorgung",
+      "category": "Medical",
+      "smallestUnitName": "Versorgungseinheit",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.004,
+      "tacticalSupplyTag": "",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:equipment:general",
+      "displayName": "Allgemeine Ausruestung",
+      "category": "Equipment",
+      "smallestUnitName": "Ausruestungspaket",
+      "kilogramsPerUnit": 20.0,
+      "cubicMetersPerUnit": 0.08,
+      "tacticalSupplyTag": "",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:construction",
+      "displayName": "Bau- und Pioniermaterial",
+      "category": "Construction",
+      "smallestUnitName": "Kilogramm",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.0007,
+      "tacticalSupplyTag": "MilSim.Supply.BuildMaterial",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "resource:general-supply",
+      "displayName": "Allgemeine Versorgung",
+      "category": "GeneralSupply",
+      "smallestUnitName": "Versorgungseinheit",
+      "kilogramsPerUnit": 1.0,
+      "cubicMetersPerUnit": 0.002,
+      "tacticalSupplyTag": "",
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "logisticsProfiles": [
+    {
+      "id": "logistics-profile:exercise:battalion",
+      "displayName": "Fiktives Bataillonsprofil",
+      "resources": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "targetQuantity": 200000,
+          "minimumQuantity": 80000,
+          "criticalQuantity": 30000,
+          "reserveConsumptionPerHour": 0,
+          "stationaryConsumptionPerHour": 20,
+          "movingConsumptionPerHour": 40,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:fuel",
+          "targetQuantity": 50000,
+          "minimumQuantity": 20000,
+          "criticalQuantity": 8000,
+          "reserveConsumptionPerHour": 20,
+          "stationaryConsumptionPerHour": 80,
+          "movingConsumptionPerHour": 300,
+          "consumptionPerKilometer": 180
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "targetQuantity": 8000,
+          "minimumQuantity": 3000,
+          "criticalQuantity": 1000,
+          "reserveConsumptionPerHour": 2,
+          "stationaryConsumptionPerHour": 5,
+          "movingConsumptionPerHour": 12,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:medical",
+          "targetQuantity": 2000,
+          "minimumQuantity": 800,
+          "criticalQuantity": 250,
+          "reserveConsumptionPerHour": 1,
+          "stationaryConsumptionPerHour": 2,
+          "movingConsumptionPerHour": 2,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "targetQuantity": 30000,
+          "minimumQuantity": 12000,
+          "criticalQuantity": 4000,
+          "reserveConsumptionPerHour": 40,
+          "stationaryConsumptionPerHour": 100,
+          "movingConsumptionPerHour": 140,
+          "consumptionPerKilometer": 0
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "logistics-profile:exercise:brigade",
+      "displayName": "Fiktives Brigadeprofil",
+      "resources": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "targetQuantity": 600000,
+          "minimumQuantity": 240000,
+          "criticalQuantity": 90000,
+          "reserveConsumptionPerHour": 0,
+          "stationaryConsumptionPerHour": 60,
+          "movingConsumptionPerHour": 120,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:fuel",
+          "targetQuantity": 160000,
+          "minimumQuantity": 65000,
+          "criticalQuantity": 24000,
+          "reserveConsumptionPerHour": 60,
+          "stationaryConsumptionPerHour": 240,
+          "movingConsumptionPerHour": 900,
+          "consumptionPerKilometer": 550
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "targetQuantity": 25000,
+          "minimumQuantity": 10000,
+          "criticalQuantity": 3500,
+          "reserveConsumptionPerHour": 6,
+          "stationaryConsumptionPerHour": 15,
+          "movingConsumptionPerHour": 36,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:medical",
+          "targetQuantity": 6000,
+          "minimumQuantity": 2400,
+          "criticalQuantity": 750,
+          "reserveConsumptionPerHour": 3,
+          "stationaryConsumptionPerHour": 6,
+          "movingConsumptionPerHour": 6,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "targetQuantity": 90000,
+          "minimumQuantity": 36000,
+          "criticalQuantity": 12000,
+          "reserveConsumptionPerHour": 120,
+          "stationaryConsumptionPerHour": 300,
+          "movingConsumptionPerHour": 420,
+          "consumptionPerKilometer": 0
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "logistics-profile:exercise:division",
+      "displayName": "Fiktives Divisionsprofil",
+      "resources": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "targetQuantity": 1500000,
+          "minimumQuantity": 600000,
+          "criticalQuantity": 220000,
+          "reserveConsumptionPerHour": 0,
+          "stationaryConsumptionPerHour": 150,
+          "movingConsumptionPerHour": 300,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:fuel",
+          "targetQuantity": 420000,
+          "minimumQuantity": 170000,
+          "criticalQuantity": 65000,
+          "reserveConsumptionPerHour": 150,
+          "stationaryConsumptionPerHour": 600,
+          "movingConsumptionPerHour": 2200,
+          "consumptionPerKilometer": 1400
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "targetQuantity": 65000,
+          "minimumQuantity": 26000,
+          "criticalQuantity": 9000,
+          "reserveConsumptionPerHour": 15,
+          "stationaryConsumptionPerHour": 40,
+          "movingConsumptionPerHour": 90,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:medical",
+          "targetQuantity": 15000,
+          "minimumQuantity": 6000,
+          "criticalQuantity": 1800,
+          "reserveConsumptionPerHour": 8,
+          "stationaryConsumptionPerHour": 15,
+          "movingConsumptionPerHour": 15,
+          "consumptionPerKilometer": 0
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "targetQuantity": 230000,
+          "minimumQuantity": 92000,
+          "criticalQuantity": 30000,
+          "reserveConsumptionPerHour": 300,
+          "stationaryConsumptionPerHour": 750,
+          "movingConsumptionPerHour": 1050,
+          "consumptionPerKilometer": 0
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "capacityProfiles": [
+    {
+      "id": "capacity-profile:road",
+      "displayName": "Fiktive Strassenkapazitaet",
+      "mode": "Road",
+      "kilogramsPerCapacityUnit": 1000.0,
+      "cubicMetersPerCapacityUnit": 2.0,
+      "transferHours": 1.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:rail",
+      "displayName": "Fiktive Bahnkapazitaet",
+      "mode": "Rail",
+      "kilogramsPerCapacityUnit": 5000.0,
+      "cubicMetersPerCapacityUnit": 10.0,
+      "transferHours": 2.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:water",
+      "displayName": "Fiktive Wassertransportkapazitaet",
+      "mode": "Water",
+      "kilogramsPerCapacityUnit": 10000.0,
+      "cubicMetersPerCapacityUnit": 25.0,
+      "transferHours": 4.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "capacity-profile:air",
+      "displayName": "Fiktive Lufttransportkapazitaet",
+      "mode": "Air",
+      "kilogramsPerCapacityUnit": 500.0,
+      "cubicMetersPerCapacityUnit": 4.0,
+      "transferHours": 2.0,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "transportPoolSeeds": [
+    {
+      "id": "transport-pool:exercise:blue:road",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Road",
+      "capacityKilogramsPerHour": 2000000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:rail",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Rail",
+      "capacityKilogramsPerHour": 8000000,
+      "capacityCubicMetersPerHour": 16000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:water",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Water",
+      "capacityKilogramsPerHour": 12000000,
+      "capacityCubicMetersPerHour": 30000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:blue:air",
+      "ownerActorId": "actor:exercise:blue",
+      "homeNodeId": "node:place:1159151529",
+      "mode": "Air",
+      "capacityKilogramsPerHour": 500000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:road",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Road",
+      "capacityKilogramsPerHour": 2000000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:rail",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Rail",
+      "capacityKilogramsPerHour": 8000000,
+      "capacityCubicMetersPerHour": 16000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:water",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Water",
+      "capacityKilogramsPerHour": 12000000,
+      "capacityCubicMetersPerHour": 30000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "transport-pool:exercise:red:air",
+      "ownerActorId": "actor:exercise:red",
+      "homeNodeId": "node:place:1159151613",
+      "mode": "Air",
+      "capacityKilogramsPerHour": 500000,
+      "capacityCubicMetersPerHour": 4000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "stockpileSeeds": [
+    {
+      "id": "stockpile:exercise:blue:central",
+      "nodeId": "node:place:1159151529",
+      "ownerActorId": "actor:exercise:blue",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:personnel",
+          "quantity": 12000
+        },
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 12000000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 6000000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 900000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 250000
+        },
+        {
+          "resourceId": "resource:equipment:general",
+          "quantity": 30000
+        },
+        {
+          "resourceId": "resource:construction",
+          "quantity": 2500000
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 5000000
+        }
+      ],
+      "capacityKilograms": 50000000,
+      "capacityCubicMeters": 100000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "stockpile:exercise:red:central",
+      "nodeId": "node:place:1159151613",
+      "ownerActorId": "actor:exercise:red",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:personnel",
+          "quantity": 12000
+        },
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 12000000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 6000000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 900000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 250000
+        },
+        {
+          "resourceId": "resource:equipment:general",
+          "quantity": 30000
+        },
+        {
+          "resourceId": "resource:construction",
+          "quantity": 2500000
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 5000000
+        }
+      ],
+      "capacityKilograms": 50000000,
+      "capacityCubicMeters": 100000,
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "formationSupplySeeds": [
+    {
+      "formationId": "formation:exercise:blue:1-division",
+      "profileId": "logistics-profile:exercise:division",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 1200000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 336000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 52000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 12000
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 184000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:11-brigade",
+      "profileId": "logistics-profile:exercise:brigade",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 480000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 128000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 20000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 4800
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 72000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:111-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:112-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:12-brigade",
+      "profileId": "logistics-profile:exercise:brigade",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 480000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 128000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 20000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 4800
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 72000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:121-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:122-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1301-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1302-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1303-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1304-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1305-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1306-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1307-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1308-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1309-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1310-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1311-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1312-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1313-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1314-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1315-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1316-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1317-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:blue:1318-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2-division",
+      "profileId": "logistics-profile:exercise:division",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 1200000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 336000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 52000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 12000
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 184000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:21-brigade",
+      "profileId": "logistics-profile:exercise:brigade",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 480000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 128000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 20000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 4800
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 72000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:211-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:212-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:22-brigade",
+      "profileId": "logistics-profile:exercise:brigade",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 480000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 128000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 20000
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 4800
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 72000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:221-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:222-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2301-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2302-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2303-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2304-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2305-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2306-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2307-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2308-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2309-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2310-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2311-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2312-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2313-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2314-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2315-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2316-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2317-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "formationId": "formation:exercise:red:2318-battalion",
+      "profileId": "logistics-profile:exercise:battalion",
+      "bAmountsKnown": true,
+      "amounts": [
+        {
+          "resourceId": "resource:ammunition:general",
+          "quantity": 160000
+        },
+        {
+          "resourceId": "resource:fuel",
+          "quantity": 40000
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 6400
+        },
+        {
+          "resourceId": "resource:medical",
+          "quantity": 1600
+        },
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 24000
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "siteDefinitions": [
+    {
+      "id": "logistics-site:exercise:blue:central",
+      "displayName": "Fiktiver zentraler Logistikstandort blue",
+      "nodeId": "node:place:1159151529",
+      "ownerActorId": "actor:exercise:blue",
+      "stockpileId": "stockpile:exercise:blue:central",
+      "capabilities": [
+        "Depot",
+        "Transfer",
+        "Production",
+        "Medical",
+        "Repair"
+      ],
+      "productionSlots": 1,
+      "repairWorkHoursPerHour": 1,
+      "repairMaterialsPerWorkHour": [
+        {
+          "resourceId": "resource:construction",
+          "quantity": 200
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 25
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "logistics-site:exercise:red:central",
+      "displayName": "Fiktiver zentraler Logistikstandort red",
+      "nodeId": "node:place:1159151613",
+      "ownerActorId": "actor:exercise:red",
+      "stockpileId": "stockpile:exercise:red:central",
+      "capabilities": [
+        "Depot",
+        "Transfer",
+        "Production",
+        "Medical",
+        "Repair"
+      ],
+      "productionSlots": 1,
+      "repairWorkHoursPerHour": 1,
+      "repairMaterialsPerWorkHour": [
+        {
+          "resourceId": "resource:construction",
+          "quantity": 200
+        },
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 25
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "productionRecipes": [
+    {
+      "id": "production-recipe:exercise:medical-kits",
+      "displayName": "Fiktive medizinische Versorgungspakete",
+      "inputs": [
+        {
+          "resourceId": "resource:general-supply",
+          "quantity": 400
+        }
+      ],
+      "outputs": [
+        {
+          "resourceId": "resource:medical",
+          "quantity": 100
+        }
+      ],
+      "cycleHours": 2.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": [
+        "Production",
+        "Medical"
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    },
+    {
+      "id": "production-recipe:exercise:spare-parts",
+      "displayName": "Fiktive regionale Ersatzteilfertigung",
+      "inputs": [
+        {
+          "resourceId": "resource:equipment:general",
+          "quantity": 1
+        },
+        {
+          "resourceId": "resource:construction",
+          "quantity": 100
+        }
+      ],
+      "outputs": [
+        {
+          "resourceId": "resource:spare-parts",
+          "quantity": 100
+        }
+      ],
+      "cycleHours": 4.0,
+      "maximumBatchesPerOrder": 12,
+      "requiredCapabilities": [
+        "Production",
+        "Repair"
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk5-fictional-logistics"
+    }
+  ],
+  "idAliases": []
+}

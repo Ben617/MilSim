@@ -18,6 +18,11 @@
 			]
 		},
 		{
+			"Name": "MilSimWorldMap",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "MilSimEditor",
 			"Type": "Editor",
 			"LoadingPhase": "Default"

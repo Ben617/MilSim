@@ -1,0 +1,144 @@
+{
+  "_comment": "Ausdruecklich fiktive WK3-M7-Uebungshierarchie. Reale Ortsnamen sind nur vorhandene Kartenreferenzen.",
+  "regionalExpansion": {
+    "targetFormationCount": 50,
+    "additionalBattalionsPerSide": 18,
+    "sides": [
+      {
+        "actorId": "actor:exercise:blue", "idPrefix": "formation:exercise:blue:", "numberStart": 1301,
+        "displaySuffix": "Übungsbataillon Blau", "shortSuffix": "UebBtl B",
+        "parentFormationIds": ["formation:exercise:blue:11-brigade", "formation:exercise:blue:12-brigade"],
+        "homeNodeIds": ["node:place:1159151353", "node:place:1159140675", "node:place:1159149871", "node:place:1159151529"],
+        "structureIds": ["structure:tactical:pz-gren-btl", "structure:tactical:pz-btl"]
+      },
+      {
+        "actorId": "actor:exercise:red", "idPrefix": "formation:exercise:red:", "numberStart": 2301,
+        "displaySuffix": "Übungsbataillon Rot", "shortSuffix": "UebBtl R",
+        "parentFormationIds": ["formation:exercise:red:21-brigade", "formation:exercise:red:22-brigade"],
+        "homeNodeIds": ["node:place:1159147229", "node:place:1159142043", "node:place:1159142001", "node:place:1159151613"],
+        "structureIds": ["structure:tactical:pz-gren-btl", "structure:tactical:pz-btl"]
+      }
+    ]
+  },
+  "actors": [
+    {
+      "id": "actor:exercise:blue", "kind": "ExerciseSide", "stateId": "", "displayName": "Übungsseite Blau", "shortName": "BLUEX",
+      "capitalNodeId": "node:place:1159151529", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:exercise:blue:command", "title": "Fiktive Übungsleitung Blau", "holderName": "", "since": "", "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"}],
+      "strategicGoalProfileIds": ["goal-profile:exercise:blue:default"], "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "actor:exercise:red", "kind": "ExerciseSide", "stateId": "", "displayName": "Übungsseite Rot", "shortName": "REDX",
+      "capitalNodeId": "node:place:1159151613", "bPlayable": true,
+      "allowedControlModes": ["Human", "AI", "Observer", "Inactive"],
+      "leadership": [{"id": "leadership:exercise:red:command", "title": "Fiktive Übungsleitung Rot", "holderName": "", "since": "", "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"}],
+      "strategicGoalProfileIds": ["goal-profile:exercise:red:default"], "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ],
+  "structures": [
+    {
+      "id": "structure:exercise:combined-division", "displayName": "Fiktive kombinierte Übungsdivision", "shortName": "UebDiv",
+      "description": "Technische Divisionsebene für die fiktive WK3-Hierarchie.", "domain": "Land", "branch": "Combined",
+      "echelon": "Division", "doctrineRole": "Maneuver", "tacticalTemplateId": "tactical-template:unknown:exercise-division",
+      "children": [{"structureId": "structure:tactical:pz-gren-brig", "count": 2, "role": "Maneuver"}],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ],
+  "idAliases": [
+    {"legacyId": "formation:exercise:blue:old-111-battalion", "currentId": "formation:exercise:blue:111-battalion"}
+  ],
+  "formations": [
+    {
+      "id": "formation:exercise:blue:1-division", "displayName": "1. Übungsdivision Blau", "shortName": "1 UebDiv B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:exercise:combined-division", "echelon": "Division", "parentFormationId": "",
+      "childFormationIds": ["formation:exercise:blue:11-brigade", "formation:exercise:blue:12-brigade"], "homeNodeId": "node:place:1159151529",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:11-brigade", "displayName": "11. Übungsbrigade Blau", "shortName": "11 UebBrig B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-gren-brig", "echelon": "Brigade", "parentFormationId": "formation:exercise:blue:1-division",
+      "childFormationIds": ["formation:exercise:blue:111-battalion", "formation:exercise:blue:112-battalion"], "homeNodeId": "node:place:1159140577",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:111-battalion", "displayName": "111. Übungsbataillon Blau", "shortName": "111 UebBtl B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-gren-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159151353", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 2,
+      "revisionHistory": [{"revision": 1, "effectiveDate": "2026-01-01", "displayName": "111. Versuchsbataillon Blau", "parentFormationId": "formation:exercise:blue:11-brigade", "homeNodeId": "node:place:1159140675", "reason": "Fiktive Umbenennung und Standortänderung für den Revisionstest", "sourceId": "source:wk3-exercise-hierarchy"}],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:112-battalion", "displayName": "112. Übungsbataillon Blau", "shortName": "112 UebBtl B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159140675", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:12-brigade", "displayName": "12. Übungsbrigade Blau", "shortName": "12 UebBrig B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-gren-brig", "echelon": "Brigade", "parentFormationId": "formation:exercise:blue:1-division",
+      "childFormationIds": ["formation:exercise:blue:121-battalion", "formation:exercise:blue:122-battalion"], "homeNodeId": "node:place:1159140685",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:121-battalion", "displayName": "121. Übungsbataillon Blau", "shortName": "121 UebBtl B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-gren-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159149871", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:122-battalion", "displayName": "122. Übungsbataillon Blau", "shortName": "122 UebBtl B",
+      "actorId": "actor:exercise:blue", "structureId": "structure:tactical:pz-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159151529", "status": "Reserve", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2-division", "displayName": "2. Übungsdivision Rot", "shortName": "2 UebDiv R",
+      "actorId": "actor:exercise:red", "structureId": "structure:exercise:combined-division", "echelon": "Division", "parentFormationId": "",
+      "childFormationIds": ["formation:exercise:red:21-brigade", "formation:exercise:red:22-brigade"], "homeNodeId": "node:place:1159151613",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:21-brigade", "displayName": "21. Übungsbrigade Rot", "shortName": "21 UebBrig R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-gren-brig", "echelon": "Brigade", "parentFormationId": "formation:exercise:red:2-division",
+      "childFormationIds": ["formation:exercise:red:211-battalion", "formation:exercise:red:212-battalion"], "homeNodeId": "node:place:1159150845",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:211-battalion", "displayName": "211. Übungsbataillon Rot", "shortName": "211 UebBtl R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-gren-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159147229", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:212-battalion", "displayName": "212. Übungsbataillon Rot", "shortName": "212 UebBtl R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159142043", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:22-brigade", "displayName": "22. Übungsbrigade Rot", "shortName": "22 UebBrig R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-gren-brig", "echelon": "Brigade", "parentFormationId": "formation:exercise:red:2-division",
+      "childFormationIds": ["formation:exercise:red:221-battalion", "formation:exercise:red:222-battalion"], "homeNodeId": "node:place:1159142065",
+      "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:221-battalion", "displayName": "221. Übungsbataillon Rot", "shortName": "221 UebBtl R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-gren-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159142001", "status": "Training", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:222-battalion", "displayName": "222. Übungsbataillon Rot", "shortName": "222 UebBtl R",
+      "actorId": "actor:exercise:red", "structureId": "structure:tactical:pz-btl", "echelon": "Battalion", "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [], "homeNodeId": "node:place:1159151613", "status": "Reserve", "activatedDate": "2026-01-01", "disbandedDate": "", "revision": 1, "revisionHistory": [],
+      "dataQuality": "Fictional", "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ]
+}

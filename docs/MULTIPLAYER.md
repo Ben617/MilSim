@@ -96,3 +96,96 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
 
 - Die Aufstellung (`FMilScenarioSetup`) ist reine Daten und wird serverseitig im `UMilScenarioSubsystem` aufgebaut; für Multiplayer muss sie vom Host an die Clients bzw. aus einer Lobby kommen (heute: `UMilGameInstance` lokal).
 - Seitenwahl (Spieler je Fraktion), Lobby und Bereitschaft fehlen; Pausemenü pausiert lokal (`SetPause`) – im Mehrspieler nur durch den Host.
+
+## WK7-M1 Operationsvertrag (2026-11-13)
+
+- Operationspaket, Auftragstypen und Auflösungsverträge sind statische, versionsgebundene Daten und werden
+  später vom Server vorgegeben; Clients dürfen keine eigenen Paketrevisionen anwenden.
+- Frontabschnitte, Zuweisungen, Operationsaufträge und Gefechte sind serverautoritativ. Die in Format 16
+  eingeführten stabilen IDs und Revisionen bilden die Grenze für spätere Befehlsanforderungen.
+- Battle-Package-Datensätze tragen Hash und Ausgangsrevision; Gefechtsberichte referenzieren diesen Hash und
+  werden nur einmal serverseitig angewendet. Transport, Signatur und Relevanzfilter folgen in späteren
+  WK7-Meilensteinen; WK7-M1 implementiert noch keinen Netzwerkverkehr.
+
+## WK7-M2 Dynamische Frontabschnitte (2026-11-16)
+
+- Freie Frontlinie, Abschnittsintervalle und append-only Revisionen sind autoritativer Sessionzustand. Clients
+  senden später nur Änderungsanforderungen und erhalten relevante Linienpunkte, Abschnitts-IDs und Revisionen.
+- Die Neuberechnung ist deterministisch sortiert und übernimmt alle Fronten atomar. Temporäre Abtastpunkte zur
+  räumlichen Zuordnung sind weder SaveGame- noch Replikationszustand.
+- Verwaltungsregionen und nahe Infrastruktur werden nur per stabiler ID referenziert. Es gibt keine zu
+  replizierende Hex- oder Kartenkachelstruktur.
+
+## WK7-M3 Zuweisungen und Operationsaufträge (2026-11-16)
+
+- `SetFrontAssignment`, `CancelFrontAssignment`, `SetOperationOrder` und `TransitionOperationOrder` sind die
+  späteren serverseitigen RPC-Ziele. Ein Client sendet nur IDs, gewünschte Werte, Soll-Revision und Begründung.
+- Der Server prüft Akteurssteuerung, Besitz des Verbands, Frontseite, verfügbare Anteile, Auftragsdefinition und
+  Statusübergang. Der Client darf weder gebundene Anteile noch Revisionen selbst festschreiben.
+- Append-only Revisionen ermöglichen Ablehnung veralteter Befehle und eine nachvollziehbare Zustandsfolge.
+  Repliziert werden später der aktuelle relevante Zustand und bestätigte Revisionen; die vollständige Historie
+  kann serverseitig bleiben oder nur für berechtigte Operationsstäbe übertragen werden.
+- Operationsansicht und Overlays sind reine Ableitungen. Verdeckte gegnerische Zuweisungen und Aufträge dürfen
+  später nur gemäß eigener Aufklärung und Relevanzfilter an Clients gelangen.
+
+## WK7-M4 Kontakt und Gefechtskandidaten (2026-11-17)
+
+- Kandidaten werden serverseitig aus dem vollständigen autoritativen Zustand abgeleitet. Clients senden nur
+  eine gewünschte Auflösungsart, Akteur, Soll-Revision und Begründung.
+- Der Server prüft Kriegsbeziehung, Frontkorridor, Zuweisung, Auftrag und Zustandsübergang. Eine veraltete oder
+  fremde Entscheidung verändert weder Kandidat noch Historie.
+- Relevanz und Aufklärung begrenzen später die replizierte Evidenz: Ein Client darf aus Gegner-IDs,
+  Quellaufträgen oder Abständen keine unbekannten Feindinformationen gewinnen. Die vollständige
+  Revisionshistorie kann serverseitig bleiben.
+
+## WK7-M5 Battle-Package und taktischer Übergang (2026-11-17)
+
+- Nur der Server materialisiert das Battle-Package und reserviert Formationsbestände. Ein Client kann weder
+  Quellrevisionen, Zufallsstartwert, Ressourcenobergrenzen noch den Inhaltshash festlegen.
+- Das vollständige Manifest bleibt autoritativ. An beteiligte Clients wird später nur das eigene Lagebild mit
+  dem je Seite getrennten bekannten Feindbild repliziert; vollständige gegnerische Snapshots sind
+  serverintern beziehungsweise ausschließlich für den zuständigen Resolver bestimmt.
+- Der SHA-256 und die Paket-ID binden Level-/Resolver-Übergabe und späteren Gefechtsbericht an exakt denselben
+  Schnappschuss. Netzwerktransport und Signatur kommen später, ohne den Datenvertrag zu ändern.
+- Ein Server kann ein taktisches Level laden oder einen KI-/Aggregat-Worker starten. Alle drei Wege erhalten
+  denselben roundtrip-geprüften Manifesttyp und dürfen nur innerhalb der reservierten Obergrenzen wirken.
+
+## WK7-M6 KI- und aggregierte Auflösung (2026-11-19)
+
+- Der Server oder ein autorisierter Resolver-Worker führt die sechs Phasen aus. Clients dürfen weder Seed,
+  Phasengewichte, Zufallsfaktoren noch Ergebniswirkungen bestimmen.
+- Aggregierter Resolver und taktische KI benutzen denselben unveränderlichen Manifest- und Berichtvertrag.
+  Ein taktischer Spieler liefert später denselben Berichttyp zurück, wird aber nicht serverseitig automatisch
+  durch den Aggregatresolver ersetzt.
+- Paket-Hash und eigener Bericht-Hash erlauben dem Server, Wiederholung, Manipulation und einen Bericht für das
+  falsche Gefecht abzuweisen. Die vollständigen Dimensionswerte bleiben gemäß Aufklärung und Relevanzfilter
+  serverintern; Clients erhalten nur ihr zulässiges Lage- und Ergebnisbild.
+- Deterministischer Seed, stabile Sortierung und paketabgeleitete Zeit ermöglichen reproduzierbare Workerläufe.
+  Der atomare serverseitige Import der validierten Wirkung folgt in WK7-M7.
+
+## WK7-M7 Gefechtsbericht und atomarer Rücklauf (2026-11-19)
+
+- Nur der autoritative Server ruft `ApplyBattleReport` auf. Ein Client oder Resolver-Worker liefert höchstens
+  Bericht, Berichtshash und externe Vorgangs-ID; er darf weder Ausgangsrevisionen noch reservierte Mengen oder
+  den resultierenden Weltkartenzustand setzen.
+- Paket- und Berichtshash sowie Front-, Abschnitts-, Gefechts-, Formations-, Detail- und Inventarrevisionen
+  bilden gemeinsam die Compare-and-swap-Grenze. Bei Konflikt wird die komplette Anforderung abgewiesen und
+  kein Teilzustand repliziert.
+- Die append-only Anwendungshistorie ist die spätere Deduplicationsquelle für Retries nach Timeout. Derselbe
+  Vorgang liefert den bestätigten Abschluss erneut; eine andere ID darf denselben Bericht nicht doppelt buchen.
+- Nach dem Commit werden nur autorisierte Ergebnisansichten, geänderte Formation-/Versorgungszustände und
+  relevante freie Frontpunkte repliziert. Vollständige Verluste und gegnerische Detailwerte unterliegen weiter
+  Aufklärung und Relevanzfilterung.
+
+## WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice (2026-11-19)
+
+- Die drei UI-Schaltflächen sind ausschließlich Anforderungen an die autoritative Befehlsgrenze. Der Client
+  darf Modus, Akteur und Soll-Revision vorschlagen, aber weder Paket, Seed, Reservierung noch Ergebnis erzeugen.
+- Taktische Spielerpakete können später an einen autorisierten Match-/Level-Worker übertragen werden. Dessen
+  Bericht wird serverseitig mit Paket-Hash, Modus, Seed und vollständigem Vertragsvalidator importiert, bevor
+  der atomare Rücklauf den replizierten Zustand verändert.
+- Auftrags- und Gefechtsoverlay erhalten nur relevanten bestätigten Zustand. Das Aufklärungsoverlay verwendet
+  ausdrücklich das seitenspezifische bekannte Feindbild; unbekannte Formationen und vollständige gegnerische
+  Snapshots dürfen nicht an den Client gelangen.
+- Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
+  angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.

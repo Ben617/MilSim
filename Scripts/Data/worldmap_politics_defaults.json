@@ -1,0 +1,20 @@
+{
+  "_comment": "Ausdruecklich fiktive neutrale WK4-Ausgangslage. Keine Aussage ueber reale internationale Beziehungen.",
+  "agreementTemplates": [
+    {"id": "agreement-template:alliance", "displayName": "Bündnis", "type": "Alliance", "bAllowsMilitaryAccess": true, "bAllowsTransit": true},
+    {"id": "agreement-template:non-aggression", "displayName": "Nichtangriffspakt", "type": "NonAggression", "bAllowsMilitaryAccess": false, "bAllowsTransit": false},
+    {"id": "agreement-template:neutrality", "displayName": "Neutralitätsvereinbarung", "type": "Neutrality", "bAllowsMilitaryAccess": false, "bAllowsTransit": false},
+    {"id": "agreement-template:ceasefire", "displayName": "Waffenstillstand", "type": "Ceasefire", "bAllowsMilitaryAccess": false, "bAllowsTransit": false},
+    {"id": "agreement-template:peace", "displayName": "Friedensvereinbarung", "type": "Peace", "bAllowsMilitaryAccess": false, "bAllowsTransit": false},
+    {"id": "agreement-template:military-access", "displayName": "Militärischer Zugang", "type": "MilitaryAccess", "bAllowsMilitaryAccess": true, "bAllowsTransit": false},
+    {"id": "agreement-template:transit", "displayName": "Durchmarschrecht", "type": "Transit", "bAllowsMilitaryAccess": false, "bAllowsTransit": true}
+  ],
+  "goalProfiles": [
+    {
+      "id": "political-goal-profile:regional-default",
+      "displayName": "Fiktives regionales Standardprofil",
+      "allowedGoals": ["PreservePeace", "BuildAlliance", "PreserveNeutrality", "GainAccess", "ReduceTension", "IsolateOpponent", "ReachCeasefire"]
+    }
+  ],
+  "idAliases": []
+}

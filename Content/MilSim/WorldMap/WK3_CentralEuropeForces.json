@@ -1,0 +1,3381 @@
+{
+  "formatVersion": 1,
+  "packageId": "force-package:central-europe-pilot",
+  "packageRevision": "wk3-m7-regional-5df2e2f44b4b",
+  "referenceDate": "2022-06-02",
+  "mapPackageId": "package:central-europe-pilot",
+  "compatibleMapRevisions": [
+    "wk2-m5-natural-earth-ca96624a-tol-0.015"
+  ],
+  "sources": [
+    {
+      "id": "source:project-organizations",
+      "title": "MilSim tactical organization templates",
+      "license": "Project-internal fictional game data",
+      "sourceUrl": "project://Scripts/Data/organizations.json",
+      "dataDate": "2026-11-02",
+      "sha256": "F7F123562D3FC925093F536277F8F3846EC6DB37050E32A1815AD799438A651D"
+    },
+    {
+      "id": "source:wk3-central-europe-actor-mapping",
+      "title": "WK3 pilot actor mapping derived from the pinned WK2 map package",
+      "license": "Project-internal derived metadata; geographic source remains Natural Earth Public Domain",
+      "sourceUrl": "project://MilSim/WorldMap/WK3_CentralEuropeForces",
+      "dataDate": "2022-06-02",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "id": "source:wk3-exercise-hierarchy",
+      "title": "WK3 fictional exercise force hierarchy",
+      "license": "Project-internal fictional game data",
+      "sourceUrl": "project://Scripts/Data/worldmap_exercise_hierarchy.json",
+      "dataDate": "2026-11-02",
+      "sha256": "5DF2E2F44B4BBE2A47764F80E0023BFEBE5EF825B0759514136A943A1FDE6CC9"
+    }
+  ],
+  "idAliases": [
+    {
+      "legacyId": "formation:exercise:blue:old-111-battalion",
+      "currentId": "formation:exercise:blue:111-battalion"
+    }
+  ],
+  "actors": [
+    {
+      "id": "actor:state:at",
+      "kind": "State",
+      "stateId": "state:at",
+      "displayName": "Österreich",
+      "shortName": "AT",
+      "capitalNodeId": "node:place:1159151563",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:at:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:at:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:be",
+      "kind": "State",
+      "stateId": "state:be",
+      "displayName": "Belgien",
+      "shortName": "BE",
+      "capitalNodeId": "node:place:1159151465",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:be:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:be:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:ch",
+      "kind": "State",
+      "stateId": "state:ch",
+      "displayName": "Schweiz",
+      "shortName": "CH",
+      "capitalNodeId": "node:place:1159149737",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:ch:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:ch:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:cz",
+      "kind": "State",
+      "stateId": "state:cz",
+      "displayName": "Tschechien",
+      "shortName": "CZ",
+      "capitalNodeId": "node:place:1159151359",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:cz:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:cz:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:de",
+      "kind": "State",
+      "stateId": "state:de",
+      "displayName": "Deutschland",
+      "shortName": "DE",
+      "capitalNodeId": "node:place:1159151529",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:de:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:de:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:dk",
+      "kind": "State",
+      "stateId": "state:dk",
+      "displayName": "Dänemark",
+      "shortName": "DK",
+      "capitalNodeId": "node:place:1159151437",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:dk:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:dk:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:fr",
+      "kind": "State",
+      "stateId": "state:fr",
+      "displayName": "Frankreich",
+      "shortName": "FR",
+      "capitalNodeId": "node:place:1159151613",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:fr:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:fr:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:lu",
+      "kind": "State",
+      "stateId": "state:lu",
+      "displayName": "Luxemburg",
+      "shortName": "LU",
+      "capitalNodeId": "node:place:1159146437",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:lu:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:lu:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:nl",
+      "kind": "State",
+      "stateId": "state:nl",
+      "displayName": "Niederlande",
+      "shortName": "NL",
+      "capitalNodeId": "node:place:1159151519",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:nl:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:nl:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:state:pl",
+      "kind": "State",
+      "stateId": "state:pl",
+      "displayName": "Polen",
+      "shortName": "PL",
+      "capitalNodeId": "node:place:1159151299",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:state:pl:strategic-command",
+          "title": "Staatliche strategische Führung",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Derived",
+          "sourceId": "source:wk3-central-europe-actor-mapping"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:state:pl:default"
+      ],
+      "dataQuality": "Derived",
+      "sourceId": "source:wk3-central-europe-actor-mapping"
+    },
+    {
+      "id": "actor:exercise:blue",
+      "kind": "ExerciseSide",
+      "stateId": "",
+      "displayName": "Übungsseite Blau",
+      "shortName": "BLUEX",
+      "capitalNodeId": "node:place:1159151529",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:exercise:blue:command",
+          "title": "Fiktive Übungsleitung Blau",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-exercise-hierarchy"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:exercise:blue:default"
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "actor:exercise:red",
+      "kind": "ExerciseSide",
+      "stateId": "",
+      "displayName": "Übungsseite Rot",
+      "shortName": "REDX",
+      "capitalNodeId": "node:place:1159151613",
+      "bPlayable": true,
+      "allowedControlModes": [
+        "Human",
+        "AI",
+        "Observer",
+        "Inactive"
+      ],
+      "leadership": [
+        {
+          "id": "leadership:exercise:red:command",
+          "title": "Fiktive Übungsleitung Rot",
+          "holderName": "",
+          "since": "",
+          "dataQuality": "Fictional",
+          "sourceId": "source:wk3-exercise-hierarchy"
+        }
+      ],
+      "strategicGoalProfileIds": [
+        "goal-profile:exercise:red:default"
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ],
+  "structures": [
+    {
+      "id": "structure:tactical:fireteam",
+      "displayName": "Trp",
+      "shortName": "Trp",
+      "description": "Infanterietrupp.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_Fireteam",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:squad",
+      "displayName": "Grp",
+      "shortName": "Grp",
+      "description": "Infanteriegruppe: zwei Trupps.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_Squad",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:squad-mot",
+      "displayName": "GrpMot",
+      "shortName": "GrpMot",
+      "description": "Motorisierte Gruppe mit Jeep.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_SquadMot",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:platoon",
+      "displayName": "InfZg",
+      "shortName": "InfZg",
+      "description": "Infanteriezug: drei Gruppen.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_Platoon",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:company",
+      "displayName": "InfKp",
+      "shortName": "InfKp",
+      "description": "Infanteriekompanie (Grundvorlage aus Phase 4).",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_Company",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:battalion",
+      "displayName": "InfBtl",
+      "shortName": "InfBtl",
+      "description": "Infanteriebataillon (Grundvorlage aus Phase 4).",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_Battalion",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:tank-crew",
+      "displayName": "PzBes",
+      "shortName": "PzBes",
+      "description": "Panzerbesatzung: Kommandant, Richtschuetze, Ladeschuetze, Panzerfahrer mit einem Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TankCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:tank-platoon",
+      "displayName": "PzZg",
+      "shortName": "PzZg",
+      "description": "Panzerzug: vier Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TankPlatoon",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:command-team",
+      "displayName": "GefStdTrp",
+      "shortName": "GefStdTrp",
+      "description": "Gefechtsstandtrupp mit Kommando-Lkw.",
+      "domain": "Land",
+      "branch": "Command",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_CommandTeam",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:comms-crew",
+      "displayName": "FmTrp",
+      "shortName": "FmTrp",
+      "description": "Fernmeldetrupp mit Antennenmast.",
+      "domain": "Land",
+      "branch": "Signals",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_CommsCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:satcom-crew",
+      "displayName": "SatTrp",
+      "shortName": "SatTrp",
+      "description": "Fernmeldetrupp mit Satellitenverbindung.",
+      "domain": "Land",
+      "branch": "Signals",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_SatcomCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-recon",
+      "displayName": "SpTrp",
+      "shortName": "SpTrp",
+      "description": "Spaehtrupp mit Spaehpanzer.",
+      "domain": "Land",
+      "branch": "Recon",
+      "echelon": "Fireteam",
+      "doctrineRole": "Recon",
+      "tacticalTemplateId": "DA_Org_TeamRecon",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-logistics",
+      "displayName": "LogTrp",
+      "shortName": "LogTrp",
+      "description": "Logistiktrupp mit Transport- und Tank-Lkw.",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TeamLogistics",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-maintenance",
+      "displayName": "InstTrp",
+      "shortName": "InstTrp",
+      "description": "Instandsetzungstrupp mit Werkstattwagen.",
+      "domain": "Land",
+      "branch": "Maintenance",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TeamMaintenance",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:recovery-crew",
+      "displayName": "BergeTrp",
+      "shortName": "BergeTrp",
+      "description": "Bergepanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "Maintenance",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_RecoveryCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:medical-team",
+      "displayName": "SanTrp",
+      "shortName": "SanTrp",
+      "description": "Sanitaetstrupp mit Sanitaetsfahrzeug.",
+      "domain": "Land",
+      "branch": "Medical",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_MedicalTeam",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-kp-trp",
+      "displayName": "Kompanietrupp (Panzer)",
+      "shortName": "KpTrp",
+      "description": "Kompaniechef und Stellvertreter in je einem Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzKpTrp",
+      "children": [
+        {
+          "structureId": "structure:tactical:tank-crew",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-kp",
+      "displayName": "Panzerkompanie",
+      "shortName": "PzKp",
+      "description": "Panzerkompanie: Kompanietrupp (2 Kampfpanzer) und drei Panzerzuege, 14 Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:pz-kp-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:tank-platoon",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:vers-zg",
+      "displayName": "Versorgungszug",
+      "shortName": "VersZg",
+      "description": "Zwei Logistiktrupps (Transport- und Tank-Lkw).",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_VersZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-logistics",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:inst-zg",
+      "displayName": "Instandsetzungszug",
+      "shortName": "InstZg",
+      "description": "Instandsetzungstrupp (Werkstattwagen) und Bergepanzer.",
+      "domain": "Land",
+      "branch": "Maintenance",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_InstZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-maintenance",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:recovery-crew",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:san-zg",
+      "displayName": "Sanitaetszug",
+      "shortName": "SanZg",
+      "description": "Zwei Sanitaetstrupps mit Sanitaetsfahrzeug.",
+      "domain": "Land",
+      "branch": "Medical",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_SanZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:medical-team",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:st-vers-kp",
+      "displayName": "Stabs- und Versorgungskompanie",
+      "shortName": "StVersKp",
+      "description": "Stabs- und Versorgungskompanie eines Bataillons: Kompanietrupp, Stabszug, Aufklaerungszug, Versorgungs-, Instandsetzungs- und Sanitaetszug.",
+      "domain": "Land",
+      "branch": "Command",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_StVersKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:stabs-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:aufkl-zg-btl",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:vers-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:inst-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:san-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-btl-fue",
+      "displayName": "Bataillonsfuehrung (Panzer)",
+      "shortName": "BtlFue",
+      "description": "Kommandeur und Stellvertreter in je einem Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Squad",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_PzBtlFue",
+      "children": [
+        {
+          "structureId": "structure:tactical:tank-crew",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-btl",
+      "displayName": "Panzerbataillon",
+      "shortName": "PzBtl",
+      "description": "Panzerbataillon: Bataillonsfuehrung (2 Kampfpanzer), Stabs- und Versorgungskompanie, drei Panzerkompanien - 44 Kampfpanzer, rund 220 Soldaten.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:pz-btl-fue",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pz-kp",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:squad-ifv",
+      "displayName": "PzGrenGrp",
+      "shortName": "PzGrenGrp",
+      "description": "Panzergrenadiergruppe: Schuetzenpanzer mit drei Mann Besatzung und sechs Absitzenden.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_SquadIFV",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:platoon-ifv",
+      "displayName": "PzGrenZg",
+      "shortName": "PzGrenZg",
+      "description": "Panzergrenadierzug: vier Panzergrenadiergruppen mit Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PlatoonIFV",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:mortar-carrier-crew",
+      "displayName": "PzMrsTrp",
+      "shortName": "PzMrsTrp",
+      "description": "Panzermoerser-Besatzung.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_MortarCarrierCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:atgm-carrier-crew",
+      "displayName": "RakJgPzTrp",
+      "shortName": "RakJgPzTrp",
+      "description": "Raketenjagdpanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_ATGMCarrierCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:squad-protected",
+      "displayName": "JgGrp",
+      "shortName": "JgGrp",
+      "description": "Jaegergruppe mit zwei geschuetzten Fahrzeugen.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_SquadProtected",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-mortar",
+      "displayName": "MrsTrp",
+      "shortName": "MrsTrp",
+      "description": "Moersertrupp (zu Fuss).",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TeamMortar",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-atgm",
+      "displayName": "PzAbwTrp",
+      "shortName": "PzAbwTrp",
+      "description": "Panzerabwehrtrupp mit tragbarem Lenkflugkoerper.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Fireteam",
+      "doctrineRole": "AntiTank",
+      "tacticalTemplateId": "DA_Org_TeamATGM",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-sniper",
+      "displayName": "ScharfSTrp",
+      "shortName": "ScharfSTrp",
+      "description": "Scharfschuetzentrupp.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TeamSniper",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-gren-kp-trp",
+      "displayName": "Kompanietrupp (Panzergrenadiere)",
+      "shortName": "KpTrp",
+      "description": "Kompaniechef, Stellvertreter und Funker in zwei Schuetzenpanzern.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzGrenKpTrp",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-gren-kp",
+      "displayName": "Panzergrenadierkompanie",
+      "shortName": "PzGrenKp",
+      "description": "Panzergrenadierkompanie: Kompanietrupp (2 SPz) und drei Panzergrenadierzuege - 14 Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzGrenKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:pz-gren-kp-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:platoon-ifv",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-mrs-zg",
+      "displayName": "Panzermoerserzug",
+      "shortName": "PzMrsZg",
+      "description": "Vier Panzermoerser.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Platoon",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_PzMrsZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:mortar-carrier-crew",
+          "count": 4,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:rak-jg-zg",
+      "displayName": "Panzerabwehrzug (Raketenjagdpanzer)",
+      "shortName": "PzAbwZg",
+      "description": "Drei Raketenjagdpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Platoon",
+      "doctrineRole": "AntiTank",
+      "tacticalTemplateId": "DA_Org_RakJgZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:atgm-carrier-crew",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:schw-pz-gren-kp",
+      "displayName": "Schwere Panzergrenadierkompanie",
+      "shortName": "sPzGrenKp",
+      "description": "Schwere Kompanie: Kompanietrupp, Panzermoerserzug (4), Panzerabwehrzug (3 Raketenjagdpanzer).",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Company",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_SchwPzGrenKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:pz-mrs-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:rak-jg-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-gren-btl",
+      "displayName": "Panzergrenadierbataillon",
+      "shortName": "PzGrenBtl",
+      "description": "Panzergrenadierbataillon: Bataillonsfuehrung (2 SPz), Stabs- und Versorgungskompanie, drei Panzergrenadierkompanien, schwere Kompanie - 44 Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzGrenBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:pz-gren-kp-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pz-gren-kp",
+          "count": 3,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:schw-pz-gren-kp",
+          "count": 1,
+          "role": "IndirectFire"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:jg-zg-trp",
+      "displayName": "Zugtrupp (Jaeger)",
+      "shortName": "ZgTrp",
+      "description": "Zugfuehrer, Funker, Kraftfahrer mit geschuetztem Fahrzeug.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_JgZgTrp",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:jg-zg",
+      "displayName": "Jaegerzug",
+      "shortName": "JgZg",
+      "description": "Jaegerzug: Zugtrupp und drei Jaegergruppen (geschuetzte Fahrzeuge).",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_JgZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:jg-zg-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:squad-protected",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:jg-kp",
+      "displayName": "Jaegerkompanie",
+      "shortName": "JgKp",
+      "description": "Jaegerkompanie: Kompanietrupp (Kommando-Lkw) und drei Jaegerzuege.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_JgKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:jg-zg",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:mrs-zg",
+      "displayName": "Moerserzug",
+      "shortName": "MrsZg",
+      "description": "Drei Moersertrupps.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Platoon",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_MrsZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-mortar",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-abw-zg-jg",
+      "displayName": "Panzerabwehrzug (Jaeger)",
+      "shortName": "PzAbwZg",
+      "description": "Drei Panzerabwehrtrupps mit tragbaren Lenkflugkoerpern.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Platoon",
+      "doctrineRole": "AntiTank",
+      "tacticalTemplateId": "DA_Org_PzAbwZgJg",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-atgm",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:schw-jg-kp",
+      "displayName": "Schwere Jaegerkompanie",
+      "shortName": "sJgKp",
+      "description": "Schwere Kompanie: Kompanietrupp, Moerserzug, Panzerabwehrzug, zwei Scharfschuetzentrupps.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Company",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_SchwJgKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:mrs-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:pz-abw-zg-jg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:team-sniper",
+          "count": 2,
+          "role": "Recon"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:jg-btl",
+      "displayName": "Jaegerbataillon",
+      "shortName": "JgBtl",
+      "description": "Jaegerbataillon: Bataillonsfuehrung, Stabs- und Versorgungskompanie, drei Jaegerkompanien, schwere Jaegerkompanie.",
+      "domain": "Land",
+      "branch": "Infantry",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_JgBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:jg-kp",
+          "count": 3,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:schw-jg-kp",
+          "count": 1,
+          "role": "IndirectFire"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:spg-crew",
+      "displayName": "PzHBes",
+      "shortName": "PzHBes",
+      "description": "Panzerhaubitzen-Besatzung.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_SPGCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:mlrs-crew",
+      "displayName": "RakWBes",
+      "shortName": "RakWBes",
+      "description": "Raketenwerfer-Besatzung.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_MLRSCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:radar-truck-crew",
+      "displayName": "OrtTrp",
+      "shortName": "OrtTrp",
+      "description": "Radartrupp Artillerieortung.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_RadarTruckCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:radar-towed",
+      "displayName": "RadarTrp",
+      "shortName": "RadarTrp",
+      "description": "Radartrupp mit Radar-Anhaenger.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_RadarTowed",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:team-pioneer",
+      "displayName": "PiTrp",
+      "shortName": "PiTrp",
+      "description": "Pioniertrupp.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_TeamPioneer",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:engineer-tank-crew",
+      "displayName": "PiPzBes",
+      "shortName": "PiPzBes",
+      "description": "Pionierpanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_EngineerTankCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:mine-clearer-crew",
+      "displayName": "MiRPzBes",
+      "shortName": "MiRPzBes",
+      "description": "Minenraeumpanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_MineClearerCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:bridge-layer-crew",
+      "displayName": "BrLPzBes",
+      "shortName": "BrLPzBes",
+      "description": "Brueckenlegepanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Fireteam",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_BridgeLayerCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:aa-gun-crew",
+      "displayName": "FlakPzBes",
+      "shortName": "FlakPzBes",
+      "description": "Flugabwehrkanonenpanzer-Besatzung.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Fireteam",
+      "doctrineRole": "AirDefense",
+      "tacticalTemplateId": "DA_Org_AAGunCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:sam-command-crew",
+      "displayName": "FlaFeuLtg",
+      "shortName": "FlaFeuLtg",
+      "description": "Flugabwehr-Feuerleitung mit Radar.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Fireteam",
+      "doctrineRole": "AirDefense",
+      "tacticalTemplateId": "DA_Org_SAMCommandCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:sam-launcher-crew",
+      "displayName": "FlaStart",
+      "shortName": "FlaStart",
+      "description": "Flugabwehr-Starter.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Fireteam",
+      "doctrineRole": "AirDefense",
+      "tacticalTemplateId": "DA_Org_SAMLauncherCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:aufkl-zg-btl",
+      "displayName": "SpaehZg",
+      "shortName": "SpaehZg",
+      "description": "Spaehzug: drei Spaehtrupps mit Spaehpanzer.",
+      "domain": "Land",
+      "branch": "Recon",
+      "echelon": "Platoon",
+      "doctrineRole": "Recon",
+      "tacticalTemplateId": "DA_Org_AufklZgBtl",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:aufkl-kp",
+      "displayName": "Aufklaerungskompanie",
+      "shortName": "AufklKp",
+      "description": "Aufklaerungskompanie: Kompanietrupp, zwei Spaehzuege, Radartrupp.",
+      "domain": "Land",
+      "branch": "Recon",
+      "echelon": "Company",
+      "doctrineRole": "Recon",
+      "tacticalTemplateId": "DA_Org_AufklKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:aufkl-zg-btl",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:radar-towed",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:aufkl-btl",
+      "displayName": "Aufklaerungsbataillon",
+      "shortName": "AufklBtl",
+      "description": "Aufklaerungsbataillon: Bataillonsfuehrung, Stabs- und Versorgungskompanie, zwei Aufklaerungskompanien.",
+      "domain": "Land",
+      "branch": "Recon",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_AufklBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:aufkl-kp",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:gesch-zg",
+      "displayName": "Geschuetzzug",
+      "shortName": "GeschZg",
+      "description": "Zwei Panzerhaubitzen.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Platoon",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_GeschZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:spg-crew",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-art-bttr",
+      "displayName": "Panzerartilleriebatterie",
+      "shortName": "PzArtBttr",
+      "description": "Panzerartilleriebatterie: Fuehrungstrupp und drei Geschuetzzuege - sechs Panzerhaubitzen.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Company",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_PzArtBttr",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:gesch-zg",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:rak-art-bttr",
+      "displayName": "Raketenartilleriebatterie",
+      "shortName": "RakArtBttr",
+      "description": "Raketenartilleriebatterie: Fuehrungstrupp und zwei Raketenwerfer.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Company",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_RakArtBttr",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:mlrs-crew",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:st-vers-bttr",
+      "displayName": "Stabs- und Versorgungsbatterie",
+      "shortName": "StVersBttr",
+      "description": "Stabs- und Versorgungsbatterie mit Artillerieortung.",
+      "domain": "Land",
+      "branch": "Command",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_StVersBttr",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:stabs-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:radar-truck-crew",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:vers-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:inst-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:san-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:art-btl",
+      "displayName": "Artilleriebataillon",
+      "shortName": "ArtBtl",
+      "description": "Artilleriebataillon: Bataillonsfuehrung, Stabs- und Versorgungsbatterie mit Artillerieortung, zwei Panzerartilleriebatterien, Raketenartilleriebatterie.",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Battalion",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_ArtBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-bttr",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pz-art-bttr",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:rak-art-bttr",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pi-grp",
+      "displayName": "Pioniergruppe",
+      "shortName": "PiGrp",
+      "description": "Pioniergruppe: zwei Pioniertrupps mit Lkw.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Squad",
+      "doctrineRole": "Engineer",
+      "tacticalTemplateId": "DA_Org_PiGrp",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-pioneer",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pi-zg",
+      "displayName": "Pionierzug",
+      "shortName": "PiZg",
+      "description": "Pionierzug: Zugtrupp und drei Pioniergruppen.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Platoon",
+      "doctrineRole": "Engineer",
+      "tacticalTemplateId": "DA_Org_PiZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:jg-zg-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pi-grp",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:schw-pi-zg",
+      "displayName": "Schwerer Pionierzug",
+      "shortName": "sPiZg",
+      "description": "Pionierpanzer, Minenraeumpanzer, Brueckenlegepanzer.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Platoon",
+      "doctrineRole": "Engineer",
+      "tacticalTemplateId": "DA_Org_SchwPiZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:engineer-tank-crew",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:mine-clearer-crew",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:bridge-layer-crew",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pi-kp",
+      "displayName": "Pionierkompanie",
+      "shortName": "PiKp",
+      "description": "Pionierkompanie: Kompanietrupp, zwei Pionierzuege, schwerer Pionierzug.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Company",
+      "doctrineRole": "Engineer",
+      "tacticalTemplateId": "DA_Org_PiKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:pi-zg",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:schw-pi-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pi-btl",
+      "displayName": "Pionierbataillon",
+      "shortName": "PiBtl",
+      "description": "Pionierbataillon: Bataillonsfuehrung, Stabs- und Versorgungskompanie, zwei Pionierkompanien.",
+      "domain": "Land",
+      "branch": "Engineer",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PiBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pi-kp",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:fla-zg",
+      "displayName": "Flugabwehrzug",
+      "shortName": "FlaZg",
+      "description": "Zwei Flugabwehrkanonenpanzer.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Platoon",
+      "doctrineRole": "AirDefense",
+      "tacticalTemplateId": "DA_Org_FlaZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:aa-gun-crew",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:fla-bttr",
+      "displayName": "Flugabwehrbatterie",
+      "shortName": "FlaBttr",
+      "description": "Flugabwehrbatterie: Fuehrungstrupp, Feuerleitung mit Radar, vier Starter, Flugabwehrzug.",
+      "domain": "Land",
+      "branch": "AirDefense",
+      "echelon": "Company",
+      "doctrineRole": "AirDefense",
+      "tacticalTemplateId": "DA_Org_FlaBttr",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:sam-command-crew",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:sam-launcher-crew",
+          "count": 4,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:fla-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:ew-crew",
+      "displayName": "ELOKATrp",
+      "shortName": "ELOKATrp",
+      "description": "ELOKA-Trupp (Peilen, Stoeren).",
+      "domain": "Land",
+      "branch": "Signals",
+      "echelon": "Fireteam",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_EWCrew",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:stabs-zg",
+      "displayName": "StZg",
+      "shortName": "StZg",
+      "description": "Stabszug: Gefechtsstand (2 Kommando-Lkw), Fernmeldetrupp (Mast), Satellitentrupp.",
+      "domain": "Land",
+      "branch": "Command",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_StabsZg",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:fm-zg",
+      "displayName": "Fernmeldezug",
+      "shortName": "FmZg",
+      "description": "Fernmeldezug: Zugtrupp, zwei Fernmeldetrupps (Mast), Satellitentrupp, ELOKA-Trupp.",
+      "domain": "Land",
+      "branch": "Signals",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_FmZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:comms-crew",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:satcom-crew",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:ew-crew",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:umschl-zg",
+      "displayName": "Umschlagzug",
+      "shortName": "UmschlZg",
+      "description": "Umschlagzug: Zugtrupp und drei Logistiktrupps.",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_UmschlZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:jg-zg-trp",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:team-logistics",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:log-kp",
+      "displayName": "Logistikkompanie",
+      "shortName": "LogKp",
+      "description": "Logistikkompanie: Kompanietrupp, zwei Versorgungszuege, Umschlagzug.",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_LogKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:vers-zg",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:umschl-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:inst-kp",
+      "displayName": "Instandsetzungskompanie",
+      "shortName": "InstKp",
+      "description": "Instandsetzungskompanie: Kompanietrupp, zwei Instandsetzungszuege.",
+      "domain": "Land",
+      "branch": "Maintenance",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_InstKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:inst-zg",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:san-kp",
+      "displayName": "Sanitaetskompanie",
+      "shortName": "SanKp",
+      "description": "Sanitaetskompanie: Kompanietrupp, zwei Sanitaetszuege.",
+      "domain": "Land",
+      "branch": "Medical",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_SanKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:san-zg",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:vers-btl",
+      "displayName": "Versorgungsbataillon",
+      "shortName": "VersBtl",
+      "description": "Versorgungsbataillon: Bataillonsfuehrung, Fernmeldezug, Logistik-, Instandsetzungs- und Sanitaetskompanie.",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Battalion",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_VersBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:fm-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:log-kp",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:inst-kp",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:san-kp",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:stabs-kp",
+      "displayName": "Stabskompanie (Brigade)",
+      "shortName": "StKp",
+      "description": "Stabskompanie einer Brigade: Kompanietrupp, Stabszug, Fernmeldezug.",
+      "domain": "Land",
+      "branch": "Command",
+      "echelon": "Company",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_StabsKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:stabs-zg",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:fm-zg",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:pz-gren-brig",
+      "displayName": "Panzergrenadierbrigade",
+      "shortName": "PzGrenBrig",
+      "description": "Panzergrenadierbrigade: Stabskompanie, zwei Panzergrenadierbataillone, Panzerbataillon, Aufklaerungskompanie, Pionierkompanie, Flugabwehrbatterie, Artilleriebataillon, Versorgungsbataillon - rund 1 400 Soldaten und 300 Fahrzeuge (Hinweis: grosse Auswahl).",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Brigade",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_PzGrenBrig",
+      "children": [
+        {
+          "structureId": "structure:tactical:stabs-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pz-gren-btl",
+          "count": 2,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:pz-btl",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:aufkl-kp",
+          "count": 1,
+          "role": "Recon"
+        },
+        {
+          "structureId": "structure:tactical:pi-kp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:fla-bttr",
+          "count": 1,
+          "role": "AirDefense"
+        },
+        {
+          "structureId": "structure:tactical:art-btl",
+          "count": 1,
+          "role": "IndirectFire"
+        },
+        {
+          "structureId": "structure:tactical:vers-btl",
+          "count": 1,
+          "role": "Support"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-pz-zg",
+      "displayName": "Panzerzug (Rot)",
+      "shortName": "PzZg (R)",
+      "description": "Gegner: Panzerzug mit drei Kampfpanzern.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedPzZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:tank-crew",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-pz-kp",
+      "displayName": "Panzerkompanie (Rot)",
+      "shortName": "PzKp (R)",
+      "description": "Gegner: Panzerkompanie - Kompaniechef und drei Zuege, zehn Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedPzKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:tank-crew",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-pz-zg",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-vers-zg",
+      "displayName": "Versorgungs- und Sanitaetszug (Rot)",
+      "shortName": "VersZg (R)",
+      "description": "Gegner: Logistiktrupp, Instandsetzungstrupp, Sanitaetstrupp.",
+      "domain": "Land",
+      "branch": "Logistics",
+      "echelon": "Platoon",
+      "doctrineRole": "Support",
+      "tacticalTemplateId": "DA_Org_RedVersZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:team-logistics",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:team-maintenance",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:medical-team",
+          "count": 1,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-pz-btl",
+      "displayName": "Panzerbataillon (Rot)",
+      "shortName": "PzBtl (R)",
+      "description": "Gegner: Panzerbataillon - Kommandeur, Gefechtsstand, Versorgungszug, drei Panzerkompanien, 31 Kampfpanzer.",
+      "domain": "Land",
+      "branch": "Armor",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedPzBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:tank-crew",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-vers-zg",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-pz-kp",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-mot-schtz-kp-trp",
+      "displayName": "Kompanietrupp (Mot.-Schuetzen, Rot)",
+      "shortName": "KpTrp (R)",
+      "description": "Gegner: Kompaniechef und Funker in einem Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Squad",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedMotSchtzKpTrp",
+      "children": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-mot-schtz-zg",
+      "displayName": "Mot.-Schuetzenzug (Rot)",
+      "shortName": "MSZg (R)",
+      "description": "Gegner: drei Schuetzengruppen mit Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Platoon",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedMotSchtzZg",
+      "children": [
+        {
+          "structureId": "structure:tactical:squad-ifv",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-mot-schtz-kp",
+      "displayName": "Mot.-Schuetzenkompanie (Rot)",
+      "shortName": "MSKp (R)",
+      "description": "Gegner: Kompanietrupp (1 SPz) und drei Mot.-Schuetzenzuege - zehn Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Company",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedMotSchtzKp",
+      "children": [
+        {
+          "structureId": "structure:tactical:red-mot-schtz-kp-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-mot-schtz-zg",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-mrs-bttr",
+      "displayName": "Moerserbatterie (Rot)",
+      "shortName": "MrsBttr (R)",
+      "description": "Gegner: Fuehrungstrupp und zwei Panzermoerserzuege (8 Panzermoerser).",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Company",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_RedMrsBttr",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:pz-mrs-zg",
+          "count": 2,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-mot-schtz-btl",
+      "displayName": "Mot.-Schuetzenbataillon (Rot)",
+      "shortName": "MSBtl (R)",
+      "description": "Gegner: Kommandeur, Gefechtsstand, Versorgungszug, drei Mot.-Schuetzenkompanien, Moerserbatterie, Panzerabwehrzug - 30 Schuetzenpanzer.",
+      "domain": "Land",
+      "branch": "Mechanized",
+      "echelon": "Battalion",
+      "doctrineRole": "",
+      "tacticalTemplateId": "DA_Org_RedMotSchtzBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:red-mot-schtz-kp-trp",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-vers-zg",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:red-mot-schtz-kp",
+          "count": 3,
+          "role": ""
+        },
+        {
+          "structureId": "structure:tactical:red-mrs-bttr",
+          "count": 1,
+          "role": "IndirectFire"
+        },
+        {
+          "structureId": "structure:tactical:rak-jg-zg",
+          "count": 1,
+          "role": "AntiTank"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:tactical:red-art-btl",
+      "displayName": "Artilleriebataillon (Rot)",
+      "shortName": "ArtBtl (R)",
+      "description": "Gegner: Fuehrung, Stabs- und Versorgungsbatterie, drei Batterien mit je sechs Panzerhaubitzen (18).",
+      "domain": "Land",
+      "branch": "Artillery",
+      "echelon": "Battalion",
+      "doctrineRole": "IndirectFire",
+      "tacticalTemplateId": "DA_Org_RedArtBtl",
+      "children": [
+        {
+          "structureId": "structure:tactical:command-team",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:st-vers-bttr",
+          "count": 1,
+          "role": "Support"
+        },
+        {
+          "structureId": "structure:tactical:pz-art-bttr",
+          "count": 3,
+          "role": ""
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:project-organizations"
+    },
+    {
+      "id": "structure:exercise:combined-division",
+      "displayName": "Fiktive kombinierte Übungsdivision",
+      "shortName": "UebDiv",
+      "description": "Technische Divisionsebene für die fiktive WK3-Hierarchie.",
+      "domain": "Land",
+      "branch": "Combined",
+      "echelon": "Division",
+      "doctrineRole": "Maneuver",
+      "tacticalTemplateId": "tactical-template:unknown:exercise-division",
+      "children": [
+        {
+          "structureId": "structure:tactical:pz-gren-brig",
+          "count": 2,
+          "role": "Maneuver"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ],
+  "formations": [
+    {
+      "id": "formation:exercise:blue:1-division",
+      "displayName": "1. Übungsdivision Blau",
+      "shortName": "1 UebDiv B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:exercise:combined-division",
+      "echelon": "Division",
+      "parentFormationId": "",
+      "childFormationIds": [
+        "formation:exercise:blue:11-brigade",
+        "formation:exercise:blue:12-brigade"
+      ],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:11-brigade",
+      "displayName": "11. Übungsbrigade Blau",
+      "shortName": "11 UebBrig B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-brig",
+      "echelon": "Brigade",
+      "parentFormationId": "formation:exercise:blue:1-division",
+      "childFormationIds": [
+        "formation:exercise:blue:111-battalion",
+        "formation:exercise:blue:112-battalion",
+        "formation:exercise:blue:1301-battalion",
+        "formation:exercise:blue:1303-battalion",
+        "formation:exercise:blue:1305-battalion",
+        "formation:exercise:blue:1307-battalion",
+        "formation:exercise:blue:1309-battalion",
+        "formation:exercise:blue:1311-battalion",
+        "formation:exercise:blue:1313-battalion",
+        "formation:exercise:blue:1315-battalion",
+        "formation:exercise:blue:1317-battalion"
+      ],
+      "homeNodeId": "node:place:1159140577",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:111-battalion",
+      "displayName": "111. Übungsbataillon Blau",
+      "shortName": "111 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 2,
+      "revisionHistory": [
+        {
+          "revision": 1,
+          "effectiveDate": "2026-01-01",
+          "displayName": "111. Versuchsbataillon Blau",
+          "parentFormationId": "formation:exercise:blue:11-brigade",
+          "homeNodeId": "node:place:1159140675",
+          "reason": "Fiktive Umbenennung und Standortänderung für den Revisionstest",
+          "sourceId": "source:wk3-exercise-hierarchy"
+        }
+      ],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:112-battalion",
+      "displayName": "112. Übungsbataillon Blau",
+      "shortName": "112 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:12-brigade",
+      "displayName": "12. Übungsbrigade Blau",
+      "shortName": "12 UebBrig B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-brig",
+      "echelon": "Brigade",
+      "parentFormationId": "formation:exercise:blue:1-division",
+      "childFormationIds": [
+        "formation:exercise:blue:121-battalion",
+        "formation:exercise:blue:122-battalion",
+        "formation:exercise:blue:1302-battalion",
+        "formation:exercise:blue:1304-battalion",
+        "formation:exercise:blue:1306-battalion",
+        "formation:exercise:blue:1308-battalion",
+        "formation:exercise:blue:1310-battalion",
+        "formation:exercise:blue:1312-battalion",
+        "formation:exercise:blue:1314-battalion",
+        "formation:exercise:blue:1316-battalion",
+        "formation:exercise:blue:1318-battalion"
+      ],
+      "homeNodeId": "node:place:1159140685",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:121-battalion",
+      "displayName": "121. Übungsbataillon Blau",
+      "shortName": "121 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159149871",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:122-battalion",
+      "displayName": "122. Übungsbataillon Blau",
+      "shortName": "122 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Reserve",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2-division",
+      "displayName": "2. Übungsdivision Rot",
+      "shortName": "2 UebDiv R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:exercise:combined-division",
+      "echelon": "Division",
+      "parentFormationId": "",
+      "childFormationIds": [
+        "formation:exercise:red:21-brigade",
+        "formation:exercise:red:22-brigade"
+      ],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:21-brigade",
+      "displayName": "21. Übungsbrigade Rot",
+      "shortName": "21 UebBrig R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-brig",
+      "echelon": "Brigade",
+      "parentFormationId": "formation:exercise:red:2-division",
+      "childFormationIds": [
+        "formation:exercise:red:211-battalion",
+        "formation:exercise:red:212-battalion",
+        "formation:exercise:red:2301-battalion",
+        "formation:exercise:red:2303-battalion",
+        "formation:exercise:red:2305-battalion",
+        "formation:exercise:red:2307-battalion",
+        "formation:exercise:red:2309-battalion",
+        "formation:exercise:red:2311-battalion",
+        "formation:exercise:red:2313-battalion",
+        "formation:exercise:red:2315-battalion",
+        "formation:exercise:red:2317-battalion"
+      ],
+      "homeNodeId": "node:place:1159150845",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:211-battalion",
+      "displayName": "211. Übungsbataillon Rot",
+      "shortName": "211 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:212-battalion",
+      "displayName": "212. Übungsbataillon Rot",
+      "shortName": "212 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:22-brigade",
+      "displayName": "22. Übungsbrigade Rot",
+      "shortName": "22 UebBrig R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-brig",
+      "echelon": "Brigade",
+      "parentFormationId": "formation:exercise:red:2-division",
+      "childFormationIds": [
+        "formation:exercise:red:221-battalion",
+        "formation:exercise:red:222-battalion",
+        "formation:exercise:red:2302-battalion",
+        "formation:exercise:red:2304-battalion",
+        "formation:exercise:red:2306-battalion",
+        "formation:exercise:red:2308-battalion",
+        "formation:exercise:red:2310-battalion",
+        "formation:exercise:red:2312-battalion",
+        "formation:exercise:red:2314-battalion",
+        "formation:exercise:red:2316-battalion",
+        "formation:exercise:red:2318-battalion"
+      ],
+      "homeNodeId": "node:place:1159142065",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:221-battalion",
+      "displayName": "221. Übungsbataillon Rot",
+      "shortName": "221 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142001",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:222-battalion",
+      "displayName": "222. Übungsbataillon Rot",
+      "shortName": "222 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Reserve",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1301-battalion",
+      "displayName": "1301. Übungsbataillon Blau",
+      "shortName": "1301 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1302-battalion",
+      "displayName": "1302. Übungsbataillon Blau",
+      "shortName": "1302 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1303-battalion",
+      "displayName": "1303. Übungsbataillon Blau",
+      "shortName": "1303 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159149871",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1304-battalion",
+      "displayName": "1304. Übungsbataillon Blau",
+      "shortName": "1304 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1305-battalion",
+      "displayName": "1305. Übungsbataillon Blau",
+      "shortName": "1305 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1306-battalion",
+      "displayName": "1306. Übungsbataillon Blau",
+      "shortName": "1306 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1307-battalion",
+      "displayName": "1307. Übungsbataillon Blau",
+      "shortName": "1307 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159149871",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1308-battalion",
+      "displayName": "1308. Übungsbataillon Blau",
+      "shortName": "1308 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1309-battalion",
+      "displayName": "1309. Übungsbataillon Blau",
+      "shortName": "1309 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1310-battalion",
+      "displayName": "1310. Übungsbataillon Blau",
+      "shortName": "1310 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1311-battalion",
+      "displayName": "1311. Übungsbataillon Blau",
+      "shortName": "1311 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159149871",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1312-battalion",
+      "displayName": "1312. Übungsbataillon Blau",
+      "shortName": "1312 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1313-battalion",
+      "displayName": "1313. Übungsbataillon Blau",
+      "shortName": "1313 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1314-battalion",
+      "displayName": "1314. Übungsbataillon Blau",
+      "shortName": "1314 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1315-battalion",
+      "displayName": "1315. Übungsbataillon Blau",
+      "shortName": "1315 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159149871",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1316-battalion",
+      "displayName": "1316. Übungsbataillon Blau",
+      "shortName": "1316 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151529",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1317-battalion",
+      "displayName": "1317. Übungsbataillon Blau",
+      "shortName": "1317 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:11-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151353",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:blue:1318-battalion",
+      "displayName": "1318. Übungsbataillon Blau",
+      "shortName": "1318 UebBtl B",
+      "actorId": "actor:exercise:blue",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:blue:12-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159140675",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2301-battalion",
+      "displayName": "2301. Übungsbataillon Rot",
+      "shortName": "2301 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2302-battalion",
+      "displayName": "2302. Übungsbataillon Rot",
+      "shortName": "2302 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2303-battalion",
+      "displayName": "2303. Übungsbataillon Rot",
+      "shortName": "2303 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142001",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2304-battalion",
+      "displayName": "2304. Übungsbataillon Rot",
+      "shortName": "2304 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2305-battalion",
+      "displayName": "2305. Übungsbataillon Rot",
+      "shortName": "2305 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2306-battalion",
+      "displayName": "2306. Übungsbataillon Rot",
+      "shortName": "2306 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2307-battalion",
+      "displayName": "2307. Übungsbataillon Rot",
+      "shortName": "2307 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142001",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2308-battalion",
+      "displayName": "2308. Übungsbataillon Rot",
+      "shortName": "2308 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2309-battalion",
+      "displayName": "2309. Übungsbataillon Rot",
+      "shortName": "2309 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2310-battalion",
+      "displayName": "2310. Übungsbataillon Rot",
+      "shortName": "2310 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2311-battalion",
+      "displayName": "2311. Übungsbataillon Rot",
+      "shortName": "2311 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142001",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2312-battalion",
+      "displayName": "2312. Übungsbataillon Rot",
+      "shortName": "2312 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2313-battalion",
+      "displayName": "2313. Übungsbataillon Rot",
+      "shortName": "2313 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2314-battalion",
+      "displayName": "2314. Übungsbataillon Rot",
+      "shortName": "2314 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2315-battalion",
+      "displayName": "2315. Übungsbataillon Rot",
+      "shortName": "2315 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142001",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2316-battalion",
+      "displayName": "2316. Übungsbataillon Rot",
+      "shortName": "2316 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159151613",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2317-battalion",
+      "displayName": "2317. Übungsbataillon Rot",
+      "shortName": "2317 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-gren-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:21-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159147229",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    },
+    {
+      "id": "formation:exercise:red:2318-battalion",
+      "displayName": "2318. Übungsbataillon Rot",
+      "shortName": "2318 UebBtl R",
+      "actorId": "actor:exercise:red",
+      "structureId": "structure:tactical:pz-btl",
+      "echelon": "Battalion",
+      "parentFormationId": "formation:exercise:red:22-brigade",
+      "childFormationIds": [],
+      "homeNodeId": "node:place:1159142043",
+      "status": "Training",
+      "activatedDate": "2026-01-01",
+      "disbandedDate": "",
+      "revision": 1,
+      "revisionHistory": [],
+      "dataQuality": "Fictional",
+      "sourceId": "source:wk3-exercise-hierarchy"
+    }
+  ]
+}
