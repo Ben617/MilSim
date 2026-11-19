@@ -174,18 +174,63 @@ namespace MilSim::BattleContract
 			{
 				OutProblems.Add(TEXT("Ergebnis gehoert nicht zu dieser Anfrage (RequestId, PackageId bzw. PackageHash)"));
 			}
-			TSet<FName> Known;
-			for (const FMilBattleFormation& F : Request->Formations)
-			{
-				Known.Add(F.FormationId);
-			}
 			for (const FMilBattleFormationResult& F : Result.Formations)
 			{
-				if (!Known.Contains(F.FormationId))
+				const FMilBattleFormation* Source = Request->Formations.FindByPredicate([&F](const FMilBattleFormation& C) { return C.FormationId == F.FormationId; });
+				if (!Source)
 				{
 					OutProblems.Add(FString::Printf(TEXT("%s: Verband war nicht in der Anfrage"), *F.FormationId.ToString()));
+					continue;
+				}
+				// Verluste hoechstens so hoch wie der Bestand der Anfrage
+				for (const FMilBattlePersonnelLoss& L : F.PersonnelLosses)
+				{
+					const FMilBattlePersonnel* P = Source->Personnel.FindByPredicate([&L](const FMilBattlePersonnel& C) { return C.CategoryId == L.CategoryId; });
+					if (!P || L.Killed + L.Wounded + L.Missing + L.Captured > P->Deployable)
+					{
+						OutProblems.Add(FString::Printf(TEXT("%s: Personalverluste %s ohne Bestand oder ueber dem Bestand"), *F.FormationId.ToString(), *L.CategoryId.ToString()));
+					}
+				}
+				for (const FMilBattleSystemLoss& L : F.SystemLosses)
+				{
+					const FMilBattleSystem* S = Source->Systems.FindByPredicate([&L](const FMilBattleSystem& C) { return C.SystemId == L.SystemId; });
+					if (!S || L.Destroyed < 0 || L.Damaged < 0 || L.Abandoned < 0 || L.Destroyed + L.Damaged + L.Abandoned > S->Operational)
+					{
+						OutProblems.Add(FString::Printf(TEXT("%s: Systemverluste %s ohne Bestand oder ueber dem Bestand"), *F.FormationId.ToString(), *L.SystemId.ToString()));
+					}
+				}
+				for (const FMilBattleConsumption& U : F.Consumption)
+				{
+					const FMilBattleSupply* S = Source->Supply.FindByPredicate([&U](const FMilBattleSupply& C) { return C.ResourceId == U.ResourceId; });
+					if (!S || U.Consumed < 0.0 || U.Consumed > S->Available + UE_KINDA_SMALL_NUMBER
+						|| (S->MaximumConsumption >= 0.0 && U.Consumed > S->MaximumConsumption + UE_KINDA_SMALL_NUMBER))
+					{
+						OutProblems.Add(FString::Printf(TEXT("%s: Verbrauch %s ohne Vorrat oder ueber Vorrat bzw. Freigabe"), *F.FormationId.ToString(), *U.ResourceId.ToString()));
+					}
 				}
 			}
+			for (const FMilBattleInfrastructureEffect& E : Result.Infrastructure)
+			{
+				if (!Request->InfrastructureObjectIds.Contains(E.ObjectId))
+				{
+					OutProblems.Add(FString::Printf(TEXT("%s: Infrastruktur war nicht in der Anfrage"), *E.ObjectId.ToString()));
+				}
+			}
+			if (Result.WinningSide >= Request->Sides.Num())
+			{
+				OutProblems.Add(FString::Printf(TEXT("Siegerseite %d gibt es nicht"), Result.WinningSide));
+			}
+		}
+		for (const FMilBattleInfrastructureEffect& E : Result.Infrastructure)
+		{
+			if (E.ObjectId.IsNone() || !FMath::IsFinite(E.DamageFraction) || E.DamageFraction < 0.f || E.DamageFraction > 1.f || E.Explanation.TrimStartAndEnd().IsEmpty())
+			{
+				OutProblems.Add(FString::Printf(TEXT("%s: Infrastrukturwirkung braucht ID, Anteil 0..1 und Erklaerung"), *E.ObjectId.ToString()));
+			}
+		}
+		if (!FMath::IsFinite(Result.TerritorialShiftKm))
+		{
+			OutProblems.Add(TEXT("Raumgewinn ist keine Zahl"));
 		}
 		for (const FMilBattleFormationResult& F : Result.Formations)
 		{
@@ -195,6 +240,11 @@ namespace MilSim::BattleContract
 				{
 					OutProblems.Add(FString::Printf(TEXT("%s: negative Verluste (%s)"), *F.FormationId.ToString(), *L.CategoryId.ToString()));
 				}
+			}
+			if (!FMath::IsFinite(F.MoraleDelta) || F.MoraleDelta < -1.f || F.MoraleDelta > 1.f
+				|| !FMath::IsFinite(F.ExperienceDelta) || F.ExperienceDelta < 0.f || F.ExperienceDelta > 1.f || !FMath::IsFinite(F.DisplacementKm))
+			{
+				OutProblems.Add(FString::Printf(TEXT("%s: Moral -1..1, Erfahrung 0..1 und Verschiebung als Zahl erwartet"), *F.FormationId.ToString()));
 			}
 		}
 		if (!Result.ContentHash.IsEmpty() && Result.ContentHash != ComputeHash(Result))

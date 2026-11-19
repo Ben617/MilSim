@@ -151,7 +151,10 @@
 			"heldBySide": 0
 		}
 	],
+	"infrastructureObjectIds": [
+		"infrastructure:bridge-werra-1"
+	],
 	"timeLimitMinutes": 45,
 	"bPlacementPhase": true,
-	"contentHash": "799A34B35C19E1F8C838149032072E97A80EB531"
+	"contentHash": "C77A9ADC3A82BC9A27B34D799A1F340477685F5B"
 }

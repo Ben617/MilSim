@@ -179,6 +179,8 @@ struct MILSIMCONTRACT_API FMilBattleRequest
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleSide> Sides;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleFormation> Formations;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleObjective> Objectives;
+	// Infrastrukturobjekte der Weltkarte im Gefechtsraum (Bruecken, Knoten); nur diese darf das Ergebnis beschaedigen
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FName> InfrastructureObjectIds;
 	// 0 = ohne Zeitlimit (Ende durch Siegbedingung oder Rueckzug)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float TimeLimitMinutes = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") bool bPlacementPhase = true;
@@ -227,10 +229,23 @@ struct MILSIMCONTRACT_API FMilBattleFormationResult
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattlePersonnelLoss> PersonnelLosses;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleSystemLoss> SystemLosses;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleConsumption> Consumption;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float Morale = 1.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float Experience = 0.f;
+	// Aenderungen gegenueber der Anfrage (wie WK7-Bericht): Moral -1..1, Erfahrung 0..1
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float MoraleDelta = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float ExperienceDelta = 0.f;
+	// Eigene Bewegung in km quer zur Front: positiv = vorgerueckt, negativ = ausgewichen (WK7-Bericht: DisplacementKm)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float DisplacementKm = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FMilBattleGeoPoint EndPosition;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") bool bWithdrew = false;
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMCONTRACT_API FMilBattleInfrastructureEffect
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FName ObjectId;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float DamageFraction = 0.f;	// 0..1
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FString Explanation;
 };
 
 // Ergebnis: dasselbe Format fuer gespielte, KI- und aggregierte Gefechte (WK7 §11)
@@ -250,6 +265,10 @@ struct MILSIMCONTRACT_API FMilBattleResult
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float PlayedMinutes = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleFormationResult> Formations;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleObjective> Objectives;
+	// Raumgewinn in km entlang der Frontnormalen; positiv = Anfrage-Seite 0 hat Raum gewonnen (WK7: Seite A)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") float TerritorialShiftKm = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") TArray<FMilBattleInfrastructureEffect> Infrastructure;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FString Summary;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Battle") FString ContentHash;
 };
 

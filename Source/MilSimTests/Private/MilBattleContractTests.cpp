@@ -86,6 +86,7 @@ namespace MilBattleContractExamples
 		Objective.Position = At(51.0, 10.0);
 		Objective.HeldBySide = 0;
 		R.Objectives = { Objective };
+		R.InfrastructureObjectIds = { TEXT("infrastructure:bridge-werra-1") };
 		R.TimeLimitMinutes = 45.f;
 		MilSim::BattleContract::Seal(R);
 		return R;
@@ -111,18 +112,29 @@ namespace MilBattleContractExamples
 		Puma.Damaged = 2;
 		De.SystemLosses = { Puma };
 		De.Consumption = { { TEXT("resource:fuel"), 2400.0 } };
-		De.Morale = 0.55f;
+		De.MoraleDelta = -0.3f;
+		De.ExperienceDelta = 0.05f;
+		De.DisplacementKm = -0.6f;	// Seite 0 weicht zurueck
 		De.EndPosition = At(51.009, 10.001);
 		De.bWithdrew = true;
 		FMilBattleFormationResult Ru;
 		Ru.FormationId = TEXT("formation:ru-msk-1");
 		Ru.PersonnelLosses = { { TEXT("personnel:infantry"), 11, 20, 0, 0 } };
-		Ru.Morale = 0.7f;
+		Ru.MoraleDelta = -0.1f;
+		Ru.ExperienceDelta = 0.05f;
+		Ru.DisplacementKm = 0.6f;	// Seite 1 rueckt nach
 		Ru.EndPosition = At(51.0, 10.0);
 		Out.Formations = { De, Ru };
 		FMilBattleObjective Objective = R.Objectives[0];
 		Objective.HeldBySide = 1;
 		Out.Objectives = { Objective };
+		Out.TerritorialShiftKm = -0.6f;	// Seite 1 hat Raum gewonnen
+		FMilBattleInfrastructureEffect Bridge;
+		Bridge.ObjectId = TEXT("infrastructure:bridge-werra-1");
+		Bridge.DamageFraction = 0.2f;
+		Bridge.Explanation = TEXT("Artilleriefeuer auf den Uebergang");
+		Out.Infrastructure = { Bridge };
+		Out.Summary = TEXT("Die Mot.-Schuetzenkompanie nimmt Hoehe 212; die PzGrenKp weicht 600 m zurueck.");
 		MilSim::BattleContract::Seal(Out);
 		return Out;
 	}

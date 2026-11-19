@@ -4,6 +4,7 @@
 #include "MilBattleContract.h"
 
 struct FMilStrategicBattlePackageRecord;
+struct FMilStrategicBattleReportRecord;
 struct FMilStrategicEngagement;
 struct FMilStrategicForcePackage;
 struct FMilStrategicOperationsPackage;
@@ -24,4 +25,17 @@ namespace MilSim::WorldMap
 	MILSIMWORLDMAP_API bool MakeBattleRequest(const FMilStrategicBattlePackageRecord& Package, const FMilStrategicEngagement& Engagement,
 		const FMilStrategicForcePackage& Forces, const FMilStrategicOperationsPackage& Operations, FName HumanActorId,
 		FMilBattleRequest& OutRequest, TArray<FString>& OutProblems);
+
+	// Rueckweg Gefecht -> Weltkarte: aus dem Gefechtsergebnis wird der Gefechtsbericht (WK7-M7), den
+	// FMilWorldMapSession::ImportBattleReport annimmt und ApplyBattleReport anwendet.
+	// - Ergebnis muss zur Anfrage und die Anfrage zum Paket gehoeren (IDs, Pruefsummen, Seite 0 = SideA).
+	// - Je Verband des Pakets ein Ausgang mit allen Personalkategorien, Systemen und Reservierungen; Verbaende ohne
+	//   Ergebnis bleiben ohne Verluste. Aufgegebene Systeme zaehlen als zerstoert. Verbrauch ganzzahlig gerundet.
+	// - Raumgewinn und Verschiebung auf den Gefechtsradius begrenzt; Ende: Sieg des Initiators = ObjectiveSecured,
+	//   Sieg des anderen = AttackerRepulsed, Rueckzug/Abbruch = Withdrawal, Zeitlimit/offen = Stalemate.
+	// - PLATZHALTER Phasen: das Gefecht erfasst keine Phasen. Die Phasen des Profils werden mit den Faehigkeiten des
+	//   Pakets befuellt, ihr Anteil folgt dem Raumgewinn; alle Wirkungen stehen in der Feuerphase.
+	MILSIMWORLDMAP_API bool MakeBattleReport(const FMilBattleResult& Result, const FMilBattleRequest& Request,
+		const FMilStrategicBattlePackageRecord& Package, const FMilStrategicOperationsPackage& Operations,
+		FMilStrategicBattleReportRecord& OutReport, TArray<FString>& OutProblems);
 }

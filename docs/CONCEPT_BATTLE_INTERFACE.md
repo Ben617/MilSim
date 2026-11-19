@@ -205,6 +205,36 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
   - `FMilOrgNode::OriginId` und `FMilScenarioForce::OriginId`: Herkunfts-IDs, mitgespeichert.
 - **Weltkarte (`MilSimWorldMap`):** `MilSim::WorldMap::MakeBattleRequest(Package, Engagement, Forces, Operations,
   HumanActorId, …)` in `MilStrategicBattleRequest.h/.cpp`.
+- **Rückweg (Nachtrag 2026-11-19):**
+  - Ergebnis nach der Semantik des WK7-Berichts:
+    - je Verband `moraleDelta` (−1..1), `experienceDelta` (0..1) und `displacementKm` (eigene Bewegung quer zur
+      Front, positiv = vorgerückt);
+    - im Kopf `territorialShiftKm` (positiv = Anfrage-Seite 0 hat Raum gewonnen), `infrastructure`
+      (Objekt, Schadensanteil 0..1, Erklärung) und `summary`.
+  - Die Anfrage trägt `infrastructureObjectIds` aus `InfrastructureNodeIds` des Pakets.
+  - `Validate(Result, &Request)` prüft jetzt auch:
+    - Verluste nicht über dem Bestand;
+    - Verbrauch nicht über Vorrat und Freigabe;
+    - Infrastruktur nur aus der Anfrage;
+    - Wertebereiche.
+  - `MilSim::WorldMap::MakeBattleReport(Result, Request, Package, Operations, …)` macht daraus den
+    `FMilStrategicBattleReportRecord`, den `ImportBattleReport` annimmt:
+    - ein Ausgang je Paketverband, mit allen Kategorien, Systemen und Reservierungen;
+    - aufgegebene Systeme zählen als zerstört;
+    - Raumgewinn und Verschiebung sind auf den Radius begrenzt.
+  - Abbildung der Abschlussgründe:
+
+    | Ergebnis | Bericht |
+    |---|---|
+    | Sieg des Initiators | `ObjectiveSecured` |
+    | Sieg der anderen Seite | `AttackerRepulsed` |
+    | Rückzug oder Abbruch | `Withdrawal` |
+    | Zeitlimit oder offen | `Stalemate` |
+
+  - **PLATZHALTER Phasen:** Das Gefecht erfasst keine Phasen. Der Bericht füllt die Phasen des Profils mit den
+    Fähigkeiten des Pakets und setzt ihren Anteil aus dem Raumgewinn. Alle Wirkungen stehen in der Feuerphase.
+  - Test `MilSim.WorldMap.BattleReturn` mit echter WK2–WK7-Sitzung: Paket → Anfrage → Ergebnis (JSON) → Bericht →
+    Import → Anwendung; das Gefecht ist danach abgeschlossen und die Sitzung gültig.
 - **Gemeinsame Referenz:** `Data/Battle/Examples/request_v1.json` und `result_v1.json`. Neu erzeugen mit
   `MilSimPerf.Contract.WriteExamples`, aber nur bei einer bewussten Vertragsänderung.
 - **Tests:**
@@ -229,5 +259,6 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 - GS-M5:
   - Aufstellungsräume und Ziele aus der Georeferenz; heute kommen sie aus Karte bzw. Generator.
   - Rückkehr zur Weltkarte und Speichern/Laden mitten im Gefecht.
-- GS-M6: Verbindung `FMilBattleResult` → `FMilStrategicBattleReportRecord` und End-to-End-Lauf über die Oberfläche
-  der Weltkarte.
+- GS-M6: End-to-End-Lauf über die Oberfläche der Weltkarte. Die Verbindung `FMilBattleResult` →
+  `FMilStrategicBattleReportRecord` steht (`MakeBattleReport`); die Oberfläche lädt heute noch den Bericht und nicht
+  das Ergebnis.

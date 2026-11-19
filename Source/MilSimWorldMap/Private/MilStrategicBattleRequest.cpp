@@ -20,6 +20,22 @@ namespace MilSim::WorldMap
 			return Type == EMilStrategicOperationOrderType::Attack || Type == EMilStrategicOperationOrderType::PrepareAttack
 				|| Type == EMilStrategicOperationOrderType::PrepareCounterattack;
 		}
+
+		double BridgeSideCapability(const FMilStrategicBattlePackageRecord& Package, FName ActorId, EMilStrategicCapabilityDimension Dimension)
+		{
+			double Sum = 0.0;
+			for (const FMilStrategicBattleFormationSnapshot& Formation : Package.Formations)
+			{
+				if (Formation.ActorId != ActorId)
+				{
+					continue;
+				}
+				const FMilStrategicBattleCapabilitySnapshot* Capability = Formation.Capabilities.FindByPredicate(
+					[Dimension](const FMilStrategicBattleCapabilitySnapshot& C) { return C.Dimension == Dimension; });
+				Sum += Capability ? (Capability->bKnown ? Capability->AdjustedValue : Capability->BaseValue) : 0.0;
+			}
+			return Sum;
+		}
 	}
 
 	bool MakeBattleRequest(const FMilStrategicBattlePackageRecord& Package, const FMilStrategicEngagement& Engagement,
@@ -43,6 +59,7 @@ namespace MilSim::WorldMap
 		R.Map.SizeMetersY = Size;
 		R.Map.bGeoReferenced = true;
 		R.Map.Center = Geo(Package.Center);
+		R.InfrastructureObjectIds = Package.InfrastructureNodeIds;
 		// Seiten
 		const FName SideActors[2] = { Engagement.SideAActorId, Engagement.SideBActorId };
 		const TArray<FName>* Known[2] = { &Package.SideAKnownEnemyFormationIds, &Package.SideBKnownEnemyFormationIds };
@@ -143,5 +160,203 @@ namespace MilSim::WorldMap
 		MilSim::BattleContract::Validate(R, OutProblems);
 		OutRequest = MoveTemp(R);
 		return OutProblems.Num() == Before;
+	}
+
+	bool MakeBattleReport(const FMilBattleResult& Result, const FMilBattleRequest& Request,
+		const FMilStrategicBattlePackageRecord& Package, const FMilStrategicOperationsPackage& Operations,
+		FMilStrategicBattleReportRecord& OutReport, TArray<FString>& OutProblems)
+	{
+		const int32 Before = OutProblems.Num();
+		MilSim::BattleContract::Validate(Request, OutProblems);
+		MilSim::BattleContract::Validate(Result, &Request, OutProblems);
+		if (Request.PackageId != Package.Id || Request.PackageHash != Package.ContentHash)
+		{
+			OutProblems.Add(TEXT("Anfrage gehoert nicht zu diesem Gefechtspaket (PackageId bzw. Pruefsumme)"));
+		}
+		if (Request.Sides.Num() != 2 || Request.Sides[0].ActorId != Package.SideAActorId || Request.Sides[1].ActorId != Package.SideBActorId)
+		{
+			OutProblems.Add(TEXT("Seiten der Anfrage passen nicht zu SideA/SideB des Pakets"));
+		}
+		if (Package.ResolutionMode != EMilStrategicBattleResolutionMode::TacticalPlayer && Package.ResolutionMode != EMilStrategicBattleResolutionMode::TacticalAI)
+		{
+			OutProblems.Add(TEXT("Nur taktisch aufgeloeste Pakete erwarten ein Gefechtsergebnis"));
+		}
+		const FMilStrategicResolutionProfileDefinition* Profile = Operations.FindResolutionProfile(Package.ResolutionProfileId);
+		if (!Profile)
+		{
+			OutProblems.Add(FString::Printf(TEXT("Aufloesungsprofil %s fehlt"), *Package.ResolutionProfileId.ToString()));
+		}
+		if (OutProblems.Num() != Before)
+		{
+			return false;
+		}
+
+		const double Radius = Package.RadiusKm;
+		FMilStrategicBattleReportRecord Report;
+		Report.Id = FName(*(TEXT("battle-report:") + Result.ResultId.ToString()));
+		Report.BattlePackageId = Package.Id;
+		Report.BattlePackageHash = Package.ContentHash;
+		Report.ResolutionMode = Package.ResolutionMode;
+		Report.RandomSeed = Package.RandomSeed;
+		Report.CreatedAt = Package.CreatedAt + FTimespan::FromMinutes(FMath::Max(1.0, static_cast<double>(Result.PlayedMinutes)));
+		Report.TerritorialShiftKm = FMath::Clamp(static_cast<double>(Result.TerritorialShiftKm), -Radius, Radius);
+
+		// Ausgaenge je Verband des Pakets
+		int32 Effects[2][2] = { { 0, 0 }, { 0, 0 } };	// [Seite][Personal, Systeme]
+		for (const FMilStrategicBattleFormationSnapshot& Snap : Package.Formations)
+		{
+			const FMilBattleFormationResult* FR = Result.Formations.FindByPredicate([&Snap](const FMilBattleFormationResult& C) { return C.FormationId == Snap.FormationId; });
+			const int32 Side = Snap.ActorId == Package.SideAActorId ? 0 : 1;
+			FMilStrategicBattleFormationOutcome& Outcome = Report.FormationOutcomes.AddDefaulted_GetRef();
+			Outcome.FormationId = Snap.FormationId;
+			for (const FMilStrategicBattlePersonnelSnapshot& P : Snap.Personnel)
+			{
+				FMilStrategicBattlePersonnelEffect& E = Outcome.Personnel.AddDefaulted_GetRef();
+				E.CategoryId = P.CategoryId;
+				if (const FMilBattlePersonnelLoss* L = FR ? FR->PersonnelLosses.FindByPredicate([&P](const FMilBattlePersonnelLoss& C) { return C.CategoryId == P.CategoryId; }) : nullptr)
+				{
+					E.Killed = L->Killed;
+					E.Wounded = L->Wounded;
+					E.Missing = L->Missing;
+					E.Captured = L->Captured;
+				}
+				const int32 Total = E.Killed + E.Wounded + E.Missing + E.Captured;
+				if (Total > P.Deployable)
+				{
+					OutProblems.Add(FString::Printf(TEXT("%s: %d Personalverluste %s bei %d Einsatzbereiten"), *Snap.FormationId.ToString(), Total, *P.CategoryId.ToString(), P.Deployable));
+				}
+				Effects[Side][0] += Total;
+			}
+			for (const FMilStrategicBattleSystemSnapshot& S : Snap.Systems)
+			{
+				FMilStrategicBattleSystemEffect& E = Outcome.Systems.AddDefaulted_GetRef();
+				E.SystemId = S.SystemId;
+				if (const FMilBattleSystemLoss* L = FR ? FR->SystemLosses.FindByPredicate([&S](const FMilBattleSystemLoss& C) { return C.SystemId == S.SystemId; }) : nullptr)
+				{
+					E.Destroyed = L->Destroyed + L->Abandoned;
+					E.Damaged = L->Damaged;
+				}
+				if (E.Destroyed + E.Damaged > S.Operational)
+				{
+					OutProblems.Add(FString::Printf(TEXT("%s: Systemverluste %s ueber dem einsatzbereiten Bestand"), *Snap.FormationId.ToString(), *S.SystemId.ToString()));
+				}
+				Effects[Side][1] += E.Destroyed + E.Damaged;
+			}
+			for (const FMilStrategicBattleResourceReservation& Reservation : Package.ResourceReservations)
+			{
+				if (Reservation.FormationId != Snap.FormationId)
+				{
+					continue;
+				}
+				FMilStrategicBattleResourceEffect& E = Outcome.Resources.AddDefaulted_GetRef();
+				E.ResourceId = Reservation.ResourceId;
+				if (const FMilBattleConsumption* U = FR ? FR->Consumption.FindByPredicate([&Reservation](const FMilBattleConsumption& C) { return C.ResourceId == Reservation.ResourceId; }) : nullptr)
+				{
+					E.Consumed = FMath::Clamp<int64>(FMath::RoundToInt64(U->Consumed), 0, Reservation.MaximumConsumption);
+				}
+			}
+			if (FR)
+			{
+				for (const FMilBattlePersonnelLoss& L : FR->PersonnelLosses)
+				{
+					if (!Snap.Personnel.ContainsByPredicate([&L](const FMilStrategicBattlePersonnelSnapshot& C) { return C.CategoryId == L.CategoryId; }))
+					{
+						OutProblems.Add(FString::Printf(TEXT("%s: Personalkategorie %s fehlt im Paket"), *Snap.FormationId.ToString(), *L.CategoryId.ToString()));
+					}
+				}
+				for (const FMilBattleSystemLoss& L : FR->SystemLosses)
+				{
+					if (!Snap.Systems.ContainsByPredicate([&L](const FMilStrategicBattleSystemSnapshot& C) { return C.SystemId == L.SystemId; }))
+					{
+						OutProblems.Add(FString::Printf(TEXT("%s: System %s fehlt im Paket"), *Snap.FormationId.ToString(), *L.SystemId.ToString()));
+					}
+				}
+				Outcome.MoraleDelta = FMath::Clamp(static_cast<double>(FR->MoraleDelta), -1.0, 1.0);
+				Outcome.ExperienceDelta = FMath::Clamp(static_cast<double>(FR->ExperienceDelta), 0.0, 1.0);
+				Outcome.DisplacementKm = FMath::Clamp(static_cast<double>(FR->DisplacementKm), -Radius, Radius);
+			}
+			else
+			{
+				// Ohne Ergebnis (nicht eingesetzt): bewegt sich mit seiner Seite (Vorzeichen wie der WK7-Aufloeser)
+				Outcome.DisplacementKm = Side == 0 ? Report.TerritorialShiftKm : -Report.TerritorialShiftKm;
+			}
+		}
+
+		// PLATZHALTER Phasen (siehe Kopf)
+		const double Share = Radius > UE_DOUBLE_SMALL_NUMBER ? FMath::Clamp(0.5 + Report.TerritorialShiftKm / (2.0 * Radius), 0.0, 1.0) : 0.5;
+		bool bEffectsPlaced = false;
+		for (const EMilStrategicBattlePhase Phase : Profile->Phases)
+		{
+			const FMilStrategicBattlePhaseDefinition* Definition = Operations.FindBattlePhase(Phase);
+			if (!Definition)
+			{
+				OutProblems.Add(TEXT("Aufloesungsprofil referenziert eine fehlende Phasendefinition"));
+				continue;
+			}
+			FMilStrategicBattlePhaseResult& Out = Report.Phases.AddDefaulted_GetRef();
+			Out.Phase = Phase;
+			Out.RandomFactor = 1.0;
+			Out.SideAPhaseShare = Share;
+			for (const FMilStrategicBattleCapabilityWeight& Weight : Definition->CapabilityWeights)
+			{
+				FMilStrategicBattlePhaseDimensionResult& D = Out.Dimensions.AddDefaulted_GetRef();
+				D.Dimension = Weight.Dimension;
+				D.Weight = Weight.Weight;
+				D.SideAValue = BridgeSideCapability(Package, Package.SideAActorId, Weight.Dimension);
+				D.SideBValue = BridgeSideCapability(Package, Package.SideBActorId, Weight.Dimension);
+				const double Total = D.SideAValue + D.SideBValue;
+				D.SideAShare = Total > UE_DOUBLE_SMALL_NUMBER ? D.SideAValue / Total : 0.5;
+				D.Explanation = FString::Printf(TEXT("Paket: A %.3f / B %.3f; Gewicht %.2f"), D.SideAValue, D.SideBValue, D.Weight);
+			}
+			if (Phase == EMilStrategicBattlePhase::Fire && !bEffectsPlaced)
+			{
+				Out.SideAPersonnelEffects = Effects[0][0];
+				Out.SideBPersonnelEffects = Effects[1][0];
+				Out.SideASystemEffects = Effects[0][1];
+				Out.SideBSystemEffects = Effects[1][1];
+				bEffectsPlaced = true;
+			}
+			Out.Explanation = FString::Printf(TEXT("Taktisch aufgeloest; Phase nicht einzeln erfasst, A-Anteil %.3f aus dem Raumgewinn."), Share);
+		}
+
+		// Ende
+		const int32 InitiatorSide = Package.InitiatorActorId == Package.SideAActorId ? 0 : Package.InitiatorActorId == Package.SideBActorId ? 1
+			: Request.Sides[0].Order == EMilBattleOrder::Attack ? 0 : 1;
+		switch (Result.EndReason)
+		{
+		case EMilBattleEndReason::Victory:
+			Report.EndReason = Result.WinningSide == InitiatorSide ? EMilStrategicBattleEndReason::ObjectiveSecured
+				: Result.WinningSide >= 0 ? EMilStrategicBattleEndReason::AttackerRepulsed : EMilStrategicBattleEndReason::Stalemate;
+			break;
+		case EMilBattleEndReason::Withdrawal:
+		case EMilBattleEndReason::Aborted:
+			Report.EndReason = EMilStrategicBattleEndReason::Withdrawal;
+			break;
+		default:
+			Report.EndReason = EMilStrategicBattleEndReason::Stalemate;
+			break;
+		}
+
+		for (const FMilBattleInfrastructureEffect& E : Result.Infrastructure)
+		{
+			if (!Package.InfrastructureNodeIds.Contains(E.ObjectId))
+			{
+				OutProblems.Add(FString::Printf(TEXT("%s: Infrastruktur gehoert nicht zum Paket"), *E.ObjectId.ToString()));
+				continue;
+			}
+			FMilStrategicBattleInfrastructureEffect& Out = Report.InfrastructureEffects.AddDefaulted_GetRef();
+			Out.ObjectId = E.ObjectId;
+			Out.DamageFraction = FMath::Clamp(static_cast<double>(E.DamageFraction), 0.0, 1.0);
+			Out.Explanation = E.Explanation;
+		}
+		Report.Summary = !Result.Summary.TrimStartAndEnd().IsEmpty() ? Result.Summary
+			: FString::Printf(TEXT("Taktisches Gefecht nach %.0f min beendet; Raumverschiebung %.2f km."), Result.PlayedMinutes, Report.TerritorialShiftKm);
+		Report.ContentHash = Report.ComputeContentHash();
+		if (OutProblems.Num() != Before)
+		{
+			return false;
+		}
+		OutReport = MoveTemp(Report);
+		return true;
 	}
 }

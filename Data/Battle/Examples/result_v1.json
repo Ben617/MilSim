@@ -34,8 +34,9 @@
 					"consumed": 2400
 				}
 			],
-			"morale": 0.55000001192092896,
-			"experience": 0,
+			"moraleDelta": -0.30000001192092896,
+			"experienceDelta": 0.05000000074505806,
+			"displacementKm": -0.60000002384185791,
 			"endPosition":
 			{
 				"latitude": 51.009,
@@ -56,8 +57,9 @@
 			],
 			"systemLosses": [],
 			"consumption": [],
-			"morale": 0.69999998807907104,
-			"experience": 0,
+			"moraleDelta": -0.10000000149011612,
+			"experienceDelta": 0.05000000074505806,
+			"displacementKm": 0.60000002384185791,
 			"endPosition":
 			{
 				"latitude": 51,
@@ -77,5 +79,14 @@
 			"heldBySide": 1
 		}
 	],
-	"contentHash": "A8CFD5FBB77971C7F540AEC05BEF77B450D33126"
+	"territorialShiftKm": -0.60000002384185791,
+	"infrastructure": [
+		{
+			"objectId": "infrastructure:bridge-werra-1",
+			"damageFraction": 0.20000000298023224,
+			"explanation": "Artilleriefeuer auf den Uebergang"
+		}
+	],
+	"summary": "Die Mot.-Schuetzenkompanie nimmt Hoehe 212; die PzGrenKp weicht 600 m zurueck.",
+	"contentHash": "58B3E72D50BEA7CBC93828A6E102816CB1400F2F"
 }
