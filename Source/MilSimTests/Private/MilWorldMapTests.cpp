@@ -5814,6 +5814,288 @@ bool FMilWorldMapBattleResolutionTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapBattleReportApplicationTest,
+	"MilSim.WorldMap.WK7.AtomicBattleReportReturn",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilWorldMapBattleReportApplicationTest::RunTest(const FString& Parameters)
+{
+	FMilWorldMapDocument Map;
+	FMilStrategicForcePackage Forces;
+	FMilStrategicPoliticsPackage Politics;
+	FMilStrategicLogisticsPackage Logistics;
+	FMilStrategicUnitValuesPackage UnitValues;
+	FMilStrategicOperationsPackage Operations;
+	FString Error;
+	TArray<FString> Errors;
+	const bool bLoaded = FMilWorldMapDocument::LoadJsonFile(FPaths::ProjectContentDir()
+		/ TEXT("MilSim/WorldMap/WK2_CentralEurope.json"), Map, &Error)
+		&& FMilStrategicForcePackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK3_CentralEuropeForces.json"), Map, Forces, Errors)
+		&& FMilStrategicPoliticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK4_CentralEuropePolitics.json"), Forces, Politics, Errors)
+		&& FMilStrategicLogisticsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK5_CentralEuropeLogistics.json"), Map, Forces, Logistics, Errors)
+		&& FMilStrategicUnitValuesPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK6_CentralEuropeUnitValues.json"),
+			Map, Forces, Logistics, UnitValues, Errors)
+		&& FMilStrategicOperationsPackage::LoadJsonFile(FPaths::ProjectContentDir()
+			/ TEXT("MilSim/WorldMap/WK7_CentralEuropeOperations.json"),
+			Map, Forces, Politics, Logistics, UnitValues, Operations, Errors);
+	if (!bLoaded)
+	{
+		AddError(Error.IsEmpty() ? FString::Join(Errors, TEXT("; ")) : Error);
+		return true;
+	}
+
+	FMilWorldMapSession Session;
+	if (!Session.InitializeRegionalLogisticsSlice(Map, Forces, Politics, Logistics, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	Session.InitializePersonnelFromPackage(UnitValues);
+	Session.InitializeEquipmentFromPackage(UnitValues);
+	Session.InitializeReadinessFromPackage(UnitValues);
+	Session.OperationsPackageId = Operations.PackageId;
+	Session.OperationsPackageRevision = Operations.PackageRevision;
+	if (Session.RebuildFrontSections(Map, Forces, Operations, TEXT("WK7-M7 Testfront"), &Error) <= 0)
+	{
+		AddError(Error);
+		return true;
+	}
+	const FMilStrategicFrontSection* Section = Session.FrontSections.FindByPredicate([](const auto& Candidate)
+	{
+		return Candidate.SideAActorId == TEXT("actor:exercise:blue")
+			&& Candidate.SideBActorId == TEXT("actor:exercise:red")
+			&& Candidate.RegionIds.Contains(TEXT("region:de"));
+	});
+	const FMilStrategicFormation* Blue = Session.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:blue")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	const FMilStrategicFormation* Red = Session.Formations.FindByPredicate([](const auto& Formation)
+	{
+		return Formation.ActorId == TEXT("actor:exercise:red")
+			&& Formation.Condition.Availability == EMilStrategicAvailability::Active;
+	});
+	if (!Section || !Blue || !Red)
+	{
+		AddError(TEXT("WK7-M7 benoetigt deutschen Frontabschnitt sowie blauen und roten Verband"));
+		return true;
+	}
+	const FName SectionId = Section->Id;
+	const FName FrontId = Section->FrontId;
+	const FName BlueId = Blue->Id;
+	const FName RedId = Red->Id;
+	FMilStrategicEngagement Engagement;
+	Engagement.Id = TEXT("engagement:test:wk7-m7");
+	Engagement.SectionId = SectionId;
+	Engagement.SideAActorId = TEXT("actor:exercise:blue");
+	Engagement.SideBActorId = TEXT("actor:exercise:red");
+	Engagement.FormationIds = {BlueId, RedId};
+	Engagement.InitiatorActorId = Engagement.SideAActorId;
+	const FMilFrontLine* Front = Session.FrontLines.FindByPredicate(
+		[FrontId](const auto& Candidate) { return Candidate.Id == FrontId; });
+	Engagement.Center = Front->Points[0];
+	Engagement.RadiusKm = Operations.ContactDistanceKm;
+	Engagement.WindowStart = Session.CurrentTime;
+	Engagement.WindowEnd = Session.CurrentTime + FTimespan::FromHours(12.0);
+	Engagement.SourceSectionRevision = Section->Revision;
+	Engagement.SourceRelationRevision = 1;
+	Engagement.ClosestDistanceKm = 1.0;
+	Engagement.TriggerExplanation = TEXT("Fiktiver WK7-M7 Ruecklauftest");
+	Engagement.Status = EMilStrategicEngagementStatus::Resolving;
+	Engagement.ResolutionMode = EMilStrategicBattleResolutionMode::Aggregated;
+	Engagement.Revision = 1;
+	Engagement.ChangedAt = Session.CurrentTime;
+	Engagement.ChangeReason = TEXT("WK7-M7 Testentscheidung");
+	Session.Engagements.Add(Engagement);
+	FMilStrategicEngagementRevision& EngagementRevision =
+		Session.EngagementRevisions.AddDefaulted_GetRef();
+	EngagementRevision.EngagementId = Engagement.Id;
+	EngagementRevision.Revision = 1;
+	EngagementRevision.Type = EMilStrategicOperationsChangeType::Created;
+	EngagementRevision.State = Engagement;
+	EngagementRevision.RequestingActorId = Engagement.SideAActorId;
+	EngagementRevision.ChangedAt = Engagement.ChangedAt;
+	EngagementRevision.Reason = Engagement.ChangeReason;
+
+	FMilStrategicBattlePackageRecord Package;
+	FMilStrategicBattleReportRecord Report;
+	if (!Session.MaterializeBattlePackage(Map, Forces, Politics, Logistics, UnitValues, Operations,
+		Engagement.Id, 1, TEXT("WK7-M7 Manifest"), Package, &Error)
+		|| !Session.ResolveBattlePackage(Operations, Package.Id, Report, &Error))
+	{
+		AddError(Error);
+		return true;
+	}
+	FMilWorldMapSession BeforeApply = Session;
+	const FMilWorldMapRegion* RegionBefore = Map.FindRegion(TEXT("region:de"));
+	const int32 RegionPointCount = RegionBefore && RegionBefore->OuterRing(0)
+		? RegionBefore->OuterRing(0)->Num() : 0;
+	TMap<FString, int64> QuantitiesBefore;
+	TMap<FString, int64> ReservedBefore;
+	for (const FMilStrategicBattleResourceReservation& Reservation : Package.ResourceReservations)
+	{
+		const FString Key = Reservation.FormationId.ToString() + TEXT("|") + Reservation.ResourceId.ToString();
+		QuantitiesBefore.Add(Key, Session.GetResourceQuantity(
+			EMilStrategicResourceContainerType::Formation, Reservation.FormationId,
+			Reservation.ResourceId, false));
+		const FMilStrategicFormationSupplyState* Supply = Session.FindFormationSupply(Reservation.FormationId);
+		const FMilStrategicResourceAmount* Reserved = Supply ? Supply->Inventory.ReservedAmounts.FindByPredicate(
+			[&Reservation](const auto& Amount) { return Amount.ResourceId == Reservation.ResourceId; }) : nullptr;
+		ReservedBefore.Add(Key, Reserved ? Reserved->Quantity : 0);
+	}
+
+	const double StartSeconds = FPlatformTime::Seconds();
+	FMilStrategicBattleReportApplication Application;
+	TestTrue(FString::Printf(TEXT("Gefechtsbericht wird atomar zurueckgefuehrt: %s"), *Error),
+		Session.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			TEXT("battle-application:test:wk7-m7"), Report.Id,
+			TEXT("WK7-M7 atomarer Testimport"), Application, &Error));
+	const double ApplyMs = (FPlatformTime::Seconds() - StartSeconds) * 1000.0;
+	AddInfo(FString::Printf(TEXT("WK7-M7 atomarer Gefechtsruecklauf in %.3f ms"), ApplyMs));
+	TestTrue(FString::Printf(TEXT("atomarer Ruecklauf bleibt unter 250 ms: %.3f ms"), ApplyMs),
+		ApplyMs < 250.0);
+	const FMilStrategicBattleReportRecord* AppliedReport = Session.FindBattleReport(Report.Id);
+	const FMilStrategicBattlePackageRecord* AppliedPackage = Session.FindBattlePackage(Package.Id);
+	const FMilStrategicEngagement* Completed = Session.FindEngagement(Engagement.Id);
+	TestTrue(TEXT("Bericht, Paket, Gefecht und append-only Ruecklauf sind abgeschlossen"),
+		AppliedReport && AppliedReport->bApplied && AppliedReport->AppliedAt.GetTicks() > 0
+		&& AppliedPackage && !AppliedPackage->bActive && Completed
+		&& Completed->Status == EMilStrategicEngagementStatus::Completed
+		&& Session.BattleReportApplications.Num() == 1
+		&& Application.BattleReportHash == Report.ContentHash);
+
+	bool bPersonnelExact = true;
+	bool bSystemsExact = true;
+	bool bResourcesExact = true;
+	bool bPositionsChanged = false;
+	bool bHasDisplacement = false;
+	for (const FMilStrategicBattleFormationOutcome& Outcome : Report.FormationOutcomes)
+	{
+		const FMilStrategicBattleFormationSnapshot* Snapshot = Package.Formations.FindByPredicate(
+			[&Outcome](const auto& Candidate) { return Candidate.FormationId == Outcome.FormationId; });
+		const FMilStrategicFormation* CurrentFormation = Session.FindFormation(Outcome.FormationId);
+		bPositionsChanged |= Snapshot && CurrentFormation
+			&& (Snapshot->Position.Latitude != CurrentFormation->Position.Latitude
+				|| Snapshot->Position.Longitude != CurrentFormation->Position.Longitude);
+		bHasDisplacement |= !FMath::IsNearlyZero(Outcome.DisplacementKm);
+		for (const FMilStrategicBattlePersonnelEffect& Effect : Outcome.Personnel)
+		{
+			const FMilStrategicBattlePersonnelSnapshot* Source = Snapshot ? Snapshot->Personnel.FindByPredicate(
+				[&Effect](const auto& Candidate) { return Candidate.CategoryId == Effect.CategoryId; }) : nullptr;
+			const FMilStrategicPersonnelCategoryState* Current =
+				Session.FindPersonnelCategoryState(Outcome.FormationId, Effect.CategoryId);
+			bPersonnelExact &= Source && Current
+				&& Current->Assigned == Source->Assigned - Effect.Killed - Effect.Missing - Effect.Captured
+				&& Current->Deployable == Source->Deployable - Effect.Killed - Effect.Wounded
+					- Effect.Missing - Effect.Captured
+				&& Current->Wounded == Source->Wounded + Effect.Wounded;
+		}
+		for (const FMilStrategicBattleSystemEffect& Effect : Outcome.Systems)
+		{
+			const FMilStrategicBattleSystemSnapshot* Source = Snapshot ? Snapshot->Systems.FindByPredicate(
+				[&Effect](const auto& Candidate) { return Candidate.SystemId == Effect.SystemId; }) : nullptr;
+			const FMilStrategicEquipmentSystemState* Current =
+				Session.FindEquipmentSystemState(Outcome.FormationId, Effect.SystemId);
+			bSystemsExact &= Source && Current && Current->Present == Source->Present - Effect.Destroyed
+				&& Current->Operational == Source->Operational - Effect.Destroyed - Effect.Damaged
+				&& Current->Damaged == Source->Damaged + Effect.Damaged;
+		}
+		for (const FMilStrategicBattleResourceEffect& Effect : Outcome.Resources)
+		{
+			const FString Key = Outcome.FormationId.ToString() + TEXT("|") + Effect.ResourceId.ToString();
+			const FMilStrategicBattleResourceReservation* Reservation = Package.ResourceReservations.FindByPredicate(
+				[&Outcome, &Effect](const auto& Candidate) { return Candidate.FormationId == Outcome.FormationId
+					&& Candidate.ResourceId == Effect.ResourceId; });
+			const FMilStrategicFormationSupplyState* Supply = Session.FindFormationSupply(Outcome.FormationId);
+			const FMilStrategicResourceAmount* Reserved = Supply ? Supply->Inventory.ReservedAmounts.FindByPredicate(
+				[&Effect](const auto& Amount) { return Amount.ResourceId == Effect.ResourceId; }) : nullptr;
+			bResourcesExact &= Reservation && QuantitiesBefore.Contains(Key) && ReservedBefore.Contains(Key)
+				&& Session.GetResourceQuantity(EMilStrategicResourceContainerType::Formation,
+					Outcome.FormationId, Effect.ResourceId, false) == QuantitiesBefore[Key] - Effect.Consumed
+				&& (Reserved ? Reserved->Quantity : 0) == ReservedBefore[Key] - Reservation->MaximumConsumption;
+		}
+	}
+	TestTrue(TEXT("Personal- und Systemverluste werden exakt und erhaltend gebucht"),
+		bPersonnelExact && bSystemsExact);
+	TestTrue(TEXT("Verbrauch wird exakt gebucht und ungenutzte Reservierung freigegeben"), bResourcesExact);
+	TestTrue(TEXT("Verbaende erhalten die berichtete georeferenzierte Verschiebung"),
+		!bHasDisplacement || bPositionsChanged);
+	const FMilFrontLine* FrontAfter = Session.FrontLines.FindByPredicate(
+		[FrontId](const auto& Candidate) { return Candidate.Id == FrontId; });
+	TestTrue(TEXT("freie Kontrollfront wird bei Raumgewinn revisioniert statt Verwaltungsgrenze zu aendern"),
+		FrontAfter && (FMath::IsNearlyZero(Report.TerritorialShiftKm)
+			? FrontAfter->Revision == Package.SourceFrontRevision
+			: FrontAfter->Revision == Package.SourceFrontRevision + 1)
+		&& RegionBefore && RegionBefore->OuterRing(0)
+		&& RegionBefore->OuterRing(0)->Num() == RegionPointCount);
+
+	FString AfterFirstJson;
+	FString AfterRepeatJson;
+	Session.ToJsonString(AfterFirstJson, &Error);
+	FMilStrategicBattleReportApplication RepeatedApplication;
+	TestTrue(TEXT("dieselbe externe Vorgangs-ID ist idempotent"),
+		Session.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			Application.Id, Report.Id, TEXT("WK7-M7 Wiederholung"), RepeatedApplication, &Error));
+	Session.ToJsonString(AfterRepeatJson, &Error);
+	TestEqual(TEXT("idempotente Wiederholung veraendert kein Byte des Session-JSON"),
+		AfterRepeatJson, AfterFirstJson);
+	TestFalse(TEXT("derselbe Bericht kann nicht unter neuer Vorgangs-ID doppelt angewendet werden"),
+		Session.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			TEXT("battle-application:test:wk7-m7:duplicate"), Report.Id,
+			TEXT("verbotene Doppelanwendung"), RepeatedApplication, &Error));
+
+	FMilWorldMapSession RevisionConflict = BeforeApply;
+	RevisionConflict.Formations.FindByPredicate([BlueId](const auto& Candidate)
+		{ return Candidate.Id == BlueId; })->Condition.Revision++;
+	FString ConflictBefore;
+	FString ConflictAfter;
+	RevisionConflict.ToJsonString(ConflictBefore, &Error);
+	TestFalse(TEXT("veraltete Formationsrevision lehnt den gesamten Ruecklauf ab"),
+		RevisionConflict.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			TEXT("battle-application:test:wk7-m7:conflict"), Report.Id,
+			TEXT("Revisionskonflikt"), RepeatedApplication, &Error));
+	RevisionConflict.ToJsonString(ConflictAfter, &Error);
+	TestEqual(TEXT("Revisionskonflikt hinterlaesst keine Teilwirkung"), ConflictAfter, ConflictBefore);
+
+	FMilWorldMapSession ReservationConflict = BeforeApply;
+	const FMilStrategicBattleResourceReservation& FirstReservation = Package.ResourceReservations[0];
+	FMilStrategicFormationSupplyState* BrokenSupply =
+		ReservationConflict.FindFormationSupply(FirstReservation.FormationId);
+	FMilStrategicResourceAmount* BrokenReserved = BrokenSupply->Inventory.ReservedAmounts.FindByPredicate(
+		[&FirstReservation](const auto& Amount) { return Amount.ResourceId == FirstReservation.ResourceId; });
+	BrokenReserved->Quantity = FirstReservation.MaximumConsumption - 1;
+	FString ReservationBefore;
+	FString ReservationAfter;
+	ReservationConflict.ToJsonString(ReservationBefore, &Error);
+	TestFalse(TEXT("fehlende Reservierung bricht den Ruecklauf vor dem Commit ab"),
+		ReservationConflict.ApplyBattleReport(Map, Forces, Politics, Logistics, UnitValues, Operations,
+			TEXT("battle-application:test:wk7-m7:rollback"), Report.Id,
+			TEXT("Rollback-Test"), RepeatedApplication, &Error));
+	ReservationConflict.ToJsonString(ReservationAfter, &Error);
+	TestEqual(TEXT("fehlgeschlagener Ressourcenruecklauf rollt vollstaendig zurueck"),
+		ReservationAfter, ReservationBefore);
+
+	Errors.Reset();
+	TestTrue(FString::Printf(TEXT("angewendete M7-Session ist streng gueltig: %s"),
+		*FString::Join(Errors, TEXT("; "))),
+		Session.Validate(Map, Forces, Politics, Logistics, UnitValues, Operations, Errors));
+	FString SessionJson;
+	FMilWorldMapSession Loaded;
+	TestTrue(TEXT("M7-Session wird serialisiert"), Session.ToJsonString(SessionJson, &Error));
+	TestTrue(FString::Printf(TEXT("angewendeter Bericht und Ruecklaufhistorie bestehen Save/Load: %s"), *Error),
+		FMilWorldMapSession::FromJsonString(SessionJson, Map, Forces, Politics, Logistics,
+			UnitValues, Operations, Loaded, &Error));
+	TestTrue(TEXT("Save/Load erhaelt genau eine Anwendung und inaktives Paket"),
+		Loaded.BattleReportApplications.Num() == 1 && Loaded.BattleReports[0].bApplied
+		&& !Loaded.BattlePackages[0].bActive);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilWorldMapVerticalSliceTest, "MilSim.WorldMap.Core.VerticalSlice",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

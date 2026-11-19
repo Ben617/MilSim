@@ -410,6 +410,15 @@ Infrastruktur- und Raumwirkungen. Gleicher Seed ist reproduzierbar, Wiederholung
 gehashte Überwirkung wird abgewiesen. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 MilSim-Tests sind grün;
 Resolver 1,78 ms. Als Nächstes folgt WK7-M7 „Gefechtsbericht und atomarer Rücklauf“.
 
+**Umsetzung 2026-11-19:** WK7-M7 „Gefechtsbericht und atomarer Rücklauf“ ist abgeschlossen. Eine externe
+Vorgangs-ID bindet den unveränderlichen Bericht an genau eine atomare Kopie-Prüfen-Commit-Transaktion.
+Personal- und Systemverluste, reservierter Verbrauch, Moral, Erfahrung, Infrastruktur, Formationsposition und
+freie Kontrollfront werden gemeinsam zurückgeführt; Verwaltungsregionen bleiben unverändert. Ungenutzte
+Reservierungen werden freigegeben. Revisionskonflikt, fehlende Reservierung oder Manipulation bewirken
+vollständigen Rollback; Wiederholung derselben Vorgangs-ID ist bitgenau idempotent. Build, 7/7 WK7-, 63/63
+Weltkarten- und 343/343 MilSim-Tests sind grün; Rücklauf 10,15 ms. Als Nächstes folgt WK7-M8
+„Operationsoberfläche und regionaler End-to-End-Slice“.
+
 Die vollständige Vorgabe samt Einordnung des heutigen Standes steht in `docs/VISION_LONGTERM.md`. Die dortigen
 Grundsätze (dauerhafte IDs über alle Ebenen, ein Zustand in mehreren Auflösungen, datengetrieben ohne Sonderwerte im
 Kerncode, See/Luft außerhalb des Gefechtsraums aggregiert, gekennzeichnete Platzhalter) gelten **ab sofort** für

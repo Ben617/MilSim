@@ -1345,6 +1345,23 @@ wird nur, was die Simulation führt, nicht die Darstellung.
 - Zufall stammt ausschließlich aus `BattlePackage.RandomSeed`; Berichtszeit und ID sind ebenfalls aus dem
   Paket abgeleitet. Wiederholung und paralleler identischer Lauf ergeben denselben SHA-256.
 
+## WK7-M7 – Gefechtsbericht und atomarer Rücklauf (2026-11-19)
+
+- `ApplyBattleReport` ist eine Kopie-Prüfen-Commit-Grenze. Vor der Arbeitskopie müssen Paket-/Berichtshash,
+  Operationspaket, freie Front, Frontabschnitt, Gefecht, Formationszustände, Detailrevisionen,
+  Inventarrevisionen, Reservierungen und betroffene Infrastruktur exakt zum M5-Snapshot passen.
+- Die Arbeitskopie verwendet die bestehenden revisionierten WK5-/WK6-Befehle für Personal, Systeme,
+  Bereitschaft und Ressourcen. Verbrauch wird aus der Gefechtsreservierung gebucht; deren ungenutzter Anteil
+  wird freigegeben. Erst eine vollständige Sessionvalidierung ersetzt den autoritativen Zustand.
+- `FMilStrategicBattleReportApplication` speichert externe Vorgangs-ID, Paket, Berichtshash, Quellrevision,
+  resultierende Frontrevision, Wirkungszähler und Zeitpunkt append-only. Dieselbe ID ist idempotent; Bericht
+  oder ID können nicht für einen zweiten Import wiederverwendet werden.
+- Der Battle-Package-Hash schließt den Laufzeitwert `bActive` ebenso aus wie der Berichtshash `bApplied` und
+  `AppliedAt`. Der fachliche Inhalt bleibt unveränderlich, während der Lebenszyklus separat fortgeschrieben wird.
+- Raumwirkung verschiebt Formationen und den nächstgelegenen Stützpunkt der freien militärischen
+  Kontrollfront entlang der lokalen Frontnormalen. Verwaltungsregionen, politische Grenzen und Ansprüche
+  werden weder geschnitten noch umgeschrieben; es entsteht kein Hex- oder Gebietskachelzustand.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

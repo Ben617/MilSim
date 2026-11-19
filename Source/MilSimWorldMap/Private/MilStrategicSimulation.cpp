@@ -1936,6 +1936,8 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 			[&Package](const auto& Candidate) { return Candidate.Id == Package.EngagementId; });
 		const FMilStrategicFrontSection* Section = FrontSections.FindByPredicate(
 			[&Package](const auto& Candidate) { return Candidate.Id == Package.SectionId; });
+		const FMilFrontLine* PackageFront = Section ? FrontLines.FindByPredicate(
+			[Section](const auto& Candidate) { return Candidate.Id == Section->FrontId; }) : nullptr;
 		const FMilStrategicBattleMapDefinition* BattleMap = Operations.FindBattleMap(Package.BattleMapId);
 		const FMilStrategicResolutionProfileDefinition* Profile =
 			Operations.FindResolutionProfile(Package.ResolutionProfileId);
@@ -2037,7 +2039,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 				&& Reservation.MaximumConsumption > 0
 				&& Reservation.MaximumConsumption <= SourceTotal - SourceReserved
 				&& Reservation.SourceInventoryRevision == Snapshot->Supply.Inventory.Revision
-				&& CurrentReserved >= Reservation.MaximumConsumption;
+				&& (!Package.bActive || CurrentReserved >= Reservation.MaximumConsumption);
 			ReservationKeys.Add(Key);
 		}
 		TSet<FName> SourceOrderIds;
@@ -2051,13 +2053,18 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 			|| !Engagement || Package.ContentHash.Len() != 64
 			|| Package.ContentHash != Package.ComputeContentHash()
 			|| Package.SourceSessionRevision != FormatVersion || Package.SourceEngagementRevision < 1
-			|| Package.SourceSectionRevision < 1 || Package.CreatedAt.GetTicks() <= 0
-			|| Package.SourceEngagementRevision != Engagement->Revision
+			|| Package.SourceSectionRevision < 1 || Package.SourceFrontRevision < 1
+			|| Package.CreatedAt.GetTicks() <= 0
+			|| (Package.bActive && Package.SourceEngagementRevision != Engagement->Revision)
+			|| (!Package.bActive && (Engagement->Revision != Package.SourceEngagementRevision + 1
+				|| Engagement->Status != EMilStrategicEngagementStatus::Completed))
 			|| Package.ResolutionMode != Engagement->ResolutionMode
 			|| Package.SideAActorId != Engagement->SideAActorId
 			|| Package.SideBActorId != Engagement->SideBActorId
 			|| Package.InitiatorActorId != Engagement->InitiatorActorId
-			|| !Section || Package.SourceSectionRevision != Section->Revision
+			|| !Section || Package.SourceSectionRevision != Section->Revision || !PackageFront
+			|| (Package.bActive && PackageFront && Package.SourceFrontRevision != PackageFront->Revision)
+			|| (!Package.bActive && PackageFront && PackageFront->Revision < Package.SourceFrontRevision)
 			|| Package.SectionId != Engagement->SectionId
 			|| !FMath::IsNearlyEqual(Package.Center.Latitude, Engagement->Center.Latitude)
 			|| !FMath::IsNearlyEqual(Package.Center.Longitude, Engagement->Center.Longitude)
@@ -2197,7 +2204,7 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 			|| !bInfrastructureValid || !FMath::IsFinite(Report.TerritorialShiftKm)
 			|| FMath::Abs(Report.TerritorialShiftKm) > Package->RadiusKm + UE_DOUBLE_SMALL_NUMBER
 			|| Report.Summary.TrimStartAndEnd().IsEmpty()
-			|| (Report.bApplied && Report.AppliedAt.GetTicks() <= 0)
+			|| (Report.bApplied && (Report.AppliedAt.GetTicks() <= 0 || (Package && Package->bActive)))
 			|| (!Report.bApplied && Report.AppliedAt.GetTicks() > 0))
 		{
 			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Gefechtsbericht-Datensatz: %s"),
@@ -2205,6 +2212,42 @@ bool FMilWorldMapSession::Validate(const FMilWorldMapDocument& Map,
 		}
 		ReportIds.Add(Report.Id);
 		ReportedPackageIds.Add(Report.BattlePackageId);
+	}
+	TSet<FName> ApplicationIds;
+	TSet<FName> AppliedReportIds;
+	for (const FMilStrategicBattleReportApplication& Application : BattleReportApplications)
+	{
+		const FMilStrategicBattleReportRecord* Report = BattleReports.FindByPredicate(
+			[&Application](const auto& Candidate) { return Candidate.Id == Application.BattleReportId; });
+		const FMilStrategicBattlePackageRecord* Package = BattlePackages.FindByPredicate(
+			[&Application](const auto& Candidate) { return Candidate.Id == Application.BattlePackageId; });
+		const FMilStrategicFrontSection* Section = Package ? FrontSections.FindByPredicate(
+			[Package](const auto& Candidate) { return Candidate.Id == Package->SectionId; }) : nullptr;
+		const FMilFrontLine* Front = Section ? FrontLines.FindByPredicate(
+			[Section](const auto& Candidate) { return Candidate.Id == Section->FrontId; }) : nullptr;
+		if (Application.Id.IsNone() || ApplicationIds.Contains(Application.Id)
+			|| AppliedReportIds.Contains(Application.BattleReportId) || !Report || !Package
+			|| Report->BattlePackageId != Package->Id || !Report->bApplied || Package->bActive
+			|| Application.BattleReportHash != Report->ContentHash
+			|| Application.SourceSectionRevision != Package->SourceSectionRevision
+			|| !Front || Application.ResultingFrontRevision < Package->SourceFrontRevision
+			|| (Front && Application.ResultingFrontRevision > Front->Revision)
+			|| Application.PersonnelEffectCount < 0 || Application.SystemEffectCount < 0
+			|| Application.ResourceEffectCount < 0 || Application.InfrastructureEffectCount < 0
+			|| Application.AppliedAt != Report->AppliedAt || Application.AppliedAt.GetTicks() <= 0
+			|| Application.Reason.TrimStartAndEnd().IsEmpty())
+		{
+			OutErrors.Add(FString::Printf(TEXT("Ungueltiger Gefechtsbericht-Ruecklauf: %s"),
+				*Application.Id.ToString()));
+		}
+		ApplicationIds.Add(Application.Id);
+		AppliedReportIds.Add(Application.BattleReportId);
+	}
+	for (const FMilStrategicBattleReportRecord& Report : BattleReports)
+	{
+		if (Report.bApplied != AppliedReportIds.Contains(Report.Id))
+			OutErrors.Add(FString::Printf(TEXT("Gefechtsbericht und Ruecklaufhistorie weichen ab: %s"),
+				*Report.Id.ToString()));
 	}
 	return OutErrors.IsEmpty();
 }

@@ -348,6 +348,7 @@ struct MILSIMWORLDMAP_API FMilStrategicBattlePackageRecord
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceSessionRevision = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceEngagementRevision = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceSectionRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceFrontRevision = 0;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString MapPackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString ForcePackageRevision;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString PoliticsPackageRevision;
@@ -502,6 +503,25 @@ struct MILSIMWORLDMAP_API FMilStrategicBattleReportRecord
 	bool ToJsonString(FString& OutJson, FString* OutError = nullptr) const;
 	static bool FromJsonString(const FString& Json, FMilStrategicBattleReportRecord& OutReport,
 		FString* OutError = nullptr);
+};
+
+USTRUCT(BlueprintType)
+struct MILSIMWORLDMAP_API FMilStrategicBattleReportApplication
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName Id;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BattleReportId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FName BattlePackageId;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString BattleReportHash;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SourceSectionRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ResultingFrontRevision = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 PersonnelEffectCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 SystemEffectCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 ResourceEffectCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") int32 InfrastructureEffectCount = 0;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FDateTime AppliedAt;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") FString Reason;
 };
 
 USTRUCT(BlueprintType)

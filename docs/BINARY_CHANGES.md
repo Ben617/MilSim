@@ -88,6 +88,19 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   sollten wegen der erweiterten Seitenbindung neu materialisiert werden. Es wurde keine `.uasset`- oder
   `.umap`-Datei gespeichert oder verändert.
 
+## 2026-11-19 – WK7-M7, Branch `weltkarte`
+
+- **Binärdateien geändert:** keine.
+- **Werkzeug:** C++, JSON und Markdown; kein Unreal-Editor-Assetwrite und kein Assetskript.
+- **Änderung:** atomarer Berichtsrücklauf, externe Vorgangs-/Importhistorie, Revisionskonfliktprüfung,
+  Personal-/System-/Ressourcen-/Infrastrukturwirkung, georeferenzierte Formations- und freie
+  Kontrollfrontverschiebung sowie Automationstest wurden rein textbasiert umgesetzt.
+- **Merge-Hinweis:** `MilStrategicBattleReportApplication.cpp`, Operations-/Sessionstrukturen und Validator,
+  den lebenszyklusneutralen Paket-Hash, `WK7_CentralEuropeOperations.json` und den M7-Test gemeinsam
+  übernehmen. Die Paketrevision M7 akzeptiert M1 bis M6. Bereits materialisierte M6-Pakete besitzen noch keine
+  `SourceFrontRevision` und müssen vor einem M7-Rücklauf neu materialisiert werden. Keine `.uasset`- oder
+  `.umap`-Datei gespeichert oder verändert.
+
 ## Regeln
 
 1. Binärassets nur über ein dokumentiertes, möglichst idempotentes Skript oder einen eindeutig beschriebenen

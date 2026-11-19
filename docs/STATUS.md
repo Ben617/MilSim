@@ -436,6 +436,16 @@ liefert bitgleichen Inhalt, Wiederholung ist idempotent, und strikte Validierung
 Überwirkung. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 MilSim-Tests sind ohne Fehlschlag abgeschlossen;
 Resolver 1,78 ms. Keine Binärassets geändert. Nächster Schritt: WK7-M7 – Gefechtsbericht und atomarer Rücklauf.
 
+**WK7-M7 abgeschlossen 2026-11-19 – Gefechtsbericht und atomarer Rücklauf:** `ApplyBattleReport` prüft
+unveränderliche Paket-/Berichtshashes sowie Front-, Abschnitts-, Gefechts-, Formations-, Personal-, System-,
+Inventar- und Infrastrukturrevisionen. Die Arbeitskopie bucht Personal- und Systemverluste, ausschließlich
+reservierten Verbrauch, Moral, Erfahrung, Infrastrukturschaden, Formationsposition und die freie
+Kontrollfront; ungenutzte Reservierungen werden freigegeben. Erst die vollständige Sessionvalidierung
+committet. Eine append-only Vorgangshistorie macht Wiederholung idempotent und Doppelanwendung unmöglich;
+Konflikt- und Rollbacktests vergleichen den gesamten Session-JSON-Zustand. Build, 7/7 WK7-, 63/63
+Weltkarten- und 343/343 MilSim-Tests sind grün; Rücklauf 10,15 ms. Keine Binärassets geändert. Nächster
+Schritt: WK7-M8 – Operationsoberfläche und regionaler End-to-End-Slice.
+
 **Sichttest-Korrektur 2026-10-30:** Absturz beim ersten Zeichnen der Karte behoben. Ursache war
 `Points.Add(Points[0])` beim Schließen einer Grenzlinie; UE 5.7 verbietet ein Element desselben `TArray` als
 Quelle einer verändernden Operation. Der erste Punkt wird jetzt vor dem Anhängen kopiert. Der Projektionstest

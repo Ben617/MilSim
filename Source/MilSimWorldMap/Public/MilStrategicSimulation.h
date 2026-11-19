@@ -421,6 +421,7 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicEngagementRevision> EngagementRevisions;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattlePackageRecord> BattlePackages;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattleReportRecord> BattleReports;
+	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilStrategicBattleReportApplication> BattleReportApplications;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilTerritorialClaim> TerritorialClaims;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilControlArea> ControlAreas;
 	UPROPERTY(EditAnywhere, SaveGame, Category = "MilSim|WorldMap") TArray<FMilBoundaryRevision> BoundaryRevisions;
@@ -793,6 +794,13 @@ struct MILSIMWORLDMAP_API FMilWorldMapSession
 	bool ResolveBattlePackage(const FMilStrategicOperationsPackage& Operations,
 		FName BattlePackageId, FMilStrategicBattleReportRecord& OutReport,
 		FString* OutError = nullptr);
+	bool ApplyBattleReport(const FMilWorldMapDocument& Map,
+		const FMilStrategicForcePackage& Forces, const FMilStrategicPoliticsPackage& Politics,
+		const FMilStrategicLogisticsPackage& Logistics,
+		const FMilStrategicUnitValuesPackage& UnitValues,
+		const FMilStrategicOperationsPackage& Operations, FName ApplicationId,
+		FName BattleReportId, const FString& Reason,
+		FMilStrategicBattleReportApplication& OutApplication, FString* OutError = nullptr);
 	FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink);
 	const FMilInfrastructureStatus* FindInfrastructureStatus(FName ObjectId, bool bTransportLink) const;
 	bool SetInfrastructureCondition(const FMilWorldMapDocument& Map, FName ObjectId, bool bTransportLink,

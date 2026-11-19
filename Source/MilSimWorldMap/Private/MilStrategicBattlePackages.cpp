@@ -122,6 +122,10 @@ bool FMilWorldMapSession::MaterializeBattlePackage(const FMilWorldMapDocument& M
 	Package.SourceSessionRevision = FormatVersion;
 	Package.SourceEngagementRevision = Engagement->Revision;
 	Package.SourceSectionRevision = Section->Revision;
+	const FMilFrontLine* SourceFront = FrontLines.FindByPredicate(
+		[Section](const auto& Front) { return Front.Id == Section->FrontId; });
+	if (!SourceFront) return Fail(TEXT("Front des Gefechtsabschnitts fehlt"));
+	Package.SourceFrontRevision = SourceFront->Revision;
 	Package.MapPackageRevision = MapPackageRevision;
 	Package.ForcePackageRevision = ForcePackageRevision;
 	Package.PoliticsPackageRevision = PoliticsPackageRevision;

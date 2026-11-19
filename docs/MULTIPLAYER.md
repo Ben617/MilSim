@@ -162,3 +162,17 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   serverintern; Clients erhalten nur ihr zulässiges Lage- und Ergebnisbild.
 - Deterministischer Seed, stabile Sortierung und paketabgeleitete Zeit ermöglichen reproduzierbare Workerläufe.
   Der atomare serverseitige Import der validierten Wirkung folgt in WK7-M7.
+
+## WK7-M7 Gefechtsbericht und atomarer Rücklauf (2026-11-19)
+
+- Nur der autoritative Server ruft `ApplyBattleReport` auf. Ein Client oder Resolver-Worker liefert höchstens
+  Bericht, Berichtshash und externe Vorgangs-ID; er darf weder Ausgangsrevisionen noch reservierte Mengen oder
+  den resultierenden Weltkartenzustand setzen.
+- Paket- und Berichtshash sowie Front-, Abschnitts-, Gefechts-, Formations-, Detail- und Inventarrevisionen
+  bilden gemeinsam die Compare-and-swap-Grenze. Bei Konflikt wird die komplette Anforderung abgewiesen und
+  kein Teilzustand repliziert.
+- Die append-only Anwendungshistorie ist die spätere Deduplicationsquelle für Retries nach Timeout. Derselbe
+  Vorgang liefert den bestätigten Abschluss erneut; eine andere ID darf denselben Bericht nicht doppelt buchen.
+- Nach dem Commit werden nur autorisierte Ergebnisansichten, geänderte Formation-/Versorgungszustände und
+  relevante freie Frontpunkte repliziert. Vollständige Verluste und gegnerische Detailwerte unterliegen weiter
+  Aufklärung und Relevanzfilterung.

@@ -1,6 +1,6 @@
 # CONCEPT_WORLDMAP7.md – WK7: Fronten und Schlachtauslösung
 
-Stand: 2026-11-19. Status: **WK7-M1 bis WK7-M6 umgesetzt; als Nächstes WK7-M7**. WK7 entspricht Version 0.5.6 der
+Stand: 2026-11-19. Status: **WK7-M1 bis WK7-M7 umgesetzt; als Nächstes WK7-M8**. WK7 entspricht Version 0.5.6 der
 Langzeitvision und baut auf den abgeschlossenen Weltkartenkapiteln WK bis WK6 auf.
 
 ## 1. Ziel
@@ -290,7 +290,7 @@ Mindestens erforderlich sind:
 | **WK7-M4 Kontakt und Gefechtskandidaten – umgesetzt 2026-11-17** | Feindberührung, Zusammenfassung zusammengehöriger Kontakte und Modusentscheidung | keine falschen Friedensgefechte, keine Doppelauflösung, erklärbarer Auslöser |
 | **WK7-M5 Battle-Package und taktischer Übergang – umgesetzt 2026-11-17** | revisionsgebundener Schnappschuss, Kartenwahl, Ressourcenreservierung und Levelübergabe | JSON-Roundtrip, Bestandsgrenzen und stabile Herkunfts-IDs sind geprüft |
 | **WK7-M6 KI- und aggregierte Auflösung – umgesetzt 2026-11-19** | gemeinsamer phasenweiser Resolver für KI-Übergabe und strategische Berechnung | reproduzierbarer Bericht, mehrdimensionale Faktoren, keine universelle Kampfstärke |
-| **WK7-M7 Gefechtsbericht und atomarer Rücklauf** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
+| **WK7-M7 Gefechtsbericht und atomarer Rücklauf – umgesetzt 2026-11-19** | Verluste, Verbrauch, Infrastruktur, Position und Kontrollverschiebung zurückführen | Erhaltung, Rollback, Idempotenz und Revisionskonflikte sind vollständig getestet |
 | **WK7-M8 Operationsoberfläche und regionaler End-to-End-Slice** | linkes Operationsfenster, rechte Overlays und vollständiger fiktiver Bedienfluss | drei Auflösungsarten, Save/Load, Lastfälle, Gesamtsuite und Sichttest sind grün |
 
 Jeder Meilenstein endet mit Build, zielgerichteten Tests, Regression, Dokumentation und lokalem Commit auf
@@ -433,3 +433,25 @@ manipulierter Bericht neu gehasht wurde. Das linke Operationsfenster kann ein vo
 zeigt Bericht, Phasenzahl und Raumverschiebung. Build, 6/6 WK7-, 62/62 Weltkarten- und 342/342 projektweite
 MilSim-Tests sind ohne Fehlschlag abgeschlossen. Der Resolver benötigt 1,78 ms bei einem Budget von 50 ms.
 Keine Binärassets geändert. Als Nächstes folgt WK7-M7 „Gefechtsbericht und atomarer Rücklauf“.
+
+### 20.7 WK7-M7 – Gefechtsbericht und atomarer Rücklauf
+
+Umgesetzt am 2026-11-19. `ApplyBattleReport` ist die einzige Rücklaufgrenze. Sie bindet eine externe stabile
+Vorgangs-ID an Bericht, Paket und Berichtshash und prüft vor jeder Wirkung Paket-, Front-, Abschnitts-,
+Gefechts-, Formations-, Personal-, System-, Inventar- und Infrastrukturstand. Sämtliche Änderungen werden in
+einer Session-Arbeitskopie ausgeführt und erst nach vollständiger strenger Validierung gemeinsam übernommen.
+Ein Konflikt oder eine fehlende Reservierung hinterlässt daher kein Teilergebnis.
+
+Gefallene, Vermisste und Gefangene reduzieren den Istbestand, Verwundete wechseln aus einsatzfähig nach
+verwundet. Zerstörte Systeme verlassen den Bestand, beschädigte wechseln aus einsatzfähig nach beschädigt.
+Verbrauch wird ausschließlich gegen die M5-Reservierung gebucht; der ungenutzte Rest wird freigegeben.
+Moral und Erfahrung werden revisioniert, Infrastruktur verliert Kapazität, Formationen und die nächstgelegene
+Stützstelle der freien Kontrollfront werden georeferenziert verschoben. Administrative Regionen, politische
+Grenzen und Ansprüche bleiben unverändert.
+
+`FMilStrategicBattleReportApplication` ist die append-only Importhistorie. Derselbe Vorgang ist bitgenau
+idempotent; eine neue Vorgangs-ID für einen bereits angewendeten Bericht wird abgewiesen. Paket und Bericht
+behalten ihren unveränderlichen SHA-256, während `bActive`, `bApplied` und Zeitpunkt ausschließlich den
+Laufzeitzyklus abbilden. Build, 7/7 WK7-, 63/63 Weltkarten- und 343/343 projektweite MilSim-Tests sind grün.
+Der Rücklauf benötigt im Abnahmetest 10,15 ms. Keine Binärassets geändert. Als Nächstes folgt WK7-M8
+„Operationsoberfläche und regionaler End-to-End-Slice“.

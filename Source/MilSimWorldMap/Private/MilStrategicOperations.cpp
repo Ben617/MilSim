@@ -90,6 +90,8 @@ FString FMilStrategicBattlePackageRecord::ComputeContentHash() const
 {
 	FMilStrategicBattlePackageRecord Canonical = *this;
 	Canonical.ContentHash.Reset();
+	// Runtime lifecycle state is not part of the immutable materialized manifest.
+	Canonical.bActive = true;
 	FString Json;
 	if (!FJsonObjectConverter::UStructToJsonObjectString(Canonical, Json, 0, 0, 0, nullptr, true)) return FString();
 	FTCHARToUTF8 Utf8(*Json);
