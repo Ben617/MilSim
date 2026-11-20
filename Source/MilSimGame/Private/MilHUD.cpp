@@ -579,20 +579,20 @@ void AMilHUD::DrawSelectionMarkers()
 
 	const int32 NumVehicles = SelectionComp->GetSelectedVehicles().Num();
 	DrawText(NumVehicles > 0 ? FString::Printf(TEXT("Ausgewaehlt: %d Soldaten, %d Fahrzeuge"), SelectionComp->GetSelection().Num(), NumVehicles)
-		: FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 16.f);
+		: FString::Printf(TEXT("Ausgewaehlt: %d"), SelectionComp->GetSelection().Num()), FLinearColor::White, 16.f, 40.f);
 
 	// Formation der Auswahl (F-M5)
 	AMilPlayerController::FFormationChoices FormationChoices;
 	if (PC->GetFormationChoices(FormationChoices))
 	{
-		DrawText(TEXT("Formation: ") + FormationChoices.Header, FLinearColor(0.7f, 0.9f, 1.f), 16.f, 70.f);
+		DrawText(TEXT("Formation: ") + FormationChoices.Header, FLinearColor(0.7f, 0.9f, 1.f), 16.f, 94.f);
 	}
 	// Laufende Taktik der Auswahl (T-M2)
 	TArray<TPair<FGameplayTag, FString>> Tactics;
 	FString Running;
 	if (PC->GetTacticChoices(Tactics, Running) && !Running.IsEmpty())
 	{
-		DrawText(TEXT("Taktik: ") + Running, FLinearColor(1.f, 0.75f, 0.5f), 16.f, 88.f);
+		DrawText(TEXT("Taktik: ") + Running, FLinearColor(1.f, 0.75f, 0.5f), 16.f, 112.f);
 	}
 
 	FString Groups;
@@ -607,7 +607,7 @@ void AMilHUD::DrawSelectionMarkers()
 	}
 	if (!Groups.IsEmpty())
 	{
-		DrawText(TEXT("Gruppen: ") + Groups, FLinearColor::White, 16.f, 34.f);
+		DrawText(TEXT("Gruppen: ") + Groups, FLinearColor::White, 16.f, 58.f);
 	}
 
 	// Vorschau des Rechtsklick-Befehls am Mauszeiger (P4-M4)
@@ -621,7 +621,7 @@ void AMilHUD::DrawSelectionMarkers()
 	const FString Feedback = PC->GetCommandFeedback();
 	if (!Feedback.IsEmpty())
 	{
-		DrawText(Feedback, FLinearColor::Yellow, 16.f, 52.f);
+		DrawText(Feedback, FLinearColor::Yellow, 16.f, 76.f);
 	}
 
 	// Rueckmeldung der letzten eigenen Feueranforderung (E-M8), 8 s sichtbar
@@ -630,7 +630,7 @@ void AMilHUD::DrawSelectionMarkers()
 		const UMilCombatSubsystem::FFireMissionReport& Report = CombatSys->GetLastFireMissionReport();
 		if (Report.Time >= 0.0 && GetWorld()->GetTimeSeconds() - Report.Time < 8.0 && SelectionComp && Report.Faction == SelectionComp->GetPlayerFaction())
 		{
-			DrawText(Report.Text, Report.Text.Contains(TEXT("keine")) ? FLinearColor(1.f, 0.45f, 0.3f) : FLinearColor(0.4f, 1.f, 0.5f), 16.f, 106.f);
+			DrawText(Report.Text, Report.Text.Contains(TEXT("keine")) ? FLinearColor(1.f, 0.45f, 0.3f) : FLinearColor(0.4f, 1.f, 0.5f), 16.f, 130.f);
 		}
 	}
 
@@ -662,11 +662,12 @@ void AMilHUD::DrawSelectionMarkers()
 		}
 		if (!SupplyWarning.IsEmpty())
 		{
-			DrawText(SupplyWarning, FLinearColor(1.f, 0.6f, 0.2f), 16.f, 124.f);
+			DrawText(SupplyWarning, FLinearColor(1.f, 0.6f, 0.2f), 16.f, 148.f);
 		}
 	}
 
-	// Staerke je Seite oben Mitte (E-M1): handlungsfaehig / Soll
+	// Staerke je Seite oben links (E-M1; Spieltest 2026-11-20: von oben Mitte nach oben links): handlungsfaehig / Soll.
+	// Die Zeilen darunter (Auswahl, Gruppen, Rueckmeldung ...) beginnen deshalb eine Zeile tiefer.
 	if (Canvas)
 	{
 		if (const UMilUnitSubsystem* UnitSys = GetWorld()->GetSubsystem<UMilUnitSubsystem>())
@@ -684,9 +685,7 @@ void AMilHUD::DrawSelectionMarkers()
 			}
 			if (!StrengthText.IsEmpty())
 			{
-				float TextW = 0.f, TextH = 0.f;
-				GetTextSize(StrengthText, TextW, TextH, nullptr, 1.3f);
-				DrawText(StrengthText, FLinearColor::White, (Canvas->ClipX - TextW) * 0.5f, 12.f, nullptr, 1.3f);
+				DrawText(StrengthText, FLinearColor::White, 16.f, 10.f, nullptr, 1.3f);
 			}
 		}
 	}

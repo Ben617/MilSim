@@ -196,14 +196,24 @@ def engine(seed, length, base_hz, harmonics, noise_gain, clank=0.0):
 
 
 def rotor(seed, length):
+    """Hubschrauber (Spieltest 2026-11-20: "das Brummen der Hubschrauber ist eher das Summen einer Drohne").
+    Vorher trug ein Saegezahn bei 110 Hz den Ton - das summt. Jetzt: Blattschlag (tiefes "Wopp" je Blattdurchgang,
+    16 je Sekunde, abwechselnd lauter und leiser wie zwei Blattpaare), darunter Grollen, die Turbine nur leise."""
     n = int(length * RATE)
-    rate = round(5.5 * length) / length
-    out = [x * 0.25 for x in lowpass(noise(n, seed), 400.0)]
+    rate = round(16.0 * length) / length
+    rnd = random.Random(seed)
+    out = [x * 0.35 for x in lowpass(lowpass(noise(n, seed), 90.0), 90.0)]	# Grollen
+    burst = lowpass(noise(int(0.06 * RATE), seed + 7), 450.0)
     for k in range(int(rate * length)):
         at = int(k / rate * RATE)
-        for j in range(min(2500, n - at)):
-            out[at + j] += lowpass([1.0], 80.0)[0] * math.sin(2 * math.pi * 60 * j / RATE) * math.exp(-j / 700.0)
-    return mix(out, engine(seed + 1, length, 110.0, 6, 0.2))
+        g = 1.0 if k % 2 == 0 else 0.7
+        for j in range(min(len(burst), n - at)):
+            e = math.exp(-j / (0.012 * RATE))
+            thump = math.sin(2 * math.pi * 55 * j / RATE) * math.exp(-j / (0.02 * RATE))
+            out[at + j] += (burst[j] * 1.6 * e + thump * 0.9) * g * rnd.uniform(0.9, 1.05)
+    whine_f = round(2300.0 * length) / length
+    whine = [math.sin(2 * math.pi * whine_f * i / RATE) * 0.015 for i in range(n)]
+    return mix(out, whine)
 
 
 def jet(seed, length):
