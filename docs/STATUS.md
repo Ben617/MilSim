@@ -479,6 +479,20 @@ WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modulli
 zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnittstelle GS
 (`docs/CONCEPT_BATTLE_INTERFACE.md`) an die gebauten Typen von WK7-M5/M7 anpassen.
 
+**Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
+- Ursache:
+  - Wege führten seitlich versetzt an der Brücke vorbei bzw. schräg darauf. Der Blick voraus sah Wasser, das
+    Fahrzeug hielt an und gab nach 45 s seinen Weg auf.
+  - Fahrzeuge hielten untereinander keinerlei Abstand.
+- Behebung (`UMilVehicleMovementSubsystem`):
+  - `AlignCrossings` führt jede Querung über die Brückenachse: Anfahrpunkt, Mitte, Abfahrpunkt, bei Bedarf weiter
+    hinaus, bis die Gerade trocken ist; alte Wegpunkte im Wasser neben der Brücke entfallen.
+  - Abstand zu Landfahrzeugen dicht voraus: warten. Gegenseitig in der Spur fährt die kleinere Nummer zuerst.
+    Hinter einem stehenden Fahrzeug längstens 10 s, dann vorbei.
+- Test `MilSim.Game.Integration.VehicleCrossing` (14 Leopard über die Talbrücke): vorher 0 von 14, jetzt 14 von 14.
+- **Offen:** Auf der Brücke kommen sich Fahrzeuge beim Einfädeln noch auf etwa 3 m nahe (kurzes Überlappen). Im
+  vollen Lauf kam einmal nur 13 von 14 an.
+
 **Kapitel ND (2026-11-19, ND-M1):** Kräfteauswahl zeigt die Gattungen unter ihrer Rolle (Kampftruppen,
 Kampfunterstützer, Führungsunterstützer, Basis, Spezialkräfte, sonstige; Marine und Luftwaffe eigene Rollen).
 Deutsche Gattungen und Größen nach der Tabelle des Benutzers (`docs/CONCEPT_NATIONAL_DEU.md`).

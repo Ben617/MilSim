@@ -619,6 +619,151 @@ bool UMilVehicleMovementSubsystem::PlanViaBridge(const FVector& From, const FVec
 	return Engineering && Engineering->PlanViaCrossing(From, Goal, NavAgentRadius, NavAgentHeight, WeightTons, GetPathFilter(), OutWaypoints);
 }
 
+void UMilVehicleMovementSubsystem::AlignCrossings(const FVector& From, TArray<FVector>& InOutWaypoints) const
+{
+	// Spieltest 2026-11-20 (Fahrzeuge auf der Bruecke ineinander, manche bewegen sich nicht mehr; Test VehicleCrossing):
+	// Wege fuhren schraeg bzw. seitlich versetzt auf die Bruecke zu. Die Gerade zum naechsten Wegpunkt lief dann neben
+	// der Fahrbahn durchs Wasser, der Blick voraus hielt das Fahrzeug an, und nach BlockedGiveUpSeconds gab es seinen
+	// Weg auf. Jetzt fuehrt jede Brueckenquerung ueber die Achse: Anfahrpunkt vor, Abfahrpunkt hinter der Bruecke.
+	const UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
+	if (!Engineering || InOutWaypoints.IsEmpty())
+	{
+		return;
+	}
+	auto BridgeAt = [Engineering](const FVector& P) -> const FMilStructureState*
+	{
+		const FMilStructureState* S = Engineering->FindCrossingAt(P);
+		return S && S->Definition && !S->Definition->bFord ? S : nullptr;
+	};
+	// Querung erkennen: auf der Fahrbahn - oder im Wasser dicht neben einer Bruecke (der Weg lief daneben vorbei)
+	UMilSurfaceSubsystem* SurfaceLookup = GetWorld()->GetSubsystem<UMilSurfaceSubsystem>();
+	static const FGameplayTag WaterTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+	auto BridgeNear = [Engineering, SurfaceLookup, &BridgeAt](const FVector& P) -> const FMilStructureState*
+	{
+		if (const FMilStructureState* On = BridgeAt(P))
+		{
+			return On;
+		}
+		if (!SurfaceLookup || !WaterTag.IsValid() || SurfaceLookup->GetSurfaceAt(P) != WaterTag)
+		{
+			return nullptr;
+		}
+		for (const FMilStructureState& S : Engineering->GetStructures())
+		{
+			if (!S.bDestroyed && S.Definition && S.Definition->BridgeLoadTons > 0.f && !S.Definition->bFord && S.BuildProgress >= 1.f
+				&& MilSim::Structure::Contains(S.Location, S.Yaw, S.Definition->HalfExtent, P, CrossingCatchCm))
+			{
+				return &S;
+			}
+		}
+		return nullptr;
+	};
+	// Gerade ohne Wasser (ausser auf einer Bruecke)? So prueft auch der Blick voraus beim Fahren.
+	auto Dry = [SurfaceLookup, Engineering](const FVector& A, const FVector& B)
+	{
+		if (!SurfaceLookup || !WaterTag.IsValid())
+		{
+			return true;
+		}
+		const int32 Samples = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(A, B) / 200.f));
+		for (int32 k = 0; k <= Samples; ++k)
+		{
+			const FVector Sample = FMath::Lerp(A, B, static_cast<float>(k) / Samples);
+			if (SurfaceLookup->GetSurfaceAt(Sample) == WaterTag && Engineering->BridgeLoadAt(Sample) < 0.f)
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	TArray<FVector> Out;
+	Out.Reserve(InOutWaypoints.Num() + 4);
+	FVector Last = From;
+	const FMilStructureState* Current = BridgeAt(From);
+	if (Current)
+	{
+		// Schon auf der Bruecke: ueber die Achse hinunter, in Richtung des Ziels
+		const FVector Axis = FRotator(0.f, Current->Yaw, 0.f).Vector();
+		const float Sign = FVector::DotProduct(InOutWaypoints.Last() - From, Axis) >= 0.f ? 1.f : -1.f;
+		FVector ExitAt = FVector(Current->Location.X, Current->Location.Y, From.Z) + Axis * Sign * (Current->Definition->HalfExtent.X + CrossingApproachCm);
+		for (int32 Guard = 0; Guard < 16; ++Guard)
+		{
+			const FMilStructureState* Next = BridgeAt(ExitAt);
+			if (!Next || Next == Current)
+			{
+				break;
+			}
+			ExitAt = FVector(Next->Location.X, Next->Location.Y, From.Z) + Axis * Sign * (Next->Definition->HalfExtent.X + CrossingApproachCm);
+			Current = Next;
+		}
+		Out.Add(ExitAt);
+		Last = ExitAt;
+	}
+	for (const FVector& P : InOutWaypoints)
+	{
+		const int32 Samples = FMath::Max(1, FMath::CeilToInt(FVector::Dist2D(Last, P) / 200.f));
+		for (int32 k = 1; k <= Samples; ++k)
+		{
+			const FVector Sample = FMath::Lerp(Last, P, static_cast<float>(k) / Samples);
+			const FMilStructureState* Bridge = BridgeNear(Sample);
+			if (!Bridge || Bridge == Current)
+			{
+				continue;
+			}
+			// Bruecke gequert: auf ihre Achse, in Fahrtrichtung
+			const FVector Axis = FRotator(0.f, Bridge->Yaw, 0.f).Vector();
+			const float Reach = Bridge->Definition->HalfExtent.X + CrossingApproachCm;
+			const float Sign = FVector::DotProduct(P - Last, Axis) >= 0.f ? 1.f : -1.f;
+			const FVector Center(Bridge->Location.X, Bridge->Location.Y, Sample.Z);
+			// Mehrfeldrige Bruecken: weiter bis zum letzten Feld, das auf der Achse anschliesst
+			FVector ExitAt = Center + Axis * Sign * Reach;
+			for (int32 Guard = 0; Guard < 16; ++Guard)
+			{
+				const FMilStructureState* Next = BridgeAt(ExitAt);
+				if (!Next || Next == Bridge)
+				{
+					break;
+				}
+				ExitAt = FVector(Next->Location.X, Next->Location.Y, Sample.Z) + Axis * Sign * (Next->Definition->HalfExtent.X + CrossingApproachCm);
+				Bridge = Next;
+			}
+			// Anfahrpunkt: so weit vor der Bruecke, dass die Gerade dorthin trocken ist; Abfahrpunkt ebenso zum Wegpunkt
+			FVector EntryAt = Center - Axis * Sign * Reach;
+			for (int32 Step = 0; Step < CrossingExtendSteps && !Current && !Dry(Last, EntryAt); ++Step)
+			{
+				EntryAt -= Axis * Sign * CrossingExtendCm;
+			}
+			for (int32 Step = 0; Step < CrossingExtendSteps && !Dry(ExitAt, P); ++Step)
+			{
+				ExitAt += Axis * Sign * CrossingExtendCm;
+			}
+			if (!Current)
+			{
+				Out.Add(EntryAt);	// Anfahrpunkt vor der Bruecke
+				Out.Add(Center);	// Mitte der (ersten) Bruecke - auf der Achse
+			}
+			Out.Add(ExitAt);	// Abfahrpunkt hinter der Bruecke
+			Current = Bridge;
+			Last = ExitAt;
+			break;
+		}
+		// Rest des Abschnitts: vom Abfahrpunkt (bzw. vom letzten Punkt) weiter zum Wegpunkt. Ein alter Wegpunkt im
+		// Wasser neben der Bruecke (der Weg lief dort vorbei) entfaellt - das Fahrzeug kaeme nie dorthin.
+		const bool bLastPoint = &P == &InOutWaypoints.Last();
+		if (!bLastPoint && !Dry(P, P))
+		{
+			continue;
+		}
+		if (!Current || !BridgeAt(P))
+		{
+			Out.Add(P);
+			Last = P;
+			Current = BridgeAt(P);
+		}
+	}
+	InOutWaypoints = MoveTemp(Out);
+}
+
 bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVector& Goal, TArray<FVector>& OutWaypoints, const FGameplayTag& Faction,
 	float WeightTons, bool bAmphibious, bool* bOutCoarse) const
 {
@@ -632,6 +777,7 @@ bool UMilVehicleMovementSubsystem::PlanLandPath(const FVector& From, const FVect
 		{
 			Engineering->AvoidKnownMinefields(Faction, From, OutWaypoints); // bekannte Minenfelder umfahren (ENG-M7)
 		}
+		AlignCrossings(From, OutWaypoints);
 	};
 	FVector Target = Goal;
 	FVector Projected;
@@ -1068,6 +1214,29 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 	{
 		LastGroundTrace.Init(FVector(TNumericLimits<float>::Max()), Store.Num());
 	}
+	// Abstand zwischen Landfahrzeugen (Spieltest 2026-11-20): Raster der Standorte fuer die Suche nach einem Fahrzeug
+	// dicht voraus - ohne das fuhren Fahrzeuge ineinander, besonders auf Bruecken
+	TMap<FIntPoint, TArray<int32, TInlineAllocator<4>>> LandGrid;
+	for (int32 v = 0; v < Store.Num(); ++v)
+	{
+		const UMilVehicleDefinition* D = Store.GetDefinitions()[v];
+		if (D && D->Category == EMilVehicleCategory::Land && !Store.GetStates()[v].Carrier.IsValid())
+		{
+			const FVector& L = Store.GetTransforms()[v].Location;
+			LandGrid.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / SpacingCellCm), FMath::FloorToInt(L.Y / SpacingCellCm))).Add(v);
+		}
+	}
+	// Liegt Fahrzeug B in der Spur von A dicht voraus? (A faehrt in Richtung Dir)
+	auto InLane = [&Store](int32 A, int32 B, const FVector& Dir, float& OutAlong)
+	{
+		const UMilVehicleDefinition* DA = Store.GetDefinitions()[A];
+		const UMilVehicleDefinition* DB = Store.GetDefinitions()[B];
+		const FVector Rel = (Store.GetTransforms()[B].Location - Store.GetTransforms()[A].Location) * FVector(1.f, 1.f, 0.f);
+		OutAlong = FVector::DotProduct(Rel, Dir);
+		const float Lateral = FMath::Abs(FVector::CrossProduct(Dir, Rel).Z);
+		return OutAlong > 0.f && OutAlong < 0.5f * (DA->Dimensions.X + DB->Dimensions.X) + SpacingGapCm
+			&& Lateral < 0.45f * (DA->Dimensions.Y + DB->Dimensions.Y);
+	};
 	for (int32 i = 0; i < Store.Num(); ++i)
 	{
 		const UMilVehicleDefinition* Definition = Store.GetDefinitions()[i];
@@ -1182,6 +1351,57 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 				const float Half = 0.5f * FMath::Max(1.f, Motion.FollowDistance);
 				SpeedFactor *= FMath::Clamp((Gap - Half) / Half, 0.f, 1.f);
 			}
+		}
+		// Abstand: Fahrzeug dicht voraus in der Spur -> warten. Gegenseitig in der Spur: die kleinere Nummer faehrt
+		// (sonst stehen beide fuer immer). Nach SpacingMaxWaitSeconds faehrt es trotzdem (z. B. Wrack in der Spur).
+		if (Definition->Category == EMilVehicleCategory::Land && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && Motion.YieldSeconds < SpacingMaxWaitSeconds)
+		{
+			const FIntPoint Cell(FMath::FloorToInt(Transform.Location.X / SpacingCellCm), FMath::FloorToInt(Transform.Location.Y / SpacingCellCm));
+			bool bYield = false;
+			bool bBlockerMoving = false;
+			for (int32 dx = -1; dx <= 1 && !bYield; ++dx)
+			{
+				for (int32 dy = -1; dy <= 1 && !bYield; ++dy)
+				{
+					const TArray<int32, TInlineAllocator<4>>* Others = LandGrid.Find(Cell + FIntPoint(dx, dy));
+					for (int32 o = 0; Others && o < Others->Num() && !bYield; ++o)
+					{
+						const int32 j = (*Others)[o];
+						float Along = 0.f;
+						if (j == i || Store.GetStates()[j].bDestroyed || !InLane(i, j, AheadDirection, Along))
+						{
+							continue;
+						}
+						// Faehrt das andere auf uns zu und hat uns ebenfalls in der Spur? Dann Vorrang nach Nummer
+						const FMilVehicleMotion& OtherMotion = Store.GetMotions()[j];
+						FVector OtherDir = FRotator(0.f, Store.GetTransforms()[j].Yaw, 0.f).Vector();
+						if (OtherMotion.Waypoints.IsValidIndex(OtherMotion.NextWaypoint))
+						{
+							const FVector To = (OtherMotion.Waypoints[OtherMotion.NextWaypoint] - Store.GetTransforms()[j].Location) * FVector(1.f, 1.f, 0.f);
+							OtherDir = To.IsNearlyZero() ? OtherDir : To.GetSafeNormal();
+						}
+						float OtherAlong = 0.f;
+						const bool bMutual = OtherMotion.Waypoints.IsValidIndex(OtherMotion.NextWaypoint) && InLane(j, i, OtherDir, OtherAlong);
+						bYield = !bMutual || j < i;
+						bBlockerMoving = bYield && FMath::Abs(OtherMotion.Speed) > 50.f;
+					}
+				}
+			}
+			if (bYield)
+			{
+				SpeedFactor = 0.f;
+				// Warten hinter fahrendem Verkehr (Schlange an der Bruecke) zaehlt nicht - nur hinter einem stehenden
+				Motion.YieldSeconds = bBlockerMoving ? 0.f : Motion.YieldSeconds + StepSeconds;
+			}
+			else
+			{
+				Motion.YieldSeconds = 0.f;
+			}
+		}
+		else if (Motion.YieldSeconds >= SpacingMaxWaitSeconds)
+		{
+			// lange genug gewartet: einmal weiterfahren lassen, dann wieder Abstand halten
+			Motion.YieldSeconds = Motion.YieldSeconds >= SpacingMaxWaitSeconds + SpacingPassSeconds ? 0.f : Motion.YieldSeconds + StepSeconds;
 		}
 		// Ausrichten am Platz (F-M4, z. B. 360 Grad: Front nach aussen) - vereinfacht auf der Stelle
 		if (Motion.bHasFinalYaw && !Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && FMath::Abs(Motion.Speed) < 10.f && bCanDrive)

@@ -93,6 +93,18 @@ public:
 	static constexpr int32 RefineInterval = 10;
 	// So lange steht ein Fahrzeug auf einem Grobweg vor Wasser oder Hang, bevor es den Weg aufgibt
 	static constexpr float BlockedGiveUpSeconds = 45.f;
+	// Spieltest 2026-11-20: Brueckenquerungen ueber die Achse - so weit vor bzw. hinter der Bruecke liegen Anfahr- und Abfahrpunkt
+	static constexpr float CrossingApproachCm = 600.f;
+	static constexpr float CrossingCatchCm = 1500.f;	// Wasser so nah an einer Bruecke gilt als Querung
+	static constexpr float CrossingExtendCm = 500.f;	// Anfahr-/Abfahrpunkt in diesen Schritten weiter hinaus, bis die Gerade trocken ist
+	static constexpr int32 CrossingExtendSteps = 8;
+	// Abstand zwischen Landfahrzeugen (Spieltest 2026-11-20): Suchraster, Luecke zum Vorausfahrzeug, laengste Wartezeit
+	// und wie lange danach ohne Abstand weitergefahren wird
+	static constexpr float SpacingCellCm = 1500.f;
+	static constexpr float SpacingGapCm = 300.f;
+	static constexpr float SpacingMaxWaitSeconds = 10.f;
+	static constexpr float SpacingPassSeconds = 3.f;
+	void AlignCrossings(const FVector& From, TArray<FVector>& InOutWaypoints) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;
 
