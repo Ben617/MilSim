@@ -122,6 +122,12 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("DEU Fernspaehtrupp"), HasDeu(TEXT("MilSim.Branch.LongRangeRecon"), TEXT("MilSim.Echelon.Fireteam")));
 	TestTrue(TEXT("DEU Fernspaehkompanie"), HasDeu(TEXT("MilSim.Branch.LongRangeRecon"), TEXT("MilSim.Echelon.Company")));
 	TestTrue(TEXT("DEU Flugabwehrbatterie"), HasDeu(TEXT("MilSim.Branch.AirDefense"), TEXT("MilSim.Echelon.Company")));
+	// ND-M4: Fuehrungsunterstuetzung und Basis
+	TestTrue(TEXT("DEU Fernmeldekompanie"), HasDeu(TEXT("MilSim.Branch.Signals"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU Stabskompanie"), HasDeu(TEXT("MilSim.Branch.Command"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU Versorgungsbataillon"), HasDeu(TEXT("MilSim.Branch.Logistics"), TEXT("MilSim.Echelon.Battalion")));
+	TestTrue(TEXT("DEU Instandsetzungskompanie"), HasDeu(TEXT("MilSim.Branch.Maintenance"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU Sanitaetskompanie"), HasDeu(TEXT("MilSim.Branch.Medical"), TEXT("MilSim.Echelon.Company")));
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);

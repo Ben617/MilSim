@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M3 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M4 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -191,3 +191,27 @@ Rollenbezeichnung.
 - **Aufklärer bis Kompanie:** schon mit ND-M1 erledigt (Bataillon aus der Auswahl).
 - **Test:** `ForceSelectPurity` prüft deutsche Fernspäher (Trupp, Kompanie) und Flugabwehrbatterie im Katalog.
 - **Offen:** Modell und belegte Werte für den Skyranger 30; Flugkörper der Heeresflugabwehr.
+
+### ND-M4 Heer – Führungsunterstützung und Basis (2026-11-20)
+- **Allgemein neu:** Fernmeldekompanie (`Scripts/Python/add_nd_m4_orgs.py`). Die übrigen Gliederungen gab es.
+- **Deutsch:**
+  - Fernmeldezug und -kompanie;
+  - Stabszug und Stabskompanie;
+  - Versorgungstrupp, -zug, Logistikkompanie, Versorgungsbataillon;
+  - Instandsetzungstrupp, -zug, -kompanie;
+  - Sanitätstrupp, -zug, -kompanie.
+- **Deutsche Unterstützungsfahrzeuge** über die Ersetzung durch alle Ebenen, also in allen deutschen Verbänden:
+
+  | allgemein | deutsch |
+  |---|---|
+  | Führungs-Lkw | Wolf |
+  | Versorgungs-Lkw | HX2 8x8 |
+  | Tank-Lkw | HX2 Tank |
+  | Werkstatt | HX2 Werkstatt |
+  | Sanitätsfahrzeug | Boxer San |
+  | Bergefahrzeug | Bergepanzer 3 Büffel |
+
+  - Werte aus dem Gedächtnis, nicht belegt; Modelle PLATZHALTER (Form der Vorlage).
+- **Ergebnis:** Logistik, Instandsetzung und Sanität sind rein deutsch. Allgemein bleiben noch Antennenmast,
+  Satellitenfunk, EloKa-Fahrzeug, Kleindrohne, Mörserträger, Radar und Pioniergerät.
+- **Test:** `ForceSelectPurity` prüft die deutschen Einträge je Gattung.
