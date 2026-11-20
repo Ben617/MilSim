@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M4 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M5 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -214,4 +214,27 @@ Rollenbezeichnung.
   - Werte aus dem Gedächtnis, nicht belegt; Modelle PLATZHALTER (Form der Vorlage).
 - **Ergebnis:** Logistik, Instandsetzung und Sanität sind rein deutsch. Allgemein bleiben noch Antennenmast,
   Satellitenfunk, EloKa-Fahrzeug, Kleindrohne, Mörserträger, Radar und Pioniergerät.
+- **Test:** `ForceSelectPurity` prüft die deutschen Einträge je Gattung.
+
+### ND-M5 Spezialkräfte und sonstige (2026-11-20)
+- **Allgemeine Gliederungen** (`Scripts/Python/add_nd_m5_orgs.py`):
+
+  | Gattung | Kleinste Einheit | Zug | Kompanie |
+  |---|---|---|---|
+  | Spezialkräfte | Kommandotrupp (6 Mann, Spezialkräfte-Fahrzeug) | 4 Trupps | 3 Züge |
+  | EGB | EGB-Gruppe (8 Mann, zwei leichte Fahrzeuge) | 3 Gruppen | 3 Züge |
+  | ABC-Abwehr | Trupp (4 Mann, Spürpanzer) | 3 Trupps | 2 Züge |
+  | PsyOps | Trupp (3 Mann, Lkw) | 2 Trupps | – |
+  | EloKa | Trupp (3 Mann, EloKa-Fahrzeug) | 2 Trupps | – |
+
+- **Deutsch:**
+  - KSK-Kommandotrupp, -zug, -kompanie (Caracal);
+  - EGB-Gruppe, -Zug, -Kompanie (Caracal über die Ersetzung durch alle Ebenen);
+  - ABC-Abwehrtrupp, -zug, -kompanie (neues Fahrzeug ABC-Spürpanzer Fuchs 1A8);
+  - Trupp und Zug Operative Kommunikation (PsyOps);
+  - EloKa-Trupp und -Zug.
+- **PLATZHALTER:**
+  - ABC-Abwehr, PsyOps und EloKa haben keine eigene Spielwirkung. EloKa hat nur die des allgemeinen
+    EloKa-Fahrzeugs, das allgemein bleibt.
+  - Werte des Fuchs ABC sind nicht belegt; Modell PLATZHALTER.
 - **Test:** `ForceSelectPurity` prüft die deutschen Einträge je Gattung.

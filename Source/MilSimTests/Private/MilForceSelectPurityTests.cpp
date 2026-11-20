@@ -128,6 +128,12 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("DEU Versorgungsbataillon"), HasDeu(TEXT("MilSim.Branch.Logistics"), TEXT("MilSim.Echelon.Battalion")));
 	TestTrue(TEXT("DEU Instandsetzungskompanie"), HasDeu(TEXT("MilSim.Branch.Maintenance"), TEXT("MilSim.Echelon.Company")));
 	TestTrue(TEXT("DEU Sanitaetskompanie"), HasDeu(TEXT("MilSim.Branch.Medical"), TEXT("MilSim.Echelon.Company")));
+	// ND-M5: Spezialkraefte und sonstige (ABC, PsyOps, EloKa als PLATZHALTER)
+	TestTrue(TEXT("DEU KSK-Kompanie"), HasDeu(TEXT("MilSim.Branch.SpecialForces"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU EGB-Kompanie"), HasDeu(TEXT("MilSim.Branch.EGB"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU ABC-Abwehrkompanie"), HasDeu(TEXT("MilSim.Branch.CBRN"), TEXT("MilSim.Echelon.Company")));
+	TestTrue(TEXT("DEU PsyOps-Zug"), HasDeu(TEXT("MilSim.Branch.PsyOps"), TEXT("MilSim.Echelon.Platoon")));
+	TestTrue(TEXT("DEU EloKa-Zug"), HasDeu(TEXT("MilSim.Branch.ElectronicWarfare"), TEXT("MilSim.Echelon.Platoon")));
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);
