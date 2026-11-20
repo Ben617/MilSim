@@ -136,7 +136,9 @@ Rollenbezeichnung.
   - Heeresflieger (Tiger, NH90) stehen nicht in der Tabelle des Benutzers. Sie bleiben unter Kampfunterstützer.
 - **Neue Gattungs-Tags:** `LongRangeRecon`, `EGB`, `CBRN`, `PsyOps`, `ElectronicWarfare`, `NavalInfantry`,
   `Frigate`, `Corvette`, `Flotilla`, `AirBaseDefense`, `AirForceAirDefense`, `Fighter`, `Bomber`, `GroundAttack`.
-- **Kräfteauswahl** (`SMilForceSelect`): Nach der Teilstreitkraft stehen die Gattungsknöpfe unter ihrer Rolle.
+- **Kräfteauswahl** (`SMilForceSelect`): Nach der Teilstreitkraft stehen die Rollen **als Spalten nebeneinander**
+  (Wunsch des Benutzers 2026-11-20, wie seine Tabelle), die Gattungsknöpfe untereinander darunter. Bei schmalem
+  Fenster brechen die Spalten um.
   Die Reihenfolge folgt der Tabelle. Gattungen ohne Gliederung zeigen ihre Größen ausgegraut, wie bisher.
 - **Tests** `MilSim.Core.ForceSelect.*`: Größen nach der Vorgabe, Rolle je Zeile, Zuordnung DEU (Kampftruppen,
   Spezialkräfte, Marine/Infanterie, Luftwaffe/Bomber).

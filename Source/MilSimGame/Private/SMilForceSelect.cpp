@@ -252,7 +252,8 @@ void SMilForceSelect::RefreshLeft()
 		ServiceBox->AddSlot()[ChoiceButton(FS::ServiceName(Service), Model.GetService() == Service, bHas,
 			bHas ? FString() : FString(TEXT("noch keine Einheiten")), [this, Service]() { Model.SetService(Service); Marked = INDEX_NONE; RefreshLeft(); })];
 	}
-	// Gattungen unter ihrer Rolle (ND-M1): Kampftruppen, Kampfunterstuetzer, ... in der Reihenfolge der Tabelle
+	// Gattungen in Spalten je Rolle (ND-M1, Wunsch des Benutzers: wie seine Tabelle - Kampftruppen | Kampfunterstuetzer |
+	// ... nebeneinander, die Gattungen untereinander). Bei schmalem Fenster brechen die Spalten in die naechste Zeile um.
 	BranchArea->ClearChildren();
 	TArray<const FS::FBranchRow*> Rows;
 	Model.GetBranches(Rows);
@@ -261,9 +262,14 @@ void SMilForceSelect::RefreshLeft()
 	{
 		Roles.AddUnique(Row->Role);
 	}
+	TSharedRef<SWrapBox> Columns = SNew(SWrapBox).UseAllottedSize(true);
 	for (const FString& Role : Roles)
 	{
-		TSharedRef<SWrapBox> Box = SNew(SWrapBox).UseAllottedSize(true);
+		TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
+		if (!Role.IsEmpty())
+		{
+			Column->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[SelText(FS::RoleName(Role), SelTitleColor, 10)];
+		}
 		for (const FS::FBranchRow* Row : Rows)
 		{
 			if (Row->Role != Role)
@@ -272,15 +278,12 @@ void SMilForceSelect::RefreshLeft()
 			}
 			const FGameplayTag Branch = Row->Branch;
 			const FString Tooltip = Row->Native.IsEmpty() ? Row->Source : FString::Printf(TEXT("%s - %s"), *Row->Native, *Row->Source);
-			Box->AddSlot()[ChoiceButton(Row->Name, Model.GetBranch() == Branch, true, Tooltip,
+			Column->AddSlot().AutoHeight().Padding(0, 0, 0, 2)[ChoiceButton(Row->Name, Model.GetBranch() == Branch, true, Tooltip,
 				[this, Branch]() { Model.SetBranch(Branch); Marked = INDEX_NONE; RefreshLeft(); })];
 		}
-		if (!Role.IsEmpty())
-		{
-			BranchArea->AddSlot().AutoHeight().Padding(0, 4, 0, 2)[SelText(FS::RoleName(Role), SelTitleColor, 10)];
-		}
-		BranchArea->AddSlot().AutoHeight()[Box];
+		Columns->AddSlot().Padding(0, 0, 12, 8)[SNew(SBox).MinDesiredWidth(150.f)[Column]];
 	}
+	BranchArea->AddSlot().AutoHeight()[Columns];
 	if (Rows.IsEmpty())
 	{
 		BranchArea->AddSlot().AutoHeight()[SelText(TEXT("noch keine Einheiten"), SelDimColor)];
