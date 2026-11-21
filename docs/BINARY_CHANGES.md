@@ -532,3 +532,12 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
   Transportfortschritt und den M8-Test gemeinsam übernehmen. Alte objektbasierte Transaktionsarrays müssen
   weiterhin ladbar bleiben; kompakte Zeilen vor der strengen Bilanzprüfung vollständig expandieren. Keine
   `.uasset`- oder `.umap`-Datei auswählen.
+
+## 2026-11-22 – GS-M4, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Ergebnisbildung, Spielinstanz-Lebenszyklus, JSON-Ausgabe, Tests und Dokumentation sind reine
+  C++-/Markdown-Änderungen.
+- **Merge-Hinweis:** `MilBattleGateway`, `UMilGameInstance` und den Integrationstest gemeinsam übernehmen. Die
+  Resultdateien unter `Saved/Battles` sind Laufzeitprodukte und gehören nicht in Git; keine `.uasset`- oder
+  `.umap`-Datei auswählen.

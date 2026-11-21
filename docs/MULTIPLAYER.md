@@ -189,3 +189,11 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Snapshots dürfen nicht an den Client gelangen.
 - Save/Load und Retry nutzen stabile Paket-, Bericht- und Vorgangs-IDs. Offene Pakete bleiben wiederaufnehmbar,
   angewendete Berichte werden durch die append-only Anwendungshistorie dedupliziert.
+
+## GS-M4 Taktisches Ergebnis (2026-11-22)
+
+- `BuildResult` ist deterministisch aus dem autoritativen Gefechtszustand und der ursprünglichen Anfrage zu
+  bilden. In einem späteren Netzspiel darf ausschließlich der Server beziehungsweise Match-Worker diese
+  Funktion aufrufen; Clients liefern keine Verlust- oder Verbrauchszahlen.
+- Request-/Paketkennung, Paket-Hash und Result-Hash binden den Rückweg. `CompleteBattle` ist idempotent, sodass
+  Siegprüfung, UI und Retry denselben Abschluss nicht doppelt erzeugen oder anwenden.

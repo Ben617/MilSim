@@ -4,6 +4,8 @@
 #include "MilBattleContract.h"
 #include "MilScenarioSetup.h"
 
+class UMilScenarioSubsystem;
+
 // Kapitel GS (GS-M2): Einstieg des Gefechts aus einer Gefechtsanfrage (docs/CONCEPT_BATTLE_INTERFACE.md). Die
 // Anfrage ist das aeussere, dauerhafte Format (MilSimContract); FMilScenarioSetup ist das innere Arbeitsformat und wird
 // hier daraus abgeleitet. Rein (ohne Welt), damit es Tests und Werkzeuge ohne Level pruefen koennen.
@@ -26,4 +28,12 @@ namespace MilSim::BattleGateway
 	// oder eine Zuordnung fehlt (kein stiller Ersatz).
 	MILSIMGAME_API bool MakeSetup(const FMilBattleRequest& Request, FMilScenarioSetup& OutSetup, TArray<FString>& OutProblems,
 		int32 OutSideOfRequest[2] = nullptr);
+
+	// GS-M4: Zustand des aufgebauten Gefechts -> dauerhaftes Ergebnis. WinningScenarioSide ist die interne
+	// Szenarioseite (0/1); INDEX_NONE uebernimmt den Sieger des Szenarios. Die Zuordnung fuehrt das Ergebnis auf
+	// die Seiten und stabilen Verbandskennungen der Anfrage zurueck. Alle gemeldeten Verluste und Verbraeuche
+	// werden auf die von der Weltkarte bereitgestellten Bestaende begrenzt.
+	MILSIMGAME_API bool BuildResult(const FMilBattleRequest& Request, const UMilScenarioSubsystem& Scenario,
+		const int32 SideOfRequest[2], EMilBattleEndReason EndReason, FMilBattleResult& OutResult,
+		TArray<FString>& OutProblems, int32 WinningScenarioSide = INDEX_NONE);
 }

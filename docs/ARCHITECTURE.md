@@ -1821,6 +1821,16 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
   Persistenz-/Overlaybudgets ab. Fronten bleiben freie Linien durch Verwaltungsregionen, niemals Hex- oder
   Polygonkacheln.
 
+## GS-M4 – Taktisches Gefechtsergebnis (2026-11-22)
+
+- `MilSim::BattleGateway::BuildResult` ist die einzige Abbildungsgrenze vom taktischen Weltzustand in
+  `FMilBattleResult`. Sie liest Organisation, Einheiten und Fahrzeuge, spricht nach außen aber ausschließlich
+  in stabilen Vertrags-IDs und geographischen Koordinaten.
+- Die Spielinstanz hält Anfrage und Ergebnis über den Levelwechsel. `CompleteBattle` validiert und versiegelt
+  zuerst, schreibt danach JSON und veröffentlicht das Result erst nach erfolgreichem Dateischreiben.
+- Das Ergebnis ist idempotent. Verlust- und Verbrauchswerte werden gegen den unveränderlichen Request begrenzt;
+  der Weltkartenzustand wird an dieser Grenze nicht verändert.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

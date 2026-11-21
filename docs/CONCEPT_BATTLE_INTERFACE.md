@@ -1,7 +1,7 @@
-# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (GS-M1/GS-M2 umgesetzt 2026-11-19)
+# Kapitel GS – Gefechtsschnittstelle zwischen Weltkarte und Gefecht (GS-M1/GS-M2/GS-M4 umgesetzt)
 
 Wunsch des Benutzers (2026-11-17): „eine gute und dauerhafte Schnittstelle, um aus dem darüberliegenden Spiel
-(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **verbindlicher Vertrag** für beide Arbeitsstränge (Benutzer 2026-11-19: „zuerst die Schnittstelle, bevor wieder jeder abdriftet“). GS-M1 und GS-M2 sowie der Adapter der Weltkarte sind umgesetzt; Stand in §13.
+(Weltkarte) ein Gefecht anzufangen, mit übergebenen Parametern“. Status: **verbindlicher Vertrag** für beide Arbeitsstränge (Benutzer 2026-11-19: „zuerst die Schnittstelle, bevor wieder jeder abdriftet“). GS-M1, GS-M2 und GS-M4 sowie der Adapter der Weltkarte sind umgesetzt; Stand in §13.
 
 ## 1. Ziel
 
@@ -252,10 +252,26 @@ GS-M1 bis GS-M5 brauchen die Weltkarte nicht. Sie sind mit den Beispiel-JSONs vo
 - Die Weltkarte ruft `MakeBattleRequest` und übergibt das JSON (bzw. die Struktur) an `UMilGameInstance::StartBattle`.
   Den Weltkartenzustand verändert nur `ApplyBattleReport` (WK7-M7).
 
+**GS-M4 – Ergebnis erfassen (2026-11-22):**
+- `MilSim::BattleGateway::BuildResult` führt den Laufzeitzustand anhand der `OriginId` auf die stabilen
+  `FormationId`s zurück. Erfasst werden Gefallene, Verwundete, Vermisste/Gefechtsunfähige und Gefangene,
+  zerstörte bzw. beschädigte Systeme, Munitions- und Kraftstoffverbrauch, Moral, Endposition und Verschiebung.
+- Jeder Wert wird auf Bestand, Vorrat und Verbrauchsfreigabe der Anfrage begrenzt. Das Ergebnis erhält die
+  Anfrage-/Paket-/Operationskennung, wird gegen die ursprüngliche Anfrage validiert und erst danach versiegelt.
+- `UMilGameInstance::CompleteBattle` ist idempotent und schreibt das JSON nach
+  `Saved/Battles/BattleResult_<RequestId>.json`. Eine reguläre Entscheidung schließt automatisch ab; die
+  Rückkehr zum Menü erzeugt bei einem noch laufenden Weltkartengefecht `Aborted` mit dem bisherigen Zustand.
+- **Bewusste Grenze zu GS-M3:** Solange taktische Entitäten noch keine Personal-/Systemkategorie der Anfrage
+  tragen, werden aggregierte Verluste deterministisch der Reihenfolge der übergebenen Kategorien zugeordnet.
+  Summen und Obergrenzen sind korrekt; die feinere Identität wird in GS-M3 hergestellt.
+- Ziele werden bis zur taktischen Zielmodellierung aus der Anfrage übernommen; bei eindeutigem Sieg gilt der
+  Sieger als Halter. Infrastrukturwirkungen bleiben leer, bis GS-M5 Weltkartenobjekte georeferenziert.
+- `MilSim.Game.Integration.BattleGateway` setzt bekannte Verluste und Verbrauchszustände, baut das Result und
+  prüft Erhaltung, Seitenrückführung, Hash und JSON-Rundlauf.
+
 **Offen:**
 - GS-M3 Ist-Stärke: Kürzen nach Personal und Systemen, Vorrat, Moral, Bereitschaft. Heute stellt das Gefecht die
   volle Gliederung auf.
-- GS-M4 Ergebnis erfassen (`FMilBattleResult` aus dem Gefecht).
 - GS-M5:
   - Aufstellungsräume und Ziele aus der Georeferenz; heute kommen sie aus Karte bzw. Generator.
   - Rückkehr zur Weltkarte und Speichern/Laden mitten im Gefecht.

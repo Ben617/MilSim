@@ -1074,6 +1074,14 @@ void AMilPlayerController::PlayerTick(float DeltaTime)
 	{
 		if (const UMilScenarioSubsystem* Scenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>(); Scenario && Scenario->IsDecided())
 		{
+			if (UMilGameInstance* GameInstance = Cast<UMilGameInstance>(GetGameInstance()); GameInstance && GameInstance->HasBattleRequest())
+			{
+				FString Error;
+				if (!GameInstance->CompleteBattle(*Scenario, EMilBattleEndReason::None, &Error))
+				{
+					UE_LOG(LogMilSim, Error, TEXT("Weltkarten-Ergebnis fehlt: %s"), *Error);
+				}
+			}
 			bResultShown = true;
 			ShowPauseMenu(true);
 		}

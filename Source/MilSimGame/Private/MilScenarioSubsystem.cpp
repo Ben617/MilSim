@@ -21,6 +21,9 @@
 #include "MilSimulationSubsystem.h"
 #include "MilSaveGame.h"
 #include "MilUnitSubsystem.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 
 bool UMilScenarioSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -632,6 +635,9 @@ bool UMilGameInstance::StartBattle(const FMilBattleRequest& Request, FString* Ou
 	}
 	BattleRequest = MakeShared<FMilBattleRequest>(Request);
 	bHasBattleRequest = true;
+	BattleResult.Reset();
+	bHasBattleResult = false;
+	BattleResultPath.Reset();
 	RequestSides[0] = Sides[0];
 	RequestSides[1] = Sides[1];
 	SetEditedWorld(nullptr);
@@ -646,13 +652,78 @@ const FMilBattleRequest& UMilGameInstance::GetBattleRequest() const
 	return BattleRequest.IsValid() ? *BattleRequest : Empty;
 }
 
+const FMilBattleResult& UMilGameInstance::GetBattleResult() const
+{
+	static const FMilBattleResult Empty;
+	return BattleResult.IsValid() ? *BattleResult : Empty;
+}
+
+bool UMilGameInstance::CompleteBattle(const UMilScenarioSubsystem& Scenario, EMilBattleEndReason EndReason,
+	FString* OutError, int32 WinningScenarioSide)
+{
+	if (bHasBattleResult)
+	{
+		return true; // idempotent: Siegbedingung, Ergebnisfenster und Menueknopf duerfen denselben Abschluss anfordern
+	}
+	if (!bHasBattleRequest || !BattleRequest.IsValid())
+	{
+		if (OutError) { *OutError = TEXT("Kein Gefecht der Weltkarte aktiv"); }
+		return false;
+	}
+	TArray<FString> Problems;
+	FMilBattleResult Result;
+	if (!MilSim::BattleGateway::BuildResult(*BattleRequest, Scenario, RequestSides, EndReason, Result, Problems, WinningScenarioSide))
+	{
+		if (OutError) { *OutError = FString::Join(Problems, TEXT("; ")); }
+		UE_LOG(LogMilSim, Error, TEXT("Gefechtsresultat %s konnte nicht erzeugt werden: %s"),
+			*BattleRequest->RequestId.ToString(), *FString::Join(Problems, TEXT("; ")));
+		return false;
+	}
+	FString Json;
+	FString SafeId = BattleRequest->RequestId.ToString();
+	for (TCHAR& Character : SafeId)
+	{
+		if (!FChar::IsAlnum(Character) && Character != TEXT('-') && Character != TEXT('_')) { Character = TEXT('_'); }
+	}
+	const FString Folder = FPaths::ProjectSavedDir() / TEXT("Battles");
+	IFileManager::Get().MakeDirectory(*Folder, true);
+	BattleResultPath = Folder / FString::Printf(TEXT("BattleResult_%s.json"), *SafeId);
+	if (!MilSim::BattleContract::ToJson(Result, Json) || !FFileHelper::SaveStringToFile(Json, *BattleResultPath))
+	{
+		if (OutError) { *OutError = FString::Printf(TEXT("Ergebnisdatei konnte nicht geschrieben werden: %s"), *BattleResultPath); }
+		BattleResultPath.Reset();
+		return false;
+	}
+	BattleResult = MakeShared<FMilBattleResult>(MoveTemp(Result));
+	bHasBattleResult = true;
+	UE_LOG(LogMilSim, Log, TEXT("Gefechtsresultat gespeichert: %s"), *BattleResultPath);
+	return true;
+}
+
 bool UMilGameInstance::RestartScenario()
 {
+	BattleResult.Reset();
+	bHasBattleResult = false;
+	BattleResultPath.Reset();
 	return bHasSetup && StartScenario(FMilScenarioSetup(PendingSetup));
 }
 
 void UMilGameInstance::ReturnToMenu()
 {
+	if (bHasBattleRequest && !bHasBattleResult)
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			if (const UMilScenarioSubsystem* Scenario = World->GetSubsystem<UMilScenarioSubsystem>(); Scenario && Scenario->IsBuilt())
+			{
+				FString Error;
+				if (!CompleteBattle(*Scenario, EMilBattleEndReason::Aborted, &Error, 1))
+				{
+					UE_LOG(LogMilSim, Warning, TEXT("Abgebrochenes Gefecht ohne Ergebnis: %s"), *Error);
+				}
+			}
+		}
+	}
 	bHasSetup = false;
 	bHasBattleRequest = false;
 	BattleRequest.Reset();

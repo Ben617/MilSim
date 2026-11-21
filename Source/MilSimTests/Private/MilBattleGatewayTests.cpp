@@ -10,6 +10,9 @@
 #include "MilScenarioSubsystem.h"
 #include "MilSimSettings.h"
 #include "MilTestHelpers.h"
+#include "MilUnitSubsystem.h"
+#include "MilVehicleSubsystem.h"
+#include "MilGameplayTags.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -96,7 +99,8 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		FString Error;
 		FMilScenarioSetup Setup;
 		TArray<FString> Problems;
-		if (!MilBattleGatewayTest::LoadExample(Request, Error) || !MilSim::BattleGateway::MakeSetup(Request, Setup, Problems))
+		int32 Sides[2] = { -1, -1 };
+		if (!MilBattleGatewayTest::LoadExample(Request, Error) || !MilSim::BattleGateway::MakeSetup(Request, Setup, Problems, Sides))
 		{
 			AddError(FString::Printf(TEXT("Anfrage: %s %s"), *Error, *FString::Join(Problems, TEXT("; "))));
 			return true;
@@ -118,6 +122,75 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Herkunfts-IDs im Gefecht: %s"), *FString::JoinBy(Origins, TEXT(", "), [](FName N) { return N.ToString(); })));
 		TestTrue(TEXT("deutsche Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:de-pzgrenkp-1"))));
 		TestTrue(TEXT("russische Kompanie mit Herkunft"), Origins.Contains(FName(TEXT("formation:ru-msk-1"))));
+
+		// GS-M4: bekannte taktische Aenderungen werden als gueltiges, auf die Anfrage begrenztes Ergebnis erfasst.
+		UMilUnitSubsystem* Units = W->GetSubsystem<UMilUnitSubsystem>();
+		UMilVehicleSubsystem* Vehicles = W->GetSubsystem<UMilVehicleSubsystem>();
+		TArray<FMilUnitId> ChangedUnits;
+		TArray<FMilVehicleId> ChangedVehicles;
+		// Die deutsche Beispielkompanie (interne Seite 1) besitzt sowohl Personal- als auch Systembestand.
+		const FMilOrgId ChangedRoot = Scenario->GetSideOrgs(1)[0];
+		Orgs->GetModel().CollectUnitsRecursive(ChangedRoot, ChangedUnits);
+		Orgs->GetModel().CollectVehiclesRecursive(ChangedRoot, ChangedVehicles);
+		if (ChangedUnits.Num() >= 3)
+		{
+			FMilUnitHealth* Dead = Units->GetStoreMutable().FindHealthMutable(ChangedUnits[0]);
+			Dead->Health = 0.f;
+			Dead->Condition = MilSimTags::Condition_Dead;
+			Units->CaptureUnit(ChangedUnits[1]);
+			FMilUnitHealth* Wounded = Units->GetStoreMutable().FindHealthMutable(ChangedUnits[2]);
+			Wounded->Health = Wounded->MaxHealth * 0.5f;
+			Wounded->Condition = MilSimTags::Condition_Wounded;
+			if (FMilUnitWeaponState* Weapon = Units->GetStoreMutable().FindWeaponStateMutable(ChangedUnits[2]); Weapon && !Weapon->Magazines.IsEmpty())
+			{
+				Weapon->Magazines[0] = 0;
+			}
+		}
+		for (const FMilUnitId Unit : ChangedUnits)
+		{
+			if (FMilUnitTransform* Transform = Units->GetStoreMutable().FindTransformMutable(Unit)) { Transform->Location.X += 1000.f; }
+		}
+		if (!ChangedVehicles.IsEmpty())
+		{
+			const int32 VehicleIndex = Vehicles->GetStore().IndexOf(ChangedVehicles[0]);
+			Vehicles->GetStoreMutable().GetStatesMutable()[VehicleIndex].bDestroyed = true;
+			Vehicles->GetStoreMutable().GetStatesMutable()[VehicleIndex].Fuel *= 0.5f;
+		}
+		FMilBattleResult Result;
+		Problems.Reset();
+		const bool bResult = MilSim::BattleGateway::BuildResult(Request, *Scenario, Sides,
+			EMilBattleEndReason::Victory, Result, Problems, 0);
+		for (const FString& P : Problems) { AddError(P); }
+		TestTrue(TEXT("Ergebnis aus dem Gefechtszustand gebaut"), bResult);
+		TestEqual(TEXT("interne Siegerseite auf Anfrage zurueckgefuehrt"), Result.WinningSide, Sides[0]);
+		TestEqual(TEXT("ein Ergebnis je aufgestelltem Oberverband"), Result.Formations.Num(), 2);
+		const FMilBattleFormationResult* Changed = Result.Formations.FindByPredicate([&Request, &Orgs, ChangedRoot](const FMilBattleFormationResult& F)
+		{
+			const FMilOrgNode* Node = Orgs->GetModel().FindOrg(ChangedRoot);
+			return Node && F.FormationId == Node->OriginId;
+		});
+		int32 Killed = 0, WoundedCount = 0, Captured = 0;
+		if (Changed)
+		{
+			for (const FMilBattlePersonnelLoss& Loss : Changed->PersonnelLosses)
+			{
+				Killed += Loss.Killed;
+				WoundedCount += Loss.Wounded;
+				Captured += Loss.Captured;
+			}
+		}
+		TestTrue(TEXT("bekannte Personalverluste enthalten"), Changed && Killed == 1 && WoundedCount == 1 && Captured == 1);
+		TestTrue(TEXT("zerstoertes System enthalten"), Changed && !Changed->SystemLosses.IsEmpty() && Changed->SystemLosses[0].Destroyed == 1);
+		TestTrue(TEXT("Kraftstoffverbrauch aus Laufzeitbestand enthalten"), Changed && !Changed->Consumption.IsEmpty()
+			&& Changed->Consumption[0].Consumed > 0.0 && Changed->Consumption[0].Consumed <= 6000.0);
+		TestTrue(TEXT("Endposition aus Laufzeitzustand"), Changed && FMath::IsFinite(Changed->EndPosition.Latitude)
+			&& FMath::IsFinite(Changed->EndPosition.Longitude));
+		TestTrue(TEXT("versiegeltes Ergebnis bleibt gueltig"), !Result.ContentHash.IsEmpty()
+			&& MilSim::BattleContract::Validate(Result, &Request, Problems));
+		FString ResultJson;
+		FMilBattleResult RoundTrip;
+		TestTrue(TEXT("Ergebnis JSON-Rundlauf"), MilSim::BattleContract::ToJson(Result, ResultJson)
+			&& MilSim::BattleContract::FromJson(ResultJson, RoundTrip, &Error) && RoundTrip.ContentHash == Result.ContentHash);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "MilIds.h"
 #include "MilScenarioSetup.h"
+#include "MilBattleContract.h"
 #include "MilScenarioSubsystem.generated.h"
 
 class UMilOrgTemplate;
@@ -117,6 +118,12 @@ public:
 	bool StartBattle(const struct FMilBattleRequest& Request, FString* OutError = nullptr);
 	bool HasBattleRequest() const { return bHasBattleRequest; }
 	const struct FMilBattleRequest& GetBattleRequest() const;
+	// GS-M4: laufendes Gefecht abschliessen, Ergebnis validieren und als JSON unter Saved/Battles ablegen.
+	bool CompleteBattle(const UMilScenarioSubsystem& Scenario, EMilBattleEndReason EndReason = EMilBattleEndReason::None,
+		FString* OutError = nullptr, int32 WinningScenarioSide = INDEX_NONE);
+	bool HasBattleResult() const { return bHasBattleResult; }
+	const FMilBattleResult& GetBattleResult() const;
+	const FString& GetBattleResultPath() const { return BattleResultPath; }
 	// Szenarioseite -> Seite der Anfrage (der Mensch fuehrt Szenarioseite 0)
 	int32 GetRequestSideOf(int32 ScenarioSide) const { return ScenarioSide == 0 || ScenarioSide == 1 ? RequestSides[ScenarioSide] : ScenarioSide; }
 
@@ -144,6 +151,9 @@ public:
 private:
 	TSharedPtr<struct FMilBattleRequest> BattleRequest;
 	bool bHasBattleRequest = false;
+	TSharedPtr<FMilBattleResult> BattleResult;
+	bool bHasBattleResult = false;
+	FString BattleResultPath;
 	int32 RequestSides[2] = { 0, 1 };
 public:
 	static constexpr const TCHAR* LastSetupName = TEXT("Letzte");
