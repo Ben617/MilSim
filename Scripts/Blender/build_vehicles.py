@@ -137,7 +137,7 @@ def tracked(kit, mid, p):
     eng_front = p.get("engine_front", False)
     ex = hl - gl - 0.9 if eng_front else -hl + 1.0
     for s in S:
-        mk.deck_grille(kit, "Motorgitter", (ex, s * 0.55, deck - (0 if eng_front else rd)), (1.2, 0.8))
+        mk.deck_grille(kit, "Motorgitter", (ex, s * min(0.55, hw_u * 0.48), deck - (0 if eng_front else rd)), (1.2, min(0.8, hw_u * 0.75)))  # schmale Wannen (Wiesel): mitwachsen
     # Fahrerluke
     dx = hl - gl - 0.30
     mk.hatch_round(kit, "Fahrerluke", (dx, p.get("driver_y", 0.0), deck), 0.28)

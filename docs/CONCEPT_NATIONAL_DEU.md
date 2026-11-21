@@ -240,3 +240,17 @@ Rollenbezeichnung.
     EloKa-Fahrzeugs, das allgemein bleibt.
   - Werte des Fuchs ABC sind nicht belegt; Modell PLATZHALTER.
 - **Test:** `ForceSelectPurity` prüft die deutschen Einträge je Gattung.
+
+### Ausarbeitung ND-M2 bis ND-M5: Werte und Modelle (2026-11-21)
+- **Werte:** Die elf neuen deutschen Fahrzeuge haben jetzt belegte Werte (Websuche, Quelle je Zeile). Was nicht
+  gefunden wurde, ist gekennzeichnet; Übersicht in `Data/Real/SOURCES.md`.
+- **Modelle:** Alle elf entstehen per Blender-Skript `Scripts/Blender/build_vehicles4.py` aus dem Teilebaukasten.
+  - Gattungstypisch und frei gestaltet, wie die bisherigen 110 Modelle.
+  - Abmessungen aus `models.csv`.
+  - Eigene Formen für Wiesel (kleine Kettenwanne mit TOW-Werfer auf der Lafette), Boxer Sanität (ohne Waffe, hohes
+    Modul) und Skyranger 30 (Boxer mit kantigem Turm, Revolverkanone und Suchradar).
+  - Einleseprüfung bestanden: 11 von 11; Lizenzregister ergänzt.
+- **Nebenbei:** Die Motorgitter der Kettenwanne wachsen jetzt mit der Wannenbreite mit (`build_vehicles.py`); beim
+  schmalen Wiesel ragten sie seitlich hinaus. Bestehende Modelle sind unverändert.
+- **Offen:**
+  - Am Wiesel sitzt ein Bug-MG, weil die Typvorlage zwei Waffenstationen hat; das echte TOW-Fahrzeug hat keines.

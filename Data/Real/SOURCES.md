@@ -90,3 +90,20 @@ Wannenlaenge und Hoehe des M109A7. Panzerung und Durchschlag bleiben ueberall Sc
 
 **Quellenlage uneinheitlich** (Wert gewaehlt, Spanne im Feld `note`): Masse T-90M, Reichweite BM-21, Laenge M1083,
 Reichweite Mi-8 und NH90, Masse Fuchs und Eagle V.
+
+## Kapitel ND: deutsche Fahrzeuge (Websuche, Abruf 2026-11-21)
+
+Quellen je Zeile im Feld `source` von `vehicles.csv` bzw. `Data/Art/Vehicles/models.csv`: bundeswehr.de (Wiesel 1 und
+Wiesel 1 MELLS, Bergepanzer 3 Bueffel, Transportpanzer Fuchs ABC, Lkw gl leicht Wolf, GTK Boxer), Datenblaetter von
+Rheinmetall (Caracal, Boxer Skyranger 30, HX2 8x8), knds.com (Mungo ESK, Boxer Ambulance), esut.de (Caracal), adac.de
+(Mercedes-Benz 250 GD).
+
+**Belegt:** Caracal (zGG 4,9 t, 249 PS, 130 km/h, 4,70 x 1,81 x 1,85 m), Mungo ESK (5,26 t, 106 PS, 90 km/h, ueber
+500 km, 4,22 x 1,85 x 2,25 m), Wiesel 1 TOW (87 PS, 80 km/h), Skyranger 30 (Obergrenzen 39,5 t / 8,0 x 3,0 x 3,95 m,
+720 PS, ueber 100 km/h), Boxer Sanitaet (36,5 t, 8,33 x 2,99 x 2,94 m), Wolf (92 PS, 123 km/h, zGG 2,95 t), HX2 8x8
+(zGG bis 38 t, 440 PS, ca. 10,3 x 2,55 x 3,3 m), Bueffel (55,3 t, 1 500 PS, 68 km/h, 470 km, Laenge 9,07 m, Hoehe
+2,99 m), Fuchs ABC (zGG 23,5 t, 320 PS, 105 km/h, 7,37 x 3,09 x 3,35 m).
+
+**Nicht belegt** (in der Zeile gekennzeichnet): Masse und Abmessungen des Wiesel 1 TOW (Werte des daraus umgeruesteten
+MELLS), Reichweite des Caracal, Abmessungen der Bundeswehr-Fassung des Wolf (zivile Kurzfassung laut ADAC), Hoechst-
+geschwindigkeit des HX2, Breite des Bueffel (Leopard-2-Wanne angenommen). Panzerung bleibt Schaetzung (Spielwert).
