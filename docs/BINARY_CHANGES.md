@@ -541,3 +541,11 @@ Grund und Hinweise für spätere Merges mit Claude oder anderen Branches.
 - **Merge-Hinweis:** `MilBattleGateway`, `UMilGameInstance` und den Integrationstest gemeinsam übernehmen. Die
   Resultdateien unter `Saved/Battles` sind Laufzeitprodukte und gehören nicht in Git; keine `.uasset`- oder
   `.umap`-Datei auswählen.
+
+## 2026-11-22 – GS-M3, Branch `weltkarte`
+
+- **Binärdateien verändert:** keine.
+- **Warum:** Bestandskürzung, Laufzeitkategorien, Zustandsinitialisierung, Baselines, Tests und Dokumentation
+  sind ausschließlich C++-/Markdown-Änderungen.
+- **Merge-Hinweis:** Gateway und Szenariosubsystem gemeinsam übernehmen, weil Ergebnisbildung Kategorien,
+  Vorschäden und Anfangsvorräte aus dem Szenario liest. Keine `.uasset`- oder `.umap`-Datei auswählen.

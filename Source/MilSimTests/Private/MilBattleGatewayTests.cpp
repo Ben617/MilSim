@@ -100,14 +100,36 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		FMilScenarioSetup Setup;
 		TArray<FString> Problems;
 		int32 Sides[2] = { -1, -1 };
-		if (!MilBattleGatewayTest::LoadExample(Request, Error) || !MilSim::BattleGateway::MakeSetup(Request, Setup, Problems, Sides))
+		if (!MilBattleGatewayTest::LoadExample(Request, Error))
+		{
+			AddError(FString::Printf(TEXT("Anfrage: %s"), *Error));
+			return true;
+		}
+		// GS-M3: bewusst stark gekuerzter Ist-Bestand der deutschen Kompanie.
+		FMilBattleFormation* German = Request.Formations.FindByPredicate(
+			[](const FMilBattleFormation& F) { return F.FormationId == FName(TEXT("formation:de-pzgrenkp-1")); });
+		if (German)
+		{
+			German->Personnel[0].Deployable = 8;
+			German->Systems[0].Operational = 3;
+			German->Systems[0].Damaged = 1;
+			German->Supply[0].Available = 100.0;
+			German->Supply[0].MaximumConsumption = 100.0;
+			German->Morale = 0.4f;
+			German->Experience = 1.f;
+			German->Readiness = 0.5f;
+			Request.ContentHash.Reset();
+		}
+		if (!MilSim::BattleGateway::MakeSetup(Request, Setup, Problems, Sides))
 		{
 			AddError(FString::Printf(TEXT("Anfrage: %s %s"), *Error, *FString::Join(Problems, TEXT("; "))));
 			return true;
 		}
 		Instance->SetEditedWorld(nullptr);
 		TestTrue(*FString::Printf(TEXT("Gefecht aufgebaut (%s)"), *Error), Scenario->BuildScenario(Setup, &Error));
-		const UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
+		TestTrue(TEXT("Ist-Staerke angewendet"), MilSim::BattleGateway::ApplyInitialState(Request, *Scenario, Sides, Problems));
+		for (const FString& P : Problems) { AddError(P); }
+		UMilOrganizationSubsystem* Orgs = W->GetSubsystem<UMilOrganizationSubsystem>();
 		TSet<FName> Origins;
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
@@ -132,6 +154,51 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		const FMilOrgId ChangedRoot = Scenario->GetSideOrgs(1)[0];
 		Orgs->GetModel().CollectUnitsRecursive(ChangedRoot, ChangedUnits);
 		Orgs->GetModel().CollectVehiclesRecursive(ChangedRoot, ChangedVehicles);
+		TestEqual(TEXT("Personal auf Request gekuerzt"), ChangedUnits.Num(), 8);
+		TestEqual(TEXT("Systeme auf Request gekuerzt"), ChangedVehicles.Num(), 3);
+		TestTrue(TEXT("Personalkategorie an taktischen Entitaeten"), !ChangedUnits.IsEmpty()
+			&& Scenario->GetBattlePersonnelCategory(ChangedUnits[0]) == FName(TEXT("personnel:infantry")));
+		TestTrue(TEXT("Systemkategorie an taktischen Entitaeten"), !ChangedVehicles.IsEmpty()
+			&& Scenario->GetBattleSystemCategory(ChangedVehicles[0]) == FName(TEXT("system:puma")));
+		if (!ChangedUnits.IsEmpty())
+		{
+			const FMilUnitMorale* Morale = Units->GetStore().FindMorale(ChangedUnits[0]);
+			const FMilUnitFatigue* Fatigue = Units->GetStore().FindFatigue(ChangedUnits[0]);
+			const FMilUnitExperience* Experience = Units->GetStore().FindExperience(ChangedUnits[0]);
+			TestTrue(TEXT("Moral aus Request"), Morale && FMath::IsNearlyEqual(Morale->Morale, 0.4f));
+			TestTrue(TEXT("Bereitschaft als Anfangsermuedung"), Fatigue && FMath::IsNearlyEqual(Fatigue->Value, 0.5f));
+			TestTrue(TEXT("Erfahrung aus Request"), Experience && Experience->Level > 0);
+		}
+		double InitialFuel = 0.0;
+		int32 InitialAmmo = 0;
+		for (const FMilUnitId Unit : ChangedUnits)
+		{
+			if (const FMilUnitWeaponState* Weapon = Units->GetStore().FindWeaponState(Unit))
+			{
+				for (const int32 Rounds : Weapon->Magazines) { InitialAmmo += Rounds; }
+			}
+		}
+		for (const FMilVehicleId Vehicle : ChangedVehicles)
+		{
+			InitialFuel += Vehicles->GetStore().FindState(Vehicle)->Fuel;
+			for (const FMilWeaponStationState& Station : Vehicles->GetStore().FindRuntime(Vehicle)->Stations)
+			{
+				for (const int32 Rounds : Station.Rounds) { InitialAmmo += Rounds; }
+			}
+		}
+		TestTrue(TEXT("Kraftstoff auf Request begrenzt"), FMath::IsNearlyEqual(InitialFuel, 100.0, 0.1));
+		TestEqual(TEXT("nicht uebergebene Munition bleibt leer"), InitialAmmo, 0);
+		TestTrue(TEXT("Vorschaden vorgemerkt"), !ChangedVehicles.IsEmpty() && Scenario->WasBattleSystemInitiallyDamaged(ChangedVehicles[0]));
+		FMilBattleResult InitialResult;
+		Problems.Reset();
+		TestTrue(TEXT("unveraenderter Anfangszustand ergibt Ergebnis"), MilSim::BattleGateway::BuildResult(Request, *Scenario,
+			Sides, EMilBattleEndReason::Victory, InitialResult, Problems, 0));
+		const FMilBattleFormationResult* InitialGerman = InitialResult.Formations.FindByPredicate([](const FMilBattleFormationResult& F)
+		{
+			return F.FormationId == FName(TEXT("formation:de-pzgrenkp-1"));
+		});
+		TestTrue(TEXT("Anfangsfehlbestand ist kein Verbrauch oder neuer Schaden"), InitialGerman
+			&& InitialGerman->Consumption.IsEmpty() && InitialGerman->SystemLosses.IsEmpty());
 		if (ChangedUnits.Num() >= 3)
 		{
 			FMilUnitHealth* Dead = Units->GetStoreMutable().FindHealthMutable(ChangedUnits[0]);
@@ -182,7 +249,7 @@ bool FMilBattleGatewayBuildTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("bekannte Personalverluste enthalten"), Changed && Killed == 1 && WoundedCount == 1 && Captured == 1);
 		TestTrue(TEXT("zerstoertes System enthalten"), Changed && !Changed->SystemLosses.IsEmpty() && Changed->SystemLosses[0].Destroyed == 1);
 		TestTrue(TEXT("Kraftstoffverbrauch aus Laufzeitbestand enthalten"), Changed && !Changed->Consumption.IsEmpty()
-			&& Changed->Consumption[0].Consumed > 0.0 && Changed->Consumption[0].Consumed <= 6000.0);
+			&& Changed->Consumption[0].Consumed > 0.0 && Changed->Consumption[0].Consumed <= 100.0);
 		TestTrue(TEXT("Endposition aus Laufzeitzustand"), Changed && FMath::IsFinite(Changed->EndPosition.Latitude)
 			&& FMath::IsFinite(Changed->EndPosition.Longitude));
 		TestTrue(TEXT("versiegeltes Ergebnis bleibt gueltig"), !Result.ContentHash.IsEmpty()

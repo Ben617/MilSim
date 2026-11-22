@@ -29,6 +29,11 @@ namespace MilSim::BattleGateway
 	MILSIMGAME_API bool MakeSetup(const FMilBattleRequest& Request, FMilScenarioSetup& OutSetup, TArray<FString>& OutProblems,
 		int32 OutSideOfRequest[2] = nullptr);
 
+	// GS-M3: aufgestellte Template-Kraefte auf den tatsaechlich uebergebenen Bestand kuerzen und ihren
+	// Anfangszustand setzen. Wird nach dem Aufbau, aber vor Siegwerten und KI-Auftraegen ausgefuehrt.
+	MILSIMGAME_API bool ApplyInitialState(const FMilBattleRequest& Request, UMilScenarioSubsystem& Scenario,
+		const int32 SideOfRequest[2], TArray<FString>& OutProblems);
+
 	// GS-M4: Zustand des aufgebauten Gefechts -> dauerhaftes Ergebnis. WinningScenarioSide ist die interne
 	// Szenarioseite (0/1); INDEX_NONE uebernimmt den Sieger des Szenarios. Die Zuordnung fuehrt das Ergebnis auf
 	// die Seiten und stabilen Verbandskennungen der Anfrage zurueck. Alle gemeldeten Verluste und Verbraeuche

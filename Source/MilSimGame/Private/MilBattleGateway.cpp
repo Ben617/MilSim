@@ -10,6 +10,11 @@
 #include "MilUnitSubsystem.h"
 #include "MilVehicleSubsystem.h"
 #include "MilVehicleDefinition.h"
+#include "MilCrewSubsystem.h"
+#include "MilExperience.h"
+#include "MilFatigue.h"
+#include "MilGameplayTags.h"
+#include "MilSimLog.h"
 
 namespace MilSim::BattleGateway
 {
@@ -205,62 +210,285 @@ namespace MilSim::BattleGateway
 		return OutProblems.Num() == Before;
 	}
 
+	bool ApplyInitialState(const FMilBattleRequest& Request, UMilScenarioSubsystem& Scenario,
+		const int32 SideOfRequest[2], TArray<FString>& OutProblems)
+	{
+		const int32 Before = OutProblems.Num();
+		if (!MilSim::BattleContract::Validate(Request, OutProblems) || !Scenario.GetWorld())
+		{
+			return false;
+		}
+		UWorld* World = Scenario.GetWorld();
+		UMilOrganizationSubsystem* Orgs = World->GetSubsystem<UMilOrganizationSubsystem>();
+		UMilUnitSubsystem* Units = World->GetSubsystem<UMilUnitSubsystem>();
+		UMilVehicleSubsystem* Vehicles = World->GetSubsystem<UMilVehicleSubsystem>();
+		UMilCrewSubsystem* Crew = World->GetSubsystem<UMilCrewSubsystem>();
+		if (!Orgs || !Units || !Vehicles || !Crew)
+		{
+			OutProblems.Add(TEXT("Ist-Staerke braucht Organisations-, Einheiten-, Fahrzeug- und Besatzungssystem"));
+			return false;
+		}
+		Scenario.ResetBattleInitialState();
+		for (int32 ScenarioSide = 0; ScenarioSide < 2; ++ScenarioSide)
+		{
+			for (const FMilOrgId Root : Scenario.GetSideOrgs(ScenarioSide))
+			{
+				const FMilOrgNode* Node = Orgs->GetModel().FindOrg(Root);
+				const FMilBattleFormation* Source = Node ? Request.Formations.FindByPredicate(
+					[Node](const FMilBattleFormation& F) { return F.FormationId == Node->OriginId; }) : nullptr;
+				if (!Source || Source->Side != SideOfRequest[ScenarioSide])
+				{
+					OutProblems.Add(FString::Printf(TEXT("Szenarioverband %s passt zu keiner Formation seiner Anfrageseite"), *Root.ToString()));
+					continue;
+				}
+
+				TArray<FMilUnitId> FormationUnits;
+				Orgs->GetModel().CollectUnitsRecursive(Root, FormationUnits);
+				int32 PersonnelTarget = 0;
+				for (const FMilBattlePersonnel& Category : Source->Personnel) { PersonnelTarget += Category.Deployable; }
+				const int32 PersonnelKeep = FMath::Min(PersonnelTarget, FormationUnits.Num());
+				if (PersonnelTarget > FormationUnits.Num())
+				{
+					UE_LOG(LogMilSim, Warning, TEXT("%s: Request hat %d einsatzbereite Soldaten, Template nur %d"),
+						*Source->FormationId.ToString(), PersonnelTarget, FormationUnits.Num());
+				}
+				for (int32 Index = FormationUnits.Num() - 1; Index >= PersonnelKeep; --Index)
+				{
+					const FMilUnitId Unit = FormationUnits[Index];
+					Crew->Unseat(Unit, false);
+					Orgs->GetModelMutable().UnassignUnit(Unit);
+					Units->RemoveUnit(Unit);
+					FormationUnits.RemoveAt(Index);
+				}
+				int32 UnitIndex = 0;
+				for (const FMilBattlePersonnel& Category : Source->Personnel)
+				{
+					for (int32 Count = 0; Count < Category.Deployable && UnitIndex < FormationUnits.Num(); ++Count, ++UnitIndex)
+					{
+						Scenario.SetBattlePersonnelCategory(FormationUnits[UnitIndex], Category.CategoryId);
+					}
+				}
+				const UMilExperienceDefinition* Experience = Units->GetExperienceDefinition();
+				const int32 ExperienceLevel = Experience && !Experience->Levels.IsEmpty()
+					? FMath::RoundToInt(FMath::Clamp(Source->Experience, 0.f, 1.f) * (Experience->Levels.Num() - 1)) : INDEX_NONE;
+				Scenario.SetBattleInitialExperience(Source->FormationId,
+					Experience && Experience->Levels.Num() > 1 && ExperienceLevel != INDEX_NONE
+					? static_cast<float>(ExperienceLevel) / (Experience->Levels.Num() - 1) : 0.f);
+				for (const FMilUnitId Unit : FormationUnits)
+				{
+					if (FMilUnitMorale* Morale = Units->GetStoreMutable().FindMoraleMutable(Unit))
+					{
+						Morale->Morale = FMath::Clamp(Source->Morale, 0.f, 1.f);
+					}
+					if (FMilUnitFatigue* Fatigue = Units->GetStoreMutable().FindFatigueMutable(Unit))
+					{
+						Fatigue->Value = 1.f - FMath::Clamp(Source->Readiness, 0.f, 1.f);
+					}
+					if (ExperienceLevel != INDEX_NONE) { Units->SetExperienceLevel(Unit, ExperienceLevel); }
+				}
+
+				TArray<FMilVehicleId> FormationVehicles;
+				Orgs->GetModel().CollectVehiclesRecursive(Root, FormationVehicles);
+				int32 SystemTarget = 0;
+				for (const FMilBattleSystem& System : Source->Systems) { SystemTarget += System.Operational; }
+				const int32 SystemKeep = FMath::Min(SystemTarget, FormationVehicles.Num());
+				if (SystemTarget > FormationVehicles.Num())
+				{
+					UE_LOG(LogMilSim, Warning, TEXT("%s: Request hat %d einsatzbereite Systeme, Template nur %d"),
+						*Source->FormationId.ToString(), SystemTarget, FormationVehicles.Num());
+				}
+				for (int32 Index = FormationVehicles.Num() - 1; Index >= SystemKeep; --Index)
+				{
+					const FMilVehicleId Vehicle = FormationVehicles[Index];
+					if (const FMilVehicleRuntime* Runtime = Vehicles->GetStore().FindRuntime(Vehicle))
+					{
+						const TArray<FMilUnitId> Occupants(Runtime->Seats);
+						for (const FMilUnitId Occupant : Occupants) { if (Occupant.IsValid()) { Crew->Unseat(Occupant, false); } }
+					}
+					Vehicles->RemoveVehicle(Vehicle);
+					FormationVehicles.RemoveAt(Index);
+				}
+				int32 VehicleIndex = 0;
+				for (const FMilBattleSystem& System : Source->Systems)
+				{
+					for (int32 Count = 0; Count < System.Operational && VehicleIndex < FormationVehicles.Num(); ++Count, ++VehicleIndex)
+					{
+						const FMilVehicleId Vehicle = FormationVehicles[VehicleIndex];
+						Scenario.SetBattleSystemCategory(Vehicle, System.SystemId);
+						if (Count < System.Damaged)
+						{
+							const int32 StoreIndex = Vehicles->GetStore().IndexOf(Vehicle);
+							FMilVehicleRuntime& Runtime = Vehicles->GetStoreMutable().GetRuntimesMutable()[StoreIndex];
+							const UMilVehicleDefinition* Definition = Vehicles->GetStore().GetDefinitions()[StoreIndex];
+							if (Definition && !Definition->Zones.IsEmpty() && !Runtime.ZoneHealth.IsEmpty())
+							{
+								Runtime.ZoneHealth[0] = FMath::Min(Runtime.ZoneHealth[0], Definition->Zones[0].MaxHealth * 0.75f);
+								Scenario.MarkBattleSystemInitiallyDamaged(Vehicle);
+							}
+						}
+					}
+				}
+
+				// Vorrat auf die physische Kapazitaet des gekuerzten Verbandes abbilden. Unbekannte Ressourcen bleiben
+				// unberuehrt; GS-M3 deckt die heute taktisch modellierten Ressourcen Munition und Kraftstoff ab.
+				double FuelFull = 0.0, AmmoFull = 0.0;
+				for (const FMilUnitId Unit : FormationUnits)
+				{
+					const FMilUnitWeaponState* Weapon = Units->GetStore().FindWeaponState(Unit);
+					const FMilWeaponStats* Stats = Units->GetStore().FindWeaponStats(Unit);
+					if (Weapon && Stats) { AmmoFull += Stats->MagazineCapacity * Weapon->Magazines.Num(); }
+				}
+				for (const FMilVehicleId Vehicle : FormationVehicles)
+				{
+					const int32 Index = Vehicles->GetStore().IndexOf(Vehicle);
+					const UMilVehicleDefinition* Definition = Vehicles->GetStore().GetDefinitions()[Index];
+					if (!Definition) { continue; }
+					FuelFull += Definition->Fuel.Capacity;
+					for (const FMilWeaponStationDef& Station : Definition->WeaponStations)
+					{
+						for (const FMilAmmoLoad& Load : Station.Ammo) { AmmoFull += Load.Rounds; }
+					}
+				}
+				// Der Request ist autoritativ: Fehlt eine modellierte Ressource, wurde davon nichts uebergeben.
+				double FuelAvailable = 0.0, AmmoAvailable = 0.0;
+				for (const FMilBattleSupply& Supply : Source->Supply)
+				{
+					const FString Resource = Supply.ResourceId.ToString();
+					if (Resource.Contains(TEXT("fuel"), ESearchCase::IgnoreCase)) { FuelAvailable = FMath::Min(FuelFull, Supply.Available); }
+					if (Resource.Contains(TEXT("ammo"), ESearchCase::IgnoreCase) || Resource.Contains(TEXT("munition"), ESearchCase::IgnoreCase))
+					{
+						AmmoAvailable = FMath::Min(AmmoFull, Supply.Available);
+					}
+				}
+				const double FuelFraction = FuelFull > 0.0 ? FuelAvailable / FuelFull : 0.0;
+				const double AmmoFraction = AmmoFull > 0.0 ? AmmoAvailable / AmmoFull : 0.0;
+				for (const FMilUnitId Unit : FormationUnits)
+				{
+					FMilUnitWeaponState* Weapon = Units->GetStoreMutable().FindWeaponStateMutable(Unit);
+					const FMilWeaponStats* Stats = Units->GetStore().FindWeaponStats(Unit);
+					if (Weapon && Stats)
+					{
+						for (int32& Rounds : Weapon->Magazines) { Rounds = FMath::FloorToInt(Stats->MagazineCapacity * AmmoFraction); }
+					}
+				}
+				for (const FMilVehicleId Vehicle : FormationVehicles)
+				{
+					const int32 Index = Vehicles->GetStore().IndexOf(Vehicle);
+					const UMilVehicleDefinition* Definition = Vehicles->GetStore().GetDefinitions()[Index];
+					Vehicles->GetStoreMutable().GetStatesMutable()[Index].Fuel = Definition ? Definition->Fuel.Capacity * FuelFraction : 0.f;
+					FMilVehicleRuntime& Runtime = Vehicles->GetStoreMutable().GetRuntimesMutable()[Index];
+					for (int32 Station = 0; Definition && Station < Runtime.Stations.Num() && Station < Definition->WeaponStations.Num(); ++Station)
+					{
+						for (int32 Ammo = 0; Ammo < Runtime.Stations[Station].Rounds.Num() && Ammo < Definition->WeaponStations[Station].Ammo.Num(); ++Ammo)
+						{
+							Runtime.Stations[Station].Rounds[Ammo] = FMath::FloorToInt(Definition->WeaponStations[Station].Ammo[Ammo].Rounds * AmmoFraction);
+						}
+					}
+				}
+				double ActualFuel = 0.0, ActualAmmo = 0.0;
+				for (const FMilUnitId Unit : FormationUnits)
+				{
+					if (const FMilUnitWeaponState* Weapon = Units->GetStore().FindWeaponState(Unit))
+					{
+						for (const int32 Rounds : Weapon->Magazines) { ActualAmmo += Rounds; }
+					}
+				}
+				for (const FMilVehicleId Vehicle : FormationVehicles)
+				{
+					const FMilVehicleState* State = Vehicles->GetStore().FindState(Vehicle);
+					const FMilVehicleRuntime* Runtime = Vehicles->GetStore().FindRuntime(Vehicle);
+					if (State) { ActualFuel += State->Fuel; }
+					if (Runtime)
+					{
+						for (const FMilWeaponStationState& Station : Runtime->Stations)
+						{
+							for (const int32 Rounds : Station.Rounds) { ActualAmmo += Rounds; }
+						}
+					}
+				}
+				for (const FMilBattleSupply& Supply : Source->Supply)
+				{
+					const FString Resource = Supply.ResourceId.ToString();
+					Scenario.SetBattleInitialSupply(Source->FormationId, Supply.ResourceId,
+						Resource.Contains(TEXT("fuel"), ESearchCase::IgnoreCase) ? ActualFuel
+						: Resource.Contains(TEXT("ammo"), ESearchCase::IgnoreCase) || Resource.Contains(TEXT("munition"), ESearchCase::IgnoreCase)
+						? ActualAmmo : Supply.Available);
+				}
+			}
+		}
+		return OutProblems.Num() == Before;
+	}
+
 	namespace
 	{
-		void AddPersonnelLosses(const FMilBattleFormation& Source, const UMilUnitSubsystem::FStrength& Strength,
-			FMilBattleFormationResult& Out)
+		void AddPersonnelLosses(const FMilBattleFormation& Source, const UMilScenarioSubsystem& Scenario,
+			TConstArrayView<FMilUnitId> Units, const UMilUnitSubsystem& UnitSubsystem, FMilBattleFormationResult& Out)
 		{
-			int32 Killed = Strength.Dead;
-			int32 Wounded = Strength.Wounded;
-			int32 Missing = Strength.Incapacitated;
-			int32 Captured = Strength.Captured;
+			TMap<FName, FMilBattlePersonnelLoss> ByCategory;
+			for (const FMilUnitId Unit : Units)
+			{
+				const FMilUnitHealth* Health = UnitSubsystem.GetStore().FindHealth(Unit);
+				if (!Health || (Health->Condition != MilSimTags::Condition_Dead && Health->Condition != MilSimTags::Condition_Wounded
+					&& Health->Condition != MilSimTags::Condition_Incapacitated && Health->Condition != MilSimTags::Condition_Captured))
+				{
+					continue;
+				}
+				FName Category = Scenario.GetBattlePersonnelCategory(Unit);
+				if (Category.IsNone() && !Source.Personnel.IsEmpty()) { Category = Source.Personnel[0].CategoryId; }
+				FMilBattlePersonnelLoss& Loss = ByCategory.FindOrAdd(Category);
+				Loss.CategoryId = Category;
+				Loss.Killed += Health->Condition == MilSimTags::Condition_Dead ? 1 : 0;
+				Loss.Wounded += Health->Condition == MilSimTags::Condition_Wounded ? 1 : 0;
+				Loss.Missing += Health->Condition == MilSimTags::Condition_Incapacitated ? 1 : 0;
+				Loss.Captured += Health->Condition == MilSimTags::Condition_Captured ? 1 : 0;
+			}
 			for (const FMilBattlePersonnel& Category : Source.Personnel)
 			{
-				FMilBattlePersonnelLoss Loss;
-				Loss.CategoryId = Category.CategoryId;
-				int32 Left = Category.Deployable;
-				auto Take = [&Left](int32& Pool)
+				if (FMilBattlePersonnelLoss* Loss = ByCategory.Find(Category.CategoryId))
 				{
-					const int32 Count = FMath::Min(Left, Pool);
-					Left -= Count;
-					Pool -= Count;
-					return Count;
-				};
-				Loss.Killed = Take(Killed);
-				Loss.Captured = Take(Captured);
-				Loss.Missing = Take(Missing);
-				Loss.Wounded = Take(Wounded);
-				if (Loss.Killed + Loss.Wounded + Loss.Missing + Loss.Captured > 0)
-				{
-					Out.PersonnelLosses.Add(Loss);
+					Out.PersonnelLosses.Add(*Loss);
 				}
 			}
 		}
 
-		void AddSystemLosses(const FMilBattleFormation& Source, int32 Destroyed, int32 Damaged,
+		void AddSystemLosses(const FMilBattleFormation& Source, const UMilScenarioSubsystem& Scenario,
+			TConstArrayView<FMilVehicleId> Vehicles, const UMilVehicleSubsystem& VehicleSubsystem,
 			FMilBattleFormationResult& Out)
 		{
+			TMap<FName, FMilBattleSystemLoss> BySystem;
+			for (const FMilVehicleId Vehicle : Vehicles)
+			{
+				const int32 Index = VehicleSubsystem.GetStore().IndexOf(Vehicle);
+				if (Index == INDEX_NONE) { continue; }
+				FName System = Scenario.GetBattleSystemCategory(Vehicle);
+				if (System.IsNone() && !Source.Systems.IsEmpty()) { System = Source.Systems[0].SystemId; }
+				FMilBattleSystemLoss& Loss = BySystem.FindOrAdd(System);
+				Loss.SystemId = System;
+				const FMilVehicleState& State = VehicleSubsystem.GetStore().GetStates()[Index];
+				if (State.bDestroyed)
+				{
+					++Loss.Destroyed;
+					continue;
+				}
+				const UMilVehicleDefinition* Definition = VehicleSubsystem.GetStore().GetDefinitions()[Index];
+				const FMilVehicleRuntime& Runtime = VehicleSubsystem.GetStore().GetRuntimes()[Index];
+				bool bDamaged = false;
+				for (int32 Zone = 0; Definition && Zone < Runtime.ZoneHealth.Num() && Zone < Definition->Zones.Num(); ++Zone)
+				{
+					bDamaged |= Runtime.ZoneHealth[Zone] + KINDA_SMALL_NUMBER < Definition->Zones[Zone].MaxHealth;
+				}
+				Loss.Damaged += bDamaged && !Scenario.WasBattleSystemInitiallyDamaged(Vehicle) ? 1 : 0;
+			}
 			for (const FMilBattleSystem& System : Source.Systems)
 			{
-				FMilBattleSystemLoss Loss;
-				Loss.SystemId = System.SystemId;
-				Loss.Destroyed = FMath::Min(System.Operational, Destroyed);
-				Destroyed -= Loss.Destroyed;
-				Loss.Damaged = FMath::Min(System.Operational - Loss.Destroyed, Damaged);
-				Damaged -= Loss.Damaged;
-				if (Loss.Destroyed + Loss.Damaged > 0)
+				if (const FMilBattleSystemLoss* Loss = BySystem.Find(System.SystemId);
+					Loss && Loss->Destroyed + Loss->Damaged > 0)
 				{
-					Out.SystemLosses.Add(Loss);
+					Out.SystemLosses.Add(*Loss);
 				}
 			}
 		}
 
-		double BoundedConsumption(const FMilBattleSupply& Supply, double Fraction)
-		{
-			const double Limit = Supply.MaximumConsumption >= 0.0
-				? FMath::Min(Supply.Available, Supply.MaximumConsumption) : Supply.Available;
-			return FMath::Clamp(Supply.Available * FMath::Clamp(Fraction, 0.0, 1.0), 0.0, Limit);
-		}
 	}
 
 	bool BuildResult(const FMilBattleRequest& Request, const UMilScenarioSubsystem& Scenario, const int32 SideOfRequest[2],
@@ -339,9 +567,8 @@ namespace MilSim::BattleGateway
 
 				FMilBattleFormationResult FormationResult;
 				FormationResult.FormationId = Source->FormationId;
-				AddPersonnelLosses(*Source, Strength, FormationResult);
-				int32 Destroyed = 0, Damaged = 0;
-				double FuelNow = 0.0, FuelFull = 0.0, AmmoNow = 0.0, AmmoFull = 0.0;
+				AddPersonnelLosses(*Source, Scenario, FormationUnits, *Units, FormationResult);
+				double FuelNow = 0.0, AmmoNow = 0.0;
 				FVector Center = FVector::ZeroVector;
 				int32 CenterCount = 0;
 				for (const FMilUnitId Unit : FormationUnits)
@@ -356,7 +583,6 @@ namespace MilSim::BattleGateway
 					if (Weapon && Stats && Stats->MagazineCapacity > 0)
 					{
 						for (const int32 Rounds : Weapon->Magazines) { AmmoNow += Rounds; }
-						AmmoFull += Stats->MagazineCapacity * Weapon->Magazines.Num();
 					}
 				}
 				for (const FMilVehicleId Vehicle : FormationVehicles)
@@ -368,36 +594,29 @@ namespace MilSim::BattleGateway
 					const FMilVehicleRuntime& Runtime = Vehicles->GetStore().GetRuntimes()[Index];
 					Center += Vehicles->GetStore().GetTransforms()[Index].Location;
 					++CenterCount;
-					Destroyed += State.bDestroyed ? 1 : 0;
-					bool bDamaged = false;
-					for (int32 Zone = 0; Definition && Zone < Runtime.ZoneHealth.Num() && Zone < Definition->Zones.Num(); ++Zone)
-					{
-						bDamaged |= Runtime.ZoneHealth[Zone] + KINDA_SMALL_NUMBER < Definition->Zones[Zone].MaxHealth;
-					}
-					Damaged += !State.bDestroyed && bDamaged ? 1 : 0;
 					if (Definition && Definition->Fuel.Capacity > 0.f)
 					{
 						FuelNow += State.Fuel;
-						FuelFull += Definition->Fuel.Capacity;
 					}
 					if (Definition)
 					{
 						for (int32 Station = 0; Station < Runtime.Stations.Num() && Station < Definition->WeaponStations.Num(); ++Station)
 						{
 							for (const int32 Rounds : Runtime.Stations[Station].Rounds) { AmmoNow += Rounds; }
-							for (const FMilAmmoLoad& Load : Definition->WeaponStations[Station].Ammo) { AmmoFull += Load.Rounds; }
 						}
 					}
 				}
-				AddSystemLosses(*Source, Destroyed, Damaged, FormationResult);
+				AddSystemLosses(*Source, Scenario, FormationVehicles, *Vehicles, FormationResult);
 				for (const FMilBattleSupply& Supply : Source->Supply)
 				{
 					const FString Resource = Supply.ResourceId.ToString();
-					const double UsedFraction = Resource.Contains(TEXT("fuel"), ESearchCase::IgnoreCase)
-						? (FuelFull > 0.0 ? 1.0 - FuelNow / FuelFull : 0.0)
+					const double Initial = Scenario.GetBattleInitialSupply(Source->FormationId, Supply.ResourceId);
+					const double Current = Resource.Contains(TEXT("fuel"), ESearchCase::IgnoreCase) ? FuelNow
 						: Resource.Contains(TEXT("ammo"), ESearchCase::IgnoreCase) || Resource.Contains(TEXT("munition"), ESearchCase::IgnoreCase)
-						? (AmmoFull > 0.0 ? 1.0 - AmmoNow / AmmoFull : 0.0) : 0.0;
-					const double Consumed = BoundedConsumption(Supply, UsedFraction);
+						? AmmoNow : Initial;
+					const double Limit = Supply.MaximumConsumption >= 0.0
+						? FMath::Min(Supply.Available, Supply.MaximumConsumption) : Supply.Available;
+					const double Consumed = FMath::Clamp(Initial - Current, 0.0, Limit);
 					if (Consumed > UE_KINDA_SMALL_NUMBER)
 					{
 						FMilBattleConsumption& Entry = FormationResult.Consumption.AddDefaulted_GetRef();
@@ -416,6 +635,22 @@ namespace MilSim::BattleGateway
 					}
 				}
 				FormationResult.MoraleDelta = FMath::Clamp((MoraleCount > 0 ? Morale / MoraleCount : Source->Morale) - Source->Morale, -1.f, 1.f);
+				if (const UMilExperienceDefinition* Experience = Units->GetExperienceDefinition(); Experience && Experience->Levels.Num() > 1)
+				{
+					float CurrentExperience = 0.f;
+					int32 ExperienceCount = 0;
+					for (const FMilUnitId Unit : FormationUnits)
+					{
+						if (const FMilUnitExperience* Value = Units->GetStore().FindExperience(Unit); Value && Value->Level != INDEX_NONE)
+						{
+							CurrentExperience += static_cast<float>(Value->Level) / (Experience->Levels.Num() - 1);
+							++ExperienceCount;
+						}
+					}
+					const float Current = ExperienceCount > 0 ? CurrentExperience / ExperienceCount
+						: Scenario.GetBattleInitialExperience(Source->FormationId);
+					FormationResult.ExperienceDelta = FMath::Clamp(Current - Scenario.GetBattleInitialExperience(Source->FormationId), 0.f, 1.f);
+				}
 				if (CenterCount > 0)
 				{
 					Center /= CenterCount;

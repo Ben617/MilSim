@@ -69,6 +69,21 @@ public:
 	// Pruefung sofort (Tests), sonst je Sekunde im Tick
 	void EvaluateVictory();
 
+	// Kapitel GS (GS-M3): taktische Entitaet -> Kategorie der Weltkartenanfrage sowie physischer Startbestand.
+	// Diese Laufzeitabbildung verhindert, dass BuildResult Kategorien schaetzt oder Anfangsfehlbestand als
+	// Verbrauch meldet. Save/Load der Abbildung folgt zusammen mit dem Gefechtsrundlauf in GS-M5.
+	void ResetBattleInitialState();
+	void SetBattlePersonnelCategory(FMilUnitId Unit, FName CategoryId) { BattlePersonnelCategories.Add(Unit, CategoryId); }
+	void SetBattleSystemCategory(FMilVehicleId Vehicle, FName SystemId) { BattleSystemCategories.Add(Vehicle, SystemId); }
+	FName GetBattlePersonnelCategory(FMilUnitId Unit) const;
+	FName GetBattleSystemCategory(FMilVehicleId Vehicle) const;
+	void MarkBattleSystemInitiallyDamaged(FMilVehicleId Vehicle) { BattleInitiallyDamagedSystems.Add(Vehicle); }
+	bool WasBattleSystemInitiallyDamaged(FMilVehicleId Vehicle) const { return BattleInitiallyDamagedSystems.Contains(Vehicle); }
+	void SetBattleInitialSupply(FName FormationId, FName ResourceId, double Amount);
+	double GetBattleInitialSupply(FName FormationId, FName ResourceId) const;
+	void SetBattleInitialExperience(FName FormationId, float Value) { BattleInitialExperience.Add(FormationId, Value); }
+	float GetBattleInitialExperience(FName FormationId) const;
+
 	// Seegang des Szenarios (B-M1) und sein Geschwindigkeitsfaktor fuer ein Wasserfahrzeug: kleine Boote trifft
 	// der Seegang staerker als grosse Schiffe (Gewicht als Massstab).
 	EMilSeaState GetSeaState() const { return Setup.Options.SeaState; }
@@ -94,6 +109,11 @@ private:
 	float VictoryTimer = 0.f;
 	bool bDecided = false;
 	int32 Winner = INDEX_NONE;
+	TMap<FMilUnitId, FName> BattlePersonnelCategories;
+	TMap<FMilVehicleId, FName> BattleSystemCategories;
+	TSet<FMilVehicleId> BattleInitiallyDamagedSystems;
+	TMap<FString, double> BattleInitialSupply;
+	TMap<FName, float> BattleInitialExperience;
 	void ApplyOptions(const FMilScenarioOptions& Options);
 	// KE-M5: vorbereitete Stellungen je Seite (Setup.Sides[].PreparedPositions) fertig setzen
 	void BuildPreparedPositions();

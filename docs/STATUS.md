@@ -471,9 +471,10 @@ Zuerst lesen: `CLAUDE.md` (Regeln) → dieses Dokument → `docs/ROADMAP.md` (n�
 Gefecht nimmt Anfragen an (`MilSim::BattleGateway::MakeSetup`, `UMilGameInstance::StartBattle`, Herkunfts-IDs an
 den Verbänden), Weltkarte baut sie aus dem Gefechtspaket (`MilSim::WorldMap::MakeBattleRequest`) und macht aus dem
 Ergebnis ihren Gefechtsbericht (`MilSim::WorldMap::MakeBattleReport` → `ImportBattleReport`/`ApplyBattleReport`,
-Test `MilSim.WorldMap.BattleReturn`). GS-M4 erfasst begrenzte Verluste, Verbrauch, Endpositionen, Ziele und
-Endgrund und schreibt das validierte Result unter `Saved/Battles`. Offen: GS-M3, GS-M5 und GS-M6
-(`docs/CONCEPT_BATTLE_INTERFACE.md` §13). Editor-Build grün; 511/511 `MilSim.`-Tests grün (2026-11-22).
+Test `MilSim.WorldMap.BattleReturn`). GS-M3 kürzt Template-Kräfte auf den Request, setzt Kategorien, Vorschäden,
+Moral, Erfahrung, Bereitschaft und Vorräte. GS-M4 erfasst darauf begrenzte Verluste, Verbrauch, Endpositionen,
+Ziele und Endgrund und schreibt das validierte Result unter `Saved/Battles`. Offen: GS-M5 und GS-M6
+(`docs/CONCEPT_BATTLE_INTERFACE.md` §13). Editor-Build und 511/511 `MilSim.`-Tests grün (2026-11-22).
 
 **Zusammenführung (2026-11-19):** Branch `zusammenfuehrung` = `korrekturen-ortschaft-wasser` + `weltkarte` (bis
 WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modullisten vereinigt), `ARCHITECTURE.md`,

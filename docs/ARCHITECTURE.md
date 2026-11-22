@@ -1831,6 +1831,17 @@ Teile und unbekannter Schlüssel liefern `false`, damit der einfache Platzhalter
 - Das Ergebnis ist idempotent. Verlust- und Verbrauchswerte werden gegen den unveränderlichen Request begrenzt;
   der Weltkartenzustand wird an dieser Grenze nicht verändert.
 
+## GS-M3 – Taktischer Anfangszustand (2026-11-22)
+
+- `ApplyInitialState` ist die Abbildungsgrenze vom strategischen Ist-Bestand auf die bereits erzeugten
+  Template-Entitäten. Sie läuft vor Anfangsstärke und KI, entfernt Überschüsse und setzt die modellierten
+  Zustandswerte.
+- `UMilScenarioSubsystem` hält die laufzeitgebundene Zuordnung Entität → Vertragskategorie sowie Vorschäden,
+  tatsächliche Anfangsvorräte und normalisierte Anfangserfahrung. `BuildResult` berechnet ausschließlich
+  Änderungen gegenüber diesen Baselines.
+- Die taktische Simulation bleibt in ihren nativen Einheiten (Liter, Schuss, Erfahrungsstufe). Der Gateway
+  übernimmt Begrenzung und Rundung; der äußere Vertrag erhält niemals mehr Bestand oder Verbrauch als erlaubt.
+
 ## Leitprinzipien
 
 1. **Simulationszustand liegt in Subsystemen, nicht in Actors.** Einheitenzustand wird als Fragment-ähnliche Structs in dichten Arrays gehalten (ID → Index). Actors sind reine Darstellung und kennen nur ihre `FMilUnitId`. → In Phase 3 werden die Structs zu `FMassFragment`s (UE 5.7: `MassEntityElementTypes.h`, Engine-Modul `MassEntity`).

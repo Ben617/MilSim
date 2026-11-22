@@ -61,6 +61,7 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		return Fail(TEXT("Organisationssystem fehlt"));
 	}
 	Setup = InSetup;
+	ResetBattleInitialState();
 	Zones = Map.Zones;
 	// Weltgenerierung zur Laufzeit (W-M8): erst die Welt, dann die Kraefte - die Aufstellungsraeume kommen aus dem
 	// Generator (die leere Grundkarte hat keine).
@@ -307,6 +308,17 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			++Spawned;
 		}
 	}
+	// GS-M3: Eine Weltkartenanfrage beschreibt den tatsaechlichen Ist-Bestand. Erst jetzt existieren die
+	// Template-Entitaeten; vor Anfangsstaerke und KI werden sie deshalb gekuerzt und initialisiert.
+	if (UMilGameInstance* GameInstance = Cast<UMilGameInstance>(World->GetGameInstance()); GameInstance && GameInstance->HasBattleRequest())
+	{
+		const int32 RequestSides[2] = { GameInstance->GetRequestSideOf(0), GameInstance->GetRequestSideOf(1) };
+		TArray<FString> Problems;
+		if (!MilSim::BattleGateway::ApplyInitialState(GameInstance->GetBattleRequest(), *this, RequestSides, Problems))
+		{
+			return Fail(FString::Printf(TEXT("Ist-Staerke konnte nicht gesetzt werden: %s"), *FString::Join(Problems, TEXT("; "))));
+		}
+	}
 	bBuilt = true;
 	bDecided = false;
 	Winner = INDEX_NONE;
@@ -331,6 +343,44 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		OccupyFortifications();
 	}
 	return true;
+}
+
+void UMilScenarioSubsystem::ResetBattleInitialState()
+{
+	BattlePersonnelCategories.Reset();
+	BattleSystemCategories.Reset();
+	BattleInitiallyDamagedSystems.Reset();
+	BattleInitialSupply.Reset();
+	BattleInitialExperience.Reset();
+}
+
+FName UMilScenarioSubsystem::GetBattlePersonnelCategory(FMilUnitId Unit) const
+{
+	const FName* Found = BattlePersonnelCategories.Find(Unit);
+	return Found ? *Found : NAME_None;
+}
+
+FName UMilScenarioSubsystem::GetBattleSystemCategory(FMilVehicleId Vehicle) const
+{
+	const FName* Found = BattleSystemCategories.Find(Vehicle);
+	return Found ? *Found : NAME_None;
+}
+
+void UMilScenarioSubsystem::SetBattleInitialSupply(FName FormationId, FName ResourceId, double Amount)
+{
+	BattleInitialSupply.Add(FormationId.ToString() + TEXT("|") + ResourceId.ToString(), FMath::Max(0.0, Amount));
+}
+
+double UMilScenarioSubsystem::GetBattleInitialSupply(FName FormationId, FName ResourceId) const
+{
+	const double* Found = BattleInitialSupply.Find(FormationId.ToString() + TEXT("|") + ResourceId.ToString());
+	return Found ? *Found : 0.0;
+}
+
+float UMilScenarioSubsystem::GetBattleInitialExperience(FName FormationId) const
+{
+	const float* Found = BattleInitialExperience.Find(FormationId);
+	return Found ? *Found : 0.f;
 }
 
 void UMilScenarioSubsystem::ApplyOptions(const FMilScenarioOptions& Options)

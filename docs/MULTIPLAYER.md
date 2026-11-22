@@ -197,3 +197,10 @@ späteren serverautoritativen Multiplayer ermöglichen und welche Systeme dafür
   Funktion aufrufen; Clients liefern keine Verlust- oder Verbrauchszahlen.
 - Request-/Paketkennung, Paket-Hash und Result-Hash binden den Rückweg. `CompleteBattle` ist idempotent, sodass
   Siegprüfung, UI und Retry denselben Abschluss nicht doppelt erzeugen oder anwenden.
+
+## GS-M3 Taktischer Anfangszustand (2026-11-22)
+
+- Nur der autoritative Server beziehungsweise Match-Worker darf `ApplyInitialState` ausführen. Die Kategorien
+  und Anfangsbaselines stammen aus dem validierten Request und sind keine vom Client veränderbaren Werte.
+- Reduzierter Bestand wird vor Simulationsbeginn hergestellt. Damit können Replikation und Relevanzfilter keine
+  Template-Entitäten offenlegen, die der strategische Verband nicht besitzt.
