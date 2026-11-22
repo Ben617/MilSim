@@ -186,6 +186,8 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 		// zusammenhaengend im Raum (F1-M1; Standardformationen und Platzierungsphase spaeter)
 		TArray<FVector> Centers;
 		MilSim::Scenario::LayoutContiguous(*Zone, Footprints, Centers, RowGroups);
+		// Liegeplaetze der schon gesetzten Schiffe dieser Seite (ND-M6): Mitte und halbe Laenge - kein zweites Schiff darauf
+		TArray<TPair<FVector, float>> Berths;
 		for (int32 k = 0; k < Templates.Num(); ++k)
 		{
 			FVector At = Centers[k];
@@ -289,11 +291,59 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 							}
 						}
 					}
+					// ND-M6: Schiffe und Boote auf Wasser mit genug Tiefe fuer ihren Tiefgang (bis 30 km vom Aufstellungsraum)
+					if (Def && Def->Category == EMilVehicleCategory::Water && Heights->GetDescription())
+					{
+						const UMilWorldDescription* Description = Heights->GetDescription();
+						const float HalfLength = Def->Dimensions.X * 0.5f;
+						// Belegte Liegeplaetze zaehlen als Land: Abstand der Mitten mindestens beide halben Laengen plus 20 m
+						auto Depth = [Description, &Berths, HalfLength](const FVector& P)
+						{
+							for (const TPair<FVector, float>& Taken : Berths)
+							{
+								if (FVector::DistSquared2D(P, Taken.Key) < FMath::Square(Taken.Value + HalfLength + 2000.f))
+								{
+									return 0.f;
+								}
+							}
+							return Description->WaterDepthAt(P);
+						};
+						FVector Berth;
+						if (MilSim::Scenario::FindShipBerth(Depth, Location, Def->Movement.DraftCm, HalfLength, 3000000.f, Berth))
+						{
+							Moved += Berth.Equals(Location, 1.f) ? 0 : 1;
+							Location = Berth;
+							Berths.Emplace(Berth, HalfLength);
+						}
+						else
+						{
+							UE_LOG(LogMilSim, Warning, TEXT("Aufstellung: kein Wasser mit %.0f m Tiefe im Umkreis von 30 km - %s bleibt an Land liegen"),
+								Def->Movement.DraftCm / 100.f, *Def->GetName());
+						}
+						// Wasserfahrzeuge behalten ihre Hoehe beim Fahren - also gleich auf den Wasserspiegel
+						Location.Z = Heights->GetHeightAt(Location) + Description->WaterDepthAt(Location);
+						continue;
+					}
 					Location.Z = Heights->GetHeightAt(Location);
 				}
 				if (Moved > 0)
 				{
-					UE_LOG(LogMilSim, Log, TEXT("Aufstellung: %d Fahrzeuge von Wasser bzw. zu steilem Hang auf befahrbaren Grund versetzt"), Moved);
+					UE_LOG(LogMilSim, Log, TEXT("Aufstellung: %d Fahrzeuge versetzt (Landfahrzeuge von Wasser bzw. zu steilem Hang auf befahrbaren Grund, Schiffe auf tiefes Wasser)"), Moved);
+				}
+			}
+			// ND-M6: Schiffsbesatzungen sind immer an Bord - an Land neben einem Schiff haetten sie nichts zu tun
+			if (!Mounted[k] && Crew)
+			{
+				TArray<FMilVehicleId> OrgVehicles;
+				Orgs->GetModel().CollectVehiclesRecursive(Org, OrgVehicles);
+				const FMilVehicleStore& VStore = World->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+				if (OrgVehicles.ContainsByPredicate([&VStore](FMilVehicleId V)
+					{
+						const UMilVehicleDefinition* Def = VStore.FindDefinition(V);
+						return Def && Def->Category == EMilVehicleCategory::Water;
+					}))
+				{
+					Crew->MountImmediately(Org);
 				}
 			}
 			if (!OriginIds[k].IsNone())

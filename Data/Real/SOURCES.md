@@ -52,9 +52,19 @@ Typbezeichnungen dienen nur der Beschreibung.
 
 ## Waffen, Munition, Infanterie, Schiff
 
-Bordwaffen, Munition (APFSDS), Handwaffen, Panzerabwehrhandwaffen und die Fregatte Klasse 125 sind **nicht einzeln
+Bordwaffen, Munition (APFSDS), Handwaffen und Panzerabwehrhandwaffen sind **nicht einzeln
 belegt** bzw. beim Durchschlag **Schätzung** (siehe Spalte `note`). Schaden von Wuchtgeschossen bis 40 mm kommt
 aus der Mündungsenergie (`MilSim::RealData::KineticDamage`), nicht aus einer Quelle.
+
+## Schiffe (ND-M6, Abruf 2026-11-22)
+
+| Schiff | Quelle | Abweichungen |
+|---|---|---|
+| Fregatte Klasse 125 | [bundeswehr.de – Baden-Württemberg-Klasse F125](https://bundeswehr.de/de/ausruestung-technik-bundeswehr/seesysteme-bundeswehr/baden-wuerttemberg-klasse-f125-fregatten), [bundeswehr.de – Technische Daten](https://www.bundeswehr.de/de/technische-daten-147166) | Stammbesatzung 126 (bis 70 Zusatzpersonal; andere Quellen 120); Reichweite, Sichtweite und Höhe nicht belegt |
+| Korvette Klasse 130 | [bundeswehr.de – Korvette K130](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/seesysteme-bundeswehr/korvette-k130), [Marine-Datenblatt Braunschweig-Klasse](https://www.presseportal.de/download/document/5979a8cd450000953575789e-datenblatt-braunschweig-klasse.pdf) | Datenblatt: 89,49 m, Tiefgang 4,60 m, 1.840 t, Besatzung 58; übernommen sind die Werte von bundeswehr.de (89,1 m, 3,4 m, 1.800 t, 61) |
+
+Neue Spalte `draft_m` (Tiefgang) in `ships.csv`: bestimmt, wo ein Schiff fahren und beim Aufstellen liegen kann.
+Die Bewaffnung beider Schiffe kommt weiter von der Typvorlage (Korvette: Geschütz und Seezielflugkörper).
 
 ## Gliederungen
 

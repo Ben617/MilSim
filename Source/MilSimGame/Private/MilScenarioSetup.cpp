@@ -348,6 +348,46 @@ namespace MilSim::Scenario
 		}
 	}
 
+	bool FindShipBerth(TFunctionRef<float(const FVector&)> DepthAt, const FVector& From, float DraftCm, float ClearanceCm,
+		float MaxRadiusCm, FVector& OutLocation)
+	{
+		const float Need = FMath::Max(DraftCm, 1.f);
+		auto Fits = [&](const FVector& At)
+		{
+			for (const FVector2D Offset : { FVector2D(0.0, 0.0), FVector2D(ClearanceCm, 0.0), FVector2D(-ClearanceCm, 0.0),
+				FVector2D(0.0, ClearanceCm), FVector2D(0.0, -ClearanceCm) })
+			{
+				if (DepthAt(FVector(At.X + Offset.X, At.Y + Offset.Y, At.Z)) < Need)
+				{
+					return false;
+				}
+			}
+			return true;
+		};
+		if (Fits(From))
+		{
+			OutLocation = From;
+			return true;
+		}
+		// Ringe alle 10 m, ab 200 m Abstand im Raster von 5 % des Radius - sonst kostet eine Suche ueber 30 km Millionen Abfragen
+		for (float Radius = 1000.f; Radius <= MaxRadiusCm; Radius += FMath::Max(1000.f, Radius * 0.05f))
+		{
+			const float Step = FMath::Max(1000.f, Radius * 0.05f);
+			const int32 Steps = FMath::Max(8, FMath::CeilToInt(2.f * PI * Radius / Step));
+			for (int32 k = 0; k < Steps; ++k)
+			{
+				const float Angle = 2.f * PI * k / Steps;
+				const FVector Candidate = From + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Radius;
+				if (Fits(Candidate))
+				{
+					OutLocation = Candidate;
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	bool ValidateCustomForce(const FMilCustomForce& Force, FString* OutError)
 	{
 		auto Fail = [OutError](const FString& Message) { if (OutError) { *OutError = Message; } return false; };

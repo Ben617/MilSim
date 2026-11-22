@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M5 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M6 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -254,3 +254,41 @@ Rollenbezeichnung.
   schmalen Wiesel ragten sie seitlich hinaus. Bestehende Modelle sind unverändert.
 - **Offen:**
   - Am Wiesel sitzt ein Bug-MG, weil die Typvorlage zwei Waffenstationen hat; das echte TOW-Fahrzeug hat keines.
+
+### ND-M6 Marine (2026-11-22)
+- **Vorher:** Schiffe gab es nur auf Testkarten und im Lastfall. Im Menü stand keine einzige Schiffsgliederung, und
+  beim Aufstellen wäre ein Schiff an Land im Aufstellungsraum gelandet.
+- **Allgemeine Gliederungen** (`Scripts/Python/add_nd_m6_orgs.py`):
+
+  | Gattung | Gliederung |
+  |---|---|
+  | Flotte | Fregatte, Korvette als Einzelschiff (Kommandant, Rudergänger, Geschützführer an Bord; die übrige Mannschaft führt das Schiff als Zahl) |
+  | Seebataillon | Gruppe (8 Mann, 2 leichte Fahrzeuge), Zug (3 Gruppen), Kompanie (3 Züge), Bataillon (Stabskompanie und 3 Kompanien) |
+  | Flottillen | Flottille (Ebene Regiment) mit einem Geschwader (Ebene Bataillon, nicht einzeln wählbar): 5 Korvetten bzw. 4 Fregatten |
+
+- **Deutsch:**
+  - Fregatte Klasse 125 und Korvette Klasse 130 als Einzelschiff;
+  - Seebataillon von der Gruppe (Caracal) bis zum Bataillon;
+  - Einsatzflottille 1 (5 Korvetten K130) und Einsatzflottille 2 (4 Fregatten F125).
+- **Werte:** F125 jetzt belegt, K130 neu (bundeswehr.de, Abruf 2026-11-22; Abweichungen in `Data/Real/SOURCES.md`).
+  Neue Spalte `draft_m` (Tiefgang) in `ships.csv`: F125 5,4 m, K130 3,4 m.
+- **Modell K130:** `Scripts/Blender/build_naval_air.py` (gattungstypisch, frei gestaltet, mit Geschützstation);
+  Einleseprüfung 123 von 123, Lizenzregister ergänzt.
+- **Aufstellen auf Wasser:**
+  - Schiffe und Boote kommen an den nächsten Platz, an dem Mitte, Bug und Heck genug Wasser für den Tiefgang haben
+    (`MilSim::Scenario::FindShipBerth`, Suche bis 30 km).
+  - Jedes Schiff bekommt einen eigenen Liegeplatz und liegt auf dem Wasserspiegel.
+  - Ihre Besatzung ist immer an Bord, auch ohne „aufgesessen“.
+  - Gibt es kein passendes Wasser, bleibt das Schiff mit einer Warnung im Protokoll an Land. Schiffe sind daher nur
+    auf Karten mit Meer sinnvoll („Karte generieren“ mit Küste).
+- **Nebenbei:** `import_vehicle_models.py` speichert nur noch neu eingelesene Modelle. Bisher schrieb jeder Lauf alle
+  Modelle und Werkstoffinstanzen sowie das Fotostudio neu, über 280 geänderte Dateien ohne neuen Inhalt.
+- **Tests:**
+  - `MilSim.Core.Menu.ShipBerth`: Suche des Liegeplatzes.
+  - `MilSim.Game.Integration.FlotillaDeployment`: Einsatzflottille 1 auf einer erzeugten Küste; 5 Korvetten auf
+    tiefem Wasser, je eigener Platz, Besatzung an Bord.
+- **Offen:**
+  - Größenangabe: Einzelschiffe erscheinen in der Auswahl unter der Größe „Trupp“.
+  - Das Seebataillon hat noch keine Boote (Küsteneinsatz).
+  - Bewaffnung von F125 und K130 kommt von der Typvorlage.
+  - Die Menükarten außer „Karte generieren“ haben kein Meer.

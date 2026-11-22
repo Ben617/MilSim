@@ -91,10 +91,16 @@ def up_to_date(filename, dest_path, dest_name):
     return os.path.exists(asset_file) and os.path.getmtime(asset_file) >= os.path.getmtime(filename)         and eal.does_asset_exist("{}/{}".format(dest_path, dest_name))
 
 
+# Neu eingelesene Assets dieses Laufs (ND-M6): nur deren Modelle bekommen Werkstoffe neu und werden gespeichert.
+# Vorher speicherte jeder Lauf alle Modelle und Instanzen neu - ueber 280 geaenderte Dateien ohne neuen Inhalt.
+REIMPORTED = set()
+
+
 def import_fbx(filename, dest_path, dest_name):
     if up_to_date(filename, dest_path, dest_name):
         return eal.load_asset("{}/{}".format(dest_path, dest_name))
     log("neu eingelesen: {}".format(dest_name))
+    REIMPORTED.add(dest_name)
     options = unreal.FbxImportUI()
     options.set_editor_property("import_mesh", True)
     options.set_editor_property("import_materials", False)
@@ -142,6 +148,7 @@ def import_detail_map(model_id):
         return None
     if up_to_date(filename, MODEL_PATH, "T_{}_Detail".format(short(model_id))):
         return eal.load_asset("{}/T_{}_Detail".format(MODEL_PATH, short(model_id)))
+    REIMPORTED.add("T_{}_Detail".format(short(model_id)))
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", filename)
     task.set_editor_property("destination_path", MODEL_PATH)
@@ -343,6 +350,9 @@ def update_studio():
                 mesh = model_asset(name)
                 if mesh:
                     models.append(mesh)
+            if [m.get_path_name() for m in actor.get_editor_property("models")] == [m.get_path_name() for m in models]:
+                log("Fotostudio: zweite Reihe unveraendert ({} Modelle)".format(len(models)))
+                return
             actor.set_editor_property("models", models)
             les.save_current_level()
             log("Fotostudio: {} Modelle in der zweiten Reihe".format(len(models)))
@@ -374,7 +384,10 @@ def main():
             rotor = import_fbx(rotor_fbx, MODEL_PATH, "SM_{}_Rotor".format(short(row["id"])))                 if mesh is not None and os.path.exists(rotor_fbx) else None
             if mesh is not None:
                 parts = [mesh] + [st for st in stations if st is not None] + [e for e in elevations if e is not None] + ([rotor] if rotor else [])
-                problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(parts, row["id"], material)))
+                detail = "{}/{}_Detail.png".format(SOURCE_DIR, row["id"])
+                fresh = any(p.get_name() in REIMPORTED for p in parts)                     or not eal.does_asset_exist("{}/MI_{}".format(MODEL_PATH, short(row["id"])))                     or (os.path.exists(detail) and not up_to_date(detail, MODEL_PATH, "T_{}_Detail".format(short(row["id"]))))
+                if fresh:
+                    problems.append("{} (Hinweis): {}".format(row["id"], assign_model_materials(parts, row["id"], material)))
                 catalog_entries.append((row["id"], mesh, stations, rotor, row, elevations))
         else:
             origin = "Grundkoerper"

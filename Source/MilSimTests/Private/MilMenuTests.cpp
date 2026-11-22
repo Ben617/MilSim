@@ -120,6 +120,30 @@ bool FMilScenarioSetupTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// ND-M6: Liegeplatz beim Aufstellen - Schiffe kommen auf Wasser mit genug Tiefe statt an Land
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilShipBerthTest, "MilSim.Core.Menu.ShipBerth",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilShipBerthTest::RunTest(const FString& Parameters)
+{
+	// Kueste bei X = 0: dahinter (X > 0) Land, davor wird das Wasser alle 100 m um 1 m tiefer
+	auto Depth = [](const FVector& P) { return P.X >= 0.0 ? 0.f : static_cast<float>(-P.X / 100.0); };
+	FVector Berth;
+	const FVector OnLand(50000.f, 0.f, 0.f);
+	TestTrue(TEXT("Platz fuer 4,5 m Tiefgang gefunden"), MilSim::Scenario::FindShipBerth(Depth, OnLand, 450.f, 7000.f, 3000000.f, Berth));
+	TestTrue(TEXT("Mitte und Bug/Heck haben 4,5 m Wasser"), Depth(Berth) >= 450.f && Depth(Berth + FVector(7000.f, 0.f, 0.f)) >= 450.f);
+	TestTrue(TEXT("Platz liegt nahe an der Kueste (unter 1,5 km vom Start)"), FVector::Dist2D(Berth, OnLand) < 150000.f);
+	FVector Unchanged(1.f, 2.f, 3.f);
+	const FVector AtSea(-200000.f, 0.f, 0.f);
+	TestTrue(TEXT("schon auf tiefem Wasser: bleibt, wo es ist"), MilSim::Scenario::FindShipBerth(Depth, AtSea, 450.f, 7000.f, 3000000.f, Unchanged)
+		&& Unchanged.Equals(AtSea));
+	auto Dry = [](const FVector&) { return 0.f; };
+	FVector Kept(1.f, 2.f, 3.f);
+	TestFalse(TEXT("ohne Wasser kein Platz"), MilSim::Scenario::FindShipBerth(Dry, OnLand, 450.f, 7000.f, 3000000.f, Kept));
+	TestTrue(TEXT("ohne Platz bleibt das Ergebnis unveraendert"), Kept.Equals(FVector(1.f, 2.f, 3.f)));
+	return true;
+}
+
 // F1-M1: Aufbau im Spiel - Kraefte zusammenhaengend im Raum, aufgesessen, KI-Auftrag, Optionen
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilScenarioBuilderTest, "MilSim.Game.Integration.ScenarioBuilder",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)

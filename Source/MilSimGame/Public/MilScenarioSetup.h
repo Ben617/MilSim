@@ -379,6 +379,11 @@ namespace MilSim::Scenario
 	// (Kampftruppen vorn, Fuehrung und Versorgung dahinter).
 	MILSIMGAME_API void LayoutContiguous(const FMilDeploymentZone& Zone, TConstArrayView<FVector2D> Footprints, TArray<FVector>& OutCenters,
 		TConstArrayView<int32> RowGroups = {});
+	// Liegeplatz eines Wasserfahrzeugs beim Aufstellen (ND-M6): naechster Punkt, an dem die Mitte und vier Punkte im
+	// Abstand Clearance (halbe Schiffslaenge) mindestens den Tiefgang Wasser haben; gesucht in Ringen alle 10 m, ab
+	// 200 m Abstand im Raster von 5 % des Radius, bis MaxRadius. DepthAt liefert die Wassertiefe in cm (0 = Land). false = kein Platz, OutLocation unveraendert.
+	MILSIMGAME_API bool FindShipBerth(TFunctionRef<float(const FVector&)> DepthAt, const FVector& From, float DraftCm, float ClearanceCm,
+		float MaxRadiusCm, FVector& OutLocation);
 	// Template einer Aufstellung bzw. eigenen Gliederung (eigene: transientes Template unter Outer, F1-M4); nullptr = fehlt
 	MILSIMGAME_API const UMilOrgTemplate* ResolveTemplate(const FMilScenarioForce& Force, UObject* Outer, FString* OutError = nullptr);
 	MILSIMGAME_API UMilOrgTemplate* BuildCustomTemplate(const FMilCustomForce& Force, UObject* Outer, FString* OutError = nullptr);

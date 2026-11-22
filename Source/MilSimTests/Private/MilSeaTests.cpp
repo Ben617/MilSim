@@ -16,6 +16,9 @@
 #include "MilWorldGenerator.h"
 #include "UObject/Package.h"
 #include "UObject/GCObjectScopeGuard.h"
+#include "MilCrewSubsystem.h"
+#include "MilOrganizationSubsystem.h"
+#include "MilWorldSubsystem.h"
 
 // Kapitel B (Seestreitkraefte), B-M1: Kuestenkarte und Wassertiefe.
 // Rein rechnend: Der Generator legt Meer, Strand und Meeresspiegel an; die Weltbeschreibung beantwortet die
@@ -676,5 +679,109 @@ bool FMilSeaStageTwoLiveTest::RunTest(const FString& Parameters)
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	return true;
+}
+
+// ND-M6: Flottille im Menue-Aufbau - Schiffe kommen auf Wasser mit genug Tiefe, jedes an einen eigenen Liegeplatz,
+// die Besatzung ist an Bord (vorher standen sie an Land im Aufstellungsraum)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilFlotillaDeploymentTest, "MilSim.Game.Integration.FlotillaDeployment",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilFlotillaDeploymentTest::RunTest(const FString& Parameters)
+{
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Grundkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_World_Runtime"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		UMilWorldSubsystem* Worlds = W ? W->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+		if (!Worlds)
+		{
+			return false;
+		}
+		UMilWorldDescription* World = NewObject<UMilWorldDescription>(W);
+		FMilWorldGenParams Params;
+		Params.Seed = 20261122;
+		Params.SizeMetersX = 4000.f;
+		Params.SizeMetersY = 3000.f;
+		Params.CellSizeMeters = 8.f;
+		Params.SurfaceCellSizeMeters = 16.f;
+		Params.TerrainKind = EMilTerrainKind::Flat;
+		Params.SettlementsPerSqKm = 0.f;
+		Params.ForestFraction = 0.f;
+		Params.SeaFraction = 0.3f;				// das westliche Drittel ist Meer
+		Params.SeaDepthMeters = 30.f;
+		Params.BeachWidthMeters = 40.f;
+		UMilWorldGenerator::GenerateWorld(World, Params);
+		// Aufstellungsraeume an Land: Blau kurz hinter der Kueste, Rot im Osten (die Pruefung der Welt verlangt verbundene Raeume)
+		const FVector2D Origin = World->OriginCm();
+		const FVector2D Size = World->HeightField.SizeCm();
+		const FVector2D BlueAt = Origin + FVector2D(Size.X * 0.45, Size.Y * 0.5);
+		const FVector2D RedAt = Origin + FVector2D(Size.X * 0.85, Size.Y * 0.5);
+		World->SetZone(0, BlueAt, FVector2D(10000.0, 30000.0), FText::FromString(TEXT("Blau")));
+		World->SetZone(1, RedAt, FVector2D(10000.0, 30000.0), FText::FromString(TEXT("Rot")));
+		FString Reason;
+		if (!TestTrue(FString::Printf(TEXT("Kuestenwelt gebaut (%s)"), *Reason), Worlds->Build(World, &Reason)))
+		{
+			return true;
+		}
+		UMilMapInfo* Map = NewObject<UMilMapInfo>(GetTransientPackage(), NAME_None, RF_Transient);
+		Map->MapPackage = TEXT("/Game/MilSim/Maps/L_World_Runtime");
+		FMilDeploymentZone& Blue = Map->Zones.AddDefaulted_GetRef();
+		Blue.Side = 0; Blue.Center = BlueAt; Blue.HalfExtent = FVector2D(10000.f, 30000.f); Blue.FacingYaw = 0.f;
+		FMilDeploymentZone& Red = Map->Zones.AddDefaulted_GetRef();
+		Red.Side = 1; Red.Center = RedAt; Red.HalfExtent = FVector2D(10000.f, 30000.f); Red.FacingYaw = 180.f;
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		FMilScenarioForce Flotilla;
+		Flotilla.Template = TEXT("/Game/MilSim/Data/Real/Organizations/DA_Org_DEU_EinsFltl1.DA_Org_DEU_EinsFltl1");
+		Flotilla.bMounted = false;	// Schiffsbesatzungen steigen trotzdem ein
+		FMilScenarioForce Squad;
+		Squad.Template = TEXT("/Game/MilSim/Data/Organizations/DA_Org_Squad.DA_Org_Squad");
+		Setup.Sides[0].Forces = { Flotilla };
+		Setup.Sides[1].Forces = { Squad };
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Aufbau (%s)"), *Error), Scenario->BuildScenario(Setup, *Map, &Error)))
+		{
+			return true;
+		}
+		const FMilOrganizationModel& Model = W->GetSubsystem<UMilOrganizationSubsystem>()->GetModel();
+		const FMilVehicleStore& VStore = W->GetSubsystem<UMilVehicleSubsystem>()->GetStore();
+		const UMilCrewSubsystem* Crew = W->GetSubsystem<UMilCrewSubsystem>();
+		TArray<FMilVehicleId> Ships;
+		TArray<FMilUnitId> Sailors;
+		for (const FMilOrgId Org : Scenario->GetSideOrgs(0))
+		{
+			Model.CollectVehiclesRecursive(Org, Ships);
+			Model.CollectUnitsRecursive(Org, Sailors);
+		}
+		TestEqual(TEXT("fuenf Korvetten"), Ships.Num(), 5);
+		TArray<FVector> Berths;
+		for (const FMilVehicleId Ship : Ships)
+		{
+			const UMilVehicleDefinition* Def = VStore.FindDefinition(Ship);
+			const FVector At = VStore.GetTransforms()[VStore.IndexOf(Ship)].Location;
+			const float Depth = World->WaterDepthAt(At);
+			TestTrue(FString::Printf(TEXT("%s auf Wasser (%.1f m tief, Tiefgang %.1f m)"), Def ? *Def->GetName() : TEXT("?"), Depth / 100.f,
+				Def ? Def->Movement.DraftCm / 100.f : 0.f), Def && Depth >= Def->Movement.DraftCm);
+			TestTrue(TEXT("auf dem Wasserspiegel"), FMath::IsNearlyEqual(At.Z, World->HeightAt(At) + Depth, 10.f));
+			for (const FVector& Other : Berths)
+			{
+				TestTrue(FString::Printf(TEXT("eigener Liegeplatz (Abstand %.0f m)"), FVector::Dist2D(At, Other) / 100.f),
+					FVector::Dist2D(At, Other) >= (Def ? Def->Dimensions.X : 0.f));
+			}
+			Berths.Add(At);
+		}
+		int32 Aboard = 0;
+		for (const FMilUnitId U : Sailors) { Aboard += Crew->IsMounted(U) ? 1 : 0; }
+		TestTrue(FString::Printf(TEXT("Besatzung an Bord (%d/%d)"), Aboard, Sailors.Num()), Sailors.Num() > 0 && Aboard == Sailors.Num());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
 	return true;
 }

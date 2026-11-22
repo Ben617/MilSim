@@ -806,8 +806,10 @@ def plane(kit, mid, p, lift=0.0):
 SHIP = dict(family="warship")
 STYLES = {
     "DA_Vehicle_Corvette": dict(family="warship", stations=2, seats=3, super_from=0.28, super_to=0.62),
-    # Reale Fregatte F125 (Masse ungeprueft): langer geschlossener Aufbau, grosser Hangar - gattungstypisch gestaltet
+    # Reale Fregatte F125 (Masse belegt, ND-M6): langer geschlossener Aufbau, grosser Hangar - gattungstypisch gestaltet
     "DA_Vehicle_DEU_F125": dict(family="warship", stations=3, seats=3, super_from=0.2, super_to=0.66),
+    # Reale Korvette K130 (ND-M6): kurzer, hoher Aufbau mittschiffs mit Hangar fuer Drohnen - gattungstypisch gestaltet
+    "DA_Vehicle_DEU_K130": dict(family="warship", stations=2, seats=3, super_from=0.3, super_to=0.66),
     "DA_Vehicle_Frigate": dict(family="warship", stations=3, seats=3),
     "DA_Vehicle_Destroyer": dict(family="warship", stations=3, seats=3, super_to=0.6),
     "DA_Vehicle_Cruiser": dict(family="warship", stations=2, seats=3, super_from=0.22, super_to=0.6),

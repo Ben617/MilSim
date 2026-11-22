@@ -43,7 +43,7 @@ COLUMNS = {
     "aircraft": ["mass_t", "speed_max_kmh", "range_km", "fuel_l", "sight_range_m", "length_m", "width_m", "height_m",
                  "thermal", "main_weapon", "main_ammo"],
     "ships": ["mass_t", "speed_kn", "range_km", "crew_complement", "sight_range_m", "length_m", "width_m", "height_m",
-              "main_weapon", "main_ammo"],
+              "main_weapon", "main_ammo", "draft_m"],
     "soldiers": ["primary_weapon", "secondary_weapon", "magazines", "grenades", "helmet_class", "vest_class",
                  "protection_weight_kg"],
     # Gliederung je Nation: generische Gliederung mit ersetzten Typen ("alt=neu;alt=neu"), auch Unterverbaende
@@ -353,6 +353,12 @@ def apply_vehicle(asset, row, info, kind):
         ship.set_editor_property("crew_complement", int(num(row, "crew_complement")))
         asset.set_editor_property("ship", ship)
         info.put("Besatzung", int(num(row, "crew_complement")))
+    # ND-M6: Tiefgang - bestimmt, wo ein Schiff fahren und beim Aufstellen liegen kann
+    if num(row, "draft_m") is not None:
+        movement = asset.get_editor_property("movement")
+        movement.set_editor_property("draft_cm", lib.cm_from_meters(num(row, "draft_m")))
+        asset.set_editor_property("movement", movement)
+        info.put("Tiefgang cm", lib.cm_from_meters(num(row, "draft_m")))
 
     if text(row, "main_weapon"):
         weapon = find_asset(text(row, "main_weapon"), unreal.MilWeaponDefinition)

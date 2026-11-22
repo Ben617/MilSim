@@ -501,7 +501,11 @@ Jägerbrigade, Fallschirmjäger bis Regiment mit Caracal, Mungo, Wiesel (Werte u
 **ND-M3:** Fernspäher Trupp bis Kompanie, Heeresflugabwehr Skyranger 30 bis Batterie (Modell PLATZHALTER).
 **ND-M4:** Fernmelder, Stab, Logistik, Instandsetzung, Sanität; deutsche Unterstützungsfahrzeuge (Wolf, HX2, Boxer San,
 Büffel; Werte unbelegt, Modelle PLATZHALTER).
-**ND-M5:** KSK, EGB, ABC-Abwehr (Fuchs ABC) bis Kompanie; PsyOps und EloKa als PLATZHALTER bis Zug. Offen: ND-M6 bis M8.
+**ND-M5:** KSK, EGB, ABC-Abwehr (Fuchs ABC) bis Kompanie; PsyOps und EloKa als PLATZHALTER bis Zug.
+**ND-M6 (2026-11-22):** Marine in der Auswahl: Fregatte F125 (Werte belegt) und Korvette K130 (neu, Werte und Modell) als
+Einzelschiff, Seebataillon Gruppe bis Bataillon, Einsatzflottille 1 und 2. Schiffe kommen beim Aufstellen auf Wasser mit
+genug Tiefe (`FindShipBerth`), je eigener Liegeplatz, Besatzung an Bord. Modelleinlesen speichert nur noch Geändertes.
+Offen: ND-M7 Luftwaffe, ND-M8 Abschluss (`docs/CONCEPT_NATIONAL_DEU.md`).
 
 **Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
 (`docs/CONCEPT_RECON.md` §4/§5)
