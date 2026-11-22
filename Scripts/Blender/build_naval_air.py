@@ -833,6 +833,12 @@ STYLES = {
     "DA_Vehicle_Submarine": dict(family="sub", seats=3),
     "DA_Vehicle_Fighter": dict(family="plane", kind="jet", engines="jet_internal", wing_pos="mid", sweep=4.5, root_chord=6.5,
                                tip_chord=1.4, twin_fin=True, gun=True, wing_x=0.0, radius=0.9, seats=1),
+    # Reale Kampfflugzeuge der Luftwaffe (ND-M7): gattungstypisch frei gestaltet - Eurofighter Deltafluegel mit einem
+    # Seitenleitwerk, Tornado Schulterdecker mit einem Seitenleitwerk und Aussenlasten
+    "DA_Vehicle_DEU_Eurofighter": dict(family="plane", kind="jet", engines="jet_internal", wing_pos="mid", sweep=5.5, root_chord=7.0,
+                                       tip_chord=1.0, twin_fin=False, gun=True, wing_x=-0.12, radius=0.85, seats=1),
+    "DA_Vehicle_DEU_TornadoIDS": dict(family="plane", kind="jet", engines="jet_internal", wing_pos="high", sweep=4.0,
+                                      root_chord=5.0, tip_chord=1.5, pods=2, gun=True, radius=1.05, seats=2),
     "DA_Vehicle_CAS": dict(family="plane", kind="jet", engines="jet_pods", n_engines=2, wing_pos="low", sweep=0.5, root_chord=3.2,
                            tip_chord=1.8, gun=True, pods=2, radius=0.95, seats=1),
     "DA_Vehicle_TacticalBomber": dict(family="plane", kind="jet", engines="jet_internal", wing_pos="high", sweep=5.0,

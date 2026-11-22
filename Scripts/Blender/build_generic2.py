@@ -264,6 +264,9 @@ STYLES = {
         roof_items=[("hatch", (-0.4, -0.4), 0.27), ("radar", (-0.6, 0.0)), ("box", (0.5, 0.0), (0.4, 0.5, 0.25))],
         hull_extra=[], seats=3, exhaust=(-3.4, 1.4, 1.3)),
     "DA_Vehicle_SAMLauncher": dict(family="truck", axles=(2.65, -1.3, -2.7), body="sam", seats=2),
+    # Reale Startgeraete der Luftwaffe (ND-M7): gattungstypisch frei gestaltet, Patriot auf drei, IRIS-T SLM auf vier Achsen
+    "DA_Vehicle_DEU_Patriot": dict(family="truck", axles=(3.6, -1.6, -3.1), body="sam", seats=2),
+    "DA_Vehicle_DEU_IRIST_SLM": dict(family="truck", axles=(3.9, 2.4, -1.9, -3.3), body="sam", seats=2),
     "DA_Vehicle_SAMCommand": dict(family="truck", axles=(2.65, -1.3, -2.7), body="radar", antenna_h=0.9, seats=3),
     "DA_Vehicle_RadarTruck": dict(family="truck", axles=(2.65, -1.3, -2.7), body="radar", antenna_h=1.0, seats=2),
     "DA_Vehicle_EW": dict(family="truck", axles=(2.4, -1.2, -2.45), body="mast", antenna_h=0.75, seats=3),

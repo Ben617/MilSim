@@ -1,4 +1,4 @@
-# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M6 umgesetzt)
+# Kapitel ND – Nationale Daten Deutschland und Kräfteauswahl nach Rollen (freigegeben 2026-11-19; ND-M1 bis ND-M8 umgesetzt)
 
 Wunsch des Benutzers (2026-11-19, mit Tabelle): Die nationalen Daten für Deutschland werden angepasst. Die
 **Kräfteauswahl im Menü** gliedert sich nach Teilstreitkraft. Darin stehen die Truppengattungen unter ihrer
@@ -269,7 +269,7 @@ Rollenbezeichnung.
 - **Deutsch:**
   - Fregatte Klasse 125 und Korvette Klasse 130 als Einzelschiff;
   - Seebataillon von der Gruppe (Caracal) bis zum Bataillon;
-  - Einsatzflottille 1 (5 Korvetten K130) und Einsatzflottille 2 (4 Fregatten F125).
+  - Einsatzflottille 1 (1. Korvettengeschwader, 5 K130) und Einsatzflottille 2 (Fregattengeschwader, 4 F125).
 - **Werte:** F125 jetzt belegt, K130 neu (bundeswehr.de, Abruf 2026-11-22; Abweichungen in `Data/Real/SOURCES.md`).
   Neue Spalte `draft_m` (Tiefgang) in `ships.csv`: F125 5,4 m, K130 3,4 m.
 - **Modell K130:** `Scripts/Blender/build_naval_air.py` (gattungstypisch, frei gestaltet, mit Geschützstation);
@@ -292,3 +292,69 @@ Rollenbezeichnung.
   - Das Seebataillon hat noch keine Boote (Küsteneinsatz).
   - Bewaffnung von F125 und K130 kommt von der Typvorlage.
   - Die Menükarten außer „Karte generieren“ haben kein Meer.
+
+### ND-M7 Luftwaffe (2026-11-22)
+- **Kampfflugzeuge bleiben abstrakt** (Entscheidung aus Kapitel C, `docs/CONCEPT_AIR.md` §9: Luftkampf abstrakt bis
+  Phase 7):
+  - Eurofighter und Tornado stehen als Rotte (2), Schwarm (4) und Staffel (12 Flugzeuge) in der Auswahl.
+  - Sie werden **nicht aufgestellt**. Beim Aufbau füllen sie den Luftvorrat ihrer Seite: je Flugzeug ein Einsatz.
+  - Angefordert werden sie wie bisher über das Panel Feuerunterstützung (Taste J).
+  - Neu am Template: `AirSupportLoadout`, `AirSupportMissionsPerAircraft`, `AirSupportStationSeconds`, `bAirPatrol`.
+
+  | Eintrag | Flugzeug | Beladung | Art |
+  |---|---|---|---|
+  | Kampfflugzeuge (Eurofighter) | Eurofighter | Jagdschutz | Jagdschutz, 300 s über dem Gefechtsfeld |
+  | Jagdbomber (Tornado IDS) | Tornado IDS | Abriegelung | einmal wirken |
+  | Erdkampf (Tornado) | Tornado IDS | Erdkampf | Waffeneinsatz, 120 s über dem Gefechtsfeld |
+
+- **Mehrere Luftvorräte je Seite** (`UMilAirSupportSubsystem::AddStock`, `GetStocks`):
+  - Gleiches Flugzeug mit gleicher Beladung zählt zusammen.
+  - Die nächste Anforderung nimmt den ersten Vorrat, der noch Einsätze hat.
+  - Das Panel zeigt alle Vorräte untereinander; der nächste ist mit „>“ markiert.
+- **Objektschutz:** Gruppe (Caracal), Zug, Kompanie; wird normal aufgestellt.
+- **Flugabwehrraketen:**
+  - Startgerät Patriot (Trupp) und Flugabwehrraketenstaffel Patriot (Feuerleitung und 8 Startgeräte);
+  - Startgerät IRIS-T SLM (Trupp) und Feuereinheit IRIS-T SLM (Feuerleitung und 3 Startgeräte).
+  - Feuerleitung und Radar sind das allgemeine Fahrzeug (PLATZHALTER); die Flugkörper kommen von der Typvorlage.
+- **Alle Luftwaffen-Gliederungen** tragen die Teilstreitkraft Luftwaffe ausdrücklich (`Service`), auch die am Boden.
+- **Werte** (bundeswehr.de, Abruf 2026-11-22; Einzelheiten in `Data/Real/SOURCES.md`):
+  - Eurofighter und Tornado: Maße und Leergewicht belegt.
+  - Tornado: Höchstgeschwindigkeit nicht belegt.
+  - Patriot und IRIS-T SLM: Maße geschätzt, Masse nicht belegt.
+- **Modelle:** Eurofighter und Tornado (`build_naval_air.py`), Startgeräte Patriot und IRIS-T SLM (`build_generic2.py`),
+  gattungstypisch und frei gestaltet. Einleseprüfung 127 von 127.
+- **Tests:**
+  - `MilSim.Game.Integration.AirForceScenario`: Eurofighter-Staffel, 2 Tornado-Rotten und Objektschutz → zwei
+    Vorräte mit 12 und 4 Einsätzen, nur der Objektschutz steht auf der Karte.
+  - `ForceSelectNations` prüft Flugzeug-Gliederungen auf einen gültigen Vorrat statt auf Soldaten.
+- **Offen:**
+  - Welcher Vorrat fliegt, kann der Spieler noch nicht wählen; es fliegt der erste mit Einsätzen.
+  - Größenangaben: Rotte, Schwarm und Staffel erscheinen als Trupp, Gruppe und Kompanie, ebenso Einzelschiffe als Trupp.
+
+### ND-M8 Abschluss (2026-11-22)
+- **Abgleich der Tabelle (§1) mit `Saved/Reports/ForceCatalog.md`:** Jede Zeile ist mit den verlangten Größen vorhanden.
+
+  | TSK | Ergebnis |
+  |---|---|
+  | Heer | alle 19 Gattungen; Aufklärer bis Kompanie (Bataillon nicht mehr wählbar); PsyOps und EloKa PLATZHALTER |
+  | Marine | Seebataillon bis Bataillon; Fregatte F125 und Korvette K130 als Einzelschiff; Einsatzflottille 1 und 2 |
+  | Luftwaffe | Objektschutz bis Kompanie; Patriot und IRIS-T SLM bis Staffel; Eurofighter, Tornado IDS (Jagdbomber) und Tornado (Erdkampf) als Rotte, Schwarm, Staffel |
+
+- **Beim Abschluss gefunden und behoben:**
+  - Die Flottillen-Zeilen aus ND-M6 hatten Kommas in der Bemerkung ohne Anführungszeichen. Die Spalten
+    verrutschten, und die Flottillen bekamen weder die deutschen Schiffe noch einen Katalogeintrag.
+  - Die Ersetzung wirkt nur auf direkte Unterverbände; seit der Geschwader-Ebene braucht es deutsche Geschwader
+    (`DA_Org_DEU_KorvGeschw1`, `DA_Org_DEU_FregGeschwF125`, nicht einzeln wählbar).
+  - `FlotillaDeployment` prüft jetzt, dass wirklich K130 aufstellen. Vorher bestand der Test mit allgemeinen Korvetten.
+  - Wirkungslose Ersetzungseinträge in den Zeilen von ND-M6 und ND-M7 entfernt.
+- **Allgemeine Fahrzeuge in deutschen Gliederungen**, laut Bericht noch vorhanden und bewusst so:
+  - Führungs- und Fernmeldemittel (Funkmast, Satellitenfunk, EloKa, Kleindrohne) in Stäben ab Bataillon;
+  - Feuerleitung bzw. Radar der Flugabwehr (Skyranger-Batterie, Patriot, IRIS-T SLM; PLATZHALTER);
+  - Pionierfahrzeuge, Mörserträger, Raketenwerfer und Radar in den großen Verbänden.
+  - Für diese Fahrzeuge gibt es noch keine deutschen Muster.
+- **Tests:** volle Reihe 517 von 517 grün.
+- **Lastfälle unverändert:**
+  - Fight 7,62 / 12,44 ms gegenüber 7,66 / 12,62 ms am 2026-11-19;
+  - Naval 6,17 / 10,95 ms (Budget ≤ 8 / ≤ 12, frühere Läufe 6,35 und 6,83).
+- **Sichttest offen:** Kräfteauswahl Heer/Luftwaffe/Marine, Flottille auf „Karte generieren“ mit Küste, Luftvorrat
+  im Panel Feuerunterstützung (Taste J).

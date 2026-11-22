@@ -8,6 +8,7 @@
 #include "MilAirSupportSubsystem.generated.h"
 
 class UMilAirLoadout;
+class UMilOrgTemplate;
 class UMilVehicleDefinition;
 
 // Luftunterstuetzung (Kapitel C, C-M4): Einsaetze werden angefordert, nicht gesteuert. Das Luftfahrzeug kommt vom Kartenrand,
@@ -109,11 +110,22 @@ public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 	void SimulateStep(float StepSeconds);
 
-	// Vorrat setzen (Szenario bzw. Test)
+	// Vorrat setzen (Szenario bzw. Test): ersetzt alle Vorraete der Seite durch diesen einen
 	void SetStock(const FMilAirSupportStock& Stock);
+	// ND-M7: weiterer Vorrat der Seite (z. B. Eurofighter und Tornado nebeneinander); gleiches Flugzeug mit gleicher
+	// Beladung und Art zaehlt zusammen
+	void AddStock(const FMilAirSupportStock& Stock);
+	void ClearStocks(const FGameplayTag& Faction);
+	// ND-M7: Vorrat aus einer Gliederung mit Luftunterstuetzung (UMilOrgTemplate::IsAirSupport): Flugzeug = erstes
+	// Fahrzeug, Einsaetze = Flugzeuge x Einsaetze je Flugzeug; false = keine Luftunterstuetzung oder kein Flugzeug
+	static bool MakeStockFromTemplate(const UMilOrgTemplate& Template, const FGameplayTag& Faction, FMilAirSupportStock& Out);
+	// Summe ueber alle Vorraete der Seite
 	int32 GetMissionsLeft(const FGameplayTag& Faction) const;
-	// Ohne eigenen Vorrat gilt der Vorgabevorrat aus den Einstellungen (FU-M1); nullptr = keine Luftunterstuetzung
+	// Vorrat fuer die naechste Anforderung: der erste eigene mit Einsaetzen, sonst der erste eigene; ohne eigenen gilt
+	// der Vorgabevorrat aus den Einstellungen (FU-M1); nullptr = keine Luftunterstuetzung
 	const FMilAirSupportStock* FindStock(const FGameplayTag& Faction) const;
+	// Alle eigenen Vorraete der Seite (Panel)
+	TArray<const FMilAirSupportStock*> GetStocks(const FGameplayTag& Faction) const;
 	// FU-M1: Vorgabevorrat aus UMilSimSettings (DefaultAirSupport*); false = keiner eingestellt
 	static bool MakeDefaultStock(const FGameplayTag& Faction, FMilAirSupportStock& Out);
 

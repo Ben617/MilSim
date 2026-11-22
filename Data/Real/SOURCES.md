@@ -66,6 +66,17 @@ aus der Mündungsenergie (`MilSim::RealData::KineticDamage`), nicht aus einer Qu
 Neue Spalte `draft_m` (Tiefgang) in `ships.csv`: bestimmt, wo ein Schiff fahren und beim Aufstellen liegen kann.
 Die Bewaffnung beider Schiffe kommt weiter von der Typvorlage (Korvette: Geschütz und Seezielflugkörper).
 
+## Luftwaffe (ND-M7, Abruf 2026-11-22)
+
+| Muster | Quelle | Abweichungen |
+|---|---|---|
+| Eurofighter | [bundeswehr.de – Eurofighter](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/eurofighter), [eurofighter.com – Leistung](https://eurofighter.com/the-aircraft/performance) | Höchstgeschwindigkeit: Bundeswehr Mach 2,35 (in Höhe), Hersteller Mach 2,0 in Höhe und 1,25 in Bodennähe; übernommen 1.530 km/h (Bodennähe) |
+| Tornado IDS | [bundeswehr.de – PA-200 Tornado](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/pa-200-tornado) | Höchstgeschwindigkeit nicht belegt (1.500 km/h aus einer Sekundärquelle); Spannweite bei 25 Grad Pfeilung |
+| Startgerät Patriot | [bundeswehr.de – Flugabwehrraketensystem Patriot](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/flugabwehrraketensystem-patriot) | Reichweite je nach Flugkörper (Bundeswehr nennt 50 bzw. 68 km); Maße geschätzt, Masse nicht belegt |
+| Startgerät IRIS-T SLM | [bundeswehr.de – IRIS-T SLM](https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/lenkflugkoerper-iris-t-slm), [armyrecognition.com – IRIS-T SLM](https://armyrecognition.com/germany_missile_systems_vehicles_uk/iris-t_slm_medium-range_air_defense_missile_system_technical_data.html) | Bekämpfungsreichweite bis 40 km; Lkw MAN SX45 8x8; Maße geschätzt, Masse nicht belegt |
+
+Bewaffnung und Flugkörper aller vier kommen von der Typvorlage.
+
 ## Gliederungen
 
 `organizations.csv` ist eine **eigene Ableitung**: generische Gliederung mit ersetzten Typen. Stärke und

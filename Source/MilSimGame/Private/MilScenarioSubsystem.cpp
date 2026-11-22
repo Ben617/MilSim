@@ -4,6 +4,7 @@
 #include "MilEngineeringSubsystem.h"
 #include "MilStructure.h"
 #include "MilVehicleSubsystem.h"
+#include "MilAirSupportSubsystem.h"
 #include "MilVehicleDefinition.h"
 #include "MilWorldSubsystem.h"
 #include "Engine/World.h"
@@ -133,6 +134,8 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 			Sorted.Add(&Force);
 		}
 		TMap<const FMilScenarioForce*, const UMilOrgTemplate*> Resolved;
+		UMilAirSupportSubsystem* AirSupport = World->GetSubsystem<UMilAirSupportSubsystem>();
+		bool bAirCleared = false;
 		for (const FMilScenarioForce* Force : Sorted)
 		{
 			FString Error;
@@ -163,6 +166,27 @@ bool UMilScenarioSubsystem::BuildScenario(const FMilScenarioSetup& InSetup, cons
 				continue;
 			}
 			const UMilOrgTemplate* Template = *Found;
+			// ND-M7: Kampfflugzeuge werden nicht aufgestellt, sondern fuellen den Luftvorrat der Seite (abstrakt bis Phase 7)
+			if (Template->IsAirSupport())
+			{
+				FMilAirSupportStock Stock;
+				if (AirSupport && UMilAirSupportSubsystem::MakeStockFromTemplate(*Template, SideSetup.Faction, Stock))
+				{
+					if (!bAirCleared)
+					{
+						AirSupport->ClearStocks(SideSetup.Faction);	// die Aufstellung bestimmt den Vorrat, nicht ein frueherer
+						bAirCleared = true;
+					}
+					Stock.Missions *= FMath::Max(1, Force->Count);
+					AirSupport->AddStock(Stock);
+					UE_LOG(LogMilSim, Log, TEXT("Szenario: %s -> Luftvorrat Seite %d, %d Einsaetze"), *Template->GetName(), Side, Stock.Missions);
+				}
+				else
+				{
+					UE_LOG(LogMilSim, Warning, TEXT("Szenario: %s ohne Flugzeug - kein Luftvorrat"), *Template->GetName());
+				}
+				continue;
+			}
 			// Platzbedarf: wenn moeglich aus den Formationsregeln gerechnet (genau), sonst aus der Gliederung geschaetzt
 			FVector2D Footprint = FormationSubsystem ? FormationSubsystem->EstimateDeploymentFootprint(*Template) : FVector2D::ZeroVector;
 			if (Footprint.IsNearlyZero())

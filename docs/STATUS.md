@@ -505,7 +505,10 @@ Büffel; Werte unbelegt, Modelle PLATZHALTER).
 **ND-M6 (2026-11-22):** Marine in der Auswahl: Fregatte F125 (Werte belegt) und Korvette K130 (neu, Werte und Modell) als
 Einzelschiff, Seebataillon Gruppe bis Bataillon, Einsatzflottille 1 und 2. Schiffe kommen beim Aufstellen auf Wasser mit
 genug Tiefe (`FindShipBerth`), je eigener Liegeplatz, Besatzung an Bord. Modelleinlesen speichert nur noch Geändertes.
-Offen: ND-M7 Luftwaffe, ND-M8 Abschluss (`docs/CONCEPT_NATIONAL_DEU.md`).
+**ND-M7 (2026-11-22):** Luftwaffe: Eurofighter und Tornado (Rotte bis Staffel) fuellen den Luftvorrat ihrer Seite statt
+aufgestellt zu werden (mehrere Vorraete je Seite, Panel zeigt alle); Objektschutz bis Kompanie; Patriot und IRIS-T SLM bis
+Staffel. Vier neue Modelle. **ND-M8:** Tabelle vollstaendig abgedeckt, Flottillen-Ersetzung berichtigt, Fight und Naval
+unveraendert, 517/517 Tests gruen. **Kapitel ND abgeschlossen**; Sichttest offen (`docs/CONCEPT_NATIONAL_DEU.md`).
 
 **Neuester Stand (2026-11-16, zweiter Teil): Kapitel AU Aufklärer, AU-M1 bis AU-M4 (nur DEU)**
 (`docs/CONCEPT_RECON.md` §4/§5)

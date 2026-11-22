@@ -14,6 +14,8 @@
 #include "MilSimulationSubsystem.h"
 #include "MilTestHelpers.h"
 #include "MilUnitSubsystem.h"
+#include "MilAirSupportSubsystem.h"
+#include "MilVehicleDefinition.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -476,6 +478,69 @@ bool FMilPlacementPhaseTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Platzierungsphase beendet"), Scenario->IsPlacementPhase());
 		TestEqual(TEXT("Spieltempo wieder 1"), Simulation->GetTimeScale(), 1.f);
 		TestFalse(TEXT("nach der Phase kein Versetzen mehr"), Scenario->MoveForce(Own, Target, 0.f, &Error));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
+
+// ND-M7: Luftwaffe in der Aufstellung - Kampfflugzeuge fuellen den Luftvorrat (mehrere Vorraete je Seite) und
+// werden nicht aufgestellt; Objektschutz steht wie jede Infanterie im Raum
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilAirForceScenarioTest, "MilSim.Game.Integration.AirForceScenario",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilAirForceScenarioTest::RunTest(const FString& Parameters)
+{
+	using namespace MilMenuTest;
+	MilTest::SetCombatEnabled(false);
+	MilTest::SetAIEnabled(false);
+	if (!TestTrue(TEXT("Testkarte geoeffnet"), AutomationOpenMap(TEXT("/Game/MilSim/Maps/L_Phase1_Test"))))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		UWorld* W = AutomationCommon::GetAnyGameWorld();
+		if (!W || W->GetSubsystem<UMilUnitSubsystem>()->GetStore().Num() == 0)
+		{
+			return false;
+		}
+		auto Real = [](const TCHAR* Name) { return FString::Printf(TEXT("/Game/MilSim/Data/Real/Organizations/%s.%s"), Name, Name); };
+		UMilMapInfo* Map = MakeTestMap();
+		FMilScenarioSetup Setup = FMilScenarioSetup::MakeDefault(TEXT(""));
+		FMilScenarioForce Eurofighter;
+		Eurofighter.Template = Real(TEXT("DA_Org_DEU_EFStaffel"));
+		FMilScenarioForce Tornado;
+		Tornado.Template = Real(TEXT("DA_Org_DEU_TornEKRotte"));
+		Tornado.Count = 2;
+		FMilScenarioForce Guards;
+		Guards.Template = Real(TEXT("DA_Org_DEU_ObjSchGrp"));
+		Setup.Sides[0].Forces = { Eurofighter, Tornado, Guards };
+		Setup.Sides[1].Forces = { Force(TEXT("DA_Org_Squad"), 1) };
+		UMilScenarioSubsystem* Scenario = W->GetSubsystem<UMilScenarioSubsystem>();
+		FString Error;
+		if (!TestTrue(FString::Printf(TEXT("Aufbau (%s)"), *Error), Scenario->BuildScenario(Setup, *Map, &Error)))
+		{
+			return true;
+		}
+		TestEqual(TEXT("nur der Objektschutz steht auf der Karte"), Scenario->GetSideOrgs(0).Num(), 1);
+		const UMilAirSupportSubsystem* Air = W->GetSubsystem<UMilAirSupportSubsystem>();
+		const FGameplayTag Blue = Setup.Sides[0].Faction;
+		const TArray<const FMilAirSupportStock*> Stocks = Air->GetStocks(Blue);
+		TestEqual(TEXT("zwei Luftvorraete (Eurofighter, Tornado)"), Stocks.Num(), 2);
+		TestEqual(TEXT("Einsaetze: 12 Eurofighter + 2 x 2 Tornado"), Air->GetMissionsLeft(Blue), 16);
+		const FMilAirSupportStock* Euro = Stocks.Num() == 2 ? Stocks[0] : nullptr;
+		const FMilAirSupportStock* Torn = Stocks.Num() == 2 ? Stocks[1] : nullptr;
+		if (TestNotNull(TEXT("Eurofighter-Vorrat"), Euro) && TestNotNull(TEXT("Tornado-Vorrat"), Torn))
+		{
+			TestTrue(TEXT("Eurofighter: Jagdschutz"), Euro->Kind == EMilAirMissionKind::AirPatrol && Euro->Missions == 12
+				&& Euro->Aircraft.ToSoftObjectPath().GetAssetName() == TEXT("DA_Vehicle_DEU_Eurofighter"));
+			TestTrue(TEXT("Tornado: Erdkampf mit Verweildauer"), Torn->Kind == EMilAirMissionKind::Strike && Torn->Missions == 4
+				&& Torn->StationSeconds > 0.f && Torn->Aircraft.ToSoftObjectPath().GetAssetName() == TEXT("DA_Vehicle_DEU_TornadoIDS"));
+		}
+		TestTrue(TEXT("naechste Anforderung: erster Vorrat mit Einsaetzen"), Air->FindStock(Blue) == Euro);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

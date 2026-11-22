@@ -766,6 +766,7 @@ bool FMilFlotillaDeploymentTest::RunTest(const FString& Parameters)
 			const UMilVehicleDefinition* Def = VStore.FindDefinition(Ship);
 			const FVector At = VStore.GetTransforms()[VStore.IndexOf(Ship)].Location;
 			const float Depth = World->WaterDepthAt(At);
+			TestTrue(TEXT("deutsche Korvette K130 (Ersetzung der Flottille wirkt)"), Def && Def->GetName() == TEXT("DA_Vehicle_DEU_K130"));
 			TestTrue(FString::Printf(TEXT("%s auf Wasser (%.1f m tief, Tiefgang %.1f m)"), Def ? *Def->GetName() : TEXT("?"), Depth / 100.f,
 				Def ? Def->Movement.DraftCm / 100.f : 0.f), Def && Depth >= Def->Movement.DraftCm);
 			TestTrue(TEXT("auf dem Wasserspiegel"), FMath::IsNearlyEqual(At.Z, World->HeightAt(At) + Depth, 10.f));

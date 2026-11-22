@@ -6,6 +6,7 @@
 #include "MilRealData.h"
 #include "MilOrgTemplate.generated.h"
 
+class UMilAirLoadout;
 class UMilOrgTemplate;
 class UMilUnitDefinition;
 
@@ -114,6 +115,25 @@ public:
 	// Fraktionsvorgabe fuer den Katalog (z. B. MilSim.Faction.Red fuer gegnerische Gliederungen); leer = beide
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Catalog", meta = (Categories = "MilSim.Faction"))
 	FGameplayTag CatalogFaction;
+
+	// ND-M7: Kampfflugzeuge sind bis Phase 7 abstrakt (CONCEPT_AIR.md Paragraph 9). Gesetzt = der Verband wird nicht
+	// aufgestellt, sondern fuellt beim Aufbau den Luftvorrat seiner Seite: je Flugzeug (Fahrzeuge der Gliederung,
+	// rekursiv) so viele Einsaetze mit dieser Beladung.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport")
+	TObjectPtr<const UMilAirLoadout> AirSupportLoadout;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport", meta = (ClampMin = "1"))
+	int32 AirSupportMissionsPerAircraft = 1;
+
+	// Verweildauer ueber dem Gefechtsfeld (Erdkampf, Jagdschutz); 0 = einmal wirken und abfliegen (Bomber)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport", meta = (ClampMin = "0", Units = "Seconds"))
+	float AirSupportStationSeconds = 120.f;
+
+	// Jagdschutz statt Waffeneinsatz gegen Bodenziele (C-M9)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AirSupport")
+	bool bAirPatrol = false;
+
+	bool IsAirSupport() const { return AirSupportLoadout != nullptr; }
 
 	virtual FPrimaryAssetId GetPrimaryAssetId() const override;
 };

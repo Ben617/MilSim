@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "MilAirSupportSubsystem.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 #include "Tests/AutomationEditorCommon.h"
@@ -106,6 +107,14 @@ bool FMilForceSelectNationTest::RunTest(const FString& Parameters)
 		{
 			if (!Template)
 			{
+				continue;
+			}
+			// ND-M7: Kampfflugzeuge werden nicht aufgestellt, sondern fuellen den Luftvorrat
+			if (Template->IsAirSupport())
+			{
+				FMilAirSupportStock Stock;
+				TestTrue(*FString::Printf(TEXT("%s ergibt einen Luftvorrat"), *Template->DisplayName.ToString()),
+					UMilAirSupportSubsystem::MakeStockFromTemplate(*Template, Blue, Stock) && Stock.Missions > 0 && !Stock.Loadout.IsNull());
 				continue;
 			}
 			const FVector At((Index % 8) * 30000.f - 100000.f, (Index / 8) * 30000.f - 100000.f, 0.f);

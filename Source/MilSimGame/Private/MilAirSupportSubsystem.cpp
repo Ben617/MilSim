@@ -1,6 +1,7 @@
 #include "MilAirSupportSubsystem.h"
 #include "Engine/World.h"
 #include "MilAirMunition.h"
+#include "MilOrgTemplate.h"
 #include "MilCombatSubsystem.h"
 #include "MilSimLog.h"
 #include "MilSimSettings.h"
@@ -21,12 +22,67 @@ bool UMilAirSupportSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
 
 void UMilAirSupportSubsystem::SetStock(const FMilAirSupportStock& Stock)
 {
-	if (FMilAirSupportStock* Existing = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Stock.Faction; }))
+	ClearStocks(Stock.Faction);
+	Stocks.Add(Stock);
+}
+
+void UMilAirSupportSubsystem::AddStock(const FMilAirSupportStock& Stock)
+{
+	if (FMilAirSupportStock* Same = Stocks.FindByPredicate([&](const FMilAirSupportStock& S)
+		{
+			return S.Faction == Stock.Faction && S.Aircraft == Stock.Aircraft && S.Loadout == Stock.Loadout && S.Kind == Stock.Kind;
+		}))
 	{
-		*Existing = Stock;
+		Same->Missions += Stock.Missions;
 		return;
 	}
 	Stocks.Add(Stock);
+}
+
+void UMilAirSupportSubsystem::ClearStocks(const FGameplayTag& Faction)
+{
+	Stocks.RemoveAll([&](const FMilAirSupportStock& S) { return S.Faction == Faction; });
+}
+
+bool UMilAirSupportSubsystem::MakeStockFromTemplate(const UMilOrgTemplate& Template, const FGameplayTag& Faction, FMilAirSupportStock& Out)
+{
+	if (!Template.IsAirSupport())
+	{
+		return false;
+	}
+	// Flugzeuge der Gliederung zaehlen (Unterverbaende mit ihrer Anzahl); das erste bestimmt den Typ
+	const UMilVehicleDefinition* Aircraft = nullptr;
+	TFunction<int32(const UMilOrgTemplate&)> Count = [&](const UMilOrgTemplate& T)
+	{
+		int32 N = 0;
+		for (const FMilOrgTemplateVehicleSlot& Slot : T.Vehicles)
+		{
+			if (Slot.Vehicle)
+			{
+				Aircraft = Aircraft ? Aircraft : Slot.Vehicle.Get();
+				N += Slot.Count;
+			}
+		}
+		for (const FMilOrgTemplateChild& Child : T.Children)
+		{
+			N += Child.Template ? Child.Count * Count(*Child.Template) : 0;
+		}
+		return N;
+	};
+	const int32 Planes = Count(Template);
+	if (!Aircraft || Planes <= 0)
+	{
+		return false;
+	}
+	Out = FMilAirSupportStock();
+	Out.Faction = Faction;
+	Out.Aircraft = const_cast<UMilVehicleDefinition*>(Aircraft);
+	Out.Loadout = const_cast<UMilAirLoadout*>(Template.AirSupportLoadout.Get());
+	Out.Missions = Planes * FMath::Max(1, Template.AirSupportMissionsPerAircraft);
+	Out.ApproachSeconds = GetDefault<UMilSimSettings>()->DefaultAirSupportApproachSeconds;
+	Out.StationSeconds = Template.AirSupportStationSeconds;
+	Out.Kind = Template.bAirPatrol ? EMilAirMissionKind::AirPatrol : EMilAirMissionKind::Strike;
+	return true;
 }
 
 bool UMilAirSupportSubsystem::MakeDefaultStock(const FGameplayTag& Faction, FMilAirSupportStock& Out)
@@ -47,6 +103,10 @@ bool UMilAirSupportSubsystem::MakeDefaultStock(const FGameplayTag& Faction, FMil
 
 const FMilAirSupportStock* UMilAirSupportSubsystem::FindStock(const FGameplayTag& Faction) const
 {
+	if (const FMilAirSupportStock* Ready = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction && S.Missions > 0; }))
+	{
+		return Ready;
+	}
 	if (const FMilAirSupportStock* Own = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; }))
 	{
 		return Own;
@@ -58,8 +118,35 @@ const FMilAirSupportStock* UMilAirSupportSubsystem::FindStock(const FGameplayTag
 
 int32 UMilAirSupportSubsystem::GetMissionsLeft(const FGameplayTag& Faction) const
 {
+	int32 Left = 0;
+	bool bOwn = false;
+	for (const FMilAirSupportStock& S : Stocks)
+	{
+		if (S.Faction == Faction)
+		{
+			Left += S.Missions;
+			bOwn = true;
+		}
+	}
+	if (bOwn)
+	{
+		return Left;
+	}
 	const FMilAirSupportStock* Stock = FindStock(Faction);
 	return Stock ? Stock->Missions : 0;
+}
+
+TArray<const FMilAirSupportStock*> UMilAirSupportSubsystem::GetStocks(const FGameplayTag& Faction) const
+{
+	TArray<const FMilAirSupportStock*> Own;
+	for (const FMilAirSupportStock& S : Stocks)
+	{
+		if (S.Faction == Faction)
+		{
+			Own.Add(&S);
+		}
+	}
+	return Own;
 }
 
 int32 UMilAirSupportSubsystem::NumActiveMissions() const
@@ -93,7 +180,9 @@ FVector UMilAirSupportSubsystem::MapEdgePoint(const FVector& Target) const
 int32 UMilAirSupportSubsystem::RequestStrike(const FGameplayTag& Faction, const FVector& Target, FMilVehicleId TargetVehicle, FString* OutReason)
 {
 	auto Fail = [OutReason](const TCHAR* Reason) { if (OutReason) { *OutReason = Reason; } UE_LOG(LogMilSim, Log, TEXT("Luftunterstuetzung: %s"), Reason); return INDEX_NONE; };
-	FMilAirSupportStock* Stock = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; });
+	// ND-M7: mehrere Vorraete je Seite - der erste mit Einsaetzen fliegt
+	FMilAirSupportStock* Stock = Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction && S.Missions > 0; });
+	Stock = Stock ? Stock : Stocks.FindByPredicate([&](const FMilAirSupportStock& S) { return S.Faction == Faction; });
 	FMilAirSupportStock Default;
 	if (!Stock && MakeDefaultStock(Faction, Default))
 	{

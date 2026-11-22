@@ -152,12 +152,27 @@ void SMilFireSupportPanel::Gather()
 	}
 	if (const UMilAirSupportSubsystem* Air = World->GetSubsystem<UMilAirSupportSubsystem>())
 	{
-		if (const FMilAirSupportStock* Stock = Air->FindStock(Faction))
+		// ND-M7: mehrere Vorraete je Seite (z. B. Eurofighter und Tornado) - je einer pro Zeile; der erste mit
+		// Einsaetzen fliegt bei der naechsten Anforderung
+		TArray<const FMilAirSupportStock*> Own = Air->GetStocks(Faction);
+		if (Own.IsEmpty())
 		{
-			const UMilVehicleDefinition* Aircraft = Stock->Aircraft.LoadSynchronous();
-			bAirAvailable = Stock->Missions > 0;
-			AirHeader = FString::Printf(TEXT("%s: %d Einsaetze, Anflug %.0f s, Verweildauer %.0f s"),
-				Aircraft ? *Aircraft->DisplayName.ToString() : TEXT("Flugzeug"), Stock->Missions, Stock->ApproachSeconds, Stock->StationSeconds);
+			if (const FMilAirSupportStock* Default = Air->FindStock(Faction))
+			{
+				Own.Add(Default);
+			}
+		}
+		if (!Own.IsEmpty())
+		{
+			const FMilAirSupportStock* Next = Air->FindStock(Faction);
+			for (const FMilAirSupportStock* Stock : Own)
+			{
+				const UMilVehicleDefinition* Aircraft = Stock->Aircraft.LoadSynchronous();
+				bAirAvailable |= Stock->Missions > 0;
+				AirHeader += FString::Printf(TEXT("%s%s%s: %d Einsaetze, Anflug %.0f s, Verweildauer %.0f s"), AirHeader.IsEmpty() ? TEXT("") : TEXT("\n"),
+					Own.Num() > 1 && Stock == Next ? TEXT("> ") : TEXT(""),
+					Aircraft ? *Aircraft->DisplayName.ToString() : TEXT("Flugzeug"), Stock->Missions, Stock->ApproachSeconds, Stock->StationSeconds);
+			}
 		}
 		else
 		{
