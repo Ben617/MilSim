@@ -131,6 +131,7 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 		const FMilStructureState& Bridge = Engineering->GetStructures()[Run->Bridge];
 		const float StepSeconds = Simulation->GetClock().GetStepSeconds();
 		float MinGap = TNumericLimits<float>::Max();
+		FString MinGapInfo;
 		int32 MaxOnBridge = 0;
 		TSet<FMilVehicleId> Crossed, GaveUp;
 		const int32 MaxSteps = 20 * 300;	// 5 Minuten
@@ -139,6 +140,7 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 		{
 			Simulation->RunStepsImmediately(1);
 			TArray<FVector, TInlineAllocator<16>> On;
+			TArray<int32, TInlineAllocator<16>> OnIdx;
 			for (const FMilVehicleId V : Run->Vehicles)
 			{
 				const int32 i = VStore.IndexOf(V);
@@ -150,6 +152,7 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 				if (Engineering->FindCrossingAt(P) == &Bridge)
 				{
 					On.Add(P);
+					OnIdx.Add(i);
 				}
 				if (FVector::DotProduct(P - Bridge.Location, Run->Axis) > Bridge.Definition->HalfExtent.X)
 				{
@@ -166,7 +169,16 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 			{
 				for (int32 b = a + 1; b < On.Num(); ++b)
 				{
-					MinGap = FMath::Min(MinGap, static_cast<float>(FVector::Dist2D(On[a], On[b])));
+					const float Gap = static_cast<float>(FVector::Dist2D(On[a], On[b]));
+					if (Gap < MinGap)
+					{
+						MinGap = Gap;
+						const FMilVehicleMotion& MA = VStore.GetMotions()[OnIdx[a]];
+						const FMilVehicleMotion& MB = VStore.GetMotions()[OnIdx[b]];
+						MinGapInfo = FString::Printf(TEXT("%.1f m bei %.0f s: #%d v=%.0f wait=%.1f wp=%d/%d yaw=%.0f | #%d v=%.0f wait=%.1f wp=%d/%d yaw=%.0f"),
+							Gap / 100.f, Step * StepSeconds, OnIdx[a], MA.Speed, MA.YieldSeconds, MA.NextWaypoint, MA.Waypoints.Num(), VStore.GetTransforms()[OnIdx[a]].Yaw,
+							OnIdx[b], MB.Speed, MB.YieldSeconds, MB.NextWaypoint, MB.Waypoints.Num(), VStore.GetTransforms()[OnIdx[b]].Yaw);
+					}
 				}
 			}
 			if (Crossed.Num() == Run->Vehicles.Num())
@@ -177,10 +189,9 @@ bool FMilVehicleCrossingTest::RunTest(const FString& Parameters)
 		AddInfo(FString::Printf(TEXT("Fahrzeuge: %d von %d ueber der Bruecke nach %.0f s; hoechstens %d zugleich darauf; kleinster Abstand dort %.1f m; %d ohne Weg vor der Bruecke stehen geblieben"),
 			Crossed.Num(), Run->Vehicles.Num(), Step * StepSeconds, MaxOnBridge, MinGap < 1e8f ? MinGap / 100.f : -1.f, GaveUp.Num()));
 		TestEqual(TEXT("alle Fahrzeuge kommen ueber die Bruecke"), Crossed.Num(), Run->Vehicles.Num());
+		AddInfo(TEXT("Engste Stelle: ") + MinGapInfo);
 		TestEqual(TEXT("kein Fahrzeug gibt seinen Weg auf"), GaveUp.Num(), 0);
-		// OFFEN (2026-11-20): auf der Bruecke kommen sich Fahrzeuge noch auf ~2,4 m nahe (kurzes Ueberlappen beim
-		// Einfaedeln). Erst messen, nach der Behebung als Pruefung (Abstand ueber 5 m).
-		AddInfo(FString::Printf(TEXT("OFFEN: kleinster Abstand auf der Bruecke %.1f m (Ziel ueber 5 m)"), MinGap < 1e8f ? MinGap / 100.f : -1.f));
+		TestTrue(FString::Printf(TEXT("auf der Bruecke kein Fahrzeug im anderen (kleinster Abstand %.1f m, verlangt ueber 5 m)"), MinGap / 100.f), MinGap > 500.f);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());

@@ -28,6 +28,7 @@ enum class EMilEngineKind : uint8
 	Tracked,	// Kettenfahrzeug
 	Rotor,		// Hubschrauber
 	Jet,		// Starrfluegler
+	Drone,		// Drohne (Spieltest 2026-11-20: Summen - Hubschrauber haben seither eigenes Blattschlagen)
 	Num UMETA(Hidden)
 };
 

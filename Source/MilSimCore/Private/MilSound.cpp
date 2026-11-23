@@ -141,7 +141,7 @@ namespace MilSim::Sound
 
 	EMilSoundClass EngineClass(EMilEngineKind Kind)
 	{
-		return Kind == EMilEngineKind::Rotor || Kind == EMilEngineKind::Jet ? EMilSoundClass::Air : EMilSoundClass::Vehicle;
+		return Kind == EMilEngineKind::Rotor || Kind == EMilEngineKind::Jet || Kind == EMilEngineKind::Drone ? EMilSoundClass::Air : EMilSoundClass::Vehicle;
 	}
 
 	float EnginePitch(float Load)

@@ -216,6 +216,18 @@ def rotor(seed, length):
     return mix(out, whine)
 
 
+def drone(seed, length):
+    """Kleindrohne: hohes Summen mehrerer Propeller (leicht verstimmt, Schwebung), etwas Rauschen."""
+    n = int(length * RATE)
+    out = [0.0] * n
+    for k, base in enumerate((190.0, 197.0, 203.0, 211.0)):
+        f = round(base * length) / length
+        for i in range(n):
+            t = i / RATE
+            out[i] += sum(math.sin(2 * math.pi * f * h * t) / h for h in range(1, 5)) * 0.25
+    return mix(out, gain(lowpass(noise(n, seed), 2500.0), 0.08))
+
+
 def jet(seed, length):
     n = int(length * RATE)
     roar = lowpass(noise(n, seed), 1500.0)
@@ -242,6 +254,7 @@ def main():
     write("SW_Engine_Tracked_Loop", engine(20, 2.0, 32.0, 10, 0.35, clank=0.25))
     write("SW_Rotor_Loop", rotor(21, 2.0))
     write("SW_Jet_Loop", loop_fade(jet(22, 2.5), 0.5))
+    write("SW_Drone_Loop", drone(25, 2.0))
     write("SW_UI_Click", click(23))
 
 

@@ -1368,8 +1368,45 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 					{
 						const int32 j = (*Others)[o];
 						float Along = 0.f;
-						if (j == i || Store.GetStates()[j].bDestroyed || !InLane(i, j, AheadDirection, Along))
+						if (j == i || Store.GetStates()[j].bDestroyed)
 						{
+							continue;
+						}
+						// Einfaedeln: beide steuern denselben Wegpunkt an (Anfahrpunkt vor der Bruecke) und sind sich nah -
+						// das weiter entfernte wartet, bis das andere vorbei ist (Test VehicleCrossing: liefen nebeneinander
+						// zusammen und steckten ineinander, bevor die Spurpruefung griff)
+						const FMilVehicleMotion& MergeMotion = Store.GetMotions()[j];
+						if (MergeMotion.Waypoints.IsValidIndex(MergeMotion.NextWaypoint))
+						{
+							const FVector& Mine = Motion.Waypoints[Motion.NextWaypoint];
+							const FVector& Theirs = MergeMotion.Waypoints[MergeMotion.NextWaypoint];
+							const float Gap = static_cast<float>(FVector::Dist2D(Store.GetTransforms()[j].Location, Transform.Location));
+							if (FVector::Dist2D(Mine, Theirs) < SpacingMergeCm
+								&& Gap < 0.5f * (Definition->Dimensions.X + Store.GetDefinitions()[j]->Dimensions.X) + SpacingGapCm + SpacingMergeCm)
+							{
+								const double MyDist = FVector::Dist2D(Transform.Location, Mine);
+								const double TheirDist = FVector::Dist2D(Store.GetTransforms()[j].Location, Theirs);
+								if (MyDist > TheirDist + 50.0 || (FMath::Abs(MyDist - TheirDist) <= 50.0 && j < i))
+								{
+									bYield = true;
+									bBlockerMoving = FMath::Abs(MergeMotion.Speed) > 50.f;
+									continue;
+								}
+							}
+						}
+						if (!InLane(i, j, AheadDirection, Along))
+						{
+							// Ueberdecken sich die beiden schon (Einfaedeln von der Seite, Test VehicleCrossing: 3 m Abstand)?
+							// Dann faehrt die kleinere Nummer, die groessere wartet
+							const FVector Rel = (Store.GetTransforms()[j].Location - Transform.Location) * FVector(1.f, 1.f, 0.f);
+							const UMilVehicleDefinition* Other = Store.GetDefinitions()[j];
+							const bool bOverlap = Rel.Size() < 0.5f * (Definition->Dimensions.X + Other->Dimensions.X) * SpacingOverlapFactor
+								&& FMath::Abs(FVector::CrossProduct(AheadDirection, Rel).Z) < 0.5f * (Definition->Dimensions.Y + Other->Dimensions.Y);
+							if (bOverlap && j < i && FVector::DotProduct(Rel, AheadDirection) > -0.25f * Definition->Dimensions.X)
+							{
+								bYield = true;
+								bBlockerMoving = FMath::Abs(Store.GetMotions()[j].Speed) > 50.f;
+							}
 							continue;
 						}
 						// Faehrt das andere auf uns zu und hat uns ebenfalls in der Spur? Dann Vorrang nach Nummer

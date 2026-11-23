@@ -85,7 +85,7 @@ def import_wave(name):
 
 
 # TO-M3: Klasse je Ton (Lautstaerkeregler im Menue)
-VEHICLE_WAVES = ("SW_Engine_", "SW_Rotor_", "SW_Jet_")
+VEHICLE_WAVES = ("SW_Engine_", "SW_Rotor_", "SW_Jet_", "SW_Drone_")
 
 
 def class_of(name):
@@ -167,7 +167,7 @@ def main():
     catalog.set_editor_property("ui_click", waves["SW_UI_Click"])
     # TO-M4: Motoren je EMilEngineKind (Wheeled, Tracked, Rotor, Jet) - Schleife und Staerke (PLATZHALTER)
     engines = []
-    for wave, strength in (("SW_Engine_Wheeled_Loop", 0.7), ("SW_Engine_Tracked_Loop", 1.0), ("SW_Rotor_Loop", 1.2), ("SW_Jet_Loop", 1.5)):
+    for wave, strength in (("SW_Engine_Wheeled_Loop", 0.7), ("SW_Engine_Tracked_Loop", 1.0), ("SW_Rotor_Loop", 1.2), ("SW_Jet_Loop", 1.5), ("SW_Drone_Loop", 0.5)):
         e = unreal.MilSoundEngine()
         e.set_editor_property("loop", waves[wave])
         e.set_editor_property("strength", strength)

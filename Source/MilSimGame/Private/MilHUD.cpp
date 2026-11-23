@@ -574,6 +574,25 @@ void AMilHUD::DrawSelectionMarkers()
 			const FVector2D TopLeft((Min.X + Max.X) * 0.5f - BarWidth * 0.5f, Min.Y - 14.f);
 			DrawBar(TopLeft, HullFraction, FLinearColor::LerpUsingHSV(FLinearColor::Red, FLinearColor::Green, HullFraction));
 			DrawBar(TopLeft + FVector2D(0.f, 6.f), VStore.GetStates()[Index].Fuel / FMath::Max(1.f, Def->Fuel.Capacity), FLinearColor(0.9f, 0.6f, 0.1f));
+			// Spieltest 2026-11-20: Der Rumpfbalken war gruen, obwohl Laufwerk und Waffen zerstoert waren - Ausfall
+			// der Bereiche Antrieb und Waffen ausdruecklich anzeigen
+			if (!VStore.GetStates()[Index].bDestroyed)
+			{
+				auto ZoneDown = [&](const FGameplayTag& Zone)
+				{
+					const int32 Z = Def->FindZone(Zone);
+					return Z != INDEX_NONE && VStore.GetRuntimes()[Index].ZoneHealth.IsValidIndex(Z) && VStore.GetRuntimes()[Index].ZoneHealth[Z] <= 0.f;
+				};
+				FString Down;
+				if (ZoneDown(MilSimTags::VehicleZone_Mobility)) { Down = TEXT("bewegungsunfaehig"); }
+				if (ZoneDown(MilSimTags::VehicleZone_Weapons)) { Down += Down.IsEmpty() ? TEXT("Waffen ausgefallen") : TEXT(", Waffen ausgefallen"); }
+				if (!Down.IsEmpty())
+				{
+					float TW = 0.f, TH = 0.f;
+					GetTextSize(Down, TW, TH);
+					DrawText(Down, FLinearColor(1.f, 0.4f, 0.35f), (Min.X + Max.X) * 0.5f - TW * 0.5f, TopLeft.Y - TH - 2.f);
+				}
+			}
 		}
 	}
 

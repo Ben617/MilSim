@@ -495,6 +495,16 @@ FText SMilOrgTreePanel::GetDetailsText() const
 			VehicleText += FString::Printf(TEXT("%s %s  (%s)  Besatzung %d/%d  Kraftstoff %.0f/%.0f l%s\n"), *Def->DisplayName.ToString(), *Vehicle.ToString(),
 				*Orgs->GetOrgPath(VStore.GetIdentities()[Index].Org), VStore.CountOccupants(Vehicle), Def->Seats.Num(), State.Fuel, Def->Fuel.Capacity,
 				State.bDestroyed ? TEXT("  ZERSTOERT") : TEXT(""));
+			// Spieltest 2026-11-20: Ausfall von Antrieb bzw. Waffen ausdruecklich nennen (Prozentzahlen allein uebersah man)
+			if (!State.bDestroyed)
+			{
+				for (int32 z = 0; z < Def->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
+				{
+					if (Runtime.ZoneHealth[z] > 0.f) { continue; }
+					if (Def->Zones[z].Zone == MilSimTags::VehicleZone_Mobility) { VehicleText += TEXT("   BEWEGUNGSUNFAEHIG (Antrieb zerstoert)\n"); }
+					if (Def->Zones[z].Zone == MilSimTags::VehicleZone_Weapons) { VehicleText += TEXT("   WAFFEN AUSGEFALLEN\n"); }
+				}
+			}
 			FString Zones;
 			for (int32 z = 0; z < Def->Zones.Num() && z < Runtime.ZoneHealth.Num(); ++z)
 			{

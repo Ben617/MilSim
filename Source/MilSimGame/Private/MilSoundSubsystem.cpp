@@ -472,7 +472,7 @@ void UMilSoundSubsystem::UpdateEngines(const FVector& Listener)
 		}
 		MilSim::Sound::FEngineSource Source;
 		Source.Id = Identities[i].Id.Value;
-		Source.Kind = bAir ? (Definition->Flight.bRotaryWing ? EMilEngineKind::Rotor : EMilEngineKind::Jet)
+		Source.Kind = bAir ? (Definition->Drone.bIsDrone ? EMilEngineKind::Drone : Definition->Flight.bRotaryWing ? EMilEngineKind::Rotor : EMilEngineKind::Jet)
 			: Definition->Movement.bTracked ? EMilEngineKind::Tracked : EMilEngineKind::Wheeled;
 		Source.Location = Transforms[i].Location;
 		const float Load = Speed / FMath::Max(Definition->Movement.MaxSpeed, 1.f);

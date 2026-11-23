@@ -104,6 +104,8 @@ public:
 	static constexpr float SpacingGapCm = 300.f;
 	static constexpr float SpacingMaxWaitSeconds = 10.f;
 	static constexpr float SpacingPassSeconds = 3.f;
+	static constexpr float SpacingOverlapFactor = 0.9f;	// so nah (Anteil der halben Laengen) gilt als Ueberdecken
+	static constexpr float SpacingMergeCm = 300.f;	// Einfaedeln: gleicher Wegpunkt (Abstand) und Naehe dazu
 	void AlignCrossings(const FVector& From, TArray<FVector>& InOutWaypoints) const;
 	// Flussquerung (H2-M1): Weg ueber die guenstigste tragfaehige Bruecke; false, wenn keine passt
 	bool PlanViaBridge(const FVector& From, const FVector& Goal, float WeightTons, TArray<FVector>& OutWaypoints) const;

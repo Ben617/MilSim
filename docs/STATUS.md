@@ -490,8 +490,17 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   - Abstand zu Landfahrzeugen dicht voraus: warten. Gegenseitig in der Spur fährt die kleinere Nummer zuerst.
     Hinter einem stehenden Fahrzeug längstens 10 s, dann vorbei.
 - Test `MilSim.Game.Integration.VehicleCrossing` (14 Leopard über die Talbrücke): vorher 0 von 14, jetzt 14 von 14.
-- **Offen:** Auf der Brücke kommen sich Fahrzeuge beim Einfädeln noch auf etwa 3 m nahe (kurzes Überlappen). Im
-  vollen Lauf kam einmal nur 13 von 14 an.
+- **Nachtrag 2026-11-23:** Einfädelregel (zwei Fahrzeuge nah am selben Wegpunkt: das weiter entfernte wartet) und
+  Vorrang bei Überdeckung. Test `VehicleCrossing` prüft jetzt den Abstand auf der Brücke: kleinster Abstand 5,1 m
+  (vorher 0,5–3 m), 14 von 14.
+
+**Kleine Reste (2026-11-23):**
+- Panzer- und Panzergrenadierbrigade (DEU) führen die Flugabwehrbatterie Skyranger 30 statt Gepard.
+- Ausfall von Antrieb bzw. Waffen sichtbar: Text „bewegungsunfähig“ bzw. „Waffen ausgefallen“ über dem ausgewählten
+  Fahrzeug, in der Detailanzeige „BEWEGUNGSUNFAEHIG (Antrieb zerstört)“ / „WAFFEN AUSGEFALLEN“. Die Fahrzeugliste
+  zeigte es schon.
+- Drohnenton: eigene Motorart `EMilEngineKind::Drone` mit `SW_Drone_Loop`. Das ist hohes, leicht verstimmtes Summen
+  (PLATZHALTER). Hubschrauber behalten das Blattschlagen.
 
 **Kapitel ND (2026-11-19, ND-M1):** Kräfteauswahl zeigt die Gattungen unter ihrer Rolle (Kampftruppen,
 Kampfunterstützer, Führungsunterstützer, Basis, Spezialkräfte, sonstige; Marine und Luftwaffe eigene Rollen).
