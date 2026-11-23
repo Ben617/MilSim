@@ -1,0 +1,89 @@
+# Kapitel NU – Nationale Daten USA und Russland (Entwurf 2026-11-24, zur Freigabe)
+
+Wunsch des Benutzers (2026-11-24): nach dem Tarnkonzept „USA + RU“, also dasselbe wie Kapitel ND (Deutschland)
+und Kapitel AU (Aufklärer) für die USA und Russland.
+
+## 1. Bestand (Bericht `Saved/Reports/ForceCatalog.md`)
+
+| | USA | Russland |
+|---|---|---|
+| Kampftruppen | Armor bis Bataillon, Mechanized Infantry (M2A3) bis Brigade, Infantry (HMMWV, Stryker, UH-60) bis Bataillon | Panzer (T-72B3M, T-90M) bis Bataillon, Mot-Schützen (BMP-3, BTR-82A, Tigr) bis Brigade, Luftsturmgruppe (Mi-8) |
+| Kampfunterstützer | Field Artillery (M109A7, HIMARS) bis Bataillon, Engineers bis Bataillon, AH-64E (Trupp) | Artillerie (2S19M2, BM-21) bis Bataillon, Pioniere bis Bataillon, Tunguska (Trupp), Ka-52 (Trupp) |
+| Aufklärung, Führung, Basis, Spezialkräfte, sonstige | **fehlen** | **fehlen** |
+| Marine, Luftwaffe | **fehlen** | **fehlen** |
+| Soldaten | Leader, Rifleman, MG, Panzerabwehr | ebenso |
+| Ersetzung über alle Ebenen | **nein** (Stab und Versorgung allgemein) | **nein** |
+
+Die Gattungstabelle `branches.csv` hat für beide schon Rollen. Ihre Größen sind aber noch die alten, nicht nach einer
+Vorgabe wie bei Deutschland.
+
+## 2. Vorschlag: Rollentabelle je Staat
+
+Gleiche Rollen wie bei Deutschland. Die Gattungen und Größen folgen der jeweiligen Gliederung; **ungeprüft, bitte
+bestätigen oder ändern**.
+
+### USA
+
+| TSK | Rolle | Gattung | Größen |
+|---|---|---|---|
+| Heer (Army) | Kampftruppen | Armor; Mechanized Infantry (Bradley); Infantry (leicht, Stryker); Airborne | jeweils bis Brigade (BCT) |
+| | Kampfunterstützer | Field Artillery bis Bataillon; Cavalry (Aufklärung) bis Squadron; Engineers bis Bataillon; Air Defense (M-SHORAD, Patriot) bis Batterie; Aviation (AH-64, UH-60) bis Kompanie | |
+| | Führungsunterstützer | Signal; HQ | Zug, Kompanie |
+| | Basis | Logistik (Brigade Support Battalion) bis Bataillon; Maintenance, Medical bis Kompanie | |
+| | Spezialkräfte | Special Forces (ODA) und Ranger | bis Kompanie |
+| | sonstige | CBRN bis Kompanie; PSYOP und EW als PLATZHALTER bis Zug | |
+| Marine (Navy/Marine Corps) | Infanterie | Marine Rifle Squad bis Bataillon | |
+| | Schiffe | Zerstörer Arleigh Burke, Fregatte Constellation | Einzelschiff |
+| | Strukturen | Zerstörergeschwader | |
+| Luftwaffe (Air Force) | Infanterie | Security Forces bis Kompanie | |
+| | Kampfflugzeuge / Bomber / Erdkampf | F-35A bzw. F-16; B-1B; A-10 | Rotte, Schwarm, Staffel (Vorräte wie ND-M7) |
+
+### Russland
+
+| TSK | Rolle | Gattung | Größen |
+|---|---|---|---|
+| Heer (Landstreitkräfte) | Kampftruppen | Panzertruppen bis Regiment; Mot-Schützen bis Brigade; Luftlandetruppen (VDV, BMD-4M) bis Regiment | |
+| | Kampfunterstützer | Artillerie bis Bataillon; Aufklärung (BRM-3K bzw. Tigr) bis Bataillon; Pioniere bis Bataillon; Truppenluftabwehr (Tunguska, Tor-M2) bis Batterie | |
+| | Führungsunterstützer, Basis | wie USA | |
+| | Spezialkräfte | Speznas bis Kompanie | |
+| | sonstige | ABC-Abwehr (RChBZ) bis Kompanie; EloKa und PsyOps als PLATZHALTER bis Zug | |
+| Marine | Infanterie | Marineinfanterie bis Bataillon | |
+| | Schiffe | Fregatte Admiral Grigorowitsch, Korvette Steregushchiy | Einzelschiff |
+| | Strukturen | Flottille | |
+| Luft- und Weltraumkräfte | Flugabwehr | S-400 bis Bataillon | |
+| | Hubschrauber | Ka-52, Mi-8 bis Kompanie | |
+| | Kampfflugzeuge / Bomber / Erdkampf | Su-35S; Su-34; Su-25SM | Rotte, Schwarm, Staffel |
+
+## 3. Vorgehen
+
+Gleiche Wege wie Kapitel ND und AU:
+- Gattungstabelle;
+- Gliederungen durch Ersetzung;
+- Staatsersatz über alle Ebenen (`nation_replace.csv`) mit eigenen Soldatentypen;
+- Werte per Websuche mit Quelle;
+- Modelle per Blender-Skript aus dem Teilebaukasten.
+
+Fahrzeuge, für die es noch kein Modell gibt, sind eigene Schritte. Neu wären je Staat etwa 12 bis 15 Fahrzeuge,
+Schiffe und Flugzeuge.
+
+## 4. Meilensteine
+
+| Nr. | Inhalt |
+|---|---|
+| **NU-M1** | Gattungstabelle beider Staaten nach §2 (nach Freigabe); Staatsersatz über alle Ebenen mit eigenen Soldatentypen |
+| **NU-M2** | Aufklärung beider Staaten (Kapitel AU für USA/RUS): Spähtrupp bis Bataillon bzw. Squadron, Drohnentrupp, Spähfahrzeug mit Modell |
+| **NU-M3** | Heer USA: fehlende Gattungen und Größen, Fahrzeuge mit Werten und Modellen |
+| **NU-M4** | Heer Russland: ebenso |
+| **NU-M5** | Marine beider Staaten |
+| **NU-M6** | Luftwaffe beider Staaten (Vorräte der Luftunterstützung, Flugabwehr) |
+| **NU-M7** | Abschluss: Abgleich mit der Tabelle, Bericht, volle Testreihe, Lastfälle unverändert |
+
+## 5. Offene Fragen an den Benutzer
+
+1. **Rollentabellen (§2):** passen sie so, oder willst du sie wie bei Deutschland selbst vorgeben?
+2. **Spähfahrzeug je Staat:**
+   - USA: M3A3 Bradley (Kavallerie der Panzerbrigade) oder M1127 Stryker RV?
+   - Russland: BRM-3K oder BRDM-2? Der Tigr-M ist schon vorhanden.
+3. **US Marine Corps:** als Infanterie der Marine (wie das Seebataillon) oder als eigene Teilstreitkraft?
+4. **Umfang je Sitzung:** Vorschlag NU-M1 und NU-M2 zuerst, dann Heer, Marine, Luftwaffe; beide Staaten jeweils
+   zusammen.

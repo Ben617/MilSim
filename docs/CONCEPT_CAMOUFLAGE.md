@@ -1,0 +1,107 @@
+# Kapitel TA – Tarnung, Erkennen und Identifizieren (Entwurf 2026-11-24, zur Freigabe)
+
+Wunsch des Benutzers (2026-11-16: „Gibt es schon ein Tarnungskonzept?“, 2026-11-24: „mach das Tarnkonzept“).
+„Erkennen vs. Identifizieren“ wurde in AU-M3 hierher verschoben.
+
+## 1. Bestand
+
+| Baustein | Stand | Fundstelle |
+|---|---|---|
+| Sichtbarkeit Soldat | Haltung (`VisibilityFactor`), Signatur bei Bewegung ×1,2 und Feuer ×1,5 | `MilPerception.h`, `MilPosture` |
+| Stellung/Bauwerk | Tarnfaktor des besetzten Bauwerks (`ConcealmentFactor`), z. B. Beobachtungsposten | `UMilEngineeringSubsystem::ConcealmentFactor` |
+| Umwelt | Blickfeld, Tageszeit, Wetter, Wärmebild je Beobachter (AU-M3) | `MilSim::Perception::ConditionFactor` |
+| Sichtlinie | Gelände, Gebäude, Rauch | `UMilPerceptionSubsystem`, `UMilSmokeSubsystem::BlocksSight` |
+| Fahrzeug als Ziel | **immer Sichtbarkeit 1,0**, nur die Bewegung zählt; keine Tarnung | `UMilPerceptionSubsystem` (Fahrzeugschleife) |
+| Wald | Bäume sind reine Darstellung ohne Kollision; **Wald verdeckt nichts** | `UMilVegetationComponent` |
+| Kontakt | gesehen oder gehört (mit Unschärfe); **gesehen = sofort vollständig bekannt** (Typ, Seite) | `FMilContact` |
+
+**Lücken:**
+- Fahrzeuge lassen sich nicht tarnen.
+- Wald und Hecken verdecken nicht.
+- Es gibt keine Stufen zwischen „da ist etwas“ und „Kampfpanzer Leopard 2A7 des Gegners“.
+
+## 2. Grundsätze
+
+- **Daten statt Sonderwerte:** Größe, Tarnausstattung und Wärmesignatur stehen in den Definitionen (Fahrzeug, Soldat,
+  Bauwerk, Landnutzung). Kein Typ wird im Kerncode genannt.
+- **Billig für Tausende:** keine zusätzlichen Sichtlinien je Paar. Neues wirkt als Faktor auf die vorhandene
+  Erkennungsreichweite bzw. als Stufe am vorhandenen Kontakt.
+- **Spieler und KI sehen dasselbe:** Beide nutzen dieselbe Kontaktliste der Fraktion; die KI bekommt kein Allwissen.
+
+## 3. Sichtbarkeit (Signatur) eines Ziels
+
+Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Ziels**. Die Signatur setzt sich zusammen aus:
+
+| Faktor | Soldat | Fahrzeug |
+|---|---|---|
+| Grundgröße | Haltung (wie heute) | aus der Silhouette (Breite × Höhe, Ausgangswert 1,0 für einen Kampfpanzer) |
+| Tarnzustand | Tarnanzug, Stellung | ungetarnt / behelfsmäßig (Zweige) / Tarnnetz; nur im Stand |
+| Umgebung | Wald, Hecke, Ortschaft, Feld | ebenso |
+| Tätigkeit | Bewegung, Feuer (wie heute) | Fahrt, Feuer, **Staub** auf trockenem Boden, Motor an |
+| Wärme (nur gegen Beobachter mit Wärmebild) | gering | Motor/Abgas warm nach Fahrt, kühlt im Stand ab; Mehrspektral-Tarnnetz senkt |
+
+**Vorschlag für die Werte (PLATZHALTER):**
+- Behelfsmäßig ×0,6, Tarnnetz ×0,4.
+- Wald ×0,35, Hecke ×0,6, Ortschaft ×0,7.
+- Staub ×1,5.
+
+## 4. Tarnen als Tätigkeit
+
+- **Befehl „Tarnen“** für Fahrzeuge und Gruppen, mit Bauzeit wie bei den Pionieren:
+  - behelfsmäßig 2 min;
+  - Tarnnetz 5 min, wenn das Fahrzeug eines hat (Ausstattung in den Daten).
+- **Die Tarnung geht verloren:** Beim Losfahren fällt sie sofort weg (Netz) bzw. wird schwächer (Zweige ×0,8). Beim
+  Feuern gilt die Feuersignatur.
+- **Automatisch (Vorschlag):** Ein Verband im Auftrag Verteidigen oder Beobachten tarnt sich nach 2 min Halt selbst.
+- **Stellungen und Bauwerke:** Sie behalten ihren Tarnfaktor. Ein Tarnnetz kommt als Bauwerk hinzu, das ein Fahrzeug
+  überdeckt.
+
+## 5. Wald und Hecken verdecken
+
+- Die Landnutzung der Weltbeschreibung (Wald, Hecke, Ortschaft) wird zu einem groben **Dichteraster** (z. B. 10 m).
+- **Ziel im Wald:** Faktor nach §3.
+- **Sicht durch Wald:** Entlang der vorhandenen Sichtlinie werden die Waldzellen gezählt. Ab etwa 30–50 m Wald
+  dazwischen gilt die Sicht als verdeckt. Rasterabfragen kosten wenig und brauchen keine neuen Spuren durch
+  Baumkollisionen.
+- Hecken wie Wald, aber nur in Augenhöhe liegender oder sitzender Ziele.
+
+## 6. Erkennen und Identifizieren (Stufen am Kontakt)
+
+| Stufe | Was die Seite weiß | Ab Entfernung (Anteil der Erkennungsreichweite, PLATZHALTER) |
+|---|---|---|
+| **Entdeckt** | dass dort etwas ist: Ort, Soldat oder Fahrzeug | ≤ 1,0 |
+| **Erkannt** | Klasse: Infanterie, Rad- oder Kettenfahrzeug, Luftfahrzeug; ungefähre Größe | ≤ 0,5 |
+| **Identifiziert** | Typ (z. B. Kampfpanzer, Schützenpanzer), Seite, Stärke der Gruppe | ≤ 0,25 |
+
+- **Optik verlängert die Stufen:** Fahrzeugoptik, Wärmebild, Mast und Drohne (Faktoren in den Daten).
+- **Längeres Beobachten** hebt die Stufe: Nach 10–20 s gilt die nächste Stufe bis zur 1,5-fachen Entfernung.
+- **Meldungen nennen nur die bekannte Stufe:** „Fahrzeug, Kette“ statt „Leopard 2A7“. So arbeitet auch der
+  Aufklärer aus Kapitel AU.
+- **Karte und Lagekarte zeigen die Stufe:** unbekanntes Symbol, Klassensymbol, volles taktisches Zeichen.
+- **KI:**
+  - Sie wählt Waffen nach der bekannten Stufe, zum Beispiel keinen Panzerabwehrlenkflugkörper auf ein nur
+    entdecktes Ziel.
+  - Aufklärer bekommen den Auftrag, die Stufe zu heben.
+
+## 7. Meilensteine
+
+| Nr. | Inhalt | Prüfung |
+|---|---|---|
+| **TA-M1** Signatur | Silhouette der Fahrzeuge, Tätigkeit (Staub, Motor), Faktoren als Daten; Fahrzeuge nicht mehr fest 1,0 | Kerntests je Faktor; Lastfall Fight unverändert im Rahmen |
+| **TA-M2** Tarnen | Befehl Tarnen (behelfsmäßig/Netz), Bauzeit, Verlust beim Fahren, automatisch im Halt (§4), Tarnnetz-Bauwerk | Integrationstest: getarnter Panzer wird erst auf kürzere Entfernung entdeckt |
+| **TA-M3** Wald und Hecken | Dichteraster aus der Landnutzung, Ziel im Wald, Sicht durch Wald | Test: Gegner 80 m im Wald unsichtbar, am Waldrand sichtbar |
+| **TA-M4** Wärme | Wärmesignatur der Fahrzeuge (warm nach Fahrt), Mehrspektral-Tarnnetz | Test: nachts mit Wärmebild sieht man das warme Fahrzeug weiter |
+| **TA-M5** Stufen | Entdeckt/Erkannt/Identifiziert am Kontakt, Optikfaktoren, Beobachtungszeit, Meldungen | Kerntests der Stufen; Aufklärer meldet Klasse vor Typ |
+| **TA-M6** Anzeige und KI | Symbole je Stufe (Gelände, Minikarte, Lagekarte), Waffenwahl der KI nach Stufe | Integrationstest KI; Sichttest |
+| **TA-M7** Abschluss | Lastfall „Conceal“ (Wald, getarnte Verteidiger), Dokumente, volle Testreihe | Budget wie Fight |
+
+## 8. Offene Fragen an den Benutzer
+
+1. **Freund-Feind-Verwechslung:** Soll ein nur erkanntes Fahrzeug von eigenen Kräften beschossen werden können,
+   also Eigenbeschuss? Vorschlag: vorerst nein; nicht identifizierte Ziele bekämpft nur, wer Feuer frei hat.
+2. **Automatisch tarnen** im Halt (§4) oder nur auf Befehl?
+3. **Attrappen und Täuschung** (Scheinstellungen, Fahrzeugattrappen): jetzt mit dazu oder später?
+4. **Was sieht der Spieler** von gegnerischen Kräften? Nur, was seine Seite sieht (wie heute), mit Stufen. Oder für
+   Einsteiger eine Einstellung „alles zeigen“?
+5. **Reihenfolge:** Vorschlag TA-M1 bis TA-M3 zuerst (wirkt sofort im Gefecht), dann TA-M5/M6 (Stufen), TA-M4
+   (Wärme) zuletzt.
