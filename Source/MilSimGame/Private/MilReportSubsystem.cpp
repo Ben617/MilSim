@@ -258,7 +258,7 @@ void UMilReportSubsystem::CollectSymbols(const FGameplayTag& ViewerFaction, cons
 		Model.CollectUnitsRecursive(Org, Members);
 		const bool bOwn = Node->Faction == ViewerFaction;
 		FVector Sum = FVector::ZeroVector;
-		int32 Count = 0, Active = 0;
+		int32 Count = 0, Active = 0, Known = 0;
 		for (const FMilUnitId U : Members)
 		{
 			if (!Store.CanAct(U))
@@ -270,6 +270,7 @@ void UMilReportSubsystem::CollectSymbols(const FGameplayTag& ViewerFaction, cons
 			{
 				Sum += Store.FindTransform(U)->Location;
 				++Count;
+				Known = FMath::Max(Known, bOwn ? 2 : Perception->GetSeenLevel(ViewerFaction, U));
 			}
 		}
 		if (Count == 0)
@@ -284,6 +285,7 @@ void UMilReportSubsystem::CollectSymbols(const FGameplayTag& ViewerFaction, cons
 		Symbol.Faction = Node->Faction;
 		Symbol.Name = bOwn ? Node->Name : FString();
 		Symbol.Strength = Members.Num() > 0 ? static_cast<float>(Active) / Members.Num() : 0.f;
+		Symbol.KnownLevel = Known;
 	}
 }
 

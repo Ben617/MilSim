@@ -1945,7 +1945,7 @@ void UMilCommandSubsystem::UpdateRecon()
 		// 1) Melden: neu gesichtete Gegner im Umkreis des Trupps bzw. seiner Drohnen, zusammengefasst
 		if (const FMilContactList* Contacts = Perception ? Perception->FindContacts(Run.Faction) : nullptr)
 		{
-			int32 NewUnits = 0, NewVehicles = 0;
+			int32 NewUnits = 0, NewVehicles = 0, IdentifiedVehicles = 0;
 			FVector Sum = FVector::ZeroVector;
 			TArray<const FMilContact*> Sorted;
 			Contacts->GetSorted(Sorted);
@@ -1968,13 +1968,18 @@ void UMilCommandSubsystem::UpdateRecon()
 					Run.ReportedVehicles.Add(Contact->Vehicle);
 					Sum += Contact->Location;
 					++NewVehicles;
+					IdentifiedVehicles += Contact->Level >= 2 ? 1 : 0;	// TA-M6
 				}
 			}
 			if (NewUnits + NewVehicles > 0)
 			{
 				const FVector Where = Sum / static_cast<double>(NewUnits + NewVehicles);
-				const FString Text = FString::Printf(TEXT("%s meldet Feind: %d Soldaten, %d Fahrzeuge (%.0f m entfernt)"), *Name,
-					NewUnits, NewVehicles, FVector::Dist2D(Where, Centre) / 100.0);
+				// TA-M6: Fahrzeuge nur so genau, wie sie erkannt sind
+				const FString VehicleText = NewVehicles == 0 ? FString(TEXT("0 Fahrzeuge"))
+					: IdentifiedVehicles == NewVehicles ? FString::Printf(TEXT("%d Fahrzeuge"), NewVehicles)
+					: FString::Printf(TEXT("%d Fahrzeuge (%d identifiziert)"), NewVehicles, IdentifiedVehicles);
+				const FString Text = FString::Printf(TEXT("%s meldet Feind: %d Soldaten, %s (%.0f m entfernt)"), *Name,
+					NewUnits, *VehicleText, FVector::Dist2D(Where, Centre) / 100.0);
 				if (Reports)
 				{
 					Reports->AddReport(Run.Faction, Text, Where, EMilReportKind::Contact);

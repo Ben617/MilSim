@@ -483,7 +483,9 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - TA-M1: Fahrzeuge sind nach Silhouette und Staub sichtbar statt fest 1,0.
 - TA-M2: Befehl „Tarnen“ (Zweige nach 2 min, Tarnnetz nach 5 min, Netz fällt beim Fahren weg).
 - TA-M3: Wald verdeckt (Ziel im Wald ×0,35, mehr als 40 m Wald dazwischen verdeckt die Sicht).
-- Offen: TA-M5/M6 Stufen Entdeckt/Erkannt/Identifiziert, TA-M4 Wärme, TA-M7.
+- TA-M5/M6: Stufen Entdeckt/Erkannt/Identifiziert am Kontakt, Zeichen „?“ bzw. Gattung ohne Größe, Meldungen mit
+  Anzahl identifizierter Fahrzeuge, Zielwahl mit Tarnung und Wald, Lenkflugkörper nur auf erkannte Ziele.
+- Offen: TA-M4 Wärme, TA-M7 Abschluss.
 - Kapitel NU (USA/Russland) ist freigegeben (`docs/CONCEPT_NATIONAL_USA_RUS.md`), noch nicht begonnen.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**

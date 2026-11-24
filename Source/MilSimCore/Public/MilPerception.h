@@ -49,6 +49,10 @@ struct FMilContact
 	double LastSeenTime = -1.0;				// < 0: nie gesehen
 	double LastHeardTime = -1.0;
 	double LastUpdateTime = 0.0;
+	// Kapitel TA (TA-M5): Stufe des Wissens - 0 entdeckt, 1 erkannt (Klasse), 2 identifiziert (Typ, Seite). Bleibt bis
+	// zum Vergessen des Kontakts auf der hoechsten erreichten Stufe. WatchedSeconds: ununterbrochen beobachtet.
+	uint8 Level = 2;
+	float WatchedSeconds = 0.f;
 
 	bool IsSeen(double Now, double SeenMemorySeconds) const { return LastSeenTime >= 0.0 && Now - LastSeenTime <= SeenMemorySeconds; }
 };
@@ -58,7 +62,8 @@ class MILSIMCORE_API FMilContactList
 {
 public:
 	// Gesehen: genauer Ort
-	void ReportSeen(FMilUnitId Unit, const FVector& Location, double Now);
+	// RangeRatio (TA-M5): Entfernung / Erkennungsreichweite des Beobachters (mit Optik); 0 = aus naechster Naehe (identifiziert)
+	void ReportSeen(FMilUnitId Unit, const FVector& Location, double Now, float RangeRatio = 0.f);
 	// Gehoert: ungefaehrer Ort; ueberschreibt keinen frisch gesehenen Kontakt (SeenMemorySeconds)
 	void ReportHeard(FMilUnitId Unit, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds);
 	// Kontakte ohne Meldung seit ForgetSeconds entfernen; ausgefallene Einheiten ueber Remove
@@ -68,7 +73,7 @@ public:
 	const FMilContact* Find(FMilUnitId Unit) const { return Contacts.Find(Unit); }
 
 	// Fahrzeugkontakte (P5-M4): gleiche Regeln, eigene Liste
-	void ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now);
+	void ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now, float RangeRatio = 0.f);
 	void ReportVehicleHeard(FMilVehicleId Vehicle, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds);
 	void RemoveVehicle(FMilVehicleId Vehicle) { VehicleContacts.Remove(Vehicle); }
 	const FMilContact* FindVehicle(FMilVehicleId Vehicle) const { return VehicleContacts.Find(Vehicle); }
@@ -136,6 +141,17 @@ namespace MilSim::Perception
 	inline constexpr float NetCamoFactor = 0.4f;
 	MILSIMCORE_API EMilCamoLevel CamoLevel(float CamoSeconds);
 	MILSIMCORE_API float CamoFactor(EMilCamoLevel Level, bool bMoving);
+
+	// TA-M5: Entdeckt, erkannt, identifiziert. Massgeblich ist das Verhaeltnis Entfernung / Erkennungsreichweite (mit
+	// Optikfaktor des Beobachters); ununterbrochenes Beobachten ab WatchBonusSeconds verlaengert die Stufen. PLATZHALTER.
+	enum class EMilContactLevel : uint8 { Detected = 0, Recognized = 1, Identified = 2 };
+	inline constexpr float RecognizeShare = 0.5f;
+	inline constexpr float IdentifyShare = 0.25f;
+	inline constexpr float WatchBonusSeconds = 15.f;
+	inline constexpr float WatchBonusFactor = 1.5f;
+	inline constexpr float VehicleOpticsFactor = 1.5f;	// Beobachter mit Fahrzeugoptik, Waermebild bzw. Mast
+	inline constexpr float DroneOpticsFactor = 2.f;
+	MILSIMCORE_API EMilContactLevel ContactLevelFor(float RangeRatio, float WatchedSeconds);
 
 	// TA-M3: Wald verdeckt. Ein Ziel im Wald ist schlechter zu sehen; liegt zwischen Beobachter und Ziel mehr als
 	// ForestBlockCm Wald, ist die Sicht verdeckt. Abgetastet wird die Bodenkarte der Weltbeschreibung entlang der

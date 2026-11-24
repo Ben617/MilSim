@@ -43,6 +43,14 @@ void AMilHUD::DrawSymbol(const FVector2D& P, const FMilSymbol& Symbol, const FGa
 		DrawRect(Fill, P.X - R * 0.5f, P.Y - R * 0.5f, R, R);
 		L(0, -R, R, 0, 2.f); L(R, 0, 0, R, 2.f); L(0, R, -R, 0, 2.f); L(-R, 0, 0, -R, 2.f);
 	}
+	// TA-M6: nur entdeckt -> Fragezeichen, ohne Gattung und Groesse; erkannt -> Gattung ohne Groesse
+	if (!bOwn && Symbol.KnownLevel <= 0)
+	{
+		float QW = 0.f, QH = 0.f;
+		GetTextSize(TEXT("?"), QW, QH);
+		DrawText(TEXT("?"), Line, P.X - QW * 0.5f, P.Y - QH * 0.5f);
+		return;
+	}
 	// Gattung (angelehnt an NATO-Zeichen, Platzhalter): Kreuz Infanterie, Oval Panzer, beides mechanisiert,
 	// Punkt Artillerie, E-Balken Pioniere, Querbalken Logistik
 	const float W = bOwn ? HalfW : HalfW * 0.5f, H = bOwn ? HalfH : HalfW * 0.5f;
@@ -76,6 +84,10 @@ void AMilHUD::DrawSymbol(const FVector2D& P, const FMilSymbol& Symbol, const FGa
 	case EMilBranch::Medical: L(-W * 0.6, 0, W * 0.6, 0, 3.f); L(0, -H * 0.7, 0, H * 0.7, 3.f); break;
 	case EMilBranch::Signals: L(-W, -H, 0, H * 0.3); L(0, H * 0.3, 0, -H * 0.3); L(0, -H * 0.3, W, H); break;
 	case EMilBranch::Command: L(-W, -H * 0.3, W, -H * 0.3); L(-W, H * 0.3, W, H * 0.3); break;
+	}
+	if (!bOwn && Symbol.KnownLevel == 1)
+	{
+		return;	// TA-M6: erkannt - Groesse (Ebene) noch unbekannt
 	}
 	const FString Mark = UMilReportSubsystem::EchelonMark(Symbol.Echelon);
 	float TW = 0.f, TH = 0.f;

@@ -543,7 +543,15 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 				{
 					continue;
 				}
-				if (Distance <= Weapon.EffectiveRange && Distance <= MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VehicleDef->Perception))
+				// TA-M6: dieselbe Sichtbarkeit wie die Wahrnehmung (Silhouette, Staub, Wald, Tarnung) statt fest 1,0;
+				// gelenkte Waffen nur auf Ziele, die die eigene Seite mindestens erkannt hat
+				// (Luftziele ausgenommen: ein Luftfahrzeug am Himmel ist sofort als solches erkannt - Test AirTargetPriority)
+				if (Weapon.bGuided && !VStore.GetMotions()[v].bAirborne && PerceptionSubsystem->GetVehicleSeenLevel(OwnFaction, VStore.GetIdentities()[v].Id) < 1)
+				{
+					continue;
+				}
+				if (Distance <= Weapon.EffectiveRange
+					&& Distance <= MilSim::Perception::DetectionRange(SightRange, PerceptionSubsystem->GetVehicleVisibility(v), bMoving, false, VehicleDef->Perception))
 				{
 					VehicleCandidates.Add({ Distance, v });
 				}
@@ -553,7 +561,7 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			{
 				--LineOfSightBudget;
 				const FVector Aim = GetVehicleAimPoint(VehicleCandidates[k].Value);
-				if (EngineeringSubsystem->IsInFireArc(i, Eye, Aim) && HasLineOfSight(Eye, Aim))
+				if (EngineeringSubsystem->IsInFireArc(i, Eye, Aim) && HasLineOfSight(Eye, Aim) && !PerceptionSubsystem->IsBlockedByForest(Eye, Aim))
 				{
 					Best = VStore.GetIdentities()[VehicleCandidates[k].Value].Id;
 				}

@@ -588,7 +588,7 @@ void UMilVehicleSystemsSubsystem::UpdateSensors()
 			const float Range = Radar.Range > 0.f ? Radar.Range : DefaultRange; // Radarflugzeug sieht weiter (C-M8)
 			if (Radar.bAir && Radar.Faction != VStore.GetIdentities()[v].Faction && FVector::DistSquared2D(Radar.Location, Location) <= FMath::Square(Range))
 			{
-				Perception->ReportVehicleSeen(Radar.Faction, VStore.GetIdentities()[v].Id, Location);
+				Perception->ReportVehicleSeen(Radar.Faction, VStore.GetIdentities()[v].Id, Location, MilSim::Perception::RecognizeShare);	// TA-M5: Radar erkennt die Klasse
 			}
 		}
 	}

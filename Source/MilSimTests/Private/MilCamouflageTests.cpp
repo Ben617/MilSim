@@ -68,4 +68,34 @@ bool FMilCamouflageForestTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// TA-M5: Entdeckt, erkannt, identifiziert - nach Entfernung, Beobachtungsdauer; die Stufe faellt nicht zurueck
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageContactLevelTest, "MilSim.Core.Camouflage.ContactLevels",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageContactLevelTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	TestTrue(TEXT("am Rand der Reichweite nur entdeckt"), ContactLevelFor(0.9f, 0.f) == EMilContactLevel::Detected);
+	TestTrue(TEXT("halbe Reichweite: erkannt"), ContactLevelFor(0.45f, 0.f) == EMilContactLevel::Recognized);
+	TestTrue(TEXT("Viertel: identifiziert"), ContactLevelFor(0.2f, 0.f) == EMilContactLevel::Identified);
+	TestTrue(TEXT("laenger beobachtet: weiter identifiziert"), ContactLevelFor(0.35f, 20.f) == EMilContactLevel::Identified);
+
+	FMilContactList List;
+	const FMilVehicleId V(7);
+	List.ReportVehicleSeen(V, FVector::ZeroVector, 1.0, 0.9f);
+	TestEqual(TEXT("erste Sichtung weit weg: entdeckt"), static_cast<int32>(List.FindVehicle(V)->Level), 0);
+	List.ReportVehicleSeen(V, FVector::ZeroVector, 4.0, 0.45f);
+	TestEqual(TEXT("naeher: erkannt"), static_cast<int32>(List.FindVehicle(V)->Level), 1);
+	List.ReportVehicleSeen(V, FVector::ZeroVector, 7.0, 0.9f);
+	TestEqual(TEXT("wieder weiter weg: bleibt erkannt"), static_cast<int32>(List.FindVehicle(V)->Level), 1);
+	for (double T = 10.0; T <= 25.0; T += 3.0)
+	{
+		List.ReportVehicleSeen(V, FVector::ZeroVector, T, 0.35f);
+	}
+	TestEqual(TEXT("laenger beobachtet: identifiziert"), static_cast<int32>(List.FindVehicle(V)->Level), 2);
+	List.ReportSeen(FMilUnitId(3), FVector::ZeroVector, 1.0);
+	TestEqual(TEXT("Meldung ohne Verhaeltnis (Beschuss, Leuchtpatrone): identifiziert"), static_cast<int32>(List.Find(FMilUnitId(3))->Level), 2);
+	return true;
+}
+
 #endif

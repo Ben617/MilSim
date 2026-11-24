@@ -67,9 +67,32 @@ void UMilPerceptionSubsystem::HandleUnitConditionChanged(FMilUnitId Unit, const 
 	}
 }
 
-void UMilPerceptionSubsystem::ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location)
+void UMilPerceptionSubsystem::ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location, float RangeRatio)
 {
-	Contacts.FindOrAdd(ObserverFaction).ReportSeen(Target, Location, Now);
+	Contacts.FindOrAdd(ObserverFaction).ReportSeen(Target, Location, Now, RangeRatio);
+}
+
+int32 UMilPerceptionSubsystem::GetSeenLevel(const FGameplayTag& Faction, FMilUnitId Unit) const
+{
+	const FMilContactList* List = Contacts.Find(Faction);
+	const FMilContact* Contact = List ? List->Find(Unit) : nullptr;
+	return Contact && Contact->IsSeen(Now, SeenMemorySeconds) ? Contact->Level : -1;
+}
+
+int32 UMilPerceptionSubsystem::GetVehicleSeenLevel(const FGameplayTag& Faction, FMilVehicleId Vehicle) const
+{
+	const FMilContactList* List = Contacts.Find(Faction);
+	const FMilContact* Contact = List ? List->FindVehicle(Vehicle) : nullptr;
+	return Contact && Contact->IsSeen(Now, SeenMemorySeconds) ? Contact->Level : -1;
+}
+
+bool UMilPerceptionSubsystem::IsBlockedByForest(const FVector& From, const FVector& To) const
+{
+	const UMilWorldSubsystem* WorldSub = GetWorld() ? GetWorld()->GetSubsystem<UMilWorldSubsystem>() : nullptr;
+	const UMilWorldDescription* WorldDesc = WorldSub ? WorldSub->GetDescription() : nullptr;
+	static const FGameplayTag ForestTag = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Forest"), false);
+	return WorldDesc && ForestTag.IsValid() && MilSim::Perception::ForestBetweenCm(
+		[WorldDesc](const FVector& P) { return WorldDesc->SurfaceAt(P) == ForestTag; }, From, To) > MilSim::Perception::ForestBlockCm;
 }
 
 void UMilPerceptionSubsystem::NotifyShot(int32 ShooterIndex)
@@ -198,6 +221,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
 	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
 	TArray<TPair<float, int32>> Candidates;
+	TMap<int32, float> CandidateRatio;	// TA-M5: Entfernung / Erkennungsreichweite je Kandidat
 	for (int32 r = 0; r < Roots.Num() && r < Inputs.Num(); ++r)
 	{
 		// Gestaffelt: jeder Verband einmal je SpotInterval Schritte
@@ -226,6 +250,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		// Aufgesessen (A-M5): Optik des Fahrzeugs (Sichtweite der Definition) und Augenhoehe ueber dem Dach bzw. Mast
 		float EyeHeight = 150.f;
 		float ObserverCondition = SightConditionFactor;
+		float Optics = 1.f;	// TA-M5: Fahrzeugoptik, Waermebild bzw. Mast lassen weiter erkennen und identifizieren
 		{
 			const FMilVehicleId ObserverVehicle = CrewSubsystem->GetVehicleOf(Store.GetIdentities()[Observer].Id);
 			if (const UMilVehicleDefinition* VehicleDef = ObserverVehicle.IsValid() ? VehicleSubsystem->GetStore().FindDefinition(ObserverVehicle) : nullptr)
@@ -236,6 +261,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const bool bVehicleMoving = VehicleIndex != INDEX_NONE && FMath::Abs(VehicleSubsystem->GetStore().GetMotions()[VehicleIndex].Speed) > 50.f;
 				EyeHeight = VehicleDef->Dimensions.Z + (bVehicleMoving ? 0.f : VehicleDef->MastHeight);
 				ObserverCondition = VehicleDef->bThermalSight ? ThermalConditionFactor : SightConditionFactor;
+				Optics = MilSim::Perception::VehicleOpticsFactor;
 			}
 		}
 		const float SearchRadius = SightRange * MaxSignatureFactor;
@@ -253,6 +279,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 		const FMilContactList* Known = Contacts.Find(Faction);
 		// Gegnerische Verbaende in Reichweite (Schwerpunkt/Radius), je Verband reihum drei noch nicht frisch gesehene Soldaten
 		Candidates.Reset();
+		CandidateRatio.Reset();
 		for (int32 e = 0; e < Roots.Num() && e < Inputs.Num(); ++e)
 		{
 			const FMilOrgRelevanceInput& Enemy = Inputs[e];
@@ -292,6 +319,7 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				if (Distance <= Detection)
 				{
 					Candidates.Add({ Distance, j });
+					CandidateRatio.Add(j, Distance / FMath::Max(1.f, Detection * Optics));
 				}
 			}
 		}
@@ -330,7 +358,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			if (!SmokeSubsystem->BlocksSight(Eye, VehicleCenter) && !ForestBlocks(Eye, VehicleCenter)
 				&& !GetWorld()->LineTraceSingleByChannel(VehicleHit, Eye, VehicleCenter, ECC_WorldStatic, Params))
 			{
-				Contacts.FindOrAdd(Faction).ReportVehicleSeen(VehicleIdentity.Id, VehicleLocation, Now);
+				Contacts.FindOrAdd(Faction).ReportVehicleSeen(VehicleIdentity.Id, VehicleLocation, Now,
+					static_cast<float>(FVector::Dist(ObserverLocation, VehicleLocation)) / FMath::Max(1.f, Detection * Optics));	// TA-M5
 			}
 		}
 		for (int32 k = 0; k < Candidates.Num() && k < MaxSpotTraces; ++k)
@@ -342,7 +371,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			if (!SmokeSubsystem->BlocksSight(Eye, Target) && !ForestBlocks(Eye, Target)
 				&& !GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 			{
-				ReportSeen(Faction, Store.GetIdentities()[j].Id, Store.GetTransforms()[j].Location);
+				const float* Ratio = CandidateRatio.Find(j);
+				ReportSeen(Faction, Store.GetIdentities()[j].Id, Store.GetTransforms()[j].Location, Ratio ? *Ratio : 0.f);
 			}
 		}
 	}

@@ -58,6 +58,8 @@ struct FMilSymbol
 	FGameplayTag Faction;
 	FString Name;
 	float Strength = 1.f;
+	// TA-M6: was die betrachtende Seite ueber einen gegnerischen Verband weiss (hoechste Stufe der gesehenen Soldaten)
+	int32 KnownLevel = 2;
 };
 
 // Meldungen und Lagebild (Kapitel D, D-M6): Ereignismeldungen der eigenen Fraktion (Phasenlinie, Verluste, Feuer, Kontakt, Auftraege,

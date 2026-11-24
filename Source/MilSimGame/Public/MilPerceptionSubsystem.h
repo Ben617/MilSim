@@ -35,9 +35,16 @@ public:
 	void DrawDebug() const;
 
 	// Meldungen des Kampfsystems
-	void ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location);
+	void ReportSeen(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& Location, float RangeRatio = 0.f);
+	// TA-M5/M6: Stufe eines gesehenen Ziels fuer eine Fraktion (-1 = nicht gesehen)
+	int32 GetSeenLevel(const FGameplayTag& Faction, FMilUnitId Unit) const;
+	int32 GetVehicleSeenLevel(const FGameplayTag& Faction, FMilVehicleId Vehicle) const;
+	// TA-M6: Sichtbarkeit eines Fahrzeugs als Ziel (Silhouette, Staub, Wald, Tarnung) - auch fuer die Zielwahl im Kampf
+	float GetVehicleVisibility(int32 VehicleIndex) const { return VehicleVisibility.IsValidIndex(VehicleIndex) ? VehicleVisibility[VehicleIndex] : 1.f; }
+	// TA-M6: Wald verdeckt die Sicht zwischen zwei Punkten (Bodenkarte der Weltbeschreibung)
+	bool IsBlockedByForest(const FVector& From, const FVector& To) const;
 	// Sensoren (A-M7): Fahrzeug als gesehen melden (Radar, Artillerieortung)
-	void ReportVehicleSeen(const FGameplayTag& ObserverFaction, FMilVehicleId Target, const FVector& Location) { Contacts.FindOrAdd(ObserverFaction).ReportVehicleSeen(Target, Location, Now); }
+	void ReportVehicleSeen(const FGameplayTag& ObserverFaction, FMilVehicleId Target, const FVector& Location, float RangeRatio = 0.f) { Contacts.FindOrAdd(ObserverFaction).ReportVehicleSeen(Target, Location, Now, RangeRatio); }
 	// Peilung (A-M8): ungefaehrer Ort mit Unschaerfe
 	void ReportUnitHeard(const FGameplayTag& ObserverFaction, FMilUnitId Target, const FVector& ApproxLocation, float Accuracy)
 	{

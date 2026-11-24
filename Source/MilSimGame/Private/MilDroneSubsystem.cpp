@@ -354,7 +354,8 @@ void UMilDroneSubsystem::Scan(FMilDroneState& State)
 		--Traces;
 		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 		{
-			Perception->ReportSeen(State.Faction, Store.GetIdentities()[i].Id, Store.GetTransforms()[i].Location);
+			Perception->ReportSeen(State.Faction, Store.GetIdentities()[i].Id, Store.GetTransforms()[i].Location,
+				static_cast<float>(FVector::Dist(Eye, Target)) / FMath::Max(1.f, Range * MilSim::Perception::DroneOpticsFactor));	// TA-M5
 			++ContactsReported;
 		}
 	}
@@ -373,7 +374,8 @@ void UMilDroneSubsystem::Scan(FMilDroneState& State)
 		FHitResult Hit;
 		if (!GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target, ECC_WorldStatic, Params))
 		{
-			Perception->ReportVehicleSeen(State.Faction, VStore.GetIdentities()[v].Id, VStore.GetTransforms()[v].Location);
+			Perception->ReportVehicleSeen(State.Faction, VStore.GetIdentities()[v].Id, VStore.GetTransforms()[v].Location,
+				static_cast<float>(FVector::Dist(Eye, Target)) / FMath::Max(1.f, Range * MilSim::Perception::DroneOpticsFactor));	// TA-M5
 			++ContactsReported;
 		}
 	}

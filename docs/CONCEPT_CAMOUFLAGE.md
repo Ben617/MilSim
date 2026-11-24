@@ -165,3 +165,35 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
 - **Messung `MilSimPerf.World.Mech_5000`** (große Karte mit Wald): Wahrnehmung 0,77 ms je Schritt, gegenüber
   0,83–0,86 ms auf der Lastkarte ohne Wald, also ohne Mehrkosten. Der ganze Schritt liegt bei 11,2 ms; das ist die
   bekannte Grundlast wie bei Mech.
+
+### TA-M5 Stufen am Kontakt (2026-11-24)
+- **`FMilContact::Level`:** 0 entdeckt, 1 erkannt, 2 identifiziert; dazu `WatchedSeconds`.
+  - Die Wahrnehmung meldet das Verhältnis Entfernung / Erkennungsreichweite mit.
+  - Bis zur halben Reichweite gilt „erkannt“, bis zu einem Viertel „identifiziert“.
+  - Nach 15 s Beobachtung reichen die Stufen um das 1,5-Fache weiter.
+  - Die Stufe steigt nur und bleibt, bis der Kontakt vergessen ist.
+- **Optik:**
+  - aufgesessene Beobachter mit Fahrzeugoptik ×1,5;
+  - Drohnen ×2;
+  - Radar meldet Luftziele nur als „erkannt“.
+- **Andere Quellen** bleiben bei „identifiziert“: Beschuss, Leuchtpatrone, Feuer der eigenen Waffe.
+  Gehörte Kontakte sind neu nur „entdeckt“.
+- **Test:** `MilSim.Core.Camouflage.ContactLevels`.
+
+### TA-M6 Anzeige und KI (2026-11-24)
+- **Taktische Zeichen** (Gelände und Lagekarte):
+  - Ein nur entdeckter Gegner erscheint als „?“.
+  - Ein erkannter Gegner zeigt die Gattung ohne Größe (Ebene).
+  - Erst ein identifizierter Gegner zeigt das volle Zeichen.
+- **Meldungen der Aufklärung** nennen bei Fahrzeugen, wie viele identifiziert sind: „3 Fahrzeuge (1 identifiziert)“.
+- **Zielwahl im Kampf:**
+  - Soldaten wählen Fahrzeugziele jetzt mit derselben Sichtbarkeit wie die Wahrnehmung (Silhouette, Staub, Wald,
+    Tarnung). Vorher rechneten sie mit fest 1,0, sodass ein getarnter Panzer zwar nicht gemeldet, aber beschossen
+    wurde.
+  - Wald verdeckt auch die Schussbahn.
+- **Gelenkte Waffen** (Panzerabwehrlenkflugkörper) wählen nur Bodenfahrzeuge, die die eigene Seite mindestens
+  erkannt hat. Luftziele sind ausgenommen, weil ein Luftfahrzeug am Himmel sofort als solches erkannt ist.
+- **Eigenbeschuss** gibt es nicht (Entscheidung 2026-11-24).
+- **Tests und Messung:** volle Reihe 522 von 522 grün. Fight 6,4–6,9 ms bei gleichen Schüssen und Treffern, also
+  ohne Mehrkosten.
+- **Offen:** Das 3D-Modell eines nur entdeckten Gegners ist weiterhin zu sehen; verborgen wird bisher nur das Zeichen.

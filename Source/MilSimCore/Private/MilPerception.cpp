@@ -1,8 +1,22 @@
 #include "MilPerception.h"
 
-void FMilContactList::ReportSeen(FMilUnitId Unit, const FVector& Location, double Now)
+namespace
+{
+	// TA-M5: Stufe nachfuehren - ununterbrochen beobachtet (Luecke hoechstens 12 s) zaehlt, die Stufe steigt nur
+	void UpdateLevel(FMilContact& Contact, double Now, float RangeRatio)
+	{
+		const bool bNew = Contact.LastSeenTime < 0.0 && Contact.LastHeardTime < 0.0;
+		const bool bWatching = Contact.LastSeenTime >= 0.0 && Now - Contact.LastSeenTime <= 12.0;	// Wahrnehmung meldet gesehene Ziele erst nach halber Erinnerungszeit neu
+		Contact.WatchedSeconds = bWatching ? Contact.WatchedSeconds + static_cast<float>(Now - Contact.LastSeenTime) : 0.f;
+		const uint8 Level = static_cast<uint8>(MilSim::Perception::ContactLevelFor(RangeRatio, Contact.WatchedSeconds));
+		Contact.Level = bNew || Contact.LastSeenTime < 0.0 ? Level : FMath::Max(Contact.Level, Level);
+	}
+}
+
+void FMilContactList::ReportSeen(FMilUnitId Unit, const FVector& Location, double Now, float RangeRatio)
 {
 	FMilContact& Contact = Contacts.FindOrAdd(Unit);
+	UpdateLevel(Contact, Now, RangeRatio);
 	Contact.Unit = Unit;
 	Contact.Location = Location;
 	Contact.Accuracy = 0.f;
@@ -13,6 +27,7 @@ void FMilContactList::ReportSeen(FMilUnitId Unit, const FVector& Location, doubl
 void FMilContactList::ReportHeard(FMilUnitId Unit, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds)
 {
 	FMilContact& Contact = Contacts.FindOrAdd(Unit);
+	if (Contact.LastSeenTime < 0.0 && Contact.LastHeardTime < 0.0) { Contact.Level = 0; }	// TA-M5: neu gehoert = nur entdeckt
 	Contact.Unit = Unit;
 	Contact.LastHeardTime = Now;
 	Contact.LastUpdateTime = Now;
@@ -41,9 +56,10 @@ void FMilContactList::Prune(double Now, double ForgetSeconds)
 	}
 }
 
-void FMilContactList::ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now)
+void FMilContactList::ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Location, double Now, float RangeRatio)
 {
 	FMilContact& Contact = VehicleContacts.FindOrAdd(Vehicle);
+	UpdateLevel(Contact, Now, RangeRatio);
 	Contact.Vehicle = Vehicle;
 	Contact.Location = Location;
 	Contact.Accuracy = 0.f;
@@ -54,6 +70,7 @@ void FMilContactList::ReportVehicleSeen(FMilVehicleId Vehicle, const FVector& Lo
 void FMilContactList::ReportVehicleHeard(FMilVehicleId Vehicle, const FVector& ApproxLocation, float Accuracy, double Now, double SeenMemorySeconds)
 {
 	FMilContact& Contact = VehicleContacts.FindOrAdd(Vehicle);
+	if (Contact.LastSeenTime < 0.0 && Contact.LastHeardTime < 0.0) { Contact.Level = 0; }	// TA-M5: neu gehoert = nur entdeckt
 	Contact.Vehicle = Vehicle;
 	Contact.LastHeardTime = Now;
 	Contact.LastUpdateTime = Now;
@@ -154,6 +171,12 @@ namespace MilSim::Perception
 			}
 		}
 		return Forest;
+	}
+
+	EMilContactLevel ContactLevelFor(float RangeRatio, float WatchedSeconds)
+	{
+		const float Ratio = WatchedSeconds >= WatchBonusSeconds ? RangeRatio / WatchBonusFactor : RangeRatio;
+		return Ratio <= IdentifyShare ? EMilContactLevel::Identified : Ratio <= RecognizeShare ? EMilContactLevel::Recognized : EMilContactLevel::Detected;
 	}
 
 	EMilCamoLevel CamoLevel(float CamoSeconds)
