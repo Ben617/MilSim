@@ -19,6 +19,7 @@
 #include "MilSpatialGrid.h"
 #include "MilUnitSubsystem.h"
 #include "MilWeaponCycle.h"
+#include "MilVehicleMovementSubsystem.h"
 
 static TAutoConsoleVariable<int32> CVarMilShowPerception(
 	TEXT("MilSim.Debug.ShowPerception"), 0,
@@ -145,11 +146,36 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 	// Tageszeit und Wetter (UT-M5): gelten fuer alle Beobachter gleich, deshalb einmal je Durchlauf bestimmt
 	float SightConditionFactor = 1.f;
 	float ThermalConditionFactor = 1.f;	// AU-M3: Beobachter mit Waermebild (im Fahrzeug)
+	float Precipitation = 0.f;
 	if (const UMilScenarioSubsystem* Scenario = GetWorld() ? GetWorld()->GetSubsystem<UMilScenarioSubsystem>() : nullptr)
 	{
 		const FMilScenarioOptions& Options = Scenario->GetSetup().Options;
+		Precipitation = Options.Precipitation;
 		SightConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, false);
 		ThermalConditionFactor = MilSim::Perception::ConditionFactor(Options.HourOfDay, Options.Precipitation, Options.Fog, true);
+	}
+	// TA-M1: Sichtbarkeit der Fahrzeuge als Ziel (Silhouette x Staub), einmal je Durchlauf fuer alle
+	{
+		const FMilVehicleStore& VS = VehicleSubsystem->GetStore();
+		static const FGameplayTag Road = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Road"), false);
+		static const FGameplayTag Water = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Water"), false);
+		static const FGameplayTag Snow = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Snow"), false);
+		static const FGameplayTag Mud = FGameplayTag::RequestGameplayTag(TEXT("MilSim.Surface.Mud"), false);
+		const UMilVehicleMovementSubsystem* Movement = GetWorld()->GetSubsystem<UMilVehicleMovementSubsystem>();
+		VehicleVisibility.SetNumUninitialized(VS.Num());
+		for (int32 v = 0; v < VS.Num(); ++v)
+		{
+			const UMilVehicleDefinition* Definition = VS.GetDefinitions()[v];
+			float Visibility = Definition ? MilSim::Perception::VehicleSilhouetteFactor(Definition->Dimensions) : 1.f;
+			const float Speed = VS.GetMotions()[v].Speed;
+			if (Definition && Definition->Category == EMilVehicleCategory::Land && FMath::Abs(Speed) >= MilSim::Perception::DustMinSpeedCm && Movement)
+			{
+				const FGameplayTag Surface = Movement->GetSurface(v);	// die Bewegung kennt den Boden schon (keine neue Abfrage)
+				const bool bNoDust = Surface == Road || Surface == Water || Surface == Snow || Surface == Mud;
+				Visibility *= MilSim::Perception::DustFactor(Speed, bNoDust, Precipitation);
+			}
+			VehicleVisibility[v] = Visibility;
+		}
 	}
 	const TConstArrayView<FMilOrgId> Roots = SimLODSubsystem->GetRoots();
 	const TConstArrayView<FMilOrgRelevanceInput> Inputs = SimLODSubsystem->GetRootInputs();
@@ -266,7 +292,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 			}
 			const FVector VehicleLocation = VStore.GetTransforms()[v].Location;
 			const bool bMoving = FMath::Abs(VStore.GetMotions()[v].Speed) > 50.f;
-			float Detection = MilSim::Perception::DetectionRange(SightRange, 1.f, bMoving, false, VStore.GetDefinitions()[v]->Perception);
+			float Detection = MilSim::Perception::DetectionRange(SightRange, VehicleVisibility.IsValidIndex(v) ? VehicleVisibility[v] : 1.f,
+				bMoving, false, VStore.GetDefinitions()[v]->Perception);	// TA-M1: Silhouette und Staub statt fest 1,0
 			if (bObserverMoving)
 			{
 				Detection *= MilSim::Perception::ViewConeFactor(Store.GetTransforms()[Observer].Yaw,

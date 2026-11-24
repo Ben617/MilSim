@@ -61,6 +61,8 @@ public:
 	static constexpr float FiringSignatureSeconds = 2.f;
 
 private:
+	// TA-M1: Sichtbarkeit je Fahrzeug als Ziel (Silhouette x Staub), je Durchlauf von UpdateSpotting gefuellt
+	TArray<float> VehicleVisibility;
 	void UpdateHearing();
 	void UpdateVehicleHearing();
 	void UpdateSpotting(const FMilSpatialGrid& Grid, TConstArrayView<uint8> GridGroups);

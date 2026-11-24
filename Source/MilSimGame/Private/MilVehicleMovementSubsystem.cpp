@@ -22,6 +22,10 @@
 #include "MilWorldSubsystem.h"
 #include "MilScenarioSubsystem.h"
 
+// Abstand zwischen Landfahrzeugen (Spieltest 2026-11-20) abschaltbar - fuer Messungen der Kosten
+static TAutoConsoleVariable<int32> CVarMilVehicleSpacing(TEXT("MilSim.Vehicle.Spacing"), 1,
+	TEXT("1 = Landfahrzeuge halten Abstand (Spur voraus, Einfaedeln, Ueberdeckung), 0 = aus (Messung)."));
+
 bool UMilVehicleMovementSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
@@ -1217,7 +1221,7 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 	// Abstand zwischen Landfahrzeugen (Spieltest 2026-11-20): Raster der Standorte fuer die Suche nach einem Fahrzeug
 	// dicht voraus - ohne das fuhren Fahrzeuge ineinander, besonders auf Bruecken
 	TMap<FIntPoint, TArray<int32, TInlineAllocator<4>>> LandGrid;
-	for (int32 v = 0; v < Store.Num(); ++v)
+	for (int32 v = 0; v < Store.Num() && CVarMilVehicleSpacing.GetValueOnGameThread() != 0; ++v)
 	{
 		const UMilVehicleDefinition* D = Store.GetDefinitions()[v];
 		if (D && D->Category == EMilVehicleCategory::Land && !Store.GetStates()[v].Carrier.IsValid())
@@ -1354,7 +1358,8 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 		}
 		// Abstand: Fahrzeug dicht voraus in der Spur -> warten. Gegenseitig in der Spur: die kleinere Nummer faehrt
 		// (sonst stehen beide fuer immer). Nach SpacingMaxWaitSeconds faehrt es trotzdem (z. B. Wrack in der Spur).
-		if (Definition->Category == EMilVehicleCategory::Land && Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && Motion.YieldSeconds < SpacingMaxWaitSeconds)
+		if (CVarMilVehicleSpacing.GetValueOnGameThread() != 0 && Definition->Category == EMilVehicleCategory::Land
+			&& Motion.Waypoints.IsValidIndex(Motion.NextWaypoint) && Motion.YieldSeconds < SpacingMaxWaitSeconds)
 		{
 			const FIntPoint Cell(FMath::FloorToInt(Transform.Location.X / SpacingCellCm), FMath::FloorToInt(Transform.Location.Y / SpacingCellCm));
 			bool bYield = false;

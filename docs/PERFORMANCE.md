@@ -177,6 +177,15 @@ ohne Effekte mit `GFX_EXTRA="-dpcvars=MilSim.Fx.Enabled=0"`.
 aber selbst (`MarkRenderInstancesDirty`). Ohne den vollen Neuaufbau bleiben **rund 0,4 ms**. Einzelläufe; eine
 Messreihe steht noch aus.
 
+## Mech über dem Budget (2026-11-24)
+
+Mech mit 5 040 Soldaten: 10,79 / 11,28 / 10,99 ms im Mittel (Budget ≤ 10,5); am 2026-11-14 waren es 9,12 ms. Fight
+liegt am selben Tag bei 7,59 ms.
+- Der Fahrzeugabstand ist nicht die Ursache: Mit dem neuen Schalter `MilSim.Vehicle.Spacing 0` misst Mech 10,84
+  bzw. 10,97 ms.
+- TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
+- Offen, wie die Grundlast insgesamt.
+
 ## Kapitel AU abgeschlossen (AU-M7, 2026-11-19)
 
 Neuer Lastfall **Recon**: wie Fight, dazu zwei deutsche Aufklärungskompanien hinter Seite 0. Sie fahren Fennek

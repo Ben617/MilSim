@@ -1,0 +1,32 @@
+#include "Misc/AutomationTest.h"
+#include "MilPerception.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+// Kapitel TA (TA-M1): Sichtbarkeit eines Fahrzeugs als Ziel - Silhouette und Staub
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageSignatureTest, "MilSim.Core.Camouflage.Signature",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageSignatureTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	const float Tank = VehicleSilhouetteFactor(FVector(770.f, 375.f, 300.f));
+	const float Jeep = VehicleSilhouetteFactor(FVector(490.f, 220.f, 190.f));
+	const float Truck = VehicleSilhouetteFactor(FVector(1030.f, 255.f, 330.f));
+	AddInfo(FString::Printf(TEXT("Silhouette: Kampfpanzer %.2f, Gelaendewagen %.2f, Lkw 8x8 %.2f"), Tank, Jeep, Truck));
+	TestTrue(TEXT("Kampfpanzer groesser als die Bezugsgroesse (etwa 1,3)"), Tank > 1.25f && Tank < 1.4f);
+	TestTrue(TEXT("Gelaendewagen kleiner (etwa 0,8)"), Jeep > 0.75f && Jeep < 0.9f);
+	TestTrue(TEXT("Lkw zwischen beiden"), Truck > Jeep && Truck < Tank);
+	TestEqual(TEXT("Kleinstwert"), VehicleSilhouetteFactor(FVector(40.f, 40.f, 20.f)), MinSilhouetteFactor);
+	TestEqual(TEXT("Hoechstwert"), VehicleSilhouetteFactor(FVector(1500.f, 800.f, 800.f)), MaxSilhouetteFactor);
+	TestEqual(TEXT("Staub bei schneller Fahrt im Gelaende"), DustFactor(800.f, false, 0.f), DustSignatureFactor);
+	TestEqual(TEXT("kein Staub auf der Strasse"), DustFactor(800.f, true, 0.f), 1.f);
+	TestEqual(TEXT("kein Staub bei langsamer Fahrt"), DustFactor(300.f, false, 0.f), 1.f);
+	TestEqual(TEXT("kein Staub bei Regen"), DustFactor(800.f, false, 0.6f), 1.f);
+	// Wirkung auf die Erkennungsreichweite: ein Gelaendewagen wird spaeter entdeckt als ein Kampfpanzer
+	FMilPerceptionParams Params;
+	TestTrue(TEXT("Gelaendewagen spaeter entdeckt"), DetectionRange(50000.f, Jeep, false, false, Params) < DetectionRange(50000.f, Tank, false, false, Params));
+	return true;
+}
+
+#endif

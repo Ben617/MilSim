@@ -111,6 +111,20 @@ namespace MilSim::Perception
 	inline constexpr float ThermalNightFactor = 0.85f;
 	MILSIMCORE_API float ConditionFactor(float HourOfDay, float Precipitation, float Fog, bool bThermal);
 
+	// Kapitel TA (TA-M1, docs/CONCEPT_CAMOUFLAGE.md): Sichtbarkeit eines Fahrzeugs als Ziel. Vorher fest 1,0 - ein
+	// Gelaendewagen war so weit zu sehen wie ein Kampfpanzer.
+	// Silhouette: Wurzel aus (Breite x Hoehe) im Verhaeltnis zu einem mittleren Fahrzeug (2,5 x 2,5 m), begrenzt.
+	// Bezug Kampfpanzer war zu streng: ein offener Gelaendewagen waere bei 400 m Sichtweite erst ab 244 m zu sehen.
+	inline constexpr float ReferenceSilhouetteCm2 = 250.f * 250.f;
+	inline constexpr float MinSilhouetteFactor = 0.5f;
+	inline constexpr float MaxSilhouetteFactor = 1.4f;
+	MILSIMCORE_API float VehicleSilhouetteFactor(const FVector& DimensionsCm);
+	// Staub: schnelle Fahrt auf unbefestigtem Boden bei trockenem Wetter (PLATZHALTER-Werte)
+	inline constexpr float DustSignatureFactor = 1.5f;
+	inline constexpr float DustMinSpeedCm = 500.f;		// ab 18 km/h
+	inline constexpr float DustMaxPrecipitation = 0.3f;	// bei mehr Regen kein Staub
+	MILSIMCORE_API float DustFactor(float SpeedCmPerSecond, bool bPavedOrWet, float Precipitation);
+
 	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
 	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);
 

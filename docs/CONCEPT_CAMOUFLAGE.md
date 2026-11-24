@@ -1,4 +1,4 @@
-# Kapitel TA – Tarnung, Erkennen und Identifizieren (Entwurf 2026-11-24, zur Freigabe)
+# Kapitel TA – Tarnung, Erkennen und Identifizieren (freigegeben 2026-11-24)
 
 Wunsch des Benutzers (2026-11-16: „Gibt es schon ein Tarnungskonzept?“, 2026-11-24: „mach das Tarnkonzept“).
 „Erkennen vs. Identifizieren“ wurde in AU-M3 hierher verschoben.
@@ -52,7 +52,7 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
   - Tarnnetz 5 min, wenn das Fahrzeug eines hat (Ausstattung in den Daten).
 - **Die Tarnung geht verloren:** Beim Losfahren fällt sie sofort weg (Netz) bzw. wird schwächer (Zweige ×0,8). Beim
   Feuern gilt die Feuersignatur.
-- **Automatisch (Vorschlag):** Ein Verband im Auftrag Verteidigen oder Beobachten tarnt sich nach 2 min Halt selbst.
+- **Nur auf Befehl** (Entscheidung 2026-11-24): kein automatisches Tarnen im Halt.
 - **Stellungen und Bauwerke:** Sie behalten ihren Tarnfaktor. Ein Tarnnetz kommt als Bauwerk hinzu, das ein Fahrzeug
   überdeckt.
 
@@ -105,3 +105,31 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
    Einsteiger eine Einstellung „alles zeigen“?
 5. **Reihenfolge:** Vorschlag TA-M1 bis TA-M3 zuerst (wirkt sofort im Gefecht), dann TA-M5/M6 (Stufen), TA-M4
    (Wärme) zuletzt.
+
+**Entscheidungen des Benutzers (2026-11-24):**
+1. Kein Eigenbeschuss: Nicht identifizierte Ziele bekämpft nur, wer Feuer frei hat; Verwechslung gibt es nicht.
+2. Tarnen **nur auf Befehl**.
+3. Attrappen und Täuschung **später**.
+4. Der Spieler sieht **nur, was seine Seite sieht** (mit Stufen); keine Einstellung „alles zeigen“.
+5. Reihenfolge wie vorgeschlagen: TA-M1 bis TA-M3, dann TA-M5/M6, TA-M4 zuletzt.
+
+## 9. Umsetzung
+
+### TA-M1 Signatur (2026-11-24)
+- **Fahrzeuge sind als Ziel nicht mehr fest 1,0 sichtbar.** Die Sichtbarkeit setzt sich zusammen aus:
+  - **Silhouette** (`MilSim::Perception::VehicleSilhouetteFactor`): Wurzel aus Breite × Höhe im Verhältnis zu einem
+    mittleren Fahrzeug (2,5 × 2,5 m), begrenzt auf 0,5 bis 1,4. Geländewagen 0,82, Lkw 8x8 1,16, Kampfpanzer 1,34.
+  - Der erste Bezug auf den Kampfpanzer war zu streng: Ein offener Geländewagen wäre bei 400 m Sichtweite erst ab
+    244 m zu sehen gewesen (Test `Recon` „Jeep auf 300 m erkannt“).
+  - **Staub** (`DustFactor`): ×1,5 bei Fahrt ab 18 km/h auf unbefestigtem Boden. Nicht auf Straße, Wasser, Schnee
+    und Schlamm und nicht bei Niederschlag über 0,3.
+  - Dazu wie bisher Bewegung, Blickfeld, Tageszeit, Wetter und Wärmebild.
+- **Berechnung:** einmal je Wahrnehmungsdurchlauf für alle Fahrzeuge (`UMilPerceptionSubsystem::VehicleVisibility`),
+  ohne zusätzliche Sichtlinien. Den Boden liefert die Fahrzeugbewegung (`GetSurface`), es gibt keine eigene Abfrage.
+- **Werte:** PLATZHALTER.
+- **Test:** `MilSim.Core.Camouflage.Signature`; volle Reihe 518 von 518 grün.
+- **Lastfälle:**
+  - Fight 7,59 ms, unverändert.
+  - Mech 10,79–11,28 ms (Budget ≤ 10,5): über dem Budget, aber nicht durch TA-M1 oder den Fahrzeugabstand. Mit
+    neuem Schalter `MilSim.Vehicle.Spacing 0` misst Mech ebenso 10,84 bzw. 10,97 ms.
+  - Der Anstieg seit dem 14.11. (9,12 ms) gehört zur ungeklärten Grundlast, siehe `docs/PERFORMANCE.md`.

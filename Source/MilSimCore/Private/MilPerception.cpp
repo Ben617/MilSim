@@ -135,6 +135,18 @@ void FMilContactList::GetSorted(TArray<const FMilContact*>& Out) const
 
 namespace MilSim::Perception
 {
+	float VehicleSilhouetteFactor(const FVector& DimensionsCm)
+	{
+		const float Area = FMath::Max(0.f, DimensionsCm.Y) * FMath::Max(0.f, DimensionsCm.Z);
+		return FMath::Clamp(FMath::Sqrt(Area / ReferenceSilhouetteCm2), MinSilhouetteFactor, MaxSilhouetteFactor);
+	}
+
+	float DustFactor(float SpeedCmPerSecond, bool bPavedOrWet, float Precipitation)
+	{
+		return FMath::Abs(SpeedCmPerSecond) >= DustMinSpeedCm && !bPavedOrWet && Precipitation <= DustMaxPrecipitation
+			? DustSignatureFactor : 1.f;
+	}
+
 	float DetectionRange(float ObserverSightRange, float TargetVisibility, bool bTargetMoving, bool bTargetFiring, const FMilPerceptionParams& TargetParams)
 	{
 		float Range = ObserverSightRange * FMath::Max(0.f, TargetVisibility) * TargetParams.ConcealmentFactor;

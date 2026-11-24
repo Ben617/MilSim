@@ -1,4 +1,4 @@
-# Kapitel NU – Nationale Daten USA und Russland (Entwurf 2026-11-24, zur Freigabe)
+# Kapitel NU – Nationale Daten USA und Russland (freigegeben 2026-11-24)
 
 Wunsch des Benutzers (2026-11-24): nach dem Tarnkonzept „USA + RU“, also dasselbe wie Kapitel ND (Deutschland)
 und Kapitel AU (Aufklärer) für die USA und Russland.
@@ -87,3 +87,9 @@ Schiffe und Flugzeuge.
 3. **US Marine Corps:** als Infanterie der Marine (wie das Seebataillon) oder als eigene Teilstreitkraft?
 4. **Umfang je Sitzung:** Vorschlag NU-M1 und NU-M2 zuerst, dann Heer, Marine, Luftwaffe; beide Staaten jeweils
    zusammen.
+
+**Entscheidungen des Benutzers (2026-11-24):**
+1. Rollentabellen: keine eigene Vorgabe, **der Vorschlag in §2 gilt**.
+2. Spähfahrzeuge: **beide** je Staat, also USA M3A3 Bradley und M1127 Stryker RV, Russland BRM-3K und BRDM-2.
+3. US Marine Corps als **eigene Teilstreitkraft**. Die Kräfteauswahl bekommt dafür einen eigenen Reiter (neue
+   Teilstreitkraft `MilSim.Service.MarineCorps`).
