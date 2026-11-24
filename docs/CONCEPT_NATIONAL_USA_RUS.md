@@ -194,3 +194,29 @@ Schiffe und Flugzeuge.
   nationalen Muster.
 - **Test:** `ForceSelectPurity` prüft je Gattung des US-Heeres eine Gliederung der verlangten Größe.
 
+### NU-M4 Heer Russland (2026-11-24)
+- **Sieben Fahrzeuge** mit Staatsersatz in allen russischen Gliederungen:
+
+  | Vorlage | Muster | Kennwerte |
+  |---|---|---|
+  | Startgerät | Tor-M2K (Radausführung) | 30 t, 80 km/h; Höhe mit eingefahrenem Radar geschätzt |
+  | Mörserträger | 2S34 Khosta | 16 t, 300 PS |
+  | Panzerabwehr | 9P148 Konkurs auf BRDM-2 | 7 t |
+  | Versorgung | Ural-4320 | Leistung und Reichweite nicht gefunden |
+  | Kraftstoff | ATZ-5-4320 | 5 m³ nach der Bezeichnung |
+  | Sanität | UAZ-452A | Breite, Höhe und Masse GESCHÄTZT |
+  | Bergung | BREM-1 | 41 t, 840 PS |
+
+  Die Tunguska war schon vorhanden.
+- **Gliederungen** (32):
+  - Luftlandegruppe bis Luftlanderegiment VDV (Fahrzeug PLATZHALTER: KamAZ statt BMD-4M);
+  - Tunguska-Zug und -Batterie; Tor-Startgerät und -Batterie (Truppenluftabwehr);
+  - Fernmeldezug und -kompanie; Stabszug und -kompanie;
+  - Versorgung und Instandsetzung vom Trupp bis zur Kompanie, Bataillon materielle Sicherstellung (MTO);
+  - Sanität vom Trupp bis zur Kompanie;
+  - Speznas-Trupp (Tigr-M) bis -Kompanie;
+  - ABC-Abwehr (Fahrzeug PLATZHALTER: BTR-82A statt RChM-6); PsyOps; REB (EloKa).
+- **Modelle:** `Scripts/Blender/build_vehicles7.py`. Die Prüfung besteht für 146 von 146 Modellen.
+- **Noch allgemein,** wie bei den USA: Führungs-, Fernmelde-, Werkstatt- und Pionierfahrzeuge, Radar, EloKa-Fahrzeug,
+  Kleindrohne.
+

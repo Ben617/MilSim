@@ -495,8 +495,9 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Soldatentypen, also keine allgemeinen Soldaten mehr in USA- und RUS-Gliederungen. NU-M2: Aufklärung mit M3A3,
   M1127, BRM-3K und BRDM-2 (Werte mit Quellen, Modelle `build_vehicles5.py`) vom Spähtrupp bis zum Bataillon
   (Squadron). NU-M3: Heer USA mit allen Gattungen der Rollentabelle (33 Gliederungen) und acht Fahrzeugen
-  (M-SHORAD, M903 Patriot, M1064, M1167, M977, M978, M997, M88A2; Modelle `build_vehicles6.py`). Als Nächstes NU-M4
-  Heer Russland.
+  (M-SHORAD, M903 Patriot, M1064, M1167, M977, M978, M997, M88A2; Modelle `build_vehicles6.py`). NU-M4: Heer Russland
+  ebenso (32 Gliederungen; Tor-M2K, 2S34, 9P148, Ural-4320, ATZ-5, UAZ-452A, BREM-1; `build_vehicles7.py`). Als
+  Nächstes NU-M5 Marine.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:
