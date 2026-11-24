@@ -1,4 +1,6 @@
 #include "MilPlayerController.h"
+#include "MilPerception.h"
+#include "MilSceneLookSubsystem.h"
 #include "MilScenarioSubsystem.h"
 #include "MilWorldSubsystem.h"
 #include "MilWorldDescription.h"
@@ -143,6 +145,7 @@ void AMilPlayerController::SetupInputComponent()
 	Input->BindAction(InputSet->Stop, ETriggerEvent::Started, this, &AMilPlayerController::OnStop);
 	Input->BindAction(InputSet->ToggleDebugUI, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleDebugUI);
 	Input->BindAction(InputSet->FireSupport, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleFireSupport);
+	Input->BindAction(InputSet->NightView, ETriggerEvent::Started, this, &AMilPlayerController::OnToggleNightView);
 	Input->BindAction(InputSet->FormTeam, ETriggerEvent::Started, this, &AMilPlayerController::OnFormTeam);
 	Input->BindAction(InputSet->Reload, ETriggerEvent::Started, this, &AMilPlayerController::OnReload);
 	Input->BindAction(InputSet->PostureStand, ETriggerEvent::Started, this, &AMilPlayerController::OnPostureStand);
@@ -2013,6 +2016,45 @@ void AMilPlayerController::ToggleFireSupportPanel()
 	{
 		ClearArmedCommand();
 	}
+}
+
+void AMilPlayerController::OnToggleNightView(const FInputActionValue& Value)
+{
+	CycleNightView();
+}
+
+void AMilPlayerController::CycleNightView()
+{
+	UMilSceneLookSubsystem* Look = GetWorld() ? GetWorld()->GetSubsystem<UMilSceneLookSubsystem>() : nullptr;
+	const UMilUnitSubsystem* UnitSub = GetWorld() ? GetWorld()->GetSubsystem<UMilUnitSubsystem>() : nullptr;
+	if (!Look || !UnitSub || !SelectionComponent)
+	{
+		return;
+	}
+	// Bestes Geraet in der Auswahl (Soldaten; aufgesessen zaehlt das Waermebild des Fahrzeugs)
+	EMilNightDevice Best = EMilNightDevice::None;
+	const UMilCrewSubsystem* Crew = GetWorld()->GetSubsystem<UMilCrewSubsystem>();
+	const UMilVehicleSubsystem* VehicleSub = GetWorld()->GetSubsystem<UMilVehicleSubsystem>();
+	for (const FMilUnitId Unit : SelectionComponent->GetSelection().GetUnits())
+	{
+		if (const FMilUnitStats* Stats = UnitSub->GetStore().FindStats(Unit))
+		{
+			Best = MilSim::Perception::BetterDevice(Best, Stats->Perception.NightDevice);
+		}
+		if (const UMilVehicleDefinition* Def = Crew && VehicleSub ? VehicleSub->GetStore().FindDefinition(Crew->GetVehicleOf(Unit)) : nullptr)
+		{
+			Best = MilSim::Perception::BetterDevice(Best, Def->bThermalSight ? EMilNightDevice::Thermal : Def->Perception.NightDevice);
+		}
+	}
+	for (const FMilVehicleId Vehicle : SelectionComponent->GetSelectedVehicles())
+	{
+		if (const UMilVehicleDefinition* Def = VehicleSub ? VehicleSub->GetStore().FindDefinition(Vehicle) : nullptr)
+		{
+			Best = MilSim::Perception::BetterDevice(Best, Def->bThermalSight ? EMilNightDevice::Thermal : Def->Perception.NightDevice);
+		}
+	}
+	const uint8 Next = static_cast<uint8>(Look->GetViewFilter()) + 1;
+	Look->SetViewFilter(Next <= static_cast<uint8>(Best) ? static_cast<EMilNightDevice>(Next) : EMilNightDevice::None);
 }
 
 void AMilPlayerController::OnToggleFireSupport(const FInputActionValue& Value)

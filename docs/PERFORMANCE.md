@@ -186,6 +186,27 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Kapitel NA abgeschlossen (NA-M7, 2026-11-25)
+
+Neuer Lastfall **Night**:
+- Wie Fight, aber um 2 Uhr und mit Fronten auf halbem Abstand.
+- Wirksam sind Nachtsichtgeräte, Feuer verrät, Feuerdisziplin bis 150 m, Leuchtkugeln der KI und langsamere
+  Bewegung.
+
+| Lastfall (5 040, warmer Rechner) | Mittel | p99 | Schüsse / Treffer |
+|---|---|---|---|
+| Stress.Night | 9,86 / 10,69 | 17,0 / 16,9 | 18 210 / 5 564 (30 Leuchtkugeln) |
+| Stress.Fight (Vergleich) | 7,14 / 7,89 | 13,1 / 14,9 | 11 984 / 2 313 |
+
+**Befund:** Night kostet etwa das 1,4-Fache von Fight. Der Grund ist das dichtere Gefecht: 52 % mehr Schüsse,
+2,4-mal so viele Treffer.
+
+Der Stichproben-Profiler fand zwei Engstellen in der neuen Logik, beide sind behoben (gleiche Ergebnisse):
+- Leuchtkugel-Prüfung je Zielkandidat über die Wahrnehmung: 1,2 ms.
+- Feuerdisziplin erst nach der Sichtbarkeitsrechnung: Die Zielsuche kostete nachts 4,3 ms.
+
+Fight bleibt bei gleichen Schüssen und Treffern.
+
 ## Grundlast: Stichproben-Profiler und Raumraster (2026-11-24)
 
 **Ausgangslage:** Fight schwankte in den letzten Tagen zwischen 6,4 und 8,1 ms, Mech zwischen 10,8 und 11,3 ms.

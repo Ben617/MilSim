@@ -142,7 +142,11 @@ Kein Multiplayer implementieren, aber nichts verbauen:
   `Scripts/Blender/build_vehicles5.py` bis `build_vehicles9.py`).
 - **Kapitel TA Tarnung abgeschlossen** (TA-M1 bis TA-M3, TA-M5 bis TA-M7, `docs/CONCEPT_CAMOUFLAGE.md`: Signatur,
   Befehl Tarnen, Wald verdeckt, Stufen Entdeckt/Erkannt/Identifiziert, Lastfall `Conceal`); TA-M4 Wärme verschoben in
-  **Kapitel NA Nachtsicht, Wärme und Nachtkampf** (`docs/CONCEPT_NIGHT.md`, Entwurf, nicht freigegeben).
+  Kapitel NA.
+- **Kapitel NA Nachtsicht, Wärme und Nachtkampf abgeschlossen** (NA-M1 bis NA-M7, `docs/CONCEPT_NIGHT.md`:
+  `EMilNightDevice` in `FMilPerceptionParams`, Wärmesignatur `FMilVehicleState::Heat`, Mündungsfeuer/Leuchtkugel,
+  Befehl `MilSim.Command.Lights`, Feuerdisziplin und Leuchtkugeln der KI, Mondlauf, Bildfilter Taste L, Lastfall
+  `Night`; Daten `Scripts/Python/set_night_devices.py`, Spalte `night_device` in `soldiers.csv`).
 - **Inhalte (Realdaten, Grafik, Ton): `docs/CONCEPT_CONTENT.md`** – einziges Konzept für den Import realer
   Fahrzeug-/Soldatenwerte (CSV nach `Data/Real/`), für die Darstellung (Häuser, Vegetation, Bauwerke, Soldaten,
   Fahrzeuge über `UMilVisualSet` und `UMilVisualSubsystem::Resolve`) und für den Ton (`UMilSoundSubsystem` mit

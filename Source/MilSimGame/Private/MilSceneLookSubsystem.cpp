@@ -221,6 +221,21 @@ void UMilSceneLookSubsystem::Refresh()
 		*MilSim::SceneLook::Describe(State));
 }
 
+void UMilSceneLookSubsystem::SetViewFilter(EMilNightDevice Filter)
+{
+	if (ViewFilter == Filter)
+	{
+		return;
+	}
+	ViewFilter = Filter;
+	if (bActive)
+	{
+		Apply();
+	}
+	UE_LOG(LogMilSim, Log, TEXT("Bildfilter: %s"), Filter == EMilNightDevice::Thermal ? TEXT("Waermebild")
+		: Filter == EMilNightDevice::Intensifier ? TEXT("Restlichtverstaerker") : TEXT("aus"));
+}
+
 void UMilSceneLookSubsystem::Apply()
 {
 	if (Light)
@@ -252,6 +267,30 @@ void UMilSceneLookSubsystem::Apply()
 		S.ColorSaturation = FVector4(1.f, 1.f, 1.f, State.Saturation);
 		S.bOverride_WhiteTemp = true;
 		S.WhiteTemp = State.WhiteBalance;
+		// NA-M6: Bildfilter Nachtsicht/Waermebild ueber das Szenenbild
+		const bool bFilter = ViewFilter != EMilNightDevice::None;
+		S.bOverride_ColorGain = bFilter;
+		S.bOverride_ColorContrast = bFilter;
+		S.bOverride_FilmGrainIntensity = bFilter;
+		S.bOverride_VignetteIntensity = bFilter;
+		if (ViewFilter == EMilNightDevice::Intensifier)
+		{
+			S.AutoExposureBias = State.ExposureBias + 3.f;	// Restlicht verstaerkt
+			S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.f);
+			S.ColorGain = FVector4(0.35f, 1.15f, 0.4f, 1.f);
+			S.ColorContrast = FVector4(1.f, 1.f, 1.f, 1.1f);
+			S.FilmGrainIntensity = 0.45f;
+			S.VignetteIntensity = 0.9f;
+		}
+		else if (ViewFilter == EMilNightDevice::Thermal)
+		{
+			S.AutoExposureBias = State.ExposureBias + 4.f;
+			S.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.f);
+			S.ColorGain = FVector4(1.f, 1.f, 1.f, 1.f);
+			S.ColorContrast = FVector4(1.f, 1.f, 1.f, 1.6f);
+			S.FilmGrainIntensity = 0.2f;
+			S.VignetteIntensity = 0.5f;
+		}
 	}
 	// Werte fuer die Werkstoffe (FM-1): eine Sammlung fuer alle Materialien, kein Wert je Objekt
 	if (UMaterialParameterCollection* Collection = GetDefault<UMilSimSettings>()->SceneParameters.LoadSynchronous())
@@ -322,5 +361,17 @@ static FAutoConsoleCommandWithWorld GMilLookShowCommand(
 		{
 			UE_LOG(LogMilSim, Log, TEXT("Szenenbild%s %.1f Uhr, Niederschlag %.2f, Nebel %.2f: %s"), Look->HasOverride() ? TEXT(" (vorgegeben)") : TEXT(""),
 				Look->GetHourOfDay(), Look->GetPrecipitation(), Look->GetFog(), *MilSim::SceneLook::Describe(Look->GetState()));
+		}
+	}));
+
+// NA-M6: Bildfilter von der Konsole (0 aus, 1 Restlichtverstaerker, 2 Waermebild)
+static FAutoConsoleCommandWithWorldAndArgs GMilLookFilterCommand(
+	TEXT("MilSim.Look.Filter"),
+	TEXT("Bildfilter: 0 aus, 1 Restlichtverstaerker, 2 Waermebild (nur Darstellung, NA-M6)"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (UMilSceneLookSubsystem* Look = World ? World->GetSubsystem<UMilSceneLookSubsystem>() : nullptr)
+		{
+			Look->SetViewFilter(static_cast<EMilNightDevice>(FMath::Clamp(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0, 0, 2)));
 		}
 	}));

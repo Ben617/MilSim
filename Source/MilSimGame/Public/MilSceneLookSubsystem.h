@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MilPerception.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "MilSceneLook.h"
 #include "MilSceneLookSubsystem.generated.h"
@@ -49,6 +50,12 @@ public:
 	float GetPrecipitation() const { return Inputs.Y; }
 	float GetFog() const { return Inputs.Z; }
 
+	// NA-M6: Bildfilter Nachtsicht bzw. Waermebild (nur Darstellung, PLATZHALTER ohne eigenes Material: Restlicht =
+	// gruen, aufgehellt, Koernung; Waermebild = grau, kontrastreich, aufgehellt - heisse Ziele hebt es noch nicht hervor).
+	// None = normales Bild. Konsole MilSim.Look.Filter 0|1|2, im Spiel Taste L (nur mit Geraet in der Auswahl).
+	void SetViewFilter(EMilNightDevice Filter);
+	EMilNightDevice GetViewFilter() const { return ViewFilter; }
+
 	// Die eigenen Engine-Objekte (fuer Tests)
 	ADirectionalLight* GetLight() const { return Light; }
 	AExponentialHeightFog* GetHeightFog() const { return HeightFog; }
@@ -73,5 +80,6 @@ private:
 	FVector OverrideInputs = FVector::ZeroVector;
 	bool bOverride = false;
 	bool bActive = false;
+	EMilNightDevice ViewFilter = EMilNightDevice::None;
 	float SinceCheck = 0.f;
 };

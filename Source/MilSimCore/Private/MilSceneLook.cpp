@@ -99,7 +99,11 @@ namespace MilSim::SceneLook
 		State.bMoon = State.SunElevation < Params.MoonBelowSunElevation;
 		if (State.bMoon)
 		{
-			State.LightRotation = LightRotationFor(Params.MoonElevation, FMath::Fmod(State.SunAzimuth + 180.f, 360.f), Params.MapNorthYaw);
+			// NA-M6: Mondhoehe folgt der Nacht (gegenueber der Sonne): an der Daemmerungsgrenze MoonMinElevation, je Grad
+			// tieferer Sonne zwei Grad hoeher, hoechstens MoonElevation (auch in kurzen Sommernaechten hoch genug)
+			const float MoonElevation = FMath::Clamp(Params.MoonMinElevation + 2.f * (Params.MoonBelowSunElevation - State.SunElevation),
+				FMath::Min(Params.MoonMinElevation, Params.MoonElevation), Params.MoonElevation);
+			State.LightRotation = LightRotationFor(MoonElevation, FMath::Fmod(State.SunAzimuth + 180.f, 360.f), Params.MapNorthYaw);
 			State.LightLux = Params.MoonLux;
 		}
 		else

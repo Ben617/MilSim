@@ -55,6 +55,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // je Spaehzug ein Drohnentrupp); jeder Spaehzug klaert gegen die Front auf (Spruenge, Meldungen, Drohnen); Kampf/KI an
 	Conceal,   // Kapitel TA (TA-M7): wie Mech, aber Seite 1 steht getarnt (Tarnnetz) und bleibt am Ort, Seite 0 greift an;
 	           // zeigt die Kosten der Signatur, der Stufen am Kontakt und (auf der grossen Karte) des Waldes; Kampf/KI an
+	Night,     // Kapitel NA (NA-M7): wie Fight um 2 Uhr nachts, Fronten auf halbem Abstand (Nachtsicht ~240 m) - Nachtsichtgeraete, Feuer verraet, Feuerdisziplin,
+	           // Leuchtkugeln, langsamere Bewegung; Kampf/KI an
 };
 
 USTRUCT()
@@ -105,6 +107,7 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 ReconDronesAtStart = 0;
 	UPROPERTY() int32 ReconReports = 0;
 	UPROPERTY() int32 ConcealedVehiclesAtStart = 0;	// Lastfall Conceal (TA-M7)
+	UPROPERTY() int32 NightFlares = 0;				// Lastfall Night (NA-M7): Leuchtkugeln der KI
 	UPROPERTY() int32 BuildingsAtStart = 0;
 	UPROPERTY() int32 OccupiedAtStart = 0;
 	// D-M8: Entscheidungen der Fuehrungs-KI und Meldungen waehrend der Messung
@@ -148,6 +151,7 @@ public:
 	// Abstand der Fronten zur Kartenmitte: Luecke 2 x 180 m > wirksame Reichweite -> im Leerlauf kein Kontakt
 	static constexpr float FrontDistance = 18000.f;
 	static constexpr float FarFrontDistance = 65000.f;
+	static constexpr float NightFrontDistance = 9000.f;	// NA-M7: Fronten 180 m auseinander (Nachtsicht mit Restlichtverstaerker)
 	static constexpr float AdvanceDistance = 10000.f;
 	static constexpr float ColumnSpacing = 5500.f;
 	static constexpr float RowSpacing = 5000.f;

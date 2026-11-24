@@ -1,4 +1,5 @@
 #include "MilBenchmarkSubsystem.h"
+#include "MilPerceptionSubsystem.h"
 #include "MilStackSampler.h"
 #include "MilPerception.h"
 #include "MilOrgAISubsystem.h"
@@ -85,7 +86,8 @@ namespace
 			|| Scenario == EMilBenchmarkScenario::Armor || (Scenario == EMilBenchmarkScenario::Urban || Scenario == EMilBenchmarkScenario::Urban2 || Scenario == EMilBenchmarkScenario::Urban3) || Scenario == EMilBenchmarkScenario::Brigade || Scenario == EMilBenchmarkScenario::Mech2
 			|| Scenario == EMilBenchmarkScenario::Air || Scenario == EMilBenchmarkScenario::Naval
 			|| Scenario == EMilBenchmarkScenario::UnitTactics || Scenario == EMilBenchmarkScenario::Strategy
-			|| Scenario == EMilBenchmarkScenario::Recon || Scenario == EMilBenchmarkScenario::Conceal;
+			|| Scenario == EMilBenchmarkScenario::Recon || Scenario == EMilBenchmarkScenario::Conceal
+			|| Scenario == EMilBenchmarkScenario::Night;
 	}
 }
 
@@ -608,7 +610,8 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 			: Config.Scenario == EMilBenchmarkScenario::Mech2 ? GetDefault<UMilSimSettings>()->BenchmarkMech2Template.LoadSynchronous() : nullptr;
 		const UMilOrgTemplate* CombinedTemplate = Config.Scenario == EMilBenchmarkScenario::Combined ? GetDefault<UMilSimSettings>()->BenchmarkCombinedTemplate.LoadSynchronous()
 			: Config.Scenario == EMilBenchmarkScenario::Brigade ? GetDefault<UMilSimSettings>()->BenchmarkBrigadeTemplate.LoadSynchronous() : nullptr;
-		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers, Config.Scenario == EMilBenchmarkScenario::Far ? FarFrontDistance : FrontDistance,
+		Result.SpawnedSoldiers = SpawnForces(Config.Soldiers, Config.Scenario == EMilBenchmarkScenario::Far ? FarFrontDistance
+			: Config.Scenario == EMilBenchmarkScenario::Night ? NightFrontDistance : FrontDistance,
 			CombinedTemplate ? CombinedTemplate : MechTemplate, Config.Scenario == EMilBenchmarkScenario::Brigade ? BrigadeSpacingScale : 1.f);
 		if (MechTemplate)
 		{
@@ -774,6 +777,19 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 	Profiler.SetCapacity(FMath::Max(1, Config.MeasureSteps));
 	const UMilOrderSubsystem* Orders = World->GetSubsystem<UMilOrderSubsystem>();
 	const int32 OrdersBefore = Orders ? Orders->GetCreatedOrderCount() : 0;
+	// NA-M7: Nacht (2 Uhr) fuer die Dauer der Messung, danach die Optionen des Szenarios zurueck
+	UMilScenarioSubsystem* NightScenario = World->GetSubsystem<UMilScenarioSubsystem>();
+	TOptional<FMilScenarioSetup> DaySetup;
+	if (Config.Scenario == EMilBenchmarkScenario::Night && NightScenario)
+	{
+		DaySetup = NightScenario->GetSetup();
+		FMilScenarioSetup Night = *DaySetup;
+		Night.Options.HourOfDay = 2.f;
+		Night.Options.Precipitation = 0.f;
+		Night.Options.Fog = 0.f;
+		NightScenario->SetSetupForTest(Night);
+	}
+	const int32 FlaresBefore = World->GetSubsystem<UMilPerceptionSubsystem>() ? World->GetSubsystem<UMilPerceptionSubsystem>()->GetNightFlaresFired() : 0;
 	IssueScenarioOrders(Config.Scenario);
 
 	TUniquePtr<FMilStackSampler> Sampler;
@@ -849,6 +865,14 @@ FMilBenchmarkResult UMilBenchmarkSubsystem::Run(const FMilBenchmarkConfig& Confi
 		Result.SuppressedSoldiersAtEnd += Store.GetMorale()[i].Suppression > 0.3f && Store.CanAct(Store.GetIdentities()[i].Id) ? 1 : 0;
 	}
 	Result.bValid = true;
+	if (const UMilPerceptionSubsystem* FlarePerception = World->GetSubsystem<UMilPerceptionSubsystem>())
+	{
+		Result.NightFlares = FlarePerception->GetNightFlaresFired() - FlaresBefore;
+	}
+	if (DaySetup.IsSet() && NightScenario)
+	{
+		NightScenario->SetSetupForTest(DaySetup.GetValue());
+	}
 	Result.ReportPath = WriteReport(Result);
 
 	const FMilSampleSeries& Step = Profiler.GetSeries(EMilSimSegment::Step);
@@ -994,7 +1018,7 @@ void UMilBenchmarkSubsystem::LogProfilerSummary() const
 
 bool UMilBenchmarkSubsystem::ParseScenario(const FString& Text, EMilBenchmarkScenario& OutScenario)
 {
-	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics, EMilBenchmarkScenario::Strategy, EMilBenchmarkScenario::Recon, EMilBenchmarkScenario::Conceal })
+	for (const EMilBenchmarkScenario Scenario : { EMilBenchmarkScenario::Idle, EMilBenchmarkScenario::Move, EMilBenchmarkScenario::Fight, EMilBenchmarkScenario::Order, EMilBenchmarkScenario::Far, EMilBenchmarkScenario::Assault, EMilBenchmarkScenario::Mech, EMilBenchmarkScenario::Tactics, EMilBenchmarkScenario::Combined, EMilBenchmarkScenario::Supply, EMilBenchmarkScenario::Fortified, EMilBenchmarkScenario::Armor, EMilBenchmarkScenario::Urban, EMilBenchmarkScenario::Brigade, EMilBenchmarkScenario::Mech2, EMilBenchmarkScenario::Urban2, EMilBenchmarkScenario::Urban3, EMilBenchmarkScenario::Naval, EMilBenchmarkScenario::Air, EMilBenchmarkScenario::UnitTactics, EMilBenchmarkScenario::Strategy, EMilBenchmarkScenario::Recon, EMilBenchmarkScenario::Conceal, EMilBenchmarkScenario::Night })
 	{
 		if (Text.Equals(ScenarioName(Scenario), ESearchCase::IgnoreCase))
 		{
@@ -1032,6 +1056,7 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 	case EMilBenchmarkScenario::Air: return TEXT("Air");
 	case EMilBenchmarkScenario::Recon: return TEXT("Recon");
 	case EMilBenchmarkScenario::Conceal: return TEXT("Conceal");
+	case EMilBenchmarkScenario::Night: return TEXT("Night");
 	default: return TEXT("?");
 	}
 }
@@ -1040,14 +1065,14 @@ const TCHAR* UMilBenchmarkSubsystem::ScenarioName(EMilBenchmarkScenario Scenario
 
 static FAutoConsoleCommandWithWorldAndArgs GMilBenchRunCommand(
 	TEXT("MilSim.Bench.Run"),
-	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon|Conceal> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
+	TEXT("Belastungstest: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon|Conceal|Night> <Soldaten> [Schritte=600]. Blockiert waehrend der Messung; Bericht unter Saved/Benchmarks."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UMilBenchmarkSubsystem* Bench = World ? World->GetSubsystem<UMilBenchmarkSubsystem>() : nullptr;
 		FMilBenchmarkConfig Config;
 		if (!Bench || Args.Num() < 2 || !UMilBenchmarkSubsystem::ParseScenario(Args[0], Config.Scenario))
 		{
-			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon|Conceal> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
+			UE_LOG(LogMilSim, Warning, TEXT("Aufruf: MilSim.Bench.Run <Idle|Move|Fight|Order|Far|Assault|Mech|Tactics|Combined|Supply|Fortified|Armor|Urban|Brigade|Mech2|Urban2|Air|Recon|Conceal|Night> <Soldaten> [Schritte] (nur im Spiel/PIE)"));
 			return;
 		}
 		Config.Soldiers = FCString::Atoi(*Args[1]);

@@ -94,6 +94,7 @@ private:
 	TArray<float> VehicleVisibility;
 	TArray<float> VehicleThermalVisibility;	// NA-M2
 	double NextNightFlareTime = 0.0;	// NA-M5
+	UPROPERTY(Transient) mutable TObjectPtr<const class UMilCombatSubsystem> FlareSource;	// NA-M3: Leuchtkugeln
 	int32 NightFlaresFired = 0;
 	void UpdateHearing();
 	void UpdateVehicleHearing();

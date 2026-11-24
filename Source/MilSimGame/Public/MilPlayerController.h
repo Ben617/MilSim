@@ -325,6 +325,11 @@ private:
 	mutable FMilVehicleId CursorEnemyVehicle;	// gegnerisches Fahrzeug unter dem Mauszeiger (Zusatzwaffe, E-M6)
 	void OnToggleDebugUI(const FInputActionValue& Value);
 	void OnToggleFireSupport(const FInputActionValue& Value);
+	// NA-M6: Bildfilter reihum (aus -> Restlicht -> Waermebild, soweit die Auswahl die Geraete hat -> aus)
+	void OnToggleNightView(const FInputActionValue& Value);
+public:
+	void CycleNightView();
+protected:
 	void HandleFireSupportClick(const FVector& Location);
 	void OnFormationHotkey(int32 Index);
 	void OnFormTeam(const FInputActionValue& Value);

@@ -92,6 +92,17 @@ bool FMilSceneLookMathTest::RunTest(const FString& Parameters)
 	const FMilSceneLookState Night = Evaluate(Params, 1.f, 0.f, 0.f);
 	TestTrue(TEXT("Nacht: Mond"), Night.bMoon);
 	TestEqual(TEXT("Nacht: Mondlicht"), Night.LightLux, Params.MoonLux, 1e-4f);
+	// NA-M6: Mondlauf - kurz nach der Daemmerung tief, um Mitternacht hoeher (begrenzt)
+	{
+		const FMilSceneLookState Early = MilSim::SceneLook::Evaluate(Params, 21.f, 0.f, 0.f);
+		const FMilSceneLookState Midnight = MilSim::SceneLook::Evaluate(Params, 0.f, 0.f, 0.f);
+		if (Early.bMoon && Midnight.bMoon)
+		{
+			TestTrue(TEXT("Mond steigt zur Mitternacht"), -Midnight.LightRotation.Pitch >= -Early.LightRotation.Pitch);
+			TestTrue(TEXT("Mond nicht ueber der Grenze"), -Midnight.LightRotation.Pitch <= Params.MoonElevation + 0.1f);
+			TestTrue(TEXT("Mond nicht unter der Mindesthoehe"), -Early.LightRotation.Pitch >= Params.MoonMinElevation - 0.1f);
+		}
+	}
 	TestEqual(TEXT("Nacht: Nachtbelichtung"), Night.EV100, Params.NightEV100, 1e-4f);
 	TestTrue(TEXT("Nacht: Mond scheint von oben"), Night.LightRotation.Vector().Z < -0.4f);
 	TestTrue(TEXT("Nacht: blaeulicher Weissabgleich"), Night.WhiteBalance < Noon.WhiteBalance);

@@ -507,6 +507,16 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
   Stichproben-Profiler (`FMilStackSampler`, `-dpcvars=MilSim.Perf.Sample=1`, Bericht `Saved/Benchmarks/Samples_*.md`).
   Raumraster mit dichter Zelltabelle und neuem `QuerySegment` (bitgleich): Fight ~6,0 ms, Mech ~8,1 ms (im Budget); 525/525 grün.
   Details `docs/PERFORMANCE.md`.
+- **Kapitel NA Nachtsicht, Wärme und Nachtkampf abgeschlossen (2026-11-25, `docs/CONCEPT_NIGHT.md`):**
+  - Gerätestufen (Vorgabe Restlichtverstärker, Wärmebild für Panzerabwehr und Scharfschützen); Nacht wirkt auch in
+    der Zielwahl.
+  - Wärmesignatur der Fahrzeuge, Mehrspektral-Netz.
+  - Mündungsfeuer und Leuchtkugel heben die Dunkelheit auf.
+  - Lichtdisziplin mit Befehl „Licht an/aus“; nachts langsamere Bewegung.
+  - KI: Feuerdisziplin 150 m, Leuchtkugeln auf gehörte Gegner, Angriff nach Nachtsicht.
+  - Mondlauf, Bildfilter (Taste L).
+  - Lastfall `Night`.
+  - 531/531 grün; Sichttest offen.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:

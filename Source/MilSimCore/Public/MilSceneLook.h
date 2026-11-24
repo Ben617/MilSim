@@ -59,9 +59,13 @@ struct MILSIMCORE_API FMilSceneLookParams
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SceneLook|Light", meta = (ClampMin = "0", Units = "Lux"))
 	float MoonLux = 0.5f;
 
-	// Hoehe des Mondes ueber dem Horizont (Grad) - fest, solange es keinen Mondlauf gibt (PLATZHALTER)
+	// NA-M6: Mondlauf - der Mond steht der Sonne gegenueber (Vollmond, PLATZHALTER) und steigt mit der Nacht bis zu
+	// MoonElevation; nie unter MoonMinElevation, damit die Nacht spielbar bleibt
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SceneLook|Light")
 	float MoonElevation = 35.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SceneLook|Light")
+	float MoonMinElevation = 10.f;
 
 	// Unter dieser Sonnenhoehe (Grad) uebernimmt der Mond das gerichtete Licht
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SceneLook|Light")

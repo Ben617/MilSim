@@ -313,6 +313,18 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 	float NightCondition[3];
 	float NightRevealed = 1.f;
 	PerceptionSubsystem->ComputeConditions(NightCondition, nullptr, nullptr, &NightRevealed);	// NA-M1/M3
+	// NA-M3: Leuchtkugeln direkt aus der eigenen Liste (vorher je Kandidat ueber die Wahrnehmung: 1 ms je Schritt)
+	auto IsLitByFlare = [this](const FVector& P)
+	{
+		for (const FMilMarker& Flare : Flares)
+		{
+			if (Flare.SecondsLeft > 0.f && FVector::DistSquared2D(Flare.Location, P) <= FMath::Square(Flare.Radius))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
 	float NightDarkness = 0.f;	// NA-M5: Feuerdisziplin
 	if (const UMilScenarioSubsystem* NightScenario = GetWorld()->GetSubsystem<UMilScenarioSubsystem>())
 	{
@@ -445,6 +457,12 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 				continue;
 			}
 			const float Distance = FMath::Sqrt(DistanceSquared);
+			// NA-M5: Feuerdisziplin vor der teuren Sichtbarkeit pruefen - weiter als 150 m kommt nur ein Vorrangziel
+			// oder ein feuernder Gegner in Frage (gleiches Ergebnis, nachts sonst 4 ms Zielsuche je Schritt)
+			if (bNightHoldFire && !bPriority && Distance > MilSim::Perception::NightHoldFireRange && !PerceptionSubsystem->HasFiredRecently(j))
+			{
+				continue;
+			}
 			// Erkennbar: innerhalb der Erkennungsreichweite (Sichtweite x Sichtbarkeit x Signatur)
 			const float Visibility = MilSim::Posture::FindModifiers(Store.GetStats()[j], Store.GetPostures()[j].Current).VisibilityFactor
 				* EngineeringSubsystem->ConcealmentFactor(j); // Tarnung (H-M5: Wald, Gebaeude)
@@ -453,7 +471,7 @@ void UMilCombatSubsystem::UpdateTargets(float StepSeconds, const FMilSpatialGrid
 			float Detection = MilSim::Perception::DetectionRange(SightRange, Visibility, bMoving, bTargetFiring,
 				Store.GetStats()[j].Perception);
 			// NA-M3: Muendungsfeuer und Leuchtkugel heben die Dunkelheit auf (SightRange enthaelt schon den Nachtfaktor)
-			if (ShooterCondition < NightRevealed && ShooterCondition > 0.f && (bTargetFiring || PerceptionSubsystem->IsIlluminated(Bases[j])))
+			if (ShooterCondition < NightRevealed && ShooterCondition > 0.f && (bTargetFiring || IsLitByFlare(Bases[j])))
 			{
 				Detection *= MilSim::Perception::RevealedCondition(ShooterCondition, NightRevealed) / ShooterCondition;
 			}

@@ -1,4 +1,4 @@
-# Kapitel NA – Nachtsicht, Wärme und Nachtkampf (Entwurf)
+# Kapitel NA – Nachtsicht, Wärme und Nachtkampf (abgeschlossen 2026-11-25)
 
 Stand 2026-11-24. **Freigegeben 2026-11-24** (Antworten in §8a). Vom Benutzer am 2026-11-24 aus Kapitel TA herausgelöst:
 TA-M4 (Wärme) wandert hierher und bildet zusammen mit Nachtsicht und Nachtkampf ein eigenes Kapitel.
@@ -179,4 +179,50 @@ verrät sich. Alles bleibt datengetrieben, ohne Sonderwerte je Nation im Kerncod
   - Bei schlechterer Nachtsicht steigt sie.
 - **Tests:** `MilSim.Game.Integration.NightFlare` (Tag 0, Nacht 2 Leuchtkugeln) und `MilSim.Core.Night.Movement`
   (Angriffsfaktor). Volle Reihe 531 von 531 grün.
+
+### NA-M6 Darstellung (2026-11-25)
+- **Mondlauf:** Der Mond steht der Sonne gegenüber (Vollmond, PLATZHALTER). An der Dämmerungsgrenze steht er auf
+  10° (`MoonMinElevation`), je Grad tieferer Sonne 2° höher, höchstens 35° (`MoonElevation`). Vorher stand er fest
+  auf 35°.
+- **Bildfilter Nachtsicht und Wärmebild** (`UMilSceneLookSubsystem::SetViewFilter`, nur Darstellung):
+  - **Taste L** schaltet reihum: aus, Restlichtverstärker, Wärmebild. Angeboten wird nur, was die Auswahl an Geräten
+    hat (Soldaten, aufgesessen auch das Fahrzeug). Konsole `MilSim.Look.Filter 0|1|2`.
+  - Restlichtverstärker: grün, aufgehellt, Körnung, Vignette. Wärmebild: grau, kontrastreich, aufgehellt.
+  - PLATZHALTER ohne eigenes Material: Das Wärmebild hebt heiße Ziele noch nicht hervor.
+- **Leuchtkugel als Licht:** Das Punktlicht gab es schon (E-M6). Sein Radius ist jetzt 2,5-mal so groß wie der
+  Meldeumkreis (vorher das 1,5-Fache).
+- **Nicht umgesetzt:** Sternhimmel.
+- **Sichttest für dich:**
+  - Szenario nachts (Tageszeit 2 Uhr): Steht der Mond je nach Stunde anders?
+  - Taste L mit einem Panzerabwehrtrupp: Filter Restlicht, dann Wärmebild, dann aus.
+  - Erhellt eine Leuchtkugel die Umgebung?
+
+### NA-M7 Abschluss (2026-11-25) – Kapitel NA abgeschlossen
+- **Lastfall `Night`** (`MilSimPerf.Stress.Night_*`, `MilSimPerf.World.Night_*`):
+  - Wie Fight, aber um 2 Uhr nachts und mit Fronten auf halbem Abstand (je 90 m): Die Nachtsicht mit
+    Restlichtverstärker reicht etwa 240 m, die Feuerdisziplin erlaubt 150 m.
+  - Mit dem Abstand von Fight sahen sich die Seiten in 30 s nicht, es fiel kein Schuss.
+- **Messung 5 040 Soldaten** (warmer Rechner, direkt nacheinander):
+
+  | Lauf | Mittel | p99 | Schüsse / Treffer | Leuchtkugeln |
+  |---|---|---|---|---|
+  | `Stress.Night_5000` | 9,86 / 10,69 ms | 17,0 / 16,9 ms | 18 210 / 5 564 | 30 |
+  | `Stress.Fight_5000` (Vergleich) | 7,14 / 7,89 ms | 13,1 / 14,9 ms | 11 984 / 2 313 | – |
+
+- **Befund:**
+  - Night ist etwa 1,4-mal so teuer wie Fight. Das Gefecht ist dichter: 52 % mehr Schüsse und 2,4-mal so viele
+    Treffer, weil die Fronten näher stehen.
+  - Zwei Engstellen aus der Nacht-Logik waren 1,2 bzw. 2–3 ms teuer und sind behoben:
+    - `IsIlluminated` suchte je Zielkandidat das Kampf-Subsystem. Jetzt prüft der Kampf seine eigene Liste, die
+      Wahrnehmung merkt sich den Zeiger.
+    - Die Feuerdisziplin wird jetzt vor der teuren Sichtbarkeit geprüft. Das Ergebnis ist gleich.
+  - Fight ändert sich nicht (gleiche Schüsse und Treffer): Am Tag greift keine Nachtregel.
+- **Volle Testreihe:** 531 von 531 grün.
+- **Offen nach dem Kapitel:**
+  - Blendung im Wärmebild durch Brände und Leuchtkugeln.
+  - Mehrspektral-Netz in den Realdaten (heute nur Eigenschaft der Definition).
+  - Engere Formation bei Nacht.
+  - Echtes Wärmebild-Material (heiße Ziele hervorheben) und Sternhimmel.
+  - Wärmebildgenerationen als Reichweitenfaktor.
+  - Die Gerätewerte und Faktoren sind PLATZHALTER.
 

@@ -148,12 +148,15 @@ void UMilPerceptionSubsystem::UpdateNightFlares()
 
 bool UMilPerceptionSubsystem::IsIlluminated(const FVector& Location) const
 {
-	const UMilCombatSubsystem* Combat = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr;
-	if (!Combat)
+	if (!FlareSource)
+	{
+		FlareSource = GetWorld() ? GetWorld()->GetSubsystem<UMilCombatSubsystem>() : nullptr;	// einmal suchen (Grundlast)
+	}
+	if (!FlareSource)
 	{
 		return false;
 	}
-	for (const UMilCombatSubsystem::FMilMarker& Flare : Combat->GetFlares())
+	for (const UMilCombatSubsystem::FMilMarker& Flare : FlareSource->GetFlares())
 	{
 		if (Flare.SecondsLeft > 0.f && FVector::DistSquared2D(Flare.Location, Location) <= FMath::Square(Flare.Radius))
 		{

@@ -114,7 +114,7 @@ void AMilFlareActor::Start(float InRadius, float InSeconds)
 	}
 	Seconds = FMath::Max(0.5f, InSeconds);
 	Elapsed = 0.f;
-	Light->SetAttenuationRadius(FMath::Max(1000.f, InRadius * 1.5f));
+	Light->SetAttenuationRadius(FMath::Max(1000.f, InRadius * 2.5f));	// NA-M6: erhellt sichtbar ueber den Meldeumkreis hinaus
 	Light->SetIntensity(200000.f);
 	if (UMaterialInstanceDynamic* Material = Ball->CreateDynamicMaterialInstance(0))
 	{
