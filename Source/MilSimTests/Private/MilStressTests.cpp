@@ -18,7 +18,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilStressTest, "MilSimPerf.Stress",
 
 void FMilStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor"), TEXT("Urban"), TEXT("Brigade"), TEXT("Mech2"), TEXT("Urban2"), TEXT("Urban3"), TEXT("Naval"), TEXT("Air"), TEXT("UnitTactics"), TEXT("Strategy"), TEXT("Recon") })
+	for (const TCHAR* Scenario : { TEXT("Idle"), TEXT("Move"), TEXT("Fight"), TEXT("Order"), TEXT("Far"), TEXT("Assault"), TEXT("Mech"), TEXT("Tactics"), TEXT("Combined"), TEXT("Supply"), TEXT("Fortified"), TEXT("Armor"), TEXT("Urban"), TEXT("Brigade"), TEXT("Mech2"), TEXT("Urban2"), TEXT("Urban3"), TEXT("Naval"), TEXT("Air"), TEXT("UnitTactics"), TEXT("Strategy"), TEXT("Recon"), TEXT("Conceal") })
 	{
 		for (const int32 Soldiers : { 500, 1000, 2500, 5000 })
 		{
@@ -72,6 +72,11 @@ bool FMilStressTest::RunTest(const FString& Parameters)
 			TestTrue(FString::Printf(TEXT("Fern: fast alle Soldaten aggregiert (%d)"), Result.AggregatedSoldiersAtEnd),
 				Result.AggregatedSoldiersAtEnd >= Result.SpawnedSoldiers * 9 / 10);
 			TestTrue(FString::Printf(TEXT("Fern: Verbaende bewegen sich (%.1f m)"), Result.MeanDistanceMovedMeters), Result.MeanDistanceMovedMeters > 10.0);
+			break;
+		case EMilBenchmarkScenario::Conceal:
+			// TA-M7: Verteidiger unter Tarnnetz, trotzdem Gefecht (die Angreifer kommen nah genug heran)
+			TestTrue(FString::Printf(TEXT("Conceal: Fahrzeuge getarnt (%d)"), Result.ConcealedVehiclesAtStart), Result.ConcealedVehiclesAtStart > 0);
+			TestTrue(FString::Printf(TEXT("Conceal: Gefecht (%d Schuesse)"), Result.ShotsFired), Result.ShotsFired > 0);
 			break;
 		case EMilBenchmarkScenario::Recon:
 			// AU-M7: Spaehzuege klaeren auf (mit Drohnen) und melden; daneben das Gefecht wie Fight
@@ -242,7 +247,7 @@ IMPLEMENT_COMPLEX_AUTOMATION_TEST(FMilWorldStressTest, "MilSimPerf.World",
 
 void FMilWorldStressTest::GetTests(TArray<FString>& OutBeautifiedNames, TArray<FString>& OutTestCommands) const
 {
-	for (const TCHAR* Scenario : { TEXT("Mech"), TEXT("Fight") })
+	for (const TCHAR* Scenario : { TEXT("Mech"), TEXT("Fight"), TEXT("Conceal") })
 	{
 		for (const int32 Soldiers : { 2500, 5000 })
 		{

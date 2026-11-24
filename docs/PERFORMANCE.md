@@ -186,6 +186,22 @@ liegt am selben Tag bei 7,59 ms.
 - TA-M1 (Sichtbarkeit der Fahrzeuge) rechnet einmal je Durchlauf ohne zusätzliche Abfragen.
 - Offen, wie die Grundlast insgesamt.
 
+## Kapitel TA abgeschlossen (TA-M7, 2026-11-24)
+
+Neuer Lastfall **Conceal**: Aufstellung wie Mech. Alle Fahrzeuge der Seite 1 stehen unter Tarnnetz und bleiben am
+Ort, Seite 0 greift an. Auf der großen Karte (`MilSimPerf.World.Conceal_*`) kommt der Wald dazu.
+
+| Lastfall (5 040) | Mittel | p95 | p99 | Max | Schüsse / Treffer |
+|---|---|---|---|---|---|
+| Stress.Mech (Vergleich, derselbe Tag) | 11,16 | 14,27 | 17,31 | 22,83 | 26 224 / 1 163 |
+| Stress.Conceal | 10,29 | 13,23 | 16,41 | 26,30 | 25 710 / 1 138 |
+| World.Conceal (Wald) | 11,24 | 14,21 | 16,71 | 21,67 | 32 086 / 646 |
+| Stress.Fight (im selben Lauf) | 8,11 | 11,38 | 13,61 | 15,83 | 11 984 / 2 313 |
+
+**Befund:**
+- Tarnung, Signatur, Wald und Stufen am Kontakt kosten nichts Messbares: Conceal liegt bei bzw. unter Mech.
+- Fight streut auf diesem Rechner zwischen 6,4 und 8,1 ms bei gleichen Schüssen; die Grundlast bleibt offen.
+
 ## Kapitel AU abgeschlossen (AU-M7, 2026-11-19)
 
 Neuer Lastfall **Recon**: wie Fight, dazu zwei deutsche Aufklärungskompanien hinter Seite 0. Sie fahren Fennek

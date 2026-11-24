@@ -90,7 +90,7 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
 | **TA-M1** Signatur | Silhouette der Fahrzeuge, Tätigkeit (Staub, Motor), Faktoren als Daten; Fahrzeuge nicht mehr fest 1,0 | Kerntests je Faktor; Lastfall Fight unverändert im Rahmen |
 | **TA-M2** Tarnen | Befehl Tarnen (behelfsmäßig/Netz), Bauzeit, Verlust beim Fahren, automatisch im Halt (§4), Tarnnetz-Bauwerk | Integrationstest: getarnter Panzer wird erst auf kürzere Entfernung entdeckt |
 | **TA-M3** Wald und Hecken | Dichteraster aus der Landnutzung, Ziel im Wald, Sicht durch Wald | Test: Gegner 80 m im Wald unsichtbar, am Waldrand sichtbar |
-| **TA-M4** Wärme | Wärmesignatur der Fahrzeuge (warm nach Fahrt), Mehrspektral-Tarnnetz | Test: nachts mit Wärmebild sieht man das warme Fahrzeug weiter |
+| ~~**TA-M4** Wärme~~ | verschoben in Kapitel NA (`docs/CONCEPT_NIGHT.md`, NA-M2), Entscheidung 2026-11-24 | – |
 | **TA-M5** Stufen | Entdeckt/Erkannt/Identifiziert am Kontakt, Optikfaktoren, Beobachtungszeit, Meldungen | Kerntests der Stufen; Aufklärer meldet Klasse vor Typ |
 | **TA-M6** Anzeige und KI | Symbole je Stufe (Gelände, Minikarte, Lagekarte), Waffenwahl der KI nach Stufe | Integrationstest KI; Sichttest |
 | **TA-M7** Abschluss | Lastfall „Conceal“ (Wald, getarnte Verteidiger), Dokumente, volle Testreihe | Budget wie Fight |
@@ -112,6 +112,8 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
 3. Attrappen und Täuschung **später**.
 4. Der Spieler sieht **nur, was seine Seite sieht** (mit Stufen); keine Einstellung „alles zeigen“.
 5. Reihenfolge wie vorgeschlagen: TA-M1 bis TA-M3, dann TA-M5/M6, TA-M4 zuletzt.
+6. **Nachtrag 2026-11-24:** TA-M4 (Wärme) wird mit Nachtsicht und Nachtkampf ein eigenes Kapitel NA
+   (`docs/CONCEPT_NIGHT.md`). Kapitel TA schließt mit TA-M7.
 
 ## 9. Umsetzung
 
@@ -197,3 +199,27 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
 - **Tests und Messung:** volle Reihe 522 von 522 grün. Fight 6,4–6,9 ms bei gleichen Schüssen und Treffern, also
   ohne Mehrkosten.
 - **Offen:** Das 3D-Modell eines nur entdeckten Gegners ist weiterhin zu sehen; verborgen wird bisher nur das Zeichen.
+
+### TA-M7 Abschluss (2026-11-24) – Kapitel TA abgeschlossen
+- **Lastfall `Conceal`** (`EMilBenchmarkScenario::Conceal`, `MilSimPerf.Stress.Conceal_*`, auf der großen Karte mit
+  Wald auch `MilSimPerf.World.Conceal_*`):
+  - Aufstellung wie Mech (Fahrzeuge auf beiden Seiten, aufgesessen).
+  - Alle Fahrzeuge der Seite 1 stehen unter Tarnnetz und bleiben ohne Befehl am Ort; Seite 0 greift an.
+  - Er zeigt die Kosten von Signatur, Tarnung, Stufen am Kontakt und (große Karte) Wald.
+- **Messung 5040 Soldaten:**
+
+  | Lauf | Mittel | p99 | Schüsse | Treffer |
+  |---|---|---|---|---|
+  | `Stress.Conceal_5000` | 10,29 ms | 16,41 ms | 25 710 | 1 138 |
+  | `World.Conceal_5000` (Wald) | 11,24 ms | 16,71 ms | 32 086 | 646 |
+  | zum Vergleich `Stress.Mech_5000` (gleiche Aufstellung, 2026-11-24) | 11,16 ms | 17,31 ms | 26 224 | 1 163 |
+
+  Conceal liegt im Mech-Budget (Mittel ≤ 10,5, p99 ≤ 16 ms knapp darüber wie Mech selbst). Tarnung und Stufen kosten
+  also nichts Messbares; die Abweichungen gehören zur bekannten Grundlast (`docs/PERFORMANCE.md`).
+- **Volle Testreihe:** 522 von 522 grün (der Lastfall gehört zu `MilSimPerf.*` und läuft getrennt).
+- **Verschoben:** TA-M4 Wärme → Kapitel NA (`docs/CONCEPT_NIGHT.md`, NA-M2).
+- **Offen nach dem Kapitel:**
+  - Tarnzustand im Spielstand;
+  - 3D-Modell nur entdeckter Gegner verbergen (heute nur das Zeichen);
+  - Tarnnetz-Ausstattung je Fahrzeug in den Daten;
+  - Attrappen und Täuschung (Entscheidung: später).

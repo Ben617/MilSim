@@ -53,6 +53,8 @@ enum class EMilBenchmarkScenario : uint8
 	           // Luftnahunterstuetzung an (Erdkampfflugzeug), Seite 1 haelt Flugabwehr bereit; Kampf/KI an
 	Recon,     // Kapitel AU (AU-M7): wie Fight, dazu zwei deutsche Aufklaerungskompanien hinter Seite 0 (Fennek, aufgesessen,
 	           // je Spaehzug ein Drohnentrupp); jeder Spaehzug klaert gegen die Front auf (Spruenge, Meldungen, Drohnen); Kampf/KI an
+	Conceal,   // Kapitel TA (TA-M7): wie Mech, aber Seite 1 steht getarnt (Tarnnetz) und bleibt am Ort, Seite 0 greift an;
+	           // zeigt die Kosten der Signatur, der Stufen am Kontakt und (auf der grossen Karte) des Waldes; Kampf/KI an
 };
 
 USTRUCT()
@@ -102,6 +104,7 @@ struct FMilBenchmarkResult
 	UPROPERTY() int32 ReconRunsAtStart = 0;		// Lastfall Recon (AU-M7)
 	UPROPERTY() int32 ReconDronesAtStart = 0;
 	UPROPERTY() int32 ReconReports = 0;
+	UPROPERTY() int32 ConcealedVehiclesAtStart = 0;	// Lastfall Conceal (TA-M7)
 	UPROPERTY() int32 BuildingsAtStart = 0;
 	UPROPERTY() int32 OccupiedAtStart = 0;
 	// D-M8: Entscheidungen der Fuehrungs-KI und Meldungen waehrend der Messung

@@ -485,7 +485,11 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - TA-M3: Wald verdeckt (Ziel im Wald ×0,35, mehr als 40 m Wald dazwischen verdeckt die Sicht).
 - TA-M5/M6: Stufen Entdeckt/Erkannt/Identifiziert am Kontakt, Zeichen „?“ bzw. Gattung ohne Größe, Meldungen mit
   Anzahl identifizierter Fahrzeuge, Zielwahl mit Tarnung und Wald, Lenkflugkörper nur auf erkannte Ziele.
-- Offen: TA-M4 Wärme, TA-M7 Abschluss.
+- TA-M7: Lastfall `Conceal` (wie Mech, Seite 1 unter Tarnnetz): 10,29 ms auf der Lastkarte, 11,24 ms auf der großen
+  Karte mit Wald, im Rahmen von Mech; volle Reihe 522/522 grün. **Kapitel TA abgeschlossen.**
+- TA-M4 Wärme ist verschoben in das neue **Kapitel NA Nachtsicht, Wärme und Nachtkampf** (`docs/CONCEPT_NIGHT.md`,
+  Entwurf, offene Fragen in §8).
+- Offen: Tarnzustand im Spielstand, 3D-Modell nur entdeckter Gegner verbergen.
 - Kapitel NU (USA/Russland) ist freigegeben (`docs/CONCEPT_NATIONAL_USA_RUS.md`), noch nicht begonnen.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
