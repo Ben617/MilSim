@@ -95,6 +95,9 @@ struct FMilVehicleState
 	// Fahrzeugdeck (B-M3): Dieses Fahrzeug wird von einem anderen getragen (Landungsboot, Landungsschiff).
 	// Es bewegt sich nicht selbst, steht auf dem Traeger und ist nicht beschiessbar, bis es ueber die Rampe faehrt.
 	FMilVehicleId Carrier;
+	// Kapitel TA (TA-M2): Tarnen - Sekunden Tarnarbeit im Stand und ob gerade getarnt wird (Befehl "Tarnen")
+	float CamoSeconds = 0.f;
+	bool bCamouflaging = false;
 };
 
 struct FMilWeaponStationState

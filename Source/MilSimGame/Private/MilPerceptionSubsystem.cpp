@@ -174,6 +174,8 @@ void UMilPerceptionSubsystem::UpdateSpotting(const FMilSpatialGrid& /*Grid*/, TC
 				const bool bNoDust = Surface == Road || Surface == Water || Surface == Snow || Surface == Mud;
 				Visibility *= MilSim::Perception::DustFactor(Speed, bNoDust, Precipitation);
 			}
+			// TA-M2: Tarnung (im Stand voll, in Fahrt nur noch Zweige)
+			Visibility *= MilSim::Perception::CamoFactor(MilSim::Perception::CamoLevel(VS.GetStates()[v].CamoSeconds), FMath::Abs(Speed) > 50.f);
 			VehicleVisibility[v] = Visibility;
 		}
 	}

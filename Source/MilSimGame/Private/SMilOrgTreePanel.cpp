@@ -34,6 +34,7 @@
 #include "MilWeaponCycle.h"
 #include "MilLogisticsSubsystem.h"
 #include "MilPosture.h"
+#include "MilPerception.h"
 
 #define LOCTEXT_NAMESPACE "MilOrgTreePanel"
 
@@ -495,6 +496,16 @@ FText SMilOrgTreePanel::GetDetailsText() const
 			VehicleText += FString::Printf(TEXT("%s %s  (%s)  Besatzung %d/%d  Kraftstoff %.0f/%.0f l%s\n"), *Def->DisplayName.ToString(), *Vehicle.ToString(),
 				*Orgs->GetOrgPath(VStore.GetIdentities()[Index].Org), VStore.CountOccupants(Vehicle), Def->Seats.Num(), State.Fuel, Def->Fuel.Capacity,
 				State.bDestroyed ? TEXT("  ZERSTOERT") : TEXT(""));
+			// TA-M2: Tarnung
+			{
+				const MilSim::Perception::EMilCamoLevel Camo = MilSim::Perception::CamoLevel(State.CamoSeconds);
+				if (Camo != MilSim::Perception::EMilCamoLevel::None || State.bCamouflaging)
+				{
+					VehicleText += FString::Printf(TEXT("   Tarnung: %s%s\n"),
+						Camo == MilSim::Perception::EMilCamoLevel::Net ? TEXT("Tarnnetz") : Camo == MilSim::Perception::EMilCamoLevel::Makeshift ? TEXT("behelfsmaessig") : TEXT("keine"),
+						State.bCamouflaging ? *FString::Printf(TEXT(" (Arbeit %.0f %%)"), 100.f * State.CamoSeconds / MilSim::Perception::NetCamoSeconds) : TEXT(""));
+				}
+			}
 			// Spieltest 2026-11-20: Ausfall von Antrieb bzw. Waffen ausdruecklich nennen (Prozentzahlen allein uebersah man)
 			if (!State.bDestroyed)
 			{

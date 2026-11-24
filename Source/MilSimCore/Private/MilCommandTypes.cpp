@@ -63,7 +63,7 @@ namespace MilSim::Commands
 			|| CommandType == MilSimTags::Command_Recon || CommandType == MilSimTags::Command_Rally
 			|| CommandType == MilSimTags::Command_Reserve
 			|| CommandType == MilSimTags::Command_ClearLane || CommandType == MilSimTags::Command_Defuse || CommandType == MilSimTags::Command_LayMines
-			|| CommandType == MilSimTags::Command_Extinguish
+			|| CommandType == MilSimTags::Command_Extinguish || CommandType == MilSimTags::Command_Camouflage
 			|| CommandType == MilSimTags::Command_DemolishBridge || CommandType == MilSimTags::Command_RepairBridge
 			|| CommandType == MilSimTags::Command_PlaceIED || CommandType == MilSimTags::Command_Detonate
 			|| CommandType == MilSimTags::Command_Occupy || CommandType == MilSimTags::Command_ClearBuilding

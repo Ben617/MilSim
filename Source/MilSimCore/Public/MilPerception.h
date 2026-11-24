@@ -125,6 +125,18 @@ namespace MilSim::Perception
 	inline constexpr float DustMaxPrecipitation = 0.3f;	// bei mehr Regen kein Staub
 	MILSIMCORE_API float DustFactor(float SpeedCmPerSecond, bool bPavedOrWet, float Precipitation);
 
+	// TA-M2: Tarnen eines Fahrzeugs (nur auf Befehl, Entscheidung 2026-11-24). Die Tarnung waechst im Stand: nach
+	// MakeshiftCamoSeconds behelfsmaessig (Zweige), nach NetCamoSeconds mit Tarnnetz. Beim Fahren faellt das Netz
+	// sofort weg, die Zweige bleiben (schwaecher). PLATZHALTER-Werte.
+	enum class EMilCamoLevel : uint8 { None, Makeshift, Net };
+	inline constexpr float MakeshiftCamoSeconds = 120.f;
+	inline constexpr float NetCamoSeconds = 300.f;
+	inline constexpr float MakeshiftCamoFactor = 0.6f;
+	inline constexpr float MakeshiftMovingFactor = 0.8f;
+	inline constexpr float NetCamoFactor = 0.4f;
+	MILSIMCORE_API EMilCamoLevel CamoLevel(float CamoSeconds);
+	MILSIMCORE_API float CamoFactor(EMilCamoLevel Level, bool bMoving);
+
 	// Ungefaehrer Ort eines gehoerten Gerauschs: Quelle + deterministischer Versatz bis Accuracy (Seed z. B. aus IDs/Schritt)
 	MILSIMCORE_API FVector HeardLocation(const FVector& Source, float Accuracy, uint32 Seed);
 

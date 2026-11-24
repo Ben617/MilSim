@@ -361,6 +361,7 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 				|| Type == MilSimTags::Command_FireMission || Type == MilSimTags::Command_Hold || Type == MilSimTags::Command_Observe
 				|| Type == MilSimTags::Command_Reload || Type == MilSimTags::Command_Stop || Type == MilSimTags::Command_Detonate
 				|| Type == MilSimTags::Command_Unhitch || Type == MilSimTags::Command_ToggleRelocate
+				|| Type == MilSimTags::Command_Camouflage
 				|| Type == MilSimTags::Command_TrenchCover || Type == MilSimTags::Command_TrenchReady
 				|| Type == MilSimTags::Command_TrenchReverse || Type == MilSimTags::Command_TrenchBlock;
 			if (!bStays)
@@ -611,6 +612,29 @@ void UMilCommandSubsystem::ProcessPendingCommands()
 			UMilEngineeringSubsystem* Engineering = GetWorld()->GetSubsystem<UMilEngineeringSubsystem>();
 			const bool bStarted = Engineering && Engineering->StartDefuse(Units, Pending.Request.TargetLocation, Pending.Request.IssuerFaction);
 			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Entschaerfen %s"), *Pending.Id.ToString(), bStarted ? TEXT("begonnen") : TEXT("nicht moeglich"));
+			continue;
+		}
+		// Tarnen (TA-M2): die Fahrzeuge der Auswahl bzw. der Soldaten beginnen im Stand mit der Tarnarbeit
+		if (Pending.Request.CommandType == MilSimTags::Command_Camouflage)
+		{
+			FMilVehicleStore& CamoStore = VehicleSubsystem->GetStoreMutable();
+			TArray<FMilVehicleId> CamoVehicles(Pending.Request.Vehicles);
+			for (const FMilUnitId Unit : Units)
+			{
+				CamoVehicles.AddUnique(CrewSubsystem->GetVehicleOf(Unit));
+			}
+			int32 Started = 0;
+			for (const FMilVehicleId V : CamoVehicles)
+			{
+				const int32 Index = CamoStore.IndexOf(V);
+				const UMilVehicleDefinition* Def = Index != INDEX_NONE ? CamoStore.GetDefinitions()[Index] : nullptr;
+				if (Def && Def->Category == EMilVehicleCategory::Land && !CamoStore.GetStates()[Index].bDestroyed)
+				{
+					CamoStore.GetStatesMutable()[Index].bCamouflaging = true;
+					++Started;
+				}
+			}
+			UE_LOG(LogMilSimCommand, Log, TEXT("Befehl %s: Tarnen - %d Fahrzeuge"), *Pending.Id.ToString(), Started);
 			continue;
 		}
 		// Loeschen (KA-M10): Pioniere gehen in das brennende Gebaeude
@@ -2816,6 +2840,10 @@ void UMilCommandSubsystem::GetAvailableCommands(const FGameplayTag& Faction, TCo
 			if (!Def)
 			{
 				continue;
+			}
+			if (Def->Category == EMilVehicleCategory::Land)
+			{
+				OutCommands.AddTag(MilSimTags::Command_Camouflage);	// TA-M2
 			}
 			if (Def->HasCapability(TowCap))
 			{

@@ -479,6 +479,12 @@ WK7-M8). Konflikte nur in `MilSimGame.Build.cs`, `MilSimTests.Build.cs` (Modulli
 zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnittstelle GS
 (`docs/CONCEPT_BATTLE_INTERFACE.md`) an die gebauten Typen von WK7-M5/M7 anpassen.
 
+**Kapitel TA Tarnung (2026-11-24, `docs/CONCEPT_CAMOUFLAGE.md`):**
+- TA-M1: Fahrzeuge sind nach Silhouette und Staub sichtbar statt fest 1,0.
+- TA-M2: Befehl „Tarnen“ (Zweige nach 2 min, Tarnnetz nach 5 min, Netz fällt beim Fahren weg).
+- Offen: TA-M3 Wald und Hecken, TA-M5/M6 Stufen Entdeckt/Erkannt/Identifiziert, TA-M4 Wärme, TA-M7.
+- Kapitel NU (USA/Russland) ist freigegeben (`docs/CONCEPT_NATIONAL_USA_RUS.md`), noch nicht begonnen.
+
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:
   - Wege führten seitlich versetzt an der Brücke vorbei bzw. schräg darauf. Der Blick voraus sah Wasser, das

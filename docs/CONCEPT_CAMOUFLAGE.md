@@ -133,3 +133,20 @@ Erkennungsreichweite = Sichtweite des Beobachters × Umwelt × **Signatur des Zi
   - Mech 10,79–11,28 ms (Budget ≤ 10,5): über dem Budget, aber nicht durch TA-M1 oder den Fahrzeugabstand. Mit
     neuem Schalter `MilSim.Vehicle.Spacing 0` misst Mech ebenso 10,84 bzw. 10,97 ms.
   - Der Anstieg seit dem 14.11. (9,12 ms) gehört zur ungeklärten Grundlast, siehe `docs/PERFORMANCE.md`.
+
+### TA-M2 Tarnen (2026-11-24)
+- **Befehl „Tarnen“** (`MilSim.Command.Camouflage`, Fahrzeugleiste) für ausgewählte Landfahrzeuge bzw. die Fahrzeuge
+  der ausgewählten Soldaten. **Nur auf Befehl.**
+- **Tarnarbeit im Stand** (`FMilVehicleState::CamoSeconds`):
+  - nach 2 min behelfsmäßig (Zweige), Sichtbarkeit ×0,6;
+  - nach 5 min Tarnnetz, Sichtbarkeit ×0,4.
+- **Beim Fahren:** Das Netz fällt sofort weg, die Zweige bleiben (×0,8 in Fahrt). Die Arbeit endet; für das Netz
+  braucht es einen neuen Befehl.
+- **Anzeige:** In der Detailanzeige des Fahrzeugs steht „Tarnung: behelfsmäßig/Tarnnetz (Arbeit …%)“.
+- **Werte:** PLATZHALTER. Alle Landfahrzeuge haben vorerst ein Tarnnetz; eine Ausstattung je Fahrzeug in den Daten
+  folgt bei Bedarf.
+- **Tests:**
+  - `MilSim.Core.Camouflage.Levels`;
+  - `MilSim.Game.Integration.Camouflage`: Kampfpanzer auf 450 m ungetarnt gesehen, mit Tarnnetz nicht mehr.
+- **Offen:** Der Tarnzustand wird noch nicht im Spielstand gespeichert. Soldaten tarnen sich weiter über Stellungen
+  und Haltung.

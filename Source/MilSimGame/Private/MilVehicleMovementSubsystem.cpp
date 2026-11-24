@@ -1,4 +1,5 @@
 #include "MilVehicleMovementSubsystem.h"
+#include "MilPerception.h"
 #include "MilStructure.h"
 #include "MilNavAreas.h"
 #include "MilSimSettings.h"
@@ -1504,6 +1505,20 @@ void UMilVehicleMovementSubsystem::SimulateStep(float StepSeconds)
 			Store.GetStatesMutable()[i].Carrier = FMilVehicleId();	// Traeger weg: Fahrzeug steht wieder selbst
 		}
 		const MilSim::VehicleMovement::FStepResult Result = MilSim::VehicleMovement::Step(Transform, Motion, Definition->Movement, SpeedFactor, bCanDrive, StepSeconds);
+		// Tarnen (TA-M2): im Stand waechst die Tarnung, beim Fahren faellt das Netz weg (Zweige bleiben) und die Arbeit endet
+		if (Definition->Category == EMilVehicleCategory::Land)
+		{
+			if (FMath::Abs(Motion.Speed) > 50.f)
+			{
+				State.CamoSeconds = FMath::Min(State.CamoSeconds, MilSim::Perception::MakeshiftCamoSeconds);
+				State.bCamouflaging = false;
+			}
+			else if (State.bCamouflaging && !State.bDestroyed)
+			{
+				State.CamoSeconds = FMath::Min(State.CamoSeconds + StepSeconds, MilSim::Perception::NetCamoSeconds);
+				State.bCamouflaging = State.CamoSeconds < MilSim::Perception::NetCamoSeconds;
+			}
+		}
 		if (Result.Distance > 0.f && Definition->Category == EMilVehicleCategory::Land
 			&& FVector::DistSquared2D(Transform.Location, LastGroundTrace[i]) > FMath::Square(200.f))
 		{

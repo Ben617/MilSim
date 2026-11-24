@@ -1271,4 +1271,59 @@ bool FMilAttackVehicleTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+
+// Kapitel TA (TA-M2): Ein Kampfpanzer 450 m vor einem gegnerischen Trupp wird gesehen. Nach dem Befehl "Tarnen" und
+// 5 min im Stand (Tarnnetz) sieht der Trupp ihn auf dieselbe Entfernung nicht mehr.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageTest, "MilSim.Game.Integration.Camouflage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageTest::RunTest(const FString& Parameters)
+{
+	using namespace MilLandTest;
+	if (!OpenMap(*this, false))
+	{
+		return false;
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]()
+	{
+		FContext C;
+		if (!C.Init())
+		{
+			return false;
+		}
+		UMilPerceptionSubsystem* Perception = C.World->GetSubsystem<UMilPerceptionSubsystem>();
+		const FMilOrgId Tank = C.Spawn(TEXT("DA_Org_TankCrew"), C.Blue, FVector(-22500.f, 500000.f, 0.f), 0.f, true);
+		C.Spawn(TEXT("DA_Org_Fireteam"), C.Red, FVector(22500.f, 500000.f, 0.f), 180.f);
+		const TArray<FMilVehicleId> V = C.VehiclesOf(Tank);
+		if (!TestTrue(TEXT("Panzer aufgestellt"), V.Num() == 1))
+		{
+			return true;
+		}
+		auto Seen = [&]()
+		{
+			const FMilContactList* Red = Perception->FindContacts(C.Red);
+			const FMilContact* Contact = Red ? Red->FindVehicle(V[0]) : nullptr;
+			return Contact && Contact->IsSeen(Perception->GetTime(), 5.0);
+		};
+		C.Simulation->RunStepsImmediately(200);
+		TestTrue(TEXT("ungetarnt auf 450 m gesehen"), Seen());
+		FMilCommandRequest Request;
+		Request.IssuerFaction = C.Blue;
+		Request.CommandType = MilSimTags::Command_Camouflage;
+		Request.Vehicles = V;
+		Request.bImmediate = true;
+		TestTrue(TEXT("Befehl Tarnen angenommen"), C.Commands->SubmitRequest(Request).IsAccepted());
+		C.Simulation->RunStepsImmediately(20 * 310);	// gut 5 min
+		const FMilVehicleState* State = C.Vehicles->GetStore().IndexOf(V[0]) != INDEX_NONE
+			? &C.Vehicles->GetStore().GetStates()[C.Vehicles->GetStore().IndexOf(V[0])] : nullptr;
+		TestTrue(TEXT("Tarnnetz nach 5 min"), State && MilSim::Perception::CamoLevel(State->CamoSeconds) == MilSim::Perception::EMilCamoLevel::Net);
+		C.Simulation->RunStepsImmediately(200);
+		TestFalse(TEXT("getarnt auf 450 m nicht mehr gesehen"), Seen());
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FEndPlayMapCommand());
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]() { MilTest::SetCombatEnabled(true); MilTest::SetAIEnabled(true); return true; }));
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

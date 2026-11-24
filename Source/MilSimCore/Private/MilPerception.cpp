@@ -141,6 +141,21 @@ namespace MilSim::Perception
 		return FMath::Clamp(FMath::Sqrt(Area / ReferenceSilhouetteCm2), MinSilhouetteFactor, MaxSilhouetteFactor);
 	}
 
+	EMilCamoLevel CamoLevel(float CamoSeconds)
+	{
+		return CamoSeconds >= NetCamoSeconds ? EMilCamoLevel::Net : CamoSeconds >= MakeshiftCamoSeconds ? EMilCamoLevel::Makeshift : EMilCamoLevel::None;
+	}
+
+	float CamoFactor(EMilCamoLevel Level, bool bMoving)
+	{
+		switch (Level)
+		{
+		case EMilCamoLevel::Net: return bMoving ? MakeshiftMovingFactor : NetCamoFactor;
+		case EMilCamoLevel::Makeshift: return bMoving ? MakeshiftMovingFactor : MakeshiftCamoFactor;
+		default: return 1.f;
+		}
+	}
+
 	float DustFactor(float SpeedCmPerSecond, bool bPavedOrWet, float Precipitation)
 	{
 		return FMath::Abs(SpeedCmPerSecond) >= DustMinSpeedCm && !bPavedOrWet && Precipitation <= DustMaxPrecipitation

@@ -29,4 +29,21 @@ bool FMilCamouflageSignatureTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+// TA-M2: Tarnstufen aus der Tarnarbeit, Wirkung im Stand und in Fahrt
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilCamouflageLevelTest, "MilSim.Core.Camouflage.Levels",
+	EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+bool FMilCamouflageLevelTest::RunTest(const FString& Parameters)
+{
+	using namespace MilSim::Perception;
+	TestTrue(TEXT("ohne Arbeit keine Tarnung"), CamoLevel(0.f) == EMilCamoLevel::None);
+	TestTrue(TEXT("nach 2 min behelfsmaessig"), CamoLevel(MakeshiftCamoSeconds) == EMilCamoLevel::Makeshift);
+	TestTrue(TEXT("nach 5 min Tarnnetz"), CamoLevel(NetCamoSeconds) == EMilCamoLevel::Net);
+	TestEqual(TEXT("ungetarnt 1,0"), CamoFactor(EMilCamoLevel::None, false), 1.f);
+	TestEqual(TEXT("Tarnnetz im Stand"), CamoFactor(EMilCamoLevel::Net, false), NetCamoFactor);
+	TestEqual(TEXT("in Fahrt nur noch Zweige"), CamoFactor(EMilCamoLevel::Net, true), MakeshiftMovingFactor);
+	TestTrue(TEXT("Netz besser als Zweige"), CamoFactor(EMilCamoLevel::Net, false) < CamoFactor(EMilCamoLevel::Makeshift, false));
+	return true;
+}
+
 #endif
