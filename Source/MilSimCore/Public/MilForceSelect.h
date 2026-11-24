@@ -22,8 +22,12 @@ namespace MilSim::ForceSelect
 	MILSIMCORE_API FString ServiceName(const FGameplayTag& Service);
 	// ND-M1: Rolle aus der Tabelle (ASCII, z. B. "Kampfunterstuetzer") -> Anzeige ("Kampfunterstützer")
 	MILSIMCORE_API FString RoleName(const FString& Role);
-	// MilSim.Service.Army/AirForce/Navy/Space in fester Reihenfolge
+	// MilSim.Service.Army/AirForce/Navy/MarineCorps/Space in fester Reihenfolge (Reiter der Kraefteauswahl; Weltraum
+	// immer zuletzt). NU-M1: Marine Corps als eigene Teilstreitkraft der USA.
 	MILSIMCORE_API TArray<FGameplayTag> AllServices();
+	// Fenster der Auswahl (0 Land, 1 Luft, 2 See, 3 Weltraum) einer Teilstreitkraft. Das Marine Corps kaempft an Land.
+	inline constexpr int32 NumWindows = 4;
+	MILSIMCORE_API int32 WindowOfService(const FGameplayTag& Service);
 
 	// Fenster einer Gliederung: Template.Service, sonst aus den Fahrzeugen (rekursiv): Luftfahrzeug (ausser kleinen
 	// Drohnen der Truppe) -> AirForce, Wasserfahrzeug (ausser Sturmbooten) -> Navy, sonst Army

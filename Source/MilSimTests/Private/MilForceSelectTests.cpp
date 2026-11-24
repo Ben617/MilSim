@@ -81,11 +81,22 @@ bool FMilForceSelectTableTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("DEU Panzertruppe: kein Regiment"), Table.Allows(DEU, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Regiment"))));
 	TestTrue(TEXT("RUS Panzertruppen: Regiment"), Table.Allows(RUS, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Regiment"))));
 	TestTrue(TEXT("RUS Luftlande (VDV)"), Table.Find(RUS, T(TEXT("MilSim.Branch.Airborne"))) != nullptr);
-	TestNull(TEXT("USA ohne VDV"), Table.Find(USA, T(TEXT("MilSim.Branch.Airborne"))));
-	if (const FBranchRow* Row = Table.Find(RUS, T(TEXT("MilSim.Branch.Aviation"))))
-	{
-		TestEqual(TEXT("RUS Heeresflieger bei den Luft- und Weltraumkraeften"), Row->Service, T(TEXT("MilSim.Service.AirForce")));
-	}
+	// NU-M1 (Vorschlag CONCEPT_NATIONAL_USA_RUS.md §2, freigegeben 2026-11-24)
+	TestTrue(TEXT("USA Airborne bis Brigade"), Table.Allows(USA, T(TEXT("MilSim.Branch.Airborne")), T(TEXT("MilSim.Echelon.Brigade"))));
+	TestTrue(TEXT("USA Kavallerie bis Squadron (Bataillon)"), Table.Allows(USA, T(TEXT("MilSim.Branch.Recon")), T(TEXT("MilSim.Echelon.Battalion"))));
+	TestFalse(TEXT("USA Panzertruppe: keine Division"), Table.Allows(USA, T(TEXT("MilSim.Branch.Armor")), T(TEXT("MilSim.Echelon.Division"))));
+	const FBranchRow* UsMarines = Table.Find(USA, T(TEXT("MilSim.Branch.MarineInfantry")));
+	TestTrue(TEXT("USA Marine Corps als eigene Teilstreitkraft"), UsMarines && UsMarines->Service == T(TEXT("MilSim.Service.MarineCorps")));
+	TestTrue(TEXT("Marine Corps ist ein Reiter"), AllServices().Contains(T(TEXT("MilSim.Service.MarineCorps"))));
+	TestEqual(TEXT("Weltraum bleibt der letzte Reiter"), AllServices().Last(), T(TEXT("MilSim.Service.Space")));
+	TestEqual(TEXT("Marine Corps im Fenster Land"), WindowOfService(T(TEXT("MilSim.Service.MarineCorps"))), 0);
+	TestEqual(TEXT("Weltraum im Fenster 3"), WindowOfService(T(TEXT("MilSim.Service.Space"))), 3);
+	TestTrue(TEXT("USA Zerstoerer bei der Marine"), Table.Find(USA, T(TEXT("MilSim.Branch.Destroyer"))) != nullptr);
+	TestTrue(TEXT("RUS Marineinfanterie"), Table.Find(RUS, T(TEXT("MilSim.Branch.NavalInfantry"))) != nullptr);
+	TestTrue(TEXT("RUS Speznas bis Kompanie"), Table.Allows(RUS, T(TEXT("MilSim.Branch.SpecialForces")), T(TEXT("MilSim.Echelon.Company"))));
+	const FBranchRow* RuHeli = Table.Find(RUS, T(TEXT("MilSim.Branch.AirForceAviation")));
+	TestTrue(TEXT("RUS Hubschrauber bei den Luft- und Weltraumkraeften"), RuHeli && RuHeli->Service == T(TEXT("MilSim.Service.AirForce")));
+	TestEqual(TEXT("Hubschraubergattung der VKS -> Luftwaffe"), ServiceOfBranch(T(TEXT("MilSim.Branch.AirForceAviation"))), T(TEXT("MilSim.Service.AirForce")));
 	TestTrue(TEXT("Groessenfolge: Bataillon < Regiment < Brigade"),
 		EchelonOrder(T(TEXT("MilSim.Echelon.Battalion"))) < EchelonOrder(T(TEXT("MilSim.Echelon.Regiment")))
 		&& EchelonOrder(T(TEXT("MilSim.Echelon.Regiment"))) < EchelonOrder(T(TEXT("MilSim.Echelon.Brigade"))));
@@ -108,9 +119,8 @@ bool FMilForceSelectTableTest::RunTest(const FString& Parameters)
 	int32 Windows[4] = { 0, 0, 0, 0 };
 	for (const FEntry& Entry : Entries)
 	{
-		const int32 Index = AllServices().IndexOfByKey(Entry.Service);
-		TestTrue(*FString::Printf(TEXT("%s hat ein Fenster"), *Entry.Label), Index != INDEX_NONE);
-		Windows[FMath::Max(0, Index)]++;
+		TestTrue(*FString::Printf(TEXT("%s hat ein Fenster"), *Entry.Label), AllServices().Contains(Entry.Service));
+		Windows[WindowOfService(Entry.Service)]++;
 	}
 	AddInfo(FString::Printf(TEXT("EA-M1: %d Eintraege - Land %d, Luft %d, See %d, Weltraum %d"), Entries.Num(), Windows[0], Windows[1], Windows[2], Windows[3]));
 	TestTrue(TEXT("Luft-Eintraege vorhanden (Hubschrauber)"), Windows[1] > 0);

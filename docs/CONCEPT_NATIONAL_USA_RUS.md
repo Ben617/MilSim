@@ -93,3 +93,45 @@ Schiffe und Flugzeuge.
 2. Spähfahrzeuge: **beide** je Staat, also USA M3A3 Bradley und M1127 Stryker RV, Russland BRM-3K und BRDM-2.
 3. US Marine Corps als **eigene Teilstreitkraft**. Die Kräfteauswahl bekommt dafür einen eigenen Reiter (neue
    Teilstreitkraft `MilSim.Service.MarineCorps`).
+
+## 6. Umsetzung
+
+### NU-M1 Gattungstabelle und Ersetzung durch alle Ebenen (2026-11-24)
+- **Gattungstabelle** (`Data/Real/branches.csv`): USA und Russland nach §2, Größen wie in der Tabelle.
+  - **USA, Heer:**
+    - Kampftruppen bis Brigade, neu Airborne;
+    - Kavallerie bis Squadron (Bataillon);
+    - Flugabwehr und Heeresflieger bis Kompanie (Batterie);
+    - Special Forces/Ranger bis Kompanie;
+    - ABC-Abwehr; PSYOP und EW als PLATZHALTER.
+  - **USA, weitere Teilstreitkräfte:**
+    - **Marine Corps als eigene Teilstreitkraft** mit Marineinfanterie bis Bataillon;
+    - Marine mit Zerstörern, Fregatten und Zerstörergeschwader;
+    - Luftwaffe mit Security Forces, Kampfflugzeugen, Bombern und Erdkampf.
+  - **Russland:**
+    - Heer wie in §2: Panzertruppen bis Regiment, VDV bis Regiment, Speznas bis Kompanie;
+    - Marine mit Marineinfanterie, Fregatten, Korvetten und Flottille;
+    - Luft- und Weltraumkräfte mit S-400, Hubschraubern, Kampfflugzeugen, Jagdbombern und Erdkampf.
+  - Gattungen, die noch keine Einträge haben, erscheinen schon in der Auswahl. Ihre Einheiten folgen in NU-M2
+    bis NU-M6.
+- **Neue Tags:**
+  - `MilSim.Service.MarineCorps` (Reiter „Marine Corps“; die Einheiten stehen im Fenster Land);
+  - `MilSim.Branch.MarineInfantry`, `MilSim.Branch.Destroyer`;
+  - `MilSim.Branch.AirForceAviation`: Hubschrauber der VKS. Die Gattung `Aviation` gehört zum Heer; der Ka-52 stand
+    deshalb vorher im Heer.
+- **Code:**
+  - `MilSim::ForceSelect::AllServices()` hat fünf Reiter, Weltraum bleibt der letzte.
+  - Neu ist `WindowOfService()`, das Fenster der Auswahl je Teilstreitkraft.
+- **Ersetzung durch alle Ebenen** (`Data/Real/nation_replace.csv`):
+  - **Soldaten:** je Staat alle 22 Grundtypen, dafür 36 neue Soldatentypen in `soldiers.csv`. Wer ein Gewehr trägt,
+    hat M4A1 bzw. AK-74M. Die übrigen behalten die allgemeine Waffe (PLATZHALTER).
+  - **Fahrzeuge,** soweit es nationale gibt:
+    - USA: Panzer, Schützenpanzer, Radpanzer, Panzerhaubitze, HMMWV, Lkw, HIMARS;
+    - Russland: dazu Tunguska.
+  - Die Einfuhr legt 54 (USA) bzw. 49 (Russland) automatische Kopien der allgemeinen Untergliederungen an.
+- **Ergebnis:** Kein Katalogeintrag der USA und Russlands führt mehr allgemeine Soldaten. Der Test
+  `ForceSelectPurity` prüft das jetzt für alle Staaten. Allgemein bleiben Führungs-, Versorgungs- und
+  Pionierfahrzeuge; nationale Muster folgen in NU-M3 und NU-M4.
+- **Tests:** `MilSim.Core.ForceSelect.Table` (Tabelle USA/RUS, Marine Corps, Fenster), `ForceSelectPurity`,
+  `RealDeployment` (keine allgemeinen Soldaten, auch keine Fahrer).
+

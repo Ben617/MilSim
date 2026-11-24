@@ -63,8 +63,8 @@ namespace MilSim::VehicleList
 			const FGameplayTag Service = MilSim::ForceSelect::ServiceOfBranch(Node->Branch);
 			if (Service.IsValid())
 			{
-				const int32 Index = MilSim::ForceSelect::AllServices().IndexOfByKey(Service);
-				return Index >= 0 && Index <= 2 ? Index : 0;
+				const int32 Index = MilSim::ForceSelect::WindowOfService(Service);
+				return Index <= 2 ? Index : 0;
 			}
 			Queue.Append(Node->Children);
 		}

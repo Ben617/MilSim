@@ -490,7 +490,10 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - TA-M4 Wärme ist verschoben in das neue **Kapitel NA Nachtsicht, Wärme und Nachtkampf** (`docs/CONCEPT_NIGHT.md`,
   Entwurf, offene Fragen in §8).
 - Offen: Tarnzustand im Spielstand, 3D-Modell nur entdeckter Gegner verbergen.
-- Kapitel NU (USA/Russland) ist freigegeben (`docs/CONCEPT_NATIONAL_USA_RUS.md`), noch nicht begonnen.
+- Kapitel NU (USA/Russland, `docs/CONCEPT_NATIONAL_USA_RUS.md`): NU-M1 umgesetzt. Gattungstabellen nach §2,
+  Marine Corps als eigene Teilstreitkraft (`MilSim.Service.MarineCorps`), Ersetzung durch alle Ebenen mit 36 neuen
+  Soldatentypen, also keine allgemeinen Soldaten mehr in USA- und RUS-Gliederungen. Als Nächstes NU-M2 Aufklärung
+  (M3A3 und M1127, BRM-3K und BRDM-2).
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:

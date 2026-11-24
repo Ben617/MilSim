@@ -41,7 +41,7 @@ void SMilForceSelect::Construct(const FArguments& InArgs)
 	{
 		NationOptions.Add(MakeShared<int32>(k));
 	}
-	static const TCHAR* WindowNames[4] = { TEXT("Land"), TEXT("Luft"), TEXT("See"), TEXT("Weltraum") };	// Reihenfolge FS::AllServices
+	static const TCHAR* WindowNames[4] = { TEXT("Land"), TEXT("Luft"), TEXT("See"), TEXT("Weltraum") };	// Reihenfolge FS::WindowOfService
 	TSharedRef<SVerticalBox> Windows = SNew(SVerticalBox);
 	for (int32 w : { 0, 2, 1, 3 })	// Anzeige: Land, See, Luft, Weltraum
 	{
@@ -240,7 +240,7 @@ void SMilForceSelect::RefreshLeft()
 	{
 		return;
 	}
-	// Teilstreitkraefte: alle vier zeigen, die ohne Gattung beim Staat ausgegraut (Weltraum: vorerst leer)
+	// Teilstreitkraefte: alle zeigen (NU-M1: mit Marine Corps), die ohne Gattung beim Staat ausgegraut (Weltraum: vorerst leer)
 	ServiceBox->ClearChildren();
 	TArray<FGameplayTag> Services;
 	Model.GetServices(Services);
@@ -357,7 +357,7 @@ void SMilForceSelect::RefreshRight()
 	int32 Counts[4] = { 0, 0, 0, 0 };
 	for (int32 i = 0; i < Forces.Num(); ++i)
 	{
-		const int32 w = FMath::Max(0, Services.IndexOfByKey(Model.WindowOf(Forces[i])));
+		const int32 w = FS::WindowOfService(Model.WindowOf(Forces[i]));	// NU-M1: Marine Corps im Fenster Land
 		++Counts[w];
 		const FMilForceSelectModel::FItem* Item = Model.FindItem(Forces[i]);
 		const FString Label = Item ? Item->Entry.Label : (Forces[i].CustomForce.IsEmpty() ? Forces[i].Template : Forces[i].CustomForce);

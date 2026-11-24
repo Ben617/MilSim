@@ -101,13 +101,27 @@ namespace MilSim::ForceSelect
 
 	TArray<FGameplayTag> AllServices()
 	{
-		return { Tag(TEXT("MilSim.Service.Army")), Tag(TEXT("MilSim.Service.AirForce")), Tag(TEXT("MilSim.Service.Navy")), Tag(TEXT("MilSim.Service.Space")) };
+		return { Tag(TEXT("MilSim.Service.Army")), Tag(TEXT("MilSim.Service.AirForce")), Tag(TEXT("MilSim.Service.Navy")),
+			Tag(TEXT("MilSim.Service.MarineCorps")), Tag(TEXT("MilSim.Service.Space")) };
+	}
+
+	int32 WindowOfService(const FGameplayTag& Service)
+	{
+		static const TCHAR* Windows[] = { TEXT("MilSim.Service.Army"), TEXT("MilSim.Service.AirForce"), TEXT("MilSim.Service.Navy"), TEXT("MilSim.Service.Space") };
+		for (int32 w = 0; w < NumWindows; ++w)
+		{
+			if (Service == Tag(Windows[w]))
+			{
+				return w;
+			}
+		}
+		return 0;	// Marine Corps und Unbekanntes: Land
 	}
 
 	FString ServiceName(const FGameplayTag& Service)
 	{
 		const TArray<FGameplayTag> All = AllServices();
-		static const TCHAR* Names[] = { TEXT("Heer"), TEXT("Luftwaffe"), TEXT("Marine"), TEXT("Weltraum") };
+		static const TCHAR* Names[] = { TEXT("Heer"), TEXT("Luftwaffe"), TEXT("Marine"), TEXT("Marine Corps"), TEXT("Weltraum") };
 		const int32 Index = All.IndexOfByKey(Service);
 		return Index != INDEX_NONE ? FString(Names[Index]) : Service.ToString();
 	}

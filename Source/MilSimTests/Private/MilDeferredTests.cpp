@@ -690,7 +690,7 @@ bool FMilRealDeploymentIntegrationTest::RunTest(const FString& Parameters)
 				const UMilUnitDefinition* Def = C.Units->FindDefinition(U);
 				if (!Def->Real.IsReal())
 				{
-					++Generic;		// Fahrer bleiben generisch
+					++Generic;		// seit NU-M1 bei keinem Staat mehr
 					continue;
 				}
 				++National;
@@ -698,9 +698,8 @@ bool FMilRealDeploymentIntegrationTest::RunTest(const FString& Parameters)
 				TestTrue(FString::Printf(TEXT("%s: %s mit Waffe der Nation"), Case.Nation, *Def->GetName()),
 					Def->PrimaryWeapon && Def->PrimaryWeapon->Real.Nation == Nation);
 			}
-			// ND-M2: Deutschland ersetzt auch die Fahrer (Ersetzung durch alle Ebenen); die anderen Staaten noch nicht
-			const bool bAllLevels = Nation == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Nation.Germany"));
-			TestEqual(FString::Printf(TEXT("%s: generisch nur die Fahrer"), Case.Nation), Generic, bAllLevels ? 0 : Vehicles.Num());
+			// ND-M2/NU-M1: Alle drei Staaten ersetzen auch die Fahrer (Ersetzung durch alle Ebenen)
+			TestEqual(FString::Printf(TEXT("%s: keine allgemeinen Soldaten (auch Fahrer)"), Case.Nation), Generic, 0);
 			TestTrue(FString::Printf(TEXT("%s: Soldaten der Nation"), Case.Nation), National > 0);
 		}
 		return true;
