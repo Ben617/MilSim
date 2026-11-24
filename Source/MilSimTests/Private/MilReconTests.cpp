@@ -1,6 +1,7 @@
 #include "Misc/AutomationTest.h"
 #include "MilPerception.h"
 #include "MilVehicleDefinition.h"
+#include "MilOrgTemplate.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -46,6 +47,60 @@ bool FMilFennekDataTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Waermebild"), Fennek->bThermalSight);
 	TestTrue(TEXT("Sensorkopf rund 3,3 m ueber Grund"), FMath::IsNearlyEqual(SensorHeight, 330.f, 15.f));
 	TestTrue(TEXT("Rolle Aufklaerung"), Fennek->VehicleRole.ToString().EndsWith(TEXT("Recon")));
+	return true;
+}
+
+// NU-M2: Spaehfahrzeuge und Aufklaerung der USA (M3A3, M1127) und Russlands (BRM-3K, BRDM-2). Jedes Aufklaerungs-
+// bataillon fuehrt im Spaehtrupp sein nationales Spaehfahrzeug.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMilNationalScoutsTest, "MilSim.Game.Recon.NationalScouts",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FMilNationalScoutsTest::RunTest(const FString& Parameters)
+{
+	struct FCase { const TCHAR* Vehicle; const TCHAR* Nation; bool bThermal; const TCHAR* Battalion; };
+	const FCase Cases[] = {
+		{ TEXT("DA_Vehicle_USA_M3A3"), TEXT("MilSim.Nation.USA"), true, TEXT("DA_Org_USA_AufklBtlM3A3") },
+		{ TEXT("DA_Vehicle_USA_M1127"), TEXT("MilSim.Nation.USA"), true, TEXT("DA_Org_USA_AufklBtlM1127") },
+		{ TEXT("DA_Vehicle_RUS_BRM3K"), TEXT("MilSim.Nation.Russia"), true, TEXT("DA_Org_RUS_AufklBtlBRM3K") },
+		{ TEXT("DA_Vehicle_RUS_BRDM2"), TEXT("MilSim.Nation.Russia"), false, TEXT("DA_Org_RUS_AufklBtlBRDM2") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		const UMilVehicleDefinition* Vehicle = LoadObject<UMilVehicleDefinition>(nullptr,
+			*FString::Printf(TEXT("/Game/MilSim/Data/Real/Vehicles/%s.%s"), Case.Vehicle, Case.Vehicle));
+		const UMilOrgTemplate* Battalion = LoadObject<UMilOrgTemplate>(nullptr,
+			*FString::Printf(TEXT("/Game/MilSim/Data/Real/Organizations/%s.%s"), Case.Battalion, Case.Battalion));
+		if (!TestNotNull(Case.Vehicle, Vehicle) || !TestNotNull(Case.Battalion, Battalion))
+		{
+			continue;
+		}
+		TestEqual(FString::Printf(TEXT("%s: Staat"), Case.Vehicle), Vehicle->Real.Nation, FGameplayTag::RequestGameplayTag(Case.Nation));
+		TestEqual(FString::Printf(TEXT("%s: Waermebild"), Case.Vehicle), Vehicle->bThermalSight, Case.bThermal);
+		TestEqual(FString::Printf(TEXT("%s: Gattung Aufklaerung"), Case.Battalion), Battalion->Branch, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.Recon")));
+		TestEqual(FString::Printf(TEXT("%s: Bataillon"), Case.Battalion), Battalion->Echelon, FGameplayTag::RequestGameplayTag(TEXT("MilSim.Echelon.Battalion")));
+		// Spaehfahrzeug irgendwo im Bataillon (Spaehtrupp im Zug in der Kompanie)
+		int32 Found = 0;
+		TArray<const UMilOrgTemplate*> Queue = { Battalion };
+		for (int32 k = 0; k < Queue.Num() && k < 512; ++k)
+		{
+			for (const FMilOrgTemplateVehicleSlot& Slot : Queue[k]->Vehicles)
+			{
+				Found += Slot.Vehicle == Vehicle ? Slot.Count : 0;
+			}
+			for (const FMilOrgTemplateChild& Child : Queue[k]->Children)
+			{
+				if (Child.Template)
+				{
+					for (int32 c = 0; c < FMath::Max(1, Child.Count); ++c)
+					{
+						Queue.Add(Child.Template);
+					}
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("%s: %d x %s"), Case.Battalion, Found, *Vehicle->DisplayName.ToString()));
+		TestTrue(FString::Printf(TEXT("%s fuehrt %s"), Case.Battalion, Case.Vehicle), Found >= 6);
+	}
 	return true;
 }
 

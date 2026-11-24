@@ -135,3 +135,30 @@ Schiffe und Flugzeuge.
 - **Tests:** `MilSim.Core.ForceSelect.Table` (Tabelle USA/RUS, Marine Corps, Fenster), `ForceSelectPurity`,
   `RealDeployment` (keine allgemeinen Soldaten, auch keine Fahrer).
 
+### NU-M2 Aufklärung USA und Russland (2026-11-24)
+- **Vier Spähfahrzeuge** (`Data/Real/vehicles.csv`, Quellen in der Zeile; Panzerung als Schätzung gekennzeichnet):
+
+  | Fahrzeug | Vorlage | Kennwerte |
+  |---|---|---|
+  | M3A3 Bradley CFV | Schützenpanzer | 27,6 t, 600 PS, 64 km/h, Wärmebild, M242 25 mm mit mehr Munition |
+  | M1127 Stryker RV | Spähwagen | 17,9 t, 350 PS, 100 km/h, Wärmebild, Sensorkopf LRAS3 (Höhe 3,0 m geschätzt) |
+  | BRM-3K Rys | Schützenpanzer | 19,6 t, 500 PS, 70 km/h, Wärmebild, 2A72 30 mm |
+  | BRDM-2 | Spähwagen | 7,0 t, 140 PS, 95 km/h, **ohne** Wärmebild |
+
+- **PLATZHALTER:**
+  - Sitze und Stationen kommen von der Vorlage. M3A3 und BRM-3K haben also 9 Sitze statt real 5 bzw. 6.
+  - Der BRM-3K behält die Lenkflugkörper-Station des Schützenpanzers, real hat er keine.
+  - M1127 und BRDM-2 führen die Waffe der Vorlage. Eine 12,7-mm- bzw. 14,5-mm-Waffe fehlt in den Daten.
+- **Gliederungen** (`organizations.csv`), je Fahrzeug durch Ersetzung der allgemeinen Aufklärung:
+  - Spähtrupp, Spähzug mit Drohnentrupp, Kompanie (Troop) und Bataillon (Squadron), alle im Katalog;
+  - USA: „Cavalry Squadron M3A3 (ABCT)“ und „… M1127 (SBCT)“;
+  - Russland: Aufklärungsbataillon BRM-3K bzw. BRDM-2.
+- **Staatsersatz:** Der allgemeine Spähwagen wird bei den USA zum M1127, bei Russland zum BRDM-2. Das gilt in allen
+  Gliederungen, also auch für die Aufklärungszüge der Bataillone.
+- **Modelle:**
+  - neues Skript `Scripts/Blender/build_vehicles5.py`, gattungstypisch und frei gestaltet;
+  - M3A3 wie der M2A3; M1127 wie der M1126 mit Sensorkopf; BRM-3K mit BMP-Wanne und Kastenturm mit Radar;
+    BRDM-2 mit Bootswanne und Kegelturm;
+  - Maße aus `models.csv`, Prüfung bestanden; im Lizenzregister eingetragen.
+- **Test:** `MilSim.Game.Recon.NationalScouts` (Staat, Wärmebild, Gattung, mindestens 6 Spähfahrzeuge je Bataillon).
+

@@ -99,3 +99,6 @@ MilSim.Nation.Russia,DA_Vehicle_Humvee,DA_Vehicle_RUS_Tigr,
 MilSim.Nation.Russia,DA_Vehicle_Truck,DA_Vehicle_RUS_KamAZ5350,
 MilSim.Nation.Russia,DA_Vehicle_MLRS,DA_Vehicle_RUS_BM21,
 MilSim.Nation.Russia,DA_Vehicle_AAGun,DA_Vehicle_RUS_2S6M1,
+# NU-M2: allgemeiner Spaehwagen in allen Gliederungen (Bataillonsaufklaerung usw.)
+MilSim.Nation.USA,DA_Vehicle_Recon,DA_Vehicle_USA_M1127,
+MilSim.Nation.Russia,DA_Vehicle_Recon,DA_Vehicle_RUS_BRDM2,

@@ -126,3 +126,7 @@ DA_Vehicle_DEU_Eurofighter,plane,15.96,10.95,5.28,0,0,0.00,0,none,"bundeswehr.de
 DA_Vehicle_DEU_TornadoIDS,plane,17.23,13.91,5.95,0,0,0.00,0,none,"bundeswehr.de (PA-200 Tornado, Abruf 2026-11-22)",Masse belegt (Spannweite bei 25 Grad Pfeilung); gattungstypisch frei gestaltet; Fahrwerk eingefahren,0.00,0.30;0.33;0.30
 DA_Vehicle_DEU_Patriot,wheeled,10.00,2.55,3.50,3,0,0.00,0,station,"Abmessungen geschaetzt (keine Quelle gefunden, Abruf 2026-11-22)",Masse NICHT belegt; Startgeraet als Lkw gattungstypisch frei gestaltet,,
 DA_Vehicle_DEU_IRIST_SLM,wheeled,10.50,2.55,3.60,4,0,0.00,0,station,"armyrecognition.com (IRIS-T SLM auf MAN SX45 8x8, Abruf 2026-11-22)",Masse NICHT belegt (geschaetzt); gattungstypisch frei gestaltet,,
+DA_Vehicle_USA_M3A3,tracked,6.55,3.61,2.98,0,6,2.70,25,small,en.wikipedia.org/wiki/M3_Bradley (Abruf 2026-11-24),"Laenge/Breite wie Quelle, Hoehe ueber alles wie M2A3; Form gattungstypisch frei gestaltet",,
+DA_Vehicle_USA_M1127,wheeled,6.95,2.72,2.64,4,0,0.00,0,station,en.wikipedia.org/wiki/M1127_reconnaissance_vehicle; afvdatabase.com (Abruf 2026-11-24),"ca. 7,0 x 2,7 x 2,6 m; Mass wie M1126; Sensorkopf LRAS3 frei gestaltet",,
+DA_Vehicle_RUS_BRM3K,tracked,7.02,3.28,2.57,0,6,3.00,30,small,army-guide.com; hamichlol.org.il (BRM-3K) (Abruf 2026-11-24),"7,02 x 3,28 x 2,57 m; Form gattungstypisch frei gestaltet",,
+DA_Vehicle_RUS_BRDM2,wheeled,5.75,2.35,2.31,2,0,1.35,14.5,small,en.wikipedia.org/wiki/BRDM-2; man.fas.org (Abruf 2026-11-24),"5,75 x 2,35 x 2,31 m; Bootswanne, kleiner Kegelturm; Form gattungstypisch frei gestaltet",,

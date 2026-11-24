@@ -492,8 +492,9 @@ zusammengefasst. Build grün, 506/506 Tests grün. Als Nächstes: Gefechtsschnit
 - Offen: Tarnzustand im Spielstand, 3D-Modell nur entdeckter Gegner verbergen.
 - Kapitel NU (USA/Russland, `docs/CONCEPT_NATIONAL_USA_RUS.md`): NU-M1 umgesetzt. Gattungstabellen nach §2,
   Marine Corps als eigene Teilstreitkraft (`MilSim.Service.MarineCorps`), Ersetzung durch alle Ebenen mit 36 neuen
-  Soldatentypen, also keine allgemeinen Soldaten mehr in USA- und RUS-Gliederungen. Als Nächstes NU-M2 Aufklärung
-  (M3A3 und M1127, BRM-3K und BRDM-2).
+  Soldatentypen, also keine allgemeinen Soldaten mehr in USA- und RUS-Gliederungen. NU-M2: Aufklärung mit M3A3,
+  M1127, BRM-3K und BRDM-2 (Werte mit Quellen, Modelle `build_vehicles5.py`) vom Spähtrupp bis zum Bataillon
+  (Squadron). Als Nächstes NU-M3 Heer USA.
 
 **Fahrzeuge auf Brücken (Spieltest 2026-11-20, „ineinander stecken geblieben, bewegen sich nicht mehr“):**
 - Ursache:
