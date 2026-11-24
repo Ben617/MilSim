@@ -178,6 +178,23 @@ bool FMilForceSelectPurityTest::RunTest(const FString& Parameters)
 	{
 		TestTrue(FString::Printf(TEXT("RUS %s / %s"), Expected[0], Expected[1]), HasRus(Expected[0], Expected[1]));
 	}
+	// NU-M5: Marine beider Staaten, Marine Corps als eigene Teilstreitkraft
+	TestTrue(TEXT("USA Zerstoerer"), HasUsa(TEXT("MilSim.Branch.Destroyer"), TEXT("MilSim.Echelon.Fireteam")));
+	TestTrue(TEXT("USA Fregatte"), HasUsa(TEXT("MilSim.Branch.Frigate"), TEXT("MilSim.Echelon.Fireteam")));
+	TestTrue(TEXT("USA Zerstoerergeschwader"), HasUsa(TEXT("MilSim.Branch.Flotilla"), TEXT("MilSim.Echelon.Regiment")));
+	TestTrue(TEXT("USA Marine Infantry Battalion"), HasUsa(TEXT("MilSim.Branch.MarineInfantry"), TEXT("MilSim.Echelon.Battalion")));
+	TestTrue(TEXT("RUS Fregatte"), HasRus(TEXT("MilSim.Branch.Frigate"), TEXT("MilSim.Echelon.Fireteam")));
+	TestTrue(TEXT("RUS Korvette"), HasRus(TEXT("MilSim.Branch.Corvette"), TEXT("MilSim.Echelon.Fireteam")));
+	TestTrue(TEXT("RUS Flottille"), HasRus(TEXT("MilSim.Branch.Flotilla"), TEXT("MilSim.Echelon.Regiment")));
+	TestTrue(TEXT("RUS Marineinfanteriebataillon"), HasRus(TEXT("MilSim.Branch.NavalInfantry"), TEXT("MilSim.Echelon.Battalion")));
+	for (const UMilOrgTemplate* T : Catalog->RealEntries)
+	{
+		if (T && T->Branch == FGameplayTag::RequestGameplayTag(TEXT("MilSim.Branch.MarineInfantry")))
+		{
+			TestEqual(FString::Printf(TEXT("%s im Reiter Marine Corps"), *T->GetName()), ServiceOf(*T),
+				FGameplayTag::RequestGameplayTag(TEXT("MilSim.Service.MarineCorps")));
+		}
+	}
 	Lines.Sort();
 	Lines.Insert(TEXT("| Staat | Gattung | Groesse | Eintrag | allg. Soldaten | allg. Fahrzeuge | fremd |\n|---|---|---|---|---|---|---|"), 0);
 	Lines.Insert(TEXT("# Kraeftekatalog je Staat (MilSim.Game.ForceSelectPurity)\n"), 0);

@@ -128,6 +128,13 @@ namespace MilSim::ForceSelect
 
 	FGameplayTag ServiceOf(const UMilOrgTemplate& Template)
 	{
+		// NU-M5: Das Marine Corps ist eine eigene Teilstreitkraft der Gattungstabelle; seine Gliederungen stammen von
+		// allgemeinen Vorlagen der Marine (Seebataillon) und erben deren Fenster - die Gattung geht deshalb vor.
+		static const FGameplayTag MarineCorps = Tag(TEXT("MilSim.Service.MarineCorps"));
+		if (Template.Branch.IsValid() && ServiceOfBranch(Template.Branch) == MarineCorps)
+		{
+			return MarineCorps;
+		}
 		if (Template.Service.IsValid())
 		{
 			return Template.Service;

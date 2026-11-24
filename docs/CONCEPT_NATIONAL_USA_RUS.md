@@ -220,3 +220,31 @@ Schiffe und Flugzeuge.
 - **Noch allgemein,** wie bei den USA: Führungs-, Fernmelde-, Werkstatt- und Pionierfahrzeuge, Radar, EloKa-Fahrzeug,
   Kleindrohne.
 
+### NU-M5 Marine beider Staaten (2026-11-24)
+- **Schiffe** (`Data/Real/ships.csv`):
+
+  | Staat | Schiff | Kennwerte |
+  |---|---|---|
+  | USA | Zerstörer Arleigh Burke (Flight IIA) | 9650 t, über 30 kn, 329 Mann, 155,3 m |
+  | USA | Fregatte Constellation (FFG 62) | 7291 t, 26 kn, 151,2 m; Programm 2025 eingestellt |
+  | Russland | Fregatte Admiral Grigorowitsch | 4035 t, 30 kn, 124,8 m |
+  | Russland | Korvette Steregushchiy | 2200 t, 27 kn; Breite und Tiefgang geschätzt, nur eine Quelle |
+
+  Die Bewaffnung kommt von der Typvorlage.
+- **Radpanzer ACV** (Marine Corps): 32 t, 105 km/h, 9,2 x 3,1 x 2,9 m.
+  - PLATZHALTER: Die Vorlage Radpanzer kann nicht schwimmen, das echte ACV schon (6 kn).
+  - Die Leistung (690 PS) ist geschätzt.
+- **Gliederungen:**
+  - **USA:**
+    - Zerstörer, Fregatte, Zerstörergeschwader (innen) und Destroyer Squadron (Flottille);
+    - Marine Corps: Rifle Squad (2 ACV), Platoon, Company und Battalion, Gattung Marineinfanterie.
+  - **Russland:**
+    - Fregatte, Korvette, Korvettendivision (innen) und Flottille;
+    - Marineinfanterie von der Gruppe (2 BTR-82A) bis zum Bataillon.
+- **Reiter Marine Corps:** `ServiceOf` nimmt die Teilstreitkraft Marine Corps aus der Gattung. Die Gliederungen
+  stammen vom Seebataillon und hätten sonst dessen Fenster geerbt.
+- **Modelle:** `Scripts/Blender/build_vehicles8.py` (Kriegsschiff-Familie, Radpanzer). Die Schiffshöhen sind
+  geschätzt. Die Prüfung besteht für 151 von 151 Modellen.
+- **Tests:** `ForceSelectPurity` prüft Schiffe, Flottillen und Marineinfanterie beider Staaten. Jeder
+  Marine-Corps-Eintrag muss im Reiter Marine Corps stehen.
+
