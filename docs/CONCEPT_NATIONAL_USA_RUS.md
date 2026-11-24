@@ -1,4 +1,4 @@
-# Kapitel NU – Nationale Daten USA und Russland (freigegeben 2026-11-24)
+# Kapitel NU – Nationale Daten USA und Russland (freigegeben 2026-11-24, abgeschlossen 2026-11-24)
 
 Wunsch des Benutzers (2026-11-24): nach dem Tarnkonzept „USA + RU“, also dasselbe wie Kapitel ND (Deutschland)
 und Kapitel AU (Aufklärer) für die USA und Russland.
@@ -270,4 +270,29 @@ Schiffe und Flugzeuge.
   - S-400: Für das Startgerät 5P85SM2 hat die Suche keine Fahrzeugdaten gefunden. Die Gattung „Flugabwehrraketen
     (S-400)“ hat deshalb noch keine Einträge.
   - Die Hubschrauber der VKS haben nur den Ka-52-Trupp (Mi-8 in der Luftsturmgruppe).
+
+### NU-M7 Abschluss (2026-11-24) – Kapitel NU abgeschlossen
+- **Abgleich mit der Rollentabelle** (Katalog gegen `branches.csv`):
+  - Jede Gattung der Tabelle hat Einträge, bis auf die S-400 (Flugabwehrraketen der VKS).
+  - **Inhaltlich fehlen noch:**
+    - USA: Panzerbrigade, Airborne-Bataillon und -Brigade, Heeresflieger über den Trupp hinaus;
+    - Russland: Panzerregiment, VDV-Bataillon, Hubschrauber der VKS über den Trupp hinaus, S-400.
+  - Die übrigen Lücken sind zulässige Größen ohne allgemeine Vorlage (z. B. Gruppe in Logistik, Sanität, EloKa;
+    Trupp der Infanterie). Sie schränken die Auswahl nicht ein.
+- **Bestand nach dem Kapitel:**
+  - Kein Katalogeintrag der USA und Russlands führt allgemeine Soldaten.
+  - Allgemein bleiben bei beiden Staaten Führungs-, Fernmelde-, Satelliten-, Werkstatt-, Pionier-, Radar- und
+    EloKa-Fahrzeuge sowie Kleindrohnen.
+- **Neu im Kapitel:**
+  - 34 Fahrzeuge, Schiffe und Flugzeuge mit Quellen;
+  - 36 Soldatentypen;
+  - rund 140 Gliederungen;
+  - Teilstreitkraft Marine Corps;
+  - Modelle in `build_vehicles5.py` bis `build_vehicles9.py` (158 von 158 Modellen bestehen die Prüfung).
+- **Lastfälle,** unverändert bei gleichen Schüssen und Treffern: Fight 7,93 ms (11 984 Schüsse), Mech 11,15 ms
+  (26 224). Recon 8,73 ms. Die Abweichung zum 19.11. gehört zur bekannten Grundlast und zu den Änderungen aus
+  Kapitel TA.
+- **Volle Testreihe:** 523 von 523 grün.
+- **Sichttest für dich:** Kräfteauswahl USA und Russland. Prüfe die Spalten je Rolle, den Reiter Marine Corps und die
+  neuen Fahrzeuge im Gefecht.
 
